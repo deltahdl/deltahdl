@@ -12,11 +12,17 @@ def test_no_record_holds_no_failure(tmp_path: Path) -> None:
     assert red_runs.failures(tmp_path / "judge_run.json") == []
 
 
-def test_every_failure_and_every_gap_of_a_record_is_read(tmp_path: Path) -> None:
+def test_every_failure_that_stops_a_push_is_read(tmp_path: Path) -> None:
     failure = {"job": "a-job", "name": "Suite.Case", "said": "it failed", "charged": SHA}
     gap = {"gate": "a-gate", "name": "delta::Map<int,  char>::At", "said": "a\ngap", "charged": SHA}
+    stops = [
+        {"name": "Suite.Case", "said": "it failed", "charged": SHA},
+        {"name": "delta::Map<int,  char>::At", "said": "a\ngap", "charged": SHA},
+    ]
     path = tmp_path / "judge_run.json"
-    path.write_text(json.dumps({"sha": SHA, "failures": [failure], "gaps": [gap]}))
+    path.write_text(
+        json.dumps({"sha": SHA, "failures": [failure, failure], "gaps": [gap], "stops": stops})
+    )
     assert red_runs.failures(path) == [
         {"name": "Suite.Case", "said": "it failed", "charged": SHA},
         {"name": "delta::Map<int, char>::At", "said": "a gap", "charged": SHA},
@@ -28,10 +34,10 @@ def test_every_failure_and_every_gap_of_a_record_is_read(tmp_path: Path) -> None
     [
         ("", "JSONDecodeError"),
         ("[]", "TypeError"),
-        ('{"sha": null, "failures": []}', "KeyError: 'gaps'"),
-        ('{"failures": [{"name": "a"}], "gaps": []}', "KeyError: 'said'"),
-        ('{"failures": [{"name": 3}], "gaps": []}', "AttributeError"),
-        ('{"failures": null, "gaps": []}', "TypeError"),
+        ('{"sha": null, "failures": [], "gaps": []}', "KeyError: 'stops'"),
+        ('{"stops": [{"name": "a"}]}', "KeyError: 'said'"),
+        ('{"stops": [{"name": 3}]}', "AttributeError"),
+        ('{"stops": null}', "TypeError"),
     ],
 )
 def test_a_record_of_another_form_is_no_empty_record(

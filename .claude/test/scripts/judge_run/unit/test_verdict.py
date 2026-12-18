@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 
+import job_logs
 import judge_run
 
 SHA = "a" * 40
@@ -15,8 +16,20 @@ RUNS = ({"databaseId": 7}, {"databaseId": 8})
 FIRST = "b" * 40
 LEFT_OUT = judge_run.Gap(UNIT, "left out", "Area()", None, None, SHA, FIRST)
 GAP = judge_run.Gap(UNIT, "a gap", "Area()", "src/box.cpp", 8, SHA, FIRST)
-OWN = judge_run.Failure("deltahdl", UNIT, UNIT, "a reason", SHA)
-OLD = judge_run.Failure("claude_hooks", "a-hook", "a-hook", "the job failed", FIRST)
+OWN = job_logs.Failure("deltahdl", UNIT, UNIT, "a reason", SHA)
+OLD = job_logs.Failure("claude_hooks", "a-hook", "a-hook", "the job failed", FIRST)
+DEAD_ALIAS = "src/a.h:3:5: type alias p_t is reached from no root"
+DEAD_MEMBER = "src/a.h:9:2: data member S::m is reached from no root"
+DEAD = job_logs.Failure("deltahdl", EXCUSED, "p_t", DEAD_ALIAS, SHA, True)
+STOPPED = (
+    "These stop the next push: its commits name every one of them, each written as it stands"
+    " here, or .claude/hooks/guard_bash.py refuses it. An open issue listed beside one joins that"
+    " push with Refs #N:"
+)
+
+
+def issue(number: int, text: str, *labels: str) -> judge_run.Issue:
+    return judge_run.Issue(number, frozenset(labels), text)
 
 
 @pytest.fixture(name="watched")
@@ -26,6 +39,7 @@ def fixture_watched(
     def sweep(
         *names_and_endings: tuple[str, str | None],
         known: Iterable[str] = (),
+        issues: Iterable[judge_run.Issue] = (),
         logs: dict[int, list[str]] | None = None,
         times: int = 1,
         ending: str | None = None,
@@ -40,7 +54,7 @@ def fixture_watched(
             looked.append(1)
             return set(known)
 
-        watch = judge_run.Watch("owner/name", SHA, already_failing)
+        watch = judge_run.Watch("owner/name", SHA, already_failing, lambda: list(issues))
         monkeypatch.setattr(judge_run, "jobs_of", lambda slug, run_id: jobs)
         monkeypatch.setattr(judge_run, "job_log", lambda slug, job_id: (logs or {}).get(job_id, []))
         for _ in range(times):
@@ -58,7 +72,7 @@ def fixture_judged(
         *names_and_endings: tuple[str, str],
         coverage: judge_run.Coverage | None = None,
         runs: Sequence[dict[str, int]] = RUNS,
-        standing: Iterable[judge_run.Failure] = (),
+        standing: Iterable[job_logs.Failure] = (),
         **options: Any,
     ) -> tuple[int, str]:
         watch = watched(*names_and_endings, **options).watch
@@ -115,9 +129,27 @@ def test_a_job_that_did_not_fail_is_not_judged(
         (
             "old",
             "failure",
-            "Already failing on main: old (failed in each of main's last 5 runs).\n",
+            (
+                "Already failing on main (failed in each of main's last 5 runs), but each failure"
+                " stops a push: old (job 0, run 7)\n    ##[error]bad\n"
+            ),
         ),
-        (EXCUSED, "failure", f"Allowed to fail: {EXCUSED}.\n"),
+        (
+            EXCUSED,
+            "failure",
+            (
+                f"Allowed to fail, but each failure stops a push: {EXCUSED} (job 0, run 7)\n"
+                "    ##[error]bad\n"
+            ),
+        ),
+        (
+            judge_run.TIERS[1],
+            "failure",
+            (
+                f"Coverage gate failed: {judge_run.TIERS[1]}; judged against the lines this push"
+                " added once the run ends; none of its errors stops a push.\n"
+            ),
+        ),
         (
             UNIT,
             "failure",
@@ -426,6 +458,12 @@ def printed_test(name: str, ending: str) -> list[str]:
     [
         ("build", "failure", ["##[error]bad"], [("build", "build", "the job failed in deltahdl")]),
         (
+            "assert-cpp-definition-is-used-in-lib-cpp-scan-shard-00",
+            "failure",
+            [f"  Dead: {DEAD_ALIAS}", "##[error]Process completed with exit code 1."],
+            [("assert-cpp-definition-is-used-in-lib-cpp-scan-shard-00", "p_t", DEAD_ALIAS)],
+        ),
+        (
             TEST,
             "failure",
             [
@@ -439,8 +477,25 @@ def printed_test(name: str, ending: str) -> list[str]:
             ],
         ),
         ("build", "cancelled", [], []),
-        ("old", "failure", [], []),
-        (EXCUSED, "failure", [], []),
+        ("old", "failure", [], [("old", "old", "the job failed in deltahdl", True)]),
+        (
+            "old",
+            "failure",
+            printed_test("A.Fails", "  FAILED  "),
+            [("old", "A.Fails", "the test failed in old", True)],
+        ),
+        (EXCUSED, "failure", [], [(EXCUSED, EXCUSED, "the job failed in deltahdl", True)]),
+        (
+            EXCUSED,
+            "failure",
+            [
+                "Findings: 2",
+                f"  Dead: {DEAD_ALIAS}",
+                f"  Dead: {DEAD_MEMBER}",
+                "##[error]Process completed with exit code 1.",
+            ],
+            [(EXCUSED, "p_t", DEAD_ALIAS, True), (EXCUSED, "S::m", DEAD_MEMBER, True)],
+        ),
         (UNIT, "failure", [], []),
     ],
 )
@@ -449,10 +504,13 @@ def test_a_failed_job_is_kept_by_the_name_of_each_test_that_failed_in_it(
     name: str,
     ending: str,
     log: list[str],
-    expected: list[tuple[str, str, str]],
+    expected: list[tuple[Any, ...]],
 ) -> None:
     ended = watched((name, ending), known=["old"], logs={0: log}, times=2).watch.ended
-    assert ended.failures == [judge_run.Failure("deltahdl", *told, SHA) for told in expected]
+    assert ended.failures == [
+        job_logs.Failure("deltahdl", job, test, said, SHA, *excused)
+        for job, test, said, *excused in expected
+    ]
 
 
 def test_a_red_verdict_ends_with_each_name_the_fix_has_to_carry(
@@ -460,15 +518,7 @@ def test_a_red_verdict_ends_with_each_name_the_fix_has_to_carry(
 ) -> None:
     coverage = judge_run.Coverage(new=[GAP], carried=[LEFT_OUT], own=[OWN])
     printed = judged(("build", "failure"), (UNIT, "failure"), coverage=coverage)[1].splitlines()
-    assert printed[-4:] == [
-        (
-            "The commits of that push name every one of these, each written as it stands here, or"
-            " .claude/hooks/guard_bash.py refuses the push:"
-        ),
-        "  Area",
-        f"  {UNIT}",
-        "  build",
-    ]
+    assert printed[-4:] == [STOPPED, "  Area", f"  {UNIT}", "  build"]
 
 
 @pytest.mark.parametrize(
@@ -495,7 +545,7 @@ def test_a_run_that_fails_without_a_failed_job_is_a_failure_of_its_own(
     ended = watched(*jobs, known=["old"], ending=ending, times=3).watch.ended
     said = f"its run 7 ended in {ending} and lists no failed job"
     assert [failure for failure in ended.failures if not failure.job] == (
-        [judge_run.Failure("deltahdl", "", "deltahdl", said, SHA)] if silent else []
+        [job_logs.Failure("deltahdl", "", "deltahdl", said, SHA)] if silent else []
     )
 
 
@@ -511,3 +561,79 @@ def test_a_run_that_fails_without_a_failed_job_is_red_and_named(
             "VERDICT: RED (runs 7, 8)",
         ],
     )
+
+
+@pytest.mark.parametrize(
+    ("text", "name", "expected"),
+    [
+        ("Lists `p_a`.", "p_a", True),
+        ("Lists p_ab.", "p_a", False),
+        ("Lists S::p_a.", "p_a", False),
+        ("Lists p_a::x.", "p_a", False),
+        ("Lists nothing.", "p_a", False),
+    ],
+)
+def test_an_issue_names_a_name_only_where_it_stands_whole(
+    text: str, name: str, expected: bool
+) -> None:
+    assert issue(1, text).names(name) is expected
+
+
+@pytest.mark.parametrize(
+    ("stop", "expected"),
+    [
+        (judge_run.Stop("delta::Box::Area", "a gap", FIRST, False), [5]),
+        (judge_run.Stop("build", "the job failed", FIRST, True), []),
+    ],
+)
+def test_a_decision_holds_a_named_failure_but_never_a_whole_job(
+    watched: Callable[..., SimpleNamespace], stop: judge_run.Stop, expected: list[int]
+) -> None:
+    issues = [issue(5, "`Box::Area` and `build`", judge_run.DECISION), issue(6, "`Box::Area`")]
+    assert watched(issues=issues).watch.deciding(stop) == expected
+
+
+def test_a_record_is_red_only_for_a_failure_that_is_not_excused() -> None:
+    assert [
+        judge_run.Record(SHA, failures).red() for failures in ([DEAD], [DEAD, OLD])
+    ] == [False, True]
+
+
+def test_the_integration_and_e2e_gates_stop_no_push() -> None:
+    gaps = [replace(GAP, gate=gate, said=gate) for gate in judge_run.TIERS]
+    failures = [replace(OWN, job=gate, name=gate) for gate in judge_run.TIERS]
+    stops = judge_run.Record(SHA, failures, gaps).stops()
+    assert [stop.said for stop in stops] == ["a reason", f"{UNIT}: {UNIT} [src/box.cpp]"]
+
+
+def test_a_clean_verdict_still_names_what_stops_the_next_push(
+    judged: Callable[..., tuple[int, str]],
+) -> None:
+    code, printed = judged(
+        (EXCUSED, "failure"), (TEST, "success"), logs={0: [f"  Dead: {DEAD_ALIAS}"]}
+    )
+    lines = printed.splitlines()
+    after = lines[lines.index("VERDICT: CLEAN (runs 7, 8)") + 2:][:2]
+    assert (code, after) == (0, [STOPPED, "  p_t"])
+
+
+def test_an_open_issue_that_lists_a_name_is_printed_beside_it(
+    judged: Callable[..., tuple[int, str]],
+) -> None:
+    printed = judged(("build", "failure"), issues=[issue(9, "Why `build` fails")])[1]
+    assert printed.splitlines()[-1] == "  build  (open issue #9 lists it)"
+
+
+def test_a_finding_a_decision_waits_on_is_printed_and_stops_nothing(
+    judged: Callable[..., tuple[int, str]],
+) -> None:
+    printed = judged(
+        (EXCUSED, "failure"),
+        (TEST, "success"),
+        logs={0: [f"  Dead: {DEAD_ALIAS}"]},
+        issues=[issue(5, "`p_t`", judge_run.DECISION)],
+    )[1].splitlines()
+    assert [line for line in printed if line.startswith(("WAITS", "These stop"))] == [
+        f"WAITS ON A DECISION IN #5: p_t: {DEAD_ALIAS}; it stops no push while that issue is"
+        " labelled needs decision."
+    ]

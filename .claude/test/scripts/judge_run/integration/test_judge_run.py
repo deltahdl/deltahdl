@@ -210,17 +210,41 @@ def test_a_gap_an_unmeasured_push_left_is_counted_too(
     assert result.verdict == ["VERDICT: RED (runs 7)"]
 
 
+@pytest.fixture(name="failing_on_main")
+def fixture_failing_on_main(judged: Runner, earlier: list[dict[str, Any]]) -> Runner:
+    def run(*jobs: Any) -> SimpleNamespace:
+        return judged(
+            ("old", "failure", 3),
+            *jobs,
+            endings=("failure",),
+            earlier=earlier,
+            before={number: [("old", "failure")] for number in range(1, 6)},
+            logs={3: ["##[error]bad"]},
+        )
+
+    return run
+
+
+@pytest.fixture(name="stopping")
+def fixture_stopping(repository: Path) -> Callable[[], list[str]]:
+    def read() -> list[str]:
+        held = json.loads((repository / ".git/judge_run.json").read_text())
+        return [stop["name"] for stop in held["stops"]]
+
+    return read
+
+
 def test_a_job_that_already_failed_in_each_of_the_last_five_runs_is_excused(
-    judged: Runner, earlier: list[dict[str, Any]]
+    failing_on_main: Runner,
 ) -> None:
-    result = judged(
-        ("old", "failure", 3),
-        (TESTS, "success", 4),
-        endings=("failure",),
-        earlier=earlier,
-        before={number: [("old", "failure")] for number in range(1, 6)},
-    )
-    assert result.verdict == ["VERDICT: CLEAN (runs 7)"]
+    assert failing_on_main((TESTS, "success", 4)).verdict == ["VERDICT: CLEAN (runs 7)"]
+
+
+def test_a_job_that_already_failed_in_each_of_the_last_five_runs_still_stops_a_push(
+    failing_on_main: Runner, stopping: Callable[[], list[str]]
+) -> None:
+    failing_on_main()
+    assert stopping() == ["old"]
 
 
 def test_an_earlier_run_of_a_commit_git_does_not_know_raises(
@@ -452,7 +476,7 @@ def test_a_clean_verdict_leaves_nothing_for_the_push_check(
     judged((TESTS, "failure", 3), endings=("failure",), logs={3: []})
     judged((TESTS,))
     assert json.loads((repository / ".git/judge_run.json").read_text()) == {
-        "sha": pushed, "failures": [], "gaps": []
+        "sha": pushed, "failures": [], "gaps": [], "stops": []
     }
 
 
@@ -533,8 +557,9 @@ def test_a_failed_job_excused_in_a_later_run_stays_open(
     result = then(
         "src/a.cpp", "deltahdl", ("build", "failure"),
         earlier=earlier, before={number: [job("build", "failure")] for number in range(1, 6)},
+        logs={3: ["##[error]bad"]},
     )
-    assert (result.out[1][:27], result.open) == ("Already failing on main: bu", ["build"])
+    assert (result.out[1][:27], result.open) == ("Already failing on main (fa", ["build"])
 
 
 def test_a_failed_job_that_passes_is_dropped_for_good(
@@ -575,19 +600,36 @@ def test_a_failed_job_its_workflow_holds_no_more_is_dropped(
     )
 
 
-def test_a_job_that_was_excused_is_never_held(
-    judged: Runner,
+def test_a_job_that_was_excused_keeps_no_issue_open_later_and_still_stops_a_push(
+    failing_on_main: Runner,
     judge: Runner,
     github: GitHub,
     push: Push,
-    earlier: list[dict[str, Any]],
+    stopping: Callable[[], list[str]],
+) -> None:
+    failing_on_main()
+    github()
+    result = judge(push({"notes.txt": "A note.\n"}))
+    assert (result.verdict, stopping()) == (["VERDICT: CLEAN (no run)"], ["old"])
+
+
+def test_a_finding_a_decision_waits_on_stops_no_push(
+    judged: Runner, stopping: Callable[[], list[str]]
 ) -> None:
     judged(
-        ("old", "failure", 3), endings=("failure",), earlier=earlier,
-        before={number: [("old", "failure")] for number in range(1, 6)},
+        ("assert-cpp-definition-is-used-in-src", "failure", 3),
+        endings=("failure",),
+        logs={3: [
+            "  Dead: src/v.h:5:1: type alias p_a is reached from no root",
+            "  Dead: src/v.h:6:1: type alias p_b is reached from no root",
+        ]},
+        issues=[
+            {"number": 5, "title": "Roots", "body": "Lists `p_a`.",
+             "labels": [{"name": "needs decision"}]},
+            {"number": 6, "title": "Other", "body": "Lists `p_b`.", "labels": []},
+        ],
     )
-    github()
-    assert judge(push({"notes.txt": "A note.\n"})).verdict == ["VERDICT: CLEAN (no run)"]
+    assert stopping() == ["p_b"]
 
 
 @pytest.mark.parametrize("ending", ["startup_failure", "failure"])

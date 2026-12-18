@@ -28,7 +28,7 @@ def failures(path: Path) -> list[Failure]:
         held = json.loads(path.read_text())
         return [
             {key: " ".join(entry[key].split()) for key in ("name", "said", "charged")}
-            for entry in held["failures"] + held["gaps"]
+            for entry in held["stops"]
         ]
     except FileNotFoundError:
         return []
@@ -104,8 +104,8 @@ def problems(root: Path, pushes: Iterable[str], message: str) -> list[str]:
     listed = [f"  {told['name']}: {told['said']} (charged to {told['charged']})" for told in left]
     return [
         "\n".join([
-            "The last verdict of judge_run.py is red, and no commit of this push names these"
-            " failures it listed:",
+            "The last verdict of judge_run.py lists these failures as stopping a push, and no"
+            " commit of this push names them:",
             *listed,
             "Fix every one of them in this push, before any other work, and name each in the"
             " message of the commit that fixes it, written as it stands here. Nothing else a"

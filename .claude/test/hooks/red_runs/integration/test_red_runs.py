@@ -23,11 +23,12 @@ def fixture_red(work: Path) -> Path:
     path.write_text(
         json.dumps({
             "sha": SHA,
-            "failures": [
+            "failures": [],
+            "gaps": [],
+            "stops": [
                 {"name": name, "said": "the test failed in a-job", "charged": SHA}
                 for name in ("Suite.First", "Suite.Second")
             ],
-            "gaps": [],
         })
     )
     return work

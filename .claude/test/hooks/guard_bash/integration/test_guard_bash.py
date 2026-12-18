@@ -422,7 +422,7 @@ def fixture_verdict(
     def leave(*names: str, message: str = "Change it") -> None:
         failures = [{"name": name, "said": "it failed", "charged": "a" * 40} for name in names]
         (repository / ".git/judge_run.json").write_text(
-            json.dumps({"sha": "a" * 40, "failures": failures[:1], "gaps": failures[1:]})
+            json.dumps({"sha": "a" * 40, "failures": [], "gaps": [], "stops": failures})
         )
         committed("README.md", "Changed.\n", message)
 

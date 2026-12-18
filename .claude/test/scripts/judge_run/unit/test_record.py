@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+import job_logs
 import judge_run
 
 OLD, NEW = "a" * 40, "b" * 40
@@ -16,7 +17,7 @@ LEFT_OUT = judge_run.Gap(
     UNIT, "the unit export leaves out Area(int), which", "Area(int)", None, None, OLD, OLD
 )
 
-FAILED = judge_run.Failure("ci", "a-job", "Suite.Case", "the test failed in a-job", OLD)
+FAILED = job_logs.Failure("ci", "a-job", "Suite.Case", "the test failed in a-job", OLD)
 
 
 @pytest.fixture(name="git_prints")
@@ -41,7 +42,7 @@ def fixture_held(
     git_prints: Callable[..., list[list[str]]], monkeypatch: pytest.MonkeyPatch
 ) -> Callable[..., judge_run.Gap | None]:
     def ask(
-        *reports: judge_run.Report,
+        *reports: job_logs.Report,
         gap: judge_run.Gap = CHARGED,
         renames: str = "",
         diff: str = "",
@@ -107,11 +108,11 @@ def test_a_line_is_followed_through_the_two_versions_of_its_own_file(
 @pytest.mark.parametrize(
     ("report", "open_still"),
     [
-        (judge_run.Report(LINE.format(2), "Area(int)", 2), True),
-        (judge_run.Report(LINE.format(3), "Area(int)", 3), False),
-        (judge_run.Report("line 2 of Size() is reached by no unit test", "Size()", 2), False),
+        (job_logs.Report(LINE.format(2), "Area(int)", 2), True),
+        (job_logs.Report(LINE.format(3), "Area(int)", 3), False),
+        (job_logs.Report("line 2 of Size() is reached by no unit test", "Size()", 2), False),
         (
-            judge_run.Report(
+            job_logs.Report(
                 "the condition at 2:3 in Area(int) is never true under the unit tests",
                 "Area(int)",
                 2,
@@ -119,19 +120,19 @@ def test_a_line_is_followed_through_the_two_versions_of_its_own_file(
             False,
         ),
         (
-            judge_run.Report(
+            job_logs.Report(
                 "line 2 of Area(int, int) is reached by no unit test", "Area(int, int)", 2
             ),
             True,
         ),
         (
-            judge_run.Report("the unit export leaves out Area(int), which", "Area(int)", None),
+            job_logs.Report("the unit export leaves out Area(int), which", "Area(int)", None),
             False,
         ),
     ],
 )
 def test_a_gap_is_still_open_when_the_gate_reports_the_same_thing_at_its_line(
-    held: Callable[..., judge_run.Gap | None], report: judge_run.Report, open_still: bool
+    held: Callable[..., judge_run.Gap | None], report: job_logs.Report, open_still: bool
 ) -> None:
     assert (held(report) is not None) is open_still
 
@@ -149,14 +150,14 @@ def test_the_two_sides_of_a_condition_are_gaps_of_their_own(
 ) -> None:
     said = "the condition at 2:3 in Area(int) is never {} the unit tests"
     gap = judge_run.Gap(UNIT, said.format(before), "Area(int)", "src/a.cpp", 2, OLD, OLD)
-    report = judge_run.Report(said.format(now), "Area(int)", 2)
+    report = job_logs.Report(said.format(now), "Area(int)", 2)
     assert (held(report, gap=gap) is not None) is (before == now)
 
 
 def test_a_gap_whose_line_moved_is_kept_where_it_stands_now(
     held: Callable[..., judge_run.Gap | None],
 ) -> None:
-    report = judge_run.Report(LINE.format(4), "Area(int)", 4)
+    report = job_logs.Report(LINE.format(4), "Area(int)", 4)
     assert held(report, diff="@@ -0,0 +1,2 @@\n+a\n+b\n") == judge_run.Gap(
         UNIT, LINE.format(4), "Area(int)", "src/a.cpp", 4, NEW, OLD
     )
@@ -168,14 +169,14 @@ def test_a_gap_whose_line_moved_is_kept_where_it_stands_now(
 def test_a_gap_whose_line_is_gone_is_not_held(
     held: Callable[..., judge_run.Gap | None], gone: dict[str, str]
 ) -> None:
-    assert held(judge_run.Report(LINE.format(2), "Area(int)", 2), **gone) is None
+    assert held(job_logs.Report(LINE.format(2), "Area(int)", 2), **gone) is None
 
 
 @pytest.mark.parametrize(("function", "open_still"), [("Area(int)", True), ("Size()", False)])
 def test_a_function_left_out_is_still_open_while_the_gate_names_it(
     held: Callable[..., judge_run.Gap | None], function: str, open_still: bool
 ) -> None:
-    report = judge_run.Report(f"the unit export leaves out {function}, which", function, None)
+    report = job_logs.Report(f"the unit export leaves out {function}, which", function, None)
     assert (held(report, gap=LEFT_OUT) is not None) is open_still
 
 

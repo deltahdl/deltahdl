@@ -75,6 +75,8 @@ elif "--commit" in arguments:
     print(json.dumps(step(world["runs"])))
 elif arguments[:2] == ["run", "list"]:
     print(json.dumps(world["earlier"]))
+elif arguments[:2] == ["issue", "list"]:
+    print(json.dumps(world["issues"]))
 else:
     sys.exit(f"unknown command {arguments}")
 """
@@ -253,16 +255,16 @@ def fixture_github(
     program("gh", GH)
     program("curl", CURL)
 
-    def serve(
-        runs: Any = ((),), jobs: Any = None, logs: Any = None, earlier: Any = (), api: Any = None
-    ) -> None:
+    def serve(runs: Any = ((),), jobs: Any = None, logs: Any = None, **more: Any) -> None:
         world.write_text(
             json.dumps({
                 "runs": runs,
                 "jobs": jobs or {},
                 "logs": logs or {},
-                "earlier": earlier,
-                "api": api or {},
+                "earlier": (),
+                "api": {},
+                "issues": (),
+                **more,
             })
         )
 

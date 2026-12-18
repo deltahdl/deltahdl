@@ -10,6 +10,8 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from job_logs import Failure, Report, bare_name, failure_details, found_failures, function_name
+from job_logs import reports_in
 from workflow_triggers import Filters, indent, push_filter, watched
 
 POLL_SECONDS = 60
@@ -18,7 +20,6 @@ FIRST_RUN_SECONDS = 300
 HISTORY = 5
 RETRIES = 4
 JOB_PAGES = (100, 50, 25, 5, 1)
-DETAIL_LINES = 80
 FAILED = {"failure", "timed_out", "startup_failure", "action_required"}
 WHOLE = {"success", "failure"}
 TIERS = (
@@ -27,6 +28,8 @@ TIERS = (
     "assert-coverage-e2e-tests",
 )
 ALLOWED_TO_FAIL = frozenset({"assert-cpp-definition-is-used-in-src"})
+UNCHARGED = frozenset(TIERS[1:])
+DECISION = "needs decision"
 TEST_JOB = re.compile(
     r"^(?:run-)?(?:supplemental-e2e-tests?|unit-tests?|integration-tests?|sv-tests)(?:-|$)"
 )
@@ -34,18 +37,6 @@ SCRIPT_TEST_PREFIX = "test-"
 SCRIPT_DECIDER = "determine-which-script-tests-to-run"
 SCRIPT_VERDICT = re.compile(r"^([a-z0-9-]+)=(untested|passed)$")
 STAMP = re.compile(r"^\S+Z ")
-GAP = re.compile(
-    r"##\[error\](?:line (\d+) of |the condition at (\d+):\d+ in )(.+?) "
-    r"(?:is reached by no|is never (?:true|false) under)"
-)
-OPERATOR = re.compile(r"\boperator(?:\(\)|<=>|<<(?=[(<])|>>|->\*?|[<>]=?)")
-HIDDEN = str.maketrans("<>()", "\ue000\ue001\ue002\ue003")
-SHOWN = {ord(hidden): shown for shown, hidden in zip("<>()", "\ue000\ue001\ue002\ue003")}
-LEFT_OUT = re.compile(r"##\[error\]the \w+ export leaves out (.+?), which")
-TEST_RUN = re.compile(r"\[ RUN      \] (\S+)")
-TEST_FAILED = re.compile(r"\[  FAILED  \] (\S+?)(?:, where .+)? \(\d+ ms\)")
-CTEST_FAILED = re.compile(r"^\t *((\d+) - (.+) \((?!(?:Disabled|Skipped)\))[^()]+\))")
-RUNNER_FAILED = re.compile(r"^  (?:\x1b\[31m)?(?:FAIL|TIMEOUT)(?:\x1b\[0m)?: (.+)$")
 HEADER = re.compile(
     r"^\s*(?!(?:return|else|case|throw|delete|new|goto|co_return)\b)"
     r"[\w:<>*&,\s]*?[\w>*&]\s+[*&]?([~\w:]+)\s*\("
@@ -61,8 +52,6 @@ NOT_FUNCTIONS = {
     "decltype",
     "static_assert",
 }
-COMPILER = re.compile(r"\S+\.(?:c|cc|cpp|h|hpp|py|sv):\d+(?::\d+)?: (?:fatal error|error|warning):")
-TEST_BLOCK_LINES = 40
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 PLACE = re.compile(r"^(line |the condition at )\d+")
 RECORD = "judge_run.json"
@@ -265,28 +254,8 @@ def preexisting(slug: str, earlier: Sequence[Run]) -> set[str]:
     return (failing or set()) & failed_once
 
 
-@dataclass(frozen=True)
-class Report:
-    said: str
-    function: str
-    line: int | None
-
-
 def gate_reports(slug: str, job: Job) -> tuple[list[Report], list[str]]:
-    reports: list[Report] = []
-    own: list[str] = []
-    for line in job_log(slug, job["id"]):
-        _, marked, said = line.partition("##[error]")
-        gap, left = GAP.search(line), LEFT_OUT.search(line)
-        if gap:
-            reports.append(Report(said, gap.group(3), int(gap.group(1) or gap.group(2))))
-        elif left:
-            reports.append(Report(said, left.group(1), None))
-        elif marked and not said.startswith("Process completed with exit code"):
-            own.append(said)
-    if not reports and not own:
-        own.append("it failed without reporting anything, so it measured nothing")
-    return reports, own
+    return reports_in(job_log(slug, job["id"]))
 
 
 def gate_measured(slug: str, job: Job) -> bool:
@@ -328,75 +297,6 @@ def added_lines(base: str, sha: str) -> tuple[dict[str, set[int]], dict[str, lis
         elif path and line.startswith("+"):
             text[path].append(line[1:])
     return added, text
-
-
-def function_name(signature: str) -> str:
-    text = re.sub(r"\[abi:\w+\]|\(anonymous namespace\)::", "", signature)
-    text = OPERATOR.sub(lambda found: found.group().translate(HIDDEN), text)
-    while (outer := re.sub(r"<[^<>]*>", "", text)) != text:
-        text = outer
-    return re.sub(r"^.* (?<!operator )", "", text.split("(", 1)[0]).translate(SHOWN)
-
-
-def bare_name(signature: str) -> str:
-    return function_name(signature).split("::")[-1]
-
-
-def gtest_failures(lines: list[str]) -> dict[str, list[str]]:
-    blocks: dict[str, list[str]] = {}
-    started: dict[str, int] = {}
-    for index, line in enumerate(lines):
-        began = TEST_RUN.search(line)
-        if began:
-            started[began.group(1)] = index
-            continue
-        failed = TEST_FAILED.search(line)
-        if failed and failed.group(1) in started:
-            blocks[failed.group(1)] = lines[started.pop(failed.group(1)):index + 1]
-    return blocks
-
-
-def ctest_failures(lines: list[str]) -> dict[str, list[str]]:
-    printed: dict[str, list[str]] = {}
-    for line in lines:
-        printed.setdefault(line.partition(": ")[0], []).append(line)
-    blocks = {}
-    for found in filter(None, map(CTEST_FAILED.match, lines)):
-        listed, number, name = found.groups()
-        own = printed.get(number, [])
-        blocks[name] = next(iter(gtest_failures(own).values()), [*own, listed])
-    return blocks
-
-
-def runner_failures(lines: list[str]) -> dict[str, list[str]]:
-    blocks: dict[str, list[str]] = {}
-    block: list[str] = []
-    for line in lines:
-        failed = RUNNER_FAILED.match(line)
-        if failed:
-            block = blocks[failed.group(1)] = []
-        elif not line.startswith("    "):
-            block = []
-        block.append(line)
-    return blocks
-
-
-def failed_tests(lines: list[str]) -> dict[str, list[str]]:
-    return ctest_failures(lines) or gtest_failures(lines) or runner_failures(lines)
-
-
-def failure_details(lines: list[str]) -> list[str]:
-    blocks = failed_tests(lines)
-    if not blocks:
-        return [line for line in lines if "##[error]" in line or COMPILER.search(line)][
-            :DETAIL_LINES
-        ]
-    names = [f"{len(blocks)} failed test(s), every one listed:"] + [f"  {name}" for name in blocks]
-    share = max(12, min(TEST_BLOCK_LINES, DETAIL_LINES // len(blocks)))
-    details = []
-    for block in blocks.values():
-        details += block if len(block) <= share else block[:share - 1] + ["    …", block[-1]]
-    return names + details[:DETAIL_LINES]
 
 
 TYPE_BODY = re.compile(r"^\s*(?:template\s*<.*>\s*)?(?:class|struct|union|enum)\b[^;(]*$")
@@ -586,12 +486,34 @@ def still_reported(push: Push, gap: Gap, reports: Iterable[Report]) -> Gap | Non
 
 
 @dataclass(frozen=True)
-class Failure:
-    workflow: str
-    job: str
+class Issue:
+    number: int
+    labels: frozenset[str]
+    text: str
+
+    def names(self, name: str) -> bool:
+        edges = rf"(?<![\w./~-])(?<!::){re.escape(name)}(?![\w-]|[./]\w|::)"
+        return name in self.text and re.search(edges, self.text) is not None
+
+
+def open_issues() -> list[Issue]:
+    asked = ["issue", "list", "--state", "open", "--limit", "10000"]
+    return [
+        Issue(
+            entry["number"],
+            frozenset(label["name"] for label in entry["labels"]),
+            " ".join(f"{entry['title']}\n{entry['body']}".split()),
+        )
+        for entry in gh_json([*asked, "--json", "number,title,body,labels"])
+    ]
+
+
+@dataclass(frozen=True)
+class Stop:
     name: str
     said: str
     charged: str
+    whole: bool
 
 
 @dataclass
@@ -600,9 +522,22 @@ class Record:
     failures: list[Failure] = field(default_factory=list)
     gaps: list[Gap] = field(default_factory=list)
 
-    def names(self) -> list[str]:
-        failing = {failure.name for failure in self.failures}
-        return sorted(failing | {function_name(gap.function) for gap in self.gaps})
+    def red(self) -> bool:
+        return bool(self.gaps) or any(not failure.excused for failure in self.failures)
+
+    def stops(self) -> list[Stop]:
+        failures = [
+            Stop(failure.name, failure.said, failure.charged,
+                 failure.name in (failure.job, failure.workflow))
+            for failure in self.failures
+            if failure.job not in UNCHARGED
+        ]
+        gaps = [
+            Stop(function_name(gap.function), str(gap), gap.charged, False)
+            for gap in self.gaps
+            if gap.gate not in UNCHARGED
+        ]
+        return failures + gaps
 
 
 def record_path() -> Path:
@@ -630,10 +565,13 @@ def read_record(path: Path) -> Record:
         ) from error
 
 
-def write_record(path: Path, record: Record) -> None:
+def write_record(path: Path, record: Record, stops: Iterable[Stop] = ()) -> None:
     held = asdict(record)
     for gap in held["gaps"]:
         gap["name"] = function_name(gap["function"])
+    held["stops"] = [
+        {"name": stop.name, "said": stop.said, "charged": stop.charged} for stop in stops
+    ]
     partial = path.with_name(f"{path.name}.partial")
     partial.write_text(json.dumps(held, indent=2) + "\n")
     partial.replace(path)
@@ -649,11 +587,23 @@ class Endings:
     excused: list[str] = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class Lookups:
+    known: Callable[[], set[str]]
+    issues: Callable[[], list[Issue]]
+
+
 class Watch:
-    def __init__(self, slug: str, sha: str, find_known: Callable[[], set[str]]) -> None:
+    def __init__(
+        self,
+        slug: str,
+        sha: str,
+        find_known: Callable[[], set[str]],
+        find_issues: Callable[[], list[Issue]],
+    ) -> None:
         self.slug = slug
         self.sha = sha
-        self.known = functools.cache(find_known)
+        self.lookups = Lookups(functools.cache(find_known), functools.cache(find_issues))
         self.reported: set[int] = set()
         self.ended = Endings()
         self.endings: dict[tuple[str, str], str] = {}
@@ -666,26 +616,42 @@ class Watch:
             self.ended.cancelled.append(name)
         elif name in TIERS:
             self.ended.coverage.append(job)
+            stops = "; none of its errors stops a push" if name in UNCHARGED else ""
             say(
                 f"Coverage gate failed: {name}; judged against the lines this push added once the"
-                " run ends."
+                f" run ends{stops}."
             )
-        elif name in ALLOWED_TO_FAIL:
+        elif name in ALLOWED_TO_FAIL or name in self.lookups.known():
             self.ended.excused.append(name)
-            say(f"Allowed to fail: {name}.")
-        elif name in self.known():
-            self.ended.excused.append(name)
-            say(f"Already failing on main: {name} (failed in each of main's last {HISTORY} runs).")
+            why = (
+                "Allowed to fail" if name in ALLOWED_TO_FAIL
+                else f"Already failing on main (failed in each of main's last {HISTORY} runs)"
+            )
+            say(f"{why}, but each failure stops a push: {name} (job {job['id']},"
+                f" run {entry['databaseId']})")
+            self.charge(workflow, name, job, excused=True)
         else:
             self.ended.failed.append(name)
             say(f"FAILED: {name} (job {job['id']}, run {entry['databaseId']})")
-            lines = job_log(self.slug, job["id"])
-            for line in failure_details(lines):
-                say(f"    {line}")
-            self.ended.failures += [
-                Failure(workflow, name, test, f"the test failed in {name}", self.sha)
-                for test in failed_tests(lines)
-            ] or [Failure(workflow, name, name, f"the job failed in {workflow}", self.sha)]
+            self.charge(workflow, name, job, excused=False)
+
+    def charge(self, workflow: str, name: str, job: Job, excused: bool) -> None:
+        lines = job_log(self.slug, job["id"])
+        for line in failure_details(lines):
+            say(f"    {line}")
+        self.ended.failures += found_failures(workflow, name, lines, self.sha, excused)
+
+    def listing(self, stop: Stop) -> list[Issue]:
+        short = stop.name.removeprefix("delta::")
+        return [
+            issue for issue in self.lookups.issues()
+            if issue.names(stop.name) or issue.names(short)
+        ]
+
+    def deciding(self, stop: Stop) -> list[int]:
+        if stop.whole:
+            return []
+        return [issue.number for issue in self.listing(stop) if DECISION in issue.labels]
 
     def sweep(self, runs: Iterable[Run]) -> None:
         for entry in runs:
@@ -796,10 +762,15 @@ def still_failing(
     titles: Container[str],
     runs: Sequence[Run],
 ) -> list[Failure]:
-    settled = {(failure.workflow, failure.job) for failure in watch.ended.failures}
+    settled = {(failure.workflow, failure.job) for failure in watch.ended.failures
+               if not failure.excused}
     settled |= {(GATED, gate) for gate in judged}
     settled |= {place for place, ending in watch.endings.items() if ending == "success"}
-    left = [failure for failure in charged if (failure.workflow, failure.job) not in settled]
+    replaced = settled | {(failure.workflow, failure.job) for failure in watch.ended.failures}
+    left = [
+        failure for failure in charged
+        if (failure.workflow, failure.job) not in (replaced if failure.excused else settled)
+    ]
     verdicts = watch.script_verdicts() if left else {}
     standing = []
     for failure in left:
@@ -816,13 +787,35 @@ def red(sha: str, watch: Watch, coverage: Coverage) -> Record:
     return Record(sha, failures, coverage.new + coverage.carried)
 
 
-def say_names(record: Record) -> None:
+def stopping(record: Record, watch: Watch) -> list[Stop]:
+    held = []
+    for stop in record.stops():
+        waits = watch.deciding(stop)
+        if waits:
+            listed = ", ".join(f"#{number}" for number in waits)
+            say(
+                f"WAITS ON A DECISION IN {listed}: {stop.name}: {stop.said}; it stops no push while"
+                " that issue is labelled needs decision."
+            )
+        else:
+            held.append(stop)
+    return held
+
+
+def say_names(stops: Sequence[Stop], watch: Watch) -> None:
+    if not stops:
+        return
     say(
-        "The commits of that push name every one of these, each written as it stands here, or"
-        " .claude/hooks/guard_bash.py refuses the push:"
+        "These stop the next push: its commits name every one of them, each written as it stands"
+        " here, or .claude/hooks/guard_bash.py refuses it. An open issue listed beside one joins"
+        " that push with Refs #N:"
     )
-    for name in record.names():
-        say(f"  {name}")
+    listed: dict[str, set[int]] = {}
+    for stop in stops:
+        listed.setdefault(stop.name, set()).update(issue.number for issue in watch.listing(stop))
+    for name, numbers in sorted(listed.items()):
+        issues = ", ".join(f"#{number}" for number in sorted(numbers))
+        say(f"  {name}" + (f"  (open issue {issues} lists it)" if issues else ""))
 
 
 def say_open(sha: str, watch: Watch, coverage: Coverage) -> None:
@@ -851,24 +844,33 @@ def verdict(sha: str, runs: Iterable[Run], watch: Watch, coverage: Coverage) -> 
         )
         return SUPERSEDED
     listed = red(sha, watch, coverage)
-    if listed.failures or listed.gaps:
+    stops = stopping(listed, watch)
+    if listed.red():
         say(f"VERDICT: RED ({place})")
         say(
             "Next: read each failing test's expected and actual values above, trace each through"
-            " the code to the line that produced the actual value, and fix them all, with every"
-            " failure and coverage gap above whichever push it was charged to, in a push of its own"
+            " the code to the line that produced the actual value, and fix every one listed below"
+            " as stopping the next push, whichever push it was charged to, in a push of its own"
             " before any other work. Every issue this push meant to finish stays open."
         )
-        say_names(listed)
+        say_names(stops, watch)
         return 1
     unpassed = watch.unpassed_tests()
     if unpassed and not watch.skipped_behind_allowed(unpassed):
-        return untested(run_ids, watch, unpassed)
+        code = untested(run_ids, watch, unpassed)
+        say_names(stops, watch)
+        return code
     if unpassed:
         allowed = [job["name"] for job in watch.ended.coverage] + watch.ended.excused
         say(f"{len(unpassed)} test job(s) were skipped behind only the jobs allowed to fail "
             f"({', '.join(allowed)}), which counts as a success.")
     say(f"VERDICT: CLEAN ({place})")
+    if stops:
+        say(
+            "The failures below keep no issue open, but they still stop the next push: fix them in"
+            " it before any other work."
+        )
+        say_names(stops, watch)
     if not run_ids:
         return 0
     say(
@@ -913,13 +915,14 @@ def no_run(sha: str, expected: dict[str, list[str]], missing: Sequence[str]) -> 
 
 def early_red(sha: str, watch: Watch, coverage: Coverage) -> int:
     say_open(sha, watch, coverage)
+    stops = stopping(red(sha, watch, coverage), watch)
     say(f"VERDICT: RED, EARLY ({len(watch.ended.failed)} job(s) failed while the run goes on)")
     say(
         "Next: trace each failure above now. Before pushing the fix, judge the whole run with"
         f" python3 .claude/scripts/judge_run.py --whole {sha}, and fix every failure it reports in"
         " one push of its own."
     )
-    say_names(red(sha, watch, coverage))
+    say_names(stops, watch)
     return 1
 
 
@@ -950,7 +953,7 @@ def judge(sha: str, whole: bool) -> int:
     if not runs:
         say("No workflow watches a file this push changed, and none started within five minutes.")
     earlier = earlier_runs(sha) if runs else []
-    watch = Watch(slug, sha, lambda: preexisting(slug, earlier))
+    watch = Watch(slug, sha, lambda: preexisting(slug, earlier), open_issues)
     finished = follow(sha, watch, runs, whole) if runs else []
     record = read_record(place)
     later = record.sha not in (None, sha) and is_ancestor(sha, str(record.sha))
@@ -968,7 +971,8 @@ def judge(sha: str, whole: bool) -> int:
     else:
         code = verdict(sha, finished, watch, coverage)
     if code != SUPERSEDED and not later:
-        write_record(place, red(sha, watch, coverage))
+        record = red(sha, watch, coverage)
+        write_record(place, record, [stop for stop in record.stops() if not watch.deciding(stop)])
     return code
 
 

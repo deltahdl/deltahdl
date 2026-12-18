@@ -3,6 +3,7 @@ from typing import Any
 
 import pytest
 
+import job_logs
 import judge_run
 
 SHA, FIRST = "a" * 40, "b" * 40
@@ -10,8 +11,10 @@ UNIT = judge_run.TIERS[0]
 TITLES = ("deltahdl", "claude_hooks")
 
 
-def failure(job: str, workflow: str = "deltahdl", name: str = "") -> judge_run.Failure:
-    return judge_run.Failure(workflow, job, name or job, "it failed", FIRST)
+def failure(
+    job: str, workflow: str = "deltahdl", name: str = "", excused: bool = False
+) -> job_logs.Failure:
+    return job_logs.Failure(workflow, job, name or job, "it failed", FIRST, excused)
 
 
 @pytest.fixture(name="left")
@@ -19,7 +22,7 @@ def fixture_left(
     monkeypatch: pytest.MonkeyPatch, job: Callable[..., dict[str, Any]]
 ) -> Callable[..., list[str]]:
     def ask(
-        *charged: judge_run.Failure,
+        *charged: job_logs.Failure,
         jobs: Iterable[tuple[str, str]] = (),
         log: Iterable[str] = (),
         judged: Iterable[str] = (),
@@ -34,7 +37,7 @@ def fixture_left(
         listed = [job(*told, number) for number, told in enumerate(jobs)]
         monkeypatch.setattr(judge_run, "jobs_of", lambda slug, run_id: listed)
         monkeypatch.setattr(judge_run, "job_log", lambda slug, job_id: list(log))
-        watch = judge_run.Watch("owner/name", SHA, set)
+        watch = judge_run.Watch("owner/name", SHA, lambda: {"old"}, list)
         watch.sweep([run])
         runs = [run] if ending else []
         return [
@@ -108,7 +111,7 @@ def test_a_job_of_a_matrix_that_was_skipped_whole_is_held(left: Callable[..., li
 def test_a_job_that_is_no_more_is_dropped_and_the_output_says_so(
     left: Callable[..., list[str]],
     capsys: pytest.CaptureFixture[str],
-    charged: judge_run.Failure,
+    charged: job_logs.Failure,
     ending: str | None,
     said: str,
 ) -> None:
@@ -166,3 +169,16 @@ def test_a_run_that_failed_without_a_failed_job_is_held_until_one_says_more(
     expected: list[str],
 ) -> None:
     assert left(failure("", name="deltahdl"), jobs=jobs, ending=ending) == expected
+
+
+@pytest.mark.parametrize(
+    ("charged", "expected"),
+    [
+        (failure("old", excused=True), []),
+        (failure("old"), ["old"]),
+    ],
+)
+def test_a_job_failing_again_while_excused_replaces_only_what_was_excused_before(
+    left: Callable[..., list[str]], charged: job_logs.Failure, expected: list[str]
+) -> None:
+    assert left(charged, jobs=[("old", "failure")], ending="failure") == expected
