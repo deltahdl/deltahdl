@@ -253,3 +253,20 @@ TEST(QueuePushBackSim, PushesAnArrayVariableOntoAQueueOfArrays) {
 }
 
 }  // namespace
+
+TEST(QueuePushBackSim, AConcatenationOfElementsIsPushedOntoAQueueOfQueues) {
+  auto v = RunAndGet(
+      "module t;\n"
+      "  int qq[$][$];\n"
+      "  int m[3] = '{10, 20, 30};\n"
+      "  int result;\n"
+      "  initial begin\n"
+      "    qq.push_back({5, m[1]});\n"
+      "    result = qq.size() * 10000 + qq[0].size() * 1000 + qq[0][0] * 100 "
+      "+\n"
+      "             qq[0][1];\n"
+      "  end\n"
+      "endmodule\n",
+      "result");
+  EXPECT_EQ(v, 12520u);
+}
