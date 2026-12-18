@@ -534,6 +534,44 @@ TEST(UnpackedArraySimulation,
 }
 
 TEST(UnpackedArraySimulation,
+     AUnitArraySizedByAnImportedEnumLiteralHoldsItsElements) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package p;\n"
+                       "  parameter int N = 3;\n"
+                       "  typedef enum {A, B, C, D} e_t;\n"
+                       "endpackage\n"
+                       "package q;\n"
+                       "  typedef enum {Q0, Q1, Q2, Q3, Q4} f_t;\n"
+                       "endpackage\n"
+                       "package r;\n"
+                       "  typedef enum {R0, R1, R2, K} r_t;\n"
+                       "endpackage\n"
+                       "typedef enum {U0, U1, U2} u_t;\n"
+                       "localparam int K = 4;\n"
+                       "import p::*;\n"
+                       "import q::Q4;\n"
+                       "import r::*;\n"
+                       "int cn [N];\n"
+                       "int ce [D];\n"
+                       "int ci [p::D];\n"
+                       "int cx [Q4];\n"
+                       "int co [U2];\n"
+                       "int ck [K];\n"
+                       "module t;\n"
+                       "  int m [D];\n"
+                       "  initial begin\n"
+                       "    ce[2] = 5;\n"
+                       "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", "
+                       "$size(cn), $size(ce), $size(ci), $size(cx), "
+                       "$size(co), $size(ck), $size(m), ce[2]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "3 3 3 4 2 4 3 5\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(UnpackedArraySimulation,
      ASubroutineQueueOfArraysWithANegativeBoundHoldsEachElement) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"

@@ -465,14 +465,32 @@ void CreatePackageDataVariables(const RtlirDesign* design, SimContext& ctx,
   }
 }
 
+static void BindUnitImportConstants(const ImportItem& imp,
+                                    const ScopeMap& unit_constants,
+                                    ScopeMap& seen) {
+  const std::string kPrefix = std::string(imp.package_name) + ".";
+  for (const auto& [kKey, kValue] : unit_constants) {
+    if (!kKey.starts_with(kPrefix)) continue;
+    const std::string_view kName = kKey.substr(kPrefix.size());
+    if (imp.is_wildcard || kName == imp.item_name) seen.emplace(kName, kValue);
+  }
+}
+
 void CreateUnitDataVariables(const RtlirDesign* design, SimContext& ctx,
                              Arena& arena) {
-  ForEachUnitScope(design, arena,
-                   [&](const CompilationUnit& unit, std::string_view scope) {
-                     ConstFuncUnitGuard unit_functions(&unit);
-                     for (auto* item : unit.cu_items)
-                       CreatePackageDataItem(item, scope, ctx, arena);
-                   });
+  const ScopeMap* unit_constants = ctx.Units().Constants();
+  ForEachUnitScope(
+      design, arena, [&](const CompilationUnit& unit, std::string_view scope) {
+        ConstFuncUnitGuard unit_functions(&unit);
+        ScopeMap seen = *unit_constants;
+        ctx.Units().SetConstants(&seen);
+        for (auto* item : unit.cu_items) {
+          if (item->kind == ModuleItemKind::kImportDecl)
+            BindUnitImportConstants(item->import_item, *unit_constants, seen);
+          CreatePackageDataItem(item, scope, ctx, arena);
+        }
+        ctx.Units().SetConstants(unit_constants);
+      });
 }
 
 void AliasUnitDataItems(const RtlirDesign* design, const RtlirModule* mod,
