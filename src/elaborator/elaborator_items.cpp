@@ -369,6 +369,8 @@ void Elaborator::ElaborateModuleClassDecl(ModuleItem* item, RtlirModule* mod) {
   typedefs_.erase(item->name);
   td_array_dims_.erase(item->name);
   if (item->class_decl == nullptr) return;
+  RecordNestedClassNames(*item->class_decl, item->class_decl->name,
+                         class_names_, arena_);
   module_classes_[item->class_decl->name] = item->class_decl;
   if (!gen_block_path_.empty()) {
     mod->gen_block_classes.push_back({item->class_decl, gen_block_path_});

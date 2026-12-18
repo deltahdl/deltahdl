@@ -468,9 +468,9 @@ static void RegisterUnitScopedType(
   }
 }
 
-static void RecordNestedClassNames(
-    const ClassDecl& cls, std::string_view scope,
-    std::unordered_set<std::string_view>& class_names, Arena& arena) {
+void RecordNestedClassNames(const ClassDecl& cls, std::string_view scope,
+                            std::unordered_set<std::string_view>& class_names,
+                            Arena& arena) {
   for (const ClassMember* member : cls.members) {
     if (member->kind != ClassMemberKind::kClassDecl) continue;
     std::string_view key = *arena.Create<std::string>(
