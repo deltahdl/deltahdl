@@ -255,6 +255,9 @@ class ElaboratorOperationRules : public ElaboratorData {
   void WalkGenerateForUnsizedInConcat(const ModuleItem* item);
   void WalkGenerateBodyForUnsizedInConcat(const std::vector<ModuleItem*>& body);
   void WalkClassForUnsizedInConcat(const ClassDecl* cls);
+  void WalkAssertionForUnsizedInConcat(const ModuleItem* item);
+  void WalkClockingForUnsizedInConcat(const ModuleItem* item);
+  void ReportUnsizedConcatItems(const std::vector<SourceLoc>& found);
   struct ConcatHeaderParams {
     const std::vector<std::pair<std::string_view, Expr*>>& values;
     const std::vector<DataType>& types;

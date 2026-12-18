@@ -58,7 +58,9 @@ void ElaboratorOperationRules::WalkStmtsForUnsizedInConcat(const Stmt* s) {
       s->expr, s->kind == StmtKind::kReturn && returns_unpacked_array_ &&
                    s->expr->kind == ExprKind::kConcatenation);
   WalkExprForUnsizedInConcat(s->condition);
-  WalkExprForUnsizedInConcat(s->assert_expr);
+  WalkExprForUnsizedInConcat(s->is_procedural_concurrent ? nullptr
+                                                         : s->assert_expr);
+  ReportUnsizedConcatItems(s->unsized_concat_items);
   WalkOtherStmtExprsForUnsizedInConcat(s);
   size_t mark = block_decls_.size();
   ForEachChildStmt(
@@ -127,6 +129,7 @@ void ElaboratorOperationRules::WalkItemForUnsizedInConcat(
     CheckContAssignUnsizedInConcat(item);
   CheckVarInitUnsizedInConcat(item);
   WalkDelaysAndTerminalsForUnsizedInConcat(item);
+  WalkAssertionForUnsizedInConcat(item);
   const ClassDecl* outer = concat_class_;
   if (const ClassDecl* owner = MethodOwnerOf(*item)) concat_class_ = owner;
   WalkSubroutineForUnsizedInConcat(item);
@@ -207,6 +210,33 @@ void ElaboratorOperationRules::WalkDelaysAndTerminalsForUnsizedInConcat(
     WalkExprForUnsizedInConcat(terminal);
   for (const auto& assign : item->defparam_assigns)
     WalkExprForUnsizedInConcat(assign.second);
+}
+
+void ElaboratorOperationRules::WalkAssertionForUnsizedInConcat(
+    const ModuleItem* item) {
+  ReportUnsizedConcatItems(item->unsized_concat_items);
+  WalkStmtsForUnsizedInConcat(item->assert_pass_stmt);
+  WalkStmtsForUnsizedInConcat(item->assert_fail_stmt);
+  for (const Expr* value : item->prop_formal_defaults)
+    WalkExprForUnsizedInConcat(value);
+  WalkClockingForUnsizedInConcat(item);
+}
+
+void ElaboratorOperationRules::WalkClockingForUnsizedInConcat(
+    const ModuleItem* item) {
+  for (const EventExpr& event : item->clocking_event) {
+    WalkExprForUnsizedInConcat(event.signal);
+    WalkExprForUnsizedInConcat(event.iff_condition);
+  }
+  WalkExprForUnsizedInConcat(item->default_input_skew_delay);
+  WalkExprForUnsizedInConcat(item->default_output_skew_delay);
+  for (const ClockingSignalDecl& signal : item->clocking_signals) {
+    WalkExprForUnsizedInConcat(signal.skew_delay);
+    WalkExprForUnsizedInConcat(signal.out_skew_delay);
+    WalkExprForUnsizedInConcat(signal.hier_expr);
+  }
+  for (const ModuleItem* decl : item->clocking_decls)
+    WalkItemForUnsizedInConcat(decl);
 }
 
 void ElaboratorOperationRules::WalkGenerateBodyForUnsizedInConcat(

@@ -36,19 +36,32 @@
 namespace delta {
 
 namespace {
+void ReportUnsizedConstant(SourceLoc loc, DiagEngine& diag) {
+  diag.Error(loc, "unsized constant is not allowed in a concatenation",
+             Subclause("11.4.12"));
+}
+
 void CheckConcatElementsForUnsized(const Expr* concat, DiagEngine& diag) {
   for (auto* elem : concat->elements) {
     if (elem->kind == ExprKind::kIntegerLiteral) {
       auto tick = elem->text.find('\'');
       if (tick == std::string_view::npos || tick == 0) {
-        diag.Error(elem->range.start,
-                   "unsized constant is not allowed in a concatenation",
-                   Subclause("11.4.12"));
+        ReportUnsizedConstant(elem->range.start, diag);
       }
     }
   }
 }
+
+bool IsDefaultCorrespondence(const Expr& pattern, std::size_t i) {
+  return i < pattern.pattern_keys.size() &&
+         pattern.pattern_keys[i]->text == "default";
+}
 }  // namespace
+
+void ElaboratorOperationRules::ReportUnsizedConcatItems(
+    const std::vector<SourceLoc>& found) {
+  for (const SourceLoc kLoc : found) ReportUnsizedConstant(kLoc, diag_);
+}
 
 void ElaboratorOperationRules::WalkExprForUnsizedInConcat(const Expr* expr) {
   if (!expr) return;
@@ -67,9 +80,11 @@ void ElaboratorOperationRules::WalkExprForUnsizedInConcat(const Expr* expr) {
   WalkExprForUnsizedInConcat(expr->with_expr);
   WalkExprForUnsizedInConcat(expr->repeat_count);
   WalkExprForUnsizedInConcat(expr->stream_range);
-  for (auto* elem : expr->elements) {
+  for (std::size_t i = 0; i < expr->elements.size(); ++i) {
+    const Expr* elem = expr->elements[i];
     if (expr->kind == ExprKind::kAssignmentPattern &&
-        elem->kind == ExprKind::kConcatenation) {
+        elem->kind == ExprKind::kConcatenation &&
+        !IsDefaultCorrespondence(*expr, i)) {
       for (auto* sub : elem->elements) WalkExprForUnsizedInConcat(sub);
       continue;
     }

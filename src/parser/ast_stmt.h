@@ -227,6 +227,7 @@ struct Stmt {
   const Expr* assert_instance = nullptr;
   Stmt* assert_pass_stmt = nullptr;
   Stmt* assert_fail_stmt = nullptr;
+  std::vector<SourceLoc> unsized_concat_items;
   bool is_deferred = false;
 
   bool is_final_deferred = false;

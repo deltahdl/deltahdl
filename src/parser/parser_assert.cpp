@@ -173,6 +173,7 @@ Stmt* Parser::ParseProceduralPropertySpec(StmtKind kind, SourceLoc loc,
     SkipBalancedPropertySpec(lexer_);
   }
   stmt->is_procedural_concurrent = true;
+  stmt->unsized_concat_items = std::move(spec->unsized_concat_items);
   stmt->assertion_reads = std::move(spec->assertion_reads);
   Expect(TokenKind::kRParen, subclause);
   return stmt;
