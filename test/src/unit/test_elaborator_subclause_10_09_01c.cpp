@@ -224,4 +224,269 @@ TEST(ArrayPatternCounts, OnlyTheInstanceWhoseSizeDiffersIsReported) {
             1);
 }
 
+constexpr const char* kTargetsOfTwoElements[] = {
+    "module t;\n  int m [4][2];\n  initial m[1] = '{ITEMS};\nendmodule\n",
+    "module t;\n  int c [4];\n  initial c[0:1] = '{ITEMS};\nendmodule\n",
+    "module t;\n  int c [4];\n  initial c[1 +: 2] = '{ITEMS};\nendmodule\n",
+    "module t;\n  int c [4];\n  initial c[3 -: 2] <= '{ITEMS};\nendmodule\n",
+    "module t;\n  int g [3][4];\n  initial g[1][2:3] = '{ITEMS};\nendmodule\n",
+    "module t;\n  initial begin\n    int l [2];\n    l = '{ITEMS};\n  end\n"
+    "endmodule\n",
+    "module t;\n  function automatic void f();\n    int l [4];\n"
+    "    l[2:3] = '{ITEMS};\n  endfunction\nendmodule\n",
+    "module t;\n  task automatic tk(output int o [2]);\n    o = '{ITEMS};\n"
+    "  endtask\nendmodule\n",
+    "module t (output int o [2]);\n  initial o = '{ITEMS};\nendmodule\n",
+    "typedef struct { int a [2]; } s_t;\nmodule t;\n  s_t s;\n"
+    "  initial s.a = '{ITEMS};\nendmodule\n",
+    "typedef struct { int a [2]; } s_t;\nmodule t;\n  initial begin\n"
+    "    s_t s;\n    s.a = '{ITEMS};\n  end\nendmodule\n",
+    "class C;\n  int p [2];\nendclass\nmodule t;\n  C c = new;\n"
+    "  initial c.p = '{ITEMS};\nendmodule\n",
+    "class C;\n  static int p [2];\nendclass\nmodule t;\n"
+    "  initial C::p = '{ITEMS};\nendmodule\n",
+    "package pk;\n  parameter int N = 2;\n  int pa [N];\nendpackage\n"
+    "module t;\n  initial pk::pa = '{ITEMS};\nendmodule\n",
+    "module u;\n  int ua [2];\nendmodule\nmodule t;\n  u u1 ();\n"
+    "  initial u1.ua = '{ITEMS};\nendmodule\n",
+    "interface ifc;\n  int ia [2];\nendinterface\nmodule c (ifc ip);\n"
+    "  initial ip.ia = '{ITEMS};\nendmodule\nmodule t;\n  ifc i ();\n"
+    "  c u (.ip(i));\nendmodule\n",
+    "module t;\n  wire [7:0] w [4];\n  assign w[0:1] = '{ITEMS};\nendmodule\n",
+};
+
+std::string WithItems(std::string source, std::string_view items) {
+  const std::string kMarker = "ITEMS";
+  return source.replace(source.find(kMarker), kMarker.size(), items);
+}
+
+TEST(ArrayPatternCounts, TheTargetGivesTheCountWhateverNamesIt) {
+  for (const char* source : kTargetsOfTwoElements) {
+    ElabFixture accepted;
+    Elaborate(WithItems(source, "1, 2"), accepted);
+    EXPECT_FALSE(accepted.has_errors) << source;
+    const std::string kSrc = WithItems(source, "1, 2, 3");
+    ElabFixture f;
+    Elaborate(kSrc, f);
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "assignment pattern has 3 elements, but array dimension requires 2",
+        LineHolding(kSrc, "'{1"), "10.9.1"))
+        << kSrc;
+  }
+}
+
+constexpr const char* kPlacesOfTwoElementTargets[] = {
+    "package pk;\n  typedef int a2_t [2];\nendpackage\n"
+    "module t(output pk::a2_t p);\n  initial p = '{ITEMS};\nendmodule\n",
+    "typedef int u2_t [2];\nmodule t;\n  initial begin\n"
+    "    static u2_t l;\n    l = '{ITEMS};\n  end\nendmodule\n",
+    "package pk;\n  function automatic void f();\n    int l [2];\n"
+    "    l = '{ITEMS};\n  endfunction\nendpackage\n",
+    "package pk;\n  int pa [2];\n  function automatic void f();\n"
+    "    pa = '{ITEMS};\n  endfunction\nendpackage\n",
+    "function automatic void f();\n  int l [2];\n  l = '{ITEMS};\n"
+    "endfunction\n",
+    "class C;\n  int p [2];\n  function void f();\n    p = '{ITEMS};\n"
+    "  endfunction\nendclass\n",
+    "class C;\n  int p [2];\n  function void f();\n    this.p = '{ITEMS};\n"
+    "  endfunction\nendclass\n",
+    "class B;\n  int p [2];\nendclass\nclass C extends B;\n"
+    "  function void f();\n    p = '{ITEMS};\n  endfunction\nendclass\n",
+    "class C;\n  int p [2];\n  extern function void f();\nendclass\n"
+    "function void C::f();\n  p = '{ITEMS};\nendfunction\n",
+    "class O;\n  class I;\n    int p [2];\n    function void f();\n"
+    "      p = '{ITEMS};\n    endfunction\n  endclass\nendclass\n",
+    "module t;\n  class D;\n    int q [2];\n    function void f();\n"
+    "      q = '{ITEMS};\n    endfunction\n  endclass\nendmodule\n",
+    "module t;\n  int a [2];\n  class D;\n    function void f();\n"
+    "      a = '{ITEMS};\n    endfunction\n  endclass\nendmodule\n",
+    "module t;\n  int a [2];\n  if (1) begin : g\n"
+    "    initial a = '{ITEMS};\n  end\nendmodule\n",
+    "module t;\n  if (1) begin : g\n    int ga [2];\n"
+    "    initial ga = '{ITEMS};\n  end\nendmodule\n",
+    "module t;\n  for (genvar i = 0; i < 2; i++) begin : g\n    int ga [2];\n"
+    "    initial ga = '{ITEMS};\n  end\nendmodule\n",
+    "module t;\n  int a [2];\n  case (1)\n    1: begin : g\n"
+    "      initial a = '{ITEMS};\n    end\n  endcase\nendmodule\n",
+    "module t;\n  int a [2];\n  if (1) begin : g\n"
+    "    function automatic void f();\n      a = '{ITEMS};\n"
+    "    endfunction\n  end\nendmodule\n",
+    "module t;\n  wire [7:0] w [2];\n  if (1) begin : g\n"
+    "    assign w = '{ITEMS};\n  end\nendmodule\n",
+};
+
+TEST(ArrayPatternCounts, EveryPlaceChecksAnAssignedPatternsCount) {
+  for (const char* source : kPlacesOfTwoElementTargets) {
+    ElabFixture accepted;
+    Elaborate(WithItems(source, "1, 2"), accepted);
+    EXPECT_FALSE(accepted.has_errors) << source;
+    const std::string kSrc = WithItems(source, "1, 2, 3");
+    ElabFixture f;
+    Elaborate(kSrc, f);
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "assignment pattern has 3 elements, but array dimension requires 2",
+        LineHolding(kSrc, "'{1"), "10.9.1"))
+        << kSrc;
+  }
+}
+
+TEST(ArrayPatternCounts, ABranchNotGeneratedIsNotChecked) {
+  ElabFixture f;
+  Elaborate(
+      "module t #(parameter int N = 2);\n"
+      "  int a [N];\n"
+      "  if (N == 3) begin : g\n"
+      "    initial a = '{1, 2, 3};\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.has_errors);
+}
+
+constexpr const char* kChildSizedByN =
+    "module c #(parameter int N = 3);\n  int ua [N];\nendmodule\n";
+
+constexpr const char* kHierarchicalTargetsOfTwoElements[] = {
+    "module t;\n  c #(.N(2)) u1 ();\n  initial u1.ua = '{ITEMS};\nendmodule\n",
+    "module t;\n  c #(.N(2)) u [2] ();\n  initial u[1].ua = '{ITEMS};\n"
+    "endmodule\n",
+    "module t;\n  c u1 ();\n  defparam u1.N = 2;\n"
+    "  initial u1.ua = '{ITEMS};\nendmodule\n",
+    "module t #(parameter int M = 2);\n  int a [M];\n"
+    "  initial t.a = '{ITEMS};\nendmodule\n",
+    "module t;\n  if (1) begin : g\n    int ga [2];\n  end\n"
+    "  initial g.ga = '{ITEMS};\nendmodule\n",
+    "module t;\n  if (1) begin : g\n    localparam int K = 2;\n"
+    "    int ga [K];\n  end\n  initial g.ga = '{ITEMS};\nendmodule\n",
+    "module t;\n  for (genvar i = 0; i < 2; i++) begin : f\n"
+    "    int fa [i + 1];\n  end\n  initial f[1].fa = '{ITEMS};\nendmodule\n",
+    "module t;\n  if (1) begin : g\n    c #(.N(2)) u5 ();\n  end\n"
+    "  initial g.u5.ua = '{ITEMS};\nendmodule\n",
+    "module t;\n  if (1) begin : g\n    initial u5.ua = '{ITEMS};\n"
+    "    c #(.N(2)) u5 ();\n  end\nendmodule\n",
+    "module t;\n  c #(.N(2)) u1 ();\n  function automatic void f();\n"
+    "    u1.ua = '{ITEMS};\n  endfunction\nendmodule\n",
+    "module t;\n  c #(.N(2)) u1 ();\n  if (1) begin : g\n"
+    "    function automatic void f();\n      u1.ua = '{ITEMS};\n"
+    "    endfunction\n  end\nendmodule\n",
+    "module t;\n  c #(.N(2)) u1 ();\n  class D;\n    function void f();\n"
+    "      u1.ua = '{ITEMS};\n    endfunction\n  endclass\nendmodule\n",
+};
+
+TEST(ArrayPatternCounts, AHierarchicalTargetIsSizedInItsOwnInstance) {
+  for (const char* target : kHierarchicalTargetsOfTwoElements) {
+    const std::string kSource = std::string(kChildSizedByN) + target;
+    ElabFixture accepted;
+    Elaborate(WithItems(kSource, "1, 2"), accepted);
+    EXPECT_FALSE(accepted.has_errors) << kSource;
+    const std::string kSrc = WithItems(kSource, "1, 2, 3");
+    ElabFixture f;
+    Elaborate(kSrc, f);
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "assignment pattern has 3 elements, but array dimension requires 2",
+        LineHolding(kSrc, "'{1"), "10.9.1"))
+        << kSrc;
+  }
+}
+
+TEST(ArrayPatternCounts, AChildsTypedefIsNotReadThroughItsParentsName) {
+  const std::string kSource =
+      "module c #(parameter int N = 3);\n"
+      "  typedef int pr_t [N];\n"
+      "  pr_t ua;\n"
+      "endmodule\n"
+      "module t;\n"
+      "  typedef int pr_t [3];\n"
+      "  c #(.N(2)) u1 ();\n"
+      "  initial u1.ua = '{ITEMS};\n"
+      "endmodule\n";
+  ElabFixture accepted;
+  Elaborate(WithItems(kSource, "1, 2"), accepted);
+  EXPECT_FALSE(accepted.has_errors);
+  const std::string kSrc = WithItems(kSource, "1, 2, 3");
+  ElabFixture f;
+  Elaborate(kSrc, f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "assignment pattern has 3 elements, but array dimension requires 2",
+      LineHolding(kSrc, "'{1"), "10.9.1"));
+}
+
+constexpr const char* kTargetsSizedWhereTheyAreDeclared[] = {
+    "class C;\n  localparam int N = 2;\n  int p [N];\nendclass\nmodule t;\n"
+    "  C h;\n  initial h.p = '{ITEMS};\nendmodule\n",
+    "class C;\n  localparam int N = 2;\n  int p [N];\n  function void f();\n"
+    "    p = '{ITEMS};\n  endfunction\nendclass\n",
+    "class C #(int N = 3);\n  int p [N];\nendclass\nmodule t;\n  C #(2) h;\n"
+    "  initial h.p = '{ITEMS};\nendmodule\n",
+    "class C #(int N = 3);\n  int p [N];\nendclass\nmodule t;\n"
+    "  C #(.N(2)) h;\n  initial h.p = '{ITEMS};\nendmodule\n",
+    "class C #(int N = 2);\n  int p [N];\nendclass\nmodule t;\n  C h;\n"
+    "  initial h.p = '{ITEMS};\nendmodule\n",
+    "class B #(int N = 3);\n  int p [N];\nendclass\n"
+    "class D extends B #(2);\nendclass\nmodule t;\n  D h;\n"
+    "  initial h.p = '{ITEMS};\nendmodule\n",
+    "class B #(int N = 3);\n  int p [N];\nendclass\n"
+    "class D #(int M = 3) extends B #(M);\nendclass\nmodule t;\n"
+    "  D #(2) h;\n  initial h.p = '{ITEMS};\nendmodule\n",
+    "package pk;\n  localparam int K = 2;\n  class C;\n    int p [K];\n"
+    "  endclass\nendpackage\nmodule t;\n  pk::C h;\n"
+    "  initial h.p = '{ITEMS};\nendmodule\n",
+    "module t #(parameter int M = 2);\n  class D;\n    int p [M];\n"
+    "  endclass\n  D h;\n  initial h.p = '{ITEMS};\nendmodule\n",
+    "class C;\n  localparam int N = 2;\n  static int sp [N];\nendclass\n"
+    "module t;\n  initial C::sp = '{ITEMS};\nendmodule\n",
+    "interface ifc #(parameter int N = 3);\n  int ia [N];\nendinterface\n"
+    "module t;\n  ifc #(.N(2)) i ();\n  virtual ifc #(.N(2)) v;\n"
+    "  initial begin\n    v = i;\n    v.ia = '{ITEMS};\n  end\nendmodule\n",
+    "interface ifc #(parameter int N = 3);\n  int ia [N];\nendinterface\n"
+    "module c (ifc ip);\n  initial ip.ia = '{ITEMS};\nendmodule\n"
+    "module t;\n  ifc #(.N(2)) i ();\n  c u (.ip(i));\nendmodule\n",
+    "module c;\n  initial t.a = '{ITEMS};\nendmodule\n"
+    "module t #(parameter int M = 2);\n  int a [M];\n  c u ();\nendmodule\n",
+    "module c;\n  initial s.ua = '{ITEMS};\nendmodule\n"
+    "module d #(parameter int N = 3);\n  int ua [N];\nendmodule\n"
+    "module t;\n  c u ();\n  d #(.N(2)) s ();\nendmodule\n",
+    "module t #(parameter int M = 2);\n  int a [M];\n"
+    "  initial $root.t.a = '{ITEMS};\nendmodule\n",
+    "module c #(parameter int N = 3);\n  initial begin : blk\n    int x [N];\n"
+    "  end\nendmodule\nmodule t;\n  c #(.N(2)) u ();\n"
+    "  initial u.blk.x = '{ITEMS};\nendmodule\n",
+    "module t;\n  initial begin : blk\n    localparam int K = 2;\n"
+    "    int x [K];\n  end\n  initial blk.x = '{ITEMS};\nendmodule\n",
+    "module c;\n  task tk;\n    int x [2];\n  endtask\nendmodule\n"
+    "module t;\n  c u ();\n  initial u.tk.x = '{ITEMS};\nendmodule\n",
+    "module t;\n  task tk(input int a [2]);\n  endtask\n"
+    "  initial tk.a = '{ITEMS};\nendmodule\n",
+    "module t;\n  function void f();\n    begin : blk\n      int x [2];\n"
+    "    end\n  endfunction\n  initial f.blk.x = '{ITEMS};\nendmodule\n",
+    "module t;\n  if (1) begin : g\n    initial begin : blk\n"
+    "      begin : inner\n        int x [2];\n      end\n    end\n  end\n"
+    "  initial g.blk.inner.x = '{ITEMS};\nendmodule\n",
+    "module t;\n  initial begin : b1\n    a1: assert (1) else begin : b2\n"
+    "      bit d [2];\n    end\n  end\n  initial b1.a1.b2.d = '{ITEMS};\n"
+    "endmodule\n",
+    "module c;\n  initial blk.x = '{ITEMS};\nendmodule\nmodule t;\n"
+    "  initial begin : blk\n    int x [2];\n  end\n  c u ();\nendmodule\n",
+};
+
+TEST(ArrayPatternCounts, ATargetIsSizedInTheScopeThatDeclaresIt) {
+  for (const char* source : kTargetsSizedWhereTheyAreDeclared) {
+    ElabFixture accepted;
+    Elaborate(WithItems(source, "1, 2"), accepted);
+    EXPECT_FALSE(accepted.has_errors) << source;
+    const std::string kSrc = WithItems(source, "1, 2, 3");
+    ElabFixture f;
+    Elaborate(kSrc, f);
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "assignment pattern has 3 elements, but array dimension requires 2",
+        LineHolding(kSrc, "'{1"), "10.9.1"))
+        << kSrc;
+  }
+}
+
 }  // namespace

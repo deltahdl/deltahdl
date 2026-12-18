@@ -246,17 +246,33 @@ static void CheckAgainstUnpackedDims(const ArrayPatternCheck& check,
   CheckPatternDims(check, pattern, elem_type, dims, loc);
 }
 
-void ArrayPatternCheck::Check(const Expr* pattern, const DataType& elem_type,
-                              const std::vector<Expr*>& dims,
-                              SourceLoc loc) const {
+static std::vector<PatternDim> PatternDimsOf(const std::vector<Expr*>& dims,
+                                             const ScopeMap& constants) {
   std::vector<PatternDim> pattern_dims;
   pattern_dims.reserve(dims.size());
   for (const Expr* dim : dims) {
     pattern_dims.push_back(
-        {dim == nullptr ? std::nullopt : ComputeDimSize(dim, constants.of_type),
+        {dim == nullptr ? std::nullopt : ComputeDimSize(dim, constants),
          false});
   }
-  CheckAgainstUnpackedDims(*this, pattern, elem_type, std::move(pattern_dims),
+  return pattern_dims;
+}
+
+void ArrayPatternCheck::Check(const Expr* pattern, const DataType& elem_type,
+                              const std::vector<Expr*>& dims,
+                              SourceLoc loc) const {
+  CheckAgainstUnpackedDims(*this, pattern, elem_type,
+                           PatternDimsOf(dims, constants.of_type), loc);
+}
+
+void ArrayPatternCheck::CheckTarget(const Expr* pattern,
+                                    const PatternTarget& target,
+                                    SourceLoc loc) const {
+  std::vector<PatternDim> pattern_dims =
+      PatternDimsOf(target.dims, constants.of_type);
+  if (target.first_size && !pattern_dims.empty())
+    pattern_dims.front().size = target.first_size;
+  CheckAgainstUnpackedDims(*this, pattern, target.type, std::move(pattern_dims),
                            loc);
 }
 

@@ -174,11 +174,24 @@ TEST(StaticMethodExprPositions, BlockLocalInAReplicationCountIsAccepted) {
 }
 
 TEST(StaticMethodExprPositions, PropertyInAnAssignmentPatternKeyIsReported) {
-  ExpectPropertyAccessReported("arr = '{i: 1};");
+  ExpectPropertyAccessReported("arr = '{i: 1, default: 0};");
 }
 
 TEST(StaticMethodExprPositions, BlockLocalInAnAssignmentPatternKeyIsAccepted) {
-  ExpectBlockLocalAccepted("arr = '{i: 1};");
+  EXPECT_TRUE(
+      ElabOk("class C;\n"
+             "  int i;\n"
+             "  static task t();\n"
+             "    begin\n"
+             "      localparam int i = 1;\n"
+             "      int arr[4];\n"
+             "      arr = '{i: 1, default: 0};\n"
+             "    end\n"
+             "  endtask\n"
+             "endclass\n"
+             "module m;\n"
+             "  C c;\n"
+             "endmodule\n"));
 }
 
 std::string StaticMethodThisSrc(const std::string& stmt) {

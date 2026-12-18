@@ -361,6 +361,7 @@ void Elaborator::ElaborateGenerateItems(const std::vector<ModuleItem*>& items,
             [&] { ElaborateGenerateBlockItem(item, mod); });
     }
   }
+  CheckGeneratedPatterns(items, mod);
   ResolveModuleSubroutineFormalTypes(items, typedefs_, arena_);
   procedural_typedef_scope_ = scope;
   AdoptProceduralTypedefDimsIn(items);

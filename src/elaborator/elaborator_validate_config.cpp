@@ -803,9 +803,84 @@ void Elaborator::ValidateScopePatterns() {
         pkg->items, {},
         {typedefs_, td_array_dims_, kNoVariables, {kConstants, kConstants}},
         kPatternRules);
+    CheckScopeBodyPatterns({.items = pkg->items, .classes = nullptr},
+                           kConstants);
   }
   CheckScopeDeclPatterns(unit_->cu_items, unit_->classes, kUnitScope,
                          kPatternRules);
+  CheckScopeBodyPatterns({.items = unit_->cu_items, .classes = &unit_->classes},
+                         cu_param_scope_);
+}
+
+void Elaborator::CheckScopeBodyPatterns(const PatternSite& site,
+                                        const ScopeMap& constants) {
+  const std::unordered_map<std::string_view, DataTypeKind> kNoVariables;
+  BodyDeclScopes decls(false);
+  DeclareScopeVariables(site.items, decls);
+  const PatternBodyPlace kPlace{.outer = &decls,
+                                .constants = &constants,
+                                .module = nullptr,
+                                .tree = nullptr,
+                                .cls = nullptr,
+                                .unit = unit_,
+                                .class_names = &class_names_,
+                                .unit_constants = &cu_param_scope_};
+  const PatternBodyRules kRules{.typedefs = typedefs_,
+                                .td_array_dims = td_array_dims_,
+                                .aggregate_typedefs = aggregate_typedef_names_,
+                                .var_types = kNoVariables,
+                                .diag = diag_};
+  for (const ModuleItem* item : site.items)
+    CheckScopeItemPatterns(*item, site, kPlace, kRules);
+  if (site.classes == nullptr) return;
+  for (const ClassDecl* cls : *site.classes)
+    CheckClassBodyPatterns(*cls, kPlace, kRules);
+}
+
+void Elaborator::CheckGeneratedPatterns(const std::vector<ModuleItem*>& items,
+                                        RtlirModule* mod) {
+  const ModuleDecl* decl = module_decl_path_.back();
+  BodyDeclScopes decls(false);
+  DeclareScopeVariables(decl->items, decls);
+  for (const void* owner : gen_body_owners_) {
+    DeclareScopeVariables(*static_cast<const std::vector<ModuleItem*>*>(owner),
+                          decls);
+  }
+  DeclareScopeVariables(items, decls);
+  const ScopeMap kConstants = BuildConstantScope(mod);
+  const PatternBodyPlace kPlace{.outer = &decls,
+                                .constants = &kConstants,
+                                .module = decl,
+                                .tree = nullptr,
+                                .cls = nullptr,
+                                .unit = unit_,
+                                .class_names = &class_names_,
+                                .unit_constants = &cu_param_scope_};
+  const PatternBodyRules kRules{.typedefs = typedefs_,
+                                .td_array_dims = td_array_dims_,
+                                .aggregate_typedefs = aggregate_typedef_names_,
+                                .var_types = var_types_,
+                                .diag = diag_};
+  static const std::vector<FunctionArg> kNoFormals;
+  for (const ModuleItem* item : items) {
+    if (IsProceduralItemKind(item->kind))
+      CheckBodyPatterns({kNoFormals, {item->body}}, kPlace, kRules);
+    if (item->kind == ModuleItemKind::kContAssign) {
+      CheckAssignedPattern(item->assign_lhs, item->assign_rhs,
+                           {.decls = decls,
+                            .constants = kConstants,
+                            .module = decl,
+                            .tree = nullptr,
+                            .cls = nullptr,
+                            .unit = unit_,
+                            .typedefs = typedefs_,
+                            .class_names = class_names_,
+                            .unit_constants = cu_param_scope_},
+                           kRules);
+    }
+    CheckScopeItemPatterns(*item, {.items = items, .classes = nullptr}, kPlace,
+                           kRules);
+  }
 }
 
 void Elaborator::ValidatePackageItems() {

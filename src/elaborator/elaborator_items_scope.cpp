@@ -57,9 +57,8 @@ ScopeMap Elaborator::InstantiatingScope() const {
                                   : BuildParamScope(instantiating);
 }
 
-void Elaborator::BindModuleConstants(
-    const RtlirModule& mod, const std::vector<std::string_view>& scopes,
-    ScopeMap& scope) const {
+void BindModuleConstants(const RtlirModule& mod, const GenBlockPrefixes& scopes,
+                         ScopeMap& scope) {
   for (const auto& entry : mod.enum_types) {
     for (const auto& member : entry.second) {
       if (!ParamVisibleFromScopes(member.gen_block_prefix, scopes)) continue;

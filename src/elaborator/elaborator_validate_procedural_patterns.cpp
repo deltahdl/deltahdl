@@ -21,43 +21,6 @@
 
 namespace delta {
 
-void ElaboratorOperationRules::CheckStatementArrayPattern(
-    const Stmt& s, const BodyDeclScopes& decls) {
-  const bool kAssigns = s.kind == StmtKind::kBlockingAssign ||
-                        s.kind == StmtKind::kNonblockingAssign;
-  const bool kDeclares = s.kind == StmtKind::kVarDecl && s.var_init != nullptr;
-  if (!kAssigns && !kDeclares) return;
-  const Expr* value = kAssigns ? s.rhs : s.var_init;
-  if (value->kind != ExprKind::kAssignmentPattern) return;
-  const ScopeMap kConstants =
-      decls.ConstantsWithin(replicate_multiplier_scope_);
-  const ArrayPatternCheck kCheck{typedefs_,
-                                 aggregate_typedef_names_,
-                                 var_types_,
-                                 {kConstants, kConstants},
-                                 diag_};
-  if (kDeclares) {
-    kCheck.Check(value, s.var_decl_type, s.var_unpacked_dims,
-                 value->range.start);
-    return;
-  }
-  if (s.lhs->kind != ExprKind::kIdentifier || decls.Find(s.lhs->text)) return;
-  auto it = pattern_target_arrays_.find(s.lhs->text);
-  if (it == pattern_target_arrays_.end()) return;
-  kCheck.Check(value, it->second->data_type, it->second->unpacked_dims,
-               value->range.start);
-}
-
-void ElaboratorOperationRules::CheckProceduralArrayPatterns(
-    const std::vector<FunctionArg>& formals, const std::vector<Stmt*>& body) {
-  BodyDeclScopes decls(false);
-  for (const auto& arg : formals) decls.DeclareFormal(arg);
-  for (const Stmt* s : body) {
-    decls.Walk(s,
-               [&](const Stmt* st) { CheckStatementArrayPattern(*st, decls); });
-  }
-}
-
 namespace {
 struct TypedPatternScope {
   const ArrayPatternCheck& check;
@@ -346,7 +309,8 @@ static void CheckItemStructPatterns(const ModuleItem* item,
 }
 
 void ElaboratorOperationRules::CheckContinuousArrayPattern(
-    const ModuleItem* item) {
+    const ModuleItem* item, const PatternBodyPlace& place,
+    const PatternBodyRules& rules) {
   const ArrayPatternCheck kCheck{
       typedefs_,
       aggregate_typedef_names_,
@@ -357,13 +321,18 @@ void ElaboratorOperationRules::CheckContinuousArrayPattern(
     kCheck.Check(item->init_expr, item->data_type, item->unpacked_dims,
                  item->init_expr->range.start);
   }
-  if (item->kind != ModuleItemKind::kContAssign ||
-      item->assign_lhs->kind != ExprKind::kIdentifier)
-    return;
-  auto it = pattern_target_arrays_.find(item->assign_lhs->text);
-  if (it == pattern_target_arrays_.end()) return;
-  kCheck.Check(item->assign_rhs, it->second->data_type,
-               it->second->unpacked_dims, item->assign_rhs->range.start);
+  if (item->kind != ModuleItemKind::kContAssign) return;
+  CheckAssignedPattern(item->assign_lhs, item->assign_rhs,
+                       {.decls = *place.outer,
+                        .constants = *place.constants,
+                        .module = place.module,
+                        .tree = place.tree,
+                        .cls = nullptr,
+                        .unit = place.unit,
+                        .typedefs = rules.typedefs,
+                        .class_names = *place.class_names,
+                        .unit_constants = *place.unit_constants},
+                       rules);
 }
 
 void ElaboratorOperationRules::ValidateProceduralArrayPatterns(
@@ -388,14 +357,30 @@ void ElaboratorOperationRules::ValidateProceduralArrayPatterns(
                                       pattern_target_arrays_, nullptr};
   for (const auto& param : decl->params)
     CheckTypedArrayPatternsIn(param.second, kTypedScope);
+  BodyDeclScopes module_decls(false);
+  DeclareScopeVariables(decl->items, module_decls);
+  const PatternBodyPlace kPlace{.outer = &module_decls,
+                                .constants = &replicate_multiplier_scope_,
+                                .module = decl,
+                                .tree = nullptr,
+                                .cls = nullptr,
+                                .unit = unit_,
+                                .class_names = &class_names_,
+                                .unit_constants = &cu_param_scope_};
+  const PatternBodyRules kRules{.typedefs = typedefs_,
+                                .td_array_dims = td_array_dims_,
+                                .aggregate_typedefs = aggregate_typedef_names_,
+                                .var_types = var_types_,
+                                .diag = diag_};
+  static const std::vector<FunctionArg> kNoFormals;
   for (const auto* item : decl->items) {
-    CheckContinuousArrayPattern(item);
+    CheckContinuousArrayPattern(item, kPlace, kRules);
     CheckItemTypedArrayPatterns(item, kTypedScope);
     if (IsProceduralItemKind(item->kind))
-      CheckProceduralArrayPatterns({}, {item->body});
+      CheckBodyPatterns({kNoFormals, {item->body}}, kPlace, kRules);
     CheckItemStructPatterns(
         item, {struct_targets, typedefs_, replicate_multiplier_scope_, diag_});
-    CheckProceduralArrayPatterns(item->func_args, item->func_body_stmts);
+    CheckScopeItemPatterns(*item, {decl->items, nullptr}, kPlace, kRules);
   }
 }
 

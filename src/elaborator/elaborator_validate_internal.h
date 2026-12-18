@@ -17,6 +17,7 @@
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/global_clocking_sampled_value.h"
+#include "elaborator/rtlir_scopes.h"
 #include "elaborator/type_eval.h"
 #include "lexer/token.h"
 #include "parser/ast_class.h"
@@ -29,6 +30,7 @@ namespace delta {
 
 struct CompilationUnit;
 struct RtlirModule;
+struct RtlirModuleInst;
 struct TypeShapeTables;
 
 using TypeMap = std::unordered_map<std::string_view, DataTypeKind>;
@@ -311,6 +313,13 @@ bool IsUnpackedStructOrUnionType(const DataType& dtype,
 std::unordered_set<std::string_view> UnpackedStructVars(
     const ModuleDecl* decl, const TypedefMap& typedefs);
 
+struct PatternTarget {
+  DataType type;
+  std::vector<Expr*> dims;
+  std::optional<ScopeMap> scope;
+  std::optional<int64_t> first_size;
+};
+
 struct ArrayPatternCheck {
   const TypedefMap& typedefs;
   const std::unordered_set<std::string_view>& aggregate_typedefs;
@@ -323,6 +332,8 @@ struct ArrayPatternCheck {
   void CheckSized(const Expr* pattern, const DataType& elem_type,
                   std::span<const uint32_t> unpacked_sizes,
                   SourceLoc loc) const;
+  void CheckTarget(const Expr* pattern, const PatternTarget& target,
+                   SourceLoc loc) const;
 };
 void CheckArrayPatternIndexKeys(const ArrayPatternCheck& check,
                                 const Expr* pattern, SourceLoc loc);
@@ -476,6 +487,9 @@ class BodyDeclScopes {
 
   ScopeMap ConstantsWithin(const ScopeMap& outer) const;
 
+  std::unordered_map<std::string_view, DataTypeKind> VarKindsWithin(
+      const std::unordered_map<std::string_view, DataTypeKind>& outer) const;
+
   void Walk(const Stmt* s, const std::function<void(const Stmt*)>& visit);
 
  private:
@@ -484,6 +498,102 @@ class BodyDeclScopes {
   std::vector<Decl> decls_;
   std::vector<TypeDecl> type_decls_;
 };
+
+struct TreeFrame {
+  const RtlirModule* mod;
+  const RtlirModuleInst* below;
+};
+
+struct TreeSite {
+  const RtlirModule& mod;
+  const GenBlockPrefixes& scopes;
+  std::span<const TreeFrame> ancestors;
+  const std::vector<RtlirModule*>& tops;
+};
+
+struct PatternTargetScope {
+  const BodyDeclScopes& decls;
+  const ScopeMap& constants;
+  const ModuleDecl* module;
+  const TreeSite* tree;
+  const ClassDecl* cls;
+  const CompilationUnit* unit;
+  const TypedefMap& typedefs;
+  const std::unordered_set<std::string_view>& class_names;
+  const ScopeMap& unit_constants;
+};
+
+struct PatternBodyRules {
+  const TypedefMap& typedefs;
+  const std::unordered_map<std::string_view, std::vector<Expr*>>& td_array_dims;
+  const std::unordered_set<std::string_view>& aggregate_typedefs;
+  const std::unordered_map<std::string_view, DataTypeKind>& var_types;
+  DiagEngine& diag;
+};
+
+struct PatternBodyPlace {
+  const BodyDeclScopes* outer;
+  const ScopeMap* constants;
+  const ModuleDecl* module;
+  const TreeSite* tree;
+  const ClassDecl* cls;
+  const CompilationUnit* unit;
+  const std::unordered_set<std::string_view>* class_names;
+  const ScopeMap* unit_constants;
+};
+
+struct PatternBody {
+  const std::vector<FunctionArg>& formals;
+  const std::vector<Stmt*>& stmts;
+};
+
+struct PatternSite {
+  const std::vector<ModuleItem*>& items;
+  const std::vector<ClassDecl*>* classes;
+};
+
+std::optional<PatternTarget> PatternTargetOf(
+    const Expr* lhs, const PatternTargetScope& scope,
+    const std::unordered_map<std::string_view, std::vector<Expr*>>&
+        td_array_dims);
+
+void DeclareScopeVariables(const std::vector<ModuleItem*>& items,
+                           BodyDeclScopes& decls);
+
+void CheckAssignedPattern(const Expr* lhs, const Expr* value,
+                          const PatternTargetScope& scope,
+                          const PatternBodyRules& rules);
+
+void CheckBodyPatterns(const PatternBody& body, const PatternBodyPlace& place,
+                       const PatternBodyRules& rules);
+
+void CheckClassBodyPatterns(const ClassDecl& cls, const PatternBodyPlace& place,
+                            const PatternBodyRules& rules);
+
+const ClassDecl* ClassAtSite(std::string_view name, const PatternSite& site);
+
+struct TreePatternContext {
+  const CompilationUnit* unit;
+  const ScopeMap& unit_constants;
+  const std::unordered_set<std::string_view>& class_names;
+  const PatternBodyRules& rules;
+};
+
+struct ClassBodyPlace {
+  BodyDeclScopes decls;
+  ScopeMap constants;
+};
+
+ClassBodyPlace OpenClassBody(const ClassDecl& cls, const BodyDeclScopes& outer,
+                             const ScopeMap& constants,
+                             const CompilationUnit* unit);
+
+void CheckTreePatterns(const std::vector<RtlirModule*>& tops,
+                       const TreePatternContext& ctx);
+
+void CheckScopeItemPatterns(const ModuleItem& item, const PatternSite& site,
+                            const PatternBodyPlace& place,
+                            const PatternBodyRules& rules);
 
 std::string UnitQualifiedName(const Expr& name);
 

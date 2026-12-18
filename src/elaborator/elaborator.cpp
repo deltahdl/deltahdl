@@ -24,6 +24,7 @@
 #include "elaborator/elaborator_node_attributes.h"
 #include "elaborator/elaborator_type_facts.h"
 #include "elaborator/elaborator_validate_classes.h"
+#include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/final_param_values.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/package_assertion_scope.h"
@@ -516,6 +517,17 @@ RtlirDesign* Elaborator::ElaborateTopsOnce(
   while (!pending_generates_.empty()) ProcessPendingBatch();
 
   JudgeParamValues(*design, diag_);
+  const std::unordered_map<std::string_view, DataTypeKind> kNoVariables;
+  const PatternBodyRules kTreeRules{
+      .typedefs = typedefs_,
+      .td_array_dims = td_array_dims_,
+      .aggregate_typedefs = aggregate_typedef_names_,
+      .var_types = kNoVariables,
+      .diag = diag_};
+  CheckTreePatterns(design->top_modules, {.unit = unit_,
+                                          .unit_constants = cu_param_scope_,
+                                          .class_names = class_names_,
+                                          .rules = kTreeRules});
   for (auto* top : design->top_modules) {
     ValidateModportExportConflicts(top);
     CollectAllModules(top, design->all_modules);

@@ -3,6 +3,7 @@
 #include <functional>
 #include <optional>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include "elaborator/const_eval.h"
@@ -43,6 +44,18 @@ ScopeMap BodyDeclScopes::ConstantsWithin(const ScopeMap& outer) const {
     if (value) constants.emplace(decl.name, *value);
   }
   return constants;
+}
+
+std::unordered_map<std::string_view, DataTypeKind>
+BodyDeclScopes::VarKindsWithin(
+    const std::unordered_map<std::string_view, DataTypeKind>& outer) const {
+  std::unordered_map<std::string_view, DataTypeKind> kinds = outer;
+  for (const Decl& decl : decls_) {
+    kinds.erase(decl.name);
+    if (decl.constant == nullptr && decl.type != nullptr)
+      kinds.emplace(decl.name, decl.type->kind);
+  }
+  return kinds;
 }
 
 static bool DeclaresTypeName(const Stmt* s) {

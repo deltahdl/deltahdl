@@ -41,6 +41,7 @@ struct ContTargetLeaf;
 struct Expr;
 struct InstanceScope;
 struct NettypeResolutionTarget;
+struct PatternSite;
 struct SubroutineNameScope;
 struct RealTyped;
 struct RealUseScope;
@@ -121,6 +122,10 @@ class Elaborator : public ElaboratorClassRules {
 
   void ValidatePackageItems();
   void ValidateScopePatterns();
+  void CheckScopeBodyPatterns(const PatternSite& site,
+                              const ScopeMap& constants);
+  void CheckGeneratedPatterns(const std::vector<ModuleItem*>& items,
+                              RtlirModule* mod);
 
   void ValidatePackageReferences();
 
@@ -406,10 +411,6 @@ class Elaborator : public ElaboratorClassRules {
   ScopeMap UnitParamScope() const;
 
   ScopeMap InstantiatingScope() const;
-
-  void BindModuleConstants(const RtlirModule& mod,
-                           const std::vector<std::string_view>& scopes,
-                           ScopeMap& scope) const;
 
   void BindLoopConstants(ScopeMap& scope) const;
 
