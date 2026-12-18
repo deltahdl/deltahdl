@@ -249,6 +249,37 @@ TEST(LoopGenerateHierarchicalNameSim, ANegativeIndexNamesItsInstance) {
             "6 7\n");
 }
 
+TEST(LoopIndexLocalparamSim, AnArrayInitializerReadsItsOwnInstancesValues) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  for (genvar i = 0; i < 2; i++) begin : g\n"
+          "    int s = i + 7;\n"
+          "    logic [7:0] v = i + 9;\n"
+          "    localparam int L = i + 4;\n"
+          "    int sl = L;\n"
+          "    int ga [2] = '{i + 1, i + 2};\n"
+          "    int gl [2] = '{L, L};\n"
+          "    int gm [2][2] = '{'{i, L}, '{L, i}};\n"
+          "    int gq [$] = '{i, L};\n"
+          "    int gd [] = '{L, i};\n"
+          "    int gaa [int] = '{0: L, 1: i};\n"
+          "    initial #(i + 2) $display(\"in %0d %0d %0d %0d %0d %0d %0d "
+          "%0d\", ga[0], ga[1], gq[0], gq[1], gd[0], gd[1], gaa[0], "
+          "gaa[1]);\n"
+          "  end\n"
+          "  initial #1 $display(\"s %0d %0d v %0d %0d sl %0d %0d ga %0d %0d "
+          "%0d %0d gl %0d %0d gm %0d %0d\", g[0].s, g[1].s, g[0].v, g[1].v, "
+          "g[0].sl, g[1].sl, g[0].ga[0], g[0].ga[1], g[1].ga[0], g[1].ga[1], "
+          "g[1].gl[0], g[1].gl[1], g[1].gm[0][0], g[1].gm[1][0]);\n"
+          "endmodule\n",
+          f),
+      "s 7 8 v 9 10 sl 4 5 ga 1 2 2 3 gl 5 5 gm 1 5\n"
+      "in 1 2 0 4 4 0 4 0\n"
+      "in 2 3 1 5 5 1 5 1\n");
+}
+
 TEST(GenerateBlockPrimitiveSim, AGateInALoopBlockDrivesItsOwnBits) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"

@@ -587,7 +587,13 @@ void Lowerer::LowerVar(std::string_view name, const RtlirVariable& var) {
       ctx_.SetVariableClassType(name, var.class_type_name);
     CreateSyncObjectForVar(name, var, v, ctx_, arena_);
   }
+  const std::vector<std::string> kBlockPrefixes(var.gen_block_prefixes.begin(),
+                                                var.gen_block_prefixes.end());
+  ctx_.SetLoweringGenPrefixes(&kBlockPrefixes);
+  ctx_.SetLoweringGenBlockName(GenBlockName(var.gen_block_path));
   LowerVarAggregate(name, var, deferred_init_vars_.contains(v));
+  ctx_.SetLoweringGenBlockName({});
+  ctx_.SetLoweringGenPrefixes(nullptr);
   ctx_.SetLoweringGenBlockPrefix({});
 }
 

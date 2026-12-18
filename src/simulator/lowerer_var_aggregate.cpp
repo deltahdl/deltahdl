@@ -232,7 +232,10 @@ void Lowerer::CreateVarAggregate(std::string_view name,
     LowerAssocArrayInit(aa, var);
     RecordAssocElemInit(name, var, aa, ctx_, arena_);
   } else {
-    CreateArrayElements(name, var, ctx_, arena_);
+    {
+      GenBlockConstFrame loop_consts(var.gen_block_consts, ctx_, arena_);
+      CreateArrayElements(name, var, ctx_, arena_);
+    }
     if (var.elements_are_queues)
       CreateFixedElementQueues(name, var, ctx_, arena_);
     InitFixedArrayFromConcat(name, var, ctx_, arena_);
