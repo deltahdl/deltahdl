@@ -61,6 +61,7 @@ TEST(UnpackedArrayConcatElaboration,
       "  qr_t trq;\n"
       "  cqa_t ctq;\n"
       "  struct { int k; int mq [$][2]; } s;\n"
+      "  struct { int k; int mq [$][2]; } sa [2];\n"
       "  D h;\n"
       "  ifc i();\n"
       "  n nn(.ip(i));\n"
@@ -76,6 +77,7 @@ TEST(UnpackedArrayConcatElaboration,
       "    h.dq.push_back({1, 2});\n"
       "    h.bq.insert(0, {1, 2});\n"
       "    s.mq.push_back({1, 2});\n"
+      "    sa[1].mq.push_back({1, 2});\n"
       "    ui.uq.push_back({1, 2});\n"
       "    ui.vi.vq.push_back({1, 2});\n"
       "    tq.push_back({1, 2});\n"
@@ -111,6 +113,7 @@ TEST(UnpackedArrayConcatElaboration,
       "  int n;\n"
       "  int cq [$][2];\n"
       "  struct { int mq [$]; } s;\n"
+      "  struct { int mq [$]; } sa [2];\n"
       "  C h;\n"
       "  u ui();\n"
       "  if (1) begin : g\n"
@@ -124,6 +127,7 @@ TEST(UnpackedArrayConcatElaboration,
       "    C::sq.push_back({5, 6});\n"
       "    h.hq.push_back({5, 6});\n"
       "    s.mq.push_back({5, 6});\n"
+      "    sa[0].mq.push_back({5, 6});\n"
       "    ui.uq.push_back({5, 6});\n"
       "    g.gq.push_back({5, 6});\n"
       "    n = fa.sum() + str.len() + p::pf(1);\n"
@@ -133,8 +137,8 @@ TEST(UnpackedArrayConcatElaboration,
       f);
   const auto& diags = f.diag.Diagnostics();
   ExpectErrorsOn(diags, "unsized constant is not allowed in a concatenation",
-                 {26, 27, 28, 29, 30, 31, 32, 33, 34}, "11.4.12");
-  ExpectNoErrorOn(diags, {35, 36});
+                 {27, 28, 29, 30, 31, 32, 33, 34, 35, 36}, "11.4.12");
+  ExpectNoErrorOn(diags, {37, 38});
 }
 
 }  // namespace

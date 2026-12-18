@@ -462,8 +462,10 @@ std::optional<ConcatBlockDecl> ElaboratorOperationRules::NamedQueueDecl(
 
 std::optional<ConcatBlockDecl> ElaboratorOperationRules::MemberQueueDecl(
     const Expr* access) const {
-  if (access->lhs->kind == ExprKind::kIdentifier) {
-    const std::string_view kRoot = access->lhs->text;
+  const Expr* root = access->lhs;
+  while (root->kind == ExprKind::kSelect) root = root->base;
+  if (root->kind == ExprKind::kIdentifier) {
+    const std::string_view kRoot = root->text;
     const std::string_view kMember = access->rhs->text;
     if (access->is_scope_resolution) {
       if (auto in_package = PackageVar(*unit_, kRoot, kMember))
