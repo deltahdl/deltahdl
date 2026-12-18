@@ -269,4 +269,56 @@ TEST(VariableSizeElementSelectSim,
   }
 }
 
+TEST(StructMemberArraySim, AMemberWithTwoUnpackedDimensionsSelectsEachElement) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef struct {\n"
+                       "    int m [2][3];\n"
+                       "    int d [1:0][-1:1];\n"
+                       "    logic [3:0] g [2][2];\n"
+                       "  } s_t;\n"
+                       "  s_t st;\n"
+                       "  initial begin\n"
+                       "    st.m[1][2] = 7; st.m[0][1] = 4;\n"
+                       "    st.d[0][-1] = 5; st.d[1][1] = 6;\n"
+                       "    st.g[1][0] = 4'h9; st.g[1][0][2] = 1'b1;\n"
+                       "    st.m[2][0] = 8; st.m[0][3] = 8;\n"
+                       "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", "
+                       "st.m[1][2], st.m[0][1],\n"
+                       "             st.m[1][1], st.m[2][0], st.m[0][3], "
+                       "st.d[0][-1], st.d[1][1]);\n"
+                       "    $display(\"%h %b %h\", st.g[1][0], st.g[0][1], "
+                       "st.g[1][0][3:2]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "7 4 0 0 0 5 6\nd xxxx 3\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(StructMemberArraySim, AnArrayTypedefMemberAddsItsDimensionsAfterItsOwn) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module sub;\n"
+                 "  typedef int row_t [3];\n"
+                 "  typedef int mat_t [2][3];\n"
+                 "  typedef struct { row_t m [2]; mat_t q; } s_t;\n"
+                 "  s_t st;\n"
+                 "  initial begin\n"
+                 "    st.m[1][2] = 7; st.m[0][1] = 4; st.q[1][0] = 9;\n"
+                 "    $display(\"%0d %0d %0d %0d %0d %0d\", st.m[1][2], "
+                 "st.m[0][1], st.q[1][0],\n"
+                 "             $size(st.m, 2), $unpacked_dimensions(st.m), "
+                 "$size(st.q, 2));\n"
+                 "  end\n"
+                 "endmodule\n"
+                 "module t;\n"
+                 "  sub u0 ();\n"
+                 "  sub u1 ();\n"
+                 "endmodule\n",
+                 f),
+      "7 4 9 3 2 3\n7 4 9 3 2 3\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

@@ -2,6 +2,7 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -244,10 +245,24 @@ static bool TryHeldArrayNba(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   return true;
 }
 
+static bool TryMemberArrayNba(const Stmt* stmt, bool delayed, SimContext& ctx,
+                              Arena& arena) {
+  std::optional<Logic4Vec> bits;
+  if (!PackMemberArraySource(stmt, ctx, arena, bits)) return false;
+  const uint64_t kDelay = delayed ? IntraAssignDelayTicks(stmt, ctx, arena) : 0;
+  if (bits && UpdateTimeReachable(kDelay, ctx)) {
+    ScheduleNonblockingAssign(
+        stmt, NbaSample{.value = SampleNbaRhs(*bits, arena), .tag = {}}, kDelay,
+        ctx, arena);
+  }
+  return true;
+}
+
 StmtResult ExecNonblockingAssignImpl(const Stmt* stmt, SimContext& ctx,
                                      Arena& arena) {
   if (TryArrayConcatNba(stmt, ctx, arena)) return StmtResult::kDone;
   if (TryHeldArrayNba(stmt, ctx, arena)) return StmtResult::kDone;
+  if (TryMemberArrayNba(stmt, true, ctx, arena)) return StmtResult::kDone;
 
   NbaSample sample = SampleNonblockingRhs(stmt, ctx, arena);
   const uint64_t kDelay = IntraAssignDelayTicks(stmt, ctx, arena);
@@ -565,7 +580,7 @@ Scheduler::NbaCapture* CaptureNonblockingAssign(const Stmt* stmt,
   ctx.GetScheduler().SetNbaCapture(updates);
   if (std::shared_ptr<HeldArray> held = HoldArrayAssign(stmt, ctx, arena)) {
     ScheduleNbaEvent(ArrayUpdateEvent(std::move(held), ctx), 0, ctx);
-  } else {
+  } else if (!TryMemberArrayNba(stmt, false, ctx, arena)) {
     ScheduleNonblockingAssign(stmt, SampleNonblockingRhs(stmt, ctx, arena), 0,
                               ctx, arena);
   }

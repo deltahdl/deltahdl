@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include "fixture_simulator.h"
 #include "helpers_scheduler.h"
 
 using namespace delta;
@@ -79,6 +80,41 @@ TEST(ArrayArgPassing, AnInnerFormalDimensionWithANegativeBoundPairsByPosition) {
       "endmodule\n",
       "result");
   EXPECT_EQ(v, 45u);
+}
+
+TEST(ArrayArgPassing, AStructureMemberArrayIsCopiedInAndOut) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef struct { int a [3]; int m [2][3]; } s_t;\n"
+                       "  class K; int p [3]; endclass\n"
+                       "  s_t st;\n"
+                       "  K k;\n"
+                       "  function automatic int sum(input int x [3]);\n"
+                       "    return x[0] * 100 + x[1] * 10 + x[2];\n"
+                       "  endfunction\n"
+                       "  function automatic int sum2(input int x [2][3]);\n"
+                       "    return x[0][0] * 10 + x[1][2];\n"
+                       "  endfunction\n"
+                       "  function automatic int sumd(input int x []);\n"
+                       "    return x.size() * 100 + x[0] * 10 + x[2];\n"
+                       "  endfunction\n"
+                       "  task automatic fill(output int x [3]);\n"
+                       "    x = '{5, 6, 7};\n"
+                       "  endtask\n"
+                       "  initial begin\n"
+                       "    st.a = '{3, 2, 1};\n"
+                       "    st.m = '{'{1, 2, 3}, '{4, 5, 6}};\n"
+                       "    $display(\"%0d %0d %0d\", sum(st.a), sum2(st.m), "
+                       "sumd(st.m[1]));\n"
+                       "    fill(st.a); fill(st.m[0]);\n"
+                       "    k = new; fill(k.p);\n"
+                       "    $display(\"%0d %0d %0d %0d\", st.a[0], st.a[2], "
+                       "st.m[0][1], k.p[2]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "321 16 346\n5 7 6 7\n");
+  EXPECT_FALSE(f.has_errors);
 }
 
 }  // namespace

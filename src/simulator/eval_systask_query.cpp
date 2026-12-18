@@ -118,14 +118,23 @@ static bool DescribeMultiDimProperty(const Expr* arg0, SimContext& ctx,
 
 static bool DescribeStructArrayMember(const Expr* arg0, SimContext& ctx,
                                       ArrayInfo& class_array) {
-  const StructFieldInfo* field = ResolveStructArrayMember(arg0, ctx);
-  if (field == nullptr || field->elem_count == 0) return false;
-  class_array.lo = static_cast<uint32_t>(field->elem_left < field->elem_right
-                                             ? field->elem_left
-                                             : field->elem_right);
-  class_array.size = field->elem_count;
-  class_array.elem_width = field->width / field->elem_count;
-  class_array.is_descending = field->elem_left > field->elem_right;
+  size_t depth = 0;
+  const StructFieldInfo* field = MemberArrayOperand(arg0, ctx, depth);
+  if (field == nullptr) return false;
+  const PackedRange& kOuter = field->elem_dims[depth];
+  class_array.lo = static_cast<uint32_t>(kOuter.LowIndex());
+  class_array.size =
+      static_cast<uint32_t>(kOuter.HighIndex() - kOuter.LowIndex() + 1);
+  class_array.elem_width = field->width / MemberLeafCount(*field, 0);
+  class_array.is_descending = kOuter.left > kOuter.right;
+  if (field->elem_dims.size() - depth < 2) return true;
+  for (size_t d = depth; d < field->elem_dims.size(); ++d) {
+    const PackedRange& kDim = field->elem_dims[d];
+    class_array.dim_los.push_back(static_cast<uint32_t>(kDim.LowIndex()));
+    class_array.dim_sizes.push_back(
+        static_cast<uint32_t>(kDim.HighIndex() - kDim.LowIndex() + 1));
+    class_array.dim_descending.push_back(kDim.left > kDim.right);
+  }
   return true;
 }
 
@@ -311,7 +320,9 @@ static QueryDimBounds MultiDimUnpackedDimBounds(const ArrayInfo* arr,
   QueryDimBounds q;
   int64_t lo = arr->dim_los[dim - 1];
   int64_t hi = lo + static_cast<int64_t>(arr->dim_sizes[dim - 1]) - 1;
-  bool descending = (dim == 1) && arr->is_descending;
+  bool descending = dim - 1 < arr->dim_descending.size()
+                        ? arr->dim_descending[dim - 1]
+                        : dim == 1 && arr->is_descending;
   q.left = descending ? hi : lo;
   q.right = descending ? lo : hi;
   q.low = lo;

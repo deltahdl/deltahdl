@@ -217,6 +217,10 @@ Logic4Vec CoerceToObjectProperty(const ClassObject* obj,
                                  Arena& arena);
 bool TryArrayBlockingAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);
 bool TryArrayAggregateAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);
+bool PackMemberArraySource(const Stmt* stmt, SimContext& ctx, Arena& arena,
+                           std::optional<Logic4Vec>& bits);
+bool TryFillArrayFromMember(const Stmt* stmt, const ArrayInfo& dst,
+                            SimContext& ctx, Arena& arena);
 bool TryFillArrayFromValue(const Stmt* stmt, const ArrayInfo& dst,
                            SimContext& ctx, Arena& arena);
 int64_t QueueElementIndex(const Expr* index, QueueObject* q, SimContext& ctx,

@@ -964,4 +964,30 @@ TEST(ArrayQueryValues, AVariableDeclaredWithAQueueTypedefIsQueried) {
             "0\n");
 }
 
+TEST(ArrayQueryValues, AStructureMemberArrayAndItsRowsAreQueriedPerDimension) {
+  EXPECT_EQ(RunQuery("module t;\n"
+                     "  typedef struct {\n"
+                     "    int a [3]; int m [2][3]; int d [1:0][-1:1];\n"
+                     "    int e [2][2:0];\n"
+                     "  } s_t;\n"
+                     "  s_t st;\n"
+                     "  initial begin\n"
+                     "    $display(\"%0d %0d %0d %0d %0d %0d\", "
+                     "$dimensions(st.m),\n"
+                     "      $unpacked_dimensions(st.m), $size(st.m), "
+                     "$size(st.m, 2),\n"
+                     "      $size(st.m, 3), $right(st.a));\n"
+                     "    $display(\"%0d %0d %0d %0d %0d %0d\", $left(st.d), "
+                     "$left(st.d, 2),\n"
+                     "      $right(st.d, 2), $increment(st.d, 2), "
+                     "$left(st.m[0]),\n"
+                     "      $size(st.m[1]));\n"
+                     "    $display(\"%0d %0d %0d %0d\", $left(st.e, 2), "
+                     "$right(st.e, 2),\n"
+                     "      $increment(st.e, 2), $high(st.e[1]));\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "3 2 2 3 32 2\n1 -1 1 -1 0 3\n2 0 1 2\n");
+}
+
 }  // namespace

@@ -15,6 +15,7 @@
 #include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_array_internal.h"
 #include "simulator/eval_call_result.h"
+#include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -85,8 +86,22 @@ static bool PlainFixedArrayOf(const Expr* src, SimContext& ctx, Arena& arena,
   return !info.elements_are_queues && !info.is_dynamic && !info.is_queue;
 }
 
+static bool FillRowsFromMember(QueueObject* q, const Expr* src, SimContext& ctx,
+                               Arena& arena) {
+  size_t depth = 0;
+  const StructFieldInfo* field = MemberArrayOperand(src, ctx, depth);
+  if (field == nullptr) return false;
+  std::vector<uint32_t> dims;
+  for (size_t d = depth; d < field->elem_dims.size(); ++d)
+    dims.push_back(MemberLeafCount(*field, d) / MemberLeafCount(*field, d + 1));
+  std::vector<Logic4Vec> leaves;
+  CollectMemberArrayLeaves(src, ctx, arena, leaves);
+  return FillRowsFromLeaves(q, dims, leaves, arena);
+}
+
 bool FillRowsFromFixedArray(QueueObject* q, const Expr* src, SimContext& ctx,
                             Arena& arena) {
+  if (FillRowsFromMember(q, src, ctx, arena)) return true;
   std::string prefix;
   ArrayInfo info;
   if (!PlainFixedArrayOf(src, ctx, arena, prefix, info)) return false;

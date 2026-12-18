@@ -30,6 +30,7 @@
 #include "simulator/eval_function_args_scoped.h"
 #include "simulator/eval_function_hier.h"
 #include "simulator/eval_function_internal.h"
+#include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
 #include "simulator/instance_prefix_override.h"
 #include "simulator/lowerer_register.h"
@@ -771,18 +772,26 @@ bool TryBindArrayArg(Expr* call_arg, const FunctionArg& formal,
                           call_arg->range.start};
   if (call_arg->kind == ExprKind::kMemberAccess &&
       !formal.unpacked_dims.empty()) {
-    return TryBindPropertyArrayArg(call_arg, kSite, ctx, arena);
+    return TryBindPropertyArrayArg(call_arg, kSite, ctx, arena) ||
+           TryBindStagedArrayArg(call_arg, kSite, ctx, arena);
   }
   if (call_arg->kind == ExprKind::kIdentifier)
     return TryBindNamedArrayArg(call_arg, kSite, ctx, arena);
   return TryBindStagedArrayArg(call_arg, kSite, ctx, arena);
 }
 
+static bool NamesStructMemberArray(const Expr* actual, SimContext& ctx) {
+  CalleeScopeAside aside(ctx);
+  size_t depth = 0;
+  return MemberArrayOperand(actual, ctx, depth) != nullptr;
+}
+
 bool TryWritebackStagedArray(const FunctionArg& formal, Expr* actual,
                              const ModuleItem* func, SimContext& ctx,
                              Arena& arena) {
-  if (actual->kind == ExprKind::kIdentifier ||
-      actual->kind == ExprKind::kMemberAccess)
+  if (actual->kind == ExprKind::kIdentifier) return false;
+  if (actual->kind == ExprKind::kMemberAccess &&
+      !NamesStructMemberArray(actual, ctx))
     return false;
   const QueueFormal kSite{formal, ctx.SubroutinePackage(func),
                           actual->range.start};

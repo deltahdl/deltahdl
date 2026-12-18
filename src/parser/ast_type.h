@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 #include <utility>
@@ -82,7 +83,7 @@ struct StructMember {
   std::string_view scope_name;
   Expr* init_expr = nullptr;
   std::vector<Expr*> unpacked_dims;
-  bool unpacked_dims_adopted = false;
+  size_t adopted_unpacked_dims = 0;
   std::vector<Attribute> attrs;
   const DataType* nested_type = nullptr;
   uint32_t resolved_width = 0;

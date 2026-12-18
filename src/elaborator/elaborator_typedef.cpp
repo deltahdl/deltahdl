@@ -404,12 +404,13 @@ static void AdoptMemberTypedefDims(
     DataType& type,
     const std::unordered_map<std::string_view, std::vector<Expr*>>& td_dims) {
   for (StructMember& m : type.struct_members) {
-    if (m.type_kind != DataTypeKind::kNamed || !m.unpacked_dims.empty())
+    if (m.type_kind != DataTypeKind::kNamed || m.adopted_unpacked_dims != 0)
       continue;
     auto dims = td_dims.find(TypeChainKey(MemberWrittenType(m)));
     if (dims == td_dims.end()) continue;
-    m.unpacked_dims = dims->second;
-    m.unpacked_dims_adopted = true;
+    m.unpacked_dims.insert(m.unpacked_dims.end(), dims->second.begin(),
+                           dims->second.end());
+    m.adopted_unpacked_dims = dims->second.size();
   }
 }
 

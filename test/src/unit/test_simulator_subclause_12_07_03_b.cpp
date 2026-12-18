@@ -811,4 +811,40 @@ TEST(ForeachDimensionSim,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ForeachDimensionSim, AStructureMemberIsWalkedOverEveryDimension) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "module t;\n"
+                "  typedef struct {\n"
+                "    int m [2][3]; logic [3:0] p [2]; logic [1:0][3:0] w [2];\n"
+                "    int d [1:0][-1:1];\n"
+                "  } s_t;\n"
+                "  s_t st;\n"
+                "  string s;\n"
+                "  int n;\n"
+                "  function automatic string walk();\n"
+                "    string r = \"\";\n"
+                "    foreach (st.m[i, j]) r = {r, $sformatf(\"%0d%0d \", i, "
+                "j)};\n"
+                "    return r;\n"
+                "  endfunction\n"
+                "  initial begin\n"
+                "    s = \"\";\n"
+                "    foreach (st.m[, j]) s = {s, $sformatf(\"%0d\", j)};\n"
+                "    foreach (st.p[i, j]) s = {s, $sformatf(\" %0d%0d\", i, "
+                "j)};\n"
+                "    foreach (st.d[i, j]) s = {s, $sformatf(\" %0d%0d\", i, "
+                "j)};\n"
+                "    n = 0;\n"
+                "    foreach (st.w[i, j, k]) n++;\n"
+                "    $display(\"%s\", s);\n"
+                "    $display(\"%s| %0d\", walk(), n);\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "012 03 02 01 00 13 12 11 10 1-1 10 11 0-1 00 01\n"
+            "00 01 02 10 11 12 | 16\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

@@ -7,8 +7,10 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "common/arena.h"
+#include "common/packed_range.h"
 #include "common/types.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
@@ -727,25 +729,83 @@ static const StructFieldInfo* ElementRoot(const Expr* access, SimContext& ctx,
   return member.field;
 }
 
+static bool ResolveSelectedHolder(const Expr* base, SimContext& ctx,
+                                  Arena& arena, StructArrayElementRef& out,
+                                  uint32_t& offset) {
+  if (base->kind == ExprKind::kMemberAccess) {
+    const StructFieldInfo* field = ElementRoot(base, ctx, out, offset);
+    if (field == nullptr || field->elem_count == 0) return false;
+    out.field = field;
+    out.width = field->width;
+    out.in_range = true;
+    return true;
+  }
+  if (!ResolveStructArrayElement(base, ctx, arena, out) ||
+      out.depth >= out.field->elem_dims.size())
+    return false;
+  offset = out.bit_offset;
+  return true;
+}
+
 bool ResolveStructArrayElement(const Expr* select, SimContext& ctx,
                                Arena& arena, StructArrayElementRef& out) {
   if (select->kind != ExprKind::kSelect || select->index_end != nullptr ||
-      select->base == nullptr || select->base->kind != ExprKind::kMemberAccess)
+      select->base == nullptr)
     return false;
   uint32_t offset = 0;
-  const StructFieldInfo* field = ElementRoot(select->base, ctx, out, offset);
-  if (field == nullptr || field->elem_count == 0) return false;
-  out.field = field;
-  out.width = field->width / field->elem_count;
+  if (!ResolveSelectedHolder(select->base, ctx, arena, out, offset))
+    return false;
+  const PackedRange& kDim = out.field->elem_dims[out.depth++];
+  const auto kCount =
+      static_cast<uint32_t>(kDim.HighIndex() - kDim.LowIndex() + 1);
+  out.width /= kCount;
+  if (!out.in_range) return true;
+  out.in_range = false;
   Logic4Vec idx = EvalExpr(select->index, ctx, arena);
   if (!idx.IsKnown()) return true;
-  auto i = static_cast<int64_t>(idx.ToUint64());
-  int64_t pos = field->elem_left <= field->elem_right ? i - field->elem_left
-                                                      : field->elem_left - i;
-  if (pos < 0 || pos >= static_cast<int64_t>(field->elem_count)) return true;
-  out.bit_offset =
-      offset + (field->elem_count - 1 - static_cast<uint32_t>(pos)) * out.width;
+  const int64_t kIndex = SelectBoundValue(idx);
+  if (!kDim.Contains(kIndex)) return true;
+  const auto kPos = static_cast<uint32_t>(
+      kDim.left <= kDim.right ? kIndex - kDim.left : kDim.left - kIndex);
+  out.bit_offset = offset + (kCount - 1 - kPos) * out.width;
   out.in_range = true;
+  return true;
+}
+
+const StructFieldInfo* MemberArrayOperand(const Expr* e, SimContext& ctx,
+                                          size_t& depth) {
+  depth = 0;
+  const Expr* base = e;
+  for (; base->kind == ExprKind::kSelect && base->index_end == nullptr;
+       base = base->base)
+    ++depth;
+  if (base->kind != ExprKind::kMemberAccess) return nullptr;
+  const StructFieldInfo* field = ResolveStructArrayMember(base, ctx);
+  return field != nullptr && depth < field->elem_dims.size() ? field : nullptr;
+}
+
+uint32_t MemberLeafCount(const StructFieldInfo& field, size_t depth) {
+  uint32_t count = 1;
+  for (size_t d = depth; d < field.elem_dims.size(); ++d) {
+    const PackedRange& kDim = field.elem_dims[d];
+    count *= static_cast<uint32_t>(kDim.HighIndex() - kDim.LowIndex() + 1);
+  }
+  return count;
+}
+
+bool CollectMemberArrayLeaves(const Expr* e, SimContext& ctx, Arena& arena,
+                              std::vector<Logic4Vec>& out) {
+  size_t depth = 0;
+  const StructFieldInfo* field = MemberArrayOperand(e, ctx, depth);
+  if (field == nullptr) return false;
+  const Logic4Vec kBits = EvalExpr(e, ctx, arena);
+  const uint32_t kLeaves = MemberLeafCount(*field, depth);
+  const uint32_t kWidth = kBits.width / kLeaves;
+  for (uint32_t k = 0; k < kLeaves; ++k) {
+    out.push_back(TypedMemberValue(
+        ExtractBitField(arena, kBits, (kLeaves - 1 - k) * kWidth, kWidth),
+        field->type_kind, field->is_signed, arena));
+  }
   return true;
 }
 

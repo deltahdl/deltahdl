@@ -88,6 +88,7 @@ struct StructFieldInfo {
   uint32_t elem_count = 0;
   int64_t elem_left = 0;
   int64_t elem_right = 0;
+  std::vector<PackedRange> elem_dims = {};
   const std::vector<Expr*>* unpacked_dims = nullptr;
   const Expr* default_expr = nullptr;
   int64_t packed_left = 0;

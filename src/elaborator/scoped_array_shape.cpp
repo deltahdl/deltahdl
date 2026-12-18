@@ -1,6 +1,7 @@
 #include "elaborator/scoped_array_shape.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <format>
 #include <memory>
 #include <optional>
@@ -276,8 +277,11 @@ std::optional<ScopedShape> ShapeOfStructMember(const ScopedShape& holder,
       std::ranges::find(type.struct_members, name, &StructMember::name);
   if (kMember == type.struct_members.end()) return std::nullopt;
   ScopedShape shape;
-  if (!kMember->unpacked_dims_adopted)
-    AddDims(kMember->unpacked_dims, holder.element.site, shape);
+  const std::vector<Expr*> kOwnDims(
+      kMember->unpacked_dims.begin(),
+      kMember->unpacked_dims.end() -
+          static_cast<std::ptrdiff_t>(kMember->adopted_unpacked_dims));
+  AddDims(kOwnDims, holder.element.site, shape);
   shape.kept = std::make_shared<const DataType>(MemberWrittenType(*kMember));
   shape.element = {shape.kept.get(), holder.element.site, 0};
   shape.named = std::move(named);

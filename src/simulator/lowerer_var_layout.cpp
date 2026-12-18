@@ -139,8 +139,14 @@ static StructTypeInfo* BuildStructTypeInfo(const DataType* dtype,
     fi.is_4state_enum = m.nested_type != nullptr &&
                         m.nested_type->kind == DataTypeKind::kEnum &&
                         Is4stateType(*m.nested_type, TypedefMap{});
-    if (UnpackedMemberBounds(m, &fi.elem_left, &fi.elem_right))
-      fi.elem_count = UnpackedMemberCount(m);
+    fi.elem_dims = UnpackedMemberDims(m);
+    if (!fi.elem_dims.empty()) {
+      const PackedRange& kOuter = fi.elem_dims.front();
+      fi.elem_left = kOuter.left;
+      fi.elem_right = kOuter.right;
+      fi.elem_count =
+          static_cast<uint32_t>(kOuter.HighIndex() - kOuter.LowIndex() + 1);
+    }
     if (!m.unpacked_dims.empty()) fi.unpacked_dims = &m.unpacked_dims;
     fi.default_expr = m.init_expr;
     RecordOuterPackedDim(m, fi, ctx);

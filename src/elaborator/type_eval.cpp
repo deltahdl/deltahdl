@@ -7,7 +7,9 @@
 #include <string_view>
 #include <unordered_set>
 #include <utility>
+#include <vector>
 
+#include "common/packed_range.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
 #include "elaborator/queue_dim.h"
@@ -128,10 +130,15 @@ static bool UnpackedDimBounds(const Expr* dim, int64_t* left, int64_t* right) {
   return true;
 }
 
-bool UnpackedMemberBounds(const StructMember& m, int64_t* left,
-                          int64_t* right) {
-  return m.unpacked_dims.size() == 1 &&
-         UnpackedDimBounds(m.unpacked_dims[0], left, right);
+std::vector<PackedRange> UnpackedMemberDims(const StructMember& m) {
+  std::vector<PackedRange> dims;
+  dims.reserve(m.unpacked_dims.size());
+  for (const Expr* dim : m.unpacked_dims) {
+    PackedRange range;
+    if (!UnpackedDimBounds(dim, &range.left, &range.right)) return {};
+    dims.push_back(range);
+  }
+  return dims;
 }
 
 uint32_t UnpackedMemberCount(const StructMember& m) {

@@ -699,8 +699,10 @@ static bool TryStructArrayMemberSelect(const Expr* expr, SimContext& ctx,
                                        Arena& arena, Logic4Vec& out) {
   StructArrayElementRef ref;
   if (!ResolveStructArrayElement(expr, ctx, arena, ref)) return false;
-  out = TypedMemberValue(ArrayMemberElementBits(ref, ctx, arena),
-                         ref.field->type_kind, ref.field->is_signed, arena);
+  out = ArrayMemberElementBits(ref, ctx, arena);
+  if (ref.depth == ref.field->elem_dims.size())
+    out = TypedMemberValue(out, ref.field->type_kind, ref.field->is_signed,
+                           arena);
   return true;
 }
 

@@ -909,4 +909,30 @@ TEST(NonblockingAssignSim, AForcedElementKeepsItsValueOverAWholeArrayUpdate) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(NonblockingAssignSim, AStructureMemberArrayTakesTheSampledArray) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef struct { int a [3]; int m [2][3]; } s_t;\n"
+                       "  s_t st;\n"
+                       "  int r [3], q [$];\n"
+                       "  logic clk = 0;\n"
+                       "  initial begin\n"
+                       "    st.a = '{1, 2, 3}; r = '{4, 5, 6}; q = '{7, 8};\n"
+                       "    st.a <= r; r <= st.a; st.m[1] <= r;\n"
+                       "    #1 $display(\"%0d %0d %0d %0d %0d\", st.a[0], "
+                       "st.a[2], r[0], r[2], st.m[1][1]);\n"
+                       "    st.a <= @(posedge clk) r;\n"
+                       "    st.a <= q;\n"
+                       "    #1 $display(\"%0d %0d\", st.a[0], st.a[2]);\n"
+                       "    clk = 1;\n"
+                       "    #1 $display(\"%0d %0d\", st.a[0], st.a[2]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "4 6 1 3 5\n4 6\n1 3\n");
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "array size mismatch in assignment to fixed-size array", 11, "7.6"));
+}
+
 }  // namespace

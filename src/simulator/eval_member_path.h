@@ -1,8 +1,10 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "parser/ast_type.h"
 
@@ -29,6 +31,7 @@ struct StructArrayElementRef {
   const StructFieldInfo* field = nullptr;
   uint32_t bit_offset = 0;
   uint32_t width = 0;
+  size_t depth = 0;
   bool in_range = false;
 };
 
@@ -37,6 +40,14 @@ bool ResolveStructArrayElement(const Expr* select, SimContext& ctx,
 
 const StructFieldInfo* ResolveStructArrayMember(const Expr* access,
                                                 SimContext& ctx);
+
+const StructFieldInfo* MemberArrayOperand(const Expr* e, SimContext& ctx,
+                                          size_t& depth);
+
+uint32_t MemberLeafCount(const StructFieldInfo& field, size_t depth);
+
+bool CollectMemberArrayLeaves(const Expr* e, SimContext& ctx, Arena& arena,
+                              std::vector<Logic4Vec>& out);
 
 const StructTypeInfo* ContainerElementLayout(const Expr* base, SimContext& ctx);
 

@@ -638,4 +638,23 @@ TEST(IntraAssignTimingSimulation, RepeatCountsEitherEdgeOfAnEdgeEvent) {
             "0\n7\n");
 }
 
+TEST(IntraAssignTimingSimulation, ANegativeNonblockingDelayLeavesAMemberArray) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  typedef struct { int a [3]; } s_t;\n"
+                 "  s_t st;\n"
+                 "  int d;\n"
+                 "  int r [3];\n"
+                 "  initial begin\n"
+                 "    st.a = '{1, 2, 3}; r = '{4, 5, 6};\n"
+                 "    #5 d = -1;\n"
+                 "    st.a <= #(d) r;\n"
+                 "  end\n"
+                 "  initial #10 $display(\"%0d %0d\", st.a[0], st.a[2]);\n"
+                 "endmodule\n",
+                 f),
+      "1 3\n");
+}
+
 }  // namespace

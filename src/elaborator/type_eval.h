@@ -10,6 +10,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "common/packed_range.h"
 #include "elaborator/const_eval.h"
 
 namespace delta {
@@ -88,7 +89,7 @@ bool IsDynamicArrayMember(const StructMember& m);
 bool IsAssocArrayMember(const StructMember& m,
                         const TypedefMap* typedefs = nullptr);
 uint32_t StructMemberStorageWidth(const StructMember& m);
-bool UnpackedMemberBounds(const StructMember& m, int64_t* left, int64_t* right);
+std::vector<PackedRange> UnpackedMemberDims(const StructMember& m);
 uint32_t EvalStructMemberWidth(const StructMember& m,
                                const TypedefMap& typedefs);
 uint32_t StructMemberStorageWidth(const StructMember& m,

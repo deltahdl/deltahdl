@@ -24,6 +24,7 @@
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_function_args_internal.h"
+#include "simulator/eval_member_path.h"
 #include "simulator/eval_semaphore.h"
 #include "simulator/evaluation.h"
 #include "simulator/pattern_type_key.h"
@@ -411,6 +412,7 @@ static bool CollectSubarrayLeaves(const Expr* item, SimContext& ctx,
 bool CollectArrayItemElements(const Expr* item, SimContext& ctx, Arena& arena,
                               std::vector<Logic4Vec>& out) {
   if (CollectPoppedArray(item, ctx, arena, out)) return true;
+  if (CollectMemberArrayLeaves(item, ctx, arena, out)) return true;
   if (CollectNamedArrayElements(item, ctx, arena, out)) return true;
   if (item->kind == ExprKind::kSelect &&
       (CollectUnpackedSliceElements(item, ctx, arena, out) ||
@@ -634,8 +636,7 @@ static bool TryNamedArrayCopy(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   if (stmt->lhs->kind != ExprKind::kMemberAccess &&
       stmt->rhs->kind != ExprKind::kMemberAccess)
     return false;
-  if (!IsNamedArrayOperand(stmt->lhs) || !IsNamedArrayOperand(stmt->rhs))
-    return false;
+  if (!IsNamedArrayOperand(stmt->rhs)) return false;
   bool handled = false;
   return TryArrayIdentifierCopy(
       stmt->range.start,
@@ -645,7 +646,6 @@ static bool TryNamedArrayCopy(const Stmt* stmt, SimContext& ctx, Arena& arena) {
 }
 
 bool TryArrayBlockingAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  if (!stmt->rhs) return false;
   if (TryNamedArrayCopy(stmt, ctx, arena)) return true;
   if (stmt->lhs->kind != ExprKind::kIdentifier) return false;
   auto* ainfo = ctx.FindArrayInfo(stmt->lhs->text);
@@ -654,7 +654,9 @@ bool TryArrayBlockingAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
        TryArraySliceCopy(stmt, stmt->lhs->text, *ainfo, ctx, arena))) {
     return true;
   }
-  if (ainfo && TryFillArrayFromValue(stmt, *ainfo, ctx, arena)) return true;
+  if (ainfo && (TryFillArrayFromMember(stmt, *ainfo, ctx, arena) ||
+                TryFillArrayFromValue(stmt, *ainfo, ctx, arena)))
+    return true;
   if (stmt->rhs->kind == ExprKind::kIdentifier) {
     bool handled = false;
     bool result =
@@ -877,6 +879,7 @@ static void CollectQueueItem(const Expr* expr, SimContext& ctx, Arena& arena,
       return;
     }
   }
+  if (CollectMemberArrayLeaves(expr, ctx, arena, out)) return;
   if (CollectNamedFixedArray(expr, ctx, arena, out)) return;
   if (CollectSubarrayLeaves(expr, ctx, arena, out)) return;
   if (ClassArrayLeafValues(expr, ctx, arena, out)) return;

@@ -221,7 +221,9 @@ static bool TryStructArrayMemberWrite(const Expr* lhs, const Logic4Vec& rhs_val,
     return true;
   }
   Logic4Vec bits =
-      MemberStoreBits(rhs_val, ref.field->type_kind, ref.width, arena);
+      ref.depth == ref.field->elem_dims.size()
+          ? MemberStoreBits(rhs_val, ref.field->type_kind, ref.width, arena)
+          : ResizeToWidth(rhs_val, ref.width, arena);
   if (ref.holder != nullptr) {
     WriteHeldElement(ref, bits, ctx, arena);
     return true;
@@ -562,13 +564,22 @@ static bool TryEventVarAssign(const Stmt* stmt, SimContext& ctx) {
   return false;
 }
 
+static bool TryMemberArrayTargetAssign(const Stmt* stmt, SimContext& ctx,
+                                       Arena& arena) {
+  std::optional<Logic4Vec> bits;
+  if (!PackMemberArraySource(stmt, ctx, arena, bits)) return false;
+  if (bits) ApplyGenericBlockingAssign(stmt, *bits, ctx, arena);
+  return true;
+}
+
 static bool TryArrayObjectAssign(const Stmt* stmt, SimContext& ctx,
                                  Arena& arena) {
   return TryElementQueueArrayAssign(stmt, ctx, arena) ||
          TryClassArrayWholeAssign(stmt, ctx, arena) ||
          TryClassArrayElementNewAssign(stmt, ctx, arena) ||
          TryAssocElementNewAssign(stmt, ctx, arena) ||
-         TryQueueBlockingAssign(stmt, ctx, arena);
+         TryQueueBlockingAssign(stmt, ctx, arena) ||
+         TryMemberArrayTargetAssign(stmt, ctx, arena);
 }
 
 static bool TryDispatchSyncAssign(const Stmt* stmt, SimContext& ctx,

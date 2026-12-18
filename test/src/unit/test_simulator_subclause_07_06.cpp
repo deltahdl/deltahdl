@@ -857,4 +857,106 @@ TEST(ArrayAssignmentSim,
       18, "10.10"));
 }
 
+TEST(ArrayAssignmentSim, AStructureMemberArrayCopiesWithArraysLeftToRight) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  typedef struct { int a [3]; int m [2][3]; } s_t;\n"
+                 "  s_t st, s2;\n"
+                 "  int r [3], dn [2:0], r4 [4], r2 [2][3], q [$], d [];\n"
+                 "  int dr [][3];\n"
+                 "  initial begin\n"
+                 "    st.a = '{1, 2, 3};\n"
+                 "    r = st.a; dn = st.a; q = st.a; d = st.a;\n"
+                 "    $display(\"%p %0d %0d %p %p\", r, dn[2], dn[0], q, "
+                 "d);\n"
+                 "    st.m = '{'{1, 2, 3}, '{4, 5, 6}};\n"
+                 "    r2 = st.m; r = st.m[1]; dr = st.m;\n"
+                 "    $display(\"%p %p %0d %0d %0d\", r2, r, dr.size(), "
+                 "dr[0][1], dr[1][2]);\n"
+                 "    q = '{7, 8, 9}; st.a = q;\n"
+                 "    dn = '{10, 11, 12}; st.m[1] = dn;\n"
+                 "    r2 = '{'{2, 2, 2}, '{3, 3, 3}}; st.m[0] = r2[1];\n"
+                 "    $display(\"%0d %0d %0d %0d %0d\", st.a[0], "
+                 "st.a[2], st.m[1][0], st.m[1][2], st.m[0][1]);\n"
+                 "    dr[1][0] = 9; st.m = dr; s2.m[1] = st.m[0];\n"
+                 "    $display(\"%0d %0d %0d\", st.m[1][0], st.m[0][2], "
+                 "s2.m[1][1]);\n"
+                 "    r2 = '{'{1, 1, 1}, '{2, 2, 2}}; st.m = r2;\n"
+                 "    q = {st.a, 5}; r4 = {5, st.a};\n"
+                 "    $display(\"%0d %0d %p %p\", st.m[0][1], st.m[1][2], "
+                 "q, r4);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "'{1, 2, 3} 1 3 '{1, 2, 3} '{1, 2, 3}\n"
+      "'{'{1, 2, 3}, '{4, 5, 6}} '{4, 5, 6} 2 2 6\n"
+      "7 9 10 12 3\n"
+      "9 3 2\n"
+      "1 2 '{7, 8, 9, 5} '{5, 7, 8, 9}\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ArrayAssignmentSim, AStructureMemberArrayCopiesInEveryPlaceItIsNamed) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef struct { int a [3]; } s_t;\n"
+                       "  typedef struct { s_t in; int m [2][3]; } o_t;\n"
+                       "  class C; s_t s; endclass\n"
+                       "  s_t st, sa [2];\n"
+                       "  o_t o;\n"
+                       "  C c;\n"
+                       "  int r [3];\n"
+                       "  function automatic void flip();\n"
+                       "    int l [3];\n"
+                       "    l = st.a;\n"
+                       "    st.a = '{l[2], l[1], l[0]};\n"
+                       "  endfunction\n"
+                       "  initial begin\n"
+                       "    st.a = '{1, 2, 3};\n"
+                       "    flip();\n"
+                       "    begin\n"
+                       "      automatic int li [3] = st.a;\n"
+                       "      $display(\"%0d %0d %0d\", st.a[0], li[0], "
+                       "li[2]);\n"
+                       "    end\n"
+                       "    r = '{4, 5, 6};\n"
+                       "    sa[1].a = r; r = sa[1].a;\n"
+                       "    o.in.a = '{7, 8, 9}; r = o.in.a; o.m[1] = o.in.a;\n"
+                       "    $display(\"%0d %0d %0d %0d\", sa[1].a[0], r[0], "
+                       "o.m[1][2], o.m[0][0]);\n"
+                       "    c = new; c.s.a = '{1, 1, 2}; r = c.s.a;\n"
+                       "    $display(\"%0d\", r[2]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "3 3 1\n4 7 9 0\n2\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ArrayAssignmentSim, AQueueOfAnotherSizeLeavesAStructureMemberArray) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef struct { int a [3]; int m [2][3]; } s_t;\n"
+                       "  s_t st;\n"
+                       "  int q [$];\n"
+                       "  initial begin\n"
+                       "    st.a = '{1, 2, 3};\n"
+                       "    st.m[1] = '{4, 5, 6};\n"
+                       "    q = '{7, 8};\n"
+                       "    st.a = q;\n"
+                       "    st.m[1] = q;\n"
+                       "    $display(\"%0d %0d %0d\", st.a[0], st.a[2], "
+                       "st.m[1][0]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 3 4\n");
+  for (int line : {9, 10}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "array size mismatch in assignment to fixed-size array", line, "7.6"));
+  }
+}
+
 }  // namespace
