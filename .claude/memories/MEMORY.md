@@ -62,6 +62,7 @@ session and the files are recalled by relevance.
 ## Verification
 
 - [Verifying locally, then through CI](verifying-through-ci.md) — build and run tests with `.claude/scripts/local_build.py` on a clean HEAD worktree with stage copies laid over it; CI's run of the push still gives the verdict.
+- [clang-tidy runs only in CI](clang-tidy-runs-only-in-ci.md) — never build or run clang-tidy here, `local_build.py tidy` included; CI's lint jobs alone run it, and the Bash guard refuses a local run.
 - [Commands run in the background](commands-run-in-the-background.md) — every command that can go to the background goes there, with only read-only work meanwhile; only a quick one whose output the next call needs stays in the foreground.
 - [gh run list --commit takes a full SHA](gh-run-list-commit-takes-a-full-sha.md) — pass `$(git rev-parse HEAD)`; a short SHA lists no run.
 - [A skipped test job shows nothing](a-skipped-test-job-shows-nothing.md) — a failed build skips every test job that reads what it builds, so a verdict naming no failed test proves nothing; check the test jobs ran.

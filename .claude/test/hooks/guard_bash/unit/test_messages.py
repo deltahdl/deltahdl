@@ -83,6 +83,43 @@ def test_local_builds_run_one_after_another_are_reported(command: str, expected:
 @pytest.mark.parametrize(
     "command",
     [
+        "python3 .claude/scripts/local_build.py tidy --since origin/main",
+        "cd x && local_build.py tidy src/a.cpp",
+        "clang-tidy -p build src/a.cpp",
+        "/opt/homebrew/opt/llvm/bin/clang-tidy src/a.cpp",
+        "run-clang-tidy -p build",
+        "env FOO=1 clang-tidy-23 src/a.cpp",
+        "echo $(clang-tidy --version)",
+        "python3 /usr/bin/run-clang-tidy.py -p build",
+        "docker run --rm img clang-tidy src/a.cpp",
+        "brew install clang-tidy",
+        "pip install clang-tidy",
+        "cmake --build build --target clang-tidy",
+        "clang-tidy 'unclosed",
+    ],
+)
+def test_a_local_clang_tidy_run_is_refused(command: str) -> None:
+    assert guard_bash.tidy_problems(command) == [guard_bash.NO_LOCAL_TIDY]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "grep -n clang-tidy .github/workflows/deltahdl.yml",
+        "cat etc/clang_tidy/src.yml",
+        "python3 .claude/scripts/local_build.py test a b",
+        "cat <<EOF\nclang-tidy src/a.cpp\nEOF",
+        "gh run view 1 --log | grep 'lint-src-with-clang-tidy'",
+        "grep 'unclosed etc/clang_tidy/src.yml",
+    ],
+)
+def test_a_command_that_only_names_clang_tidy_passes(command: str) -> None:
+    assert not guard_bash.tidy_problems(command)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
         "git show 0123456",
         f"gh run list --commit {SHA}",
         'gh run list --commit "$(git rev-parse HEAD)"',

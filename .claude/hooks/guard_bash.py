@@ -40,6 +40,34 @@ LOCAL_BUILD = re.compile(
     re.M,
 )
 REPEATER = re.compile(r"[;\n]\s*do\b|\bxargs\b|\bparallel\s")
+LOCAL_TIDY = re.compile(
+    r"(?:(?:^|[;&|(`]|\b(?:do|then|else)\s)\s*|\bpython3?(?:\.\d+)?\s+)"
+    r"[\w./-]*local_build\.py[\"']?\s+tidy\b",
+    re.M,
+)
+TIDY_PROGRAM = re.compile(r"(?:run-)?clang-tidy[\w.-]*")
+TIDY_MENTION = re.compile(r"(?<![\w.-])(?:run-)?clang-tidy(?![\w-]*\.ya?ml)")
+INTERPRETER = re.compile(r"python3?(?:\.\d+)?|bash|sh|zsh")
+TIDY_INSTALLERS = {
+    "apt",
+    "apt-get",
+    "brew",
+    "cmake",
+    "docker",
+    "make",
+    "ninja",
+    "pip",
+    "pip3",
+    "pipx",
+    "podman",
+    "port",
+}
+NO_LOCAL_TIDY = (
+    "clang-tidy is neither built nor run on this machine, by the user's choice: CI's"
+    " lint-src-with-clang-tidy and lint-tests-with-clang-tidy jobs lint every change, and"
+    " local_build.py tidy is refused with them. Read the change against etc/clang_tidy/src.yml"
+    " and etc/clang_tidy/test_src.yml instead, and let CI's run judge it."
+)
 GIT = COMMAND_START + r"git\s+(?:-[Cc]\s+\S+\s+)*"
 COMMIT = re.compile(GIT + r"commit\b", re.M)
 PUSH = re.compile(GIT + r"push\b([^;&|\n]*)", re.M)
@@ -252,6 +280,40 @@ def local_build_problems(command: str) -> list[str]:
             " test T1 T2 ... builds them in one parallel build and runs their binaries as many at"
             " a time as there are cores."
         ]
+    return []
+
+
+def runs_tidy(words: Sequence[str]) -> bool:
+    if not words:
+        return False
+    name = os.path.basename(words[0])
+    if TIDY_PROGRAM.fullmatch(name):
+        return True
+    if INTERPRETER.fullmatch(name):
+        script = next((word for word in words[1:] if not word.startswith("-")), "")
+        return bool(TIDY_PROGRAM.fullmatch(os.path.basename(script)))
+    return name in TIDY_INSTALLERS and any("clang-tidy" in word for word in words[1:])
+
+
+def program_words(tokens: Iterable[Token]) -> Iterator[Sequence[Token]]:
+    for item in shell_reader.items(tokens):
+        if isinstance(item, str) or not item:
+            continue
+        for inner in [tokens for word in item for tokens in word.nested]:
+            yield from program_words(inner)
+        args, _, _ = shell_reader.split_redirects(item)
+        yield from program_readings(args)
+
+
+def tidy_problems(command: str) -> list[str]:
+    visible = outside_heredocs(command)
+    reader = shell_reader.Reader(command)
+    try:
+        reader.tokens()
+    except ValueError:
+        return [NO_LOCAL_TIDY] if TIDY_MENTION.search(visible) else []
+    if LOCAL_TIDY.search(visible) or any(runs_tidy(words) for words in program_words(reader.outer)):
+        return [NO_LOCAL_TIDY]
     return []
 
 
@@ -957,6 +1019,7 @@ def main() -> None:
     command = (data.get("tool_input") or {}).get("command") or ""
     root = rules.project_dir(data)
     problems = short_sha_problems(command) + local_build_problems(command)
+    problems += tidy_problems(command)
     problems += filing.problems(root, command)
     found, blocks, scoped = change_findings(data, command, root)
     problems += found + write_problems(data, command)
