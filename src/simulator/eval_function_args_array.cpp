@@ -771,9 +771,9 @@ bool TryBindArrayArg(Expr* call_arg, const FunctionArg& formal,
   const QueueFormal kSite{formal, ctx.SubroutinePackage(func),
                           call_arg->range.start};
   if (call_arg->kind == ExprKind::kMemberAccess &&
-      !formal.unpacked_dims.empty()) {
-    return TryBindPropertyArrayArg(call_arg, kSite, ctx, arena) ||
-           TryBindStagedArrayArg(call_arg, kSite, ctx, arena);
+      !formal.unpacked_dims.empty() &&
+      TryBindPropertyArrayArg(call_arg, kSite, ctx, arena)) {
+    return true;
   }
   if (call_arg->kind == ExprKind::kIdentifier)
     return TryBindNamedArrayArg(call_arg, kSite, ctx, arena);

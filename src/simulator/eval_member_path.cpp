@@ -749,8 +749,7 @@ static bool ResolveSelectedHolder(const Expr* base, SimContext& ctx,
 
 bool ResolveStructArrayElement(const Expr* select, SimContext& ctx,
                                Arena& arena, StructArrayElementRef& out) {
-  if (select->kind != ExprKind::kSelect || select->index_end != nullptr ||
-      select->base == nullptr)
+  if (select->kind != ExprKind::kSelect || select->index_end != nullptr)
     return false;
   uint32_t offset = 0;
   if (!ResolveSelectedHolder(select->base, ctx, arena, out, offset))

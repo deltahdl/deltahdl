@@ -89,7 +89,7 @@ static void CollectArraySourceLeaves(const Expr* rhs, SimContext& ctx,
                                     ? ArrayRootKey(rhs, arena)
                                     : std::string_view();
   const ArrayInfo* info = ctx.FindArrayInfo(kKey);
-  if (info == nullptr || info->is_dynamic || info->is_queue) {
+  if (info == nullptr) {
     CollectQueueElements(rhs, ctx, arena, out);
     return;
   }
