@@ -940,4 +940,45 @@ TEST(ForeachDimensionSim, AMemberReachedAnyWayWalksTheStagesOfItsType) {
             "8 8 8\n5432\n");
 }
 
+TEST(ForeachLoopVariableSim, ForeachOverAStringMemberStepsPerCharacter) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("typedef struct { string s; } in_t;\n"
+                 "typedef struct { string s; string e; in_t in; int d []; } "
+                 "s_t;\n"
+                 "package pk;\n"
+                 "  typedef struct { string s; } ps_t;\n"
+                 "  ps_t ps;\n"
+                 "endpackage\n"
+                 "module t;\n"
+                 "  class C; s_t st; endclass\n"
+                 "  s_t st;\n"
+                 "  C c = new;\n"
+                 "  int n [6];\n"
+                 "  function automatic int count();\n"
+                 "    int k = 0;\n"
+                 "    foreach (st.in.s[i]) k++;\n"
+                 "    return k;\n"
+                 "  endfunction\n"
+                 "  initial begin\n"
+                 "    st.s = \"abc\"; st.e = \"\"; st.in.s = \"xy\"; st.d = "
+                 "new[2];\n"
+                 "    c.st.s = \"wxyz\"; pk::ps.s = \"pqrst\";\n"
+                 "    foreach (st.s[i]) n[0]++;\n"
+                 "    foreach (st.e[i]) n[1]++;\n"
+                 "    foreach (st.in.s[i]) n[2]++;\n"
+                 "    foreach (c.st.s[i]) n[3]++;\n"
+                 "    foreach (pk::ps.s[i]) n[4]++;\n"
+                 "    foreach (st.d[i]) n[5]++;\n"
+                 "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", n[0], n[1], "
+                 "n[2], n[3],\n"
+                 "             n[4], n[5], count());\n"
+                 "    foreach (st.s[i]) $write(\"%0d%s\", i, st.s[i]);\n"
+                 "    $display(\"\");\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "3 0 2 4 5 2 2\n0a1b2c\n");
+}
+
 }  // namespace

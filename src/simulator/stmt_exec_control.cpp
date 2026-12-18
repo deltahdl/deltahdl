@@ -455,9 +455,12 @@ static ForeachSetup ComputeForeachSetup(const Stmt* stmt, SimContext& ctx,
   } else if (const QueueObject* q = FindQueueOfBase(stmt->expr, ctx, arena)) {
     setup.size = static_cast<uint32_t>(q->elements.size());
   } else if (const StructFieldInfo* member =
-                 ResolveForeachStructMember(stmt->expr, ctx)) {
+                 ResolveStructMember(stmt->expr, ctx)) {
     setup.dims = StructMemberForeachDims(stmt, *member);
-    setup.size = static_cast<uint32_t>(ForeachCombinationCount(setup.dims));
+    setup.size =
+        member->elem_dims.empty() && member->packed_dims.empty()
+            ? StringMemberLength(stmt->expr, ctx)
+            : static_cast<uint32_t>(ForeachCombinationCount(setup.dims));
   } else if (ClassArrayRef ref;
              ResolveClassArray(stmt->expr, ctx, arena, ref)) {
     setup.size = ref.size;

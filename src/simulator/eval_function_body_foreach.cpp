@@ -37,6 +37,8 @@ static std::vector<Logic4Vec> ForeachIndexValues(const Stmt* stmt,
                  ResolveStructArrayMember(stmt->expr, exec.ctx)) {
     size = member->elem_count;
     lo = std::min(member->elem_left, member->elem_right);
+  } else if (ResolveStructMember(stmt->expr, exec.ctx) != nullptr) {
+    size = StringMemberLength(stmt->expr, exec.ctx);
   } else if (ResolveClassArray(stmt->expr, exec.ctx, exec.arena, ref)) {
     size = ref.size;
     lo = ref.lo;
@@ -170,8 +172,7 @@ static std::vector<ForeachDim> FuncForeachDims(const Stmt* stmt,
       FindQueueOfBase(stmt->expr, exec.ctx, exec.arena)) {
     return {};
   }
-  if (const StructFieldInfo* member =
-          ResolveForeachStructMember(stmt->expr, exec.ctx))
+  if (const StructFieldInfo* member = ResolveStructMember(stmt->expr, exec.ctx))
     return StructMemberForeachDims(stmt, *member);
   levels = ForeachElementLevelsOf(stmt, exec.ctx);
   ClassArrayRef ref;
