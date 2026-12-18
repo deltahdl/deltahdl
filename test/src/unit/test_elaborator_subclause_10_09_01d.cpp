@@ -202,6 +202,23 @@ TEST(ArrayPatternCounts, AMemberReachedThroughAnotherNameGivesItsOwnCount) {
     ExpectOnlyTheExtraItemReported(source, false);
 }
 
+constexpr const char* kMembersPastAVariableIndex[] = {
+    "typedef struct { int a [2]; } s_t;\nmodule t;\n  int k;\n"
+    "  initial begin : blk\n    s_t s [2];\n  end\n"
+    "  initial blk.s[k].a = '{ITEMS};\nendmodule\n",
+    "typedef struct { int a [2]; } s_t;\nmodule t;\n  int k;\n"
+    "  initial begin : blk\n    s_t m [2][2];\n  end\n"
+    "  initial blk.m[k][0].a = '{ITEMS};\nendmodule\n",
+    "typedef struct { int a [2]; } s_t;\nmodule c;\n  s_t s [2];\n"
+    "endmodule\nmodule t;\n  c u1 ();\n  int k;\n"
+    "  initial u1.s[k].a = '{ITEMS};\nendmodule\n",
+};
+
+TEST(ArrayPatternCounts, AMemberPastAVariableIndexGivesItsOwnCount) {
+  for (const char* source : kMembersPastAVariableIndex)
+    ExpectOnlyTheExtraItemReported(source, false);
+}
+
 constexpr const char* kTypesNamedInsideAClass[] = {
     "typedef struct { int b [3]; } s_t;\nclass C;\n"
     "  typedef struct { int a [2]; } s_t;\n  s_t s;\n"

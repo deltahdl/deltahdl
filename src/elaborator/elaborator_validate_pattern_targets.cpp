@@ -339,6 +339,37 @@ std::optional<PatternTarget> MemberSteps(std::optional<PatternTarget> target,
   return target;
 }
 
+const Expr* FreeSelectWithin(const Expr* access, const ScopeMap& constants) {
+  const Expr* free = nullptr;
+  for (const Expr* e = access;
+       e->kind == ExprKind::kMemberAccess || e->kind == ExprKind::kSelect;
+       e = e->kind == ExprKind::kSelect ? e->base : e->lhs) {
+    if (e->kind == ExprKind::kSelect && !ConstEvalInt(e->index, constants))
+      free = e;
+  }
+  return free;
+}
+
+const Expr* NamedPart(const Expr* access, const Expr* free) {
+  return free == nullptr ? access : free->base;
+}
+
+std::optional<PatternTarget> ThroughFreeSelect(
+    std::optional<PatternTarget> target, const Expr* access, const Expr* free,
+    const PatternTargetScope& scope) {
+  if (free == nullptr) return target;
+  std::vector<const Expr*> outside;
+  for (const Expr* e = access; e != free->base;
+       e = e->kind == ExprKind::kSelect ? e->base : e->lhs)
+    outside.push_back(e);
+  for (auto it = outside.rbegin(); it != outside.rend(); ++it) {
+    target = (*it)->kind == ExprKind::kSelect
+                 ? SelectedElements(std::move(target), 1)
+                 : MemberOfTarget(target, (*it)->rhs->text, scope);
+  }
+  return target;
+}
+
 std::optional<PatternTarget> TreeTarget(const Expr* access,
                                         const PatternTargetScope& scope) {
   const Expr* root = access;
@@ -351,16 +382,20 @@ std::optional<PatternTarget> TreeTarget(const Expr* access,
       scope.decls.Find(root->text) != nullptr ||
       NamesVariableOf(scope.tree->mod, scope.tree->scopes, root->text))
     return std::nullopt;
+  const Expr* free = FreeSelectWithin(access, scope.constants);
   std::vector<ScopeStep> steps;
   if (root->scope_prefix == "$root")
     steps.push_back({.name = root->scope_prefix, .indices = {}});
-  if (!AppendScopeSteps(access, scope.constants, steps)) return std::nullopt;
+  if (!AppendScopeSteps(NamedPart(access, free), scope.constants, steps))
+    return std::nullopt;
   const std::span<const ScopeStep> kSteps(steps);
   for (size_t kept = steps.size(); kept > 1; --kept) {
     std::optional<PatternTarget> target =
         PrefixTarget(kSteps.first(kept), scope);
     if (target)
-      return MemberSteps(std::move(target), kSteps.subspan(kept), scope);
+      return ThroughFreeSelect(
+          MemberSteps(std::move(target), kSteps.subspan(kept), scope), access,
+          free, scope);
   }
   return std::nullopt;
 }
