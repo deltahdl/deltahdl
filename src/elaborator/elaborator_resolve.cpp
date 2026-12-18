@@ -468,6 +468,8 @@ static void RegisterUnitScopedType(
   }
 }
 
+}  // namespace
+
 void RecordNestedClassNames(const ClassDecl& cls, std::string_view scope,
                             std::unordered_set<std::string_view>& class_names,
                             Arena& arena) {
@@ -479,6 +481,8 @@ void RecordNestedClassNames(const ClassDecl& cls, std::string_view scope,
     RecordNestedClassNames(*member->nested_class, key, class_names, arena);
   }
 }
+
+namespace {
 
 static void RegisterScopedClassNames(
     const CompilationUnit* unit,
