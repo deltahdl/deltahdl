@@ -305,4 +305,25 @@ TEST(ClassScopeResolutionParsing, PackageLedChainKeepsItsPrefixAndValues) {
   EXPECT_EQ(w->data_type.type_params.size(), 1u);
 }
 
+TEST(ClassScopeResolutionParsing, ValuesWrittenOnAnOuterScopeStayWithIt) {
+  auto r = Parse(
+      "class Outer #(int P = 1);\n"
+      "  class Mid;\n"
+      "    class Leaf; endclass\n"
+      "  endclass\n"
+      "endclass\n"
+      "module m; Outer#(2)::Mid::Leaf h; endmodule\n");
+  ASSERT_NE(r.cu, nullptr);
+  EXPECT_FALSE(r.has_errors);
+  auto* h = FindItemByName(r.cu->modules[0]->items, "h");
+  ASSERT_NE(h, nullptr);
+  EXPECT_EQ(h->data_type.type_name, "Leaf");
+  EXPECT_TRUE(h->data_type.type_params.empty());
+  EXPECT_FALSE(h->data_type.param_assignment_written);
+  EXPECT_FALSE(h->data_type.scope_param_assignment_written);
+  ASSERT_EQ(h->data_type.specialized_scopes.size(), 1u);
+  EXPECT_EQ(h->data_type.specialized_scopes[0].type_name, "Outer");
+  EXPECT_EQ(h->data_type.specialized_scopes[0].type_params.size(), 1u);
+}
+
 }  // namespace

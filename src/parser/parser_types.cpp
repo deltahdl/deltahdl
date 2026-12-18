@@ -321,6 +321,8 @@ void Parser::ParseTypeScopePath(DataType& dtype, bool assignment_written) {
     }
     if (dtype.param_assignment_written)
       dtype.specialized_scopes.push_back(SpecializedScope(dtype));
+    else
+      dtype.type_params.clear();
     if (!dtype.scope_name.empty())
       dtype.outer_scope_names.push_back(dtype.scope_name);
     dtype.scope_name = dtype.type_name;

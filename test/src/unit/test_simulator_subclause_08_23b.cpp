@@ -700,4 +700,23 @@ TEST(ClassScopeResolutionSim, ANestedClassComparesTheOuterTypeParameter) {
       "1 0\n");
 }
 
+TEST(ClassScopeResolutionSim,
+     AClassTwoScopesBelowASpecializationReadsItsParameter) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module m;\n"
+                 "  class Outer #(int P = 1);\n"
+                 "    class Mid;\n"
+                 "      class Leaf; function int get(); return P; "
+                 "endfunction endclass\n"
+                 "    endclass\n"
+                 "  endclass\n"
+                 "  Outer#(2)::Mid::Leaf h;\n"
+                 "  initial begin h = new; $display(\"%0d\", h.get()); end\n"
+                 "endmodule\n",
+                 f),
+      "2\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
