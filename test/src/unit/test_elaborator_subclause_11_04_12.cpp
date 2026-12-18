@@ -730,6 +730,35 @@ TEST(ConcatenationElaboration,
       "endmodule\n");
 }
 
+TEST(ConcatenationElaboration,
+     UnsizedConstantReportedInDelaysTerminalsAndGenerateChoices) {
+  ExpectUnsizedReportedOnlyWhereMarked(
+      "module t;\n"
+      "  wire a, b, o1, o2, o3, o4, o5, o6;\n"
+      "  assign #({4'h1, 9}) o1 = a;\n"
+      "  assign #({4'h1, 4'h2}) o2 = a;\n"
+      "  wire #({4'h1, 9}) n1 = a;\n"
+      "  wire #({4'h1, 4'h2}) n2 = a;\n"
+      "  and #({4'h1, 9}) g1(o3, a, b);\n"
+      "  and #({4'h1, 4'h2}) g2(o4, a, b);\n"
+      "  and g3(o5, a, {4'h1, 9} != 0);\n"
+      "  and g4(o6, a, {4'h1, 4'h2} != 0);\n"
+      "  if ({4'h1, 9} == 0) begin : c1\n"
+      "  end else if ({4'h1, 9} != 0) begin : c2\n"
+      "  end\n"
+      "  if ({4'h1, 4'h2} == 0) begin : c3\n"
+      "  end\n"
+      "  case ({4'h1, 9})\n"
+      "    {4'h1, 9}: begin : c4\n"
+      "    end\n"
+      "    {4'h1, 4'h2}: begin : c5\n"
+      "    end\n"
+      "    default: begin : c6\n"
+      "    end\n"
+      "  endcase\n"
+      "endmodule\n");
+}
+
 TEST(ConcatenationElaboration, UnsizedConstantReportedInArgumentDefaults) {
   ExpectUnsizedReportedOnlyWhereMarked(
       "package p;\n"

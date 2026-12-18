@@ -126,6 +126,7 @@ void ElaboratorOperationRules::WalkItemForUnsizedInConcat(
   if (item->kind == ModuleItemKind::kContAssign)
     CheckContAssignUnsizedInConcat(item);
   CheckVarInitUnsizedInConcat(item);
+  WalkDelaysAndTerminalsForUnsizedInConcat(item);
   const ClassDecl* outer = concat_class_;
   if (const ClassDecl* owner = MethodOwnerOf(*item)) concat_class_ = owner;
   WalkSubroutineForUnsizedInConcat(item);
@@ -182,10 +183,26 @@ void ElaboratorOperationRules::WalkGenerateForUnsizedInConcat(
       item->kind != ModuleItemKind::kGenerateFor)
     return;
   for (const ModuleItem* branch = item; branch != nullptr;
-       branch = branch->gen_else)
+       branch = branch->gen_else) {
+    WalkExprForUnsizedInConcat(branch->gen_cond);
     WalkGenerateBodyForUnsizedInConcat(branch->gen_body);
-  for (const GenerateCaseItem& choice : item->gen_case_items)
+  }
+  for (const GenerateCaseItem& choice : item->gen_case_items) {
+    for (const Expr* pattern : choice.patterns)
+      WalkExprForUnsizedInConcat(pattern);
     WalkGenerateBodyForUnsizedInConcat(choice.body);
+  }
+}
+
+void ElaboratorOperationRules::WalkDelaysAndTerminalsForUnsizedInConcat(
+    const ModuleItem* item) {
+  const std::array<const Expr*, 9> kDelays = {
+      item->assign_delay, item->assign_delay_fall, item->assign_delay_decay,
+      item->net_delay,    item->net_delay_fall,    item->net_delay_decay,
+      item->gate_delay,   item->gate_delay_fall,   item->gate_delay_decay};
+  for (const Expr* delay : kDelays) WalkExprForUnsizedInConcat(delay);
+  for (const Expr* terminal : item->gate_terminals)
+    WalkExprForUnsizedInConcat(terminal);
 }
 
 void ElaboratorOperationRules::WalkGenerateBodyForUnsizedInConcat(

@@ -274,6 +274,7 @@ class ElaboratorOperationRules : public ElaboratorData {
                              const CallTarget& callee) const;
   void WalkStmtsForUnsizedInConcat(const Stmt* s);
   void WalkOtherStmtExprsForUnsizedInConcat(const Stmt* s);
+  void WalkDelaysAndTerminalsForUnsizedInConcat(const ModuleItem* item);
   void WalkItemsOrExprForUnsizedInConcat(const Expr* e, bool is_array_concat);
   void CheckBlockVarInitUnsizedInConcat(const Stmt* s);
   std::optional<size_t> QueueOfArraysItemArg(const Expr* call) const;
