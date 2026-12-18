@@ -440,7 +440,6 @@ static void FoldMultiDimExtents(const std::vector<Expr*>& dims,
                                 const ScopeMap& scope, SimContext& ctx,
                                 Arena& arena,
                                 ClassTypeInfo::PropertyInfo* prop) {
-  if (prop == nullptr) return;
   std::vector<uint32_t> los;
   std::vector<uint32_t> sizes;
   std::vector<bool> descending;
@@ -605,10 +604,8 @@ static void ShapeArrayProperty(ClassTypeInfo::PropertyInfo* prop,
                                const std::vector<Expr*>& dims,
                                const ScopeMap& scope, SimContext& ctx,
                                Arena& arena) {
-  if (prop != nullptr) prop->is_unpacked_array = !dims.empty();
-  if (prop != nullptr &&
-      ShapeElementQueueProperty(prop, dims, scope, ctx, arena))
-    return;
+  prop->is_unpacked_array = !dims.empty();
+  if (ShapeElementQueueProperty(prop, dims, scope, ctx, arena)) return;
   if (dims.size() > 1) FoldMultiDimExtents(dims, scope, ctx, arena, prop);
   if (dims.size() != 1) return;
   const bool kDynamic = dims[0] == nullptr;
@@ -643,7 +640,7 @@ void ShapeArrayProperties(ClassTypeInfo* info, const ClassDecl* cls,
     if (member->kind != ClassMemberKind::kProperty) continue;
     ClassTypeInfo::PropertyInfo* prop = OwnProperty(info, member->name);
     const std::vector<Expr*> kDims = PropertyUnpackedDims(member, info, ctx);
-    if (prop != nullptr && IsAssocPropertyDecl(member, info, ctx)) {
+    if (IsAssocPropertyDecl(member, info, ctx)) {
       ShapeAssocProperty(prop, kDims, scope, ctx, arena);
       continue;
     }
