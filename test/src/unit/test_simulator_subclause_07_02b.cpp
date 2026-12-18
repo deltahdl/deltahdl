@@ -668,6 +668,26 @@ TEST(StructureMemberKinds, NestedClassMemberThroughASpecializationHoldsIt) {
       "16 16 8 8 16\n");
 }
 
+TEST(StructureMemberKinds,
+     SpecializedNestedClassMemberOfASpecializedOuterHoldsBoth) {
+  EXPECT_EQ(
+      RunCleanly("module m;\n"
+                 "  class Outer #(int P = 1);\n"
+                 "    class Inner #(int Q = 1);\n"
+                 "      function int sum(); return P * 10 + Q; endfunction\n"
+                 "    endclass\n"
+                 "  endclass\n"
+                 "  typedef struct { Outer#(2)::Inner#(3) h; } s_t;\n"
+                 "  s_t s;\n"
+                 "  struct { Outer#(4)::Inner#(5) h; } t;\n"
+                 "  initial begin\n"
+                 "    s.h = new; t.h = new;\n"
+                 "    $display(\"%0d %0d\", s.h.sum(), t.h.sum());\n"
+                 "  end\n"
+                 "endmodule\n"),
+      "23 45\n");
+}
+
 struct DesignPlace {
   std::string_view open;
   std::string_view close;
