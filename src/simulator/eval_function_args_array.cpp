@@ -86,14 +86,13 @@ std::optional<FixedDim> FixedDimOf(const Expr* dim, SimContext& ctx,
   int64_t left = 0;
   int64_t right = 0;
   if (dim->kind == ExprKind::kBinary && dim->op == TokenKind::kColon) {
-    left = static_cast<int64_t>(EvalExpr(dim->lhs, ctx, arena).ToUint64());
-    right = static_cast<int64_t>(EvalExpr(dim->rhs, ctx, arena).ToUint64());
+    left = SelectBoundValue(EvalExpr(dim->lhs, ctx, arena));
+    right = SelectBoundValue(EvalExpr(dim->rhs, ctx, arena));
   } else {
     auto size = static_cast<int64_t>(EvalExpr(dim, ctx, arena).ToUint64());
     if (size <= 0) return std::nullopt;
     right = size - 1;
   }
-  if (std::min(left, right) < 0) return std::nullopt;
   return FixedDim{static_cast<uint32_t>(std::min(left, right)),
                   static_cast<uint32_t>(std::abs(left - right) + 1),
                   left > right};

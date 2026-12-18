@@ -278,10 +278,10 @@ std::optional<FixedDimShape> FixedDimOf(const Expr* dim, SimContext& ctx,
                                         Arena& arena) {
   if (dim == nullptr || IsQueueDim(dim)) return std::nullopt;
   if (dim->kind == ExprKind::kBinary && dim->op == TokenKind::kColon) {
-    auto l = static_cast<int64_t>(EvalExpr(dim->lhs, ctx, arena).ToUint64());
-    auto r = static_cast<int64_t>(EvalExpr(dim->rhs, ctx, arena).ToUint64());
-    return FixedDimShape{static_cast<uint32_t>(std::abs(l - r) + 1),
-                         std::min(l, r), l > r};
+    const int64_t kLeft = SelectBoundValue(EvalExpr(dim->lhs, ctx, arena));
+    const int64_t kRight = SelectBoundValue(EvalExpr(dim->rhs, ctx, arena));
+    return FixedDimShape{static_cast<uint32_t>(std::abs(kLeft - kRight) + 1),
+                         std::min(kLeft, kRight), kLeft > kRight};
   }
   auto size = static_cast<int64_t>(EvalExpr(dim, ctx, arena).ToUint64());
   if (size <= 0) return std::nullopt;

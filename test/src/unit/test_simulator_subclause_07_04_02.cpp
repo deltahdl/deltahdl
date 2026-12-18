@@ -533,4 +533,26 @@ TEST(UnpackedArraySimulation,
   }
 }
 
+TEST(UnpackedArraySimulation,
+     ASubroutineQueueOfArraysWithANegativeBoundHoldsEachElement) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef int t3 [-1:1];\n"
+                       "  function automatic int f();\n"
+                       "    int q [$][-1:1];\n"
+                       "    q.push_back('{1, 2, 3});\n"
+                       "    return q[0][-1] * 100 + q[0][0] * 10 + q[0][1];\n"
+                       "  endfunction\n"
+                       "  function automatic int g();\n"
+                       "    t3 q [$];\n"
+                       "    q.push_back('{4, 5, 6});\n"
+                       "    return q[0][-1] * 100 + q[0][0] * 10 + q[0][1];\n"
+                       "  endfunction\n"
+                       "  initial $display(\"%0d %0d\", f(), g());\n"
+                       "endmodule\n",
+                       f),
+            "123 456\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
