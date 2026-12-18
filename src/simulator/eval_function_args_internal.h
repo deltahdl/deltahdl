@@ -116,7 +116,7 @@ bool TryBindEventFormal(const Expr* call, int arg_index,
 FunctionArg FoldedFormal(const FunctionArg& formal, SimContext& ctx,
                          Arena& arena);
 
-const FunctionArg& FormalSeenFromCallee(const FunctionArg& formal,
+const FunctionArg* FormalSeenFromCallee(const FunctionArg& formal,
                                         SimContext& ctx, Arena& arena);
 
 uint32_t FormalWidthSeenFromCallee(const DataType& type, SimContext& ctx,

@@ -7,6 +7,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -19,6 +20,7 @@
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
+#include "elaborator/type_eval.h"
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -398,7 +400,8 @@ std::optional<PatternTarget> StaticVariableTarget(const BlockScope& scope,
 }
 
 std::optional<PatternTarget> BlockVariableTarget(
-    BlockScope scope, std::span<const ScopeStep> steps, ScopeMap constants) {
+    const BlockScope& scope, std::span<const ScopeStep> steps,
+    ScopeMap constants) {
   BindBlockConstants(scope.stmts, constants);
   if (steps.empty() || !steps.front().indices.empty()) return std::nullopt;
   if (steps.size() == 1)
@@ -437,6 +440,27 @@ std::optional<PatternTarget> SubroutineVariableTarget(
                              std::move(constants));
 }
 
+const ModuleItem* ModuleSubroutineNamed(const ModuleDecl& decl,
+                                        std::string_view name) {
+  for (const ModuleItem* item : decl.items) {
+    if ((item->kind == ModuleItemKind::kFunctionDecl ||
+         item->kind == ModuleItemKind::kTaskDecl) &&
+        item->method_class.empty() && item->name == name)
+      return item;
+  }
+  return nullptr;
+}
+
+const RtlirGenBlockSubroutine* GenBlockSubroutineNamed(const RtlirModule& mod,
+                                                       std::string_view prefix,
+                                                       std::string_view name) {
+  for (const RtlirGenBlockSubroutine& sub : mod.gen_block_subroutines) {
+    if (OwnedBy(sub.gen_block_prefixes, prefix) && sub.decl->name == name)
+      return &sub;
+  }
+  return nullptr;
+}
+
 std::optional<PatternTarget> ScopeBlockTarget(
     const RtlirModule& mod, const std::vector<std::string>& scopes,
     std::span<const ScopeStep> steps, const ScopeMap& unit_constants) {
@@ -455,23 +479,19 @@ std::optional<PatternTarget> ScopeBlockTarget(
                             unit_constants));
     }
   }
-  if (kPrefix.empty()) {
-    for (const ModuleItem* item : mod.decl->items) {
-      if ((item->kind == ModuleItemKind::kFunctionDecl ||
-           item->kind == ModuleItemKind::kTaskDecl) &&
-          item->method_class.empty() && item->name == kName)
-        return SubroutineVariableTarget(
-            *item, mod, steps.subspan(1),
-            InstanceConstants(mod, scopes, {}, unit_constants));
-    }
+  const ModuleItem* own =
+      kPrefix.empty() ? ModuleSubroutineNamed(*mod.decl, kName) : nullptr;
+  if (own != nullptr) {
+    return SubroutineVariableTarget(
+        *own, mod, steps.subspan(1),
+        InstanceConstants(mod, scopes, {}, unit_constants));
   }
-  for (const RtlirGenBlockSubroutine& sub : mod.gen_block_subroutines) {
-    if (OwnedBy(sub.gen_block_prefixes, kPrefix) && sub.decl->name == kName)
-      return SubroutineVariableTarget(
-          *sub.decl, mod, steps.subspan(1),
-          InstanceConstants(mod, scopes, sub.gen_block_consts, unit_constants));
-  }
-  return std::nullopt;
+  const RtlirGenBlockSubroutine* sub =
+      GenBlockSubroutineNamed(mod, kPrefix, kName);
+  if (sub == nullptr) return std::nullopt;
+  return SubroutineVariableTarget(
+      *sub->decl, mod, steps.subspan(1),
+      InstanceConstants(mod, scopes, sub->gen_block_consts, unit_constants));
 }
 
 std::optional<PatternTarget> ElaboratedPathTarget(
@@ -581,10 +601,10 @@ std::optional<PatternTarget> ResolveUpward(std::span<const ScopeStep> steps,
 std::optional<PatternTarget> ResolveSteps(std::span<const ScopeStep> steps,
                                           const TreeSite& site,
                                           const ScopeMap& unit_constants) {
-  const ScopeStep& kFirst = steps.front();
-  if (kFirst.indices.empty() && IsInterfacePort(*site.mod.decl, kFirst.name))
+  const ScopeStep& first = steps.front();
+  if (first.indices.empty() && IsInterfacePort(*site.mod.decl, first.name))
     return ThroughInterfacePort(steps, site, unit_constants);
-  if (kFirst.indices.empty() && kFirst.name == site.mod.decl->name)
+  if (first.indices.empty() && first.name == site.mod.decl->name)
     return ElaboratedPathTarget(&site.mod, {}, steps.subspan(1),
                                 unit_constants);
   std::optional<PatternTarget> target =
@@ -747,14 +767,57 @@ void CheckAssignedPattern(const Expr* lhs, const Expr* value,
   const std::optional<PatternTarget> kTarget =
       PatternTargetOf(lhs, scope, rules.td_array_dims);
   if (!kTarget) return;
-  const ScopeMap& kDims = kTarget->scope ? *kTarget->scope : scope.constants;
+  const ScopeMap& dims = kTarget->scope ? *kTarget->scope : scope.constants;
   const ArrayPatternCheck kCheck{
       .typedefs = rules.typedefs,
       .aggregate_typedefs = rules.aggregate_typedefs,
       .var_types = rules.var_types,
-      .constants = {.of_type = kDims, .of_value = scope.constants},
+      .constants = {.of_type = dims, .of_value = scope.constants},
       .diag = rules.diag};
   kCheck.CheckTarget(value, *kTarget, value->range.start);
+}
+
+static void CheckStmtPattern(const Stmt* st, const BodyDeclScopes& decls,
+                             const PatternBodyPlace& place,
+                             const PatternBodyRules& rules) {
+  const bool kAssigns = st->kind == StmtKind::kBlockingAssign ||
+                        st->kind == StmtKind::kNonblockingAssign;
+  const bool kDeclares =
+      st->kind == StmtKind::kVarDecl && st->var_init != nullptr;
+  if (!kAssigns && !kDeclares) return;
+  const Expr* value = kAssigns ? st->rhs : st->var_init;
+  if (value->kind != ExprKind::kAssignmentPattern) return;
+  const ScopeMap kConstants = decls.ConstantsWithin(*place.constants);
+  if (kDeclares && place.tree != nullptr) return;
+  const std::unordered_map<std::string_view, DataTypeKind> kVarKinds =
+      decls.VarKindsWithin(rules.var_types);
+  const PatternBodyRules kRules{.typedefs = rules.typedefs,
+                                .td_array_dims = rules.td_array_dims,
+                                .aggregate_typedefs = rules.aggregate_typedefs,
+                                .var_types = kVarKinds,
+                                .diag = rules.diag};
+  if (kDeclares) {
+    const ArrayPatternCheck kCheck{
+        .typedefs = kRules.typedefs,
+        .aggregate_typedefs = kRules.aggregate_typedefs,
+        .var_types = kRules.var_types,
+        .constants = {.of_type = kConstants, .of_value = kConstants},
+        .diag = kRules.diag};
+    kCheck.Check(value, st->var_decl_type, st->var_unpacked_dims,
+                 value->range.start);
+    return;
+  }
+  CheckAssignedPattern(st->lhs, value,
+                       {.decls = decls,
+                        .constants = kConstants,
+                        .module = place.module,
+                        .tree = place.tree,
+                        .cls = place.cls,
+                        .unit = place.unit,
+                        .typedefs = kRules.typedefs,
+                        .class_names = *place.class_names,
+                        .unit_constants = *place.unit_constants},
+                       kRules);
 }
 
 void CheckBodyPatterns(const PatternBody& body, const PatternBodyPlace& place,
@@ -762,45 +825,7 @@ void CheckBodyPatterns(const PatternBody& body, const PatternBodyPlace& place,
   BodyDeclScopes decls = *place.outer;
   for (const FunctionArg& arg : body.formals) decls.DeclareFormal(arg);
   const auto kVisit = [&](const Stmt* st) {
-    const bool kAssigns = st->kind == StmtKind::kBlockingAssign ||
-                          st->kind == StmtKind::kNonblockingAssign;
-    const bool kDeclares =
-        st->kind == StmtKind::kVarDecl && st->var_init != nullptr;
-    if (!kAssigns && !kDeclares) return;
-    const Expr* value = kAssigns ? st->rhs : st->var_init;
-    if (value->kind != ExprKind::kAssignmentPattern) return;
-    const ScopeMap kConstants = decls.ConstantsWithin(*place.constants);
-    if (kDeclares && place.tree != nullptr) return;
-    const std::unordered_map<std::string_view, DataTypeKind> kVarKinds =
-        decls.VarKindsWithin(rules.var_types);
-    const PatternBodyRules kRules{
-        .typedefs = rules.typedefs,
-        .td_array_dims = rules.td_array_dims,
-        .aggregate_typedefs = rules.aggregate_typedefs,
-        .var_types = kVarKinds,
-        .diag = rules.diag};
-    if (kDeclares) {
-      const ArrayPatternCheck kCheck{
-          .typedefs = kRules.typedefs,
-          .aggregate_typedefs = kRules.aggregate_typedefs,
-          .var_types = kRules.var_types,
-          .constants = {.of_type = kConstants, .of_value = kConstants},
-          .diag = kRules.diag};
-      kCheck.Check(value, st->var_decl_type, st->var_unpacked_dims,
-                   value->range.start);
-      return;
-    }
-    CheckAssignedPattern(st->lhs, value,
-                         {.decls = decls,
-                          .constants = kConstants,
-                          .module = place.module,
-                          .tree = place.tree,
-                          .cls = place.cls,
-                          .unit = place.unit,
-                          .typedefs = kRules.typedefs,
-                          .class_names = *place.class_names,
-                          .unit_constants = *place.unit_constants},
-                         kRules);
+    CheckStmtPattern(st, decls, place, rules);
   };
   for (const Stmt* s : body.stmts) decls.Walk(s, kVisit);
 }

@@ -1,7 +1,5 @@
 #include <algorithm>
 #include <cstdint>
-#include <string>
-#include <tuple>
 #include <utility>
 
 #include "common/arena.h"
@@ -75,16 +73,16 @@ FunctionArg FoldedFormal(const FunctionArg& formal, SimContext& ctx,
   return folded;
 }
 
-const FunctionArg& FormalSeenFromCallee(const FunctionArg& formal,
+const FunctionArg* FormalSeenFromCallee(const FunctionArg& formal,
                                         SimContext& ctx, Arena& arena) {
-  if (!FormalTakesFolding(formal, ctx)) return formal;
+  if (!FormalTakesFolding(formal, ctx)) return &formal;
   CalleeFormalKey key(&formal, ctx.CurrentMethodClass(),
                       CalleeInstancePrefix(ctx));
   auto& folded = ctx.CalleeFormals();
   auto it = folded.find(key);
   if (it == folded.end())
     it = folded.emplace(std::move(key), FoldedFormal(formal, ctx, arena)).first;
-  return it->second;
+  return &it->second;
 }
 
 uint32_t FormalWidthSeenFromCallee(const DataType& type, SimContext& ctx,

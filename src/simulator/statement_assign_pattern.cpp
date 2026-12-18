@@ -302,33 +302,36 @@ void DistributePatternToElementQueues(const ElementQueueArray& dst,
 
 void DistributePatternToArray(std::string_view arr_name, const ArrayInfo& info,
                               const Expr* rhs, SimContext& ctx, Arena& arena) {
-  DistributePatternWithLayout(arr_name, info, StructLayoutOfName(arr_name, ctx),
+  DistributePatternWithLayout({.name = arr_name,
+                               .info = info,
+                               .layout = StructLayoutOfName(arr_name, ctx)},
                               rhs, ctx, arena);
 }
 
-void DistributePatternWithLayout(std::string_view arr_name,
-                                 const ArrayInfo& info,
-                                 const StructTypeInfo* layout, const Expr* rhs,
+void DistributePatternWithLayout(const LaidOutArray& dst, const Expr* rhs,
                                  SimContext& ctx, Arena& arena) {
+  const ArrayInfo& info = dst.info;
   if (info.elements_are_queues) {
     const ElementQueueLookup kNamed = [&ctx](const std::string& name) {
       return ctx.FindQueue(name);
     };
     DistributePatternToElementQueues(
-        {.name = arr_name, .info = info, .queue_at = kNamed}, rhs, ctx, arena);
+        {.name = dst.name, .info = info, .queue_at = kNamed}, rhs, ctx, arena);
     return;
   }
   if (info.dim_sizes.size() > 1) {
-    DistributeOverDims(
-        {.name = arr_name, .info = info, .queue_at = nullptr, .layout = layout},
-        rhs, ctx, arena);
+    DistributeOverDims({.name = dst.name,
+                        .info = info,
+                        .queue_at = nullptr,
+                        .layout = dst.layout},
+                       rhs, ctx, arena);
     return;
   }
-  const ArrayPatternTarget kTarget{info, layout};
+  const ArrayPatternTarget kTarget{.info = info, .layout = dst.layout};
   for (uint32_t i = 0; i < info.size; ++i) {
     uint32_t idx =
         info.is_descending ? (info.lo + info.size - 1 - i) : (info.lo + i);
-    auto name = std::string(arr_name) + "[" + std::to_string(idx) + "]";
+    auto name = std::string(dst.name) + "[" + std::to_string(idx) + "]";
     auto* elem = ctx.FindVariable(name);
     if (!elem) continue;
     Logic4Vec val = PatternItemAt(rhs, kTarget, i, ctx, arena);

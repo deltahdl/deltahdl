@@ -1,6 +1,6 @@
 #include <cstdint>
-#include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -43,16 +43,16 @@ void EmptyLike(const QueueObject& target, QueueObject& queue) {
   queue.element_drives.clear();
 }
 
-void StageLeaf(const std::string& target_name, const std::string& staged_name,
-               const ArrayInfo& info, StagedArray& staged, SimContext& ctx,
-               Arena& arena) {
+std::optional<StagedLeaf> StageLeaf(const std::string& target_name,
+                                    const std::string& staged_name,
+                                    uint32_t elem_width, SimContext& ctx,
+                                    Arena& arena) {
   Variable* target = ctx.FindVariable(target_name);
-  if (target == nullptr) return;
-  Variable* leaf =
-      ctx.CreateLocalVariable(*arena.Create<std::string>(staged_name),
-                              info.elem_width, target->is_signed);
+  if (target == nullptr) return std::nullopt;
+  Variable* leaf = ctx.CreateLocalVariable(
+      *arena.Create<std::string>(staged_name), elem_width, target->is_signed);
   leaf->is_4state = target->is_4state;
-  staged.leaves.push_back(StagedLeaf{.target = target, .staged = leaf});
+  return StagedLeaf{.target = target, .staged = leaf};
 }
 
 void StageQueue(const std::string& target_name, const std::string& staged_name,
@@ -77,8 +77,9 @@ StagedArray StageArray(std::string_view arr_name, const ArrayInfo& info,
     const std::string kStaged = std::string(kStagedPattern) + kSuffix;
     if (info.elements_are_queues) {
       StageQueue(kTarget, kStaged, staged, ctx, arena);
-    } else {
-      StageLeaf(kTarget, kStaged, info, staged, ctx, arena);
+    } else if (std::optional<StagedLeaf> leaf =
+                   StageLeaf(kTarget, kStaged, info.elem_width, ctx, arena)) {
+      staged.leaves.push_back(*leaf);
     }
   }
   return staged;
@@ -108,7 +109,9 @@ void AssignPatternToArray(std::string_view arr_name, const ArrayInfo& info,
   const StructTypeInfo* layout = StructLayoutOfName(arr_name, ctx);
   ctx.PushScope();
   const StagedArray kStaged = StageArray(arr_name, info, ctx, arena);
-  DistributePatternWithLayout(kStagedPattern, info, layout, rhs, ctx, arena);
+  DistributePatternWithLayout(
+      {.name = kStagedPattern, .info = info, .layout = layout}, rhs, ctx,
+      arena);
   ctx.PopScope();
   InstallStagedArray(kStaged);
 }

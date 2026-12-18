@@ -23,6 +23,7 @@
 #include "common/types.h"
 #include "elaborator/design_scope_record.h"
 #include "parser/ast_stmt.h"
+#include "parser/ast_type.h"
 #include "simulator/assert_control_log.h"
 #include "simulator/class_object.h"
 #include "simulator/clocking.h"

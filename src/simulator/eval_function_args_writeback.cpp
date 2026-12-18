@@ -345,6 +345,16 @@ static void CollectValueWriteback(const FunctionArg& formal, const Expr* actual,
   }
 }
 
+static void AssignDefaultWrites(const CallerWrites& default_writes,
+                                SimContext& ctx, Arena& arena) {
+  if (default_writes.Empty()) return;
+  std::optional<InstancePrefixOverride> in_callee;
+  if (const Process* proc = ctx.CurrentProcess()) {
+    in_callee.emplace(ctx.InstancePrefixOverride(), proc->inst_prefix);
+  }
+  AssignInCallerScope(default_writes, ctx, arena);
+}
+
 void WritebackOutputArgs(const ModuleItem* func, const Expr* expr,
                          SimContext& ctx, Arena& arena) {
   CallerWrites writes;
@@ -352,31 +362,27 @@ void WritebackOutputArgs(const ModuleItem* func, const Expr* expr,
   for (size_t i = 0; i < func->func_args.size(); ++i) {
     const FunctionArg& formal = func->func_args[i];
     int ai = ResolveArgIndex(func, expr, i);
-    Expr* const actual =
+    Expr* const kActual =
         ai >= 0 ? expr->args[static_cast<size_t>(ai)] : nullptr;
-    CollectTagWriteback(formal, actual, ctx, writes.tags);
-    if (!CopiesOutOnReturn(formal, actual)) continue;
-    if (actual != nullptr &&
-        TryWritebackStagedArray(formal, actual, func, ctx, arena))
+    CollectTagWriteback(formal, kActual, ctx, writes.tags);
+    if (!CopiesOutOnReturn(formal, kActual)) continue;
+    if (kActual != nullptr &&
+        TryWritebackStagedArray(formal, kActual, func, ctx, arena))
       continue;
-    if (CollectAggregateWriteback(formal, actual, ctx, writes.aggregates))
+    if (CollectAggregateWriteback(formal, kActual, ctx, writes.aggregates))
       continue;
     auto* local = ctx.FindLocalVariable(formal.name);
     if (!local) {
-      CollectElementWritebacks(formal, actual, ctx, arena, writes);
+      CollectElementWritebacks(formal, kActual, ctx, arena, writes);
       continue;
     }
-    if (TryWritebackEventFormal(formal, actual, local, ctx)) continue;
-    CollectValueWriteback(formal, actual, local->value, writes, default_writes);
+    if (TryWritebackEventFormal(formal, kActual, local, ctx)) continue;
+    CollectValueWriteback(formal, kActual, local->value, writes,
+                          default_writes);
   }
   if (!writes.Empty()) AssignInCallerScope(writes, ctx, arena);
   ReleaseRefPropertyCells(func, expr, ctx, arena);
-  if (default_writes.Empty()) return;
-  std::optional<InstancePrefixOverride> in_callee;
-  if (const Process* proc = ctx.CurrentProcess()) {
-    in_callee.emplace(ctx.InstancePrefixOverride(), proc->inst_prefix);
-  }
-  AssignInCallerScope(default_writes, ctx, arena);
+  AssignDefaultWrites(default_writes, ctx, arena);
 }
 
 }  // namespace delta

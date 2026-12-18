@@ -479,6 +479,8 @@ class Elaborator : public ElaboratorClassRules {
 
   void ElaborateGenerateItems(const std::vector<ModuleItem*>& items,
                               RtlirModule* mod, const ScopeMap& scope);
+  void CloseGenerateBody(const std::vector<ModuleItem*>& items,
+                         RtlirModule* mod, const ScopeMap& scope);
   void ElaborateGenerateBlockBody(const std::vector<ModuleItem*>& items,
                                   RtlirModule* mod, const ScopeMap& scope);
 

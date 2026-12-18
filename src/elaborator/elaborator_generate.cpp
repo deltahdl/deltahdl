@@ -310,6 +310,16 @@ static void ElaborateRecordingMembers(RtlirModule* mod,
   RecordBlockItemMembers(mod, scope, before);
 }
 
+void Elaborator::CloseGenerateBody(const std::vector<ModuleItem*>& items,
+                                   RtlirModule* mod, const ScopeMap& scope) {
+  CheckGeneratedPatterns(items, mod);
+  ResolveModuleSubroutineFormalTypes(items, typedefs_, arena_);
+  procedural_typedef_scope_ = scope;
+  AdoptProceduralTypedefDimsIn(items);
+  LeaveGenerateBodyTypeRefs(items, mod);
+  JudgeOpenBoundsIn(items, *mod);
+}
+
 void Elaborator::ElaborateGenerateItems(const std::vector<ModuleItem*>& items,
                                         RtlirModule* mod,
                                         const ScopeMap& scope) {
@@ -361,12 +371,7 @@ void Elaborator::ElaborateGenerateItems(const std::vector<ModuleItem*>& items,
             [&] { ElaborateGenerateBlockItem(item, mod); });
     }
   }
-  CheckGeneratedPatterns(items, mod);
-  ResolveModuleSubroutineFormalTypes(items, typedefs_, arena_);
-  procedural_typedef_scope_ = scope;
-  AdoptProceduralTypedefDimsIn(items);
-  LeaveGenerateBodyTypeRefs(items, mod);
-  JudgeOpenBoundsIn(items, *mod);
+  CloseGenerateBody(items, mod, scope);
   RestoreEnclosingTypedefs(enclosing_typedefs, typedefs_,
                            forward_typedef_kinds_, td_array_dims_);
   gen_prefix_scopes_ = std::move(entry_prefix_scopes);
