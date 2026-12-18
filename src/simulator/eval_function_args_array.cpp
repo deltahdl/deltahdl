@@ -18,15 +18,19 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
+#include "simulator/block_enums.h"
 #include "simulator/class_object.h"
+#include "simulator/class_specialization.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_function_args_internal.h"
 #include "simulator/eval_function_args_scoped.h"
+#include "simulator/eval_function_hier.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/evaluation.h"
+#include "simulator/instance_prefix_override.h"
 #include "simulator/lowerer_register.h"
 #include "simulator/pattern_type_key.h"
 #include "simulator/sim_context.h"
@@ -182,6 +186,17 @@ struct QueueFormalBinding {
 
 }  // namespace
 
+static void ReportFormalSizeMismatch(const LevelSizeMismatch& mismatch,
+                                     bool names_dimension, SourceLoc loc,
+                                     SimContext& ctx) {
+  std::string text = "array size mismatch: formal expects " +
+                     std::to_string(mismatch.want) + " elements";
+  if (names_dimension) text += " in dimension " + std::to_string(mismatch.dim);
+  ctx.GetDiag().Error(loc,
+                      text + ", actual has " + std::to_string(mismatch.got),
+                      Subclause("7.7"));
+}
+
 static bool BindQueueToMultiDimFormal(const QueueFormalBinding& binding,
                                       ArrayInfo shape, SimContext& ctx,
                                       Arena& arena) {
@@ -192,12 +207,7 @@ static bool BindQueueToMultiDimFormal(const QueueFormalBinding& binding,
   LevelSizeMismatch mismatch;
   if (!is_output &&
       !FlattenElementQueues(src_q, shape.dim_sizes, 0, leaves, mismatch)) {
-    ctx.GetDiag().Error(
-        binding.loc,
-        "array size mismatch: formal expects " + std::to_string(mismatch.want) +
-            " elements in dimension " + std::to_string(mismatch.dim) +
-            ", actual has " + std::to_string(mismatch.got),
-        Subclause("7.7"));
+    ReportFormalSizeMismatch(mismatch, true, binding.loc, ctx);
     return true;
   }
   shape.is_4state = src_q.is_4state;
@@ -223,11 +233,10 @@ static bool BindQueueToFixedFormal(QueueObject* src_q,
   }
   bool is_output = formal.direction == Direction::kOutput;
   if (!is_output && src_q->elements.size() != shape->size) {
-    ctx.GetDiag().Error(
-        loc,
-        "array size mismatch: formal expects " + std::to_string(shape->size) +
-            " elements, actual has " + std::to_string(src_q->elements.size()),
-        Subclause("7.7"));
+    ReportFormalSizeMismatch(
+        LevelSizeMismatch{
+            .dim = 1, .want = shape->size, .got = src_q->elements.size()},
+        false, loc, ctx);
     return true;
   }
   shape->is_4state = src_q->is_4state;
@@ -253,16 +262,26 @@ struct QueueFormal {
 
 }  // namespace
 
+static const ModuleItem* PackageTypedefItem(const DataType& type,
+                                            std::string_view package,
+                                            SimContext& ctx) {
+  if (package.empty() || !type.scope_name.empty()) return nullptr;
+  return ctx.FindTypedefItem(std::string(package) +
+                             "::" + std::string(type.type_name));
+}
+
+static const ModuleItem* TypedefSeenFromCallee(const DataType& type,
+                                               std::string_view package,
+                                               SimContext& ctx) {
+  if (type.kind != DataTypeKind::kNamed) return nullptr;
+  if (const ModuleItem* own = PackageTypedefItem(type, package, ctx))
+    return own;
+  return TypedefItemSeenFrom(type, ctx.CurrentMethodClass(), ctx);
+}
+
 static const ModuleItem* FormalTypedefItem(const QueueFormal& site,
                                            SimContext& ctx) {
-  const DataType& type = site.formal.data_type;
-  if (type.kind != DataTypeKind::kNamed) return nullptr;
-  if (!site.package.empty() && type.scope_name.empty()) {
-    const std::string kOwn =
-        std::string(site.package) + "::" + std::string(type.type_name);
-    if (const ModuleItem* own = ctx.FindTypedefItem(kOwn)) return own;
-  }
-  return TypedefItemSeenFrom(type, ctx.CurrentMethodClass(), ctx);
+  return TypedefSeenFromCallee(site.formal.data_type, site.package, ctx);
 }
 
 static std::vector<FixedDimShape> FormalRowDims(const QueueFormal& site,
@@ -396,22 +415,26 @@ struct FixedActual {
   std::vector<const QueueObject*> queues;
 };
 
-static std::optional<FixedActual> ReadFixedActual(const Expr* call_arg,
-                                                  SimContext& ctx) {
-  CalleeScopeAside aside(ctx);
-  const std::string kKey = IdentifierLookupKey(call_arg);
-  const ArrayInfo* info = ctx.FindArrayInfo(kKey);
+static std::optional<FixedActual> ReadFixedArray(const std::string& key,
+                                                 SimContext& ctx) {
+  const ArrayInfo* info = ctx.FindArrayInfo(key);
   if (info == nullptr) return std::nullopt;
   FixedActual actual{.info = *info, .values = {}, .queues = {}};
   const uint32_t kCount = ArrayElementCount(*info);
   actual.values.reserve(kCount);
   for (uint32_t k = 0; k < kCount; ++k) {
-    const std::string kElement = kKey + ArrayElementSuffixAt(*info, k);
+    const std::string kElement = key + ArrayElementSuffixAt(*info, k);
     actual.values.push_back(ctx.FindVariable(kElement)->value);
     if (info->elements_are_queues)
       actual.queues.push_back(ctx.FindQueue(kElement));
   }
   return actual;
+}
+
+static std::optional<FixedActual> ReadFixedActual(const Expr* call_arg,
+                                                  SimContext& ctx) {
+  CalleeScopeAside aside(ctx);
+  return ReadFixedArray(IdentifierLookupKey(call_arg), ctx);
 }
 
 static void CopyQueueElement(std::string_view name, const QueueObject& src,
@@ -509,68 +532,275 @@ static bool TryBindPropertyArrayArg(const Expr* call_arg,
   return TryBindQueueArg(queue, site, ctx, arena);
 }
 
-static bool TryBindPatternArrayArg(const Expr* call_arg,
-                                   const FunctionArg& formal, SimContext& ctx,
-                                   Arena& arena) {
-  const Expr* pattern = UnwrapTypedPattern(call_arg);
-  if (pattern == nullptr || pattern->kind != ExprKind::kAssignmentPattern ||
-      formal.direction != Direction::kInput)
-    return false;
-  uint32_t elem_width = DeclaredTypeWidth(formal.data_type, ctx);
-  auto shape =
-      FixedFormalShape(formal, elem_width == 0 ? 32 : elem_width, ctx, arena);
-  if (!shape || !shape->dim_sizes.empty()) return false;
-  shape->is_4state = DeclaredTypeIs4State(formal.data_type, ctx);
-  std::vector<Logic4Vec> values;
-  values.reserve(shape->size);
-  {
-    CalleeScopeAside aside(ctx);
-    for (uint32_t k = 0; k < shape->size; ++k) {
-      values.push_back(PatternItemAt(
-          pattern, ArrayPatternTarget{*shape, nullptr}, k, ctx, arena));
-    }
+constexpr std::string_view kStagedActual = " actual";
+
+static DataType WithoutPackedDims(DataType type) {
+  type.packed_dim_left = nullptr;
+  type.packed_dim_right = nullptr;
+  type.extra_packed_dims.clear();
+  return type;
+}
+
+static DataType ElementTypeSeenFromCallee(const DataType& type,
+                                          std::string_view package,
+                                          SimContext& ctx) {
+  if (type.kind != DataTypeKind::kNamed) return type;
+  if (std::string_view key = NamedLayoutKey(type, ctx); !key.empty()) {
+    DataType keyed = type;
+    keyed.type_name = key;
+    keyed.scope_name = {};
+    keyed.outer_scope_names.clear();
+    return keyed;
   }
-  ctx.RegisterArrayInScope(formal.name, *shape);
-  for (uint32_t k = 0; k < shape->size; ++k) {
-    auto* var = ctx.CreateLocalVariable(
-        *arena.Create<std::string>(std::string(formal.name) + "[" +
-                                   std::to_string(ElementIndexAt(*shape, k)) +
-                                   "]"),
-        shape->elem_width, DeclaredTypeIsSigned(formal.data_type, ctx));
-    var->is_4state = shape->is_4state;
-    var->value =
-        OwnRhsWords(ResizeToWidth(values[k], shape->elem_width, arena), arena);
-    if (!var->is_4state) CoerceTo2State(var->value);
-    var->value.is_signed = var->is_signed;
+  const DataType kBare = WithoutPackedDims(type);
+  const DataType* own = type.scope_name.empty()
+                            ? RunningTypeActual(type.type_name, ctx)
+                            : nullptr;
+  if (own == nullptr) own = RunningClassScalarType(kBare, ctx);
+  if (own != nullptr) return StackedOnNamedType(type, *own);
+  if (PackageTypedefItem(type, package, ctx) == nullptr) return type;
+  DataType scoped = type;
+  scoped.scope_name = package;
+  return scoped;
+}
+
+static std::optional<FunctionArg> ShapeFormalInCallee(const QueueFormal& site,
+                                                      SimContext& ctx,
+                                                      Arena& arena) {
+  InstancePrefixOverride in_callee(ctx.InstancePrefixOverride(),
+                                   CalleeInstancePrefix(ctx));
+  FunctionArg shaped = site.formal;
+  const DataType* element = &site.formal.data_type;
+  for (const DataType* at = element;;) {
+    const ModuleItem* td = TypedefSeenFromCallee(*at, site.package, ctx);
+    if (td == nullptr) break;
+    at = &td->typedef_type;
+    if (td->unpacked_dims.empty()) continue;
+    shaped.unpacked_dims.insert(shaped.unpacked_dims.end(),
+                                td->unpacked_dims.begin(),
+                                td->unpacked_dims.end());
+    element = at;
   }
+  if (shaped.unpacked_dims.empty()) return std::nullopt;
+  shaped.data_type = ElementTypeSeenFromCallee(*element, site.package, ctx);
+  return FoldedFormal(shaped, ctx, arena);
+}
+
+static const FunctionArg* CalleeShapedFormal(const QueueFormal& site,
+                                             SimContext& ctx, Arena& arena) {
+  CalleeFormalKey key(&site.formal, ctx.CurrentMethodClass(),
+                      CalleeInstancePrefix(ctx));
+  auto& shaped = ctx.CalleeShapedFormals();
+  auto it = shaped.find(key);
+  if (it == shaped.end()) {
+    it = shaped.emplace(std::move(key), ShapeFormalInCallee(site, ctx, arena))
+             .first;
+  }
+  return it->second.has_value() ? &*it->second : nullptr;
+}
+
+static bool FirstDimIsVariable(const FunctionArg& formal) {
+  const Expr* dim = formal.unpacked_dims.front();
+  return dim == nullptr || IsQueueDim(dim);
+}
+
+static bool FirstDimIsAssociative(const FunctionArg& formal, SimContext& ctx) {
+  const Expr* dim = formal.unpacked_dims.front();
+  return dim != nullptr && IsAssocIndexDim(dim, ctx);
+}
+
+namespace {
+
+struct StagedArray {
+  const AssocArrayObject* assoc = nullptr;
+  QueueObject* queue = nullptr;
+  std::optional<FixedActual> fixed;
+};
+
+}  // namespace
+
+static StagedArray StageNamed(std::string_view name, const FunctionArg& shape,
+                              SimContext& ctx) {
+  StagedArray staged;
+  if (FirstDimIsAssociative(shape, ctx)) {
+    staged.assoc = ctx.FindAssocArray(name);
+  } else if (FirstDimIsVariable(shape)) {
+    staged.queue = ctx.FindQueue(name);
+  } else {
+    staged.fixed = ReadFixedArray(std::string(name), ctx);
+  }
+  return staged;
+}
+
+static bool BindFixedStaged(const FunctionArg& formal,
+                            const FixedActual& actual, SimContext& ctx,
+                            Arena& arena) {
+  BindFixedArrayArg(formal, actual, ctx, arena);
   return true;
 }
 
-bool TryBindArrayArg(const Expr* call_arg, const FunctionArg& formal,
+static bool BindStaged(const StagedArray& staged, const QueueFormal& site,
+                       SimContext& ctx, Arena& arena) {
+  if (staged.assoc != nullptr) {
+    BindAssocArg(staged.assoc, site.formal, ctx, arena);
+    return true;
+  }
+  if (staged.queue != nullptr)
+    return TryBindQueueArg(staged.queue, site, ctx, arena);
+  return staged.fixed.has_value() &&
+         BindFixedStaged(site.formal, *staged.fixed, ctx, arena);
+}
+
+static const Stmt* StagingDecl(Expr* call_arg, const FunctionArg* shaped,
+                               const FunctionArg& shape, SimContext& ctx,
+                               Arena& arena) {
+  const Stmt*& decl = ctx.StagedActualDecls()[{call_arg, shaped}];
+  if (decl == nullptr) {
+    auto* staged = arena.Create<Stmt>();
+    staged->kind = StmtKind::kVarDecl;
+    staged->range = call_arg->range;
+    staged->var_decl_type = shape.data_type;
+    staged->var_name = kStagedActual;
+    staged->var_unpacked_dims = shape.unpacked_dims;
+    staged->var_init =
+        shape.direction == Direction::kOutput ? nullptr : call_arg;
+    staged->var_is_automatic = true;
+    decl = staged;
+  }
+  return decl;
+}
+
+static const Stmt* StagingAssign(Expr* actual, SimContext& ctx, Arena& arena) {
+  const Stmt*& assign = ctx.StagedActualWritebacks()[actual];
+  if (assign == nullptr) {
+    auto* source = arena.Create<Expr>();
+    source->kind = ExprKind::kIdentifier;
+    source->range = actual->range;
+    source->text = kStagedActual;
+    auto* stmt = arena.Create<Stmt>();
+    stmt->kind = StmtKind::kBlockingAssign;
+    stmt->range = actual->range;
+    stmt->lhs = actual;
+    stmt->rhs = source;
+    assign = stmt;
+  }
+  return assign;
+}
+
+static bool StagesAsVariableSize(const Expr* call_arg, const FunctionArg& shape,
+                                 SimContext& ctx) {
+  if (shape.direction == Direction::kOutput) return false;
+  const Expr* pattern = UnwrapTypedPattern(call_arg);
+  if (pattern != nullptr && pattern->kind == ExprKind::kAssignmentPattern)
+    return false;
+  return std::ranges::all_of(shape.unpacked_dims, [&ctx](const Expr* dim) {
+    return dim != nullptr && !IsQueueDim(dim) && !IsAssocIndexDim(dim, ctx);
+  });
+}
+
+static bool BindStagedQueueToFixed(const QueueObject& src_q,
+                                   const QueueFormal& site, SimContext& ctx,
+                                   Arena& arena) {
+  std::optional<ArrayInfo> shape =
+      FixedFormalShape(site.formal, src_q.elem_width, ctx, arena);
+  if (!shape) return false;
+  const bool kMultiDim = !shape->dim_sizes.empty();
+  const std::vector<uint32_t> kSizes =
+      kMultiDim ? shape->dim_sizes : std::vector<uint32_t>{shape->size};
+  FixedActual actual{.info = *shape, .values = {}, .queues = {}};
+  LevelSizeMismatch mismatch;
+  if (!FlattenElementQueues(src_q, kSizes, 0, actual.values, mismatch)) {
+    ReportFormalSizeMismatch(mismatch, kMultiDim, site.loc, ctx);
+    return true;
+  }
+  BindFixedArrayArg(site.formal, actual, ctx, arena);
+  return true;
+}
+
+static bool TryBindStagedArrayArg(Expr* call_arg, const QueueFormal& site,
+                                  SimContext& ctx, Arena& arena) {
+  const FunctionArg* shaped = CalleeShapedFormal(site, ctx, arena);
+  if (shaped == nullptr) return false;
+  const QueueFormal kOwn{*shaped, site.package, site.loc};
+  const bool kVariableSize = StagesAsVariableSize(call_arg, kOwn.formal, ctx);
+  FunctionArg shape = kOwn.formal;
+  if (kVariableSize) shape.unpacked_dims.front() = nullptr;
+  StagedArray staged;
+  {
+    CalleeScopeAside aside(ctx);
+    ctx.PushScope();
+    ExecFuncVarDecl(StagingDecl(call_arg, shaped, shape, ctx, arena),
+                    StaticFrame{.name = {}, .is_static_sub = false}, ctx,
+                    arena);
+    staged = StageNamed(kStagedActual, shape, ctx);
+    ctx.PopScope();
+  }
+  if (kVariableSize)
+    return staged.queue != nullptr &&
+           BindStagedQueueToFixed(*staged.queue, kOwn, ctx, arena);
+  return BindStaged(staged, kOwn, ctx, arena);
+}
+
+static bool TryBindFixedNamedArg(Expr* call_arg, const QueueFormal& site,
+                                 SimContext& ctx, Arena& arena) {
+  std::optional<FixedActual> actual = ReadFixedActual(call_arg, ctx);
+  if (!actual) return false;
+  const FunctionArg* shaped = CalleeShapedFormal(site, ctx, arena);
+  if (shaped != nullptr && FirstDimIsVariable(*shaped))
+    return TryBindStagedArrayArg(call_arg, site, ctx, arena);
+  BindFixedArrayArg(site.formal, *actual, ctx, arena);
+  return true;
+}
+
+static bool TryBindNamedArrayArg(Expr* call_arg, const QueueFormal& site,
+                                 SimContext& ctx, Arena& arena) {
+  const FunctionArg& formal = site.formal;
+  if (auto* src = ctx.FindAssocArray(IdentifierLookupKey(call_arg))) {
+    BindAssocArg(src, formal, ctx, arena);
+    return true;
+  }
+  if (auto* src_q = ctx.FindQueue(IdentifierLookupKey(call_arg)))
+    return TryBindQueueArg(src_q, site, ctx, arena);
+  if (TryBindFixedNamedArg(call_arg, site, ctx, arena)) return true;
+  return !formal.unpacked_dims.empty() &&
+         TryBindPropertyArrayArg(call_arg, site, ctx, arena);
+}
+
+bool TryBindArrayArg(Expr* call_arg, const FunctionArg& formal,
                      const ModuleItem* func, SimContext& ctx, Arena& arena) {
   if (!call_arg) return false;
-  if (TryBindPatternArrayArg(call_arg, formal, ctx, arena)) return true;
   const QueueFormal kSite{formal, ctx.SubroutinePackage(func),
                           call_arg->range.start};
   if (call_arg->kind == ExprKind::kMemberAccess &&
       !formal.unpacked_dims.empty()) {
     return TryBindPropertyArrayArg(call_arg, kSite, ctx, arena);
   }
-  if (call_arg->kind != ExprKind::kIdentifier) return false;
-  if (auto* src = ctx.FindAssocArray(IdentifierLookupKey(call_arg))) {
-    BindAssocArg(src, formal, ctx, arena);
-    return true;
-  }
+  if (call_arg->kind == ExprKind::kIdentifier)
+    return TryBindNamedArrayArg(call_arg, kSite, ctx, arena);
+  return TryBindStagedArrayArg(call_arg, kSite, ctx, arena);
+}
 
-  if (auto* src_q = ctx.FindQueue(IdentifierLookupKey(call_arg)))
-    return TryBindQueueArg(src_q, kSite, ctx, arena);
-
-  if (std::optional<FixedActual> actual = ReadFixedActual(call_arg, ctx)) {
-    BindFixedArrayArg(formal, *actual, ctx, arena);
-    return true;
-  }
-  return !formal.unpacked_dims.empty() &&
-         TryBindPropertyArrayArg(call_arg, kSite, ctx, arena);
+bool TryWritebackStagedArray(const FunctionArg& formal, Expr* actual,
+                             const ModuleItem* func, SimContext& ctx,
+                             Arena& arena) {
+  if (actual->kind == ExprKind::kIdentifier ||
+      actual->kind == ExprKind::kMemberAccess)
+    return false;
+  const QueueFormal kSite{formal, ctx.SubroutinePackage(func),
+                          actual->range.start};
+  const FunctionArg* shaped = CalleeShapedFormal(kSite, ctx, arena);
+  if (shaped == nullptr) return false;
+  FunctionArg staged_formal = *shaped;
+  const StagedArray kStaged = StageNamed(formal.name, staged_formal, ctx);
+  staged_formal.name = kStagedActual;
+  staged_formal.direction = Direction::kInput;
+  CalleeScopeAside aside(ctx);
+  ctx.PushScope();
+  BindStaged(kStaged, QueueFormal{staged_formal, kSite.package, kSite.loc}, ctx,
+             arena);
+  ExecBlockingAssignImpl(StagingAssign(actual, ctx, arena), ctx, arena);
+  ctx.PopScope();
+  return true;
 }
 
 static std::vector<std::string_view> ElementNames(std::string_view name,

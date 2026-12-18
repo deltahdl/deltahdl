@@ -61,6 +61,7 @@ void BindGenBlockConsts(const SubroutineTarget& target, SimContext& ctx,
                         Arena& arena);
 
 std::string CallerInstancePrefix(SimContext& ctx);
+std::string CalleeInstancePrefix(SimContext& ctx);
 
 void BindActualsInCaller(const ModuleItem* func, const Expr* expr,
                          SimContext& ctx, Arena& arena);

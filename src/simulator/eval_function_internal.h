@@ -39,6 +39,8 @@ Variable* CreateFuncLocalVar(std::string_view name, const DataType& type,
 void ExecFuncVarDecl(const Stmt* stmt, StaticFrame frame, SimContext& ctx,
                      Arena& arena);
 
+std::string_view NamedLayoutKey(const DataType& type, SimContext& ctx);
+
 bool BindNamedLayout(std::string_view var_name, const DataType& type,
                      SimContext& ctx);
 

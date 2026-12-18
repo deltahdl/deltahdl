@@ -4,12 +4,14 @@
 #include <cstdint>
 #include <cstdio>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <ostream>
 #include <random>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -56,6 +58,9 @@ struct DataType;
 struct ModuleItem;
 struct Process;
 struct Stmt;
+
+using CalleeFormalKey =
+    std::tuple<const FunctionArg*, const ClassTypeInfo*, std::string>;
 
 class SimContext : public DeclaredNameTables,
                    public RandomStability,
@@ -444,6 +449,19 @@ class SimContext : public DeclaredNameTables,
   std::unordered_map<const Stmt*, const Stmt*>& ClassTypedefShapedDecls() {
     return class_typedef_shaped_decls_;
   }
+  std::map<std::pair<const Expr*, const FunctionArg*>, const Stmt*>&
+  StagedActualDecls() {
+    return staged_actual_decls_;
+  }
+  std::map<CalleeFormalKey, FunctionArg>& CalleeFormals() {
+    return callee_formals_;
+  }
+  std::map<CalleeFormalKey, std::optional<FunctionArg>>& CalleeShapedFormals() {
+    return callee_shaped_formals_;
+  }
+  std::unordered_map<const Expr*, const Stmt*>& StagedActualWritebacks() {
+    return staged_actual_writebacks_;
+  }
   std::unordered_map<const Expr*, const ModuleItem*>& BlockTypeNameOperands() {
     return block_type_name_operands_;
   }
@@ -512,6 +530,11 @@ class SimContext : public DeclaredNameTables,
   AssertionSampleStore assertion_samples_;
   std::unordered_map<const Expr*, Expr*> paren_free_calls_;
   std::unordered_map<const Stmt*, const Stmt*> class_typedef_shaped_decls_;
+  std::map<std::pair<const Expr*, const FunctionArg*>, const Stmt*>
+      staged_actual_decls_;
+  std::map<CalleeFormalKey, FunctionArg> callee_formals_;
+  std::map<CalleeFormalKey, std::optional<FunctionArg>> callee_shaped_formals_;
+  std::unordered_map<const Expr*, const Stmt*> staged_actual_writebacks_;
   std::unordered_map<const Expr*, const ModuleItem*> block_type_name_operands_;
   std::unordered_map<const DataType*, size_t> signed_element_depths_;
   std::unordered_map<const Expr*, std::string_view> local_array_type_keys_;

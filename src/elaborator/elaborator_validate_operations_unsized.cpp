@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "common/diagnostic.h"
+#include "elaborator/attached_call_target.h"
 #include "elaborator/design_name_lookup.h"
 #include "elaborator/elaborator_data.h"
 #include "elaborator/elaborator_helpers.h"
@@ -54,7 +55,57 @@ void ElaboratorOperationRules::WalkExprForUnsizedInConcat(const Expr* expr) {
     }
     WalkExprForUnsizedInConcat(elem);
   }
-  for (auto* arg : expr->args) WalkExprForUnsizedInConcat(arg);
+  WalkCallArgsForUnsizedInConcat(expr);
+}
+
+static bool NamesASubroutine(const Expr& call) {
+  const Expr* name = call.lhs;
+  if (name == nullptr) return false;
+  if (name->kind == ExprKind::kIdentifier) return name->text == call.callee;
+  return name->kind == ExprKind::kMemberAccess && name->lhs != nullptr &&
+         name->rhs != nullptr && name->rhs->kind == ExprKind::kIdentifier;
+}
+
+const ModuleItem* ElaboratorOperationRules::SubroutineCalledBy(
+    const Expr* call) const {
+  if (!NamesASubroutine(*call)) return nullptr;
+  return AttachedCallTarget(
+      *call, ModuleInUnit{.decl = *concat_scope_, .unit = *unit_});
+}
+
+bool ElaboratorOperationRules::FormalIsUnpackedArray(
+    const FunctionArg& formal) const {
+  if (!formal.unpacked_dims.empty()) return true;
+  auto it = td_array_dims_.find(formal.data_type.type_name);
+  return formal.data_type.kind == DataTypeKind::kNamed &&
+         it != td_array_dims_.end() && !it->second.empty();
+}
+
+std::vector<bool> ElaboratorOperationRules::ArgsBoundToUnpackedArrays(
+    const Expr* call) const {
+  std::vector<bool> out(call->args.size(), false);
+  const ModuleItem* callee =
+      call->kind == ExprKind::kCall ? SubroutineCalledBy(call) : nullptr;
+  if (callee == nullptr) return out;
+  const size_t kPositional = call->args.size() - call->arg_names.size();
+  for (size_t i = 0; i < callee->func_args.size(); ++i) {
+    const FunctionArg& formal = callee->func_args[i];
+    const int kAt = ResolveActualArgIndex(call, i, formal.name, kPositional);
+    if (kAt >= 0 && FormalIsUnpackedArray(formal))
+      out[static_cast<size_t>(kAt)] = true;
+  }
+  return out;
+}
+
+void ElaboratorOperationRules::WalkCallArgsForUnsizedInConcat(
+    const Expr* expr) {
+  const std::vector<bool> kToArrays = ArgsBoundToUnpackedArrays(expr);
+  for (size_t i = 0; i < expr->args.size(); ++i) {
+    const Expr* arg = expr->args[i];
+    WalkItemsOrExprForUnsizedInConcat(
+        arg, kToArrays[i] && arg != nullptr &&
+                 arg->kind == ExprKind::kConcatenation);
+  }
 }
 
 static const ClassMember* FindClassProperty(const ClassDecl* cls,

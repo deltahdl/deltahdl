@@ -184,7 +184,7 @@ static Expr* BoundLiteral(int64_t value, Arena& arena) {
   return negated;
 }
 
-static Expr* WrittenBound(Expr* bound, SimContext& ctx, Arena& arena) {
+Expr* WrittenBound(Expr* bound, SimContext& ctx, Arena& arena) {
   if (bound == nullptr || bound->kind == ExprKind::kIntegerLiteral)
     return bound;
   const Logic4Vec kValue = EvalExpr(bound, ctx, arena);

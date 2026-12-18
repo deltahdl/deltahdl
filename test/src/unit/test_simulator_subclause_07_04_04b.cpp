@@ -656,8 +656,7 @@ TEST(MultidimensionalArraySimulation,
       "1040 1043 1 21\n");
 }
 
-TEST(MultidimensionalArraySimulation,
-     DISABLED_SubarrayIsPassedToAnArrayFormal) {
+TEST(MultidimensionalArraySimulation, SubarrayIsPassedToAnArrayFormal) {
   SimFixture f;
   EXPECT_EQ(
       RunCapture(

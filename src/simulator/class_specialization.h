@@ -29,6 +29,8 @@ ClassTypeInfo* SpecializationOf(ClassTypeInfo* generic,
                                 const std::vector<DataType>& actuals,
                                 SimContext& ctx, Arena& arena);
 
+Expr* WrittenBound(Expr* bound, SimContext& ctx, Arena& arena);
+
 std::vector<DataType> WithWrittenBoundsFolded(
     const std::vector<DataType>& actuals, SimContext& ctx, Arena& arena);
 

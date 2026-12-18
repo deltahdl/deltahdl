@@ -102,21 +102,6 @@ bool PathEncloses(const HierPath& outer, const HierPath& inner) {
          std::equal(outer.begin(), outer.end(), inner.begin(), SameStep);
 }
 
-DataType StackedOnNamedType(const DataType& use, const DataType& named) {
-  DataType out = named;
-  out.is_const = use.is_const;
-  if (use.packed_dim_left == nullptr) return out;
-  std::vector<std::pair<Expr*, Expr*>> inner = use.extra_packed_dims;
-  if (named.packed_dim_left != nullptr)
-    inner.emplace_back(named.packed_dim_left, named.packed_dim_right);
-  inner.insert(inner.end(), named.extra_packed_dims.begin(),
-               named.extra_packed_dims.end());
-  out.packed_dim_left = use.packed_dim_left;
-  out.packed_dim_right = use.packed_dim_right;
-  out.extra_packed_dims = std::move(inner);
-  return out;
-}
-
 DataType TypeThroughName(const DataType& use, const BlockTypeName& name) {
   if (name.type != nullptr) return StackedOnNamedType(use, *name.type);
   DataType out = use;
@@ -568,6 +553,21 @@ ScopeMap BlockEnumScope(const RtlirModule* mod, const RtlirDesign* design) {
 }
 
 }  // namespace
+
+DataType StackedOnNamedType(const DataType& use, const DataType& named) {
+  DataType out = named;
+  out.is_const = use.is_const;
+  if (use.packed_dim_left == nullptr) return out;
+  std::vector<std::pair<Expr*, Expr*>> inner = use.extra_packed_dims;
+  if (named.packed_dim_left != nullptr)
+    inner.emplace_back(named.packed_dim_left, named.packed_dim_right);
+  inner.insert(inner.end(), named.extra_packed_dims.begin(),
+               named.extra_packed_dims.end());
+  out.packed_dim_left = use.packed_dim_left;
+  out.packed_dim_right = use.packed_dim_right;
+  out.extra_packed_dims = std::move(inner);
+  return out;
+}
 
 void RegisterBlockEnumTypes(const RtlirModule* mod, const RtlirDesign* design,
                             SimContext& ctx, Arena& arena) {

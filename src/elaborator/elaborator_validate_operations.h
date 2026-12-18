@@ -221,6 +221,10 @@ class ElaboratorOperationRules : public ElaboratorData {
   void CheckContAssignUnsizedInConcat(const ModuleItem* item);
   bool IsUnpackedArrayConcatTarget(const Expr* lhs) const;
   void WalkExprForUnsizedInConcat(const Expr* expr);
+  void WalkCallArgsForUnsizedInConcat(const Expr* expr);
+  std::vector<bool> ArgsBoundToUnpackedArrays(const Expr* call) const;
+  const ModuleItem* SubroutineCalledBy(const Expr* call) const;
+  bool FormalIsUnpackedArray(const FunctionArg& formal) const;
   void WalkStmtsForUnsizedInConcat(const Stmt* s);
   void WalkItemsOrExprForUnsizedInConcat(const Expr* e, bool is_array_concat);
   void CheckBlockVarInitUnsizedInConcat(const Stmt* s);

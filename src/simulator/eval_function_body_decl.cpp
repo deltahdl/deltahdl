@@ -31,7 +31,7 @@
 
 namespace delta {
 
-static std::string_view NamedLayoutKey(const DataType& type, SimContext& ctx) {
+std::string_view NamedLayoutKey(const DataType& type, SimContext& ctx) {
   std::string_view name = type.type_name;
   if (name.empty()) return {};
   auto layout_key = [&](std::string key) -> std::string_view {

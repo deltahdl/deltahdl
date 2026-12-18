@@ -712,6 +712,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/eval_function_args_sync.cpp
     simulator/eval_function_args_tagged.cpp
     simulator/eval_function_args_writeback.cpp
+    simulator/eval_function_formal_shape.cpp
     simulator/eval_function_body.cpp
     simulator/eval_function_body_foreach.cpp
     simulator/foreach_dims.cpp

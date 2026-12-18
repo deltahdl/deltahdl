@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "common/arena.h"
+#include "common/diagnostic.h"
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
@@ -183,6 +184,28 @@ static void AssignClassArray(const Expr* actual,
     StoreClassArrayElement(ref, ElementIndexAt(shape, k), src[k], ctx, arena);
 }
 
+static bool AssignFixedArray(const Expr* actual,
+                             const std::vector<Logic4Vec>& src, SimContext& ctx,
+                             Arena& arena) {
+  if (actual->kind != ExprKind::kIdentifier) return false;
+  const ArrayInfo* info = ctx.FindArrayInfo(actual->text);
+  if (info == nullptr) return false;
+  if (src.size() != ArrayElementCount(*info)) {
+    ctx.GetDiag().Error(actual->range.start,
+                        "array size mismatch in assignment to fixed-size array",
+                        Subclause("7.6"));
+    return true;
+  }
+  for (uint32_t k = 0; k < src.size(); ++k) {
+    Variable* elem = ctx.FindVariable(std::string(actual->text) +
+                                      ArrayElementSuffixAt(*info, k));
+    WriteVar(elem,
+             OwnRhsWords(ResizeToWidth(src[k], info->elem_width, arena), arena),
+             arena);
+  }
+  return true;
+}
+
 static void AssignAggregate(const AggregateWriteback& write, SimContext& ctx,
                             Arena& arena) {
   ClassObject* owner = nullptr;
@@ -206,7 +229,8 @@ static void AssignAggregate(const AggregateWriteback& write, SimContext& ctx,
       write.queue != nullptr ? write.queue->elements : write.elements;
   auto* dst = FindQueueOfBase(write.actual, ctx, arena, &owner);
   if (dst == nullptr) {
-    AssignClassArray(write.actual, src, ctx, arena);
+    if (!AssignFixedArray(write.actual, src, ctx, arena))
+      AssignClassArray(write.actual, src, ctx, arena);
     return;
   }
   std::vector<Logic4Vec> copy;
@@ -328,10 +352,13 @@ void WritebackOutputArgs(const ModuleItem* func, const Expr* expr,
   for (size_t i = 0; i < func->func_args.size(); ++i) {
     const FunctionArg& formal = func->func_args[i];
     int ai = ResolveArgIndex(func, expr, i);
-    const Expr* actual =
+    Expr* const actual =
         ai >= 0 ? expr->args[static_cast<size_t>(ai)] : nullptr;
     CollectTagWriteback(formal, actual, ctx, writes.tags);
     if (!CopiesOutOnReturn(formal, actual)) continue;
+    if (actual != nullptr &&
+        TryWritebackStagedArray(formal, actual, func, ctx, arena))
+      continue;
     if (CollectAggregateWriteback(formal, actual, ctx, writes.aggregates))
       continue;
     auto* local = ctx.FindLocalVariable(formal.name);

@@ -513,8 +513,8 @@ static void BindValueArg(const FunctionArg& param, const ActualArgRef& actual,
   ActualArgRef bound{expr, arg_index, resolved.tag};
   const auto& dt = param.data_type;
   if (dt.kind != DataTypeKind::kImplicit) {
-    val = ConvertToFormalType(val, dt, EvalFormalArgWidth(dt, ctx, arena), ctx,
-                              arena);
+    val = ConvertToFormalType(
+        val, dt, FormalWidthSeenFromCallee(dt, ctx, arena), ctx, arena);
   }
   if (param.direction == Direction::kOutput)
     val = OutputFormalDefault(dt, val.width, ctx, arena);
@@ -559,12 +559,13 @@ void BindFunctionArgs(const ModuleItem* func, const Expr* expr, SimContext& ctx,
       continue;
     }
     if (TryBindEventFormal(expr, ai, param, ctx)) continue;
-    if (ai >= 0 && TryBindArrayArg(expr->args[static_cast<size_t>(ai)], param,
+    const FunctionArg& formal = FormalSeenFromCallee(param, ctx, arena);
+    if (ai >= 0 && TryBindArrayArg(expr->args[static_cast<size_t>(ai)], formal,
                                    func, ctx, arena)) {
       KeepStaticArrayFormal(func, param, ctx, arena);
       continue;
     }
-    BindValueArg(param, {expr, ai, {}}, func, ctx, arena);
+    BindValueArg(formal, {expr, ai, {}}, func, ctx, arena);
   }
 }
 

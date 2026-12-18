@@ -88,8 +88,12 @@ std::string ArrayElementSuffixAt(const ArrayInfo& info, uint32_t k);
 
 ArrayInfo ClassArrayShape(const ClassArrayRef& ref);
 
-bool TryBindArrayArg(const Expr* call_arg, const FunctionArg& formal,
+bool TryBindArrayArg(Expr* call_arg, const FunctionArg& formal,
                      const ModuleItem* func, SimContext& ctx, Arena& arena);
+
+bool TryWritebackStagedArray(const FunctionArg& formal, Expr* actual,
+                             const ModuleItem* func, SimContext& ctx,
+                             Arena& arena);
 
 bool RefPropertyTarget(const Expr* actual, SimContext& ctx, Arena& arena,
                        ClassObject*& obj, std::string& key);
@@ -108,5 +112,14 @@ void BindRefSyncFormal(const FunctionArg& param, const Expr* actual,
 
 bool TryBindEventFormal(const Expr* call, int arg_index,
                         const FunctionArg& param, SimContext& ctx);
+
+FunctionArg FoldedFormal(const FunctionArg& formal, SimContext& ctx,
+                         Arena& arena);
+
+const FunctionArg& FormalSeenFromCallee(const FunctionArg& formal,
+                                        SimContext& ctx, Arena& arena);
+
+uint32_t FormalWidthSeenFromCallee(const DataType& type, SimContext& ctx,
+                                   Arena& arena);
 
 }  // namespace delta

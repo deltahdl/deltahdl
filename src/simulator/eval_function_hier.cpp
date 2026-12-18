@@ -524,6 +524,11 @@ std::string CallerInstancePrefix(SimContext& ctx) {
   return proc->caller_inst_prefixes.back();
 }
 
+std::string CalleeInstancePrefix(SimContext& ctx) {
+  Process* proc = ctx.CurrentProcess();
+  return proc != nullptr ? proc->inst_prefix : ctx.ActiveInstancePrefix();
+}
+
 void BindGenBlockConsts(const SubroutineTarget& target, SimContext& ctx,
                         Arena& arena) {
   if (target.gen_block == nullptr) return;

@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "helpers_scheduler.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
@@ -442,6 +443,369 @@ TEST(AssignmentLikeContextSim,
     EXPECT_EQ(RunCapture(kSrc, f), "2\n") << kSrc;
     EXPECT_FALSE(f.diag.HasErrors()) << kSrc;
   }
+}
+
+constexpr const char* kArrayFormals =
+    "typedef int a_t [2];\n"
+    "typedef int d_t [];\n"
+    "typedef int q_t [$];\n"
+    "module t;\n"
+    "  int q [$][2];\n"
+    "  int m [2][2] = '{'{1, 2}, '{3, 4}};\n"
+    "  int b [4] = '{5, 6, 7, 8};\n"
+    "  int s [2] = '{3, 4};\n"
+    "  int s2 [2:1] = '{3, 4};\n"
+    "  int r;\n"
+    "  function automatic a_t f(); return '{8, 9}; endfunction\n"
+    "  function automatic int fx(int a [2]);\n"
+    "    return a[0] * 10 + a[1];\n"
+    "  endfunction\n"
+    "  function automatic int fd(int a []);\n"
+    "    return a.size() * 100 + a[0] * 10 + a[1];\n"
+    "  endfunction\n"
+    "  function automatic int fq(int a [$]);\n"
+    "    return a.size() * 100 + a[0] * 10 + a[1];\n"
+    "  endfunction\n"
+    "  task automatic tx(input int a [2], output int o);\n"
+    "    o = a[0] * 10 + a[1];\n"
+    "  endtask\n"
+    "  function automatic int ft(a_t a); return a[0] * 10 + a[1]; endfunction\n"
+    "  function automatic int gd(d_t a);\n"
+    "    return a.size() * 100 + a[0] * 10 + a[1];\n"
+    "  endfunction\n"
+    "  function automatic int gq(q_t a);\n"
+    "    return a.size() * 100 + a[0] * 10 + a[1];\n"
+    "  endfunction\n";
+
+std::string WithArrayFormals(const std::string& body) {
+  return std::string(kArrayFormals) + "  initial begin\n" + body +
+         "  end\nendmodule\n";
+}
+
+TEST(AssignmentLikeContextSim, AnUntypedPatternTakesTheShapeOfAnArrayFormal) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(WithArrayFormals("    $display(\"%0d %0d %0d\", "
+                                        "fq('{4, 5, 6}), fd('{4, 5, 6}), "
+                                        "fx('{4, 5}));\n"),
+                       f),
+            "345 345 45\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(AssignmentLikeContextSim, ACallResultArrayIsCopiedIntoAnArrayFormal) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(WithArrayFormals("    tx(f(), r);\n"
+                                        "    $display(\"%0d %0d %0d %0d\", "
+                                        "fx(f()), fd(f()), fq(f()), r);\n"),
+                       f),
+            "89 289 289 89\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(AssignmentLikeContextSim, APoppedArrayIsCopiedIntoAFixedFormal) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(WithArrayFormals(
+                     "    q = '{'{1, 2}, '{3, 4}, '{5, 6}, '{7, 8}};\n"
+                     "    r = fx(q.pop_front());\n"
+                     "    $display(\"%0d %0d %0d\", r, q.size(), fx(q[0]));\n"),
+                 f),
+      "12 3 34\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(AssignmentLikeContextSim, ASubarrayIsCopiedIntoAnArrayFormal) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(WithArrayFormals("    $display(\"%0d %0d %0d\", "
+                                        "fx(m[1]), fd(m[1]), fq(m[0]));\n"),
+                       f),
+            "34 234 212\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(AssignmentLikeContextSim, ASliceIsCopiedIntoAnArrayFormal) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(WithArrayFormals("    $display(\"%0d %0d %0d\", "
+                                  "fx(b[1:2]), fd(b[2:3]), fq(b[0:1]));\n"),
+                 f),
+      "67 278 256\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(AssignmentLikeContextSim,
+     AnElementOfAQueueOfArraysIsCopiedIntoAnArrayFormal) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(WithArrayFormals(
+                           "    q = '{'{1, 2}, '{3, 4}, '{5, 6}, '{7, 8}};\n"
+                           "    $display(\"%0d %0d %0d\", "
+                           "fx(q[2]), fd(q[1]), fq(q[3]));\n"),
+                       f),
+            "56 234 278\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(AssignmentLikeContextSim,
+     AnUnpackedArrayConcatenationIsCopiedIntoAnArrayFormal) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(WithArrayFormals(
+                     "    $display(\"%0d %0d %0d %0d\", "
+                     "fx({1, 2}), fd({3, 4}), fq({5, 6}), fd({s, 7}));\n"),
+                 f),
+      "12 234 256 334\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(AssignmentLikeContextSim,
+     AConcatenationForAnIntegralFormalRefusesAnUnsizedConstant) {
+  SimFixture f;
+  RunCapture(
+      "module t;\n"
+      "  function automatic int fs(int a); return a; endfunction\n"
+      "  function automatic int fx(int a [2]); return a[1]; endfunction\n"
+      "  initial begin\n"
+      "    $display(\"%0d\", fx({1, 2}));\n"
+      "    $display(\"%0d\", fs({1, 2}));\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ExpectNoErrorOn(f.diag.Diagnostics(), {5});
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "unsized constant is not allowed in a "
+                            "concatenation",
+                            6, "11.4.12"));
+}
+
+TEST(AssignmentLikeContextSim, AFixedArrayIsResizedIntoAVariableSizeFormal) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(WithArrayFormals("    $display(\"%0d %0d %0d\", "
+                                        "fd(s), fq(s), fd(s2));\n"),
+                       f),
+            "234 234 234\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(AssignmentLikeContextSim,
+     AFixedFormalRefusesACallResultOfAnotherElementCount) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "typedef int d_t [];\n"
+          "module t;\n"
+          "  function automatic d_t g2(); return '{1, 2}; endfunction\n"
+          "  function automatic d_t g3(); return '{1, 2, 3}; endfunction\n"
+          "  function automatic int fx(int a [2]);\n"
+          "    return a[0] * 10 + a[1];\n"
+          "  endfunction\n"
+          "  int r2, r3;\n"
+          "  initial begin\n"
+          "    r2 = fx(g2());\n"
+          "    r3 = fx(g3());\n"
+          "    $display(\"%0d\", r2);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "12\n");
+  ExpectNoErrorOn(f.diag.Diagnostics(), {10});
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "array size mismatch: formal expects 2 elements, "
+                            "actual has 3",
+                            11, "7.7"));
+}
+
+TEST(AssignmentLikeContextSim,
+     ATwoDimensionalFixedFormalRefusesACallResultOfAnotherRowCount) {
+  SimFixture f;
+  RunCapture(
+      "typedef int r_t [][3];\n"
+      "module t;\n"
+      "  function automatic r_t g(); return '{'{1, 2, 3}, '{4, 5, 6}, "
+      "'{7, 8, 9}}; endfunction\n"
+      "  function automatic int s2(int a [2][3]); return a[1][2]; endfunction\n"
+      "  int r;\n"
+      "  initial r = s2(g());\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "array size mismatch: formal expects 2 elements "
+                            "in dimension 1, actual has 3",
+                            6, "7.7"));
+}
+
+TEST(AssignmentLikeContextSim,
+     AnAssociativeCallResultIsCopiedIntoAnAssociativeFormal) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("typedef int aa_t [string];\n"
+                       "module t;\n"
+                       "  function automatic aa_t ga();\n"
+                       "    aa_t x; x[\"k\"] = 7; x[\"j\"] = 1; return x;\n"
+                       "  endfunction\n"
+                       "  function automatic int fa(int a [string]);\n"
+                       "    return a.num() * 10 + a[\"k\"];\n"
+                       "  endfunction\n"
+                       "  initial $display(\"%0d\", fa(ga()));\n"
+                       "endmodule\n",
+                       f),
+            "27\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(AssignmentLikeContextSim, AFormalNamedThroughATypedefTakesEachActual) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(WithArrayFormals(
+                           "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", "
+                           "ft(f()), ft('{4, 5}), ft(s), gd('{7, 8}), "
+                           "gq('{7, 8, 9}), gd(f()), gq(s));\n"),
+                       f),
+            "89 45 34 278 378 289 234\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(AssignmentLikeContextSim,
+     ATwoDimensionalFormalTakesEachActualAndRunsACallOnce) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "typedef int m_t [2][3];\n"
+          "module t;\n"
+          "  int r0 [3] = '{1, 2, 3};\n"
+          "  int r1 [3] = '{4, 5, 6};\n"
+          "  int calls;\n"
+          "  function automatic m_t gm();\n"
+          "    calls++; return '{'{1, 2, 3}, '{4, 5, 6}};\n"
+          "  endfunction\n"
+          "  function automatic int s2(int a [2][3]);\n"
+          "    return a[0][0] + a[0][2] * 10 + a[1][1] * 100 + a[1][2] * "
+          "1000;\n"
+          "  endfunction\n"
+          "  function automatic int fdm(int a [][3]);\n"
+          "    return a.size() * 10000 + a[0][2] * 10 + a[1][1] * 100;\n"
+          "  endfunction\n"
+          "  initial begin\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", "
+          "s2('{'{1, 2, 3}, '{4, 5, 6}}), s2(gm()), s2('{default: 1}), "
+          "s2('{2{'{1, 2, 3}}}), s2({r0, r1}));\n"
+          "    $display(\"%0d %0d %0d %0d\", "
+          "fdm('{'{1, 2, 3}, '{4, 5, 6}}), fdm(gm()), fdm({r0, r1}), calls);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "6531 6531 1111 3231 6531\n20530 20530 20530 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(AssignmentLikeContextSim, AStructArrayFormalTakesANestedPattern) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "typedef struct { int x; int y; } st_t;\n"
+          "typedef st_t sa_t [2];\n"
+          "module t;\n"
+          "  function automatic sa_t g(); return '{'{1, 2}, '{3, 4}}; "
+          "endfunction\n"
+          "  function automatic int fs(sa_t a);\n"
+          "    return a[0].x + a[0].y * 10 + a[1].x * 100 + a[1].y * 1000;\n"
+          "  endfunction\n"
+          "  function automatic int fw(st_t a [2]);\n"
+          "    return a[0].x + a[0].y * 10 + a[1].x * 100 + a[1].y * 1000;\n"
+          "  endfunction\n"
+          "  function automatic int fsd(st_t a []);\n"
+          "    return a.size() * 10000 + a[0].x + a[0].y * 10 + a[1].x * 100 "
+          "+\n"
+          "           a[1].y * 1000;\n"
+          "  endfunction\n"
+          "  initial $display(\"%0d %0d %0d %0d %0d\", "
+          "fs('{'{1, 2}, '{3, 4}}), fw('{'{1, 2}, '{3, 4}}), "
+          "fsd('{'{1, 2}, '{3, 4}}), fs(g()), fsd(g()));\n"
+          "endmodule\n",
+          f),
+      "4321 4321 24321 4321 24321\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(AssignmentLikeContextSim,
+     AConcatenationReachesTheArrayFormalOfAPackageAClassOrTheUnit) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package pk;\n"
+                 "  function automatic int pfx(int a [2]);\n"
+                 "    return a[0] * 10 + a[1];\n"
+                 "  endfunction\n"
+                 "endpackage\n"
+                 "class C;\n"
+                 "  function int mfx(int a [2]); return a[0] * 10 + a[1]; "
+                 "endfunction\n"
+                 "  static function int sfx(int a [2]);\n"
+                 "    return a[0] * 10 + a[1];\n"
+                 "  endfunction\n"
+                 "endclass\n"
+                 "function automatic int ufx(int a [2]);\n"
+                 "  return a[0] * 10 + a[1];\n"
+                 "endfunction\n"
+                 "module t;\n"
+                 "  C c = new;\n"
+                 "  initial $display(\"%0d %0d %0d %0d\", pk::pfx({1, 2}), "
+                 "c.mfx({3, 4}), C::sfx({5, 6}), ufx({7, 8}));\n"
+                 "endmodule\n",
+                 f),
+      "12 34 56 78\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(AssignmentLikeContextSim,
+     AnArrayActualIsCopiedBackFromAnOutputOrInoutFormal) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  int s3 [3];\n"
+          "  int s [2] = '{3, 4};\n"
+          "  int b [4] = '{1, 2, 3, 4};\n"
+          "  int m [2][2] = '{'{1, 2}, '{3, 4}};\n"
+          "  int q [$][2] = '{'{1, 2}, '{3, 4}};\n"
+          "  task automatic od(output int a []); a = '{5, 6, 7}; endtask\n"
+          "  task automatic iod(inout int a []);\n"
+          "    $display(\"in %0d\", a.size()); a = '{a[1], a[0]};\n"
+          "  endtask\n"
+          "  task automatic tx(output int a [2]); a = '{6, 7}; endtask\n"
+          "  task automatic ti(inout int a [2]);\n"
+          "    a = '{a[1] + 10, a[0] + 10};\n"
+          "  endtask\n"
+          "  initial begin\n"
+          "    od(s3); iod(s);\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", s3[0], s3[1], s3[2], s[0], "
+          "s[1]);\n"
+          "    tx(b[1:2]); tx(m[1]); tx(q[0]);\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", b[0], b[1], b[2], "
+          "b[3], m[1][0], m[1][1], q[0][0], q[0][1]);\n"
+          "    ti(b[0:1]); ti(m[0]);\n"
+          "    $display(\"%0d %0d %0d %0d\", b[0], b[1], m[0][0], m[0][1]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "in 2\n5 6 7 4 3\n1 6 7 4 6 7 6 7\n16 11 12 11\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(AssignmentLikeContextSim,
+     AnInoutVariableSizeFormalThatGrowsLeavesItsFixedActualAlone) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int s [2] = '{3, 4};\n"
+                       "  task automatic grow(inout int a []); a = '{1, 2, 3}; "
+                       "endtask\n"
+                       "  initial begin\n"
+                       "    grow(s);\n"
+                       "    $display(\"%0d %0d\", s[0], s[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "3 4\n");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "array size mismatch in assignment to fixed-size "
+                            "array",
+                            5, "7.6"));
 }
 
 }  // namespace
