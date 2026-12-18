@@ -397,8 +397,7 @@ struct FixedActual {
 };
 
 static std::optional<FixedActual> ReadFixedActual(const Expr* call_arg,
-                                                  SimContext& ctx,
-                                                  Arena& arena) {
+                                                  SimContext& ctx) {
   CalleeScopeAside aside(ctx);
   const std::string kKey = IdentifierLookupKey(call_arg);
   const ArrayInfo* info = ctx.FindArrayInfo(kKey);
@@ -408,10 +407,7 @@ static std::optional<FixedActual> ReadFixedActual(const Expr* call_arg,
   actual.values.reserve(kCount);
   for (uint32_t k = 0; k < kCount; ++k) {
     const std::string kElement = kKey + ArrayElementSuffixAt(*info, k);
-    const Variable* element = ctx.FindVariable(kElement);
-    actual.values.push_back(element != nullptr
-                                ? element->value
-                                : MakeLogic4VecVal(arena, info->elem_width, 0));
+    actual.values.push_back(ctx.FindVariable(kElement)->value);
     if (info->elements_are_queues)
       actual.queues.push_back(ctx.FindQueue(kElement));
   }
@@ -569,8 +565,7 @@ bool TryBindArrayArg(const Expr* call_arg, const FunctionArg& formal,
   if (auto* src_q = ctx.FindQueue(IdentifierLookupKey(call_arg)))
     return TryBindQueueArg(src_q, kSite, ctx, arena);
 
-  if (std::optional<FixedActual> actual =
-          ReadFixedActual(call_arg, ctx, arena)) {
+  if (std::optional<FixedActual> actual = ReadFixedActual(call_arg, ctx)) {
     BindFixedArrayArg(formal, *actual, ctx, arena);
     return true;
   }
