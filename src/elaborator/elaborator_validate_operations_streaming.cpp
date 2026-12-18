@@ -1,3 +1,4 @@
+#include <cstddef>
 #include <cstdint>
 #include <format>
 #include <optional>
@@ -206,24 +207,41 @@ void ElaboratorOperationRules::WalkExprForStreamingContext(
   for (auto* arg : expr->args) WalkExprForStreamingContext(arg, false);
 }
 
+const DataType* ElaboratorOperationRules::StreamNameType(
+    std::string_view name) const {
+  for (auto it = stream_scope_types_.rbegin(); it != stream_scope_types_.rend();
+       ++it) {
+    if (it->first == name) return it->second;
+  }
+  auto found = stream_operand_types_.find(name);
+  return found == stream_operand_types_.end() ? nullptr : found->second;
+}
+
+bool ElaboratorOperationRules::IsNonBitStreamType(const DataType& type) const {
+  const DataTypeKind kKind = ResolvedTypeKind(type, typedefs_);
+  return IsRealType(kKind) || kKind == DataTypeKind::kEvent ||
+         kKind == DataTypeKind::kChandle ||
+         kKind == DataTypeKind::kVirtualInterface;
+}
+
+void ElaboratorOperationRules::ReportStreamIntoNonBitStream(
+    const Expr* rhs, const DataType& target, SourceLoc loc) {
+  if (rhs == nullptr || rhs->kind != ExprKind::kStreamingConcat ||
+      !IsNonBitStreamType(target))
+    return;
+  diag_.Error(loc,
+              "target of a streaming concatenation source assignment must "
+              "be a bit-stream type",
+              Subclause("11.4.14"));
+}
+
 void ElaboratorOperationRules::CheckStreamingSourceTargetType(const Expr* lhs,
                                                               const Expr* rhs) {
   if (!lhs || !rhs) return;
-  if (rhs->kind != ExprKind::kStreamingConcat) return;
-  if (lhs->kind == ExprKind::kStreamingConcat) return;
   if (lhs->kind != ExprKind::kIdentifier) return;
-  auto it = var_types_.find(lhs->text);
-  if (it == var_types_.end()) return;
-  auto k = it->second;
-  bool not_bitstream = IsRealType(k) || k == DataTypeKind::kEvent ||
-                       k == DataTypeKind::kChandle ||
-                       k == DataTypeKind::kVirtualInterface;
-  if (not_bitstream) {
-    diag_.Error(lhs->range.start,
-                "target of a streaming concatenation source assignment must "
-                "be a bit-stream type",
-                Subclause("11.4.14"));
-  }
+  const DataType* type = StreamNameType(lhs->text);
+  if (type != nullptr)
+    ReportStreamIntoNonBitStream(rhs, *type, lhs->range.start);
 }
 
 void ElaboratorOperationRules::CheckStreamingUnpackSourceType(const Expr* lhs,
@@ -262,8 +280,14 @@ void ElaboratorOperationRules::WalkStmtsForStreamingContext(const Stmt* s) {
                     (s->kind == StmtKind::kVarDecl && e == s->var_init);
     WalkExprForStreamingContext(e, assigned);
   });
+  const size_t kMark = stream_scope_types_.size();
   ForEachChildStmt(
       s, [&](Stmt* const& sub) { WalkStmtsForStreamingContext(sub); });
+  stream_scope_types_.resize(kMark);
+  if (s->kind == StmtKind::kVarDecl) {
+    ReportStreamIntoNonBitStream(s->var_init, s->var_decl_type, s->range.start);
+    stream_scope_types_.emplace_back(s->var_name, &s->var_decl_type);
+  }
 }
 
 void ElaboratorOperationRules::ValidateStreamingConcatContext(
@@ -281,7 +305,12 @@ void ElaboratorOperationRules::ValidateStreamingConcatContext(
     if (item->kind == ModuleItemKind::kVarDecl ||
         item->kind == ModuleItemKind::kNetDecl)
       WalkExprForStreamingContext(item->init_expr, true);
+    if (item->kind == ModuleItemKind::kVarDecl)
+      ReportStreamIntoNonBitStream(item->init_expr, item->data_type, item->loc);
+    for (const FunctionArg& formal : item->func_args)
+      stream_scope_types_.emplace_back(formal.name, &formal.data_type);
     for (const Stmt* s : item->func_body_stmts) WalkStmtsForStreamingContext(s);
+    stream_scope_types_.clear();
     if (item->kind == ModuleItemKind::kContAssign) {
       WalkExprForStreamingContext(item->assign_lhs, true);
       WalkExprForStreamingContext(item->assign_rhs, true);

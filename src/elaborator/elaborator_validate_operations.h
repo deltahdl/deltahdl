@@ -265,6 +265,11 @@ class ElaboratorOperationRules : public ElaboratorData {
   void WalkStmtsForStreamingContext(const Stmt* s);
   std::unordered_map<std::string_view, const DataType*> stream_operand_types_;
   void CheckStreamingSourceTargetType(const Expr* lhs, const Expr* rhs);
+  std::vector<std::pair<std::string_view, const DataType*>> stream_scope_types_;
+  const DataType* StreamNameType(std::string_view name) const;
+  bool IsNonBitStreamType(const DataType& type) const;
+  void ReportStreamIntoNonBitStream(const Expr* rhs, const DataType& target,
+                                    SourceLoc loc);
   void CheckStreamingUnpackSourceType(const Expr* lhs, const Expr* rhs);
 
   void ValidateBitStreamCast(const ModuleDecl* decl);

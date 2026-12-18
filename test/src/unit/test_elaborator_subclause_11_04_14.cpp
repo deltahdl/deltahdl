@@ -85,6 +85,66 @@ TEST(StreamingOperatorElaboration, EventTargetForStreamingSourceRejected) {
       4, "11.4.14"));
 }
 
+TEST(StreamingOperatorElaboration,
+     EveryNonBitStreamTargetOfAStreamingSourceIsRejected) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  typedef real r_t;\n"
+      "  logic [7:0] a;\n"
+      "  real mr = {>> {a}};\n"
+      "  r_t mt = {>> {a}};\n"
+      "  r_t mu;\n"
+      "  function void f(output real o);\n"
+      "    o = {>> {a}};\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    static event e = {>> {1'b1}};\n"
+      "    static real r = {>> {64'h4000000000000000}};\n"
+      "    real br;\n"
+      "    br = {>> {a}};\n"
+      "    mu = {>> {a}};\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  for (const int kLine : {4, 5, 8, 11, 12, 14, 15}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "target of a streaming concatenation source assignment must be a "
+        "bit-stream type",
+        kLine, "11.4.14"))
+        << kLine;
+  }
+}
+
+TEST(StreamingOperatorElaboration,
+     EveryBitStreamTargetOfAStreamingSourceIsAccepted) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m;\n"
+      "  typedef logic [7:0] b_t;\n"
+      "  logic [7:0] a;\n"
+      "  logic [7:0] ml = {>> {a}};\n"
+      "  b_t mb = {>> {a}};\n"
+      "  wire [7:0] w;\n"
+      "  assign w = {>> {a}};\n"
+      "  function void f(output logic [7:0] o);\n"
+      "    o = {>> {a}};\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    static logic [7:0] lx = {>> {a}};\n"
+      "    real mr;\n"
+      "    begin\n"
+      "      logic [7:0] mr;\n"
+      "      mr = {>> {a}};\n"
+      "    end\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+}
+
 TEST(StreamingOperatorElaboration, StreamingAsArithOperandRejected) {
   ElabFixture f;
   auto* design = ElaborateSrc(
