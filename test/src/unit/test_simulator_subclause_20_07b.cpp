@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
 
@@ -389,6 +390,82 @@ TEST(ArrayQueryConstantOperand, ALoopIndexOrLocalparamIsQueriedAsItsType) {
             "endmodule\n"
             "module top; m u(); endmodule\n"),
       "31 32 1 31 1 6 3\n");
+}
+
+constexpr std::string_view kPackedPropertyClasses =
+    "package pk;\n"
+    "  typedef logic [3:2] b_t;\n"
+    "endpackage\n"
+    "typedef logic [4:1] nib_t;\n"
+    "class B;\n"
+    "  logic [7:6][2:0] bp;\n"
+    "endclass\n"
+    "class C #(int W = 4, type T = logic [3:1][1:0]) extends B;\n"
+    "  logic [5:2] p;\n"
+    "  nib_t [1:0] n;\n"
+    "  pk::b_t [2:1] pb;\n"
+    "  logic [W+1:2] a;\n"
+    "  T t;\n"
+    "  static logic [W:1] sa;\n"
+    "  function string own();\n"
+    "    return $sformatf(\"%0d %0d %0d %0d %0d %0d %0d %0d %0d\", $left(p),\n"
+    "        $right(p), $left(this.p), $dimensions(n), $left(n, 2), $left(a),\n"
+    "        $left(t, 2), $left(bp, 2), $left(sa));\n"
+    "  endfunction\n"
+    "endclass\n"
+    "class H;\n"
+    "  C c = new;\n"
+    "endclass\n";
+
+TEST(ArrayQueryClassPackedDims, APropertysPackedRangesAreItsDeclaredOnes) {
+  EXPECT_EQ(
+      Query(
+          std::string(kPackedPropertyClasses) +
+          "typedef C #(6, logic [2:5]) c6_t;\n"
+          "module top;\n"
+          "  C c = new;\n"
+          "  c6_t c6 = new;\n"
+          "  H h = new;\n"
+          "  initial begin\n"
+          "    $display(\"%s | %s\", c.own(), c6.own());\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %0d\", $left(c.p),\n"
+          "        $right(c.p), $dimensions(c.n), $left(c.n, 2), $left(c.pb),\n"
+          "        $left(c.pb, 2), $left(c.bp), $left(c.bp, 2), "
+          "$left(h.c.p));\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d\", $left(c6.a), "
+          "$right(c6.a),\n"
+          "        $left(c6.t), $right(c6.t), $left(c6_t::sa), "
+          "$left(C#()::sa));\n"
+          "  end\n"
+          "endmodule\n"),
+      "5 2 5 2 4 5 1 2 4 | 5 2 5 2 4 7 x 2 6\n"
+      "5 2 2 4 2 3 7 2 5\n"
+      "7 2 2 5 6 4\n");
+}
+
+TEST(ArrayQueryClassPackedDims, ASelectOfAPropertyDropsTheDimensionsItTakes) {
+  EXPECT_EQ(
+      Query("class C;\n"
+            "  logic [2:1][4:1] n;\n"
+            "  logic [5:2] up [2];\n"
+            "  logic [7:6][3:1] w [3:4];\n"
+            "  logic [5:3] p;\n"
+            "  function string hidden();\n"
+            "    logic [9:7] p;\n"
+            "    return $sformatf(\"%0d %0d\", $left(p), $left(this.p));\n"
+            "  endfunction\n"
+            "endclass\n"
+            "module top;\n"
+            "  C c = new;\n"
+            "  initial begin\n"
+            "    $display(\"%0d %0d %0d | %0d %0d %0d | %0d %0d %0d | %s\",\n"
+            "        $dimensions(c.n[1]), $left(c.n[1]), $right(c.n[1]),\n"
+            "        $left(c.up, 2), $left(c.up[0]), $dimensions(c.up[0]),\n"
+            "        $left(c.w[3]), $left(c.w[3][7]), $dimensions(c.w[3][7]),\n"
+            "        c.hidden());\n"
+            "  end\n"
+            "endmodule\n"),
+      "1 4 1 | 5 5 1 | 7 3 1 | 9 5\n");
 }
 
 }  // namespace

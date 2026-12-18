@@ -202,6 +202,47 @@ std::optional<PackedLevel> ClassNameLevel(const ClassTypeInfo* type,
   return PackedLevel{range, width / span};
 }
 
+static FieldTarget QueriedPropertyTarget(const Expr* root, SimContext& ctx) {
+  if (root->kind == ExprKind::kMemberAccess)
+    return ResolveFieldTargetQuietly(root, ctx);
+  if (root->kind != ExprKind::kIdentifier ||
+      NameDenotesVariable(root->text, ctx))
+    return {};
+  return ResolveBarePropertyTarget(root->text, ctx);
+}
+
+std::vector<PackedRange> ClassPropertyQueryDims(const Expr* operand,
+                                                SimContext& ctx) {
+  size_t depth = 0;
+  const Expr* root = operand;
+  for (; root->kind == ExprKind::kSelect; root = root->base) {
+    if (root->index_end != nullptr) return {};
+    ++depth;
+  }
+  FieldTarget target = QueriedPropertyTarget(root, ctx);
+  if (target.kind != FieldTarget::Kind::kProperty &&
+      target.kind != FieldTarget::Kind::kStatic)
+    return {};
+  ClassNameDecl named = ClassNameDeclOf(target.type, target.field);
+  if (named.member == nullptr) return {};
+  size_t unpacked = PropertyUnpackedDims(named.member, named.owner, ctx).size();
+  std::vector<std::pair<Expr*, Expr*>> dims =
+      ClassPackedDims(*named.type, named.owner, ctx);
+  size_t skip = depth > unpacked ? depth - unpacked : 0;
+  std::vector<PackedRange> ranges;
+  if (skip >= dims.size()) return ranges;
+  ranges.reserve(dims.size() - skip);
+  Arena& arena = ctx.GetArena();
+  ctx.PushMethodClass(named.owner);
+  for (size_t i = skip; i < dims.size(); ++i) {
+    ranges.push_back(
+        {.left = SelectBoundValue(EvalExpr(dims[i].first, ctx, arena)),
+         .right = SelectBoundValue(EvalExpr(dims[i].second, ctx, arena))});
+  }
+  ctx.PopMethodClass();
+  return ranges;
+}
+
 bool ClassNameSelectsSigned(const ClassTypeInfo* type, std::string_view name,
                             size_t depth, SimContext& ctx) {
   ClassNameDecl named = ClassNameDeclOf(type, name);

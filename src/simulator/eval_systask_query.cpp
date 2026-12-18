@@ -23,6 +23,7 @@
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/staged_packed_dims.h"
+#include "simulator/statement_assign.h"
 #include "simulator/variable.h"
 #include "simulator/virtual_interface.h"
 
@@ -239,9 +240,11 @@ static QueryArgInfo ClassifyQueryArg(const Expr* arg0, SimContext& ctx,
   info.has_unpacked =
       info.assoc != nullptr || info.queue != nullptr || info.arr != nullptr;
 
+  if (info.packed_dims.empty() && arg0 != nullptr)
+    info.packed_dims = ClassPropertyQueryDims(arg0, ctx);
   if (info.packed_dims.empty())
     info.packed_dims = PackedDimsOf(arg0, arena, info, ctx);
-  if (!info.has_unpacked && arg0 != nullptr &&
+  if (info.packed_dims.empty() && !info.has_unpacked && arg0 != nullptr &&
       arg0->kind == ExprKind::kIdentifier &&
       ctx.FindVariable(arg0->text) == nullptr) {
     info.packed_dims = TypeNameDims(arg0->text, ctx, arena);

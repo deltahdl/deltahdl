@@ -698,6 +698,10 @@ FieldTarget ResolveFieldTarget(const Expr* lhs, SimContext& ctx) {
   return ResolveFieldTargetOf(lhs, ctx, true);
 }
 
+FieldTarget ResolveFieldTargetQuietly(const Expr* lhs, SimContext& ctx) {
+  return ResolveFieldTargetOf(lhs, ctx, false);
+}
+
 uint32_t FieldLhsWidth(const Expr* lhs, SimContext& ctx) {
   return FieldTargetWidth(ResolveFieldTargetOf(lhs, ctx, false));
 }

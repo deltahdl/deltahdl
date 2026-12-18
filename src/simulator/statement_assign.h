@@ -153,6 +153,8 @@ struct FieldTarget {
 
 FieldTarget ResolveFieldTarget(const Expr* lhs, SimContext& ctx);
 
+FieldTarget ResolveFieldTargetQuietly(const Expr* lhs, SimContext& ctx);
+
 FieldTarget ResolveBarePropertyTarget(std::string_view name, SimContext& ctx);
 
 const ClassTypeInfo* TargetClassType(const FieldTarget& target);
@@ -176,6 +178,9 @@ void RecordClassNameRange(const ClassTypeInfo* type, std::string_view name,
 std::optional<PackedLevel> ClassNameLevel(const ClassTypeInfo* type,
                                           std::string_view name, size_t depth,
                                           uint32_t width, SimContext& ctx);
+
+std::vector<PackedRange> ClassPropertyQueryDims(const Expr* operand,
+                                                SimContext& ctx);
 
 bool ClassNameSelectsSigned(const ClassTypeInfo* type, std::string_view name,
                             size_t depth, SimContext& ctx);
