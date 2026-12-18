@@ -499,4 +499,76 @@ TEST(UnnamedGenerateBlockSim, DISABLED_ANameReachesANamedBlockNestedInIt) {
   }
 }
 
+TEST(LoopGenerateArraySim, ABlocksVariableSizeArraysAreNamedFromOutside) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "module t;\n"
+      "  for (genvar k = 0; k < 1; k++) begin : gb\n"
+      "    int dy[] = '{3, 4};\n"
+      "    int qu[$] = '{5, 6};\n"
+      "    int aa[int] = '{1: 7};\n"
+      "    int e [][2:3][0:1];\n"
+      "    int fa [2] = '{4, 5};\n"
+      "    if (1) begin : gn\n"
+      "      int qn[$] = '{k + 2};\n"
+      "    end\n"
+      "    initial begin e = new[1]; e[0][3][1] = 5; qu.push_back(9); end\n"
+      "    initial #3 $display(\"in %0d %0d %0d %p\", qu.size(), dy.size(), "
+      "aa.num(), qu);\n"
+      "  end\n"
+      "  if (1) begin : gi\n"
+      "    int qu[$] = '{1, 9};\n"
+      "    initial #4 $display(\"gi %0d %p\", qu.size(), qu);\n"
+      "  end\n"
+      "  case (2)\n"
+      "    2: begin : gc\n"
+      "      int qu[$] = '{8};\n"
+      "      int dy[] = '{6, 7};\n"
+      "    end\n"
+      "  endcase\n"
+      "  function automatic int qs(int v [$]);\n"
+      "    return v.size() * 10 + v[0];\n"
+      "  endfunction\n"
+      "  function automatic int qd(int v []);\n"
+      "    return v.size() * 10 + v[1];\n"
+      "  endfunction\n"
+      "  function automatic int qa(int v [int]);\n"
+      "    return v.num() * 10 + v[1];\n"
+      "  endfunction\n"
+      "  int x [$];\n"
+      "  initial begin\n"
+      "    #1;\n"
+      "    x = gb[0].qu;\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %0d %0d\", "
+      "gb[0].dy.size(), gb[0].dy[1], gb[0].qu.size(), gb[0].qu[2], "
+      "gb[0].aa.num(), gb[0].aa[1], gb[0].e[0][3][1], gb[0].fa[1], "
+      "gi.qu.size(), gi.qu[1]);\n"
+      "    $display(\"%p %p %p %p %0d %0d %0d %0d %p\", gb[0].qu, gb[0].dy, "
+      "gb[0].aa, gb[0].gn.qn, qs(gb[0].qu), qd(gb[0].dy), qa(gb[0].aa), "
+      "qs(gi.qu), x);\n"
+      "    $display(\"%0d %0d %p %p\", gc.qu.size(), gc.dy[1], gc.qu, "
+      "gi.qu);\n"
+      "    gb[0].qu.push_back(8);\n"
+      "    gb[0].dy = new[5];\n"
+      "    gb[0].aa[4] = 2;\n"
+      "  end\n"
+      "  for (genvar k = 0; k < 1; k++) begin : chk\n"
+      "    initial #2 $display(\"%0d %0d %0d\", gb[0].qu.size(), "
+      "gb[0].dy.size(), gb[0].aa.num());\n"
+      "  end\n"
+      "  initial #5 $display(\"%0d %0d %0d\", gb[0].qu[3], gb[0].dy.size(), "
+      "gb[0].aa[4]);\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out,
+            "2 4 3 9 1 7 5 5 2 9\n"
+            "'{5, 6, 9} '{3, 4} '{1:7} '{2} 35 24 17 21 '{5, 6, 9}\n"
+            "1 7 '{8} '{1, 9}\n"
+            "4 5 2\n"
+            "in 4 5 2 '{5, 6, 9, 8}\n"
+            "gi 2 '{1, 9}\n"
+            "8 5 2\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

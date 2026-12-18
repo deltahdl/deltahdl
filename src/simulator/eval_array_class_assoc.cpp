@@ -176,14 +176,20 @@ const ClassTypeInfo* DeclaredClassOfHandle(const Expr* side, SimContext& ctx) {
   return name.empty() ? nullptr : ctx.FindClassType(name);
 }
 
-std::string InstanceMemberKey(const Expr* access) {
+std::string InstanceMemberKey(const Expr* access, SimContext& ctx,
+                              Arena& arena) {
   if (access == nullptr) return {};
   if (access->kind == ExprKind::kIdentifier) return std::string(access->text);
+  if (access->kind == ExprKind::kSelect) {
+    return InstanceMemberKey(access->base, ctx, arena) + "[" +
+           std::to_string(LongintValue(EvalExpr(access->index, ctx, arena))) +
+           "]";
+  }
   if (access->kind != ExprKind::kMemberAccess || access->is_scope_resolution ||
       access->rhs == nullptr || access->rhs->kind != ExprKind::kIdentifier) {
     return {};
   }
-  std::string prefix = InstanceMemberKey(access->lhs);
+  std::string prefix = InstanceMemberKey(access->lhs, ctx, arena);
   if (prefix.empty()) return {};
   return prefix + "." + std::string(access->rhs->text);
 }
@@ -589,7 +595,8 @@ AssocArrayObject* FindAssocArrayOfBase(const Expr* base, SimContext& ctx,
   ClassObject* obj = HandleSideObject(base->lhs, ctx, arena);
   if (obj != nullptr)
     return ResolveOn(obj, obj->type, base->rhs->text, ctx, owner);
-  if (AssocArrayObject* aa = ctx.FindAssocArray(InstanceMemberKey(base)))
+  if (AssocArrayObject* aa =
+          ctx.FindAssocArray(InstanceMemberKey(base, ctx, arena)))
     return aa;
   return ResolveOn(nullptr, DeclaredClassOfHandle(base->lhs, ctx),
                    base->rhs->text, ctx, owner);

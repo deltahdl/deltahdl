@@ -640,7 +640,8 @@ static std::optional<std::string> BuildFormatPProperty(const Expr* arg,
 }
 
 static bool IsCallFreeHandlePath(const Expr* e) {
-  while (e->kind == ExprKind::kMemberAccess) e = e->lhs;
+  while (e->kind == ExprKind::kMemberAccess || e->kind == ExprKind::kSelect)
+    e = e->kind == ExprKind::kSelect ? e->base : e->lhs;
   return e->kind == ExprKind::kIdentifier;
 }
 

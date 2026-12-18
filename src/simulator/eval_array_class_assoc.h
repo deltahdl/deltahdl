@@ -101,6 +101,7 @@ bool NamesAnInstance(const Expr* side, SimContext& ctx);
 
 ClassObject* HandleSideObject(const Expr* side, SimContext& ctx, Arena& arena);
 
-std::string InstanceMemberKey(const Expr* access);
+std::string InstanceMemberKey(const Expr* access, SimContext& ctx,
+                              Arena& arena);
 
 }  // namespace delta
