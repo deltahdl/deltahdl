@@ -94,6 +94,59 @@ TEST(ArrayPatternCounts, ATargetIsFoundPastEveryNameThatIsNotIt) {
     ExpectOnlyTheExtraItemReported(source, false);
 }
 
+constexpr const char* kTargetsNamedThroughSuperOrThis[] = {
+    "class B;\n  int q [2];\nendclass\nclass D extends B;\n  int q [3];\n"
+    "  function void f();\n    super.q = '{ITEMS};\n  endfunction\n"
+    "endclass\n",
+    "class B #(int N = 3);\n  int q [N];\nendclass\n"
+    "class D extends B #(2);\n  function void f();\n"
+    "    super.q = '{ITEMS};\n  endfunction\nendclass\n",
+    "class A;\n  int q [2];\nendclass\nclass B extends A;\nendclass\n"
+    "class D extends B;\n  int q [3];\n  function void f();\n"
+    "    super.q = '{ITEMS};\n  endfunction\nendclass\n",
+    "module t;\n  class B;\n    int q [2];\n  endclass\n"
+    "  class D extends B;\n    int q [3];\n    function void f();\n"
+    "      super.q = '{ITEMS};\n    endfunction\n  endclass\nendmodule\n",
+    "module t;\n  class D;\n    int q [2];\n    function void f();\n"
+    "      this.q = '{ITEMS};\n    endfunction\n  endclass\nendmodule\n",
+};
+
+TEST(ArrayPatternCounts, SuperNamesTheBaseClasssPropertyAndThisTheOwn) {
+  for (const char* source : kTargetsNamedThroughSuperOrThis)
+    ExpectOnlyTheExtraItemReported(source, false);
+}
+
+TEST(ArrayPatternCounts, SuperInAClassWithNoBaseIsReportedForItsUse) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class C;\n"
+      "  int q [2];\n"
+      "  function void f();\n"
+      "    super.q = '{1, 2, 3};\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module m;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "'super' shall only be used in a derived class", 3,
+                            "8.15"));
+}
+
+TEST(ArrayPatternCounts, SuperOutsideAClassIsReportedForItsUse) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  int q [2];\n"
+      "  initial super.q = '{1, 2, 3};\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "'this' has no object to refer to outside a non-static class method", 3,
+      "8.11"));
+}
+
 TEST(ArrayPatternCounts, AnotherTopLevelModuleRootsAHierarchicalTarget) {
   ExpectOnlyTheExtraItemReported(
       "module other;\n  int oa [2];\nendmodule\n"

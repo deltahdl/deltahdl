@@ -648,6 +648,19 @@ std::optional<PatternTarget> TreeTarget(const Expr* access,
   return ResolveSteps(steps, *scope.tree, scope.unit_constants);
 }
 
+std::optional<PatternTarget> SelfPropertyTarget(
+    std::string_view self, std::string_view name,
+    const PatternTargetScope& scope) {
+  if (self == "this" || scope.cls == nullptr)
+    return PropertyTarget(scope.cls, name,
+                          {.actuals = nullptr, .actual_scope = scope.constants},
+                          scope);
+  return PropertyTarget(FindBaseClass(scope.cls, scope.unit), name,
+                        {.actuals = &scope.cls->base_class_type_params,
+                         .actual_scope = scope.constants},
+                        scope);
+}
+
 std::optional<PatternTarget> MemberTarget(const Expr* access,
                                           const PatternTargetScope& scope) {
   const Expr* base = access->lhs;
@@ -656,10 +669,9 @@ std::optional<PatternTarget> MemberTarget(const Expr* access,
   const std::string_view kName = access->rhs->text;
   if (base->kind == ExprKind::kIdentifier && access->is_scope_resolution)
     return ScopedTarget(base->text, kName, scope);
-  if (base->kind == ExprKind::kIdentifier && base->text == "this")
-    return PropertyTarget(scope.cls, kName,
-                          {.actuals = nullptr, .actual_scope = scope.constants},
-                          scope);
+  if (base->kind == ExprKind::kIdentifier &&
+      (base->text == "this" || base->text == "super"))
+    return SelfPropertyTarget(base->text, kName, scope);
   if (base->kind == ExprKind::kIdentifier) {
     if (const BodyDeclScopes::Decl* decl = scope.decls.Find(base->text)) {
       if (decl->type == nullptr) return std::nullopt;
