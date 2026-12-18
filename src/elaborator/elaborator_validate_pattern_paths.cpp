@@ -310,6 +310,40 @@ const RtlirModule* TopNamed(const std::vector<RtlirModule*>& tops,
   return nullptr;
 }
 
+std::vector<InstArrayDim> ArrayDimsNamed(const RtlirModule& mod,
+                                         std::string_view name) {
+  for (const RtlirModuleInst& child : mod.children) {
+    if (child.array.name == name) return child.array.dims;
+  }
+  for (const RtlirPort& port : mod.ports) {
+    if (port.name != name) continue;
+    std::vector<InstArrayDim> dims;
+    dims.reserve(port.unpacked_dims.size());
+    for (const RtlirUnpackedDim& dim : port.unpacked_dims)
+      dims.push_back({.left = dim.left, .right = dim.right});
+    return dims;
+  }
+  return {};
+}
+
+void SelectConnectedElements(const RtlirModule& mod, const ScopeStep& port,
+                             const RtlirModule& owner, ScopeStep& connected) {
+  const std::vector<InstArrayDim> kPort = ArrayDimsNamed(mod, port.name);
+  const std::vector<InstArrayDim> kConnected =
+      ArrayDimsNamed(owner, connected.name);
+  const size_t kTaken = std::min(connected.indices.size(), kConnected.size());
+  const size_t kCount =
+      std::min({port.indices.size(), kPort.size(), kConnected.size() - kTaken});
+  for (size_t k = 0; k < kCount; ++k) {
+    const InstArrayDim& from = kPort[k];
+    const int64_t kFromLeft = from.left <= from.right
+                                  ? port.indices[k] - from.left
+                                  : from.left - port.indices[k];
+    connected.indices.push_back(
+        kConnected[kTaken + k].IndexFromLeft(kFromLeft));
+  }
+}
+
 std::optional<PatternTarget> ThroughInterfacePort(
     std::span<const ScopeStep> steps, const TreeSite& site,
     const ScopeMap& unit_constants) {
@@ -327,6 +361,8 @@ std::optional<PatternTarget> ThroughInterfacePort(
     std::vector<ScopeStep> through;
     if (!AppendScopeSteps(binding.connection, constants, through))
       return std::nullopt;
+    SelectConnectedElements(site.mod, steps.front(), *parent.mod,
+                            through.back());
     through.insert(through.end(), steps.begin() + 1, steps.end());
     return ResolveSteps(
         through,
@@ -367,7 +403,7 @@ std::optional<PatternTarget> ResolveSteps(std::span<const ScopeStep> steps,
                                           const TreeSite& site,
                                           const ScopeMap& unit_constants) {
   const ScopeStep& first = steps.front();
-  if (first.indices.empty() && IsInterfacePort(*site.mod.decl, first.name))
+  if (IsInterfacePort(*site.mod.decl, first.name))
     return ThroughInterfacePort(steps, site, unit_constants);
   if (first.indices.empty() && first.name == site.mod.decl->name)
     return ElaboratedPathTarget(&site.mod, {}, steps.subspan(1),

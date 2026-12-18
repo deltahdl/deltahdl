@@ -219,6 +219,29 @@ TEST(ArrayPatternCounts, AMemberPastAVariableIndexGivesItsOwnCount) {
     ExpectOnlyTheExtraItemReported(source, false);
 }
 
+constexpr const char* kElementsOfAnInterfacePortArray[] = {
+    "interface ifc;\n  int ia [2];\nendinterface\n"
+    "module c (input logic k, ifc ip [2]);\n"
+    "  initial ip[1].ia = '{ITEMS};\nendmodule\n"
+    "module t;\n  ifc other [2] ();\n  ifc i [2] ();\n"
+    "  c u (.k(1'b0), .ip(i));\nendmodule\n",
+    "interface ifc;\n  int ia [2];\nendinterface\n"
+    "module c (ifc ip [1:2]);\n  initial ip[1].ia = '{ITEMS};\nendmodule\n"
+    "module t;\n  ifc i [3:2] ();\n  c u (.ip(i));\nendmodule\n",
+    "interface ifc;\n  int ia [2];\nendinterface\n"
+    "module c (ifc ip [2:1]);\n  initial ip[2].ia = '{ITEMS};\nendmodule\n"
+    "module t;\n  ifc i [3:4] ();\n  c u (.ip(i));\nendmodule\n",
+    "interface ifc;\n  int ia [2];\nendinterface\n"
+    "module c (ifc ip [2]);\n  initial ip[1].ia = '{ITEMS};\nendmodule\n"
+    "module mid (ifc mp [2:3]);\n  c u (.ip(mp));\nendmodule\n"
+    "module t;\n  ifc i [4:5] ();\n  mid m (.mp(i));\nendmodule\n",
+};
+
+TEST(ArrayPatternCounts, AnElementOfAnInterfacePortArrayGivesItsOwnCount) {
+  for (const char* source : kElementsOfAnInterfacePortArray)
+    ExpectOnlyTheExtraItemReported(source, false);
+}
+
 constexpr const char* kTypesNamedInsideAClass[] = {
     "typedef struct { int b [3]; } s_t;\nclass C;\n"
     "  typedef struct { int a [2]; } s_t;\n  s_t s;\n"
