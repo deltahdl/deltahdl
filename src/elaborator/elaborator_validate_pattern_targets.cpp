@@ -77,10 +77,10 @@ PatternTarget OwnTypedefTarget(PatternTarget target, const ClassDecl* home,
     target.type.scope_name = kOwn.owner->name;
     return target;
   }
-  const ModuleItem& kTypedef = *kOwn.member->typedef_item;
-  target.type = kTypedef.typedef_type;
-  target.dims.insert(target.dims.end(), kTypedef.unpacked_dims.begin(),
-                     kTypedef.unpacked_dims.end());
+  const ModuleItem& own_typedef = *kOwn.member->typedef_item;
+  target.type = own_typedef.typedef_type;
+  target.dims.insert(target.dims.end(), own_typedef.unpacked_dims.begin(),
+                     own_typedef.unpacked_dims.end());
   return target;
 }
 

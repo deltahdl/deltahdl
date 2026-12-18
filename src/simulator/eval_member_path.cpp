@@ -759,18 +759,18 @@ bool ResolveStructArrayElement(const Expr* select, SimContext& ctx,
   uint32_t offset = 0;
   if (!ResolveSelectedHolder(select->base, ctx, arena, out, offset))
     return false;
-  const PackedRange& kDim = out.field->elem_dims[out.depth++];
+  const PackedRange& dim = out.field->elem_dims[out.depth++];
   const auto kCount =
-      static_cast<uint32_t>(kDim.HighIndex() - kDim.LowIndex() + 1);
+      static_cast<uint32_t>(dim.HighIndex() - dim.LowIndex() + 1);
   out.width /= kCount;
   if (!out.in_range) return true;
   out.in_range = false;
   Logic4Vec idx = EvalExpr(select->index, ctx, arena);
   if (!idx.IsKnown()) return true;
   const int64_t kIndex = SelectBoundValue(idx);
-  if (!kDim.Contains(kIndex)) return true;
+  if (!dim.Contains(kIndex)) return true;
   const auto kPos = static_cast<uint32_t>(
-      kDim.left <= kDim.right ? kIndex - kDim.left : kDim.left - kIndex);
+      dim.left <= dim.right ? kIndex - dim.left : dim.left - kIndex);
   out.bit_offset = offset + (kCount - 1 - kPos) * out.width;
   out.in_range = true;
   return true;
@@ -791,8 +791,8 @@ const StructFieldInfo* MemberArrayOperand(const Expr* e, SimContext& ctx,
 uint32_t MemberLeafCount(const StructFieldInfo& field, size_t depth) {
   uint32_t count = 1;
   for (size_t d = depth; d < field.elem_dims.size(); ++d) {
-    const PackedRange& kDim = field.elem_dims[d];
-    count *= static_cast<uint32_t>(kDim.HighIndex() - kDim.LowIndex() + 1);
+    const PackedRange& dim = field.elem_dims[d];
+    count *= static_cast<uint32_t>(dim.HighIndex() - dim.LowIndex() + 1);
   }
   return count;
 }

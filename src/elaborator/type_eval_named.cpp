@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "common/arena.h"
+#include "elaborator/const_eval.h"
 #include "elaborator/std_package.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/type_spelled_by.h"

@@ -106,19 +106,19 @@ static bool DescribeStructArrayMember(const Expr* arg0, SimContext& ctx,
   size_t depth = 0;
   const StructFieldInfo* field = MemberArrayOperand(arg0, ctx, depth);
   if (field == nullptr) return false;
-  const PackedRange& kOuter = field->elem_dims[depth];
-  class_array.lo = static_cast<uint32_t>(kOuter.LowIndex());
+  const PackedRange& outer = field->elem_dims[depth];
+  class_array.lo = static_cast<uint32_t>(outer.LowIndex());
   class_array.size =
-      static_cast<uint32_t>(kOuter.HighIndex() - kOuter.LowIndex() + 1);
+      static_cast<uint32_t>(outer.HighIndex() - outer.LowIndex() + 1);
   class_array.elem_width = field->width / MemberLeafCount(*field, 0);
-  class_array.is_descending = kOuter.left > kOuter.right;
+  class_array.is_descending = outer.left > outer.right;
   if (field->elem_dims.size() - depth < 2) return true;
   for (size_t d = depth; d < field->elem_dims.size(); ++d) {
-    const PackedRange& kDim = field->elem_dims[d];
-    class_array.dim_los.push_back(static_cast<uint32_t>(kDim.LowIndex()));
+    const PackedRange& dim = field->elem_dims[d];
+    class_array.dim_los.push_back(static_cast<uint32_t>(dim.LowIndex()));
     class_array.dim_sizes.push_back(
-        static_cast<uint32_t>(kDim.HighIndex() - kDim.LowIndex() + 1));
-    class_array.dim_descending.push_back(kDim.left > kDim.right);
+        static_cast<uint32_t>(dim.HighIndex() - dim.LowIndex() + 1));
+    class_array.dim_descending.push_back(dim.left > dim.right);
   }
   return true;
 }
@@ -133,11 +133,11 @@ static std::vector<PackedRange> MemberPackedDims(const Expr* arg0,
   if (base->kind != ExprKind::kMemberAccess) return {};
   const StructFieldInfo* field = ResolveStructMember(base, ctx);
   if (field == nullptr) return {};
-  const std::vector<PackedRange>& kDims = field->packed_dims;
+  const std::vector<PackedRange>& dims = field->packed_dims;
   const size_t kUnpacked = field->elem_dims.size();
-  if (depth <= kUnpacked) return kDims;
-  const size_t kInto = std::min(depth - kUnpacked, kDims.size());
-  return {kDims.begin() + static_cast<std::ptrdiff_t>(kInto), kDims.end()};
+  if (depth <= kUnpacked) return dims;
+  const size_t kInto = std::min(depth - kUnpacked, dims.size());
+  return {dims.begin() + static_cast<std::ptrdiff_t>(kInto), dims.end()};
 }
 
 static void ClassifyUnnamedArray(const Expr* arg0, SimContext& ctx,

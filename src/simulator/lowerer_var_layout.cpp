@@ -179,11 +179,11 @@ static StructTypeInfo* BuildStructTypeInfo(const DataType* dtype,
                         Is4stateType(*m.nested_type, TypedefMap{});
     fi.elem_dims = UnpackedMemberDims(m);
     if (!fi.elem_dims.empty()) {
-      const PackedRange& kOuter = fi.elem_dims.front();
-      fi.elem_left = kOuter.left;
-      fi.elem_right = kOuter.right;
+      const PackedRange& outer = fi.elem_dims.front();
+      fi.elem_left = outer.left;
+      fi.elem_right = outer.right;
       fi.elem_count =
-          static_cast<uint32_t>(kOuter.HighIndex() - kOuter.LowIndex() + 1);
+          static_cast<uint32_t>(outer.HighIndex() - outer.LowIndex() + 1);
     }
     if (!m.unpacked_dims.empty()) fi.unpacked_dims = &m.unpacked_dims;
     fi.default_expr = m.init_expr;
