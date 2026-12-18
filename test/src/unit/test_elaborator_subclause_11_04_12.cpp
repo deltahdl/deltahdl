@@ -696,4 +696,64 @@ TEST(ConcatenationElaboration, UnitNamesReachGenerateBlocksFromTheTop) {
       "endfunction\n");
 }
 
+TEST(ConcatenationElaboration,
+     UnsizedConstantReportedInStatementPartsAndSelects) {
+  ExpectUnsizedReportedOnlyWhereMarked(
+      "module t;\n"
+      "  logic [7:0] x, y;\n"
+      "  logic [15:0] w;\n"
+      "  int q [$];\n"
+      "  int r [$];\n"
+      "  initial begin\n"
+      "    case (x)\n"
+      "      {4'h1, 9}: y = 1;\n"
+      "      {4'h1, 4'h2}: y = 2;\n"
+      "      default: y = 0;\n"
+      "    endcase\n"
+      "    #({4'h1, 9}) y = 3;\n"
+      "    #({4'h1, 4'h2}) y = 3;\n"
+      "    @({4'h1, 9}) y = 4;\n"
+      "    @({x, y}) y = 4;\n"
+      "    for (int i = 0; i < {4'h1, 9}; i++) y = 5;\n"
+      "    for (int i = 0; i < {4'h1, 4'h2}; i++) y = 5;\n"
+      "    repeat ({4'h1, 9}) y = 6;\n"
+      "    repeat ({4'h1, 4'h2}) y = 6;\n"
+      "    randcase\n"
+      "      {4'h1, 9}: y = 7;\n"
+      "      {4'h1, 4'h2}: y = 8;\n"
+      "    endcase\n"
+      "    y = w[{4'h1, 9}];\n"
+      "    y = w[{2'h1, 2'h2}];\n"
+      "    r = q.find with (item == {4'h1, 9});\n"
+      "    r = q.find with (item == {4'h1, 4'h2});\n"
+      "  end\n"
+      "endmodule\n");
+}
+
+TEST(ConcatenationElaboration, UnsizedConstantReportedInArgumentDefaults) {
+  ExpectUnsizedReportedOnlyWhereMarked(
+      "package p;\n"
+      "  function automatic int pf(int a = {4'h1, 9});\n"
+      "    return a;\n"
+      "  endfunction\n"
+      "  function automatic int pg(int a = {4'h1, 4'h2});\n"
+      "    return a;\n"
+      "  endfunction\n"
+      "endpackage\n"
+      "class C;\n"
+      "  task ct(int a = {4'h1, 9});\n"
+      "  endtask\n"
+      "  task cu(int a = {4'h1, 4'h2});\n"
+      "  endtask\n"
+      "endclass\n"
+      "module t;\n"
+      "  function automatic int f(int a = {4'h1, 9});\n"
+      "    return a;\n"
+      "  endfunction\n"
+      "  function automatic int g(int a = {4'h1, 4'h2});\n"
+      "    return a;\n"
+      "  endfunction\n"
+      "endmodule\n");
+}
+
 }  // namespace

@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <utility>
 #include <vector>
@@ -57,6 +59,7 @@ void ElaboratorOperationRules::WalkStmtsForUnsizedInConcat(const Stmt* s) {
                    s->expr->kind == ExprKind::kConcatenation);
   WalkExprForUnsizedInConcat(s->condition);
   WalkExprForUnsizedInConcat(s->assert_expr);
+  WalkOtherStmtExprsForUnsizedInConcat(s);
   size_t mark = block_decls_.size();
   ForEachChildStmt(
       s, [this](Stmt* const& sub) { WalkStmtsForUnsizedInConcat(sub); });
@@ -64,6 +67,16 @@ void ElaboratorOperationRules::WalkStmtsForUnsizedInConcat(const Stmt* s) {
   if (s->kind == StmtKind::kVarDecl)
     block_decls_.push_back(
         ConcatDeclOf(s->var_name, s->var_unpacked_dims, s->var_decl_type));
+}
+
+void ElaboratorOperationRules::WalkOtherStmtExprsForUnsizedInConcat(
+    const Stmt* s) {
+  const std::array<const Expr*, 6> kWalked = {
+      s->condition, s->lhs, s->rhs, s->expr, s->assert_expr, s->var_init};
+  ForEachChildExpr(s, [this, &kWalked](const Expr* e) {
+    if (std::ranges::find(kWalked, e) == kWalked.end())
+      WalkExprForUnsizedInConcat(e);
+  });
 }
 
 void ElaboratorOperationRules::ValidateUnsizedInConcat(const ModuleDecl* decl) {
@@ -134,9 +147,11 @@ void ElaboratorOperationRules::WalkSubroutineForUnsizedInConcat(
     const ModuleItem* sub) {
   const std::size_t kMark = block_decls_.size();
   returns_unpacked_array_ = !sub->return_array_dims.empty();
-  for (const auto& arg : sub->func_args)
+  for (const auto& arg : sub->func_args) {
+    WalkExprForUnsizedInConcat(arg.default_value);
     block_decls_.push_back(
         ConcatDeclOf(arg.name, arg.unpacked_dims, arg.data_type));
+  }
   for (const Stmt* s : sub->func_body_stmts) WalkStmtsForUnsizedInConcat(s);
   block_decls_.resize(kMark);
 }

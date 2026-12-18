@@ -61,6 +61,12 @@ void ElaboratorOperationRules::WalkExprForUnsizedInConcat(const Expr* expr) {
   WalkExprForUnsizedInConcat(expr->condition);
   WalkExprForUnsizedInConcat(expr->true_expr);
   WalkExprForUnsizedInConcat(expr->false_expr);
+  WalkExprForUnsizedInConcat(expr->base);
+  WalkExprForUnsizedInConcat(expr->index);
+  WalkExprForUnsizedInConcat(expr->index_end);
+  WalkExprForUnsizedInConcat(expr->with_expr);
+  WalkExprForUnsizedInConcat(expr->repeat_count);
+  WalkExprForUnsizedInConcat(expr->stream_range);
   for (auto* elem : expr->elements) {
     if (expr->kind == ExprKind::kAssignmentPattern &&
         elem->kind == ExprKind::kConcatenation) {
