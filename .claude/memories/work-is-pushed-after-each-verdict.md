@@ -9,7 +9,7 @@ metadata:
 
 # Work is pushed after each verdict
 
-Once `.claude/scripts/judge_run.py` has judged the last push's run, every commit made since whose local build and tests pass ([verifying-through-ci](verifying-through-ci.md)) is pushed to `main`. A push need not finish an issue or carry a whole group of issues: an issue's work may go out over several pushes, and it closes once a clean run shows its own problem solved and its tests passing ([closing-an-issue-once-its-run-is-clean](closing-an-issue-once-its-run-is-clean.md)).
+Once `.claude/scripts/judge_run.py` has judged the last push's run, every commit made since is pushed to `main`; nothing is built here, so CI's run is the first build of each ([verifying-through-ci](verifying-through-ci.md)). A push need not finish an issue or carry a whole group of issues: an issue's work may go out over several pushes, and it closes once a clean run shows its own problem solved and its tests passing ([closing-an-issue-once-its-run-is-clean](closing-an-issue-once-its-run-is-clean.md)).
 
 Two things are kept. The next push waits for the last one's verdict, never going out while that run is unjudged. And when the verdict is red, the failures it lists are the next push's work before anything else goes out: each is fixed and named in the message of the commit that fixes it, written as the verdict writes it, and `guard_bash.py` refuses a push to `main` that leaves one unnamed. A failure a push caused is that push's own to mend.
 
@@ -19,4 +19,4 @@ Each issue's work still goes in commits of its own naming it with `Refs #N`, and
 
 **Why:** On 2026-12-18 the user asked that every failure stop a push except the integration and e2e gates' errors, chose to keep the older unit gaps out (20,670 of them across 4,110 functions), and pointed out that a finding waiting on their decision cannot be fixed. On 2026-12-17 the old rule, that every push carries one whole group of issues and finishes each, had held 76 commits and 44 changed files on one laptop for a day, because each finding joined the group and pushed its end further off. The user asked for work to go out after each verdict instead, so that it is safe off the machine, while still waiting for each verdict and still mending what a push breaks before going further.
 
-**How to apply:** When a verdict comes in, close what it shows finished, then push every commit made since that passes locally; if it was red, push nothing but the fixes of its failures first. Start `judge_run.py` on the new push in the background as the turn's last call.
+**How to apply:** When a verdict comes in, close what it shows finished, then push every commit made since; if it was red, push nothing but the fixes of its failures first. Start `judge_run.py` on the new push in the background as the turn's last call.

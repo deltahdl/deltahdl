@@ -11,6 +11,7 @@ from pathlib import Path
 import citations
 import comments
 import filing
+import local_builds
 import local_tidy
 import mechanical
 import red_runs
@@ -35,12 +36,6 @@ SHORT_SHA = (
     re.compile(r"\bgh\s+run\s+list\b[^;&|\n]*?\s-c\s+[\"']?([0-9a-fA-F]{6,39})(?![0-9a-zA-Z])"),
 )
 COMMAND_START = r"(?:^|[;&|(`]|\b(?:do|then|else)\s)\s*"
-LOCAL_BUILD = re.compile(
-    r"(?:(?:^|[;&|(`]|\b(?:do|then|else)\s)\s*|\bpython3?(?:\.\d+)?\s+)"
-    r"[\w./-]*local_build\.py[\"']?\s+(test|build)\b",
-    re.M,
-)
-REPEATER = re.compile(r"[;\n]\s*do\b|\bxargs\b|\bparallel\s")
 GIT = COMMAND_START + r"git\s+(?:-[Cc]\s+\S+\s+)*"
 COMMIT = re.compile(GIT + r"commit\b", re.M)
 PUSH = re.compile(GIT + r"push\b([^;&|\n]*)", re.M)
@@ -232,30 +227,6 @@ def message_problems(label: str, message: str) -> list[str]:
     return problems
 
 
-def local_build_problems(command: str) -> list[str]:
-    visible = outside_heredocs(command)
-    calls = LOCAL_BUILD.findall(visible)
-    if not calls:
-        return []
-    kinds = ", ".join(sorted(set(calls)))
-    if len(calls) > 1:
-        return [
-            f"This command calls local_build.py {kinds} {len(calls)} times. Name every target in"
-            " one call instead: local_build.py test T1 T2 ... builds them all in one parallel"
-            " build and runs their binaries as many at a time as there are cores, and"
-            " local_build.py build T1 T2 ... builds them in one parallel build; separate calls"
-            " build and run them one after another."
-        ]
-    if REPEATER.search(visible):
-        return [
-            f"This command calls local_build.py {kinds} from a loop or xargs, which builds and runs"
-            " the targets one after another. Name every target in one call instead: local_build.py"
-            " test T1 T2 ... builds them in one parallel build and runs their binaries as many at"
-            " a time as there are cores."
-        ]
-    return []
-
-
 def program_words(tokens: Iterable[Token]) -> Iterator[Sequence[Token]]:
     for item in shell_reader.items(tokens):
         if isinstance(item, str) or not item:
@@ -264,6 +235,18 @@ def program_words(tokens: Iterable[Token]) -> Iterator[Sequence[Token]]:
             yield from program_words(inner)
         args, _, _ = shell_reader.split_redirects(item)
         yield from program_readings(args)
+
+
+def build_problems(command: str) -> list[str]:
+    reader = shell_reader.Reader(command)
+    try:
+        reader.tokens()
+    except ValueError:
+        return local_builds.problems(outside_heredocs(command), None, None)
+    variables = shell_variables.Variables(reader.outer)
+    return local_builds.problems(
+        outside_heredocs(command), program_words(reader.outer), variables.filled
+    )
 
 
 def tidy_problems(command: str) -> list[str]:
@@ -976,7 +959,7 @@ def main() -> None:
         return
     command = (data.get("tool_input") or {}).get("command") or ""
     root = rules.project_dir(data)
-    problems = short_sha_problems(command) + local_build_problems(command)
+    problems = short_sha_problems(command) + build_problems(command)
     problems += tidy_problems(command)
     problems += filing.problems(root, command)
     found, blocks, scoped = change_findings(data, command, root)

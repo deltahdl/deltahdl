@@ -40,8 +40,8 @@ GROUPING = (
 PUSHING = (
     "Push often: each issue's work goes in commits of its own naming it with Refs #N and each"
     " finding's in commits of its own naming no issue, and as soon as the last push's run is"
-    " judged by .claude/scripts/judge_run.py, every commit made since whose local build and tests"
-    " pass is pushed. A push need not finish an issue. When the verdict is red, the next push"
+    " judged by .claude/scripts/judge_run.py, every commit made since is pushed. A push need not"
+    " finish an issue. When the verdict is red, the next push"
     " fixes every failure it lists before any other work goes out, naming each as the verdict"
     " writes it. Close each finished issue once a clean run shows it."
 )

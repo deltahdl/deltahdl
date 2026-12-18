@@ -1,0 +1,116 @@
+from pathlib import Path
+
+import pytest
+
+import local_builds
+
+
+def same(text: str) -> str:
+    return text
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        ["cmake", "--build", "build-local/out"],
+        ["/opt/homebrew/bin/ninja", "-C", "build"],
+        ["ctest", "--test-dir", "build"],
+        ["make", "-j8"],
+        ["clang++", "-c", "src/a.cpp"],
+        ["clang-23", "-c", "src/a.c"],
+        ["g++", "src/a.cpp"],
+        ["c++", "src/a.cpp"],
+        ["local_build.py", "test", "a"],
+        ["python3", "-u", ".claude/scripts/local_build.py", "build", "deltahdl"],
+        ["python3", ".claude/scripts/local_build.py", "run", "a.sv"],
+        ["python3", ".claude/scripts/local_build.py", "tidy"],
+        ["bash", "-c", "cmake --build build"],
+        ["python3", "-c", "import os; os.system('local_build.py test a')"],
+    ],
+)
+def test_a_program_that_builds_is_found(words: list[str]) -> None:
+    assert local_builds.runs_build(words, same)
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        [],
+        ["clang-format", "--style=google", "-i", "src/a.cpp"],
+        ["grep", "-n", "cmake", "CMakeLists.txt"],
+        ["python3", ".claude/scripts/local_build.py", "sync", "--stage", "d"],
+        ["local_build.py", "sync"],
+        ["python3", "-m", "pytest", ".claude/test/hooks"],
+        ["python3", "-"],
+        ["bash"],
+        ["bash", "-c"],
+        ["bash", "$P/missing.sh"],
+        ["python3", "/no/such/script.py"],
+    ],
+)
+def test_a_program_that_builds_nothing_is_not_found(words: list[str]) -> None:
+    assert not local_builds.runs_build(words, same)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "#!/bin/bash\npython3 .claude/scripts/local_build.py test a b\n",
+        "cd x\n  exec /usr/bin/ninja -C build\n",
+        "subprocess.run(['python3', 'local_build.py', 'build', 'deltahdl'])\n",
+        "make all\n",
+    ],
+)
+def test_a_script_that_builds_is_found(tmp_path: Path, text: str) -> None:
+    script = tmp_path / "s.sh"
+    script.write_text(text)
+    assert local_builds.runs_build(["bash", str(script)], same)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "#!/bin/bash\npython3 .claude/scripts/local_build.py sync --stage d\n",
+        "grep -n cmake CMakeLists.txt\n",
+        "print('reflow')\n",
+    ],
+)
+def test_a_script_that_builds_nothing_is_not_found(tmp_path: Path, text: str) -> None:
+    script = tmp_path / "s.py"
+    script.write_text(text)
+    assert not local_builds.runs_build(["python3", str(script)], same)
+
+
+def test_a_script_named_through_a_variable_is_read(tmp_path: Path) -> None:
+    script = tmp_path / "run.sh"
+    script.write_text("python3 local_build.py test a\n")
+    filled = {"$P/run.sh": str(script)}.get
+    assert local_builds.runs_build(["bash", "$P/run.sh"], lambda text: filled(text, text))
+
+
+@pytest.mark.parametrize(
+    ("visible", "programs"),
+    [
+        ("cmake 'unclosed", None),
+        ("x; python3 .claude/scripts/local_build.py test a", []),
+        ("ninja -C build", [["ninja", "-C", "build"]]),
+    ],
+)
+def test_a_local_build_is_refused(visible: str, programs: list[list[str]] | None) -> None:
+    filled = None if programs is None else same
+    assert local_builds.problems(visible, programs, filled) == [local_builds.NO_LOCAL_BUILD]
+
+
+@pytest.mark.parametrize(
+    ("visible", "programs"),
+    [
+        ("grep 'unclosed local_build.py", None),
+        ("grep 'local_build.py test' x", [["grep", "local_build.py test", "x"]]),
+        ("clang-format -i a.cpp", [["clang-format", "-i", "a.cpp"]]),
+    ],
+)
+def test_a_command_that_builds_nothing_passes(
+    visible: str, programs: list[list[str]] | None
+) -> None:
+    filled = None if programs is None else same
+    assert not local_builds.problems(visible, programs, filled)

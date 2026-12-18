@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 import guard_bash
+import local_builds
 import local_tidy
 import rules
 
@@ -56,29 +57,36 @@ def test_heredoc_bodies_are_blanked_and_every_other_line_kept() -> None:
 @pytest.mark.parametrize(
     "command",
     [
-        "python3 local_build.py test a b",
-        "grep 'local_build.py test' x",
-        "python3 local_build.py sync; python3 local_build.py test a",
-        "cat <<EOF\nlocal_build.py test a\nlocal_build.py test b\nEOF",
-        "ls",
+        "python3 .claude/scripts/local_build.py test a b",
+        "python3 local_build.py build deltahdl",
+        "python3 .claude/scripts/local_build.py run a.sv",
+        "cmake --build build-local/out --target deltahdl",
+        "ninja -C build-local/out",
+        "env CC=clang clang++ -c src/a.cpp",
+        "echo $(ninja --version)",
+        "P=/tmp/s; bash $P/build.sh",
+        "cmake 'unclosed",
     ],
 )
-def test_one_local_build_call_passes(command: str) -> None:
-    assert not guard_bash.local_build_problems(command)
+def test_a_local_build_is_refused(command: str, tmp_path: Path) -> None:
+    (tmp_path / "build.sh").write_text("python3 local_build.py test a\n")
+    command = command.replace("/tmp/s", str(tmp_path))
+    assert guard_bash.build_problems(command) == [local_builds.NO_LOCAL_BUILD]
 
 
 @pytest.mark.parametrize(
-    ("command", "expected"),
+    "command",
     [
-        (
-            "python3 local_build.py build a; python3 local_build.py test a",
-            "local_build.py build, test 2 times",
-        ),
-        ("for t in a b; do python3 local_build.py test $t; done", "from a loop or xargs"),
+        "grep 'local_build.py test' x",
+        "python3 .claude/scripts/local_build.py sync --stage d",
+        "cat <<EOF\nlocal_build.py test a\ncmake --build b\nEOF",
+        "clang-format --style=google -i src/a.cpp",
+        "gh run view 1 --log | grep ninja",
+        "ls",
     ],
 )
-def test_local_builds_run_one_after_another_are_reported(command: str, expected: str) -> None:
-    assert expected in guard_bash.local_build_problems(command)[0]
+def test_a_command_that_builds_nothing_passes(command: str) -> None:
+    assert not guard_bash.build_problems(command)
 
 
 @pytest.mark.parametrize(
@@ -108,7 +116,7 @@ def test_a_local_clang_tidy_run_is_refused(command: str) -> None:
     [
         "grep -n clang-tidy .github/workflows/deltahdl.yml",
         "cat etc/clang_tidy/src.yml",
-        "python3 .claude/scripts/local_build.py test a b",
+        "python3 .claude/scripts/local_build.py sync --stage d",
         "cat <<EOF\nclang-tidy src/a.cpp\nEOF",
         "gh run view 1 --log | grep 'lint-src-with-clang-tidy'",
         "grep 'unclosed etc/clang_tidy/src.yml",

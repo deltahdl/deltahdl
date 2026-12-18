@@ -37,18 +37,17 @@ command that depends on the same broken thing.
 - Each issue's work in commits of its own naming it with Refs #N, and each finding's fix in \
 commits of its own that name no issue and say what deltahdl did, what the clause requires and what \
 it does now. A push need not finish an issue: once the last push's run is judged, every commit \
-made since whose local build and tests pass goes out. A red verdict's failures are fixed in the \
+made since goes out. A red verdict's failures are fixed in the \
 next push before any other work, each named as the verdict writes it, and every issue filed for a \
 finding since the last push went out is worked first.
 - A commit touching src/, test/src/ or lib/cpp/ cites every clause declared with lrm.py work for \
 it, each shown whole since the last compaction; the commit uses the declaration up, so the next \
 change declares its own. A commit declared with lrm.py work --none carries the line 'No clause: \
 <reason>' instead, and every difference in it must be mechanical.
-- Read the whole change before it goes, and run its tests locally with python3 \
-.claude/scripts/local_build.py (sync --stage <dir>, then one test call naming every target, test \
-<target> <target> ... --filter <case>, which builds them in one parallel build and runs them as \
-many at a time as there are cores) in the background, never building or running clang-tidy here: \
-CI's lint jobs run it, and CI's run still gives the verdict.
+- Read the whole change before it goes, and trace each new test through the code it reaches to \
+the outcome the standard requires. Nothing is built here, neither deltahdl nor clang-tidy: \
+local_build.py build, test, run and tidy, cmake, ninja, make, ctest and the compilers are refused, \
+so CI's run of the push is the first to build and test the change, and it gives the verdict.
 - After the push, watch it with python3 .claude/scripts/judge_run.py "$(git rev-parse HEAD)" in \
 the background, as the last call of the turn."""
 

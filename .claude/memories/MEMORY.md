@@ -14,7 +14,7 @@ session and the files are recalled by relevance.
 ## Commits and pushes
 
 - [Pushing to main](pushing-to-main.md) — commit straight to `main` and push a finished change without asking; never push any other branch, not even a backup.
-- [Work is pushed after each verdict](work-is-pushed-after-each-verdict.md) — once the last push's run is judged, every commit since that passes locally goes to main; a push need not close an issue or carry a group, but it waits for the verdict, and every failure the verdict lists as stopping a push is fixed in the next one first: all but the integration and e2e gates' errors, older unit gaps and what an open 'needs decision' issue names.
+- [Work is pushed after each verdict](work-is-pushed-after-each-verdict.md) — once the last push's run is judged, every commit since goes to main; a push need not close an issue or carry a group, but it waits for the verdict, and every failure the verdict lists as stopping a push is fixed in the next one first: all but the integration and e2e gates' errors, older unit gaps and what an open 'needs decision' issue names.
 - [Closing an issue once its run is clean](closing-an-issue-once-its-run-is-clean.md) — close and tick by hand as soon as CI shows its own problem solved and its tests run undisabled; a red run keeps it open, except failures of the three tier coverage gates and `assert-cpp-definition-is-used-in-src` (and tests skipped behind only those), and another problem's work never does.
 - [Started work goes out before new work](started-work-goes-out-before-new-work.md) — after a verdict, CI tasks come first, then every fix already written, then every task already begun, findings included, oldest first, before an untouched issue.
 
@@ -61,7 +61,7 @@ session and the files are recalled by relevance.
 
 ## Verification
 
-- [Verifying locally, then through CI](verifying-through-ci.md) — build and run tests with `.claude/scripts/local_build.py` on a clean HEAD worktree with stage copies laid over it; CI's run of the push still gives the verdict.
+- [Verifying through CI, with nothing built here](verifying-through-ci.md) — since 2026-12-18 deltahdl is never built on this machine (no local_build.py build, test, run or tidy, no cmake, ninja, make, ctest or compiler, even from a script); trace each change, and CI's run of the push is its first build and the verdict.
 - [clang-tidy runs only in CI](clang-tidy-runs-only-in-ci.md) — never build or run clang-tidy here, `local_build.py tidy` included; CI's lint jobs alone run it, and the Bash guard refuses a local run.
 - [Commands run in the background](commands-run-in-the-background.md) — every command that can go to the background goes there, with only read-only work meanwhile; only a quick one whose output the next call needs stays in the foreground.
 - [gh run list --commit takes a full SHA](gh-run-list-commit-takes-a-full-sha.md) — pass `$(git rev-parse HEAD)`; a short SHA lists no run.

@@ -18,4 +18,4 @@ The local clang-include-cleaner check went with `local_build.py tidy`, since the
 
 **Why:** The user set the rule on 2026-12-17 without giving a reason, the same day CI's lint jobs were split into shards (16 for src, 17 for the tests), and those jobs lint every change pushed.
 
-**How to apply:** Never start a local clang-tidy run in any form, even to check a single fix; build and test locally with `local_build.py test` ([[verifying-through-ci]]) and leave linting to CI. Only the user lifts this.
+**How to apply:** Never start a local clang-tidy run in any form, even to check a single fix; since 2026-12-18 nothing else is built here either ([[verifying-through-ci]]), so read each change against the lint configs and leave linting to CI. Only the user lifts this.
