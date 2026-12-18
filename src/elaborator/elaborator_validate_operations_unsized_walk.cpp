@@ -263,6 +263,8 @@ void ElaboratorOperationRules::WalkCovergroupForUnsizedInConcat(
     WalkExprForUnsizedInConcat(spec.option.value);
     if (spec.cover_point != nullptr)
       WalkCoverPointForUnsizedInConcat(*spec.cover_point);
+    if (spec.cover_cross != nullptr)
+      WalkCoverCrossForUnsizedInConcat(*spec.cover_cross);
   }
 }
 
@@ -273,13 +275,47 @@ void ElaboratorOperationRules::WalkCoverPointForUnsizedInConcat(
   for (const BinsOrOptions& bins : point.bins) {
     WalkExprForUnsizedInConcat(bins.option.value);
     WalkExprForUnsizedInConcat(bins.array_size);
-    for (const CovergroupValueRange& range : bins.ranges) {
-      WalkExprForUnsizedInConcat(range.lo);
-      WalkExprForUnsizedInConcat(range.hi);
-    }
+    WalkRangesForUnsizedInConcat(bins.ranges);
     WalkExprForUnsizedInConcat(bins.with_expr);
     WalkExprForUnsizedInConcat(bins.set_expr);
     WalkExprForUnsizedInConcat(bins.iff);
+    for (const TransSet& set : bins.transitions) {
+      for (const TransRangeList& step : set.steps) {
+        WalkRangesForUnsizedInConcat(step.items);
+        WalkExprForUnsizedInConcat(step.repeat_lo);
+        WalkExprForUnsizedInConcat(step.repeat_hi);
+      }
+    }
+  }
+}
+
+void ElaboratorOperationRules::WalkCoverCrossForUnsizedInConcat(
+    const CoverCrossDecl& cross) {
+  WalkExprForUnsizedInConcat(cross.iff);
+  for (const CrossBodyItem& body : cross.body) {
+    WalkExprForUnsizedInConcat(body.option.value);
+    WalkExprForUnsizedInConcat(body.bins.iff);
+    WalkSelectForUnsizedInConcat(body.bins.select);
+    if (body.function != nullptr)
+      WalkSubroutineForUnsizedInConcat(body.function);
+  }
+}
+
+void ElaboratorOperationRules::WalkSelectForUnsizedInConcat(
+    const SelectExpression* select) {
+  if (select == nullptr) return;
+  WalkRangesForUnsizedInConcat(select->intersect);
+  WalkExprForUnsizedInConcat(select->expr);
+  WalkExprForUnsizedInConcat(select->matches);
+  WalkSelectForUnsizedInConcat(select->lhs);
+  WalkSelectForUnsizedInConcat(select->rhs);
+}
+
+void ElaboratorOperationRules::WalkRangesForUnsizedInConcat(
+    const std::vector<CovergroupValueRange>& ranges) {
+  for (const CovergroupValueRange& range : ranges) {
+    WalkExprForUnsizedInConcat(range.lo);
+    WalkExprForUnsizedInConcat(range.hi);
   }
 }
 

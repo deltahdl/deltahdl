@@ -216,4 +216,39 @@ TEST(ConcatenationElaboration, UnsizedConstantReportedInCovergroups) {
       "endmodule\n");
 }
 
+TEST(ConcatenationElaboration, UnsizedConstantReportedInTransitionsAndCrosses) {
+  ExpectReportedOnlyOnMarkedLines(
+      "module m;\n"
+      "  logic [12:0] a;\n"
+      "  covergroup g;\n"
+      "    ca: coverpoint a[1:0] {\n",
+      {{"      bins t1 = ({4'h0, 1} => 2);", true},
+       {"      bins t2 = (1 [* {4'h0, 2}]);", true},
+       {"      bins t3 = (1 [* 2:{4'h0, 3}]);", true},
+       {"      bins t4 = (1 => 2);", false},
+       {"    }", false},
+       {"    cb: coverpoint a[3:2];", false},
+       {"    X: cross ca, cb iff (a == {4'h1, 9}) {", true},
+       {"      option.weight = $countones({4'h1, 9});", true},
+       {"      bins s1 = binsof(ca) intersect {{4'h0, 1}};", true},
+       {"      bins s2 = binsof(ca) with (ca < {4'h1, 9});", true},
+       {"      bins s3 = mk() matches {4'h0, 1};", true},
+       {"      bins s4 = binsof(ca) iff (a == {4'h1, 9});", true},
+       {"      bins s5 = mk2($countones({4'h1, 9}));", true},
+       {"      bins s6 = binsof(ca) intersect {0} && binsof(cb) intersect "
+        "{{4'h0, 1}};",
+        true},
+       {"      bins s7 = binsof(ca) intersect {0} iff (a == {4'h1, 9'd9});",
+        false},
+       {"      function CrossQueueType mk(); mk.push_back('{1, 1}); "
+        "endfunction",
+        false},
+       {"      function CrossQueueType mk2(int v); int k; "
+        "k = $countones({4'h1, 9}); mk2.push_back('{1, 1}); endfunction",
+        true},
+       {"    }", false},
+       {"  endgroup", false}},
+      "endmodule\n");
+}
+
 }  // namespace

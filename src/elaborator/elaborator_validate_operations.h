@@ -32,8 +32,11 @@ namespace delta {
 class BodyDeclScopes;
 struct CallTarget;
 struct ClassDecl;
+struct CoverCrossDecl;
 struct CoverPointDecl;
 struct CovergroupDecl;
+struct CovergroupValueRange;
+struct SelectExpression;
 struct PatternBodyPlace;
 struct PatternBodyRules;
 class Arena;
@@ -262,6 +265,10 @@ class ElaboratorOperationRules : public ElaboratorData {
   void WalkEventsForUnsizedInConcat(const std::vector<EventExpr>& events);
   void WalkCovergroupForUnsizedInConcat(const CovergroupDecl* group);
   void WalkCoverPointForUnsizedInConcat(const CoverPointDecl& point);
+  void WalkCoverCrossForUnsizedInConcat(const CoverCrossDecl& cross);
+  void WalkSelectForUnsizedInConcat(const SelectExpression* select);
+  void WalkRangesForUnsizedInConcat(
+      const std::vector<CovergroupValueRange>& ranges);
   void ReportUnsizedConcatItems(const std::vector<SourceLoc>& found);
   struct ConcatHeaderParams {
     const std::vector<std::pair<std::string_view, Expr*>>& values;
