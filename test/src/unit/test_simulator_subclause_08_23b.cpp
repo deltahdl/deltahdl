@@ -649,4 +649,55 @@ TEST(ClassScopeResolutionSim,
       "OFF BLUE HI\nGREEN 0 0\n");
 }
 
+TEST(ClassScopeResolutionSim,
+     ANestedClassLocalParamOfAPackageTypeTakesItsWidth) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package p; typedef logic [3:0] nib_t; endpackage\n"
+                 "module m;\n"
+                 "  class Outer;\n"
+                 "    class Inner; localparam p::nib_t N = 5'h1F; endclass\n"
+                 "  endclass\n"
+                 "  initial $display(\"%0d\", Outer::Inner::N);\n"
+                 "endmodule\n",
+                 f),
+      "15\n");
+}
+
+TEST(ClassScopeResolutionSim,
+     ANestedClassReadsRealAndFourStateOuterParameters) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module m;\n"
+                 "  class Outer #(real R = 1.5, logic [3:0] X = 4'b1x0z);\n"
+                 "    class Inner;\n"
+                 "      static function real r(); return R; endfunction\n"
+                 "      static function logic [3:0] x(); return X; "
+                 "endfunction\n"
+                 "    endclass\n"
+                 "  endclass\n"
+                 "  initial $display(\"%0.1f %b\", Outer#()::Inner::r(), "
+                 "Outer#()::Inner::x());\n"
+                 "endmodule\n",
+                 f),
+      "1.5 1x0z\n");
+}
+
+TEST(ClassScopeResolutionSim, ANestedClassComparesTheOuterTypeParameter) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module m;\n"
+                 "  class Outer #(type T = int);\n"
+                 "    class Inner;\n"
+                 "      static function bit same(); "
+                 "return type(T) == type(int); endfunction\n"
+                 "    endclass\n"
+                 "  endclass\n"
+                 "  initial $display(\"%0d %0d\", Outer#()::Inner::same(), "
+                 "Outer#(byte)::Inner::same());\n"
+                 "endmodule\n",
+                 f),
+      "1 0\n");
+}
+
 }  // namespace
