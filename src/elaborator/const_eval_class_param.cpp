@@ -260,10 +260,9 @@ class SpecializationWalk {
   std::optional<ParamTypeShape> BoundElement(const DataType& declared,
                                              size_t limit) const {
     if (declared.kind != DataTypeKind::kNamed) return std::nullopt;
-    if (declared.scope_name.empty()) {
+    if (declared.scope_name.empty() || declared.scope_name == decl_->name) {
       auto bound = shapes_.find(declared.type_name);
-      if (bound == shapes_.end()) return std::nullopt;
-      return bound->second;
+      if (bound != shapes_.end()) return bound->second;
     }
     std::optional<size_t> own = OwnTypedefBefore(declared, limit);
     if (!own) return std::nullopt;

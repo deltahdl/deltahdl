@@ -541,6 +541,32 @@ TEST(ParameterizedScopeResolutionElaboration,
 }
 
 TEST(ParameterizedScopeResolutionElaboration,
+     AParameterTypedThroughItsOwnClassNameTakesTheSpecializationsType) {
+  ElabFixture f;
+  RtlirDesign* design = ElaborateSrc(
+      "class C #(type T = logic [7:0]);\n"
+      "  typedef logic [5:0] u;\n"
+      "  localparam C::T R = 300;\n"
+      "  localparam C::u S = 100;\n"
+      "  localparam T U = 300;\n"
+      "endclass\n"
+      "module m;\n"
+      "  localparam int Z1 = C#(logic [3:0])::R;\n"
+      "  localparam int Z2 = C#()::R;\n"
+      "  localparam int Z3 = C#(logic [3:0])::S;\n"
+      "  localparam int Z4 = C#(logic [3:0])::U;\n"
+      "endmodule\n",
+      f, "m");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
+  for (const auto& [kName, kValue] :
+       std::initializer_list<std::pair<std::string_view, int64_t>>{
+           {"Z1", 12}, {"Z2", 44}, {"Z3", 36}, {"Z4", 12}}) {
+    EXPECT_EQ(ParamValue(design, kName), kValue) << kName;
+  }
+}
+
+TEST(ParameterizedScopeResolutionElaboration,
      NestedClassThroughASpecializationTakesItsArguments) {
   ElabFixture f;
   RtlirDesign* design = ElaborateSrc(
