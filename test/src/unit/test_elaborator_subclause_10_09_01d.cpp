@@ -82,7 +82,7 @@ constexpr const char* kTargetsFoundPastOtherNames[] = {
     "module e;\n  initial u[1].ua = '{ITEMS};\nendmodule\n"
     "module c;\n  e w ();\nendmodule\n"
     "module t;\n  d u [2] ();\n  c x ();\nendmodule\n",
-    "module t (input int k, output int o [2]);\n"
+    "module t (input var int k, output int o [2]);\n"
     "  initial o = '{ITEMS};\nendmodule\n",
     "module t;\n  typedef enum {g_a_b} e_t;\n  if (1) begin : g_a\n"
     "    int b [2];\n  end\n  initial g_a.b = '{ITEMS};\nendmodule\n",
@@ -302,7 +302,7 @@ TEST(ArrayPatternCounts, ATaskOfAnAutomaticModuleIsReportedForItsPath) {
 TEST(ArrayPatternKeyElaboration, AKeyOutsideTheBoundsCoversNoElement) {
   ElabFixture f;
   ElaborateSrc(
-      "module m(input int p [3]);\n"
+      "module m(input var int p [3]);\n"
       "endmodule\n"
       "module t;\n"
       "  int a [3] = '{0: 1, 1: 2, 5: 3};\n"
@@ -324,7 +324,7 @@ TEST(ArrayPatternKeyElaboration, AKeyOutsideTheBoundsCoversNoElement) {
 TEST(ArrayPatternKeyElaboration, KeysWithinTheBoundsCoverEveryElement) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m(input int p [1:3]);\n"
+      "module m(input var int p [1:3]);\n"
       "endmodule\n"
       "module t;\n"
       "  parameter P = 2;\n"
