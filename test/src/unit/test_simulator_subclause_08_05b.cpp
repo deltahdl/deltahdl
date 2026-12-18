@@ -636,7 +636,8 @@ TEST(ObjectPropertySim, AFixedArrayOfQueuesPropertyHoldsEachQueue) {
   EXPECT_FALSE(f.has_errors);
 }
 
-TEST(ObjectPropertySim, AnInvalidIndexIntoAnArrayOfQueuesPropertyReadsEmpty) {
+TEST(ObjectPropertySim,
+     ABelowRangeOrUnknownIndexIntoAnArrayOfQueuesPropertyReadsEmpty) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module m;\n"
                        "  class C; int q[1:2][$]; endclass\n"
@@ -859,7 +860,8 @@ TEST(ObjectPropertySim, APropertyOfAnArrayTypedefHoldsElementsOfItsType) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
-TEST(ObjectPropertySim, AnInvalidIndexIntoAnArrayOfQueuesPropertyReadsEmpty) {
+TEST(ObjectPropertySim,
+     APastTheEndOrUnknownIndexIntoAnArrayOfQueuesPropertyReadsEmpty) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
                        "  class C;\n"
