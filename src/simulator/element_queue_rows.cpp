@@ -6,6 +6,7 @@
 #include <numeric>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -74,10 +75,14 @@ bool FillRowsFromLeaves(QueueObject* q, const std::vector<uint32_t>& dims,
 
 static bool PlainFixedArrayOf(const Expr* src, SimContext& ctx, Arena& arena,
                               std::string& prefix, ArrayInfo& info) {
-  if (src->kind == ExprKind::kIdentifier) {
-    const ArrayInfo* found = ctx.FindArrayInfo(src->text);
+  if (src->kind == ExprKind::kIdentifier ||
+      src->kind == ExprKind::kMemberAccess) {
+    const std::string_view kKey = src->kind == ExprKind::kIdentifier
+                                      ? src->text
+                                      : ArrayRootKey(src, arena);
+    const ArrayInfo* found = ctx.FindArrayInfo(kKey);
     if (found == nullptr) return false;
-    prefix = std::string(src->text);
+    prefix = std::string(kKey);
     info = *found;
   } else if (src->kind != ExprKind::kSelect ||
              !ResolveSubarraySelect(src, ctx, arena, prefix, info)) {

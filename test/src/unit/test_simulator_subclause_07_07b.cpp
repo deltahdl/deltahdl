@@ -123,6 +123,9 @@ TEST(ArrayArgPassing, AnArrayNamedThroughAnotherScopeReachesTheFormal) {
   const std::string kSum =
       "  function automatic int sum(int v [2]);\n"
       "    return v[0] * 10 + v[1];\n"
+      "  endfunction\n"
+      "  function automatic int sum2(int v [2][2]);\n"
+      "    return v[0][0] * 1000 + v[0][1] * 100 + v[1][0] * 10 + v[1][1];\n"
       "  endfunction\n";
   struct Place {
     std::string src;
@@ -134,35 +137,35 @@ TEST(ArrayArgPassing, AnArrayNamedThroughAnotherScopeReachesTheFormal) {
               "  int m [2][2] = '{'{1, 2}, '{3, 4}};\n"
               "endpackage\n"
               "int ua [2] = '{5, 6};\n"
+              "int um [2][2] = '{'{5, 6}, '{7, 8}};\n"
               "module t;\n"
               "  import p::*;\n" +
               kSum +
-              "  function automatic int sum2(int v [2][2]);\n"
-              "    return v[0][0] * 1000 + v[0][1] * 100 + v[1][0] * 10 + "
-              "v[1][1];\n"
-              "  endfunction\n"
-              "  initial $display(\"%0d %0d %0d %0d %0d\", sum(a), sum(p::a), "
-              "sum(ua), sum2(m), sum2(p::m));\n"
+              "  initial $display(\"%0d %0d %0d %0d %0d %0d\", sum(a), "
+              "sum(p::a), sum(ua), sum2(m), sum2(p::m), sum2(um));\n"
               "endmodule\n",
-       .out = "34 34 56 1234 1234\n"},
+       .out = "34 34 56 1234 1234 5678\n"},
       {.src = "interface ifc;\n"
               "  int ia [2] = '{6, 1};\n"
+              "  int im [2][2] = '{'{7, 8}, '{9, 1}};\n"
               "endinterface\n"
               "module t;\n"
               "  ifc i();\n" +
               kSum +
-              "  initial #1 $display(\"%0d\", sum(i.ia));\n"
+              "  initial #1 $display(\"%0d %0d\", sum(i.ia), sum2(i.im));\n"
               "endmodule\n",
-       .out = "61\n"},
+       .out = "61 7891\n"},
       {.src = "module t;\n" + kSum +
               "  for (genvar i = 0; i < 2; i++) begin : g\n"
               "    int ga [2];\n"
+              "    int gm [2][2];\n"
               "    initial ga = '{i + 1, i + 2};\n"
+              "    initial gm = '{'{i + 4, i}, '{i, i + 5}};\n"
               "  end\n"
-              "  initial #1 $display(\"%0d %0d %0d\", sum(g[0].ga), "
-              "sum(g[1].ga), g[1].ga[0] * 10 + g[1].ga[1]);\n"
+              "  initial #1 $display(\"%0d %0d %0d %0d\", sum(g[0].ga), "
+              "sum(g[1].ga), g[1].ga[0] * 10 + g[1].ga[1], sum2(g[1].gm));\n"
               "endmodule\n",
-       .out = "12 23 23\n"},
+       .out = "12 23 23 5116\n"},
   };
   for (const Place& place : kPlaces) {
     SimFixture f;
