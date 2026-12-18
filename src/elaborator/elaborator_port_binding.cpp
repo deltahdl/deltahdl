@@ -623,7 +623,7 @@ void Elaborator::CheckExplicitConnLegality(const PortBindScope& scope,
                       var_types_,
                       {kPortConstants, kConstants},
                       diag_}
-        .CheckSized(conn_expr, *port->declared_type, port->unpacked_dim_sizes,
+        .CheckSized(conn_expr, *port->declared_type, port->unpacked_dims,
                     conn_expr->range.start);
   }
 

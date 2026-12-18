@@ -5,6 +5,7 @@
 #include <format>
 #include <functional>
 #include <initializer_list>
+#include <limits>
 #include <optional>
 #include <span>
 #include <string>
@@ -71,17 +72,33 @@ namespace {
 struct PatternDim {
   std::optional<int64_t> size;
   bool packed = false;
+  int64_t low = std::numeric_limits<int64_t>::min();
+  int64_t high = std::numeric_limits<int64_t>::max();
 };
 }  // namespace
+
+static PatternDim RangeDim(const Expr* left, const Expr* right,
+                           const ScopeMap& constants, bool packed) {
+  const int64_t kLeft = ConstEvalInt(left, constants).value_or(0);
+  const int64_t kRight = ConstEvalInt(right, constants).value_or(0);
+  return {.size = RangeSize(left, right, constants),
+          .packed = packed,
+          .low = std::min(kLeft, kRight),
+          .high = std::max(kLeft, kRight)};
+}
 
 static void AppendPackedDims(const DataType& dtype, const ScopeMap& constants,
                              std::vector<PatternDim>& dims) {
   if (dtype.packed_dim_left == nullptr) return;
   dims.push_back(
-      {RangeSize(dtype.packed_dim_left, dtype.packed_dim_right, constants),
-       true});
+      RangeDim(dtype.packed_dim_left, dtype.packed_dim_right, constants, true));
   for (const auto& [kLeft, kRight] : dtype.extra_packed_dims)
-    dims.push_back({RangeSize(kLeft, kRight, constants), true});
+    dims.push_back(RangeDim(kLeft, kRight, constants, true));
+}
+
+static bool KeyNamesElement(const Expr* key, const PatternDim& dim) {
+  const std::optional<int64_t> kIndex = ConstEvalInt(key);
+  return !kIndex || (*kIndex >= dim.low && *kIndex <= dim.high);
 }
 
 static void AppendElementPackedDims(const ArrayPatternCheck& check,
@@ -128,7 +145,7 @@ static void CheckArrayPatternCoverage(const ArrayPatternCheck& check,
       has_type_key = has_type_key || dim.packed ||
                      TypeKeyCoversElement(kName, elem_type, typedefs);
     } else if (auto identity = ArrayPatternKeyIdentity(key)) {
-      index_keys.insert(*identity);
+      if (KeyNamesElement(key, dim)) index_keys.insert(*identity);
     } else {
       ++unidentified_keys;
     }
@@ -246,15 +263,23 @@ static void CheckAgainstUnpackedDims(const ArrayPatternCheck& check,
   CheckPatternDims(check, pattern, elem_type, dims, loc);
 }
 
+static PatternDim UnpackedPatternDim(const Expr* dim,
+                                     const ScopeMap& constants) {
+  if (dim != nullptr && dim->kind == ExprKind::kBinary &&
+      dim->op == TokenKind::kColon)
+    return RangeDim(dim->lhs, dim->rhs, constants, false);
+  const std::optional<int64_t> kSize =
+      dim == nullptr ? std::nullopt : ConstEvalInt(dim, constants);
+  return {
+      .size = kSize, .packed = false, .low = 0, .high = kSize.value_or(0) - 1};
+}
+
 static std::vector<PatternDim> PatternDimsOf(const std::vector<Expr*>& dims,
                                              const ScopeMap& constants) {
   std::vector<PatternDim> pattern_dims;
   pattern_dims.reserve(dims.size());
-  for (const Expr* dim : dims) {
-    pattern_dims.push_back(
-        {dim == nullptr ? std::nullopt : ComputeDimSize(dim, constants),
-         false});
-  }
+  for (const Expr* dim : dims)
+    pattern_dims.push_back(UnpackedPatternDim(dim, constants));
   return pattern_dims;
 }
 
@@ -270,19 +295,28 @@ void ArrayPatternCheck::CheckTarget(const Expr* pattern,
                                     SourceLoc loc) const {
   std::vector<PatternDim> pattern_dims =
       PatternDimsOf(target.dims, constants.of_type);
-  if (target.first_size && !pattern_dims.empty())
-    pattern_dims.front().size = target.first_size;
+  if (target.first_size && !pattern_dims.empty()) {
+    pattern_dims.front() = {.size = target.first_size,
+                            .packed = false,
+                            .low = std::numeric_limits<int64_t>::min(),
+                            .high = std::numeric_limits<int64_t>::max()};
+  }
   CheckAgainstUnpackedDims(*this, pattern, target.type, std::move(pattern_dims),
                            loc);
 }
 
 void ArrayPatternCheck::CheckSized(const Expr* pattern,
                                    const DataType& elem_type,
-                                   std::span<const uint32_t> unpacked_sizes,
+                                   std::span<const RtlirUnpackedDim> dims,
                                    SourceLoc loc) const {
   std::vector<PatternDim> pattern_dims;
-  pattern_dims.reserve(unpacked_sizes.size());
-  for (uint32_t size : unpacked_sizes) pattern_dims.push_back({size, false});
+  pattern_dims.reserve(dims.size());
+  for (const RtlirUnpackedDim& dim : dims) {
+    pattern_dims.push_back({.size = dim.Size(),
+                            .packed = false,
+                            .low = dim.Low(),
+                            .high = dim.Low() + dim.Size() - 1});
+  }
   CheckAgainstUnpackedDims(*this, pattern, elem_type, std::move(pattern_dims),
                            loc);
 }

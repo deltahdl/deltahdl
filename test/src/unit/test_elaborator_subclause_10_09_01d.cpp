@@ -299,3 +299,42 @@ TEST(ArrayPatternCounts, ATaskOfAnAutomaticModuleIsReportedForItsPath) {
       "hierarchical reference to object in automatic task is not permitted", 5,
       "13.3.1"));
 }
+
+TEST(ArrayPatternKeyElaboration, AKeyOutsideTheBoundsCoversNoElement) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m(input int p [3]);\n"
+      "endmodule\n"
+      "module t;\n"
+      "  int a [3] = '{0: 1, 1: 2, 5: 3};\n"
+      "  int b [1:3] = '{0: 1, 1: 2, 2: 3};\n"
+      "  int c [3:1] = '{0: 1, 1: 2, 2: 3};\n"
+      "  int q [3][$];\n"
+      "  initial q = '{0: '{1}, 1: '{2}, 5: '{3}};\n"
+      "  m u(.p('{0: 1, 1: 2, 5: 3}));\n"
+      "endmodule\n",
+      f);
+  for (const int kLine : {4, 5, 6, 8, 9}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "keyed array pattern does not cover all elements",
+                              kLine, "10.9.1"))
+        << kLine;
+  }
+}
+
+TEST(ArrayPatternKeyElaboration, KeysWithinTheBoundsCoverEveryElement) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m(input int p [1:3]);\n"
+      "endmodule\n"
+      "module t;\n"
+      "  parameter P = 2;\n"
+      "  int d [1:3] = '{1: 1, 2: 2, 3: 3};\n"
+      "  int e [3] = '{0: 1, 1: 2, P: 3};\n"
+      "  int g [3:1] = '{3: 1, 2: 2, 1: 3};\n"
+      "  m u(.p('{1: 1, 2: 2, 3: 3}));\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+}
