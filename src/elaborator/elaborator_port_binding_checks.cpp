@@ -319,13 +319,27 @@ static const ModuleItem* InstanceArrayItem(std::string_view name,
   return nullptr;
 }
 
+static std::optional<ConnectedShape> InterfacePortArrayShape(
+    std::string_view name, const RtlirModule& parent_mod) {
+  for (const RtlirPort& port : parent_mod.ports) {
+    if (port.name == name && port.is_interface_port &&
+        port.num_unpacked_dims != 0) {
+      return ConnectedShape{.num_dims = port.num_unpacked_dims,
+                            .sizes = port.unpacked_dim_sizes};
+    }
+  }
+  return std::nullopt;
+}
+
 static std::optional<ConnectedShape> InterfaceInstanceArrayShape(
-    const Expr* connection, const ModuleDecl* parent, const ScopeMap& scope) {
+    const Expr* connection, const ModuleDecl* parent,
+    const RtlirModule& parent_mod, const ScopeMap& scope) {
   if (connection == nullptr || connection->kind != ExprKind::kIdentifier) {
     return std::nullopt;
   }
   const ModuleItem* inst = InstanceArrayItem(connection->text, parent);
-  if (inst == nullptr) return std::nullopt;
+  if (inst == nullptr)
+    return InterfacePortArrayShape(connection->text, parent_mod);
   ConnectedShape shape;
   for (const auto& [kLeft, kRight] : inst->inst_dims) {
     shape.sizes.push_back(InstanceArrayDimSize(kLeft, kRight, scope));
@@ -440,7 +454,8 @@ void Elaborator::ValidateUnpackedArrayPorts(const RtlirModuleInst& inst,
         diag_, item, binding, port_it,
         port_it->is_interface_port
             ? InterfaceInstanceArrayShape(binding.connection,
-                                          FindModule(parent_mod->name), scope)
+                                          FindModule(parent_mod->name),
+                                          *parent_mod, scope)
             : ConnectedArrayShape(binding.connection, var_array_info_,
                                   net_array_info_, scope));
   }
