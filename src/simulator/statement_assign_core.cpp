@@ -319,20 +319,24 @@ static void WriteMemberSelect(const Expr* lhs, const Logic4Vec& rhs_val,
   PerformBlockingAssign(lhs->base, base, ctx, arena);
 }
 
+static const Variable* HeldElementShape(const Expr* holder, SimContext& ctx,
+                                        Arena& arena) {
+  if (const QueueObject* q = FindQueueOfBase(holder, ctx, arena))
+    return q->element_shape;
+  if (const AssocArrayObject* aa = FindAssocArrayOfBase(holder, ctx, arena))
+    return aa->element_shape;
+  return nullptr;
+}
+
 static bool SelectsWithinAHeldElement(const Expr* lhs, SimContext& ctx,
                                       Arena& arena) {
-  const Expr* root = lhs;
-  size_t depth = 0;
-  for (; root->kind == ExprKind::kSelect; root = root->base) ++depth;
-  if (depth < 2) return false;
-  const QueueObject* q = FindQueueOfBase(root, ctx, arena);
-  const AssocArrayObject* aa =
-      q == nullptr ? FindAssocArrayOfBase(root, ctx, arena) : nullptr;
-  const Variable* shape = q != nullptr    ? q->element_shape
-                          : aa != nullptr ? aa->element_shape
-                                          : nullptr;
-  if (shape != nullptr) return true;
-  return ClassPropertyTypeOfRoot(root, ctx) != nullptr;
+  if (lhs->base->kind != ExprKind::kSelect) return false;
+  const Expr* holder = lhs->base->base;
+  for (; holder->kind == ExprKind::kSelect; holder = holder->base) {
+    if (HeldElementShape(holder, ctx, arena) != nullptr) return true;
+  }
+  if (HeldElementShape(holder, ctx, arena) != nullptr) return true;
+  return ClassPropertyTypeOfRoot(holder, ctx) != nullptr;
 }
 
 bool TrySelectBlockingAssign(const Expr* lhs, Logic4Vec& rhs_val,

@@ -129,4 +129,70 @@ TEST(SelectAddressSim, TheBitAddressingExamplesGiveTheirBits) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(SelectAddressSim, AnElementOfAFixedArrayOfQueuesKeepsItsDeclaredRange) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package p;\n"
+                 "  logic [0:1] pa [2][$];\n"
+                 "endpackage\n"
+                 "module m;\n"
+                 "  logic [0:1] fa [2][$];\n"
+                 "  logic [0:1] da [2][];\n"
+                 "  function automatic string f(logic [0:1] a [2][$]);\n"
+                 "    return $sformatf(\"%b%b\", a[1][0][0], a[1][0][1]);\n"
+                 "  endfunction\n"
+                 "  initial begin\n"
+                 "    fa[1].push_back(2'b10);\n"
+                 "    p::pa[1].push_back(2'b10);\n"
+                 "    da[1] = new[1];\n"
+                 "    da[1][0] = 2'b10;\n"
+                 "    $display(\"%b%b %b%b %b%b %s\", fa[1][0][0], "
+                 "fa[1][0][1],\n"
+                 "             p::pa[1][0][0], p::pa[1][0][1], "
+                 "da[1][0][0],\n"
+                 "             da[1][0][1], f(fa));\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "10 10 10 10\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SelectAddressSim, AWriteToASelectOfAnElementOfAFixedArrayOfQueuesLands) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package p;\n"
+          "  logic [7:0] pv [2][$];\n"
+          "endpackage\n"
+          "class C;\n"
+          "  logic [7:0] cv [2][$];\n"
+          "endclass\n"
+          "module m;\n"
+          "  logic [7:0] fv [2][$];\n"
+          "  logic [0:3] fu [2][];\n"
+          "  int fi [2][$];\n"
+          "  C c = new;\n"
+          "  initial begin\n"
+          "    fv[1].push_back(0);\n"
+          "    fu[1] = new[1];\n"
+          "    fu[1][0] = 0;\n"
+          "    fi[1].push_back(0);\n"
+          "    p::pv[1].push_back(0);\n"
+          "    c.cv[1].push_back(0);\n"
+          "    fv[1][0][7:4] = 4'hA;\n"
+          "    fu[1][0][0+:2] = 2'b10;\n"
+          "    fi[1][0][3] = 1'b1;\n"
+          "    fi[1][0][5:4] |= 2'b11;\n"
+          "    p::pv[1][0][2] = 1'b1;\n"
+          "    c.cv[1][0][6] = 1'b1;\n"
+          "    $display(\"%h %b %0d %h %h\", fv[1][0], fu[1][0], fi[1][0],\n"
+          "             p::pv[1][0], c.cv[1][0]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "a0 1000 56 04 40\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

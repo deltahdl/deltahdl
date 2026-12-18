@@ -80,6 +80,7 @@ void CreateFixedElementQueues(std::string_view name, const RtlirVariable& var,
                                           ArrayElementSuffixAt(*info, i));
     QueueObject* q = ctx.CreateQueue(*key, var.width, -1, var.is_4state);
     q->is_signed = var.is_signed;
+    ShapePackedElements(var.dtype, q, ctx, arena);
     q->holds_class_handles = !var.class_type_name.empty();
     if (var.element.array_size > 0) {
       q->elements_are_queues = true;

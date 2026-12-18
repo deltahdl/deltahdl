@@ -387,13 +387,6 @@ struct SelectBaseObject {
   size_t depth = 0;
 };
 
-static const Variable* CompoundSelectVariable(const Expr* select,
-                                              SimContext& ctx, Arena& arena) {
-  std::string name;
-  return BuildCompoundName(select, ctx, arena, name) ? ctx.FindVariable(name)
-                                                     : nullptr;
-}
-
 struct ElementHolder {
   bool found = false;
   const Variable* shape = nullptr;
@@ -405,6 +398,16 @@ static ElementHolder ElementHolderOf(std::string_view name, SimContext& ctx) {
   if (const AssocArrayObject* aa = ctx.FindAssocArray(name))
     return {.found = true, .shape = aa->element_shape};
   return {};
+}
+
+static SelectBaseObject CompoundSelectObject(const Expr* select, size_t depth,
+                                             SimContext& ctx, Arena& arena) {
+  std::string name;
+  if (!BuildCompoundName(select, ctx, arena, name)) return {};
+  ElementHolder holder;
+  if (depth > 0) holder = ElementHolderOf(name, ctx);
+  if (holder.found) return {.var = holder.shape, .depth = depth - 1};
+  return {.var = ctx.FindVariable(name), .depth = depth};
 }
 
 static ElementHolder ElementHolderOfBase(const Expr* base, SimContext& ctx,
@@ -437,8 +440,9 @@ static SelectBaseObject FindSelectBaseObject(const Expr* base, SimContext& ctx,
     if (p->kind == ExprKind::kIdentifier || p->kind == ExprKind::kMemberAccess)
       return RootBaseObject(p, depth, ctx, arena);
     if (p->kind != ExprKind::kSelect) break;
-    if (const Variable* var = CompoundSelectVariable(p, ctx, arena))
-      return {var, depth};
+    if (SelectBaseObject found = CompoundSelectObject(p, depth, ctx, arena);
+        found.var != nullptr)
+      return found;
   }
   return {};
 }
