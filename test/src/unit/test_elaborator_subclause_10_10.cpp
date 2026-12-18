@@ -760,4 +760,37 @@ TEST(UnpackedArrayConcatElaboration,
                     23, "11.4.12"));
 }
 
+TEST(UnpackedArrayConcatElaboration,
+     ASliceOfAnUnpackedDimensionAdmitsUnsizedItems) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m;\n"
+      "  int a [4];\n"
+      "  int g [2][4];\n"
+      "  initial begin\n"
+      "    a[1:2] = {7, 8};\n"
+      "    a[0 +: 2] <= {7, 8};\n"
+      "    g[1][2:3] = {7, 8};\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(UnpackedArrayConcatElaboration,
+     APartSelectOfAnElementStillRejectsUnsizedItems) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  int a [4];\n"
+      "  initial a[1][7:0] = {7, 8};\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "unsized constant is not allowed in a "
+                            "concatenation",
+                            3, "11.4.12"));
+}
+
 }  // namespace

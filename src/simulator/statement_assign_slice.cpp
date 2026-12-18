@@ -64,12 +64,30 @@ static void WriteUnpackedSliceElements(const UnpackedSliceTarget& dst,
   }
 }
 
+static bool TryAggregateSliceAssign(const Stmt* stmt, const ArrayInfo& dst_info,
+                                    SimContext& ctx, Arena& arena) {
+  const Expr* rhs = stmt->rhs;
+  if (rhs == nullptr || (rhs->kind != ExprKind::kAssignmentPattern &&
+                         rhs->kind != ExprKind::kConcatenation))
+    return false;
+  if (dst_info.is_dynamic || dst_info.is_queue) return false;
+  ArrayInfo slice = dst_info;
+  if (!NarrowToSlice(stmt->lhs, ctx, arena, slice)) return false;
+  const std::string_view kName = stmt->lhs->base->text;
+  if (rhs->kind == ExprKind::kConcatenation)
+    DistributeConcatToArray(kName, slice, rhs, ctx, arena);
+  else
+    AssignPatternToArray(kName, slice, rhs, ctx, arena);
+  return true;
+}
+
 bool TryUnpackedSliceAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   auto* lhs = stmt->lhs;
   if (lhs->kind != ExprKind::kSelect || !lhs->index_end) return false;
   if (!lhs->base || lhs->base->kind != ExprKind::kIdentifier) return false;
   auto* dst_info = ctx.FindArrayInfo(lhs->base->text);
   if (!dst_info) return false;
+  if (TryAggregateSliceAssign(stmt, *dst_info, ctx, arena)) return true;
   auto [dst_lo, dst_count] = SelectRange(lhs, ctx, arena);
   UnpackedSliceTarget dst{lhs->base->text, dst_lo, dst_count,
                           dst_info->elem_width, dst_info->is_descending};

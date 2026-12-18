@@ -372,4 +372,89 @@ TEST(ArrayOperationSimulation, AnArrayOfAnotherSizeLeavesASliceAlone) {
   }
 }
 
+TEST(ArrayOperationSimulation,
+     APatternOrConcatenationFillsASliceInLeftToRightOrder) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  int c [4] = '{1, 2, 3, 4};\n"
+          "  int a [0:3] = '{1, 2, 3, 4};\n"
+          "  int d [3:0] = '{1, 2, 3, 4};\n"
+          "  int p [4] = '{1, 2, 3, 4};\n"
+          "  int h [4] = '{1, 2, 3, 4};\n"
+          "  int n [4] = '{1, 2, 3, 4};\n"
+          "  int m [4][2] = '{'{1, 2}, '{3, 4}, '{5, 6}, '{7, 8}};\n"
+          "  int u [4] = '{1, 2, 3, 4};\n"
+          "  int v [4] = '{1, 2, 3, 4};\n"
+          "  int w [4] = '{1, 2, 3, 4};\n"
+          "  int s [2] = '{5, 6};\n"
+          "  initial begin\n"
+          "    c[2:3] = '{7, 8};\n"
+          "    a[1 +: 2] = '{7, 8};\n"
+          "    d[2:1] = '{7, 8};\n"
+          "    p[2 -: 2] = '{7, 8};\n"
+          "    h[1:2] = '{default: 9};\n"
+          "    n[0:1] <= '{n[1], n[0]};\n"
+          "    m[1:2] = '{'{9, 10}, '{11, 12}};\n"
+          "    u[1:2] = {7, 8};\n"
+          "    v[0:1] = {s};\n"
+          "    w[1:2] = {w[2], w[1]};\n"
+          "    #1;\n"
+          "    $display(\"%0d %0d %0d %0d / %0d %0d %0d %0d / %0d %0d %0d "
+          "%0d\",\n"
+          "             c[0], c[1], c[2], c[3], a[0], a[1], a[2], a[3],\n"
+          "             d[3], d[2], d[1], d[0]);\n"
+          "    $display(\"%0d %0d %0d %0d / %0d %0d %0d %0d\",\n"
+          "             p[0], p[1], p[2], p[3], h[0], h[1], h[2], h[3]);\n"
+          "    $display(\"%0d %0d %0d %0d / %0d %0d %0d %0d %0d %0d\",\n"
+          "             n[0], n[1], n[2], n[3], m[0][1], m[1][0], m[1][1],\n"
+          "             m[2][0], m[2][1], m[3][0]);\n"
+          "    $display(\"%0d %0d %0d %0d / %0d %0d %0d %0d / %0d %0d %0d "
+          "%0d\",\n"
+          "             u[0], u[1], u[2], u[3], v[0], v[1], v[2], v[3],\n"
+          "             w[0], w[1], w[2], w[3]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1 2 7 8 / 1 7 8 4 / 1 7 8 4\n"
+      "1 7 8 4 / 1 9 9 4\n"
+      "2 1 3 4 / 2 9 10 11 12 7\n"
+      "1 7 8 4 / 5 6 3 4 / 1 3 2 4\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ArrayOperationSimulation, ASliceTakesAPatternWhateverItsElementType) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "typedef struct { int x; int y; } st_t;\n"
+          "module t;\n"
+          "  string sa [3] = '{\"a\", \"b\", \"c\"};\n"
+          "  real ra [3] = '{1.5, 2.5, 3.5};\n"
+          "  st_t sb [3] = '{'{1, 2}, '{3, 4}, '{5, 6}};\n"
+          "  logic [3:0] la [0:3] = '{4'h0, 4'h0, 4'h0, 4'h0};\n"
+          "  function automatic int lf();\n"
+          "    int l [4] = '{1, 2, 3, 4};\n"
+          "    l[1:2] = '{7, 8};\n"
+          "    return l[1] * 10 + l[2];\n"
+          "  endfunction\n"
+          "  initial begin\n"
+          "    sa[1:2] = '{\"x\", \"y\"};\n"
+          "    ra[0:1] = '{4.25, 5.75};\n"
+          "    sb[1:2] = '{'{7, 8}, '{9, 10}};\n"
+          "    la[1:2] = '{4'h3, 4'h4};\n"
+          "    $display(\"%s %s %s / %0.2f %0.2f %0.2f\", sa[0], sa[1], "
+          "sa[2],\n"
+          "             ra[0], ra[1], ra[2]);\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d / %0d %0d %0d %0d / %0d\",\n"
+          "             sb[0].x, sb[0].y, sb[1].x, sb[1].y, sb[2].x, sb[2].y,\n"
+          "             la[0], la[1], la[2], la[3], lf());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "a x y / 4.25 5.75 3.50\n1 2 7 8 9 10 / 0 3 4 0 / 78\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

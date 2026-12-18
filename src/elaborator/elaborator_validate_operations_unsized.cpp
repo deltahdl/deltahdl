@@ -187,12 +187,19 @@ static void AppendInstancePath(const Expr* e,
 bool ElaboratorOperationRules::SelectsArrayElementArray(const Expr* sel) const {
   if (SelectsQueueElement(sel, var_array_info_)) return true;
   size_t selects = 0;
-  for (; sel->kind == ExprKind::kSelect; sel = sel->base) ++selects;
-  if (sel->kind == ExprKind::kMemberAccess)
-    return MemberUnpackedDims(sel) > selects;
-  if (sel->kind != ExprKind::kIdentifier) return false;
-  auto it = var_array_info_.find(sel->text);
-  return it != var_array_info_.end() && it->second.num_unpacked_dims > selects;
+  size_t elements = 0;
+  for (; sel->kind == ExprKind::kSelect; sel = sel->base) {
+    ++selects;
+    if (sel->index_end == nullptr) ++elements;
+  }
+  size_t dims = 0;
+  if (sel->kind == ExprKind::kMemberAccess) {
+    dims = MemberUnpackedDims(sel);
+  } else if (sel->kind == ExprKind::kIdentifier) {
+    auto it = var_array_info_.find(sel->text);
+    if (it != var_array_info_.end()) dims = it->second.num_unpacked_dims;
+  }
+  return dims > elements && dims >= selects;
 }
 
 std::optional<size_t> ElaboratorOperationRules::StructMemberUnpackedDims(

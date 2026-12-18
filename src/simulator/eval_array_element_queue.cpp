@@ -465,8 +465,8 @@ static ElementQueueShape ShapeAsElement(const QueueObject& leaf) {
           .subject = leaf.element_subject};
 }
 
-static bool NarrowToSlice(const Expr* sel, SimContext& ctx, Arena& arena,
-                          ArrayInfo& info) {
+bool NarrowToSlice(const Expr* sel, SimContext& ctx, Arena& arena,
+                   ArrayInfo& info) {
   const auto [kLo, kCount] = SelectRange(sel, ctx, arena);
   const bool kMulti = !info.dim_sizes.empty();
   const uint32_t kFirstLo = kMulti ? info.dim_los[0] : info.lo;

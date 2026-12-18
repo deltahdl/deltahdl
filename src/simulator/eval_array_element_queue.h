@@ -67,4 +67,7 @@ QueueObject* DefaultElementQueue(const QueueObject& outer, Arena& arena);
 bool TryCopyElementQueueToArray(const Stmt* stmt, const ArrayInfo& dst,
                                 SimContext& ctx, Arena& arena);
 
+bool NarrowToSlice(const Expr* sel, SimContext& ctx, Arena& arena,
+                   ArrayInfo& info);
+
 }  // namespace delta

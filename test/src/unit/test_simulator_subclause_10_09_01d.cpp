@@ -365,6 +365,7 @@ TEST(SelfReadingPattern, EveryItemReadsTheTargetBeforeAnyElementIsWritten) {
           "  int d [3:0] = '{1, 2, 3, 4};\n"
           "  st_t s [2] = '{'{1, 2}, '{3, 4}};\n"
           "  int qa [2][$] = '{'{1}, '{2, 3}};\n"
+          "  int b [4] = '{1, 2, 3, 4};\n"
           "  int m2 [2][2] = '{'{1, 2}, '{3, 4}};\n"
           "  int w [2] = '{1, 2};\n"
           "  function automatic int lf();\n"
@@ -380,6 +381,7 @@ TEST(SelfReadingPattern, EveryItemReadsTheTargetBeforeAnyElementIsWritten) {
           "    d = '{d[0], d[1], d[2], d[3]};\n"
           "    s = '{s[1], s[0]};\n"
           "    qa = '{qa[1], qa[0]};\n"
+          "    b[0:1] = '{b[1], b[0]};\n"
           "    m2[1] = '{m2[1][1], m2[1][0]};\n"
           "    w <= '{w[1], w[0]};\n"
           "    #1;\n"
@@ -389,13 +391,13 @@ TEST(SelfReadingPattern, EveryItemReadsTheTargetBeforeAnyElementIsWritten) {
           "n[1][0], n[1][1], k[0][0], k[0][1], k[1][0], k[1][1]);\n"
           "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", d[3], d[2], d[1], "
           "d[0], s[0].x, s[0].y, s[1].x, s[1].y);\n"
-          "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", "
-          "qa[0].size(), qa[1].size(), qa[1][0], m2[1][0], "
+          "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %0d %0d\", "
+          "qa[0].size(), qa[1].size(), qa[1][0], b[0], b[1], m2[1][0], "
           "m2[1][1], w[0], w[1], lf());\n"
           "  end\n"
           "endmodule\n",
           f),
-      "2 1 3 4 1 2\n4 1 2 3 3 4 1 2\n4 3 2 1 3 4 1 2\n2 1 1 4 3 2 1 21\n");
+      "2 1 3 4 1 2\n4 1 2 3 3 4 1 2\n4 3 2 1 3 4 1 2\n2 1 1 2 1 4 3 2 1 21\n");
   EXPECT_FALSE(f.has_errors);
 }
 
