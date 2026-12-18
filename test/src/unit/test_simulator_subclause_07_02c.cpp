@@ -739,4 +739,53 @@ TEST(UnpackedStructDynamicMember,
       "1 1 3 11 1 2 3 12 3 13\n1 4 14 1 5 15 0 0\n");
 }
 
+TEST(StringTypedefMember, HoldsTheStringWrittenToIt) {
+  EXPECT_EQ(
+      RunClean("typedef string str_t;\n"
+               "typedef str_t str2_t;\n"
+               "typedef struct { str_t t; str2_t u; int n; } s_t;\n"
+               "package pk;\n"
+               "  typedef string pstr_t;\n"
+               "  typedef struct { pstr_t p; } ps_t;\n"
+               "  ps_t ps;\n"
+               "endpackage\n"
+               "module t;\n"
+               "  class C; s_t st; endclass\n"
+               "  s_t st, cp;\n"
+               "  C c = new;\n"
+               "  int k;\n"
+               "  initial begin\n"
+               "    st.t = \"hello\"; st.u = \"ab\"; st.n = 7; c.st.t = "
+               "\"wxyz\";\n"
+               "    pk::ps.p = \"pq\";\n"
+               "    cp = st;\n"
+               "    k = 0; foreach (st.t[i]) k++;\n"
+               "    $display(\"[%s] [%s] %0d %0d %0d\", st.t, st.u, "
+               "st.t.len(), st.n, k);\n"
+               "    $display(\"[%s] [%s] %0d [%s]\", c.st.t, pk::ps.p, cp.t "
+               "== st.t,\n"
+               "             cp.u);\n"
+               "  end\n"
+               "endmodule\n"),
+      "[hello] [ab] 5 7 5\n[wxyz] [pq] 1 [ab]\n");
+}
+
+TEST(StringTypedefMember, AnEventMemberThroughTwoTypedefsIsTriggered) {
+  EXPECT_EQ(RunClean("typedef event ev_t;\n"
+                     "typedef ev_t ev2_t;\n"
+                     "module t;\n"
+                     "  struct { ev2_t e; int k; } es;\n"
+                     "  int w;\n"
+                     "  initial begin\n"
+                     "    es.k = 9;\n"
+                     "    fork\n"
+                     "      begin @(es.e); w = $time; end\n"
+                     "      begin #3 -> es.e; end\n"
+                     "    join\n"
+                     "    $display(\"%0d %0d\", w, es.k);\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "3 9\n");
+}
+
 }  // namespace
