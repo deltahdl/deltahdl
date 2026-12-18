@@ -276,7 +276,8 @@ std::optional<ScopedShape> ShapeOfStructMember(const ScopedShape& holder,
       std::ranges::find(type.struct_members, name, &StructMember::name);
   if (kMember == type.struct_members.end()) return std::nullopt;
   ScopedShape shape;
-  AddDims(kMember->unpacked_dims, holder.element.site, shape);
+  if (!kMember->unpacked_dims_adopted)
+    AddDims(kMember->unpacked_dims, holder.element.site, shape);
   shape.kept = std::make_shared<const DataType>(MemberWrittenType(*kMember));
   shape.element = {shape.kept.get(), holder.element.site, 0};
   shape.named = std::move(named);

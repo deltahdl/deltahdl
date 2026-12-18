@@ -82,6 +82,7 @@ struct StructMember {
   std::string_view scope_name;
   Expr* init_expr = nullptr;
   std::vector<Expr*> unpacked_dims;
+  bool unpacked_dims_adopted = false;
   std::vector<Attribute> attrs;
   const DataType* nested_type = nullptr;
   uint32_t resolved_width = 0;

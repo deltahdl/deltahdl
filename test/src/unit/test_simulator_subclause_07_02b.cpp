@@ -928,4 +928,38 @@ TEST(StructureMemberKinds,
             "5 7 2 a 4 3\n");
 }
 
+constexpr const char* kArrayTypedefMembers[] = {
+    "  import p::*;\n"
+    "  typedef struct {iq_t a; ia_t f; lq_t l;} s_t;\n",
+    "  import p::iq_t, p::ia_t;\n"
+    "  typedef struct {iq_t a; ia_t f; lq_t l;} s_t;\n",
+    "  typedef struct {p::iq_t a; p::ia_t f; lq_t l;} s_t;\n"};
+
+TEST(StructureMemberKinds,
+     AMemberTypedByAnImportedOrLocalArrayTypedefIsThatArray) {
+  for (const char* members : kArrayTypedefMembers) {
+    EXPECT_EQ(RunCleanly(std::string("package p;\n"
+                                     "  typedef int iq_t[$];\n"
+                                     "  typedef int ia_t[3];\n"
+                                     "endpackage\n"
+                                     "module m;\n"
+                                     "  typedef int lq_t[$];\n") +
+                         members +
+                         "  s_t s;\n"
+                         "  initial begin\n"
+                         "    s.a.push_back(3); s.a.push_back(1);\n"
+                         "    s.l.push_back(8); s.l.push_back(6);\n"
+                         "    s.l.push_back(9);\n"
+                         "    s.f = '{4, 2, 9};\n"
+                         "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", "
+                         "s.a.min()[0], s.a.size(), s.l.max()[0],\n"
+                         "             s.l.min()[0], s.l.size(), s.f[2], "
+                         "$size(s.f));\n"
+                         "  end\n"
+                         "endmodule\n"),
+              "1 2 9 6 3 9 3\n")
+        << members;
+  }
+}
+
 }  // namespace
