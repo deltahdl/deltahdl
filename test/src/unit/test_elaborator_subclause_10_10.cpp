@@ -899,4 +899,60 @@ TEST(UnpackedArrayConcatElaboration,
                             3, "11.4.12"));
 }
 
+TEST(UnpackedArrayConcatElaboration,
+     AnItemPushedOntoAQueueOfArraysAdmitsUnsizedItems) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m;\n"
+      "  typedef int row_t [2];\n"
+      "  int v [2] = '{10, 20};\n"
+      "  int qa [$][2];\n"
+      "  int qd [$][];\n"
+      "  int qq [$:4][$];\n"
+      "  row_t qt [$];\n"
+      "  int n;\n"
+      "  function automatic void f(ref int fq [$][2]);\n"
+      "    fq.push_back({5, 6});\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    int bq [$][2];\n"
+      "    int k;\n"
+      "    qa.push_back({5, v[1]});\n"
+      "    qd.push_front({5, v[1]});\n"
+      "    qq.insert(0, {5, v[1]});\n"
+      "    qt.push_back({5, 6});\n"
+      "    bq.push_back({5, 6});\n"
+      "    n = qa.size();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(UnpackedArrayConcatElaboration,
+     AnItemPushedOntoAQueueOfNonArraysRejectsUnsizedItems) {
+  ElabFixture f;
+  ElaborateSrc(
+      "int cq [$];\n"
+      "module m;\n"
+      "  int q [$];\n"
+      "  int qa [$][int];\n"
+      "  int qq [$][$];\n"
+      "  int qh [$][2];\n"
+      "  initial begin\n"
+      "    int qh [$];\n"
+      "    q.push_back({5, 6});\n"
+      "    qa.push_back({5, 6});\n"
+      "    qq[0].push_back({5, 6});\n"
+      "    qh.push_back({5, 6});\n"
+      "    cq.push_back({5, 6});\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "unsized constant is not allowed in a concatenation",
+                 {9, 10, 11, 12, 13}, "11.4.12");
+}
+
 }  // namespace

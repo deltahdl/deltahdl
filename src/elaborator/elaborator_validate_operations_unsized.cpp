@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <string_view>
@@ -12,6 +13,8 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/elaborator_validate_operations.h"
+#include "elaborator/net_data_type.h"
+#include "elaborator/queue_dim.h"
 #include "elaborator/type_site_lookup.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
@@ -132,9 +135,60 @@ bool ElaboratorOperationRules::FormalIsUnpackedArray(
   return def != nullptr && !def->unpacked_dims.empty();
 }
 
+bool ElaboratorOperationRules::DeclaresQueueOfArrays(
+    const std::vector<Expr*>& dims, std::string_view type_name) const {
+  if (dims.empty() || !IsQueueDim(dims.front())) return false;
+  const Expr* elem_dim = nullptr;
+  if (dims.size() > 1) {
+    elem_dim = dims[1];
+  } else {
+    auto it = td_array_dims_.find(type_name);
+    if (it == td_array_dims_.end()) return false;
+    elem_dim = it->second.front();
+  }
+  const TypeShapeTables kTables{.typedefs = typedefs_,
+                                .typedef_dims = td_array_dims_,
+                                .class_names = class_names_};
+  return elem_dim == nullptr || IsQueueDim(elem_dim) ||
+         IsFixedSizeUnpackedDim(elem_dim, kTables);
+}
+
+bool ElaboratorOperationRules::NamesQueueOfArrays(std::string_view name) const {
+  for (auto it = block_decls_.rbegin(); it != block_decls_.rend(); ++it) {
+    if (it->name == name)
+      return DeclaresQueueOfArrays(*it->dims, it->type_name);
+  }
+  for (const ModuleItem* item : concat_scope_->items) {
+    if (item->kind == ModuleItemKind::kVarDecl && item->name == name)
+      return DeclaresQueueOfArrays(item->unpacked_dims,
+                                   item->data_type.type_name);
+  }
+  return false;
+}
+
+std::optional<size_t> ElaboratorOperationRules::QueueOfArraysItemArg(
+    const Expr* call) const {
+  const Expr* access = call->lhs;
+  if (call->kind != ExprKind::kCall || access == nullptr ||
+      access->kind != ExprKind::kMemberAccess || access->is_scope_resolution ||
+      access->lhs->kind != ExprKind::kIdentifier ||
+      !NamesQueueOfArrays(access->lhs->text)) {
+    return std::nullopt;
+  }
+  const std::string_view kMethod = access->rhs->text;
+  if (kMethod == "push_back" || kMethod == "push_front") return 0;
+  if (kMethod == "insert") return 1;
+  return std::nullopt;
+}
+
 std::vector<bool> ElaboratorOperationRules::ArgsBoundToUnpackedArrays(
     const Expr* call) const {
   std::vector<bool> out(call->args.size(), false);
+  if (std::optional<size_t> item = QueueOfArraysItemArg(call)) {
+    out.resize(std::max(out.size(), *item + 1));
+    out[*item] = true;
+    return out;
+  }
   const CallTarget kCallee =
       call->kind == ExprKind::kCall ? SubroutineCalledBy(call) : CallTarget{};
   if (kCallee.subroutine == nullptr) return out;
@@ -187,10 +241,9 @@ static bool SelectsQueueElement(
 }
 
 static std::optional<bool> BlockDeclIsArray(
-    const std::vector<std::pair<std::string_view, bool>>& decls,
-    std::string_view name) {
+    const std::vector<ConcatBlockDecl>& decls, std::string_view name) {
   for (auto it = decls.rbegin(); it != decls.rend(); ++it) {
-    if (it->first == name) return it->second;
+    if (it->name == name) return !it->dims->empty();
   }
   return std::nullopt;
 }
@@ -386,7 +439,9 @@ void ElaboratorOperationRules::WalkStmtsForUnsizedInConcat(const Stmt* s) {
       s, [this](Stmt* const& sub) { WalkStmtsForUnsizedInConcat(sub); });
   block_decls_.resize(mark);
   if (s->kind == StmtKind::kVarDecl)
-    block_decls_.emplace_back(s->var_name, !s->var_unpacked_dims.empty());
+    block_decls_.push_back({.name = s->var_name,
+                            .dims = &s->var_unpacked_dims,
+                            .type_name = s->var_decl_type.type_name});
 }
 
 void ElaboratorOperationRules::ValidateUnsizedInConcat(const ModuleDecl* decl) {
@@ -406,7 +461,9 @@ void ElaboratorOperationRules::ValidateUnsizedInConcat(const ModuleDecl* decl) {
     CheckVarInitUnsizedInConcat(item);
     returns_unpacked_array_ = !item->return_array_dims.empty();
     for (const auto& arg : item->func_args)
-      block_decls_.emplace_back(arg.name, !arg.unpacked_dims.empty());
+      block_decls_.push_back({.name = arg.name,
+                              .dims = &arg.unpacked_dims,
+                              .type_name = arg.data_type.type_name});
     for (const Stmt* s : item->func_body_stmts) WalkStmtsForUnsizedInConcat(s);
     block_decls_.clear();
   }

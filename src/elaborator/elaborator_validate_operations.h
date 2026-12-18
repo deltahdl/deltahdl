@@ -37,6 +37,12 @@ class DiagEngine;
 struct Expr;
 struct ExprTypeScope;
 
+struct ConcatBlockDecl {
+  std::string_view name;
+  const std::vector<Expr*>* dims = nullptr;
+  std::string_view type_name;
+};
+
 class ElaboratorOperationRules : public ElaboratorData {
  protected:
   ElaboratorOperationRules(Arena& arena, DiagEngine& diag,
@@ -231,7 +237,11 @@ class ElaboratorOperationRules : public ElaboratorData {
   void WalkStmtsForUnsizedInConcat(const Stmt* s);
   void WalkItemsOrExprForUnsizedInConcat(const Expr* e, bool is_array_concat);
   void CheckBlockVarInitUnsizedInConcat(const Stmt* s);
-  std::vector<std::pair<std::string_view, bool>> block_decls_;
+  std::optional<size_t> QueueOfArraysItemArg(const Expr* call) const;
+  bool DeclaresQueueOfArrays(const std::vector<Expr*>& dims,
+                             std::string_view type_name) const;
+  bool NamesQueueOfArrays(std::string_view name) const;
+  std::vector<ConcatBlockDecl> block_decls_;
   bool returns_unpacked_array_ = false;
   std::unordered_map<std::string_view, const DataType*> concat_target_types_;
   bool SelectsArrayElementArray(const Expr* sel) const;
