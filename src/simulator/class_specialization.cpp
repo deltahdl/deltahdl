@@ -914,8 +914,6 @@ static ClassTypeInfo* ScopeClassNamed(const ClassTypeInfo* cls,
 
 ClassTypeInfo* ClassAlongScopes(const DataType& type, SimContext& ctx,
                                 Arena& arena, std::string_view package) {
-  if (type.kind != DataTypeKind::kNamed || type.scope_name.empty())
-    return nullptr;
   std::vector<std::string_view> chain(type.outer_scope_names);
   chain.push_back(type.scope_name);
   if (chain.front() == "$unit") chain.erase(chain.begin());
@@ -947,9 +945,7 @@ const std::vector<DataType>& OwnClassActuals(const DataType& type) {
 static ClassTypeInfo* NestedUnderSpecializedPrefix(const Expr* base,
                                                    SimContext& ctx,
                                                    Arena& arena) {
-  if (base == nullptr || base->kind != ExprKind::kMemberAccess ||
-      !base->is_scope_resolution || base->rhs == nullptr ||
-      base->rhs->kind != ExprKind::kIdentifier)
+  if (base->kind != ExprKind::kMemberAccess || !base->is_scope_resolution)
     return nullptr;
   ClassTypeInfo* outer = ScopeNamedSpecialization(base->lhs, ctx, arena);
   if (outer == nullptr) return nullptr;
