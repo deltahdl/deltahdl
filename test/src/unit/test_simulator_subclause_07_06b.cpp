@@ -11,6 +11,15 @@ namespace {
 TEST(ArrayAssignmentThroughTopName, AnArrayOrRowNamedFromTheTopIsCopied) {
   SimFixture f;
   std::string out = RunCapture(
+      "module u;\n"
+      "  int z [2], v [2], e [2];\n"
+      "  initial begin\n"
+      "    #2;\n"
+      "    z = t.g; v = $root.t.g; e = t.m[0];\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", z[0], z[1], v[0], v[1], "
+      "e[0], e[1], t.s);\n"
+      "  end\n"
+      "endmodule\n"
       "module t;\n"
       "  int g [2] = '{2, 3};\n"
       "  int m [2][2] = '{'{1, 2}, '{3, 4}};\n"
@@ -27,15 +36,6 @@ TEST(ArrayAssignmentThroughTopName, AnArrayOrRowNamedFromTheTopIsCopied) {
       "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %0d %0d %0d\", x[0], "
       "x[1], y[0], y[1], w[0], w[1], r[0], r[1], k[0], k[1], t.s);\n"
       "  end\n"
-      "endmodule\n"
-      "module u;\n"
-      "  int z [2], v [2], e [2];\n"
-      "  initial begin\n"
-      "    #2;\n"
-      "    z = t.g; v = $root.t.g; e = t.m[0];\n"
-      "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", z[0], z[1], v[0], v[1], "
-      "e[0], e[1], t.s);\n"
-      "  end\n"
       "endmodule\n",
       f);
   EXPECT_EQ(out, "2 3 2 3 3 4 3 4 3 4 5\n2 3 2 3 1 2 5\n");
@@ -45,6 +45,15 @@ TEST(ArrayAssignmentThroughTopName, AnArrayOrRowNamedFromTheTopIsCopied) {
 TEST(ArrayAssignmentThroughTopName, AnArrayOrRowNamedFromTheTopIsWritten) {
   SimFixture f;
   std::string out = RunCapture(
+      "module u;\n"
+      "  int k [2] = '{8, 9};\n"
+      "  initial begin\n"
+      "    #1;\n"
+      "    $root.t.m[1] = k;\n"
+      "    t.m[0] = k;\n"
+      "    $root.t.a = '{'{1}, '{2, 3}};\n"
+      "  end\n"
+      "endmodule\n"
       "module t;\n"
       "  int g [2];\n"
       "  int m [2][2];\n"
@@ -59,15 +68,6 @@ TEST(ArrayAssignmentThroughTopName, AnArrayOrRowNamedFromTheTopIsWritten) {
       "m[1][1], m[0][0], m[0][1]);\n"
       "    $display(\"%0d %0d %0d %0d\", a[0].size(), a[1].size(), a[0][0], "
       "a[1][1]);\n"
-      "  end\n"
-      "endmodule\n"
-      "module u;\n"
-      "  int k [2] = '{8, 9};\n"
-      "  initial begin\n"
-      "    #1;\n"
-      "    $root.t.m[1] = k;\n"
-      "    t.m[0] = k;\n"
-      "    $root.t.a = '{'{1}, '{2, 3}};\n"
       "  end\n"
       "endmodule\n",
       f);
