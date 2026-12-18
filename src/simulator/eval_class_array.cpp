@@ -77,6 +77,12 @@ uint32_t ClassArraySize(const ClassObject* obj,
   return static_cast<uint32_t>(it->second.ToUint64());
 }
 
+bool ClassArrayDimensionDescends(const ClassArrayRef& ref) {
+  const std::vector<bool>& directions = ref.prop->dim_descending;
+  return ref.dim < directions.size() ? directions[ref.dim]
+                                     : ref.prop->array_descending;
+}
+
 namespace {
 
 const Logic4Vec* FindSlot(const ClassArrayRef& ref, const std::string& key) {
@@ -155,14 +161,8 @@ bool IsOrderingMethod(std::string_view method) {
          method == "shuffle";
 }
 
-static bool DimensionDescends(const ClassArrayRef& ref) {
-  const std::vector<bool>& directions = ref.prop->dim_descending;
-  return ref.dim < directions.size() ? directions[ref.dim]
-                                     : ref.prop->array_descending;
-}
-
 int64_t IndexFromLeft(const ClassArrayRef& ref, uint32_t i) {
-  return DimensionDescends(ref)
+  return ClassArrayDimensionDescends(ref)
              ? ref.lo + static_cast<int64_t>(ref.size) - 1 - i
              : ref.lo + i;
 }

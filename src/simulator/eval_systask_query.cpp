@@ -14,7 +14,6 @@
 #include "parser/ast_type.h"
 #include "simulator/assoc_index.h"
 #include "simulator/class_object.h"
-#include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_member_path.h"
@@ -82,37 +81,20 @@ static bool DescribeClassArray(const Expr* arg0, SimContext& ctx, Arena& arena,
   if (arg0 == nullptr || !ResolveClassArray(arg0, ctx, arena, ref)) {
     return false;
   }
-  if (ref.dim == 0 && ref.prop->dim_sizes.size() >= 2) return false;
+  const ClassTypeInfo::PropertyInfo& prop = *ref.prop;
   class_array.lo = static_cast<uint32_t>(ref.lo);
   class_array.size = ref.size;
-  class_array.elem_width = ref.prop->width;
-  class_array.is_descending = ref.prop->array_descending;
-  class_array.is_dynamic = ref.prop->is_dynamic;
-  class_array.is_4state = ref.prop->is_4state;
-  return true;
-}
-
-static bool DescribeMultiDimProperty(const Expr* arg0, SimContext& ctx,
-                                     Arena& arena, ArrayInfo& class_array) {
-  const ClassObject* obj = nullptr;
-  std::string_view name;
-  if (arg0->kind == ExprKind::kIdentifier) {
-    if (ctx.FindLocalVariable(arg0->text) != nullptr) return false;
-    obj = ctx.CurrentThis();
-    name = arg0->text;
-  } else if (arg0->kind == ExprKind::kMemberAccess &&
-             !arg0->is_scope_resolution && arg0->rhs != nullptr) {
-    obj = HandleSideObject(arg0->lhs, ctx, arena);
-    name = arg0->rhs->text;
-  }
-  const auto* prop = obj != nullptr ? obj->type->FindProperty(name) : nullptr;
-  if (prop == nullptr || prop->dim_sizes.size() < 2) return false;
-  class_array.dim_los = prop->dim_los;
-  class_array.dim_sizes = prop->dim_sizes;
-  class_array.lo = prop->dim_los[0];
-  class_array.size = prop->dim_sizes[0];
-  class_array.elem_width = prop->width;
-  class_array.is_4state = prop->is_4state;
+  class_array.elem_width = prop.width;
+  class_array.is_descending = ClassArrayDimensionDescends(ref);
+  class_array.is_dynamic = prop.is_dynamic;
+  class_array.is_4state = prop.is_4state;
+  if (!ClassArrayHoldsSubarrays(ref)) return true;
+  const auto kFrom = static_cast<std::ptrdiff_t>(ref.dim);
+  class_array.dim_los.assign(prop.dim_los.begin() + kFrom, prop.dim_los.end());
+  class_array.dim_sizes.assign(prop.dim_sizes.begin() + kFrom,
+                               prop.dim_sizes.end());
+  class_array.dim_descending.assign(prop.dim_descending.begin() + kFrom,
+                                    prop.dim_descending.end());
   return true;
 }
 
@@ -144,7 +126,6 @@ static void ClassifyUnnamedArray(const Expr* arg0, SimContext& ctx,
   info.queue = FindQueueOfBase(arg0, ctx, arena);
   if (info.queue != nullptr) return;
   if (DescribeClassArray(arg0, ctx, arena, class_array) ||
-      DescribeMultiDimProperty(arg0, ctx, arena, class_array) ||
       DescribeStructArrayMember(arg0, ctx, class_array)) {
     info.arr = &class_array;
   }
@@ -320,11 +301,9 @@ static QueryDimBounds MultiDimUnpackedDimBounds(const ArrayInfo* arr,
   QueryDimBounds q;
   int64_t lo = arr->dim_los[dim - 1];
   int64_t hi = lo + static_cast<int64_t>(arr->dim_sizes[dim - 1]) - 1;
-  bool descending = dim - 1 < arr->dim_descending.size()
-                        ? arr->dim_descending[dim - 1]
-                        : dim == 1 && arr->is_descending;
-  q.left = descending ? hi : lo;
-  q.right = descending ? lo : hi;
+  const bool kDescending = arr->dim_descending[dim - 1];
+  q.left = kDescending ? hi : lo;
+  q.right = kDescending ? lo : hi;
   q.low = lo;
   q.high = hi;
   q.size = arr->dim_sizes[dim - 1];

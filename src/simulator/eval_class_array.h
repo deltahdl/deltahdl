@@ -42,6 +42,8 @@ std::string ClassArrayRefElementKey(const ClassArrayRef& ref, int64_t index);
 
 bool ClassArrayHoldsSubarrays(const ClassArrayRef& ref);
 
+bool ClassArrayDimensionDescends(const ClassArrayRef& ref);
+
 uint32_t ClassArraySize(const ClassObject* obj,
                         const ClassTypeInfo::PropertyInfo& prop);
 
