@@ -890,4 +890,96 @@ TEST(ArrayArgPassing, StringMethodOnElementOfStringArrayFormal) {
   EXPECT_EQ(v, 31u);
 }
 
+TEST(ArrayArgPassing, AFormalOfAPackageTypedefElementTakesTheArray) {
+  auto v = RunAndGet(
+      "package p;\n"
+      "  typedef logic [7:0] byte_t;\n"
+      "  function automatic int sum(byte_t a[2]);\n"
+      "    return a[0] + a[1];\n"
+      "  endfunction\n"
+      "endpackage\n"
+      "module t;\n"
+      "  p::byte_t m[2];\n"
+      "  int result;\n"
+      "  function automatic int g(p::byte_t a[2]);\n"
+      "    return a[1] - a[0];\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    m[0] = 8'd5; m[1] = 8'd254;\n"
+      "    result = p::sum(m) * 1000 + g(m);\n"
+      "  end\n"
+      "endmodule\n",
+      "result");
+  EXPECT_EQ(v, 259249u);
+}
+
+TEST(ArrayArgPassing, AFormalOfAStackedArrayTypedefTakesAPlainArray) {
+  auto v = RunAndGet(
+      "typedef int row_t[3];\n"
+      "typedef row_t mat_t[2];\n"
+      "module t;\n"
+      "  int b[2][3];\n"
+      "  int result;\n"
+      "  function automatic int g(mat_t a);\n"
+      "    return a[1][2] * 10 + a[0][1];\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    b[1][2] = 7; b[0][1] = 4;\n"
+      "    result = g(b);\n"
+      "  end\n"
+      "endmodule\n",
+      "result");
+  EXPECT_EQ(v, 74u);
+}
+
+TEST(ArrayArgPassing, AnOutputFormalCopiedOutToEachRowInTurn) {
+  auto v = RunAndGet(
+      "module t;\n"
+      "  int m[2][3];\n"
+      "  int result;\n"
+      "  task automatic fill(output int a[3], input int v);\n"
+      "    foreach (a[k]) a[k] = v + k;\n"
+      "  endtask\n"
+      "  initial begin\n"
+      "    for (int k = 0; k < 2; k++) fill(m[k], k * 10);\n"
+      "    result = m[1][2] * 100 + m[0][2] * 10 + m[1][0];\n"
+      "  end\n"
+      "endmodule\n",
+      "result");
+  EXPECT_EQ(v, 1230u);
+}
+
+TEST(ArrayArgPassing, ATypeParameterOfAnArrayTypedefTakesThatArray) {
+  auto v = RunAndGet(
+      "typedef int a3_t[3];\n"
+      "class C #(type T = int);\n"
+      "  static function int sum(T x);\n"
+      "    return x[0] + x[1] + x[2];\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  a3_t m = '{1, 20, 300};\n"
+      "  int result;\n"
+      "  initial result = C#(a3_t)::sum(m);\n"
+      "endmodule\n",
+      "result");
+  EXPECT_EQ(v, 321u);
+}
+
+TEST(ArrayArgPassing, FormalDimensionsWrittenWithAParameterMatchTheActuals) {
+  auto v = RunAndGet(
+      "module t #(parameter int W = 3);\n"
+      "  function automatic int f(logic [0:W-1] v, int a[0:W-1],\n"
+      "                           int b[2*W]);\n"
+      "    return v * 100 + a[W-1] * 10 + $size(b);\n"
+      "  endfunction\n"
+      "  int a3[0:W-1] = '{1, 2, 3};\n"
+      "  int b6[2*W];\n"
+      "  int result;\n"
+      "  initial result = f(3'b101, a3, b6);\n"
+      "endmodule\n",
+      "result");
+  EXPECT_EQ(v, 536u);
+}
+
 }  // namespace

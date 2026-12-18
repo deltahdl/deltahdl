@@ -416,20 +416,26 @@ struct FixedActual {
   std::vector<const QueueObject*> queues;
 };
 
+static FixedActual ReadDeclaredFixedArray(const std::string& key,
+                                          const ArrayInfo& info,
+                                          SimContext& ctx) {
+  FixedActual actual{.info = info, .values = {}, .queues = {}};
+  const uint32_t kCount = ArrayElementCount(info);
+  actual.values.reserve(kCount);
+  for (uint32_t k = 0; k < kCount; ++k) {
+    const std::string kElement = key + ArrayElementSuffixAt(info, k);
+    actual.values.push_back(ctx.FindVariable(kElement)->value);
+    if (info.elements_are_queues)
+      actual.queues.push_back(ctx.FindQueue(kElement));
+  }
+  return actual;
+}
+
 static std::optional<FixedActual> ReadFixedArray(const std::string& key,
                                                  SimContext& ctx) {
   const ArrayInfo* info = ctx.FindArrayInfo(key);
   if (info == nullptr) return std::nullopt;
-  FixedActual actual{.info = *info, .values = {}, .queues = {}};
-  const uint32_t kCount = ArrayElementCount(*info);
-  actual.values.reserve(kCount);
-  for (uint32_t k = 0; k < kCount; ++k) {
-    const std::string kElement = key + ArrayElementSuffixAt(*info, k);
-    actual.values.push_back(ctx.FindVariable(kElement)->value);
-    if (info->elements_are_queues)
-      actual.queues.push_back(ctx.FindQueue(kElement));
-  }
-  return actual;
+  return ReadDeclaredFixedArray(key, *info, ctx);
 }
 
 static std::optional<FixedActual> ReadFixedActual(const Expr* call_arg,
@@ -615,7 +621,7 @@ namespace {
 struct StagedArray {
   const AssocArrayObject* assoc = nullptr;
   QueueObject* queue = nullptr;
-  std::optional<FixedActual> fixed;
+  FixedActual fixed;
 };
 
 }  // namespace
@@ -628,16 +634,10 @@ static StagedArray StageNamed(std::string_view name, const FunctionArg& shape,
   } else if (FirstDimIsVariable(shape)) {
     staged.queue = ctx.FindQueue(name);
   } else {
-    staged.fixed = ReadFixedArray(std::string(name), ctx);
+    staged.fixed = ReadDeclaredFixedArray(std::string(name),
+                                          *ctx.FindArrayInfo(name), ctx);
   }
   return staged;
-}
-
-static bool BindFixedStaged(const FunctionArg& formal,
-                            const FixedActual& actual, SimContext& ctx,
-                            Arena& arena) {
-  BindFixedArrayArg(formal, actual, ctx, arena);
-  return true;
 }
 
 static bool BindStaged(const StagedArray& staged, const QueueFormal& site,
@@ -648,8 +648,8 @@ static bool BindStaged(const StagedArray& staged, const QueueFormal& site,
   }
   if (staged.queue != nullptr)
     return TryBindQueueArg(staged.queue, site, ctx, arena);
-  return staged.fixed.has_value() &&
-         BindFixedStaged(site.formal, *staged.fixed, ctx, arena);
+  BindFixedArrayArg(site.formal, staged.fixed, ctx, arena);
+  return true;
 }
 
 static const Stmt* StagingDecl(Expr* call_arg, const FunctionArg* shaped,
@@ -692,8 +692,7 @@ static bool StagesAsVariableSize(const Expr* call_arg, const FunctionArg& shape,
                                  SimContext& ctx) {
   if (shape.direction == Direction::kOutput) return false;
   const Expr* pattern = UnwrapTypedPattern(call_arg);
-  if (pattern != nullptr && pattern->kind == ExprKind::kAssignmentPattern)
-    return false;
+  if (pattern->kind == ExprKind::kAssignmentPattern) return false;
   return std::ranges::all_of(shape.unpacked_dims, [&ctx](const Expr* dim) {
     return dim != nullptr && !IsQueueDim(dim) && !IsAssocIndexDim(dim, ctx);
   });
@@ -737,8 +736,7 @@ static bool TryBindStagedArrayArg(Expr* call_arg, const QueueFormal& site,
     ctx.PopScope();
   }
   if (kVariableSize)
-    return staged.queue != nullptr &&
-           BindStagedQueueToFixed(*staged.queue, kOwn, ctx, arena);
+    return BindStagedQueueToFixed(*staged.queue, kOwn, ctx, arena);
   return BindStaged(staged, kOwn, ctx, arena);
 }
 
@@ -763,8 +761,8 @@ static bool TryBindNamedArrayArg(Expr* call_arg, const QueueFormal& site,
   if (auto* src_q = ctx.FindQueue(IdentifierLookupKey(call_arg)))
     return TryBindQueueArg(src_q, site, ctx, arena);
   if (TryBindFixedNamedArg(call_arg, site, ctx, arena)) return true;
-  return !formal.unpacked_dims.empty() &&
-         TryBindPropertyArrayArg(call_arg, site, ctx, arena);
+  if (formal.unpacked_dims.empty()) return false;
+  return TryBindPropertyArrayArg(call_arg, site, ctx, arena);
 }
 
 bool TryBindArrayArg(Expr* call_arg, const FunctionArg& formal,
