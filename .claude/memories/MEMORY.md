@@ -14,7 +14,7 @@ session and the files are recalled by relevance.
 ## Commits and pushes
 
 - [Pushing to main](pushing-to-main.md) — commit straight to `main` and push a finished change without asking.
-- [A push closes at least one issue](a-push-closes-at-least-one-issue.md) — it carries one whole group, each issue in commits of its own, goes once every issue in it has its fix and tests, and the next waits for its verdict; every group, whatever its issues' labels, is sized by tracing, taking as many as stay cheap and safe, growing after clean runs and shrinking after red ones; findings made before it goes out are fixed in it, and those filed after it went out go first in the next; only a red-run fix, findings with no group in hand or a change the user asks for may finish none.
+- [Work is pushed after each verdict](work-is-pushed-after-each-verdict.md) — once the last push's run is judged, every commit since that passes locally goes to main; a push need not close an issue or carry a group, but it waits for the verdict, and a red one's failures are fixed in the next push before anything else.
 - [Closing an issue once its run is clean](closing-an-issue-once-its-run-is-clean.md) — close and tick by hand as soon as CI shows its own problem solved and its tests run undisabled; a red run keeps it open, except failures of the three tier coverage gates and `assert-cpp-definition-is-used-in-src` (and tests skipped behind only those), and another problem's work never does.
 - [Started work goes out before new work](started-work-goes-out-before-new-work.md) — after a verdict, CI tasks come first, then every fix already written, then every task already begun, findings included, oldest first, before an untouched issue.
 

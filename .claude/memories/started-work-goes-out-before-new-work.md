@@ -15,7 +15,7 @@ When the push in flight is judged and the next task is chosen, any task whose wo
 1. a fix already written, whether staged in the scratchpad or uncommitted in the working tree;
 2. partial work: an issue traced, planned, rewritten or with some tests or code begun.
 
-Within each kind, oldest first, one push at a time per [a-push-closes-at-least-one-issue](a-push-closes-at-least-one-issue.md). Each is re-read against the current HEAD, and its clauses are shown and declared again, before it is staged.
+Within each kind, oldest first, each push waiting for the last one's verdict per [work-is-pushed-after-each-verdict](work-is-pushed-after-each-verdict.md). Each is re-read against the current HEAD, and its clauses are shown and declared again, before it is staged.
 
 **Why:** While written fixes wait behind new issues, the task list only grows and finished work never lands. Finished work, and then partial work, leaves the list before new work joins it, and CI tasks come earliest.
 

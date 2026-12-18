@@ -34,17 +34,12 @@ caller of it has been read.
 raise, a non-zero exit or a report that reaches whoever must act, after at most a bounded retry \
 with backoff; never a swallowed error, a fallback value, a skipped item, or a detour to another \
 command that depends on the same broken thing.
-- One whole group per push, as many issues as it can safely hold, each issue's work in commits of \
-its own naming it with Refs #N. Every issue filed for a finding since the last push went out is in \
-this push, and every finding made since work on it began is fixed in it too, in commits of its own \
-that name no issue and say what deltahdl did, what the clause requires and what it does now; none \
-is left for a later push. Every group is sized by tracing, whatever its issues' labels, and no \
-subclause or clause label bounds it: beside its first issue and every open issue of the run whose \
-fix goes through code the first issue's fix changes, the run's other open issues join in list \
-order while the group stays cheap and safe, those whose fix changes no code deltahdl runs joining \
-freely and those editing code deltahdl still runs or needing new tests that run a design weighing \
-heavily; it grows after a clean run and shrinks after a red one, and push_state.md records its \
-issues and why.
+- Each issue's work in commits of its own naming it with Refs #N, and each finding's fix in \
+commits of its own that name no issue and say what deltahdl did, what the clause requires and what \
+it does now. A push need not finish an issue: once the last push's run is judged, every commit \
+made since whose local build and tests pass goes out. A red verdict's failures are fixed in the \
+next push before any other work, each named as the verdict writes it, and every issue filed for a \
+finding since the last push went out is worked first.
 - A commit touching src/, test/src/ or lib/cpp/ cites every clause declared with lrm.py work for \
 it, each shown whole since the last compaction; the commit uses the declaration up, so the next \
 change declares its own. A commit declared with lrm.py work --none carries the line 'No clause: \

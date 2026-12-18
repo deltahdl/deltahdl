@@ -27,28 +27,23 @@ END_CHECK_ERRORS = (
 )
 
 GROUPING = (
-    "Before solving, choose the group: as many issues as one push can safely hold, whatever their"
-    " labels. It holds the first issue, every listed issue whose fix goes through code the first"
-    " issue's fix changes, and every other listed issue that tracing shows it has room for: trace"
-    " them in list order and add each while the group stays cheap and safe. No subclause or clause"
-    " label bounds it, so where the list shows one clause at a time, trace on into the clauses it"
-    " will show next, leaving out a clause with an open Reconcile issue. An issue whose fix changes"
-    " no code deltahdl runs, because it removes definitions only tests use (those tests deleted or"
-    " switched to a function deltahdl calls) or touches only scripts or prose, joins freely; one"
-    " whose fix edits code deltahdl still runs, or needs new tests that run a design, weighs"
-    " heavily; one sharing source or test files with the group is preferred. Let the next group"
-    " grow after a clean run and shrink after a red one, and write each group's issues and the"
-    " reason for its size in push_state.md. A finding made before the push goes out is"
-    " fixed in it, whatever code its fix goes through, with no issue filed, and the push waits for"
-    " it. One made after a push has gone out is filed at once, and its issue goes first in the next"
-    " push, whatever the list shows. One that needs a person's decision is filed whenever it is"
-    " made, labelled 'needs decision' with every other label it needs, and no push takes it."
+    "Before solving, choose what to work next: the first listed issue, then each listed issue whose"
+    " fix goes through code already in hand or shares its source or test files, since one local"
+    " build covers them, then the rest in list order. No subclause or clause label bounds this, so"
+    " where the list shows one clause at a time, trace on into the clauses it will show next,"
+    " leaving out a clause with an open Reconcile issue. A finding is fixed as soon as it is made,"
+    " whatever code its fix goes through, with no issue filed; one made after a push has gone out"
+    " and before its run is judged is filed at once, and its issue goes first in what is worked"
+    " next. One that needs a person's decision is filed whenever it is made, labelled 'needs"
+    " decision' with every other label it needs, and is not worked."
 )
 PUSHING = (
-    "Push the whole group at once, each issue's work in commits of its own naming it with Refs #N,"
-    " as soon as every issue of the group and every finding made so far has its fix and tests"
-    " written; watch each push with .claude/scripts/judge_run.py and push the next group only once"
-    " that run is judged. Close each finished issue once its run is judged clean."
+    "Push often: each issue's work goes in commits of its own naming it with Refs #N and each"
+    " finding's in commits of its own naming no issue, and as soon as the last push's run is"
+    " judged by .claude/scripts/judge_run.py, every commit made since whose local build and tests"
+    " pass is pushed. A push need not finish an issue. When the verdict is red, the next push"
+    " fixes every failure it lists before any other work goes out, naming each as the verdict"
+    " writes it. Close each finished issue once a clean run shows it."
 )
 FINDINGS = (
     "First fix and push every finding push_state.md still lists, filed or not; leave only one"
