@@ -261,6 +261,7 @@ class ElaboratorOperationRules : public ElaboratorData {
   bool ConcatContainsStringElement(const Expr* expr);
 
   void ValidateStreamingConcatContext(const ModuleDecl* decl);
+  void ValidateStreamingItem(const ModuleItem* item);
   void WalkExprForStreamingContext(const Expr* expr, bool is_valid_context);
   void WalkStmtsForStreamingContext(const Stmt* s);
   std::unordered_map<std::string_view, const DataType*> stream_operand_types_;

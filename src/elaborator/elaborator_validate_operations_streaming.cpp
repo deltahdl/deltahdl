@@ -290,27 +290,27 @@ void ElaboratorOperationRules::ValidateStreamingConcatContext(
     if (item->kind == ModuleItemKind::kVarDecl)
       stream_operand_types_[item->name] = &item->data_type;
   }
-  for (const auto* item : decl->items) {
-    bool is_proc = IsProceduralItemKind(item->kind);
-    if (is_proc && item->body) {
-      WalkStmtsForStreamingContext(item->body);
-    }
-    if (item->kind == ModuleItemKind::kVarDecl ||
-        item->kind == ModuleItemKind::kNetDecl)
-      WalkExprForStreamingContext(item->init_expr, true);
-    if (item->kind == ModuleItemKind::kVarDecl)
-      ReportStreamIntoNonBitStream(item->init_expr, item->data_type, item->loc);
-    for (const FunctionArg& formal : item->func_args)
-      stream_scope_types_.emplace_back(formal.name, &formal.data_type);
-    for (const Stmt* s : item->func_body_stmts) WalkStmtsForStreamingContext(s);
-    stream_scope_types_.clear();
-    if (item->kind == ModuleItemKind::kContAssign) {
-      WalkExprForStreamingContext(item->assign_lhs, true);
-      WalkExprForStreamingContext(item->assign_rhs, true);
-      CheckStreamingSourceTargetType(item->assign_lhs, item->assign_rhs);
-      CheckStreamingUnpackSourceType(item->assign_lhs, item->assign_rhs);
-      ReportStreamsNestedInTarget(item->assign_lhs, diag_);
-    }
+  for (const auto* item : decl->items) ValidateStreamingItem(item);
+}
+
+void ElaboratorOperationRules::ValidateStreamingItem(const ModuleItem* item) {
+  if (IsProceduralItemKind(item->kind) && item->body)
+    WalkStmtsForStreamingContext(item->body);
+  if (item->kind == ModuleItemKind::kVarDecl ||
+      item->kind == ModuleItemKind::kNetDecl)
+    WalkExprForStreamingContext(item->init_expr, true);
+  if (item->kind == ModuleItemKind::kVarDecl)
+    ReportStreamIntoNonBitStream(item->init_expr, item->data_type, item->loc);
+  for (const FunctionArg& formal : item->func_args)
+    stream_scope_types_.emplace_back(formal.name, &formal.data_type);
+  for (const Stmt* s : item->func_body_stmts) WalkStmtsForStreamingContext(s);
+  stream_scope_types_.clear();
+  if (item->kind == ModuleItemKind::kContAssign) {
+    WalkExprForStreamingContext(item->assign_lhs, true);
+    WalkExprForStreamingContext(item->assign_rhs, true);
+    CheckStreamingSourceTargetType(item->assign_lhs, item->assign_rhs);
+    CheckStreamingUnpackSourceType(item->assign_lhs, item->assign_rhs);
+    ReportStreamsNestedInTarget(item->assign_lhs, diag_);
   }
 }
 
