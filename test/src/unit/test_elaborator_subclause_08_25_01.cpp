@@ -544,24 +544,45 @@ TEST(ParameterizedScopeResolutionElaboration,
      AParameterTypedThroughItsOwnClassNameTakesTheSpecializationsType) {
   ElabFixture f;
   RtlirDesign* design = ElaborateSrc(
+      "package q;\n"
+      "  typedef logic [2:0] w_t;\n"
+      "endpackage\n"
       "class C #(type T = logic [7:0]);\n"
       "  typedef logic [5:0] u;\n"
       "  localparam C::T R = 300;\n"
       "  localparam C::u S = 100;\n"
       "  localparam T U = 300;\n"
+      "  localparam q::w_t W = 13;\n"
+      "endclass\n"
+      "class O;\n"
+      "  class N #(type T = logic [7:0]);\n"
+      "    localparam N::T R = 300;\n"
+      "  endclass\n"
       "endclass\n"
       "module m;\n"
+      "  class D #(type T = logic [7:0]);\n"
+      "    localparam D::T R = 300;\n"
+      "  endclass\n"
       "  localparam int Z1 = C#(logic [3:0])::R;\n"
       "  localparam int Z2 = C#()::R;\n"
       "  localparam int Z3 = C#(logic [3:0])::S;\n"
       "  localparam int Z4 = C#(logic [3:0])::U;\n"
+      "  localparam int Z5 = C#()::W;\n"
+      "  localparam int Z6 = O::N#()::R;\n"
+      "  localparam int Z7 = D#()::R;\n"
       "endmodule\n",
       f, "m");
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
   for (const auto& [kName, kValue] :
        std::initializer_list<std::pair<std::string_view, int64_t>>{
-           {"Z1", 12}, {"Z2", 44}, {"Z3", 36}, {"Z4", 12}}) {
+           {"Z1", 12},
+           {"Z2", 44},
+           {"Z3", 36},
+           {"Z4", 12},
+           {"Z5", 5},
+           {"Z6", 44},
+           {"Z7", 44}}) {
     EXPECT_EQ(ParamValue(design, kName), kValue) << kName;
   }
 }

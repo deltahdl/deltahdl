@@ -73,7 +73,8 @@ static DataType BoundToDefault(const DataType& type,
 
 static DataType InOuterScopes(const DataType& type,
                               const ClassParamRegistration& reg, size_t limit) {
-  if (type.kind != DataTypeKind::kNamed || !type.scope_name.empty())
+  if (type.kind != DataTypeKind::kNamed ||
+      (!type.scope_name.empty() && type.scope_name != reg.cls->name))
     return type;
   if (std::optional<size_t> own =
           TypeParamBefore(*reg.cls, type.type_name, limit))
