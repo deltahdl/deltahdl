@@ -238,13 +238,14 @@ std::optional<PatternTarget> TypedTarget(const DataType& type,
 std::optional<PatternTarget> ScopedTarget(std::string_view prefix,
                                           std::string_view name,
                                           const PatternTargetScope& scope) {
-  if (scope.class_names.contains(prefix)) {
+  const PackageDecl* pkg = scope.class_names.contains(prefix)
+                               ? nullptr
+                               : FindPackage(scope.unit, prefix);
+  if (pkg == nullptr) {
     return PropertyTarget(ClassNamed(prefix, scope), name,
                           {.actuals = nullptr, .actual_scope = scope.constants},
                           scope);
   }
-  const PackageDecl* pkg = FindPackage(scope.unit, prefix);
-  if (pkg == nullptr) return std::nullopt;
   const ModuleItem* item = DeclaredItem(pkg->items, name);
   if (item == nullptr) return std::nullopt;
   return ForeignTarget(item->data_type, item->unpacked_dims,

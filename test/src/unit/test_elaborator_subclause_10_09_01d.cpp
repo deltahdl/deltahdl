@@ -116,16 +116,19 @@ TEST(ArrayPatternCounts, SuperNamesTheBaseClasssPropertyAndThisTheOwn) {
     ExpectOnlyTheExtraItemReported(source, false);
 }
 
-constexpr const char* kHandlesOfScopedClassTypes[] = {
+constexpr const char* kScopedClassTargets[] = {
     "class C;\nendclass\npackage pk;\n  class C;\n    int p [2];\n"
     "  endclass\nendpackage\nmodule t;\n  pk::C h;\n"
     "  initial h.p = '{ITEMS};\nendmodule\n",
     "class Outer;\n  class Inner;\n    int p [2];\n  endclass\nendclass\n"
     "module t;\n  Outer::Inner h;\n  initial h.p = '{ITEMS};\nendmodule\n",
+    "package pk;\n  class C;\n    static int sp [2];\n  endclass\n"
+    "  function automatic void f();\n    C::sp = '{ITEMS};\n  endfunction\n"
+    "endpackage\nmodule t;\nendmodule\n",
 };
 
-TEST(ArrayPatternCounts, AScopedClassTypeGivesItsOwnPropertysCount) {
-  for (const char* source : kHandlesOfScopedClassTypes)
+TEST(ArrayPatternCounts, AScopedClassNameGivesItsOwnPropertysCount) {
+  for (const char* source : kScopedClassTargets)
     ExpectOnlyTheExtraItemReported(source, false);
 }
 
