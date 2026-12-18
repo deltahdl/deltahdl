@@ -63,11 +63,8 @@ AssocArrayObject* ElementAssocAt(AssocArrayObject* outer, const Logic4Vec& idx,
 
 AssocArrayObject* ElementAssocOfSelect(const Expr* sel, SimContext& ctx,
                                        Arena& arena, bool allocate) {
-  if (sel == nullptr || sel->kind != ExprKind::kSelect ||
-      sel->base == nullptr || sel->index == nullptr ||
-      sel->index_end != nullptr) {
+  if (sel->kind != ExprKind::kSelect || sel->index_end != nullptr)
     return nullptr;
-  }
   AssocArrayObject* outer = FindAssocArrayOfBase(sel->base, ctx, arena);
   if (outer == nullptr || outer->element_assoc == nullptr) return nullptr;
   return ElementAssocAt(outer, EvalExpr(sel->index, ctx, arena), allocate,

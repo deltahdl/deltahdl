@@ -791,4 +791,24 @@ TEST(ForeachDimensionSim,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ForeachDimensionSim,
+     AFunctionWalksEveryInnerKeyOfAnAssociativeArrayOfAssociativeArrays) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int aa [int][int];\n"
+                       "  function automatic int f();\n"
+                       "    int s = 0;\n"
+                       "    foreach (aa[k, m]) s = s * 100 + k * 10 + m;\n"
+                       "    return s;\n"
+                       "  endfunction\n"
+                       "  initial begin\n"
+                       "    aa[3][7] = 1; aa[3][8] = 2; aa[5][9] = 3;\n"
+                       "    $display(\"%0d\", f());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "373859\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
