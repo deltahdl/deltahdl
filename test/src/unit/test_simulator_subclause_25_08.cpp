@@ -139,7 +139,7 @@ TEST(ParameterizedInterfaceSim, AParameterSizedFormalTakesItsWidthInside) {
 }
 
 TEST(ParameterizedInterfaceSim,
-     DISABLED_AParameterSizedFormalTakesTheCalleeInstancesWidthFromOutside) {
+     AParameterSizedFormalTakesTheCalleeInstancesWidthFromOutside) {
   EXPECT_EQ(RunWithoutErrors(std::string(kSizedTask) +
                              "module u(ifc.mp b);\n"
                              "  initial b.rd(16'hffff);\n"

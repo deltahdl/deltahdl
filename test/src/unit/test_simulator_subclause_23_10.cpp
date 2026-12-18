@@ -164,6 +164,46 @@ TEST(ValueParameterOverride, BlockAndFunctionParametersFollowAnOverride) {
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 
+TEST(ValueParameterOverride,
+     AFormalSizedByAParameterTakesTheCalleeInstancesValueFromOutside) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module child #(parameter int P = 2) ();\n"
+          "  function automatic int k(bit [P-1:0] v);\n"
+          "    return $bits(v) * 100 + v;\n"
+          "  endfunction\n"
+          "  function automatic int g(int a [P]);\n"
+          "    return $size(a) * 100 + a[P-1];\n"
+          "  endfunction\n"
+          "  function automatic int r(int a [P-1:0]);\n"
+          "    return $size(a) * 100 + a[0];\n"
+          "  endfunction\n"
+          "  function automatic int e(bit [P-1:0] a [2]);\n"
+          "    return $bits(a[0]) * 100 + a[1];\n"
+          "  endfunction\n"
+          "  task automatic tk(input logic [P-1:0] v, output int o);\n"
+          "    o = $bits(v) * 100 + v;\n"
+          "  endtask\n"
+          "endmodule\n"
+          "module top;\n"
+          "  child #(2) u2();\n"
+          "  child #(3) u3();\n"
+          "  int o2, o3;\n"
+          "  initial begin\n"
+          "    u2.tk(15, o2);\n"
+          "    u3.tk(15, o3);\n"
+          "    $display(\"%0d %0d %0d %0d\", u2.k(15), u3.k(15), o2, o3);\n"
+          "    $display(\"%0d %0d %0d %0d\", u2.g('{4, 5}), u3.g('{4, 5, 6}),\n"
+          "             u2.r('{4, 5}), u3.r('{4, 5, 6}));\n"
+          "    $display(\"%0d %0d\", u2.e('{1, 7}), u3.e('{1, 7}));\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "203 307 203 307\n205 306 205 306\n203 307\n");
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
 TEST(ValueParameterOverride, OrderedListSkipsABodyLocalparam) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module my_mem;\n"
