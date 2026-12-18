@@ -404,10 +404,12 @@ void Elaborator::ElaborateParamDecl(ModuleItem* item, RtlirModule* mod) {
     ResolveBodyTypeParam(item, kDefaultType, pd, mod);
     pd.bound_type = TypeBoundTo(pd);
     if (!pd.gen_block_prefix.empty()) {
+      const ScopeMap kTypeScope = BuildParamScope(mod);
       RecordPlaceTypeFacts(place_type_facts_[mod], pd.name, pd.gen_block_prefix,
                            {.typedefs = typedefs_,
                             .aggregates = aggregate_typedef_names_,
-                            .arena = arena_});
+                            .arena = arena_},
+                           &kTypeScope);
     }
     DeclareTypeParamEnums(item->typedef_type, pd, pd.from_override, mod);
   } else {

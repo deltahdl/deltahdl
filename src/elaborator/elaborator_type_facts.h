@@ -8,6 +8,7 @@
 
 #include "common/arena.h"
 #include "common/packed_range.h"
+#include "elaborator/const_eval.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_type.h"
 
@@ -36,9 +37,9 @@ struct RtlirTypeParamFacts;
 void PopulateTypeWidths(const TypeNameSources& src, TypeNameFacts& out);
 void RecordTypeParamFacts(RtlirModule& mod,
                           const std::vector<std::string_view>& names,
-                          const TypeNameSources& src);
+                          const TypeNameSources& src, const ScopeMap& scope);
 void RecordPlaceTypeFacts(std::vector<RtlirTypeParamFacts>& out,
                           std::string_view name, std::string_view gen_prefix,
-                          const TypeNameSources& src);
+                          const TypeNameSources& src, const ScopeMap* scope);
 
 }  // namespace delta

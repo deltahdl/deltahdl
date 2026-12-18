@@ -26,7 +26,7 @@ struct ModuleItem;
 using TypedefMap = std::unordered_map<std::string_view, DataType>;
 
 void ResolveNestedAggregateTypes(DataType& dt, const TypedefMap& typedefs,
-                                 Arena& arena);
+                                 Arena& arena, const ScopeMap* scope = nullptr);
 
 void SizeClassHandleMembers(
     DataType& dt, const TypedefMap& typedefs,
@@ -92,6 +92,8 @@ uint32_t StructMemberStorageWidth(const StructMember& m);
 std::vector<PackedRange> UnpackedMemberDims(const StructMember& m);
 uint32_t EvalStructMemberWidth(const StructMember& m,
                                const TypedefMap& typedefs);
+uint32_t NamedMemberWidthIn(const StructMember& m, const DataType& named,
+                            const TypedefMap& typedefs, const ScopeMap& scope);
 uint32_t StructMemberStorageWidth(const StructMember& m,
                                   const TypedefMap& typedefs);
 uint32_t CombinedMemberWidth(

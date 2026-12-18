@@ -166,16 +166,29 @@ uint32_t HandleMemberWidth(DataTypeKind kind) {
   return 0;
 }
 
+static uint32_t NamedMemberWidth(const StructMember& m, const DataType& named,
+                                 const TypedefMap& typedefs,
+                                 const ScopeMap* scope) {
+  if (uint32_t handle = HandleMemberWidth(ResolvedTypeKind(named, typedefs)))
+    return handle;
+  const uint32_t kOwn = PackedDimProduct(m);
+  const uint32_t kBase = scope != nullptr
+                             ? EvalTypeWidth(named, typedefs, *scope)
+                             : EvalTypeWidth(named, typedefs);
+  return kBase * (kOwn > 0 ? kOwn : 1);
+}
+
+uint32_t NamedMemberWidthIn(const StructMember& m, const DataType& named,
+                            const TypedefMap& typedefs, const ScopeMap& scope) {
+  return NamedMemberWidth(m, named, typedefs, &scope);
+}
+
 uint32_t EvalStructMemberWidth(const StructMember& m,
                                const TypedefMap& typedefs) {
   if (m.nested_type) return EvalTypeWidth(*m.nested_type, typedefs);
-  uint32_t w = PackedDimProduct(m);
   const DataType* named = MemberNamedType(m, typedefs);
-  if (named != nullptr) {
-    if (uint32_t handle = HandleMemberWidth(ResolvedTypeKind(*named, typedefs)))
-      return handle;
-    return EvalTypeWidth(*named, typedefs) * (w > 0 ? w : 1);
-  }
+  if (named != nullptr) return NamedMemberWidth(m, *named, typedefs, nullptr);
+  uint32_t w = PackedDimProduct(m);
   if (m.packed_dim_left && m.packed_dim_right && w > 0) return w;
   return EvalStructMemberWidth(m);
 }

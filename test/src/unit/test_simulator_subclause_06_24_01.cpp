@@ -504,4 +504,115 @@ TEST(CastOperatorSim, TypeParameterCastTakesEachInstancesType) {
       "t.c 511\nt.b 15\nt.a -1\n");
 }
 
+TEST(CastOperatorSim, AModuleTypedefSizedByAParameterCastsToItsInstancesWidth) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module m #(parameter W = 8);\n"
+                 "  localparam int L = W + 2;\n"
+                 "  typedef logic [W-1:0] word_t;\n"
+                 "  typedef logic [L-1:0] lword_t;\n"
+                 "  logic [15:0] x = 16'h1234;\n"
+                 "  logic [15:0] y;\n"
+                 "  string s;\n"
+                 "  initial begin\n"
+                 "    #1 y = word_t'(x);\n"
+                 "    s = $sformatf(\"%0h %0h %0h %0h\", word_t'(x), y,\n"
+                 "                  word_t'(x) + 16'h0100, lword_t'(x));\n"
+                 "  end\n"
+                 "endmodule\n"
+                 "module top;\n"
+                 "  m #(.W(4)) u1();\n"
+                 "  m u2();\n"
+                 "  initial #2 $display(\"%s\\n%s\", u1.s, u2.s);\n"
+                 "endmodule\n",
+                 f),
+      "4 4 104 34\n34 34 134 234\n");
+}
+
+std::string LikeNamedTypedefs(std::string_view instances) {
+  return std::string(
+             "module a;\n"
+             "  typedef logic [4:1] t;\n"
+             "  t [1:0] v;\n"
+             "  string s;\n"
+             "  initial #1 s = $sformatf(\"%0h %0d %0d\", t'(16'h1235),\n"
+             "                           $left(v, 2), $left(t));\n"
+             "endmodule\n"
+             "module b;\n"
+             "  typedef logic [11:0] t;\n"
+             "  t [1:0] v;\n"
+             "  string s;\n"
+             "  initial #1 s = $sformatf(\"%0h %0d %0d\", t'(16'h1235),\n"
+             "                           $left(v, 2), $left(t));\n"
+             "endmodule\n"
+             "module top;\n") +
+         std::string(instances) +
+         "  initial #2 $display(\"%s | %s\", ua.s, ub.s);\n"
+         "endmodule\n";
+}
+
+TEST(CastOperatorSim, LikeNamedTypedefsOfTwoModulesKeepTheirOwnTypes) {
+  for (std::string_view instances :
+       {"  a ua(); b ub();\n", "  b ub(); a ua();\n"}) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(LikeNamedTypedefs(instances), f),
+              "5 4 4 | 235 11 11\n")
+        << instances;
+  }
+}
+
+TEST(CastOperatorSim, AnInterfaceOrProgramTypedefCastsToItsInstancesWidth) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("interface ifc #(parameter W = 8);\n"
+                       "  typedef logic [W-1:0] w_t;\n"
+                       "  string s;\n"
+                       "  initial #1 s = $sformatf(\"%0h\", w_t'(16'h1234));\n"
+                       "endinterface\n"
+                       "program prg #(parameter W = 8);\n"
+                       "  typedef logic [W-1:0] w_t;\n"
+                       "  initial #3 $display(\"p %0h\", w_t'(16'h1234));\n"
+                       "endprogram\n"
+                       "module top;\n"
+                       "  ifc #(.W(4)) i1();\n"
+                       "  ifc i2();\n"
+                       "  prg #(.W(12)) p1();\n"
+                       "  initial #2 $display(\"%s %s\", i1.s, i2.s);\n"
+                       "endmodule\n",
+                       f),
+            "4 34\np 234\n");
+}
+
+TEST(CastOperatorSim, ASubroutinesTypedefFormalsTakeItsInstancesWidths) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module m #(parameter W = 8);\n"
+                 "  localparam int Q = W + 1;\n"
+                 "  typedef bit [W-1:0] w_t;\n"
+                 "  typedef bit [Q-1:0] q_t;\n"
+                 "  function automatic w_t f(w_t a);\n"
+                 "    w_t loc;\n"
+                 "    loc = a;\n"
+                 "    return loc;\n"
+                 "  endfunction\n"
+                 "  function automatic int g(q_t a);\n"
+                 "    return $bits(a) * 1000 + a;\n"
+                 "  endfunction\n"
+                 "  string s;\n"
+                 "  initial #1 s = $sformatf(\"%0h %0d\", f(255), g(1023));\n"
+                 "endmodule\n"
+                 "module k #(parameter type T = int);\n"
+                 "  function automatic int h(T v); return v; endfunction\n"
+                 "endmodule\n"
+                 "module top;\n"
+                 "  m #(.W(3)) u1();\n"
+                 "  m u2();\n"
+                 "  k #(.T(byte)) k1();\n"
+                 "  k #(.T(shortint)) k2();\n"
+                 "  initial #2 $display(\"%s\\n%s\\n%0d %0d\", u1.s, u2.s,\n"
+                 "                      k1.h(300), k2.h(70000));\n"
+                 "endmodule\n",
+                 f),
+      "7 4015\nff 9511\n44 4464\n");
+}
+
 }  // namespace

@@ -38,7 +38,7 @@ void Elaborator::RecordFoldedTypeRef(std::string_view name,
                                      const RtlirModule* mod) {
   typedefs_[name] = type;
   RecordPlaceTypeFacts(place_type_facts_[mod], name, InternedGenPrefix(),
-                       {typedefs_, aggregate_typedef_names_, arena_});
+                       {typedefs_, aggregate_typedef_names_, arena_}, nullptr);
 }
 
 bool Elaborator::AdoptFoldedTypeRef(DataType& dt, const Expr* ref,

@@ -333,4 +333,35 @@ TEST(UnpackedArrayTypeParameter, ClassSpecializationTakesItsDimensions) {
             "96 7 128 32\n");
 }
 
+TEST(TypeParameterWidth, ASizeFromTheModulesParameterTakesEachInstancesWidth) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "module m #(parameter int W = 3,\n"
+                "           parameter type T = logic [W:0][1:0]);\n"
+                "  typedef struct { T g [2]; T h; logic [W:0] k; } s_t;\n"
+                "  s_t st;\n"
+                "  if (1) begin : gb\n"
+                "    localparam type L = logic [W+1:0];\n"
+                "    string s;\n"
+                "    initial #1 s = $sformatf(\"%0h %0d\", L'(16'h1234), "
+                "$bits(L));\n"
+                "  end\n"
+                "  string s;\n"
+                "  initial begin\n"
+                "    st.g[0] = '1; st.h = '1; st.k = '1;\n"
+                "    #1 s = $sformatf(\"%0d %0d %0d %0d %h %h %h\", $bits(T),\n"
+                "        $bits(st.g[0]), $bits(st.h), $bits(st.k), st.g[0],\n"
+                "        st.h, st.k);\n"
+                "  end\n"
+                "endmodule\n"
+                "module top;\n"
+                "  m u1();\n"
+                "  m #(.W(1)) u2();\n"
+                "  initial #2 $display(\"%s %s\\n%s %s\", u1.s, u1.gb.s, "
+                "u2.s, u2.gb.s);\n"
+                "endmodule\n",
+                f),
+            "8 8 8 4 ff ff f 14 5\n4 4 4 2 f f 3 4 3\n");
+}
+
 }  // namespace

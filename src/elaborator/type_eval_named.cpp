@@ -401,16 +401,19 @@ void SizeTypedefClassHandleMembers(
 }
 
 void ResolveNestedAggregateTypes(DataType& dt, const TypedefMap& typedefs,
-                                 Arena& arena) {
+                                 Arena& arena, const ScopeMap* scope) {
   for (auto& m : dt.struct_members) {
     const DataType* src = NestedAggregateSource(m, typedefs);
     if (!src || (m.nested_type == nullptr && m.packed_dim_left != nullptr)) {
-      if (MemberNamedType(m, typedefs) != nullptr)
-        m.resolved_width = EvalStructMemberWidth(m, typedefs);
+      if (const DataType* named = MemberNamedType(m, typedefs)) {
+        m.resolved_width = scope != nullptr
+                               ? NamedMemberWidthIn(m, *named, typedefs, *scope)
+                               : EvalStructMemberWidth(m, typedefs);
+      }
       continue;
     }
     auto* copy = arena.Create<DataType>(*src);
-    ResolveNestedAggregateTypes(*copy, typedefs, arena);
+    ResolveNestedAggregateTypes(*copy, typedefs, arena, scope);
     m.nested_type = copy;
   }
 }

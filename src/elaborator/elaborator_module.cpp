@@ -462,6 +462,15 @@ static std::vector<std::string_view> VisibleTypeParamNames(
   return names;
 }
 
+static std::vector<std::string_view> InstanceTypeNames(
+    const std::vector<const RtlirModule*>& path) {
+  std::vector<std::string_view> names = VisibleTypeParamNames(path);
+  for (const ModuleItem* item : path.back()->decl->items) {
+    if (item->kind == ModuleItemKind::kTypedef) names.push_back(item->name);
+  }
+  return names;
+}
+
 void Elaborator::TakePendingCheckerActuals(const ModuleDecl* decl,
                                            RtlirModule* mod) {
   mod->constant_formals = CheckerConstantFormals(
@@ -481,8 +490,11 @@ void Elaborator::EnterModulePath(const ModuleDecl* decl, RtlirModule* mod,
 void Elaborator::LeaveModuleRecordingTypeParams(RtlirModule* mod) {
   LeaveFoldedTypeRefOwner(module_decl_path_.back(), mod);
   MovePlaceTypeFactsInto(mod);
-  RecordTypeParamFacts(*mod, VisibleTypeParamNames(module_path_),
-                       {typedefs_, aggregate_typedef_names_, arena_});
+  RecordTypeParamFacts(*mod, InstanceTypeNames(module_path_),
+                       {.typedefs = typedefs_,
+                        .aggregates = aggregate_typedef_names_,
+                        .arena = arena_},
+                       BuildParamScope(mod));
   module_path_.pop_back();
   module_decl_path_.pop_back();
   instantiating_bodies_.pop_back();

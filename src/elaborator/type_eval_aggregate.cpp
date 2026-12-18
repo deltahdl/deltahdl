@@ -27,7 +27,7 @@ const DataType* ResolvedAggregateType(const DataType& dtype,
   if (d->struct_members.empty()) return nullptr;
   auto* copy = arena.Create<DataType>(*d);
   FoldMemberDims(*copy, scope, arena);
-  ResolveNestedAggregateTypes(*copy, typedefs, arena);
+  ResolveNestedAggregateTypes(*copy, typedefs, arena, &scope);
   return copy;
 }
 
@@ -106,12 +106,28 @@ void FoldTypeDims(DataType& type, const ScopeMap& scope, Arena& arena) {
   FoldMemberDims(type, scope, arena);
 }
 
+static uint32_t ScopedMemberStorageWidth(const StructMember& m,
+                                         const TypedefMap& typedefs,
+                                         const ScopeMap& scope) {
+  const DataType* named =
+      m.nested_type == nullptr ? MemberNamedType(m, typedefs) : nullptr;
+  if (named == nullptr || IsDynamicArrayMember(m) ||
+      IsAssocArrayMember(m, &typedefs)) {
+    return StructMemberStorageWidth(m, typedefs);
+  }
+  return NamedMemberWidthIn(m, *named, typedefs, scope) *
+         UnpackedMemberCount(m);
+}
+
 uint32_t FoldedMembersWidth(const DataType& dtype, const TypedefMap& typedefs,
                             const ScopeMap& scope) {
   Arena scratch(kFoldScratchBlockSize);
   DataType folded = dtype;
   FoldMemberDims(folded, scope, scratch);
-  return EvalStructOrUnionWidth(folded, typedefs);
+  return CombinedMemberWidth(
+      folded, [&typedefs, &scope](const StructMember& m) {
+        return ScopedMemberStorageWidth(m, typedefs, scope);
+      });
 }
 
 }  // namespace delta
