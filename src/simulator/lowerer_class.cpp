@@ -830,17 +830,14 @@ static void RecordClassPackage(ClassTypeInfo* info, std::string_view package,
 
 static void AddClassConstant(ScopeMap& scope, const ClassTypeInfo& cls,
                              std::string_view name) {
-  auto value = cls.static_properties.find(std::string(name));
-  if (value == cls.static_properties.end() || value->second.is_real ||
-      !value->second.IsKnown())
-    return;
-  scope[name] = SelectBoundValue(value->second);
+  const Logic4Vec& value = cls.static_properties.at(std::string(name));
+  if (value.is_real || !value.IsKnown()) return;
+  scope[name] = SelectBoundValue(value);
 }
 
 static const ScopeMap& EnclosingConstants(const ClassTypeInfo& outer,
                                           Arena& arena) {
-  auto* scope = arena.Create<ScopeMap>();
-  if (outer.unit_constants != nullptr) *scope = *outer.unit_constants;
+  auto* scope = arena.Create<ScopeMap>(*outer.unit_constants);
   const ClassDecl* decl = outer.decl;
   for (const auto& [kName, kDefault] : decl->params) {
     if (decl->type_param_names.count(kName) == 0)
