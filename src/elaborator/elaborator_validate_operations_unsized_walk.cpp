@@ -182,6 +182,8 @@ void ElaboratorOperationRules::WalkGenerateForUnsizedInConcat(
       item->kind != ModuleItemKind::kGenerateCase &&
       item->kind != ModuleItemKind::kGenerateFor)
     return;
+  WalkStmtsForUnsizedInConcat(item->gen_init);
+  WalkStmtsForUnsizedInConcat(item->gen_step);
   for (const ModuleItem* branch = item; branch != nullptr;
        branch = branch->gen_else) {
     WalkExprForUnsizedInConcat(branch->gen_cond);
@@ -203,6 +205,8 @@ void ElaboratorOperationRules::WalkDelaysAndTerminalsForUnsizedInConcat(
   for (const Expr* delay : kDelays) WalkExprForUnsizedInConcat(delay);
   for (const Expr* terminal : item->gate_terminals)
     WalkExprForUnsizedInConcat(terminal);
+  for (const auto& assign : item->defparam_assigns)
+    WalkExprForUnsizedInConcat(assign.second);
 }
 
 void ElaboratorOperationRules::WalkGenerateBodyForUnsizedInConcat(

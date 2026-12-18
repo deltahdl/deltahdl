@@ -759,6 +759,24 @@ TEST(ConcatenationElaboration,
       "endmodule\n");
 }
 
+TEST(ConcatenationElaboration,
+     UnsizedConstantReportedInDefparamsAndGenerateLoopSteps) {
+  ExpectUnsizedReportedOnlyWhereMarked(
+      "module m;\n"
+      "  parameter logic [63:0] P = 0;\n"
+      "  parameter logic [63:0] Q = 0;\n"
+      "endmodule\n"
+      "module t;\n"
+      "  m u();\n"
+      "  defparam u.P = {4'h1, 9};\n"
+      "  defparam u.Q = {4'h1, 4'h2};\n"
+      "  for (genvar i = 0; i < 2; i = i + {4'h1, 9}) begin : gl\n"
+      "  end\n"
+      "  for (genvar j = 0; j < 2; j = j + {4'h0, 4'h1}) begin : gm\n"
+      "  end\n"
+      "endmodule\n");
+}
+
 TEST(ConcatenationElaboration, UnsizedConstantReportedInArgumentDefaults) {
   ExpectUnsizedReportedOnlyWhereMarked(
       "package p;\n"
