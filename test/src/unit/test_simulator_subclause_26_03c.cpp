@@ -859,4 +859,21 @@ TEST(PackageImportSim,
             43u);
 }
 
+TEST(PackageImportSim, PackageArraySizedByAStructureParameterMember) {
+  EXPECT_EQ(RunAndGet("package p;\n"
+                      "  typedef struct packed {int a; int b;} pair_t;\n"
+                      "  parameter pair_t P = '{a: 2, b: 3};\n"
+                      "  int arr[P.b];\n"
+                      "endpackage\n"
+                      "module top;\n"
+                      "  int y;\n"
+                      "  initial begin\n"
+                      "    p::arr[2] = 9;\n"
+                      "    y = $size(p::arr) * 10 + p::arr[2];\n"
+                      "  end\n"
+                      "endmodule\n",
+                      "y"),
+            39u);
+}
+
 }  // namespace
