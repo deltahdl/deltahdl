@@ -248,20 +248,13 @@ void ElaboratorOperationRules::CheckStreamingUnpackSourceType(const Expr* lhs,
                                                               const Expr* rhs) {
   if (!lhs || !rhs) return;
   if (lhs->kind != ExprKind::kStreamingConcat) return;
-  if (rhs->kind == ExprKind::kStreamingConcat) return;
   if (rhs->kind != ExprKind::kIdentifier) return;
-  auto it = var_types_.find(rhs->text);
-  if (it == var_types_.end()) return;
-  auto k = it->second;
-  bool not_bitstream = IsRealType(k) || k == DataTypeKind::kEvent ||
-                       k == DataTypeKind::kChandle ||
-                       k == DataTypeKind::kVirtualInterface;
-  if (not_bitstream) {
-    diag_.Error(rhs->range.start,
-                "source of a streaming concatenation unpack must be a "
-                "bit-stream type or another streaming concatenation",
-                Subclause("11.4.14.3"));
-  }
+  const DataType* type = StreamNameType(rhs->text);
+  if (type == nullptr || !IsNonBitStreamType(*type)) return;
+  diag_.Error(rhs->range.start,
+              "source of a streaming concatenation unpack must be a "
+              "bit-stream type or another streaming concatenation",
+              Subclause("11.4.14.3"));
 }
 
 void ElaboratorOperationRules::WalkStmtsForStreamingContext(const Stmt* s) {

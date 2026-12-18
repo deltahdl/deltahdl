@@ -119,6 +119,51 @@ TEST(StreamingUnpackElaboration, UnpackFromEventSourceRejected) {
                             4, "11.4.14.3"));
 }
 
+TEST(StreamingUnpackElaboration, EveryNonBitStreamSourceOfAnUnpackIsRejected) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  typedef real r_t;\n"
+      "  logic [7:0] a, b;\n"
+      "  r_t mt;\n"
+      "  function void f(input real fi);\n"
+      "    {>> {a, b}} = fi;\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    real br;\n"
+      "    {>> {a, b}} = br;\n"
+      "    {>> {a, b}} = mt;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  for (const int kLine : {6, 10, 11}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "source of a streaming concatenation unpack must "
+                              "be a bit-stream type or another streaming "
+                              "concatenation",
+                              kLine, "11.4.14.3"))
+        << kLine;
+  }
+}
+
+TEST(StreamingUnpackElaboration, BitStreamSourceOfAnUnpackIsAccepted) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m;\n"
+      "  logic [7:0] a, b;\n"
+      "  wire [15:0] w;\n"
+      "  real s;\n"
+      "  initial begin\n"
+      "    logic [15:0] s;\n"
+      "    {>> {a, b}} = s;\n"
+      "    {>> {a, b}} = w;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+}
+
 TEST(StreamingUnpackElaboration, NonblockingAssignWithStreamingTarget) {
   ElabFixture f;
   auto* design = ElaborateSrc(
