@@ -468,6 +468,16 @@ TEST(ArrayQueryClassPackedDims, ASelectOfAPropertyDropsTheDimensionsItTakes) {
       "1 4 1 | 5 5 1 | 7 3 1 | 9 5\n");
 }
 
+TEST(ArrayQueryClassPackedDims, ATypeParameterPropertyKeepsNegativeBounds) {
+  EXPECT_EQ(Query("class C #(type T = int); T v; endclass\n"
+                  "module top;\n"
+                  "  C #(logic [-1:-4]) c = new;\n"
+                  "  initial $display(\"%0d %0d %0d\", $bits(c.v), $left(c.v), "
+                  "$right(c.v));\n"
+                  "endmodule\n"),
+            "4 -1 -4\n");
+}
+
 TEST(ArrayQueryDimensionlessTypes, ATypeNameOfANonVectorTypeHasNoDimensions) {
   EXPECT_EQ(
       Query("class C; endclass\n"
