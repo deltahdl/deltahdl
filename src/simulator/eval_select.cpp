@@ -212,6 +212,10 @@ static bool BuildCompoundName(const Expr* expr, SimContext& ctx, Arena& arena,
     name = ScopedOrBareTargetKey(expr, arena);
     return ctx.FindArrayInfo(name) != nullptr;
   }
+  if (expr->kind == ExprKind::kMemberAccess) {
+    name = ArrayRootKey(expr, arena);
+    return ctx.FindArrayInfo(name) != nullptr;
+  }
   if (expr->kind != ExprKind::kSelect || expr->index_end) return false;
   if (!BuildCompoundName(expr->base, ctx, arena, name, has_xz)) return false;
   auto idx_val = EvalExpr(expr->index, ctx, arena);
