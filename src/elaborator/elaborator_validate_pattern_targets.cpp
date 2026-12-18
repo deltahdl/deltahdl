@@ -260,13 +260,12 @@ struct ScopeStep {
 bool AppendScopeSteps(const Expr* e, const ScopeMap& constants,
                       std::vector<ScopeStep>& steps) {
   if (e->kind == ExprKind::kMemberAccess) {
-    if (e->rhs == nullptr || !AppendScopeSteps(e->lhs, constants, steps))
-      return false;
+    if (!AppendScopeSteps(e->lhs, constants, steps)) return false;
     steps.push_back({.name = e->rhs->text, .indices = {}});
     return true;
   }
   if (e->kind == ExprKind::kSelect) {
-    if (e->index_end != nullptr || e->base == nullptr) return false;
+    if (e->index_end != nullptr) return false;
     const std::optional<int64_t> kIndex = ConstEvalInt(e->index, constants);
     if (!kIndex || !AppendScopeSteps(e->base, constants, steps)) return false;
     steps.back().indices.push_back(*kIndex);
@@ -314,7 +313,6 @@ std::optional<PatternTarget> ElaboratedItemTarget(
     const RtlirModule& mod, const std::vector<std::string>& scopes,
     std::string_view name, const ScopeMap& unit_constants) {
   if (scopes.empty()) {
-    if (mod.decl == nullptr) return std::nullopt;
     std::optional<PatternTarget> target = InstanceItemTarget(*mod.decl, name);
     if (!target) return std::nullopt;
     target->type = TypeSeenFromOutside(target->type, ResolvedTypeOf(mod, name));
@@ -408,7 +406,7 @@ std::optional<PatternTarget> BlockVariableTarget(
     const BlockScope& scope, std::span<const ScopeStep> steps,
     ScopeMap constants) {
   BindBlockConstants(scope.stmts, constants);
-  if (steps.empty() || !steps.front().indices.empty()) return std::nullopt;
+  if (!steps.front().indices.empty()) return std::nullopt;
   if (steps.size() == 1)
     return StaticVariableTarget(scope, steps.front().name,
                                 std::move(constants));
@@ -472,8 +470,7 @@ std::optional<PatternTarget> ScopeBlockTarget(
   const std::string_view kPrefix =
       scopes.empty() ? std::string_view{} : std::string_view(scopes.back());
   const std::string_view kName = steps.front().name;
-  if (mod.decl == nullptr || !steps.front().indices.empty())
-    return std::nullopt;
+  if (!steps.front().indices.empty()) return std::nullopt;
   for (const RtlirProcess& process : mod.processes) {
     if (!OwnedBy(process.gen_block_prefixes, kPrefix)) continue;
     if (const Stmt* block = LabelledScope(process.body, kName)) {
@@ -543,7 +540,7 @@ bool IsInterfacePort(const ModuleDecl& decl, std::string_view name) {
 const RtlirModule* TopNamed(const std::vector<RtlirModule*>& tops,
                             std::string_view name) {
   for (const RtlirModule* top : tops) {
-    if (top->decl != nullptr && top->decl->name == name) return top;
+    if (top->decl->name == name) return top;
   }
   return nullptr;
 }
@@ -642,7 +639,6 @@ std::optional<PatternTarget> TreeTarget(const Expr* access,
          root->kind == ExprKind::kSelect) {
     if (root->is_scope_resolution) return std::nullopt;
     root = root->kind == ExprKind::kSelect ? root->base : root->lhs;
-    if (root == nullptr) return std::nullopt;
   }
   if (root->kind != ExprKind::kIdentifier || root->text == "this" ||
       root->text == "super" || scope.decls.Find(root->text) != nullptr ||
@@ -669,7 +665,6 @@ std::optional<PatternTarget> SelfPropertyTarget(
 std::optional<PatternTarget> MemberTarget(const Expr* access,
                                           const PatternTargetScope& scope) {
   const Expr* base = access->lhs;
-  if (base == nullptr || access->rhs == nullptr) return std::nullopt;
   if (scope.tree != nullptr) return TreeTarget(access, scope);
   const std::string_view kName = access->rhs->text;
   if (base->kind == ExprKind::kIdentifier && access->is_scope_resolution)
@@ -678,10 +673,8 @@ std::optional<PatternTarget> MemberTarget(const Expr* access,
       (base->text == "this" || base->text == "super"))
     return SelfPropertyTarget(base->text, kName, scope);
   if (base->kind == ExprKind::kIdentifier) {
-    if (const BodyDeclScopes::Decl* decl = scope.decls.Find(base->text)) {
-      if (decl->type == nullptr) return std::nullopt;
+    if (const BodyDeclScopes::Decl* decl = scope.decls.Find(base->text))
       return TypedTarget(*decl->type, kName, scope);
-    }
   }
   return std::nullopt;
 }
@@ -691,11 +684,8 @@ std::optional<PatternTarget> RootTarget(const Expr* root,
   if (root->kind == ExprKind::kMemberAccess) return MemberTarget(root, scope);
   if (root->kind != ExprKind::kIdentifier || scope.tree != nullptr)
     return std::nullopt;
-  if (const BodyDeclScopes::Decl* decl = scope.decls.Find(root->text)) {
-    if (decl->type == nullptr || decl->unpacked_dims == nullptr)
-      return std::nullopt;
+  if (const BodyDeclScopes::Decl* decl = scope.decls.Find(root->text))
     return DeclaredTarget(*decl->type, *decl->unpacked_dims);
-  }
   if (scope.module == nullptr) return std::nullopt;
   for (const PortDecl& port : scope.module->ports) {
     if (port.name == root->text)
@@ -747,8 +737,7 @@ std::optional<PatternTarget> PatternTargetOf(
         td_array_dims) {
   std::vector<const Expr*> selects;
   const Expr* root = lhs;
-  for (; root->kind == ExprKind::kSelect && root->base != nullptr;
-       root = root->base)
+  for (; root->kind == ExprKind::kSelect; root = root->base)
     selects.push_back(root);
   std::optional<PatternTarget> target = RootTarget(root, scope);
   if (target && !target->scope && target->type.kind == DataTypeKind::kNamed) {
@@ -780,7 +769,7 @@ void DeclareScopeVariables(const std::vector<ModuleItem*>& items,
 void CheckAssignedPattern(const Expr* lhs, const Expr* value,
                           const PatternTargetScope& scope,
                           const PatternBodyRules& rules) {
-  if (value == nullptr || value->kind != ExprKind::kAssignmentPattern) return;
+  if (value->kind != ExprKind::kAssignmentPattern) return;
   const std::optional<PatternTarget> kTarget =
       PatternTargetOf(lhs, scope, rules.td_array_dims);
   if (!kTarget) return;
@@ -856,10 +845,10 @@ void CheckClassBodyPatterns(const ClassDecl& cls, const PatternBodyPlace& place,
   inner.constants = &kBody.constants;
   inner.cls = &cls;
   for (const ClassMember* m : cls.members) {
-    if (m->kind == ClassMemberKind::kMethod && m->method != nullptr)
+    if (m->kind == ClassMemberKind::kMethod)
       CheckBodyPatterns({m->method->func_args, m->method->func_body_stmts},
                         inner, rules);
-    if (m->kind == ClassMemberKind::kClassDecl && m->nested_class != nullptr)
+    if (m->kind == ClassMemberKind::kClassDecl)
       CheckClassBodyPatterns(*m->nested_class, inner, rules);
   }
 }
@@ -880,7 +869,7 @@ const ClassDecl* ClassAtSite(std::string_view name, const PatternSite& site) {
 void CheckScopeItemPatterns(const ModuleItem& item, const PatternSite& site,
                             const PatternBodyPlace& place,
                             const PatternBodyRules& rules) {
-  if (item.kind == ModuleItemKind::kClassDecl && item.class_decl != nullptr) {
+  if (item.kind == ModuleItemKind::kClassDecl) {
     CheckClassBodyPatterns(*item.class_decl, place, rules);
     return;
   }
