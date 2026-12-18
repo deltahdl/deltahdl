@@ -810,4 +810,37 @@ TEST(ClassParamsSim, EachWayOfWritingATypeParametersDefaultSizesItsProperty) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ClassParamsSim,
+     ATypedefSizedByTheParameterSizesEachSpecializationsProperty) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class P #(int W = 3);\n"
+          "  typedef logic [W-1:0] tw;\n"
+          "  typedef tw tw2;\n"
+          "  tw v;\n"
+          "  tw2 u;\n"
+          "  tw a [2];\n"
+          "endclass\n"
+          "typedef P #(5) P5;\n"
+          "class D extends P #(2);\n"
+          "endclass\n"
+          "module m;\n"
+          "  P #(2) p = new;\n"
+          "  P5 q = new;\n"
+          "  P d = new;\n"
+          "  D e = new;\n"
+          "  initial begin\n"
+          "    p.v = '1; p.u = '1; q.v = '1; d.v = '1; p.a[1] = '1; e.v = '1;\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d %b %b %b %b %b\", "
+          "$bits(p.v),\n"
+          "             $bits(p.u), $bits(q.v), $bits(d.v), $bits(p.a[1]),\n"
+          "             $bits(e.v), p.v, q.v, d.v, p.a[1], e.v);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "2 2 5 3 2 2 11 11111 111 11 11\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

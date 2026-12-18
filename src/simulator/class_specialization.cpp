@@ -685,6 +685,15 @@ void SizeBaseTypedefProperties(ClassTypeInfo* spec, SimContext& ctx) {
   }
 }
 
+uint32_t SpecializationTypeWidth(const DataType& type,
+                                 const ClassTypeInfo* spec, SimContext& ctx) {
+  if (type.kind == DataTypeKind::kNamed) return DeclaredTypeWidth(type, ctx);
+  ctx.PushMethodClass(spec);
+  uint32_t width = DeclaredTypeWidth(type, ctx);
+  ctx.PopMethodClass();
+  return width;
+}
+
 void SizeValueParamProperties(ClassTypeInfo* spec, const ParamValues& values,
                               const std::vector<DataType>& actuals,
                               SimContext& ctx, Arena& arena) {
@@ -693,7 +702,6 @@ void SizeValueParamProperties(ClassTypeInfo* spec, const ParamValues& values,
   TypedefMap type_params = TypeParamTypes(spec->decl, actuals, ctx);
   TypedefRegistryGuard type_param_guard(&type_params, nullptr);
   const TypedefMap kNamedTypes = ClassNamedTypes(spec->decl, type_params, ctx);
-  ShapeArrayProperties(spec, spec->decl, scope, ctx, arena);
   for (auto& prop : spec->properties) {
     const ClassMember* member = DeclaredProperty(spec->decl, prop.name);
     if (member == nullptr) continue;
@@ -703,8 +711,8 @@ void SizeValueParamProperties(ClassTypeInfo* spec, const ParamValues& values,
       continue;
     uint32_t width = ClassScopedTypeWidth(type, kNamedTypes, scope);
     if (width == 0)
-      width = DeclaredTypeWidth(
-          ClassPropertyType(type, spec->decl, type_params), ctx);
+      width = SpecializationTypeWidth(
+          ClassPropertyType(type, spec->decl, type_params), spec, ctx);
     if (width == 0) continue;
     prop.width = width;
     prop.width_is_declared = true;
@@ -712,6 +720,7 @@ void SizeValueParamProperties(ClassTypeInfo* spec, const ParamValues& values,
     prop.is_4state = ClassPropertyIs4State(type, kNamedTypes, ctx);
     prop.is_signed = ClassPropertyIsSigned(type, kNamedTypes, ctx);
   }
+  ShapeArrayProperties(spec, spec->decl, scope, ctx, arena);
 }
 
 }  // namespace
@@ -783,14 +792,14 @@ static ClassTypeInfo* MakeSpecialization(ClassTypeInfo* generic,
   spec->name = *arena.Create<std::string>(std::move(key));
   spec->param_actuals = arena.Create<std::vector<DataType>>(spelled);
   SizeTypeParamProperties(spec, spelled, ctx);
+  for (auto& [kPname, kValue] : values)
+    spec->static_properties[std::string(kPname)] = kValue;
   SizeValueParamProperties(spec, values, spelled, ctx, arena);
   SizeDefaultTypeParamProperties(spec, spelled,
                                  SpecializationParamScope(spec, values), ctx);
   CollectClassEnumMembers(spec, spec->decl,
                           SpecializationParamScope(spec, values), ctx, arena);
   TakeParamArrayActuals(spec, spelled);
-  for (auto& [kPname, kValue] : values)
-    spec->static_properties[std::string(kPname)] = kValue;
   BindSpecializationBase(spec, spelled, ctx, arena);
   SizeBaseTypedefProperties(spec, ctx);
   OwnVTableEntries(spec);
