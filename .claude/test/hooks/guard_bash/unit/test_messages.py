@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 import guard_bash
+import local_tidy
 import rules
 
 ROOT = Path("/repository")
@@ -99,7 +100,7 @@ def test_local_builds_run_one_after_another_are_reported(command: str, expected:
     ],
 )
 def test_a_local_clang_tidy_run_is_refused(command: str) -> None:
-    assert guard_bash.tidy_problems(command) == [guard_bash.NO_LOCAL_TIDY]
+    assert guard_bash.tidy_problems(command) == [local_tidy.NO_LOCAL_TIDY]
 
 
 @pytest.mark.parametrize(
