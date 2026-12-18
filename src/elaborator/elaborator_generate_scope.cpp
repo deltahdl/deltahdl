@@ -33,6 +33,7 @@ void Elaborator::ElaborateGenerateBlockBody(
     const std::vector<ModuleItem*>& items, RtlirModule* mod,
     const ScopeMap& scope) {
   auto enclosing_enum_member_names = enum_member_names_;
+  mod->instantiated_gen_bodies.insert(&items);
   gen_body_owners_.push_back(&items);
   EnterFoldedTypeRefOwner(&items);
   ElaborateGenerateItems(items, mod, scope);
@@ -44,6 +45,7 @@ void Elaborator::ElaborateConditionalGenerateBlock(
     const ConditionalGenerateBlock& block, RtlirModule* mod,
     const ScopeMap& scope) {
   if (IsDirectlyNestedBlock(block.body, block.has_begin_end)) {
+    mod->instantiated_gen_bodies.insert(&block.body);
     ElaborateGenerateItems(block.body, mod, scope);
     return;
   }

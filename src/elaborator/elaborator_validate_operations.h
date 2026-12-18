@@ -20,6 +20,7 @@
 #include "elaborator/net_data_type.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/type_ref_walks.h"
+#include "elaborator/type_site_lookup.h"
 #include "elaborator/unpacked_array_type.h"
 #include "parser/ast_design.h"
 #include "parser/ast_module.h"
@@ -51,6 +52,17 @@ struct ConcatBlockShape {
   std::vector<Expr*> dims;
   std::string_view element;
 };
+
+inline ConcatBlockDecl ConcatDeclOf(std::string_view name,
+                                    const std::vector<Expr*>& dims,
+                                    const DataType& type) {
+  return ConcatBlockDecl{.name = name,
+                         .dims = &dims,
+                         .type_name = type.type_name,
+                         .type_ref = type.written_type_ref,
+                         .type = &type,
+                         .selects = 0};
+}
 
 class ElaboratorOperationRules : public ElaboratorData {
  protected:
@@ -234,6 +246,23 @@ class ElaboratorOperationRules : public ElaboratorData {
   void WalkStmtsForAssignInExpr(const Stmt* s);
 
   void ValidateUnsizedInConcat(const ModuleDecl* decl);
+  void ValidateUnsizedOutsideModules(const std::vector<RtlirModule*>& tops);
+  void EnterConcatScope(const std::vector<ModuleItem*>& items, SiteKind kind);
+  void WalkScopeForUnsizedInConcat(const std::vector<ModuleItem*>& items,
+                                   SiteKind kind);
+  void WalkItemForUnsizedInConcat(const ModuleItem* item);
+  void WalkSubroutineForUnsizedInConcat(const ModuleItem* sub);
+  void WalkGenerateForUnsizedInConcat(const ModuleItem* item);
+  void WalkGenerateBodyForUnsizedInConcat(const std::vector<ModuleItem*>& body);
+  void WalkClassForUnsizedInConcat(const ClassDecl* cls);
+  struct ConcatHeaderParams {
+    const std::vector<std::pair<std::string_view, Expr*>>& values;
+    const std::vector<DataType>& types;
+    const std::unordered_map<std::string_view, std::vector<Expr*>>& dims;
+  };
+  void CheckHeaderParamsUnsizedInConcat(const ConcatHeaderParams& header);
+  void CheckInitUnsizedInConcat(const ConcatBlockDecl& decl, const Expr* init);
+  const ClassDecl* MethodOwnerOf(const ModuleItem& sub) const;
   void CheckVarInitUnsizedInConcat(const ModuleItem* item);
   void CheckContAssignUnsizedInConcat(const ModuleItem* item);
   bool IsUnpackedArrayConcatTarget(const Expr* lhs) const;
@@ -257,6 +286,14 @@ class ElaboratorOperationRules : public ElaboratorData {
   ConcatBlockShape ShapeOfDecl(const ConcatBlockDecl& decl,
                                std::size_t hops) const;
   std::optional<ConcatBlockDecl> NamedQueueDecl(std::string_view name) const;
+  std::optional<ConcatBlockDecl> LocalDeclOf(std::string_view name) const;
+  bool DeclIsUnpackedArray(const ConcatBlockDecl& decl) const;
+  bool ReachesUnpackedArray(const Expr* target) const;
+  bool DeclSelectsArray(const Expr* sel) const;
+  std::optional<ConcatBlockDecl> ClassSelfMemberDecl(const Expr* access) const;
+  std::optional<ConcatBlockDecl> SiteTypedefDecl(const DataType& type) const;
+  TypeSite ConcatSite() const;
+  std::vector<const ClassDecl*> ConcatClasses() const;
   std::optional<ConcatBlockDecl> MemberQueueDecl(const Expr* access) const;
   ConcatBlockDecl StructMemberDecl(const StructMember& member) const;
   std::optional<ConcatBlockDecl> MemberDeclOf(const ConcatBlockDecl& holder,
@@ -280,6 +317,12 @@ class ElaboratorOperationRules : public ElaboratorData {
   size_t InstanceUnpackedDims(const Expr* access) const;
   const ModuleDecl* InterfaceNamedBy(std::string_view root) const;
   const ModuleDecl* concat_scope_ = nullptr;
+  const std::vector<ModuleItem*>* concat_items_ = nullptr;
+  SiteKind concat_site_kind_ = SiteKind::kModule;
+  const ClassDecl* concat_class_ = nullptr;
+  std::vector<const ModuleItem*> block_typedefs_;
+  const std::vector<RtlirModule*>* concat_tops_ = nullptr;
+  const RtlirModule* ConcatTopNamed(std::string_view name) const;
 
   void ValidateSelectOnConcatLvalue(const ModuleDecl* decl);
   void CheckSelectOnConcatLvalue(const Expr* lhs);

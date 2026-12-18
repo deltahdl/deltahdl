@@ -186,7 +186,7 @@ void Elaborator::ValidateModuleConstraints(const ModuleDecl* decl,
       });
 }
 
-void Elaborator::RunUnsizedConcatWalks() {
+void Elaborator::RunUnsizedConcatWalks(const RtlirDesign& design) {
   const RtlirModule* outer_mod = type_ref_mod_;
   const ScopeMap kOuterScope = replicate_multiplier_scope_;
   for (UnsizedConcatWalk& walk : unsized_concat_walks_) {
@@ -207,6 +207,8 @@ void Elaborator::RunUnsizedConcatWalks() {
   }
   unsized_concat_walks_.clear();
   type_ref_mod_ = outer_mod;
+  replicate_multiplier_scope_ = cu_param_scope_;
+  ValidateUnsizedOutsideModules(design.top_modules);
   replicate_multiplier_scope_ = kOuterScope;
 }
 

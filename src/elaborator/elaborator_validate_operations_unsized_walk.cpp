@@ -1,0 +1,232 @@
+#include <cstddef>
+#include <utility>
+#include <vector>
+
+#include "common/diagnostic.h"
+#include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/elaborator_validate_operations.h"
+#include "elaborator/rtlir.h"
+#include "elaborator/type_site_lookup.h"
+#include "parser/ast_class.h"
+#include "parser/ast_design.h"
+#include "parser/ast_expr.h"
+#include "parser/ast_module.h"
+#include "parser/ast_stmt.h"
+
+namespace delta {
+
+void ElaboratorOperationRules::CheckBlockVarInitUnsizedInConcat(const Stmt* s) {
+  if (s->kind != StmtKind::kVarDecl || s->var_init == nullptr) return;
+  if (s->var_init->kind == ExprKind::kConcatenation &&
+      !s->var_unpacked_dims.empty()) {
+    for (auto* elem : s->var_init->elements) WalkExprForUnsizedInConcat(elem);
+    return;
+  }
+  WalkExprForUnsizedInConcat(s->var_init);
+}
+
+void ElaboratorOperationRules::WalkItemsOrExprForUnsizedInConcat(
+    const Expr* e, bool is_array_concat) {
+  if (!is_array_concat) {
+    WalkExprForUnsizedInConcat(e);
+    return;
+  }
+  for (auto* elem : e->elements) WalkExprForUnsizedInConcat(elem);
+}
+
+void ElaboratorOperationRules::WalkStmtsForUnsizedInConcat(const Stmt* s) {
+  if (!s) return;
+  CheckBlockVarInitUnsizedInConcat(s);
+
+  bool is_concat_assign = s->rhs && s->rhs->kind == ExprKind::kConcatenation &&
+                          (s->kind == StmtKind::kBlockingAssign ||
+                           s->kind == StmtKind::kNonblockingAssign);
+  bool is_array_concat_rhs =
+      is_concat_assign && IsUnpackedArrayConcatTarget(s->lhs);
+  if (is_concat_assign && !is_array_concat_rhs && s->rhs->elements.empty() &&
+      s->lhs->kind == ExprKind::kIdentifier) {
+    diag_.Error(s->rhs->range.start,
+                "an empty concatenation, {}, is assigned only to an unpacked "
+                "array",
+                Subclause("10.10"));
+  }
+  WalkItemsOrExprForUnsizedInConcat(s->rhs, is_array_concat_rhs);
+  WalkExprForUnsizedInConcat(s->lhs);
+  WalkItemsOrExprForUnsizedInConcat(
+      s->expr, s->kind == StmtKind::kReturn && returns_unpacked_array_ &&
+                   s->expr->kind == ExprKind::kConcatenation);
+  WalkExprForUnsizedInConcat(s->condition);
+  WalkExprForUnsizedInConcat(s->assert_expr);
+  size_t mark = block_decls_.size();
+  ForEachChildStmt(
+      s, [this](Stmt* const& sub) { WalkStmtsForUnsizedInConcat(sub); });
+  block_decls_.resize(mark);
+  if (s->kind == StmtKind::kVarDecl)
+    block_decls_.push_back(
+        ConcatDeclOf(s->var_name, s->var_unpacked_dims, s->var_decl_type));
+}
+
+void ElaboratorOperationRules::ValidateUnsizedInConcat(const ModuleDecl* decl) {
+  concat_scope_ = decl;
+  WalkScopeForUnsizedInConcat(decl->items, SiteKind::kModule);
+  CheckHeaderParamsUnsizedInConcat({.values = decl->params,
+                                    .types = decl->param_types,
+                                    .dims = decl->param_port_unpacked_dims});
+}
+
+void ElaboratorOperationRules::ValidateUnsizedOutsideModules(
+    const std::vector<RtlirModule*>& tops) {
+  concat_scope_ = nullptr;
+  concat_tops_ = &tops;
+  const RtlirModule* outer = std::exchange(type_ref_mod_, nullptr);
+  WalkScopeForUnsizedInConcat(unit_->cu_items, SiteKind::kUnit);
+  for (const ClassDecl* cls : unit_->classes) WalkClassForUnsizedInConcat(cls);
+  for (const PackageDecl* pkg : unit_->packages)
+    WalkScopeForUnsizedInConcat(pkg->items, SiteKind::kPackage);
+  type_ref_mod_ = outer;
+  concat_tops_ = nullptr;
+}
+
+void ElaboratorOperationRules::EnterConcatScope(
+    const std::vector<ModuleItem*>& items, SiteKind kind) {
+  concat_items_ = &items;
+  concat_site_kind_ = kind;
+  concat_class_ = nullptr;
+  concat_target_types_.clear();
+  for (const auto* item : items) {
+    if (item->kind == ModuleItemKind::kVarDecl)
+      concat_target_types_[item->name] = &item->data_type;
+  }
+}
+
+void ElaboratorOperationRules::WalkScopeForUnsizedInConcat(
+    const std::vector<ModuleItem*>& items, SiteKind kind) {
+  EnterConcatScope(items, kind);
+  for (const auto* item : items) WalkItemForUnsizedInConcat(item);
+}
+
+void ElaboratorOperationRules::WalkItemForUnsizedInConcat(
+    const ModuleItem* item) {
+  const std::size_t kMark = block_decls_.size();
+  if (IsProceduralItemKind(item->kind) && item->body)
+    WalkStmtsForUnsizedInConcat(item->body);
+  if (item->kind == ModuleItemKind::kContAssign)
+    CheckContAssignUnsizedInConcat(item);
+  CheckVarInitUnsizedInConcat(item);
+  const ClassDecl* outer = concat_class_;
+  if (const ClassDecl* owner = MethodOwnerOf(*item)) concat_class_ = owner;
+  WalkSubroutineForUnsizedInConcat(item);
+  concat_class_ = outer;
+  if (item->kind == ModuleItemKind::kClassDecl)
+    WalkClassForUnsizedInConcat(item->class_decl);
+  WalkGenerateForUnsizedInConcat(item);
+  block_decls_.resize(kMark);
+}
+
+const ClassDecl* ElaboratorOperationRules::MethodOwnerOf(
+    const ModuleItem& sub) const {
+  return sub.method_class.empty()
+             ? nullptr
+             : ClassIn(*unit_, ConcatSite(), sub.method_class);
+}
+
+void ElaboratorOperationRules::WalkSubroutineForUnsizedInConcat(
+    const ModuleItem* sub) {
+  const std::size_t kMark = block_decls_.size();
+  returns_unpacked_array_ = !sub->return_array_dims.empty();
+  for (const auto& arg : sub->func_args)
+    block_decls_.push_back(
+        ConcatDeclOf(arg.name, arg.unpacked_dims, arg.data_type));
+  for (const Stmt* s : sub->func_body_stmts) WalkStmtsForUnsizedInConcat(s);
+  block_decls_.resize(kMark);
+}
+
+void ElaboratorOperationRules::WalkClassForUnsizedInConcat(
+    const ClassDecl* cls) {
+  const ClassDecl* outer = std::exchange(concat_class_, cls);
+  CheckHeaderParamsUnsizedInConcat({.values = cls->params,
+                                    .types = cls->param_types,
+                                    .dims = cls->param_port_unpacked_dims});
+  for (const ClassMember* member : cls->members) {
+    if (member->kind == ClassMemberKind::kProperty)
+      CheckInitUnsizedInConcat(
+          ConcatDeclOf(member->name, member->unpacked_dims, member->data_type),
+          member->init_expr);
+    if (member->kind == ClassMemberKind::kMethod)
+      WalkSubroutineForUnsizedInConcat(member->method);
+    if (member->kind == ClassMemberKind::kClassDecl)
+      WalkClassForUnsizedInConcat(member->nested_class);
+  }
+  concat_class_ = outer;
+}
+
+void ElaboratorOperationRules::WalkGenerateForUnsizedInConcat(
+    const ModuleItem* item) {
+  if (item->kind != ModuleItemKind::kGenerateIf &&
+      item->kind != ModuleItemKind::kGenerateCase &&
+      item->kind != ModuleItemKind::kGenerateFor)
+    return;
+  for (const ModuleItem* branch = item; branch != nullptr;
+       branch = branch->gen_else)
+    WalkGenerateBodyForUnsizedInConcat(branch->gen_body);
+  for (const GenerateCaseItem& choice : item->gen_case_items)
+    WalkGenerateBodyForUnsizedInConcat(choice.body);
+}
+
+void ElaboratorOperationRules::WalkGenerateBodyForUnsizedInConcat(
+    const std::vector<ModuleItem*>& body) {
+  if (!type_ref_mod_->instantiated_gen_bodies.contains(&body)) return;
+  const std::size_t kMark = block_decls_.size();
+  const std::size_t kTypedefMark = block_typedefs_.size();
+  for (const ModuleItem* item : body) {
+    if (item->kind == ModuleItemKind::kVarDecl)
+      block_decls_.push_back(
+          ConcatDeclOf(item->name, item->unpacked_dims, item->data_type));
+    if (item->kind == ModuleItemKind::kTypedef) block_typedefs_.push_back(item);
+  }
+  for (const ModuleItem* item : body) WalkItemForUnsizedInConcat(item);
+  block_typedefs_.resize(kTypedefMark);
+  block_decls_.resize(kMark);
+}
+
+void ElaboratorOperationRules::CheckHeaderParamsUnsizedInConcat(
+    const ConcatHeaderParams& header) {
+  static const std::vector<Expr*> kNoDims;
+  for (std::size_t i = 0; i < header.values.size(); ++i) {
+    const auto& [kName, kValue] = header.values[i];
+    auto dims = header.dims.find(kName);
+    CheckInitUnsizedInConcat(
+        ConcatDeclOf(kName, dims == header.dims.end() ? kNoDims : dims->second,
+                     header.types[i]),
+        kValue);
+  }
+}
+
+void ElaboratorOperationRules::CheckInitUnsizedInConcat(
+    const ConcatBlockDecl& decl, const Expr* init) {
+  if (init == nullptr) return;
+  WalkItemsOrExprForUnsizedInConcat(
+      init,
+      init->kind == ExprKind::kConcatenation && DeclIsUnpackedArray(decl));
+}
+
+void ElaboratorOperationRules::CheckContAssignUnsizedInConcat(
+    const ModuleItem* item) {
+  WalkExprForUnsizedInConcat(item->assign_lhs);
+  const Expr* rhs = item->assign_rhs;
+  if (rhs->kind == ExprKind::kConcatenation &&
+      IsUnpackedArrayConcatTarget(item->assign_lhs)) {
+    for (auto* elem : rhs->elements) WalkExprForUnsizedInConcat(elem);
+    return;
+  }
+  WalkExprForUnsizedInConcat(rhs);
+}
+
+void ElaboratorOperationRules::CheckVarInitUnsizedInConcat(
+    const ModuleItem* item) {
+  CheckInitUnsizedInConcat(
+      ConcatDeclOf(item->name, item->unpacked_dims, item->data_type),
+      item->init_expr);
+}
+
+}  // namespace delta

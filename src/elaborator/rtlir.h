@@ -4,6 +4,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -367,6 +368,7 @@ struct RtlirModule {
   std::vector<RtlirGenBlockSubroutine> gen_block_dpi_exports;
   std::vector<RtlirGenBlockMember> gen_block_members;
   std::vector<HierPath> gen_block_instances;
+  std::unordered_set<const std::vector<ModuleItem*>*> instantiated_gen_bodies;
   std::vector<RtlirGenBlockClocking> gen_block_clocking;
   std::vector<RtlirGenBlockTypedef> gen_block_typedefs;
   std::vector<RtlirGenBlockCovergroup> gen_block_covergroups;

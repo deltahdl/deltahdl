@@ -67,18 +67,6 @@ CallTarget ImportedSubroutine(const std::vector<ModuleItem*>& items,
   return {};
 }
 
-CallTarget MethodOf(const ClassDecl* cls, std::string_view name,
-                    const CompilationUnit& unit) {
-  for (; cls != nullptr; cls = FindBaseClass(cls, &unit)) {
-    for (const ClassMember* member : cls->members) {
-      if (member->kind == ClassMemberKind::kMethod && member->name == name) {
-        return {.subroutine = member->method, .owner = cls, .site = {}};
-      }
-    }
-  }
-  return {};
-}
-
 const ClassDecl* HandleClassOf(const std::vector<ModuleItem*>& items,
                                std::string_view name,
                                const CompilationUnit& unit) {
@@ -102,12 +90,12 @@ const std::vector<ModuleItem*>& ElementItems(const CompilationUnit& unit,
   return kNone;
 }
 
-const std::vector<ModuleItem*>& InstanceItems(const Expr& path,
-                                              const ModuleDecl& decl,
-                                              const CompilationUnit& unit) {
+const std::vector<ModuleItem*>& InstanceItems(
+    const Expr& path, const std::vector<ModuleItem*>& items,
+    const CompilationUnit& unit) {
   const bool kWithin = path.kind == ExprKind::kMemberAccess;
   const std::vector<ModuleItem*>& outer =
-      kWithin ? InstanceItems(*path.lhs, decl, unit) : decl.items;
+      kWithin ? InstanceItems(*path.lhs, items, unit) : items;
   const std::string_view kName = kWithin ? path.rhs->text : path.text;
   const auto kInstance =
       std::ranges::find_if(outer, [kName](const ModuleItem* item) {
@@ -119,37 +107,65 @@ const std::vector<ModuleItem*>& InstanceItems(const Expr& path,
                                 : (*kInstance)->inst_module);
 }
 
-CallTarget NamedSubroutine(std::string_view name, const ModuleDecl& decl,
-                           const CompilationUnit& unit) {
-  const CallTarget kOwn = TargetAmong(decl.items, SiteKind::kModule, name);
+CallTarget NamedSubroutine(std::string_view name, const ItemsInUnit& scope) {
+  const CallTarget kMethod = MethodCallTarget(scope.cls, name, scope.unit);
+  if (kMethod.subroutine != nullptr) return kMethod;
+  const CallTarget kOwn = TargetAmong(scope.items, scope.kind, name);
   if (kOwn.subroutine != nullptr) return kOwn;
-  const CallTarget kImported = ImportedSubroutine(decl.items, name, unit);
+  const CallTarget kImported =
+      ImportedSubroutine(scope.items, name, scope.unit);
   if (kImported.subroutine != nullptr) return kImported;
-  return TargetAmong(unit.cu_items, SiteKind::kUnit, name);
+  return TargetAmong(scope.unit.cu_items, SiteKind::kUnit, name);
+}
+
+const ClassDecl* ReceiverClass(std::string_view receiver,
+                               const ItemsInUnit& scope) {
+  if (scope.cls != nullptr && receiver == "this") return scope.cls;
+  if (scope.cls != nullptr && receiver == "super")
+    return FindBaseClass(scope.cls, &scope.unit);
+  return HandleClassOf(scope.items, receiver, scope.unit);
 }
 
 }  // namespace
 
+CallTarget MethodCallTarget(const ClassDecl* cls, std::string_view name,
+                            const CompilationUnit& unit) {
+  for (; cls != nullptr; cls = FindBaseClass(cls, &unit)) {
+    for (const ClassMember* member : cls->members) {
+      if (member->kind == ClassMemberKind::kMethod && member->name == name) {
+        return {.subroutine = member->method, .owner = cls, .site = {}};
+      }
+    }
+  }
+  return {};
+}
+
 CallTarget AttachedCall(const Expr& call, const ModuleInUnit& scope) {
-  const ModuleDecl& decl = scope.decl;
+  return AttachedCallIn(call, {.items = scope.decl.items,
+                               .kind = SiteKind::kModule,
+                               .cls = nullptr,
+                               .unit = scope.unit});
+}
+
+CallTarget AttachedCallIn(const Expr& call, const ItemsInUnit& scope) {
   const CompilationUnit& unit = scope.unit;
   if (IsNameRef(call.lhs, call.callee)) {
-    return NamedSubroutine(call.callee, decl, unit);
+    return NamedSubroutine(call.callee, scope);
   }
   const Expr& access = *call.lhs;
   const std::string_view kScope = access.lhs->text;
   const std::string_view kName = access.rhs->text;
   if (!access.is_scope_resolution) {
     const CallTarget kMethod =
-        MethodOf(HandleClassOf(decl.items, kScope, unit), kName, unit);
+        MethodCallTarget(ReceiverClass(kScope, scope), kName, unit);
     if (kMethod.subroutine != nullptr) return kMethod;
-    return TargetAmong(InstanceItems(*access.lhs, decl, unit),
+    return TargetAmong(InstanceItems(*access.lhs, scope.items, unit),
                        SiteKind::kModule, kName);
   }
   const CallTarget kInPackage =
       TargetAmong(PackageItems(unit, kScope), SiteKind::kPackage, kName);
   if (kInPackage.subroutine != nullptr) return kInPackage;
-  return MethodOf(FindClassDecl(kScope, &unit), kName, unit);
+  return MethodCallTarget(FindClassDecl(kScope, &unit), kName, unit);
 }
 
 const ModuleItem* AttachedCallTarget(const Expr& call,

@@ -1,7 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <string>
+#include <vector>
 
 #include "fixture_elaborator.h"
 #include "fixture_simulator.h"
@@ -473,6 +476,224 @@ TEST(ConcatenationElaboration,
         "11.4.12"));
   }
   EXPECT_EQ(f.diag.ErrorCount(), 4u);
+}
+
+void ExpectUnsizedReportedOnlyWhereMarked(const std::string& src) {
+  ElabFixture f;
+  ElaborateSrc(src, f);
+  const std::vector<uint32_t> kReported = LinesHolding(src, "4'h1, 9}");
+  for (uint32_t line : kReported) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "unsized constant is not allowed in a concatenation", line, "11.4.12"))
+        << line;
+  }
+  EXPECT_EQ(std::size_t{f.diag.ErrorCount()}, kReported.size())
+      << ErrorsOf(f.diag.Diagnostics()) << src;
+}
+
+TEST(ConcatenationElaboration,
+     UnsizedConstantReportedInInstantiatedGenerateBlocks) {
+  ExpectUnsizedReportedOnlyWhereMarked(
+      "module t #(parameter int P = 1);\n"
+      "  int mk [2];\n"
+      "  if (P == 1) begin : gi\n"
+      "    logic [7:0] a = {4'h1, 9};\n"
+      "    logic [7:0] b;\n"
+      "    wire [7:0] w;\n"
+      "    int q [$][2];\n"
+      "    int k [2];\n"
+      "    assign w = {4'h1, 9};\n"
+      "    initial begin\n"
+      "      b = {4'h1, 9};\n"
+      "      q.push_back({1, 2});\n"
+      "      k = {1, 2};\n"
+      "      mk = {1, 2};\n"
+      "    end\n"
+      "  end\n"
+      "  if (P == 0) begin : gz\n"
+      "  end else begin : ge\n"
+      "    logic [7:0] y = {4'h1, 9};\n"
+      "  end\n"
+      "  case (P)\n"
+      "    1: begin : gc\n"
+      "      logic [7:0] c = {4'h1, 9};\n"
+      "    end\n"
+      "  endcase\n"
+      "  for (genvar i = 0; i < 2; i++) begin : gl\n"
+      "    logic [7:0] d;\n"
+      "    initial d = {4'h1, 9};\n"
+      "    if (i == 0) begin : gn\n"
+      "      typedef int pair_t [2];\n"
+      "      typedef logic [7:0] octet_t;\n"
+      "      pair_t e;\n"
+      "      logic [7:0] x = {4'h1, 9};\n"
+      "      initial e = {1, 2};\n"
+      "    end\n"
+      "  end\n"
+      "endmodule\n");
+}
+
+TEST(ConcatenationElaboration, UnsizedConstantReportedInClassMembers) {
+  ExpectUnsizedReportedOnlyWhereMarked(
+      "package pk;\n"
+      "  class PC;\n"
+      "    parameter logic [7:0] CD = {4'h1, 9};\n"
+      "    logic [7:0] pa = {4'h1, 9};\n"
+      "    int pb [2] = {1, 2};\n"
+      "    int pq [$][2];\n"
+      "    static int spq [$][2];\n"
+      "    function void f();\n"
+      "      logic [7:0] x;\n"
+      "      x = {4'h1, 9};\n"
+      "      PC::spq.push_back({1, 2});\n"
+      "      this.pq.push_back({1, 2});\n"
+      "      pb = {1, 2};\n"
+      "      this.pb = {1, 2};\n"
+      "    endfunction\n"
+      "  endclass\n"
+      "endpackage\n"
+      "class CP #(parameter logic [7:0] CB = {4'h1, 9});\n"
+      "endclass\n"
+      "class UC;\n"
+      "  typedef int two_t [2];\n"
+      "  two_t ut2 = {1, 2};\n"
+      "  int uq [$][2];\n"
+      "  int ua [2];\n"
+      "  function void fu(int fa [2]);\n"
+      "  endfunction\n"
+      "  extern function void g();\n"
+      "  class N;\n"
+      "    logic [7:0] na = {4'h1, 9};\n"
+      "    int nb [2] = {1, 2};\n"
+      "    task tk();\n"
+      "      nb = {1, 2};\n"
+      "      na = {4'h1, 9};\n"
+      "    endtask\n"
+      "  endclass\n"
+      "endclass\n"
+      "function void UC::g();\n"
+      "  ua = {1, 2};\n"
+      "  uq.push_back({1, 2});\n"
+      "  ua[0:1] = {1, 2};\n"
+      "  ua[0] = {4'h1, 9};\n"
+      "endfunction\n"
+      "class UD extends UC;\n"
+      "  UC keep;\n"
+      "  function void h();\n"
+      "    UC other;\n"
+      "    other.fu({1, 2});\n"
+      "    keep.fu({1, 2});\n"
+      "    super.fu({1, 2});\n"
+      "    super.uq.push_back({1, 2});\n"
+      "    this.keep.uq.push_back({1, 2});\n"
+      "    keep.uq.push_back({1, 2});\n"
+      "    uq.push_back({1, 2});\n"
+      "    super.ua = {1, 2};\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  class MC;\n"
+      "    function void f(int fa [2]);\n"
+      "      fa = {1, 2};\n"
+      "    endfunction\n"
+      "    function void g();\n"
+      "      MC peer;\n"
+      "      f({1, 2});\n"
+      "      this.f({1, 2});\n"
+      "      peer.f({1, 2});\n"
+      "    endfunction\n"
+      "  endclass\n"
+      "endmodule\n");
+}
+
+TEST(ConcatenationElaboration, UnsizedConstantReportedInTheUnitAndPackages) {
+  ExpectUnsizedReportedOnlyWhereMarked(
+      "typedef int row_t [2];\n"
+      "logic [7:0] u = {4'h1, 9};\n"
+      "row_t ur = {1, 2};\n"
+      "function automatic logic [7:0] uf();\n"
+      "  int lq [$][2];\n"
+      "  row_t lr;\n"
+      "  lq.push_back({1, 2});\n"
+      "  lr = {1, 2};\n"
+      "  return {4'h1, 9};\n"
+      "endfunction\n"
+      "task automatic ut();\n"
+      "  ur = {1, 2};\n"
+      "  $unit::ur = {1, 2};\n"
+      "  u = {4'h1, 9};\n"
+      "endtask\n"
+      "package p;\n"
+      "  typedef int prow_t [2];\n"
+      "  typedef struct { int a [2]; logic [7:0] b; } ps_t;\n"
+      "  prow_t pr = {1, 2};\n"
+      "  ps_t pv;\n"
+      "  logic [7:0] pl = {4'h1, 9};\n"
+      "  int pq [$][2];\n"
+      "  function automatic void pf2(int a [2]);\n"
+      "  endfunction\n"
+      "  function automatic void pf();\n"
+      "    int n;\n"
+      "    n = pq.size();\n"
+      "    pf2({1, 2});\n"
+      "    pq.push_back({1, 2});\n"
+      "    pv.a = {1, 2};\n"
+      "    pv.b = {4'h1, 9};\n"
+      "    pl = {4'h1, 9};\n"
+      "  endfunction\n"
+      "endpackage\n"
+      "module t;\n"
+      "endmodule\n");
+}
+
+TEST(ConcatenationElaboration,
+     UnpackedArrayTargetsFoundThroughTypedefsAndMemberChains) {
+  ExpectUnsizedReportedOnlyWhereMarked(
+      "interface I;\n"
+      "  int iq [$][2];\n"
+      "endinterface\n"
+      "module t;\n"
+      "  typedef int row_t [2];\n"
+      "  typedef logic [7:0] byte_t;\n"
+      "  typedef struct { int a [2]; logic [7:0] b; } in_t;\n"
+      "  typedef struct { in_t n; } out_t;\n"
+      "  row_t r = {1, 2};\n"
+      "  row_t s;\n"
+      "  byte_t c = {4'h1, 9};\n"
+      "  byte_t d;\n"
+      "  out_t o;\n"
+      "  initial begin\n"
+      "    s = {1, 2};\n"
+      "    d = {4'h1, 9};\n"
+      "    o.n.a = {1, 2};\n"
+      "    o.n.b = {4'h1, 9};\n"
+      "    {c, d} = {8'h1, 8'h2};\n"
+      "  end\n"
+      "  task automatic tv(virtual I vi);\n"
+      "    in_t li;\n"
+      "    vi.iq.push_back({1, 2});\n"
+      "    li.a = {1, 2};\n"
+      "    li.b = {4'h1, 9};\n"
+      "  endtask\n"
+      "endmodule\n");
+}
+
+TEST(ConcatenationElaboration, UnitNamesReachGenerateBlocksFromTheTop) {
+  ExpectUnsizedReportedOnlyWhereMarked(
+      "module t;\n"
+      "  if (1) begin : g\n"
+      "    int gq [$][2];\n"
+      "  end\n"
+      "  int tq [$][2];\n"
+      "endmodule\n"
+      "function automatic void uf();\n"
+      "  logic [7:0] ul;\n"
+      "  t.g.gq.push_back({1, 2});\n"
+      "  t.tq.push_back({1, 2});\n"
+      "  $root.t.g.gq.push_back({1, 2});\n"
+      "  ul = {4'h1, 9};\n"
+      "endfunction\n");
 }
 
 }  // namespace
