@@ -728,11 +728,13 @@ std::optional<PatternTarget> TreeTarget(const Expr* access,
     if (root->is_scope_resolution) return std::nullopt;
     root = root->kind == ExprKind::kSelect ? root->base : root->lhs;
   }
-  if (root->kind != ExprKind::kIdentifier || root->text == "this" ||
-      root->text == "super" || scope.decls.Find(root->text) != nullptr ||
+  if (root->text == "this" || root->text == "super" ||
+      scope.decls.Find(root->text) != nullptr ||
       NamesVariableOf(scope.tree->mod, scope.tree->scopes, root->text))
     return std::nullopt;
   std::vector<ScopeStep> steps;
+  if (root->scope_prefix == "$root")
+    steps.push_back({.name = root->scope_prefix, .indices = {}});
   if (!AppendScopeSteps(access, scope.constants, steps)) return std::nullopt;
   const std::span<const ScopeStep> kSteps(steps);
   for (size_t kept = steps.size(); kept > 1; --kept) {

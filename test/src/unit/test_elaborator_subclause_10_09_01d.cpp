@@ -239,3 +239,11 @@ TEST(ArrayPatternCounts, AnAutomaticTasksItemIsReportedForItsPath) {
       "hierarchical reference to object in automatic task is not permitted", 5,
       "13.3.1"));
 }
+
+TEST(ArrayPatternCounts, ARootedNameSkipsALocalInstanceOfTheTopsName) {
+  ExpectOnlyTheExtraItemReported(
+      "module c;\n  int a [3];\nendmodule\n"
+      "module d;\n  int a [2];\nendmodule\n"
+      "module m;\n  c d ();\n  initial $root.d.a = '{ITEMS};\nendmodule\n",
+      true);
+}
