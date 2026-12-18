@@ -859,4 +859,28 @@ TEST(ObjectPropertySim, APropertyOfAnArrayTypedefHoldsElementsOfItsType) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ObjectPropertySim, AnInvalidIndexIntoAnArrayOfQueuesPropertyReadsEmpty) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C;\n"
+                       "    int cy [2][$];\n"
+                       "  endclass\n"
+                       "  C c;\n"
+                       "  integer i, k;\n"
+                       "  initial begin\n"
+                       "    c = new;\n"
+                       "    c.cy[0].push_back(4);\n"
+                       "    c.cy[1].push_back(6);\n"
+                       "    i = 'x;\n"
+                       "    k = 2;\n"
+                       "    $display(\"%0d %0d %0d %0d\", c.cy[i].size(), "
+                       "c.cy[k].size(),\n"
+                       "             c.cy[0].size(), c.cy[1][0]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 0 1 6\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
