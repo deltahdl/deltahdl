@@ -680,6 +680,37 @@ TEST(ClassScopeTypedefSim, PropertyOfBaseClassStructureTypedefSelectsMembers) {
             "3 5 64\n");
 }
 
+TEST(ClassScopeTypedefSim, ALongChainOfOwnTypedefsKeepsTheWidthItNames) {
+  std::string src = "module m;\n  class C;\n    typedef bit [5:0] t0;\n";
+  for (int i = 1; i <= 18; ++i) {
+    src += "    typedef t" + std::to_string(i - 1) + " t" + std::to_string(i) +
+           ";\n";
+  }
+  src +=
+      "    static function int w(); return $bits(t18); endfunction\n"
+      "  endclass\n"
+      "  initial $display(\"%0d\", C::w());\n"
+      "endmodule\n";
+  SimFixture f;
+  EXPECT_EQ(RunCapture(src, f), "6\n");
+}
+
+TEST(ClassScopeTypedefSim, AnOwnPackedUnionTypedefIsReturnedWhole) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m;\n"
+                       "  class C;\n"
+                       "    typedef union packed { logic [7:0] b; "
+                       "logic [3:0][1:0] n; } u_t;\n"
+                       "    function u_t mk(); u_t u; u.b = 8'hA5; return u; "
+                       "endfunction\n"
+                       "  endclass\n"
+                       "  C c = new;\n"
+                       "  initial $display(\"%h\", c.mk());\n"
+                       "endmodule\n",
+                       f),
+            "a5\n");
+}
+
 const char* const kNestedStaticsSrc =
     "class Outer;\n"
     "  int outerProp;\n"
