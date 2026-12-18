@@ -16,6 +16,7 @@ jobs:
   assert-coverage-e2e-tests:
     if: ${{ !cancelled() && !failure() }}
     needs:
+      - determine-testing-tier-of-source-code
       - link-libdeltahdl-for-coverage
       - run-supplemental-e2e-tests-for-coverage
       - run-sv-tests-for-coverage
@@ -99,11 +100,12 @@ jobs:
         with:
           name: profdata-integration
           path: profdata/
-      - name: Download the bodies that reach outside the process
+      - name: Download every shard's bodies that reach outside the process
         uses: actions/download-artifact@v8
         with:
-          name: bodies-reaching-outside
+          merge-multiple: true
           path: bodies/
+          pattern: bodies-reaching-outside-shard-*
       - id: llvm
         name: Install LLVM
         uses: ./.github/actions/install-llvm
@@ -162,11 +164,12 @@ jobs:
           merge-multiple: true
           path: profdata/
           pattern: profdata-unit-shard-*
-      - name: Download the bodies that reach outside the process
+      - name: Download every shard's bodies that reach outside the process
         uses: actions/download-artifact@v8
         with:
-          name: bodies-reaching-outside
+          merge-multiple: true
           path: bodies/
+          pattern: bodies-reaching-outside-shard-*
       - id: llvm
         name: Install LLVM
         uses: ./.github/actions/install-llvm
@@ -201,7 +204,9 @@ jobs:
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
   assert-cpp-definition-is-used-in-lib-cpp:
-    needs: assert-cpp-definition-is-used-in-lib-cpp-scan
+    needs:
+      - assert-cpp-definition-is-used-in-lib-cpp-scan
+      - assert-cpp-definition-is-used-in-src-scan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -343,6 +348,60 @@ jobs:
           - '15'
           - '16'
   assert-cpp-definition-is-used-in-src:
+    needs: assert-cpp-definition-is-used-in-src-scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/deltahdl.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-cpp-definition-is-used
+        run: pip install assert-cpp-definition-is-used
+      - name: Download every shard's scan
+        uses: actions/download-artifact@v8
+        with:
+          path: src-cpp-definition-shards
+          pattern: src-cpp-definition-scan-shard-*
+      - name: Unpack every shard's scan and join the unit scans they kept
+        run: |
+          for archive in src-cpp-definition-shards/*/shard.tar.zst
+          do
+            tar --zstd -xf "$archive"
+            rm "$archive"
+          done
+          ls -l scan-*.json
+          find cpp-definition-cache/units -name '*.json' | wc -l
+          find cpp-definition-cache/parts -name '*.json' | wc -l
+      - name: Keep the unit scans for later runs
+        uses: actions/cache/save@v6
+        with:
+          key: cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cpp-definition-cache
+      - name: Assert every src definition is reached from main or the C interface
+        run: >-
+          assert-cpp-definition-is-used
+          --verbose
+          --roots-declared-in src/simulator/vpi_user.h
+          --roots-declared-in src/simulator/sv_vpi_user.h
+          --roots-declared-in src/simulator/svdpi.h
+          --roots-declared-in src/simulator/svdpi_sv31a.h
+          --roots-declared-in src/simulator/vpi_compatibility_routines.h
+          src
+          --merge scan-*.json
+  assert-cpp-definition-is-used-in-src-scan:
+    name: assert-cpp-definition-is-used-in-src-scan-shard-${{ matrix.shard }}
+    needs: lint-tests-with-clang-tidy
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -380,8 +439,9 @@ jobs:
           path: cpp-definition-cache
           restore-keys: |
             cpp-definition-cache-
-      - id: scan
-        name: Assert every src definition is reached from main or the C interface
+      - name: >-
+          Scan the shard's units (shard ${{ matrix.shard }}/${{
+          strategy.job-total }})
         run: >-
           assert-cpp-definition-is-used
           --verbose
@@ -392,19 +452,43 @@ jobs:
           --roots-declared-in src/simulator/svdpi.h
           --roots-declared-in src/simulator/svdpi_sv31a.h
           --roots-declared-in src/simulator/vpi_compatibility_routines.h
+          --shard ${{ matrix.shard }}/${{ strategy.job-total }}
           --cache cpp-definition-cache
+          --save scan-${{ matrix.shard }}.json
           src
-      - if: ${{ !cancelled() && steps.scan.outcome != 'skipped' }}
-        name: Count the unit scans the run kept
-        run: |
-          find cpp-definition-cache/units -name '*.json' | wc -l
-          find cpp-definition-cache/parts -name '*.json' | wc -l
-      - if: ${{ !cancelled() && steps.scan.outcome != 'skipped' }}
-        name: Keep the unit scans for later runs
-        uses: actions/cache/save@v6
+      - name: Pack the shard's scan
+        run: >-
+          tar -I 'zstd -T0' -cf shard.tar.zst
+          scan-${{ matrix.shard }}.json cpp-definition-cache
+      - name: Upload the shard's scan
+        uses: actions/upload-artifact@v7
         with:
-          key: cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
-          path: cpp-definition-cache
+          compression-level: 0
+          if-no-files-found: error
+          name: src-cpp-definition-scan-shard-${{ matrix.shard }}
+          path: shard.tar.zst
+          retention-days: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - '01'
+          - '02'
+          - '03'
+          - '04'
+          - '05'
+          - '06'
+          - '07'
+          - '08'
+          - '09'
+          - '10'
+          - '11'
+          - '12'
+          - '13'
+          - '14'
+          - '15'
+          - '16'
+          - '17'
   assert-every-dataclass-field-is-read:
     runs-on: ubuntu-latest
     steps:
@@ -2202,6 +2286,12 @@ jobs:
           jscpd --pattern "**/*.py" --threshold 0
           --reporters console lib/python/ test/scripts/ test/lib/python/
   determine-testing-tier-of-source-code:
+    name: determine-testing-tier-of-source-code-shard-${{ matrix.shard }}
+    needs:
+      - run-integration-tests-for-coverage
+      - run-supplemental-e2e-tests-for-coverage
+      - run-sv-tests-for-coverage
+      - run-unit-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -2228,15 +2318,23 @@ jobs:
           cat "$RUNNER_TEMP/query"
           clang-query-${{ steps.llvm.outputs.major }} --version \
             | tee "$RUNNER_TEMP/clang-query-version"
-      - name: List the source files
+      - name: List the shard's source files
         run: |
-          jq --arg src "$GITHUB_WORKSPACE/src/" \
-            '[.[] | select((.file | startswith($src))
-                           and (.file | endswith(".cpp")))]' \
+          jq -r --arg src "$GITHUB_WORKSPACE/src/" \
+            '.[] | .file | select(startswith($src) and endswith(".cpp"))' \
+            build/compile_commands.json \
+            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
+              "$SHARD_SLICE" > "$RUNNER_TEMP/shard-files"
+          jq --rawfile files "$RUNNER_TEMP/shard-files" '
+              ($files | split("\n") | map(select(. != ""))
+                | map({key: ., value: true}) | from_entries) as $chosen
+              | [.[] | select($chosen[.file])]' \
             build/compile_commands.json > "$RUNNER_TEMP/units.json"
-          jq length "$RUNNER_TEMP/units.json"
-          if [ "$(jq length "$RUNNER_TEMP/units.json")" -eq 0 ]; then
-            echo "::error::src holds no source file"
+          count=$(jq length "$RUNNER_TEMP/units.json")
+          echo "${count}"
+          if [ "${count}" -eq 0 ]; then
+            echo "::error::shard ${{ matrix.shard }} holds no source file" \
+              "of src to query"
             exit 1
           fi
       - id: entries
@@ -2244,11 +2342,13 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           key: >-
-            unit-results-tier-${{
+            unit-results-tier-shard-${{ matrix.shard }}-${{
             hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
             github.sha }}
           path: .unit-results
           restore-keys: |
+            unit-results-tier-shard-${{ matrix.shard }}-${{
+              hashFiles('.github/actions/select-changed-units/action.yml') }}-
             unit-results-tier-${{
               hashFiles('.github/actions/select-changed-units/action.yml') }}-
       - name: Select the source files whose bodies are not kept
@@ -2285,12 +2385,34 @@ jobs:
         with:
           key: ${{ steps.entries.outputs.cache-primary-key }}
           path: .unit-results
-      - name: Upload the bodies
+      - name: Upload the shard's bodies
         uses: actions/upload-artifact@v7
         with:
-          name: bodies-reaching-outside
+          if-no-files-found: error
+          name: bodies-reaching-outside-shard-${{ matrix.shard }}
           path: bodies/
           retention-days: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - '00'
+          - '01'
+          - '02'
+          - '03'
+          - '04'
+          - '05'
+          - '06'
+          - '07'
+          - '08'
+          - '09'
+          - '10'
+          - '11'
+          - '12'
+          - '13'
+          - '14'
+          - '15'
+          - '16'
   determine-which-python-tier-checks-to-run:
     outputs:
       integration-tests-in-assert-coverage-of-each-tier: ${{ steps.find.outputs.integration-tests-in-assert-coverage-of-each-tier }}
