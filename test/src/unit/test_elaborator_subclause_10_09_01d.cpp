@@ -106,8 +106,8 @@ constexpr const char* kTargetsNamedThroughSuperOrThis[] = {
     "module t;\n  class B;\n    int q [2];\n  endclass\n"
     "  class D extends B;\n    int q [3];\n    function void f();\n"
     "      super.q = '{ITEMS};\n    endfunction\n  endclass\nendmodule\n",
-    "module t;\n  class D;\n    int q [2];\n    function void f();\n"
-    "      this.q = '{ITEMS};\n    endfunction\n  endclass\nendmodule\n",
+    ("module t;\n  class D;\n    int q [2];\n    function void f();\n"
+     "      this.q = '{ITEMS};\n    endfunction\n  endclass\nendmodule\n"),
 };
 
 TEST(ArrayPatternCounts, SuperNamesTheBaseClasssPropertyAndThisTheOwn) {
