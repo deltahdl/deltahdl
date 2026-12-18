@@ -255,3 +255,35 @@ TEST(FixedArrayOfVariableSizeArraysSim,
           f),
       "7 2 0\n5 6 0\n6 2 26\n3 1 0\n3 2 2\n5 1 3\n1234\n345\n");
 }
+
+TEST(FixedArrayOfVariableSizeArraysSim,
+     AnUnknownIndexIntoAFixedArrayOfQueuesReadsEmptyAndWritesNothing) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int x [2][3][$];\n"
+                       "  int y [2][3][$];\n"
+                       "  int t3 [2][2][2][$];\n"
+                       "  int fa [2][$];\n"
+                       "  integer i;\n"
+                       "  initial begin\n"
+                       "    x[0][1].push_back(4);\n"
+                       "    y[0][1].push_back(9);\n"
+                       "    y[1][2].push_back(8);\n"
+                       "    t3[1][1][0].push_back(6);\n"
+                       "    fa[0].push_back(7);\n"
+                       "    i = 'x;\n"
+                       "    y[i] = x[0];\n"
+                       "    y[1] = x[i];\n"
+                       "    t3[i][0] = t3[1][1];\n"
+                       "    y[i] = '{'{1}, '{2}, '{3}};\n"
+                       "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", "
+                       "fa[i].size(), fa[0].size(),\n"
+                       "             y[0][1].size(), y[0][1][0], "
+                       "y[1][2].size(),\n"
+                       "             t3[0][0][0].size(), t3[1][1][0][0]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 1 1 9 0 0 6\n");
+  EXPECT_FALSE(f.has_errors);
+}
