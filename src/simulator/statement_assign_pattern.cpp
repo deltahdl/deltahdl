@@ -861,24 +861,29 @@ static bool CollectElementQueueItem(const Expr* expr, SimContext& ctx,
   return true;
 }
 
+static bool CollectTypedPatternOrQueue(const Expr* expr, SimContext& ctx,
+                                       Arena& arena,
+                                       std::vector<Logic4Vec>& out) {
+  if (const Expr* pattern = UnpackedArrayTypedPattern(expr, ctx)) {
+    for (auto* item : pattern->elements)
+      out.push_back(EvalExpr(item, ctx, arena));
+    return true;
+  }
+  if (expr->kind != ExprKind::kIdentifier &&
+      expr->kind != ExprKind::kMemberAccess)
+    return false;
+  auto* q = FindQueueOfBase(expr, ctx, arena);
+  if (q == nullptr) return false;
+  out.insert(out.end(), q->elements.begin(), q->elements.end());
+  return true;
+}
+
 static void CollectQueueItem(const Expr* expr, SimContext& ctx, Arena& arena,
                              std::vector<Logic4Vec>& out) {
   if (CollectFromQueueSlice(expr, ctx, arena, out)) return;
   if (CollectElementQueueItem(expr, ctx, arena, out)) return;
   if (CollectFromQueueElem(expr, ctx, arena, out)) return;
-  if (const Expr* pattern = UnpackedArrayTypedPattern(expr, ctx)) {
-    for (auto* item : pattern->elements)
-      out.push_back(EvalExpr(item, ctx, arena));
-    return;
-  }
-  if (expr->kind == ExprKind::kIdentifier ||
-      expr->kind == ExprKind::kMemberAccess) {
-    auto* q = FindQueueOfBase(expr, ctx, arena);
-    if (q) {
-      out.insert(out.end(), q->elements.begin(), q->elements.end());
-      return;
-    }
-  }
+  if (CollectTypedPatternOrQueue(expr, ctx, arena, out)) return;
   if (CollectMemberArrayLeaves(expr, ctx, arena, out)) return;
   if (CollectNamedFixedArray(expr, ctx, arena, out)) return;
   if (CollectSubarrayLeaves(expr, ctx, arena, out)) return;

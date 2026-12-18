@@ -380,6 +380,35 @@ AssignedType Elaborator::BodyTypeParamDefault(ModuleItem* item,
                           {typedefs_, td_array_dims_, class_names_})};
 }
 
+void Elaborator::ElaborateTypeParamBody(ModuleItem* item,
+                                        const AssignedType& default_type,
+                                        RtlirParamDecl& pd, RtlirModule* mod) {
+  ResolveBodyTypeParam(item, default_type, pd, mod);
+  pd.bound_type = TypeBoundTo(pd);
+  if (!pd.gen_block_prefix.empty()) {
+    const ScopeMap kTypeScope = BuildParamScope(mod);
+    RecordPlaceTypeFacts(place_type_facts_[mod], pd.name, pd.gen_block_prefix,
+                         {.typedefs = typedefs_,
+                          .aggregates = aggregate_typedef_names_,
+                          .arena = arena_},
+                         &kTypeScope);
+  }
+  DeclareTypeParamEnums(item->typedef_type, pd, pd.from_override, mod);
+}
+
+void Elaborator::ElaborateValueParamBody(ModuleItem* item, RtlirParamDecl& pd,
+                                         RtlirModule* mod,
+                                         const ScopeMap& scope) {
+  PopulateValueParamInfo(pd, item, real_param_names_, typedefs_, scope);
+  RecordTypeParamActual(pd, mod->params, typedefs_, arena_);
+  RecordParamDeclRange(pd, item->data_type, scope);
+  const TypeShapeTables kTables{typedefs_, td_array_dims_, class_names_};
+  ApplyBodyParamAssignment(pd, item, arena_, {kTables, scope, unit_}, diag_);
+  ValidateArrayInitPattern(item, mod);
+  CheckOverridePattern(pd, scope, {typedefs_, td_array_dims_},
+                       {aggregate_typedef_names_, diag_});
+}
+
 void Elaborator::ElaborateParamDecl(ModuleItem* item, RtlirModule* mod) {
   std::vector<Expr*> taken_dims =
       TypeRefUnpackedDims(item->data_type.type_ref_expr, mod);
@@ -401,32 +430,13 @@ void Elaborator::ElaborateParamDecl(ModuleItem* item, RtlirModule* mod) {
   pd.default_value = item->init_expr;
   if (!item->unpacked_dims.empty()) pd.unpacked_dims = &item->unpacked_dims;
   if (kIsType) {
-    ResolveBodyTypeParam(item, kDefaultType, pd, mod);
-    pd.bound_type = TypeBoundTo(pd);
-    if (!pd.gen_block_prefix.empty()) {
-      const ScopeMap kTypeScope = BuildParamScope(mod);
-      RecordPlaceTypeFacts(place_type_facts_[mod], pd.name, pd.gen_block_prefix,
-                           {.typedefs = typedefs_,
-                            .aggregates = aggregate_typedef_names_,
-                            .arena = arena_},
-                           &kTypeScope);
-    }
-    DeclareTypeParamEnums(item->typedef_type, pd, pd.from_override, mod);
+    ElaborateTypeParamBody(item, kDefaultType, pd, mod);
   } else {
     EmitDeclarationEnumMembers(item, true, mod);
   }
   const ScopeMap kScope = BuildParamScope(mod);
   FoldParamUnpackedBounds(pd, kScope);
-  if (!kIsType) {
-    PopulateValueParamInfo(pd, item, real_param_names_, typedefs_, kScope);
-    RecordTypeParamActual(pd, mod->params, typedefs_, arena_);
-    RecordParamDeclRange(pd, item->data_type, kScope);
-    const TypeShapeTables kTables{typedefs_, td_array_dims_, class_names_};
-    ApplyBodyParamAssignment(pd, item, arena_, {kTables, kScope, unit_}, diag_);
-    ValidateArrayInitPattern(item, mod);
-    CheckOverridePattern(pd, kScope, {typedefs_, td_array_dims_},
-                         {aggregate_typedef_names_, diag_});
-  }
+  if (!kIsType) ElaborateValueParamBody(item, pd, mod, kScope);
 
   const bool kFoldsDefault = item->init_expr != nullptr && !pd.from_override;
   if (kFoldsDefault && item->init_expr->kind == ExprKind::kIdentifier &&

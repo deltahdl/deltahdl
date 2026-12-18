@@ -129,6 +129,7 @@ std::vector<ForeachDim> ClassArrayForeachDims(const Stmt* stmt,
 std::vector<ForeachDim> StructMemberForeachDims(const Stmt* stmt,
                                                 const StructFieldInfo& member) {
   std::vector<ForeachDim> all;
+  all.reserve(member.elem_dims.size() + member.packed_dims.size());
   for (const PackedRange& dim : member.elem_dims)
     all.push_back(DimOfRange({}, dim));
   for (const PackedRange& dim : member.packed_dims)

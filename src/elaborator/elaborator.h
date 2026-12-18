@@ -223,6 +223,11 @@ class Elaborator : public ElaboratorClassRules {
   void CheckPropertyOperandInstances(const ModuleItem* item);
   void ElaborateAssertPropertyItem(ModuleItem* item, RtlirModule* mod);
   void ElaborateParamDecl(ModuleItem* item, RtlirModule* mod);
+  void ElaborateTypeParamBody(ModuleItem* item,
+                              const AssignedType& default_type,
+                              RtlirParamDecl& pd, RtlirModule* mod);
+  void ElaborateValueParamBody(ModuleItem* item, RtlirParamDecl& pd,
+                               RtlirModule* mod, const ScopeMap& scope);
   void ResolveBodyTypeParam(const ModuleItem* item,
                             const AssignedType& default_type,
                             RtlirParamDecl& pd, RtlirModule* mod);

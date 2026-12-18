@@ -259,18 +259,23 @@ static void DescribeElement(const Expr* arg0, SimContext& ctx, Arena& arena,
   }
 }
 
+static void FindNamedQueryArrays(const Expr* arg0, SimContext& ctx,
+                                 Arena& arena, QueryArgInfo& info) {
+  std::string name = ArrayArgPath(arg0, ctx, arena);
+  if (name.empty()) return;
+  info.assoc = ctx.FindAssocArray(name);
+  info.queue = ctx.FindQueue(name);
+  info.arr = ctx.FindArrayInfo(name);
+  if (info.arr != nullptr && info.arr->elements_are_queues) {
+    info.element_queue =
+        ctx.FindQueue(name + "[" + std::to_string(info.arr->lo) + "]");
+  }
+}
+
 static QueryArgInfo ClassifyQueryArg(const Expr* arg0, SimContext& ctx,
                                      Arena& arena, ArrayInfo& class_array) {
   QueryArgInfo info;
-  if (std::string name = ArrayArgPath(arg0, ctx, arena); !name.empty()) {
-    info.assoc = ctx.FindAssocArray(name);
-    info.queue = ctx.FindQueue(name);
-    info.arr = ctx.FindArrayInfo(name);
-    if (info.arr != nullptr && info.arr->elements_are_queues) {
-      info.element_queue =
-          ctx.FindQueue(name + "[" + std::to_string(info.arr->lo) + "]");
-    }
-  }
+  FindNamedQueryArrays(arg0, ctx, arena, info);
   bool found =
       info.assoc != nullptr || info.queue != nullptr || info.arr != nullptr;
   if (!found && arg0 != nullptr)
