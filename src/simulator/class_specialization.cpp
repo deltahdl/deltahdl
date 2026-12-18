@@ -892,7 +892,8 @@ static ClassTypeInfo* FirstScopeClass(std::string_view name,
 
 ClassTypeInfo* NestedClassAlongScopes(const DataType& type, SimContext& ctx,
                                       Arena& arena, std::string_view package) {
-  if (type.specialized_scopes.empty()) return nullptr;
+  if (type.specialized_scopes.empty() && type.outer_scope_names.empty())
+    return nullptr;
   return ClassAlongScopes(type, ctx, arena, package);
 }
 
@@ -917,6 +918,7 @@ ClassTypeInfo* ClassAlongScopes(const DataType& type, SimContext& ctx,
     return nullptr;
   std::vector<std::string_view> chain(type.outer_scope_names);
   chain.push_back(type.scope_name);
+  if (chain.front() == "$unit") chain.erase(chain.begin());
   ClassTypeInfo* cls = nullptr;
   std::string prefix;
   std::string_view scope;
