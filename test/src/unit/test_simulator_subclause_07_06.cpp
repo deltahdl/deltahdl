@@ -959,4 +959,28 @@ TEST(ArrayAssignmentSim, AQueueOfAnotherSizeLeavesAStructureMemberArray) {
   }
 }
 
+TEST(ArrayAssignmentSimulation, QueueElementOfAnotherSizeLeavesTheFixedArray) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  int qq [$][$];\n"
+                 "  int a2 [$] = '{1, 2};\n"
+                 "  int a3 [$] = '{4, 5, 6};\n"
+                 "  int dst [3] = '{7, 8, 9};\n"
+                 "  initial begin\n"
+                 "    qq.push_back(a2);\n"
+                 "    qq.push_back(a3);\n"
+                 "    dst = qq[0];\n"
+                 "    $display(\"%0d %0d %0d\", dst[0], dst[1], dst[2]);\n"
+                 "    dst = qq[1];\n"
+                 "    $display(\"%0d %0d %0d\", dst[0], dst[1], dst[2]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "7 8 9\n4 5 6\n");
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "array size mismatch in assignment to fixed-size array", 9, "7.6"));
+}
+
 }  // namespace
