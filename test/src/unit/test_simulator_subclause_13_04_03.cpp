@@ -54,6 +54,25 @@ TEST(ConstantFunctionSim, AUnitFunctionCallFoldsInEveryConstantPlace) {
   EXPECT_EQ(out, "14 7 21 7 7 3\nQ=28\nif\ncase\nfor 0\nfor 1\n");
 }
 
+TEST(ConstantFunctionSim, APackageFunctionCallSizesACompilationUnitArray) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "package pk;\n"
+      "  function automatic int pf(int n); return n + 1; endfunction\n"
+      "endpackage\n"
+      "int cu [pk::pf(2)];\n"
+      "int cr [pk::pf(0):pk::pf(2)];\n"
+      "module m;\n"
+      "  initial begin\n"
+      "    cu[2] = 9; cu[3] = 5; cr[3] = 4; cr[0] = 6;\n"
+      "    $display(\"%0d %0d %0d %0d\", cu[2], cu[3], cr[3], cr[0]);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.has_errors);
+  EXPECT_EQ(out, "9 0 4 0\n");
+}
+
 TEST(ConstantFunctionSim, AParameterPortDefaultCallsALocalOrPackageFunction) {
   SimFixture f;
   std::string out = RunCapture(
