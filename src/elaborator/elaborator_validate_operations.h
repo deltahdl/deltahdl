@@ -30,6 +30,7 @@ namespace delta {
 
 class BodyDeclScopes;
 struct CallTarget;
+struct ClassDecl;
 struct PatternBodyPlace;
 struct PatternBodyRules;
 class Arena;
@@ -41,6 +42,14 @@ struct ConcatBlockDecl {
   std::string_view name;
   const std::vector<Expr*>* dims = nullptr;
   std::string_view type_name;
+  const Expr* type_ref = nullptr;
+  const DataType* type = nullptr;
+  std::size_t selects = 0;
+};
+
+struct ConcatBlockShape {
+  std::vector<Expr*> dims;
+  std::string_view element;
 };
 
 class ElaboratorOperationRules : public ElaboratorData {
@@ -240,13 +249,22 @@ class ElaboratorOperationRules : public ElaboratorData {
   std::optional<size_t> QueueOfArraysItemArg(const Expr* call) const;
   bool QueueOfArraysDims(const std::vector<Expr*>& dims,
                          std::string_view elem_type) const;
-  bool DeclaresQueueOfArrays(const std::vector<Expr*>& dims,
-                             std::string_view type_name) const;
   bool NamesQueueOfArrays(const Expr* receiver) const;
+  std::optional<ConcatBlockDecl> ReceiverDecl(const Expr* receiver) const;
+  static constexpr std::size_t kMaxTypeRefHops = 16;
+  std::optional<ConcatBlockDecl> TypeReferenced(const ConcatBlockDecl& decl,
+                                                std::size_t hops) const;
+  ConcatBlockShape ShapeOfDecl(const ConcatBlockDecl& decl,
+                               std::size_t hops) const;
   std::optional<ConcatBlockDecl> NamedQueueDecl(std::string_view name) const;
   std::optional<ConcatBlockDecl> MemberQueueDecl(const Expr* access) const;
-  std::optional<ConcatBlockDecl> StructMemberDecl(
-      std::string_view root, std::string_view member) const;
+  ConcatBlockDecl StructMemberDecl(const StructMember& member) const;
+  std::optional<ConcatBlockDecl> MemberDeclOf(const ConcatBlockDecl& holder,
+                                              std::string_view member,
+                                              std::size_t hops) const;
+  const ClassDecl* DeclaredClass(const DataType& type) const;
+  std::optional<ConcatBlockDecl> GenerateBlockDecl(const Expr* access) const;
+  const ClassDecl* ClassNamedBy(const Expr* prefix) const;
   std::optional<ConcatBlockDecl> ClassPropertyDecl(std::string_view cls_name,
                                                    std::string_view name) const;
   const ModuleDecl* InstanceScopeOf(const Expr* access,

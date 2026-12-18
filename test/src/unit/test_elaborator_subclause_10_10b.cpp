@@ -1,5 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <string>
+
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
@@ -139,6 +142,366 @@ TEST(UnpackedArrayConcatElaboration,
   ExpectErrorsOn(diags, "unsized constant is not allowed in a concatenation",
                  {27, 28, 29, 30, 31, 32, 33, 34, 35, 36}, "11.4.12");
   ExpectNoErrorOn(diags, {37, 38});
+}
+
+TEST(UnpackedArrayConcatElaboration,
+     AQueueOfArraysInASelectedGenerateBlockAdmitsUnsizedItems) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m;\n"
+      "  parameter P = 1;\n"
+      "  int n;\n"
+      "  var type(n + n) c2 [$][2];\n"
+      "  if (P == 0) begin : g\n"
+      "    int gq [$];\n"
+      "  end else begin : g\n"
+      "    int gq [$][2];\n"
+      "  end\n"
+      "  case (P)\n"
+      "    0: begin : c\n"
+      "      int cq [$];\n"
+      "    end\n"
+      "    default: begin : c\n"
+      "      int cq [$][2];\n"
+      "    end\n"
+      "  endcase\n"
+      "  for (genvar i = 0; i < 2; i++) begin : gl\n"
+      "    int lq [$][2];\n"
+      "    if (1) begin : inner\n"
+      "      int iq [$][2];\n"
+      "    end\n"
+      "  end\n"
+      "  if (1) begin : outer\n"
+      "    if (1) begin : nested\n"
+      "      int nq [$][2];\n"
+      "    end\n"
+      "  end\n"
+      "  initial begin\n"
+      "    g.gq.push_back({1, 2});\n"
+      "    c.cq.push_back({1, 2});\n"
+      "    gl[0].lq.push_back({1, 2});\n"
+      "    gl[P].lq.push_front({1, 2});\n"
+      "    gl[1'b1].lq.insert(0, {1, 2});\n"
+      "    gl[1].inner.iq.push_back({1, 2});\n"
+      "    outer.nested.nq.push_back({1, 2});\n"
+      "    m.g.gq.push_back({1, 2});\n"
+      "    c2.push_back({1, 2});\n"
+      "  end\n"
+      "endmodule\n" f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors) << ErrorsOf(f.diag.Diagnostics());
+}
+
+TEST(UnpackedArrayConcatElaboration,
+     AQueueOfArraysInAnotherInstancesGenerateBlockAdmitsUnsizedItems) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module v;\n"
+      "  if (1) begin : vg\n"
+      "    int vgq [$][2];\n"
+      "  end\n"
+      "endmodule\n"
+      "module m;\n"
+      "  v vi();\n"
+      "  v va [2] ();\n"
+      "  if (1) begin : outer\n"
+      "    v ov();\n"
+      "  end\n"
+      "  initial begin\n"
+      "    vi.vg.vgq.push_back({1, 2});\n"
+      "    va[1].vg.vgq.push_back({1, 2});\n"
+      "    outer.ov.vg.vgq.push_back({1, 2});\n"
+      "  end\n"
+      "endmodule\n" f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors) << ErrorsOf(f.diag.Diagnostics());
+}
+
+TEST(UnpackedArrayConcatElaboration,
+     AStaticQueueOfArraysNamedThroughAClassChainAdmitsUnsizedItems) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "package p;\n"
+      "  class C;\n"
+      "    static int sq [$][2];\n"
+      "    class N;\n"
+      "      static int nq [$][2];\n"
+      "    endclass\n"
+      "  endclass\n"
+      "endpackage\n"
+      "class O;\n"
+      "  class N;\n"
+      "    static int sq [$][2];\n"
+      "  endclass\n"
+      "endclass\n"
+      "module m;\n"
+      "  class MO;\n"
+      "    class MN;\n"
+      "      static int mq [$][2];\n"
+      "    endclass\n"
+      "  endclass\n"
+      "  initial begin\n"
+      "    p::C::sq.push_back({1, 2});\n"
+      "    p::C::N::nq.push_back({1, 2});\n"
+      "    O::N::sq.push_back({1, 2});\n"
+      "    MO::MN::mq.push_back({1, 2});\n"
+      "  end\n"
+      "endmodule\n" f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors) << ErrorsOf(f.diag.Diagnostics());
+}
+
+TEST(UnpackedArrayConcatElaboration,
+     AQueueOfArraysHeldByAHandleOfAnyTypeAdmitsUnsizedItems) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "package p;\n"
+      "  class C;\n"
+      "    int cq [$][2];\n"
+      "  endclass\n"
+      "endpackage\n"
+      "class O;\n"
+      "  class N;\n"
+      "    int nq [$][2];\n"
+      "  endclass\n"
+      "endclass\n"
+      "class D;\n"
+      "  int dq [$][2];\n"
+      "endclass\n"
+      "typedef D dh_t;\n"
+      "module m #(parameter type HT = D);\n"
+      "  class MO;\n"
+      "    class MN;\n"
+      "      int mq [$][2];\n"
+      "    endclass\n"
+      "  endclass\n"
+      "  parameter type BT = D;\n"
+      "  dh_t h2;\n"
+      "  HT h3;\n"
+      "  BT h5;\n"
+      "  p::C pc;\n"
+      "  O::N on;\n"
+      "  MO::MN mn;\n"
+      "  D h1;\n"
+      "  var type(h1) h4;\n"
+      "  initial begin\n"
+      "    D bh;\n"
+      "    bh.dq.push_back({1, 2});\n"
+      "    h2.dq.push_back({1, 2});\n"
+      "    h3.dq.push_back({1, 2});\n"
+      "    h5.dq.push_back({1, 2});\n"
+      "    pc.cq.push_back({1, 2});\n"
+      "    on.nq.push_back({1, 2});\n"
+      "    mn.mq.push_back({1, 2});\n"
+      "    h4.dq.push_back({1, 2});\n"
+      "  end\n"
+      "endmodule\n" f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors) << ErrorsOf(f.diag.Diagnostics());
+}
+
+TEST(UnpackedArrayConcatElaboration,
+     AQueueOfArraysReachedThroughNestedMembersAdmitsUnsizedItems) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "class D;\n"
+      "  int dq [$][2];\n"
+      "endclass\n"
+      "module m;\n"
+      "  typedef struct { int k; int tq [$][2]; } in_t;\n"
+      "  typedef struct {\n"
+      "    in_t t;\n"
+      "    D h;\n"
+      "    struct { int k; int iq [$][2]; } u;\n"
+      "  } out_t;\n"
+      "  out_t s;\n"
+      "  out_t sa [2];\n"
+      "  var type(s) s2;\n"
+      "  struct { int k; struct { int k; int jq [$][2]; } v; } w;\n"
+      "  var type(w) w2;\n"
+      "  initial begin\n"
+      "    s.t.tq.push_back({1, 2});\n"
+      "    s.h.dq.push_back({1, 2});\n"
+      "    s.u.iq.push_back({1, 2});\n"
+      "    sa[1].t.tq.push_front({1, 2});\n"
+      "    s2.t.tq.push_back({1, 2});\n"
+      "    w.v.jq.push_back({1, 2});\n"
+      "    w2.v.jq.push_back({1, 2});\n"
+      "  end\n"
+      "endmodule\n" f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors) << ErrorsOf(f.diag.Diagnostics());
+}
+
+TEST(UnpackedArrayConcatElaboration,
+     AQueueOfArraysTypedByAReferenceOrSelectAdmitsUnsizedItems) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "package p;\n"
+      "  typedef int qa_t [$][2];\n"
+      "endpackage\n"
+      "module m;\n"
+      "  typedef int row_t [2];\n"
+      "  int oq [$][2];\n"
+      "  var type(oq) q2;\n"
+      "  var type(oq) q3 [2];\n"
+      "  var type(q2) q4;\n"
+      "  row_t rows [3];\n"
+      "  var type(rows[0]) q6 [$];\n"
+      "  int qq [3][$][2];\n"
+      "  int qqq [$][$][2];\n"
+      "  p::qa_t pq2;\n"
+      "  initial begin\n"
+      "    q2.push_back({1, 2});\n"
+      "    q3[0].push_back({1, 2});\n"
+      "    q4.push_back({1, 2});\n"
+      "    q6.push_back({1, 2});\n"
+      "    qq[1].push_back({1, 2});\n"
+      "    qqq[0].push_back({1, 2});\n"
+      "    pq2.push_back({1, 2});\n"
+      "  end\n"
+      "endmodule\n" f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors) << ErrorsOf(f.diag.Diagnostics());
+}
+
+TEST(UnpackedArrayConcatElaboration,
+     AQueueOfArraysTypedByATypeParameterAdmitsUnsizedItems) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "typedef int row_t [2];\n"
+      "typedef int qa_t [$][2];\n"
+      "typedef row_t qr_t [$];\n"
+      "module tp #(parameter type QT = qa_t, parameter type ET = row_t);\n"
+      "  QT q;\n"
+      "  ET e [$];\n"
+      "  initial begin\n"
+      "    q.push_back({1, 2});\n"
+      "    e.push_back({1, 2});\n"
+      "  end\n"
+      "endmodule\n"
+      "module top;\n"
+      "  tp a();\n"
+      "  tp #(.QT(qr_t), .ET(row_t)) b();\n"
+      "endmodule\n" f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors) << ErrorsOf(f.diag.Diagnostics());
+}
+
+TEST(UnpackedArrayConcatElaboration,
+     AQueueOfNonArraysTypedByATypeParameterRejectsUnsizedItems) {
+  const std::string kSrc =
+      "typedef int iq_t [$];\n"
+      "module tp #(parameter type QT = iq_t, parameter type ET = int);\n"
+      "  QT q;\n"
+      "  ET e [$];\n"
+      "  initial begin\n"
+      "    q.push_back({5, 6});\n"
+      "    e.push_back({5, 6});\n"
+      "  end\n"
+      "endmodule\n"
+      "module top;\n"
+      "  tp a();\n"
+      "  tp #(.QT(iq_t), .ET(byte)) b();\n"
+      "endmodule\n";
+  ElabFixture f;
+  ElaborateSrc(kSrc, f);
+  const auto& diags = f.diag.Diagnostics();
+  for (uint32_t line : LinesHolding(kSrc, "{5, 6}")) {
+    EXPECT_TRUE(ReportedError(diags,
+                              "unsized constant is not allowed in a "
+                              "concatenation",
+                              line, "11.4.12"))
+        << line;
+  }
+}
+
+TEST(UnpackedArrayConcatElaboration,
+     AQueueOfNonArraysReachedThroughABlockChainOrTypeRejectsUnsizedItems) {
+  const std::string kSrc =
+      "package p;\n"
+      "  class C;\n"
+      "    static int sq [$];\n"
+      "    int cq [$];\n"
+      "    class N;\n"
+      "      static int nq [$];\n"
+      "    endclass\n"
+      "  endclass\n"
+      "  typedef int q_t [$];\n"
+      "endpackage\n"
+      "class O;\n"
+      "  class N;\n"
+      "    static int sq [$];\n"
+      "  endclass\n"
+      "endclass\n"
+      "class D;\n"
+      "  int dq [$];\n"
+      "endclass\n"
+      "typedef D dh_t;\n"
+      "module v;\n"
+      "  if (1) begin : vg\n"
+      "    int vgq [$];\n"
+      "  end\n"
+      "endmodule\n"
+      "module m;\n"
+      "  parameter P = 0;\n"
+      "  int k;\n"
+      "  if (P == 0) begin : g\n"
+      "    int gq [$];\n"
+      "  end else begin : g\n"
+      "    int gq [$][2];\n"
+      "  end\n"
+      "  for (genvar i = 0; i < 2; i++) begin : gl\n"
+      "    int lq [$];\n"
+      "    if (1) begin : inner\n"
+      "      int iq [$][2];\n"
+      "    end\n"
+      "  end\n"
+      "  typedef struct { int k; int tq [$]; } in_t;\n"
+      "  typedef struct { in_t t; D h; } out_t;\n"
+      "  out_t s;\n"
+      "  var type(s) s2;\n"
+      "  int oq [$];\n"
+      "  var type(oq) q2;\n"
+      "  int qq [3][$];\n"
+      "  dh_t h2;\n"
+      "  p::C pc;\n"
+      "  p::q_t pq2;\n"
+      "  v vi();\n"
+      "  initial begin\n"
+      "    D bh;\n"
+      "    g.gq.push_back({5, 6});\n"
+      "    gl[1].lq.push_back({5, 6});\n"
+      "    vi.vg.vgq.push_back({5, 6});\n"
+      "    s.t.tq.push_back({5, 6});\n"
+      "    s.h.dq.push_back({5, 6});\n"
+      "    s2.t.tq.push_back({5, 6});\n"
+      "    q2.push_back({5, 6});\n"
+      "    qq[0].push_back({5, 6});\n"
+      "    bh.dq.push_back({5, 6});\n"
+      "    h2.dq.push_back({5, 6});\n"
+      "    pc.cq.push_back({5, 6});\n"
+      "    pq2.push_back({5, 6});\n"
+      "    p::C::sq.push_back({5, 6});\n"
+      "    p::C::N::nq.push_back({5, 6});\n"
+      "    O::N::sq.push_back({5, 6});\n"
+      "    gl[k].lq.push_back({7, 8});\n"
+      "    gl[k].inner.iq.push_back({7, 8});\n"
+      "  end\n"
+      "endmodule\n";
+  ElabFixture f;
+  ElaborateSrc(kSrc, f);
+  const auto& diags = f.diag.Diagnostics();
+  for (uint32_t line : LinesHolding(kSrc, "{5, 6}")) {
+    EXPECT_TRUE(ReportedError(diags,
+                              "unsized constant is not allowed in a "
+                              "concatenation",
+                              line, "11.4.12"))
+        << line;
+  }
+  for (uint32_t line : LinesHolding(kSrc, "{7, 8}")) {
+    EXPECT_TRUE(ErrorOnLine(diags, line)) << line;
+  }
 }
 
 }  // namespace

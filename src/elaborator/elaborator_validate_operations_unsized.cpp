@@ -1,20 +1,31 @@
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
+#include <format>
 #include <optional>
+#include <string>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
+#include "common/arena.h"
 #include "common/diagnostic.h"
+#include "common/source_loc.h"
 #include "elaborator/attached_call_target.h"
+#include "elaborator/const_eval.h"
 #include "elaborator/design_name_lookup.h"
+#include "elaborator/elaborator_class_lookup.h"
 #include "elaborator/elaborator_data.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/elaborator_validate_operations.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/queue_dim.h"
+#include "elaborator/rtlir.h"
+#include "elaborator/struct_member_selects.h"
+#include "elaborator/type_ref_walks.h"
 #include "elaborator/type_site_lookup.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
@@ -151,17 +162,6 @@ bool ElaboratorOperationRules::QueueOfArraysDims(
                                 .class_names = class_names_};
   return elem_dim == nullptr || IsQueueDim(elem_dim) ||
          IsFixedSizeUnpackedDim(elem_dim, kTables);
-}
-
-bool ElaboratorOperationRules::DeclaresQueueOfArrays(
-    const std::vector<Expr*>& dims, std::string_view type_name) const {
-  if (!dims.empty()) return QueueOfArraysDims(dims, type_name);
-  auto whole = td_array_dims_.find(type_name);
-  if (whole == td_array_dims_.end()) return false;
-  auto base = typedefs_.find(type_name);
-  return QueueOfArraysDims(whole->second, base == typedefs_.end()
-                                              ? std::string_view{}
-                                              : base->second.type_name);
 }
 
 std::optional<size_t> ElaboratorOperationRules::QueueOfArraysItemArg(
@@ -363,13 +363,22 @@ size_t ElaboratorOperationRules::InstanceUnpackedDims(
   return decl == nullptr ? 0 : ScopeUnpackedDims(*decl, path.back());
 }
 
+static ConcatBlockDecl DeclOf(std::string_view name,
+                              const std::vector<Expr*>& dims,
+                              const DataType& type) {
+  return ConcatBlockDecl{.name = name,
+                         .dims = &dims,
+                         .type_name = type.type_name,
+                         .type_ref = type.written_type_ref,
+                         .type = &type,
+                         .selects = 0};
+}
+
 static std::optional<ConcatBlockDecl> VarDeclIn(
     const std::vector<ModuleItem*>& items, std::string_view name) {
   for (const ModuleItem* item : items) {
     if (item->kind == ModuleItemKind::kVarDecl && item->name == name)
-      return ConcatBlockDecl{.name = item->name,
-                             .dims = &item->unpacked_dims,
-                             .type_name = item->data_type.type_name};
+      return DeclOf(item->name, item->unpacked_dims, item->data_type);
   }
   return std::nullopt;
 }
@@ -379,9 +388,7 @@ static std::optional<ConcatBlockDecl> PortOrVarIn(const ModuleDecl& decl,
   if (auto var = VarDeclIn(decl.items, name)) return var;
   for (const PortDecl& port : decl.ports) {
     if (port.name == name)
-      return ConcatBlockDecl{.name = port.name,
-                             .dims = &port.unpacked_dims,
-                             .type_name = port.data_type.type_name};
+      return DeclOf(port.name, port.unpacked_dims, port.data_type);
   }
   return std::nullopt;
 }
@@ -415,37 +422,121 @@ static std::optional<ConcatBlockDecl> PropertyDeclIn(
   for (const auto* c = cls; c != nullptr; c = FindBaseClass(c, unit)) {
     for (const auto* m : c->members) {
       if (m->kind == ClassMemberKind::kProperty && m->name == name)
-        return ConcatBlockDecl{.name = m->name,
-                               .dims = &m->unpacked_dims,
-                               .type_name = m->data_type.type_name};
+        return DeclOf(m->name, m->unpacked_dims, m->data_type);
     }
   }
   return std::nullopt;
 }
 
-std::optional<ConcatBlockDecl> ElaboratorOperationRules::ClassPropertyDecl(
-    std::string_view cls_name, std::string_view name) const {
-  const TypeSite kScope{.items = &concat_scope_->items,
-                        .end = concat_scope_->items.size(),
-                        .kind = SiteKind::kModule,
-                        .outer = nullptr,
-                        .actuals = nullptr};
-  return PropertyDeclIn(ClassIn(*unit_, kScope, cls_name), name, unit_);
+static TypeSite ModuleSite(const ModuleDecl& decl) {
+  return TypeSite{.items = &decl.items,
+                  .end = decl.items.size(),
+                  .kind = SiteKind::kModule,
+                  .outer = nullptr,
+                  .actuals = nullptr};
 }
 
-std::optional<ConcatBlockDecl> ElaboratorOperationRules::StructMemberDecl(
-    std::string_view root, std::string_view member) const {
-  auto st = concat_target_types_.find(root);
-  if (st == concat_target_types_.end()) return std::nullopt;
-  const std::vector<StructMember>* members =
-      StructMembersOf(*st->second, typedefs_);
-  if (members == nullptr) return std::nullopt;
-  for (const StructMember& m : *members) {
-    if (m.name == member)
-      return ConcatBlockDecl{
-          .name = m.name, .dims = &m.unpacked_dims, .type_name = m.type_name};
+static std::vector<const ClassDecl*> ClassesDeclaredIn(const ModuleDecl& decl) {
+  std::vector<const ClassDecl*> classes;
+  for (const ModuleItem* item : decl.items) {
+    if (item->kind == ModuleItemKind::kClassDecl)
+      classes.push_back(item->class_decl);
   }
-  return std::nullopt;
+  return classes;
+}
+
+static const DataType* TypeParamType(const RtlirModule& mod,
+                                     std::string_view name) {
+  for (const RtlirParamDecl& param : mod.params) {
+    if (param.is_type_param && param.name == name) return param.resolved_type;
+  }
+  return nullptr;
+}
+
+static const ClassDecl* ClassOfSited(
+    const CompilationUnit& unit, const SitedType& named,
+    const std::vector<const ClassDecl*>& local) {
+  return named.type->scope_name.empty()
+             ? ClassIn(unit, named.site, named.type->type_name)
+             : ClassOfDeclaredType(*named.type, local, &unit);
+}
+
+std::optional<ConcatBlockDecl> ElaboratorOperationRules::ClassPropertyDecl(
+    std::string_view cls_name, std::string_view name) const {
+  return PropertyDeclIn(ClassIn(*unit_, ModuleSite(*concat_scope_), cls_name),
+                        name, unit_);
+}
+
+const ClassDecl* ElaboratorOperationRules::DeclaredClass(
+    const DataType& type) const {
+  const TypeSite kSite = ModuleSite(*concat_scope_);
+  const std::vector<const ClassDecl*> kLocal =
+      ClassesDeclaredIn(*concat_scope_);
+  const SitedType kNamed =
+      ThroughTypedefsAt(*unit_, {.type = &type, .site = kSite, .dims = 0});
+  if (const ClassDecl* cls = ClassOfSited(*unit_, kNamed, kLocal)) return cls;
+  const DataType* bound = TypeParamType(*type_ref_mod_, kNamed.type->type_name);
+  if (bound == nullptr) return nullptr;
+  return ClassOfSited(
+      *unit_,
+      ThroughTypedefsAt(*unit_, {.type = bound, .site = kSite, .dims = 0}),
+      kLocal);
+}
+
+static void AppendScopeNames(const Expr* e,
+                             std::vector<std::string_view>& out) {
+  if (e->kind == ExprKind::kMemberAccess) {
+    AppendScopeNames(e->lhs, out);
+    out.push_back(e->rhs->text);
+    return;
+  }
+  out.push_back(e->text);
+}
+
+const ClassDecl* ElaboratorOperationRules::ClassNamedBy(
+    const Expr* prefix) const {
+  std::vector<std::string_view> names;
+  AppendScopeNames(prefix->lhs, names);
+  DataType chain;
+  chain.kind = DataTypeKind::kNamed;
+  chain.type_name = prefix->rhs->text;
+  chain.scope_name = names.back();
+  names.pop_back();
+  chain.outer_scope_names = std::move(names);
+  return ClassOfDeclaredType(chain, ClassesDeclaredIn(*concat_scope_), unit_);
+}
+
+ConcatBlockDecl ElaboratorOperationRules::StructMemberDecl(
+    const StructMember& member) const {
+  const DataType* type = member.nested_type;
+  if (type == nullptr) {
+    DataType named;
+    named.kind = member.type_kind;
+    named.type_name = member.type_name;
+    named.scope_name = member.scope_name;
+    named.outer_scope_names = member.outer_scope_names;
+    type = arena_.Create<DataType>(std::move(named));
+  }
+  return ConcatBlockDecl{.name = member.name,
+                         .dims = &member.unpacked_dims,
+                         .type_name = member.type_name,
+                         .type_ref = nullptr,
+                         .type = type,
+                         .selects = 0};
+}
+
+std::optional<ConcatBlockDecl> ElaboratorOperationRules::MemberDeclOf(
+    const ConcatBlockDecl& holder, std::string_view member,
+    std::size_t hops) const {
+  if (std::optional<ConcatBlockDecl> referenced = TypeReferenced(holder, hops))
+    return MemberDeclOf(*referenced, member, hops + 1);
+  if (const std::vector<StructMember>* members =
+          StructMembersOf(*holder.type, typedefs_)) {
+    for (const StructMember& m : *members) {
+      if (m.name == member) return StructMemberDecl(m);
+    }
+  }
+  return PropertyDeclIn(DeclaredClass(*holder.type), member, unit_);
 }
 
 std::optional<ConcatBlockDecl> ElaboratorOperationRules::NamedQueueDecl(
@@ -460,40 +551,174 @@ std::optional<ConcatBlockDecl> ElaboratorOperationRules::NamedQueueDecl(
   return ImportedVar(unit_->cu_items, name, *unit_);
 }
 
+namespace {
+
+struct NameStep {
+  std::string_view name;
+  std::string instance_suffix;
+  std::string block_suffix;
+};
+
+bool AppendNameSteps(const Expr* e, const ScopeMap& constants,
+                     std::vector<NameStep>& steps) {
+  if (e->kind == ExprKind::kSelect) {
+    const std::optional<int64_t> kIndex = ConstEvalInt(e->index, constants);
+    if (!kIndex || !AppendNameSteps(e->base, constants, steps)) return false;
+    steps.back().instance_suffix += std::format("[{}]", *kIndex);
+    steps.back().block_suffix += std::format("_{}", *kIndex);
+    return true;
+  }
+  if (e->kind == ExprKind::kMemberAccess) {
+    if (!AppendNameSteps(e->lhs, constants, steps)) return false;
+    steps.push_back(
+        {.name = e->rhs->text, .instance_suffix = {}, .block_suffix = {}});
+    return true;
+  }
+  steps.push_back({.name = e->text, .instance_suffix = {}, .block_suffix = {}});
+  return true;
+}
+
+struct ElaboratedScope {
+  const RtlirModule* mod = nullptr;
+  std::string prefix;
+};
+
+ElaboratedScope EnterScope(const ElaboratedScope& scope, const NameStep& step) {
+  const std::string kInstance =
+      std::format("{}{}{}", scope.prefix, step.name, step.instance_suffix);
+  for (const RtlirModuleInst& child : scope.mod->children) {
+    if (child.inst_name == kInstance)
+      return {.mod = child.resolved, .prefix = {}};
+  }
+  return {.mod = scope.mod,
+          .prefix = std::format("{}{}{}_", scope.prefix, step.name,
+                                step.block_suffix)};
+}
+
+std::optional<ConcatBlockDecl> VarDeclAt(const std::vector<ModuleItem*>& items,
+                                         std::string_view name,
+                                         const SourceLoc& loc) {
+  for (const ModuleItem* item : items) {
+    if (item->kind == ModuleItemKind::kVarDecl && item->name == name &&
+        std::tie(item->loc.file_id, item->loc.line, item->loc.column) ==
+            std::tie(loc.file_id, loc.line, loc.column))
+      return DeclOf(item->name, item->unpacked_dims, item->data_type);
+    if (auto in_body = VarDeclAt(item->gen_body, name, loc)) return in_body;
+    if (item->gen_else != nullptr) {
+      if (auto in_else = VarDeclAt({item->gen_else}, name, loc)) return in_else;
+    }
+    for (const GenerateCaseItem& branch : item->gen_case_items) {
+      if (auto in_branch = VarDeclAt(branch.body, name, loc)) return in_branch;
+    }
+  }
+  return std::nullopt;
+}
+
+}  // namespace
+
+std::optional<ConcatBlockDecl> ElaboratorOperationRules::GenerateBlockDecl(
+    const Expr* access) const {
+  std::vector<NameStep> steps;
+  if (!AppendNameSteps(access->lhs, replicate_multiplier_scope_, steps))
+    return std::nullopt;
+  if (steps.front().name == concat_scope_->name) steps.erase(steps.begin());
+  ElaboratedScope scope{.mod = type_ref_mod_, .prefix = {}};
+  for (const NameStep& step : steps) scope = EnterScope(scope, step);
+  const std::string kName =
+      std::format("{}{}", scope.prefix, access->rhs->text);
+  for (const RtlirVariable& var : scope.mod->variables) {
+    if (var.name == kName)
+      return VarDeclAt(scope.mod->decl->items, access->rhs->text, var.loc);
+  }
+  return std::nullopt;
+}
+
 std::optional<ConcatBlockDecl> ElaboratorOperationRules::MemberQueueDecl(
     const Expr* access) const {
-  const Expr* root = access->lhs;
-  while (root->kind == ExprKind::kSelect) root = root->base;
-  if (root->kind == ExprKind::kIdentifier) {
-    const std::string_view kRoot = root->text;
-    const std::string_view kMember = access->rhs->text;
-    if (access->is_scope_resolution) {
-      if (auto in_package = PackageVar(*unit_, kRoot, kMember))
-        return in_package;
-      return ClassPropertyDecl(kRoot, kMember);
-    }
-    if (auto member = StructMemberDecl(kRoot, kMember)) return member;
-    auto cls = class_var_types_.find(kRoot);
-    if (cls != class_var_types_.end())
-      return ClassPropertyDecl(cls->second, kMember);
+  const std::string_view kMember = access->rhs->text;
+  if (access->is_scope_resolution) {
+    if (access->lhs->kind == ExprKind::kMemberAccess)
+      return PropertyDeclIn(ClassNamedBy(access->lhs), kMember, unit_);
+    if (auto in_package = PackageVar(*unit_, access->lhs->text, kMember))
+      return in_package;
+    return ClassPropertyDecl(access->lhs->text, kMember);
+  }
+  if (std::optional<ConcatBlockDecl> holder = ReceiverDecl(access->lhs)) {
+    if (auto member = MemberDeclOf(*holder, kMember, 0)) return member;
   }
   std::vector<std::string_view> path;
-  const ModuleDecl* decl = InstanceScopeOf(access, path);
-  if (decl == nullptr) return std::nullopt;
-  return PortOrVarIn(*decl, path.back());
+  if (const ModuleDecl* decl = InstanceScopeOf(access, path))
+    return PortOrVarIn(*decl, path.back());
+  return GenerateBlockDecl(access);
+}
+
+std::optional<ConcatBlockDecl> ElaboratorOperationRules::ReceiverDecl(
+    const Expr* receiver) const {
+  if (receiver->kind == ExprKind::kSelect) {
+    std::optional<ConcatBlockDecl> whole = ReceiverDecl(receiver->base);
+    if (whole) ++whole->selects;
+    return whole;
+  }
+  if (receiver->kind == ExprKind::kIdentifier) {
+    return receiver->scope_prefix == "$unit"
+               ? VarDeclIn(unit_->cu_items, receiver->text)
+               : NamedQueueDecl(receiver->text);
+  }
+  if (receiver->kind == ExprKind::kMemberAccess)
+    return MemberQueueDecl(receiver);
+  return std::nullopt;
+}
+
+std::optional<ConcatBlockDecl> ElaboratorOperationRules::TypeReferenced(
+    const ConcatBlockDecl& decl, std::size_t hops) const {
+  const Expr* operand = decl.type_ref == nullptr || hops == kMaxTypeRefHops
+                            ? nullptr
+                            : TypeRefOperand(decl.type_ref);
+  return operand == nullptr ? std::nullopt : ReceiverDecl(operand);
+}
+
+ConcatBlockShape ElaboratorOperationRules::ShapeOfDecl(
+    const ConcatBlockDecl& decl, std::size_t hops) const {
+  ConcatBlockShape shape{.dims = *decl.dims, .element = decl.type_name};
+  std::optional<ConcatBlockDecl> referenced = TypeReferenced(decl, hops);
+  if (referenced) {
+    const ConcatBlockShape kInner = ShapeOfDecl(*referenced, hops + 1);
+    shape.dims.insert(shape.dims.end(), kInner.dims.begin(), kInner.dims.end());
+    shape.element = kInner.element;
+  } else if (auto whole = td_array_dims_.find(NamedTypeKey(*decl.type));
+             whole != td_array_dims_.end()) {
+    shape.dims.insert(shape.dims.end(), whole->second.begin(),
+                      whole->second.end());
+    auto base = typedefs_.find(whole->first);
+    shape.element =
+        base == typedefs_.end() ? std::string_view{} : base->second.type_name;
+  } else if (const DataType* bound =
+                 hops == kMaxTypeRefHops
+                     ? nullptr
+                     : TypeParamType(*type_ref_mod_, decl.type_name)) {
+    static const std::vector<Expr*> kNoDims;
+    const ConcatBlockShape kBound =
+        ShapeOfDecl({.name = decl.name,
+                     .dims = &kNoDims,
+                     .type_name = bound->type_name,
+                     .type_ref = bound->written_type_ref,
+                     .type = bound,
+                     .selects = 0},
+                    hops + 1);
+    shape.dims.insert(shape.dims.end(), kBound.dims.begin(), kBound.dims.end());
+    shape.element = kBound.element;
+  }
+  const std::size_t kSelected = std::min(decl.selects, shape.dims.size());
+  shape.dims.erase(shape.dims.begin(),
+                   shape.dims.begin() + static_cast<std::ptrdiff_t>(kSelected));
+  return shape;
 }
 
 bool ElaboratorOperationRules::NamesQueueOfArrays(const Expr* receiver) const {
-  std::optional<ConcatBlockDecl> decl;
-  if (receiver->kind == ExprKind::kIdentifier) {
-    decl = receiver->scope_prefix == "$unit"
-               ? VarDeclIn(unit_->cu_items, receiver->text)
-               : NamedQueueDecl(receiver->text);
-  } else if (receiver->kind == ExprKind::kMemberAccess) {
-    decl = MemberQueueDecl(receiver);
-  }
-  return decl.has_value() &&
-         DeclaresQueueOfArrays(*decl->dims, decl->type_name);
+  std::optional<ConcatBlockDecl> decl = ReceiverDecl(receiver);
+  if (!decl) return false;
+  const ConcatBlockShape kShape = ShapeOfDecl(*decl, 0);
+  return !kShape.dims.empty() && QueueOfArraysDims(kShape.dims, kShape.element);
 }
 
 size_t ElaboratorOperationRules::MemberUnpackedDims(const Expr* access) const {
@@ -574,9 +799,8 @@ void ElaboratorOperationRules::WalkStmtsForUnsizedInConcat(const Stmt* s) {
       s, [this](Stmt* const& sub) { WalkStmtsForUnsizedInConcat(sub); });
   block_decls_.resize(mark);
   if (s->kind == StmtKind::kVarDecl)
-    block_decls_.push_back({.name = s->var_name,
-                            .dims = &s->var_unpacked_dims,
-                            .type_name = s->var_decl_type.type_name});
+    block_decls_.push_back(
+        DeclOf(s->var_name, s->var_unpacked_dims, s->var_decl_type));
 }
 
 void ElaboratorOperationRules::ValidateUnsizedInConcat(const ModuleDecl* decl) {
@@ -596,9 +820,8 @@ void ElaboratorOperationRules::ValidateUnsizedInConcat(const ModuleDecl* decl) {
     CheckVarInitUnsizedInConcat(item);
     returns_unpacked_array_ = !item->return_array_dims.empty();
     for (const auto& arg : item->func_args)
-      block_decls_.push_back({.name = arg.name,
-                              .dims = &arg.unpacked_dims,
-                              .type_name = arg.data_type.type_name});
+      block_decls_.push_back(
+          DeclOf(arg.name, arg.unpacked_dims, arg.data_type));
     for (const Stmt* s : item->func_body_stmts) WalkStmtsForUnsizedInConcat(s);
     block_decls_.clear();
   }
