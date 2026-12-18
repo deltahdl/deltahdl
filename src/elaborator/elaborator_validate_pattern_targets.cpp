@@ -48,6 +48,42 @@ PatternTarget ForeignTarget(const DataType& type,
                        .first_size = std::nullopt};
 }
 
+struct OwnType {
+  const ClassMember* member;
+  const ClassDecl* owner;
+};
+
+OwnType OwnTypeNamed(const ClassDecl* home, std::string_view name,
+                     const CompilationUnit* unit) {
+  for (const ClassDecl* c = home; c != nullptr; c = FindBaseClass(c, unit)) {
+    for (const ClassMember* m : c->members) {
+      if ((m->kind == ClassMemberKind::kTypedef ||
+           m->kind == ClassMemberKind::kClassDecl) &&
+          m->name == name)
+        return {.member = m, .owner = c};
+    }
+  }
+  return {.member = nullptr, .owner = nullptr};
+}
+
+PatternTarget OwnTypedefTarget(PatternTarget target, const ClassDecl* home,
+                               const CompilationUnit* unit) {
+  if (home == nullptr || target.type.kind != DataTypeKind::kNamed ||
+      !target.type.scope_name.empty())
+    return target;
+  const OwnType kOwn = OwnTypeNamed(home, target.type.type_name, unit);
+  if (kOwn.member == nullptr) return target;
+  if (kOwn.member->kind == ClassMemberKind::kClassDecl) {
+    target.type.scope_name = kOwn.owner->name;
+    return target;
+  }
+  const ModuleItem& kTypedef = *kOwn.member->typedef_item;
+  target.type = kTypedef.typedef_type;
+  target.dims.insert(target.dims.end(), kTypedef.unpacked_dims.begin(),
+                     kTypedef.unpacked_dims.end());
+  return target;
+}
+
 bool DeclaresVariable(const ModuleItem& item) {
   return item.kind == ModuleItemKind::kVarDecl ||
          item.kind == ModuleItemKind::kNetDecl;
@@ -188,10 +224,12 @@ std::optional<PatternTarget> PropertyTarget(const ClassDecl* cls,
     for (const ClassMember* m : c->members) {
       if (m->kind == ClassMemberKind::kProperty && !m->is_param &&
           m->name == name)
-        return ForeignTarget(
-            m->data_type, m->unpacked_dims,
-            ClassConstants(*cls, spec, ClassOuterConstants(*cls, scope),
-                           scope.unit));
+        return OwnTypedefTarget(
+            ForeignTarget(
+                m->data_type, m->unpacked_dims,
+                ClassConstants(*cls, spec, ClassOuterConstants(*cls, scope),
+                               scope.unit)),
+            c, scope.unit);
     }
   }
   return std::nullopt;
@@ -212,9 +250,10 @@ std::optional<PatternTarget> InterfaceTarget(const DataType& type,
   return target;
 }
 
-std::optional<PatternTarget> TypedTarget(const DataType& type,
-                                         std::string_view name,
-                                         const PatternTargetScope& scope) {
+std::optional<PatternTarget> TypedTarget(
+    const DataType& type, std::string_view name,
+    const PatternTargetScope& scope,
+    const std::optional<ScopeMap>& member_scope) {
   if (type.kind == DataTypeKind::kVirtualInterface)
     return InterfaceTarget(type, name, scope);
   const ClassDecl* cls = type.scope_name.empty()
@@ -230,7 +269,10 @@ std::optional<PatternTarget> TypedTarget(const DataType& type,
   if (members == nullptr) return std::nullopt;
   for (const StructMember& m : *members) {
     if (m.name == name)
-      return DeclaredTarget(MemberWrittenType(m), m.unpacked_dims);
+      return PatternTarget{.type = MemberWrittenType(m),
+                           .dims = m.unpacked_dims,
+                           .scope = member_scope,
+                           .first_size = std::nullopt};
   }
   return std::nullopt;
 }
@@ -632,6 +674,52 @@ bool NamesVariableOf(const RtlirModule& mod, const GenBlockPrefixes& scopes,
          });
 }
 
+std::optional<PatternTarget> MemberOfTarget(
+    const std::optional<PatternTarget>& outer, std::string_view name,
+    const PatternTargetScope& scope) {
+  if (!outer) return std::nullopt;
+  const PatternTargetScope kSeen{
+      .decls = scope.decls,
+      .constants = outer->scope ? *outer->scope : scope.constants,
+      .module = scope.module,
+      .tree = scope.tree,
+      .cls = scope.cls,
+      .unit = scope.unit,
+      .typedefs = scope.typedefs,
+      .class_names = scope.class_names,
+      .unit_constants = scope.unit_constants};
+  return TypedTarget(outer->type, name, kSeen, outer->scope);
+}
+
+std::optional<PatternTarget> SelectedElements(
+    std::optional<PatternTarget> target, size_t selects) {
+  if (target) {
+    const size_t kTaken = std::min(selects, target->dims.size());
+    target->dims.erase(
+        target->dims.begin(),
+        target->dims.begin() + static_cast<std::ptrdiff_t>(kTaken));
+  }
+  return target;
+}
+
+std::optional<PatternTarget> PrefixTarget(std::span<const ScopeStep> steps,
+                                          const PatternTargetScope& scope) {
+  std::vector<ScopeStep> named(steps.begin(), steps.end());
+  const size_t kSelects = named.back().indices.size();
+  named.back().indices.clear();
+  return SelectedElements(
+      ResolveSteps(named, *scope.tree, scope.unit_constants), kSelects);
+}
+
+std::optional<PatternTarget> MemberSteps(std::optional<PatternTarget> target,
+                                         std::span<const ScopeStep> steps,
+                                         const PatternTargetScope& scope) {
+  for (const ScopeStep& step : steps)
+    target = SelectedElements(MemberOfTarget(target, step.name, scope),
+                              step.indices.size());
+  return target;
+}
+
 std::optional<PatternTarget> TreeTarget(const Expr* access,
                                         const PatternTargetScope& scope) {
   const Expr* root = access;
@@ -646,7 +734,14 @@ std::optional<PatternTarget> TreeTarget(const Expr* access,
     return std::nullopt;
   std::vector<ScopeStep> steps;
   if (!AppendScopeSteps(access, scope.constants, steps)) return std::nullopt;
-  return ResolveSteps(steps, *scope.tree, scope.unit_constants);
+  const std::span<const ScopeStep> kSteps(steps);
+  for (size_t kept = steps.size(); kept > 1; --kept) {
+    std::optional<PatternTarget> target =
+        PrefixTarget(kSteps.first(kept), scope);
+    if (target)
+      return MemberSteps(std::move(target), kSteps.subspan(kept), scope);
+  }
+  return std::nullopt;
 }
 
 std::optional<PatternTarget> SelfPropertyTarget(
@@ -662,8 +757,10 @@ std::optional<PatternTarget> SelfPropertyTarget(
                         scope);
 }
 
-std::optional<PatternTarget> MemberTarget(const Expr* access,
-                                          const PatternTargetScope& scope) {
+std::optional<PatternTarget> MemberTarget(
+    const Expr* access, const PatternTargetScope& scope,
+    const std::unordered_map<std::string_view, std::vector<Expr*>>&
+        td_array_dims) {
   const Expr* base = access->lhs;
   if (scope.tree != nullptr) return TreeTarget(access, scope);
   const std::string_view kName = access->rhs->text;
@@ -672,20 +769,21 @@ std::optional<PatternTarget> MemberTarget(const Expr* access,
   if (base->kind == ExprKind::kIdentifier &&
       (base->text == "this" || base->text == "super"))
     return SelfPropertyTarget(base->text, kName, scope);
-  if (base->kind == ExprKind::kIdentifier) {
-    if (const BodyDeclScopes::Decl* decl = scope.decls.Find(base->text))
-      return TypedTarget(*decl->type, kName, scope);
-  }
-  return std::nullopt;
+  return MemberOfTarget(PatternTargetOf(base, scope, td_array_dims), kName,
+                        scope);
 }
 
-std::optional<PatternTarget> RootTarget(const Expr* root,
-                                        const PatternTargetScope& scope) {
-  if (root->kind == ExprKind::kMemberAccess) return MemberTarget(root, scope);
+std::optional<PatternTarget> RootTarget(
+    const Expr* root, const PatternTargetScope& scope,
+    const std::unordered_map<std::string_view, std::vector<Expr*>>&
+        td_array_dims) {
+  if (root->kind == ExprKind::kMemberAccess)
+    return MemberTarget(root, scope, td_array_dims);
   if (root->kind != ExprKind::kIdentifier || scope.tree != nullptr)
     return std::nullopt;
   if (const BodyDeclScopes::Decl* decl = scope.decls.Find(root->text))
-    return DeclaredTarget(*decl->type, *decl->unpacked_dims);
+    return OwnTypedefTarget(DeclaredTarget(*decl->type, *decl->unpacked_dims),
+                            scope.cls, scope.unit);
   if (scope.module == nullptr) return std::nullopt;
   for (const PortDecl& port : scope.module->ports) {
     if (port.name == root->text)
@@ -739,7 +837,7 @@ std::optional<PatternTarget> PatternTargetOf(
   const Expr* root = lhs;
   for (; root->kind == ExprKind::kSelect; root = root->base)
     selects.push_back(root);
-  std::optional<PatternTarget> target = RootTarget(root, scope);
+  std::optional<PatternTarget> target = RootTarget(root, scope, td_array_dims);
   if (target && !target->scope && target->type.kind == DataTypeKind::kNamed) {
     auto typedef_dims = td_array_dims.find(TypeChainKey(target->type));
     if (typedef_dims != td_array_dims.end())

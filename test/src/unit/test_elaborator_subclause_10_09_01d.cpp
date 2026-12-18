@@ -171,3 +171,71 @@ TEST(ArrayPatternCounts, AnotherTopLevelModuleRootsAHierarchicalTarget) {
 }
 
 }  // namespace
+
+constexpr const char* kMembersReachedThroughAnotherName[] = {
+    "typedef struct { int a [2]; } in_t;\n"
+    "typedef struct { in_t t; } out_t;\nmodule t;\n  out_t s;\n"
+    "  initial s.t.a = '{ITEMS};\nendmodule\n",
+    "typedef struct { int a [2]; } s_t;\nmodule t;\n  s_t s [2];\n"
+    "  initial s[1].a = '{ITEMS};\nendmodule\n",
+    "typedef struct { int a [2]; } s_t;\nmodule t (output s_t p);\n"
+    "  initial p.a = '{ITEMS};\nendmodule\n",
+    "typedef struct { int a [2]; } s_t;\nclass C;\n  s_t s;\nendclass\n"
+    "module t;\n  C h;\n  initial h.s.a = '{ITEMS};\nendmodule\n",
+    "class D;\n  int p [2];\nendclass\nclass C;\n  D g;\nendclass\n"
+    "module t;\n  C h;\n  initial h.g.p = '{ITEMS};\nendmodule\n",
+    "typedef struct { int a [2]; } s_t;\nclass C;\n  s_t s;\n"
+    "  function void f();\n    this.s.a = '{ITEMS};\n  endfunction\n"
+    "endclass\nmodule t;\nendmodule\n",
+    "typedef struct { int a [2]; } s_t;\nmodule t;\n"
+    "  initial begin : blk\n    s_t s;\n  end\n"
+    "  initial blk.s.a = '{ITEMS};\nendmodule\n",
+    "typedef struct { int a [2]; } s_t;\nmodule t;\n"
+    "  initial begin : blk\n    s_t s [2];\n  end\n"
+    "  initial blk.s[1].a = '{ITEMS};\nendmodule\n",
+    "typedef struct { int a [2]; } s_t;\nmodule c;\n  s_t s;\nendmodule\n"
+    "module t;\n  c u1 ();\n  initial u1.s.a = '{ITEMS};\nendmodule\n",
+};
+
+TEST(ArrayPatternCounts, AMemberReachedThroughAnotherNameGivesItsOwnCount) {
+  for (const char* source : kMembersReachedThroughAnotherName)
+    ExpectOnlyTheExtraItemReported(source, false);
+}
+
+constexpr const char* kTypesNamedInsideAClass[] = {
+    "typedef struct { int b [3]; } s_t;\nclass C;\n"
+    "  typedef struct { int a [2]; } s_t;\n  s_t s;\n"
+    "  function void f();\n    s.a = '{ITEMS};\n  endfunction\n"
+    "endclass\nmodule t;\nendmodule\n",
+    "class B;\n  typedef struct { int a [2]; } s_t;\nendclass\n"
+    "class D extends B;\n  s_t s;\n  function void f();\n"
+    "    s.a = '{ITEMS};\n  endfunction\nendclass\nmodule t;\nendmodule\n",
+    "class Outer;\n  class Inner;\n    int p [2];\n  endclass\n"
+    "  Inner h;\n  function void f();\n    h.p = '{ITEMS};\n"
+    "  endfunction\nendclass\nmodule t;\nendmodule\n",
+    "class C;\n  typedef int arr_t [2];\n  arr_t q;\nendclass\n"
+    "module t;\n  C h;\n  initial h.q = '{ITEMS};\nendmodule\n",
+    "typedef struct { int a [2]; } s_t;\nclass C;\n  typedef int x_t;\n"
+    "  s_t s;\n  function void f();\n    s.a = '{ITEMS};\n"
+    "  endfunction\nendclass\nmodule t;\nendmodule\n",
+    "package pk;\n  class D;\n    int p [2];\n  endclass\nendpackage\n"
+    "class C;\n  pk::D g;\n  function void f();\n    g.p = '{ITEMS};\n"
+    "  endfunction\nendclass\nmodule t;\nendmodule\n",
+};
+
+TEST(ArrayPatternCounts, ATypeNamedInsideAClassIsTheClasssOwn) {
+  for (const char* source : kTypesNamedInsideAClass)
+    ExpectOnlyTheExtraItemReported(source, false);
+}
+
+TEST(ArrayPatternCounts, AnAutomaticTasksItemIsReportedForItsPath) {
+  const std::string kSrc =
+      "module t;\n  task automatic tk;\n    int x [2];\n  endtask\n"
+      "  initial tk.x = '{1, 2, 3};\nendmodule\n";
+  ElabFixture f;
+  ElaborateWithPreprocessor(kSrc, f, "", false);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "hierarchical reference to object in automatic task is not permitted", 5,
+      "13.3.1"));
+}
