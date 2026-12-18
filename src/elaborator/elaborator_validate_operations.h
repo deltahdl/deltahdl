@@ -238,9 +238,19 @@ class ElaboratorOperationRules : public ElaboratorData {
   void WalkItemsOrExprForUnsizedInConcat(const Expr* e, bool is_array_concat);
   void CheckBlockVarInitUnsizedInConcat(const Stmt* s);
   std::optional<size_t> QueueOfArraysItemArg(const Expr* call) const;
+  bool QueueOfArraysDims(const std::vector<Expr*>& dims,
+                         std::string_view elem_type) const;
   bool DeclaresQueueOfArrays(const std::vector<Expr*>& dims,
                              std::string_view type_name) const;
-  bool NamesQueueOfArrays(std::string_view name) const;
+  bool NamesQueueOfArrays(const Expr* receiver) const;
+  std::optional<ConcatBlockDecl> NamedQueueDecl(std::string_view name) const;
+  std::optional<ConcatBlockDecl> MemberQueueDecl(const Expr* access) const;
+  std::optional<ConcatBlockDecl> StructMemberDecl(
+      std::string_view root, std::string_view member) const;
+  std::optional<ConcatBlockDecl> ClassPropertyDecl(std::string_view cls_name,
+                                                   std::string_view name) const;
+  const ModuleDecl* InstanceScopeOf(const Expr* access,
+                                    std::vector<std::string_view>& path) const;
   std::vector<ConcatBlockDecl> block_decls_;
   bool returns_unpacked_array_ = false;
   std::unordered_map<std::string_view, const DataType*> concat_target_types_;
