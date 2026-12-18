@@ -798,7 +798,7 @@ static bool AssignElementQueueArray(const ElementQueueTarget& dst,
                                     const Expr* rhs, SimContext& ctx,
                                     Arena& arena) {
   if (rhs->kind == ExprKind::kAssignmentPattern) {
-    DistributePatternToElementQueues(
+    AssignPatternToElementQueues(
         {.name = dst.prefix, .info = dst.info, .queue_at = dst.queue_at}, rhs,
         ctx, arena);
     return true;

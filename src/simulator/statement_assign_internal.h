@@ -206,6 +206,14 @@ bool TrySubarrayAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);
 void DistributePatternToArray(std::string_view arr_name, const ArrayInfo& info,
                               const Expr* rhs, SimContext& ctx, Arena& arena);
 
+void DistributePatternWithLayout(std::string_view arr_name,
+                                 const ArrayInfo& info,
+                                 const StructTypeInfo* layout, const Expr* rhs,
+                                 SimContext& ctx, Arena& arena);
+
+void AssignPatternToArray(std::string_view arr_name, const ArrayInfo& info,
+                          const Expr* rhs, SimContext& ctx, Arena& arena);
+
 using ElementQueueLookup = std::function<QueueObject*(const std::string&)>;
 
 struct ElementQueueArray {
@@ -217,6 +225,9 @@ struct ElementQueueArray {
 void DistributePatternToElementQueues(const ElementQueueArray& dst,
                                       const Expr* rhs, SimContext& ctx,
                                       Arena& arena);
+
+void AssignPatternToElementQueues(const ElementQueueArray& dst, const Expr* rhs,
+                                  SimContext& ctx, Arena& arena);
 
 void DistributeConcatToElementQueues(const ElementQueueArray& dst,
                                      const Expr* rhs, SimContext& ctx,

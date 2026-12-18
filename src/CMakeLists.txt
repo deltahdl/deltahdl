@@ -405,6 +405,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/statement_assign_conditional.cpp
     simulator/statement_assign_object.cpp
     simulator/statement_assign_pattern.cpp
+    simulator/statement_assign_pattern_staged.cpp
     simulator/statement_assign_array_value.cpp
     simulator/statement_assign_nonblocking.cpp
     simulator/statement_assign_nonblocking_array.cpp

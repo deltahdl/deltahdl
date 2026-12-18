@@ -251,7 +251,7 @@ static bool TrySubarrayAggregateAssign(const Stmt* stmt, SimContext& ctx,
   if (stmt->rhs->kind == ExprKind::kConcatenation)
     DistributeConcatToArray(prefix, sub, stmt->rhs, ctx, arena);
   else
-    DistributePatternToArray(prefix, sub, stmt->rhs, ctx, arena);
+    AssignPatternToArray(prefix, sub, stmt->rhs, ctx, arena);
   return true;
 }
 

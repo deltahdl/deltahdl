@@ -352,4 +352,89 @@ TEST(ArrayOfQueuesPattern, EachItemFillsTheQueueOrDynamicArrayItMatches) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(SelfReadingPattern, EveryItemReadsTheTargetBeforeAnyElementIsWritten) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "typedef struct { int x; int y; } st_t;\n"
+          "module t;\n"
+          "  int z [2] = '{1, 2};\n"
+          "  int m [2][2] = '{'{1, 2}, '{3, 4}};\n"
+          "  int n [2][2] = '{'{1, 2}, '{3, 4}};\n"
+          "  int k [2][2] = '{'{1, 2}, '{3, 4}};\n"
+          "  int d [3:0] = '{1, 2, 3, 4};\n"
+          "  st_t s [2] = '{'{1, 2}, '{3, 4}};\n"
+          "  int qa [2][$] = '{'{1}, '{2, 3}};\n"
+          "  int m2 [2][2] = '{'{1, 2}, '{3, 4}};\n"
+          "  int w [2] = '{1, 2};\n"
+          "  function automatic int lf();\n"
+          "    int l [2] = '{1, 2};\n"
+          "    l = '{l[1], l[0]};\n"
+          "    return l[0] * 10 + l[1];\n"
+          "  endfunction\n"
+          "  initial begin\n"
+          "    z = '{z[1], z[0]};\n"
+          "    m = '{m[1], m[0]};\n"
+          "    n = '{'{n[1][1], n[0][0]}, '{n[0][1], n[1][0]}};\n"
+          "    k = '{1: k[0], 0: k[1]};\n"
+          "    d = '{d[0], d[1], d[2], d[3]};\n"
+          "    s = '{s[1], s[0]};\n"
+          "    qa = '{qa[1], qa[0]};\n"
+          "    m2[1] = '{m2[1][1], m2[1][0]};\n"
+          "    w <= '{w[1], w[0]};\n"
+          "    #1;\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d\", z[0], z[1], m[0][0], "
+          "m[0][1], m[1][0], m[1][1]);\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", n[0][0], n[0][1], "
+          "n[1][0], n[1][1], k[0][0], k[0][1], k[1][0], k[1][1]);\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", d[3], d[2], d[1], "
+          "d[0], s[0].x, s[0].y, s[1].x, s[1].y);\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", "
+          "qa[0].size(), qa[1].size(), qa[1][0], m2[1][0], "
+          "m2[1][1], w[0], w[1], lf());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "2 1 3 4 1 2\n4 1 2 3 3 4 1 2\n4 3 2 1 3 4 1 2\n2 1 1 4 3 2 1 21\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(SelfReadingPattern, AClassPropertyReadsItselfBeforeAnyElementIsWritten) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class P;\n"
+          "  int a [2] = '{1, 2};\n"
+          "  int d [] = '{1, 2, 3};\n"
+          "  int q [2][$] = '{'{1}, '{2, 3}};\n"
+          "  int m [2][2] = '{'{1, 2}, '{3, 4}};\n"
+          "  static int s [2] = '{1, 2};\n"
+          "  function void sw();\n"
+          "    a = '{a[1], a[0]};\n"
+          "    d = '{d[2], d[1]};\n"
+          "    q = '{q[1], q[0]};\n"
+          "    m = '{m[1], m[0]};\n"
+          "    s = '{s[1], s[0]};\n"
+          "  endfunction\n"
+          "endclass\n"
+          "module t;\n"
+          "  P p = new;\n"
+          "  P o = new;\n"
+          "  initial begin\n"
+          "    p.sw();\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %0d %0d %0d %0d\", "
+          "p.a[0], p.a[1], p.d.size(), p.d[0], p.d[1], p.q[0].size(), "
+          "p.q[1].size(), p.q[1][0], p.m[0][0], p.m[1][1], P::s[0], P::s[1]);\n"
+          "    o.a = '{o.a[1], o.a[0]};\n"
+          "    o.q = '{o.q[1], o.q[0]};\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", o.a[0], o.a[1], "
+          "o.q[0].size(), "
+          "o.q[1].size(), o.q[1][0]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "2 1 2 3 2 2 1 1 3 2 2 1\n2 1 2 1 1\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

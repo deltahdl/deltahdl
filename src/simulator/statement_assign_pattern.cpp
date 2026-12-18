@@ -261,22 +261,20 @@ struct DimsTarget {
   std::string_view name;
   const ArrayInfo& info;
   const ElementQueueLookup* queue_at;
+  const StructTypeInfo* layout;
 };
 }  // namespace
 
 static void DistributeOverDims(const DimsTarget& dst, const Expr* rhs,
                                SimContext& ctx, Arena& arena) {
-  DistributeDimPattern(
-      PatternDist{.info = dst.info,
-                  .ctx = ctx,
-                  .arena = arena,
-                  .layout = dst.queue_at != nullptr
-                                ? nullptr
-                                : StructLayoutOfName(dst.name, ctx),
-                  .dims = ArrayInfoDims(dst.info),
-                  .leaf = SubjectOfElement(dst.info, ctx),
-                  .queue_at = dst.queue_at},
-      std::string(dst.name), 0, rhs);
+  DistributeDimPattern(PatternDist{.info = dst.info,
+                                   .ctx = ctx,
+                                   .arena = arena,
+                                   .layout = dst.layout,
+                                   .dims = ArrayInfoDims(dst.info),
+                                   .leaf = SubjectOfElement(dst.info, ctx),
+                                   .queue_at = dst.queue_at},
+                       std::string(dst.name), 0, rhs);
 }
 
 void DistributePatternToElementQueues(const ElementQueueArray& dst,
@@ -284,22 +282,34 @@ void DistributePatternToElementQueues(const ElementQueueArray& dst,
                                       Arena& arena) {
   const ArrayInfo& info = dst.info;
   if (info.dim_sizes.size() > 1) {
-    DistributeOverDims(
-        {.name = dst.name, .info = info, .queue_at = &dst.queue_at}, rhs, ctx,
-        arena);
+    DistributeOverDims({.name = dst.name,
+                        .info = info,
+                        .queue_at = &dst.queue_at,
+                        .layout = nullptr},
+                       rhs, ctx, arena);
     return;
   }
   ArrayInfo one_dim = info;
   one_dim.dim_sizes = {info.size};
   one_dim.dim_los = {info.lo};
   one_dim.dim_descending = {info.is_descending};
-  DistributeOverDims(
-      {.name = dst.name, .info = one_dim, .queue_at = &dst.queue_at}, rhs, ctx,
-      arena);
+  DistributeOverDims({.name = dst.name,
+                      .info = one_dim,
+                      .queue_at = &dst.queue_at,
+                      .layout = nullptr},
+                     rhs, ctx, arena);
 }
 
 void DistributePatternToArray(std::string_view arr_name, const ArrayInfo& info,
                               const Expr* rhs, SimContext& ctx, Arena& arena) {
+  DistributePatternWithLayout(arr_name, info, StructLayoutOfName(arr_name, ctx),
+                              rhs, ctx, arena);
+}
+
+void DistributePatternWithLayout(std::string_view arr_name,
+                                 const ArrayInfo& info,
+                                 const StructTypeInfo* layout, const Expr* rhs,
+                                 SimContext& ctx, Arena& arena) {
   if (info.elements_are_queues) {
     const ElementQueueLookup kNamed = [&ctx](const std::string& name) {
       return ctx.FindQueue(name);
@@ -309,11 +319,12 @@ void DistributePatternToArray(std::string_view arr_name, const ArrayInfo& info,
     return;
   }
   if (info.dim_sizes.size() > 1) {
-    DistributeOverDims({.name = arr_name, .info = info, .queue_at = nullptr},
-                       rhs, ctx, arena);
+    DistributeOverDims(
+        {.name = arr_name, .info = info, .queue_at = nullptr, .layout = layout},
+        rhs, ctx, arena);
     return;
   }
-  const ArrayPatternTarget kTarget{info, StructLayoutOfName(arr_name, ctx)};
+  const ArrayPatternTarget kTarget{info, layout};
   for (uint32_t i = 0; i < info.size; ++i) {
     uint32_t idx =
         info.is_descending ? (info.lo + info.size - 1 - i) : (info.lo + i);
@@ -602,7 +613,7 @@ bool TryArrayAggregateAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   if (kName.empty()) return false;
   auto* ainfo = ctx.FindArrayInfo(kName);
   if (ainfo && stmt->rhs->kind == ExprKind::kAssignmentPattern) {
-    DistributePatternToArray(kName, *ainfo, stmt->rhs, ctx, arena);
+    AssignPatternToArray(kName, *ainfo, stmt->rhs, ctx, arena);
     return true;
   }
   if (ainfo && stmt->rhs->kind == ExprKind::kConcatenation) {

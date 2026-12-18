@@ -650,10 +650,8 @@ bool StoreClassArrayPattern(const ClassArrayRef& dst_ref, const Expr* rhs,
   if (ClassArrayHoldsSubarrays(dst_ref))
     return StoreNestedClassArrayPattern(dst_ref, rhs, ctx, arena);
   ClassArrayRef dst = dst_ref;
-  if (dst.prop->is_dynamic) {
-    if (!PatternItemCount(rhs, ctx, arena, dst.size)) return false;
-    ResizeClassArray(dst, dst.size, nullptr, ctx, arena);
-  }
+  if (dst.prop->is_dynamic && !PatternItemCount(rhs, ctx, arena, dst.size))
+    return false;
   ArrayInfo shape;
   shape.lo = static_cast<uint32_t>(dst.lo);
   shape.size = dst.size;
@@ -661,11 +659,14 @@ bool StoreClassArrayPattern(const ClassArrayRef& dst_ref, const Expr* rhs,
   shape.elem_width = dst.prop->width;
   shape.is_4state = dst.prop->is_4state;
   const ArrayPatternTarget kTarget{shape, nullptr};
-  for (uint32_t i = 0; i < dst.size; ++i) {
-    StoreClassArrayElement(dst, IndexFromLeft(dst, i),
-                           PatternItemAt(rhs, kTarget, i, ctx, arena), ctx,
-                           arena);
-  }
+  std::vector<Logic4Vec> values;
+  values.reserve(dst.size);
+  for (uint32_t i = 0; i < dst.size; ++i)
+    values.push_back(PatternItemAt(rhs, kTarget, i, ctx, arena));
+  if (dst.prop->is_dynamic)
+    ResizeClassArray(dst, dst.size, nullptr, ctx, arena);
+  for (uint32_t i = 0; i < dst.size; ++i)
+    StoreClassArrayElement(dst, IndexFromLeft(dst, i), values[i], ctx, arena);
   return true;
 }
 
