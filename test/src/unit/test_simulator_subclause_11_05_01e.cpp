@@ -361,4 +361,43 @@ TEST(SelectAddressSim, AClassPropertysSelectFollowsAScopedOrUnpackedTypedef) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(SelectAddressSim, AWriteThroughAClassPropertysSelectsReachesEachElement) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class B;\n"
+          "  typedef logic [0:3] t4;\n"
+          "  logic [1:0][0:3] x;\n"
+          "  t4 [1:0] w;\n"
+          "  static logic [1:0][0:3] sx;\n"
+          "  t4 [1:0] fw [2];\n"
+          "  function void m1(); x[0][1] = 1'b1; this.w[0][2] = 1'b1; "
+          "endfunction\n"
+          "endclass\n"
+          "class D extends B;\n"
+          "  function void m2(); super.x[1][3] = 1'b1; endfunction\n"
+          "endclass\n"
+          "class P #(int W = 3);\n"
+          "  logic [1:0][0:W-1] v;\n"
+          "endclass\n"
+          "module m;\n"
+          "  B b = new;\n"
+          "  D d = new;\n"
+          "  P #(2) p = new;\n"
+          "  initial begin\n"
+          "    b.x = 0; b.w = 0; B::sx = 0; b.fw[1] = 0; p.v = 0;\n"
+          "    b.x[1][0] = 1'b1; b.w[1][1] = 1'b1; B::sx[1][3] = 1'b1;\n"
+          "    b.fw[1][1][2] = 1'b1; b.x[0][2+:2] = 2'b11; p.v[1][1] = 1'b1;\n"
+          "    $display(\"%b %b %b %b %b\", b.x, b.w, B::sx, b.fw[1], p.v);\n"
+          "    b.x = 0; b.w = 0; b.m1();\n"
+          "    d.x = 0; d.m2(); d.x[0][0] = 1'b1; d.w = 0; d.w[1] = 4'b0110;\n"
+          "    $display(\"%b %b %b %b\", b.x, b.w, d.x, d.w);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "10000011 01000000 00010000 00100000 0100\n"
+      "00000100 00000010 00011000 01100000\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

@@ -97,21 +97,6 @@ const DataType& ClassDeclaredType(const DataType& type,
                           ctx);
 }
 
-std::optional<PackedRange> PropertyDeclaredRange(const ClassTypeInfo* type,
-                                                 std::string_view field,
-                                                 uint32_t width,
-                                                 SimContext& ctx,
-                                                 Arena& arena) {
-  DeclaredMember found = FindDeclaredMember(type, field);
-  if (found.member == nullptr) return std::nullopt;
-  ctx.PushMethodClass(found.owner);
-  std::optional<PackedRange> range = DeclaredTypeRange(
-      ClassDeclaredType(found.member->data_type, found.owner, ctx), width, ctx,
-      arena);
-  ctx.PopMethodClass();
-  return range;
-}
-
 namespace {
 
 struct ClassNameDecl {

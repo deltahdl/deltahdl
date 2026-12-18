@@ -163,11 +163,6 @@ void WriteResolvedField(const FieldTarget& target, const Logic4Vec& rhs_val,
 bool TryWriteClassPropertyBits(const Expr* lhs, const Logic4Vec& rhs_val,
                                SimContext& ctx, Arena& arena);
 
-std::optional<PackedRange> PropertyDeclaredRange(const ClassTypeInfo* type,
-                                                 std::string_view field,
-                                                 uint32_t width,
-                                                 SimContext& ctx, Arena& arena);
-
 const DataType* ClassNameType(const ClassTypeInfo* type, std::string_view name);
 
 const DataType* ClassPropertyTypeOfRoot(const Expr* root, SimContext& ctx);
