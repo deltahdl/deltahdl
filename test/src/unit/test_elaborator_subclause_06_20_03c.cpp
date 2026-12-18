@@ -282,4 +282,27 @@ TEST(TypeParameterElab, PrefixThroughAnOuterClassTakesTheTypeWrittenThere) {
   ExpectNoErrorOn(f.diag.Diagnostics(), {3, 12, 13, 15, 17, 19, 20});
 }
 
+TEST(TypeParameterElab, PrefixInAnArgumentWrittenOnAnyStepOfAPathIsJudged) {
+  ElabFixture f;
+  Elaborate(
+      "class K; typedef byte inner; endclass\n"
+      "class O #(type T = K);\n"
+      "  class V #(type U = K); typedef byte vt; endclass\n"
+      "endclass\n"
+      "module top;\n"
+      "  localparam type CN = int;\n"
+      "  localparam type CK = K;\n"
+      "  typedef O#(CN::inner)::V::vt a1;\n"
+      "  typedef O#(K)::V#(CN::inner) a2;\n"
+      "  typedef O#(CK::inner)::V::vt b1;\n"
+      "  typedef O#(K)::V#(CK::inner) b2;\n"
+      "endmodule\n",
+      f);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "type parameter 'CN' used as a class scope resolution "
+                 "prefix does not resolve to a class",
+                 {8, 9}, "6.20.3");
+  ExpectNoErrorOn(f.diag.Diagnostics(), {10, 11});
+}
+
 }  // namespace

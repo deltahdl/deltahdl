@@ -421,6 +421,23 @@ bool ArgumentSelectsAType(const DataType& arg, const LocalTypeNames& locals,
   return cls != nullptr && ClassDeclaresType(*cls, arg.type_name);
 }
 
+using ArgumentLists = std::vector<const std::vector<DataType>*>;
+
+ArgumentLists WrittenArgumentLists(const std::vector<DataType>& scopes,
+                                   const std::vector<DataType>& own,
+                                   bool own_written) {
+  ArgumentLists lists;
+  lists.reserve(scopes.size() + 1);
+  for (const DataType& scope : scopes) lists.push_back(&scope.type_params);
+  if (own_written || scopes.empty()) lists.push_back(&own);
+  return lists;
+}
+
+ArgumentLists WrittenArgumentLists(const DataType& type) {
+  return WrittenArgumentLists(type.specialized_scopes, type.type_params,
+                              type.param_assignment_written);
+}
+
 void JudgeArguments(const std::vector<DataType>& args, SourceLoc loc,
                     const LocalTypeNames& locals, const PrefixWalk& walk,
                     bool restricted) {
@@ -436,7 +453,8 @@ void JudgeArguments(const std::vector<DataType>& args, SourceLoc loc,
           ArgumentSelectsAType(arg, locals, walk))
         EmitPrefixRestricted(arg.scope_name, loc, walk.diag);
     }
-    JudgeArguments(arg.type_params, loc, locals, walk, restricted);
+    for (const std::vector<DataType>* nested : WrittenArgumentLists(arg))
+      JudgeArguments(*nested, loc, locals, walk, restricted);
   }
 }
 
@@ -444,18 +462,23 @@ void JudgeTypeName(const DataType& type, SourceLoc loc,
                    const LocalTypeNames& locals, const PrefixWalk& walk) {
   JudgeTypedPrefix(type, loc, locals, walk);
   JudgeTypeRef(type, loc, locals, walk);
-  JudgeArguments(type.type_params, loc, locals, walk, false);
+  for (const std::vector<DataType>* args : WrittenArgumentLists(type))
+    JudgeArguments(*args, loc, locals, walk, false);
 }
 
 void JudgeDeclaredType(const DataType& type, SourceLoc loc,
                        const LocalTypeNames& locals, const PrefixWalk& walk) {
   if (SelectsTypeThroughTypeParam(type, locals, walk))
     EmitPrefixRestricted(type.scope_name, loc, walk.diag);
-  JudgeArguments(type.type_params, loc, locals, walk, true);
+  for (const std::vector<DataType>* args : WrittenArgumentLists(type))
+    JudgeArguments(*args, loc, locals, walk, true);
   for (const StructMember& member : type.struct_members) {
     if (NamesTypeParam(member.scope_name, locals, walk))
       EmitPrefixRestricted(member.scope_name, loc, walk.diag);
-    JudgeArguments(member.type_params, loc, locals, walk, true);
+    for (const std::vector<DataType>* args :
+         WrittenArgumentLists(member.specialized_scopes, member.type_params,
+                              member.param_assignment_written))
+      JudgeArguments(*args, loc, locals, walk, true);
     JudgeUnpackedDims(member.unpacked_dims, locals, walk);
   }
 }
