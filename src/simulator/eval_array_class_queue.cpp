@@ -25,10 +25,12 @@
 #include "simulator/eval_member_path.h"
 #include "simulator/eval_systask_internal.h"
 #include "simulator/evaluation.h"
+#include "simulator/lowerer_register.h"
 #include "simulator/queue_bound.h"
 #include "simulator/scope.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
+#include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
 
 namespace delta {
@@ -127,6 +129,10 @@ QueueObject* MakeQueueProperty(const ClassTypeInfo* declaring,
   q->max_size =
       PropertyQueueBound(QueueBoundDim(member, declaring, ctx), obj, ctx);
   q->holds_class_handles = ElementTypeIsClass(member, declaring, obj, ctx);
+  ctx.PushMethodClass(declaring);
+  ShapePackedElements(&ClassDeclaredType(member->data_type, declaring, ctx), q,
+                      ctx, ctx.GetArena());
+  ctx.PopMethodClass();
   return q;
 }
 

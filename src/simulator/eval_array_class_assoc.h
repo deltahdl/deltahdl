@@ -25,6 +25,14 @@ const ModuleItem* TypedefItemSeenFrom(const DataType& type,
                                       const ClassTypeInfo* from,
                                       SimContext& ctx);
 
+struct ClassTypeActual {
+  const DataType* type = nullptr;
+  bool from_header = false;
+};
+
+ClassTypeActual ClassTypeParamActual(const DataType& type,
+                                     const ClassTypeInfo* cls);
+
 const ModuleItem* PropertyNamedTypedef(const ClassMember* member,
                                        const ClassTypeInfo* declaring,
                                        SimContext& ctx);

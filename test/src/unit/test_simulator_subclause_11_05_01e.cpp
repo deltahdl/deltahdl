@@ -195,4 +195,170 @@ TEST(SelectAddressSim, AWriteToASelectOfAnElementOfAFixedArrayOfQueuesLands) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(SelectAddressSim,
+     AClassPropertysSelectFollowsTheRangeItsTypeIsWrittenWith) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class C;\n"
+          "  typedef logic [0:3] t4;\n"
+          "  t4 v;\n"
+          "  t4 fx [2];\n"
+          "  t4 q [$];\n"
+          "  t4 a [int];\n"
+          "  t4 [1:0] w;\n"
+          "endclass\n"
+          "class P #(int W = 3, type U = logic [0:3]);\n"
+          "  typedef logic [0:W-1] tu;\n"
+          "  logic [0:W-1] v;\n"
+          "  logic [0:W-1] fx [2];\n"
+          "  tu q [$];\n"
+          "  tu fa [2][$];\n"
+          "  U t;\n"
+          "endclass\n"
+          "module m;\n"
+          "  C c = new;\n"
+          "  P #(2) p = new;\n"
+          "  P d = new;\n"
+          "  P #(2, logic [1:4]) r = new;\n"
+          "  initial begin\n"
+          "    c.v = 4'b1000; c.fx[1] = 4'b0100; c.q.push_back(4'b0010);\n"
+          "    c.a[5] = 4'b0001; c.w = 8'b0100_0000;\n"
+          "    p.v = 2'b10; p.fx[1] = 2'b01; p.q.push_back(2'b10);\n"
+          "    p.fa[1].push_back(2'b01); d.v = 3'b001; d.t = 4'b1000;\n"
+          "    r.t = 4'b0100;\n"
+          "    $display(\"%b%b%b%b%b %b%b%b%b %b %b%b\", c.v[0], c.fx[1][1],\n"
+          "             c.q[0][2], c.a[5][3], c.w[1][1], p.v[0], p.fx[1][1],\n"
+          "             p.q[0][0], p.fa[1][0][1], d.v[2], d.t[0], r.t[2]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "11111 1111 1 11\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SelectAddressSim, AClassPropertysSelectFollowsItsRangeHoweverItIsReached) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package pk;\n"
+          "  class K;\n"
+          "    typedef logic [0:3] t4;\n"
+          "    t4 v;\n"
+          "    static t4 s;\n"
+          "  endclass\n"
+          "endpackage\n"
+          "class O;\n"
+          "  class I;\n"
+          "    typedef logic [0:3] t4;\n"
+          "    t4 v;\n"
+          "  endclass\n"
+          "  I i = new;\n"
+          "endclass\n"
+          "class P #(int W = 3);\n"
+          "  typedef logic [0:W-1] tu;\n"
+          "  tu v;\n"
+          "  static tu s;\n"
+          "  function bit b0(); return this.v[0]; endfunction\n"
+          "endclass\n"
+          "class E extends P #(2);\n"
+          "  function bit e0(); return super.v[0]; endfunction\n"
+          "endclass\n"
+          "typedef P #(2) P2;\n"
+          "class H;\n"
+          "  P2 o = new;\n"
+          "endclass\n"
+          "module m;\n"
+          "  pk::K k = new;\n"
+          "  O o = new;\n"
+          "  E e = new;\n"
+          "  H h = new;\n"
+          "  initial begin\n"
+          "    k.v = 4'b1000; pk::K::s = 4'b1000; o.i.v = 4'b1000;\n"
+          "    e.v = 2'b10; h.o.v = 2'b10; P2::s = 2'b10;\n"
+          "    $display(\"%b%b%b %b%b%b%b%b\", k.v[0], pk::K::s[0], o.i.v[0],\n"
+          "             e.v[0], e.b0(), e.e0(), h.o.v[0], P2::s[0]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "111 11111\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SelectAddressSim, AWriteThroughAClassPropertysSelectFollowsItsRange) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class C;\n"
+          "  typedef logic [0:3] t4;\n"
+          "  t4 v;\n"
+          "  t4 fx [2];\n"
+          "  t4 q [$];\n"
+          "  t4 a [int];\n"
+          "endclass\n"
+          "class P #(int W = 3);\n"
+          "  typedef logic [0:W-1] tu;\n"
+          "  logic [0:W-1] v;\n"
+          "  logic [0:W-1] fx [2];\n"
+          "  tu q [$];\n"
+          "  tu fa [2][$];\n"
+          "  static tu s;\n"
+          "  function void set1(); v[1] = 1'b1; endfunction\n"
+          "endclass\n"
+          "class E extends P #(2);\n"
+          "endclass\n"
+          "module m;\n"
+          "  C c = new;\n"
+          "  P #(2) p = new;\n"
+          "  P d = new;\n"
+          "  E e = new;\n"
+          "  initial begin\n"
+          "    c.v = 0; c.fx[1] = 0; c.q.push_back(0); c.a[5] = 0;\n"
+          "    p.v = 0; p.fx[1] = 0; p.q.push_back(0); p.fa[1].push_back(0);\n"
+          "    P#(2)::s = 0; d.v = 0; e.v = 0;\n"
+          "    c.v[0] = 1'b1; c.fx[1][1] = 1'b1; c.q[0][2+:2] = 2'b11;\n"
+          "    c.a[5][0:1] = 2'b11; p.v[1] = 1'b1; p.fx[1][0] = 1'b1;\n"
+          "    p.q[0][1] = 1'b1; p.fa[1][0][0] = 1'b1; P#(2)::s[1] = 1'b1;\n"
+          "    d.v[0+:2] = 2'b11; e.set1();\n"
+          "    $display(\"%b %b %b %b %b %b %b %b %b %b %b\", c.v, c.fx[1],\n"
+          "             c.q[0], c.a[5], p.v, p.fx[1], p.q[0], p.fa[1][0],\n"
+          "             P#(2)::s, d.v, e.v);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1000 0100 0011 1100 01 10 01 10 01 110 01\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SelectAddressSim, AClassPropertysSelectFollowsAScopedOrUnpackedTypedef) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package pk;\n"
+          "  typedef logic [0:3] t4;\n"
+          "endpackage\n"
+          "typedef logic [1:4] m4;\n"
+          "class C #(type T = pk::t4);\n"
+          "  typedef logic [0:3] arr_t [2];\n"
+          "  pk::t4 v;\n"
+          "  T t;\n"
+          "  arr_t a;\n"
+          "  arr_t q [$];\n"
+          "endclass\n"
+          "module m;\n"
+          "  C c = new;\n"
+          "  C #(m4) d = new;\n"
+          "  initial begin\n"
+          "    c.v = 4'b1000; c.t = 4'b1000; d.t = 4'b0100; c.a[1] = 4'b1000;\n"
+          "    c.q.push_back('{4'b0010, 4'b0001});\n"
+          "    $write(\"%b%b%b%b \", c.v[0], c.t[0], d.t[2], c.a[1][0]);\n"
+          "    c.a[1][3] = 1'b1; c.v[2+:2] = 2'b11; d.t[4] = 1'b1;\n"
+          "    $display(\"%b %b %b %b\", c.a[1], c.v, d.t, c.q[0][1]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1111 1001 1011 0101 0001\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

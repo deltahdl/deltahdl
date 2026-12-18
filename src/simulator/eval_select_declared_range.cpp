@@ -16,21 +16,38 @@
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_function_hier.h"
 #include "simulator/evaluation.h"
+#include "simulator/lowerer_register.h"
 #include "simulator/sim_context.h"
 #include "simulator/statement_assign.h"
 #include "simulator/variable.h"
 
 namespace delta {
 
-static const ClassMember* DeclaringMember(const ClassTypeInfo* type,
-                                          std::string_view name) {
+namespace {
+
+struct DeclaredMember {
+  const ClassMember* member = nullptr;
+  const ClassTypeInfo* owner = nullptr;
+};
+
+struct ClassTypeStep {
+  const DataType* type = nullptr;
+  const ClassTypeInfo* cls = nullptr;
+  bool unpacked = false;
+};
+
+}  // namespace
+
+static DeclaredMember FindDeclaredMember(const ClassTypeInfo* type,
+                                         std::string_view name) {
   for (const ClassTypeInfo* c = type; c != nullptr; c = c->parent) {
     if (c->decl == nullptr) continue;
     for (const ClassMember* m : c->decl->members) {
-      if (m->kind == ClassMemberKind::kProperty && m->name == name) return m;
+      if (m->kind == ClassMemberKind::kProperty && m->name == name)
+        return {.member = m, .owner = c};
     }
   }
-  return nullptr;
+  return {};
 }
 
 static std::optional<PackedRange> DeclaredTypeRange(const DataType& dt,
@@ -47,14 +64,52 @@ static std::optional<PackedRange> DeclaredTypeRange(const DataType& dt,
   return range;
 }
 
+static ClassTypeStep ClassNamedTypeStep(const DataType& type,
+                                        const ClassTypeInfo* cls,
+                                        SimContext& ctx) {
+  if (type.kind != DataTypeKind::kNamed) return {};
+  ClassTypeActual actual = ClassTypeParamActual(type, cls);
+  if (actual.type != nullptr)
+    return {.type = actual.type,
+            .cls = actual.from_header ? cls : nullptr,
+            .unpacked = false};
+  const ModuleItem* item = TypedefItemSeenFrom(type, cls, ctx);
+  if (item == nullptr) return {};
+  return {.type = &item->typedef_type,
+          .cls = type.scope_name.empty() ? cls : nullptr,
+          .unpacked = !item->unpacked_dims.empty()};
+}
+
+static const DataType* FollowClassType(ClassTypeStep at, bool stop_at_unpacked,
+                                       SimContext& ctx) {
+  const DataType* followed = at.type;
+  while (at.type != nullptr && !(stop_at_unpacked && at.unpacked)) {
+    followed = at.type;
+    if (at.type->packed_dim_left != nullptr) break;
+    at = ClassNamedTypeStep(*at.type, at.cls, ctx);
+  }
+  return followed;
+}
+
+const DataType& ClassDeclaredType(const DataType& type,
+                                  const ClassTypeInfo* cls, SimContext& ctx) {
+  return *FollowClassType({.type = &type, .cls = cls, .unpacked = false}, true,
+                          ctx);
+}
+
 std::optional<PackedRange> PropertyDeclaredRange(const ClassTypeInfo* type,
                                                  std::string_view field,
                                                  uint32_t width,
                                                  SimContext& ctx,
                                                  Arena& arena) {
-  const ClassMember* m = DeclaringMember(type, field);
-  if (m == nullptr) return std::nullopt;
-  return DeclaredTypeRange(m->data_type, width, ctx, arena);
+  DeclaredMember found = FindDeclaredMember(type, field);
+  if (found.member == nullptr) return std::nullopt;
+  ctx.PushMethodClass(found.owner);
+  std::optional<PackedRange> range = DeclaredTypeRange(
+      ClassDeclaredType(found.member->data_type, found.owner, ctx), width, ctx,
+      arena);
+  ctx.PopMethodClass();
+  return range;
 }
 
 namespace {
@@ -62,27 +117,38 @@ namespace {
 struct ClassNameDecl {
   const DataType* type = nullptr;
   size_t unpacked = 0;
+  const ClassTypeInfo* owner = nullptr;
+  const ClassMember* member = nullptr;
 };
 
 }  // namespace
 
-static ClassNameDecl HeaderParamDeclOf(const ClassDecl& decl,
+static ClassNameDecl HeaderParamDeclOf(const ClassTypeInfo* type,
                                        std::string_view name) {
+  const ClassDecl& decl = *type->decl;
   for (size_t i = 0; i < decl.params.size(); ++i) {
     if (decl.params[i].first != name) continue;
     auto dims = decl.param_port_unpacked_dims.find(name);
-    return {&decl.param_types[i], dims == decl.param_port_unpacked_dims.end()
-                                      ? 0
-                                      : dims->second.size()};
+    return {.type = &decl.param_types[i],
+            .unpacked = dims == decl.param_port_unpacked_dims.end()
+                            ? 0
+                            : dims->second.size(),
+            .owner = type,
+            .member = nullptr};
   }
   return {};
 }
 
 static ClassNameDecl ClassNameDeclOf(const ClassTypeInfo* type,
                                      std::string_view name) {
-  if (const ClassMember* m = DeclaringMember(type, name))
-    return {&m->data_type, m->unpacked_dims.size()};
-  return HeaderParamDeclOf(*type->decl, name);
+  DeclaredMember found = FindDeclaredMember(type, name);
+  if (found.member != nullptr) {
+    return {.type = &found.member->data_type,
+            .unpacked = found.member->unpacked_dims.size(),
+            .owner = found.owner,
+            .member = found.member};
+  }
+  return HeaderParamDeclOf(type, name);
 }
 
 const DataType* ClassNameType(const ClassTypeInfo* type,
@@ -107,17 +173,46 @@ static std::vector<std::pair<Expr*, Expr*>> PackedDimsOf(const DataType& dt) {
   return dims;
 }
 
+static std::vector<std::pair<Expr*, Expr*>> ClassPackedDims(
+    const DataType& type, const ClassTypeInfo* cls, SimContext& ctx) {
+  std::vector<std::pair<Expr*, Expr*>> dims;
+  for (ClassTypeStep at{.type = &type, .cls = cls, .unpacked = false};
+       at.type != nullptr; at = ClassNamedTypeStep(*at.type, at.cls, ctx)) {
+    std::vector<std::pair<Expr*, Expr*>> own = PackedDimsOf(*at.type);
+    dims.insert(dims.end(), own.begin(), own.end());
+  }
+  return dims;
+}
+
+void RecordClassNameRange(const ClassTypeInfo* type, std::string_view name,
+                          Variable* v, SimContext& ctx, Arena& arena) {
+  ClassNameDecl named = ClassNameDeclOf(type, name);
+  ctx.PushMethodClass(named.owner);
+  RecordPackedRange(
+      FollowClassType(
+          {.type = named.type, .cls = named.owner, .unpacked = false}, false,
+          ctx),
+      v, ctx, arena);
+  ctx.PopMethodClass();
+}
+
 std::optional<PackedLevel> ClassNameLevel(const ClassTypeInfo* type,
                                           std::string_view name, size_t depth,
                                           uint32_t width, SimContext& ctx) {
   ClassNameDecl named = ClassNameDeclOf(type, name);
+  if (named.member != nullptr)
+    named.unpacked =
+        PropertyUnpackedDims(named.member, named.owner, ctx).size();
   if (named.type == nullptr || depth < named.unpacked) return std::nullopt;
-  std::vector<std::pair<Expr*, Expr*>> dims = PackedDimsOf(*named.type);
+  std::vector<std::pair<Expr*, Expr*>> dims =
+      ClassPackedDims(*named.type, named.owner, ctx);
   depth -= named.unpacked;
   if (depth >= dims.size()) return std::nullopt;
   Arena& arena = ctx.GetArena();
+  ctx.PushMethodClass(named.owner);
   PackedRange range{SelectBoundValue(EvalExpr(dims[depth].first, ctx, arena)),
                     SelectBoundValue(EvalExpr(dims[depth].second, ctx, arena))};
+  ctx.PopMethodClass();
   auto span = static_cast<uint32_t>(range.HighIndex() - range.LowIndex() + 1);
   return PackedLevel{range, width / span};
 }

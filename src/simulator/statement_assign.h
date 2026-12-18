@@ -172,6 +172,12 @@ const DataType* ClassNameType(const ClassTypeInfo* type, std::string_view name);
 
 const DataType* ClassPropertyTypeOfRoot(const Expr* root, SimContext& ctx);
 
+const DataType& ClassDeclaredType(const DataType& type,
+                                  const ClassTypeInfo* cls, SimContext& ctx);
+
+void RecordClassNameRange(const ClassTypeInfo* type, std::string_view name,
+                          Variable* v, SimContext& ctx, Arena& arena);
+
 std::optional<PackedLevel> ClassNameLevel(const ClassTypeInfo* type,
                                           std::string_view name, size_t depth,
                                           uint32_t width, SimContext& ctx);

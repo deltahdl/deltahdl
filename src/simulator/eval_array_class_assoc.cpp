@@ -27,6 +27,7 @@
 #include "simulator/lowerer_register.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
+#include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
 
 namespace delta {
@@ -256,14 +257,26 @@ static const DataType* SpecializationTypeActual(const ClassTypeInfo* declaring,
   return TypeParamActual(nullptr, decl, name);
 }
 
+static bool NamesClassTypeParam(const DataType& type,
+                                const ClassTypeInfo* cls) {
+  return cls != nullptr && type.kind == DataTypeKind::kNamed &&
+         type.scope_name.empty() &&
+         cls->decl->type_param_names.count(type.type_name) != 0;
+}
+
+ClassTypeActual ClassTypeParamActual(const DataType& type,
+                                     const ClassTypeInfo* cls) {
+  if (!NamesClassTypeParam(type, cls)) return {};
+  const DataType* actual = SpecializationTypeActual(cls, type.type_name);
+  return {.type = actual,
+          .from_header =
+              actual == TypeParamActual(nullptr, cls->decl, type.type_name)};
+}
+
 static const DataType* PropertyWrittenType(const ClassMember* member,
                                            const ClassTypeInfo* declaring) {
   const DataType& type = member->data_type;
-  if (declaring == nullptr || declaring->decl == nullptr ||
-      type.kind != DataTypeKind::kNamed || !type.scope_name.empty() ||
-      declaring->decl->type_param_names.count(type.type_name) == 0) {
-    return &type;
-  }
+  if (!NamesClassTypeParam(type, declaring)) return &type;
   return SpecializationTypeActual(declaring, type.type_name);
 }
 
@@ -454,6 +467,10 @@ AssocArrayObject* MakeAssocProperty(const ClassTypeInfo* declaring,
   aa->index_type_name = spec.index_type_name;
   aa->elem_class = PropertyClassName(obj, declaring, member->name, ctx);
   if (prop.assoc_shape != nullptr) ApplyAssocShape(aa, *prop.assoc_shape);
+  ctx.PushMethodClass(declaring);
+  ShapePackedElements(&ClassDeclaredType(member->data_type, declaring, ctx), aa,
+                      ctx, ctx.GetArena());
+  ctx.PopMethodClass();
   return aa;
 }
 

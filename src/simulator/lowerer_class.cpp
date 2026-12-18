@@ -622,6 +622,20 @@ static void ShapeArrayProperty(ClassTypeInfo::PropertyInfo* prop,
   prop->is_dynamic = kDynamic;
 }
 
+static void ShapeElementQueueTemplate(const ClassTypeInfo* info,
+                                      ClassTypeInfo::PropertyInfo* prop,
+                                      const ClassMember* member,
+                                      SimContext& ctx, Arena& arena) {
+  if (prop->element_queue == nullptr) return;
+  auto* shaped = arena.Create<QueueObject>(*prop->element_queue);
+  shaped->elem_width = prop->width;
+  ctx.PushMethodClass(info);
+  ShapePackedElements(&ClassDeclaredType(member->data_type, info, ctx), shaped,
+                      ctx, arena);
+  ctx.PopMethodClass();
+  prop->element_queue = shaped;
+}
+
 void ShapeArrayProperties(ClassTypeInfo* info, const ClassDecl* cls,
                           const ScopeMap& scope, SimContext& ctx,
                           Arena& arena) {
@@ -634,6 +648,7 @@ void ShapeArrayProperties(ClassTypeInfo* info, const ClassDecl* cls,
       continue;
     }
     ShapeArrayProperty(prop, kDims, scope, ctx, arena);
+    ShapeElementQueueTemplate(info, prop, member, ctx, arena);
   }
 }
 
