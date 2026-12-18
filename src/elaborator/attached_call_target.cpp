@@ -6,6 +6,7 @@
 
 #include "elaborator/assertion_walk.h"
 #include "elaborator/elaborator_helpers.h"
+#include "elaborator/type_site_lookup.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
@@ -39,32 +40,43 @@ const std::vector<ModuleItem*>& PackageItems(const CompilationUnit& unit,
   return kNone;
 }
 
-const ModuleItem* ImportedSubroutine(const std::vector<ModuleItem*>& items,
-                                     std::string_view name,
-                                     const CompilationUnit& unit) {
+CallTarget TargetAmong(const std::vector<ModuleItem*>& items, SiteKind kind,
+                       std::string_view name) {
+  return {.subroutine = SubroutineAmong(items, name),
+          .owner = nullptr,
+          .site = {.items = &items,
+                   .end = items.size(),
+                   .kind = kind,
+                   .outer = nullptr,
+                   .actuals = nullptr}};
+}
+
+CallTarget ImportedSubroutine(const std::vector<ModuleItem*>& items,
+                              std::string_view name,
+                              const CompilationUnit& unit) {
   for (const ModuleItem* item : items) {
     const ImportItem& spec = item->import_item;
     if (item->kind != ModuleItemKind::kImportDecl ||
         (!spec.is_wildcard && spec.item_name != name)) {
       continue;
     }
-    const ModuleItem* found =
-        SubroutineAmong(PackageItems(unit, spec.package_name), name);
-    if (found != nullptr) return found;
+    const CallTarget kFound = TargetAmong(PackageItems(unit, spec.package_name),
+                                          SiteKind::kPackage, name);
+    if (kFound.subroutine != nullptr) return kFound;
   }
-  return nullptr;
+  return {};
 }
 
-const ModuleItem* MethodOf(const ClassDecl* cls, std::string_view name,
-                           const CompilationUnit& unit) {
+CallTarget MethodOf(const ClassDecl* cls, std::string_view name,
+                    const CompilationUnit& unit) {
   for (; cls != nullptr; cls = FindBaseClass(cls, &unit)) {
     for (const ClassMember* member : cls->members) {
       if (member->kind == ClassMemberKind::kMethod && member->name == name) {
-        return member->method;
+        return {.subroutine = member->method, .owner = cls, .site = {}};
       }
     }
   }
-  return nullptr;
+  return {};
 }
 
 const ClassDecl* HandleClassOf(const std::vector<ModuleItem*>& items,
@@ -107,19 +119,18 @@ const std::vector<ModuleItem*>& InstanceItems(const Expr& path,
                                 : (*kInstance)->inst_module);
 }
 
-const ModuleItem* NamedSubroutine(std::string_view name, const ModuleDecl& decl,
-                                  const CompilationUnit& unit) {
-  if (const ModuleItem* own = SubroutineAmong(decl.items, name)) return own;
-  if (const ModuleItem* imported = ImportedSubroutine(decl.items, name, unit)) {
-    return imported;
-  }
-  return SubroutineAmong(unit.cu_items, name);
+CallTarget NamedSubroutine(std::string_view name, const ModuleDecl& decl,
+                           const CompilationUnit& unit) {
+  const CallTarget kOwn = TargetAmong(decl.items, SiteKind::kModule, name);
+  if (kOwn.subroutine != nullptr) return kOwn;
+  const CallTarget kImported = ImportedSubroutine(decl.items, name, unit);
+  if (kImported.subroutine != nullptr) return kImported;
+  return TargetAmong(unit.cu_items, SiteKind::kUnit, name);
 }
 
 }  // namespace
 
-const ModuleItem* AttachedCallTarget(const Expr& call,
-                                     const ModuleInUnit& scope) {
+CallTarget AttachedCall(const Expr& call, const ModuleInUnit& scope) {
   const ModuleDecl& decl = scope.decl;
   const CompilationUnit& unit = scope.unit;
   if (IsNameRef(call.lhs, call.callee)) {
@@ -129,17 +140,21 @@ const ModuleItem* AttachedCallTarget(const Expr& call,
   const std::string_view kScope = access.lhs->text;
   const std::string_view kName = access.rhs->text;
   if (!access.is_scope_resolution) {
-    if (const ModuleItem* method =
-            MethodOf(HandleClassOf(decl.items, kScope, unit), kName, unit)) {
-      return method;
-    }
-    return SubroutineAmong(InstanceItems(*access.lhs, decl, unit), kName);
+    const CallTarget kMethod =
+        MethodOf(HandleClassOf(decl.items, kScope, unit), kName, unit);
+    if (kMethod.subroutine != nullptr) return kMethod;
+    return TargetAmong(InstanceItems(*access.lhs, decl, unit),
+                       SiteKind::kModule, kName);
   }
-  if (const ModuleItem* found =
-          SubroutineAmong(PackageItems(unit, kScope), kName)) {
-    return found;
-  }
+  const CallTarget kInPackage =
+      TargetAmong(PackageItems(unit, kScope), SiteKind::kPackage, kName);
+  if (kInPackage.subroutine != nullptr) return kInPackage;
   return MethodOf(FindClassDecl(kScope, &unit), kName, unit);
+}
+
+const ModuleItem* AttachedCallTarget(const Expr& call,
+                                     const ModuleInUnit& scope) {
+  return AttachedCall(call, scope).subroutine;
 }
 
 }  // namespace delta

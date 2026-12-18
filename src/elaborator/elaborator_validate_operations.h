@@ -29,6 +29,7 @@
 namespace delta {
 
 class BodyDeclScopes;
+struct CallTarget;
 struct PatternBodyPlace;
 struct PatternBodyRules;
 class Arena;
@@ -224,8 +225,9 @@ class ElaboratorOperationRules : public ElaboratorData {
   void WalkExprForUnsizedInConcat(const Expr* expr);
   void WalkCallArgsForUnsizedInConcat(const Expr* expr);
   std::vector<bool> ArgsBoundToUnpackedArrays(const Expr* call) const;
-  const ModuleItem* SubroutineCalledBy(const Expr* call) const;
-  bool FormalIsUnpackedArray(const FunctionArg& formal) const;
+  CallTarget SubroutineCalledBy(const Expr* call) const;
+  bool FormalIsUnpackedArray(const FunctionArg& formal,
+                             const CallTarget& callee) const;
   void WalkStmtsForUnsizedInConcat(const Stmt* s);
   void WalkItemsOrExprForUnsizedInConcat(const Expr* e, bool is_array_concat);
   void CheckBlockVarInitUnsizedInConcat(const Stmt* s);

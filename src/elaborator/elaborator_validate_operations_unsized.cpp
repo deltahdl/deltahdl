@@ -67,32 +67,83 @@ static bool NamesASubroutine(const Expr& call) {
          name->rhs != nullptr && name->rhs->kind == ExprKind::kIdentifier;
 }
 
-const ModuleItem* ElaboratorOperationRules::SubroutineCalledBy(
+CallTarget ElaboratorOperationRules::SubroutineCalledBy(
     const Expr* call) const {
-  if (!NamesASubroutine(*call)) return nullptr;
-  return AttachedCallTarget(
-      *call, ModuleInUnit{.decl = *concat_scope_, .unit = *unit_});
+  if (!NamesASubroutine(*call)) return {};
+  return AttachedCall(*call,
+                      ModuleInUnit{.decl = *concat_scope_, .unit = *unit_});
+}
+
+static const ClassMember* ClassTypedefNamed(const ClassDecl* cls,
+                                            std::string_view name,
+                                            const CompilationUnit* unit) {
+  for (const auto* c = cls; c != nullptr; c = FindBaseClass(c, unit)) {
+    for (const auto* m : c->members) {
+      if (m->kind == ClassMemberKind::kTypedef && m->name == name) return m;
+    }
+  }
+  return nullptr;
+}
+
+static TypeSite DeclaringSite(const ClassDecl* cls,
+                              const CompilationUnit& unit) {
+  TypeSite site{.items = &unit.cu_items,
+                .end = unit.cu_items.size(),
+                .kind = SiteKind::kUnit,
+                .outer = nullptr,
+                .actuals = nullptr};
+  auto take = [cls, &site](const std::vector<ModuleItem*>& items,
+                           SiteKind kind) {
+    for (const ModuleItem* item : items) {
+      if (item->kind == ModuleItemKind::kClassDecl && item->class_decl == cls)
+        site = {.items = &items,
+                .end = items.size(),
+                .kind = kind,
+                .outer = nullptr,
+                .actuals = nullptr};
+    }
+  };
+  for (const auto* group :
+       {&unit.modules, &unit.interfaces, &unit.programs, &unit.checkers}) {
+    for (const ModuleDecl* decl : *group) take(decl->items, SiteKind::kModule);
+  }
+  for (const PackageDecl* pkg : unit.packages)
+    take(pkg->items, SiteKind::kPackage);
+  return site;
+}
+
+static const ModuleItem* TypedefSeenBy(const DataType& type,
+                                       const CallTarget& callee,
+                                       const CompilationUnit& unit) {
+  if (callee.owner == nullptr) return TypedefOf(unit, callee.site, type).item;
+  const ClassMember* own =
+      type.scope_name.empty()
+          ? ClassTypedefNamed(callee.owner, type.type_name, &unit)
+          : nullptr;
+  if (own != nullptr) return own->typedef_item;
+  return TypedefOf(unit, DeclaringSite(callee.owner, unit), type).item;
 }
 
 bool ElaboratorOperationRules::FormalIsUnpackedArray(
-    const FunctionArg& formal) const {
+    const FunctionArg& formal, const CallTarget& callee) const {
   if (!formal.unpacked_dims.empty()) return true;
-  auto it = td_array_dims_.find(formal.data_type.type_name);
-  return formal.data_type.kind == DataTypeKind::kNamed &&
-         it != td_array_dims_.end() && !it->second.empty();
+  if (formal.data_type.kind != DataTypeKind::kNamed) return false;
+  const ModuleItem* def = TypedefSeenBy(formal.data_type, callee, *unit_);
+  return def != nullptr && !def->unpacked_dims.empty();
 }
 
 std::vector<bool> ElaboratorOperationRules::ArgsBoundToUnpackedArrays(
     const Expr* call) const {
   std::vector<bool> out(call->args.size(), false);
-  const ModuleItem* callee =
-      call->kind == ExprKind::kCall ? SubroutineCalledBy(call) : nullptr;
-  if (callee == nullptr) return out;
+  const CallTarget kCallee =
+      call->kind == ExprKind::kCall ? SubroutineCalledBy(call) : CallTarget{};
+  if (kCallee.subroutine == nullptr) return out;
+  const std::vector<FunctionArg>& formals = kCallee.subroutine->func_args;
   const size_t kPositional = call->args.size() - call->arg_names.size();
-  for (size_t i = 0; i < callee->func_args.size(); ++i) {
-    const FunctionArg& formal = callee->func_args[i];
+  for (size_t i = 0; i < formals.size(); ++i) {
+    const FunctionArg& formal = formals[i];
     const int kAt = ResolveActualArgIndex(call, i, formal.name, kPositional);
-    if (kAt >= 0 && FormalIsUnpackedArray(formal))
+    if (kAt >= 0 && FormalIsUnpackedArray(formal, kCallee))
       out[static_cast<size_t>(kAt)] = true;
   }
   return out;

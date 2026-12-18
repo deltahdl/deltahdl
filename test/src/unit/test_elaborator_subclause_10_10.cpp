@@ -704,6 +704,86 @@ TEST(UnpackedArrayConcatElaboration,
 }
 
 TEST(UnpackedArrayConcatElaboration,
+     ArrayFormalTypedWhereItsSubroutineIsDeclaredTakesUnsizedItems) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "package p;\n"
+      "  typedef int a2_t [2];\n"
+      "  function automatic int pf(a2_t a); return a[0]; endfunction\n"
+      "endpackage\n"
+      "module u;\n"
+      "  typedef int ua_t [2];\n"
+      "  function int uf(ua_t a); return a[0]; endfunction\n"
+      "endmodule\n"
+      "module t;\n"
+      "  import p::pf;\n"
+      "  typedef int b_t [2];\n"
+      "  class B;\n"
+      "    typedef int ba_t [2];\n"
+      "  endclass\n"
+      "  class C extends B;\n"
+      "    typedef int ca_t [2];\n"
+      "    function int m(ca_t a); return a[0]; endfunction\n"
+      "    function int mb(ba_t a); return a[0]; endfunction\n"
+      "    function int mp(p::a2_t a); return a[0]; endfunction\n"
+      "    static function int sm(ca_t a); return a[1]; endfunction\n"
+      "  endclass\n"
+      "  function automatic int fb(b_t a); return a[0]; endfunction\n"
+      "  function automatic int fp(p::a2_t a); return a[1]; endfunction\n"
+      "  C c = new;\n"
+      "  u inst();\n"
+      "  int r;\n"
+      "  initial begin\n"
+      "    r = fb({1, 2});\n"
+      "    r = fp({1, 2});\n"
+      "    r = pf({1, 2});\n"
+      "    r = p::pf({1, 2});\n"
+      "    r = c.m({1, 2});\n"
+      "    r = c.mb({1, 2});\n"
+      "    r = c.mp({1, 2});\n"
+      "    r = C::sm({1, 2});\n"
+      "    r = inst.uf({1, 2});\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(UnpackedArrayConcatElaboration,
+     IntegralFormalTypedWhereItsSubroutineIsDeclaredReportsUnsizedItems) {
+  ElabFixture f;
+  ElaborateSrc(
+      "typedef int s_t;\n"
+      "function automatic int uf(s_t a); return a; endfunction\n"
+      "package p;\n"
+      "  typedef int s_t;\n"
+      "  function automatic int pf(s_t a); return a; endfunction\n"
+      "endpackage\n"
+      "module t;\n"
+      "  typedef int s_t [2];\n"
+      "  class C;\n"
+      "    typedef int s_t;\n"
+      "    function int m(s_t a); return a; endfunction\n"
+      "  endclass\n"
+      "  C c = new;\n"
+      "  int r;\n"
+      "  initial begin\n"
+      "    r = c.m({1, 2});\n"
+      "    r = uf({1, 2});\n"
+      "    r = p::pf({1, 2});\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  for (const int kLine : {16, 17, 18}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "unsized constant is not allowed in a concatenation", kLine, "11.4.12"))
+        << kLine;
+  }
+}
+
+TEST(UnpackedArrayConcatElaboration,
      ScopedPackedOrElementTargetStillReportsUnsizedItems) {
   ElabFixture f;
   auto* design = ElaborateSrc(
