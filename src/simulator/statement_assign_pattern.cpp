@@ -680,9 +680,12 @@ static Logic4Vec SizedAssocElementValue(const Expr* base,
 }
 
 static void AnnounceAssocElementWrite(const Expr* base, ClassObject* owner,
+                                      const AssocArrayObject& aa,
                                       SimContext& ctx) {
   if (owner != nullptr) {
     ctx.NotifyClassHandleWatchers(owner->handle);
+  } else if (aa.static_owner != nullptr) {
+    aa.static_owner->NotifyStaticWatchers();
   } else if (base->kind == ExprKind::kIdentifier) {
     NotifyOwningVar(ctx, base->text);
   } else {
@@ -718,7 +721,7 @@ bool TryAssocIndexedWrite(const Expr* lhs, const Logic4Vec& rhs_val,
     if (driven != aa->int_drives.end() && driven->second.Drives()) return true;
     aa->int_data[key] = stored;
   }
-  AnnounceAssocElementWrite(lhs->base, owner, ctx);
+  AnnounceAssocElementWrite(lhs->base, owner, *aa, ctx);
   return true;
 }
 

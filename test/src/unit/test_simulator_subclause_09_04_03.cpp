@@ -723,4 +723,64 @@ TEST(LevelSensitiveEventSimulation,
             "qu 2\ndy 3\naa 4\ngb1 5\nu 6\npa 7\nqe 8\ngb0 9\naa2 10\n");
 }
 
+TEST(LevelSensitiveEventSimulation,
+     AWaitOnAStaticAssociativePropertyIsReleasedByAnElementWrite) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C;\n"
+                       "  static int sa[int];\n"
+                       "  static int ss[string];\n"
+                       "  static int sq[$];\n"
+                       "  static task put(int k);\n"
+                       "    sa[k] = k;\n"
+                       "  endtask\n"
+                       "  function void add(int k);\n"
+                       "    sa[k] = k;\n"
+                       "  endfunction\n"
+                       "endclass\n"
+                       "class D extends C;\n"
+                       "  function void more(int k);\n"
+                       "    sa[k] = k;\n"
+                       "  endfunction\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  C h = new;\n"
+                       "  D d = new;\n"
+                       "  initial begin\n"
+                       "    wait (C::sq.size() == 1);\n"
+                       "    $display(\"sq %0t\", $time);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    wait (C::sa.num() == 1);\n"
+                       "    $display(\"sa1 %0t\", $time);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    wait (C::sa.num() == 3);\n"
+                       "    $display(\"sa3 %0t\", $time);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    wait (D::sa.num() == 4);\n"
+                       "    $display(\"d %0t\", $time);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    wait (C::sa.exists(4));\n"
+                       "    $display(\"sa4 %0t\", $time);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    wait (C::ss.num() == 1);\n"
+                       "    $display(\"ss %0t\", $time);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    #1 C::sq.push_back(1);\n"
+                       "    #1 C::sa[5] = 6;\n"
+                       "    #1 C::put(7);\n"
+                       "    #1 h.add(8);\n"
+                       "    #1 d.more(9);\n"
+                       "    #1 h.sa[4] = 1;\n"
+                       "    #1 C::ss[\"k\"] = 2;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "sq 1\nsa1 2\nsa3 4\nd 5\nsa4 6\nss 7\n");
+}
+
 }  // namespace

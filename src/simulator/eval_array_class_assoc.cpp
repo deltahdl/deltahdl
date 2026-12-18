@@ -471,6 +471,7 @@ AssocArrayObject* MakeAssocProperty(const ClassTypeInfo* declaring,
   aa->is_index_signed = spec.is_index_signed;
   aa->index_class = spec.index_class;
   aa->index_type_name = spec.index_type_name;
+  aa->static_owner = obj == nullptr ? declaring : nullptr;
   aa->elem_class = PropertyClassName(obj, declaring, member->name, ctx);
   if (prop.assoc_shape != nullptr) ApplyAssocShape(aa, *prop.assoc_shape);
   ctx.PushMethodClass(declaring);

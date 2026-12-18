@@ -19,6 +19,7 @@
 #include "simulator/variable.h"
 
 namespace delta {
+struct ClassTypeInfo;
 struct Expr;
 struct ModuleItem;
 struct PatternKeySubject;
@@ -245,6 +246,7 @@ struct AssocArrayObject {
   const AssocArrayObject* default_element_assoc = nullptr;
   std::map<AssocIndex, AssocArrayObject*> int_element_assocs;
   std::map<std::string, AssocArrayObject*> str_element_assocs;
+  const ClassTypeInfo* static_owner = nullptr;
   uint32_t Size() const;
 };
 
