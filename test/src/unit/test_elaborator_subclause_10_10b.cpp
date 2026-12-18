@@ -187,7 +187,8 @@ TEST(UnpackedArrayConcatElaboration,
       "    m.g.gq.push_back({1, 2});\n"
       "    c2.push_back({1, 2});\n"
       "  end\n"
-      "endmodule\n" f);
+      "endmodule\n",
+      f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors) << ErrorsOf(f.diag.Diagnostics());
 }
@@ -212,7 +213,8 @@ TEST(UnpackedArrayConcatElaboration,
       "    va[1].vg.vgq.push_back({1, 2});\n"
       "    outer.ov.vg.vgq.push_back({1, 2});\n"
       "  end\n"
-      "endmodule\n" f);
+      "endmodule\n",
+      f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors) << ErrorsOf(f.diag.Diagnostics());
 }
@@ -246,7 +248,8 @@ TEST(UnpackedArrayConcatElaboration,
       "    O::N::sq.push_back({1, 2});\n"
       "    MO::MN::mq.push_back({1, 2});\n"
       "  end\n"
-      "endmodule\n" f);
+      "endmodule\n",
+      f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors) << ErrorsOf(f.diag.Diagnostics());
 }
@@ -295,7 +298,8 @@ TEST(UnpackedArrayConcatElaboration,
       "    mn.mq.push_back({1, 2});\n"
       "    h4.dq.push_back({1, 2});\n"
       "  end\n"
-      "endmodule\n" f);
+      "endmodule\n",
+      f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors) << ErrorsOf(f.diag.Diagnostics());
 }
@@ -328,7 +332,8 @@ TEST(UnpackedArrayConcatElaboration,
       "    w.v.jq.push_back({1, 2});\n"
       "    w2.v.jq.push_back({1, 2});\n"
       "  end\n"
-      "endmodule\n" f);
+      "endmodule\n",
+      f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors) << ErrorsOf(f.diag.Diagnostics());
 }
@@ -360,7 +365,8 @@ TEST(UnpackedArrayConcatElaboration,
       "    qqq[0].push_back({1, 2});\n"
       "    pq2.push_back({1, 2});\n"
       "  end\n"
-      "endmodule\n" f);
+      "endmodule\n",
+      f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors) << ErrorsOf(f.diag.Diagnostics());
 }
@@ -383,7 +389,8 @@ TEST(UnpackedArrayConcatElaboration,
       "module top;\n"
       "  tp a();\n"
       "  tp #(.QT(qr_t), .ET(row_t)) b();\n"
-      "endmodule\n" f);
+      "endmodule\n",
+      f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors) << ErrorsOf(f.diag.Diagnostics());
 }
