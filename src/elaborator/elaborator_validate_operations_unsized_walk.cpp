@@ -10,10 +10,12 @@
 #include "elaborator/rtlir.h"
 #include "elaborator/type_site_lookup.h"
 #include "parser/ast_class.h"
+#include "parser/ast_covergroup.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
+#include "parser/ast_type.h"
 
 namespace delta {
 
@@ -132,6 +134,7 @@ void ElaboratorOperationRules::WalkItemForUnsizedInConcat(
   CheckVarInitUnsizedInConcat(item);
   WalkDelaysAndTerminalsForUnsizedInConcat(item);
   WalkAssertionForUnsizedInConcat(item);
+  WalkCovergroupForUnsizedInConcat(item->covergroup);
   const ClassDecl* outer = concat_class_;
   if (const ClassDecl* owner = MethodOwnerOf(*item)) concat_class_ = owner;
   WalkSubroutineForUnsizedInConcat(item);
@@ -177,6 +180,8 @@ void ElaboratorOperationRules::WalkClassForUnsizedInConcat(
       WalkSubroutineForUnsizedInConcat(member->method);
     if (member->kind == ClassMemberKind::kClassDecl)
       WalkClassForUnsizedInConcat(member->nested_class);
+    if (member->kind == ClassMemberKind::kCovergroup)
+      WalkCovergroupForUnsizedInConcat(member->covergroup);
   }
   concat_class_ = outer;
 }
@@ -226,10 +231,7 @@ void ElaboratorOperationRules::WalkAssertionForUnsizedInConcat(
 
 void ElaboratorOperationRules::WalkClockingForUnsizedInConcat(
     const ModuleItem* item) {
-  for (const EventExpr& event : item->clocking_event) {
-    WalkExprForUnsizedInConcat(event.signal);
-    WalkExprForUnsizedInConcat(event.iff_condition);
-  }
+  WalkEventsForUnsizedInConcat(item->clocking_event);
   WalkExprForUnsizedInConcat(item->default_input_skew_delay);
   WalkExprForUnsizedInConcat(item->default_output_skew_delay);
   for (const ClockingSignalDecl& signal : item->clocking_signals) {
@@ -239,6 +241,46 @@ void ElaboratorOperationRules::WalkClockingForUnsizedInConcat(
   }
   for (const ModuleItem* decl : item->clocking_decls)
     WalkItemForUnsizedInConcat(decl);
+}
+
+void ElaboratorOperationRules::WalkEventsForUnsizedInConcat(
+    const std::vector<EventExpr>& events) {
+  for (const EventExpr& event : events) {
+    WalkExprForUnsizedInConcat(event.signal);
+    WalkExprForUnsizedInConcat(event.iff_condition);
+  }
+}
+
+void ElaboratorOperationRules::WalkCovergroupForUnsizedInConcat(
+    const CovergroupDecl* group) {
+  if (group == nullptr) return;
+  for (const FunctionArg& formal : group->formals)
+    WalkExprForUnsizedInConcat(formal.default_value);
+  WalkEventsForUnsizedInConcat(group->event.clocking);
+  for (const FunctionArg& formal : group->event.sample_formals)
+    WalkExprForUnsizedInConcat(formal.default_value);
+  for (const CoverageSpecOrOption& spec : group->items) {
+    WalkExprForUnsizedInConcat(spec.option.value);
+    if (spec.cover_point != nullptr)
+      WalkCoverPointForUnsizedInConcat(*spec.cover_point);
+  }
+}
+
+void ElaboratorOperationRules::WalkCoverPointForUnsizedInConcat(
+    const CoverPointDecl& point) {
+  WalkExprForUnsizedInConcat(point.expr);
+  WalkExprForUnsizedInConcat(point.iff);
+  for (const BinsOrOptions& bins : point.bins) {
+    WalkExprForUnsizedInConcat(bins.option.value);
+    WalkExprForUnsizedInConcat(bins.array_size);
+    for (const CovergroupValueRange& range : bins.ranges) {
+      WalkExprForUnsizedInConcat(range.lo);
+      WalkExprForUnsizedInConcat(range.hi);
+    }
+    WalkExprForUnsizedInConcat(bins.with_expr);
+    WalkExprForUnsizedInConcat(bins.set_expr);
+    WalkExprForUnsizedInConcat(bins.iff);
+  }
 }
 
 void ElaboratorOperationRules::WalkGenerateBodyForUnsizedInConcat(

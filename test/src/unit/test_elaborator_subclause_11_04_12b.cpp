@@ -177,4 +177,43 @@ TEST(ConcatenationElaboration, UnsizedConstantReportedInPortDefaults) {
       "endmodule\n");
 }
 
+TEST(ConcatenationElaboration, UnsizedConstantReportedInCovergroups) {
+  ExpectReportedOnlyOnMarkedLines(
+      "package p;\n"
+      "  covergroup pg (logic [12:0] w);\n",
+      {{"    coverpoint {w[3:0], 9};", true},
+       {"  endgroup", false},
+       {"endpackage", false},
+       {"class K;", false},
+       {"  logic [12:0] v;", false},
+       {"  covergroup kg;", false},
+       {"    coverpoint {v[3:0], 9};", true},
+       {"  endgroup", false},
+       {"  function new(); kg = new; endfunction", false},
+       {"endclass", false},
+       {"module m;", false},
+       {"  logic clk;", false},
+       {"  logic [12:0] a;", false},
+       {"  covergroup g1 (logic [12:0] w = {4'h1, 9})", true},
+       {"      @(posedge clk iff (a == {4'h1, 9}));", true},
+       {"    option.weight = $countones({4'h1, 9});", true},
+       {"    c1: coverpoint {a[3:0], 9} {", true},
+       {"      option.weight = $countones({4'h1, 9});", true},
+       {"      bins b1[$countones({4'h1, 9})] = {[0:3]};", true},
+       {"      bins b2 = {{4'h0, 9}};", true},
+       {"      bins b3 = {[0:{4'h0, 9}]};", true},
+       {"      bins b4 = {[0:3]} with (item < {4'h1, 9});", true},
+       {"      bins b5 = {[0:3]} iff (a == {4'h1, 9});", true},
+       {"      bins b6 = {[0:3]} iff (a == {4'h1, 9'd9});", false},
+       {"    }", false},
+       {"    c2: coverpoint a iff (a == {4'h1, 9});", true},
+       {"    c3: coverpoint a iff (a == {4'h1, 9'd9});", false},
+       {"  endgroup", false},
+       {"  covergroup g2 with function sample(logic [12:0] s = {4'h1, 9});",
+        true},
+       {"    c4: coverpoint s;", false},
+       {"  endgroup", false}},
+      "endmodule\n");
+}
+
 }  // namespace
