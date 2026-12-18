@@ -166,12 +166,13 @@ static bool ResolveSubarray(const Expr* expr, SimContext& ctx, Arena& arena,
     if (e->index == nullptr || e->index_end != nullptr) return false;
     indices.insert(indices.begin(), e->index);
   }
-  if (e == nullptr || e->kind != ExprKind::kIdentifier) return false;
-  const ArrayInfo* info = ctx.FindArrayInfo(e->text);
+  const std::string_view kRoot =
+      e->kind == ExprKind::kIdentifier ? e->text : ArrayRootKey(e, arena);
+  const ArrayInfo* info = ctx.FindArrayInfo(kRoot);
   if (info == nullptr || info->is_dynamic || info->is_queue) return false;
   std::vector<DeclaredDim> dims = DeclaredDims(*info);
   if (indices.size() >= dims.size()) return false;
-  std::string prefix(e->text);
+  std::string prefix(kRoot);
   for (const Expr* index : indices) {
     prefix += "[" +
               std::to_string(static_cast<int64_t>(

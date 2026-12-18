@@ -90,11 +90,13 @@ bool ResolveSubarraySelect(const Expr* sel, SimContext& ctx, Arena& arena,
     indices.insert(indices.begin(), base->index);
     base = base->base;
   }
-  if (indices.empty() || base == nullptr || base->kind != ExprKind::kIdentifier)
-    return false;
-  const ArrayInfo* info = ctx.FindArrayInfo(base->text);
+  if (indices.empty() || base == nullptr) return false;
+  const std::string_view kRoot = base->kind == ExprKind::kIdentifier
+                                     ? base->text
+                                     : ArrayRootKey(base, arena);
+  const ArrayInfo* info = ctx.FindArrayInfo(kRoot);
   if (info == nullptr || info->dim_sizes.size() <= indices.size()) return false;
-  prefix = std::string(base->text);
+  prefix = std::string(kRoot);
   ArrayInfo level = *info;
   for (const Expr* index : indices) {
     Logic4Vec value = EvalExpr(index, ctx, arena);

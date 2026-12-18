@@ -171,4 +171,29 @@ TEST(ArrayArgPassing, AnArrayNamedThroughAnotherScopeReachesTheFormal) {
   }
 }
 
+TEST(ArrayArgPassing, AnArrayOrRowNamedFromTheTopReachesTheFormal) {
+  const std::string kSum =
+      "  function automatic int sum(int v [2]);\n"
+      "    return v[0] * 10 + v[1];\n"
+      "  endfunction\n";
+  SimFixture f;
+  std::string out = RunCapture(
+      "module t;\n"
+      "  int g [2] = '{2, 3};\n"
+      "  int a [2] = '{1, 2};\n"
+      "  int m [2][2] = '{'{1, 2}, '{3, 4}};\n"
+      "  u u1();\n" +
+          kSum +
+          "  initial #1 $display(\"%0d %0d %0d %0d\", sum(m[1]), "
+          "sum(t.m[1]), sum($root.t.m[1]), sum($root.t.a));\n"
+          "endmodule\n"
+          "module u;\n" +
+          kSum +
+          "  initial #2 $display(\"%0d %0d\", sum(t.g), sum(t.m[0]));\n"
+          "endmodule\n",
+      f);
+  EXPECT_EQ(out, "34 34 34 12\n23 12\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

@@ -79,6 +79,9 @@ Variable* SimContext::FindUnitPathVariable(std::string_view name) {
 
 std::vector<std::string> SimContext::ScopedObjectKeys(
     std::string_view name) const {
+  constexpr std::string_view kRootPrefix = "$root.";
+  if (name.starts_with(kRootPrefix))
+    return {RootedStorageKey(name.substr(kRootPrefix.size()))};
   std::string enclosing = EnclosingScopeKey(name);
   if (!enclosing.empty()) return {std::move(enclosing)};
   std::vector<std::string> keys = PackageFrameKeys(name);
@@ -91,6 +94,8 @@ std::vector<std::string> SimContext::ScopedObjectKeys(
   }
   if (!prefix.empty()) keys.push_back(prefix + std::string(name));
   keys.emplace_back(name);
+  if (std::string under_top = RootedStorageKey(name); under_top != name)
+    keys.push_back(std::move(under_top));
   return keys;
 }
 
