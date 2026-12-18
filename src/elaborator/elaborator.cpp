@@ -495,6 +495,13 @@ RtlirDesign* Elaborator::ElaborateTops(
   return ElaborateTopsOnce(top_decls);
 }
 
+void Elaborator::CheckEarlyResolutionAmbiguities(const RtlirDesign* design) {
+  const std::unordered_set<std::string_view> kTopNames =
+      BuildTopModuleNameSet(design);
+  for (const auto& entry : design->all_modules)
+    CheckEarlyResolutionAmbiguity(entry.second, kTopNames);
+}
+
 RtlirDesign* Elaborator::ElaborateTopsOnce(
     const std::vector<ModuleDecl*>& top_decls) {
   auto* design = arena_.Create<RtlirDesign>();
@@ -539,12 +546,7 @@ RtlirDesign* Elaborator::ElaborateTopsOnce(
   ReportMalformedListCalls(*design, *unit_, diag_);
   interconnect_merges_.Resolve(diag_);
 
-  {
-    std::unordered_set<std::string_view> top_names =
-        BuildTopModuleNameSet(design);
-    for (const auto& entry : design->all_modules)
-      CheckEarlyResolutionAmbiguity(entry.second, top_names);
-  }
+  CheckEarlyResolutionAmbiguities(design);
 
   ClassifyCuItems(unit_->cu_items, design->cu_function_decls,
                   design->cu_let_decls);

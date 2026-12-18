@@ -526,6 +526,7 @@ class Elaborator : public ElaboratorClassRules {
 
   void CheckEarlyResolutionAmbiguity(
       RtlirModule* mod, const std::unordered_set<std::string_view>& top_names);
+  void CheckEarlyResolutionAmbiguities(const RtlirDesign* design);
 
   void ProcessPendingGenerate(const PendingGenerate& pg);
   void ProcessPendingBatch();
