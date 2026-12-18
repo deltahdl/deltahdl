@@ -636,6 +636,39 @@ TEST(ObjectPropertySim, AFixedArrayOfQueuesPropertyHoldsEachQueue) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(ObjectPropertySim, AnInvalidIndexIntoAnArrayOfQueuesPropertyReadsEmpty) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m;\n"
+                       "  class C; int q[1:2][$]; endclass\n"
+                       "  C c = new;\n"
+                       "  logic [1:0] k;\n"
+                       "  initial begin\n"
+                       "    c.q[1].push_back(5);\n"
+                       "    $display(\"%0d %0d %0d\", c.q[0].size(), "
+                       "c.q[1].size(), c.q[k].size());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 1 0\n");
+}
+
+TEST(ObjectPropertySim, ARowOfATwoLevelArrayOfQueuesPropertyIsWrittenWhole) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m;\n"
+                       "  class C; int x[2][3][$]; endclass\n"
+                       "  C c = new;\n"
+                       "  initial begin\n"
+                       "    c.x = '{'{'{1}, '{2, 3}, {}}, "
+                       "'{'{4}, {}, '{5, 6, 7}}};\n"
+                       "    c.x[1] = '{'{8}, '{9, 10}, {}};\n"
+                       "    $display(\"%0d %0d %0d %0d\", c.x[0][1].size(), "
+                       "c.x[0][1][1], c.x[1][1].size(), c.x[1][2].size());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 3 2 0\n");
+}
+
 TEST(ObjectPropertySim, AFixedArrayOfQueuesPropertyIsIteratedAndPrinted) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
