@@ -439,4 +439,23 @@ TEST(SelfReadingPattern, AClassPropertyReadsItselfBeforeAnyElementIsWritten) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(ArrayPatternSim, APatternWrittenThroughAnInstanceNameReplacesEachQueue) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module u;\n"
+                       "  int uq [2][$];\n"
+                       "  initial uq[0].push_back(7);\n"
+                       "  initial #2 $display(\"%0d %0d %0d %0d %0d\", "
+                       "uq[0].size(), uq[0][0],\n"
+                       "                      uq[1].size(), uq[1][0], "
+                       "uq[1][1]);\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  u inst();\n"
+                       "  initial #1 inst.uq = '{'{1}, '{2, 3}};\n"
+                       "endmodule\n",
+                       f),
+            "1 1 2 2 3\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
