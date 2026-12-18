@@ -131,18 +131,22 @@ static ClassTypedefLink ClassTypedefNamed(std::string_view name,
 static uint64_t RunningClassTypedefBits(std::string_view name, SimContext& ctx,
                                         Arena& arena) {
   ClassTypedefLink link = ClassTypedefNamed(name, ctx.CurrentMethodClass());
-  uint64_t bits = link.item != nullptr ? MethodClassTypedefWidth(name, ctx) : 0;
-  while (bits > 0 && link.item != nullptr) {
-    bits = UnpackedDimsTimes(bits, link.item->unpacked_dims, ctx, arena);
+  if (link.item == nullptr) return 0;
+  const uint64_t kWidth = MethodClassTypedefWidth(name, ctx);
+  uint64_t count = 1;
+  while (link.item != nullptr) {
+    count = UnpackedDimsTimes(count, link.item->unpacked_dims, ctx, arena);
     const DataType& elem = link.item->typedef_type;
     if (elem.kind != DataTypeKind::kNamed) break;
     link = elem.scope_name.empty()
                ? ClassTypedefNamed(elem.type_name, link.owner)
                : ClassTypedefLink{};
-    if (link.item == nullptr && link.owner == nullptr)
-      bits *= ScopedUnpackedCount(TypeChainKey(elem), ctx, arena);
+    if (link.item != nullptr || link.owner != nullptr) continue;
+    if (elem.scope_name.empty())
+      return count * TypedefBits(elem.type_name, ctx, arena);
+    count *= ScopedUnpackedCount(TypeChainKey(elem), ctx, arena);
   }
-  return bits;
+  return kWidth * count;
 }
 
 static uint64_t NamedTypeBits(const Expr* arg, SimContext& ctx, Arena& arena) {

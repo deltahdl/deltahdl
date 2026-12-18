@@ -277,6 +277,28 @@ TEST(PrimarySim, BitsOfAClassTypedefCountsEveryLinksUnpackedDimensions) {
       "64 192 64 192 64\n64 64\n16\n");
 }
 
+TEST(PrimarySim, BitsOfAClassTypedefOfAUnitOrImportedArrayTypedefCountsIt) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package p;\n"
+                 "  typedef byte pr_t [3];\n"
+                 "endpackage\n"
+                 "typedef int cu_t [2];\n"
+                 "module t;\n"
+                 "  import p::*;\n"
+                 "  class O;\n"
+                 "    typedef cu_t ua_t;\n"
+                 "    typedef pr_t ia_t [2];\n"
+                 "    static function void show();\n"
+                 "      $display(\"%0d %0d\", $bits(ua_t), $bits(ia_t));\n"
+                 "    endfunction\n"
+                 "  endclass\n"
+                 "  initial O::show();\n"
+                 "endmodule\n",
+                 f),
+      "64 48\n");
+}
+
 TEST(PrimarySim, BitsOfAnUnpackedArrayTypedefName) {
   SimFixture f;
   std::string out = RunCapture(
