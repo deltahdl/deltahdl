@@ -87,6 +87,8 @@ void ElaboratorOperationRules::ValidateUnsizedInConcat(const ModuleDecl* decl) {
   CheckHeaderParamsUnsizedInConcat({.values = decl->params,
                                     .types = decl->param_types,
                                     .dims = decl->param_port_unpacked_dims});
+  for (const PortDecl& port : decl->ports)
+    WalkExprForUnsizedInConcat(port.default_value);
 }
 
 void ElaboratorOperationRules::ValidateUnsizedOutsideModules(

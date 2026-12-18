@@ -165,4 +165,16 @@ TEST(ConcatenationElaboration,
       "endmodule\n");
 }
 
+TEST(ConcatenationElaboration, UnsizedConstantReportedInPortDefaults) {
+  ExpectReportedOnlyOnMarkedLines(
+      "module s(\n",
+      {{"  input logic [12:0] a = {4'h1, 9},", true},
+       {"  input logic [12:0] b = {4'h1, 9'd9}", false}},
+      ");\n"
+      "endmodule\n"
+      "module t;\n"
+      "  s u();\n"
+      "endmodule\n");
+}
+
 }  // namespace
