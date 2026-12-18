@@ -699,8 +699,10 @@ TEST(DeclaredBeforeUse, ClassPropertyDimensionAboveItsParameter) {
       "  C h;\n"
       "endmodule\n",
       f);
-  EXPECT_TRUE(UsedBeforeDeclared(f, "P", 2));
-  EXPECT_TRUE(UsedBeforeDeclared(f, "N", 3));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "'P' is used before its declaration", 2, "6.5"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "'N' is used before its declaration", 3, "6.5"));
   EXPECT_EQ(f.diag.ErrorCount(), 2u) << ErrorsOf(f.diag.Diagnostics());
   EXPECT_TRUE(
       ElabOk("class C;\n"
