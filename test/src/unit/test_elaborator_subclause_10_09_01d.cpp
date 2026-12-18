@@ -116,6 +116,19 @@ TEST(ArrayPatternCounts, SuperNamesTheBaseClasssPropertyAndThisTheOwn) {
     ExpectOnlyTheExtraItemReported(source, false);
 }
 
+constexpr const char* kHandlesOfScopedClassTypes[] = {
+    "class C;\nendclass\npackage pk;\n  class C;\n    int p [2];\n"
+    "  endclass\nendpackage\nmodule t;\n  pk::C h;\n"
+    "  initial h.p = '{ITEMS};\nendmodule\n",
+    "class Outer;\n  class Inner;\n    int p [2];\n  endclass\nendclass\n"
+    "module t;\n  Outer::Inner h;\n  initial h.p = '{ITEMS};\nendmodule\n",
+};
+
+TEST(ArrayPatternCounts, AScopedClassTypeGivesItsOwnPropertysCount) {
+  for (const char* source : kHandlesOfScopedClassTypes)
+    ExpectOnlyTheExtraItemReported(source, false);
+}
+
 TEST(ArrayPatternCounts, SuperInAClassWithNoBaseIsReportedForItsUse) {
   ElabFixture f;
   ElaborateSrc(

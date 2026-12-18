@@ -15,6 +15,7 @@
 #include "elaborator/aggregate_shape.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/design_name_lookup.h"
+#include "elaborator/elaborator_class_lookup.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_validate_internal.h"
@@ -216,7 +217,10 @@ std::optional<PatternTarget> TypedTarget(const DataType& type,
                                          const PatternTargetScope& scope) {
   if (type.kind == DataTypeKind::kVirtualInterface)
     return InterfaceTarget(type, name, scope);
-  if (const ClassDecl* cls = ClassNamed(type.type_name, scope)) {
+  const ClassDecl* cls = type.scope_name.empty()
+                             ? ClassNamed(type.type_name, scope)
+                             : ClassOfDeclaredType(type, {}, scope.unit);
+  if (cls != nullptr) {
     return PropertyTarget(
         cls, name,
         {.actuals = &type.type_params, .actual_scope = scope.constants}, scope);
