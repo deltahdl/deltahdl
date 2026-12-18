@@ -485,8 +485,7 @@ TEST(ParameterizedSubroutineSim, SpecializationArgFromLocalparam) {
   EXPECT_EQ(var->value.ToUint64(), 12u);
 }
 
-TEST(ParameterizedSubroutineSim,
-     TheEncoderDecoderExampleDisplaysItsResults) {
+TEST(ParameterizedSubroutineSim, TheEncoderDecoderExampleDisplaysItsResults) {
   SimFixture f;
   EXPECT_EQ(
       RunCapture("virtual class C#(parameter DECODE_W, "
@@ -575,8 +574,7 @@ TEST(ParameterizedSubroutineSim,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
-TEST(ParameterizedSubroutineSim,
-     AnEmptySpecializationTakesEveryDefault) {
+TEST(ParameterizedSubroutineSim, AnEmptySpecializationTakesEveryDefault) {
   SimFixture f;
   EXPECT_EQ(RunCapture("virtual class C#(parameter A = 6, "
                        "parameter B = A * 2);\n"
