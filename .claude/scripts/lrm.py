@@ -147,9 +147,9 @@ def mark_of(run: Run, tallest: Run, prose: bool) -> str:
         return ""
     if run.height < tallest.height and run.bottom <= tallest.bottom - 3:
         return "raised"
-    if run.height < tallest.height and run.top >= tallest.top + 3:
-        if run.bottom >= tallest.bottom + 2:
-            return "lowered"
+    lower = run.top >= tallest.top + 3 and run.bottom >= tallest.bottom + 2
+    if run.height < tallest.height and lower:
+        return "lowered"
     if run.kind == "literal" or (run.kind == "code" and prose):
         return "literal"
     return ""

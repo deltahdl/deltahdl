@@ -296,6 +296,11 @@ def test_each_line_knows_its_page(lines: list[str], pages: list[int]) -> None:
     assert lrm.page_numbers(lines) == pages
 
 
+def test_blank_lines_in_a_row_are_shown_as_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(lrm, "read_lines", lambda doc: ["    a", "", "  ", "    b", "", ""])
+    assert lrm.own_lines("1800-2023", {"start": 0, "end": 6}) == [("a", 1), ("", 1), ("b", 1)]
+
+
 def test_a_reason_is_declared_on_one_line(capsys: pytest.CaptureFixture[str]) -> None:
     code = lrm.work_none("  only a\n rename ")
     assert (code, capsys.readouterr().out.splitlines()[-1]) == (0, "[lrm-work-none] only a rename")
