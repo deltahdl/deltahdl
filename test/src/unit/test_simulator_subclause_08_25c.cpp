@@ -135,6 +135,48 @@ TEST(ClassParamsSim, TypedefOfATypeParameterFollowsTheSpecialization) {
   EXPECT_EQ(out, "8 -1\n");
 }
 
+TEST(ClassParamsSim, AnArrayTypedefOfParametersFollowsTheSpecialization) {
+  SimFixture f;
+  auto out = RunCapture(
+      "class D #(type T = int, int N = 2);\n"
+      "  typedef T row_t [N];\n"
+      "  function int n(row_t a);\n"
+      "    return $bits(a[0]) * 100 + $size(a) * 10 + a[N-1];\n"
+      "  endfunction\n"
+      "  function int lb();\n"
+      "    row_t l;\n"
+      "    foreach (l[i]) l[i] = i + 5;\n"
+      "    return $bits(l[0]) * 100 + $size(l) * 10 + l[N-1];\n"
+      "  endfunction\n"
+      "endclass\n"
+      "class E extends D #(shortint, 3);\n"
+      "  function int en(row_t a);\n"
+      "    return $bits(a[0]) * 100 + $size(a) * 10 + a[0];\n"
+      "  endfunction\n"
+      "endclass\n"
+      "class F #(type U = int) extends D #(U, 4);\n"
+      "  function int fn(row_t a);\n"
+      "    return $bits(a[0]) * 100 + $size(a) * 10 + a[3];\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  D #(byte, 3) d = new;\n"
+      "  D di = new;\n"
+      "  E e = new;\n"
+      "  F #(byte) f = new;\n"
+      "  byte bb [3] = '{1, 2, 3};\n"
+      "  initial begin\n"
+      "    $display(\"%0d %0d %0d / %0d %0d\", d.n('{1, 2, 3}), d.n(bb),\n"
+      "             d.lb(), di.n('{1, 2}), di.lb());\n"
+      "    $display(\"%0d %0d %0d / %0d\", e.en('{1, 2, 3}), e.lb(),\n"
+      "             e.n('{4, 5, 6}), f.fn('{1, 2, 3, 4}));\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "833 833 837 / 3222 3226\n1631 1637 1636 / 844\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(ClassParamsSim, BodyLocalTypeParamFollowsTheSpecialization) {
   SimFixture f;
   auto out = RunCapture(

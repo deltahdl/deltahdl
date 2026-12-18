@@ -66,9 +66,10 @@ std::optional<std::optional<SpecializedClassType>> ClassChainShape(
     const DataType& type, const ProceduralTypeScope& scope) {
   for (const ClassDecl* cls = scope.cls; cls != nullptr;
        cls = FindBaseClass(cls, scope.unit)) {
+    const ModuleItem* td = MemberTypedef(*cls, type.type_name);
+    if (td != nullptr && !cls->params.empty()) return ItemShape(*td);
     if (auto shape = OwnerShape(type, cls->name, scope)) return shape;
-    if (const ModuleItem* td = MemberTypedef(*cls, type.type_name))
-      return ItemShape(*td);
+    if (td != nullptr) return ItemShape(*td);
   }
   return std::nullopt;
 }

@@ -789,6 +789,44 @@ TEST(AssignmentLikeContextSim,
 }
 
 TEST(AssignmentLikeContextSim,
+     AFormalShapedByAClassParameterTakesEachSpecializationsShape) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class V #(int N = 2, type T = int);\n"
+          "  typedef T r_t [N];\n"
+          "  function int f(r_t a);\n"
+          "    return $bits(a[0]) * 100 + $size(a) * 10 + a[N-1];\n"
+          "  endfunction\n"
+          "  function int g(int a [N]); return $size(a) * 10 + a[N-1]; "
+          "endfunction\n"
+          "  function int h(int a [N-1:0]); return $size(a) * 10 + a[0]; "
+          "endfunction\n"
+          "  function r_t mk();\n"
+          "    r_t r;\n"
+          "    foreach (r[i]) r[i] = i + 1;\n"
+          "    return r;\n"
+          "  endfunction\n"
+          "  function int viaf(); return f(mk()); endfunction\n"
+          "endclass\n"
+          "module t;\n"
+          "  V #(3, byte) v3 = new;\n"
+          "  V v2 = new;\n"
+          "  initial begin\n"
+          "    $display(\"%0d %0d %0d %0d\", v2.viaf(), v3.viaf(), v2.viaf(),\n"
+          "             v3.f('{4, 5, 6}));\n"
+          "    $display(\"%0d %0d %0d %0d\", v3.g('{4, 5, 6}), v3.h('{4, 5, "
+          "6}),"
+          "\n"
+          "             v2.g('{4, 5}), v2.h('{4, 5}));\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "3222 833 3222 836\n36 36 25 25\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(AssignmentLikeContextSim,
      AnInoutVariableSizeFormalThatGrowsLeavesItsFixedActualAlone) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
