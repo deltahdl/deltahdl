@@ -193,16 +193,29 @@ size_t ParamIndex(const ClassDecl& cls, std::string_view name) {
   return static_cast<size_t>(param - cls.params.begin());
 }
 
+const DataType& WrittenOnOuterScope(const DataType& type) {
+  static const DataType kUnwritten;
+  const std::vector<std::string_view>& names = type.outer_scope_names;
+  const std::string_view kBefore =
+      names.size() > 1 ? names[names.size() - 2] : std::string_view{};
+  for (const DataType& written : type.specialized_scopes) {
+    if (written.type_name == names.back() && written.scope_name == kBefore)
+      return written;
+  }
+  return kUnwritten;
+}
+
 const DataType* OuterScopeParamType(const DataType& type,
                                     const CompilationUnit* unit) {
   std::string_view outer = type.outer_scope_names.back();
   std::string_view name = type.scope_name;
   if (const ModuleItem* item = ScopeTypeParam(outer, name, unit))
     return &item->typedef_type;
-  const ClassDecl* cls = FindClassDecl(outer, unit);
+  const ClassDecl* cls = ClassOfOuterScopes(type, unit);
   if (cls == nullptr) return nullptr;
   if (!cls->type_param_names.contains(name)) return BodyParamType(*cls, name);
-  return BoundActual(*cls, ParamIndex(*cls, name), name, type);
+  return BoundActual(*cls, ParamIndex(*cls, name), name,
+                     WrittenOnOuterScope(type));
 }
 
 bool SelectsTypeThroughTypeParam(const DataType& type,

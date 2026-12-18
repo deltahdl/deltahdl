@@ -40,4 +40,7 @@ const ClassDecl* ClassOfDeclaredType(const DataType& dt,
 const ClassDecl* ClassOfChainedScope(const DataType& dt,
                                      const CompilationUnit* unit);
 
+const ClassDecl* ClassOfOuterScopes(const DataType& dt,
+                                    const CompilationUnit* unit);
+
 }  // namespace delta

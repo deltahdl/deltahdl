@@ -143,4 +143,11 @@ const ClassDecl* ClassOfChainedScope(const DataType& dt,
   return ClassAlongNames(names, {}, unit);
 }
 
+const ClassDecl* ClassOfOuterScopes(const DataType& dt,
+                                    const CompilationUnit* unit) {
+  const std::vector<std::string_view> kNames = OuterScopePrefixes(dt);
+  if (kNames.empty()) return nullptr;
+  return ClassAlongNames(kNames, {}, unit);
+}
+
 }  // namespace delta

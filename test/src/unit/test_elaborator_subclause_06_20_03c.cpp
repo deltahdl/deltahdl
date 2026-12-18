@@ -247,4 +247,39 @@ TEST(InPlaceTypeParameterElab, IntegerForAnEnumerationVariableIsReported) {
   for (const int kLine : {7, 8}) EXPECT_TRUE(ErrorOnLine(diags, kLine));
 }
 
+TEST(TypeParameterElab, PrefixThroughAnOuterClassTakesTheTypeWrittenThere) {
+  ElabFixture f;
+  Elaborate(
+      "class K; typedef byte inner; endclass\n"
+      "class W #(type T = K); endclass\n"
+      "class WS #(type T = K); typedef WS::T::inner own_t; endclass\n"
+      "class WN #(type T = int); typedef WN::T::inner own_t; endclass\n"
+      "class O #(int N = 0);\n"
+      "  class V #(type T = K); endclass\n"
+      "endclass\n"
+      "package pk;\n"
+      "  class PW #(type T = K); endclass\n"
+      "endpackage\n"
+      "typedef W#(int)::T::inner bad1;\n"
+      "typedef W#(K)::T::inner ok1;\n"
+      "typedef W#()::T::inner ok2;\n"
+      "typedef $unit::W#(int)::T::inner bad2;\n"
+      "typedef $unit::W#(K)::T::inner ok3;\n"
+      "typedef pk::PW#(int)::T::inner bad3;\n"
+      "typedef pk::PW#(K)::T::inner ok4;\n"
+      "typedef O#(1)::V#(int)::T::inner bad4;\n"
+      "typedef O#(1)::V#(K)::T::inner ok5;\n"
+      "typedef $unit::K::inner ok6;\n"
+      "module top;\n"
+      "  WS ws;\n"
+      "  WN wn;\n"
+      "endmodule\n",
+      f);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "used as a class scope resolution prefix does not resolve "
+                 "to a class",
+                 {4, 11, 14, 16, 18}, "6.20.3");
+  ExpectNoErrorOn(f.diag.Diagnostics(), {3, 12, 13, 15, 17, 19, 20});
+}
+
 }  // namespace
