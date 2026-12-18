@@ -685,6 +685,8 @@ static void AnnounceAssocElementWrite(const Expr* base, ClassObject* owner,
     ctx.NotifyClassHandleWatchers(owner->handle);
   } else if (base->kind == ExprKind::kIdentifier) {
     NotifyOwningVar(ctx, base->text);
+  } else {
+    NotifyOwningVar(ctx, HierarchicalReferenceName(base));
   }
 }
 

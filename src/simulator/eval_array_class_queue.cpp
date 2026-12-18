@@ -365,6 +365,8 @@ void AnnounceQueueChange(const Expr* base, ClassObject* owner,
     NotifyOwningVar(ctx, DeclaredKindsKey(base));
   } else if (std::string key = PackageQueueKey(base); !key.empty()) {
     NotifyOwningVar(ctx, key);
+  } else {
+    NotifyOwningVar(ctx, HierarchicalReferenceName(base));
   }
 }
 
