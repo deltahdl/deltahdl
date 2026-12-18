@@ -69,9 +69,8 @@ static uint32_t FixedElementCount(const ArrayInfo& info) {
   return count;
 }
 
-static void CreateFixedElementQueues(std::string_view name,
-                                     const RtlirVariable& var, SimContext& ctx,
-                                     Arena& arena) {
+void CreateFixedElementQueues(std::string_view name, const RtlirVariable& var,
+                              SimContext& ctx, Arena& arena) {
   ArrayInfo* info = ctx.FindArrayInfo(name);
   if (info == nullptr) return;
   info->elements_are_queues = true;

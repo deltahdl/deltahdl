@@ -262,6 +262,36 @@ TEST(DynamicArraySim, ClauseExamplesAndElementsOfEveryKindOfType) {
       "a 4 0 6 1 4 1x 3 1 7\n");
 }
 
+TEST(DynamicArraySim, APackageOrUnitFixedArrayOfVariableSizeArraysHoldsEach) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package pk;\n"
+          "  int n [2][];\n"
+          "  int q [3:1][$];\n"
+          "endpackage\n"
+          "int un [2][];\n"
+          "int uq [2][$];\n"
+          "module t;\n"
+          "  import pk::*;\n"
+          "  initial begin\n"
+          "    pk::n[1] = new[3]; pk::n[1][2] = 6; n[0] = new[1]; n[0][0] = "
+          "4;\n"
+          "    pk::q[3].push_back(7); q[1].push_back(8); q[1].push_back(9);\n"
+          "    un[0] = new[2]; un[0][1] = 5; uq[1].push_back(3);\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", pk::n[0].size(), "
+          "n[1].size(), pk::n[1][2], pk::n[0][0], n[1][0]);\n"
+          "    $display(\"%0d %0d %0d %0d\", q[3].size(), pk::q[1].size(), "
+          "pk::q[3][0], q[1][1]);\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", un[0].size(), un[1].size(), "
+          "un[0][1], uq[0].size(), uq[1][0]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1 3 6 4 0\n1 2 7 9\n2 0 5 0 3\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 TEST(DynamicArraySim, DISABLED_EventElementIsTriggeredAndWaitedOn) {
   SimFixture f;
   EXPECT_EQ(

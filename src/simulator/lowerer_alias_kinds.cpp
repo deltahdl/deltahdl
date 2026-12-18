@@ -40,6 +40,8 @@ static void AliasArray(std::string_view key, std::string_view qname,
   for (const std::string& suffix : suffixes) {
     auto* elem_key = arena.Create<std::string>(std::string(key) + suffix);
     ctx.AliasVariable(*elem_key, std::string(qname) + suffix);
+    if (info.elements_are_queues)
+      ctx.AliasQueue(*elem_key, std::string(qname) + suffix);
   }
 }
 

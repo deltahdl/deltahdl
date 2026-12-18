@@ -149,6 +149,8 @@ QueueObject* ResolveOn(ClassObject* obj, const ClassTypeInfo* from,
   return slot;
 }
 
+}  // namespace
+
 std::string PackageQueueKey(const Expr* base) {
   if (base == nullptr || base->kind != ExprKind::kMemberAccess ||
       !base->is_scope_resolution || base->lhs == nullptr ||
@@ -158,6 +160,8 @@ std::string PackageQueueKey(const Expr* base) {
   }
   return std::string(base->lhs->text) + "." + std::string(base->rhs->text);
 }
+
+namespace {
 
 const ClassTypeInfo* ScopeResolvedClass(const Expr* base, SimContext& ctx,
                                         std::string_view& member) {

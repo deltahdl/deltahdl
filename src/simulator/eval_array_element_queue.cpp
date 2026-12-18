@@ -222,6 +222,11 @@ void AppendItem(QueueObject* q, const Expr* item, SimContext& ctx,
       SizedForQueueElement(*q, EvalExpr(item, ctx, arena), arena));
 }
 
+static std::string FixedRootKey(const Expr* root) {
+  if (root->kind == ExprKind::kIdentifier) return std::string(root->text);
+  return PackageQueueKey(root);
+}
+
 QueueObject* OfFixedElement(const Expr* sel, SimContext& ctx, Arena& arena) {
   std::string suffix;
   const Expr* at = sel;
@@ -230,7 +235,7 @@ QueueObject* OfFixedElement(const Expr* sel, SimContext& ctx, Arena& arena) {
     if (HasUnknownBits(idx)) return nullptr;
     suffix.insert(0, "[" + std::to_string(idx.ToUint64()) + "]");
   }
-  return ctx.FindQueue(std::string(at->text) + suffix);
+  return ctx.FindQueue(FixedRootKey(at) + suffix);
 }
 
 static bool SelectsFixedElementQueue(const Expr* sel, SimContext& ctx) {
@@ -242,8 +247,9 @@ static bool SelectsFixedElementQueue(const Expr* sel, SimContext& ctx) {
       return false;
     ++depth;
   }
-  if (root->kind != ExprKind::kIdentifier) return false;
-  const ArrayInfo* info = ctx.FindArrayInfo(root->text);
+  const std::string kRoot = FixedRootKey(root);
+  if (kRoot.empty()) return false;
+  const ArrayInfo* info = ctx.FindArrayInfo(kRoot);
   return info != nullptr && info->elements_are_queues &&
          depth == std::max<size_t>(info->dim_sizes.size(), 1);
 }

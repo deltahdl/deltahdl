@@ -160,23 +160,34 @@ static const Expr* PackageIndexDim(const Expr* dim, std::string_view pkg,
   return own;
 }
 
+static bool IsVariableSizeDim(const Expr* dim) {
+  return dim == nullptr || IsQueueDim(dim);
+}
+
 static bool FoldPackageArrayDims(const ModuleItem* item, std::string_view pkg,
                                  RtlirVariable& var, SimContext& ctx,
                                  Arena& arena) {
   const ScopeMap* constants =
       UnitScopes::IsUnitScope(pkg) ? ctx.Units().Constants() : nullptr;
+  const std::vector<Expr*>& dims = item->unpacked_dims;
+  const size_t kFixed = static_cast<size_t>(
+      std::ranges::find_if(dims, IsVariableSizeDim) - dims.begin());
   ctx.PushScope(pkg);
   bool folded = true;
-  for (const Expr* dim : item->unpacked_dims) {
+  for (size_t i = 0; i < kFixed; ++i) {
     std::optional<RtlirUnpackedDim> bounds =
-        dim == nullptr ? std::nullopt
-                       : PackageArrayDim(dim, constants, ctx, arena);
+        PackageArrayDim(dims[i], constants, ctx, arena);
     if (!bounds) {
       folded = false;
       break;
     }
     var.unpacked_dims.push_back(*bounds);
     var.unpacked_dim_sizes.push_back(bounds->Size());
+  }
+  if (folded && kFixed < dims.size()) {
+    ShapeElementsOfDims(std::span<const Expr* const>(dims.data() + kFixed - 1,
+                                                     dims.size() - kFixed + 1),
+                        QueueLevelsFrom(dims, kFixed), var, ctx, arena);
   }
   ctx.PopScope();
   if (!folded) return false;
@@ -305,6 +316,8 @@ static void CreatePackageArray(const ModuleItem* item, std::string_view pkg,
   ctx.PushScope(pkg);
   CreateArrayElements(qname, *var, ctx, arena);
   ctx.PopScope();
+  if (var->elements_are_queues)
+    CreateFixedElementQueues(qname, *var, ctx, arena);
 }
 
 static void CreatePackageDynArray(std::string_view qname, uint32_t width,

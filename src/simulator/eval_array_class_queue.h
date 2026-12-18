@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <string_view>
 
 #include "common/types.h"
@@ -27,6 +28,8 @@ bool InitClassQueueProperty(ClassObject* obj, const ClassTypeInfo* info,
 bool InitStaticClassQueueProperty(const ClassTypeInfo* info,
                                   std::string_view name, const Expr* init,
                                   SimContext& ctx);
+
+std::string PackageQueueKey(const Expr* base);
 
 QueueObject* FindQueueOfName(std::string_view name, SimContext& ctx,
                              ClassObject** owner = nullptr);
