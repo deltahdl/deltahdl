@@ -7,6 +7,11 @@ from typing import Any
 
 import pytest
 
+Runner = Callable[..., SimpleNamespace]
+GitHub = Callable[..., None]
+Push = Callable[[dict[str, str]], str]
+Maker = Callable[..., dict[str, Any]]
+
 UNIT = "assert-coverage-unit-tests"
 TESTS = "run-unit-tests-for-coverage"
 IN_AREA = "##[error]line 8 of delta::Box::Area() const is reached by no unit test"
@@ -16,8 +21,8 @@ IN_SIZE = "##[error]line 4 of delta::Box::Size() const is reached by no unit tes
 
 @pytest.fixture(name="judge")
 def fixture_judge(
-    run_script: Callable[..., SimpleNamespace], monkeypatch: pytest.MonkeyPatch
-) -> Callable[..., SimpleNamespace]:
+    run_script: Runner, monkeypatch: pytest.MonkeyPatch
+) -> Runner:
     waits: list[float] = []
     monkeypatch.setattr(time, "sleep", waits.append)
 
@@ -32,12 +37,12 @@ def fixture_judge(
 
 @pytest.fixture(name="judged")
 def fixture_judged(
-    judge: Callable[..., SimpleNamespace],
-    github: Callable[..., None],
+    judge: Runner,
+    github: GitHub,
     pushed: str,
-    job: Callable[..., dict[str, Any]],
-    ci_run: Callable[..., dict[str, Any]],
-) -> Callable[..., SimpleNamespace]:
+    job: Maker,
+    ci_run: Maker,
+) -> Runner:
     def run(
         *jobs: Any,
         arguments: Sequence[str] = (),
@@ -64,21 +69,21 @@ def fixture_earlier(repository: Path, pushed: str, git: Callable[..., str]) -> l
 
 @pytest.mark.parametrize("arguments", [[], ["--whole"]])
 def test_a_push_whose_jobs_all_passed_is_clean(
-    judged: Callable[..., SimpleNamespace], arguments: list[str]
+    judged: Runner, arguments: list[str]
 ) -> None:
     result = judged((TESTS,), ("build", "success", 2), arguments=arguments)
     assert (result.code, result.verdict) == (0, ["VERDICT: CLEAN (runs 7)"])
 
 
 def test_without_a_commit_the_newest_one_is_judged(
-    judged: Callable[..., SimpleNamespace], pushed: str
+    judged: Runner, pushed: str
 ) -> None:
     assert judged((TESTS,), sha=None).out[0] == f"Watching the runs of {pushed}."
 
 
 @pytest.mark.parametrize("sha", ["24b0317c6", "HEAD", "A" * 40])
 def test_anything_but_a_full_sha_is_refused(
-    judge: Callable[..., SimpleNamespace], sha: str
+    judge: Runner, sha: str
 ) -> None:
     result = judge(sha)
     assert (
@@ -89,9 +94,9 @@ def test_anything_but_a_full_sha_is_refused(
 
 @pytest.mark.usefixtures("pushed")
 def test_a_push_no_workflow_watches_is_clean_without_a_run(
-    judge: Callable[..., SimpleNamespace],
-    github: Callable[..., None],
-    push: Callable[[dict[str, str]], str],
+    judge: Runner,
+    github: GitHub,
+    push: Push,
 ) -> None:
     github()
     result = judge(push({"notes.txt": "A note.\n"}))
@@ -99,7 +104,7 @@ def test_a_push_no_workflow_watches_is_clean_without_a_run(
 
 
 def test_a_push_a_workflow_watches_is_not_clean_without_its_run(
-    judge: Callable[..., SimpleNamespace], github: Callable[..., None], pushed: str
+    judge: Runner, github: GitHub, pushed: str
 ) -> None:
     github()
     result = judge(pushed)
@@ -108,10 +113,10 @@ def test_a_push_a_workflow_watches_is_not_clean_without_its_run(
 
 @pytest.mark.usefixtures("pushed")
 def test_a_run_of_one_workflow_does_not_stand_for_another(
-    judge: Callable[..., SimpleNamespace],
-    github: Callable[..., None],
-    push: Callable[[dict[str, str]], str],
-    ci_run: Callable[..., dict[str, Any]],
+    judge: Runner,
+    github: GitHub,
+    push: Push,
+    ci_run: Maker,
 ) -> None:
     github([[ci_run(name="markdownlint")]])
     assert judge(push({"src/box.cpp": "", "README.md": ""})).verdict == [
@@ -119,7 +124,7 @@ def test_a_run_of_one_workflow_does_not_stand_for_another(
     ]
 
 
-def test_a_run_is_watched_until_it_ends(judged: Callable[..., SimpleNamespace]) -> None:
+def test_a_run_is_watched_until_it_ends(judged: Runner) -> None:
     result = judged((TESTS,), endings=(None, None, None, "success"))
     assert (result.waited, result.verdict) == (120, ["VERDICT: CLEAN (runs 7)"])
 
@@ -132,7 +137,7 @@ def test_a_run_is_watched_until_it_ends(judged: Callable[..., SimpleNamespace]) 
     ],
 )
 def test_a_failure_ends_the_watch_unless_the_whole_run_is_wanted(
-    judged: Callable[..., SimpleNamespace], arguments: list[str], verdict: str
+    judged: Runner, arguments: list[str], verdict: str
 ) -> None:
     result = judged(
         ("build", "failure", 3),
@@ -144,7 +149,7 @@ def test_a_failure_ends_the_watch_unless_the_whole_run_is_wanted(
 
 
 def test_a_failed_job_is_shown_with_the_errors_in_its_log(
-    judged: Callable[..., SimpleNamespace],
+    judged: Runner,
 ) -> None:
     result = judged(
         ("build", "failure", 3),
@@ -155,10 +160,10 @@ def test_a_failed_job_is_shown_with_the_errors_in_its_log(
 
 
 def test_a_list_of_runs_that_turns_empty_is_no_finished_watch(
-    judge: Callable[..., SimpleNamespace],
-    github: Callable[..., None],
+    judge: Runner,
+    github: GitHub,
     pushed: str,
-    ci_run: Callable[..., dict[str, Any]],
+    ci_run: Maker,
 ) -> None:
     github([[ci_run(conclusion=None)], []])
     with pytest.raises(RuntimeError, match="printed no run of .* after runs 7 had started"):
@@ -166,7 +171,7 @@ def test_a_list_of_runs_that_turns_empty_is_no_finished_watch(
 
 
 def test_a_log_that_cannot_be_fetched_is_no_empty_log(
-    judged: Callable[..., SimpleNamespace],
+    judged: Runner,
 ) -> None:
     with pytest.raises(
         RuntimeError, match="failed 4 times, the last with exit status 1: curl: .* 404"
@@ -180,7 +185,7 @@ def test_a_log_that_cannot_be_fetched_is_no_empty_log(
     (EXITED, 1, "VERDICT: RED (runs 7)"),
 ])
 def test_a_coverage_gap_counts_when_the_push_wrote_the_line(
-    judged: Callable[..., SimpleNamespace], message: str, code: int, verdict: str
+    judged: Runner, message: str, code: int, verdict: str
 ) -> None:
     result = judged((UNIT, "failure", 3), (TESTS,), endings=("failure",), logs={3: [message]})
     assert (result.code, result.verdict) == (code, [verdict])
@@ -188,9 +193,9 @@ def test_a_coverage_gap_counts_when_the_push_wrote_the_line(
 
 @pytest.mark.parametrize("ending", ["skipped", "cancelled", "failure"])
 def test_a_gap_an_unmeasured_push_left_is_counted_too(
-    judged: Callable[..., SimpleNamespace],
+    judged: Runner,
     pushed: str,
-    push: Callable[[dict[str, str]], str],
+    push: Push,
     earlier: list[dict[str, Any]],
     ending: str,
 ) -> None:
@@ -206,7 +211,7 @@ def test_a_gap_an_unmeasured_push_left_is_counted_too(
 
 
 def test_a_job_that_already_failed_in_each_of_the_last_five_runs_is_excused(
-    judged: Callable[..., SimpleNamespace], earlier: list[dict[str, Any]]
+    judged: Runner, earlier: list[dict[str, Any]]
 ) -> None:
     result = judged(
         ("old", "failure", 3),
@@ -219,7 +224,7 @@ def test_a_job_that_already_failed_in_each_of_the_last_five_runs_is_excused(
 
 
 def test_an_earlier_run_of_a_commit_git_does_not_know_raises(
-    judged: Callable[..., SimpleNamespace],
+    judged: Runner,
 ) -> None:
     with pytest.raises(
         RuntimeError, match="exited with status 128: fatal: Not a valid commit name"
@@ -234,11 +239,11 @@ def fixture_box(repository: Path, pushed: str, git: Callable[..., str]) -> str:
 
 @pytest.fixture(name="next_push")
 def fixture_next_push(
-    judged: Callable[..., SimpleNamespace],
-    push: Callable[[dict[str, str]], str],
+    judged: Runner,
+    push: Push,
     earlier: list[dict[str, Any]],
     pushed: str,
-) -> Callable[..., SimpleNamespace]:
+) -> Runner:
     judged((UNIT, "failure", 3), endings=("failure",), logs={3: [IN_AREA]})
     made: list[int] = []
 
@@ -264,7 +269,7 @@ def still_open(result: SimpleNamespace) -> list[str]:
 
 
 def test_a_gap_charged_to_a_push_keeps_the_next_one_red(
-    next_push: Callable[..., SimpleNamespace], pushed: str
+    next_push: Runner, pushed: str
 ) -> None:
     result = next_push(said=[IN_SIZE, IN_AREA])
     assert (result.code, result.verdict, still_open(result)) == (
@@ -280,13 +285,13 @@ def test_a_gap_charged_to_a_push_keeps_the_next_one_red(
 
 
 def test_a_gap_is_held_over_every_push_until_it_is_gone(
-    next_push: Callable[..., SimpleNamespace],
+    next_push: Runner,
 ) -> None:
     said = [[IN_AREA], [IN_AREA], [IN_AREA], [IN_SIZE], [IN_AREA]]
     assert [next_push(said=lines).code for lines in said] == [1, 1, 1, 0, 0]
 
 
-def test_a_gap_is_gone_once_its_gate_passes(next_push: Callable[..., SimpleNamespace]) -> None:
+def test_a_gap_is_gone_once_its_gate_passes(next_push: Runner) -> None:
     assert [next_push(ending="success").code, next_push(said=[IN_AREA]).code] == [0, 0]
 
 
@@ -306,7 +311,7 @@ def test_a_gap_is_gone_once_its_gate_passes(next_push: Callable[..., SimpleNames
     ],
 )
 def test_a_run_that_shows_nothing_of_a_gap_does_not_drop_it(
-    next_push: Callable[..., SimpleNamespace], ending: str, said: list[str], verdict: str
+    next_push: Runner, ending: str, said: list[str], verdict: str
 ) -> None:
     unseen = next_push(ending=ending, said=said)
     assert (
@@ -316,10 +321,10 @@ def test_a_run_that_shows_nothing_of_a_gap_does_not_drop_it(
 
 
 def test_a_push_that_starts_no_run_is_red_while_a_gap_is_open(
-    next_push: Callable[..., SimpleNamespace],
-    judge: Callable[..., SimpleNamespace],
-    github: Callable[..., None],
-    push: Callable[[dict[str, str]], str],
+    next_push: Runner,
+    judge: Runner,
+    github: GitHub,
+    push: Push,
 ) -> None:
     next_push(said=[IN_AREA])
     github()
@@ -336,7 +341,7 @@ def test_a_push_that_starts_no_run_is_red_while_a_gap_is_open(
     ],
 )
 def test_a_gap_is_known_again_after_the_lines_around_it_changed(
-    next_push: Callable[..., SimpleNamespace], box: str, old: str, new: str, line: int
+    next_push: Runner, box: str, old: str, new: str, line: int
 ) -> None:
     changed = box.replace(old, new)
     given = "int" if "Area(int)" in changed else ""
@@ -346,14 +351,14 @@ def test_a_gap_is_known_again_after_the_lines_around_it_changed(
 
 
 def test_a_gap_is_known_again_in_a_file_that_was_renamed(
-    next_push: Callable[..., SimpleNamespace], repository: Path, git: Callable[..., str]
+    next_push: Runner, repository: Path, git: Callable[..., str]
 ) -> None:
     git(repository, "mv", "src/box.cpp", "src/crate.cpp")
     assert still_open(next_push(said=[IN_AREA]))[0].endswith(" [src/crate.cpp]")
 
 
 def test_a_gap_whose_line_was_written_anew_is_charged_to_the_push_that_wrote_it(
-    next_push: Callable[..., SimpleNamespace], box: str
+    next_push: Runner, box: str
 ) -> None:
     result = next_push(
         {"src/box.cpp": box.replace("size_ * size_", "2 * size_")}, said=[IN_AREA]
@@ -364,8 +369,8 @@ def test_a_gap_whose_line_was_written_anew_is_charged_to_the_push_that_wrote_it(
 
 
 def test_a_function_left_out_is_charged_once_however_often_it_is_called_anew(
-    judged: Callable[..., SimpleNamespace],
-    push: Callable[[dict[str, str]], str],
+    judged: Runner,
+    push: Push,
 ) -> None:
     said = "##[error]the unit export leaves out delta::Spare(int), which the binary maps"
     results = [
@@ -384,15 +389,15 @@ def test_a_function_left_out_is_charged_once_however_often_it_is_called_anew(
 
 
 def test_a_gap_no_push_was_charged_with_never_makes_a_push_red(
-    next_push: Callable[..., SimpleNamespace],
+    next_push: Runner,
 ) -> None:
     next_push(ending="success")
     assert [next_push(said=[IN_SIZE, IN_AREA]).code for _ in range(2)] == [0, 0]
 
 
 def test_judging_an_older_push_again_leaves_the_record_alone(
-    next_push: Callable[..., SimpleNamespace],
-    judged: Callable[..., SimpleNamespace],
+    next_push: Runner,
+    judged: Runner,
     repository: Path,
     git: Callable[..., str],
     pushed: str,
@@ -413,7 +418,7 @@ def test_judging_an_older_push_again_leaves_the_record_alone(
 
 
 def test_a_record_that_cannot_be_read_gives_no_verdict(
-    judged: Callable[..., SimpleNamespace], repository: Path
+    judged: Runner, repository: Path
 ) -> None:
     (repository / ".git/judge_run.json").write_text("{")
     with pytest.raises(RuntimeError, match="judge_run.json, the record of .* cannot be read"):
@@ -424,7 +429,7 @@ def test_a_record_that_cannot_be_read_gives_no_verdict(
     ("arguments", "endings"), [([], (None, None, "failure")), (["--whole"], ("failure",))]
 )
 def test_a_red_verdict_leaves_what_it_listed_for_the_push_check(
-    judged: Callable[..., SimpleNamespace],
+    judged: Runner,
     repository: Path,
     pushed: str,
     arguments: list[str],
@@ -442,7 +447,7 @@ def test_a_red_verdict_leaves_what_it_listed_for_the_push_check(
 
 
 def test_a_clean_verdict_leaves_nothing_for_the_push_check(
-    judged: Callable[..., SimpleNamespace], repository: Path, pushed: str
+    judged: Runner, repository: Path, pushed: str
 ) -> None:
     judged((TESTS, "failure", 3), endings=("failure",), logs={3: []})
     judged((TESTS,))
@@ -452,9 +457,9 @@ def test_a_clean_verdict_leaves_nothing_for_the_push_check(
 
 
 def test_an_early_verdict_still_holds_the_gaps_charged_before(
-    next_push: Callable[..., SimpleNamespace],
-    judged: Callable[..., SimpleNamespace],
-    push: Callable[[dict[str, str]], str],
+    next_push: Runner,
+    judged: Runner,
+    push: Push,
     repository: Path,
 ) -> None:
     next_push(said=[IN_AREA])
@@ -468,12 +473,12 @@ def test_an_early_verdict_still_holds_the_gaps_charged_before(
 
 @pytest.fixture(name="then")
 def fixture_then(
-    judge: Callable[..., SimpleNamespace],
-    judged: Callable[..., SimpleNamespace],
-    github: Callable[..., None],
-    push: Callable[[dict[str, str]], str],
-    ci_run: Callable[..., dict[str, Any]],
-) -> Callable[..., SimpleNamespace]:
+    judge: Runner,
+    judged: Runner,
+    github: GitHub,
+    push: Push,
+    ci_run: Maker,
+) -> Runner:
     judged(("build", "failure", 3), endings=("failure",), logs={3: ["##[error]bad"]})
     made: list[str] = []
 
@@ -512,7 +517,7 @@ def fixture_then(
     ],
 )
 def test_a_failed_job_no_run_has_shown_passing_stays_open_over_later_pushes(
-    then: Callable[..., SimpleNamespace], asked: tuple[Any, ...], verdict: str
+    then: Runner, asked: tuple[Any, ...], verdict: str
 ) -> None:
     results = [then(*asked), then("notes.txt", None)]
     assert [(result.verdict, result.open) for result in results] == [
@@ -521,9 +526,9 @@ def test_a_failed_job_no_run_has_shown_passing_stays_open_over_later_pushes(
 
 
 def test_a_failed_job_excused_in_a_later_run_stays_open(
-    then: Callable[..., SimpleNamespace],
+    then: Runner,
     earlier: list[dict[str, Any]],
-    job: Callable[..., dict[str, Any]],
+    job: Maker,
 ) -> None:
     result = then(
         "src/a.cpp", "deltahdl", ("build", "failure"),
@@ -533,14 +538,14 @@ def test_a_failed_job_excused_in_a_later_run_stays_open(
 
 
 def test_a_failed_job_that_passes_is_dropped_for_good(
-    then: Callable[..., SimpleNamespace],
+    then: Runner,
 ) -> None:
     results = [then("src/a.cpp", "deltahdl", ("build", "success")), then("notes.txt", None)]
     assert [result.code for result in results] == [0, 0]
 
 
 def test_a_job_that_fails_again_is_held_for_what_fails_now(
-    then: Callable[..., SimpleNamespace], repository: Path
+    then: Runner, repository: Path
 ) -> None:
     log = ["[ RUN      ] A.Fails", "[  FAILED  ] A.Fails (3 ms)"]
     then("src/a.cpp", "deltahdl", ("build", "failure"), logs={3: log})
@@ -549,7 +554,7 @@ def test_a_job_that_fails_again_is_held_for_what_fails_now(
 
 
 def test_a_failed_job_whose_workflow_is_gone_is_dropped(
-    then: Callable[..., SimpleNamespace], repository: Path, pushed: str
+    then: Runner, repository: Path, pushed: str
 ) -> None:
     (repository / ".github/workflows/deltahdl.yml").unlink()
     result = then("notes.txt", None)
@@ -562,7 +567,7 @@ def test_a_failed_job_whose_workflow_is_gone_is_dropped(
 
 
 def test_a_failed_job_its_workflow_holds_no_more_is_dropped(
-    then: Callable[..., SimpleNamespace], pushed: str
+    then: Runner, pushed: str
 ) -> None:
     result = then("src/a.cpp", "deltahdl", ("compile", "success"))
     assert (result.code, result.out[1]) == (
@@ -571,10 +576,10 @@ def test_a_failed_job_its_workflow_holds_no_more_is_dropped(
 
 
 def test_a_job_that_was_excused_is_never_held(
-    judged: Callable[..., SimpleNamespace],
-    judge: Callable[..., SimpleNamespace],
-    github: Callable[..., None],
-    push: Callable[[dict[str, str]], str],
+    judged: Runner,
+    judge: Runner,
+    github: GitHub,
+    push: Push,
     earlier: list[dict[str, Any]],
 ) -> None:
     judged(
@@ -587,7 +592,7 @@ def test_a_job_that_was_excused_is_never_held(
 
 @pytest.mark.parametrize("ending", ["startup_failure", "failure"])
 def test_a_run_that_fails_without_a_failed_job_is_not_clean(
-    judged: Callable[..., SimpleNamespace], ending: str
+    judged: Runner, ending: str
 ) -> None:
     result = judged(endings=(ending,))
     assert (result.code, result.out[1], result.verdict) == (
