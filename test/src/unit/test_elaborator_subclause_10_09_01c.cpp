@@ -332,6 +332,95 @@ TEST(ArrayPatternCounts, EveryPlaceChecksAnAssignedPatternsCount) {
   }
 }
 
+constexpr const char* kTypedefsSeenInTheirScope[] = {
+    "package pk;\n  typedef int a2_t [2];\n  function automatic void f();\n"
+    "    a2_t l;\n    l = '{ITEMS};\n  endfunction\nendpackage\n",
+    "package pk;\n  typedef int a2_t [2];\n  class C;\n    a2_t p;\n"
+    "    function void f();\n      p = '{ITEMS};\n    endfunction\n"
+    "  endclass\nendpackage\n",
+    "package q;\n  typedef int a2_t [2];\nendpackage\n"
+    "package pk;\n  import q::*;\n  a2_t pa;\n"
+    "  function automatic void f();\n    pa = '{ITEMS};\n  endfunction\n"
+    "endpackage\n",
+    "package q;\n  typedef int a2_t [2];\nendpackage\n"
+    "package pk;\n  import q::a2_t;\n  function automatic void f();\n"
+    "    a2_t l;\n    l = '{ITEMS};\n  endfunction\nendpackage\n",
+    "package q;\n  typedef int a2_t [2];\nendpackage\n"
+    "package pk;\n  import q::*;\n  a2_t pa = '{ITEMS};\nendpackage\n",
+    "package q;\n  typedef int a2_t [2];\nendpackage\nimport q::*;\n"
+    "function automatic void f();\n  a2_t l;\n  l = '{ITEMS};\nendfunction\n",
+    "package q;\n  typedef int a2_t [2];\nendpackage\n"
+    "module t;\n  import q::*;\n  a2_t ma;\n  initial ma = '{ITEMS};\n"
+    "endmodule\n",
+    "package q;\n  typedef int a2_t [2];\nendpackage\n"
+    "module t;\n  import q::*;\n  function automatic void f();\n"
+    "    a2_t l;\n    l = '{ITEMS};\n  endfunction\nendmodule\n",
+    "package q;\n  typedef int a2_t [2];\nendpackage\n"
+    "module t;\n  import q::a2_t;\n  a2_t ma = '{ITEMS};\nendmodule\n",
+    "package q;\n  typedef int a2_t [3];\nendpackage\n"
+    "module t;\n  typedef int a2_t [2];\n  import q::*;\n  a2_t ma;\n"
+    "  initial ma = '{ITEMS};\nendmodule\n",
+    "package q;\n  typedef int a2_t [3];\nendpackage\n"
+    "package pk;\n  import q::*;\n  typedef int a2_t [2];\n"
+    "  function automatic void f();\n    a2_t l;\n    l = '{ITEMS};\n"
+    "  endfunction\nendpackage\n",
+};
+
+TEST(ArrayPatternCounts, ATypedefTheScopeDeclaresOrImportsGivesTheCount) {
+  for (const char* source : kTypedefsSeenInTheirScope) {
+    ElabFixture accepted;
+    Elaborate(WithItems(source, "1, 2"), accepted);
+    EXPECT_FALSE(accepted.has_errors) << source;
+    const std::string kSrc = WithItems(source, "1, 2, 3");
+    ElabFixture f;
+    Elaborate(kSrc, f);
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "assignment pattern has 3 elements, but array dimension requires 2",
+        LineHolding(kSrc, "'{1"), "10.9.1"))
+        << kSrc;
+  }
+}
+
+constexpr const char* kTypeKeysThroughVisibleTypedefs[] = {
+    "package pk;\n  typedef int word_t;\n  word_t w [int][2];\n"
+    "  function automatic void f();\n    w = '{1: '{1: 2, ITEMS: 7}};\n"
+    "  endfunction\nendpackage\n",
+    "package pk;\n  typedef int word_t;\n  class C;\n"
+    "    word_t w [int][2];\n    function void f();\n"
+    "      w = '{1: '{1: 2, ITEMS: 7}};\n    endfunction\n  endclass\n"
+    "endpackage\n",
+    "package q;\n  typedef int word_t;\nendpackage\n"
+    "package pk;\n  import q::word_t;\n  word_t w [int][2];\n"
+    "  function automatic void f();\n    w = '{1: '{1: 2, ITEMS: 7}};\n"
+    "  endfunction\nendpackage\n",
+    "package q;\n  typedef int word_t;\nendpackage\n"
+    "package pk;\n  import q::*;\n"
+    "  word_t w [int][2] = '{1: '{1: 2, ITEMS: 7}};\nendpackage\n",
+    "package q;\n  typedef int word_t;\nendpackage\nimport q::*;\n"
+    "function automatic void f();\n  word_t w [int][2];\n"
+    "  w = '{1: '{1: 2, ITEMS: 7}};\nendfunction\n",
+    "package q;\n  typedef int word_t;\nendpackage\n"
+    "module t;\n  import q::*;\n  function automatic void f();\n"
+    "    word_t w [int][2];\n    w = '{1: '{1: 2, ITEMS: 7}};\n"
+    "  endfunction\nendmodule\n",
+};
+
+TEST(ArrayPatternCounts, ATypeKeyMatchesATypedefTheScopeDeclaresOrImports) {
+  for (const char* source : kTypeKeysThroughVisibleTypedefs) {
+    ElabFixture accepted;
+    Elaborate(WithItems(source, "int"), accepted);
+    EXPECT_FALSE(accepted.has_errors) << WithItems(source, "int");
+    const std::string kSrc = WithItems(source, "byte");
+    ElabFixture f;
+    Elaborate(kSrc, f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "keyed array pattern does not cover all elements",
+                              LineHolding(kSrc, "'{1:"), "10.9.1"))
+        << kSrc;
+  }
+}
+
 TEST(ArrayPatternCounts, ABranchNotGeneratedIsNotChecked) {
   ElabFixture f;
   Elaborate(

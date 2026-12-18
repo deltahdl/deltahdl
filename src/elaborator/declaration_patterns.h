@@ -14,6 +14,7 @@ namespace delta {
 
 class DiagEngine;
 struct ClassDecl;
+struct CompilationUnit;
 struct Expr;
 struct ModuleDecl;
 struct ModuleItem;
@@ -30,6 +31,16 @@ struct DeclPatternTypes {
   const TypedefMap& typedefs;
   const std::unordered_map<std::string_view, std::vector<Expr*>>& td_array_dims;
 };
+
+struct ScopeTypeTables {
+  TypedefMap typedefs;
+  std::unordered_map<std::string_view, std::vector<Expr*>> td_array_dims;
+};
+
+ScopeTypeTables TypesVisibleIn(const std::vector<ModuleItem*>& items,
+                               std::string_view scope,
+                               const CompilationUnit& unit,
+                               const DeclPatternTypes& all);
 
 struct DeclPatternRules {
   const std::unordered_set<std::string_view>& aggregate_typedefs;

@@ -38,6 +38,7 @@ class Arena;
 class DiagEngine;
 struct AppliedTypeParams;
 struct ContTargetLeaf;
+struct DeclPatternTypes;
 struct Expr;
 struct InstanceScope;
 struct NettypeResolutionTarget;
@@ -123,7 +124,8 @@ class Elaborator : public ElaboratorClassRules {
   void ValidatePackageItems();
   void ValidateScopePatterns();
   void CheckScopeBodyPatterns(const PatternSite& site,
-                              const ScopeMap& constants);
+                              const ScopeMap& constants,
+                              const DeclPatternTypes& types);
   void CheckGeneratedPatterns(const std::vector<ModuleItem*>& items,
                               RtlirModule* mod);
 
@@ -140,6 +142,7 @@ class Elaborator : public ElaboratorClassRules {
   void ApplyHeaderImports(const ModuleDecl* decl, RtlirModule* mod);
   void ApplyEntryImports(const ModuleDecl* decl, RtlirModule* mod);
   void ApplyBodyImport(const ImportItem& import_item);
+  void ApplyImportHere(const ImportItem& import_item);
   std::unordered_set<std::string_view> TypesDeclaredHere() const;
 
   void ValidatePortAndModportDeclarations();

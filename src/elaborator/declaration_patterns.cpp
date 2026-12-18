@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -14,6 +15,7 @@
 #include "elaborator/rtlir.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_class.h"
+#include "parser/ast_design.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
@@ -173,7 +175,69 @@ void CheckClassMembers(const ClassDecl& cls, ScopeTables& tables,
   }
 }
 
+std::string PackageMemberKey(std::string_view pkg, std::string_view name) {
+  return std::string(pkg) + "::" + std::string(name);
+}
+
+void AdoptType(std::string_view name, const std::string& key,
+               const DeclPatternTypes& all, ScopeTypeTables& tables) {
+  tables.typedefs.insert_or_assign(name, all.typedefs.at(key));
+  auto dims = all.td_array_dims.find(key);
+  if (dims == all.td_array_dims.end()) {
+    tables.td_array_dims.erase(name);
+    return;
+  }
+  tables.td_array_dims.insert_or_assign(name, dims->second);
+}
+
+const PackageDecl* PackageNamed(const CompilationUnit& unit,
+                                std::string_view name) {
+  for (const PackageDecl* pkg : unit.packages) {
+    if (pkg->name == name) return pkg;
+  }
+  return nullptr;
+}
+
+bool ImportReaches(const ImportItem& imp, std::string_view name,
+                   const std::unordered_set<std::string_view>& declared) {
+  return imp.is_wildcard ? !declared.contains(name) : name == imp.item_name;
+}
+
+void AdoptImport(const ImportItem& imp, const CompilationUnit& unit,
+                 const std::unordered_set<std::string_view>& declared,
+                 const DeclPatternTypes& all, ScopeTypeTables& tables) {
+  const PackageDecl* pkg = PackageNamed(unit, imp.package_name);
+  if (pkg == nullptr) return;
+  for (const ModuleItem* item : pkg->items) {
+    if (item->kind == ModuleItemKind::kTypedef &&
+        ImportReaches(imp, item->name, declared)) {
+      AdoptType(item->name, PackageMemberKey(pkg->name, item->name), all,
+                tables);
+    }
+  }
+}
+
 }  // namespace
+
+ScopeTypeTables TypesVisibleIn(const std::vector<ModuleItem*>& items,
+                               std::string_view scope,
+                               const CompilationUnit& unit,
+                               const DeclPatternTypes& all) {
+  ScopeTypeTables tables{.typedefs = all.typedefs,
+                         .td_array_dims = all.td_array_dims};
+  std::unordered_set<std::string_view> declared;
+  for (const ModuleItem* item : items) {
+    if (item->kind == ModuleItemKind::kTypedef) declared.insert(item->name);
+  }
+  for (const ModuleItem* item : items) {
+    if (item->kind == ModuleItemKind::kImportDecl)
+      AdoptImport(item->import_item, unit, declared, all, tables);
+  }
+  if (scope.empty()) return tables;
+  for (std::string_view name : declared)
+    AdoptType(name, PackageMemberKey(scope, name), all, tables);
+  return tables;
+}
 
 void CheckDeclPattern(const DeclPatternSite& site,
                       const DeclPatternScope& scope,
