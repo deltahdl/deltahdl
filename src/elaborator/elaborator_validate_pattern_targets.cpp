@@ -468,10 +468,9 @@ bool OwnedBy(const GenBlockPrefixes& prefixes, std::string_view prefix) {
 }
 
 std::optional<PatternTarget> SubroutineVariableTarget(
-    const ModuleItem& sub, const RtlirModule& mod,
-    std::span<const ScopeStep> steps, ScopeMap constants) {
-  if (sub.is_automatic || (mod.decl->is_automatic && !sub.is_static))
-    return std::nullopt;
+    const ModuleItem& sub, std::span<const ScopeStep> steps,
+    ScopeMap constants) {
+  if (sub.is_automatic) return std::nullopt;
   if (steps.size() == 1) {
     for (const FunctionArg& arg : sub.func_args) {
       if (arg.name == steps.front().name)
@@ -527,14 +526,14 @@ std::optional<PatternTarget> ScopeBlockTarget(
       kPrefix.empty() ? ModuleSubroutineNamed(*mod.decl, kName) : nullptr;
   if (own != nullptr) {
     return SubroutineVariableTarget(
-        *own, mod, steps.subspan(1),
+        *own, steps.subspan(1),
         InstanceConstants(mod, scopes, {}, unit_constants));
   }
   const RtlirGenBlockSubroutine* sub =
       GenBlockSubroutineNamed(mod, kPrefix, kName);
   if (sub == nullptr) return std::nullopt;
   return SubroutineVariableTarget(
-      *sub->decl, mod, steps.subspan(1),
+      *sub->decl, steps.subspan(1),
       InstanceConstants(mod, scopes, sub->gen_block_consts, unit_constants));
 }
 

@@ -247,3 +247,15 @@ TEST(ArrayPatternCounts, ARootedNameSkipsALocalInstanceOfTheTopsName) {
       "module m;\n  c d ();\n  initial $root.d.a = '{ITEMS};\nendmodule\n",
       true);
 }
+
+TEST(ArrayPatternCounts, ATaskOfAnAutomaticModuleIsReportedForItsPath) {
+  const std::string kSrc =
+      "module automatic t;\n  task tk;\n    int x [2];\n  endtask\n"
+      "  initial tk.x = '{1, 2, 3};\nendmodule\n";
+  ElabFixture f;
+  ElaborateWithPreprocessor(kSrc, f, "", false);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "hierarchical reference to object in automatic task is not permitted", 5,
+      "13.3.1"));
+}
