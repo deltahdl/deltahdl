@@ -685,7 +685,7 @@ TEST(ArrayQueryValues, DimensionsCountsTheDimensionsOfEveryArrayAndVectorKind) {
       "2 2 1 1 1\n");
 }
 
-TEST(ArrayQueryValues, DISABLED_DimensionsIsZeroForEveryNonVectorType) {
+TEST(ArrayQueryValues, DimensionsIsZeroForEveryNonVectorType) {
   EXPECT_EQ(RunQuery("class C; endclass\n"
                      "module t;\n"
                      "  typedef struct {int a;} us_t;\n"
@@ -722,8 +722,7 @@ TEST(ArrayQueryValues,
             "1 1 0 0 0\n");
 }
 
-TEST(ArrayQueryValues,
-     DISABLED_APerDimensionQueryOfADimensionlessOperandIsUnknown) {
+TEST(ArrayQueryValues, APerDimensionQueryOfADimensionlessOperandIsUnknown) {
   EXPECT_EQ(RunQuery("class C; endclass\n"
                      "module t;\n"
                      "  typedef struct {int a;} us_t;\n"

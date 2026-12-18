@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -182,11 +183,23 @@ static uint32_t RealKeywordBits(std::string_view name) {
   return name == "shortreal" ? 32 : 0;
 }
 
-static std::vector<PackedRange> TypeNameDims(std::string_view name,
-                                             SimContext& ctx, Arena& arena) {
+static bool HasNoDimensions(const DataType& type) {
+  if (type.kind == DataTypeKind::kStruct || type.kind == DataTypeKind::kUnion)
+    return !type.is_packed;
+  return type.kind == DataTypeKind::kReal ||
+         type.kind == DataTypeKind::kShortreal ||
+         type.kind == DataTypeKind::kRealtime ||
+         type.kind == DataTypeKind::kEvent ||
+         type.kind == DataTypeKind::kChandle;
+}
+
+static std::optional<std::vector<PackedRange>> TypeNameDims(
+    std::string_view name, SimContext& ctx, Arena& arena) {
   if (uint32_t bits = IntegralKeywordBits(name); bits > 0) {
-    return {PackedRange{static_cast<int64_t>(bits) - 1, 0}};
+    return std::vector<PackedRange>{
+        {.left = static_cast<int64_t>(bits) - 1, .right = 0}};
   }
+  if (ctx.FindClassType(name) != nullptr) return std::vector<PackedRange>{};
   std::vector<PackedRange> dims = NamedTypePackedDims(
       {.scope = {}, .name = name, .outer_scope = {}}, ctx, arena);
   if (!dims.empty()) return dims;
@@ -194,10 +207,38 @@ static std::vector<PackedRange> TypeNameDims(std::string_view name,
   named.kind = DataTypeKind::kNamed;
   named.type_name = name;
   const DataType* type = StagedTypeBehind(named, ctx).type;
-  if (type == nullptr) return {};
+  if (type == nullptr) return std::nullopt;
+  if (HasNoDimensions(*type) || (type->kind == DataTypeKind::kNamed &&
+                                 ctx.FindClassType(type->type_name) != nullptr))
+    return std::vector<PackedRange>{};
   uint32_t width = DeclaredTypeWidth(*type, ctx);
-  if (width == 0) return {};
-  return {PackedRange::Implicit(width)};
+  if (width == 0) return std::nullopt;
+  return std::vector<PackedRange>{PackedRange::Implicit(width)};
+}
+
+static bool NamesAVariableWithoutDimensions(std::string_view name,
+                                            SimContext& ctx) {
+  const Variable* v = ctx.FindVariable(name);
+  if (v == nullptr) return false;
+  if (v->is_event || ctx.IsChandleVariable(name) ||
+      !ctx.GetVariableClassType(name).empty())
+    return true;
+  const StructTypeInfo* layout = ctx.GetVariableStructType(name);
+  return layout != nullptr && !layout->is_packed;
+}
+
+static bool DescribeNamedOperand(std::string_view name, SimContext& ctx,
+                                 Arena& arena, QueryArgInfo& info) {
+  if (ctx.FindVariable(name) != nullptr) {
+    if (!NamesAVariableWithoutDimensions(name, ctx)) return false;
+    info.elem_width = 0;
+    return true;
+  }
+  std::optional<std::vector<PackedRange>> dims = TypeNameDims(name, ctx, arena);
+  if (!dims.has_value()) return false;
+  info.packed_dims = *dims;
+  if (dims->empty()) info.elem_width = 0;
+  return true;
 }
 
 static void DescribeElement(const Expr* arg0, SimContext& ctx, Arena& arena,
@@ -246,10 +287,8 @@ static QueryArgInfo ClassifyQueryArg(const Expr* arg0, SimContext& ctx,
     info.packed_dims = PackedDimsOf(arg0, arena, info, ctx);
   if (info.packed_dims.empty() && !info.has_unpacked && arg0 != nullptr &&
       arg0->kind == ExprKind::kIdentifier &&
-      ctx.FindVariable(arg0->text) == nullptr) {
-    info.packed_dims = TypeNameDims(arg0->text, ctx, arena);
-    if (!info.packed_dims.empty()) return info;
-  }
+      DescribeNamedOperand(arg0->text, ctx, arena, info))
+    return info;
   DescribeElement(arg0, ctx, arena, info);
   return info;
 }

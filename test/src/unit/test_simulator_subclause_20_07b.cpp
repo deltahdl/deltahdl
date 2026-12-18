@@ -468,4 +468,31 @@ TEST(ArrayQueryClassPackedDims, ASelectOfAPropertyDropsTheDimensionsItTakes) {
       "1 4 1 | 5 5 1 | 7 3 1 | 9 5\n");
 }
 
+TEST(ArrayQueryDimensionlessTypes, ATypeNameOfANonVectorTypeHasNoDimensions) {
+  EXPECT_EQ(
+      Query("class C; endclass\n"
+            "module top;\n"
+            "  typedef real r_t;\n"
+            "  typedef shortreal sr_t;\n"
+            "  typedef realtime rt_t;\n"
+            "  typedef event ev_t;\n"
+            "  typedef chandle ch_t;\n"
+            "  typedef struct {int a;} us_t;\n"
+            "  typedef union {int a; bit [3:0] b;} uu_t;\n"
+            "  typedef struct packed {logic [2:0] a;} ps_t;\n"
+            "  typedef C c_t;\n"
+            "  initial begin\n"
+            "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", "
+            "$dimensions(r_t),\n"
+            "        $dimensions(sr_t), $dimensions(rt_t), $dimensions(ev_t),\n"
+            "        $dimensions(ch_t), $dimensions(us_t), $dimensions(uu_t),\n"
+            "        $dimensions(ps_t));\n"
+            "    $display(\"%0d %0d %0d %0d | %0d %0d %0d\", $left(r_t),\n"
+            "        $size(us_t), $high(uu_t), $left(ps_t), $dimensions(C),\n"
+            "        $dimensions(c_t), $left(c_t));\n"
+            "  end\n"
+            "endmodule\n"),
+      "0 0 0 0 0 0 0 1\nx x x 2 | 0 0 x\n");
+}
+
 }  // namespace
