@@ -119,7 +119,8 @@ static const ClassDecl* ClassAlongNames(
   size_t next = 1;
   const ClassDecl* cls = ClassAmongEnclosing(names[0], chain);
   if (cls == nullptr && names.size() > 1) {
-    cls = FindClassInPackage(names[0], names[1], unit);
+    cls = names[0] == "$unit" ? FindClassDecl(names[1], unit)
+                              : FindClassInPackage(names[0], names[1], unit);
     if (cls != nullptr) next = 2;
   }
   if (cls == nullptr) cls = FindClassDecl(names[0], unit);

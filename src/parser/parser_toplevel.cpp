@@ -14,6 +14,7 @@
 #include "parser/ast_module.h"
 #include "parser/expr_parser_internal.h"
 #include "parser/parser.h"
+#include "parser/parser_data_decl_internal.h"
 #include "parser/parser_instance_internal.h"
 
 namespace delta {
@@ -634,7 +635,8 @@ bool Parser::TryParseCuScopeDataDecl(CompilationUnit* unit) {
     bool known_type_name = Check(TokenKind::kIdentifier) &&
                            known_types_.count(CurrentToken().text) != 0;
     if (!known_type_name && !IsCuScopeDataTypeKeyword(CurrentToken().kind) &&
-        !AtScopedIdentifier()) {
+        !AtScopedIdentifier() &&
+        !ParserDataDeclHelpers::AtUnitScopedTypeName(*this)) {
       return false;
     }
     ParseDataDeclItem(items, 0, {});

@@ -721,35 +721,36 @@ TEST(ClassScopeResolutionSim,
 
 TEST(ClassScopeResolutionSim, AHandleOfAClassTwoScopesDownTakesThatClass) {
   SimFixture f;
-  EXPECT_EQ(
-      RunCapture("package p;\n"
-                 "  class Outer;\n"
-                 "    class Inner; int v = 3; endclass\n"
-                 "    class Mid; class Leaf; int v = 4; endclass endclass\n"
-                 "  endclass\n"
-                 "endpackage\n"
-                 "class Top;\n"
-                 "  class Mid; class Leaf; int v = 5; endclass endclass\n"
-                 "endclass\n"
-                 "p::Outer::Inner h1;\n"
-                 "p::Outer::Mid::Leaf h2;\n"
-                 "Top::Mid::Leaf h3;\n"
-                 "$unit::Top::Mid::Leaf h4;\n"
-                 "module m;\n"
-                 "  Top::Mid::Leaf h5;\n"
-                 "  p::Outer::Mid::Leaf h6;\n"
-                 "  function automatic int get(Top::Mid::Leaf a);\n"
-                 "    return a.v;\n"
-                 "  endfunction\n"
-                 "  initial begin\n"
-                 "    h1 = new; h2 = new; h3 = new; h4 = new; h5 = new; "
-                 "h6 = new;\n"
-                 "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", h1.v, h2.v, "
-                 "h3.v, h4.v, h5.v, h6.v, get(h5));\n"
-                 "  end\n"
-                 "endmodule\n",
-                 f),
-      "3 4 5 5 5 4 5\n");
+  EXPECT_EQ(RunCapture(
+                "package p;\n"
+                "  class Outer;\n"
+                "    class Inner; int v = 3; endclass\n"
+                "    class Mid; class Leaf; int v = 4; endclass endclass\n"
+                "  endclass\n"
+                "endpackage\n"
+                "class Top;\n"
+                "  class Mid; class Leaf; int v = 5; endclass endclass\n"
+                "endclass\n"
+                "p::Outer::Inner h1;\n"
+                "p::Outer::Mid::Leaf h2;\n"
+                "Top::Mid::Leaf h3;\n"
+                "$unit::Top::Mid::Leaf h4;\n"
+                "module m;\n"
+                "  Top::Mid::Leaf h5;\n"
+                "  p::Outer::Mid::Leaf h6;\n"
+                "  $unit::Top::Mid::Leaf h7;\n"
+                "  function automatic int get(Top::Mid::Leaf a);\n"
+                "    return a.v;\n"
+                "  endfunction\n"
+                "  initial begin\n"
+                "    h1 = new; h2 = new; h3 = new; h4 = new; h5 = new; "
+                "h6 = new; h7 = new;\n"
+                "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", h1.v, h2.v, "
+                "h3.v, h4.v, h5.v, h6.v, get(h5), h7.v);\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "3 4 5 5 5 4 5 5\n");
   EXPECT_FALSE(f.has_errors);
 }
 
