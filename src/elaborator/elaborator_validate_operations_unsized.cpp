@@ -597,19 +597,30 @@ ElaboratedScope EnterScope(const ElaboratedScope& scope, const NameStep& step) {
 
 std::optional<ConcatBlockDecl> VarDeclAt(const std::vector<ModuleItem*>& items,
                                          std::string_view name,
+                                         const SourceLoc& loc);
+
+std::optional<ConcatBlockDecl> VarDeclInBranches(const ModuleItem& item,
+                                                 std::string_view name,
+                                                 const SourceLoc& loc) {
+  if (auto in_body = VarDeclAt(item.gen_body, name, loc)) return in_body;
+  if (item.gen_else != nullptr) {
+    if (auto in_else = VarDeclAt({item.gen_else}, name, loc)) return in_else;
+  }
+  for (const GenerateCaseItem& branch : item.gen_case_items) {
+    if (auto in_branch = VarDeclAt(branch.body, name, loc)) return in_branch;
+  }
+  return std::nullopt;
+}
+
+std::optional<ConcatBlockDecl> VarDeclAt(const std::vector<ModuleItem*>& items,
+                                         std::string_view name,
                                          const SourceLoc& loc) {
   for (const ModuleItem* item : items) {
     if (item->kind == ModuleItemKind::kVarDecl && item->name == name &&
         std::tie(item->loc.file_id, item->loc.line, item->loc.column) ==
             std::tie(loc.file_id, loc.line, loc.column))
       return DeclOf(item->name, item->unpacked_dims, item->data_type);
-    if (auto in_body = VarDeclAt(item->gen_body, name, loc)) return in_body;
-    if (item->gen_else != nullptr) {
-      if (auto in_else = VarDeclAt({item->gen_else}, name, loc)) return in_else;
-    }
-    for (const GenerateCaseItem& branch : item->gen_case_items) {
-      if (auto in_branch = VarDeclAt(branch.body, name, loc)) return in_branch;
-    }
+    if (auto in_branch = VarDeclInBranches(*item, name, loc)) return in_branch;
   }
   return std::nullopt;
 }
