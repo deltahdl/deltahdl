@@ -109,7 +109,6 @@ const ClassDecl* ClassIn(const Items* items, std::string_view name) {
 struct TypeChain {
   const DataType* end = nullptr;
   size_t dims = 0;
-  const std::vector<Expr*>* first_dims = nullptr;
   const Items* home = nullptr;
 };
 
@@ -117,24 +116,20 @@ TypeChain StepOfNamedType(const DataType& type, const Items* home,
                           const RealUseScope& scope) {
   if (!type.scope_name.empty()) home = PackageItems(type.scope_name, scope);
   if (const ModuleItem* written = TypedefIn(home, type.type_name)) {
-    return {&written->typedef_type, written->unpacked_dims.size(),
-            &written->unpacked_dims, home};
+    return {&written->typedef_type, written->unpacked_dims.size(), home};
   }
   TypeChain step;
   step.end = FindNamedType(type, scope.typedefs);
   const std::string kKey = type.scope_name.empty() ? std::string(type.type_name)
                                                    : TypeChainKey(type);
   auto written = scope.typedef_dims.find(kKey);
-  if (written != scope.typedef_dims.end()) {
-    step.dims = written->second.size();
-    step.first_dims = &written->second;
-  }
+  if (written != scope.typedef_dims.end()) step.dims = written->second.size();
   return step;
 }
 
 TypeChain ResolveTypeChain(const DataType& start, const Items* home,
                            const RealUseScope& scope) {
-  if (start.kind != DataTypeKind::kNamed) return {&start, 0, nullptr, home};
+  if (start.kind != DataTypeKind::kNamed) return {&start, 0, home};
   TypeChain chain = StepOfNamedType(start, home, scope);
   while (chain.end != nullptr && chain.end->kind == DataTypeKind::kNamed) {
     const TypeChain kStep = StepOfNamedType(*chain.end, chain.home, scope);
@@ -259,7 +254,7 @@ RealTyped TypedOfStructMember(const DataType& aggregate, std::string_view name,
   RealTyped typed;
   typed.found = true;
   typed.kind = it->type_kind;
-  typed.unpacked = it->unpacked_dims.size();
+  typed.unpacked = it->unpacked_dims.size() - it->adopted_unpacked_dims;
   typed.home = home;
   if (it->nested_type != nullptr) {
     typed.kind = it->nested_type->kind;
@@ -269,10 +264,7 @@ RealTyped TypedOfStructMember(const DataType& aggregate, std::string_view name,
   if (it->type_kind != DataTypeKind::kNamed) return typed;
   const TypeChain kChain =
       ResolveTypeChain(MemberWrittenType(*it), home, scope);
-  const bool kAdopted = kChain.first_dims != nullptr &&
-                        !kChain.first_dims->empty() &&
-                        *kChain.first_dims == it->unpacked_dims;
-  if (!kAdopted) typed.unpacked += kChain.dims;
+  typed.unpacked += kChain.dims;
   if (kChain.end != nullptr) {
     typed.kind = kChain.end->kind;
     typed.aggregate = kChain.end;
