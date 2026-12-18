@@ -37,13 +37,12 @@ const DataType* NamedPackedVectorType(const DataType& dtype,
   const DataType* d = &dtype;
   for (std::size_t steps = 0;
        d->kind == DataTypeKind::kNamed && steps <= typedefs.size(); ++steps) {
+    if (d->packed_dim_left != nullptr) break;
     d = FindNamedType(*d, typedefs);
     if (d == nullptr) return nullptr;
   }
-  if (d->kind == DataTypeKind::kNamed || d->kind == DataTypeKind::kEnum ||
-      d->packed_dim_left == nullptr) {
+  if (d->kind == DataTypeKind::kEnum || d->packed_dim_left == nullptr)
     return nullptr;
-  }
   return arena.Create<DataType>(*d);
 }
 

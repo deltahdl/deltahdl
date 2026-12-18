@@ -847,4 +847,97 @@ TEST(ForeachDimensionSim, AStructureMemberIsWalkedOverEveryDimension) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+constexpr const char* kStagedForeachTypes =
+    "typedef logic [5:2] nib_t;\n"
+    "typedef logic [1:0][3:0] pair_t;\n"
+    "typedef nib_t [2:1] r_t;\n";
+
+TEST(ForeachDimensionSim, AVariableWalksEveryStageOfItsTypedef) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                std::string(kStagedForeachTypes) +
+                    "module t;\n"
+                    "  pair_t [1:0] vq [2];\n"
+                    "  r_t z [3];\n"
+                    "  int c;\n"
+                    "  initial begin\n"
+                    "    c = 0; foreach (vq[i, j, k, l]) c++; $write(\"%0d \", "
+                    "c);\n"
+                    "    c = 0; foreach (z[i, j, k]) c++; $display(\"%0d\", "
+                    "c);\n"
+                    "    foreach (vq[i, j, k, l]) if (i == 0 && j == 1 && k == "
+                    "0) $write(\"%0d\", l);\n"
+                    "    $display(\"\");\n"
+                    "    foreach (z[i, j, k]) if (i == 2 && j == 1) "
+                    "$write(\"%0d\", k);\n"
+                    "    $display(\"\");\n"
+                    "  end\n"
+                    "endmodule\n",
+                f),
+            "32 24\n3210\n5432\n");
+}
+
+TEST(ForeachDimensionSim, AMemberWalksEveryStageOfItsTypedef) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          std::string(kStagedForeachTypes) +
+              "typedef struct {\n"
+              "  pair_t [1:0] q [2]; nib_t n [2]; nib_t [2:1] r [2];\n"
+              "  logic [1:0][3:0] w [2]; nib_t nm;\n"
+              "} s_t;\n"
+              "module t;\n"
+              "  s_t st;\n"
+              "  int c;\n"
+              "  initial begin\n"
+              "    c = 0; foreach (st.n[i, j]) c++; $write(\"%0d \", c);\n"
+              "    c = 0; foreach (st.q[i, j, k, l]) c++; $write(\"%0d \", "
+              "c);\n"
+              "    c = 0; foreach (st.r[i, j, k]) c++; $write(\"%0d \", c);\n"
+              "    c = 0; foreach (st.w[i, j, k]) c++; $write(\"%0d \", c);\n"
+              "    c = 0; foreach (st.nm[j]) c++; $display(\"%0d\", c);\n"
+              "    foreach (st.n[i, j]) if (i == 0) $write(\"%0d\", j);\n"
+              "    $display(\"\");\n"
+              "    foreach (st.q[i, j, k, l]) if (i == 1 && j == 0 && k == 1) "
+              "$write(\"%0d\", l);\n"
+              "    $display(\"\");\n"
+              "    foreach (st.r[i, j, k]) if (i == 0 && j == 1) "
+              "$write(\"%0d\", k);\n"
+              "    $display(\"\");\n"
+              "  end\n"
+              "endmodule\n",
+          f),
+      "8 32 16 16 4\n5432\n3210\n5432\n");
+}
+
+TEST(ForeachDimensionSim, AMemberReachedAnyWayWalksTheStagesOfItsType) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("typedef logic [5:2] nib_t;\n"
+                       "typedef struct { nib_t n [2]; } us_t;\n"
+                       "us_t ust;\n"
+                       "package pk;\n"
+                       "  typedef logic [5:2] pnib_t;\n"
+                       "  typedef struct { pnib_t n [2]; } ps2_t;\n"
+                       "  ps2_t pst;\n"
+                       "endpackage\n"
+                       "module t;\n"
+                       "  class C; us_t s; endclass\n"
+                       "  C c = new;\n"
+                       "  int k;\n"
+                       "  initial begin\n"
+                       "    k = 0; foreach (ust.n[i, j]) k++; $write(\"%0d \", "
+                       "k);\n"
+                       "    k = 0; foreach (c.s.n[i, j]) k++; $write(\"%0d \", "
+                       "k);\n"
+                       "    k = 0; foreach (pk::pst.n[i, j]) k++; "
+                       "$display(\"%0d\", k);\n"
+                       "    foreach (c.s.n[i, j]) if (i == 1) $write(\"%0d\", "
+                       "j);\n"
+                       "    $display(\"\");\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "8 8 8\n5432\n");
+}
+
 }  // namespace

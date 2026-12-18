@@ -4,6 +4,8 @@
 #include <format>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "common/arena.h"
 #include "common/packed_range.h"
@@ -20,6 +22,7 @@
 #include "simulator/lowerer_register.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
+#include "simulator/staged_packed_dims.h"
 #include "simulator/variable.h"
 
 namespace delta {
@@ -80,7 +83,42 @@ static void RecordOuterPackedDim(const StructMember& m, StructFieldInfo& fi,
   fi.packed_left = *left;
   fi.packed_right = *right;
   fi.packed_elem_width = width / size;
-  if (!m.extra_packed_dims.empty()) fi.inner_packed_dims = &m.extra_packed_dims;
+}
+
+static bool OwnPackedDims(const StructMember& m,
+                          std::vector<PackedRange>& dims) {
+  if (m.packed_dim_left == nullptr) return true;
+  std::vector<std::pair<Expr*, Expr*>> written{
+      {m.packed_dim_left, m.packed_dim_right}};
+  written.insert(written.end(), m.extra_packed_dims.begin(),
+                 m.extra_packed_dims.end());
+  for (const auto& [kLeft, kRight] : written) {
+    auto left = ConstEvalInt(kLeft);
+    auto right = ConstEvalInt(kRight);
+    if (!left || !right) return false;
+    dims.push_back(PackedRange{.left = *left, .right = *right});
+  }
+  return true;
+}
+
+static void RecordPackedDims(const StructMember& m, StructFieldInfo& fi,
+                             SimContext& ctx, Arena& arena) {
+  std::vector<PackedRange> dims;
+  if (!OwnPackedDims(m, dims)) return;
+  const uint64_t kWidth = ElementWidth(m, ctx);
+  const uint64_t kElement = kWidth / PackedDimsSpan(dims);
+  std::vector<PackedRange> element;
+  if (m.type_kind == DataTypeKind::kNamed && m.nested_type == nullptr)
+    element = NamedTypePackedDims(
+        {.scope = m.scope_name, .name = m.type_name, .outer_scope = {}}, ctx,
+        arena);
+  if (PackedDimsSpan(element) != kElement) {
+    element.clear();
+    if (!dims.empty())
+      element.push_back(PackedRange::Implicit(static_cast<uint32_t>(kElement)));
+  }
+  dims.insert(dims.end(), element.begin(), element.end());
+  fi.packed_dims = std::move(dims);
 }
 
 static uint32_t MembersWidth(const DataType& dtype, SimContext& ctx) {
@@ -150,6 +188,7 @@ static StructTypeInfo* BuildStructTypeInfo(const DataType* dtype,
     if (!m.unpacked_dims.empty()) fi.unpacked_dims = &m.unpacked_dims;
     fi.default_expr = m.init_expr;
     RecordOuterPackedDim(m, fi, ctx);
+    RecordPackedDims(m, fi, ctx, arena);
     RecordDeclRange(m, fi);
     if (m.nested_type && !m.nested_type->struct_members.empty()) {
       fi.nested = BuildStructTypeInfo(m.nested_type, NestedElementWidth(m, ctx),

@@ -321,4 +321,136 @@ TEST(StructMemberArraySim, AnArrayTypedefMemberAddsItsDimensionsAfterItsOwn) {
   EXPECT_FALSE(f.has_errors);
 }
 
+constexpr std::string_view kStagedTypes =
+    "typedef logic [5:2] nib_t;\n"
+    "typedef logic [1:0][3:0] pair_t;\n"
+    "typedef nib_t [2:1] r_t;\n";
+
+TEST(StagedPackedSelects, AVariableOfAMultiDimensionalTypedefSelectsEachStage) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(std::string(kStagedTypes) +
+                     "module t;\n"
+                     "  pair_t [1:0] vq [2];\n"
+                     "  r_t z [3];\n"
+                     "  initial begin\n"
+                     "    vq[1] = 16'hA5C3; vq[0] = '0; vq[0][1][0] = 4'hF;\n"
+                     "    z[0] = 8'h9E; z[1] = '0; z[1][1][5] = 1'b1;\n"
+                     "    $display(\"%h %h %h %h %h\", vq[1][1], vq[1][1][0],\n"
+                     "             vq[1][0][1][2:1], vq[1][1][1][3], vq[0]);\n"
+                     "    $display(\"%h %h %h %h\", z[0][2], z[0][1][5:4], "
+                     "z[0][2][2], z[1]);\n"
+                     "  end\n"
+                     "endmodule\n",
+                 f),
+      "a5 5 2 1 0f00\n9 3 1 08\n");
+}
+
+TEST(StagedPackedSelects, AMemberSelectsEachStageOfItsTypedef) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          std::string(kStagedTypes) +
+              "typedef struct {\n"
+              "  pair_t [1:0] q [2]; nib_t n [2]; nib_t [2:1] r [2];\n"
+              "  nib_t nm; pair_t pm;\n"
+              "} s_t;\n"
+              "module t;\n"
+              "  s_t st;\n"
+              "  initial begin\n"
+              "    st.q[1] = 16'hA5C3; st.q[0] = '0; st.q[0][1][0] = 4'hF;\n"
+              "    st.n[0] = 4'b1001; st.n[1] = '0; st.n[1][4] = 1'b1;\n"
+              "    st.r[1] = 8'h9E; st.r[0] = '0; st.r[0][1][5] = 1'b1;\n"
+              "    st.nm = 4'b1001; st.pm = 8'hA5;\n"
+              "    $display(\"%h %h %h %h %h\", st.q[1][1], st.q[1][1][0],\n"
+              "             st.q[1][0][1][2:1], st.q[1][1][1][3], st.q[0]);\n"
+              "    $display(\"%b %b %b %h\", st.n[0][5], st.n[0][3:2], "
+              "st.n[0][2], st.n[1]);\n"
+              "    $display(\"%h %h %b %h\", st.r[1][2], st.r[1][1][5:4], "
+              "st.r[1][2][2], st.r[0]);\n"
+              "    $display(\"%b %b %h %b\", st.nm[5], st.nm[3:2], st.pm[1], "
+              "st.pm[0][3]);\n"
+              "  end\n"
+              "endmodule\n",
+          f),
+      "a5 5 2 1 0f00\n1 01 1 4\n9 3 1 08\n1 01 a 0\n");
+}
+
+TEST(StagedPackedSelects, AMemberReachedAnyWaySelectsTheStagesOfItsTypedef) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "typedef logic [5:2] nib_t;\n"
+          "typedef struct { nib_t n [2]; } us_t;\n"
+          "typedef struct packed { nib_t [1:0] a; nib_t b; } ps_t;\n"
+          "us_t ust;\n"
+          "package pk;\n"
+          "  typedef logic [5:2] pnib_t;\n"
+          "  typedef struct { pnib_t n [2]; } ps2_t;\n"
+          "  ps2_t pst;\n"
+          "endpackage\n"
+          "module t;\n"
+          "  class C; us_t s; endclass\n"
+          "  C c = new;\n"
+          "  ps_t pp;\n"
+          "  initial begin\n"
+          "    ust.n[1] = 4'b1001; c.s.n[1] = 4'b0110; pk::pst.n[1] = "
+          "4'b1100;\n"
+          "    pp = 12'h9A5;\n"
+          "    $display(\"%b %b %b %b\", ust.n[1][5:4], c.s.n[1][5:4],\n"
+          "             pk::pst.n[1][3:2], pp.b[5:4]);\n"
+          "    c.s.n[0] = '0; c.s.n[0][5] = 1'b1;\n"
+          "    pk::pst.n[0] = '0; pk::pst.n[0][2] = 1'b1;\n"
+          "    $display(\"%h %h %h %h\", c.s.n[0], pk::pst.n[0], pp.a[0], "
+          "pp.a[1][3:2]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "10 01 00 01\n8 1 a 1\n");
+}
+
+TEST(StagedPackedSelects, EveryKindOfDeclarationKeepsTheStagesOfItsTypedef) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "typedef logic [5:2] nib_t;\n"
+          "typedef nib_t [2:1] r_t;\n"
+          "r_t uz;\n"
+          "package pk;\n"
+          "  typedef logic [5:2] pnib_t;\n"
+          "  typedef pnib_t [2:1] pr_t;\n"
+          "  typedef nib_t [2:1] pu_t;\n"
+          "  pr_t pz;\n"
+          "  pr_t pza [2];\n"
+          "  pu_t pu;\n"
+          "endpackage\n"
+          "module sub(input r_t iz, input var r_t vz, input nib_t nz,\n"
+          "           output r_t oz);\n"
+          "  assign oz = iz;\n"
+          "  initial #1 $display(\"%h %h %b %0d %0d %0d\", iz[1][5:4], "
+          "vz[1][5:4],\n"
+          "                      nz[5], $left(iz, 2), $left(vz, 2), "
+          "$left(nz));\n"
+          "endmodule\n"
+          "module t;\n"
+          "  r_t a, b, c;\n"
+          "  nib_t n;\n"
+          "  wire r_t w = 8'h9E;\n"
+          "  sub s(.iz(a), .vz(c), .nz(n), .oz(b));\n"
+          "  initial begin\n"
+          "    a = 8'h9E; c = 8'h9E; n = 4'b1001; uz = 8'h9E;\n"
+          "    pk::pz = 8'h9E; pk::pza[1] = 8'h9E; pk::pu = 8'h9E;\n"
+          "    #2 $display(\"%h %h %h %h %h %h\", uz[1][5:4], "
+          "pk::pz[1][5:4],\n"
+          "                pk::pza[1][1][5:4], pk::pu[1][5:4], w[1][5:4], "
+          "b[2]);\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", $left(uz, 2), $left(pk::pz, "
+          "2),\n"
+          "             $left(pk::pza, 3), $left(pk::pu, 2), $left(w, 2));\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "3 3 1 5 5 5\n3 3 3 3 3 9\n5 5 5 5 5\n");
+}
+
 }  // namespace

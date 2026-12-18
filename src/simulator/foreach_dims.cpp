@@ -126,28 +126,13 @@ std::vector<ForeachDim> ClassArrayForeachDims(const Stmt* stmt,
   return NamedDims(stmt, all);
 }
 
-static PackedRange EvaluatedRange(const std::pair<Expr*, Expr*>& dim,
-                                  SimContext& ctx) {
-  return {SelectBoundValue(EvalExpr(dim.first, ctx, ctx.GetArena())),
-          SelectBoundValue(EvalExpr(dim.second, ctx, ctx.GetArena()))};
-}
-
 std::vector<ForeachDim> StructMemberForeachDims(const Stmt* stmt,
-                                                const StructFieldInfo& member,
-                                                SimContext& ctx) {
+                                                const StructFieldInfo& member) {
   std::vector<ForeachDim> all;
   for (const PackedRange& dim : member.elem_dims)
     all.push_back(DimOfRange({}, dim));
-  if (member.packed_elem_width != 0) {
-    all.push_back(
-        DimOfRange({}, PackedRange{member.packed_left, member.packed_right}));
-    if (member.inner_packed_dims != nullptr) {
-      for (const auto& dim : *member.inner_packed_dims)
-        all.push_back(DimOfRange({}, EvaluatedRange(dim, ctx)));
-    }
-  } else if (member.decl_range) {
-    all.push_back(DimOfRange({}, *member.decl_range));
-  }
+  for (const PackedRange& dim : member.packed_dims)
+    all.push_back(DimOfRange({}, dim));
   return NamedDims(stmt, all);
 }
 

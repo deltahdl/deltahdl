@@ -25,6 +25,7 @@
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
+#include "simulator/staged_packed_dims.h"
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
 #include "simulator/sva_engine_sampling.h"
@@ -480,33 +481,14 @@ static std::optional<PackedLevel> SelectedClassNameLevel(SelectRoot root,
   return ClassNameLevel(target.type, target.field, root.depth, width, ctx);
 }
 
-static std::optional<PackedLevel> InnerMemberLevel(
-    const StructFieldInfo& member, size_t depth, uint32_t width,
-    SimContext& ctx, Arena& arena) {
-  if (member.inner_packed_dims == nullptr ||
-      depth > member.inner_packed_dims->size())
-    return std::nullopt;
-  const auto& [kLeft, kRight] = (*member.inner_packed_dims)[depth - 1];
-  return EvaluatedPackedLevel(kLeft, kRight, width, ctx, arena);
-}
-
 static std::optional<PackedLevel> MemberPackedLevel(SelectRoot root,
-                                                    uint32_t width,
-                                                    SimContext& ctx,
-                                                    Arena& arena) {
+                                                    SimContext& ctx) {
   const StructFieldInfo* member = ResolveStructMember(root.expr, ctx);
   if (member == nullptr) return std::nullopt;
   size_t unpacked =
       member->unpacked_dims != nullptr ? member->unpacked_dims->size() : 0;
   if (root.depth < unpacked) return std::nullopt;
-  size_t depth = root.depth - unpacked;
-  if (depth != 0) return InnerMemberLevel(*member, depth, width, ctx, arena);
-  if (member->packed_elem_width == 0) {
-    if (!member->decl_range) return std::nullopt;
-    return PackedLevel{*member->decl_range, 1};
-  }
-  return PackedLevel{{member->packed_left, member->packed_right},
-                     member->packed_elem_width};
+  return PackedDimsLevel(member->packed_dims, root.depth - unpacked);
 }
 
 static std::optional<PackedLevel> SelectBaseLevel(const Expr* base,
@@ -518,7 +500,7 @@ static std::optional<PackedLevel> SelectBaseLevel(const Expr* base,
   if (auto level = CastTypeLevel(base, width, ctx, arena)) return level;
   SelectRoot root = RootOfSelects(base);
   if (auto level = SelectedClassNameLevel(root, width, ctx)) return level;
-  return MemberPackedLevel(root, width, ctx, arena);
+  return MemberPackedLevel(root, ctx);
 }
 
 static PackedRange SelectBaseRange(const Expr* base, uint32_t width,

@@ -39,6 +39,7 @@
 #include "simulator/sequence_monitor.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
+#include "simulator/staged_packed_dims.h"
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
 #include "simulator/stmt_exec.h"
@@ -57,6 +58,24 @@ static std::optional<PackedRange> PackedElementRange(const DataType& dt,
   return PackedRange{
       SelectBoundValue(EvalExpr(dt.packed_dim_left, ctx, arena)),
       SelectBoundValue(EvalExpr(dt.packed_dim_right, ctx, arena))};
+}
+
+static std::vector<PackedRange> PackedElementDims(const StagedType& behind,
+                                                  uint32_t named,
+                                                  SimContext& ctx,
+                                                  Arena& arena) {
+  const DataType& dt = *behind.type;
+  if (dt.kind == DataTypeKind::kNamed) {
+    std::vector<PackedRange> staged =
+        NamedTypePackedDims({.scope = dt.scope_name,
+                             .name = dt.type_name,
+                             .outer_scope = behind.scope},
+                            ctx, arena);
+    if (PackedDimsSpan(staged) == named) return staged;
+  }
+  std::optional<PackedRange> declared = PackedElementRange(dt, ctx, arena);
+  if (declared && PackedDimsSpan({*declared}) == named) return {*declared};
+  return {PackedRange::Implicit(named)};
 }
 
 static std::vector<std::pair<Expr*, Expr*>> PackedDimsOf(const DataType& dt) {
@@ -88,7 +107,9 @@ static std::optional<size_t> SignedElementDepth(const DataType& dt, size_t dims,
 
 void RecordPackedRange(const DataType* dt, Variable* v, SimContext& ctx,
                        Arena& arena) {
-  if (dt != nullptr) dt = ctx.PackedTypeBehind(*dt);
+  if (dt == nullptr) return;
+  const StagedType kBehind = StagedTypeBehind(*dt, ctx);
+  dt = kBehind.type;
   if (dt == nullptr) return;
   const std::vector<std::pair<Expr*, Expr*>> kDims = PackedDimsOf(*dt);
   if (kDims.empty()) return;
@@ -109,10 +130,9 @@ void RecordPackedRange(const DataType* dt, Variable* v, SimContext& ctx,
   if (HasPackedElement(*dt) && outer > 0 && v->value.width > outer &&
       v->value.width % outer == 0) {
     auto named = static_cast<uint32_t>(v->value.width / outer);
-    std::optional<PackedRange> declared = PackedElementRange(*dt, ctx, arena);
-    inner.push_back(declared && span(declared->left, declared->right) == named
-                        ? *declared
-                        : PackedRange::Implicit(named));
+    std::vector<PackedRange> element =
+        PackedElementDims(kBehind, named, ctx, arena);
+    inner.insert(inner.end(), element.begin(), element.end());
     stride *= named;
   }
   if (stride > 1) {
@@ -317,6 +337,10 @@ static void MarkRealPort(std::string_view name, const RtlirPort& port,
   ctx.RegisterRealVariable(name);
 }
 
+static const DataType* PortPackedType(const RtlirPort& port) {
+  return port.dtype != nullptr ? port.dtype : port.declared_type;
+}
+
 static bool CreatePortArrayElements(std::string_view name,
                                     const RtlirPort& port, SimContext& ctx,
                                     Arena& arena) {
@@ -350,7 +374,7 @@ static bool CreatePortArrayElements(std::string_view name,
     elem->is_4state = info.is_4state;
     elem->is_signed = port.is_signed;
     MarkRealPort(*key, port, *elem, ctx);
-    RecordPackedRange(port.dtype, elem, ctx, arena);
+    RecordPackedRange(PortPackedType(port), elem, ctx, arena);
   }
   return true;
 }
@@ -388,7 +412,7 @@ void CreatePortVariable(std::string_view name, const RtlirPort& port,
     ctx.SetVariableEnumType(name, port.enum_type_name);
     ctx.SetStorageEnumType(v, port.enum_type_name);
   }
-  RecordPackedRange(port.dtype, v, ctx, arena);
+  RecordPackedRange(PortPackedType(port), v, ctx, arena);
   RegisterAggregateLayout(name, port.dtype, port.width, ctx, arena);
   ctx.Vcd().SetVcdVarKind(name, port.type_kind);
 }

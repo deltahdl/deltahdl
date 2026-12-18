@@ -695,6 +695,13 @@ const StructFieldInfo* ResolveStructArrayMember(const Expr* access,
   return field != nullptr && field->elem_count > 0 ? field : nullptr;
 }
 
+const StructFieldInfo* ResolveForeachStructMember(const Expr* access,
+                                                  SimContext& ctx) {
+  const StructFieldInfo* field = ResolveStructMember(access, ctx);
+  if (field == nullptr) return nullptr;
+  return field->elem_count > 0 || !field->packed_dims.empty() ? field : nullptr;
+}
+
 static const StructFieldInfo* StaticElementRoot(const Expr* access,
                                                 SimContext& ctx,
                                                 StructArrayElementRef& out,

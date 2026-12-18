@@ -94,8 +94,7 @@ std::vector<ForeachDim> ClassArrayForeachDims(const Stmt* stmt,
                                               const ClassArrayRef& ref);
 
 std::vector<ForeachDim> StructMemberForeachDims(const Stmt* stmt,
-                                                const StructFieldInfo& member,
-                                                SimContext& ctx);
+                                                const StructFieldInfo& member);
 
 uint64_t ForeachCombinationCount(const std::vector<ForeachDim>& dims);
 

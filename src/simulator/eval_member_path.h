@@ -41,6 +41,9 @@ bool ResolveStructArrayElement(const Expr* select, SimContext& ctx,
 const StructFieldInfo* ResolveStructArrayMember(const Expr* access,
                                                 SimContext& ctx);
 
+const StructFieldInfo* ResolveForeachStructMember(const Expr* access,
+                                                  SimContext& ctx);
+
 const StructFieldInfo* MemberArrayOperand(const Expr* e, SimContext& ctx,
                                           size_t& depth);
 

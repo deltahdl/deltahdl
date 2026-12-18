@@ -78,9 +78,8 @@ void SetPackedTypedefTypeInfo(const ModuleItem* item, RtlirVariable& var,
     return;
   }
   const DataType* bound = FindNamedType(item->data_type, typedefs);
-  if (bound == nullptr || bound->kind == DataTypeKind::kNamed ||
-      (bound->packed_dim_left == nullptr &&
-       !IsIntegralKeywordKind(bound->kind))) {
+  if (bound == nullptr || (bound->packed_dim_left == nullptr &&
+                           !IsIntegralKeywordKind(bound->kind))) {
     return;
   }
   var.dtype = arena.Create<DataType>(*bound);

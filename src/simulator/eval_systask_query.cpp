@@ -22,6 +22,7 @@
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
+#include "simulator/staged_packed_dims.h"
 #include "simulator/variable.h"
 #include "simulator/virtual_interface.h"
 
@@ -120,11 +121,29 @@ static bool DescribeStructArrayMember(const Expr* arg0, SimContext& ctx,
   return true;
 }
 
+static std::vector<PackedRange> MemberPackedDims(const Expr* arg0,
+                                                 SimContext& ctx) {
+  size_t depth = 0;
+  const Expr* base = arg0;
+  for (; base->kind == ExprKind::kSelect && base->index_end == nullptr;
+       base = base->base)
+    ++depth;
+  if (base->kind != ExprKind::kMemberAccess) return {};
+  const StructFieldInfo* field = ResolveStructMember(base, ctx);
+  if (field == nullptr) return {};
+  const std::vector<PackedRange>& kDims = field->packed_dims;
+  const size_t kUnpacked = field->elem_dims.size();
+  if (depth <= kUnpacked) return kDims;
+  const size_t kInto = std::min(depth - kUnpacked, kDims.size());
+  return {kDims.begin() + static_cast<std::ptrdiff_t>(kInto), kDims.end()};
+}
+
 static void ClassifyUnnamedArray(const Expr* arg0, SimContext& ctx,
                                  Arena& arena, QueryArgInfo& info,
                                  ArrayInfo& class_array) {
   info.queue = FindQueueOfBase(arg0, ctx, arena);
   if (info.queue != nullptr) return;
+  info.packed_dims = MemberPackedDims(arg0, ctx);
   if (DescribeClassArray(arg0, ctx, arena, class_array) ||
       DescribeStructArrayMember(arg0, ctx, class_array)) {
     info.arr = &class_array;
@@ -167,28 +186,15 @@ static std::vector<PackedRange> TypeNameDims(std::string_view name,
   if (uint32_t bits = IntegralKeywordBits(name); bits > 0) {
     return {PackedRange{static_cast<int64_t>(bits) - 1, 0}};
   }
+  std::vector<PackedRange> dims = NamedTypePackedDims(
+      {.scope = {}, .name = name, .outer_scope = {}}, ctx, arena);
+  if (!dims.empty()) return dims;
   const DataType* type = ctx.FindTypeDeclaration(name);
-  for (int hops = 0; type != nullptr && hops < 16; ++hops) {
-    std::vector<PackedRange> dims;
-    auto bound = [&](const Expr* e) {
-      return static_cast<int64_t>(EvalExpr(e, ctx, arena).ToUint64());
-    };
-    if (type->packed_dim_left != nullptr && type->packed_dim_right != nullptr) {
-      dims.push_back(
-          {bound(type->packed_dim_left), bound(type->packed_dim_right)});
-    }
-    for (const auto& [kLeft, kRight] : type->extra_packed_dims) {
-      dims.push_back({bound(kLeft), bound(kRight)});
-    }
-    if (!dims.empty()) return dims;
-    if (type->kind != DataTypeKind::kNamed) {
-      uint32_t width = DeclaredTypeWidth(*type, ctx);
-      if (width == 0) return {};
-      return {PackedRange{static_cast<int64_t>(width) - 1, 0}};
-    }
-    type = ctx.FindTypeDeclaration(type->type_name);
-  }
-  return {};
+  if (type != nullptr) type = ctx.PackedTypeBehind(*type);
+  if (type == nullptr) return {};
+  uint32_t width = DeclaredTypeWidth(*type, ctx);
+  if (width == 0) return {};
+  return {PackedRange::Implicit(width)};
 }
 
 static void DescribeElement(const Expr* arg0, SimContext& ctx, Arena& arena,
@@ -231,7 +237,8 @@ static QueryArgInfo ClassifyQueryArg(const Expr* arg0, SimContext& ctx,
   info.has_unpacked =
       info.assoc != nullptr || info.queue != nullptr || info.arr != nullptr;
 
-  info.packed_dims = PackedDimsOf(arg0, arena, info, ctx);
+  if (info.packed_dims.empty())
+    info.packed_dims = PackedDimsOf(arg0, arena, info, ctx);
   if (!info.has_unpacked && arg0 != nullptr &&
       arg0->kind == ExprKind::kIdentifier &&
       ctx.FindVariable(arg0->text) == nullptr) {
