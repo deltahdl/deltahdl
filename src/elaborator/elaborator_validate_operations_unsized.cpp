@@ -12,6 +12,7 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/elaborator_validate_operations.h"
+#include "elaborator/type_site_lookup.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
@@ -218,8 +219,13 @@ std::optional<size_t> ElaboratorOperationRules::StructMemberUnpackedDims(
 
 size_t ElaboratorOperationRules::ClassPropertyUnpackedDims(
     std::string_view cls_name, std::string_view name) const {
+  const TypeSite kScope{.items = &concat_scope_->items,
+                        .end = concat_scope_->items.size(),
+                        .kind = SiteKind::kModule,
+                        .outer = nullptr,
+                        .actuals = nullptr};
   const ClassMember* prop =
-      FindClassProperty(FindClassDecl(cls_name, unit_), name, unit_);
+      FindClassProperty(ClassIn(*unit_, kScope, cls_name), name, unit_);
   return prop == nullptr ? 0 : prop->unpacked_dims.size();
 }
 

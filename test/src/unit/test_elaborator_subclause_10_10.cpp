@@ -678,6 +678,32 @@ TEST(UnpackedArrayConcatElaboration,
 }
 
 TEST(UnpackedArrayConcatElaboration,
+     PropertyOfAClassAnotherModuleAlsoDeclaresTakesUnsizedItems) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module other;\n"
+      "  class C;\n"
+      "    int x;\n"
+      "  endclass\n"
+      "endmodule\n"
+      "module t;\n"
+      "  class C;\n"
+      "    static int sa [2];\n"
+      "    int ca [2];\n"
+      "  endclass\n"
+      "  C c;\n"
+      "  other o();\n"
+      "  initial begin\n"
+      "    C::sa = {1, 2};\n"
+      "    c.ca = {3, 4};\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(UnpackedArrayConcatElaboration,
      ScopedPackedOrElementTargetStillReportsUnsizedItems) {
   ElabFixture f;
   auto* design = ElaborateSrc(
