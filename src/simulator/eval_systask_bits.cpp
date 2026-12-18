@@ -6,6 +6,7 @@
 
 #include "common/arena.h"
 #include "common/types.h"
+#include "elaborator/type_eval.h"
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -83,28 +84,12 @@ static const ModuleItem* OwnTypedefItem(const ClassDecl& decl,
   return nullptr;
 }
 
-static const ModuleItem* RunningClassTypedefItem(std::string_view name,
-                                                 SimContext& ctx) {
-  for (const ClassTypeInfo* c = ctx.CurrentMethodClass(); c != nullptr;
-       c = c->parent) {
-    const ModuleItem* item =
-        c->decl != nullptr ? OwnTypedefItem(*c->decl, name) : nullptr;
-    if (item != nullptr) return item;
-  }
-  return nullptr;
-}
-
-static uint64_t RunningClassTypedefBits(std::string_view name, SimContext& ctx,
-                                        Arena& arena) {
-  const ModuleItem* item = RunningClassTypedefItem(name, ctx);
-  uint32_t width = item != nullptr ? MethodClassTypedefWidth(name, ctx) : 0;
-  return width > 0 ? UnpackedDimsTimes(width, item->unpacked_dims, ctx, arena)
-                   : 0;
-}
-
 static std::string ScopedElementKey(const std::string& key,
                                     const DataType& elem) {
-  std::string scope = elem.scope_name.empty() ? key.substr(0, key.rfind("::"))
+  const size_t kCut = key.rfind("::");
+  if (elem.scope_name.empty() && kCut == std::string::npos)
+    return std::string(elem.type_name);
+  std::string scope = elem.scope_name.empty() ? key.substr(0, kCut)
                                               : std::string(elem.scope_name);
   return scope + "::" + std::string(elem.type_name);
 }
@@ -124,10 +109,46 @@ static uint64_t ScopedUnpackedCount(const std::string& name, SimContext& ctx,
   return count;
 }
 
+struct ClassTypedefLink {
+  const ModuleItem* item = nullptr;
+  const ClassTypeInfo* owner = nullptr;
+};
+
+static ClassTypedefLink ClassTypedefNamed(std::string_view name,
+                                          const ClassTypeInfo* from) {
+  for (const ClassTypeInfo* scope = from; scope != nullptr;
+       scope = scope->enclosing) {
+    for (const ClassTypeInfo* c = scope; c != nullptr; c = c->parent) {
+      if (c->decl->type_param_names.count(name) != 0)
+        return {.item = nullptr, .owner = c};
+      if (const ModuleItem* item = OwnTypedefItem(*c->decl, name))
+        return {.item = item, .owner = c};
+    }
+  }
+  return {};
+}
+
+static uint64_t RunningClassTypedefBits(std::string_view name, SimContext& ctx,
+                                        Arena& arena) {
+  ClassTypedefLink link = ClassTypedefNamed(name, ctx.CurrentMethodClass());
+  uint64_t bits = link.item != nullptr ? MethodClassTypedefWidth(name, ctx) : 0;
+  while (bits > 0 && link.item != nullptr) {
+    bits = UnpackedDimsTimes(bits, link.item->unpacked_dims, ctx, arena);
+    const DataType& elem = link.item->typedef_type;
+    if (elem.kind != DataTypeKind::kNamed) break;
+    link = elem.scope_name.empty()
+               ? ClassTypedefNamed(elem.type_name, link.owner)
+               : ClassTypedefLink{};
+    if (link.item == nullptr && link.owner == nullptr)
+      bits *= ScopedUnpackedCount(TypeChainKey(elem), ctx, arena);
+  }
+  return bits;
+}
+
 static uint64_t NamedTypeBits(const Expr* arg, SimContext& ctx, Arena& arena) {
   if (arg->kind == ExprKind::kIdentifier) {
-    uint64_t tw = BoundTypeParamWidth(arg->text, ctx);
-    if (tw == 0) tw = RunningClassTypedefBits(arg->text, ctx, arena);
+    uint64_t tw = RunningClassTypedefBits(arg->text, ctx, arena);
+    if (tw == 0) tw = BoundTypeParamWidth(arg->text, ctx);
     if (tw == 0) tw = MethodClassTypedefWidth(arg->text, ctx);
     return tw > 0 ? tw : TypedefBits(arg->text, ctx, arena);
   }

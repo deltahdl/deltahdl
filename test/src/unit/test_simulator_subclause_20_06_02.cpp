@@ -235,6 +235,48 @@ TEST(PrimarySim, BitsOfClassAndPackageScopedTypedefs) {
             "8 8 8 16 4\n");
 }
 
+TEST(PrimarySim, BitsOfAClassTypedefCountsEveryLinksUnpackedDimensions) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package p; typedef int parr_t [2]; endpackage\n"
+                 "module t;\n"
+                 "  typedef int row_t [3];\n"
+                 "  typedef row_t marr_t [2];\n"
+                 "  class B; typedef int b_t [2]; endclass\n"
+                 "  class O extends B;\n"
+                 "    typedef int pair_t [2];\n"
+                 "    typedef pair_t alias_t;\n"
+                 "    typedef pair_t quad_t [3];\n"
+                 "    typedef p::parr_t palias_t;\n"
+                 "    typedef marr_t malias_t;\n"
+                 "    typedef b_t balias_t;\n"
+                 "    class I;\n"
+                 "      typedef pair_t inner_t;\n"
+                 "      static function void show();\n"
+                 "        $display(\"%0d %0d\", $bits(pair_t), "
+                 "$bits(inner_t));\n"
+                 "      endfunction\n"
+                 "    endclass\n"
+                 "    static function void show();\n"
+                 "      $display(\"%0d %0d %0d %0d %0d\", $bits(alias_t), "
+                 "$bits(quad_t),\n"
+                 "               $bits(palias_t), $bits(malias_t), "
+                 "$bits(balias_t));\n"
+                 "    endfunction\n"
+                 "  endclass\n"
+                 "  class Q #(type T = byte);\n"
+                 "    typedef T arr_t [2];\n"
+                 "    static function int w(); return $bits(arr_t); "
+                 "endfunction\n"
+                 "  endclass\n"
+                 "  initial begin\n"
+                 "    O::show(); O::I::show(); $display(\"%0d\", Q#()::w());\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "64 192 64 192 64\n64 64\n16\n");
+}
+
 TEST(PrimarySim, BitsOfAnUnpackedArrayTypedefName) {
   SimFixture f;
   std::string out = RunCapture(
