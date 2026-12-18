@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "fixture_simulator.h"
 #include "helpers_scheduler.h"
 
@@ -115,6 +117,58 @@ TEST(ArrayArgPassing, AStructureMemberArrayIsCopiedInAndOut) {
                        f),
             "321 16 346\n5 7 6 7\n");
   EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ArrayArgPassing, AnArrayNamedThroughAnotherScopeReachesTheFormal) {
+  const std::string kSum =
+      "  function automatic int sum(int v [2]);\n"
+      "    return v[0] * 10 + v[1];\n"
+      "  endfunction\n";
+  struct Place {
+    std::string src;
+    std::string out;
+  };
+  const Place kPlaces[] = {
+      {.src = "package p;\n"
+              "  int a [2] = '{3, 4};\n"
+              "  int m [2][2] = '{'{1, 2}, '{3, 4}};\n"
+              "endpackage\n"
+              "int ua [2] = '{5, 6};\n"
+              "module t;\n"
+              "  import p::*;\n" +
+              kSum +
+              "  function automatic int sum2(int v [2][2]);\n"
+              "    return v[0][0] * 1000 + v[0][1] * 100 + v[1][0] * 10 + "
+              "v[1][1];\n"
+              "  endfunction\n"
+              "  initial $display(\"%0d %0d %0d %0d %0d\", sum(a), sum(p::a), "
+              "sum(ua), sum2(m), sum2(p::m));\n"
+              "endmodule\n",
+       .out = "34 34 56 1234 1234\n"},
+      {.src = "interface ifc;\n"
+              "  int ia [2] = '{6, 1};\n"
+              "endinterface\n"
+              "module t;\n"
+              "  ifc i();\n" +
+              kSum +
+              "  initial #1 $display(\"%0d\", sum(i.ia));\n"
+              "endmodule\n",
+       .out = "61\n"},
+      {.src = "module t;\n" + kSum +
+              "  for (genvar i = 0; i < 2; i++) begin : g\n"
+              "    int ga [2];\n"
+              "    initial ga = '{i + 1, i + 2};\n"
+              "  end\n"
+              "  initial #1 $display(\"%0d %0d %0d\", sum(g[0].ga), "
+              "sum(g[1].ga), g[1].ga[0] * 10 + g[1].ga[1]);\n"
+              "endmodule\n",
+       .out = "12 23 23\n"},
+  };
+  for (const Place& place : kPlaces) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(place.src, f), place.out) << place.src;
+    EXPECT_FALSE(f.has_errors) << place.src;
+  }
 }
 
 }  // namespace
