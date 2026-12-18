@@ -105,6 +105,15 @@ class ElaboratorData {
     }
   };
 
+  struct UnsizedConcatWalk {
+    RtlirModule* mod = nullptr;
+    TypedefMap typedefs;
+    std::unordered_map<std::string_view, std::vector<Expr*>> td_array_dims;
+    std::unordered_map<std::string_view, VarArrayInfo> var_array_info;
+    std::unordered_map<std::string_view, std::string_view> class_var_types;
+    std::unordered_set<std::string_view> class_names;
+  };
+
   struct ModulePathSaver {
     ModulePathSaver(ElaboratorData& e, const PendingGenerate& pg)
         : e_(e),
@@ -318,6 +327,7 @@ class ElaboratorData {
   const std::vector<EventExpr>* module_global_clocking_event_ = nullptr;
 
   std::vector<PendingGenerate> pending_generates_;
+  std::vector<UnsizedConcatWalk> unsized_concat_walks_;
 
   struct DefparamSite {
     const ModuleItem* item;

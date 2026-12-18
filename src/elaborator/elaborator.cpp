@@ -515,6 +515,7 @@ RtlirDesign* Elaborator::ElaborateTopsOnce(
   for (auto* top : design->top_modules) WarnUnresolvedDefparams(top);
   ApplyBindDirectives(design->top_modules);
   while (!pending_generates_.empty()) ProcessPendingBatch();
+  RunUnsizedConcatWalks();
 
   JudgeParamValues(*design, diag_);
   const std::unordered_map<std::string_view, DataTypeKind> kNoVariables;

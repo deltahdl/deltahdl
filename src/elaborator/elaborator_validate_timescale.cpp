@@ -1,6 +1,7 @@
 #include <cstddef>
 #include <functional>
 #include <string_view>
+#include <utility>
 
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
@@ -127,7 +128,6 @@ void Elaborator::ValidateModuleConstraints(const ModuleDecl* decl,
       &Elaborator::ValidateCastOperations,
       &Elaborator::ValidateAssignInExprRestrictions,
       &Elaborator::ValidateLetScope,
-      &Elaborator::ValidateUnsizedInConcat,
       &Elaborator::ValidateSelectOnConcatLvalue,
       &Elaborator::ValidateReplicateLvalue,
       &Elaborator::ValidateStringConcatLvalue,
@@ -157,6 +157,12 @@ void Elaborator::ValidateModuleConstraints(const ModuleDecl* decl,
       (this->*kPlainChecks[plain_idx++])();
     }
   }
+  unsized_concat_walks_.push_back({.mod = mod,
+                                   .typedefs = typedefs_,
+                                   .td_array_dims = td_array_dims_,
+                                   .var_array_info = var_array_info_,
+                                   .class_var_types = class_var_types_,
+                                   .class_names = class_names_});
   CheckIsunboundedArgs(decl, mod, diag_);
   CheckTimeformatArgs(decl, diag_);
   const InstanceParams kInstanceParams = InstanceParamsOf(*mod);
@@ -178,6 +184,30 @@ void Elaborator::ValidateModuleConstraints(const ModuleDecl* decl,
       [this, mod](std::string_view name) {
         return mod != nullptr && VisibleCovergroup(name, mod, unit_) != nullptr;
       });
+}
+
+void Elaborator::RunUnsizedConcatWalks() {
+  const RtlirModule* outer_mod = type_ref_mod_;
+  const ScopeMap kOuterScope = replicate_multiplier_scope_;
+  for (UnsizedConcatWalk& walk : unsized_concat_walks_) {
+    const UnitScopeTables::Switch kUnitScope(*this, walk.mod->decl);
+    std::swap(typedefs_, walk.typedefs);
+    std::swap(td_array_dims_, walk.td_array_dims);
+    std::swap(var_array_info_, walk.var_array_info);
+    std::swap(class_var_types_, walk.class_var_types);
+    std::swap(class_names_, walk.class_names);
+    type_ref_mod_ = walk.mod;
+    replicate_multiplier_scope_ = BuildConstantScope(walk.mod);
+    ValidateUnsizedInConcat(walk.mod->decl);
+    std::swap(typedefs_, walk.typedefs);
+    std::swap(td_array_dims_, walk.td_array_dims);
+    std::swap(var_array_info_, walk.var_array_info);
+    std::swap(class_var_types_, walk.class_var_types);
+    std::swap(class_names_, walk.class_names);
+  }
+  unsized_concat_walks_.clear();
+  type_ref_mod_ = outer_mod;
+  replicate_multiplier_scope_ = kOuterScope;
 }
 
 namespace {

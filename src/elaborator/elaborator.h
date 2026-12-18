@@ -551,6 +551,7 @@ class Elaborator : public ElaboratorClassRules {
   void ValidateArrayInitPattern(const ModuleItem* item, const RtlirModule* mod);
 
   void ValidateModuleConstraints(const ModuleDecl* decl, RtlirModule* mod);
+  void RunUnsizedConcatWalks();
 
   void ValidateTimescaleConsistency();
 
