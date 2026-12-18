@@ -511,6 +511,23 @@ struct TreeSite {
   const std::vector<RtlirModule*>& tops;
 };
 
+struct ScopeStep {
+  std::string_view name;
+  std::vector<int64_t> indices;
+};
+
+PatternTarget ForeignTarget(const DataType& type,
+                            const std::vector<Expr*>& dims, ScopeMap scope);
+std::optional<PatternTarget> InstanceItemTarget(const ModuleDecl& decl,
+                                                std::string_view name);
+bool AppendScopeSteps(const Expr* e, const ScopeMap& constants,
+                      std::vector<ScopeStep>& steps);
+std::optional<PatternTarget> ResolveSteps(std::span<const ScopeStep> steps,
+                                          const TreeSite& site,
+                                          const ScopeMap& unit_constants);
+bool NamesVariableOf(const RtlirModule& mod, const GenBlockPrefixes& scopes,
+                     std::string_view name);
+
 struct PatternTargetScope {
   const BodyDeclScopes& decls;
   const ScopeMap& constants;
