@@ -89,13 +89,21 @@ void PopulateTypeWidths(const TypeNameSources& src, TypeNameFacts& out) {
   }
 }
 
+static RtlirTypeParamFacts ParamTypeFacts(std::string_view name,
+                                          const DataType& dtype,
+                                          const TypeNameSources& src) {
+  RtlirTypeParamFacts facts = NamedTypeFacts(name, dtype, src);
+  facts.actual = src.arena.Create<DataType>(dtype);
+  return facts;
+}
+
 void RecordTypeParamFacts(RtlirModule& mod,
                           const std::vector<std::string_view>& names,
                           const TypeNameSources& src) {
   for (std::string_view name : names) {
     auto bound = src.typedefs.find(name);
     if (bound == src.typedefs.end()) continue;
-    mod.type_param_facts.push_back(NamedTypeFacts(name, bound->second, src));
+    mod.type_param_facts.push_back(ParamTypeFacts(name, bound->second, src));
   }
 }
 
@@ -104,7 +112,7 @@ void RecordPlaceTypeFacts(std::vector<RtlirTypeParamFacts>& out,
                           const TypeNameSources& src) {
   auto bound = src.typedefs.find(name);
   if (bound == src.typedefs.end()) return;
-  RtlirTypeParamFacts facts = NamedTypeFacts(name, bound->second, src);
+  RtlirTypeParamFacts facts = ParamTypeFacts(name, bound->second, src);
   facts.gen_prefix = gen_prefix;
   out.push_back(facts);
 }

@@ -54,6 +54,8 @@ static const DataType* FindTypeIn(std::string_view& scope,
   if (!scope.empty()) {
     if (const DataType* found = ctx.FindTypeDeclaration(TypeKey(scope, name)))
       return found;
+  } else if (const DataType* actual = ctx.FindTypeParamActual(name)) {
+    return actual;
   }
   return ctx.FindTypeDeclaration(name);
 }

@@ -267,4 +267,128 @@ TEST(ArrayQueryStagedPackedDims, ATypeWithNoPackedRangeAnswersForItsVector) {
             "1 31 0 8 7\n3 4 1 3\n");
 }
 
+TEST(ArrayQueryTypeParamDims, AVariableOverATypeParameterCountsItsActualsDims) {
+  EXPECT_EQ(
+      Query("typedef logic [5:2] nib_t;\n"
+            "module m #(parameter int W = 3,\n"
+            "           parameter type T = logic [W:0][1:0],\n"
+            "           parameter type U = nib_t [2:1]);\n"
+            "  T [1:0] a;\n"
+            "  U [1:0] b;\n"
+            "  typedef U [2:0] tt;\n"
+            "  tt x;\n"
+            "  string s;\n"
+            "  initial s = $sformatf(\"%0d %0d %0d %0d %0d %0d %0d\",\n"
+            "      $dimensions(a), $left(a, 2), $left(a, 3), $dimensions(b),\n"
+            "      $left(b, 3), $dimensions(x), $left(x, 3));\n"
+            "endmodule\n"
+            "module top;\n"
+            "  localparam V = 6;\n"
+            "  m u1();\n"
+            "  m #(.W(1)) u2();\n"
+            "  m #(.T(logic [V-1:0]), .U(logic [V-3:V-4][V-1:V-4])) u3();\n"
+            "  initial #1 $display(\"%s\\n%s\\n%s\", u1.s, u2.s, u3.s);\n"
+            "endmodule\n"),
+      "3 3 1 3 5 3 5\n3 1 1 3 5 3 5\n2 5 x 3 5 3 5\n");
+}
+
+TEST(ArrayQueryTypeParamDims, ATypeParameterNamedInAQueryAnswersForItsActual) {
+  EXPECT_EQ(
+      Query("typedef logic [5:2] nib_t;\n"
+            "module m #(parameter int W = 3,\n"
+            "           parameter type T = logic [W:0][1:0],\n"
+            "           parameter type U = nib_t [2:1],\n"
+            "           parameter type V = int);\n"
+            "  string s;\n"
+            "  initial s = $sformatf(\"%0d %0d %0d %0d %0d %0d %0d %0d\",\n"
+            "      $dimensions(T), $left(T), $left(T, 2), $dimensions(U),\n"
+            "      $size(U, 2), $left(U, 2), $left(V), $dimensions(V));\n"
+            "endmodule\n"
+            "module top;\n"
+            "  localparam V = 6;\n"
+            "  m u1();\n"
+            "  m #(.W(1)) u2();\n"
+            "  m #(.T(logic [V-1:0]), .V(byte)) u3();\n"
+            "  initial #1 $display(\"%s\\n%s\\n%s\", u1.s, u2.s, u3.s);\n"
+            "endmodule\n"),
+      "2 3 1 2 4 5 31 1\n2 1 1 2 4 5 31 1\n1 5 x 2 4 5 7 1\n");
+}
+
+TEST(ArrayQueryTypeParamDims,
+     AGenerateBlockOrInterfaceTypeParameterAnswersForItsActual) {
+  EXPECT_EQ(
+      Query(
+          "typedef logic [5:2] nib_t;\n"
+          "interface ifc #(parameter type T = logic [1:0][2:0]);\n"
+          "  T [3:0] w;\n"
+          "endinterface\n"
+          "module n;\n"
+          "  typedef logic [7:0] T;\n"
+          "  T [1:0] y;\n"
+          "endmodule\n"
+          "module m #(parameter type T = nib_t [2:1]);\n"
+          "  T [1:0] a;\n"
+          "  if (1) begin : gb\n"
+          "    localparam type L = logic [2:0][1:0];\n"
+          "    L [1:0] z;\n"
+          "    L [1:0] zz [2];\n"
+          "    string s;\n"
+          "    initial s = $sformatf(\"%0d %0d %0d %0d %0d %0d\",\n"
+          "        $dimensions(z), $left(z, 2), $dimensions(L), $left(L),\n"
+          "        $dimensions(zz), $left(zz, 3));\n"
+          "  end\n"
+          "endmodule\n"
+          "module top;\n"
+          "  n un();\n"
+          "  m u();\n"
+          "  ifc i1();\n"
+          "  ifc #(.T(nib_t)) i2();\n"
+          "  initial #1 $display(\"%s %0d %0d %0d %0d %0d %0d %0d\", u.gb.s,\n"
+          "      $dimensions(u.a), $left(u.a, 3), $dimensions(i1.w),\n"
+          "      $left(i1.w, 3), $dimensions(i2.w), $left(i2.w, 2),\n"
+          "      $dimensions(un.y));\n"
+          "endmodule\n"),
+      "3 2 2 2 4 2 3 5 3 2 2 5 2\n");
+}
+
+TEST(ArrayQueryTypeParamDims,
+     AMemberOfATypeParametersTypeCountsItsActualsDims) {
+  EXPECT_EQ(
+      Query("typedef logic [5:2] nib_t;\n"
+            "module m #(parameter type T = logic [2:0][1:0],\n"
+            "           parameter type U = nib_t [2:1]);\n"
+            "  typedef struct { U f; T g [2]; T h; } s_t;\n"
+            "  s_t st;\n"
+            "  string s;\n"
+            "  initial s = $sformatf(\"%0d %0d %0d %0d %0d %0d\",\n"
+            "      $dimensions(st.f), $left(st.f, 2), $dimensions(st.g),\n"
+            "      $left(st.g, 3), $dimensions(st.h), $left(st.h, 2));\n"
+            "endmodule\n"
+            "module top;\n"
+            "  m u1();\n"
+            "  m #(.T(logic [4:1]), .U(logic [1:0][2:0][3:0])) u2();\n"
+            "  initial #1 $display(\"%s\\n%s\", u1.s, u2.s);\n"
+            "endmodule\n"),
+      "2 5 3 1 2 1\n3 2 2 x 1 x\n");
+}
+
+TEST(ArrayQueryConstantOperand, ALoopIndexOrLocalparamIsQueriedAsItsType) {
+  EXPECT_EQ(
+      Query("module m;\n"
+            "  localparam int P = 5;\n"
+            "  localparam logic [6:3] Q = 0;\n"
+            "  for (genvar g = 0; g < 1; g++) begin : b\n"
+            "    string s;\n"
+            "    initial s = $sformatf(\"%0d %0d %0d\", $left(g), "
+            "$size(g),\n"
+            "                          $dimensions(g));\n"
+            "  end\n"
+            "  initial #1 $display(\"%s %0d %0d %0d %0d\", b[0].s, "
+            "$left(P),\n"
+            "                      $dimensions(P), $left(Q), $right(Q));\n"
+            "endmodule\n"
+            "module top; m u(); endmodule\n"),
+      "31 32 1 31 1 6 3\n");
+}
+
 }  // namespace

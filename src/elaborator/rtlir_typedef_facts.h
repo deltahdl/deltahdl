@@ -17,6 +17,7 @@ struct RtlirTypeParamFacts {
   bool is_signed = false;
   std::optional<PackedRange> range;
   std::string_view gen_prefix;
+  const DataType* actual = nullptr;
 };
 
 struct RtlirTypedefFacts {

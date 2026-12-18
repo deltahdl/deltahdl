@@ -166,6 +166,7 @@ class DeclaredNameTables {
   void RegisterInstanceType(const std::string& key,
                             const RtlirTypeParamFacts& facts);
   std::optional<PackedRange> FindTypeRange(std::string_view name) const;
+  const DataType* FindTypeParamActual(std::string_view name) const;
 
   void RegisterTypeTarget(std::string_view name, std::string_view target);
   std::string_view FindTypeTarget(std::string_view name) const;
@@ -331,6 +332,7 @@ class DeclaredNameTables {
   std::unordered_map<std::string_view, DataTypeKind> type_kinds_;
   std::unordered_map<std::string_view, bool> type_signed_;
   std::unordered_map<std::string_view, PackedRange> type_ranges_;
+  std::unordered_map<std::string_view, const DataType*> type_param_actuals_;
 
   std::unordered_map<std::string_view, std::string_view> type_targets_;
   std::unordered_map<std::string_view, const ModuleItem*> type_declarations_;

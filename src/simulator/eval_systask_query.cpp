@@ -189,8 +189,10 @@ static std::vector<PackedRange> TypeNameDims(std::string_view name,
   std::vector<PackedRange> dims = NamedTypePackedDims(
       {.scope = {}, .name = name, .outer_scope = {}}, ctx, arena);
   if (!dims.empty()) return dims;
-  const DataType* type = ctx.FindTypeDeclaration(name);
-  if (type != nullptr) type = ctx.PackedTypeBehind(*type);
+  DataType named;
+  named.kind = DataTypeKind::kNamed;
+  named.type_name = name;
+  const DataType* type = StagedTypeBehind(named, ctx).type;
   if (type == nullptr) return {};
   uint32_t width = DeclaredTypeWidth(*type, ctx);
   if (width == 0) return {};

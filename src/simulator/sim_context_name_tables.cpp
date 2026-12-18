@@ -478,6 +478,15 @@ void DeclaredNameTables::RegisterInstanceType(
   } else {
     type_ranges_.erase(held);
   }
+  type_param_actuals_[held] = facts.actual;
+}
+
+const DataType* DeclaredNameTables::FindTypeParamActual(
+    std::string_view name) const {
+  std::string scoped;
+  auto it =
+      type_param_actuals_.find(TypeKeyIn(type_param_actuals_, name, scoped));
+  return (it != type_param_actuals_.end()) ? it->second : nullptr;
 }
 
 std::optional<PackedRange> DeclaredNameTables::FindTypeRange(

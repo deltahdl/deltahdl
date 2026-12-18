@@ -453,4 +453,31 @@ TEST(StagedPackedSelects, EveryKindOfDeclarationKeepsTheStagesOfItsTypedef) {
       "3 3 1 5 5 5\n3 3 3 3 3 9\n5 5 5 5 5\n");
 }
 
+TEST(StagedPackedSelects, AVariableOverATypeParameterSelectsEachStage) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("typedef logic [5:2] nib_t;\n"
+                 "module m #(parameter type U = nib_t [2:1],\n"
+                 "           parameter type T = logic [2:0][1:0]);\n"
+                 "  U [1:0] b;\n"
+                 "  U c;\n"
+                 "  T [1:0] a;\n"
+                 "  string s;\n"
+                 "  initial begin\n"
+                 "    b = '0; b[1][2][5:4] = 2'b11; c = '0; c[2][3:2] = "
+                 "2'b10;\n"
+                 "    a = '0; a[1][2][1] = 1'b1; a[0][1] = 2'b11;\n"
+                 "    s = $sformatf(\"%h %h %h %h %h\", b[1][2], b, c[2], "
+                 "a[1], a);\n"
+                 "  end\n"
+                 "endmodule\n"
+                 "module top;\n"
+                 "  m u1();\n"
+                 "  m #(.U(logic [3:2][5:2]), .T(logic [3:1][1:0])) u2();\n"
+                 "  initial #1 $display(\"%s\\n%s\", u1.s, u2.s);\n"
+                 "endmodule\n",
+                 f),
+      "c c000 2 20 80c\nc 0c00 2 08 203\n");
+}
+
 }  // namespace

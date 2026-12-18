@@ -22,6 +22,7 @@
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_items_internal.h"
+#include "elaborator/elaborator_type_facts.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/param_value_assignability.h"
@@ -402,6 +403,12 @@ void Elaborator::ElaborateParamDecl(ModuleItem* item, RtlirModule* mod) {
   if (kIsType) {
     ResolveBodyTypeParam(item, kDefaultType, pd, mod);
     pd.bound_type = TypeBoundTo(pd);
+    if (!pd.gen_block_prefix.empty()) {
+      RecordPlaceTypeFacts(place_type_facts_[mod], pd.name, pd.gen_block_prefix,
+                           {.typedefs = typedefs_,
+                            .aggregates = aggregate_typedef_names_,
+                            .arena = arena_});
+    }
     DeclareTypeParamEnums(item->typedef_type, pd, pd.from_override, mod);
   } else {
     EmitDeclarationEnumMembers(item, true, mod);

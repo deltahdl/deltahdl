@@ -557,6 +557,7 @@ static void RecordDeclaredForm(const RtlirVariable& var, Variable* v,
 }
 
 void Lowerer::LowerVar(std::string_view name, const RtlirVariable& var) {
+  ctx_.SetLoweringGenBlockPrefix(var.gen_block_prefix);
   uint32_t width = StorageWidth(var);
   auto* v = ctx_.CreateVariable(name, width);
   RecordPackedRange(var.dtype, v, ctx_, arena_);
@@ -580,17 +581,14 @@ void Lowerer::LowerVar(std::string_view name, const RtlirVariable& var) {
   }
   {
     GenBlockConstFrame loop_consts(var.gen_block_consts, ctx_, arena_);
-    if (var.init_expr) {
-      ctx_.SetLoweringGenBlockPrefix(var.gen_block_prefix);
-      LowerBlockScopedVarInit(name, var, v, width);
-      ctx_.SetLoweringGenBlockPrefix({});
-    }
+    if (var.init_expr) LowerBlockScopedVarInit(name, var, v, width);
     if (!var.init_expr) ApplyStructMemberDefaults(name, var, v, ctx_, arena_);
     if (!var.class_type_name.empty() && ctx_.GetVariableClassType(name).empty())
       ctx_.SetVariableClassType(name, var.class_type_name);
     CreateSyncObjectForVar(name, var, v, ctx_, arena_);
   }
   LowerVarAggregate(name, var, deferred_init_vars_.contains(v));
+  ctx_.SetLoweringGenBlockPrefix({});
 }
 
 static bool TryLowerClassNewVarInit(std::string_view name,
