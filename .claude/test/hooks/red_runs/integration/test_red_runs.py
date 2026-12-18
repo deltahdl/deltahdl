@@ -12,7 +12,8 @@ SHA = "a" * 40
 
 @pytest.fixture(name="work")
 def fixture_work(repository: Path, git: Callable[..., str]) -> Path:
-    git(repository, "commit", "--quiet", "--allow-empty", "--message", "Mend Suite.First")
+    (repository / "src/spare.cpp").write_text("static int Spare() { return 2; }\n")
+    git(repository, "commit", "--quiet", "--all", "--message", "Mend Suite.First")
     git(repository, "branch", "other")
     return repository
 
@@ -116,8 +117,48 @@ def test_a_commit_already_on_main_names_nothing_for_a_push(
     red: Path, git: Callable[..., str]
 ) -> None:
     git(red, "push", "--quiet", "origin", "main")
+    (red / "src/main.cpp").write_text("int main() { return 1; }\n")
+    git(red, "commit", "--quiet", "--all", "--message", "Change it")
     said = red_runs.problems(red, [""], "Mend Suite.Second")
     assert "  Suite.First: " in said[0]
+
+
+@pytest.mark.parametrize(
+    ("name", "held"),
+    [
+        ("src/main.cpp", True),
+        ("test/src/unit/test_main.cpp", True),
+        ("lib/cpp/vector.h", True),
+        (".github/workflows/deltahdl.yml", False),
+        (".claude/hooks/red_runs.py", False),
+        ("README.md", False),
+        ("scripts/src/tool.py", False),
+    ],
+)
+def test_only_a_push_that_changes_deltahdl_is_held(
+    red: Path, git: Callable[..., str], name: str, held: bool
+) -> None:
+    git(red, "push", "--quiet", "origin", "main")
+    (red / name).parent.mkdir(parents=True, exist_ok=True)
+    (red / name).write_text("Changed.\n")
+    git(red, "add", "--all")
+    git(red, "commit", "--quiet", "--message", "Change it")
+    assert bool(red_runs.problems(red, [""], "")) is held
+
+
+def test_a_push_is_held_when_any_of_its_commits_changes_deltahdl(
+    red: Path, git: Callable[..., str]
+) -> None:
+    (red / "README.md").write_text("Changed.\n")
+    git(red, "commit", "--quiet", "--all", "--message", "Change it")
+    assert "  Suite.Second: " in red_runs.problems(red, [""], "")[0]
+
+
+def test_a_file_moved_out_of_deltahdl_holds_the_push(red: Path, git: Callable[..., str]) -> None:
+    git(red, "push", "--quiet", "origin", "main")
+    git(red, "mv", "src/spare.cpp", "scripts/spare.cpp")
+    git(red, "commit", "--quiet", "--message", "Move it")
+    assert red_runs.problems(red, [""], "")
 
 
 def test_a_push_elsewhere_is_not_held(red: Path) -> None:

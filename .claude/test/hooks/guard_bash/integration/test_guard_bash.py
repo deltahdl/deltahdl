@@ -419,12 +419,12 @@ def test_a_commit_and_push_names_each_problem_once(
 def fixture_verdict(
     repository: Path, committed: Callable[[str, str, str], None]
 ) -> Callable[..., None]:
-    def leave(*names: str, message: str = "Change it") -> None:
+    def leave(*names: str, message: str = "Change it", path: str = "src/spare.cpp") -> None:
         failures = [{"name": name, "said": "it failed", "charged": "a" * 40} for name in names]
         (repository / ".git/judge_run.json").write_text(
             json.dumps({"sha": "a" * 40, "failures": [], "gaps": [], "stops": failures})
         )
-        committed("README.md", "Changed.\n", message)
+        committed(path, "static int Spare() { return 2; }\n", message)
 
     return leave
 
@@ -453,6 +453,13 @@ def test_a_commit_pushed_by_its_own_command_names_the_failures_it_mends(
     verdict("Suite.Case")
     command = "git commit -F - <<'EOF' && git push origin main\n{}\nEOF"
     assert commit({"README.md": "Mended.\n"}, "Mend Suite.Case", command) == ""
+
+
+def test_after_a_red_verdict_a_push_that_leaves_deltahdl_alone_goes_through(
+    verdict: Callable[..., None], reasons: Callable[..., str]
+) -> None:
+    verdict("Suite.Case", path=".github/workflows/deltahdl.yml")
+    assert reasons("git push") == ""
 
 
 def test_after_a_clean_verdict_a_push_goes_through(

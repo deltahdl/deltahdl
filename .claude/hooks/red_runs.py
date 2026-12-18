@@ -11,6 +11,7 @@ MAIN = "main"
 REDIRECTED = re.compile(r"\s\d*[<>].*")
 EVERY_BRANCH = {"--all", "--branches", "--mirror"}
 VALUED = {"-o", "--push-option", "--receive-pack", "--exec", "--repo"}
+HELD = ("src/", "test/src/", "lib/cpp/")
 Failure = dict[str, str]
 
 
@@ -82,9 +83,19 @@ def named(text: str, name: str) -> bool:
     return re.search(edges, " ".join(text.split())) is not None
 
 
+def touches_deltahdl(root: Path, sent: Iterable[str]) -> bool:
+    for tip in sent:
+        listed = rules.git(
+            root, "log", "--format=", "--name-only", "--no-renames", f"origin/{MAIN}..{tip}"
+        )
+        if any(name.startswith(HELD) for name in listed.splitlines()):
+            return True
+    return False
+
+
 def problems(root: Path, pushes: Iterable[str], message: str) -> list[str]:
     sent = list(dict.fromkeys(tip for arguments in pushes for tip in tips(root, arguments)))
-    if not sent:
+    if not sent or not touches_deltahdl(root, sent):
         return []
     path = record_path(root)
     try:

@@ -807,7 +807,8 @@ def say_names(stops: Sequence[Stop], watch: Watch) -> None:
         return
     say(
         "These stop the next push: its commits name every one of them, each written as it stands"
-        " here, or .claude/hooks/guard_bash.py refuses it. An open issue listed beside one joins"
+        " here, or .claude/hooks/guard_bash.py refuses a push that changes src/, test/src/ or"
+        " lib/cpp/. An open issue listed beside one joins"
         " that push with Refs #N:"
     )
     listed: dict[str, set[int]] = {}
