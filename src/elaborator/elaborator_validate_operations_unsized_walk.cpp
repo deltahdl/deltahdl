@@ -71,9 +71,11 @@ void ElaboratorOperationRules::WalkStmtsForUnsizedInConcat(const Stmt* s) {
   ForEachChildStmt(
       s, [this](Stmt* const& sub) { WalkStmtsForUnsizedInConcat(sub); });
   block_decls_.resize(mark);
-  if (s->kind == StmtKind::kVarDecl)
+  if (s->kind == StmtKind::kVarDecl) {
+    WalkTypeForUnsizedInConcat(s->var_decl_type);
     block_decls_.push_back(
         ConcatDeclOf(s->var_name, s->var_unpacked_dims, s->var_decl_type));
+  }
 }
 
 void ElaboratorOperationRules::WalkOtherStmtExprsForUnsizedInConcat(
@@ -92,8 +94,10 @@ void ElaboratorOperationRules::ValidateUnsizedInConcat(const ModuleDecl* decl) {
   CheckHeaderParamsUnsizedInConcat({.values = decl->params,
                                     .types = decl->param_types,
                                     .dims = decl->param_port_unpacked_dims});
-  for (const PortDecl& port : decl->ports)
+  for (const PortDecl& port : decl->ports) {
+    WalkTypeForUnsizedInConcat(port.data_type);
     WalkExprForUnsizedInConcat(port.default_value);
+  }
 }
 
 void ElaboratorOperationRules::ValidateUnsizedOutsideModules(
@@ -148,6 +152,8 @@ void ElaboratorOperationRules::WalkItemForUnsizedInConcat(
   if (item->kind == ModuleItemKind::kContAssign)
     CheckContAssignUnsizedInConcat(item);
   CheckVarInitUnsizedInConcat(item);
+  WalkTypeForUnsizedInConcat(item->data_type);
+  WalkTypeForUnsizedInConcat(item->typedef_type);
   WalkDelaysAndTerminalsForUnsizedInConcat(item);
   WalkAssertionForUnsizedInConcat(item);
   WalkCovergroupForUnsizedInConcat(item->covergroup);
@@ -173,7 +179,9 @@ void ElaboratorOperationRules::WalkSubroutineForUnsizedInConcat(
     const ModuleItem* sub) {
   const std::size_t kMark = block_decls_.size();
   returns_unpacked_array_ = !sub->return_array_dims.empty();
+  WalkTypeForUnsizedInConcat(sub->return_type);
   for (const auto& arg : sub->func_args) {
+    WalkTypeForUnsizedInConcat(arg.data_type);
     WalkExprForUnsizedInConcat(arg.default_value);
     block_decls_.push_back(
         ConcatDeclOf(arg.name, arg.unpacked_dims, arg.data_type));
@@ -188,21 +196,47 @@ void ElaboratorOperationRules::WalkClassForUnsizedInConcat(
   CheckHeaderParamsUnsizedInConcat({.values = cls->params,
                                     .types = cls->param_types,
                                     .dims = cls->param_port_unpacked_dims});
-  for (const ClassMember* member : cls->members) {
-    if (member->kind == ClassMemberKind::kProperty)
+  for (const ClassMember* member : cls->members)
+    WalkClassMemberForUnsizedInConcat(member);
+  concat_class_ = outer;
+}
+
+void ElaboratorOperationRules::WalkClassMemberForUnsizedInConcat(
+    const ClassMember* member) {
+  switch (member->kind) {
+    case ClassMemberKind::kProperty:
+      WalkTypeForUnsizedInConcat(member->data_type);
       CheckInitUnsizedInConcat(
           ConcatDeclOf(member->name, member->unpacked_dims, member->data_type),
           member->init_expr);
-    if (member->kind == ClassMemberKind::kMethod)
+      return;
+    case ClassMemberKind::kMethod:
       WalkSubroutineForUnsizedInConcat(member->method);
-    if (member->kind == ClassMemberKind::kClassDecl)
+      return;
+    case ClassMemberKind::kClassDecl:
       WalkClassForUnsizedInConcat(member->nested_class);
-    if (member->kind == ClassMemberKind::kCovergroup)
+      return;
+    case ClassMemberKind::kCovergroup:
       WalkCovergroupForUnsizedInConcat(member->covergroup);
-    if (member->kind == ClassMemberKind::kConstraint)
+      return;
+    case ClassMemberKind::kConstraint:
       WalkConstraintsForUnsizedInConcat(member->constraint_items);
+      return;
+    default:
+      WalkTypeForUnsizedInConcat(member->typedef_item->typedef_type);
+      return;
   }
-  concat_class_ = outer;
+}
+
+void ElaboratorOperationRules::WalkTypeForUnsizedInConcat(
+    const DataType& type) {
+  for (const StructMember& member : type.struct_members) {
+    if (member.init_expr != nullptr &&
+        walked_member_defaults_.insert(member.init_expr).second)
+      CheckInitUnsizedInConcat(StructMemberDecl(member), member.init_expr);
+    if (member.nested_type != nullptr)
+      WalkTypeForUnsizedInConcat(*member.nested_type);
+  }
 }
 
 void ElaboratorOperationRules::WalkConstraintsForUnsizedInConcat(

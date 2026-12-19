@@ -364,4 +364,39 @@ TEST(ConcatenationElaboration, UnsizedConstantReportedInBlockDeclarations) {
       "endmodule\n");
 }
 
+TEST(ConcatenationElaboration,
+     UnsizedConstantReportedInStructureMemberDefaults) {
+  ExpectReportedOnlyOnMarkedLines(
+      "typedef struct {\n",
+      {{"  logic [12:0] a = {4'h1, 9};", true},
+       {"  logic [12:0] b = {4'h1, 9'd9};", false},
+       {"  int c [2] = {1, 2};", false},
+       {"  struct { logic [12:0] d = {4'h1, 9}; } n;", true},
+       {"} ut;", false},
+       {"package pk;", false},
+       {"  typedef struct { logic [12:0] e = {4'h1, 9}; } pt;", true},
+       {"endpackage", false},
+       {"module s(input struct { logic [12:0] f = {4'h1, 9}; } i);", true},
+       {"endmodule", false},
+       {"module m;", false},
+       {"  struct { logic [12:0] g = {4'h1, 9}; } v1, v2;", true},
+       {"  typedef struct { logic [12:0] h = {4'h1, 9}; } mt;", true},
+       {"  class C;", false},
+       {"    struct { logic [12:0] k = {4'h1, 9}; } p;", true},
+       {"    typedef struct { logic [12:0] q = {4'h1, 9}; } ct;", true},
+       {"  endclass", false},
+       {"  function automatic void fa(struct { logic [12:0] r = {4'h1, 9}; } "
+        "x);",
+        true},
+       {"  endfunction", false},
+       {"  function automatic struct { logic [12:0] u = {4'h1, 9}; } fr();",
+        true},
+       {"  endfunction", false},
+       {"  initial begin", false},
+       {"    automatic struct { logic [12:0] w = {4'h1, 9}; } bw;", true},
+       {"    typedef struct { logic [12:0] y = {4'h1, 9}; } bt;", true},
+       {"  end", false}},
+      "endmodule\n");
+}
+
 }  // namespace

@@ -32,6 +32,7 @@ namespace delta {
 class BodyDeclScopes;
 struct CallTarget;
 struct ClassDecl;
+struct ClassMember;
 struct ConstraintItem;
 struct CoverCrossDecl;
 struct CoverPointDecl;
@@ -272,6 +273,8 @@ class ElaboratorOperationRules : public ElaboratorData {
       const std::vector<ConstraintItem*>& items);
   void WalkExternalConstraintsForUnsizedInConcat(
       const std::vector<ModuleItem*>* scope);
+  void WalkClassMemberForUnsizedInConcat(const ClassMember* member);
+  void WalkTypeForUnsizedInConcat(const DataType& type);
   void WalkSpecifyItemForUnsizedInConcat(const SpecifyItem& item);
   void WalkTerminalForUnsizedInConcat(const SpecifyTerminal& terminal);
   void WalkCoverPointForUnsizedInConcat(const CoverPointDecl& point);
@@ -348,6 +351,7 @@ class ElaboratorOperationRules : public ElaboratorData {
   SiteKind concat_site_kind_ = SiteKind::kModule;
   const ClassDecl* concat_class_ = nullptr;
   std::vector<const ModuleItem*> block_typedefs_;
+  std::unordered_set<const Expr*> walked_member_defaults_;
   const std::vector<RtlirModule*>* concat_tops_ = nullptr;
   const RtlirModule* ConcatTopNamed(std::string_view name) const;
 
