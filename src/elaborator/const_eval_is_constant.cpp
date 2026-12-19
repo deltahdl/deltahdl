@@ -172,6 +172,7 @@ bool IsConstantExpr(const Expr* expr, const ScopeMap& scope) {
     case ExprKind::kAssignmentPattern:
       return AllElementsConstant(expr->elements, scope);
     case ExprKind::kCall:
+      if (expr->text == "new") return false;
       if (auto builtin = BuiltinMethodCallIsConstant(expr, scope))
         return *builtin;
       if (auto let = LetCallIsConstant(expr, scope)) return *let;

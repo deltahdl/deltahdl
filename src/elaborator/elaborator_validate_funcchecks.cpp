@@ -190,13 +190,10 @@ static void CheckConstFuncSystemCall(const Expr* e, ConstFuncBodyCheck& chk) {
 
 static const ModuleItem* CalledConstFunc(
     const Expr* call,
-    const std::unordered_map<std::string_view, const ModuleItem*>* func_decls) {
+    const std::unordered_map<std::string_view, const ModuleItem*>& func_decls) {
   if (CallsThroughUnitScope(call)) return UnitConstFunc(call->lhs->text);
-  if (func_decls != nullptr) {
-    auto it = func_decls->find(call->callee);
-    if (it != func_decls->end()) return it->second;
-  }
-  return UnitConstFunc(call->callee);
+  auto it = func_decls.find(call->callee);
+  return it != func_decls.end() ? it->second : UnitConstFunc(call->callee);
 }
 
 static void CheckConstFuncCall(const Expr* e, ConstFuncBodyCheck& chk) {
@@ -219,7 +216,7 @@ static void CheckConstFuncCall(const Expr* e, ConstFuncBodyCheck& chk) {
   }
   if (!e->callee.empty() && chk.func_decls && chk.visited &&
       e->callee != chk.func_name && !chk.visited->count(e->callee)) {
-    if (const ModuleItem* called = CalledConstFunc(e, chk.func_decls)) {
+    if (const ModuleItem* called = CalledConstFunc(e, *chk.func_decls)) {
       ConstFuncScope scope{chk.param_names, chk.function_names, chk.func_decls,
                            chk.visited, chk.diag};
       if (!ValidateConstantFunction(called, chk.loc, scope)) {
@@ -426,9 +423,8 @@ struct ConstFuncCallCtx {
 };
 
 static const Expr* InstancePathRoot(const Expr* e) {
-  while (e != nullptr &&
-         ((e->kind == ExprKind::kMemberAccess && !e->is_scope_resolution) ||
-          e->kind == ExprKind::kSelect)) {
+  while ((e->kind == ExprKind::kMemberAccess && !e->is_scope_resolution) ||
+         e->kind == ExprKind::kSelect) {
     e = e->kind == ExprKind::kSelect ? e->base : e->lhs;
   }
   return e;
@@ -455,7 +451,7 @@ static void ReportCallIntoAnInstance(const Expr* call, SourceLoc loc,
       name->is_scope_resolution)
     return;
   const Expr* root = InstancePathRoot(name);
-  if (root == nullptr || root->kind != ExprKind::kIdentifier ||
+  if (root->kind != ExprKind::kIdentifier ||
       !ctx.instance_names.contains(root->text))
     return;
   ctx.diag.Error(loc,
@@ -500,7 +496,7 @@ static void ValidateConstFuncCallNode(const Expr* expr, SourceLoc loc,
         Subclause("13.4.3"));
     return;
   }
-  const ModuleItem* called = CalledConstFunc(expr, &ctx.func_decls);
+  const ModuleItem* called = CalledConstFunc(expr, ctx.func_decls);
   if (called == nullptr) return;
   std::unordered_set<std::string_view> visited;
   ConstFuncScope scope{ctx.param_names, ctx.function_names, &ctx.func_decls,
@@ -576,7 +572,7 @@ static std::unordered_set<std::string_view> InstanceNamesOf(
     const ModuleDecl& decl) {
   std::unordered_set<std::string_view> names;
   for (const auto* item : decl.items) {
-    if (item->kind == ModuleItemKind::kModuleInst && !item->inst_name.empty())
+    if (item->kind == ModuleItemKind::kModuleInst)
       names.insert(item->inst_name);
   }
   return names;

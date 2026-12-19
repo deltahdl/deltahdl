@@ -825,4 +825,58 @@ TEST(LocalparamElaboration,
   }
 }
 
+TEST(LocalparamElaboration, AConstructorIsNoConstantExpression) {
+  const std::string kItems =
+      "  localparam C H = new;\n"
+      "  localparam C K = new(3);\n"
+      "  localparam C Z = null;\n";
+  const std::string kClass =
+      "class C;\n"
+      "  int n;\n"
+      "  function new(int v = 0); n = v; endfunction\n"
+      "endclass\n";
+  const std::string kPlaces[] = {
+      kClass + "module m;\n" + kItems + "endmodule\n",
+      kClass + "module m;\n  if (1) begin : g\n" + kItems +
+          "  end\nendmodule\n",
+      "package pk;\n" + kClass + kItems + "endpackage\nmodule m;\nendmodule\n",
+      kClass + kItems + "module m;\nendmodule\n",
+  };
+  for (const std::string& src : kPlaces) {
+    ElabFixture f;
+    ElaborateSrc(src, f);
+    const auto& diags = f.diag.Diagnostics();
+    EXPECT_TRUE(ReportedError(
+        diags, "localparam 'H' initializer is not a constant expression",
+        LineHolding(src, "C H"), "6.20.4"))
+        << src;
+    EXPECT_TRUE(ReportedError(
+        diags, "localparam 'K' initializer is not a constant expression",
+        LineHolding(src, "C K"), "6.20.4"))
+        << src;
+    EXPECT_FALSE(ReportedError(
+        diags, "localparam 'Z' initializer is not a constant expression",
+        LineHolding(src, "C Z"), "6.20.4"))
+        << src;
+  }
+}
+
+TEST(LocalparamElaboration, AShallowCopyIsNoConstantExpression) {
+  const std::string kSrc =
+      "class C; int n; endclass\n"
+      "module m #(parameter C Q = new);\n"
+      "  localparam C H = null;\n"
+      "  parameter C K = new H;\n"
+      "endmodule\n";
+  ElabFixture f;
+  ElaborateSrc(kSrc, f);
+  const auto& diags = f.diag.Diagnostics();
+  EXPECT_TRUE(ReportedError(diags,
+                            "parameter 'Q' value is not a constant expression",
+                            LineHolding(kSrc, "C Q"), "6.20.2"));
+  EXPECT_TRUE(ReportedError(diags,
+                            "parameter 'K' value is not a constant expression",
+                            LineHolding(kSrc, "C K"), "6.20.2"));
+}
+
 }  // namespace

@@ -680,4 +680,48 @@ TEST(ConstantFunctionCallElaboration,
   EXPECT_EQ(widths, (std::vector<uint32_t>{4, 3, 7, 8}));
 }
 
+TEST(ConstantFunctionCallElaboration,
+     AUnitFunctionIsToldFromAMethodBodyOfItsName) {
+  ExpectFolded(
+      "class C;\n"
+      "  extern static function int f(int n);\n"
+      "endclass\n"
+      "function int C::f(int n); return n * 7; endfunction\n"
+      "function automatic int f(int n); return n + 1; endfunction\n"
+      "module m;\n"
+      "  localparam int P = f(3);\n"
+      "  localparam int Q = $unit::f(4);\n"
+      "endmodule\n",
+      {{"P", 4}, {"Q", 5}});
+}
+
+TEST(ConstantFunctionCallElaboration, AUnitFunctionCallingItselfFolds) {
+  ExpectFolded(
+      "function automatic int fact(int n);\n"
+      "  if (n <= 1) return 1;\n"
+      "  return n * fact(n - 1);\n"
+      "endfunction\n"
+      "module m;\n"
+      "  localparam int P = fact(5);\n"
+      "endmodule\n",
+      {{"P", 120}});
+}
+
+TEST(ConstantFunctionCallElaboration,
+     AUnitScopedCallNeverReachesTheModulesFunction) {
+  const std::string kSrc =
+      "module m;\n"
+      "  function automatic int g(int n); return n; endfunction\n"
+      "  function automatic int f(int n); return $unit::g(n) + 1; "
+      "endfunction\n"
+      "  localparam int P = f(2);\n"
+      "endmodule\n";
+  ElabFixture f;
+  auto* design = ElaborateSrc(kSrc, f, "m");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "undeclared identifier '$unit::g'",
+                            LineHolding(kSrc, "$unit::g"), "3.12.1"));
+  EXPECT_NE(ResolvedParam(design, "P"), 3);
+}
+
 }  // namespace
