@@ -540,6 +540,7 @@ ConcatBlockDecl ElaboratorOperationRules::StructMemberDecl(
                          .type_name = member.type_name,
                          .type_ref = nullptr,
                          .type = type,
+                         .dims_taken = false,
                          .selects = 0};
 }
 
@@ -749,7 +750,8 @@ std::optional<ConcatBlockDecl> ElaboratorOperationRules::TypeReferenced(
 ConcatBlockShape ElaboratorOperationRules::ShapeOfDecl(
     const ConcatBlockDecl& decl, std::size_t hops) const {
   ConcatBlockShape shape{.dims = *decl.dims, .element = decl.type_name};
-  std::optional<ConcatBlockDecl> referenced = TypeReferenced(decl, hops);
+  std::optional<ConcatBlockDecl> referenced =
+      decl.dims_taken ? std::nullopt : TypeReferenced(decl, hops);
   if (referenced) {
     const ConcatBlockShape kInner = ShapeOfDecl(*referenced, hops + 1);
     shape.dims.insert(shape.dims.end(), kInner.dims.begin(), kInner.dims.end());
@@ -772,6 +774,7 @@ ConcatBlockShape ElaboratorOperationRules::ShapeOfDecl(
                      .type_name = bound->type_name,
                      .type_ref = bound->written_type_ref,
                      .type = bound,
+                     .dims_taken = false,
                      .selects = 0},
                     hops + 1);
     shape.dims.insert(shape.dims.end(), kBound.dims.begin(), kBound.dims.end());

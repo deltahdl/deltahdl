@@ -146,6 +146,7 @@ struct DataType {
   std::vector<DataType> specialized_scopes;
   std::vector<Expr*> operand_unpacked_dims;
   const Expr* written_type_ref = nullptr;
+  bool operand_dims_taken = false;
   TypeRefUse type_ref_use = TypeRefUse::kDeclared;
   Expr* enum_base_name_dim_left = nullptr;
   Expr* enum_base_name_dim_right = nullptr;

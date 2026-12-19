@@ -66,7 +66,7 @@ void ResolveLocalTypeRef(DataType& dt, std::vector<Expr*>& unpacked_dims,
                                         ? resolve_outer(dt, loc, locals)
                                         : *local->unpacked_dims;
   if (local != locals.rend()) dt = *local->type;
-  unpacked_dims.insert(unpacked_dims.end(), kTaken.begin(), kTaken.end());
+  TakeOperandDims(kTaken, dt, unpacked_dims);
 }
 
 void DeclareForLoopLocals(Stmt* s, std::vector<ProceduralLocal>& locals,

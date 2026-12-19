@@ -54,6 +54,7 @@ struct ConcatBlockDecl {
   std::string_view type_name;
   const Expr* type_ref = nullptr;
   const DataType* type = nullptr;
+  bool dims_taken = false;
   std::size_t selects = 0;
 };
 
@@ -70,6 +71,7 @@ inline ConcatBlockDecl ConcatDeclOf(std::string_view name,
                          .type_name = type.type_name,
                          .type_ref = type.written_type_ref,
                          .type = &type,
+                         .dims_taken = type.operand_dims_taken,
                          .selects = 0};
 }
 

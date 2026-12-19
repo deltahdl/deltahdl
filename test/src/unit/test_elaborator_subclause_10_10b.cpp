@@ -1,7 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
@@ -509,6 +511,122 @@ TEST(UnpackedArrayConcatElaboration,
   for (uint32_t line : LinesHolding(kSrc, "{7, 8}")) {
     EXPECT_TRUE(ErrorOnLine(diags, line)) << line;
   }
+}
+
+constexpr std::string_view kReferencesToAQueue =
+    "typedef type(oq) qt;\n"
+    "  localparam type LT = type(oq);\n"
+    "  var type(oq) direct;\n"
+    "  var type(direct) chained;\n"
+    "  var type(oq) rows [2];\n"
+    "  var type(elem) own [$];\n"
+    "  qt named;\n"
+    "  qt named_rows [2];\n"
+    "  LT param_typed;\n"
+    "  task tk(input var type(oq) formal);\n"
+    "    formal.push_back({@});\n"
+    "  endtask\n"
+    "  class C;\n"
+    "    var type(oq) prop;\n"
+    "    function void f();\n"
+    "      prop.push_back({@});\n"
+    "    endfunction\n"
+    "  endclass\n"
+    "  initial begin\n"
+    "    var type(oq) local_direct;\n"
+    "    qt local_named;\n"
+    "    LT local_param_typed;\n"
+    "    direct.push_back({@});\n"
+    "    chained.push_back({@});\n"
+    "    rows[1].push_back({@});\n"
+    "    own.push_back({@});\n"
+    "    named.push_back({@});\n"
+    "    named_rows[1].push_back({@});\n"
+    "    param_typed.push_back({@});\n"
+    "    local_direct.push_back({@});\n"
+    "    local_named.push_back({@});\n"
+    "    local_param_typed.push_back({@});\n"
+    "  end\n"
+    "endmodule\n";
+
+std::string PushedThroughEachReference(std::string_view declarations) {
+  std::string src = "module m;\n" + std::string(declarations) + "  " +
+                    std::string(kReferencesToAQueue);
+  for (std::size_t at = src.find('@'); at != std::string::npos;
+       at = src.find('@', at))
+    src.replace(at, 1, "5, 6");
+  return src;
+}
+
+TEST(UnpackedArrayConcatElaboration,
+     AQueueOfArraysTypedByEachReferenceAdmitsUnsizedItems) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      PushedThroughEachReference("  int oq [$][2];\n  int elem [2];\n"), f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors) << ErrorsOf(f.diag.Diagnostics());
+}
+
+TEST(UnpackedArrayConcatElaboration,
+     AQueueOfNonArraysTypedByEachReferenceRejectsUnsizedItems) {
+  const std::string kSrc =
+      PushedThroughEachReference("  int oq [$];\n  int elem;\n");
+  ElabFixture f;
+  ElaborateSrc(kSrc, f);
+  for (uint32_t line : LinesHolding(kSrc, "{5, 6}")) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "unsized constant is not allowed in a "
+                              "concatenation",
+                              line, "11.4.12"))
+        << line;
+  }
+}
+
+std::string PushedInAUnitAndAPackage(std::string_view element_dim) {
+  const std::string kQueues =
+      "  typedef int row_t [2];\n"
+      "  int wn [$]" +
+      std::string(element_dim) +
+      ";\n"
+      "  var type(wn) ws;\n"
+      "  typedef type(wn) wt;\n"
+      "  wt wv;\n"
+      "  row_t rn [$];\n"
+      "  var type(rn) rs;\n"
+      "  function void f();\n"
+      "    ws.push_back({5, 6});\n"
+      "    wv.push_back({5, 6});\n"
+      "    rs.push_back({1, 2});\n"
+      "  endfunction\n";
+  return kQueues + "package p;\n" + kQueues +
+         "endpackage\n"
+         "module m;\n"
+         "endmodule\n";
+}
+
+TEST(UnpackedArrayConcatElaboration,
+     AQueueOfArraysTypedByAReferenceOutsideAModuleAdmitsUnsizedItems) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(PushedInAUnitAndAPackage("[2]"), f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors) << ErrorsOf(f.diag.Diagnostics());
+}
+
+TEST(UnpackedArrayConcatElaboration,
+     AQueueOfNonArraysTypedByAReferenceOutsideAModuleRejectsUnsizedItems) {
+  const std::string kSrc = PushedInAUnitAndAPackage("");
+  ElabFixture f;
+  ElaborateSrc(kSrc, f);
+  const auto& diags = f.diag.Diagnostics();
+  for (uint32_t line : LinesHolding(kSrc, "{5, 6}")) {
+    EXPECT_TRUE(ReportedError(diags,
+                              "unsized constant is not allowed in a "
+                              "concatenation",
+                              line, "11.4.12"))
+        << line;
+  }
+  for (uint32_t line : LinesHolding(kSrc, "{1, 2}"))
+    EXPECT_FALSE(ErrorOnLine(diags, line)) << line;
 }
 
 }  // namespace

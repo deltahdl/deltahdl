@@ -577,8 +577,7 @@ std::string_view Elaborator::ResolveVarDeclTypeRefs(ModuleItem* item,
       TypeRefUnpackedDims(item->data_type.type_ref_expr, mod);
   std::string_view adopted_enumeration =
       ResolveTypeRef(item->data_type, item->loc, mod);
-  item->unpacked_dims.insert(item->unpacked_dims.end(), taken_dims.begin(),
-                             taken_dims.end());
+  TakeOperandDims(taken_dims, item->data_type, item->unpacked_dims);
   ResolveTypeRefIndexDims(
       item->unpacked_dims,
       [&](DataType& type) { ResolveTypeRef(type, item->loc, mod); }, arena_);

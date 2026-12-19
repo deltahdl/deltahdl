@@ -170,6 +170,9 @@ std::vector<const ClassDecl*> AllClassDecls(const CompilationUnit* unit);
 
 void AdoptReferencedType(DataType& dt, const DataType& type);
 
+void TakeOperandDims(const std::vector<Expr*>& operand, DataType& type,
+                     std::vector<Expr*>& dims);
+
 bool NamesPackageType(const Expr& ref, const CompilationUnit* unit);
 
 const DataType* ClassTypedefNamedBy(const Expr& ref,

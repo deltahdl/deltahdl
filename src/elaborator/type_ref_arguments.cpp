@@ -22,6 +22,13 @@ void AdoptReferencedType(DataType& dt, const DataType& type) {
   dt.type_ref_expr = nullptr;
 }
 
+void TakeOperandDims(const std::vector<Expr*>& operand, DataType& type,
+                     std::vector<Expr*>& dims) {
+  if (operand.empty()) return;
+  dims.insert(dims.end(), operand.begin(), operand.end());
+  type.operand_dims_taken = true;
+}
+
 const Expr* TypeRefOperand(const Expr* written) {
   return written->kind == ExprKind::kTypeRef ? written->lhs : written;
 }
