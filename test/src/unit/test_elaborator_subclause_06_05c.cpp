@@ -340,6 +340,9 @@ TEST(DeclaredBeforeUse, ImportedNameIsNoUseAboveTheLocalDeclaration) {
       "  int w;\n"
       "endmodule\n",
       f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "import from unknown package 'elsewhere'", 14,
+                            "26.3"));
   EXPECT_FALSE(UsedBeforeDeclared(f, "x", 8));
   EXPECT_FALSE(UsedBeforeDeclared(f, "y", 16));
   EXPECT_FALSE(UsedBeforeDeclared(f, "v", 16));
