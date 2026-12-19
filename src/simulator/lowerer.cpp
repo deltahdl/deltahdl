@@ -614,10 +614,10 @@ void Lowerer::Lower(const RtlirDesign* design) {
   ctx_.GetScheduler().AddPostTimestepCallback(
       [ctx = &ctx_]() { ctx->AssertionSamples().Refill(ctx->GetArena()); });
 
+  RegisterFreeCuFunctions(design, ctx_, arena_);
   InitCompilationUnitData();
   LowerUnitClassPackageBases();
   LowerCompilationUnitClasses();
-  RegisterFreeCuFunctions(design, ctx_, arena_);
   const auto& tops = design->top_modules;
   if (!tops.empty()) ctx_.RegisterTopModule(tops.front()->name);
   ConstructDesignData();
