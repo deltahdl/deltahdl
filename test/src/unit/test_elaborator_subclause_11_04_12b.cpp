@@ -290,4 +290,57 @@ TEST(ConcatenationElaboration, UnsizedConstantReportedInSpecifyBlocks) {
       "endmodule\n");
 }
 
+TEST(ConcatenationElaboration, UnsizedConstantReportedInConstraints) {
+  ExpectReportedOnlyOnMarkedLines(
+      "class U;\n"
+      "  rand bit [12:0] x;\n"
+      "  constraint p;\n"
+      "endclass\n",
+      {{"constraint U::p { x == {4'h1, 9}; }", true},
+       {"package pk;", false},
+       {"  class P;", false},
+       {"    rand bit [12:0] x;", false},
+       {"    constraint p;", false},
+       {"  endclass", false},
+       {"  constraint P::p { x == {4'h1, 9}; }", true},
+       {"endpackage", false},
+       {"module m;", false},
+       {"  class K;", false},
+       {"    rand bit [12:0] x;", false},
+       {"    rand byte a [4];", false},
+       {"    rand byte b;", false},
+       {"    constraint c1 { x == {4'h1, 9}; }", true},
+       {"    constraint c2 { x == {4'h1, 9'd9}; }", false},
+       {"    constraint c3 { soft x == {4'h1, 9}; }", true},
+       {"    constraint c4 { x dist {[0:{4'h0, 3}] := 1}; }", true},
+       {"    constraint c5 { x dist {{4'h0, 5} :/ 2}; }", true},
+       {"    constraint c6 { x dist {[9 +/- {4'h0, 1}] :/ 1}; }", true},
+       {"    constraint c7 { x dist {1 := $countones({4'h1, 9})}; }", true},
+       {"    constraint c8 { unique {a[{2'b0, 1}], b}; }", true},
+       {"    constraint c9 { (x == {4'h1, 9}) -> b == 0; }", true},
+       {"    constraint c10 { b == 0 -> x == {4'h1, 9}; }", true},
+       {"    constraint c11 { if (x == {4'h1, 9}) b == 0; }", true},
+       {"    constraint c12 { if (b == 0) b == 1; else x == {4'h1, 9}; }",
+        true},
+       {"    constraint c13 { foreach (a[i]) a[i] == {4'h0, 1}; }", true},
+       {"    constraint p;", false},
+       {"  endclass", false},
+       {"  constraint K::p { x == {4'h1, 9}; }", true},
+       {"  if (1) begin : g", false},
+       {"    class G;", false},
+       {"      rand bit [12:0] x;", false},
+       {"      constraint p;", false},
+       {"    endclass", false},
+       {"    constraint G::p { x == {4'h1, 9}; }", true},
+       {"  end", false},
+       {"  K k = new;", false},
+       {"  bit [12:0] v;", false},
+       {"  initial begin", false},
+       {"    void'(k.randomize() with { x == {4'h1, 9}; });", true},
+       {"    void'(k.randomize() with { x == {4'h1, 9'd9}; });", false},
+       {"    void'(std::randomize(v) with { v == {4'h1, 9}; });", true},
+       {"  end", false}},
+      "endmodule\n");
+}
+
 }  // namespace

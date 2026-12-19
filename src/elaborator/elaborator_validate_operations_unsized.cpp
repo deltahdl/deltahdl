@@ -90,6 +90,9 @@ void ElaboratorOperationRules::WalkExprForUnsizedInConcat(const Expr* expr) {
     }
     WalkExprForUnsizedInConcat(elem);
   }
+  if (expr->inline_constraint != nullptr)
+    WalkConstraintsForUnsizedInConcat(
+        expr->inline_constraint->constraint_items);
   WalkCallArgsForUnsizedInConcat(expr);
 }
 

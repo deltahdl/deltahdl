@@ -32,6 +32,7 @@ namespace delta {
 class BodyDeclScopes;
 struct CallTarget;
 struct ClassDecl;
+struct ConstraintItem;
 struct CoverCrossDecl;
 struct CoverPointDecl;
 struct CovergroupDecl;
@@ -267,6 +268,10 @@ class ElaboratorOperationRules : public ElaboratorData {
   void WalkEventsForUnsizedInConcat(const std::vector<EventExpr>& events);
   void WalkCovergroupForUnsizedInConcat(const CovergroupDecl* group);
   void WalkSpecifyForUnsizedInConcat(const ModuleItem* item);
+  void WalkConstraintsForUnsizedInConcat(
+      const std::vector<ConstraintItem*>& items);
+  void WalkExternalConstraintsForUnsizedInConcat(
+      const std::vector<ModuleItem*>* scope);
   void WalkSpecifyItemForUnsizedInConcat(const SpecifyItem& item);
   void WalkTerminalForUnsizedInConcat(const SpecifyTerminal& terminal);
   void WalkCoverPointForUnsizedInConcat(const CoverPointDecl& point);
