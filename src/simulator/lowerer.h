@@ -38,7 +38,6 @@ struct ProceduralCheckerAssertion;
 struct AssocArrayObject;
 struct QueueObject;
 struct ClassDecl;
-struct ClassTypeInfo;
 struct Expr;
 struct RtlirModuleInst;
 struct RtlirPortBinding;
@@ -134,8 +133,9 @@ class Lowerer {
                                  const std::vector<ClockReads>& further);
   void LowerClassDecl(const ClassDecl* cls,
                       const std::vector<ModuleItem*>& scope_items);
-  ClassTypeInfo* RegisterClassDecl(const ClassDecl* cls,
-                                   const std::vector<ModuleItem*>& scope_items);
+  void RegisterClassDecl(const ClassDecl* cls,
+                         const std::vector<ModuleItem*>& scope_items,
+                         bool in_generate_block);
   void RegisterModuleClassDecl(const RtlirModule* mod, const ClassDecl* cls);
   void InitClassStaticProperties(const ClassDecl* cls);
   std::vector<const ClassDecl*> RegisterChildClasses(const RtlirModule* mod);

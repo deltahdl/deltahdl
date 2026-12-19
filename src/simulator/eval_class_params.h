@@ -95,7 +95,13 @@ struct ClassParamStorage {
   ParamValueLookup header;
   ParamValueStore store;
   ClassTypeInfo* sized = nullptr;
+  const ClassTypeInfo* declared_by = nullptr;
 };
+
+void EnterClassDeclaration(const ClassTypeInfo& cls, SimContext& ctx);
+
+std::vector<DataType> TypesOfTheReader(const std::vector<DataType>& written,
+                                       SimContext& ctx);
 
 void FoldClassBodyParams(ClassParamSizer sizer,
                          const ClassParamStorage& storage, SimContext& ctx,

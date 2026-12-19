@@ -18,6 +18,7 @@
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
+#include "simulator/class_specialization.h"
 #include "simulator/class_typedef_layout.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_function_args_internal.h"
@@ -332,6 +333,34 @@ void MarkUnboundedClassParams(ClassObject* obj, const ClassDecl* decl) {
   MarkUnboundedBodyParams(obj, decl);
 }
 
+void EnterClassDeclaration(const ClassTypeInfo& cls, SimContext& ctx) {
+  const ClassTypeInfo* outermost = &cls;
+  while (outermost->enclosing != nullptr) outermost = outermost->enclosing;
+  if (!outermost->in_generate_block) ctx.EnterDeclarationScope(cls.package);
+}
+
+static bool NamesATypeOfItsUnit(std::string_view name, const std::string& unit,
+                                const SimContext& ctx) {
+  return !unit.empty() && ctx.FindTypeParamActual(name) == nullptr &&
+         ctx.FindTypedefItem(unit + "::" + std::string(name)) != nullptr;
+}
+
+std::vector<DataType> TypesOfTheReader(const std::vector<DataType>& written,
+                                       SimContext& ctx) {
+  const std::string kUnit = ctx.ActiveUnitScope();
+  std::vector<DataType> types = written;
+  for (DataType& type : types) {
+    if (type.kind != DataTypeKind::kNamed || !type.scope_name.empty()) continue;
+    const std::string_view kParam = type.param_arg_name;
+    if (const DataType* bound = RunningTypeActual(type.type_name, ctx))
+      type = WithElementType(type, *bound);
+    else if (NamesATypeOfItsUnit(type.type_name, kUnit, ctx))
+      type.scope_name = *ctx.GetArena().Create<std::string>(kUnit);
+    type.param_arg_name = kParam;
+  }
+  return types;
+}
+
 void ApplyClassParamOverrides(std::string_view var_name, uint64_t handle,
                               SimContext& ctx, Arena& arena) {
   auto* obj = ctx.GetClassObject(handle);
@@ -364,8 +393,10 @@ void ApplyClassParamOverrides(std::string_view var_name, uint64_t handle,
   }
   MarkUnboundedBodyParams(obj, obj->type->decl);
   std::string_view cls = obj->type->name;
+  const std::vector<DataType> kTypes =
+      WithWrittenBoundsFolded(TypesOfTheReader(*actuals, ctx), ctx, arena);
   ClassParamSizer body_sizer(obj->type->decl);
-  body_sizer.UseTypeActuals(actuals);
+  body_sizer.UseTypeActuals(&kTypes);
   ClassParamStorage storage{
       [obj](std::string_view name) -> const Logic4Vec* {
         auto it = obj->properties.find(std::string(name));
@@ -374,8 +405,11 @@ void ApplyClassParamOverrides(std::string_view var_name, uint64_t handle,
       [obj, cls](std::string_view name, const Logic4Vec& value) {
         obj->properties[std::string(name)] = value;
         obj->properties[std::string(cls) + "::" + std::string(name)] = value;
-      }};
+      },
+      nullptr, obj->type};
+  ctx.PushMethodClass(obj->type);
   FoldClassBodyParams(body_sizer, storage, ctx, arena);
+  ctx.PopMethodClass();
 }
 
 ClassParamStorage ClassStaticStorage(ClassTypeInfo* info) {
@@ -584,6 +618,8 @@ void FoldClassBodyParams(ClassParamSizer sizer,
     BindParamLocal({pname, ParamType(decl, i), PortParamDims(*decl, pname)},
                    *value, storage.sized, ctx, arena);
   }
+  if (storage.declared_by != nullptr)
+    EnterClassDeclaration(*storage.declared_by, ctx);
   for (const auto* m : decl->members) {
     if (m->kind != ClassMemberKind::kProperty || !m->is_param ||
         m->init_expr == nullptr || m->data_type.kind == DataTypeKind::kVoid)

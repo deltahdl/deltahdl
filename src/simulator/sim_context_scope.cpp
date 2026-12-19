@@ -38,6 +38,11 @@ void ScopeStack::EnterSubroutineScope(std::string_view package,
   if (!package.empty()) frame.package = package;
 }
 
+void ScopeStack::EnterDeclarationScope(std::string_view package) {
+  EnterSubroutineScope(package);
+  scope_stack_.back().outside_generate_blocks = true;
+}
+
 const ModuleItem* SimContext::EnterSubroutinePackage(const ModuleItem* func) {
   if (func != nullptr) {
     size_t inherited = current_process_ != nullptr
@@ -101,6 +106,11 @@ const Scope* ScopeStack::NamingSubroutineFrame() const {
     if (it->is_subroutine) return &*it;
   }
   return nullptr;
+}
+
+bool ScopeStack::OutsideGenerateBlocks() const {
+  const Scope* frame = NamingSubroutineFrame();
+  return frame != nullptr && frame->outside_generate_blocks;
 }
 
 size_t ScopeStack::SubroutineNamedScopeBase() const {

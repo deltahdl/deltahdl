@@ -433,6 +433,11 @@ Logic4Vec DefaultUnderEarlierValues(ClassParamSizer& sizer, size_t i,
         ShapeClassParamLocal(decl, j, local, ctx, arena);
     }
   }
+  for (const auto& [kName, kDefault] : decl->params) {
+    if (const DataType* type = sizer.TypeParamType(kName))
+      ctx.BindScopeTypeActual(kName, type);
+  }
+  EnterClassDeclaration(*generic, ctx);
   ctx.PushMethodClass(generic);
   Logic4Vec value = sizer.Value(i, decl->params[i].second, ctx, arena);
   ctx.PopMethodClass();
@@ -805,8 +810,10 @@ static ClassTypeInfo* MakeSpecialization(ClassTypeInfo* generic,
   OwnVTableEntries(spec);
   ClassParamSizer body_sizer(generic->decl, generic->name);
   body_sizer.UseTypeActuals(arena.Create<std::vector<DataType>>(*made.sized));
+  ClassParamStorage storage = ClassStaticStorage(spec);
+  storage.declared_by = spec;
   ctx.PushMethodClass(spec);
-  FoldClassBodyParams(body_sizer, ClassStaticStorage(spec), ctx, arena);
+  FoldClassBodyParams(body_sizer, storage, ctx, arena);
   ctx.PopMethodClass();
   ctx.RegisterClassType(spec->name, spec);
   RegisterClassScopeTypedefAliases(spec, ctx, arena);
@@ -822,7 +829,7 @@ ClassTypeInfo* SpecializationOf(ClassTypeInfo* generic,
     return generic;
   std::vector<DataType> spelled = SpelledActuals(generic->decl, actuals);
   const std::vector<DataType> kFolded =
-      WithWrittenBoundsFolded(spelled, ctx, arena);
+      WithWrittenBoundsFolded(TypesOfTheReader(spelled, ctx), ctx, arena);
   ParamValues values;
   std::string key = SpecializationKey(
       generic, {.spelled = &spelled, .sized = &kFolded}, ctx, arena, values);

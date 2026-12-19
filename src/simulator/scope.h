@@ -25,6 +25,7 @@ struct Scope {
   std::unordered_map<std::string_view, ModuleItem*> lets;
   size_t named_scope_base = 0;
   const ModuleItem* subroutine = nullptr;
+  bool outside_generate_blocks = false;
 };
 
 struct FrameOwnerEntry {

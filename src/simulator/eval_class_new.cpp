@@ -485,6 +485,7 @@ static void ConstructBaseThenDefaults(const ClassTypeInfo* info,
   c.ctx.PushScope();
   RebindClassParamBindings(params, c.ctx);
   c.ctx.EnterSubroutineScope(info->package);
+  EnterClassDeclaration(*info, c.ctx);
   InitClassPropertyDefaults(info, c);
   c.ctx.PopScope();
 }

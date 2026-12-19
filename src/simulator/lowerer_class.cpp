@@ -885,12 +885,14 @@ std::string_view Lowerer::DeclaringPackage(const ClassDecl* cls) const {
   return {};
 }
 
-ClassTypeInfo* Lowerer::RegisterClassDecl(
-    const ClassDecl* cls, const std::vector<ModuleItem*>& scope_items) {
+void Lowerer::RegisterClassDecl(const ClassDecl* cls,
+                                const std::vector<ModuleItem*>& scope_items,
+                                bool in_generate_block) {
   auto* info = arena_.Create<ClassTypeInfo>();
   info->name = cls->name;
   info->decl = cls;
   info->instance_scope = *arena_.Create<std::string>(ctx_.ClassInstanceScope());
+  info->in_generate_block = in_generate_block;
   info->is_abstract = cls->is_virtual;
   info->is_interface = cls->is_interface;
   static const ScopeMap kNoConstants;
@@ -906,7 +908,6 @@ ClassTypeInfo* Lowerer::RegisterClassDecl(
   RegisterClassScopeTypedefAliases(info, ctx_, arena_);
   BindDeclarationBase(info, ctx_, arena_);
   LowerNestedClassesUnder(info, ctx_, arena_);
-  return info;
 }
 
 static bool DeclaredInGenerateBlock(const RtlirModule& mod,
@@ -919,8 +920,8 @@ static bool DeclaredInGenerateBlock(const RtlirModule& mod,
 
 void Lowerer::RegisterModuleClassDecl(const RtlirModule* mod,
                                       const ClassDecl* cls) {
-  RegisterClassDecl(cls, mod->function_decls)->in_generate_block =
-      DeclaredInGenerateBlock(*mod, cls);
+  RegisterClassDecl(cls, mod->function_decls,
+                    DeclaredInGenerateBlock(*mod, cls));
 }
 
 void Lowerer::InitClassStaticProperties(const ClassDecl* cls) {
@@ -937,7 +938,7 @@ void Lowerer::InitClassStaticProperties(const ClassDecl* cls) {
 
 void Lowerer::LowerClassDecl(const ClassDecl* cls,
                              const std::vector<ModuleItem*>& scope_items) {
-  RegisterClassDecl(cls, scope_items);
+  RegisterClassDecl(cls, scope_items, false);
   InitClassStaticProperties(cls);
 }
 

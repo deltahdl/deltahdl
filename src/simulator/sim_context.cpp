@@ -176,7 +176,7 @@ Variable* SimContext::FindInGenerateBlock(const std::string& inst_prefix,
   const std::vector<std::string>* prefixes =
       current_process_ != nullptr ? &current_process_->gen_prefixes
                                   : lowering_gen_prefixes_;
-  if (prefixes == nullptr) return nullptr;
+  if (prefixes == nullptr || OutsideGenerateBlocks()) return nullptr;
   for (const std::string& key :
        GenerateBlockKeys(inst_prefix, *prefixes, name)) {
     auto found = variables_.find(key);
