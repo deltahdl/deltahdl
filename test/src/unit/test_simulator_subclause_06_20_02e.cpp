@@ -287,6 +287,41 @@ TEST(ConstantOfAnotherScope, AChainNamingEachConstantThriceIsFoldedOnce) {
   EXPECT_FALSE(f.has_errors);
 }
 
+std::string FourStateChain(std::string_view declare, std::string_view name,
+                           std::string_view first) {
+  std::string chain =
+      std::format("{} logic [31:0] {}0 = {};\n", declare, name, first);
+  for (int i = 1; i <= 40; ++i) {
+    chain += std::format("{0} logic [31:0] {1}{2} = 2 * {1}{3} - {1}{3} + 1;\n",
+                         declare, name, i, i - 1);
+  }
+  return chain;
+}
+
+TEST(ConstantOfAnotherScope, AFourStateChainNamingEachTwiceKeepsItsValue) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                std::format(
+                    "package p;\n{}endpackage\n"
+                    "package q;\n  import p::*;\n{}endpackage\n"
+                    "{}"
+                    "class C;\n{}endclass\n"
+                    "module top;\n"
+                    "  localparam logic [31:0] QA = p::A40;\n"
+                    "  localparam logic [31:0] QB = q::B40;\n"
+                    "  localparam logic [31:0] QU = U40;\n"
+                    "  localparam logic [31:0] QC = C::C40;\n"
+                    "  initial $display(\"%0d %0d %0d %0d\", QA, QB, QU, QC);\n"
+                    "endmodule\n",
+                    FourStateChain("parameter", "A", "1"),
+                    FourStateChain("parameter", "B", "A40"),
+                    FourStateChain("parameter", "U", "2"),
+                    FourStateChain("localparam", "C", "3")),
+                f),
+            "41 81 42 43\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 TEST(ConstantOfAnotherScope, ItsUnknownBitsReadAsZeroThroughATypeParameter) {
   SimFixture f;
   EXPECT_EQ(

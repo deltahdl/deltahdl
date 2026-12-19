@@ -3,10 +3,12 @@
 #include <algorithm>
 #include <cstddef>
 #include <limits>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
@@ -83,17 +85,58 @@ bool UnitNameHoldsXZ(const Expr* e) {
   return param != nullptr && UnitConstantHoldsXZ(*param);
 }
 
+using WrittenAnswers = std::vector<std::optional<bool>>;
+
+struct SpecializedDefault {
+  const ClassDecl* cls = nullptr;
+  std::size_t place = 0;
+  WrittenAnswers written = {};
+
+  auto operator<=>(const SpecializedDefault&) const = default;
+};
+
+using DefaultAnswers = std::map<SpecializedDefault, bool>;
+
+DefaultAnswers* g_default_answers = nullptr;
+
+class DefaultAnswersGuard {
+ public:
+  DefaultAnswersGuard() : prev_(g_default_answers) {
+    if (prev_ == nullptr) g_default_answers = &answers_;
+  }
+  ~DefaultAnswersGuard() { g_default_answers = prev_; }
+  DefaultAnswersGuard(const DefaultAnswersGuard&) = delete;
+  DefaultAnswersGuard& operator=(const DefaultAnswersGuard&) = delete;
+  DefaultAnswersGuard(DefaultAnswersGuard&&) = delete;
+  DefaultAnswersGuard& operator=(DefaultAnswersGuard&&) = delete;
+
+ private:
+  DefaultAnswers* prev_;
+  DefaultAnswers answers_;
+};
+
+WrittenAnswers AnswersWritten(const ClassDecl& cls, const Expr& base,
+                              const NamesXzConstant& outside) {
+  WrittenAnswers written(cls.params.size());
+  for (std::size_t i = 0; i < written.size(); ++i) {
+    if (cls.type_param_names.contains(cls.params[i].first)) continue;
+    if (const Expr* actual = WrittenSpecializationActual(base, cls, i)) {
+      written[i] = ValueReachesXZ(actual, outside);
+    }
+  }
+  return written;
+}
+
 std::optional<bool> SpecializedConstantHoldsXZ(const Expr* e,
                                                const NamesXzConstant& outside);
 
 class SpecializedConstant {
  public:
   SpecializedConstant(const ClassDecl& cls, std::string key_prefix,
-                      const Expr& base, const NamesXzConstant& outside)
+                      WrittenAnswers written)
       : cls_(cls),
         key_prefix_(std::move(key_prefix)),
-        base_(base),
-        outside_(outside) {}
+        written_(std::move(written)) {}
 
   std::optional<bool> HoldsXZ(std::string_view name,
                               std::size_t visible) const {
@@ -109,10 +152,8 @@ class SpecializedConstant {
     const auto& [kName, kDefault] = cls_.params[i];
     if (cls_.type_param_names.contains(kName)) return false;
     if (!HoldsFourStates(kName, cls_.param_types[i])) return false;
-    if (const Expr* actual = WrittenSpecializationActual(base_, cls_, i)) {
-      return ValueReachesXZ(actual, outside_);
-    }
-    return ValueReachesXZ(kDefault, Inside(i));
+    if (written_[i]) return written_[i];
+    return DefaultHoldsXZ(kDefault, i);
   }
 
   std::optional<bool> BodyParameterHoldsXZ(std::string_view name,
@@ -123,11 +164,19 @@ class SpecializedConstant {
       if (place >= visible) break;
       if (m->name == name) {
         if (!HoldsFourStates(m->name, m->data_type)) return false;
-        return ValueReachesXZ(m->init_expr, Inside(place));
+        return DefaultHoldsXZ(m->init_expr, place);
       }
       ++place;
     }
     return std::nullopt;
+  }
+
+  bool DefaultHoldsXZ(const Expr* value, std::size_t place) const {
+    const auto [kAt, kFresh] = g_default_answers->try_emplace(
+        SpecializedDefault{.cls = &cls_, .place = place, .written = written_},
+        false);
+    if (kFresh) kAt->second = ValueReachesXZ(value, Inside(place));
+    return kAt->second;
   }
 
   const UnitParamValue* Registered(std::string_view name) const {
@@ -170,8 +219,7 @@ class SpecializedConstant {
 
   const ClassDecl& cls_;
   std::string key_prefix_;
-  const Expr& base_;
-  const NamesXzConstant& outside_;
+  WrittenAnswers written_;
 };
 
 std::string ClassKeyOf(const Expr& name) {
@@ -184,7 +232,9 @@ std::optional<bool> SpecializedConstantHoldsXZ(const Expr* e,
   if (!IsScopedName(e) || !e->lhs->has_param_spec) return std::nullopt;
   const ClassDecl* cls = SpecializedClassOf(e);
   if (cls == nullptr) return std::nullopt;
-  return SpecializedConstant(*cls, ClassKeyOf(*e->lhs), *e->lhs, outside)
+  const DefaultAnswersGuard kAnswers;
+  return SpecializedConstant(*cls, ClassKeyOf(*e->lhs),
+                             AnswersWritten(*cls, *e->lhs, outside))
       .HoldsXZ(e->rhs->text, std::numeric_limits<std::size_t>::max());
 }
 

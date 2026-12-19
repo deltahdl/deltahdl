@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <functional>
+#include <map>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -47,6 +48,13 @@ constexpr auto kArithmeticOperators =
     std::to_array({TokenKind::kPlus, TokenKind::kMinus, TokenKind::kStar,
                    TokenKind::kSlash, TokenKind::kPower});
 
+template <typename Item>
+void AddMissing(const std::vector<Item>& from, std::vector<Item>& into) {
+  for (const Item& item : from) {
+    if (!std::ranges::contains(into, item)) into.push_back(item);
+  }
+}
+
 struct Dependence {
   bool always = false;
   std::vector<std::string_view> on = {};
@@ -54,8 +62,8 @@ struct Dependence {
 
   void Add(const Dependence& other) {
     always = always || other.always;
-    on.insert(on.end(), other.on.begin(), other.on.end());
-    given.insert(given.end(), other.given.begin(), other.given.end());
+    AddMissing(other.on, on);
+    AddMissing(other.given, given);
   }
 };
 
@@ -63,6 +71,7 @@ struct Specialization {
   const ClassDecl& cls;
   std::unordered_map<std::string_view, const Expr*> written;
   const NameScope& scope;
+  std::unordered_map<std::string_view, Dependence> taken;
 };
 
 struct SpecializedValue {
@@ -97,6 +106,9 @@ const std::vector<ModuleItem*>* ItemsAround(const NameScope& scope) {
 }
 
 using ConstantDependences = std::unordered_map<const Expr*, Dependence>;
+
+using DefaultDependences =
+    std::map<std::pair<ClassParameter, const NameScope*>, Dependence>;
 
 struct Findings {
   Dependence xz = {};
@@ -181,17 +193,17 @@ class PackedBoundWalk : public ClassSpecializationWalk {
                            const std::vector<DataType>& assignments,
                            const SpecializationSite& site) override {
     EnterModuleAround(site.scope);
-    const Specialization kSpecialized{cls, ValuesWritten(cls, assignments),
-                                      site.values};
-    for (const auto& [kName, kDefault] : cls.params) {
-      const ClassParameter kParameter{&cls, kName};
-      Keep(kParameter,
-           ValueTaken(kSpecialized, kName, &PackedBoundWalk::JudgeUnknownBits),
-           site.scope, {unknown_flow_, unknown_values_});
-      Keep(kParameter,
-           ValueTaken(kSpecialized, kName, &PackedBoundWalk::JudgeReal),
-           site.scope, {real_flow_, real_values_});
-    }
+    const auto kKeepEach = [&](JudgeValue judge, const Kept& into) {
+      Specialization specialized{
+          cls, ValuesWritten(cls, assignments), site.values, {}};
+      for (const auto& [kName, kDefault] : cls.params) {
+        Keep({&cls, kName}, ValueTaken(specialized, kName, judge), site.scope,
+             into);
+      }
+    };
+    kKeepEach(&PackedBoundWalk::JudgeUnknownBits,
+              {unknown_flow_, unknown_values_});
+    kKeepEach(&PackedBoundWalk::JudgeReal, {real_flow_, real_values_});
   }
 
   struct Kept {
@@ -321,30 +333,39 @@ class PackedBoundWalk : public ClassSpecializationWalk {
     into.Add(known[constant.constant_value]);
   }
 
-  Dependence DefaultOf(const ClassParameter& parameter, JudgeValue judge) {
-    const NameScope& scope = Scopes().ClassScope(*parameter.cls);
-    Dependence value;
-    (this->*judge)(scope.names.at(parameter.name).constant_value, scope, value);
-    return value;
+  const Dependence& DefaultOf(const ClassParameter& parameter,
+                              JudgeValue judge) {
+    DefaultDependences& known = judge == &PackedBoundWalk::JudgeUnknownBits
+                                    ? unknown_defaults_
+                                    : real_defaults_;
+    const auto [kAt, kFresh] = known.try_emplace(std::pair{parameter, module_});
+    if (kFresh) {
+      const NameScope& scope = Scopes().ClassScope(*parameter.cls);
+      Dependence value;
+      (this->*judge)(scope.names.at(parameter.name).constant_value, scope,
+                     value);
+      kAt->second = std::move(value);
+    }
+    return kAt->second;
   }
 
   void AddDefaults(Dependence& found) {
     for (std::size_t i = 0; i < found.given.size(); ++i) {
       const ClassParameter kParameter = found.given[i];
-      const Dependence kDefault =
-          DefaultOf(kParameter, &PackedBoundWalk::JudgeUnknownBits);
-      found.always = found.always || kDefault.always;
-      found.on.insert(found.on.end(), kDefault.on.begin(), kDefault.on.end());
-      for (const ClassParameter& given : kDefault.given) {
-        if (!std::ranges::contains(found.given, given)) {
-          found.given.push_back(given);
-        }
-      }
+      found.Add(DefaultOf(kParameter, &PackedBoundWalk::JudgeUnknownBits));
     }
   }
 
-  Dependence ValueTaken(const Specialization& specialized,
-                        std::string_view parameter, JudgeValue judge) {
+  const Dependence& ValueTaken(Specialization& specialized,
+                               std::string_view parameter, JudgeValue judge) {
+    const auto [kAt, kFresh] = specialized.taken.try_emplace(parameter);
+    Dependence& value = kAt->second;
+    if (kFresh) value = ValueGiven(specialized, parameter, judge);
+    return value;
+  }
+
+  Dependence ValueGiven(Specialization& specialized, std::string_view parameter,
+                        JudgeValue judge) {
     if (const auto kWritten = specialized.written.find(parameter);
         kWritten != specialized.written.end()) {
       Dependence value;
@@ -355,9 +376,8 @@ class PackedBoundWalk : public ClassSpecializationWalk {
                        specialized, PlaceOf(specialized.cls, parameter), judge);
   }
 
-  Dependence Substituted(const Dependence& value,
-                         const Specialization& specialized, std::size_t before,
-                         JudgeValue judge) {
+  Dependence Substituted(const Dependence& value, Specialization& specialized,
+                         std::size_t before, JudgeValue judge) {
     Dependence taken{.always = value.always, .on = value.on};
     for (const ClassParameter& given : value.given) {
       if (given.cls != &specialized.cls) {
@@ -369,7 +389,7 @@ class PackedBoundWalk : public ClassSpecializationWalk {
     return taken;
   }
 
-  Dependence ValueThrough(const Specialization& prefix,
+  Dependence ValueThrough(Specialization& prefix,
                           const ClassParameter& parameter, JudgeValue judge) {
     if (&prefix.cls == parameter.cls) {
       return ValueTaken(prefix, parameter.name, judge);
@@ -378,10 +398,12 @@ class PackedBoundWalk : public ClassSpecializationWalk {
     const ClassDecl* base = BaseOf(prefix.cls, scope);
     if (base == nullptr) return {};
     const NameScope kHeader = HeaderScopeOf(prefix.cls, scope);
-    const Specialization kBase{
-        *base, ValuesWritten(*base, prefix.cls.base_class_type_params),
-        kHeader};
-    return Substituted(ValueThrough(kBase, parameter, judge), prefix,
+    Specialization specialized_base{
+        *base,
+        ValuesWritten(*base, prefix.cls.base_class_type_params),
+        kHeader,
+        {}};
+    return Substituted(ValueThrough(specialized_base, parameter, judge), prefix,
                        prefix.cls.params.size(), judge);
   }
 
@@ -394,10 +416,12 @@ class PackedBoundWalk : public ClassSpecializationWalk {
     }
     const ClassDecl* prefix = Scopes().ClassNamed(e.lhs->text, scope);
     if (prefix == nullptr) return;
-    const Specialization kPrefix{
-        *prefix, ValuesWritten(*prefix, SpecializationArguments(*e.lhs)),
-        scope};
-    into.Add(ValueThrough(kPrefix, {param.where->cls, e.rhs->text}, judge));
+    Specialization specialized{
+        *prefix,
+        ValuesWritten(*prefix, SpecializationArguments(*e.lhs)),
+        scope,
+        {}};
+    into.Add(ValueThrough(specialized, {param.where->cls, e.rhs->text}, judge));
   }
 
   static bool IsSetBySpecialization(const ValueSymbol& constant) {
@@ -508,6 +532,8 @@ class PackedBoundWalk : public ClassSpecializationWalk {
   const NameScope* module_ = nullptr;
   ConstantDependences unknown_;
   ConstantDependences real_;
+  DefaultDependences unknown_defaults_;
+  DefaultDependences real_defaults_;
   ClassParameterFlow unknown_flow_;
   ClassParameterFlow real_flow_;
   std::vector<SpecializedValue> unknown_values_;

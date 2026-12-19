@@ -6,8 +6,11 @@
 #include <string_view>
 #include <vector>
 
+#include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
+#include "helpers_param_value.h"
 #include "helpers_reported_error.h"
+#include "helpers_rtlir_lookup.h"
 
 using namespace delta;
 
@@ -35,25 +38,53 @@ void ExpectEachMarkedBoundReported(const std::string& src) {
       << ErrorsOf(f.diag.Diagnostics());
 }
 
+constexpr std::string_view kTwice = "@ - @ + 1";
+
+std::string Naming(std::string_view step, std::string_view previous) {
+  std::string named;
+  for (char c : step) {
+    if (c == '@') {
+      named += previous;
+    } else {
+      named += c;
+    }
+  }
+  return named;
+}
+
 std::string Chain(std::string_view declare, std::string_view name,
                   std::string_view first, int length, std::string_view step) {
   std::string chain = std::format("  {} {}0 = {};\n", declare, name, first);
   for (int i = 1; i <= length; ++i) {
-    chain += std::format("  {} {}{} = ", declare, name, i);
-    for (char c : step) {
-      if (c == '@') {
-        chain += std::format("{}{}", name, i - 1);
-      } else {
-        chain += c;
-      }
-    }
-    chain += ";\n";
+    chain += std::format("  {} {}{} = {};\n", declare, name, i,
+                         Naming(step, std::format("{}{}", name, i - 1)));
   }
   return chain;
 }
 
+std::string ClassChain(std::string_view first) {
+  std::string chain =
+      std::format("class C0 #(parameter A = {});\nendclass\n", first);
+  for (int i = 1; i <= 40; ++i) {
+    chain +=
+        std::format("class C{} #(parameter A = {});\nendclass\n", i,
+                    Naming("2 * @ - @ + 1", std::format("C{}#()::A", i - 1)));
+  }
+  return chain;
+}
+
+std::string HeaderChain(std::string_view first) {
+  std::string chain =
+      std::format("class H #(parameter H0 = {}, parameter H1 = H0", first);
+  for (int i = 2; i <= 40; ++i) {
+    chain += std::format(",\n  parameter H{0} = H{1} - H{1} + H{2}", i, i - 1,
+                         i - 2);
+  }
+  chain += ");\nendclass\n";
+  return chain;
+}
+
 std::string ChainsInEveryScope(std::string_view first, bool marked) {
-  constexpr std::string_view kTwice = "@ - @ + 1";
   const std::string_view kUnpacked = marked ? " // unpacked x" : "";
   const std::string_view kPacked = marked ? " // packed x" : "";
   return std::format(
@@ -123,6 +154,75 @@ TEST(ConstantChainsInRanges, AnUnknownBitFortyLinksBackIsReported) {
                   Chain("parameter", "A", "1'bx", 40, "@ + 1"),
                   Chain("parameter", "C", "B1", 40, "@ + 1"),
                   Chain("parameter", "U", "1'bz", 40, "@ + 1")));
+}
+
+TEST(ConstantChainsInRanges,
+     AChainOfClassesReadingTheOneBeforeTwiceIsReported) {
+  ExpectEachMarkedBoundReported(ClassChain("1'bx") +
+                                "module m;\n"
+                                "  logic a [C40#()::A:0]; // unpacked x\n"
+                                "  logic [C40#()::A:0] b; // packed x\n"
+                                "endmodule\n");
+}
+
+TEST(ConstantChainsInRanges, AKnownChainOfClassesGivesItsValue) {
+  ElabFixture f;
+  RtlirDesign* design = Elaborate(ClassChain("1'b1") +
+                                      "module m;\n"
+                                      "  localparam int Z = C40#()::A;\n"
+                                      "  logic a [C40#()::A:0];\n"
+                                      "  logic [C40#()::A:0] b;\n"
+                                      "endmodule\n",
+                                  f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_EQ(f.diag.ErrorCount(), 0U) << ErrorsOf(f.diag.Diagnostics());
+  EXPECT_EQ(ParamValue(design, "Z"), 41);
+  const RtlirVariable* packed = FindVar(design, "m", "b");
+  ASSERT_NE(packed, nullptr);
+  EXPECT_EQ(packed->width, 42U);
+}
+
+TEST(ConstantChainsInRanges, AChainFromAModuleParameterFollowsItsOverride) {
+  for (const bool kHoldsX : {true, false}) {
+    ExpectEachMarkedBoundReported(
+        std::format("module m #(parameter P = 1'b1);\n"
+                    "  class K;\n{}  endclass\n"
+                    "  logic a [K::K40:0];{}\n"
+                    "  logic [K::K40:0] b;{}\n"
+                    "endmodule\n"
+                    "module top;\n"
+                    "  m #({}) u();\n"
+                    "endmodule\n",
+                    Chain("  localparam", "K", "P", 40, kTwice),
+                    kHoldsX ? " // unpacked x" : "",
+                    kHoldsX ? " // packed x" : "", kHoldsX ? "1'bx" : "1'b0"));
+  }
+}
+
+TEST(ConstantChainsInRanges, AChainFromAClassParameterFollowsItsArgument) {
+  for (const bool kHoldsX : {true, false}) {
+    ExpectEachMarkedBoundReported(
+        std::format("class G #(parameter P = 1'b1);\n{}"
+                    "  logic [L40:0] v;{}\n"
+                    "endclass\n"
+                    "module top;\n"
+                    "  G#({}) h;\n"
+                    "endmodule\n",
+                    Chain("localparam", "L", "P", 40, kTwice),
+                    kHoldsX ? " // packed x" : "", kHoldsX ? "1'bx" : "1'b0"));
+  }
+}
+
+TEST(ConstantChainsInRanges, AChainOfHeaderParametersFollowsItsArgument) {
+  ExpectEachMarkedBoundReported(HeaderChain("1'bx") +
+                                "module m;\n"
+                                "  logic a [H#()::H40:0]; // unpacked x\n"
+                                "  logic [H#()::H40:0] b; // packed x\n"
+                                "  logic c [H#(1'bz)::H40:0]; // unpacked x\n"
+                                "  logic [H#(1'bz)::H40:0] d; // packed x\n"
+                                "  logic e [H#(1'b1)::H40:0];\n"
+                                "  logic [H#(1'b1)::H40:0] g;\n"
+                                "endmodule\n");
 }
 
 TEST(ConstantChainsInRanges, AConstantsTypeIsTheOneItsOwnScopeNames) {
