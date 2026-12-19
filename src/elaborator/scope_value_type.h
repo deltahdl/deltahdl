@@ -54,6 +54,14 @@ DataType DeclaredValueType(const ModuleItem& item, const ValueShapeOf& shape_of,
 DataType ScopeValueType(const ModuleItem& item,
                         std::span<ModuleItem* const> items, Arena& arena);
 
+DataType TypeBehindScope(const DataType& type,
+                         std::span<ModuleItem* const> items,
+                         std::string_view scope, Arena& arena);
+
+DataType ValueTypeBehindScope(const ModuleItem& item,
+                              std::span<ModuleItem* const> items,
+                              std::string_view scope, Arena& arena);
+
 std::optional<ValueShape> EnumConstantShape(std::string_view name,
                                             std::span<ModuleItem* const> items);
 

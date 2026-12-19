@@ -19,7 +19,21 @@ void AdoptReferencedType(DataType& dt, const DataType& type) {
   dt.packed_dim_left = type.packed_dim_left;
   dt.packed_dim_right = type.packed_dim_right;
   dt.extra_packed_dims = type.extra_packed_dims;
+  dt.struct_members = type.struct_members;
+  dt.is_packed = type.is_packed;
+  dt.is_tagged = type.is_tagged;
+  dt.is_soft = type.is_soft;
+  dt.decl_loc = type.decl_loc;
   dt.type_ref_expr = nullptr;
+}
+
+void AdoptWholeType(DataType& dt, const DataType& type) {
+  const bool kIsConst = dt.is_const;
+  const Expr* written = dt.written_type_ref;
+  dt = type;
+  dt.is_const = kIsConst;
+  dt.written_type_ref = written;
+  dt.operand_dims_taken = false;
 }
 
 void TakeOperandDims(const std::vector<Expr*>& operand, DataType& type,
@@ -54,7 +68,7 @@ void ResolveTypeRefArguments(std::vector<DataType>& args,
     if (IsTypeRefArgument(arg)) {
       const Expr& ref = *arg.type_ref_expr;
       DataType referenced;
-      referenced.type_ref_expr = ref.lhs;
+      referenced.written_type_ref = referenced.type_ref_expr = ref.lhs;
       if (ref.type_value != nullptr) referenced = *ref.type_value;
       referenced.type_ref_use = TypeRefUse::kArgument;
       resolve(referenced);

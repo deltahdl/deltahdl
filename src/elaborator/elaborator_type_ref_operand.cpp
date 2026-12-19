@@ -205,23 +205,14 @@ std::optional<ClassSpecialization> ElaboratorOperationRules::ClassTypeOf(
   return std::nullopt;
 }
 
-static DataType InPackage(DataType type, const PackageDecl& pkg) {
-  if (type.kind != DataTypeKind::kNamed || !type.scope_name.empty())
-    return type;
-  const bool kDeclared =
-      std::ranges::any_of(pkg.items, [&](const ModuleItem* item) {
-        return (item->kind == ModuleItemKind::kTypedef &&
-                item->name == type.type_name) ||
-               (item->kind == ModuleItemKind::kClassDecl &&
-                item->class_decl->name == type.type_name);
-      });
-  if (kDeclared) type.scope_name = pkg.name;
-  return type;
+static DataType InPackage(const DataType& type, const PackageDecl& pkg,
+                          Arena& arena) {
+  return TypeBehindScope(type, pkg.items, pkg.name, arena);
 }
 
-static DeclaredValue ValueInPackage(DeclaredValue value,
-                                    const PackageDecl* pkg) {
-  if (pkg != nullptr) value.type = InPackage(std::move(value.type), *pkg);
+static DeclaredValue ValueInPackage(DeclaredValue value, const PackageDecl* pkg,
+                                    Arena& arena) {
+  if (pkg != nullptr) value.type = InPackage(value.type, *pkg, arena);
   return value;
 }
 
@@ -230,8 +221,7 @@ static std::optional<DeclaredValue> UnitScopeValue(
     std::string_view name, const OuterScope& outer) {
   std::optional<DeclaredValue> value =
       ScopeValue(items, pkg != nullptr ? pkg->name : "$unit", name, outer);
-  if (!value) return ImportedValue(items, name, outer);
-  return ValueInPackage(*std::move(value), pkg);
+  return value ? value : ImportedValue(items, name, outer);
 }
 
 static const ModuleItem* PackageTypedefNamed(const PackageDecl& pkg,
@@ -246,14 +236,15 @@ static const ModuleItem* PackageTypedefNamed(const PackageDecl& pkg,
 }
 
 static UnpackedArrayType InProcedurePackage(DataType written,
-                                            const PackageDecl* pkg) {
+                                            const PackageDecl* pkg,
+                                            Arena& arena) {
   if (pkg == nullptr) return UnpackedArrayType{std::move(written), {}};
   const ModuleItem* typedef_item = PackageTypedefNamed(*pkg, written);
   if (typedef_item != nullptr && !typedef_item->unpacked_dims.empty()) {
-    return UnpackedArrayType{InPackage(typedef_item->typedef_type, *pkg),
+    return UnpackedArrayType{InPackage(typedef_item->typedef_type, *pkg, arena),
                              typedef_item->unpacked_dims};
   }
-  return UnpackedArrayType{InPackage(std::move(written), *pkg), {}};
+  return UnpackedArrayType{InPackage(written, *pkg, arena), {}};
 }
 
 static const PackageDecl* PackageDeclaring(const ClassDecl* cls,
@@ -287,7 +278,7 @@ std::optional<UnpackedArrayType> ElaboratorOperationRules::MemberTypeOf(
     return std::nullopt;
   }
   if (const PackageDecl* pkg = PackageDeclaring(owned.owner, *unit_))
-    written.type = InPackage(written.type, *pkg);
+    written.type = InPackage(written.type, *pkg, arena_);
   ClassSpecialization owner = handle;
   while (owner.cls != owned.owner && owner.args != nullptr) {
     owner = {FindBaseClass(owner.cls, unit_),
@@ -349,7 +340,8 @@ std::optional<UnpackedArrayType> ElaboratorOperationRules::TypeRefOperandArray(
     return InProcedurePackage(std::move(*written),
                               mod == nullptr && type_ref_in_unit_procedure_
                                   ? type_ref_package_
-                                  : nullptr);
+                                  : nullptr,
+                              arena_);
   }
   if (std::optional<DataType> returned = CalledFunctionType(op->lhs))
     return UnpackedArrayType{std::move(*returned), {}};
@@ -504,7 +496,7 @@ std::optional<DataType> ElaboratorOperationRules::UnitCallType(
                              ? FunctionAmong(pkg->items, call->callee)
                              : nullptr;
   if (fn == nullptr) return CalledFunctionType(call);
-  return InPackage(fn->return_type, *pkg);
+  return InPackage(fn->return_type, *pkg, arena_);
 }
 
 static ScopeMap UnitProcedureConstants(const ScopeMap& all,
@@ -529,7 +521,8 @@ void ElaboratorOperationRules::InUnitExprTypeScope(
   scope.value_named =
       [&](std::string_view name) -> std::optional<DeclaredValue> {
     if (const BlockValue* local = InnermostBlockValue(name))
-      return ValueInPackage(UnderDims(*local->type, *local->dims, scope), pkg);
+      return ValueInPackage(UnderDims(*local->type, *local->dims, scope), pkg,
+                            arena_);
     return UnitScopeValue(kItems, pkg, name, kOuter);
   };
   scope.scoped_value =

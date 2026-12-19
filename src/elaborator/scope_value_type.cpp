@@ -20,6 +20,7 @@
 #include "elaborator/type_eval.h"
 #include "elaborator/unit_scope_order.h"
 #include "elaborator/unpacked_array_type.h"
+#include "parser/ast_class.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -153,6 +154,26 @@ DataType ScopeValueType(const ModuleItem& item,
       arena);
 }
 
+DataType TypeBehindScope(const DataType& type,
+                         std::span<ModuleItem* const> items,
+                         std::string_view scope, Arena& arena) {
+  TypedefScopes declared;
+  for (const ModuleItem* item : items) {
+    if (item->kind == ModuleItemKind::kTypedef)
+      declared[item->name] = scope;
+    else if (item->kind == ModuleItemKind::kClassDecl)
+      declared[item->class_decl->name] = scope;
+  }
+  return InTypedefScopes(type, declared, arena);
+}
+
+DataType ValueTypeBehindScope(const ModuleItem& item,
+                              std::span<ModuleItem* const> items,
+                              std::string_view scope, Arena& arena) {
+  return TypeBehindScope(ScopeValueType(item, items, arena), items, scope,
+                         arena);
+}
+
 using EnumDeclaringVisitor = std::function<void(
     const ModuleItem& item, std::string_view path, const DataType& type)>;
 
@@ -223,7 +244,7 @@ std::optional<DataType> OuterValueType(std::string_view name,
   for (const PackageDecl* pkg : scope.unit->packages) {
     if (!ImportsFrom(*scope.mod, pkg->name, name)) continue;
     if (const ModuleItem* item = ItemNamed(pkg->items, name))
-      return ScopeValueType(*item, pkg->items, scope.arena);
+      return ValueTypeBehindScope(*item, pkg->items, pkg->name, scope.arena);
     if (std::optional<DataType> constant =
             ScopeEnumConstantType(name, pkg->name, pkg->items))
       return constant;
@@ -232,7 +253,7 @@ std::optional<DataType> OuterValueType(std::string_view name,
       UnitItemsBefore(scope.unit, scope.reference);
   const ModuleItem* item = ItemNamed(kItems, name);
   if (item == nullptr) return std::nullopt;
-  return ScopeValueType(*item, kItems, scope.arena);
+  return ValueTypeBehindScope(*item, kItems, "$unit", scope.arena);
 }
 
 const PackageDecl* PackageNamed(const CompilationUnit& unit,
@@ -241,16 +262,6 @@ const PackageDecl* PackageNamed(const CompilationUnit& unit,
     return p != nullptr && p->name == name;
   });
   return it != unit.packages.end() ? *it : nullptr;
-}
-
-static DataType BehindScope(DataType type, std::span<ModuleItem* const> items,
-                            std::string_view scope) {
-  if (type.kind != DataTypeKind::kNamed || !type.scope_name.empty())
-    return type;
-  const ModuleItem* item = ItemNamed(items, type.type_name);
-  if (item != nullptr && item->kind == ModuleItemKind::kTypedef)
-    type.scope_name = scope;
-  return type;
 }
 
 static bool DeclaresValue(const ModuleItem& item) {
@@ -272,9 +283,8 @@ std::optional<DeclaredValue> ScopeValue(std::span<ModuleItem* const> items,
     return DeclaredValue{std::move(*constant)};
   }
   if (!DeclaresValue(*item)) return std::nullopt;
-  DeclaredValue value{
-      BehindScope(ScopeValueType(*item, items, outer.arena), items, scope),
-      static_cast<uint32_t>(item->unpacked_dims.size())};
+  DeclaredValue value{ValueTypeBehindScope(*item, items, scope, outer.arena),
+                      static_cast<uint32_t>(item->unpacked_dims.size())};
   value.dims = item->unpacked_dims;
   if (!value.dims.empty())
     value.outermost = UnpackedDimKind(value.dims.front(), outer.tables);

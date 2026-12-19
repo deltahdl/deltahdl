@@ -70,13 +70,11 @@ void AdoptExpressionType(DataType& dt, const std::optional<DataType>& type,
     AdoptLogicVector(dt, {}, arena);
     return;
   }
-  if (type->struct_members.empty() && type->enum_members.empty()) {
+  if (type->enum_members.empty()) {
     AdoptReferencedType(dt, *type);
     return;
   }
-  bool is_const = dt.is_const;
-  dt = *type;
-  dt.is_const = is_const;
+  AdoptWholeType(dt, *type);
   dt.type_ref_expr = nullptr;
 }
 
@@ -233,9 +231,10 @@ static bool ResolveScopedTypeRef(DataType& dt, const Expr* ref,
   const PackageDecl* pkg = PackageOfScopedName(*ref, scope.unit);
   if (pkg == nullptr) return false;
   const ModuleItem& item = *ItemNamed(pkg->items, ref->rhs->text);
-  AdoptReferencedType(dt, DeclaresAType(item)
-                              ? PackageTypeNamedBy(*ref, *pkg, item, scope)
-                              : ScopeValueType(item, pkg->items, scope.arena));
+  AdoptReferencedType(
+      dt, DeclaresAType(item)
+              ? PackageTypeNamedBy(*ref, *pkg, item, scope)
+              : ValueTypeBehindScope(item, pkg->items, pkg->name, scope.arena));
   return true;
 }
 

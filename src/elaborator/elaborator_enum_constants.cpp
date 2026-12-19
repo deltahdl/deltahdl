@@ -66,9 +66,15 @@ struct EnumMemberFolder {
   }
 };
 
+bool TakesTheTypeOfAnExpression(const DataType& type) {
+  return type.written_type_ref != nullptr &&
+         type.written_type_ref->type_value == nullptr;
+}
+
 void VisitEnumTypes(const DataType& type, const std::string& path,
                     const EnumTypeVisitor& fn) {
   if (type.kind == DataTypeKind::kEnum) fn(path, type);
+  if (TakesTheTypeOfAnExpression(type)) return;
   for (const auto& sm : type.struct_members) {
     if (sm.nested_type == nullptr) continue;
     std::string member_path =

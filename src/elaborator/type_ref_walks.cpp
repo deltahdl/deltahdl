@@ -65,7 +65,7 @@ void ResolveLocalTypeRef(DataType& dt, std::vector<Expr*>& unpacked_dims,
   const std::vector<Expr*> kTaken = local == locals.rend()
                                         ? resolve_outer(dt, loc, locals)
                                         : *local->unpacked_dims;
-  if (local != locals.rend()) dt = *local->type;
+  if (local != locals.rend()) AdoptWholeType(dt, *local->type);
   TakeOperandDims(kTaken, dt, unpacked_dims);
 }
 
