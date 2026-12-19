@@ -32,8 +32,8 @@ def test_the_judge_holds_a_definition_job_by_each_finding_its_log_reads(
 ) -> None:
     watch = swept(DEFINITIONS, [f"  Dead: {DEAD_ALIAS}", f"  Dead: {DEAD_MEMBER}"])
     assert [(failure.name, failure.excused) for failure in watch.ended.failures] == [
-        ("p_t", True),
-        ("S::m", True),
+        ("p_t", False),
+        ("S::m", False),
     ]
 
 

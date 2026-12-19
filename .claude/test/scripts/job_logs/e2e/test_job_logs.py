@@ -19,4 +19,4 @@ def test_each_finding_of_the_definition_job_is_named_as_stopping_the_next_push(
     ]}
     github([[ci_run(conclusion="failure")]], {7: [job(DEFINITIONS, "failure", 3)]}, logs)
     result = start("judge_run.py", pushed)
-    assert (result.code, result.out[-3:-1]) == (0, ["  S::m", "  p_t"])
+    assert (result.code, result.out[-2:]) == (1, ["  S::m", "  p_t"])
