@@ -707,6 +707,40 @@ TEST(ConstantFunctionCallElaboration, AUnitFunctionCallingItselfFolds) {
       {{"P", 120}});
 }
 
+TEST(ConstantFunctionCallElaboration, AUnitConstantCallsTheUnitsFunction) {
+  ExpectFolded(
+      "function automatic int f(int x); return x * 2 + 1; endfunction\n"
+      "localparam int A0 = 5;\n"
+      "localparam int A1 = f(A0);\n"
+      "localparam int A2 = f(A1);\n"
+      "class N;\n"
+      "  localparam int L = f(4);\n"
+      "endclass\n"
+      "class F #(parameter int B = 6, parameter int A = f(B));\n"
+      "  localparam int L = f(9);\n"
+      "endclass\n"
+      "module m;\n"
+      "  function automatic int f(int x); return x - 1; endfunction\n"
+      "  logic [A1:0] v;\n"
+      "  localparam int R1 = A1;\n"
+      "  localparam int R2 = A2;\n"
+      "  localparam int R3 = N::L;\n"
+      "  localparam int R4 = F#()::A;\n"
+      "  localparam int R5 = F#()::L;\n"
+      "  localparam int R6 = F#(2)::A;\n"
+      "  localparam int R7 = $bits(v);\n"
+      "  localparam int R8 = f(A0);\n"
+      "endmodule\n",
+      {{"R1", 11},
+       {"R2", 23},
+       {"R3", 9},
+       {"R4", 13},
+       {"R5", 19},
+       {"R6", 5},
+       {"R7", 12},
+       {"R8", 4}});
+}
+
 TEST(ConstantFunctionCallElaboration,
      AUnitScopedCallNeverReachesTheModulesFunction) {
   const std::string kSrc =

@@ -713,6 +713,7 @@ void Elaborator::RegisterUnitScopeNames() {
   cu_scope.values = cu_param_scope_;
   const auto kUnitClasses = ClassesByName(unit_->classes);
   const ParamClassRegistryGuard kUnitClassGuard(&kUnitClasses);
+  const ConstFuncUnitGuard kUnitFunctionGuard(unit_);
   for (auto* item : unit_->cu_items) {
     if (item->kind == ModuleItemKind::kImportDecl)
       RecordUnitParamImport({}, item->import_item);
