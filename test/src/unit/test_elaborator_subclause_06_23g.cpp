@@ -228,25 +228,25 @@ TEST(ScopeTypeReferenceElaborator, BoundsReadTheConstantsOfTheOperandsScope) {
 TEST(ScopeTypeReferenceElaborator,
      UnpackedDimensionsReadTheNamesOfTheOperandsScope) {
   for (const ScopeReader& reader : kReadersOfAScope) {
-    const auto reference = [&](std::string_view operand, ElabFixture& f) {
+    const auto kReference = [&](std::string_view operand, ElabFixture& f) {
       return ReferencingVariable(ReadFromAModule(reader, operand), f);
     };
     SCOPED_TRACE(ReadFromAModule(reader, "@u"));
     ElabFixture fixed;
-    const RtlirVariable* u = reference("@u", fixed);
+    const RtlirVariable* u = kReference("@u", fixed);
     ASSERT_NE(u, nullptr);
     EXPECT_EQ(u->unpacked_size, 5U);
     ElabFixture queued;
-    const RtlirVariable* q = reference("@q", queued);
+    const RtlirVariable* q = kReference("@q", queued);
     ASSERT_NE(q, nullptr);
     EXPECT_EQ(q->unpacked_size, 3U);
     ElabFixture indexed;
-    const RtlirVariable* h = reference("@h", indexed);
+    const RtlirVariable* h = kReference("@h", indexed);
     ASSERT_NE(h, nullptr);
     EXPECT_TRUE(h->is_assoc);
     EXPECT_EQ(h->assoc_index_width, 8U);
     ElabFixture sized;
-    const RtlirVariable* y = reference("@y", sized);
+    const RtlirVariable* y = kReference("@y", sized);
     ASSERT_NE(y, nullptr);
     EXPECT_TRUE(y->is_dynamic);
   }

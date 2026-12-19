@@ -506,14 +506,14 @@ TEST(PackageImport, APackagesTypesReadTheConstantsThePackageImports) {
       RtlirDesign* design = ElaborateSrc(kSource, f, "m");
       ASSERT_NE(design, nullptr);
       EXPECT_FALSE(f.has_errors);
-      const auto width_of = [&](std::string_view name) {
+      const auto kWidthOf = [&](std::string_view name) {
         const RtlirVariable* var = FindVar(design, "m", name);
         return var == nullptr ? 0U : var->width;
       };
-      EXPECT_EQ(width_of("v"), 5U);
-      EXPECT_EQ(width_of("s"), 6U);
-      EXPECT_EQ(width_of("n"), 5U);
-      EXPECT_EQ(width_of("u"), 5U);
+      EXPECT_EQ(kWidthOf("v"), 5U);
+      EXPECT_EQ(kWidthOf("s"), 6U);
+      EXPECT_EQ(kWidthOf("n"), 5U);
+      EXPECT_EQ(kWidthOf("u"), 5U);
       const RtlirVariable* array = FindVar(design, "m", "a");
       ASSERT_NE(array, nullptr);
       EXPECT_EQ(array->unpacked_size, 5U);
