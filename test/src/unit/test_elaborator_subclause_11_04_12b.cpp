@@ -343,4 +343,25 @@ TEST(ConcatenationElaboration, UnsizedConstantReportedInConstraints) {
       "endmodule\n");
 }
 
+TEST(ConcatenationElaboration, UnsizedConstantReportedInBlockDeclarations) {
+  ExpectReportedOnlyOnMarkedLines(
+      "module m;\n"
+      "  logic [12:0] a;\n",
+      {{"  initial begin", false},
+       {"    let f = {4'h1, 9};", true},
+       {"    let f2(v = {4'h1, 9}) = a == v;", true},
+       {"    let g = {4'h1, 9'd9};", false},
+       {"    localparam logic [12:0] P = {4'h1, 9};", true},
+       {"    a = P;", false},
+       {"  end", false},
+       {"  function automatic logic [12:0] h();", false},
+       {"    let k = {4'h1, 9};", true},
+       {"    return 13'd0;", false},
+       {"  endfunction", false},
+       {"  initial fork", false},
+       {"    let j = {4'h1, 9};", true},
+       {"  join", false}},
+      "endmodule\n");
+}
+
 }  // namespace

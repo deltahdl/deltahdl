@@ -65,6 +65,8 @@ void ElaboratorOperationRules::WalkStmtsForUnsizedInConcat(const Stmt* s) {
                                                          : s->assert_expr);
   ReportUnsizedConcatItems(s->unsized_concat_items);
   WalkOtherStmtExprsForUnsizedInConcat(s);
+  if (s->kind == StmtKind::kBlockItemDecl)
+    WalkItemForUnsizedInConcat(s->decl_item);
   size_t mark = block_decls_.size();
   ForEachChildStmt(
       s, [this](Stmt* const& sub) { WalkStmtsForUnsizedInConcat(sub); });
