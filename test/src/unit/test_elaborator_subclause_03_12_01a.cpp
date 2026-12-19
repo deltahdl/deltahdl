@@ -263,8 +263,8 @@ struct NamesakeImport {
 constexpr NamesakeImport kNamesakeImports[] = {
     {.header = "", .body = "  import q::*;\n"},
     {.header = "", .body = "  import q::K;\n"},
-    {.header = " import q::*;", .body = ""},
-    {.header = " import q::K;", .body = ""},
+    {.header = " import q::*; ()", .body = ""},
+    {.header = " import q::K; ()", .body = ""},
 };
 
 TEST(CompilationUnitElaboration,
