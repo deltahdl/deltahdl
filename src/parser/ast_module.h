@@ -288,6 +288,7 @@ struct ModuleItem {
   DataType data_type;
   std::string_view name;
   Expr* init_expr = nullptr;
+  Expr* pathpulse_error = nullptr;
   std::vector<Expr*> unpacked_dims;
 
   Expr* assign_lhs = nullptr;

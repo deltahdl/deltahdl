@@ -251,4 +251,43 @@ TEST(ConcatenationElaboration, UnsizedConstantReportedInTransitionsAndCrosses) {
       "endmodule\n");
 }
 
+TEST(ConcatenationElaboration, UnsizedConstantReportedInSpecifyBlocks) {
+  ExpectReportedOnlyOnMarkedLines(
+      "module s(input a, input c, input [1:0] b, input clk, input d,\n"
+      "         output q, output w, output [1:0] r);\n"
+      "  reg n;\n",
+      {{"  specparam PATHPULSE$ = (1, {4'h0, 2});", true},
+       {"  specparam m1 = {4'h1, 9};", true},
+       {"  specify", false},
+       {"    pulsestyle_onevent r[{1'b0, 0}];", true},
+       {"    pulsestyle_ondetect r[{1'b0, 1'b1}];", false},
+       {"    specparam s1 = {4'h1, 9};", true},
+       {"    specparam s2 = {4'h1, 9'd9};", false},
+       {"    specparam [{4'h0, 7}:0] s3 = 1;", true},
+       {"    specparam [7:{4'h0, 0}] s4 = 1;", true},
+       {"    specparam PATHPULSE$a$q = ({4'h0, 1}, 2);", true},
+       {"    specparam PATHPULSE$c$q = (1, {4'h0, 2});", true},
+       {"    (a => q) = {4'h0, 1};", true},
+       {"    (a => w) = {4'h0, 4'd1};", false},
+       {"    (b[{1'b0, 0}] => q) = 1;", true},
+       {"    (a => r[{1'b0, 0}]) = 1;", true},
+       {"    if ({a, 1}) (c => q) = 1;", true},
+       {"    if ({a, 1'b1}) (c => w) = 1;", false},
+       {"    (posedge clk => (q : {a, 1})) = 1;", true},
+       {"    $setup(d, posedge clk, {4'h0, 1});", true},
+       {"    $setup(d, posedge clk, {4'h0, 4'd1});", false},
+       {"    $hold(posedge clk &&& {a, 1}, d, 1);", true},
+       {"    $hold(posedge clk, d &&& {a, 1}, 1);", true},
+       {"    $hold(posedge b[{1'b0, 0}], d, 1);", true},
+       {"    $hold(posedge clk, b[{1'b0, 0}], 1);", true},
+       {"    $setuphold(posedge clk, d, 1, 1, n, {a, 1});", true},
+       {"    $setuphold(posedge clk, d, 1, 1, n, , {a, 1});", true},
+       {"    $setuphold(posedge clk, d, 1, 1, n, , , dclk[{1'b0, 0}]);", true},
+       {"    $setuphold(posedge clk, d, 1, 1, n, , , , dd[{1'b0, 0}]);", true},
+       {"    $timeskew(posedge clk, negedge d, 1, n, {1'b0, 0});", true},
+       {"    $timeskew(posedge clk, negedge d, 1, n, , {1'b0, 0});", true},
+       {"  endspecify", false}},
+      "endmodule\n");
+}
+
 }  // namespace

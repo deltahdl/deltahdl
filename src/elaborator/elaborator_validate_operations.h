@@ -37,6 +37,8 @@ struct CoverPointDecl;
 struct CovergroupDecl;
 struct CovergroupValueRange;
 struct SelectExpression;
+struct SpecifyItem;
+struct SpecifyTerminal;
 struct PatternBodyPlace;
 struct PatternBodyRules;
 class Arena;
@@ -264,6 +266,9 @@ class ElaboratorOperationRules : public ElaboratorData {
   void WalkClockingForUnsizedInConcat(const ModuleItem* item);
   void WalkEventsForUnsizedInConcat(const std::vector<EventExpr>& events);
   void WalkCovergroupForUnsizedInConcat(const CovergroupDecl* group);
+  void WalkSpecifyForUnsizedInConcat(const ModuleItem* item);
+  void WalkSpecifyItemForUnsizedInConcat(const SpecifyItem& item);
+  void WalkTerminalForUnsizedInConcat(const SpecifyTerminal& terminal);
   void WalkCoverPointForUnsizedInConcat(const CoverPointDecl& point);
   void WalkCoverCrossForUnsizedInConcat(const CoverCrossDecl& cross);
   void WalkSelectForUnsizedInConcat(const SelectExpression* select);

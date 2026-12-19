@@ -14,6 +14,7 @@
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
+#include "parser/ast_specify.h"
 #include "parser/ast_stmt.h"
 #include "parser/ast_type.h"
 
@@ -135,6 +136,7 @@ void ElaboratorOperationRules::WalkItemForUnsizedInConcat(
   WalkDelaysAndTerminalsForUnsizedInConcat(item);
   WalkAssertionForUnsizedInConcat(item);
   WalkCovergroupForUnsizedInConcat(item->covergroup);
+  WalkSpecifyForUnsizedInConcat(item);
   const ClassDecl* outer = concat_class_;
   if (const ClassDecl* owner = MethodOwnerOf(*item)) concat_class_ = owner;
   WalkSubroutineForUnsizedInConcat(item);
@@ -317,6 +319,44 @@ void ElaboratorOperationRules::WalkRangesForUnsizedInConcat(
     WalkExprForUnsizedInConcat(range.lo);
     WalkExprForUnsizedInConcat(range.hi);
   }
+}
+
+void ElaboratorOperationRules::WalkSpecifyForUnsizedInConcat(
+    const ModuleItem* item) {
+  WalkExprForUnsizedInConcat(item->pathpulse_error);
+  for (const SpecifyItem* specify : item->specify_items)
+    WalkSpecifyItemForUnsizedInConcat(*specify);
+}
+
+void ElaboratorOperationRules::WalkSpecifyItemForUnsizedInConcat(
+    const SpecifyItem& item) {
+  const SpecifyPathDecl& path = item.path;
+  const TimingCheckDecl& check = item.timing_check;
+  const std::array<const std::vector<SpecifyTerminal>*, 3> kTerminalLists = {
+      &path.src_ports, &path.dst_ports, &item.path_outputs};
+  for (const std::vector<SpecifyTerminal>* terminals : kTerminalLists) {
+    for (const SpecifyTerminal& terminal : *terminals)
+      WalkTerminalForUnsizedInConcat(terminal);
+  }
+  WalkTerminalForUnsizedInConcat(check.ref_terminal);
+  WalkTerminalForUnsizedInConcat(check.data_terminal);
+  const std::array<const Expr*, 14> kExprs = {
+      path.condition,         path.data_source,
+      check.ref_condition,    check.data_condition,
+      check.timestamp_cond,   check.timecheck_cond,
+      check.delayed_ref_expr, check.delayed_data_expr,
+      check.event_based_flag, check.remain_active_flag,
+      item.param_packed_left, item.param_packed_right,
+      item.param_value,       item.pathpulse_error};
+  for (const Expr* expr : kExprs) WalkExprForUnsizedInConcat(expr);
+  for (const Expr* delay : path.delays) WalkExprForUnsizedInConcat(delay);
+  for (const Expr* limit : check.limits) WalkExprForUnsizedInConcat(limit);
+}
+
+void ElaboratorOperationRules::WalkTerminalForUnsizedInConcat(
+    const SpecifyTerminal& terminal) {
+  WalkExprForUnsizedInConcat(terminal.range_left);
+  WalkExprForUnsizedInConcat(terminal.range_right);
 }
 
 void ElaboratorOperationRules::WalkGenerateBodyForUnsizedInConcat(

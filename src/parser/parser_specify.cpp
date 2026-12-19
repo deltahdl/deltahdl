@@ -72,9 +72,8 @@ void Parser::ParseSpecparamDecl(std::vector<ModuleItem*>& items) {
     item->data_type.packed_dim_right = packed_right;
     item->name = Expect(TokenKind::kIdentifier, Subclause("6.20.5")).text;
     Expect(TokenKind::kEq, Subclause("6.20.5"));
-    Expr* error_limit = nullptr;
     item->init_expr = item->name.starts_with("PATHPULSE$")
-                          ? ParsePathpulseLimits(error_limit)
+                          ? ParsePathpulseLimits(item->pathpulse_error)
                           : ParseMinTypMaxExpr();
     items.push_back(item);
   };
