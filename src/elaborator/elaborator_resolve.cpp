@@ -711,6 +711,8 @@ void Elaborator::RegisterUnitScopeNames() {
   FoldPackageTypedefs(*unit_, cu_param_scope_, typedefs_, td_array_dims_,
                       arena_);
   cu_scope.values = cu_param_scope_;
+  const auto kUnitClasses = ClassesByName(unit_->classes);
+  const ParamClassRegistryGuard kUnitClassGuard(&kUnitClasses);
   for (auto* item : unit_->cu_items) {
     if (item->kind == ModuleItemKind::kImportDecl)
       RecordUnitParamImport({}, item->import_item);

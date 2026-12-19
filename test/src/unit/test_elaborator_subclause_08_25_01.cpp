@@ -631,6 +631,37 @@ TEST(ParameterizedScopeResolutionElaboration,
 }
 
 TEST(ParameterizedScopeResolutionElaboration,
+     AUnitConstantReadsTheSpecializationItNames) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "class C #(parameter P = 3);\n"
+      "  localparam L = P + 1;\n"
+      "endclass\n"
+      "parameter Q = C#(2)::P;\n"
+      "localparam int QL = C#(2)::L;\n"
+      "typedef logic [C#(5)::P:0] t;\n"
+      "class R #(parameter X = C#(2)::P);\n"
+      "  localparam Y = C#(7)::L;\n"
+      "endclass\n"
+      "module m;\n"
+      "  localparam int N1 = Q;\n"
+      "  localparam int N2 = QL;\n"
+      "  localparam int N3 = R#()::X;\n"
+      "  localparam int N4 = R#()::Y;\n"
+      "  localparam int N5 = $bits(t);\n"
+      "  localparam int N6 = C#()::P;\n"
+      "endmodule\n",
+      f, "m");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
+  for (const auto& [kName, kValue] :
+       std::initializer_list<std::pair<std::string_view, int64_t>>{
+           {"N1", 2}, {"N2", 3}, {"N3", 2}, {"N4", 8}, {"N5", 6}, {"N6", 3}}) {
+    EXPECT_EQ(ParamValue(design, kName), kValue) << kName;
+  }
+}
+
+TEST(ParameterizedScopeResolutionElaboration,
      LocalParameterThroughAHandleIsReadButIsNoConstant) {
   ElabFixture f;
   ElaborateSrc(
