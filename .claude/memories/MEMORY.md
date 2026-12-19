@@ -14,7 +14,7 @@ session and the files are recalled by relevance.
 ## Commits and pushes
 
 - [Pushing to main](pushing-to-main.md) — commit straight to `main` and push a finished change without asking; never push any other branch, not even a backup.
-- [Work is pushed after each verdict](work-is-pushed-after-each-verdict.md) — once the last push's run is judged, every commit since goes to main; a push need not close an issue or carry a group, but it waits for the verdict, and every failure the verdict lists as stopping a push is fixed in the next one first: all but the integration and e2e gates' errors, older unit gaps and what an open 'needs decision' issue names.
+- [Work is pushed after each verdict](work-is-pushed-after-each-verdict.md) — once the last push's run is judged, every commit since goes to main; a push need not close an issue or carry a group, but it waits for the verdict, and after a red one it fixes and names at least one failure listed as stopping a push; one is enough, and the rest stay listed without holding it.
 - [Closing an issue once its run is clean](closing-an-issue-once-its-run-is-clean.md) — close and tick by hand as soon as CI shows its own problem solved and its tests run undisabled; a red run keeps it open, a dead-code job's failure included, except failures of the three tier coverage gates (and tests skipped behind only them), and another problem's work never does.
 - [Started work goes out before new work](started-work-goes-out-before-new-work.md) — after a verdict, CI tasks come first, then every fix already written, then every task already begun, findings included, oldest first, before an untouched issue.
 
@@ -37,11 +37,11 @@ session and the files are recalled by relevance.
 ## Tests
 
 - [Every LRM rule has been swept for tests](every-lrm-rule-has-been-swept.md) — each case of IEEE 1800-2023 already has a test, plain if it passes and `DISABLED_` if not; start from those.
-- [A rule conforms only when tests show it](a-rule-conforms-only-when-tests-show-it.md) — only a test asserting the standard's outcome shows a case conforms; an untested case gets its test, and any fix it needs, in the push that found it.
+- [A rule conforms only when tests show it](a-rule-conforms-only-when-tests-show-it.md) — only a test asserting the standard's outcome shows a case conforms; an untested case is filed and gets its test, and any fix it needs, in the push that found it.
 - [Searching for a test before adding one](searching-for-a-test-before-adding-one.md) — search all of `test/`, open what is found and trace its code; add only what it would not catch.
 - [A deleted test leaves its cases shown](a-deleted-test-leaves-its-cases-shown.md) — establish what it asserts, what the standard requires and what still shows each correct case; the commit says so.
 - [The standard test pyramid defines the tiers](the-standard-test-pyramid-defines-the-tiers.md) — unit, integration and end-to-end mean what the published pyramid says; another repository's notes are never the reference.
-- [lrm-tests issues are tests only](lrm-tests-issues-are-tests-only.md) — an `lrm-tests` issue lands its tests alone, failing ones an open issue lists under `DISABLED_`, and src/ changed only to fix a finding no open issue lists; every other issue lands fix and tests together.
+- [lrm-tests issues are tests only](lrm-tests-issues-are-tests-only.md) — an `lrm-tests` issue lands its tests alone, failing ones an open issue lists under `DISABLED_`, and src/ changed only to fix a finding no open issue listed before; every other issue lands fix and tests together.
 - [Fixing a problem in full](fixing-a-problem-in-full.md) — list every case of the rule, each way its construct and type are written included, then test and fix in one push every case the issue in hand lists and every one no passing test shows and no open issue lists.
 - [Inputs that discriminate](discriminating-test-inputs.md) — choose values where incorrect code gives a different answer from correct code.
 - [Naming the report in a rejection test](naming-the-report-in-a-rejection-test.md) — use `ReportedError` with message, line and exact `Subclause("…")`.
@@ -89,7 +89,7 @@ session and the files are recalled by relevance.
 
 ## Issues
 
-- [A finding goes in the first push that can take it](a-finding-goes-in-the-first-push-that-can-take-it.md) — a problem found before the push goes out is fixed and tested in it, whatever code it touches, with no issue; one found after a push has gone out is filed at once and fixed first in the very next push; one that needs a person's decision is filed whenever found, labelled 'needs decision' with every other label it needs.
+- [A finding goes in the first push that can take it](a-finding-goes-in-the-first-push-that-can-take-it.md) — every problem met that no open issue lists is filed as an issue at once, whenever found and a verdict's failures included, then fixed and tested in the first push that can take it, whatever code it touches, with `Refs #N`; one that needs a person's decision is labelled 'needs decision' with every other label it needs, and left.
 - [Searching for an existing report before adding one](searching-for-an-existing-report-before-adding-one.md) — grep all of src/ and test/ for the rule's own words before concluding "not reported".
 - [One indivisible problem per issue](one-indivisible-problem-per-issue.md) — one thing deltahdl gets wrong or leaves untested that one fix corrects, every case listed; a rule can hold several; fix both of two in one push, splitting off only what needs a decision; merge repeats.
 - [Issues carry a standard label and a clause label](issues-carry-a-standard-and-a-clause-label.md) — a standard's issue carries its standard's label and its `§N` or `Annex X`, as does a defect whose fix rewrites a rule's tests; a coverage or harness issue neither; an issue about `.claude/memories/` alone carries `memories`, one about `.claude/hooks/` or `.claude/scripts/` carries `hooks`, plus `needs decision` when its fix loosens a guard.

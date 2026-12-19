@@ -13,7 +13,7 @@ SHA = "a" * 40
 @pytest.fixture(name="work")
 def fixture_work(repository: Path, git: Callable[..., str]) -> Path:
     (repository / "src/spare.cpp").write_text("static int Spare() { return 2; }\n")
-    git(repository, "commit", "--quiet", "--all", "--message", "Mend Suite.First")
+    git(repository, "commit", "--quiet", "--all", "--message", "Change it")
     git(repository, "branch", "other")
     return repository
 
@@ -98,29 +98,38 @@ def test_a_record_is_the_same_one_in_every_worktree(
     assert places == [(work / ".git/judge_run.json").resolve()] * 2
 
 
-@pytest.mark.parametrize(
-    ("message", "left"),
-    [
-        ("", ["Suite.Second"]),
-        ("Mend Suite.Second", []),
-        ("Asked for by the user", ["Suite.Second"]),
-    ],
-)
-def test_the_failures_no_commit_names_are_listed(red: Path, message: str, left: list[str]) -> None:
+@pytest.mark.parametrize("message", ["", "Asked for by the user"])
+def test_a_push_that_names_no_failure_is_told_every_one(red: Path, message: str) -> None:
     said = "\n".join(red_runs.problems(red, [" origin main"], message))
     assert [line for line in said.splitlines() if line.startswith("  ")] == [
-        f"  {name}: the test failed in a-job (charged to {SHA})" for name in left
+        f"  {name}: the test failed in a-job (charged to {SHA})"
+        for name in ("Suite.First", "Suite.Second")
     ]
+
+
+@pytest.mark.parametrize("name", ["Suite.First", "Suite.Second"])
+def test_one_failure_named_by_the_commit_being_made_lets_its_push_through(
+    red: Path, name: str
+) -> None:
+    assert not red_runs.problems(red, [" origin main"], f"Mend {name}")
+
+
+def test_one_failure_named_by_an_earlier_commit_of_the_push_lets_it_through(
+    red: Path, git: Callable[..., str]
+) -> None:
+    git(red, "commit", "--quiet", "--allow-empty", "--message", "Mend Suite.Second")
+    git(red, "commit", "--quiet", "--allow-empty", "--message", "Change it")
+    assert not red_runs.problems(red, [""], "")
 
 
 def test_a_commit_already_on_main_names_nothing_for_a_push(
     red: Path, git: Callable[..., str]
 ) -> None:
+    git(red, "commit", "--quiet", "--allow-empty", "--message", "Mend Suite.First")
     git(red, "push", "--quiet", "origin", "main")
     (red / "src/main.cpp").write_text("int main() { return 1; }\n")
     git(red, "commit", "--quiet", "--all", "--message", "Change it")
-    said = red_runs.problems(red, [""], "Mend Suite.Second")
-    assert "  Suite.First: " in said[0]
+    assert "  Suite.First: " in red_runs.problems(red, [""], "")[0]
 
 
 @pytest.mark.parametrize(

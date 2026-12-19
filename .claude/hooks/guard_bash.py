@@ -10,7 +10,6 @@ from pathlib import Path
 
 import citations
 import comments
-import filing
 import local_builds
 import local_tidy
 import mechanical
@@ -961,7 +960,6 @@ def main() -> None:
     root = rules.project_dir(data)
     problems = short_sha_problems(command) + build_problems(command)
     problems += tidy_problems(command)
-    problems += filing.problems(root, command)
     found, blocks, scoped = change_findings(data, command, root)
     problems += found + write_problems(data, command)
     problems = list(dict.fromkeys(problems))

@@ -31,23 +31,22 @@ GROUPING = (
     " fix goes through code already in hand or shares its source or test files, since one local"
     " build covers them, then the rest in list order. No subclause or clause label bounds this, so"
     " where the list shows one clause at a time, trace on into the clauses it will show next,"
-    " leaving out a clause with an open Reconcile issue. A finding is fixed as soon as it is made,"
-    " whatever code its fix goes through, with no issue filed; one made after a push has gone out"
-    " and before its run is judged is filed at once, and its issue goes first in what is worked"
-    " next. One that needs a person's decision is filed whenever it is made, labelled 'needs"
-    " decision' with every other label it needs, and is not worked."
+    " leaving out a clause with an open Reconcile issue. A finding no open issue lists is filed as"
+    " an issue as soon as it is made, and its issue goes first in what is worked next, whatever"
+    " code its fix goes through. One that needs a person's decision is labelled 'needs decision'"
+    " with every other label it needs, and is not worked."
 )
 PUSHING = (
-    "Push often: each issue's work goes in commits of its own naming it with Refs #N and each"
-    " finding's in commits of its own naming no issue, and as soon as the last push's run is"
-    " judged by .claude/scripts/judge_run.py, every commit made since is pushed. A push need not"
-    " finish an issue. When the verdict is red, the next push"
-    " fixes every failure it lists before any other work goes out, naming each as the verdict"
-    " writes it. Close each finished issue once a clean run shows it."
+    "Push often: each issue's work, a finding's included, goes in commits of its own naming it"
+    " with Refs #N, and as soon as the last push's run is judged by .claude/scripts/judge_run.py,"
+    " every commit made since is pushed. A push need not finish an issue. When the verdict is red,"
+    " the next push fixes at least one failure it lists, naming each one it fixes as the verdict"
+    " writes it, and the others do not hold it. Close each finished issue once a clean run shows"
+    " it."
 )
 FINDINGS = (
-    "First fix and push every finding push_state.md still lists, filed or not; leave only one"
-    " labelled 'needs decision'."
+    "First fix and push every finding push_state.md still lists, filing an issue for any that has"
+    " none; leave only one labelled 'needs decision'."
 )
 RECONCILE = (
     "Work each Reconcile issue first, fixing what its reading finds, as the autopilot skill's"

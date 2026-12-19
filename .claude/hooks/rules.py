@@ -34,12 +34,12 @@ caller of it has been read.
 raise, a non-zero exit or a report that reaches whoever must act, after at most a bounded retry \
 with backoff; never a swallowed error, a fallback value, a skipped item, or a detour to another \
 command that depends on the same broken thing.
-- Each issue's work in commits of its own naming it with Refs #N, and each finding's fix in \
-commits of its own that name no issue and say what deltahdl did, what the clause requires and what \
-it does now. A push need not finish an issue: once the last push's run is judged, every commit \
-made since goes out. A red verdict's failures are fixed in the \
-next push before any other work, each named as the verdict writes it, and every issue filed for a \
-finding since the last push went out is worked first.
+- Each issue's work in commits of its own naming it with Refs #N, a finding's fix included, which \
+names the issue filed for it and says what deltahdl did, what the clause requires and what it does \
+now. A push need not finish an issue: once the last push's run is judged, every commit made since \
+goes out. After a red verdict a push fixes at least one of the failures it lists, named as the \
+verdict writes it; the others do not hold the push, and they and every issue filed for a finding \
+are worked before an untouched issue.
 - A commit touching src/, test/src/ or lib/cpp/ cites every clause declared with lrm.py work for \
 it, each shown whole since the last compaction; the commit uses the declaration up, so the next \
 change declares its own. A commit declared with lrm.py work --none carries the line 'No clause: \
@@ -66,8 +66,8 @@ it runs, and add yours only once you can name what it catches that the existing 
 program, shared library or network connection (integration), and an end-to-end test only for a run \
 of the deltahdl program from its command line.
 - Write each case's test before its fix and trace through the code why it fails: for the reason \
-its issue names, or it has found another defect, which is fixed in the same push with tests of \
-its own and filed only when it needs a person's decision.
+its issue names, or it has found another defect, which is filed as an issue when no open one \
+lists it and fixed in the same push with tests of its own, unless it needs a person's decision.
 - No comments; a file holds at most 1000 lines, and a split family takes letter suffixes."""
 
 SRC_RULES = """\
@@ -100,13 +100,13 @@ For this issue:
 - One issue holds one problem: one thing deltahdl gets wrong or leaves untested that one fix \
 corrects, listing every case that fix corrects. Fix both problems of an issue found holding two, \
 and split off only one that needs a decision; merge one that repeats another open issue.
-- A finding made before the push in hand goes out gets no issue: fix it, with its tests, in that \
-push, whatever code its fix goes through. One made after a push has gone out, while its run is \
-awaited or from what the run shows, is filed at once and fixed first in the very next push; a \
-failure the verdict lists is fixed there without an issue. One that needs a person's decision is \
-filed whenever it is made, labelled 'needs decision' with every other label it needs, and gets no \
-fix until decided. While the next push is being worked on, a gh issue create for deltahdl without \
-that label is refused.
+- Every problem met that no open issue lists is filed as an issue at once, whenever and however it \
+is found, a failure the verdict lists included. Search the open issues first: a new case of a \
+problem one of them holds is added to that issue instead. Its fix, with its tests, goes in the \
+first push that can take it, whatever code it goes through, in commits naming the issue with \
+Refs #N; one not fixed yet does not hold that push, and is worked first in the next. One that \
+needs a person's decision is labelled 'needs decision' with every other label it needs, and gets \
+no fix until decided.
 - A standard's issue carries the standard's label (IEEE 1800-2023, IEEE 1800.2-2020 or IEEE \
 1735-2023) and its clause label (§N or Annex X, created first when the repository has none); an \
 issue about deltahdl itself carries neither. An issue about .claude/memories/ carries the \

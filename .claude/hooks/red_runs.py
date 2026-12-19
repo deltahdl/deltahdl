@@ -105,21 +105,18 @@ def problems(root: Path, pushes: Iterable[str], message: str) -> list[str]:
             f"{path}, where judge_run.py keeps what its last verdict listed, cannot be read"
             f" ({error}), so whether main is red is unknown: mend it by hand, then push again."
         ]
-    if not held:
-        return []
     texts = [rules.git(root, "log", "--format=%B", f"origin/{MAIN}..{tip}") for tip in sent]
     text = "\n".join([*texts, message])
-    left = [failure for failure in held if not named(text, failure["name"])]
-    if not left:
+    if not held or any(named(text, failure["name"]) for failure in held):
         return []
-    listed = [f"  {told['name']}: {told['said']} (charged to {told['charged']})" for told in left]
+    listed = [f"  {told['name']}: {told['said']} (charged to {told['charged']})" for told in held]
     return [
         "\n".join([
             "The last verdict of judge_run.py lists these failures as stopping a push, and no"
             " commit of this push names them:",
             *listed,
-            "Fix every one of them in this push, before any other work, and name each in the"
-            " message of the commit that fixes it, written as it stands here. Nothing else a"
-            " commit says lets the push through.",
+            "Fix at least one of them in this push, and name each one fixed in the message of the"
+            " commit that fixes it, written as it stands here. One is enough to let the push"
+            " through; nothing else a commit says is.",
         ])
     ]

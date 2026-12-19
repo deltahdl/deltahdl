@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 5dbdb501-d495-4164-9f4a-bd5e7f9f1fb3
-  modified: 2026-12-17T04:30:00.000Z
+  modified: 2026-12-19T17:30:00.000Z
 ---
 
 # lrm-tests issues are tests only
@@ -18,8 +18,8 @@ Every other issue is fair game for a fix: its push delivers the src change and e
 
 **How to apply:**
 
-- For an `lrm-tests` issue, trace each new test through the code under its plain name ([verifying-through-ci](verifying-through-ci.md)), and judge whether deltahdl passes it. A test that passes keeps its plain name. A test that fails because deltahdl does not do what its case states takes the prefix when an open issue lists the case. A test failing for another reason is wrong and is corrected, or has found a defect of another rule, which is fixed with a test of its own ([a-finding-goes-in-the-first-push-that-can-take-it](a-finding-goes-in-the-first-push-that-can-take-it.md)).
-- Whatever the new tests find that no open issue lists, a case deltahdl fails or a defect of another rule, is fixed in the same push, the one case in which that push changes `src/`. No issue is filed for it unless it needs a decision.
+- For an `lrm-tests` issue, trace each new test through the code under its plain name ([verifying-through-ci](verifying-through-ci.md)), and judge whether deltahdl passes it. A test that passes keeps its plain name. A test that fails because deltahdl does not do what its case states takes the prefix when an open issue lists the case. A test failing for another reason is wrong and is corrected, or has found a defect of another rule, which is filed and fixed with a test of its own ([a-finding-goes-in-the-first-push-that-can-take-it](a-finding-goes-in-the-first-push-that-can-take-it.md)).
+- Whatever the new tests find that no open issue lists, a case deltahdl fails or a defect of another rule, is filed as an issue and fixed in the same push, the one case in which that push changes `src/`. One that needs a decision is filed and left.
 - The `lrm-tests` push also finishes each rule issue all of whose cases now pass under their plain names, closed once its runs are clean ([closing-an-issue-once-its-run-is-clean](closing-an-issue-once-its-run-is-clean.md)): that records conformance found, not a fix.
 - Choose a name no other test has once the prefix is gone.
 - A test carrying the prefix shows nothing about its case. The case stays unticked in its rule's open issue, where there is one, with the test named beside it ([a-rule-conforms-only-when-tests-show-it](a-rule-conforms-only-when-tests-show-it.md)).

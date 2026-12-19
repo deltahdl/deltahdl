@@ -433,12 +433,12 @@ def fixture_verdict(
     ("message", "left"),
     [
         ("Change it", ["Suite.Case", "delta::Box::Area"]),
-        ("Mend Suite.Case", ["delta::Box::Area"]),
-        ("Mend Suite.Case and test delta::Box::Area", []),
+        ("Mend Suite.Case", []),
+        ("Test delta::Box::Area", []),
         ("The user asked for this change", ["Suite.Case", "delta::Box::Area"]),
     ],
 )
-def test_after_a_red_verdict_a_push_names_every_failure_it_listed(
+def test_after_a_red_verdict_a_push_names_a_failure_it_listed(
     verdict: Callable[..., None], reasons: Callable[..., str], message: str, left: list[str]
 ) -> None:
     verdict("Suite.Case", "delta::Box::Area", message=message)

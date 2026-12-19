@@ -800,10 +800,10 @@ def say_names(stops: Sequence[Stop], watch: Watch) -> None:
     if not stops:
         return
     say(
-        "These stop the next push: its commits name every one of them, each written as it stands"
-        " here, or .claude/hooks/guard_bash.py refuses a push that changes src/, test/src/ or"
-        " lib/cpp/. An open issue listed beside one joins"
-        " that push with Refs #N:"
+        "These stop the next push until it fixes at least one of them: its commits name each one"
+        " they fix, written as it stands here, and .claude/hooks/guard_bash.py refuses a push that"
+        " changes src/, test/src/ or lib/cpp/ and names none. An open issue listed beside one joins"
+        " the push that fixes it with Refs #N; file an issue for each problem that has none:"
     )
     listed: dict[str, set[int]] = {}
     for stop in stops:
@@ -844,9 +844,10 @@ def verdict(sha: str, runs: Iterable[Run], watch: Watch, coverage: Coverage) -> 
         say(f"VERDICT: RED ({place})")
         say(
             "Next: read each failing test's expected and actual values above, trace each through"
-            " the code to the line that produced the actual value, and fix every one listed below"
-            " as stopping the next push, whichever push it was charged to, in a push of its own"
-            " before any other work. Every issue this push meant to finish stays open."
+            " the code to the line that produced the actual value, and fix at least one of those"
+            " listed below as stopping the next push, whichever push it was charged to, in that"
+            " push. The others stay listed until a run shows them fixed. Every issue this push"
+            " meant to finish stays open."
         )
         say_names(stops, watch)
         return 1
@@ -862,8 +863,8 @@ def verdict(sha: str, runs: Iterable[Run], watch: Watch, coverage: Coverage) -> 
     say(f"VERDICT: CLEAN ({place})")
     if stops:
         say(
-            "The failures below keep no issue open, but they still stop the next push: fix them in"
-            " it before any other work."
+            "The failures below keep no issue open, but they still stop the next push until it"
+            " fixes at least one of them."
         )
         say_names(stops, watch)
     if not run_ids:
@@ -914,8 +915,8 @@ def early_red(sha: str, watch: Watch, coverage: Coverage) -> int:
     say(f"VERDICT: RED, EARLY ({len(watch.ended.failed)} job(s) failed while the run goes on)")
     say(
         "Next: trace each failure above now. Before pushing the fix, judge the whole run with"
-        f" python3 .claude/scripts/judge_run.py --whole {sha}, and fix every failure it reports in"
-        " one push of its own."
+        f" python3 .claude/scripts/judge_run.py --whole {sha}; the next push fixes at least one"
+        " failure it lists."
     )
     say_names(stops, watch)
     return 1

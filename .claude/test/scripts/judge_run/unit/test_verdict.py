@@ -22,9 +22,10 @@ DEAD_ALIAS = "src/a.h:3:5: type alias p_t is reached from no root"
 DEAD_MEMBER = "src/a.h:9:2: data member S::m is reached from no root"
 DEAD = job_logs.Failure("deltahdl", DEFINITION, "p_t", DEAD_ALIAS, SHA, True)
 STOPPED = (
-    "These stop the next push: its commits name every one of them, each written as it stands"
-    " here, or .claude/hooks/guard_bash.py refuses a push that changes src/, test/src/ or"
-    " lib/cpp/. An open issue listed beside one joins that push with Refs #N:"
+    "These stop the next push until it fixes at least one of them: its commits name each one"
+    " they fix, written as it stands here, and .claude/hooks/guard_bash.py refuses a push that"
+    " changes src/, test/src/ or lib/cpp/ and names none. An open issue listed beside one joins"
+    " the push that fixes it with Refs #N; file an issue for each problem that has none:"
 )
 
 
