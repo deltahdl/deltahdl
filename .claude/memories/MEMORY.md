@@ -15,7 +15,7 @@ session and the files are recalled by relevance.
 
 - [Pushing to main](pushing-to-main.md) — commit straight to `main` and push a finished change without asking; never push any other branch, not even a backup.
 - [Work is pushed after each verdict](work-is-pushed-after-each-verdict.md) — once the last push's run is judged, every commit since goes to main; a push need not close an issue or carry a group, but it waits for the verdict, and every failure the verdict lists as stopping a push is fixed in the next one first: all but the integration and e2e gates' errors, older unit gaps and what an open 'needs decision' issue names.
-- [Closing an issue once its run is clean](closing-an-issue-once-its-run-is-clean.md) — close and tick by hand as soon as CI shows its own problem solved and its tests run undisabled; a red run keeps it open, except failures of the three tier coverage gates and `assert-cpp-definition-is-used-in-src` (and tests skipped behind only the tier gates), and another problem's work never does.
+- [Closing an issue once its run is clean](closing-an-issue-once-its-run-is-clean.md) — close and tick by hand as soon as CI shows its own problem solved and its tests run undisabled; a red run keeps it open, a dead-code job's failure included, except failures of the three tier coverage gates (and tests skipped behind only them), and another problem's work never does.
 - [Started work goes out before new work](started-work-goes-out-before-new-work.md) — after a verdict, CI tasks come first, then every fix already written, then every task already begun, findings included, oldest first, before an untouched issue.
 
 ## The LRM
