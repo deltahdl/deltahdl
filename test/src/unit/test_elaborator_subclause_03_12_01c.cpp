@@ -408,4 +408,59 @@ TEST(SeparateCompilationUnits,
                             2, "23.9"));
 }
 
+TEST(SeparateCompilationUnits, EachUnitsInheritanceCycleIsReported) {
+  ElabFixture f;
+  ElaborateUnits({"class A extends B; endclass\n"
+                  "class B extends A; endclass\n"
+                  "module other; endmodule\n",
+                  "class Root; int v [2]; endclass\n"
+                  "class Leaf extends Root; endclass\n"
+                  "class A extends B; int a [2] = '{1, 2}; endclass\n"
+                  "class B extends A; endclass\n"
+                  "module top; endmodule\n"},
+                 f, "top");
+  for (uint32_t line : {1u, 3u}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "class 'A' inherits from itself", line, "8.13"))
+        << line;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 2u) << ErrorsOf(f.diag.Diagnostics());
+}
+
+TEST(SeparateCompilationUnits, ABaseClassIsTheOneOfItsOwnUnit) {
+  ElabFixture f;
+  ElaborateUnits({"class :final B; endclass\n"
+                  "module other; endmodule\n",
+                  "class B; endclass\n"
+                  "class D extends B; endclass\n"
+                  "module top; endmodule\n"},
+                 f, "top");
+  EXPECT_EQ(f.diag.ErrorCount(), 0u) << ErrorsOf(f.diag.Diagnostics());
+
+  ElabFixture final_base;
+  ElaborateUnits({"class B; endclass\n"
+                  "module other; endmodule\n",
+                  "class :final B; endclass\n"
+                  "class D extends B; endclass\n"
+                  "module top; endmodule\n"},
+                 final_base, "top");
+  EXPECT_TRUE(ReportedError(final_base.diag.Diagnostics(),
+                            "cannot extend a class declared ':final'", 2,
+                            "8.13"));
+}
+
+TEST(SeparateCompilationUnits, BasesTakenFromPackagesMakeNoCycleAcrossUnits) {
+  ElabFixture f;
+  ElaborateUnits({"package p; class B; endclass endpackage\n"
+                  "import p::*;\n"
+                  "class A extends B; endclass\n"
+                  "module other; endmodule\n",
+                  "package q; class A; endclass endpackage\n"
+                  "import q::*;\n"
+                  "class B extends A; endclass\n"
+                  "module top; endmodule\n"},
+                 f, "top");
+  EXPECT_EQ(f.diag.ErrorCount(), 0u) << ErrorsOf(f.diag.Diagnostics());
+}
+
 }  // namespace

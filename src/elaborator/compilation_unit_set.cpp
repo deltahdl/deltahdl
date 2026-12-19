@@ -5,6 +5,8 @@
 #include <vector>
 
 #include "common/arena.h"
+#include "elaborator/elaborator_helpers.h"
+#include "parser/ast_class.h"
 #include "parser/ast_design.h"
 
 namespace delta {
@@ -73,6 +75,11 @@ CompilationUnitSet PoolCompilationUnits(
   set.merged = ViewOver(*units.front(), pooled, arena);
   for (size_t k = 1; k < units.size(); ++k) {
     AppendUnitScope(*units[k], *set.merged);
+  }
+  for (size_t k = 0; k < units.size(); ++k) {
+    for (const ClassDecl* cls : AllClassDecls(units[k])) {
+      set.merged->declaring_units[cls] = set.views[k];
+    }
   }
   set.tables.resize(units.size());
   set.current = units.size();

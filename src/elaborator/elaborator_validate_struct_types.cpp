@@ -385,9 +385,16 @@ static void TakeDeclaringSite(const ClassDecl* cls,
   }
 }
 
+static const CompilationUnit* UnitDeclaring(const ClassDecl* cls,
+                                            const CompilationUnit* among) {
+  auto declared = among->declaring_units.find(cls);
+  return declared == among->declaring_units.end() ? among : declared->second;
+}
+
 const ClassDecl* FindBaseClass(const ClassDecl* cls,
-                               const CompilationUnit* unit) {
+                               const CompilationUnit* among) {
   if (cls->base_class.empty()) return nullptr;
+  const CompilationUnit* unit = UnitDeclaring(cls, among);
   const ClassDecl* in_package =
       FindClassInPackage(cls->base_class_scope, cls->base_class, unit);
   if (in_package != nullptr) return in_package;

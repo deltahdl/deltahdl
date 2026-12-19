@@ -165,7 +165,7 @@ std::unordered_set<std::string_view> DeclaredSpecparamNames(
     const ModuleDecl* decl);
 
 const ClassDecl* FindBaseClass(const ClassDecl* cls,
-                               const CompilationUnit* unit);
+                               const CompilationUnit* among);
 
 std::vector<const ClassDecl*> AllClassDecls(const CompilationUnit* unit);
 

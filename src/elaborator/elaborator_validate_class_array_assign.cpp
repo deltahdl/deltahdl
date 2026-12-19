@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -376,8 +375,7 @@ const ClassDecl* ClassAtSite(std::string_view name, const ScopeWalk& walk) {
 ArrayScope ClassArrays(const ClassDecl& cls, const ArrayScope& outer,
                        const ScopeWalk& walk) {
   std::vector<const ClassDecl*> chain;
-  for (const ClassDecl* walked = &cls;
-       walked != nullptr && std::ranges::find(chain, walked) == chain.end();
+  for (const ClassDecl* walked = &cls; walked != nullptr;
        walked = FindBaseClass(walked, walk.unit)) {
     chain.push_back(walked);
   }
@@ -401,11 +399,9 @@ void WalkClassArrays(const ClassDecl& cls, const ArrayScope& outer,
         member->init_expr != nullptr) {
       CheckInitializer(member->name, member->init_expr, member->loc, kArrays,
                        walk.scan);
-    } else if (member->kind == ClassMemberKind::kMethod &&
-               member->method != nullptr) {
+    } else if (member->kind == ClassMemberKind::kMethod) {
       WalkSubroutine(*member->method, kArrays, walk.scan);
-    } else if (member->kind == ClassMemberKind::kClassDecl &&
-               member->nested_class != nullptr) {
+    } else if (member->kind == ClassMemberKind::kClassDecl) {
       WalkClassArrays(*member->nested_class, kArrays, walk);
     }
   }

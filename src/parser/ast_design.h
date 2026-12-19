@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -154,6 +155,8 @@ struct CompilationUnit {
   }
 
   std::vector<ScopePrefix> scope_prefixes;
+
+  std::unordered_map<const ClassDecl*, const CompilationUnit*> declaring_units;
 };
 
 inline void MarkCellModules(CompilationUnit* cu,
