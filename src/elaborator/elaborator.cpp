@@ -350,6 +350,7 @@ void Elaborator::RunPreElaborationValidations() {
   ReadScopedTypeArguments(*unit_);
   ReportDataUsedAboveItsDeclaration(*unit_, diag_);
   ReportReferencesBeforePackages(unit_, diag_);
+  ReportImportsBeforePackages(*unit_, diag_);
   ReportUnresolvedScopePrefixes(*unit_, diag_);
   ValidatePackageReferences();
 

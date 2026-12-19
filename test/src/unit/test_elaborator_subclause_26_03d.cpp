@@ -2,8 +2,10 @@
 
 #include <string>
 
+#include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
+#include "helpers_rtlir_lookup.h"
 
 namespace {
 
@@ -359,29 +361,83 @@ TEST(SubroutineCallBinding, DISABLED_ACallBeforeItsOnlyWildcardImport) {
       2, "26.3");
 }
 
-constexpr const char* kLater =
-    "import from package 'later', which is declared after the scope "
-    "importing it";
+constexpr const char* kImportingScopes[] = {
+    "package a; import other::*; endpackage\n",
+    "package a; import other::x; export other::x; endpackage\n",
+    "package a; import other::*; export other::*; endpackage\n",
+    "package a; function automatic int f(); import other::*; return 0; "
+    "endfunction endpackage\n",
+    "package a; class C; task t(); import other::*; endtask endclass "
+    "endpackage\n",
+    "import other::*;\n",
+    "import other::x;\n",
+    "function automatic int f(); import other::*; return 0; endfunction\n",
+    "class C; function int f(); import other::*; return 0; endfunction "
+    "endclass\n",
+    "class C; class D; function int f(); import other::*; return 0; "
+    "endfunction endclass endclass\n",
+    "class C; extern function int f(); endclass function int C::f(); "
+    "import other::*; return 0; endfunction\n",
+    "module m; import other::*; endmodule\n",
+    "module m; function automatic int f(); import other::*; return 0; "
+    "endfunction endmodule\n",
+    "module m; class C; function int f(); import other::*; return 0; "
+    "endfunction endclass endmodule\n",
+    "module m; if (1) begin : g import other::*; end endmodule\n",
+    "module m; initial begin import other::*; end endmodule\n",
+    "module m; module n; import other::*; endmodule endmodule\n",
+    "module m; logic k; a: assert property (@(posedge k) k) "
+    "begin import other::*; end endmodule\n",
+    "module m; logic k; a: assert property (@(posedge k) k) else "
+    "begin import other::*; end endmodule\n",
+    "interface m; import other::*; endinterface\n",
+    "program m; import other::*; endprogram\n",
+    "checker m; import other::*; endchecker\n",
+};
 
-TEST(ImportOfALaterPackage, IsReportedFromAFunctionInterfaceOrProgram) {
-  for (const char* src :
-       {"module top; function automatic int f(); import later::*; return 0; "
-        "endfunction endmodule\n",
-        "interface ifc; import later::*; endinterface\nmodule top; ifc i(); "
-        "endmodule\n",
-        "program pg; import later::*; endprogram\nmodule top; pg u(); "
-        "endmodule\n"}) {
-    ExpectRefused(std::string(src) + "package later; int x; endpackage\n",
-                  kLater, 1, "26.3");
+constexpr const char* kOther = "package other; int x; endpackage\n";
+constexpr const char* kTopAlone = "module top; endmodule\n";
+
+TEST(ImportOfAnotherPackage, InEveryScopeThePackageComesFirst) {
+  for (const char* scope : kImportingScopes) {
+    ExpectRefused(std::string(scope) + kOther + kTopAlone,
+                  "import from package 'other', which is declared after the "
+                  "scope importing it",
+                  1, "26.3");
+    ExpectRefused(std::string(scope) + kTopAlone,
+                  "import from unknown package 'other'", 1, "26.3");
+    ExpectAccepted(std::string(kOther) + scope + kTopAlone);
   }
 }
 
-TEST(ImportOfALaterPackage, DISABLED_IsReportedFromAPackageOrTheUnit) {
+TEST(ImportOfAnotherPackage, APackageImportingItselfIsReported) {
   for (const char* src :
-       {"package a; import later::*; endpackage\n", "import later::*;\n"}) {
-    ExpectRefused(std::string(src) + "package later; int x; endpackage\n",
-                  kLater, 1, "26.3");
+       {"package a; int x; import a::*; endpackage\n",
+        "package a; int x; import a::x; endpackage\n",
+        "package a; int x; function automatic int f(); import a::*; return 0; "
+        "endfunction endpackage\n"}) {
+    ExpectRefused(std::string(src) + kTopAlone,
+                  "package 'a' imports from itself", 1, "26.3");
   }
+}
+
+TEST(ImportOfAnotherPackage, AnImportRightAfterThePackageIsAccepted) {
+  ExpectAccepted(std::string("package a; int x; endpackage import a::*;\n") +
+                 kTopAlone);
+}
+
+TEST(ImportOfAnotherPackage, ATypeReferenceIntoThePackageStillElaborates) {
+  ElabFixture f;
+  RtlirDesign* design = ElaborateSrc(
+      "package p; import nosuch::*; typedef logic [2:0] t; t v; endpackage\n"
+      "module top; var type(p::v) w; endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "import from unknown package 'nosuch'", 1, "26.3"));
+  ASSERT_NE(design, nullptr);
+  const RtlirVariable* w = FindVar(design, "top", "w");
+  ASSERT_NE(w, nullptr);
+  EXPECT_EQ(w->width, 3U);
 }
 
 TEST(ImportOfALaterPackage, AnImportNamingAModuleIsReported) {

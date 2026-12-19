@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <format>
+#include <string>
 #include <string_view>
 #include <tuple>
 #include <utility>
@@ -10,6 +11,7 @@
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "elaborator/elaborator_enum_constants.h"
+#include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
@@ -311,6 +313,107 @@ void ReportReferencesBeforePackages(const CompilationUnit* unit,
                  Subclause("3.12"));
       break;
     }
+  }
+}
+
+static std::string ImportFault(const CompilationUnit& unit,
+                               const ModuleItem& item) {
+  const std::string_view kName = item.import_item.package_name;
+  if (!PackageDeclared(&unit, kName)) {
+    return std::format(
+        "import from unknown package '{}'; the package must be declared before "
+        "any scope that imports from it",
+        kName);
+  }
+  for (const PackageDecl* pkg : unit.packages) {
+    if (pkg->name != kName) continue;
+    if (!PrecedesInText(pkg->range.start, item.loc)) {
+      return std::format(
+          "import from package '{}', which is declared after the scope "
+          "importing it; a package must be declared before any scope that "
+          "imports from it",
+          kName);
+    }
+    if (PrecedesInText(item.loc, pkg->range.end)) {
+      return std::format(
+          "package '{}' imports from itself; a package must be declared before "
+          "any scope that imports from it",
+          kName);
+    }
+  }
+  return {};
+}
+
+bool ImportsACompiledPackage(const CompilationUnit& unit,
+                             const ModuleItem& item) {
+  return ImportFault(unit, item).empty();
+}
+
+namespace {
+
+class ImportOrderWalk {
+ public:
+  ImportOrderWalk(const CompilationUnit& unit, DiagEngine& diag)
+      : unit_(unit), diag_(diag) {}
+
+  void WalkItems(const std::vector<ModuleItem*>& items) {
+    for (const ModuleItem* top : items) {
+      ForEachItemAndGenerateDescendant(
+          top, [this](const ModuleItem* item) { WalkItem(*item); });
+    }
+  }
+
+  void WalkClass(const ClassDecl* cls) {
+    ForEachClassBodyItem(
+        cls, [this](const ModuleItem* method) { WalkBodies(*method); });
+  }
+
+ private:
+  void Check(const ModuleItem& item) {
+    const std::string kFault = ImportFault(unit_, item);
+    if (!kFault.empty()) diag_.Error(item.loc, kFault, Subclause("26.3"));
+  }
+
+  void WalkStmt(const Stmt* stmt) {
+    if (stmt == nullptr) return;
+    if (stmt->kind == StmtKind::kBlockItemDecl &&
+        stmt->decl_item->kind == ModuleItemKind::kImportDecl) {
+      Check(*stmt->decl_item);
+    }
+    ForEachChildStmt(stmt, [this](const Stmt* sub) { WalkStmt(sub); });
+  }
+
+  void WalkBodies(const ModuleItem& item) {
+    for (const Stmt* stmt :
+         {item.body, item.assert_pass_stmt, item.assert_fail_stmt}) {
+      WalkStmt(stmt);
+    }
+    for (const Stmt* stmt : item.func_body_stmts) WalkStmt(stmt);
+  }
+
+  void WalkItem(const ModuleItem& item) {
+    if (item.kind == ModuleItemKind::kImportDecl) Check(item);
+    WalkBodies(item);
+    WalkClass(item.class_decl);
+    if (item.nested_module_decl != nullptr)
+      WalkItems(item.nested_module_decl->items);
+  }
+
+  const CompilationUnit& unit_;
+  DiagEngine& diag_;
+};
+
+}  // namespace
+
+void ReportImportsBeforePackages(const CompilationUnit& unit,
+                                 DiagEngine& diag) {
+  ImportOrderWalk walk(unit, diag);
+  for (const PackageDecl* pkg : unit.packages) walk.WalkItems(pkg->items);
+  walk.WalkItems(unit.cu_items);
+  for (const ClassDecl* cls : unit.classes) walk.WalkClass(cls);
+  for (const auto* decls :
+       {&unit.modules, &unit.interfaces, &unit.programs, &unit.checkers}) {
+    for (const ModuleDecl* decl : *decls) walk.WalkItems(decl->items);
   }
 }
 

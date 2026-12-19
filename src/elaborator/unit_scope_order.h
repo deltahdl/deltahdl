@@ -42,4 +42,9 @@ void ReportUnitScopedReferences(const CompilationUnit* unit, DiagEngine& diag);
 void ReportReferencesBeforePackages(const CompilationUnit* unit,
                                     DiagEngine& diag);
 
+bool ImportsACompiledPackage(const CompilationUnit& unit,
+                             const ModuleItem& item);
+
+void ReportImportsBeforePackages(const CompilationUnit& unit, DiagEngine& diag);
+
 }  // namespace delta

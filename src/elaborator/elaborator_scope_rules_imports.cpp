@@ -369,36 +369,9 @@ void HandleExplicitImport(ImportRuleCtx& ctx, const ModuleItem* item,
   ctx.seen_decls.insert(name);
 }
 
-bool ReportImportBeforePackage(ImportRuleCtx& ctx, const ModuleItem* item,
-                               std::string_view pkg_name) {
-  for (const auto* pkg : ctx.unit->packages) {
-    if (pkg->name != pkg_name || PrecedesInText(pkg->range.start, item->loc)) {
-      continue;
-    }
-    ctx.diag.Error(item->loc,
-                   std::format("import from package '{}', which is declared "
-                               "after the scope importing it; a package must "
-                               "be declared before any scope that imports "
-                               "from it",
-                               pkg_name),
-                   Subclause("26.3"));
-    return true;
-  }
-  return false;
-}
-
 void HandleImportDecl(ImportRuleCtx& ctx, const ModuleItem* item) {
+  if (!ImportsACompiledPackage(*ctx.unit, *item)) return;
   auto pkg_name = item->import_item.package_name;
-  if (!PackageDeclared(ctx.unit, pkg_name)) {
-    ctx.diag.Error(item->loc,
-                   std::format("import from unknown package '{}'; the package "
-                               "must be declared before any scope that imports "
-                               "from it",
-                               pkg_name),
-                   Subclause("26.3"));
-    return;
-  }
-  if (ReportImportBeforePackage(ctx, item, pkg_name)) return;
   if (item->import_item.is_wildcard) {
     if (std::find(ctx.wildcard_packages.begin(), ctx.wildcard_packages.end(),
                   pkg_name) == ctx.wildcard_packages.end()) {
