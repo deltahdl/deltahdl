@@ -700,9 +700,8 @@ class Watch:
                       if conclusion != "success" and name not in self.ended.failed
                       and verdicts.get(name, "untested") == "untested")
 
-    def skipped_behind_allowed(self, unpassed: Iterable[str]) -> bool:
-        return (bool(self.ended.excused or self.ended.coverage)
-                and all(name in ALLOWED_TO_FAIL for name in self.ended.excused)
+    def skipped_behind_tier_gates(self, unpassed: Iterable[str]) -> bool:
+        return (bool(self.ended.coverage) and not self.ended.excused
                 and all(self.tests()[name] == "skipped" for name in unpassed))
 
 
@@ -857,14 +856,14 @@ def verdict(sha: str, runs: Iterable[Run], watch: Watch, coverage: Coverage) -> 
         say_names(stops, watch)
         return 1
     unpassed = watch.unpassed_tests()
-    if unpassed and not watch.skipped_behind_allowed(unpassed):
+    if unpassed and not watch.skipped_behind_tier_gates(unpassed):
         code = untested(run_ids, watch, unpassed)
         say_names(stops, watch)
         return code
     if unpassed:
-        allowed = [job["name"] for job in watch.ended.coverage] + watch.ended.excused
-        say(f"{len(unpassed)} test job(s) were skipped behind only the jobs allowed to fail "
-            f"({', '.join(allowed)}), which counts as a success.")
+        gates = ", ".join(job["name"] for job in watch.ended.coverage)
+        say(f"{len(unpassed)} test job(s) were skipped behind only the tier coverage gates "
+            f"({gates}), which counts as a success.")
     say(f"VERDICT: CLEAN ({place})")
     if stops:
         say(

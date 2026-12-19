@@ -261,7 +261,7 @@ CASES: list[tuple[list[tuple[str, str]], dict[str, Any], int, str]] = [
     ([("jsonlint", "success")], {}, 0, "VERDICT: CLEAN (runs 7, 8)"),
     ([(UNIT, "failure"), (TEST, "success")], {}, 0, "VERDICT: CLEAN (runs 7, 8)"),
     ([(UNIT, "failure"), (TEST, "skipped")], {}, 0, "VERDICT: CLEAN (runs 7, 8)"),
-    ([(EXCUSED, "failure"), (TEST, "skipped")], {}, 0, "VERDICT: CLEAN (runs 7, 8)"),
+    ([(EXCUSED, "failure"), (TEST, "skipped")], {}, 4, "VERDICT: TESTS DID NOT PASS (runs 7, 8)"),
     ([("old", "failure"), (TEST, "success")], {"known": ["old"]}, 0, "VERDICT: CLEAN (runs 7, 8)"),
     (
         [("old", "failure"), (TEST, "skipped")],
@@ -368,17 +368,27 @@ def test_a_push_that_started_no_run_names_no_run_to_close_an_issue_on(
     assert judged(runs=[]) == (0, "VERDICT: CLEAN (no run)\n")
 
 
-def test_tests_skipped_behind_an_allowed_failure_are_counted_beside_it(
+def test_tests_skipped_behind_only_a_tier_gate_are_counted_beside_it(
     judged: Callable[..., tuple[int, str]],
 ) -> None:
     expected = (
-        f"1 test job(s) were skipped behind only the jobs allowed to fail ({UNIT}, {EXCUSED}),"
+        f"1 test job(s) were skipped behind only the tier coverage gates ({UNIT}),"
         " which counts as a success."
     )
-    assert (
-        expected in judged((UNIT, "failure"), (EXCUSED, "failure"), (TEST, "skipped"))[
-            1
-        ].splitlines()
+    assert expected in judged((UNIT, "failure"), (TEST, "skipped"))[1].splitlines()
+
+
+def test_tests_skipped_behind_the_src_definition_check_did_not_pass(
+    judged: Callable[..., tuple[int, str]],
+) -> None:
+    code, printed = judged((UNIT, "failure"), (EXCUSED, "failure"), (TEST, "skipped"))
+    assert (code, printed.splitlines()[:3]) == (
+        4,
+        [
+            "1 test job(s) did not pass, every one listed:",
+            f"  skipped: {TEST}",
+            f"Excused failures they waited behind: {EXCUSED}, {UNIT}",
+        ],
     )
 
 
