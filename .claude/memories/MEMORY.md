@@ -26,7 +26,7 @@ session and the files are recalled by relevance.
 - [The LRM is the source of truth](lrm-source-of-truth.md) — every claim, in the reasoning as well as the output, is a comparison (deltahdl does Y; the subclause requires X; so it breaks or meets it), never a clause number beside a claim; each cites a sentence read this session, and every statement of what deltahdl, a test or a run does carries in the same paragraph the clause that judges it and whether deltahdl meets it; nothing is inferred, deltahdl's diagnostics are never the source, and a silence is filed as 'needs decision'; `.claude/scripts/lrm.py show` prints a clause.
 - [A shall outranks an example and a can](shall-outranks-examples-and-can.md) — §1.5 and §1.10 settle a clash inside the standard; only two equal requirements go to a person.
 - [One edition only](single-edition-1800-2023.md) — IEEE 1800-2023 alone; another edition's numbering is translated to 2023 and never carried into deltahdl.
-- [Annex files are not edited](annex-files-are-not-edited.md) — `vpi_user.h` is Annex K.2's text byte for byte; a platform shim goes in the build, never in the file.
+- [Annex files are not edited](annex-files-are-not-edited.md) — `vpi_user.h` and the other five annex headers are their annexes' text byte for byte; a platform shim goes in the build, never in the file, and a check the text trips is changed to leave all six out, with no decision needed.
 
 ## Prose
 
