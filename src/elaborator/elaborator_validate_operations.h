@@ -271,8 +271,6 @@ class ElaboratorOperationRules : public ElaboratorData {
   void WalkSpecifyForUnsizedInConcat(const ModuleItem* item);
   void WalkConstraintsForUnsizedInConcat(
       const std::vector<ConstraintItem*>& items);
-  void WalkExternalConstraintsForUnsizedInConcat(
-      const std::vector<ModuleItem*>* scope);
   void WalkClassMemberForUnsizedInConcat(const ClassMember* member);
   void WalkTypeForUnsizedInConcat(const DataType& type);
   void WalkSpecifyItemForUnsizedInConcat(const SpecifyItem& item);

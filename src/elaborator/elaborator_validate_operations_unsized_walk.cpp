@@ -129,19 +129,6 @@ void ElaboratorOperationRules::WalkScopeForUnsizedInConcat(
     const std::vector<ModuleItem*>& items, SiteKind kind) {
   EnterConcatScope(items, kind);
   for (const auto* item : items) WalkItemForUnsizedInConcat(item);
-  WalkExternalConstraintsForUnsizedInConcat(kind == SiteKind::kUnit ? nullptr
-                                                                    : &items);
-}
-
-void ElaboratorOperationRules::WalkExternalConstraintsForUnsizedInConcat(
-    const std::vector<ModuleItem*>* scope) {
-  for (const ExternalConstraintBlock& ext : unit_->external_constraints) {
-    if (ext.scope_items != scope) continue;
-    const ClassDecl* outer = std::exchange(
-        concat_class_, ClassIn(*unit_, ConcatSite(), ext.class_name));
-    WalkConstraintsForUnsizedInConcat(ext.body->constraint_items);
-    concat_class_ = outer;
-  }
 }
 
 void ElaboratorOperationRules::WalkItemForUnsizedInConcat(
@@ -438,7 +425,6 @@ void ElaboratorOperationRules::WalkGenerateBodyForUnsizedInConcat(
     if (item->kind == ModuleItemKind::kTypedef) block_typedefs_.push_back(item);
   }
   for (const ModuleItem* item : body) WalkItemForUnsizedInConcat(item);
-  WalkExternalConstraintsForUnsizedInConcat(&body);
   block_typedefs_.resize(kTypedefMark);
   block_decls_.resize(kMark);
 }
