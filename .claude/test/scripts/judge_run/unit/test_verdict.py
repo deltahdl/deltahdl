@@ -10,7 +10,7 @@ import judge_run
 
 SHA = "a" * 40
 UNIT = judge_run.TIERS[0]
-EXCUSED = "assert-cpp-definition-is-used-in-src"
+DEFINITION = "assert-cpp-definition-is-used-in-src"
 TEST = "run-unit-tests-for-coverage"
 RUNS = ({"databaseId": 7}, {"databaseId": 8})
 FIRST = "b" * 40
@@ -20,7 +20,7 @@ OWN = job_logs.Failure("deltahdl", UNIT, UNIT, "a reason", SHA)
 OLD = job_logs.Failure("claude_hooks", "a-hook", "a-hook", "the job failed", FIRST)
 DEAD_ALIAS = "src/a.h:3:5: type alias p_t is reached from no root"
 DEAD_MEMBER = "src/a.h:9:2: data member S::m is reached from no root"
-DEAD = job_logs.Failure("deltahdl", EXCUSED, "p_t", DEAD_ALIAS, SHA, True)
+DEAD = job_logs.Failure("deltahdl", DEFINITION, "p_t", DEAD_ALIAS, SHA, True)
 STOPPED = (
     "These stop the next push: its commits name every one of them, each written as it stands"
     " here, or .claude/hooks/guard_bash.py refuses a push that changes src/, test/src/ or"
@@ -93,7 +93,7 @@ def fixture_judged(
         ("build", "action_required", "failed"),
         ("build", "cancelled", "cancelled"),
         (UNIT, "cancelled", "cancelled"),
-        (EXCUSED, "failure", "excused"),
+        (DEFINITION, "failure", "failed"),
         ("old", "failure", "excused"),
         (TEST, "failure", "failed"),
     ],
@@ -134,14 +134,7 @@ def test_a_job_that_did_not_fail_is_not_judged(
                 " stops a push: old (job 0, run 7)\n    ##[error]bad\n"
             ),
         ),
-        (
-            EXCUSED,
-            "failure",
-            (
-                f"Allowed to fail, but each failure stops a push: {EXCUSED} (job 0, run 7)\n"
-                "    ##[error]bad\n"
-            ),
-        ),
+        (DEFINITION, "failure", f"FAILED: {DEFINITION} (job 0, run 7)\n    ##[error]bad\n"),
         (
             judge_run.TIERS[1],
             "failure",
@@ -261,7 +254,8 @@ CASES: list[tuple[list[tuple[str, str]], dict[str, Any], int, str]] = [
     ([("jsonlint", "success")], {}, 0, "VERDICT: CLEAN (runs 7, 8)"),
     ([(UNIT, "failure"), (TEST, "success")], {}, 0, "VERDICT: CLEAN (runs 7, 8)"),
     ([(UNIT, "failure"), (TEST, "skipped")], {}, 0, "VERDICT: CLEAN (runs 7, 8)"),
-    ([(EXCUSED, "failure"), (TEST, "skipped")], {}, 4, "VERDICT: TESTS DID NOT PASS (runs 7, 8)"),
+    ([(DEFINITION, "failure"), (TEST, "success")], {}, 1, "VERDICT: RED (runs 7, 8)"),
+    ([(DEFINITION, "failure"), (TEST, "skipped")], {}, 1, "VERDICT: RED (runs 7, 8)"),
     ([("old", "failure"), (TEST, "success")], {"known": ["old"]}, 0, "VERDICT: CLEAN (runs 7, 8)"),
     (
         [("old", "failure"), (TEST, "skipped")],
@@ -271,7 +265,12 @@ CASES: list[tuple[list[tuple[str, str]], dict[str, Any], int, str]] = [
     ),
     ([(TEST, "failure")], {"known": [TEST]}, 4, "VERDICT: TESTS DID NOT PASS (runs 7, 8)"),
     ([(TEST, "skipped"), ("build", "success")], {}, 4, "VERDICT: TESTS DID NOT PASS (runs 7, 8)"),
-    ([(EXCUSED, "failure"), (TEST, "neutral")], {}, 4, "VERDICT: TESTS DID NOT PASS (runs 7, 8)"),
+    (
+        [("old", "failure"), (TEST, "neutral")],
+        {"known": ["old"]},
+        4,
+        "VERDICT: TESTS DID NOT PASS (runs 7, 8)",
+    ),
     ([("build", "failure"), (TEST, "skipped")], {}, 1, "VERDICT: RED (runs 7, 8)"),
     ([("build", "failure"), ("b", "cancelled")], {}, 1, "VERDICT: RED (runs 7, 8)"),
     (
@@ -378,18 +377,11 @@ def test_tests_skipped_behind_only_a_tier_gate_are_counted_beside_it(
     assert expected in judged((UNIT, "failure"), (TEST, "skipped"))[1].splitlines()
 
 
-def test_tests_skipped_behind_the_src_definition_check_did_not_pass(
+def test_a_src_definition_check_that_failed_beside_a_tier_gate_makes_the_run_red(
     judged: Callable[..., tuple[int, str]],
 ) -> None:
-    code, printed = judged((UNIT, "failure"), (EXCUSED, "failure"), (TEST, "skipped"))
-    assert (code, printed.splitlines()[:3]) == (
-        4,
-        [
-            "1 test job(s) did not pass, every one listed:",
-            f"  skipped: {TEST}",
-            f"Excused failures they waited behind: {EXCUSED}, {UNIT}",
-        ],
-    )
+    code, printed = judged((UNIT, "failure"), (DEFINITION, "failure"), (TEST, "skipped"))
+    assert (code, "VERDICT: RED (runs 7, 8)" in printed.splitlines()) == (1, True)
 
 
 def test_tests_that_did_not_pass_are_listed_with_what_they_waited_behind(
@@ -494,9 +486,9 @@ def printed_test(name: str, ending: str) -> list[str]:
             printed_test("A.Fails", "  FAILED  "),
             [("old", "A.Fails", "the test failed in old", True)],
         ),
-        (EXCUSED, "failure", [], [(EXCUSED, EXCUSED, "the job failed in deltahdl", True)]),
+        (DEFINITION, "failure", [], [(DEFINITION, DEFINITION, "the job failed in deltahdl")]),
         (
-            EXCUSED,
+            DEFINITION,
             "failure",
             [
                 "Findings: 2",
@@ -504,7 +496,7 @@ def printed_test(name: str, ending: str) -> list[str]:
                 f"  Dead: {DEAD_MEMBER}",
                 "##[error]Process completed with exit code 1.",
             ],
-            [(EXCUSED, "p_t", DEAD_ALIAS, True), (EXCUSED, "S::m", DEAD_MEMBER, True)],
+            [(DEFINITION, "p_t", DEAD_ALIAS), (DEFINITION, "S::m", DEAD_MEMBER)],
         ),
         (UNIT, "failure", [], []),
     ],
@@ -620,7 +612,7 @@ def test_a_clean_verdict_still_names_what_stops_the_next_push(
     judged: Callable[..., tuple[int, str]],
 ) -> None:
     code, printed = judged(
-        (EXCUSED, "failure"), (TEST, "success"), logs={0: [f"  Dead: {DEAD_ALIAS}"]}
+        ("old", "failure"), (TEST, "success"), logs={0: [f"  Dead: {DEAD_ALIAS}"]}, known=["old"]
     )
     lines = printed.splitlines()
     after = lines[lines.index("VERDICT: CLEAN (runs 7, 8)") + 2:][:2]
@@ -638,7 +630,7 @@ def test_a_finding_a_decision_waits_on_is_printed_and_stops_nothing(
     judged: Callable[..., tuple[int, str]],
 ) -> None:
     printed = judged(
-        (EXCUSED, "failure"),
+        (DEFINITION, "failure"),
         (TEST, "success"),
         logs={0: [f"  Dead: {DEAD_ALIAS}"]},
         issues=[issue(5, "`p_t`", judge_run.DECISION)],

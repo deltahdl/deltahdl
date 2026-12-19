@@ -27,7 +27,6 @@ TIERS = (
     "assert-coverage-integration-tests",
     "assert-coverage-e2e-tests",
 )
-ALLOWED_TO_FAIL = frozenset({"assert-cpp-definition-is-used-in-src"})
 UNCHARGED = frozenset(TIERS[1:])
 DECISION = "needs decision"
 TEST_JOB = re.compile(
@@ -621,14 +620,10 @@ class Watch:
                 f"Coverage gate failed: {name}; judged against the lines this push added once the"
                 f" run ends{stops}."
             )
-        elif name in ALLOWED_TO_FAIL or name in self.lookups.known():
+        elif name in self.lookups.known():
             self.ended.excused.append(name)
-            why = (
-                "Allowed to fail" if name in ALLOWED_TO_FAIL
-                else f"Already failing on main (failed in each of main's last {HISTORY} runs)"
-            )
-            say(f"{why}, but each failure stops a push: {name} (job {job['id']},"
-                f" run {entry['databaseId']})")
+            say(f"Already failing on main (failed in each of main's last {HISTORY} runs), but each"
+                f" failure stops a push: {name} (job {job['id']}, run {entry['databaseId']})")
             self.charge(workflow, name, job, excused=True)
         else:
             self.ended.failed.append(name)
