@@ -660,6 +660,8 @@ bool CellUseOverrideApplies(std::string_view src_lib, std::string_view name,
 
 ScopeMap PackageConstants(const ScopeMap& all, const PackageDecl& pkg) {
   ScopeMap constants = all;
+  for (const ModuleItem* item : pkg.items)
+    BindPackageImportConstants(&pkg, item, all, constants);
   const std::string kPrefix = std::string(pkg.name) + ".";
   for (const auto& [kName, kValue] : all) {
     if (kName.starts_with(kPrefix))

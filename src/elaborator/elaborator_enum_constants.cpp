@@ -117,6 +117,8 @@ std::unordered_set<std::string> NamesDeclaredBefore(const PackageDecl* pkg,
   for (const auto* item : pkg->items) {
     if (item == until) break;
     if (item->kind == ModuleItemKind::kParamDecl) names.emplace(item->name);
+    if (item->kind == ModuleItemKind::kImportDecl)
+      names.emplace(item->import_item.item_name);
     ForEachEnumTypeOfItem(item, [&](std::string_view, const DataType& type) {
       AddEnumConstantNames(type, scope, names);
     });

@@ -103,6 +103,8 @@ void FoldTypeDims(DataType& type, const ScopeMap& scope, Arena& arena) {
   FoldPackedBounds(type.packed_dim_left, type.packed_dim_right, scope, arena);
   for (auto& [left, right] : type.extra_packed_dims)
     FoldPackedBounds(left, right, scope, arena);
+  for (auto& [left, right] : type.enum_array_dims)
+    FoldPackedBounds(left, right, scope, arena);
   FoldMemberDims(type, scope, arena);
 }
 

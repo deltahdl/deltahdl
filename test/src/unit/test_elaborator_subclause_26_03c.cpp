@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -465,6 +466,57 @@ TEST(PackageImport, ABlockLocalTypeNameIsAScopeAndAValueNameIsNot) {
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(),
                              "reference to unresolved package or scope", 11,
                              "26.3"));
+}
+
+constexpr std::string_view kImportsOfTheWidth[] = {
+    "import q::*;",
+    "import q::W;",
+    "import q::W; import r::*;",
+    "import r::*; import q::W;",
+};
+
+constexpr std::string_view kPackageTypeReaders[] = {
+    "import p::a_t; a_t a; p::v_t v; p::s_t s; p::n_t n; logic [p::V-1:0] u;",
+    "import p::*; v_t v; s_t s; a_t a; n_t n; logic [V-1:0] u;",
+};
+
+TEST(PackageImport, APackagesTypesReadTheConstantsThePackageImports) {
+  for (std::string_view imports : kImportsOfTheWidth) {
+    for (std::string_view readers : kPackageTypeReaders) {
+      const std::string kSource = std::format(
+          "package q; parameter W = 5; endpackage\n"
+          "package r; parameter W = 3; endpackage\n"
+          "package p;\n"
+          "  {}\n"
+          "  parameter V = W;\n"
+          "  typedef logic [W-1:0] v_t;\n"
+          "  typedef struct packed {{ logic [W-1:0] m; bit b; }} s_t;\n"
+          "  typedef logic a_t [W];\n"
+          "  typedef enum logic {{ A, B }} [W-1:0] n_t;\n"
+          "endpackage\n"
+          "module m;\n"
+          "  parameter W = 9;\n"
+          "  {}\n"
+          "endmodule\n",
+          imports, readers);
+      SCOPED_TRACE(kSource);
+      ElabFixture f;
+      RtlirDesign* design = ElaborateSrc(kSource, f, "m");
+      ASSERT_NE(design, nullptr);
+      EXPECT_FALSE(f.has_errors);
+      const auto width_of = [&](std::string_view name) {
+        const RtlirVariable* var = FindVar(design, "m", name);
+        return var == nullptr ? 0U : var->width;
+      };
+      EXPECT_EQ(width_of("v"), 5U);
+      EXPECT_EQ(width_of("s"), 6U);
+      EXPECT_EQ(width_of("n"), 5U);
+      EXPECT_EQ(width_of("u"), 5U);
+      const RtlirVariable* array = FindVar(design, "m", "a");
+      ASSERT_NE(array, nullptr);
+      EXPECT_EQ(array->unpacked_size, 5U);
+    }
+  }
 }
 
 }  // namespace

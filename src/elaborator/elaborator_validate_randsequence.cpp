@@ -11,7 +11,6 @@
 #include "elaborator/covergroup_variables.h"
 #include "elaborator/declared_types.h"
 #include "elaborator/elaborator.h"
-#include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_internal.h"
@@ -257,14 +256,6 @@ static NameSet PackageScopeClassNames(const PackageDecl& pkg,
   return scoped;
 }
 
-static ScopeMap PackageScopeConstants(const PackageDecl& pkg,
-                                      const ScopeMap& cu_param_scope) {
-  ScopeMap constants = PackageConstants(cu_param_scope, pkg);
-  for (const ModuleItem* item : pkg.items)
-    BindPackageImportConstants(&pkg, item, cu_param_scope, constants);
-  return constants;
-}
-
 using ModuleLookup = std::function<const ModuleDecl*(std::string_view)>;
 
 static DeclaredTypeVisit UnitDeclaredTypeCheck(
@@ -296,7 +287,7 @@ void Elaborator::CheckUnitScopeDeclaredTypes() {
     const TypedefMap kTypedefs = PackageScoped(typedefs_, *pkg);
     const auto kDims = PackageScoped(td_array_dims_, *pkg);
     const NameSet kClasses = PackageScopeClassNames(*pkg, class_names_);
-    const ScopeMap kConstants = PackageScopeConstants(*pkg, cu_param_scope_);
+    const ScopeMap kConstants = PackageConstants(cu_param_scope_, *pkg);
     const TypeShapeTables kTables{kTypedefs, kDims, kClasses};
     const AggregateShapeCtx kCtx{kTables, &kConstants, diag_};
     const DeclaredTypeVisit kCheck =
