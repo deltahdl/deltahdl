@@ -246,4 +246,55 @@ TEST(SequenceActualBinding, DISABLED_AnInstanceWithNoListTakesEveryDefault) {
               "35");
 }
 
+constexpr const char* kNamesakes =
+    "package k; logic f = 1; endpackage\n"
+    "package f; logic y = 1; endpackage\n"
+    "logic f = 1;\n";
+
+TEST(FormalSubstitution, LeavesAMemberOfTheFormalsNameInASequence) {
+  const std::string kSrc = InstanceBench(
+      kNamesakes,
+      "struct { logic f, g; } s = '{1, 0};\n"
+      "  sequence member(f); s.f ##0 !f; endsequence\n"
+      "  sequence packaged(f); k::f ##0 !f; endsequence\n"
+      "  sequence package_of_its_name(f); f::y ##0 !f; endsequence\n"
+      "  sequence unit(f); $unit::f ##0 !f; endsequence\n  " +
+          Covered("member", "member(b)") + "\n  " +
+          Covered("packaged", "packaged(b)") + "\n  " +
+          Covered("prefix", "package_of_its_name(b)") + "\n  " +
+          Covered("unit", "unit(b)"));
+  ExpectLines(kSrc, "member ", "5 15");
+  ExpectLines(kSrc, "packaged ", "5 15");
+  ExpectLines(kSrc, "prefix ", "5 15");
+  ExpectLines(kSrc, "unit ", "5 15");
+}
+
+TEST(FormalSubstitution, LeavesAMemberOfTheFormalsNameInAPropertyAndAChecker) {
+  const std::string kSrc =
+      InstanceBench("",
+                    "struct { logic f, g; } s = '{1, 0};\n"
+                    "  property held(f); s.f && !f; endproperty\n"
+                    "  checker watched(f, logic c);\n"
+                    "    cover property (@(posedge c) s.f && !f)\n"
+                    "      $display(\"checker %0t\", $time);\n"
+                    "  endchecker\n"
+                    "  watched w(b, clk);\n  " +
+                        Covered("property", "held(b)"));
+  ExpectLines(kSrc, "property ", "5 15");
+  ExpectLines(kSrc, "checker ", "5 15");
+}
+
+TEST(FormalSubstitution, ReplacesTheFormalAMemberIsSelectedFrom) {
+  const std::string kSrc =
+      InstanceBench("",
+                    "struct { logic f, g; } s = '{1, 0};\n"
+                    "  logic [1:0] v = 2'b10;\n"
+                    "  sequence of_formal(g); g.f ##0 !b; endsequence\n"
+                    "  sequence indexed(g); v[g] ##0 !b; endsequence\n  " +
+                        Covered("selected", "of_formal(s)") + "\n  " +
+                        Covered("indexed", "indexed(1)"));
+  ExpectLines(kSrc, "selected ", "5 15");
+  ExpectLines(kSrc, "indexed ", "5 15");
+}
+
 }  // namespace

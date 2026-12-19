@@ -13,16 +13,35 @@
 
 namespace delta {
 
+static Expr* SubstituteInOperands(const Expr* e, const ActualsByFormal& actuals,
+                                  Arena& arena);
+
+static Expr* SubstituteAroundName(const Expr* e, const ActualsByFormal& actuals,
+                                  Arena& arena) {
+  return e != nullptr && e->kind == ExprKind::kIdentifier
+             ? SubstituteInOperands(e, actuals, arena)
+             : SubstituteFormals(e, actuals, arena);
+}
+
 Expr* SubstituteFormals(const Expr* e, const ActualsByFormal& actuals,
                         Arena& arena) {
   if (e == nullptr) return nullptr;
-  if (e->kind == ExprKind::kIdentifier) {
+  if (e->kind == ExprKind::kIdentifier && e->scope_prefix.empty()) {
     auto it = actuals.find(e->text);
     if (it != actuals.end()) return it->second;
   }
+  return SubstituteInOperands(e, actuals, arena);
+}
+
+static Expr* SubstituteInOperands(const Expr* e, const ActualsByFormal& actuals,
+                                  Arena& arena) {
   auto* copy = arena.Create<Expr>(*e);
-  copy->lhs = SubstituteFormals(e->lhs, actuals, arena);
-  copy->rhs = SubstituteFormals(e->rhs, actuals, arena);
+  const bool kNamesAMember = e->kind == ExprKind::kMemberAccess;
+  copy->lhs = kNamesAMember && e->is_scope_resolution
+                  ? SubstituteAroundName(e->lhs, actuals, arena)
+                  : SubstituteFormals(e->lhs, actuals, arena);
+  copy->rhs = kNamesAMember ? SubstituteAroundName(e->rhs, actuals, arena)
+                            : SubstituteFormals(e->rhs, actuals, arena);
   copy->condition = SubstituteFormals(e->condition, actuals, arena);
   copy->true_expr = SubstituteFormals(e->true_expr, actuals, arena);
   copy->false_expr = SubstituteFormals(e->false_expr, actuals, arena);
