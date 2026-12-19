@@ -457,8 +457,14 @@ void Elaborator::ResolvePackedStructParam(RtlirParamDecl& pd,
 
 static void ResolveParamPortTypeRef(
     const ModuleDecl* decl, size_t i, bool has_param_type,
-    const std::function<void(DataType&)>& resolve) {
-  if (has_param_type) resolve(const_cast<DataType&>(decl->param_types[i]));
+    const std::function<std::vector<Expr*>(DataType&)>& resolve) {
+  if (!has_param_type) return;
+  auto& written = const_cast<ModuleDecl&>(*decl);
+  DataType& type = written.param_types[i];
+  const std::vector<Expr*> kTaken = resolve(type);
+  if (kTaken.empty()) return;
+  TakeOperandDims(kTaken, type,
+                  written.param_port_unpacked_dims[decl->params[i].first]);
 }
 
 void Elaborator::DeclareTypeParamPortEnums(const ModuleDecl& decl,
@@ -529,8 +535,10 @@ void Elaborator::ElaborateParamPortList(const ModuleDecl* decl,
     bool has_param_type = i < decl->param_types.size() &&
                           decl->type_param_names.count(kPname) == 0;
     ResolveParamPortTypeRef(decl, i, has_param_type, [&](DataType& dt) {
+      std::vector<Expr*> dims = TypeRefUnpackedDims(dt.type_ref_expr, mod);
       ResolveTypeRef(dt, decl->range.start, mod);
       EmitInPlaceEnumMembers(dt, kPname, decl->param_port_locs[i], mod);
+      return dims;
     });
     auto scope = BuildParamScope(mod);
     RtlirParamDecl pd = BuildParamDeclShell(

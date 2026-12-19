@@ -33,7 +33,8 @@ struct ParserParamPortHelpers {
     if (p.Match(TokenKind::kEq)) {
       has_default = true;
       if (p.Check(TokenKind::kKwType)) {
-        def_type.type_ref_expr = p.ParseTypeRefExpr();
+        def_type.written_type_ref = def_type.type_ref_expr =
+            p.ParseTypeRefExpr();
       } else {
         def_type = p.ParseTypeAssignmentValue();
       }

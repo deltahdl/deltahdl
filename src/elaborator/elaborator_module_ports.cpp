@@ -2,8 +2,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <format>
-#include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -28,6 +28,7 @@
 #include "elaborator/rtlir_io_decl.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/type_param_scope_prefix.h"
+#include "elaborator/type_ref_walks.h"
 #include "elaborator/unpacked_array_type.h"
 #include "elaborator/uwire_drivers.h"
 #include "parser/ast_expr.h"
@@ -663,14 +664,19 @@ static bool PortTypeIsArray(
   });
 }
 
-static void ResolvePortTypeRefs(
-    const ModuleDecl* decl,
-    const std::function<void(DataType&, SourceLoc)>& resolve, Arena& arena) {
+static void ResolvePortTypeRefs(const ModuleDecl* decl,
+                                const TypeRefResolver& resolve, Arena& arena) {
+  std::vector<ProceduralLocal> arrays;
   for (const auto& port : decl->ports) {
-    resolve(const_cast<DataType&>(port.data_type), port.loc);
+    auto& written = const_cast<PortDecl&>(port);
+    const std::vector<Expr*> kTaken =
+        resolve(written.data_type, port.loc, arrays);
+    TakeOperandDims(kTaken, written.data_type, written.unpacked_dims);
     ResolveTypeRefIndexDims(
-        port.unpacked_dims, [&](DataType& type) { resolve(type, port.loc); },
-        arena);
+        port.unpacked_dims,
+        [&](DataType& type) { resolve(type, port.loc, arrays); }, arena);
+    if (!port.unpacked_dims.empty())
+      arrays.push_back({port.name, &port.data_type, &port.unpacked_dims});
   }
 }
 
@@ -702,7 +708,16 @@ void Elaborator::ElaboratePorts(const ModuleDecl* decl, RtlirModule* mod) {
                             {mod->params, typedefs_, class_names_, unit_},
                             {typedefs_, unit_, class_names_}, diag_);
   ResolvePortTypeRefs(
-      decl, [&](DataType& dt, SourceLoc loc) { ResolveTypeRef(dt, loc, mod); },
+      decl,
+      [&](DataType& dt, SourceLoc loc,
+          std::span<const ProceduralLocal> arrays) {
+        std::vector<Expr*> dims;
+        InLocals(arrays, [&] {
+          dims = TypeRefUnpackedDims(dt.type_ref_expr, mod);
+          ResolveTypeRef(dt, loc, mod);
+        });
+        return dims;
+      },
       arena_);
   for (const auto& port : decl->ports) {
     if (RejectIllegalPortType(port, diag_)) continue;

@@ -643,4 +643,65 @@ TEST(ScopeTypeRefParamElab, OperandMayNameAnImplicitNet) {
   }
 }
 
+TEST(ClassTypeRefHeaderValueSim, TakesTheDimensionsOfTheArrayItNames) {
+  ExpectFromAClassInEachPlace(
+      "int arr[2];\n"
+      "class W #(parameter type(arr) A = '{1, 2},\n"
+      "          parameter type(A) B = '{3, 4});\n"
+      "  function int sum(); return 10 * A[1] + B[1]; endfunction\n"
+      "endclass\n",
+      "  @ w = new;\n"
+      "  @ #(.A('{5, 6})) x = new;\n"
+      "  initial $display(\"%0d %0d\", w.sum(), x.sum());\n",
+      "24 64\n");
+}
+
+TEST(ClassTypeRefHeaderValueSim, HoldsItsValueInTheTypeItNames) {
+  ExpectFromAClassInEachPlace(
+      "logic [8:0] n;\n"
+      "class W #(type(n) Q = 1000);\n"
+      "  function int q(); return Q; endfunction\n"
+      "endclass\n",
+      "  @ w = new;\n"
+      "  @ #(513) x = new;\n"
+      "  initial $display(\"%0d %0d\", w.q(), x.q());\n",
+      "488 1\n");
+}
+
+TEST(ClassTypeRefDefaultSim, HeaderDefaultNamesAParameterOfAWrittenRange) {
+  ExpectFromAClassInEachPlace(
+      "class W #([3:0] P = 1, type T = type(P));\n"
+      "  T a;\n"
+      "endclass\n",
+      "  @ w = new;\n"
+      "  initial $display(\"%0d\", $bits(w.a));\n",
+      "4\n");
+}
+
+TEST(ClassTypeRefDefaultSim, HeaderDefaultNamesItsOwnValueBeforeAnOuterOne) {
+  ExpectFromAClassInEachPlace(
+      "logic [2:0] N;\n"
+      "class W #(int N = 4, type T = type(N));\n"
+      "  T a;\n"
+      "endclass\n",
+      "  @ w = new;\n"
+      "  initial $display(\"%0d\", $bits(w.a));\n",
+      "32\n");
+}
+
+TEST(ClassTypeRefDefaultSim, HeaderDefaultDeclaresNoConstantOfItsOperand) {
+  EXPECT_EQ(Printed("package q;\n"
+                    "  struct { enum { A = 1 } e; } w;\n"
+                    "endpackage\n"
+                    "module top;\n"
+                    "  int A = 7;\n"
+                    "  class W #(type T = type(q::w));\n"
+                    "    function int a(); return A; endfunction\n"
+                    "  endclass\n"
+                    "  W x = new;\n"
+                    "  initial $display(\"%0d\", x.a());\n"
+                    "endmodule\n"),
+            "7\n");
+}
+
 }  // namespace

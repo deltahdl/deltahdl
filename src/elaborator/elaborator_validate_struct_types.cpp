@@ -1,8 +1,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <format>
-#include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -12,7 +12,6 @@
 #include "common/arena.h"
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
-#include "elaborator/assoc_index_type.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_class_lookup.h"
@@ -25,6 +24,7 @@
 #include "elaborator/scope_value_type.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/type_param_scope_prefix.h"
+#include "elaborator/type_ref_walks.h"
 #include "elaborator/type_site_lookup.h"
 #include "elaborator/type_spelled_by.h"
 #include "elaborator/unit_scope_order.h"
@@ -114,38 +114,6 @@ static std::string_view AdoptEnumerationType(DataType& dt,
   dt = *constant.enumeration;
   dt.is_const = is_const;
   return key;
-}
-
-static void ResolveMemberIndexTypeRefs(
-    const DataType& dt, Arena& arena,
-    const std::function<void(DataType&)>& resolve) {
-  for (const StructMember& m : dt.struct_members) {
-    ResolveTypeRefIndexDims(
-        m.unpacked_dims, [&](DataType& type) { resolve(type); }, arena);
-    if (m.nested_type != nullptr)
-      ResolveMemberIndexTypeRefs(*m.nested_type, arena, resolve);
-  }
-}
-
-static void ResolveMemberTypeRefs(
-    DataType& dt, Arena& arena, const std::function<void(DataType&)>& resolve) {
-  ResolveMemberIndexTypeRefs(dt, arena, resolve);
-  for (StructMember& m : dt.struct_members) {
-    if (m.nested_type == nullptr || m.nested_type->type_ref_expr == nullptr) {
-      continue;
-    }
-    DataType type = *m.nested_type;
-    resolve(type);
-    m.type_kind = type.kind;
-    m.is_signed = type.is_signed;
-    m.packed_dim_left = type.packed_dim_left;
-    m.packed_dim_right = type.packed_dim_right;
-    m.extra_packed_dims = type.extra_packed_dims;
-    m.type_name = type.type_name;
-    m.scope_name = type.scope_name;
-    m.outer_scope_names = type.outer_scope_names;
-    m.nested_type = arena.Create<DataType>(type);
-  }
 }
 
 static bool DeclaresAType(const ModuleItem& item) {
@@ -293,7 +261,13 @@ static bool AdoptRecordedValueType(
 std::string_view Elaborator::ResolveTypeRef(DataType& dt, SourceLoc loc,
                                             const RtlirModule* mod) {
   ResolveMemberTypeRefs(
-      dt, arena_, [&](DataType& type) { ResolveTypeRef(type, loc, mod); });
+      dt,
+      [&](DataType& type) {
+        std::vector<Expr*> dims = TypeRefUnpackedDims(type.type_ref_expr, mod);
+        ResolveTypeRef(type, loc, mod);
+        return dims;
+      },
+      arena_);
   if (!dt.type_ref_expr) {
     if (dt.kind == DataTypeKind::kNamed)
       RefreshFoldedTypeRef(dt.type_name, mod);
@@ -335,7 +309,7 @@ std::string_view Elaborator::ResolveTypeRef(DataType& dt, SourceLoc loc,
 }
 
 std::vector<Expr*> ResolveScopeTypeRef(DataType& dt,
-                                       const std::vector<ModuleItem*>& items,
+                                       std::span<ModuleItem* const> items,
                                        Arena& arena) {
   const Expr* ref = dt.type_ref_expr;
   if (ref == nullptr || ref->kind != ExprKind::kIdentifier) return {};
@@ -348,8 +322,13 @@ std::vector<Expr*> ResolveScopeTypeRef(DataType& dt,
   }
   if (item == nullptr || !PrecedesInText(item->loc, ref->range.start))
     return {};
-  AdoptReferencedType(dt, ScopeValueType(*item, items, arena));
-  return item->unpacked_dims;
+  DataType value = ScopeValueType(*item, items, arena);
+  const std::vector<Expr*> kTaken = ResolveScopeTypeRef(value, items, arena);
+  if (value.type_ref_expr != nullptr) return {};
+  AdoptReferencedType(dt, value);
+  std::vector<Expr*> dims = item->unpacked_dims;
+  dims.insert(dims.end(), kTaken.begin(), kTaken.end());
+  return dims;
 }
 
 static const ClassDecl* FindClassAmong(std::string_view name,

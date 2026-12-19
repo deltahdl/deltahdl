@@ -109,4 +109,42 @@ TEST(AggregateTypeReferenceElaborator,
   }
 }
 
+constexpr std::string_view kHierarchicalMembers[] = {
+    "  struct { type(u.x) f; } s;\n",
+    "  struct { struct { type(u.x) f; } v; } s;\n",
+    "  initial begin\n    struct { type(u.x) f; } s;\n  end\n",
+    "  class C;\n    struct { type(u.x) f; } s;\n  endclass\n",
+    "  function void f(input struct { type(u.x) f; } s);\n  endfunction\n",
+};
+
+TEST(MemberTypeReferenceElaborator, ReportsAHierarchicalOperand) {
+  for (std::string_view declaration : kHierarchicalMembers) {
+    const std::string kSource =
+        std::string("module sub;\n  int x;\nendmodule\nmodule m;\n  sub u();\n")
+            .append(declaration)
+            .append("endmodule\n");
+    SCOPED_TRACE(kSource);
+    ElabFixture f;
+    ElaborateSrc(kSource, f);
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "type operator argument uses a hierarchical reference, which the type "
+        "operator does not accept",
+        LineHolding(kSource, "struct"), "6.23"));
+  }
+}
+
+TEST(MemberTypeReferenceElaborator, AcceptsANameOfItsOwnScope) {
+  for (std::string_view declaration : kHierarchicalMembers) {
+    std::string source = std::string("module m;\n  int x;\n")
+                             .append(declaration)
+                             .append("endmodule\n");
+    source.replace(source.find("u.x"), 3, "x");
+    SCOPED_TRACE(source);
+    ElabFixture f;
+    ElaborateSrc(source, f);
+    EXPECT_FALSE(f.has_errors);
+  }
+}
+
 }  // namespace

@@ -27,6 +27,8 @@ struct ProceduralLocal {
 using TypeRefResolver = std::function<std::vector<Expr*>(
     DataType&, SourceLoc, std::span<const ProceduralLocal>)>;
 
+using MemberTypeResolver = std::function<std::vector<Expr*>(DataType&)>;
+
 using ProceduralStmtVisitor =
     std::function<void(Stmt*, std::span<const ProceduralLocal>)>;
 
@@ -40,12 +42,32 @@ void ResolveItemPrefixTypeRefs(ModuleItem& item, const TypeRefResolver& resolve,
 
 const Expr* TypeRefOperand(const Expr* written);
 
+void ResolveMemberTypeRefs(DataType& dt, const MemberTypeResolver& resolve,
+                           Arena& arena);
+
 bool WritesTypeRefAmong(const std::vector<DataType>& args);
 
 bool WritesTypeRefArgument(const DataType& type);
 
 void ResolveTypeRefArguments(std::vector<DataType>& args,
                              const std::function<void(DataType&)>& resolve);
+
+void ResolveArgumentTypeRef(DataType& arg, SourceLoc loc,
+                            const std::vector<ProceduralLocal>& locals,
+                            const TypeRefResolver& resolve_outer);
+
+void ResolveLocalTypeRef(DataType& dt, std::vector<Expr*>& unpacked_dims,
+                         SourceLoc loc,
+                         const std::vector<ProceduralLocal>& locals,
+                         const TypeRefResolver& resolve_outer);
+
+void ResolveLocalMemberTypeRefs(DataType& dt, SourceLoc loc,
+                                const std::vector<ProceduralLocal>& locals,
+                                const TypeRefResolver& resolve_outer,
+                                Arena& arena);
+
+std::vector<ProceduralLocal> ResolveClassHeaderTypeRefs(
+    ClassDecl& cls, const TypeRefResolver& resolve_outer, Arena& arena);
 
 void ResolveClassTypeNames(ClassDecl& cls, const TypeRefResolver& resolve_outer,
                            const CompilationUnit* unit, Arena& arena);

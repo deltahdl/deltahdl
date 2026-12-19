@@ -14,6 +14,7 @@
 #include "common/arena.h"
 #include "elaborator/const_eval_internal.h"
 #include "elaborator/elaborator_enum_constants.h"
+#include "elaborator/elaborator_helpers.h"
 #include "elaborator/expression_self_type.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
@@ -131,7 +132,8 @@ DataType DeclaredValueType(const ModuleItem& item, const ValueShapeOf& shape_of,
                            Arena& arena) {
   DataType type = item.data_type;
   if (item.kind != ModuleItemKind::kParamDecl ||
-      type.kind != DataTypeKind::kImplicit || type.packed_dim_left != nullptr) {
+      type.kind != DataTypeKind::kImplicit || type.packed_dim_left != nullptr ||
+      type.type_ref_expr != nullptr) {
     return type;
   }
   AdoptLogicVector(type,
@@ -212,6 +214,7 @@ std::optional<ValueShape> ScopeValueShape(std::string_view name,
   });
   if (param == items.end()) return EnumConstantShape(name, items);
   DataType type = ScopeValueType(**param, items, arena);
+  ResolveScopeTypeRef(type, items, arena);
   return ValueShape{EvalTypeWidth(type), type.is_signed};
 }
 

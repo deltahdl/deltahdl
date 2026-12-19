@@ -1,7 +1,9 @@
 #include <algorithm>
 #include <functional>
+#include <utility>
 #include <vector>
 
+#include "common/source_loc.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/type_ref_walks.h"
 #include "parser/ast_expr.h"
@@ -78,6 +80,35 @@ void ResolveTypeRefArguments(std::vector<DataType>& args,
     }
     ResolveTypeRefArguments(arg.type_params, resolve);
   }
+}
+
+void ResolveArgumentTypeRef(DataType& arg, SourceLoc loc,
+                            const std::vector<ProceduralLocal>& locals,
+                            const TypeRefResolver& resolve_outer) {
+  std::vector<Expr*> taken_dims;
+  ResolveLocalTypeRef(arg, taken_dims, loc, locals, resolve_outer);
+  if (!taken_dims.empty()) arg.operand_unpacked_dims = std::move(taken_dims);
+}
+
+void ResolveLocalTypeRef(DataType& dt, std::vector<Expr*>& unpacked_dims,
+                         SourceLoc loc,
+                         const std::vector<ProceduralLocal>& locals,
+                         const TypeRefResolver& resolve_outer) {
+  ResolveTypeRefArguments(dt.type_params, [&](DataType& arg) {
+    ResolveArgumentTypeRef(arg, loc, locals, resolve_outer);
+  });
+  if (dt.type_ref_expr == nullptr) return;
+  const Expr* operand = TypeRefOperand(dt.type_ref_expr);
+  auto local = std::find_if(
+      locals.rbegin(), locals.rend(), [&](const ProceduralLocal& l) {
+        return operand != nullptr && operand->kind == ExprKind::kIdentifier &&
+               operand->scope_prefix.empty() && l.name == operand->text;
+      });
+  const std::vector<Expr*> kTaken = local == locals.rend()
+                                        ? resolve_outer(dt, loc, locals)
+                                        : *local->unpacked_dims;
+  if (local != locals.rend()) AdoptWholeType(dt, *local->type);
+  TakeOperandDims(kTaken, dt, unpacked_dims);
 }
 
 }  // namespace delta

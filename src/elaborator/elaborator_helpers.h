@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -181,7 +182,7 @@ const DataType* ClassTypedefNamedBy(const Expr& ref,
                                     const CompilationUnit* unit);
 
 std::vector<Expr*> ResolveScopeTypeRef(DataType& dt,
-                                       const std::vector<ModuleItem*>& items,
+                                       std::span<ModuleItem* const> items,
                                        Arena& arena);
 
 void AdoptExpressionType(DataType& dt, const std::optional<DataType>& type,

@@ -247,6 +247,8 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/elaborator_validate_struct_types.cpp
     elaborator/scope_value_type.cpp
     elaborator/type_ref_dynamic_element.cpp
+    elaborator/class_header_type_refs.cpp
+    elaborator/member_type_refs.cpp
     elaborator/type_ref_walks.cpp
     elaborator/type_ref_arguments.cpp
     elaborator/type_spelled_by.cpp
