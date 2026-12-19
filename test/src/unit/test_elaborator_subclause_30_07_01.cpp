@@ -187,6 +187,20 @@ TEST(PulseControlLimitElaboration, ModuleLevelNonConstantLimitIsReported) {
                     2, "6.20.2"));
 }
 
+TEST(PulseControlLimitElaboration, ModuleLevelNonConstantErrorLimitIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m(input a, output y);\n"
+      "  specparam PATHPULSE$ = (1, a);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(),
+                    "specparam 'PATHPULSE$' value is not a constant expression",
+                    2, "6.20.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 TEST(PulseControlLimitElaboration, ConstantLimitOperandsAreAccepted) {
   ElabFixture f;
   auto* design = ElaborateSrc(

@@ -657,6 +657,15 @@ void ValidateSpecifyBlockSpecparams(const ModuleItem* block,
   }
 }
 
+void ValidateModuleSpecparam(const ModuleItem* item, const ScopeMap& constants,
+                             DiagEngine& diag) {
+  for (const Expr* value : {item->init_expr, item->pathpulse_error}) {
+    ReportNonConstantValue(
+        {ValueParamKind::kSpecparam, item->name, value, item->loc}, constants,
+        diag);
+  }
+}
+
 void ValidateOneValueParam(const ModuleItem* item, const ScopeMap& constants,
                            DiagEngine& diag, bool parameter_is_local = false) {
   if (item->data_type.kind == DataTypeKind::kVoid) return;
@@ -746,9 +755,7 @@ void Elaborator::ValidateValueParams(const ModuleDecl* decl,
     if (item->kind == ModuleItemKind::kParamDecl) {
       ValidateOneValueParam(item, kConstants, diag_);
     } else if (item->kind == ModuleItemKind::kSpecparam) {
-      ReportNonConstantValue(
-          {ValueParamKind::kSpecparam, item->name, item->init_expr, item->loc},
-          kConstants, diag_);
+      ValidateModuleSpecparam(item, kConstants, diag_);
     } else if (item->kind == ModuleItemKind::kSpecifyBlock) {
       ValidateSpecifyBlockSpecparams(item, kConstants, diag_);
     }
