@@ -777,7 +777,7 @@ void Elaborator::ValidatePackageValueParams() {
   for (const auto* pkg : unit_->packages) {
     ScopeMap scope = cu_param_scope_;
     for (const auto* item : pkg->items) {
-      BindPackageImportConstants(pkg, item, cu_param_scope_, scope);
+      BindImportConstants(pkg->items, item, cu_param_scope_, scope);
       BindImportedUnitParamNames(item, scope);
       BindEnumConstantsOfItem(item, scope, arena_);
       if (item->kind != ModuleItemKind::kParamDecl) continue;

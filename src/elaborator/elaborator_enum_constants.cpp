@@ -110,11 +110,11 @@ EnumTypeVisitor EnumDeclaring(std::string_view name, const ScopeMap& scope,
   };
 }
 
-std::unordered_set<std::string> NamesDeclaredBefore(const PackageDecl* pkg,
-                                                    const ModuleItem* until,
-                                                    const ScopeMap& scope) {
+std::unordered_set<std::string> NamesDeclaredBefore(
+    std::span<ModuleItem* const> items, const ModuleItem* until,
+    const ScopeMap& scope) {
   std::unordered_set<std::string> names;
-  for (const auto* item : pkg->items) {
+  for (const auto* item : items) {
     if (item == until) break;
     if (item->kind == ModuleItemKind::kParamDecl) names.emplace(item->name);
     if (item->kind == ModuleItemKind::kImportDecl)
@@ -241,9 +241,9 @@ std::vector<RtlirEnumMember> BindEnumConstantsOfItem(const ModuleItem* item,
   return bound;
 }
 
-void BindPackageImportConstants(const PackageDecl* pkg, const ModuleItem* imp,
-                                const ScopeMap& cu_param_scope,
-                                ScopeMap& scope) {
+void BindImportConstants(std::span<ModuleItem* const> items,
+                         const ModuleItem* imp, const ScopeMap& cu_param_scope,
+                         ScopeMap& scope) {
   if (imp->kind != ModuleItemKind::kImportDecl) return;
   const ImportItem& item = imp->import_item;
   std::string prefix = std::string(item.package_name) + ".";
@@ -252,7 +252,7 @@ void BindPackageImportConstants(const PackageDecl* pkg, const ModuleItem* imp,
     if (it != cu_param_scope.end()) scope[item.item_name] = it->second;
     return;
   }
-  std::unordered_set<std::string> own = NamesDeclaredBefore(pkg, imp, scope);
+  std::unordered_set<std::string> own = NamesDeclaredBefore(items, imp, scope);
   for (const auto& [kKey, kValue] : cu_param_scope) {
     if (kKey.substr(0, prefix.size()) != prefix) continue;
     std::string_view name = kKey.substr(prefix.size());

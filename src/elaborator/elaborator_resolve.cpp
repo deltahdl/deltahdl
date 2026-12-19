@@ -219,7 +219,7 @@ void RegisterPackageParams(CompilationUnit* unit, ScopeMap& cu_param_scope,
       ModuleItem* item = pkg->items[i];
       if (item->kind == ModuleItemKind::kImportDecl)
         RecordUnitParamImport(pkg->name, item->import_item);
-      BindPackageImportConstants(pkg, item, cu_param_scope, reg.values);
+      BindImportConstants(pkg->items, item, cu_param_scope, reg.values);
       RegisterPackageEnumConstants(item, i, *unit, reg);
       RegisterOnePackageParam(item, reg);
     }
@@ -400,14 +400,44 @@ struct CuScope {
   std::unordered_set<std::string_view>& class_names;
   std::unordered_set<std::string_view>& parameterized_classes;
   ScopeMap& param_scope;
+  ScopeMap values;
   DiagEngine& diag;
   Arena& arena;
 };
 
+void RegisterUnitParam(const ModuleItem* item, CuScope& scope) {
+  RegisterUnitParamValue({.scope = {},
+                          .name = item->name,
+                          .value = item->init_expr,
+                          .type = InUnitScope(item->data_type, scope.unit),
+                          .dims = item->unpacked_dims,
+                          .values = scope.values});
+  if (!IsConstantExpr(item->init_expr, scope.values)) {
+    scope.diag.Error(item->loc,
+                     std::format("localparam '{}' initializer is not a "
+                                 "constant expression",
+                                 item->name),
+                     Subclause("6.20.4"));
+  }
+  auto val =
+      FoldDeclaredParamValue(item->init_expr, item->data_type, scope.values);
+  if (val) {
+    auto reading =
+        TwoStateReading(item->init_expr, item->data_type, scope.values, *val);
+    for (ScopeMap* bound : {&scope.values, &scope.param_scope}) {
+      (*bound)[item->name] = *val;
+      SetTwoStateReading(*bound, item->name, reading);
+    }
+  }
+}
+
 void ClassifyCuScopeItem(ModuleItem* item, CuScope& scope) {
   if (!item->name.empty()) scope.names.insert(item->name);
+  BindImportConstants(scope.unit.cu_items, item, scope.param_scope,
+                      scope.values);
   for (const RtlirEnumMember& m :
-       BindEnumConstantsOfItem(item, scope.param_scope, scope.arena)) {
+       BindEnumConstantsOfItem(item, scope.values, scope.arena)) {
+    BindDeclaredConstant(scope.param_scope, m.name, m.value);
     const DataType kBase =
         InUnitScope(EnumBaseType(*m.enumeration), scope.unit);
     RegisterUnitEnumConstant(
@@ -420,7 +450,7 @@ void ClassifyCuScopeItem(ModuleItem* item, CuScope& scope) {
   }
   if (item->kind == ModuleItemKind::kTypedef) {
     DataType type = item->typedef_type;
-    FoldTypeDims(type, scope.param_scope, scope.arena);
+    FoldTypeDims(type, scope.values, scope.arena);
     scope.typedefs[item->name] = std::move(type);
     if (!item->unpacked_dims.empty())
       scope.aggregate_typedefs.insert(item->name);
@@ -429,27 +459,7 @@ void ClassifyCuScopeItem(ModuleItem* item, CuScope& scope) {
     if (!item->class_decl->params.empty())
       scope.parameterized_classes.insert(item->class_decl->name);
   } else if (item->kind == ModuleItemKind::kParamDecl) {
-    RegisterUnitParamValue({.scope = {},
-                            .name = item->name,
-                            .value = item->init_expr,
-                            .type = InUnitScope(item->data_type, scope.unit),
-                            .dims = item->unpacked_dims,
-                            .values = scope.param_scope});
-    if (!IsConstantExpr(item->init_expr, scope.param_scope)) {
-      scope.diag.Error(item->loc,
-                       std::format("localparam '{}' initializer is not a "
-                                   "constant expression",
-                                   item->name),
-                       Subclause("6.20.4"));
-    }
-    auto val = FoldDeclaredParamValue(item->init_expr, item->data_type,
-                                      scope.param_scope);
-    if (val) {
-      scope.param_scope[item->name] = *val;
-      SetTwoStateReading(scope.param_scope, item->name,
-                         TwoStateReading(item->init_expr, item->data_type,
-                                         scope.param_scope, *val));
-    }
+    RegisterUnitParam(item, scope);
   }
 }
 
@@ -459,8 +469,9 @@ static void RegisterUnitScopedType(
     const NettypeTables& nettypes, Arena& arena) {
   if (item.kind == ModuleItemKind::kTypedef) {
     std::string_view key = RegisterScopedTypedef(
-        "$unit", item.name, item.typedef_type, typedefs, arena);
-    if (!item.unpacked_dims.empty()) td_array_dims[key] = item.unpacked_dims;
+        "$unit", item.name, typedefs.at(item.name), typedefs, arena);
+    if (!item.unpacked_dims.empty())
+      td_array_dims[key] = td_array_dims.at(item.name);
   } else if (item.kind == ModuleItemKind::kNettypeDecl) {
     CopyNettype(item.name,
                 *arena.Create<std::string>("$unit::" + std::string(item.name)),
@@ -685,6 +696,7 @@ void Elaborator::RegisterUnitScopeNames() {
                    .class_names = class_names_,
                    .parameterized_classes = parameterized_class_names_,
                    .param_scope = cu_param_scope_,
+                   .values = {},
                    .diag = diag_,
                    .arena = arena_};
   QualifyUnitImportedTypedefs(unit_);
@@ -698,6 +710,7 @@ void Elaborator::RegisterUnitScopeNames() {
   RegisterPackageParams(unit_, cu_param_scope_, arena_);
   FoldPackageTypedefs(*unit_, cu_param_scope_, typedefs_, td_array_dims_,
                       arena_);
+  cu_scope.values = cu_param_scope_;
   for (auto* item : unit_->cu_items) {
     if (item->kind == ModuleItemKind::kImportDecl)
       RecordUnitParamImport({}, item->import_item);
@@ -705,7 +718,7 @@ void Elaborator::RegisterUnitScopeNames() {
     if (item->kind == ModuleItemKind::kTypedef &&
         !item->unpacked_dims.empty()) {
       std::vector<Expr*> dims = item->unpacked_dims;
-      FoldUnpackedDims(dims, cu_param_scope_, arena_);
+      FoldUnpackedDims(dims, cu_scope.values, arena_);
       td_array_dims_[item->name] = std::move(dims);
     }
     if (item->kind == ModuleItemKind::kNettypeDecl) {

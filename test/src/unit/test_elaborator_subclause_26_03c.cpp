@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cstdint>
 #include <format>
 #include <string>
 #include <string_view>
@@ -517,6 +519,89 @@ TEST(PackageImport, APackagesTypesReadTheConstantsThePackageImports) {
       EXPECT_EQ(array->unpacked_size, 5U);
     }
   }
+}
+
+constexpr std::string_view kWidthsOfTheUnit[] = {
+    "import q::*;",
+    "import q::W;",
+    "import q::W; import r::*;",
+    "import r::*; import q::W;",
+    "import r::*; parameter W = 5;",
+    "parameter W = 5; import r::*;",
+};
+
+struct NamedValue {
+  std::string_view name;
+  int64_t value;
+};
+
+constexpr NamedValue kValuesReadFromTheUnit[] = {
+    {"X", 50}, {"Y", 31}, {"A", 6}, {"B", 7}, {"N", 10},
+};
+
+TEST(PackageImport, TheUnitsItemsReadTheConstantsTheUnitImports) {
+  for (std::string_view widths : kWidthsOfTheUnit) {
+    const std::string kSource = std::format(
+        "package q; parameter W = 5; endpackage\n"
+        "package r; parameter W = 3; endpackage\n"
+        "{}\n"
+        "parameter int X = W * 10;\n"
+        "localparam logic [W-1:0] Y = '1;\n"
+        "enum logic [W-1:0] {{ A = W + 1, B }} e;\n"
+        "typedef logic [W-1:0] v_t;\n"
+        "typedef logic a_t [W];\n"
+        "logic [W-1:0] w;\n"
+        "class C; localparam int N = W * 2; endclass\n"
+        "module m;\n"
+        "  parameter W = 9;\n"
+        "  localparam int RX = X;\n"
+        "  localparam int RY = Y;\n"
+        "  localparam int RA = A;\n"
+        "  localparam int RB = B;\n"
+        "  localparam int RN = C::N;\n"
+        "  v_t v;\n"
+        "  $unit::v_t s;\n"
+        "  a_t a;\n"
+        "  var type(w) t;\n"
+        "endmodule\n",
+        widths);
+    SCOPED_TRACE(kSource);
+    ElabFixture f;
+    RtlirDesign* design = ElaborateSrc(kSource, f, "m");
+    ASSERT_NE(design, nullptr);
+    EXPECT_FALSE(f.has_errors);
+    const std::vector<RtlirParamDecl>& params = design->top_modules[0]->params;
+    for (const NamedValue& read : kValuesReadFromTheUnit) {
+      SCOPED_TRACE(read.name);
+      auto param = std::ranges::find(params, std::format("R{}", read.name),
+                                     &RtlirParamDecl::name);
+      ASSERT_NE(param, params.end());
+      EXPECT_EQ(param->resolved_value, read.value);
+    }
+    for (std::string_view name : {"v", "s", "t"}) {
+      SCOPED_TRACE(name);
+      const RtlirVariable* var = FindVar(design, "m", name);
+      ASSERT_NE(var, nullptr);
+      EXPECT_EQ(var->width, 5U);
+    }
+    const RtlirVariable* array = FindVar(design, "m", "a");
+    ASSERT_NE(array, nullptr);
+    EXPECT_EQ(array->unpacked_size, 5U);
+  }
+}
+
+TEST(PackageImport, AUnitParameterAheadOfTheImportIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "package q; parameter W = 5; endpackage\n"
+      "parameter int X = W * 10;\n"
+      "import q::*;\n"
+      "module m;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "localparam 'X' initializer is not a constant expression", 2, "6.20.4"));
 }
 
 }  // namespace

@@ -193,6 +193,12 @@ constexpr std::string_view kImportedScale =
     "typedef enum logic [W-1:0] {A = BASE * 3, B} step_t;\n"
     "enum logic [W:0] {C = BASE * 10} e;\nendpackage\n";
 
+constexpr std::string_view kStepsOfAnImportingUnit =
+    "package q; parameter int BASE = 2; endpackage\n"
+    "import q::*;\nparameter W = 6;\n"
+    "typedef enum logic [W-1:0] {A = BASE * 3, B} step_t;\n"
+    "enum logic [W:0] {C = BASE * 10} e;\n";
+
 std::string StepsReadInAModule(std::string_view declarations,
                                std::string_view import,
                                std::string_view prefix) {
@@ -221,6 +227,9 @@ TEST(PackageScopeReferenceSim, EnumConstantsReadTheConstantsOfTheirOwnScope) {
   }
   EXPECT_EQ(StepsReadInAModule(kStepsOfAScope, "", ""), kExpected);
   EXPECT_EQ(StepsReadInAModule(kStepsOfAScope, "", "$unit::"), kExpected);
+  EXPECT_EQ(StepsReadInAModule(kStepsOfAnImportingUnit, "", ""), kExpected);
+  EXPECT_EQ(StepsReadInAModule(kStepsOfAnImportingUnit, "", "$unit::"),
+            kExpected);
 }
 
 TEST(PackageScopeReferenceSim, CompoundAssignmentToAScopedPackageVariable) {

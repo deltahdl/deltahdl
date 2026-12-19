@@ -521,9 +521,11 @@ std::optional<DataType> ElaboratorOperationRules::UnitCallType(
   return ReturnTypeOf(*fn);
 }
 
-static ScopeMap UnitProcedureConstants(const ScopeMap& all,
-                                       const PackageDecl* pkg) {
-  return pkg == nullptr ? all : PackageConstants(all, *pkg);
+ScopeMap ElaboratorOperationRules::UnitProcedureConstants() const {
+  return ConstantsVisibleIn(
+      type_ref_package_ != nullptr
+          ? ScopeOfPackage(*type_ref_package_, *unit_, cu_param_scope_)
+          : ScopeOfUnit());
 }
 
 void ElaboratorOperationRules::InUnitExprTypeScope(
@@ -535,7 +537,7 @@ void ElaboratorOperationRules::InUnitExprTypeScope(
                           .arena = arena_,
                           .constants = cu_param_scope_};
   const PackageDecl* pkg = type_ref_package_;
-  const ScopeMap kConstants = UnitProcedureConstants(cu_param_scope_, pkg);
+  const ScopeMap kConstants = UnitProcedureConstants();
   ExprTypeScope scope{
       {},         [this](const Expr* call) { return UnitCallType(call); },
       {},         typedefs_,
@@ -696,10 +698,9 @@ std::optional<bool> ElaboratorOperationRules::TypeRefsMatch(
   std::optional<UnpackedArrayType> type_b = ResolveTypeRefOperandArray(b, mod);
   if (!type_a || !type_b) return std::nullopt;
   const ScopeMap kConstants =
-      mod != nullptr ? ConstantsIn(*mod, gen_const_scope_)
-      : type_ref_in_unit_procedure_
-          ? UnitProcedureConstants(cu_param_scope_, type_ref_package_)
-          : gen_const_scope_;
+      mod != nullptr                ? ConstantsIn(*mod, gen_const_scope_)
+      : type_ref_in_unit_procedure_ ? UnitProcedureConstants()
+                                    : gen_const_scope_;
   return UnpackedArrayTypesMatch(*type_a, *type_b, ArrayTables(), kConstants,
                                  [&](const DataType& x, const DataType& y) {
                                    return DataTypesMatch(x, y, kConstants);

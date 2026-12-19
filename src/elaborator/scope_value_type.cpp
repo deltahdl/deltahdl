@@ -158,26 +158,26 @@ DataType ScopeValueType(const ModuleItem& item,
       arena);
 }
 
-static void BindPrefixedConstants(const ScopeMap& all, std::string_view prefix,
-                                  ScopeMap& constants) {
+static ScopeMap ConstantsOfScope(const ScopeMap& all,
+                                 std::span<ModuleItem* const> items,
+                                 std::string_view prefix) {
+  ScopeMap constants = all;
+  for (const ModuleItem* item : items)
+    BindImportConstants(items, item, all, constants);
   for (const auto& [kName, kValue] : all) {
     if (kName.starts_with(prefix))
       constants[kName.substr(prefix.size())] = kValue;
   }
+  return constants;
 }
 
 ScopeMap PackageConstants(const ScopeMap& all, const PackageDecl& pkg) {
-  ScopeMap constants = all;
-  for (const ModuleItem* item : pkg.items)
-    BindPackageImportConstants(&pkg, item, all, constants);
-  BindPrefixedConstants(all, std::string(pkg.name) + ".", constants);
-  return constants;
+  return ConstantsOfScope(all, pkg.items, std::string(pkg.name) + ".");
 }
 
-ScopeMap UnitConstants(const ScopeMap& all) {
-  ScopeMap constants = all;
-  BindPrefixedConstants(all, "$unit::", constants);
-  return constants;
+ScopeMap UnitConstants(const ScopeMap& all,
+                       std::span<ModuleItem* const> items) {
+  return ConstantsOfScope(all, items, "$unit::");
 }
 
 std::string_view DeclaringScope::Name() const {
@@ -229,7 +229,7 @@ static TypedefScopes TypesVisibleIn(const DeclaringScope& scope) {
 ScopeMap ConstantsVisibleIn(const DeclaringScope& scope) {
   return scope.package != nullptr
              ? PackageConstants(scope.constants, *scope.package)
-             : UnitConstants(scope.constants);
+             : UnitConstants(scope.constants, scope.items);
 }
 
 DataType NamedBehindScope(const DataType& type, const DeclaringScope& scope,

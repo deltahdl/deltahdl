@@ -54,8 +54,8 @@ std::vector<std::string> ConstantNamesExportedBy(
 void RecordPackageExportConstants(const PackageDecl& pkg,
                                   ScopeMap& cu_param_scope, Arena& arena);
 
-void BindPackageImportConstants(const PackageDecl* pkg, const ModuleItem* imp,
-                                const ScopeMap& cu_param_scope,
-                                ScopeMap& scope);
+void BindImportConstants(std::span<ModuleItem* const> items,
+                         const ModuleItem* imp, const ScopeMap& cu_param_scope,
+                         ScopeMap& scope);
 
 }  // namespace delta

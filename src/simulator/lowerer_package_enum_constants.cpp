@@ -74,7 +74,7 @@ void RegisterPackageEnumConstants(const RtlirDesign* design, SimContext& ctx,
   }
   ForEachUnitScope(
       design, arena, [&](const CompilationUnit& unit, std::string_view scope) {
-        ScopeMap values = design->unit_constants;
+        ScopeMap values = UnitConstants(design->unit_constants, unit.cu_items);
         for (const auto* item : unit.cu_items)
           RegisterItemEnumConstantVariables(item, scope, values, ctx, arena);
       });

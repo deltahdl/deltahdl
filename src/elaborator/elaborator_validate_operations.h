@@ -135,6 +135,7 @@ class ElaboratorOperationRules : public ElaboratorData {
 
   std::optional<DataType> CalledFunctionType(const Expr* e) const;
   DeclaringScope ScopeOfUnit() const;
+  ScopeMap UnitProcedureConstants() const;
   DataType ReturnTypeOf(const ModuleItem& fn) const;
   DataType InPackage(const DataType& type, const PackageDecl& pkg) const;
   DeclaredValue ValueInPackage(DeclaredValue value,

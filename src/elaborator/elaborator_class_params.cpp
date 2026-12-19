@@ -22,6 +22,7 @@
 #include "elaborator/rtlir_scopes.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/unit_param_values.h"
+#include "elaborator/unit_scope_order.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
@@ -295,7 +296,8 @@ void RegisterClassParams(CompilationUnit* unit, ScopeMap& cu_param_scope,
         .formals = ClassParamNames(cls),
         .key_prefix = cls->name,
         .type_scope = cls->name,
-        .values = WithUnitScopedNames(cu_param_scope, arena),
+        .values = UnitConstants(WithUnitScopedNames(cu_param_scope, arena),
+                                UnitItemsBefore(unit, cls->range.start)),
         .cu_param_scope = cu_param_scope,
         .arena = arena,
         .diag = diag,
