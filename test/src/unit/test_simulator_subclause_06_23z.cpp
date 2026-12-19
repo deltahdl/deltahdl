@@ -76,37 +76,37 @@ TEST(ScopePrefixUntypedFormalTypeRefSim, FormalHidesTheScopesName) {
       "5\n" + Held("1"));
 }
 
-std::string Run(const std::string& source) {
+std::string RunSource(const std::string& source) {
   SimFixture f;
   return RunCapture(source, f);
 }
 
 constexpr std::string_view kMemberPlaces[] = {
-    "module m;\n  logic [6:0] y;\n  initial begin\n"
-    "    struct { type(y) f; int k; } s;\n",
-    "module m;\n  initial begin\n    logic [6:0] y;\n"
-    "    struct { type(y) f; int k; } s;\n",
-    "module m;\n  logic [6:0] y;\n  initial begin\n"
-    "    typedef struct { type(y) f; int k; } t;\n    t s;\n",
-    "module m;\n  logic [6:0] y;\n  typedef struct { type(y) f; int k; } t;\n"
-    "  t s;\n  initial begin\n",
-    "logic [6:0] y;\nstruct { type(y) f; int k; } s;\n"
-    "module m;\n  initial begin\n",
-    "package p;\n  logic [6:0] y;\n  struct { type(y) f; int k; } s;\n"
-    "endpackage\nmodule m;\n  import p::*;\n  initial begin\n",
-    "package p;\n  logic [6:0] y;\n  typedef struct { type(y) f; int k; } t;\n"
-    "endpackage\nmodule m;\n  p::t s;\n  initial begin\n",
-    "package p;\n  logic [6:0] y;\n  struct { type(y + 7'd1) f; int k; } s;\n"
-    "endpackage\nmodule m;\n  import p::*;\n  initial begin\n",
-    "package p;\n  logic [6:0] y;\n  var type(y) x;\n"
-    "  struct { type(x) f; int k; } s;\n"
-    "endpackage\nmodule m;\n  import p::*;\n  initial begin\n",
-    "package p;\n  logic [6:0] y;\n  var type(y + 7'd1) x;\n"
-    "  struct { type(x) f; int k; } s;\n"
-    "endpackage\nmodule m;\n  import p::*;\n  initial begin\n",
-    "package p;\n  logic [6:0] y;\n  parameter type(y) x = 1;\n"
-    "  struct { type(x) f; int k; } s;\n"
-    "endpackage\nmodule m;\n  import p::*;\n  initial begin\n",
+    ("module m;\n  logic [6:0] y;\n  initial begin\n"
+     "    struct { type(y) f; int k; } s;\n"),
+    ("module m;\n  initial begin\n    logic [6:0] y;\n"
+     "    struct { type(y) f; int k; } s;\n"),
+    ("module m;\n  logic [6:0] y;\n  initial begin\n"
+     "    typedef struct { type(y) f; int k; } t;\n    t s;\n"),
+    ("module m;\n  logic [6:0] y;\n  typedef struct { type(y) f; int k; } t;\n"
+     "  t s;\n  initial begin\n"),
+    ("logic [6:0] y;\nstruct { type(y) f; int k; } s;\n"
+     "module m;\n  initial begin\n"),
+    ("package p;\n  logic [6:0] y;\n  struct { type(y) f; int k; } s;\n"
+     "endpackage\nmodule m;\n  import p::*;\n  initial begin\n"),
+    ("package p;\n  logic [6:0] y;\n  typedef struct { type(y) f; int k; } t;\n"
+     "endpackage\nmodule m;\n  p::t s;\n  initial begin\n"),
+    ("package p;\n  logic [6:0] y;\n  struct { type(y + 7'd1) f; int k; } s;\n"
+     "endpackage\nmodule m;\n  import p::*;\n  initial begin\n"),
+    ("package p;\n  logic [6:0] y;\n  var type(y) x;\n"
+     "  struct { type(x) f; int k; } s;\n"
+     "endpackage\nmodule m;\n  import p::*;\n  initial begin\n"),
+    ("package p;\n  logic [6:0] y;\n  var type(y + 7'd1) x;\n"
+     "  struct { type(x) f; int k; } s;\n"
+     "endpackage\nmodule m;\n  import p::*;\n  initial begin\n"),
+    ("package p;\n  logic [6:0] y;\n  parameter type(y) x = 1;\n"
+     "  struct { type(x) f; int k; } s;\n"
+     "endpackage\nmodule m;\n  import p::*;\n  initial begin\n"),
 };
 
 TEST(MemberTypeReferenceSim, HoldsTheReferencedTypeInEachPlace) {
@@ -116,41 +116,42 @@ TEST(MemberTypeReferenceSim, HoldsTheReferencedTypeInEachPlace) {
         "    $display(\"%0d %0d %0d\", s.f, s.k, $bits(s));\n"
         "  end\nendmodule\n");
     SCOPED_TRACE(kSource);
-    EXPECT_EQ(Run(kSource), "72 -3 39\n");
+    EXPECT_EQ(RunSource(kSource), "72 -3 39\n");
   }
 }
 
 TEST(MemberTypeReferenceSim, HoldsTheReferencedTypeInANestedStructure) {
-  EXPECT_EQ(Run("module m;\n"
-                "  logic [6:0] y;\n"
-                "  struct { struct { type(y) f; } v; int k; } s;\n"
-                "  initial begin\n"
-                "    s.v.f = 200;\n"
-                "    $display(\"%0d %0d\", s.v.f, $bits(s));\n"
-                "  end\n"
-                "endmodule\n"),
+  EXPECT_EQ(RunSource("module m;\n"
+                      "  logic [6:0] y;\n"
+                      "  struct { struct { type(y) f; } v; int k; } s;\n"
+                      "  initial begin\n"
+                      "    s.v.f = 200;\n"
+                      "    $display(\"%0d %0d\", s.v.f, $bits(s));\n"
+                      "  end\n"
+                      "endmodule\n"),
             "72 39\n");
 }
 
 TEST(MemberTypeReferenceSim, HoldsTheReferencedTypeInAClassProperty) {
-  EXPECT_EQ(Run("module m;\n"
-                "  logic [6:0] y;\n"
-                "  class C;\n"
-                "    struct { type(y) f; int k; } s;\n"
-                "  endclass\n"
-                "  C c = new;\n"
-                "  initial begin\n"
-                "    c.s.f = 200;\n"
-                "    c.s.k = -3;\n"
-                "    $display(\"%0d %0d\", c.s.f, c.s.k);\n"
-                "  end\n"
-                "endmodule\n"),
+  EXPECT_EQ(RunSource("module m;\n"
+                      "  logic [6:0] y;\n"
+                      "  class C;\n"
+                      "    struct { type(y) f; int k; } s;\n"
+                      "  endclass\n"
+                      "  C c = new;\n"
+                      "  initial begin\n"
+                      "    c.s.f = 200;\n"
+                      "    c.s.k = -3;\n"
+                      "    $display(\"%0d %0d\", c.s.f, c.s.k);\n"
+                      "  end\n"
+                      "endmodule\n"),
             "72 -3\n");
 }
 
 TEST(MemberTypeReferenceSim, HoldsTheReferencedTypeInAFormalAndAReturnType) {
   EXPECT_EQ(
-      Run("module m;\n"
+      RunSource(
+          "module m;\n"
           "  logic [6:0] y;\n"
           "  function automatic void show(\n"
           "      input struct packed { type(y) f; bit k; } a);\n"
@@ -169,7 +170,8 @@ TEST(MemberTypeReferenceSim, HoldsTheReferencedTypeInAFormalAndAReturnType) {
 
 TEST(MemberTypeReferenceSim, HoldsTheReferencedTypeInAPackagesNettype) {
   EXPECT_EQ(
-      Run("package p;\n"
+      RunSource(
+          "package p;\n"
           "  logic [6:0] y;\n"
           "  nettype struct packed { type(y) f; logic k; } nt;\n"
           "  nettype struct packed { type(y + 7'd1) f; logic k; } xt;\n"
@@ -185,7 +187,8 @@ TEST(MemberTypeReferenceSim, HoldsTheReferencedTypeInAPackagesNettype) {
 }
 
 TEST(MemberTypeReferenceSim, KeepsTheDimensionsOfTheArrayItNames) {
-  EXPECT_EQ(Run("module m;\n"
+  EXPECT_EQ(
+      RunSource("module m;\n"
                 "  logic [6:0] y;\n"
                 "  int ar[3];\n"
                 "  struct { type(ar) g; type(y) f; } s;\n"
@@ -197,20 +200,20 @@ TEST(MemberTypeReferenceSim, KeepsTheDimensionsOfTheArrayItNames) {
                 "             $bits(d));\n"
                 "  end\n"
                 "endmodule\n"),
-            "4 9 103 192\n");
+      "4 9 103 192\n");
 }
 
 TEST(PackageTypeReferenceSim, AParametersValueCountsReferencedWidths) {
-  EXPECT_EQ(Run("package p;\n"
-                "  logic [6:0] y;\n"
-                "  parameter type(y) w = 1;\n"
-                "  parameter x = {w, w};\n"
-                "  typedef type(x) t;\n"
-                "endpackage\n"
-                "module m;\n"
-                "  p::t v;\n"
-                "  initial $display(\"%0d\", $bits(v));\n"
-                "endmodule\n"),
+  EXPECT_EQ(RunSource("package p;\n"
+                      "  logic [6:0] y;\n"
+                      "  parameter type(y) w = 1;\n"
+                      "  parameter x = {w, w};\n"
+                      "  typedef type(x) t;\n"
+                      "endpackage\n"
+                      "module m;\n"
+                      "  p::t v;\n"
+                      "  initial $display(\"%0d\", $bits(v));\n"
+                      "endmodule\n"),
             "14\n");
 }
 
@@ -222,7 +225,8 @@ constexpr std::string_view kArrays =
 
 TEST(ArrayTypeReferenceSim, APortTakesTheDimensionsOfTheArrayItNames) {
   EXPECT_EQ(
-      Run(std::string(kArrays) +
+      RunSource(
+          std::string(kArrays) +
           "module child(input var type(p::arr) i, k, input var type(i) j);\n"
           "  initial #1 $display(\"%0d %0d %0d %0d %0d\", i[0], i[2], k[1], "
           "j[1],\n"
@@ -237,19 +241,20 @@ TEST(ArrayTypeReferenceSim, APortTakesTheDimensionsOfTheArrayItNames) {
 }
 
 TEST(ArrayTypeReferenceSim, APortTakesADynamicDimension) {
-  EXPECT_EQ(
-      Run(std::string(kArrays) + "module child(input var type(p::dyn) q);\n"
-                                 "  initial #1 $display(\"%0d\", q.size());\n"
-                                 "endmodule\n"
-                                 "module top;\n"
-                                 "  int x[];\n"
-                                 "  child s(x);\n"
-                                 "endmodule\n"),
-      "0\n");
+  EXPECT_EQ(RunSource(std::string(kArrays) +
+                      "module child(input var type(p::dyn) q);\n"
+                      "  initial #1 $display(\"%0d\", q.size());\n"
+                      "endmodule\n"
+                      "module top;\n"
+                      "  int x[];\n"
+                      "  child s(x);\n"
+                      "endmodule\n"),
+            "0\n");
 }
 
 TEST(ArrayTypeReferenceSim, AHeaderParameterTakesTheDimensionsInEachInstance) {
-  EXPECT_EQ(Run(std::string(kArrays) +
+  EXPECT_EQ(
+      RunSource(std::string(kArrays) +
                 "module c #(parameter int D = 1,\n"
                 "           parameter type(p::arr) A = '{1, 2, 3},\n"
                 "           parameter type(A) B = '{4, 5, 6});\n"
@@ -259,7 +264,7 @@ TEST(ArrayTypeReferenceSim, AHeaderParameterTakesTheDimensionsInEachInstance) {
                 "  c u();\n"
                 "  c #(.D(2), .A('{7, 8, 9})) v();\n"
                 "endmodule\n"),
-            "1 3 5\n7 9 5\n");
+      "1 3 5\n7 9 5\n");
 }
 
 }  // namespace
