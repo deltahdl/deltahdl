@@ -38,6 +38,8 @@ struct CoverCrossDecl;
 struct CoverPointDecl;
 struct CovergroupDecl;
 struct CovergroupValueRange;
+struct DeclaredValue;
+struct DeclaringScope;
 struct SelectExpression;
 struct SpecifyItem;
 struct SpecifyTerminal;
@@ -132,6 +134,13 @@ class ElaboratorOperationRules : public ElaboratorData {
   void WalkStmtsForTypeRefCompare(const Stmt* s);
 
   std::optional<DataType> CalledFunctionType(const Expr* e) const;
+  DeclaringScope ScopeOfUnit() const;
+  DataType ReturnTypeOf(const ModuleItem& fn) const;
+  DataType InPackage(const DataType& type, const PackageDecl& pkg) const;
+  DeclaredValue ValueInPackage(DeclaredValue value,
+                               const PackageDecl* pkg) const;
+  UnpackedArrayType InProcedurePackage(DataType written,
+                                       const PackageDecl* pkg) const;
   const ModuleItem* BareNamedFunction(std::string_view name) const;
   std::optional<DataType> ClassScopedCallType(const Expr* scoped) const;
   std::optional<ClassSpecialization> ClassTypeOf(const DataType& type) const;

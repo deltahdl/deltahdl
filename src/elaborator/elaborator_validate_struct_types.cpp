@@ -202,7 +202,9 @@ static bool ResolveScopedTypeRef(DataType& dt, const Expr* ref,
   AdoptReferencedType(
       dt, DeclaresAType(item)
               ? PackageTypeNamedBy(*ref, *pkg, item, scope)
-              : ValueTypeBehindScope(item, pkg->items, pkg->name, scope.arena));
+              : ValueTypeBehindScope(
+                    item, ScopeOfPackage(*pkg, *scope.unit, scope.constants),
+                    scope.arena));
   return true;
 }
 
@@ -276,8 +278,13 @@ std::string_view Elaborator::ResolveTypeRef(DataType& dt, SourceLoc loc,
   auto* ref = dt.type_ref_expr;
   CheckTypeRefArgInner(ref, loc, mod);
   const ModuleDecl* decl = module_decl_path_.back();
-  const TypeRefScope kScope{mod,    typedefs_, unit_, ref->range.start,
-                            arena_, decl};
+  const TypeRefScope kScope{.mod = mod,
+                            .typedefs = typedefs_,
+                            .unit = unit_,
+                            .reference = ref->range.start,
+                            .arena = arena_,
+                            .decl = decl,
+                            .constants = cu_param_scope_};
   ReportTypeRefPrefixNotAClass(
       ref, loc, {mod->params, typedefs_, class_names_, unit_}, diag_);
   if (ResolveScopedTypeRef(dt, ref, kScope)) return {};

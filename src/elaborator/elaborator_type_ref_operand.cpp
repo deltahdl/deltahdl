@@ -149,10 +149,30 @@ const ModuleItem* ElaboratorOperationRules::BareNamedFunction(
   return unit_ != nullptr ? FunctionAmong(unit_->cu_items, name) : nullptr;
 }
 
+DeclaringScope ElaboratorOperationRules::ScopeOfUnit() const {
+  return {.unit = *unit_,
+          .package = nullptr,
+          .items = unit_->cu_items,
+          .constants = cu_param_scope_};
+}
+
+DataType ElaboratorOperationRules::ReturnTypeOf(const ModuleItem& fn) const {
+  for (const PackageDecl* pkg : unit_->packages) {
+    if (std::ranges::contains(pkg->items, &fn)) {
+      return TypeBehindScope(fn.return_type,
+                             ScopeOfPackage(*pkg, *unit_, cu_param_scope_),
+                             arena_);
+    }
+  }
+  return std::ranges::contains(unit_->cu_items, &fn)
+             ? TypeBehindScope(fn.return_type, ScopeOfUnit(), arena_)
+             : fn.return_type;
+}
+
 std::optional<DataType> ElaboratorOperationRules::CalledFunctionType(
     const Expr* e) const {
   if (e == nullptr || e->kind != ExprKind::kCall) return std::nullopt;
-  if (const ModuleItem* fn = RegisteredConstFunc(e)) return fn->return_type;
+  if (const ModuleItem* fn = RegisteredConstFunc(e)) return ReturnTypeOf(*fn);
   const ModuleItem* fn = nullptr;
   if (e->lhs == nullptr || e->lhs->kind == ExprKind::kIdentifier) {
     fn = BareNamedFunction(e->callee);
@@ -160,7 +180,7 @@ std::optional<DataType> ElaboratorOperationRules::CalledFunctionType(
     fn = PackageFunction(e->lhs, unit_);
   }
   if (fn == nullptr) return ClassScopedCallType(e->lhs);
-  return fn->return_type;
+  return ReturnTypeOf(*fn);
 }
 
 static const std::vector<DataType>& NoArguments() {
@@ -205,23 +225,23 @@ std::optional<ClassSpecialization> ElaboratorOperationRules::ClassTypeOf(
   return std::nullopt;
 }
 
-static DataType InPackage(const DataType& type, const PackageDecl& pkg,
-                          Arena& arena) {
-  return TypeBehindScope(type, pkg.items, pkg.name, arena);
+DataType ElaboratorOperationRules::InPackage(const DataType& type,
+                                             const PackageDecl& pkg) const {
+  return NamedBehindScope(type, ScopeOfPackage(pkg, *unit_, cu_param_scope_),
+                          arena_);
 }
 
-static DeclaredValue ValueInPackage(DeclaredValue value, const PackageDecl* pkg,
-                                    Arena& arena) {
-  if (pkg != nullptr) value.type = InPackage(value.type, *pkg, arena);
+DeclaredValue ElaboratorOperationRules::ValueInPackage(
+    DeclaredValue value, const PackageDecl* pkg) const {
+  if (pkg != nullptr) value.type = InPackage(value.type, *pkg);
   return value;
 }
 
-static std::optional<DeclaredValue> UnitScopeValue(
-    std::span<ModuleItem* const> items, const PackageDecl* pkg,
-    std::string_view name, const OuterScope& outer) {
-  std::optional<DeclaredValue> value =
-      ScopeValue(items, pkg != nullptr ? pkg->name : "$unit", name, outer);
-  return value ? value : ImportedValue(items, name, outer);
+static std::optional<DeclaredValue> UnitScopeValue(const DeclaringScope& scope,
+                                                   std::string_view name,
+                                                   const OuterScope& outer) {
+  std::optional<DeclaredValue> value = ScopeValue(scope, name, outer);
+  return value ? value : ImportedValue(scope.items, name, outer);
 }
 
 static const ModuleItem* PackageTypedefNamed(const PackageDecl& pkg,
@@ -235,16 +255,15 @@ static const ModuleItem* PackageTypedefNamed(const PackageDecl& pkg,
   return found == pkg.items.end() ? nullptr : *found;
 }
 
-static UnpackedArrayType InProcedurePackage(DataType written,
-                                            const PackageDecl* pkg,
-                                            Arena& arena) {
+UnpackedArrayType ElaboratorOperationRules::InProcedurePackage(
+    DataType written, const PackageDecl* pkg) const {
   if (pkg == nullptr) return UnpackedArrayType{std::move(written), {}};
   const ModuleItem* typedef_item = PackageTypedefNamed(*pkg, written);
   if (typedef_item != nullptr && !typedef_item->unpacked_dims.empty()) {
-    return UnpackedArrayType{InPackage(typedef_item->typedef_type, *pkg, arena),
+    return UnpackedArrayType{InPackage(typedef_item->typedef_type, *pkg),
                              typedef_item->unpacked_dims};
   }
-  return UnpackedArrayType{InPackage(written, *pkg, arena), {}};
+  return UnpackedArrayType{InPackage(written, *pkg), {}};
 }
 
 static const PackageDecl* PackageDeclaring(const ClassDecl* cls,
@@ -278,7 +297,7 @@ std::optional<UnpackedArrayType> ElaboratorOperationRules::MemberTypeOf(
     return std::nullopt;
   }
   if (const PackageDecl* pkg = PackageDeclaring(owned.owner, *unit_))
-    written.type = InPackage(written.type, *pkg, arena_);
+    written.type = InPackage(written.type, *pkg);
   ClassSpecialization owner = handle;
   while (owner.cls != owned.owner && owner.args != nullptr) {
     owner = {FindBaseClass(owner.cls, unit_),
@@ -340,8 +359,7 @@ std::optional<UnpackedArrayType> ElaboratorOperationRules::TypeRefOperandArray(
     return InProcedurePackage(std::move(*written),
                               mod == nullptr && type_ref_in_unit_procedure_
                                   ? type_ref_package_
-                                  : nullptr,
-                              arena_);
+                                  : nullptr);
   }
   if (std::optional<DataType> returned = CalledFunctionType(op->lhs))
     return UnpackedArrayType{std::move(*returned), {}};
@@ -457,9 +475,13 @@ void ElaboratorOperationRules::InExprTypeScope(
     const std::function<void(const ExprTypeScope&)>& use) const {
   ScopeMap constants = ConstantsIn(mod, gen_const_scope_);
   const TypeShapeTables kTables = ArrayTables();
-  const OuterScope kOuter{
-      unit_, module_decl_path_.empty() ? nullptr : module_decl_path_.back(),
-      kTables, arena_};
+  const OuterScope kOuter{.unit = unit_,
+                          .reference = module_decl_path_.empty()
+                                           ? nullptr
+                                           : module_decl_path_.back(),
+                          .tables = kTables,
+                          .arena = arena_,
+                          .constants = cu_param_scope_};
   ValueLookup lookup{
       mod, {gen_prefix_scopes_, declared_names_}, typedefs_, arena_, kOuter};
   ExprTypeScope scope{
@@ -496,7 +518,7 @@ std::optional<DataType> ElaboratorOperationRules::UnitCallType(
                              ? FunctionAmong(pkg->items, call->callee)
                              : nullptr;
   if (fn == nullptr) return CalledFunctionType(call);
-  return InPackage(fn->return_type, *pkg, arena_);
+  return ReturnTypeOf(*fn);
 }
 
 static ScopeMap UnitProcedureConstants(const ScopeMap& all,
@@ -507,7 +529,11 @@ static ScopeMap UnitProcedureConstants(const ScopeMap& all,
 void ElaboratorOperationRules::InUnitExprTypeScope(
     const std::function<void(const ExprTypeScope&)>& use) const {
   const TypeShapeTables kTables = ArrayTables();
-  const OuterScope kOuter{unit_, nullptr, kTables, arena_};
+  const OuterScope kOuter{.unit = unit_,
+                          .reference = nullptr,
+                          .tables = kTables,
+                          .arena = arena_,
+                          .constants = cu_param_scope_};
   const PackageDecl* pkg = type_ref_package_;
   const ScopeMap kConstants = UnitProcedureConstants(cu_param_scope_, pkg);
   ExprTypeScope scope{
@@ -515,22 +541,21 @@ void ElaboratorOperationRules::InUnitExprTypeScope(
       {},         typedefs_,
       kConstants, arena_};
   scope.array_tables = &kTables;
-  const std::span<ModuleItem* const> kItems =
-      pkg != nullptr ? std::span<ModuleItem* const>(pkg->items)
-                     : std::span<ModuleItem* const>(unit_->cu_items);
+  const DeclaringScope kUnit = ScopeOfUnit();
+  const DeclaringScope kDeclaring =
+      pkg != nullptr ? ScopeOfPackage(*pkg, *unit_, cu_param_scope_) : kUnit;
   scope.value_named =
       [&](std::string_view name) -> std::optional<DeclaredValue> {
     if (const BlockValue* local = InnermostBlockValue(name))
-      return ValueInPackage(UnderDims(*local->type, *local->dims, scope), pkg,
-                            arena_);
-    return UnitScopeValue(kItems, pkg, name, kOuter);
+      return ValueInPackage(UnderDims(*local->type, *local->dims, scope), pkg);
+    return UnitScopeValue(kDeclaring, name, kOuter);
   };
   scope.scoped_value =
       [&](std::string_view prefix,
           std::string_view name) -> std::optional<DeclaredValue> {
     if (prefix != "$unit") return ScopedValue(prefix, name, kOuter);
     if (pkg != nullptr) return std::nullopt;
-    return ScopeValue(unit_->cu_items, prefix, name, kOuter);
+    return ScopeValue(kUnit, name, kOuter);
   };
   scope.class_member = [this](const DataType& handle, std::string_view name) {
     return ClassMemberType(handle, name, cu_param_scope_);

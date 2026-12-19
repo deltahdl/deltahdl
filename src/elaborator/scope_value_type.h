@@ -7,6 +7,7 @@
 #include <string_view>
 
 #include "common/source_loc.h"
+#include "elaborator/const_eval.h"
 #include "elaborator/expression_self_type.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/type_eval.h"
@@ -35,7 +36,21 @@ struct TypeRefScope {
   SourceLoc reference;
   Arena& arena;
   const ModuleDecl* decl;
+  const ScopeMap& constants;
 };
+
+struct DeclaringScope {
+  const CompilationUnit& unit;
+  const PackageDecl* package;
+  std::span<ModuleItem* const> items;
+  const ScopeMap& constants;
+
+  std::string_view Name() const;
+};
+
+DeclaringScope ScopeOfPackage(const PackageDecl& package,
+                              const CompilationUnit& unit,
+                              const ScopeMap& constants);
 
 void SetTypeRefPackedDims(DataType& dt, uint32_t width, Arena& arena);
 
@@ -54,13 +69,14 @@ DataType DeclaredValueType(const ModuleItem& item, const ValueShapeOf& shape_of,
 DataType ScopeValueType(const ModuleItem& item,
                         std::span<ModuleItem* const> items, Arena& arena);
 
-DataType TypeBehindScope(const DataType& type,
-                         std::span<ModuleItem* const> items,
-                         std::string_view scope, Arena& arena);
+DataType NamedBehindScope(const DataType& type, const DeclaringScope& scope,
+                          Arena& arena);
+
+DataType TypeBehindScope(const DataType& type, const DeclaringScope& scope,
+                         Arena& arena);
 
 DataType ValueTypeBehindScope(const ModuleItem& item,
-                              std::span<ModuleItem* const> items,
-                              std::string_view scope, Arena& arena);
+                              const DeclaringScope& scope, Arena& arena);
 
 std::optional<ValueShape> EnumConstantShape(std::string_view name,
                                             std::span<ModuleItem* const> items);
@@ -80,10 +96,10 @@ struct OuterScope {
   const ModuleDecl* reference;
   const TypeShapeTables& tables;
   Arena& arena;
+  const ScopeMap& constants;
 };
 
-std::optional<DeclaredValue> ScopeValue(std::span<ModuleItem* const> items,
-                                        std::string_view scope,
+std::optional<DeclaredValue> ScopeValue(const DeclaringScope& scope,
                                         std::string_view name,
                                         const OuterScope& outer);
 

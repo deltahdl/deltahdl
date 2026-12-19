@@ -658,18 +658,6 @@ bool CellUseOverrideApplies(std::string_view src_lib, std::string_view name,
          FindUdpInLibrary(src_lib, name, unit) != nullptr;
 }
 
-ScopeMap PackageConstants(const ScopeMap& all, const PackageDecl& pkg) {
-  ScopeMap constants = all;
-  for (const ModuleItem* item : pkg.items)
-    BindPackageImportConstants(&pkg, item, all, constants);
-  const std::string kPrefix = std::string(pkg.name) + ".";
-  for (const auto& [kName, kValue] : all) {
-    if (kName.starts_with(kPrefix))
-      constants[kName.substr(kPrefix.size())] = kValue;
-  }
-  return constants;
-}
-
 void Elaborator::RegisterCuScopeItems() {
   RegisterBuiltinClassNames(class_names_);
   TypedefRegistryGuard typedef_guard(&typedefs_, &aggregate_typedef_names_,

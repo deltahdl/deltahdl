@@ -325,4 +325,6 @@ bool UseClauseNamesConfig(const ConfigRule* rule, const ConfigDecl* cfg,
 
 ScopeMap PackageConstants(const ScopeMap& all, const PackageDecl& pkg);
 
+ScopeMap UnitConstants(const ScopeMap& all);
+
 }  // namespace delta
