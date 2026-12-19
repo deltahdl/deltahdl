@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "common/arena.h"
@@ -19,8 +20,10 @@
 #include "simulator/eval_function_hier.h"
 #include "simulator/eval_systask_internal.h"
 #include "simulator/evaluation.h"
+#include "simulator/scope.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
+#include "simulator/unit_scopes.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_data_structs.h"
 #include "simulator/vpi_globals.h"
@@ -94,19 +97,111 @@ static std::string ScopedElementKey(const std::string& key,
   return scope + "::" + std::string(elem.type_name);
 }
 
-static uint64_t ScopedUnpackedCount(const std::string& name, SimContext& ctx,
-                                    Arena& arena) {
-  uint64_t count = 1;
-  std::string key = name;
+struct NamedTypedef {
+  std::string key;
+  const ModuleItem* item = nullptr;
+};
+
+static std::string RunningUnitKey(const std::string& name, SimContext& ctx) {
+  return UnitScopes::ScopeName(ctx.Units().UnitOf(ctx.ActiveInstancePrefix())) +
+         "::" + name;
+}
+
+static NamedTypedef TypedefSeenAs(std::string key, SimContext& ctx) {
+  std::string in_unit = RunningUnitKey(key, ctx);
   const ModuleItem* item = ctx.FindTypedefItem(key);
-  while (item != nullptr) {
-    count = UnpackedDimsTimes(count, item->unpacked_dims, ctx, arena);
-    const DataType& elem = item->typedef_type;
-    if (elem.kind != DataTypeKind::kNamed) break;
-    key = ScopedElementKey(key, elem);
+  if (item == nullptr) {
+    key = ctx.FindImportedTypeName(key);
     item = ctx.FindTypedefItem(key);
+  } else if (item == ctx.FindTypedefItem(in_unit)) {
+    key = std::move(in_unit);
   }
-  return count;
+  return {.key = std::move(key), .item = item};
+}
+
+static std::string ScopeOfKey(const std::string& key) {
+  const size_t kCut = key.rfind("::");
+  return kCut == std::string::npos ? std::string() : key.substr(0, kCut);
+}
+
+template <typename Reading>
+static auto ReadWhereDeclared(const NamedTypedef& type, SimContext& ctx,
+                              const Reading& read) {
+  const std::string kScope = ScopeOfKey(type.key);
+  std::vector<Scope> running = ctx.SwapScopeStack({});
+  ctx.PushScope(kScope);
+  auto value = read();
+  ctx.SwapScopeStack(std::move(running));
+  return value;
+}
+
+static DataType ElementOf(const NamedTypedef& type, SimContext& ctx,
+                          Arena& arena) {
+  DataType elem = type.item->typedef_type;
+  if (elem.kind == DataTypeKind::kNamed && TypeChainKey(elem) == type.key) {
+    const NamedTypedef kOuter =
+        TypedefSeenAs(RunningUnitKey(type.key, ctx), ctx);
+    elem.scope_name = *arena.Create<std::string>(ScopeOfKey(kOuter.key));
+  }
+  return elem;
+}
+
+static bool NamesATypeAlone(const DataType& type) {
+  return type.kind == DataTypeKind::kNamed && type.packed_dim_left == nullptr;
+}
+
+static NamedTypedef TypedefNamedBy(const NamedTypedef& type, SimContext& ctx,
+                                   Arena& arena) {
+  const DataType kElem = ElementOf(type, ctx, arena);
+  if (!NamesATypeAlone(kElem)) return {};
+  return TypedefSeenAs(ScopedElementKey(type.key, kElem), ctx);
+}
+
+struct TypedefChain {
+  uint64_t count = 1;
+  NamedTypedef last;
+};
+
+static TypedefChain FollowTypedefs(const std::string& name, SimContext& ctx,
+                                   Arena& arena) {
+  TypedefChain chain;
+  NamedTypedef next = TypedefSeenAs(name, ctx);
+  for (size_t hop = 0;
+       next.item != nullptr && hop <= ctx.TypeDeclarationCount(); ++hop) {
+    chain.last = std::move(next);
+    chain.count = ReadWhereDeclared(chain.last, ctx, [&] {
+      return UnpackedDimsTimes(chain.count, chain.last.item->unpacked_dims, ctx,
+                               arena);
+    });
+    next = TypedefNamedBy(chain.last, ctx, arena);
+  }
+  return chain;
+}
+
+static uint32_t TypedefElementWidth(const NamedTypedef& type, SimContext& ctx,
+                                    Arena& arena) {
+  const bool kInPackage =
+      !ScopeOfKey(type.key).empty() && !UnitScopes::IsUnitScope(type.key);
+  if (kInPackage) return ctx.FindTypeWidth(type.key);
+  const DataType kElem = ElementOf(type, ctx, arena);
+  const uint32_t kWidth = ReadWhereDeclared(
+      type, ctx, [&] { return DeclaredTypeWidth(kElem, ctx); });
+  return kWidth > 0 ? kWidth : ctx.FindTypeWidth(type.key);
+}
+
+static uint64_t TypedefBits(std::string_view name, SimContext& ctx,
+                            Arena& arena) {
+  if (uint32_t bits = TypeKeywordBits(name); bits > 0) return bits;
+  const TypedefChain kChain = FollowTypedefs(std::string(name), ctx, arena);
+  if (kChain.last.item == nullptr) return ctx.FindTypeWidth(name);
+  return kChain.count * TypedefElementWidth(kChain.last, ctx, arena);
+}
+
+static std::string NameSeenFromClass(const ClassTypeInfo& cls,
+                                     std::string_view name) {
+  return cls.package.empty()
+             ? std::string(name)
+             : std::string(cls.package) + "::" + std::string(name);
 }
 
 struct ClassTypedefLink {
@@ -137,31 +232,46 @@ static uint64_t RunningClassTypedefBits(std::string_view name, SimContext& ctx,
   while (link.item != nullptr) {
     count = UnpackedDimsTimes(count, link.item->unpacked_dims, ctx, arena);
     const DataType& elem = link.item->typedef_type;
-    if (elem.kind != DataTypeKind::kNamed) break;
+    if (!NamesATypeAlone(elem)) break;
+    const ClassTypeInfo& declaring = *link.owner;
     link = elem.scope_name.empty()
                ? ClassTypedefNamed(elem.type_name, link.owner)
                : ClassTypedefLink{};
     if (link.item != nullptr || link.owner != nullptr) continue;
     if (elem.scope_name.empty())
-      return count * TypedefBits(elem.type_name, ctx, arena);
-    count *= ScopedUnpackedCount(TypeChainKey(elem), ctx, arena);
+      return count * TypedefBits(NameSeenFromClass(declaring, elem.type_name),
+                                 ctx, arena);
+    count *= FollowTypedefs(TypeChainKey(elem), ctx, arena).count;
   }
   return kWidth * count;
 }
 
+static uint64_t BareTypeNameBits(std::string_view name, SimContext& ctx,
+                                 Arena& arena) {
+  uint64_t tw = RunningClassTypedefBits(name, ctx, arena);
+  if (tw == 0) tw = BoundTypeParamWidth(name, ctx);
+  if (tw == 0) tw = MethodClassTypedefWidth(name, ctx);
+  return tw > 0 ? tw : TypedefBits(name, ctx, arena);
+}
+
+static uint64_t BlockTypedefBits(const ModuleItem& item, SimContext& ctx,
+                                 Arena& arena) {
+  const DataType& elem = item.typedef_type;
+  uint64_t bits = 0;
+  if (NamesATypeAlone(elem) && elem.scope_name.empty())
+    bits = BareTypeNameBits(elem.type_name, ctx, arena);
+  if (bits == 0) bits = DeclaredTypeWidth(elem, ctx);
+  return UnpackedDimsTimes(bits, item.unpacked_dims, ctx, arena);
+}
+
 static uint64_t NamedTypeBits(const Expr* arg, SimContext& ctx, Arena& arena) {
-  if (arg->kind == ExprKind::kIdentifier) {
-    uint64_t tw = RunningClassTypedefBits(arg->text, ctx, arena);
-    if (tw == 0) tw = BoundTypeParamWidth(arg->text, ctx);
-    if (tw == 0) tw = MethodClassTypedefWidth(arg->text, ctx);
-    return tw > 0 ? tw : TypedefBits(arg->text, ctx, arena);
-  }
+  if (arg->kind == ExprKind::kIdentifier)
+    return BareTypeNameBits(arg->text, ctx, arena);
   if (arg->kind != ExprKind::kMemberAccess || !arg->is_scope_resolution)
     return 0;
   if (uint32_t tw = SpecializationTypeParamWidth(arg, ctx, arena); tw > 0)
     return tw;
-  std::string name = ScopedTypeName(arg);
-  return ctx.FindTypeWidth(name) * ScopedUnpackedCount(name, ctx, arena);
+  return TypedefBits(ScopedTypeName(arg), ctx, arena);
 }
 
 static uint64_t ClassArrayBits(const ClassArrayRef& ref) {
@@ -194,7 +304,7 @@ Logic4Vec EvalBits(const Expr* expr, SimContext& ctx, Arena& arena) {
   const auto& local_types = ctx.BlockTypeNameOperands();
   if (auto local = local_types.find(arg); local != local_types.end()) {
     return MakeLogic4VecVal(arena, 32,
-                            TypedefItemBits(*local->second, ctx, arena));
+                            BlockTypedefBits(*local->second, ctx, arena));
   }
   if (uint64_t bits = FixedArrayBits(arg, ctx, arena); bits > 0) {
     return MakeLogic4VecVal(arena, 32, bits);

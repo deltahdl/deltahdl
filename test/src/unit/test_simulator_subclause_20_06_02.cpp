@@ -465,6 +465,128 @@ TEST(BitsSim, DISABLED_TheResultIsASignedFourStateInteger) {
             "-1 integer\n");
 }
 
+TEST(BitsSim, AnImportedArrayTypeCountsEveryElementThroughEveryName) {
+  EXPECT_EQ(
+      RunBits("package p;\n"
+              "  typedef byte pr_t [3];\n"
+              "  typedef pr_t pg_t [2];\n"
+              "  typedef pr_t same_t;\n"
+              "endpackage\n"
+              "package q;\n"
+              "  import p::pr_t;\n"
+              "  typedef pr_t qr_t [4];\n"
+              "endpackage\n"
+              "module t;\n"
+              "  import p::*;\n"
+              "  import q::qr_t;\n"
+              "  typedef pr_t mr_t [2];\n"
+              "  typedef p::pr_t ms_t [5];\n"
+              "  typedef pr_t mn_t;\n"
+              "  initial $display(\"%0d %0d %0d %0d %0d %0d %0d\",\n"
+              "    $bits(pr_t), $bits(pg_t), $bits(same_t), $bits(qr_t),\n"
+              "    $bits(mr_t), $bits(ms_t), $bits(mn_t));\n"
+              "endmodule\n"),
+      "24 48 24 96 48 120 24\n");
+}
+
+TEST(BitsSim, APackageArrayTypeIsSizedByThePackagesOwnConstant) {
+  EXPECT_EQ(RunBits("package p;\n"
+                    "  localparam int N = 3;\n"
+                    "  typedef byte pr_t [N];\n"
+                    "endpackage\n"
+                    "module t;\n"
+                    "  import p::pr_t;\n"
+                    "  localparam int N = 7;\n"
+                    "  initial begin : b\n"
+                    "    automatic int N = 5;\n"
+                    "    $display(\"%0d %0d\", $bits(pr_t), $bits(p::pr_t));\n"
+                    "  end\n"
+                    "endmodule\n"),
+            "24 24\n");
+}
+
+TEST(BitsSim, AUnitTypeIsSizedByTheUnitsOwnConstant) {
+  EXPECT_EQ(RunBits("parameter V = 6;\n"
+                    "typedef byte u_t [V];\n"
+                    "typedef u_t w_t;\n"
+                    "typedef logic [V-1:0] v_t;\n"
+                    "module t;\n"
+                    "  localparam V = 2;\n"
+                    "  typedef u_t m_t [3];\n"
+                    "  typedef v_t x_t [2];\n"
+                    "  initial $display(\"%0d %0d %0d %0d %0d\", $bits(u_t),\n"
+                    "    $bits(w_t), $bits(v_t), $bits(m_t), $bits(x_t));\n"
+                    "endmodule\n"),
+            "48 48 6 144 12\n");
+}
+
+TEST(BitsSim, ANewNameForAModuleArrayTypeCountsEveryElement) {
+  EXPECT_EQ(RunBits("module t;\n"
+                    "  typedef int row_t [3];\n"
+                    "  typedef row_t grid_t;\n"
+                    "  typedef grid_t again_t;\n"
+                    "  typedef again_t pair_t [2];\n"
+                    "  initial $display(\"%0d %0d %0d\", $bits(grid_t),\n"
+                    "    $bits(again_t), $bits(pair_t));\n"
+                    "endmodule\n"),
+            "96 96 192\n");
+}
+
+TEST(BitsSim, AModuleTypeNamedAsTheUnitTypeItStandsForCountsThatType) {
+  EXPECT_EQ(RunBits("typedef logic [3:0] w_t;\n"
+                    "typedef byte a_t [3];\n"
+                    "module t;\n"
+                    "  typedef w_t [1:0] w_t;\n"
+                    "  typedef a_t a_t [2];\n"
+                    "  initial $display(\"%0d %0d\", $bits(w_t), $bits(a_t));\n"
+                    "endmodule\n"),
+            "8 48\n");
+}
+
+TEST(BitsSim, AClassTypeOnAnArrayOrPackedTypeOutsideItCountsThatType) {
+  EXPECT_EQ(RunBits("package p;\n"
+                    "  typedef int row_t [3];\n"
+                    "  class C;\n"
+                    "    typedef row_t mat_t [2];\n"
+                    "    static function int w(); return $bits(mat_t);\n"
+                    "    endfunction\n"
+                    "  endclass\n"
+                    "endpackage\n"
+                    "module t;\n"
+                    "  typedef logic [3:0] nib_t;\n"
+                    "  class D;\n"
+                    "    typedef nib_t [1:0] two_t [3];\n"
+                    "    static function int w(); return $bits(two_t);\n"
+                    "    endfunction\n"
+                    "  endclass\n"
+                    "  initial $display(\"%0d %0d\", p::C::w(), D::w());\n"
+                    "endmodule\n"),
+            "192 24\n");
+}
+
+TEST(BitsSim, ABlockTypeOnAnArrayTypeOutsideTheBlockCountsEveryElement) {
+  EXPECT_EQ(RunBits("package p; typedef byte pr_t [3]; endpackage\n"
+                    "module t;\n"
+                    "  import p::*;\n"
+                    "  typedef int row_t [3];\n"
+                    "  class C;\n"
+                    "    typedef byte c_t [2];\n"
+                    "    static function void show();\n"
+                    "      typedef c_t cc_t [5];\n"
+                    "      typedef p::pr_t cp_t [2];\n"
+                    "      $display(\"%0d %0d\", $bits(cc_t), $bits(cp_t));\n"
+                    "    endfunction\n"
+                    "  endclass\n"
+                    "  initial begin : b\n"
+                    "    typedef row_t mat_t [2];\n"
+                    "    typedef pr_t im_t [2];\n"
+                    "    $display(\"%0d %0d\", $bits(mat_t), $bits(im_t));\n"
+                    "    C::show();\n"
+                    "  end\n"
+                    "endmodule\n"),
+            "192 48\n80 48\n");
+}
+
 std::vector<std::string> BlockTypedefBitsDesigns() {
   const std::string kTypes =
       "typedef int row_t [3];\n"

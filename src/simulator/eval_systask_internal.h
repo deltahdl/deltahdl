@@ -14,7 +14,6 @@
 namespace delta {
 
 struct Expr;
-struct ModuleItem;
 struct Variable;
 class SimContext;
 class Arena;
@@ -50,9 +49,7 @@ std::optional<Logic4Vec> EvalCoverageSysCall(const Expr* expr, SimContext& ctx,
                                              Arena& arena,
                                              std::string_view name);
 
-uint64_t TypedefBits(std::string_view name, SimContext& ctx, Arena& arena,
-                     int depth = 0);
-uint64_t TypedefItemBits(const ModuleItem& item, SimContext& ctx, Arena& arena);
+uint32_t TypeKeywordBits(std::string_view name);
 uint64_t UnpackedDimsTimes(uint64_t bits, const std::vector<Expr*>& dims,
                            SimContext& ctx, Arena& arena);
 void WriteFileOutputTask(const Expr* expr, uint32_t descriptor,

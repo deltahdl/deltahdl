@@ -11,7 +11,6 @@
 #include "common/types.h"
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
-#include "parser/ast_module.h"
 #include "parser/ast_type.h"
 #include "simulator/assoc_index.h"
 #include "simulator/class_object.h"
@@ -181,6 +180,11 @@ static uint32_t IntegralKeywordBits(std::string_view name) {
 static uint32_t RealKeywordBits(std::string_view name) {
   if (name == "real" || name == "realtime") return 64;
   return name == "shortreal" ? 32 : 0;
+}
+
+uint32_t TypeKeywordBits(std::string_view name) {
+  const uint32_t kIntegral = IntegralKeywordBits(name);
+  return kIntegral > 0 ? kIntegral : RealKeywordBits(name);
 }
 
 static bool HasNoDimensions(const DataType& type) {
@@ -533,29 +537,6 @@ uint64_t UnpackedDimsTimes(uint64_t bits, const std::vector<Expr*>& dims,
     bits *= static_cast<uint64_t>(count);
   }
   return bits;
-}
-
-uint64_t TypedefBits(std::string_view name, SimContext& ctx, Arena& arena,
-                     int depth) {
-  if (uint32_t bits = IntegralKeywordBits(name); bits > 0) return bits;
-  if (uint32_t bits = RealKeywordBits(name); bits > 0) return bits;
-  const ModuleItem* item = ctx.FindTypedefItem(name);
-  if (item == nullptr || item->unpacked_dims.empty() || depth > 8) {
-    uint32_t width =
-        item != nullptr ? DeclaredTypeWidth(item->typedef_type, ctx) : 0;
-    return width > 0 ? width : ctx.FindTypeWidth(name);
-  }
-  const DataType& elem = item->typedef_type;
-  uint64_t bits = elem.kind == DataTypeKind::kNamed && elem.scope_name.empty()
-                      ? TypedefBits(elem.type_name, ctx, arena, depth + 1)
-                      : DeclaredTypeWidth(elem, ctx);
-  return UnpackedDimsTimes(bits, item->unpacked_dims, ctx, arena);
-}
-
-uint64_t TypedefItemBits(const ModuleItem& item, SimContext& ctx,
-                         Arena& arena) {
-  return UnpackedDimsTimes(DeclaredTypeWidth(item.typedef_type, ctx),
-                           item.unpacked_dims, ctx, arena);
 }
 
 }  // namespace delta
