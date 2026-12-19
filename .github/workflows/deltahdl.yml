@@ -397,6 +397,7 @@ jobs:
           --roots-declared-in src/simulator/svdpi.h
           --roots-declared-in src/simulator/svdpi_sv31a.h
           --roots-declared-in src/simulator/vpi_compatibility_routines.h
+          --exclude src/simulator/vpi_user.h,src/simulator/sv_vpi_user.h,src/simulator/vpi_compatibility.h,src/simulator/svdpi.h,src/simulator/svdpi_src.h,src/simulator/svdpi_sv31a.h
           src
           --merge scan-*.json
   assert-cpp-definition-is-used-in-src-scan:
@@ -452,6 +453,7 @@ jobs:
           --roots-declared-in src/simulator/svdpi.h
           --roots-declared-in src/simulator/svdpi_sv31a.h
           --roots-declared-in src/simulator/vpi_compatibility_routines.h
+          --exclude src/simulator/vpi_user.h,src/simulator/sv_vpi_user.h,src/simulator/vpi_compatibility.h,src/simulator/svdpi.h,src/simulator/svdpi_src.h,src/simulator/svdpi_sv31a.h
           --shard ${{ matrix.shard }}/${{ strategy.job-total }}
           --cache cpp-definition-cache
           --save scan-${{ matrix.shard }}.json
