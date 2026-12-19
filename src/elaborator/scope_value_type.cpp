@@ -226,7 +226,7 @@ static TypedefScopes TypesVisibleIn(const DeclaringScope& scope) {
   return visible;
 }
 
-static ScopeMap ConstantsVisibleIn(const DeclaringScope& scope) {
+ScopeMap ConstantsVisibleIn(const DeclaringScope& scope) {
   return scope.package != nullptr
              ? PackageConstants(scope.constants, *scope.package)
              : UnitConstants(scope.constants);

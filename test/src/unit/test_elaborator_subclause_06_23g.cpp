@@ -174,8 +174,8 @@ struct OperandWidth {
 };
 
 constexpr OperandWidth kOperandsOfAScope[] = {
-    {"@i", 32}, {"@v", 5}, {"@n", 10},  {"@s", 10}, {"@s.a", 5},
-    {"@e", 5},  {"@d", 8}, {"@r", 160}, {"@P", 5},  {"@f()", 5},
+    {"@i", 32}, {"@v", 5}, {"@n", 10},  {"@s", 10}, {"@s.a", 5}, {"@e", 5},
+    {"@A", 5},  {"@d", 8}, {"@r", 160}, {"@P", 5},  {"@f()", 5},
 };
 
 struct ScopeReader {

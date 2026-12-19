@@ -52,6 +52,8 @@ DeclaringScope ScopeOfPackage(const PackageDecl& package,
                               const CompilationUnit& unit,
                               const ScopeMap& constants);
 
+ScopeMap ConstantsVisibleIn(const DeclaringScope& scope);
+
 void SetTypeRefPackedDims(DataType& dt, uint32_t width, Arena& arena);
 
 void AdoptLogicVector(DataType& dt, ValueShape shape, Arena& arena);

@@ -7,6 +7,7 @@
 #include "common/types.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator_enum_constants.h"
+#include "elaborator/elaborator_helpers.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_design.h"
@@ -37,7 +38,7 @@ static void RegisterItemEnumConstantVariables(const ModuleItem* item,
                                               ScopeMap& values, SimContext& ctx,
                                               Arena& arena) {
   ForEachEnumTypeOfItem(item, [&](std::string_view, const DataType& type) {
-    uint32_t width = EvalTypeWidth(EnumArrayElement(type), {});
+    uint32_t width = EvalTypeWidth(EnumArrayElement(type), {}, values);
     if (width == 0) width = 32;
     bool is_signed = IsSignedType(type, TypedefMap{});
     for (const auto& m : FoldEnumMembers(type.enum_members, values, arena)) {
@@ -67,7 +68,7 @@ static void RegisterPackageItemEnumConstants(const ModuleItem* item,
 void RegisterPackageEnumConstants(const RtlirDesign* design, SimContext& ctx,
                                   Arena& arena) {
   for (auto* pkg : design->packages) {
-    ScopeMap values;
+    ScopeMap values = PackageConstants(design->unit_constants, *pkg);
     for (auto* item : pkg->items)
       RegisterPackageItemEnumConstants(item, *pkg, values, ctx, arena);
   }

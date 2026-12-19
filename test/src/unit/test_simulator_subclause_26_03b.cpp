@@ -1,5 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <format>
+#include <string>
+#include <string_view>
+
+#include "fixture_simulator.h"
 #include "helpers_scheduler.h"
 
 using namespace delta;
@@ -174,6 +179,48 @@ TEST(PackageScopeReferenceSim, PackageEnumConstantReadThroughItsScope) {
                       "endmodule\n",
                       "out"),
             307u);
+}
+
+constexpr std::string_view kStepsOfAScope =
+    "parameter int BASE = 5;\n"
+    "parameter W = 6;\n"
+    "typedef enum logic [W-1:0] {A = BASE + 1, B} step_t;\n"
+    "enum logic [W:0] {C = BASE * 4} e;\n";
+
+constexpr std::string_view kImportedScale =
+    "package q; parameter int BASE = 2; endpackage\n"
+    "package p;\nimport q::*;\nparameter W = 6;\n"
+    "typedef enum logic [W-1:0] {A = BASE * 3, B} step_t;\n"
+    "enum logic [W:0] {C = BASE * 10} e;\nendpackage\n";
+
+std::string StepsReadInAModule(std::string_view declarations,
+                               std::string_view import,
+                               std::string_view prefix) {
+  SimFixture f;
+  return RunCapture(
+      std::format("{}module t;\n  parameter int BASE = 100;\n"
+                  "  parameter W = 3;\n  {}\n  initial $display(\"%0d %0d %0d "
+                  "%0d %0d\", {}A, {}B, {}C, {{{}A, {}B}}, {{{}C, {}B}});\n"
+                  "endmodule\n",
+                  declarations, import, prefix, prefix, prefix, prefix, prefix,
+                  prefix, prefix),
+      f);
+}
+
+TEST(PackageScopeReferenceSim, EnumConstantsReadTheConstantsOfTheirOwnScope) {
+  const std::string kOfAPackage =
+      std::format("package p;\n{}endpackage\n", kStepsOfAScope);
+  constexpr std::string_view kEachName = "import p::step_t, p::A, p::B, p::C;";
+  constexpr std::string_view kExpected = "6 7 20 391 1287\n";
+  for (const std::string& declarations :
+       {kOfAPackage, std::string(kImportedScale)}) {
+    SCOPED_TRACE(declarations);
+    EXPECT_EQ(StepsReadInAModule(declarations, "", "p::"), kExpected);
+    EXPECT_EQ(StepsReadInAModule(declarations, "import p::*;", ""), kExpected);
+    EXPECT_EQ(StepsReadInAModule(declarations, kEachName, ""), kExpected);
+  }
+  EXPECT_EQ(StepsReadInAModule(kStepsOfAScope, "", ""), kExpected);
+  EXPECT_EQ(StepsReadInAModule(kStepsOfAScope, "", "$unit::"), kExpected);
 }
 
 TEST(PackageScopeReferenceSim, CompoundAssignmentToAScopedPackageVariable) {

@@ -57,6 +57,7 @@ void RegisterModuleClassParams(const ClassDecl* cls,
 
 struct ImportedEnumCtx {
   const CompilationUnit* unit;
+  const ScopeMap& constants;
   Arena& arena;
   TypedefMap& typedefs;
   std::unordered_set<std::string_view>& enum_member_names;

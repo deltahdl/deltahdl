@@ -537,7 +537,11 @@ RtlirModule* Elaborator::ElaborateModule(const ModuleDecl* decl,
       std::exchange(current_library_, std::string(decl->library));
 
   ApplyEntryImports(decl, mod);
-  ImportedEnumCtx enum_ctx{unit_, arena_, typedefs_, enum_member_names_};
+  ImportedEnumCtx enum_ctx{.unit = unit_,
+                           .constants = cu_param_scope_,
+                           .arena = arena_,
+                           .typedefs = typedefs_,
+                           .enum_member_names = enum_member_names_};
   RegisterImportedEnumLiterals(decl, mod, enum_ctx);
   RegisterCuEnumLiterals(decl, mod, enum_ctx);
 

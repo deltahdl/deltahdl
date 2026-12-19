@@ -33,6 +33,7 @@
 #include "elaborator/procedural_typedef_shape.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_enum_member.h"
+#include "elaborator/scope_value_type.h"
 #include "elaborator/subroutine_names.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/type_param_scope_prefix.h"
@@ -664,19 +665,20 @@ const PackageDecl* FindUnitPackage(const CompilationUnit* unit,
 }
 
 void EmitEnumLiteralsOfItems(
-    const std::vector<ModuleItem*>& items, RtlirModule* mod,
-    const ImportedEnumCtx& ctx,
+    const DeclaringScope& scope, RtlirModule* mod, const ImportedEnumCtx& ctx,
     const std::unordered_set<std::string_view>& explicitly_imported) {
-  ScopeMap no_scope;
-  for (auto* pi : items) {
+  const ScopeMap kConstants = ConstantsVisibleIn(scope);
+  for (auto* pi : scope.items) {
     if (!pi->first_in_decl_list) continue;
     ForEachEnumTypeOfItem(pi, [&](std::string_view path, const DataType& type) {
       std::string_view key = EnumTypeKey(pi->name, path, ctx.arena);
       if (mod->enum_types.count(key) != 0) return;
-      uint32_t width = EvalTypeWidth(EnumArrayElement(type), ctx.typedefs);
+      auto* folded = ctx.arena.Create<DataType>(type);
+      FoldTypeDims(*folded, kConstants, ctx.arena);
+      uint32_t width = EvalTypeWidth(EnumArrayElement(*folded), ctx.typedefs);
       mod->enum_types[key] =
-          BuildEnumMembers(type, width,
-                           {.scope = no_scope,
+          BuildEnumMembers(*folded, width,
+                           {.scope = kConstants,
                             .arena = ctx.arena,
                             .mod = mod,
                             .enum_member_names = ctx.enum_member_names,
@@ -724,7 +726,10 @@ static void EmitWildcardImportEnumLiterals(
     if (!item->import_item.is_wildcard) continue;
     const PackageDecl* pkg =
         FindUnitPackage(ctx.unit, item->import_item.package_name);
-    if (pkg) EmitEnumLiteralsOfItems(pkg->items, mod, ctx, explicitly_imported);
+    if (pkg) {
+      EmitEnumLiteralsOfItems(ScopeOfPackage(*pkg, *ctx.unit, ctx.constants),
+                              mod, ctx, explicitly_imported);
+    }
   }
 }
 
@@ -744,7 +749,9 @@ static void EmitNamedImportEnumTypes(const std::vector<ModuleItem*>& items,
                               for (const EnumMember& member : type.enum_members)
                                 literals.insert(member.name);
                             });
-      EmitEnumLiteralsOfItems({declared}, mod, ctx, literals);
+      DeclaringScope alone = ScopeOfPackage(*pkg, *ctx.unit, ctx.constants);
+      alone.items = {&declared, 1};
+      EmitEnumLiteralsOfItems(alone, mod, ctx, literals);
     }
   }
 }
@@ -764,8 +771,13 @@ void RegisterImportedEnumLiterals(const ModuleDecl* decl, RtlirModule* mod,
 
 void RegisterCuEnumLiterals(const ModuleDecl* decl, RtlirModule* mod,
                             const ImportedEnumCtx& ctx) {
-  EmitEnumLiteralsOfItems(UnitItemsBefore(ctx.unit, decl->range.start), mod,
-                          ctx, ShadowingNames(decl));
+  const std::vector<ModuleItem*> kUnitBefore =
+      UnitItemsBefore(ctx.unit, decl->range.start);
+  EmitEnumLiteralsOfItems({.unit = *ctx.unit,
+                           .package = nullptr,
+                           .items = kUnitBefore,
+                           .constants = ctx.constants},
+                          mod, ctx, ShadowingNames(decl));
 }
 
 void Elaborator::ReportUndeclaredTypeName(const ModuleItem* item) {
