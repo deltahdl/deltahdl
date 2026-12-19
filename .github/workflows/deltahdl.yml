@@ -345,6 +345,7 @@ jobs:
           - '14'
           - '15'
           - '16'
+          - '17'
   assert-cpp-definition-is-used-in-src:
     needs: assert-cpp-definition-is-used-in-src-scan
     runs-on: ubuntu-latest
