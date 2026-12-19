@@ -84,6 +84,9 @@ class ParamClassRegistryGuard {
   const std::unordered_map<std::string_view, const ClassDecl*>* prev_;
 };
 
+const std::unordered_map<std::string_view, const ClassDecl*>*
+RegisteredParamClasses();
+
 class ParamRangeRegistryGuard {
  public:
   explicit ParamRangeRegistryGuard(const RtlirModule* mod);
@@ -113,6 +116,10 @@ class TypedefRegistryGuard {
   const std::unordered_set<std::string_view>* prev_aggregate_names_;
   const TypeRefComparer* prev_compare_;
 };
+
+const std::unordered_set<std::string_view>* RegisteredAggregateTypedefNames();
+
+const TypeRefComparer* RegisteredTypeRefComparer();
 
 bool IsTypeRefComparison(const Expr* expr);
 

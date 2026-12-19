@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -288,8 +289,36 @@ ScopeMap WithUnitScopedNames(ScopeMap scope, Arena& arena) {
   return scope;
 }
 
+static bool HoldsAParameterizedClass(const ClassDecl& cls) {
+  return !cls.params.empty() ||
+         std::ranges::any_of(cls.members, [](const ClassMember* m) {
+           return m->kind == ClassMemberKind::kClassDecl &&
+                  HoldsAParameterizedClass(*m->nested_class);
+         });
+}
+
+template <typename Name>
+static Name CopiedOrNone(const Name* names) {
+  return names != nullptr ? *names : Name{};
+}
+
+static void RecordDeclarationScope(
+    const ClassParamRegistration& reg,
+    std::shared_ptr<const NamesAroundClass> names) {
+  RecordClassDeclarationScope(*reg.cls,
+                              {.values = reg.values,
+                               .module = reg.module,
+                               .module_scopes = CopiedOrNone(reg.scopes),
+                               .names = std::move(names)});
+}
+
 void RegisterClassParams(CompilationUnit* unit, ScopeMap& cu_param_scope,
                          Arena& arena, DiagEngine& diag) {
+  const auto kNames = std::make_shared<const NamesAroundClass>(NamesAroundClass{
+      .typedefs = RegisteredTypedefsOrNone(),
+      .aggregate_typedefs = CopiedOrNone(RegisteredAggregateTypedefNames()),
+      .functions = PackageConstFuncs(unit, arena),
+      .classes = ClassesByName(unit->classes)});
   for (auto* cls : unit->classes) {
     ClassParamRegistration reg{
         .cls = cls,
@@ -307,6 +336,7 @@ void RegisterClassParams(CompilationUnit* unit, ScopeMap& cu_param_scope,
         .typedefs = nullptr,
         .outer = nullptr,
         .unit = unit};
+    if (HoldsAParameterizedClass(*cls)) RecordDeclarationScope(reg, kNames);
     RegisterClassTreeParams(reg);
   }
 }
@@ -329,6 +359,15 @@ void RegisterModuleClassParams(const ClassDecl* cls,
                              .typedefs = &module_scope.typedefs,
                              .outer = nullptr,
                              .unit = nullptr};
+  if (HoldsAParameterizedClass(*cls)) {
+    RecordDeclarationScope(
+        reg, std::make_shared<const NamesAroundClass>(NamesAroundClass{
+                 .typedefs = module_scope.typedefs,
+                 .aggregate_typedefs =
+                     CopiedOrNone(RegisteredAggregateTypedefNames()),
+                 .functions = CopiedOrNone(RegisteredConstFuncs()),
+                 .classes = CopiedOrNone(RegisteredParamClasses())}));
+  }
   RegisterClassTreeParams(reg);
 }
 

@@ -24,6 +24,11 @@ LocalNameFrame::LocalNameFrame(std::string_view genvar) : prev_(g_locals) {
 
 LocalNameFrame::~LocalNameFrame() { g_locals = prev_; }
 
+LocalNamesGuard::LocalNamesGuard(LocalNames& names)
+    : prev_(std::exchange(g_locals, &names)) {}
+
+LocalNamesGuard::~LocalNamesGuard() { g_locals = prev_; }
+
 void DeclareLocalName(std::string_view name) {
   g_locals->declared.insert(name);
 }
@@ -49,11 +54,6 @@ void ClearConstFuncRealLocal(std::string_view name) {
 const std::optional<std::string>* ConstFuncStringLocal(std::string_view name) {
   auto it = g_locals->strings.find(name);
   return it == g_locals->strings.end() ? nullptr : &it->second;
-}
-
-void SetConstFuncStringLocal(std::string_view name,
-                             std::optional<std::string> chars) {
-  g_locals->strings[name] = std::move(chars);
 }
 
 }  // namespace delta

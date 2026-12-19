@@ -3,6 +3,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -13,6 +14,7 @@
 #include "elaborator/type_eval.h"
 #include "elaborator/type_parameter_values.h"
 #include "elaborator/type_spelled_by.h"
+#include "elaborator/unit_param_values.h"
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -38,6 +40,11 @@ ParamClassRegistryGuard::ParamClassRegistryGuard(
 
 ParamClassRegistryGuard::~ParamClassRegistryGuard() {
   g_param_class_registry = prev_;
+}
+
+const std::unordered_map<std::string_view, const ClassDecl*>*
+RegisteredParamClasses() {
+  return g_param_class_registry;
 }
 
 static const ClassDecl* NestedClassNamed(const ClassDecl& outer,
@@ -115,42 +122,10 @@ static std::optional<ConstVal> FoldClassParamDefault(const Expr* pexpr,
   return ConstVal{*v, 32, true};
 }
 
-struct BoundSource {
-  const Expr* source;
-  const DataType* type;
-  const ScopeMap& source_scope;
-};
-
-static void Bind(ScopeMap& values, std::string_view name,
-                 const std::optional<ConstVal>& v, const BoundSource& from) {
-  if (v) {
-    values[name] = v->value;
-  } else {
-    values.erase(name);
-  }
-  std::optional<int64_t> reading;
-  if (v && from.source != nullptr && from.type != nullptr)
-    reading =
-        TwoStateReading(from.source, *from.type, from.source_scope, v->value);
-  SetTwoStateReading(values, name, reading);
-}
-
-static SpecializationArg Answer(const SpecializationArg& arg) {
-  if (arg.supplied || arg.value) return {true, arg.value};
-  return {};
-}
-
 static bool HeldInShape(const DataType& declared, const ParamTypeShape& shape) {
   return !TakesItsTypeFromItsValue(declared) && shape.width != 0 &&
          !shape.holds_real;
 }
-
-struct SpecializedTarget {
-  SpecializationArg arg;
-  const Expr* source = nullptr;
-  DataType type;
-  ScopeMap scope;
-};
 
 static std::optional<double> HeldAs(const DataType& type,
                                     std::optional<double> value) {
@@ -159,24 +134,57 @@ static std::optional<double> HeldAs(const DataType& type,
       [](double v) { return static_cast<double>(static_cast<float>(v)); });
 }
 
-static void BindReal(std::string_view name, const BoundSource& from) {
-  if (!HoldsRealValue(*from.type, from.source)) return;
-  std::optional<double> value =
-      HeldAs(*from.type, ConstEvalReal(from.source, from.source_scope));
-  if (value) SetConstFuncRealLocal(name, *value);
-}
+namespace {
 
-static void BindString(std::string_view name, const BoundSource& from) {
-  if (from.type->kind != DataTypeKind::kString) return;
-  SetConstFuncStringLocal(name,
-                          ConstEvalString(from.source, from.source_scope));
-}
+class DeclarationFrame {
+ public:
+  explicit DeclarationFrame(const ClassDeclarationScope& at)
+      : module_(at.module),
+        generate_(at.module_scopes),
+        prefix_(std::string_view{}),
+        types_(&at.names->typedefs, &at.names->aggregate_typedefs,
+               RegisteredTypeRefComparer()),
+        functions_(&at.names->functions),
+        classes_(&at.names->classes) {}
+
+ private:
+  ParamRangeRegistryGuard module_;
+  RegisteredGenScopeGuard generate_;
+  UnitNamePrefixGuard prefix_;
+  TypedefRegistryGuard types_;
+  ConstFuncRegistryGuard functions_;
+  ParamClassRegistryGuard classes_;
+};
+
+class DeclarationGuard {
+ public:
+  DeclarationGuard(const ClassDeclarationScope* at, LocalNames& names)
+      : names_(names) {
+    if (at != nullptr) frame_.emplace(*at);
+  }
+
+ private:
+  std::optional<DeclarationFrame> frame_;
+  LocalNamesGuard names_;
+};
+
+struct SpecializedTarget {
+  std::optional<ConstVal> value;
+  const Expr* source = nullptr;
+  DataType type;
+  ParamTypeShape shape;
+  bool written = false;
+};
 
 class SpecializationWalk {
  public:
   SpecializationWalk(const Expr* expr, const ClassDecl* decl,
                      const ScopeMap& scope)
-      : expr_(expr), decl_(decl), scope_(scope), values_(scope) {}
+      : expr_(expr),
+        decl_(decl),
+        scope_(scope),
+        declared_(FindClassDeclarationScope(*decl)),
+        values_(declared_ != nullptr ? declared_->values : scope) {}
 
   std::optional<SpecializedTarget> Find() {
     BindEnclosingClass();
@@ -189,41 +197,76 @@ class SpecializationWalk {
         BindTypeParam(pname, actual, type);
         continue;
       }
-      SpecializationArg arg =
-          actual != nullptr
-              ? SpecializationArg{true, FoldWritten(*actual, type)}
-              : SpecializationArg{false,
-                                  FoldDefault(decl_->params[i].second, type)};
-      BoundSource from =
-          actual != nullptr
-              ? BoundSource{actual, &type, scope_}
-              : BoundSource{decl_->params[i].second, &type, values_};
-      if (pname == target)
-        return SpecializedTarget{Answer(arg), from.source, type,
-                                 from.source_scope};
-      Take(pname, arg.value, from);
+      SpecializedTarget param = actual != nullptr
+                                    ? Written(*actual, type)
+                                    : Default(decl_->params[i].second, type);
+      if (pname == target) return param;
+      Take(pname, param);
     }
     for (size_t k = 0; k < decl_->members.size(); ++k) {
       const ClassMember* m = decl_->members[k];
       if (m->kind != ClassMemberKind::kProperty || !m->is_param) continue;
       seen_ = k;
-      DataType type = InClassScope(m->data_type, *decl_);
-      auto v = FoldDefault(m->init_expr, type);
-      if (m->name == target)
-        return SpecializedTarget{Answer({false, v}), m->init_expr,
-                                 std::move(type), values_};
-      Take(m->name, v, {m->init_expr, &type, values_});
+      SpecializedTarget param =
+          Default(m->init_expr, InClassScope(m->data_type, *decl_));
+      if (m->name == target) return param;
+      Take(m->name, param);
     }
     return std::nullopt;
   }
 
+  std::optional<double> RealOf(const SpecializedTarget& at) {
+    if (!HoldsReal(at))
+      return at.value.transform(
+          [](const ConstVal& v) { return static_cast<double>(v.value); });
+    return HeldAs(at.type, ReadWhereItStands(at, [&at](const ScopeMap& scope) {
+                    return ConstEvalReal(at.source, scope);
+                  }));
+  }
+
+  std::optional<std::string> StringOf(const SpecializedTarget& at) {
+    return ReadWhereItStands(at, [&at](const ScopeMap& scope) {
+      return ConstEvalString(at.source, scope);
+    });
+  }
+
  private:
-  void Take(std::string_view name, const std::optional<ConstVal>& v,
-            const BoundSource& from) {
-    DeclareLocalName(name);
-    BindReal(name, from);
-    BindString(name, from);
-    Bind(values_, name, v, from);
+  template <typename Read>
+  std::invoke_result_t<const Read&, const ScopeMap&> ReadWhereItStands(
+      const SpecializedTarget& at, const Read& read) {
+    if (at.written) return read(scope_);
+    const DeclarationGuard kDeclared(declared_, names_);
+    return read(values_);
+  }
+
+  bool HoldsReal(const SpecializedTarget& at) {
+    return ReadWhereItStands(at, [&at](const ScopeMap&) {
+      return HoldsRealValue(at.type, at.source);
+    });
+  }
+
+  std::optional<int64_t> TwoStatesOf(const SpecializedTarget& at) {
+    if (!at.value || at.source == nullptr) return std::nullopt;
+    const int64_t kValue = at.value->value;
+    return ReadWhereItStands(at, [&at, kValue](const ScopeMap& scope) {
+      return TwoStateReading(at.source, at.shape, scope, kValue);
+    });
+  }
+
+  void Take(std::string_view name, const SpecializedTarget& param) {
+    const std::optional<double> kReal =
+        HoldsReal(param) ? RealOf(param) : std::nullopt;
+    const std::optional<int64_t> kReading = TwoStatesOf(param);
+    if (param.type.kind == DataTypeKind::kString)
+      names_.strings[name] = StringOf(param);
+    if (kReal) names_.reals[name] = *kReal;
+    names_.declared.insert(name);
+    if (param.value) {
+      values_[name] = param.value->value;
+    } else {
+      values_.erase(name);
+    }
+    SetTwoStateReading(values_, name, kReading);
   }
 
   void BindEnclosingClass() {
@@ -234,6 +277,8 @@ class SpecializationWalk {
     if (outer == nullptr) return;
     SpecializationWalk walk(&base, outer, scope_);
     walk.Find();
+    declared_ = walk.declared_;
+    names_ = std::move(walk.names_);
     values_ = std::move(walk.values_);
     shapes_ = std::move(walk.shapes_);
   }
@@ -243,7 +288,7 @@ class SpecializationWalk {
     shapes_.insert_or_assign(
         name, actual != nullptr
                   ? ShapeOfParamType(TypeSpelledBy(actual), scope_)
-                  : ShapeOf(fallback));
+                  : ShapeWhereDeclared(fallback));
   }
 
   std::optional<size_t> OwnTypedefBefore(const DataType& declared,
@@ -288,38 +333,62 @@ class SpecializationWalk {
     return ShapeOfParamType(declared, values_);
   }
 
-  std::optional<ConstVal> FoldWritten(const Expr& actual,
-                                      const DataType& declared) const {
+  ParamTypeShape ShapeWhereDeclared(const DataType& declared) {
+    const DeclarationGuard kDeclared(declared_, names_);
+    return ShapeOf(declared);
+  }
+
+  SpecializedTarget Written(const Expr& actual, const DataType& declared) {
+    const ParamTypeShape kShape = ShapeWhereDeclared(declared);
+    return {.value = HeldInShape(declared, kShape)
+                         ? FoldInParamShape(&actual, kShape, scope_)
+                         : ConstEvalFull(&actual, scope_),
+            .source = &actual,
+            .type = declared,
+            .shape = kShape,
+            .written = true};
+  }
+
+  SpecializedTarget Default(const Expr* value, const DataType& declared) {
+    const DeclarationGuard kDeclared(declared_, names_);
     const ParamTypeShape kShape = ShapeOf(declared);
-    if (!HeldInShape(declared, kShape)) return ConstEvalFull(&actual, scope_);
-    return FoldInParamShape(&actual, kShape, scope_);
+    return {.value = FoldDefault(value, declared, kShape),
+            .source = value,
+            .type = declared,
+            .shape = kShape,
+            .written = false};
   }
 
   std::optional<ConstVal> FoldDefault(const Expr* value,
-                                      const DataType& declared) const {
+                                      const DataType& declared,
+                                      const ParamTypeShape& shape) const {
     if (value == nullptr) return std::nullopt;
-    const ParamTypeShape kShape = ShapeOf(declared);
-    if (!HeldInShape(declared, kShape))
+    if (!HeldInShape(declared, shape))
       return FoldClassParamDefault(value, declared, values_);
-    return FoldInParamShape(value, kShape, values_);
+    return FoldInParamShape(value, shape, values_);
   }
 
   const Expr* expr_;
   const ClassDecl* decl_;
   const ScopeMap& scope_;
+  const ClassDeclarationScope* declared_;
   ScopeMap values_;
+  LocalNames names_;
   size_t seen_ = 0;
   std::unordered_map<std::string_view, ParamTypeShape> shapes_;
 };
+
+}  // namespace
 
 SpecializationArg ConstEvalSpecializedClassParam(const Expr* expr,
                                                  const ScopeMap& scope) {
   const ClassDecl* decl = SpecializedParamClass(expr);
   if (!decl) return {};
-  LocalNameFrame frame;
-  std::optional<SpecializedTarget> target =
+  const std::optional<SpecializedTarget> kTarget =
       SpecializationWalk(expr, decl, scope).Find();
-  return target ? target->arg : SpecializationArg{};
+  if (!kTarget) return {};
+  return {.supplied = kTarget->written || kTarget->value.has_value(),
+          .value = kTarget->value};
 }
 
 static bool BindsTypeParam(const Expr& base, const ClassDecl& decl, size_t j) {
@@ -354,23 +423,16 @@ const Expr* WrittenSpecializationActual(const Expr& base, const ClassDecl& cls,
 
 std::optional<double> ConstEvalSpecializedClassParamReal(
     const Expr* expr, const ScopeMap& scope) {
-  LocalNameFrame frame;
-  std::optional<SpecializedTarget> target =
-      SpecializationWalk(expr, SpecializedParamClass(expr), scope).Find();
-  if (!target) return std::nullopt;
-  if (!HoldsRealValue(target->type, target->source))
-    return target->arg.value.transform(
-        [](const ConstVal& v) { return static_cast<double>(v.value); });
-  return HeldAs(target->type, ConstEvalReal(target->source, target->scope));
+  SpecializationWalk walk(expr, SpecializedParamClass(expr), scope);
+  const std::optional<SpecializedTarget> kTarget = walk.Find();
+  return kTarget ? walk.RealOf(*kTarget) : std::nullopt;
 }
 
 std::optional<std::string> ConstEvalSpecializedClassParamString(
     const Expr* expr, const ScopeMap& scope) {
-  LocalNameFrame frame;
-  std::optional<SpecializedTarget> target =
-      SpecializationWalk(expr, SpecializedParamClass(expr), scope).Find();
-  if (!target) return std::nullopt;
-  return ConstEvalString(target->source, target->scope);
+  SpecializationWalk walk(expr, SpecializedParamClass(expr), scope);
+  const std::optional<SpecializedTarget> kTarget = walk.Find();
+  return kTarget ? walk.StringOf(*kTarget) : std::nullopt;
 }
 
 }  // namespace delta

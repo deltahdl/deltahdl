@@ -45,6 +45,14 @@ TypedefRegistryGuard::~TypedefRegistryGuard() {
   g_type_ref_compare = prev_compare_;
 }
 
+const std::unordered_set<std::string_view>* RegisteredAggregateTypedefNames() {
+  return g_aggregate_typedef_names;
+}
+
+const TypeRefComparer* RegisteredTypeRefComparer() {
+  return g_type_ref_compare;
+}
+
 bool IsTypeRefComparison(const Expr* expr) {
   if (expr == nullptr || expr->kind != ExprKind::kBinary) return false;
   if (expr->op != TokenKind::kEqEq && expr->op != TokenKind::kBangEq &&
@@ -539,16 +547,21 @@ std::optional<ConstVal> FoldInParamShape(const Expr* expr,
       shape.is_signed);
 }
 
-std::optional<int64_t> TwoStateReading(const Expr* expr, const DataType& type,
+std::optional<int64_t> TwoStateReading(const Expr* expr,
+                                       const ParamTypeShape& shape,
                                        const ScopeMap& scope, int64_t value) {
-  if (HeldInTwoStates(&type) || !UnknownBitsStayInPlace(expr))
-    return std::nullopt;
+  if (shape.two_state || !UnknownBitsStayInPlace(expr)) return std::nullopt;
   TwoStateLiteralGuard guard(true);
   auto reading = FoldValueInContext(
-      expr, scope, FoldContext{DeclaredParamTypeWidth(type, scope), false},
-      DeclaredParamTypeIsSigned(type));
+      expr, scope, FoldContext{.width = shape.width, .read_unsigned = false},
+      shape.is_signed);
   if (!reading || *reading == value) return std::nullopt;
   return reading;
+}
+
+std::optional<int64_t> TwoStateReading(const Expr* expr, const DataType& type,
+                                       const ScopeMap& scope, int64_t value) {
+  return TwoStateReading(expr, ShapeOfParamType(type, scope), scope, value);
 }
 
 static std::string TwoStateReadingKey(std::string_view name) {

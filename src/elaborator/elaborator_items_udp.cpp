@@ -422,6 +422,13 @@ std::unordered_map<std::string_view, const ModuleItem*> PortListConstFuncs(
   return funcs;
 }
 
+std::unordered_map<std::string_view, const ModuleItem*> PackageConstFuncs(
+    const CompilationUnit* unit, Arena& arena) {
+  std::unordered_map<std::string_view, const ModuleItem*> funcs;
+  RecordPackageFuncNames(unit, funcs, arena);
+  return funcs;
+}
+
 void Elaborator::DefaultPackageTaskFuncLifetimes() {
   for (auto* pkg : unit_->packages) {
     DefaultSubroutineLifetimes(pkg->items, pkg->is_automatic);

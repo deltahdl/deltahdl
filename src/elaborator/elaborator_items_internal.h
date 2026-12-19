@@ -39,6 +39,9 @@ std::unordered_map<std::string_view, const ModuleItem*> PortListConstFuncs(
     std::unordered_map<std::string_view, const ModuleItem*> funcs,
     Arena& arena);
 
+std::unordered_map<std::string_view, const ModuleItem*> PackageConstFuncs(
+    const CompilationUnit* unit, Arena& arena);
+
 void RegisterClassParams(CompilationUnit* unit, ScopeMap& cu_param_scope,
                          Arena& arena, DiagEngine& diag);
 

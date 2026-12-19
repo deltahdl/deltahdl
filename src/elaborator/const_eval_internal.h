@@ -68,14 +68,26 @@ class LocalNameFrame {
   LocalNames locals_;
   LocalNames* prev_;
 };
+
+class LocalNamesGuard {
+ public:
+  explicit LocalNamesGuard(LocalNames& names);
+  ~LocalNamesGuard();
+  LocalNamesGuard(const LocalNamesGuard&) = delete;
+  LocalNamesGuard& operator=(const LocalNamesGuard&) = delete;
+  LocalNamesGuard(LocalNamesGuard&&) = delete;
+  LocalNamesGuard& operator=(LocalNamesGuard&&) = delete;
+
+ private:
+  LocalNames* prev_;
+};
+
 void DeclareLocalName(std::string_view name);
 bool DeclaresLocalName(std::string_view name);
 std::optional<double> ConstFuncRealLocal(std::string_view name);
 void SetConstFuncRealLocal(std::string_view name, double value);
 void ClearConstFuncRealLocal(std::string_view name);
 const std::optional<std::string>* ConstFuncStringLocal(std::string_view name);
-void SetConstFuncStringLocal(std::string_view name,
-                             std::optional<std::string> chars);
 std::optional<std::string> NamedStringChars(const Expr* expr,
                                             const ScopeMap& scope);
 void ReportConstFuncSeverity(const Expr* call, const ScopeMap& locals,
@@ -267,6 +279,10 @@ struct ParamTypeShape {
 };
 
 ParamTypeShape ShapeOfParamType(const DataType& type, const ScopeMap& scope);
+
+std::optional<int64_t> TwoStateReading(const Expr* expr,
+                                       const ParamTypeShape& shape,
+                                       const ScopeMap& scope, int64_t value);
 
 std::optional<ConstVal> FoldInParamShape(const Expr* expr,
                                          const ParamTypeShape& shape,

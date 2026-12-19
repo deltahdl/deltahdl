@@ -103,6 +103,20 @@ void RegisterUnitEnumConstant(const UnitEnumConstantSource& source) {
       std::move(constant);
 }
 
+void RecordClassDeclarationScope(const ClassDecl& cls,
+                                 ClassDeclarationScope scope) {
+  const std::pair<const ClassDecl*, const RtlirModule*> kDeclared{&cls,
+                                                                  scope.module};
+  InstalledParams().class_scopes.insert_or_assign(kDeclared, std::move(scope));
+}
+
+const ClassDeclarationScope* FindClassDeclarationScope(const ClassDecl& cls) {
+  const ClassDeclarationScopes& scopes = InstalledParams().class_scopes;
+  auto at = scopes.find({&cls, RegisteredModule()});
+  if (at == scopes.end()) at = scopes.find({&cls, nullptr});
+  return at == scopes.end() ? nullptr : &at->second;
+}
+
 void ForgetFoldedUnitParams() {
   for (auto& [kKey, param] : InstalledParams().declared) {
     param.folded.reset();

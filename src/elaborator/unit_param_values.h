@@ -1,10 +1,14 @@
 #pragma once
 
 #include <cstddef>
+#include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "elaborator/const_eval.h"
@@ -15,8 +19,10 @@
 
 namespace delta {
 
+struct ClassDecl;
 struct Expr;
 struct ImportItem;
+struct ModuleItem;
 struct RtlirModule;
 
 struct UnitParamValue {
@@ -41,10 +47,29 @@ struct UnitParamImport {
   bool is_wildcard = false;
 };
 
+struct NamesAroundClass {
+  TypedefMap typedefs;
+  std::unordered_set<std::string_view> aggregate_typedefs;
+  std::unordered_map<std::string_view, const ModuleItem*> functions;
+  std::unordered_map<std::string_view, const ClassDecl*> classes;
+};
+
+struct ClassDeclarationScope {
+  ScopeMap values;
+  const RtlirModule* module = nullptr;
+  GenBlockPrefixes module_scopes;
+  std::shared_ptr<const NamesAroundClass> names;
+};
+
+using ClassDeclarationScopes =
+    std::map<std::pair<const ClassDecl*, const RtlirModule*>,
+             ClassDeclarationScope>;
+
 struct UnitParamValues {
   std::unordered_map<std::string, UnitParamValue> declared;
   std::unordered_map<std::string, std::vector<UnitParamImport>> imports;
   std::unordered_map<std::string, std::size_t> scope_sizes;
+  ClassDeclarationScopes class_scopes;
 };
 
 class UnitParamValueGuard {
@@ -114,6 +139,11 @@ struct UnitEnumConstantSource {
 };
 
 void RegisterUnitEnumConstant(const UnitEnumConstantSource& source);
+
+void RecordClassDeclarationScope(const ClassDecl& cls,
+                                 ClassDeclarationScope scope);
+
+const ClassDeclarationScope* FindClassDeclarationScope(const ClassDecl& cls);
 
 void ForgetFoldedUnitParams();
 
