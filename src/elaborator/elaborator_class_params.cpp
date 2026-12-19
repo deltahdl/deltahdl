@@ -276,9 +276,13 @@ static void RegisterClassTreeParams(ClassParamRegistration& reg) {
 ScopeMap WithUnitScopedNames(ScopeMap scope, Arena& arena) {
   const ScopeMap kUnit = scope;
   for (const auto& [kName, kVal] : kUnit) {
-    if (kName.find('.') != std::string_view::npos) continue;
-    auto* key = arena.Create<std::string>("$unit::" + std::string(kName));
-    scope[*key] = kVal;
+    if (kName.find('.') != std::string_view::npos ||
+        kName.find("::") != std::string_view::npos)
+      continue;
+    const std::string_view kKey =
+        *arena.Create<std::string>("$unit::" + std::string(kName));
+    scope[kKey] = kVal;
+    SetTwoStateReading(scope, kKey, RecordedTwoStateReading(kUnit, kName));
   }
   return scope;
 }

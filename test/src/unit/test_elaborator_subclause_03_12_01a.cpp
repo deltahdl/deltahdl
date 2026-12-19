@@ -1,6 +1,13 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <format>
+#include <string>
+#include <string_view>
+
+#include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
+#include "helpers_reported_error.h"
 #include "helpers_rtlir_lookup.h"
 #include "parser/ast_module.h"
 
@@ -246,4 +253,86 @@ TEST(CompilationUnitElaboration, ForwardReferenceToCuScopeTaskAccepted) {
              "  initial later_task();\n"
              "endmodule\n"
              "task later_task; endtask\n"));
+}
+
+struct NamesakeImport {
+  std::string_view header;
+  std::string_view body;
+};
+
+constexpr NamesakeImport kNamesakeImports[] = {
+    {.header = "", .body = "  import q::*;\n"},
+    {.header = "", .body = "  import q::K;\n"},
+    {.header = " import q::*;", .body = ""},
+    {.header = " import q::K;", .body = ""},
+};
+
+TEST(CompilationUnitElaboration,
+     DollarUnitPrefixReadsTheUnitsParameterPastAnImportedOne) {
+  for (const NamesakeImport& import : kNamesakeImports) {
+    const std::string kSource = std::format(
+        "package q;\n  parameter int K = 3;\nendpackage\n"
+        "parameter int K = 8;\n"
+        "module m{};\n{}"
+        "  localparam int M = $unit::K + 1;\n"
+        "  logic [$unit::K-1:0] wide;\n"
+        "  logic [M-1:0] wider;\n"
+        "  logic [K-1:0] narrow;\n"
+        "  if (K == 3) begin : g\n"
+        "    logic [$unit::K-1:0] inner;\n"
+        "  end\n"
+        "endmodule\n",
+        import.header, import.body);
+    SCOPED_TRACE(kSource);
+    ElabFixture f;
+    auto* design = Elaborate(kSource, f);
+    ASSERT_NE(design, nullptr);
+    EXPECT_FALSE(f.has_errors);
+    const auto* wide = FindVar(design, "m", "wide");
+    const auto* wider = FindVar(design, "m", "wider");
+    const auto* narrow = FindVar(design, "m", "narrow");
+    ASSERT_TRUE(wide != nullptr && wider != nullptr && narrow != nullptr);
+    EXPECT_EQ(wide->width, 8u);
+    EXPECT_EQ(wider->width, 9u);
+    EXPECT_EQ(narrow->width, 3u);
+    const auto& variables = design->top_modules[0]->variables;
+    const auto kInner = std::ranges::find_if(
+        variables,
+        [](const RtlirVariable& v) { return v.name.ends_with("inner"); });
+    ASSERT_NE(kInner, variables.end());
+    EXPECT_EQ(kInner->width, 8u);
+  }
+}
+
+TEST(CompilationUnitElaboration,
+     DollarUnitPrefixFindsNoParameterOnlyAnImportDeclares) {
+  ElabFixture f;
+  Elaborate(
+      "package q;\n  parameter int K = 3;\nendpackage\n"
+      "module m;\n"
+      "  import q::*;\n"
+      "  logic [K-1:0] narrow;\n"
+      "  localparam int M = $unit::K;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "undeclared identifier '$unit::K'", 7, "3.12.1"));
+}
+
+TEST(CompilationUnitElaboration,
+     DollarUnitPrefixReadsUnknownDigitsAsZeroInATwoStateConstant) {
+  ElabFixture f;
+  auto* design = Elaborate(
+      "parameter logic [3:0] L = 4'b1x1z;\n"
+      "module m;\n"
+      "  parameter logic [3:0] L = 4'b0001;\n"
+      "  localparam int M = $unit::L;\n"
+      "  logic [M-1:0] wide;\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  const auto* wide = FindVar(design, "m", "wide");
+  ASSERT_NE(wide, nullptr);
+  EXPECT_EQ(wide->width, 10u);
 }

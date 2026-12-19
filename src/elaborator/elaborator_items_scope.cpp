@@ -47,9 +47,7 @@ ScopeMap Elaborator::BuildConstantScope(RtlirModule* mod) const {
   return scope;
 }
 
-ScopeMap Elaborator::UnitParamScope() const {
-  return WithUnitScopedNames(cu_param_scope_, arena_);
-}
+ScopeMap Elaborator::UnitParamScope() const { return cu_param_scope_; }
 
 ScopeMap Elaborator::InstantiatingScope() const {
   const RtlirModule* instantiating = RegisteredModule();
