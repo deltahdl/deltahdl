@@ -82,6 +82,7 @@ class LocalNamesGuard {
   LocalNames* prev_;
 };
 
+std::string_view InternedConstantName(std::string_view name);
 void DeclareLocalName(std::string_view name);
 bool DeclaresLocalName(std::string_view name);
 std::optional<double> ConstFuncRealLocal(std::string_view name);

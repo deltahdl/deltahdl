@@ -688,4 +688,192 @@ TEST(ParameterizedScopeResolutionElaboration,
   EXPECT_FALSE(ErrorOnLine(diags, 7));
 }
 
+TEST(ParameterizedScopeResolutionElaboration,
+     EnumerationConstantsTakeTheSpecializationsArguments) {
+  ElabFixture f;
+  RtlirDesign* design = ElaborateSrc(
+      "class C #(parameter P = 1);\n"
+      "  typedef enum int {E = 5, F = P + 10, H, G[2] = P + 20} e_t;\n"
+      "  localparam int L = E + P;\n"
+      "  localparam int M = F * 2;\n"
+      "endclass\n"
+      "class D #(parameter P = 1);\n"
+      "  static enum int {S = P + 3, U} s;\n"
+      "  localparam int L = U * 2;\n"
+      "endclass\n"
+      "module m;\n"
+      "  localparam int N1 = C#(2)::E;\n"
+      "  localparam int N2 = C#(2)::F;\n"
+      "  localparam int N3 = C#(2)::H;\n"
+      "  localparam int N4 = C#(2)::G1;\n"
+      "  localparam int N5 = C#(2)::L;\n"
+      "  localparam int N6 = C#(2)::M;\n"
+      "  localparam int N7 = C#()::F;\n"
+      "  localparam int N8 = C#()::H;\n"
+      "  localparam int N9 = C#()::G1;\n"
+      "  localparam int N10 = C#()::L;\n"
+      "  localparam int N11 = C#()::M;\n"
+      "  localparam int N12 = D#(2)::U;\n"
+      "  localparam int N13 = D#(2)::L;\n"
+      "  localparam int N14 = D#()::U;\n"
+      "endmodule\n",
+      f, "m");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
+  for (const auto& [kName, kValue] :
+       std::initializer_list<std::pair<std::string_view, int64_t>>{
+           {"N1", 5},
+           {"N2", 12},
+           {"N3", 13},
+           {"N4", 23},
+           {"N5", 7},
+           {"N6", 24},
+           {"N7", 11},
+           {"N8", 12},
+           {"N9", 22},
+           {"N10", 6},
+           {"N11", 22},
+           {"N12", 6},
+           {"N13", 12},
+           {"N14", 5}}) {
+    EXPECT_EQ(ParamValue(design, kName), kValue) << kName;
+  }
+}
+
+TEST(ParameterizedScopeResolutionElaboration,
+     HeaderEnumerationConstantsTakeTheArgumentsBeforeThem) {
+  ElabFixture f;
+  RtlirDesign* design = ElaborateSrc(
+      "class C #(parameter int P = 1,\n"
+      "          parameter enum int {A = P + 4, B} X = B,\n"
+      "          parameter int Q = A + P);\n"
+      "endclass\n"
+      "module m;\n"
+      "  localparam int N1 = C#(3)::A;\n"
+      "  localparam int N2 = C#(3)::X;\n"
+      "  localparam int N3 = C#(3)::Q;\n"
+      "  localparam int N4 = C#()::X;\n"
+      "  localparam int N5 = C#()::Q;\n"
+      "endmodule\n",
+      f, "m");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
+  for (const auto& [kName, kValue] :
+       std::initializer_list<std::pair<std::string_view, int64_t>>{
+           {"N1", 7}, {"N2", 8}, {"N3", 10}, {"N4", 6}, {"N5", 6}}) {
+    EXPECT_EQ(ParamValue(design, kName), kValue) << kName;
+  }
+}
+
+TEST(ParameterizedScopeResolutionElaboration,
+     EnumerationConstantsOfTheEnclosingSpecializationAreRead) {
+  ElabFixture f;
+  RtlirDesign* design = ElaborateSrc(
+      "class O #(parameter K = 1);\n"
+      "  typedef enum int {OE = K + 30, OF} o_t;\n"
+      "  class C #(parameter P = 1);\n"
+      "    typedef enum int {E = P + 5, F = OF + P} e_t;\n"
+      "    localparam int L = E + OE;\n"
+      "  endclass\n"
+      "endclass\n"
+      "module m;\n"
+      "  localparam int N1 = O#(5)::C#(2)::L;\n"
+      "  localparam int N2 = O#(5)::C#(2)::F;\n"
+      "  localparam int N3 = O#(5)::C#()::F;\n"
+      "  localparam int N4 = O#()::C#(2)::L;\n"
+      "  localparam int N5 = O#()::C#()::F;\n"
+      "endmodule\n",
+      f, "m");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
+  for (const auto& [kName, kValue] :
+       std::initializer_list<std::pair<std::string_view, int64_t>>{
+           {"N1", 42}, {"N2", 38}, {"N3", 37}, {"N4", 38}, {"N5", 33}}) {
+    EXPECT_EQ(ParamValue(design, kName), kValue) << kName;
+  }
+}
+
+TEST(ParameterizedScopeResolutionElaboration,
+     AClassesOwnNamesComeBeforeThoseAroundItInItsEnumerations) {
+  ElabFixture f;
+  RtlirDesign* design = ElaborateSrc(
+      "parameter P = 40;\n"
+      "class C #(parameter P = 1);\n"
+      "  typedef enum int {E = 5, F = P + 10} e_t;\n"
+      "  localparam int L = E + P;\n"
+      "endclass\n"
+      "class N;\n"
+      "  localparam int P = 1;\n"
+      "  typedef enum int {E = 5, F = P + 10} e_t;\n"
+      "  localparam int M = F + 1;\n"
+      "endclass\n"
+      "module m;\n"
+      "  localparam int E = 100;\n"
+      "  class MC #(parameter P = 1);\n"
+      "    typedef enum int {E = 5, F = P + 10} e_t;\n"
+      "    localparam int L = E + P;\n"
+      "  endclass\n"
+      "  localparam int N1 = C#()::F;\n"
+      "  localparam int N2 = C#(2)::F;\n"
+      "  localparam int N3 = C#(2)::L;\n"
+      "  localparam int N4 = N::F;\n"
+      "  localparam int N5 = N::M;\n"
+      "  localparam int N6 = MC#(2)::L;\n"
+      "  localparam int N7 = MC#()::F;\n"
+      "endmodule\n",
+      f, "m");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
+  for (const auto& [kName, kValue] :
+       std::initializer_list<std::pair<std::string_view, int64_t>>{
+           {"N1", 11},
+           {"N2", 12},
+           {"N3", 7},
+           {"N4", 11},
+           {"N5", 12},
+           {"N6", 7},
+           {"N7", 11}}) {
+    EXPECT_EQ(ParamValue(design, kName), kValue) << kName;
+  }
+}
+
+TEST(ParameterizedScopeResolutionElaboration,
+     EnumerationConstantsSizeWhatTheirReadersDeclare) {
+  ElabFixture f;
+  RtlirDesign* design = ElaborateSrc(
+      "class C #(parameter P = 1);\n"
+      "  typedef enum logic [7:0] {E = 5, F = P + 10} e_t;\n"
+      "  localparam int L = E + P;\n"
+      "endclass\n"
+      "module sub #(parameter int W = 0);\n"
+      "endmodule\n"
+      "module m;\n"
+      "  logic [C#(2)::F-1:0] v;\n"
+      "  int a [C#(2)::L];\n"
+      "  if (C#(2)::F == 12) begin : g\n"
+      "    logic picked;\n"
+      "  end\n"
+      "  sub #(.W(C#(2)::F + 1)) u();\n"
+      "  localparam int N1 = {1'b1, C#(2)::F};\n"
+      "endmodule\n",
+      f, "m");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
+  for (const auto& [kName, kValue] :
+       std::initializer_list<std::pair<std::string_view, int64_t>>{
+           {"N1", 268}}) {
+    EXPECT_EQ(ParamValue(design, kName), kValue) << kName;
+  }
+  const RtlirVariable* v = FindVar(design, "m", "v");
+  ASSERT_NE(v, nullptr);
+  EXPECT_EQ(v->width, 12u);
+  const RtlirVariable* a = FindVar(design, "m", "a");
+  ASSERT_NE(a, nullptr);
+  EXPECT_EQ(a->unpacked_size, 7u);
+  EXPECT_EQ(CountVarsEndingIn(design, "m", "picked"), 1u);
+  const RtlirParamDecl* w = FindParam(design, "sub", "W");
+  ASSERT_NE(w, nullptr);
+  EXPECT_EQ(w->resolved_value, 13);
+}
+
 }  // namespace

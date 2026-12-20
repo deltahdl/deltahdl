@@ -162,14 +162,18 @@ void ForEachEnumTypeOfItem(const ModuleItem* item, const EnumTypeVisitor& fn) {
   ForEachEnumTypeIn(TypeWrittenIn(*item), fn);
 }
 
+void ForEachEnumTypeOfMember(const ClassMember& member,
+                             const EnumTypeVisitor& fn) {
+  if (member.kind == ClassMemberKind::kProperty)
+    ForEachEnumTypeIn(member.data_type, fn);
+  if (member.typedef_item != nullptr)
+    ForEachEnumTypeIn(member.typedef_item->typedef_type, fn);
+}
+
 void ForEachEnumTypeOfClass(const ClassDecl& cls, const EnumTypeVisitor& fn) {
   for (const DataType& type : cls.param_types) ForEachEnumTypeIn(type, fn);
-  for (const ClassMember* member : cls.members) {
-    if (member->kind == ClassMemberKind::kProperty)
-      ForEachEnumTypeIn(member->data_type, fn);
-    if (member->typedef_item != nullptr)
-      ForEachEnumTypeIn(member->typedef_item->typedef_type, fn);
-  }
+  for (const ClassMember* member : cls.members)
+    ForEachEnumTypeOfMember(*member, fn);
 }
 
 const DataType* EnumDeclaringConstantOfItems(std::span<ModuleItem* const> items,

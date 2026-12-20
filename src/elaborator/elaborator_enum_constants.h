@@ -16,6 +16,7 @@
 namespace delta {
 
 struct ClassDecl;
+struct ClassMember;
 
 bool TakesTheTypeOfAnExpression(const DataType& type);
 
@@ -26,6 +27,9 @@ using EnumTypeVisitor = std::function<void(std::string_view member_path,
 void ForEachEnumTypeIn(const DataType& type, const EnumTypeVisitor& fn);
 
 void ForEachEnumTypeOfItem(const ModuleItem* item, const EnumTypeVisitor& fn);
+
+void ForEachEnumTypeOfMember(const ClassMember& member,
+                             const EnumTypeVisitor& fn);
 
 void ForEachEnumTypeOfClass(const ClassDecl& cls, const EnumTypeVisitor& fn);
 

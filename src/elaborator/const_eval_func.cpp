@@ -237,7 +237,7 @@ static ConstFuncFlow ExecConstFuncStmts(const std::vector<Stmt*>& stmts,
   return ConstFuncFlow::kNormal;
 }
 
-static std::string_view InternedConstantName(std::string_view name) {
+std::string_view InternedConstantName(std::string_view name) {
   static std::unordered_set<std::string> names;
   return *names.emplace(name).first;
 }

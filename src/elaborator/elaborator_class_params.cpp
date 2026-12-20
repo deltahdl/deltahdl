@@ -200,18 +200,47 @@ static const std::vector<Expr*>& PortParamDims(const ClassDecl& cls,
   return it != cls.param_port_unpacked_dims.end() ? it->second : kNoDims;
 }
 
+static void BindEnumConstants(const DataType& type,
+                              ClassParamRegistration& reg) {
+  const DataType kBase = InOuterScopes(
+      InClassScope(EnumBaseType(type), *reg.cls, reg.type_scope), reg);
+  const bool kFourStates =
+      Is4stateType(kBase, reg.typedefs != nullptr ? *reg.typedefs
+                                                  : RegisteredTypedefsOrNone());
+  for (const auto& m :
+       FoldEnumMembers(type.enum_members, reg.values, reg.arena)) {
+    BindDeclaredConstant(reg.values, m.name, m.value);
+    BindDeclaredConstant(
+        reg.cu_param_scope,
+        *reg.arena.Create<std::string>(std::string(reg.key_prefix) + "." +
+                                       std::string(m.name)),
+        m.value);
+    RegisterUnitEnumConstant({.scope = reg.key_prefix,
+                              .name = m.name,
+                              .written = m.written,
+                              .holds_four_states = kFourStates,
+                              .module = reg.module,
+                              .module_scopes = reg.scopes});
+  }
+}
+
 static void RegisterOneClassParams(ClassParamRegistration& reg) {
   UnitNamePrefixGuard prefix_guard(reg.key_prefix);
+  const EnumTypeVisitor kBind = [&reg](std::string_view, const DataType& type) {
+    BindEnumConstants(type, reg);
+  };
   const auto& params = reg.cls->params;
   const auto& types = reg.cls->param_types;
   for (size_t i = 0; i < params.size(); ++i) {
     const auto& [kPname, kPexpr] = params[i];
+    ForEachEnumTypeIn(types.at(i), kBind);
     if (reg.cls->type_param_names.count(kPname)) continue;
     RecordClassParam(kPname, kPexpr, InOuterScopes(types.at(i), reg),
                      PortParamDims(*reg.cls, kPname), reg);
   }
   for (size_t k = 0; k < reg.cls->members.size(); ++k) {
     const ClassMember* m = reg.cls->members[k];
+    ForEachEnumTypeOfMember(*m, kBind);
     if (m->kind != ClassMemberKind::kProperty || !m->is_param) continue;
     DataType type = ThroughOwnTypedefs(
         InClassScope(m->data_type, *reg.cls, reg.type_scope), reg, k);
@@ -219,34 +248,7 @@ static void RegisterOneClassParams(ClassParamRegistration& reg) {
   }
 }
 
-static void BindClassEnumConstants(ClassParamRegistration& reg) {
-  const EnumTypeVisitor kBind = [&reg](std::string_view, const DataType& type) {
-    const DataType kBase = InOuterScopes(
-        InClassScope(EnumBaseType(type), *reg.cls, reg.type_scope), reg);
-    const bool kFourStates = Is4stateType(
-        kBase,
-        reg.typedefs != nullptr ? *reg.typedefs : RegisteredTypedefsOrNone());
-    for (const auto& m :
-         FoldEnumMembers(type.enum_members, reg.values, reg.arena)) {
-      BindDeclaredConstant(reg.values, m.name, m.value);
-      BindDeclaredConstant(
-          reg.cu_param_scope,
-          *reg.arena.Create<std::string>(std::string(reg.key_prefix) + "." +
-                                         std::string(m.name)),
-          m.value);
-      RegisterUnitEnumConstant({.scope = reg.key_prefix,
-                                .name = m.name,
-                                .written = m.written,
-                                .holds_four_states = kFourStates,
-                                .module = reg.module,
-                                .module_scopes = reg.scopes});
-    }
-  };
-  ForEachEnumTypeOfClass(*reg.cls, kBind);
-}
-
 static void RegisterClassTreeParams(ClassParamRegistration& reg) {
-  BindClassEnumConstants(reg);
   RegisterOneClassParams(reg);
   for (const auto* m : reg.cls->members) {
     if (m->kind != ClassMemberKind::kClassDecl) continue;

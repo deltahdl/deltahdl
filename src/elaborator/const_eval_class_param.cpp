@@ -8,9 +8,12 @@
 #include <utility>
 #include <vector>
 
+#include "common/arena.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
+#include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_items_params.h"
+#include "elaborator/rtlir_enum_member.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/type_parameter_values.h"
 #include "elaborator/type_spelled_by.h"
@@ -168,6 +171,8 @@ class DeclarationGuard {
   LocalNamesGuard names_;
 };
 
+constexpr size_t kConstantNameBlockSize = 256;
+
 struct SpecializedTarget {
   std::optional<ConstVal> value;
   const Expr* source = nullptr;
@@ -188,31 +193,9 @@ class SpecializationWalk {
 
   std::optional<SpecializedTarget> Find() {
     BindEnclosingClass();
-    std::string_view target = expr_->rhs->text;
-    for (size_t i = 0; i < decl_->params.size(); ++i) {
-      std::string_view pname = decl_->params[i].first;
-      const Expr* actual = WrittenParamActual(*expr_->lhs, *decl_, i);
-      const DataType& type = decl_->param_types[i];
-      if (decl_->type_param_names.count(pname) != 0) {
-        BindTypeParam(pname, actual, type);
-        continue;
-      }
-      SpecializedTarget param = actual != nullptr
-                                    ? Written(*actual, type)
-                                    : Default(decl_->params[i].second, type);
-      if (pname == target) return param;
-      Take(pname, param);
-    }
-    for (size_t k = 0; k < decl_->members.size(); ++k) {
-      const ClassMember* m = decl_->members[k];
-      if (m->kind != ClassMemberKind::kProperty || !m->is_param) continue;
-      seen_ = k;
-      SpecializedTarget param =
-          Default(m->init_expr, InClassScope(m->data_type, *decl_));
-      if (m->name == target) return param;
-      Take(m->name, param);
-    }
-    return std::nullopt;
+    const std::string_view kName = expr_->rhs->text;
+    std::optional<SpecializedTarget> found = FindInHeader(kName);
+    return found ? found : FindInBody(kName);
   }
 
   std::optional<double> RealOf(const SpecializedTarget& at) {
@@ -231,6 +214,91 @@ class SpecializationWalk {
   }
 
  private:
+  std::optional<SpecializedTarget> FindInHeader(std::string_view target) {
+    std::optional<SpecializedTarget> constant;
+    const EnumTypeVisitor kTake = TakingEnumConstants(target, constant);
+    for (size_t i = 0; i < decl_->params.size(); ++i) {
+      const DataType& type = decl_->param_types[i];
+      ForEachEnumTypeIn(type, kTake);
+      if (constant) return constant;
+      const std::string_view kName = decl_->params[i].first;
+      const Expr* actual = WrittenParamActual(*expr_->lhs, *decl_, i);
+      if (decl_->type_param_names.count(kName) != 0) {
+        BindTypeParam(kName, actual, type);
+        continue;
+      }
+      SpecializedTarget param = actual != nullptr
+                                    ? Written(*actual, type)
+                                    : Default(decl_->params[i].second, type);
+      if (kName == target) return param;
+      Take(kName, param);
+    }
+    return std::nullopt;
+  }
+
+  std::optional<SpecializedTarget> FindInBody(std::string_view target) {
+    std::optional<SpecializedTarget> constant;
+    const EnumTypeVisitor kTake = TakingEnumConstants(target, constant);
+    for (size_t k = 0; k < decl_->members.size(); ++k) {
+      const ClassMember* m = decl_->members[k];
+      seen_ = k;
+      ForEachEnumTypeOfMember(*m, kTake);
+      if (constant) return constant;
+      if (m->kind != ClassMemberKind::kProperty || !m->is_param) continue;
+      SpecializedTarget param =
+          Default(m->init_expr, InClassScope(m->data_type, *decl_));
+      if (m->name == target) return param;
+      Take(m->name, param);
+    }
+    return std::nullopt;
+  }
+
+  EnumTypeVisitor TakingEnumConstants(
+      std::string_view target, std::optional<SpecializedTarget>& constant) {
+    return [this, target, &constant](std::string_view, const DataType& type) {
+      if (!constant) constant = TakeEnumConstants(type, target);
+    };
+  }
+
+  std::optional<SpecializedTarget> TakeEnumConstants(
+      const DataType& enumeration, std::string_view target) {
+    const DeclarationGuard kDeclared(declared_, names_);
+    const ParamTypeShape kShape = ShapeOfConstantsOf(enumeration);
+    Arena arena(kConstantNameBlockSize);
+    std::optional<SpecializedTarget> found;
+    for (const RtlirEnumMember& member :
+         FoldEnumMembers(enumeration.enum_members, values_, arena)) {
+      const std::string_view kName = InternedConstantName(member.name);
+      HideOuter(kName);
+      BindDeclaredConstant(values_, kName, member.value);
+      if (kName != target || member.xz_value != nullptr) continue;
+      found = SpecializedTarget{
+          .value = ConstVal{member.value, kShape.width, kShape.is_signed},
+          .source = nullptr,
+          .type = enumeration,
+          .shape = kShape,
+          .written = false};
+    }
+    return found;
+  }
+
+  ParamTypeShape ShapeOfConstantsOf(const DataType& enumeration) const {
+    if (!enumeration.enum_base_name.empty())
+      return ShapeOf(InClassScope(EnumBaseType(enumeration), *decl_));
+    const TypedefMap& types = RegisteredTypedefsOrNone();
+    return {
+        .width = EvalTypeWidth(EnumArrayElement(enumeration), types, values_),
+        .is_signed = IsSignedType(enumeration, types),
+        .two_state = !Is4stateType(enumeration, types),
+        .holds_real = false};
+  }
+
+  void HideOuter(std::string_view name) {
+    names_.reals.erase(name);
+    names_.strings.erase(name);
+    names_.declared.insert(name);
+  }
+
   template <typename Read>
   std::invoke_result_t<const Read&, const ScopeMap&> ReadWhereItStands(
       const SpecializedTarget& at, const Read& read) {
@@ -251,12 +319,6 @@ class SpecializationWalk {
     return ReadWhereItStands(at, [&at, kValue](const ScopeMap& scope) {
       return TwoStateReading(at.source, at.shape, scope, kValue);
     });
-  }
-
-  void HideOuter(std::string_view name) {
-    names_.reals.erase(name);
-    names_.strings.erase(name);
-    names_.declared.insert(name);
   }
 
   void Take(std::string_view name, const SpecializedTarget& param) {
