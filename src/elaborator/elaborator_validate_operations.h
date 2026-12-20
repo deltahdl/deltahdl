@@ -407,7 +407,6 @@ class ElaboratorOperationRules : public ElaboratorData {
   void ReportStreamIntoNonBitStream(const Expr* rhs, const DataType& target,
                                     SourceLoc loc);
   void CheckStreamingUnpackSourceType(const Expr* lhs, const Expr* rhs);
-  bool DeclaresStreamedAssoc(const StreamScopeName& declared) const;
   bool StreamNameIsAssoc(std::string_view name) const;
   void ReportAssocTakesStream(std::string_view name, SourceLoc loc);
   void CheckStreamedAssocTarget(const Expr* target);

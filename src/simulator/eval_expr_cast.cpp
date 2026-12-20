@@ -410,7 +410,6 @@ bool CollectUnboundedCastElements(const Expr* expr, SimContext& ctx,
 
 static bool TryArrayBitStreamCast(const Expr* expr, SimContext& ctx,
                                   Arena& arena, Logic4Vec& out) {
-  if (!expr->lhs) return false;
   const Expr* operand = OperandByItsStoredName(expr->lhs, ctx);
   if (operand->kind != ExprKind::kIdentifier) return false;
   auto name = operand->text;

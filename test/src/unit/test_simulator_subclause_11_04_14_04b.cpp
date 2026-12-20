@@ -253,4 +253,21 @@ TEST(StreamingDynamicDataSim, AQueueOfStringsTakesWhatIsLeftInOneString) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(StreamingDynamicDataSim, AQueueNamedTwiceKeepsWhatItsLastItemTakes) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  byte q[$];\n"
+                       "  initial begin\n"
+                       "    {>>{q with [0 +: 2], q}} = 24'h112233;\n"
+                       "    $display(\"%0d %h\", q.size(), q[0]);\n"
+                       "    {>>{q, q with [0:0]}} = 24'h445566;\n"
+                       "    $display(\"%0d %h %h\", q.size(), q[0], q[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 33\n"
+            "2 66 55\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

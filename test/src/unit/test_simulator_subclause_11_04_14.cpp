@@ -373,6 +373,22 @@ TEST(StreamingConcatSim, StreamFillsAFixedUnpackedArrayLeftToRight) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(StreamingConcatSim, StreamFillsTheFirstStringQueueOfAFixedArray) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  string sq [2][$];\n"
+                       "  initial begin\n"
+                       "    sq[1] = '{\"z\"};\n"
+                       "    sq = {>>{16'h6162}};\n"
+                       "    $display(\"%0d %s %0d\", sq[0].size(), sq[0][0], "
+                       "sq[1].size());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 ab 0\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 TEST(StreamingConcatSim, StreamFillsAClassArrayPropertyLeftToRight) {
   SimFixture f;
   EXPECT_EQ(

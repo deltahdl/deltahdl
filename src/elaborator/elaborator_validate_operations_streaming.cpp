@@ -217,17 +217,10 @@ const DataType* ElaboratorOperationRules::StreamNameType(
   return found == stream_operand_types_.end() ? nullptr : found->second;
 }
 
-bool ElaboratorOperationRules::DeclaresStreamedAssoc(
-    const StreamScopeName& declared) const {
-  if (!declared.dims->empty()) return DeclaresAssocArray(*declared.dims);
-  auto named = td_array_dims_.find(declared.type->type_name);
-  return named != td_array_dims_.end() && DeclaresAssocArray(named->second);
-}
-
 bool ElaboratorOperationRules::StreamNameIsAssoc(std::string_view name) const {
   for (auto it = stream_scope_names_.rbegin(); it != stream_scope_names_.rend();
        ++it) {
-    if (it->name == name) return DeclaresStreamedAssoc(*it);
+    if (it->name == name) return DeclaresAssocArray(*it->dims);
   }
   auto found = var_array_info_.find(name);
   return found != var_array_info_.end() && found->second.is_assoc;
@@ -285,7 +278,7 @@ void ElaboratorOperationRules::CheckStreamInitializer(
     const StreamScopeName& declared, const Expr* init, SourceLoc loc) {
   ReportStreamIntoNonBitStream(init, *declared.type, loc);
   if (init != nullptr && init->kind == ExprKind::kStreamingConcat &&
-      DeclaresStreamedAssoc(declared)) {
+      DeclaresAssocArray(*declared.dims)) {
     ReportAssocTakesStream(declared.name, loc);
   }
 }
@@ -344,7 +337,7 @@ void ElaboratorOperationRules::ValidateStreamingConcatContext(
 }
 
 void ElaboratorOperationRules::ValidateStreamingItem(const ModuleItem* item) {
-  if (IsProceduralItemKind(item->kind) && item->body)
+  if (IsProceduralItemKind(item->kind))
     WalkStmtsForStreamingContext(item->body);
   if (item->kind == ModuleItemKind::kVarDecl ||
       item->kind == ModuleItemKind::kNetDecl)
