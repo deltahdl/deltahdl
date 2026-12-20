@@ -339,6 +339,14 @@ bool NamesOwnArrayProperty(const Expr* base, SimContext& ctx) {
              nullptr;
 }
 
+bool SelectsOwnProperty(const Expr* target, SimContext& ctx) {
+  const Expr* root = target;
+  while (root->kind == ExprKind::kSelect) root = root->base;
+  return root->kind == ExprKind::kIdentifier && root->scope_prefix.empty() &&
+         ctx.MethodPropertyHides(root->text) &&
+         !LocalHoldsName(root->text, ctx);
+}
+
 static bool ResolveBareClassArray(const Expr* base, SimContext& ctx,
                                   ClassArrayRef& out) {
   ClassObject* self = ctx.CurrentThis();

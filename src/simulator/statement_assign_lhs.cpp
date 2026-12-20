@@ -6,6 +6,7 @@
 #include "common/arena.h"
 #include "common/types.h"
 #include "parser/ast_expr.h"
+#include "simulator/eval_class_array.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_function_args_scoped.h"
 #include "simulator/eval_function_hier.h"
@@ -41,7 +42,7 @@ void BuildLhsName(const Expr* expr, std::string& out) {
 Variable* TryResolveArrayElement(const Expr* lhs, SimContext& ctx) {
   if (lhs->kind != ExprKind::kSelect || !lhs->base || !lhs->index)
     return nullptr;
-  if (lhs->index_end) return nullptr;
+  if (lhs->index_end || SelectsOwnProperty(lhs, ctx)) return nullptr;
   std::string_view key = ArrayRootKey(lhs->base, ctx.GetArena());
   if (key.empty()) return nullptr;
   auto idx = EvalExpr(lhs->index, ctx, ctx.GetArena());
@@ -120,7 +121,8 @@ Variable* ResolveLhsVariable(const Expr* lhs, SimContext& ctx) {
     return FunctionStaticLocal(lhs, ctx, ctx.GetArena());
   }
   if (lhs->kind == ExprKind::kSelect && lhs->base) {
-    return ResolveLhsVariable(lhs->base, ctx);
+    return SelectsOwnProperty(lhs, ctx) ? nullptr
+                                        : ResolveLhsVariable(lhs->base, ctx);
   }
   return nullptr;
 }

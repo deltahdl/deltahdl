@@ -21,6 +21,7 @@
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_call_result.h"
+#include "simulator/eval_class_array.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_function_args_internal.h"
 #include "simulator/eval_string.h"
@@ -589,7 +590,7 @@ static bool TryScheduleMethodPropertyNba(const Stmt* stmt,
                                          const NbaSample& sample,
                                          uint64_t delay_ticks, SimContext& ctx,
                                          Arena& arena) {
-  if (!NamesMethodProperty(stmt->lhs, ctx)) return false;
+  if (!SelectsOwnProperty(stmt->lhs, ctx)) return false;
   ScheduleFieldNba(stmt->lhs, sample, delay_ticks, ctx, arena);
   return true;
 }

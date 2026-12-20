@@ -20,6 +20,7 @@
 #include "simulator/dyn_struct_member.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
+#include "simulator/eval_class_array.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_struct_property.h"
@@ -529,7 +530,7 @@ static bool ElementStructRoot(const Expr* access, SimContext& ctx,
   if (element == nullptr || element->kind != ExprKind::kSelect) return false;
   Variable* var = TryResolveArrayElement(element, ctx);
   std::string name;
-  if (var == nullptr &&
+  if (var == nullptr && !SelectsOwnProperty(element, ctx) &&
       BuildCompoundLhsName(element, ctx, ctx.GetArena(), name))
     var = ctx.FindVariable(name);
   Logic4Vec* slot =

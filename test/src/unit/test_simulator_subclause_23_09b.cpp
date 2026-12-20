@@ -607,4 +607,130 @@ TEST(ScopeRulesSim, ABlocksEnumerationReadsTheModulesConstantNotTheUnits) {
             "9 10\n");
 }
 
+TEST(ScopeRulesSim, ASelectWritesThePropertyThatHidesAModuleVariable) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module m;\n"
+          "  class C;\n"
+          "    int a[3];\n"
+          "    bit [7:0] w;\n"
+          "    static int s[3];\n"
+          "    static bit [7:0] v;\n"
+          "    function void own(); a[1] += 5; w[1] = 1; w[7:4] = 4'ha;\n"
+          "    endfunction\n"
+          "    static function void shared();\n"
+          "      s[1] = 6; s[2] += 3; v[1] = 1; v[7:4] = 4'hc;\n"
+          "    endfunction\n"
+          "    function int local_();\n"
+          "      int a[3];\n"
+          "      a[1] = 40;\n"
+          "      a[1] += 2;\n"
+          "      return a[1];\n"
+          "    endfunction\n"
+          "  endclass\n"
+          "  int a[3], s[3];\n"
+          "  bit w[8];\n"
+          "  bit [0:7] v;\n"
+          "  C o = new;\n"
+          "  initial begin\n"
+          "    o.own();\n"
+          "    C::shared();\n"
+          "    $display(\"%0d %h %0d %0d %h\", o.a[1], o.w, C::s[1], C::s[2],\n"
+          "             C::v);\n"
+          "    $display(\"%0d %0d\", o.local_(), o.a[1]);\n"
+          "    $display(\"%0d %0d %0d %b %b %h\", a[1], s[1], s[2], w[1], "
+          "w[4],\n"
+          "             v);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "5 a2 6 3 c2\n42 5\n0 0 0 0 0 00\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ScopeRulesSim, ASelectReadsThePropertyThatHidesAModuleVariable) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module m;\n"
+          "  class C;\n"
+          "    static logic [7:0] two[2][2];\n"
+          "    bit [1:0][7:0] p;\n"
+          "    bit [7:0] v;\n"
+          "    static function logic [7:0] shared();\n"
+          "      two[1][0] = 8'h66;\n"
+          "      return two[1][0];\n"
+          "    endfunction\n"
+          "    function string own();\n"
+          "      p = 16'h0180; v = 8'h82;\n"
+          "      return $sformatf(\"%b %b %b %h\", p[1][0], p[0][0], v[1],\n"
+          "                       v[7:4]);\n"
+          "    endfunction\n"
+          "  endclass\n"
+          "  logic [7:0] two[2][2];\n"
+          "  bit p[2][2];\n"
+          "  bit [0:7] v;\n"
+          "  C o = new;\n"
+          "  initial begin\n"
+          "    two[1][0] = 8'h03;\n"
+          "    p[0][0] = 1;\n"
+          "    v = 8'h0f;\n"
+          "    $display(\"%h %s\", C::shared(), o.own());\n"
+          "    $display(\"%h %b %b %h\", two[1][0], p[1][0], p[0][0], v);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "66 1 0 1 8\n03 0 1 0f\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ScopeRulesSim, ANonblockingNestedSelectWritesThePropertyItNames) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module m;\n"
+                 "  class C;\n"
+                 "    logic [7:0] two[2][2];\n"
+                 "    bit [1:0][7:0] p;\n"
+                 "    task run(); two[1][0] <= 8'h77; p[1][0] <= 1; endtask\n"
+                 "  endclass\n"
+                 "  logic [7:0] two[2][2];\n"
+                 "  C o = new;\n"
+                 "  initial begin\n"
+                 "    two[1][0] = 8'h03;\n"
+                 "    o.run();\n"
+                 "    #1 $display(\"%h %h %h\", o.two[1][0], o.p, two[1][0]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "77 0100 03\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ScopeRulesSim, AStructureInAQueuePropertyIsNotTheModulesOfTheName) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module m;\n"
+                 "  typedef struct { int d[$]; } S;\n"
+                 "  class C;\n"
+                 "    S q[$];\n"
+                 "    function void run();\n"
+                 "      S e;\n"
+                 "      q.push_back(e);\n"
+                 "      q[0].d.push_back(7);\n"
+                 "    endfunction\n"
+                 "    function int count(); return q[0].d.size(); endfunction\n"
+                 "  endclass\n"
+                 "  S q[2];\n"
+                 "  C o = new;\n"
+                 "  initial begin\n"
+                 "    o.run();\n"
+                 "    $display(\"%0d %0d\", o.count(), q[0].d.size());\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

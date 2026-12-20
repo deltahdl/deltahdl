@@ -261,7 +261,7 @@ static bool ChainStandsOnElement(const Expr* expr, SimContext& ctx,
 static bool TryCompoundArraySelect(const Expr* expr, SimContext& ctx,
                                    Arena& arena, Logic4Vec& out) {
   if (!expr->base || expr->base->kind != ExprKind::kSelect) return false;
-  if (expr->index_end) return false;
+  if (expr->index_end || SelectsOwnProperty(expr, ctx)) return false;
   std::string compound;
   bool xz = false;
   if (!BuildCompoundName(expr, ctx, arena, compound, &xz)) {
@@ -499,7 +499,9 @@ static std::optional<PackedLevel> SelectBaseLevel(const Expr* base,
                                                   uint32_t width,
                                                   SimContext& ctx,
                                                   Arena& arena) {
-  SelectBaseObject obj = FindSelectBaseObject(base, ctx, arena);
+  SelectBaseObject obj;
+  if (!SelectsOwnProperty(base, ctx))
+    obj = FindSelectBaseObject(base, ctx, arena);
   if (obj.var != nullptr) return obj.var->PackedLevelWithin(obj.depth, width);
   if (auto level = CastTypeLevel(base, width, ctx, arena)) return level;
   SelectRoot root = RootOfSelects(base);

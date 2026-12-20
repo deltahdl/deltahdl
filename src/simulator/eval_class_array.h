@@ -114,6 +114,8 @@ const ClassTypeInfo* BareNamePropertyClass(const Expr* name, SimContext& ctx);
 
 bool NamesOwnArrayProperty(const Expr* base, SimContext& ctx);
 
+bool SelectsOwnProperty(const Expr* target, SimContext& ctx);
+
 void StoreClassArrayElement(const ClassArrayRef& ref, int64_t index,
                             const Logic4Vec& value, SimContext& ctx,
                             Arena& arena);
