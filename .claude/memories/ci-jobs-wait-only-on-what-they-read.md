@@ -1,6 +1,6 @@
 ---
 name: ci-jobs-wait-only-on-what-they-read
-description: "In deltahdl.yml a job names another in `needs` only to read its artifact or output; two wait for order: prune-ccache, on every job that saves a cache it prunes, and lint-tests-with-clang-tidy, on the unit tests"
+description: "In deltahdl.yml a job names another in `needs` only to read its artifact or output; three wait for order: prune-ccache, on every job that saves a cache it prunes, lint-tests-with-clang-tidy, on the unit tests, and the lib/cpp definition scan, on lint-tests-with-clang-tidy"
 metadata:
   node_type: memory
   type: feedback
@@ -9,7 +9,7 @@ metadata:
 
 # CI jobs wait only on what they read
 
-In `.github/workflows/deltahdl.yml` a job lists another under `needs` only when it downloads that job's artifact or reads its output. A lint, dead-code or tier job never holds a build or a test back. Two jobs are exceptions. `prune-ccache` deletes superseded cache entries, so it waits for every job that saves one, and names each of them that no other job it names already waits on. `lint-tests-with-clang-tidy` waits for `run-unit-tests-for-coverage` by the user's choice of 2026-12-20, and its `if: ${{ !cancelled() }}` starts it whether that job, or one before it, passed, failed or was skipped.
+In `.github/workflows/deltahdl.yml` a job lists another under `needs` only when it downloads that job's artifact or reads its output. A lint, dead-code or tier job never holds a build or a test back. Three jobs are exceptions. `prune-ccache` deletes superseded cache entries, so it waits for every job that saves one, and names each of them that no other job it names already waits on. `lint-tests-with-clang-tidy` waits for `run-unit-tests-for-coverage` by the user's choice of 2026-12-20, and its `if: ${{ !cancelled() }}` starts it whether that job, or one before it, passed, failed or was skipped. The 17 shards of `assert-cpp-definition-is-used-in-lib-cpp-scan` wait for `lint-tests-with-clang-tidy`, by the user's choice of the same day, and run whatever its result: they and the `-report` job that merges their scans each carry the same `if`, because GitHub skips a job without one when any job further up its chain failed.
 
 **Why:** On 2026-12-19 the user asked for every unnecessary `needs` to go, after jobs had been chained lint, dead-code scan, build, test on 2026-12-17 and 2026-12-18. Unchained jobs start at once, and a run shows its lint, dead-code and test failures together instead of one kind per push.
 
