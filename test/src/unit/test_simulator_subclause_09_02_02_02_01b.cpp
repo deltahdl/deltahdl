@@ -334,6 +334,19 @@ TEST(AlwaysCombPartReadSim, AnEntryOrElementOfAWholeWatchedArrayWakes) {
   }
 }
 
+constexpr NamedRead kQueueHoldingReads[] = {
+    {"int aa[int][$]; logic z = 0;", "aa[1][0]", "z = 1", "z = 0"},
+    {"class C; static int aa[int][$]; endclass logic z = 0;", "C::aa[1][0]",
+     "z = 1", "z = 0"}};
+
+TEST(AlwaysCombPartReadSim, AnUnreadChangeLeavesAReaderOfQueueEntriesAsleep) {
+  for (const char* procedure : {"always_comb", "always_latch"}) {
+    for (const NamedRead& named : kQueueHoldingReads) {
+      ExpectRunsAt(procedure, named, "0\n");
+    }
+  }
+}
+
 constexpr NamedRead kStaticStructReads[] = {
     {"class C; typedef struct { int k; int m; } S; static S s; endclass"
      " logic z = 0;",
