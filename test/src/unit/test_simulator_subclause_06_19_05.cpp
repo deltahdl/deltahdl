@@ -855,6 +855,33 @@ TEST(EnumMethodOnANet, ACompilationUnitsNetHasItsMethods) {
       "B 6 3\n");
 }
 
+TEST(EnumMethodOnANet, ACompilationUnitsNetHasThemHoweverItsTypeIsWritten) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package p;\n"
+                 "  typedef enum logic [2:0] { X = 2, Y = 5 } pt;\n"
+                 "endpackage\n"
+                 "import p::*;\n"
+                 "typedef enum logic [2:0] { A = 1, B = 3, C = 6 } t;\n"
+                 "wire $unit::t a;\n"
+                 "wire pt b;\n"
+                 "wire p::pt c;\n"
+                 "wire enum logic [2:0] { E = 4, F = 7 } d;\n"
+                 "module m;\n"
+                 "  assign a = C;\n"
+                 "  assign b = X;\n"
+                 "  assign c = Y;\n"
+                 "  assign d = E;\n"
+                 "  initial #1 $display(\"%s %0d %s %0d %s %0d %s %0d\",\n"
+                 "                      a.name(), a.prev(), b.name(),\n"
+                 "                      b.next(), c.name(), c.prev(),\n"
+                 "                      d.name(), d.next());\n"
+                 "endmodule\n",
+                 f),
+      "C 3 X 5 Y 2 E 7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(EnumMethodOnAConstant, AnswersForItsOwnModulesEnumeration) {
   SimFixture f;
   EXPECT_EQ(
