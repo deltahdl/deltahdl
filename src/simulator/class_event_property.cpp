@@ -115,8 +115,7 @@ static std::string EventIndexText(const Logic4Vec& index) {
 }
 
 static bool SelectsOneElement(const Expr* expr) {
-  return expr->kind == ExprKind::kSelect && expr->index_end == nullptr &&
-         expr->index != nullptr;
+  return expr->kind == ExprKind::kSelect && expr->index_end == nullptr;
 }
 
 static bool EventElementKey(const Expr* expr, SimContext& ctx, Arena& arena,

@@ -234,4 +234,22 @@ TEST(EventControlSim, AnUnpackIntoTheArrayWakesItsReaders) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(EventControlSim, APartSelectWakesOnlyWhenItsOwnBitsChange) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic [7:0] v = 8'h00;\n"
+                       "  int w1 = 0, w2 = 0;\n"
+                       "  initial begin @(v[3:0]) w1 = $time; end\n"
+                       "  initial begin @(v[4 +: 4]) w2 = $time; end\n"
+                       "  initial begin\n"
+                       "    #1 v[7:4] = 4'h3;\n"
+                       "    #1 v[1] = 1'b1;\n"
+                       "  end\n"
+                       "  initial #5 $display(\"%0d %0d\", w1, w2);\n"
+                       "endmodule\n",
+                       f),
+            "2 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
