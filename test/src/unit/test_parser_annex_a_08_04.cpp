@@ -524,7 +524,7 @@ std::string Rendered(const Expr& e) {
     default: {
       std::string name(e.scope_prefix);
       if (e.scope_prefix == "$unit") name += "::";
-      if (e.scope_prefix == "$root") name += ".";
+      if (e.scope_prefix == "$root") name += '.';
       name += e.text;
       return name;
     }
