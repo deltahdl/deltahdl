@@ -173,6 +173,20 @@ static std::optional<double> ConstEvalRealSysCall(const Expr* expr,
   return ConstEvalRealMathCall(expr, scope);
 }
 
+static std::optional<double> UnitConstantReal(const Expr* name,
+                                              const ScopeMap& scope) {
+  if (DeclaresLocalName(name->text) ||
+      RegisteredParamNamed(name->text) != nullptr ||
+      !NamesScalarUnitParam(name))
+    return std::nullopt;
+  const std::optional<double> kValue = ConstEvalAggregatePartReal(name, scope);
+  if (!kValue) return std::nullopt;
+  auto held = scope.find(name->text);
+  const bool kHidden =
+      held != scope.end() && held->second != std::llround(*kValue);
+  return kHidden ? std::nullopt : kValue;
+}
+
 static std::optional<double> ConstEvalRealIdentifier(const Expr* expr,
                                                      const ScopeMap& scope) {
   if (expr->scope_prefix == "$unit")
@@ -183,8 +197,7 @@ static std::optional<double> ConstEvalRealIdentifier(const Expr* expr,
   if (pd != nullptr && pd->is_real_value &&
       (it == scope.end() || it->second == pd->resolved_value))
     return pd->resolved_real;
-  if (pd == nullptr && it == scope.end() && NamesScalarUnitParam(expr))
-    return ConstEvalAggregatePartReal(expr, scope);
+  if (auto unit = UnitConstantReal(expr, scope)) return unit;
   if (it != scope.end()) return static_cast<double>(it->second);
   return std::nullopt;
 }

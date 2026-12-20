@@ -887,15 +887,18 @@ TEST(ParameterizedScopeResolutionElaboration,
       "  localparam real X = B + 0.5;\n"
       "  localparam string S = \"ab\";\n"
       "endclass\n"
+      "function automatic real half(int x); return x / 2.0; endfunction\n"
       "localparam int A = p::f(1);\n"
       "localparam int AA = p::f(A);\n"
       "class N;\n"
       "  localparam int L = p::f(4);\n"
       "endclass\n"
       "localparam real UX = C#(2)::X;\n"
+      "localparam real UF = half(9);\n"
       "localparam string US = C#(2)::S;\n"
       "module m;\n"
       "  function automatic int g(int x); return x * 3; endfunction\n"
+      "  function automatic real own(int UX); return UX; endfunction\n"
       "  logic [A:0] v;\n"
       "  localparam int N1 = A;\n"
       "  localparam int N2 = AA;\n"
@@ -903,6 +906,12 @@ TEST(ParameterizedScopeResolutionElaboration,
       "  localparam int N4 = $bits(v);\n"
       "  localparam int N5 = g(C#(2)::B);\n"
       "  localparam real RX = UX;\n"
+      "  localparam real RF = UF * 2 + UX;\n"
+      "  localparam int IX = UX;\n"
+      "  localparam real RL = own(3);\n"
+      "  for (genvar UX = 3; UX < 4; UX++) begin : b\n"
+      "    localparam real RG = UX;\n"
+      "  end\n"
       "  localparam string RS = US;\n"
       "endmodule\n",
       f, "m");
@@ -910,12 +919,16 @@ TEST(ParameterizedScopeResolutionElaboration,
   EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
   for (const auto& [kName, kValue] :
        std::initializer_list<std::pair<std::string_view, int64_t>>{
-           {"N1", 2}, {"N2", 3}, {"N3", 5}, {"N4", 3}, {"N5", 6}}) {
+           {"N1", 2}, {"N2", 3}, {"N3", 5}, {"N4", 3}, {"N5", 6}, {"IX", 3}}) {
     EXPECT_EQ(ParamValue(design, kName), kValue) << kName;
   }
-  const RtlirParamDecl* real = FindParam(design, "m", "RX");
-  ASSERT_NE(real, nullptr);
-  EXPECT_DOUBLE_EQ(real->resolved_real, 2.5);
+  for (const auto& [kName, kValue] :
+       std::initializer_list<std::pair<std::string_view, double>>{
+           {"RX", 2.5}, {"RF", 11.5}, {"RL", 3.0}, {"RG", 3.0}}) {
+    const RtlirParamDecl* real = FindParam(design, "m", kName);
+    ASSERT_NE(real, nullptr) << kName;
+    EXPECT_DOUBLE_EQ(real->resolved_real, kValue) << kName;
+  }
   const RtlirParamDecl* chars = FindParam(design, "m", "RS");
   ASSERT_NE(chars, nullptr);
   EXPECT_EQ(chars->resolved_string, "ab");
