@@ -350,6 +350,56 @@ TEST(DeclaredBeforeUse, ImportedNameIsNoUseAboveTheLocalDeclaration) {
   EXPECT_TRUE(UsedBeforeDeclared(f, "w", 26));
 }
 
+constexpr std::string_view kOfferingPackage =
+    "package pk;\n"
+    "  int x;\n"
+    "  typedef enum { A, B, C } E;\n"
+    "endpackage\n";
+
+constexpr std::string_view kReadsAboveItsOwn =
+    "    if (1) begin : c\n"
+    "      int y, z;\n"
+    "      initial y = x;\n"
+    "      assign z = C;\n"
+    "      int x;\n"
+    "      int C;\n"
+    "    end\n";
+
+TEST(DeclaredBeforeUse, ANameAnEnclosingBlockImportsIsNoUse) {
+  for (std::string_view imports : {"import pk::*;", "import pk::x, pk::C;"}) {
+    for (std::string_view opening :
+         {"if (1) begin : b", "if (0) begin end else begin : b",
+          "for (genvar i = 0; i < 1; i++) begin : b"}) {
+      EXPECT_TRUE(ElabOk(
+          std::format("{}module t;\n  {}\n    {}\n{}  end\nendmodule\n",
+                      kOfferingPackage, opening, imports, kReadsAboveItsOwn)))
+          << opening << imports;
+    }
+    EXPECT_TRUE(
+        ElabOk(std::format("{}module t;\n  {}\n{}endmodule\n", kOfferingPackage,
+                           imports, kReadsAboveItsOwn)))
+        << imports;
+  }
+}
+
+TEST(DeclaredBeforeUse, ANameNoEnclosingScopeImportsAboveTheUseIsReported) {
+  ElabFixture below;
+  ElaborateSrc(std::format("{}module t;\n  if (1) begin : b\n{}"
+                           "    import pk::*;\n  end\nendmodule\n",
+                           kOfferingPackage, kReadsAboveItsOwn),
+               below);
+  EXPECT_TRUE(UsedBeforeDeclared(below, "x", 9));
+  EXPECT_TRUE(UsedBeforeDeclared(below, "C", 10));
+  ElabFixture beside;
+  ElaborateSrc(std::format("{}module t;\n"
+                           "  if (1) begin : a import pk::*; end\n"
+                           "{}endmodule\n",
+                           kOfferingPackage, kReadsAboveItsOwn),
+               beside);
+  EXPECT_TRUE(UsedBeforeDeclared(beside, "x", 9));
+  EXPECT_TRUE(UsedBeforeDeclared(beside, "C", 10));
+}
+
 TEST(DeclaredBeforeUse, PortDeclarationAboveTheUseDeclaresIt) {
   EXPECT_TRUE(
       ElabOk("module t(a);\n"

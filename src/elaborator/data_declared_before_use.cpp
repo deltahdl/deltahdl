@@ -262,6 +262,26 @@ void CollectSubroutineUses(const ModuleItem& subroutine,
   CollectBodyUses(subroutine.func_body_stmts, std::move(locals), out);
 }
 
+bool PackageMayProvide(const CompilationUnit& unit,
+                       std::string_view package_name, std::string_view name) {
+  if (package_name == "std") return StdPackageMemberNamed(name).has_value();
+  auto pkg = std::ranges::find_if(unit.packages, [&](const PackageDecl* p) {
+    return p->name == package_name;
+  });
+  if (pkg == unit.packages.end()) return true;
+  if (EnumConstantsOf((*pkg)->items).contains(name)) return true;
+  return std::ranges::any_of((*pkg)->items, [&](const ModuleItem* item) {
+    return item->name == name || item->kind == ModuleItemKind::kExportDecl;
+  });
+}
+
+bool Supplies(const CompilationUnit& unit, const ImportItem& import_decl,
+              std::string_view name) {
+  return import_decl.is_wildcard
+             ? PackageMayProvide(unit, import_decl.package_name, name)
+             : import_decl.item_name == name;
+}
+
 class UseBeforeDeclaration {
  public:
   UseBeforeDeclaration(const CompilationUnit& unit, const OuterScopes& outer,
@@ -271,7 +291,9 @@ class UseBeforeDeclaration {
   void Scope(const std::vector<ModuleItem*>& items) {
     scopes_.push_back(DataDeclarationsOf(items));
     constants_.push_back(EnumConstantsOf(items));
+    bodies_.push_back(&items);
     for (const ModuleItem* item : items) Item(*item);
+    bodies_.pop_back();
     constants_.pop_back();
     scopes_.pop_back();
   }
@@ -409,7 +431,8 @@ class UseBeforeDeclaration {
       if (!PrecedesInText(use.loc, it->second)) return;
       declared = true;
     }
-    if (!declared || NamesAConstantAbove(use) || outer_(use.name, use.loc))
+    if (!declared || NamesAConstantAbove(use) || ImportedAbove(use) ||
+        outer_(use.name, use.loc))
       return;
     diag_.ErrorOnce(
         use.loc, std::format("'{}' is used before its declaration", use.name),
@@ -423,11 +446,23 @@ class UseBeforeDeclaration {
     });
   }
 
+  bool ImportedAbove(const AssertionRead& use) const {
+    const auto kImports = [&](const ModuleItem* item) {
+      return item->kind == ModuleItemKind::kImportDecl &&
+             PrecedesInText(item->loc, use.loc) &&
+             Supplies(unit_, item->import_item, use.name);
+    };
+    return std::ranges::any_of(bodies_, [&](const auto* items) {
+      return std::ranges::any_of(*items, kImports);
+    });
+  }
+
   const CompilationUnit& unit_;
   const OuterScopes& outer_;
   DiagEngine& diag_;
   std::vector<Declarations> scopes_;
   std::vector<Declarations> constants_;
+  std::vector<const std::vector<ModuleItem*>*> bodies_;
   const ClassDecl* class_ = nullptr;
 };
 
@@ -446,28 +481,12 @@ static bool UnitNamesAbove(const CompilationUnit& unit, std::string_view name,
   });
 }
 
-static bool PackageMayProvide(const CompilationUnit& unit,
-                              std::string_view package_name,
-                              std::string_view name) {
-  if (package_name == "std") return StdPackageMemberNamed(name).has_value();
-  auto pkg = std::ranges::find_if(unit.packages, [&](const PackageDecl* p) {
-    return p->name == package_name;
-  });
-  if (pkg == unit.packages.end()) return true;
-  return std::ranges::any_of((*pkg)->items, [&](const ModuleItem* item) {
-    return item->name == name || item->kind == ModuleItemKind::kExportDecl;
-  });
-}
-
 static bool ImportReaches(const CompilationUnit& unit,
                           const std::vector<ModuleItem*>& items,
                           std::string_view name) {
   return std::ranges::any_of(items, [&](const ModuleItem* item) {
-    const ImportItem& import_decl = item->import_item;
-    if (item->kind != ModuleItemKind::kImportDecl) return false;
-    if (import_decl.is_wildcard)
-      return PackageMayProvide(unit, import_decl.package_name, name);
-    return import_decl.item_name == name;
+    return item->kind == ModuleItemKind::kImportDecl &&
+           Supplies(unit, item->import_item, name);
   });
 }
 
