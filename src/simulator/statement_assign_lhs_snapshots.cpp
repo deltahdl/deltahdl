@@ -1,3 +1,5 @@
+#include <utility>
+
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "simulator/eval_function_args_scoped.h"
@@ -60,13 +62,16 @@ static void CollectSelectIndices(const Expr* sel, IndexWalk& walk) {
   CollectLhsIndexSnapshotsInto(sel->base, walk);
 }
 
+static void CollectRangeBounds(const Expr* target, IndexWalk& walk) {
+  if (target->stream_range == nullptr) return;
+  CollectIndexSnapshot(target->stream_range->index, walk);
+  CollectIndexSnapshot(target->stream_range->index_end, walk);
+}
+
 static void CollectElementIndices(const Expr* expr, IndexWalk& walk) {
   for (const auto* elem : expr->elements) {
     if (!elem) continue;
-    if (elem->stream_range) {
-      CollectIndexSnapshot(elem->stream_range->index, walk);
-      CollectIndexSnapshot(elem->stream_range->index_end, walk);
-    }
+    if (!walk.unsettled_only) CollectRangeBounds(elem, walk);
     CollectLhsIndexSnapshotsInto(elem, walk);
   }
 }
@@ -118,5 +123,18 @@ LhsIndexPin::LhsIndexPin(const Expr* lhs, SimContext& ctx, Arena& arena)
 }
 
 LhsIndexPin::~LhsIndexPin() { ClearLhsIndexSnapshots(snaps_, *ctx_); }
+
+void StreamRangePins::Pin(const Expr* target) {
+  LhsIndexSnapshots bounds;
+  IndexWalk walk{*ctx_, *arena_, bounds, true};
+  CollectRangeBounds(target, walk);
+  InstallLhsIndexSnapshots(bounds, *ctx_);
+  pinned_.push_back(std::move(bounds));
+}
+
+StreamRangePins::~StreamRangePins() {
+  for (const LhsIndexSnapshots& bounds : pinned_)
+    ClearLhsIndexSnapshots(bounds, *ctx_);
+}
 
 }  // namespace delta

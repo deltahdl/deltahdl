@@ -80,6 +80,23 @@ class LhsIndexPin {
   LhsIndexSnapshots snaps_;
 };
 
+class StreamRangePins {
+ public:
+  StreamRangePins(SimContext& ctx, Arena& arena) : ctx_(&ctx), arena_(&arena) {}
+  ~StreamRangePins();
+  StreamRangePins(const StreamRangePins&) = delete;
+  StreamRangePins& operator=(const StreamRangePins&) = delete;
+  StreamRangePins(StreamRangePins&&) = delete;
+  StreamRangePins& operator=(StreamRangePins&&) = delete;
+
+  void Pin(const Expr* target);
+
+ private:
+  SimContext* ctx_;
+  Arena* arena_;
+  std::vector<LhsIndexSnapshots> pinned_;
+};
+
 void CreateDeclAggregate(const Stmt* stmt, uint32_t elem_width, SimContext& ctx,
                          Arena& arena);
 void AssignDeclAggregateInit(const Stmt* stmt, SimContext& ctx, Arena& arena);

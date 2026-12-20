@@ -22,6 +22,7 @@
 #include "simulator/eval_class_element_queue.h"
 #include "simulator/eval_function_args_internal.h"
 #include "simulator/eval_member_path.h"
+#include "simulator/eval_string.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -509,7 +510,7 @@ bool UnpackTargets::AddElement(const StructTypeInfo* layout,
     plan_.skips_a_value = true;
     return true;
   }
-  if (kHeld.is_string) {
+  if (kHeld.is_string || NamesAString(target_, env_.ctx)) {
     AddText(kSlot);
     return true;
   }

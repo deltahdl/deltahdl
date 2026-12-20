@@ -678,6 +678,10 @@ bool NamesStringProperty(const Expr* e, SimContext& ctx) {
   return ResolveStringPropertyTarget(e, ctx, target);
 }
 
+bool NamesAString(const Expr* e, SimContext& ctx) {
+  return SelectsStringElement(e, ctx) || NamesStringProperty(e, ctx);
+}
+
 bool TryWriteStringPropertyChar(const Expr* lhs, const Logic4Vec& rhs_val,
                                 SimContext& ctx, Arena& arena) {
   if (lhs->kind != ExprKind::kSelect || lhs->base == nullptr ||

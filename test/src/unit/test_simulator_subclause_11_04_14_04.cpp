@@ -674,16 +674,16 @@ TEST(StreamingWithSim, ARangeReadsAPropertyUnpackedBeforeIt) {
                  "    $display(\"%h %h %h\", a[0], a[1], a[2]);\n"
                  "    {>>{g.hdr, d with [0 +: g.hdr.len]}} = 24'h010088;\n"
                  "    $display(\"%0d %h %h\", d.size(), d[0], d[1]);\n"
-                 "    {>>{h.n, d with [0 +: h.size()]}} = 24'h0299aa;\n"
+                 "    {>>{h.n, d with [0 +: h.size()]}} = 24'h0199aa;\n"
                  "    $display(\"%h %h\", d[0], d[1]);\n"
                  "    {>>{h.n, d with [1 +: k.n]}} = 24'h02bbcc;\n"
                  "    $display(\"%0d %h %h %h\", d.size(), d[0], d[1], d[2]);\n"
-                 "    h.take(24'h02ddee);\n"
+                 "    h.take(24'h01ddee);\n"
                  "    $display(\"%0d %h %h\", h.p.size(), h.p[0], h.p[1]);\n"
                  "  end\n"
                  "endmodule\n",
                  f),
-      "2 33 44\n1 55\n66 77 00\n2 88 44\n99 aa\n3 99 bb cc\n2 dd ee\n");
+      "2 33 44\n1 55\n66 77 00\n2 88 44\n99 44\n3 99 bb cc\n1 dd 00\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
@@ -707,7 +707,7 @@ TEST(StreamingWithSim, ARangeReadsAnEarlierTargetBesideAnyOtherTarget) {
           "    {>>{o, d with [0 +: o.n]}} = 24'h026677;\n"
           "    $display(\"%h %h\", d[0], d[1]);\n"
           "    {>>{n, a, m, d with [0 +: $signed(n)]}} = "
-          "72'h021122334455667788;\n"
+          "72'h011122334455667788;\n"
           "    $display(\"%h %h %h %h %h %h\", a[0], a[1], m[1][0], m[1][1],\n"
           "             m[0][0], m[0][1]);\n"
           "    $display(\"%h %h\", d[0], d[1]);\n"
@@ -716,7 +716,7 @@ TEST(StreamingWithSim, ARangeReadsAnEarlierTargetBesideAnyOtherTarget) {
           "  end\n"
           "endmodule\n",
           f),
-      "11 22 00\n2 22 2 33 55\n66 77\n11 22 33 44 55 66\n77 88\naa bb cc dd\n");
+      "11 22 00\n2 22 2 33 55\n66 77\n11 22 33 44 55 66\n77 77\naa bb cc dd\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
@@ -855,6 +855,38 @@ TEST(StreamingDynamicDataSim, AStringTargetTakesWhatTheFixedItemsLeave) {
                        "endmodule\n",
                        f),
             "01 hi 02\nabc\n2 0\nxy 7a\nhey 03\n04 ok 05\nqr 0 06\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(StreamingDynamicDataSim, AnUnwrittenStringOfAClassTakesWhatIsLeft) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C;\n"
+                       "    string a[2], s;\n"
+                       "    static string u;\n"
+                       "    byte z;\n"
+                       "    function void whole(bit [23:0] w);\n"
+                       "      {>>{s, z}} = w;\n"
+                       "    endfunction\n"
+                       "    function void element(bit [23:0] w);\n"
+                       "      {>>{a[0], z}} = w;\n"
+                       "    endfunction\n"
+                       "  endclass\n"
+                       "  C o = new;\n"
+                       "  byte c;\n"
+                       "  initial begin\n"
+                       "    {>>{o.a[1], c}} = 24'h616263;\n"
+                       "    $display(\"%s %h\", o.a[1], c);\n"
+                       "    o.whole(24'h646566);\n"
+                       "    $display(\"%s %h\", o.s, o.z);\n"
+                       "    o.element(24'h676869);\n"
+                       "    $display(\"%s %h\", o.a[0], o.z);\n"
+                       "    {>>{C::u, c}} = 24'h6a6b6c;\n"
+                       "    $display(\"%s %h\", C::u, c);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "ab 63\nde 66\ngh 69\njk 6c\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 

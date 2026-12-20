@@ -399,6 +399,21 @@ static void ReportShortStream(const Expr* lhs, SimContext& ctx) {
                       Subclause("11.4.14.3"));
 }
 
+static void ReportPassedOver(const Expr* lhs, const UnpackPlan& plan,
+                             SimContext& ctx) {
+  if (plan.holds_cycle) {
+    ctx.GetDiag().Error(lhs->range.start,
+                        "the object unpacked into holds a handle to itself",
+                        Subclause("11.4.14.1"));
+  }
+  if (plan.skips_a_value) {
+    ctx.GetDiag().Error(lhs->range.start,
+                        "a target of no bit-stream type is not unpacked into",
+                        Subclause("11.4.14.1"));
+  }
+  if (plan.leaves_an_array) ReportRangeOutsideArray(lhs, ctx);
+}
+
 static GreedyRoom RoomAtOnce(const UnpackPlan& plan, uint32_t stream_width,
                              StreamEnv env) {
   const bool kGreedy = std::any_of(
@@ -426,7 +441,7 @@ static void StoreElementsAtOnce(const Expr* lhs, const Logic4Vec& stream,
 
 static void UnpackAtOnce(const Expr* lhs, const Logic4Vec& rhs_val,
                          const UnpackPlan& plan, StreamEnv env) {
-  if (plan.leaves_an_array) ReportRangeOutsideArray(lhs, env.ctx);
+  ReportPassedOver(lhs, plan, env.ctx);
   GreedyRoom room = RoomAtOnce(plan, rhs_val.width, env);
   std::vector<StreamElemInfo> elems;
   for (const UnpackStep& step : plan.steps)
@@ -475,7 +490,7 @@ static void UnpackOneInTurn(const Expr* lhs, size_t current,
                             StreamCursor& cursor, StreamEnv env) {
   UnpackPlan plan;
   PlanUnpackInto(lhs->elements[current], env.ctx, env.arena, plan);
-  if (plan.leaves_an_array) ReportRangeOutsideArray(lhs, env.ctx);
+  ReportPassedOver(lhs, plan, env.ctx);
   for (size_t i = 0; i < plan.steps.size(); ++i) {
     const UnpackStep& step = plan.steps[i];
     if (!cursor.room.taken && IsGreedyTarget(step.target, env.ctx)) {
@@ -494,10 +509,11 @@ static void UnpackOneInTurn(const Expr* lhs, size_t current,
 }
 
 static void UnpackInTurn(const Expr* lhs, const Logic4Vec& rhs_val,
-                         StreamEnv env) {
+                         StreamRangePins& pins, StreamEnv env) {
   StreamCursor cursor{
       .stream = StreamInTargetOrder(lhs, rhs_val, env), .taken = 0, .room = {}};
   for (size_t i = 0; i < lhs->elements.size(); ++i) {
+    pins.Pin(lhs->elements[i]);
     env.ctx.PushScope();
     UnpackOneInTurn(lhs, i, cursor, env);
     env.ctx.PopScope();
@@ -523,35 +539,26 @@ static bool MayReadTarget(const Expr* e,
          std::any_of(e->elements.begin(), e->elements.end(), reads);
 }
 
-static bool PlanWholeUnpack(const Expr* lhs, StreamEnv env, UnpackPlan& plan) {
-  bool reads_earlier = false;
+static bool PlanWholeUnpack(const Expr* lhs, StreamEnv env,
+                            StreamRangePins& pins, UnpackPlan& plan) {
   for (const Expr* target : lhs->elements) {
-    reads_earlier =
-        reads_earlier || MayReadTarget(target->stream_range, plan.written);
+    if (MayReadTarget(target->stream_range, plan.written)) return false;
+    pins.Pin(target);
     PlanUnpackInto(target, env.ctx, env.arena, plan);
   }
-  return reads_earlier;
+  return true;
 }
 
 void UnpackStreamingConcatLhs(const Expr* lhs, const Logic4Vec& rhs_val,
                               SimContext& ctx, Arena& arena) {
   const StreamEnv kEnv{.ctx = ctx, .arena = arena};
+  StreamRangePins pins(ctx, arena);
   ctx.PushScope();
   UnpackPlan plan;
-  const bool kInTurn = PlanWholeUnpack(lhs, kEnv, plan);
-  if (plan.holds_cycle) {
-    ctx.GetDiag().Error(lhs->range.start,
-                        "the object unpacked into holds a handle to itself",
-                        Subclause("11.4.14.1"));
-  }
-  if (plan.skips_a_value) {
-    ctx.GetDiag().Error(lhs->range.start,
-                        "a target of no bit-stream type is not unpacked into",
-                        Subclause("11.4.14.1"));
-  }
-  if (!kInTurn) UnpackAtOnce(lhs, rhs_val, plan, kEnv);
+  const bool kAtOnce = PlanWholeUnpack(lhs, kEnv, pins, plan);
+  if (kAtOnce) UnpackAtOnce(lhs, rhs_val, plan, kEnv);
   ctx.PopScope();
-  if (kInTurn) UnpackInTurn(lhs, rhs_val, kEnv);
+  if (!kAtOnce) UnpackInTurn(lhs, rhs_val, pins, kEnv);
 }
 
 static Logic4Vec ExtractWidenedSlice(const Logic4Vec& src, uint32_t start,

@@ -25,6 +25,8 @@ void StringWriteByte(Variable* var, uint32_t idx, uint8_t byte_val,
 
 bool NamesStringProperty(const Expr* e, SimContext& ctx);
 
+bool NamesAString(const Expr* e, SimContext& ctx);
+
 bool TryEvalStringMethodWithoutParens(const Expr* access, SimContext& ctx,
                                       Arena& arena, Logic4Vec& out);
 
