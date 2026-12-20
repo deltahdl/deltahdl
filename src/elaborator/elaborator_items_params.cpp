@@ -439,6 +439,7 @@ void Elaborator::ElaborateParamDecl(ModuleItem* item, RtlirModule* mod) {
   pd.name = item->name;
   pd.loc = item->loc;
   pd.gen_block_prefix = InternedGenPrefix();
+  pd.scopes = gen_prefix_scopes_;
   pd.is_type_param = kIsType;
 
   pd.is_localparam = item->is_localparam || mod->has_param_port_list;

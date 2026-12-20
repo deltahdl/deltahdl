@@ -235,6 +235,7 @@ struct RtlirParamDecl {
   std::string_view name;
   SourceLoc loc;
   std::string_view gen_block_prefix;
+  GenBlockPrefixes scopes;
   Expr* default_value = nullptr;
   const std::vector<Expr*>* unpacked_dims = nullptr;
   std::vector<RtlirUnpackedDim> unpacked_bounds;

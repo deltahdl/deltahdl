@@ -648,7 +648,7 @@ void Elaborator::ReportSpecializationErrors(const DataType& written,
                                     {typedefs_, unit_, class_names_}, diag_);
   if (written.type_params.empty()) return;
   const TypeShapeTables kTables{typedefs_, td_array_dims_, class_names_};
-  ReportSpecializationValueTypes(written, {*mod, gen_prefix_},
+  ReportSpecializationValueTypes(written, {*mod, gen_prefix_scopes_},
                                  {kTables, BuildParamScope(mod), unit_}, diag_);
 }
 

@@ -356,7 +356,7 @@ struct DefparamOverride {
   SourceLoc loc;
   const RtlirModule* writer;
   bool whole;
-  std::string_view prefix;
+  const GenBlockPrefixes& scopes;
 };
 
 static bool DefparamOverrideAllowed(DiagEngine& diag,
@@ -514,7 +514,7 @@ static bool ApplyDefparamValue(DiagEngine& diag, RtlirParamDecl& param,
     return false;
   }
   ReportOverrideNotAssignable(
-      param, target, {ovr.val_expr, ovr.writer, ovr.scope, ovr.prefix}, diag);
+      param, target, {ovr.val_expr, ovr.writer, ovr.scope, ovr.scopes}, diag);
   return SetDefparamValue(diag, param, ovr, rec);
 }
 
@@ -547,7 +547,7 @@ void Elaborator::ApplyDefparamSite(RtlirModule* mod, const DefparamSite& site,
         param,       kValExpr,
         scope,       site.item->loc,
         mod,         TakesValueWhole(*param, kValExpr, target_types),
-        site.prefix,
+        site.scopes,
     };
     DefparamAppliedRecord rec{applied_defparams_, key};
     const TypeShapeTables kTargetTables{target_types, kTarget.dims,

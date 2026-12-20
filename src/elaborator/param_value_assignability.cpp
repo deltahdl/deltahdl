@@ -18,9 +18,11 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_classes_internal.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/nearest_place.h"
 #include "elaborator/param_value_shape.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_enum_member.h"
+#include "elaborator/rtlir_scopes.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
@@ -121,21 +123,26 @@ std::optional<ParamValueShape> PackageParamShape(std::string_view package,
   return OwnParamShape({pkg->items, pkg}, name, scope);
 }
 
-bool ImportsName(const ModuleItem& item, std::string_view name) {
-  return item.kind == ModuleItemKind::kImportDecl &&
-         (item.import_item.is_wildcard || item.import_item.item_name == name);
-}
-
-std::optional<ParamValueShape> ImportedParamShape(
-    std::span<ModuleItem* const> items, std::string_view name,
-    const ParamValueScope& scope) {
+std::optional<ParamValueShape> ShapeImportedAs(
+    std::string_view item_name, std::span<ModuleItem* const> items,
+    std::string_view name, const ParamValueScope& scope) {
   for (const ModuleItem* item : items) {
-    if (!ImportsName(*item, name)) continue;
+    if (item->kind != ModuleItemKind::kImportDecl ||
+        item->import_item.item_name != item_name)
+      continue;
     if (auto shape = PackageParamShape(item->import_item.package_name, name,
                                        Crossed(scope)))
       return shape;
   }
   return std::nullopt;
+}
+
+std::optional<ParamValueShape> ImportedParamShape(
+    std::span<ModuleItem* const> items, std::string_view name,
+    const ParamValueScope& scope) {
+  constexpr std::string_view kWildcard;
+  auto shape = ShapeImportedAs(name, items, name, scope);
+  return shape ? shape : ShapeImportedAs(kWildcard, items, name, scope);
 }
 
 std::optional<ParamValueShape> UnitParamShape(std::string_view name,
@@ -165,37 +172,6 @@ struct ModuleLookup {
   std::size_t count;
 };
 
-std::optional<std::size_t> VisibleParam(const ModuleLookup& where,
-                                        std::string_view name) {
-  const std::vector<RtlirParamDecl>& params = where.site.module.params;
-  std::optional<std::size_t> found;
-  for (std::size_t i = 0; i < where.count; ++i) {
-    if (params[i].name == name &&
-        where.site.prefix.starts_with(params[i].gen_block_prefix))
-      found = i;
-  }
-  return found;
-}
-
-const RtlirEnumMember* VisibleEnumConstant(const ParamModuleSite& site,
-                                           std::string_view name) {
-  const RtlirEnumMember* found = nullptr;
-  for (const RtlirEnumMember& constant : site.module.enum_constants) {
-    if (constant.name == name &&
-        site.prefix.starts_with(constant.gen_block_prefix))
-      found = &constant;
-  }
-  return found;
-}
-
-bool DeclaredDeeper(const RtlirEnumMember* constant,
-                    std::optional<std::size_t> param,
-                    const ParamModuleSite& site) {
-  return constant != nullptr &&
-         (!param || constant->gen_block_prefix.size() >
-                        site.module.params[*param].gen_block_prefix.size());
-}
-
 const std::vector<ModuleItem*>& ModuleItemsOf(const RtlirModule& module) {
   static const std::vector<ModuleItem*> kNoItems;
   return module.decl != nullptr ? module.decl->items : kNoItems;
@@ -212,10 +188,8 @@ ParamValueShape ModuleParamShape(const ModuleLookup& where, std::size_t index,
   where.untyped_names.push_back(pd.name);
   const ParamValueScope kDeclared{
       scope.tables, scope.constants, scope.unit,
-      ModuleScopeShapes({{where.site.module, pd.gen_block_prefix},
-                         where.untyped_names,
-                         index},
-                        scope)};
+      ModuleScopeShapes(
+          {{where.site.module, pd.scopes}, where.untyped_names, index}, scope)};
   return ValueOrTargetShape(target, pd.default_value, kDeclared);
 }
 
@@ -223,13 +197,24 @@ ParamShapeLookup ModuleScopeShapes(const ModuleLookup& where,
                                    const ParamValueScope& scope) {
   return [where,
           &scope](std::string_view name) -> std::optional<ParamValueShape> {
-    const std::optional<std::size_t> kParam = VisibleParam(where, name);
-    const RtlirEnumMember* constant = VisibleEnumConstant(where.site, name);
-    if (DeclaredDeeper(constant, kParam, where.site))
+    const RtlirModule& module = where.site.module;
+    const std::span kParams = std::span(module.params).first(where.count);
+    NearestPlace place(name, where.site.scopes);
+    const RtlirLoopIndex* index = place.TakeLoopIndex(module.loop_indices);
+    const RtlirParamDecl* param = place.TakeNearest(kParams);
+    const RtlirEnumMember* constant = place.TakeNearest(module.enum_constants);
+    const RtlirImportedName* imported =
+        place.TakeNearest(module.block_imported_names);
+    if (imported != nullptr)
+      return PackageParamShape(imported->package, name, Crossed(scope));
+    if (constant != nullptr)
       return ShapeOfIdentity(Kind::kEnum, *constant->enumeration);
-    if (kParam) return ModuleParamShape(where, *kParam, scope);
-    if (auto shape =
-            ImportedParamShape(ModuleItemsOf(where.site.module), name, scope))
+    if (param != nullptr)
+      return ModuleParamShape(
+          where, static_cast<std::size_t>(param - kParams.data()), scope);
+    if (index != nullptr)
+      return ParamTargetShape(TypeNameToDataType("integer"), {}, scope);
+    if (auto shape = ImportedParamShape(ModuleItemsOf(module), name, scope))
       return shape;
     return UnitParamShape(name, scope);
   };
@@ -422,9 +407,12 @@ void ReportStmtParams(const Stmt* s, const ProcedureScope& where,
   if (s->kind == StmtKind::kVarDecl) ReportStmtDecl(*s, where, block, diag);
   if (s->kind == StmtKind::kBlockItemDecl)
     DeclareBlockItem(s->decl_item, where.outer.constants, block);
-  BlockParams inner = block;
-  ForEachChildStmt(s, [&where, &inner, &diag](const Stmt* sub) {
-    ReportStmtParams(sub, where, inner, diag);
+  const ParamValueScope kAround{where.outer.tables, where.outer.constants,
+                                where.outer.unit, BlockShapes(where, block)};
+  const ProcedureScope kInside{kAround, where.package};
+  BlockParams inner;
+  ForEachChildStmt(s, [&kInside, &inner, &diag](const Stmt* sub) {
+    ReportStmtParams(sub, kInside, inner, diag);
   });
 }
 
@@ -519,7 +507,7 @@ void ReportOverrideNotAssignable(const RtlirParamDecl& pd,
   const ParamValueScope kValues{
       target.tables, writer.constants, target.unit,
       ModuleScopeShapes(
-          {{module, writer.prefix}, untyped_names, module.params.size()},
+          {{module, writer.scopes}, untyped_names, module.params.size()},
           kWriter)};
   ReportIfNotAssignable({pd.name, ParamDeclTargetShape(pd, target)},
                         writer.value, kValues, diag);
@@ -533,8 +521,7 @@ void RecordParamDefaultMismatches(RtlirModule& mod, std::size_t first,
     std::vector<std::string_view> untyped_names;
     const ParamValueScope kInner{
         scope.tables, scope.constants, scope.unit,
-        ModuleScopeShapes({{mod, pd.gen_block_prefix}, untyped_names, i},
-                          scope)};
+        ModuleScopeShapes({{mod, pd.scopes}, untyped_names, i}, scope)};
     if (ValueAssignable(ParamDeclTargetShape(pd, scope), pd.default_value,
                         kInner))
       continue;

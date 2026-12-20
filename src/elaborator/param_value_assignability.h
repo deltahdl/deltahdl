@@ -13,6 +13,7 @@
 #include "common/source_loc.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/net_data_type.h"
+#include "elaborator/rtlir_scopes.h"
 #include "parser/ast_type.h"
 
 namespace delta {
@@ -63,7 +64,7 @@ struct ParamValueWriter {
   const Expr* value;
   const RtlirModule* module;
   const ScopeMap& constants;
-  std::string_view prefix;
+  const GenBlockPrefixes& scopes;
 };
 
 void ReportOverrideNotAssignable(const RtlirParamDecl& pd,
@@ -78,7 +79,7 @@ struct ParamDefaultMismatch {
 
 struct ParamModuleSite {
   const RtlirModule& module;
-  std::string_view prefix;
+  const GenBlockPrefixes& scopes;
 };
 
 void RecordParamDefaultMismatches(RtlirModule& mod, std::size_t first,

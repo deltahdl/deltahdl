@@ -28,7 +28,6 @@
 #include "elaborator/net_data_type.h"
 #include "elaborator/param_value_assignability.h"
 #include "elaborator/rtlir.h"
-#include "elaborator/rtlir_scopes.h"
 #include "elaborator/simple_bit_vector.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/type_parameter_values.h"
@@ -376,10 +375,9 @@ void ReportInstanceOverrideType(const RtlirParamDecl& pd,
                                 DiagEngine& diag) {
   const auto* ovr = FindParamOverride(assigns.params, pd.name);
   if (ovr == nullptr) return;
-  ReportOverrideNotAssignable(pd, target,
-                              {ovr->value_expr, assigns.module, assigns.scope,
-                               InnermostScope(assigns.blocks)},
-                              diag);
+  ReportOverrideNotAssignable(
+      pd, target,
+      {ovr->value_expr, assigns.module, assigns.scope, assigns.blocks}, diag);
 }
 
 void CheckDollarOverride(const InstanceParamAssignments& assigns,

@@ -592,7 +592,7 @@ void Elaborator::ReportProcedureParamTypes(const ModuleItem* item,
                                            const RtlirModule* mod,
                                            const ScopeMap& scope) {
   const TypeShapeTables kTables{typedefs_, td_array_dims_, class_names_};
-  ReportProcedureParamValueTypes(*item, {*mod, gen_prefix_},
+  ReportProcedureParamValueTypes(*item, {*mod, gen_prefix_scopes_},
                                  {kTables, scope, unit_}, diag_);
 }
 
