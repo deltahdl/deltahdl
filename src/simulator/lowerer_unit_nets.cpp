@@ -16,11 +16,14 @@
 
 namespace delta {
 
-static DataType UnitNetType(const ModuleItem& item, const CompilationUnit& unit,
-                            std::string_view scope, const SimContext& ctx,
-                            Arena& arena) {
-  DataType type = InUnitScope(
-      WithPackageOwnType(&item, scope, ctx, arena)->data_type, unit);
+static DataType UnitNetType(const DataType& written,
+                            const CompilationUnit& unit, std::string_view scope,
+                            const CompilationUnit& every_unit) {
+  DataType type = InUnitScope(written, unit);
+  if (type.kind == DataTypeKind::kNamed && type.scope_name.empty()) {
+    type.scope_name = ImportedTypeSource(unit.cu_items, unit.cu_items.size(),
+                                         type.type_name, every_unit);
+  }
   if (type.scope_name == "$unit") type.scope_name = scope;
   return type;
 }
@@ -55,7 +58,9 @@ void CreateUnitNets(const RtlirDesign* design, SimContext& ctx, Arena& arena) {
           if (item->kind != ModuleItemKind::kNetDecl) continue;
           std::string_view key = *arena.Create<std::string>(
               std::string(scope) + "." + std::string(item->name));
-          const DataType kType = UnitNetType(*item, unit, scope, ctx, arena);
+          const DataType kType = UnitNetType(
+              WithPackageOwnType(item, scope, ctx, arena)->data_type, unit,
+              scope, *design->compilation_unit);
           CreateDeclaredNet(key, UnitNetRecord(*item, kType, *design, ctx),
                             design->cu_timescale, ctx, arena);
         }

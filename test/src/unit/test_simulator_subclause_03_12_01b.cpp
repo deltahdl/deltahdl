@@ -97,28 +97,33 @@ TEST(SeparateUnitsSim, APathNeverReachesTheInstancesUnitsSubroutine) {
 }
 
 TEST(SeparateUnitsSim, EachUnitsNetTakesItsOwnUnitsEnumeration) {
-  EXPECT_EQ(RunTopAndChild({"package p;\n"
-                            "  typedef enum logic [3:0] {X = 2, Y = 9} pt;\n"
-                            "endpackage\n"
-                            "typedef enum logic [2:0] {A = 1, B = 6} t;\n"
-                            "wire t w;\n"
-                            "module top;\n"
-                            "  int a;\n"
-                            "  child c();\n"
-                            "  assign w = A;\n"
-                            "  initial #1 a = w * 100 + w.next();\n"
-                            "endmodule\n",
-                            "import p::pt;\n"
-                            "typedef enum logic [4:0] {A = 3, B, C = 20} t;\n"
-                            "wire t w;\n"
-                            "wire pt v;\n"
-                            "module child;\n"
-                            "  int b;\n"
-                            "  assign w = C;\n"
-                            "  assign v = p::X;\n"
-                            "  initial #1 b = w * 100 + w.prev() + v.next();\n"
-                            "endmodule\n"}),
-            (std::vector<uint64_t>{106, 2013}));
+  for (const char* import : {"import p::pt;\n", "import p::*;\n"}) {
+    EXPECT_EQ(
+        RunTopAndChild(
+            {"package p;\n"
+             "  typedef enum logic [3:0] {X = 2, Y = 9} pt;\n"
+             "endpackage\n"
+             "typedef enum logic [2:0] {A = 1, B = 6} t;\n"
+             "wire t w;\n"
+             "module top;\n"
+             "  int a;\n"
+             "  child c();\n"
+             "  assign w = A;\n"
+             "  initial #1 a = w * 100 + w.next();\n"
+             "endmodule\n",
+             import +
+                 std::string("typedef enum logic [4:0] {A = 3, B, C = 20} t;\n"
+                             "wire t w;\n"
+                             "wire pt v;\n"
+                             "module child;\n"
+                             "  int b;\n"
+                             "  assign w = C;\n"
+                             "  assign v = p::X;\n"
+                             "  initial #1 b = w * 100 + w.prev() + v.next();\n"
+                             "endmodule\n")}),
+        (std::vector<uint64_t>{106, 2013}))
+        << import;
+  }
 }
 
 TEST(SeparateUnitsSim, EachUnitsNetIsItsOwn) {
