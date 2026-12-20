@@ -1,13 +1,32 @@
 #pragma once
 
+#include <cstdint>
+
 #include "common/types.h"
 
 namespace delta {
 
+struct DataType;
+enum class DataTypeKind : uint8_t;
 struct Expr;
 struct AssocArrayObject;
+struct StructTypeInfo;
 class SimContext;
 class Arena;
+
+bool IsPackedLayout(const StructTypeInfo& layout);
+
+DataTypeKind AssocElementKindOf(const DataType& type, const SimContext& ctx);
+
+DataTypeKind AssocConstantKindOf(const DataType& type, const SimContext& ctx);
+
+void RecordAssocElementType(AssocArrayObject* aa, DataTypeKind kind,
+                            const StructTypeInfo* layout);
+
+void ShareAssocElementType(AssocArrayObject* to, const AssocArrayObject& from);
+
+Logic4Vec AssocStoredValue(const AssocArrayObject& aa, const Logic4Vec& value,
+                           Arena& arena);
 
 Logic4Vec AssocAllocValue(const AssocArrayObject* aa, Arena& arena);
 

@@ -19,6 +19,7 @@
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
 #include "parser/ast_type.h"
+#include "simulator/assoc_element.h"
 #include "simulator/block_enums.h"
 #include "simulator/class_object.h"
 #include "simulator/class_specialization.h"
@@ -139,7 +140,7 @@ static void BindAssocArg(const AssocArrayObject* src, const FunctionArg& formal,
   dst->default_value = OwnRhsWords(src->default_value, arena);
   dst->index_width = src->index_width;
   dst->is_wildcard = src->is_wildcard;
-  dst->is_4state = src->is_4state;
+  ShareAssocElementType(dst, *src);
   dst->is_signed = DeclaredTypeIsSigned(formal.data_type, ctx);
   ShapePackedElements(&formal.data_type, dst, ctx, arena);
   dst->index_class = src->index_class;

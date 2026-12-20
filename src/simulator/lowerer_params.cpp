@@ -15,6 +15,7 @@
 #include "elaborator/rtlir.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
+#include "simulator/assoc_element.h"
 #include "simulator/deferred_caller.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_string.h"
@@ -183,6 +184,8 @@ static AssocArrayObject* CreateParamAssoc(const RtlirParamDecl& p,
       ctx.CreateAssocArray(full, shape.width, IsStringIndexDim(dim, ctx),
                            AssocIndexSpec(dim, is_4state, ctx));
   aa->is_signed = shape.is_signed;
+  RecordAssocElementType(aa, AssocConstantKindOf(value_type, ctx),
+                         ctx.GetVariableStructType(full));
   ShapePackedElements(&value_type, aa, ctx, arena);
   return aa;
 }

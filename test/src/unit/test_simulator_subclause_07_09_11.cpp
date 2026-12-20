@@ -705,4 +705,220 @@ TEST(AssocLiteral, ALiteralReplacesTheEntriesOfAClassProperty) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(AssocLiteral, AValueTakesTheWidthAndStatesOfTheElement) {
+  ExpectPrintedInEveryNetBodyPlace(
+      "",
+      "  bit [99:0] aa [int] = '{3: 0, 4: 8'hFF, default: 1};\n"
+      "  bit [99:0] sa [string] = '{\"k\": 4'h5};\n"
+      "  int ia [int] = '{1: 4'shF, 2: '1, 3: 12'sh800};\n"
+      "  logic [3:0] na [int] = '{1: 8'hAB, default: 8'hCD};\n"
+      "  int ca [int] = '{1: 8'hFF + 8'h01};\n"
+      "  bit [1:0] ba [int] = '{1: 2'b1x};\n"
+      "  initial begin\n"
+      "    aa[3][80:20] = 5; aa[9][99:96] = 4'hA; sa[\"k\"][70:68] = 3'b111;\n"
+      "    $display(\"%0d %0d %h %h\", aa[3][80:20], aa[4], aa[9],\n"
+      "        sa[\"k\"]);\n"
+      "    $display(\"%0d %0d %0d %h %h %0d %b\", ia[1], ia[2], ia[3], na[1],\n"
+      "        na[7], ca[1], ba[1]);\n"
+      "  end\n",
+      "5 255 a000000000000000000000001 0000000700000000000000005\n"
+      "-1 -1 -2048 b d 256 10\n");
+}
+
+TEST(AssocLiteral, AValueIsConvertedBetweenRealAndIntegralForTheElement) {
+  ExpectPrintedInEveryNetBodyPlace(
+      "  typedef real real_t;\n",
+      "  int i [int] = '{1: 2.5, 2: -1.5, default: 35.7};\n"
+      "  real r [int] = '{1: 3, 2: 7 / 2, default: 4'shF};\n"
+      "  real_t n [int] = '{1: 4};\n"
+      "  shortreal s [string] = '{\"a\": 0.5, \"b\": 2};\n"
+      "  initial $display(\"%0d %0d %0d %.1f %.1f %.1f %.1f %.1f %.1f\",\n"
+      "      i[1], i[2], i[9], r[1], r[2], r[9], n[1], s[\"a\"], s[\"b\"]);\n",
+      "3 -2 36 3.0 3.0 -1.0 4.0 0.5 2.0\n");
+}
+
+TEST(AssocLiteral, AStringOrAHandleIsHeldWhole) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class C; int v; function new(int a); v = a; endfunction\n"
+          "endclass\n"
+          "module t;\n"
+          "  string st [int] = '{1: \"a long string\", default: \"none\"};\n"
+          "  C first = new(7);\n"
+          "  C h [int];\n"
+          "  initial begin\n"
+          "    h = '{1: first, default: null};\n"
+          "    $display(\"%s %s %0d %0d\", st[1], st[2], h[1].v,\n"
+          "        h[5] == null);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "a long string none 7 1\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(AssocLiteral, AStructuresMembersAreGivenByAPatternAValueOrTheDefault) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "module t;\n"
+                "  typedef struct {logic [7:0] a; int b;} u_t;\n"
+                "  typedef struct packed {logic [3:0] a; logic [7:0] b;} p_t;\n"
+                "  typedef union soft {bit [7:0] a; bit [3:0] b;} s_t;\n"
+                "  u_t v = '{8'h12, 3};\n"
+                "  u_t r;\n"
+                "  p_t q;\n"
+                "  u_t ua [int], ud [int], uv [int];\n"
+                "  p_t pa [int] = '{1: '{a: 4'h9, b: 8'h21}, 2: 16'hFAB1,\n"
+                "                   default: 1};\n"
+                "  s_t sa [int] = '{1: 12'hABC};\n"
+                "  initial begin\n"
+                "    ua = '{1: '{a: 8'hA5, b: 300}, 2: v, default: 6};\n"
+                "    ud = '{default: u_t'{a: 8'h21, b: 22}};\n"
+                "    uv = '{default: v};\n"
+                "    $write(\"%h %0d %h %0d\", ua[1].a, ua[1].b, ua[2].a,\n"
+                "        ua[2].b);\n"
+                "    r = ua[9]; $write(\" %h %0d\", r.a, r.b);\n"
+                "    r = ud[9]; $write(\" %h %0d\", r.a, r.b);\n"
+                "    r = uv[9]; $display(\" %h %0d\", r.a, r.b);\n"
+                "    q = pa[9];\n"
+                "    $display(\"%h %h %h %h %h\", pa[1], pa[2], q.a, q.b,\n"
+                "        sa[1]);\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "a5 300 12 3 06 6 21 22 12 3\n921 ab1 1 01 bc\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+constexpr std::string_view kNarrowedLiteral =
+    "'{1: 8'hAB, 2: 2.5, default: 8'hCD}";
+
+constexpr std::string_view kNarrowedLiteralPlaces[] = {
+    "package pk; logic [3:0] a [int] = @; endpackage\n"
+    "module t; initial $display(\"%h %h %h\", pk::a[1], pk::a[2], pk::a[7]);\n"
+    "endmodule\n",
+    "package pk; typedef logic [3:0] n_t; n_t a [int] = @; endpackage\n"
+    "module t; import pk::*;\n"
+    "  initial $display(\"%h %h %h\", a[1], a[2], a[7]);\nendmodule\n",
+    "logic [3:0] a [int] = @;\n"
+    "module t; initial $display(\"%h %h %h\", a[1], a[2], a[7]); endmodule\n",
+    "module t; typedef logic [3:0] n_t; typedef n_t m_t; m_t a [int] = @;\n"
+    "  initial $display(\"%h %h %h\", a[1], a[2], a[7]);\nendmodule\n",
+    "module t; var [3:0] a [int] = @;\n"
+    "  initial $display(\"%h %h %h\", a[1], a[2], a[7]);\nendmodule\n",
+    "module n #(type T = int); T a [int] = @;\n"
+    "  initial $display(\"%h %h %h\", a[1], a[2], a[7]);\nendmodule\n"
+    "module t; n #(.T(logic [3:0])) u(); endmodule\n",
+    "module t; parameter logic [3:0] A [int] = @;\n"
+    "  initial $display(\"%h %h %h\", A[1], A[2], A[7]);\nendmodule\n",
+    "module t; parameter [3:0] A [int] = @;\n"
+    "  initial $display(\"%h %h %h\", A[1], A[2], A[7]);\nendmodule\n",
+    "package pk; parameter logic [3:0] A [int] = @; endpackage\n"
+    "module t; initial $display(\"%h %h %h\", pk::A[1], pk::A[2], pk::A[7]);\n"
+    "endmodule\n",
+    "class C; logic [3:0] a [int] = @; endclass\n"
+    "module t; C c = new;\n"
+    "  initial $display(\"%h %h %h\", c.a[1], c.a[2], c.a[7]);\nendmodule\n",
+    "class C; typedef logic [1:0] w_t; w_t [1:0] a [int] = @; endclass\n"
+    "module t; C c = new;\n"
+    "  initial $display(\"%h %h %h\", c.a[1], c.a[2], c.a[7]);\nendmodule\n",
+    "class C; static logic [3:0] a [int] = @; endclass\n"
+    "module t; initial $display(\"%h %h %h\", C::a[1], C::a[2], C::a[7]);\n"
+    "endmodule\n",
+    "class C; localparam logic [3:0] A [int] = @;\n"
+    "  function void show(); $display(\"%h %h %h\", A[1], A[2], A[7]);\n"
+    "  endfunction\nendclass\n"
+    "module t; C c = new; initial c.show(); endmodule\n",
+    "class C #(parameter logic [3:0] A [int] = @);\n"
+    "  function void show(); $display(\"%h %h %h\", A[1], A[2], A[7]);\n"
+    "  endfunction\nendclass\n"
+    "module t; C #() c = new; initial c.show(); endmodule\n",
+    "class C #(type T = int); T a [int] = @; endclass\n"
+    "class D extends C #(logic [3:0]); endclass\n"
+    "module t; D d = new;\n"
+    "  initial $display(\"%h %h %h\", d.a[1], d.a[2], d.a[7]);\nendmodule\n",
+    "module t;\n"
+    "  initial begin : b\n"
+    "    automatic logic [3:0] a [int] = @;\n"
+    "    $display(\"%h %h %h\", a[1], a[2], a[7]);\n"
+    "  end\nendmodule\n",
+    "module t;\n"
+    "  function automatic void show();\n"
+    "    static logic [3:0] a [int] = @;\n"
+    "    $display(\"%h %h %h\", a[1], a[2], a[7]);\n"
+    "  endfunction\n"
+    "  initial show();\nendmodule\n",
+    "module t;\n"
+    "  function automatic void show();\n"
+    "    localparam logic [3:0] A [int] = @;\n"
+    "    $display(\"%h %h %h\", A[1], A[2], A[7]);\n"
+    "  endfunction\n"
+    "  initial show();\nendmodule\n",
+    "module t; logic [3:0] a [int];\n"
+    "  initial begin a = @; $display(\"%h %h %h\", a[1], a[2], a[7]); end\n"
+    "endmodule\n",
+    "module t; logic [3:0] a [string][int] = '{\"k\": @};\n"
+    "  initial $display(\"%h %h %h\", a[\"k\"][1], a[\"k\"][2], a[\"k\"][7]);\n"
+    "endmodule\n",
+    "class C; logic [3:0] a [string][int] = '{\"k\": @}; endclass\n"
+    "module t; C c = new;\n"
+    "  initial $display(\"%h %h %h\", c.a[\"k\"][1], c.a[\"k\"][2],\n"
+    "      c.a[\"k\"][7]);\nendmodule\n",
+    "module t; struct {logic [3:0] a [int];} s;\n"
+    "  initial begin\n"
+    "    s.a = @;\n"
+    "    $display(\"%h %h %h\", s.a[1], s.a[2], s.a[7]);\n"
+    "  end\nendmodule\n",
+};
+
+TEST(AssocLiteral, AValueTakesTheElementsTypeInEveryPlaceALiteralIsWritten) {
+  for (std::string_view place : kNarrowedLiteralPlaces) {
+    const std::string kSrc = AssocValuedBody(place, kNarrowedLiteral);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSrc, f), "b 3 d\n") << kSrc;
+    EXPECT_FALSE(f.has_errors) << kSrc;
+  }
+}
+
+constexpr std::string_view kUntypedConstantPlaces[] = {
+    "module t; parameter P [int] = @;\n"
+    "  initial $display(\"%.1f %h\", P[1], P[2]);\nendmodule\n",
+    "package pk; parameter P [int] = @; endpackage\n"
+    "module t; initial $display(\"%.1f %h\", pk::P[1], pk::P[2]); endmodule\n",
+    "class C; localparam P [int] = @;\n"
+    "  function void show(); $display(\"%.1f %h\", P[1], P[2]);\n"
+    "  endfunction\nendclass\n"
+    "module t; C c = new; initial c.show(); endmodule\n",
+    "module t;\n"
+    "  function automatic void show();\n"
+    "    localparam P [int] = @;\n"
+    "    $display(\"%.1f %h\", P[1], P[2]);\n"
+    "  endfunction\n"
+    "  initial show();\nendmodule\n",
+};
+
+TEST(AssocLiteral, AnUntypedConstantsValuesKeepTheirOwnTypes) {
+  for (std::string_view place : kUntypedConstantPlaces) {
+    const std::string kSrc = AssocValuedBody(place, "'{1: 2.5, 2: 8'hAB}");
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSrc, f), "2.5 ab\n") << kSrc;
+    EXPECT_FALSE(f.has_errors) << kSrc;
+  }
+}
+
+TEST(AssocLiteral, AnUntypedFixedSizeConstantOfABlockHoldsItsList) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  function automatic void show();\n"
+                       "    localparam P [2] = '{3, 4};\n"
+                       "    $display(\"%0d %0d\", P[0], P[1]);\n"
+                       "  endfunction\n"
+                       "  initial show();\n"
+                       "endmodule\n",
+                       f),
+            "3 4\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

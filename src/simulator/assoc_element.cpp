@@ -5,6 +5,8 @@
 
 #include "common/arena.h"
 #include "common/types.h"
+#include "elaborator/elaborator_items_params.h"
+#include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
@@ -21,6 +23,49 @@
 #include "simulator/variable.h"
 
 namespace delta {
+
+bool IsPackedLayout(const StructTypeInfo& layout) {
+  return layout.is_packed || layout.is_soft;
+}
+
+DataTypeKind AssocElementKindOf(const DataType& type, const SimContext& ctx) {
+  return type.packed_dim_left != nullptr ? DataTypeKind::kLogic
+                                         : DeclaredTypeKind(type, ctx);
+}
+
+DataTypeKind AssocConstantKindOf(const DataType& type, const SimContext& ctx) {
+  return TakesItsRangeFromItsValue(type) ? DataTypeKind::kNamed
+                                         : AssocElementKindOf(type, ctx);
+}
+
+void RecordAssocElementType(AssocArrayObject* aa, DataTypeKind kind,
+                            const StructTypeInfo* layout) {
+  aa->element_layout = layout;
+  if (layout != nullptr ? IsPackedLayout(*layout) : IsIntegralType(kind)) {
+    aa->element_kind = AssocElementKind::kIntegral;
+  } else if (IsRealMemberKind(kind)) {
+    aa->element_kind = AssocElementKind::kReal;
+  }
+}
+
+void ShareAssocElementType(AssocArrayObject* to, const AssocArrayObject& from) {
+  to->elem_width = from.elem_width;
+  to->is_4state = from.is_4state;
+  to->is_signed = from.is_signed;
+  to->element_kind = from.element_kind;
+  to->element_layout = from.element_layout;
+}
+
+Logic4Vec AssocStoredValue(const AssocArrayObject& aa, const Logic4Vec& value,
+                           Arena& arena) {
+  if (aa.element_kind == AssocElementKind::kOther)
+    return OwnRhsWords(value, arena);
+  const bool kRealElement = aa.element_kind == AssocElementKind::kReal;
+  Logic4Vec stored = OwnRhsWords(
+      ConvertRealForKnownLhs(value, kRealElement, aa.elem_width, arena), arena);
+  if (!kRealElement && !aa.is_4state) CoerceTo2State(stored);
+  return stored;
+}
 
 Logic4Vec AssocAllocValue(const AssocArrayObject* aa, Arena& arena) {
   const Logic4Vec* init = nullptr;

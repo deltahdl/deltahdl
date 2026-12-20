@@ -333,8 +333,22 @@ AssocArrayObject* InnerAssocOf(const AssocArrayObject& shape, const Expr* value,
   return inner;
 }
 
-AssocDeclItem AssocDeclItemOf(const Expr* value, AssocArrayObject* aa,
-                              SimContext& ctx, Arena& arena) {
+Logic4Vec AssocItemValue(const Expr* value, bool is_default,
+                         const AssocArrayObject& aa, SimContext& ctx,
+                         Arena& arena) {
+  const bool kFillsMembers =
+      is_default && aa.element_layout != nullptr &&
+      UnwrapTypedPattern(value)->kind != ExprKind::kAssignmentPattern;
+  if (kFillsMembers)
+    return EvalDefaultForElement(value, aa.element_layout, ctx, arena);
+  const uint32_t kContext =
+      aa.element_kind == AssocElementKind::kIntegral ? aa.elem_width : 0;
+  return EvalTaggedOrPlain(value, aa.element_layout, ctx, arena, kContext);
+}
+
+AssocDeclItem AssocDeclItemOf(const Expr* value, bool is_default,
+                              AssocArrayObject* aa, SimContext& ctx,
+                              Arena& arena) {
   if (aa->elements_are_queues) {
     return {AssocAllocValue(aa, arena),
             AssocElementQueueFromItem(*aa, value, ctx, arena), nullptr};
@@ -343,7 +357,8 @@ AssocDeclItem AssocDeclItemOf(const Expr* value, AssocArrayObject* aa,
     return {AssocAllocValue(aa, arena), nullptr,
             InnerAssocOf(*aa->element_assoc, value, ctx, arena)};
   }
-  return {OwnRhsWords(EvalExpr(value, ctx, arena), arena), nullptr, nullptr};
+  const Logic4Vec kValue = AssocItemValue(value, is_default, *aa, ctx, arena);
+  return {AssocStoredValue(*aa, kValue, arena), nullptr, nullptr};
 }
 
 }  // namespace
@@ -351,7 +366,7 @@ AssocDeclItem AssocDeclItemOf(const Expr* value, AssocArrayObject* aa,
 static void StoreAssocDeclEntry(const Expr* key, const Expr* value,
                                 AssocArrayObject* aa, SimContext& ctx,
                                 Arena& arena) {
-  AssocDeclItem item = AssocDeclItemOf(value, aa, ctx, arena);
+  AssocDeclItem item = AssocDeclItemOf(value, false, aa, ctx, arena);
   if (aa->is_string_key) {
     std::string text = StripQuotes(key->text);
     aa->str_data[text] = item.value;
@@ -368,7 +383,7 @@ static void StoreAssocDeclEntry(const Expr* key, const Expr* value,
 
 static void StoreAssocDeclDefault(const Expr* value, AssocArrayObject* aa,
                                   SimContext& ctx, Arena& arena) {
-  AssocDeclItem item = AssocDeclItemOf(value, aa, ctx, arena);
+  AssocDeclItem item = AssocDeclItemOf(value, true, aa, ctx, arena);
   aa->default_value = item.value;
   aa->default_element_queue = item.elements;
   aa->default_element_assoc = item.inner;

@@ -170,6 +170,7 @@ static void BindTypeParamProperty(const ClassTypeInfo* info,
   if (bound == c.types.end() ||
       bound->second == TypeParamActual(nullptr, decl, pname))
     return;
+  c.obj->bound_property_types[&prop] = bound->second;
   ClassTypeInfo::PropertyInfo held = prop;
   TypeParamPropertyAs(held, decl, *bound->second, scope, c.ctx);
   if (held.width_is_declared == prop.width_is_declared &&

@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "fixture_simulator.h"
+#include "helpers_net_body_places.h"
 #include "helpers_scheduler.h"
 
 using namespace delta;
@@ -821,6 +822,156 @@ TEST(AssocArraySimulation,
     EXPECT_EQ(RunCapture(src, f), "4 2 2 1 0 6\n7 8 9 1\n") << src;
     EXPECT_FALSE(f.has_errors) << src;
   }
+}
+
+TEST(AssocArraySimulation, AnEntryWrittenByIndexTakesTheElementsType) {
+  ExpectPrintedInEveryNetBodyPlace(
+      "",
+      "  logic [3:0] aa [int];\n"
+      "  logic [3:0] sa [string];\n"
+      "  logic signed [3:0] ga [int];\n"
+      "  bit [3:0] ba [int];\n"
+      "  int ia [int];\n"
+      "  real ra [int];\n"
+      "  bit [99:0] wa [int];\n"
+      "  initial begin\n"
+      "    aa[1] = 8'hAB; aa[2] = 4'h5; aa[3] = 4'b1x0z;\n"
+      "    sa[\"k\"] = 8'hAB; ga[1] = 8'sh7F; ba[1] = 4'b1x0z;\n"
+      "    ia[1] = 2.5; ra[1] = 3; wa[1] = 4'h5; wa[1][70:68] = 3'b111;\n"
+      "    $display(\"%h %h %b %h %0d %b %0d %.1f %h\", aa[1], aa[2], aa[3],\n"
+      "        sa[\"k\"], ga[1], ba[1], ia[1], ra[1], wa[1]);\n"
+      "  end\n",
+      "b 5 1x0z b -1 1000 3 3.0 0000000700000000000000005\n");
+}
+
+TEST(AssocArraySimulation,
+     APackagesUnitsOrFormalsEntryWrittenByIndexTakesTheElementsType) {
+  for (const char* src :
+       {"package pk; logic [3:0] a [int]; endpackage\n"
+        "module t; initial begin\n"
+        "  pk::a[1] = 8'hAB; $display(\"%h\", pk::a[1]);\nend endmodule\n",
+        "package pk; logic [3:0] a [int]; endpackage\n"
+        "module t; import pk::*; initial begin\n"
+        "  a[1] = 8'hAB; $display(\"%h\", a[1]);\nend endmodule\n",
+        "logic [3:0] a [int];\n"
+        "module t; initial begin\n"
+        "  a[1] = 8'hAB; $display(\"%h\", a[1]);\nend endmodule\n",
+        "module t; logic [3:0] a [int];\n"
+        "  function automatic void show(logic [3:0] f [int]);\n"
+        "    f[1] = 8'hAB; $display(\"%h\", f[1]);\n"
+        "  endfunction\n"
+        "  initial begin a[2] = 1; show(a); end\nendmodule\n",
+        "module t; initial begin : b\n"
+        "  automatic logic [3:0] a [int];\n"
+        "  a[1] = 8'hAB; $display(\"%h\", a[1]);\nend endmodule\n"}) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(src, f), "b\n") << src;
+    EXPECT_FALSE(f.has_errors) << src;
+  }
+}
+
+TEST(AssocArraySimulation, APropertysEntryWrittenByIndexTakesTheElementsType) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class H; int v = 7; endclass\n"
+                 "class C;\n"
+                 "  logic [3:0] a [int];\n"
+                 "  real r [int];\n"
+                 "  string s [int];\n"
+                 "  H h [int];\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  C c = new;\n"
+                 "  initial begin\n"
+                 "    c.a[1] = 8'hAB; c.r[1] = 3; c.s[1] = \"a long string\";\n"
+                 "    c.h[1] = new;\n"
+                 "    $display(\"%h %.1f %s %0d\", c.a[1], c.r[1], c.s[1],\n"
+                 "        c.h[1].v);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "b 3.0 a long string 7\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(AssocArraySimulation,
+     AnInheritedPropertysEntryTakesTheTypeTheBaseClassIsGiven) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "typedef struct packed {logic [3:0] a; logic [3:0] b;} p_t;\n"
+          "class B #(type T = int); T a [int]; T n [int][int]; endclass\n"
+          "class L extends B #(longint); endclass\n"
+          "class R extends B #(real); endclass\n"
+          "class S extends B #(string); endclass\n"
+          "class P extends B #(p_t); endclass\n"
+          "class I extends B; endclass\n"
+          "class G #(type U = byte) extends B #(U); endclass\n"
+          "module t;\n"
+          "  L l = new, m;\n"
+          "  R r = new;\n"
+          "  S s = new;\n"
+          "  P p = new;\n"
+          "  I i = new;\n"
+          "  G #(bit [3:0]) g = new;\n"
+          "  initial begin\n"
+          "    m = new l;\n"
+          "    l.a[1] = 64'd4294967298; m.n[1][2] = 64'd4294967299;\n"
+          "    r.a[1] = 2.5; r.a[2] = 3; s.a[1] = \"a long string\";\n"
+          "    p.a[1] = 12'hABC; i.a[1] = 64'd4294967298; g.a[1] = 8'hAB;\n"
+          "    $display(\"%0d %0d %.1f %.1f %s\", l.a[1], m.n[1][2], r.a[1],\n"
+          "        r.a[2], s.a[1]);\n"
+          "    $display(\"%h %0d %h\", p.a[1], i.a[1], g.a[1]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "4294967298 4294967299 2.5 3.0 a long string\nbc 2 b\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(AssocArraySimulation, AMembersEntryTakesTheElementsTypeAndStates) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  typedef logic [3:0] n_t;\n"
+          "  typedef enum logic [1:0] {A, B} e_t;\n"
+          "  typedef struct packed {logic [3:0] a; logic [3:0] b;} p_t;\n"
+          "  typedef struct {int a; int b;} u_t;\n"
+          "  struct {\n"
+          "    n_t n [int]; e_t e [int]; p_t p [int]; bit [3:0] b [int];\n"
+          "    real r [int]; u_t u [int];\n"
+          "  } s;\n"
+          "  initial begin\n"
+          "    s.n[1] = 8'hAB; s.n[2] = 4'b1x0z; s.e[1] = B;\n"
+          "    s.p[1] = 12'hABC; s.p[2] = 8'hxC; s.b[1] = 4'b1x01;\n"
+          "    s.r[1] = 3; s.u[1] = '{5, 6};\n"
+          "    $display(\"%h %b %0d %h %h %b %.1f %0d %0d\", s.n[1],\n"
+          "        s.n[2], s.e[1], s.p[1], s.p[2], s.b[1], s.r[1],\n"
+          "        s.u[1].a, s.u[1].b);\n"
+          "    $display(\"%b %b %b\", s.n[9], s.e[9], s.p[9]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "b 1x0z 1 bc xc 1001 3.0 5 6\nxxxx xx xxxxxxxx\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(AssocArraySimulation, ATypedefOfTwoModulesKeepsItsTypeInEach) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module a; typedef string e_t; e_t x [int];\n"
+                       "  initial begin x[1] = \"a long string\";\n"
+                       "    $display(\"%s\", x[1]); end\nendmodule\n"
+                       "module b; typedef logic [3:0] e_t; e_t x [int];\n"
+                       "  initial begin #1 x[1] = 8'hAB;\n"
+                       "    $display(\"%h\", x[1]); end\nendmodule\n"
+                       "module c; typedef real e_t; e_t x [int];\n"
+                       "  initial begin #2 x[1] = 3;\n"
+                       "    $display(\"%.1f\", x[1]); end\nendmodule\n"
+                       "module t; a u(); b v(); c w(); endmodule\n",
+                       f),
+            "a long string\nb\n3.0\n");
+  EXPECT_FALSE(f.has_errors);
 }
 
 }  // namespace

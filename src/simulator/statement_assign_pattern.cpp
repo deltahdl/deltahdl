@@ -13,6 +13,7 @@
 #include "common/source_loc.h"
 #include "common/types.h"
 #include "parser/ast_expr.h"
+#include "simulator/assoc_element.h"
 #include "simulator/class_object.h"
 #include "simulator/element_queue_rows.h"
 #include "simulator/eval_array.h"
@@ -669,16 +670,6 @@ bool TryArrayBlockingAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   return false;
 }
 
-static Logic4Vec SizedAssocElementValue(const Expr* base,
-                                        const AssocArrayObject* aa,
-                                        const Logic4Vec& rhs_val,
-                                        SimContext& ctx, Arena& arena) {
-  const bool kDeclared = base->kind == ExprKind::kIdentifier &&
-                         ctx.FindAssocArray(base->text) == aa;
-  if (kDeclared || rhs_val.is_string || rhs_val.is_real) return rhs_val;
-  return ResizeToWidth(rhs_val, aa->elem_width, arena);
-}
-
 bool TryAssocIndexedWrite(const Expr* lhs, const Logic4Vec& rhs_val,
                           SimContext& ctx, Arena& arena) {
   if (!lhs->base || !lhs->index) return false;
@@ -687,7 +678,7 @@ bool TryAssocIndexedWrite(const Expr* lhs, const Logic4Vec& rhs_val,
   if (aa == nullptr)
     aa = FindWrittenAssocArrayOfBase(lhs->base, ctx, arena, &owner);
   if (!aa) return false;
-  Logic4Vec stored = SizedAssocElementValue(lhs->base, aa, rhs_val, ctx, arena);
+  Logic4Vec stored = AssocStoredValue(*aa, rhs_val, arena);
   if (aa->is_string_key) {
     auto key = AssocStringKey(EvalExpr(lhs->index, ctx, arena));
     auto driven = aa->str_drives.find(key);

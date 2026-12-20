@@ -20,6 +20,7 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
+#include "simulator/assoc_element.h"
 #include "simulator/block_enums.h"
 #include "simulator/class_specialization.h"
 #include "simulator/covergroup_instance.h"
@@ -611,10 +612,16 @@ static void InitPackageDataItem(const ModuleItem* item, std::string_view pkg,
   InitPackageCarrier(item->init_expr, key, found->second, ctx, arena);
 }
 
-static void ShareElementShape(std::string_view key, const Variable* var,
-                              SimContext& ctx) {
+static void ShareElementShape(const ModuleItem& item, std::string_view key,
+                              const Variable* var, SimContext& ctx) {
   if (QueueObject* q = ctx.FindQueue(key)) q->element_shape = var;
-  if (AssocArrayObject* aa = ctx.FindAssocArray(key)) aa->element_shape = var;
+  AssocArrayObject* aa = ctx.FindAssocArray(key);
+  if (aa == nullptr) return;
+  aa->element_shape = var;
+  const DataTypeKind kKind = item.kind == ModuleItemKind::kVarDecl
+                                 ? AssocElementKindOf(item.data_type, ctx)
+                                 : AssocConstantKindOf(item.data_type, ctx);
+  RecordAssocElementType(aa, kKind, ctx.GetVariableStructType(key));
 }
 
 static void RecordPackageDataRange(const ModuleItem* item, std::string_view pkg,
@@ -622,9 +629,9 @@ static void RecordPackageDataRange(const ModuleItem* item, std::string_view pkg,
   if (!DeclaresPackageData(item)) return;
   const std::string kKey = PackageDataKey(item, pkg);
   Variable* var = ctx.FindVariable(kKey);
-  RecordPackedRange(&WithPackageOwnType(item, pkg, ctx, arena)->data_type, var,
-                    ctx, arena);
-  ShareElementShape(kKey, var, ctx);
+  const ModuleItem* typed = WithPackageOwnType(item, pkg, ctx, arena);
+  RecordPackedRange(&typed->data_type, var, ctx, arena);
+  ShareElementShape(*typed, kKey, var, ctx);
 }
 
 static bool IsRunningVectorTypedef(const ModuleItem* item) {

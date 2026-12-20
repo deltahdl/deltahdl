@@ -170,6 +170,8 @@ struct ClassObject {
   std::unordered_map<const ClassTypeInfo::PropertyInfo*,
                      ClassTypeInfo::PropertyInfo>
       bound_properties;
+  std::unordered_map<const ClassTypeInfo::PropertyInfo*, const DataType*>
+      bound_property_types;
   std::unordered_set<std::string> unbounded_params;
   std::vector<std::function<bool()>> watchers;
 
@@ -210,6 +212,9 @@ struct ClassObject {
   void ReleaseRefCell(std::string_view name);
 
   const ClassTypeInfo::PropertyInfo* BoundProperty(
+      const ClassTypeInfo::PropertyInfo* prop) const;
+
+  const DataType* BoundPropertyType(
       const ClassTypeInfo::PropertyInfo* prop) const;
 
   const Logic4Vec* FindPropertyValue(std::string_view name) const;

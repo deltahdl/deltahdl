@@ -16,6 +16,7 @@
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
 #include "parser/ast_type.h"
+#include "simulator/assoc_element.h"
 #include "simulator/class_object.h"
 #include "simulator/class_specialization.h"
 #include "simulator/declared_class_key.h"
@@ -487,11 +488,32 @@ void ApplyAssocShape(AssocArrayObject* aa, const AssocArrayObject& shape) {
   aa->element_assoc = shape.element_assoc;
 }
 
+void ShapePropertyElements(AssocArrayObject* aa, const ClassMember& member,
+                           const DataType& type, const StructTypeInfo* layout,
+                           SimContext& ctx) {
+  if (DeclaredTypeIsReal(type, ctx))
+    aa->elem_width = DeclaredTypeWidth(type, ctx);
+  RecordAssocElementType(aa,
+                         member.is_param ? AssocConstantKindOf(type, ctx)
+                                         : AssocElementKindOf(type, ctx),
+                         layout);
+  ShapePackedElements(&type, aa, ctx, ctx.GetArena());
+  if (aa->element_assoc == nullptr) return;
+  auto* inner = ctx.GetArena().Create<AssocArrayObject>(*aa->element_assoc);
+  ShareAssocElementType(inner, *aa);
+  aa->element_assoc = inner;
+}
+
 AssocArrayObject* MakeAssocProperty(const ClassTypeInfo* declaring,
                                     const ClassMember* member,
                                     const ClassObject* obj, SimContext& ctx) {
   static const ClassTypeInfo::PropertyInfo kNoProperty;
   const auto* found = declaring->FindProperty(member->name);
+  const DataType* bound = nullptr;
+  if (obj != nullptr) {
+    bound = obj->BoundPropertyType(found);
+    found = obj->BoundProperty(found);
+  }
   const auto& prop = found != nullptr ? *found : kNoProperty;
   uint32_t elem_width = prop.width;
   bool elem_4state = prop.is_4state;
@@ -512,8 +534,14 @@ AssocArrayObject* MakeAssocProperty(const ClassTypeInfo* declaring,
   aa->elem_class = PropertyClassName(obj, declaring, member->name, ctx);
   if (prop.assoc_shape != nullptr) ApplyAssocShape(aa, *prop.assoc_shape);
   ctx.PushMethodClass(declaring);
-  ShapePackedElements(&ClassDeclaredType(member->data_type, declaring, ctx), aa,
-                      ctx, ctx.GetArena());
+  if (bound != nullptr) {
+    ShapePropertyElements(aa, *member, *bound, DeclaredTypeLayout(*bound, ctx),
+                          ctx);
+  } else {
+    ShapePropertyElements(aa, *member,
+                          ClassDeclaredType(member->data_type, declaring, ctx),
+                          ctx.FindStructType(prop.type_name), ctx);
+  }
   ctx.PopMethodClass();
   return aa;
 }

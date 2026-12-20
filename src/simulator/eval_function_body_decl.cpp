@@ -269,6 +269,9 @@ const Stmt* DeclParameterTypedByValue(const Stmt* stmt, SimContext& ctx,
       type.kind != DataTypeKind::kImplicit || type.packed_dim_left != nullptr) {
     return stmt;
   }
+  if (!stmt->var_unpacked_dims.empty() &&
+      IsAssocIndexDim(stmt->var_unpacked_dims.front(), ctx))
+    return stmt;
   Logic4Vec value = EvalExpr(stmt->var_init, ctx, arena);
   auto* typed = arena.Create<Stmt>(*stmt);
   DataType& as_value = typed->var_decl_type;

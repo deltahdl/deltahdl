@@ -13,6 +13,7 @@
 #include "common/arena.h"
 #include "common/types.h"
 #include "parser/ast_class.h"
+#include "simulator/assoc_element.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign_internal.h"
@@ -316,12 +317,10 @@ static void CopyAssocElementShape(const AssocArrayObject* src,
 static AssocArrayObject* CopyAssocArray(const AssocArrayObject* src,
                                         Arena& arena) {
   auto* dst = arena.Create<AssocArrayObject>();
-  dst->elem_width = src->elem_width;
+  ShareAssocElementType(dst, *src);
   dst->index_width = src->index_width;
   dst->is_string_key = src->is_string_key;
   dst->is_wildcard = src->is_wildcard;
-  dst->is_4state = src->is_4state;
-  dst->is_signed = src->is_signed;
   dst->is_index_signed = src->is_index_signed;
   dst->index_class = src->index_class;
   dst->index_type_name = src->index_type_name;
@@ -375,6 +374,12 @@ const ClassTypeInfo::PropertyInfo* ClassObject::BoundProperty(
   return bound != bound_properties.end() ? &bound->second : prop;
 }
 
+const DataType* ClassObject::BoundPropertyType(
+    const ClassTypeInfo::PropertyInfo* prop) const {
+  auto bound = bound_property_types.find(prop);
+  return bound != bound_property_types.end() ? bound->second : nullptr;
+}
+
 ClassObject* ClassObject::ShallowCopy(Arena& arena) const {
   auto* copy = arena.Create<ClassObject>();
   copy->type = type;
@@ -391,6 +396,7 @@ ClassObject* ClassObject::ShallowCopy(Arena& arena) const {
   copy->property_tags = property_tags;
   copy->type_param_actuals = type_param_actuals;
   copy->bound_properties = bound_properties;
+  copy->bound_property_types = bound_property_types;
   copy->rng_seed = rng_seed;
   copy->rng = rng;
   copy->rng_initialized = rng_initialized;

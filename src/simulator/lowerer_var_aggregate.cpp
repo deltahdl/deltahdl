@@ -8,6 +8,7 @@
 #include "elaborator/rtlir_element_shape.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
+#include "simulator/assoc_element.h"
 #include "simulator/eval_function_args_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/gen_block_const_frame.h"
@@ -98,9 +99,7 @@ void CreateFixedElementQueues(std::string_view name, const RtlirVariable& var,
 static const AssocArrayObject* ElementAssocTemplate(
     const AssocArrayObject* outer, const RtlirAssocIndex& index, Arena& arena) {
   auto* inner = arena.Create<AssocArrayObject>();
-  inner->elem_width = outer->elem_width;
-  inner->is_4state = outer->is_4state;
-  inner->is_signed = outer->is_signed;
+  ShareAssocElementType(inner, *outer);
   inner->is_string_key = index.is_string;
   inner->is_wildcard = index.is_wildcard;
   inner->is_index_signed = index.is_signed;
@@ -134,6 +133,14 @@ void ShapeAssocElements(AssocArrayObject* aa, const RtlirVariable& var,
   }
   aa->element_queue_handles =
       var.elements_are_queues && !var.class_type_name.empty();
+}
+
+static DataTypeKind ElementKindOf(const RtlirVariable& var,
+                                  const SimContext& ctx) {
+  if (var.is_real) return DataTypeKind::kReal;
+  if (var.is_string) return DataTypeKind::kString;
+  return AssocElementKindOf(
+      var.dtype != nullptr ? *var.dtype : *var.written_type, ctx);
 }
 
 static void InitFixedArrayFromConcat(std::string_view name,
@@ -228,6 +235,8 @@ void Lowerer::CreateVarAggregate(std::string_view name,
                        var.is_4state, var.is_index_signed,
                        var.assoc_index_class_name, var.assoc_index_type_name});
     aa->is_signed = var.is_signed;
+    RecordAssocElementType(aa, ElementKindOf(var, ctx_),
+                           ctx_.GetVariableStructType(name));
     ShapeAssocElements(aa, var, ctx_, arena_);
     LowerAssocArrayInit(aa, var);
     RecordAssocElemInit(name, var, aa, ctx_, arena_);

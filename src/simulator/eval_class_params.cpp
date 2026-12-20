@@ -17,6 +17,7 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
+#include "simulator/assoc_element.h"
 #include "simulator/class_object.h"
 #include "simulator/class_specialization.h"
 #include "simulator/class_typedef_layout.h"
@@ -564,13 +565,18 @@ struct BoundParam {
 
 }  // namespace
 
-static void BindParamAssocLocal(std::string_view name, const Expr* dim,
+static void BindParamAssocLocal(const BoundParam& param,
                                 const ClassTypeInfo::PropertyInfo& prop,
-                                SimContext& ctx, Arena& arena) {
+                                const ClassTypeInfo* sized, SimContext& ctx,
+                                Arena& arena) {
+  const Expr* dim = param.dims->front();
   AssocArrayObject* aa =
-      ctx.CreateAssocArray(name, prop.width, IsStringIndexDim(dim, ctx),
+      ctx.CreateAssocArray(param.name, prop.width, IsStringIndexDim(dim, ctx),
                            AssocIndexSpec(dim, prop.is_4state, ctx));
   aa->is_signed = prop.is_signed;
+  const DataType& type = ClassDeclaredType(*param.type, sized, ctx);
+  RecordAssocElementType(aa, AssocConstantKindOf(type, ctx),
+                         ctx.FindStructType(prop.type_name));
   InitAssocFromDeclInit(prop.init_expr, aa, ctx, arena);
 }
 
@@ -582,7 +588,7 @@ static void BindParamLocal(const BoundParam& param, const Logic4Vec& value,
       kUnpacked && sized != nullptr ? sized->FindProperty(param.name) : nullptr;
   if (prop != nullptr && param.dims->size() == 1 &&
       IsAssocIndexDim(param.dims->front(), ctx)) {
-    BindParamAssocLocal(param.name, param.dims->front(), *prop, ctx, arena);
+    BindParamAssocLocal(param, *prop, sized, ctx, arena);
     return;
   }
   if (prop != nullptr) {

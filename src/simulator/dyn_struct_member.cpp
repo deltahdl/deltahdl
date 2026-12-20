@@ -12,6 +12,8 @@
 #include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
+#include "simulator/assoc_element.h"
+#include "simulator/eval_member_path.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign_internal.h"
@@ -31,9 +33,21 @@ QueueObject EmptyOf(const StructFieldInfo& field) {
   return queue;
 }
 
+bool ElementIs4State(const StructFieldInfo& field, DataTypeKind kind,
+                     SimContext& ctx) {
+  const bool kPackedMembers =
+      field.nested != nullptr && IsPackedLayout(*field.nested);
+  if (kPackedMembers || kind == DataTypeKind::kEnum)
+    return !NonexistentMemberIsZero(field, ctx);
+  return Is4stateType(kind);
+}
+
 AssocArrayObject EmptyAssocOf(const StructFieldInfo& field, SimContext& ctx) {
   const Expr* dim = field.unpacked_dims->front();
-  const bool kElem4state = Is4stateType(field.type_kind);
+  const DataTypeKind kKind = field.type_kind == DataTypeKind::kNamed
+                                 ? ctx.FindTypeKind(field.type_name)
+                                 : field.type_kind;
+  const bool kElem4state = ElementIs4State(field, kKind, ctx);
   const AssocArraySpec kSpec = AssocIndexSpec(dim, kElem4state, ctx);
   AssocArrayObject aa;
   aa.elem_width = field.dyn_elem_width;
@@ -45,6 +59,7 @@ AssocArrayObject EmptyAssocOf(const StructFieldInfo& field, SimContext& ctx) {
   aa.is_index_signed = kSpec.is_index_signed;
   aa.index_class = kSpec.index_class;
   aa.index_type_name = kSpec.index_type_name;
+  RecordAssocElementType(&aa, kKind, field.nested);
   return aa;
 }
 

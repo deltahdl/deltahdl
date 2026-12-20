@@ -12,6 +12,8 @@
 #include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
+#include "parser/ast_type.h"
+#include "simulator/assoc_element.h"
 #include "simulator/block_enums.h"
 #include "simulator/class_object.h"
 #include "simulator/class_specialization.h"
@@ -149,6 +151,11 @@ static bool CreateBlockAssocArray(const Stmt* stmt, uint32_t elem_width,
       stmt->var_name, elem_width, IsStringIndexDim(dim, ctx),
       AssocIndexSpec(dim, DeclaredTypeIs4State(stmt->var_decl_type, ctx), ctx));
   aa->is_signed = DeclaredTypeIsSigned(stmt->var_decl_type, ctx);
+  const DataTypeKind kKind = stmt->var_is_param
+                                 ? AssocConstantKindOf(stmt->var_decl_type, ctx)
+                                 : AssocElementKindOf(stmt->var_decl_type, ctx);
+  RecordAssocElementType(aa, kKind,
+                         DeclaredTypeLayout(stmt->var_decl_type, ctx));
   ShapePackedElements(&stmt->var_decl_type, aa, ctx, arena);
   MarkFixedElementArray(stmt, aa, ctx, arena);
   if (queue_type != nullptr) {
