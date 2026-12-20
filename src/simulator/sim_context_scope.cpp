@@ -93,6 +93,39 @@ const std::string_view* ScopeStack::FindLocalClassType(
   return nullptr;
 }
 
+static bool HoldsArrayNamed(const Scope& frame, std::string_view name) {
+  return frame.arrays.contains(name) || frame.queues.contains(name) ||
+         frame.assoc_arrays.contains(name);
+}
+
+bool ScopeStack::RecordLocalLayout(std::string_view name,
+                                   const StructTypeInfo* layout) {
+  for (auto it = scope_stack_.rbegin(); it != scope_stack_.rend(); ++it) {
+    auto var = it->vars.find(name);
+    if (var != it->vars.end()) {
+      var->second->local_layout = layout;
+      return true;
+    }
+    if (HoldsArrayNamed(*it, name)) {
+      it->layouts[name] = layout;
+      return true;
+    }
+    if (it->is_subroutine) break;
+  }
+  return false;
+}
+
+const StructTypeInfo* ScopeStack::FindLocalLayout(std::string_view name) const {
+  for (auto it = scope_stack_.crbegin(); it != VisibleFramesEnd(); ++it) {
+    auto var = it->vars.find(name);
+    if (var != it->vars.end() && var->second->local_layout != nullptr)
+      return var->second->local_layout;
+    auto array = it->layouts.find(name);
+    if (array != it->layouts.end()) return array->second;
+  }
+  return nullptr;
+}
+
 const Scope* ScopeStack::PackageFrame() const {
   for (auto it = scope_stack_.rbegin(); it != scope_stack_.rend(); ++it) {
     if (!it->package.empty()) return &*it;

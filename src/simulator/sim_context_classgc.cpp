@@ -78,7 +78,7 @@ void MarkVariables(
     const std::unordered_map<std::string_view, Variable*>& variables) {
   for (const auto& [kName, kVar] : variables) {
     mark.Var(kVar);
-    const StructTypeInfo* layout = tables.GetVariableStructType(kName);
+    const StructTypeInfo* layout = tables.GetDeclaredStructType(kName);
     if (layout != nullptr) mark.Fields(kVar->value, *layout);
   }
 }

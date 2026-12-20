@@ -148,10 +148,10 @@ class DeclaredNameTables {
 
   void RegisterStructType(std::string_view name, const StructTypeInfo& info);
   const StructTypeInfo* FindStructType(std::string_view name) const;
-  void SetVariableStructType(std::string_view var_name,
+  void SetDeclaredStructType(std::string_view var_name,
                              std::string_view type_name);
-  const StructTypeInfo* GetVariableStructType(std::string_view var_name) const;
-  std::string_view VariableStructTypeName(std::string_view var_name) const;
+  const StructTypeInfo* GetDeclaredStructType(std::string_view var_name) const;
+  std::string_view DeclaredStructTypeName(std::string_view var_name) const;
 
   void RegisterTypeWidth(std::string_view name, uint32_t width);
   uint32_t FindTypeWidth(std::string_view name) const;

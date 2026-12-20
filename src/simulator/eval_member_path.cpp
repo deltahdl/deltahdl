@@ -51,10 +51,9 @@ static Variable* VariableNamed(std::string_view name, SimContext& ctx) {
 
 static const StructTypeInfo* StructLayoutOfWholeName(std::string_view name,
                                                      SimContext& ctx) {
-  if (const Variable* local = ctx.FindLocalVariable(name)) {
-    if (local->local_layout != nullptr) return local->local_layout;
+  if (const StructTypeInfo* own = ctx.FindLocalLayout(name)) return own;
+  if (ctx.FindLocalVariable(name) != nullptr)
     return ctx.GetVariableStructType(name);
-  }
   for (const std::string& key : ctx.ScopedObjectKeys(name)) {
     if (const StructTypeInfo* info = ctx.GetVariableStructType(key))
       return info;

@@ -11,6 +11,7 @@ struct AssocArrayObject;
 struct DataType;
 struct ModuleItem;
 struct QueueObject;
+struct StructTypeInfo;
 struct Variable;
 
 struct Scope {
@@ -26,6 +27,7 @@ struct Scope {
   size_t named_scope_base = 0;
   const ModuleItem* subroutine = nullptr;
   bool outside_generate_blocks = false;
+  std::unordered_map<std::string_view, const StructTypeInfo*> layouts = {};
 };
 
 struct FrameOwnerEntry {

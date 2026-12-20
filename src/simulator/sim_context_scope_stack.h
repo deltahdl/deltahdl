@@ -13,6 +13,7 @@ namespace delta {
 struct DataType;
 struct ModuleItem;
 struct Stmt;
+struct StructTypeInfo;
 struct Variable;
 
 class ScopeStack {
@@ -42,6 +43,8 @@ class ScopeStack {
   void BindScopeTypeActual(std::string_view name, const DataType* actual);
   bool RecordLocalClassType(std::string_view name, std::string_view type);
   const std::string_view* FindLocalClassType(std::string_view name) const;
+  bool RecordLocalLayout(std::string_view name, const StructTypeInfo* layout);
+  const StructTypeInfo* FindLocalLayout(std::string_view name) const;
   const DataType* FindScopeTypeActual(std::string_view name) const;
 
   void PushFuncName(std::string_view name);

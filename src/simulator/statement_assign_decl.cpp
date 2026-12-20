@@ -487,13 +487,14 @@ const Stmt* DeclareInlineEnumOf(const Stmt* stmt, SimContext& ctx,
 }
 
 static void BindBlockLocalLayout(const Stmt* stmt, uint32_t width,
-                                 SimContext& ctx, Arena& arena) {
+                                 SimContext& ctx) {
   const DataType& type = stmt->var_decl_type;
   if (type.kind == DataTypeKind::kNamed) {
     BindNamedLayout(stmt->var_name, type, ctx);
   } else if (type.kind == DataTypeKind::kStruct ||
              type.kind == DataTypeKind::kUnion) {
-    RegisterAggregateLayout(stmt->var_name, &type, width, ctx, arena);
+    ctx.SetVariableStructType(
+        stmt->var_name, InlineAggregateLayout(type, width, ctx)->type_name);
   }
 }
 
@@ -519,7 +520,7 @@ static StmtResult ExecVarDeclBody(const Stmt* stmt, SimContext& ctx,
                        : DeclaredTypeWidth(stmt->var_decl_type, ctx);
   bool is_real = DeclaredTypeIsReal(stmt->var_decl_type, ctx);
   CreateDeclVariable(stmt, width, is_real, ctx, arena);
-  BindBlockLocalLayout(stmt, width, ctx, arena);
+  BindBlockLocalLayout(stmt, width, ctx);
   if (stmt->var_init == nullptr)
     ApplyVariableLayoutDefaults(stmt->var_name,
                                 ctx.FindVariable(stmt->var_name), ctx, arena);

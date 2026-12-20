@@ -428,11 +428,7 @@ static bool TryBindIdentifierActualLayout(const FunctionArg& param,
     CalleeScopeAside aside(ctx);
     sinfo = StructLayoutOfName(DeclaredKindsKey(actual), ctx);
   }
-  if (sinfo == nullptr) return false;
-  StructTypeInfo copy = *sinfo;
-  ctx.RegisterStructType(param.name, copy);
-  ctx.SetVariableStructType(param.name, param.name);
-  return true;
+  return sinfo != nullptr && ctx.RecordLocalLayout(param.name, sinfo);
 }
 
 static void RegisterValueArgStructType(const FunctionArg& param,

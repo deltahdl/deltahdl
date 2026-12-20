@@ -80,8 +80,9 @@ static bool BindLocalLayout(std::string_view name, const DataType& type,
                             SimContext& ctx) {
   if (type.kind != DataTypeKind::kStruct && type.kind != DataTypeKind::kUnion)
     return BindNamedLayout(name, type, ctx);
-  RegisterAggregateLayout(name, &type, DeclaredTypeWidth(type, ctx), ctx,
-                          ctx.GetArena());
+  const uint32_t kWidth = DeclaredTypeWidth(type, ctx);
+  ctx.SetVariableStructType(
+      name, InlineAggregateLayout(type, kWidth, ctx)->type_name);
   return true;
 }
 

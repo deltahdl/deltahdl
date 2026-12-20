@@ -400,19 +400,19 @@ const StructTypeInfo* DeclaredNameTables::FindStructType(
   return (it != struct_types_.end()) ? &it->second : nullptr;
 }
 
-void DeclaredNameTables::SetVariableStructType(std::string_view var_name,
+void DeclaredNameTables::SetDeclaredStructType(std::string_view var_name,
                                                std::string_view type_name) {
   var_struct_types_[var_name] = type_name;
 }
 
-const StructTypeInfo* DeclaredNameTables::GetVariableStructType(
+const StructTypeInfo* DeclaredNameTables::GetDeclaredStructType(
     std::string_view var_name) const {
   auto it = var_struct_types_.find(var_name);
   if (it == var_struct_types_.end()) return nullptr;
   return FindStructType(it->second);
 }
 
-std::string_view DeclaredNameTables::VariableStructTypeName(
+std::string_view DeclaredNameTables::DeclaredStructTypeName(
     std::string_view var_name) const {
   auto it = var_struct_types_.find(var_name);
   return it != var_struct_types_.end() ? it->second : std::string_view{};

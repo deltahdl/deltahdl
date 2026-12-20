@@ -424,6 +424,155 @@ TEST(OwnPropertyPaths, ReadTheMembersOfTheClassesStructure) {
   }
 }
 
+struct LocalNamedS {
+  std::string_view declarations;
+  std::string_view call;
+  std::string_view printed;
+};
+
+constexpr LocalNamedS kLocalsNamedS[] = {
+    {.declarations = "function automatic int f();\n"
+                     "  own_t s = '{q: 1, t: 16'h0004, p: 3};\n"
+                     "  return s.p + s.t.lo;\n"
+                     "endfunction\n"
+                     "class D;\nendclass\n",
+     .call = "    $display(\"%0d %0d\", f(), f());\n",
+     .printed = "7 7\n"},
+    {.declarations = "function static int f();\n"
+                     "  static own_t s = '{q: 1, t: 16'h0004, p: 3};\n"
+                     "  s.p = s.p + 2;\n"
+                     "  return s.p;\n"
+                     "endfunction\n"
+                     "class D;\nendclass\n",
+     .call = "    $display(\"%0d\", f());\n"
+             "    $display(\"%0d %0d\", s.p, f());\n",
+     .printed = "5\n5 7\n"},
+    {.declarations = "task automatic show();\n"
+                     "  own_t s = '{q: 1, t: 16'h0004, p: 3};\n"
+                     "  $display(\"%0d\", s.p + s.t.lo);\n"
+                     "endtask\n"
+                     "class D;\nendclass\n",
+     .call = "    show();\n",
+     .printed = "7\n"},
+    {.declarations = "class D;\nendclass\n",
+     .call = "    begin\n"
+             "      automatic own_t s = '{q: 1, t: 16'h0004, p: 3};\n"
+             "      $display(\"%0d\", s.p + s.t.lo);\n"
+             "    end\n",
+     .printed = "7\n"},
+    {.declarations = "function automatic int f();\n"
+                     "  struct {int q; int p;} s;\n"
+                     "  s.q = 1; s.p = 7;\n"
+                     "  return s.p;\n"
+                     "endfunction\n"
+                     "class D;\nendclass\n",
+     .call = "    $display(\"%0d\", f());\n"
+             "    begin\n"
+             "      struct {int q; int p;} s;\n"
+             "      s.q = 1; s.p = 8;\n"
+             "      $display(\"%0d\", s.p);\n"
+             "    end\n",
+     .printed = "7\n8\n"},
+    {.declarations = "class D;\n"
+                     "  function own_t s();\n"
+                     "    s.q = 1; s.p = 7;\n"
+                     "  endfunction\n"
+                     "endclass\n",
+     .call = "    begin\n"
+             "      automatic own_t o = d.s();\n"
+             "      $display(\"%0d\", o.p);\n"
+             "    end\n",
+     .printed = "7\n"},
+    {.declarations = "function automatic int f();\n"
+                     "  own_t s = '{q: 1, t: 16'h0004, p: 3};\n"
+                     "  return s.p + s.t.lo;\n"
+                     "endfunction\n"
+                     "function automatic int g();\n"
+                     "  struct {int p; bit [15:0] t;} s;\n"
+                     "  int inner;\n"
+                     "  s.p = 9;\n"
+                     "  inner = f();\n"
+                     "  return inner * 10 + s.p;\n"
+                     "endfunction\n"
+                     "class D;\nendclass\n",
+     .call = "    $display(\"%0d\", g());\n",
+     .printed = "79\n"},
+};
+
+constexpr LocalNamedS kFormalsNamedS[] = {
+    {.declarations = "function automatic int f(own_t s);\n"
+                     "  return s.p + s.t.lo;\n"
+                     "endfunction\n"
+                     "class D;\nendclass\n",
+     .call = "      $display(\"%0d\", f(o));\n",
+     .printed = "7\n"},
+    {.declarations = "function automatic int f(\n"
+                     "    struct packed {bit [7:0] q; bit [7:0] p;} s);\n"
+                     "  return s.p;\n"
+                     "endfunction\n"
+                     "class D;\nendclass\n",
+     .call = "      $display(\"%0d\", f(16'h0107));\n",
+     .printed = "7\n"},
+    {.declarations = "function automatic int f(own_t s [$]);\n"
+                     "  return s[0].p + s[0].t.lo;\n"
+                     "endfunction\n"
+                     "class D;\nendclass\n",
+     .call = "      a.push_back(o);\n"
+             "      $display(\"%0d\", f(a));\n",
+     .printed = "7\n"},
+    {.declarations = "function automatic int f(own_t s [2]);\n"
+                     "  return s[1].p + s[1].t.lo;\n"
+                     "endfunction\n"
+                     "class D;\nendclass\n",
+     .call = "      b[1] = o;\n"
+             "      $display(\"%0d\", f(b));\n",
+     .printed = "7\n"},
+};
+
+void ExpectTheOuterTypeKept(const Place& place, const LocalNamedS& local) {
+  ExpectIn(place,
+           std::string(kOwnStructure)
+               .append("outer_t s;\n")
+               .append(local.declarations),
+           std::string("    s.p = 5; s.q = 6; s.t = 16'hABCD;\n")
+               .append(local.call)
+               .append("    $display(\"%0d %0d %0h\", s.p, s.q, s.t);\n"),
+           std::string(local.printed).append("5 6 abcd\n"));
+}
+
+TEST(LocalStructureTypes, LeaveTheOuterVariableItsOwnType) {
+  for (const LocalNamedS& local : kLocalsNamedS) {
+    for (const Place& place : kPlaces) ExpectTheOuterTypeKept(place, local);
+  }
+}
+
+TEST(LocalStructureTypes, OfAFormalLeaveTheOuterVariableItsOwnType) {
+  for (const LocalNamedS& formal : kFormalsNamedS) {
+    std::string call =
+        "    begin\n"
+        "      automatic own_t o = '{q: 1, t: 16'h0004, p: 3};\n"
+        "      automatic own_t a [$];\n"
+        "      automatic own_t b [2];\n";
+    call.append(formal.call).append("    end\n");
+    for (const Place& place : kPlaces) {
+      ExpectTheOuterTypeKept(place, {.declarations = formal.declarations,
+                                     .call = call,
+                                     .printed = formal.printed});
+    }
+  }
+}
+
+TEST(LocalStructureTypes, OfAFormalGivenAPatternLeaveTheOuterVariablesType) {
+  ExpectTheOuterTypeKept(
+      kModule,
+      {.declarations = "function automatic int f(own_t s);\n"
+                       "  return s.p + s.t.lo;\n"
+                       "endfunction\n"
+                       "class D;\nendclass\n",
+       .call = "    $display(\"%0d\", f('{q: 1, t: 16'h0004, p: 3}));\n",
+       .printed = "7\n"});
+}
+
 TEST(OwnPropertyPaths, ReachTheQueueInTheClassesStructure) {
   for (std::string_view outer :
        {"struct {int n; int d[$];} s;\n", "own_t s;\n"}) {

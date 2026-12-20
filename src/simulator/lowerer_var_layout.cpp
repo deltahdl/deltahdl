@@ -301,13 +301,17 @@ void RegisterAggregateLayout(std::string_view name, const DataType* dtype,
 }
 
 const StructTypeInfo* InlineAggregateLayout(const DataType& written,
-                                            SimContext& ctx) {
+                                            uint32_t width, SimContext& ctx) {
   Arena& arena = ctx.GetArena();
   auto* key = arena.Create<std::string>(
       std::format("@{:x}", reinterpret_cast<uintptr_t>(&written)));
-  RegisterAggregateLayout(*key, &written, MembersWidth(written, ctx), ctx,
-                          arena);
+  RegisterAggregateLayout(*key, &written, width, ctx, arena);
   return ctx.FindStructType(*key);
+}
+
+const StructTypeInfo* InlineAggregateLayout(const DataType& written,
+                                            SimContext& ctx) {
+  return InlineAggregateLayout(written, MembersWidth(written, ctx), ctx);
 }
 
 }  // namespace delta

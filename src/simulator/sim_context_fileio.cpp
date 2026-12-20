@@ -577,6 +577,24 @@ void SimContext::SetVariableClassType(std::string_view var,
   var_class_types_[var] = type;
 }
 
+void SimContext::SetVariableStructType(std::string_view var,
+                                       std::string_view type) {
+  if (!RecordLocalLayout(var, FindStructType(type)))
+    SetDeclaredStructType(var, type);
+}
+
+const StructTypeInfo* SimContext::GetVariableStructType(
+    std::string_view var) const {
+  const StructTypeInfo* local = FindLocalLayout(var);
+  return local != nullptr ? local : GetDeclaredStructType(var);
+}
+
+std::string_view SimContext::VariableStructTypeName(
+    std::string_view var) const {
+  const StructTypeInfo* local = FindLocalLayout(var);
+  return local != nullptr ? local->type_name : DeclaredStructTypeName(var);
+}
+
 std::string_view SimContext::GetVariableClassType(std::string_view var) const {
   const std::string kEnclosing = EnclosingScopeKey(var);
   if (!kEnclosing.empty()) {
