@@ -935,4 +935,45 @@ TEST(NonblockingAssignSim, AStructureMemberArrayTakesTheSampledArray) {
       "array size mismatch in assignment to fixed-size array", 11, "7.6"));
 }
 
+TEST(NonblockingAssignSim, ASelectOfAPropertyKeepsTheObjectItNamed) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "interface ifc; logic [3:0] bus; endinterface\n"
+          "module t;\n"
+          "  class C;\n"
+          "    int a[3];\n"
+          "    bit [7:0] v;\n"
+          "    static int sa[2];\n"
+          "    virtual ifc vif;\n"
+          "    task bare(); a[1] <= 5; v[3:0] <= 6; sa[1] <= 7; endtask\n"
+          "    task self(); this.a[2] <= 8; this.v[7:4] <= 9; endtask\n"
+          "    task drive(); vif.bus[1] <= 1; endtask\n"
+          "  endclass\n"
+          "  class D extends C;\n"
+          "    task up(); super.a[0] <= 4; endtask\n"
+          "  endclass\n"
+          "  task automatic put(C c); c.a[1] <= 21; c.v[7:4] <= 2; endtask\n"
+          "  ifc i();\n"
+          "  int a[3];\n"
+          "  D d = new;\n"
+          "  C e = new, o;\n"
+          "  initial begin\n"
+          "    i.bus = 0;\n"
+          "    d.vif = i;\n"
+          "    d.bare(); d.self(); d.up(); d.drive();\n"
+          "    #1 $display(\"%0d %0d %0d %h\", d.a[0], d.a[1], d.a[2], d.v);\n"
+          "    $display(\"%0d %0d %b\", C::sa[1], a[1], i.bus);\n"
+          "    o = d;\n"
+          "    o.a[1] <= #1 31; o.v[3:0] <= #1 3;\n"
+          "    o = e;\n"
+          "    put(o);\n"
+          "    #2 $display(\"%0d %h %0d %h\", d.a[1], d.v, e.a[1], e.v);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "4 5 8 96\n7 0 0010\n31 93 21 20\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

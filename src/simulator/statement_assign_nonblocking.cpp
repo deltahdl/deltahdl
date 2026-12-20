@@ -19,6 +19,7 @@
 #include "simulator/class_object.h"
 #include "simulator/clocking.h"
 #include "simulator/eval_array.h"
+#include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_call_result.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_function_args_internal.h"
@@ -293,20 +294,97 @@ struct DeferredLhsWrite {
   Logic4Vec value;
   LhsWriter write;
 };
+
+struct LhsRoot {
+  const Expr* handle = nullptr;
+  const ClassTypeInfo* cls = nullptr;
+  std::string_view member = {};
+};
+
+struct HeldLhs {
+  const Expr* lhs = nullptr;
+  ClassObject* self = nullptr;
+  const ClassTypeInfo* cls = nullptr;
+};
 }  // namespace
+
+static LhsRoot RootOfMember(const Expr* access, SimContext& ctx) {
+  for (const Expr* e = access; e != nullptr;) {
+    if (e->kind == ExprKind::kSelect) {
+      e = e->base;
+      continue;
+    }
+    if (e->kind == ExprKind::kIdentifier)
+      return {.handle = nullptr, .cls = nullptr, .member = e->text};
+    if (e->kind != ExprKind::kMemberAccess || e->is_scope_resolution) break;
+    const ClassTypeInfo* declared = DeclaredClassOfHandle(e->lhs, ctx);
+    if (declared != nullptr)
+      return {.handle = e->lhs, .cls = declared, .member = e->rhs->text};
+    e = e->lhs;
+  }
+  return {};
+}
+
+static Expr* WithHandleNamedThis(const Expr* e, const Expr* handle,
+                                 Arena& arena) {
+  if (e == handle) {
+    auto* self = arena.Create<Expr>();
+    self->kind = ExprKind::kIdentifier;
+    self->range = handle->range;
+    self->text = "this";
+    return self;
+  }
+  auto* copy = arena.Create<Expr>(*e);
+  if (e->kind == ExprKind::kSelect) {
+    copy->base = WithHandleNamedThis(e->base, handle, arena);
+  } else {
+    copy->lhs = WithHandleNamedThis(e->lhs, handle, arena);
+  }
+  return copy;
+}
+
+static bool NamesAStaticOrNoProperty(const ClassTypeInfo* cls,
+                                     std::string_view member) {
+  const ClassTypeInfo::PropertyInfo* prop =
+      cls != nullptr ? cls->FindProperty(member) : nullptr;
+  return prop == nullptr || prop->is_static;
+}
+
+static HeldLhs HoldLhs(const Expr* lhs, SimContext& ctx, Arena& arena) {
+  HeldLhs held{
+      .lhs = lhs, .self = ctx.CurrentThis(), .cls = ctx.CurrentMethodClass()};
+  if (lhs->kind == ExprKind::kStreamingConcat) return held;
+  const LhsRoot kRoot = RootOfMember(lhs, ctx);
+  if (kRoot.handle != nullptr && !NamesTheRunningObject(kRoot.handle)) {
+    held.lhs = WithHandleNamedThis(lhs, kRoot.handle, arena);
+    held.self =
+        ctx.GetClassObject(EvalExpr(kRoot.handle, ctx, arena).ToUint64());
+    held.cls = kRoot.cls;
+  }
+  const ClassTypeInfo* searched =
+      kRoot.handle != nullptr ? kRoot.cls : held.cls;
+  if (searched == nullptr && held.self != nullptr) searched = held.self->type;
+  if (NamesAStaticOrNoProperty(searched, kRoot.member)) held.self = nullptr;
+  return held;
+}
 
 static void ScheduleDeferredLhsWrite(const DeferredLhsWrite& w,
                                      uint64_t delay_ticks, SimContext& ctx,
                                      Arena& arena) {
   auto* event = ctx.GetScheduler().GetEventPool().Acquire();
   event->kind = EventKind::kUpdate;
-  auto snaps = CollectLhsIndexSnapshots(w.lhs, ctx, arena);
-  event->callback = [w, snaps, &ctx, &arena]() {
+  const HeldLhs kHeld = HoldLhs(w.lhs, ctx, arena);
+  auto snaps = CollectLhsIndexSnapshots(kHeld.lhs, ctx, arena);
+  event->callback = [w, kHeld, snaps, &ctx, &arena]() {
+    ctx.PushThis(kHeld.self);
+    ctx.PushMethodClass(kHeld.cls);
     InstallLhsIndexSnapshots(snaps, ctx);
-    w.write(w.lhs, w.value, ctx, arena);
+    w.write(kHeld.lhs, w.value, ctx, arena);
     ClearLhsIndexSnapshots(snaps, ctx);
+    ctx.PopMethodClass();
+    ctx.PopThis();
   };
-  PinEventHandles(*event, ctx, {w.value});
+  PinEventHandles(*event, ctx, {w.value}, kHeld.self);
   ScheduleNbaEvent(event, delay_ticks, ctx);
 }
 

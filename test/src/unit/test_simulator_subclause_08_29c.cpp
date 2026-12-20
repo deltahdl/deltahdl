@@ -345,8 +345,7 @@ TEST(ClassGcSim, PendingNonblockingAssignmentToAMemberKeepsItsObject) {
   }
 }
 
-TEST(ClassGcSim,
-     DISABLED_PendingNonblockingAssignmentToASelectOfAMemberKeepsItsObject) {
+TEST(ClassGcSim, PendingNonblockingAssignmentToASelectOfAMemberKeepsItsObject) {
   SimFixture f;
   std::string out = RunCapture(
       "class C; int x; static int s; int a[2]; logic [7:0] v; int q[$]; C "
