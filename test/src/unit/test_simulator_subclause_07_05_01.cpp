@@ -677,4 +677,193 @@ TEST(DynamicArrayNewSimulation, RefToAnElementOutdatedByNewWritesNothing) {
             "0 3\n");
 }
 
+TEST(DynamicArrayNewSimulation,
+     AClassPropertyDeclaredWithNewHoldsDefaultElements) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  class E; int v = 5; endclass\n"
+          "  class C;\n"
+          "    int a [] = new[2];\n"
+          "    logic [3:0] x [] = new[2];\n"
+          "    string s [] = new[2];\n"
+          "    E e [] = new[2];\n"
+          "  endclass\n"
+          "  C c = new;\n"
+          "  initial begin\n"
+          "    $display(\"%0d %0d %0d %0d\", c.a.size(), c.x.size(), "
+          "c.s.size(),\n"
+          "             c.e.size());\n"
+          "    $display(\"%0d %b %0d %0d\", c.a[1], c.x[1], c.s[1] == \"\",\n"
+          "             c.e[1] == null);\n"
+          "    c.a[1] = 7; c.x[0] = 4'b1010; c.s[1] = \"hi\"; c.e[1] = new;\n"
+          "    $display(\"%0d %0d %b %b\", c.a[0], c.a[1], c.x[0], c.x[1]);\n"
+          "    $display(\"%s %0d %0d\", c.s[1], c.e[1].v, c.e[0] == null);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "2 2 2 2\n0 xxxx 1 1\n0 7 1010 xxxx\nhi 5 1\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(DynamicArrayNewSimulation,
+     AClassPropertyDeclaredWithNewCopiesItsInitializer) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  int src [3] = '{4, 5, 6};\n"
+          "  class C;\n"
+          "    int b [3] = '{1, 2, 3};\n"
+          "    int cut [] = new[2](b);\n"
+          "    int pad [] = new[4](cut);\n"
+          "    int top [] = new[3](src);\n"
+          "  endclass\n"
+          "  C c;\n"
+          "  initial begin\n"
+          "    c = new;\n"
+          "    $display(\"%0d %0d %0d\", c.cut.size(), c.cut[0], c.cut[1]);\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", c.pad.size(), c.pad[0], "
+          "c.pad[1],\n"
+          "             c.pad[2], c.pad[3]);\n"
+          "    $display(\"%0d %0d %0d %0d\", c.top.size(), c.top[0], "
+          "c.top[1],\n"
+          "             c.top[2]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "2 1 2\n4 1 2 0 0\n3 4 5 6\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(DynamicArrayNewSimulation,
+     AClassPropertyDeclaredWithNewIsSizedByItsClass) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class P #(int N = 2); int a [] = new[N]; endclass\n"
+                       "  class D; int n = 3; int a [] = new[n + 1]; endclass\n"
+                       "  P p = new;\n"
+                       "  P #(5) q = new;\n"
+                       "  D d = new;\n"
+                       "  initial $display(\"%0d %0d %0d\", p.a.size(), "
+                       "q.a.size(), d.a.size());\n"
+                       "endmodule\n",
+                       f),
+            "2 5 4\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(DynamicArrayNewSimulation, AClassPropertyDeclaredWithNewOfZeroIsEmpty) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  class C;\n"
+                 "    int b [2] = '{1, 2};\n"
+                 "    int z [] = new[0];\n"
+                 "    int y [] = new[0](b);\n"
+                 "  endclass\n"
+                 "  C c = new;\n"
+                 "  initial $display(\"%0d %0d\", c.z.size(), c.y.size());\n"
+                 "endmodule\n",
+                 f),
+      "0 0\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(DynamicArrayNewSimulation, AClassPropertyOfANegativeSizeIsReported) {
+  SimFixture f;
+  RunCapture(
+      "module t;\n"
+      "  class C;\n"
+      "    int n [] = new[-1];\n"
+      "  endclass\n"
+      "  C c = new;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "dynamic array new[] size is negative", 3,
+                            "7.5.1"));
+}
+
+TEST(DynamicArrayNewSimulation, AStaticClassPropertyDeclaredWithNewIsSized) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C;\n"
+                       "    static int b [2] = '{8, 9};\n"
+                       "    static int s [] = new[3];\n"
+                       "    static int u [] = new[3](b);\n"
+                       "  endclass\n"
+                       "  initial begin\n"
+                       "    $display(\"%0d %0d\", C::s.size(), C::s[2]);\n"
+                       "    $display(\"%0d %0d %0d %0d\", C::u.size(), "
+                       "C::u[0], C::u[1], C::u[2]);\n"
+                       "    C::s[2] = 6;\n"
+                       "    $display(\"%0d %0d\", C::s[1], C::s[2]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "3 0\n3 8 9 0\n0 6\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(DynamicArrayNewSimulation, ABaseClassPropertyDeclaredWithNewIsSized) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  class B; int a [] = new[2]; int k [] = new[1]; endclass\n"
+                 "  class D extends B;\n"
+                 "    int a [] = new[3];\n"
+                 "    function int up(); return super.a.size(); endfunction\n"
+                 "  endclass\n"
+                 "  D d = new;\n"
+                 "  initial $display(\"%0d %0d %0d\", d.a.size(), d.up(), "
+                 "d.k.size());\n"
+                 "endmodule\n",
+                 f),
+      "3 2 1\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(DynamicArrayNewSimulation,
+     NewAssignedToAClassPropertyCopiesAModulesArray) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  int src [3] = '{4, 5, 6};\n"
+                 "  int q [$] = {7, 8};\n"
+                 "  class C; int a []; endclass\n"
+                 "  C c = new;\n"
+                 "  initial begin\n"
+                 "    c.a = new[2](src);\n"
+                 "    $display(\"%0d %0d %0d\", c.a.size(), c.a[0], c.a[1]);\n"
+                 "    c.a = new[3](q);\n"
+                 "    $display(\"%0d %0d %0d %0d\", c.a.size(), c.a[0], "
+                 "c.a[1], c.a[2]);\n"
+                 "    c.a = new[4](c.a);\n"
+                 "    $display(\"%0d %0d %0d %0d\", c.a.size(), c.a[0], "
+                 "c.a[1], c.a[3]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "2 4 5\n3 7 8 0\n4 7 8 0\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(DynamicArrayNewSimulation,
+     ANegativeSizeAssignedToAClassPropertyIsReported) {
+  SimFixture f;
+  RunCapture(
+      "module t;\n"
+      "  class C; int a []; endclass\n"
+      "  C c = new;\n"
+      "  int n = -1;\n"
+      "  initial c.a = new[n];\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "dynamic array new[] size is negative", 5,
+                            "7.5.1"));
+}
+
 }  // namespace

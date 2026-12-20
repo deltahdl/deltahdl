@@ -126,20 +126,17 @@ static void CreateStaticProperties(ClassTypeInfo* info, Arena& arena) {
   }
 }
 
-static bool TryInitStaticArrayPattern(ClassTypeInfo* info,
-                                      const ClassTypeInfo::PropertyInfo& p,
-                                      SimContext& ctx, Arena& arena) {
-  if (!IsClassArrayAggregateInit(p.init_expr) ||
-      (!p.IsArray() && p.dim_sizes.size() < 2)) {
-    return false;
-  }
+static bool TryInitStaticArray(ClassTypeInfo* info,
+                               const ClassTypeInfo::PropertyInfo& p,
+                               SimContext& ctx, Arena& arena) {
+  if (!p.IsArray() && p.dim_sizes.size() < 2) return false;
   ClassArrayRef ref;
   ref.prop = &p;
   ref.static_owner = info;
   const bool kMulti = p.dim_sizes.size() >= 2;
   ref.size = kMulti ? p.dim_sizes[0] : p.array_size;
   ref.lo = kMulti ? p.dim_los[0] : (p.is_dynamic ? 0 : p.array_lo);
-  return InitClassArrayAggregate(ref, p.init_expr, ctx, arena);
+  return InitClassArray(ref, p.init_expr, ctx, arena);
 }
 
 static void InitStaticProperty(ClassTypeInfo* info,
@@ -153,7 +150,7 @@ static void InitStaticProperty(ClassTypeInfo* info,
   if (InitStaticClassQueueProperty(info, p.name, p.init_expr, ctx) ||
       InitStaticClassAssocProperty(info, p.name, p.init_expr, ctx))
     return;
-  if (TryInitStaticArrayPattern(info, p, ctx, arena)) return;
+  if (TryInitStaticArray(info, p, ctx, arena)) return;
   if (p.init_expr->kind == ExprKind::kCall && p.init_expr->text == "new") {
     std::string_view cls = PropertyClassName(nullptr, info, p.name, ctx);
     if (!cls.empty()) {

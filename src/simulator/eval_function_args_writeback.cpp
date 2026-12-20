@@ -174,8 +174,7 @@ static void AssignClassArray(const Expr* actual,
   ClassArrayRef ref;
   if (!ResolveClassArray(actual, ctx, arena, ref)) return;
   if (ref.prop->is_dynamic) {
-    ResizeClassArray(ref, static_cast<uint32_t>(src.size()), nullptr, ctx,
-                     arena);
+    ResizeClassArray(ref, static_cast<uint32_t>(src.size()), ctx, arena);
     ref.size = static_cast<uint32_t>(src.size());
   }
   ArrayInfo shape = ClassArrayShape(ref);

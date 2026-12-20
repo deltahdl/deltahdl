@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -93,6 +94,136 @@ TEST(ArrayAssignmentSimulation, ACopyPairsEachDimensionFromItsLeftBound) {
           f),
       "11223344\n11223344\n11223344\n11223344\n");
   EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ArrayAssignmentSimulation, AnotherArrayInitializesADynamicClassProperty) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int src [2] = '{8, 9};\n"
+                       "  class C;\n"
+                       "    int b [2] = '{3, 4};\n"
+                       "    int q [$] = {5, 6, 7};\n"
+                       "    int from_fixed [] = b;\n"
+                       "    int from_queue [] = q;\n"
+                       "    int from_dynamic [] = from_queue;\n"
+                       "    int from_module [] = src;\n"
+                       "  endclass\n"
+                       "  C c;\n"
+                       "  initial begin\n"
+                       "    c = new;\n"
+                       "    $display(\"%0d %0d %0d\", c.from_fixed.size(), "
+                       "c.from_fixed[0],\n"
+                       "             c.from_fixed[1]);\n"
+                       "    $display(\"%0d %0d %0d\", c.from_queue.size(), "
+                       "c.from_queue[0],\n"
+                       "             c.from_queue[2]);\n"
+                       "    $display(\"%0d %0d %0d\", c.from_dynamic.size(), "
+                       "c.from_dynamic[1],\n"
+                       "             c.from_dynamic[2]);\n"
+                       "    $display(\"%0d %0d %0d\", c.from_module.size(), "
+                       "c.from_module[0],\n"
+                       "             c.from_module[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 3 4\n3 5 7\n3 6 7\n2 8 9\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ArrayAssignmentSimulation,
+     AnotherArrayInitializesAFixedSizeClassProperty) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  class C;\n"
+          "    int b [2] = '{3, 4};\n"
+          "    int q [$] = {5, 6, 7};\n"
+          "    int d [] = b;\n"
+          "    int down [1:0] = b;\n"
+          "    int three [3] = q;\n"
+          "    int two [2] = d;\n"
+          "    int grid [2][2] = '{'{1, 2}, '{3, 4}};\n"
+          "    int copy [1:0][2] = grid;\n"
+          "  endclass\n"
+          "  C c = new;\n"
+          "  initial begin\n"
+          "    $display(\"%0d %0d\", c.down[1], c.down[0]);\n"
+          "    $display(\"%0d %0d %0d\", c.three[0], c.three[1], c.three[2]);\n"
+          "    $display(\"%0d %0d\", c.two[0], c.two[1]);\n"
+          "    $display(\"%0d %0d %0d %0d\", c.copy[1][0], c.copy[1][1], "
+          "c.copy[0][0],\n"
+          "             c.copy[0][1]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "3 4\n5 6 7\n3 4\n1 2 3 4\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ArrayAssignmentSimulation, AnotherStaticPropertyInitializesAStaticOne) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  class C;\n"
+          "    static int b [2] = '{3, 4};\n"
+          "    static int d [] = b;\n"
+          "    static int down [1:0] = d;\n"
+          "    static int grid [2][2] = '{'{1, 2}, '{3, 4}};\n"
+          "    static int copy [2][2] = grid;\n"
+          "  endclass\n"
+          "  initial begin\n"
+          "    $display(\"%0d %0d %0d\", C::d.size(), C::d[0], C::d[1]);\n"
+          "    $display(\"%0d %0d\", C::down[1], C::down[0]);\n"
+          "    $display(\"%0d %0d\", C::copy[0][1], C::copy[1][0]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "2 3 4\n3 4\n2 3\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ArrayAssignmentSimulation, AnArrayACallReturnsInitializesAClassProperty) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  typedef int a_t [2];\n"
+                 "  int src [3] = '{4, 5, 6};\n"
+                 "  function automatic a_t f(); return '{8, 9}; endfunction\n"
+                 "  class C;\n"
+                 "    int d [] = f();\n"
+                 "    int e [2] = f();\n"
+                 "    int g [] = src.find(x) with (x > 4);\n"
+                 "  endclass\n"
+                 "  C c;\n"
+                 "  initial begin\n"
+                 "    c = new;\n"
+                 "    $display(\"%0d %0d %0d\", c.d.size(), c.d[0], c.d[1]);\n"
+                 "    $display(\"%0d %0d\", c.e[0], c.e[1]);\n"
+                 "    $display(\"%0d %0d %0d\", c.g.size(), c.g[0], c.g[1]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "2 8 9\n8 9\n2 5 6\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ArrayAssignmentSimulation, AQueueOfAnotherSizeLeavesAFixedClassProperty) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C;\n"
+                       "    int q [$] = {5, 6, 7};\n"
+                       "    int two [2] = q;\n"
+                       "  endclass\n"
+                       "  C c = new;\n"
+                       "  initial $display(\"%0d %0d\", c.two[0], c.two[1]);\n"
+                       "endmodule\n",
+                       f),
+            "0 0\n");
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "array size mismatch in assignment to fixed-size array", 4, "7.6"));
 }
 
 }  // namespace

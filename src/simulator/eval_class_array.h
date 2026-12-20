@@ -57,8 +57,8 @@ bool ClassArrayDimensionDescends(const ClassArrayRef& ref);
 uint32_t ClassArraySize(const ClassObject* obj, const ClassTypeInfo* level,
                         const ClassTypeInfo::PropertyInfo& prop);
 
-void ResizeClassArray(const ClassArrayRef& ref, uint32_t size,
-                      const ClassArrayRef* init, SimContext& ctx, Arena& arena);
+void ResizeClassArray(const ClassArrayRef& ref, uint32_t size, SimContext& ctx,
+                      Arena& arena);
 
 const ClassTypeInfo* ClassOfScopePrefix(const Expr* prefix, SimContext& ctx,
                                         Arena& arena);
@@ -94,10 +94,8 @@ void StoreClassArrayLeafValues(ClassArrayRef dst,
                                const std::vector<Logic4Vec>& elems,
                                SimContext& ctx, Arena& arena);
 
-bool IsClassArrayAggregateInit(const Expr* init);
-
-bool InitClassArrayAggregate(const ClassArrayRef& ref, const Expr* init,
-                             SimContext& ctx, Arena& arena);
+bool InitClassArray(const ClassArrayRef& ref, const Expr* init, SimContext& ctx,
+                    Arena& arena);
 
 bool PropertyArrayElements(const Expr* src, SimContext& ctx, Arena& arena,
                            std::vector<Logic4Vec>& out);

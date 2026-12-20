@@ -422,15 +422,11 @@ bool ResolveClassArray(const Expr* base, SimContext& ctx, Arena& arena,
   return true;
 }
 
-void ResizeClassArray(const ClassArrayRef& ref, uint32_t size,
-                      const ClassArrayRef* init, SimContext& ctx,
+void ResizeClassArray(const ClassArrayRef& ref, uint32_t size, SimContext& ctx,
                       Arena& arena) {
   for (uint32_t i = 0; i < size; ++i) {
-    Logic4Vec val =
-        init != nullptr && i < init->size
-            ? OwnRhsWords(ReadClassArrayElement(*init, i, ctx, arena), arena)
-            : ElementDefault(*ref.prop, arena);
-    SetSlot(ref, ClassArrayRefElementKey(ref, i), val, ctx);
+    SetSlot(ref, ClassArrayRefElementKey(ref, i),
+            ElementDefault(*ref.prop, arena), ctx);
   }
   SetSlot(ref, ClassArraySizeKey(HeldPath(ref)),
           MakeLogic4VecVal(arena, 32, size), ctx);
@@ -473,7 +469,7 @@ bool TryEvalClassArrayMethodCall(const Expr* expr, SimContext& ctx,
     return true;
   }
   if (method == "delete" && ref.prop->is_dynamic) {
-    ResizeClassArray(ref, 0, nullptr, ctx, arena);
+    ResizeClassArray(ref, 0, ctx, arena);
     out = MakeLogic4VecVal(arena, 1, 0);
     return true;
   }
@@ -560,32 +556,46 @@ void StoreClassArrayElement(const ClassArrayRef& ref, int64_t index,
   SetSlot(ref, ClassArrayRefElementKey(ref, index), stored, ctx);
 }
 
-bool TryClassArrayNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  const Expr* rhs = stmt->rhs;
-  if (rhs == nullptr || rhs->kind != ExprKind::kCall || rhs->text != "new" ||
-      rhs->args.empty()) {
+static bool IsArrayNew(const Expr* value) {
+  return value->kind == ExprKind::kCall && value->text == "new" &&
+         !value->args.empty();
+}
+
+static bool EvalArrayNewSize(const Expr* array_new, SimContext& ctx,
+                             Arena& arena, uint32_t& size) {
+  int64_t written = LongintValue(EvalExpr(array_new->args[0], ctx, arena));
+  if (written < 0) {
+    ctx.GetDiag().Error(array_new->args[0]->range.start,
+                        "dynamic array new[] size is negative",
+                        Subclause("7.5.1"));
     return false;
   }
+  size = static_cast<uint32_t>(written);
+  return true;
+}
+
+static void FillByArrayNew(const ClassArrayRef& dst, const Expr* array_new,
+                           SimContext& ctx, Arena& arena) {
+  std::vector<Logic4Vec> values;
+  if (array_new->args.size() > 1 &&
+      !ClassArrayLeafValues(array_new->args[1], ctx, arena, values))
+    CollectQueueElements(array_new->args[1], ctx, arena, values);
+  ResizeClassArray(dst, dst.size, ctx, arena);
+  for (uint32_t i = 0; i < dst.size && i < values.size(); ++i)
+    StoreClassArrayElement(dst, i, values[i], ctx, arena);
+}
+
+bool TryClassArrayNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
+  if (!IsArrayNew(stmt->rhs)) return false;
   ClassArrayRef ref;
   if (!ResolveClassArray(stmt->lhs, ctx, arena, ref) || !ref.prop->is_dynamic)
     return false;
-  Logic4Vec size_val = EvalExpr(rhs->args[0], ctx, arena);
-  int64_t size = LongintValue(size_val);
-  if (size < 0) {
-    ctx.GetDiag().Error(rhs->args[0]->range.start,
-                        "dynamic array new[] size is negative",
-                        Subclause("7.5.1"));
-    return true;
-  }
-  ClassArrayRef init;
-  bool has_init =
-      rhs->args.size() > 1 && ResolveClassArray(rhs->args[1], ctx, arena, init);
-  ResizeClassArray(ref, static_cast<uint32_t>(size), has_init ? &init : nullptr,
-                   ctx, arena);
+  if (!EvalArrayNewSize(stmt->rhs, ctx, arena, ref.size)) return true;
+  FillByArrayNew(ref, stmt->rhs, ctx, arena);
   DropDroppedElementModes(ref.static_owner != nullptr
                               ? ref.static_owner->static_rand_active
                               : ref.obj->rand_active,
-                          ref.prop->name, size);
+                          ref.prop->name, ref.size);
   return true;
 }
 
@@ -695,8 +705,7 @@ bool StoreClassArrayPattern(const ClassArrayRef& dst_ref, const Expr* rhs,
   values.reserve(dst.size);
   for (uint32_t i = 0; i < dst.size; ++i)
     values.push_back(PatternItemAt(rhs, kTarget, i, ctx, arena));
-  if (dst.prop->is_dynamic)
-    ResizeClassArray(dst, dst.size, nullptr, ctx, arena);
+  if (dst.prop->is_dynamic) ResizeClassArray(dst, dst.size, ctx, arena);
   for (uint32_t i = 0; i < dst.size; ++i)
     StoreClassArrayElement(dst, IndexFromLeft(dst, i), values[i], ctx, arena);
   return true;
@@ -740,7 +749,7 @@ void StoreClassArrayLeafValues(ClassArrayRef dst,
                                SimContext& ctx, Arena& arena) {
   if (dst.prop->is_dynamic) {
     dst.size = static_cast<uint32_t>(elems.size());
-    ResizeClassArray(dst, dst.size, nullptr, ctx, arena);
+    ResizeClassArray(dst, dst.size, ctx, arena);
   }
   std::vector<ClassArrayLeaf> leaves;
   LeafSlotsFromLeft(dst, leaves);
@@ -768,23 +777,36 @@ static void StoreClassArrayLeaves(const ClassArrayAssignSite& site,
   StoreClassArrayLeafValues(dst, elems, ctx, arena);
 }
 
-bool IsClassArrayAggregateInit(const Expr* init) {
-  return init->kind == ExprKind::kAssignmentPattern ||
-         init->kind == ExprKind::kStreamingConcat ||
-         init->kind == ExprKind::kConcatenation || IsArrayBitStreamCast(init);
+static bool ArrayInitElements(const Expr* init, SimContext& ctx, Arena& arena,
+                              std::vector<Logic4Vec>& out) {
+  if (PropertyArrayElements(init, ctx, arena, out) ||
+      NonPropertyArrayElements(init, ctx, arena, out))
+    return true;
+  const QueueObject* result = FindQueueOfBase(init, ctx, arena);
+  if (result == nullptr) return false;
+  out = result->elements;
+  return true;
 }
 
-bool InitClassArrayAggregate(const ClassArrayRef& ref, const Expr* init,
-                             SimContext& ctx, Arena& arena) {
+bool InitClassArray(const ClassArrayRef& ref, const Expr* init, SimContext& ctx,
+                    Arena& arena) {
   if (init->kind == ExprKind::kAssignmentPattern)
     return StoreClassArrayPattern(ref, init, ctx, arena);
-  if (init->kind == ExprKind::kConcatenation) {
-    StoreClassArrayLeaves({.rhs = init, .assign_loc = init->range.start}, ref,
-                          CollectConcatElements(init, ctx, arena), ctx, arena);
+  if (init->kind == ExprKind::kStreamingConcat || IsArrayBitStreamCast(init)) {
+    StreamIntoClassArray(ref, BitStreamSource(init, ctx, arena),
+                         BitStreamFitOf(init, init->range.start), ctx, arena);
     return true;
   }
-  StreamIntoClassArray(ref, BitStreamSource(init, ctx, arena),
-                       BitStreamFitOf(init, init->range.start), ctx, arena);
+  if (IsArrayNew(init)) {
+    ClassArrayRef sized = ref;
+    if (EvalArrayNewSize(init, ctx, arena, sized.size))
+      FillByArrayNew(sized, init, ctx, arena);
+    return true;
+  }
+  std::vector<Logic4Vec> elems;
+  if (!ArrayInitElements(init, ctx, arena, elems)) return false;
+  StoreClassArrayLeaves({.rhs = init, .assign_loc = init->range.start}, ref,
+                        elems, ctx, arena);
   return true;
 }
 

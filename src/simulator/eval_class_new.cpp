@@ -201,10 +201,10 @@ static bool TryStructPropertyDefault(const ClassTypeInfo::PropertyInfo& prop,
   return true;
 }
 
-static bool TryInitClassArrayPattern(const ClassTypeInfo* info,
-                                     const ClassTypeInfo::PropertyInfo& prop,
-                                     Construction& c) {
-  if (prop.init_expr == nullptr || !IsClassArrayAggregateInit(prop.init_expr) ||
+static bool TryInitClassArray(const ClassTypeInfo* info,
+                              const ClassTypeInfo::PropertyInfo& prop,
+                              Construction& c) {
+  if (prop.init_expr == nullptr ||
       (!prop.IsArray() && prop.dim_sizes.size() < 2)) {
     return false;
   }
@@ -212,8 +212,8 @@ static bool TryInitClassArrayPattern(const ClassTypeInfo* info,
   Logic4Vec fill = prop.is_4state ? MakeAllX(c.arena, width)
                                   : MakeLogic4VecVal(c.arena, width, 0);
   StoreClassPropertyDefault(info, prop, fill, c.obj, c.arena);
-  return InitClassArrayAggregate(ClassElementQueueRoot(c.obj, info, prop),
-                                 prop.init_expr, c.ctx, c.arena);
+  return InitClassArray(ClassElementQueueRoot(c.obj, info, prop),
+                        prop.init_expr, c.ctx, c.arena);
 }
 
 static Logic4Vec UninitializedPropertyValue(
@@ -273,12 +273,12 @@ static void InitClassPropertyDefault(
   if (TryInitClassAssocProperty(info, prop, c)) return;
   if (TryInitClassSyncProperty(obj, info, prop.name, prop.init_expr, ctx))
     return;
+  if (TryInitClassArray(info, prop, c)) return;
   Logic4Vec val;
   if (prop.init_expr && TryInitClassPropertyNew(info, prop, ctx, arena, val)) {
     StoreClassPropertyDefault(info, prop, val, obj, arena);
     return;
   }
-  if (TryInitClassArrayPattern(info, prop, c)) return;
   if (prop.init_expr) {
     val = WrittenPropertyValue(info, prop, c);
   } else if (!TryStructPropertyDefault(prop, ctx, arena, val)) {

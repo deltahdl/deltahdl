@@ -461,4 +461,18 @@ TEST(LexicalConventionSim, StringLiteralBesideAStringOperandIsAString) {
       "abcx 4 1 0 1\n");
 }
 
+TEST(LexicalConventionSim, ACharacterInitializesAClassPropertyOfOneByte) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C;\n"
+                       "    byte b [1] = \"x\";\n"
+                       "  endclass\n"
+                       "  C c = new;\n"
+                       "  initial $display(\"%s %0d\", c.b[0], c.b[0]);\n"
+                       "endmodule\n",
+                       f),
+            "x 120\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
