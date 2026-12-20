@@ -80,6 +80,14 @@ bool AllElementsConstant(const std::vector<Expr*>& elems,
   return true;
 }
 
+static bool AllGivenArgumentsConstant(const std::vector<Expr*>& args,
+                                      const ScopeMap& scope) {
+  for (auto* arg : args) {
+    if (arg != nullptr && !IsConstantExpr(arg, scope)) return false;
+  }
+  return true;
+}
+
 static bool IsConstEvenWithNonConstArgs(std::string_view name) {
   static const std::unordered_set<std::string_view> kFuncs = {
       "$bits", "$dimensions", "$unpacked_dimensions", "$left", "$right",
@@ -184,7 +192,7 @@ bool IsConstantExpr(const Expr* expr, const ScopeMap& scope) {
       if (auto builtin = BuiltinMethodCallIsConstant(expr, scope))
         return *builtin;
       if (auto let = LetCallIsConstant(expr, scope)) return *let;
-      return AllElementsConstant(expr->args, scope);
+      return AllGivenArgumentsConstant(expr->args, scope);
     case ExprKind::kMemberAccess:
       return IsConstantMemberAccessExpr(expr, scope);
     case ExprKind::kMinTypMax:

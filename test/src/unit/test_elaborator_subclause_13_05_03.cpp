@@ -5,7 +5,9 @@
 
 #include "fixture_elaborator.h"
 #include "helpers_array_method_places.h"
+#include "helpers_param_value.h"
 #include "helpers_reported_error.h"
+#include "helpers_rtlir_lookup.h"
 
 using namespace delta;
 
@@ -311,6 +313,44 @@ TEST(DefaultArgumentElaboration, InsertLackingBothArgumentsReportsEach) {
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), message, 3, "13.5.3"));
   }
   EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(DefaultArgumentElaboration,
+     AnEmptyArgumentOfAConstantCallTakesItsDefault) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "package pk;\n"
+      "  function automatic int f(int a = 1, int b = 2);\n"
+      "    return a * 10 + b;\n"
+      "  endfunction\n"
+      "endpackage\n"
+      "module m;\n"
+      "  function automatic int f(int a = 1, int b = 2);\n"
+      "    return a * 10 + b;\n"
+      "  endfunction\n"
+      "  localparam int P = f(, 5);\n"
+      "  localparam int Q = f(4, );\n"
+      "  localparam int R = f(, );\n"
+      "  localparam int K = pk::f(, 7);\n"
+      "  logic [f(, 5)-1:0] v;\n"
+      "  if (f(, 5) == 15) begin : g\n"
+      "    localparam int G = 1;\n"
+      "  end else begin : h\n"
+      "    localparam int H = 2;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  EXPECT_EQ(ParamValue(design, "P"), 15);
+  EXPECT_EQ(ParamValue(design, "Q"), 42);
+  EXPECT_EQ(ParamValue(design, "R"), 12);
+  EXPECT_EQ(ParamValue(design, "K"), 17);
+  const auto* v = FindVar(design, "m", "v");
+  ASSERT_NE(v, nullptr);
+  EXPECT_EQ(v->width, 15u);
+  EXPECT_EQ(ParamValue(design, "G"), 1);
+  EXPECT_TRUE(ParamUnresolved(design, "H"));
 }
 
 }  // namespace

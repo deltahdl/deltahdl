@@ -545,8 +545,8 @@ static bool BindConstFuncArgs(const ModuleItem* func, const Expr* expr,
                               RealBindings& reals) {
   for (size_t i = 0; i < func->func_args.size(); ++i) {
     const FunctionArg& fa = func->func_args[i];
-    const Expr* arg_expr =
-        i < expr->args.size() ? expr->args[i] : fa.default_value;
+    const Expr* given = i < expr->args.size() ? expr->args[i] : nullptr;
+    const Expr* arg_expr = given != nullptr ? given : fa.default_value;
     if (!arg_expr) return false;
     if (!BindConstFuncArg(fa, arg_expr, scope, locals, reals)) return false;
   }
