@@ -496,10 +496,8 @@ std::string_view ResolveAliasNetScope(
 }  // namespace
 
 void Elaborator::ValidateAlias(const ModuleItem* item, RtlirModule* mod) {
-  ScopeMap param_scope = BuildConstantScope(mod);
-  for (const auto& [kName, kValue] : gen_const_scope_)
-    param_scope[kName] = kValue;
-  if (!CheckAliasOperandForms(item, diag_, param_scope)) return;
+  const ScopeMap kParamScope = BuildConstantScope(mod);
+  if (!CheckAliasOperandForms(item, diag_, kParamScope)) return;
   std::vector<std::string_view> leaves;
   for (const Expr* net : item->alias_nets) CollectAliasLeafNames(net, leaves);
   auto scoped = [this, mod](std::string_view n) {
@@ -510,7 +508,7 @@ void Elaborator::ValidateAlias(const ModuleItem* item, RtlirModule* mod) {
   CheckAliasNetTypeCompat(item, diag_, mod, leaves, scoped);
   CheckAliasNetWidthCompat(item, diag_, mod,
                            CollectAliasNetNames(item, net_names_), scoped);
-  const AliasExpansionCtx kCtx{mod, scoped, param_scope};
+  const AliasExpansionCtx kCtx{mod, scoped, kParamScope};
   CheckAliasStructuredWidthCompat(item, diag_, kCtx);
   CheckAliasBitDuplicates(item, diag_, alias_bit_pairs_, kCtx);
 }

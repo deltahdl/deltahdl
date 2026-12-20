@@ -162,6 +162,14 @@ class ElaboratorOperationRules : public ElaboratorData {
   std::optional<DataType> ResolveTypeRefOperandType(
       const Expr* op, const RtlirModule* mod = nullptr) const;
   TypeShapeTables ArrayTables() const;
+
+  ScopeMap BuildParamScope(const RtlirModule* mod,
+                           const std::vector<std::string_view>& scopes) const;
+  ScopeMap BuildParamScope(const RtlirModule* mod) const;
+  ScopeMap UnitParamScope() const;
+  ScopeMap InstantiatingScope() const;
+  void BindLoopConstants(ScopeMap& scope) const;
+
   void InExprTypeScope(
       const RtlirModule& mod,
       const std::function<void(const ExprTypeScope&)>& use) const;

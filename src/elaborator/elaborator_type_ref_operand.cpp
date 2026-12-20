@@ -200,7 +200,7 @@ std::optional<DataType> ElaboratorOperationRules::ClassScopedCallType(
       ClassChainOfScopePrefix(scoped->lhs, unit_);
   if (chain.empty()) return std::nullopt;
   std::optional<UnpackedArrayType> method = MemberTypeOf(
-      {chain.back(), &NoArguments()}, scoped->rhs->text, gen_const_scope_);
+      {chain.back(), &NoArguments()}, scoped->rhs->text, InstantiatingScope());
   if (!method || !method->dims.empty()) return std::nullopt;
   return std::move(method->element);
 }
@@ -459,8 +459,8 @@ static std::optional<DeclaredValue> ValueIn(std::string_view name,
   return OuterValue(lookup.mod, name, lookup.outer);
 }
 
-static ScopeMap ConstantsIn(const RtlirModule& mod, const ScopeMap& generate) {
-  ScopeMap constants = generate;
+static ScopeMap WithEveryConstantOf(const RtlirModule& mod,
+                                    ScopeMap constants) {
   for (const RtlirParamDecl& param : mod.params) {
     if (param.is_resolved && !param.is_type_param && !param.is_real_value) {
       constants.try_emplace(param.name, param.resolved_value);
@@ -478,7 +478,7 @@ static ScopeMap ConstantsIn(const RtlirModule& mod, const ScopeMap& generate) {
 void ElaboratorOperationRules::InExprTypeScope(
     const RtlirModule& mod,
     const std::function<void(const ExprTypeScope&)>& use) const {
-  ScopeMap constants = ConstantsIn(mod, gen_const_scope_);
+  ScopeMap constants = WithEveryConstantOf(mod, BuildParamScope(&mod));
   const TypeShapeTables kTables = ArrayTables();
   const OuterScope kOuter{.unit = unit_,
                           .reference = module_decl_path_.empty()
@@ -703,9 +703,9 @@ std::optional<bool> ElaboratorOperationRules::TypeRefsMatch(
   std::optional<UnpackedArrayType> type_b = ResolveTypeRefOperandArray(b, mod);
   if (!type_a || !type_b) return std::nullopt;
   const ScopeMap kConstants =
-      mod != nullptr                ? ConstantsIn(*mod, gen_const_scope_)
+      mod != nullptr ? WithEveryConstantOf(*mod, BuildParamScope(mod))
       : type_ref_in_unit_procedure_ ? UnitProcedureConstants()
-                                    : gen_const_scope_;
+                                    : InstantiatingScope();
   return UnpackedArrayTypesMatch(*type_a, *type_b, ArrayTables(), kConstants,
                                  [&](const DataType& x, const DataType& y) {
                                    return DataTypesMatch(x, y, kConstants);

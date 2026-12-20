@@ -409,18 +409,7 @@ class Elaborator : public ElaboratorClassRules {
                                   const std::vector<uint32_t>& inst_dim_sizes,
                                   uint32_t total_instances);
 
-  ScopeMap BuildParamScope(const RtlirModule* mod,
-                           const std::vector<std::string_view>& scopes) const;
-
-  ScopeMap BuildParamScope(const RtlirModule* mod) const;
-
   ScopeMap BuildConstantScope(RtlirModule* mod) const;
-
-  ScopeMap UnitParamScope() const;
-
-  ScopeMap InstantiatingScope() const;
-
-  void BindLoopConstants(ScopeMap& scope) const;
 
   bool RefersToUnboundedParam(const RtlirModule* mod,
                               std::string_view name) const;

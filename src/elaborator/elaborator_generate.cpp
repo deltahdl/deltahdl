@@ -322,8 +322,6 @@ void Elaborator::CloseGenerateBody(const std::vector<ModuleItem*>& items,
 
 void Elaborator::ElaborateGenerateItems(const std::vector<ModuleItem*>& items,
                                         RtlirModule* mod) {
-  ScopeMap saved_gen_const_scope = gen_const_scope_;
-  gen_const_scope_ = BuildConstantScope(mod);
   RegisteredGenScopeGuard gen_scope_guard(gen_prefix_scopes_);
   GenBlockPrefixes entry_prefix_scopes = gen_prefix_scopes_;
   EnclosingTypedefs enclosing_typedefs = TakeEnclosingTypedefs(
@@ -375,7 +373,6 @@ void Elaborator::ElaborateGenerateItems(const std::vector<ModuleItem*>& items,
                            forward_typedef_kinds_, td_array_dims_);
   gen_prefix_scopes_ = std::move(entry_prefix_scopes);
   mod->default_disable_iff = enclosing_default_disable_iff;
-  gen_const_scope_ = saved_gen_const_scope;
   RestoreShadowedEntries(var_types, class_var_types, class_vars, scalar_vars,
                          real_params, select_shapes);
 }

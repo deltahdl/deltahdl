@@ -497,8 +497,7 @@ void Elaborator::CheckCheckerArguments(const ModuleItem* item,
                                        RtlirModule* mod) {
   if (checker->decl_kind != ModuleDeclKind::kChecker) return;
   ReportInterconnectInCheckerArguments(*item, declared_interconnects_, diag_);
-  ScopeMap scope = BuildConstantScope(mod);
-  for (const auto& [kName, kValue] : gen_const_scope_) scope[kName] = kValue;
+  const ScopeMap kScope = BuildConstantScope(mod);
   RecordUwireCheckerOutputs(uwire_drivers_, item, checker,
                             {mod,
                              var_types_,
@@ -506,7 +505,7 @@ void Elaborator::CheckCheckerArguments(const ModuleItem* item,
                              unit_uwire_drivers_,
                              shared_unresolved_nets_,
                              {gen_prefix_scopes_, declared_names_},
-                             scope},
+                             kScope},
                             diag_);
 }
 
@@ -523,15 +522,14 @@ void Elaborator::RecordInstanceNettypeDrivers(const RtlirModuleInst& inst,
                                               RtlirModule* mod) {
   if (child_decl->decl_kind == ModuleDeclKind::kChecker) return;
   const UwireDrivers& inner = module_scope_names_[inst.resolved].uwire_drivers;
-  ScopeMap scope = BuildConstantScope(mod);
-  for (const auto& [kName, kValue] : gen_const_scope_) scope[kName] = kValue;
+  const ScopeMap kScope = BuildConstantScope(mod);
   const UwireTargetScope kIn{mod,
                              var_types_,
                              unit_,
                              unit_uwire_drivers_,
                              shared_unresolved_nets_,
                              {gen_prefix_scopes_, declared_names_},
-                             scope};
+                             kScope};
   for (const RtlirPortBinding& binding : inst.port_bindings) {
     if (binding.connection == nullptr) continue;
     RecordUnresolvedNettypeDrivers(

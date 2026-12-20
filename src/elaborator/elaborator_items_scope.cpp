@@ -10,6 +10,7 @@
 #include "elaborator/dollar_contexts.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_items_internal.h"
+#include "elaborator/elaborator_validate_operations.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
 #include "elaborator/specparam_values.h"
@@ -21,13 +22,14 @@
 
 namespace delta {
 
-ScopeMap Elaborator::BuildParamScope(const RtlirModule* mod) const {
+ScopeMap ElaboratorOperationRules::BuildParamScope(
+    const RtlirModule* mod) const {
   ScopeMap scope = BuildParamScope(mod, gen_prefix_scopes_);
   BindLoopConstants(scope);
   return scope;
 }
 
-ScopeMap Elaborator::BuildParamScope(
+ScopeMap ElaboratorOperationRules::BuildParamScope(
     const RtlirModule* mod, const std::vector<std::string_view>& scopes) const {
   ScopeMap scope = UnitParamScope();
   BindModuleConstants(*mod, scopes, scope);
@@ -47,9 +49,11 @@ ScopeMap Elaborator::BuildConstantScope(RtlirModule* mod) const {
   return scope;
 }
 
-ScopeMap Elaborator::UnitParamScope() const { return cu_param_scope_; }
+ScopeMap ElaboratorOperationRules::UnitParamScope() const {
+  return cu_param_scope_;
+}
 
-ScopeMap Elaborator::InstantiatingScope() const {
+ScopeMap ElaboratorOperationRules::InstantiatingScope() const {
   const RtlirModule* instantiating = RegisteredModule();
   return instantiating == nullptr ? UnitParamScope()
                                   : BuildParamScope(instantiating);
@@ -74,7 +78,7 @@ void BindModuleConstants(const RtlirModule& mod, const GenBlockPrefixes& scopes,
   }
 }
 
-void Elaborator::BindLoopConstants(ScopeMap& scope) const {
+void ElaboratorOperationRules::BindLoopConstants(ScopeMap& scope) const {
   for (const auto& [kName, kValue] : gen_loop_consts_)
     BindDeclaredConstant(scope, kName, kValue);
 }

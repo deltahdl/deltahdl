@@ -140,14 +140,12 @@ class ElaboratorData {
           scopes_(std::move(e.gen_prefix_scopes_)),
           path_(std::move(e.gen_block_path_)),
           consts_(std::move(e.gen_loop_consts_)),
-          const_scope_(std::move(e.gen_const_scope_)),
           genvar_names_(),
           owners_(std::move(e.gen_body_owners_)) {
       e.gen_prefix_.clear();
       e.gen_prefix_scopes_.clear();
       e.gen_block_path_.clear();
       e.gen_loop_consts_.clear();
-      e.gen_const_scope_.clear();
       e.gen_body_owners_.clear();
     }
     ~GenerateScopeSaver() {
@@ -155,7 +153,6 @@ class ElaboratorData {
       e_.gen_prefix_scopes_ = std::move(scopes_);
       e_.gen_block_path_ = std::move(path_);
       e_.gen_loop_consts_ = std::move(consts_);
-      e_.gen_const_scope_ = std::move(const_scope_);
       e_.gen_body_owners_ = std::move(owners_);
     }
     GenerateScopeSaver(const GenerateScopeSaver&) = delete;
@@ -168,7 +165,6 @@ class ElaboratorData {
     GenBlockPrefixes scopes_;
     HierPath path_;
     GenBlockConsts consts_;
-    ScopeMap const_scope_;
     LocalNameFrame genvar_names_;
     std::vector<const void*> owners_;
   };
@@ -380,8 +376,6 @@ class ElaboratorData {
   std::string gen_prefix_;
   std::vector<std::string_view> gen_prefix_scopes_;
   HierPath gen_block_path_;
-
-  ScopeMap gen_const_scope_;
 
   std::vector<std::pair<std::string_view, int64_t>> gen_loop_consts_;
 

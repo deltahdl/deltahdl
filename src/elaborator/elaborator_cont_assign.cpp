@@ -367,11 +367,10 @@ void Elaborator::ValidateContAssignVarLeaf(ModuleItem* item,
 bool Elaborator::ValidateContAssignLeaves(
     ModuleItem* item, RtlirModule* mod,
     const std::vector<ContTargetLeaf>& leaves) {
-  ScopeMap scope = BuildConstantScope(mod);
-  for (const auto& [kName, kValue] : gen_const_scope_) scope[kName] = kValue;
+  const ScopeMap kScope = BuildConstantScope(mod);
   bool any_var = false;
   for (const ContTargetLeaf& leaf : leaves) {
-    if (ValidateContAssignLeaf(item, mod, leaf, scope)) any_var = true;
+    if (ValidateContAssignLeaf(item, mod, leaf, kScope)) any_var = true;
   }
   return any_var;
 }

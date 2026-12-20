@@ -280,16 +280,16 @@ std::string_view ModuleNameSpaceEntry(const ModuleItem* item) {
 
 void Elaborator::CheckPrimitiveTerminals(const ModuleItem* item,
                                          RtlirModule* mod) {
-  ScopeMap scope = BuildConstantScope(mod);
+  const ScopeMap kScope = BuildConstantScope(mod);
   if (HasInstanceArrayRange(item)) {
-    CheckGateInstanceArrayTerminalWidths(item, mod, scope, interconnect_names_,
+    CheckGateInstanceArrayTerminalWidths(item, mod, kScope, interconnect_names_,
                                          diag_);
   }
   ValidatePrimitiveOutputTerminalWidths(
-      item, mod, scope, ScopedDeclarations{gen_prefix_scopes_, declared_names_},
-      diag_);
-  for (const auto& [kName, kValue] : gen_const_scope_) scope[kName] = kValue;
-  ValidatePrimitiveDrivenTerminals(item, mod, scope, gen_prefix_scopes_, diag_);
+      item, mod, kScope,
+      ScopedDeclarations{gen_prefix_scopes_, declared_names_}, diag_);
+  ValidatePrimitiveDrivenTerminals(item, mod, kScope, gen_prefix_scopes_,
+                                   diag_);
   ReportInterconnectInInstance(*item, declared_interconnects_, diag_);
   RecordUwirePrimitiveOutputs(uwire_drivers_, item,
                               {mod,
@@ -298,7 +298,7 @@ void Elaborator::CheckPrimitiveTerminals(const ModuleItem* item,
                                unit_uwire_drivers_,
                                shared_unresolved_nets_,
                                {gen_prefix_scopes_, declared_names_},
-                               scope},
+                               kScope},
                               diag_);
 }
 
