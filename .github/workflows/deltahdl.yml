@@ -3355,6 +3355,14 @@ jobs:
                 deleted=1
                 break
               fi
+              if left=$(KEY="${key}" gh cache list --key "${key}" --json key \
+                --jq '.[].key | select(. == env.KEY)'); then
+                echo "Entries left under this key: ${left:-none}"
+                if [ -z "${left}" ]; then
+                  deleted=1
+                  break
+                fi
+              fi
               if [ "${attempt}" -lt 4 ]; then
                 wait_s=$(( 5 * 2 ** (attempt - 1) ))
                 echo "Delete attempt ${attempt} failed; retrying in ${wait_s}s"
