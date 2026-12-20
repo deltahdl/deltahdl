@@ -42,8 +42,8 @@ static bool HoldsFieldsApart(const StructTypeInfo* layout) {
          });
 }
 
-static bool SharesItsContents(const ClassTypeInfo& cls, std::string_view member,
-                              SimContext& ctx) {
+bool StaticPropertySharesItsContents(const ClassTypeInfo& cls,
+                                     std::string_view member, SimContext& ctx) {
   const auto* queue = ClassQueueProperty(nullptr, &cls, member, ctx);
   if (queue != nullptr && (queue->elements_are_queues || queue->holds_events)) {
     return true;
@@ -66,7 +66,7 @@ bool StaticPropertyKeepsElementsApart(const ClassTypeInfo& cls,
   return (info != nullptr && (info->IsArray() || !info->dim_sizes.empty())) ||
          ClassQueueProperty(nullptr, &cls, member, ctx) != nullptr ||
          ClassAssocProperty(nullptr, &cls, member, ctx) != nullptr ||
-         SharesItsContents(cls, member, ctx);
+         StaticPropertySharesItsContents(cls, member, ctx);
 }
 
 StaticPropertyState::StaticPropertyState(const ClassTypeInfo& cls,
@@ -74,7 +74,7 @@ StaticPropertyState::StaticPropertyState(const ClassTypeInfo& cls,
                                          SimContext& ctx)
     : cls_(&cls),
       member_(member),
-      is_shared_(SharesItsContents(cls, member, ctx)),
+      is_shared_(StaticPropertySharesItsContents(cls, member, ctx)),
       held_(Read()) {}
 
 StaticPropertyState::Contents StaticPropertyState::Read() const {

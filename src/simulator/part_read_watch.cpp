@@ -19,6 +19,8 @@
 #include "parser/ast_type.h"
 #include "simulator/awaiters_event_control.h"
 #include "simulator/class_object.h"
+#include "simulator/eval_array_class_assoc.h"
+#include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer_always_comb.h"
@@ -172,10 +174,17 @@ static bool GateFields(const PartRead& read, SimContext& ctx,
   return true;
 }
 
-static bool SelectsOneElementEach(const PartRead& read) {
-  return std::ranges::all_of(read.parts, [](const StaticReadPart& part) {
-    const Expr& first = *StepsFromTheName(part).front();
-    return first.kind == ExprKind::kSelect && first.index_end == nullptr;
+static size_t LeadingElementSelects(const StaticReadPart& part) {
+  const std::vector<const Expr*> kSteps = StepsFromTheName(part);
+  const auto kEnd = std::ranges::find_if(kSteps, [](const Expr* step) {
+    return step->kind != ExprKind::kSelect || step->index_end != nullptr;
+  });
+  return static_cast<size_t>(kEnd - kSteps.begin());
+}
+
+static bool SelectsOneElementEach(const PartRead& read, size_t dims = 1) {
+  return std::ranges::all_of(read.parts, [dims](const StaticReadPart& part) {
+    return LeadingElementSelects(part) >= dims;
   });
 }
 
@@ -191,15 +200,39 @@ static bool GateEntries(const AssocArrayObject& assoc, const PartRead& read,
          GateFields(read, ctx, gated);
 }
 
-static bool NamesAPlainStaticProperty(std::string_view name, SimContext& ctx) {
+static bool GateElements(const QueueObject& queue, const PartRead& read,
+                         SimContext& ctx, std::vector<const Expr*>& gated) {
+  return HoldsPlainElements(queue) && SelectsOneElementEach(read) &&
+         GateFields(read, ctx, gated);
+}
+
+static size_t UnpackedDimsOf(const ClassTypeInfo::PropertyInfo* property) {
+  if (property == nullptr) return 0;
+  return std::max<size_t>(property->dim_sizes.size(),
+                          property->IsArray() ? 1 : 0);
+}
+
+static bool GateStaticProperty(std::string_view name, const PartRead& read,
+                               SimContext& ctx,
+                               std::vector<const Expr*>& gated) {
   const size_t kScope = name.rfind("::");
   if (kScope == std::string_view::npos) return false;
   const ClassTypeInfo* cls = ctx.FindClassType(name.substr(0, kScope));
   if (cls == nullptr) return false;
   const std::string_view kMember = name.substr(kScope + 2);
   cls = cls->StaticPropertyDeclarer(kMember);
-  return cls != nullptr &&
-         !StaticPropertyKeepsElementsApart(*cls, kMember, ctx);
+  if (cls == nullptr || StaticPropertySharesItsContents(*cls, kMember, ctx)) {
+    return false;
+  }
+  if (const auto* assoc = ClassAssocProperty(nullptr, cls, kMember, ctx)) {
+    return GateEntries(*assoc, read, ctx, gated);
+  }
+  if (const auto* queue = ClassQueueProperty(nullptr, cls, kMember, ctx)) {
+    return GateElements(*queue, read, ctx, gated);
+  }
+  return SelectsOneElementEach(read,
+                               UnpackedDimsOf(cls->FindProperty(kMember))) &&
+         GateFields(read, ctx, gated);
 }
 
 static bool GateWholeName(std::string_view name, const PartRead& read,
@@ -209,14 +242,12 @@ static bool GateWholeName(std::string_view name, const PartRead& read,
     return GateEntries(*assoc, read, ctx, gated);
   }
   if (const QueueObject* queue = ctx.FindQueue(name)) {
-    return HoldsPlainElements(*queue) && SelectsOneElementEach(read) &&
-           GateFields(read, ctx, gated);
+    return GateElements(*queue, read, ctx, gated);
   }
   if (ctx.FindArrayInfo(name) != nullptr) return false;
   const Variable* var = ctx.FindVariable(name);
-  const bool kHoldsBits =
-      var != nullptr ? !var->is_event : NamesAPlainStaticProperty(name, ctx);
-  return kHoldsBits && GateFields(read, ctx, gated);
+  if (var == nullptr) return GateStaticProperty(name, read, ctx, gated);
+  return !var->is_event && GateFields(read, ctx, gated);
 }
 
 static std::string Dotted(std::string_view name) {

@@ -13,6 +13,9 @@ namespace delta {
 struct ClassTypeInfo;
 class SimContext;
 
+bool StaticPropertySharesItsContents(const ClassTypeInfo& cls,
+                                     std::string_view member, SimContext& ctx);
+
 bool StaticPropertyKeepsElementsApart(const ClassTypeInfo& cls,
                                       std::string_view member, SimContext& ctx);
 

@@ -303,6 +303,37 @@ TEST(AlwaysCombPartReadSim, OnlyThePartItReadsWakes) {
   }
 }
 
+constexpr NamedRead kStaticPartReads[] = {
+    {"class C; static int a[3]; endclass", "C::a[1]",
+     "C::a[0] = 1; C::a[2] = 1", "C::a[1] = 1"},
+    {"class C; static int m[2][2]; endclass", "C::m[1][0]",
+     "C::m[0][0] = 1; C::m[1][1] = 1", "C::m[1][0] = 1"},
+    {"class C; static int m[2][2]; static int z; endclass int i = 1;",
+     "C::m[1][i]", "C::z = 1", "C::m[1][1] = 1"},
+    {"class C; static logic [3:0] a[2]; endclass", "C::a[1][3:2]",
+     "C::a[0][2] = 1; C::a[1][1] = 1", "C::a[1][2] = 1"},
+    {"class C; static int q[$] = '{0, 0}; endclass", "C::q[1]",
+     "C::q[0] = 1; C::q.push_back(2)", "C::q[1] = 1"},
+    {"class C; static int d[] = '{0, 0}; endclass", "C::d[1]", "C::d[0] = 1",
+     "C::d[1] = 1"},
+    {"class C; static int aa[int]; endclass class D extends C; endclass",
+     "D::aa[3]", "C::aa[2] = 1; D::aa[3] = 0", "C::aa[3] = 1"},
+    {"class C; static int aa[string]; endclass", "C::aa[\"k\"]",
+     "C::aa[\"j\"] = 1", "C::aa[\"k\"] = 1"},
+    {"class C; static int a[2]; static function int f(); return a[1];"
+     " endfunction endclass",
+     "C::f()", "C::a[0] = 1", "C::a[1] = 1"},
+    {"class C; static int a[2]; static int z; endclass int i = 1;", "C::a[i]",
+     "C::z = 1", "C::a[1] = 1"}};
+
+TEST(AlwaysCombPartReadSim, OnlyThePartOfAStaticPropertyItReadsWakes) {
+  for (const char* procedure : {"always_comb", "always_latch"}) {
+    for (const NamedRead& named : kStaticPartReads) {
+      ExpectRunsAt(procedure, named, "0\n2\n");
+    }
+  }
+}
+
 constexpr NamedRead kWholeReads[] = {
     {"logic [7:0] v = 0; int i = 1;", "v[i]", "v[0] = 1", "v[1] = 1"},
     {"logic [7:0] v = 0;", "v + v[1]", "v[0] = 1", "v[1] = 1"},
