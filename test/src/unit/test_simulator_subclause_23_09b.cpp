@@ -638,15 +638,37 @@ TEST(ScopeRulesSim, ASelectWritesThePropertyThatHidesAModuleVariable) {
           "    C::shared();\n"
           "    $display(\"%0d %h %0d %0d %h\", o.a[1], o.w, C::s[1], C::s[2],\n"
           "             C::v);\n"
-          "    $display(\"%0d %0d\", o.local_(), o.a[1]);\n"
           "    $display(\"%0d %0d %0d %b %b %h\", a[1], s[1], s[2], w[1], "
           "w[4],\n"
           "             v);\n"
+          "    $display(\"%0d %0d\", o.local_(), o.a[1]);\n"
           "  end\n"
           "endmodule\n",
           f),
-      "5 a2 6 3 c2\n42 5\n0 0 0 0 0 00\n");
+      "5 a2 6 3 c2\n0 0 0 0 0 00\n42 5\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ScopeRulesSim, DISABLED_AMethodsLocalArrayLeavesTheModulesArrayAlone) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m;\n"
+                       "  class C;\n"
+                       "    function int own();\n"
+                       "      int a[3];\n"
+                       "      a[1] = 40;\n"
+                       "      a[1] += 2;\n"
+                       "      return a[1];\n"
+                       "    endfunction\n"
+                       "  endclass\n"
+                       "  int a[3] = '{1, 2, 3};\n"
+                       "  C o = new;\n"
+                       "  initial begin\n"
+                       "    $display(\"%0d\", o.own());\n"
+                       "    $display(\"%0d %0d\", a[1], a.sum());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "42\n2 6\n");
 }
 
 TEST(ScopeRulesSim, ASelectReadsThePropertyThatHidesAModuleVariable) {

@@ -131,7 +131,7 @@ TEST(NameHidesAType, ANestedBlocksTypeHidesAnOuterValue) {
 }
 
 TEST(NameHidesAType, ATypeReferenceTakesTheNearestOfThem) {
-  const std::string kRead = "type(T) v;\n" + Constant("N", "$bits(v)");
+  const std::string kRead = "var type(T) v;\n" + Constant("N", "$bits(v)");
   for (const BlockForm& form : kBlockForms) {
     ExpectConstant(std::string("module m;\n") + kOuterType +
                        InBlock(form, "bit [2:0] T;\n" + kRead) + "endmodule\n",
@@ -152,7 +152,7 @@ TEST(NameHidesAType, ANestedBlocksClassHidesAnOuterValue) {
       "      static int s;\n"
       "    endclass\n"
       "    T v;\n"
-      "    type(T) w;\n"
+      "    var type(T) w;\n"
       "    initial w = v;\n"
       "  end\n"
       "endmodule\n",
