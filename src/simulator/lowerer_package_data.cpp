@@ -499,6 +499,14 @@ void CreateUnitDataVariables(const RtlirDesign* design, SimContext& ctx,
       });
 }
 
+static void AliasUnitItem(std::string_view key, std::string_view qname,
+                          const ModuleItem& item, SimContext& ctx,
+                          Arena& arena) {
+  ctx.AliasVariable(key, qname);
+  if (item.kind == ModuleItemKind::kNetDecl) ctx.AliasNet(key, qname);
+  AliasVariableKinds(key, qname, ctx, arena);
+}
+
 void AliasUnitDataItems(const RtlirDesign* design, const RtlirModule* mod,
                         std::string_view inst_prefix, SimContext& ctx,
                         Arena& arena) {
@@ -508,26 +516,25 @@ void AliasUnitDataItems(const RtlirDesign* design, const RtlirModule* mod,
           : design->compilation_units[static_cast<size_t>(mod->unit_index)];
   if (unit == nullptr) return;
   const std::string kScope = UnitScopes::ScopeName(mod->unit_index);
+  const std::string kPrefixed =
+      std::string(inst_prefix) + std::string(kUnitScope) + ".";
   for (const auto* item : unit->cu_items) {
-    bool is_net = item->kind == ModuleItemKind::kNetDecl;
-    if (!(is_net || DeclaresPackageData(item)) ||
-        ModuleDeclaresName(mod, item->name) ||
+    if (item->kind != ModuleItemKind::kNetDecl && !DeclaresPackageData(item))
+      continue;
+    const std::string kQname = PackageDataKey(item, kScope);
+    if (mod->unit_index >= 0) {
+      AliasUnitItem(
+          *arena.Create<std::string>(kPrefixed + std::string(item->name)),
+          kQname, *item, ctx, arena);
+    }
+    if (ModuleDeclaresName(mod, item->name) ||
         EnclosingDeclHoldsVariable(inst_prefix, item->name, ctx))
       continue;
     std::string key = std::string(inst_prefix) + std::string(item->name);
     if (ctx.GetVariables().count(key) != 0) continue;
     std::string_view stored = *arena.Create<std::string>(key);
-    std::string qname = PackageDataKey(item, kScope);
-    ctx.AliasVariable(stored, qname);
-    if (is_net) ctx.AliasNet(stored, qname);
-    AliasVariableKinds(stored, qname, ctx, arena);
+    AliasUnitItem(stored, kQname, *item, ctx, arena);
     ctx.RegisterImportedName(stored);
-    if (mod->unit_index < 0) continue;
-    std::string_view unit_key = *arena.Create<std::string>(
-        std::string(inst_prefix) + std::string(kUnitScope) + "." +
-        std::string(item->name));
-    ctx.AliasVariable(unit_key, qname);
-    AliasVariableKinds(unit_key, qname, ctx, arena);
   }
 }
 

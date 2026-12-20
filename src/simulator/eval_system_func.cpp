@@ -266,9 +266,9 @@ static std::string HierarchicalScopeName(const Expr* e) {
       if (!e->scope_prefix.empty()) {
         s += std::string(e->scope_prefix);
         s += (e->scope_prefix == "$unit") ? "::" : ".";
+        return s + std::string(NameAsWritten(*e));
       }
-      s += std::string(e->text);
-      return s;
+      return std::string(e->text);
     }
     case ExprKind::kMemberAccess:
       return HierarchicalScopeName(e->lhs) + "." +

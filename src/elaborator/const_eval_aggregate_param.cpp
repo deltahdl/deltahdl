@@ -219,7 +219,8 @@ const UnitParamValue* UnitConstantRoot(const Expr* root) {
     return FindUnitParamValue(ScopedNameKey(root).value_or(""));
   }
   if (root->kind != ExprKind::kIdentifier) return nullptr;
-  if (root->scope_prefix == "$unit") return FindUnitParamValue(root->text);
+  if (root->scope_prefix == "$unit")
+    return FindUnitParamValue(NameAsWritten(*root));
   if (!root->scope_prefix.empty()) return nullptr;
   return NamedUnitRoot(root->text);
 }

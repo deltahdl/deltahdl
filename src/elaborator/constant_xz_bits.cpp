@@ -77,7 +77,7 @@ const UnitParamValue* UnitConstantNamed(const Expr* e) {
   if (const std::optional<std::string> kKey = ScopedConstantKey(e)) {
     return FindUnitParamValue(*kKey);
   }
-  if (IsUnitName(e)) return FindUnitParamValue(e->text);
+  if (IsUnitName(e)) return FindUnitParamValue(NameAsWritten(*e));
   if (IsLocalName(e)) return FindUnitParamValueInTheCompilationUnit(e->text);
   return nullptr;
 }

@@ -275,6 +275,7 @@ CompilationUnit* Parser::Parse() {
   unit->triggered_names = std::move(triggered_names_);
   unit->time_literals = std::move(time_literals_);
   unit->scope_prefixes = scope_prefixes_.Take();
+  unit->unit_scoped_names = std::move(unit_scoped_names_);
   unit->dotted_escaped_names = lexer_.DottedEscapedNames();
   BindFsmPragmas(lexer_, *unit);
   return unit;

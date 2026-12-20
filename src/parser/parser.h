@@ -722,6 +722,7 @@ class Parser {
   std::unordered_set<std::string_view> triggered_names_;
   std::vector<TimeLiteralSite> time_literals_;
   ScopePrefixRecord scope_prefixes_;
+  std::vector<Expr*> unit_scoped_names_;
   std::unordered_set<std::string_view> known_types_;
   std::unordered_set<std::string_view> known_nettypes_;
   std::unordered_set<std::string_view> known_udps_;

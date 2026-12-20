@@ -643,7 +643,7 @@ static std::optional<ConstVal> ConstEvalIdentifierFull(const Expr* expr,
                                                        const ScopeMap& scope) {
   if (expr->scope_prefix == "$unit") {
     std::string key = "$unit::";
-    key += expr->text;
+    key += NameAsWritten(*expr);
     auto uit = scope.find(key);
     if (uit != scope.end())
       return OutsideConstant(expr, key, uit->second, scope);
@@ -754,7 +754,7 @@ static StaticPrefixResult BuildStaticPrefix(const Expr* expr,
 static StaticPrefixResult BuildIdentifierPrefix(const Expr* expr) {
   std::string result;
   if (!expr->scope_prefix.empty()) result += expr->scope_prefix;
-  result += expr->text;
+  result += NameAsWritten(*expr);
   return {result, true};
 }
 

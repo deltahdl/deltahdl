@@ -36,6 +36,7 @@ Expr* Parser::MakeSysScopePrefix(const Token& sys_tok) {
   expr->text = id.text;
   expr->scope_prefix = sys_tok.text;
   expr->range.start = sys_tok.loc;
+  if (sys_tok.text == "$unit") unit_scoped_names_.push_back(expr);
   return expr;
 }
 

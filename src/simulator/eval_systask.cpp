@@ -549,10 +549,7 @@ static Logic4Vec EvalConversionSysCall(const Expr* expr, SimContext& ctx,
 
 static bool FlattenParamRefName(const Expr* e, std::string& out) {
   if (e->kind == ExprKind::kIdentifier) {
-    if (!e->scope_prefix.empty()) {
-      out += e->scope_prefix;
-      out += '.';
-    }
+    AppendIdentifierScope(*e, out);
     out += e->text;
     return true;
   }

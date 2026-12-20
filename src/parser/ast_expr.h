@@ -125,7 +125,7 @@ inline void AppendIdentifierScope(const Expr& e, std::string& out) {
     out += kEnclosingScopeEnd;
     return;
   }
-  if (e.scope_prefix.empty()) return;
+  if (e.scope_prefix.empty() || !e.written_name.empty()) return;
   out += e.scope_prefix;
   out += '.';
 }

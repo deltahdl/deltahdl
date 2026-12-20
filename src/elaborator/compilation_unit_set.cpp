@@ -36,6 +36,7 @@ void AppendUnitScope(const CompilationUnit& from, CompilationUnit& to) {
   Append(to.bind_directives, from.bind_directives);
   Append(to.external_constraints, from.external_constraints);
   Append(to.scope_prefixes, from.scope_prefixes);
+  Append(to.unit_scoped_names, from.unit_scoped_names);
   to.triggered_names.insert(from.triggered_names.begin(),
                             from.triggered_names.end());
   to.dotted_escaped_names.insert(from.dotted_escaped_names.begin(),

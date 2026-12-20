@@ -38,10 +38,7 @@ void AppendScopeArgument(const Expr* e, SimContext& ctx, Arena& arena,
       return;
     default:
       out.from_root = e->scope_prefix == "$root";
-      if (!e->scope_prefix.empty() && !out.from_root) {
-        out.name += e->scope_prefix;
-        out.name += '.';
-      }
+      if (!out.from_root) AppendIdentifierScope(*e, out.name);
       out.name += e->text;
   }
 }

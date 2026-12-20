@@ -5,11 +5,13 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
+#include "elaborator/compilation_unit_set.h"
 #include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_internal.h"
@@ -41,6 +43,27 @@ bool UnitDeclaresData(const CompilationUnit* unit, std::string_view name,
     }
   }
   return false;
+}
+
+static void AppendUnitScopedData(const CompilationUnit& unit,
+                                 std::vector<Expr*>& names) {
+  std::unordered_set<std::string_view> declared;
+  for (const ModuleItem* item : unit.cu_items) {
+    if (IsDataItem(item) || item->kind == ModuleItemKind::kParamDecl)
+      declared.insert(item->name);
+  }
+  for (Expr* name : unit.unit_scoped_names) {
+    if (declared.contains(name->text)) names.push_back(name);
+  }
+}
+
+std::vector<Expr*> UnitScopedData(const CompilationUnitSet& units,
+                                  const CompilationUnit& whole) {
+  std::vector<Expr*> names;
+  if (units.units.empty()) AppendUnitScopedData(whole, names);
+  for (const CompilationUnit* unit : units.units)
+    AppendUnitScopedData(*unit, names);
+  return names;
 }
 
 const ModuleItem* UnitNetBefore(const CompilationUnit* unit,

@@ -598,15 +598,21 @@ void Lowerer::LowerTopModules(const std::vector<RtlirModule*>& tops) {
   var_inits_ran_ = true;
 }
 
+static bool SpellWithItsScope(Expr* name, Arena& arena) {
+  std::string bound = IdentifierLookupKey(name);
+  if (bound == name->text) return false;
+  name->written_name = name->text;
+  name->text = *arena.Create<std::string>(std::move(bound));
+  return true;
+}
+
 static void SpellNamesByTheirScope(const RtlirDesign& design, Arena& arena) {
   for (Expr* name : design.names_bound_outward) {
-    std::string bound = IdentifierLookupKey(name);
-    if (bound == name->text) continue;
-    name->written_name = name->text;
-    name->text = *arena.Create<std::string>(std::move(bound));
+    if (!SpellWithItsScope(name, arena)) continue;
     name->scope_prefix = {};
     name->enclosing_scope_depth = -1;
   }
+  for (Expr* name : design.unit_scoped_data) SpellWithItsScope(name, arena);
 }
 
 void Lowerer::Lower(const RtlirDesign* design) {

@@ -9,6 +9,8 @@ namespace delta {
 
 class DiagEngine;
 struct CompilationUnit;
+struct CompilationUnitSet;
+struct Expr;
 struct ModuleDecl;
 struct ModuleItem;
 
@@ -16,6 +18,9 @@ bool PrecedesInText(SourceLoc a, SourceLoc b);
 
 bool UnitDeclaresData(const CompilationUnit* unit, std::string_view name,
                       SourceLoc reference);
+
+std::vector<Expr*> UnitScopedData(const CompilationUnitSet& units,
+                                  const CompilationUnit& whole);
 
 const ModuleItem* UnitNetBefore(const CompilationUnit* unit,
                                 std::string_view name, SourceLoc reference);

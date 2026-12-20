@@ -156,6 +156,8 @@ struct CompilationUnit {
 
   std::vector<ScopePrefix> scope_prefixes;
 
+  std::vector<Expr*> unit_scoped_names;
+
   std::unordered_map<const ClassDecl*, const CompilationUnit*> declaring_units;
 };
 
