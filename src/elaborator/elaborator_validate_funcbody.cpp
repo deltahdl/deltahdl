@@ -8,7 +8,6 @@
 #include "common/diagnostic.h"
 #include "elaborator/block_name_space.h"
 #include "elaborator/elaborator.h"
-#include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/local_variable_paths.h"
 #include "elaborator/subroutine_names.h"
