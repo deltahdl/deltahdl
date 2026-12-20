@@ -19,6 +19,7 @@
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_enum_constants.h"
+#include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_modport_imports.h"
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_classes_internal.h"
@@ -65,6 +66,7 @@ std::unordered_set<std::string_view> CollectCuTopNames(
 void CollectPackageLocalNames(const PackageDecl* pkg, PackageRefContext& ctx) {
   for (const auto* it : pkg->items) {
     if (!it->name.empty()) ctx.pkg_names.insert(it->name);
+    InsertEnumConstantNames(TypeWrittenIn(*it), ctx.pkg_names);
     if (it->kind == ModuleItemKind::kClassDecl && it->class_decl) {
       ctx.pkg_names.insert(it->class_decl->name);
     }
@@ -274,13 +276,27 @@ void WalkPackageSequence(PackageRefContext& ctx, ModuleItem* item) {
   });
 }
 
-std::unordered_set<std::string_view> ClassMemberNames(const ClassDecl* cls) {
-  std::unordered_set<std::string_view> members;
+void AddClassMemberNames(const ClassDecl* cls,
+                         std::unordered_set<std::string_view>& members) {
   for (const auto& [kName, kValue] : cls->params) members.insert(kName);
+  for (const DataType& type : cls->param_types)
+    InsertEnumConstantNames(type, members);
   for (const ClassMember* m : cls->members) {
     members.insert(m->kind == ClassMemberKind::kMethod ? m->method->name
                                                        : m->name);
+    InsertEnumConstantNames(m->data_type, members);
+    if (m->typedef_item != nullptr)
+      InsertEnumConstantNames(m->typedef_item->typedef_type, members);
   }
+}
+
+std::unordered_set<std::string_view> ClassMemberNames(
+    const ClassDecl* cls, const CompilationUnit* unit) {
+  std::unordered_set<std::string_view> members;
+  std::unordered_set<const ClassDecl*> seen;
+  for (const ClassDecl* at = cls; at != nullptr && seen.insert(at).second;
+       at = FindBaseClass(at, unit))
+    AddClassMemberNames(at, members);
   return members;
 }
 
@@ -301,7 +317,7 @@ void WalkPackageClass(PackageRefContext& ctx, const PackageDecl* pkg,
   if (item->kind != ModuleItemKind::kClassDecl) return;
   const ClassDecl* cls = item->class_decl;
   ctx.design_elements = &elements;
-  WalkWithNames(ctx, ClassMemberNames(cls),
+  WalkWithNames(ctx, ClassMemberNames(cls, ctx.unit),
                 [&] { WalkClassBodies(ctx, pkg, cls); });
   ctx.design_elements = nullptr;
 }

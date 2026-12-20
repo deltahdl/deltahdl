@@ -284,8 +284,8 @@ static void CollectCaseMatchesBindings(
   for (const auto& ci : s->case_items) CollectCaseItemBindings(ci, names);
 }
 
-static void InsertEnumConstantNames(
-    const DataType& type, std::unordered_set<std::string_view>& names) {
+void InsertEnumConstantNames(const DataType& type,
+                             std::unordered_set<std::string_view>& names) {
   const ScopeMap kNoScope;
   ForEachEnumTypeIn(type, [&](std::string_view, const DataType& enumeration) {
     for (const auto& em : enumeration.enum_members) {

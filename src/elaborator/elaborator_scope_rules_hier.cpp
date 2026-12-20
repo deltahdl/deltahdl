@@ -426,7 +426,10 @@ void ScopeNameSet::AddItem(const ModuleItem* item) {
   }
   if (item->gen_init != nullptr) AddStmt(item->gen_init);
   AddStmt(item->body);
-  for (const auto& arg : item->func_args) Insert(arg.name);
+  for (const auto& arg : item->func_args) {
+    Insert(arg.name);
+    AddEnumerations(arg.data_type);
+  }
   for (const Stmt* s : item->func_body_stmts) AddStmt(s);
 }
 
@@ -465,13 +468,15 @@ void ScopeNameSet::AddItemEnumerations(const ModuleItem* item) {
 }
 
 void ScopeNameSet::AddEnumerations(const DataType& type) {
-  for (const EnumMember& member : EnumMembersWrittenIn(type)) {
-    if (member.range_start != nullptr) {
-      numbered_enum_names_.insert(member.name);
-    } else {
-      Insert(member.name);
+  ForEachEnumTypeIn(type, [this](std::string_view, const DataType& found) {
+    for (const EnumMember& member : found.enum_members) {
+      if (member.range_start != nullptr) {
+        numbered_enum_names_.insert(member.name);
+      } else {
+        Insert(member.name);
+      }
     }
-  }
+  });
 }
 
 void ScopeNameSet::AddImplicitNets(const Expr* e) {
@@ -483,6 +488,7 @@ void ScopeNameSet::AddImplicitNets(const Expr* e) {
 void ScopeNameSet::AddStmt(const Stmt* s) {
   if (s == nullptr) return;
   for (std::string_view name : {s->label, s->var_name}) Insert(name);
+  AddEnumerations(s->var_decl_type);
   for (std::string_view name : s->foreach_vars) Insert(name);
   if (s->decl_item != nullptr) AddItem(s->decl_item);
   ForEachChildStmt(s, [&](Stmt* const& sub) { AddStmt(sub); });

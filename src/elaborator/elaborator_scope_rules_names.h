@@ -15,6 +15,7 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
+#include "parser/ast_type.h"
 
 namespace delta {
 
@@ -57,6 +58,9 @@ bool ArgNamesDesignElement(const Expr* e);
 bool CallArgsNameNoValue(const Expr* e);
 
 bool ArgNamesCoverageScope(const Expr* e, std::size_t index);
+
+void InsertEnumConstantNames(const DataType& type,
+                             std::unordered_set<std::string_view>& names);
 
 void CollectBlockItemDeclaredNames(const Stmt* s,
                                    std::unordered_set<std::string_view>& names);

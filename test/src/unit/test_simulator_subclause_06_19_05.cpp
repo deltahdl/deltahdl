@@ -716,7 +716,7 @@ TEST(EnumMethodOnAnUnnamedFormal, TakenThroughATypeReferenceInEachDirection) {
                  "    $display(\"%s %s %s\", r.name(), o.name(), io.name());\n"
                  "  endfunction\n"
                  "  initial begin\n"
-                 "    var type(e) y = A;\n"
+                 "    var automatic type(e) y = A;\n"
                  "    show(e);\n"
                  "    turn(e, x, y);\n"
                  "    $display(\"%0d %0d %0d\", e, x, y);\n"

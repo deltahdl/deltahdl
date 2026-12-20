@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "common/diagnostic.h"
@@ -387,6 +389,39 @@ TEST(RootedNameResolution, ANameToADeclaredVariableIsAccepted) {
              "  int y = 1, r;\n"
              "  initial r = $root.t.y;\n"
              "endmodule\n"));
+}
+
+struct SubroutineScope {
+  std::string_view open;
+  std::string_view close;
+};
+
+constexpr SubroutineScope kScopesOfASubroutine[] = {
+    {"module m;\n", "endmodule\n"},
+    {"", "module m;\nendmodule\n"},
+    {"class K;\n", "endclass\nmodule m;\nendmodule\n"},
+    {"module m;\n  class K;\n", "  endclass\nendmodule\n"},
+};
+
+TEST(UpwardNameReferenceElaboration, AnEnumerationConstantHeadsAMethodCall) {
+  for (const SubroutineScope& scope : kScopesOfASubroutine) {
+    for (std::string_view body :
+         {"function string f(input enum { A, B } a);\n"
+          "  return B.name();\nendfunction\n",
+          "function string f(input struct { enum { A, B } k; } a);\n"
+          "  return B.name();\nendfunction\n",
+          "function string f();\n  enum { A, B } v;\n"
+          "  return B.name();\nendfunction\n",
+          "function string f();\n  typedef enum { A, B } e;\n"
+          "  return B.name();\nendfunction\n"}) {
+      std::string src(scope.open);
+      src.append(body).append(scope.close);
+      SCOPED_TRACE(src);
+      ElabFixture f;
+      EXPECT_TRUE(ElabOk(src, f));
+      EXPECT_FALSE(f.diag.HasErrors());
+    }
+  }
 }
 
 }  // namespace

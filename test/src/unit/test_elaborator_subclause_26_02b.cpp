@@ -200,4 +200,40 @@ TEST(PackageNetInitializer, AStrengthOrADelayBeforeTheInitializerIsRefused) {
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kNetInitializer, 5, "26.2"));
 }
 
+TEST(PackageCompilationUnitReference, ANameNoBaseClassDeclaresIsRefused) {
+  ExpectCompilationUnitRefused(
+      "int x;\n"
+      "package p;\n"
+      "  class B; int y; typedef enum { A, C } e; endclass\n"
+      "  class D extends B;\n"
+      "    function int get(); return x; endfunction\n"
+      "  endclass\n"
+      "endpackage\n",
+      "package item references 'x' from the compilation-unit scope", 5);
+}
+
+TEST(PackageHierarchicalReference, AConstantThatHeadsAMethodCallIsAccepted) {
+  ExpectPackageAccepted(
+      "package p;\n"
+      "  enum { A, B } v;\n"
+      "  typedef struct { enum { C, D } k; } s_t;\n"
+      "  function string pkg(); return B.name(); endfunction\n"
+      "  function string mem(); return D.name(); endfunction\n"
+      "  function string arg(input enum { E, F } a);\n"
+      "    return F.name();\n"
+      "  endfunction\n"
+      "  function string blk();\n"
+      "    enum { G, H } b;\n"
+      "    return H.name();\n"
+      "  endfunction\n"
+      "  class K;\n"
+      "    enum { I, J } v;\n"
+      "    function string own(); return J.name(); endfunction\n"
+      "    function string arg(input enum { M, N } a);\n"
+      "      return N.name();\n"
+      "    endfunction\n"
+      "  endclass\n"
+      "endpackage\n");
+}
+
 }  // namespace

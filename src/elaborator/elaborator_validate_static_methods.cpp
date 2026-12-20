@@ -6,6 +6,7 @@
 #include "common/diagnostic.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_helpers.h"
+#include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_classes.h"
 #include "elaborator/elaborator_validate_classes_internal.h"
 #include "elaborator/elaborator_validate_internal.h"
@@ -64,9 +65,7 @@ std::unordered_set<std::string_view> NamesDeclaredUnder(const Stmt* s) {
     if (!v.empty()) declared.insert(v);
   }
   ForEachChildStmt(s, [&](Stmt* const& sub) {
-    if (sub && sub->kind == StmtKind::kVarDecl && !sub->var_name.empty()) {
-      declared.insert(sub->var_name);
-    }
+    if (sub) CollectBlockItemDeclaredNames(sub, declared);
   });
   return declared;
 }
@@ -166,14 +165,13 @@ std::unordered_set<std::string_view> CollectMethodLocalNames(
   std::unordered_set<std::string_view> locals;
   for (const auto& arg : method->func_args) {
     if (!arg.name.empty()) locals.insert(arg.name);
+    InsertEnumConstantNames(arg.data_type, locals);
   }
   if (method->kind == ModuleItemKind::kFunctionDecl) {
     locals.insert(method->name);
   }
   for (const auto* s : method->func_body_stmts) {
-    if (s && s->kind == StmtKind::kVarDecl && !s->var_name.empty()) {
-      locals.insert(s->var_name);
-    }
+    if (s) CollectBlockItemDeclaredNames(s, locals);
   }
   return locals;
 }

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
 #include "helpers_scheduler.h"
@@ -499,6 +500,160 @@ TEST(PackageDeclarationSim, DISABLED_ANettypeNetResolvesByItsFunction) {
                     "  initial #1 $display(\"%b\", p::w);\n"
                     "endmodule\n"),
       "1011\n");
+}
+
+constexpr std::string_view kUnitItemsNamedL[] = {
+    "parameter int L = 7;\n",
+    "int L = 7;\n",
+};
+
+std::string RunWithEachUnitItem(std::string_view design) {
+  std::string printed;
+  for (std::string_view item : kUnitItemsNamedL) {
+    std::string src(item);
+    src.append(design);
+    SCOPED_TRACE(src);
+    SimFixture f;
+    printed += RunCapture(src, f);
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+  return printed;
+}
+
+TEST(PackageDeclarationSim, APackagesOwnConstantIsReadBesideAUnitItem) {
+  for (std::string_view declared :
+       {"  typedef enum int { A, B, C, L } e;\n",
+        "  enum int { A, B, C, L } v;\n",
+        "  typedef struct { enum int { A, B, C, L } k; } s_t;\n",
+        "  struct { enum int { A, B, C, L } k; } s;\n",
+        "  parameter int L = 3;\n"}) {
+    std::string design("package q;\n");
+    design.append(declared).append(
+        "  parameter int S = L;\n"
+        "  int held = L;\n"
+        "  function int get(); return L; endfunction\n"
+        "endpackage\n"
+        "module m;\n"
+        "  initial $display(\"%0d %0d %0d\", q::S, q::held, q::get());\n"
+        "endmodule\n");
+    EXPECT_EQ(RunWithEachUnitItem(design), "3 3 3\n3 3 3\n");
+  }
+}
+
+TEST(PackageDeclarationSim, AnImportedConstantIsReadBesideAUnitItem) {
+  for (std::string_view taking : {"  import r::*;\n", "  import r::L;\n"}) {
+    std::string design(
+        "package r;\n"
+        "  typedef enum int { A, B, C, L } e;\n"
+        "endpackage\n"
+        "package q;\n");
+    design.append(taking).append(
+        "  function int get(); return L; endfunction\n"
+        "endpackage\n"
+        "module m;\n"
+        "  initial $display(\"%0d\", q::get());\n"
+        "endmodule\n");
+    EXPECT_EQ(RunWithEachUnitItem(design), "3\n3\n");
+  }
+}
+
+TEST(PackageDeclarationSim, AClassesOrSubroutinesConstantIsReadInAPackage) {
+  for (std::string_view declared :
+       {"  class K;\n"
+        "    typedef enum int { A, B, C, L } e;\n"
+        "    function int get(); return L; endfunction\n"
+        "  endclass\n"
+        "  function automatic int get();\n"
+        "    K k = new;\n"
+        "    return k.get();\n"
+        "  endfunction\n",
+        "  class K;\n"
+        "    enum int { A, B, C, L } v;\n"
+        "    static function int get(); return L; endfunction\n"
+        "  endclass\n"
+        "  function automatic int get(); return K::get(); endfunction\n",
+        "  function automatic int get();\n"
+        "    typedef enum int { A, B, C, L } e;\n"
+        "    return L;\n"
+        "  endfunction\n",
+        "  function automatic int get();\n"
+        "    enum int { A, B, C, L } v;\n"
+        "    v = L;\n"
+        "    return v;\n"
+        "  endfunction\n",
+        "  function automatic void give(output enum int { A, B, C, L } a);\n"
+        "    a = L;\n"
+        "  endfunction\n"
+        "  function automatic int get();\n"
+        "    int r;\n"
+        "    give(r);\n"
+        "    return r;\n"
+        "  endfunction\n"}) {
+    std::string design("package q;\n");
+    design.append(declared).append(
+        "endpackage\n"
+        "module m;\n"
+        "  initial $display(\"%0d\", q::get());\n"
+        "endmodule\n");
+    EXPECT_EQ(RunWithEachUnitItem(design), "3\n3\n");
+  }
+}
+
+TEST(PackageDeclarationSim, AnInheritedMemberIsReadBesideAUnitItem) {
+  struct Base {
+    std::string_view ahead;
+    std::string_view inside;
+    std::string_view extends;
+  };
+  constexpr Base kBases[] = {
+      {"", "  class B;\n    int L = 3;\n  endclass\n", "B"},
+      {"", "  class B;\n    typedef enum int { L = 3 } e;\n  endclass\n", "B"},
+      {"", "  class B;\n    enum int { L = 3 } v;\n  endclass\n", "B"},
+      {"",
+       "  class A;\n    int L = 3;\n  endclass\n"
+       "  class B extends A;\n  endclass\n",
+       "B"},
+      {"package r;\n  class B;\n    int L = 3;\n  endclass\nendpackage\n", "",
+       "r::B"},
+  };
+  for (const Base& base : kBases) {
+    std::string design(base.ahead);
+    design.append("package q;\n")
+        .append(base.inside)
+        .append("  class D extends ")
+        .append(base.extends)
+        .append(
+            ";\n"
+            "    int held = L + 1;\n"
+            "    function int get(); return L; endfunction\n"
+            "  endclass\n"
+            "endpackage\n"
+            "module m;\n"
+            "  q::D d = new;\n"
+            "  initial $display(\"%0d %0d\", d.get(), d.held);\n"
+            "endmodule\n");
+    EXPECT_EQ(RunWithEachUnitItem(design), "3 4\n3 4\n");
+  }
+}
+
+TEST(PackageDeclarationSim, AnInheritedMethodIsCalledBesideAUnitFunction) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("function automatic int g(); return 7; endfunction\n"
+                       "package p;\n"
+                       "  class B;\n"
+                       "    function int g(); return 3; endfunction\n"
+                       "  endclass\n"
+                       "  class D extends B;\n"
+                       "    function int get(); return g(); endfunction\n"
+                       "  endclass\n"
+                       "endpackage\n"
+                       "module m;\n"
+                       "  p::D d = new;\n"
+                       "  initial $display(\"%0d\", d.get());\n"
+                       "endmodule\n",
+                       f),
+            "3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 }  // namespace
