@@ -242,7 +242,7 @@ TEST(LoopSyntaxSimulation,
   EXPECT_EQ(ForeachOverABaseArray("foreach (this.super.arr[i]) n++;"), "3 2\n");
 }
 
-TEST(LoopSyntaxSimulation, DISABLED_AForeachOverAUnitScopedArrayIsIterated) {
+TEST(LoopSyntaxSimulation, AForeachOverAUnitScopedArrayIsIterated) {
   SimFixture f;
   auto out = RunCapture(
       "int um[5];\n"
@@ -255,6 +255,91 @@ TEST(LoopSyntaxSimulation, DISABLED_AForeachOverAUnitScopedArrayIsIterated) {
       "endmodule\n",
       f);
   EXPECT_EQ(out, "u 5\n");
+}
+
+TEST(LoopSyntaxSimulation, AForeachOverAUnitScopedArrayPassesANearerOne) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("int a[5] = '{1, 2, 3, 4, 5};\n"
+                       "module m;\n"
+                       "  int a[2];\n"
+                       "  class C;\n"
+                       "    int a[3];\n"
+                       "    function void f();\n"
+                       "      int n = 0, k = 0;\n"
+                       "      foreach ($unit::a[i]) n += $unit::a[i];\n"
+                       "      foreach (a[i]) k++;\n"
+                       "      $display(\"c %0d %0d\", n, k);\n"
+                       "    endfunction\n"
+                       "  endclass\n"
+                       "  C o = new;\n"
+                       "  initial begin\n"
+                       "    automatic int n = 0, k = 0;\n"
+                       "    foreach ($unit::a[i]) n += $unit::a[i];\n"
+                       "    foreach (a[i]) k++;\n"
+                       "    $display(\"m %0d %0d\", n, k);\n"
+                       "    o.f();\n"
+                       "    begin\n"
+                       "      automatic int a[4];\n"
+                       "      automatic int n = 0, k = 0;\n"
+                       "      foreach ($unit::a[i]) n += $unit::a[i];\n"
+                       "      foreach (a[i]) k++;\n"
+                       "      $display(\"l %0d %0d\", n, k);\n"
+                       "    end\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "m 15 2\nc 15 3\nl 15 4\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(LoopSyntaxSimulation, AForeachOverAUnitScopedArrayOfEveryKindIsIterated) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("int q[$] = '{7, 8};\n"
+                       "int d[] = '{4, 5, 6};\n"
+                       "int h[int] = '{3: 30, 9: 90};\n"
+                       "int w[2][3];\n"
+                       "module m;\n"
+                       "  initial begin\n"
+                       "    automatic int a = 0, b = 0, c = 0, e = 0;\n"
+                       "    foreach ($unit::q[i]) a += $unit::q[i];\n"
+                       "    foreach ($unit::d[i]) b += $unit::d[i];\n"
+                       "    foreach ($unit::h[i]) c += i;\n"
+                       "    foreach ($unit::w[i, j]) e += 10 * i + j;\n"
+                       "    $display(\"%0d %0d %0d %0d\", a, b, c, e);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "15 15 12 36\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(LoopSyntaxSimulation, AForeachOverAnArrayNamedFromTheRootIsIterated) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module leaf;\n"
+                       "  int arr[2];\n"
+                       "endmodule\n"
+                       "module s;\n"
+                       "  leaf m();\n"
+                       "  initial begin\n"
+                       "    automatic int n = 0, k = 0;\n"
+                       "    foreach ($root.m.arr[i]) n += i + 1;\n"
+                       "    foreach (m.arr[i]) k += i + 1;\n"
+                       "    $display(\"s %0d %0d\", n, k);\n"
+                       "  end\n"
+                       "endmodule\n"
+                       "module m;\n"
+                       "  int arr[4];\n"
+                       "  s u();\n"
+                       "  initial begin\n"
+                       "    automatic int n = 0;\n"
+                       "    #1;\n"
+                       "    foreach ($root.m.u.m.arr[i]) n += i + 1;\n"
+                       "    $display(\"m %0d\", n);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "s 10 3\nm 3\n");
+  EXPECT_FALSE(f.has_errors);
 }
 
 }  // namespace

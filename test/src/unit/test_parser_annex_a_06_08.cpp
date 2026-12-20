@@ -904,4 +904,73 @@ TEST(LoopSyntaxParsing, AForeachLoopVariableMayBeSkipped) {
               "endmodule\n"));
 }
 
+TEST(LoopSyntaxParsing, ForeachArrayNamedFromTheUnitOrTheRoot) {
+  auto r = Parse(
+      "module m;\n"
+      "  initial begin\n"
+      "    foreach ($unit::a[i]) $display;\n"
+      "    foreach ($unit::C::tab[i]) $display;\n"
+      "    foreach ($root.m.u.arr[i, j]) $display;\n"
+      "    foreach ($root.m.u[1].arr[i]) $display;\n"
+      "  end\n"
+      "endmodule\n");
+  ASSERT_NE(r.cu, nullptr);
+  EXPECT_FALSE(r.has_errors);
+  auto* block = FirstInitialStmt(r);
+  ASSERT_NE(block, nullptr);
+  const auto& loops = block->stmts;
+  ASSERT_EQ(loops.size(), 4u);
+  for (const auto* loop : loops) {
+    ASSERT_EQ(loop->kind, StmtKind::kForeach);
+    ASSERT_NE(loop->expr, nullptr);
+  }
+
+  const Expr* unit = loops[0]->expr;
+  EXPECT_EQ(unit->kind, ExprKind::kIdentifier);
+  EXPECT_EQ(unit->scope_prefix, "$unit");
+  EXPECT_EQ(unit->text, "a");
+
+  const Expr* tab = loops[1]->expr;
+  ASSERT_EQ(tab->kind, ExprKind::kMemberAccess);
+  EXPECT_TRUE(tab->is_scope_resolution);
+  EXPECT_EQ(tab->lhs->scope_prefix, "$unit");
+  EXPECT_EQ(tab->lhs->text, "C");
+  EXPECT_EQ(tab->rhs->text, "tab");
+
+  const Expr* root = loops[2]->expr;
+  ASSERT_EQ(root->kind, ExprKind::kMemberAccess);
+  EXPECT_EQ(root->rhs->text, "arr");
+  ASSERT_EQ(root->lhs->kind, ExprKind::kMemberAccess);
+  EXPECT_EQ(root->lhs->lhs->scope_prefix, "$root");
+  EXPECT_EQ(root->lhs->lhs->text, "m");
+  EXPECT_EQ(loops[2]->foreach_vars.size(), 2u);
+
+  const Expr* selected = loops[3]->expr;
+  ASSERT_EQ(selected->kind, ExprKind::kMemberAccess);
+  EXPECT_EQ(selected->lhs->kind, ExprKind::kSelect);
+  EXPECT_EQ(selected->rhs->text, "arr");
+}
+
+TEST(LoopSyntaxParsing, ForeachArrayWithTheWrongMarkAfterItsPrefixIsReported) {
+  auto unit = Parse(
+      "module m;\n"
+      "  initial\n"
+      "    foreach ($unit.a[i]) $display;\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(unit.diags, "expected '::', got '.'", 3, "A.9.3"));
+  auto root = Parse(
+      "module m;\n"
+      "  initial\n"
+      "    foreach ($root::m.a[i]) $display;\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(root.diags, "expected '.', got '::'", 3, "A.9.3"));
+  auto other = Parse(
+      "module m;\n"
+      "  initial\n"
+      "    foreach ($time[i]) $display;\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(
+      other.diags, "identifier '$time' shall not begin with '$'", 3, "5.6"));
+}
+
 }  // namespace

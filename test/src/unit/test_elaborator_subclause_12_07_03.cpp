@@ -745,4 +745,38 @@ TEST(LoopStatementElaboration, ForeachLoopVarPassedToAReadingFormalOk) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(LoopStatementElaboration, ForeachVarsAreCountedAgainstTheUnitsArray) {
+  ElabFixture f;
+  ElaborateSrc(
+      "int one [3];\n"
+      "int two [3][4];\n"
+      "module m;\n"
+      "  int one [3][4];\n"
+      "  int two [3];\n"
+      "  int own [3][4];\n"
+      "  initial begin\n"
+      "    foreach ($unit::one[i, j]) $display;\n"
+      "    foreach ($unit::two[i, j]) $display;\n"
+      "    foreach (one[i, j]) $display;\n"
+      "    foreach (two[i, j]) $display;\n"
+      "  end\n"
+      "endmodule\n"
+      "class C;\n"
+      "  function void f();\n"
+      "    foreach ($unit::one[i, j]) $display;\n"
+      "    foreach ($unit::two[i, j]) $display;\n"
+      "  endfunction\n"
+      "endclass\n",
+      f, "m");
+  const char* one =
+      "foreach lists 2 loop variables but array 'one' has only 1 dimension(s)";
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), one, 8, "12.7.3"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), one, 16, "12.7.3"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "foreach lists 2 loop variables but array 'two' has only 1 dimension(s)",
+      11, "12.7.3"));
+  EXPECT_EQ(f.diag.ErrorCount(), 3u) << ErrorsOf(f.diag.Diagnostics());
+}
+
 }  // namespace

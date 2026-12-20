@@ -14,6 +14,7 @@
 #include "elaborator/elaborator_validate_internal.h"
 #include "lexer/token.h"
 #include "parser/ast_class.h"
+#include "parser/ast_design.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
@@ -70,6 +71,7 @@ using ForeachSubroutines =
 struct ForeachCtx {
   const std::unordered_set<std::string_view>& class_names;
   const ForeachSubroutines& subroutines;
+  const ForeachArrays& unit_arrays;
   DiagEngine& diag;
 };
 
@@ -227,8 +229,10 @@ static void CheckOneForeachStmt(const Stmt* s, const ForeachArrays& arrays,
   if (!named_vars.empty()) CheckForeachVarsReadOnly(s->body, named_vars, ctx);
 
   if (s->expr->kind != ExprKind::kIdentifier) return;
-  auto it = arrays.find(arr_name);
-  if (it == arrays.end()) return;
+  const ForeachArrays& named =
+      s->expr->scope_prefix == "$unit" ? ctx.unit_arrays : arrays;
+  auto it = named.find(arr_name);
+  if (it == named.end()) return;
   auto dims = ForeachDimCount(it->second, ctx.class_names);
   if (dims && static_cast<int>(s->foreach_vars.size()) > *dims) {
     ctx.diag.Error(
@@ -294,7 +298,7 @@ static void CheckForeachInClass(const ClassDecl* cls,
       methods.insert_or_assign(m->method->name, m->method);
     }
   }
-  const ForeachCtx kInner{ctx.class_names, methods, ctx.diag};
+  const ForeachCtx kInner{ctx.class_names, methods, ctx.unit_arrays, ctx.diag};
   for (const auto* m : cls->members) {
     if (m->kind == ClassMemberKind::kMethod) {
       CheckForeachInSubroutine(m->method, props, kInner);
@@ -309,12 +313,22 @@ bool IsSubroutineItem(const ModuleItem* item) {
          item->kind == ModuleItemKind::kTaskDecl;
 }
 
+void AddVariable(const ModuleItem* item, ForeachArrays& arrays) {
+  if (item->kind != ModuleItemKind::kVarDecl || item->name.empty()) return;
+  arrays.emplace(item->name, ForeachArrayDecl{&item->data_type,
+                                              item->unpacked_dims.size()});
+}
+
+ForeachArrays UnitArrays(const CompilationUnit& unit) {
+  ForeachArrays arrays;
+  for (const ModuleItem* item : unit.cu_items) AddVariable(item, arrays);
+  return arrays;
+}
+
 void AddItemDecl(const ModuleItem* item, ForeachArrays& arrays,
                  ForeachSubroutines& subroutines) {
-  if (item->kind == ModuleItemKind::kVarDecl && !item->name.empty()) {
-    arrays.emplace(item->name, ForeachArrayDecl{&item->data_type,
-                                                item->unpacked_dims.size()});
-  } else if (IsSubroutineItem(item)) {
+  AddVariable(item, arrays);
+  if (IsSubroutineItem(item)) {
     subroutines.emplace(item->name, item);
   }
 }
@@ -342,7 +356,8 @@ void Elaborator::CheckForeachLoopsIn(const std::vector<ModuleItem*>& items) {
   for (const auto* item : items) {
     if (item != nullptr) AddItemDecl(item, arrays, subroutines);
   }
-  const ForeachCtx kCtx{class_names_, subroutines, diag_};
+  const ForeachArrays kUnitArrays = UnitArrays(*unit_);
+  const ForeachCtx kCtx{class_names_, subroutines, kUnitArrays, diag_};
   for (const auto* item : items) {
     if (item != nullptr) CheckForeachInItem(item, arrays, kCtx);
   }
@@ -350,8 +365,9 @@ void Elaborator::CheckForeachLoopsIn(const std::vector<ModuleItem*>& items) {
 
 void Elaborator::CheckForeachLoopsInClass(const ClassDecl* cls) {
   const ForeachSubroutines kNone;
+  const ForeachArrays kUnitArrays = UnitArrays(*unit_);
   CheckForeachInClass(cls, ForeachArrays{},
-                      ForeachCtx{class_names_, kNone, diag_});
+                      ForeachCtx{class_names_, kNone, kUnitArrays, diag_});
 }
 
 }  // namespace delta

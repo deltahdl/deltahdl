@@ -42,11 +42,26 @@ Stmt* Parser::ParseRepeatStmt() {
   return stmt;
 }
 
-Expr* Parser::ParseForeachArrayId() {
+Expr* Parser::ParseForeachArrayHead() {
+  const Token kNext = CurrentToken();
+  if (kNext.text == "$unit" || kNext.text == "$root") {
+    Consume();
+    Expect(kNext.text == "$unit" ? TokenKind::kColonColon : TokenKind::kDot,
+           Subclause("A.9.3"));
+    Expr* name = MakeSysScopePrefix(kNext);
+    while (Check(TokenKind::kDot) || Check(TokenKind::kColonColon)) {
+      name = MakeMemberAccess(name);
+    }
+    return name;
+  }
   Token head = Check(TokenKind::kKwThis) || Check(TokenKind::kKwSuper)
                    ? Consume()
                    : ExpectIdentifier(Subclause("12.7.3"));
-  Expr* result = ParseMemberAccessChain(head);
+  return ParseMemberAccessChain(head);
+}
+
+Expr* Parser::ParseForeachArrayId() {
+  Expr* result = ParseForeachArrayHead();
   auto selects_before_a_member = [this] {
     auto saved = lexer_.SavePos();
     SkipBracketedDims();

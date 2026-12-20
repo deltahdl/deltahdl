@@ -541,6 +541,7 @@ class Parser {
   Stmt* ParseForkStmt(std::string_view prefix_label = {});
   Stmt* ParseDoWhileStmt();
   Stmt* ParseForeachStmt();
+  Expr* ParseForeachArrayHead();
   Expr* ParseForeachArrayId();
   void ParseForeachVars(std::vector<std::string_view>& vars);
   Stmt* ParseSimpleKeywordStmt(StmtKind kind);
