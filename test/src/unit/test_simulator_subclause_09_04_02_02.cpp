@@ -388,4 +388,70 @@ TEST(ImplicitSensitivitySim, AnElementWriteWakesANestedStar) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ImplicitSensitivitySim, AStaticPropertyNamedThroughItsClassWakes) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pk;\n"
+                       "  class Q;\n"
+                       "    static int s = 1;\n"
+                       "  endclass\n"
+                       "endpackage\n"
+                       "module t;\n"
+                       "  class B;\n"
+                       "    static int s = 1;\n"
+                       "  endclass\n"
+                       "  class D extends B;\n"
+                       "  endclass\n"
+                       "  int x, y, z, w;\n"
+                       "  always @* x = B::s;\n"
+                       "  always @* y = D::s;\n"
+                       "  always @* z = pk::Q::s;\n"
+                       "  initial begin\n"
+                       "    @* w = B::s;\n"
+                       "    $display(\"inner %0d at %0t\", w, $time);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    #1 B::s = 5;\n"
+                       "    pk::Q::s = 6;\n"
+                       "    #1 $display(\"%0d %0d %0d\", x, y, z);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "inner 5 at 1\n5 5 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ImplicitSensitivitySim, AnElementOfAStaticPropertyWakes) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C;\n"
+                       "    static int q[$];\n"
+                       "    static int a[2];\n"
+                       "    static int aa[int];\n"
+                       "    static int other;\n"
+                       "  endclass\n"
+                       "  int n, x, k;\n"
+                       "  always @* begin\n"
+                       "    n = C::q.size();\n"
+                       "    $display(\"q %0d at %0t\", n, $time);\n"
+                       "  end\n"
+                       "  always @* begin\n"
+                       "    x = C::a[1];\n"
+                       "    $display(\"a %0d at %0t\", x, $time);\n"
+                       "  end\n"
+                       "  always @* begin\n"
+                       "    k = C::aa.num();\n"
+                       "    $display(\"aa %0d at %0t\", k, $time);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    #1 C::q.push_back(7);\n"
+                       "    #1 C::a[1] = 4;\n"
+                       "    #1 C::aa[9] = 0;\n"
+                       "    #1 C::other = 1;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "q 1 at 1\na 4 at 2\naa 1 at 3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

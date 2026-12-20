@@ -1,6 +1,7 @@
 #pragma once
 
 #include <coroutine>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -21,6 +22,7 @@
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
 #include "simulator/statement_assign.h"
+#include "simulator/static_property_state.h"
 #include "simulator/variable.h"
 #include "simulator/virtual_interface.h"
 
@@ -157,8 +159,11 @@ inline const ClassTypeInfo* ResolveStaticPropertyClass(
     const Expr* signal, SimContext& ctx, std::string_view& member) {
   const ClassTypeInfo* cls = nullptr;
   if (signal->kind == ExprKind::kIdentifier) {
-    member = signal->text;
-    cls = ctx.CurrentMethodClass();
+    const size_t kScope = signal->text.rfind("::");
+    const bool kScoped = kScope != std::string_view::npos;
+    member = kScoped ? signal->text.substr(kScope + 2) : signal->text;
+    cls = kScoped ? ctx.FindClassType(signal->text.substr(0, kScope))
+                  : ctx.CurrentMethodClass();
   } else if (signal->kind == ExprKind::kMemberAccess &&
              signal->is_scope_resolution && signal->lhs != nullptr) {
     if (signal->lhs->kind == ExprKind::kIdentifier) {
@@ -487,6 +492,21 @@ struct EventAwaiter {
                             spec, target);
   }
 
+  void AttachStaticElementsWatcher(const StaticPropertyState& held,
+                                   const ClassTypeInfo& cls,
+                                   std::coroutine_handle<> h, Process* proc,
+                                   const std::shared_ptr<bool>& consumed) {
+    auto* ctx_ptr = &ctx;
+    cls.AddStaticWatcher([h, held, proc, consumed, ctx_ptr]() {
+      if (*consumed || (proc != nullptr && !proc->active)) return true;
+      if (proc != nullptr && proc->is_suspended) return false;
+      if (!held.Moved()) return false;
+      *consumed = true;
+      ResumeMaybeReactive(h, proc, *ctx_ptr);
+      return true;
+    });
+  }
+
   bool AttachStaticPropertyWatcher(const EventExpr& ev,
                                    std::coroutine_handle<> h, Process* proc,
                                    const std::shared_ptr<bool>& consumed) {
@@ -494,6 +514,11 @@ struct EventAwaiter {
     const ClassTypeInfo* cls =
         ResolveStaticPropertyClass(ev.signal, ctx, member);
     if (cls == nullptr) return false;
+    if (StaticPropertyKeepsElementsApart(*cls, member, ctx)) {
+      AttachStaticElementsWatcher(StaticPropertyState(*cls, member, ctx), *cls,
+                                  h, proc, consumed);
+      return true;
+    }
     auto prev = std::make_shared<Logic4Snapshot>();
     prev->Capture(cls->static_properties.at(std::string(member)));
     auto* ctx_ptr = &ctx;

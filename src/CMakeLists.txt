@@ -422,6 +422,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/lowerer_net_arrays.cpp
     simulator/lowerer_params.cpp
     simulator/lowerer_always_comb.cpp
+    simulator/static_property_state.cpp
     simulator/lowerer_child.cpp
     simulator/lowerer_procedural_checker.cpp
     simulator/lowerer_clocking.cpp
