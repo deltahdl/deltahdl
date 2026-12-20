@@ -14,6 +14,7 @@ In `.github/workflows/deltahdl.yml` a job lists another under `needs` only when 
 **Why:** On 2026-12-19 the user asked for every unnecessary `needs` to go, after jobs had been chained lint, dead-code scan, build, test on 2026-12-17 and 2026-12-18. Unchained jobs start at once, and a run shows its lint, dead-code and test failures together instead of one kind per push.
 
 **How to apply:**
+
 - Before adding a `needs`, find the `download-artifact` step or the `needs.<job>.outputs` expression that uses it; with neither, leave it out.
 - When a job stops reading another's artifact, drop the `needs` and any `needs.<job>.result` in its `if`.
 - A new job that saves a `ccache-build-`, `ctcache-`, `unit-results-` or definition cache joins `prune-ccache`'s list.
