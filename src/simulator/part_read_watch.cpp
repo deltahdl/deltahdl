@@ -18,12 +18,14 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
 #include "simulator/awaiters_event_control.h"
+#include "simulator/class_object.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer_always_comb.h"
 #include "simulator/process.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
+#include "simulator/static_property_state.h"
 #include "simulator/variable.h"
 
 namespace delta {
@@ -189,6 +191,17 @@ static bool GateEntries(const AssocArrayObject& assoc, const PartRead& read,
          GateFields(read, ctx, gated);
 }
 
+static bool NamesAPlainStaticProperty(std::string_view name, SimContext& ctx) {
+  const size_t kScope = name.rfind("::");
+  if (kScope == std::string_view::npos) return false;
+  const ClassTypeInfo* cls = ctx.FindClassType(name.substr(0, kScope));
+  if (cls == nullptr) return false;
+  const std::string_view kMember = name.substr(kScope + 2);
+  cls = cls->StaticPropertyDeclarer(kMember);
+  return cls != nullptr &&
+         !StaticPropertyKeepsElementsApart(*cls, kMember, ctx);
+}
+
 static bool GateWholeName(std::string_view name, const PartRead& read,
                           SimContext& ctx, std::vector<const Expr*>& gated) {
   gated.reserve(read.parts.size());
@@ -201,7 +214,9 @@ static bool GateWholeName(std::string_view name, const PartRead& read,
   }
   if (ctx.FindArrayInfo(name) != nullptr) return false;
   const Variable* var = ctx.FindVariable(name);
-  return var != nullptr && !var->is_event && GateFields(read, ctx, gated);
+  const bool kHoldsBits =
+      var != nullptr ? !var->is_event : NamesAPlainStaticProperty(name, ctx);
+  return kHoldsBits && GateFields(read, ctx, gated);
 }
 
 static std::string Dotted(std::string_view name) {

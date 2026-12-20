@@ -364,4 +364,77 @@ TEST(AlwaysCombPartReadSim, OnlyTheRowItReadsWakes) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(AlwaysCombStaticReadSim, OnlyAChangeOfThePropertyItReadsWakes) {
+  for (const char* procedure : {"always_comb", "always_latch"}) {
+    for (const char* read : {"C::s", "D::s", "C::held()"}) {
+      SimFixture f;
+      EXPECT_EQ(RunCapture("module t;\n"
+                           "  class C;\n"
+                           "    static int s = 1;\n"
+                           "    static int other = 1;\n"
+                           "    static int q[$];\n"
+                           "    static function int held();\n"
+                           "      return s;\n"
+                           "    endfunction\n"
+                           "    function void put(int k);\n"
+                           "      s = k;\n"
+                           "    endfunction\n"
+                           "  endclass\n"
+                           "  class D extends C;\n"
+                           "  endclass\n"
+                           "  C h = new;\n"
+                           "  int y;\n"
+                           "  " +
+                               std::string(procedure) +
+                               " begin\n"
+                               "    y = " +
+                               read +
+                               ";\n"
+                               "    $display(\"%0d at %0t\", y, $time);\n"
+                               "  end\n"
+                               "  initial begin\n"
+                               "    #1 C::other = 2;\n"
+                               "    #1 C::s = 1;\n"
+                               "    #1 C::q.push_back(3);\n"
+                               "    #1 C::s = 5;\n"
+                               "    #1 h.s = 6;\n"
+                               "    #1 h.put(7);\n"
+                               "  end\n"
+                               "endmodule\n",
+                           f),
+                "1 at 0\n5 at 4\n6 at 5\n7 at 6\n")
+          << procedure << " " << read;
+      EXPECT_FALSE(f.diag.HasErrors());
+    }
+  }
+}
+
+TEST(AlwaysCombStaticReadSim, OnlyThePartOrElementItReadsWakes) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pk;\n"
+                       "  class C;\n"
+                       "    static logic [3:0] v = 0;\n"
+                       "    static int q[$];\n"
+                       "    static int a[int];\n"
+                       "  endclass\n"
+                       "endpackage\n"
+                       "module t;\n"
+                       "  always_comb $display(\"v %b at %0t\", "
+                       "pk::C::v[1], $time);\n"
+                       "  always_comb $display(\"q %0d at %0t\", "
+                       "pk::C::q.size(), $time);\n"
+                       "  always_comb $display(\"a %0d at %0t\", "
+                       "pk::C::a.num(), $time);\n"
+                       "  initial begin\n"
+                       "    #1 pk::C::v[0] = 1;\n"
+                       "    #1 pk::C::v[1] = 1;\n"
+                       "    #1 pk::C::q.push_back(3);\n"
+                       "    #1 pk::C::a[9] = 0;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "v 0 at 0\nq 0 at 0\na 0 at 0\nv 1 at 2\nq 1 at 3\na 1 at 4\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

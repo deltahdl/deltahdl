@@ -9,6 +9,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "common/types.h"
@@ -21,6 +22,7 @@
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
 #include "simulator/statement_assign.h"
+#include "simulator/static_property_state.h"
 #include "simulator/sync_objects.h"
 #include "simulator/variable.h"
 
@@ -226,7 +228,17 @@ struct AnyChangeAwaiter {
     if (cls == nullptr) return false;
     cls = cls->StaticPropertyDeclarer(member);
     if (cls == nullptr) return false;
-    cls->AddStaticWatcher(WakeOnceWatcher(h, proc, fin, consumed));
+    auto wake = WakeOnceWatcher(h, proc, fin, consumed);
+    if (part_gates == nullptr) {
+      cls->AddStaticWatcher(std::move(wake));
+      return true;
+    }
+    cls->AddStaticWatcher([held = StaticPropertyState(*cls, member, ctx),
+                           parts = PartsReadOf(name, proc), consumed, wake]() {
+      if (*consumed) return true;
+      if (!held.Moved() || (parts != nullptr && !parts->Moved())) return false;
+      return wake();
+    });
     return true;
   }
 
