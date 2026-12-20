@@ -16,7 +16,7 @@ jobs:
   assert-coverage-e2e-tests:
     if: ${{ !cancelled() && !failure() }}
     needs:
-      - link-libdeltahdl-for-coverage
+      - build-libdeltahdl-for-coverage-testing
       - run-supplemental-e2e-tests-for-coverage
       - run-sv-tests-for-coverage
     runs-on: ubuntu-latest
@@ -46,7 +46,7 @@ jobs:
         name: Install LLVM
         uses: ./.github/actions/install-llvm
         with:
-          major: ${{ needs.link-libdeltahdl-for-coverage.outputs.llvm-major }}
+          major: ${{ needs.build-libdeltahdl-for-coverage-testing.outputs.llvm-major }}
           packages: llvm-@MAJOR@
       - name: Merge profiles
         uses: ./.github/actions/merge-profiles
@@ -80,8 +80,8 @@ jobs:
   assert-coverage-integration-tests:
     if: ${{ !cancelled() && !failure() }}
     needs:
+      - build-libdeltahdl-for-coverage-testing
       - determine-testing-tier-of-source-code
-      - link-libdeltahdl-for-coverage
       - run-integration-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
@@ -110,7 +110,7 @@ jobs:
         name: Install LLVM
         uses: ./.github/actions/install-llvm
         with:
-          major: ${{ needs.link-libdeltahdl-for-coverage.outputs.llvm-major }}
+          major: ${{ needs.build-libdeltahdl-for-coverage-testing.outputs.llvm-major }}
           packages: llvm-@MAJOR@
       - name: Merge profiles
         uses: ./.github/actions/merge-profiles
@@ -144,8 +144,8 @@ jobs:
   assert-coverage-unit-tests:
     if: ${{ !cancelled() && !failure() }}
     needs:
+      - build-libdeltahdl-for-coverage-testing
       - determine-testing-tier-of-source-code
-      - link-libdeltahdl-for-coverage
       - run-unit-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
@@ -175,7 +175,7 @@ jobs:
         name: Install LLVM
         uses: ./.github/actions/install-llvm
         with:
-          major: ${{ needs.link-libdeltahdl-for-coverage.outputs.llvm-major }}
+          major: ${{ needs.build-libdeltahdl-for-coverage-testing.outputs.llvm-major }}
           packages: llvm-@MAJOR@
       - name: Merge profiles
         uses: ./.github/actions/merge-profiles
@@ -1303,8 +1303,8 @@ jobs:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     if: >-
       !cancelled()
-      && needs.link-libdeltahdl-for-coverage.result == 'success'
-    needs: link-libdeltahdl-for-coverage
+      && needs.build-libdeltahdl-for-coverage-testing.result == 'success'
+    needs: build-libdeltahdl-for-coverage-testing
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -1591,16 +1591,16 @@ jobs:
       CCACHE_MAXSIZE: '0'
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     name: build-integration-tests-for-coverage-shard-${{ matrix.shard }}
-    needs: link-libdeltahdl-for-coverage
+    needs: build-libdeltahdl-for-coverage-testing
     outputs:
-      llvm-major: ${{ needs.link-libdeltahdl-for-coverage.outputs.llvm-major }}
+      llvm-major: ${{ needs.build-libdeltahdl-for-coverage-testing.outputs.llvm-major }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - name: Install LLVM
         uses: ./.github/actions/install-llvm
         with:
-          major: ${{ needs.link-libdeltahdl-for-coverage.outputs.llvm-major }}
+          major: ${{ needs.build-libdeltahdl-for-coverage-testing.outputs.llvm-major }}
           packages: >-
             clang-@MAJOR@ lld-@MAJOR@ llvm-@MAJOR@ libclang-rt-@MAJOR@-dev
       - name: Install ccache and Ninja
@@ -1703,6 +1703,7 @@ jobs:
       CCACHE_COMPRESSLEVEL: '10'
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
+    needs: cache-googletest
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
     runs-on: ubuntu-latest
@@ -1733,10 +1734,14 @@ jobs:
         run: |
           ccache --zero-stats
           date +%s > "$RUNNER_TEMP/ccache-epoch"
-      - name: Configure the library without the test tree
+      - name: Fetch googletest
+        uses: ./.github/actions/fetch-googletest
+        with:
+          sha256: ${{ needs.cache-googletest.outputs.archive-sha256 }}
+          tag: ${{ needs.cache-googletest.outputs.tag }}
+      - name: Build
         run: |
           cmake -B build -G Ninja \
-            -DBUILD_TESTING=OFF \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_C_COMPILER=clang \
@@ -1745,16 +1750,7 @@ jobs:
             -DCMAKE_CXX_FLAGS_DEBUG=-g0 \
             -DCMAKE_C_FLAGS_DEBUG=-g0 \
             -DDELTAHDL_COVERAGE=ON
-      - name: Compile the library's objects
-        run: |
-          objects=$(ninja -C build -t targets all \
-            | grep -oP '^src/CMakeFiles/[^:]+\.o(?=:)')
-          printf '%s\n' $objects | wc -l
-          if [ -z "$objects" ]; then
-            echo "::error::the build holds no library object to compile"
-            exit 1
-          fi
-          cmake --build build --parallel "$(( $(nproc) - 1 ))" --target $objects
+          cmake --build build --parallel "$(( $(nproc) - 1 ))" --target deltahdl outside_use_proof
       - name: Report free space after the build
         run: df -h /
       - name: Report the ccache size the build left
@@ -1768,14 +1764,22 @@ jobs:
         run: |
           ccache -s
           du -sk "$CCACHE_DIR"
-      - name: Pack the compiler cache
-        run: tar -C "$CCACHE_DIR" -cf ccache.tar .
-      - name: Upload the compiler cache
+      - name: Pack the build tree
+        run: tar -C build -I "zstd -T$(( $(nproc) - 1 ))" -cf build.tar.zst .
+      - name: Upload build
         uses: actions/upload-artifact@v7
         with:
           compression-level: 0
-          name: ccache-coverage-lib
-          path: ccache.tar
+          name: build-coverage-lib
+          path: build.tar.zst
+          retention-days: 1
+      - name: Upload simulator
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-simulator
+          path: |
+            build/src/deltahdl
+            build/src/libdeltahdl.so
           retention-days: 1
   build-unit-tests-for-coverage:
     env:
@@ -1784,16 +1788,16 @@ jobs:
       CCACHE_MAXSIZE: '0'
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     name: build-unit-tests-for-coverage-shard-${{ matrix.shard }}
-    needs: link-libdeltahdl-for-coverage
+    needs: build-libdeltahdl-for-coverage-testing
     outputs:
-      llvm-major: ${{ needs.link-libdeltahdl-for-coverage.outputs.llvm-major }}
+      llvm-major: ${{ needs.build-libdeltahdl-for-coverage-testing.outputs.llvm-major }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - name: Install LLVM
         uses: ./.github/actions/install-llvm
         with:
-          major: ${{ needs.link-libdeltahdl-for-coverage.outputs.llvm-major }}
+          major: ${{ needs.build-libdeltahdl-for-coverage-testing.outputs.llvm-major }}
           packages: >-
             clang-@MAJOR@ lld-@MAJOR@ llvm-@MAJOR@ libclang-rt-@MAJOR@-dev
       - name: Install ccache and Ninja
@@ -2420,77 +2424,6 @@ jobs:
           run-supplemental-e2e-tests scripts/run_supplemental_e2e_tests/ lib/python/run_tests_common/ test/scripts/run_supplemental_e2e_tests/
           run-sv-tests scripts/run_sv_tests/ lib/python/run_tests_common/ test/scripts/run_sv_tests/
           SCRIPTS
-  link-libdeltahdl-for-coverage:
-    env:
-      CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_MAXSIZE: '0'
-    needs:
-      - build-libdeltahdl-for-coverage-testing
-      - cache-googletest
-    outputs:
-      llvm-major: ${{ needs.build-libdeltahdl-for-coverage-testing.outputs.llvm-major }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Report free space before the build
-        run: df -h /
-      - name: Install LLVM
-        uses: ./.github/actions/install-llvm
-        with:
-          major: ${{ needs.build-libdeltahdl-for-coverage-testing.outputs.llvm-major }}
-      - name: Install ccache and Ninja
-        uses: ./.github/actions/install-homebrew-formulae
-        with:
-          formulae: ccache ninja
-      - name: Download the library's compiler cache
-        uses: actions/download-artifact@v8
-        with:
-          name: ccache-coverage-lib
-          path: .
-      - name: Unpack the library's compiler cache
-        run: |
-          mkdir -p "$CCACHE_DIR"
-          tar -C "$CCACHE_DIR" -xf ccache.tar
-          rm ccache.tar
-          ccache --zero-stats
-      - name: Fetch googletest
-        uses: ./.github/actions/fetch-googletest
-        with:
-          sha256: ${{ needs.cache-googletest.outputs.archive-sha256 }}
-          tag: ${{ needs.cache-googletest.outputs.tag }}
-      - name: Build
-        run: |
-          cmake -B build -G Ninja \
-            -DCMAKE_CXX_COMPILER=clang++ \
-            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            -DCMAKE_C_COMPILER=clang \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
-            -DCMAKE_BUILD_TYPE=Debug \
-            -DCMAKE_CXX_FLAGS_DEBUG=-g0 \
-            -DCMAKE_C_FLAGS_DEBUG=-g0 \
-            -DDELTAHDL_COVERAGE=ON
-          cmake --build build --parallel "$(( $(nproc) - 1 ))" --target deltahdl outside_use_proof
-      - name: Report free space after the build
-        run: df -h /
-      - name: Report ccache statistics
-        run: ccache -s
-      - name: Pack the build tree
-        run: tar -C build -I "zstd -T$(( $(nproc) - 1 ))" -cf build.tar.zst .
-      - name: Upload build
-        uses: actions/upload-artifact@v7
-        with:
-          compression-level: 0
-          name: build-coverage-lib
-          path: build.tar.zst
-          retention-days: 1
-      - name: Upload simulator
-        uses: actions/upload-artifact@v7
-        with:
-          name: coverage-simulator
-          path: |
-            build/src/deltahdl
-            build/src/libdeltahdl.so
-          retention-days: 1
   lint-src-with-clang-tidy:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
@@ -2752,38 +2685,37 @@ jobs:
                 if (identity in newest) print $2
                 newest[identity] = 1
               }')
-          failed=""
-          for key in ${keys}; do
+          delete_entry() {
+            local attempt key left wait_s
+            key=$1
             echo "Deleting superseded cache entry: ${key}"
-            deleted=""
             for attempt in 1 2 3 4; do
               if gh cache delete "${key}"; then
-                deleted=1
-                break
+                return 0
               fi
               if left=$(KEY="${key}" gh cache list --key "${key}" --json key \
                 --jq '.[].key | select(. == env.KEY)'); then
                 echo "Entries left under this key: ${left:-none}"
                 if [ -z "${left}" ]; then
-                  deleted=1
-                  break
+                  return 0
                 fi
               fi
               if [ "${attempt}" -lt 4 ]; then
-                wait_s=$(( 5 * 2 ** (attempt - 1) ))
+                wait_s=$(( 15 * 2 ** (attempt - 1) ))
                 echo "Delete attempt ${attempt} failed; retrying in ${wait_s}s"
                 sleep "${wait_s}"
               fi
             done
-            if [ -z "${deleted}" ]; then
-              failed="${failed} ${key}"
-            fi
-          done
-          if [ -n "${failed}" ]; then
-            echo "::error::could not delete these superseded cache entries," \
-              "for the reasons gh printed above:${failed}"
-            exit 1
-          fi
+            echo "::error::could not delete the superseded cache entry" \
+              "${key}, for the reasons gh printed above"
+            return 1
+          }
+          export -f delete_entry
+          xargs -r -P "$(( $(nproc) - 1 ))" -n 1 bash -c '
+            status=0
+            log=$(delete_entry "$1" 2>&1) || status=1
+            printf "%s\n" "${log}"
+            exit "${status}"' delete-entry <<< "${keys}"
   pylint-src:
     runs-on: ubuntu-latest
     steps:
@@ -2903,7 +2835,7 @@ jobs:
   run-supplemental-e2e-tests-for-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    needs: link-libdeltahdl-for-coverage
+    needs: build-libdeltahdl-for-coverage-testing
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -2954,8 +2886,8 @@ jobs:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     needs:
+      - build-libdeltahdl-for-coverage-testing
       - cache-sv-tests
-      - link-libdeltahdl-for-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
