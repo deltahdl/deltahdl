@@ -15,6 +15,7 @@
 #include "simulator/class_event_property.h"
 #include "simulator/class_object.h"
 #include "simulator/clocking.h"
+#include "simulator/deferred_caller.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
@@ -427,11 +428,8 @@ struct EventAwaiter {
   };
 
   static Logic4Vec EvalInWaitingProcess(const Expr* e, ResumeTarget target) {
-    Process* saved = target.ctx.CurrentProcess();
-    target.ctx.SetCurrentProcess(target.proc);
-    Logic4Vec value = EvalExpr(e, target.ctx, target.ctx.GetArena());
-    target.ctx.SetCurrentProcess(saved);
-    return value;
+    const CallerStandIn kWaiting(target.proc, target.ctx);
+    return EvalExpr(e, target.ctx, target.ctx.GetArena());
   }
 
   static CompoundTrigger EvalCompoundTrigger(const CompoundOperand& op,
@@ -663,7 +661,7 @@ struct EventAwaiter {
       auto* saved = ctx.CurrentProcess();
       ctx.SetCurrentProcess(proc);
       h.resume();
-      ctx.SetCurrentProcess(saved);
+      ctx.SwitchScopesTo(saved);
       return;
     }
     h.resume();

@@ -12,6 +12,7 @@
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
 #include "simulator/awaiters_event_control.h"
+#include "simulator/deferred_caller.h"
 #include "simulator/evaluation.h"
 #include "simulator/expr_walk.h"
 #include "simulator/instance_bindings.h"
@@ -131,10 +132,8 @@ void ScheduleMaturing(ProceduralAssertionState* state, SimContext& ctx,
     }
     AttemptInstances instances = std::move(state->pending);
     state->pending.clear();
-    Process* saved = ctx.CurrentProcess();
-    ctx.SetCurrentProcess(state->monitor);
+    const CallerStandIn kMonitor(state->monitor, ctx);
     TickInstances(state, instances, ctx, arena);
-    ctx.SetCurrentProcess(saved);
   };
   ctx.GetScheduler().ScheduleEvent(ctx.CurrentTime(), Region::kObserved, ev);
 }

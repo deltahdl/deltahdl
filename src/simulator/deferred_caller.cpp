@@ -24,9 +24,9 @@ std::shared_ptr<Process> SnapshotCallingProcess(SimContext& ctx) {
 
 CallerStandIn::CallerStandIn(Process* caller, SimContext& ctx)
     : ctx_(ctx), displaced_(ctx.CurrentProcess()) {
-  ctx_.SetCurrentProcess(caller);
+  ctx_.SwitchScopesTo(caller);
 }
 
-CallerStandIn::~CallerStandIn() { ctx_.SetCurrentProcess(displaced_); }
+CallerStandIn::~CallerStandIn() { ctx_.SwitchScopesTo(displaced_); }
 
 }  // namespace delta

@@ -84,7 +84,7 @@ struct NamedEventAwaiter {
       auto* saved = ctx_ptr->CurrentProcess();
       if (proc) ctx_ptr->SetCurrentProcess(proc);
       h.resume();
-      ctx_ptr->SetCurrentProcess(saved);
+      ctx_ptr->SwitchScopesTo(saved);
       return true;
     });
   }
@@ -321,7 +321,7 @@ struct InertialDelayAwaiter {
         auto* writer = ctx.CurrentProcess();
         if (proc) ctx.SetCurrentProcess(proc);
         h.resume();
-        ctx.SetCurrentProcess(writer);
+        ctx.SwitchScopesTo(writer);
         return true;
       });
     }
@@ -445,7 +445,7 @@ inline std::function<void()> SyncWaiterResume(std::coroutine_handle<> h,
     if (proc != nullptr) proc->waiting_on_sync = nullptr;
     Process* waker = ctx->CurrentProcess();
     CycleDelayAwaiter::ResumeIn(h, proc, *ctx);
-    ctx->SetCurrentProcess(waker);
+    ctx->SwitchScopesTo(waker);
   };
 }
 

@@ -226,6 +226,7 @@ class SimContext : public DeclaredNameTables,
   DpiRuntime& AcquireDpiRuntime();
 
   void SetCurrentProcess(Process* proc);
+  void SwitchScopesTo(Process* proc);
   Process* CurrentProcess() const { return current_process_; }
   bool IsReactiveContext() const;
 

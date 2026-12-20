@@ -19,6 +19,7 @@
 #include "parser/ast_type.h"
 #include "simulator/awaiters_event_control.h"
 #include "simulator/class_object.h"
+#include "simulator/deferred_caller.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_member_path.h"
@@ -290,15 +291,13 @@ PartWatch::PartWatch(const std::vector<const Expr*>& parts, Process* proc,
     : parts_(&parts), proc_(proc), ctx_(&ctx), held_(Read()) {}
 
 std::vector<Logic4Snapshot> PartWatch::Read() const {
-  Process* running = ctx_->CurrentProcess();
-  ctx_->SetCurrentProcess(proc_);
+  const CallerStandIn kReader(proc_, *ctx_);
   ctx_->GetDiag().PushSuppress();
   std::vector<Logic4Snapshot> now(parts_->size());
   for (size_t i = 0; i < now.size(); ++i) {
     now[i].Capture(EvalExpr((*parts_)[i], *ctx_, ctx_->GetArena()));
   }
   ctx_->GetDiag().PopSuppress();
-  ctx_->SetCurrentProcess(running);
   return now;
 }
 

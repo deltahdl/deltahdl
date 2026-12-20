@@ -58,7 +58,7 @@ struct PendingReportScope {
 
   void Install(SimContext& ctx, PendingReportScope& saved) const {
     saved.proc = ctx.CurrentProcess();
-    ctx.SetCurrentProcess(proc);
+    ctx.SwitchScopesTo(proc);
     saved.named_scopes = ctx.ActiveNamedScopes();
     Replace(ctx, named_scopes);
     saved.this_obj = this_obj;
@@ -85,7 +85,7 @@ struct PendingReportScope {
     }
     Replace(ctx, saved.named_scopes);
     ctx.InstancePrefixOverride() = saved.prefix_override;
-    ctx.SetCurrentProcess(saved.proc);
+    ctx.SwitchScopesTo(saved.proc);
   }
 
   static void Replace(SimContext& ctx,

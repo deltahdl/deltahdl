@@ -481,13 +481,14 @@ Net* SimContext::CreateNet(std::string_view name, NetType type, uint32_t width,
 }
 
 void SimContext::SetCurrentProcess(Process* proc) {
-  const bool kResuming =
-      proc != nullptr && !proc->stand_in && scheduler_.HasRunThread(proc);
-  if (proc == current_process_) {
-    if (kResuming) GetGlobalVpiContext().NoteThreadEntered(proc);
-    return;
-  }
-  if (proc == nullptr || !proc->stand_in) scheduler_.NoteThreadSwitch(proc);
+  const bool kResuming = scheduler_.HasRunThread(proc);
+  scheduler_.NoteThreadSwitch(proc);
+  SwitchScopesTo(proc);
+  if (kResuming) GetGlobalVpiContext().NoteThreadEntered(proc);
+}
+
+void SimContext::SwitchScopesTo(Process* proc) {
+  if (proc == current_process_) return;
   if (current_process_) {
     current_process_->saved_scope_stack = std::move(scope_stack_);
     current_process_->saved_named_scopes = std::move(active_scope_stack_);
@@ -508,7 +509,6 @@ void SimContext::SetCurrentProcess(Process* proc) {
   current_process_ = proc;
   g_park_slot = proc != nullptr ? &proc->park : nullptr;
   if (proc != nullptr) proc->park.named_scopes = &active_scope_stack_;
-  if (kResuming) GetGlobalVpiContext().NoteThreadEntered(proc);
 }
 
 void SimContext::CopyCarriedStacksTo(Process& child) const {

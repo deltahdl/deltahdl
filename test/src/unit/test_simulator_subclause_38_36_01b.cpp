@@ -282,5 +282,76 @@ TEST_F(EventCallbacksOfARun, AnEnterThreadCallbackFiresOnEachResume) {
   EXPECT_EQ(kEntries[1].now, 2u);
 }
 
+std::vector<uint32_t> ResumeTimes() {
+  std::vector<uint32_t> times;
+  for (const EventDelivery& d : DeliveriesOf(cbEnterThread)) {
+    times.push_back(d.now);
+  }
+  return times;
+}
+
+TEST_F(EventCallbacksOfARun, AnEvaluatedEventExpressionEntersNoThread) {
+  Armer() = [] { PlaceEventCallback(cbEnterThread, nullptr); };
+  Run("module top; timeunit 1ns; timeprecision 1ns;\n"
+      "  logic a = 0, b = 0;\n"
+      "  initial $arm;\n"
+      "  initial @(a & b);\n"
+      "  initial begin #1 a = 1; #1 a = 0; end\n"
+      "endmodule\n");
+  EXPECT_EQ(ResumeTimes(), (std::vector<uint32_t>{1, 2}));
+}
+
+TEST_F(EventCallbacksOfARun, AnEventExpressionThatChangesEntersItsThreadOnce) {
+  Armer() = [] { PlaceEventCallback(cbEnterThread, nullptr); };
+  Run("module top; timeunit 1ns; timeprecision 1ns;\n"
+      "  logic a = 0, b = 0;\n"
+      "  initial $arm;\n"
+      "  initial @(a ^ b);\n"
+      "  initial #1 a = 1;\n"
+      "endmodule\n");
+  EXPECT_EQ(ResumeTimes(), (std::vector<uint32_t>{1, 1}));
+}
+
+TEST_F(EventCallbacksOfARun, AnEvaluatedConditionEntersNoThread) {
+  Armer() = [] { PlaceEventCallback(cbEnterThread, nullptr); };
+  Run("module top; timeunit 1ns; timeprecision 1ns;\n"
+      "  logic a = 0, b = 0, on = 1, off = 0;\n"
+      "  initial $arm;\n"
+      "  initial @(a iff on);\n"
+      "  initial @(b iff off);\n"
+      "  initial begin #1 a = 1; b = 1; end\n"
+      "endmodule\n");
+  EXPECT_EQ(ResumeTimes(), (std::vector<uint32_t>{1, 1}));
+}
+
+TEST_F(EventCallbacksOfARun, AThreadThatWakesAnotherIsNotEnteredAgain) {
+  Armer() = [] { PlaceEventCallback(cbEnterThread, nullptr); };
+  Run("module top; timeunit 1ns; timeprecision 1ns;\n"
+      "  logic a = 0, b = 0, c = 0;\n"
+      "  event ev;\n"
+      "  initial $arm;\n"
+      "  initial @(posedge a);\n"
+      "  initial @(posedge b);\n"
+      "  initial wait (c);\n"
+      "  initial @ev;\n"
+      "  initial begin #1 a = 1; b <= 1; c = 1; -> ev; #1; end\n"
+      "endmodule\n");
+  EXPECT_EQ(ResumeTimes(), (std::vector<uint32_t>{1, 1, 1, 1, 1, 2}));
+}
+
+TEST_F(EventCallbacksOfARun, AMonitorOrStrobeDisplayEntersNoThread) {
+  Armer() = [] { PlaceEventCallback(cbEnterThread, nullptr); };
+  Run("module top; timeunit 1ns; timeprecision 1ns;\n"
+      "  int v;\n"
+      "  initial $arm;\n"
+      "  initial begin\n"
+      "    $monitor(\"%0d\", v);\n"
+      "    #1 v = 1; $strobe(\"%0d\", v);\n"
+      "    #1 v = 2;\n"
+      "  end\n"
+      "endmodule\n");
+  EXPECT_EQ(ResumeTimes(), (std::vector<uint32_t>{1, 2}));
+}
+
 }  // namespace
 }  // namespace delta

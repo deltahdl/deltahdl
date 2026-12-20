@@ -21,6 +21,7 @@
 #include "simulator/assume_obligations.h"
 #include "simulator/assume_sequence_terms.h"
 #include "simulator/awaiters_event_control.h"
+#include "simulator/deferred_caller.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/expr_walk.h"
 #include "simulator/lowerer.h"
@@ -124,8 +125,7 @@ void StepMembers(AssumeSet& set) {
 }
 
 void AttemptSolution(AssumeSet& set, SimContext& ctx, Arena& arena) {
-  Process* saved = ctx.CurrentProcess();
-  ctx.SetCurrentProcess(set.scope);
+  const CallerStandIn kScope(set.scope, ctx);
   ctx.AssertionSamples().SetEvaluatingProperty(true);
   set.obligations.NewTimeStep();
   ReadTicks(set, ctx.CurrentTime());
@@ -139,7 +139,6 @@ void AttemptSolution(AssumeSet& set, SimContext& ctx, Arena& arena) {
   ctx.PopScope();
   StepMembers(set);
   ctx.AssertionSamples().SetEvaluatingProperty(false);
-  ctx.SetCurrentProcess(saved);
   set.scheduled = false;
 }
 
