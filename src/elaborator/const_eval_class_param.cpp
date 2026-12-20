@@ -253,14 +253,23 @@ class SpecializationWalk {
     });
   }
 
+  void HideOuter(std::string_view name) {
+    names_.reals.erase(name);
+    names_.strings.erase(name);
+    names_.declared.insert(name);
+  }
+
   void Take(std::string_view name, const SpecializedTarget& param) {
     const std::optional<double> kReal =
         HoldsReal(param) ? RealOf(param) : std::nullopt;
     const std::optional<int64_t> kReading = TwoStatesOf(param);
+    const std::optional<std::string> kString =
+        param.type.kind == DataTypeKind::kString ? StringOf(param)
+                                                 : std::nullopt;
+    HideOuter(name);
     if (param.type.kind == DataTypeKind::kString)
-      names_.strings[name] = StringOf(param);
+      names_.strings[name] = kString;
     if (kReal) names_.reals[name] = *kReal;
-    names_.declared.insert(name);
     if (param.value) {
       values_[name] = param.value->value;
     } else {

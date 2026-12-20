@@ -463,4 +463,35 @@ TEST(ClassScopeResolutionElaboration,
   }
 }
 
+TEST(ClassScopeResolutionElaboration,
+     ANestedClassesIntegralParameterHidesARealOne) {
+  ElabFixture f;
+  RtlirDesign* design = ElaborateSrc(
+      "class O #(parameter real P = 1.5, parameter real R = 2.5);\n"
+      "  class C #(parameter int P = 3);\n"
+      "    localparam int R = 7;\n"
+      "    localparam int L = P * 2;\n"
+      "    localparam int M = R * 2;\n"
+      "  endclass\n"
+      "  class D #(parameter P = 3);\n"
+      "    localparam L = P * 2;\n"
+      "  endclass\n"
+      "endclass\n"
+      "module m;\n"
+      "  localparam int N1 = O#(2.5)::C#(4)::L;\n"
+      "  localparam int N2 = O#(2.5)::C#(4)::M;\n"
+      "  localparam int N3 = O#(2.5)::D#(4)::L;\n"
+      "  localparam int N4 = O#()::C#(4)::L;\n"
+      "  localparam int N5 = O#(2.5)::C#()::L;\n"
+      "endmodule\n",
+      f, "m");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
+  for (const auto& [kName, kValue] :
+       std::initializer_list<std::pair<std::string_view, int64_t>>{
+           {"N1", 8}, {"N2", 14}, {"N3", 8}, {"N4", 8}, {"N5", 6}}) {
+    EXPECT_EQ(ParamValue(design, kName), kValue) << kName;
+  }
+}
+
 }  // namespace
