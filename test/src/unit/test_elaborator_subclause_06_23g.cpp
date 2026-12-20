@@ -85,9 +85,13 @@ constexpr std::string_view kDeclaringEnumerations =
     "struct { int k; enum { A, B } e; } w;\n";
 
 constexpr std::string_view kTakingThem[] = {
-    "var type(w) r;\n",           "var type(w) r [2];\n",
-    "typedef type(w) t;\nt r;\n", "X #(type(w)) r;\n",
-    "X #(.T(type(w))) r;\n",      "struct { int j; type(w) f; } r;\n",
+    "var type(w) r;\n",
+    "var type(w) r [2];\n",
+    "typedef type(w) t;\nt r;\n",
+    "X #(type(w)) r;\n",
+    "localparam type T = type(w);\nT r;\n",
+    "X #(.T(type(w))) r;\n",
+    "struct { int j; type(w) f; } r;\n",
     "var type(p::pw) r;\n",
 };
 
@@ -311,6 +315,9 @@ constexpr ReferencedEnumeration kEnumerationReferences[] = {
     {kUnitEnumeration, "var type(e) x;\n", 0},
     {kUnitEnumeration, "typedef type($unit::e) t;\nt x;\n", 0},
     {kUnitEnumeration, "localparam type T = type($unit::e);\nT x;\n", 0},
+    {kUnitEnumeration, "localparam type T = type($unit::A);\nT x;\n", 0},
+    {"", "enum { A, B } e;\nparameter type T = type(e);\nT x;\n", 1},
+    {"", "localparam type T = type(enum { A, B });\nT x;\n", 1},
     {kPackageEnumeration, "var type(p::e) x;\n", 0},
     {kPackageEnumeration, "typedef type(p::A) t;\nt x;\n", 0},
     {kPackageEnumeration, "import p::*;\nvar type(e) x;\n", 0},
@@ -365,6 +372,50 @@ TEST(EnumerationTypeReferenceElaborator, StandsForItInEveryInstance) {
     ASSERT_EQ(instances.size(), 2U);
     ExpectReferenceOnly(*instances[0].resolved, from);
     ExpectReferenceOnly(*instances[1].resolved, from);
+  }
+}
+
+struct HeaderReference {
+  std::string_view ahead;
+  std::string_view type;
+  std::ptrdiff_t declared;
+};
+
+constexpr HeaderReference kHeaderReferences[] = {
+    {kUnitEnumeration, "type($unit::e)", 0},
+    {kUnitEnumeration, "type($unit::A)", 0},
+    {kUnitEnumeration, "type(e)", 0},
+    {kPackageEnumeration, "type(p::e)", 0},
+    {"", "type(enum { A, B })", 1},
+};
+
+constexpr std::string_view kHeaders[] = {
+    "module sub #(type T = {}) ();\nT x;\nendmodule\n",
+    "module sub #(localparam type T = {}) ();\nT x;\nendmodule\n",
+    "interface sub #(type T = {}) ();\nT x;\nendinterface\n",
+    "program sub #(type T = {}) ();\nT x;\nendprogram\n",
+};
+
+TEST(EnumerationTypeReferenceElaborator, StandsForItAsAHeadersDefault) {
+  for (const HeaderReference& from : kHeaderReferences) {
+    for (std::string_view header : kHeaders) {
+      const std::string kSource =
+          std::string(from.ahead)
+              .append(std::vformat(header, std::make_format_args(from.type)))
+              .append("module m;\nsub u1();\nsub u2();\nendmodule\n");
+      SCOPED_TRACE(kSource);
+      ElabFixture f;
+      const RtlirDesign* design = ElaborateSrc(kSource, f, "m");
+      ASSERT_NE(design, nullptr);
+      EXPECT_FALSE(f.has_errors);
+      const auto& instances = design->top_modules[0]->children;
+      ASSERT_EQ(instances.size(), 2U);
+      for (const auto& instance : instances) {
+        EXPECT_EQ(TimesDeclared(*instance.resolved, "A"), from.declared);
+        EXPECT_EQ(TimesDeclared(*instance.resolved, "B"), from.declared);
+        EXPECT_EQ(ConstantsOfX(*instance.resolved), "A;B;");
+      }
+    }
   }
 }
 

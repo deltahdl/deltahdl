@@ -522,6 +522,9 @@ void Elaborator::BindTypeParamPort(const ModuleDecl& decl, std::size_t i,
   typedefs_[param.name] = referenced.resolved.element;
   BindTypeParamDims(param.name, referenced.resolved.dims);
   param.resolved_type = arena_.Create<DataType>(referenced.written);
+  auto* taken = arena_.Create<DataType>(referenced.written);
+  taken->written_type_ref = ref;
+  DeclareTypeParamEnums(*taken, param, false, mod);
 }
 
 void Elaborator::ElaborateParamPortList(const ModuleDecl* decl,

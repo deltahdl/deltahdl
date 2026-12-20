@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "fixture_simulator.h"
 #include "helpers_scheduler.h"
 
 using namespace delta;
@@ -754,6 +755,33 @@ TEST(ProceduralNameTypeRefSim, TheInnermostDeclarationHidesTheOuter) {
       "  end\n"
       "endmodule\n";
   EXPECT_EQ(RunAndGet(kSrc, "r"), 0b11'0110'1101u);
+}
+
+TEST(EnumerationTypeReferenceSim, AHeadersDefaultGivesItsObjectsTheMethods) {
+  for (const char* kind : {"module", "interface", "program"}) {
+    const std::string kKind(kind);
+    const std::string kSrc =
+        "enum { A = 3, B = 7 } e;\n" + kKind +
+        " c #(type T = type($unit::e)) ();\n"
+        "  T x = B;\n"
+        "  initial $display(\"%s %0d %0d\", x.name(), x.next(), x.num());\n"
+        "end" +
+        kKind + "\n" + kKind +
+        " d #(type U = type(enum { P = 4, Q })) ();\n"
+        "  U y = Q;\n"
+        "  initial #1 $display(\"%s %0d %0d\", y.name(), y.next(), y.num());\n"
+        "end" +
+        kKind +
+        "\n"
+        "module m;\n"
+        "  c u();\n"
+        "  d v();\n"
+        "endmodule\n";
+    SCOPED_TRACE(kSrc);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSrc, f), "B 3 2\nQ 4 2\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
 }
 
 }  // namespace

@@ -373,6 +373,7 @@ AssignedType Elaborator::BodyTypeParamDefault(ModuleItem* item,
       item->init_expr->kind == ExprKind::kTypeRef) {
     AssignedType referenced = TypeAssignedIn(mod, item->init_expr, item->loc);
     item->typedef_type = referenced.written;
+    item->typedef_type.written_type_ref = item->init_expr;
     return referenced;
   }
   return {item->typedef_type,
