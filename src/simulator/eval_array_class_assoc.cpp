@@ -19,8 +19,10 @@
 #include "simulator/class_object.h"
 #include "simulator/class_specialization.h"
 #include "simulator/declared_class_key.h"
+#include "simulator/eval_array.h"
 #include "simulator/eval_array_element_assoc.h"
 #include "simulator/eval_call_result.h"
+#include "simulator/eval_function_args_scoped.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
@@ -612,6 +614,29 @@ AssocArrayObject* FindWrittenAssocArrayOfBase(const Expr* base, SimContext& ctx,
     return member;
   }
   return FindAssocArrayOfBase(base, ctx, arena, owner);
+}
+
+void AnnounceAssocChange(const AssocTarget& target, SimContext& ctx) {
+  if (target.owner != nullptr) {
+    ctx.NotifyClassHandleWatchers(target.owner->handle);
+    return;
+  }
+  if (target.array->static_owner != nullptr) {
+    target.array->static_owner->NotifyStaticWatchers();
+    return;
+  }
+  const Expr* base = target.base;
+  while (base->kind == ExprKind::kSelect) base = base->base;
+  NotifyOwningVar(ctx, base->kind == ExprKind::kIdentifier
+                           ? DeclaredKindsKey(base)
+                           : HierarchicalReferenceName(base));
+}
+
+void ReplaceAssocContents(const AssocTarget& target,
+                          const AssocArrayObject& source, SimContext& ctx) {
+  target.array->int_data = source.int_data;
+  target.array->str_data = source.str_data;
+  AnnounceAssocChange(target, ctx);
 }
 
 void TypeForeachIterVar(std::string_view iter_name, const AssocArrayObject* aa,

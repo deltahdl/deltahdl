@@ -10,6 +10,7 @@
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "simulator/assoc_index.h"
+#include "simulator/class_object.h"
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_internal.h"
@@ -204,7 +205,8 @@ static bool AssocTraversal(AssocArrayObject* aa, std::string_view method,
 
 static AssocArrayObject* CallReceiverAssoc(const Expr* expr,
                                            std::string_view& method,
-                                           SimContext& ctx, Arena& arena) {
+                                           SimContext& ctx, Arena& arena,
+                                           ClassObject** owner = nullptr) {
   if (expr == nullptr || expr->lhs == nullptr ||
       expr->lhs->kind != ExprKind::kMemberAccess) {
     return nullptr;
@@ -216,7 +218,7 @@ static AssocArrayObject* CallReceiverAssoc(const Expr* expr,
   }
   method = access->rhs->text;
   if (method == "delete")
-    return FindWrittenAssocArrayOfBase(access->lhs, ctx, arena);
+    return FindWrittenAssocArrayOfBase(access->lhs, ctx, arena, owner);
   return FindAssocArrayOfBase(access->lhs, ctx, arena);
 }
 
@@ -251,12 +253,12 @@ bool TryEvalAssocMethodCall(const Expr* expr, SimContext& ctx, Arena& arena,
   return false;
 }
 
-static bool ExecAssocDelete(AssocArrayObject* aa, const Expr* expr,
+static void ExecAssocDelete(AssocArrayObject* aa, const Expr* expr,
                             SimContext& ctx, Arena& arena) {
   if (expr->args.empty()) {
     aa->int_data.clear();
     aa->str_data.clear();
-    return true;
+    return;
   }
   if (aa->is_string_key) {
     aa->str_data.erase(EvalStrKey(expr->args[0], ctx, arena));
@@ -265,15 +267,17 @@ static bool ExecAssocDelete(AssocArrayObject* aa, const Expr* expr,
         EvalIntKey(expr->args[0], ctx, arena,
                    {aa->index_width, aa->is_wildcard, aa->is_index_signed}));
   }
-  return true;
 }
 
 bool TryExecAssocMethodStmt(const Expr* expr, SimContext& ctx, Arena& arena) {
   std::string_view method;
-  auto* aa = CallReceiverAssoc(expr, method, ctx, arena);
-  if (!aa) return false;
-  if (method == "delete") return ExecAssocDelete(aa, expr, ctx, arena);
-  return false;
+  ClassObject* owner = nullptr;
+  auto* aa = CallReceiverAssoc(expr, method, ctx, arena, &owner);
+  if (aa == nullptr || method != "delete") return false;
+  ExecAssocDelete(aa, expr, ctx, arena);
+  AnnounceAssocChange({.base = expr->lhs->lhs, .array = aa, .owner = owner},
+                      ctx);
+  return true;
 }
 
 bool TryEvalAssocProperty(std::string_view var_name, std::string_view prop,
@@ -293,13 +297,14 @@ bool TryEvalAssocProperty(std::string_view var_name, std::string_view prop,
 
 bool TryExecAssocPropertyStmt(std::string_view var_name, std::string_view prop,
                               SimContext& ctx, Arena&) {
-  auto* aa = FindAssocArrayOfName(var_name, ctx);
-  if (!aa) return false;
-  if (prop == "delete") {
-    aa->int_data.clear();
-    aa->str_data.clear();
-    return true;
-  }
-  return false;
+  ClassObject* owner = nullptr;
+  auto* aa = FindAssocArrayOfName(var_name, ctx, &owner);
+  if (aa == nullptr || prop != "delete") return false;
+  Expr receiver;
+  receiver.kind = ExprKind::kIdentifier;
+  receiver.text = var_name;
+  ReplaceAssocContents({.base = &receiver, .array = aa, .owner = owner}, {},
+                       ctx);
+  return true;
 }
 }  // namespace delta

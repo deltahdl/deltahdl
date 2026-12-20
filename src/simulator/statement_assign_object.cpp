@@ -27,9 +27,10 @@ bool TryAssocCopyAssign(const Stmt* stmt, SimContext& ctx) {
   if (!FindAssocArrayOfBase(stmt->lhs, ctx, arena)) return false;
   auto* src = FindAssocArrayOfBase(stmt->rhs, ctx, arena);
   if (!src) return false;
-  auto* dst = FindWrittenAssocArrayOfBase(stmt->lhs, ctx, arena);
-  dst->int_data = src->int_data;
-  dst->str_data = src->str_data;
+  ClassObject* owner = nullptr;
+  auto* dst = FindWrittenAssocArrayOfBase(stmt->lhs, ctx, arena, &owner);
+  ReplaceAssocContents({.base = stmt->lhs, .array = dst, .owner = owner}, *src,
+                       ctx);
   return true;
 }
 
@@ -40,18 +41,16 @@ bool TryAssocMapAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   if (!dst) return false;
   AssocArrayObject mapped;
   if (!TryCollectAssocMapResult(stmt->rhs, ctx, arena, mapped)) return false;
-  dst->int_data = mapped.int_data;
-  dst->str_data = mapped.str_data;
+  ReplaceAssocContents({.base = stmt->lhs, .array = dst, .owner = nullptr},
+                       mapped, ctx);
   return true;
 }
 
 static AssocArrayObject* AssocLiteralTarget(const Expr* lhs, SimContext& ctx,
-                                            Arena& arena) {
-  if (lhs->kind == ExprKind::kIdentifier)
-    return FindAssocArrayOfName(lhs->text, ctx, nullptr);
+                                            Arena& arena, ClassObject** owner) {
   if (lhs->kind == ExprKind::kSelect)
     return ElementAssocOfSelect(lhs, ctx, arena, true);
-  return FindAssocArrayOfBase(lhs, ctx, arena);
+  return FindAssocArrayOfBase(lhs, ctx, arena, owner);
 }
 
 bool TryAssocLiteralAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
@@ -60,7 +59,8 @@ bool TryAssocLiteralAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   if (pattern->kind != ExprKind::kAssignmentPattern ||
       pattern->pattern_keys.empty())
     return false;
-  auto* aa = AssocLiteralTarget(stmt->lhs, ctx, arena);
+  ClassObject* owner = nullptr;
+  auto* aa = AssocLiteralTarget(stmt->lhs, ctx, arena, &owner);
   if (!aa) return false;
   aa->int_data.clear();
   aa->str_data.clear();
@@ -69,6 +69,7 @@ bool TryAssocLiteralAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   aa->int_element_assocs.clear();
   aa->str_element_assocs.clear();
   InitAssocFromDeclInit(pattern, aa, ctx, arena);
+  AnnounceAssocChange({.base = stmt->lhs, .array = aa, .owner = owner}, ctx);
   return true;
 }
 

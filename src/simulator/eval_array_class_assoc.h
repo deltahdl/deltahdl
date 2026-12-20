@@ -80,6 +80,17 @@ AssocArrayObject* FindWrittenAssocArrayOfBase(const Expr* base, SimContext& ctx,
                                               Arena& arena,
                                               ClassObject** owner = nullptr);
 
+struct AssocTarget {
+  const Expr* base = nullptr;
+  AssocArrayObject* array = nullptr;
+  ClassObject* owner = nullptr;
+};
+
+void AnnounceAssocChange(const AssocTarget& target, SimContext& ctx);
+
+void ReplaceAssocContents(const AssocTarget& target,
+                          const AssocArrayObject& source, SimContext& ctx);
+
 void TypeForeachIterVar(std::string_view iter_name, const AssocArrayObject* aa,
                         SimContext& ctx);
 

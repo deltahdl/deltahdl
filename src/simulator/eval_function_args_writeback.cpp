@@ -19,7 +19,6 @@
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_function_args_internal.h"
-#include "simulator/eval_function_args_scoped.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/instance_prefix_override.h"
@@ -218,11 +217,8 @@ static void AssignAggregate(const AggregateWriteback& write, SimContext& ctx,
       dst->int_data[kKey] = OwnRhsWords(kVal, arena);
     for (const auto& [kKey, kVal] : write.assoc->str_data)
       dst->str_data[kKey] = OwnRhsWords(kVal, arena);
-    if (owner != nullptr) {
-      ctx.NotifyClassHandleWatchers(owner->handle);
-    } else if (write.actual->kind == ExprKind::kIdentifier) {
-      NotifyOwningVar(ctx, DeclaredKindsKey(write.actual));
-    }
+    AnnounceAssocChange({.base = write.actual, .array = dst, .owner = owner},
+                        ctx);
     return;
   }
   const std::vector<Logic4Vec>& src =

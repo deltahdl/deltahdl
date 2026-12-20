@@ -260,4 +260,53 @@ TEST(AssocArrayAssignment, APropertyOfANullReturnedHandleIsReported) {
                             "8.4"));
 }
 
+TEST(AssocArrayAssignment, AnAssignmentToTheWholeArrayEndsAWaitOnIt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef int map_t[int];\n"
+                       "  class C;\n"
+                       "    int p[int];\n"
+                       "    static int s[int];\n"
+                       "  endclass\n"
+                       "  map_t aa;\n"
+                       "  map_t bb = '{1: 5};\n"
+                       "  C h = new;\n"
+                       "  function automatic map_t two();\n"
+                       "    map_t r;\n"
+                       "    r[1] = 8;\n"
+                       "    r[2] = 9;\n"
+                       "    return r;\n"
+                       "  endfunction\n"
+                       "  function automatic void fill(output int x[int]);\n"
+                       "    x[4] = 4;\n"
+                       "  endfunction\n"
+                       "  initial begin\n"
+                       "    wait (aa.num() == 1);\n"
+                       "    $display(\"copy %0t\", $time);\n"
+                       "    wait (aa.num() == 3);\n"
+                       "    $display(\"pattern %0t\", $time);\n"
+                       "    wait (aa.num() == 2);\n"
+                       "    $display(\"result %0t\", $time);\n"
+                       "    wait (h.p.num() == 1);\n"
+                       "    $display(\"property %0t\", $time);\n"
+                       "    wait (C::s.num() == 1);\n"
+                       "    $display(\"static %0t\", $time);\n"
+                       "    wait (C::s.exists(4));\n"
+                       "    $display(\"output %0t\", $time);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    #1 aa = bb;\n"
+                       "    #1 aa = '{1: 1, 2: 2, 3: 3};\n"
+                       "    #1 aa = two();\n"
+                       "    #1 h.p = bb;\n"
+                       "    #1 C::s = bb;\n"
+                       "    #1 fill(C::s);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "copy 1\npattern 2\nresult 3\nproperty 4\nstatic 5\n"
+            "output 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

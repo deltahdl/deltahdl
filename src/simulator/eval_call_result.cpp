@@ -802,13 +802,14 @@ Logic4Vec EvalCallResultRow(const CallResultSelect& select, SimContext& ctx,
 }
 
 bool TryCallResultAssocAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  AssocArrayObject* dst = FindAssocArrayOfBase(stmt->lhs, ctx, arena);
+  ClassObject* owner = nullptr;
+  AssocArrayObject* dst = FindAssocArrayOfBase(stmt->lhs, ctx, arena, &owner);
   if (dst == nullptr) return false;
   std::optional<ReturnedAggregate> returned;
   EvalWithReturnedAggregate(stmt->rhs, ctx, arena, returned);
   const AssocArrayObject& src = *returned.value_or(ReturnedAggregate{}).assoc;
-  dst->int_data = src.int_data;
-  dst->str_data = src.str_data;
+  ReplaceAssocContents({.base = stmt->lhs, .array = dst, .owner = owner}, src,
+                       ctx);
   return true;
 }
 
@@ -842,12 +843,13 @@ const AssocArrayObject* ReturnedMemberAssoc(const Expr* access, SimContext& ctx,
 
 bool TryCallResultMemberAssocAssign(const Stmt* stmt, SimContext& ctx,
                                     Arena& arena) {
-  AssocArrayObject* dst = FindAssocArrayOfBase(stmt->lhs, ctx, arena);
+  ClassObject* owner = nullptr;
+  AssocArrayObject* dst = FindAssocArrayOfBase(stmt->lhs, ctx, arena, &owner);
   if (dst == nullptr) return false;
   const AssocArrayObject* src = ReturnedMemberAssoc(stmt->rhs, ctx, arena);
   if (src == nullptr) return true;
-  dst->int_data = src->int_data;
-  dst->str_data = src->str_data;
+  ReplaceAssocContents({.base = stmt->lhs, .array = dst, .owner = owner}, *src,
+                       ctx);
   return true;
 }
 

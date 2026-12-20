@@ -319,4 +319,50 @@ TEST(AssocArrayDeleteMethod,
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 
+TEST(AssocArrayDeleteMethod, EveryDeletionEndsAWaitOnTheArray) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pk;\n"
+                       "  int g[int] = '{1: 1};\n"
+                       "endpackage\n"
+                       "module t;\n"
+                       "  class C;\n"
+                       "    int p[int] = '{1: 1};\n"
+                       "    static int s[int] = '{1: 1};\n"
+                       "  endclass\n"
+                       "  int aa[int] = '{1: 1, 2: 2};\n"
+                       "  int bb[int] = '{1: 1};\n"
+                       "  int m[string] = '{\"a\": 1, \"b\": 2};\n"
+                       "  C h = new;\n"
+                       "  initial begin\n"
+                       "    wait (aa.num() == 1);\n"
+                       "    $display(\"key %0t\", $time);\n"
+                       "    wait (aa.num() == 0);\n"
+                       "    $display(\"call %0t\", $time);\n"
+                       "    wait (bb.num() == 0);\n"
+                       "    $display(\"bare %0t\", $time);\n"
+                       "    wait (!m.exists(\"a\"));\n"
+                       "    $display(\"string %0t\", $time);\n"
+                       "    wait (h.p.num() == 0);\n"
+                       "    $display(\"property %0t\", $time);\n"
+                       "    wait (C::s.num() == 0);\n"
+                       "    $display(\"static %0t\", $time);\n"
+                       "    wait (pk::g.num() == 0);\n"
+                       "    $display(\"package %0t\", $time);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    #1 aa.delete(2);\n"
+                       "    #1 aa.delete();\n"
+                       "    #1 bb.delete;\n"
+                       "    #1 m.delete(\"a\");\n"
+                       "    #1 h.p.delete(1);\n"
+                       "    #1 C::s.delete();\n"
+                       "    #1 pk::g.delete(1);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "key 1\ncall 2\nbare 3\nstring 4\nproperty 5\nstatic 6\n"
+            "package 7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
