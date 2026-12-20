@@ -94,7 +94,10 @@ static const RtlirEnumMember* EnumConstantNamed(const RtlirModule* mod,
                                                 std::string_view name,
                                                 std::string_view& key) {
   for (const auto& [kEnumKey, kMembers] : mod->enum_types) {
-    auto it = std::ranges::find(kMembers, name, &RtlirEnumMember::name);
+    auto it =
+        std::ranges::find_if(kMembers, [name](const RtlirEnumMember& member) {
+          return member.IsVisibleAs(name);
+        });
     if (it == kMembers.end()) continue;
     key = kEnumKey;
     return &*it;

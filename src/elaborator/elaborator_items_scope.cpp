@@ -59,7 +59,9 @@ void BindModuleConstants(const RtlirModule& mod, const GenBlockPrefixes& scopes,
                          ScopeMap& scope) {
   for (const auto& entry : mod.enum_types) {
     for (const auto& member : entry.second) {
-      if (!ParamVisibleFromScopes(member.gen_block_prefix, scopes)) continue;
+      if (member.is_hidden ||
+          !ParamVisibleFromScopes(member.gen_block_prefix, scopes))
+        continue;
       BindDeclaredConstant(scope, member.name, member.value);
     }
   }

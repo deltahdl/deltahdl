@@ -320,4 +320,88 @@ TEST(ClassDefaultNameBinding, EachCompilationUnitsClassTakesItsOwnConstant) {
   EXPECT_EQ(other->resolved_value, 18);
 }
 
+constexpr const char* kEnumerations =
+    "package p;\n"
+    "  typedef enum { PA = 6, PB, VAL[3] = 20 } pe;\n"
+    "endpackage\n"
+    "package q;\n"
+    "  import p::PA;\n"
+    "  export p::PA;\n"
+    "  typedef enum { NONE = 3, PB } qe;\n"
+    "endpackage\n";
+
+TEST(EnumerationConstantImport, EachConstantExpressionReadsOneImportedByName) {
+  ExpectParams(std::string(kEnumerations) +
+                   "module m;\n"
+                   "  import p::PA;\n"
+                   "  import p::VAL2;\n"
+                   "  function int f(int x); return x * 10; endfunction\n"
+                   "  localparam int R1 = PA + 1;\n"
+                   "  logic [PA + 1:0] v;\n"
+                   "  localparam int R2 = $bits(v);\n"
+                   "  localparam int R3 = f(PA);\n"
+                   "  if (PA == 6) begin : g\n"
+                   "    localparam int R4 = VAL2;\n"
+                   "  end\n"
+                   "endmodule\n",
+               {{"R1", 7}, {"R2", 8}, {"R3", 60}, {"R4", 22}});
+}
+
+TEST(EnumerationConstantImport, EachPlaceOfTheImportBindsIt) {
+  for (const char* module :
+       {"import p::PA;\nmodule m;\n  localparam int R = PA;\nendmodule\n",
+        "module m import p::PA; #(parameter int R = PA) ();\nendmodule\n",
+        "module m;\n  if (1) begin : g\n    import p::PA;\n"
+        "    localparam int R = PA;\n  end\nendmodule\n",
+        "module m;\n  import q::PA;\n  localparam int R = PA;\n"
+        "endmodule\n"}) {
+    SCOPED_TRACE(module);
+    ExpectParams(std::string(kEnumerations) + module, {{"R", 6}});
+  }
+}
+
+TEST(EnumerationConstantImport, OneImportedByNameHidesAWildcards) {
+  for (const char* imports : {"  import p::*;\n  import q::PB;\n",
+                              "  import q::PB;\n  import p::*;\n"}) {
+    SCOPED_TRACE(imports);
+    ExpectParams(std::string(kEnumerations) + "module m;\n" + imports +
+                     "  localparam int R1 = PB;\n"
+                     "  localparam int R2 = VAL0;\n"
+                     "endmodule\n",
+                 {{"R1", 4}, {"R2", 20}});
+  }
+}
+
+TEST(EnumerationConstantImport, ATypeReferenceReadsTheModulesOwnName) {
+  ExpectParams(std::string(kEnumerations) +
+                   "module m;\n"
+                   "  import p::*;\n"
+                   "  byte PB;\n"
+                   "  var type(PB) v;\n"
+                   "  localparam int R = $bits(v);\n"
+                   "endmodule\n",
+               {{"R", 8}});
+}
+
+TEST(EnumerationConstantImport, ATypesImportLeavesItsConstantsOut) {
+  ExpectParams(std::string(kEnumerations) +
+                   "module m;\n"
+                   "  import p::*;\n"
+                   "  import q::qe;\n"
+                   "  localparam int R = PB;\n"
+                   "endmodule\n",
+               {{"R", 7}});
+}
+
+TEST(EnumerationConstantImport, AModulesGeneratedConstantHidesTheUnits) {
+  ExpectParams(
+      "enum { VAL[2], LAST } u;\n"
+      "module m;\n"
+      "  enum { VAL[2] = 5 } e;\n"
+      "  localparam int R1 = VAL1;\n"
+      "  localparam int R2 = LAST;\n"
+      "endmodule\n",
+      {{"R1", 6}, {"R2", 2}});
+}
+
 }  // namespace

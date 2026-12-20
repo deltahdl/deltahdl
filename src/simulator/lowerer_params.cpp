@@ -192,7 +192,8 @@ static bool NamesOwnEnumConstant(const Expr* expr, const RtlirModule& mod) {
   ForEachSubExpr(expr, [&](const Expr* e) {
     if (e->kind != ExprKind::kIdentifier) return;
     for (const auto& entry : mod.enum_types) {
-      for (const auto& m : entry.second) found = found || m.name == e->text;
+      for (const auto& m : entry.second)
+        found = found || m.IsVisibleAs(e->text);
     }
   });
   return found;

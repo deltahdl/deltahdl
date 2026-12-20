@@ -593,4 +593,18 @@ TEST(ScopeRulesSim, AnEnclosingModulesNameHidesTheUnitsConstant) {
             "9 8 6\n");
 }
 
+TEST(ScopeRulesSim, ABlocksEnumerationReadsTheModulesConstantNotTheUnits) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("enum { A = 3, B } e;\n"
+                       "module top;\n"
+                       "  localparam int B = 9;\n"
+                       "  initial begin\n"
+                       "    enum { X = B, Y } k;\n"
+                       "    $display(\"%0d %0d\", X, Y);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "9 10\n");
+}
+
 }  // namespace

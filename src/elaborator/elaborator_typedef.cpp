@@ -149,12 +149,21 @@ std::optional<uint32_t> ComputeFixedUnpackedWidth(ModuleItem* item,
   return std::nullopt;
 }
 
+struct ConstantVisibility {
+  const NameSet* taken;
+  NameSet imported;
+
+  bool Takes(std::string_view name) const {
+    return taken == nullptr || taken->contains(name);
+  }
+};
+
 struct EnumMemberDeclCtx {
   const ScopeMap& scope;
   Arena& arena;
   RtlirModule* mod;
   std::unordered_set<std::string_view>& enum_member_names;
-  const std::unordered_set<std::string_view>* explicitly_imported = nullptr;
+  const ConstantVisibility* visibility = nullptr;
   bool is_signed = false;
   std::string_view gen_prefix = {};
   const NamesXzConstant* names_xz = nullptr;
@@ -169,9 +178,10 @@ std::vector<RtlirEnumMember> BuildEnumMembers(const DataType& enumeration,
       FoldEnumMembers(enumeration.enum_members, ctx.scope, ctx.arena);
   for (auto& member : members) {
     member.enumeration = &enumeration;
-    if (ctx.explicitly_imported != nullptr &&
-        ctx.explicitly_imported->count(member.name) != 0)
+    if (ctx.visibility != nullptr && ctx.visibility->Takes(member.name)) {
+      member.is_hidden = !ctx.visibility->imported.contains(member.name);
       continue;
+    }
     ctx.enum_member_names.insert(member.name);
     RtlirVariable var;
     var.name = member.name;
@@ -514,7 +524,7 @@ void Elaborator::ElaborateTypedef(ModuleItem* item, RtlirModule* mod) {
                          .arena = arena_,
                          .mod = mod,
                          .enum_member_names = enum_member_names_,
-                         .explicitly_imported = nullptr,
+                         .visibility = nullptr,
                          .is_signed = IsSignedType(type, typedefs_),
                          .gen_prefix = InternedGenPrefix(),
                          .names_xz = &kNamesXz,
@@ -577,7 +587,7 @@ void Elaborator::EmitInPlaceEnumMembers(const DataType& type,
                      .arena = arena_,
                      .mod = mod,
                      .enum_member_names = enum_member_names_,
-                     .explicitly_imported = nullptr,
+                     .visibility = nullptr,
                      .is_signed = IsSignedType(found, typedefs_),
                      .gen_prefix = InternedGenPrefix(),
                      .names_xz = &kNamesXz,
@@ -677,9 +687,9 @@ const PackageDecl* FindUnitPackage(const CompilationUnit* unit,
   return nullptr;
 }
 
-void EmitEnumLiteralsOfItems(
-    const DeclaringScope& scope, RtlirModule* mod, const ImportedEnumCtx& ctx,
-    const std::unordered_set<std::string_view>& explicitly_imported) {
+void EmitEnumLiteralsOfItems(const DeclaringScope& scope, RtlirModule* mod,
+                             const ImportedEnumCtx& ctx,
+                             const ConstantVisibility& visibility) {
   const ScopeMap kConstants = ConstantsVisibleIn(scope);
   for (auto* pi : scope.items) {
     if (!pi->first_in_decl_list) continue;
@@ -695,7 +705,7 @@ void EmitEnumLiteralsOfItems(
                             .arena = ctx.arena,
                             .mod = mod,
                             .enum_member_names = ctx.enum_member_names,
-                            .explicitly_imported = &explicitly_imported,
+                            .visibility = &visibility,
                             .is_signed = IsSignedType(type, ctx.typedefs),
                             .gen_prefix = {},
                             .names_xz = nullptr,
@@ -710,9 +720,8 @@ void EmitEnumLiteralsOfItems(
   }
 }
 
-std::unordered_set<std::string_view> ExplicitImportNames(
-    const std::vector<ModuleItem*>& items) {
-  std::unordered_set<std::string_view> names;
+NameSet ExplicitImportNames(const std::vector<ModuleItem*>& items) {
+  NameSet names;
   for (const auto* item : items) {
     if (item->kind != ModuleItemKind::kImportDecl) continue;
     if (!item->import_item.is_wildcard)
@@ -721,124 +730,156 @@ std::unordered_set<std::string_view> ExplicitImportNames(
   return names;
 }
 
-EnumTypeVisitor AddingConstantNames(
-    std::unordered_set<std::string_view>& names) {
-  return [&names](std::string_view, const DataType& type) {
+void AddConstantNames(const EnumMember& member, Arena& arena, NameSet& names) {
+  if (member.range_start == nullptr) {
+    names.insert(member.name);
+    return;
+  }
+  for (std::string& name : EnumMemberDeclaredNames(member, ScopeMap{}))
+    names.insert(*arena.Create<std::string>(std::move(name)));
+}
+
+EnumTypeVisitor AddingConstantNames(Arena& arena, NameSet& names) {
+  return [&arena, &names](std::string_view, const DataType& type) {
     for (const EnumMember& member : type.enum_members)
-      names.insert(member.name);
+      AddConstantNames(member, arena, names);
   };
 }
 
-void AddItemNames(std::span<ModuleItem* const> items,
-                  std::unordered_set<std::string_view>& names) {
-  const EnumTypeVisitor kAdd = AddingConstantNames(names);
+void AddItemNames(std::span<ModuleItem* const> items, Arena& arena,
+                  NameSet& names) {
+  const EnumTypeVisitor kAdd = AddingConstantNames(arena, names);
   for (const ModuleItem* item : items) {
     if (item->method_class.empty()) names.insert(item->name);
     ForEachEnumTypeOfItem(item, kAdd);
   }
 }
 
-std::unordered_set<std::string_view> NamesHidingAnImport(
-    const ModuleDecl& decl) {
-  std::unordered_set<std::string_view> names = ExplicitImportNames(decl.items);
-  const EnumTypeVisitor kAdd = AddingConstantNames(names);
+NameSet DeclaredNames(const ModuleDecl& decl, Arena& arena) {
+  NameSet names;
+  const EnumTypeVisitor kAdd = AddingConstantNames(arena, names);
   for (const DataType& type : decl.param_types) ForEachEnumTypeIn(type, kAdd);
   for (const auto& param : decl.params) names.insert(param.first);
   for (const PortDecl& port : decl.ports) {
     if (!port.is_explicit_named) names.insert(port.name);
   }
-  AddItemNames(decl.items, names);
+  AddItemNames(decl.items, arena, names);
   return names;
 }
 
-void AddWildcardImportedNames(const ModuleDecl& decl,
-                              const CompilationUnit* unit,
-                              std::unordered_set<std::string_view>& names) {
+void AddImportedNames(const ModuleDecl& decl, const ImportedEnumCtx& ctx,
+                      NameSet& names) {
+  names.merge(ExplicitImportNames(decl.items));
   for (const ModuleItem* item : decl.items) {
     if (item->kind != ModuleItemKind::kImportDecl) continue;
     if (!item->import_item.is_wildcard) continue;
     const PackageDecl* pkg =
-        FindUnitPackage(unit, item->import_item.package_name);
-    if (pkg != nullptr) AddItemNames(pkg->items, names);
+        FindUnitPackage(ctx.unit, item->import_item.package_name);
+    if (pkg != nullptr) AddItemNames(pkg->items, ctx.arena, names);
   }
 }
 
-std::unordered_set<std::string_view> NamesHidingTheUnits(
-    const ModuleDecl& decl, const CompilationUnit* unit) {
-  std::unordered_set<std::string_view> names;
-  std::vector<const ModuleDecl*> scopes = EnclosingDecls(unit, &decl);
+NameSet NamesHidingTheUnits(const ModuleDecl& decl,
+                            const ImportedEnumCtx& ctx) {
+  NameSet names;
+  std::vector<const ModuleDecl*> scopes = EnclosingDecls(ctx.unit, &decl);
   scopes.push_back(&decl);
   for (const ModuleDecl* scope : scopes) {
-    names.merge(NamesHidingAnImport(*scope));
-    AddWildcardImportedNames(*scope, unit, names);
+    names.merge(DeclaredNames(*scope, ctx.arena));
+    AddImportedNames(*scope, ctx, names);
   }
   return names;
 }
 
-}  // namespace
+struct ImportingScope {
+  const std::vector<ModuleItem*>& items;
+  const NameSet& nearer;
+  const ImportingScope* inner;
+};
 
-static void EmitWildcardImportEnumLiterals(
-    const std::vector<ModuleItem*>& items, RtlirModule* mod,
-    const ImportedEnumCtx& ctx,
-    const std::unordered_set<std::string_view>& explicitly_imported) {
-  for (const auto* item : items) {
+void AddNamesImportedFrom(const ImportingScope& scope, std::string_view package,
+                          NameSet& names) {
+  for (const ModuleItem* item : scope.items) {
+    if (item->kind != ModuleItemKind::kImportDecl) continue;
+    const ImportItem& imp = item->import_item;
+    if (!imp.is_wildcard && imp.package_name == package &&
+        !scope.nearer.contains(imp.item_name))
+      names.insert(imp.item_name);
+  }
+}
+
+NameSet NamesImportedFrom(const ImportingScope& scope,
+                          std::string_view package) {
+  NameSet names;
+  for (const ImportingScope* at = &scope; at != nullptr; at = at->inner)
+    AddNamesImportedFrom(*at, package, names);
+  return names;
+}
+
+void EmitWildcardImportEnumLiterals(const ImportingScope& scope,
+                                    RtlirModule* mod,
+                                    const ImportedEnumCtx& ctx) {
+  NameSet taken = scope.nearer;
+  taken.merge(ExplicitImportNames(scope.items));
+  for (const auto* item : scope.items) {
     if (item->kind != ModuleItemKind::kImportDecl) continue;
     if (!item->import_item.is_wildcard) continue;
     const PackageDecl* pkg =
         FindUnitPackage(ctx.unit, item->import_item.package_name);
     if (pkg) {
-      EmitEnumLiteralsOfItems(ScopeOfPackage(*pkg, *ctx.unit, ctx.constants),
-                              mod, ctx, explicitly_imported);
+      EmitEnumLiteralsOfItems(
+          ScopeOfPackage(*pkg, *ctx.unit, ctx.constants), mod, ctx,
+          {.taken = &taken, .imported = NamesImportedFrom(scope, pkg->name)});
     }
   }
 }
 
-static void EmitNamedImportEnumTypes(const std::vector<ModuleItem*>& items,
-                                     RtlirModule* mod,
-                                     const ImportedEnumCtx& ctx) {
-  for (const auto* item : items) {
+void EmitNamedImportEnumTypes(const ImportingScope& scope, RtlirModule* mod,
+                              const ImportedEnumCtx& ctx) {
+  for (const auto* item : scope.items) {
     if (item->kind != ModuleItemKind::kImportDecl) continue;
     const ImportItem& imp = item->import_item;
     const PackageDecl* pkg = FindUnitPackage(ctx.unit, imp.package_name);
     if (imp.is_wildcard || pkg == nullptr) continue;
     for (ModuleItem* declared : pkg->items) {
       if (declared->name != imp.item_name) continue;
-      std::unordered_set<std::string_view> literals;
-      ForEachEnumTypeOfItem(declared,
-                            [&](std::string_view, const DataType& type) {
-                              for (const EnumMember& member : type.enum_members)
-                                literals.insert(member.name);
-                            });
       DeclaringScope alone = ScopeOfPackage(*pkg, *ctx.unit, ctx.constants);
       alone.items = {&declared, 1};
-      EmitEnumLiteralsOfItems(alone, mod, ctx, literals);
+      EmitEnumLiteralsOfItems(
+          alone, mod, ctx,
+          {.taken = nullptr, .imported = NamesImportedFrom(scope, pkg->name)});
     }
   }
 }
+
+}  // namespace
 
 void RegisterImportedEnumLiterals(const ModuleDecl* decl, RtlirModule* mod,
                                   const ImportedEnumCtx& ctx) {
   const std::vector<ModuleItem*> kUnitBefore =
       UnitItemsBefore(ctx.unit, decl->range.start);
-  EmitWildcardImportEnumLiterals(decl->items, mod, ctx,
-                                 NamesHidingAnImport(*decl));
-  std::unordered_set<std::string_view> hiding_units =
-      NamesHidingTheUnits(*decl, ctx.unit);
-  hiding_units.merge(ExplicitImportNames(kUnitBefore));
-  EmitWildcardImportEnumLiterals(kUnitBefore, mod, ctx, hiding_units);
-  EmitNamedImportEnumTypes(kUnitBefore, mod, ctx);
-  EmitNamedImportEnumTypes(decl->items, mod, ctx);
+  const NameSet kDeclared = DeclaredNames(*decl, ctx.arena);
+  const NameSet kHidingUnits = NamesHidingTheUnits(*decl, ctx);
+  const ImportingScope kModule{
+      .items = decl->items, .nearer = kDeclared, .inner = nullptr};
+  const ImportingScope kUnit{
+      .items = kUnitBefore, .nearer = kHidingUnits, .inner = &kModule};
+  EmitWildcardImportEnumLiterals(kModule, mod, ctx);
+  EmitWildcardImportEnumLiterals(kUnit, mod, ctx);
+  EmitNamedImportEnumTypes(kUnit, mod, ctx);
+  EmitNamedImportEnumTypes(kModule, mod, ctx);
 }
 
 void RegisterCuEnumLiterals(const ModuleDecl* decl, RtlirModule* mod,
                             const ImportedEnumCtx& ctx) {
   const std::vector<ModuleItem*> kUnitBefore =
       UnitItemsBefore(ctx.unit, decl->range.start);
+  const NameSet kHidingUnits = NamesHidingTheUnits(*decl, ctx);
   EmitEnumLiteralsOfItems({.unit = *ctx.unit,
                            .package = nullptr,
                            .items = kUnitBefore,
                            .constants = ctx.constants},
-                          mod, ctx, NamesHidingTheUnits(*decl, ctx.unit));
+                          mod, ctx, {.taken = &kHidingUnits, .imported = {}});
 }
 
 void Elaborator::ReportUndeclaredTypeName(const ModuleItem* item) {

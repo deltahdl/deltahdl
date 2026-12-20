@@ -129,9 +129,10 @@ void RegisterNamedImport(const PackageDecl* pkg, std::string_view target,
   for (const auto* pi : pkg->items) {
     if (pi->name == target) {
       RegisterImportItem(pi, *pkg, target, scope);
-      break;
+      return;
     }
   }
+  BindRecordedConstant(pkg->name, target, target, scope);
 }
 
 bool IsTypeDeclaration(const ModuleItem& item) {

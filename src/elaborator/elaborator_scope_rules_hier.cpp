@@ -183,10 +183,8 @@ bool RangeHasName(const Range& range, Proj proj, std::string_view name) {
 
 bool EnumTypesDeclare(const RtlirModule* m, std::string_view name) {
   for (const auto& entry : m->enum_types) {
-    if (RangeHasName(
-            entry.second, [](const RtlirEnumMember& e) { return e.name; },
-            name)) {
-      return true;
+    for (const RtlirEnumMember& member : entry.second) {
+      if (member.IsVisibleAs(name)) return true;
     }
   }
   return false;

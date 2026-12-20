@@ -330,4 +330,18 @@ TEST(ImportIntoADesignElement, ItsImportedNameHidesTheUnitsConstant) {
   }
 }
 
+TEST(ExplicitImportBinding, AConstantTheUnitsWildcardOffersTooStaysVisible) {
+  ExpectOutput(
+      "package p; typedef enum { PA = 6, PB } pe; endpackage\n"
+      "import p::*;\n"
+      "module top;\n"
+      "  import p::PA;\n"
+      "  initial begin\n"
+      "    enum { X = PA, Y } k;\n"
+      "    $display(\"%0d %0d\", X, Y);\n"
+      "  end\n"
+      "endmodule\n",
+      "6 7\n");
+}
+
 }  // namespace

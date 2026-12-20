@@ -408,7 +408,10 @@ static std::optional<DataType> EnumConstantType(const RtlirModule& mod,
                                                 std::string_view name,
                                                 const TypedefMap& typedefs) {
   for (const auto& [kKey, kMembers] : mod.enum_types) {
-    auto constant = std::ranges::find(kMembers, name, &RtlirEnumMember::name);
+    auto constant =
+        std::ranges::find_if(kMembers, [name](const RtlirEnumMember& member) {
+          return member.IsVisibleAs(name);
+        });
     if (constant == kMembers.end()) continue;
     if (typedefs.contains(kKey)) return TypeNameToDataType(kKey);
     if (constant->enumeration != nullptr) return *constant->enumeration;
@@ -465,7 +468,8 @@ static ScopeMap ConstantsIn(const RtlirModule& mod, const ScopeMap& generate) {
   }
   for (const auto& enumeration : mod.enum_types) {
     for (const RtlirEnumMember& constant : enumeration.second) {
-      constants.try_emplace(constant.name, constant.value);
+      if (!constant.is_hidden)
+        constants.try_emplace(constant.name, constant.value);
     }
   }
   return constants;

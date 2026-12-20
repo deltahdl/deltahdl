@@ -586,7 +586,9 @@ ScopeMap BlockEnumScope(const RtlirModule* mod, const RtlirDesign* design) {
     if (p.gen_block_prefix.empty()) scope[p.name] = p.resolved_value;
   }
   for (const auto& [kName, kMembers] : mod->enum_types) {
-    for (const auto& m : kMembers) scope[m.name] = m.value;
+    for (const auto& m : kMembers) {
+      if (!m.is_hidden) scope[m.name] = m.value;
+    }
   }
   return scope;
 }

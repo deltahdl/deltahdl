@@ -17,6 +17,11 @@ struct RtlirEnumMember {
   std::string_view gen_block_prefix = {};
   const Expr* written = nullptr;
   bool holds_xz = false;
+  bool is_hidden = false;
+
+  bool IsVisibleAs(std::string_view wanted) const {
+    return !is_hidden && name == wanted;
+  }
 };
 
 struct RtlirReferencedEnum {
