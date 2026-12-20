@@ -187,4 +187,120 @@ TEST(ConditionalEventIffSim, ProceduralEventControlIffTrueResumes) {
   EXPECT_EQ(var->value.ToUint64(), 1u);
 }
 
+TEST(ConditionalEventIffSim, AConditionNamesTheItemsOfTheWaitingInstance) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module sub(input logic clk);\n"
+          "  logic en = 1, off = 0, only = 1, a = 0;\n"
+          "  event ev;\n"
+          "  int on_port, on_any, on_event, never, alone;\n"
+          "  always @(posedge clk iff en) on_port++;\n"
+          "  always @(a iff en) on_any++;\n"
+          "  always @(ev iff en) on_event++;\n"
+          "  always @(posedge clk iff off) never++;\n"
+          "  always @(posedge clk iff only) alone++;\n"
+          "endmodule\n"
+          "module top;\n"
+          "  logic clk = 0, en = 0, off = 1;\n"
+          "  sub u(clk);\n"
+          "  initial begin\n"
+          "    #1 clk = 1; u.a = 1; -> u.ev;\n"
+          "    #1 $display(\"%0d %0d %0d %0d %0d\", u.on_port, u.on_any,\n"
+          "                u.on_event, u.never, u.alone);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1 1 1 0 1\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ConditionalEventIffSim, ACountedEventControlReadsItsOwnCondition) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module sub(input logic clk);\n"
+                       "  logic en = 1;\n"
+                       "  event ev;\n"
+                       "  int x, y;\n"
+                       "  initial x = repeat (2) @(posedge clk iff en) 5;\n"
+                       "  initial y = repeat (2) @(ev iff en) 6;\n"
+                       "endmodule\n"
+                       "module top;\n"
+                       "  logic clk = 0, en = 0;\n"
+                       "  sub u(clk);\n"
+                       "  initial begin\n"
+                       "    #1 clk = 1; -> u.ev;\n"
+                       "    #1 clk = 0; $display(\"%0d %0d\", u.x, u.y);\n"
+                       "    #1 clk = 1; -> u.ev;\n"
+                       "    #1 $display(\"%0d %0d\", u.x, u.y);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 0\n5 6\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ConditionalEventIffSim, AConditionNamesAnItemOfItsBlockOrATasksArgument) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "module top;\n"
+                "  logic clk = 0, en = 0, pass = 0;\n"
+                "  int when_open, when_shut;\n"
+                "  if (1) begin : g\n"
+                "    logic en = 1;\n"
+                "    int n;\n"
+                "    always @(posedge clk iff en) n++;\n"
+                "  end\n"
+                "  task automatic wait_for(input logic pass, output int at);\n"
+                "    @(posedge clk iff pass) at = $time;\n"
+                "  endtask\n"
+                "  initial wait_for(1, when_open);\n"
+                "  initial wait_for(0, when_shut);\n"
+                "  initial begin\n"
+                "    #1 clk = 1;\n"
+                "    #1 $display(\"%0d %0d %0d\", g.n, when_open, when_shut);\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "1 1 0\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ConditionalEventIffSim, AConditionInAMethodNamesTheProperty) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module top;\n"
+                 "  logic clk = 0;\n"
+                 "  bit en = 0;\n"
+                 "  class C;\n"
+                 "    bit en = 1;\n"
+                 "    int p;\n"
+                 "    static int s;\n"
+                 "    int on_clock, on_own, on_static;\n"
+                 "    task wait_clock();\n"
+                 "      @(posedge clk iff en) on_clock = $time;\n"
+                 "    endtask\n"
+                 "    task wait_own();\n"
+                 "      @(p iff en) on_own = $time;\n"
+                 "    endtask\n"
+                 "    task wait_static();\n"
+                 "      @(s iff en) on_static = $time;\n"
+                 "    endtask\n"
+                 "  endclass\n"
+                 "  C c = new;\n"
+                 "  initial begin\n"
+                 "    fork\n"
+                 "      c.wait_clock();\n"
+                 "      c.wait_own();\n"
+                 "      c.wait_static();\n"
+                 "    join_none\n"
+                 "    #1 clk = 1; c.p = 1; C::s = 1;\n"
+                 "    #1 $display(\"%0d %0d %0d\", c.on_clock, c.on_own,\n"
+                 "                c.on_static);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 1 1\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

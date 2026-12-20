@@ -34,8 +34,7 @@ struct RepeatEventAwaiter {
       if (*done) return true;
       if (proc && !proc->active) return true;
       if (proc && proc->is_suspended) return false;
-      if (iff_cond &&
-          !EvalExpr(iff_cond, *ctx_ptr, ctx_ptr->GetArena()).IsTruthy())
+      if (!EventAwaiter::ConditionHolds(iff_cond, ResumeTarget{*ctx_ptr, proc}))
         return false;
       return tally();
     });
@@ -57,9 +56,7 @@ struct RepeatEventAwaiter {
       var->prev_value.Capture(var->value);
       return {false, false};
     }
-    if (spec.iff_cond &&
-        !EvalExpr(spec.iff_cond, target.ctx, target.ctx.GetArena())
-             .IsTruthy()) {
+    if (!EventAwaiter::ConditionHolds(spec.iff_cond, target)) {
       var->prev_value.Capture(var->value);
       return {false, false};
     }

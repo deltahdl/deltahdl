@@ -220,9 +220,7 @@ struct EventAwaiter {
       if (proc && !proc->active) return true;
       if (*consumed) return true;
       if (proc && proc->is_suspended) return false;
-      if (iff_cond &&
-          !EvalExpr(iff_cond, *ctx_ptr, ctx_ptr->GetArena()).IsTruthy())
-        return false;
+      if (!ConditionHolds(iff_cond, ResumeTarget{*ctx_ptr, proc})) return false;
       *consumed = true;
       if (proc) proc->woken_by = woke;
       ResumeAfterTrigger(h, proc, *ctx_ptr, kAfterObserved);
@@ -337,10 +335,14 @@ struct EventAwaiter {
     return false;
   }
 
+  static bool ConditionHolds(const Expr* iff_cond, ResumeTarget target) {
+    return iff_cond == nullptr ||
+           EvalInWaitingProcess(iff_cond, target).IsTruthy();
+  }
+
   static bool IffGatePasses(Variable* var, const Expr* iff_cond,
-                            SimContext& ctx) {
-    if (!iff_cond) return true;
-    if (EvalExpr(iff_cond, ctx, ctx.GetArena()).IsTruthy()) return true;
+                            ResumeTarget target) {
+    if (ConditionHolds(iff_cond, target)) return true;
     var->prev_value.Capture(var->value);
     return false;
   }
@@ -348,7 +350,7 @@ struct EventAwaiter {
   static bool HandleEdgeEvent(std::coroutine_handle<>& h, Variable* var,
                               const EdgeSpec& spec, ResumeTarget target) {
     if (!EdgeGatePasses(var, spec.edge)) return false;
-    if (!IffGatePasses(var, spec.iff_cond, target.ctx)) return false;
+    if (!IffGatePasses(var, spec.iff_cond, target)) return false;
     ResumeMaybeReactive(h, target.proc, target.ctx, spec.edge == Edge::kNone);
     return true;
   }
@@ -445,9 +447,7 @@ struct EventAwaiter {
       return {false, false};
     }
     op.prev->Capture(cur);
-    if (spec.iff_cond &&
-        !EvalInWaitingProcess(spec.iff_cond, target).IsTruthy())
-      return {false, false};
+    if (!ConditionHolds(spec.iff_cond, target)) return {false, false};
     *op.consumed = true;
     return {true, true};
   }
@@ -482,9 +482,7 @@ struct EventAwaiter {
                        CheckEdgeOnValues(op.prev->Get(), cur, spec.edge);
     op.prev->Capture(cur);
     if (!edge_passes) return false;
-    if (spec.iff_cond &&
-        !EvalExpr(spec.iff_cond, target.ctx, target.ctx.GetArena()).IsTruthy())
-      return false;
+    if (!ConditionHolds(spec.iff_cond, target)) return false;
     *op.consumed = true;
     ResumeMaybeReactive(h, target.proc, target.ctx, spec.edge == Edge::kNone);
     return true;
