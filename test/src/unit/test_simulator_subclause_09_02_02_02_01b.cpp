@@ -357,6 +357,7 @@ constexpr NamedRead kWholeReads[] = {
     {"int aa[int]; int k = 3;", "aa[k]", "aa[2] = 1", "aa[3] = 1"},
     {"struct packed { logic [3:0] f; logic g; } e[2]; int i = 1;", "e[i].f",
      "e[0].g = 1", "e[1].f = 1"},
+    {"int a[2];", "a.sum", "a[0] = 1", "a[1] = 1"},
     {"string s = \"ab\";", "s.len()", "s = \"cd\"", "s = \"efg\""}};
 
 TEST(AlwaysCombPartReadSim, AnyChangeOfAWholeReadWakes) {
@@ -408,6 +409,39 @@ TEST(AlwaysCombPartReadSim, OnlyTheRowItReadsWakes) {
                        f),
             "0 0 at 0\n0 4 at 2\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+struct SliceRead {
+  const char* declaration;
+  const char* slice;
+  const char* times;
+};
+
+constexpr SliceRead kSliceReads[] = {{.declaration = "int a[4];",
+                                      .slice = "a[1:2]",
+                                      .times = "0 0 at 0\n0 5 at 2\n"},
+                                     {.declaration = "int a[4];",
+                                      .slice = "a[1+:2]",
+                                      .times = "0 0 at 0\n0 5 at 2\n"},
+                                     {.declaration = "int a[4];",
+                                      .slice = "a[2-:2]",
+                                      .times = "0 0 at 0\n0 5 at 2\n"},
+                                     {.declaration = "int a[3:0];",
+                                      .slice = "a[2:1]",
+                                      .times = "0 0 at 0\n5 0 at 2\n"}};
+
+TEST(AlwaysCombPartReadSim, OnlyTheElementsOfASliceItReadsWake) {
+  for (const SliceRead& read : kSliceReads) {
+    const std::string kSource =
+        std::string("module t;\n  ") + read.declaration +
+        "\n  int r[2];\n  always_comb begin\n    r = " + read.slice +
+        ";\n    $display(\"%0d %0d at %0t\", r[0], r[1], $time);\n  end\n"
+        "  initial begin\n    #1 a[0] = 1; a[3] = 1;\n    #1 a[2] = 5;\n"
+        "  end\nendmodule\n";
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSource, f), read.times) << kSource;
+    EXPECT_FALSE(f.diag.HasErrors()) << kSource;
+  }
 }
 
 TEST(AlwaysCombStaticReadSim, OnlyAChangeOfThePropertyItReadsWakes) {
