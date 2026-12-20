@@ -908,4 +908,67 @@ TEST(WaitOnAnAssociativeElementSim, AWriteToItsBitEndsTheWait) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(LevelSensitiveEventSimulation,
+     AnOrderingMethodOrAMethodWithoutParenthesesEndsTheWait) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  class H;\n"
+          "    int p[$] = '{1};\n"
+          "    task empty(); p.delete; endtask\n"
+          "  endclass\n"
+          "  H h = new;\n"
+          "  int q[$] = '{3, 1, 2};\n"
+          "  int s[$] = '{1, 2};\n"
+          "  int d[] = '{3, 1, 2};\n"
+          "  int a[3] = '{3, 1, 2};\n"
+          "  int x, n;\n"
+          "  always_comb n = q.size();\n"
+          "  initial begin\n"
+          "    wait (q[0] == 1); $display(\"queue sort %0t\", $time);\n"
+          "    wait (q[0] == 3); $display(\"queue with %0t\", $time);\n"
+          "    wait (q[0] == 1); $display(\"queue reverse %0t\", $time);\n"
+          "    wait (q.size() == 0); $display(\"queue delete %0t\", $time);\n"
+          "    wait (s.size() == 1); $display(\"pop %0t\", $time);\n"
+          "    wait (d[0] == 1); $display(\"dynamic sort %0t\", $time);\n"
+          "    wait (d[0] == 3); $display(\"dynamic rsort %0t\", $time);\n"
+          "    wait (d.size() == 0); $display(\"dynamic delete %0t\", $time);\n"
+          "    wait (a[0] == 1); $display(\"fixed sort %0t\", $time);\n"
+          "    wait (a[0] == 3); $display(\"fixed with %0t\", $time);\n"
+          "    wait (a[0] == 1); $display(\"fixed reverse %0t\", $time);\n"
+          "    wait (h.p.size() == 0); $display(\"property %0t %0d\", $time, "
+          "n);\n"
+          "  end\n"
+          "  initial begin\n"
+          "    #1 q.sort;\n"
+          "    #1 q.sort with (-item);\n"
+          "    #1 q.reverse;\n"
+          "    #1 q.delete;\n"
+          "    #1 x = s.pop_front;\n"
+          "    #1 d.sort();\n"
+          "    #1 d.rsort;\n"
+          "    #1 d.delete;\n"
+          "    #1 a.sort;\n"
+          "    #1 a.sort with (-item);\n"
+          "    #1 a.reverse();\n"
+          "    #1 h.empty();\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "queue sort 1\n"
+      "queue with 2\n"
+      "queue reverse 3\n"
+      "queue delete 4\n"
+      "pop 5\n"
+      "dynamic sort 6\n"
+      "dynamic rsort 7\n"
+      "dynamic delete 8\n"
+      "fixed sort 9\n"
+      "fixed with 10\n"
+      "fixed reverse 11\n"
+      "property 12 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

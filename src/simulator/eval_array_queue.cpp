@@ -289,12 +289,21 @@ bool TryEvalQueueMethodCall(const Expr* expr, SimContext& ctx, Arena& arena,
   return false;
 }
 
+static void AnnounceNamedQueueChange(std::string_view name, ClassObject* owner,
+                                     SimContext& ctx) {
+  Expr receiver;
+  receiver.kind = ExprKind::kIdentifier;
+  receiver.text = name;
+  AnnounceQueueChange(&receiver, owner, ctx);
+}
+
 bool TryEvalQueueProperty(std::string_view var_name, std::string_view prop,
                           SimContext& ctx, Arena& arena, Logic4Vec& out) {
-  auto* q = FindQueueOfName(var_name, ctx);
-  if (!q) return false;
-
-  return DispatchQueueEval(prop, q, arena, out);
+  ClassObject* owner = nullptr;
+  auto* q = FindQueueOfName(var_name, ctx, &owner);
+  if (q == nullptr || !DispatchQueueEval(prop, q, arena, out)) return false;
+  if (IsQueueMutator(prop)) AnnounceNamedQueueChange(var_name, owner, ctx);
+  return true;
 }
 
 static std::vector<size_t> QueueSortOrder(const QueueObject& q,
@@ -368,15 +377,18 @@ static bool OrderQueue(QueueObject* q, std::string_view prop, SimContext& ctx) {
 
 bool TryExecQueuePropertyStmt(std::string_view var_name, std::string_view prop,
                               SimContext& ctx, Arena&) {
-  auto* q = FindQueueOfName(var_name, ctx);
+  ClassObject* owner = nullptr;
+  auto* q = FindQueueOfName(var_name, ctx, &owner);
   if (!q) return false;
   if (prop == "delete") {
     q->elements.clear();
     q->element_ids.clear();
     ++q->generation;
-    return true;
+  } else if (!OrderQueue(q, prop, ctx)) {
+    return false;
   }
-  return OrderQueue(q, prop, ctx);
+  AnnounceNamedQueueChange(var_name, owner, ctx);
+  return true;
 }
 
 }  // namespace delta

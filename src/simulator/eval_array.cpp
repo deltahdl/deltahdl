@@ -567,6 +567,14 @@ void SortQueueByWithExpr(QueueObject* q, const Expr* expr, bool ascending,
   ++q->generation;
 }
 
+static void AnnounceArrayChange(const ArrayCtx& ac) {
+  for (uint32_t i = 0; !ac.info.is_dynamic && i < ac.info.size; ++i) {
+    NotifyOwningVar(ac.ctx, std::string(ac.var_name) + "[" +
+                                std::to_string(ac.info.lo + i) + "]");
+  }
+  NotifyOwningVar(ac.ctx, ac.var_name);
+}
+
 bool TryExecArrayOrderingWithClauseStmt(const Expr* expr, SimContext& ctx,
                                         Arena& arena) {
   if (expr == nullptr || expr->kind != ExprKind::kMemberAccess ||
@@ -583,11 +591,13 @@ bool TryExecArrayOrderingWithClauseStmt(const Expr* expr, SimContext& ctx,
   if (const ArrayInfo* info = ctx.FindArrayInfo(var_name)) {
     ArrayCtx ac{var_name, *info, ctx, arena};
     ArraySortWithExpr(ac, expr, ascending);
+    AnnounceArrayChange(ac);
     return true;
   }
   if (QueueObject* q = ctx.FindQueue(var_name)) {
     IteratorLayout layout(ExtractIterNames(expr).iter_name, var_name, ctx);
     SortQueueByWithExpr(q, expr, ascending, ctx, arena);
+    NotifyOwningVar(ctx, var_name);
     return true;
   }
   return false;
@@ -616,16 +626,6 @@ static void ArraySortByValue(std::string_view var_name, const ArrayInfo& info,
   });
   WriteVecElements(var_name, info, GatherByOrder(vals, order), ctx);
   ApplyDynArrayIdPermutation(var_name, info, order, ctx);
-}
-
-static void ArraySort(std::string_view var_name, const ArrayInfo& info,
-                      SimContext& ctx, Arena& arena) {
-  ArraySortByValue(var_name, info, true, ctx, arena);
-}
-
-static void ArrayRsort(std::string_view var_name, const ArrayInfo& info,
-                       SimContext& ctx, Arena& arena) {
-  ArraySortByValue(var_name, info, false, ctx, arena);
 }
 
 static void WriteVecElements(std::string_view var_name, const ArrayInfo& info,
@@ -699,29 +699,25 @@ static bool CheckOrderingWithClause(const MethodCallParts& parts,
   return true;
 }
 
+static void OrderWholeArray(std::string_view method, const ArrayCtx& ac) {
+  if (method == "reverse") {
+    ArrayReverse(ac.var_name, ac.info, ac.ctx, ac.arena);
+  } else if (method == "shuffle") {
+    ArrayShuffle(ac.var_name, ac.info, ac.ctx, ac.arena);
+  } else {
+    ArraySortByValue(ac.var_name, ac.info, method == "sort", ac.ctx, ac.arena);
+  }
+}
+
 static void ExecOrderingMethod(const MethodCallParts& parts,
                                const ArrayInfo& info, const Expr* expr,
                                SimContext& ctx, Arena& arena) {
   ArrayCtx ac{parts.var_name, info, ctx, arena};
-  if (parts.method_name == "sort") {
-    if (expr->with_expr)
-      ArraySortWithExpr(ac, expr, true);
-    else
-      ArraySort(parts.var_name, info, ctx, arena);
-    return;
-  }
-  if (parts.method_name == "rsort") {
-    if (expr->with_expr)
-      ArraySortWithExpr(ac, expr, false);
-    else
-      ArrayRsort(parts.var_name, info, ctx, arena);
-    return;
-  }
-  if (parts.method_name == "reverse") {
-    ArrayReverse(parts.var_name, info, ctx, arena);
-    return;
-  }
-  ArrayShuffle(parts.var_name, info, ctx, arena);
+  if (expr->with_expr != nullptr)
+    ArraySortWithExpr(ac, expr, parts.method_name == "sort");
+  else
+    OrderWholeArray(parts.method_name, ac);
+  AnnounceArrayChange(ac);
 }
 
 bool TryExecArrayMethodStmt(const Expr* expr, SimContext& ctx, Arena& arena) {
@@ -754,24 +750,11 @@ bool TryEvalArrayProperty(std::string_view var_name, std::string_view prop,
 bool TryExecArrayPropertyStmt(std::string_view var_name, std::string_view prop,
                               SimContext& ctx, Arena& arena) {
   auto* info = ctx.FindArrayInfo(var_name);
-  if (!info) return false;
-  if (prop == "sort") {
-    ArraySort(var_name, *info, ctx, arena);
-    return true;
-  }
-  if (prop == "rsort") {
-    ArrayRsort(var_name, *info, ctx, arena);
-    return true;
-  }
-  if (prop == "reverse") {
-    ArrayReverse(var_name, *info, ctx, arena);
-    return true;
-  }
-  if (prop == "shuffle") {
-    ArrayShuffle(var_name, *info, ctx, arena);
-    return true;
-  }
-  return false;
+  if (info == nullptr || !IsOrderingMethod(prop)) return false;
+  ArrayCtx ac{var_name, *info, ctx, arena};
+  OrderWholeArray(prop, ac);
+  AnnounceArrayChange(ac);
+  return true;
 }
 
 bool CollectQueueOrAssocValues(std::string_view name, SimContext& ctx,
