@@ -11,6 +11,7 @@
 #include "common/arena.h"
 #include "common/types.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/elaborator_items_params.h"
 #include "elaborator/queue_dim.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
@@ -332,6 +333,13 @@ struct PropertyScope {
   const TypedefMap& types;
 };
 
+static const DataType* TypeRangedByItsValue(const ClassMember& member) {
+  return member.is_param && member.unpacked_dims.empty() &&
+                 TakesItsRangeFromItsValue(member.data_type)
+             ? &member.data_type
+             : nullptr;
+}
+
 static ClassTypeInfo::PropertyInfo PropertyRecord(const ClassMember* member,
                                                   const DataType& type,
                                                   const PropertyScope& scope,
@@ -349,18 +357,19 @@ static ClassTypeInfo::PropertyInfo PropertyRecord(const ClassMember* member,
   bool four_state = layout != nullptr ? LayoutHas4StateMember(*layout)
                     : sized ? ClassPropertyIs4State(type, scope.types, ctx)
                             : Is4stateType(type, {});
-  return {member->name,
-          sized ? w : 32,
-          member->is_static,
-          member->init_expr,
-          four_state,
-          sized,
-          IsRealKind(type.kind),
-          type.kind == DataTypeKind::kString,
-          sized ? ClassPropertyIsSigned(type, scope.types, ctx)
-                : IsSignedType(type, {}),
-          type_key,
-          type.kind == DataTypeKind::kVirtualInterface};
+  return {.name = member->name,
+          .width = sized ? w : 32,
+          .is_static = member->is_static,
+          .init_expr = member->init_expr,
+          .is_4state = four_state,
+          .width_is_declared = sized,
+          .is_real = IsRealKind(type.kind),
+          .is_string = type.kind == DataTypeKind::kString,
+          .is_signed = sized ? ClassPropertyIsSigned(type, scope.types, ctx)
+                             : IsSignedType(type, {}),
+          .type_name = type_key,
+          .is_virtual_interface = type.kind == DataTypeKind::kVirtualInterface,
+          .ranged_by_its_value = TypeRangedByItsValue(*member)};
 }
 
 struct PropertyKeyScope {

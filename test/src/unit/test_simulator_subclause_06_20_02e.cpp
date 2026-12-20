@@ -418,4 +418,99 @@ TEST(ConstantOfAnotherScope, ItsTypeIsTheOneItsOwnScopeNames) {
   EXPECT_FALSE(f.has_errors);
 }
 
+constexpr std::string_view kUntypedClassConstants =
+    "class B;\n"
+    "  localparam L = 11;\n"
+    "  parameter Q = 40'hff_0000_0005;\n"
+    "  localparam R = 2.5;\n"
+    "  localparam S = \"wide\";\n"
+    "  localparam N = -3;\n"
+    "  localparam signed G = 8'hF0;\n"
+    "  localparam signed H = 5.7;\n"
+    "  localparam [7:0] W = 300;\n"
+    "  localparam int I = 12;\n"
+    "  function void show();\n"
+    "    $display(\"%0d %0h %.1f %s %0d %0d\", this.L, this.Q, this.R,\n"
+    "             this.S, this.N + 4, this.G);\n"
+    "  endfunction\n"
+    "endclass\n"
+    "class D #(parameter P = 5) extends B;\n"
+    "  localparam M = P * 2;\n"
+    "  localparam K = M + 1;\n"
+    "  int seen;\n"
+    "  function new();\n"
+    "    seen = this.K;\n"
+    "  endfunction\n"
+    "endclass\n";
+
+TEST(UntypedClassConstantThroughAHandle, HasTheRangeOfItsValue) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(std::string(kUntypedClassConstants) +
+                           "module top;\n"
+                           "  B b;\n"
+                           "  initial begin\n"
+                           "    b = new;\n"
+                           "    $display(\"%0d %0h %.1f %s %0d\", b.L, b.Q,\n"
+                           "             b.R, b.S, b.N + 4);\n"
+                           "    $display(\"%0d %0d %0d\", b.G, b.H, b.L + 1);\n"
+                           "    $display(\"%0d %0d %0d\", $bits(b.Q),\n"
+                           "             $bits(b.S), $bits(b.G));\n"
+                           "    $display(\"%0d %0d\", b.W, b.I);\n"
+                           "    b.show();\n"
+                           "  end\n"
+                           "endmodule\n",
+                       f),
+            "11 ff00000005 2.5 wide 1\n-16 6 12\n40 32 8\n44 12\n"
+            "11 ff00000005 2.5 wide 1 -16\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(UntypedClassConstantThroughAHandle, FollowsTheObjectsSpecialization) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(std::string(kUntypedClassConstants) +
+                           "module top;\n"
+                           "  D d;\n"
+                           "  D #(7) e;\n"
+                           "  initial begin\n"
+                           "    d = new;\n"
+                           "    e = new;\n"
+                           "    $display(\"%0d %0d %0d\", d.M, d.K, d.seen);\n"
+                           "    $display(\"%0d %0d %0d\", e.M, e.K, e.seen);\n"
+                           "    $display(\"%0d %0d %.1f\", d.L, e.L, e.R);\n"
+                           "    e.show();\n"
+                           "  end\n"
+                           "endmodule\n",
+                       f),
+            "10 11 11\n14 15 15\n11 11 2.5\n11 ff00000005 2.5 wide 1 -16\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(UntypedClassConstantThroughAHandle, OfANestedClassHasItsValue) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class O;\n"
+                 "  localparam U = 6;\n"
+                 "  class I;\n"
+                 "    localparam J = U * 13;\n"
+                 "  endclass\n"
+                 "  I held;\n"
+                 "  function new();\n"
+                 "    held = new;\n"
+                 "  endfunction\n"
+                 "  function int read();\n"
+                 "    return held.J;\n"
+                 "  endfunction\n"
+                 "endclass\n"
+                 "module top;\n"
+                 "  O o;\n"
+                 "  initial begin\n"
+                 "    o = new;\n"
+                 "    $display(\"%0d %0d %0d\", o.U, o.read(), o.held.J);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "6 78 78\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

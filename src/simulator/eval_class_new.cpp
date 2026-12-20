@@ -236,6 +236,25 @@ static bool TryInitClassAssocProperty(const ClassTypeInfo* info,
   return true;
 }
 
+static Logic4Vec WrittenPropertyValue(const ClassTypeInfo* info,
+                                      const ClassTypeInfo::PropertyInfo& prop,
+                                      Construction& c) {
+  if (prop.ranged_by_its_value != nullptr) {
+    return OwnRhsWords(ClassParamSizer(info->decl)
+                           .Value(prop.name, prop.ranged_by_its_value,
+                                  prop.init_expr, c.ctx, c.arena),
+                       c.arena);
+  }
+  const uint32_t kContextWidth =
+      prop.width_is_declared && !prop.is_real ? BoundPropertyWidth(prop, c) : 0;
+  return CoerceToObjectProperty(
+      c.obj, info, prop.name,
+      UnstreamedIntoStructure(
+          prop.init_expr, c.ctx.FindStructType(prop.type_name),
+          EvalExpr(prop.init_expr, c.ctx, c.arena, kContextWidth), c.ctx),
+      c.arena);
+}
+
 static void InitClassPropertyDefault(
     const ClassTypeInfo* info, const ClassTypeInfo::PropertyInfo& declared,
     Construction& c) {
@@ -260,15 +279,7 @@ static void InitClassPropertyDefault(
   }
   if (TryInitClassArrayPattern(prop, c)) return;
   if (prop.init_expr) {
-    uint32_t context_width = prop.width_is_declared && !prop.is_real
-                                 ? BoundPropertyWidth(prop, c)
-                                 : 0;
-    val = CoerceToObjectProperty(
-        obj, info, prop.name,
-        UnstreamedIntoStructure(
-            prop.init_expr, ctx.FindStructType(prop.type_name),
-            EvalExpr(prop.init_expr, ctx, arena, context_width), ctx),
-        arena);
+    val = WrittenPropertyValue(info, prop, c);
   } else if (!TryStructPropertyDefault(prop, ctx, arena, val)) {
     val = UninitializedPropertyValue(prop, c);
   }
