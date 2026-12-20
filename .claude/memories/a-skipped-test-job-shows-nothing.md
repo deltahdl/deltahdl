@@ -10,7 +10,7 @@ metadata:
 
 # A skipped test job shows nothing
 
-In deltahdl.yml a job waits only on the jobs whose artifacts or outputs it reads, so a failed lint job holds no test job back. A failed build does: when the coverage library, a unit or integration test build, or a platform build fails, every test job that reads what it builds is skipped. `judge_run.py --whole` then lists only the build failure. The fact that it names no failed test does not mean any test passed.
+In deltahdl.yml a job waits only on the jobs whose artifacts or outputs it reads, so a failed lint job holds no test job back. A failed build does: when the coverage library, a unit or integration test build, or a platform build fails, every test job that reads what it builds is skipped. `judge_run.py` then lists only the build failure. The fact that it names no failed test does not mean any test passed.
 
 **Why:** A verdict that names no failed test reads like a pass, but when the test jobs were skipped no case was checked, and a claim of conformance written from it into a pushed message has to be corrected afterwards.
 

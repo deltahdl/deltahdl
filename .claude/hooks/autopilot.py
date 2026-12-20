@@ -7,6 +7,7 @@ import time
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
+import ci_wait
 import rules
 
 State = rules.Event
@@ -42,7 +43,8 @@ PUSHING = (
     " every commit made since is pushed. A push need not finish an issue. When the verdict is red,"
     " the next push fixes at least one failure it lists, naming each one it fixes as the verdict"
     " writes it, and the others do not hold it. Close each finished issue once a clean run shows"
-    " it."
+    " it. While CI runs do nothing at all: start the judge as the turn's last call, end the turn"
+    " there, and take the work up again when its notification arrives."
 )
 FINDINGS = (
     "First fix and push every finding push_state.md still lists, filing an issue for any that has"
@@ -365,7 +367,7 @@ def hook_stop() -> None:
     data = json.load(sys.stdin)
     scratch = data.get("scratchpad_dir")
     state = load(scratch)
-    if state is None:
+    if state is None or ci_wait.running(rules.project_dir(data)):
         return
     tasks = data.get("background_tasks")
     if not isinstance(tasks, list) or not all(

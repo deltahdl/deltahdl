@@ -428,21 +428,6 @@ def test_a_workflow_that_started_no_run_is_named_with_what_it_watches(
     )
 
 
-def test_a_failure_while_the_run_goes_on_is_red_early(
-    watched: Callable[..., SimpleNamespace], capsys: pytest.CaptureFixture[str]
-) -> None:
-    watch = watched(("build", "failure")).watch
-    capsys.readouterr()
-    watch.ended.standing = [OLD]
-    code = judge_run.early_red(SHA, watch, judge_run.Coverage(carried=[GAP]))
-    printed = capsys.readouterr().out.splitlines()
-    assert (code, printed[2], printed[-3:]) == (
-        1,
-        "VERDICT: RED, EARLY (1 job(s) failed while the run goes on)",
-        ["  Area", "  a-hook", "  build"],
-    )
-
-
 def test_a_failure_of_an_earlier_push_is_printed_with_the_push_it_is_charged_to(
     judged: Callable[..., tuple[int, str]],
 ) -> None:

@@ -154,6 +154,19 @@ def test_a_broken_hook_refuses_its_calls_until_it_is_repaired(
     assert [allowed(tool, **given) for tool, given in asked] == [False, False, True]
 
 
+@pytest.mark.usefixtures("ci_runs")
+def test_nothing_is_done_while_ci_runs_but_what_the_user_asks(
+    claude_code: Callable[..., list[str]], allowed: Callable[..., bool]
+) -> None:
+    steps = []
+    for prompt in ("Carry on with the work in hand: read it", "List the issues"):
+        claude_code("UserPromptSubmit", "", prompt=prompt)
+        steps.append(allowed("Read", file_path=MAIN))
+    claude_code("Stop", "")
+    steps.append(allowed("Read", file_path=MAIN))
+    assert steps == [False, True, False]
+
+
 def test_autopilot_holds_the_turn_open_until_its_list_is_empty(
     claude_code: Callable[..., list[str]],
     start: Callable[[str, dict[str, Any]], str],

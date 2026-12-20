@@ -95,14 +95,25 @@ def fixture_waits(monkeypatch: pytest.MonkeyPatch) -> list[float]:
 
 
 @pytest.fixture(name="stop")
-def fixture_stop(run_hook: Callable[..., str], scratch: Path) -> Callable[..., dict[str, Any]]:
+def fixture_stop(
+    run_hook: Callable[..., str], scratch: Path, repository: Path
+) -> Callable[..., dict[str, Any]]:
     def run(tasks: Any = ()) -> dict[str, Any]:
-        printed = run_hook(
-            "autopilot.py", {"scratchpad_dir": str(scratch), "background_tasks": tasks}, "hook-stop"
-        )
+        event = {
+            "cwd": str(repository), "scratchpad_dir": str(scratch), "background_tasks": tasks
+        }
+        printed = run_hook("autopilot.py", event, "hook-stop")
         return json.loads(printed) if printed else {}
 
     return run
+
+
+@pytest.mark.usefixtures("ci_runs")
+def test_the_turn_ends_while_ci_runs_whatever_is_left(
+    working: Callable[..., None], stop: Callable[..., dict[str, Any]]
+) -> None:
+    working(listed=[issue(7)])
+    assert not stop()
 
 
 @pytest.fixture(name="jq")

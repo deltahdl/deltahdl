@@ -1,3 +1,4 @@
+import fcntl
 import json
 import time
 from collections.abc import Callable, Sequence
@@ -45,7 +46,6 @@ def fixture_judged(
 ) -> Runner:
     def run(
         *jobs: Any,
-        arguments: Sequence[str] = (),
         endings: Sequence[str | None] = ("success",),
         sha: str | None = pushed,
         before: dict[int, Any] | None = None,
@@ -54,7 +54,7 @@ def fixture_judged(
         listed = {**(before or {}), 7: jobs}
         github([[ci_run(conclusion=ending)] for ending in endings],
                {number: [job(*told) for told in each] for number, each in listed.items()}, **served)
-        return judge(*([sha] if sha else []), *arguments)
+        return judge(*([sha] if sha else []))
 
     return run
 
@@ -67,11 +67,8 @@ def fixture_earlier(repository: Path, pushed: str, git: Callable[..., str]) -> l
     ]
 
 
-@pytest.mark.parametrize("arguments", [[], ["--whole"]])
-def test_a_push_whose_jobs_all_passed_is_clean(
-    judged: Runner, arguments: list[str]
-) -> None:
-    result = judged((TESTS,), ("build", "success", 2), arguments=arguments)
+def test_a_push_whose_jobs_all_passed_is_clean(judged: Runner) -> None:
+    result = judged((TESTS,), ("build", "success", 2))
     assert (result.code, result.verdict) == (0, ["VERDICT: CLEAN (runs 7)"])
 
 
@@ -129,23 +126,50 @@ def test_a_run_is_watched_until_it_ends(judged: Runner) -> None:
     assert (result.waited, result.verdict) == (120, ["VERDICT: CLEAN (runs 7)"])
 
 
-@pytest.mark.parametrize(
-    ("arguments", "verdict"),
-    [
-        ([], "VERDICT: RED, EARLY (1 job(s) failed while the run goes on)"),
-        (["--whole"], "VERDICT: RED (runs 7)"),
-    ],
-)
-def test_a_failure_ends_the_watch_unless_the_whole_run_is_wanted(
-    judged: Runner, arguments: list[str], verdict: str
-) -> None:
+def test_a_failure_does_not_end_the_watch_before_the_run_ends(judged: Runner) -> None:
     result = judged(
         ("build", "failure", 3),
-        arguments=arguments,
-        endings=(None, None, "failure"),
+        endings=(None, None, None, "failure"),
         logs={3: ["src/box.cpp:8:3: error: bad"]},
     )
-    assert (result.code, result.verdict) == (1, [verdict])
+    assert (result.code, result.waited, result.verdict) == (1, 120, ["VERDICT: RED (runs 7)"])
+
+
+def test_the_lock_is_held_for_as_long_as_the_run_is_watched(
+    judged: Runner, repository: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[bool] = []
+
+    def look(_: float = 0) -> None:
+        with (repository / ".git/judge_run.lock").open() as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                seen.append(True)
+            else:
+                seen.append(False)
+
+    monkeypatch.setattr(time, "sleep", look)
+    judged((TESTS,), endings=(None, None, "success"))
+    look()
+    assert seen == [True, False]
+
+
+def test_a_second_watch_waits_for_the_first(
+    judged: Runner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[int] = []
+
+    def flock(_: Any, operation: int) -> None:
+        asked.append(operation)
+        if operation & fcntl.LOCK_NB:
+            raise BlockingIOError
+
+    monkeypatch.setattr(fcntl, "flock", flock)
+    result = judged((TESTS,))
+    assert (asked, result.out[0].split(",")[0].endswith("judge_run.lock"), result.code) == (
+        [fcntl.LOCK_EX | fcntl.LOCK_NB, fcntl.LOCK_EX], True, 0
+    )
 
 
 def test_a_failed_job_is_shown_with_the_errors_in_its_log(
@@ -449,19 +473,14 @@ def test_a_record_that_cannot_be_read_gives_no_verdict(
         judged((TESTS,))
 
 
-@pytest.mark.parametrize(
-    ("arguments", "endings"), [([], (None, None, "failure")), (["--whole"], ("failure",))]
-)
 def test_a_red_verdict_leaves_what_it_listed_for_the_push_check(
     judged: Runner,
     repository: Path,
     pushed: str,
-    arguments: list[str],
-    endings: tuple[str | None, ...],
 ) -> None:
     log = ["[ RUN      ] Suite.Case", "bad", "[  FAILED  ] Suite.Case (3 ms)"]
     judged(
-        (TESTS, "failure", 3), ("build", "failure", 4), arguments=arguments, endings=endings,
+        (TESTS, "failure", 3), ("build", "failure", 4), endings=("failure",),
         logs={3: log, 4: []},
     )
     held = json.loads((repository / ".git/judge_run.json").read_text())
@@ -480,7 +499,7 @@ def test_a_clean_verdict_leaves_nothing_for_the_push_check(
     }
 
 
-def test_an_early_verdict_still_holds_the_gaps_charged_before(
+def test_a_verdict_without_a_gate_still_holds_the_gaps_charged_before(
     next_push: Runner,
     judged: Runner,
     push: Push,
@@ -488,7 +507,7 @@ def test_an_early_verdict_still_holds_the_gaps_charged_before(
 ) -> None:
     next_push(said=[IN_AREA])
     sha = push({"src/new.cpp": "int New();\n"})
-    judged(("build", "failure", 3), sha=sha, endings=(None, None, "failure"), logs={3: []})
+    judged(("build", "failure", 3), sha=sha, endings=("failure",), logs={3: []})
     held = json.loads((repository / ".git/judge_run.json").read_text())
     assert [entry["name"] for entry in held["failures"] + held["gaps"]] == [
         "build", "delta::Box::Area"

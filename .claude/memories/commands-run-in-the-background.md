@@ -19,5 +19,5 @@ Run as many commands as possible in the background: use a `Bash` call with `run_
 - Write the output to a file in the scratchpad and read it once the notification arrives.
 - Give a command that might not end a time limit. macOS has no `timeout`, so use `perl -e 'alarm <seconds>; exec @ARGV' <command>`.
 - Never follow a background command with a foreground wait: no `sleep`, no `until` loop, and no rereading of its output file until it fills.
-- Meanwhile do only read-only work that does not depend on the result, such as tracing the next issue, planning its tests, and filing findings and tracing their fixes, or what the user asks, and end the turn once nothing independent is left. `.claude/hooks/after_background.py` restates this after each background command.
+- Meanwhile do only read-only work that does not depend on the result, or what the user asks, and end the turn once nothing independent is left. `.claude/hooks/after_background.py` restates this after each background command. The watch of a push's runs is the exception: nothing at all is done while it goes on ([[nothing-is-done-while-ci-runs]]).
 - Watch a push's runs with `python3 .claude/scripts/judge_run.py "$(git rev-parse HEAD)"`, which polls every 60 seconds; a 3-second poll trips GitHub's rate limit over a long run.

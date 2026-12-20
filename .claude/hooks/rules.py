@@ -49,7 +49,8 @@ the outcome the standard requires. Nothing is built here, neither deltahdl nor c
 local_build.py build, test, run and tidy, cmake, ninja, make, ctest and the compilers are refused, \
 so CI's run of the push is the first to build and test the change, and it gives the verdict.
 - After the push, watch it with python3 .claude/scripts/judge_run.py "$(git rev-parse HEAD)" in \
-the background, as the last call of the turn."""
+the background, as the last call of the turn, and end the turn there: nothing at all is done while \
+CI runs, so save what the next turn needs before the push."""
 
 TEST_RULES = """\
 Before writing in a test file:
@@ -162,13 +163,16 @@ tests that assert it and the clauses read; only a person decides whether it is r
 which nothing in deltahdl reaches, is not unbacked code: its 'dead code' issues are fixed without \
 asking."""
 
-CONTINUE_RULES = """\
+CONTINUE_START = "Carry on with the work in hand"
+
+CONTINUE_RULES = f"""\
 Autopilot is on, so check CronList for the continue reminder: one recurring CronCreate job every \
 15 minutes (cron \
-*/15 * * * *) whose prompt says to carry on with the work in hand: read {scratch}/push_state.md if \
-it exists and the \
+*/15 * * * *) whose prompt reads: {CONTINUE_START}: read {{scratch}}/push_state.md if it exists \
+and the \
 task list, continue whatever is unfinished, and if nothing is in hand stay idle and take on \
-nothing new. When CronList \
+nothing new. Keep its first words as they stand here, by which .claude/hooks/ci_wait.py drops it \
+while CI runs. When CronList \
 shows none, schedule it. It carries no rules, and it lives only while autopilot is on."""
 
 REMINDER_OFF_RULES = """\
@@ -192,6 +196,16 @@ in the foreground.
 - Until then do only read-only work that does not depend on it, such as tracing the next issue, \
 planning its tests, and filing findings and tracing their fixes, or what the user asks.
 - Once nothing independent is left, end the turn."""
+
+CI_RULES = """\
+CI is running: judge_run.py is watching the last push, and nothing at all is done until it ends. \
+End the turn now, with no further call: no reading, tracing, drafting, editing, filing, committing \
+or pushing, no task or memory kept up, and no look at the watcher's output. Its notification \
+starts the work again. Only what the user asks for in a message sent during the run is done."""
+
+CI_ASKED_RULES = """\
+CI is running, when nothing is done but what the user's own message asks for. Do exactly that and \
+end the turn; the rest of the work waits for the notification of judge_run.py."""
 
 
 class GitFailed(RuntimeError):

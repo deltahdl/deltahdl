@@ -1,3 +1,4 @@
+import fcntl
 import importlib
 import io
 import json
@@ -5,7 +6,7 @@ import os
 import runpy
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -73,8 +74,10 @@ def fixture_git(monkeypatch: pytest.MonkeyPatch) -> Callable[..., str]:
     return run
 
 
-@pytest.fixture()
-def repository(tmp_path: Path, git: Callable[..., str], monkeypatch: pytest.MonkeyPatch) -> Path:
+@pytest.fixture(name="repository")
+def fixture_repository(
+    tmp_path: Path, git: Callable[..., str], monkeypatch: pytest.MonkeyPatch
+) -> Path:
     origin, root = tmp_path / "origin.git", tmp_path / "repository"
     git(tmp_path, "init", "--quiet", "--bare", "--initial-branch=main", str(origin))
     git(tmp_path, "init", "--quiet", "--initial-branch=main", str(root))
@@ -97,6 +100,13 @@ def repository(tmp_path: Path, git: Callable[..., str], monkeypatch: pytest.Monk
     git(root, "push", "--quiet", "--set-upstream", "origin", "main")
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(root))
     return root
+
+
+@pytest.fixture()
+def ci_runs(repository: Path) -> Iterator[None]:
+    with (repository / ".git/judge_run.lock").open("w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        yield
 
 
 @pytest.fixture()

@@ -51,6 +51,7 @@ def test_a_finished_task_is_to_be_deleted(task: Callable[..., str]) -> None:
         ([], ""),
     ],
 )
+@pytest.mark.usefixtures("repository")
 def test_the_turn_is_held_open_while_a_finished_task_is_listed(
     task: Callable[..., str],
     run_hook: Callable[..., str],
@@ -62,6 +63,14 @@ def test_the_turn_is_held_open_while_a_finished_task_is_listed(
         task(number, status)
     printed = run_hook("guard_task.py", {"scratchpad_dir": str(scratch)}, "hook-stop")
     assert (held in printed) if held else (printed == "")
+
+
+@pytest.mark.usefixtures("ci_runs")
+def test_the_turn_ends_while_ci_runs_whatever_is_listed(
+    task: Callable[..., str], run_hook: Callable[..., str], scratch: Path
+) -> None:
+    task("3", "completed")
+    assert run_hook("guard_task.py", {"scratchpad_dir": str(scratch)}, "hook-stop") == ""
 
 
 def test_an_agents_task_is_not_recorded(task: Callable[..., str]) -> None:
@@ -127,6 +136,7 @@ NUMBERS = [str(number) for number in range(1, 9)]
         ),
     ],
 )
+@pytest.mark.usefixtures("repository")
 def test_updates_made_at_once_are_all_recorded(
     at_once: Callable[..., set[int]],
     run_hook: Callable[..., str],

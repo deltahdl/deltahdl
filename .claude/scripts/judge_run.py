@@ -1,11 +1,13 @@
 import argparse
+import contextlib
+import fcntl
 import functools
 import json
 import re
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Container, Iterable, Sequence
+from collections.abc import Callable, Container, Iterable, Iterator, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -54,6 +56,7 @@ NOT_FUNCTIONS = {
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 PLACE = re.compile(r"^(line |the condition at )\d+")
 RECORD = "judge_run.json"
+LOCK = "judge_run.lock"
 SUPERSEDED = 3
 WORKFLOWS = ".github/workflows"
 TRACKING = "refs/remotes/origin/main"
@@ -544,6 +547,17 @@ def record_path() -> Path:
     return Path(folder.strip()) / RECORD
 
 
+@contextlib.contextmanager
+def watch_held(path: Path) -> Iterator[None]:
+    with path.open("w") as held:
+        try:
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            say(f"Waiting for {path}, which another judge_run.py holds until its run ends.")
+            fcntl.flock(held, fcntl.LOCK_EX)
+        yield
+
+
 def read_record(path: Path) -> Record:
     try:
         held = json.loads(path.read_text())
@@ -909,20 +923,7 @@ def no_run(sha: str, expected: dict[str, list[str]], missing: Sequence[str]) -> 
     return 5
 
 
-def early_red(sha: str, watch: Watch, coverage: Coverage) -> int:
-    say_open(sha, watch, coverage)
-    stops = stopping(red(sha, watch, coverage), watch)
-    say(f"VERDICT: RED, EARLY ({len(watch.ended.failed)} job(s) failed while the run goes on)")
-    say(
-        "Next: trace each failure above now. Before pushing the fix, judge the whole run with"
-        f" python3 .claude/scripts/judge_run.py --whole {sha}; the next push fixes at least one"
-        " failure it lists."
-    )
-    say_names(stops, watch)
-    return 1
-
-
-def follow(sha: str, watch: Watch, runs: list[Run], whole: bool) -> list[Run] | None:
+def follow(sha: str, watch: Watch, runs: list[Run]) -> list[Run]:
     seen = ", ".join(str(entry["databaseId"]) for entry in runs)
     while True:
         runs = runs_of(sha)
@@ -931,13 +932,10 @@ def follow(sha: str, watch: Watch, runs: list[Run], whole: bool) -> list[Run] | 
         watch.sweep(runs)
         if all(entry["status"] == "completed" for entry in runs):
             return runs
-        if watch.ended.failed and not whole:
-            return None
         time.sleep(POLL_SECONDS)
 
 
-def judge(sha: str, whole: bool) -> int:
-    place = record_path()
+def judge(sha: str, place: Path) -> int:
     read_record(place)
     slug = run(["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]).strip()
     say(f"Watching the runs of {sha}.")
@@ -950,22 +948,15 @@ def judge(sha: str, whole: bool) -> int:
         say("No workflow watches a file this push changed, and none started within five minutes.")
     earlier = earlier_runs(sha) if runs else []
     watch = Watch(slug, sha, lambda: preexisting(slug, earlier), open_issues)
-    finished = follow(sha, watch, runs, whole) if runs else []
+    finished = follow(sha, watch, runs) if runs else []
     record = read_record(place)
     later = record.sha not in (None, sha) and is_ancestor(sha, str(record.sha))
     if later:
         say(f"The later push {record.sha} is judged already, so {place} stays as it is.")
         record = Record()
-    coverage = Coverage(carried=record.gaps)
-    if finished is not None:
-        coverage = judge_coverage(slug, sha, watch, earlier, record.gaps)
-    watch.ended.standing = still_failing(
-        record.failures, watch, coverage.judged, held, finished or []
-    )
-    if finished is None:
-        code = early_red(sha, watch, coverage)
-    else:
-        code = verdict(sha, finished, watch, coverage)
+    coverage = judge_coverage(slug, sha, watch, earlier, record.gaps)
+    watch.ended.standing = still_failing(record.failures, watch, coverage.judged, held, finished)
+    code = verdict(sha, finished, watch, coverage)
     if code != SUPERSEDED and not later:
         record = red(sha, watch, coverage)
         write_record(place, record, [stop for stop in record.stops() if not watch.deciding(stop)])
@@ -975,13 +966,14 @@ def judge(sha: str, whole: bool) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(prog="judge_run.py")
     parser.add_argument("sha", nargs="?")
-    parser.add_argument("--whole", action="store_true")
     args = parser.parse_args()
     sha = args.sha or run(["git", "rev-parse", "HEAD"]).strip()
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         say(f"ERROR: {sha!r} is not a full 40-character SHA; pass \"$(git rev-parse HEAD)\".")
         return 2
-    return judge(sha, args.whole)
+    place = record_path()
+    with watch_held(place.with_name(LOCK)):
+        return judge(sha, place)
 
 
 if __name__ == "__main__":
