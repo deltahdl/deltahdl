@@ -94,19 +94,18 @@ void Lowerer::RegisterEnumTypes(const RtlirModule* mod) {
 void Lowerer::RecordEnumOfConstant(std::string_view name,
                                    const RtlirVariable& var,
                                    const RtlirModule& mod) {
-  auto found = mod.enum_types.find(var.constant_of_enum);
-  if (found == mod.enum_types.end()) return;
+  const auto& members = mod.enum_types.at(var.constant_of_enum);
   const std::string kKey = std::format(
       "$module@{}::{}", static_cast<const void*>(&mod), var.constant_of_enum);
   if (ctx_.FindEnumType(kKey) == nullptr) {
-    const DataType& type = *found->second.front().enumeration;
+    const DataType& type = *members.front().enumeration;
     RegisterEnumOfMembers({.type_name = *arena_.Create<std::string>(kKey),
                            .members = {},
                            .width = var.width,
                            .is_4state = Is4stateType(type, TypedefMap{}),
                            .is_signed = var.is_signed,
                            .is_reference = false},
-                          found->second, ctx_, arena_);
+                          members, ctx_, arena_);
   }
   ctx_.SetStorageEnumType(ctx_.FindVariable(name),
                           ctx_.FindEnumType(kKey)->type_name);

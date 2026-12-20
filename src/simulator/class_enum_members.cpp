@@ -70,8 +70,7 @@ static void CollectEnumMembers(const ClassEnumScope& scope,
 
 static const DataType* DeclaredTypeOf(const ClassMember& member) {
   if (member.kind == ClassMemberKind::kProperty) return &member.data_type;
-  if (member.kind == ClassMemberKind::kTypedef &&
-      member.typedef_item != nullptr)
+  if (member.kind == ClassMemberKind::kTypedef)
     return &member.typedef_item->typedef_type;
   return nullptr;
 }

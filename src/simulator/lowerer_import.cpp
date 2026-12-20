@@ -53,9 +53,7 @@ static void AliasNestedClassKeys(std::string_view key,
                                  const ClassTypeInfo* outer, SimContext& ctx,
                                  Arena& arena) {
   for (const auto* member : outer->decl->members) {
-    if (member->kind != ClassMemberKind::kClassDecl ||
-        member->nested_class == nullptr)
-      continue;
+    if (member->kind != ClassMemberKind::kClassDecl) continue;
     const std::string kName(member->nested_class->name);
     ClassTypeInfo* nested =
         ctx.FindClassType(std::string(outer->name) + "::" + kName);

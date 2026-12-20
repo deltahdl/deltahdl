@@ -331,8 +331,7 @@ static bool TryEvalClassScopeCall(const Expr* expr, SimContext& ctx,
   ClassScopeInfo info;
   if (!ResolveClassScope(expr, ctx, arena, info)) return false;
   if (!info.access->lhs->elements.empty()) return false;
-  if (info.access->lhs->kind == ExprKind::kMemberAccess &&
-      info.access->lhs->is_scope_resolution) {
+  if (info.access->lhs->kind == ExprKind::kMemberAccess) {
     if (ClassTypeInfo* nested =
             ScopeNamedSpecialization(info.access->lhs, ctx, arena)) {
       info.cls = nested;
