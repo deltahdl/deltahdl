@@ -863,4 +863,49 @@ TEST(WaitOnAStaticArraySim, AWriteToAnElementEndsTheWait) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(WaitOnAnAssociativeElementSim, AWriteToItsBitEndsTheWait) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pk;\n"
+                       "  bit [7:0] g[int] = '{1: 0};\n"
+                       "  class P; static bit [7:0] s[int] = '{1: 0}; "
+                       "endclass\n"
+                       "endpackage\n"
+                       "class C;\n"
+                       "  static bit [7:0] s[int] = '{1: 0};\n"
+                       "  bit [7:0] p[int] = '{1: 0};\n"
+                       "  static function void put(); s[1][2] = 1; "
+                       "endfunction\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  bit [7:0] aa[int] = '{1: 0};\n"
+                       "  C h = new;\n"
+                       "  initial begin\n"
+                       "    wait (aa[1] == 1);\n"
+                       "    $display(\"variable %0t\", $time);\n"
+                       "    wait (h.p[1] == 1);\n"
+                       "    $display(\"property %0t\", $time);\n"
+                       "    wait (C::s[1] == 1);\n"
+                       "    $display(\"static %0t\", $time);\n"
+                       "    wait (C::s[1] == 5);\n"
+                       "    $display(\"method %0t\", $time);\n"
+                       "    wait (pk::P::s[1] == 1);\n"
+                       "    $display(\"class %0t\", $time);\n"
+                       "    wait (pk::g[1] == 1);\n"
+                       "    $display(\"package %0t\", $time);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    #1 aa[1][0] = 1;\n"
+                       "    #1 h.p[1][0] = 1;\n"
+                       "    #1 C::s[1][0] = 1;\n"
+                       "    #1 C::put();\n"
+                       "    #1 pk::P::s[1][0] = 1;\n"
+                       "    #1 pk::g[1][0] = 1;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "variable 1\nproperty 2\nstatic 3\nmethod 4\nclass 5\n"
+            "package 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

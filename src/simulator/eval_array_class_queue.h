@@ -31,6 +31,9 @@ bool InitStaticClassQueueProperty(const ClassTypeInfo* info,
 
 std::string PackageQueueKey(const Expr* base);
 
+const ClassTypeInfo* ScopeResolvedClass(const Expr* base, SimContext& ctx,
+                                        std::string_view& member);
+
 QueueObject* FindQueueOfName(std::string_view name, SimContext& ctx,
                              ClassObject** owner = nullptr);
 

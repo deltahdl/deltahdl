@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 
@@ -751,6 +752,84 @@ TEST(ClassScopeResolutionSim, AHandleOfAClassTwoScopesDownTakesThatClass) {
                 "endmodule\n",
                 f),
             "3 4 5 5 5 4 5 5\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ClassScopeResolutionSim, APackagesClassGivesItsStaticAssociativeArrays) {
+  for (const char* cls : {"pk::C", "pk::D"}) {
+    std::string src =
+        "package pk;\n"
+        "  class C;\n"
+        "    static int a[int] = '{1: 10, 5: 50};\n"
+        "    static int s[string] = '{\"k\": 3, \"m\": 4};\n"
+        "  endclass\n"
+        "  class D extends C; endclass\n"
+        "endpackage\n"
+        "module t;\n"
+        "  int b[int], n, m, k;\n"
+        "  int c[string];\n"
+        "  string w;\n"
+        "  initial begin\n"
+        "    $display(\"%0d %0d\", @::a[5], @::s[\"m\"]);\n"
+        "    @::a[7] = 70; @::s[\"z\"] = 9;\n"
+        "    $display(\"%0d %0d %0d %0d\", @::a.num(), @::s.num(),\n"
+        "             @::a.exists(7), @::s.exists(\"q\"));\n"
+        "    n = @::a.first(k); m = @::s.first(w);\n"
+        "    $display(\"%0d %0d %0d %s\", n, k, m, w);\n"
+        "    foreach (@::a[i]) $write(\"%0d:%0d \", i, @::a[i]);\n"
+        "    foreach (@::s[i]) $write(\"%s:%0d \", i, @::s[i]);\n"
+        "    $display(\"\");\n"
+        "    b = @::a; c = @::s;\n"
+        "    $display(\"%0d %0d %0d %0d\", b.num(), b[7], c.num(), "
+        "c[\"z\"]);\n"
+        "    @::a.delete(1); @::s.delete(\"k\");\n"
+        "    $display(\"%0d %0d\", @::a.num(), @::s.num());\n"
+        "    b.delete(5); c.delete(\"m\");\n"
+        "    b[3] = 30; c[\"q\"] = 6;\n"
+        "    @::a = b; @::s = c;\n"
+        "    $display(\"%0d %0d %0d %0d\", @::a.num(), @::a[3], @::s.num(), "
+        "@::s[\"q\"]);\n"
+        "    @::a.delete(); @::s.delete();\n"
+        "    $display(\"%0d %0d\", @::a.num(), @::s.num());\n"
+        "  end\n"
+        "endmodule\n";
+    for (size_t at = src.find('@'); at != std::string::npos;
+         at = src.find('@')) {
+      src.replace(at, 1, cls);
+    }
+    SimFixture f;
+    EXPECT_EQ(RunCapture(src, f),
+              "50 4\n3 3 1 0\n1 1 1 k\n1:10 5:50 7:70 k:3 m:4 z:9 \n"
+              "3 70 3 9\n2 2\n3 30 3 6\n0 0\n")
+        << cls;
+    EXPECT_FALSE(f.has_errors);
+  }
+}
+
+TEST(ClassScopeResolutionSim,
+     AWriteToAnElementOfAPackagesClassRunsItsReadersAgain) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pk;\n"
+                       "  class C;\n"
+                       "    static int a[int] = '{1: 10, 5: 50};\n"
+                       "    static int s[string] = '{\"k\": 3, \"m\": 4};\n"
+                       "  endclass\n"
+                       "  class D extends C; endclass\n"
+                       "endpackage\n"
+                       "module t;\n"
+                       "  always_comb $display(\"a %0d at %0t\", "
+                       "pk::C::a[5], $time);\n"
+                       "  always_comb $display(\"s %0d at %0t\", "
+                       "pk::D::s[\"m\"], $time);\n"
+                       "  initial begin\n"
+                       "    #1 pk::C::a[5] = 51;\n"
+                       "    #1 pk::D::s[\"m\"] = 41;\n"
+                       "    #1 pk::D::a[5] = 52;\n"
+                       "    #1 pk::C::a[1] = 11;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "a 50 at 0\ns 4 at 0\na 51 at 1\ns 41 at 2\na 52 at 3\n");
   EXPECT_FALSE(f.has_errors);
 }
 

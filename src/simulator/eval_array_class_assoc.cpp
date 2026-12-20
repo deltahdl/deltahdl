@@ -20,6 +20,7 @@
 #include "simulator/class_specialization.h"
 #include "simulator/declared_class_key.h"
 #include "simulator/eval_array.h"
+#include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_array_element_assoc.h"
 #include "simulator/eval_call_result.h"
 #include "simulator/eval_function_args_scoped.h"
@@ -510,14 +511,11 @@ AssocArrayObject* ResolveOn(ClassObject* obj, const ClassTypeInfo* from,
 
 AssocArrayObject* ScopeResolvedAssocProperty(const Expr* base,
                                              SimContext& ctx) {
-  if (base->lhs == nullptr || base->lhs->kind != ExprKind::kIdentifier)
-    return nullptr;
-  std::string key =
-      std::string(base->lhs->text) + "." + std::string(base->rhs->text);
-  if (auto* aa = ctx.FindAssocArray(key)) return aa;
-  const ClassTypeInfo* cls = ctx.FindClassType(base->lhs->text);
+  if (auto* aa = ctx.FindAssocArray(PackageQueueKey(base))) return aa;
+  std::string_view member;
+  const ClassTypeInfo* cls = ScopeResolvedClass(base, ctx, member);
   if (cls == nullptr) return nullptr;
-  return ResolveOn(nullptr, cls, base->rhs->text, ctx, nullptr);
+  return ResolveOn(nullptr, cls, member, ctx, nullptr);
 }
 
 }  // namespace

@@ -167,8 +167,6 @@ std::string PackageQueueKey(const Expr* base) {
   return std::string(base->lhs->text) + "." + std::string(base->rhs->text);
 }
 
-namespace {
-
 const ClassTypeInfo* ScopeResolvedClass(const Expr* base, SimContext& ctx,
                                         std::string_view& member) {
   if (base->lhs == nullptr) return nullptr;
@@ -178,6 +176,8 @@ const ClassTypeInfo* ScopeResolvedClass(const Expr* base, SimContext& ctx,
   member = base->rhs->text;
   return ctx.FindClassType(base->lhs->text);
 }
+
+namespace {
 
 QueueObject* ScopeResolvedQueueProperty(const Expr* base, SimContext& ctx) {
   if (auto* q = ctx.FindQueue(PackageQueueKey(base))) return q;

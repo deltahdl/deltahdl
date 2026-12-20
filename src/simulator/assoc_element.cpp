@@ -45,15 +45,6 @@ static AssocArrayObject* AssocOfSelect(const Expr* sel, SimContext& ctx,
   return FindWrittenAssocArrayOfBase(sel->base, ctx, arena, owner);
 }
 
-static void AnnounceElementChange(const Expr* sel, ClassObject* owner,
-                                  SimContext& ctx) {
-  if (owner != nullptr) {
-    ctx.NotifyClassHandleWatchers(owner->handle);
-  } else if (sel->base->kind == ExprKind::kIdentifier) {
-    NotifyOwningVar(ctx, sel->base->text);
-  }
-}
-
 Logic4Vec* AssocEntryForWrite(const Expr* sel, SimContext& ctx, Arena& arena) {
   auto* aa = AssocOfSelect(sel, ctx, arena);
   if (!aa) return nullptr;
@@ -163,7 +154,8 @@ bool TryWriteAssocElementBits(const Expr* lhs, const Logic4Vec& rhs_val,
   }
   WriteBitSelect(&elem, lhs, rhs_val, ctx, arena);
   *entry = elem.value;
-  AnnounceElementChange(lhs->base, owner, ctx);
+  AnnounceAssocChange({.base = lhs->base->base, .array = aa, .owner = owner},
+                      ctx);
   return true;
 }
 
