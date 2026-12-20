@@ -1,5 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <format>
+#include <string>
+#include <string_view>
+
 #include "fixture_simulator.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
@@ -205,31 +209,37 @@ TEST(LoopSyntaxSimulation, AForeachArrayNamedThroughAPrefixIsIterated) {
   EXPECT_EQ(out, "t 6\nc 9\np 4\nh 7 9\n");
 }
 
-TEST(LoopSyntaxSimulation, DISABLED_AForeachOverASuperArrayIteratesTheBase) {
+static std::string ForeachOverABaseArray(std::string_view loop) {
   SimFixture f;
-  auto out = RunCapture(
-      "class B;\n"
-      "  int arr[3] = '{1, 2, 3};\n"
-      "endclass\n"
-      "class D extends B;\n"
-      "  function void f;\n"
-      "    int n = 0;\n"
-      "    foreach (super.arr[i]) n++;\n"
-      "    super.arr[1] = 6;\n"
-      "    $display(\"s %0d %0d\", n, arr[1]);\n"
-      "    n = 0;\n"
-      "    foreach (this.super.arr[i]) n++;\n"
-      "    $display(\"ts %0d\", n);\n"
-      "  endfunction\n"
-      "endclass\n"
-      "module m;\n"
-      "  initial begin\n"
-      "    automatic D d = new;\n"
-      "    d.f();\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  EXPECT_EQ(out, "s 3 6\nts 3\n");
+  return RunCapture(std::format("class B;\n"
+                                "  int arr[3] = '{{1, 2, 3}};\n"
+                                "endclass\n"
+                                "class D extends B;\n"
+                                "  function void f;\n"
+                                "    int n = 0;\n"
+                                "    {}\n"
+                                "    $display(\"%0d %0d\", n, arr[1]);\n"
+                                "  endfunction\n"
+                                "endclass\n"
+                                "module m;\n"
+                                "  initial begin\n"
+                                "    automatic D d = new;\n"
+                                "    d.f();\n"
+                                "  end\n"
+                                "endmodule\n",
+                                loop),
+                    f);
+}
+
+TEST(LoopSyntaxSimulation, AForeachOverASuperArrayIteratesTheBase) {
+  EXPECT_EQ(ForeachOverABaseArray("foreach (super.arr[i]) n += super.arr[i]; "
+                                  "super.arr[1] = 8;"),
+            "6 8\n");
+}
+
+TEST(LoopSyntaxSimulation,
+     DISABLED_AForeachOverAThisSuperArrayIteratesTheBase) {
+  EXPECT_EQ(ForeachOverABaseArray("foreach (this.super.arr[i]) n++;"), "3 2\n");
 }
 
 TEST(LoopSyntaxSimulation, DISABLED_AForeachOverAUnitScopedArrayIsIterated) {

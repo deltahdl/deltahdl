@@ -108,8 +108,7 @@ void SetSlot(const ClassArrayRef& ref, const std::string& key,
 
 ClassObject* ArraySideObject(const Expr* side, SimContext& ctx, Arena& arena) {
   if (NamesAnInstance(side, ctx)) return nullptr;
-  if (side->kind == ExprKind::kIdentifier && side->text == "this")
-    return ctx.CurrentThis();
+  if (NamesTheRunningObject(side)) return ctx.CurrentThis();
   return ctx.GetClassObject(EvalExpr(side, ctx, arena).ToUint64());
 }
 
@@ -391,9 +390,10 @@ bool ResolveClassArray(const Expr* base, SimContext& ctx, Arena& arena,
     return ResolveScopedClassArray(base, ctx, arena, out);
   ClassObject* obj = ArraySideObject(base->lhs, ctx, arena);
   if (obj == nullptr) return ResolveNullHandleClassArray(base, ctx, out);
-  const auto* prop = FindClassArrayProperty(obj->type, base->rhs->text);
+  const ClassTypeInfo* type = ClassSearchedThrough(base->lhs, *obj, ctx);
+  const auto* prop = FindClassArrayProperty(type, base->rhs->text);
   if (prop == nullptr) return false;
-  out = MakeRef(obj, obj->type, prop, false);
+  out = MakeRef(obj, type, prop, false);
   return true;
 }
 

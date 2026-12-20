@@ -345,7 +345,8 @@ QueueObject* FindQueueOfBase(const Expr* base, SimContext& ctx, Arena& arena,
   }
   ClassObject* obj = HandleSideObject(base->lhs, ctx, arena);
   if (obj != nullptr)
-    return ResolveOn(obj, obj->type, base->rhs->text, ctx, owner);
+    return ResolveOn(obj, ClassSearchedThrough(base->lhs, *obj, ctx),
+                     base->rhs->text, ctx, owner);
   if (QueueObject* q = ctx.FindQueue(InstanceMemberKey(base, ctx, arena)))
     return q;
   return ResolveOn(nullptr, DeclaredClassOfHandle(base->lhs, ctx),

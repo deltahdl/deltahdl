@@ -23,6 +23,7 @@
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_array_element_assoc.h"
 #include "simulator/eval_call_result.h"
+#include "simulator/eval_callee_declaration.h"
 #include "simulator/eval_function_args_scoped.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_member_path.h"
@@ -153,10 +154,24 @@ bool NamesAnInstance(const Expr* side, SimContext& ctx) {
          !ctx.ResolveInstanceScope(side->text).empty();
 }
 
+bool NamesSuper(const Expr* side) {
+  return side->kind == ExprKind::kIdentifier && side->text == "super";
+}
+
+bool NamesTheRunningObject(const Expr* side) {
+  return NamesSuper(side) ||
+         (side->kind == ExprKind::kIdentifier && side->text == "this");
+}
+
+const ClassTypeInfo* ClassSearchedThrough(const Expr* side,
+                                          const ClassObject& obj,
+                                          const SimContext& ctx) {
+  return NamesSuper(side) ? ClassReachedBySuper(ctx) : obj.type;
+}
+
 ClassObject* HandleSideObject(const Expr* side, SimContext& ctx, Arena& arena) {
   if (!IsHandlePath(side) || NamesAnInstance(side, ctx)) return nullptr;
-  if (side->kind == ExprKind::kIdentifier && side->text == "this")
-    return ctx.CurrentThis();
+  if (NamesTheRunningObject(side)) return ctx.CurrentThis();
   return ctx.GetClassObject(EvalExpr(side, ctx, arena).ToUint64());
 }
 
@@ -186,6 +201,7 @@ const ClassTypeInfo* DeclaredClassOfHandle(const Expr* side, SimContext& ctx) {
   }
   if (side->kind != ExprKind::kIdentifier) return nullptr;
   if (side->text == "this") return ctx.CurrentMethodClass();
+  if (side->text == "super") return ClassReachedBySuper(ctx);
   std::string_view name = ctx.GetVariableClassType(side->text);
   if (name.empty() && ctx.CurrentMethodClass() != nullptr) {
     name = PropertyClassName(ctx.CurrentThis(), ctx.CurrentMethodClass(),
@@ -605,12 +621,10 @@ AssocArrayObject* FindAssocArrayOfBase(const Expr* base, SimContext& ctx,
   if (AssocArrayObject* member =
           ResolveStructAssocMember(base, ctx, arena, false))
     return member;
-  if (base->lhs->kind == ExprKind::kIdentifier && base->lhs->text == "super")
-    return ResolveOn(ctx.CurrentThis(), ctx.CurrentMethodClass()->parent,
-                     base->rhs->text, ctx, owner);
   ClassObject* obj = HandleSideObject(base->lhs, ctx, arena);
   if (obj != nullptr)
-    return ResolveOn(obj, obj->type, base->rhs->text, ctx, owner);
+    return ResolveOn(obj, ClassSearchedThrough(base->lhs, *obj, ctx),
+                     base->rhs->text, ctx, owner);
   if (AssocArrayObject* aa =
           ctx.FindAssocArray(InstanceMemberKey(base, ctx, arena)))
     return aa;

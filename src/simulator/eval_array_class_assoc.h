@@ -69,6 +69,14 @@ bool InitStaticClassAssocProperty(const ClassTypeInfo* info,
 
 const ClassTypeInfo* DeclaredClassOfHandle(const Expr* side, SimContext& ctx);
 
+bool NamesSuper(const Expr* side);
+
+bool NamesTheRunningObject(const Expr* side);
+
+const ClassTypeInfo* ClassSearchedThrough(const Expr* side,
+                                          const ClassObject& obj,
+                                          const SimContext& ctx);
+
 AssocArrayObject* FindAssocArrayOfName(std::string_view name, SimContext& ctx,
                                        ClassObject** owner = nullptr);
 

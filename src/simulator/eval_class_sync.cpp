@@ -17,6 +17,7 @@
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
 #include "simulator/eval_array_class_assoc.h"
+#include "simulator/eval_callee_declaration.h"
 #include "simulator/eval_mailbox.h"
 #include "simulator/eval_semaphore.h"
 #include "simulator/evaluation.h"
@@ -162,7 +163,8 @@ static SyncProperty ResolveSyncPropertyThroughHandle(const Expr* recv,
                                                      Arena& arena) {
   std::string_view name = recv->rhs->text;
   if (ClassObject* obj = HandleSideObject(recv->lhs, ctx, arena)) {
-    SyncMember member = SyncPropertyMember(obj->type, name, ctx);
+    SyncMember member = SyncPropertyMember(
+        ClassSearchedThrough(recv->lhs, *obj, ctx), name, ctx);
     if (member.member == nullptr) return {};
     return MakeSyncProperty(member, obj, SpellHandlePath(recv), ctx);
   }
@@ -499,7 +501,11 @@ static ClassObject* BuiltinBaseReceiver(const Expr* expr,
       access->rhs->text != method) {
     return nullptr;
   }
-  return HandleSideObject(access->lhs, ctx, arena);
+  ClassObject* obj = HandleSideObject(access->lhs, ctx, arena);
+  const bool kBaseRedeclares =
+      obj != nullptr && NamesSuper(access->lhs) &&
+      obj->ResolveMethodForType(method, ClassReachedBySuper(ctx)) != nullptr;
+  return kBaseRedeclares ? nullptr : obj;
 }
 
 SemaphoreObject* BuiltinBaseSemaphore(const Expr* expr, std::string_view method,
