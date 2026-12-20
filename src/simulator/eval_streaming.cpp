@@ -16,6 +16,7 @@
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/stream_members.h"
+#include "simulator/stream_operand.h"
 #include "simulator/stream_values.h"
 
 namespace delta {
@@ -139,8 +140,9 @@ static Logic4Vec JoinedParts(const StreamedBits& bits) {
 Logic4Vec EvalStreamingConcat(const Expr* expr, SimContext& ctx, Arena& arena) {
   StreamedBits bits = NothingStreamed(expr, ctx);
   for (const Expr* elem : expr->elements) {
-    const StreamedKind kKind = StreamedKindOf(elem, ctx);
-    AppendValues(StreamedValues(elem, kKind, ctx), kKind, bits);
+    const Expr* operand = OperandByItsStoredName(elem, ctx);
+    const StreamedKind kKind = StreamedKindOf(operand, ctx);
+    AppendValues(StreamedValues(operand, kKind, ctx), kKind, bits);
   }
   if (bits.width == 0) return MakeLogic4Vec(arena, 0);
   const Logic4Vec kJoined = JoinedParts(bits);
@@ -150,14 +152,15 @@ Logic4Vec EvalStreamingConcat(const Expr* expr, SimContext& ctx, Arena& arena) {
 }
 
 Logic4Vec PackBitStreamOperand(const Expr* arg, SimContext& ctx, Arena& arena) {
-  const StreamedKind kKind = StreamedKindOf(arg, ctx);
+  const Expr* operand = OperandByItsStoredName(arg, ctx);
+  const StreamedKind kKind = StreamedKindOf(operand, ctx);
   const std::optional<std::vector<Logic4Vec>> kElements =
-      AggregateValues(arg, ctx);
+      AggregateValues(operand, ctx);
   if (!kElements && !kKind.handles && kKind.layout == nullptr)
     return EvalExpr(arg, ctx, arena);
   StreamedBits bits = NothingStreamed(arg, ctx);
-  AppendValues(kElements ? *kElements : StreamedValues(arg, kKind, ctx), kKind,
-               bits);
+  AppendValues(kElements ? *kElements : StreamedValues(operand, kKind, ctx),
+               kKind, bits);
   return bits.width == 0 ? MakeLogic4Vec(arena, 1) : JoinedParts(bits);
 }
 

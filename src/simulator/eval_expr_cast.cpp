@@ -35,6 +35,7 @@
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
+#include "simulator/stream_operand.h"
 #include "simulator/struct_string_member.h"
 #include "simulator/sva_engine_sampling.h"
 #include "simulator/variable.h"
@@ -408,8 +409,10 @@ bool CollectUnboundedCastElements(const Expr* expr, SimContext& ctx,
 
 static bool TryArrayBitStreamCast(const Expr* expr, SimContext& ctx,
                                   Arena& arena, Logic4Vec& out) {
-  if (!expr->lhs || expr->lhs->kind != ExprKind::kIdentifier) return false;
-  auto name = expr->lhs->text;
+  if (!expr->lhs) return false;
+  const Expr* operand = OperandByItsStoredName(expr->lhs, ctx);
+  if (operand->kind != ExprKind::kIdentifier) return false;
+  auto name = operand->text;
   auto* arr_info = ctx.FindArrayInfo(name);
   ArrayInfo synth;
   if (!arr_info) {

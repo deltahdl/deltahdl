@@ -583,6 +583,7 @@ class SimContext : public DeclaredNameTables,
   std::unordered_map<const ModuleItem*, const ClassTypeInfo*> method_classes_;
   std::string class_scope_;
   bool instance_classes_ = false;
+  std::string_view ClassTypeStoredAs(std::string_view key) const;
   std::unordered_map<std::string_view, std::string_view> var_class_types_;
   uint64_t class_watch_hold_ = kNullClassHandle;
   std::unordered_map<uint64_t, ClassObject*> class_objects_;

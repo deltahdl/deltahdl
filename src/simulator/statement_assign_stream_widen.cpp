@@ -186,8 +186,8 @@ static bool LeafIsString(const std::string& prefix, const ArrayInfo& info,
   return ctx.FindVariable(prefix + ArrayElementSuffixAt(info, 0))->is_string;
 }
 
-static bool HoldsDynamicItems(const std::string& prefix, const ArrayInfo& info,
-                              SimContext& ctx) {
+bool HoldsDynamicItems(const std::string& prefix, const ArrayInfo& info,
+                       SimContext& ctx) {
   return info.elements_are_queues || LeafIsString(prefix, info, ctx);
 }
 

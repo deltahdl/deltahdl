@@ -25,6 +25,7 @@
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign_internal.h"
 #include "simulator/stream_members.h"
+#include "simulator/stream_operand.h"
 #include "simulator/variable.h"
 
 namespace delta {
@@ -32,8 +33,7 @@ namespace delta {
 static constexpr uint32_t kHandleWidth = 64;
 
 static const Expr* WithoutElementSelects(const Expr* expr) {
-  while (expr->kind == ExprKind::kSelect && expr->base != nullptr)
-    expr = expr->base;
+  while (expr->kind == ExprKind::kSelect) expr = expr->base;
   return expr;
 }
 
@@ -67,10 +67,7 @@ static const StructTypeInfo* LayoutOfItem(const Expr* expr, SimContext& ctx) {
 
 static bool NamesAStructuresHandle(const Expr* expr, SimContext& ctx) {
   const Expr* root = WithoutElementSelects(expr);
-  if (root->kind != ExprKind::kMemberAccess || root->lhs == nullptr ||
-      root->rhs == nullptr || root->rhs->kind != ExprKind::kIdentifier) {
-    return false;
-  }
+  if (root->kind != ExprKind::kMemberAccess) return false;
   const StructTypeInfo* holder = LayoutOfItem(root->lhs, ctx);
   const StructFieldInfo* field =
       holder != nullptr ? FindStructField(holder, root->rhs->text) : nullptr;
@@ -79,8 +76,8 @@ static bool NamesAStructuresHandle(const Expr* expr, SimContext& ctx) {
 
 static bool NamesHandles(const Expr* expr, SimContext& ctx) {
   if (expr->kind == ExprKind::kTernary)
-    return NamesHandles(expr->true_expr, ctx) ||
-           NamesHandles(expr->false_expr, ctx);
+    return NamesHandles(OperandByItsStoredName(expr->true_expr, ctx), ctx) ||
+           NamesHandles(OperandByItsStoredName(expr->false_expr, ctx), ctx);
   if (NamesAValueLocal(expr, ctx)) return false;
   return DeclaredClassOfHandle(expr, ctx) != nullptr ||
          NamesAStructuresHandle(expr, ctx);
@@ -91,13 +88,6 @@ StreamedKind StreamedKindOf(const Expr* expr, SimContext& ctx) {
     return {.handles = true, .layout = nullptr, .skipped = false};
   return {
       .handles = false, .layout = LayoutOfItem(expr, ctx), .skipped = false};
-}
-
-static Logic4Vec ElementNamed(const std::string& name, const ArrayInfo& info,
-                              SimContext& ctx) {
-  const Variable* var = ctx.FindVariable(name);
-  return var != nullptr ? var->value
-                        : MakeLogic4Vec(ctx.GetArena(), info.elem_width);
 }
 
 static std::vector<Logic4Vec> ArrayValues(std::string_view name,
@@ -111,7 +101,7 @@ static std::vector<Logic4Vec> ArrayValues(std::string_view name,
     if (const QueueObject* queue = ctx.FindQueue(kElement)) {
       CollectElementQueueLeaves(*queue, ctx.GetArena(), values);
     } else {
-      values.push_back(ElementNamed(kElement, info, ctx));
+      values.push_back(ctx.FindVariable(kElement)->value);
     }
   }
   return values;
@@ -131,10 +121,11 @@ static std::vector<Logic4Vec> ArraySliceValues(const Expr* elem,
     const int64_t kOffset = kItems.ItemFromLeft(i, info.is_descending);
     const bool kExists = kOffset >= 0 && kOffset < int64_t{info.size};
     const uint32_t kIndex = info.lo + static_cast<uint32_t>(kOffset);
-    values.push_back(kExists ? ElementNamed(std::string(elem->text) + "[" +
-                                                std::to_string(kIndex) + "]",
-                                            info, ctx)
-                             : kNonexistent);
+    const Variable* item =
+        kExists ? ctx.FindVariable(std::string(elem->text) + "[" +
+                                   std::to_string(kIndex) + "]")
+                : nullptr;
+    values.push_back(item != nullptr ? item->value : kNonexistent);
   }
   return values;
 }
@@ -183,8 +174,7 @@ static std::optional<std::vector<Logic4Vec>> MemberSliceValues(
   size_t depth = 0;
   const StructFieldInfo* field = MemberArrayOperand(elem, ctx, depth);
   std::vector<Logic4Vec> leaves;
-  if (field == nullptr || !CollectMemberArrayLeaves(elem, ctx, arena, leaves))
-    return std::nullopt;
+  if (!CollectMemberArrayLeaves(elem, ctx, arena, leaves)) return std::nullopt;
   const PackedRange& dim = field->elem_dims[depth];
   const auto kSize = static_cast<int64_t>(leaves.size());
   const StreamSliceRange kItems =
@@ -261,8 +251,7 @@ std::optional<std::vector<Logic4Vec>> AggregateValues(const Expr* elem,
 
 static std::vector<Logic4Vec> SplitByWidth(const Logic4Vec& value,
                                            uint32_t width, Arena& arena) {
-  if (width == 0 || value.width <= width || value.width % width != 0)
-    return {value};
+  if (value.width <= width) return {value};
   std::vector<Logic4Vec> parts;
   for (uint32_t at = value.width; at > 0; at -= width)
     parts.push_back(ExtractBitField(arena, value, at - width, width));

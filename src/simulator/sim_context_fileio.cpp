@@ -595,13 +595,17 @@ std::string_view SimContext::VariableStructTypeName(
   return local != nullptr ? local->type_name : DeclaredStructTypeName(var);
 }
 
+std::string_view SimContext::ClassTypeStoredAs(std::string_view key) const {
+  auto it = var_class_types_.find(key);
+  return it != var_class_types_.end() ? it->second : std::string_view{};
+}
+
 std::string_view SimContext::GetVariableClassType(std::string_view var) const {
+  constexpr std::string_view kRootPrefix = "$root.";
+  if (var.starts_with(kRootPrefix))
+    return ClassTypeStoredAs(RootedStorageKey(var.substr(kRootPrefix.size())));
   const std::string kEnclosing = EnclosingScopeKey(var);
-  if (!kEnclosing.empty()) {
-    auto marked = var_class_types_.find(kEnclosing);
-    return marked != var_class_types_.end() ? marked->second
-                                            : std::string_view{};
-  }
+  if (!kEnclosing.empty()) return ClassTypeStoredAs(kEnclosing);
   if (const std::string_view* local = FindLocalClassType(var)) return *local;
   auto it = var_class_types_.find(var);
   if (it != var_class_types_.end()) return it->second;
@@ -614,8 +618,7 @@ std::string_view SimContext::GetVariableClassType(std::string_view var) const {
     }
   }
   if (prefix.empty()) return {};
-  auto found = var_class_types_.find(prefix + std::string(var));
-  return (found != var_class_types_.end()) ? found->second : std::string_view{};
+  return ClassTypeStoredAs(prefix + std::string(var));
 }
 
 }  // namespace delta

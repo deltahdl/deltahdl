@@ -803,6 +803,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/statement_assign_stream_property.cpp
     simulator/statement_assign_stream_widen.cpp
     simulator/stream_members.cpp
+    simulator/stream_operand.cpp
     simulator/stream_values.cpp
     simulator/stmt_exec_case.cpp
     simulator/stmt_exec_control.cpp

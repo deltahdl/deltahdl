@@ -305,6 +305,9 @@ StreamFit BitStreamFitOf(const Expr* source, SourceLoc stream_loc);
 
 Logic4Vec BitStreamSource(const Expr* source, SimContext& ctx, Arena& arena);
 
+bool HoldsDynamicItems(const std::string& prefix, const ArrayInfo& info,
+                       SimContext& ctx);
+
 void ReportAssocTakesStream(SourceLoc loc, SimContext& ctx);
 
 bool ReportedStreamIntoAssoc(const Stmt* stmt, SimContext& ctx, Arena& arena);

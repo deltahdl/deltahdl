@@ -29,6 +29,7 @@
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
 #include "simulator/stream_members.h"
+#include "simulator/stream_operand.h"
 #include "simulator/stream_values.h"
 #include "simulator/struct_string_member.h"
 #include "simulator/variable.h"
@@ -57,14 +58,13 @@ using QueueStore = std::function<void(const QueueObject&)>;
 using ArrayStore = std::function<void(const std::vector<Logic4Vec>&)>;
 
 const Expr* RootOfSelects(const Expr* e) {
-  while (e->kind == ExprKind::kSelect && e->base != nullptr) e = e->base;
+  while (e->kind == ExprKind::kSelect) e = e->base;
   return e;
 }
 
 std::string_view LastNameOf(const Expr* target) {
   const Expr* root = RootOfSelects(target);
-  if (root->kind == ExprKind::kMemberAccess && root->rhs != nullptr)
-    root = root->rhs;
+  if (root->kind == ExprKind::kMemberAccess) root = root->rhs;
   return root->kind == ExprKind::kIdentifier ? root->text : std::string_view{};
 }
 
@@ -94,8 +94,7 @@ bool StreamsUnlikeItsBits(const StructTypeInfo* layout, SimContext& ctx) {
 
 ArrayInfo ShapeOf(const ClassArrayRef& ref) {
   ArrayInfo shape = ClassArrayShape(ref);
-  shape.is_descending =
-      !ref.prop->is_dynamic && ClassArrayDimensionDescends(ref);
+  shape.is_descending = ClassArrayDimensionDescends(ref);
   const std::vector<uint32_t>& sizes = ref.prop->dim_sizes;
   for (size_t d = ref.dim; ref.dim + 1 < sizes.size() && d < sizes.size();
        ++d) {
@@ -175,22 +174,30 @@ ValueSlot SlotOfLeaf(const ClassArrayRef& ref, size_t k, UnpackEnv env) {
               }};
 }
 
-ValueSlot SlotOfPiece(const StreamedPiece& piece, const ValueSlot& holder,
-                      UnpackEnv env) {
+ValueSlot SlotOfPart(const ValueSlot& holder, uint32_t offset, uint32_t width,
+                     UnpackEnv env) {
   return {.read =
-              [piece, holder, env] {
-                return ExtractBitField(env.arena, holder.read(),
-                                       piece.bit_offset, piece.width);
+              [holder, offset, width, env] {
+                return ExtractBitField(env.arena, holder.read(), offset, width);
               },
           .write =
-              [piece, holder, env](const Logic4Vec& value) {
-                Logic4Vec bits = OwnRhsWords(value, env.arena);
-                if (MemberIsTwoState(*piece.field, env.ctx))
-                  CoerceTo2State(bits);
+              [holder, offset, width, env](const Logic4Vec& value) {
                 Logic4Vec held = OwnRhsWords(holder.read(), env.arena);
-                DepositBitField(held, piece.bit_offset, bits, piece.width);
+                DepositBitField(held, offset, value, width);
                 holder.write(held);
               }};
+}
+
+ValueSlot SlotOfPiece(const StreamedPiece& piece, const ValueSlot& holder,
+                      UnpackEnv env) {
+  const ValueSlot kPart =
+      SlotOfPart(holder, piece.bit_offset, piece.width, env);
+  return {.read = kPart.read,
+          .write = [piece, kPart, env](const Logic4Vec& value) {
+            Logic4Vec bits = OwnRhsWords(value, env.arena);
+            if (MemberIsTwoState(*piece.field, env.ctx)) CoerceTo2State(bits);
+            kPart.write(bits);
+          }};
 }
 
 ValueSlot SlotOfText(const ValueSlot& handle, UnpackEnv env) {
@@ -211,8 +218,9 @@ ValueSlot SlotOfTarget(const Expr* target, UnpackEnv env) {
               WriteResolvedField(
                   ResolveBarePropertyTarget(target->text, env.ctx), value,
                   env.ctx, env.arena);
-            } else if (target->kind != ExprKind::kMemberAccess ||
-                       !WriteStructField(target, value, env.ctx)) {
+            } else if (target->kind == ExprKind::kMemberAccess) {
+              WriteStructField(target, value, env.ctx);
+            } else {
               PerformBlockingAssign(target, value, env.ctx, env.arena);
             }
           }};
@@ -221,15 +229,16 @@ ValueSlot SlotOfTarget(const Expr* target, UnpackEnv env) {
 void AnnounceArrayChange(const ClassArrayRef& ref, SimContext& ctx) {
   if (ref.static_owner != nullptr) {
     ref.static_owner->NotifyStaticWatchers();
-  } else if (ref.obj != nullptr) {
+  } else {
     ctx.NotifyClassHandleWatchers(ref.obj->handle);
   }
 }
 
 class UnpackTargets {
  public:
-  UnpackTargets(const Expr* target, UnpackEnv env, UnpackPlan& plan)
-      : target_(target), env_(env), plan_(plan) {}
+  UnpackTargets(const Expr* target, std::string_view name, UnpackEnv env,
+                UnpackPlan& plan)
+      : target_(target), name_(name), env_(env), plan_(plan) {}
 
   void Add();
 
@@ -252,6 +261,7 @@ class UnpackTargets {
   bool AddVariable(const StructTypeInfo* layout, const UnpackItem& item);
   bool AddVariableArray(const ArrayInfo& info, const StructTypeInfo* layout,
                         const UnpackItem& item);
+  void AddLeaf(Variable* var, const StructTypeInfo* layout);
   bool AddElement(const StructTypeInfo* layout, const UnpackItem& item);
 
   void AddQueue(const QueueObject& held, const UnpackItem& item,
@@ -269,6 +279,7 @@ class UnpackTargets {
   void AddPiece(const StreamedPiece& piece, const ValueSlot& holder);
 
   const Expr* target_;
+  std::string_view name_;
   UnpackEnv env_;
   UnpackPlan& plan_;
   std::vector<const ClassObject*> open_;
@@ -322,10 +333,8 @@ bool UnpackTargets::AddMemberArray(const UnpackItem& item) {
   size_t depth = 0;
   const StructFieldInfo* field = MemberArrayOperand(target_, env_.ctx, depth);
   std::vector<Logic4Vec> held;
-  if (field == nullptr ||
-      !CollectMemberArrayLeaves(target_, env_.ctx, env_.arena, held)) {
+  if (!CollectMemberArrayLeaves(target_, env_.ctx, env_.arena, held))
     return false;
-  }
   const uint32_t kWidth = held.front().width;
   AddFixedArray(ShapeOfMember(field->elem_dims[depth], kWidth), held, item,
                 [slot = SlotOfTarget(target_, env_), kWidth,
@@ -524,8 +533,14 @@ bool UnpackTargets::AddElement(const StructTypeInfo* layout,
     width = FieldLhsWidth(target_, env_.ctx);
   }
   if (width == 0) return false;
-  const bool kWhole = layout != nullptr && width == layout->total_width;
-  AddValue(kSlot, width, kWhole ? layout : nullptr, item);
+  if (!StreamsUnlikeItsBits(layout, env_.ctx)) {
+    AddValue(kSlot, width, nullptr, item);
+    return true;
+  }
+  plan_.written.push_back(item.name);
+  const uint32_t kEach = layout->total_width;
+  for (uint32_t end = width; end >= kEach; end -= kEach)
+    AddStructure(*layout, SlotOfPart(kSlot, end - kEach, kEach, env_));
   return true;
 }
 
@@ -559,29 +574,31 @@ bool UnpackTargets::AddVariableArray(const ArrayInfo& info,
                                      const StructTypeInfo* layout,
                                      const UnpackItem& item) {
   const std::string kName(target_->text);
-  const Variable* first =
-      env_.ctx.FindVariable(kName + ArrayElementSuffixAt(info, 0));
-  const bool kTexts = first != nullptr && first->is_string;
-  const bool kPieces = StreamsUnlikeItsBits(layout, env_.ctx);
-  if (item.with != nullptr ||
-      (!info.elements_are_queues && !kTexts && !kPieces))
+  if (item.with != nullptr || (!HoldsDynamicItems(kName, info, env_.ctx) &&
+                               !StreamsUnlikeItsBits(layout, env_.ctx)))
     return false;
   plan_.written.push_back(item.name);
   const uint32_t kCount = ArrayElementCount(info);
   for (uint32_t k = 0; k < kCount; ++k) {
     const std::string kElement = kName + ArrayElementSuffixAt(info, k);
-    Variable* var = env_.ctx.FindVariable(kElement);
     if (QueueObject* queue = env_.ctx.FindQueue(kElement)) {
       AddQueue(*queue, {}, [queue](const QueueObject& filled) {
         ReplaceElements(*queue, filled);
       });
-    } else if (var != nullptr && kTexts) {
-      AddText(SlotOfVariable(var));
-    } else if (var != nullptr && kPieces) {
-      AddStructure(*layout, SlotOfVariable(var));
+    } else {
+      AddLeaf(env_.ctx.FindVariable(kElement), layout);
     }
   }
   return true;
+}
+
+void UnpackTargets::AddLeaf(Variable* var, const StructTypeInfo* layout) {
+  const ValueSlot kSlot = SlotOfVariable(var);
+  if (var->is_string) {
+    AddText(kSlot);
+  } else {
+    AddStructure(*layout, kSlot);
+  }
 }
 
 bool UnpackTargets::AddVariable(const StructTypeInfo* layout,
@@ -608,8 +625,7 @@ bool UnpackTargets::AddVariable(const StructTypeInfo* layout,
 
 void UnpackTargets::Add() {
   const StreamedKind kKind = StreamedKindOf(target_, env_.ctx);
-  const UnpackItem kItem{.name = LastNameOf(target_),
-                         .with = target_->stream_range};
+  const UnpackItem kItem{.name = name_, .with = target_->stream_range};
   if (kKind.handles) {
     if (WithRangeLeavesArray(target_, env_.ctx)) plan_.leaves_an_array = true;
     AddObjects(StreamedValues(target_, kKind, env_.ctx));
@@ -639,7 +655,9 @@ void UnpackTargets::Add() {
 
 void PlanUnpackInto(const Expr* target, SimContext& ctx, Arena& arena,
                     UnpackPlan& plan) {
-  UnpackTargets(target, {.ctx = ctx, .arena = arena}, plan).Add();
+  UnpackTargets(OperandByItsStoredName(target, ctx), LastNameOf(target),
+                {.ctx = ctx, .arena = arena}, plan)
+      .Add();
 }
 
 }  // namespace delta
