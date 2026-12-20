@@ -799,6 +799,9 @@ TEST(UnpackedArrayConcatElaboration,
       "module u;\n"
       "  int ua [2];\n"
       "  logic [7:0] uv;\n"
+      "  typedef logic [7:0] byte_t;\n"
+      "  byte_t bv;\n"
+      "  wire [7:0] uw;\n"
       "  v sub();\n"
       "endmodule\n"
       "module t;\n"
@@ -809,15 +812,17 @@ TEST(UnpackedArrayConcatElaboration,
       "  endclass\n"
       "  C c;\n"
       "  u inst();\n"
+      "  assign inst.uw = {1, 2};\n"
       "  initial begin\n"
       "    p::pv = {1, 2};\n"
       "    inst.uv = {1, 2};\n"
       "    c.cm[1][0] = {1, 2};\n"
+      "    inst.bv = {1, 2};\n"
       "  end\n"
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  for (int line : {24, 25, 26}) {
+  for (int line : {26, 28, 29, 30, 31}) {
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
         "unsized constant is not allowed in a concatenation", line, "11.4.12"));
