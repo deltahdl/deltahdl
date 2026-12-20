@@ -123,8 +123,7 @@ void GenerateBodyScope::Declare(const ModuleItem& item) {
 std::optional<bool> UnbuiltMethodIsConstant(const Expr& call) {
   const Expr& member = *BuiltinMethodMember(&call);
   const Expr* object = member.lhs;
-  if (object == nullptr || object->kind != ExprKind::kIdentifier ||
-      !object->scope_prefix.empty())
+  if (object->kind != ExprKind::kIdentifier || !object->scope_prefix.empty())
     return std::nullopt;
   const UnbuiltDeclaration kObject =
       UnbuiltNamed(object->text, g_unbuilt.size());

@@ -133,7 +133,7 @@ void ParserClassHeaderHelpers::ParseBaseType(Parser& p, ClassDecl* decl,
   auto name = p.Expect(TokenKind::kIdentifier, subclause).text;
   std::vector<DataType> tparams;
   bool has_type_params = kClassType && take_type_params(tparams);
-  while ((kClassType || !has_type_params) && p.Match(TokenKind::kColonColon)) {
+  while (p.Match(TokenKind::kColonColon)) {
     scope = name;
     if (kClassType) decl->base_class_scope_type_params = std::move(tparams);
     name = p.Expect(TokenKind::kIdentifier, subclause).text;

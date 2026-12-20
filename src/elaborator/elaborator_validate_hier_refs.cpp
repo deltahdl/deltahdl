@@ -80,8 +80,7 @@ static bool PathReachesProgram(const Expr* e, const ProgramScopes& scopes) {
 }
 
 static bool OpensWithScopeOperator(const Expr* e) {
-  while (e->lhs != nullptr && e->lhs->kind == ExprKind::kMemberAccess)
-    e = e->lhs;
+  while (e->lhs->kind == ExprKind::kMemberAccess) e = e->lhs;
   return e->is_scope_resolution;
 }
 

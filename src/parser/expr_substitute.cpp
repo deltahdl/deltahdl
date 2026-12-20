@@ -18,7 +18,7 @@ static Expr* SubstituteInOperands(const Expr* e, const ActualsByFormal& actuals,
 
 static Expr* SubstituteAroundName(const Expr* e, const ActualsByFormal& actuals,
                                   Arena& arena) {
-  return e != nullptr && e->kind == ExprKind::kIdentifier
+  return e->kind == ExprKind::kIdentifier
              ? SubstituteInOperands(e, actuals, arena)
              : SubstituteFormals(e, actuals, arena);
 }

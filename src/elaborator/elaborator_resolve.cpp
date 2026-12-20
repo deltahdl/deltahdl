@@ -474,8 +474,7 @@ static void RegisterScopedClassNames(
   };
   for (const auto* pkg : unit->packages) {
     for (const auto* item : pkg->items) {
-      if (item->kind != ModuleItemKind::kClassDecl || !item->class_decl)
-        continue;
+      if (item->kind != ModuleItemKind::kClassDecl) continue;
       RecordNestedClassNames(*item->class_decl,
                              record(pkg->name, item->class_decl->name),
                              class_names, arena);

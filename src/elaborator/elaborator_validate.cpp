@@ -295,7 +295,7 @@ void ArrayPatternCheck::CheckTarget(const Expr* pattern,
                                     SourceLoc loc) const {
   std::vector<PatternDim> pattern_dims =
       PatternDimsOf(target.dims, constants.of_type);
-  if (target.first_size && !pattern_dims.empty()) {
+  if (target.first_size) {
     pattern_dims.front() = {.size = target.first_size,
                             .packed = false,
                             .low = std::numeric_limits<int64_t>::min(),

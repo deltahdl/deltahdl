@@ -52,8 +52,7 @@ BodyDeclScopes::VarKindsWithin(
   std::unordered_map<std::string_view, DataTypeKind> kinds = outer;
   for (const Decl& decl : decls_) {
     kinds.erase(decl.name);
-    if (decl.constant == nullptr && decl.type != nullptr)
-      kinds.emplace(decl.name, decl.type->kind);
+    if (decl.constant == nullptr) kinds.emplace(decl.name, decl.type->kind);
   }
   return kinds;
 }
