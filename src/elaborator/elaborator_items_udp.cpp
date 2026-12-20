@@ -462,7 +462,7 @@ void Elaborator::RunPostItemValidations(const ModuleDecl* decl,
   ValidateContAssignToClockvar(decl);
   ValidatePrimitiveDriveToClockvar(decl);
   ValidateSyncDriveForm(decl);
-  ValidateConstantFunctionCalls(decl);
+  ValidateConstantFunctionCalls(decl, mod);
   ValidateDpiOpenArrayArgs(decl);
   ValidateTaskCallsInExpressions(decl);
   ValidateBackgroundFuncCallContext(decl);

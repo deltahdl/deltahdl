@@ -6,13 +6,16 @@
 #include <unordered_set>
 #include <vector>
 
+#include "common/arena.h"
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_enum_constants.h"
+#include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/rtlir.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
@@ -419,6 +422,8 @@ struct ConstFuncCallCtx {
   const std::unordered_set<std::string_view>& dpi_import_names;
   const std::unordered_set<std::string_view>& instance_names;
   DiagEngine& diag;
+  Arena& arena;
+  const ScopeMap* constants;
   const std::unordered_set<std::string_view>* gen_funcs;
 };
 
@@ -464,10 +469,8 @@ static void ReportCallIntoAnInstance(const Expr* call, SourceLoc loc,
 
 static void CheckConstFuncCallArgs(const Expr* expr, SourceLoc loc,
                                    const ConstFuncCallCtx& ctx) {
-  ScopeMap arg_scope;
-  for (auto p : ctx.param_names) arg_scope[p] = 0;
   for (auto* a : expr->args) {
-    if (a && !IsConstantExpr(a, arg_scope)) {
+    if (a && !IsConstantExpr(a, *ctx.constants)) {
       ctx.diag.Error(
           loc,
           std::format("constant function call '{}' has a non-constant argument",
@@ -526,6 +529,19 @@ static void ValidateConstantFuncCallsInExpr(const Expr* expr, SourceLoc loc,
 static void ValidateConstFuncCallsInItems(const std::vector<ModuleItem*>& items,
                                           const ConstFuncCallCtx& ctx);
 
+static ScopeMap WithConstantsOfBlock(const std::vector<ModuleItem*>& items,
+                                     ScopeMap constants, Arena& arena) {
+  for (const auto* item : items) {
+    constants.erase(item->name);
+    if (item->kind == ModuleItemKind::kParamDecl) {
+      constants[item->name] =
+          ConstEvalInt(item->init_expr, constants).value_or(0);
+    }
+    BindEnumConstantsOfItem(item, constants, arena);
+  }
+  return constants;
+}
+
 static void ValidateConstFuncCallsInBlock(const std::vector<ModuleItem*>& items,
                                           const ConstFuncCallCtx& ctx) {
   std::unordered_set<std::string_view> gen_funcs;
@@ -534,17 +550,30 @@ static void ValidateConstFuncCallsInBlock(const std::vector<ModuleItem*>& items,
     if (item->kind == ModuleItemKind::kFunctionDecl)
       gen_funcs.insert(item->name);
   }
+  const ScopeMap kConstants =
+      WithConstantsOfBlock(items, *ctx.constants, ctx.arena);
   ConstFuncCallCtx inner = ctx;
   inner.gen_funcs = &gen_funcs;
+  inner.constants = &kConstants;
   ValidateConstFuncCallsInItems(items, inner);
+}
+
+static ScopeMap WithGenvarOf(const ModuleItem& item, ScopeMap constants) {
+  if (item.kind == ModuleItemKind::kGenerateFor && item.gen_init != nullptr &&
+      item.gen_init->lhs != nullptr)
+    constants[item.gen_init->lhs->text] = 0;
+  return constants;
 }
 
 static void ValidateConstFuncCallsInGenerate(const ModuleItem* item,
                                              const ConstFuncCallCtx& ctx) {
+  const ScopeMap kLoopConstants = WithGenvarOf(*item, *ctx.constants);
+  ConstFuncCallCtx loop = ctx;
+  loop.constants = &kLoopConstants;
   if (item->gen_cond) {
-    ValidateConstantFuncCallsInExpr(item->gen_cond, item->loc, ctx);
+    ValidateConstantFuncCallsInExpr(item->gen_cond, item->loc, loop);
   }
-  ValidateConstFuncCallsInBlock(item->gen_body, ctx);
+  ValidateConstFuncCallsInBlock(item->gen_body, loop);
   if (item->gen_else) {
     ValidateConstFuncCallsInBlock(item->gen_else->gen_body, ctx);
   }
@@ -566,6 +595,11 @@ static void ValidateConstFuncCallsInItems(const std::vector<ModuleItem*>& items,
       ValidateConstFuncCallsInGenerate(item, ctx);
     }
   }
+}
+
+static void HideNamesOf(const ModuleDecl& decl, ScopeMap& constants) {
+  for (const PortDecl& port : decl.ports) constants.erase(port.name);
+  for (const ModuleItem* item : decl.items) constants.erase(item->name);
 }
 
 static std::unordered_set<std::string_view> InstanceNamesOf(
@@ -593,7 +627,8 @@ bool Elaborator::IsConstantFunction(const ModuleItem* func,
   return ValidateConstantFunction(func, func->loc, kScope);
 }
 
-void Elaborator::ValidateConstantFunctionCalls(const ModuleDecl* decl) {
+void Elaborator::ValidateConstantFunctionCalls(const ModuleDecl* decl,
+                                               const RtlirModule* mod) {
   std::unordered_set<std::string_view> param_names;
   for (const auto& [kPname, k_] : decl->params) param_names.insert(kPname);
   for (const auto* item : decl->items) {
@@ -614,12 +649,19 @@ void Elaborator::ValidateConstantFunctionCalls(const ModuleDecl* decl) {
   const std::unordered_set<std::string_view> kInstanceNames =
       InstanceNamesOf(*decl);
 
+  ScopeMap constants = UnitParamScope();
+  HideNamesOf(*decl, constants);
+  BindModuleConstants(*mod, {}, constants);
+  for (std::string_view name : param_names) constants.try_emplace(name, 0);
+
   ConstFuncCallCtx ctx{.func_decls = func_decls_,
                        .param_names = param_names,
                        .function_names = function_names,
                        .dpi_import_names = dpi_import_names,
                        .instance_names = kInstanceNames,
                        .diag = diag_,
+                       .arena = arena_,
+                       .constants = &constants,
                        .gen_funcs = nullptr};
 
   for (const auto& [kName, kDefaultExpr] : decl->params) {

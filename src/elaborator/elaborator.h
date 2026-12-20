@@ -728,7 +728,8 @@ class Elaborator : public ElaboratorClassRules {
   void ValidatePerDeclarationRulesInUnitScopes();
   void CheckUnitScopeDeclaredTypes();
 
-  void ValidateConstantFunctionCalls(const ModuleDecl* decl);
+  void ValidateConstantFunctionCalls(const ModuleDecl* decl,
+                                     const RtlirModule* mod);
   void ValidateTaskCallsInExpressions(const ModuleDecl* decl);
   std::unordered_set<std::string> ReachableTaskNames() const;
   void ValidateDpiOpenArrayArgs(const ModuleDecl* decl);

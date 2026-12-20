@@ -758,4 +758,99 @@ TEST(ConstantFunctionCallElaboration,
   EXPECT_NE(ResolvedParam(design, "P"), 3);
 }
 
+TEST(ConstantFunctionCallElaboration,
+     AnArgumentNamesAConstantDeclaredOutsideTheModule) {
+  ExpectFolded(
+      "package p;\n"
+      "  localparam int P = 3;\n"
+      "  typedef enum {PA = 6} pe;\n"
+      "endpackage\n"
+      "package q;\n"
+      "  localparam int Q = 4;\n"
+      "endpackage\n"
+      "localparam int A0 = 5;\n"
+      "typedef enum {UA = 7} ue;\n"
+      "module m;\n"
+      "  import p::PA;\n"
+      "  import q::*;\n"
+      "  typedef enum {MA = 9} me;\n"
+      "  function automatic int f(int x); return x * 10 + 1; endfunction\n"
+      "  localparam int R1 = f(A0);\n"
+      "  localparam int R2 = f(p::P);\n"
+      "  localparam int R3 = f(PA);\n"
+      "  localparam int R4 = f(Q);\n"
+      "  localparam int R5 = f(UA);\n"
+      "  localparam int R6 = f(MA);\n"
+      "  localparam int R7 = f(p::PA);\n"
+      "  localparam int R8 = f(A0 + Q);\n"
+      "  logic [f(A0):0] v;\n"
+      "  localparam int R9 = $bits(v);\n"
+      "  if (f(A0) == 51) begin : g\n"
+      "    localparam int R10 = f(Q);\n"
+      "  end\n"
+      "endmodule\n",
+      {{"R1", 51},
+       {"R2", 31},
+       {"R3", 61},
+       {"R4", 41},
+       {"R5", 71},
+       {"R6", 91},
+       {"R7", 61},
+       {"R8", 91},
+       {"R9", 52},
+       {"R10", 41}});
+}
+
+TEST(ConstantFunctionCallElaboration,
+     AnArgumentNamesAConstantOrGenvarOfItsGenerateBlock) {
+  ExpectFolded(
+      "module m;\n"
+      "  function automatic int f(int x); return x * 10 + 1; endfunction\n"
+      "  if (1) begin : a\n"
+      "    localparam int LA = 2;\n"
+      "    typedef enum {EA = 3} e;\n"
+      "    localparam int R1 = f(LA);\n"
+      "    localparam int R2 = f(EA);\n"
+      "    if (f(LA) == 21) begin : b\n"
+      "      localparam int R3 = f(LA + 1);\n"
+      "      localparam int R4 = f(EA + 1);\n"
+      "    end\n"
+      "  end\n"
+      "  for (genvar i = 4; i < 5; i = i + 1) begin : l\n"
+      "    localparam int R5 = f(i);\n"
+      "  end\n"
+      "  for (genvar k = 0; f(k) < 11; k = k + 1) begin : n\n"
+      "    localparam int R6 = f(k + 1);\n"
+      "  end\n"
+      "endmodule\n",
+      {{"R1", 21}, {"R2", 31}, {"R3", 31}, {"R4", 41}, {"R5", 41}, {"R6", 11}});
+}
+
+TEST(ConstantFunctionCallElaboration,
+     AnArgumentNamingWhatHidesAUnitConstantIsReported) {
+  constexpr std::string_view kNotConstant =
+      "constant function call 'f' has a non-constant argument";
+  ExpectReported(
+      "localparam int A0 = 5;\n"
+      "localparam int A1 = 5;\n"
+      "localparam int A2 = 5;\n"
+      "localparam int A3 = 5;\n"
+      "module m(input int A2);\n"
+      "  int A0;\n"
+      "  wire [3:0] A1;\n"
+      "  function automatic int f(int x); return x; endfunction\n"
+      "  localparam int VR = f(A0);\n"
+      "  localparam int NT = f(A1);\n"
+      "  localparam int PT = f(A2);\n"
+      "  if (1) begin : g\n"
+      "    logic [3:0] A3;\n"
+      "    localparam int GR = f(A3);\n"
+      "  end\n"
+      "endmodule\n",
+      {{"int VR =", kNotConstant},
+       {"int NT =", kNotConstant},
+       {"int PT =", kNotConstant},
+       {"int GR =", kNotConstant}});
+}
+
 }  // namespace
