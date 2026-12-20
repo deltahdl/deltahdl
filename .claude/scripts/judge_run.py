@@ -814,10 +814,10 @@ def say_names(stops: Sequence[Stop], watch: Watch) -> None:
     if not stops:
         return
     say(
-        "These stop the next push until it fixes at least one of them: its commits name each one"
-        " they fix, written as it stands here, and .claude/hooks/guard_bash.py refuses a push that"
-        " changes src/, test/src/ or lib/cpp/ and names none. An open issue listed beside one joins"
-        " the push that fixes it with Refs #N; file an issue for each problem that has none:"
+        "Until CI passes, the sole job is to fix these. Each commit that changes src/, test/src/ or"
+        " lib/cpp/ names one it fixes, written as it stands here, and .claude/hooks/guard_bash.py"
+        " refuses a commit or a push that names none. An open issue listed beside one joins the"
+        " push that fixes it with Refs #N; file an issue for each problem that has none:"
     )
     listed: dict[str, set[int]] = {}
     for stop in stops:
@@ -858,10 +858,10 @@ def verdict(sha: str, runs: Iterable[Run], watch: Watch, coverage: Coverage) -> 
         say(f"VERDICT: RED ({place})")
         say(
             "Next: read each failing test's expected and actual values above, trace each through"
-            " the code to the line that produced the actual value, and fix at least one of those"
-            " listed below as stopping the next push, whichever push it was charged to, in that"
-            " push. The others stay listed until a run shows them fixed. Every issue this push"
-            " meant to finish stays open."
+            " the code to the line that produced the actual value, and fix every one listed below"
+            " that the next push can take, whichever push it was charged to. Work nothing else"
+            " until CI passes. Each stays listed until a run shows it fixed, and every issue this"
+            " push meant to finish stays open."
         )
         say_names(stops, watch)
         return 1
@@ -877,8 +877,8 @@ def verdict(sha: str, runs: Iterable[Run], watch: Watch, coverage: Coverage) -> 
     say(f"VERDICT: CLEAN ({place})")
     if stops:
         say(
-            "The failures below keep no issue open, but they still stop the next push until it"
-            " fixes at least one of them."
+            "The failures below keep no issue open, but CI does not pass while they stand: once the"
+            " issues this push finished are closed, fix them before anything else."
         )
         say_names(stops, watch)
     if not run_ids:

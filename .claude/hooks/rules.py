@@ -37,9 +37,9 @@ command that depends on the same broken thing.
 - Each issue's work in commits of its own naming it with Refs #N, a finding's fix included, which \
 names the issue filed for it and says what deltahdl did, what the clause requires and what it does \
 now. A push need not finish an issue: once the last push's run is judged, every commit made since \
-goes out. After a red verdict a push fixes at least one of the failures it lists, named as the \
-verdict writes it; the others do not hold the push, and they and every issue filed for a finding \
-are worked before an untouched issue.
+goes out. While the last verdict lists failures, nothing goes into deltahdl but their fixes, each \
+commit naming the one it fixes as the verdict writes it, until CI passes. One fixed lets a push \
+through, but fix every one the push can take.
 - A commit touching src/, test/src/ or lib/cpp/ cites every clause declared with lrm.py work for \
 it, each shown whole since the last compaction; the commit uses the declaration up, so the next \
 change declares its own. A commit declared with lrm.py work --none carries the line 'No clause: \
@@ -107,7 +107,8 @@ problem one of them holds is added to that issue instead. Its fix, with its test
 first push that can take it, whatever code it goes through, in commits naming the issue with \
 Refs #N; one not fixed yet does not hold that push, and is worked first in the next. One that \
 needs a person's decision is labelled 'needs decision' with every other label it needs, and gets \
-no fix until decided.
+no fix until decided. While the last verdict lists failures only their own problems are filed; any \
+other is written in push_state.md and filed once CI passes.
 - A standard's issue carries the standard's label (IEEE 1800-2023, IEEE 1800.2-2020 or IEEE \
 1735-2023) and its clause label (§N or Annex X, created first when the repository has none); an \
 issue about deltahdl itself carries neither. An issue about .claude/memories/ carries the \
@@ -193,9 +194,20 @@ BACKGROUND_RULES = """\
 A command now runs in the background:
 - Act on its result only when its notification arrives; never sleep, poll its output file or wait \
 in the foreground.
-- Until then do only read-only work that does not depend on it, such as tracing the next issue, \
-planning its tests, and filing findings and tracing their fixes, or what the user asks.
+- Until then do only read-only work on the job in hand that does not depend on it, or what the \
+user asks.
 - Once nothing independent is left, end the turn."""
+
+RED_RULES = """\
+CI fails, and until a verdict lists no failure the sole job is to fix the code so that it passes. \
+Nothing else is worked: no issue, draft or task that fixes none of the failures listed, however \
+far along, and no finding met on the way, which is written in push_state.md and filed once CI \
+passes. The list leaves out what is exempt: the errors of assert-coverage-integration-tests and \
+assert-coverage-e2e-tests, the unit gate's gaps on lines no push since its last measurement added, \
+and a failure an open issue labelled 'needs decision' names. Trace each failure to the code that \
+causes it and fix it there, with the clauses, tests and issue its fix needs, never by weakening a \
+test or a gate. Fix every one the push can take, name each in the commit that fixes it, push, and \
+judge the run. What the user asks for directly is still done."""
 
 CI_RULES = """\
 CI is running: judge_run.py is watching the last push, and nothing at all is done until it ends. \

@@ -12,6 +12,7 @@ REDIRECTED = re.compile(r"\s\d*[<>].*")
 EVERY_BRANCH = {"--all", "--branches", "--mirror"}
 VALUED = {"-o", "--push-option", "--receive-pack", "--exec", "--repo"}
 HELD = ("src/", "test/src/", "lib/cpp/")
+SHOWN_NAMES = 12
 Failure = dict[str, str]
 
 
@@ -35,6 +36,16 @@ def failures(path: Path) -> list[Failure]:
         return []
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         raise Unreadable(f"{type(error).__name__}: {error}") from error
+
+
+def sole_job(root: Path) -> str | None:
+    path = record_path(root)
+    names = list(dict.fromkeys(failure["name"] for failure in failures(path)))
+    if not names:
+        return None
+    more = len(names) - SHOWN_NAMES
+    left = f" and {more} more, every one under stops in {path}" if more > 0 else ""
+    return f"{rules.RED_RULES} The failures: {', '.join(names[:SHOWN_NAMES])}{left}."
 
 
 def positional(words: Iterable[str]) -> list[str]:
@@ -93,30 +104,33 @@ def touches_deltahdl(root: Path, sent: Iterable[str]) -> bool:
     return False
 
 
-def problems(root: Path, pushes: Iterable[str], message: str) -> list[str]:
-    sent = list(dict.fromkeys(tip for arguments in pushes for tip in tips(root, arguments)))
-    if not sent or not touches_deltahdl(root, sent):
-        return []
+def unnamed(root: Path, text: str, sent: str) -> list[str]:
     path = record_path(root)
     try:
         held = failures(path)
     except Unreadable as error:
         return [
             f"{path}, where judge_run.py keeps what its last verdict listed, cannot be read"
-            f" ({error}), so whether main is red is unknown: mend it by hand, then push again."
+            f" ({error}), so whether main is red is unknown: mend it by hand, then {sent} again."
         ]
-    texts = [rules.git(root, "log", "--format=%B", f"origin/{MAIN}..{tip}") for tip in sent]
-    text = "\n".join([*texts, message])
     if not held or any(named(text, failure["name"]) for failure in held):
         return []
     listed = [f"  {told['name']}: {told['said']} (charged to {told['charged']})" for told in held]
     return [
         "\n".join([
-            "The last verdict of judge_run.py lists these failures as stopping a push, and no"
-            " commit of this push names them:",
+            f"The last verdict of judge_run.py lists these failures, and this {sent} names none of"
+            " them:",
             *listed,
-            "Fix at least one of them in this push, and name each one fixed in the message of the"
-            " commit that fixes it, written as it stands here. One is enough to let the push"
+            "Until CI passes the sole job is to fix them. Name each one fixed in the message of the"
+            f" commit that fixes it, written as it stands here. One is enough to let the {sent}"
             " through; nothing else a commit says is.",
         ])
     ]
+
+
+def problems(root: Path, pushes: Iterable[str], message: str) -> list[str]:
+    sent = list(dict.fromkeys(tip for arguments in pushes for tip in tips(root, arguments)))
+    if not sent or not touches_deltahdl(root, sent):
+        return []
+    texts = [rules.git(root, "log", "--format=%B", f"origin/{MAIN}..{tip}") for tip in sent]
+    return unnamed(root, "\n".join([*texts, message]), "push")

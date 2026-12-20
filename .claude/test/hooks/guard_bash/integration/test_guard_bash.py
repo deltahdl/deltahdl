@@ -447,6 +447,26 @@ def test_after_a_red_verdict_a_push_names_a_failure_it_listed(
     ]
 
 
+@pytest.mark.parametrize(
+    ("path", "message", "refused"),
+    [
+        (MAIN, "Change it", True),
+        (MAIN, "Mend Suite.Case", False),
+        ("README.md", "Change it", False),
+    ],
+)
+def test_after_a_red_verdict_a_commit_to_deltahdl_names_a_failure_it_listed(
+    verdict: Callable[..., None],
+    commit: Callable[..., str],
+    path: str,
+    message: str,
+    refused: bool,
+) -> None:
+    verdict("Suite.Case")
+    told = commit({path: "int main() { return 1; }\n"}, message)
+    assert ("lists these failures, and this commit names none of them:" in told) is refused
+
+
 def test_a_commit_pushed_by_its_own_command_names_the_failures_it_mends(
     verdict: Callable[..., None], commit: Callable[..., str]
 ) -> None:

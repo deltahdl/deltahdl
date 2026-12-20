@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 import autopilot
+import rules
 
 GH = """
 path = {path!r}
@@ -114,6 +115,29 @@ def test_the_turn_ends_while_ci_runs_whatever_is_left(
 ) -> None:
     working(listed=[issue(7)])
     assert not stop()
+
+
+@pytest.mark.parametrize(
+    ("record", "told"),
+    [
+        (
+            '{"stops": [{"name": "Suite.Case", "said": "it failed", "charged": "a"}]}',
+            f"Autopilot's list waits. {rules.RED_RULES} The failures: Suite.Case. Continue",
+        ),
+        ('{"stops": []}', "Autopilot (bylabel) has work left: #7."),
+        ("{", "Autopilot cannot read what the last verdict of judge_run.py"),
+    ],
+)
+def test_the_list_waits_until_ci_passes(
+    working: Callable[..., None],
+    stop: Callable[..., dict[str, Any]],
+    repository: Path,
+    record: str,
+    told: str,
+) -> None:
+    (repository / ".git/judge_run.json").write_text(record)
+    working(listed=[issue(7)])
+    assert list(stop().values())[-1].startswith(told)
 
 
 @pytest.fixture(name="jq")

@@ -4,14 +4,18 @@ from pathlib import Path
 
 import pytest
 
+import red_runs
 import rules
 import session_compact
 
 
 @pytest.fixture(name="compact")
-def fixture_compact(run_hook: Callable[..., str], scratch: Path) -> Callable[..., str]:
+def fixture_compact(
+    run_hook: Callable[..., str], scratch: Path, repository: Path
+) -> Callable[..., str]:
     def run(source: str = "compact") -> str:
-        return run_hook("session_compact.py", {"source": source, "scratchpad_dir": str(scratch)})
+        event = {"source": source, "scratchpad_dir": str(scratch), "cwd": str(repository)}
+        return run_hook("session_compact.py", event)
 
     return run
 
@@ -25,6 +29,24 @@ def autopilot_on(scratch: Path) -> None:
 
 def test_a_compaction_brings_back_the_rules(compact: Callable[..., str]) -> None:
     assert compact().startswith(rules.LRM_RULES)
+
+
+@pytest.mark.parametrize(
+    ("record", "opening"),
+    [
+        (
+            '{"stops": [{"name": "Suite.Case", "said": "it failed", "charged": "a"}]}',
+            f"{rules.RED_RULES} The failures: Suite.Case.\n\n",
+        ),
+        ("{", "{path}, where judge_run.py keeps what its last verdict listed, cannot be read"),
+    ],
+)
+def test_a_compaction_opens_with_a_failed_run(
+    compact: Callable[..., str], repository: Path, record: str, opening: str
+) -> None:
+    (repository / ".git/judge_run.json").write_text(record)
+    path = str(red_runs.record_path(repository))
+    assert compact().startswith(opening.replace("{path}", path))
 
 
 def test_a_compaction_forgets_what_was_shown(compact: Callable[..., str], scratch: Path) -> None:

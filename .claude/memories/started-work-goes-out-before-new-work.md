@@ -10,7 +10,7 @@ metadata:
 
 # Started work goes out before new work
 
-When the push in flight is judged and the next task is chosen, any task whose work has begun comes before an issue nobody has touched yet:
+When the push in flight is judged, its verdict lists no failure ([[a-failed-run-is-the-only-work]]) and the next task is chosen, any task whose work has begun comes before an issue nobody has touched yet:
 
 1. a fix already written, whether staged in the scratchpad or uncommitted in the working tree;
 2. partial work: an issue traced, planned, rewritten or with some tests or code begun.
@@ -19,4 +19,4 @@ Within each kind, oldest first, each push waiting for the last one's verdict per
 
 **Why:** While written fixes wait behind new issues, the task list only grows and finished work never lands. Finished work, and then partial work, leaves the list before new work joins it, and CI tasks come earliest.
 
-**How to apply:** After a verdict, take first the tasks whose subject begins "Push" or whose work is staged, then the tasks with traces, plans or partial code, and only then an untouched issue. A finding counts as started work from the moment it is made: it is filed as an issue, and its fix goes in the push being worked on or first in the next, ahead of any untouched issue ([a-finding-goes-in-the-first-push-that-can-take-it](a-finding-goes-in-the-first-push-that-can-take-it.md)). CI tasks (changes to `.github/workflows/` and the CI configuration the user asks for) come earliest of all, ahead of written fixes; only the push in flight, and the one listed failure the next push has to fix after a red run, go before them. Any other task the user adds directly is placed where the user says; when they say nothing, ask.
+**How to apply:** After a verdict that lists no failure, take first the tasks whose subject begins "Push" or whose work is staged, then the tasks with traces, plans or partial code, and only then an untouched issue. A finding counts as started work from the moment it is made: it is filed as an issue, and its fix goes in the push being worked on or first in the next, ahead of any untouched issue ([a-finding-goes-in-the-first-push-that-can-take-it](a-finding-goes-in-the-first-push-that-can-take-it.md)). CI tasks (changes to `.github/workflows/` and the CI configuration the user asks for) come earliest of all, ahead of written fixes; only the push in flight and the failures the last verdict lists go before them. Any other task the user adds directly is placed where the user says; when they say nothing, ask.

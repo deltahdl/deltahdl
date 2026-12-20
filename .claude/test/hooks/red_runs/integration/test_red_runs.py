@@ -107,6 +107,26 @@ def test_a_push_that_names_no_failure_is_told_every_one(red: Path, message: str)
     ]
 
 
+def test_a_failed_run_is_the_sole_job_until_none_is_listed(work: Path, red: Path) -> None:
+    told = red_runs.sole_job(red)
+    (work / ".git/judge_run.json").write_text('{"stops": []}')
+    assert (told, red_runs.sole_job(work)) == (
+        f"{rules.RED_RULES} The failures: Suite.First, Suite.Second.", None
+    )
+
+
+def test_a_long_list_of_failures_is_cut_and_says_where_it_is_whole(work: Path) -> None:
+    path = work / ".git/judge_run.json"
+    stops = [
+        {"name": f"Suite.Case{number}", "said": "it failed", "charged": SHA}
+        for number in [*range(red_runs.SHOWN_NAMES + 2), 0]
+    ]
+    path.write_text(json.dumps({"stops": stops}))
+    assert (red_runs.sole_job(work) or "").endswith(
+        f"Suite.Case11 and 2 more, every one under stops in {red_runs.record_path(work)}."
+    )
+
+
 @pytest.mark.parametrize("name", ["Suite.First", "Suite.Second"])
 def test_one_failure_named_by_the_commit_being_made_lets_its_push_through(
     red: Path, name: str

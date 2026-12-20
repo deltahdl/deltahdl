@@ -489,6 +489,7 @@ def commit_findings(
         if any(path.startswith(citations.CHANGE_SCOPE) for path, _, _, _ in entries):
             problems += citations.text_problems(data, "The commit message", message)
             problems += citations.behaviour_problems("The commit message", message)
+            problems += red_runs.unnamed(root, message, "commit")
     found, notes = tree_findings(root, entries)
     problems += found + citations.diff_problems(data, entries)
     problems += scope_commit_problems(data, message, entries, visible, root)

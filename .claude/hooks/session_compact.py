@@ -1,8 +1,21 @@
+from pathlib import Path
+
 import autopilot
+import red_runs
 import rules
 
 PUSH_STATE = "push_state.md"
 PUSH_STATE_LIMIT = 6000
+
+
+def failed_run(root: Path) -> str | None:
+    try:
+        return red_runs.sole_job(root)
+    except red_runs.Unreadable as error:
+        return (
+            f"{red_runs.record_path(root)}, where judge_run.py keeps what its last verdict listed,"
+            f" cannot be read ({error}), so whether CI passes is unknown: tell the user."
+        )
 
 
 def main() -> None:
@@ -15,7 +28,8 @@ def main() -> None:
             print(reminder)
         return
     rules.clear_stamps(data)
-    parts = []
+    failed = failed_run(rules.project_dir(data))
+    parts = [failed] if failed is not None else []
     if state is not None:
         parts.append(
             f"Autopilot is on ({state['form']}). {state['loop']} Its state and the work left:"

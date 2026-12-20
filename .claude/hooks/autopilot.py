@@ -8,6 +8,7 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 import ci_wait
+import red_runs
 import rules
 
 State = rules.Event
@@ -40,11 +41,12 @@ GROUPING = (
 PUSHING = (
     "Push often: each issue's work, a finding's included, goes in commits of its own naming it"
     " with Refs #N, and as soon as the last push's run is judged by .claude/scripts/judge_run.py,"
-    " every commit made since is pushed. A push need not finish an issue. When the verdict is red,"
-    " the next push fixes at least one failure it lists, naming each one it fixes as the verdict"
-    " writes it, and the others do not hold it. Close each finished issue once a clean run shows"
-    " it. While CI runs do nothing at all: start the judge as the turn's last call, end the turn"
-    " there, and take the work up again when its notification arrives."
+    " every commit made since is pushed. A push need not finish an issue. When the verdict lists"
+    " failures, the list waits: fixing the code so that CI passes is the sole job until a verdict"
+    " lists none, each commit naming the failure it fixes as the verdict writes it. Close each"
+    " finished issue once a clean run shows it. While CI runs do nothing at all: start the judge as"
+    " the turn's last call, end the turn there, and take the work up again when its notification"
+    " arrives."
 )
 FINDINGS = (
     "First fix and push every finding push_state.md still lists, filing an issue for any that has"
@@ -363,6 +365,25 @@ def end_check_with_retries(state: State) -> tuple[list[str], Held]:
         time.sleep(delays.pop(0))
 
 
+def ci_fails(root: Path) -> bool:
+    try:
+        job = red_runs.sole_job(root)
+    except red_runs.Unreadable as error:
+        print(
+            json.dumps({
+                "systemMessage": (
+                    f"Autopilot cannot read what the last verdict of judge_run.py listed ({error}),"
+                    " so it cannot tell whether CI passes. The turn ends here rather than looping;"
+                    f" {red_runs.record_path(root)} has to be mended by hand."
+                )
+            })
+        )
+        return True
+    if job is not None:
+        block(f"Autopilot's list waits. {job} Continue with the next step now.")
+    return job is not None
+
+
 def hook_stop() -> None:
     data = json.load(sys.stdin)
     scratch = data.get("scratchpad_dir")
@@ -385,7 +406,9 @@ def hook_stop() -> None:
             })
         )
         return
-    if any(task["status"].lower() not in TERMINAL for task in tasks):
+    if any(task["status"].lower() not in TERMINAL for task in tasks) or ci_fails(
+        rules.project_dir(data)
+    ):
         return
     try:
         left, held = end_check_with_retries(state)

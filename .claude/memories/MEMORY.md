@@ -14,9 +14,10 @@ session and the files are recalled by relevance.
 ## Commits and pushes
 
 - [Pushing to main](pushing-to-main.md) — commit straight to `main` and push a finished change without asking; never push any other branch, not even a backup.
-- [Work is pushed after each verdict](work-is-pushed-after-each-verdict.md) — once the last push's run is judged, every commit since goes to main; a push need not close an issue or carry a group, but it waits for the verdict, and after a red one it fixes and names at least one failure listed as stopping a push; one is enough, and the rest stay listed without holding it.
+- [Work is pushed after each verdict](work-is-pushed-after-each-verdict.md) — once the last push's run is judged, every commit since goes to main; a push need not close an issue or carry a group, but it waits for the verdict, and after one that lists failures it holds their fixes, at least one named; the rest stay listed and are fixed next.
 - [Closing an issue once its run is clean](closing-an-issue-once-its-run-is-clean.md) — close and tick by hand as soon as CI shows its own problem solved and its tests run undisabled; a red run keeps it open, a dead-code job's failure included, except failures of the three tier coverage gates (and tests skipped behind only them), and another problem's work never does.
-- [Started work goes out before new work](started-work-goes-out-before-new-work.md) — after a verdict, CI tasks come first, then every fix already written, then every task already begun, findings included, oldest first, before an untouched issue.
+- [Started work goes out before new work](started-work-goes-out-before-new-work.md) — after a verdict that lists no failure, CI tasks come first, then every fix already written, then every task already begun, findings included, oldest first, before an untouched issue.
+- [A failed run is the only work](a-failed-run-is-the-only-work.md) — while the last verdict lists failures, fixing the code so that CI passes is the sole job; every other issue, draft and finding waits, and only the integration and e2e coverage gates' errors, older unit gaps and what a 'needs decision' issue names are exempt.
 - [Nothing is done while CI runs](nothing-is-done-while-ci-runs.md) — starting judge_run.py is the turn's last call; until its verdict no tool is called, read-only work and upkeep included, save for what the user asks in a message sent during the run.
 
 ## The LRM
