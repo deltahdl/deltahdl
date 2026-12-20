@@ -162,4 +162,37 @@ TEST(PrimarySim, ACastThroughUnitScopeTakesTheUnitsType) {
   EXPECT_EQ(var->value.ToUint64(), 0xBu);
 }
 
+TEST(PrimarySim, AMemberPastASelectOfAUnitNameIsReadAndWritten) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("typedef struct {int p; int q;} s_t;\n"
+                       "s_t sa [2];\n"
+                       "module t;\n"
+                       "  initial begin\n"
+                       "    sa[0].p = 3; sa[1].p = 4; sa[1].q = 5;\n"
+                       "    $unit::sa[1].p = 8;\n"
+                       "    $display(\"%0d %0d %0d %0d\", $unit::sa[0].p,\n"
+                       "        $unit::sa[1].p, $unit::sa[1].q, sa[1].p);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "3 8 5 8\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(PrimarySim, ANamePastAnInstanceSelectUnderRootIsReadAndWritten) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module leaf; int x = 3; endmodule\n"
+                       "module top;\n"
+                       "  leaf u [1:0] ();\n"
+                       "  initial begin\n"
+                       "    #1 $root.top.u[1].x = 8;\n"
+                       "    #1 $display(\"%0d %0d %0d\", $root.top.u[1].x,\n"
+                       "        $root.top.u[0].x, u[1].x);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "8 3 8\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

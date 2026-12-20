@@ -44,7 +44,9 @@ Expr* Parser::ParseSysRootTail(Expr* expr) {
   while (Check(TokenKind::kDot) || Check(TokenKind::kColonColon)) {
     expr = MakeMemberAccess(expr);
   }
-  if (AtSelectBracket()) expr = ParseSelectExpr(expr);
+  if (!AtSelectBracket()) return expr;
+  expr = ParseSelectExpr(expr);
+  while (Check(TokenKind::kDot)) expr = MakeMemberAccess(expr);
   return expr;
 }
 

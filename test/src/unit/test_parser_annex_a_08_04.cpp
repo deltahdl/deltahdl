@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <initializer_list>
+#include <string>
 #include <string_view>
 
 #include "fixture_parser.h"
@@ -508,6 +509,51 @@ TEST(PrimaryParsing, ACastThroughUnitScopeIsACast) {
   EXPECT_EQ(rhs->rhs->rhs->text, "T");
   ASSERT_NE(rhs->lhs, nullptr);
   EXPECT_EQ(rhs->lhs->text, "x");
+}
+
+std::string Rendered(const Expr& e) {
+  switch (e.kind) {
+    case ExprKind::kIntegerLiteral:
+      return std::to_string(e.int_val);
+    case ExprKind::kSelect:
+      return Rendered(*e.base).append("[").append(Rendered(*e.index)) + "]";
+    case ExprKind::kMemberAccess:
+      return Rendered(*e.lhs).append(".").append(Rendered(*e.rhs));
+    case ExprKind::kCall:
+      return Rendered(*e.lhs).append("()");
+    default: {
+      std::string name(e.scope_prefix);
+      if (e.scope_prefix == "$unit") name += "::";
+      if (e.scope_prefix == "$root") name += ".";
+      name += e.text;
+      return name;
+    }
+  }
+}
+
+TEST(PrimaryParsing, ASelectOfAPrefixedNameGoesOnToMembersAndMethods) {
+  for (std::string_view name : {
+           "$unit::sa[1].p",
+           "$unit::sa[1].q[2]",
+           "$unit::sa[1].q[2].r",
+           "$unit::sa[1][2].p",
+           "$unit::several[1].sample()",
+           "$unit::s.a[1].p",
+           "$root.top.u[1].x",
+           "$root.top.u[1].v.x",
+           "$root.top.u[1].v[2].x",
+           "$root.top.u[1].f()",
+           "top.u[1].v.x",
+       }) {
+    SCOPED_TRACE(name);
+    auto r = Parse(std::string("module m; initial x = ")
+                       .append(name)
+                       .append("; endmodule\n"));
+    EXPECT_FALSE(r.has_errors);
+    const Expr* rhs = FirstInitialRHS(r);
+    ASSERT_NE(rhs, nullptr);
+    EXPECT_EQ(Rendered(*rhs), name);
+  }
 }
 
 TEST(PrimaryParsing, ErrorBracketAfterAPartSelect) {
