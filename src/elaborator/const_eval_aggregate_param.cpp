@@ -842,7 +842,7 @@ std::optional<double> ConstEvalAggregatePartReal(const Expr* expr,
 
 bool IsRealAggregatePart(const Expr* expr) {
   LocateDepth depth;
-  const ScopeMap kScope = RegisteredModuleScope();
+  const ScopeMap kScope = RegisteredConstants();
   std::optional<LocatedPart> part = LocateRead(expr, kScope);
   if (!part) return LeafIs(NonexistentLeaf(expr, kScope), LeafKind::kReal);
   return KindOfLeaf(part->reader) == LeafKind::kReal;

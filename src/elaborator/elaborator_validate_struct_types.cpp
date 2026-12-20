@@ -16,11 +16,11 @@
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_class_lookup.h"
 #include "elaborator/elaborator_helpers.h"
+#include "elaborator/nearest_declaration.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/net_or_variable_type.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_enum_member.h"
-#include "elaborator/rtlir_scopes.h"
 #include "elaborator/scope_value_type.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/type_param_scope_prefix.h"
@@ -113,6 +113,40 @@ static void AdoptEnumerationType(DataType& dt, const RtlirEnumMember& constant,
     return;
   }
   AdoptWholeType(dt, *constant.enumeration);
+}
+
+static bool AdoptConstantType(DataType& dt, const NearestDeclaration& named,
+                              Arena& arena) {
+  if (named.loop_index != nullptr) {
+    AdoptReferencedType(dt, TypeNameToDataType("integer"));
+    return true;
+  }
+  const RtlirParamDecl* param = named.param;
+  if (param == nullptr || param->is_type_param) return false;
+  if (param->decl_type != nullptr && !param->decl_type_implicit) {
+    AdoptReferencedType(dt, *param->decl_type);
+    return true;
+  }
+  ParamStorageShape shape = ParamStorageShapeOf(*param);
+  AdoptLogicVector(dt, {shape.width, shape.is_signed}, arena);
+  return true;
+}
+
+static bool AdoptEnumConstantType(DataType& dt, std::string_view name,
+                                  const NearestDeclaration& named,
+                                  const TypeRefScope& scope) {
+  if (named.net != nullptr) return false;
+  if (const RtlirVariable* variable = named.variable) {
+    if (!variable->is_enum_constant) return false;
+    std::string_view key = variable->constant_of_enum;
+    AdoptEnumerationType(dt, scope.mod->enum_types.at(key).front(), key, scope);
+    return true;
+  }
+  std::string_view key;
+  const RtlirEnumMember* imported = EnumConstantNamed(scope.mod, name, key);
+  if (imported == nullptr) return false;
+  AdoptEnumerationType(dt, *imported, key, scope);
+  return true;
 }
 
 static bool DeclaresAType(const ModuleItem& item) {
@@ -209,15 +243,6 @@ static bool ResolveScopedTypeRef(DataType& dt, const Expr* ref,
 
 static void ResolveNamedTypeRef(DataType& dt, std::string_view name,
                                 const TypeRefScope& scope) {
-  if (const RtlirParamDecl* pd = ValueParamNamed(scope.mod, name)) {
-    if (pd->decl_type != nullptr && !pd->decl_type_implicit) {
-      AdoptReferencedType(dt, *pd->decl_type);
-      return;
-    }
-    ParamStorageShape shape = ParamStorageShapeOf(*pd);
-    AdoptLogicVector(dt, {shape.width, shape.is_signed}, scope.arena);
-    return;
-  }
   DataType spelled = TypeNameToDataType(name);
   if (spelled.kind != DataTypeKind::kNamed || scope.typedefs.count(name) != 0) {
     AdoptReferencedType(dt, spelled);
@@ -233,23 +258,21 @@ static void ResolveNamedTypeRef(DataType& dt, std::string_view name,
 }
 
 static bool AdoptRecordedValueType(
-    DataType& dt, std::string_view name, const RtlirModule& mod,
+    DataType& dt, std::string_view name, const NearestDeclaration& named,
     std::unordered_map<std::string_view, DataTypeKind>& var_types,
     Arena& arena) {
-  for (const auto& v : mod.variables) {
-    if (v.name != name) continue;
+  if (const RtlirVariable* variable = named.variable) {
     dt.kind = var_types[name];
-    dt.is_signed = v.is_signed;
+    dt.is_signed = variable->is_signed;
     if (dt.kind == DataTypeKind::kLogic || dt.kind == DataTypeKind::kBit ||
         dt.kind == DataTypeKind::kReg) {
-      SetTypeRefPackedDims(dt, v.width, arena);
+      SetTypeRefPackedDims(dt, variable->width, arena);
     }
     dt.type_ref_expr = nullptr;
     return true;
   }
-  for (const auto& n : mod.nets) {
-    if (n.name != name) continue;
-    AdoptLogicVector(dt, {n.width, n.is_signed}, arena);
+  if (const RtlirNet* net = named.net) {
+    AdoptLogicVector(dt, {net->width, net->is_signed}, arena);
     return true;
   }
   auto it = var_types.find(name);
@@ -296,19 +319,16 @@ void Elaborator::ResolveTypeRef(DataType& dt, SourceLoc loc,
     return;
   }
   if (AdoptExpressionTypeRef(dt, ref, mod)) return;
-  std::string_view enumeration;
-  if (const RtlirEnumMember* constant =
-          EnumConstantNamed(mod, ref->text, enumeration)) {
-    AdoptEnumerationType(dt, *constant, enumeration, kScope);
-    return;
-  }
-  if (std::optional<DataType> declared = NetOrVariableType(
-          *mod,
-          DeclaredScopedName(ref->text, gen_prefix_scopes_, declared_names_))) {
+  const NearestDeclaration kNamed =
+      NearestDeclarationOf(ref->text, *mod, gen_prefix_scopes_);
+  if (AdoptConstantType(dt, kNamed, arena_)) return;
+  if (AdoptEnumConstantType(dt, ref->text, kNamed, kScope)) return;
+  if (std::optional<DataType> declared =
+          NetOrVariableType(*mod, StoredName(kNamed, ref->text))) {
     AdoptReferencedType(dt, *declared);
     return;
   }
-  if (AdoptRecordedValueType(dt, ref->text, *mod, var_types_, arena_)) {
+  if (AdoptRecordedValueType(dt, ref->text, kNamed, var_types_, arena_)) {
     return;
   }
   ResolveNamedTypeRef(dt, ref->text, kScope);

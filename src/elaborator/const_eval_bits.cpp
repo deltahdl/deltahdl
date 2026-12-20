@@ -14,6 +14,7 @@
 #include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_items_params.h"
+#include "elaborator/nearest_declaration.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/type_eval.h"
 #include "lexer/token.h"
@@ -151,7 +152,8 @@ static std::optional<int64_t> ParamDeclBits(const RtlirParamDecl& pd) {
     if (lit == nullptr) return std::nullopt;
     return static_cast<int64_t>(ConstLiteralWidth(lit));
   }
-  auto value = ConstEvalFull(pd.default_value, RegisteredModuleScope());
+  const DeclaringBlockFrame kFrame(pd.gen_block_prefix);
+  auto value = ConstEvalFull(pd.default_value, RegisteredConstants());
   if (!value) return std::nullopt;
   return static_cast<int64_t>(value->width);
 }
@@ -164,27 +166,20 @@ static std::optional<int64_t> ArrayBits(uint32_t elem_bits, uint32_t num_dims,
   return bits;
 }
 
-static std::optional<int64_t> RegisteredVariableBits(std::string_view name) {
-  const RtlirModule* mod = RegisteredModule();
-  if (mod == nullptr) return std::nullopt;
-  for (const auto& var : mod->variables) {
-    if (var.name != name) continue;
-    if (var.is_real || var.is_string || var.is_event || var.is_chandle ||
-        !var.class_type_name.empty())
-      return std::nullopt;
-    return ArrayBits(var.width, var.num_unpacked_dims, var.unpacked_dim_sizes);
-  }
-  return std::nullopt;
+static std::optional<int64_t> VariableBits(const RtlirVariable& var) {
+  if (var.is_real || var.is_string || var.is_event || var.is_chandle ||
+      !var.class_type_name.empty())
+    return std::nullopt;
+  return ArrayBits(var.width, var.num_unpacked_dims, var.unpacked_dim_sizes);
 }
 
-static std::optional<int64_t> RegisteredNetBits(std::string_view name) {
-  const RtlirModule* mod = RegisteredModule();
-  if (mod == nullptr) return std::nullopt;
-  for (const auto& net : mod->nets) {
-    if (net.name != name) continue;
-    return ArrayBits(net.width, net.num_unpacked_dims, net.unpacked_dim_sizes);
-  }
-  return std::nullopt;
+static std::optional<int64_t> DeclaredBits(const NearestDeclaration& named) {
+  if (named.loop_index != nullptr) return 32;
+  if (named.param != nullptr) return ParamDeclBits(*named.param);
+  if (named.variable != nullptr) return VariableBits(*named.variable);
+  if (named.net == nullptr) return std::nullopt;
+  return ArrayBits(named.net->width, named.net->num_unpacked_dims,
+                   named.net->unpacked_dim_sizes);
 }
 
 static std::optional<int64_t> RegisteredTypedefBits(std::string_view name,
@@ -205,10 +200,7 @@ static std::optional<int64_t> IdentifierBits(const Expr* a,
   if (auto w = IntegralKeywordWidth(a->text)) return w;
   if (auto w = RealKeywordWidth(a->text)) return w;
   if (auto w = RegisteredTypedefBits(a->text, scope)) return w;
-  if (const RtlirParamDecl* pd = RegisteredParamNamed(a->text))
-    return ParamDeclBits(*pd);
-  if (auto w = RegisteredVariableBits(a->text)) return w;
-  return RegisteredNetBits(a->text);
+  return DeclaredBits(RegisteredDeclarationNamed(a->text));
 }
 
 static std::optional<int64_t> SelfDeterminedBits(const Expr* a,
@@ -363,7 +355,8 @@ static std::optional<ConstVal> RefoldParamValue(const RtlirParamDecl& pd) {
   struct DepthGuard {
     ~DepthGuard() { --g_param_refold_depth; }
   } depth_guard;
-  return ConstEvalFull(value_expr, RegisteredModuleScope(),
+  const DeclaringBlockFrame kFrame(pd.gen_block_prefix);
+  return ConstEvalFull(value_expr, RegisteredConstants(),
                        DeclaredFoldContext(pd));
 }
 

@@ -16,6 +16,7 @@
 namespace delta {
 
 struct DataType;
+struct NearestDeclaration;
 struct RtlirParamDecl;
 struct RtlirUnpackedDim;
 struct ModuleItem;
@@ -58,6 +59,7 @@ class LocalNameFrame {
  public:
   LocalNameFrame();
   explicit LocalNameFrame(std::string_view genvar);
+  explicit LocalNameFrame(std::unordered_set<std::string_view> names);
   ~LocalNameFrame();
   LocalNameFrame(const LocalNameFrame&) = delete;
   LocalNameFrame& operator=(const LocalNameFrame&) = delete;
@@ -200,7 +202,18 @@ ConstVal CastConstVal(const ConstVal& v, uint32_t width, bool is_signed);
 
 const RtlirParamDecl* RegisteredParamNamed(std::string_view name);
 
-ScopeMap RegisteredModuleScope();
+NearestDeclaration RegisteredDeclarationNamed(std::string_view name);
+
+ScopeMap RegisteredConstants();
+
+class DeclaringBlockFrame {
+ public:
+  explicit DeclaringBlockFrame(std::string_view gen_block_prefix);
+
+ private:
+  RegisteredGenScopeGuard blocks_;
+  LocalNameFrame names_;
+};
 
 const DataType* RegisteredTypedef(std::string_view name);
 const std::unordered_map<std::string_view, DataType>&

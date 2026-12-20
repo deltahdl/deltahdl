@@ -65,4 +65,30 @@ TEST(GenerateBlockParameterSynthesis, EachBlockReadsItsOwnLocalparam) {
       16, [](uint64_t a) -> uint64_t { return a & 0x9u; });
 }
 
+TEST(GenvarOperandSynthesis, ANestedBlocksConstantHidesTheGenvar) {
+  ExpectInputSweep(
+      "module m (input [3:0] a, output logic [3:0] y);\n"
+      "  for (genvar i = 0; i < 1; i++) begin : g\n"
+      "    if (1) begin : h\n"
+      "      localparam logic [3:0] i = 4'b1010;\n"
+      "      assign y = a & i;\n"
+      "    end\n"
+      "  end\n"
+      "endmodule\n",
+      16, [](uint64_t a) -> uint64_t { return a & 0xAu; });
+}
+
+TEST(GenvarOperandSynthesis, AGenvarHidesAnOuterBlocksConstant) {
+  ExpectInputSweep(
+      "module m (input [3:0] a, output logic [3:0] y);\n"
+      "  if (1) begin : g\n"
+      "    localparam logic [3:0] k = 4'b1010;\n"
+      "    for (genvar k = 0; k < 4; k++) begin : h\n"
+      "      assign y[k] = a[k] & k[0];\n"
+      "    end\n"
+      "  end\n"
+      "endmodule\n",
+      16, [](uint64_t a) -> uint64_t { return a & 0xAu; });
+}
+
 }  // namespace

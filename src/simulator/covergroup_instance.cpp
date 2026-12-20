@@ -689,7 +689,8 @@ const GenBlockSubroutineScope* CovergroupTable::ScopeOf(
 }
 
 void CovergroupTable::RecordNesting(const RtlirGenBlockCovergroup& nested) {
-  nesting_[nested.decl] = nested;
+  nesting_[nested.decl][std::string(nested.gen_block_prefix)] =
+      nested.gen_block_consts;
 }
 
 void CovergroupTable::RecordPackage(const CovergroupDecl* decl,
@@ -707,15 +708,19 @@ std::string_view CovergroupTable::PackageOf(
 GenBlockSubroutineScope CovergroupTable::DeclaringScope(
     const CovergroupDecl* decl, GenBlockSubroutineScope scope) const {
   auto it = nesting_.find(decl);
-  const RtlirGenBlockCovergroup kNested =
-      it == nesting_.end() ? RtlirGenBlockCovergroup{} : it->second;
-  while (scope.gen_prefixes.size() > kNested.blocks) {
+  while (!scope.gen_prefixes.empty()) {
+    if (it != nesting_.end()) {
+      auto block = it->second.find(scope.gen_prefixes.back());
+      if (block != it->second.end()) {
+        scope.consts = block->second;
+        return scope;
+      }
+    }
     scope.gen_prefixes.pop_back();
     size_t last = scope.gen_block_name.rfind('.');
     scope.gen_block_name.resize(last == std::string::npos ? 0 : last);
   }
-  if (scope.consts.size() > kNested.loop_consts)
-    scope.consts.resize(kNested.loop_consts);
+  scope.consts.clear();
   return scope;
 }
 

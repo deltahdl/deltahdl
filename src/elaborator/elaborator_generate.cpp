@@ -166,7 +166,9 @@ void Elaborator::ElaborateGenerateBlockItem(ModuleItem* item,
   }
   if (item->kind == ModuleItemKind::kCovergroupDecl) {
     mod->gen_block_covergroups.push_back(
-        {item->covergroup, gen_prefix_scopes_.size(), gen_loop_consts_.size()});
+        {.decl = item->covergroup,
+         .gen_block_prefix = InnermostScope(gen_prefix_scopes_),
+         .gen_block_consts = gen_loop_consts_});
   }
   StampGenBlockInstance(mod->processes, first_proc, gen_loop_consts_,
                         gen_prefix_scopes_);

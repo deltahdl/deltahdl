@@ -46,7 +46,8 @@ static bool IsRealIdentifier(const Expr* e) {
     if (ConstFuncRealLocal(e->text)) return true;
     if (DeclaresLocalName(e->text)) return false;
     if (const RtlirParamDecl* pd = RegisteredParamNamed(e->text))
-      return pd->is_real_value;
+      return pd->is_real_value &&
+             RegisteredDeclarationNamed(e->text).param == pd;
   }
   return IsRealAggregatePart(e);
 }

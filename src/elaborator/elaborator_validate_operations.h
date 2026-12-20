@@ -168,7 +168,6 @@ class ElaboratorOperationRules : public ElaboratorData {
   ScopeMap BuildParamScope(const RtlirModule* mod) const;
   ScopeMap UnitParamScope() const;
   ScopeMap InstantiatingScope() const;
-  void BindLoopConstants(ScopeMap& scope) const;
 
   void InExprTypeScope(
       const RtlirModule& mod,

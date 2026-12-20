@@ -571,4 +571,69 @@ TEST(LoopGenerateArraySim, ABlocksVariableSizeArraysAreNamedFromOutside) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(LoopIndexSim, ANestedBlocksOwnDeclarationHidesIt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  for (genvar i = 1; i < 2; i++) begin : l\n"
+                       "    if (1) begin : b\n"
+                       "      localparam int i = 7;\n"
+                       "      logic [i:0] v;\n"
+                       "      wire [3:0] w = i;\n"
+                       "      function automatic int f();\n"
+                       "        return i;\n"
+                       "      endfunction\n"
+                       "      initial #1 $write(\"%0d %0d %0d %0d \",\n"
+                       "                        i, $bits(v), w, f());\n"
+                       "      if (1) begin : c\n"
+                       "        initial #2 $write(\"%0d \", i);\n"
+                       "      end\n"
+                       "    end\n"
+                       "    if (1) begin : d\n"
+                       "      int i = 5;\n"
+                       "      initial #3 $write(\"%0d \", i);\n"
+                       "    end\n"
+                       "    initial #4 $display(\"%0d\", i);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "7 8 7 7 7 5 1\n");
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+}
+
+constexpr const char* kCoversTheIndex =
+    "covergroup cg;\n"
+    "  coverpoint v { bins a = {i}; bins b = {3}; }\n"
+    "endgroup\n";
+
+std::string CoverageOfOneThenTwo(const std::string& in_loop,
+                                 const std::string& in_nested) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "module top;\n"
+      "  bit [1:0] v;\n"
+      "  for (genvar i = 1; i < 2; i++) begin : l\n" +
+          in_loop +
+          "    if (1) begin : g\n"
+          "      localparam int i = 2;\n" +
+          in_nested +
+          "      cg c = new;\n"
+          "      initial begin\n"
+          "        #1 v = 1; c.sample();\n"
+          "        $write(\"%0.2f \", c.get_inst_coverage());\n"
+          "        v = 2; c.sample();\n"
+          "        $display(\"%0.2f\", c.get_inst_coverage());\n"
+          "      end\n"
+          "    end\n"
+          "  end\n"
+          "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  return out;
+}
+
+TEST(LoopIndexSim, ACovergroupReadsTheNameWhereItIsDeclared) {
+  EXPECT_EQ(CoverageOfOneThenTwo("", kCoversTheIndex), "0.00 50.00\n");
+  EXPECT_EQ(CoverageOfOneThenTwo(kCoversTheIndex, ""), "50.00 50.00\n");
+}
+
 }  // namespace

@@ -11,7 +11,9 @@
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_validate_operations.h"
+#include "elaborator/nearest_declaration.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/rtlir_enum_member.h"
 #include "elaborator/rtlir_scopes.h"
 #include "elaborator/specparam_values.h"
 #include "elaborator/type_eval.h"
@@ -24,9 +26,7 @@ namespace delta {
 
 ScopeMap ElaboratorOperationRules::BuildParamScope(
     const RtlirModule* mod) const {
-  ScopeMap scope = BuildParamScope(mod, gen_prefix_scopes_);
-  BindLoopConstants(scope);
-  return scope;
+  return BuildParamScope(mod, gen_prefix_scopes_);
 }
 
 ScopeMap ElaboratorOperationRules::BuildParamScope(
@@ -45,7 +45,6 @@ ScopeMap Elaborator::BuildConstantScope(RtlirModule* mod) const {
     BindDeclaredConstant(scope, specparam.name, specparam.resolved_value);
   }
   BindModuleConstants(*mod, gen_prefix_scopes_, scope);
-  BindLoopConstants(scope);
   return scope;
 }
 
@@ -59,39 +58,45 @@ ScopeMap ElaboratorOperationRules::InstantiatingScope() const {
                                   : BuildParamScope(instantiating);
 }
 
-void BindModuleConstants(const RtlirModule& mod, const GenBlockPrefixes& scopes,
-                         ScopeMap& scope) {
-  for (const auto& entry : mod.enum_types) {
-    for (const auto& member : entry.second) {
-      if (member.is_hidden ||
-          !ParamVisibleFromScopes(member.gen_block_prefix, scopes))
-        continue;
-      BindDeclaredConstant(scope, member.name, member.value);
-    }
+static void BindConstantsDeclaredIn(const RtlirModule& mod,
+                                    std::string_view block, ScopeMap& scope) {
+  for (const RtlirLoopIndex& index : mod.loop_indices) {
+    if (index.gen_block_prefix == block)
+      BindDeclaredConstant(scope, index.name, index.value);
   }
-  for (const auto& [kName, kValue] : mod.constant_formals)
-    BindDeclaredConstant(scope, kName, kValue);
-  for (const auto& p : mod.params) {
-    if (!p.is_resolved) continue;
-    if (!ParamVisibleFromScopes(p.gen_block_prefix, scopes)) continue;
-    BindDeclaredConstant(scope, p.name, p.resolved_value);
+  for (const RtlirEnumMember& constant : mod.enum_constants) {
+    if (constant.gen_block_prefix == block)
+      BindDeclaredConstant(scope, constant.name, constant.value);
+  }
+  for (const RtlirParamDecl& param : mod.params) {
+    if (param.is_resolved && param.gen_block_prefix == block)
+      BindDeclaredConstant(scope, param.name, param.resolved_value);
   }
 }
 
-void ElaboratorOperationRules::BindLoopConstants(ScopeMap& scope) const {
-  for (const auto& [kName, kValue] : gen_loop_consts_)
+static void BindImportedEnumConstants(const RtlirModule& mod, ScopeMap& scope) {
+  for (const auto& entry : mod.enum_types) {
+    for (const RtlirEnumMember& constant : entry.second) {
+      if (!constant.is_hidden && constant.gen_block_prefix.empty())
+        BindDeclaredConstant(scope, constant.name, constant.value);
+    }
+  }
+}
+
+void BindModuleConstants(const RtlirModule& mod, const GenBlockPrefixes& scopes,
+                         ScopeMap& scope) {
+  BindImportedEnumConstants(mod, scope);
+  for (const auto& [kName, kValue] : mod.constant_formals)
     BindDeclaredConstant(scope, kName, kValue);
+  BindConstantsDeclaredIn(mod, {}, scope);
+  for (std::string_view block : scopes)
+    BindConstantsDeclaredIn(mod, block, scope);
 }
 
 bool Elaborator::RefersToUnboundedParam(const RtlirModule* mod,
                                         std::string_view name) const {
-  for (const auto& p : mod->params) {
-    if (!p.is_unbounded || p.name != name) continue;
-    if (ParamVisibleFromScopes(p.gen_block_prefix, gen_prefix_scopes_)) {
-      return true;
-    }
-  }
-  return false;
+  const RtlirParamDecl* param = NearestParam(name, *mod, gen_prefix_scopes_);
+  return param != nullptr && param->is_unbounded;
 }
 
 Expr* Elaborator::DollarPassedBy(const Expr* value, const RtlirModule* mod) {

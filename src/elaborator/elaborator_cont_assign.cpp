@@ -18,6 +18,7 @@
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/nearest_declaration.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_attribute.h"
 #include "elaborator/rtlir_scopes.h"
@@ -246,11 +247,8 @@ static bool CollectContTargetLeaves(const Expr* e,
 
 static bool NamesParameter(std::string_view name, const RtlirModule* mod,
                            const std::vector<std::string_view>& scopes) {
-  for (const auto& p : mod->params) {
-    if (p.name == name && ParamVisibleFromScopes(p.gen_block_prefix, scopes))
-      return true;
-  }
-  return false;
+  return NearestParam(name, *mod, scopes) != nullptr &&
+         NearestDeclarationOf(name, *mod, scopes).param != nullptr;
 }
 
 void ValidatePrimitiveDrivenTerminals(

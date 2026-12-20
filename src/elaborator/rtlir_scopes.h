@@ -1,7 +1,9 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -34,6 +36,14 @@ inline bool ParamVisibleFromScopes(std::string_view decl_prefix,
   return false;
 }
 
+inline std::optional<std::size_t> ScopeDepth(std::string_view decl_prefix,
+                                             const GenBlockPrefixes& scopes) {
+  if (decl_prefix.empty()) return 0;
+  const auto kScope = std::ranges::find(scopes, decl_prefix);
+  if (kScope == scopes.end()) return std::nullopt;
+  return static_cast<std::size_t>(kScope - scopes.begin()) + 1;
+}
+
 inline std::string_view DeclaredScopedName(
     std::string_view name, const GenBlockPrefixes& scopes,
     const std::unordered_set<std::string_view>& declared) {
@@ -49,6 +59,12 @@ struct ScopedDeclarations {
   const std::unordered_set<std::string_view>& declared;
 };
 
+struct RtlirLoopIndex {
+  std::string_view gen_block_prefix;
+  std::string_view name;
+  int64_t value = 0;
+};
+
 struct HierStep {
   std::string_view name;
   bool has_index = false;
@@ -61,8 +77,8 @@ using HierPath = std::vector<HierStep>;
 
 struct RtlirGenBlockCovergroup {
   const CovergroupDecl* decl = nullptr;
-  size_t blocks = 0;
-  size_t loop_consts = 0;
+  std::string_view gen_block_prefix;
+  GenBlockConsts gen_block_consts;
 };
 
 struct RtlirGenBlockSubroutine {

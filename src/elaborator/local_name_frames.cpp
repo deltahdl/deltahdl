@@ -1,6 +1,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 
 #include "elaborator/const_eval_internal.h"
@@ -19,6 +20,12 @@ LocalNameFrame::LocalNameFrame() : prev_(g_locals) { g_locals = &locals_; }
 LocalNameFrame::LocalNameFrame(std::string_view genvar) : prev_(g_locals) {
   locals_.declared = prev_->declared;
   locals_.declared.insert(genvar);
+  g_locals = &locals_;
+}
+
+LocalNameFrame::LocalNameFrame(std::unordered_set<std::string_view> names)
+    : prev_(g_locals) {
+  locals_.declared = std::move(names);
   g_locals = &locals_;
 }
 

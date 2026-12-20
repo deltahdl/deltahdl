@@ -9,6 +9,7 @@
 
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
+#include "elaborator/nearest_declaration.h"
 #include "elaborator/rtlir.h"
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
@@ -112,31 +113,35 @@ std::optional<std::vector<RtlirUnpackedDim>> ParamPackedDims(
 }
 
 std::optional<QueryDims> ParamDims(const RtlirParamDecl& param) {
-  ScopeMap scope = RegisteredModuleScope();
+  const DeclaringBlockFrame kFrame(param.gen_block_prefix);
+  const ScopeMap kScope = RegisteredConstants();
   QueryDims out;
   if (param.unpacked_dims != nullptr) {
     for (const Expr* dim : *param.unpacked_dims) {
-      auto folded = FoldUnpackedDimBounds(dim, scope);
+      auto folded = FoldUnpackedDimBounds(dim, kScope);
       if (!folded) return std::nullopt;
       out.dims.push_back(*folded);
     }
   }
   out.unpacked = out.dims.size();
-  auto packed = ParamPackedDims(param, scope);
+  auto packed = ParamPackedDims(param, kScope);
   out.has_packed = packed.has_value();
   if (packed) out.dims.insert(out.dims.end(), packed->begin(), packed->end());
   return out;
 }
 
-std::optional<QueryDims> VariableDims(std::string_view name) {
-  const RtlirModule* mod = RegisteredModule();
-  if (mod == nullptr) return std::nullopt;
-  for (const auto& var : mod->variables) {
-    if (var.name == name && var.num_unpacked_dims != 0 &&
-        var.unpacked_dims.size() == var.num_unpacked_dims) {
-      return QueryDims{var.unpacked_dims, var.unpacked_dims.size(), false};
-    }
-  }
+std::optional<QueryDims> VariableDims(const RtlirVariable& var) {
+  if (var.num_unpacked_dims == 0 ||
+      var.unpacked_dims.size() != var.num_unpacked_dims)
+    return std::nullopt;
+  return QueryDims{var.unpacked_dims, var.unpacked_dims.size(), false};
+}
+
+std::optional<QueryDims> DeclaredDims(const NearestDeclaration& named) {
+  if (named.loop_index != nullptr)
+    return QueryDims{{RtlirUnpackedDim{31, 0}}, 0, true};
+  if (named.param != nullptr) return ParamDims(*named.param);
+  if (named.variable != nullptr) return VariableDims(*named.variable);
   return std::nullopt;
 }
 
@@ -153,10 +158,7 @@ std::optional<QueryDims> QueryDimsOf(const Expr* arg, const ScopeMap& scope) {
   if (const DataType* type = RegisteredTypedef(arg->text)) {
     return TypeQueryDims(DataTypeDims(*type, scope, 0));
   }
-  if (const RtlirParamDecl* param = RegisteredParamNamed(arg->text)) {
-    return ParamDims(*param);
-  }
-  return VariableDims(arg->text);
+  return DeclaredDims(RegisteredDeclarationNamed(arg->text));
 }
 
 int64_t DimensionAnswer(std::string_view callee, const RtlirUnpackedDim& dim) {
@@ -184,21 +186,21 @@ std::optional<RtlirUnpackedDim> FoldUnpackedDimBounds(const Expr* dim,
   return RtlirUnpackedDim{0, *sv - 1};
 }
 
+static bool IsOpenDim(const Expr* dim) {
+  return dim == nullptr || (dim->kind == ExprKind::kIdentifier &&
+                            (dim->text == "$" || dim->text == "*"));
+}
+
 bool IsDynamicallySized(const Expr* arg) {
   if (arg == nullptr || arg->kind != ExprKind::kIdentifier) return false;
-  if (const RtlirParamDecl* param = RegisteredParamNamed(arg->text)) {
-    if (param->unpacked_dims == nullptr) return false;
-    return std::ranges::any_of(*param->unpacked_dims, [](const Expr* dim) {
-      return dim == nullptr || (dim->kind == ExprKind::kIdentifier &&
-                                (dim->text == "$" || dim->text == "*"));
-    });
+  const NearestDeclaration kNamed = RegisteredDeclarationNamed(arg->text);
+  if (kNamed.param != nullptr) {
+    return kNamed.param->unpacked_dims != nullptr &&
+           std::ranges::any_of(*kNamed.param->unpacked_dims, IsOpenDim);
   }
-  const RtlirModule* mod = RegisteredModule();
-  if (mod == nullptr) return false;
-  return std::ranges::any_of(mod->variables, [&](const RtlirVariable& var) {
-    return var.name == arg->text &&
-           (var.is_dynamic || var.is_queue || var.is_assoc || var.is_string);
-  });
+  const RtlirVariable* var = kNamed.variable;
+  return var != nullptr &&
+         (var->is_dynamic || var->is_queue || var->is_assoc || var->is_string);
 }
 
 bool IsArrayQueryFunction(std::string_view name) {

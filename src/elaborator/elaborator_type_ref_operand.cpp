@@ -20,6 +20,7 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_operations.h"
 #include "elaborator/expression_self_type.h"
+#include "elaborator/nearest_declaration.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/net_or_variable_type.h"
 #include "elaborator/rtlir.h"
@@ -404,56 +405,49 @@ static DataType ParamValueType(const RtlirParamDecl& param, Arena& arena) {
   return VectorType(shape.width, shape.is_signed, true, arena);
 }
 
-static std::optional<DataType> EnumConstantType(const RtlirModule& mod,
-                                                std::string_view name,
-                                                const TypedefMap& typedefs) {
-  for (const auto& [kKey, kMembers] : mod.enum_types) {
-    auto constant =
-        std::ranges::find_if(kMembers, [name](const RtlirEnumMember& member) {
-          return member.IsVisibleAs(name);
-        });
-    if (constant == kMembers.end()) continue;
-    if (typedefs.contains(kKey)) return TypeNameToDataType(kKey);
-    if (constant->enumeration != nullptr) return *constant->enumeration;
-  }
-  return std::nullopt;
-}
-
 namespace {
 struct ValueLookup {
   const RtlirModule& mod;
-  ScopedDeclarations declarations;
+  const GenBlockPrefixes& blocks;
   const TypedefMap& typedefs;
   Arena& arena;
   const OuterScope& outer;
 };
 }  // namespace
 
+static DataType EnumConstantType(const RtlirVariable& constant,
+                                 const ValueLookup& lookup) {
+  if (lookup.typedefs.contains(constant.constant_of_enum))
+    return TypeNameToDataType(constant.constant_of_enum);
+  const std::vector<RtlirEnumMember>& members =
+      lookup.mod.enum_types.at(constant.constant_of_enum);
+  return *members.front().enumeration;
+}
+
+static DeclaredValue ParamValueOf(const RtlirParamDecl& param, Arena& arena) {
+  DeclaredValue value{ParamValueType(param, arena)};
+  if (param.unpacked_dims != nullptr) {
+    value.dims = *param.unpacked_dims;
+    value.unpacked_dims = static_cast<uint32_t>(value.dims.size());
+  }
+  return value;
+}
+
 static std::optional<DeclaredValue> ValueIn(std::string_view name,
                                             const ValueLookup& lookup) {
-  const ScopedDeclarations& declarations = lookup.declarations;
-  std::string_view declared =
-      DeclaredScopedName(name, declarations.scopes, declarations.declared);
+  const NearestDeclaration kNamed =
+      NearestDeclarationOf(name, lookup.mod, lookup.blocks);
+  if (kNamed.loop_index != nullptr)
+    return DeclaredValue{TypeNameToDataType("integer")};
+  if (kNamed.param != nullptr) {
+    if (kNamed.param->is_type_param) return std::nullopt;
+    return ParamValueOf(*kNamed.param, lookup.arena);
+  }
+  if (kNamed.variable != nullptr && kNamed.variable->is_enum_constant)
+    return DeclaredValue{EnumConstantType(*kNamed.variable, lookup)};
   if (std::optional<DeclaredValue> value =
-          NetOrVariableValue(lookup.mod, declared)) {
+          NetOrVariableValue(lookup.mod, StoredName(kNamed, name))) {
     return value;
-  }
-  auto param =
-      std::ranges::find_if(lookup.mod.params, [&](const RtlirParamDecl& p) {
-        return p.name == name && !p.is_type_param &&
-               ParamVisibleFromScopes(p.gen_block_prefix, declarations.scopes);
-      });
-  if (param != lookup.mod.params.end()) {
-    DeclaredValue value{ParamValueType(*param, lookup.arena)};
-    if (param->unpacked_dims != nullptr) {
-      value.dims = *param->unpacked_dims;
-      value.unpacked_dims = static_cast<uint32_t>(value.dims.size());
-    }
-    return value;
-  }
-  if (std::optional<DataType> type =
-          EnumConstantType(lookup.mod, name, lookup.typedefs)) {
-    return DeclaredValue{*type};
   }
   if (lookup.typedefs.contains(name)) return std::nullopt;
   return OuterValue(lookup.mod, name, lookup.outer);
@@ -487,8 +481,7 @@ void ElaboratorOperationRules::InExprTypeScope(
                           .tables = kTables,
                           .arena = arena_,
                           .constants = cu_param_scope_};
-  ValueLookup lookup{
-      mod, {gen_prefix_scopes_, declared_names_}, typedefs_, arena_, kOuter};
+  ValueLookup lookup{mod, gen_prefix_scopes_, typedefs_, arena_, kOuter};
   ExprTypeScope scope{
       {},
       [this](const Expr* call) { return CalledFunctionType(call); },

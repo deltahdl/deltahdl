@@ -12,7 +12,6 @@
 #include "common/packed_range.h"
 #include "elaborator/const_eval_internal.h"
 #include "elaborator/rtlir.h"
-#include "elaborator/rtlir_scopes.h"
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
 #include "simulator/evaluation.h"
@@ -180,22 +179,6 @@ static std::optional<int64_t> EvalFirstArg(const Expr* expr,
                                            const ScopeMap& scope) {
   if (expr->args.empty()) return std::nullopt;
   return ConstEvalInt(expr->args[0], scope);
-}
-
-const RtlirParamDecl* RegisteredParamNamed(std::string_view name) {
-  const RtlirModule* mod = RegisteredModule();
-  if (mod == nullptr) return nullptr;
-  for (const auto& param : mod->params) {
-    if (param.name != name) continue;
-    if (!ParamVisibleFromScopes(param.gen_block_prefix,
-                                RegisteredGenPrefixes()))
-      continue;
-    return &param;
-  }
-  for (const auto& specparam : mod->specparams) {
-    if (specparam.name == name) return &specparam;
-  }
-  return nullptr;
 }
 
 static bool ControlBitIsXZ(const Expr* ctrl) {
@@ -423,18 +406,6 @@ std::optional<std::string> NamedStringChars(const Expr* expr,
   return ConstEvalAggregatePartString(expr, scope);
 }
 
-ScopeMap RegisteredModuleScope() {
-  ScopeMap scope;
-  const RtlirModule* mod = RegisteredModule();
-  if (mod == nullptr) return scope;
-  for (const auto& param : mod->params) {
-    if (!param.is_resolved) continue;
-    if (!param.gen_block_prefix.empty()) continue;
-    scope[param.name] = param.resolved_value;
-  }
-  return scope;
-}
-
 static std::optional<std::string> ConcatenatedStringChars(
     const Expr* expr, const ScopeMap& scope) {
   std::string chars;
@@ -479,7 +450,7 @@ std::optional<std::string> ConstEvalString(const Expr* expr,
 }
 
 std::optional<std::string> ConstEvalString(const Expr* expr) {
-  return ConstEvalString(expr, RegisteredModuleScope());
+  return ConstEvalString(expr, RegisteredConstants());
 }
 
 std::optional<ConstVal> ConstEvalStringLiteral(const Expr* expr,

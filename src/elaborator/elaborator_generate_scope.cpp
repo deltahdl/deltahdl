@@ -5,15 +5,19 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
 #include "common/arena.h"
 #include "common/diagnostic.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/const_eval_internal.h"
+#include "elaborator/declared_constness.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/rtlir_scopes.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 
@@ -29,21 +33,51 @@ bool IsDirectlyNestedBlock(const std::vector<ModuleItem*>& body,
          IsConditionalGenerateConstruct(body[0]->kind);
 }
 
+static std::unordered_set<std::string_view> NamesDeclaredIn(
+    const std::vector<ModuleItem*>& items) {
+  std::unordered_set<std::string_view> names;
+  for (const ModuleItem* item : items) {
+    names.insert(item->name);
+    names.insert(item->inst_name);
+    names.insert(item->gate_inst_name);
+    ForEachDeclaredEnumMember(
+        DeclaredTypeOf(item),
+        [&names](std::string_view member) { names.insert(member); });
+  }
+  return names;
+}
+
+static std::unordered_set<std::string_view> LoopIndexNames(
+    const GenBlockConsts& loops) {
+  std::unordered_set<std::string_view> names;
+  for (const auto& loop : loops) names.insert(loop.first);
+  return names;
+}
+
 void Elaborator::ElaborateGenerateBlockBody(
     const std::vector<ModuleItem*>& items, RtlirModule* mod) {
+  GenBlockConsts enclosing_loops = gen_loop_consts_;
+  const std::unordered_set<std::string_view> kOwnNames = NamesDeclaredIn(items);
+  std::erase_if(gen_loop_consts_, [&kOwnNames](const auto& loop) {
+    return kOwnNames.contains(loop.first);
+  });
+  const LocalNameFrame kLoopsInReach(LoopIndexNames(gen_loop_consts_));
   auto enclosing_enum_member_names = enum_member_names_;
-  mod->instantiated_gen_bodies.insert(&items);
+  for (std::string_view name : kOwnNames) enum_member_names_.erase(name);
+  mod->instantiated_gen_bodies.insert_or_assign(&items, gen_prefix_scopes_);
   gen_body_owners_.push_back(&items);
   EnterFoldedTypeRefOwner(&items);
   ElaborateGenerateItems(items, mod);
   gen_body_owners_.pop_back();
   enum_member_names_ = std::move(enclosing_enum_member_names);
+  gen_loop_consts_ = std::move(enclosing_loops);
 }
 
 void Elaborator::ElaborateConditionalGenerateBlock(
     const ConditionalGenerateBlock& block, RtlirModule* mod) {
   if (IsDirectlyNestedBlock(block.body, block.has_begin_end)) {
-    mod->instantiated_gen_bodies.insert(&block.body);
+    mod->instantiated_gen_bodies.insert_or_assign(&block.body,
+                                                  gen_prefix_scopes_);
     ElaborateGenerateItems(block.body, mod);
     return;
   }

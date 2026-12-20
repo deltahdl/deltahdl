@@ -129,7 +129,9 @@ class CovergroupTable {
   std::unordered_map<const CovergroupInstance*, uint64_t> identities_;
   std::unordered_map<const Variable*, const CovergroupDecl*> declared_;
   std::unordered_map<const Variable*, GenBlockSubroutineScope> scopes_;
-  std::unordered_map<const CovergroupDecl*, RtlirGenBlockCovergroup> nesting_;
+  std::unordered_map<const CovergroupDecl*,
+                     std::unordered_map<std::string, GenBlockConsts>>
+      nesting_;
   std::unordered_map<const CovergroupDecl*, std::string> packages_;
   struct BuiltInstance {
     const CovergroupDecl* decl;

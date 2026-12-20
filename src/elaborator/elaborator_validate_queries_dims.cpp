@@ -696,17 +696,17 @@ struct GenerateParamCtx {
   Arena& arena;
 };
 
-void AddInstancePrefixes(const ModuleItem* item, const RtlirModule* mod,
-                         GenBlockPrefixes& prefixes) {
-  for (const auto& pd : mod->params) {
-    if (pd.default_value == item->init_expr)
-      prefixes.push_back(pd.gen_block_prefix);
-  }
+const GenBlockPrefixes& BlocksAround(const std::vector<ModuleItem*>& items,
+                                     const GenBlockPrefixes& enclosing,
+                                     const RtlirModule& mod) {
+  auto instance = mod.instantiated_gen_bodies.find(&items);
+  return instance == mod.instantiated_gen_bodies.end() ? enclosing
+                                                       : instance->second;
 }
 
 void ValidateValueParamsInGenerateBody(const std::vector<ModuleItem*>& items,
                                        ScopeMap scope,
-                                       GenBlockPrefixes prefixes,
+                                       const GenBlockPrefixes& enclosing,
                                        const GenerateParamCtx& ctx);
 
 void ValidateValueParamsInGenerate(const ModuleItem* item,
@@ -726,25 +726,25 @@ void ValidateValueParamsInGenerate(const ModuleItem* item,
 
 void ValidateValueParamsInGenerateBody(const std::vector<ModuleItem*>& items,
                                        ScopeMap scope,
-                                       GenBlockPrefixes prefixes,
+                                       const GenBlockPrefixes& enclosing,
                                        const GenerateParamCtx& ctx) {
+  const GenBlockPrefixes& blocks = BlocksAround(items, enclosing, *ctx.mod);
   for (const auto* item : items) {
     BindImportConstants(items, item, ctx.unit_constants, scope);
     BindImportedUnitParamNames(item, scope);
     BindEnumConstantsOfItem(item, scope, ctx.arena);
     if (item->kind == ModuleItemKind::kParamDecl) {
       {
-        RegisteredGenScopeGuard in_block(prefixes);
+        RegisteredGenScopeGuard in_block(blocks);
         ValidateOneValueParam(item, scope, ctx.diag, true);
       }
       scope[item->name] = 0;
-      AddInstancePrefixes(item, ctx.mod, prefixes);
       continue;
     }
     if (item->kind == ModuleItemKind::kGenerateIf ||
         item->kind == ModuleItemKind::kGenerateCase ||
         item->kind == ModuleItemKind::kGenerateFor)
-      ValidateValueParamsInGenerate(item, scope, prefixes, ctx);
+      ValidateValueParamsInGenerate(item, scope, blocks, ctx);
   }
 }
 

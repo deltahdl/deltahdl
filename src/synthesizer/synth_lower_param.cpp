@@ -215,11 +215,6 @@ void SynthLower::SetGenScope(const GenBlockConsts& consts,
   RestoreShadowedSignals();
   scope_ = param_scope_;
   gen_prefix_ = prefixes.empty() ? std::string_view{} : prefixes.back();
-  for (const auto& [kName, kValue] : consts) {
-    scope_[kName] = kValue;
-    InstallScopeConstant(kName, IntegerBits(kValue), true,
-                         PackedRange::Implicit(kIntegerBits));
-  }
   for (std::string_view prefix : prefixes) {
     for (const RtlirParamDecl* param : block_params_) {
       if (param->gen_block_prefix != prefix) continue;
@@ -229,6 +224,11 @@ void SynthLower::SetGenScope(const GenBlockConsts& consts,
                            shape.is_signed,
                            ParamDeclaredRange(*param, shape.width));
     }
+  }
+  for (const auto& [kName, kValue] : consts) {
+    scope_[kName] = kValue;
+    InstallScopeConstant(kName, IntegerBits(kValue), true,
+                         PackedRange::Implicit(kIntegerBits));
   }
 }
 

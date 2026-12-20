@@ -9,6 +9,7 @@
 
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
+#include "elaborator/nearest_declaration.h"
 #include "elaborator/referenced_enumerations.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_enum_member.h"
@@ -73,18 +74,9 @@ const Expr* BuiltinMethodMember(const Expr* expr) {
 
 namespace {
 
-const RtlirVariable* RegisteredVariable(std::string_view name) {
-  const RtlirModule* mod = RegisteredModule();
-  if (!mod) return nullptr;
-  for (const auto& var : mod->variables) {
-    if (var.name == name) return &var;
-  }
-  return nullptr;
-}
-
 const std::vector<RtlirEnumMember>* EnumMembers(const Expr* operand) {
   if (!operand || operand->kind != ExprKind::kIdentifier) return nullptr;
-  const RtlirVariable* var = RegisteredVariable(operand->text);
+  const RtlirVariable* var = RegisteredDeclarationNamed(operand->text).variable;
   if (!var || var->enum_type_name.empty()) return nullptr;
   return EnumerationNamed(*RegisteredModule(), var->enum_type_name);
 }

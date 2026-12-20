@@ -8,6 +8,7 @@
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
 #include "elaborator/elaborator_items_params.h"
+#include "elaborator/nearest_declaration.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/typename_writer.h"
 #include "parser/ast_expr.h"
@@ -18,12 +19,7 @@ namespace delta {
 namespace {
 
 const RtlirVariable* RegisteredVariable(std::string_view name) {
-  const RtlirModule* mod = RegisteredModule();
-  if (mod == nullptr) return nullptr;
-  for (const RtlirVariable& var : mod->variables) {
-    if (var.name == name) return &var;
-  }
-  return nullptr;
+  return RegisteredDeclarationNamed(name).variable;
 }
 
 uint32_t PackedElementWidth(const RtlirVariable& var) {
@@ -33,9 +29,10 @@ uint32_t PackedElementWidth(const RtlirVariable& var) {
     type = RegisteredTypedef(type->type_name);
   }
   if (type == nullptr || type->packed_dim_left == nullptr) return 1;
-  ScopeMap scope = RegisteredModuleScope();
-  std::optional<int64_t> left = ConstEvalInt(type->packed_dim_left, scope);
-  std::optional<int64_t> right = ConstEvalInt(type->packed_dim_right, scope);
+  const DeclaringBlockFrame kFrame(var.gen_block_prefix);
+  const ScopeMap kScope = RegisteredConstants();
+  std::optional<int64_t> left = ConstEvalInt(type->packed_dim_left, kScope);
+  std::optional<int64_t> right = ConstEvalInt(type->packed_dim_right, kScope);
   if (!left || !right) return 1;
   auto span = static_cast<uint32_t>(std::abs(*left - *right) + 1);
   return std::max<uint32_t>(var.width / span, 1);
@@ -44,7 +41,7 @@ uint32_t PackedElementWidth(const RtlirVariable& var) {
 TypenameEnvironment ElabTypenameEnvironment(bool& declined) {
   TypenameEnvironment env;
   env.value_of = [&declined](const Expr* expr) {
-    std::optional<int64_t> value = ConstEvalInt(expr, RegisteredModuleScope());
+    std::optional<int64_t> value = ConstEvalInt(expr, RegisteredConstants());
     if (!value) declined = true;
     return value.value_or(0);
   };
@@ -65,7 +62,7 @@ TypenameEnvironment ElabTypenameEnvironment(bool& declined) {
     return mod->name;
   };
   env.width_of = [](const DataType& type) {
-    return RegisteredTypeWidth(type, RegisteredModuleScope());
+    return RegisteredTypeWidth(type, RegisteredConstants());
   };
   env.name_self_type = [](std::string_view name) -> SelfType {
     const RtlirVariable* var = RegisteredVariable(name);
@@ -87,6 +84,7 @@ std::string TypenameOfDeclaredName(std::string_view name,
                                    TypenameWriter& writer) {
   if (const RtlirVariable* var = RegisteredVariable(name)) {
     if (var->written_type == nullptr) return {};
+    const DeclaringBlockFrame kFrame(var->gen_block_prefix);
     return writer.OfType(*var->written_type, "", name) + UnpackedDimsText(*var);
   }
   if (RegisteredTypedef(name) == nullptr) return {};
@@ -106,6 +104,7 @@ std::string TypenameOfElement(const Expr* arg, TypenameWriter& writer) {
   if (var == nullptr || var->written_type == nullptr) return {};
   std::string unpacked = UnpackedDimsText(*var);
   if (unpacked.empty()) return {};
+  const DeclaringBlockFrame kFrame(var->gen_block_prefix);
   return writer.OfType(*var->written_type, "", name) +
          ElementDimsText(unpacked);
 }
