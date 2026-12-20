@@ -130,8 +130,11 @@ QueueObject* MakeQueueProperty(const ClassTypeInfo* declaring,
       PropertyQueueBound(QueueBoundDim(member, declaring, ctx), obj, ctx);
   q->holds_class_handles = ElementTypeIsClass(member, declaring, obj, ctx);
   ctx.PushMethodClass(declaring);
-  ShapePackedElements(&ClassDeclaredType(member->data_type, declaring, ctx), q,
-                      ctx, ctx.GetArena());
+  const DataType& element =
+      ClassDeclaredType(member->data_type, declaring, ctx);
+  q->holds_events = element.kind == DataTypeKind::kEvent;
+  if (q->holds_events) q->elem_width = 64;
+  ShapePackedElements(&element, q, ctx, ctx.GetArena());
   ctx.PopMethodClass();
   return q;
 }

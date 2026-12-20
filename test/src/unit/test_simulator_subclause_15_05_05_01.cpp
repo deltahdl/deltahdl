@@ -149,4 +149,41 @@ TEST(NamedEventSim, EventOutputFormalHandsTheMergedEventBack) {
   EXPECT_EQ(var->value.ToUint64(), 2u);
 }
 
+TEST(NamedEventSim, AnEventPushedIntoAClasssQueueIsMergedWithItsElement) {
+  SimFixture f;
+  auto* var = RunAndFindVar(
+      "module t;\n"
+      "  event e, f;\n"
+      "  class C;\n"
+      "    static event q[$];\n"
+      "    event p[$];\n"
+      "    static task fire(); -> q[1]; endtask\n"
+      "  endclass\n"
+      "  C h;\n"
+      "  int hits;\n"
+      "  initial begin\n"
+      "    h = new;\n"
+      "    C::q.push_back(f);\n"
+      "    C::q.push_front(e);\n"
+      "    h.p.insert(0, f);\n"
+      "    #10 -> C::q[0];\n"
+      "    #10 C::fire();\n"
+      "    #10 -> h.p[0];\n"
+      "    #10 -> e;\n"
+      "  end\n"
+      "  initial begin @e; hits += $time == 10 ? 1 : 0; end\n"
+      "  initial begin\n"
+      "    @f; hits += $time == 20 ? 10 : 0;\n"
+      "    @f; hits += $time == 30 ? 100 : 0;\n"
+      "  end\n"
+      "  initial begin\n"
+      "    #35 @(C::q[0]); hits += $time == 40 ? 1000 : 0;\n"
+      "  end\n"
+      "  initial #50 $finish;\n"
+      "endmodule\n",
+      f, "hits");
+  ASSERT_NE(var, nullptr);
+  EXPECT_EQ(var->value.ToUint64(), 1111u);
+}
+
 }  // namespace

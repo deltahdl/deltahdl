@@ -12,6 +12,7 @@
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
 #include "simulator/eval_array_class_assoc.h"
+#include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
@@ -149,8 +150,18 @@ static Variable* NewAssocEventElement(std::string key, SimContext& ctx,
   return elem;
 }
 
+static const QueueObject* PropertyEventQueue(const Expr* select,
+                                             SimContext& ctx, Arena& arena) {
+  if (select->index_end != nullptr || select->index == nullptr) return nullptr;
+  const QueueObject* q = FindQueueOfBase(select->base, ctx, arena);
+  return q != nullptr && q->holds_events ? q : nullptr;
+}
+
 Variable* EventArrayElement(const Expr* expr, SimContext& ctx, Arena& arena) {
   if (expr == nullptr || expr->kind != ExprKind::kSelect) return nullptr;
+  if (const QueueObject* q = PropertyEventQueue(expr, ctx, arena)) {
+    return QueueEventElement(*q, expr, ctx, arena);
+  }
   std::string key;
   const Expr* root = nullptr;
   if (!EventElementKey(expr, ctx, arena, key, root)) return nullptr;
