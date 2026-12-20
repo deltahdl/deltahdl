@@ -177,6 +177,13 @@ struct AnyChangeAwaiter {
     return true;
   }
 
+  static bool WakeIsSpent(std::coroutine_handle<> h, const Process* proc,
+                          const std::shared_ptr<bool>& fin,
+                          const std::shared_ptr<bool>& consumed) {
+    const bool kFinished = fin != nullptr ? *fin : h.done();
+    return kFinished || (proc != nullptr && !proc->active) || *consumed;
+  }
+
   void AttachChangeWatcher(const WatchedObject& watched,
                            std::coroutine_handle<> h, Process* proc,
                            const std::shared_ptr<bool>& fin,
@@ -187,16 +194,11 @@ struct AnyChangeAwaiter {
     ObservedState prev;
     prev.Capture(*var);
     var->AddWatcher([h, watched, prev, proc, ctx_ptr, fin, consumed]() mutable {
-      if (fin) {
-        if (*fin) return true;
-      } else if (h.done()) {
-        return true;
-      }
-      if (proc && !proc->active) return true;
-      if (*consumed) return true;
-      if (!ChangeGatePasses(watched, prev, ctx_ptr->CurrentTime().ticks))
+      if (WakeIsSpent(h, proc, fin, consumed)) return true;
+      if (!ChangeGatePasses(watched, prev, ctx_ptr->CurrentTime().ticks) ||
+          (watched.parts != nullptr && !watched.parts->Moved())) {
         return false;
-      if (watched.parts != nullptr && !watched.parts->Moved()) return false;
+      }
       *consumed = true;
       if (KeepWakeWhileSuspended(proc, h)) return true;
       EventAwaiter::ResumeMaybeReactive(h, proc, *ctx_ptr);
@@ -248,13 +250,7 @@ struct AnyChangeAwaiter {
                                         const std::shared_ptr<bool>& consumed) {
     auto* ctx_ptr = &ctx;
     return [h, proc, ctx_ptr, fin, consumed]() mutable {
-      if (fin) {
-        if (*fin) return true;
-      } else if (h.done()) {
-        return true;
-      }
-      if (proc && !proc->active) return true;
-      if (*consumed) return true;
+      if (WakeIsSpent(h, proc, fin, consumed)) return true;
       *consumed = true;
       EventAwaiter::ResumeMaybeReactive(h, proc, *ctx_ptr);
       return true;

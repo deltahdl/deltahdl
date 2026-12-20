@@ -381,10 +381,10 @@ std::vector<PartRead> InferPartReads(const Stmt* body,
   }
   std::vector<PartRead> reads;
   reads.reserve(found.parts.size());
-  for (auto& [name, parts] : found.parts) {
-    if (found.whole.contains(name)) continue;
+  for (auto& [kName, parts] : found.parts) {
+    if (found.whole.contains(kName)) continue;
     reads.push_back(
-        {.name = *arena.Create<std::string>(name), .parts = std::move(parts)});
+        {.name = *arena.Create<std::string>(kName), .parts = std::move(parts)});
   }
   return reads;
 }
