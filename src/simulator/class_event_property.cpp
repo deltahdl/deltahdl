@@ -114,6 +114,11 @@ static std::string EventIndexText(const Logic4Vec& index) {
                          : std::to_string(index.ToUint64());
 }
 
+static bool SelectsOneElement(const Expr* expr) {
+  return expr->kind == ExprKind::kSelect && expr->index_end == nullptr &&
+         expr->index != nullptr;
+}
+
 static bool EventElementKey(const Expr* expr, SimContext& ctx, Arena& arena,
                             std::string& key, const Expr*& root) {
   if (expr == nullptr) return false;
@@ -122,8 +127,7 @@ static bool EventElementKey(const Expr* expr, SimContext& ctx, Arena& arena,
     root = expr;
     return true;
   }
-  if (expr->kind != ExprKind::kSelect || expr->index_end != nullptr ||
-      expr->index == nullptr ||
+  if (!SelectsOneElement(expr) ||
       !EventElementKey(expr->base, ctx, arena, key, root)) {
     return false;
   }
@@ -152,7 +156,7 @@ static Variable* NewAssocEventElement(std::string key, SimContext& ctx,
 
 static const QueueObject* PropertyEventQueue(const Expr* select,
                                              SimContext& ctx, Arena& arena) {
-  if (select->index_end != nullptr || select->index == nullptr) return nullptr;
+  if (!SelectsOneElement(select)) return nullptr;
   const QueueObject* q = FindQueueOfBase(select->base, ctx, arena);
   return q != nullptr && q->holds_events ? q : nullptr;
 }
