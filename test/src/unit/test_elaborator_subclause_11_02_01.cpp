@@ -494,8 +494,8 @@ TEST(ConstantExpressionElaboration,
 TEST(ConstantExpressionElaboration,
      AMethodThatNeedsNoValueIsAConstantArgumentInAGenerateBlock) {
   const std::span<const BodyForm> kBodies[] = {kBodiesBuilt, kBodiesNotBuilt};
-  for (const std::span<const BodyForm> bodies : kBodies) {
-    for (const BodyForm& body : bodies) {
+  for (const std::span<const BodyForm> kForms : kBodies) {
+    for (const BodyForm& body : kForms) {
       const std::string kConstant =
           MethodCallIn(body, {"me_t v;\n", "f(v.num())"});
       SCOPED_TRACE(kConstant);

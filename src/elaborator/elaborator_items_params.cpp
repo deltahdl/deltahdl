@@ -24,6 +24,7 @@
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_type_facts.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/nearest_declaration.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/param_value_assignability.h"
 #include "elaborator/rtlir.h"

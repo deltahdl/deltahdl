@@ -126,8 +126,8 @@ std::optional<bool> BuiltinMethodCallIsConstant(const Expr* expr,
                                                 const ScopeMap& scope) {
   if (!BuiltinMethodMember(expr)) return std::nullopt;
   if (!AllElementsConstant(expr->args, scope)) return false;
-  if (const std::optional<bool> constant = UnbuiltMethodIsConstant(*expr))
-    return constant;
+  if (const std::optional<bool> kConstant = UnbuiltMethodIsConstant(*expr))
+    return kConstant;
   return ConstEvalBuiltinMethodFull(expr, scope).has_value();
 }
 
