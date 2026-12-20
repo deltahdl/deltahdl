@@ -231,6 +231,8 @@ struct ClassObject {
 
   const ClassTypeInfo* LevelOf(const ClassTypeInfo* cls) const;
 
+  const ClassTypeInfo* LevelRunning(const ClassTypeInfo* cls) const;
+
   const ClassTypeInfo* LevelSearchedFrom(const ClassTypeInfo* cls,
                                          std::string_view name) const;
 

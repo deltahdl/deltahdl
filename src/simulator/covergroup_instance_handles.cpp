@@ -44,11 +44,13 @@ const ClassTypeInfo* ClassOfTarget(const Expr* lhs, SimContext& ctx,
                                    Arena& arena, ClassObject*& owner) {
   if (lhs->kind == ExprKind::kIdentifier) {
     owner = ctx.CurrentThis();
-  } else if (lhs->is_scope_resolution) {
-    return ctx.FindClassType(lhs->lhs->text);
-  } else {
-    owner = ObjectNamed(lhs->lhs, ctx, arena);
+    return owner != nullptr ? owner->LevelRunning(ctx.CurrentMethodClass())
+                            : nullptr;
   }
+  if (lhs->is_scope_resolution) {
+    return ctx.FindClassType(lhs->lhs->text);
+  }
+  owner = ObjectNamed(lhs->lhs, ctx, arena);
   return owner != nullptr ? owner->type : nullptr;
 }
 
@@ -69,11 +71,9 @@ CovergroupSite NewSiteOf(const Expr* lhs, SimContext& ctx, Arena& arena) {
   const ClassTypeInfo* cls = ClassOfTarget(lhs, ctx, arena, owner);
   std::string_view name =
       lhs->kind == ExprKind::kIdentifier ? lhs->text : lhs->rhs->text;
-  if (owner != nullptr) {
-    if (const CovergroupDecl* decl =
-            ctx.Covergroups().Embedded(owner->type, name)) {
-      return {CovergroupTable::EmbeddedKey(owner, name), decl, owner};
-    }
+  if (owner != nullptr && ctx.Covergroups().Embedded(cls, name) != nullptr) {
+    return {CovergroupTable::EmbeddedKey(owner, name),
+            ctx.Covergroups().Embedded(owner->type, name), owner};
   }
   if (cls != nullptr) {
     if (const CovergroupDecl* decl = PropertyCovergroup(cls, name, ctx)) {

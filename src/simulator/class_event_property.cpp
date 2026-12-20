@@ -73,8 +73,7 @@ Variable* OnClass(const ClassTypeInfo* cls, std::string_view name,
 Variable* OfBareName(std::string_view name, SimContext& ctx, Arena& arena) {
   const ClassTypeInfo* cls = ctx.CurrentMethodClass();
   if (ClassObject* self = ctx.CurrentThis()) {
-    if (Variable* ev =
-            OnObject(self, self->LevelSearchedFrom(cls, name), name, arena))
+    if (Variable* ev = OnObject(self, self->LevelRunning(cls), name, arena))
       return ev;
   }
   return cls != nullptr ? OnClass(cls, name, arena) : nullptr;

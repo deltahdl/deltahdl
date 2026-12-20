@@ -539,6 +539,7 @@ void BuildCross(CovergroupInstance& inst, const CoverCrossDecl& decl,
   sampled.index = inst.group->crosses.size();
   sampled.iff = decl.iff;
   sampled.own_options = OwnCrossOptions(decl);
+  sampled.declaring_class = ctx.CurrentMethodClass();
   CrossCover* added = CoverageDB::AddCross(inst.group, std::move(cross));
   CrossSelector selector{inst,
                          std::move(points),

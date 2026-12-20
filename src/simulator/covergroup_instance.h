@@ -50,6 +50,7 @@ struct SampledCoverpoint {
   CoverPointOption option;
   CoverPointTypeOption type_option;
   std::vector<std::string_view> own_options;
+  const ClassTypeInfo* declaring_class = nullptr;
 };
 
 struct SampledCross {
@@ -58,6 +59,7 @@ struct SampledCross {
   std::vector<std::pair<size_t, const Expr*>> bin_guards;
   std::vector<IllegalCrossProducts> illegal;
   std::vector<std::string_view> own_options;
+  const ClassTypeInfo* declaring_class = nullptr;
 };
 
 struct CovergroupInstance {

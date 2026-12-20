@@ -101,10 +101,11 @@ static const ClassObject* ObjectOfName(std::string_view name, SimContext& ctx,
     return ctx.GetClassObject(var->value.ToUint64());
   }
   const ClassObject* self = ctx.CurrentThis();
-  if (self == nullptr || !HoldsAClassHandle(self->type, name, ctx))
+  const ClassTypeInfo* running = ctx.CurrentMethodClass();
+  if (self == nullptr ||
+      !HoldsAClassHandle(self->LevelRunning(running), name, ctx))
     return nullptr;
-  return ctx.GetClassObject(
-      InstancePropertyHandle(self, ctx.CurrentMethodClass(), name, arena));
+  return ctx.GetClassObject(InstancePropertyHandle(self, running, name, arena));
 }
 
 static const ClassObject* ObjectOf(const Expr* e, SimContext& ctx,

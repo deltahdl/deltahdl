@@ -328,8 +328,7 @@ const ClassTypeInfo* BareNamePropertyClass(const Expr* name, SimContext& ctx) {
   if (LocalHoldsName(name->text, ctx)) return nullptr;
   const ClassObject* self = ctx.CurrentThis();
   const ClassTypeInfo* running = ctx.CurrentMethodClass();
-  return self != nullptr ? self->LevelSearchedFrom(running, name->text)
-                         : running;
+  return self != nullptr ? self->LevelRunning(running) : running;
 }
 
 bool NamesOwnArrayProperty(const Expr* base, SimContext& ctx) {

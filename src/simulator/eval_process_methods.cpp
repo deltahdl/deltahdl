@@ -72,7 +72,8 @@ static bool ProcessTypedName(std::string_view name, SimContext& ctx) {
   if (ctx.GetVariableClassType(name) == "process") return true;
   const ClassObject* self = ctx.CurrentThis();
   if (self == nullptr || self->type == nullptr) return false;
-  const auto* prop = self->type->FindProperty(name);
+  const auto* prop =
+      self->LevelRunning(ctx.CurrentMethodClass())->FindProperty(name);
   return prop != nullptr && prop->type_name == "process";
 }
 

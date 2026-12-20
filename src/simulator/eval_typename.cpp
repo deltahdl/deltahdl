@@ -105,7 +105,8 @@ std::string TypenameOfIdentifier(std::string_view name, TypenameWriter& writer,
     return TypenameOfVariable(*var, name, writer);
   }
   if (const ClassObject* self = ctx.CurrentThis()) {
-    if (const ClassMember* member = PropertyDeclaration(self->type, name)) {
+    if (const ClassMember* member = PropertyDeclaration(
+            self->LevelRunning(ctx.CurrentMethodClass()), name)) {
       return writer.OfType(member->data_type, "", name);
     }
     if (const DataType* actual =
@@ -139,7 +140,8 @@ std::string TypenameOfElement(const Expr* arg, TypenameWriter& writer,
   }
   const ClassObject* self = ctx.CurrentThis();
   if (self == nullptr) return {};
-  const ClassMember* member = PropertyDeclaration(self->type, name);
+  const ClassMember* member =
+      PropertyDeclaration(self->LevelRunning(ctx.CurrentMethodClass()), name);
   if (member == nullptr || member->unpacked_dims.size() != 1) return {};
   return writer.OfType(member->data_type, "", name);
 }

@@ -45,7 +45,6 @@ class CovergroupFrame {
 
  private:
   SimContext& ctx_;
-  bool pushed_this_ = false;
 };
 
 ClassObject* ObjectNamed(const Expr* e, SimContext& ctx, Arena& arena);

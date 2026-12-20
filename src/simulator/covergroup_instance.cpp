@@ -28,6 +28,7 @@
 #include "simulator/coverage.h"
 #include "simulator/coverage_types.h"
 #include "simulator/covergroup_instance_internal.h"
+#include "simulator/covergroup_item_class.h"
 #include "simulator/deferred_caller.h"
 #include "simulator/eval_function_hier.h"
 #include "simulator/eval_function_internal.h"
@@ -55,18 +56,13 @@ CovergroupFrame::CovergroupFrame(const CovergroupInstance& inst,
   BindGenBlockConstVars(inst.scope.consts, ctx, arena);
   for (const auto& [kName, kVar] : inst.formals)
     ctx.BindLocalVariable(kName, kVar);
-  if (inst.owner != nullptr) {
-    ctx.PushThis(inst.owner);
-    ctx.PushMethodClass(inst.owner->type);
-    pushed_this_ = true;
-  }
+  ctx.PushThis(inst.owner);
+  ctx.PushMethodClass(inst.declaring_class);
 }
 
 CovergroupFrame::~CovergroupFrame() {
-  if (pushed_this_) {
-    ctx_.PopMethodClass();
-    ctx_.PopThis();
-  }
+  ctx_.PopMethodClass();
+  ctx_.PopThis();
   ctx_.PopScope();
 }
 
@@ -143,7 +139,8 @@ const ClassTypeInfo::PropertyInfo* UnheldProperty(const Expr* e,
       self->properties.contains(std::string(e->text))) {
     return nullptr;
   }
-  const ClassTypeInfo::PropertyInfo* prop = self->type->FindProperty(e->text);
+  const ClassTypeInfo::PropertyInfo* prop =
+      self->LevelRunning(ctx.CurrentMethodClass())->FindProperty(e->text);
   return prop != nullptr && prop->width_is_declared ? prop : nullptr;
 }
 
@@ -188,21 +185,28 @@ void KeepFormals(CovergroupInstance& inst, SimContext& ctx) {
   }
 }
 
-void BuildItems(CovergroupInstance& inst, SimContext& ctx, Arena& arena) {
-  const CovergroupDecl& decl = *inst.decl;
-  for (const CoverageSpecOrOption& item : decl.items) {
-    if (item.kind == CoverageSpecKind::kOption) {
+void BuildItem(CovergroupInstance& inst, size_t index, SimContext& ctx,
+               Arena& arena) {
+  const CoverageSpecOrOption& item = inst.decl->items[index];
+  InItemClass in_class(ClassDeclaringItem(inst, item), ctx);
+  switch (item.kind) {
+    case CoverageSpecKind::kCoverPoint:
+      BuildCoverpoint(inst, *item.cover_point, index, ctx, arena);
+      break;
+    case CoverageSpecKind::kCoverCross:
+      BuildCross(inst, *item.cover_cross, index, ctx, arena);
+      break;
+    default:
       ApplyGroupOption(inst, item.option, ctx, arena);
-    }
   }
-  for (size_t i = 0; i < decl.items.size(); ++i) {
-    if (decl.items[i].kind == CoverageSpecKind::kCoverPoint) {
-      BuildCoverpoint(inst, *decl.items[i].cover_point, i, ctx, arena);
-    }
-  }
-  for (size_t i = 0; i < decl.items.size(); ++i) {
-    if (decl.items[i].kind == CoverageSpecKind::kCoverCross) {
-      BuildCross(inst, *decl.items[i].cover_cross, i, ctx, arena);
+}
+
+void BuildItems(CovergroupInstance& inst, SimContext& ctx, Arena& arena) {
+  for (const CoverageSpecKind kKind :
+       {CoverageSpecKind::kOption, CoverageSpecKind::kCoverPoint,
+        CoverageSpecKind::kCoverCross}) {
+    for (size_t i = 0; i < inst.decl->items.size(); ++i) {
+      if (inst.decl->items[i].kind == kKind) BuildItem(inst, i, ctx, arena);
     }
   }
 }
@@ -215,6 +219,7 @@ void SetGuard(const Expr* iff, bool& has_guard, bool& guard_value,
 
 void SetGuards(CovergroupInstance& inst, SimContext& ctx, Arena& arena) {
   for (SampledCoverpoint& point : inst.points) {
+    InItemClass in_class(point.declaring_class, ctx);
     CoverPoint* cp = point.point;
     SetGuard(point.iff, cp->has_iff_guard, cp->iff_guard_value, ctx, arena);
     for (const auto& [kIndex, kGuard] : point.bin_guards) {
@@ -223,6 +228,7 @@ void SetGuards(CovergroupInstance& inst, SimContext& ctx, Arena& arena) {
     }
   }
   for (SampledCross& sampled : inst.crosses) {
+    InItemClass in_class(sampled.declaring_class, ctx);
     CrossCover& cross = inst.group->crosses[sampled.index];
     SetGuard(sampled.iff, cross.has_iff_guard, cross.iff_guard_value, ctx,
              arena);
@@ -252,6 +258,7 @@ SampledValues ReadPoints(const CovergroupInstance& inst, SimContext& ctx,
                          Arena& arena) {
   SampledValues values;
   for (const SampledCoverpoint& point : inst.points) {
+    InItemClass in_class(point.declaring_class, ctx);
     Logic4Vec v = EvalExpr(point.expr, ctx, arena, point.assigned_width);
     const std::string& name = point.point->name;
     if (point.is_real) {
@@ -362,7 +369,9 @@ CovergroupInstance* InstanceNamed(const Expr* e, SimContext& ctx,
   CovergroupTable& table = ctx.Covergroups();
   if (e->kind == ExprKind::kIdentifier) {
     ClassObject* self = ctx.CurrentThis();
-    if (self != nullptr && table.Embedded(self->type, e->text) != nullptr) {
+    if (self != nullptr &&
+        table.Embedded(self->LevelRunning(ctx.CurrentMethodClass()), e->text) !=
+            nullptr) {
       return table.FindEmbedded(self, e->text);
     }
   } else if (e->kind == ExprKind::kMemberAccess && !e->is_scope_resolution) {
@@ -499,7 +508,7 @@ void StartEmbeddedSampling(const CovergroupInstance& inst, SimContext& ctx,
     p->program_block_id = building->program_block_id;
   }
   p->saved_this_stack = {inst.owner};
-  p->saved_method_class_stack = {inst.owner->type};
+  p->saved_method_class_stack = {ClassDeclaringEvent(inst)};
   ctx.GetScheduler().NoteCarrier(p);
   p->rng_seed = ctx.DrawSeedForChild();
   p->coro = EmbeddedSamplingCoroutine(EmbeddedSamplingWait(*inst.decl, arena),
@@ -537,6 +546,7 @@ void BuildCoverpoint(CovergroupInstance& inst, const CoverPointDecl& decl,
       CoverageDB::AddCoverPoint(inst.group, CoverpointName(decl, index));
   point.expr = decl.expr;
   point.iff = decl.iff;
+  point.declaring_class = ctx.CurrentMethodClass();
   SetPointType(point, decl, ctx, arena);
   point.option.at_least = group.options.at_least;
   point.option.auto_bin_max = group.options.auto_bin_max;

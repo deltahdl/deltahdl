@@ -281,11 +281,11 @@ static FieldTarget StaticPropertyTarget(const ClassTypeInfo* cls,
 
 FieldTarget ResolveBarePropertyTarget(std::string_view name, SimContext& ctx) {
   auto* self = ctx.CurrentThis();
+  const ClassTypeInfo* method_cls = ctx.CurrentMethodClass();
   if (self != nullptr && self->type != nullptr &&
-      self->type->FindProperty(name) != nullptr) {
+      self->LevelRunning(method_cls)->FindProperty(name) != nullptr) {
     return ResolveOwnPropertyTarget(name, ctx);
   }
-  const ClassTypeInfo* method_cls = ctx.CurrentMethodClass();
   const ClassTypeInfo* owner =
       method_cls != nullptr ? method_cls->StaticPropertyOwner(name) : nullptr;
   return owner != nullptr ? StaticPropertyTarget(owner, name) : FieldTarget{};

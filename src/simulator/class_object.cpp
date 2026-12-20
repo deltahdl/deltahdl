@@ -136,6 +136,11 @@ const ClassTypeInfo* ClassObject::LevelOf(const ClassTypeInfo* cls) const {
   return nullptr;
 }
 
+const ClassTypeInfo* ClassObject::LevelRunning(const ClassTypeInfo* cls) const {
+  const ClassTypeInfo* level = LevelOf(cls);
+  return level != nullptr ? level : type;
+}
+
 const ClassTypeInfo* ClassObject::LevelSearchedFrom(
     const ClassTypeInfo* cls, std::string_view name) const {
   const ClassTypeInfo* level = LevelOf(cls);
