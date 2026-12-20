@@ -235,7 +235,6 @@ std::string BuildStackTraceReport(const SimContext& ctx);
 Logic4Vec EvalFunctionCall(const Expr* expr, SimContext& ctx, Arena& arena);
 
 void RegisterBlockLet(const Stmt* stmt, SimContext& ctx);
-bool BlockDeclaresLet(const Stmt* block);
 void RegisterInstanceLet(SimContext& ctx, std::string_view prefix,
                          ModuleItem* let);
 ModuleItem* FindVisibleLet(SimContext& ctx, std::string_view name);

@@ -139,7 +139,7 @@ static FuncFlow ExecFuncFork(const Stmt* stmt, const FuncExecCtx& exec) {
   if (scoped) exec.ctx.PushStaticScope(exec.ctx.StmtFrameName(stmt));
   FuncNamedScope scope(stmt->label, exec);
   for (const Stmt* s : stmt->fork_stmts) {
-    if (IsForkBlockItemDecl(s)) ExecFuncStmt(s, exec);
+    if (IsBlockItemDecl(s)) ExecFuncStmt(s, exec);
   }
   SpawnForkJoinNone(stmt, exec.ctx, exec.arena);
   if (scoped) exec.ctx.PopStaticScope(exec.ctx.StmtFrameName(stmt));

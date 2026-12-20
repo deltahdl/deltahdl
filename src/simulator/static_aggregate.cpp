@@ -10,13 +10,13 @@
 #include "common/arena.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
-#include "simulator/evaluation.h"
 #include "simulator/process.h"
 #include "simulator/scope.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_name_tables.h"
 #include "simulator/sim_context_scope_stack.h"
 #include "simulator/sim_context_types.h"
+#include "simulator/stmt_exec.h"
 
 namespace delta {
 
@@ -176,10 +176,9 @@ void RestoreBlockAggregates(const Stmt& block, std::string_view frame,
 }
 
 bool BlockOpensScope(const Stmt& block) {
-  auto declares = [](const Stmt* s) { return s->kind == StmtKind::kVarDecl; };
-  return !block.label.empty() || BlockDeclaresLet(&block) ||
-         std::ranges::any_of(block.stmts, declares) ||
-         std::ranges::any_of(block.fork_stmts, declares);
+  return !block.label.empty() ||
+         std::ranges::any_of(block.stmts, IsBlockItemDecl) ||
+         std::ranges::any_of(block.fork_stmts, IsBlockItemDecl);
 }
 
 }  // namespace delta

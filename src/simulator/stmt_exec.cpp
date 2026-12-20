@@ -191,7 +191,7 @@ static SimCoroutine ForkChildCoroutine(const Stmt* body, SimContext& ctx,
   self->ReleaseFromFork();
 }
 
-bool IsForkBlockItemDecl(const Stmt* s) {
+bool IsBlockItemDecl(const Stmt* s) {
   return s->kind == StmtKind::kVarDecl || s->kind == StmtKind::kBlockItemDecl;
 }
 
@@ -268,7 +268,7 @@ static void SpawnForkChildren(const Stmt* stmt, SimContext& ctx, Arena& arena,
                               Process* spawning_proc,
                               const ForkRendezvous& rdv) {
   for (auto* s : stmt->fork_stmts) {
-    if (IsForkBlockItemDecl(s)) continue;
+    if (IsBlockItemDecl(s)) continue;
     SpawnForkChild(s, ctx, arena, spawning_proc, rdv);
   }
 }
@@ -307,7 +307,7 @@ static ExecTask ExecFork(const Stmt* stmt, SimContext& ctx, Arena& arena) {
 
   uint32_t process_count = 0;
   for (auto* s : stmt->fork_stmts) {
-    if (IsForkBlockItemDecl(s)) {
+    if (IsBlockItemDecl(s)) {
       co_await ExecStmt(s, ctx, arena);
     } else {
       process_count++;
@@ -348,7 +348,7 @@ static ExecTask ExecFork(const Stmt* stmt, SimContext& ctx, Arena& arena) {
 void SpawnForkJoinNone(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   uint32_t process_count = 0;
   for (auto* s : stmt->fork_stmts) {
-    if (!IsForkBlockItemDecl(s)) process_count++;
+    if (!IsBlockItemDecl(s)) process_count++;
   }
   if (process_count == 0) return;
 

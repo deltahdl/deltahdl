@@ -305,4 +305,37 @@ TEST(BlockNameSimulation, AnUnnamedForkInEachPlaceLeavesThatPlacesVariable) {
             "93\n96\n95\n94\n");
 }
 
+TEST(BlockNameSimulation,
+     AnUnnamedBlockWithOnlyATypeDeclarationKeepsItsConstants) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "module m;\n"
+                "  typedef enum {A = 1, B = 2, C = 3} t;\n"
+                "  function automatic void show();\n"
+                "    begin\n"
+                "      typedef enum {A = 4, B = 9} t;\n"
+                "      $display(\"function %0d %0d\", A.num(), A.next());\n"
+                "    end\n"
+                "    $display(\"function %0d %0d\", A.num(), A.next());\n"
+                "  endfunction\n"
+                "  initial begin\n"
+                "    begin\n"
+                "      typedef enum {A = 6, B = 8} t;\n"
+                "      $display(\"block %0d %0d %0d\", A, A.num(), A.next());\n"
+                "    end\n"
+                "    $display(\"block %0d %0d %0d\", A, A.num(), A.next());\n"
+                "    show();\n"
+                "    fork\n"
+                "      typedef enum {A = 5, D = 7} t;\n"
+                "      $display(\"fork %0d %0d %0d\", A, A.num(), A.next());\n"
+                "    join\n"
+                "    $display(\"fork %0d %0d %0d\", A, A.num(), A.next());\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "block 6 2 8\nblock 1 3 2\nfunction 2 9\nfunction 3 2\n"
+            "fork 5 2 7\nfork 1 3 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
