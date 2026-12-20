@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
 
@@ -503,6 +505,132 @@ TEST(EnumMethodReceivers, DISABLED_MethodsOfAVariableDeclaredInAGenerateBlock) {
                  "endmodule\n",
                  f),
       "1 3 X Y\nY 3\nZ 3\n");
+}
+
+struct ReferencedEnumeration {
+  std::string_view ahead;
+  std::string_view inside;
+  std::string_view object;
+};
+
+constexpr std::string_view kUnitEnumeration =
+    "parameter W = 3;\nenum { A = W, B = A + 4 } e;\n";
+constexpr std::string_view kPackageEnumeration =
+    "package p;\nparameter W = 3;\nenum { A = W, B = A + 4 } e;\n"
+    "typedef type(e) t;\nendpackage\n";
+constexpr std::string_view kModuleEnumeration = "enum { A = 3, B = 7 } e;\n";
+
+constexpr ReferencedEnumeration kEnumerationReferences[] = {
+    {"", "var type(e) x;\n", "x"},
+    {"", "var type(A) x;\n", "x"},
+    {"", "var type(e) x [2];\n", "x[1]"},
+    {"", "typedef type(e) t;\nt x;\n", "x"},
+    {"", "localparam type T = type(e);\nT x;\n", "x"},
+    {"", "class K;\nvar type(e) f;\nendclass\nK x = new;\n", "x.f"},
+    {kUnitEnumeration, "var type($unit::e) x;\n", "x"},
+    {kUnitEnumeration, "var type($unit::A) x;\n", "x"},
+    {kUnitEnumeration, "var type(e) x;\n", "x"},
+    {kUnitEnumeration, "typedef type($unit::e) t;\nt x;\n", "x"},
+    {kUnitEnumeration, "var type($unit::e) x;\nenum { C, A } e;\n", "x"},
+    {kUnitEnumeration,
+     "parameter W = 9;\nenum { C, A } e;\nvar type($unit::e) x;\n", "x"},
+    {kPackageEnumeration, "parameter W = 9;\nvar type(p::e) x;\n", "x"},
+    {kPackageEnumeration, "typedef type(p::e) t;\nt x;\n", "x"},
+    {kPackageEnumeration, "parameter W = 9;\np::t x;\n", "x"},
+    {kPackageEnumeration, "import p::*;\nvar type(e) x;\n", "x"},
+    {kPackageEnumeration, "import p::*;\nt x;\n", "x"},
+    {kPackageEnumeration, "import p::e;\nvar type(e) x;\n", "x"},
+    {"class C #(int P = 1);\nstatic enum { A = P, B = P + 4 } sp;\n"
+     "endclass\n",
+     "var type(C#(3)::sp) x;\n", "x"},
+};
+
+std::string MethodsOf(std::string_view object) {
+  return std::format(
+      "{0} = {0}.first();\n"
+      "$display(\"%s %0d %0d %s\", {0}.name(), {0}.next(), {0}.num(),\n"
+      "         {0}.last().name());\n",
+      object);
+}
+
+TEST(EnumMethodOnAReferencedType, EveryObjectHoldsTheEnumerationsConstants) {
+  for (const ReferencedEnumeration& from : kEnumerationReferences) {
+    const std::string kSource =
+        std::format("{}module m;\n{}{}initial begin\n{}end\nendmodule\n",
+                    from.ahead, from.ahead.empty() ? kModuleEnumeration : "",
+                    from.inside, MethodsOf(from.object));
+    SCOPED_TRACE(kSource);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSource, f), "A 7 2 B\n");
+  }
+}
+
+TEST(EnumMethodOnAReferencedType, VariableOfABlock) {
+  for (std::string_view declared :
+       {"var type(e) x;\n", "typedef type(e) t;\nt x;\n",
+        "var type($unit::u) x;\n"}) {
+    const std::string kSource = std::format(
+        "enum {{ A = 3, B = 7 }} u;\nmodule m;\nenum {{ A = 3, B = 7 }} e;\n"
+        "initial begin\n{}{}end\nendmodule\n",
+        declared, MethodsOf("x"));
+    SCOPED_TRACE(kSource);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSource, f), "A 7 2 B\n");
+  }
+}
+
+TEST(EnumMethodOnAReferencedType, PortOfTheUnitsEnumeration) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("enum { A = 3, B = 7 } e;\n"
+                       "module sub(input var type($unit::e) p);\n"
+                       "  initial #1 $display(\"%s %0d %0d %s\", p.name(),\n"
+                       "                      p.next(), p.num(),\n"
+                       "                      p.first().name());\n"
+                       "endmodule\n"
+                       "module top;\n"
+                       "  var type($unit::e) x = B;\n"
+                       "  sub u(x);\n"
+                       "endmodule\n",
+                       f),
+            "B 3 2 A\n");
+}
+
+TEST(EnumMethodOnAReferencedType, GivesAClassNoConstantOfItsOwn) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  enum { A = 3, B = 7 } e;\n"
+                       "  class K;\n"
+                       "    var type(e) f;\n"
+                       "    int A = 9;\n"
+                       "  endclass\n"
+                       "  K h = new;\n"
+                       "  initial begin\n"
+                       "    h.f = h.f.last();\n"
+                       "    $display(\"%s %0d\", h.f.name(), h.A);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "B 9\n");
+}
+
+TEST(EnumMethodOnAReferencedType, LeavesTheModulesConstantsToTheirOwnType) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package p;\n"
+                 "  enum { A = 3, B = 7 } e;\n"
+                 "endpackage\n"
+                 "module top;\n"
+                 "  var type(p::e) x;\n"
+                 "  typedef type(p::e) t;\n"
+                 "  enum { C = 1, A = 5, D = 6 } own;\n"
+                 "  initial begin\n"
+                 "    own = A;\n"
+                 "    $display(\"%0d %s %0d %0d\", A, own.next().name(),\n"
+                 "             own.num(), A.num());\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "5 D 3 3\n");
 }
 
 }  // namespace

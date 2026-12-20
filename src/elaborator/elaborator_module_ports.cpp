@@ -24,6 +24,7 @@
 #include "elaborator/elaborator_items_params.h"
 #include "elaborator/elaborator_port_binding_internal.h"
 #include "elaborator/net_data_type.h"
+#include "elaborator/referenced_enumerations.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_io_decl.h"
 #include "elaborator/type_eval.h"
@@ -414,6 +415,12 @@ static RtlirPort ElaborateOnePort(const ModuleDecl* decl, const PortDecl& port,
                  Is4stateType(port.data_type, ctx.typedefs);
   rp.enum_type_name =
       EnumerationNamedBy(port.data_type, ctx.typedefs, ctx.arena).name;
+  if (rp.enum_type_name.empty())
+    rp.enum_type_name =
+        RecordReferencedEnumeration(*ctx.mod, port.data_type,
+                                    {.typedefs = ctx.typedefs,
+                                     .constants = ctx.param_scope,
+                                     .arena = ctx.arena});
   if (decl->decl_kind != ModuleDeclKind::kChecker && !port_is_var &&
       !port.data_type.is_interconnect &&
       port.data_type.net_keyword == DataTypeKind::kImplicit &&

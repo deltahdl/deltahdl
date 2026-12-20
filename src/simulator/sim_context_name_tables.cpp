@@ -337,7 +337,7 @@ const EnumTypeInfo* DeclaredNameTables::FindEnumTypeDeclaringMember(
     std::string_view member, std::string_view scope) const {
   const EnumTypeInfo* scoped = nullptr;
   for (const auto& [kKey, kInfo] : enum_types_) {
-    if (!DeclaresMember(kInfo, member)) continue;
+    if (kInfo.is_reference || !DeclaresMember(kInfo, member)) continue;
     auto sep = kKey.find("::");
     if (!scope.empty()) {
       if (sep != std::string_view::npos && kKey.substr(0, sep) == scope)

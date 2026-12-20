@@ -53,6 +53,8 @@ void FoldMemberDims(DataType& type, const ScopeMap& scope, Arena& arena);
 
 void FoldTypeDims(DataType& type, const ScopeMap& scope, Arena& arena);
 
+void FoldEnumValues(DataType& type, const ScopeMap& scope, Arena& arena);
+
 void FoldUnpackedDims(std::vector<Expr*>& dims, const ScopeMap& scope,
                       Arena& arena);
 

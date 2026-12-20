@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 
+#include "elaborator/referenced_enumerations.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_enum_member.h"
 #include "fixture_elaborator.h"
@@ -285,6 +286,185 @@ TEST(ScopeTypeReferenceElaborator, TypeNamesFollowThePackagesImports) {
     ASSERT_NE(h, nullptr);
     EXPECT_EQ(h->assoc_index_width, 8U);
   }
+}
+
+struct ReferencedEnumeration {
+  std::string_view ahead;
+  std::string_view inside;
+  std::ptrdiff_t declared;
+};
+
+constexpr std::string_view kUnitEnumeration = "enum { A, B } e;\n";
+constexpr std::string_view kPackageEnumeration =
+    "package p;\nenum { A, B } e;\nendpackage\n";
+
+constexpr ReferencedEnumeration kEnumerationReferences[] = {
+    {"", "enum { A, B } e;\nvar type(e) x;\n", 1},
+    {"", "enum { A, B } e;\nvar type(A) x;\n", 1},
+    {"", "enum { A, B } e;\ntypedef type(e) t;\nt x;\n", 1},
+    {"", "enum { A, B } e;\ntypedef type(A) t;\nt x;\n", 1},
+    {"", "enum { A, B } e;\nlocalparam type T = type(e);\nT x;\n", 1},
+    {"", "struct { int k; enum { A, B } m; } s;\nvar type(s.m) x;\n", 1},
+    {"", "enum { A, B } a [2];\nvar type(a[0]) x;\n", 1},
+    {kUnitEnumeration, "var type($unit::e) x;\n", 0},
+    {kUnitEnumeration, "var type($unit::A) x;\n", 0},
+    {kUnitEnumeration, "var type(e) x;\n", 0},
+    {kUnitEnumeration, "typedef type($unit::e) t;\nt x;\n", 0},
+    {kUnitEnumeration, "localparam type T = type($unit::e);\nT x;\n", 0},
+    {kPackageEnumeration, "var type(p::e) x;\n", 0},
+    {kPackageEnumeration, "typedef type(p::A) t;\nt x;\n", 0},
+    {kPackageEnumeration, "import p::*;\nvar type(e) x;\n", 0},
+    {kPackageEnumeration, "import p::e;\nvar type(e) x;\n", 0},
+    {"class C;\nstatic enum { A, B } sp;\nendclass\n", "var type(C::sp) x;\n",
+     0},
+};
+
+std::string ConstantsOfX(const RtlirModule& mod) {
+  auto x = std::ranges::find(mod.variables, "x", &RtlirVariable::name);
+  if (x == mod.variables.end()) return "no x";
+  const auto* members = EnumerationNamed(mod, x->enum_type_name);
+  if (members == nullptr) return "no enumeration";
+  std::string names;
+  for (const RtlirEnumMember& member : *members)
+    names.append(member.name).append(";");
+  return names;
+}
+
+void ExpectReferenceOnly(const RtlirModule& mod,
+                         const ReferencedEnumeration& from) {
+  EXPECT_EQ(TimesDeclared(mod, "A"), from.declared);
+  EXPECT_EQ(TimesDeclared(mod, "B"), from.declared);
+  EXPECT_EQ(ConstantsOfX(mod), "A;B;");
+}
+
+TEST(EnumerationTypeReferenceElaborator, StandsForTheEnumerationItRefersTo) {
+  for (const ReferencedEnumeration& from : kEnumerationReferences) {
+    const std::string kSource =
+        std::format("{}module m;\n{}endmodule\n", from.ahead, from.inside);
+    SCOPED_TRACE(kSource);
+    ElabFixture f;
+    const RtlirDesign* design = ElaborateSrc(kSource, f, "m");
+    ASSERT_NE(design, nullptr);
+    EXPECT_FALSE(f.has_errors);
+    ExpectReferenceOnly(*design->top_modules[0], from);
+  }
+}
+
+TEST(EnumerationTypeReferenceElaborator, StandsForItInEveryInstance) {
+  for (const ReferencedEnumeration& from : kEnumerationReferences) {
+    const std::string kSource = std::format(
+        "{}module sub;\n{}endmodule\nmodule m;\nsub u1();\nsub u2();\n"
+        "endmodule\n",
+        from.ahead, from.inside);
+    SCOPED_TRACE(kSource);
+    ElabFixture f;
+    const RtlirDesign* design = ElaborateSrc(kSource, f, "m");
+    ASSERT_NE(design, nullptr);
+    EXPECT_FALSE(f.has_errors);
+    const auto& instances = design->top_modules[0]->children;
+    ASSERT_EQ(instances.size(), 2U);
+    ExpectReferenceOnly(*instances[0].resolved, from);
+    ExpectReferenceOnly(*instances[1].resolved, from);
+  }
+}
+
+constexpr std::string_view kUnitReferences[] = {
+    "var type($unit::e) x;\n",
+    "var type($unit::A) x;\n",
+    "typedef type($unit::e) t;\nt x;\n",
+    "localparam type T = type($unit::e);\nT x;\n",
+};
+
+constexpr std::string_view kOwnEnumerations[] = {
+    "enum { C, A } own;\n",
+    "enum { C, A } e;\n",
+    "typedef enum { C, A } own;\n",
+};
+
+TEST(EnumerationTypeReferenceElaborator, LeavesItsNamesToTheModule) {
+  for (std::string_view reference : kUnitReferences) {
+    for (std::string_view own : kOwnEnumerations) {
+      for (const std::string& inside : {std::format("{}{}", reference, own),
+                                        std::format("{}{}", own, reference)}) {
+        SCOPED_TRACE(inside);
+        ElabFixture f;
+        const RtlirDesign* design = ElaborateSrc(
+            std::format("{}module m;\n{}endmodule\n", kUnitEnumeration, inside),
+            f, "m");
+        ASSERT_NE(design, nullptr);
+        EXPECT_FALSE(f.has_errors);
+        EXPECT_EQ(TimesDeclared(*design->top_modules[0], "A"), 1);
+        EXPECT_EQ(TimesDeclared(*design->top_modules[0], "C"), 1);
+        EXPECT_EQ(ConstantsOfX(*design->top_modules[0]), "A;B;");
+      }
+    }
+  }
+}
+
+constexpr std::string_view kBlocksReferring[] = {
+    "var type($unit::e) x;\nenum { C, A } y;\ny = A;\n",
+    "enum { C, A } y;\nvar type($unit::e) x;\ny = A;\n",
+    "var type($unit::e) x;\nbegin\nenum { C, A } y;\ny = A;\nend\n",
+    "int A;\nvar type($unit::e) x;\nA = 3;\n",
+    "int A;\nbegin\nvar type($unit::e) x;\nA = 3;\nend\n",
+    "typedef type($unit::e) t;\nt x;\nint A;\nA = 3;\n",
+};
+
+TEST(EnumerationTypeReferenceElaborator, LeavesItsNamesToTheBlock) {
+  for (std::string_view block : kBlocksReferring) {
+    const std::string kSource =
+        std::format("{}module m;\ninitial begin\n{}end\nendmodule\n",
+                    kUnitEnumeration, block);
+    SCOPED_TRACE(kSource);
+    ElabFixture f;
+    ElaborateSrc(kSource, f, "m");
+    EXPECT_FALSE(f.has_errors);
+  }
+}
+
+TEST(EnumerationTypeReferenceElaborator, KeepsTheEnumerationsNamesTaken) {
+  const std::string kSource =
+      "module m;\n"
+      "enum { A, B } e;\n"
+      "var type(e) x;\n"
+      "enum { C, A } own;\n"
+      "endmodule\n";
+  ElabFixture f;
+  ElaborateSrc(kSource, f);
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(),
+                    "enum member name 'A' is already declared in this scope",
+                    LineHolding(kSource, "own"), "6.19"));
+}
+
+std::string AssigningTo(std::string_view declaration) {
+  return std::format(
+      "module m;\n"
+      "enum {{ A, B }} e;\n"
+      "typedef type(e) t1;\n"
+      "typedef type(A) t2;\n"
+      "typedef enum {{ C, D }} other;\n"
+      "t1 x;\n"
+      "{} y;\n"
+      "initial x = y;\n"
+      "endmodule\n",
+      declaration);
+}
+
+TEST(EnumerationTypeReferenceElaborator, TwoNamesOfOneEnumerationMatch) {
+  ElabFixture f;
+  ElaborateSrc(AssigningTo("t2"), f);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(EnumerationTypeReferenceElaborator, AnotherEnumerationNeedsACast) {
+  const std::string kSource = AssigningTo("other");
+  ElabFixture f;
+  ElaborateSrc(kSource, f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "value of enum type 'other' assigned to enum "
+                            "variable of type 't1' without cast",
+                            LineHolding(kSource, "initial"), "6.19.3"));
 }
 
 }  // namespace

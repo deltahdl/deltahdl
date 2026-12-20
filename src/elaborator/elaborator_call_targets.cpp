@@ -310,7 +310,7 @@ void CheckSubroutineCalls(const ModuleItem& item, DataScope& scope,
 }
 
 void DeclareEnumConstants(const DataType& type, DataScope& scope) {
-  for (const EnumMember& member : type.enum_members) {
+  for (const EnumMember& member : EnumMembersWrittenIn(type)) {
     if (member.range_start == nullptr) {
       scope.module_vars.emplace(member.name, DeclaredVar{&type});
       continue;

@@ -66,15 +66,10 @@ struct EnumMemberFolder {
   }
 };
 
-bool TakesTheTypeOfAnExpression(const DataType& type) {
-  return type.written_type_ref != nullptr &&
-         type.written_type_ref->type_value == nullptr;
-}
-
 void VisitEnumTypes(const DataType& type, const std::string& path,
                     const EnumTypeVisitor& fn) {
-  if (type.kind == DataTypeKind::kEnum) fn(path, type);
   if (TakesTheTypeOfAnExpression(type)) return;
+  if (type.kind == DataTypeKind::kEnum) fn(path, type);
   for (const auto& sm : type.struct_members) {
     if (sm.nested_type == nullptr) continue;
     std::string member_path =
@@ -127,6 +122,16 @@ std::unordered_set<std::string> NamesDeclaredBefore(
 }
 
 }  // namespace
+
+bool TakesTheTypeOfAnExpression(const DataType& type) {
+  return type.written_type_ref != nullptr &&
+         type.written_type_ref->type_value == nullptr;
+}
+
+const std::vector<EnumMember>& EnumMembersWrittenIn(const DataType& type) {
+  static const std::vector<EnumMember> kNone;
+  return TakesTheTypeOfAnExpression(type) ? kNone : type.enum_members;
+}
 
 bool LiteralHasXZ(std::string_view txt) {
   auto apos = txt.find('\'');

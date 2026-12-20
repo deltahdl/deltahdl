@@ -388,6 +388,8 @@ struct RtlirModule {
   std::vector<RtlirImport> imports;
 
   std::unordered_map<std::string_view, std::vector<RtlirEnumMember>> enum_types;
+  std::unordered_map<std::string_view, RtlirReferencedEnum>
+      referenced_enum_types;
   const ModuleDecl* decl = nullptr;
   std::vector<TypeRefCompareResult> type_ref_compares;
   std::vector<RtlirEnumMember> enum_constants;

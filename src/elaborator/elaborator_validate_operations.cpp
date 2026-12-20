@@ -16,6 +16,7 @@
 #include "common/types.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator_data.h"
+#include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_validate_internal.h"
@@ -312,9 +313,9 @@ bool ElaboratorOperationRules::IsHierarchicalMemberAccess(const Expr* e) const {
 
 static bool EnumeratesConstant(const DataType& type, std::string_view name) {
   return type.kind == DataTypeKind::kEnum &&
-         std::ranges::any_of(type.enum_members, [&](const EnumMember& m) {
-           return m.name == name;
-         });
+         std::ranges::any_of(
+             EnumMembersWrittenIn(type),
+             [&](const EnumMember& m) { return m.name == name; });
 }
 
 static bool DeclaresTypeParameter(const ModuleItem& item) {

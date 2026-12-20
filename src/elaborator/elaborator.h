@@ -253,7 +253,7 @@ class Elaborator : public ElaboratorClassRules {
   std::string_view UnresolvedNettypeOf(const DataType& type) const;
 
   void ElaborateVarDecl(ModuleItem* item, RtlirModule* mod);
-  std::string_view ResolveVarDeclTypeRefs(ModuleItem* item, RtlirModule* mod);
+  void ResolveVarDeclTypeRefs(ModuleItem* item, RtlirModule* mod);
   ModuleItem* DeclarationOfInstance(ModuleItem* item, const RtlirModule& mod);
   ModuleItem* ResolveArgumentTypeRefs(ModuleItem* item, RtlirModule* mod);
   DataType ArgumentTypedef(const DataType& element, std::vector<Expr*> dims,
@@ -546,8 +546,7 @@ class Elaborator : public ElaboratorClassRules {
 
   std::string_view ScopedName(std::string_view base);
   std::string_view InternedGenPrefix();
-  std::string_view ResolveTypeRef(DataType& dt, SourceLoc loc,
-                                  const RtlirModule* mod);
+  void ResolveTypeRef(DataType& dt, SourceLoc loc, const RtlirModule* mod);
 
   void ValidateArrayInitPattern(const ModuleItem* item, const RtlirModule* mod);
 

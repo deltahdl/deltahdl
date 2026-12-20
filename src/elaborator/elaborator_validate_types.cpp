@@ -314,6 +314,7 @@ static void CheckEnumAutoIncrement(bool next_increments, int64_t next_val,
 
 void Elaborator::ValidateEnumDecl(const DataType& dtype, SourceLoc loc,
                                   bool declares_its_constants) {
+  if (TakesTheTypeOfAnExpression(dtype)) return;
   CheckEnumBaseType(dtype, loc, typedefs_, diag_);
   auto base_width = EvalTypeWidth(EnumArrayElement(dtype), typedefs_);
   bool is_2state = !Is4stateType(dtype, typedefs_);
@@ -361,7 +362,7 @@ void Elaborator::ValidateEnumDecl(const DataType& dtype, SourceLoc loc,
 void Elaborator::TrackEnumVariable(const ModuleItem* item) {
   if (item->data_type.kind == DataTypeKind::kEnum) {
     enum_var_names_.insert(item->name);
-    for (const auto& m : item->data_type.enum_members) {
+    for (const auto& m : EnumMembersWrittenIn(item->data_type)) {
       enum_member_names_.insert(m.name);
     }
     return;

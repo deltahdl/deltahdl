@@ -252,6 +252,7 @@ void RegisterDesignEnumTypes(const RtlirDesign* design, SimContext& ctx,
     info.width = EvalTypeWidth(EnumArrayElement(*kDtype));
     info.is_4state = Is4stateType(*kDtype, TypedefMap{});
     info.is_signed = IsSignedType(*kDtype, TypedefMap{});
+    info.is_reference = TakesTheTypeOfAnExpression(*kDtype);
     for (const RtlirEnumMember& m :
          FoldEnumMembers(kDtype->enum_members, design->unit_constants, arena)) {
       info.members.push_back(EnumMemberInfoOf(m, info.width, ctx, arena));

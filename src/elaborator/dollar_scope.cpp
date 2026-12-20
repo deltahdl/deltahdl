@@ -10,6 +10,7 @@
 
 #include "elaborator/dollar_contexts.h"
 #include "elaborator/dollar_scope_internal.h"
+#include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/queue_dim.h"
 #include "elaborator/std_package.h"
@@ -76,7 +77,7 @@ static bool DeclaresAType(const ModuleItem* item) {
 }
 
 static void NoteEnumConstants(const DataType& type, DollarScope& scope) {
-  for (const EnumMember& member : type.enum_members) {
+  for (const EnumMember& member : EnumMembersWrittenIn(type)) {
     if (member.range_start != nullptr) {
       scope.numbered_enums.push_back(&member);
     } else {

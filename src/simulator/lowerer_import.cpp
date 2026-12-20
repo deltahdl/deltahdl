@@ -426,15 +426,13 @@ using PackageSet = std::unordered_set<const PackageDecl*>;
 void CollectEnumConstantNames(const DataType& type, ScopeMap& values,
                               Arena& arena,
                               std::vector<std::string_view>& names) {
-  for (const RtlirEnumMember& m :
-       FoldEnumMembers(type.enum_members, values, arena)) {
-    values[m.name] = m.value;
-    names.push_back(m.name);
-  }
-  for (const StructMember& sm : type.struct_members) {
-    if (sm.nested_type != nullptr)
-      CollectEnumConstantNames(*sm.nested_type, values, arena, names);
-  }
+  ForEachEnumTypeIn(type, [&](std::string_view, const DataType& enumeration) {
+    for (const RtlirEnumMember& m :
+         FoldEnumMembers(enumeration.enum_members, values, arena)) {
+      values[m.name] = m.value;
+      names.push_back(m.name);
+    }
+  });
 }
 
 std::vector<std::string_view> PackageEnumConstantNames(const PackageDecl* pkg,

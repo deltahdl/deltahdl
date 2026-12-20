@@ -7,6 +7,7 @@
 #include <string_view>
 #include <vector>
 
+#include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/std_package.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
@@ -69,7 +70,7 @@ void DeclareBodyParameter(const ModuleItem& param, NameScope& scope) {
 }
 
 void DeclareEnumConstants(const DataType& type, NameScope& scope) {
-  for (const EnumMember& constant : type.enum_members) {
+  for (const EnumMember& constant : EnumMembersWrittenIn(type)) {
     const auto [kAt, kAdded] =
         scope.names.emplace(constant.name, DataSymbol(type, 0, scope));
     if (!kAdded) continue;

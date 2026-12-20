@@ -564,6 +564,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/constant_function_calls.cpp
     elaborator/constant_xz_bits.cpp
     elaborator/real_use_rules.cpp
+    elaborator/referenced_enumerations.cpp
     elaborator/elaborator_process.cpp
     elaborator/elaborator_process_validate.cpp
     elaborator/elaborator_resolve.cpp

@@ -16,6 +16,7 @@
 #include "elaborator/const_eval.h"
 #include "elaborator/constant_scope.h"
 #include "elaborator/elaborator.h"
+#include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_internal.h"
@@ -464,7 +465,7 @@ void ScopeNameSet::AddItemEnumerations(const ModuleItem* item) {
 }
 
 void ScopeNameSet::AddEnumerations(const DataType& type) {
-  for (const EnumMember& member : type.enum_members) {
+  for (const EnumMember& member : EnumMembersWrittenIn(type)) {
     if (member.range_start != nullptr) {
       numbered_enum_names_.insert(member.name);
     } else {

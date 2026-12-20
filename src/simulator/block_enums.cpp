@@ -299,13 +299,19 @@ struct BlockEnumWalk {
   }
 
   void RegisterTypedef(const ModuleItem* td, BlockTypeNames& aliases) {
-    ForEachEnumTypeOfItem(td, [&](std::string_view path, const DataType& t) {
+    const EnumTypeVisitor kRegister = [&](std::string_view path,
+                                          const DataType& t) {
       auto* key = arena.Create<std::string>(BlockEnumKey(td, path));
       if (ctx.FindEnumType(*key) == nullptr) Register(*key, t);
       if (!path.empty()) return;
       aliases[td->name] = {*key, nullptr, nullptr, {}};
       ctx.RegisterTypeDeclaration(*key, td);
-    });
+    };
+    if (td->typedef_type.kind == DataTypeKind::kEnum) {
+      kRegister({}, td->typedef_type);
+    } else {
+      ForEachEnumTypeOfItem(td, kRegister);
+    }
   }
 
   const DataType* AggregateThroughNames(const DataType& type,
@@ -605,7 +611,8 @@ void ForEachBlockEnumMember(
     const Stmt* stmt, SimContext& ctx,
     const std::function<void(const EnumMemberInfo&, const EnumTypeInfo&)>& fn) {
   if (stmt != nullptr && stmt->kind == StmtKind::kVarDecl &&
-      stmt->var_decl_type.kind == DataTypeKind::kEnum) {
+      stmt->var_decl_type.kind == DataTypeKind::kEnum &&
+      !TakesTheTypeOfAnExpression(stmt->var_decl_type)) {
     const EnumTypeInfo* info = ctx.FindEnumType(BlockVarEnumKey(stmt));
     if (info == nullptr) return;
     for (const EnumMemberInfo& m : info->members) fn(m, *info);

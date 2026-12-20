@@ -237,16 +237,18 @@ DataType NamedBehindScope(const DataType& type, const DeclaringScope& scope,
   return InTypedefScopes(type, TypesVisibleIn(scope), arena);
 }
 
-static bool WritesABound(const DataType& type) {
+static bool WritesAConstant(const DataType& type) {
   return type.packed_dim_left != nullptr || !type.struct_members.empty() ||
-         !type.enum_array_dims.empty();
+         !type.enum_array_dims.empty() || !type.enum_members.empty();
 }
 
 DataType TypeBehindScope(const DataType& type, const DeclaringScope& scope,
                          Arena& arena) {
   DataType behind = NamedBehindScope(type, scope, arena);
-  if (WritesABound(behind))
-    FoldTypeDims(behind, ConstantsVisibleIn(scope), arena);
+  if (!WritesAConstant(behind)) return behind;
+  const ScopeMap kConstants = ConstantsVisibleIn(scope);
+  FoldTypeDims(behind, kConstants, arena);
+  FoldEnumValues(behind, kConstants, arena);
   return behind;
 }
 

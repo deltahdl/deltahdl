@@ -5,6 +5,7 @@
 
 #include "common/arena.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/queue_dim.h"
 #include "elaborator/type_eval.h"
 #include "lexer/token.h"
@@ -106,6 +107,14 @@ void FoldTypeDims(DataType& type, const ScopeMap& scope, Arena& arena) {
   for (auto& [left, right] : type.enum_array_dims)
     FoldPackedBounds(left, right, scope, arena);
   FoldMemberDims(type, scope, arena);
+}
+
+void FoldEnumValues(DataType& type, const ScopeMap& scope, Arena& arena) {
+  for (EnumMember& member : type.enum_members) {
+    FoldPackedBounds(member.range_start, member.range_end, scope, arena);
+    if (!ExprContainsXZ(member.value))
+      member.value = FoldedBound(member.value, scope, arena);
+  }
 }
 
 static uint32_t ScopedMemberStorageWidth(const StructMember& m,

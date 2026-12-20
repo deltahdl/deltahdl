@@ -53,13 +53,15 @@ static void CollectEnumMembers(const ClassEnumScope& scope,
       EvalTypeWidth(EnumArrayElement(decl_type), TypedefMap{}, scope.constants);
   type.is_4state = Is4stateType(decl_type, TypedefMap{});
   type.is_signed = IsSignedType(decl_type, TypedefMap{});
+  type.is_reference = TakesTheTypeOfAnExpression(decl_type);
   for (const RtlirEnumMember& m :
        FoldEnumMembers(decl_type.enum_members, scope.constants, arena)) {
     EnumMemberInfo member = EnumMemberInfoOf(m, type.width, ctx, arena);
+    type.members.push_back(member);
+    if (type.is_reference) continue;
     info->enum_members[std::string(m.name)] = member.value;
     info->enum_literal_shapes[std::string(m.name)] = {
         type.width, type.is_signed, member.xz};
-    type.members.push_back(member);
   }
   ctx.RegisterEnumType(type.type_name, type);
 }

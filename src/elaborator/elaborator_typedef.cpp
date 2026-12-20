@@ -31,6 +31,7 @@
 #include "elaborator/net_data_type.h"
 #include "elaborator/nettype_registration.h"
 #include "elaborator/procedural_typedef_shape.h"
+#include "elaborator/referenced_enumerations.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_enum_member.h"
 #include "elaborator/scope_value_type.h"
@@ -234,6 +235,7 @@ void DeclareEnumType(const DataType& type, std::string_view key, uint32_t width,
     ctx.mod->enum_constants.push_back(m);
   }
   ctx.mod->enum_types[key] = std::move(members);
+  ctx.mod->referenced_enum_types.erase(key);
 }
 
 }  // namespace
@@ -515,6 +517,9 @@ void Elaborator::ElaborateTypedef(ModuleItem* item, RtlirModule* mod) {
                          .names_xz = &kNamesXz,
                          .holds_four_states = Is4stateType(type, typedefs_)});
       });
+  NameReferencedEnumeration(
+      *mod, item->name, item->typedef_type,
+      {.typedefs = typedefs_, .constants = scope, .arena = arena_});
   EmitArgumentEnumMembers(item->typedef_type, item->name, item->loc, mod);
 }
 
@@ -527,7 +532,8 @@ void Elaborator::EmitBareEnumMembers(const ModuleItem* item, RtlirModule* mod) {
 void Elaborator::EmitArgumentEnumMembers(const DataType& type,
                                          std::string_view key, SourceLoc loc,
                                          RtlirModule* mod) {
-  if (!type.param_assignment_written) return;
+  if (!type.param_assignment_written || TakesTheTypeOfAnExpression(type))
+    return;
   for (std::size_t i = 0; i < type.type_params.size(); ++i) {
     const DataType& argument = type.type_params[i];
     if (argument.kind == DataTypeKind::kEnum)
@@ -545,6 +551,10 @@ void Elaborator::DeclareTypeParamEnums(const DataType& written,
   const std::string_view kKey =
       overridden ? EnumTypeKey(param.name, "default", arena_) : param.name;
   EmitInPlaceEnumMembers(written, kKey, param.loc, mod);
+  NameReferencedEnumeration(*mod, kKey, written,
+                            {.typedefs = typedefs_,
+                             .constants = BuildParamScope(mod),
+                             .arena = arena_});
 }
 
 void Elaborator::EmitInPlaceEnumMembers(const DataType& type,
@@ -688,6 +698,12 @@ void EmitEnumLiteralsOfItems(
                             .names_xz = nullptr,
                             .holds_four_states = false});
     });
+    if (pi->kind == ModuleItemKind::kTypedef &&
+        EnumerationNamed(*mod, pi->name) == nullptr)
+      NameReferencedEnumeration(*mod, pi->name, pi->typedef_type,
+                                {.typedefs = ctx.typedefs,
+                                 .constants = kConstants,
+                                 .arena = ctx.arena});
   }
 }
 

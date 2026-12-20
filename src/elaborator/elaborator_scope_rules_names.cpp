@@ -51,7 +51,7 @@ std::string_view PersistentName(std::string name) {
 void AddEnumMemberNames(const DataType& type, std::string_view origin,
                         ProvidedNames& names) {
   const ScopeMap kNoScope;
-  for (const auto& em : type.enum_members) {
+  for (const auto& em : EnumMembersWrittenIn(type)) {
     if (em.name.empty()) continue;
     for (std::string& name : EnumMemberDeclaredNames(em, kNoScope)) {
       names.emplace(PersistentName(std::move(name)), origin);
@@ -288,7 +288,7 @@ static void CollectBlockEnumMemberNames(
     const Stmt* s, std::unordered_set<std::string_view>& names) {
   const ScopeMap kNoScope;
   auto collect = [&](std::string_view, const DataType& type) {
-    for (const auto& em : type.enum_members) {
+    for (const auto& em : EnumMembersWrittenIn(type)) {
       for (auto& n : EnumMemberDeclaredNames(em, kNoScope))
         names.insert(PersistentName(std::move(n)));
     }

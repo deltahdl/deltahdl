@@ -268,6 +268,7 @@ std::optional<SpecializedClassType> SpecializeType(
   if (!SubstituteTypeParam(spec, ctx.bound)) return std::nullopt;
   if (!FoldPackedDims(spec.type, ctx.bound.scope, ctx.arena))
     return std::nullopt;
+  FoldEnumValues(spec.type, ctx.bound.scope, ctx.arena);
   if (!SpecializeMembers(spec.type, ctx, hops)) return std::nullopt;
   auto own = FoldUnpackedDims(unpacked_dims, ctx.bound.scope, ctx.arena);
   if (!own) return std::nullopt;

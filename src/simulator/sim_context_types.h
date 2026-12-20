@@ -65,6 +65,7 @@ struct EnumTypeInfo {
   uint32_t width = 32;
   bool is_4state = false;
   bool is_signed = false;
+  bool is_reference = false;
 };
 
 struct StructTypeInfo;

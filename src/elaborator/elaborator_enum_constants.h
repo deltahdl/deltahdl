@@ -17,6 +17,10 @@ namespace delta {
 
 struct ClassDecl;
 
+bool TakesTheTypeOfAnExpression(const DataType& type);
+
+const std::vector<EnumMember>& EnumMembersWrittenIn(const DataType& type);
+
 using EnumTypeVisitor = std::function<void(std::string_view member_path,
                                            const DataType& enum_type)>;
 void ForEachEnumTypeIn(const DataType& type, const EnumTypeVisitor& fn);

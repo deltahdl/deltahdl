@@ -13,9 +13,11 @@
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "elaborator/elaborator.h"
+#include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/referenced_enumerations.h"
 #include "elaborator/type_eval.h"
 #include "lexer/token.h"
 #include "parser/ast_design.h"
@@ -87,8 +89,9 @@ static bool ItemDeclaresEnumMember(const ModuleItem& item,
                              ? item.typedef_type
                              : item.data_type;
   if (type.kind != DataTypeKind::kEnum) return false;
-  return std::any_of(type.enum_members.begin(), type.enum_members.end(),
-                     [name](const EnumMember& m) { return m.name == name; });
+  return std::ranges::any_of(
+      EnumMembersWrittenIn(type),
+      [name](const EnumMember& m) { return m.name == name; });
 }
 
 static bool IsPackageEnumMemberRef(const Expr* e, const CompilationUnit* unit) {
@@ -367,7 +370,8 @@ void ReportCrossEnumAssigns(const Stmt* s, const EnumTypeLookup& lookup,
       s->rhs->kind == ExprKind::kIdentifier) {
     std::string_view to = EnumTypeOfName(ExprIdent(s->lhs), lookup);
     std::string_view from = EnumTypeOfName(s->rhs->text, lookup);
-    if (!to.empty() && !from.empty() && to != from) {
+    if (!to.empty() && !from.empty() &&
+        !SameEnumeration(lookup.typedefs.at(to), lookup.typedefs.at(from))) {
       diag.Error(s->range.start,
                  std::format("value of enum type '{}' assigned to enum "
                              "variable of type '{}' without cast",

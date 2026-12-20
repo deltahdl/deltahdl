@@ -1,10 +1,13 @@
 #include <algorithm>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "common/arena.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/rtlir_enum_member.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_type.h"
 #include "simulator/block_enums.h"
@@ -50,16 +53,31 @@ static void SetModuleEnumShape(const RtlirModule* mod,
   info.is_signed = IsSignedType(*it->second, TypedefMap{});
 }
 
+static void RegisterEnumOfMembers(EnumTypeInfo info,
+                                  std::span<const RtlirEnumMember> members,
+                                  SimContext& ctx, Arena& arena) {
+  for (const RtlirEnumMember& m : members)
+    info.members.push_back(EnumMemberInfoOf(m, info.width, ctx, arena));
+  ctx.RegisterEnumType(info.type_name, info);
+}
+
 void Lowerer::RegisterEnumTypes(const RtlirModule* mod) {
+  for (const auto& [kName, kEnum] : mod->referenced_enum_types) {
+    if (ctx_.FindEnumType(kName)) continue;
+    RegisterEnumOfMembers({.type_name = kName,
+                           .members = {},
+                           .width = kEnum.width,
+                           .is_4state = kEnum.is_4state,
+                           .is_signed = kEnum.is_signed,
+                           .is_reference = true},
+                          kEnum.members, ctx_, arena_);
+  }
   for (const auto& [kName, kMembers] : mod->enum_types) {
     if (ctx_.FindEnumType(kName)) continue;
     EnumTypeInfo info;
     info.type_name = kName;
     SetModuleEnumShape(mod, design_, info);
-    for (const auto& m : kMembers) {
-      info.members.push_back(EnumMemberInfoOf(m, info.width, ctx_, arena_));
-    }
-    ctx_.RegisterEnumType(kName, info);
+    RegisterEnumOfMembers(std::move(info), kMembers, ctx_, arena_);
   }
   RegisterBlockEnumTypes(mod, design_, ctx_, arena_);
 }

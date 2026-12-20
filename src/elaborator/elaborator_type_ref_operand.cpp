@@ -16,6 +16,7 @@
 #include "elaborator/const_eval_internal.h"
 #include "elaborator/elaborator_class_lookup.h"
 #include "elaborator/elaborator_class_typedef_specialization.h"
+#include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_operations.h"
 #include "elaborator/expression_self_type.h"
@@ -566,9 +567,9 @@ void ElaboratorOperationRules::InUnitExprTypeScope(
 }
 
 static bool DeclaresEnumConstant(const DataType& type, std::string_view name) {
-  return std::ranges::any_of(type.enum_members, [&](const EnumMember& member) {
-    return member.name == name;
-  });
+  return std::ranges::any_of(
+      EnumMembersWrittenIn(type),
+      [&](const EnumMember& member) { return member.name == name; });
 }
 
 static bool ClassDeclaresName(const ClassDecl& cls, std::string_view name,

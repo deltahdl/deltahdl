@@ -28,6 +28,7 @@
 #include "elaborator/elaborator_class_typedef_specialization.h"
 #include "elaborator/elaborator_data.h"
 #include "elaborator/elaborator_decls_internal.h"
+#include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_validate_classes_internal.h"
@@ -36,6 +37,7 @@
 #include "elaborator/nettype_uses.h"
 #include "elaborator/packed_bound_rules.h"
 #include "elaborator/param_value_assignability.h"
+#include "elaborator/referenced_enumerations.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
 #include "elaborator/type_eval.h"
@@ -571,17 +573,14 @@ static void ResolveOrReportClassScopedDeclType(ModuleItem* item,
                                   diag);
 }
 
-std::string_view Elaborator::ResolveVarDeclTypeRefs(ModuleItem* item,
-                                                    RtlirModule* mod) {
+void Elaborator::ResolveVarDeclTypeRefs(ModuleItem* item, RtlirModule* mod) {
   std::vector<Expr*> taken_dims =
       TypeRefUnpackedDims(item->data_type.type_ref_expr, mod);
-  std::string_view adopted_enumeration =
-      ResolveTypeRef(item->data_type, item->loc, mod);
+  ResolveTypeRef(item->data_type, item->loc, mod);
   TakeOperandDims(taken_dims, item->data_type, item->unpacked_dims);
   ResolveTypeRefIndexDims(
       item->unpacked_dims,
       [&](DataType& type) { ResolveTypeRef(type, item->loc, mod); }, arena_);
-  return adopted_enumeration;
 }
 
 DataType Elaborator::ArgumentTypedef(const DataType& element,
@@ -722,7 +721,7 @@ void Elaborator::ElaborateVarDecl(ModuleItem* item, RtlirModule* mod) {
   ReportUndeclaredTypeName(item);
   ReportSpecializationErrors(item->data_type, item->loc, mod);
 
-  std::string_view adopted_enumeration = ResolveVarDeclTypeRefs(item, mod);
+  ResolveVarDeclTypeRefs(item, mod);
 
   SpecializeClassScopedTypedef(item, unit_, BuildParamScope(mod), typedefs_,
                                arena_);
@@ -778,7 +777,12 @@ void Elaborator::ElaborateVarDecl(ModuleItem* item, RtlirModule* mod) {
 
   SetVariableTypeInfo(item, var, BuildParamScope(mod));
   NameAdoptedArrayTypedef(item, adopted_array_typedef, var);
-  if (!adopted_enumeration.empty()) var.enum_type_name = adopted_enumeration;
+  const std::string_view kReferenced =
+      RecordReferencedEnumeration(*mod, item->data_type,
+                                  {.typedefs = typedefs_,
+                                   .constants = BuildParamScope(mod),
+                                   .arena = arena_});
+  if (!kReferenced.empty()) var.enum_type_name = kReferenced;
   BindCovergroupVariable(*item, var, mod, unit_, arena_);
 
   ElaborateUnpackedDims(
@@ -789,8 +793,8 @@ void Elaborator::ElaborateVarDecl(ModuleItem* item, RtlirModule* mod) {
   TrackVarArrayInfo(item, var, BuildParamScope(mod), var_array_info_);
 
   var.attrs = ResolveAttributes(item->attrs, diag_, BuildConstantScope(mod));
-  bool writes_its_type =
-      adopted_array_typedef.empty() && adopted_enumeration.empty();
+  bool writes_its_type = adopted_array_typedef.empty() &&
+                         !TakesTheTypeOfAnExpression(item->data_type);
   ValidateVarDeclTypes(item, BuildParamScope(mod), writes_its_type);
   EmitDeclarationEnumMembers(item, writes_its_type, mod);
   mod->variables.push_back(var);

@@ -11,6 +11,7 @@
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "elaborator/class_method_reads.h"
+#include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/rtlir.h"
@@ -32,7 +33,7 @@ std::unordered_set<std::string_view> UnitScopeOwnNames(
     names.insert(item->name);
     if (item->class_decl != nullptr) names.insert(item->class_decl->name);
     for (const DataType* type : {&item->data_type, &item->typedef_type}) {
-      for (const EnumMember& member : type->enum_members)
+      for (const EnumMember& member : EnumMembersWrittenIn(*type))
         names.insert(member.name);
     }
   }

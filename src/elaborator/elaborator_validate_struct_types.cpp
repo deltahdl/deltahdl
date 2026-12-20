@@ -102,18 +102,14 @@ static const RtlirEnumMember* EnumConstantNamed(const RtlirModule* mod,
   return nullptr;
 }
 
-static std::string_view AdoptEnumerationType(DataType& dt,
-                                             const RtlirEnumMember& constant,
-                                             std::string_view key,
-                                             const TypeRefScope& scope) {
+static void AdoptEnumerationType(DataType& dt, const RtlirEnumMember& constant,
+                                 std::string_view key,
+                                 const TypeRefScope& scope) {
   if (scope.typedefs.count(key) != 0) {
     AdoptReferencedType(dt, TypeNameToDataType(key));
-    return {};
+    return;
   }
-  bool is_const = dt.is_const;
-  dt = *constant.enumeration;
-  dt.is_const = is_const;
-  return key;
+  AdoptWholeType(dt, *constant.enumeration);
 }
 
 static bool DeclaresAType(const ModuleItem& item) {
@@ -260,8 +256,8 @@ static bool AdoptRecordedValueType(
   return true;
 }
 
-std::string_view Elaborator::ResolveTypeRef(DataType& dt, SourceLoc loc,
-                                            const RtlirModule* mod) {
+void Elaborator::ResolveTypeRef(DataType& dt, SourceLoc loc,
+                                const RtlirModule* mod) {
   ResolveMemberTypeRefs(
       dt,
       [&](DataType& type) {
@@ -273,7 +269,7 @@ std::string_view Elaborator::ResolveTypeRef(DataType& dt, SourceLoc loc,
   if (!dt.type_ref_expr) {
     if (dt.kind == DataTypeKind::kNamed)
       RefreshFoldedTypeRef(dt.type_name, mod);
-    return {};
+    return;
   }
   auto* ref = dt.type_ref_expr;
   CheckTypeRefArgInner(ref, loc, mod);
@@ -287,32 +283,32 @@ std::string_view Elaborator::ResolveTypeRef(DataType& dt, SourceLoc loc,
                             .constants = cu_param_scope_};
   ReportTypeRefPrefixNotAClass(
       ref, loc, {mod->params, typedefs_, class_names_, unit_}, diag_);
-  if (ResolveScopedTypeRef(dt, ref, kScope)) return {};
+  if (ResolveScopedTypeRef(dt, ref, kScope)) return;
   if (std::optional<UnpackedArrayType> array = TypeRefValueArray(ref, mod)) {
     AdoptReferencedType(dt, array->element);
-    return {};
+    return;
   }
   if (std::optional<DataType> returned = CalledFunctionType(ref)) {
     AdoptReferencedType(dt, *returned);
-    return {};
+    return;
   }
-  if (AdoptExpressionTypeRef(dt, ref, mod)) return {};
+  if (AdoptExpressionTypeRef(dt, ref, mod)) return;
   std::string_view enumeration;
   if (const RtlirEnumMember* constant =
           EnumConstantNamed(mod, ref->text, enumeration)) {
-    return AdoptEnumerationType(dt, *constant, enumeration, kScope);
+    AdoptEnumerationType(dt, *constant, enumeration, kScope);
+    return;
   }
   if (std::optional<DataType> declared = NetOrVariableType(
           *mod,
           DeclaredScopedName(ref->text, gen_prefix_scopes_, declared_names_))) {
     AdoptReferencedType(dt, *declared);
-    return {};
+    return;
   }
   if (AdoptRecordedValueType(dt, ref->text, *mod, var_types_, arena_)) {
-    return {};
+    return;
   }
   ResolveNamedTypeRef(dt, ref->text, kScope);
-  return {};
 }
 
 std::vector<Expr*> ResolveScopeTypeRef(DataType& dt,

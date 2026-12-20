@@ -9,6 +9,7 @@
 
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
+#include "elaborator/referenced_enumerations.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_enum_member.h"
 #include "parser/ast_expr.h"
@@ -85,10 +86,7 @@ const std::vector<RtlirEnumMember>* EnumMembers(const Expr* operand) {
   if (!operand || operand->kind != ExprKind::kIdentifier) return nullptr;
   const RtlirVariable* var = RegisteredVariable(operand->text);
   if (!var || var->enum_type_name.empty()) return nullptr;
-  const RtlirModule* mod = RegisteredModule();
-  auto it = mod->enum_types.find(var->enum_type_name);
-  if (it == mod->enum_types.end()) return nullptr;
-  return &it->second;
+  return EnumerationNamed(*RegisteredModule(), var->enum_type_name);
 }
 
 std::optional<ConstVal> StringParamChar(const Expr* call, std::string_view str,

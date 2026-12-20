@@ -9,6 +9,7 @@
 #include "elaborator/aggregate_shape.h"
 #include "elaborator/assoc_index_type.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/type_eval.h"
@@ -28,7 +29,7 @@ static void VisitTypedef(const ModuleItem* item, const DeclaredTypeVisit& visit,
 }
 
 static void NoteEnumConstants(const DataType& type, LocalScope& scope) {
-  for (const EnumMember& m : type.enum_members)
+  for (const EnumMember& m : EnumMembersWrittenIn(type))
     scope.constants.push_back(m.name);
 }
 

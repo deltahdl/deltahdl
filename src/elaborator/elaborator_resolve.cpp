@@ -265,6 +265,7 @@ static void FoldPackageTypedefs(
       const std::string kKey =
           std::string(pkg->name) + "::" + std::string(item->name);
       FoldTypeDims(typedefs.at(kKey), kInPackage, arena);
+      FoldEnumValues(typedefs.at(kKey), kInPackage, arena);
       auto dims = td_array_dims.find(kKey);
       if (dims != td_array_dims.end())
         FoldUnpackedDims(dims->second, kInPackage, arena);

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "common/diagnostic.h"
+#include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
@@ -123,7 +124,7 @@ void UnitDeclaredNames::AddClass(const ClassDecl* cls) {
 }
 
 void UnitDeclaredNames::AddEnumerations(const DataType& type) {
-  for (const EnumMember& member : type.enum_members) {
+  for (const EnumMember& member : EnumMembersWrittenIn(type)) {
     if (member.range_start != nullptr) {
       numbered_enum_names_.insert(member.name);
     } else {

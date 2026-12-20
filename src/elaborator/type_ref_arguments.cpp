@@ -22,6 +22,7 @@ void AdoptReferencedType(DataType& dt, const DataType& type) {
   dt.packed_dim_right = type.packed_dim_right;
   dt.extra_packed_dims = type.extra_packed_dims;
   dt.enum_base_kind = type.enum_base_kind;
+  dt.enum_members = type.enum_members;
   dt.enum_array_dims = type.enum_array_dims;
   dt.struct_members = type.struct_members;
   dt.is_packed = type.is_packed;

@@ -18,6 +18,7 @@
 #include "elaborator/chandle_ports.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
+#include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_modport_imports.h"
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_classes_internal.h"
@@ -382,7 +383,7 @@ bool RangedMemberGenerates(const EnumMember& em, std::string_view name) {
 }
 
 bool TypeDeclaresEnumLiteral(const DataType& type, std::string_view name) {
-  for (const auto& em : type.enum_members) {
+  for (const auto& em : EnumMembersWrittenIn(type)) {
     if (em.range_start == nullptr ? em.name == name
                                   : RangedMemberGenerates(em, name)) {
       return true;
