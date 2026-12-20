@@ -853,4 +853,132 @@ TEST(ConstantFunctionCallElaboration,
        {"int GR =", kNotConstant}});
 }
 
+TEST(ConstantFunctionCallElaboration,
+     ACallInAnyExpressionOfAGenerateSchemeIsJudged) {
+  constexpr std::string_view kBreaksALimit =
+      "constant function 'r' references identifier 's' that is not a "
+      "parameter, function name, or local declaration";
+  constexpr std::string_view kNotConstant =
+      "constant function call 'f' has a non-constant argument";
+  ExpectReported(
+      "module m;\n"
+      "  int s;\n"
+      "  function automatic int r(int n); return n + s; endfunction\n"
+      "  function automatic int f(int n); return n + 1; endfunction\n"
+      "  if (0) begin : a1\n"
+      "  end else if (r(1) == 0) begin : a2\n"
+      "  end else if (f(s) == 0) begin : a3\n"
+      "  end\n"
+      "  case (3)\n"
+      "    r(2): begin : b1\n"
+      "    end\n"
+      "    1, f(s): begin : b2\n"
+      "    end\n"
+      "    default: begin : b3\n"
+      "    end\n"
+      "  endcase\n"
+      "  for (genvar i = r(3); i < 2; i = i + 1) begin : c1\n"
+      "  end\n"
+      "  for (genvar j = 0; j < 2; j = j + r(4)) begin : c2\n"
+      "  end\n"
+      "endmodule\n",
+      {{"r(1)", kBreaksALimit},
+       {"f(s) == 0", kNotConstant},
+       {"r(2)", kBreaksALimit},
+       {"1, f(s)", kNotConstant},
+       {"r(3)", kBreaksALimit},
+       {"r(4)", kBreaksALimit}});
+}
+
+TEST(ConstantFunctionCallElaboration, ACallInABlockAfterAnElseIfIsJudged) {
+  constexpr std::string_view kBreaksALimit =
+      "constant function 'r' references identifier 's' that is not a "
+      "parameter, function name, or local declaration";
+  ExpectReported(
+      "module m;\n"
+      "  int s;\n"
+      "  function automatic int r(int n); return n + s; endfunction\n"
+      "  if (0) begin : a1\n"
+      "  end else if (0) begin : a2\n"
+      "    localparam int R1 = r(1);\n"
+      "  end else begin : a3\n"
+      "    localparam int R2 = r(2);\n"
+      "  end\n"
+      "  if (0) begin : b1\n"
+      "  end else if (0) begin : b2\n"
+      "  end else if (1) begin : b3\n"
+      "    localparam int R3 = r(3);\n"
+      "  end\n"
+      "endmodule\n",
+      {{"int R1 =", kBreaksALimit},
+       {"int R2 =", kBreaksALimit},
+       {"int R3 =", kBreaksALimit}});
+}
+
+TEST(ConstantFunctionCallElaboration,
+     ACallInASelectOrAReplicationCountIsJudged) {
+  constexpr std::string_view kBreaksALimit =
+      "constant function 'r' references identifier 's' that is not a "
+      "parameter, function name, or local declaration";
+  constexpr std::string_view kNotConstant =
+      "constant function call 'f' has a non-constant argument";
+  ExpectReported(
+      "module m;\n"
+      "  int s;\n"
+      "  localparam logic [7:0] P = 8'hA5;\n"
+      "  function automatic int r(int n); return n + s; endfunction\n"
+      "  function automatic int f(int n); return n + 1; endfunction\n"
+      "  localparam logic R1 = P[r(1)];\n"
+      "  localparam logic [1:0] R2 = P[r(2)+:2];\n"
+      "  localparam logic [3:0] R3 = P[f(s):0];\n"
+      "  localparam logic [3:0] R4 = {r(4){1'b1}};\n"
+      "endmodule\n",
+      {{"logic R1 =", kBreaksALimit},
+       {"R2 =", kBreaksALimit},
+       {"R3 =", kNotConstant},
+       {"R4 =", kBreaksALimit}});
+}
+
+TEST(ConstantFunctionCallElaboration,
+     ACallWithinTheLimitsIsAcceptedInEachOfThosePlaces) {
+  ExpectFolded(
+      "module m;\n"
+      "  localparam logic [7:0] P = 8'h20;\n"
+      "  function automatic int f(int n); return n * 10 + 1; endfunction\n"
+      "  function automatic int h(int n); return n + 1; endfunction\n"
+      "  if (f(1) == 0) begin : a1\n"
+      "  end else if (f(1) == 2) begin : a2\n"
+      "  end else if (f(1) == 11) begin : a3\n"
+      "    localparam int R1 = f(2);\n"
+      "  end\n"
+      "  if (0) begin : b1\n"
+      "  end else if (f(0) == 0) begin : b2\n"
+      "  end else begin : b3\n"
+      "    localparam int R2 = f(3);\n"
+      "  end\n"
+      "  case (41)\n"
+      "    f(1), f(4): begin : c1\n"
+      "      localparam int R3 = f(5);\n"
+      "    end\n"
+      "    default: begin : c2\n"
+      "      localparam int R4 = f(6);\n"
+      "    end\n"
+      "  endcase\n"
+      "  for (genvar i = f(0); i < 20; i = i + f(1)) begin : d1\n"
+      "    if (i == 12) begin : d2\n"
+      "      localparam int R5 = f(i);\n"
+      "    end\n"
+      "  end\n"
+      "  localparam int R6 = P[h(4)];\n"
+      "  localparam int R7 = {h(1){2'b01}};\n"
+      "endmodule\n",
+      {{"R1", 21},
+       {"R2", 31},
+       {"R3", 51},
+       {"R4", -1},
+       {"R5", 121},
+       {"R6", 1},
+       {"R7", 5}});
+}
+
 }  // namespace

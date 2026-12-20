@@ -521,6 +521,10 @@ static void ValidateConstantFuncCallsInExpr(const Expr* expr, SourceLoc loc,
   ValidateConstantFuncCallsInExpr(expr->condition, loc, ctx);
   ValidateConstantFuncCallsInExpr(expr->true_expr, loc, ctx);
   ValidateConstantFuncCallsInExpr(expr->false_expr, loc, ctx);
+  ValidateConstantFuncCallsInExpr(expr->base, loc, ctx);
+  ValidateConstantFuncCallsInExpr(expr->index, loc, ctx);
+  ValidateConstantFuncCallsInExpr(expr->index_end, loc, ctx);
+  ValidateConstantFuncCallsInExpr(expr->repeat_count, loc, ctx);
   for (auto* arg : expr->args) ValidateConstantFuncCallsInExpr(arg, loc, ctx);
   for (auto* elem : expr->elements)
     ValidateConstantFuncCallsInExpr(elem, loc, ctx);
@@ -570,14 +574,17 @@ static void ValidateConstFuncCallsInGenerate(const ModuleItem* item,
   const ScopeMap kLoopConstants = WithGenvarOf(*item, *ctx.constants);
   ConstFuncCallCtx loop = ctx;
   loop.constants = &kLoopConstants;
-  if (item->gen_cond) {
-    ValidateConstantFuncCallsInExpr(item->gen_cond, item->loc, loop);
-  }
+  if (item->gen_init != nullptr)
+    ValidateConstantFuncCallsInExpr(item->gen_init->rhs, item->loc, ctx);
+  ValidateConstantFuncCallsInExpr(item->gen_cond, item->loc, loop);
+  if (item->gen_step != nullptr)
+    ValidateConstantFuncCallsInExpr(item->gen_step->rhs, item->loc, loop);
   ValidateConstFuncCallsInBlock(item->gen_body, loop);
-  if (item->gen_else) {
-    ValidateConstFuncCallsInBlock(item->gen_else->gen_body, ctx);
-  }
+  if (item->gen_else != nullptr)
+    ValidateConstFuncCallsInGenerate(item->gen_else, ctx);
   for (const auto& ci : item->gen_case_items) {
+    for (const Expr* value : ci.patterns)
+      ValidateConstantFuncCallsInExpr(value, value->range.start, ctx);
     ValidateConstFuncCallsInBlock(ci.body, ctx);
   }
 }
