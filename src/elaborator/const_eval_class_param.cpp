@@ -314,7 +314,7 @@ class SpecializationWalk {
   }
 
   std::optional<int64_t> TwoStatesOf(const SpecializedTarget& at) {
-    if (!at.value || at.source == nullptr) return std::nullopt;
+    if (!at.value) return std::nullopt;
     const int64_t kValue = at.value->value;
     return ReadWhereItStands(at, [&at, kValue](const ScopeMap& scope) {
       return TwoStateReading(at.source, at.shape, scope, kValue);
@@ -342,11 +342,8 @@ class SpecializationWalk {
 
   void BindEnclosingClass() {
     const Expr& base = *expr_->lhs;
-    if (base.kind != ExprKind::kMemberAccess || !base.is_scope_resolution)
-      return;
-    const ClassDecl* outer = ClassNamedBy(base.lhs);
-    if (outer == nullptr) return;
-    SpecializationWalk walk(&base, outer, scope_);
+    if (base.kind != ExprKind::kMemberAccess) return;
+    SpecializationWalk walk(&base, ClassNamedBy(base.lhs), scope_);
     walk.Find();
     declared_ = walk.declared_;
     names_ = std::move(walk.names_);
