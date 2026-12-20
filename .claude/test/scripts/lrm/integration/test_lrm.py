@@ -408,3 +408,41 @@ def test_a_text_cut_short_by_a_failure_is_never_taken_for_the_standard(
     cut_short: Callable[..., SimpleNamespace],
 ) -> None:
     assert cut_short("show", "A.1").code == 0
+
+
+def test_the_clauses_around_a_question_are_listed(lrm: Callable[..., SimpleNamespace]) -> None:
+    result = lrm("related", "§1.1", "1.1", "--term", "lid", "--term", "box|word")
+    assert (result.code, result.out) == (0, [
+        "=== IEEE 1800-2023: 3 clauses to show whole and answer for",
+        "§1 Boxes (above §1.1)",
+        "§1.1 Lids (asked about)",
+        "§1.1.1 Hinges (below §1.1)",
+        "[lrm-related 1800-2023 from 1.1 need 1,1.1,1.1.1]",
+    ])
+
+
+def test_the_sisters_that_hold_no_term_are_left_to_be_weighed_by_title(
+    lrm: Callable[..., SimpleNamespace], home: Path
+) -> None:
+    (home / "IEEE 1800-2023.pdf").write_text(
+        pdf([["    1. Boxes", "    1.1 Lids", "    1.2 Hinges", "    1.3 Locks"]])
+    )
+    printed = lrm("related", "1.1", "--term", "lids", "--term", "boxes").out
+    assert printed[-2] == (
+        "--- sisters holding no term, to weigh by their titles: §1.2 Hinges; §1.3 Locks"
+    )
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        (["9", "--term", "lid", "--term", "box"], "§9: no such clause in IEEE 1800-2023; nothing"),
+        (["1", "--term", "lid", "--term", "zebra"], "'zebra': no clause of IEEE 1800-2023 holds"),
+        (["1", "--term", "lid", "--term", "lid"], "related needs two --term or more"),
+    ],
+)
+def test_a_question_that_cannot_be_searched_for_is_refused(
+    lrm: Callable[..., SimpleNamespace], arguments: list[str], expected: str
+) -> None:
+    result = lrm("related", *arguments)
+    assert (result.code != 0, result.out, expected in result.err) == (True, [], True)

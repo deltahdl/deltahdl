@@ -6,6 +6,7 @@ import lrm
 
 CODE = '<fontspec id="0" size="14" family="AB+CourierNew" color="#000000"/>'
 PROSE = '<fontspec id="1" size="15" family="AB+TimesNewRoman" color="#000000"/>'
+NUMBERS = ["1", "1.1", "1.2", "1.2.1", "2", "2.1", "A"]
 RED = '<fontspec id="2" size="14" family="AB+CourierNew,Bold" color="#ff0000"/>'
 
 
@@ -317,3 +318,71 @@ def test_a_reason_is_given_back_as_the_commit_must_carry_it(
 def test_an_empty_reason_declares_nothing(capsys: pytest.CaptureFixture[str], reason: str) -> None:
     code = lrm.work_none(reason)
     assert (code, capsys.readouterr().out) == (1, "")
+
+
+INDEX = {
+    clause: {
+        "title": f"Title {clause}",
+        "children": [other for other in NUMBERS if other.startswith(f"{clause}.")],
+    }
+    for clause in NUMBERS
+}
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("as 1.1 says (see 1.2.1), and in Clause 2", {"1.1", "1.2.1", "2"}),
+        ("Boxes. 1.2 and Annex A, 2.1; 1.3", {"1.2", "A", "2.1"}),
+        ("a delay of `(1.1)` and #1.2 or of 1.10", set()),
+        ("Syntax 1-1 (excerpt from Annex A) with Table 2.1", set()),
+        ("in 1.1.1.1 and Table 1.2", set()),
+        ("Annex 1.1, Clause 1.2, at 2.1 [1.2.1]", {"1.1", "1.2", "2.1", "1.2.1"}),
+    ],
+)
+def test_the_clauses_a_text_names_are_found(text: str, expected: set[str]) -> None:
+    assert lrm.named_in(text, INDEX) == expected
+
+
+def related(asked: list[str], **texts: str) -> dict[str, str]:
+    given = {clause.replace("_", ".").lstrip("c"): text for clause, text in texts.items()}
+    return lrm.relations(
+        INDEX, {clause: given.get(clause, "") for clause in NUMBERS}, asked, ["lid", "box"]
+    )
+
+
+@pytest.mark.parametrize(
+    ("asked", "texts", "expected"),
+    [
+        (["1.2"], {}, {"1": "above §1.2", "1.2": "asked about", "1.2.1": "below §1.2"}),
+        (["2.1"], {"c2_1": "see 1.1"}, {
+            "1.1": "named by §2.1", "2": "above §2.1", "2.1": "asked about",
+        }),
+        (["2.1"], {"A": "see 2.1"}, {
+            "2": "above §2.1", "2.1": "asked about", "A": "names §2.1",
+        }),
+        (["2.1"], {"A": "see Clause 2", "c1_1": "a lid, see Clause 2"}, {
+            "1.1": "names §2, above §2.1", "2": "above §2.1", "2.1": "asked about",
+        }),
+        (["1.1"], {"c1_2": "A LID", "c1_2_1": "a box", "c2": "a lid"}, {
+            "1": "above §1.1",
+            "1.1": "asked about",
+            "1.2": "sister of §1.1 holding a term",
+            "1.2.1": "cousin of §1.1 holding a term",
+        }),
+        (["1.2.1"], {"c1_1": "a box", "c2_1": "a box"}, {
+            "1": "above §1.2.1",
+            "1.1": "cousin of §1.2.1 holding a term",
+            "1.2": "above §1.2.1",
+            "1.2.1": "asked about",
+        }),
+        (["A"], {"c2": "a lid", "c2_1": "a lid on a box"}, {
+            "2.1": "holds every term", "A": "asked about",
+        }),
+        (["A", "2"], {}, {"2": "asked about", "2.1": "below §2", "A": "asked about"}),
+    ],
+)
+def test_the_clauses_around_a_question_are_listed_in_the_standards_order(
+    asked: list[str], texts: dict[str, str], expected: dict[str, str]
+) -> None:
+    assert list(related(asked, **texts).items()) == list(expected.items())

@@ -31,6 +31,7 @@ TIERS = (
 )
 UNCHARGED = frozenset(TIERS[1:])
 DECISION = "needs decision"
+RESEARCHED = "## What each related clause gives"
 TEST_JOB = re.compile(
     r"^(?:run-)?(?:supplemental-e2e-tests?|unit-tests?|integration-tests?|sv-tests)(?:-|$)"
 )
@@ -657,10 +658,10 @@ class Watch:
             if issue.names(stop.name) or issue.names(short)
         ]
 
-    def deciding(self, stop: Stop) -> list[int]:
+    def deciding(self, stop: Stop) -> list[Issue]:
         if stop.whole:
             return []
-        return [issue.number for issue in self.listing(stop) if DECISION in issue.labels]
+        return [issue for issue in self.listing(stop) if DECISION in issue.labels]
 
     def sweep(self, runs: Iterable[Run]) -> None:
         for entry in runs:
@@ -800,11 +801,14 @@ def stopping(record: Record, watch: Watch) -> list[Stop]:
     for stop in record.stops():
         waits = watch.deciding(stop)
         if waits:
-            listed = ", ".join(f"#{number}" for number in waits)
+            listed = ", ".join(f"#{issue.number}" for issue in waits)
             say(
                 f"WAITS ON A DECISION IN {listed}: {stop.name}: {stop.said}; it stops no push while"
                 " that issue is labelled needs decision."
             )
+            for issue in waits:
+                if RESEARCHED not in issue.text:
+                    say(f"RESEARCH #{issue.number}: its body has no section '{RESEARCHED}'.")
         else:
             held.append(stop)
     return held

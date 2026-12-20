@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 
 import citations
+import rules
 
 LRM, UVM = citations.DEFAULT_DOC, citations.UVM_DOC
 pytestmark = pytest.mark.usefixtures("clauses")
@@ -80,6 +81,17 @@ def test_a_spoiled_line_of_the_record_is_passed_over(
     with (scratch / "hook_stamps" / citations.LEDGER).open("a") as ledger:
         ledger.write("spoiled\n")
     assert citations.read_clauses(event) == {(LRM, "6.18")}
+
+
+def test_a_compaction_clears_what_counts_as_shown_but_not_what_the_session_read(
+    record: Callable[..., str], event: dict[str, Any]
+) -> None:
+    record(shown("6.18"))
+    rules.clear_stamps(event)
+    assert (citations.read_clauses(event), citations.session_clauses(event)) == (
+        set(),
+        {(LRM, "6.18")},
+    )
 
 
 def test_clauses_that_were_read_can_be_declared(

@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 060165e7-f747-4824-8da3-e8782842efbd
-  modified: 2026-12-12T16:58:59.833Z
+  modified: 2026-12-20T12:00:00.000Z
 ---
 
 # Code only where a clause backs it
@@ -19,7 +19,7 @@ Dead code is a different matter. Code that nothing in deltahdl reaches does noth
 **How to apply:**
 
 - Before writing code, name the sentence it carries out. A report, an acceptance, a value or a VPI property with no such sentence is not written.
-- When existing code turns out to have no clause behind it, file it as 'needs decision' and leave the code and its tests alone. #9200 is the sweep of all of `src/` for such code; it is left for a person to schedule.
+- When existing code seems to have no clause behind it, research the standard first, since a clause above, beside or far from the one at hand may back it ([[a-question-the-rules-answer-is-not-a-decision]]). When none does, file it as 'needs decision' and leave the code and its tests alone. #9200 is the sweep of all of `src/` for such code; it is left for a person to schedule.
 - Dead code goes the other way: an issue labelled 'dead code' is worked like any other, and the code it names is removed without a person's decision.
 - A silence in the standard still goes to 'needs decision' when the question is whether to add behavior ([[lrm-source-of-truth]]).
 - The hooks show this rule at every commit, push, gh issue command, first edit and compaction.

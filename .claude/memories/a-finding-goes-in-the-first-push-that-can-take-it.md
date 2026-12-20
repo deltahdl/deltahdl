@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 86699205-8167-4d43-95d1-668dd7cf1a13
-  modified: 2026-12-19T17:30:00.000Z
+  modified: 2026-12-20T12:00:00.000Z
 ---
 
 # A finding goes in the first push that can take it
@@ -24,4 +24,4 @@ A fault in a tool kept in another repository is filed there instead, since its c
 
 **Why:** On 2026-12-19 the user asked that every problem met without an issue be given one, in the same message that let a push out once it fixes a single listed failure. A push no longer carries every fix, so what it leaves behind needs a record that outlives the session. Until then a finding made before a push went out got no issue, and a hook, `filing.py`, refused to file one; both are gone. What stands from 2026-12-16 is that filing is not the end of it: a finding left on file keeps deltahdl as wrong as it was, so it is fixed in the first push that can take it rather than waiting behind every issue already open. A decision is the one thing Claude cannot supply, so its issue carries that to a person.
 
-**How to apply:** For each finding, search the tracker, file the issue, then ask whether the rules, the issues and the standard settle what the fix must do. When they do, fix it in the push in hand, or first in the next. When they do not, add `needs decision`. A survey of the standard works the same way: take one section at a time, and file and fix what it turns up before reading the next, so that the tests and commits on `main` show how far it has got.
+**How to apply:** For each finding, search the tracker, file the issue, then ask whether the rules, the issues and the standard settle what the fix must do. When they do, fix it in the push in hand, or first in the next. When they seem not to, research the standard as [[a-question-the-rules-answer-is-not-a-decision]] sets out, and add `needs decision` only when that leaves the question open. A survey of the standard works the same way: take one section at a time, and file and fix what it turns up before reading the next, so that the tests and commits on `main` show how far it has got.

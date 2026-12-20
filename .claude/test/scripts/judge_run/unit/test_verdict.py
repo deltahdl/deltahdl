@@ -578,7 +578,8 @@ def test_a_decision_holds_a_named_failure_but_never_a_whole_job(
     watched: Callable[..., SimpleNamespace], stop: judge_run.Stop, expected: list[int]
 ) -> None:
     issues = [issue(5, "`Box::Area` and `build`", judge_run.DECISION), issue(6, "`Box::Area`")]
-    assert watched(issues=issues).watch.deciding(stop) == expected
+    waits = watched(issues=issues).watch.deciding(stop)
+    assert [held.number for held in waits] == expected
 
 
 def test_a_record_is_red_only_for_a_failure_that_is_not_excused() -> None:
@@ -625,3 +626,19 @@ def test_a_finding_a_decision_waits_on_is_printed_and_stops_nothing(
         f"WAITS ON A DECISION IN #5: p_t: {DEAD_ALIAS}; it stops no push while that issue is"
         " labelled needs decision."
     ]
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [("`p_t`", ["RESEARCH #5: its body has no section '## What each related clause gives'."]),
+     ("`p_t`\n\n## What each related clause gives\n\n- §6.18 says no more.", [])],
+)
+def test_a_decision_the_standard_was_not_searched_for_is_named(
+    judged: Callable[..., tuple[int, str]], body: str, expected: list[str]
+) -> None:
+    printed = judged(
+        (DEFINITION, "failure"),
+        logs={0: [f"  Dead: {DEAD_ALIAS}"]},
+        issues=[issue(5, body, judge_run.DECISION)],
+    )[1].splitlines()
+    assert [line for line in printed if line.startswith("RESEARCH")] == expected

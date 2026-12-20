@@ -1,11 +1,11 @@
 ---
 name: lrm-source-of-truth
-description: "~/IEEE 1800-2023.pdf (IEEE 1800-2023) decides what the code must do; every statement of what it requires rests on text read in the session, every statement of what deltahdl does carries the clause that judges it, nothing is inferred, and a silence in the text is filed as a 'needs decision' issue, never filled; the standard beats the linter."
+description: "~/IEEE 1800-2023.pdf (IEEE 1800-2023) decides what the code must do; every statement of what it requires rests on text read in the session, every statement of what deltahdl does carries the clause that judges it, nothing is inferred, what several clauses settle together counts as settled, and only a point the clauses `lrm.py related` lists leave open is filed as a 'needs decision' issue, never filled; the standard beats the linter."
 metadata:
   node_type: memory
   type: feedback
   originSessionId: b425c181-0dc9-4105-9628-ad8462acdd57
-  modified: 2026-12-12T16:59:40.872Z
+  modified: 2026-12-20T12:00:00.000Z
 ---
 
 # The LRM is the source of truth
@@ -18,7 +18,9 @@ Hold every change against `~/IEEE 1800-2023.pdf`, and let none conflict with wha
 
 Read the clause as well before stating what it allows, forbids or leaves open, whether in an answer, an analysis or an issue. A statement made from recollection can rest on another edition's text, or on what other tools accept, and then steers the advice built on it the wrong way.
 
-Nothing about the standard is inferred. Every claim of what it requires, allows or forbids, in a commit, an issue, a test's expectation or an answer, rests on a sentence or syntax rule read in the session and cited by clause. deltahdl's own diagnostics, comments and code are never the source of a rule: they are what is being judged. When no sentence settles a point, as when a general rule would have to be stretched to a case it does not name, say the standard is silent there and file the point as an issue labelled 'needs decision', naming the clauses read, rather than reasoning out what it probably means or asking in the session.
+Nothing about the standard is inferred. Every claim of what it requires, allows or forbids, in a commit, an issue, a test's expectation or an answer, rests on a sentence or syntax rule read in the session and cited by clause. deltahdl's own diagnostics, comments and code are never the source of a rule: they are what is being judged. When the standard leaves a point open, as when a general rule would have to be stretched to a case it does not cover, say it is silent there and file the point as an issue labelled 'needs decision', naming the clauses read, rather than reasoning out what it probably means or asking in the session.
+
+Silence is claimed only after the research [[a-question-the-rules-answer-is-not-a-decision]] sets out: `lrm.py related` lists the clauses around the question, and each is read whole and weighed with the others. A case no sentence names is still settled when one clause says what the construct is and another says what holds for every such thing. Drawing that consequence from two sentences read and cited is not inferring; calling the case open is the mistake. #13280 was filed as open though §6.24.3, with the clause that makes an unpack the reverse of a pack, answers it.
 
 **Why:** Recalling a rule is not the same as opening the clause. A fix resting on readings the text never states, such as a rule taken from deltahdl's own error message, a clause cited for a sentence it does not contain, or a rule stretched to a construct it does not name, breaks conformance while looking cited.
 

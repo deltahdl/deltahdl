@@ -29,6 +29,9 @@ else:
 """
 
 
+RESEARCHED = "What is asked.\n\n## What each related clause gives\n\n- §6.18 says no more.\n"
+
+
 def issue(number: int, *described: str) -> dict[str, Any]:
     title, *labels = described or ("A title",)
     return {"number": number, "title": title, "labels": [{"name": label} for label in labels]}
@@ -215,7 +218,16 @@ def test_stopping_forgets_the_loop(
         (
             {
                 "listed": [issue(7)],
-                "blocked": {"7": [{"number": 9, "state": "open", "labels": ["needs decision"]}]},
+                "blocked": {
+                    "7": [
+                        {
+                            "number": 9,
+                            "state": "open",
+                            "labels": ["needs decision"],
+                            "body": RESEARCHED,
+                        }
+                    ]
+                },
             },
             "all of it waits on a person: #7 blocked by #9\n",
         ),
@@ -352,7 +364,8 @@ def test_autopilot_stops_once_everything_waits_on_a_person(
     label: str,
 ) -> None:
     on()
-    github([issue(7)], blocked={"7": [{"number": 9, "state": "open", "labels": [label]}]})
+    blocker = {"number": 9, "state": "open", "labels": [label], "body": RESEARCHED}
+    github([issue(7)], blocked={"7": [blocker]})
     assert (
         ("waits on a person (#7 blocked by #9)" in stop()["reason"], autopilot.load(scratch))
         == (True, None)
@@ -360,7 +373,13 @@ def test_autopilot_stops_once_everything_waits_on_a_person(
 
 
 @pytest.mark.parametrize(
-    "blocker", [{"state": "open", "labels": []}, {"state": "closed", "labels": ["needs decision"]}]
+    "blocker",
+    [
+        {"state": "open", "labels": []},
+        {"state": "closed", "labels": ["needs decision"], "body": RESEARCHED},
+        {"state": "open", "labels": ["needs decision"], "body": "What is asked."},
+        {"state": "open", "labels": ["needs decision"], "body": None},
+    ],
 )
 def test_autopilot_goes_on_while_an_issue_waits_on_no_person(
     stop: Callable[..., dict[str, Any]],

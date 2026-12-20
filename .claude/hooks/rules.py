@@ -9,6 +9,9 @@ from typing import Any
 
 Event = dict[str, Any]
 
+DECISION_LABEL = "needs decision"
+RESEARCH_HEADING = "## What each related clause gives"
+
 COMMIT_RULES = """\
 Before this commit or push goes out:
 - Read every function the change writes or grows against etc/clang_tidy/src.yml: at most 50 \
@@ -117,9 +120,13 @@ carries 'needs decision' as well when its fix would loosen a gate or a hook or r
 of the user's.
 - Before working on an issue, check that its title, body and labels are up to date, and correct \
 them.
-- Label an issue 'needs decision' only after checking it against IEEE 1800-2023 (and IEEE \
-1800.2-2020 as well when the question is about UVM), the rules and its links; when it truly needs \
-a person, rewrite its title and body, label it, and move on to the next issue.
+- Label an issue 'needs decision' only after checking it against the rules and its links, and \
+after researching the standard as python3 .claude/scripts/lrm.py related sets out: every clause it \
+lists is shown whole and answered for in the body's section '## What each related clause gives', \
+and the gh issue create or edit that puts the label on carries that body, or is refused. An issue \
+met with the label already on is researched the same way unless its body has that section. When the \
+research settles the question, write the answer in, take the label off and work the issue; when it \
+truly needs a person, rewrite its title and body, label it, and move on to the next issue.
 - Sections open with ## headings, the standard is cited and never quoted, and only jdrowne's \
 comments count."""
 
@@ -154,15 +161,44 @@ clause as its label; answers and issues are held to the same form, though no hoo
 - The same holds in the reasoning, which no hook can read: each step that decides a fix, a test's \
 expectation or a design's legality is thought as that comparison, with the clause opened first, \
 never filled in afterwards.
-- Nothing is inferred. When no sentence settles a point, write that the standard does not say, and \
-file the point as an issue labelled 'needs decision' naming the clauses read; it gets no test and \
-no fix until decided.
+- Nothing is inferred: what is claimed rests on sentences read and cited. What two or more of them \
+settle together is settled, and is no inference: where one clause says what a construct is and \
+another what holds for such a thing, the case is answered though neither names it. Never write \
+that the standard does not say after reading only the clause a question starts from. First run \
+python3 .claude/scripts/lrm.py related <clause> ... --term <regex> --term <regex>, and show and \
+weigh every clause it lists: parents, sisters, children, cousins, those named, those naming, and \
+those elsewhere that hold all the terms. A point they leave open together is filed as an issue \
+labelled 'needs decision' that answers for each; it gets no test and no fix until decided.
 - deltahdl holds only code that directly supports a clause. Code no sentence backs, such as a \
 report of a form no clause forbids, is never written. Code found unbacked, code that runs and does \
 something no clause asks for, is filed as an issue labelled 'needs decision', naming the code, the \
 tests that assert it and the clauses read; only a person decides whether it is removed. Dead code, \
 which nothing in deltahdl reaches, is not unbacked code: its 'dead code' issues are fixed without \
 asking."""
+
+DECISION_RULES = f"""\
+Whether a question needs a person's decision is settled by research, done before an issue is \
+labelled '{DECISION_LABEL}' and again whenever one that has the label is met:
+- Run python3 .claude/scripts/lrm.py related <clause> ... --term <regex> --term <regex>, with the \
+clause of every construct the question touches and a term for each of the things whose meeting it \
+asks about (and again with --doc 1800.2-2020 for a question about UVM). It lists the parent, \
+child, sister and cousin clauses, those each names, those that name it, and every clause elsewhere \
+that holds all the terms. Weigh by title the sisters it leaves out.
+- Show every one whole with lrm.py show, and ask what it says about the question, alone and beside \
+the others. What a construct is by one clause, and what another requires of such a thing, answer \
+the case together though neither names it. When a clause brings in another construct or term, run \
+related again with it added to the others.
+- When they settle it, write the answer into the issue with the clauses it rests on, take the \
+label off, and work the issue like any other.
+- When they leave it open, rewrite the body with a section headed '{RESEARCH_HEADING}' that says \
+what each clause gives the question, or that it gives nothing and why, and then why they leave it \
+open together. Write that body to a file in a call of its own, and put the label on, though it be \
+on already, in the gh issue create or edit that passes the file with --body-file: the hook refuses \
+the label until every clause listed has been shown whole and is answered for there. A question no \
+clause bears on, such as loosening a hook, carries a line 'No clause: <reason>' instead.
+- A body with that section shows the research is done, and the issue is left to the person. While \
+the last verdict lists failures, an issue met that names none of them is written in push_state.md \
+and researched once CI passes."""
 
 CONTINUE_START = "Carry on with the work in hand"
 

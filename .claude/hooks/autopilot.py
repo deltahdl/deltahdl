@@ -6,6 +6,7 @@ import sys
 import time
 from collections.abc import Iterable, Sequence
 from pathlib import Path
+from typing import Any
 
 import ci_wait
 import red_runs
@@ -16,7 +17,7 @@ Held = dict[str, list[str]]
 
 STATE_NAME = "autopilot.json"
 TERMINAL = {"completed", "failed", "killed", "stopped", "cancelled", "canceled", "error"}
-WAITING_LABELS = {"needs decision"}
+WAITING_LABELS = {rules.DECISION_LABEL}
 RETRY_DELAYS = (2, 4, 8, 16, 32)
 END_CHECK_BUDGET = 100
 ITEM_NUMBER = re.compile(r"#(\d+)$")
@@ -36,7 +37,9 @@ GROUPING = (
     " leaving out a clause with an open Reconcile issue. A finding no open issue lists is filed as"
     " an issue as soon as it is made, and its issue goes first in what is worked next, whatever"
     " code its fix goes through. One that needs a person's decision is labelled 'needs decision'"
-    " with every other label it needs, and is not worked."
+    " with every other label it needs, once the research the hooks ask for shows that the standard"
+    " leaves it open, and is not worked. A listed issue held up by one labelled so whose body has"
+    f" no section '{rules.RESEARCH_HEADING}' is worked by researching that one first."
 )
 PUSHING = (
     "Push often: each issue's work, a finding's included, goes in commits of its own naming it"
@@ -269,6 +272,12 @@ def remaining(state: State, deadline: float | None = None) -> list[str]:
     return list_left(state, deadline)
 
 
+def researched(entry: dict[str, Any]) -> bool:
+    return rules.DECISION_LABEL not in entry["labels"] or rules.RESEARCH_HEADING in (
+        entry["body"] or ""
+    )
+
+
 def blockers(number: str, waiting: set[str], deadline: float | None = None) -> list[str]:
     listing = json.loads(
         gh(
@@ -276,7 +285,7 @@ def blockers(number: str, waiting: set[str], deadline: float | None = None) -> l
                 "api",
                 f"repos/{{owner}}/{{repo}}/issues/{number}/dependencies/blocked_by",
                 "--jq",
-                "[.[] | {number, state, labels: [.labels[].name]}]",
+                "[.[] | {number, state, labels: [.labels[].name], body}]",
             ],
             deadline,
         )
@@ -284,7 +293,7 @@ def blockers(number: str, waiting: set[str], deadline: float | None = None) -> l
     return [
         f"#{entry['number']}"
         for entry in listing
-        if entry["state"] == "open" and set(entry["labels"]) & waiting
+        if entry["state"] == "open" and set(entry["labels"]) & waiting and researched(entry)
     ]
 
 

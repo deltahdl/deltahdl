@@ -13,6 +13,7 @@ Entry = tuple[str, str | None, set[int], str]
 LRM_SCRIPT = "python3 .claude/scripts/lrm.py"
 CACHE = Path.home() / ".cache" / "deltahdl-lrm"
 LEDGER = "lrm_read.txt"
+SESSION_LEDGER = "lrm_shown.txt"
 WORK = "lrm_work.json"
 CHANGE_SCOPE = ("src/", "test/src/", "lib/cpp/")
 SHOWN_LIMIT = 25000
@@ -99,8 +100,20 @@ def known_clauses() -> dict[str, set[str]]:
     return known
 
 
+def session_path(data: rules.Event) -> Path | None:
+    scratch = rules.scratch_dir(data)
+    return scratch / SESSION_LEDGER if scratch is not None else None
+
+
 def read_clauses(data: rules.Event) -> set[Clause]:
-    path = ledger_path(data)
+    return listed_whole(ledger_path(data))
+
+
+def session_clauses(data: rules.Event) -> set[Clause]:
+    return listed_whole(session_path(data))
+
+
+def listed_whole(path: Path | None) -> set[Clause]:
     if path is None or not path.is_file():
         return set()
     parts: dict[tuple[str, str, int], set[int]] = {}
@@ -128,9 +141,9 @@ def shown_whole(lines: Sequence[str], marker: Sequence[str]) -> bool:
 
 
 def record(data: rules.Event, output: str) -> list[str]:
-    path = ledger_path(data)
+    paths = [path for path in (ledger_path(data), session_path(data)) if path is not None]
     found = MARKER.findall(output)
-    if path is None or not found:
+    if not paths or not found:
         return []
     if len(output) > SHOWN_LIMIT:
         return [
@@ -139,11 +152,12 @@ def record(data: rules.Event, output: str) -> list[str]:
         ]
     lines = output.splitlines()
     whole = [marker for marker in found if shown_whole(lines, marker)]
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a") as ledger:
-        ledger.writelines(
-            f"{doc} {clause} {part} {total}\n" for doc, clause, part, total, _ in whole
-        )
+    for path in paths:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a") as ledger:
+            ledger.writelines(
+                f"{doc} {clause} {part} {total}\n" for doc, clause, part, total, _ in whole
+            )
     if len(whole) < len(found):
         return [
             "Part of that lrm.py output was cut, so only the parts shown whole count as read: show"
@@ -252,8 +266,8 @@ def change_problems(data: rules.Event, label: str) -> list[str]:
             " it is held "
             f"against with {LRM_SCRIPT} show, check the change against its sentences, then declare"
             " them with "
-            f"{LRM_SCRIPT} work <clause> ...; a point no sentence settles is filed as 'needs"
-            " decision' and left unchanged. "
+            f"{LRM_SCRIPT} work <clause> ...; a point the clauses {LRM_SCRIPT} related lists leave"
+            " open between them is filed as 'needs decision' and left unchanged. "
             f"A purely mechanical change that rests on no clause is declared with {LRM_SCRIPT} work"
             ' --none "<reason>".'
         ]
@@ -350,8 +364,8 @@ def uncited_problems(label: str, text: str) -> list[str]:
         if NORMATIVE.search(sentence) and not cited(sentence, bare=True):
             problems.append(
                 f"{label} states what the standard requires without a clause: '{sentence[:160]}'."
-                " Cite the clause whose sentence says it, or, when none does, file the point as"
-                " 'needs decision'."
+                " Cite the clause whose sentence says it, or, when the clauses lrm.py related lists"
+                " do not settle it between them, file the point as 'needs decision'."
             )
     return problems
 
@@ -391,8 +405,9 @@ def behaviour_problems(label: str, text: str) -> list[str]:
                 f"{label} says what deltahdl, a test or a run does without {', '.join(missing)}:"
                 f" '{block[:200]}'. Write that paragraph or item as a comparison: deltahdl does Y,"
                 " traced or run; the subclause, shown since the last compaction, requires X; so"
-                " deltahdl meets it or breaks it, or the case is untested. Where no sentence"
-                " settles it, say the standard does not say and file it as 'needs decision'."
+                " deltahdl meets it or breaks it, or the case is untested. Where the clauses lrm.py"
+                " related lists do not settle it between them, say the standard does not say and"
+                " file it as 'needs decision'."
             )
     return problems
 
@@ -422,14 +437,18 @@ def diff_problems(data: rules.Event, entries: Iterable[Entry]) -> list[str]:
     return problems
 
 
+def output_of(data: rules.Event) -> str:
+    response = data.get("tool_response")
+    if isinstance(response, dict):
+        return "\n".join(str(response.get(key) or "") for key in ("stdout", "stderr"))
+    return response if isinstance(response, str) else json.dumps(response)
+
+
 def hook_record() -> None:
     data = rules.read_input()
     if rules.from_agent(data):
         return
-    response = data.get("tool_response")
-    output = response if isinstance(response, str) else json.dumps(response)
-    if isinstance(response, dict):
-        output = "\n".join(str(response.get(key) or "") for key in ("stdout", "stderr")) or output
+    output = output_of(data)
     notes = record(data, output) + record_work(data, output)
     if notes:
         rules.emit_context("PostToolUse", notes)

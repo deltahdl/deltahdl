@@ -10,6 +10,7 @@ from pathlib import Path
 
 import citations
 import comments
+import decisions
 import local_builds
 import local_tidy
 import mechanical
@@ -226,14 +227,29 @@ def message_problems(label: str, message: str) -> list[str]:
     return problems
 
 
-def program_words(tokens: Iterable[Token]) -> Iterator[Sequence[Token]]:
+def program_calls(tokens: Iterable[Token]) -> Iterator[decisions.Call]:
     for item in shell_reader.items(tokens):
         if isinstance(item, str) or not item:
             continue
         for inner in [tokens for word in item for tokens in word.nested]:
-            yield from program_words(inner)
-        args, _, _ = shell_reader.split_redirects(item)
-        yield from program_readings(args)
+            yield from program_calls(inner)
+        args, targets, inputs = shell_reader.split_redirects(item)
+        for words in program_readings(args):
+            yield words, targets, inputs
+
+
+def program_words(tokens: Iterable[Token]) -> Iterator[Sequence[Token]]:
+    return (words for words, _, _ in program_calls(tokens))
+
+
+def decision_problems(data: rules.Event, command: str) -> list[str]:
+    reader = shell_reader.Reader(command)
+    try:
+        reader.tokens()
+    except ValueError:
+        return decisions.unread_problems(command)
+    expanded = shell_variables.Variables(reader.outer).expanded
+    return decisions.problems(data, command, program_calls(reader.outer), expanded)
 
 
 def build_problems(command: str) -> list[str]:
@@ -963,7 +979,9 @@ def main() -> None:
     problems += tidy_problems(command)
     found, blocks, scoped = change_findings(data, command, root)
     problems += found + write_problems(data, command)
-    problems = list(dict.fromkeys(problems))
+    undecided = decision_problems(data, command)
+    problems = list(dict.fromkeys(problems + undecided))
+    blocks += [rules.DECISION_RULES] if undecided else []
     blocks += issue_blocks(data, command) + touch_blocks(data, command)
     if problems:
         rules.deny(problems, blocks)

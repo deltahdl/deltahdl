@@ -17,6 +17,8 @@ USAGE = """Print a clause of an IEEE standard from its PDF, so a claim about it 
 python3 .claude/scripts/lrm.py show 10.9 7.9.11      the clauses' own text, in parts
 python3 .claude/scripts/lrm.py show 10.9.1 --part 2  a later part of a long clause
 python3 .claude/scripts/lrm.py search 'default correspondence'
+python3 .claude/scripts/lrm.py related 11.4.14.3 7.8 --term associative --term stream
+                                                     the clauses a question is researched in
 python3 .claude/scripts/lrm.py --doc 1800.2-2020 show 5.3
 python3 .claude/scripts/lrm.py work 6.18 26.3        the clauses the next change is held against
 python3 .claude/scripts/lrm.py work --none "<reason>"  the next change rests on no clause (#5531)
@@ -29,6 +31,12 @@ exponent, and _x lowered, as a subscript. Each part names the PDF pages it comes
 from: a figure, a table's ruling or a symbol drawn as a picture is only there, so
 read those pages with the Read tool.
 Each part printed ends with a marker line that the hooks record as read.
+related takes the clause of every construct a question touches and a term (a regular
+expression) for each of the two or more things whose meeting it asks about. It lists
+the clauses above and below each clause, those it names, those that name it, its
+sisters and cousins that hold a term, and every other clause that holds all the terms.
+The hooks refuse the label 'needs decision' until each has been shown whole and is
+answered for in the issue (.claude/hooks/decisions.py).
 work prints a marker line that the hooks record as the clauses declared for
 the next change to src/, test/src/ or lib/cpp/, once each has been shown whole.
 work --none declares instead that the next change rests on no clause: its commit
@@ -70,6 +78,14 @@ SYMBOLS = str.maketrans({
 MARKER = "[lrm-read {doc} {clause} part {part}/{parts} lines {lines}]"
 WORK_MARKER = "[lrm-work {doc} {clauses}]"
 NONE_MARKER = "[lrm-work-none] {reason}"
+RELATED_MARKER = "[lrm-related {doc} from {asked} need {need}]"
+CODE_SPAN = re.compile(r"`[^`]*`")
+REFERENCE = re.compile(
+    r"(?<!excerpt from )\b(?:Clause|Annex) (\d+|[A-Z])\b(?!\.\d)"
+    r"|(?:\b(?:[Ss]ee|[Ii]n|[Aa]s|at|of|and|or|by|to|through|from|with|per|under|also|than"
+    r"|[Ss]ubclauses?|Clause|Annex)\s|[(\[,;\u2014]\s?|\.\s)"
+    r"((?:\d+|[A-Z])(?:\.\d+)+)(?![\d.]*\d)"
+)
 Entry = dict[str, Any]
 
 
@@ -440,6 +456,94 @@ def search(doc: str, pattern: str) -> int:
     return 0
 
 
+def parent_of(clause: str) -> str:
+    return clause.rpartition(".")[0]
+
+
+def ancestors(clause: str) -> list[str]:
+    above = parent_of(clause)
+    return [above, *ancestors(above)] if above else []
+
+
+def clause_texts(doc: str, index: Mapping[str, Entry]) -> dict[str, str]:
+    lines = read_lines(doc)
+    return {
+        clause: " ".join(
+            line.strip() for line in lines[entry["start"] : entry["end"]] if line != PAGE_BREAK
+        )
+        for clause, entry in index.items()
+    }
+
+
+def named_in(text: str, index: Mapping[str, Entry]) -> set[str]:
+    found = REFERENCE.finditer(CODE_SPAN.sub("", text))
+    return {reference.group(1) or reference.group(2) for reference in found} & index.keys()
+
+
+def relations(
+    index: Mapping[str, Entry], texts: Mapping[str, str], asked: list[str], terms: list[str]
+) -> dict[str, str]:
+    names = {clause: named_in(text, index) for clause, text in texts.items()}
+    held = {
+        clause: sum(bool(re.search(term, text, re.I)) for term in terms)
+        for clause, text in texts.items()
+    }
+    found = dict.fromkeys(asked, "asked about")
+    for clause in asked:
+        above = parent_of(clause)
+        family = (parent_of(above) or above) + "."
+        for relation, others in {
+            f"above §{clause}": ancestors(clause),
+            f"below §{clause}": index[clause]["children"],
+            f"named by §{clause}": names[clause],
+            f"names §{clause}": [other for other in index if clause in names[other]],
+            f"names §{above}, above §{clause}": [
+                other for other in index if held[other] and above in names[other]
+            ],
+            f"sister of §{clause} holding a term": [
+                other for other in index if above and held[other] and parent_of(other) == above
+            ],
+            f"cousin of §{clause} holding a term": [
+                other for other in index if above and held[other] and other.startswith(family)
+            ],
+        }.items():
+            for other in others:
+                found.setdefault(other, relation)
+    for other in index:
+        if held[other] == len(terms):
+            found.setdefault(other, "holds every term")
+    return {clause: found[clause] for clause in index if clause in found}
+
+
+def related(doc: str, clauses: Iterable[str], terms: list[str]) -> int:
+    index = load_index(doc)
+    asked = list(dict.fromkeys(normalize(raw) for raw in clauses))
+    texts = clause_texts(doc, index)
+    wrong = [f"§{clause}: no such clause in IEEE {doc}" for clause in asked if clause not in index]
+    wrong += [
+        f"'{term}': no clause of IEEE {doc} holds it"
+        for term in terms
+        if not any(re.search(term, text, re.I) for text in texts.values())
+    ]
+    if wrong:
+        print(f"{'; '.join(wrong)}; nothing is listed.", file=sys.stderr)
+        return 1
+    found = relations(index, texts, asked, terms)
+    print(f"=== IEEE {doc}: {len(found)} clauses to show whole and answer for")
+    for clause, relation in found.items():
+        print(f"§{clause} {index[clause]['title']} ({relation})")
+    above = {parent_of(clause) for clause in asked} - {""}
+    left = [
+        f"§{clause} {entry['title']}"
+        for clause, entry in index.items()
+        if clause not in found and parent_of(clause) in above
+    ]
+    if left:
+        print(f"--- sisters holding no term, to weigh by their titles: {'; '.join(left)}")
+    print(RELATED_MARKER.format(doc=doc, asked=",".join(asked), need=",".join(found)))
+    return 0
+
+
 def work(doc: str, clauses: Iterable[str]) -> int:
     index = load_index(doc)
     chosen: list[str] = []
@@ -486,6 +590,9 @@ def main() -> int:
     shown.add_argument("--part", type=int, default=1)
     found = sub.add_parser("search")
     found.add_argument("pattern")
+    surrounding = sub.add_parser("related")
+    surrounding.add_argument("clauses", nargs="+")
+    surrounding.add_argument("--term", action="append", default=[], dest="terms")
     declared = sub.add_parser("work")
     declared.add_argument("clauses", nargs="*")
     declared.add_argument("--none", metavar="REASON")
@@ -495,6 +602,10 @@ def main() -> int:
         return show(args.doc, args.clauses, args.part)
     if args.command == "search":
         return search(args.doc, args.pattern)
+    if args.command == "related":
+        if len(set(args.terms)) < 2:
+            parser.error("related needs two --term or more, one for each thing the question joins")
+        return related(args.doc, args.clauses, args.terms)
     if args.command == "work":
         if args.none is not None:
             if args.clauses:

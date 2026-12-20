@@ -66,6 +66,11 @@
             "type": "command",
             "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/citations.py\" hook-record",
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/decisions.py\" hook-post",
+            "timeout": 30
           }
         ]
       }
