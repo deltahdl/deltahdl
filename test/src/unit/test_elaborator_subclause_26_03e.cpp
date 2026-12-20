@@ -353,6 +353,8 @@ TEST(EnumerationConstantImport, EachPlaceOfTheImportBindsIt) {
         "module m import p::PA; #(parameter int R = PA) ();\nendmodule\n",
         "module m;\n  if (1) begin : g\n    import p::PA;\n"
         "    localparam int R = PA;\n  end\nendmodule\n",
+        "module m;\n  if (1) begin : g\n    import p::*;\n"
+        "    localparam int R = PA;\n  end\nendmodule\n",
         "module m;\n  import q::PA;\n  localparam int R = PA;\n"
         "endmodule\n"}) {
     SCOPED_TRACE(module);

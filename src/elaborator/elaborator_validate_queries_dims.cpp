@@ -683,8 +683,15 @@ void ValidateOneValueParam(const ModuleItem* item, const ScopeMap& constants,
                          constants, diag);
 }
 
+void BindImportedUnitParamNames(const ModuleItem* item, ScopeMap& scope) {
+  if (item->kind != ModuleItemKind::kImportDecl) return;
+  for (std::string_view name : UnitParamNamesImported(item->import_item))
+    scope.try_emplace(name, 0);
+}
+
 struct GenerateParamCtx {
   const RtlirModule* mod;
+  const ScopeMap& unit_constants;
   DiagEngine& diag;
   Arena& arena;
 };
@@ -722,6 +729,8 @@ void ValidateValueParamsInGenerateBody(const std::vector<ModuleItem*>& items,
                                        GenBlockPrefixes prefixes,
                                        const GenerateParamCtx& ctx) {
   for (const auto* item : items) {
+    BindImportConstants(items, item, ctx.unit_constants, scope);
+    BindImportedUnitParamNames(item, scope);
     BindEnumConstantsOfItem(item, scope, ctx.arena);
     if (item->kind == ModuleItemKind::kParamDecl) {
       {
@@ -737,12 +746,6 @@ void ValidateValueParamsInGenerateBody(const std::vector<ModuleItem*>& items,
         item->kind == ModuleItemKind::kGenerateFor)
       ValidateValueParamsInGenerate(item, scope, prefixes, ctx);
   }
-}
-
-void BindImportedUnitParamNames(const ModuleItem* item, ScopeMap& scope) {
-  if (item->kind != ModuleItemKind::kImportDecl) return;
-  for (std::string_view name : UnitParamNamesImported(item->import_item))
-    scope.try_emplace(name, 0);
 }
 
 }  // namespace
@@ -766,7 +769,7 @@ void Elaborator::ValidateValueParams(const ModuleDecl* decl,
 void ValidateGenerateValueParams(const ModuleItem* item, const RtlirModule* mod,
                                  const ScopeMap& scope, DiagEngine& diag,
                                  Arena& arena) {
-  GenerateParamCtx ctx{mod, diag, arena};
+  GenerateParamCtx ctx{mod, scope, diag, arena};
   ValidateValueParamsInGenerate(
       item,
       WithEveryDeclaredConstant(scope, mod, DeclaredSpecparamNames(mod->decl)),
