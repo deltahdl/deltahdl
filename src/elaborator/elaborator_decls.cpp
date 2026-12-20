@@ -23,6 +23,7 @@
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/queue_dim.h"
+#include "elaborator/referenced_enumerations.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_element_shape.h"
 #include "elaborator/type_eval.h"
@@ -521,6 +522,32 @@ void Elaborator::RecordNetDeclNames(const ModuleItem* item) {
   }
 }
 
+static NamedEnumeration EnumerationOfDeclaration(
+    const ModuleItem& item, const TypedefMap& typedefs, Arena& arena,
+    std::string_view& list_enum_key) {
+  if (item.data_type.kind == DataTypeKind::kEnum) {
+    if (item.first_in_decl_list) list_enum_key = item.name;
+    return {.name = list_enum_key, .type = &item.data_type};
+  }
+  const NamedEnumeration kNamed =
+      EnumerationNamedBy(item.data_type, typedefs, arena);
+  if (kNamed.type == nullptr) return {};
+  return {.name = kNamed.name, .type = arena.Create<DataType>(*kNamed.type)};
+}
+
+void Elaborator::RecordNetEnumeration(const ModuleItem& item, RtlirModule& mod,
+                                      RtlirNet& net) {
+  const NamedEnumeration kDeclared =
+      EnumerationOfDeclaration(item, typedefs_, arena_, inline_enum_list_key_);
+  const std::string_view kReferenced =
+      RecordReferencedEnumeration(mod, item.data_type,
+                                  {.typedefs = typedefs_,
+                                   .constants = BuildParamScope(&mod),
+                                   .arena = arena_});
+  net.enum_type_name = kReferenced.empty() ? kDeclared.name : kReferenced;
+  net.enum_type = kDeclared.type;
+}
+
 void Elaborator::ElaborateNetDecl(ModuleItem* item, RtlirModule* mod) {
   ResolveTypeRef(item->data_type, item->loc, mod);
 
@@ -542,6 +569,7 @@ void Elaborator::ElaborateNetDecl(ModuleItem* item, RtlirModule* mod) {
   net.dtype = NetDeclaredType(item, typedefs_, BuildParamScope(mod), arena_);
   net.data_kind = ResolvedTypeKind(item->data_type, typedefs_);
   RecordWrittenNetType(*item, net);
+  RecordNetEnumeration(*item, *mod, net);
   net.is_signed = IsSignedType(item->data_type, typedefs_);
   net.is_signed =
       ReconcilePartialPort(item->name, net.is_signed, net.net_type, mod);
@@ -617,17 +645,11 @@ NamedEnumeration EnumerationNamedBy(const DataType& written,
 static void SetEnumTypeInfo(const ModuleItem* item, RtlirVariable& var,
                             const TypedefMap& typedefs, Arena& arena,
                             std::string_view& list_enum_key) {
-  if (item->data_type.kind == DataTypeKind::kEnum) {
-    if (item->first_in_decl_list) list_enum_key = item->name;
-    var.enum_type_name = list_enum_key;
-    var.dtype = &item->data_type;
-    return;
-  }
-  const NamedEnumeration kNamed =
-      EnumerationNamedBy(item->data_type, typedefs, arena);
-  if (kNamed.type == nullptr) return;
-  var.enum_type_name = kNamed.name;
-  var.dtype = arena.Create<DataType>(*kNamed.type);
+  const NamedEnumeration kDeclared =
+      EnumerationOfDeclaration(*item, typedefs, arena, list_enum_key);
+  if (kDeclared.type == nullptr) return;
+  var.enum_type_name = kDeclared.name;
+  var.dtype = kDeclared.type;
 }
 
 static void SetStructTypeInfo(const ModuleItem* item, RtlirVariable& var,

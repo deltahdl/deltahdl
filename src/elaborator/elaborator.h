@@ -612,6 +612,8 @@ class Elaborator : public ElaboratorClassRules {
   void TrackVarArrayInfo(
       const ModuleItem* item, RtlirVariable& var, const ScopeMap& scope,
       std::unordered_map<std::string_view, VarArrayInfo>& out);
+  void RecordNetEnumeration(const ModuleItem& item, RtlirModule& mod,
+                            RtlirNet& net);
   void RecordNetArrayShape(ModuleItem* item, const RtlirNet& net,
                            RtlirModule* mod);
 

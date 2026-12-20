@@ -99,6 +99,8 @@ struct RtlirNet {
   bool has_declared_packed_dim = false;
   const DataType* written_type = nullptr;
   const std::vector<Expr*>* declared_unpacked_dims = nullptr;
+  std::string_view enum_type_name;
+  const DataType* enum_type = nullptr;
 
   Strength charge_strength = Strength::kMedium;
   uint32_t trireg_capacitance = 0;

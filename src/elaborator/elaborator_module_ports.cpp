@@ -592,11 +592,24 @@ static void RegisterPortNetNames(const ModuleDecl* decl, const PortDecl& port,
   }
 }
 
+static NamedEnumeration EnumerationOfPortObject(const PortDecl& obj,
+                                                const RtlirPort& rp,
+                                                const PortElabContext& ctx) {
+  if (rp.enum_type_name.empty()) return {};
+  const NamedEnumeration kNamed =
+      EnumerationNamedBy(obj.data_type, ctx.typedefs, ctx.arena);
+  if (kNamed.type == nullptr)
+    return {.name = rp.enum_type_name, .type = &obj.data_type};
+  return {.name = kNamed.name,
+          .type = ctx.arena.Create<DataType>(*kNamed.type)};
+}
+
 static void DeclarePortExprObjects(const ModuleDecl* decl, RtlirModule* mod,
                                    PortElabContext& ctx) {
   for (const PortDecl& obj : decl->port_expr_objects) {
     if (BodyDeclaresObject(decl, obj.name)) continue;
     RtlirPort rp = ElaborateOnePort(decl, obj, ctx);
+    const NamedEnumeration kEnumeration = EnumerationOfPortObject(obj, rp, ctx);
     if (rp.net_type != NetType::kNone) {
       RtlirNet net;
       net.name = obj.name;
@@ -604,6 +617,9 @@ static void DeclarePortExprObjects(const ModuleDecl* decl, RtlirModule* mod,
       net.net_type = rp.net_type;
       net.width = rp.width;
       net.dtype = rp.dtype;
+      net.written_type = &obj.data_type;
+      net.enum_type_name = kEnumeration.name;
+      net.enum_type = kEnumeration.type;
       net.is_signed = rp.is_signed;
       mod->nets.push_back(net);
       continue;
@@ -614,7 +630,8 @@ static void DeclarePortExprObjects(const ModuleDecl* decl, RtlirModule* mod,
     var.width = rp.width;
     var.is_signed = rp.is_signed;
     var.is_4state = Is4stateType(obj.data_type, ctx.typedefs);
-    var.dtype = rp.dtype;
+    var.dtype = kEnumeration.type != nullptr ? kEnumeration.type : rp.dtype;
+    var.enum_type_name = kEnumeration.name;
     var.written_type = &obj.data_type;
     mod->variables.push_back(var);
   }

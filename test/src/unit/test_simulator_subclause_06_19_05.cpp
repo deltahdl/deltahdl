@@ -757,4 +757,102 @@ TEST(EnumMethodOnAnUnnamedFormal, AValueParameterHasItsMethods) {
       "B 3 2\nD 2\n");
 }
 
+TEST(EnumMethodOnANet, ANetOfATypedefHasEveryMethod) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module m;\n"
+                 "  typedef enum logic [2:0] { A = 1, B = 3, C = 6 } t;\n"
+                 "  t v = B;\n"
+                 "  wire t w;\n"
+                 "  assign w = v;\n"
+                 "  initial begin\n"
+                 "    #1 $display(\"%s %0d %0d %0d %0d %0d\", w.name(),\n"
+                 "                w.next(), w.prev(), w.first(), w.last(),\n"
+                 "                w.num());\n"
+                 "    v = C;\n"
+                 "    #1 $display(\"%s %0d %0d\", w.name(), w.next(),\n"
+                 "                w.prev(2));\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "B 6 1 1 6 3\nC 1 1\n");
+}
+
+TEST(EnumMethodOnANet, ANetWhoseTypeHasNoNameHasItsMethods) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module m;\n"
+                 "  wire enum logic [2:0] { A = 1, B = 3, C = 6 } w, x;\n"
+                 "  enum logic [3:0] { D = 2, E = 9 } v = E;\n"
+                 "  wire type(v) y;\n"
+                 "  assign w = B;\n"
+                 "  assign x = w == B ? w.next() : A;\n"
+                 "  assign y = v;\n"
+                 "  initial #1 $display(\"%s %s %0d %s %0d %0d\", w.name(),\n"
+                 "                      x.name(), x.num(), y.name(),\n"
+                 "                      y.next(), y.num());\n"
+                 "endmodule\n",
+                 f),
+      "B C 3 E 2 2\n");
+}
+
+TEST(EnumMethodOnANet, AnArraysElementAndAChildsNetHaveTheirMethods) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("typedef enum logic [2:0] { A = 1, B = 3, C = 6 } t;\n"
+                 "module c;\n"
+                 "  wire t w;\n"
+                 "  assign w = C;\n"
+                 "  initial #1 $display(\"%s %0d\", w.name(), w.next());\n"
+                 "endmodule\n"
+                 "module m;\n"
+                 "  wire t a [2];\n"
+                 "  c u();\n"
+                 "  assign a[0] = A;\n"
+                 "  assign a[1] = B;\n"
+                 "  initial #2 $display(\"%s %s %0d %s\", a[0].name(),\n"
+                 "                      a[1].name(), a[1].next(),\n"
+                 "                      u.w.name());\n"
+                 "endmodule\n",
+                 f),
+      "C 1\nA B 6 C\n");
+}
+
+TEST(EnumMethodOnANet, APortExpressionsObjectHasItsMethods) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("typedef enum logic [2:0] { A = 1, B = 3, C = 6 } t;\n"
+                 "module c(.p(i), .q(o));\n"
+                 "  input t i;\n"
+                 "  output var t o;\n"
+                 "  initial begin\n"
+                 "    o = C;\n"
+                 "    #1 $display(\"%s %0d %s %0d\", i.name(), i.next(),\n"
+                 "                o.name(), o.prev());\n"
+                 "  end\n"
+                 "endmodule\n"
+                 "module m;\n"
+                 "  t v = A;\n"
+                 "  wire t w;\n"
+                 "  c u(.p(v), .q(w));\n"
+                 "  initial #2 $display(\"%s\", w.name());\n"
+                 "endmodule\n",
+                 f),
+      "A 3 C 3\nC\n");
+}
+
+TEST(EnumMethodOnANet, ACompilationUnitsNetHasItsMethods) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("typedef enum logic [2:0] { A = 1, B = 3, C = 6 } t;\n"
+                 "wire t w;\n"
+                 "module m;\n"
+                 "  assign w = B;\n"
+                 "  initial #1 $display(\"%s %0d %0d\", w.name(), w.next(),\n"
+                 "                      w.num());\n"
+                 "endmodule\n",
+                 f),
+      "B 6 3\n");
+}
+
 }  // namespace

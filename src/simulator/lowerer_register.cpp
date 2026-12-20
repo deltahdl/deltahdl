@@ -293,6 +293,14 @@ static bool IsRealKind(DataTypeKind kind) {
          kind == DataTypeKind::kRealtime;
 }
 
+static void RecordEnumeration(std::string_view name,
+                              std::string_view enumeration,
+                              const Variable* storage, SimContext& ctx) {
+  if (enumeration.empty()) return;
+  ctx.SetVariableEnumType(name, enumeration);
+  ctx.SetStorageEnumType(storage, enumeration);
+}
+
 Net* CreateNetStorage(std::string_view name, const RtlirNet& net,
                       const TimeScale& scale, SimContext& ctx, Arena& arena) {
   auto* created = ctx.CreateNet(
@@ -305,6 +313,7 @@ Net* CreateNetStorage(std::string_view name, const RtlirNet& net,
   created->resolved->is_real = IsRealKind(net.data_kind);
   RecordPackedRange(net.dtype, created->resolved, ctx, arena);
   RegisterAggregateLayout(name, net.dtype, net.width, ctx, arena);
+  RecordEnumeration(name, net.enum_type_name, created->resolved, ctx);
   if (net.is_user_nettype)
     SetNettypeNetDefault(name, net, *created->resolved, ctx, arena);
   return created;
@@ -408,10 +417,7 @@ void CreatePortVariable(std::string_view name, const RtlirPort& port,
   if (port.is_signed) v->is_signed = true;
   MarkRealPort(name, port, *v, ctx);
   if (port.data_kind == DataTypeKind::kString) ctx.RegisterStringVariable(name);
-  if (!port.enum_type_name.empty()) {
-    ctx.SetVariableEnumType(name, port.enum_type_name);
-    ctx.SetStorageEnumType(v, port.enum_type_name);
-  }
+  RecordEnumeration(name, port.enum_type_name, v, ctx);
   RecordPackedRange(PortPackedType(port), v, ctx, arena);
   RegisterAggregateLayout(name, port.dtype, port.width, ctx, arena);
   ctx.Vcd().SetVcdVarKind(name, port.type_kind);

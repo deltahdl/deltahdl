@@ -24,11 +24,11 @@ void Lowerer::RegisterEnumForCast(std::string_view name,
   ctx_.SetVariableEnumType(name, var.enum_type_name);
 }
 
-static uint32_t EnumWidthOfVariable(const RtlirVariable& v) {
+static uint32_t EnumWidthOf(uint32_t declared_width, const DataType& type,
+                            const DataType& written) {
   uint32_t elements = std::max<uint32_t>(
-      1, EvalTypeWidth(*v.dtype) / EvalTypeWidth(EnumArrayElement(*v.dtype)));
-  uint32_t width = v.width / elements;
-  const DataType& written = *v.written_type;
+      1, EvalTypeWidth(type) / EvalTypeWidth(EnumArrayElement(type)));
+  uint32_t width = declared_width / elements;
   if (written.kind != DataTypeKind::kNamed ||
       written.packed_dim_left == nullptr) {
     return width;
@@ -40,9 +40,17 @@ static void SetModuleEnumShape(const RtlirModule* mod,
                                const RtlirDesign* design, EnumTypeInfo& info) {
   for (const auto& v : mod->variables) {
     if (v.enum_type_name != info.type_name) continue;
-    info.width = EnumWidthOfVariable(v);
+    info.width = EnumWidthOf(v.width, *v.dtype, *v.written_type);
     info.is_4state = v.is_4state;
     info.is_signed = v.is_signed;
+    return;
+  }
+  for (const RtlirNet& net : mod->nets) {
+    if (net.enum_type == nullptr || net.enum_type_name != info.type_name)
+      continue;
+    info.width = EnumWidthOf(net.width, *net.enum_type, *net.written_type);
+    info.is_4state = true;
+    info.is_signed = net.is_signed;
     return;
   }
   if (design == nullptr) return;

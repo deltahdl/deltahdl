@@ -10,6 +10,7 @@
 #include "simulator/evaluation.h"
 #include "simulator/lowerer_register.h"
 #include "simulator/sim_context.h"
+#include "simulator/sim_context_types.h"
 #include "simulator/unit_scope_items.h"
 
 namespace delta {
@@ -23,6 +24,8 @@ static RtlirNet UnitNetRecord(const ModuleItem& item, const RtlirDesign& design,
   net.width = DeclaredTypeWidth(item.data_type, ctx);
   net.is_signed = item.data_type.is_signed;
   if (item.data_type.packed_dim_left != nullptr) net.dtype = &item.data_type;
+  if (const EnumTypeInfo* info = EnumTypeOfDataType(item.data_type, ctx))
+    net.enum_type_name = info->type_name;
   auto nettype = design.unit_nettype_nets.find(&item);
   if (nettype == design.unit_nettype_nets.end()) return net;
   net.is_signed = DeclaredTypeIsSigned(item.data_type, ctx);
