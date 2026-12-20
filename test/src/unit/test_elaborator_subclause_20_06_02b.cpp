@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <string>
 #include <string_view>
 
 #include "elaborator/rtlir.h"
@@ -27,6 +28,75 @@ TEST(BitsOfDeclaration, QueueTypedefNameIsLeftToTheRun) {
       f.diag.Diagnostics(),
       "'$bits' cannot be applied directly to dynamically sized type 'qt'", 3,
       "20.6.2"));
+}
+
+TEST(BitsOfDeclaration, AConstantArrayCountsEveryElement) {
+  struct Case {
+    const char* items;
+    int64_t bits;
+  };
+  const Case kCases[] = {
+      {"localparam bit [2:0] P [4] = '{default: 0};\n", 12},
+      {"parameter int P [1:3] = '{1, 2, 3};\n", 96},
+      {"parameter int P [3:1] = '{1, 2, 3};\n", 96},
+      {"localparam byte P [2][5:3] = '{default: 0};\n", 48},
+      {"typedef struct packed {bit a; bit [3:0] b;} s_t;\n"
+       "localparam s_t P [3] = '{default: 0};\n",
+       15},
+      {"localparam int W = 3;\nlocalparam bit [1:0] P [W] = '{0, 0, 0};\n", 6},
+  };
+  for (const Case& c : kCases) {
+    const std::string kItems =
+        std::string(c.items) + "localparam int N = $bits(P);\n";
+    const std::string kSources[] = {
+        "module m;\n" + kItems + "endmodule\n",
+        "module m;\nlocalparam int W = 7;\nif (1) begin : g\n" + kItems +
+            "end\nendmodule\n",
+    };
+    for (const std::string& src : kSources) {
+      SCOPED_TRACE(src);
+      ElabFixture f;
+      auto* design = ElaborateSrc(src, f, "m");
+      ASSERT_NE(design, nullptr);
+      EXPECT_FALSE(f.diag.HasErrors());
+      EXPECT_EQ(ParamValue(design, "N"), c.bits);
+    }
+  }
+}
+
+TEST(BitsOfDeclaration, AHeaderConstantArrayCountsEveryElement) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m #(parameter bit [2:0] P [4] = '{default: 0},\n"
+      "           localparam byte Q [2][3] = '{default: 0});\n"
+      "  localparam int B = $bits(P);\n"
+      "  localparam int C = $bits(Q);\n"
+      "endmodule\n",
+      f, "m");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_EQ(ParamValue(design, "B"), 12);
+  EXPECT_EQ(ParamValue(design, "C"), 48);
+}
+
+TEST(BitsOfDeclaration, BitsOfAConstantQueueOrDynamicArrayIsNoConstant) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  localparam int Q [$] = '{1, 2, 3};\n"
+      "  localparam int D [] = '{1, 2};\n"
+      "  localparam int BQ = $bits(Q);\n"
+      "  localparam int BD = $bits(D);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "localparam 'BQ' initializer is not a constant "
+                            "expression",
+                            4, "6.20.4"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "localparam 'BD' initializer is not a constant "
+                            "expression",
+                            5, "6.20.4"));
 }
 
 TEST(BitsOfDeclaration, BitsOfADynamicallySizedVariableIsNoConstant) {

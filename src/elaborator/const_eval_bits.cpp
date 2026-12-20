@@ -139,7 +139,7 @@ static const Expr* LiteralOverrideExpr(const RtlirParamDecl& pd) {
   return pd.override_expr;
 }
 
-static std::optional<int64_t> ParamDeclBits(const RtlirParamDecl& pd) {
+static std::optional<int64_t> ParamElementBits(const RtlirParamDecl& pd) {
   if (pd.is_type_param || pd.is_real_value || pd.is_string_value)
     return std::nullopt;
   if (HasDeclaredWidth(pd)) {
@@ -156,6 +156,15 @@ static std::optional<int64_t> ParamDeclBits(const RtlirParamDecl& pd) {
   auto value = ConstEvalFull(pd.default_value, RegisteredConstants());
   if (!value) return std::nullopt;
   return static_cast<int64_t>(value->width);
+}
+
+static std::optional<int64_t> ParamDeclBits(const RtlirParamDecl& pd) {
+  std::optional<int64_t> bits = ParamElementBits(pd);
+  if (!bits || pd.unpacked_dims == nullptr) return bits;
+  if (pd.unpacked_bounds.size() != pd.unpacked_dims->size())
+    return std::nullopt;
+  for (const RtlirUnpackedDim& dim : pd.unpacked_bounds) *bits *= dim.Size();
+  return bits;
 }
 
 static std::optional<int64_t> ArrayBits(uint32_t elem_bits, uint32_t num_dims,
