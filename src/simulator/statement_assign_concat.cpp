@@ -12,6 +12,7 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
 #include "simulator/class_object.h"
+#include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_member_path.h"
@@ -59,6 +60,22 @@ uint32_t LhsContextWidth(const Expr* lhs, SimContext& ctx, Arena& arena) {
   return ConcatLhsElemWidth(lhs, ctx, arena);
 }
 
+static const AssocArrayObject* ArrayOfEntry(const Expr* base, SimContext& ctx) {
+  if (base->kind != ExprKind::kSelect)
+    return FindAssocArrayOfBase(base, ctx, ctx.GetArena());
+  const AssocArrayObject* outer = ArrayOfEntry(base->base, ctx);
+  return outer != nullptr ? outer->element_assoc : nullptr;
+}
+
+static const StructTypeInfo* EntryLayout(const Expr* base, SimContext& ctx) {
+  const AssocArrayObject* array = ArrayOfEntry(base, ctx);
+  const StructTypeInfo* layout =
+      array != nullptr ? array->element_layout : nullptr;
+  return layout != nullptr && layout->total_width == array->elem_width
+             ? layout
+             : nullptr;
+}
+
 static const StructTypeInfo* SelectedElementLayout(const Expr* lhs,
                                                    SimContext& ctx) {
   if (lhs->kind == ExprKind::kMemberAccess) {
@@ -66,10 +83,12 @@ static const StructTypeInfo* SelectedElementLayout(const Expr* lhs,
     return element != nullptr ? element : MemberStructLayout(lhs, ctx);
   }
   if (lhs->kind != ExprKind::kSelect || lhs->index_end != nullptr ||
-      lhs->base == nullptr || lhs->base->kind != ExprKind::kIdentifier)
+      lhs->base == nullptr)
     return nullptr;
+  if (const StructTypeInfo* entry = EntryLayout(lhs->base, ctx)) return entry;
   std::string_view base = lhs->base->text;
-  if (ctx.FindArrayInfo(base) == nullptr && ctx.FindQueue(base) == nullptr)
+  if (lhs->base->kind != ExprKind::kIdentifier ||
+      (ctx.FindArrayInfo(base) == nullptr && ctx.FindQueue(base) == nullptr))
     return nullptr;
   return StructLayoutOfName(base, ctx);
 }
@@ -181,9 +200,12 @@ Logic4Vec EvalRhsWithStructContext(const Stmt* stmt, SimContext& ctx,
                                    Arena& arena) {
   uint32_t ctx_width = LhsContextWidth(stmt->lhs, ctx, arena);
   if (stmt->rhs != nullptr) {
-    const StructTypeInfo* element = SelectedElementLayout(stmt->lhs, ctx);
     const Expr* pattern = UnwrapTypedPattern(stmt->rhs);
-    if (element != nullptr && pattern->kind == ExprKind::kAssignmentPattern)
+    const StructTypeInfo* element =
+        pattern->kind == ExprKind::kAssignmentPattern
+            ? SelectedElementLayout(stmt->lhs, ctx)
+            : nullptr;
+    if (element != nullptr)
       return EvalStructPatternValue(pattern, element, ctx, arena);
   }
   if (!stmt->rhs || stmt->lhs->kind != ExprKind::kIdentifier) {

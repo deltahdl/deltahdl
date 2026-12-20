@@ -584,6 +584,80 @@ TEST(StructPatternSim, ATopLevelMemberKeyLeavesANestedNamesakeToTheDefault) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+constexpr const char* kEntryDeclarations =
+    "typedef struct {int a; int b;} u_t;\n"
+    "package pk; u_t pa [int]; endpackage\n"
+    "module t;\n"
+    "  class C;\n"
+    "    u_t h [string];\n"
+    "    static u_t st [int];\n"
+    "    function void put(); h[\"k\"] = '{b: 6, a: 5}; endfunction\n"
+    "  endclass\n"
+    "  u_t ua [int], n [string][int], r;\n"
+    "  struct {u_t m [int];} s;\n"
+    "  C c = new;\n";
+
+TEST(StructPatternSim, APatternForAnAssociativeEntryIsPlacedByItsMembers) {
+  for (std::string_view entry : {"ua[1]", "pk::pa[1]", "s.m[1]", "n[\"k\"][1]",
+                                 "c.h[\"j\"]", "C::st[1]"}) {
+    const std::string kSrc = std::string(kEntryDeclarations)
+                                 .append("  initial begin\n    ")
+                                 .append(entry)
+                                 .append(" = '{b: 6, a: 5};\n    r = ")
+                                 .append(entry)
+                                 .append(
+                                     ";\n"
+                                     "    $display(\"%0d %0d\", r.a, r.b);\n"
+                                     "  end\n"
+                                     "endmodule\n");
+    SCOPED_TRACE(kSrc);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSrc, f), "5 6\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+TEST(StructPatternSim, AMethodsPatternForAnEntryIsPlacedByItsMembers) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(std::string(kEntryDeclarations)
+                           .append("  initial begin\n"
+                                   "    c.put(); r = c.h[\"k\"];\n"
+                                   "    $write(\"%0d %0d \", r.a, r.b);\n"
+                                   "    ua[2] = '{default: 9};\n"
+                                   "    ua[3] = u_t'{b: 12, a: 11};\n"
+                                   "    r = ua[2]; $write(\"%0d %0d \", r.a, "
+                                   "r.b);\n"
+                                   "    r = ua[3]; $display(\"%0d %0d\", r.a, "
+                                   "r.b);\n"
+                                   "  end\n"
+                                   "endmodule\n"),
+                       f),
+            "5 6 9 9 11 12\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(StructPatternSim, APatternForAPackedElementKeepsItsOwnBits) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  typedef struct packed {logic [3:0] a; logic [3:0] b;} p_t;\n"
+          "  p_t [1:0] pa [int];\n"
+          "  logic [3:0] n [int];\n"
+          "  logic [1:0][3:0] v;\n"
+          "  logic [1:0][1:0][3:0] w;\n"
+          "  initial begin\n"
+          "    pa[1] = '{8'h12, 8'h34}; n[1] = '{1'b1, 1'b0, 1'b1, 1'b1};\n"
+          "    v = '0; v[1] = '{1'b1, 1'b0, 1'b1, 1'b1};\n"
+          "    w = '0; w[1][0] = '{1'b0, 1'b1, 1'b1, 1'b1};\n"
+          "    $display(\"%h %h %h %h\", pa[1], n[1], v, w);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1234 b b0 0700\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(AssignmentPatternSim, AnUntypedPatternFillsEveryFieldOfAStructureMember) {
   SimFixture f;
   EXPECT_EQ(

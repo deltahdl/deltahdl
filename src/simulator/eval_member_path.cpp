@@ -400,8 +400,10 @@ static const StructTypeInfo* FieldStructLayout(const StructFieldInfo& member,
 static const StructTypeInfo* MemberElementLayout(const Expr* access,
                                                  SimContext& ctx) {
   const StructFieldInfo* member = ResolveStructMember(access, ctx);
-  if (member == nullptr || member->packed_elem_width == 0) return nullptr;
-  return FieldStructLayout(*member, ctx);
+  if (member == nullptr) return nullptr;
+  return member->is_assoc || member->packed_elem_width != 0
+             ? FieldStructLayout(*member, ctx)
+             : nullptr;
 }
 
 const StructTypeInfo* MemberStructLayout(const Expr* access, SimContext& ctx) {

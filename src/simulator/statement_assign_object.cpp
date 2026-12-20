@@ -50,7 +50,7 @@ static AssocArrayObject* AssocLiteralTarget(const Expr* lhs, SimContext& ctx,
                                             Arena& arena, ClassObject** owner) {
   if (lhs->kind == ExprKind::kSelect)
     return ElementAssocOfSelect(lhs, ctx, arena, true);
-  return FindAssocArrayOfBase(lhs, ctx, arena, owner);
+  return FindWrittenAssocArrayOfBase(lhs, ctx, arena, owner);
 }
 
 bool TryAssocLiteralAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {

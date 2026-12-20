@@ -794,7 +794,7 @@ TEST(AssocLiteral, AStructuresMembersAreGivenByAPatternAValueOrTheDefault) {
 constexpr std::string_view kNarrowedLiteral =
     "'{1: 8'hAB, 2: 2.5, default: 8'hCD}";
 
-constexpr std::string_view kNarrowedLiteralPlaces[] = {
+constexpr const char* kNarrowedLiteralPlaces[] = {
     "package pk; logic [3:0] a [int] = @; endpackage\n"
     "module t; initial $display(\"%h %h %h\", pk::a[1], pk::a[2], pk::a[7]);\n"
     "endmodule\n",
@@ -879,6 +879,25 @@ TEST(AssocLiteral, AValueTakesTheElementsTypeInEveryPlaceALiteralIsWritten) {
     EXPECT_EQ(RunCapture(kSrc, f), "b 3 d\n") << kSrc;
     EXPECT_FALSE(f.has_errors) << kSrc;
   }
+}
+
+TEST(AssocLiteral, ALiteralReplacesTheContentsOfAStructuresMember) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  typedef struct {int a [int]; int x;} s_t;\n"
+                 "  s_t s, c;\n"
+                 "  initial begin\n"
+                 "    s.a[7] = 70; s.x = 4; c = s;\n"
+                 "    s.a = '{2: 20, 5: 50, 9: 90};\n"
+                 "    $display(\"%0d %0d %0d %0d\", s.a.num(), s.a[2],\n"
+                 "        s.a[9], s.a.exists(7));\n"
+                 "    $display(\"%0d %0d %0d\", c.a.num(), c.a[7], s.x);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "3 20 90 0\n1 70 4\n");
+  EXPECT_FALSE(f.has_errors);
 }
 
 constexpr std::string_view kUntypedConstantPlaces[] = {
