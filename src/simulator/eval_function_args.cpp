@@ -567,6 +567,7 @@ void BindFunctionArgs(const ModuleItem* func, const Expr* expr, SimContext& ctx,
     }
     BindValueArg(formal, {expr, ai, {}}, func, ctx, arena);
   }
+  DeclareFormalEnumConstants(*func, ctx, arena);
 }
 
 }  // namespace delta

@@ -18,6 +18,7 @@ namespace delta {
 
 struct ArrayInfo;
 struct Expr;
+struct ModuleItem;
 struct Stmt;
 struct StructTypeInfo;
 struct Variable;
@@ -38,6 +39,8 @@ void ApplyGenericBlockingAssign(const Stmt* stmt, Logic4Vec rhs_val,
 StmtResult ExecNonblockingAssignImpl(const Stmt* stmt, SimContext& ctx,
                                      Arena& arena);
 StmtResult ExecVarDeclImpl(const Stmt* stmt, SimContext& ctx, Arena& arena);
+void DeclareFormalEnumConstants(const ModuleItem& subroutine, SimContext& ctx,
+                                Arena& arena);
 StmtResult ExecBlockItemDeclImpl(const Stmt* stmt, SimContext& ctx,
                                  Arena& arena);
 const Stmt* DeclareInlineEnumOf(const Stmt* stmt, SimContext& ctx,

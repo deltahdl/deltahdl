@@ -284,24 +284,28 @@ static void CollectCaseMatchesBindings(
   for (const auto& ci : s->case_items) CollectCaseItemBindings(ci, names);
 }
 
-static void CollectBlockEnumMemberNames(
-    const Stmt* s, std::unordered_set<std::string_view>& names) {
+static void InsertEnumConstantNames(
+    const DataType& type, std::unordered_set<std::string_view>& names) {
   const ScopeMap kNoScope;
-  auto collect = [&](std::string_view, const DataType& type) {
-    for (const auto& em : EnumMembersWrittenIn(type)) {
+  ForEachEnumTypeIn(type, [&](std::string_view, const DataType& enumeration) {
+    for (const auto& em : enumeration.enum_members) {
       for (auto& n : EnumMemberDeclaredNames(em, kNoScope))
         names.insert(PersistentName(std::move(n)));
     }
-  };
+  });
+}
+
+static void CollectBlockEnumMemberNames(
+    const Stmt* s, std::unordered_set<std::string_view>& names) {
   if (s->kind == StmtKind::kVarDecl) {
     if (s->var_decl_type.kind == DataTypeKind::kEnum)
-      collect({}, s->var_decl_type);
+      InsertEnumConstantNames(s->var_decl_type, names);
     return;
   }
   if (s->kind != StmtKind::kBlockItemDecl || s->decl_item == nullptr ||
       s->decl_item->kind != ModuleItemKind::kTypedef)
     return;
-  ForEachEnumTypeOfItem(s->decl_item, collect);
+  InsertEnumConstantNames(s->decl_item->typedef_type, names);
 }
 
 static void CollectBlockLetOrTypedefName(
@@ -580,7 +584,10 @@ void CollectProcRhsIdents(const Stmt* s,
 void CollectSubroutineScopeNames(const ModuleItem* item,
                                  std::unordered_set<std::string_view>& names) {
   names.insert(item->name);
-  for (const auto& arg : item->func_args) names.insert(arg.name);
+  for (const auto& arg : item->func_args) {
+    names.insert(arg.name);
+    InsertEnumConstantNames(arg.data_type, names);
+  }
   for (const auto* stmt : item->func_body_stmts) {
     CollectBlockItemDeclaredNames(stmt, names);
     CollectProcFlatNames(stmt, names);
@@ -592,6 +599,7 @@ void CollectSubroutineLocalNames(const ModuleItem* item,
   if (!item->name.empty()) names.insert(item->name);
   for (const auto& arg : item->func_args) {
     if (!arg.name.empty()) names.insert(arg.name);
+    InsertEnumConstantNames(arg.data_type, names);
   }
   for (const auto* stmt : item->func_body_stmts) {
     if (stmt != nullptr && stmt->kind == StmtKind::kBlockItemDecl &&

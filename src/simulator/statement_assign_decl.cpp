@@ -437,17 +437,31 @@ static void InitializeDeclVariable(const Stmt* stmt, const DeclaredObject& obj,
   }
 }
 
+static void DeclareEnumConstant(const EnumMemberInfo& m,
+                                const EnumTypeInfo& info, SimContext& ctx,
+                                Arena& arena) {
+  bool is_signed = ctx.FindTypeSigned(info.type_name);
+  Variable* var = CreateVarInScope(m.name, info.width, is_signed, ctx);
+  var->is_4state = info.is_4state;
+  var->value = MakeLogic4VecVal(arena, info.width, m.value);
+  var->value.words[0].bval = m.xz;
+  var->value.is_signed = is_signed;
+}
+
+void DeclareFormalEnumConstants(const ModuleItem& subroutine, SimContext& ctx,
+                                Arena& arena) {
+  ForEachFormalEnumMember(
+      subroutine, ctx, [&](const EnumMemberInfo& m, const EnumTypeInfo& info) {
+        DeclareEnumConstant(m, info, ctx, arena);
+      });
+}
+
 StmtResult ExecBlockItemDeclImpl(const Stmt* stmt, SimContext& ctx,
                                  Arena& arena) {
   RegisterBlockLet(stmt, ctx);
   ForEachBlockEnumMember(
       stmt, ctx, [&](const EnumMemberInfo& m, const EnumTypeInfo& info) {
-        bool is_signed = ctx.FindTypeSigned(info.type_name);
-        Variable* var = CreateVarInScope(m.name, info.width, is_signed, ctx);
-        var->is_4state = info.is_4state;
-        var->value = MakeLogic4VecVal(arena, info.width, m.value);
-        var->value.words[0].bval = m.xz;
-        var->value.is_signed = is_signed;
+        DeclareEnumConstant(m, info, ctx, arena);
       });
   return StmtResult::kDone;
 }

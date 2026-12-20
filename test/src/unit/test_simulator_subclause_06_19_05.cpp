@@ -633,4 +633,128 @@ TEST(EnumMethodOnAReferencedType, LeavesTheModulesConstantsToTheirOwnType) {
       "5 D 3 3\n");
 }
 
+struct SubroutinePlace {
+  std::string_view before;
+  std::string_view after;
+  std::string_view in_module;
+  std::string_view call;
+};
+
+constexpr SubroutinePlace kSubroutinePlaces[] = {
+    {"", "", "function automatic void show", "show(x)"},
+    {"", "", "task automatic show", "show(x)"},
+    {"function automatic void show", "endfunction\n", "", "show(x)"},
+    {"package p;\nfunction automatic void show", "endfunction\nendpackage\n",
+     "", "p::show(x)"},
+    {"class C;\nstatic function void show", "endfunction\nendclass\n", "",
+     "C::show(x)"},
+    {"class O;\nclass C;\nstatic function void show",
+     "endfunction\nendclass\nendclass\n", "", "O::C::show(x)"},
+};
+
+constexpr std::string_view kShowsItsFormal =
+    "(output enum { A = 3, B = 7 } a);\n"
+    "  a = B;\n"
+    "  $display(\"%s %0d %0d %s %0d\", a.name(), a.next(), a.num(),\n"
+    "           B.name(), a == B);\n"
+    "  a = A;\n"
+    "  $display(\"%s %0d\", a.name(), a);\n";
+
+TEST(EnumMethodOnAnUnnamedFormal, WrittenInPlaceInEveryScope) {
+  for (const SubroutinePlace& place : kSubroutinePlaces) {
+    std::string source;
+    if (!place.before.empty())
+      source +=
+          std::format("{}{}{}", place.before, kShowsItsFormal, place.after);
+    source += "module m;\nint x;\n";
+    if (!place.in_module.empty())
+      source += std::format(
+          "{}{}{}\n", place.in_module, kShowsItsFormal,
+          place.in_module.starts_with("task") ? "endtask" : "endfunction");
+    source += std::format(
+        "initial begin\n  {};\n  $display(\"%0d\", x);\nend\nendmodule\n",
+        place.call);
+    SCOPED_TRACE(source);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(source, f), "B 3 2 B 1\nA 3\n3\n");
+  }
+}
+
+TEST(EnumMethodOnAnUnnamedFormal, ADefaultReadsTheScopeAroundTheSubroutine) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module m;\n"
+          "  localparam int B = 5;\n"
+          "  int x;\n"
+          "  function automatic void show(output enum { A = 3, B = 7 } a,\n"
+          "                               input int n = B);\n"
+          "    a = B;\n"
+          "    $display(\"%0d %0d\", n, a);\n"
+          "  endfunction\n"
+          "  initial show(x);\n"
+          "endmodule\n",
+          f),
+      "5 7\n");
+}
+
+TEST(EnumMethodOnAnUnnamedFormal, TakenThroughATypeReferenceInEachDirection) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module m;\n"
+                 "  enum { A = 3, B = 7 } e = B;\n"
+                 "  var type(e) x;\n"
+                 "  function automatic void show(input var type(e) a);\n"
+                 "    $display(\"%s %0d %0d\", a.name(), a.next(), a.num());\n"
+                 "  endfunction\n"
+                 "  function automatic void turn(ref var type(e) r, output var "
+                 "type(e) o,\n"
+                 "                               inout var type(e) io);\n"
+                 "    r = r.next();\n"
+                 "    o = r.last();\n"
+                 "    io = io.prev();\n"
+                 "    $display(\"%s %s %s\", r.name(), o.name(), io.name());\n"
+                 "  endfunction\n"
+                 "  initial begin\n"
+                 "    var type(e) y = A;\n"
+                 "    show(e);\n"
+                 "    turn(e, x, y);\n"
+                 "    $display(\"%0d %0d %0d\", e, x, y);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "B 3 2\nA B B\n3 7 7\n");
+}
+
+TEST(EnumMethodOnAnUnnamedFormal, AFunctionsResultHasItsMethods) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module m;\n"
+          "  enum { A = 3, B = 7 } e = B;\n"
+          "  function automatic type(e) other(input var type(e) a);\n"
+          "    return a.next();\n"
+          "  endfunction\n"
+          "  initial $display(\"%s %0d\", other(e).name(), other(e).num());\n"
+          "endmodule\n",
+          f),
+      "A 2\n");
+}
+
+TEST(EnumMethodOnAnUnnamedFormal, AValueParameterHasItsMethods) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module m;\n"
+                 "  enum { A = 3, B = 7 } e;\n"
+                 "  parameter type(e) P = B;\n"
+                 "  parameter enum { C = 2, D = 9 } Q = D;\n"
+                 "  initial begin\n"
+                 "    $display(\"%s %0d %0d\", P.name(), P.next(), P.num());\n"
+                 "    $display(\"%s %0d\", Q.name(), Q.next());\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "B 3 2\nD 2\n");
+}
+
 }  // namespace

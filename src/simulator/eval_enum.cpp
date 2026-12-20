@@ -9,6 +9,7 @@
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
+#include "simulator/block_enums.h"
 #include "simulator/class_object.h"
 #include "simulator/eval_call_result.h"
 #include "simulator/eval_callee_declaration.h"
@@ -207,6 +208,8 @@ static const EnumTypeInfo* ClassScopedEnumType(const ClassTypeInfo* cls,
 static const EnumTypeInfo* EnumTypeOfDeclaredType(const DataType& type,
                                                   const DeclScope& scope,
                                                   SimContext& ctx) {
+  if (type.kind == DataTypeKind::kEnum)
+    return ctx.FindEnumType(WrittenEnumKey(type));
   if (type.kind != DataTypeKind::kNamed || type.type_name.empty())
     return nullptr;
   if (const auto* info = ScopedEnumType(type.scope_name, type.type_name, ctx))

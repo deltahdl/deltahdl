@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "common/arena.h"
+#include "common/source_loc.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_validate_internal.h"
@@ -302,7 +303,8 @@ struct BlockEnumWalk {
     const EnumTypeVisitor kRegister = [&](std::string_view path,
                                           const DataType& t) {
       auto* key = arena.Create<std::string>(BlockEnumKey(td, path));
-      if (ctx.FindEnumType(*key) == nullptr) Register(*key, t);
+      if (ctx.FindEnumType(*key) == nullptr)
+        Register(*key, t, TakesTheTypeOfAnExpression(t));
       if (!path.empty()) return;
       aliases[td->name] = {*key, nullptr, nullptr, {}};
       ctx.RegisterTypeDeclaration(*key, td);
@@ -373,9 +375,10 @@ struct BlockEnumWalk {
     aliases[item->name] = {{}, stands_for, nullptr, {}};
   }
 
-  void Register(std::string_view key, const DataType& type) {
+  void Register(std::string_view key, const DataType& type, bool is_reference) {
     EnumTypeInfo info;
     info.type_name = key;
+    info.is_reference = is_reference;
     info.width = EvalTypeWidth(EnumArrayElement(type));
     info.is_4state = Is4stateType(type, TypedefMap{});
     info.is_signed = IsSignedType(type, TypedefMap{});
@@ -389,10 +392,26 @@ struct BlockEnumWalk {
     ctx.RegisterTypeSigned(key, IsSignedType(type, TypedefMap{}));
   }
 
+  void RegisterWrittenEnum(const DataType& type, bool declares_constants) {
+    auto* key = arena.Create<std::string>(WrittenEnumKey(type));
+    if (ctx.FindEnumType(*key) != nullptr) return;
+    Register(*key, type,
+             !declares_constants || TakesTheTypeOfAnExpression(type));
+  }
+
+  void RegisterFormalEnums(const DataType& type) {
+    if (type.kind == DataTypeKind::kEnum)
+      return RegisterWrittenEnum(type, true);
+    ForEachEnumTypeIn(type, [&](std::string_view, const DataType& nested) {
+      RegisterWrittenEnum(nested, true);
+    });
+  }
+
   void RegisterInlineEnum(const Stmt* s) {
     auto* key = arena.Create<std::string>(BlockVarEnumKey(s));
     if (ctx.FindEnumType(*key) == nullptr) {
-      Register(*key, s->var_decl_type);
+      Register(*key, s->var_decl_type,
+               TakesTheTypeOfAnExpression(s->var_decl_type));
       auto* item = arena.Create<ModuleItem>();
       item->kind = ModuleItemKind::kTypedef;
       item->name = *key;
@@ -503,6 +522,14 @@ struct BlockEnumWalk {
     }
   }
 
+  void WalkSubroutine(const ModuleItem& subroutine) {
+    if (subroutine.return_type.kind == DataTypeKind::kEnum)
+      RegisterWrittenEnum(subroutine.return_type, false);
+    for (const FunctionArg& formal : subroutine.func_args)
+      RegisterFormalEnums(formal.data_type);
+    WalkList(subroutine.func_body_stmts, BlockTypeNames{});
+  }
+
   void WalkMethods(const ClassDecl* cls) {
     ArrayTypeKeys keys;
     for (const ClassMember* m : cls->members) {
@@ -511,11 +538,12 @@ struct BlockEnumWalk {
     }
     const ArrayKeyOf kKeyOf = SeededArrayKeys(keys);
     for (const ClassMember* m : cls->members) {
+      if (m->kind == ClassMemberKind::kClassDecl) WalkMethods(m->nested_class);
       RecordArrayTypeNamesUnder(m->init_expr, kKeyOf);
       if (m->kind != ClassMemberKind::kMethod) continue;
       for (const Stmt* s : m->method->func_body_stmts)
         RecordSeededNames(s, kKeyOf);
-      WalkList(m->method->func_body_stmts, BlockTypeNames{});
+      WalkSubroutine(*m->method);
     }
   }
 
@@ -526,7 +554,7 @@ struct BlockEnumWalk {
         WalkMethods(item->class_decl);
       } else if (item->kind == ModuleItemKind::kFunctionDecl ||
                  item->kind == ModuleItemKind::kTaskDecl) {
-        WalkList(item->func_body_stmts, BlockTypeNames{});
+        WalkSubroutine(*item);
       }
     }
   }
@@ -559,6 +587,11 @@ ScopeMap BlockEnumScope(const RtlirModule* mod, const RtlirDesign* design) {
 }
 
 }  // namespace
+
+std::string WrittenEnumKey(const DataType& enumeration) {
+  const SourceLoc& at = enumeration.decl_loc;
+  return std::format("$written::@{}.{}.{}", at.file_id, at.line, at.column);
+}
 
 DataType StackedOnNamedType(const DataType& use, const DataType& named) {
   DataType out = named;
@@ -595,35 +628,50 @@ void RegisterBlockEnumTypes(const RtlirModule* mod, const RtlirDesign* design,
         walk.GenBlockArrayKeys(*mod, var.gen_block_path);
     walk.RecordArrayTypeNamesUnder(var.init_expr, SeededArrayKeys(kKeys));
   }
+  for (const RtlirParamDecl& param : mod->params) {
+    if (param.decl_type != nullptr &&
+        param.decl_type->kind == DataTypeKind::kEnum)
+      walk.RegisterWrittenEnum(*param.decl_type, false);
+  }
   for (const ModuleItem* func : mod->function_decls) {
-    walk.WalkList(func->func_body_stmts, {});
+    walk.WalkSubroutine(*func);
   }
   for (const ClassDecl* cls : mod->class_decls) walk.WalkMethods(cls);
   if (design == nullptr) return;
   for (const ClassDecl* cls : design->cu_class_decls) walk.WalkMethods(cls);
   for (const ModuleItem* func : design->cu_function_decls) {
-    walk.WalkList(func->func_body_stmts, {});
+    walk.WalkSubroutine(*func);
   }
   for (const PackageDecl* pkg : design->packages) walk.WalkPackage(*pkg);
 }
 
-void ForEachBlockEnumMember(
-    const Stmt* stmt, SimContext& ctx,
-    const std::function<void(const EnumMemberInfo&, const EnumTypeInfo&)>& fn) {
+static void ForEachMemberOf(const EnumTypeInfo* info,
+                            const EnumMemberVisitor& fn) {
+  if (info == nullptr) return;
+  for (const EnumMemberInfo& m : info->members) fn(m, *info);
+}
+
+void ForEachFormalEnumMember(const ModuleItem& subroutine, SimContext& ctx,
+                             const EnumMemberVisitor& fn) {
+  const EnumTypeVisitor kMembers = [&](std::string_view, const DataType& type) {
+    ForEachMemberOf(ctx.FindEnumType(WrittenEnumKey(type)), fn);
+  };
+  for (const FunctionArg& formal : subroutine.func_args)
+    ForEachEnumTypeIn(formal.data_type, kMembers);
+}
+
+void ForEachBlockEnumMember(const Stmt* stmt, SimContext& ctx,
+                            const EnumMemberVisitor& fn) {
   if (stmt != nullptr && stmt->kind == StmtKind::kVarDecl &&
       stmt->var_decl_type.kind == DataTypeKind::kEnum &&
       !TakesTheTypeOfAnExpression(stmt->var_decl_type)) {
-    const EnumTypeInfo* info = ctx.FindEnumType(BlockVarEnumKey(stmt));
-    if (info == nullptr) return;
-    for (const EnumMemberInfo& m : info->members) fn(m, *info);
+    ForEachMemberOf(ctx.FindEnumType(BlockVarEnumKey(stmt)), fn);
     return;
   }
   const ModuleItem* td = BlockTypedefOf(stmt);
   if (td == nullptr) return;
   ForEachEnumTypeOfItem(td, [&](std::string_view path, const DataType&) {
-    const EnumTypeInfo* info = ctx.FindEnumType(BlockEnumKey(td, path));
-    if (info == nullptr) return;
-    for (const EnumMemberInfo& m : info->members) fn(m, *info);
+    ForEachMemberOf(ctx.FindEnumType(BlockEnumKey(td, path)), fn);
   });
 }
 
