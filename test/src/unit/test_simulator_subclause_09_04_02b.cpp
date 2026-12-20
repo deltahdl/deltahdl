@@ -231,6 +231,28 @@ TEST(EventControlSim, StaticPropertyThroughTheClassScopeWakesAnEventControl) {
   EXPECT_EQ(woke->value.ToUint64(), 21u);
 }
 
+TEST(EventControlSim,
+     AnInheritedInterfaceParameterInAnOrListLeavesTheOtherEvent) {
+  SimFixture f;
+  auto* woke = RunAndFindVar(
+      "interface class I;\n"
+      "  parameter int N = 3;\n"
+      "endclass\n"
+      "interface class J extends I;\n"
+      "endclass\n"
+      "module t;\n"
+      "  int woke, v;\n"
+      "  initial begin\n"
+      "    woke = 99;\n"
+      "    @(J::N or v) woke = $time * 10 + J::N;\n"
+      "  end\n"
+      "  initial #2 v = 1;\n"
+      "endmodule\n",
+      f, "woke");
+  ASSERT_NE(woke, nullptr);
+  EXPECT_EQ(woke->value.ToUint64(), 23u);
+}
+
 TEST(EventControlSim, WaitOnAStaticPropertyThroughTheClassScopeResumes) {
   SimFixture f;
   auto* waited = RunAndFindVar(
