@@ -753,8 +753,11 @@ static StaticPrefixResult BuildStaticPrefix(const Expr* expr,
 
 static StaticPrefixResult BuildIdentifierPrefix(const Expr* expr) {
   std::string result;
-  if (!expr->scope_prefix.empty()) result += expr->scope_prefix;
-  result += NameAsWritten(*expr);
+  if (!expr->scope_prefix.empty() && expr->written_name.empty()) {
+    result += expr->scope_prefix;
+    result += expr->scope_prefix == "$unit" ? "::" : ".";
+  }
+  result += expr->text;
   return {result, true};
 }
 

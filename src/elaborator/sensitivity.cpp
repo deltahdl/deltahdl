@@ -37,6 +37,12 @@ static void MergeNamesNotLocalTo(const std::unordered_set<std::string>& names,
                                  const std::unordered_set<std::string>& locals,
                                  std::unordered_set<std::string>& out);
 
+std::string ListedName(const Expr& id) {
+  if (id.scope_prefix == "$unit" && id.written_name.empty())
+    return "$unit::" + std::string(id.text);
+  return EnclosingScopedName(id);
+}
+
 static void CollectRangeReads(const Expr* range, const ReadSets& sets) {
   for (const Expr* bound : {range->index, range->index_end}) {
     if (bound && bound->kind != ExprKind::kIntegerLiteral) {
@@ -54,7 +60,7 @@ static void CollectSelectReads(const Expr* expr, const ReadSets& sets) {
     cur = cur->base;
   }
   if (cur && cur->kind == ExprKind::kIdentifier) {
-    if (!cur->text.empty()) sets.names.insert(EnclosingScopedName(*cur));
+    if (!cur->text.empty()) sets.names.insert(ListedName(*cur));
     return;
   }
   CollectReads(cur, sets);
@@ -62,14 +68,21 @@ static void CollectSelectReads(const Expr* expr, const ReadSets& sets) {
 
 bool DottedNamePath(const Expr* expr, std::string& out) {
   if (expr->kind == ExprKind::kIdentifier) {
-    out += expr->text;
+    out += expr->scope_prefix == "$unit" ? ListedName(*expr)
+                                         : std::string(expr->text);
     return true;
   }
   if (expr->kind != ExprKind::kMemberAccess || expr->lhs == nullptr ||
       expr->rhs == nullptr || expr->rhs->kind != ExprKind::kIdentifier) {
     return false;
   }
-  if (!DottedNamePath(expr->lhs, out)) return false;
+  const bool kOfAClass =
+      expr->is_scope_resolution && expr->lhs->kind == ExprKind::kIdentifier;
+  if (kOfAClass) {
+    out += expr->lhs->text;
+  } else if (!DottedNamePath(expr->lhs, out)) {
+    return false;
+  }
   out += expr->is_scope_resolution ? "::" : ".";
   out += expr->rhs->text;
   return true;
@@ -104,7 +117,7 @@ static void CollectCallReads(const Expr* call, const ReadSets& sets) {
     return;
   }
   if (method->lhs->kind == ExprKind::kIdentifier) {
-    sets.objects.insert(EnclosingScopedName(*method->lhs));
+    sets.objects.insert(ListedName(*method->lhs));
     return;
   }
   CollectReads(method->lhs, sets);
@@ -128,7 +141,7 @@ static void CollectReads(const Expr* expr, const ReadSets& sets) {
   if (expr->stream_range) CollectRangeReads(expr->stream_range, sets);
   if (expr->with_expr) CollectWithClauseReads(expr, sets);
   if (expr->kind == ExprKind::kIdentifier) {
-    sets.names.insert(EnclosingScopedName(*expr));
+    sets.names.insert(ListedName(*expr));
     return;
   }
   if (expr->kind == ExprKind::kSelect) {
@@ -220,7 +233,7 @@ static void CollectAssignLhsName(const Expr* lhs,
   const Expr* e = lhs;
   while (e->kind == ExprKind::kSelect && e->base) e = e->base;
   if (e->kind == ExprKind::kIdentifier && !e->text.empty())
-    out.insert(std::string(e->text));
+    out.insert(ListedName(*e));
 }
 
 static void CollectMethodWrites(const Expr* expr,

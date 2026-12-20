@@ -69,7 +69,7 @@ std::string Dotted(std::string name) {
 }
 
 std::string NameOf(const Expr& e) {
-  if (e.kind == ExprKind::kIdentifier) return EnclosingScopedName(e);
+  if (e.kind == ExprKind::kIdentifier) return Dotted(ListedName(e));
   if (e.kind == ExprKind::kSelect) {
     const auto kIndex = static_cast<uint32_t>(e.index->int_val);
     return NameOf(*e.base) + "[" + std::to_string(kIndex) + "]";
@@ -218,8 +218,20 @@ class PartReadWalk {
     return literal;
   }
 
+  Expr* UnitName(std::string_view name) {
+    auto* unit_name = arena_.Create<Expr>();
+    unit_name->kind = ExprKind::kIdentifier;
+    unit_name->scope_prefix = "$unit";
+    unit_name->written_name = *arena_.Create<std::string>(name);
+    unit_name->text = *arena_.Create<std::string>("$unit." + std::string(name));
+    return unit_name;
+  }
+
   Expr* SeenHead(const Expr& head) {
+    if (head.kind == ExprKind::kIdentifier && head.scope_prefix == "$unit")
+      return UnitName(head.text);
     const bool kAsWritten = head.kind != ExprKind::kIdentifier ||
+                            !head.scope_prefix.empty() ||
                             head.enclosing_scope_depth >= 0 ||
                             scope_.calls == nullptr || scope_.name.empty();
     if (kAsWritten) return arena_.Create<Expr>(head);

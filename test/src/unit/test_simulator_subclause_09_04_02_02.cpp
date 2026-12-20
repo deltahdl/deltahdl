@@ -313,6 +313,12 @@ TEST(ImplicitSensitivitySim, OnlyTheNamedObjectWakes) {
   }
 }
 
+TEST(ImplicitSensitivitySim, OnlyTheUnitsObjectNamedWithItsPrefixWakes) {
+  for (const UnitRead& read : kUnitReads) {
+    ExpectRunsAt("always @*", read.named, "2\n", read.unit);
+  }
+}
+
 TEST(ImplicitSensitivitySim, AVariableNamedLikeAPropertyDoesNotWake) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"

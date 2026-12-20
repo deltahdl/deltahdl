@@ -31,6 +31,8 @@ void CollectExprReadsAndMethodObjects(const Expr* expr,
                                       std::unordered_set<std::string>& names,
                                       std::unordered_set<std::string>& objects);
 
+std::string ListedName(const Expr& id);
+
 bool DottedNamePath(const Expr* expr, std::string& out);
 
 std::string IteratorOfWithClause(const Expr* host);
