@@ -18,6 +18,7 @@
 #include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/expression_self_type.h"
+#include "elaborator/net_or_variable_type.h"
 #include "elaborator/outer_scope_order.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
@@ -126,10 +127,10 @@ const PackageDecl* PackageDeclaring(
 DataType DeclaredValueType(const ModuleItem& item, const ValueShapeOf& shape_of,
                            Arena& arena) {
   DataType type = item.data_type;
+  if (type.type_ref_expr != nullptr) return type;
   if (item.kind != ModuleItemKind::kParamDecl ||
-      type.kind != DataTypeKind::kImplicit || type.packed_dim_left != nullptr ||
-      type.type_ref_expr != nullptr) {
-    return type;
+      type.kind != DataTypeKind::kImplicit || type.packed_dim_left != nullptr) {
+    return OfLogicWhereImplicit(std::move(type));
   }
   AdoptLogicVector(type,
                    {InferTypeRefExprWidth(item.init_expr, shape_of),

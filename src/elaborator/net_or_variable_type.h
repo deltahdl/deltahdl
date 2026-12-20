@@ -9,6 +9,8 @@
 
 namespace delta {
 
+DataType OfLogicWhereImplicit(DataType type);
+
 std::optional<DataType> NetOrVariableType(const RtlirModule& mod,
                                           std::string_view declared);
 

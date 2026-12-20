@@ -17,7 +17,7 @@
 
 namespace delta {
 
-static DataType OfLogicWhereImplicit(DataType type) {
+DataType OfLogicWhereImplicit(DataType type) {
   if (type.kind == DataTypeKind::kImplicit || IsNetTypeKind(type.kind))
     type.kind = DataTypeKind::kLogic;
   return type;
