@@ -9,6 +9,8 @@
 #include "common/types.h"
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
+#include "simulator/eval_array_class_assoc.h"
+#include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -42,11 +44,11 @@ static bool HoldsFieldsApart(const StructTypeInfo* layout) {
 
 static bool SharesItsContents(const ClassTypeInfo& cls, std::string_view member,
                               SimContext& ctx) {
-  const auto* queue = FindHeld(cls.static_queue_properties, member);
+  const auto* queue = ClassQueueProperty(nullptr, &cls, member, ctx);
   if (queue != nullptr && (queue->elements_are_queues || queue->holds_events)) {
     return true;
   }
-  const auto* assoc = FindHeld(cls.static_assoc_properties, member);
+  const auto* assoc = ClassAssocProperty(nullptr, &cls, member, ctx);
   if (assoc != nullptr &&
       (assoc->elements_are_queues || assoc->element_queue_handles)) {
     return true;
@@ -62,8 +64,8 @@ bool StaticPropertyKeepsElementsApart(const ClassTypeInfo& cls,
                                       SimContext& ctx) {
   const ClassTypeInfo::PropertyInfo* info = cls.FindProperty(member);
   return (info != nullptr && (info->IsArray() || !info->dim_sizes.empty())) ||
-         FindHeld(cls.static_queue_properties, member) != nullptr ||
-         FindHeld(cls.static_assoc_properties, member) != nullptr ||
+         ClassQueueProperty(nullptr, &cls, member, ctx) != nullptr ||
+         ClassAssocProperty(nullptr, &cls, member, ctx) != nullptr ||
          SharesItsContents(cls, member, ctx);
 }
 
