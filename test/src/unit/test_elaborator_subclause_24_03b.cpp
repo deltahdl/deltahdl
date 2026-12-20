@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
@@ -279,6 +281,46 @@ TEST(ProgramExclusion, AProgramDeclaredAfterTheProgramIsReported) {
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "instantiations not allowed in programs", 2,
                             "24.3"));
+}
+
+TEST(ProgramSignalReference, APackageOrClassOfAProgramsNameIsRead) {
+  for (const char* declared :
+       {"package p; int v = 3; parameter int K = 4; endpackage\n",
+        "class p; static int v = 3; localparam int K = 4; endclass\n"}) {
+    ElabFixture f;
+    ElaborateSrc(std::string(declared) +
+                     "program p; int v; int K; endprogram\n"
+                     "module top;\n"
+                     "  wire [31:0] w = p::K;\n"
+                     "  int a;\n"
+                     "  assign a = p::v;\n"
+                     "  initial begin\n"
+                     "    p::v = 5;\n"
+                     "    $display(\"%0d %0d\", p::v, p::K);\n"
+                     "  end\n"
+                     "endmodule\n",
+                 f, "top");
+    EXPECT_FALSE(f.diag.HasErrors()) << declared;
+  }
+}
+
+TEST(ProgramSignalReference, AProgramOfAPackagesNameIsStillReported) {
+  for (const char* read :
+       {"initial $display(\"%0d\", p.v);", "assign a = p.v;"}) {
+    ElabFixture f;
+    ElaborateSrc(std::string("package p; int v = 3; endpackage\n"
+                             "program p; int v; endprogram\n"
+                             "module top;\n"
+                             "  int a;\n"
+                             "  ") +
+                     read +
+                     "\n"
+                     "endmodule\n",
+                 f, "top");
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(), kProgramSignalRef, 5, "24.3"))
+        << read;
+  }
 }
 
 }  // namespace

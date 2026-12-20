@@ -79,7 +79,14 @@ static bool PathReachesProgram(const Expr* e, const ProgramScopes& scopes) {
   return false;
 }
 
+static bool OpensWithScopeOperator(const Expr* e) {
+  while (e->lhs != nullptr && e->lhs->kind == ExprKind::kMemberAccess)
+    e = e->lhs;
+  return e->is_scope_resolution;
+}
+
 static bool PathNamesProgram(const Expr* e, const ProgramScopes& scopes) {
+  if (OpensWithScopeOperator(e)) return false;
   auto leftmost = HierRefLeftmost(e);
   return !leftmost.empty() && scopes.locals.count(leftmost) == 0 &&
          (scopes.names.count(leftmost) != 0 ||

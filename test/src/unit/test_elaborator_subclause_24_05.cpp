@@ -563,4 +563,64 @@ TEST(ProgramSubroutineCall,
       9);
 }
 
+constexpr const char* kPackageOfTheProgramsName =
+    "package p;\n"
+    "  int v = 3;\n"
+    "  function int f(int x); return x + v; endfunction\n"
+    "  task show(); endtask\n"
+    "endpackage\n"
+    "program p;\n"
+    "  int v;\n"
+    "  function int f(int x); return x; endfunction\n"
+    "  task show(); endtask\n"
+    "endprogram\n";
+
+TEST(ProgramSubroutineCall, APackageOfAProgramsNameIsCalledFromAModule) {
+  ElabFixture f;
+  ElaborateSrc(std::string(kPackageOfTheProgramsName) +
+                   "module top;\n"
+                   "  int a;\n"
+                   "  wire [31:0] w = p::f(a);\n"
+                   "  assign a = p::f(1);\n"
+                   "  initial begin\n"
+                   "    p::show();\n"
+                   "    $display(\"%0d\", p::f(2));\n"
+                   "  end\n"
+                   "endmodule\n",
+               f, "top");
+  EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
+}
+
+TEST(ProgramSubroutineCall, AProgramOfAPackagesNameIsStillReported) {
+  for (const char* call : {"initial p.show();", "initial p.show;",
+                           "initial $display(p.f(2));", "assign a = p.f(1);"}) {
+    ExpectProgramCallReported(std::string(kPackageOfTheProgramsName) +
+                                  "module top;\n"
+                                  "  int a;\n"
+                                  "  " +
+                                  call +
+                                  "\n"
+                                  "endmodule\n",
+                              13);
+  }
+}
+
+TEST(ProgramSubroutineCall, AClassOfAProgramsNameIsCalledFromAModule) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class p;\n"
+      "  static function int f(int x); return x; endfunction\n"
+      "  static task show(); endtask\n"
+      "endclass\n"
+      "program p; endprogram\n"
+      "module top;\n"
+      "  initial begin\n"
+      "    p::show();\n"
+      "    $display(\"%0d\", p::f(2));\n"
+      "  end\n"
+      "endmodule\n",
+      f, "top");
+  EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
+}
+
 }  // namespace
