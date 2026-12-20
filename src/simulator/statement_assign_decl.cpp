@@ -468,8 +468,11 @@ StmtResult ExecBlockItemDeclImpl(const Stmt* stmt, SimContext& ctx,
 
 const Stmt* DeclareInlineEnumOf(const Stmt* stmt, SimContext& ctx,
                                 Arena& arena) {
-  if (stmt->var_decl_type.kind != DataTypeKind::kEnum) return stmt;
+  const DataType& type = stmt->var_decl_type;
+  if (type.kind != DataTypeKind::kEnum && type.struct_members.empty())
+    return stmt;
   ExecBlockItemDeclImpl(stmt, ctx, arena);
+  if (type.kind != DataTypeKind::kEnum) return stmt;
   const auto& shaped = ctx.ClassTypedefShapedDecls();
   auto it = shaped.find(stmt);
   return it == shaped.end() ? stmt : it->second;

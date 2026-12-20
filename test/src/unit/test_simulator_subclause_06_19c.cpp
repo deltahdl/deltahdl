@@ -162,4 +162,93 @@ TEST(StatementOperandEnumerationSim, AlwaysStatementDeclaresInItsScope) {
   }
 }
 
+constexpr std::string_view kHoldingStructures[] = {
+    "struct { enum { A = 3, B } k; int n; } s;\n",
+    "struct packed { enum bit [3:0] { A = 3, B } k; bit [3:0] n; } s;\n",
+    "union { enum { A = 3, B } k; int n; } s;\n",
+    "struct { struct { enum { A = 3, B } j; } in; int k; } s;\n",
+    "typedef struct { enum { A = 3, B } k; int n; } s_t;\ns_t s;\n",
+};
+
+constexpr Place kSubroutinePlaces[] = {
+    {"module top;\ninitial begin\n", "end\nendmodule\n"},
+    {"module top;\ninitial begin\nint n;\nn = 1;\nbegin\n",
+     "end\nend\nendmodule\n"},
+    {"module top;\ntask show();\n", "endtask\ninitial show();\nendmodule\n"},
+    {"module top;\nfunction automatic void show();\n",
+     "endfunction\ninitial show();\nendmodule\n"},
+    {"function automatic void show();\n",
+     "endfunction\nmodule top;\ninitial show();\nendmodule\n"},
+    {"package p;\nfunction automatic void show();\n",
+     "endfunction\nendpackage\nmodule top;\ninitial p::show();\nendmodule\n"},
+    {"class C;\nstatic function void show();\n",
+     "endfunction\nendclass\nmodule top;\ninitial C::show();\nendmodule\n"},
+};
+
+TEST(StructureEnumerationSim, MemberDeclaresItsConstantsInEachProcedure) {
+  for (const Place& place : kSubroutinePlaces) {
+    for (std::string_view structure : kHoldingStructures) {
+      std::string design(place.open);
+      design.append(structure)
+          .append(
+              "s.k = B;\n"
+              "$display(\"%0d %0d %0d %s\", s.k, A, B, B.name());\n")
+          .append(place.close);
+      EXPECT_EQ(Printed(design), "4 3 4 B\n");
+    }
+  }
+}
+
+TEST(StructureEnumerationSim, MemberDeclaresTheConstantsARangeGenerates) {
+  EXPECT_EQ(Printed("module top;\n"
+                    "  initial begin\n"
+                    "    struct { enum { Z, L[2] = 5 } k; } s;\n"
+                    "    s.k = L1;\n"
+                    "    $display(\"%0d %0d %0d\", Z, L0, s.k);\n"
+                    "  end\n"
+                    "endmodule\n"),
+            "0 5 6\n");
+}
+
+TEST(StructureEnumerationSim, BlocksConstantHidesTheModulesUntilItsEnd) {
+  EXPECT_EQ(Printed("module top;\n"
+                    "  localparam int B = 9;\n"
+                    "  initial begin\n"
+                    "    begin\n"
+                    "      struct { enum { A = 3, B } k; } s;\n"
+                    "      $display(\"%0d\", B);\n"
+                    "    end\n"
+                    "    $display(\"%0d\", B);\n"
+                    "  end\n"
+                    "endmodule\n"),
+            "4\n9\n");
+}
+
+TEST(StructureEnumerationSim, MemberReferringToAnEnumerationDeclaresNothing) {
+  EXPECT_EQ(Printed("enum { A = 3, B } e;\n"
+                    "module top;\n"
+                    "  localparam int B = 9;\n"
+                    "  initial begin\n"
+                    "    struct { type($unit::e) k; } s;\n"
+                    "    $display(\"%0d\", B);\n"
+                    "  end\n"
+                    "endmodule\n"),
+            "9\n");
+}
+
+TEST(StructureEnumerationSim, MemberDeclaresItsConstantsInAClass) {
+  for (std::string_view structure : kHoldingStructures) {
+    std::string design("class C;\n");
+    design.append(structure).append(
+        "function int get(); return B; endfunction\n"
+        "static function int first(); return A; endfunction\n"
+        "endclass\n"
+        "module top;\n"
+        "  C c = new;\n"
+        "  initial $display(\"%0d %0d %0d\", c.get(), C::first(), C::B);\n"
+        "endmodule\n");
+    EXPECT_EQ(Printed(design), "4 3 4\n");
+  }
+}
+
 }  // namespace

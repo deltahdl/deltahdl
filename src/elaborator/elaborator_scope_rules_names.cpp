@@ -298,8 +298,7 @@ void InsertEnumConstantNames(const DataType& type,
 static void CollectBlockEnumMemberNames(
     const Stmt* s, std::unordered_set<std::string_view>& names) {
   if (s->kind == StmtKind::kVarDecl) {
-    if (s->var_decl_type.kind == DataTypeKind::kEnum)
-      InsertEnumConstantNames(s->var_decl_type, names);
+    InsertEnumConstantNames(s->var_decl_type, names);
     return;
   }
   if (s->kind != StmtKind::kBlockItemDecl || s->decl_item == nullptr ||

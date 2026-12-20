@@ -1,7 +1,9 @@
 #include "simulator/class_enum_members.h"
 
 #include <cstddef>
+#include <format>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "common/arena.h"
@@ -66,6 +68,27 @@ static void CollectEnumMembers(const ClassEnumScope& scope,
   ctx.RegisterEnumType(type.type_name, type);
 }
 
+static const DataType* DeclaredTypeOf(const ClassMember& member) {
+  if (member.kind == ClassMemberKind::kProperty) return &member.data_type;
+  if (member.kind == ClassMemberKind::kTypedef &&
+      member.typedef_item != nullptr)
+    return &member.typedef_item->typedef_type;
+  return nullptr;
+}
+
+static void CollectStructureEnumMembers(const ClassEnumScope& scope,
+                                        const ClassMember& member,
+                                        SimContext& ctx, Arena& arena) {
+  const DataType* type = DeclaredTypeOf(member);
+  if (type == nullptr || type->struct_members.empty()) return;
+  ForEachEnumTypeIn(*type, [&](std::string_view path, const DataType& found) {
+    CollectEnumMembers(
+        scope, found,
+        std::format("{}::{}.{}", scope.info->name, member.name, path), ctx,
+        arena);
+  });
+}
+
 void CollectClassEnumMembers(ClassTypeInfo* info, const ClassDecl* cls,
                              const ScopeMap& scope, SimContext& ctx,
                              Arena& arena) {
@@ -82,6 +105,7 @@ void CollectClassEnumMembers(ClassTypeInfo* info, const ClassDecl* cls,
     const DataType* decl_type = DeclaredEnumOf(info, member, key);
     if (decl_type != nullptr)
       CollectEnumMembers(kScope, *decl_type, std::move(key), ctx, arena);
+    CollectStructureEnumMembers(kScope, *member, ctx, arena);
   }
 }
 

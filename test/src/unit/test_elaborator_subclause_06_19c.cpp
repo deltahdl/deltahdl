@@ -175,4 +175,41 @@ TEST(InPlaceOperandEnumerationElaboration, DistinctValuesInAnOperandAccepted) {
   }
 }
 
+constexpr std::string_view kProceduresHoldingAStructure[] = {
+    "module m;\n  initial begin\n"
+    "    struct { enum {A, B} k; } s;\n    s.k = C;\n  end\nendmodule\n",
+    "module m;\n  function void f();\n"
+    "    struct { enum {A, B} k; } s;\n    s.k = C;\n  endfunction\n"
+    "endmodule\n",
+    "function void f();\n"
+    "    struct { enum {A, B} k; } s;\n    s.k = C;\nendfunction\n"
+    "module m;\nendmodule\n",
+    "class K;\n  struct { enum {A, B} k; } s;\n"
+    "  function void f();\n    s.k = C;\n  endfunction\nendclass\n"
+    "module m;\nendmodule\n",
+};
+
+TEST(StructureEnumerationElaboration, NameNoMemberListsIsReported) {
+  for (std::string_view written : kProceduresHoldingAStructure) {
+    const std::string kSrc(written);
+    SCOPED_TRACE(kSrc);
+    ElabFixture f;
+    ElaborateSrc(kSrc, f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "reference to unresolved identifier 'C'",
+                              LineHolding(kSrc, "s.k = C"), "23.9"));
+  }
+}
+
+TEST(StructureEnumerationElaboration, NameAMemberListsIsAccepted) {
+  for (std::string_view written : kProceduresHoldingAStructure) {
+    std::string src(written);
+    src.replace(src.find("= C"), 3, "= B");
+    SCOPED_TRACE(src);
+    ElabFixture f;
+    ElaborateSrc(src, f);
+    EXPECT_FALSE(f.has_errors);
+  }
+}
+
 }  // namespace

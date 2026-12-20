@@ -399,12 +399,16 @@ struct BlockEnumWalk {
              !declares_constants || TakesTheTypeOfAnExpression(type));
   }
 
-  void RegisterFormalEnums(const DataType& type) {
-    if (type.kind == DataTypeKind::kEnum)
-      return RegisterWrittenEnum(type, true);
+  void RegisterMemberEnums(const DataType& type) {
     ForEachEnumTypeIn(type, [&](std::string_view, const DataType& nested) {
       RegisterWrittenEnum(nested, true);
     });
+  }
+
+  void RegisterFormalEnums(const DataType& type) {
+    if (type.kind == DataTypeKind::kEnum)
+      return RegisterWrittenEnum(type, true);
+    RegisterMemberEnums(type);
   }
 
   void RegisterInlineEnum(const Stmt* s) {
@@ -566,6 +570,7 @@ struct BlockEnumWalk {
         s->var_decl_type.kind == DataTypeKind::kEnum) {
       RegisterInlineEnum(s);
     } else if (s->kind == StmtKind::kVarDecl) {
+      RegisterMemberEnums(s->var_decl_type);
       ReshapeDecl(s, aliases);
     }
     if (s->kind == StmtKind::kBlock) return WalkList(s->stmts, aliases);
@@ -651,13 +656,17 @@ static void ForEachMemberOf(const EnumTypeInfo* info,
   for (const EnumMemberInfo& m : info->members) fn(m, *info);
 }
 
+static void ForEachWrittenEnumMember(const DataType& declared, SimContext& ctx,
+                                     const EnumMemberVisitor& fn) {
+  ForEachEnumTypeIn(declared, [&](std::string_view, const DataType& type) {
+    ForEachMemberOf(ctx.FindEnumType(WrittenEnumKey(type)), fn);
+  });
+}
+
 void ForEachFormalEnumMember(const ModuleItem& subroutine, SimContext& ctx,
                              const EnumMemberVisitor& fn) {
-  const EnumTypeVisitor kMembers = [&](std::string_view, const DataType& type) {
-    ForEachMemberOf(ctx.FindEnumType(WrittenEnumKey(type)), fn);
-  };
   for (const FunctionArg& formal : subroutine.func_args)
-    ForEachEnumTypeIn(formal.data_type, kMembers);
+    ForEachWrittenEnumMember(formal.data_type, ctx, fn);
 }
 
 void ForEachBlockEnumMember(const Stmt* stmt, SimContext& ctx,
@@ -666,6 +675,10 @@ void ForEachBlockEnumMember(const Stmt* stmt, SimContext& ctx,
       stmt->var_decl_type.kind == DataTypeKind::kEnum &&
       !TakesTheTypeOfAnExpression(stmt->var_decl_type)) {
     ForEachMemberOf(ctx.FindEnumType(BlockVarEnumKey(stmt)), fn);
+    return;
+  }
+  if (stmt != nullptr && stmt->kind == StmtKind::kVarDecl) {
+    ForEachWrittenEnumMember(stmt->var_decl_type, ctx, fn);
     return;
   }
   const ModuleItem* td = BlockTypedefOf(stmt);

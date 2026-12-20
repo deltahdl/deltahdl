@@ -124,13 +124,15 @@ void UnitDeclaredNames::AddClass(const ClassDecl* cls) {
 }
 
 void UnitDeclaredNames::AddEnumerations(const DataType& type) {
-  for (const EnumMember& member : EnumMembersWrittenIn(type)) {
-    if (member.range_start != nullptr) {
-      numbered_enum_names_.insert(member.name);
-    } else {
-      names_.insert(member.name);
+  ForEachEnumTypeIn(type, [this](std::string_view, const DataType& found) {
+    for (const EnumMember& member : found.enum_members) {
+      if (member.range_start != nullptr) {
+        numbered_enum_names_.insert(member.name);
+      } else {
+        names_.insert(member.name);
+      }
     }
-  }
+  });
 }
 
 void ReportClassMethodUnresolved(const CompilationUnit* unit,
