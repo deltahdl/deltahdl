@@ -149,19 +149,34 @@ TEST(LongestStaticPrefix, LongestStaticPrefixIndexedPartSelectVarBase) {
   EXPECT_EQ(LongestStaticPrefix(sel), "arr");
 }
 
+Expr* MakeScopedRef(Arena& arena, std::string_view package,
+                    std::string_view name) {
+  Expr* ref = MakeMember(arena, MakeId(arena, package), name);
+  ref->is_scope_resolution = true;
+  return ref;
+}
+
+Expr* MakeBoundRef(Arena& arena, std::string_view package,
+                   std::string_view name) {
+  Expr* ref = MakeId(arena, name);
+  ref->scope_prefix = package;
+  return ref;
+}
+
 TEST(LongestStaticPrefix, LongestStaticPrefixPackageRef) {
   Arena arena;
-  auto* id = MakeId(arena, "var");
-  id->scope_prefix = "pkg::";
-  EXPECT_EQ(LongestStaticPrefix(id), "pkg::var");
+  EXPECT_EQ(LongestStaticPrefix(MakeScopedRef(arena, "pkg", "var")), "pkg.var");
+  EXPECT_EQ(LongestStaticPrefix(MakeBoundRef(arena, "pkg", "var")), "pkg.var");
 }
 
 TEST(LongestStaticPrefix, LongestStaticPrefixPackageRefConstIdx) {
   Arena arena;
-  auto* id = MakeId(arena, "arr");
-  id->scope_prefix = "pkg::";
-  auto* sel = MakeSelectExpr(arena, id, MakeInt(arena, 3));
-  EXPECT_EQ(LongestStaticPrefix(sel), "pkg::arr[3]");
+  for (Expr* array : {MakeScopedRef(arena, "pkg", "arr"),
+                      MakeBoundRef(arena, "pkg", "arr")}) {
+    EXPECT_EQ(
+        LongestStaticPrefix(MakeSelectExpr(arena, array, MakeInt(arena, 3))),
+        "pkg.arr[3]");
+  }
 }
 
 TEST(LongestStaticPrefixDriver, LiteralIndexDistinctElementsNoConflict) {

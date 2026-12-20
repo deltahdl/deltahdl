@@ -916,7 +916,7 @@ TEST(LoopSyntaxParsing, ForeachArrayNamedFromTheUnitOrTheRoot) {
       "endmodule\n");
   ASSERT_NE(r.cu, nullptr);
   EXPECT_FALSE(r.has_errors);
-  auto* block = FirstInitialStmt(r);
+  auto* block = InitialBody(r);
   ASSERT_NE(block, nullptr);
   const auto& loops = block->stmts;
   ASSERT_EQ(loops.size(), 4u);
