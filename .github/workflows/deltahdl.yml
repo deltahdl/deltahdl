@@ -2272,6 +2272,7 @@ jobs:
               flock "$RUNNER_TEMP/print.lock" cat "$out"
               exit "$status"' check-formatting
   clang-include-cleaner-headers:
+    name: clang-include-cleaner-headers-shard-${{ matrix.shard }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -2286,16 +2287,20 @@ jobs:
           cmake -B build \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      - name: List the headers
+      - name: List the shard's headers
         run: |
           find src lib/cpp -name '*.h' -not -path src/simulator/vpi_user.h |
-            sort > "$RUNNER_TEMP/headers"
+            sort |
+            awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
+              "$SHARD_SLICE" > "$RUNNER_TEMP/headers"
+          cat "$RUNNER_TEMP/headers"
           wc -l < "$RUNNER_TEMP/headers"
           if [ ! -s "$RUNNER_TEMP/headers" ]; then
-            echo "::error::src and lib/cpp hold no header to check"
+            echo "::error::shard ${{ matrix.shard }} holds no header of src" \
+              "or lib/cpp to check"
             exit 1
           fi
-      - name: Write a compile command for every header
+      - name: Write a compile command for each of the shard's headers
         run: |
           mkdir -p build/headers
           headers=$(sed "s#^#$PWD/#" "$RUNNER_TEMP/headers")
@@ -2317,11 +2322,13 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           key: >-
-            unit-results-headers-${{
+            unit-results-headers-shard-${{ matrix.shard }}-${{
             hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
             github.sha }}
           path: .unit-results
           restore-keys: |
+            unit-results-headers-shard-${{ matrix.shard }}-${{
+              hashFiles('.github/actions/select-changed-units/action.yml') }}-
             unit-results-headers-${{
               hashFiles('.github/actions/select-changed-units/action.yml') }}-
       - name: Select the headers not found clean
@@ -2333,7 +2340,7 @@ jobs:
           identity-files: ${{ runner.temp }}/cleaner-version
           output: ${{ runner.temp }}/select
           scan-deps: clang-scan-deps
-      - name: Check every header includes what it uses and only that
+      - name: Check the shard's headers include what they use and only that
         run: |
           jq -r --arg ws "$PWD/" '.[].file | ltrimstr($ws)' \
             "$RUNNER_TEMP/select/todo/compile_commands.json" \
@@ -2357,6 +2364,20 @@ jobs:
         with:
           key: ${{ steps.entries.outputs.cache-primary-key }}
           path: .unit-results
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - '00'
+          - '01'
+          - '02'
+          - '03'
+          - '04'
+          - '05'
+          - '06'
+          - '07'
+          - '08'
+          - '09'
   copy-paste-src:
     runs-on: ubuntu-latest
     steps:
