@@ -96,7 +96,7 @@ const InstanceParamAssignments* BodyParamAssignments();
 class BodyParamsAhead {
  public:
   BodyParamsAhead(const ModuleDecl& decl, RtlirModule& mod,
-                  const TypedefMap& typedefs, ScopeMap scope, Arena& arena);
+                  const TypeShapeTables& tables, ScopeMap scope, Arena& arena);
   ~BodyParamsAhead();
   BodyParamsAhead(const BodyParamsAhead&) = delete;
   BodyParamsAhead& operator=(const BodyParamsAhead&) = delete;
@@ -117,6 +117,11 @@ std::vector<std::pair<std::string_view, Expr*>> AssignableConfigParams(
     const ModuleDecl* child_decl,
     const std::vector<std::pair<std::string_view, Expr*>>& override_params,
     SourceLoc loc, DiagEngine& diag);
+
+bool HoldsOneReal(const RtlirParamDecl& pd);
+
+const DataType& TakeTypedefArray(RtlirParamDecl& pd, const DataType& written,
+                                 const TypeShapeTables& tables, Arena& arena);
 
 void FoldParamUnpackedBounds(RtlirParamDecl& pd, const ScopeMap& scope);
 

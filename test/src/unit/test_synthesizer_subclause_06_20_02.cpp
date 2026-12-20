@@ -50,4 +50,14 @@ TEST(ParameterWidthSynthesis, BitAbove63OfAWideParameterIsItsValue) {
       16, [](uint64_t a) -> uint64_t { return a; });
 }
 
+TEST(ParameterWidthSynthesis, AConstantOfAnArrayTypedefIsItsElements) {
+  ExpectInputSweep(
+      "module m(input a, output logic [7:0] y);\n"
+      "  typedef logic [7:0] ft [2];\n"
+      "  localparam ft A = '{8'h5A, 8'hC3};\n"
+      "  assign y = a ? A[1] : A[0];\n"
+      "endmodule\n",
+      2, [](uint64_t a) -> uint64_t { return a == 0 ? 0x5Au : 0xC3u; });
+}
+
 }  // namespace

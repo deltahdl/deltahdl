@@ -393,7 +393,7 @@ void CheckDollarOverride(const InstanceParamAssignments& assigns,
 }
 
 struct ParamPortCtx {
-  const TypedefMap& typedefs;
+  const TypeShapeTables& tables;
   const ScopeMap& scope;
   std::unordered_set<std::string_view>& real_param_names;
   const AssignedTypes& written_types;
@@ -426,16 +426,17 @@ static RtlirParamDecl BuildParamDeclShell(const ModuleDecl* decl, size_t i,
   if (pd.is_type_param) pd.resolved_type = PortTypeParamType(decl, i, ctx);
   pd.is_localparam = decl->localparam_port_names.count(kPname) > 0;
   auto dims = decl->param_port_unpacked_dims.find(kPname);
-  if (dims != decl->param_port_unpacked_dims.end()) {
+  if (dims != decl->param_port_unpacked_dims.end())
     pd.unpacked_dims = &dims->second;
-    FoldParamUnpackedBounds(pd, ctx.scope);
-  }
   if (has_param_type) {
-    pd.decl_type = &decl->param_types[i];
-    PopulateParamTypeInfo(pd, decl->param_types[i], ctx.typedefs, ctx.scope);
-    RecordParamDeclRange(pd, decl->param_types[i], ctx.scope);
-    if (pd.decl_is_real) ctx.real_param_names.insert(kPname);
+    const DataType& type =
+        TakeTypedefArray(pd, decl->param_types[i], ctx.tables, ctx.arena);
+    pd.decl_type = &type;
+    PopulateParamTypeInfo(pd, type, ctx.tables.typedefs, ctx.scope);
+    RecordParamDeclRange(pd, type, ctx.scope);
+    if (HoldsOneReal(pd)) ctx.real_param_names.insert(kPname);
   }
+  FoldParamUnpackedBounds(pd, ctx.scope);
   return pd;
 }
 
@@ -545,7 +546,8 @@ void Elaborator::ElaborateParamPortList(const ModuleDecl* decl,
     });
     auto scope = BuildParamScope(mod);
     RtlirParamDecl pd = BuildParamDeclShell(
-        decl, i, {typedefs_, scope, real_param_names_, kWrittenTypes, arena_},
+        decl, i,
+        {kShapeTables, scope, real_param_names_, kWrittenTypes, arena_},
         has_param_type);
     BindTypeParamPort(*decl, i, kWrittenTypes, pd, mod);
     pd.bound_type = TypeBoundTo(pd);

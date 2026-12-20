@@ -29,6 +29,7 @@
 #include "elaborator/type_eval.h"
 #include "elaborator/type_ref_walks.h"
 #include "elaborator/unit_param_values.h"
+#include "elaborator/unit_typedef_arrays.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
@@ -319,40 +320,6 @@ static void MarkPackageStagedArrays(CompilationUnit* unit) {
       }
     }
   }
-}
-
-static bool TakesScopeTypedefArray(const ModuleItem* item) {
-  return item->kind == ModuleItemKind::kVarDecl &&
-         item->unpacked_dims.empty() &&
-         item->data_type.kind == DataTypeKind::kNamed &&
-         item->data_type.scope_name.empty();
-}
-
-static void AdoptScopeTypedefArrays(const std::vector<ModuleItem*>& items,
-                                    const PackageDecl* pkg, Arena& arena) {
-  std::unordered_map<std::string_view, const ModuleItem*> array_typedefs;
-  for (ModuleItem* item : items) {
-    if (item->kind == ModuleItemKind::kTypedef &&
-        !item->unpacked_dims.empty()) {
-      array_typedefs[item->name] = item;
-      continue;
-    }
-    if (!TakesScopeTypedefArray(item)) continue;
-    auto found = array_typedefs.find(item->data_type.type_name);
-    if (found == array_typedefs.end()) continue;
-    const ModuleItem* td = found->second;
-    bool was_const = item->data_type.is_const;
-    item->data_type = pkg != nullptr ? PackageTypedefType(*td, *pkg, arena)
-                                     : td->typedef_type;
-    item->data_type.is_const = was_const;
-    item->unpacked_dims = td->unpacked_dims;
-  }
-}
-
-static void AdoptUnitTypedefArrays(CompilationUnit* unit, Arena& arena) {
-  for (const PackageDecl* pkg : unit->packages)
-    AdoptScopeTypedefArrays(pkg->items, pkg, arena);
-  AdoptScopeTypedefArrays(unit->cu_items, nullptr, arena);
 }
 
 static void RegisterPackageClassTypedefs(const PackageDecl& pkg,

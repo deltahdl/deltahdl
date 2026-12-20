@@ -298,4 +298,58 @@ TEST(RealDataType, ARealNameOfTheModuleHidesAnOuterIntegerAsAnIndex) {
   }
 }
 
+std::string ElementIndexes(std::string_view before, std::string_view opening) {
+  return std::format(
+      "{}{}\n"
+      "  logic [3:0] v;\n  logic [3:0] y;\n"
+      "  initial y = v[RA[1]];\n"
+      "  initial y = v[RA[1]:0];\n"
+      "  initial y = v[3:RA[1]];\n"
+      "endmodule\n",
+      before, opening);
+}
+
+constexpr std::string_view kElementIndexes[] = {"v[RA[1]];", "v[RA[1]:0];",
+                                                "v[3:RA[1]];"};
+
+struct ArrayConstant {
+  std::string_view before;
+  std::string_view opening;
+};
+
+TEST(RealDataType, AnElementOfARealConstantArrayIsReportedAsAnIndex) {
+  const ArrayConstant kConstants[] = {
+      {"", "module t #(parameter real RA [2] = '{1.0, 2.0}) ();"},
+      {"", "module t #(localparam shortreal RA [2] = '{1.0, 2.0}) ();"},
+      {"", "module t #(parameter realtime RA [2] = '{1.0, 2.0}) ();"},
+      {"", "module t;\n  localparam real RA [2] = '{1.0, 2.0};"},
+      {"typedef real rt [2];\n",
+       "module t #(parameter rt RA = '{1.0, 2.0}) ();"},
+      {"typedef real rt [2];\n",
+       "module t;\n  localparam rt RA = '{1.0, 2.0};"},
+      {"",
+       "module t;\n  typedef real rt [2];\n  parameter rt RA = "
+       "'{1.0, 2.0};"},
+  };
+  for (const ArrayConstant& constant : kConstants) {
+    const std::string kSrc = ElementIndexes(constant.before, constant.opening);
+    for (std::string_view index : kElementIndexes) {
+      EXPECT_TRUE(RealUseReported(kSrc, index, kIndex)) << index << "\n"
+                                                        << kSrc;
+    }
+  }
+}
+
+TEST(RealDataType, AnElementOfAnIntegralConstantArrayIsAcceptedAsAnIndex) {
+  const ArrayConstant kConstants[] = {
+      {"", "module t #(parameter int RA [2] = '{1, 2}) ();"},
+      {"typedef int rt [2];\n", "module t #(parameter rt RA = '{1, 2}) ();"},
+      {"typedef int rt [2];\n", "module t;\n  localparam rt RA = '{1, 2};"},
+  };
+  for (const ArrayConstant& constant : kConstants) {
+    const std::string kSrc = ElementIndexes(constant.before, constant.opening);
+    EXPECT_TRUE(ElabOk(kSrc)) << kSrc;
+  }
+}
+
 }  // namespace

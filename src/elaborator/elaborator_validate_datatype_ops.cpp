@@ -46,7 +46,11 @@ static RealTyped TypedInHeader(const ModuleDecl& decl, std::string_view name,
                                const RealUseScope& scope) {
   for (std::size_t i = 0; i < decl.params.size(); ++i) {
     if (decl.params[i].first != name) continue;
-    RealTyped typed = RealTypedOfDecl(decl.param_types[i], 0, scope);
+    const auto kDims = decl.param_port_unpacked_dims.find(name);
+    RealTyped typed = RealTypedOfDecl(
+        decl.param_types[i],
+        kDims == decl.param_port_unpacked_dims.end() ? 0 : kDims->second.size(),
+        scope);
     typed.found = true;
     typed.is_param = true;
     return typed;

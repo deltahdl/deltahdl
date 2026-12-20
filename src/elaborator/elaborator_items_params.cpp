@@ -188,22 +188,18 @@ void CheckTypeParamNotSetToValue(const ModuleItem* item, DiagEngine& diag) {
 }
 
 void PopulateValueParamInfo(
-    RtlirParamDecl& pd, const ModuleItem* item,
-    std::unordered_set<std::string_view>& real_param_names,
+    RtlirParamDecl& pd, std::unordered_set<std::string_view>& real_param_names,
     const TypedefMap& typedefs, const ScopeMap& scope) {
-  pd.decl_type = &item->data_type;
-  PopulateParamTypeInfo(pd, item->data_type, typedefs, scope);
-  if (item->unpacked_dims.empty() && pd.decl_is_real) {
-    real_param_names.insert(item->name);
-  }
+  PopulateParamTypeInfo(pd, *pd.decl_type, typedefs, scope);
+  if (HoldsOneReal(pd)) real_param_names.insert(pd.name);
 }
 
 void ResolveParamConstValue(RtlirParamDecl& pd, const ModuleItem* item,
                             bool is_type, const ScopeMap& scope, Arena& arena) {
   if (is_type) return;
-  ResolveConstantValue(pd, item->init_expr, item->data_type, scope);
+  ResolveConstantValue(pd, item->init_expr, *pd.decl_type, scope);
   if (pd.is_real_value) return;
-  RecordStringParamValue(pd, item->init_expr, &item->data_type, arena);
+  RecordStringParamValue(pd, item->init_expr, pd.decl_type, arena);
 }
 
 struct AssignedTypeParam {
@@ -265,6 +261,22 @@ static void RecordUntypedRealParam(
     real_param_names.insert(item->name);
 }
 
+bool HoldsOneReal(const RtlirParamDecl& pd) {
+  return pd.decl_is_real && pd.unpacked_dims == nullptr;
+}
+
+const DataType& TakeTypedefArray(RtlirParamDecl& pd, const DataType& written,
+                                 const TypeShapeTables& tables, Arena& arena) {
+  if (written.operand_dims_taken) return written;
+  std::vector<Expr*> own;
+  if (pd.unpacked_dims != nullptr) own = *pd.unpacked_dims;
+  const auto* whole =
+      arena.Create<UnpackedArrayType>(WithTypedefDims(written, own, tables));
+  if (whole->dims.size() == own.size()) return written;
+  pd.unpacked_dims = &whole->dims;
+  return whole->element;
+}
+
 void FoldParamUnpackedBounds(RtlirParamDecl& pd, const ScopeMap& scope) {
   if (pd.unpacked_dims == nullptr) return;
   std::vector<RtlirUnpackedDim> bounds;
@@ -287,29 +299,30 @@ static const DataType& TypeKnownAhead(const ModuleItem& param,
 }
 
 static RtlirParamDecl ValueParamAhead(const ModuleItem& item,
-                                      const TypedefMap& typedefs,
+                                      const TypeShapeTables& tables,
                                       const ScopeMap& scope, Arena& arena) {
   RtlirParamDecl pd;
   pd.name = item.name;
   pd.loc = item.loc;
   pd.default_value = item.init_expr;
   if (!item.unpacked_dims.empty()) pd.unpacked_dims = &item.unpacked_dims;
-  const DataType& type = TypeKnownAhead(item, typedefs);
+  const DataType& type = TakeTypedefArray(
+      pd, TypeKnownAhead(item, tables.typedefs), tables, arena);
   pd.decl_type = &type;
-  PopulateParamTypeInfo(pd, type, typedefs, scope);
+  PopulateParamTypeInfo(pd, type, tables.typedefs, scope);
   RecordParamDeclRange(pd, type, scope);
   FoldParamUnpackedBounds(pd, scope);
   const InstanceParamAssignments* assigns =
       item.is_localparam ? nullptr : BodyParamAssignments();
   if (assigns == nullptr ||
-      !ApplyParamOverride(pd, *assigns, item.name, typedefs, arena)) {
+      !ApplyParamOverride(pd, *assigns, item.name, tables.typedefs, arena)) {
     ResolveConstantValue(pd, item.init_expr, type, scope);
   }
   return pd;
 }
 
 BodyParamsAhead::BodyParamsAhead(const ModuleDecl& decl, RtlirModule& mod,
-                                 const TypedefMap& typedefs, ScopeMap scope,
+                                 const TypeShapeTables& tables, ScopeMap scope,
                                  Arena& arena)
     : mod_(mod), own_count_(mod.params.size()) {
   ParamRangeRegistryGuard registry(&mod);
@@ -322,7 +335,7 @@ BodyParamsAhead::BodyParamsAhead(const ModuleDecl& decl, RtlirModule& mod,
         })) {
       continue;
     }
-    RtlirParamDecl pd = ValueParamAhead(*item, typedefs, scope, arena);
+    RtlirParamDecl pd = ValueParamAhead(*item, tables, scope, arena);
     if (pd.is_resolved) BindDeclaredConstant(scope, pd.name, pd.resolved_value);
     mod_.params.push_back(std::move(pd));
   }
@@ -401,9 +414,9 @@ void Elaborator::ElaborateTypeParamBody(ModuleItem* item,
 void Elaborator::ElaborateValueParamBody(ModuleItem* item, RtlirParamDecl& pd,
                                          RtlirModule* mod,
                                          const ScopeMap& scope) {
-  PopulateValueParamInfo(pd, item, real_param_names_, typedefs_, scope);
+  PopulateValueParamInfo(pd, real_param_names_, typedefs_, scope);
   RecordTypeParamActual(pd, mod->params, typedefs_, arena_);
-  RecordParamDeclRange(pd, item->data_type, scope);
+  RecordParamDeclRange(pd, *pd.decl_type, scope);
   const TypeShapeTables kTables{typedefs_, td_array_dims_, class_names_};
   ApplyBodyParamAssignment(pd, item, arena_, {kTables, scope, unit_}, diag_);
   ValidateArrayInitPattern(item, mod);
@@ -434,6 +447,8 @@ void Elaborator::ElaborateParamDecl(ModuleItem* item, RtlirModule* mod) {
     ElaborateTypeParamBody(item, kDefaultType, pd, mod);
   } else {
     EmitDeclarationEnumMembers(item, true, mod);
+    pd.decl_type = &TakeTypedefArray(
+        pd, item->data_type, {typedefs_, td_array_dims_, class_names_}, arena_);
   }
   const ScopeMap kScope = BuildParamScope(mod);
   FoldParamUnpackedBounds(pd, kScope);

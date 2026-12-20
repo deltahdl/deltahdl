@@ -705,13 +705,13 @@ static void ResolvePortTypeRefs(const ModuleDecl* decl,
 }
 
 void Elaborator::ElaboratePorts(const ModuleDecl* decl, RtlirModule* mod) {
-  const BodyParamsAhead kBodyParams(*decl, *mod, typedefs_,
-                                    BuildParamScope(mod), arena_);
+  const TypeShapeTables kShapes{typedefs_, td_array_dims_, class_names_};
+  const BodyParamsAhead kBodyParams(*decl, *mod, kShapes, BuildParamScope(mod),
+                                    arena_);
   const ScopeMap kParamScope = BuildParamScope(mod);
 
   CheckDuplicatePortNames(decl, ansi_port_names_, diag_);
 
-  const TypeShapeTables kShapes{typedefs_, td_array_dims_, class_names_};
   const NetTypeNames kNetTypes =
       ObjectAwareNetTypeNames(typedefs_, class_names_, mod, unit_);
   PortElabContext ctx{typedefs_,
