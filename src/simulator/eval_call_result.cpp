@@ -28,6 +28,7 @@
 #include "simulator/eval_function_args_internal.h"
 #include "simulator/eval_function_hier.h"
 #include "simulator/eval_function_internal.h"
+#include "simulator/eval_instance_task.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/eval_select_assoc.h"
 #include "simulator/evaluation.h"
@@ -944,8 +945,7 @@ bool TryEvalCallResultMember(const Expr* expr, SimContext& ctx, Arena& arena,
   if (ReadLayoutMember(layout, expr, value, arena, out)) return true;
   ClassObject* obj = ctx.GetClassObject(value.ToUint64());
   if (obj == nullptr) return TryReadDeclaredStatic(expr, ctx, out);
-  out = obj->GetProperty(expr->rhs->text, arena);
-  if (PropertyIsString(obj->type, expr->rhs->text, ctx)) out.is_string = true;
+  out = ReadThroughHandle(*obj, expr, ctx, arena);
   return true;
 }
 
@@ -991,8 +991,7 @@ bool TryEvalCallResultMethodCall(const Expr* expr, SimContext& ctx,
     ReportNullHandleCall(access->rhs->text, access->rhs->range.start, ctx);
     return false;
   }
-  info.method = ResolveMethodOnObject(info.obj, access->rhs->text, &info.owner);
-  if (info.method == nullptr) return false;
+  if (!ResolveMethodThroughHandle(info.obj, access, ctx, info)) return false;
   out = RunInstanceMethod(info, expr, ctx, arena);
   return true;
 }

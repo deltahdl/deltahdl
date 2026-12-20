@@ -67,6 +67,14 @@ struct PackedMemberBits {
   uint32_t width = 0;
 };
 
+const ClassTypeInfo* HeldObjectClass(const ClassObject* holder,
+                                     const ClassTypeInfo* from,
+                                     std::string_view name,
+                                     const ClassObject* held, SimContext& ctx);
+
+Logic4Vec ReadThroughHandle(const ClassObject& obj, const Expr* access,
+                            SimContext& ctx, Arena& arena);
+
 bool PropertyPackedMemberBits(const Expr* access, const ClassObject* obj,
                               SimContext& ctx, PackedMemberBits& out);
 

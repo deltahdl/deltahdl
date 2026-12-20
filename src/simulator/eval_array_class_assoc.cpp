@@ -26,6 +26,7 @@
 #include "simulator/eval_function_args_scoped.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_member_path.h"
+#include "simulator/eval_semaphore.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer_register.h"
 #include "simulator/sim_context.h"
@@ -159,12 +160,25 @@ ClassObject* HandleSideObject(const Expr* side, SimContext& ctx, Arena& arena) {
   return ctx.GetClassObject(EvalExpr(side, ctx, arena).ToUint64());
 }
 
+static const ClassTypeInfo* DeclaredClassOfScopedHandle(const Expr* side,
+                                                        SimContext& ctx) {
+  Arena& arena = ctx.GetArena();
+  const ClassTypeInfo* cls = ScopeNamedSpecialization(side->lhs, ctx, arena);
+  if (cls == nullptr) cls = ctx.FindClassType(ScopedClassKey(side->lhs, arena));
+  return ctx.FindClassType(
+      cls != nullptr
+          ? PropertyClassName(nullptr, cls, side->rhs->text, ctx)
+          : ctx.GetVariableClassType(ScopedOrBareTargetKey(side, arena)));
+}
+
 const ClassTypeInfo* DeclaredClassOfHandle(const Expr* side, SimContext& ctx) {
   if (side->kind == ExprKind::kCall) return CallResultClass(side, ctx);
   if (side->kind == ExprKind::kSelect)
     return DeclaredClassOfHandle(side->base, ctx);
-  if (side->kind == ExprKind::kMemberAccess && !side->is_scope_resolution &&
-      side->rhs != nullptr && side->rhs->kind == ExprKind::kIdentifier) {
+  if (side->kind == ExprKind::kMemberAccess && side->rhs != nullptr &&
+      side->rhs->kind == ExprKind::kIdentifier) {
+    if (side->is_scope_resolution)
+      return DeclaredClassOfScopedHandle(side, ctx);
     const ClassTypeInfo* outer = DeclaredClassOfHandle(side->lhs, ctx);
     return outer != nullptr ? ctx.FindClassType(PropertyClassName(
                                   nullptr, outer, side->rhs->text, ctx))

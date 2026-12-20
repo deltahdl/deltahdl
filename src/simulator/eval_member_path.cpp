@@ -181,6 +181,24 @@ bool ResolveStaticHandlePath(const Expr* access, SimContext& ctx, Arena& arena,
   return base != access && ResolveStaticPropertyBase(base, ctx, arena, ref);
 }
 
+const ClassTypeInfo* HeldObjectClass(const ClassObject* holder,
+                                     const ClassTypeInfo* from,
+                                     std::string_view name,
+                                     const ClassObject* held, SimContext& ctx) {
+  const ClassTypeInfo* declared = ctx.FindClassType(
+      PropertyClassName(holder, from, name.substr(0, name.find('[')), ctx));
+  return declared != nullptr ? declared : held->type;
+}
+
+Logic4Vec ReadThroughHandle(const ClassObject& obj, const Expr* access,
+                            SimContext& ctx, Arena& arena) {
+  const ClassTypeInfo* declared = DeclaredClassOfHandle(access->lhs, ctx);
+  if (declared == nullptr) declared = obj.type;
+  Logic4Vec held = obj.GetPropertyForType(access->rhs->text, declared, arena);
+  if (PropertyIsString(declared, access->rhs->text, ctx)) held.is_string = true;
+  return held;
+}
+
 static const ClassTypeInfo* ClassSeenThrough(const Expr* access,
                                              SimContext& ctx) {
   if (access->kind != ExprKind::kMemberAccess || access->is_scope_resolution ||

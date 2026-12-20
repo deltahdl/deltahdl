@@ -9,6 +9,9 @@ class Arena;
 class SimContext;
 struct Expr;
 
+bool ResolveMethodThroughHandle(ClassObject* obj, const Expr* access,
+                                SimContext& ctx, InstanceMethodInfo& call);
+
 bool SetupInstanceTaskCall(const Expr* expr, SimContext& ctx, Arena& arena,
                            InstanceMethodInfo& call);
 void TeardownInstanceTaskCall(const InstanceMethodInfo& call, const Expr* expr,

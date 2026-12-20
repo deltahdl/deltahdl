@@ -14,6 +14,7 @@
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_class_sync.h"
 #include "simulator/eval_function_internal.h"
+#include "simulator/eval_member_path.h"
 #include "simulator/eval_semaphore.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
@@ -71,11 +72,12 @@ bool TryDeclaredArrayElementNew(const Expr* lhs, const Expr* rhs,
   return true;
 }
 
-bool ReadElementObjectProperty(const Expr* sel, std::string_view field,
-                               SimContext& ctx, Arena& arena, Logic4Vec& out) {
-  ClassObject* obj = ctx.GetClassObject(EvalExpr(sel, ctx, arena).ToUint64());
+bool ReadElementObjectProperty(const Expr* access, SimContext& ctx,
+                               Arena& arena, Logic4Vec& out) {
+  const ClassObject* obj =
+      ctx.GetClassObject(EvalExpr(access->lhs, ctx, arena).ToUint64());
   if (obj == nullptr) return false;
-  out = obj->GetProperty(field, arena);
+  out = ReadThroughHandle(*obj, access, ctx, arena);
   return true;
 }
 
@@ -84,7 +86,7 @@ bool TryEvalDeclaredArrayElementMember(const Expr* expr, SimContext& ctx,
   const Expr* sel = SelectOfMemberAccess(expr);
   if (sel == nullptr || DeclaredArrayElementClass(sel->base, ctx).empty())
     return false;
-  return ReadElementObjectProperty(sel, expr->rhs->text, ctx, arena, out);
+  return ReadElementObjectProperty(expr, ctx, arena, out);
 }
 
 }  // namespace
@@ -147,7 +149,7 @@ bool TryEvalClassArrayElementMember(const Expr* expr, SimContext& ctx,
       ElementClassKey(ref, ctx).empty()) {
     return false;
   }
-  return ReadElementObjectProperty(sel, expr->rhs->text, ctx, arena, out);
+  return ReadElementObjectProperty(expr, ctx, arena, out);
 }
 
 bool TryEvalElementObjectMember(const Expr* expr, SimContext& ctx, Arena& arena,
@@ -164,8 +166,8 @@ static bool SelectsAHandleElement(const Expr* sel, SimContext& ctx,
   if (!declared.empty()) return true;
   const QueueObject* q = FindQueueOfBase(sel->base, ctx, arena);
   if (q == nullptr || !q->holds_class_handles) return false;
-  if (sel->base->kind == ExprKind::kIdentifier)
-    declared = ctx.GetVariableClassType(sel->base->text);
+  const ClassTypeInfo* cls = DeclaredClassOfHandle(sel, ctx);
+  if (cls != nullptr) declared = cls->name;
   return true;
 }
 

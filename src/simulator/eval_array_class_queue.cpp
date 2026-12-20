@@ -386,7 +386,7 @@ bool TryEvalQueueElementMember(const Expr* expr, SimContext& ctx, Arena& arena,
   if (q == nullptr || !q->holds_class_handles) return false;
   ClassObject* obj = ctx.GetClassObject(EvalExpr(sel, ctx, arena).ToUint64());
   if (obj == nullptr) return false;
-  out = obj->GetProperty(expr->rhs->text, arena);
+  out = ReadThroughHandle(*obj, expr, ctx, arena);
   return true;
 }
 

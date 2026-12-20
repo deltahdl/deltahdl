@@ -505,9 +505,13 @@ static bool ReadHandleStringProperty(const Expr* access, SimContext& ctx,
   if (!IsNamePath(access->lhs)) return false;
   const ClassObject* obj =
       ctx.GetClassObject(EvalExpr(access->lhs, ctx, arena).ToUint64());
-  if (obj == nullptr || !PropertyIsString(obj->type, access->rhs->text, ctx))
+  if (obj == nullptr) return false;
+  const ClassTypeInfo* declared = DeclaredClassOfHandle(access->lhs, ctx);
+  if (!PropertyIsString(declared != nullptr ? declared : obj->type,
+                        access->rhs->text, ctx)) {
     return false;
-  str = Logic4VecToString(obj->GetProperty(access->rhs->text, arena));
+  }
+  str = Logic4VecToString(ReadThroughHandle(*obj, access, ctx, arena));
   return true;
 }
 

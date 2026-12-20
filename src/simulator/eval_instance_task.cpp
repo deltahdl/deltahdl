@@ -131,6 +131,14 @@ static bool ResolveMethodOnStaticHandle(const Expr* access, SimContext& ctx,
                                       call);
 }
 
+bool ResolveMethodThroughHandle(ClassObject* obj, const Expr* access,
+                                SimContext& ctx, InstanceMethodInfo& call) {
+  const ClassTypeInfo* declared = DeclaredClassOfHandle(access->lhs, ctx);
+  return ResolveMethodByDeclaredClass(
+      obj, declared != nullptr ? declared->name : std::string_view{},
+      access->rhs->text, ctx, call);
+}
+
 static bool HeldHandleProperty(const Expr* base, SimContext& ctx,
                                Arena& arena) {
   if (base->kind != ExprKind::kMemberAccess || base->is_scope_resolution ||
@@ -164,7 +172,7 @@ static bool ResolveMethodOnEvaluatedBase(const Expr* access, SimContext& ctx,
     }
     return false;
   }
-  return ResolveMethodByDeclaredClass(obj, {}, access->rhs->text, ctx, call);
+  return ResolveMethodThroughHandle(obj, access, ctx, call);
 }
 
 static bool StartsAtACall(const Expr* base) {

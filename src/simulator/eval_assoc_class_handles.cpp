@@ -12,6 +12,7 @@
 #include "simulator/eval_class_array_handles.h"
 #include "simulator/eval_class_sync.h"
 #include "simulator/eval_function_internal.h"
+#include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -100,7 +101,7 @@ bool TryEvalAssocElementMember(const Expr* expr, SimContext& ctx, Arena& arena,
   }
   ClassObject* obj = ElementObject(sel, ctx, arena);
   if (obj == nullptr) return false;
-  out = obj->GetProperty(expr->rhs->text, arena);
+  out = ReadThroughHandle(*obj, expr, ctx, arena);
   return true;
 }
 

@@ -401,7 +401,7 @@ TEST(OverriddenMemberSimulation, ABaseHandleReachesTheBaseMemberInEveryPlace) {
 }
 
 TEST(OverriddenMemberSimulation,
-     DISABLED_ABaseHandleReachedThroughAnyExpressionReachesTheBaseMember) {
+     ABaseHandleReachedThroughAnyExpressionReachesTheBaseMember) {
   SimFixture f;
   auto* design = ElaborateSrc(
       "class P;\n"
@@ -417,14 +417,8 @@ TEST(OverriddenMemberSimulation,
       "  function integer get(); return -i; endfunction\n"
       "endclass\n"
       "class Holder; P h; endclass\n"
-      "class Out;\n"
-      "  class NP; int i = 5; endclass\n"
-      "  class NL extends NP; int i = 6; endclass\n"
-      "  static function int t(); NL l = new; NP p = l; return p.i; "
-      "endfunction\n"
-      "endclass\n"
       "module t;\n"
-      "  int r1, r2, r3, r4, r5;\n"
+      "  int r1, r2, r3, r4;\n"
       "  function automatic P mk(); L l = new; return l; endfunction\n"
       "  initial begin\n"
       "    automatic L lp = new;\n"
@@ -435,13 +429,11 @@ TEST(OverriddenMemberSimulation,
       "    r2 = mk().get();\n"
       "    arr[1] = lp; r3 = arr[1].i;\n"
       "    ho.h = lp; r4 = ho.h.w;\n"
-      "    r5 = Out::t();\n"
       "  end\n"
       "endmodule\n",
       f);
-  LowerRunAndCheck(
-      f, design,
-      {{"r1", 30u}, {"r2", 1u}, {"r3", 1u}, {"r4", 15u}, {"r5", 5u}});
+  LowerRunAndCheck(f, design,
+                   {{"r1", 30u}, {"r2", 1u}, {"r3", 1u}, {"r4", 15u}});
 }
 
 TEST(OverriddenMemberSimulation,
@@ -466,6 +458,91 @@ TEST(OverriddenMemberSimulation,
                        f),
             "3 4 7\n9 4 5\n");
   EXPECT_FALSE(f.has_errors);
+}
+
+TEST(OverriddenMemberSimulation, TheClassOfTheHandleDecidesHoweverItIsHeld) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  class P;\n"
+          "    integer i = 1;\n"
+          "    string n = \"base\";\n"
+          "    static int s = 30;\n"
+          "    function integer get();\n"
+          "      return i;\n"
+          "    endfunction\n"
+          "    function void put_static();\n"
+          "      this.s = 33;\n"
+          "    endfunction\n"
+          "  endclass\n"
+          "  class L extends P;\n"
+          "    integer i = 2;\n"
+          "    int n = 77;\n"
+          "    static int s = 31;\n"
+          "    function integer get();\n"
+          "      return -i;\n"
+          "    endfunction\n"
+          "    function int base_static();\n"
+          "      return super.s;\n"
+          "    endfunction\n"
+          "  endclass\n"
+          "  class H;\n"
+          "    P h;\n"
+          "    P kids[2];\n"
+          "    P many[$];\n"
+          "    static P one;\n"
+          "  endclass\n"
+          "  L l = new;\n"
+          "  P p;\n"
+          "  P qu[$];\n"
+          "  P aa[string];\n"
+          "  H ho = new;\n"
+          "  function automatic P mk();\n"
+          "    return l;\n"
+          "  endfunction\n"
+          "  initial begin\n"
+          "    p = l; qu.push_back(l); aa[\"k\"] = l; H::one = l;\n"
+          "    ho.h = l; ho.kids[1] = l; ho.many.push_back(l);\n"
+          "    $display(\"%0d %0d %0d\", qu[0].i, aa[\"k\"].i, H::one.i);\n"
+          "    $display(\"%0d %0d %0d\", ho.h.i, ho.kids[1].i, ho.many[0].i);\n"
+          "    $display(\"%0d %0d %0d\", mk().i, mk().get(), H::one.get());\n"
+          "    $display(\"%0d %0d %0d\", ho.h.get(), ho.kids[1].get(),\n"
+          "             ho.many[0].get());\n"
+          "    $display(\"%s %s %0d\", ho.h.n, mk().n, l.n);\n"
+          "    l.put_static();\n"
+          "    $display(\"%0d %0d %0d %0d\", p.s, ho.h.s, l.base_static(), "
+          "l.s);\n"
+          "    p.s = 34; ho.h.i = 8;\n"
+          "    $display(\"%0d %0d %0d %0d\", P::s, L::s, p.i, l.i);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1 1 1\n1 1 1\n1 1 1\n1 1 1\nbase base 77\n33 33 33 31\n34 31 8 2\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(OverriddenMemberSimulation,
+     DISABLED_ABaseHandleReachesTheMemberOfANestedSiblingBase) {
+  EXPECT_EQ(RunAndGet("class Out;\n"
+                      "  class NP;\n"
+                      "    int i = 5;\n"
+                      "  endclass\n"
+                      "  class NL extends NP;\n"
+                      "    int i = 6;\n"
+                      "  endclass\n"
+                      "  static function int t();\n"
+                      "    NL l = new;\n"
+                      "    NP p = l;\n"
+                      "    return p.i;\n"
+                      "  endfunction\n"
+                      "endclass\n"
+                      "module t;\n"
+                      "  int r;\n"
+                      "  initial r = Out::t();\n"
+                      "endmodule\n",
+                      "r"),
+            5u);
 }
 
 }  // namespace

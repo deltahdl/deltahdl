@@ -126,6 +126,7 @@ Logic4Vec ClassObject::GetProperty(std::string_view name, Arena& arena) const {
 
 static const ClassTypeInfo* LevelDeclaredBy(const ClassTypeInfo* type,
                                             const ClassTypeInfo* declared) {
+  if (declared == nullptr) return nullptr;
   for (const auto* t = type; t != nullptr; t = t->parent) {
     if (t->decl != nullptr && t->decl == declared->decl) return t;
   }
@@ -181,19 +182,22 @@ ModuleItem* ClassObject::ResolveMethodForType(
 Logic4Vec ClassObject::GetPropertyForType(std::string_view name,
                                           const ClassTypeInfo* declared_type,
                                           Arena& arena) const {
+  const ClassTypeInfo* level = LevelDeclaredBy(type, declared_type);
   const ClassTypeInfo* constant =
-      declared_type != nullptr
-          ? LevelDeclaredBy(type, declared_type)->EnumConstantDeclarer(name)
-          : nullptr;
+      level != nullptr ? level->EnumConstantDeclarer(name) : nullptr;
   if (constant != nullptr) {
     const auto kMember = constant->enum_members.find(std::string(name));
     return ClassEnumLiteral(*constant, kMember->first, kMember->second, arena);
   }
-  for (const auto* t = declared_type; t != nullptr; t = t->parent) {
-    std::string scoped = std::string(t->name) + "::" + std::string(name);
-    auto it = properties.find(scoped);
-    if (it == properties.end()) continue;
-    auto cell = ref_cells.find(std::string(name));
+  const std::string kKey(name);
+  for (const auto* t = level; t != nullptr; t = t->parent) {
+    auto it = properties.find(std::string(t->name) + "::" + kKey);
+    if (it == properties.end()) {
+      auto shared = t->static_properties.find(kKey);
+      if (shared != t->static_properties.end()) return shared->second;
+      continue;
+    }
+    auto cell = ref_cells.find(kKey);
     if (cell != ref_cells.end() && BareNameIsDeclaredBy(name, t))
       return cell->second.var->value;
     return it->second;
@@ -214,12 +218,19 @@ void ClassObject::SetPropertyForType(std::string_view name,
                                      const ClassTypeInfo* declared_type,
                                      const Logic4Vec& raw) {
   Logic4Vec val = StoredPropertyValue(raw);
-  for (const auto* t = declared_type; t != nullptr; t = t->parent) {
-    std::string scoped = std::string(t->name) + "::" + std::string(name);
-    auto it = properties.find(scoped);
+  const std::string kKey(name);
+  for (const auto* t = LevelDeclaredBy(type, declared_type); t != nullptr;
+       t = t->parent) {
+    auto it = properties.find(std::string(t->name) + "::" + kKey);
     if (it != properties.end()) {
       it->second = val;
       if (BareNameIsDeclaredBy(name, t)) SetProperty(name, val);
+      return;
+    }
+    auto shared = t->static_properties.find(kKey);
+    if (shared != t->static_properties.end()) {
+      shared->second = val;
+      t->NotifyStaticWatchers();
       return;
     }
   }

@@ -180,28 +180,12 @@ static void SetClassField(ClassObject* obj, const ClassTypeInfo* declared_type,
                           std::string_view field, const Logic4Vec& rhs_val,
                           Arena& arena) {
   const ClassTypeInfo* start = declared_type ? declared_type : obj->type;
-  Logic4Vec stored = CoerceToObjectProperty(obj, start, field, rhs_val, arena);
-  if (declared_type)
-    obj->SetPropertyForType(field, declared_type, stored);
-  else
-    obj->SetProperty(field, stored);
+  obj->SetPropertyForType(
+      field, start, CoerceToObjectProperty(obj, start, field, rhs_val, arena));
 }
 
 static FieldTarget StaticPropertyTarget(const ClassTypeInfo* cls,
                                         std::string_view field_name);
-
-static const ClassTypeInfo* HandlePropertyClass(const ClassTypeInfo* holder,
-                                                std::string_view name,
-                                                const ClassObject* next,
-                                                SimContext& ctx) {
-  const ClassTypeInfo::PropertyInfo* prop =
-      holder != nullptr ? holder->FindProperty(name) : nullptr;
-  if (prop != nullptr && !prop->type_name.empty()) {
-    if (const ClassTypeInfo* declared = ctx.FindClassType(prop->type_name))
-      return declared;
-  }
-  return next->type;
-}
 
 static FieldTarget ResolveClassFieldTarget(ClassObject* obj,
                                            const ClassTypeInfo* declared_type,
@@ -231,8 +215,8 @@ static FieldTarget ResolveClassFieldTarget(ClassObject* obj,
     if (auto* next_obj = ctx.GetClassObject(handle_val.ToUint64())) {
       return ResolveClassFieldTarget(
           next_obj,
-          HandlePropertyClass(declared_type ? declared_type : obj->type, first,
-                              next_obj, ctx),
+          HeldObjectClass(obj, declared_type ? declared_type : obj->type, first,
+                          next_obj, ctx),
           field_path.substr(dot + 1), ctx);
     }
   }

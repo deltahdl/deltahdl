@@ -139,7 +139,9 @@ Logic4Vec ResolveClassFieldChain(ClassObject* obj,
   }
   auto* next_obj = ctx.GetClassObject(handle_val.ToUint64());
   if (!next_obj) return ReadClassField(obj, declared_type, field_path, arena);
-  return ResolveClassFieldChain(next_obj, nullptr, rest, ctx, arena);
+  const ClassTypeInfo* held = HeldObjectClass(
+      obj, declared_type ? declared_type : obj->type, first, next_obj, ctx);
+  return ResolveClassFieldChain(next_obj, held, rest, ctx, arena);
 }
 
 static bool TryClassPropertyAccess(const MemberAccess& ma, Logic4Vec& out) {
