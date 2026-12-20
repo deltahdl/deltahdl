@@ -101,12 +101,11 @@ jobs:
         with:
           name: profdata-integration
           path: profdata/
-      - name: Download every shard's bodies that reach outside the process
+      - name: Download the bodies that reach outside the process
         uses: actions/download-artifact@v8
         with:
-          merge-multiple: true
+          name: bodies-reaching-outside
           path: bodies/
-          pattern: bodies-reaching-outside-shard-*
       - id: llvm
         name: Install LLVM
         uses: ./.github/actions/install-llvm
@@ -167,12 +166,11 @@ jobs:
           merge-multiple: true
           path: profdata/
           pattern: profdata-unit-shard-*
-      - name: Download every shard's bodies that reach outside the process
+      - name: Download the bodies that reach outside the process
         uses: actions/download-artifact@v8
         with:
-          merge-multiple: true
+          name: bodies-reaching-outside
           path: bodies/
-          pattern: bodies-reaching-outside-shard-*
       - id: llvm
         name: Install LLVM
         uses: ./.github/actions/install-llvm
@@ -209,60 +207,6 @@ jobs:
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
   assert-cpp-definition-is-used-in-lib-cpp:
-    needs: assert-cpp-definition-is-used-in-lib-cpp-scan
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Install the newest Python
-        uses: actions/setup-python@v7
-        with:
-          check-latest: true
-          python-version: '3.x'
-      - name: Restore pip cache
-        uses: actions/cache@v6
-        with:
-          key: >-
-            pip-${{ github.job }}-${{
-            hashFiles('.github/workflows/deltahdl.yml') }}
-          path: ~/.cache/pip
-          restore-keys: |
-            pip-${{ github.job }}-
-      - name: Install assert-cpp-definition-is-used
-        run: pip install assert-cpp-definition-is-used
-      - name: Download every shard's scan
-        uses: actions/download-artifact@v8
-        with:
-          path: lib-cpp-definition-shards
-          pattern: lib-cpp-definition-scan-shard-*
-      - name: Unpack every shard's scan and join the unit scans they kept
-        run: |
-          for archive in lib-cpp-definition-shards/*/shard.tar.zst
-          do
-            tar --zstd -xf "$archive"
-            rm "$archive"
-          done
-          ls -l scan-*.json
-          find lib-cpp-definition-cache/units -name '*.json' | wc -l
-          find lib-cpp-definition-cache/parts -name '*.json' | wc -l
-      - name: Keep the unit scans for later runs
-        uses: actions/cache/save@v6
-        with:
-          key: lib-cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
-          path: lib-cpp-definition-cache
-      - name: Assert every lib/cpp definition is reached from a test
-        run: >-
-          assert-cpp-definition-is-used
-          --verbose
-          --jobs "$(( $(nproc) - 1 ))"
-          --root main
-          --root OutsideUseProofLibraryAnswer
-          --sources lib/cpp
-          --sources src
-          --sources test
-          lib/cpp
-          --merge scan-*.json
-  assert-cpp-definition-is-used-in-lib-cpp-scan:
-    name: assert-cpp-definition-is-used-in-lib-cpp-scan-shard-${{ matrix.shard }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -294,16 +238,15 @@ jobs:
             pip-${{ github.job }}-
       - name: Install assert-cpp-definition-is-used
         run: pip install assert-cpp-definition-is-used
-      - name: Restore the unit scans earlier runs kept
+      - id: scans
+        name: Restore the unit scans earlier runs kept
         uses: actions/cache/restore@v6
         with:
           key: lib-cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
           path: lib-cpp-definition-cache
           restore-keys: |
             lib-cpp-definition-cache-
-      - name: >-
-          Scan the shard's units (shard ${{ matrix.shard }}/${{
-          strategy.job-total }})
+      - name: Assert every lib/cpp definition is reached from a test
         run: >-
           assert-cpp-definition-is-used
           --verbose
@@ -315,207 +258,15 @@ jobs:
           --sources lib/cpp
           --sources src
           --sources test
-          --shard ${{ matrix.shard }}/${{ strategy.job-total }}
           --cache lib-cpp-definition-cache
-          --save scan-${{ matrix.shard }}.json
           lib/cpp
-      - name: Pack the shard's scan
-        run: >-
-          tar -I "zstd -T$(( $(nproc) - 1 ))" -cf shard.tar.zst
-          scan-${{ matrix.shard }}.json lib-cpp-definition-cache
-      - name: Upload the shard's scan
-        uses: actions/upload-artifact@v7
-        with:
-          compression-level: 0
-          if-no-files-found: error
-          name: lib-cpp-definition-scan-shard-${{ matrix.shard }}
-          path: shard.tar.zst
-          retention-days: 1
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '001'
-          - '002'
-          - '003'
-          - '004'
-          - '005'
-          - '006'
-          - '007'
-          - '008'
-          - '009'
-          - '010'
-          - '011'
-          - '012'
-          - '013'
-          - '014'
-          - '015'
-          - '016'
-          - '017'
-          - '018'
-          - '019'
-          - '020'
-          - '021'
-          - '022'
-          - '023'
-          - '024'
-          - '025'
-          - '026'
-          - '027'
-          - '028'
-          - '029'
-          - '030'
-          - '031'
-          - '032'
-          - '033'
-          - '034'
-          - '035'
-          - '036'
-          - '037'
-          - '038'
-          - '039'
-          - '040'
-          - '041'
-          - '042'
-          - '043'
-          - '044'
-          - '045'
-          - '046'
-          - '047'
-          - '048'
-          - '049'
-          - '050'
-          - '051'
-          - '052'
-          - '053'
-          - '054'
-          - '055'
-          - '056'
-          - '057'
-          - '058'
-          - '059'
-          - '060'
-          - '061'
-          - '062'
-          - '063'
-          - '064'
-          - '065'
-          - '066'
-          - '067'
-          - '068'
-          - '069'
-          - '070'
-          - '071'
-          - '072'
-          - '073'
-          - '074'
-          - '075'
-          - '076'
-          - '077'
-          - '078'
-          - '079'
-          - '080'
-          - '081'
-          - '082'
-          - '083'
-          - '084'
-          - '085'
-          - '086'
-          - '087'
-          - '088'
-          - '089'
-          - '090'
-          - '091'
-          - '092'
-          - '093'
-          - '094'
-          - '095'
-          - '096'
-          - '097'
-          - '098'
-          - '099'
-          - '100'
-          - '101'
-          - '102'
-          - '103'
-          - '104'
-          - '105'
-          - '106'
-          - '107'
-          - '108'
-          - '109'
-          - '110'
-          - '111'
-          - '112'
-          - '113'
-          - '114'
-          - '115'
-          - '116'
-          - '117'
-          - '118'
-          - '119'
-          - '120'
-          - '121'
-          - '122'
-          - '123'
-          - '124'
-          - '125'
-  assert-cpp-definition-is-used-in-src:
-    needs: assert-cpp-definition-is-used-in-src-scan
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Install the newest Python
-        uses: actions/setup-python@v7
-        with:
-          check-latest: true
-          python-version: '3.x'
-      - name: Restore pip cache
-        uses: actions/cache@v6
-        with:
-          key: >-
-            pip-${{ github.job }}-${{
-            hashFiles('.github/workflows/deltahdl.yml') }}
-          path: ~/.cache/pip
-          restore-keys: |
-            pip-${{ github.job }}-
-      - name: Install assert-cpp-definition-is-used
-        run: pip install assert-cpp-definition-is-used
-      - name: Download every shard's scan
-        uses: actions/download-artifact@v8
-        with:
-          path: src-cpp-definition-shards
-          pattern: src-cpp-definition-scan-shard-*
-      - name: Unpack every shard's scan and join the unit scans they kept
-        run: |
-          for archive in src-cpp-definition-shards/*/shard.tar.zst
-          do
-            tar --zstd -xf "$archive"
-            rm "$archive"
-          done
-          ls -l scan-*.json
-          find cpp-definition-cache/units -name '*.json' | wc -l
-          find cpp-definition-cache/parts -name '*.json' | wc -l
-      - name: Keep the unit scans for later runs
+      - if: ${{ always() && steps.scans.outputs.cache-primary-key != '' }}
+        name: Keep the unit scans for later runs
         uses: actions/cache/save@v6
         with:
-          key: cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
-          path: cpp-definition-cache
-      - name: Assert every src definition is reached from main or the C interface
-        run: >-
-          assert-cpp-definition-is-used
-          --verbose
-          --jobs "$(( $(nproc) - 1 ))"
-          --roots-declared-in src/simulator/vpi_user.h
-          --roots-declared-in src/simulator/sv_vpi_user.h
-          --roots-declared-in src/simulator/svdpi.h
-          --roots-declared-in src/simulator/svdpi_sv31a.h
-          --roots-declared-in src/simulator/vpi_compatibility_routines.h
-          --exclude src/simulator/vpi_user.h,src/simulator/sv_vpi_user.h,src/simulator/vpi_compatibility.h,src/simulator/svdpi.h,src/simulator/svdpi_src.h,src/simulator/svdpi_sv31a.h
-          src
-          --merge scan-*.json
-  assert-cpp-definition-is-used-in-src-scan:
-    name: assert-cpp-definition-is-used-in-src-scan-shard-${{ matrix.shard }}
+          key: ${{ steps.scans.outputs.cache-primary-key }}
+          path: lib-cpp-definition-cache
+  assert-cpp-definition-is-used-in-src:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -546,16 +297,15 @@ jobs:
             pip-${{ github.job }}-
       - name: Install assert-cpp-definition-is-used
         run: pip install assert-cpp-definition-is-used
-      - name: Restore the unit scans earlier runs kept
+      - id: scans
+        name: Restore the unit scans earlier runs kept
         uses: actions/cache/restore@v6
         with:
           key: cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
           path: cpp-definition-cache
           restore-keys: |
             cpp-definition-cache-
-      - name: >-
-          Scan the shard's units (shard ${{ matrix.shard }}/${{
-          strategy.job-total }})
+      - name: Assert every src definition is reached from main or the C interface
         run: >-
           assert-cpp-definition-is-used
           --verbose
@@ -568,56 +318,14 @@ jobs:
           --roots-declared-in src/simulator/svdpi_sv31a.h
           --roots-declared-in src/simulator/vpi_compatibility_routines.h
           --exclude src/simulator/vpi_user.h,src/simulator/sv_vpi_user.h,src/simulator/vpi_compatibility.h,src/simulator/svdpi.h,src/simulator/svdpi_src.h,src/simulator/svdpi_sv31a.h
-          --shard ${{ matrix.shard }}/${{ strategy.job-total }}
           --cache cpp-definition-cache
-          --save scan-${{ matrix.shard }}.json
           src
-      - name: Pack the shard's scan
-        run: >-
-          tar -I "zstd -T$(( $(nproc) - 1 ))" -cf shard.tar.zst
-          scan-${{ matrix.shard }}.json cpp-definition-cache
-      - name: Upload the shard's scan
-        uses: actions/upload-artifact@v7
+      - if: ${{ always() && steps.scans.outputs.cache-primary-key != '' }}
+        name: Keep the unit scans for later runs
+        uses: actions/cache/save@v6
         with:
-          compression-level: 0
-          if-no-files-found: error
-          name: src-cpp-definition-scan-shard-${{ matrix.shard }}
-          path: shard.tar.zst
-          retention-days: 1
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
-          - '17'
-          - '18'
-          - '19'
-          - '20'
-          - '21'
-          - '22'
-          - '23'
-          - '24'
-          - '25'
-          - '26'
-          - '27'
-          - '28'
-          - '29'
-          - '30'
+          key: ${{ steps.scans.outputs.cache-primary-key }}
+          path: cpp-definition-cache
   assert-every-dataclass-field-is-read:
     runs-on: ubuntu-latest
     steps:
@@ -1724,33 +1432,6 @@ jobs:
           - '00'
           - '01'
           - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
-          - '17'
-          - '18'
-          - '19'
-          - '20'
-          - '21'
-          - '22'
-          - '23'
-          - '24'
-          - '25'
-          - '26'
-          - '27'
-          - '28'
-          - '29'
   assert-unit-tests-are-unit-tests-in-assert-coverage-of-each-tier:
     if: >-
       !cancelled()
@@ -2017,39 +1698,11 @@ jobs:
           - '00'
           - '01'
           - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
-          - '17'
-          - '18'
-          - '19'
-          - '20'
-          - '21'
-          - '22'
-          - '23'
-          - '24'
-          - '25'
-          - '26'
-          - '27'
-          - '28'
-          - '29'
   build-libdeltahdl-for-coverage-testing:
     env:
       CCACHE_COMPRESSLEVEL: '10'
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
-    name: build-libdeltahdl-for-coverage-testing-shard-${{ matrix.shard }}
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
     runs-on: ubuntu-latest
@@ -2068,16 +1721,13 @@ jobs:
         uses: actions/cache@v6
         with:
           key: >-
-            ccache-build-lib-coverage-shard-${{
-            matrix.shard }}-${{
+            ccache-build-lib-coverage-${{
             hashFiles('**/CMakeLists.txt') }}-${{
             github.sha }}
           path: .ccache
           restore-keys: |
-            ccache-build-lib-coverage-shard-${{
-              matrix.shard }}-${{ hashFiles('**/CMakeLists.txt') }}-
-            ccache-build-lib-coverage-shard-${{
-              matrix.shard }}-
+            ccache-build-lib-coverage-${{
+              hashFiles('**/CMakeLists.txt') }}-
             ccache-build-lib-coverage-
       - name: Reset ccache statistics
         run: |
@@ -2095,18 +1745,13 @@ jobs:
             -DCMAKE_CXX_FLAGS_DEBUG=-g0 \
             -DCMAKE_C_FLAGS_DEBUG=-g0 \
             -DDELTAHDL_COVERAGE=ON
-      - name: >-
-          Compile the shard's library objects (shard ${{ matrix.shard }}/${{
-          strategy.job-total }})
+      - name: Compile the library's objects
         run: |
           objects=$(ninja -C build -t targets all \
-            | grep -oP '^src/CMakeFiles/[^:]+\.o(?=:)' \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE")
+            | grep -oP '^src/CMakeFiles/[^:]+\.o(?=:)')
           printf '%s\n' $objects | wc -l
           if [ -z "$objects" ]; then
-            echo "::error::shard ${{ matrix.shard }} holds no library object" \
-              "to compile"
+            echo "::error::the build holds no library object to compile"
             exit 1
           fi
           cmake --build build --parallel "$(( $(nproc) - 1 ))" --target $objects
@@ -2129,43 +1774,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           compression-level: 0
-          name: ccache-coverage-lib-shard-${{ matrix.shard }}
+          name: ccache-coverage-lib
           path: ccache.tar
           retention-days: 1
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '00'
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
-          - '17'
-          - '18'
-          - '19'
-          - '20'
-          - '21'
-          - '22'
-          - '23'
-          - '24'
-          - '25'
-          - '26'
-          - '27'
-          - '28'
-          - '29'
   build-unit-tests-for-coverage:
     env:
       CCACHE_COMPRESSLEVEL: '10'
@@ -2276,131 +1887,17 @@ jobs:
       fail-fast: false
       matrix:
         shard:
-          - '000'
-          - '001'
-          - '002'
-          - '003'
-          - '004'
-          - '005'
-          - '006'
-          - '007'
-          - '008'
-          - '009'
-          - '010'
-          - '011'
-          - '012'
-          - '013'
-          - '014'
-          - '015'
-          - '016'
-          - '017'
-          - '018'
-          - '019'
-          - '020'
-          - '021'
-          - '022'
-          - '023'
-          - '024'
-          - '025'
-          - '026'
-          - '027'
-          - '028'
-          - '029'
-          - '030'
-          - '031'
-          - '032'
-          - '033'
-          - '034'
-          - '035'
-          - '036'
-          - '037'
-          - '038'
-          - '039'
-          - '040'
-          - '041'
-          - '042'
-          - '043'
-          - '044'
-          - '045'
-          - '046'
-          - '047'
-          - '048'
-          - '049'
-          - '050'
-          - '051'
-          - '052'
-          - '053'
-          - '054'
-          - '055'
-          - '056'
-          - '057'
-          - '058'
-          - '059'
-          - '060'
-          - '061'
-          - '062'
-          - '063'
-          - '064'
-          - '065'
-          - '066'
-          - '067'
-          - '068'
-          - '069'
-          - '070'
-          - '071'
-          - '072'
-          - '073'
-          - '074'
-          - '075'
-          - '076'
-          - '077'
-          - '078'
-          - '079'
-          - '080'
-          - '081'
-          - '082'
-          - '083'
-          - '084'
-          - '085'
-          - '086'
-          - '087'
-          - '088'
-          - '089'
-          - '090'
-          - '091'
-          - '092'
-          - '093'
-          - '094'
-          - '095'
-          - '096'
-          - '097'
-          - '098'
-          - '099'
-          - '100'
-          - '101'
-          - '102'
-          - '103'
-          - '104'
-          - '105'
-          - '106'
-          - '107'
-          - '108'
-          - '109'
-          - '110'
-          - '111'
-          - '112'
-          - '113'
-          - '114'
-          - '115'
-          - '116'
-          - '117'
-          - '118'
-          - '119'
-          - '120'
-          - '121'
-          - '122'
-          - '123'
-          - '124'
+          - '00'
+          - '01'
+          - '02'
+          - '03'
+          - '04'
+          - '05'
+          - '06'
+          - '07'
+          - '08'
+          - '09'
+          - '10'
   cache-googletest:
     outputs:
       archive-sha256: ${{ steps.googletest.outputs.sha256 }}
@@ -2468,7 +1965,6 @@ jobs:
               flock "$RUNNER_TEMP/print.lock" cat "$out"
               exit "$status"' check-formatting
   clang-include-cleaner-headers:
-    name: clang-include-cleaner-headers-shard-${{ matrix.shard }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -2483,20 +1979,17 @@ jobs:
           cmake -B build \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      - name: List the shard's headers
+      - name: List the headers
         run: |
           find src lib/cpp -name '*.h' -not -path src/simulator/vpi_user.h |
-            sort |
-            awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE" > "$RUNNER_TEMP/headers"
+            sort > "$RUNNER_TEMP/headers"
           cat "$RUNNER_TEMP/headers"
           wc -l < "$RUNNER_TEMP/headers"
           if [ ! -s "$RUNNER_TEMP/headers" ]; then
-            echo "::error::shard ${{ matrix.shard }} holds no header of src" \
-              "or lib/cpp to check"
+            echo "::error::src and lib/cpp hold no header to check"
             exit 1
           fi
-      - name: Write a compile command for each of the shard's headers
+      - name: Write a compile command for each header
         run: |
           mkdir -p build/headers
           headers=$(sed "s#^#$PWD/#" "$RUNNER_TEMP/headers")
@@ -2518,13 +2011,11 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           key: >-
-            unit-results-headers-shard-${{ matrix.shard }}-${{
+            unit-results-headers-${{
             hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
             github.sha }}
           path: .unit-results
           restore-keys: |
-            unit-results-headers-shard-${{ matrix.shard }}-${{
-              hashFiles('.github/actions/select-changed-units/action.yml') }}-
             unit-results-headers-${{
               hashFiles('.github/actions/select-changed-units/action.yml') }}-
       - name: Select the headers not found clean
@@ -2536,7 +2027,7 @@ jobs:
           identity-files: ${{ runner.temp }}/cleaner-version
           output: ${{ runner.temp }}/select
           scan-deps: clang-scan-deps
-      - name: Check the shard's headers include what they use and only that
+      - name: Check the headers include what they use and only that
         run: |
           jq -r --arg ws "$PWD/" '.[].file | ltrimstr($ws)' \
             "$RUNNER_TEMP/select/todo/compile_commands.json" \
@@ -2560,20 +2051,6 @@ jobs:
         with:
           key: ${{ steps.entries.outputs.cache-primary-key }}
           path: .unit-results
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '00'
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
   copy-paste-src:
     runs-on: ubuntu-latest
     steps:
@@ -2694,7 +2171,6 @@ jobs:
           jscpd --workers "$(( $(nproc) - 1 ))" --pattern "**/*.py" --threshold 0
           --reporters console lib/python/ test/scripts/ test/lib/python/
   determine-testing-tier-of-source-code:
-    name: determine-testing-tier-of-source-code-shard-${{ matrix.shard }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -2721,23 +2197,15 @@ jobs:
           cat "$RUNNER_TEMP/query"
           clang-query-${{ steps.llvm.outputs.major }} --version \
             | tee "$RUNNER_TEMP/clang-query-version"
-      - name: List the shard's source files
+      - name: List the source files
         run: |
-          jq -r --arg src "$GITHUB_WORKSPACE/src/" \
-            '.[] | .file | select(startswith($src) and endswith(".cpp"))' \
-            build/compile_commands.json \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE" > "$RUNNER_TEMP/shard-files"
-          jq --rawfile files "$RUNNER_TEMP/shard-files" '
-              ($files | split("\n") | map(select(. != ""))
-                | map({key: ., value: true}) | from_entries) as $chosen
-              | [.[] | select($chosen[.file])]' \
+          jq --arg src "$GITHUB_WORKSPACE/src/" \
+            '[.[] | select(.file | startswith($src) and endswith(".cpp"))]' \
             build/compile_commands.json > "$RUNNER_TEMP/units.json"
           count=$(jq length "$RUNNER_TEMP/units.json")
           echo "${count}"
           if [ "${count}" -eq 0 ]; then
-            echo "::error::shard ${{ matrix.shard }} holds no source file" \
-              "of src to query"
+            echo "::error::src holds no source file to query"
             exit 1
           fi
       - id: entries
@@ -2745,13 +2213,11 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           key: >-
-            unit-results-tier-shard-${{ matrix.shard }}-${{
+            unit-results-tier-${{
             hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
             github.sha }}
           path: .unit-results
           restore-keys: |
-            unit-results-tier-shard-${{ matrix.shard }}-${{
-              hashFiles('.github/actions/select-changed-units/action.yml') }}-
             unit-results-tier-${{
               hashFiles('.github/actions/select-changed-units/action.yml') }}-
       - name: Select the source files whose bodies are not kept
@@ -2788,47 +2254,13 @@ jobs:
         with:
           key: ${{ steps.entries.outputs.cache-primary-key }}
           path: .unit-results
-      - name: Upload the shard's bodies
+      - name: Upload the bodies
         uses: actions/upload-artifact@v7
         with:
           if-no-files-found: error
-          name: bodies-reaching-outside-shard-${{ matrix.shard }}
+          name: bodies-reaching-outside
           path: bodies/
           retention-days: 1
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '00'
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
-          - '17'
-          - '18'
-          - '19'
-          - '20'
-          - '21'
-          - '22'
-          - '23'
-          - '24'
-          - '25'
-          - '26'
-          - '27'
-          - '28'
-          - '29'
   determine-which-python-tier-checks-to-run:
     outputs:
       integration-tests-in-assert-coverage-of-each-tier: ${{ steps.find.outputs.integration-tests-in-assert-coverage-of-each-tier }}
@@ -3010,19 +2442,16 @@ jobs:
         uses: ./.github/actions/install-homebrew-formulae
         with:
           formulae: ccache ninja
-      - name: Download every shard's compiler cache
+      - name: Download the library's compiler cache
         uses: actions/download-artifact@v8
         with:
-          path: ccache-coverage-lib
-          pattern: ccache-coverage-lib-shard-*
+          name: ccache-coverage-lib
+          path: .
       - name: Unpack the library's compiler cache
         run: |
           mkdir -p "$CCACHE_DIR"
-          ls ccache-coverage-lib | wc -l
-          for archive in ccache-coverage-lib/*/ccache.tar; do
-            tar -C "$CCACHE_DIR" -xf "$archive"
-            rm "$archive"
-          done
+          tar -C "$CCACHE_DIR" -xf ccache.tar
+          rm ccache.tar
           ccache --zero-stats
       - name: Fetch googletest
         uses: ./.github/actions/fetch-googletest
@@ -3065,7 +2494,6 @@ jobs:
   lint-src-with-clang-tidy:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
-    name: lint-src-with-clang-tidy-shard-${{ matrix.shard }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -3085,17 +2513,16 @@ jobs:
           exec clang-tidy-cache /usr/bin/clang-tidy "${@}"
           WRAPPER
           sudo chmod +x /usr/local/bin/clang-tidy-cached
-      - name: Restore ctcache
-        uses: actions/cache@v6
+      - id: ctcache
+        name: Restore ctcache
+        uses: actions/cache/restore@v6
         with:
           key: >-
-            ctcache-src-shard-${{ matrix.shard }}-${{
+            ctcache-src-${{
             hashFiles('etc/clang_tidy/src.yml') }}-${{
             github.sha }}
           path: .ctcache
           restore-keys: |
-            ctcache-src-shard-${{ matrix.shard }}-${{
-              hashFiles('etc/clang_tidy/src.yml') }}-
             ctcache-src-${{
               hashFiles('etc/clang_tidy/src.yml') }}-
       - name: Generate compile_commands.json
@@ -3104,24 +2531,16 @@ jobs:
             -DBUILD_TESTING=OFF \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      - name: Write a compile command for each of the shard's source files
+      - name: Write a compile command for each source file
         run: |
           mkdir -p build/tidy
-          jq -r '.[] | .file | select((test("/test/") | not)
-                                      and test("\\.cpp$"))' \
-            build/compile_commands.json \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE" > "$RUNNER_TEMP/shard-files"
-          jq --rawfile files "$RUNNER_TEMP/shard-files" '
-              ($files | split("\n") | map(select(. != ""))
-                | map({key: ., value: true}) | from_entries) as $chosen
-              | [.[] | select($chosen[.file])]' \
+          jq '[.[] | select(.file | (test("/test/") | not)
+                                    and test("\\.cpp$"))]' \
             build/compile_commands.json > build/tidy/compile_commands.json
           count=$(jq length build/tidy/compile_commands.json)
           echo "${count}"
           if [ "${count}" -eq 0 ]; then
-            echo "::error::shard ${{ matrix.shard }} holds no source file" \
-              "of src to lint"
+            echo "::error::src holds no source file to lint"
             exit 1
           fi
       - name: Run clang-tidy (src)
@@ -3133,44 +2552,15 @@ jobs:
             -extra-arg=-ferror-limit=0 \
             -extra-arg=-w \
             -warnings-as-errors='*'
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '00'
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
-          - '17'
-          - '18'
-          - '19'
-          - '20'
-          - '21'
-          - '22'
-          - '23'
-          - '24'
-          - '25'
-          - '26'
-          - '27'
-          - '28'
-          - '29'
+      - if: ${{ always() && steps.ctcache.outputs.cache-primary-key != '' }}
+        name: Save ctcache
+        uses: actions/cache/save@v6
+        with:
+          key: ${{ steps.ctcache.outputs.cache-primary-key }}
+          path: .ctcache
   lint-tests-with-clang-tidy:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
-    name: lint-tests-with-clang-tidy-shard-${{ matrix.shard }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -3194,17 +2584,16 @@ jobs:
           exec clang-tidy-cache /usr/bin/clang-tidy "${@}"
           WRAPPER
           sudo chmod +x /usr/local/bin/clang-tidy-cached
-      - name: Restore ctcache
-        uses: actions/cache@v6
+      - id: ctcache
+        name: Restore ctcache
+        uses: actions/cache/restore@v6
         with:
           key: >-
-            ctcache-test-shard-${{ matrix.shard }}-${{
+            ctcache-test-${{
             hashFiles('etc/clang_tidy/test_src.yml') }}-${{
             github.sha }}
           path: .ctcache
           restore-keys: |
-            ctcache-test-shard-${{ matrix.shard }}-${{
-              hashFiles('etc/clang_tidy/test_src.yml') }}-
             ctcache-test-${{
               hashFiles('etc/clang_tidy/test_src.yml') }}-
       - name: Resolve googletest
@@ -3214,24 +2603,16 @@ jobs:
           cmake -B build \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      - name: Write a compile command for each of the shard's test files
+      - name: Write a compile command for each test file
         run: |
           mkdir -p build/tidy
-          jq -r '.[] | .file | select(test(
-                "/(test/src/(unit|integration)|lib/cpp/test_case_markers)/.*\\.cpp$"))' \
-            build/compile_commands.json \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE" > "$RUNNER_TEMP/shard-files"
-          jq --rawfile files "$RUNNER_TEMP/shard-files" '
-              ($files | split("\n") | map(select(. != ""))
-                | map({key: ., value: true}) | from_entries) as $chosen
-              | [.[] | select($chosen[.file])]' \
+          jq '[.[] | select(.file | test(
+                "/(test/src/(unit|integration)|lib/cpp/test_case_markers)/.*\\.cpp$"))]' \
             build/compile_commands.json > build/tidy/compile_commands.json
           count=$(jq length build/tidy/compile_commands.json)
           echo "${count}"
           if [ "${count}" -eq 0 ]; then
-            echo "::error::shard ${{ matrix.shard }} holds no test file" \
-              "of test/src or lib/cpp to lint"
+            echo "::error::test/src and lib/cpp hold no test file to lint"
             exit 1
           fi
       - name: Write clang-tidy's version
@@ -3241,13 +2622,11 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           key: >-
-            unit-results-tidy-test-shard-${{ matrix.shard }}-${{
+            unit-results-tidy-test-${{
             hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
             github.sha }}
           path: .unit-results
           restore-keys: |
-            unit-results-tidy-test-shard-${{ matrix.shard }}-${{
-              hashFiles('.github/actions/select-changed-units/action.yml') }}-
             unit-results-tidy-test-${{
               hashFiles('.github/actions/select-changed-units/action.yml') }}-
       - id: select
@@ -3273,6 +2652,12 @@ jobs:
             -extra-arg=-ferror-limit=0 \
             -extra-arg=-w \
             -warnings-as-errors='*'
+      - if: ${{ always() && steps.ctcache.outputs.cache-primary-key != '' }}
+        name: Save ctcache
+        uses: actions/cache/save@v6
+        with:
+          key: ${{ steps.ctcache.outputs.cache-primary-key }}
+          path: .ctcache
       - name: Mark every test file clean for later runs
         run: |
           rm -rf .unit-results
@@ -3284,135 +2669,6 @@ jobs:
         with:
           key: ${{ steps.entries.outputs.cache-primary-key }}
           path: .unit-results
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '000'
-          - '001'
-          - '002'
-          - '003'
-          - '004'
-          - '005'
-          - '006'
-          - '007'
-          - '008'
-          - '009'
-          - '010'
-          - '011'
-          - '012'
-          - '013'
-          - '014'
-          - '015'
-          - '016'
-          - '017'
-          - '018'
-          - '019'
-          - '020'
-          - '021'
-          - '022'
-          - '023'
-          - '024'
-          - '025'
-          - '026'
-          - '027'
-          - '028'
-          - '029'
-          - '030'
-          - '031'
-          - '032'
-          - '033'
-          - '034'
-          - '035'
-          - '036'
-          - '037'
-          - '038'
-          - '039'
-          - '040'
-          - '041'
-          - '042'
-          - '043'
-          - '044'
-          - '045'
-          - '046'
-          - '047'
-          - '048'
-          - '049'
-          - '050'
-          - '051'
-          - '052'
-          - '053'
-          - '054'
-          - '055'
-          - '056'
-          - '057'
-          - '058'
-          - '059'
-          - '060'
-          - '061'
-          - '062'
-          - '063'
-          - '064'
-          - '065'
-          - '066'
-          - '067'
-          - '068'
-          - '069'
-          - '070'
-          - '071'
-          - '072'
-          - '073'
-          - '074'
-          - '075'
-          - '076'
-          - '077'
-          - '078'
-          - '079'
-          - '080'
-          - '081'
-          - '082'
-          - '083'
-          - '084'
-          - '085'
-          - '086'
-          - '087'
-          - '088'
-          - '089'
-          - '090'
-          - '091'
-          - '092'
-          - '093'
-          - '094'
-          - '095'
-          - '096'
-          - '097'
-          - '098'
-          - '099'
-          - '100'
-          - '101'
-          - '102'
-          - '103'
-          - '104'
-          - '105'
-          - '106'
-          - '107'
-          - '108'
-          - '109'
-          - '110'
-          - '111'
-          - '112'
-          - '113'
-          - '114'
-          - '115'
-          - '116'
-          - '117'
-          - '118'
-          - '119'
-          - '120'
-          - '121'
-          - '122'
-          - '123'
-          - '124'
   mypy-src:
     runs-on: ubuntu-latest
     steps:
@@ -3820,26 +3076,6 @@ jobs:
           - '07'
           - '08'
           - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
-          - '17'
-          - '18'
-          - '19'
-          - '20'
-          - '21'
-          - '22'
-          - '23'
-          - '24'
-          - '25'
-          - '26'
-          - '27'
-          - '28'
-          - '29'
   summarize-commits:
     if: github.event_name == 'push'
     permissions:
