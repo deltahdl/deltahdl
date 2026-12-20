@@ -239,7 +239,8 @@ IteratedElements ElementsOf(const ClassTypeInfo::PropertyInfo& array,
   for (const auto& ri : rands) {
     if (ri.array_base == array.name && !ri.var.is_array_size) ++rand_count;
   }
-  out.count = rand_count > 0 ? rand_count : ClassArraySize(rc.obj, array);
+  out.count =
+      rand_count > 0 ? rand_count : ClassArraySize(rc.obj, rc.obj->type, array);
   if (array.is_dynamic && FindRand(rands, ClassArraySizeKey(array.name)))
     out.size_var = ClassArraySizeKey(array.name);
   return out;

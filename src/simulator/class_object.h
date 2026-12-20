@@ -143,6 +143,8 @@ struct ClassTypeInfo {
 
   bool DeclaresMember(const std::string& name) const;
 
+  bool DeclaresProperty(std::string_view name) const;
+
   const ClassTypeInfo* EnumConstantDeclarer(std::string_view name) const;
 
   struct EnumLiteralShape {
@@ -226,6 +228,13 @@ struct ClassObject {
   Logic4Vec GetPropertyForType(std::string_view name,
                                const ClassTypeInfo* declared_type,
                                Arena& arena) const;
+
+  const ClassTypeInfo* LevelOf(const ClassTypeInfo* cls) const;
+
+  const ClassTypeInfo* LevelSearchedFrom(const ClassTypeInfo* cls,
+                                         std::string_view name) const;
+
+  std::string SlotName(std::string_view name, const ClassTypeInfo* from) const;
 
   bool BareNameIsDeclaredBy(std::string_view name,
                             const ClassTypeInfo* owner) const;

@@ -545,4 +545,153 @@ TEST(OverriddenMemberSimulation,
             5u);
 }
 
+TEST(OverriddenMemberSimulation,
+     EachClassKeepsItsOwnQueueDynamicAndFixedArray) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  class P;\n"
+          "    int q[$];\n"
+          "    int d[];\n"
+          "    int a[2] = '{1, 2};\n"
+          "    function void put();\n"
+          "      q.push_back(5); d = new[3]; d[2] = 6; a[0] = 7;\n"
+          "    endfunction\n"
+          "    function int sum();\n"
+          "      return q.size() * 1000 + d.size() * 100 + a[0] * 10 + a[1];\n"
+          "    endfunction\n"
+          "  endclass\n"
+          "  class D extends P;\n"
+          "    int q[$];\n"
+          "    int d[];\n"
+          "    int a[2] = '{3, 4};\n"
+          "    function int own();\n"
+          "      return q.size() * 1000 + d.size() * 100 + a[0] * 10 + a[1];\n"
+          "    endfunction\n"
+          "  endclass\n"
+          "  D o = new;\n"
+          "  P p = o;\n"
+          "  initial begin\n"
+          "    $display(\"%0d %0d\", o.sum(), o.own());\n"
+          "    p.put();\n"
+          "    $display(\"%0d %0d\", o.sum(), o.own());\n"
+          "    $display(\"%0d %0d %0d %0d\", p.q.size(), p.d[2], p.a[0], "
+          "p.a[1]);\n"
+          "    $display(\"%0d %0d %0d %0d\", o.q.size(), o.d.size(), o.a[0], "
+          "o.a[1]);\n"
+          "    o.a[1] = 8; o.q.push_back(1); o.q.push_back(2);\n"
+          "    p.a[1] = 9; p.d.delete();\n"
+          "    $display(\"%0d %0d\", o.sum(), o.own());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "12 34\n1372 34\n1 6 7 2\n0 0 3 4\n1079 2038\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(OverriddenMemberSimulation,
+     AnArrayHiddenByAnotherKindOfMemberKeepsItsElements) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  class P;\n"
+          "    int x[$];\n"
+          "    int m[2][2] = '{'{1, 2}, '{3, 4}};\n"
+          "    int b[2][2];\n"
+          "    int s[string];\n"
+          "    int w[3];\n"
+          "    function void fill();\n"
+          "      x.push_back(4); x.push_back(5); s[\"k\"] = 10; w[1] = 6; b = "
+          "m;\n"
+          "    endfunction\n"
+          "  endclass\n"
+          "  class D extends P;\n"
+          "    int x[2] = '{8, 9};\n"
+          "    int m[2][2] = '{'{5, 6}, '{7, 8}};\n"
+          "    int s = 3;\n"
+          "    int w = 11;\n"
+          "  endclass\n"
+          "  D o = new;\n"
+          "  P p = o;\n"
+          "  initial begin\n"
+          "    p.fill();\n"
+          "    $display(\"%0d %0d %0d %0d\", p.x.size(), p.x[1], o.x[0], "
+          "o.x[1]);\n"
+          "    p.m[0][1] = 20; o.m[0][1] = 60;\n"
+          "    $display(\"%0d %0d %0d %0d\", p.m[0][1], p.m[1][1], o.m[0][1], "
+          "o.m[1][1]);\n"
+          "    $display(\"%0d %0d %0d\", p.b[0][1], p.b[1][0], o.b[1][1]);\n"
+          "    $display(\"%0d %0d %0d %0d\", p.s[\"k\"], o.s, p.w[1], o.w);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "2 5 8 9\n20 4 60 8\n2 3 4\n10 3 6 11\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(OverriddenMemberSimulation,
+     EachClassKeepsItsOwnHandlesEventMailboxAndSemaphore) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  class K;\n"
+          "    int v;\n"
+          "    function new(int n); v = n; endfunction\n"
+          "  endclass\n"
+          "  class P;\n"
+          "    event e;\n"
+          "    semaphore s = new(1);\n"
+          "    mailbox #(int) m = new;\n"
+          "    K h[2];\n"
+          "    int a[3] = '{1, 2, 3};\n"
+          "    int hits;\n"
+          "    function void set(); h[1] = new(4); void'(m.try_put(10)); "
+          "endfunction\n"
+          "    task watch(); @e; hits++; endtask\n"
+          "    function int total();\n"
+          "      int n = 0;\n"
+          "      foreach (a[i]) n += a[i];\n"
+          "      return n;\n"
+          "    endfunction\n"
+          "  endclass\n"
+          "  class D extends P;\n"
+          "    event e;\n"
+          "    semaphore s = new(5);\n"
+          "    mailbox #(int) m = new;\n"
+          "    K h[2];\n"
+          "    int a[2] = '{30, 40};\n"
+          "    function int own();\n"
+          "      int n = 0;\n"
+          "      foreach (a[i]) n += a[i];\n"
+          "      return n;\n"
+          "    endfunction\n"
+          "  endclass\n"
+          "  function automatic void bump(ref int x); x += 100; endfunction\n"
+          "  D o = new;\n"
+          "  P p = o;\n"
+          "  int r[2];\n"
+          "  initial begin\n"
+          "    o.set(); o.h[1] = new(9);\n"
+          "    $display(\"%0d %0d\", p.h[1].v, o.h[1].v);\n"
+          "    r[0] = p.m.num(); r[1] = o.m.num();\n"
+          "    $display(\"%0d %0d\", r[0], r[1]);\n"
+          "    r[0] = p.s.try_get(2); r[1] = o.s.try_get(2);\n"
+          "    $display(\"%0d %0d\", r[0], r[1]);\n"
+          "    $display(\"%0d %0d\", o.total(), o.own());\n"
+          "    bump(p.a[1]); bump(o.a[0]);\n"
+          "    $display(\"%p %p\", p.a, o.a);\n"
+          "    fork o.watch(); join_none\n"
+          "    #1 -> o.e;\n"
+          "    #1 r[0] = o.hits; -> p.e;\n"
+          "    #1 $display(\"%0d %0d\", r[0], o.hits);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "4 9\n1 0\n0 1\n6 70\n'{1, 102, 3} '{130, 40}\n0 1\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

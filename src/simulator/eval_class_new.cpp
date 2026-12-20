@@ -44,9 +44,11 @@ static void StoreClassPropertyDefault(const ClassTypeInfo* info,
                                       const ClassTypeInfo::PropertyInfo& prop,
                                       const Logic4Vec& val, ClassObject* obj,
                                       Arena& arena) {
+  const std::string kSlot = prop.IsArray() || prop.dim_sizes.size() >= 2
+                                ? obj->SlotName(prop.name, info)
+                                : std::string(prop.name);
   if (prop.is_dynamic) {
-    obj->properties[ClassArraySizeKey(prop.name)] =
-        MakeLogic4VecVal(arena, 32, 0);
+    obj->properties[ClassArraySizeKey(kSlot)] = MakeLogic4VecVal(arena, 32, 0);
     return;
   }
   if (prop.dim_sizes.size() >= 2) {
@@ -54,12 +56,12 @@ static void StoreClassPropertyDefault(const ClassTypeInfo* info,
     shape.dim_los = prop.dim_los;
     shape.dim_sizes = prop.dim_sizes;
     for (const std::string& leaf : MultiDimLeafSuffixes(shape))
-      obj->properties[std::string(prop.name) + leaf] = OwnRhsWords(val, arena);
+      obj->properties[kSlot + leaf] = OwnRhsWords(val, arena);
     return;
   }
   if (prop.array_size > 0) {
     for (uint32_t i = 0; i < prop.array_size; ++i) {
-      obj->properties[ClassArrayElementKey(prop.name, prop.array_lo + i)] =
+      obj->properties[ClassArrayElementKey(kSlot, prop.array_lo + i)] =
           OwnRhsWords(val, arena);
     }
     return;
@@ -198,7 +200,8 @@ static bool TryStructPropertyDefault(const ClassTypeInfo::PropertyInfo& prop,
   return true;
 }
 
-static bool TryInitClassArrayPattern(const ClassTypeInfo::PropertyInfo& prop,
+static bool TryInitClassArrayPattern(const ClassTypeInfo* info,
+                                     const ClassTypeInfo::PropertyInfo& prop,
                                      Construction& c) {
   if (prop.init_expr == nullptr || !IsClassArrayAggregateInit(prop.init_expr) ||
       (!prop.IsArray() && prop.dim_sizes.size() < 2)) {
@@ -207,14 +210,9 @@ static bool TryInitClassArrayPattern(const ClassTypeInfo::PropertyInfo& prop,
   uint32_t width = BoundPropertyWidth(prop, c);
   Logic4Vec fill = prop.is_4state ? MakeAllX(c.arena, width)
                                   : MakeLogic4VecVal(c.arena, width, 0);
-  StoreClassPropertyDefault(c.obj->type, prop, fill, c.obj, c.arena);
-  ClassArrayRef ref;
-  ref.obj = c.obj;
-  ref.prop = &prop;
-  const bool kMulti = prop.dim_sizes.size() >= 2;
-  ref.size = kMulti ? prop.dim_sizes[0] : prop.array_size;
-  ref.lo = kMulti ? prop.dim_los[0] : prop.array_lo;
-  return InitClassArrayAggregate(ref, prop.init_expr, c.ctx, c.arena);
+  StoreClassPropertyDefault(info, prop, fill, c.obj, c.arena);
+  return InitClassArrayAggregate(ClassElementQueueRoot(c.obj, info, prop),
+                                 prop.init_expr, c.ctx, c.arena);
 }
 
 static Logic4Vec UninitializedPropertyValue(
@@ -262,9 +260,11 @@ static void InitClassPropertyDefault(
   ClassObject* obj = c.obj;
   SimContext& ctx = c.ctx;
   Arena& arena = c.arena;
-  if (InitClassElementQueues(ClassElementQueueRoot(obj, nullptr, prop),
-                             prop.init_expr, ctx, arena))
+  if (prop.element_queue != nullptr &&
+      InitClassElementQueues(ClassElementQueueRoot(obj, info, prop),
+                             prop.init_expr, ctx, arena)) {
     return;
+  }
   if (prop.init_expr != nullptr &&
       InitClassQueueProperty(obj, info, prop.name, prop.init_expr, ctx)) {
     return;
@@ -277,7 +277,7 @@ static void InitClassPropertyDefault(
     StoreClassPropertyDefault(info, prop, val, obj, arena);
     return;
   }
-  if (TryInitClassArrayPattern(prop, c)) return;
+  if (TryInitClassArrayPattern(info, prop, c)) return;
   if (prop.init_expr) {
     val = WrittenPropertyValue(info, prop, c);
   } else if (!TryStructPropertyDefault(prop, ctx, arena, val)) {

@@ -163,8 +163,8 @@ static SyncProperty ResolveSyncPropertyThroughHandle(const Expr* recv,
                                                      Arena& arena) {
   std::string_view name = recv->rhs->text;
   if (ClassObject* obj = HandleSideObject(recv->lhs, ctx, arena)) {
-    SyncMember member = SyncPropertyMember(
-        ClassSearchedThrough(recv->lhs, *obj, ctx), name, ctx);
+    SyncMember member =
+        SyncPropertyMember(ClassSearchedThrough(recv, *obj, ctx), name, ctx);
     if (member.member == nullptr) return {};
     return MakeSyncProperty(member, obj, SpellHandlePath(recv), ctx);
   }
@@ -240,6 +240,12 @@ static std::unordered_map<std::string, MailboxObject*>* MailboxMapOf(
   return prop.obj == nullptr ? nullptr : &prop.obj->mailbox_properties;
 }
 
+static std::string SyncSlotName(const SyncProperty& prop) {
+  return prop.obj == nullptr || prop.member->is_static
+             ? std::string(prop.member->name)
+             : prop.obj->SlotName(prop.member->name, prop.declaring);
+}
+
 static bool HasStorage(const SyncProperty& prop) {
   return prop.member->is_static || prop.obj != nullptr;
 }
@@ -253,7 +259,7 @@ template <typename T>
 static T* HeldSyncObject(std::unordered_map<std::string, T*>* held,
                          const SyncProperty& prop) {
   if (held == nullptr) return nullptr;
-  auto it = held->find(std::string(prop.member->name));
+  auto it = held->find(SyncSlotName(prop));
   return it != held->end() ? it->second : nullptr;
 }
 
@@ -281,11 +287,11 @@ void BuildSyncProperty(const SyncProperty& prop, const Expr* new_expr,
     ReportNullSyncProperty(prop, "new", new_expr->range.start, ctx);
     return;
   }
-  std::string name(prop.member->name);
+  const std::string kSlotName = SyncSlotName(prop);
   const void* built = nullptr;
   if (prop.kind == SyncKind::kSemaphore) {
     int32_t keys = SemaphoreKeyArg(new_expr, ctx, arena, 0);
-    SemaphoreObject*& slot = (*SemaphoreMapOf(prop))[name];
+    SemaphoreObject*& slot = (*SemaphoreMapOf(prop))[kSlotName];
     if (slot == nullptr) {
       slot = ctx.GetArena().Create<SemaphoreObject>(keys);
     } else {
@@ -294,7 +300,7 @@ void BuildSyncProperty(const SyncProperty& prop, const Expr* new_expr,
     built = slot;
   } else {
     int32_t bound = MailboxBoundArg(new_expr, ctx, arena);
-    MailboxObject*& slot = (*MailboxMapOf(prop))[name];
+    MailboxObject*& slot = (*MailboxMapOf(prop))[kSlotName];
     if (slot == nullptr) {
       slot = ctx.GetArena().Create<MailboxObject>(bound);
     } else {
@@ -349,11 +355,11 @@ static void MarkShared(const SyncHandle& source) {
 
 static void StoreSyncHandle(const SyncProperty& target,
                             const SyncHandle& source, SimContext& ctx) {
-  std::string name(target.member->name);
+  const std::string kSlotName = SyncSlotName(target);
   if (target.kind == SyncKind::kSemaphore) {
-    (*SemaphoreMapOf(target))[name] = source.sem;
+    (*SemaphoreMapOf(target))[kSlotName] = source.sem;
   } else {
-    (*MailboxMapOf(target))[name] = source.mbx;
+    (*MailboxMapOf(target))[kSlotName] = source.mbx;
   }
   MirrorSyncCarrier(target, IdentityOfHandle(source), ctx);
   MarkShared(source);

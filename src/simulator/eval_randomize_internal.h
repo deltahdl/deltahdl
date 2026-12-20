@@ -76,6 +76,8 @@ struct RandInfo {
 bool AddRandStructMembers(const ClassMember* m, const ClassTypeInfo* level,
                           SimContext& ctx, std::vector<RandInfo>& out);
 
+std::string HeldRandName(const ClassObject& obj, const RandInfo& ri);
+
 Logic4Vec& RandStructStore(ClassObject* obj, const RandInfo& ri);
 
 void HoldStructMember(ClassObject* obj, RandInfo& ri, SimContext& ctx);

@@ -34,9 +34,13 @@ struct ClassArrayRef {
   uint32_t size = 0;
   int64_t lo = 0;
   const ClassTypeInfo* static_owner = nullptr;
+  const ClassTypeInfo* level = nullptr;
   std::string path = {};
+  size_t scope_size = 0;
   uint32_t dim = 0;
 };
+
+void NameHiddenArray(ClassArrayRef& ref);
 
 std::string ClassArrayRefElementKey(const ClassArrayRef& ref, int64_t index);
 
@@ -44,7 +48,7 @@ bool ClassArrayHoldsSubarrays(const ClassArrayRef& ref);
 
 bool ClassArrayDimensionDescends(const ClassArrayRef& ref);
 
-uint32_t ClassArraySize(const ClassObject* obj,
+uint32_t ClassArraySize(const ClassObject* obj, const ClassTypeInfo* level,
                         const ClassTypeInfo::PropertyInfo& prop);
 
 void ResizeClassArray(const ClassArrayRef& ref, uint32_t size,

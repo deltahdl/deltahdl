@@ -295,16 +295,21 @@ static void BindRandcHistory(ClassObject* obj, RandInfo& ri) {
   ri.var.shared_randc_domain = *domain;
 }
 
+std::string HeldRandName(const ClassObject& obj, const RandInfo& ri) {
+  return ri.array_base.empty() ? ri.name
+                               : obj.SlotName(ri.array_base, ri.level) +
+                                     ri.name.substr(ri.array_base.size());
+}
+
 static void HoldRandVariable(ClassObject* obj, RandInfo& ri, SimContext& ctx) {
   ri.var.enabled = false;
   if (!ri.struct_base.empty()) {
     HoldStructMember(obj, ri, ctx);
     return;
   }
-  const auto& held = ri.is_static && ri.level != nullptr
-                         ? ri.level->static_properties
-                         : obj->properties;
-  auto pit = held.find(ri.name);
+  const bool kShared = ri.is_static && ri.level != nullptr;
+  const auto& held = kShared ? ri.level->static_properties : obj->properties;
+  auto pit = held.find(kShared ? ri.name : HeldRandName(*obj, ri));
   if (pit != held.end())
     ri.var.value = ri.var.ValueFromBits(pit->second.ToUint64());
 }
@@ -328,7 +333,7 @@ static std::vector<std::string> HandleKeys(const ClassObject* obj,
   if (array == nullptr) return {name};
   std::vector<std::string> keys;
   int64_t lo = array->is_dynamic ? 0 : array->array_lo;
-  uint32_t size = ClassArraySize(obj, *array);
+  uint32_t size = ClassArraySize(obj, obj->type, *array);
   keys.reserve(size);
   for (uint32_t i = 0; i < size; ++i)
     keys.push_back(ClassArrayElementKey(name, lo + i));

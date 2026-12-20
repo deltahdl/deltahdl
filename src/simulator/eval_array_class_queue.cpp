@@ -149,7 +149,7 @@ QueueObject* ResolveOn(ClassObject* obj, const ClassTypeInfo* from,
     return slot;
   }
   if (obj == nullptr) return nullptr;
-  auto& slot = obj->queue_properties[std::string(name)];
+  auto& slot = obj->queue_properties[obj->SlotName(name, declaring)];
   if (slot == nullptr) slot = MakeQueueProperty(declaring, member, obj, ctx);
   if (owner != nullptr) *owner = obj;
   return slot;
@@ -255,7 +255,7 @@ bool InitClassQueueProperty(ClassObject* obj, const ClassTypeInfo* info,
   const ClassMember* member = FindQueuePropertyDecl(info, name, ctx, declaring);
   if (member == nullptr) return false;
   QueueObject* slot = MakeQueueProperty(info, member, obj, ctx);
-  obj->queue_properties[std::string(name)] = slot;
+  obj->queue_properties[obj->SlotName(name, info)] = slot;
   FillQueueProperty(slot, init, ctx);
   return true;
 }
@@ -345,7 +345,7 @@ QueueObject* FindQueueOfBase(const Expr* base, SimContext& ctx, Arena& arena,
   }
   ClassObject* obj = HandleSideObject(base->lhs, ctx, arena);
   if (obj != nullptr)
-    return ResolveOn(obj, ClassSearchedThrough(base->lhs, *obj, ctx),
+    return ResolveOn(obj, ClassSearchedThrough(base, *obj, ctx),
                      base->rhs->text, ctx, owner);
   if (QueueObject* q = ctx.FindQueue(InstanceMemberKey(base, ctx, arena)))
     return q;

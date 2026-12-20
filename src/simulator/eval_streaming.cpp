@@ -185,42 +185,51 @@ static void ExpandClassProperties(ClassObject* obj, SimContext& ctx,
                                   std::vector<Logic4Vec>& parts,
                                   uint32_t& total_width);
 
-static void ExpandClassArrayMember(const ClassObject* obj,
-                                   const ClassTypeInfo::PropertyInfo& prop,
+struct ObjectMember {
+  const ClassObject& obj;
+  const ClassTypeInfo& level;
+  const ClassTypeInfo::PropertyInfo& prop;
+};
+
+static void ExpandClassArrayMember(const ObjectMember& member,
                                    std::vector<Logic4Vec>& parts,
                                    uint32_t& total_width, Arena& arena) {
-  const uint32_t kSize =
-      prop.is_dynamic ? ClassArraySize(obj, prop) : prop.array_size;
+  const ClassTypeInfo::PropertyInfo& prop = member.prop;
+  const std::string kSlot = member.obj.SlotName(prop.name, &member.level);
+  const uint32_t kSize = ClassArraySize(&member.obj, &member.level, prop);
   const int64_t kLo = prop.is_dynamic ? 0 : prop.array_lo;
   for (uint32_t i = 0; i < kSize; ++i) {
-    auto it = obj->properties.find(ClassArrayElementKey(prop.name, kLo + i));
-    parts.push_back(it != obj->properties.end()
+    auto it = member.obj.properties.find(ClassArrayElementKey(kSlot, kLo + i));
+    parts.push_back(it != member.obj.properties.end()
                         ? it->second
                         : MakeLogic4Vec(arena, prop.width));
     total_width += prop.width;
   }
 }
 
-static bool TryExpandClassCollectionMember(
-    const ClassObject* obj, const ClassTypeInfo::PropertyInfo& prop,
-    std::vector<Logic4Vec>& parts, uint32_t& total_width, Arena& arena) {
-  if (auto q = obj->queue_properties.find(std::string(prop.name));
-      q != obj->queue_properties.end()) {
+static bool TryExpandClassCollectionMember(const ObjectMember& member,
+                                           std::vector<Logic4Vec>& parts,
+                                           uint32_t& total_width,
+                                           Arena& arena) {
+  const ClassObject& obj = member.obj;
+  if (auto q = obj.queue_properties.find(
+          obj.SlotName(member.prop.name, &member.level));
+      q != obj.queue_properties.end()) {
     ExpandQueueElements(q->second, parts, total_width, arena);
     return true;
   }
-  if (!prop.IsArray()) return false;
-  ExpandClassArrayMember(obj, prop, parts, total_width, arena);
+  if (!member.prop.IsArray()) return false;
+  ExpandClassArrayMember(member, parts, total_width, arena);
   return true;
 }
 
-static void ExpandClassMember(ClassObject* obj,
-                              const ClassTypeInfo::PropertyInfo& prop,
-                              SimContext& ctx, std::vector<Logic4Vec>& parts,
+static void ExpandClassMember(const ObjectMember& member, SimContext& ctx,
+                              std::vector<Logic4Vec>& parts,
                               uint32_t& total_width) {
   Arena& arena = ctx.GetArena();
-  if (TryExpandClassCollectionMember(obj, prop, parts, total_width, arena))
-    return;
+  if (TryExpandClassCollectionMember(member, parts, total_width, arena)) return;
+  const ClassTypeInfo::PropertyInfo& prop = member.prop;
+  const ClassObject* obj = &member.obj;
   auto it = obj->properties.find(std::string(prop.name));
   if (it == obj->properties.end()) {
     parts.push_back(MakeLogic4Vec(arena, prop.width));
@@ -245,7 +254,8 @@ static void ExpandClassProperties(ClassObject* obj, SimContext& ctx,
   for (auto* t : chain) {
     for (const auto& prop : t->properties) {
       if (!prop.is_static)
-        ExpandClassMember(obj, prop, ctx, parts, total_width);
+        ExpandClassMember({.obj = *obj, .level = *t, .prop = prop}, ctx, parts,
+                          total_width);
     }
   }
 }

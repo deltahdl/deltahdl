@@ -27,7 +27,7 @@ namespace {
 
 std::string_view ElementClassKey(const ClassArrayRef& ref, SimContext& ctx) {
   if (ref.static_owner != nullptr) return {};
-  return PropertyClassName(ref.obj, ref.obj->type, ref.prop->name, ctx);
+  return PropertyClassName(ref.obj, ref.level, ref.prop->name, ctx);
 }
 
 const Expr* SingleIndexSelect(const Expr* expr) {

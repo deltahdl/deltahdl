@@ -163,10 +163,13 @@ bool NamesTheRunningObject(const Expr* side) {
          (side->kind == ExprKind::kIdentifier && side->text == "this");
 }
 
-const ClassTypeInfo* ClassSearchedThrough(const Expr* side,
+const ClassTypeInfo* ClassSearchedThrough(const Expr* access,
                                           const ClassObject& obj,
-                                          const SimContext& ctx) {
-  return NamesSuper(side) ? ClassReachedBySuper(ctx) : obj.type;
+                                          SimContext& ctx) {
+  return NamesSuper(access->lhs)
+             ? ClassReachedBySuper(ctx)
+             : obj.LevelSearchedFrom(DeclaredClassOfHandle(access->lhs, ctx),
+                                     access->rhs->text);
 }
 
 ClassObject* HandleSideObject(const Expr* side, SimContext& ctx, Arena& arena) {
@@ -528,13 +531,7 @@ AssocArrayObject* ResolveOn(ClassObject* obj, const ClassTypeInfo* from,
     return slot;
   }
   if (obj == nullptr) return nullptr;
-  const ClassTypeInfo* nearest = nullptr;
-  FindAssocPropertyDecl(obj->type, name, ctx, nearest);
-  std::string key =
-      nearest == declaring || declaring == nullptr
-          ? std::string(name)
-          : std::string(declaring->name) + "::" + std::string(name);
-  auto& slot = obj->assoc_properties[key];
+  auto& slot = obj->assoc_properties[obj->SlotName(name, declaring)];
   if (slot == nullptr) slot = MakeAssocProperty(declaring, member, obj, ctx);
   if (owner != nullptr) *owner = obj;
   return slot;
@@ -623,7 +620,7 @@ AssocArrayObject* FindAssocArrayOfBase(const Expr* base, SimContext& ctx,
     return member;
   ClassObject* obj = HandleSideObject(base->lhs, ctx, arena);
   if (obj != nullptr)
-    return ResolveOn(obj, ClassSearchedThrough(base->lhs, *obj, ctx),
+    return ResolveOn(obj, ClassSearchedThrough(base, *obj, ctx),
                      base->rhs->text, ctx, owner);
   if (AssocArrayObject* aa =
           ctx.FindAssocArray(InstanceMemberKey(base, ctx, arena)))

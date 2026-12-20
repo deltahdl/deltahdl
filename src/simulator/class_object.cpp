@@ -67,9 +67,13 @@ const ClassTypeInfo* ClassTypeInfo::StaticPropertyOwner(
 
 bool ClassTypeInfo::DeclaresMember(const std::string& name) const {
   return static_properties.contains(name) || methods.contains(name) ||
-         std::ranges::any_of(properties, [&name](const PropertyInfo& prop) {
-           return prop.name == name;
-         });
+         DeclaresProperty(name);
+}
+
+bool ClassTypeInfo::DeclaresProperty(std::string_view name) const {
+  return std::ranges::any_of(properties, [name](const PropertyInfo& prop) {
+    return prop.name == name;
+  });
 }
 
 const ClassTypeInfo* ClassTypeInfo::EnumConstantDeclarer(
@@ -124,13 +128,38 @@ Logic4Vec ClassObject::GetProperty(std::string_view name, Arena& arena) const {
   return constant;
 }
 
-static const ClassTypeInfo* LevelDeclaredBy(const ClassTypeInfo* type,
-                                            const ClassTypeInfo* declared) {
-  if (declared == nullptr) return nullptr;
+const ClassTypeInfo* ClassObject::LevelOf(const ClassTypeInfo* cls) const {
+  if (cls == nullptr) return nullptr;
   for (const auto* t = type; t != nullptr; t = t->parent) {
-    if (t->decl != nullptr && t->decl == declared->decl) return t;
+    if (t == cls || (t->decl != nullptr && t->decl == cls->decl)) return t;
   }
-  return declared;
+  return nullptr;
+}
+
+const ClassTypeInfo* ClassObject::LevelSearchedFrom(
+    const ClassTypeInfo* cls, std::string_view name) const {
+  const ClassTypeInfo* level = LevelOf(cls);
+  return level != nullptr && level->FindProperty(name) != nullptr ? level
+                                                                  : type;
+}
+
+std::string ClassObject::SlotName(std::string_view name,
+                                  const ClassTypeInfo* from) const {
+  const ClassTypeInfo* declarer = LevelOf(from);
+  while (declarer != nullptr && !declarer->DeclaresProperty(name))
+    declarer = declarer->parent;
+  if (declarer == nullptr) return std::string(name);
+  for (const auto* t = type; t != nullptr && t != declarer; t = t->parent) {
+    if (t->DeclaresProperty(name))
+      return "hidden " + std::string(declarer->name) + "::" + std::string(name);
+  }
+  return std::string(name);
+}
+
+static const ClassTypeInfo* LevelDeclaredBy(const ClassObject& obj,
+                                            const ClassTypeInfo* declared) {
+  const ClassTypeInfo* level = obj.LevelOf(declared);
+  return level != nullptr ? level : declared;
 }
 
 static Logic4Vec StoredPropertyValue(const Logic4Vec& val) {
@@ -182,7 +211,7 @@ ModuleItem* ClassObject::ResolveMethodForType(
 Logic4Vec ClassObject::GetPropertyForType(std::string_view name,
                                           const ClassTypeInfo* declared_type,
                                           Arena& arena) const {
-  const ClassTypeInfo* level = LevelDeclaredBy(type, declared_type);
+  const ClassTypeInfo* level = LevelDeclaredBy(*this, declared_type);
   const ClassTypeInfo* constant =
       level != nullptr ? level->EnumConstantDeclarer(name) : nullptr;
   if (constant != nullptr) {
@@ -219,7 +248,7 @@ void ClassObject::SetPropertyForType(std::string_view name,
                                      const Logic4Vec& raw) {
   Logic4Vec val = StoredPropertyValue(raw);
   const std::string kKey(name);
-  for (const auto* t = LevelDeclaredBy(type, declared_type); t != nullptr;
+  for (const auto* t = LevelDeclaredBy(*this, declared_type); t != nullptr;
        t = t->parent) {
     auto it = properties.find(std::string(t->name) + "::" + kKey);
     if (it != properties.end()) {

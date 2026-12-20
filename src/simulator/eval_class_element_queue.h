@@ -19,7 +19,7 @@ QueueObject* ClassElementQueueNamed(const ClassArrayRef& ref,
                                     const std::string& key, Arena& arena);
 
 ClassArrayRef ClassElementQueueRoot(ClassObject* obj,
-                                    const ClassTypeInfo* static_owner,
+                                    const ClassTypeInfo* level,
                                     const ClassTypeInfo::PropertyInfo& prop);
 
 QueueObject* ClassElementQueue(const ClassArrayRef& ref, int64_t index,

@@ -28,17 +28,21 @@ QueueObject* ClassElementQueueNamed(const ClassArrayRef& ref,
 }
 
 ClassArrayRef ClassElementQueueRoot(ClassObject* obj,
-                                    const ClassTypeInfo* static_owner,
+                                    const ClassTypeInfo* level,
                                     const ClassTypeInfo::PropertyInfo& prop) {
   const bool kMulti = prop.dim_sizes.size() >= 2;
-  return {.obj = obj,
-          .prop = &prop,
-          .bare = false,
-          .size = kMulti ? prop.dim_sizes[0] : prop.array_size,
-          .lo = kMulti ? prop.dim_los[0] : prop.array_lo,
-          .static_owner = static_owner,
-          .path = {},
-          .dim = 0};
+  ClassArrayRef root{.obj = obj,
+                     .prop = &prop,
+                     .bare = false,
+                     .size = kMulti ? prop.dim_sizes[0] : prop.array_size,
+                     .lo = kMulti ? prop.dim_los[0] : prop.array_lo,
+                     .static_owner = obj == nullptr ? level : nullptr,
+                     .level = level,
+                     .path = {},
+                     .scope_size = 0,
+                     .dim = 0};
+  NameHiddenArray(root);
+  return root;
 }
 
 QueueObject* ClassElementQueue(const ClassArrayRef& ref, int64_t index,

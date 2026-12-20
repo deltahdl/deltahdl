@@ -250,7 +250,8 @@ void AddObjectSizedMember(const ClassMember* m, const ClassTypeInfo* lvl,
     return;
   }
   AddDynamicArray(
-      {m, lvl, static_cast<int64_t>(ClassArraySize(rc.obj, *array)), false},
+      {m, lvl, static_cast<int64_t>(ClassArraySize(rc.obj, lvl, *array)),
+       false},
       rands, rc);
 }
 
@@ -300,7 +301,8 @@ namespace {
 
 void WriteAssocElement(ClassObject* obj, const RandInfo& ri,
                        const Logic4Vec& lv) {
-  AssocArrayObject* aa = obj->assoc_properties.at(ri.array_base);
+  AssocArrayObject* aa =
+      obj->assoc_properties.at(obj->SlotName(ri.array_base, ri.level));
   if (aa->is_string_key) {
     aa->str_data[ri.str_key] = lv;
   } else {
@@ -325,6 +327,8 @@ void WriteSolvedValue(ClassObject* obj, const RandInfo& ri,
     WriteStructMember(obj, ri, lv);
   } else if (ri.is_static && ri.level != nullptr) {
     ri.level->static_properties[ri.name] = lv;
+  } else if (!ri.array_base.empty()) {
+    obj->properties[HeldRandName(*obj, ri)] = lv;
   } else {
     obj->properties[ri.name] = lv;
     obj->properties[std::string(ri.level->name) + "::" + ri.name] = lv;
@@ -379,7 +383,7 @@ void WriteBackSolved(ClassObject* obj, std::vector<RandInfo>& rands,
     } else if (!ri.in_queue) {
       WriteSolvedValue(obj, ri, lv);
     } else if (!ri.var.is_array_size) {
-      queues[ri.array_base].push_back(lv);
+      queues[obj->SlotName(ri.array_base, ri.level)].push_back(lv);
     }
   }
   WriteQueues(obj, queues);

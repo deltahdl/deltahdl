@@ -49,9 +49,21 @@ std::string ClassArraySizeKey(std::string_view name) {
   return std::string(name) + ".size";
 }
 
+static std::string_view HeldPath(const ClassArrayRef& ref) {
+  return ref.path.empty() ? ref.prop->name : std::string_view(ref.path);
+}
+
+void NameHiddenArray(ClassArrayRef& ref) {
+  if (ref.obj == nullptr || ref.static_owner != nullptr) return;
+  const std::string_view kName = ref.prop->name;
+  std::string held = ref.obj->SlotName(kName, ref.level);
+  if (held == kName) return;
+  ref.scope_size = held.size() - kName.size();
+  ref.path = std::move(held);
+}
+
 std::string ClassArrayRefElementKey(const ClassArrayRef& ref, int64_t index) {
-  return ClassArrayElementKey(ref.path.empty() ? ref.prop->name : ref.path,
-                              index);
+  return ClassArrayElementKey(HeldPath(ref), index);
 }
 
 bool ClassArrayHoldsSubarrays(const ClassArrayRef& ref) {
@@ -69,10 +81,11 @@ const ClassTypeInfo::PropertyInfo* FindClassArrayProperty(
   return nullptr;
 }
 
-uint32_t ClassArraySize(const ClassObject* obj,
+uint32_t ClassArraySize(const ClassObject* obj, const ClassTypeInfo* level,
                         const ClassTypeInfo::PropertyInfo& prop) {
   if (!prop.is_dynamic) return prop.array_size;
-  auto it = obj->properties.find(ClassArraySizeKey(prop.name));
+  auto it =
+      obj->properties.find(ClassArraySizeKey(obj->SlotName(prop.name, level)));
   if (it == obj->properties.end()) return 0;
   return static_cast<uint32_t>(it->second.ToUint64());
 }
@@ -127,13 +140,15 @@ ClassArrayRef MakeRef(ClassObject* obj, const ClassTypeInfo* type,
   if (obj != nullptr) prop = obj->BoundProperty(prop);
   ClassArrayRef ref{obj, prop, bare, prop->array_size,
                     prop->is_dynamic ? 0 : prop->array_lo};
+  ref.level = type;
   if (prop->is_static)
     ref.static_owner = type->StaticPropertyDeclarer(prop->name);
   if (ref.static_owner == nullptr && obj == nullptr) {
     ref.static_owner = type;
   }
+  NameHiddenArray(ref);
   if (prop->is_dynamic) {
-    const Logic4Vec* count = FindSlot(ref, ClassArraySizeKey(prop->name));
+    const Logic4Vec* count = FindSlot(ref, ClassArraySizeKey(HeldPath(ref)));
     ref.size = count != nullptr ? static_cast<uint32_t>(count->ToUint64()) : 0;
   }
   if (prop->dim_sizes.size() >= 2) {
@@ -307,24 +322,22 @@ static bool LocalHoldsName(std::string_view name, SimContext& ctx) {
 const ClassTypeInfo* BareNamePropertyClass(const Expr* name, SimContext& ctx) {
   if (LocalHoldsName(name->text, ctx)) return nullptr;
   const ClassObject* self = ctx.CurrentThis();
-  return self != nullptr ? self->type : ctx.CurrentMethodClass();
+  const ClassTypeInfo* running = ctx.CurrentMethodClass();
+  return self != nullptr ? self->LevelSearchedFrom(running, name->text)
+                         : running;
 }
 
 bool NamesOwnArrayProperty(const Expr* base, SimContext& ctx) {
-  if (base == nullptr || base->kind != ExprKind::kIdentifier ||
-      LocalHoldsName(base->text, ctx))
-    return false;
-  const ClassObject* self = ctx.CurrentThis();
-  return self != nullptr &&
-         FindClassArrayProperty(self->type, base->text) != nullptr;
+  return base != nullptr && base->kind == ExprKind::kIdentifier &&
+         ctx.CurrentThis() != nullptr &&
+         FindClassArrayProperty(BareNamePropertyClass(base, ctx), base->text) !=
+             nullptr;
 }
 
 static bool ResolveBareClassArray(const Expr* base, SimContext& ctx,
                                   ClassArrayRef& out) {
-  if (LocalHoldsName(base->text, ctx)) return false;
   ClassObject* self = ctx.CurrentThis();
-  const ClassTypeInfo* type =
-      self != nullptr ? self->type : ctx.CurrentMethodClass();
+  const ClassTypeInfo* type = BareNamePropertyClass(base, ctx);
   if (type == nullptr) return false;
   const auto* prop = FindClassArrayProperty(type, base->text);
   if (prop == nullptr || (self == nullptr && !prop->is_static)) return false;
@@ -390,7 +403,7 @@ bool ResolveClassArray(const Expr* base, SimContext& ctx, Arena& arena,
     return ResolveScopedClassArray(base, ctx, arena, out);
   ClassObject* obj = ArraySideObject(base->lhs, ctx, arena);
   if (obj == nullptr) return ResolveNullHandleClassArray(base, ctx, out);
-  const ClassTypeInfo* type = ClassSearchedThrough(base->lhs, *obj, ctx);
+  const ClassTypeInfo* type = ClassSearchedThrough(base, *obj, ctx);
   const auto* prop = FindClassArrayProperty(type, base->rhs->text);
   if (prop == nullptr) return false;
   out = MakeRef(obj, type, prop, false);
@@ -407,7 +420,7 @@ void ResizeClassArray(const ClassArrayRef& ref, uint32_t size,
             : ElementDefault(*ref.prop, arena);
     SetSlot(ref, ClassArrayRefElementKey(ref, i), val, ctx);
   }
-  SetSlot(ref, ClassArraySizeKey(ref.prop->name),
+  SetSlot(ref, ClassArraySizeKey(HeldPath(ref)),
           MakeLogic4VecVal(arena, 32, size), ctx);
 }
 
@@ -416,7 +429,9 @@ Logic4Vec ReadClassArrayElement(const ClassArrayRef& ref, int64_t index,
   if (!IndexInRange(ref, index)) return ElementDefault(*ref.prop, arena);
   std::string key = ClassArrayRefElementKey(ref, index);
   if (ref.bare) {
-    if (auto* local = ctx.FindLocalVariable(key)) return local->value;
+    const std::string_view kWritten =
+        std::string_view(key).substr(ref.scope_size);
+    if (auto* local = ctx.FindLocalVariable(kWritten)) return local->value;
   }
   if (ref.static_owner != nullptr) {
     const Logic4Vec* held = FindSlot(ref, key);
@@ -496,6 +511,10 @@ bool TryWriteClassArrayElementChar(const Expr* lhs, const Logic4Vec& rhs_val,
   return true;
 }
 
+static const ClassTypeInfo* ClassHolding(const ClassArrayRef& ref) {
+  return ref.static_owner != nullptr ? ref.static_owner : ref.level;
+}
+
 bool TryWriteClassArrayElementBits(const Expr* lhs, const Logic4Vec& rhs_val,
                                    SimContext& ctx, Arena& arena) {
   if (lhs == nullptr || lhs->kind != ExprKind::kSelect ||
@@ -514,9 +533,7 @@ bool TryWriteClassArrayElementBits(const Expr* lhs, const Logic4Vec& rhs_val,
       OwnRhsWords(ReadClassArrayElement(ref, index, ctx, arena), arena);
   element.is_4state = ref.prop->is_4state;
   element.is_signed = ref.prop->is_signed;
-  const ClassTypeInfo* type =
-      ref.static_owner != nullptr ? ref.static_owner : ref.obj->type;
-  RecordClassNameRange(type, ref.prop->name, &element, ctx, arena);
+  RecordClassNameRange(ClassHolding(ref), ref.prop->name, &element, ctx, arena);
   WriteBitSelect(&element, lhs, rhs_val, ctx, arena);
   StoreClassArrayElement(ref, index, element.value, ctx, arena);
   return true;
@@ -526,9 +543,8 @@ void StoreClassArrayElement(const ClassArrayRef& ref, int64_t index,
                             const Logic4Vec& value, SimContext& ctx,
                             Arena& arena) {
   if (!IndexInRange(ref, index)) return;
-  Logic4Vec stored = CoerceToObjectProperty(
-      ref.obj, ref.static_owner != nullptr ? ref.static_owner : ref.obj->type,
-      ref.prop->name, value, arena);
+  Logic4Vec stored = CoerceToObjectProperty(ref.obj, ClassHolding(ref),
+                                            ref.prop->name, value, arena);
   SetSlot(ref, ClassArrayRefElementKey(ref, index), stored, ctx);
 }
 

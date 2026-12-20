@@ -59,7 +59,7 @@ Variable* OnObject(ClassObject* obj, const ClassTypeInfo* type,
     return EventIn(declaring->static_event_properties[std::string(name)],
                    arena);
   }
-  return EventIn(obj->event_properties[std::string(name)], arena);
+  return EventIn(obj->event_properties[obj->SlotName(name, declaring)], arena);
 }
 
 Variable* OnClass(const ClassTypeInfo* cls, std::string_view name,
@@ -71,10 +71,12 @@ Variable* OnClass(const ClassTypeInfo* cls, std::string_view name,
 }
 
 Variable* OfBareName(std::string_view name, SimContext& ctx, Arena& arena) {
-  if (ClassObject* self = ctx.CurrentThis()) {
-    if (Variable* ev = OnObject(self, self->type, name, arena)) return ev;
-  }
   const ClassTypeInfo* cls = ctx.CurrentMethodClass();
+  if (ClassObject* self = ctx.CurrentThis()) {
+    if (Variable* ev =
+            OnObject(self, self->LevelSearchedFrom(cls, name), name, arena))
+      return ev;
+  }
   return cls != nullptr ? OnClass(cls, name, arena) : nullptr;
 }
 
@@ -103,8 +105,8 @@ Variable* ClassEventVariable(const Expr* expr, SimContext& ctx, Arena& arena) {
   if (expr->is_scope_resolution) return OfScopeForm(expr, ctx, arena);
   ClassObject* obj = ObjectOfSide(expr->lhs, ctx, arena);
   if (obj == nullptr) return nullptr;
-  return OnObject(obj, ClassSearchedThrough(expr->lhs, *obj, ctx),
-                  expr->rhs->text, arena);
+  return OnObject(obj, ClassSearchedThrough(expr, *obj, ctx), expr->rhs->text,
+                  arena);
 }
 
 static std::string EventIndexText(const Logic4Vec& index) {
