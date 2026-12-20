@@ -471,6 +471,55 @@ TEST(NetAliasingElaboration, AliasInGenerateLoopElaborates) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(NetAliasingElaboration, AGenerateBlockRepeatsAnAlias) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  wire a, b, c, d;\n"
+      "  alias a = b;\n"
+      "  if (1) begin : g\n"
+      "    alias b = a;\n"
+      "    alias c = d;\n"
+      "  end\n"
+      "  for (genvar i = 0; i < 1; i++) begin : h\n"
+      "    alias c = d;\n"
+      "  end\n"
+      "  if (1) begin : k\n"
+      "    wire a, b;\n"
+      "    alias a = b;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "alias between 'b' and 'a' specified more than once", 5, "10.11"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "alias between 'c' and 'd' specified more than once", 9, "10.11"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(NetAliasingElaboration, EachInstanceAliasesItsOwnNets) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module c;\n"
+      "  wire a, b;\n"
+      "  alias a = b;\n"
+      "  if (1) begin : g\n"
+      "    wire d;\n"
+      "    alias d = a;\n"
+      "  end\n"
+      "endmodule\n"
+      "module m;\n"
+      "  wire a, b;\n"
+      "  alias a = b;\n"
+      "  c x();\n"
+      "  c y();\n"
+      "endmodule\n",
+      f, "m");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(NetAliasingElaboration, PatternOperandBitAliasedToItselfIsError) {
   ElabFixture f;
   ElaborateSrc(

@@ -597,7 +597,8 @@ RtlirModule* Elaborator::ElaborateModule(const ModuleDecl* decl,
                               std::move(real_param_names_),
                               std::move(var_select_shapes_),
                               std::move(class_var_names_),
-                              declared_interconnects_};
+                              declared_interconnects_,
+                              std::move(alias_bit_pairs_)};
   saved_item_state.Restore(*this);
   return mod;
 }

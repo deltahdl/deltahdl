@@ -15,6 +15,7 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/elaborator_validate_operations.h"
+#include "elaborator/module_scope_names.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/queue_dim.h"
 #include "elaborator/rtlir.h"
@@ -325,8 +326,6 @@ void CheckAliasNetWidthCompat(const ModuleItem* item, DiagEngine& diag,
     }
   }
 }
-
-using AliasBitRef = std::pair<std::string_view, uint32_t>;
 
 template <typename ScopeFn>
 struct AliasExpansionCtx {

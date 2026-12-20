@@ -1,8 +1,11 @@
 #pragma once
 
+#include <cstdint>
+#include <set>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 
 #include "common/source_loc.h"
 #include "elaborator/elaborator_helpers.h"
@@ -10,6 +13,8 @@
 #include "parser/ast_type.h"
 
 namespace delta {
+
+using AliasBitRef = std::pair<std::string_view, uint32_t>;
 
 struct ModuleScopeNames {
   std::unordered_set<std::string_view> declared;
@@ -27,6 +32,7 @@ struct ModuleScopeNames {
   std::unordered_map<std::string_view, VarSelectShape> select_shapes;
   std::unordered_set<std::string_view> class_vars;
   std::unordered_set<std::string_view> declared_interconnects;
+  std::set<std::pair<AliasBitRef, AliasBitRef>> alias_bit_pairs;
 };
 
 }  // namespace delta

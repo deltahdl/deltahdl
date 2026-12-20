@@ -44,6 +44,7 @@ void ElaboratorData::SwapModuleScopeNames(ModuleScopeNames& names) {
   std::swap(real_param_names_, names.real_params);
   std::swap(var_select_shapes_, names.select_shapes);
   std::swap(class_var_names_, names.class_vars);
+  std::swap(alias_bit_pairs_, names.alias_bit_pairs);
 }
 
 void Elaborator::ProcessPendingGenerate(const PendingGenerate& pg) {

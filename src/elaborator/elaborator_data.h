@@ -261,7 +261,6 @@ class ElaboratorData {
       place_type_facts_;
   std::unordered_set<std::string_view> chandle_result_funcs_;
   std::unordered_map<std::string_view, std::string_view> var_named_types_;
-  using AliasBitRef = std::pair<std::string_view, uint32_t>;
   std::set<std::pair<AliasBitRef, AliasBitRef>> alias_bit_pairs_;
 
   std::unordered_set<std::string_view> non_ansi_complete_ports_;

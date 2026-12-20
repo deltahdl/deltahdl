@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
 #include "helpers_param_value.h"
 #include "helpers_reported_error.h"
