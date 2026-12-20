@@ -24,8 +24,7 @@ TEST(GenerateSchemeConstantSim, AnInterfaceParameterDrivesEverySchemeKind) {
             "ia\nib\nic0\nic1\n");
 }
 
-TEST(GenerateSchemeConstantSim,
-     DISABLED_ABlockLocalparamSelectsANestedIfAndElseIf) {
+TEST(GenerateSchemeConstantSim, ABlockLocalparamSelectsANestedIfAndElseIf) {
   SimFixture f;
   EXPECT_EQ(
       RunCapture("module m;\n"
@@ -44,7 +43,7 @@ TEST(GenerateSchemeConstantSim,
 }
 
 TEST(GenerateSchemeConstantSim,
-     DISABLED_ACaseBlockLocalparamSelectsANestedSelectorAndItem) {
+     ACaseBlockLocalparamSelectsANestedSelectorAndItem) {
   SimFixture f;
   EXPECT_EQ(
       RunCapture("module m;\n"
@@ -68,8 +67,7 @@ TEST(GenerateSchemeConstantSim,
       "sel\nitem\n");
 }
 
-TEST(GenerateSchemeConstantSim,
-     DISABLED_ALoopBlockLocalparamBoundsANestedLoop) {
+TEST(GenerateSchemeConstantSim, ALoopBlockLocalparamBoundsANestedLoop) {
   SimFixture f;
   EXPECT_EQ(
       RunCapture("module m;\n"
@@ -84,8 +82,7 @@ TEST(GenerateSchemeConstantSim,
       "j1\nj4\n");
 }
 
-TEST(GenerateSchemeConstantSim,
-     DISABLED_ALocalparamFromTheGenvarSelectsPerIteration) {
+TEST(GenerateSchemeConstantSim, ALocalparamFromTheGenvarSelectsPerIteration) {
   SimFixture f;
   EXPECT_EQ(RunCapture(
                 "module m;\n"
@@ -98,8 +95,7 @@ TEST(GenerateSchemeConstantSim,
             "q1\n");
 }
 
-TEST(GenerateSchemeConstantSim,
-     DISABLED_ABlockParameterAndAnUntypedLocalparamSelect) {
+TEST(GenerateSchemeConstantSim, ABlockParameterAndAnUntypedLocalparamSelect) {
   SimFixture f;
   EXPECT_EQ(
       RunCapture("module m;\n"
@@ -117,7 +113,7 @@ TEST(GenerateSchemeConstantSim,
 }
 
 TEST(GenerateSchemeConstantSim,
-     DISABLED_ABlockLocalparamHidesAModuleParameterOfItsName) {
+     ABlockLocalparamHidesAModuleParameterOfItsName) {
   SimFixture f;
   EXPECT_EQ(
       RunCapture("module m;\n"
@@ -132,8 +128,7 @@ TEST(GenerateSchemeConstantSim,
       "block\n");
 }
 
-TEST(GenerateSchemeConstantSim,
-     DISABLED_AnOuterBlockLocalparamReachesTwoBlocksBelow) {
+TEST(GenerateSchemeConstantSim, AnOuterBlockLocalparamReachesTwoBlocksBelow) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module m;\n"
                        "  if (1) begin : g\n"
@@ -153,8 +148,7 @@ TEST(GenerateSchemeConstantSim,
             "deep\n");
 }
 
-TEST(GenerateSchemeConstantSim,
-     DISABLED_InterfaceAndProgramBlockLocalparamsSelect) {
+TEST(GenerateSchemeConstantSim, InterfaceAndProgramBlockLocalparamsSelect) {
   SimFixture f;
   EXPECT_EQ(
       RunCapture(

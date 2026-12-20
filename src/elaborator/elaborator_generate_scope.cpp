@@ -30,23 +30,21 @@ bool IsDirectlyNestedBlock(const std::vector<ModuleItem*>& body,
 }
 
 void Elaborator::ElaborateGenerateBlockBody(
-    const std::vector<ModuleItem*>& items, RtlirModule* mod,
-    const ScopeMap& scope) {
+    const std::vector<ModuleItem*>& items, RtlirModule* mod) {
   auto enclosing_enum_member_names = enum_member_names_;
   mod->instantiated_gen_bodies.insert(&items);
   gen_body_owners_.push_back(&items);
   EnterFoldedTypeRefOwner(&items);
-  ElaborateGenerateItems(items, mod, scope);
+  ElaborateGenerateItems(items, mod);
   gen_body_owners_.pop_back();
   enum_member_names_ = std::move(enclosing_enum_member_names);
 }
 
 void Elaborator::ElaborateConditionalGenerateBlock(
-    const ConditionalGenerateBlock& block, RtlirModule* mod,
-    const ScopeMap& scope) {
+    const ConditionalGenerateBlock& block, RtlirModule* mod) {
   if (IsDirectlyNestedBlock(block.body, block.has_begin_end)) {
     mod->instantiated_gen_bodies.insert(&block.body);
-    ElaborateGenerateItems(block.body, mod, scope);
+    ElaborateGenerateItems(block.body, mod);
     return;
   }
   std::string saved_prefix = gen_prefix_;
@@ -59,7 +57,7 @@ void Elaborator::ElaborateConditionalGenerateBlock(
        block.name,
        {}});
   mod->gen_block_instances.push_back(gen_block_path_);
-  ElaborateGenerateBlockBody(block.body, mod, scope);
+  ElaborateGenerateBlockBody(block.body, mod);
   gen_block_path_.pop_back();
   gen_prefix_scopes_.pop_back();
   gen_prefix_ = saved_prefix;
@@ -78,7 +76,7 @@ void Elaborator::ElaborateGenerateIf(ModuleItem* item, RtlirModule* mod,
     ElaborateConditionalGenerateBlock(
         {item->name, item->name_is_generated, item->gen_body,
          item->gen_body_has_begin_end},
-        mod, scope);
+        mod);
     return;
   }
   if (item->gen_else == nullptr) return;
@@ -90,7 +88,7 @@ void Elaborator::ElaborateGenerateIf(ModuleItem* item, RtlirModule* mod,
   ElaborateConditionalGenerateBlock(
       {item->gen_else->name, item->gen_else->name_is_generated,
        item->gen_else->gen_body, item->gen_else->gen_body_has_begin_end},
-      mod, scope);
+      mod);
 }
 
 static bool CaseItemsAreConstant(DiagEngine& diag, const ModuleItem& item,
@@ -141,8 +139,7 @@ void Elaborator::ElaborateGenerateCase(ModuleItem* item, RtlirModule* mod,
     }
     if (matches(ci.patterns)) {
       ElaborateConditionalGenerateBlock(
-          {ci.label, ci.name_is_generated, ci.body, ci.has_begin_end}, mod,
-          scope);
+          {ci.label, ci.name_is_generated, ci.body, ci.has_begin_end}, mod);
       return;
     }
   }
@@ -150,7 +147,7 @@ void Elaborator::ElaborateGenerateCase(ModuleItem* item, RtlirModule* mod,
   ElaborateConditionalGenerateBlock(
       {default_item->label, default_item->name_is_generated, default_item->body,
        default_item->has_begin_end},
-      mod, scope);
+      mod);
 }
 
 void Elaborator::ElaborateGenerateBlockImport(ModuleItem* item,

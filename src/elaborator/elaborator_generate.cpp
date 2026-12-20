@@ -311,20 +311,19 @@ static void ElaborateRecordingMembers(RtlirModule* mod,
 }
 
 void Elaborator::CloseGenerateBody(const std::vector<ModuleItem*>& items,
-                                   RtlirModule* mod, const ScopeMap& scope) {
+                                   RtlirModule* mod) {
   CheckGeneratedPatterns(items, mod);
   ResolveModuleSubroutineFormalTypes(items, typedefs_, arena_);
-  procedural_typedef_scope_ = scope;
+  procedural_typedef_scope_ = BuildConstantScope(mod);
   AdoptProceduralTypedefDimsIn(items);
   LeaveGenerateBodyTypeRefs(items, mod);
   JudgeOpenBoundsIn(items, *mod);
 }
 
 void Elaborator::ElaborateGenerateItems(const std::vector<ModuleItem*>& items,
-                                        RtlirModule* mod,
-                                        const ScopeMap& scope) {
+                                        RtlirModule* mod) {
   ScopeMap saved_gen_const_scope = gen_const_scope_;
-  gen_const_scope_ = scope;
+  gen_const_scope_ = BuildConstantScope(mod);
   RegisteredGenScopeGuard gen_scope_guard(gen_prefix_scopes_);
   GenBlockPrefixes entry_prefix_scopes = gen_prefix_scopes_;
   EnclosingTypedefs enclosing_typedefs = TakeEnclosingTypedefs(
@@ -349,13 +348,13 @@ void Elaborator::ElaborateGenerateItems(const std::vector<ModuleItem*>& items,
   for (auto* item : items) {
     switch (item->kind) {
       case ModuleItemKind::kGenerateIf:
-        ElaborateGenerateIf(item, mod, scope);
+        ElaborateGenerateIf(item, mod, BuildConstantScope(mod));
         break;
       case ModuleItemKind::kGenerateCase:
-        ElaborateGenerateCase(item, mod, scope);
+        ElaborateGenerateCase(item, mod, BuildConstantScope(mod));
         break;
       case ModuleItemKind::kGenerateFor:
-        ElaborateGenerateFor(item, mod, scope);
+        ElaborateGenerateFor(item, mod, BuildConstantScope(mod));
         break;
       case ModuleItemKind::kDefparam:
         generate_defparams_[mod].push_back({item, InternedGenPrefix(),
@@ -371,7 +370,7 @@ void Elaborator::ElaborateGenerateItems(const std::vector<ModuleItem*>& items,
             [&] { ElaborateGenerateBlockItem(item, mod); });
     }
   }
-  CloseGenerateBody(items, mod, scope);
+  CloseGenerateBody(items, mod);
   RestoreEnclosingTypedefs(enclosing_typedefs, typedefs_,
                            forward_typedef_kinds_, td_array_dims_);
   gen_prefix_scopes_ = std::move(entry_prefix_scopes);

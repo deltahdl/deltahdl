@@ -463,8 +463,7 @@ class Elaborator : public ElaboratorClassRules {
   };
 
   void ElaborateConditionalGenerateBlock(const ConditionalGenerateBlock& block,
-                                         RtlirModule* mod,
-                                         const ScopeMap& scope);
+                                         RtlirModule* mod);
 
   struct GenerateForOpening {
     std::string_view genvar_name;
@@ -483,11 +482,11 @@ class Elaborator : public ElaboratorClassRules {
   void ElaborateGenerateBlockImport(ModuleItem* item, RtlirModule* mod);
 
   void ElaborateGenerateItems(const std::vector<ModuleItem*>& items,
-                              RtlirModule* mod, const ScopeMap& scope);
+                              RtlirModule* mod);
   void CloseGenerateBody(const std::vector<ModuleItem*>& items,
-                         RtlirModule* mod, const ScopeMap& scope);
+                         RtlirModule* mod);
   void ElaborateGenerateBlockBody(const std::vector<ModuleItem*>& items,
-                                  RtlirModule* mod, const ScopeMap& scope);
+                                  RtlirModule* mod);
 
   void AssignGenerateBlockNames(const ModuleDecl* decl);
 
