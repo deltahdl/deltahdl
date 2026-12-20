@@ -432,4 +432,127 @@ TEST(ScopeRulesSim, ABlocksCovergroupBuiltInANestedBlockReadsItsOwnBlock) {
   EXPECT_TRUE(f.diag.Diagnostics().empty());
 }
 
+constexpr std::string_view kClassConstants[] = {
+    "  typedef enum { A, B, C, L } e;\n",
+    "  enum { A, B, C, L } p;\n",
+};
+
+struct ClassPlace {
+  std::string_view open;
+  std::string_view close;
+  std::string_view name;
+};
+
+constexpr ClassPlace kPlacesWithAnOuterName[] = {
+    {"int L = 7;\n", "module m;\n", "K"},
+    {"parameter int L = 7;\n", "module m;\n", "K"},
+    {"module m;\n  int L = 7;\n", "", "K"},
+    {"module m;\n  localparam int L = 7;\n", "", "K"},
+    {"package q;\n  int L = 7;\n", "endpackage\nmodule m;\n", "q::K"},
+};
+
+TEST(ScopeRulesSim, AMethodReadsItsClassesEnumerationConstant) {
+  for (const ClassPlace& place : kPlacesWithAnOuterName) {
+    for (std::string_view constants : kClassConstants) {
+      std::string design(place.open);
+      design.append("class K;\n")
+          .append(constants)
+          .append(
+              "  int held = L;\n"
+              "  int built;\n"
+              "  function new(); built = L; endfunction\n"
+              "  function int get(); return L; endfunction\n"
+              "  static function int sget(); return L; endfunction\n"
+              "  function int own(); int L = 5; return L; endfunction\n"
+              "endclass\n")
+          .append(place.close)
+          .append("  ")
+          .append(place.name)
+          .append(
+              " k = new;\n"
+              "  initial $display(\"%0d %0d %0d %0d %0d\", k.held, k.built,\n"
+              "                   k.get(), k.sget(), k.own());\n"
+              "endmodule\n");
+      SCOPED_TRACE(design);
+      SimFixture f;
+      EXPECT_EQ(RunCapture(design, f), "3 3 3 3 5\n");
+    }
+  }
+}
+
+TEST(ScopeRulesSim, AMethodReadsAConstantItsClassInheritsOrSpecializes) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("int L = 7, M = 8, N = 9;\n"
+                       "class B; typedef enum { L = 3 } e; endclass\n"
+                       "class D extends B;\n"
+                       "  function int get(); return L; endfunction\n"
+                       "  function int outer(); return N; endfunction\n"
+                       "endclass\n"
+                       "class S #(int P = 1);\n"
+                       "  typedef enum { M = P } e;\n"
+                       "  function int get(); return M; endfunction\n"
+                       "endclass\n"
+                       "module m;\n"
+                       "  D d = new;\n"
+                       "  S s = new;\n"
+                       "  S #(5) s5 = new;\n"
+                       "  initial $display(\"%0d %0d %0d %0d\", d.get(),\n"
+                       "                   d.outer(), s.get(), s5.get());\n"
+                       "endmodule\n",
+                       f),
+            "3 9 1 5\n");
+}
+
+TEST(ScopeRulesSim, AMemberOfTheSameNameHidesAConstantDeclaredFurtherOut) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class B;\n"
+                       "  typedef enum { L = 3, M, N } e;\n"
+                       "endclass\n"
+                       "class D extends B;\n"
+                       "  int L = 15;\n"
+                       "  static int M = 16;\n"
+                       "  function int N(); return 17; endfunction\n"
+                       "  function int l(); return L; endfunction\n"
+                       "  function int m(); return M; endfunction\n"
+                       "  function int n(); return N; endfunction\n"
+                       "endclass\n"
+                       "class O;\n"
+                       "  static int L = 8;\n"
+                       "  class I;\n"
+                       "    typedef enum { L = 2 } e;\n"
+                       "    function int get(); return L; endfunction\n"
+                       "  endclass\n"
+                       "endclass\n"
+                       "module m;\n"
+                       "  D d = new;\n"
+                       "  O::I i = new;\n"
+                       "  initial $display(\"%0d %0d %0d %0d\", d.l(), d.m(),\n"
+                       "                   d.n(), i.get());\n"
+                       "endmodule\n",
+                       f),
+            "15 16 17 2\n");
+}
+
+TEST(ScopeRulesSim, ANestedClassesMethodReadsTheContainingClassesConstant) {
+  for (std::string_view outer : {"", "int L = 7;\n"}) {
+    std::string design(outer);
+    design.append(
+        "class O;\n"
+        "  typedef enum { A, B, C, L } e;\n"
+        "  class I;\n"
+        "    int A = 6;\n"
+        "    function int get(); return L; endfunction\n"
+        "    function int own(); return A; endfunction\n"
+        "  endclass\n"
+        "endclass\n"
+        "module m;\n"
+        "  O::I i = new;\n"
+        "  initial $display(\"%0d %0d\", i.get(), i.own());\n"
+        "endmodule\n");
+    SCOPED_TRACE(design);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(design, f), "3 6\n");
+  }
+}
+
 }  // namespace

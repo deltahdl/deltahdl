@@ -41,6 +41,27 @@ static bool DeclaresValueParam(const ClassDecl* decl, std::string_view name) {
   return false;
 }
 
+static bool DeclaresMemberItself(const ClassTypeInfo& cls,
+                                 const std::string& name) {
+  return cls.static_properties.contains(name) || cls.methods.contains(name) ||
+         std::ranges::any_of(cls.properties,
+                             [&](const ClassTypeInfo::PropertyInfo& prop) {
+                               return prop.name == name;
+                             });
+}
+
+static const ClassTypeInfo* ClassDeclaringEnumConstant(
+    std::string_view name, const ClassTypeInfo* cls) {
+  const std::string kKey(name);
+  for (; cls != nullptr; cls = cls->enclosing) {
+    for (const auto* t = cls; t != nullptr; t = t->parent) {
+      if (t->enum_members.contains(kKey)) return t;
+      if (DeclaresMemberItself(*t, kKey)) return nullptr;
+    }
+  }
+  return nullptr;
+}
+
 static Logic4Vec EvalIdentifierClassScope(const Expr* expr, SimContext& ctx,
                                           Arena& arena) {
   const ClassTypeInfo* method_cls = ctx.CurrentMethodClass();
@@ -50,16 +71,18 @@ static Logic4Vec EvalIdentifierClassScope(const Expr* expr, SimContext& ctx,
     auto it = self->properties.find(std::string(expr->text));
     if (it != self->properties.end()) return it->second;
   }
-  const ClassTypeInfo* owner =
-      method_cls ? method_cls->StaticPropertyOwner(expr->text) : nullptr;
-  if (owner)
-    return owner->static_properties.find(std::string(expr->text))->second;
   const ClassTypeInfo* scope = method_cls ? method_cls
                                : self     ? self->type
                                           : nullptr;
   Logic4Vec literal;
-  if (TryClassScopeEnumLiteral(expr->text, scope, arena, literal))
+  if (TryClassScopeEnumLiteral(expr->text,
+                               ClassDeclaringEnumConstant(expr->text, scope),
+                               arena, literal))
     return literal;
+  const ClassTypeInfo* owner =
+      method_cls ? method_cls->StaticPropertyOwner(expr->text) : nullptr;
+  if (owner)
+    return owner->static_properties.find(std::string(expr->text))->second;
   if (TryEvalParenFreeMethodCall(expr, ctx, arena, literal)) return literal;
   if (!self) return MakeLogic4Vec(arena, 1);
   if (method_cls)
@@ -75,7 +98,9 @@ bool ClassScopeDeclares(std::string_view name, SimContext& ctx) {
   const ClassTypeInfo* scope = method_cls != nullptr ? method_cls
                                : self != nullptr     ? self->type
                                                      : nullptr;
-  return scope != nullptr && scope->FindProperty(name) != nullptr;
+  return scope != nullptr &&
+         (scope->FindProperty(name) != nullptr ||
+          ClassDeclaringEnumConstant(name, scope) != nullptr);
 }
 
 bool NameDenotesVariable(std::string_view name, SimContext& ctx) {
