@@ -109,6 +109,13 @@ static bool IsConstantSelectExpr(const Expr* expr, const ScopeMap& scope) {
   return true;
 }
 
+static bool FoldsAsSpecializedClassParam(const Expr* expr,
+                                         const ScopeMap& scope) {
+  return NamesSpecializedClassParam(expr) &&
+         (ConstEvalInt(expr, scope) || ConstEvalReal(expr, scope) ||
+          ConstEvalString(expr, scope));
+}
+
 static bool IsConstantMemberAccessExpr(const Expr* expr,
                                        const ScopeMap& scope) {
   auto builtin = BuiltinMethodCallIsConstant(expr, scope);
@@ -121,7 +128,8 @@ static bool IsConstantMemberAccessExpr(const Expr* expr,
     return true;
   std::optional<std::string> key = ScopedNameKey(expr);
   return (key && scope.count(*key) > 0) || NamesAggregateParam(expr) ||
-         NamesScalarUnitParam(expr);
+         NamesScalarUnitParam(expr) ||
+         FoldsAsSpecializedClassParam(expr, scope);
 }
 
 static bool IsConstantIdentifierExpr(const Expr* expr, const ScopeMap& scope) {

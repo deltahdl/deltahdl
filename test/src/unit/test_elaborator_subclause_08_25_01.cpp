@@ -876,4 +876,49 @@ TEST(ParameterizedScopeResolutionElaboration,
   EXPECT_EQ(w->resolved_value, 13);
 }
 
+TEST(ParameterizedScopeResolutionElaboration,
+     AUnitConstantTakesASpecializationsRealOrStringOrAPackagesFunction) {
+  ElabFixture f;
+  RtlirDesign* design = ElaborateSrc(
+      "package p;\n"
+      "  function automatic int f(int x); return x + 1; endfunction\n"
+      "endpackage\n"
+      "class C #(parameter B = 1);\n"
+      "  localparam real X = B + 0.5;\n"
+      "  localparam string S = \"ab\";\n"
+      "endclass\n"
+      "localparam int A = p::f(1);\n"
+      "localparam int AA = p::f(A);\n"
+      "class N;\n"
+      "  localparam int L = p::f(4);\n"
+      "endclass\n"
+      "localparam real UX = C#(2)::X;\n"
+      "localparam string US = C#(2)::S;\n"
+      "module m;\n"
+      "  function automatic int g(int x); return x * 3; endfunction\n"
+      "  logic [A:0] v;\n"
+      "  localparam int N1 = A;\n"
+      "  localparam int N2 = AA;\n"
+      "  localparam int N3 = N::L;\n"
+      "  localparam int N4 = $bits(v);\n"
+      "  localparam int N5 = g(C#(2)::B);\n"
+      "  localparam real RX = UX;\n"
+      "  localparam string RS = US;\n"
+      "endmodule\n",
+      f, "m");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
+  for (const auto& [kName, kValue] :
+       std::initializer_list<std::pair<std::string_view, int64_t>>{
+           {"N1", 2}, {"N2", 3}, {"N3", 5}, {"N4", 3}, {"N5", 6}}) {
+    EXPECT_EQ(ParamValue(design, kName), kValue) << kName;
+  }
+  const RtlirParamDecl* real = FindParam(design, "m", "RX");
+  ASSERT_NE(real, nullptr);
+  EXPECT_DOUBLE_EQ(real->resolved_real, 2.5);
+  const RtlirParamDecl* chars = FindParam(design, "m", "RS");
+  ASSERT_NE(chars, nullptr);
+  EXPECT_EQ(chars->resolved_string, "ab");
+}
+
 }  // namespace
