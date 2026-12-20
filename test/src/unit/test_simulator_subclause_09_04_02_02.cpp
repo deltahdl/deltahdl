@@ -336,4 +336,56 @@ TEST(ImplicitSensitivitySim, AVariableNamedLikeAPropertyDoesNotWake) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ImplicitSensitivitySim, AnElementWriteWakesAStarInsideAProcedure) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int mem [4], grid [2][2];\n"
+                       "  int i = 2, j = 1;\n"
+                       "  int x, y, z;\n"
+                       "  task automatic follow;\n"
+                       "    @* z = mem[i];\n"
+                       "    $display(\"task %0d at %0t\", z, $time);\n"
+                       "  endtask\n"
+                       "  initial begin\n"
+                       "    @* x = mem[i];\n"
+                       "    $display(\"mem %0d at %0t\", x, $time);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    @* y = grid[j][i - 1];\n"
+                       "    $display(\"grid %0d at %0t\", y, $time);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    #6 follow;\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    #5 mem[2] = 9;\n"
+                       "    #5 grid[1][1] = 7;\n"
+                       "    #5 mem[2] = 3;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "mem 9 at 5\ngrid 7 at 10\ntask 3 at 15\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ImplicitSensitivitySim, AnElementWriteWakesANestedStar) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int mem [4];\n"
+                       "  int a = 0, i = 2, x, y;\n"
+                       "  always @* begin\n"
+                       "    x = a;\n"
+                       "    @* y = mem[i];\n"
+                       "    $display(\"%0d at %0t\", y, $time);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    #1 a = 1;\n"
+                       "    #1 mem[2] = 9;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "9 at 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

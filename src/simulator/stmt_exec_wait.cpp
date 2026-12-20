@@ -25,6 +25,7 @@
 #include "simulator/evaluation.h"
 #include "simulator/exec_task.h"
 #include "simulator/expr_walk.h"
+#include "simulator/lowerer_always_comb.h"
 #include "simulator/process.h"
 #include "simulator/sequence_monitor.h"
 #include "simulator/sim_context.h"
@@ -361,8 +362,9 @@ ExecTask ExecEventControl(const Stmt* stmt, SimContext& ctx, Arena& arena) {
     ctx.FlushPendingViolations();
     ctx.FlushPendingDeferredReports();
   } else if (stmt->is_star_event && stmt->body) {
-    std::vector<EventExpr> implicit_events =
-        InferSensitivity(stmt->body, arena, nullptr, false);
+    std::vector<EventExpr> implicit_events = ImplicitListEvents(
+        stmt->body, InferSensitivity(stmt->body, arena, nullptr, false), ctx,
+        arena);
     if (!implicit_events.empty()) {
       co_await EventAwaiter{ctx, implicit_events};
       ctx.FlushPendingViolations();
