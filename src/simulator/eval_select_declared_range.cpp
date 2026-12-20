@@ -220,9 +220,9 @@ static std::vector<PackedRange> EvaluatedPackedDims(const ClassNameDecl& named,
   ranges.reserve(kDims.size());
   Arena& arena = ctx.GetArena();
   ctx.PushMethodClass(named.owner);
-  for (const auto& [left, right] : kDims) {
-    ranges.push_back({.left = SelectBoundValue(EvalExpr(left, ctx, arena)),
-                      .right = SelectBoundValue(EvalExpr(right, ctx, arena))});
+  for (const auto& [kLeft, kRight] : kDims) {
+    ranges.push_back({.left = SelectBoundValue(EvalExpr(kLeft, ctx, arena)),
+                      .right = SelectBoundValue(EvalExpr(kRight, ctx, arena))});
   }
   ctx.PopMethodClass();
   return ranges;
