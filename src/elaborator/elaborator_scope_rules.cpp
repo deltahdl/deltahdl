@@ -182,6 +182,23 @@ std::string_view ProvidedNameOrigin(const CompilationUnit* unit,
   return found == names.end() ? std::string_view() : found->second;
 }
 
+std::string_view ImportedNameOrigin(const CompilationUnit* unit,
+                                    ProvidedNameCache& provided_cache,
+                                    const std::vector<ModuleItem*>& items,
+                                    std::string_view name) {
+  std::string_view offered;
+  for (const ModuleItem* item : items) {
+    const ImportItem& decl = item->import_item;
+    if (item->kind != ModuleItemKind::kImportDecl) continue;
+    if (!decl.is_wildcard && decl.item_name != name) continue;
+    std::string_view origin =
+        ProvidedNameOrigin(unit, provided_cache, decl.package_name, name);
+    if (!decl.is_wildcard) return origin;
+    if (offered.empty()) offered = origin;
+  }
+  return offered;
+}
+
 bool PackageProvidesName(const CompilationUnit* unit,
                          ProvidedNameCache& provided_cache,
                          std::string_view pkg_name, std::string_view name) {

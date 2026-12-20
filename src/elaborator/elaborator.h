@@ -215,7 +215,12 @@ class Elaborator : public ElaboratorClassRules {
   void JudgeOpenBoundsIn(const std::vector<ModuleItem*>& items,
                          const RtlirModule& mod);
   bool IsConstantFunction(const ModuleItem* func, const ScopeMap& constants);
-  void AddInferenceCallees(const Stmt* body);
+  void AddInferenceCallees(const Stmt* body, RtlirModule* mod);
+  std::string_view ImportOriginAmong(const std::vector<ModuleItem*>& items,
+                                     std::string_view name);
+  bool BlockSuppliesName(std::size_t depth, std::string_view name);
+  std::optional<std::string> PrefixDeclaring(std::size_t depth,
+                                             std::string_view name);
   void ResolveStaticAssertionClock(ModuleItem* item,
                                    const std::vector<EventExpr>& default_clock);
   bool ElaborateAssertionItem(ModuleItem* item, RtlirModule* mod);
@@ -412,6 +417,8 @@ class Elaborator : public ElaboratorClassRules {
                                   uint32_t total_instances);
 
   ScopeMap BuildConstantScope(RtlirModule* mod) const;
+  ScopeMap BuildConstantScope(RtlirModule* mod,
+                              const GenBlockPrefixes& scopes) const;
 
   bool RefersToUnboundedParam(const RtlirModule* mod,
                               std::string_view name) const;

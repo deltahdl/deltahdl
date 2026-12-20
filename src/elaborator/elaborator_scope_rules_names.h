@@ -40,6 +40,11 @@ std::string_view ProvidedNameOrigin(const CompilationUnit* unit,
                                     std::string_view pkg_name,
                                     std::string_view name);
 
+std::string_view ImportedNameOrigin(const CompilationUnit* unit,
+                                    ProvidedNameCache& provided_cache,
+                                    const std::vector<ModuleItem*>& items,
+                                    std::string_view name);
+
 bool PackageProvidesName(const CompilationUnit* unit,
                          ProvidedNameCache& provided_cache,
                          std::string_view pkg_name, std::string_view name);

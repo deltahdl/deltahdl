@@ -37,14 +37,19 @@ ScopeMap ElaboratorOperationRules::BuildParamScope(
 }
 
 ScopeMap Elaborator::BuildConstantScope(RtlirModule* mod) const {
-  if (mod->specparams.empty()) return BuildParamScope(mod);
+  return BuildConstantScope(mod, gen_prefix_scopes_);
+}
+
+ScopeMap Elaborator::BuildConstantScope(RtlirModule* mod,
+                                        const GenBlockPrefixes& scopes) const {
+  if (mod->specparams.empty()) return BuildParamScope(mod, scopes);
   ResolveSpecparams(*mod, BuildParamScope(mod, {}), typedefs_);
   ScopeMap scope = UnitParamScope();
   for (const RtlirParamDecl& specparam : mod->specparams) {
     if (!specparam.is_resolved) continue;
     BindDeclaredConstant(scope, specparam.name, specparam.resolved_value);
   }
-  BindModuleConstants(*mod, gen_prefix_scopes_, scope);
+  BindModuleConstants(*mod, scopes, scope);
   return scope;
 }
 

@@ -290,7 +290,8 @@ void Elaborator::ApplyBodyImport(const ImportItem& import_item) {
   ApplyImportHere(import_item);
   RestoreChildTypeParams(typedefs_, kDeclared);
   RestoreDims(td_array_dims_, kDeclaredDims);
-  inference_funcs_.funcs.insert(func_decls_.begin(), func_decls_.end());
+  if (gen_body_owners_.empty())
+    inference_funcs_.funcs.insert(func_decls_.begin(), func_decls_.end());
 }
 
 std::unordered_set<std::string_view> Elaborator::TypesDeclaredHere() const {

@@ -37,7 +37,6 @@
 #include "elaborator/rtlir_alias.h"
 #include "elaborator/rtlir_checker_site.h"
 #include "elaborator/rtlir_scopes.h"
-#include "elaborator/sensitivity.h"
 #include "elaborator/specparam_values.h"
 #include "elaborator/subroutine_instance_copy.h"
 #include "elaborator/subroutine_names.h"
@@ -48,7 +47,6 @@
 #include "elaborator/unit_scope_order.h"
 #include "elaborator/uwire_drivers.h"
 #include "parser/ast_class.h"
-#include "parser/ast_design.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
@@ -535,16 +533,6 @@ bool Elaborator::ElaborateDeclItem(ModuleItem* item, RtlirModule* mod) {
   }
 }
 
-void Elaborator::AddInferenceCallees(const Stmt* body) {
-  const CompilationUnit& unit = *unit_;
-  const std::function<const ModuleDecl*(std::string_view)> kFind =
-      [this](std::string_view name) -> const ModuleDecl* {
-    return FindModuleInScope(name);
-  };
-  AddScopedCallFunctions(body, {module_decl_path_, unit, kFind}, arena_,
-                         inference_funcs_);
-}
-
 void Elaborator::AddProcedure(ModuleItem* item, RtlirModule* mod,
                               RtlirProcessKind kind) {
   ElaborateProceduralConcurrentAssertions(item, mod, property_registry_, arena_,
@@ -572,7 +560,7 @@ void Elaborator::AddProcedure(ModuleItem* item, RtlirModule* mod,
     sites.push_back({site.stmt, ScopedName(inst->inst_name)});
   }
   bool infers = kind != RtlirProcessKind::kInitial;
-  if (infers) AddInferenceCallees(item->body);
+  if (infers) AddInferenceCallees(item->body, mod);
   const std::unordered_set<std::string> kTasks =
       kind == RtlirProcessKind::kAlways ? ReachableTaskNames()
                                         : std::unordered_set<std::string>{};

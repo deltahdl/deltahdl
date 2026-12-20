@@ -146,6 +146,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/elaborator_udp_inst.cpp
     elaborator/elaborator_delayed_signals.cpp
     elaborator/elaborator_items_scope.cpp
+    elaborator/elaborator_inference_scopes.cpp
     elaborator/elaborator_items_assertions.cpp
     elaborator/elaborator_items_formals.cpp
     elaborator/elaborator_items_params.cpp

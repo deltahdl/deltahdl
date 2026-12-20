@@ -114,23 +114,28 @@ class ElaboratorData {
     std::unordered_set<std::string_view> class_names;
   };
 
-  struct ModulePathSaver {
-    ModulePathSaver(ElaboratorData& e, const PendingGenerate& pg)
+  struct PendingModuleSaver {
+    PendingModuleSaver(ElaboratorData& e, const PendingGenerate& pg)
         : e_(e),
           decls_(std::exchange(e.module_decl_path_, pg.module_decl_path)),
-          bodies_(std::exchange(e.instantiating_bodies_,
-                                pg.instantiating_bodies)) {}
-    ~ModulePathSaver() {
+          bodies_(
+              std::exchange(e.instantiating_bodies_, pg.instantiating_bodies)),
+          calls_(std::exchange(e.inference_funcs_, InferenceFuncs{})) {
+      e.inference_funcs_.funcs = pg.func_decls;
+    }
+    ~PendingModuleSaver() {
       e_.module_decl_path_ = std::move(decls_);
       e_.instantiating_bodies_ = std::move(bodies_);
+      e_.inference_funcs_ = std::move(calls_);
     }
-    ModulePathSaver(const ModulePathSaver&) = delete;
-    ModulePathSaver& operator=(const ModulePathSaver&) = delete;
+    PendingModuleSaver(const PendingModuleSaver&) = delete;
+    PendingModuleSaver& operator=(const PendingModuleSaver&) = delete;
 
    private:
     ElaboratorData& e_;
     std::vector<const ModuleDecl*> decls_;
     std::vector<std::vector<const void*>> bodies_;
+    InferenceFuncs calls_;
   };
 
   struct GenerateScopeSaver {

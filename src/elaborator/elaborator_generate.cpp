@@ -71,7 +71,7 @@ void Elaborator::ProcessPendingGenerate(const PendingGenerate& pg) {
   property_registry_ = pg.property_registry;
   auto saved_interface_inst_types =
       std::exchange(interface_inst_types_, pg.interface_inst_types);
-  ModulePathSaver saved_path(*this, pg);
+  PendingModuleSaver saved_module(*this, pg);
   auto saved_generic_ports =
       std::exchange(generic_port_interfaces_, pg.generic_port_interfaces);
   const ScopeMap kScope = BuildConstantScope(pg.mod);

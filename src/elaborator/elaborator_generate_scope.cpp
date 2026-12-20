@@ -33,7 +33,7 @@ bool IsDirectlyNestedBlock(const std::vector<ModuleItem*>& body,
          IsConditionalGenerateConstruct(body[0]->kind);
 }
 
-static std::unordered_set<std::string_view> NamesDeclaredIn(
+std::unordered_set<std::string_view> NamesDeclaredIn(
     const std::vector<ModuleItem*>& items) {
   std::unordered_set<std::string_view> names;
   for (const ModuleItem* item : items) {

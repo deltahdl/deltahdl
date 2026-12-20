@@ -96,6 +96,9 @@ void ResolveUnitScopeFormalTypes(CompilationUnit* unit,
                                  const TypedefMap& typedefs, Arena& arena);
 
 bool IsNameDeclared(std::string_view name, const RtlirModule* mod);
+
+std::unordered_set<std::string_view> NamesDeclaredIn(
+    const std::vector<ModuleItem*>& items);
 bool PortSelectsFrom(const RtlirPort& port, std::string_view name);
 
 bool IsConditionalGenerateConstruct(ModuleItemKind k);

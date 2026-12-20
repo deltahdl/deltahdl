@@ -231,23 +231,6 @@ void NoteEnclosingBinding(ImportRuleCtx& from, ImportRuleCtx& binder, Expr* e) {
   }
 }
 
-std::string_view UnitImportOrigin(const CompilationUnit* unit,
-                                  ProvidedNameCache& provided,
-                                  const std::vector<ModuleItem*>& unit_items,
-                                  std::string_view name) {
-  std::string_view offered;
-  for (const ModuleItem* item : unit_items) {
-    const ImportItem& decl = item->import_item;
-    if (item->kind != ModuleItemKind::kImportDecl) continue;
-    if (!decl.is_wildcard && decl.item_name != name) continue;
-    std::string_view origin =
-        ProvidedNameOrigin(unit, provided, decl.package_name, name);
-    if (!decl.is_wildcard) return origin;
-    if (offered.empty()) offered = origin;
-  }
-  return offered;
-}
-
 void NoteUnitBinding(ImportRuleCtx& from, Expr* e, std::string_view origin) {
   const bool kType = PackageDeclaresType(*from.unit, origin, e->text);
   for (ImportRuleCtx* scope = &from; scope != nullptr; scope = scope->outer) {
@@ -688,7 +671,7 @@ void Elaborator::ValidatePackageImportRules(const ModuleDecl* decl) {
             UnitDeclaresConstant(unit_, n, decl->range.start)) {
           return "$unit";
         }
-        return UnitImportOrigin(unit_, pkg_provided_names_, kUnitBefore, n);
+        return ImportedNameOrigin(unit_, pkg_provided_names_, kUnitBefore, n);
       },
       [this](std::string_view n) { return IsDeclaredNameForRhs(n); }};
 

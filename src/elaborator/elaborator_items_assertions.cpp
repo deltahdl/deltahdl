@@ -607,6 +607,7 @@ void Elaborator::ElaborateAssertPropertyItem(ModuleItem* item,
                                item->body->assert_clock, item->loc,
                                property_registry_, diag_);
   }
+  if (IsStaticDeferredAssertion(item)) AddInferenceCallees(item->body, mod);
   const ProcessBuildEnv kEnv{arena_, diag_, &inference_funcs_, &const_names_,
                              module_global_clocking_event_};
   if (IsStaticDeferredAssertion(item)) {

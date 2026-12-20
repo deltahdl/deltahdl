@@ -262,4 +262,96 @@ TEST(AlwaysCombScopedReadInference,
   ExpectSensitivityExcludes(proc, {"q::C::g", "g", "x", "pv"});
 }
 
+TEST(AlwaysCombBlockCallInference, AVariableTheFunctionWritesIsLeftOut) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m;\n"
+      "  int n, a;\n"
+      "  function int f(int x); n = n + 1; return x; endfunction\n"
+      "  if (1) begin : b\n"
+      "    int k, n, y;\n"
+      "    function int e(int x); k = k + 1; return f(x); endfunction\n"
+      "    always_comb y = e(a);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  ASSERT_FALSE(design->top_modules[0]->processes.empty());
+  const auto& proc = design->top_modules[0]->processes[0];
+  ExpectSensitivityContains(proc, {"a"});
+  ExpectSensitivityExcludes(proc, {"k", "n", "$enclosing0:n"});
+}
+
+TEST(AlwaysCombBlockCallInference, AStaticMethodOfTheBlocksClassIsRead) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m;\n"
+      "  int g, h, a;\n"
+      "  class D;\n"
+      "    static function int f(int x); return x + h; endfunction\n"
+      "  endclass\n"
+      "  if (1) begin : b\n"
+      "    class C;\n"
+      "      static int s;\n"
+      "      static function int f(int x); return x + g + s; endfunction\n"
+      "    endclass\n"
+      "    int h, y;\n"
+      "    always_comb y = C::f(a) + D::f(a);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  ASSERT_FALSE(design->top_modules[0]->processes.empty());
+  const auto& proc = design->top_modules[0]->processes[0];
+  ExpectSensitivityContains(proc, {"a", "g", "C::s", "$enclosing0:h"});
+  ExpectSensitivityExcludes(proc, {"h", "x", "s"});
+}
+
+TEST(AlwaysCombBlockCallInference, ATaskOfTheBlockHidesAFunctionOfItsName) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m;\n"
+      "  int g, a, y;\n"
+      "  function void t(int x); y = x + g; endfunction\n"
+      "  if (1) begin : b\n"
+      "    int z;\n"
+      "    task t(int x); z = x; endtask\n"
+      "    always_comb t(a);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  ASSERT_FALSE(design->top_modules[0]->processes.empty());
+  const auto& proc = design->top_modules[0]->processes[0];
+  ExpectSensitivityContains(proc, {"a"});
+  ExpectSensitivityExcludes(proc, {"g", "x"});
+}
+
+TEST(AlwaysCombBlockCallInference, AMethodOfTheNameIsNotTheBlocksFunction) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m;\n"
+      "  int g, h, a;\n"
+      "  function int f(int x); return x + g; endfunction\n"
+      "  if (1) begin : b\n"
+      "    class C;\n"
+      "      extern static function int f(int x);\n"
+      "    endclass\n"
+      "    function int C::f(int x); return x + h; endfunction\n"
+      "    int y;\n"
+      "    always_comb y = f(a);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  ASSERT_FALSE(design->top_modules[0]->processes.empty());
+  const auto& proc = design->top_modules[0]->processes[0];
+  ExpectSensitivityContains(proc, {"a", "g"});
+  ExpectSensitivityExcludes(proc, {"h", "x"});
+}
+
 }  // namespace

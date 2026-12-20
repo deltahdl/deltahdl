@@ -37,6 +37,7 @@ struct ReadScope {
   const InferenceFuncs* calls;
   ScopeMap constants;
   std::unordered_set<std::string> locals;
+  bool knows_strings = true;
 };
 
 struct StaticPrefix {
@@ -185,7 +186,7 @@ class PartReadWalk {
     const std::optional<ConstVal> kFolded =
         ConstEvalFull(&index, scope_.constants);
     if (!kFolded.has_value()) return nullptr;
-    if (index.kind == ExprKind::kStringLiteral || scope_.name.empty()) {
+    if (index.kind == ExprKind::kStringLiteral || scope_.knows_strings) {
       const std::optional<std::string> kChars =
           ConstEvalString(&index, scope_.constants);
       if (kChars.has_value()) return StringLiteral(*kChars, kFolded->value);
@@ -230,17 +231,28 @@ class PartReadWalk {
   Expr* SeenHead(const Expr& head) {
     if (head.kind == ExprKind::kIdentifier && head.scope_prefix == "$unit")
       return UnitName(head.text);
-    const bool kAsWritten = head.kind != ExprKind::kIdentifier ||
-                            !head.scope_prefix.empty() ||
-                            head.enclosing_scope_depth >= 0 ||
-                            scope_.calls == nullptr || scope_.name.empty();
+    const bool kAsWritten =
+        head.kind != ExprKind::kIdentifier || !head.scope_prefix.empty() ||
+        head.enclosing_scope_depth >= 0 || scope_.calls == nullptr;
     if (kAsWritten) return arena_.Create<Expr>(head);
     const std::string kName = NameOf(head);
     const std::string kSeen = NameSeenFrom(scope_.name, *scope_.calls, kName);
     return kSeen == kName ? arena_.Create<Expr>(head) : PathTo(kSeen);
   }
 
+  Expr* NameOfBlock(std::string_view marked) {
+    auto* name = arena_.Create<Expr>();
+    name->kind = ExprKind::kIdentifier;
+    name->text = *arena_.Create<std::string>(WithoutScopeMark(marked));
+    const std::string_view kMark =
+        marked.substr(0, marked.size() - name->text.size());
+    name->enclosing_scope_depth =
+        static_cast<int>(BlockDepth(kMark).value_or(0));
+    return name;
+  }
+
   Expr* PathTo(std::string_view path) {
+    if (path.starts_with(kEnclosingScopeMarker)) return NameOfBlock(path);
     Expr* head = nullptr;
     bool scoped = false;
     for (;;) {
@@ -313,7 +325,11 @@ void HideDeclaredNames(const BodyDeclarations& declared, ScopeMap& constants) {
 
 ScopeMap ConstantsSeenFrom(std::string_view scope, const InferenceFuncs& calls,
                            const ScopeMap& constants) {
-  if (scope.empty()) return constants;
+  const std::optional<size_t> kDepth = BlockDepth(scope);
+  if (kDepth.has_value()) {
+    return *kDepth == calls.block_depth ? constants
+                                        : calls.constants_at(*kDepth);
+  }
   auto cls = calls.class_names.find(scope);
   if (cls != calls.class_names.end()) {
     ScopeMap seen = ConstantsSeenFrom(EnclosingScope(scope), calls, constants);
@@ -367,7 +383,8 @@ void ReadCalledFunctions(const Stmt* body, const InferenceFuncs& calls,
             .name = scope,
             .calls = &calls,
             .constants = ConstantsSeenFrom(scope, calls, constants),
-            .locals = {}};
+            .locals = {},
+            .knows_strings = BlockDepth(scope) == calls.block_depth};
         for (const auto& arg : func.func_args) {
           seen.locals.insert(std::string(arg.name));
         }
@@ -384,8 +401,11 @@ std::vector<PartRead> InferPartReads(const Stmt* body,
                                      const InferenceFuncs* calls,
                                      const ScopeMap& constants, Arena& arena) {
   ReadParts found;
-  ReadScope own = {
-      .name = {}, .calls = calls, .constants = constants, .locals = {}};
+  ReadScope own = {.name = {},
+                   .calls = nullptr,
+                   .constants = constants,
+                   .locals = {},
+                   .knows_strings = true};
   if (body != nullptr) HideLeadingDeclarations(body->stmts, own);
   ReadStatements({body}, std::move(own), arena, found);
   if (calls != nullptr) {

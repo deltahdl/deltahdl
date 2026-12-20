@@ -1,7 +1,10 @@
 #include "elaborator/sensitivity.h"
 
+#include <charconv>
 #include <cstddef>
+#include <format>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -12,6 +15,7 @@
 #include "common/array_methods.h"
 #include "common/string_methods.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/design_name_lookup.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "parser/ast_class.h"
@@ -326,54 +330,97 @@ static std::string_view ScopeOf(std::string_view key, const ModuleItem* func,
   return {};
 }
 
-std::string_view EnclosingScope(std::string_view scope) {
-  if (!scope.ends_with("::")) return {};
-  auto pos = scope.rfind("::", scope.size() - 3);
-  return pos == std::string_view::npos ? std::string_view{}
-                                       : scope.substr(0, pos + 2);
+std::optional<std::size_t> BlockDepth(std::string_view scope) {
+  if (scope.empty()) return 0;
+  if (!scope.starts_with(kEnclosingScopeMarker) || scope.ends_with("::"))
+    return std::nullopt;
+  std::size_t depth = 0;
+  std::from_chars(scope.data() + kEnclosingScopeMarker.size(),
+                  scope.data() + scope.size(), depth);
+  return depth;
+}
+
+std::string BlockScopeMark(std::size_t depth) {
+  return std::format("{}{}{}", kEnclosingScopeMarker, depth,
+                     kEnclosingScopeEnd);
+}
+
+static std::string ScopeOfBlock(std::size_t depth) {
+  return depth == 0 ? std::string() : BlockScopeMark(depth);
+}
+
+std::string EnclosingScope(std::string_view scope) {
+  if (scope.ends_with("::")) {
+    const auto kOuter =
+        scope.find_last_of(kEnclosingScopeEnd, scope.size() - 3);
+    return std::string(
+        scope.substr(0, kOuter == std::string_view::npos ? 0 : kOuter + 1));
+  }
+  const std::size_t kDepth = BlockDepth(scope).value_or(0);
+  return ScopeOfBlock(kDepth == 0 ? 0 : kDepth - 1);
 }
 
 using FoundFunction = std::pair<std::string_view, const ModuleItem*>;
 
-using MissedKeyHandler = std::function<FoundFunction(const std::string& key)>;
+using MissedCallHandler = std::function<FoundFunction(const std::string& scope,
+                                                      const std::string& name)>;
 
-static FoundFunction FindCalledFunction(const FuncMap& funcs,
-                                        std::string_view scope,
+static FoundFunction FunctionKeyed(const InferenceFuncs& calls,
+                                   const std::string& key) {
+  const auto kImported = calls.imported.find(key);
+  const std::string_view kDeclared = kImported == calls.imported.end()
+                                         ? std::string_view(key)
+                                         : kImported->second;
+  for (const FuncMap* funcs : {&calls.entered, &calls.funcs}) {
+    auto it = funcs->find(kDeclared);
+    if (it != funcs->end()) return *it;
+  }
+  return {};
+}
+
+static FoundFunction FindCalledFunction(const InferenceFuncs& calls,
+                                        std::string scope,
                                         const std::string& name,
-                                        const MissedKeyHandler& on_miss) {
+                                        const MissedCallHandler& on_miss) {
   for (;; scope = EnclosingScope(scope)) {
-    const std::string kKey = std::string(scope) + name;
-    auto it = funcs.find(kKey);
-    if (it != funcs.end()) return *it;
-    if (on_miss && kKey.find_first_of(".:") != std::string::npos) {
-      FoundFunction found = on_miss(kKey);
-      if (found.second != nullptr) return found;
+    const std::string kKey = scope + name;
+    FoundFunction found = FunctionKeyed(calls, kKey);
+    if (found.second == nullptr && on_miss &&
+        kKey.find_first_of(".:") != std::string::npos) {
+      found = on_miss(scope, name);
     }
-    if (scope.empty()) return {};
+    if (found.second != nullptr || scope.empty()) return found;
   }
 }
 
-static std::unordered_set<std::string_view> ResolveCalledFunctions(
-    const Stmt* body, const FuncMap& funcs, const MissedKeyHandler& on_miss) {
+static std::vector<FoundFunction> ResolveCalledFunctions(
+    const Stmt* body, const InferenceFuncs& calls,
+    const MissedCallHandler& on_miss) {
+  std::vector<FoundFunction> called;
   std::unordered_set<std::string_view> visited;
   std::unordered_set<std::string> names;
   CollectCallNamesFromStmt(body, names);
   std::vector<std::pair<std::string, std::string>> pending;
   pending.reserve(names.size());
-  for (const auto& name : names) pending.emplace_back("", name);
+  const std::string kOwnScope = ScopeOfBlock(calls.block_depth);
+  for (const auto& name : names) pending.emplace_back(kOwnScope, name);
   while (!pending.empty()) {
     auto [scope, name] = std::move(pending.back());
     pending.pop_back();
-    auto [key, func] = FindCalledFunction(funcs, scope, name, on_miss);
-    if (func == nullptr || !visited.insert(key).second) continue;
+    auto [key, func] = FindCalledFunction(calls, scope, name, on_miss);
+    if (func == nullptr || func->kind != ModuleItemKind::kFunctionDecl ||
+        !visited.insert(key).second) {
+      continue;
+    }
+    called.emplace_back(key, func);
     std::unordered_set<std::string> inner;
     for (auto* s : func->func_body_stmts) {
       CollectCallNamesFromStmt(s, inner);
     }
-    const std::string kScope(ScopeOf(key, func, funcs));
+    const std::string kScope(ScopeOf(key, func, calls.funcs));
     for (const auto& callee : inner) pending.emplace_back(kScope, callee);
   }
-  return visited;
+  return called;
 }
 
 static std::string_view BaseSignalName(std::string_view name) {
@@ -424,20 +471,30 @@ struct SignalSets {
 
 std::string NameSeenFrom(std::string_view scope, const InferenceFuncs& calls,
                          std::string_view name) {
-  if (name.find("::") != std::string_view::npos) return std::string(name);
+  if (name.find("::") != std::string_view::npos ||
+      name.starts_with(kEnclosingScopeMarker)) {
+    return std::string(name);
+  }
+  const std::string_view kBase = BaseSignalName(name);
   auto cls = calls.class_names.find(scope);
-  const bool kOwn = cls == calls.class_names.end() ||
-                    cls->second.count(BaseSignalName(name)) != 0;
-  return std::string(kOwn ? scope : EnclosingScope(scope)) + std::string(name);
+  if (cls != calls.class_names.end()) {
+    if (cls->second.count(kBase) == 0)
+      return NameSeenFrom(EnclosingScope(scope), calls, name);
+    return std::string(WithoutScopeMark(scope)) + std::string(name);
+  }
+  const std::optional<std::size_t> kDepth = BlockDepth(scope);
+  if (!kDepth.has_value()) return std::string(scope) + std::string(name);
+  if (*kDepth == calls.block_depth) return std::string(name);
+  const std::optional<std::string> kPrefix =
+      calls.prefix_declaring(*kDepth, kBase);
+  return kPrefix.has_value() ? *kPrefix + std::string(name) : std::string();
 }
 
 void ForEachCalledFunction(
     const Stmt* body, const InferenceFuncs& calls,
     const std::function<void(std::string_view, const ModuleItem&)>& fn) {
-  for (std::string_view key : ResolveCalledFunctions(body, calls.funcs, {})) {
-    const ModuleItem* func = calls.funcs.at(key);
-    fn(ScopeOf(key, func, calls.funcs), *func);
-  }
+  for (const auto& [kKey, kFunc] : ResolveCalledFunctions(body, calls, {}))
+    fn(ScopeOf(kKey, kFunc, calls.funcs), *kFunc);
 }
 
 static void MergeNamesOfScope(std::string_view scope,
@@ -516,7 +573,7 @@ std::vector<EventExpr> InferSensitivity(
     CollectWrittenNames(body, sigs.written);
   }
 
-  if (calls && !calls->funcs.empty()) {
+  if (calls != nullptr) {
     MergeCalledFunctionSignals(body, *calls, exclude_written, sigs);
   }
 
@@ -541,8 +598,8 @@ static void AddClassScope(const ClassDecl& cls, std::string_view package,
         method->kind != ModuleItemKind::kFunctionDecl) {
       continue;
     }
-    calls.funcs[*arena.Create<std::string>(std::string(kScope) +
-                                           std::string(method->name))] = method;
+    calls.entered[*arena.Create<std::string>(
+        std::string(kScope) + std::string(method->name))] = method;
   }
 }
 
@@ -581,6 +638,29 @@ static void EnterClassOfKey(std::string_view key, const ScopedCallSite& site,
   }
 }
 
+static FoundFunction EnterFunctionOfBlock(std::size_t depth,
+                                          const std::string& name,
+                                          const ScopedCallSite& site,
+                                          Arena& arena, InferenceFuncs& calls) {
+  const std::vector<ModuleItem*>& items = *site.blocks[depth - 1];
+  const std::string kKey = ScopeOfBlock(depth) + name;
+  const auto kOfClass = name.rfind("::");
+  if (kOfClass != std::string::npos) {
+    if (const ClassDecl* cls = ClassAmong(items, name.substr(0, kOfClass)))
+      AddClassScope(*cls, ScopeOfBlock(depth), site.unit, arena, calls);
+    return FunctionKeyed(calls, kKey);
+  }
+  if (const ModuleItem* own = SubroutineAmong(items, name)) {
+    const std::string_view kStored = *arena.Create<std::string>(kKey);
+    calls.entered[kStored] = own;
+    return {kStored, own};
+  }
+  const std::string_view kOrigin = site.import_origin(items, name);
+  if (kOrigin.empty()) return {};
+  calls.imported[kKey] = std::string(kOrigin) + "::" + name;
+  return FunctionKeyed(calls, kKey);
+}
+
 static const ModuleDecl* InstanceModule(const ModuleDecl& decl,
                                         std::string_view inst,
                                         const ScopedCallSite& site) {
@@ -599,13 +679,7 @@ static const ModuleItem* FunctionBelow(
     decl = InstanceModule(*decl, path[i], site);
     if (decl == nullptr) return nullptr;
   }
-  for (const ModuleItem* item : decl->items) {
-    if (item->kind == ModuleItemKind::kFunctionDecl &&
-        item->name == path.back()) {
-      return item;
-    }
-  }
-  return nullptr;
+  return SubroutineAmong(decl->items, path.back());
 }
 
 static const ModuleItem* FunctionOfPath(std::string_view key,
@@ -629,19 +703,23 @@ static const ModuleItem* FunctionOfPath(std::string_view key,
 
 void AddScopedCallFunctions(const Stmt* body, const ScopedCallSite& site,
                             Arena& arena, InferenceFuncs& calls) {
-  auto enter = [&](const std::string& key) -> FoundFunction {
-    if (key.find('.') == std::string::npos) {
-      EnterClassOfKey(key, site, arena, calls);
-      auto it = calls.funcs.find(key);
-      return it == calls.funcs.end() ? FoundFunction{} : FoundFunction(*it);
+  auto enter = [&](const std::string& scope,
+                   const std::string& name) -> FoundFunction {
+    const std::size_t kDepth = BlockDepth(scope).value_or(0);
+    if (kDepth > 0)
+      return EnterFunctionOfBlock(kDepth, name, site, arena, calls);
+    const std::string kKey = scope + name;
+    if (kKey.find('.') == std::string::npos) {
+      EnterClassOfKey(kKey, site, arena, calls);
+      return FunctionKeyed(calls, kKey);
     }
-    const ModuleItem* func = FunctionOfPath(key, site);
+    const ModuleItem* func = FunctionOfPath(kKey, site);
     if (func == nullptr) return {};
-    std::string_view stored = *arena.Create<std::string>(key);
-    calls.funcs[stored] = func;
+    std::string_view stored = *arena.Create<std::string>(kKey);
+    calls.entered[stored] = func;
     return {stored, func};
   };
-  ResolveCalledFunctions(body, calls.funcs, enter);
+  ResolveCalledFunctions(body, calls, enter);
 }
 
 }  // namespace delta
