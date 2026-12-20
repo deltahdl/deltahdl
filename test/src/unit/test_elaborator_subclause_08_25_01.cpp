@@ -548,6 +548,7 @@ TEST(ParameterizedScopeResolutionElaboration,
       "  typedef logic [2:0] w_t;\n"
       "endpackage\n"
       "class C #(type T = logic [7:0]);\n"
+      "  typedef logic [1:0] v;\n"
       "  typedef logic [5:0] u;\n"
       "  localparam C::T R = 300;\n"
       "  localparam C::u S = 100;\n"
@@ -570,19 +571,20 @@ TEST(ParameterizedScopeResolutionElaboration,
       "  localparam int Z5 = C#()::W;\n"
       "  localparam int Z6 = O::N#()::R;\n"
       "  localparam int Z7 = D#()::R;\n"
+      "  localparam int Z8 = C#(logic [3:0])::W;\n"
       "endmodule\n",
       f, "m");
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
   for (const auto& [kName, kValue] :
-       std::initializer_list<std::pair<std::string_view, int64_t>>{
-           {"Z1", 12},
-           {"Z2", 44},
-           {"Z3", 36},
-           {"Z4", 12},
-           {"Z5", 5},
-           {"Z6", 44},
-           {"Z7", 44}}) {
+       std::initializer_list<std::pair<std::string_view, int64_t>>{{"Z1", 12},
+                                                                   {"Z2", 44},
+                                                                   {"Z3", 36},
+                                                                   {"Z4", 12},
+                                                                   {"Z5", 5},
+                                                                   {"Z6", 44},
+                                                                   {"Z7", 44},
+                                                                   {"Z8", 5}}) {
     EXPECT_EQ(ParamValue(design, kName), kValue) << kName;
   }
 }
@@ -701,6 +703,12 @@ TEST(ParameterizedScopeResolutionElaboration,
       "  static enum int {S = P + 3, U} s;\n"
       "  localparam int L = U * 2;\n"
       "endclass\n"
+      "class Q #(parameter P = 1);\n"
+      "  typedef struct {\n"
+      "    enum logic [3:0] {A = P + 3, B} x;\n"
+      "    enum logic [3:0] {K, J} y;\n"
+      "  } s_t;\n"
+      "endclass\n"
       "module m;\n"
       "  localparam int N1 = C#(2)::E;\n"
       "  localparam int N2 = C#(2)::F;\n"
@@ -716,6 +724,8 @@ TEST(ParameterizedScopeResolutionElaboration,
       "  localparam int N12 = D#(2)::U;\n"
       "  localparam int N13 = D#(2)::L;\n"
       "  localparam int N14 = D#()::U;\n"
+      "  localparam int N15 = Q#(2)::A;\n"
+      "  localparam int N16 = Q#(2)::J;\n"
       "endmodule\n",
       f, "m");
   ASSERT_NE(design, nullptr);
@@ -735,7 +745,9 @@ TEST(ParameterizedScopeResolutionElaboration,
            {"N11", 22},
            {"N12", 6},
            {"N13", 12},
-           {"N14", 5}}) {
+           {"N14", 5},
+           {"N15", 5},
+           {"N16", 1}}) {
     EXPECT_EQ(ParamValue(design, kName), kValue) << kName;
   }
 }
@@ -845,6 +857,10 @@ TEST(ParameterizedScopeResolutionElaboration,
       "  typedef enum logic [7:0] {E = 5, F = P + 10} e_t;\n"
       "  localparam int L = E + P;\n"
       "endclass\n"
+      "class D #(parameter P = 1);\n"
+      "  typedef shortint h_t;\n"
+      "  typedef enum h_t {G = 5, H = P + 10} e_t;\n"
+      "endclass\n"
       "module sub #(parameter int W = 0);\n"
       "endmodule\n"
       "module m;\n"
@@ -855,13 +871,14 @@ TEST(ParameterizedScopeResolutionElaboration,
       "  end\n"
       "  sub #(.W(C#(2)::F + 1)) u();\n"
       "  localparam int N1 = {1'b1, C#(2)::F};\n"
+      "  localparam int N2 = {1'b1, D#(2)::H};\n"
       "endmodule\n",
       f, "m");
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
   for (const auto& [kName, kValue] :
        std::initializer_list<std::pair<std::string_view, int64_t>>{
-           {"N1", 268}}) {
+           {"N1", 268}, {"N2", 65548}}) {
     EXPECT_EQ(ParamValue(design, kName), kValue) << kName;
   }
   const RtlirVariable* v = FindVar(design, "m", "v");
