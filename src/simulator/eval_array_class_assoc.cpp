@@ -171,6 +171,7 @@ const ClassTypeInfo* DeclaredClassOfHandle(const Expr* side, SimContext& ctx) {
                             : nullptr;
   }
   if (side->kind != ExprKind::kIdentifier) return nullptr;
+  if (side->text == "this") return ctx.CurrentMethodClass();
   std::string_view name = ctx.GetVariableClassType(side->text);
   if (name.empty() && ctx.CurrentMethodClass() != nullptr) {
     name = PropertyClassName(ctx.CurrentThis(), ctx.CurrentMethodClass(),

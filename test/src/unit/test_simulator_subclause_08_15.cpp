@@ -564,4 +564,36 @@ TEST(SuperSimulation,
   LowerRunAndCheck(f, design, {{"r1", 4u}, {"r2", 43u}, {"r3", 43u}});
 }
 
+TEST(SuperSimulation, SuperReachesTheBaseEnumNames) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  class P;\n"
+                 "    typedef enum {A = 3, B = 8} e_t;\n"
+                 "    int c = 7;\n"
+                 "  endclass\n"
+                 "  class D extends P;\n"
+                 "    int A = 9;\n"
+                 "    typedef enum {c = 5} d_t;\n"
+                 "    function void show();\n"
+                 "      $display(\"%0d %0d %0d\", super.A, super.B, super.c);\n"
+                 "      $display(\"%0d %0d %0d\", this.A, this.B, this.c);\n"
+                 "    endfunction\n"
+                 "  endclass\n"
+                 "  class E extends D;\n"
+                 "    function int up();\n"
+                 "      return super.B;\n"
+                 "    endfunction\n"
+                 "  endclass\n"
+                 "  E e = new;\n"
+                 "  initial begin\n"
+                 "    e.show();\n"
+                 "    $display(\"%0d\", e.up());\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "3 8 7\n9 8 5\n8\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

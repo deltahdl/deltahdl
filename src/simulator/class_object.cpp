@@ -1,5 +1,6 @@
 #include "simulator/class_object.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -12,6 +13,7 @@
 #include "common/arena.h"
 #include "common/types.h"
 #include "parser/ast_class.h"
+#include "simulator/evaluation.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign_internal.h"
 #include "simulator/variable.h"
@@ -63,6 +65,26 @@ const ClassTypeInfo* ClassTypeInfo::StaticPropertyOwner(
   return nullptr;
 }
 
+bool ClassTypeInfo::DeclaresMember(const std::string& name) const {
+  return static_properties.contains(name) || methods.contains(name) ||
+         std::ranges::any_of(properties, [&name](const PropertyInfo& prop) {
+           return prop.name == name;
+         });
+}
+
+const ClassTypeInfo* ClassTypeInfo::EnumConstantDeclarer(
+    std::string_view name) const {
+  const std::string kKey(name);
+  const ClassTypeInfo* declarer = this;
+  while (declarer != nullptr && !declarer->enum_members.contains(kKey))
+    declarer = declarer->parent;
+  if (declarer == nullptr) return nullptr;
+  for (const auto* t = this; t != declarer; t = t->parent) {
+    if (t->DeclaresMember(kKey)) return nullptr;
+  }
+  return declarer;
+}
+
 const Logic4Vec* ClassObject::FindPropertyValue(std::string_view name) const {
   std::string key(name);
   if (auto cell = ref_cells.find(key); cell != ref_cells.end())
@@ -97,7 +119,17 @@ Logic4Vec ClassObject::GetProperty(std::string_view name, Arena& arena) const {
   const ClassTypeInfo* declarer =
       type != nullptr ? type->StaticPropertyDeclarer(name) : nullptr;
   if (declarer != nullptr) return declarer->static_properties.find(key)->second;
-  return MakeLogic4VecVal(arena, 32, 0);
+  Logic4Vec constant = MakeLogic4VecVal(arena, 32, 0);
+  TryClassScopeEnumLiteral(name, type, arena, constant);
+  return constant;
+}
+
+static const ClassTypeInfo* LevelDeclaredBy(const ClassTypeInfo* type,
+                                            const ClassTypeInfo* declared) {
+  for (const auto* t = type; t != nullptr; t = t->parent) {
+    if (t->decl != nullptr && t->decl == declared->decl) return t;
+  }
+  return declared;
 }
 
 static Logic4Vec StoredPropertyValue(const Logic4Vec& val) {
@@ -149,6 +181,14 @@ ModuleItem* ClassObject::ResolveMethodForType(
 Logic4Vec ClassObject::GetPropertyForType(std::string_view name,
                                           const ClassTypeInfo* declared_type,
                                           Arena& arena) const {
+  const ClassTypeInfo* constant =
+      declared_type != nullptr
+          ? LevelDeclaredBy(type, declared_type)->EnumConstantDeclarer(name)
+          : nullptr;
+  if (constant != nullptr) {
+    const auto kMember = constant->enum_members.find(std::string(name));
+    return ClassEnumLiteral(*constant, kMember->first, kMember->second, arena);
+  }
   for (const auto* t = declared_type; t != nullptr; t = t->parent) {
     std::string scoped = std::string(t->name) + "::" + std::string(name);
     auto it = properties.find(scoped);

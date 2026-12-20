@@ -141,6 +141,10 @@ struct ClassTypeInfo {
 
   const ClassTypeInfo* StaticPropertyOwner(std::string_view name) const;
 
+  bool DeclaresMember(const std::string& name) const;
+
+  const ClassTypeInfo* EnumConstantDeclarer(std::string_view name) const;
+
   struct EnumLiteralShape {
     uint32_t width = 32;
     bool is_signed = false;

@@ -41,22 +41,13 @@ static bool DeclaresValueParam(const ClassDecl* decl, std::string_view name) {
   return false;
 }
 
-static bool DeclaresMemberItself(const ClassTypeInfo& cls,
-                                 const std::string& name) {
-  return cls.static_properties.contains(name) || cls.methods.contains(name) ||
-         std::ranges::any_of(cls.properties,
-                             [&](const ClassTypeInfo::PropertyInfo& prop) {
-                               return prop.name == name;
-                             });
-}
-
 static const ClassTypeInfo* ClassDeclaringEnumConstant(
     std::string_view name, const ClassTypeInfo* cls) {
   const std::string kKey(name);
   for (; cls != nullptr; cls = cls->enclosing) {
     for (const auto* t = cls; t != nullptr; t = t->parent) {
       if (t->enum_members.contains(kKey)) return t;
-      if (DeclaresMemberItself(*t, kKey)) return nullptr;
+      if (t->DeclaresMember(kKey)) return nullptr;
     }
   }
   return nullptr;

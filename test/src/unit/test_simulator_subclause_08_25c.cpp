@@ -804,4 +804,26 @@ TEST(ClassSim, DISABLED_SpecializationTypedefKeepsTheActualsDimensions) {
                     {"r11", 1u}});
 }
 
+TEST(ParameterizedClassEnumSim, AHandleReachesItsSpecializationsEnumNames) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class G #(int N = 1);\n"
+                       "    typedef enum {A = N + 1} e_t;\n"
+                       "    function int own();\n"
+                       "      return this.A;\n"
+                       "    endfunction\n"
+                       "  endclass\n"
+                       "  G #(5) g = new;\n"
+                       "  G #() d = new;\n"
+                       "  function automatic int f(G #(5) h);\n"
+                       "    return h.A;\n"
+                       "  endfunction\n"
+                       "  initial $display(\"%0d %0d %0d %0d %0d\", g.A, d.A, "
+                       "f(g), g.own(), d.own());\n"
+                       "endmodule\n",
+                       f),
+            "6 2 6 6 2\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

@@ -852,4 +852,30 @@ TEST(ClassScopeResolutionSim,
                     {"r6", 9u}});
 }
 
+TEST(ClassScopeEnumSim, APackagesClassNamesTheConstantsItInherits) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package q;\n"
+                 "  class P;\n"
+                 "    typedef enum {A = 3, B = 8} e_t;\n"
+                 "    static int v = 4;\n"
+                 "  endclass\n"
+                 "  class D extends P;\n"
+                 "  endclass\n"
+                 "  class E extends P;\n"
+                 "    static int A = 6;\n"
+                 "    typedef enum {v = 2} f_t;\n"
+                 "  endclass\n"
+                 "endpackage\n"
+                 "module t;\n"
+                 "  initial begin\n"
+                 "    $display(\"%0d %0d %0d\", q::P::B, q::D::B, q::D::v);\n"
+                 "    $display(\"%0d %0d %0d\", q::E::A, q::E::B, q::E::v);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "8 8 4\n6 8 2\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

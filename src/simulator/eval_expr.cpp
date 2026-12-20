@@ -154,46 +154,12 @@ static bool TryClassPropertyAccess(const MemberAccess& ma, Logic4Vec& out) {
   return true;
 }
 
-static bool TryClassEnumAccess(Variable* base_var, std::string_view field_name,
-                               SimContext& ctx, Arena& arena, Logic4Vec& out) {
-  if (!base_var) return false;
-  auto handle = base_var->value.ToUint64();
-  auto* obj = ctx.GetClassObject(handle);
-  if (!obj || !obj->type) return false;
-  auto it = obj->type->enum_members.find(std::string(field_name));
-  if (it == obj->type->enum_members.end()) return false;
-  out = ClassEnumLiteral(*obj->type, it->first, it->second, arena);
-  return true;
-}
-
-static bool TryObjectMember(const MemberAccess& ma, Logic4Vec& out) {
-  return TryClassEnumAccess(ma.base_var, ma.field_name, ma.ctx, ma.arena,
-                            out) ||
-         TryClassPropertyAccess(ma, out);
-}
-
 static bool TryArrayOrObjectMember(const MemberAccess& ma, Logic4Vec& out) {
   const bool kObjectOnly = ma.ctx.NearestLocalIsNoArray(ma.base_name);
-  if (kObjectOnly && TryObjectMember(ma, out)) return true;
+  if (kObjectOnly && TryClassPropertyAccess(ma, out)) return true;
   if (TryCollectionAccess(ma.base_name, ma.field_name, ma.ctx, ma.arena, out))
     return true;
-  return !kObjectOnly && TryObjectMember(ma, out);
-}
-
-static bool TryLocalStaticMember(const ClassTypeInfo* cls_type,
-                                 std::string_view field_name, Arena& arena,
-                                 Logic4Vec& out) {
-  auto it = cls_type->static_properties.find(std::string(field_name));
-  if (it != cls_type->static_properties.end()) {
-    out = it->second;
-    return true;
-  }
-  auto eit = cls_type->enum_members.find(std::string(field_name));
-  if (eit != cls_type->enum_members.end()) {
-    out = ClassEnumLiteral(*cls_type, eit->first, eit->second, arena);
-    return true;
-  }
-  return false;
+  return !kObjectOnly && TryClassPropertyAccess(ma, out);
 }
 
 static bool TryInterfaceStaticMember(const ClassTypeInfo* cls_type,
@@ -218,9 +184,7 @@ static bool TryStaticMemberAccess(std::string_view base_name,
                                   Arena& arena, Logic4Vec& out) {
   auto* cls_type = ctx.FindClassType(base_name);
   if (!cls_type) return false;
-  for (const auto* t = cls_type; t != nullptr; t = t->parent) {
-    if (TryLocalStaticMember(t, field_name, arena, out)) return true;
-  }
+  if (TryInheritedStaticMember(cls_type, field_name, arena, out)) return true;
   return cls_type->is_interface &&
          TryInterfaceStaticMember(cls_type, field_name, arena, out);
 }

@@ -444,4 +444,28 @@ TEST(OverriddenMemberSimulation,
       {{"r1", 30u}, {"r2", 1u}, {"r3", 1u}, {"r4", 15u}, {"r5", 5u}});
 }
 
+TEST(OverriddenMemberSimulation,
+     AHandleReachesTheEnumNameOrPropertyOfItsClass) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class P;\n"
+                       "    typedef enum {A = 3, B = 4} e_t;\n"
+                       "    int c = 7;\n"
+                       "  endclass\n"
+                       "  class D extends P;\n"
+                       "    int A = 9;\n"
+                       "    typedef enum {c = 5} d_t;\n"
+                       "  endclass\n"
+                       "  D d = new;\n"
+                       "  P p = d;\n"
+                       "  initial begin\n"
+                       "    $display(\"%0d %0d %0d\", p.A, p.B, p.c);\n"
+                       "    $display(\"%0d %0d %0d\", d.A, d.B, d.c);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "3 4 7\n9 4 5\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

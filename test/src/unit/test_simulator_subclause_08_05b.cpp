@@ -548,7 +548,7 @@ TEST(ObjectPropertySim, PropertyAndEnumNameThroughAHandleInEachPlace) {
   EXPECT_EQ(f.ctx.FindVariable("r6")->value.ToUint64(), 89u);
 }
 
-TEST(ObjectPropertySim, DISABLED_EnumNameThroughAHandleThatIsNotAVariable) {
+TEST(ObjectPropertySim, EnumNameThroughAHandleThatIsNotAVariable) {
   SimFixture f;
   auto* design = ElaborateSrc(
       "class P;\n"

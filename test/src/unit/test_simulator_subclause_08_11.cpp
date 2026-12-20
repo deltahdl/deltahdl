@@ -489,4 +489,30 @@ TEST(ThisSim, DISABLED_ThisInAnInlineConstraintOfAMethodNamesTheObject) {
   LowerRunAndCheck(f, design, {{"r1", 5u}, {"r2", 6u}, {"r3", 7u}, {"r4", 8u}});
 }
 
+TEST(ThisSim, ThisReachesTheEnumerationConstantsOfItsClass) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class P;\n"
+                       "    typedef enum {LO = 10, HI = 1123} e_t;\n"
+                       "    function int own();\n"
+                       "      return this.HI;\n"
+                       "    endfunction\n"
+                       "  endclass\n"
+                       "  class D extends P;\n"
+                       "    task show();\n"
+                       "      $display(\"%0d %0d\", this.LO, this.own());\n"
+                       "    endtask\n"
+                       "  endclass\n"
+                       "  P p = new;\n"
+                       "  D d = new;\n"
+                       "  initial begin\n"
+                       "    $display(\"%0d\", p.own());\n"
+                       "    d.show();\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1123\n10 1123\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

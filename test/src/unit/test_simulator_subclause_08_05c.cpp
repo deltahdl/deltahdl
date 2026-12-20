@@ -129,4 +129,64 @@ TEST(ObjectPropertySim, AShallowCopyTakesTheElementsOfAnAssociativeProperty) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(ObjectPropertySim, EnumNameThroughAHandleHeldAnywhere) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  class P;\n"
+          "    typedef enum logic [2:0] {LO = 1, HI = 5} e_t;\n"
+          "  endclass\n"
+          "  class S;\n"
+          "    static P h;\n"
+          "  endclass\n"
+          "  typedef struct { P h; int n; } s_t;\n"
+          "  P p = new;\n"
+          "  P qu[$];\n"
+          "  P dy[];\n"
+          "  P aa[string];\n"
+          "  s_t st;\n"
+          "  function automatic P mk();\n"
+          "    return p;\n"
+          "  endfunction\n"
+          "  initial begin\n"
+          "    S::h = p; st.h = p;\n"
+          "    qu.push_back(p); dy = new[2]; dy[1] = p; aa[\"k\"] = p;\n"
+          "    $display(\"%b %b %b\", S::h.HI, st.h.HI, mk().HI);\n"
+          "    $display(\"%b %b %b\", qu[0].HI, dy[1].HI, aa[\"k\"].HI);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "101 101 101\n101 101 101\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ObjectPropertySim, EnumNameThroughANullHandle) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  class P;\n"
+                 "    typedef enum logic [2:0] {LO = 1, HI = 5} e_t;\n"
+                 "  endclass\n"
+                 "  class Q;\n"
+                 "    P peer;\n"
+                 "    function void show();\n"
+                 "      $display(\"%b %b\", peer.HI, this.peer.HI);\n"
+                 "    endfunction\n"
+                 "  endclass\n"
+                 "  P p;\n"
+                 "  Q q = new;\n"
+                 "  function automatic P none();\n"
+                 "    return null;\n"
+                 "  endfunction\n"
+                 "  initial begin\n"
+                 "    $display(\"%b %b %b\", p.HI, q.peer.HI, none().HI);\n"
+                 "    q.show();\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "101 101 101\n101 101\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

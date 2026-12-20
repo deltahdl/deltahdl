@@ -181,41 +181,46 @@ bool ResolveStaticHandlePath(const Expr* access, SimContext& ctx, Arena& arena,
   return base != access && ResolveStaticPropertyBase(base, ctx, arena, ref);
 }
 
-static const ClassTypeInfo* StaticDeclarerSeenThrough(const Expr* access,
-                                                      SimContext& ctx) {
+static const ClassTypeInfo* ClassSeenThrough(const Expr* access,
+                                             SimContext& ctx) {
   if (access->kind != ExprKind::kMemberAccess || access->is_scope_resolution ||
       access->lhs == nullptr || access->rhs == nullptr ||
       access->rhs->kind != ExprKind::kIdentifier) {
     return nullptr;
   }
-  const ClassTypeInfo* cls = DeclaredClassOfHandle(access->lhs, ctx);
-  return cls != nullptr ? cls->StaticPropertyDeclarer(access->rhs->text)
-                        : nullptr;
+  return DeclaredClassOfHandle(access->lhs, ctx);
+}
+
+static bool ReadsThroughNull(const Expr* access, SimContext& ctx,
+                             Arena& arena) {
+  return EvalExpr(access->lhs, ctx, arena).ToUint64() == kNullClassHandle;
 }
 
 const ClassTypeInfo* NullHandleStaticDeclarer(const Expr* access,
                                               SimContext& ctx, Arena& arena) {
-  const ClassTypeInfo* declarer = StaticDeclarerSeenThrough(access, ctx);
-  if (declarer == nullptr ||
-      EvalExpr(access->lhs, ctx, arena).ToUint64() != kNullClassHandle) {
-    return nullptr;
-  }
-  return declarer;
+  const ClassTypeInfo* cls = ClassSeenThrough(access, ctx);
+  const ClassTypeInfo* declarer =
+      cls != nullptr ? cls->StaticPropertyDeclarer(access->rhs->text) : nullptr;
+  return declarer != nullptr && ReadsThroughNull(access, ctx, arena) ? declarer
+                                                                     : nullptr;
 }
 
 bool TryReadDeclaredStatic(const Expr* access, SimContext& ctx,
                            Logic4Vec& out) {
-  const ClassTypeInfo* declarer = StaticDeclarerSeenThrough(access, ctx);
-  if (declarer == nullptr) return false;
-  out =
-      declarer->static_properties.find(std::string(access->rhs->text))->second;
-  return true;
+  const ClassTypeInfo* cls = ClassSeenThrough(access, ctx);
+  return cls != nullptr &&
+         TryInheritedStaticMember(cls, access->rhs->text, ctx.GetArena(), out);
 }
 
 bool TryNullHandleStaticMember(const Expr* expr, SimContext& ctx, Arena& arena,
                                Logic4Vec& out) {
-  return NullHandleStaticDeclarer(expr, ctx, arena) != nullptr &&
-         TryReadDeclaredStatic(expr, ctx, out);
+  Logic4Vec held;
+  if (!TryReadDeclaredStatic(expr, ctx, held) ||
+      !ReadsThroughNull(expr, ctx, arena)) {
+    return false;
+  }
+  out = held;
+  return true;
 }
 
 bool TryStaticHandleMember(const Expr* expr, SimContext& ctx, Arena& arena,

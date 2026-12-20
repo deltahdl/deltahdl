@@ -81,19 +81,33 @@ const ClassTypeInfo* PackageQualifiedClassOf(const Expr* expr, SimContext& ctx,
   return cls;
 }
 
+bool TryLocalStaticMember(const ClassTypeInfo* cls, std::string_view name,
+                          Arena& arena, Logic4Vec& out) {
+  const std::string kKey(name);
+  auto it = cls->static_properties.find(kKey);
+  if (it != cls->static_properties.end()) {
+    out = it->second;
+    return true;
+  }
+  auto eit = cls->enum_members.find(kKey);
+  if (eit == cls->enum_members.end()) return false;
+  out = ClassEnumLiteral(*cls, eit->first, eit->second, arena);
+  return true;
+}
+
+bool TryInheritedStaticMember(const ClassTypeInfo* cls, std::string_view name,
+                              Arena& arena, Logic4Vec& out) {
+  for (const auto* t = cls; t != nullptr; t = t->parent) {
+    if (TryLocalStaticMember(t, name, arena, out)) return true;
+  }
+  return false;
+}
+
 bool TryPackageClassStaticMember(const Expr* expr, SimContext& ctx,
                                  Arena& arena, Logic4Vec& out) {
   std::string_view member;
   const ClassTypeInfo* cls = PackageQualifiedClassOf(expr, ctx, member);
-  if (cls == nullptr) return false;
-  if (const ClassTypeInfo* declarer = cls->StaticPropertyDeclarer(member)) {
-    out = declarer->static_properties.find(std::string(member))->second;
-    return true;
-  }
-  auto eit = cls->enum_members.find(std::string(member));
-  if (eit == cls->enum_members.end()) return false;
-  out = ClassEnumLiteral(*cls, eit->first, eit->second, arena);
-  return true;
+  return cls != nullptr && TryInheritedStaticMember(cls, member, arena, out);
 }
 
 }  // namespace delta

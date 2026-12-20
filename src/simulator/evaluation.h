@@ -264,6 +264,12 @@ struct ClassObject;
 bool TryClassScopeEnumLiteral(std::string_view name, const ClassTypeInfo* cls,
                               Arena& arena, Logic4Vec& out);
 
+bool TryLocalStaticMember(const ClassTypeInfo* cls, std::string_view name,
+                          Arena& arena, Logic4Vec& out);
+
+bool TryInheritedStaticMember(const ClassTypeInfo* cls, std::string_view name,
+                              Arena& arena, Logic4Vec& out);
+
 Logic4Vec ClassEnumLiteral(const ClassTypeInfo& cls, const std::string& name,
                            uint64_t value, Arena& arena);
 

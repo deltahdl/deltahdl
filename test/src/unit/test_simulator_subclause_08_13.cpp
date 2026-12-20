@@ -729,4 +729,27 @@ TEST(InheritanceSimulation,
                     {"r10", 6u}});
 }
 
+TEST(InheritanceSimulation, AnInheritedEnumNameIsReadThroughEachHandle) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class P;\n"
+                       "    typedef enum {A = 3, B = 8} e_t;\n"
+                       "  endclass\n"
+                       "  class M extends P;\n"
+                       "  endclass\n"
+                       "  class D extends M;\n"
+                       "  endclass\n"
+                       "  D d = new;\n"
+                       "  D none;\n"
+                       "  D da[2];\n"
+                       "  initial begin\n"
+                       "    da[1] = d;\n"
+                       "    $display(\"%0d %0d %0d\", d.B, da[1].A, none.B);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "8 3 8\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
