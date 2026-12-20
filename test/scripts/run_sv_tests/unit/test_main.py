@@ -238,7 +238,17 @@ def test_no_tests_exits_one(
     assert get_exit_code(run) == 1
 
 
-def test_the_files_run_on_as_many_threads_as_there_are_processors(
+@pytest.mark.parametrize(
+    ("processors", "workers"), [(4, 3), (2, 1), (1, 1), (None, 1)],
+)
+def test_one_processor_is_left_free_while_there_is_another(
+    rst: ModuleType, processors: int | None, workers: int,
+) -> None:
+    with patch.object(rst.os, "cpu_count", return_value=processors):
+        assert rst.worker_count() == workers
+
+
+def test_the_files_run_on_as_many_threads_as_there_are_workers(
     rst: ModuleType,
     get_exit_code: Callable[[Callable[[], object]], int | str | None],
 ) -> None:

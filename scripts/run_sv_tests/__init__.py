@@ -511,8 +511,8 @@ def _libraries_or_exit() -> dict[str, Library]:
         sys.exit(1)
 
 
-def worker_count() -> int | None:
-    return os.cpu_count()
+def worker_count() -> int:
+    return max(1, (os.cpu_count() or 1) - 1)
 
 
 def _run_all(

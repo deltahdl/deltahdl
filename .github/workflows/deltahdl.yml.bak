@@ -52,7 +52,7 @@ jobs:
             -DCMAKE_CXX_FLAGS_DEBUG=-gline-tables-only \
             -DCMAKE_C_FLAGS_DEBUG=-gline-tables-only \
             -DDELTAHDL_SANITIZERS=ON
-          cmake --build build --parallel 4 --target deltahdl
+          cmake --build build --parallel "$(( $(nproc) - 1 ))" --target deltahdl
           targets=$( {
             grep -oP 'add_unit_test\(\K[^)]+' test/src/unit/CMakeLists.txt
             grep -oP 'add_integration_test\(\K[^)]+' \
@@ -60,7 +60,7 @@ jobs:
               | sed 's/^/integration_/'
           } | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
             "$SHARD_SLICE")
-          cmake --build build --parallel 4 --target $targets
+          cmake --build build --parallel "$(( $(nproc) - 1 ))" --target $targets
       - name: Evict what the build did not use
         run: |
           age=$(( $(date +%s) - $(cat "$RUNNER_TEMP/ccache-epoch") + 5 ))
@@ -170,7 +170,7 @@ jobs:
             -DCMAKE_C_COMPILER=clang \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_BUILD_TYPE=Release
-          cmake --build build --parallel 2
+          cmake --build build --parallel "$(( $(getconf _NPROCESSORS_ONLN) - 1 ))"
       - name: Evict what the build did not use
         run: |
           age=$(( $(date +%s) - $(cat "$RUNNER_TEMP/ccache-epoch") + 5 ))
@@ -239,7 +239,7 @@ jobs:
             -DCMAKE_CXX_FLAGS_DEBUG=-gline-tables-only \
             -DCMAKE_C_FLAGS_DEBUG=-gline-tables-only \
             -DDELTAHDL_TSAN=ON
-          cmake --build build --parallel 4 --target deltahdl
+          cmake --build build --parallel "$(( $(nproc) - 1 ))" --target deltahdl
           targets=$( {
             grep -oP 'add_unit_test\(\K[^)]+' test/src/unit/CMakeLists.txt
             grep -oP 'add_integration_test\(\K[^)]+' \
@@ -247,7 +247,7 @@ jobs:
               | sed 's/^/integration_/'
           } | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
             "$SHARD_SLICE")
-          cmake --build build --parallel 4 --target $targets
+          cmake --build build --parallel "$(( $(nproc) - 1 ))" --target $targets
       - name: Evict what the build did not use
         run: |
           age=$(( $(date +%s) - $(cat "$RUNNER_TEMP/ccache-epoch") + 5 ))
@@ -357,7 +357,7 @@ jobs:
             -DCMAKE_C_COMPILER=clang \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_BUILD_TYPE=Release
-          cmake --build build --parallel 4 --target deltahdl
+          cmake --build build --parallel "$(( $(nproc) - 1 ))" --target deltahdl
           targets=$( {
             grep -oP 'add_unit_test\(\K[^)]+' test/src/unit/CMakeLists.txt
             grep -oP 'add_integration_test\(\K[^)]+' \
@@ -365,7 +365,7 @@ jobs:
               | sed 's/^/integration_/'
           } | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
             "$SHARD_SLICE")
-          cmake --build build --parallel 4 --target $targets
+          cmake --build build --parallel "$(( $(nproc) - 1 ))" --target $targets
       - name: Evict what the build did not use
         run: |
           age=$(( $(date +%s) - $(cat "$RUNNER_TEMP/ccache-epoch") + 5 ))
@@ -475,7 +475,7 @@ jobs:
             -DCMAKE_C_COMPILER=gcc \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_BUILD_TYPE=Release
-          cmake --build build --parallel 4 --target deltahdl
+          cmake --build build --parallel "$(( $(nproc) - 1 ))" --target deltahdl
           targets=$( {
             grep -oP 'add_unit_test\(\K[^)]+' test/src/unit/CMakeLists.txt
             grep -oP 'add_integration_test\(\K[^)]+' \
@@ -483,7 +483,7 @@ jobs:
               | sed 's/^/integration_/'
           } | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
             "$SHARD_SLICE")
-          cmake --build build --parallel 4 --target $targets
+          cmake --build build --parallel "$(( $(nproc) - 1 ))" --target $targets
       - name: Evict what the build did not use
         run: |
           age=$(( $(date +%s) - $(cat "$RUNNER_TEMP/ccache-epoch") + 5 ))
@@ -1149,7 +1149,16 @@ jobs:
       - name: Fix permissions
         run: chmod +x build/src/deltahdl
       - name: Supplemental E2E tests
-        run: PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests
+        run: |
+          shards=$(( $(getconf _NPROCESSORS_ONLN) - 1 ))
+          export shards
+          status=0
+          seq 0 $(( shards - 1 )) | xargs -P "$shards" -n 1 bash -c '
+            PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests \
+              --shard "$1/$shards" \
+              > "$RUNNER_TEMP/e2e-$1.log" 2>&1' run-e2e-shard || status=$?
+          cat "$RUNNER_TEMP"/e2e-*.log
+          exit "$status"
   supplemental-e2e-test-macos-arm64-clang:
     if: >-
       !cancelled()
@@ -1178,7 +1187,16 @@ jobs:
       - name: Fix permissions
         run: chmod +x build/src/deltahdl
       - name: Supplemental E2E tests
-        run: PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests
+        run: |
+          shards=$(( $(getconf _NPROCESSORS_ONLN) - 1 ))
+          export shards
+          status=0
+          seq 0 $(( shards - 1 )) | xargs -P "$shards" -n 1 bash -c '
+            PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests \
+              --shard "$1/$shards" \
+              > "$RUNNER_TEMP/e2e-$1.log" 2>&1' run-e2e-shard || status=$?
+          cat "$RUNNER_TEMP"/e2e-*.log
+          exit "$status"
   supplemental-e2e-test-tsan:
     env:
       TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
@@ -1202,7 +1220,16 @@ jobs:
       - name: Fix permissions
         run: chmod +x build/src/deltahdl
       - name: Supplemental E2E tests
-        run: PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests
+        run: |
+          shards=$(( $(getconf _NPROCESSORS_ONLN) - 1 ))
+          export shards
+          status=0
+          seq 0 $(( shards - 1 )) | xargs -P "$shards" -n 1 bash -c '
+            PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests \
+              --shard "$1/$shards" \
+              > "$RUNNER_TEMP/e2e-$1.log" 2>&1' run-e2e-shard || status=$?
+          cat "$RUNNER_TEMP"/e2e-*.log
+          exit "$status"
   supplemental-e2e-test-ubuntu-x86-64-clang:
     if: >-
       !cancelled()
@@ -1224,7 +1251,16 @@ jobs:
       - name: Fix permissions
         run: chmod +x build/src/deltahdl
       - name: Supplemental E2E tests
-        run: PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests
+        run: |
+          shards=$(( $(getconf _NPROCESSORS_ONLN) - 1 ))
+          export shards
+          status=0
+          seq 0 $(( shards - 1 )) | xargs -P "$shards" -n 1 bash -c '
+            PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests \
+              --shard "$1/$shards" \
+              > "$RUNNER_TEMP/e2e-$1.log" 2>&1' run-e2e-shard || status=$?
+          cat "$RUNNER_TEMP"/e2e-*.log
+          exit "$status"
   supplemental-e2e-test-ubuntu-x86-64-gcc:
     if: >-
       !cancelled()
@@ -1246,7 +1282,16 @@ jobs:
       - name: Fix permissions
         run: chmod +x build/src/deltahdl
       - name: Supplemental E2E tests
-        run: PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests
+        run: |
+          shards=$(( $(getconf _NPROCESSORS_ONLN) - 1 ))
+          export shards
+          status=0
+          seq 0 $(( shards - 1 )) | xargs -P "$shards" -n 1 bash -c '
+            PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests \
+              --shard "$1/$shards" \
+              > "$RUNNER_TEMP/e2e-$1.log" 2>&1' run-e2e-shard || status=$?
+          cat "$RUNNER_TEMP"/e2e-*.log
+          exit "$status"
   unit-test-asan-ubsan:
     env:
       ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
@@ -1269,7 +1314,7 @@ jobs:
       - name: Unit tests
         run: >-
           ctest --test-dir build/test/src/unit --verbose --timeout 60
-          --parallel "$(getconf _NPROCESSORS_ONLN)"
+          --parallel "$(( $(getconf _NPROCESSORS_ONLN) - 1 ))"
           --exclude-regex '_NOT_BUILT' --no-tests=error
     strategy:
       fail-fast: false
@@ -1340,7 +1385,7 @@ jobs:
       - name: Unit tests
         run: >-
           ctest --test-dir build/test/src/unit --verbose --timeout 60
-          --parallel "$(getconf _NPROCESSORS_ONLN)" --no-tests=error
+          --parallel "$(( $(getconf _NPROCESSORS_ONLN) - 1 ))" --no-tests=error
   unit-test-tsan:
     env:
       TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
@@ -1362,7 +1407,7 @@ jobs:
       - name: Unit tests
         run: >-
           ctest --test-dir build/test/src/unit --verbose --timeout 60
-          --parallel "$(getconf _NPROCESSORS_ONLN)"
+          --parallel "$(( $(getconf _NPROCESSORS_ONLN) - 1 ))"
           --exclude-regex '_NOT_BUILT' --no-tests=error
     strategy:
       fail-fast: false
@@ -1427,7 +1472,7 @@ jobs:
       - name: Unit tests
         run: >-
           ctest --test-dir build/test/src/unit --verbose --timeout 60
-          --parallel "$(getconf _NPROCESSORS_ONLN)"
+          --parallel "$(( $(getconf _NPROCESSORS_ONLN) - 1 ))"
           --exclude-regex '_NOT_BUILT' --no-tests=error
     strategy:
       fail-fast: false
@@ -1492,7 +1537,7 @@ jobs:
       - name: Unit tests
         run: >-
           ctest --test-dir build/test/src/unit --verbose --timeout 60
-          --parallel "$(getconf _NPROCESSORS_ONLN)"
+          --parallel "$(( $(getconf _NPROCESSORS_ONLN) - 1 ))"
           --exclude-regex '_NOT_BUILT' --no-tests=error
     strategy:
       fail-fast: false

@@ -2,8 +2,8 @@
 description: >-
   Merge LLVM instrumentation profiles into one indexed .profdata with
   llvm-profdata merge -sparse: the inputs are split into batches of 100, the
-  batches are merged at once on every processor, each input announced with a
-  line as its batch starts, and the batches are then merged into the output.
+  batches are merged at once on every processor but one, each input announced
+  with a line as its batch starts, and the batches are then merged into the output.
   Say so in an annotation whenever the merge is not clean. llvm-profdata reports on standard error alone, where a warning
   on a step that goes on to succeed is read by nobody, and it passes some
   inputs without a word at all. Each such case is named here and either fails
@@ -72,7 +72,7 @@ runs:
         export batches_dir batch_size total batches log
         status=0
         if ! seq 0 $(( batches - 1 )) |
-          xargs -P "$(getconf _NPROCESSORS_ONLN)" -n 1 bash -c '
+          xargs -P "$(( $(nproc) - 1 ))" -n 1 bash -c '
             batch=$1
             first=$(( batch * batch_size + 1 ))
             count=$(( first - 1 ))
@@ -85,6 +85,7 @@ runs:
                 "$(( batch + 1 ))/${batches}"
             done < "${batches_dir}/${batch}.list"
             if llvm-profdata merge -sparse --failure-mode=any \
+              --num-threads=1 \
               "${inputs[@]}" -o "${batches_dir}/${batch}.profdata" \
               2> >(tee -a "${log}" >&2); then
               wait $!
@@ -105,7 +106,7 @@ runs:
           done
           echo "Merging the ${batches} batches into ${INPUT_OUTPUT}"
           if llvm-profdata merge -sparse --failure-mode=any \
-            --num-threads="$(getconf _NPROCESSORS_ONLN)" \
+            --num-threads="$(( $(nproc) - 1 ))" \
             "${merged[@]}" -o "${INPUT_OUTPUT}" \
             2> >(tee -a "${log}" >&2); then
             wait $!

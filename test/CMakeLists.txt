@@ -64,7 +64,8 @@ function(add_tier_test target source)
         target_link_options(${target} PRIVATE -Wl,--strip-all)
     endif()
     gtest_discover_tests(${target}
-        WORKING_DIRECTORY ${tier_test_program_dir})
+        WORKING_DIRECTORY ${tier_test_program_dir}
+        ${ARGN})
 endfunction()
 
 function(add_unit_test name)
@@ -72,7 +73,8 @@ function(add_unit_test name)
 endfunction()
 
 function(add_integration_test name)
-    add_tier_test(integration_${name} ${name}.cpp)
+    add_tier_test(integration_${name} ${name}.cpp
+        PROPERTIES RESOURCE_LOCK integration_${name})
 endfunction()
 
 add_subdirectory(src/unit)

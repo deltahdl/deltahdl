@@ -327,12 +327,12 @@ jobs:
       - if: ${{ !cancelled() }}
         name: Detect copy-paste in the scripts
         run: >-
-          jscpd --pattern "**/*.py" --threshold 0
+          jscpd --workers "$(( $(nproc) - 1 ))" --pattern "**/*.py" --threshold 0
           --reporters console .claude/scripts/
       - if: ${{ !cancelled() }}
         name: Detect copy-paste in their tests
         run: >-
-          jscpd --pattern "**/*.py" --threshold 0
+          jscpd --workers "$(( $(nproc) - 1 ))" --pattern "**/*.py" --threshold 0
           --reporters console .claude/test/scripts/
   list-scripts:
     outputs:
@@ -375,6 +375,7 @@ jobs:
         run: >-
           MYPYPATH=.claude/scripts
           python3 -m mypy --strict
+          --num-workers "$(( $(nproc) - 1 ))"
           .claude/scripts/
   mypy-test:
     runs-on: ubuntu-latest
@@ -400,6 +401,7 @@ jobs:
         run: >-
           MYPYPATH=.claude/scripts:.claude/test
           python3 -m mypy --strict --explicit-package-bases
+          --num-workers "$(( $(nproc) - 1 ))"
           .claude/test/scripts/
   pylint-src:
     runs-on: ubuntu-latest
@@ -494,10 +496,10 @@ jobs:
           restore-keys: |
             pip-${{ github.job }}-
       - name: Install tools
-        run: pip install pytest pytest-cov
+        run: pip install pytest pytest-cov pytest-xdist
       - name: Run the unit tests
         run: >-
-          python3 -m pytest
+          python3 -m pytest -n "$(( $(nproc) - 1 ))"
           .claude/test/scripts/${{ matrix.script }}/unit -v
           --import-mode=importlib
           --cov=.claude/scripts
@@ -505,7 +507,7 @@ jobs:
           --cov-report=
       - name: Run the integration tests
         run: >-
-          python3 -m pytest
+          python3 -m pytest -n "$(( $(nproc) - 1 ))"
           .claude/test/scripts/${{ matrix.script }}/integration -v
           --import-mode=importlib
           --cov=.claude/scripts
@@ -520,7 +522,7 @@ jobs:
           --show-missing
       - name: Run the end-to-end tests
         run: >-
-          python3 -m pytest
+          python3 -m pytest -n "$(( $(nproc) - 1 ))"
           .claude/test/scripts/${{ matrix.script }}/e2e -v
           --import-mode=importlib
     strategy:

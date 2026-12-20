@@ -1,3 +1,4 @@
+import argparse
 import contextlib
 import os
 import re
@@ -13,6 +14,8 @@ from lib.python.run_tests_common import (
 )
 
 TEST_DIR = REPO_ROOT / "test" / "src" / "e2e"
+
+SHARD_TEXT = re.compile(r"([0-9]+)/([0-9]+)")
 
 STATUS_TEXT = re.compile(r"[+-]?[0-9]+")
 
@@ -230,10 +233,33 @@ def run_test(sv_path: Path, expected_path: Path) -> tuple[bool, str]:
     return case_outcome(expected_text, result, status, artifact_detail)
 
 
+def shard(text: str) -> slice:
+    match = SHARD_TEXT.fullmatch(text)
+    if match is None or int(match[1]) >= int(match[2]):
+        msg = f"expected INDEX/COUNT with INDEX below COUNT, got {text!r}"
+        raise argparse.ArgumentTypeError(msg)
+    return slice(int(match[1]), None, int(match[2]))
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Run the supplemental end-to-end suite against deltahdl.",
+    )
+    parser.add_argument(
+        "--shard",
+        default=slice(None),
+        metavar="INDEX/COUNT",
+        type=shard,
+        help="Run every COUNTth case, from the one numbered INDEX, counting from 0.",
+    )
+    return parser.parse_args()
+
+
 def main() -> None:
+    args = parse_args()
     check_binary()
 
-    tests = collect_tests()
+    tests = collect_tests()[args.shard]
     if not tests:
         print(f"error: no test pairs found in {TEST_DIR}", file=sys.stderr)
         sys.exit(1)

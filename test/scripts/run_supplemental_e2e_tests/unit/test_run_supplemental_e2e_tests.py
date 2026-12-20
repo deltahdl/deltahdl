@@ -17,6 +17,15 @@ def _files(rst: ModuleType, **texts: str) -> Iterator[None]:
         yield
 
 
+@contextmanager
+def _command_line(*options: str) -> Iterator[None]:
+    with (
+        patch("sys.argv", ["run_supplemental_e2e_tests", *options]),
+        patch.dict("os.environ", {"LANGUAGE": "C"}),
+    ):
+        yield
+
+
 def _completed(
     stdout: str = "", stderr: str = "", returncode: int = 0,
 ) -> subprocess.CompletedProcess[str]:
@@ -400,9 +409,11 @@ def test_the_case_files_are_copied_before_the_library_is_built(
 def _run_main(
     rst: ModuleType, outcomes: dict[str, tuple[bool, str]],
     run_test: MagicMock | None = None,
+    options: tuple[str, ...] = (),
 ) -> int | str | None:
     pairs = [(Path(f"{n}.sv"), Path(f"{n}.expected")) for n in outcomes]
     with (
+        _command_line(*options),
         patch.object(rst, "check_binary"),
         patch.object(rst, "collect_tests", return_value=pairs),
         patch.object(
@@ -458,3 +469,35 @@ def test_each_case_runs_between_its_start_and_end_markers(rst: ModuleType) -> No
         ("start", "fail"), ("run", "fail"), ("end", "fail"),
         ("start", "hello"), ("run", "hello"), ("end", "hello"),
     ]
+
+
+def _cases_run(rst: ModuleType, *options: str) -> list[str]:
+    run_test = MagicMock(return_value=(True, ""))
+    _run_main(rst, dict.fromkeys("abcde", (True, "")), run_test, options)
+    return [call.args[0].stem for call in run_test.call_args_list]
+
+
+def test_every_case_runs_when_no_shard_is_named(rst: ModuleType) -> None:
+    assert _cases_run(rst) == ["a", "b", "c", "d", "e"]
+
+
+@pytest.mark.parametrize(
+    ("text", "cases"),
+    [("0/3", ["a", "d"]), ("1/3", ["b", "e"]), ("2/3", ["c"])],
+)
+def test_a_shard_runs_its_own_share_of_the_cases(
+    rst: ModuleType, text: str, cases: list[str],
+) -> None:
+    assert _cases_run(rst, "--shard", text) == cases
+
+
+def test_a_shard_that_holds_no_case_exits_one(rst: ModuleType) -> None:
+    assert _run_main(rst, {"a": (True, "")}, options=("--shard", "1/2")) == 1
+
+
+@pytest.mark.parametrize("text", ["3/3", "0/0", "1", "-1/3", "a/b"])
+def test_text_that_names_no_shard_is_quoted_in_the_error(
+    rst: ModuleType, text: str,
+) -> None:
+    with pytest.raises(rst.argparse.ArgumentTypeError, match=f"got '{text}'$"):
+        rst.shard(text)

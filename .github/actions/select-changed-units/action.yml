@@ -68,7 +68,7 @@ runs:
         fi
         rm -rf "${out}"
         mkdir -p "${out}/scan" "${out}/manifests" "${out}/todo"
-        jobs=$(getconf _NPROCESSORS_ONLN)
+        jobs=$(( $(nproc) - 1 ))
         chunk=500
         : > "${out}/units.tsv"
         : > "${out}/external"

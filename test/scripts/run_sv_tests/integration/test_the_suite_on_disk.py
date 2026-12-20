@@ -145,8 +145,10 @@ def test_standard_output_goes_nowhere_once_its_pipe_broke(
     assert _printed_after_the_pipe_broke(rst, tmp_path) == ""
 
 
-def test_a_file_runs_on_each_processor_of_the_machine(rst: ModuleType) -> None:
-    assert rst.worker_count() == os.cpu_count()
+def test_a_file_runs_on_each_processor_of_the_machine_but_one(
+    rst: ModuleType,
+) -> None:
+    assert rst.worker_count() == max(1, (os.cpu_count() or 1) - 1)
 
 
 def test_the_report_keeps_a_character_outside_ascii(

@@ -37,7 +37,7 @@ runs:
         restore-keys: |
           pip-${{ github.job }}-
     - name: Install tools
-      run: pip install pytest pytest-cov
+      run: pip install pytest pytest-cov pytest-xdist
       shell: bash
     - env:
         INPUT_PACKAGE: ${{ inputs.package }}
@@ -54,6 +54,7 @@ runs:
             continue
           fi
           python3 -m pytest "$INPUT_TESTS/$tier" -v \
+            -n "$(( $(nproc) - 1 ))" \
             --cov="$INPUT_PACKAGE" \
             --cov-branch \
             --cov-report=term-missing \

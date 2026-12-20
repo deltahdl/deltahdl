@@ -61,6 +61,7 @@ def _run_main_with_fake(
 ) -> None:
     with patch.object(rst, "TEST_DIR", test_dir), \
          patch.object(rst, "check_binary"), \
+         patch("sys.argv", ["run_supplemental_e2e_tests"]), \
          patch.object(rst.subprocess, "run", side_effect=fake_run):
         rst.main()
 

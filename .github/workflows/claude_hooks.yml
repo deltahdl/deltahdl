@@ -327,12 +327,12 @@ jobs:
       - if: ${{ !cancelled() }}
         name: Detect copy-paste in the hooks
         run: >-
-          jscpd --pattern "**/*.py" --threshold 0
+          jscpd --workers "$(( $(nproc) - 1 ))" --pattern "**/*.py" --threshold 0
           --reporters console .claude/hooks/
       - if: ${{ !cancelled() }}
         name: Detect copy-paste in their tests
         run: >-
-          jscpd --pattern "**/*.py" --threshold 0
+          jscpd --workers "$(( $(nproc) - 1 ))" --pattern "**/*.py" --threshold 0
           --reporters console .claude/test/hooks/
   list-hooks:
     outputs:
@@ -375,6 +375,7 @@ jobs:
         run: >-
           MYPYPATH=.claude/hooks
           python3 -m mypy --strict
+          --num-workers "$(( $(nproc) - 1 ))"
           .claude/hooks/
   mypy-test:
     runs-on: ubuntu-latest
@@ -400,6 +401,7 @@ jobs:
         run: >-
           MYPYPATH=.claude/hooks:.claude/test
           python3 -m mypy --strict --explicit-package-bases
+          --num-workers "$(( $(nproc) - 1 ))"
           .claude/test/hooks/
   pylint-src:
     runs-on: ubuntu-latest
@@ -494,10 +496,10 @@ jobs:
           restore-keys: |
             pip-${{ github.job }}-
       - name: Install tools
-        run: pip install pytest pytest-cov
+        run: pip install pytest pytest-cov pytest-xdist
       - name: Run the unit and integration tests
         run: >-
-          python3 -m pytest
+          python3 -m pytest -n "$(( $(nproc) - 1 ))"
           .claude/test/hooks/${{ matrix.hook }} -v
           --import-mode=importlib
           --cov=.claude/hooks
@@ -536,10 +538,10 @@ jobs:
           restore-keys: |
             pip-${{ github.job }}-
       - name: Install tools
-        run: pip install pytest
+        run: pip install pytest pytest-xdist
       - name: Run the end-to-end tests
         run: >-
-          python3 -m pytest
+          python3 -m pytest -n "$(( $(nproc) - 1 ))"
           .claude/test/hooks/e2e -v
           --import-mode=importlib
   yamllint:
