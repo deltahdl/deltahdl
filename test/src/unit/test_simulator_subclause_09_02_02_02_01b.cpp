@@ -391,6 +391,8 @@ constexpr NamedRead kStaticPartReads[] = {
      "C::aa[\"j\"] = 1", "C::aa[\"k\"] = 1"},
     {"class C; static string s[2]; endclass", "C::s[1] == \"bc\"",
      "C::s[0] = \"x\"", "C::s[1] = \"bc\""},
+    {"class C; static string s[2] = '{\"a\", \"b\"}; endclass",
+     "C::s[1] == \"bc\"", "C::s[0] = \"xy\"", "C::s[1] = \"bc\""},
     {"class C; static int a[2]; static function int f(); return a[1];"
      " endfunction endclass",
      "C::f()", "C::a[0] = 1", "C::a[1] = 1"},
