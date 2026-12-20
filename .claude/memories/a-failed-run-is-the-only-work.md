@@ -1,16 +1,16 @@
 ---
 name: a-failed-run-is-the-only-work
-description: "While the last verdict of judge_run.py lists failures, the sole job is to fix the code so that CI passes: no other issue, draft, finding or started task is worked until a verdict lists none. Exempt are the integration and e2e coverage gates' errors, the unit gate's older gaps and what an open 'needs decision' issue names."
+description: "While the last verdict of judge_run.py lists failures, the sole job is to fix the code so that CI passes: no other issue, draft, finding or started task is worked until a verdict lists none, though a finding met meanwhile is still filed as an issue the moment it is found. Exempt are the integration and e2e coverage gates' errors, the unit gate's older gaps and what an open 'needs decision' issue names."
 metadata:
   node_type: memory
   type: feedback
-  modified: 2026-12-20T10:40:00.102Z
+  modified: 2026-12-20T15:00:00.000Z
   originSessionId: e05c36b9-2451-416e-b6c2-c82e365a04e6
 ---
 
 # A failed run is the only work
 
-When a verdict lists failures, fixing the code until CI passes is the one thing the session works on. Every issue, draft and task that fixes none of those failures waits, however far along it is. So does a finding met on the way: it is written in `<scratchpad>/push_state.md` and filed once CI passes. What the user asks for directly is still done.
+When a verdict lists failures, fixing the code until CI passes is the one thing the session works on. Every issue, draft and task that fixes none of those failures waits, however far along it is. So does the fix of a finding met on the way, but not its filing: the finding is filed as an issue the moment it is found, as every finding is ([[a-finding-goes-in-the-first-push-that-can-take-it]]), and only its fix waits, unless that fix is also the fix of a listed failure. What the user asks for directly is still done.
 
 Some failures are exempt, and `judge_run.py` leaves them out of the list it writes to `stops` in `judge_run.json`:
 
@@ -20,11 +20,12 @@ Some failures are exempt, and `judge_run.py` leaves them out of the list it writ
 
 Everything else counts, whichever push it was first charged to: the dead-code jobs, and a job that failed in each of main's last five runs, included.
 
-**Why:** On 2026-12-20 the user asked for this. Until then a red run needed only one of its failures fixed in the next push, the rest of the work went on beside it, and `main` stayed red from push to push.
+**Why:** On 2026-12-20 the user asked for this. Until then a red run needed only one of its failures fixed in the next push, the rest of the work went on beside it, and `main` stayed red from push to push. Later the same day the user corrected one part of it: findings had been piling up in `push_state.md` unfiled across red run after red run, and the user wants a problem on the tracker as soon as it is known, with no wait on CI.
 
 **How to apply:**
 
 - Trace each listed failure to the code that causes it and fix it there, with the clauses, tests and issue that fix needs, and never by weakening a test or a gate ([[never-weakening-a-gate]]).
 - Put every fix the push can take into one push, name each failure in the commit that fixes it, written as the verdict writes it, push, and judge the run ([[nothing-is-done-while-ci-runs]]). A list too long for one push goes out in parts.
 - `guard_bash.py` refuses a commit or a push that changes `src/`, `test/src/` or `lib/cpp/` and names none of them. The push check still asks for one rather than all ([[work-is-pushed-after-each-verdict]]). While autopilot is on, its Stop hook gives this job in place of the issue list, and a compaction restates it first.
-- Once a verdict lists nothing, close what CI has shown solved, file what was written down, and go on with the started work ([[started-work-goes-out-before-new-work]]).
+- A finding met while fixing them is searched for among the open issues and filed at once, or added to the open issue that holds it; `push_state.md` records its issue number, never an unfiled finding.
+- Once a verdict lists nothing, close what CI has shown solved and go on with the started work, the issues filed during the red runs included ([[started-work-goes-out-before-new-work]]).

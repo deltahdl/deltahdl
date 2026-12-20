@@ -110,8 +110,8 @@ problem one of them holds is added to that issue instead. Its fix, with its test
 first push that can take it, whatever code it goes through, in commits naming the issue with \
 Refs #N; one not fixed yet does not hold that push, and is worked first in the next. One that \
 needs a person's decision is labelled 'needs decision' with every other label it needs, and gets \
-no fix until decided. While the last verdict lists failures only their own problems are filed; any \
-other is written in push_state.md and filed once CI passes.
+no fix until decided. Filing never waits for CI: while the last verdict lists failures a finding \
+is still filed at once, and only its fix waits until a verdict lists none.
 - A standard's issue carries the standard's label (IEEE 1800-2023, IEEE 1800.2-2020 or IEEE \
 1735-2023) and its clause label (§N or Annex X, created first when the repository has none); an \
 issue about deltahdl itself carries neither. An issue about .claude/memories/ carries the \
@@ -237,13 +237,14 @@ user asks.
 RED_RULES = """\
 CI fails, and until a verdict lists no failure the sole job is to fix the code so that it passes. \
 Nothing else is worked: no issue, draft or task that fixes none of the failures listed, however \
-far along, and no finding met on the way, which is written in push_state.md and filed once CI \
-passes. The list leaves out what is exempt: the errors of assert-coverage-integration-tests and \
-assert-coverage-e2e-tests, the unit gate's gaps on lines no push since its last measurement added, \
-and a failure an open issue labelled 'needs decision' names. Trace each failure to the code that \
-causes it and fix it there, with the clauses, tests and issue its fix needs, never by weakening a \
-test or a gate. Fix every one the push can take, name each in the commit that fixes it, push, and \
-judge the run. What the user asks for directly is still done."""
+far along, and no fix of a finding met on the way, though the finding itself is filed as an issue \
+the moment it is found. The list leaves out what is exempt: the errors of \
+assert-coverage-integration-tests and assert-coverage-e2e-tests, the unit gate's gaps on lines no \
+push since its last measurement added, and a failure an open issue labelled 'needs decision' \
+names. Trace each failure to the code that causes it and fix it there, with the clauses, tests and \
+issue its fix needs, never by weakening a test or a gate. Fix every one the push can take, name \
+each in the commit that fixes it, push, and judge the run. What the user asks for directly is \
+still done."""
 
 CI_RULES = """\
 CI is running: judge_run.py is watching the last push, and nothing at all is done until it ends. \
