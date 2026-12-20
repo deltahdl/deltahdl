@@ -102,6 +102,7 @@ class CovergroupTable {
   const GenBlockSubroutineScope* ScopeOf(const Variable* v) const;
   void RecordNesting(const RtlirGenBlockCovergroup& nested);
   void RecordPackage(const CovergroupDecl* decl, std::string_view package);
+  std::string_view PackageOf(const CovergroupDecl* decl) const;
   std::string_view PackageOf(const CovergroupInstance& inst) const;
   GenBlockSubroutineScope DeclaringScope(const CovergroupDecl* decl,
                                          GenBlockSubroutineScope scope) const;
@@ -173,6 +174,9 @@ bool TryCovergroupNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);
 
 void RegisterUnitCovergroups(const std::vector<ModuleItem*>& items,
                              std::string_view scope, SimContext& ctx);
+
+void ConstructScopeCovergroup(const ModuleItem& item, std::string_view scope,
+                              SimContext& ctx, Arena& arena);
 
 std::optional<Logic4Vec> CovergroupPropertyNew(const ClassTypeInfo* type,
                                                std::string_view name,

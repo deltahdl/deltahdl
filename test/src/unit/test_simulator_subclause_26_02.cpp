@@ -656,4 +656,164 @@ TEST(PackageDeclarationSim, AnInheritedMethodIsCalledBesideAUnitFunction) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+struct CovergroupHome {
+  std::string_view opening;
+  std::string_view closing;
+  std::string_view prefix;
+};
+
+constexpr CovergroupHome kCovergroupHomes[] = {
+    {.opening = "package pk;\n",
+     .closing = "endpackage\nmodule m;\n  import pk::*;\n",
+     .prefix = "pk::"},
+    {.opening = "package pk;\n",
+     .closing = "endpackage\nmodule m;\n  import pk::g;\n",
+     .prefix = "pk::"},
+    {.opening = "", .closing = "module m;\n", .prefix = "$unit::"},
+};
+
+void ExpectFromEachHome(std::string_view declarations, std::string_view module,
+                        std::string_view expected,
+                        std::string_view earlier = "") {
+  for (const CovergroupHome& home : kCovergroupHomes) {
+    std::string body(module);
+    for (size_t at = body.find('@'); at != std::string::npos;
+         at = body.find('@', at))
+      body.replace(at, 1, home.prefix);
+    const std::string kDesign = std::string(earlier)
+                                    .append(home.opening)
+                                    .append(declarations)
+                                    .append(home.closing)
+                                    .append(body)
+                                    .append("endmodule\n");
+    SCOPED_TRACE(kDesign);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kDesign, f), expected);
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+TEST(PackageCovergroupVariableSim, ANewInTheDeclarationBuildsTheInstance) {
+  ExpectFromEachHome(
+      "int v = 7;\n"
+      "covergroup cg;\n"
+      "  coverpoint v { bins seven = {7}; bins eight = {8}; }\n"
+      "endgroup\n"
+      "cg g = new;\n",
+      "  initial begin\n"
+      "    $display(\"%0.0f\", g.get_inst_coverage());\n"
+      "    g.sample(); $display(\"%0.0f\", g.get_inst_coverage());\n"
+      "    @v = 8; @g.sample();\n"
+      "    $display(\"%0.0f %b\", @g.get_inst_coverage(), g == null);\n"
+      "  end\n",
+      "0\n50\n100 0\n");
+}
+
+TEST(PackageCovergroupVariableSim, TheModulesItemsOfTheirNamesAreNotSampled) {
+  ExpectFromEachHome(
+      "int v = 7;\n"
+      "localparam int N = 7;\n"
+      "covergroup cg;\n"
+      "  coverpoint v { bins seven = {N}; bins eight = {N + 1}; }\n"
+      "endgroup\n"
+      "cg g = new;\n",
+      "  localparam int N = 1;\n"
+      "  int v = 8;\n"
+      "  initial begin\n"
+      "    g.sample(); $display(\"%0.0f\", g.get_inst_coverage());\n"
+      "    v = 1; g.sample(); $display(\"%0.0f\", g.get_inst_coverage());\n"
+      "    @v = 8; g.sample(); $display(\"%0.0f\", g.get_inst_coverage());\n"
+      "  end\n",
+      "50\n50\n100\n");
+}
+
+TEST(PackageCovergroupVariableSim, FormalsTakeTheActualsOfNew) {
+  ExpectFromEachHome(
+      "int v = 7, n = 3;\n"
+      "covergroup cg(int low, int high = 9);\n"
+      "  coverpoint v { bins b[] = {low, 7, high}; }\n"
+      "endgroup\n"
+      "cg g = new(n);\n",
+      "  initial begin\n"
+      "    @n = 7;\n"
+      "    g.sample(); $display(\"%0.1f\", g.get_inst_coverage());\n"
+      "    @v = 3; g.sample(); $display(\"%0.1f\", g.get_inst_coverage());\n"
+      "    @v = 9; g.sample(); $display(\"%0.1f\", g.get_inst_coverage());\n"
+      "  end\n",
+      "33.3\n66.7\n100.0\n");
+}
+
+TEST(PackageCovergroupVariableSim, AClockingEventSamplesTheInstanceHeld) {
+  ExpectFromEachHome(
+      "bit c;\n"
+      "int v = 1;\n"
+      "covergroup cg @(posedge c);\n"
+      "  coverpoint v { bins one = {1}; bins two = {2}; }\n"
+      "endgroup\n"
+      "cg g = new;\n"
+      "cg later;\n",
+      "  bit c;\n"
+      "  initial begin\n"
+      "    #1 c = 1;\n"
+      "    #1 $display(\"%0.0f\", g.get_inst_coverage());\n"
+      "    @c = 1;\n"
+      "    #1 $display(\"%0.0f\", g.get_inst_coverage());\n"
+      "    @later = new; @v = 2; @c = 0;\n"
+      "    #1 $display(\"%0.0f %0.0f\", g.get_inst_coverage(),\n"
+      "                @later.get_inst_coverage());\n"
+      "    @c = 1;\n"
+      "    #1 $display(\"%0.0f %0.0f\", g.get_inst_coverage(),\n"
+      "                @later.get_inst_coverage());\n"
+      "  end\n",
+      "0\n50\n50 0\n100 50\n");
+}
+
+TEST(PackageCovergroupVariableSim, AVariableIsNullUntilAnInstanceIsAssigned) {
+  ExpectFromEachHome(
+      "int v = 7;\n"
+      "covergroup cg;\n"
+      "  coverpoint v { bins seven = {7}; bins eight = {8}; }\n"
+      "endgroup\n"
+      "cg g;\n"
+      "cg built = new;\n"
+      "cg same = built;\n"
+      "cg several [2];\n",
+      "  initial begin\n"
+      "    $display(\"%b %b\", g == null, @same == @built);\n"
+      "    g = new; g.sample(); @same.sample();\n"
+      "    $display(\"%b %0.0f %0.0f\", g == null, g.get_inst_coverage(),\n"
+      "             @built.get_inst_coverage());\n"
+      "    @several[1] = new; @v = 8; @several[1].sample();\n"
+      "    $display(\"%0.0f %0.0f\", @several[1].get_inst_coverage(),\n"
+      "             g.get_inst_coverage());\n"
+      "  end\n",
+      "1 1\n0 50 50\n50 50\n");
+}
+
+TEST(PackageCovergroupVariableSim, TheTypeComesFromAnotherPackage) {
+  for (std::string_view declared :
+       {"import q::*;\ncg g = new;\n", "import q::cg;\ncg g = new;\n",
+        "q::cg g = new;\n"}) {
+    ExpectFromEachHome(std::string(declared).append("int v = 8;\nbit c;\n"),
+                       "  initial begin\n"
+                       "    g.sample();\n"
+                       "    $display(\"%0.0f\", g.get_inst_coverage());\n"
+                       "    q::v = 8;\n"
+                       "    #1 @c = 1;\n"
+                       "    #1 $display(\"%0.0f\", g.get_inst_coverage());\n"
+                       "    q::c = 1;\n"
+                       "    #1 $display(\"%0.0f\", g.get_inst_coverage());\n"
+                       "  end\n",
+                       "50\n50\n100\n",
+                       "package q;\n"
+                       "  bit c;\n"
+                       "  int v = 7;\n"
+                       "  covergroup cg @(posedge c);\n"
+                       "    coverpoint v { bins seven = {7}; "
+                       "bins eight = {8}; }\n"
+                       "  endgroup\n"
+                       "endpackage\n");
+  }
+}
+
 }  // namespace

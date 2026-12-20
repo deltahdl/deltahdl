@@ -273,4 +273,43 @@ TEST(UnitPrefixPastANearerName, EachUnitsOwnNetIsDriven) {
   EXPECT_EQ(ValueOf(f, "c.own"), 4u);
 }
 
+TEST(SeparateUnitsCovergroupSim, EachUnitsVariableHoldsItsOwnInstance) {
+  SimFixture f;
+  ASSERT_NE(LowerUnits({"int v = 1;\n"
+                        "bit c;\n"
+                        "covergroup cg @(posedge c);\n"
+                        "  coverpoint v { bins b[] = {[0:1]}; }\n"
+                        "endgroup\n"
+                        "cg g = new;\n"
+                        "module top;\n"
+                        "  int sampled, untouched;\n"
+                        "  child u();\n"
+                        "  initial begin\n"
+                        "    g.sample();\n"
+                        "    sampled = int'(g.get_inst_coverage());\n"
+                        "    v = 0; #2 untouched = "
+                        "int'(g.get_inst_coverage());\n"
+                        "  end\n"
+                        "endmodule\n",
+                        "int v = 3;\n"
+                        "bit c;\n"
+                        "covergroup cg @(posedge c);\n"
+                        "  coverpoint v { bins b[] = {[0:3]}; }\n"
+                        "endgroup\n"
+                        "cg g = new;\n"
+                        "module child;\n"
+                        "  int sampled;\n"
+                        "  initial begin\n"
+                        "    #1 $unit::c = 1;\n"
+                        "    #1 sampled = int'($unit::g.get_inst_coverage());\n"
+                        "  end\n"
+                        "endmodule\n"},
+                       f),
+            nullptr);
+  f.scheduler.Run();
+  EXPECT_EQ(ValueOf(f, "sampled"), 50u);
+  EXPECT_EQ(ValueOf(f, "untouched"), 50u);
+  EXPECT_EQ(ValueOf(f, "u.sampled"), 25u);
+}
+
 }  // namespace

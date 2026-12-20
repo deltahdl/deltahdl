@@ -467,19 +467,20 @@ bool IsCovergroupMethod(std::string_view method) {
          method == "start" || method == "stop";
 }
 
-SimCoroutine EmbeddedSamplingCoroutine(const Stmt* wait, SimContext& ctx,
-                                       Arena& arena) {
+SimCoroutine SamplingCoroutine(const Stmt* wait, SimContext& ctx,
+                               Arena& arena) {
   while (!ctx.StopRequested()) {
     if (co_await ExecStmt(wait, ctx, arena) != StmtResult::kDone) break;
   }
 }
 
-const Stmt* EmbeddedSamplingWait(const CovergroupDecl& decl, Arena& arena) {
+const Stmt* SamplingWait(const CovergroupDecl& decl, std::string_view holder,
+                         Arena& arena) {
   auto* access = arena.Create<Expr>();
   access->kind = ExprKind::kMemberAccess;
   access->lhs = arena.Create<Expr>();
   access->lhs->kind = ExprKind::kIdentifier;
-  access->lhs->text = decl.name;
+  access->lhs->text = holder;
   access->rhs = arena.Create<Expr>();
   access->rhs->kind = ExprKind::kIdentifier;
   access->rhs->text = "sample";
@@ -497,23 +498,12 @@ const Stmt* EmbeddedSamplingWait(const CovergroupDecl& decl, Arena& arena) {
   return wait;
 }
 
-void StartEmbeddedSampling(const CovergroupInstance& inst, SimContext& ctx,
-                           Arena& arena) {
-  auto* p = arena.Create<Process>();
+void StartSampling(Process* p, const Stmt* wait, SimContext& ctx,
+                   Arena& arena) {
   p->kind = ProcessKind::kAlways;
-  if (const Process* building = ctx.CurrentProcess()) {
-    p->inst_prefix = building->inst_prefix;
-    p->gen_prefixes = building->gen_prefixes;
-    p->gen_block_name = building->gen_block_name;
-    p->program_block_id = building->program_block_id;
-  }
-  p->saved_this_stack = {inst.owner};
-  p->saved_method_class_stack = {ClassDeclaringEvent(inst)};
   ctx.GetScheduler().NoteCarrier(p);
   p->rng_seed = ctx.DrawSeedForChild();
-  p->coro = EmbeddedSamplingCoroutine(EmbeddedSamplingWait(*inst.decl, arena),
-                                      ctx, arena)
-                .Release();
+  p->coro = SamplingCoroutine(wait, ctx, arena).Release();
   auto* start = ctx.GetScheduler().GetEventPool().Acquire();
   start->callback = [p, &ctx]() {
     if (!p->active) return;
@@ -523,7 +513,30 @@ void StartEmbeddedSampling(const CovergroupInstance& inst, SimContext& ctx,
   ctx.GetScheduler().ScheduleEvent(ctx.CurrentTime(), Region::kActive, start);
 }
 
+void StartEmbeddedSampling(const CovergroupInstance& inst, SimContext& ctx,
+                           Arena& arena) {
+  auto* p = arena.Create<Process>();
+  if (const Process* building = ctx.CurrentProcess()) {
+    p->inst_prefix = building->inst_prefix;
+    p->gen_prefixes = building->gen_prefixes;
+    p->gen_block_name = building->gen_block_name;
+    p->program_block_id = building->program_block_id;
+  }
+  p->saved_this_stack = {inst.owner};
+  p->saved_method_class_stack = {ClassDeclaringEvent(inst)};
+  StartSampling(p, SamplingWait(*inst.decl, inst.decl->name, arena), ctx,
+                arena);
+}
+
 }  // namespace
+
+void StartHeldSampling(const CovergroupDecl& decl, std::string_view holder,
+                       SimContext& ctx, Arena& arena) {
+  auto* p = arena.Create<Process>();
+  p->saved_scope_stack.emplace_back().package =
+      ctx.Covergroups().PackageOf(&decl);
+  StartSampling(p, SamplingWait(decl, holder, arena), ctx, arena);
+}
 
 std::string CoverpointName(const CoverPointDecl& cp, size_t index) {
   if (!cp.label.empty()) return std::string(cp.label);
@@ -708,11 +721,15 @@ void CovergroupTable::RecordPackage(const CovergroupDecl* decl,
   packages_[decl] = package;
 }
 
+std::string_view CovergroupTable::PackageOf(const CovergroupDecl* decl) const {
+  auto it = packages_.find(decl);
+  return it == packages_.end() ? std::string_view{} : it->second;
+}
+
 std::string_view CovergroupTable::PackageOf(
     const CovergroupInstance& inst) const {
-  if (inst.declaring_class != nullptr) return inst.declaring_class->package;
-  auto it = packages_.find(inst.decl);
-  return it == packages_.end() ? std::string_view{} : it->second;
+  return inst.declaring_class != nullptr ? inst.declaring_class->package
+                                         : PackageOf(inst.decl);
 }
 
 GenBlockSubroutineScope CovergroupTable::DeclaringScope(

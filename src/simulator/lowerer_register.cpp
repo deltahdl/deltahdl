@@ -681,6 +681,7 @@ static void RegisterTypeDeclarations(const RtlirDesign* design,
   RegisterTypedefItems(unit->cu_items, {}, ctx);
   RegisterTypedefItems(unit->cu_items, "$unit", ctx);
   RegisterUnitCovergroups(unit->cu_items, {}, ctx);
+  RegisterUnitCovergroups(unit->cu_items, "$unit", ctx);
   if (!design->compilation_units.empty()) {
     ForEachUnitScope(design, ctx.GetArena(),
                      [&](const CompilationUnit& own, std::string_view scope) {

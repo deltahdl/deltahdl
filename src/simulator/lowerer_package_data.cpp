@@ -22,6 +22,7 @@
 #include "parser/ast_type.h"
 #include "simulator/block_enums.h"
 #include "simulator/class_specialization.h"
+#include "simulator/covergroup_instance.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_mailbox.h"
@@ -562,12 +563,13 @@ static bool InitPackageArray(const ModuleItem* item, std::string_view pkg,
   return true;
 }
 
+static bool IsNewCall(const Expr* e) {
+  return e != nullptr && e->kind == ExprKind::kCall && e->text == "new";
+}
+
 static bool IsClassNewInit(const ModuleItem* item, std::string_view key,
                            SimContext& ctx) {
-  const Expr* init = item->init_expr;
-  if (init == nullptr || init->kind != ExprKind::kCall || init->text != "new")
-    return false;
-  return !ctx.GetVariableClassType(key).empty();
+  return IsNewCall(item->init_expr) && !ctx.GetVariableClassType(key).empty();
 }
 
 static void InitPackageCarrier(const Expr* init, std::string_view key,
@@ -596,6 +598,7 @@ static void InitPackageDataItem(const ModuleItem* item, std::string_view pkg,
   if (IsClassNewInit(item, key, ctx)) return;
   if (InitPackageArray(item, pkg, key, ctx, arena)) return;
   if (InitPackageAggregate(item->init_expr, key, ctx, arena)) return;
+  if (IsNewCall(item->init_expr)) return;
   const auto& variables = ctx.GetVariables();
   auto found = variables.find(key);
   if (found == variables.end()) return;
@@ -783,7 +786,10 @@ static void ConstructScopeClassInits(const std::vector<ModuleItem*>& items,
                                      Arena& arena) {
   ctx.PushScope(pkg);
   for (auto* item : items) RecordDataSpecialization(item, pkg, ctx, arena);
-  for (auto* item : items) ConstructClassNewInit(item, pkg, ctx, arena);
+  for (auto* item : items) {
+    ConstructClassNewInit(item, pkg, ctx, arena);
+    ConstructScopeCovergroup(*item, pkg, ctx, arena);
+  }
   ctx.PopScope();
 }
 

@@ -104,6 +104,9 @@ bool ReadCrossOption(const CrossCover& cross, bool type_option,
 
 std::string CoverpointName(const CoverPointDecl& cp, size_t index);
 
+void StartHeldSampling(const CovergroupDecl& decl, std::string_view holder,
+                       SimContext& ctx, Arena& arena);
+
 void SetTypeOption(CovergroupInstance& inst, const TypeOptionWrite& write);
 
 bool ReadTypeOption(const CovergroupInstance& inst, std::string_view item,

@@ -20,6 +20,7 @@
 #include "simulator/evaluation.h"
 #include "simulator/lowerer_register.h"
 #include "simulator/sim_context.h"
+#include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
 #include "simulator/variable.h"
 
@@ -101,6 +102,23 @@ void HoldNewInstance(Variable* v, const CovergroupSite& site, const Expr* init,
       HandleOf(BuildCovergroupInstance(site, init, ctx, arena), ctx, arena);
 }
 
+const CovergroupDecl* CovergroupKeyed(std::string_view key, SimContext& ctx) {
+  const ModuleItem* item = ctx.FindLetDecl(key);
+  return item == nullptr ? nullptr : item->covergroup;
+}
+
+const CovergroupDecl* CovergroupSeenFrom(std::string_view scope,
+                                         const DataType& type,
+                                         SimContext& ctx) {
+  if (type.scope_name.empty()) {
+    for (std::string key : ctx.PackageScopedKeys(scope, type.type_name)) {
+      key.replace(key.find('.'), 1, "::");
+      if (const CovergroupDecl* decl = CovergroupKeyed(key, ctx)) return decl;
+    }
+  }
+  return CovergroupOfType(type, ctx);
+}
+
 }  // namespace
 
 void CreateCovergroupForVar(std::string_view name, const RtlirVariable& var,
@@ -122,11 +140,7 @@ const CovergroupDecl* CovergroupOfType(const DataType& type, SimContext& ctx) {
       type.scope_name.empty()
           ? std::string(type.type_name)
           : std::format("{}::{}", type.scope_name, type.type_name);
-  const ModuleItem* item = ctx.FindLetDecl(key);
-  if (item == nullptr || item->kind != ModuleItemKind::kCovergroupDecl) {
-    return nullptr;
-  }
-  return item->covergroup;
+  return CovergroupKeyed(key, ctx);
 }
 
 bool TryCreateCovergroupLocal(const DataType& type, const Expr* init,
@@ -152,6 +166,29 @@ void RegisterUnitCovergroups(const std::vector<ModuleItem*>& items,
     }
     ctx.RegisterLetDecl(key, item);
   }
+}
+
+void ConstructScopeCovergroup(const ModuleItem& item, std::string_view scope,
+                              SimContext& ctx, Arena& arena) {
+  if (item.kind != ModuleItemKind::kVarDecl) return;
+  const CovergroupDecl* decl = CovergroupSeenFrom(scope, item.data_type, ctx);
+  if (decl == nullptr) return;
+  const std::string& key =
+      *arena.Create<std::string>(std::format("{}.{}", scope, item.name));
+  Variable* v = ctx.FindVariable(key);
+  ctx.Covergroups().DeclareInScope(v, decl, GenBlockSubroutineScope{});
+  if (!item.unpacked_dims.empty()) return;
+  v->is_4state = false;
+  v->value = MakeLogic4VecVal(arena, 64, 0);
+  const Expr* init = item.init_expr;
+  if (IsNewCall(init)) {
+    HoldNewInstance(v, DeclaredSite(key, v, ctx), init, ctx, arena);
+  } else if (init != nullptr) {
+    v->value =
+        MakeLogic4VecVal(arena, 64, EvalExpr(init, ctx, arena).ToUint64());
+  }
+  if (decl->event.kind == CoverageEventKind::kClocking)
+    StartHeldSampling(*decl, key, ctx, arena);
 }
 
 std::optional<Logic4Vec> CovergroupPropertyNew(const ClassTypeInfo* type,
