@@ -658,6 +658,39 @@ TEST(StructPatternSim, APatternForAPackedElementKeepsItsOwnBits) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(StructPatternSim, ALiteralsPatternForAPackedElementKeepsItsOwnBits) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "typedef struct packed {logic [3:0] a; logic [3:0] b;} p_t;\n"
+          "typedef union packed {logic [7:0] w; logic [1:0][3:0] n;} pu_t;\n"
+          "package pk;\n"
+          "  p_t [1:0] kept [int] = '{1: '{8'h12, 8'h34}};\n"
+          "endpackage\n"
+          "module t;\n"
+          "  class C;\n"
+          "    p_t [1:0] h [int] = '{1: '{8'h56, 8'h78}};\n"
+          "    function void put(); h[2] = '{8'h9A, 8'hBC}; endfunction\n"
+          "  endclass\n"
+          "  p_t [1:0] pa [int] = '{1: '{8'hDE, 8'hF1}, default: '{8'h23, "
+          "8'h45}};\n"
+          "  p_t one [int] = '{1: '{b: 4'h7, a: 4'h6}};\n"
+          "  pu_t [1:0] ua [int] = '{1: '{8'h89, 8'hAB}};\n"
+          "  C c = new;\n"
+          "  initial begin\n"
+          "    c.put(); pk::kept[2] = '{8'hCD, 8'hEF};\n"
+          "    ua[2] = '{8'h31, 8'h42}; one[2] = '{b: 4'h5, a: 4'h8};\n"
+          "    $display(\"%h %h %h %h\", pk::kept[1], pk::kept[2], c.h[1], "
+          "c.h[2]);\n"
+          "    $display(\"%h %h %h %h\", pa[1], pa[9], ua[1], ua[2]);\n"
+          "    $display(\"%h %h\", one[1], one[2]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1234 cdef 5678 9abc\ndef1 2345 89ab 3142\n67 85\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(AssignmentPatternSim, AnUntypedPatternFillsEveryFieldOfAStructureMember) {
   SimFixture f;
   EXPECT_EQ(

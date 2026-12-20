@@ -336,14 +336,15 @@ AssocArrayObject* InnerAssocOf(const AssocArrayObject& shape, const Expr* value,
 Logic4Vec AssocItemValue(const Expr* value, bool is_default,
                          const AssocArrayObject& aa, SimContext& ctx,
                          Arena& arena) {
-  const bool kFillsMembers =
-      is_default && aa.element_layout != nullptr &&
-      UnwrapTypedPattern(value)->kind != ExprKind::kAssignmentPattern;
-  if (kFillsMembers)
+  const bool kIsPattern =
+      UnwrapTypedPattern(value)->kind == ExprKind::kAssignmentPattern;
+  if (is_default && aa.element_layout != nullptr && !kIsPattern)
     return EvalDefaultForElement(value, aa.element_layout, ctx, arena);
   const uint32_t kContext =
       aa.element_kind == AssocElementKind::kIntegral ? aa.elem_width : 0;
-  return EvalTaggedOrPlain(value, aa.element_layout, ctx, arena, kContext);
+  const StructTypeInfo* layout =
+      kIsPattern ? AssocPatternLayout(aa) : aa.element_layout;
+  return EvalTaggedOrPlain(value, layout, ctx, arena, kContext);
 }
 
 AssocDeclItem AssocDeclItemOf(const Expr* value, bool is_default,

@@ -56,6 +56,18 @@ void ShareAssocElementType(AssocArrayObject* to, const AssocArrayObject& from) {
   to->element_layout = from.element_layout;
 }
 
+static bool FillsTheElement(const StructTypeInfo& layout, uint32_t elem_width) {
+  uint32_t members = 0;
+  for (const StructFieldInfo& field : layout.fields) members += field.width;
+  return !layout.is_union && members == elem_width;
+}
+
+const StructTypeInfo* AssocPatternLayout(const AssocArrayObject& aa) {
+  const StructTypeInfo* layout = aa.element_layout;
+  if (layout == nullptr || !IsPackedLayout(*layout)) return layout;
+  return FillsTheElement(*layout, aa.elem_width) ? layout : nullptr;
+}
+
 Logic4Vec AssocStoredValue(const AssocArrayObject& aa, const Logic4Vec& value,
                            Arena& arena) {
   if (aa.element_kind == AssocElementKind::kOther)

@@ -25,6 +25,8 @@ void RecordAssocElementType(AssocArrayObject* aa, DataTypeKind kind,
 
 void ShareAssocElementType(AssocArrayObject* to, const AssocArrayObject& from);
 
+const StructTypeInfo* AssocPatternLayout(const AssocArrayObject& aa);
+
 Logic4Vec AssocStoredValue(const AssocArrayObject& aa, const Logic4Vec& value,
                            Arena& arena);
 

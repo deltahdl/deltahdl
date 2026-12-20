@@ -11,6 +11,7 @@
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
+#include "simulator/assoc_element.h"
 #include "simulator/class_object.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_expr_internal.h"
@@ -69,11 +70,7 @@ static const AssocArrayObject* ArrayOfEntry(const Expr* base, SimContext& ctx) {
 
 static const StructTypeInfo* EntryLayout(const Expr* base, SimContext& ctx) {
   const AssocArrayObject* array = ArrayOfEntry(base, ctx);
-  const StructTypeInfo* layout =
-      array != nullptr ? array->element_layout : nullptr;
-  return layout != nullptr && layout->total_width == array->elem_width
-             ? layout
-             : nullptr;
+  return array != nullptr ? AssocPatternLayout(*array) : nullptr;
 }
 
 static const StructTypeInfo* SelectedElementLayout(const Expr* lhs,
