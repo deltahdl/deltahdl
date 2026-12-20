@@ -161,6 +161,7 @@ struct EnumMemberDeclCtx {
 };
 
 std::vector<RtlirEnumMember> BuildEnumMembers(const DataType& enumeration,
+                                              std::string_view key,
                                               uint32_t width,
                                               const EnumMemberDeclCtx& ctx) {
   auto members =
@@ -180,6 +181,7 @@ std::vector<RtlirEnumMember> BuildEnumMembers(const DataType& enumeration,
     }
     var.gen_block_prefix = ctx.gen_prefix;
     var.is_enum_constant = true;
+    var.constant_of_enum = key;
     var.width = width;
     var.is_4state = false;
     var.is_signed = ctx.is_signed;
@@ -226,7 +228,7 @@ std::string_view OperandEnumKey(const Expr& operand, Arena& arena) {
 
 void DeclareEnumType(const DataType& type, std::string_view key, uint32_t width,
                      ScopeMap& scope, const EnumMemberDeclCtx& ctx) {
-  auto members = BuildEnumMembers(type, width, ctx);
+  auto members = BuildEnumMembers(type, key, width, ctx);
   for (RtlirEnumMember& m : members) {
     BindDeclaredConstant(scope, m.name, m.value);
     m.gen_block_prefix = ctx.gen_prefix;
@@ -687,7 +689,7 @@ void EmitEnumLiteralsOfItems(
       FoldTypeDims(*folded, kConstants, ctx.arena);
       uint32_t width = EvalTypeWidth(EnumArrayElement(*folded), ctx.typedefs);
       mod->enum_types[key] =
-          BuildEnumMembers(*folded, width,
+          BuildEnumMembers(*folded, key, width,
                            {.scope = kConstants,
                             .arena = ctx.arena,
                             .mod = mod,

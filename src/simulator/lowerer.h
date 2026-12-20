@@ -172,6 +172,8 @@ class Lowerer {
   void LowerAssocArrayInit(AssocArrayObject* aa, const RtlirVariable& var);
   void RegisterEnumForCast(std::string_view name, const RtlirVariable& var);
   void RegisterEnumTypes(const RtlirModule* mod);
+  void RecordEnumOfConstant(std::string_view name, const RtlirVariable& var,
+                            const RtlirModule& mod);
   void RegisterParamEnumTypes(const RtlirModule* mod);
   void RecordSpecifyScope(const RtlirModule* mod);
   void RecordAssertionSampleScope(const RtlirProcess& proc);

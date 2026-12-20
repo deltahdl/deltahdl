@@ -855,4 +855,95 @@ TEST(EnumMethodOnANet, ACompilationUnitsNetHasItsMethods) {
       "B 6 3\n");
 }
 
+TEST(EnumMethodOnAConstant, AnswersForItsOwnModulesEnumeration) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module c;\n"
+                 "  typedef enum {A = 1, B = 2} t;\n"
+                 "  initial #1 $display(\"%0d %0d\", A.num(), A.next());\n"
+                 "endmodule\n"
+                 "module m;\n"
+                 "  typedef enum {Z, A = 5, B = 7} t;\n"
+                 "  c u();\n"
+                 "  initial $display(\"%0d %0d\", A.num(), A.next());\n"
+                 "endmodule\n",
+                 f),
+      "3 7\n2 2\n");
+}
+
+TEST(EnumMethodOnAConstant,
+     AnswersForTheUnitsThePackagesOrTheSpecializationsEnumeration) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "typedef enum {A = 1, B = 2} ut;\n"
+          "package p;\n"
+          "  typedef enum {F = 1, T = 2} t;\n"
+          "endpackage\n"
+          "package q;\n"
+          "  typedef enum {N, F = 4, T = 9} t;\n"
+          "endpackage\n"
+          "module c #(int W = 3);\n"
+          "  import p::*;\n"
+          "  enum {X = W, Y = W * 2} e;\n"
+          "  initial #W $display(\"%0d %0d %0d %0d\", F.num(), F.next(), "
+          "X.next(), A.num());\n"
+          "endmodule\n"
+          "module m;\n"
+          "  import q::*;\n"
+          "  enum {Q, A = 6, C} mine;\n"
+          "  c #(5) u();\n"
+          "  c #(7) v();\n"
+          "  initial $display(\"%0d %0d %0d\", F.num(), F.next(), A.num());\n"
+          "endmodule\n",
+          f),
+      "3 9 3\n2 2 10 2\n2 2 14 2\n");
+}
+
+TEST(EnumMethodOnAConstant, AnswersForItsBlocksEnumeration) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "module m;\n"
+                "  typedef enum {A = 1, B = 2, C = 3} t;\n"
+                "  initial begin\n"
+                "    begin\n"
+                "      typedef enum {A = 4, B = 9} t;\n"
+                "      $display(\"%0d %0d %s\", A.num(), A.next(), B.name());\n"
+                "    end\n"
+                "    $display(\"%0d %0d %s\", A.num(), A.next(), B.name());\n"
+                "  end\n"
+                "  if (1) begin : g\n"
+                "    enum {A = 8, D = 6} x;\n"
+                "    initial #1 $display(\"%0d %0d\", A.num(), A.next());\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "2 9 B\n3 2 B\n2 6\n");
+}
+
+TEST(EnumMethodOnAnUnnamedEnumeration, OfAPackagesOrTheUnitsObject) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "enum {U = 2, V = 5, W = 6} ue = V;\n"
+          "wire enum logic [1:0] {M, N} un;\n"
+          "package p;\n"
+          "  enum {A = 3, B = 7} e = A, f = B;\n"
+          "endpackage\n"
+          "module m;\n"
+          "  import p::*;\n"
+          "  assign un = N;\n"
+          "  initial begin\n"
+          "    #1 $display(\"%s %0d %0d\", p::e.name(), p::e.next(), "
+          "p::e.num());\n"
+          "    $display(\"%s %0d %s\", f.name(), f.prev(), p::B.name());\n"
+          "    $display(\"%s %0d %0d\", ue.name(), ue.next(), "
+          "$unit::ue.prev());\n"
+          "    $display(\"%s %0d\", un.name(), un.num());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "A 7 2\nB 3 B\nV 6 2\nN 2\n");
+}
+
 }  // namespace

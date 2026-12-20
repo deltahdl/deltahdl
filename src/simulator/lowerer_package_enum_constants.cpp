@@ -13,6 +13,7 @@
 #include "parser/ast_design.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
+#include "simulator/block_enums.h"
 #include "simulator/eval_class_params.h"
 #include "simulator/lowerer_register.h"
 #include "simulator/sim_context.h"
@@ -33,14 +34,31 @@ std::optional<int64_t> FoldPackageParamValue(const ModuleItem& item,
                                SimParamTypeIsSigned(type, ctx));
 }
 
+static std::string ScopedEnumKey(const ModuleItem& item,
+                                 std::string_view scope_name,
+                                 std::string_view member_path,
+                                 const DataType& type) {
+  if (item.kind != ModuleItemKind::kTypedef || !member_path.empty())
+    return WrittenEnumKey(type);
+  return std::string(scope_name) + "::" + std::string(item.name);
+}
+
 static void RegisterItemEnumConstantVariables(const ModuleItem* item,
                                               std::string_view scope_name,
                                               ScopeMap& values, SimContext& ctx,
                                               Arena& arena) {
-  ForEachEnumTypeOfItem(item, [&](std::string_view, const DataType& type) {
+  ForEachEnumTypeOfItem(item, [&](std::string_view path, const DataType& type) {
     uint32_t width = EvalTypeWidth(EnumArrayElement(type), {}, values);
     if (width == 0) width = 32;
     bool is_signed = IsSignedType(type, TypedefMap{});
+    auto* key =
+        arena.Create<std::string>(ScopedEnumKey(*item, scope_name, path, type));
+    EnumTypeInfo info{.type_name = *key,
+                      .members = {},
+                      .width = width,
+                      .is_4state = Is4stateType(type, TypedefMap{}),
+                      .is_signed = is_signed,
+                      .is_reference = false};
     for (const auto& m : FoldEnumMembers(type.enum_members, values, arena)) {
       values[m.name] = m.value;
       auto* qname = arena.Create<std::string>(std::string(scope_name) + "." +
@@ -51,7 +69,10 @@ static void RegisterItemEnumConstantVariables(const ModuleItem* item,
       constant->value = MakeLogic4VecVal(arena, width, kHeld.value);
       constant->value.words[0].bval = kHeld.xz;
       constant->is_signed = is_signed;
+      info.members.push_back(kHeld);
+      ctx.SetStorageEnumType(constant, *key);
     }
+    if (ctx.FindEnumType(*key) == nullptr) ctx.RegisterEnumType(*key, info);
   });
 }
 

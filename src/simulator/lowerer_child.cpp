@@ -44,6 +44,7 @@ void Lowerer::LowerModuleVariables(const std::string& inst_prefix,
       auto* name =
           arena_.Create<std::string>(inst_prefix + std::string(var.name));
       LowerVar(*name, var);
+      if (constants) RecordEnumOfConstant(*name, var, *mod);
     }
   };
   for (const RtlirTypeParamFacts& facts : mod->type_param_facts) {

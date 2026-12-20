@@ -446,6 +446,7 @@ static void DeclareEnumConstant(const EnumMemberInfo& m,
   var->value = MakeLogic4VecVal(arena, info.width, m.value);
   var->value.words[0].bval = m.xz;
   var->value.is_signed = is_signed;
+  ctx.SetStorageEnumType(var, info.type_name);
 }
 
 void DeclareFormalEnumConstants(const ModuleItem& subroutine, SimContext& ctx,

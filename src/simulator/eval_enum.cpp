@@ -331,6 +331,8 @@ static const EnumTypeInfo* EnumTypeOfName(const Expr* e, SimContext& ctx) {
   if (e->text == "this" || e->text == "super") return nullptr;
   std::string key = IdentifierLookupKey(e);
   if (NameDenotesVariable(key, ctx)) {
+    if (const auto* info = ctx.GetStorageEnumType(ctx.FindVariable(key)))
+      return info;
     if (const auto* info = VariableEnumTypeInScope(key, ctx)) return info;
     return EnumTypeOfLiteral(e->text, nullptr, ctx);
   }
@@ -353,6 +355,8 @@ static const EnumTypeInfo* EnumTypeOfScopedName(std::string_view scope,
     return EnumTypeInClass(cls, member, ctx);
   std::string key = std::string(scope) + "." + std::string(member);
   if (const auto* info = ctx.EnumTypeOfVariable(key)) return info;
+  if (const auto* info = ctx.GetStorageEnumType(ctx.FindVariable(key)))
+    return info;
   return ctx.FindEnumTypeDeclaringMember(member, scope);
 }
 

@@ -20,6 +20,7 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
+#include "simulator/block_enums.h"
 #include "simulator/class_specialization.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_function_internal.h"
@@ -413,6 +414,11 @@ static void RegisterPackageDataEnumType(const ModuleItem* item,
                                         std::string_view qname,
                                         SimContext& ctx) {
   const DataType& type = item->data_type;
+  if (type.kind == DataTypeKind::kEnum) {
+    const EnumTypeInfo* written = ctx.FindEnumType(WrittenEnumKey(type));
+    if (written != nullptr) ctx.SetVariableEnumType(qname, written->type_name);
+    return;
+  }
   if (type.kind != DataTypeKind::kNamed) return;
   std::string scoped =
       std::string(type.scope_name.empty() ? pkg : type.scope_name) +
