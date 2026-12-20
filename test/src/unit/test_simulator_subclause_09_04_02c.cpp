@@ -206,4 +206,32 @@ TEST(EventControlSim, AClockingInputEventFollowsTheSampledValue) {
             "5\n");
 }
 
+TEST(EventControlSim, AnUnpackIntoTheArrayWakesItsReaders) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  byte q[$], d[], a[2];\n"
+          "  logic [7:0] v;\n"
+          "  initial begin\n"
+          "    wait (q.size() == 2); $display(\"q %h %0d\", q[1], $time);\n"
+          "  end\n"
+          "  initial begin\n"
+          "    wait (d.size() == 1); $display(\"d %h %0d\", d[0], $time);\n"
+          "  end\n"
+          "  initial begin #2 @(q[0]) $display(\"q0 %h\", q[0]); end\n"
+          "  initial begin @(a[1]) $display(\"a1 %h\", a[1]); end\n"
+          "  initial begin @(v) $display(\"v %h\", v); end\n"
+          "  initial begin\n"
+          "    #1 {>>{q}} = 16'h1122; {>>{d with [0:0]}} = 8'h33;\n"
+          "    #2 {>>{q with [0:0]}} = 8'h44;\n"
+          "    #1 {>>{a}} = 16'h0055;\n"
+          "    #1 {>>{v}} = 8'h66;\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "q 22 1\nd 33 1\nq0 44\na1 55\nv 66\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

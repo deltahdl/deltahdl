@@ -581,4 +581,281 @@ TEST(StreamWithRangeSim, MissingItemsAreXAndDescendingRangesRunLeftToRight) {
             "aabbxxxx 3322 44 55\n");
 }
 
+TEST(StreamingWithSim, ARangeOnAPropertysArrayStreamsTheItemsItNames) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "module t;\n"
+                "  class P;\n"
+                "    byte d[]; bit [7:0] q[$]; logic [7:0] f[4];\n"
+                "    function bit [15:0] mid(); return {>>{d with [1 +: 2]}};\n"
+                "    endfunction\n"
+                "  endclass\n"
+                "  typedef struct { byte f[4]; } S;\n"
+                "  P p = new;\n"
+                "  S s;\n"
+                "  logic [15:0] a, b, c, d, e, g, h;\n"
+                "  initial begin\n"
+                "    p.d = '{8'h11, 8'h22, 8'h33, 8'h44};\n"
+                "    p.q = '{8'h55, 8'h66, 8'h77};\n"
+                "    p.f = '{8'h88, 8'h99, 8'haa, 8'hbb};\n"
+                "    s.f = '{8'h01, 8'h02, 8'h03, 8'h04};\n"
+                "    a = {>>{p.d with [1 +: 2]}}; b = {>>{p.q with [0:1]}};\n"
+                "    c = {>>{p.f with [3 -: 2]}}; d = p.mid();\n"
+                "    e = {>>{p.q with [2 +: 2]}}; g = {>>{p.f with [3:4]}};\n"
+                "    h = {>>{s.f with [1:2]}};\n"
+                "    $display(\"%h %h %h %h\", a, b, c, d);\n"
+                "    $display(\"%h %h %h\", e, g, h);\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "2233 5566 aabb 2233\n7700 bbxx 0203\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(StreamingWithSim, ARangeOnAFixedArrayMemberFillsTheItemsItNames) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  class Q; byte v; endclass\n"
+                 "  class P; byte f[4]; endclass\n"
+                 "  typedef struct { byte f[4]; } S;\n"
+                 "  P p = new;\n"
+                 "  S s;\n"
+                 "  Q h[2];\n"
+                 "  byte c;\n"
+                 "  initial begin\n"
+                 "    h[0] = new; h[1] = new;\n"
+                 "    {>>{p.f with [2:3]}} = 16'h5566;\n"
+                 "    {>>{s.f with [1:2]}} = 16'h99aa;\n"
+                 "    $display(\"%h%h%h%h %h%h%h%h\", p.f[0], p.f[1], p.f[2],\n"
+                 "             p.f[3], s.f[0], s.f[1], s.f[2], s.f[3]);\n"
+                 "    {>>{p.f with [3 +: 2], c}} = 16'h7788;\n"
+                 "    $display(\"%h %h\", p.f[3], c);\n"
+                 "    {>>{s.f with [3:4], c}} = 16'hbbcc;\n"
+                 "    $display(\"%h %h\", s.f[3], c);\n"
+                 "    {>>{h with [1:2], c}} = 16'hddee;\n"
+                 "    $display(\"%h %h %h\", h[0].v, h[1].v, c);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "00005566 0099aa00\n77 88\nbb cc\n00 dd ee\n");
+  for (const int kLine : {15, 17, 19}) {
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(),
+                      "streaming unpack with-range exceeds fixed array bounds",
+                      kLine, "11.4.14.4"))
+        << kLine;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 3u);
+}
+
+TEST(StreamingWithSim, ARangeReadsAPropertyUnpackedBeforeIt) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  typedef struct { byte len; byte c; } Hdr;\n"
+                 "  class H;\n"
+                 "    byte n, p[];\n"
+                 "    function int size(); return n; endfunction\n"
+                 "    function void take(bit [23:0] w);\n"
+                 "      {>>{n, p with [0 +: n]}} = w;\n"
+                 "    endfunction\n"
+                 "  endclass\n"
+                 "  class G; Hdr hdr; endclass\n"
+                 "  H h = new, k = h;\n"
+                 "  G g = new;\n"
+                 "  byte d[], q[$], a[4];\n"
+                 "  initial begin\n"
+                 "    {>>{h.n, d with [0 +: h.n]}} = 24'h023344;\n"
+                 "    $display(\"%0d %h %h\", d.size(), d[0], d[1]);\n"
+                 "    {>>{h.n, q with [0 +: h.n]}} = 16'h0155;\n"
+                 "    $display(\"%0d %h\", q.size(), q[0]);\n"
+                 "    {>>{h.n, a with [0 +: h.n]}} = 24'h026677;\n"
+                 "    $display(\"%h %h %h\", a[0], a[1], a[2]);\n"
+                 "    {>>{g.hdr, d with [0 +: g.hdr.len]}} = 24'h010088;\n"
+                 "    $display(\"%0d %h %h\", d.size(), d[0], d[1]);\n"
+                 "    {>>{h.n, d with [0 +: h.size()]}} = 24'h0299aa;\n"
+                 "    $display(\"%h %h\", d[0], d[1]);\n"
+                 "    {>>{h.n, d with [1 +: k.n]}} = 24'h02bbcc;\n"
+                 "    $display(\"%0d %h %h %h\", d.size(), d[0], d[1], d[2]);\n"
+                 "    h.take(24'h02ddee);\n"
+                 "    $display(\"%0d %h %h\", h.p.size(), h.p[0], h.p[1]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "2 33 44\n1 55\n66 77 00\n2 88 44\n99 aa\n3 99 bb cc\n2 dd ee\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(StreamingWithSim, ARangeReadsAnEarlierTargetBesideAnyOtherTarget) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  class H; byte n; endclass\n"
+          "  class C; byte n; byte f[2]; endclass\n"
+          "  H hs[3], o = new;\n"
+          "  C c = new;\n"
+          "  byte n, z, d[], q[$], a[2], m[1:0][2];\n"
+          "  initial begin\n"
+          "    foreach (hs[i]) hs[i] = new;\n"
+          "    {>>{n, hs with [0 +: n]}} = 24'h021122;\n"
+          "    $display(\"%h %h %h\", hs[0].n, hs[1].n, hs[2].n);\n"
+          "    {>>{n, d with [0 +: n], q, z}} = 48'h021122334455;\n"
+          "    $display(\"%0d %h %0d %h %h\", d.size(), d[1], q.size(), q[0], "
+          "z);\n"
+          "    {>>{o, d with [0 +: o.n]}} = 24'h026677;\n"
+          "    $display(\"%h %h\", d[0], d[1]);\n"
+          "    {>>{n, a, m, d with [0 +: $signed(n)]}} = "
+          "72'h021122334455667788;\n"
+          "    $display(\"%h %h %h %h %h %h\", a[0], a[1], m[1][0], m[1][1],\n"
+          "             m[0][0], m[0][1]);\n"
+          "    $display(\"%h %h\", d[0], d[1]);\n"
+          "    {>>{c, d with [0 +: {1'b0, c.n}]}} = 40'h02aabbccdd;\n"
+          "    $display(\"%h %h %h %h\", c.f[0], c.f[1], d[0], d[1]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "11 22 00\n2 22 2 33 55\n66 77\n11 22 33 44 55 66\n77 88\naa bb cc dd\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(StreamingWithSim, ARangeNamesNothingOutsideItsArray) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  logic [7:0] a[2:5], b[-2:1], c;\n"
+                 "  byte q[$];\n"
+                 "  integer u;\n"
+                 "  logic [23:0] r, s;\n"
+                 "  logic [15:0] v, w, x, y;\n"
+                 "  initial begin\n"
+                 "    a = '{8'h22, 8'h33, 8'h44, 8'h55};\n"
+                 "    b = '{8'h66, 8'h77, 8'h88, 8'h99};\n"
+                 "    q = '{8'h01, 8'h02, 8'h03, 8'h04}; c = 8'hee;\n"
+                 "    r = {>>{a with [0 +: 3]}}; s = {>>{a with [3 -: 3]}};\n"
+                 "    v = {>>{a with [1:2]}}; w = {>>{a with [1], c}};\n"
+                 "    x = {>>{b with [-1 +: 2]}}; y = {>>{a with [u], c}};\n"
+                 "    $display(\"%h %h %h %h %h %h\", r, s, v, w, x, y);\n"
+                 "    v = {>>{q with [3:1], c}}; w = {>>{q with [0:u], c}};\n"
+                 "    $display(\"%h %h\", v, w);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "xxxx22 xx2233 xx22 xxee 7788 xxee\nee00 ee00\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(StreamingWithSim, AnUnpackRangeBelowItsArrayIsReportedAndTakesNoBits) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  logic [7:0] a[2:5], b[-2:1], c;\n"
+                 "  byte q[$];\n"
+                 "  initial begin\n"
+                 "    a = '{4{8'h00}}; b = '{4{8'h00}}; q = '{8'h01, 8'h02};\n"
+                 "    {>>{b with [-2:-1]}} = 16'h1122;\n"
+                 "    $display(\"%h %h %h\", b[-2], b[-1], b[0]);\n"
+                 "    {>>{q with [1:0], c}} = 8'h33;\n"
+                 "    $display(\"%0d %h %h\", q.size(), q[1], c);\n"
+                 "    {>>{a with [0 +: 3], c}} = 16'h4455;\n"
+                 "    $display(\"%h %h %h\", a[2], a[3], c);\n"
+                 "    {>>{a with [1:3], c}} = 24'h667788;\n"
+                 "    $display(\"%h %h %h\", a[2], a[3], c);\n"
+                 "    {>>{a with [3 -: 4], c}} = 24'h99aabb;\n"
+                 "    $display(\"%h %h %h\", a[2], a[3], c);\n"
+                 "    {>>{a with [1], c}} = 8'hcc;\n"
+                 "    $display(\"%h %h\", a[2], c);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "11 22 00\n2 02 33\n44 00 55\n66 77 88\n99 aa bb\n99 cc\n");
+  for (const int kLine : {10, 12, 14, 16}) {
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(),
+                      "streaming unpack with-range exceeds fixed array bounds",
+                      kLine, "11.4.14.4"))
+        << kLine;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 4u);
+}
+
+TEST(StreamingWithSim, ANegativeRangeOnAQueueIsReportedInARun) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  byte q[$];\n"
+                       "  int lo = -1;\n"
+                       "  initial begin\n"
+                       "    {>>{q with [lo:0]}} = 16'h3344;\n"
+                       "    $display(\"done\");\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "done\n");
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "a with range on a dynamic array or queue shall be non-negative", 5,
+      "11.4.14.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(StreamingDynamicDataSim, AQueueLeavesAFixedArrayItsBits) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  class C; byte q[$]; byte a[2]; endclass\n"
+          "  byte q[$], d[], a[3], m[2][2];\n"
+          "  C o = new;\n"
+          "  initial begin\n"
+          "    {>>{q, a}} = 40'h1122334455;\n"
+          "    $display(\"%0d %h %h %h %h\", q.size(), q[1], a[0], a[1],\n"
+          "             a[2]);\n"
+          "    {>>{d, m}} = 40'h1122334455;\n"
+          "    $display(\"%0d %h %h %h\", d.size(), d[0], m[0][0], "
+          "m[1][1]);\n"
+          "    {>>{a, q}} = 40'h66778899aa;\n"
+          "    $display(\"%h %h %0d %h\", a[0], a[2], q.size(), q[1]);\n"
+          "    {>>{o.q, o.a}} = 32'h01020304;\n"
+          "    $display(\"%0d %h %h %h\", o.q.size(), o.q[1], o.a[0],\n"
+          "             o.a[1]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "2 22 33 44 55\n1 11 22 55\n66 88 2 aa\n2 02 03 04\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(StreamingDynamicDataSim, AStringTargetTakesWhatTheFixedItemsLeave) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C; string s; byte z; endclass\n"
+                       "  typedef struct { byte n; string t; byte c; } S;\n"
+                       "  byte n, c, q[$];\n"
+                       "  string s, as[2];\n"
+                       "  C o = new;\n"
+                       "  S v;\n"
+                       "  initial begin\n"
+                       "    {>>{n, s, c}} = 32'h01686902;\n"
+                       "    $display(\"%h %s %h\", n, s, c);\n"
+                       "    {>>{s}} = 24'h616263;\n"
+                       "    $display(\"%s\", s);\n"
+                       "    {>>{q, s}} = 16'h1122;\n"
+                       "    $display(\"%0d %0d\", q.size(), s.len());\n"
+                       "    {>>{o.s, c}} = 24'h78797a;\n"
+                       "    $display(\"%s %h\", o.s, c);\n"
+                       "    {>>{o}} = 32'h68657903;\n"
+                       "    $display(\"%s %h\", o.s, o.z);\n"
+                       "    {>>{v}} = 32'h046f6b05;\n"
+                       "    $display(\"%h %s %h\", v.n, v.t, v.c);\n"
+                       "    as[1] = \"old\";\n"
+                       "    {>>{as, c}} = 24'h717206;\n"
+                       "    $display(\"%s %0d %h\", as[0], as[1].len(), c);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "01 hi 02\nabc\n2 0\nxy 7a\nhey 03\n04 ok 05\nqr 0 06\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

@@ -1,10 +1,9 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <functional>
+#include <limits>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include "common/arena.h"
@@ -13,20 +12,27 @@
 #include "common/types.h"
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
+#include "parser/ast_stmt.h"
 #include "simulator/class_object.h"
 #include "simulator/eval_array_class_queue.h"
+#include "simulator/eval_function_args_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/queue_bound.h"
 #include "simulator/sim_context.h"
+#include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
+#include "simulator/statement_assign_stream_property.h"
+#include "simulator/variable.h"
 
 namespace delta {
 
 struct StreamElemInfo {
-  const Expr* expr;
-  uint32_t width;
-  std::string target_name;
+  const Expr* expr = nullptr;
+  uint32_t width = 0;
+  std::string target_name = {};
+  QueueObject* queue = nullptr;
+  size_t index = 0;
 };
 
 struct StreamEnv {
@@ -39,119 +45,98 @@ struct StreamView {
   uint32_t total_width;
 };
 
-struct GreedyFill {
-  uint32_t rhs_width;
-  uint32_t fixed_sum;
+struct GreedyRoom {
+  uint32_t bits = 0;
+  bool taken = false;
 };
 
-struct GreedyUnpackSink {
-  std::vector<StreamElemInfo>& elems;
-  bool& first_dynamic_consumed;
-  uint32_t& added;
-};
-
-static bool ResolveSingleIndexRange(int64_t idx, uint32_t array_size,
-                                    uint32_t array_lo, uint32_t& out_start,
-                                    uint32_t& out_count) {
-  int64_t rel = idx - static_cast<int64_t>(array_lo);
-  if (rel < 0 || static_cast<uint32_t>(rel) >= array_size) {
-    out_start = 0;
-    out_count = 0;
-    return false;
-  }
-  out_start = static_cast<uint32_t>(rel);
-  out_count = 1;
-  return true;
+static int64_t RangeBound(const Logic4Vec& val) {
+  constexpr int64_t kFar = int64_t{1} << 40;
+  return std::clamp(SelectBoundValue(val), -kFar, kFar);
 }
 
-static void ResolvePlusPartSelectRange(int64_t idx, int64_t idx2,
-                                       uint32_t array_lo, uint32_t& out_start,
-                                       uint32_t& out_count) {
-  int64_t rel = idx - static_cast<int64_t>(array_lo);
-  out_start = (rel < 0) ? 0 : static_cast<uint32_t>(rel);
-  out_count = (idx2 < 0) ? 0 : static_cast<uint32_t>(idx2);
-}
-
-static void ResolveMinusPartSelectRange(int64_t idx, int64_t idx2,
-                                        uint32_t array_lo, uint32_t& out_start,
-                                        uint32_t& out_count) {
-  uint32_t width = (idx2 < 0) ? 0 : static_cast<uint32_t>(idx2);
-  int64_t lo_idx = idx - static_cast<int64_t>(width) + 1;
-  int64_t rel = lo_idx - static_cast<int64_t>(array_lo);
-  out_start = (rel < 0) ? 0 : static_cast<uint32_t>(rel);
-  out_count = width;
-}
-
-static void ResolveExplicitRange(int64_t idx, int64_t idx2, uint32_t array_lo,
-                                 uint32_t& out_start, uint32_t& out_count) {
-  int64_t lo = idx, hi = idx2;
-  if (lo > hi) std::swap(lo, hi);
-  int64_t rel_lo = lo - static_cast<int64_t>(array_lo);
-  out_start = (rel_lo < 0) ? 0 : static_cast<uint32_t>(rel_lo);
-  out_count = static_cast<uint32_t>(hi - lo + 1);
-}
-
-bool ResolveWithRange(const Expr* with_expr, SimContext& ctx, Arena& arena,
-                      ArrayGeom geom, StreamSliceRange& out_range) {
-  uint32_t& out_start = out_range.start;
-  uint32_t& out_count = out_range.count;
-  if (!with_expr || with_expr->kind != ExprKind::kSelect) {
-    out_start = 0;
-    out_count = geom.size;
-    return true;
-  }
-  int64_t idx =
-      static_cast<int64_t>(EvalExpr(with_expr->index, ctx, arena).ToUint64());
-  if (!with_expr->index_end) {
-    return ResolveSingleIndexRange(idx, geom.size, geom.lo, out_start,
-                                   out_count);
-  }
-  int64_t idx2 = static_cast<int64_t>(
-      EvalExpr(with_expr->index_end, ctx, arena).ToUint64());
+StreamSliceRange ResolveWithRange(const Expr* with_expr, SimContext& ctx,
+                                  Arena& arena, const ArrayGeom& geom) {
+  if (with_expr == nullptr || with_expr->kind != ExprKind::kSelect)
+    return {.start = 0, .count = geom.size};
+  const Logic4Vec kFirst = EvalExpr(with_expr->index, ctx, arena);
+  const Logic4Vec kSecond = with_expr->index_end != nullptr
+                                ? EvalExpr(with_expr->index_end, ctx, arena)
+                                : kFirst;
+  if (HasUnknownBits(kFirst) || HasUnknownBits(kSecond))
+    return {.start = -1, .count = geom.varies ? 0U : 1U};
+  const int64_t kLeft = RangeBound(kFirst);
+  const int64_t kRight = RangeBound(kSecond);
+  int64_t start = std::min(kLeft, kRight);
+  int64_t count = std::max(kLeft, kRight) - start + 1;
   if (with_expr->is_part_select_plus) {
-    ResolvePlusPartSelectRange(idx, idx2, geom.lo, out_start, out_count);
+    start = kLeft;
+    count = kRight;
   } else if (with_expr->is_part_select_minus) {
-    ResolveMinusPartSelectRange(idx, idx2, geom.lo, out_start, out_count);
-  } else {
-    ResolveExplicitRange(idx, idx2, geom.lo, out_start, out_count);
+    start = kLeft - kRight + 1;
+    count = kRight;
+  } else if (geom.varies && kLeft > kRight) {
+    count = 0;
   }
-  return true;
+  constexpr int64_t kMost = std::numeric_limits<uint32_t>::max();
+  return {.start = start - geom.lo,
+          .count = static_cast<uint32_t>(std::clamp<int64_t>(count, 0, kMost))};
 }
 
-static bool IsNullClassHandleTarget(const Expr* elem, SimContext& ctx) {
-  if (!elem || elem->kind != ExprKind::kIdentifier) return false;
-  if (ctx.GetVariableClassType(elem->text).empty()) return false;
-  auto* var = ctx.FindVariable(elem->text);
-  return var && var->value.ToUint64() == kNullClassHandle;
+ArrayGeom GeomOfArray(const ArrayInfo& info) {
+  return {
+      .size = info.size, .lo = static_cast<int32_t>(info.lo), .varies = false};
 }
 
-static bool LhsHasGreedyDynamicElement(const Expr* lhs, SimContext& ctx) {
-  for (auto* elem : lhs->elements) {
-    if (elem->stream_range) continue;
-    if (elem->kind == ExprKind::kIdentifier && ctx.FindQueue(elem->text)) {
-      return true;
-    }
-  }
-  return false;
+ArrayGeom GeomOfQueue(const QueueObject& queue) {
+  return {.size = static_cast<uint32_t>(queue.elements.size()),
+          .lo = 0,
+          .varies = true};
 }
 
-static uint32_t FixedWithRangeElementWidth(const Expr* elem, SimContext& ctx,
-                                           Arena& arena) {
-  if (auto* ainfo = ctx.FindArrayInfo(elem->text)) {
-    StreamSliceRange r{0, 0};
-    ResolveWithRange(elem->stream_range, ctx, arena, {ainfo->size, ainfo->lo},
-                     r);
-    if (r.start + r.count > ainfo->size)
-      r.count = (r.start < ainfo->size) ? ainfo->size - r.start : 0;
-    return r.count * ainfo->elem_width;
+static bool KeepItemsWithin(StreamSliceRange& range, int64_t size) {
+  if (range.count == 0) return true;
+  const int64_t kEnd = range.start + range.count;
+  const int64_t kFirst = std::max<int64_t>(range.start, 0);
+  const int64_t kLast = std::min(kEnd, size);
+  const bool kInside = kFirst == range.start && kLast == kEnd;
+  range.start = kFirst;
+  range.count = kLast > kFirst ? static_cast<uint32_t>(kLast - kFirst) : 0;
+  return kInside;
+}
+
+static StreamSliceRange ArrayItems(const Expr* elem, const ArrayInfo& info,
+                                   StreamEnv env, bool& inside) {
+  StreamSliceRange range = ResolveWithRange(elem->stream_range, env.ctx,
+                                            env.arena, GeomOfArray(info));
+  inside = KeepItemsWithin(range, info.size);
+  return range;
+}
+
+static StreamSliceRange QueueItems(const Expr* elem, const QueueObject& queue,
+                                   StreamEnv env, bool& inside) {
+  StreamSliceRange range = ResolveWithRange(elem->stream_range, env.ctx,
+                                            env.arena, GeomOfQueue(queue));
+  inside = KeepItemsWithin(range, std::numeric_limits<int64_t>::max());
+  return range;
+}
+
+static const ArrayInfo* FixedArrayNamed(const Expr* elem, SimContext& ctx) {
+  if (elem->kind != ExprKind::kIdentifier) return nullptr;
+  const ArrayInfo* info = ctx.FindArrayInfo(elem->text);
+  return info == nullptr || info->is_dynamic ? nullptr : info;
+}
+
+static QueueObject* QueueNamed(const Expr* elem, SimContext& ctx) {
+  if (elem->kind != ExprKind::kIdentifier ||
+      FixedArrayNamed(elem, ctx) != nullptr) {
+    return nullptr;
   }
-  if (auto* queue = ctx.FindQueue(elem->text)) {
-    StreamSliceRange r{0, 0};
-    ResolveWithRange(elem->stream_range, ctx, arena,
-                     {static_cast<uint32_t>(queue->elements.size()), 0}, r);
-    return r.count * queue->elem_width;
-  }
-  return 0;
+  return ctx.FindQueue(elem->text);
+}
+
+static bool IsGreedyTarget(const Expr* elem, SimContext& ctx) {
+  return elem->stream_range == nullptr && QueueNamed(elem, ctx) != nullptr;
 }
 
 static bool IsStreamSelectElement(const Expr* elem) {
@@ -159,184 +144,134 @@ static bool IsStreamSelectElement(const Expr* elem) {
 }
 
 static uint32_t StreamElementClaimedBits(const Expr* elem, const Variable& var,
-                                         SimContext& ctx, Arena& arena) {
+                                         StreamEnv env) {
   if (IsStreamSelectElement(elem))
-    return SelectExprWidth(var, elem, ctx, arena);
+    return SelectExprWidth(var, elem, env.ctx, env.arena);
   return var.value.width;
 }
 
-static uint32_t SumFixedElementWidths(const Expr* lhs, SimContext& ctx,
-                                      Arena& arena) {
-  uint32_t fixed_sum = 0;
-  for (auto* elem : lhs->elements) {
-    if (elem->stream_range && elem->kind == ExprKind::kIdentifier) {
-      fixed_sum += FixedWithRangeElementWidth(elem, ctx, arena);
-      continue;
+static uint32_t FixedTargetBits(const Expr* elem, StreamEnv env) {
+  bool inside = true;
+  if (const ArrayInfo* info = FixedArrayNamed(elem, env.ctx)) {
+    const uint32_t kCount = elem->stream_range != nullptr
+                                ? ArrayItems(elem, *info, env, inside).count
+                                : ArrayElementCount(*info);
+    return kCount * info->elem_width;
+  }
+  if (const QueueObject* queue = QueueNamed(elem, env.ctx)) {
+    return elem->stream_range != nullptr
+               ? QueueItems(elem, *queue, env, inside).count * queue->elem_width
+               : 0;
+  }
+  const Variable* var = ResolveLhsVariable(elem, env.ctx);
+  return var != nullptr ? StreamElementClaimedBits(elem, *var, env) : 0;
+}
+
+static uint32_t FixedTargetBitsFrom(const UnpackPlan& plan, size_t first,
+                                    StreamEnv env) {
+  uint32_t bits = 0;
+  for (size_t i = first; i < plan.steps.size(); ++i)
+    bits += FixedTargetBits(plan.steps[i].target, env);
+  return bits;
+}
+
+static void ReportRangeOutsideArray(const Expr* elem, SimContext& ctx) {
+  ctx.GetDiag().Error(elem->range.start,
+                      "streaming unpack with-range exceeds fixed array bounds",
+                      Subclause("11.4.14.4"));
+}
+
+static void CollectArrayTarget(const Expr* elem, const ArrayInfo& info,
+                               StreamEnv env,
+                               std::vector<StreamElemInfo>& elems) {
+  const std::string kName(elem->text);
+  if (elem->stream_range == nullptr) {
+    const uint32_t kCount = ArrayElementCount(info);
+    for (uint32_t k = 0; k < kCount; ++k) {
+      elems.push_back({.expr = elem,
+                       .width = info.elem_width,
+                       .target_name = kName + ArrayElementSuffixAt(info, k),
+                       .queue = nullptr,
+                       .index = 0});
     }
-    if (elem->kind == ExprKind::kIdentifier && ctx.FindQueue(elem->text))
-      continue;
-    auto* var = ResolveLhsVariable(elem, ctx);
-    if (var) fixed_sum += StreamElementClaimedBits(elem, *var, ctx, arena);
+    return;
   }
-  return fixed_sum;
-}
-
-static uint32_t CollectArrayWithRangeElements(
-    const Expr* elem, ArrayInfo* ainfo, SimContext& ctx, Arena& arena,
-    std::vector<StreamElemInfo>& elems) {
-  StreamSliceRange r{0, 0};
-  bool in_range = ResolveWithRange(elem->stream_range, ctx, arena,
-                                   {ainfo->size, ainfo->lo}, r);
-  uint32_t start = r.start;
-  uint32_t count = r.count;
-  if (!in_range || start + count > ainfo->size) {
-    uint32_t clamped = (start < ainfo->size) ? ainfo->size - start : 0;
-    ctx.GetDiag().Error(
-        elem->range.start,
-        "streaming unpack with-range exceeds fixed array bounds",
-        Subclause("11.4.14.4"));
-    count = clamped;
-  }
-  uint32_t added = 0;
-  for (uint32_t i = 0; i < count; ++i) {
-    uint32_t abs_idx =
-        ainfo->lo + (ainfo->is_descending ? start + count - 1 - i : start + i);
-    std::string name =
-        std::string(elem->text) + "[" + std::to_string(abs_idx) + "]";
-    elems.push_back({elem, ainfo->elem_width, std::move(name)});
-    added += ainfo->elem_width;
-  }
-  return added;
-}
-
-static uint32_t CollectQueueWithRangeElements(
-    const Expr* elem, QueueObject* queue, SimContext& ctx, Arena& arena,
-    std::vector<StreamElemInfo>& elems) {
-  StreamSliceRange r{0, 0};
-  ResolveWithRange(elem->stream_range, ctx, arena,
-                   {static_cast<uint32_t>(queue->elements.size()), 0}, r);
-  uint32_t start = r.start;
-  uint32_t count = r.count;
-  uint32_t needed = start + count;
-  while (queue->elements.size() < needed) {
-    queue->elements.push_back(MakeLogic4Vec(arena, queue->elem_width));
-  }
-  queue->AllocateIdsForAppended();
-  uint32_t added = 0;
-  for (uint32_t i = 0; i < count; ++i) {
-    std::string name =
-        std::string(elem->text) + "__q__" + std::to_string(start + i);
-    elems.push_back({elem, queue->elem_width, std::move(name)});
-    added += queue->elem_width;
-  }
-  return added;
-}
-
-static uint32_t CollectGreedyQueueElements(const Expr* elem, QueueObject* queue,
-                                           const GreedyFill& fill, Arena& arena,
-                                           std::vector<StreamElemInfo>& elems) {
-  uint32_t remaining =
-      (fill.rhs_width > fill.fixed_sum) ? fill.rhs_width - fill.fixed_sum : 0;
-  uint32_t count = queue->elem_width > 0 ? remaining / queue->elem_width : 0;
-  queue->elements.clear();
-  for (uint32_t i = 0; i < count; ++i) {
-    queue->elements.push_back(MakeLogic4Vec(arena, queue->elem_width));
-  }
-  queue->AssignFreshIds();
-  uint32_t added = 0;
-  for (uint32_t i = 0; i < count; ++i) {
-    std::string name = std::string(elem->text) + "__q__" + std::to_string(i);
-    elems.push_back({elem, queue->elem_width, std::move(name)});
-    added += queue->elem_width;
-  }
-  return added;
-}
-
-static bool TryCollectWithRangeElement(const Expr* elem, SimContext& ctx,
-                                       Arena& arena,
-                                       std::vector<StreamElemInfo>& elems,
-                                       uint32_t& added) {
-  if (!elem->stream_range || elem->kind != ExprKind::kIdentifier) return false;
-  if (auto* ainfo = ctx.FindArrayInfo(elem->text)) {
-    added = CollectArrayWithRangeElements(elem, ainfo, ctx, arena, elems);
-    return true;
-  }
-  if (auto* queue = ctx.FindQueue(elem->text)) {
-    added = CollectQueueWithRangeElements(elem, queue, ctx, arena, elems);
-    return true;
-  }
-  return false;
-}
-
-static bool TryCollectGreedyDynamicElement(const Expr* elem, StreamEnv env,
-                                           const GreedyFill& fill,
-                                           const GreedyUnpackSink& sink) {
-  if (elem->stream_range || elem->kind != ExprKind::kIdentifier) return false;
-  auto* queue = env.ctx.FindQueue(elem->text);
-  if (!queue) return false;
-  if (!sink.first_dynamic_consumed) {
-    sink.first_dynamic_consumed = true;
-    sink.added =
-        CollectGreedyQueueElements(elem, queue, fill, env.arena, sink.elems);
-  } else {
-    queue->elements.clear();
-    queue->element_ids.clear();
-  }
-  return true;
-}
-
-static bool TryCollectFixedArrayElements(const Expr* elem, SimContext& ctx,
-                                         std::vector<StreamElemInfo>& elems,
-                                         uint32_t& added) {
-  if (elem->kind != ExprKind::kIdentifier) return false;
-  const ArrayInfo* ainfo = ctx.FindArrayInfo(elem->text);
-  if (ainfo == nullptr || ainfo->is_dynamic) return false;
-  std::vector<std::string> suffixes = MultiDimLeafSuffixes(*ainfo);
-  const bool kOneDimension = suffixes.empty();
-  for (uint32_t i = 0; kOneDimension && i < ainfo->size; ++i) {
-    const uint32_t kOffset = ainfo->is_descending ? ainfo->size - 1 - i : i;
-    suffixes.push_back("[" + std::to_string(ainfo->lo + kOffset) + "]");
-  }
-  for (const std::string& suffix : suffixes) {
+  bool inside = true;
+  const StreamSliceRange kItems = ArrayItems(elem, info, env, inside);
+  if (!inside) ReportRangeOutsideArray(elem, env.ctx);
+  for (uint32_t i = 0; i < kItems.count; ++i) {
+    const auto kOffset =
+        static_cast<uint32_t>(kItems.ItemFromLeft(i, info.is_descending));
     elems.push_back(
-        {elem, ainfo->elem_width, std::string(elem->text) + suffix});
-    added += ainfo->elem_width;
+        {.expr = elem,
+         .width = info.elem_width,
+         .target_name = kName + "[" + std::to_string(info.lo + kOffset) + "]",
+         .queue = nullptr,
+         .index = 0});
   }
-  return true;
 }
 
-static uint32_t CollectStreamElements(const Expr* lhs, SimContext& ctx,
-                                      Arena& arena,
-                                      std::vector<StreamElemInfo>& elems,
-                                      uint32_t rhs_width) {
-  bool has_dynamic = LhsHasGreedyDynamicElement(lhs, ctx);
-
-  uint32_t fixed_sum = has_dynamic ? SumFixedElementWidths(lhs, ctx, arena) : 0;
-
-  uint32_t total_width = 0;
-  bool first_dynamic_consumed = false;
-  for (auto* elem : lhs->elements) {
-    uint32_t added = 0;
-    if (TryCollectWithRangeElement(elem, ctx, arena, elems, added) ||
-        TryCollectFixedArrayElements(elem, ctx, elems, added)) {
-      total_width += added;
-      continue;
-    }
-    if (has_dynamic &&
-        TryCollectGreedyDynamicElement(
-            elem, StreamEnv{ctx, arena}, GreedyFill{rhs_width, fixed_sum},
-            GreedyUnpackSink{elems, first_dynamic_consumed, added})) {
-      total_width += added;
-      continue;
-    }
-    if (IsNullClassHandleTarget(elem, ctx)) continue;
-    auto* var = ResolveLhsVariable(elem, ctx);
-    if (!var) continue;
-    uint32_t width = StreamElementClaimedBits(elem, *var, ctx, arena);
-    elems.push_back({elem, width, {}});
-    total_width += width;
+static void CollectQueueItems(const Expr* elem, QueueObject& queue,
+                              const StreamSliceRange& items,
+                              std::vector<StreamElemInfo>& elems) {
+  for (uint32_t i = 0; i < items.count; ++i) {
+    elems.push_back({.expr = elem,
+                     .width = queue.elem_width,
+                     .target_name = {},
+                     .queue = &queue,
+                     .index = static_cast<size_t>(items.start) + i});
   }
-  return total_width;
+}
+
+static void CollectQueueWithRange(const Expr* elem, QueueObject& queue,
+                                  StreamEnv env,
+                                  std::vector<StreamElemInfo>& elems) {
+  bool inside = true;
+  const StreamSliceRange kItems = QueueItems(elem, queue, env, inside);
+  if (!inside) {
+    env.ctx.GetDiag().Error(
+        elem->range.start,
+        "a with range on a dynamic array or queue shall be non-negative",
+        Subclause("11.4.14.4"));
+  }
+  const size_t kNeeded =
+      kItems.count == 0 ? 0 : static_cast<size_t>(kItems.start) + kItems.count;
+  while (queue.elements.size() < kNeeded)
+    queue.elements.push_back(MakeLogic4Vec(env.arena, queue.elem_width));
+  queue.AllocateIdsForAppended();
+  CollectQueueItems(elem, queue, kItems, elems);
+}
+
+static void CollectGreedyQueue(const Expr* elem, QueueObject& queue,
+                               GreedyRoom& room, Arena& arena,
+                               std::vector<StreamElemInfo>& elems) {
+  const uint32_t kCount =
+      room.taken || queue.elem_width == 0 ? 0 : room.bits / queue.elem_width;
+  room.taken = true;
+  queue.elements.clear();
+  for (uint32_t i = 0; i < kCount; ++i)
+    queue.elements.push_back(MakeLogic4Vec(arena, queue.elem_width));
+  queue.AssignFreshIds();
+  CollectQueueItems(elem, queue, {.start = 0, .count = kCount}, elems);
+}
+
+static void CollectTarget(const Expr* elem, StreamEnv env, GreedyRoom& room,
+                          std::vector<StreamElemInfo>& elems) {
+  if (const ArrayInfo* info = FixedArrayNamed(elem, env.ctx)) {
+    CollectArrayTarget(elem, *info, env, elems);
+  } else if (QueueObject* queue = QueueNamed(elem, env.ctx)) {
+    if (elem->stream_range != nullptr) {
+      CollectQueueWithRange(elem, *queue, env, elems);
+    } else {
+      CollectGreedyQueue(elem, *queue, room, env.arena, elems);
+    }
+  } else if (const Variable* var = ResolveLhsVariable(elem, env.ctx)) {
+    elems.push_back({.expr = elem,
+                     .width = StreamElementClaimedBits(elem, *var, env),
+                     .target_name = {},
+                     .queue = nullptr,
+                     .index = 0});
+  }
 }
 
 static void CopyOneStreamBit(const Logic4Vec& src, Logic4Vec& dst,
@@ -388,159 +323,6 @@ static Logic4Vec ExtractStreamBits(const Logic4Vec& stream, uint32_t bit_offset,
   return result;
 }
 
-static bool ExprRefsIdentifierIn(const Expr* e,
-                                 const std::vector<std::string_view>& names) {
-  if (!e) return false;
-  if (e->kind == ExprKind::kIdentifier) {
-    for (auto n : names)
-      if (n == e->text) return true;
-  }
-  return ExprRefsIdentifierIn(e->index, names) ||
-         ExprRefsIdentifierIn(e->index_end, names) ||
-         ExprRefsIdentifierIn(e->lhs, names) ||
-         ExprRefsIdentifierIn(e->rhs, names) ||
-         ExprRefsIdentifierIn(e->base, names);
-}
-
-static bool ShouldForwardResolveUnpack(const Expr* lhs, SimContext& ctx) {
-  std::vector<std::string_view> earlier;
-  bool dependency = false;
-  for (auto* elem : lhs->elements) {
-    if (elem->kind == ExprKind::kIdentifier && !elem->stream_range &&
-        ctx.FindQueue(elem->text)) {
-      return false;
-    }
-    if (elem->stream_range && elem->kind == ExprKind::kIdentifier &&
-        ExprRefsIdentifierIn(elem->stream_range, earlier)) {
-      dependency = true;
-    }
-    if (!elem->stream_range && elem->kind == ExprKind::kIdentifier &&
-        !ctx.FindArrayInfo(elem->text) && !ctx.FindQueue(elem->text)) {
-      earlier.push_back(elem->text);
-    }
-  }
-  return dependency;
-}
-
-using StreamTaker = std::function<Logic4Vec(uint32_t w)>;
-
-static void ForwardUnpackArrayWithRange(const Expr* elem, ArrayInfo* ainfo,
-                                        StreamEnv env, const StreamTaker& take,
-                                        uint32_t& cursor) {
-  StreamSliceRange r{0, 0};
-  bool in_range = ResolveWithRange(elem->stream_range, env.ctx, env.arena,
-                                   {ainfo->size, ainfo->lo}, r);
-  uint32_t start = r.start;
-  uint32_t count = r.count;
-  if (!in_range || start + count > ainfo->size) {
-    env.ctx.GetDiag().Error(
-        elem->range.start,
-        "streaming unpack with-range exceeds fixed array bounds",
-        Subclause("11.4.14.4"));
-    count = (start < ainfo->size) ? ainfo->size - start : 0;
-  }
-  for (uint32_t i = 0; i < count; ++i) {
-    std::string name =
-        std::string(elem->text) + "[" +
-        std::to_string(ainfo->lo + (ainfo->is_descending ? start + count - 1 - i
-                                                         : start + i)) +
-        "]";
-    auto* var = env.ctx.FindVariable(name);
-    if (!var)
-      var = env.ctx.CreateVariable(*env.arena.Create<std::string>(name),
-                                   ainfo->elem_width);
-    var->value = take(ainfo->elem_width);
-    if (!var->is_4state) CoerceTo2State(var->value);
-    var->NotifyWatchers();
-    cursor += ainfo->elem_width;
-  }
-}
-
-static Logic4Vec AsQueueElement(const QueueObject& queue, Logic4Vec value) {
-  if (!queue.is_4state) CoerceTo2State(value);
-  return value;
-}
-
-static void ForwardUnpackQueueWithRange(const Expr* elem, QueueObject* queue,
-                                        StreamEnv env, const StreamTaker& take,
-                                        uint32_t& cursor) {
-  StreamSliceRange r{0, 0};
-  ResolveWithRange(elem->stream_range, env.ctx, env.arena,
-                   {static_cast<uint32_t>(queue->elements.size()), 0}, r);
-  uint32_t start = r.start;
-  uint32_t count = r.count;
-  uint32_t needed = start + count;
-  while (queue->elements.size() < needed)
-    queue->elements.push_back(MakeLogic4Vec(env.arena, queue->elem_width));
-  queue->AllocateIdsForAppended();
-  for (uint32_t i = 0; i < count; ++i) {
-    Logic4Vec v = take(queue->elem_width);
-    if (start + i < queue->elements.size())
-      queue->elements[start + i] = AsQueueElement(*queue, v);
-    cursor += queue->elem_width;
-  }
-}
-
-static void StoreStreamValueToVar(Variable* var, Logic4Vec value);
-
-static void ForwardUnpackScalar(const Expr* elem, StreamEnv env,
-                                const StreamTaker& take, uint32_t& cursor) {
-  auto* var = ResolveLhsVariable(elem, env.ctx);
-  if (!var) return;
-  uint32_t w = StreamElementClaimedBits(elem, *var, env.ctx, env.arena);
-  Logic4Vec bits = take(w);
-  if (IsStreamSelectElement(elem)) {
-    WriteBitSelect(var, elem, bits, env.ctx, env.arena);
-  } else {
-    StoreStreamValueToVar(var, bits);
-  }
-  cursor += w;
-}
-
-static void ForwardUnpackOneElement(const Expr* elem, SimContext& ctx,
-                                    Arena& arena, const StreamTaker& take,
-                                    uint32_t& cursor) {
-  if (IsNullClassHandleTarget(elem, ctx)) return;
-  if (elem->stream_range && elem->kind == ExprKind::kIdentifier) {
-    if (auto* ainfo = ctx.FindArrayInfo(elem->text);
-        ainfo != nullptr && !ainfo->is_dynamic) {
-      ForwardUnpackArrayWithRange(elem, ainfo, StreamEnv{ctx, arena}, take,
-                                  cursor);
-      return;
-    }
-    if (auto* queue = ctx.FindQueue(elem->text)) {
-      ForwardUnpackQueueWithRange(elem, queue, StreamEnv{ctx, arena}, take,
-                                  cursor);
-      return;
-    }
-  }
-  ForwardUnpackScalar(elem, StreamEnv{ctx, arena}, take, cursor);
-}
-
-static void UnpackStreamingConcatLhsForward(const Expr* lhs,
-                                            const Logic4Vec& rhs_val,
-                                            SimContext& ctx, Arena& arena) {
-  uint32_t total = rhs_val.width;
-  Logic4Vec stream = rhs_val;
-  if (lhs->op == TokenKind::kLtLt) {
-    uint32_t ss = StreamSliceSize(lhs->lhs, ctx, arena);
-    stream = ReverseStreamSlices(rhs_val, total, ss, arena);
-  }
-  uint32_t cursor = 0;
-  StreamTaker take = [&](uint32_t w) -> Logic4Vec {
-    if (cursor + w <= total)
-      return ExtractStreamBits(stream, total - cursor - w, w, total, arena);
-    return MakeLogic4Vec(arena, w);
-  };
-  for (auto* elem : lhs->elements) {
-    ForwardUnpackOneElement(elem, ctx, arena, take, cursor);
-  }
-  if (cursor > total)
-    ctx.GetDiag().Error(lhs->range.start,
-                        "too few bits in stream for streaming unpack",
-                        Subclause("11.4.14.3"));
-}
-
 static Logic4Vec BuildLeftAlignedStream(const Logic4Vec& rhs_val,
                                         uint32_t total_width, Arena& arena) {
   if (rhs_val.width <= total_width) return rhs_val;
@@ -552,53 +334,48 @@ static Logic4Vec BuildLeftAlignedStream(const Logic4Vec& rhs_val,
   return stream;
 }
 
-static void StoreStreamValueToVar(Variable* var, Logic4Vec value) {
+static Logic4Vec StreamInTargetOrder(const Expr* lhs, const Logic4Vec& stream,
+                                     StreamEnv env) {
+  if (lhs->op != TokenKind::kLtLt) return stream;
+  const uint32_t kSliceSize = StreamSliceSize(lhs->lhs, env.ctx, env.arena);
+  return ReverseStreamSlices(stream, stream.width, kSliceSize, env.arena);
+}
+
+static Logic4Vec AsQueueElement(const QueueObject& queue, Logic4Vec value) {
+  if (!queue.is_4state) CoerceTo2State(value);
+  return value;
+}
+
+static void StoreStreamValueToVar(Variable* var, const Logic4Vec& value) {
   if (var->is_forced) return;
   var->value = value;
   if (!var->is_4state) CoerceTo2State(var->value);
   var->NotifyWatchers();
 }
 
-static void WriteStreamQueueElement(const StreamElemInfo& ei, size_t qpos,
-                                    const StreamView& src, uint32_t bit_offset,
-                                    StreamEnv env) {
-  auto qname = std::string_view(ei.target_name).substr(0, qpos);
-  auto idx_str = ei.target_name.substr(qpos + 5);
-  auto idx = static_cast<uint32_t>(std::stoul(idx_str));
-  auto* queue = env.ctx.FindQueue(qname);
-  if (queue && idx < queue->elements.size()) {
-    queue->elements[idx] = AsQueueElement(
-        *queue, ExtractStreamBits(src.stream, bit_offset, ei.width,
-                                  src.total_width, env.arena));
-  }
-}
-
-static void WriteStreamNamedVar(const StreamElemInfo& ei, const StreamView& src,
-                                uint32_t bit_offset, StreamEnv env) {
+static void WriteStreamNamedVar(const StreamElemInfo& ei, const Logic4Vec& bits,
+                                StreamEnv env) {
   auto* var = env.ctx.FindVariable(ei.target_name);
   if (!var) {
     var = env.ctx.CreateVariable(*env.arena.Create<std::string>(ei.target_name),
                                  ei.width);
   }
-  StoreStreamValueToVar(var, ExtractStreamBits(src.stream, bit_offset, ei.width,
-                                               src.total_width, env.arena));
+  StoreStreamValueToVar(var, bits);
 }
 
-static void WriteStreamElement(const StreamElemInfo& ei, const StreamView& src,
-                               uint32_t bit_offset, StreamEnv env) {
+static void WriteStreamElement(const StreamElemInfo& ei, const Logic4Vec& bits,
+                               StreamEnv env) {
+  if (ei.queue != nullptr) {
+    if (ei.index < ei.queue->elements.size())
+      ei.queue->elements[ei.index] = AsQueueElement(*ei.queue, bits);
+    return;
+  }
   if (!ei.target_name.empty()) {
-    auto qpos = ei.target_name.find("__q__");
-    if (qpos != std::string::npos) {
-      WriteStreamQueueElement(ei, qpos, src, bit_offset, env);
-    } else {
-      WriteStreamNamedVar(ei, src, bit_offset, env);
-    }
+    WriteStreamNamedVar(ei, bits, env);
     return;
   }
   auto* var = ResolveLhsVariable(ei.expr, env.ctx);
   if (!var) return;
-  Logic4Vec bits = ExtractStreamBits(src.stream, bit_offset, ei.width,
-                                     src.total_width, env.arena);
   if (IsStreamSelectElement(ei.expr)) {
     WriteBitSelect(var, ei.expr, bits, env.ctx, env.arena);
     return;
@@ -606,48 +383,175 @@ static void WriteStreamElement(const StreamElemInfo& ei, const StreamView& src,
   StoreStreamValueToVar(var, bits);
 }
 
-static void EnforceQueueTargetBounds(const Expr* lhs, SimContext& ctx) {
-  for (const auto* elem : lhs->elements) {
-    if (!elem || elem->kind != ExprKind::kIdentifier) continue;
-    if (auto* queue = ctx.FindQueue(elem->text))
-      EnforceQueueBound(queue, "streaming assignment", elem->range.start, ctx);
+static void FinishStep(const UnpackStep& step, SimContext& ctx) {
+  if (QueueObject* queue = QueueNamed(step.target, ctx)) {
+    EnforceQueueBound(queue, "streaming assignment", step.target->range.start,
+                      ctx);
+    ++queue->generation;
+    if (!step.write_back) AnnounceQueueChange(step.target, nullptr, ctx);
   }
+  if (step.write_back) step.write_back();
+}
+
+static void ReportShortStream(const Expr* lhs, SimContext& ctx) {
+  ctx.GetDiag().Error(lhs->range.start,
+                      "too few bits in stream for streaming unpack",
+                      Subclause("11.4.14.3"));
+}
+
+static GreedyRoom RoomAtOnce(const UnpackPlan& plan, uint32_t stream_width,
+                             StreamEnv env) {
+  const bool kGreedy = std::any_of(
+      plan.steps.begin(), plan.steps.end(), [&env](const UnpackStep& step) {
+        return IsGreedyTarget(step.target, env.ctx);
+      });
+  const uint32_t kFixed = kGreedy ? FixedTargetBitsFrom(plan, 0, env) : 0;
+  return {.bits = stream_width > kFixed ? stream_width - kFixed : 0,
+          .taken = false};
+}
+
+static void StoreElementsAtOnce(const Expr* lhs, const Logic4Vec& stream,
+                                const std::vector<StreamElemInfo>& elems,
+                                StreamEnv env) {
+  const Logic4Vec kOrdered = StreamInTargetOrder(lhs, stream, env);
+  uint32_t bit_offset = kOrdered.width;
+  for (const StreamElemInfo& ei : elems) {
+    bit_offset -= ei.width;
+    WriteStreamElement(ei,
+                       ExtractStreamBits(kOrdered, bit_offset, ei.width,
+                                         kOrdered.width, env.arena),
+                       env);
+  }
+}
+
+static void UnpackAtOnce(const Expr* lhs, const Logic4Vec& rhs_val,
+                         const UnpackPlan& plan, StreamEnv env) {
+  if (plan.leaves_an_array) ReportRangeOutsideArray(lhs, env.ctx);
+  GreedyRoom room = RoomAtOnce(plan, rhs_val.width, env);
+  std::vector<StreamElemInfo> elems;
+  for (const UnpackStep& step : plan.steps)
+    CollectTarget(step.target, env, room, elems);
+  uint32_t total_width = 0;
+  for (const StreamElemInfo& ei : elems) total_width += ei.width;
+  if (rhs_val.width < total_width) {
+    ReportShortStream(lhs, env.ctx);
+    return;
+  }
+  if (total_width > 0) {
+    StoreElementsAtOnce(lhs,
+                        BuildLeftAlignedStream(rhs_val, total_width, env.arena),
+                        elems, env);
+  }
+  for (const UnpackStep& step : plan.steps) FinishStep(step, env.ctx);
+}
+
+struct StreamCursor {
+  Logic4Vec stream;
+  uint32_t taken = 0;
+  GreedyRoom room = {};
+};
+
+static Logic4Vec TakeStreamBits(StreamCursor& cursor, uint32_t width,
+                                Arena& arena) {
+  const uint32_t kTotal = cursor.stream.width;
+  cursor.taken += width;
+  if (cursor.taken > kTotal) return MakeLogic4Vec(arena, width);
+  return ExtractStreamBits(cursor.stream, kTotal - cursor.taken, width, kTotal,
+                           arena);
+}
+
+static uint32_t FixedBitsOfLaterTargets(const Expr* lhs, size_t current,
+                                        StreamEnv env) {
+  env.ctx.PushScope();
+  UnpackPlan later;
+  for (size_t i = current + 1; i < lhs->elements.size(); ++i)
+    PlanUnpackInto(lhs->elements[i], env.ctx, env.arena, later);
+  const uint32_t kBits = FixedTargetBitsFrom(later, 0, env);
+  env.ctx.PopScope();
+  return kBits;
+}
+
+static void UnpackOneInTurn(const Expr* lhs, size_t current,
+                            StreamCursor& cursor, StreamEnv env) {
+  UnpackPlan plan;
+  PlanUnpackInto(lhs->elements[current], env.ctx, env.arena, plan);
+  if (plan.leaves_an_array) ReportRangeOutsideArray(lhs, env.ctx);
+  for (size_t i = 0; i < plan.steps.size(); ++i) {
+    const UnpackStep& step = plan.steps[i];
+    if (!cursor.room.taken && IsGreedyTarget(step.target, env.ctx)) {
+      const uint32_t kClaimed = cursor.taken +
+                                FixedTargetBitsFrom(plan, i + 1, env) +
+                                FixedBitsOfLaterTargets(lhs, current, env);
+      cursor.room.bits =
+          cursor.stream.width > kClaimed ? cursor.stream.width - kClaimed : 0;
+    }
+    std::vector<StreamElemInfo> elems;
+    CollectTarget(step.target, env, cursor.room, elems);
+    for (const StreamElemInfo& ei : elems)
+      WriteStreamElement(ei, TakeStreamBits(cursor, ei.width, env.arena), env);
+    FinishStep(step, env.ctx);
+  }
+}
+
+static void UnpackInTurn(const Expr* lhs, const Logic4Vec& rhs_val,
+                         StreamEnv env) {
+  StreamCursor cursor{
+      .stream = StreamInTargetOrder(lhs, rhs_val, env), .taken = 0, .room = {}};
+  for (size_t i = 0; i < lhs->elements.size(); ++i) {
+    env.ctx.PushScope();
+    UnpackOneInTurn(lhs, i, cursor, env);
+    env.ctx.PopScope();
+  }
+  if (cursor.taken > cursor.stream.width) ReportShortStream(lhs, env.ctx);
+}
+
+static bool MayReadTarget(const Expr* e,
+                          const std::vector<std::string_view>& written) {
+  if (e == nullptr || written.empty()) return false;
+  if (e->kind == ExprKind::kCall) return true;
+  if (e->kind == ExprKind::kIdentifier &&
+      std::find(written.begin(), written.end(), e->text) != written.end()) {
+    return true;
+  }
+  auto reads = [&written](const Expr* child) {
+    return MayReadTarget(child, written);
+  };
+  return reads(e->lhs) || reads(e->rhs) || reads(e->base) || reads(e->index) ||
+         reads(e->index_end) || reads(e->condition) || reads(e->true_expr) ||
+         reads(e->false_expr) ||
+         std::any_of(e->args.begin(), e->args.end(), reads) ||
+         std::any_of(e->elements.begin(), e->elements.end(), reads);
+}
+
+static bool PlanWholeUnpack(const Expr* lhs, StreamEnv env, UnpackPlan& plan) {
+  bool reads_earlier = false;
+  for (const Expr* target : lhs->elements) {
+    reads_earlier =
+        reads_earlier || MayReadTarget(target->stream_range, plan.written);
+    PlanUnpackInto(target, env.ctx, env.arena, plan);
+  }
+  return reads_earlier;
 }
 
 void UnpackStreamingConcatLhs(const Expr* lhs, const Logic4Vec& rhs_val,
                               SimContext& ctx, Arena& arena) {
-  if (TryUnpackStreamIntoProperties(lhs, rhs_val, ctx, arena)) return;
-  if (ShouldForwardResolveUnpack(lhs, ctx)) {
-    UnpackStreamingConcatLhsForward(lhs, rhs_val, ctx, arena);
-    EnforceQueueTargetBounds(lhs, ctx);
-    return;
-  }
-  std::vector<StreamElemInfo> elems;
-  uint32_t total_width =
-      CollectStreamElements(lhs, ctx, arena, elems, rhs_val.width);
-  if (total_width == 0 || elems.empty()) return;
-
-  if (rhs_val.width < total_width) {
+  const StreamEnv kEnv{.ctx = ctx, .arena = arena};
+  ctx.PushScope();
+  UnpackPlan plan;
+  const bool kInTurn = PlanWholeUnpack(lhs, kEnv, plan);
+  if (plan.holds_cycle) {
     ctx.GetDiag().Error(lhs->range.start,
-                        "too few bits in stream for streaming unpack",
-                        Subclause("11.4.14.3"));
-    return;
+                        "the object unpacked into holds a handle to itself",
+                        Subclause("11.4.14.1"));
   }
-
-  Logic4Vec stream = BuildLeftAlignedStream(rhs_val, total_width, arena);
-
-  if (lhs->op == TokenKind::kLtLt) {
-    uint32_t ss = StreamSliceSize(lhs->lhs, ctx, arena);
-    stream = ReverseStreamSlices(stream, total_width, ss, arena);
+  if (plan.skips_a_value) {
+    ctx.GetDiag().Error(lhs->range.start,
+                        "a target of no bit-stream type is not unpacked into",
+                        Subclause("11.4.14.1"));
   }
-
-  uint32_t bit_offset = total_width;
-  StreamView src{stream, total_width};
-  for (auto& ei : elems) {
-    bit_offset -= ei.width;
-    WriteStreamElement(ei, src, bit_offset, StreamEnv{ctx, arena});
-  }
-  EnforceQueueTargetBounds(lhs, ctx);
+  if (!kInTurn) UnpackAtOnce(lhs, rhs_val, plan, kEnv);
+  ctx.PopScope();
+  if (kInTurn) UnpackInTurn(lhs, rhs_val, kEnv);
 }
 
 static Logic4Vec ExtractWidenedSlice(const Logic4Vec& src, uint32_t start,

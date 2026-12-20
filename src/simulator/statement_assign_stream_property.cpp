@@ -1,230 +1,638 @@
+#include "simulator/statement_assign_stream_property.h"
+
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <map>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "common/arena.h"
+#include "common/packed_range.h"
 #include "common/types.h"
 #include "parser/ast_expr.h"
+#include "parser/ast_type.h"
 #include "simulator/class_object.h"
+#include "simulator/dyn_struct_member.h"
+#include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_class_array.h"
+#include "simulator/eval_class_element_queue.h"
+#include "simulator/eval_function_args_internal.h"
+#include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
+#include "simulator/stream_members.h"
+#include "simulator/stream_values.h"
+#include "simulator/struct_string_member.h"
 #include "simulator/variable.h"
 
 namespace delta {
 
 namespace {
 
-struct PropertyStandIn {
-  const Expr* target;
-  QueueObject* property_queue = nullptr;
-  ClassObject* owner = nullptr;
-  bool dynamic_array = false;
-  QueueObject* local_queue = nullptr;
-  Variable* local_var = nullptr;
+struct UnpackEnv {
+  SimContext& ctx;
+  Arena& arena;
 };
 
-bool MakeDynamicArrayStandIn(const Expr* target, std::string_view name,
-                             SimContext& ctx, Arena& arena,
-                             PropertyStandIn& out) {
-  ClassArrayRef ref;
-  if (!ResolveClassArray(target, ctx, arena, ref) || ref.prop == nullptr ||
-      !ref.prop->is_dynamic)
+struct ValueSlot {
+  std::function<Logic4Vec()> read;
+  std::function<void(const Logic4Vec&)> write;
+};
+
+struct UnpackItem {
+  std::string_view name = {};
+  Expr* with = nullptr;
+};
+
+using QueueStore = std::function<void(const QueueObject&)>;
+
+using ArrayStore = std::function<void(const std::vector<Logic4Vec>&)>;
+
+const Expr* RootOfSelects(const Expr* e) {
+  while (e->kind == ExprKind::kSelect && e->base != nullptr) e = e->base;
+  return e;
+}
+
+std::string_view LastNameOf(const Expr* target) {
+  const Expr* root = RootOfSelects(target);
+  if (root->kind == ExprKind::kMemberAccess && root->rhs != nullptr)
+    root = root->rhs;
+  return root->kind == ExprKind::kIdentifier ? root->text : std::string_view{};
+}
+
+const ClassTypeInfo::PropertyInfo* BareProperty(const Expr* e,
+                                                SimContext& ctx) {
+  if (e->kind != ExprKind::kIdentifier) return nullptr;
+  const ClassTypeInfo* cls = BareNamePropertyClass(e, ctx);
+  return cls != nullptr ? cls->FindProperty(e->text) : nullptr;
+}
+
+bool StoredOutsideItsBits(const StructFieldInfo& field) {
+  return field.is_dynamic || field.is_assoc ||
+         field.type_kind == DataTypeKind::kString;
+}
+
+bool StreamsUnlikeItsBits(const StructTypeInfo* layout, SimContext& ctx) {
+  if (layout == nullptr) return false;
+  uint32_t width = 0;
+  for (const StreamedPiece& piece : StreamedPieces(*layout, ctx)) {
+    if (piece.kind.handles || piece.kind.skipped ||
+        StoredOutsideItsBits(*piece.field))
+      return true;
+    width += piece.width;
+  }
+  return width != layout->total_width;
+}
+
+ArrayInfo ShapeOf(const ClassArrayRef& ref) {
+  ArrayInfo shape = ClassArrayShape(ref);
+  shape.is_descending =
+      !ref.prop->is_dynamic && ClassArrayDimensionDescends(ref);
+  const std::vector<uint32_t>& sizes = ref.prop->dim_sizes;
+  for (size_t d = ref.dim; ref.dim + 1 < sizes.size() && d < sizes.size();
+       ++d) {
+    shape.dim_sizes.push_back(sizes[d]);
+    shape.dim_los.push_back(ref.prop->dim_los[d]);
+    shape.dim_descending.push_back(ref.prop->dim_descending[d]);
+  }
+  return shape;
+}
+
+ArrayInfo ShapeOfMember(const PackedRange& dim, uint32_t elem_width) {
+  ArrayInfo shape;
+  shape.lo = static_cast<uint32_t>(dim.LowIndex());
+  shape.size = static_cast<uint32_t>(dim.HighIndex() - dim.LowIndex() + 1);
+  shape.elem_width = elem_width;
+  shape.is_descending = dim.left > dim.right;
+  return shape;
+}
+
+Logic4Vec JoinedFromLeft(const std::vector<Logic4Vec>& leaves,
+                         uint32_t elem_width, Arena& arena) {
+  const auto kCount = static_cast<uint32_t>(leaves.size());
+  Logic4Vec joined = MakeLogic4Vec(arena, kCount * elem_width);
+  for (uint32_t k = 0; k < kCount; ++k) {
+    DepositBitField(joined, (kCount - 1 - k) * elem_width, leaves[k],
+                    elem_width);
+  }
+  return joined;
+}
+
+void ReplaceElements(QueueObject& queue, const QueueObject& filled) {
+  queue.elements = filled.elements;
+  queue.AssignFreshIds();
+  ++queue.generation;
+}
+
+ValueSlot SlotOfVariable(Variable* var) {
+  return {.read = [var] { return var->value; },
+          .write =
+              [var](const Logic4Vec& value) {
+                if (var->is_forced) return;
+                var->value = value;
+                var->NotifyWatchers();
+              }};
+}
+
+ValueSlot SlotOfMember(const ObjectMember& member, UnpackEnv env) {
+  return {.read =
+              [member, env] {
+                return member.obj.GetPropertyForType(member.prop.name,
+                                                     &member.level, env.arena);
+              },
+          .write =
+              [member, env](const Logic4Vec& value) {
+                const std::string_view kName = member.prop.name;
+                member.obj.SetPropertyForType(
+                    kName, &member.level,
+                    CoerceToObjectProperty(&member.obj, &member.level, kName,
+                                           value, env.arena));
+                env.ctx.NotifyClassHandleWatchers(member.obj.handle);
+              }};
+}
+
+std::vector<Logic4Vec> LeavesOf(const ClassArrayRef& ref, UnpackEnv env) {
+  std::vector<Logic4Vec> leaves;
+  CollectClassArrayLeaves(ref, env.ctx, env.arena, leaves);
+  return leaves;
+}
+
+ValueSlot SlotOfLeaf(const ClassArrayRef& ref, size_t k, UnpackEnv env) {
+  return {.read = [ref, k, env] { return LeavesOf(ref, env)[k]; },
+          .write =
+              [ref, k, env](const Logic4Vec& value) {
+                std::vector<Logic4Vec> leaves = LeavesOf(ref, env);
+                leaves[k] = value;
+                StoreClassArrayLeafValues(ref, leaves, env.ctx, env.arena);
+              }};
+}
+
+ValueSlot SlotOfPiece(const StreamedPiece& piece, const ValueSlot& holder,
+                      UnpackEnv env) {
+  return {.read =
+              [piece, holder, env] {
+                return ExtractBitField(env.arena, holder.read(),
+                                       piece.bit_offset, piece.width);
+              },
+          .write =
+              [piece, holder, env](const Logic4Vec& value) {
+                Logic4Vec bits = OwnRhsWords(value, env.arena);
+                if (MemberIsTwoState(*piece.field, env.ctx))
+                  CoerceTo2State(bits);
+                Logic4Vec held = OwnRhsWords(holder.read(), env.arena);
+                DepositBitField(held, piece.bit_offset, bits, piece.width);
+                holder.write(held);
+              }};
+}
+
+ValueSlot SlotOfText(const ValueSlot& handle, UnpackEnv env) {
+  return {.read = [handle,
+                   env] { return StringMemberText(handle.read(), env.arena); },
+          .write =
+              [handle, env](const Logic4Vec& text) {
+                handle.write(StringMemberHandle(text, env.arena));
+              }};
+}
+
+ValueSlot SlotOfTarget(const Expr* target, UnpackEnv env) {
+  return {
+      .read = [target, env] { return EvalExpr(target, env.ctx, env.arena); },
+      .write =
+          [target, env](const Logic4Vec& value) {
+            if (target->kind == ExprKind::kIdentifier) {
+              WriteResolvedField(
+                  ResolveBarePropertyTarget(target->text, env.ctx), value,
+                  env.ctx, env.arena);
+            } else if (target->kind != ExprKind::kMemberAccess ||
+                       !WriteStructField(target, value, env.ctx)) {
+              PerformBlockingAssign(target, value, env.ctx, env.arena);
+            }
+          }};
+}
+
+void AnnounceArrayChange(const ClassArrayRef& ref, SimContext& ctx) {
+  if (ref.static_owner != nullptr) {
+    ref.static_owner->NotifyStaticWatchers();
+  } else if (ref.obj != nullptr) {
+    ctx.NotifyClassHandleWatchers(ref.obj->handle);
+  }
+}
+
+class UnpackTargets {
+ public:
+  UnpackTargets(const Expr* target, UnpackEnv env, UnpackPlan& plan)
+      : target_(target), env_(env), plan_(plan) {}
+
+  void Add();
+
+ private:
+  std::string_view Kept(const std::string& text) {
+    return {env_.arena.AllocString(text.data(), text.size()), text.size()};
+  }
+
+  std::string_view StandIn(const UnpackItem& item,
+                           std::function<void()> write_back);
+  std::string_view NextName() {
+    return Kept("$stream_property_" + std::to_string(plan_.steps.size()));
+  }
+
+  void AddObjects(const std::vector<Logic4Vec>& handles);
+  void AddObject(ClassObject& obj);
+  void AddMember(const ObjectMember& member);
+
+  bool AddProperty(const StructTypeInfo* layout, const UnpackItem& item);
+  bool AddVariable(const StructTypeInfo* layout, const UnpackItem& item);
+  bool AddVariableArray(const ArrayInfo& info, const StructTypeInfo* layout,
+                        const UnpackItem& item);
+  bool AddElement(const StructTypeInfo* layout, const UnpackItem& item);
+
+  void AddQueue(const QueueObject& held, const UnpackItem& item,
+                const QueueStore& store);
+  void AddClassArray(const ClassArrayRef& ref, const StructTypeInfo* layout,
+                     const UnpackItem& item);
+  void AddElementQueues(const ClassArrayRef& ref);
+  void AddFixedArray(const ArrayInfo& shape, const std::vector<Logic4Vec>& held,
+                     const UnpackItem& item, const ArrayStore& store);
+  bool AddMemberArray(const UnpackItem& item);
+  void AddText(const ValueSlot& slot);
+  void AddValue(const ValueSlot& slot, uint32_t width,
+                const StructTypeInfo* layout, const UnpackItem& item);
+  void AddStructure(const StructTypeInfo& layout, const ValueSlot& slot);
+  void AddPiece(const StreamedPiece& piece, const ValueSlot& holder);
+
+  const Expr* target_;
+  UnpackEnv env_;
+  UnpackPlan& plan_;
+  std::vector<const ClassObject*> open_;
+};
+
+std::string_view UnpackTargets::StandIn(const UnpackItem& item,
+                                        std::function<void()> write_back) {
+  auto* id = env_.arena.Create<Expr>();
+  id->kind = ExprKind::kIdentifier;
+  id->text = NextName();
+  id->range = target_->range;
+  id->stream_range = item.with;
+  plan_.steps.push_back({.target = id, .write_back = std::move(write_back)});
+  return id->text;
+}
+
+void UnpackTargets::AddQueue(const QueueObject& held, const UnpackItem& item,
+                             const QueueStore& store) {
+  QueueObject* local = env_.ctx.CreateQueue(NextName(), held.elem_width,
+                                            held.max_size, held.is_4state);
+  local->elements = held.elements;
+  local->AssignFreshIds();
+  StandIn(item, [store, local] { store(*local); });
+  if (item.with != nullptr) plan_.written.push_back(item.name);
+}
+
+void UnpackTargets::AddFixedArray(const ArrayInfo& shape,
+                                  const std::vector<Logic4Vec>& held,
+                                  const UnpackItem& item,
+                                  const ArrayStore& store) {
+  const std::string kName(NextName());
+  std::vector<const Variable*> locals;
+  for (uint32_t k = 0; k < held.size(); ++k) {
+    Variable* local = env_.ctx.CreateLocalVariable(
+        Kept(kName + ArrayElementSuffixAt(shape, k)), shape.elem_width);
+    local->value = ResizeToWidth(held[k], shape.elem_width, env_.arena);
+    locals.push_back(local);
+  }
+  const std::string_view kPlaced = StandIn(item, [store, locals, env = env_] {
+    std::vector<Logic4Vec> values;
+    values.reserve(locals.size());
+    for (const Variable* local : locals)
+      values.push_back(OwnRhsWords(local->value, env.arena));
+    store(values);
+  });
+  env_.ctx.RegisterArrayInScope(kPlaced, shape);
+  plan_.written.push_back(item.name);
+}
+
+bool UnpackTargets::AddMemberArray(const UnpackItem& item) {
+  size_t depth = 0;
+  const StructFieldInfo* field = MemberArrayOperand(target_, env_.ctx, depth);
+  std::vector<Logic4Vec> held;
+  if (field == nullptr ||
+      !CollectMemberArrayLeaves(target_, env_.ctx, env_.arena, held)) {
     return false;
-  std::vector<Logic4Vec> elems;
-  PropertyArrayElements(target, ctx, arena, elems);
-  out.dynamic_array = true;
-  out.local_queue =
-      ctx.CreateQueue(name, ref.prop->width, -1, ref.prop->is_4state);
-  out.local_queue->elements = std::move(elems);
-  out.local_queue->AssignFreshIds();
+  }
+  const uint32_t kWidth = held.front().width;
+  AddFixedArray(ShapeOfMember(field->elem_dims[depth], kWidth), held, item,
+                [slot = SlotOfTarget(target_, env_), kWidth,
+                 env = env_](const std::vector<Logic4Vec>& leaves) {
+                  slot.write(JoinedFromLeft(leaves, kWidth, env.arena));
+                });
   return true;
 }
 
-void WriteBackDynamicArray(const PropertyStandIn& s, SimContext& ctx,
-                           Arena& arena) {
-  ClassArrayRef ref;
-  if (!ResolveClassArray(s.target, ctx, arena, ref)) return;
-  const std::vector<Logic4Vec>& elems = s.local_queue->elements;
-  ResizeClassArray(ref, static_cast<uint32_t>(elems.size()), nullptr, ctx,
-                   arena);
-  if (!ResolveClassArray(s.target, ctx, arena, ref)) return;
-  for (size_t i = 0; i < elems.size(); ++i)
-    StoreClassArrayElement(ref, ref.lo + static_cast<int64_t>(i), elems[i], ctx,
-                           arena);
+void UnpackTargets::AddElementQueues(const ClassArrayRef& ref) {
+  for (QueueObject* queue :
+       ClassElementQueues(ref, ClassElementQueueInfo(ref), env_.arena)) {
+    AddQueue(*queue, {}, [ref, queue, env = env_](const QueueObject& filled) {
+      ReplaceElements(*queue, filled);
+      AnnounceArrayChange(ref, env.ctx);
+    });
+  }
 }
 
-std::string_view StandInName(size_t i, Arena& arena) {
-  std::string name = "$stream_property_" + std::to_string(i);
-  return {arena.AllocString(name.data(), name.size()), name.size()};
+void UnpackTargets::AddClassArray(const ClassArrayRef& ref,
+                                  const StructTypeInfo* layout,
+                                  const UnpackItem& item) {
+  if (ref.prop->element_queue != nullptr) {
+    AddElementQueues(ref);
+    return;
+  }
+  std::vector<Logic4Vec> held = LeavesOf(ref, env_);
+  if (ref.prop->is_dynamic) {
+    QueueObject elements;
+    elements.elem_width = ref.prop->width;
+    elements.is_4state = ref.prop->is_4state;
+    elements.elements = std::move(held);
+    AddQueue(elements, item, [ref, env = env_](const QueueObject& filled) {
+      StoreClassArrayLeafValues(ref, filled.elements, env.ctx, env.arena);
+    });
+    return;
+  }
+  const bool kPieces = StreamsUnlikeItsBits(layout, env_.ctx);
+  if (item.with != nullptr || (!ref.prop->is_string && !kPieces)) {
+    AddFixedArray(ShapeOf(ref), held, item,
+                  [ref, env = env_](const std::vector<Logic4Vec>& leaves) {
+                    StoreClassArrayLeafValues(ref, leaves, env.ctx, env.arena);
+                  });
+    return;
+  }
+  plan_.written.push_back(item.name);
+  for (size_t k = 0; k < held.size(); ++k) {
+    const ValueSlot kLeaf = SlotOfLeaf(ref, k, env_);
+    if (ref.prop->is_string) {
+      AddText(kLeaf);
+    } else {
+      AddStructure(*layout, kLeaf);
+    }
+  }
 }
 
-bool MakeStandIn(const Expr* target, std::string_view name, SimContext& ctx,
-                 Arena& arena, PropertyStandIn& out) {
-  out.target = target;
-  out.property_queue = FindQueueOfBase(target, ctx, arena, &out.owner);
-  if (out.property_queue != nullptr) {
-    const QueueObject& pq = *out.property_queue;
-    out.local_queue =
-        ctx.CreateQueue(name, pq.elem_width, pq.max_size, pq.is_4state);
-    out.local_queue->elements = pq.elements;
-    out.local_queue->AssignFreshIds();
+void UnpackTargets::AddText(const ValueSlot& slot) {
+  QueueObject bytes;
+  bytes.elem_width = 8;
+  bytes.is_4state = false;
+  for (const char kChar : Logic4VecToString(slot.read())) {
+    bytes.elements.push_back(
+        MakeLogic4VecVal(env_.arena, 8, static_cast<unsigned char>(kChar)));
+  }
+  AddQueue(bytes, {}, [slot, env = env_](const QueueObject& filled) {
+    std::string text;
+    for (const Logic4Vec& byte : filled.elements) {
+      const char kChar = static_cast<char>(byte.ToUint64());
+      if (kChar != '\0') text.push_back(kChar);
+    }
+    Logic4Vec value = StringToLogic4Vec(env.arena, text);
+    value.is_string = true;
+    slot.write(value);
+  });
+}
+
+void UnpackTargets::AddValue(const ValueSlot& slot, uint32_t width,
+                             const StructTypeInfo* layout,
+                             const UnpackItem& item) {
+  plan_.written.push_back(item.name);
+  if (StreamsUnlikeItsBits(layout, env_.ctx)) {
+    AddStructure(*layout, slot);
+    return;
+  }
+  Variable* local = env_.ctx.CreateLocalVariable(NextName(), width);
+  local->value = ResizeToWidth(slot.read(), width, env_.arena);
+  StandIn(item, [slot, local, env = env_] {
+    slot.write(OwnRhsWords(local->value, env.arena));
+  });
+}
+
+void UnpackTargets::AddStructure(const StructTypeInfo& layout,
+                                 const ValueSlot& slot) {
+  for (const StreamedPiece& piece : StreamedPieces(layout, env_.ctx))
+    AddPiece(piece, slot);
+}
+
+void UnpackTargets::AddPiece(const StreamedPiece& piece,
+                             const ValueSlot& holder) {
+  const StructFieldInfo& field = *piece.field;
+  const ValueSlot kPiece = SlotOfPiece(piece, holder, env_);
+  if (piece.kind.skipped) {
+    plan_.skips_a_value = true;
+    return;
+  }
+  if (field.is_assoc && !piece.kind.handles) return;
+  if (piece.kind.handles) {
+    AddObjects(PieceValues(piece, kPiece.read(), env_.ctx));
+  } else if (field.is_dynamic) {
+    const QueueObject* held = DynMemberQueue(kPiece.read(), env_.ctx);
+    if (held == nullptr) held = DynMemberEmpty(field);
+    AddQueue(*held, {}, [piece, holder, env = env_](const QueueObject& filled) {
+      Logic4Vec whole = OwnRhsWords(holder.read(), env.arena);
+      ReplaceElements(
+          *DynMemberForWrite(whole, piece.bit_offset, *piece.field, env.ctx),
+          filled);
+      holder.write(whole);
+    });
+  } else if (field.type_kind == DataTypeKind::kString) {
+    AddText(SlotOfText(kPiece, env_));
+  } else {
+    AddValue(kPiece, piece.width, nullptr,
+             {.name = field.name, .with = nullptr});
+  }
+}
+
+void UnpackTargets::AddObjects(const std::vector<Logic4Vec>& handles) {
+  for (const Logic4Vec& handle : handles) {
+    ClassObject* obj = env_.ctx.GetClassObject(handle.ToUint64());
+    if (obj != nullptr) AddObject(*obj);
+  }
+}
+
+void UnpackTargets::AddObject(ClassObject& obj) {
+  if (std::find(open_.begin(), open_.end(), &obj) != open_.end()) {
+    plan_.holds_cycle = true;
+    return;
+  }
+  open_.push_back(&obj);
+  for (const ObjectMember& member : DataMembersOf(obj)) AddMember(member);
+  open_.pop_back();
+}
+
+void UnpackTargets::AddMember(const ObjectMember& member) {
+  ClassObject& obj = member.obj;
+  const ClassTypeInfo::PropertyInfo& prop = *obj.BoundProperty(&member.prop);
+  const StreamedKind kKind = KindOfMember(member, env_.ctx);
+  if (kKind.skipped) {
+    plan_.skips_a_value = true;
+    return;
+  }
+  const UnpackItem kItem{.name = prop.name, .with = nullptr};
+  auto queue =
+      obj.queue_properties.find(obj.SlotName(prop.name, &member.level));
+  if (kKind.handles) {
+    AddObjects(MemberValues(member, env_.ctx));
+  } else if (queue != obj.queue_properties.end()) {
+    AddQueue(
+        *queue->second, kItem,
+        [&obj, held = queue->second, env = env_](const QueueObject& filled) {
+          ReplaceElements(*held, filled);
+          env.ctx.NotifyClassHandleWatchers(obj.handle);
+        });
+  } else if (prop.IsArray() || prop.dim_sizes.size() >= 2) {
+    AddClassArray(ClassArrayOfObject(&obj, &member.level, &member.prop),
+                  kKind.layout, kItem);
+  } else if (prop.is_string) {
+    AddText(SlotOfMember(member, env_));
+  } else if (ClassAssocProperty(&obj, &member.level, prop.name, env_.ctx) ==
+             nullptr) {
+    const ValueSlot kSlot = SlotOfMember(member, env_);
+    AddValue(kSlot, prop.width_is_declared ? prop.width : kSlot.read().width,
+             kKind.layout, kItem);
+  }
+}
+
+bool UnpackTargets::AddElement(const StructTypeInfo* layout,
+                               const UnpackItem& item) {
+  const ValueSlot kSlot = SlotOfTarget(target_, env_);
+  const Logic4Vec kHeld = kSlot.read();
+  if (kHeld.is_real) {
+    plan_.skips_a_value = true;
     return true;
   }
-  if (MakeDynamicArrayStandIn(target, name, ctx, arena, out)) return true;
-  uint32_t width = FieldLhsWidth(target, ctx);
+  if (kHeld.is_string) {
+    AddText(kSlot);
+    return true;
+  }
+  uint32_t width = kHeld.width;
+  if (const auto* prop = BareProperty(target_, env_.ctx)) {
+    width = prop->width_is_declared ? prop->width : kHeld.width;
+  } else if (target_->kind == ExprKind::kMemberAccess) {
+    width = FieldLhsWidth(target_, env_.ctx);
+  }
   if (width == 0) return false;
-  out.local_var = ctx.CreateLocalVariable(name, width);
-  out.local_var->value =
-      ResizeToWidth(EvalExpr(target, ctx, arena), width, arena);
+  const bool kWhole = layout != nullptr && width == layout->total_width;
+  AddValue(kSlot, width, kWhole ? layout : nullptr, item);
   return true;
 }
 
-void WriteBack(const PropertyStandIn& s, SimContext& ctx, Arena& arena) {
-  if (s.dynamic_array) {
-    WriteBackDynamicArray(s, ctx, arena);
-    return;
+bool UnpackTargets::AddProperty(const StructTypeInfo* layout,
+                                const UnpackItem& item) {
+  ClassObject* owner = nullptr;
+  if (QueueObject* queue =
+          FindWrittenQueueOfBase(target_, env_.ctx, env_.arena, &owner)) {
+    AddQueue(*queue, item,
+             [queue, target = target_, owner,
+              env = env_](const QueueObject& filled) {
+               ReplaceElements(*queue, filled);
+               AnnounceQueueChange(target, owner, env.ctx);
+             });
+    return true;
   }
-  if (s.property_queue != nullptr) {
-    s.property_queue->elements = s.local_queue->elements;
-    s.property_queue->AssignFreshIds();
-    ++s.property_queue->generation;
-    AnnounceQueueChange(s.target, s.owner, ctx);
-    return;
+  if (FindAssocArrayOfBase(target_, env_.ctx, env_.arena) != nullptr)
+    return true;
+  ClassArrayRef ref;
+  if (ResolveClassArray(target_, env_.ctx, env_.arena, ref)) {
+    AddClassArray(ref, layout, item);
+    return true;
   }
-  WriteStructField(s.target, OwnRhsWords(s.local_var->value, arena), ctx);
+  return (item.with != nullptr && AddMemberArray(item)) ||
+         AddElement(layout, item);
 }
 
-bool IsPropertyTarget(const Expr* e) {
-  return e != nullptr && e->kind == ExprKind::kMemberAccess;
-}
-
-std::string MemberPath(const Expr* e) {
-  if (e == nullptr || e->kind != ExprKind::kMemberAccess || e->lhs == nullptr ||
-      e->rhs == nullptr || e->lhs->kind != ExprKind::kIdentifier ||
-      e->rhs->kind != ExprKind::kIdentifier)
-    return {};
-  return std::string(e->lhs->text) + "." + std::string(e->rhs->text);
-}
-
-Expr* SubstituteStandIns(const Expr* e,
-                         const std::map<std::string, std::string_view>& names,
-                         Arena& arena) {
-  if (e == nullptr) return nullptr;
-  auto it = names.find(MemberPath(e));
-  if (it != names.end()) {
-    auto* id = arena.Create<Expr>();
-    id->kind = ExprKind::kIdentifier;
-    id->text = it->second;
-    id->range = e->range;
-    return id;
-  }
-  auto* copy = arena.Create<Expr>(*e);
-  for (Expr** child :
-       {&copy->lhs, &copy->rhs, &copy->base, &copy->index, &copy->index_end,
-        &copy->condition, &copy->true_expr, &copy->false_expr})
-    *child = SubstituteStandIns(*child, names, arena);
-  for (Expr*& arg : copy->args) arg = SubstituteStandIns(arg, names, arena);
-  for (Expr*& el : copy->elements) el = SubstituteStandIns(el, names, arena);
-  return copy;
-}
-
-void SubstituteWithRanges(const Expr* lhs, Expr& rewritten, Arena& arena) {
-  std::map<std::string, std::string_view> names;
-  for (size_t i = 0; i < rewritten.elements.size(); ++i) {
-    if (rewritten.elements[i] != lhs->elements[i])
-      names[MemberPath(lhs->elements[i])] = rewritten.elements[i]->text;
-  }
-  for (size_t i = 0; i < rewritten.elements.size(); ++i) {
-    const Expr* with = lhs->elements[i]->stream_range;
-    if (with == nullptr || rewritten.elements[i] == lhs->elements[i]) continue;
-    rewritten.elements[i]->stream_range =
-        SubstituteStandIns(with, names, arena);
-  }
-}
-
-ClassObject* HandleTargetObject(const Expr* e, SimContext& ctx) {
-  if (e->kind != ExprKind::kIdentifier ||
-      ctx.GetVariableClassType(e->text).empty())
-    return nullptr;
-  const Variable* var = ctx.FindVariable(e->text);
-  return var == nullptr ? nullptr : ctx.GetClassObject(var->value.ToUint64());
-}
-
-const Expr* ExpandHandleTargets(const Expr* lhs, SimContext& ctx,
-                                Arena& arena) {
-  std::vector<Expr*> expanded;
-  bool any = false;
-  for (Expr* e : lhs->elements) {
-    ClassObject* obj = HandleTargetObject(e, ctx);
-    if (obj == nullptr) {
-      expanded.push_back(e);
-      continue;
-    }
-    any = true;
-    std::vector<const ClassTypeInfo*> chain;
-    for (auto* t = obj->type; t != nullptr; t = t->parent) chain.push_back(t);
-    for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
-      for (const auto& prop : (*it)->properties) {
-        if (prop.is_static) continue;
-        auto* member = arena.Create<Expr>();
-        member->kind = ExprKind::kMemberAccess;
-        member->lhs = e;
-        member->rhs = arena.Create<Expr>();
-        member->rhs->kind = ExprKind::kIdentifier;
-        member->rhs->text = prop.name;
-        member->range = e->range;
-        expanded.push_back(member);
-      }
+bool UnpackTargets::AddVariableArray(const ArrayInfo& info,
+                                     const StructTypeInfo* layout,
+                                     const UnpackItem& item) {
+  const std::string kName(target_->text);
+  const Variable* first =
+      env_.ctx.FindVariable(kName + ArrayElementSuffixAt(info, 0));
+  const bool kTexts = first != nullptr && first->is_string;
+  const bool kPieces = StreamsUnlikeItsBits(layout, env_.ctx);
+  if (item.with != nullptr ||
+      (!info.elements_are_queues && !kTexts && !kPieces))
+    return false;
+  plan_.written.push_back(item.name);
+  const uint32_t kCount = ArrayElementCount(info);
+  for (uint32_t k = 0; k < kCount; ++k) {
+    const std::string kElement = kName + ArrayElementSuffixAt(info, k);
+    Variable* var = env_.ctx.FindVariable(kElement);
+    if (QueueObject* queue = env_.ctx.FindQueue(kElement)) {
+      AddQueue(*queue, {}, [queue](const QueueObject& filled) {
+        ReplaceElements(*queue, filled);
+      });
+    } else if (var != nullptr && kTexts) {
+      AddText(SlotOfVariable(var));
+    } else if (var != nullptr && kPieces) {
+      AddStructure(*layout, SlotOfVariable(var));
     }
   }
-  if (!any) return lhs;
-  auto* copy = arena.Create<Expr>(*lhs);
-  copy->elements = std::move(expanded);
-  return copy;
+  return true;
+}
+
+bool UnpackTargets::AddVariable(const StructTypeInfo* layout,
+                                const UnpackItem& item) {
+  const ArrayInfo* info = env_.ctx.FindArrayInfo(target_->text);
+  if (info != nullptr && !info->is_dynamic)
+    return AddVariableArray(*info, layout, item);
+  if (env_.ctx.FindQueue(target_->text) != nullptr ||
+      env_.ctx.FindAssocArray(target_->text) != nullptr) {
+    return false;
+  }
+  Variable* var = ResolveLhsVariable(target_, env_.ctx);
+  if (var == nullptr) return false;
+  if (var->is_string) {
+    AddText(SlotOfVariable(var));
+    return true;
+  }
+  if (!StreamsUnlikeItsBits(layout, env_.ctx)) return false;
+  plan_.written.push_back(item.name);
+  AddStructure(*layout, SlotOfVariable(var));
+  return true;
+}
+
+void UnpackTargets::Add() {
+  const StreamedKind kKind = StreamedKindOf(target_, env_.ctx);
+  const UnpackItem kItem{.name = LastNameOf(target_),
+                         .with = target_->stream_range};
+  if (kKind.handles) {
+    if (WithRangeLeavesArray(target_, env_.ctx)) plan_.leaves_an_array = true;
+    AddObjects(StreamedValues(target_, kKind, env_.ctx));
+    return;
+  }
+  const Expr* root = RootOfSelects(target_);
+  bool added = false;
+  if (root->kind == ExprKind::kMemberAccess ||
+      BareProperty(root, env_.ctx) != nullptr) {
+    added = AddProperty(kKind.layout, kItem);
+  } else if (target_->kind == ExprKind::kIdentifier) {
+    added = AddVariable(kKind.layout, kItem);
+  } else if (target_->kind == ExprKind::kConcatenation ||
+             StreamsUnlikeItsBits(kKind.layout, env_.ctx) ||
+             EvalExpr(target_, env_.ctx, env_.arena).is_string) {
+    added = AddElement(kKind.layout, kItem);
+  }
+  if (added) return;
+  plan_.steps.push_back({.target = target_, .write_back = {}});
+  if (target_->kind != ExprKind::kIdentifier || kItem.with != nullptr ||
+      env_.ctx.FindQueue(target_->text) == nullptr) {
+    plan_.written.push_back(kItem.name);
+  }
 }
 
 }  // namespace
 
-bool TryUnpackStreamIntoProperties(const Expr* lhs, const Logic4Vec& rhs_val,
-                                   SimContext& ctx, Arena& arena) {
-  lhs = ExpandHandleTargets(lhs, ctx, arena);
-  bool any = false;
-  for (const Expr* e : lhs->elements) any = any || IsPropertyTarget(e);
-  if (!any) return false;
-  ctx.PushScope();
-  std::vector<PropertyStandIn> stand_ins;
-  auto* rewritten = arena.Create<Expr>(*lhs);
-  for (size_t i = 0; i < rewritten->elements.size(); ++i) {
-    const Expr* e = rewritten->elements[i];
-    if (!IsPropertyTarget(e)) continue;
-    std::string_view name = StandInName(i, arena);
-    PropertyStandIn s;
-    if (!MakeStandIn(e, name, ctx, arena, s)) continue;
-    auto* id = arena.Create<Expr>();
-    id->kind = ExprKind::kIdentifier;
-    id->text = name;
-    id->range = e->range;
-    rewritten->elements[i] = id;
-    stand_ins.push_back(s);
-  }
-  if (stand_ins.empty()) {
-    ctx.PopScope();
-    return false;
-  }
-  SubstituteWithRanges(lhs, *rewritten, arena);
-  UnpackStreamingConcatLhs(rewritten, rhs_val, ctx, arena);
-  for (const PropertyStandIn& s : stand_ins) WriteBack(s, ctx, arena);
-  ctx.PopScope();
-  return true;
+void PlanUnpackInto(const Expr* target, SimContext& ctx, Arena& arena,
+                    UnpackPlan& plan) {
+  UnpackTargets(target, {.ctx = ctx, .arena = arena}, plan).Add();
 }
 
 }  // namespace delta

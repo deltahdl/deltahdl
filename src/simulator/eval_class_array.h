@@ -42,6 +42,12 @@ struct ClassArrayRef {
 
 void NameHiddenArray(ClassArrayRef& ref);
 
+ClassArrayRef ClassArrayOfObject(ClassObject* obj, const ClassTypeInfo* level,
+                                 const ClassTypeInfo::PropertyInfo* prop);
+
+void CollectClassArrayLeaves(const ClassArrayRef& ref, SimContext& ctx,
+                             Arena& arena, std::vector<Logic4Vec>& out);
+
 std::string ClassArrayRefElementKey(const ClassArrayRef& ref, int64_t index);
 
 bool ClassArrayHoldsSubarrays(const ClassArrayRef& ref);

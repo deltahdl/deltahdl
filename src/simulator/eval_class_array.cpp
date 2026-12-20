@@ -312,6 +312,11 @@ bool StoreNestedClassArrayPattern(const ClassArrayRef& dst, const Expr* rhs,
 
 }  // namespace
 
+ClassArrayRef ClassArrayOfObject(ClassObject* obj, const ClassTypeInfo* level,
+                                 const ClassTypeInfo::PropertyInfo* prop) {
+  return MakeRef(obj, level, prop, false);
+}
+
 static bool LocalHoldsName(std::string_view name, SimContext& ctx) {
   return ctx.FindLocalVariable(name) != nullptr ||
          ctx.FindQueue(name) != nullptr ||
@@ -589,15 +594,19 @@ static void LeafSlotsFromLeft(const ClassArrayRef& ref,
   }
 }
 
+void CollectClassArrayLeaves(const ClassArrayRef& ref, SimContext& ctx,
+                             Arena& arena, std::vector<Logic4Vec>& out) {
+  std::vector<ClassArrayLeaf> leaves;
+  LeafSlotsFromLeft(ref, leaves);
+  for (const ClassArrayLeaf& leaf : leaves)
+    out.push_back(ReadClassArrayElement(leaf.ref, leaf.index, ctx, arena));
+}
+
 bool ReadClassArrayValues(const Expr* src, SimContext& ctx, Arena& arena,
                           ClassArrayValues& out) {
   ClassArrayRef ref;
   if (!ResolveClassArray(src, ctx, arena, ref)) return false;
-  std::vector<ClassArrayLeaf> leaves;
-  LeafSlotsFromLeft(ref, leaves);
-  for (const ClassArrayLeaf& leaf : leaves)
-    out.leaves.push_back(
-        ReadClassArrayElement(leaf.ref, leaf.index, ctx, arena));
+  CollectClassArrayLeaves(ref, ctx, arena, out.leaves);
   out.shape.push_back(ref.size);
   const std::vector<uint32_t>& sizes = ref.prop->dim_sizes;
   for (size_t d = ref.dim + 1; d < sizes.size(); ++d)

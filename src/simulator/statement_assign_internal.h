@@ -268,8 +268,6 @@ Logic4Vec UnstreamedIntoStructure(const Expr* source,
                                   const StructTypeInfo* layout,
                                   const Logic4Vec& val, SimContext& ctx);
 
-bool TryUnpackStreamIntoProperties(const Expr* lhs, const Logic4Vec& rhs_val,
-                                   SimContext& ctx, Arena& arena);
 void UnpackStreamingConcatLhs(const Expr* lhs, const Logic4Vec& rhs_val,
                               SimContext& ctx, Arena& arena);
 
@@ -313,17 +311,26 @@ void StreamIntoClassArray(const ClassArrayRef& dst, const Logic4Vec& stream,
                           const StreamFit& fit, SimContext& ctx, Arena& arena);
 
 struct ArrayGeom {
-  uint32_t size;
-  uint32_t lo;
+  uint32_t size = 0;
+  int64_t lo = 0;
+  bool varies = false;
 };
 
 struct StreamSliceRange {
-  uint32_t start;
-  uint32_t count;
+  int64_t start = 0;
+  uint32_t count = 0;
+
+  int64_t ItemFromLeft(uint32_t i, bool descending) const {
+    return descending ? start + count - 1 - i : start + i;
+  }
 };
 
-bool ResolveWithRange(const Expr* with_expr, SimContext& ctx, Arena& arena,
-                      ArrayGeom geom, StreamSliceRange& out_range);
+ArrayGeom GeomOfArray(const ArrayInfo& info);
+
+ArrayGeom GeomOfQueue(const QueueObject& queue);
+
+StreamSliceRange ResolveWithRange(const Expr* with_expr, SimContext& ctx,
+                                  Arena& arena, const ArrayGeom& geom);
 
 uint32_t PatternKeyIndex(const Expr* key, SimContext& ctx, Arena& arena);
 
