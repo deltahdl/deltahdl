@@ -276,9 +276,9 @@ void Elaborator::ElaborateGenerateFor(ModuleItem* item, RtlirModule* mod,
     gen_loop_consts_[const_depth].second = loop_scope[genvar_name];
     EnterLoopBlockInstance(mod, gen_block_path_, genvar_name,
                            loop_scope[genvar_name]);
-    mod->loop_indices.push_back({.gen_block_prefix = gen_prefix_scopes_.back(),
-                                 .name = genvar_name,
-                                 .value = loop_scope[genvar_name]});
+    mod->loop_indices.insert_or_assign(
+        gen_prefix_scopes_.back(),
+        RtlirLoopIndex{.name = genvar_name, .value = loop_scope[genvar_name]});
     ElaborateGenerateBlockBody(item->gen_body, mod);
 
     if (!AdvanceGenerateForGenvar(diag_, item, genvar_name, loop_scope)) {

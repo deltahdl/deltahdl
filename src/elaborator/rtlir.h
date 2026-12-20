@@ -374,7 +374,7 @@ struct RtlirModule {
   std::vector<HierPath> gen_block_instances;
   std::unordered_map<const std::vector<ModuleItem*>*, GenBlockPrefixes>
       instantiated_gen_bodies;
-  std::vector<RtlirLoopIndex> loop_indices;
+  LoopIndicesByBlock loop_indices;
   std::vector<RtlirBlockType> block_types;
   std::vector<RtlirImportedName> block_imported_names;
   std::vector<RtlirGenBlockClocking> gen_block_clocking;

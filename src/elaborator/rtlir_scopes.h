@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -60,10 +61,11 @@ struct ScopedDeclarations {
 };
 
 struct RtlirLoopIndex {
-  std::string_view gen_block_prefix;
   std::string_view name;
   int64_t value = 0;
 };
+
+using LoopIndicesByBlock = std::unordered_map<std::string_view, RtlirLoopIndex>;
 
 struct RtlirBlockType {
   std::string_view gen_block_prefix;

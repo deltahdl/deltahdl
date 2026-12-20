@@ -47,10 +47,13 @@ static GenBlockPrefixes BlocksDownTo(std::string_view block) {
 
 static std::unordered_set<std::string_view> LoopIndicesInReach() {
   std::unordered_set<std::string_view> names;
-  for (const RtlirLoopIndex& index : RegisteredModule()->loop_indices) {
-    if (ScopeDepth(index.gen_block_prefix, RegisteredGenPrefixes()) &&
-        RegisteredDeclarationNamed(index.name).loop_index != nullptr)
-      names.insert(index.name);
+  const LoopIndicesByBlock& indices = RegisteredModule()->loop_indices;
+  for (std::string_view block : RegisteredGenPrefixes()) {
+    const auto kIndex = indices.find(block);
+    if (kIndex == indices.end()) continue;
+    const std::string_view kName = kIndex->second.name;
+    if (RegisteredDeclarationNamed(kName).loop_index != nullptr)
+      names.insert(kName);
   }
   return names;
 }

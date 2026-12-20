@@ -70,10 +70,9 @@ static void BindImportedName(const RtlirImportedName& imported,
 
 static void BindConstantsDeclaredIn(const RtlirModule& mod,
                                     std::string_view block, ScopeMap& scope) {
-  for (const RtlirLoopIndex& index : mod.loop_indices) {
-    if (index.gen_block_prefix == block)
-      BindDeclaredConstant(scope, index.name, index.value);
-  }
+  const auto kIndex = mod.loop_indices.find(block);
+  if (kIndex != mod.loop_indices.end())
+    BindDeclaredConstant(scope, kIndex->second.name, kIndex->second.value);
   for (const RtlirEnumMember& constant : mod.enum_constants) {
     if (constant.gen_block_prefix == block)
       BindDeclaredConstant(scope, constant.name, constant.value);
