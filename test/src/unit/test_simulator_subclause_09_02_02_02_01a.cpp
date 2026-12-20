@@ -729,4 +729,27 @@ TEST(AlwaysCombSensitivitySim, PackageFunctionsBareCallReadWakes) {
             "y=5\n");
 }
 
+TEST(AlwaysCombSensitivitySim, ClassStaticMethodReadWakesAfterItsArgumentDid) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C;\n"
+                       "    static int g;\n"
+                       "    static function int f(int x);\n"
+                       "      return x + g;\n"
+                       "    endfunction\n"
+                       "  endclass\n"
+                       "  int a, y;\n"
+                       "  always_comb y = C::f(a);\n"
+                       "  initial begin\n"
+                       "    #1 a = 1;\n"
+                       "    #1 $display(\"y=%0d\", y);\n"
+                       "    C::g = 5;\n"
+                       "    #1 $display(\"y=%0d\", y);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "y=1\ny=6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

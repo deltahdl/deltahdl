@@ -264,4 +264,21 @@ TEST(FineGrainProcessControlRestriction,
                             "kill() acts only on a process", 3, "9.7"));
 }
 
+TEST(FineGrainProcessControlStatus,
+     AKilledProcessStaysKilledWhenItsWaitComesTrue) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t; process p; bit go; int x;\n"
+                       "  initial begin\n"
+                       "    fork begin p = process::self(); wait (go); x = 1; "
+                       "end join_none\n"
+                       "    #1 p.kill();\n"
+                       "    #1 go = 1;\n"
+                       "    #1 $display(\"%s x=%0d\", p.status().name(), x);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "KILLED x=0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
