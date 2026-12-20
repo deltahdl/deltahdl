@@ -15,6 +15,7 @@
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/generate_body_scope.h"
 #include "elaborator/rtlir.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -421,6 +422,7 @@ struct ConstFuncCallCtx {
   const std::unordered_set<std::string_view>& function_names;
   const std::unordered_set<std::string_view>& dpi_import_names;
   const std::unordered_set<std::string_view>& instance_names;
+  const RtlirModule& mod;
   DiagEngine& diag;
   Arena& arena;
   const ScopeMap* constants;
@@ -559,6 +561,8 @@ static void ValidateConstFuncCallsInBlock(const std::vector<ModuleItem*>& items,
   ConstFuncCallCtx inner = ctx;
   inner.gen_funcs = &gen_funcs;
   inner.constants = &kConstants;
+  GenerateBodyScope body(items, ctx.mod);
+  for (const auto* item : items) body.Declare(*item);
   ValidateConstFuncCallsInItems(items, inner);
 }
 
@@ -666,6 +670,7 @@ void Elaborator::ValidateConstantFunctionCalls(const ModuleDecl* decl,
                        .function_names = function_names,
                        .dpi_import_names = dpi_import_names,
                        .instance_names = kInstanceNames,
+                       .mod = *mod,
                        .diag = diag_,
                        .arena = arena_,
                        .constants = &constants,

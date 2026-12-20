@@ -9,6 +9,7 @@
 
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
+#include "elaborator/generate_body_scope.h"
 #include "elaborator/nearest_declaration.h"
 #include "elaborator/referenced_enumerations.h"
 #include "elaborator/rtlir.h"
@@ -125,6 +126,8 @@ std::optional<bool> BuiltinMethodCallIsConstant(const Expr* expr,
                                                 const ScopeMap& scope) {
   if (!BuiltinMethodMember(expr)) return std::nullopt;
   if (!AllElementsConstant(expr->args, scope)) return false;
+  if (const std::optional<bool> constant = UnbuiltMethodIsConstant(*expr))
+    return constant;
   return ConstEvalBuiltinMethodFull(expr, scope).has_value();
 }
 

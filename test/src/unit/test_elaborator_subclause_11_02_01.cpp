@@ -2,6 +2,8 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -376,6 +378,141 @@ TEST(ConstantExpressionElaboration, EnumLastAndStringGetcFold) {
     ASSERT_NE(p, nullptr) << want.name;
     EXPECT_TRUE(p->is_resolved) << want.name;
     EXPECT_EQ(p->resolved_value, want.value) << want.name;
+  }
+}
+
+struct BodyForm {
+  const char* open;
+  const char* close;
+};
+
+const BodyForm kBodiesNotBuilt[] = {
+    {"if (0) begin : g\n", "end\n"},
+    {"if (1) begin : h\nend else begin : g\n", "end\n"},
+    {"case (1)\n2: begin : g\n", "end\ndefault: begin : h\nend\nendcase\n"},
+    {"for (genvar i = 0; i < 0; i++) begin : g\n", "end\n"},
+    {"if (0) begin : g\nif (1) begin : h\n", "end\nend\n"},
+};
+
+const BodyForm kBodiesBuilt[] = {
+    {"if (1) begin : g\n", "end\n"},
+    {"case (1)\n1: begin : g\n", "end\ndefault: begin : h\nend\nendcase\n"},
+    {"for (genvar i = 0; i < 1; i++) begin : g\n", "end\n"},
+    {"if (1) begin : g\nif (1) begin : h\n", "end\nend\n"},
+};
+
+struct MethodCall {
+  const char* declarations;
+  const char* value;
+};
+
+std::string MethodCallIn(const BodyForm& body, const MethodCall& call) {
+  return std::string(
+             "package pk;\n"
+             "  typedef enum {X, Y} pe_t;\n"
+             "  typedef enum {Z} de_t;\n"
+             "  localparam string S = \"abc\";\n"
+             "endpackage\n"
+             "module m;\n"
+             "  typedef enum {A, B, C} me_t;\n"
+             "  typedef struct {string s;} ms_t;\n"
+             "  localparam ms_t P = '{\"ab\"};\n"
+             "  me_t mv;\n"
+             "  me_t ma [2];\n"
+             "  int mi;\n"
+             "  function int f(int x);\n"
+             "    return x;\n"
+             "  endfunction\n") +
+         body.open + call.declarations + "localparam int N = " + call.value +
+         ";\n" + body.close + "endmodule\n";
+}
+
+const MethodCall kConstantCalls[] = {
+    {"enum {D, E} v;\n", "v.num()"},
+    {"me_t v;\n", "v.first()"},
+    {"me_t v;\n", "v.last"},
+    {"typedef me_t be_t;\nbe_t v;\n", "v.num()"},
+    {"pk::pe_t v;\n", "v.num()"},
+    {"import pk::pe_t;\npe_t v;\n", "v.num()"},
+    {"import pk::*;\npe_t v;\n", "v.num()"},
+    {"import pk::de_t;\nme_t v;\n", "v.num()"},
+    {"import pk::*;\nme_t v;\n", "v.num()"},
+    {"type(mv) v;\n", "v.num()"},
+    {"type(me_t) v;\n", "v.num()"},
+    {"me_t w;\ntype(w) v;\n", "v.num()"},
+    {"", "mv.num()"},
+    {"localparam string S = \"abc\";\n", "S.len()"},
+    {"localparam string S = \"abc\";\n", "S.getc(1)"},
+    {"", "pk::S.len()"},
+    {"", "P.s.len()"},
+};
+
+TEST(ConstantExpressionElaboration,
+     AMethodThatNeedsNoValueIsConstantInABodyThatIsNotBuilt) {
+  for (const BodyForm& body : kBodiesNotBuilt) {
+    for (const MethodCall& call : kConstantCalls) {
+      const std::string kSrc = MethodCallIn(body, call);
+      SCOPED_TRACE(kSrc);
+      ElabFixture f;
+      EXPECT_NE(ElaborateSrc(kSrc, f, "m"), nullptr);
+      EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
+    }
+  }
+}
+
+TEST(ConstantExpressionElaboration,
+     AMethodThatNeedsAVariablesValueIsReportedInABodyThatIsNotBuilt) {
+  const MethodCall kCalls[] = {
+      {"me_t v;\n", "v.next()"},
+      {"me_t v;\n", "v.first(1)"},
+      {"me_t v [2];\n", "v.num()"},
+      {"int v;\n", "v.num()"},
+      {"string v;\n", "v.len()"},
+      {"type(ma) v;\n", "v.num()"},
+      {"type(mi) v;\n", "v.num()"},
+      {"type(1 + 1) v;\n", "v.num()"},
+      {"int mv;\n", "mv.num()"},
+      {"typedef me_t be_t;\n", "be_t.num()"},
+      {"localparam string S = \"abc\";\n", "S.len(1)"},
+      {"localparam string S = \"abc\";\n", "S.getc()"},
+      {"localparam string S = \"abc\";\n", "S.putc(0, 97)"},
+  };
+  for (const BodyForm& body : kBodiesNotBuilt) {
+    for (const MethodCall& call : kCalls) {
+      const std::string kSrc = MethodCallIn(body, call);
+      SCOPED_TRACE(kSrc);
+      ElabFixture f;
+      ElaborateSrc(kSrc, f, "m");
+      EXPECT_TRUE(ReportedError(
+          f.diag.Diagnostics(),
+          "localparam 'N' initializer is not a constant expression",
+          LineHolding(kSrc, "localparam int N"), "6.20.4"));
+    }
+  }
+}
+
+TEST(ConstantExpressionElaboration,
+     AMethodThatNeedsNoValueIsAConstantArgumentInAGenerateBlock) {
+  const std::span<const BodyForm> kBodies[] = {kBodiesBuilt, kBodiesNotBuilt};
+  for (const std::span<const BodyForm> bodies : kBodies) {
+    for (const BodyForm& body : bodies) {
+      const std::string kConstant =
+          MethodCallIn(body, {"me_t v;\n", "f(v.num())"});
+      SCOPED_TRACE(kConstant);
+      ElabFixture accepted;
+      EXPECT_NE(ElaborateSrc(kConstant, accepted, "m"), nullptr);
+      EXPECT_FALSE(accepted.diag.HasErrors())
+          << ErrorsOf(accepted.diag.Diagnostics());
+
+      const std::string kVariable =
+          MethodCallIn(body, {"me_t v;\n", "f(v.next())"});
+      ElabFixture reported;
+      ElaborateSrc(kVariable, reported, "m");
+      EXPECT_TRUE(ReportedError(
+          reported.diag.Diagnostics(),
+          "constant function call 'f' has a non-constant argument",
+          LineHolding(kVariable, "localparam int N"), "13.4.3"));
+    }
   }
 }
 

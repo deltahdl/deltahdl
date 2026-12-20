@@ -17,8 +17,8 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/generate_body_scope.h"
 #include "elaborator/rtlir.h"
-#include "elaborator/rtlir_scopes.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/unit_param_values.h"
 #include "parser/ast_class.h"
@@ -696,55 +696,40 @@ struct GenerateParamCtx {
   Arena& arena;
 };
 
-const GenBlockPrefixes& BlocksAround(const std::vector<ModuleItem*>& items,
-                                     const GenBlockPrefixes& enclosing,
-                                     const RtlirModule& mod) {
-  auto instance = mod.instantiated_gen_bodies.find(&items);
-  return instance == mod.instantiated_gen_bodies.end() ? enclosing
-                                                       : instance->second;
-}
-
 void ValidateValueParamsInGenerateBody(const std::vector<ModuleItem*>& items,
                                        ScopeMap scope,
-                                       const GenBlockPrefixes& enclosing,
                                        const GenerateParamCtx& ctx);
 
 void ValidateValueParamsInGenerate(const ModuleItem* item,
                                    const ScopeMap& scope,
-                                   const GenBlockPrefixes& prefixes,
                                    const GenerateParamCtx& ctx) {
   ScopeMap body_scope = scope;
   if (item->kind == ModuleItemKind::kGenerateFor && item->gen_init &&
       item->gen_init->lhs)
     body_scope[item->gen_init->lhs->text] = 0;
-  ValidateValueParamsInGenerateBody(item->gen_body, body_scope, prefixes, ctx);
-  if (item->gen_else)
-    ValidateValueParamsInGenerate(item->gen_else, scope, prefixes, ctx);
+  ValidateValueParamsInGenerateBody(item->gen_body, body_scope, ctx);
+  if (item->gen_else) ValidateValueParamsInGenerate(item->gen_else, scope, ctx);
   for (const auto& ci : item->gen_case_items)
-    ValidateValueParamsInGenerateBody(ci.body, scope, prefixes, ctx);
+    ValidateValueParamsInGenerateBody(ci.body, scope, ctx);
 }
 
 void ValidateValueParamsInGenerateBody(const std::vector<ModuleItem*>& items,
                                        ScopeMap scope,
-                                       const GenBlockPrefixes& enclosing,
                                        const GenerateParamCtx& ctx) {
-  const GenBlockPrefixes& blocks = BlocksAround(items, enclosing, *ctx.mod);
+  GenerateBodyScope body(items, *ctx.mod);
   for (const auto* item : items) {
     BindImportConstants(items, item, ctx.unit_constants, scope);
     BindImportedUnitParamNames(item, scope);
     BindEnumConstantsOfItem(item, scope, ctx.arena);
     if (item->kind == ModuleItemKind::kParamDecl) {
-      {
-        RegisteredGenScopeGuard in_block(blocks);
-        ValidateOneValueParam(item, scope, ctx.diag, true);
-      }
+      ValidateOneValueParam(item, scope, ctx.diag, true);
       scope[item->name] = 0;
-      continue;
+    } else if (item->kind == ModuleItemKind::kGenerateIf ||
+               item->kind == ModuleItemKind::kGenerateCase ||
+               item->kind == ModuleItemKind::kGenerateFor) {
+      ValidateValueParamsInGenerate(item, scope, ctx);
     }
-    if (item->kind == ModuleItemKind::kGenerateIf ||
-        item->kind == ModuleItemKind::kGenerateCase ||
-        item->kind == ModuleItemKind::kGenerateFor)
-      ValidateValueParamsInGenerate(item, scope, blocks, ctx);
+    body.Declare(*item);
   }
 }
 
@@ -773,7 +758,7 @@ void ValidateGenerateValueParams(const ModuleItem* item, const RtlirModule* mod,
   ValidateValueParamsInGenerate(
       item,
       WithEveryDeclaredConstant(scope, mod, DeclaredSpecparamNames(mod->decl)),
-      {}, ctx);
+      ctx);
 }
 
 void Elaborator::ValidatePackageValueParams() {

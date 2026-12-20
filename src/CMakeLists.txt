@@ -568,6 +568,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/constant_xz_bits.cpp
     elaborator/nearest_declaration.cpp
     elaborator/registered_declaration.cpp
+    elaborator/generate_body_scope.cpp
     elaborator/real_use_rules.cpp
     elaborator/referenced_enumerations.cpp
     elaborator/elaborator_process.cpp
