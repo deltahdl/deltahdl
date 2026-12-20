@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -724,11 +725,14 @@ bool UnstreamIntoDynamicStruct(const StructTypeInfo* layout,
                                const Logic4Vec& stream, SimContext& ctx,
                                Logic4Vec& out) {
   DynamicStructFit fit = FitOfDynamicStruct(layout);
-  if (fit.members.empty() || stream.width < fit.fixed ||
-      (stream.width - fit.fixed) % fit.elem_width != 0)
-    return false;
-  out = UnstreamDynamicStruct(stream, fit.members, layout->total_width,
-                              stream.width - fit.fixed, ctx);
+  if (fit.members.empty()) return false;
+  const uint32_t kLeft = std::max(stream.width, fit.fixed) - fit.fixed;
+  const uint32_t kResized =
+      (kLeft + fit.elem_width - 1) / fit.elem_width * fit.elem_width;
+  out = UnstreamDynamicStruct(
+      RightPadStreamToWidth(stream, stream.width, fit.fixed + kResized,
+                            ctx.GetArena()),
+      fit.members, layout->total_width, kResized, ctx);
   return true;
 }
 

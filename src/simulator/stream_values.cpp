@@ -107,12 +107,20 @@ static std::vector<Logic4Vec> ArrayValues(std::string_view name,
   return values;
 }
 
+static StreamSliceRange PackedItems(const Expr* elem, const ArrayGeom& geom,
+                                    SimContext& ctx) {
+  const StreamSliceRange kItems =
+      ResolveWithRange(elem->stream_range, ctx, ctx.GetArena(), geom);
+  if (geom.varies && kItems.count > 0 && kItems.start < 0)
+    ReportNegativeWithRange(elem, ctx);
+  return kItems;
+}
+
 static std::vector<Logic4Vec> ArraySliceValues(const Expr* elem,
                                                const ArrayInfo& info,
                                                SimContext& ctx) {
   Arena& arena = ctx.GetArena();
-  const StreamSliceRange kItems =
-      ResolveWithRange(elem->stream_range, ctx, arena, GeomOfArray(info));
+  const StreamSliceRange kItems = PackedItems(elem, GeomOfArray(info), ctx);
   const Logic4Vec kNonexistent =
       info.is_4state ? MakeAllX(arena, info.elem_width)
                      : MakeLogic4VecVal(arena, info.elem_width, 0);
@@ -139,8 +147,7 @@ static std::vector<Logic4Vec> QueueValues(const Expr* elem,
     CollectElementQueueLeaves(queue, arena, values);
     return values;
   }
-  const StreamSliceRange kItems =
-      ResolveWithRange(elem->stream_range, ctx, arena, GeomOfQueue(queue));
+  const StreamSliceRange kItems = PackedItems(elem, GeomOfQueue(queue), ctx);
   for (uint32_t i = 0; i < kItems.count; ++i) {
     const int64_t kPos = kItems.ItemFromLeft(i, false);
     const bool kExists =
@@ -155,9 +162,9 @@ static std::vector<Logic4Vec> PropertySliceValues(const Expr* elem,
                                                   const ClassArrayRef& ref,
                                                   SimContext& ctx) {
   Arena& arena = ctx.GetArena();
-  const StreamSliceRange kItems = ResolveWithRange(
-      elem->stream_range, ctx, arena,
-      {.size = ref.size, .lo = ref.lo, .varies = ref.prop->is_dynamic});
+  const StreamSliceRange kItems = PackedItems(
+      elem, {.size = ref.size, .lo = ref.lo, .varies = ref.prop->is_dynamic},
+      ctx);
   const bool kDescends = ClassArrayDimensionDescends(ref);
   std::vector<Logic4Vec> values;
   values.reserve(kItems.count);
@@ -178,10 +185,11 @@ static std::optional<std::vector<Logic4Vec>> MemberSliceValues(
   const PackedRange& dim = field->elem_dims[depth];
   const auto kSize = static_cast<int64_t>(leaves.size());
   const StreamSliceRange kItems =
-      ResolveWithRange(elem->stream_range, ctx, arena,
-                       {.size = static_cast<uint32_t>(kSize),
-                        .lo = dim.LowIndex(),
-                        .varies = false});
+      PackedItems(elem,
+                  {.size = static_cast<uint32_t>(kSize),
+                   .lo = dim.LowIndex(),
+                   .varies = false},
+                  ctx);
   const Logic4Vec kNonexistent =
       MemberIsTwoState(*field, ctx)
           ? MakeLogic4VecVal(arena, leaves.front().width, 0)

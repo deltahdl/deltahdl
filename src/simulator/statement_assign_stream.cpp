@@ -16,6 +16,7 @@
 #include "simulator/class_object.h"
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_function_args_internal.h"
+#include "simulator/eval_string.h"
 #include "simulator/evaluation.h"
 #include "simulator/queue_bound.h"
 #include "simulator/select_width.h"
@@ -58,8 +59,6 @@ static int64_t RangeBound(const Logic4Vec& val) {
 
 StreamSliceRange ResolveWithRange(const Expr* with_expr, SimContext& ctx,
                                   Arena& arena, const ArrayGeom& geom) {
-  if (with_expr == nullptr || with_expr->kind != ExprKind::kSelect)
-    return {.start = 0, .count = geom.size};
   const Logic4Vec kFirst = EvalExpr(with_expr->index, ctx, arena);
   const Logic4Vec kSecond = with_expr->index_end != nullptr
                                 ? EvalExpr(with_expr->index_end, ctx, arena)
@@ -213,15 +212,22 @@ static void CollectArrayTarget(const Expr* elem, const ArrayInfo& info,
 }
 
 static void CollectQueueItems(const Expr* elem, QueueObject& queue,
-                              const StreamSliceRange& items,
+                              uint32_t width, const StreamSliceRange& items,
                               std::vector<StreamElemInfo>& elems) {
   for (uint32_t i = 0; i < items.count; ++i) {
     elems.push_back({.expr = elem,
-                     .width = queue.elem_width,
+                     .width = width,
                      .target_name = {},
                      .queue = &queue,
                      .index = static_cast<size_t>(items.start) + i});
   }
+}
+
+void ReportNegativeWithRange(const Expr* elem, SimContext& ctx) {
+  ctx.GetDiag().Error(
+      elem->range.start,
+      "a with range on a dynamic array or queue shall be non-negative",
+      Subclause("11.4.14.4"));
 }
 
 static void CollectQueueWithRange(const Expr* elem, QueueObject& queue,
@@ -229,31 +235,30 @@ static void CollectQueueWithRange(const Expr* elem, QueueObject& queue,
                                   std::vector<StreamElemInfo>& elems) {
   bool inside = true;
   const StreamSliceRange kItems = QueueItems(elem, queue, env, inside);
-  if (!inside) {
-    env.ctx.GetDiag().Error(
-        elem->range.start,
-        "a with range on a dynamic array or queue shall be non-negative",
-        Subclause("11.4.14.4"));
-  }
+  if (!inside) ReportNegativeWithRange(elem, env.ctx);
   const size_t kNeeded =
       kItems.count == 0 ? 0 : static_cast<size_t>(kItems.start) + kItems.count;
   while (queue.elements.size() < kNeeded)
     queue.elements.push_back(MakeLogic4Vec(env.arena, queue.elem_width));
   queue.AllocateIdsForAppended();
-  CollectQueueItems(elem, queue, kItems, elems);
+  CollectQueueItems(elem, queue, queue.elem_width, kItems, elems);
+}
+
+static uint32_t GreedyElementWidth(const QueueObject& queue, uint32_t bits) {
+  return queue.elem_width != 0 ? queue.elem_width : bits / 8 * 8;
 }
 
 static void CollectGreedyQueue(const Expr* elem, QueueObject& queue,
                                GreedyRoom& room, Arena& arena,
                                std::vector<StreamElemInfo>& elems) {
-  const uint32_t kCount =
-      room.taken || queue.elem_width == 0 ? 0 : room.bits / queue.elem_width;
+  const uint32_t kWidth = GreedyElementWidth(queue, room.bits);
+  const uint32_t kCount = room.taken || kWidth == 0 ? 0 : room.bits / kWidth;
   room.taken = true;
   queue.elements.clear();
   for (uint32_t i = 0; i < kCount; ++i)
-    queue.elements.push_back(MakeLogic4Vec(arena, queue.elem_width));
+    queue.elements.push_back(MakeLogic4Vec(arena, kWidth));
   queue.AssignFreshIds();
-  CollectQueueItems(elem, queue, {.start = 0, .count = kCount}, elems);
+  CollectQueueItems(elem, queue, kWidth, {.start = 0, .count = kCount}, elems);
 }
 
 static void CollectTarget(const Expr* elem, StreamEnv env, GreedyRoom& room,
@@ -342,9 +347,13 @@ static Logic4Vec StreamInTargetOrder(const Expr* lhs, const Logic4Vec& stream,
   return ReverseStreamSlices(stream, stream.width, kSliceSize, env.arena);
 }
 
-static Logic4Vec AsQueueElement(const QueueObject& queue, Logic4Vec value) {
+static Logic4Vec AsQueueElement(const QueueObject& queue, Logic4Vec value,
+                                Arena& arena) {
   if (!queue.is_4state) CoerceTo2State(value);
-  return value;
+  if (queue.elem_width != 0) return value;
+  Logic4Vec text = StripStringZeros(value, arena);
+  text.is_string = true;
+  return text;
 }
 
 static void StoreStreamValueToVar(Variable* var, const Logic4Vec& value) {
@@ -367,8 +376,9 @@ static void WriteStreamNamedVar(const StreamElemInfo& ei, const Logic4Vec& bits,
 static void WriteStreamElement(const StreamElemInfo& ei, const Logic4Vec& bits,
                                StreamEnv env) {
   if (ei.queue != nullptr) {
-    if (ei.index < ei.queue->elements.size())
-      ei.queue->elements[ei.index] = AsQueueElement(*ei.queue, bits);
+    if (ei.index < ei.queue->elements.size()) {
+      ei.queue->elements[ei.index] = AsQueueElement(*ei.queue, bits, env.arena);
+    }
     return;
   }
   if (!ei.target_name.empty()) {
@@ -596,7 +606,8 @@ static void PopulateQueueFromWidenedStream(QueueObject* queue,
     uint32_t src_start = layout.total_w - (i + 1) * layout.elem_w;
     queue->elements.push_back(AsQueueElement(
         *queue,
-        ExtractWidenedSlice(layout.widened, src_start, layout.elem_w, arena)));
+        ExtractWidenedSlice(layout.widened, src_start, layout.elem_w, arena),
+        arena));
   }
   queue->AssignFreshIds();
   ++queue->generation;
@@ -605,7 +616,8 @@ static void PopulateQueueFromWidenedStream(QueueObject* queue,
 void StreamIntoQueue(QueueObject* queue, const Logic4Vec& stream,
                      SourceLoc bound_loc, SimContext& ctx, Arena& arena) {
   uint32_t stream_w = stream.width;
-  uint32_t elem_w = queue->elem_width;
+  uint32_t elem_w =
+      queue->elem_width != 0 ? queue->elem_width : (stream_w + 7) / 8 * 8;
   if (stream_w == 0) {
     queue->elements.clear();
     queue->element_ids.clear();
@@ -626,7 +638,6 @@ bool TryStreamingConcatToQueueTarget(const Stmt* stmt, SimContext& ctx,
   QueueObject* queue = FindWrittenQueueOfBase(stmt->lhs, ctx, arena, &owner);
   if (!queue) return false;
 
-  if (queue->elem_width == 0) return false;
   StreamIntoQueue(queue, EvalExpr(stmt->rhs, ctx, arena),
                   stmt->rhs->range.start, ctx, arena);
   AnnounceQueueChange(stmt->lhs, owner, ctx);

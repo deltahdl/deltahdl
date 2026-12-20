@@ -11,6 +11,7 @@
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
+#include "simulator/class_object.h"
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_internal.h"
@@ -83,7 +84,7 @@ void ReportAssocTakesStream(SourceLoc loc, SimContext& ctx) {
 }
 
 bool ReportedStreamIntoAssoc(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  if (stmt->rhs == nullptr || stmt->rhs->kind != ExprKind::kStreamingConcat ||
+  if (stmt->rhs->kind != ExprKind::kStreamingConcat ||
       FindAssocArrayOfBase(stmt->lhs, ctx, arena) == nullptr) {
     return false;
   }
@@ -214,7 +215,7 @@ static uint32_t FirstItemElementWidth(const FixedArrayStreamTarget& target,
                                       SimContext& ctx) {
   const QueueObject* queue =
       ctx.FindQueue(target.prefix + ArrayElementSuffixAt(target.info, 0));
-  return queue != nullptr ? queue->elem_width : 8;
+  return queue != nullptr && queue->elem_width != 0 ? queue->elem_width : 8;
 }
 
 static void StreamIntoDynamicItems(const FixedArrayStreamTarget& target,
@@ -285,7 +286,6 @@ static bool TryStreamToFixedArray(const Stmt* stmt, const StreamFit& fit,
 
 bool TryBitStreamToUnpackedTarget(const Stmt* stmt, SimContext& ctx,
                                   Arena& arena) {
-  if (stmt->rhs == nullptr || stmt->lhs == nullptr) return false;
   if (stmt->rhs->kind == ExprKind::kStreamingConcat) {
     const StreamFit kFit = BitStreamFitOf(stmt->rhs, stmt->lhs->range.start);
     return TryStreamingConcatToQueueTarget(stmt, ctx, arena) ||
@@ -316,14 +316,15 @@ Logic4Vec FitStreamToTarget(const Logic4Vec& stream, const StreamTarget& target,
                                       arena);
 }
 
-Logic4Vec UnstreamedIntoStructure(const Expr* source,
-                                  const StructTypeInfo* layout,
-                                  const Logic4Vec& val, SimContext& ctx) {
-  Logic4Vec unstreamed;
-  if (source->kind == ExprKind::kStreamingConcat &&
-      UnstreamIntoDynamicStruct(layout, val, ctx, unstreamed))
-    return unstreamed;
-  return val;
+Logic4Vec FitStreamToProperty(const ClassTypeInfo::PropertyInfo& prop,
+                              const Logic4Vec& val, SimContext& ctx,
+                              Arena& arena) {
+  if (prop.init_expr->kind != ExprKind::kStreamingConcat) return val;
+  return FitStreamToTarget(val,
+                           {.layout = ctx.FindStructType(prop.type_name),
+                            .width = prop.width_is_declared ? prop.width : 0,
+                            .loc = prop.init_expr->range.start},
+                           ctx, arena);
 }
 
 Logic4Vec ApplyStreamPackToTargetWidening(const Stmt* stmt, Logic4Vec rhs_val,

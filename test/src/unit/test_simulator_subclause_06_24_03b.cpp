@@ -216,4 +216,33 @@ TEST(BitStreamCastSim, CastOrStreamInitializesAnArrayOfQueues) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(BitStreamCastSim, CastOfAnArrayToStringsCopiesOnlyACompatibleOne) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module U;\n"
+                       "  string sb [2];\n"
+                       "  initial begin sb[0] = \"ab\"; sb[1] = \"c\"; end\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  typedef string s2_t [2];\n"
+                       "  string st [2], sc [3];\n"
+                       "  byte b [2];\n"
+                       "  U u();\n"
+                       "  initial begin\n"
+                       "    sc[0] = \"d\"; sc[1] = \"e\"; sc[2] = \"f\";\n"
+                       "    b[0] = 8'h67; b[1] = 8'h68;\n"
+                       "    #1 st = s2_t'(u.sb);\n"
+                       "    $display(\"[%s] [%s]\", st[0], st[1]);\n"
+                       "    st = s2_t'(sc);\n"
+                       "    $display(\"[%s] [%s]\", st[0], st[1]);\n"
+                       "    st = s2_t'(b);\n"
+                       "    $display(\"[%s] [%s]\", st[0], st[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "[ab] [c]\n"
+            "[def] []\n"
+            "[gh] []\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

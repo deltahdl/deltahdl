@@ -612,7 +612,7 @@ bool UnpackTargets::AddVariable(const StructTypeInfo* layout,
     return true;
   }
   Variable* var = ResolveLhsVariable(target_, env_.ctx);
-  if (var == nullptr) return false;
+  if (var == nullptr) return AddElement(layout, item);
   if (var->is_string) {
     AddText(SlotOfVariable(var));
     return true;

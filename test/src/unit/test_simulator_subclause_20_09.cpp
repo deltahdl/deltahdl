@@ -447,4 +447,24 @@ TEST(BitVectorFunctionSim, UnbasedUnsizedLiteralsAreControlBits) {
       "3 2 2 1 3\n");
 }
 
+TEST(BitVectorFunctionSim, AnEmptyQueueHoldsNoBitsAndAnObjectItsMembers) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m;\n"
+                       "  class C; byte a = 8'h07, b = 8'h10; endclass\n"
+                       "  byte q[$];\n"
+                       "  C o = new;\n"
+                       "  initial begin\n"
+                       "    $display(\"%0d %0d %0d %0d %0d\", $countones(q), "
+                       "$onehot(q), $onehot0(q),\n"
+                       "             $isunknown(q), $countbits(q, '0));\n"
+                       "    $display(\"%0d %0d %0d\", $countones(o), "
+                       "$onehot(o), $countbits(o, '0));\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 0 1 0 0\n"
+            "4 0 12\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

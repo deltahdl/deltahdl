@@ -161,8 +161,7 @@ static void InitStaticProperty(ClassTypeInfo* info,
   }
   info->static_properties[std::string(p.name)] = CoerceToPropertyType(
       info, p.name,
-      UnstreamedIntoStructure(p.init_expr, ctx.FindStructType(p.type_name),
-                              EvalExpr(p.init_expr, ctx, arena), ctx),
+      FitStreamToProperty(p, EvalExpr(p.init_expr, ctx, arena), ctx, arena),
       arena);
 }
 

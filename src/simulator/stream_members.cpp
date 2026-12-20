@@ -56,7 +56,7 @@ static void AppendFieldPieces(const StructFieldInfo& field, uint32_t base,
       .skipped = IsOfNoBitStream(field.type_kind, field.type_name, ctx)};
   const bool kStoredApart = field.is_dynamic || field.is_assoc;
   const uint32_t kCount = kStoredApart ? 1 : MemberLeafCount(field, 0);
-  const uint32_t kWidth = kCount == 0 ? 0 : field.width / kCount;
+  const uint32_t kWidth = field.width / kCount;
   for (uint32_t k = kCount; k-- > 0;) {
     const uint32_t kAt = base + field.bit_offset + (k * kWidth);
     if (kKind.layout != nullptr && !kStoredApart) {
@@ -124,9 +124,8 @@ static bool IsDataMember(const ClassTypeInfo& level,
 
 std::vector<ObjectMember> DataMembersOf(ClassObject& obj) {
   std::vector<const ClassTypeInfo*> chain;
-  for (const auto* t = obj.type; t != nullptr; t = t->parent) {
-    if (t->decl != nullptr) chain.push_back(t);
-  }
+  for (const auto* t = obj.type; t != nullptr; t = t->parent)
+    chain.push_back(t);
   std::reverse(chain.begin(), chain.end());
   std::vector<ObjectMember> members;
   for (const ClassTypeInfo* level : chain) {

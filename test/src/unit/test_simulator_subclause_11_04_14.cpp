@@ -694,4 +694,137 @@ TEST(StreamingConcatSim, AnAssociativeArrayOfAClassOrPackageTakesNoStream) {
   EXPECT_EQ(f.diag.ErrorCount(), 5u);
 }
 
+TEST(StreamingConcatSim, AStreamWithAPartOfAnElementFillsADynamicStructure) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package pk;\n"
+          "  typedef struct { byte h; byte p []; } d_t;\n"
+          "  d_t pd;\n"
+          "endpackage\n"
+          "module t;\n"
+          "  import pk::d_t;\n"
+          "  typedef struct { byte h; int q [$]; } q_t;\n"
+          "  typedef struct { byte h; string s; } s_t;\n"
+          "  typedef struct { d_t in; int k; } o_t;\n"
+          "  class C; d_t cd = {>>{20'h51525}}; endclass\n"
+          "  d_t d, n, a [2], nb, cv, di = {>>{20'h61626}};\n"
+          "  q_t q;\n"
+          "  s_t s;\n"
+          "  o_t o;\n"
+          "  C c;\n"
+          "  int x [2][$];\n"
+          "  logic [19:0] src;\n"
+          "  assign cv = {>>{src}};\n"
+          "  task automatic tk();\n"
+          "    d_t v;\n"
+          "    v = {>>{20'h71727}};\n"
+          "    $display(\"%h %0d %h %h\", v.h, v.p.size(), v.p[0], v.p[1]);\n"
+          "  endtask\n"
+          "  initial begin\n"
+          "    c = new;\n"
+          "    d = {>>{20'h12345}}; n = {>>{4'hA}}; q = {>>{24'h01ffee}};\n"
+          "    s = {>>{20'h41424}};\n"
+          "    $display(\"%h %0d %h %h %h %0d\", d.h, d.p.size(), d.p[0], "
+          "d.p[1], n.h,\n"
+          "             n.p.size());\n"
+          "    $display(\"%h %0d %h %h [%s]\", q.h, q.q.size(), q.q[0], s.h, "
+          "s.s);\n"
+          "    a[1] = {>>{12'h818}}; o.k = 5; o.in = {>>{12'h919}};\n"
+          "    pk::pd = {>>{12'hb1b}}; nb <= {>>{12'hc1c}}; src = 20'hd1d2d;\n"
+          "    x = {>>{40'h00000003FF}};\n"
+          "    tk();\n"
+          "    #1 $display(\"%h %h %h %h %0d %h %h\", a[1].h, a[1].p[0], "
+          "o.in.h,\n"
+          "                o.in.p[0], o.k, pk::pd.h, pk::pd.p[0]);\n"
+          "    $display(\"%h %h %h %h %h\", nb.h, nb.p[0], cv.h, cv.p[0], "
+          "cv.p[1]);\n"
+          "    $display(\"%h %h %h %h %h %h\", di.h, di.p[0], di.p[1], c.cd.h, "
+          "c.cd.p[0],\n"
+          "             c.cd.p[1]);\n"
+          "    c.cd = {>>{12'ha1a}};\n"
+          "    $display(\"%h %0d %h\", c.cd.h, c.cd.p.size(), c.cd.p[0]);\n"
+          "    $display(\"%0d %0d %h %0d\", x[0].size(), x[0][0], x[0][1], "
+          "x[1].size());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "12 2 34 50 a0 0\n"
+      "01 1 ffee0000 41 [B@]\n"
+      "71 2 72 70\n"
+      "81 80 91 90 5 b1 b0\n"
+      "c1 c0 d1 d2 d0\n"
+      "61 62 60 51 52 50\n"
+      "a1 1 a0\n"
+      "2 3 ff000000 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(StreamingConcatSim, AStreamThatInitializesAPropertyIsLeftAlignedInIt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef struct packed { byte a; byte b; } P;\n"
+                       "  typedef struct { byte a; shortint b; } U;\n"
+                       "  class C;\n"
+                       "    bit [31:0] p = {>>{8'h12}};\n"
+                       "    static bit [31:0] s = {>>{8'h34}};\n"
+                       "    P k = {>>{8'h56}};\n"
+                       "    U u = {>>{8'h78, 8'h9a}};\n"
+                       "    string t = {>>{24'h616263}};\n"
+                       "  endclass\n"
+                       "  C c = new;\n"
+                       "  initial begin\n"
+                       "    $display(\"%h %h %h\", c.p, C::s, c.k);\n"
+                       "    $display(\"%h %h [%s]\", c.u.a, c.u.b, c.t);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "12000000 34000000 5600\n"
+            "78 9a00 [abc]\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(StreamingConcatSim, AStreamWiderThanThePropertyItInitializesIsAnError) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C;\n"
+                       "    bit [7:0] p = {>>{16'h1234}};\n"
+                       "    static bit [7:0] s = {>>{16'h5678}};\n"
+                       "  endclass\n"
+                       "  C c = new;\n"
+                       "  initial $display(\"done\");\n"
+                       "endmodule\n",
+                       f),
+            "done\n");
+  for (const int kLine : {3, 4}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "streaming concatenation source is wider than the fixed-size target",
+        kLine, "11.4.14"))
+        << kLine;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(StreamingConcatSim, AStreamAssignedToAQueueOfStringsFillsOneString) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  class C; string q[$]; endclass\n"
+          "  string q[$], d[];\n"
+          "  C o = new;\n"
+          "  initial begin\n"
+          "    q = '{\"x\", \"y\"};\n"
+          "    q = {>>{16'h6b6c}}; d = {>>{8'h6d}}; o.q = {>>{24'h6e6f70}};\n"
+          "    $display(\"%0d %s %0d %s %0d %s\", q.size(), q[0], d.size(), "
+          "d[0],\n"
+          "             o.q.size(), o.q[0]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1 kl 1 m 1 nop\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

@@ -13,6 +13,7 @@
 #include "common/source_loc.h"
 #include "common/types.h"
 #include "lexer/token.h"
+#include "simulator/class_object.h"
 
 namespace delta {
 
@@ -278,9 +279,9 @@ struct StreamTarget {
 };
 Logic4Vec FitStreamToTarget(const Logic4Vec& stream, const StreamTarget& target,
                             SimContext& ctx, Arena& arena);
-Logic4Vec UnstreamedIntoStructure(const Expr* source,
-                                  const StructTypeInfo* layout,
-                                  const Logic4Vec& val, SimContext& ctx);
+Logic4Vec FitStreamToProperty(const ClassTypeInfo::PropertyInfo& prop,
+                              const Logic4Vec& val, SimContext& ctx,
+                              Arena& arena);
 
 void UnpackStreamingConcatLhs(const Expr* lhs, const Logic4Vec& rhs_val,
                               SimContext& ctx, Arena& arena);
@@ -352,6 +353,8 @@ ArrayGeom GeomOfQueue(const QueueObject& queue);
 
 StreamSliceRange ResolveWithRange(const Expr* with_expr, SimContext& ctx,
                                   Arena& arena, const ArrayGeom& geom);
+
+void ReportNegativeWithRange(const Expr* elem, SimContext& ctx);
 
 uint32_t PatternKeyIndex(const Expr* key, SimContext& ctx, Arena& arena);
 

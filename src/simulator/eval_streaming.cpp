@@ -91,8 +91,7 @@ static void AppendValue(const Logic4Vec& value, const StreamedKind& kind,
   if (kind.handles) {
     ClassObject* obj = out.ctx.GetClassObject(value.ToUint64());
     if (obj != nullptr) AppendObjectMembers(*obj, out);
-  } else if (kind.layout != nullptr &&
-             value.width == kind.layout->total_width) {
+  } else if (kind.layout != nullptr) {
     AppendStructure(value, *kind.layout, out);
   } else {
     out.parts.push_back(value);
@@ -161,7 +160,7 @@ Logic4Vec PackBitStreamOperand(const Expr* arg, SimContext& ctx, Arena& arena) {
   StreamedBits bits = NothingStreamed(arg, ctx);
   AppendValues(kElements ? *kElements : StreamedValues(operand, kKind, ctx),
                kKind, bits);
-  return bits.width == 0 ? MakeLogic4Vec(arena, 1) : JoinedParts(bits);
+  return JoinedParts(bits);
 }
 
 Logic4Vec EvalAssignmentPattern(const Expr* expr, SimContext& ctx,

@@ -112,4 +112,92 @@ TEST(StreamingConcatSim, AHandleOfAnotherScopeStreamsItsObject) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(StreamingConcatSim, AConditionalAndAKeyedArrayStreamWhatTheyName) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  class C; byte m[int]; byte k[string]; endclass\n"
+          "  byte a = 8'h11, b = 8'h22, m[int][int], k[string][int];\n"
+          "  bit one = 1;\n"
+          "  C o = new;\n"
+          "  bit [31:0] r, s;\n"
+          "  bit [63:0] v;\n"
+          "  initial begin\n"
+          "    r = {>>{one ? a : b, one ? b : a}};\n"
+          "    o.m[7] = 8'h44; o.m[2] = 8'h33;\n"
+          "    o.k[\"b\"] = 8'h66; o.k[\"a\"] = 8'h55;\n"
+          "    s = {>>{o.m, o.k}};\n"
+          "    m[2][5] = 8'h03; m[2][1] = 8'h02; m[1][9] = 8'h01;\n"
+          "    k[\"b\"][0] = 8'h06; k[\"a\"][4] = 8'h05; k[\"a\"][3] = 8'h04;\n"
+          "    v = {>>{m, k}};\n"
+          "    $display(\"%h %h %h\", r, s, v);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "11220000 33445566 0102030405060000\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(StreamingConcatSim, AStructuresArrayOfHandlesStreamsEachObject) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  class C; byte a, b; endclass\n"
+                 "  typedef struct { C h[2]; byte z; } S;\n"
+                 "  C x = new, y = new;\n"
+                 "  S s;\n"
+                 "  bit [71:0] r;\n"
+                 "  initial begin\n"
+                 "    x.a = 8'h11; x.b = 8'h22; y.a = 8'h33; y.b = 8'h44;\n"
+                 "    s.h[0] = x; s.h[1] = y; s.z = 8'h55;\n"
+                 "    r = {>>{s.h, s}};\n"
+                 "    $display(\"%h\", r);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "112233441122334455\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(StreamingConcatSim, AnUnwrittenVariableSizeMemberStreamsNothing) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef struct { byte n; byte m[int]; byte q[$]; "
+                       "string t; byte z; } S;\n"
+                       "  S s;\n"
+                       "  byte c = 8'h77;\n"
+                       "  bit [31:0] r;\n"
+                       "  initial begin\n"
+                       "    s.n = 8'h01; s.z = 8'h02;\n"
+                       "    r = {>>{s, c}};\n"
+                       "    $display(\"%h\", r);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "01027700\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(StreamingConcatSim, AStructuresQueueOfStructuresStreamsEachElement) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef struct { byte a; byte b; } E;\n"
+                       "  typedef struct { E q[$]; byte z; } S;\n"
+                       "  E e;\n"
+                       "  S s;\n"
+                       "  bit [39:0] r;\n"
+                       "  initial begin\n"
+                       "    e.a = 8'h01; e.b = 8'h02; s.q.push_back(e);\n"
+                       "    e.a = 8'h03; e.b = 8'h04; s.q.push_back(e);\n"
+                       "    s.z = 8'h05;\n"
+                       "    r = {>>{s}};\n"
+                       "    $display(\"%h\", r);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0102030405\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

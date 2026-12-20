@@ -248,9 +248,9 @@ static Logic4Vec WrittenPropertyValue(const ClassTypeInfo* info,
       prop.width_is_declared && !prop.is_real ? BoundPropertyWidth(prop, c) : 0;
   return CoerceToObjectProperty(
       c.obj, info, prop.name,
-      UnstreamedIntoStructure(
-          prop.init_expr, c.ctx.FindStructType(prop.type_name),
-          EvalExpr(prop.init_expr, c.ctx, c.arena, kContextWidth), c.ctx),
+      FitStreamToProperty(
+          prop, EvalExpr(prop.init_expr, c.ctx, c.arena, kContextWidth), c.ctx,
+          c.arena),
       c.arena);
 }
 
