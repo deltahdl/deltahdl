@@ -303,4 +303,76 @@ TEST(ConditionalEventIffSim, AConditionInAMethodNamesTheProperty) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(ConditionalEventIffSim, AFalseConditionLetsNoChangeOfAnExpressionWake) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int a = 0, b = 0, woke = -1;\n"
+                       "  bit en = 0;\n"
+                       "  initial begin @(a + b iff en); woke = $time; end\n"
+                       "  initial begin\n"
+                       "    #1 a = 1;\n"
+                       "    #1 en = 1;\n"
+                       "    #1 b = 1;\n"
+                       "    #1 $display(\"%0d\", woke);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "3\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ConditionalEventIffSim, AFalseConditionLetsNoChangeOfAPropertyWake) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  bit en = 0;\n"
+                       "  class C;\n"
+                       "    int p;\n"
+                       "    static int s;\n"
+                       "  endclass\n"
+                       "  C c = new;\n"
+                       "  int on_p = -1, on_s = -1;\n"
+                       "  initial begin @(c.p iff en) on_p = $time; end\n"
+                       "  initial begin @(C::s iff en) on_s = $time; end\n"
+                       "  initial begin\n"
+                       "    #1 c.p = 1; C::s = 1;\n"
+                       "    #1 en = 1;\n"
+                       "    #1 c.p = 2; C::s = 2;\n"
+                       "    #1 $display(\"%0d %0d\", on_p, on_s);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "3 3\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ConditionalEventIffSim,
+     ACountedEventControlCountsOnlyWhileItsConditionHolds) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  logic clk = 0, en = 0;\n"
+                 "  event ev;\n"
+                 "  int x, y, x_at = -1, y_at = -1;\n"
+                 "  initial begin\n"
+                 "    x = repeat (2) @(posedge clk iff en) 5;\n"
+                 "    x_at = $time;\n"
+                 "  end\n"
+                 "  initial begin\n"
+                 "    y = repeat (2) @(ev iff en) 6;\n"
+                 "    y_at = $time;\n"
+                 "  end\n"
+                 "  initial begin\n"
+                 "    #1 clk = 1; -> ev;\n"
+                 "    #1 clk = 0; en = 1;\n"
+                 "    #1 clk = 1; -> ev;\n"
+                 "    #1 clk = 0;\n"
+                 "    #1 clk = 1; -> ev;\n"
+                 "    #1 $display(\"%0d %0d %0d %0d\", x, x_at, y, y_at);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "5 5 6 5\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
