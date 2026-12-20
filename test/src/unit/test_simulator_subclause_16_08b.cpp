@@ -249,6 +249,7 @@ TEST(SequenceActualBinding, DISABLED_AnInstanceWithNoListTakesEveryDefault) {
 constexpr const char* kNamesakes =
     "package k; logic f = 1; endpackage\n"
     "package f; logic y = 1; endpackage\n"
+    "package kc; class f; static logic v = 1; endclass endpackage\n"
     "logic f = 1;\n";
 
 TEST(FormalSubstitution, LeavesAMemberOfTheFormalsNameInASequence) {
@@ -258,15 +259,18 @@ TEST(FormalSubstitution, LeavesAMemberOfTheFormalsNameInASequence) {
       "  sequence member(f); s.f ##0 !f; endsequence\n"
       "  sequence packaged(f); k::f ##0 !f; endsequence\n"
       "  sequence package_of_its_name(f); f::y ##0 !f; endsequence\n"
-      "  sequence unit(f); $unit::f ##0 !f; endsequence\n  " +
+      "  sequence unit(f); $unit::f ##0 !f; endsequence\n"
+      "  sequence class_of_its_name(f); kc::f::v ##0 !f; endsequence\n  " +
           Covered("member", "member(b)") + "\n  " +
           Covered("packaged", "packaged(b)") + "\n  " +
           Covered("prefix", "package_of_its_name(b)") + "\n  " +
-          Covered("unit", "unit(b)"));
+          Covered("unit", "unit(b)") + "\n  " +
+          Covered("class", "class_of_its_name(b)"));
   ExpectLines(kSrc, "member ", "5 15");
   ExpectLines(kSrc, "packaged ", "5 15");
   ExpectLines(kSrc, "prefix ", "5 15");
   ExpectLines(kSrc, "unit ", "5 15");
+  ExpectLines(kSrc, "class ", "5 15");
 }
 
 TEST(FormalSubstitution, LeavesAMemberOfTheFormalsNameInAPropertyAndAChecker) {

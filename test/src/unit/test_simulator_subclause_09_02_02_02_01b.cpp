@@ -316,6 +316,49 @@ TEST(AlwaysCombPartReadSim, OnlyThePartItReadsWakes) {
   }
 }
 
+constexpr NamedRead kEntryAndEventReads[] = {
+    {"int aa[bit [99:0]]; logic z = 0;", "aa[100'h1_0000_0000_0000_0005]",
+     "z = 1", "aa[100'h1_0000_0000_0000_0005] = 1"},
+    {"int q[$][$]; logic z = 0;", "q[0][0]", "z = 1", "q.push_back('{1})"},
+    {"int aa[int][int]; logic z = 0;", "aa[1][2]", "z = 1", "aa[1][2] = 1"},
+    {"event e; event q[$]; logic z = 0;", "q[0] == null", "z = 1",
+     "q.push_back(e)"},
+    {"event e; class C; static event q[$]; endclass logic z = 0;",
+     "C::q[0] == null", "z = 1", "C::q.push_back(e)"}};
+
+TEST(AlwaysCombPartReadSim, AnEntryOrElementOfAWholeWatchedArrayWakes) {
+  for (const char* procedure : {"always_comb", "always_latch"}) {
+    for (const NamedRead& named : kEntryAndEventReads) {
+      ExpectRunsAt(procedure, named, "0\n2\n");
+    }
+  }
+}
+
+constexpr NamedRead kStaticStructReads[] = {
+    {"class C; typedef struct { int k; int m; } S; static S s; endclass"
+     " logic z = 0;",
+     "C::s.k", "z = 1", "C::s.k = 1"},
+    {"class C; typedef struct { int k; int d[]; } S; static S s; endclass"
+     " logic z = 0;",
+     "C::s.k", "z = 1", "C::s.k = 1"},
+    {"class C; typedef struct { int k; int a[int]; } S; static S s; endclass"
+     " logic z = 0;",
+     "C::s.k", "z = 1", "C::s.k = 1"},
+    {"class C; typedef struct { int k; string t; } S; static S s; endclass"
+     " logic z = 0;",
+     "C::s.k", "z = 1", "C::s.k = 1"},
+    {"class C; typedef struct { int k; struct { int m; string t; } n; } S;"
+     " static S s; endclass logic z = 0;",
+     "C::s.k", "z = 1", "C::s.k = 1"}};
+
+TEST(AlwaysCombPartReadSim, AMemberOfAStaticStructureWakesWhenItChanges) {
+  for (const char* procedure : {"always_comb", "always_latch"}) {
+    for (const NamedRead& named : kStaticStructReads) {
+      ExpectRunsAt(procedure, named, "0\n2\n");
+    }
+  }
+}
+
 constexpr NamedRead kStaticPartReads[] = {
     {"class C; static int a[3]; endclass", "C::a[1]",
      "C::a[0] = 1; C::a[2] = 1", "C::a[1] = 1"},
@@ -333,6 +376,8 @@ constexpr NamedRead kStaticPartReads[] = {
      "D::aa[3]", "C::aa[2] = 1; D::aa[3] = 0", "C::aa[3] = 1"},
     {"class C; static int aa[string]; endclass", "C::aa[\"k\"]",
      "C::aa[\"j\"] = 1", "C::aa[\"k\"] = 1"},
+    {"class C; static string s[2]; endclass", "C::s[1] == \"bc\"",
+     "C::s[0] = \"x\"", "C::s[1] = \"bc\""},
     {"class C; static int a[2]; static function int f(); return a[1];"
      " endfunction endclass",
      "C::f()", "C::a[0] = 1", "C::a[1] = 1"},
