@@ -460,4 +460,33 @@ TEST(ImplicitSensitivitySim, AnElementOfAStaticPropertyWakes) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ImplicitSensitivitySim, AStaticQueueOfQueuesOrTwoDimensionalArrayWakes) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class Q;\n"
+                       "    static int qq[$][$];\n"
+                       "  endclass\n"
+                       "  class M;\n"
+                       "    static int m[2][2];\n"
+                       "  endclass\n"
+                       "  int q1[$] = '{7, 8};\n"
+                       "  int n, x;\n"
+                       "  always @* begin\n"
+                       "    n = Q::qq.size();\n"
+                       "    $display(\"qq %0d at %0t\", n, $time);\n"
+                       "  end\n"
+                       "  always @* begin\n"
+                       "    x = M::m[1][0];\n"
+                       "    $display(\"m %0d at %0t\", x, $time);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    #1 Q::qq.push_back(q1);\n"
+                       "    #1 M::m[1][0] = 5;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "qq 1 at 1\nm 5 at 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
