@@ -321,6 +321,10 @@ void Elaborator::ResolveTypeRef(DataType& dt, SourceLoc loc,
   if (AdoptExpressionTypeRef(dt, ref, mod)) return;
   const NearestDeclaration kNamed =
       NearestDeclarationOf(ref->text, *mod, gen_prefix_scopes_);
+  if (NamesAType(kNamed)) {
+    AdoptReferencedType(dt, TypeNameToDataType(ref->text));
+    return;
+  }
   if (AdoptConstantType(dt, kNamed, arena_)) return;
   if (AdoptEnumConstantType(dt, ref->text, kNamed, kScope)) return;
   if (std::optional<DataType> declared =

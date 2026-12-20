@@ -439,10 +439,8 @@ static std::optional<DeclaredValue> ValueIn(std::string_view name,
       NearestDeclarationOf(name, lookup.mod, lookup.blocks);
   if (kNamed.loop_index != nullptr)
     return DeclaredValue{TypeNameToDataType("integer")};
-  if (kNamed.param != nullptr) {
-    if (kNamed.param->is_type_param) return std::nullopt;
-    return ParamValueOf(*kNamed.param, lookup.arena);
-  }
+  if (NamesAType(kNamed)) return std::nullopt;
+  if (kNamed.param != nullptr) return ParamValueOf(*kNamed.param, lookup.arena);
   if (kNamed.variable != nullptr && kNamed.variable->is_enum_constant)
     return DeclaredValue{EnumConstantType(*kNamed.variable, lookup)};
   if (std::optional<DeclaredValue> value =

@@ -61,11 +61,13 @@ DataTypeKind KindOfUnbuilt(const UnbuiltDeclaration& declaration) {
 }
 
 DataTypeKind KindOfBuilt(std::string_view name) {
-  const RtlirVariable* var = RegisteredDeclarationNamed(name).variable;
+  const NearestDeclaration kNamed = RegisteredDeclarationNamed(name);
+  const RtlirVariable* var = kNamed.variable;
   if (var != nullptr && var->num_unpacked_dims == 0 &&
       !var->enum_type_name.empty())
     return DataTypeKind::kEnum;
-  const DataType* type = RegisteredTypedef(name);
+  const DataType* type =
+      NamesAValue(kNamed) ? nullptr : RegisteredTypedef(name);
   return type == nullptr ? DataTypeKind::kImplicit
                          : ResolvedTypeKind(*type, RegisteredTypedefsOrNone());
 }

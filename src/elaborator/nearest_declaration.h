@@ -16,7 +16,14 @@ struct NearestDeclaration {
   const RtlirParamDecl* param = nullptr;
   const RtlirVariable* variable = nullptr;
   const RtlirNet* net = nullptr;
+  const RtlirBlockType* type = nullptr;
 };
+
+bool NamesAType(const NearestDeclaration& named);
+bool NamesAValue(const NearestDeclaration& named);
+
+void RecordBlockType(std::string_view name, const GenBlockPrefixes& blocks,
+                     RtlirModule& mod);
 
 std::string_view StoredName(const NearestDeclaration& named,
                             std::string_view written);

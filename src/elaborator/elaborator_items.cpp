@@ -27,6 +27,7 @@
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/implication_operator_rules.h"
 #include "elaborator/interconnect_uses.h"
+#include "elaborator/nearest_declaration.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/param_value_assignability.h"
 #include "elaborator/procedural_checker_instance.h"
@@ -482,6 +483,7 @@ bool Elaborator::ElaborateDeclItem(ModuleItem* item, RtlirModule* mod) {
       ElaborateParamDecl(item, mod);
       return true;
     case ModuleItemKind::kTypedef:
+      RecordBlockType(item->name, gen_prefix_scopes_, *mod);
       ElaborateTypedef(
           ResolveArgumentTypeRefs(DeclarationOfInstance(item, *mod), mod), mod);
       return true;
@@ -523,10 +525,11 @@ bool Elaborator::ElaborateDeclItem(ModuleItem* item, RtlirModule* mod) {
       return true;
     }
     case ModuleItemKind::kImportDecl:
-      ApplyBodyImport(item->import_item);
+      ApplyBodyImport(item->import_item, mod);
       RecordImportDecl(item, mod);
       return true;
     case ModuleItemKind::kClassDecl:
+      RecordBlockType(item->name, gen_prefix_scopes_, *mod);
       ElaborateModuleClassDecl(item, mod);
       return true;
     default:

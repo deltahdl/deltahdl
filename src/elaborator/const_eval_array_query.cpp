@@ -155,10 +155,11 @@ std::optional<QueryDims> QueryDimsOf(const Expr* arg, const ScopeMap& scope) {
   }
   if (arg->kind != ExprKind::kIdentifier) return std::nullopt;
   if (auto dim = KeywordDim(arg->text)) return QueryDims{{*dim}, 0, true};
-  if (const DataType* type = RegisteredTypedef(arg->text)) {
-    return TypeQueryDims(DataTypeDims(*type, scope, 0));
-  }
-  return DeclaredDims(RegisteredDeclarationNamed(arg->text));
+  const NearestDeclaration kNamed = RegisteredDeclarationNamed(arg->text);
+  if (NamesAValue(kNamed)) return DeclaredDims(kNamed);
+  const DataType* type = RegisteredTypedef(arg->text);
+  if (type == nullptr) return std::nullopt;
+  return TypeQueryDims(DataTypeDims(*type, scope, 0));
 }
 
 int64_t DimensionAnswer(std::string_view callee, const RtlirUnpackedDim& dim) {

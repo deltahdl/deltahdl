@@ -208,8 +208,9 @@ static std::optional<int64_t> IdentifierBits(const Expr* a,
                                              const ScopeMap& scope) {
   if (auto w = IntegralKeywordWidth(a->text)) return w;
   if (auto w = RealKeywordWidth(a->text)) return w;
-  if (auto w = RegisteredTypedefBits(a->text, scope)) return w;
-  return DeclaredBits(RegisteredDeclarationNamed(a->text));
+  const NearestDeclaration kNamed = RegisteredDeclarationNamed(a->text);
+  return NamesAValue(kNamed) ? DeclaredBits(kNamed)
+                             : RegisteredTypedefBits(a->text, scope);
 }
 
 static std::optional<int64_t> SelfDeterminedBits(const Expr* a,

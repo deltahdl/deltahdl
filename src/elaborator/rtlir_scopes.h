@@ -65,6 +65,11 @@ struct RtlirLoopIndex {
   int64_t value = 0;
 };
 
+struct RtlirBlockType {
+  std::string_view gen_block_prefix;
+  std::string_view name;
+};
+
 struct HierStep {
   std::string_view name;
   bool has_index = false;

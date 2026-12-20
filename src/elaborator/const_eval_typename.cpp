@@ -82,12 +82,13 @@ TypenameEnvironment ElabTypenameEnvironment(bool& declined) {
 
 std::string TypenameOfDeclaredName(std::string_view name,
                                    TypenameWriter& writer) {
-  if (const RtlirVariable* var = RegisteredVariable(name)) {
+  const NearestDeclaration kNamed = RegisteredDeclarationNamed(name);
+  if (const RtlirVariable* var = kNamed.variable) {
     if (var->written_type == nullptr) return {};
     const DeclaringBlockFrame kFrame(var->gen_block_prefix);
     return writer.OfType(*var->written_type, "", name) + UnpackedDimsText(*var);
   }
-  if (RegisteredTypedef(name) == nullptr) return {};
+  if (NamesAValue(kNamed) || RegisteredTypedef(name) == nullptr) return {};
   DataType reference;
   reference.kind = DataTypeKind::kNamed;
   reference.type_name = name;

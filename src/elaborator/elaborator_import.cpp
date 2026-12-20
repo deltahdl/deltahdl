@@ -14,6 +14,7 @@
 #include "elaborator/elaborator_child_type_params.h"
 #include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_helpers.h"
+#include "elaborator/nearest_declaration.h"
 #include "elaborator/nettype_registration.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
@@ -243,8 +244,24 @@ void Elaborator::ApplyEntryImports(const ModuleDecl* decl, RtlirModule* mod) {
   RestoreDims(td_array_dims_, kTypeParamDims);
 }
 
-void Elaborator::ApplyBodyImport(const ImportItem& import_item) {
+static std::unordered_set<std::string_view> TypesImportedBy(
+    const ImportItem& import_item, const CompilationUnit* unit) {
+  const PackageDecl* pkg = FindPackageByName(unit, import_item.package_name);
+  if (pkg == nullptr) return {};
+  std::unordered_set<std::string_view> types =
+      TypesDeclaredAmong(pkg->items, {});
+  if (!import_item.is_wildcard)
+    std::erase_if(types, [&](std::string_view name) {
+      return name != import_item.item_name;
+    });
+  return types;
+}
+
+void Elaborator::ApplyBodyImport(const ImportItem& import_item,
+                                 RtlirModule* mod) {
   if (import_item.is_header) return;
+  for (std::string_view type : TypesImportedBy(import_item, unit_))
+    RecordBlockType(type, gen_prefix_scopes_, *mod);
   const std::vector<SavedTypedef> kDeclared =
       SaveTypedefs(typedefs_, TypesDeclaredHere());
   const std::vector<SavedDims> kDeclaredDims =
