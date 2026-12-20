@@ -24,6 +24,8 @@ using GenBlockConsts = std::vector<std::pair<std::string_view, int64_t>>;
 
 using GenBlockPrefixes = std::vector<std::string_view>;
 
+inline bool IsImportStep(std::string_view step) { return step.ends_with(':'); }
+
 inline std::string_view InnermostScope(const GenBlockPrefixes& scopes) {
   return scopes.empty() ? std::string_view{} : scopes.back();
 }

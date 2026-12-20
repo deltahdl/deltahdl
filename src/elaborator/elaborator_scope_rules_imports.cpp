@@ -13,6 +13,7 @@
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_helpers.h"
+#include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/std_package.h"
@@ -203,8 +204,15 @@ std::string_view WildcardOriginAmong(
   return {};
 }
 
+std::string_view ImportedOrigin(ImportRuleCtx& ctx, std::string_view name) {
+  const auto kByName = ctx.explicit_imports.find(name);
+  if (kByName == ctx.explicit_imports.end())
+    return WildcardClaimOrigin(ctx, name);
+  return ExplicitImportOrigin(ctx, kByName->second.first, name);
+}
+
 void NoteOuterBinding(ImportRuleCtx& from, ImportRuleCtx& binder, Expr* e) {
-  std::string_view origin = WildcardClaimOrigin(binder, e->text);
+  std::string_view origin = ImportedOrigin(binder, e->text);
   const bool kType = PackageDeclaresType(*binder.unit, origin, e->text);
   for (ImportRuleCtx* scope = &from; scope != &binder; scope = scope->outer) {
     scope->outer_bound[e->text].push_back(
@@ -281,7 +289,8 @@ void ProcessImportRuleRef(ImportRuleCtx& ctx, Expr* e) {
     module = scope;
     if (scope->subroutines.contains(name)) return;
     if (scope->seen_decls.count(name)) {
-      if (scope->wildcard_claimed.count(name)) {
+      if (scope->wildcard_claimed.count(name) ||
+          scope->explicit_imports.contains(name)) {
         NoteOuterBinding(ctx, *scope, e);
       } else {
         NoteEnclosingBinding(ctx, *scope, e);
@@ -490,30 +499,34 @@ void HandleSubroutineImportRules(ImportRuleCtx& outer, const ModuleItem* item) {
   }
 }
 
-std::string_view GenerateLoopVariable(const ModuleItem* item) {
-  const Stmt* init = item->gen_init;
-  if (init == nullptr) return {};
-  if (!init->var_name.empty()) return init->var_name;
-  if (init->lhs != nullptr && init->lhs->kind == ExprKind::kIdentifier) {
-    return init->lhs->text;
+void HandleConditionalBlockImportRules(ImportRuleCtx& outer,
+                                       const std::vector<ModuleItem*>& items,
+                                       bool has_begin_end) {
+  if (IsDirectlyNestedBlock(items, has_begin_end)) {
+    HandleImportRuleItem(outer, items.front());
+  } else {
+    HandleGenerateBlockImportRules(outer, items, {});
   }
-  return {};
 }
 
 void HandleGenerateImportRules(ImportRuleCtx& ctx, const ModuleItem* item) {
   TrackImportRuleDecl(ctx, item->name, item->loc);
+  if (item->kind == ModuleItemKind::kGenerateFor) {
+    HandleGenerateBlockImportRules(ctx, item->gen_body,
+                                   item->gen_init->lhs->text);
+    return;
+  }
   WrittenNames refs;
-  if (item->kind != ModuleItemKind::kGenerateFor)
-    CollectWrittenNames(item->gen_cond, refs);
+  CollectWrittenNames(item->gen_cond, refs);
   for (const auto& ci : item->gen_case_items) {
     for (Expr* pattern : ci.patterns) CollectWrittenNames(pattern, refs);
   }
   ProcessImportRuleRefs(ctx, refs);
-  HandleGenerateBlockImportRules(ctx, item->gen_body,
-                                 GenerateLoopVariable(item));
+  HandleConditionalBlockImportRules(ctx, item->gen_body,
+                                    item->gen_body_has_begin_end);
   if (item->gen_else != nullptr) HandleImportRuleItem(ctx, item->gen_else);
   for (const auto& ci : item->gen_case_items) {
-    HandleGenerateBlockImportRules(ctx, ci.body, {});
+    HandleConditionalBlockImportRules(ctx, ci.body, ci.has_begin_end);
   }
 }
 
