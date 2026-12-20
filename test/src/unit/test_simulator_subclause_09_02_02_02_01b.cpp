@@ -232,7 +232,7 @@ TEST(AlwaysCombNamedReadSim, AClockvarWakesOnlyWhenItsSampleChanges) {
                              "  end\n"
                              "endmodule\n",
                          f),
-              "15\n")
+              "15\n$finish at time 42\n")
         << procedure;
     EXPECT_FALSE(f.diag.HasErrors());
   }

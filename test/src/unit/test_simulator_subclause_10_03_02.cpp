@@ -616,7 +616,7 @@ TEST(ContAssignStatementSim, ReEvaluatedWhenAClockvarsSampleChanges) {
                        "  end\n"
                        "endmodule\n",
                        f),
-            "0\n1\n");
+            "0\n1\n$finish at time 16\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 

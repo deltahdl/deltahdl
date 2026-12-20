@@ -564,11 +564,11 @@ TEST(AlwaysCombSensitivityCollection, MethodCallObjectReferenceExcluded) {
   call->lhs = callee;
   call->args.push_back(SensId(arena, "arg"));
 
-  std::unordered_set<std::string> reads;
-  CollectExprReads(call, reads);
-  EXPECT_TRUE(reads.count("arg"));
-  EXPECT_FALSE(reads.count("obj"));
-  EXPECT_FALSE(reads.count("method"));
+  std::unordered_set<std::string> names;
+  std::unordered_set<std::string> objects;
+  CollectExprReadsAndMethodObjects(call, names, objects);
+  EXPECT_EQ(names, std::unordered_set<std::string>{"arg"});
+  EXPECT_EQ(objects, std::unordered_set<std::string>{"obj"});
 }
 
 TEST(AlwaysCombSensitivityInference, LocalparamOperandExcludedFromSensitivity) {
