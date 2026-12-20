@@ -319,6 +319,49 @@ TEST(AssocArrayDeleteMethod,
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 
+TEST(AssocArrayDeleteMethod,
+     AMethodWithoutParenthesesActsOnTheArrayAndNotOnAnObject) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C; int size = 5; endclass\n"
+                       "  C one = new;\n"
+                       "  C more [8];\n"
+                       "  int aa[int] = '{1: 1};\n"
+                       "  int q[$] = '{1};\n"
+                       "  int d[] = '{1};\n"
+                       "  int f[1] = '{1};\n"
+                       "  int x;\n"
+                       "  task automatic show(C q);\n"
+                       "    $display(\"%0d\", q.size);\n"
+                       "  endtask\n"
+                       "  initial begin\n"
+                       "    foreach (more[i]) more[i] = new;\n"
+                       "    $display(\"%0d %0d %0d\", aa.num, aa.size, "
+                       "aa.sum);\n"
+                       "    $display(\"%0d %0d\", q.size, q.sum);\n"
+                       "    $display(\"%0d %0d\", d.size, d.sum);\n"
+                       "    $display(\"%0d\", f.sum);\n"
+                       "    $display(\"%0d\", one.size);\n"
+                       "    show(one);\n"
+                       "    x = q.pop_front;\n"
+                       "    $display(\"%0d %0d\", x, q.size);\n"
+                       "    q = '{3, 1, 2};\n"
+                       "    q.sort;\n"
+                       "    $display(\"%0d %0d %0d\", q[0], q[1], q[2]);\n"
+                       "    q.reverse;\n"
+                       "    $display(\"%0d %0d %0d\", q[0], q[1], q[2]);\n"
+                       "    aa.delete;\n"
+                       "    q.delete;\n"
+                       "    d.delete;\n"
+                       "    $display(\"%0d %0d %0d\", aa.num, q.size, "
+                       "d.size);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 1 1\n1 1\n1 1\n1\n5\n5\n1 0\n1 2 3\n3 2 1\n0 0 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(AssocArrayDeleteMethod, EveryDeletionEndsAWaitOnTheArray) {
   SimFixture f;
   EXPECT_EQ(RunCapture("package pk;\n"

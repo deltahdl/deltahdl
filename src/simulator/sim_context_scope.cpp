@@ -241,6 +241,16 @@ Variable* ScopeStack::FindLocalVariable(std::string_view name) {
   return nullptr;
 }
 
+bool ScopeStack::NearestLocalIsNoArray(std::string_view name) const {
+  for (auto it = scope_stack_.crbegin(); it != VisibleFramesEnd(); ++it) {
+    if (it->queues.contains(name) || it->arrays.contains(name) ||
+        it->assoc_arrays.contains(name))
+      return false;
+    if (it->vars.contains(name)) return true;
+  }
+  return false;
+}
+
 void ScopeStack::DeclareLocalLet(std::string_view name, ModuleItem* let) {
   scope_stack_.back().lets[name] = let;
 }

@@ -166,6 +166,20 @@ static bool TryClassEnumAccess(Variable* base_var, std::string_view field_name,
   return true;
 }
 
+static bool TryObjectMember(const MemberAccess& ma, Logic4Vec& out) {
+  return TryClassEnumAccess(ma.base_var, ma.field_name, ma.ctx, ma.arena,
+                            out) ||
+         TryClassPropertyAccess(ma, out);
+}
+
+static bool TryArrayOrObjectMember(const MemberAccess& ma, Logic4Vec& out) {
+  const bool kObjectOnly = ma.ctx.NearestLocalIsNoArray(ma.base_name);
+  if (kObjectOnly && TryObjectMember(ma, out)) return true;
+  if (TryCollectionAccess(ma.base_name, ma.field_name, ma.ctx, ma.arena, out))
+    return true;
+  return !kObjectOnly && TryObjectMember(ma, out);
+}
+
 static bool TryLocalStaticMember(const ClassTypeInfo* cls_type,
                                  std::string_view field_name, Arena& arena,
                                  Logic4Vec& out) {
@@ -374,9 +388,7 @@ static Logic4Vec ResolveMemberByType(std::string_view base_name,
     return out;
   }
 
-  if (TryClassEnumAccess(base_var, field_name, ctx, arena, out)) return out;
-  if (TryClassPropertyAccess(ma, out)) return out;
-  if (TryCollectionAccess(base_name, field_name, ctx, arena, out)) return out;
+  if (TryArrayOrObjectMember(ma, out)) return out;
   if (TryStaticMemberAccess(base_name, field_name, ctx, arena, out)) return out;
   if (TryClockvarMemberAccess(base_name, field_name, ctx, arena, out))
     return out;

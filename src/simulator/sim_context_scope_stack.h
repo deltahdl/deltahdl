@@ -29,6 +29,7 @@ class ScopeStack {
   bool HasLocalScope() const { return !scope_stack_.empty(); }
   std::vector<Scope>::const_reverse_iterator VisibleFramesEnd() const;
   Variable* FindLocalVariable(std::string_view name);
+  bool NearestLocalIsNoArray(std::string_view name) const;
   void DeclareLocalLet(std::string_view name, ModuleItem* let);
   ModuleItem* FindLocalLet(std::string_view name) const;
   bool InnermostScopeDeclares(std::string_view name) const;
