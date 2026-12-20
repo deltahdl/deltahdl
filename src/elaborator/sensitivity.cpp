@@ -3,11 +3,14 @@
 #include <cstddef>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <utility>
 #include <vector>
 
 #include "common/arena.h"
+#include "common/array_methods.h"
+#include "common/string_methods.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
@@ -19,22 +22,42 @@
 
 namespace delta {
 
-static void CollectSelectReads(const Expr* expr,
-                               std::unordered_set<std::string>& out) {
-  out.insert(LongestStaticStorageName(expr));
+namespace {
+
+struct ReadSets {
+  std::unordered_set<std::string>& names;
+  std::unordered_set<std::string>& objects;
+};
+
+}  // namespace
+
+static void CollectReads(const Expr* expr, const ReadSets& sets);
+
+static void MergeNamesNotLocalTo(const std::unordered_set<std::string>& names,
+                                 const std::unordered_set<std::string>& locals,
+                                 std::unordered_set<std::string>& out);
+
+static void CollectRangeReads(const Expr* range, const ReadSets& sets) {
+  for (const Expr* bound : {range->index, range->index_end}) {
+    if (bound && bound->kind != ExprKind::kIntegerLiteral) {
+      CollectReads(bound, sets);
+    }
+  }
+}
+
+static void CollectSelectReads(const Expr* expr, const ReadSets& sets) {
+  sets.names.insert(LongestStaticStorageName(expr));
 
   const Expr* cur = expr;
   while (cur && cur->kind == ExprKind::kSelect) {
-    if (cur->index && cur->index->kind != ExprKind::kIntegerLiteral) {
-      CollectExprReads(cur->index, out);
-    }
+    CollectRangeReads(cur, sets);
     cur = cur->base;
   }
   if (cur && cur->kind == ExprKind::kIdentifier) {
-    if (!cur->text.empty()) out.insert(EnclosingScopedName(*cur));
+    if (!cur->text.empty()) sets.names.insert(EnclosingScopedName(*cur));
     return;
   }
-  CollectExprReads(cur, out);
+  CollectReads(cur, sets);
 }
 
 bool DottedNamePath(const Expr* expr, std::string& out) {
@@ -52,33 +75,78 @@ bool DottedNamePath(const Expr* expr, std::string& out) {
   return true;
 }
 
-void CollectExprReads(const Expr* expr, std::unordered_set<std::string>& out) {
-  if (!expr) return;
-  if (expr->kind == ExprKind::kIdentifier) {
-    out.insert(EnclosingScopedName(*expr));
+static std::string IteratorOfWithClause(const Expr* host) {
+  if (host->kind == ExprKind::kCall && !host->args.empty() &&
+      host->args.front() != nullptr &&
+      host->args.front()->kind == ExprKind::kIdentifier) {
+    return std::string(host->args.front()->text);
+  }
+  return "item";
+}
+
+static void CollectWithClauseReads(const Expr* host, const ReadSets& sets) {
+  std::unordered_set<std::string> names;
+  std::unordered_set<std::string> objects;
+  CollectReads(host->with_expr, {.names = names, .objects = objects});
+  const std::unordered_set<std::string> kIterator = {
+      IteratorOfWithClause(host)};
+  MergeNamesNotLocalTo(names, kIterator, sets.names);
+  MergeNamesNotLocalTo(objects, kIterator, sets.objects);
+}
+
+static void CollectCallReads(const Expr* call, const ReadSets& sets) {
+  if (call->with_expr == nullptr) {
+    for (const Expr* arg : call->args) CollectReads(arg, sets);
+  }
+  const Expr* method = call->lhs;
+  if (method == nullptr || method->kind != ExprKind::kMemberAccess ||
+      method->is_scope_resolution || method->lhs == nullptr) {
     return;
   }
-  if (expr->kind == ExprKind::kMemberAccess) {
-    std::string dotted;
-    if (DottedNamePath(expr, dotted)) out.insert(dotted);
+  if (method->lhs->kind == ExprKind::kIdentifier) {
+    sets.objects.insert(EnclosingScopedName(*method->lhs));
+    return;
+  }
+  CollectReads(method->lhs, sets);
+}
+
+static void CollectReads(const Expr* expr, const ReadSets& sets) {
+  if (!expr) return;
+  if (expr->stream_range) CollectRangeReads(expr->stream_range, sets);
+  if (expr->with_expr) CollectWithClauseReads(expr, sets);
+  if (expr->kind == ExprKind::kIdentifier) {
+    sets.names.insert(EnclosingScopedName(*expr));
+    return;
   }
   if (expr->kind == ExprKind::kSelect) {
-    CollectSelectReads(expr, out);
+    CollectSelectReads(expr, sets);
     return;
   }
   if (expr->kind == ExprKind::kCall) {
-    for (auto* arg : expr->args) CollectExprReads(arg, out);
+    CollectCallReads(expr, sets);
     return;
   }
-  CollectExprReads(expr->lhs, out);
-  CollectExprReads(expr->rhs, out);
-  CollectExprReads(expr->condition, out);
-  CollectExprReads(expr->true_expr, out);
-  CollectExprReads(expr->false_expr, out);
-  CollectExprReads(expr->base, out);
-  CollectExprReads(expr->index, out);
-  for (auto* arg : expr->args) CollectExprReads(arg, out);
-  for (auto* elem : expr->elements) CollectExprReads(elem, out);
+  std::string dotted;
+  if (expr->kind == ExprKind::kMemberAccess && DottedNamePath(expr, dotted)) {
+    sets.names.insert(dotted);
+  }
+  for (const Expr* child :
+       {expr->lhs, expr->rhs, expr->condition, expr->true_expr,
+        expr->false_expr, expr->base, expr->index, expr->index_end}) {
+    CollectReads(child, sets);
+  }
+  for (const Expr* arg : expr->args) CollectReads(arg, sets);
+  for (const Expr* elem : expr->elements) CollectReads(elem, sets);
+}
+
+void CollectExprReads(const Expr* expr, std::unordered_set<std::string>& out) {
+  CollectReads(expr, {.names = out, .objects = out});
+}
+
+void CollectExprReadsAndMethodObjects(
+    const Expr* expr, std::unordered_set<std::string>& names,
+    std::unordered_set<std::string>& objects) {
+  CollectReads(expr, {.names = names, .objects = objects});
 }
 
 static void ForEachLhsIndexRead(const Expr* lhs,
@@ -142,9 +210,24 @@ static void CollectAssignLhsName(const Expr* lhs,
     out.insert(std::string(e->text));
 }
 
+static void CollectMethodWrites(const Expr* expr,
+                                std::unordered_set<std::string>& out) {
+  if (!expr) return;
+  const Expr* method =
+      expr->kind == ExprKind::kCall ? BuiltinMethodMember(expr) : nullptr;
+  if (method != nullptr && (ArrayMethodWritesItsArray(method->rhs->text) ||
+                            StringMethodWritesItsObject(method->rhs->text))) {
+    CollectAssignLhsName(method->lhs, out);
+  }
+  ForEachExprChild(
+      expr, [&out](const Expr* child) { CollectMethodWrites(child, out); });
+}
+
 void CollectWrittenNames(const Stmt* stmt,
                          std::unordered_set<std::string>& out) {
   if (!stmt) return;
+  ForEachChildExpr(stmt,
+                   [&out](const Expr* e) { CollectMethodWrites(e, out); });
   if (stmt->kind == StmtKind::kBlockingAssign ||
       stmt->kind == StmtKind::kNonblockingAssign) {
     CollectAssignLhsName(stmt->lhs, out);

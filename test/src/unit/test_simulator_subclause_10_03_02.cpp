@@ -486,4 +486,83 @@ TEST(ContAssignStatementSim, ReEvaluatedWhenAnElementAtAVariableIndexChanges) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ContAssignStatementSim, ReEvaluatedWhenTheObjectOfAMethodChanges) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  typedef enum {A, B, C} e;\n"
+          "  e v = A, x, y;\n"
+          "  string s = \"ab\";\n"
+          "  int q[$], d[], m[string];\n"
+          "  int n, c, qs, ds, ms;\n"
+          "  assign x = v.next();\n"
+          "  assign y = v.next().next();\n"
+          "  assign n = s.len();\n"
+          "  assign c = s.getc(0);\n"
+          "  assign qs = q.size();\n"
+          "  assign ds = d.size();\n"
+          "  assign ms = m.num();\n"
+          "  initial begin\n"
+          "    #1 $display(\"%s %s %0d %0d %0d %0d %0d\", x.name(), y.name(), "
+          "n, c, qs, ds, ms);\n"
+          "    v = B; s = \"cdef\"; q.push_back(7); d = new[3]; m[\"k\"] = 1;\n"
+          "    #1 $display(\"%s %s %0d %0d %0d %0d %0d\", x.name(), y.name(), "
+          "n, c, qs, ds, ms);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "B C 2 97 0 0 0\nC A 4 99 1 3 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ContAssignStatementSim, ReEvaluatedWhenAWithClausesOperandChanges) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int q[$] = '{1, 2};\n"
+                       "  int k = 1, sum, bare;\n"
+                       "  assign sum = q.sum(v) with (v * k);\n"
+                       "  assign bare = q.sum with (item * k);\n"
+                       "  initial begin\n"
+                       "    #1 $display(\"%0d %0d\", sum, bare);\n"
+                       "    k = 5;\n"
+                       "    #1 $display(\"%0d %0d\", sum, bare);\n"
+                       "    q.push_back(4);\n"
+                       "    #1 $display(\"%0d %0d\", sum, bare);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "3 3\n15 15\n35 35\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ContAssignStatementSim,
+     ReEvaluatedWhenAnotherObjectIsWrittenToAMethodsHandle) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  class K;\n"
+                 "    int held;\n"
+                 "    int taken = 0;\n"
+                 "    function new(int v); held = v; endfunction\n"
+                 "    function int get(); return held; endfunction\n"
+                 "    function int take(); taken++; return taken; endfunction\n"
+                 "  endclass\n"
+                 "  K h = new(1);\n"
+                 "  K r = new(0);\n"
+                 "  int x, first, second;\n"
+                 "  assign x = h.get();\n"
+                 "  assign first = r.take();\n"
+                 "  assign second = r.take();\n"
+                 "  initial begin\n"
+                 "    #1 $display(\"%0d %0d\", x, first != second);\n"
+                 "    h = new(5);\n"
+                 "    #1 $display(\"%0d\", x);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 1\n5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

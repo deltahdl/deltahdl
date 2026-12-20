@@ -27,6 +27,10 @@ struct InferenceFuncs {
 
 void CollectExprReads(const Expr* expr, std::unordered_set<std::string>& out);
 
+void CollectExprReadsAndMethodObjects(const Expr* expr,
+                                      std::unordered_set<std::string>& names,
+                                      std::unordered_set<std::string>& objects);
+
 bool DottedNamePath(const Expr* expr, std::string& out);
 
 void ForEachStmtReadExpr(const Stmt* stmt,

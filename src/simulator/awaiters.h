@@ -6,6 +6,8 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <set>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -106,11 +108,14 @@ inline void DropUnwatchableNames(SimContext& ctx,
               names.end());
 }
 
+using HandleNames = std::set<std::string, std::less<>>;
+
 struct AnyChangeAwaiter {
   SimContext& ctx;
   const std::vector<std::string_view>& var_names;
   std::shared_ptr<bool> finished = nullptr;
   bool strength_changes = false;
+  const HandleNames* handles = nullptr;
 
   bool await_ready() const noexcept { return false; }
 
@@ -135,8 +140,7 @@ struct AnyChangeAwaiter {
   static bool StateLivesInValue(SimContext& ctx, const Variable& var,
                                 std::string_view name) {
     if (var.is_event) return false;
-    return ctx.FindQueue(name) == nullptr &&
-           ctx.FindAssocArray(name) == nullptr &&
+    return !KeepsElementsApart(name, ctx) &&
            ctx.GetVariableClassType(name).empty();
   }
 
@@ -244,9 +248,12 @@ struct AnyChangeAwaiter {
           AttachOwnPropertyWatcher(name, h, proc, fin, consumed);
         continue;
       }
+      const bool kByHandle = handles != nullptr && handles->contains(name);
       AttachChangeWatcher(
-          {var, StateLivesInValue(ctx, *var, name), strength_changes}, h, proc,
-          fin, consumed);
+          {.var = var,
+           .value_backed = kByHandle || StateLivesInValue(ctx, *var, name),
+           .strength_changes = strength_changes},
+          h, proc, fin, consumed);
     }
   }
 

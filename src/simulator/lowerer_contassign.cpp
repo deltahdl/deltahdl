@@ -13,6 +13,7 @@
 #include "common/packed_range.h"
 #include "common/types.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/sensitivity.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
 #include "simulator/awaiters.h"
@@ -616,6 +617,20 @@ static std::vector<std::string_view> ContAssignReadNames(
   return names;
 }
 
+static HandleNames HandlesReadForTheirMethods(const Expr* rhs,
+                                              SimContext& ctx) {
+  std::unordered_set<std::string> names;
+  std::unordered_set<std::string> objects;
+  CollectExprReadsAndMethodObjects(rhs, names, objects);
+  HandleNames handles;
+  for (const std::string& object : objects) {
+    if (!names.contains(object) && !ctx.GetVariableClassType(object).empty()) {
+      handles.insert(object);
+    }
+  }
+  return handles;
+}
+
 static SimCoroutine MakeContAssignCoroutine(ContAssignParams params,
                                             SimContext& ctx, Arena& arena) {
   if (!params.lhs) co_return;
@@ -628,6 +643,7 @@ static SimCoroutine MakeContAssignCoroutine(ContAssignParams params,
   std::unordered_set<std::string> read_strs;
   CollectExprAndStaticReads(params.rhs, ctx, read_strs);
   std::vector<std::string_view> read_vars = ContAssignReadNames(read_strs, ctx);
+  const HandleNames kHandles = HandlesReadForTheirMethods(params.rhs, ctx);
   bool passes_strength = WatchDataInputStrength(params, ctx);
 
   ContAssignDriver drv = MakeContAssignDriver(params.lhs, ctx);
@@ -671,7 +687,11 @@ static SimCoroutine MakeContAssignCoroutine(ContAssignParams params,
       co_await AwaitInterconnectArrivals(*interconnect.schedule, ctx);
       break;
     }
-    co_await AnyChangeAwaiter{ctx, read_vars, nullptr, passes_strength};
+    co_await AnyChangeAwaiter{.ctx = ctx,
+                              .var_names = read_vars,
+                              .finished = nullptr,
+                              .strength_changes = passes_strength,
+                              .handles = &kHandles};
   }
 }
 static int64_t PresetDelayedDriver(const ContAssignParams& p,

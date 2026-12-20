@@ -88,4 +88,79 @@ TEST(AlwaysCombScopedCallSim, PackageClassStaticMethodReadWakes) {
       "y=5\n");
 }
 
+TEST(AlwaysCombMethodObjectSim, AChangeOfAnObjectRunsItsMethodsAgain) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package p;\n"
+                 "  string ps = \"a\";\n"
+                 "endpackage\n"
+                 "module t;\n"
+                 "  typedef enum {A, B, C} e;\n"
+                 "  e v = A, x, l;\n"
+                 "  string s = \"ab\";\n"
+                 "  int q[$];\n"
+                 "  int n, f, w, g;\n"
+                 "  function int len(); return s.len(); endfunction\n"
+                 "  always_comb x = v.next();\n"
+                 "  always_latch if (n > 0) l = v.prev();\n"
+                 "  always_comb n = q.size() + 1;\n"
+                 "  always_comb f = len();\n"
+                 "  always_comb w = p::ps.len();\n"
+                 "  initial begin\n"
+                 "    #1 $display(\"%s %s %0d %0d %0d\", x.name(), l.name(), "
+                 "n, f, w);\n"
+                 "    v = B; s = \"abc\"; q.push_back(4); p::ps = \"abcd\";\n"
+                 "    #1 $display(\"%s %s %0d %0d %0d\", x.name(), l.name(), "
+                 "n, f, w);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "B C 1 2 1\nC A 2 3 4\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(AlwaysCombMethodObjectSim, AChangeOfASlicesRightBoundRunsItAgain) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int q[$] = '{1, 2, 3};\n"
+                       "  int r[$];\n"
+                       "  int hi = 0;\n"
+                       "  always_comb r = q[0:hi];\n"
+                       "  initial begin\n"
+                       "    #1 $display(\"%0d\", r.size());\n"
+                       "    hi = 2;\n"
+                       "    #1 $display(\"%0d\", r.size());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1\n3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(AlwaysCombMethodObjectSim,
+     AClassObjectIsLeftOutAndItsMethodsArgumentIsNot) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  class K;\n"
+          "    int held;\n"
+          "    function new(int v); held = v; endfunction\n"
+          "    function int next(int step); return held + step; endfunction\n"
+          "  endclass\n"
+          "  K h = new(10);\n"
+          "  int a = 0, y;\n"
+          "  always_comb y = h.next(a);\n"
+          "  initial begin\n"
+          "    #1 h = new(20);\n"
+          "    #1 $display(\"%0d\", y);\n"
+          "    a = 1;\n"
+          "    #1 $display(\"%0d\", y);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "10\n21\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

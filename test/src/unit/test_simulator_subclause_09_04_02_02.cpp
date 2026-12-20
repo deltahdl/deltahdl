@@ -272,4 +272,38 @@ TEST(ImplicitSensitivitySim, ANestedStarWaitsOnlyOnItsOwnStatement) {
             "outer 1\ninner 3\nouter 4\n");
 }
 
+TEST(ImplicitSensitivitySim, AMethodsObjectWakes) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  typedef enum {A, B, C} e;\n"
+          "  class K;\n"
+          "    int held;\n"
+          "    function new(int v); held = v; endfunction\n"
+          "    function int get(); return held; endfunction\n"
+          "  endclass\n"
+          "  e v = A, x;\n"
+          "  string s = \"ab\";\n"
+          "  int q[$], m[string];\n"
+          "  K h = new(1);\n"
+          "  int n, qs, ms, o;\n"
+          "  always @* x = v.next();\n"
+          "  always @* n = s.len();\n"
+          "  always @* qs = q.size();\n"
+          "  always @* ms = m.num();\n"
+          "  always @* o = h.get();\n"
+          "  initial begin\n"
+          "    #1 v = B; s = \"abcd\"; q.push_back(7); m[\"k\"] = 1; h = "
+          "new(5);\n"
+          "    #1 $display(\"%s %0d %0d %0d %0d\", x.name(), n, qs, ms, o);\n"
+          "    q.push_back(8); m[\"l\"] = 1;\n"
+          "    #1 $display(\"%0d %0d\", qs, ms);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "C 4 1 1 5\n2 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

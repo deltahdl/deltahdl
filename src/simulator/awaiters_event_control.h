@@ -171,6 +171,15 @@ inline const ClassTypeInfo* ResolveStaticPropertyClass(
   return cls == nullptr ? nullptr : cls->StaticPropertyDeclarer(member);
 }
 
+inline bool KeepsElementsApart(std::string_view name, SimContext& ctx) {
+  return ctx.FindQueue(name) != nullptr || ctx.FindAssocArray(name) != nullptr;
+}
+
+inline bool SignalKeepsElementsApart(const Expr* signal, SimContext& ctx) {
+  return signal->kind == ExprKind::kIdentifier &&
+         KeepsElementsApart(signal->text, ctx);
+}
+
 struct EventAwaiter {
   SimContext& ctx;
   const std::vector<EventExpr>& events;
@@ -268,7 +277,7 @@ struct EventAwaiter {
         AttachClassMemberWatcher(ev, h, proc, consumed);
         continue;
       }
-      if (var->is_event) {
+      if (var->is_event || SignalKeepsElementsApart(ev.signal, ctx)) {
         AttachEventVarWatcher(var, ev, h, ResumeTarget{ctx, proc}, consumed);
         continue;
       }

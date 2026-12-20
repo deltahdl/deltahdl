@@ -100,16 +100,6 @@ void CollectPackageScopedReads(const Expr* cond, SimContext& ctx,
   });
 }
 
-void CollectMethodReceiverReads(const Expr* cond,
-                                std::unordered_set<std::string>& reads) {
-  ForEachSubExpr(cond, [&](const Expr* e) {
-    if (e->kind != ExprKind::kCall || e->lhs == nullptr ||
-        e->lhs->kind != ExprKind::kMemberAccess || e->lhs->is_scope_resolution)
-      return;
-    CollectExprReads(e->lhs->lhs, reads);
-  });
-}
-
 struct WaitOrderStepAwaiter {
   SimContext& ctx;
   const std::vector<Variable*>& events;
@@ -181,7 +171,6 @@ ExecTask ExecWait(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   std::unordered_set<std::string> reads;
   CollectExprReads(stmt->condition, reads);
   CollectClockvarReads(stmt->condition, ctx, reads);
-  CollectMethodReceiverReads(stmt->condition, reads);
   CollectStaticPropertyReads(stmt->condition, ctx, reads);
   CollectPackageScopedReads(stmt->condition, ctx, reads);
 

@@ -163,4 +163,67 @@ TEST(AlwaysCombSensitivityInference, VarInitFunctionCallReadInSensitivity) {
   ExpectSensitivityContains(design->top_modules[0]->processes[0], {"a"});
 }
 
+TEST(AlwaysCombSensitivityInference,
+     WithClausesOperandIsReadAndItsIteratorIsNot) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module t;\n"
+      "  int q[$], r[$], k, x, y;\n"
+      "  always_comb begin\n"
+      "    r = q.find(x) with (x > k);\n"
+      "    y = q.sum with (item + k);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  ASSERT_FALSE(design->top_modules.empty());
+  auto& proc = design->top_modules[0]->processes[0];
+  ExpectSensitivityContains(proc, {"q", "k"});
+  ExpectSensitivityExcludes(proc, {"x", "item"});
+}
+
+TEST(AlwaysCombSensitivityInference, RangeBoundsOfASliceAndAStreamAreRead) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module t;\n"
+      "  byte q[$], r[$];\n"
+      "  int lo, hi, n;\n"
+      "  logic [31:0] w;\n"
+      "  always_comb begin\n"
+      "    r = q[lo:hi];\n"
+      "    w = {>> {q with [0 +: n]}};\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  ASSERT_FALSE(design->top_modules.empty());
+  auto& proc = design->top_modules[0]->processes[0];
+  ExpectSensitivityContains(proc, {"q", "lo", "hi", "n"});
+  ExpectSensitivityExcludes(proc, {"r", "w"});
+}
+
+TEST(AlwaysCombSensitivityInference, AnObjectItsOwnMethodWritesIsLeftOut) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module t;\n"
+      "  int q[$], a, n;\n"
+      "  string s;\n"
+      "  always_comb begin\n"
+      "    q.delete();\n"
+      "    q.push_back(a);\n"
+      "    s.itoa(a);\n"
+      "    n = q.size() + s.len();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  ASSERT_FALSE(design->top_modules.empty());
+  auto& proc = design->top_modules[0]->processes[0];
+  ExpectSensitivityContains(proc, {"a"});
+  ExpectSensitivityExcludes(proc, {"q", "s", "n"});
+}
+
 }  // namespace
