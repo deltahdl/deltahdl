@@ -15,6 +15,7 @@
 #include "simulator/class_event_property.h"
 #include "simulator/class_object.h"
 #include "simulator/clocking.h"
+#include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer_always_comb.h"
@@ -39,9 +40,18 @@ struct ResumeTarget {
   bool after_observed = false;
 };
 
+struct WatchedProperty {
+  uint64_t handle = kNullClassHandle;
+  std::string_view name;
+  const ClassTypeInfo* seen_from = nullptr;
+
+  Logic4Vec ValueIn(const ClassObject& obj, SimContext& ctx) const {
+    return obj.GetPropertyForType(name, seen_from, ctx.GetArena());
+  }
+};
+
 struct MemberOperand {
-  uint64_t handle;
-  std::string_view member;
+  const WatchedProperty& property;
   const std::shared_ptr<Logic4Snapshot>& prev;
   const std::shared_ptr<bool>& consumed;
 };
@@ -136,23 +146,27 @@ inline bool DenotesAClassObject(const Expr* base, SimContext& ctx) {
          DenotesAClassObject(base->lhs, ctx);
 }
 
-inline uint64_t ResolveMemberObjectHandle(const Expr* signal, SimContext& ctx,
-                                          std::string_view& member) {
-  const ClassObject* obj = nullptr;
-  if (signal->kind == ExprKind::kIdentifier) {
-    member = signal->text;
-    obj = ctx.CurrentThis();
-  } else if (signal->kind == ExprKind::kMemberAccess &&
-             !signal->is_scope_resolution &&
-             DenotesAClassObject(signal->lhs, ctx)) {
-    member = MemberAccessField(signal);
-    Logic4Vec base = EvalExpr(signal->lhs, ctx, ctx.GetArena());
-    obj = ctx.GetClassObject(base.ToUint64());
-  }
-  if (obj == nullptr || obj->type == nullptr ||
-      obj->type->FindProperty(member) == nullptr)
-    return kNullClassHandle;
-  return obj->handle;
+inline const ClassObject* WatchedObject(const Expr* handle, SimContext& ctx) {
+  if (!DenotesAClassObject(handle, ctx)) return nullptr;
+  if (NamesTheRunningObject(handle)) return ctx.CurrentThis();
+  return ctx.GetClassObject(EvalExpr(handle, ctx, ctx.GetArena()).ToUint64());
+}
+
+inline WatchedProperty ResolveWatchedProperty(const Expr* signal,
+                                              SimContext& ctx) {
+  if (signal->is_scope_resolution) return {};
+  const bool kBare = signal->kind == ExprKind::kIdentifier;
+  const ClassObject* obj =
+      kBare ? ctx.CurrentThis() : WatchedObject(signal->lhs, ctx);
+  if (obj == nullptr) return {};
+  const std::string_view kName =
+      kBare ? signal->text : MemberAccessField(signal);
+  const ClassTypeInfo* level =
+      kBare ? obj->LevelRunning(ctx.CurrentMethodClass())
+            : obj->LevelSearchedFrom(DeclaredClassOfHandle(signal->lhs, ctx),
+                                     kName);
+  if (level->FindProperty(kName) == nullptr) return {};
+  return {.handle = obj->handle, .name = kName, .seen_from = level};
 }
 
 inline const ClassTypeInfo* ResolveStaticPropertyClass(
@@ -455,9 +469,9 @@ struct EventAwaiter {
     if (*op.consumed) return true;
     if (target.proc && !target.proc->active) return true;
     if (target.proc && target.proc->is_suspended) return false;
-    const ClassObject* obj = target.ctx.GetClassObject(op.handle);
+    const ClassObject* obj = target.ctx.GetClassObject(op.property.handle);
     if (obj == nullptr) return true;
-    Logic4Vec cur = obj->GetProperty(op.member, target.ctx.GetArena());
+    Logic4Vec cur = op.property.ValueIn(*obj, target.ctx);
     return ResumeOnReadBack(
         h, cur, CompoundOperand{op.prev, op.consumed, nullptr}, spec, target);
   }
@@ -537,19 +551,17 @@ struct EventAwaiter {
                                 Process* proc,
                                 const std::shared_ptr<bool>& consumed) {
     if (AttachStaticPropertyWatcher(ev, h, proc, consumed)) return;
-    std::string_view member;
-    uint64_t handle = ResolveMemberObjectHandle(ev.signal, ctx, member);
-    if (handle == kNullClassHandle) return;
+    const WatchedProperty kProperty = ResolveWatchedProperty(ev.signal, ctx);
+    if (kProperty.handle == kNullClassHandle) return;
+    ClassObject* obj = ctx.GetClassObject(kProperty.handle);
     auto prev = std::make_shared<Logic4Snapshot>();
-    prev->Capture(
-        ctx.GetClassObject(handle)->GetProperty(member, ctx.GetArena()));
+    prev->Capture(kProperty.ValueIn(*obj, ctx));
     auto* ctx_ptr = &ctx;
     const Expr* iff_cond = ev.iff_condition;
     Edge edge = ev.edge;
-    ctx.GetClassObject(handle)->AddWatcher([h, handle, member, prev, consumed,
-                                            edge, iff_cond, ctx_ptr,
-                                            proc]() mutable {
-      return EvalMemberWatcher(h, MemberOperand{handle, member, prev, consumed},
+    obj->AddWatcher([h, kProperty, prev, consumed, edge, iff_cond, ctx_ptr,
+                     proc]() mutable {
+      return EvalMemberWatcher(h, MemberOperand{kProperty, prev, consumed},
                                EdgeSpec{edge, iff_cond},
                                ResumeTarget{*ctx_ptr, proc});
     });

@@ -43,17 +43,15 @@ void WatchStaticProperty(const ClassTypeInfo* cls, std::string_view member,
   });
 }
 
-void WatchObjectProperty(uint64_t handle, std::string_view member,
-                         SimContext& ctx,
+void WatchObjectProperty(const WatchedProperty& property, SimContext& ctx,
                          const std::function<bool()>& changed) {
   auto last = std::make_shared<Logic4Snapshot>();
-  ClassObject* obj = ctx.GetClassObject(handle);
-  last->Capture(obj->GetProperty(member, ctx.GetArena()));
-  obj->AddWatcher([handle, member, last, changed, &ctx]() {
-    const ClassObject* o = ctx.GetClassObject(handle);
+  ClassObject* obj = ctx.GetClassObject(property.handle);
+  last->Capture(property.ValueIn(*obj, ctx));
+  obj->AddWatcher([property, last, changed, &ctx]() {
+    const ClassObject* o = ctx.GetClassObject(property.handle);
     if (o == nullptr) return true;
-    return TookNewValue(o->GetProperty(member, ctx.GetArena()), *last) &&
-           changed();
+    return TookNewValue(property.ValueIn(*o, ctx), *last) && changed();
   });
 }
 
@@ -66,9 +64,9 @@ bool WatchNamedProperty(const Expr* e, SimContext& ctx,
     WatchStaticProperty(cls, member, changed);
     return true;
   }
-  uint64_t handle = ResolveMemberObjectHandle(e, ctx, member);
-  if (handle == kNullClassHandle) return false;
-  WatchObjectProperty(handle, member, ctx, changed);
+  const WatchedProperty kProperty = ResolveWatchedProperty(e, ctx);
+  if (kProperty.handle == kNullClassHandle) return false;
+  WatchObjectProperty(kProperty, ctx, changed);
   return true;
 }
 

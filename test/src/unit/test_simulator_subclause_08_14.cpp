@@ -694,4 +694,120 @@ TEST(OverriddenMemberSimulation,
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(OverriddenMemberSimulation,
+     AWaitThroughABaseHandleWatchesTheBaseProperty) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  class P;\n"
+          "    int i = 1;\n"
+          "    bit b;\n"
+          "  endclass\n"
+          "  class D extends P;\n"
+          "    int i = 2;\n"
+          "    bit b;\n"
+          "  endclass\n"
+          "  class Holder;\n"
+          "    P h;\n"
+          "  endclass\n"
+          "  D o = new;\n"
+          "  P p = o;\n"
+          "  Holder ho = new;\n"
+          "  int any, rise, level, held, own;\n"
+          "  initial begin\n"
+          "    ho.h = o;\n"
+          "    fork\n"
+          "      @(p.i) any = $time;\n"
+          "      @(posedge p.b) rise = $time;\n"
+          "      wait (p.i == 3) level = $time;\n"
+          "      @(ho.h.i) held = $time;\n"
+          "      @(o.i) own = $time;\n"
+          "      begin\n"
+          "        #1 o.i = 3; o.b = 1;\n"
+          "        #1 p.i = 3; p.b = 1;\n"
+          "      end\n"
+          "    join\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", any, rise, level, held,\n"
+          "             own);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "2 2 2 2 1\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(OverriddenMemberSimulation,
+     AMethodsEventControlWatchesThePropertyOfItsOwnClass) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  class P;\n"
+                 "    int i = 1;\n"
+                 "    int bare, self;\n"
+                 "    task wait_bare();\n"
+                 "      @(i) bare = $time;\n"
+                 "    endtask\n"
+                 "    task wait_this();\n"
+                 "      @(this.i) self = $time;\n"
+                 "    endtask\n"
+                 "    function void put(int v);\n"
+                 "      i = v;\n"
+                 "    endfunction\n"
+                 "  endclass\n"
+                 "  class D extends P;\n"
+                 "    int i = 2;\n"
+                 "    int above, own;\n"
+                 "    task wait_super();\n"
+                 "      @(super.i) above = $time;\n"
+                 "    endtask\n"
+                 "    task wait_own();\n"
+                 "      @(i) own = $time;\n"
+                 "    endtask\n"
+                 "  endclass\n"
+                 "  D o = new;\n"
+                 "  initial begin\n"
+                 "    fork\n"
+                 "      o.wait_bare();\n"
+                 "      o.wait_this();\n"
+                 "      o.wait_super();\n"
+                 "      o.wait_own();\n"
+                 "      begin\n"
+                 "        #1 o.i = 5;\n"
+                 "        #1 o.put(6);\n"
+                 "      end\n"
+                 "    join\n"
+                 "    $display(\"%0d %0d %0d %0d\", o.bare, o.self, o.above,\n"
+                 "             o.own);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "2 2 2 1\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(OverriddenMemberSimulation,
+     AMonitorThroughABaseHandleFollowsTheBaseProperty) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class P;\n"
+                       "    int i = 1;\n"
+                       "  endclass\n"
+                       "  class D extends P;\n"
+                       "    int i = 2;\n"
+                       "  endclass\n"
+                       "  D o = new;\n"
+                       "  P p = o;\n"
+                       "  initial begin\n"
+                       "    $monitor(\"%0d\", p.i);\n"
+                       "    #1 o.i = 9;\n"
+                       "    #1 p.i = 4;\n"
+                       "    #1 o.i = 8;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1\n4\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
