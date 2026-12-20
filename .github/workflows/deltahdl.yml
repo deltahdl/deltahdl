@@ -3194,7 +3194,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         name: Delete superseded cache entries
         run: |
-          keys=$(gh cache list --limit 1000 --json createdAt,key \
+          keys=$(gh cache list --limit 10000 --json createdAt,key \
             --jq '.[] | select(.key | test("^(ccache-build-|cpp-definition-cache-|ctcache-|lib-cpp-definition-cache-|unit-results-)"))
               | "\(.createdAt)\t\(.key)"' \
             | sort -r \
