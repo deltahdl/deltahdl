@@ -65,15 +65,18 @@ CalleeDeclaration ScopedCalleeDeclaration(std::string_view scope,
 
 }  // namespace
 
+const ClassTypeInfo* ClassReachedBySuper(const SimContext& ctx) {
+  const ClassTypeInfo* running = ctx.CurrentMethodClass();
+  if (running != nullptr) return running->parent;
+  const ClassObject* self = ctx.CurrentThis();
+  return self != nullptr && self->type != nullptr ? self->type->parent
+                                                  : nullptr;
+}
+
 const ClassTypeInfo* ClassBehindHandle(const Expr* base, SimContext& ctx,
                                        Arena& arena) {
-  if (base->kind == ExprKind::kIdentifier && base->text == "super") {
-    const ClassTypeInfo* running = ctx.CurrentMethodClass();
-    if (running != nullptr) return running->parent;
-    const ClassObject* self = ctx.CurrentThis();
-    return self != nullptr && self->type != nullptr ? self->type->parent
-                                                    : nullptr;
-  }
+  if (base->kind == ExprKind::kIdentifier && base->text == "super")
+    return ClassReachedBySuper(ctx);
   if (base->kind == ExprKind::kIdentifier && base->text == "this") {
     const ClassObject* self = ctx.CurrentThis();
     return self != nullptr ? self->type : nullptr;

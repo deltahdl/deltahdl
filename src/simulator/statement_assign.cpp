@@ -15,6 +15,7 @@
 #include "simulator/class_object.h"
 #include "simulator/class_specialization.h"
 #include "simulator/eval_array.h"
+#include "simulator/eval_callee_declaration.h"
 #include "simulator/eval_class_array_handles.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_member_path.h"
@@ -327,13 +328,9 @@ static FieldTarget ResolveSuperField(std::string_view base_name,
   if (base_name != "super") return {};
   *handled = true;
   auto* self = ctx.CurrentThis();
-  if (!(self && self->type && self->type->parent)) return {};
-  FieldTarget target;
-  target.kind = FieldTarget::Kind::kProperty;
-  target.obj = self;
-  target.type = self->type->parent;
-  target.field = std::string(field_name);
-  return target;
+  const ClassTypeInfo* super_type = ClassReachedBySuper(ctx);
+  if (self == nullptr || super_type == nullptr) return {};
+  return ResolveClassFieldTarget(self, super_type, field_name, ctx);
 }
 
 static FieldTarget StaticPropertyTarget(const ClassTypeInfo* cls,

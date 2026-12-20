@@ -156,14 +156,7 @@ static bool TryFuncClassTargetWrite(const Expr* lhs, const Logic4Vec& val,
     return true;
   }
   if (IsMemberAccessOn(lhs, "super")) {
-    auto* self = ctx.CurrentThis();
-    if (self && self->type && self->type->parent) {
-      self->SetPropertyForType(
-          lhs->rhs->text, self->type->parent,
-          CoerceToObjectProperty(self, self->type->parent, lhs->rhs->text, val,
-                                 arena));
-      ctx.NotifyClassHandleWatchers(self->handle);
-    }
+    WriteResolvedField(ResolveFieldTarget(lhs, ctx), val, ctx, arena);
     return true;
   }
   if (lhs->kind == ExprKind::kIdentifier &&

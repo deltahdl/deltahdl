@@ -19,6 +19,7 @@
 #include "simulator/covergroup_instance.h"
 #include "simulator/eval_array.h"
 #include "simulator/eval_call_result.h"
+#include "simulator/eval_callee_declaration.h"
 #include "simulator/eval_class_array_handles.h"
 #include "simulator/eval_class_params.h"
 #include "simulator/eval_expr_internal.h"
@@ -201,15 +202,10 @@ static bool TryThisSuperMember(std::string_view base_name,
   }
   if (base_name == "super") {
     auto* self = ctx.CurrentThis();
-    const ClassTypeInfo* enclosing = ctx.CurrentMethodClass();
-    const ClassTypeInfo* super_type =
-        enclosing ? enclosing->parent
-                  : (self && self->type ? self->type->parent : nullptr);
-    if (self && super_type) {
-      out = self->GetPropertyForType(field_name, super_type, arena);
-    } else {
-      out = MakeLogic4Vec(arena, 1);
-    }
+    const ClassTypeInfo* super_type = ClassReachedBySuper(ctx);
+    out = self != nullptr && super_type != nullptr
+              ? ResolveClassFieldChain(self, super_type, field_name, ctx, arena)
+              : MakeLogic4Vec(arena, 1);
     return true;
   }
   return false;

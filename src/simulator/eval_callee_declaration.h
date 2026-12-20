@@ -19,6 +19,8 @@ struct CalleeDeclaration {
 CalleeDeclaration DeclarationOfCallee(const Expr* callee, SimContext& ctx,
                                       Arena& arena);
 
+const ClassTypeInfo* ClassReachedBySuper(const SimContext& ctx);
+
 const ClassTypeInfo* ClassBehindHandle(const Expr* base, SimContext& ctx,
                                        Arena& arena);
 
