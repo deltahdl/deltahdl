@@ -152,13 +152,11 @@ class ArrayElementGates {
 }  // namespace
 
 static bool HoldsPlainElements(const QueueObject& queue) {
-  return !queue.elements_are_queues && !queue.holds_events &&
-         queue.element_array_size == 0;
+  return !queue.elements_are_queues && !queue.holds_events;
 }
 
 static bool HoldsPlainEntries(const AssocArrayObject& assoc) {
-  return !assoc.elements_are_queues && !assoc.element_queue_handles &&
-         assoc.element_array_size == 0 && assoc.element_assoc == nullptr;
+  return !assoc.elements_are_queues && assoc.element_assoc == nullptr;
 }
 
 static bool NamesEntryOf(const AssocArrayObject& assoc, const Expr& key) {
@@ -217,14 +215,10 @@ static bool GateStaticProperty(std::string_view name, const PartRead& read,
                                SimContext& ctx,
                                std::vector<const Expr*>& gated) {
   const size_t kScope = name.rfind("::");
-  if (kScope == std::string_view::npos) return false;
-  const ClassTypeInfo* cls = ctx.FindClassType(name.substr(0, kScope));
-  if (cls == nullptr) return false;
   const std::string_view kMember = name.substr(kScope + 2);
-  cls = cls->StaticPropertyDeclarer(kMember);
-  if (cls == nullptr || StaticPropertySharesItsContents(*cls, kMember, ctx)) {
-    return false;
-  }
+  const ClassTypeInfo* cls = ctx.FindClassType(name.substr(0, kScope))
+                                 ->StaticPropertyDeclarer(kMember);
+  if (StaticPropertySharesItsContents(*cls, kMember, ctx)) return false;
   if (const auto* assoc = ClassAssocProperty(nullptr, cls, kMember, ctx)) {
     return GateEntries(*assoc, read, ctx, gated);
   }

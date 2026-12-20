@@ -18,7 +18,7 @@
 namespace delta {
 
 static bool SameBits(const Logic4Vec& a, const Logic4Vec& b) {
-  if (a.width != b.width || a.nwords != b.nwords) return false;
+  if (a.width != b.width) return false;
   return std::equal(a.words, a.words + a.nwords, b.words,
                     [](const Logic4Word& x, const Logic4Word& y) {
                       return x.aval == y.aval && x.bval == y.bval;
@@ -49,10 +49,7 @@ bool StaticPropertySharesItsContents(const ClassTypeInfo& cls,
     return true;
   }
   const auto* assoc = ClassAssocProperty(nullptr, &cls, member, ctx);
-  if (assoc != nullptr &&
-      (assoc->elements_are_queues || assoc->element_queue_handles)) {
-    return true;
-  }
+  if (assoc != nullptr && assoc->elements_are_queues) return true;
   const ClassTypeInfo::PropertyInfo* info = cls.FindProperty(member);
   return info != nullptr &&
          (info->element_queue != nullptr ||

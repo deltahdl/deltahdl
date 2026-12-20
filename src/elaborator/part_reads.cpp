@@ -1,6 +1,5 @@
 #include "elaborator/part_reads.h"
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -191,12 +190,7 @@ class PartReadWalk {
           ConstEvalString(&index, scope_.constants);
       if (kChars.has_value()) return StringLiteral(*kChars, kFolded->value);
     }
-    const bool kFits =
-        kFolded->high_words.empty() ||
-        (kFolded->value >= 0 &&
-         std::ranges::all_of(kFolded->high_words,
-                             [](uint64_t word) { return word == 0; }));
-    return kFits ? Literal(kFolded->value) : nullptr;
+    return kFolded->high_words.empty() ? Literal(kFolded->value) : nullptr;
   }
 
   Expr* StringLiteral(std::string_view chars, int64_t value) {
