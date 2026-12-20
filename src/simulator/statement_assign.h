@@ -100,7 +100,7 @@ MemberLayout ResolveMemberLayout(std::string_view base_name,
 Variable* TryResolveArrayElement(const Expr* lhs, SimContext& ctx);
 bool BuildCompoundLhsName(const Expr* expr, SimContext& ctx, Arena& arena,
                           std::string& name);
-std::string_view CompoundRootName(const Expr* e);
+std::string_view CompoundRootName(const Expr* e, Arena& arena);
 
 Variable* TryResolveCompoundElementBase(const Expr* lhs, SimContext& ctx,
                                         Arena& arena);

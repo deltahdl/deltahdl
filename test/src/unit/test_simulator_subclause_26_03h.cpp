@@ -271,6 +271,53 @@ TEST(PackageScopeReference, AnElementBelowTheFirstIndexOfAScopedArrayIsRead) {
       "6 2 4 6 3\n5 6 9 0\n");
 }
 
+TEST(PackageScopeReference,
+     AnElementBelowTheFirstIndexOfAScopedArrayIsWritten) {
+  ExpectOutput(
+      "int um [2][2];\n"
+      "package pk;\n"
+      "  int m [2][3];\n"
+      "  int c [2][2][2];\n"
+      "endpackage\n"
+      "module top;\n"
+      "  import pk::c;\n"
+      "  int um [2][2];\n"
+      "  int i = 1;\n"
+      "  initial begin\n"
+      "    pk::m[1][2] = 9; pk::m[i][0] = 7; pk::m[0][1] <= 8;\n"
+      "    pk::m[1][1] = 1; pk::m[1][1] += 4;\n"
+      "    pk::c[1][0][1] = 6;\n"
+      "    $unit::um[1][0] = 5; um[1][0] = 3;\n"
+      "    #1;\n"
+      "    $display(\"%0d %0d %0d %0d %0d\", pk::m[1][2], pk::m[1][0],\n"
+      "        pk::m[0][1], pk::m[1][1], pk::m[0][2]);\n"
+      "    $display(\"%0d %0d %0d\", c[1][0][1], $unit::um[1][0],\n"
+      "        um[1][0]);\n"
+      "  end\n"
+      "endmodule\n",
+      "9 7 8 5 0\n6 5 3\n");
+}
+
+TEST(PackageScopeReference, ASelectWithinAScopedVariablesElementIsWritten) {
+  ExpectOutput(
+      "package pk;\n"
+      "  logic [3:0][7:0] v;\n"
+      "  logic [99:0] w [2];\n"
+      "  string s [2];\n"
+      "endpackage\n"
+      "module top;\n"
+      "  initial begin\n"
+      "    pk::v = '0; pk::v[1][2] = 1'b1; pk::v[2][7:4] = 4'hA;\n"
+      "    pk::v[3][0] <= 1'b1;\n"
+      "    pk::w[1] = '0; pk::w[1][80:77] = 4'hF;\n"
+      "    pk::s[1] = \"abc\"; pk::s[1][0] = \"x\";\n"
+      "    #1;\n"
+      "    $display(\"%h %h %s\", pk::v, pk::w[1], pk::s[1]);\n"
+      "  end\n"
+      "endmodule\n",
+      "01a00400 00001e0000000000000000000 xbc\n");
+}
+
 TEST(ImportIntoADesignElement, AnInterfaceProgramAndChecker) {
   for (const auto& [kImportText, kValue] :
        {std::pair<const char*, const char*>{"import pkg::*;", "99\n"},

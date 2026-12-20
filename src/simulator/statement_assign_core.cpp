@@ -103,7 +103,7 @@ Variable* TryResolveCompoundElementBase(const Expr* lhs, SimContext& ctx,
       ctx.FindVariable(compound) != nullptr) {
     return nullptr;
   }
-  std::string_view root = CompoundRootName(lhs);
+  std::string_view root = CompoundRootName(lhs, arena);
   const ArrayInfo* info = ctx.FindArrayInfo(root);
   if (info == nullptr) return PackedRootVariable(root, ctx);
   if (info->elem_type_is_unpacked_array) return nullptr;
@@ -149,14 +149,13 @@ static bool TryWriteStringVariableChar(Variable* var, const Expr* lhs,
   return true;
 }
 
-static bool DeclaredArrayOfStrings(const Expr* sel, SimContext& ctx) {
-  const Expr* root = sel;
-  while (root != nullptr && root->kind == ExprKind::kSelect) root = root->base;
-  if (root == nullptr || root->kind != ExprKind::kIdentifier) return false;
-  const ArrayInfo* info = ctx.FindArrayInfo(root->text);
+static bool DeclaredArrayOfStrings(const Expr* sel, SimContext& ctx,
+                                   Arena& arena) {
+  const std::string_view kRoot = CompoundRootName(sel, arena);
+  const ArrayInfo* info = ctx.FindArrayInfo(kRoot);
   if (info == nullptr) return false;
   if (info->elem_type_kind == DataTypeKind::kString) return true;
-  std::string first(root->text);
+  std::string first(kRoot);
   if (info->dim_los.empty()) {
     first += "[" + std::to_string(info->lo) + "]";
   } else {
@@ -169,7 +168,7 @@ static bool TryWriteStringElementChar(const Expr* lhs, const Logic4Vec& rhs_val,
                                       SimContext& ctx, Arena& arena) {
   if (lhs->kind != ExprKind::kSelect || lhs->base == nullptr ||
       lhs->index_end != nullptr || lhs->base->kind != ExprKind::kSelect ||
-      !DeclaredArrayOfStrings(lhs->base, ctx))
+      !DeclaredArrayOfStrings(lhs->base, ctx, arena))
     return false;
   Variable* element = TryResolveArrayElement(lhs->base, ctx);
   if (element == nullptr)

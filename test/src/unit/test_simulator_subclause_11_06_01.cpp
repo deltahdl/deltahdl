@@ -612,6 +612,11 @@ constexpr WideTarget kWideTargets[] = {
     {"", "longint unsigned g [2][2];", "g[1][0]"},
     {"", "bit [99:0] e [2];", "e[1][80:20]"},
     {"", "bit [1:0][63:0] e [2];", "e[1][0]"},
+    {"module n; bit [99:0] w [2]; endmodule\n", "n u();", "u.w[1][80:20]"},
+    {"module n; longint unsigned g [2][2]; endmodule\n", "n u();", "u.g[1][0]"},
+    {"module n; bit [1:0][63:0] e [2]; endmodule\n", "n u();", "u.e[1][1]"},
+    {"package p; bit [99:0] w [2]; endpackage\n", "", "p::w[1][80:20]"},
+    {"package p; longint unsigned g [2][2]; endpackage\n", "", "p::g[1][0]"},
 };
 
 constexpr WideTarget kWideTargetsOfABlockingAssignment[] = {
@@ -622,13 +627,12 @@ constexpr WideTarget kWideTargetsOfABlockingAssignment[] = {
     {"", "bit [99:0] q [$] = {0, 0};", "q[1][80:20]"},
     {"", "longint unsigned aa [string];", "aa[\"k\"]"},
     {"", "bit [99:0] aa [int] = '{3: 0};", "aa[3][80:20]"},
-    {"", "struct { longint unsigned a []; } s = '{a: new[2]};", "s.a[1]"},
+    {"", "struct { longint unsigned a []; } s = '{a: '{0, 0}};", "s.a[1]"},
     {"", "struct { longint unsigned a [int]; } s;", "s.a[1]"},
     {"",
      "typedef struct { longint unsigned a [2]; } st;\n"
      "  class C; st s; endclass C c = new;",
      "c.s.a[1]"},
-    {"module n; bit [99:0] w [2]; endmodule\n", "n u();", "u.w[1][80:20]"},
 };
 
 void ExpectTheCarryKept(const WideTarget& place, std::string_view assign) {

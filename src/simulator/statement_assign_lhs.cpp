@@ -1,7 +1,10 @@
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "common/arena.h"
 #include "common/types.h"
@@ -58,6 +61,11 @@ bool BuildCompoundLhsName(const Expr* expr, SimContext& ctx, Arena& arena,
     name = expr->text;
     return true;
   }
+  if (expr->kind == ExprKind::kMemberAccess) {
+    name = ArrayRootKey(expr, arena);
+    return ctx.FindArrayInfo(name) != nullptr ||
+           ctx.FindVariable(name) != nullptr;
+  }
   if (expr->kind != ExprKind::kSelect || expr->index_end) return false;
   if (!BuildCompoundLhsName(expr->base, ctx, arena, name)) return false;
   auto idx_val = EvalExpr(expr->index, ctx, arena);
@@ -66,23 +74,27 @@ bool BuildCompoundLhsName(const Expr* expr, SimContext& ctx, Arena& arena,
   return true;
 }
 
-std::string_view CompoundRootName(const Expr* e) {
-  while (e != nullptr && e->kind == ExprKind::kSelect) e = e->base;
-  return (e != nullptr && e->kind == ExprKind::kIdentifier)
-             ? e->text
-             : std::string_view{};
+std::string_view CompoundRootName(const Expr* e, Arena& arena) {
+  while (e->kind == ExprKind::kSelect) e = e->base;
+  return ArrayRootKey(e, arena);
 }
 
-static bool OutermostIndexIsOutOfRange(const Expr* lhs, const ArrayInfo& info,
-                                       SimContext& ctx, Arena& arena) {
-  const Expr* outer = lhs;
-  while (outer->base != nullptr && outer->base->kind == ExprKind::kSelect)
-    outer = outer->base;
-  if (outer->index == nullptr) return false;
-  auto idx = EvalExpr(outer->index, ctx, arena);
-  if (HasUnknownBits(idx)) return true;
-  auto value = idx.ToUint64();
-  return value < info.lo || value >= static_cast<uint64_t>(info.lo) + info.size;
+static bool AnIndexIsOutOfRange(const Expr* lhs, const ArrayInfo& info,
+                                SimContext& ctx, Arena& arena) {
+  std::vector<const Expr*> selects;
+  for (const Expr* p = lhs; p->kind == ExprKind::kSelect; p = p->base)
+    selects.push_back(p);
+  const bool kSeveral = !info.dim_sizes.empty();
+  const size_t kIndices =
+      std::min(selects.size(), kSeveral ? info.dim_sizes.size() : size_t{1});
+  for (size_t d = 0; d < kIndices; ++d) {
+    const Expr* select = selects[selects.size() - 1 - d];
+    const uint64_t kAt = EvalExpr(select->index, ctx, arena).ToUint64();
+    const uint64_t kLow = kSeveral ? info.dim_los[d] : info.lo;
+    const uint64_t kCount = kSeveral ? info.dim_sizes[d] : info.size;
+    if (kAt < kLow || kAt >= kLow + kCount) return true;
+  }
+  return false;
 }
 
 Variable* TryResolveCompoundElement(const Expr* lhs, SimContext& ctx,
@@ -94,8 +106,8 @@ Variable* TryResolveCompoundElement(const Expr* lhs, SimContext& ctx,
   std::string compound;
   if (!BuildCompoundLhsName(lhs, ctx, arena, compound)) return nullptr;
   if (auto* var = ctx.FindVariable(compound)) return var;
-  const ArrayInfo* info = ctx.FindArrayInfo(CompoundRootName(lhs));
-  if (info != nullptr && OutermostIndexIsOutOfRange(lhs, *info, ctx, arena)) {
+  const ArrayInfo* info = ctx.FindArrayInfo(CompoundRootName(lhs, arena));
+  if (info != nullptr && AnIndexIsOutOfRange(lhs, *info, ctx, arena)) {
     if (absent_element != nullptr) *absent_element = true;
     return nullptr;
   }

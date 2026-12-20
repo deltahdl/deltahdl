@@ -452,4 +452,71 @@ TEST(ArrayRowIndexing,
   }
 }
 
+TEST(ArrayRowIndexing, AnElementOfAnotherInstancesArrayIsWritten) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "module n;\n"
+                "  int m [2][3];\n"
+                "  logic [3:0][7:0] v = '0;\n"
+                "  bit [3:0][7:0] w [2];\n"
+                "  string s [2] = '{\"abc\", \"def\"};\n"
+                "  struct { int f; int g; } st [2][2];\n"
+                "endmodule\n"
+                "module t;\n"
+                "  n u();\n"
+                "  int i = 1;\n"
+                "  initial begin\n"
+                "    #1;\n"
+                "    u.m[1][2] = 9; u.m[i][0] = 7; u.m[0][1] <= 8;\n"
+                "    $root.t.u.m[0][2] = 3;\n"
+                "    u.v[1][2] = 1'b1; u.v[2][7:4] = 4'hA; u.v[3][0] <= 1'b1;\n"
+                "    u.w[1][3][2] = 1'b1; u.w[1][0][7:6] = 2'b11;\n"
+                "    u.s[1][0] = \"x\";\n"
+                "    u.st[1][0].f = 5;\n"
+                "    #1;\n"
+                "    $display(\"%0d %0d %0d %0d %0d\", u.m[1][2], u.m[1][0],\n"
+                "        u.m[0][1], u.m[0][2], u.m[1][1]);\n"
+                "    $display(\"%h %h %s\", u.v, u.w[1], u.s[1]);\n"
+                "    $display(\"%0d %0d\", u.st[1][0].f, u.st[0][1].f);\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "9 7 8 3 0\n01a00400 040000c0 xef\n5 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayRowIndexing, AWriteAtAnInvalidIndexBelowTheFirstDoesNothing) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package pk; int m [2][3] = '{'{1, 2, 3}, '{4, 5, 6}}; endpackage\n"
+          "module n; int m [2][3]; endmodule\n"
+          "module t;\n"
+          "  int m [2][3] = '{'{1, 2, 3}, '{4, 5, 6}};\n"
+          "  int c [2][2][2];\n"
+          "  logic [7:0] w [1:2][3:1];\n"
+          "  n u();\n"
+          "  function automatic int own();\n"
+          "    int a [2][2];\n"
+          "    a[1][5] = 7; m[1][8] = 7;\n"
+          "    return a[1][5] + m[1][8];\n"
+          "  endfunction\n"
+          "  initial begin\n"
+          "    m[1][9] = 5; m[0][7] <= 5; c[1][0][2] = 5;\n"
+          "    w[2][0] = 8'h55; w[1][0][3] = 1'b1; w[0][2] = 8'h55;\n"
+          "    pk::m[1][9] = 5; u.m[1][3] = 5;\n"
+          "    #1;\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", m[1][9], m[0][7],\n"
+          "        c[1][0][2], pk::m[1][9], u.m[1][3]);\n"
+          "    $display(\"%h %h %h\", w[2][0], w[1][0], w[0][2]);\n"
+          "    $display(\"%0d\", own());\n"
+          "    $display(\"%0d %0d %0d %0d\", m[0][0], m[1][0], m[1][2],\n"
+          "        pk::m[1][2]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "0 0 0 0 0\nxx xx xx\n0\n1 4 6 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
