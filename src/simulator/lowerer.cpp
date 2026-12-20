@@ -44,6 +44,7 @@
 #include "simulator/lowerer_register.h"
 #include "simulator/module_path_delay.h"
 #include "simulator/net.h"
+#include "simulator/part_read_watch.h"
 #include "simulator/procedural_assertion.h"
 #include "simulator/process.h"
 #include "simulator/scheduler.h"
@@ -138,15 +139,21 @@ static SimCoroutine MakeAlwaysSensCoroutine(const Stmt* body,
   }
 }
 
-static SimCoroutine MakeAlwaysCombCoroutine(const Stmt* body,
-                                            const std::vector<EventExpr>& sens,
+static SimCoroutine MakeAlwaysCombCoroutine(const RtlirProcess& proc,
                                             SimContext& ctx, Arena& arena) {
   std::vector<std::string_view> read_vars =
-      AlwaysCombWatchedNames(body, sens, ctx);
+      AlwaysCombWatchedNames(proc.body, proc.sensitivity, ctx);
+  PartGates gates;
+  GatePartReads(proc.part_reads, ctx, read_vars, gates);
   while (!ctx.StopRequested()) {
-    co_await ExecStmt(body, ctx, arena);
+    co_await ExecStmt(proc.body, ctx, arena);
     if (read_vars.empty()) break;
-    co_await AnyChangeAwaiter{ctx, read_vars};
+    co_await AnyChangeAwaiter{.ctx = ctx,
+                              .var_names = read_vars,
+                              .finished = nullptr,
+                              .strength_changes = false,
+                              .handles = nullptr,
+                              .part_gates = &gates};
 
     ctx.FlushPendingViolations();
     ctx.FlushPendingDeferredReports();
@@ -418,9 +425,7 @@ void Lowerer::LowerProcess(const RtlirProcess& proc, bool from_program,
     case RtlirProcessKind::kAlwaysComb:
     case RtlirProcessKind::kAlwaysLatch:
       p->kind = ProcessKind::kAlwaysComb;
-      p->coro =
-          MakeAlwaysCombCoroutine(proc.body, proc.sensitivity, ctx_, arena_)
-              .Release();
+      p->coro = MakeAlwaysCombCoroutine(proc, ctx_, arena_).Release();
       break;
     case RtlirProcessKind::kAlwaysFF:
       p->kind = ProcessKind::kAlwaysFF;

@@ -261,4 +261,107 @@ TEST(AlwaysCombNamedReadSim, AStaticArraysElementWakes) {
   }
 }
 
+constexpr NamedRead kPartReads[] = {
+    {"struct packed { logic a; logic b; } s = 0;", "s.a", "s.b = 1", "s.a = 1"},
+    {"struct { logic a; logic b; } s;", "s.a", "s.b = 1", "s.a = 1"},
+    {"logic [7:0] v = 0;", "v[1]", "v[0] = 1", "v[1] = 1"},
+    {"logic [0:7] v = 0;", "v[2:3]", "v[1] = 1; v[4] = 1", "v[2] = 1"},
+    {"logic [7:0] v = 0;", "v[3:2]", "v[7:4] = 9; v[1:0] = 3", "v[2] = 1"},
+    {"logic [7:0] v = 0;", "v[2+:2]", "v[1] = 1; v[4] = 1", "v[3] = 1"},
+    {"logic [7:0] v = 0;", "v[3-:2]", "v[1] = 1; v[4] = 1", "v[2] = 1"},
+    {"localparam int P = 1; logic [7:0] v = 0;", "v[P]", "v[0] = 1",
+     "v[1] = 1"},
+    {"logic [1:0][3:0] n = 0;", "n[1][2]", "n[0][2] = 1; n[1][0] = 1",
+     "n[1][2] = 1"},
+    {"int a[3];", "a[1]", "a[0] = 1; a[2] = 1", "a[1] = 1"},
+    {"int a[-1:1];", "a[-1]", "a[0] = 1; a[1] = 1", "a[-1] = 1"},
+    {"int m[2][2];", "m[1][0]", "m[0][0] = 1; m[1][1] = 1", "m[1][0] = 1"},
+    {"struct packed { logic [3:0] f; logic g; } e[2];", "e[1].f[2]",
+     "e[0].f[2] = 1; e[1].g = 1; e[1].f[0] = 1", "e[1].f[2] = 1"},
+    {"int q[$] = '{0, 0};", "q[1]", "q[0] = 1; q.push_back(2)", "q[1] = 1"},
+    {"int d[] = '{0, 0};", "d[1]", "d[0] = 1", "d[1] = 1"},
+    {"int aa[int];", "aa[3]", "aa[2] = 1; aa[3] = 0; aa.delete(2)",
+     "aa[3] = 1"},
+    {"int aa[int] = '{3: 5};", "aa[3]", "aa[2] = 1", "aa.delete(3)"},
+    {"int aa[int];", "aa[-1]", "aa[1] = 1", "aa[-1] = 1"},
+    {"int aa[*];", "aa[1]", "aa[2] = 1", "aa[1] = 1"},
+    {"int aa[string];", "aa[\"k\"]", "aa[\"j\"] = 1", "aa[\"k\"] = 1"},
+    {"localparam string K = \"a long key\"; int aa[string];", "aa[K]",
+     "aa[\"a wide key\"] = 1", "aa[\"a long key\"] = 1"},
+    {"struct packed { logic [3:0] f; logic g; } aa[int];", "aa[1].f[2]",
+     "aa[2].f[2] = 1; aa[1].g = 1", "aa[1].f[2] = 1"},
+    {"if (1) begin : g logic [1:0] v = 0; end", "g.v[1]", "g.v[0] = 1",
+     "g.v[1] = 1"},
+    {"logic [7:0] v = 0; function logic f(); return v[1]; endfunction", "f()",
+     "v[0] = 1", "v[1] = 1"}};
+
+TEST(AlwaysCombPartReadSim, OnlyThePartItReadsWakes) {
+  for (const char* procedure : {"always_comb", "always_latch"}) {
+    for (const NamedRead& named : kPartReads) {
+      ExpectRunsAt(procedure, named, "0\n2\n");
+    }
+  }
+}
+
+constexpr NamedRead kWholeReads[] = {
+    {"logic [7:0] v = 0; int i = 1;", "v[i]", "v[0] = 1", "v[1] = 1"},
+    {"logic [7:0] v = 0;", "v + v[1]", "v[0] = 1", "v[1] = 1"},
+    {"localparam int i = 0; logic [7:0] v = 0;"
+     " function logic f(int i); return v[i]; endfunction",
+     "f(1)", "v[3] = 1", "v[1] = 1"},
+    {"int q[$];", "q.size()", "q.push_back(1)", "q.push_back(2)"},
+    {"int aa[int]; int k = 3;", "aa[k]", "aa[2] = 1", "aa[3] = 1"},
+    {"string s = \"ab\";", "s.len()", "s = \"cd\"", "s = \"efg\""}};
+
+TEST(AlwaysCombPartReadSim, AnyChangeOfAWholeReadWakes) {
+  for (const NamedRead& named : kWholeReads) {
+    ExpectRunsAt("always_comb", named, "0\n1\n2\n");
+  }
+}
+
+TEST(AlwaysCombPartReadSim, APackagesFunctionsPartWakes) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pk;\n"
+                       "  localparam int P = 1;\n"
+                       "  logic [3:0] v = 0;\n"
+                       "  function logic at();\n"
+                       "    return v[P];\n"
+                       "  endfunction\n"
+                       "endpackage\n"
+                       "module t;\n"
+                       "  localparam int P = 0;\n"
+                       "  logic y;\n"
+                       "  always_comb begin\n"
+                       "    y = pk::at();\n"
+                       "    $display(\"%b at %0t\", y, $time);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    #1 pk::v[0] = 1;\n"
+                       "    #1 pk::v[1] = 1;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 at 0\n1 at 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(AlwaysCombPartReadSim, OnlyTheRowItReadsWakes) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int m[2][2];\n"
+                       "  int r[2];\n"
+                       "  always_comb begin\n"
+                       "    r = m[1];\n"
+                       "    $display(\"%0d %0d at %0t\", r[0], r[1], $time);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    #1 m[0][1] = 3;\n"
+                       "    #1 m[1][1] = 4;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 0 at 0\n0 4 at 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

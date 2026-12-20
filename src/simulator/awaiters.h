@@ -16,6 +16,7 @@
 #include "simulator/class_object.h"
 #include "simulator/clocking.h"
 #include "simulator/evaluation.h"
+#include "simulator/part_read_watch.h"
 #include "simulator/process.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
@@ -116,6 +117,7 @@ struct AnyChangeAwaiter {
   std::shared_ptr<bool> finished = nullptr;
   bool strength_changes = false;
   const HandleNames* handles = nullptr;
+  const PartGates* part_gates = nullptr;
 
   bool await_ready() const noexcept { return false; }
 
@@ -123,7 +125,16 @@ struct AnyChangeAwaiter {
     Variable* var;
     bool value_backed;
     bool strength_changes;
+    std::shared_ptr<const PartWatch> parts;
   };
+
+  std::shared_ptr<const PartWatch> PartsReadOf(std::string_view name,
+                                               Process* proc) const {
+    if (part_gates == nullptr) return nullptr;
+    auto gate = part_gates->find(name);
+    if (gate == part_gates->end()) return nullptr;
+    return std::make_shared<const PartWatch>(gate->second, proc, ctx);
+  }
 
   struct ObservedState {
     Logic4Snapshot bits;
@@ -164,8 +175,9 @@ struct AnyChangeAwaiter {
     return true;
   }
 
-  void AttachChangeWatcher(WatchedObject watched, std::coroutine_handle<> h,
-                           Process* proc, const std::shared_ptr<bool>& fin,
+  void AttachChangeWatcher(const WatchedObject& watched,
+                           std::coroutine_handle<> h, Process* proc,
+                           const std::shared_ptr<bool>& fin,
                            const std::shared_ptr<bool>& consumed) {
     auto* ctx_ptr = &ctx;
     Variable* var = watched.var;
@@ -182,6 +194,7 @@ struct AnyChangeAwaiter {
       if (*consumed) return true;
       if (!ChangeGatePasses(watched, prev, ctx_ptr->CurrentTime().ticks))
         return false;
+      if (watched.parts != nullptr && !watched.parts->Moved()) return false;
       *consumed = true;
       if (KeepWakeWhileSuspended(proc, h)) return true;
       EventAwaiter::ResumeMaybeReactive(h, proc, *ctx_ptr);
@@ -252,7 +265,8 @@ struct AnyChangeAwaiter {
       AttachChangeWatcher(
           {.var = var,
            .value_backed = kByHandle || StateLivesInValue(ctx, *var, name),
-           .strength_changes = strength_changes},
+           .strength_changes = strength_changes,
+           .parts = PartsReadOf(name, proc)},
           h, proc, fin, consumed);
     }
   }

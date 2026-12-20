@@ -282,6 +282,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/const_eval_let.cpp
     elaborator/typename_writer.cpp
     elaborator/operator_classes.cpp
+    elaborator/part_reads.cpp
     elaborator/sensitivity.cpp
     elaborator/design_scopes.cpp
     elaborator/annex_d_list_calls.cpp
@@ -423,6 +424,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/lowerer_params.cpp
     simulator/lowerer_always_comb.cpp
     simulator/static_property_state.cpp
+    simulator/part_read_watch.cpp
     simulator/lowerer_child.cpp
     simulator/lowerer_procedural_checker.cpp
     simulator/lowerer_clocking.cpp

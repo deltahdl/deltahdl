@@ -75,7 +75,7 @@ bool DottedNamePath(const Expr* expr, std::string& out) {
   return true;
 }
 
-static std::string IteratorOfWithClause(const Expr* host) {
+std::string IteratorOfWithClause(const Expr* host) {
   if (host->kind == ExprKind::kCall && !host->args.empty() &&
       host->args.front() != nullptr &&
       host->args.front()->kind == ExprKind::kIdentifier) {
@@ -249,8 +249,8 @@ void CollectWrittenNames(const Stmt* stmt,
                    [&out](Stmt* const& sub) { CollectWrittenNames(sub, out); });
 }
 
-static void CollectBlockLocalNames(const Stmt* stmt,
-                                   std::unordered_set<std::string>& out) {
+void CollectBlockLocalNames(const Stmt* stmt,
+                            std::unordered_set<std::string>& out) {
   if (!stmt) return;
   if (stmt->kind == StmtKind::kVarDecl && !stmt->var_name.empty()) {
     out.insert(std::string(stmt->var_name));
@@ -313,7 +313,7 @@ static std::string_view ScopeOf(std::string_view key, const ModuleItem* func,
   return {};
 }
 
-static std::string_view EnclosingScope(std::string_view scope) {
+std::string_view EnclosingScope(std::string_view scope) {
   if (!scope.ends_with("::")) return {};
   auto pos = scope.rfind("::", scope.size() - 3);
   return pos == std::string_view::npos ? std::string_view{}
@@ -409,46 +409,50 @@ struct SignalSets {
   std::unordered_set<std::string> written;
 };
 
-static void MergeNamesOfScope(
-    std::string_view scope,
-    const std::unordered_set<std::string_view>* class_names,
-    const std::unordered_set<std::string>& names,
-    std::unordered_set<std::string>& out) {
-  for (const auto& name : names) {
-    if (name.find("::") != std::string::npos) {
-      out.insert(name);
-      continue;
-    }
-    const bool kOwn =
-        class_names == nullptr || class_names->count(BaseSignalName(name)) != 0;
-    out.insert(std::string(kOwn ? scope : EnclosingScope(scope)) + name);
+std::string NameSeenFrom(std::string_view scope, const InferenceFuncs& calls,
+                         std::string_view name) {
+  if (name.find("::") != std::string_view::npos) return std::string(name);
+  auto cls = calls.class_names.find(scope);
+  const bool kOwn = cls == calls.class_names.end() ||
+                    cls->second.count(BaseSignalName(name)) != 0;
+  return std::string(kOwn ? scope : EnclosingScope(scope)) + std::string(name);
+}
+
+void ForEachCalledFunction(
+    const Stmt* body, const InferenceFuncs& calls,
+    const std::function<void(std::string_view, const ModuleItem&)>& fn) {
+  for (std::string_view key : ResolveCalledFunctions(body, calls.funcs, {})) {
+    const ModuleItem* func = calls.funcs.at(key);
+    fn(ScopeOf(key, func, calls.funcs), *func);
   }
+}
+
+static void MergeNamesOfScope(std::string_view scope,
+                              const InferenceFuncs& calls,
+                              const std::unordered_set<std::string>& names,
+                              std::unordered_set<std::string>& out) {
+  for (const auto& name : names) out.insert(NameSeenFrom(scope, calls, name));
 }
 
 static void MergeCalledFunctionSignals(const Stmt* body,
                                        const InferenceFuncs& calls,
                                        bool exclude_written, SignalSets& sigs) {
-  auto called = ResolveCalledFunctions(body, calls.funcs, {});
-  for (auto& fname : called) {
-    const auto* func = calls.funcs.at(fname);
-    const std::string_view kScope = ScopeOf(fname, func, calls.funcs);
-    auto cls = calls.class_names.find(kScope);
-    const auto* own = cls == calls.class_names.end() ? nullptr : &cls->second;
-    std::unordered_set<std::string> func_locals;
-    MergeOneCalledFunctionLocals(func, func_locals);
-    std::unordered_set<std::string> func_reads;
-    MergeOneCalledFunctionReads(func, func_reads);
-    std::unordered_set<std::string> kept;
-    MergeNamesNotLocalTo(func_reads, func_locals, kept);
-    MergeNamesOfScope(kScope, own, kept, sigs.reads);
-    if (exclude_written) {
-      std::unordered_set<std::string> func_written;
-      MergeOneCalledFunctionWritten(func, func_written);
-      kept.clear();
-      MergeNamesNotLocalTo(func_written, func_locals, kept);
-      MergeNamesOfScope(kScope, own, kept, sigs.written);
-    }
-  }
+  ForEachCalledFunction(body, calls,
+                        [&](std::string_view scope, const ModuleItem& func) {
+                          std::unordered_set<std::string> func_locals;
+                          MergeOneCalledFunctionLocals(&func, func_locals);
+                          std::unordered_set<std::string> func_reads;
+                          MergeOneCalledFunctionReads(&func, func_reads);
+                          std::unordered_set<std::string> kept;
+                          MergeNamesNotLocalTo(func_reads, func_locals, kept);
+                          MergeNamesOfScope(scope, calls, kept, sigs.reads);
+                          if (!exclude_written) return;
+                          std::unordered_set<std::string> func_written;
+                          MergeOneCalledFunctionWritten(&func, func_written);
+                          kept.clear();
+                          MergeNamesNotLocalTo(func_written, func_locals, kept);
+                          MergeNamesOfScope(scope, calls, kept, sigs.written);
+                        });
 }
 
 static void EmitSignalEvent(std::string_view text,
@@ -512,6 +516,7 @@ static void AddClassScope(const ClassDecl& cls, std::string_view package,
   const std::string_view kScope = *arena.Create<std::string>(
       std::string(package) + std::string(cls.name) + "::");
   auto& names = calls.class_names[kScope];
+  for (const auto& param : cls.params) names.insert(param.first);
   for (const ClassDecl* c = &cls; c != nullptr; c = FindBaseClass(c, &unit)) {
     for (const ClassMember* m : c->members) {
       if (m->kind == ClassMemberKind::kProperty) names.insert(m->name);

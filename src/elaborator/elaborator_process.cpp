@@ -22,6 +22,7 @@
 #include "elaborator/elaborator_process_validate.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/global_clock_assertion_event.h"
+#include "elaborator/part_reads.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/sensitivity.h"
 #include "parser/ast_expr.h"
@@ -115,6 +116,11 @@ void AddProcess(RtlirProcessKind kind, ModuleItem* item, RtlirModule* mod,
   ValidateProcess(kind, item, proc, env.diag,
                   env.task_names != nullptr ? *env.task_names : kNoTasks);
   proc.attrs = ResolveAttributes(item->attrs, env.diag, params);
+  if (kind == RtlirProcessKind::kAlwaysComb ||
+      kind == RtlirProcessKind::kAlwaysLatch) {
+    proc.part_reads =
+        InferPartReads(proc.body, env.func_map, params, env.arena);
+  }
   mod->processes.push_back(proc);
 }
 

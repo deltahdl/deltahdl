@@ -33,6 +33,8 @@ void CollectExprReadsAndMethodObjects(const Expr* expr,
 
 bool DottedNamePath(const Expr* expr, std::string& out);
 
+std::string IteratorOfWithClause(const Expr* host);
+
 void ForEachStmtReadExpr(const Stmt* stmt,
                          const std::function<void(const Expr*)>& fn);
 
@@ -40,6 +42,18 @@ void CollectStmtReads(const Stmt* stmt, std::unordered_set<std::string>& out);
 
 void CollectWrittenNames(const Stmt* stmt,
                          std::unordered_set<std::string>& out);
+
+void CollectBlockLocalNames(const Stmt* stmt,
+                            std::unordered_set<std::string>& out);
+
+std::string_view EnclosingScope(std::string_view scope);
+
+std::string NameSeenFrom(std::string_view scope, const InferenceFuncs& calls,
+                         std::string_view name);
+
+void ForEachCalledFunction(
+    const Stmt* body, const InferenceFuncs& calls,
+    const std::function<void(std::string_view, const ModuleItem&)>& fn);
 
 std::vector<EventExpr> InferSensitivity(
     const Stmt* body, Arena& arena, const InferenceFuncs* calls = nullptr,

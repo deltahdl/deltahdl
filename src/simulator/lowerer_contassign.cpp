@@ -678,7 +678,8 @@ static SimCoroutine MakeContAssignCoroutine(ContAssignParams params,
                               .var_names = read_vars,
                               .finished = nullptr,
                               .strength_changes = passes_strength,
-                              .handles = &kHandles};
+                              .handles = &kHandles,
+                              .part_gates = nullptr};
   }
 }
 static int64_t PresetDelayedDriver(const ContAssignParams& p,

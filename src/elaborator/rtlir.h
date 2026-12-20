@@ -10,6 +10,7 @@
 
 #include "common/source_loc.h"
 #include "common/types.h"
+#include "elaborator/part_reads.h"
 #include "elaborator/rtlir_alias.h"
 #include "elaborator/rtlir_attribute.h"
 #include "elaborator/rtlir_checker_site.h"
@@ -224,6 +225,7 @@ struct RtlirProcess {
   bool is_star_sensitivity = false;
   Stmt* body = nullptr;
   std::vector<EventExpr> sensitivity;
+  std::vector<PartRead> part_reads;
   std::vector<ResolvedAttribute> attrs;
   GenBlockConsts gen_block_consts;
   GenBlockPrefixes gen_block_prefixes;
