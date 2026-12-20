@@ -282,6 +282,25 @@ static bool AdoptRecordedValueType(
   return true;
 }
 
+static void AdoptNearestType(
+    DataType& dt, const NearestDeclaration& named, const TypeRefScope& scope,
+    std::unordered_map<std::string_view, DataTypeKind>& var_types) {
+  const std::string_view kName = dt.type_ref_expr->text;
+  if (NamesAType(named)) {
+    AdoptReferencedType(dt, TypeNameToDataType(kName));
+    return;
+  }
+  if (AdoptConstantType(dt, named, scope.arena)) return;
+  if (AdoptEnumConstantType(dt, kName, named, scope)) return;
+  if (std::optional<DataType> declared =
+          NetOrVariableType(*scope.mod, StoredName(named, kName))) {
+    AdoptReferencedType(dt, *declared);
+    return;
+  }
+  if (AdoptRecordedValueType(dt, kName, named, var_types, scope.arena)) return;
+  ResolveNamedTypeRef(dt, kName, scope);
+}
+
 void Elaborator::ResolveTypeRef(DataType& dt, SourceLoc loc,
                                 const RtlirModule* mod) {
   ResolveMemberTypeRefs(
@@ -319,23 +338,9 @@ void Elaborator::ResolveTypeRef(DataType& dt, SourceLoc loc,
     return;
   }
   if (AdoptExpressionTypeRef(dt, ref, mod)) return;
-  const NearestDeclaration kNamed =
-      NearestDeclarationOf(ref->text, *mod, gen_prefix_scopes_);
-  if (NamesAType(kNamed)) {
-    AdoptReferencedType(dt, TypeNameToDataType(ref->text));
-    return;
-  }
-  if (AdoptConstantType(dt, kNamed, arena_)) return;
-  if (AdoptEnumConstantType(dt, ref->text, kNamed, kScope)) return;
-  if (std::optional<DataType> declared =
-          NetOrVariableType(*mod, StoredName(kNamed, ref->text))) {
-    AdoptReferencedType(dt, *declared);
-    return;
-  }
-  if (AdoptRecordedValueType(dt, ref->text, kNamed, var_types_, arena_)) {
-    return;
-  }
-  ResolveNamedTypeRef(dt, ref->text, kScope);
+  AdoptNearestType(dt,
+                   NearestDeclarationOf(ref->text, *mod, gen_prefix_scopes_),
+                   kScope, var_types_);
 }
 
 std::vector<Expr*> ResolveScopeTypeRef(DataType& dt,

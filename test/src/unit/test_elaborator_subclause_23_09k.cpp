@@ -249,14 +249,14 @@ TEST(NearestDeclaration, AConstantExpressionTakesTheBlocksOwnConstant) {
     for (const ConstantNamedTwice& named : kConstantsNamedTwice) {
       const std::string kModule = named.of_module;
       const std::string kRead = Constant("K + 1");
+      const std::string kInner = Nested(named.of_block + kRead);
       ExpectConstant(InModule(kModule, form, named.of_block + kRead), 8);
       ExpectConstant(InModule(kModule, form, named.of_block + Nested(kRead)),
                      8);
       ExpectConstant(InModule(kModule, form, Nested(named.of_block) + kRead),
                      2);
       ExpectConstant(InModule(kModule, form, kRead), 2);
-      ExpectConstant(
-          InModule("", form, kModule + Nested(named.of_block + kRead)), 8);
+      ExpectConstant(InModule("", form, kModule + kInner), 8);
     }
   }
 }

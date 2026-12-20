@@ -120,7 +120,7 @@ std::vector<std::pair<std::string_view, Expr*>> AssignableConfigParams(
 
 bool HoldsOneReal(const RtlirParamDecl& pd);
 
-const DataType& TakeTypedefArray(RtlirParamDecl& pd, const DataType& written,
+const DataType* TakeTypedefArray(RtlirParamDecl& pd, const DataType* written,
                                  const TypeShapeTables& tables, Arena& arena);
 
 void FoldParamUnpackedBounds(RtlirParamDecl& pd, const ScopeMap& scope);

@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -134,15 +135,20 @@ constexpr IndexRead kIndexReads[] = {
     {"bit [2:0] w;\nlocalparam int N = $bits(w);\n", 3},
 };
 
-TEST(LoopIndexConstant, ItIsAnIntegerWhateverAnOuterScopeDeclares) {
+void ExpectReadsInEachPlace(const char* unit,
+                            std::span<const IndexRead> reads) {
   for (const LoopPlace& place : kLoopPlaces) {
     for (const char* outer : kLikeNamed) {
-      for (const IndexRead& read : kIndexReads) {
-        ExpectConstant(LoopReading("module", place, outer, read.items), "N",
+      for (const IndexRead& read : reads) {
+        ExpectConstant(LoopReading(unit, place, outer, read.items), "N",
                        read.value);
       }
     }
   }
+}
+
+TEST(LoopIndexConstant, ItIsAnIntegerWhateverAnOuterScopeDeclares) {
+  ExpectReadsInEachPlace("module", kIndexReads);
 }
 
 constexpr IndexRead kIndexTypes[] = {
@@ -157,16 +163,8 @@ constexpr IndexRead kIndexTypes[] = {
 };
 
 TEST(LoopIndexConstant, ATypeReferenceToItIsInteger) {
-  for (const char* unit : {"module", "interface"}) {
-    for (const LoopPlace& place : kLoopPlaces) {
-      for (const char* outer : kLikeNamed) {
-        for (const IndexRead& read : kIndexTypes) {
-          ExpectConstant(LoopReading(unit, place, outer, read.items), "N",
-                         read.value);
-        }
-      }
-    }
-  }
+  for (const char* unit : {"module", "interface"})
+    ExpectReadsInEachPlace(unit, kIndexTypes);
 }
 
 }  // namespace

@@ -515,15 +515,13 @@ bool Elaborator::ElaborateDeclItem(ModuleItem* item, RtlirModule* mod) {
       const_names_.insert(item->name);
       ElaborateSpecparam(item, mod);
       return true;
-    case ModuleItemKind::kAlias: {
+    case ModuleItemKind::kAlias:
       CreateImplicitNetsForTerminals(item->alias_nets, item->loc,
                                      make_implicit_net);
       ValidateAlias(item, mod);
-      RtlirAlias alias;
-      alias.nets = item->alias_nets;
-      mod->aliases.push_back(alias);
+      mod->aliases.push_back(
+          {.nets = item->alias_nets, .gen_block_prefixes = {}});
       return true;
-    }
     case ModuleItemKind::kImportDecl:
       ApplyBodyImport(item->import_item, mod);
       RecordImportDecl(item, mod);

@@ -430,7 +430,7 @@ static RtlirParamDecl BuildParamDeclShell(const ModuleDecl* decl, size_t i,
     pd.unpacked_dims = &dims->second;
   if (has_param_type) {
     const DataType& type =
-        TakeTypedefArray(pd, decl->param_types[i], ctx.tables, ctx.arena);
+        *TakeTypedefArray(pd, &decl->param_types[i], ctx.tables, ctx.arena);
     pd.decl_type = &type;
     PopulateParamTypeInfo(pd, type, ctx.tables.typedefs, ctx.scope);
     RecordParamDeclRange(pd, type, ctx.scope);

@@ -266,16 +266,16 @@ bool HoldsOneReal(const RtlirParamDecl& pd) {
   return pd.decl_is_real && pd.unpacked_dims == nullptr;
 }
 
-const DataType& TakeTypedefArray(RtlirParamDecl& pd, const DataType& written,
+const DataType* TakeTypedefArray(RtlirParamDecl& pd, const DataType* written,
                                  const TypeShapeTables& tables, Arena& arena) {
-  if (written.operand_dims_taken) return written;
+  if (written->operand_dims_taken) return written;
   std::vector<Expr*> own;
   if (pd.unpacked_dims != nullptr) own = *pd.unpacked_dims;
   const auto* whole =
-      arena.Create<UnpackedArrayType>(WithTypedefDims(written, own, tables));
+      arena.Create<UnpackedArrayType>(WithTypedefDims(*written, own, tables));
   if (whole->dims.size() == own.size()) return written;
   pd.unpacked_dims = &whole->dims;
-  return whole->element;
+  return &whole->element;
 }
 
 void FoldParamUnpackedBounds(RtlirParamDecl& pd, const ScopeMap& scope) {
@@ -307,8 +307,8 @@ static RtlirParamDecl ValueParamAhead(const ModuleItem& item,
   pd.loc = item.loc;
   pd.default_value = item.init_expr;
   if (!item.unpacked_dims.empty()) pd.unpacked_dims = &item.unpacked_dims;
-  const DataType& type = TakeTypedefArray(
-      pd, TypeKnownAhead(item, tables.typedefs), tables, arena);
+  const DataType& type = *TakeTypedefArray(
+      pd, &TypeKnownAhead(item, tables.typedefs), tables, arena);
   pd.decl_type = &type;
   PopulateParamTypeInfo(pd, type, tables.typedefs, scope);
   RecordParamDeclRange(pd, type, scope);
@@ -448,8 +448,9 @@ void Elaborator::ElaborateParamDecl(ModuleItem* item, RtlirModule* mod) {
     ElaborateTypeParamBody(item, kDefaultType, pd, mod);
   } else {
     EmitDeclarationEnumMembers(item, true, mod);
-    pd.decl_type = &TakeTypedefArray(
-        pd, item->data_type, {typedefs_, td_array_dims_, class_names_}, arena_);
+    pd.decl_type =
+        TakeTypedefArray(pd, &item->data_type,
+                         {typedefs_, td_array_dims_, class_names_}, arena_);
   }
   const ScopeMap kScope = BuildParamScope(mod);
   FoldParamUnpackedBounds(pd, kScope);
