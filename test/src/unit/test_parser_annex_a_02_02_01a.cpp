@@ -755,6 +755,41 @@ TEST(NetAndVariableTypeParsing, InterfaceClassTypeInImplementsClause) {
   EXPECT_FALSE(c->implements_types[0].type_params.empty());
 }
 
+TEST(NetAndVariableTypeParsing, NetsDataTypeNamedThroughTheUnitScope) {
+  auto r = Parse(
+      "typedef logic [3:0] T;\n"
+      "class C;\n"
+      "  typedef logic U;\n"
+      "endclass\n"
+      "wire $unit::T u;\n"
+      "module m(input wire $unit::T p);\n"
+      "  wire $unit::T a;\n"
+      "  tri (strong0, pull1) vectored $unit::C::U [1:0] #3 b = 0;\n"
+      "endmodule\n");
+  ASSERT_NE(r.cu, nullptr);
+  EXPECT_FALSE(r.has_errors);
+  const ModuleItem* unit_net = FindItemByName(r.cu->cu_items, "u");
+  const auto* mod = r.cu->modules[0];
+  const ModuleItem* a = FindItemByName(mod->items, "a");
+  const ModuleItem* b = FindItemByName(mod->items, "b");
+  ASSERT_NE(unit_net, nullptr);
+  ASSERT_NE(a, nullptr);
+  ASSERT_NE(b, nullptr);
+  ASSERT_EQ(mod->ports.size(), 1u);
+  for (const DataType* type :
+       {&unit_net->data_type, &mod->ports[0].data_type, &a->data_type}) {
+    EXPECT_TRUE(type->is_net);
+    EXPECT_EQ(type->net_keyword, DataTypeKind::kWire);
+    EXPECT_EQ(type->scope_name, "$unit");
+    EXPECT_EQ(type->type_name, "T");
+  }
+  EXPECT_EQ(b->data_type.net_keyword, DataTypeKind::kTri);
+  EXPECT_TRUE(b->data_type.is_vectored);
+  EXPECT_EQ(b->data_type.scope_name, "C");
+  EXPECT_EQ(b->data_type.type_name, "U");
+  EXPECT_NE(b->data_type.packed_dim_left, nullptr);
+}
+
 TEST(NetAndVariableTypeParsing, DataTypeNamedThroughTheUnitScope) {
   auto r = Parse(
       "typedef logic [3:0] T;\n"

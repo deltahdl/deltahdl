@@ -355,8 +355,9 @@ bool Parser::TryParseNetDataType(DataType& dtype, bool has_intervening) {
     return false;
   }
 
-  if (Check(TokenKind::kIdentifier) &&
-      (known_types_.count(CurrentToken().text) != 0 || AtScopedTypeName())) {
+  if (ParserDataDeclHelpers::AtUnitScopedTypeName(*this) ||
+      (Check(TokenKind::kIdentifier) &&
+       (known_types_.count(CurrentToken().text) != 0 || AtScopedTypeName()))) {
     auto inner = ParseNamedType();
     ParsePackedDims(inner);
     ApplyNetInfo(inner, dtype);
