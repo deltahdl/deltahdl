@@ -282,4 +282,52 @@ TEST(ImportIntoADesignElement, AnInterfaceProgramAndChecker) {
   }
 }
 
+TEST(LocalNameHidingAWildcardName, EachDeclarationHidesAnEnumerationConstant) {
+  struct ImportPlace {
+    const char* unit;
+    const char* header;
+    const char* body;
+  };
+  for (const auto& [kUnit, kHeader, kBody] :
+       {ImportPlace{"", " import pk::*;", ""},
+        {"import pk::*;\n", "", ""},
+        {"", "", "import pk::*;\n"}}) {
+    ExpectOutput(
+        std::string("package pk;\n"
+                    "  typedef enum { P = 1, H, W, V, F } u_t;\n"
+                    "endpackage\n") +
+            kUnit + "module sub" + kHeader +
+            " #(parameter int H = 20) (input wire [7:0] W);\n" + kBody +
+            "  localparam int P = 10;\n"
+            "  int V = 40;\n"
+            "  function int F(); return 50; endfunction\n"
+            "  u_t u = u_t'(1);\n"
+            "  initial #1 begin\n"
+            "    $display(\"%0d %0d %0d %0d %0d\", P, H, W, V, F());\n"
+            "    $display(\"%0d %s %0d\", u.next(), u.name(), pk::W);\n"
+            "  end\n"
+            "endmodule\n"
+            "module top;\n"
+            "  wire [7:0] w = 30;\n"
+            "  sub s(w);\n"
+            "endmodule\n",
+        "10 20 30 40 50\n2 P 3\n");
+  }
+}
+
+TEST(ImportIntoADesignElement, ItsImportedNameHidesTheUnitsConstant) {
+  for (const char* declared : {"parameter int B = 4;", "enum { B = 4 } k;"}) {
+    ExpectOutput(
+        "enum { B = 9, C } e;\n"
+        "package pk; " +
+            std::string(declared) +
+            " endpackage\n"
+            "module top;\n"
+            "  import pk::*;\n"
+            "  initial $display(\"%0d %0d\", B, C);\n"
+            "endmodule\n",
+        "4 10\n");
+  }
+}
+
 }  // namespace

@@ -555,4 +555,42 @@ TEST(ScopeRulesSim, ANestedClassesMethodReadsTheContainingClassesConstant) {
   }
 }
 
+TEST(ScopeRulesSim, AModulesOwnNameHidesTheUnitsEnumerationConstant) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("typedef enum { P = 1, H, W, V, F } u_t;\n"
+                 "module sub #(parameter int H = 20) (input wire [7:0] W);\n"
+                 "  localparam int P = 10;\n"
+                 "  int V = 40;\n"
+                 "  function int F(); return 50; endfunction\n"
+                 "  u_t u = u_t'(1);\n"
+                 "  initial #(H) begin\n"
+                 "    $display(\"%0d %0d %0d %0d %0d\", P, H, W, V, F());\n"
+                 "    $display(\"%0d %s %0d\", u.next(), u.name(), $unit::W);\n"
+                 "  end\n"
+                 "endmodule\n"
+                 "module top;\n"
+                 "  wire [7:0] w = 30;\n"
+                 "  sub s(w);\n"
+                 "  sub #(21) s2(w);\n"
+                 "endmodule\n",
+                 f),
+      "10 20 30 40 50\n2 P 3\n10 21 30 40 50\n2 P 3\n");
+}
+
+TEST(ScopeRulesSim, AnEnclosingModulesNameHidesTheUnitsConstant) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("enum { B = 4, C, D } e;\n"
+                       "module top;\n"
+                       "  localparam int B = 9;\n"
+                       "  int C = 8;\n"
+                       "  module inner;\n"
+                       "    initial #1 $display(\"%0d %0d %0d\", B, C, D);\n"
+                       "  endmodule\n"
+                       "  inner i();\n"
+                       "endmodule\n",
+                       f),
+            "9 8 6\n");
+}
+
 }  // namespace

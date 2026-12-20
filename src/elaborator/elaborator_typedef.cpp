@@ -5,6 +5,7 @@
 #include <format>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -720,16 +721,57 @@ std::unordered_set<std::string_view> ExplicitImportNames(
   return names;
 }
 
-std::unordered_set<std::string_view> ShadowingNames(const ModuleDecl* decl) {
-  auto names = ExplicitImportNames(decl->items);
-  const EnumTypeVisitor kShadow = [&](std::string_view, const DataType& type) {
+EnumTypeVisitor AddingConstantNames(
+    std::unordered_set<std::string_view>& names) {
+  return [&names](std::string_view, const DataType& type) {
     for (const EnumMember& member : type.enum_members)
       names.insert(member.name);
   };
-  for (const DataType& type : decl->param_types)
-    ForEachEnumTypeIn(type, kShadow);
-  for (const ModuleItem* item : decl->items)
-    ForEachEnumTypeOfItem(item, kShadow);
+}
+
+void AddItemNames(std::span<ModuleItem* const> items,
+                  std::unordered_set<std::string_view>& names) {
+  const EnumTypeVisitor kAdd = AddingConstantNames(names);
+  for (const ModuleItem* item : items) {
+    if (item->method_class.empty()) names.insert(item->name);
+    ForEachEnumTypeOfItem(item, kAdd);
+  }
+}
+
+std::unordered_set<std::string_view> NamesHidingAnImport(
+    const ModuleDecl& decl) {
+  std::unordered_set<std::string_view> names = ExplicitImportNames(decl.items);
+  const EnumTypeVisitor kAdd = AddingConstantNames(names);
+  for (const DataType& type : decl.param_types) ForEachEnumTypeIn(type, kAdd);
+  for (const auto& param : decl.params) names.insert(param.first);
+  for (const PortDecl& port : decl.ports) {
+    if (!port.is_explicit_named) names.insert(port.name);
+  }
+  AddItemNames(decl.items, names);
+  return names;
+}
+
+void AddWildcardImportedNames(const ModuleDecl& decl,
+                              const CompilationUnit* unit,
+                              std::unordered_set<std::string_view>& names) {
+  for (const ModuleItem* item : decl.items) {
+    if (item->kind != ModuleItemKind::kImportDecl) continue;
+    if (!item->import_item.is_wildcard) continue;
+    const PackageDecl* pkg =
+        FindUnitPackage(unit, item->import_item.package_name);
+    if (pkg != nullptr) AddItemNames(pkg->items, names);
+  }
+}
+
+std::unordered_set<std::string_view> NamesHidingTheUnits(
+    const ModuleDecl& decl, const CompilationUnit* unit) {
+  std::unordered_set<std::string_view> names;
+  std::vector<const ModuleDecl*> scopes = EnclosingDecls(unit, &decl);
+  scopes.push_back(&decl);
+  for (const ModuleDecl* scope : scopes) {
+    names.merge(NamesHidingAnImport(*scope));
+    AddWildcardImportedNames(*scope, unit, names);
+  }
   return names;
 }
 
@@ -778,11 +820,12 @@ void RegisterImportedEnumLiterals(const ModuleDecl* decl, RtlirModule* mod,
                                   const ImportedEnumCtx& ctx) {
   const std::vector<ModuleItem*> kUnitBefore =
       UnitItemsBefore(ctx.unit, decl->range.start);
-  auto module_explicit = ShadowingNames(decl);
-  auto unit_explicit = ExplicitImportNames(kUnitBefore);
-  unit_explicit.insert(module_explicit.begin(), module_explicit.end());
-  EmitWildcardImportEnumLiterals(kUnitBefore, mod, ctx, unit_explicit);
-  EmitWildcardImportEnumLiterals(decl->items, mod, ctx, module_explicit);
+  EmitWildcardImportEnumLiterals(decl->items, mod, ctx,
+                                 NamesHidingAnImport(*decl));
+  std::unordered_set<std::string_view> hiding_units =
+      NamesHidingTheUnits(*decl, ctx.unit);
+  hiding_units.merge(ExplicitImportNames(kUnitBefore));
+  EmitWildcardImportEnumLiterals(kUnitBefore, mod, ctx, hiding_units);
   EmitNamedImportEnumTypes(kUnitBefore, mod, ctx);
   EmitNamedImportEnumTypes(decl->items, mod, ctx);
 }
@@ -795,7 +838,7 @@ void RegisterCuEnumLiterals(const ModuleDecl* decl, RtlirModule* mod,
                            .package = nullptr,
                            .items = kUnitBefore,
                            .constants = ctx.constants},
-                          mod, ctx, ShadowingNames(decl));
+                          mod, ctx, NamesHidingTheUnits(*decl, ctx.unit));
 }
 
 void Elaborator::ReportUndeclaredTypeName(const ModuleItem* item) {
