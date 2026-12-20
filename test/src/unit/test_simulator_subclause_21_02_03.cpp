@@ -360,6 +360,23 @@ TEST(IoMonitorSim, MonitorInAMethodFollowsItsObjectAndStaticProperties) {
             "1 1 5\n2 2 5\n2 2 6\nend\n");
 }
 
+TEST(IoMonitorSim, MonitorOfAStringPropertyFollowsAChangeOfItsLength) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C; static string s = \"a\"; string p = \"b\";"
+                       " endclass\n"
+                       "  C h = new;\n"
+                       "  initial begin\n"
+                       "    $monitor(\"%s %s\", C::s, h.p);\n"
+                       "    #1 C::s = \"bc\";\n"
+                       "    #1 h.p = \"de\";\n"
+                       "    #1 $display(\"end\");\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "a b\nbc b\nbc de\nend\n");
+}
+
 TEST(IoMonitorSim,
      DISABLED_MonitorRedisplaysWhenAnotherInstancesVariableChanges) {
   SimFixture f;
