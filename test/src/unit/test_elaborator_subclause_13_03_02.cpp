@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
@@ -464,6 +465,66 @@ TEST(TaskBodyElaboration, AutoTaskVarReadByForceOrAssignError) {
       f.diag.Diagnostics(),
       "automatic task variable in procedural continuous assignment", 5,
       "13.3.2"));
+}
+
+std::string TaskBesideLikeNamedItems(std::string_view stmt) {
+  return std::string(
+             "int x;\n"
+             "int a[2];\n"
+             "struct {int y;} r;\n"
+             "package pk; int x; endpackage\n"
+             "module m;\n"
+             "  struct {int x;} s;\n"
+             "  int w;\n"
+             "  task automatic t();\n"
+             "    int x, v; int a[2]; struct {int y;} r;\n"
+             "    ")
+      .append(stmt)
+      .append("\n  endtask\nendmodule\n");
+}
+
+TEST(TaskBodyElaboration, ALikeNamedItemOfAnotherScopeIsNoTaskVariable) {
+  for (std::string_view stmt :
+       {"$unit::x <= 1;", "$unit::a[0] <= 1;", "$unit::r.y <= 1;",
+        "pk::x <= 1;", "s.x <= 1;", "force $unit::x = 1;",
+        "assign $unit::x = 1;", "force {$unit::x, w} = 1;",
+        "force w = $unit::x;", "assign w = pk::x + s.x;", "w <= @($unit::x) 1;",
+        "w <= @(pk::x) 1;", "w <= @(s.x) 1;",
+        "w <= @(posedge w iff $unit::x) 1;",
+        "w <= repeat ($unit::x) @(posedge w) 1;",
+        "$monitor($unit::x, pk::x, s.x);"}) {
+    const std::string kSrc = TaskBesideLikeNamedItems(stmt);
+    ElabFixture f;
+    ElaborateSrc(kSrc, f);
+    EXPECT_FALSE(f.diag.HasErrors()) << kSrc;
+  }
+}
+
+TEST(TaskBodyElaboration, ATaskVariableInAConcatenationOrAPathIsReported) {
+  struct Use {
+    std::string_view stmt;
+    std::string_view message;
+  };
+  for (const Use& use :
+       {Use{.stmt = "force {x, w} = 1;",
+            .message = "automatic task variable in procedural continuous "
+                       "assignment"},
+        Use{.stmt = "assign {w, {$unit::x, x}} = 1;",
+            .message = "automatic task variable in procedural continuous "
+                       "assignment"},
+        Use{.stmt = "force w = r.y;",
+            .message = "automatic task variable in procedural continuous "
+                       "assignment"},
+        Use{.stmt = "r.y <= 1;",
+            .message = "automatic task variable in nonblocking assignment"},
+        Use{.stmt = "$monitor(a[$unit::x]);",
+            .message = "automatic task variable traced by system task"}}) {
+    const std::string kSrc = TaskBesideLikeNamedItems(use.stmt);
+    ElabFixture f;
+    ElaborateSrc(kSrc, f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), use.message, 10, "13.3.2"))
+        << kSrc;
+  }
 }
 
 struct AutomaticTaskPlace {

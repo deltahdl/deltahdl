@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <format>
 #include <string_view>
 #include <unordered_set>
@@ -277,8 +278,10 @@ static bool ExprRefsAutoVar(
 
 static bool AnyChildExprRefsAutoVar(
     const Expr* e, const std::unordered_set<std::string_view>& auto_vars) {
+  const Expr* const kOperand =
+      e->kind == ExprKind::kMemberAccess ? nullptr : e->rhs;
   const Expr* const kChildren[] = {
-      e->lhs,       e->rhs,          e->base,        e->index,
+      e->lhs,       kOperand,        e->base,        e->index,
       e->index_end, e->condition,    e->true_expr,   e->false_expr,
       e->with_expr, e->stream_range, e->repeat_count};
   for (const Expr* child : kChildren)
@@ -293,10 +296,21 @@ static bool AnyChildExprRefsAutoVar(
 static bool ExprRefsAutoVar(
     const Expr* e, const std::unordered_set<std::string_view>& auto_vars) {
   if (!e) return false;
-  if (e->kind == ExprKind::kIdentifier && !e->text.empty() &&
+  if (e->kind == ExprKind::kIdentifier && e->scope_prefix.empty() &&
       auto_vars.count(e->text) != 0)
     return true;
   return AnyChildExprRefsAutoVar(e, auto_vars);
+}
+
+static bool ContAssignWritesAutoVar(
+    const Expr* target, const std::unordered_set<std::string_view>& auto_vars) {
+  if (target->kind == ExprKind::kConcatenation) {
+    return std::ranges::any_of(target->elements, [&](const Expr* part) {
+      return ContAssignWritesAutoVar(part, auto_vars);
+    });
+  }
+  return target->kind == ExprKind::kIdentifier &&
+         ExprRefsAutoVar(target, auto_vars);
 }
 
 struct AutoVarRule {
@@ -350,7 +364,7 @@ static bool NbaTargetWritesAutomatic(const Expr* e, bool through_member,
                                     class_names);
   if (e->kind == ExprKind::kMemberAccess)
     return NbaTargetWritesAutomatic(e->lhs, true, scopes, class_names);
-  return e->kind == ExprKind::kIdentifier &&
+  return e->kind == ExprKind::kIdentifier && e->scope_prefix.empty() &&
          NbaNameIsAutomatic(e->text, through_member, scopes, class_names);
 }
 
@@ -428,8 +442,7 @@ static void CheckTaskBodyContAssign(
     const Stmt* s, const std::unordered_set<std::string_view>& auto_vars,
     const AutoVarRule& rule, DiagEngine& diag) {
   if (s->kind == StmtKind::kForce || s->kind == StmtKind::kAssign) {
-    auto name = ExprIdent(s->lhs);
-    if ((!name.empty() && auto_vars.count(name) != 0) ||
+    if (ContAssignWritesAutoVar(s->lhs, auto_vars) ||
         ExprRefsAutoVar(s->rhs, auto_vars)) {
       diag.Error(
           s->range.start,
@@ -587,8 +600,7 @@ static void CheckAutoVarWritesInProc(
     DiagEngine& diag) {
   if (!s) return;
   if (s->kind == StmtKind::kForce || s->kind == StmtKind::kAssign) {
-    auto name = ExprIdent(s->lhs);
-    if (!name.empty() && auto_vars.count(name) != 0) {
+    if (ContAssignWritesAutoVar(s->lhs, auto_vars)) {
       diag.Error(s->range.start,
                  "automatic block variable in procedural continuous assignment",
                  Subclause("6.21"));

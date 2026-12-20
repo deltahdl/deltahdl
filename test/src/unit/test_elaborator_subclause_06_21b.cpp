@@ -406,6 +406,29 @@ TEST(LifetimeIntentElaboration, GenerateForAutoVarProcContAssignsReported) {
              "endmodule\n"));
 }
 
+TEST(LifetimeIntentElaboration, ProcContAssignOfAConcatenationIsJudgedByPart) {
+  ElabFixture f;
+  ElaborateSrc(
+      "int x;\n"
+      "module t;\n"
+      "  int w;\n"
+      "  initial begin\n"
+      "    automatic int x;\n"
+      "    force {w, x} = 1;\n"
+      "    assign {{x, w}, $unit::x} = 1;\n"
+      "    force {w, $unit::x} = 1;\n"
+      "    assign $unit::x = 1;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  const char* const kMessage =
+      "automatic block variable in procedural continuous assignment";
+  for (uint32_t line : {6U, 7U})
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kMessage, line, "6.21"));
+  for (uint32_t line : {8U, 9U})
+    EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kMessage, line, "6.21"));
+}
+
 TEST(LifetimeElaboration, ContinuousWriteOfANonStaticPropertyRejected) {
   ElabFixture f;
   Elaborate(

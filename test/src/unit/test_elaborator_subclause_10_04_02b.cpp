@@ -134,6 +134,22 @@ TEST(NonblockingAutomaticTarget, OuterVariableOfNestedBlockNameElaborates) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(NonblockingAutomaticTarget, UnitVariableNamedPastALocalElaborates) {
+  ElabFixture f;
+  ElaborateSrc(
+      "int x;\n"
+      "module m;\n"
+      "  function automatic void f(); int x; $unit::x <= 1; endfunction\n"
+      "  class C;\n"
+      "    function void g(); int x; $unit::x <= 1; endfunction\n"
+      "    task t(); int x; $unit::x <= 1; endtask\n"
+      "  endclass\n"
+      "  initial begin automatic int x; $unit::x <= 1; end\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(NonblockingDynamicElement, LocalFixedArrayShadowingQueueElaborates) {
   ElabFixture f;
   ElaborateSrc(
