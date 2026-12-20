@@ -337,6 +337,8 @@ TEST(AlwaysCombPartReadSim, AnEntryOrElementOfAWholeWatchedArrayWakes) {
 constexpr NamedRead kQueueHoldingReads[] = {
     {"int aa[int][$]; logic z = 0;", "aa[1][0]", "z = 1", "z = 0"},
     {"class C; static int aa[int][$]; endclass logic z = 0;", "C::aa[1][0]",
+     "z = 1", "z = 0"},
+    {"class C; static int fq[2][$]; endclass logic z = 0;", "C::fq[1][0]",
      "z = 1", "z = 0"}};
 
 TEST(AlwaysCombPartReadSim, AnUnreadChangeLeavesAReaderOfQueueEntriesAsleep) {
