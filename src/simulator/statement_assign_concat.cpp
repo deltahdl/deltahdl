@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -17,6 +16,7 @@
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
+#include "simulator/select_width.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
@@ -202,30 +202,6 @@ Logic4Vec EvalRhsWithStructContext(const Stmt* stmt, SimContext& ctx,
   return EvalRhsForUnstructuredTarget(stmt, ctx_width, ctx, arena);
 }
 
-uint32_t SelectExprWidth(const Variable& var, const Expr* sel, SimContext& ctx,
-                         Arena& arena) {
-  if (sel->index_end == nullptr) {
-    auto level = var.PackedLevelAt(SelectDepthWithin(var, sel, ctx, arena));
-    return level ? level->elem_width : 1;
-  }
-  bool is_indexed = sel->is_part_select_plus || sel->is_part_select_minus;
-  auto idx_val = EvalExpr(sel->index, ctx, arena);
-  auto end_val = EvalExpr(sel->index_end, ctx, arena);
-  if (HasUnknownBits(end_val)) return 0;
-  if (!is_indexed && HasUnknownBits(idx_val)) return 0;
-  auto target = PartSelectTargetIndices(
-      SelectBoundValue(idx_val), SelectBoundValue(end_val),
-      sel->is_part_select_plus, sel->is_part_select_minus);
-  if (target.declared_width == 0) return 0;
-  return static_cast<uint32_t>(std::max(target.first, target.second) -
-                               std::min(target.first, target.second) + 1);
-}
-
-static bool IndexNamesWholeElement(std::string_view base, SimContext& ctx) {
-  return ctx.FindArrayInfo(base) != nullptr || ctx.FindQueue(base) != nullptr ||
-         ctx.FindAssocArray(base) != nullptr;
-}
-
 static const ClassTypeInfo::PropertyInfo* PropertyNamedInMethod(
     const Expr* e, SimContext& ctx) {
   const ClassTypeInfo* method_cls = ctx.CurrentMethodClass();
@@ -251,17 +227,12 @@ uint32_t ConcatLhsElemWidth(const Expr* e, SimContext& ctx, Arena& arena) {
       total += ConcatLhsElemWidth(sub, ctx, arena);
     return total;
   }
+  if (e->kind == ExprKind::kSelect) return DeclaredSelectWidth(e, ctx, arena);
   auto* var = ResolveLhsVariable(e, ctx);
-  if (var == nullptr) {
-    if (e->kind != ExprKind::kMemberAccess) return 0;
-    const StructFieldInfo* member = ResolveSelectedElementMember(e, ctx).field;
-    return member != nullptr ? member->width : FieldLhsWidth(e, ctx);
-  }
-  if (e->kind == ExprKind::kSelect && e->base != nullptr &&
-      !IndexNamesWholeElement(LhsIdentName(e->base), ctx)) {
-    return SelectExprWidth(*var, e, ctx, arena);
-  }
-  return var->value.width;
+  if (var != nullptr) return var->value.width;
+  if (e->kind != ExprKind::kMemberAccess) return 0;
+  const StructFieldInfo* member = ResolveSelectedElementMember(e, ctx).field;
+  return member != nullptr ? member->width : FieldLhsWidth(e, ctx);
 }
 
 bool ConcatLhsElemHasWritableBits(const Expr* e, const Variable& var,
@@ -270,14 +241,12 @@ bool ConcatLhsElemHasWritableBits(const Expr* e, const Variable& var,
   return SelectStorageBits(var, e, ctx, arena).width > 0;
 }
 
-static void WriteConcatLhsElement(const Expr* el, const Logic4Vec& slice,
+static void WriteConcatLhsElement(const Expr* el, Logic4Vec& slice,
                                   SimContext& ctx, Arena& arena) {
-  if (auto* elem = TryResolveArrayElement(el, ctx)) {
-    WriteVar(elem, slice, arena);
+  if (el->kind == ExprKind::kSelect) {
+    TrySelectBlockingAssign(el, slice, ctx, arena);
     return;
   }
-  if (TryQueueIndexedWrite(el, slice, ctx, arena)) return;
-  if (TryAssocIndexedWrite(el, slice, ctx, arena)) return;
   if (NamesMethodProperty(el, ctx)) {
     TryFuncClassPropertyWrite(el, slice, ctx, arena);
     return;
@@ -285,11 +254,6 @@ static void WriteConcatLhsElement(const Expr* el, const Logic4Vec& slice,
   auto* var = ResolveLhsVariable(el, ctx);
   if (var == nullptr) {
     if (el->kind == ExprKind::kMemberAccess) WriteStructField(el, slice, ctx);
-    return;
-  }
-  if (el->kind == ExprKind::kSelect && el->base != nullptr) {
-    if (!ConcatLhsElemHasWritableBits(el, *var, ctx, arena)) return;
-    WriteBitSelect(var, el, slice, ctx, arena);
     return;
   }
   if (var->is_forced) return;

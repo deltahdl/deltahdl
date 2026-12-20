@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "builders_ast.h"
 #include "common/types.h"
@@ -649,6 +650,79 @@ TEST(CompoundAssignSim, DISABLED_AnUnwrittenTargetSignExtendsASignedOperand) {
                                         "c3, c4, ia[0], ia[1]"),
                        f),
             "-64 -64 -64 -64 -64 64\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+constexpr std::string_view kWideProperty =
+    "module m;\n"
+    "  class B; longint l; endclass\n"
+    "  class C extends B;\n"
+    "    longint unsigned p;\n"
+    "    longint unsigned a [2];\n"
+    "    byte unsigned n;\n"
+    "    int unsigned x = 32'hFFFF_FFFF, y = 1;\n"
+    "    bit [3:0] j = 15, k = 1;\n"
+    "    bit signed [7:0] neg = -1;\n"
+    "    real r;\n";
+
+void ExpectInAMethod(std::string_view body, std::string_view run,
+                     std::string_view expected) {
+  std::string src(kWideProperty);
+  src.append("    function void f();\n")
+      .append(body)
+      .append("    endfunction\n  endclass\n  C c = new;\n  initial begin\n")
+      .append(run)
+      .append("  end\nendmodule\n");
+  SCOPED_TRACE(src);
+  SimFixture f;
+  EXPECT_EQ(RunCapture(src, f), expected);
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(CompoundAssignProperty, TheOperandOfAPropertyTakesItsWidth) {
+  ExpectInAMethod(
+      "      p = 1; p += x + y; $display(\"%0d\", p);\n"
+      "      this.p = 5; this.p -= x + y; $display(\"%h\", p);\n"
+      "      super.l = 2; super.l *= x + y; $display(\"%0d\", l);\n"
+      "      p = 64'h1_0000_0000; p /= x + y; $display(\"%0d\", p);\n"
+      "      p = 64'h1_0000_0005; p %= x + y; $display(\"%0d\", p);\n"
+      "      p = 3; p |= x + y; $display(\"%0d\", p);\n"
+      "      a[1] = 1; a[1] += x + y; $display(\"%0d\", a[1]);\n",
+      "    c.f();\n"
+      "    c.p = 1; c.p += c.x + c.y; $display(\"%0d\", c.p);\n"
+      "    c.a[0] = 1; c.a[0] += c.x + c.y; $display(\"%0d\", c.a[0]);\n",
+      "4294967297\nffffffff00000005\n8589934592\n1\n5\n4294967299\n"
+      "4294967297\n4294967297\n4294967297\n");
+}
+
+TEST(CompoundAssignProperty, TheOperandKeepsItsOwnWidthWhereTheRuleSays) {
+  ExpectInAMethod(
+      "      n = 0; n += (x + y) >> 32; $write(\"%0d \", n);\n"
+      "      p = 1; p <<= j + k; $write(\"%0d \", p);\n"
+      "      p = 8; p >>= j + k; $write(\"%0d \", p);\n"
+      "      p = 0; p += neg + k; $write(\"%0d \", p);\n"
+      "      l = 0; l += neg; $write(\"%0d \", l);\n"
+      "      r = 0.5; r += x + y; $display(\"%0.1f\", r);\n",
+      "    c.f();\n", "0 1 8 256 -1 0.5\n");
+}
+
+TEST(CompoundAssignProperty,
+     AnExpressionAssignmentYieldsTheWidePropertysValue) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m;\n"
+                       "  int unsigned x = 32'hFFFF_FFFF, y = 1;\n"
+                       "  class C;\n"
+                       "    longint unsigned p; shortreal s [2];\n"
+                       "  endclass\n"
+                       "  C c = new; longint unsigned z; shortreal t;\n"
+                       "  initial begin\n"
+                       "    c.p = 1; z = (c.p += x + y); $write(\"%0d \", z);\n"
+                       "    c.s[1] = 1.5; t = (c.s[1] += 2); "
+                       "$display(\"%0.1f %0.1f\", t, c.s[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "4294967297 3.5 3.5\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 

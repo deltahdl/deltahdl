@@ -18,6 +18,7 @@
 #include "simulator/eval_function_args_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/queue_bound.h"
+#include "simulator/select_width.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"

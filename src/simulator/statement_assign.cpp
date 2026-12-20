@@ -649,7 +649,7 @@ bool TryWriteClassPropertyBits(const Expr* lhs, const Logic4Vec& rhs_val,
   return true;
 }
 
-static uint32_t PropertyTargetWidth(const FieldTarget& target) {
+uint32_t PropertyTargetWidth(const FieldTarget& target) {
   const auto* prop =
       FindObjectPropertyInfo(target.obj, TargetClassType(target), target.field);
   return (prop != nullptr && prop->width_is_declared) ? prop->width : 0;

@@ -169,9 +169,6 @@ bool CollectArrayItemElements(const Expr* item, SimContext& ctx, Arena& arena,
 bool CopyArrayItemToSubarray(const SubarrayRef& sub, const Expr* item,
                              SimContext& ctx, Arena& arena);
 
-uint32_t SelectExprWidth(const Variable& var, const Expr* sel, SimContext& ctx,
-                         Arena& arena);
-
 uint32_t ConcatLhsElemWidth(const Expr* e, SimContext& ctx, Arena& arena);
 
 bool NamesMethodProperty(const Expr* e, SimContext& ctx);

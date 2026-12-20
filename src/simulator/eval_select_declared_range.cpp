@@ -17,6 +17,7 @@
 #include "simulator/eval_function_hier.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer_register.h"
+#include "simulator/select_width.h"
 #include "simulator/sim_context.h"
 #include "simulator/statement_assign.h"
 #include "simulator/variable.h"
@@ -211,6 +212,43 @@ static FieldTarget QueriedPropertyTarget(const Expr* root, SimContext& ctx) {
   return ResolveBarePropertyTarget(root->text, ctx);
 }
 
+static std::vector<PackedRange> EvaluatedPackedDims(const ClassNameDecl& named,
+                                                    SimContext& ctx) {
+  const std::vector<std::pair<Expr*, Expr*>> kDims =
+      ClassPackedDims(*named.type, named.owner, ctx);
+  std::vector<PackedRange> ranges;
+  ranges.reserve(kDims.size());
+  Arena& arena = ctx.GetArena();
+  ctx.PushMethodClass(named.owner);
+  for (const auto& [left, right] : kDims) {
+    ranges.push_back({.left = SelectBoundValue(EvalExpr(left, ctx, arena)),
+                      .right = SelectBoundValue(EvalExpr(right, ctx, arena))});
+  }
+  ctx.PopMethodClass();
+  return ranges;
+}
+
+static uint32_t IntegralTargetWidth(const FieldTarget& target,
+                                    const DataType& type, SimContext& ctx) {
+  return DeclaredTypeIsReal(type, ctx) ? 0 : PropertyTargetWidth(target);
+}
+
+std::optional<SelectedShape> ClassPropertyShape(const Expr* root,
+                                                SimContext& ctx) {
+  const FieldTarget kTarget = QueriedPropertyTarget(root, ctx);
+  if (kTarget.kind != FieldTarget::Kind::kProperty &&
+      kTarget.kind != FieldTarget::Kind::kStatic)
+    return std::nullopt;
+  const ClassNameDecl kNamed =
+      ClassNameDeclOf(TargetClassType(kTarget), kTarget.field);
+  if (kNamed.member == nullptr) return std::nullopt;
+  return SelectedShape{
+      .width = IntegralTargetWidth(kTarget, *kNamed.type, ctx),
+      .unpacked = PropertyUnpackedDims(kNamed.member, kNamed.owner, ctx).size(),
+      .packed = EvaluatedPackedDims(kNamed, ctx),
+      .is_string = DeclaredTypeIsString(*kNamed.type, ctx)};
+}
+
 std::vector<PackedRange> ClassPropertyQueryDims(const Expr* operand,
                                                 SimContext& ctx) {
   size_t depth = 0;
@@ -219,28 +257,12 @@ std::vector<PackedRange> ClassPropertyQueryDims(const Expr* operand,
     if (root->index_end != nullptr) return {};
     ++depth;
   }
-  FieldTarget target = QueriedPropertyTarget(root, ctx);
-  if (target.kind != FieldTarget::Kind::kProperty &&
-      target.kind != FieldTarget::Kind::kStatic)
-    return {};
-  ClassNameDecl named = ClassNameDeclOf(target.type, target.field);
-  if (named.member == nullptr) return {};
-  size_t unpacked = PropertyUnpackedDims(named.member, named.owner, ctx).size();
-  std::vector<std::pair<Expr*, Expr*>> dims =
-      ClassPackedDims(*named.type, named.owner, ctx);
-  size_t skip = depth > unpacked ? depth - unpacked : 0;
-  std::vector<PackedRange> ranges;
-  if (skip >= dims.size()) return ranges;
-  ranges.reserve(dims.size() - skip);
-  Arena& arena = ctx.GetArena();
-  ctx.PushMethodClass(named.owner);
-  for (size_t i = skip; i < dims.size(); ++i) {
-    ranges.push_back(
-        {.left = SelectBoundValue(EvalExpr(dims[i].first, ctx, arena)),
-         .right = SelectBoundValue(EvalExpr(dims[i].second, ctx, arena))});
-  }
-  ctx.PopMethodClass();
-  return ranges;
+  const std::optional<SelectedShape> kShape = ClassPropertyShape(root, ctx);
+  if (!kShape) return {};
+  const size_t kSkip = depth > kShape->unpacked ? depth - kShape->unpacked : 0;
+  if (kSkip >= kShape->packed.size()) return {};
+  return {kShape->packed.begin() + static_cast<std::ptrdiff_t>(kSkip),
+          kShape->packed.end()};
 }
 
 bool ClassNameSelectsSigned(const ClassTypeInfo* type, std::string_view name,

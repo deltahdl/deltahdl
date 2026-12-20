@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
 
@@ -55,8 +56,7 @@ TEST(AssignmentLeftHandForms, ProceduralAssignmentWritesEveryListedForm) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
-TEST(AssignmentLeftHandForms,
-     DISABLED_BlockingConcatenationWritesASelectOfAMemoryWord) {
+TEST(AssignmentLeftHandForms, BlockingConcatenationWritesASelectOfAMemoryWord) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t; logic [1:0] pv = 0; logic [7:0] mem [0:3];\n"
                        "  initial begin\n"
@@ -71,7 +71,7 @@ TEST(AssignmentLeftHandForms,
 }
 
 TEST(AssignmentLeftHandForms,
-     DISABLED_BlockingConcatenationWritesAMultidimensionalArrayElement) {
+     BlockingConcatenationWritesAMultidimensionalArrayElement) {
   SimFixture f;
   EXPECT_EQ(
       RunCapture("module t; logic [1:0] pv = 0; logic [7:0] m2 [0:1][0:1];\n"
@@ -101,7 +101,7 @@ TEST(AssignmentLeftHandForms,
 }
 
 TEST(AssignmentLeftHandForms,
-     DISABLED_NonblockingConcatenationWritesASelectOfAMemoryWord) {
+     NonblockingConcatenationWritesASelectOfAMemoryWord) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t; logic [1:0] pv = 0; logic [7:0] mem [0:3];\n"
                        "  initial begin\n"
@@ -240,6 +240,73 @@ TEST(AssignmentDelayTimeUnit, EachFormWithTheModuleUnitGivesTheBareCount) {
                  "endmodule\n",
                  f),
       "B 1 1\nA 3 1\nC x\nD 12\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(AssignmentLeftHandForms, ConcatenationWritesAWholeWordBesideASelect) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t; logic [1:0] pv = 0; logic [7:0] mem [0:3];\n"
+                       "  int i = 2;\n"
+                       "  initial begin\n"
+                       "    {mem[0], mem[1][3:0]} = 12'hABC;\n"
+                       "    {pv, mem[i][3:0]} = 6'b01_0111;\n"
+                       "    $display(\"%h %h %h %b\", mem[0], mem[1], mem[2], "
+                       "pv);\n"
+                       "    {mem[0], mem[1][3:0]} <= 12'h123;\n"
+                       "    {pv, mem[i][7:4]} <= 6'b10_1001;\n"
+                       "    #1 $display(\"%h %h %h %b\", mem[0], mem[1], "
+                       "mem[2], pv);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "ab xc x7 01\n12 x3 97 10\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+constexpr std::string_view kSelectsOfAProperty =
+    "module t;\n"
+    "  class C;\n"
+    "    bit [7:0] a [2]; bit [7:0] v; bit [3:0] x;\n"
+    "    static bit [7:0] s [2];\n"
+    "    function void put();\n"
+    "      {a[1], x} = 12'hAB5; {v[3:0], x} = 8'hC6;\n"
+    "      {s[0], this.v[7:4]} = 12'h3E9;\n"
+    "    endfunction\n"
+    "    task later();\n"
+    "      {a[1], x} <= 12'h127; {v[3:0], s[0]} <= 12'h845;\n"
+    "    endtask\n"
+    "    function void show();\n"
+    "      $display(\"%h %h %h %h %h\", a[0], a[1], v, x, s[0]);\n"
+    "    endfunction\n"
+    "  endclass\n"
+    "  C o = new; bit [3:0] y;\n";
+
+TEST(AssignmentLeftHandForms, ConcatenationInAMethodWritesSelectsOfAProperty) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(std::string(kSelectsOfAProperty) +
+                           "  initial begin\n"
+                           "    o.put(); o.show();\n"
+                           "    o.later(); #1 o.show();\n"
+                           "  end\n"
+                           "endmodule\n",
+                       f),
+            "00 ab 9c 6 3e\n00 12 98 7 45\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(AssignmentLeftHandForms, ConcatenationThroughAHandleWritesSelects) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(std::string(kSelectsOfAProperty) +
+                           "  initial begin\n"
+                           "    {o.a[1], y} = 12'hD21; {y, o.v[7:4]} = 8'h3B;\n"
+                           "    o.show(); $display(\"%h\", y);\n"
+                           "    {o.a[0], y} <= 12'h456; {o.v[3:0], o.x} <= "
+                           "8'h78;\n"
+                           "    #1 o.show(); $display(\"%h\", y);\n"
+                           "  end\n"
+                           "endmodule\n",
+                       f),
+            "00 d2 b0 0 00\n3\n45 d2 b7 8 00\n6\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 

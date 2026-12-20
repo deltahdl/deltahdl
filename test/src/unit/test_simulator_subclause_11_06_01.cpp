@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <string_view>
 
 #include "builders_ast.h"
 #include "common/types.h"
@@ -585,6 +586,184 @@ TEST(ExpressionBitLength, UnsizedOperandsWidenToASixtyFourBitLhs) {
   ASSERT_NE(var, nullptr);
 
   EXPECT_EQ(var->value.ToUint64(), 0x100000000u);
+}
+
+struct WideTarget {
+  std::string_view before;
+  std::string_view declarations;
+  std::string_view target;
+};
+
+constexpr WideTarget kWideTargets[] = {
+    {"", "class C; longint unsigned a [2]; endclass C c = new;", "c.a[1]"},
+    {"", "class C; static longint unsigned a [2]; endclass C c = new;",
+     "c.a[1]"},
+    {"",
+     "typedef longint unsigned pair_t [2];\n"
+     "  class C; pair_t a; endclass C c = new;",
+     "c.a[1]"},
+    {"", "class C; bit [1:0][63:0] v; endclass C c = new;", "c.v[1]"},
+    {"", "class C; bit [99:0] w; endclass C c = new;", "c.w[80:20]"},
+    {"", "class C; bit [99:0] w; endclass C c = new;", "c.w[20+:40]"},
+    {"", "class C; bit [99:0] w; endclass C c = new;", "c.w[80-:61]"},
+    {"", "struct { longint unsigned a [2]; } s;", "s.a[1]"},
+    {"module n; longint unsigned a [2]; endmodule\n", "n u();", "u.a[1]"},
+    {"", "bit [3:0][15:0] v;", "v[2:0]"},
+    {"", "longint unsigned g [2][2];", "g[1][0]"},
+    {"", "bit [99:0] e [2];", "e[1][80:20]"},
+    {"", "bit [1:0][63:0] e [2];", "e[1][0]"},
+};
+
+constexpr WideTarget kWideTargetsOfABlockingAssignment[] = {
+    {"", "class C; longint unsigned a [] = new[2]; endclass C c = new;",
+     "c.a[1]"},
+    {"", "longint unsigned a [] = new[2];", "a[1]"},
+    {"", "longint unsigned q [$] = {0, 0};", "q[1]"},
+    {"", "bit [99:0] q [$] = {0, 0};", "q[1][80:20]"},
+    {"", "longint unsigned aa [string];", "aa[\"k\"]"},
+    {"", "bit [99:0] aa [int] = '{3: 0};", "aa[3][80:20]"},
+    {"", "struct { longint unsigned a []; } s = '{a: new[2]};", "s.a[1]"},
+    {"", "struct { longint unsigned a [int]; } s;", "s.a[1]"},
+    {"",
+     "typedef struct { longint unsigned a [2]; } st;\n"
+     "  class C; st s; endclass C c = new;",
+     "c.s.a[1]"},
+    {"module n; bit [99:0] w [2]; endmodule\n", "n u();", "u.w[1][80:20]"},
+};
+
+void ExpectTheCarryKept(const WideTarget& place, std::string_view assign) {
+  std::string src(place.before);
+  src.append("module m;\n  int unsigned x = 32'hFFFF_FFFF, y = 1;\n  ")
+      .append(place.declarations)
+      .append("\n  initial begin\n    #1 ")
+      .append(place.target)
+      .append(assign)
+      .append("x + y;\n    #1 $display(\"%0d\", ")
+      .append(place.target)
+      .append(");\n  end\nendmodule\n");
+  SCOPED_TRACE(src);
+  SimFixture f;
+  EXPECT_EQ(RunCapture(src, f), "4294967296\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SelectedTargetWidth, KeepsTheCarryOfABlockingAssignment) {
+  for (const WideTarget& place : kWideTargets) ExpectTheCarryKept(place, " = ");
+  for (const WideTarget& place : kWideTargetsOfABlockingAssignment)
+    ExpectTheCarryKept(place, " = ");
+}
+
+TEST(SelectedTargetWidth, KeepsTheCarryOfANonblockingAssignment) {
+  for (const WideTarget& place : kWideTargets)
+    ExpectTheCarryKept(place, " <= ");
+}
+
+TEST(SelectedTargetWidth, KeepsTheCarryInAMethod) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module m;\n"
+                 "  int unsigned x = 32'hFFFF_FFFF, y = 1;\n"
+                 "  class B; longint unsigned b [2]; endclass\n"
+                 "  class C extends B;\n"
+                 "    longint unsigned a [2];\n"
+                 "    static longint unsigned s [2];\n"
+                 "    bit [99:0] w;\n"
+                 "    function void put();\n"
+                 "      a[0] = x + y; this.a[1] = x + y;\n"
+                 "      super.b[1] = x + y; s[1] = x + y;\n"
+                 "      w[80:20] = x + y;\n"
+                 "    endfunction\n"
+                 "  endclass\n"
+                 "  C c = new;\n"
+                 "  initial begin\n"
+                 "    c.put();\n"
+                 "    $display(\"%0d %0d %0d\", c.a[0], c.a[1], c.b[1]);\n"
+                 "    $display(\"%0d %0d\", c.s[1], c.w[80:20]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "4294967296 4294967296 4294967296\n4294967296 4294967296\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SelectedTargetWidth, KeepsTheCarryInAnArrayFormal) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module m;\n"
+                 "  int unsigned x = 32'hFFFF_FFFF, y = 1;\n"
+                 "  longint unsigned a [2], b [2];\n"
+                 "  task automatic put(output longint unsigned o [2]);\n"
+                 "    o[0] = 0; o[1] = x + y;\n"
+                 "  endtask\n"
+                 "  function automatic void set(ref longint unsigned r [2]);\n"
+                 "    r[1] = x + y;\n"
+                 "  endfunction\n"
+                 "  initial begin\n"
+                 "    put(a); set(b); $display(\"%0d %0d\", a[1], b[1]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "4294967296 4294967296\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SelectedTargetWidth, LeavesANarrowerTargetTheWidthOfTheOperands) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m;\n"
+                       "  bit [3:0] p = 15, q = 1;\n"
+                       "  bit [7:0] u = 8'hC0, w = 8'hC4;\n"
+                       "  bit [7:0] v = 0;\n"
+                       "  bit [7:0] e [2] = '{0, 0};\n"
+                       "  string s = \"xy\";\n"
+                       "  string t [2] = '{\"xy\", \"xy\"};\n"
+                       "  class C; bit [7:0] v; string s = \"xy\"; endclass\n"
+                       "  C c = new;\n"
+                       "  initial begin\n"
+                       "    v[3] = (p + q) >> 4; v[1:0] = (p + q) >> 4;\n"
+                       "    e[1][5] = (p + q) >> 4; c.v[3] = (p + q) >> 4;\n"
+                       "    $display(\"%b %b %b\", v, e[1], c.v);\n"
+                       "    s[0] = (u + w) >> 1; t[1][0] = (u + w) >> 1;\n"
+                       "    c.s[0] = (u + w) >> 1;\n"
+                       "    $display(\"%s %s %s\", s, t[1], c.s);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "00000000 00000000 00000000\nBy By By\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SelectedTargetWidth, ConvertsARealForARealElement) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m;\n"
+                       "  class C; real r [2]; endclass\n"
+                       "  struct { real r [2]; } s;\n"
+                       "  C c = new;\n"
+                       "  initial begin\n"
+                       "    c.r[1] = 3 / 2.0; s.r[1] = 7 / 2;\n"
+                       "    $display(\"%0.1f %0.1f\", c.r[1], s.r[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1.5 3.0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SelectedTargetWidth, CallsAnIndexFunctionOnce) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m;\n"
+                       "  int calls = 0;\n"
+                       "  logic [7:0] mem [4];\n"
+                       "  function int next(); calls++; return calls; "
+                       "endfunction\n"
+                       "  initial begin\n"
+                       "    mem[next()] = 8'hA5; $write(\"%0d \", calls);\n"
+                       "    mem[next()][3:0] = 4'hC; $write(\"%0d \", calls);\n"
+                       "    $display(\"%h %h %h\", mem[1], mem[2], mem[3]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 2 a5 xc xx\n");
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 }  // namespace

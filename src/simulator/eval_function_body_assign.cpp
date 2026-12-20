@@ -1,9 +1,11 @@
+#include <cstdint>
 #include <string>
 #include <string_view>
 
 #include "common/arena.h"
 #include "common/types.h"
 #include "elaborator/type_eval.h"
+#include "lexer/token.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
@@ -110,10 +112,12 @@ static bool TryFuncCompoundOnClassTarget(const Stmt* stmt, SimContext& ctx,
     return false;
   }
   Logic4Vec current = EvalExpr(lhs, ctx, arena);
-  Logic4Vec operand = EvalExpr(stmt->rhs->rhs, ctx, arena);
-  Logic4Vec val = OwnRhsWords(EvalBinaryOp(CompoundAssignBaseOp(stmt->rhs->op),
-                                           current, operand, arena),
-                              arena);
+  const TokenKind kOp = CompoundAssignBaseOp(stmt->rhs->op);
+  const uint32_t kWidth =
+      current.is_real ? 0 : CompoundOperandWidth(kOp, lhs, ctx, arena);
+  Logic4Vec operand = EvalExpr(stmt->rhs->rhs, ctx, arena, kWidth);
+  Logic4Vec val =
+      OwnRhsWords(EvalBinaryOp(kOp, current, operand, arena), arena);
   if (!TryFuncClassTargetWrite(lhs, val, ctx, arena))
     ApplyGenericBlockingAssign(stmt, val, ctx, arena);
   return true;
