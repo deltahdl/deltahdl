@@ -11,6 +11,7 @@
 #include "common/packed_range.h"
 #include "common/types.h"
 #include "parser/ast_expr.h"
+#include "simulator/eval_function_args_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -263,11 +264,12 @@ static void CopyMultiDimLeaves(std::string_view dst_name, const ArrayInfo& dst,
                                std::string_view src_name, const ArrayInfo& src,
                                SimContext& ctx) {
   if (dst.dim_sizes != src.dim_sizes) return;
-  std::vector<std::string> ds = MultiDimLeafSuffixes(dst);
-  std::vector<std::string> ss = MultiDimLeafSuffixes(src);
-  for (size_t i = 0; i < ds.size() && i < ss.size(); ++i) {
-    auto* sv = ctx.FindVariable(std::string(src_name) + ss[i]);
-    auto* dv = ctx.FindVariable(std::string(dst_name) + ds[i]);
+  const uint32_t kCount = ArrayElementCount(dst);
+  for (uint32_t k = 0; k < kCount; ++k) {
+    auto* sv =
+        ctx.FindVariable(std::string(src_name) + ArrayElementSuffixAt(src, k));
+    auto* dv =
+        ctx.FindVariable(std::string(dst_name) + ArrayElementSuffixAt(dst, k));
     if (sv == nullptr || dv == nullptr) continue;
     dv->value = OwnRhsWords(sv->value, ctx.GetArena());
     dv->NotifyWatchers();

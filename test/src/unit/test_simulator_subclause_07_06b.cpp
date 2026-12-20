@@ -75,4 +75,24 @@ TEST(ArrayAssignmentThroughTopName, AnArrayOrRowNamedFromTheTopIsWritten) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(ArrayAssignmentSimulation, ACopyPairsEachDimensionFromItsLeftBound) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  byte b[0:1][2], a[1:0][2], c[2][1:0], d[1:0][1:0], e[2][2];\n"
+          "  initial begin\n"
+          "    b = '{'{8'h11, 8'h22}, '{8'h33, 8'h44}};\n"
+          "    a = b; c = b; d = b; e = d;\n"
+          "    $display(\"%h%h%h%h\", a[1][0], a[1][1], a[0][0], a[0][1]);\n"
+          "    $display(\"%h%h%h%h\", c[0][1], c[0][0], c[1][1], c[1][0]);\n"
+          "    $display(\"%h%h%h%h\", d[1][1], d[1][0], d[0][1], d[0][0]);\n"
+          "    $display(\"%h%h%h%h\", e[0][0], e[0][1], e[1][0], e[1][1]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "11223344\n11223344\n11223344\n11223344\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
