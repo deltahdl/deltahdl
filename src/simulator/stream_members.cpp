@@ -158,15 +158,15 @@ static void CollectKeyedValues(const std::map<Key, Logic4Vec>& values,
                                const std::map<Key, QueueObject*>& queues,
                                const std::map<Key, AssocArrayObject*>& assocs,
                                Arena& arena, std::vector<Logic4Vec>& out) {
-  for (const auto& [kKey, kValue] : values) {
-    auto queue = queues.find(kKey);
-    auto assoc = assocs.find(kKey);
+  for (const auto& entry : values) {
+    auto queue = queues.find(entry.first);
+    auto assoc = assocs.find(entry.first);
     if (queue != queues.end()) {
       CollectElementQueueLeaves(*queue->second, arena, out);
     } else if (assoc != assocs.end()) {
       CollectAssocValues(*assoc->second, arena, out);
     } else {
-      out.push_back(kValue);
+      out.push_back(entry.second);
     }
   }
 }

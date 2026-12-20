@@ -51,7 +51,7 @@ struct GreedyRoom {
 };
 
 static int64_t RangeBound(const Logic4Vec& val) {
-  constexpr int64_t kFar = int64_t{1} << 40;
+  constexpr int64_t kFar = 0x100'0000'0000;
   return std::clamp(SelectBoundValue(val), -kFar, kFar);
 }
 
