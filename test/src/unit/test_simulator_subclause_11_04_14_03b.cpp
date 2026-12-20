@@ -221,6 +221,31 @@ TEST(StreamingUnpackSim, AnObjectsArraysOfVariableSizeItemsTakeWhatIsLeft) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(StreamingUnpackSim, AnObjectsFirstUnusedQueueTakesWhatIsLeft) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class T; string s[$]; byte z; endclass\n"
+                       "  class B; byte q[$]; endclass\n"
+                       "  class D extends B; byte q[$]; byte z; endclass\n"
+                       "  T h = new;\n"
+                       "  D d = new;\n"
+                       "  B b;\n"
+                       "  initial begin\n"
+                       "    {>>{h}} = 24'h616205;\n"
+                       "    $display(\"%0d %s %h\", h.s.size(), h.s[0], h.z);\n"
+                       "    b = d;\n"
+                       "    {>>{d}} = 24'h112233;\n"
+                       "    $display(\"%0d %h %h %0d %h\", b.q.size(), b.q[0], "
+                       "b.q[1],\n"
+                       "             d.q.size(), d.z);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 ab 05\n"
+            "2 11 22 0 33\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(StreamingUnpackSim, AStaticArrayOfQueuesWakesTheProcessesReadingIt) {
   SimFixture f;
   EXPECT_EQ(

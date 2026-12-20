@@ -488,17 +488,14 @@ void UnpackTargets::AddMember(const ObjectMember& member) {
     return;
   }
   const UnpackItem kItem{.name = prop.name, .with = nullptr};
-  auto queue =
-      obj.queue_properties.find(obj.SlotName(prop.name, &member.level));
   if (kKind.handles) {
     AddObjects(MemberValues(member, env_.ctx));
-  } else if (queue != obj.queue_properties.end()) {
-    AddQueue(
-        *queue->second, kItem,
-        [&obj, held = queue->second, env = env_](const QueueObject& filled) {
-          ReplaceElements(*held, filled);
-          env.ctx.NotifyClassHandleWatchers(obj.handle);
-        });
+  } else if (QueueObject* held =
+                 ClassQueueProperty(&obj, &member.level, prop.name, env_.ctx)) {
+    AddQueue(*held, kItem, [&obj, held, env = env_](const QueueObject& filled) {
+      ReplaceElements(*held, filled);
+      env.ctx.NotifyClassHandleWatchers(obj.handle);
+    });
   } else if (ClassAssocProperty(&obj, &member.level, prop.name, env_.ctx) !=
              nullptr) {
     plan_.names_an_assoc = true;

@@ -179,6 +179,27 @@ TEST(StreamingConcatSim, AnUnwrittenVariableSizeMemberStreamsNothing) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(StreamingConcatSim, AnObjectsUnusedQueueStreamsNothing) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class Q; byte n; byte q[$]; string s[$]; byte f[2]; "
+                       "endclass\n"
+                       "  Q o = new;\n"
+                       "  bit [23:0] r;\n"
+                       "  bit [39:0] w;\n"
+                       "  initial begin\n"
+                       "    o.n = 8'h01; o.f[0] = 8'h04; o.f[1] = 8'h05;\n"
+                       "    r = {>>{o}};\n"
+                       "    o.q.push_back(8'h02); o.s.push_back(\"a\");\n"
+                       "    w = {>>{o}};\n"
+                       "    $display(\"%h %h\", r, w);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "010405 0102610405\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(StreamingConcatSim, AStructuresQueueOfStructuresStreamsEachElement) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"

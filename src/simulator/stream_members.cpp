@@ -16,6 +16,7 @@
 #include "simulator/dyn_struct_member.h"
 #include "simulator/element_queue_rows.h"
 #include "simulator/eval_array_class_assoc.h"
+#include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_class_element_queue.h"
 #include "simulator/eval_member_path.h"
@@ -201,10 +202,9 @@ std::vector<Logic4Vec> MemberValues(const ObjectMember& member,
   ClassObject& obj = member.obj;
   const ClassTypeInfo::PropertyInfo& prop = member.prop;
   std::vector<Logic4Vec> values;
-  auto queue =
-      obj.queue_properties.find(obj.SlotName(prop.name, &member.level));
-  if (queue != obj.queue_properties.end()) {
-    CollectElementQueueLeaves(*queue->second, arena, values);
+  if (const QueueObject* queue =
+          ClassQueueProperty(&obj, &member.level, prop.name, ctx)) {
+    CollectElementQueueLeaves(*queue, arena, values);
   } else if (const AssocArrayObject* aa =
                  ClassAssocProperty(&obj, &member.level, prop.name, ctx)) {
     CollectAssocValues(*aa, arena, values);
