@@ -238,4 +238,27 @@ TEST(AlwaysCombNamedReadSim, AClockvarWakesOnlyWhenItsSampleChanges) {
   }
 }
 
+TEST(AlwaysCombNamedReadSim, AStaticArraysElementWakes) {
+  for (const char* procedure : {"always_comb", "always_latch"}) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture("module t;\n"
+                         "  class C;\n"
+                         "    static int a[2];\n"
+                         "  endclass\n"
+                         "  int y;\n"
+                         "  " +
+                             std::string(procedure) +
+                             " y = C::a[1] + 1;\n"
+                             "  initial begin\n"
+                             "    #1 C::a[1] = 4;\n"
+                             "    #1 $display(\"%0d\", y);\n"
+                             "  end\n"
+                             "endmodule\n",
+                         f),
+              "5\n")
+        << procedure;
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
 }  // namespace

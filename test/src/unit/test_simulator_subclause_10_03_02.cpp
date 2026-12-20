@@ -620,4 +620,22 @@ TEST(ContAssignStatementSim, ReEvaluatedWhenAClockvarsSampleChanges) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ContAssignStatementSim, ReEvaluatedWhenAStaticArraysElementIsWritten) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C;\n"
+                       "    static int a[2];\n"
+                       "  endclass\n"
+                       "  wire [31:0] y;\n"
+                       "  assign y = C::a[1] + 1;\n"
+                       "  initial begin\n"
+                       "    #1 C::a[1] = 4;\n"
+                       "    #1 $display(\"%0d\", y);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

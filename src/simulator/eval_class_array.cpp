@@ -99,6 +99,7 @@ void SetSlot(const ClassArrayRef& ref, const std::string& key,
              const Logic4Vec& value, SimContext& ctx) {
   if (ref.static_owner != nullptr) {
     ref.static_owner->static_properties[key] = value;
+    ref.static_owner->NotifyStaticWatchers();
     return;
   }
   ref.obj->SetProperty(key, value);

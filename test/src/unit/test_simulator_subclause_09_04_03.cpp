@@ -808,4 +808,59 @@ TEST(WaitOnASelectedInstanceSim, AChangeOfItsSignalEndsTheWait) {
             "constant 1\nliteral 2\n");
 }
 
+TEST(WaitOnAStaticArraySim, AWriteToAnElementEndsTheWait) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C;\n"
+                       "    static int a[2];\n"
+                       "    static bit [3:0] v[2];\n"
+                       "    static string s[2];\n"
+                       "    static int m[2][2];\n"
+                       "    static int d[];\n"
+                       "    static int w[2];\n"
+                       "    static int p[2];\n"
+                       "    static function void put(int k);\n"
+                       "      p[1] = k;\n"
+                       "    endfunction\n"
+                       "    function void add(int k);\n"
+                       "      p[0] = k;\n"
+                       "    endfunction\n"
+                       "  endclass\n"
+                       "  C h = new;\n"
+                       "  initial begin\n"
+                       "    wait (C::a[1] == 4);\n"
+                       "    $display(\"element %0t\", $time);\n"
+                       "    wait (C::v[0] == 4'b0100);\n"
+                       "    $display(\"bit %0t\", $time);\n"
+                       "    wait (C::s[1] == \"cat\");\n"
+                       "    $display(\"character %0t\", $time);\n"
+                       "    wait (C::m[1][0] == 5);\n"
+                       "    $display(\"row %0t\", $time);\n"
+                       "    wait (C::d.size() == 3);\n"
+                       "    $display(\"size %0t\", $time);\n"
+                       "    wait (C::w[1] == 7);\n"
+                       "    $display(\"whole %0t\", $time);\n"
+                       "    wait (C::p[1] == 8);\n"
+                       "    $display(\"static method %0t\", $time);\n"
+                       "    wait (C::p[0] == 9);\n"
+                       "    $display(\"method %0t\", $time);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    C::s[1] = \"bat\";\n"
+                       "    #1 C::a[1] = 4;\n"
+                       "    #1 C::v[0][2] = 1;\n"
+                       "    #1 C::s[1][0] = \"c\";\n"
+                       "    #1 C::m[1][0] = 5;\n"
+                       "    #1 C::d = new[3];\n"
+                       "    #1 C::w = '{6, 7};\n"
+                       "    #1 C::put(8);\n"
+                       "    #1 h.add(9);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "element 1\nbit 2\ncharacter 3\nrow 4\nsize 5\nwhole 6\n"
+            "static method 7\nmethod 8\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
