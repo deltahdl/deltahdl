@@ -293,7 +293,20 @@ constexpr NamedRead kPartReads[] = {
     {"if (1) begin : g logic [1:0] v = 0; end", "g.v[1]", "g.v[0] = 1",
      "g.v[1] = 1"},
     {"logic [7:0] v = 0; function logic f(); return v[1]; endfunction", "f()",
-     "v[0] = 1", "v[1] = 1"}};
+     "v[0] = 1", "v[1] = 1"},
+    {"logic [7:0] v = 0;"
+     " function logic f(); localparam int P = 1; return v[P]; endfunction",
+     "f()", "v[0] = 1", "v[1] = 1"},
+    {"logic [7:0] v = 0;"
+     " function logic f(); localparam integer P = 1; return v[P]; endfunction",
+     "f()", "v[0] = 1", "v[1] = 1"},
+    {"logic [7:0] v = 0;"
+     " function logic f(); localparam P = 1; return v[P]; endfunction",
+     "f()", "v[0] = 1", "v[1] = 1"},
+    {"int aa[string];", "aa[\"a\\\\n\"]", "aa[\"a\\n\"] = 1",
+     "aa[\"a\\\\n\"] = 1"},
+    {"int aa[string];", "aa[\"a\\\"b\"]", "aa[\"ab\"] = 1",
+     "aa[\"a\\\"b\"] = 1"}};
 
 TEST(AlwaysCombPartReadSim, OnlyThePartItReadsWakes) {
   for (const char* procedure : {"always_comb", "always_latch"}) {
@@ -342,6 +355,8 @@ constexpr NamedRead kWholeReads[] = {
      "f(1)", "v[3] = 1", "v[1] = 1"},
     {"int q[$];", "q.size()", "q.push_back(1)", "q.push_back(2)"},
     {"int aa[int]; int k = 3;", "aa[k]", "aa[2] = 1", "aa[3] = 1"},
+    {"struct packed { logic [3:0] f; logic g; } e[2]; int i = 1;", "e[i].f",
+     "e[0].g = 1", "e[1].f = 1"},
     {"string s = \"ab\";", "s.len()", "s = \"cd\"", "s = \"efg\""}};
 
 TEST(AlwaysCombPartReadSim, AnyChangeOfAWholeReadWakes) {
