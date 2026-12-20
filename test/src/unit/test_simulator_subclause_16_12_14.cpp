@@ -197,4 +197,23 @@ TEST(AbortProperty, DISABLED_AnAbortCountsInACompilationUnitProperty) {
   }
 }
 
+TEST(AbortProperty, AsynchronousRejectSeesAChangeOfAPackagesVariable) {
+  SimFixture f;
+  auto* passes = RunAndFindVar(
+      "package pk;\n"
+      "  logic stop = 0;\n"
+      "endpackage\n" +
+          AbortSource(
+              "  initial begin\n"
+              "    #47 pk::stop = 1;\n"
+              "    #2 pk::stop = 0;\n"
+              "  end\n"
+              "  p: assert property (@(posedge clk) go ##1 get[*2] |-> "
+              "reject_on(pk::stop) put[->2]) passes++; else fails++;\n"),
+      f, "passes");
+  ASSERT_NE(passes, nullptr);
+  EXPECT_EQ(passes->value.ToUint64(), 7u);
+  EXPECT_EQ(f.ctx.FindVariable("fails")->value.ToUint64(), 1u);
+}
+
 }  // namespace

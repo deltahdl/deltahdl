@@ -565,4 +565,59 @@ TEST(ContAssignStatementSim,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ContAssignStatementSim, ReEvaluatedWhenASignalNamedThroughASelectChanges) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module leaf;\n"
+                       "  logic v = 0;\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  localparam int P = 1;\n"
+                       "  leaf u[2]();\n"
+                       "  for (genvar i = 0; i < 2; i++) begin : s\n"
+                       "    logic v = 0;\n"
+                       "  end\n"
+                       "  for (genvar i = 0; i < 2; i++) begin : g\n"
+                       "    wire w;\n"
+                       "    assign w = s[1 - i].v;\n"
+                       "  end\n"
+                       "  wire a, b, c;\n"
+                       "  assign a = u[0].v;\n"
+                       "  assign b = u[P].v;\n"
+                       "  assign c = s[0].v;\n"
+                       "  initial begin\n"
+                       "    #1 $display(\"%b\", {a, b, c, g[0].w, g[1].w});\n"
+                       "    u[0].v = 1; s[0].v = 1;\n"
+                       "    #1 $display(\"%b\", {a, b, c, g[0].w, g[1].w});\n"
+                       "    u[1].v = 1; s[1].v = 1;\n"
+                       "    #1 $display(\"%b\", {a, b, c, g[0].w, g[1].w});\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "00000\n10101\n11111\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ContAssignStatementSim, ReEvaluatedWhenAClockvarsSampleChanges) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  bit clk = 0;\n"
+                       "  logic a = 0;\n"
+                       "  wire y;\n"
+                       "  clocking cb @(posedge clk);\n"
+                       "    input a;\n"
+                       "  endclocking\n"
+                       "  assign y = cb.a;\n"
+                       "  always #5 clk = ~clk;\n"
+                       "  initial begin\n"
+                       "    #12 a = 1;\n"
+                       "    #2 $display(\"%b\", y);\n"
+                       "    #2 $display(\"%b\", y);\n"
+                       "    $finish;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0\n1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

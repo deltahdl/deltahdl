@@ -517,4 +517,23 @@ TEST(BidirSwitchRun, EverySwitchKindRunsInAGenerateBlock) {
   EXPECT_EQ(out, "101101\n");
 }
 
+TEST(BidirSwitchRun, APackagesVariableControlsASwitch) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pk;\n"
+                       "  logic en = 1;\n"
+                       "endpackage\n"
+                       "module top;\n"
+                       "  wire a, b;\n"
+                       "  assign a = 1'b1;\n"
+                       "  tranif1 t1 (a, b, pk::en);\n"
+                       "  initial begin\n"
+                       "    #1 $display(\"%b\", b);\n"
+                       "    pk::en = 0;\n"
+                       "    #1 $display(\"%b\", b);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1\nz\n");
+}
+
 }  // namespace

@@ -561,7 +561,7 @@ static bool TryLocalScopeQualifier(std::string& resolved, SimContext& ctx,
   return false;
 }
 
-static bool HeadNamesAnInstance(const Expr* expr, SimContext& ctx) {
+bool HeadNamesAnInstance(const Expr* expr, SimContext& ctx) {
   const Expr* head = expr;
   while (head->kind == ExprKind::kMemberAccess ||
          head->kind == ExprKind::kSelect) {

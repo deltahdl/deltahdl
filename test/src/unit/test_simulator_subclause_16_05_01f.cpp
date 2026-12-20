@@ -59,4 +59,25 @@ TEST(ClockvarSamplingRun, AnAssertionReadingTheSignalBesideASkewedBlockRuns) {
   }
 }
 
+TEST(PackageVariableSamplingRun, AnAssertionReadsThePreponedValue) {
+  ExpectLines(
+      "package pk;\n"
+      "  logic a = 0;\n"
+      "endpackage\n"
+      "module top;\n"
+      "  logic clk = 0;\n"
+      "  " +
+          SampledVerdict("pk::a") +
+          "\n"
+          "  initial begin\n"
+          "    #5 pk::a = 1;\n"
+          "    clk = 1;\n"
+          "    #5 clk = 0;\n"
+          "    #5 pk::a = 0;\n"
+          "    clk = 1;\n"
+          "  end\n"
+          "endmodule\n",
+      "", "F5 P15");
+}
+
 }  // namespace

@@ -112,18 +112,26 @@ static std::vector<const Expr*> CollectPastDirectedSites(const Stmt* body) {
   return sites;
 }
 
+struct AlwaysEventControl {
+  const std::vector<EventExpr>& events;
+  bool is_implicit;
+  bool reads_sampled;
+};
+
 static SimCoroutine MakeAlwaysSensCoroutine(const Stmt* body,
-                                            const std::vector<EventExpr>& sens,
-                                            bool reads_sampled, SimContext& ctx,
-                                            Arena& arena) {
+                                            AlwaysEventControl control,
+                                            SimContext& ctx, Arena& arena) {
   std::vector<const Expr*> past_sites = CollectPastDirectedSites(body);
+  const std::vector<EventExpr> kSens =
+      control.is_implicit ? ImplicitListEvents(body, control.events, ctx, arena)
+                          : control.events;
   while (!ctx.StopRequested()) {
-    co_await EventAwaiter{ctx, sens};
+    co_await EventAwaiter{ctx, kSens};
     for (const Expr* site : past_sites) EvalExpr(site, ctx, arena);
 
     ctx.FlushPendingViolations();
     ctx.FlushPendingDeferredReports();
-    ctx.AssertionSamples().SetProcedureReadsSampled(reads_sampled);
+    ctx.AssertionSamples().SetProcedureReadsSampled(control.reads_sampled);
     auto result = co_await ExecStmt(body, ctx, arena);
     ctx.AssertionSamples().SetProcedureReadsSampled(false);
     if (result != StmtResult::kDone) break;
@@ -395,16 +403,14 @@ void Lowerer::LowerProcess(const RtlirProcess& proc, bool from_program,
       break;
     case RtlirProcessKind::kAlways:
       p->kind = ProcessKind::kAlways;
-      if (proc.is_star_sensitivity) {
+      if (proc.is_star_sensitivity || !proc.sensitivity.empty()) {
         p->coro =
-            MakeAlwaysSensCoroutine(
-                proc.body, ImplicitListEvents(proc.sensitivity, ctx_, arena_),
-                false, ctx_, arena_)
+            MakeAlwaysSensCoroutine(proc.body,
+                                    {.events = proc.sensitivity,
+                                     .is_implicit = proc.is_star_sensitivity,
+                                     .reads_sampled = false},
+                                    ctx_, arena_)
                 .Release();
-      } else if (!proc.sensitivity.empty()) {
-        p->coro = MakeAlwaysSensCoroutine(proc.body, proc.sensitivity, false,
-                                          ctx_, arena_)
-                      .Release();
       } else {
         p->coro = MakeAlwaysCoroutine(proc.body, ctx_, arena_).Release();
       }
@@ -418,8 +424,11 @@ void Lowerer::LowerProcess(const RtlirProcess& proc, bool from_program,
       break;
     case RtlirProcessKind::kAlwaysFF:
       p->kind = ProcessKind::kAlwaysFF;
-      p->coro = MakeAlwaysSensCoroutine(proc.body, ClockOf(proc),
-                                        lowering_checker_, ctx_, arena_)
+      p->coro = MakeAlwaysSensCoroutine(proc.body,
+                                        {.events = ClockOf(proc),
+                                         .is_implicit = false,
+                                         .reads_sampled = lowering_checker_},
+                                        ctx_, arena_)
                     .Release();
       break;
     case RtlirProcessKind::kFinal:

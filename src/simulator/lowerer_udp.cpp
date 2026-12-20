@@ -11,11 +11,11 @@
 #include "common/arena.h"
 #include "common/types.h"
 #include "elaborator/rtlir_primitives.h"
-#include "elaborator/sensitivity.h"
 #include "parser/ast_expr.h"
 #include "simulator/awaiters.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer.h"
+#include "simulator/lowerer_always_comb.h"
 #include "simulator/net.h"
 #include "simulator/process.h"
 #include "simulator/scheduler.h"
@@ -233,10 +233,9 @@ static SimCoroutine MakeUdpInstCoroutine(const RtlirUdpInst* inst,
 
   std::unordered_set<std::string> read_strs;
   for (const Expr* terminal : inst->inputs) {
-    CollectExprReads(terminal, read_strs);
+    CollectExprAndStaticReads(terminal, ctx, read_strs);
   }
-  std::vector<std::string_view> read_vars(read_strs.begin(), read_strs.end());
-  DropUnwatchableNames(ctx, read_vars);
+  const std::vector<std::string_view> kReadVars = WatchedNames(read_strs, ctx);
 
   UdpEvalState& state = *drv->state;
   FindUdpSelectOutput(inst->output, drv, ctx);
@@ -252,8 +251,8 @@ static SimCoroutine MakeUdpInstCoroutine(const RtlirUdpInst* inst,
         UdpPassOutput(state, inst->decl->is_sequential, prev_inputs, inputs);
     DriveUdpOutput(*inst, drv, out, ctx, arena);
     prev_inputs = std::move(inputs);
-    if (read_vars.empty()) break;
-    co_await AnyChangeAwaiter{ctx, read_vars};
+    if (kReadVars.empty()) break;
+    co_await AnyChangeAwaiter{ctx, kReadVars};
     if (ctx.StopRequested()) break;
   }
 }

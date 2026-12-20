@@ -91,6 +91,9 @@ ExecTask ExecCheckerInstantiation(const Stmt* stmt, SimContext& ctx,
                                   Arena& arena);
 ExecTask ExecExpect(const Stmt* stmt, SimContext& ctx, Arena& arena);
 
+void CollectInstancePathReads(const Expr* expr, SimContext& ctx,
+                              std::unordered_set<std::string>& reads);
+
 void CollectExprAndStaticReads(const Expr* expr, SimContext& ctx,
                                std::unordered_set<std::string>& reads);
 

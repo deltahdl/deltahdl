@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "fixture_simulator.h"
+#include "helpers_named_reads.h"
 
 using namespace delta;
 
@@ -161,6 +164,78 @@ TEST(AlwaysCombMethodObjectSim,
           f),
       "10\n21\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(AlwaysCombNamedReadSim, OnlyTheNamedObjectWakes) {
+  for (const char* procedure : {"always_comb", "always_latch"}) {
+    for (const NamedRead& named : kNamedReads) {
+      ExpectRunsAt(procedure, named, "0\n2\n");
+    }
+  }
+}
+
+TEST(AlwaysCombNamedReadSim, ASelectedInstancesSignalReadByAFunctionWakes) {
+  for (const char* index : {"1", "P", "P - 0"}) {
+    const std::string kDeclarations =
+        "localparam int P = 1; leaf u[2](); logic v = 0;"
+        " function logic inner(); return u[" +
+        std::string(index) +
+        "].v; endfunction function logic f(); return inner(); endfunction";
+    ExpectRunsAt("always_comb",
+                 {.declarations = kDeclarations.c_str(),
+                  .read = "f()",
+                  .unrelated = "v = 1; u[0].v = 1",
+                  .related = "u[1].v = 1"},
+                 "0\n2\n");
+  }
+}
+
+TEST(AlwaysCombNamedReadSim, AVariableNamedLikeAPropertyDoesNotWake) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class K;\n"
+                       "    int held = 3;\n"
+                       "  endclass\n"
+                       "  K h = new;\n"
+                       "  int held = 0;\n"
+                       "  int y;\n"
+                       "  always_comb begin\n"
+                       "    y = h.held;\n"
+                       "    $display(\"%0d at %0t\", y, $time);\n"
+                       "  end\n"
+                       "  initial #1 held = 1;\n"
+                       "endmodule\n",
+                       f),
+            "3 at 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(AlwaysCombNamedReadSim, AClockvarWakesOnlyWhenItsSampleChanges) {
+  for (const char* procedure : {"always_comb", "always @*"}) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture("module t;\n"
+                         "  bit clk = 0;\n"
+                         "  logic a = 0, y;\n"
+                         "  clocking cb @(posedge clk);\n"
+                         "    input a;\n"
+                         "  endclocking\n"
+                         "  " +
+                             std::string(procedure) +
+                             " begin\n"
+                             "    y = cb.a;\n"
+                             "    if ($time > 10) $display(\"%0t\", $time);\n"
+                             "  end\n"
+                             "  always #5 clk = ~clk;\n"
+                             "  initial begin\n"
+                             "    #12 a = 1;\n"
+                             "    #30 $finish;\n"
+                             "  end\n"
+                             "endmodule\n",
+                         f),
+              "15\n")
+        << procedure;
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
 }
 
 }  // namespace

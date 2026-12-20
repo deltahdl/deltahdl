@@ -39,6 +39,8 @@ const StructTypeInfo* PropertyAggregateLayout(std::string_view name,
 
 std::string StripRootPrefix(const std::string& name);
 
+bool HeadNamesAnInstance(const Expr* expr, SimContext& ctx);
+
 Variable* FindMemberAccessVariable(const Expr* expr, SimContext& ctx,
                                    Arena& arena);
 

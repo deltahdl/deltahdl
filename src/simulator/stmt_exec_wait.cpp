@@ -19,6 +19,8 @@
 #include "simulator/class_event_property.h"
 #include "simulator/class_object.h"
 #include "simulator/clocking.h"
+#include "simulator/eval_expr_internal.h"
+#include "simulator/eval_function_hier.h"
 #include "simulator/eval_semaphore.h"
 #include "simulator/evaluation.h"
 #include "simulator/exec_task.h"
@@ -141,9 +143,21 @@ std::vector<Variable*> WaitOrderEvents(const std::vector<Expr*>& operands,
 
 }  // namespace
 
+void CollectInstancePathReads(const Expr* expr, SimContext& ctx,
+                              std::unordered_set<std::string>& reads) {
+  ForEachSubExpr(expr, [&](const Expr* e) {
+    if (e->kind != ExprKind::kMemberAccess || e->is_scope_resolution ||
+        !HeadNamesAnInstance(e, ctx))
+      return;
+    std::string path = EvaluatedHierarchicalPath(e, ctx, ctx.GetArena());
+    if (ctx.FindVariable(path) != nullptr) reads.insert(std::move(path));
+  });
+}
+
 void CollectExprAndStaticReads(const Expr* expr, SimContext& ctx,
                                std::unordered_set<std::string>& reads) {
   CollectExprReads(expr, reads);
+  CollectInstancePathReads(expr, ctx, reads);
   CollectStaticPropertyReads(expr, ctx, reads);
   CollectPackageScopedReads(expr, ctx, reads);
 }
@@ -169,10 +183,8 @@ ExecTask ExecWait(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   bool labeled = !stmt->label.empty();
   if (labeled) ctx.PushStaticScope(ctx.StmtFrameName(stmt));
   std::unordered_set<std::string> reads;
-  CollectExprReads(stmt->condition, reads);
+  CollectExprAndStaticReads(stmt->condition, ctx, reads);
   CollectClockvarReads(stmt->condition, ctx, reads);
-  CollectStaticPropertyReads(stmt->condition, ctx, reads);
-  CollectPackageScopedReads(stmt->condition, ctx, reads);
 
   SubstituteSequenceEndpoints(reads, ctx);
   std::vector<std::string_view> read_vars(reads.begin(), reads.end());

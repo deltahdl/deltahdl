@@ -195,4 +195,36 @@ TEST(
             kUnlistedOutput);
 }
 
+TEST(UdpCombinationalRun, APackagesVariableAndAnArrayElementAreInputs) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pk;\n"
+                       "  logic a = 0;\n"
+                       "endpackage\n"
+                       "primitive inv (y, a);\n"
+                       "  output y;\n"
+                       "  input a;\n"
+                       "  table\n"
+                       "    0 : 1;\n"
+                       "    1 : 0;\n"
+                       "  endtable\n"
+                       "endprimitive\n"
+                       "module m;\n"
+                       "  logic mem [2] = '{0, 0};\n"
+                       "  int i = 1;\n"
+                       "  wire x, y;\n"
+                       "  inv u1(x, pk::a);\n"
+                       "  inv u2(y, mem[i]);\n"
+                       "  initial begin\n"
+                       "    #1 $display(\"%b%b\", x, y);\n"
+                       "    pk::a = 1;\n"
+                       "    #1 $display(\"%b%b\", x, y);\n"
+                       "    mem[1] = 1;\n"
+                       "    #1 $display(\"%b%b\", x, y);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "11\n01\n00\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

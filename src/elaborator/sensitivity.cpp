@@ -110,6 +110,19 @@ static void CollectCallReads(const Expr* call, const ReadSets& sets) {
   CollectReads(method->lhs, sets);
 }
 
+static bool NamesOwnObject(const Expr* expr) {
+  return expr->kind == ExprKind::kIdentifier &&
+         (expr->text == "this" || expr->text == "super");
+}
+
+static void CollectMemberReads(const Expr* access, const ReadSets& sets) {
+  std::string path;
+  if (!DottedNamePath(access, path)) path = LongestStaticStorageName(access);
+  if (!path.empty()) sets.names.insert(path);
+  CollectReads(access->lhs, sets);
+  if (NamesOwnObject(access->lhs)) CollectReads(access->rhs, sets);
+}
+
 static void CollectReads(const Expr* expr, const ReadSets& sets) {
   if (!expr) return;
   if (expr->stream_range) CollectRangeReads(expr->stream_range, sets);
@@ -126,9 +139,9 @@ static void CollectReads(const Expr* expr, const ReadSets& sets) {
     CollectCallReads(expr, sets);
     return;
   }
-  std::string dotted;
-  if (expr->kind == ExprKind::kMemberAccess && DottedNamePath(expr, dotted)) {
-    sets.names.insert(dotted);
+  if (expr->kind == ExprKind::kMemberAccess) {
+    CollectMemberReads(expr, sets);
+    return;
   }
   for (const Expr* child :
        {expr->lhs, expr->rhs, expr->condition, expr->true_expr,

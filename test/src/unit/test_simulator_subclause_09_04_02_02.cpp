@@ -4,6 +4,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_named_reads.h"
 #include "simulator/variable.h"
 
 using namespace delta;
@@ -303,6 +304,35 @@ TEST(ImplicitSensitivitySim, AMethodsObjectWakes) {
           "endmodule\n",
           f),
       "C 4 1 1 5\n2 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ImplicitSensitivitySim, OnlyTheNamedObjectWakes) {
+  for (const NamedRead& named : kNamedReads) {
+    ExpectRunsAt("always @*", named, "2\n");
+  }
+}
+
+TEST(ImplicitSensitivitySim, AVariableNamedLikeAPropertyDoesNotWake) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class K;\n"
+                       "    int held = 3;\n"
+                       "  endclass\n"
+                       "  K h = new;\n"
+                       "  int held = 0;\n"
+                       "  int y;\n"
+                       "  always @* begin\n"
+                       "    y = h.held;\n"
+                       "    $display(\"%0d at %0t\", y, $time);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    #1 held = 1;\n"
+                       "    #1 h = new;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "3 at 2\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 

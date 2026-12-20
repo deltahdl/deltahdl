@@ -3,19 +3,20 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <utility>
 #include <vector>
 
 #include "common/arena.h"
 #include "common/types.h"
-#include "elaborator/sensitivity.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
 #include "parser/expr_substitute.h"
 #include "simulator/evaluation.h"
 #include "simulator/instance_bindings.h"
+#include "simulator/lowerer_always_comb.h"
 #include "simulator/process.h"
 #include "simulator/property_attempts_internal.h"
 #include "simulator/property_clocks.h"
@@ -42,8 +43,8 @@ void WatchAsynchronousAbort(const PropertyExprNode* node,
                             PropertyTreeState& state, SimContext& ctx,
                             Arena& arena) {
   std::unordered_set<std::string> names;
-  CollectExprReads(node->boolean, names);
-  for (const std::string& name : names) {
+  CollectExprAndStaticReads(node->boolean, ctx, names);
+  for (std::string_view name : WatchedNames(names, ctx)) {
     Variable* var = ctx.FindVariable(name);
     if (var == nullptr) continue;
     var->AddWatcher([node, &state, &ctx, &arena]() {

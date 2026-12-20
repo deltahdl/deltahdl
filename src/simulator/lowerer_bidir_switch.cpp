@@ -10,12 +10,12 @@
 #include "common/packed_range.h"
 #include "common/types.h"
 #include "elaborator/rtlir_primitives.h"
-#include "elaborator/sensitivity.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "simulator/awaiters.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer.h"
+#include "simulator/lowerer_always_comb.h"
 #include "simulator/net.h"
 #include "simulator/process.h"
 #include "simulator/scheduler.h"
@@ -112,9 +112,10 @@ static uint64_t TransitionDelay(const BidirSwitchRun& run, uint8_t target,
 static SimCoroutine MakeBidirSwitchCoroutine(BidirSwitchRun run,
                                              SimContext& ctx, Arena& arena) {
   std::unordered_set<std::string> read_strs;
-  if (run.control != nullptr) CollectExprReads(run.control, read_strs);
-  std::vector<std::string_view> read_vars(read_strs.begin(), read_strs.end());
-  DropUnwatchableNames(ctx, read_vars);
+  if (run.control != nullptr) {
+    CollectExprAndStaticReads(run.control, ctx, read_strs);
+  }
+  const std::vector<std::string_view> kReadVars = WatchedNames(read_strs, ctx);
   run.terminal->Resolve(arena, &ctx.GetScheduler());
   while (!ctx.StopRequested()) {
     uint8_t target = TargetState(run, ctx, arena);
@@ -127,8 +128,8 @@ static SimCoroutine MakeBidirSwitchCoroutine(BidirSwitchRun run,
       run.sw->state = target;
       run.terminal->Resolve(arena, &ctx.GetScheduler());
     }
-    if (read_vars.empty()) co_return;
-    co_await AnyChangeAwaiter{ctx, read_vars};
+    if (kReadVars.empty()) co_return;
+    co_await AnyChangeAwaiter{ctx, kReadVars};
   }
 }
 

@@ -21,9 +21,7 @@ bool AppendHierarchicalName(const Expr* e, std::string& out) {
     out += e->text;
     return true;
   }
-  if (e->kind != ExprKind::kMemberAccess || e->is_scope_resolution) {
-    return false;
-  }
+  if (e->kind != ExprKind::kMemberAccess) return false;
   if (!AppendHierarchicalName(e->lhs, out)) return false;
   out += '.';
   return AppendHierarchicalName(e->rhs, out);

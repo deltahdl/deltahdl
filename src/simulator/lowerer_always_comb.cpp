@@ -9,14 +9,19 @@
 #include <vector>
 
 #include "common/arena.h"
+#include "elaborator/sensitivity.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
 #include "parser/ast_type.h"
 #include "simulator/awaiters.h"
+#include "simulator/clocking.h"
 #include "simulator/eval_function_hier.h"
+#include "simulator/expr_walk.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
+#include "simulator/stmt_exec_internal.h"
+#include "simulator/variable.h"
 
 namespace delta {
 
@@ -96,47 +101,116 @@ std::vector<std::string_view> UnpackedElementNames(std::string_view name,
   return names;
 }
 
-const std::vector<EventExpr>& ImplicitListEvents(
-    const std::vector<EventExpr>& sens, SimContext& ctx, Arena& arena) {
-  auto* events = arena.Create<std::vector<EventExpr>>(sens);
-  std::unordered_set<std::string_view> listed;
-  for (const auto& ev : sens) {
-    if (ev.signal != nullptr) listed.insert(ev.signal->text);
+static std::string ClockvarSampleName(std::string_view name, SimContext& ctx) {
+  const ClockingManager* mgr = ctx.GetClockingManager();
+  const size_t kDot = name.rfind('.');
+  if (mgr == nullptr || kDot == std::string_view::npos) return {};
+  const ClockingBlock* block = mgr->FindInScope(name.substr(0, kDot), ctx);
+  const std::string_view kSignal = name.substr(kDot + 1);
+  if (block == nullptr || mgr->FindBlockSignal(*block, kSignal) == nullptr) {
+    return {};
   }
-  for (const auto& ev : sens) {
-    if (ev.edge != Edge::kNone || ev.signal == nullptr ||
-        ev.signal->kind != ExprKind::kIdentifier)
-      continue;
-    for (std::string_view name : UnpackedElementNames(ev.signal->text, ctx)) {
-      if (!listed.insert(name).second) continue;
-      auto* element = arena.Create<Expr>();
-      element->kind = ExprKind::kIdentifier;
-      element->text = name;
-      events->push_back({Edge::kNone, element});
+  return ClockingManager::SampleVariableName(block->name, kSignal);
+}
+
+static bool NamesAClockingBlock(std::string_view name, SimContext& ctx) {
+  const ClockingManager* mgr = ctx.GetClockingManager();
+  const Variable* var = mgr != nullptr ? ctx.FindVariable(name) : nullptr;
+  return var != nullptr && mgr->IsBlockEventVar(var);
+}
+
+static std::vector<std::string_view> ListedNames(
+    const std::unordered_set<std::string>& reads, SimContext& ctx) {
+  std::vector<std::string_view> names;
+  names.reserve(reads.size());
+  for (const std::string& read : reads) {
+    if (NamesAClockingBlock(read, ctx)) continue;
+    const std::string kSample = ClockvarSampleName(read, ctx);
+    const std::string& listed = kSample.empty() ? read : kSample;
+    names.emplace_back(ctx.GetArena().AllocString(listed.data(), listed.size()),
+                       listed.size());
+    std::vector<std::string_view> elements = UnpackedElementNames(read, ctx);
+    names.insert(names.end(), elements.begin(), elements.end());
+  }
+  std::ranges::sort(names);
+  names.erase(std::ranges::unique(names).begin(), names.end());
+  return names;
+}
+
+std::vector<std::string_view> WatchedNames(
+    const std::unordered_set<std::string>& reads, SimContext& ctx) {
+  std::vector<std::string_view> names = ListedNames(reads, ctx);
+  DropUnwatchableNames(ctx, names);
+  return names;
+}
+
+static void CollectBodyPathReads(const Stmt* body, SimContext& ctx,
+                                 std::unordered_set<std::string>& reads) {
+  ForEachStmtReadExpr(
+      body, [&](const Expr* e) { CollectInstancePathReads(e, ctx, reads); });
+}
+
+static void CollectCalledFunctions(const Stmt* body, SimContext& ctx,
+                                   std::vector<const ModuleItem*>& called) {
+  ForEachStmtReadExpr(body, [&](const Expr* read) {
+    ForEachSubExpr(read, [&](const Expr* e) {
+      if (e->kind != ExprKind::kCall || e->callee.empty()) return;
+      const ModuleItem* func =
+          FindSubroutineTarget(e, ctx, ctx.GetArena()).func;
+      if (func == nullptr || func->kind != ModuleItemKind::kFunctionDecl ||
+          std::ranges::find(called, func) != called.end()) {
+        return;
+      }
+      called.push_back(func);
+    });
+  });
+}
+
+static void CollectCombPathReads(const Stmt* body, SimContext& ctx,
+                                 std::unordered_set<std::string>& reads) {
+  CollectBodyPathReads(body, ctx, reads);
+  std::vector<const ModuleItem*> called;
+  CollectCalledFunctions(body, ctx, called);
+  for (size_t i = 0; i < called.size(); ++i) {
+    const std::vector<Stmt*>& stmts = called[i]->func_body_stmts;
+    for (const Stmt* s : stmts) {
+      CollectBodyPathReads(s, ctx, reads);
+      CollectCalledFunctions(s, ctx, called);
     }
   }
-  return *events;
+}
+
+std::vector<EventExpr> ImplicitListEvents(const Stmt* body,
+                                          const std::vector<EventExpr>& sens,
+                                          SimContext& ctx, Arena& arena) {
+  std::unordered_set<std::string> reads;
+  for (const EventExpr& ev : sens) reads.insert(std::string(ev.signal->text));
+  CollectBodyPathReads(body, ctx, reads);
+  const std::vector<std::string_view> kNames = ListedNames(reads, ctx);
+  std::vector<EventExpr> events;
+  events.reserve(kNames.size());
+  for (std::string_view name : kNames) {
+    auto* signal = arena.Create<Expr>();
+    signal->kind = ExprKind::kIdentifier;
+    signal->text = name;
+    events.push_back({Edge::kNone, signal});
+  }
+  return events;
 }
 
 std::vector<std::string_view> AlwaysCombWatchedNames(
     const Stmt* body, const std::vector<EventExpr>& sens, SimContext& ctx) {
   std::unordered_set<std::string> call_outputs;
   CollectCallOutputActuals(body, ctx, call_outputs);
-  std::vector<std::string_view> read_vars;
-  read_vars.reserve(sens.size());
+  std::unordered_set<std::string> reads;
   for (const auto& ev : sens) {
     if (!ev.signal || ev.signal->text.empty()) continue;
     if (call_outputs.count(std::string(ev.signal->text)) != 0) continue;
     if (!ctx.GetVariableClassType(ev.signal->text).empty()) continue;
-    read_vars.push_back(ev.signal->text);
-    std::vector<std::string_view> elements =
-        UnpackedElementNames(ev.signal->text, ctx);
-    read_vars.insert(read_vars.end(), elements.begin(), elements.end());
+    reads.insert(std::string(ev.signal->text));
   }
-  std::ranges::sort(read_vars);
-  read_vars.erase(std::ranges::unique(read_vars).begin(), read_vars.end());
-  DropUnwatchableNames(ctx, read_vars);
-  return read_vars;
+  CollectCombPathReads(body, ctx, reads);
+  return WatchedNames(reads, ctx);
 }
 
 }  // namespace delta

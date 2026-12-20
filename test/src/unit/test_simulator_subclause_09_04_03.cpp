@@ -783,4 +783,29 @@ TEST(LevelSensitiveEventSimulation,
             "sq 1\nsa1 2\nsa3 4\nd 5\nsa4 6\nss 7\n");
 }
 
+TEST(WaitOnASelectedInstanceSim, AChangeOfItsSignalEndsTheWait) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module leaf;\n"
+                       "  logic v = 0;\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  localparam int P = 1;\n"
+                       "  leaf u[2]();\n"
+                       "  initial begin\n"
+                       "    wait (u[0].v);\n"
+                       "    $display(\"literal %0t\", $time);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    wait (u[P].v);\n"
+                       "    $display(\"constant %0t\", $time);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    #1 u[1].v = 1;\n"
+                       "    #1 u[0].v = 1;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "constant 1\nliteral 2\n");
+}
+
 }  // namespace

@@ -604,19 +604,6 @@ static const Stmt* UnpackedArrayAssign(const ContAssignParams& params,
   return stmt;
 }
 
-static std::vector<std::string_view> ContAssignReadNames(
-    const std::unordered_set<std::string>& reads, SimContext& ctx) {
-  std::vector<std::string_view> names(reads.begin(), reads.end());
-  for (const std::string& read : reads) {
-    std::vector<std::string_view> elements = UnpackedElementNames(read, ctx);
-    names.insert(names.end(), elements.begin(), elements.end());
-  }
-  std::ranges::sort(names);
-  names.erase(std::ranges::unique(names).begin(), names.end());
-  DropUnwatchableNames(ctx, names);
-  return names;
-}
-
 static HandleNames HandlesReadForTheirMethods(const Expr* rhs,
                                               SimContext& ctx) {
   std::unordered_set<std::string> names;
@@ -642,7 +629,7 @@ static SimCoroutine MakeContAssignCoroutine(ContAssignParams params,
   params.array_assign = UnpackedArrayAssign(params, ctx, arena);
   std::unordered_set<std::string> read_strs;
   CollectExprAndStaticReads(params.rhs, ctx, read_strs);
-  std::vector<std::string_view> read_vars = ContAssignReadNames(read_strs, ctx);
+  std::vector<std::string_view> read_vars = WatchedNames(read_strs, ctx);
   const HandleNames kHandles = HandlesReadForTheirMethods(params.rhs, ctx);
   bool passes_strength = WatchDataInputStrength(params, ctx);
 
