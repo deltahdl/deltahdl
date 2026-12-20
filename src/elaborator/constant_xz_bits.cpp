@@ -15,6 +15,8 @@
 #include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_items_params.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/nearest_declaration.h"
+#include "elaborator/outer_scope_order.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_enum_member.h"
 #include "elaborator/rtlir_scopes.h"
@@ -264,18 +266,18 @@ const RtlirEnumMember* VisibleEnumConstant(const RtlirModule& mod,
   return found;
 }
 
-const UnitParamValue* ImportedConstant(const RtlirModule& mod,
-                                       std::string_view name) {
-  for (const RtlirImport& imp : mod.imports) {
-    if (const UnitParamValue* found =
-            FindUnitParamValueImported({.package_name = imp.package_name,
-                                        .item_name = imp.item_name,
-                                        .is_wildcard = imp.is_wildcard},
-                                       name)) {
-      return found;
-    }
+std::optional<bool> DeclaredConstantHoldsXZ(std::string_view name,
+                                            const RtlirModule& mod,
+                                            const GenBlockPrefixes& scopes) {
+  const RtlirParamDecl* param = VisibleValueParam(mod, name, scopes);
+  const RtlirEnumMember* constant = VisibleEnumConstant(mod, name, scopes);
+  if (constant != nullptr &&
+      (param == nullptr || ScopeDepth(constant->gen_block_prefix, scopes) >
+                               ScopeDepth(param->gen_block_prefix, scopes))) {
+    return constant->holds_xz;
   }
-  return nullptr;
+  if (param == nullptr) return std::nullopt;
+  return param->value_has_xz;
 }
 
 }  // namespace
@@ -298,18 +300,17 @@ bool ValueReachesXZ(const Expr* e, const NamesXzConstant& names_xz_constant) {
 bool ModuleConstantHoldsXZ(const Expr* name, const RtlirModule& mod,
                            const GenBlockPrefixes& scopes) {
   if (IsLocalName(name)) {
-    const RtlirParamDecl* param = VisibleValueParam(mod, name->text, scopes);
-    const RtlirEnumMember* constant =
-        VisibleEnumConstant(mod, name->text, scopes);
-    if (constant != nullptr &&
-        (param == nullptr || ScopeDepth(constant->gen_block_prefix, scopes) >
-                                 ScopeDepth(param->gen_block_prefix, scopes))) {
-      return constant->holds_xz;
+    const RtlirImportedName* imported =
+        NearestDeclarationOf(name->text, mod, scopes).imported;
+    if (imported == nullptr) {
+      if (std::optional<bool> declared =
+              DeclaredConstantHoldsXZ(name->text, mod, scopes))
+        return *declared;
     }
-    if (param != nullptr) return param->value_has_xz;
-    if (const UnitParamValue* imported = ImportedConstant(mod, name->text)) {
-      return UnitConstantHoldsXZ(*imported);
-    }
+    const UnitParamValue* outside =
+        imported != nullptr ? ConstantImportedAs(*imported)
+                            : ConstantDeclaredOutside(name->text, mod);
+    if (outside != nullptr) return UnitConstantHoldsXZ(*outside);
   }
   if (std::optional<bool> specialized =
           SpecializedConstantHoldsXZ(name, [&](const Expr* e) {

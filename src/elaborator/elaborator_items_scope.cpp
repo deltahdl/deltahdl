@@ -58,6 +58,16 @@ ScopeMap ElaboratorOperationRules::InstantiatingScope() const {
                                   : BuildParamScope(instantiating);
 }
 
+static void BindImportedName(const RtlirImportedName& imported,
+                             ScopeMap& scope) {
+  if (imported.value) {
+    scope[imported.name] = *imported.value;
+  } else {
+    scope.erase(imported.name);
+  }
+  SetTwoStateReading(scope, imported.name, imported.two_state_reading);
+}
+
 static void BindConstantsDeclaredIn(const RtlirModule& mod,
                                     std::string_view block, ScopeMap& scope) {
   for (const RtlirLoopIndex& index : mod.loop_indices) {
@@ -71,6 +81,9 @@ static void BindConstantsDeclaredIn(const RtlirModule& mod,
   for (const RtlirParamDecl& param : mod.params) {
     if (param.is_resolved && param.gen_block_prefix == block)
       BindDeclaredConstant(scope, param.name, param.resolved_value);
+  }
+  for (const RtlirImportedName& imported : mod.block_imported_names) {
+    if (imported.gen_block_prefix == block) BindImportedName(imported, scope);
   }
 }
 

@@ -325,7 +325,8 @@ void Elaborator::CloseGenerateBody(const std::vector<ModuleItem*>& items,
 
 void Elaborator::ElaborateGenerateItems(const std::vector<ModuleItem*>& items,
                                         RtlirModule* mod) {
-  RegisteredGenScopeGuard gen_scope_guard(gen_prefix_scopes_);
+  std::optional<RegisteredGenScopeGuard> gen_scope_guard(std::in_place,
+                                                         gen_prefix_scopes_);
   GenBlockPrefixes entry_prefix_scopes = gen_prefix_scopes_;
   EnclosingTypedefs enclosing_typedefs = TakeEnclosingTypedefs(
       items, typedefs_, forward_typedef_kinds_, td_array_dims_);
@@ -364,6 +365,7 @@ void Elaborator::ElaborateGenerateItems(const std::vector<ModuleItem*>& items,
         break;
       case ModuleItemKind::kImportDecl:
         ElaborateGenerateBlockImport(item, mod);
+        gen_scope_guard.emplace(gen_prefix_scopes_);
         break;
       default:
         ElaborateRecordingMembers(

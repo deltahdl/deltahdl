@@ -376,6 +376,7 @@ struct RtlirModule {
       instantiated_gen_bodies;
   std::vector<RtlirLoopIndex> loop_indices;
   std::vector<RtlirBlockType> block_types;
+  std::vector<RtlirImportedName> block_imported_names;
   std::vector<RtlirGenBlockClocking> gen_block_clocking;
   std::vector<RtlirGenBlockTypedef> gen_block_typedefs;
   std::vector<RtlirGenBlockCovergroup> gen_block_covergroups;

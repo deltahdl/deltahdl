@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <cstddef>
 #include <string_view>
 #include <unordered_set>
@@ -18,9 +17,8 @@ const RtlirParamDecl* RegisteredParamNamed(std::string_view name) {
   if (const RtlirParamDecl* param =
           NearestParam(name, *mod, RegisteredGenPrefixes()))
     return param;
-  auto specparam =
-      std::ranges::find(mod->specparams, name, &RtlirParamDecl::name);
-  return specparam == mod->specparams.end() ? nullptr : &*specparam;
+  if (mod->specparams.empty()) return nullptr;
+  return NearestDeclarationOf(name, *mod, RegisteredGenPrefixes()).param;
 }
 
 NearestDeclaration RegisteredDeclarationNamed(std::string_view name) {

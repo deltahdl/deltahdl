@@ -87,6 +87,10 @@ std::optional<ValueShape> ScopeValueShape(std::string_view name,
                                           std::span<ModuleItem* const> items,
                                           Arena& arena);
 
+std::optional<DataType> PackageValueType(std::string_view package,
+                                         std::string_view name,
+                                         const TypeRefScope& scope);
+
 std::optional<DataType> OuterValueType(std::string_view name,
                                        const TypeRefScope& scope);
 

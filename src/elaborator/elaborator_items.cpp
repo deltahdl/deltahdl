@@ -523,7 +523,7 @@ bool Elaborator::ElaborateDeclItem(ModuleItem* item, RtlirModule* mod) {
           {.nets = item->alias_nets, .gen_block_prefixes = {}});
       return true;
     case ModuleItemKind::kImportDecl:
-      ApplyBodyImport(item->import_item, mod);
+      ApplyBodyImport(item->import_item);
       RecordImportDecl(item, mod);
       return true;
     case ModuleItemKind::kClassDecl:

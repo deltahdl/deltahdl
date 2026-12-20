@@ -18,6 +18,7 @@
 #include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/expression_self_type.h"
+#include "elaborator/outer_scope_order.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
 #include "elaborator/type_eval.h"
@@ -120,14 +121,6 @@ const PackageDecl* PackageDeclaring(
     }
   }
   return nullptr;
-}
-
-static bool ImportsFrom(const RtlirModule& mod, std::string_view package,
-                        std::string_view name) {
-  return std::ranges::any_of(mod.imports, [&](const RtlirImport& imp) {
-    return imp.package_name == package &&
-           (imp.is_wildcard || imp.item_name == name);
-  });
 }
 
 DataType DeclaredValueType(const ModuleItem& item, const ValueShapeOf& shape_of,
@@ -338,18 +331,20 @@ static std::optional<DataType> ScopeEnumConstantType(
   return type;
 }
 
-std::optional<DataType> OuterValueType(std::string_view name,
-                                       const TypeRefScope& scope) {
-  for (const PackageDecl* pkg : scope.unit->packages) {
-    if (!ImportsFrom(*scope.mod, pkg->name, name)) continue;
-    const DeclaringScope kPackage =
-        ScopeOfPackage(*pkg, *scope.unit, scope.constants);
-    if (const ModuleItem* item = ItemNamed(pkg->items, name))
-      return ValueTypeBehindScope(*item, kPackage, scope.arena);
-    if (std::optional<DataType> constant =
-            ScopeEnumConstantType(name, kPackage, scope.arena))
-      return constant;
-  }
+std::optional<DataType> PackageValueType(std::string_view package,
+                                         std::string_view name,
+                                         const TypeRefScope& scope) {
+  const PackageDecl* pkg = PackageNamed(*scope.unit, package);
+  if (pkg == nullptr) return std::nullopt;
+  const DeclaringScope kPackage =
+      ScopeOfPackage(*pkg, *scope.unit, scope.constants);
+  if (const ModuleItem* item = ItemNamed(pkg->items, name))
+    return ValueTypeBehindScope(*item, kPackage, scope.arena);
+  return ScopeEnumConstantType(name, kPackage, scope.arena);
+}
+
+static std::optional<DataType> UnitValueType(std::string_view name,
+                                             const TypeRefScope& scope) {
   const std::vector<ModuleItem*> kItems =
       UnitItemsBefore(scope.unit, scope.reference);
   const ModuleItem* item = ItemNamed(kItems, name);
@@ -360,6 +355,17 @@ std::optional<DataType> OuterValueType(std::string_view name,
                                .items = kItems,
                                .constants = scope.constants},
                               scope.arena);
+}
+
+std::optional<DataType> OuterValueType(std::string_view name,
+                                       const TypeRefScope& scope) {
+  for (const RtlirImport* place : PlacesOutside(name, *scope.mod)) {
+    std::optional<DataType> type =
+        place == nullptr ? UnitValueType(name, scope)
+                         : PackageValueType(place->package_name, name, scope);
+    if (type) return type;
+  }
+  return std::nullopt;
 }
 
 const PackageDecl* PackageNamed(const CompilationUnit& unit,
@@ -428,33 +434,44 @@ std::optional<DeclaredValue> ScopedValue(std::string_view prefix,
   return PackageValue(*pkg, name, outer);
 }
 
-std::optional<DeclaredValue> ImportedValue(std::span<ModuleItem* const> items,
-                                           std::string_view name,
-                                           const OuterScope& outer) {
+static std::optional<DeclaredValue> ValueImportedAs(
+    const ImportItem& wanted, std::span<ModuleItem* const> items,
+    const OuterScope& outer) {
   for (const ModuleItem* item : items) {
     if (item == nullptr || item->kind != ModuleItemKind::kImportDecl) continue;
     const ImportItem& import = item->import_item;
-    if (!import.is_wildcard && import.item_name != name) continue;
-    const PackageDecl* pkg = PackageNamed(*outer.unit, import.package_name);
-    if (pkg == nullptr) continue;
-    if (std::optional<DeclaredValue> value = PackageValue(*pkg, name, outer)) {
+    if (import.is_wildcard != wanted.is_wildcard) continue;
+    if (!import.is_wildcard && import.item_name != wanted.item_name) continue;
+    if (std::optional<DeclaredValue> value =
+            ScopedValue(import.package_name, wanted.item_name, outer)) {
       return value;
     }
   }
   return std::nullopt;
 }
 
+std::optional<DeclaredValue> ImportedValue(std::span<ModuleItem* const> items,
+                                           std::string_view name,
+                                           const OuterScope& outer) {
+  ImportItem wanted;
+  wanted.item_name = name;
+  std::optional<DeclaredValue> value = ValueImportedAs(wanted, items, outer);
+  if (value) return value;
+  wanted.is_wildcard = true;
+  return ValueImportedAs(wanted, items, outer);
+}
+
 std::optional<DeclaredValue> OuterValue(const RtlirModule& mod,
                                         std::string_view name,
                                         const OuterScope& outer) {
-  if (outer.unit == nullptr) return std::nullopt;
-  for (const PackageDecl* pkg : outer.unit->packages) {
-    if (!ImportsFrom(mod, pkg->name, name)) continue;
-    if (std::optional<DeclaredValue> value = PackageValue(*pkg, name, outer)) {
+  for (const RtlirImport* place : PlacesOutside(name, mod)) {
+    const std::string_view kScope =
+        place == nullptr ? "$unit" : place->package_name;
+    if (std::optional<DeclaredValue> value = ScopedValue(kScope, name, outer)) {
       return value;
     }
   }
-  return UnitValue(name, outer);
+  return std::nullopt;
 }
 
 }  // namespace delta

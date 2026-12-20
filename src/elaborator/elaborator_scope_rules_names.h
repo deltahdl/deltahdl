@@ -31,6 +31,10 @@ using ProvidedNameCache = std::unordered_map<std::string_view, ProvidedNames>;
 
 bool PackageDeclared(const CompilationUnit* unit, std::string_view pkg_name);
 
+const ProvidedNames& NamesProvidedBy(const CompilationUnit* unit,
+                                     ProvidedNameCache& provided_cache,
+                                     std::string_view pkg_name);
+
 std::string_view ProvidedNameOrigin(const CompilationUnit* unit,
                                     ProvidedNameCache& provided_cache,
                                     std::string_view pkg_name,

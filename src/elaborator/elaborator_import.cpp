@@ -14,10 +14,11 @@
 #include "elaborator/elaborator_child_type_params.h"
 #include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_helpers.h"
-#include "elaborator/nearest_declaration.h"
+#include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/nettype_registration.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
+#include "elaborator/scope_value_type.h"
 #include "elaborator/sensitivity.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/unit_scope_order.h"
@@ -244,24 +245,44 @@ void Elaborator::ApplyEntryImports(const ModuleDecl* decl, RtlirModule* mod) {
   RestoreDims(td_array_dims_, kTypeParamDims);
 }
 
-static std::unordered_set<std::string_view> TypesImportedBy(
-    const ImportItem& import_item, const CompilationUnit* unit) {
-  const PackageDecl* pkg = FindPackageByName(unit, import_item.package_name);
-  if (pkg == nullptr) return {};
-  std::unordered_set<std::string_view> types =
-      TypesDeclaredAmong(pkg->items, {});
-  if (!import_item.is_wildcard)
-    std::erase_if(types, [&](std::string_view name) {
-      return name != import_item.item_name;
-    });
-  return types;
+static bool DeclaresTypeNamed(const CompilationUnit* unit,
+                              std::string_view package, std::string_view name) {
+  const PackageDecl* pkg = PackageDeclaring(
+      unit, name,
+      [&](std::string_view candidate) { return candidate == package; });
+  if (pkg == nullptr) return false;
+  const ModuleItem& item = *ItemNamed(pkg->items, name);
+  return IsTypeDeclaration(item) || item.kind == ModuleItemKind::kClassDecl ||
+         item.kind == ModuleItemKind::kNettypeDecl;
 }
 
-void Elaborator::ApplyBodyImport(const ImportItem& import_item,
-                                 RtlirModule* mod) {
+void Elaborator::RecordBlockImport(const ImportItem& import_item,
+                                   std::string_view step, RtlirModule* mod) {
+  for (const auto& [kName, kPackage] :
+       NamesProvidedBy(unit_, pkg_provided_names_, import_item.package_name)) {
+    if (!import_item.is_wildcard && kName != import_item.item_name) continue;
+    if (DeclaresTypeNamed(unit_, kPackage, kName)) {
+      mod->block_types.push_back({.gen_block_prefix = step, .name = kName});
+      continue;
+    }
+    RtlirImportedName imported{.gen_block_prefix = step,
+                               .name = kName,
+                               .package = kPackage,
+                               .value = std::nullopt,
+                               .two_state_reading = std::nullopt};
+    const std::string kKey = std::format("{}.{}", kPackage, kName);
+    auto constant = cu_param_scope_.find(kKey);
+    if (constant != cu_param_scope_.end()) {
+      imported.value = constant->second;
+      imported.two_state_reading =
+          RecordedTwoStateReading(cu_param_scope_, kKey);
+    }
+    mod->block_imported_names.push_back(imported);
+  }
+}
+
+void Elaborator::ApplyBodyImport(const ImportItem& import_item) {
   if (import_item.is_header) return;
-  for (std::string_view type : TypesImportedBy(import_item, unit_))
-    RecordBlockType(type, gen_prefix_scopes_, *mod);
   const std::vector<SavedTypedef> kDeclared =
       SaveTypedefs(typedefs_, TypesDeclaredHere());
   const std::vector<SavedDims> kDeclaredDims =

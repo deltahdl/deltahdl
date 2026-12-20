@@ -141,7 +141,9 @@ class Elaborator : public ElaboratorClassRules {
   void ApplyCompilationUnitImports(const ModuleDecl* decl, RtlirModule* mod);
   void ApplyHeaderImports(const ModuleDecl* decl, RtlirModule* mod);
   void ApplyEntryImports(const ModuleDecl* decl, RtlirModule* mod);
-  void ApplyBodyImport(const ImportItem& import_item, RtlirModule* mod);
+  void ApplyBodyImport(const ImportItem& import_item);
+  void RecordBlockImport(const ImportItem& import_item, std::string_view step,
+                         RtlirModule* mod);
   void ApplyImportHere(const ImportItem& import_item);
   std::unordered_set<std::string_view> TypesDeclaredHere() const;
 
@@ -469,6 +471,8 @@ class Elaborator : public ElaboratorClassRules {
   void ElaborateGenerateBlockItem(ModuleItem* item, RtlirModule* mod);
 
   void ElaborateGenerateBlockImport(ModuleItem* item, RtlirModule* mod);
+  std::string_view EnterImportStep(const ImportItem& import_item,
+                                   RtlirModule* mod);
 
   void ElaborateGenerateItems(const std::vector<ModuleItem*>& items,
                               RtlirModule* mod);

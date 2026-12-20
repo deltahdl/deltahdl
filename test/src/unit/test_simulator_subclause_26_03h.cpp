@@ -205,6 +205,18 @@ TEST(ExplicitImportBinding, AnExplicitImportBeatsTwoWildcardImports) {
                "3\n");
 }
 
+TEST(ExplicitImportBinding, InAGenerateBlockItBeatsAWildcardInEitherOrder) {
+  for (const char* imports :
+       {"import p::*; import p3::c;", "import p3::c; import p::*;"}) {
+    ExpectOutput(std::string(kShadowPackages) +
+                     "module top; int c = 5; if (1) begin : g " + imports +
+                     " initial $display(\"%0d\", c); end "
+                     "if (1) begin : h initial #1 $display(\"%0d\", c); end "
+                     "endmodule\n",
+                 "3\n5\n");
+  }
+}
+
 TEST(SubroutineCallBinding, TheSectionsExample3BindsToTheOuterFunction) {
   ExpectOutput(
       "package p; function int f(); return 1; endfunction endpackage\n"

@@ -165,17 +165,21 @@ bool PackageDeclared(const CompilationUnit* unit, std::string_view pkg_name) {
   return false;
 }
 
+const ProvidedNames& NamesProvidedBy(const CompilationUnit* unit,
+                                     ProvidedNameCache& provided_cache,
+                                     std::string_view pkg_name) {
+  const auto [kEntry, kAdded] = provided_cache.try_emplace(pkg_name);
+  if (kAdded) PopulatePackageProvidedNames(unit, pkg_name, kEntry->second);
+  return kEntry->second;
+}
+
 std::string_view ProvidedNameOrigin(const CompilationUnit* unit,
                                     ProvidedNameCache& provided_cache,
                                     std::string_view pkg_name,
                                     std::string_view name) {
-  auto it = provided_cache.find(pkg_name);
-  if (it == provided_cache.end()) {
-    PopulatePackageProvidedNames(unit, pkg_name, provided_cache[pkg_name]);
-    it = provided_cache.find(pkg_name);
-  }
-  auto found = it->second.find(name);
-  return found == it->second.end() ? std::string_view() : found->second;
+  const ProvidedNames& names = NamesProvidedBy(unit, provided_cache, pkg_name);
+  auto found = names.find(name);
+  return found == names.end() ? std::string_view() : found->second;
 }
 
 bool PackageProvidesName(const CompilationUnit* unit,

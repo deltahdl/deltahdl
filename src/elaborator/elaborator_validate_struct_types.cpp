@@ -241,6 +241,10 @@ static bool ResolveScopedTypeRef(DataType& dt, const Expr* ref,
   return true;
 }
 
+static void AdoptOuterType(DataType& dt, const std::optional<DataType>& outer) {
+  if (outer) AdoptReferencedType(dt, *outer);
+}
+
 static void ResolveNamedTypeRef(DataType& dt, std::string_view name,
                                 const TypeRefScope& scope) {
   DataType spelled = TypeNameToDataType(name);
@@ -252,9 +256,7 @@ static void ResolveNamedTypeRef(DataType& dt, std::string_view name,
     AdoptReferencedType(dt, *own);
     return;
   }
-  if (std::optional<DataType> outer = OuterValueType(name, scope)) {
-    AdoptReferencedType(dt, *outer);
-  }
+  AdoptOuterType(dt, OuterValueType(name, scope));
 }
 
 static bool AdoptRecordedValueType(
@@ -288,6 +290,10 @@ static void AdoptNearestType(
   const std::string_view kName = dt.type_ref_expr->text;
   if (NamesAType(named)) {
     AdoptReferencedType(dt, TypeNameToDataType(kName));
+    return;
+  }
+  if (named.imported != nullptr) {
+    AdoptOuterType(dt, PackageValueType(named.imported->package, kName, scope));
     return;
   }
   if (AdoptConstantType(dt, named, scope.arena)) return;

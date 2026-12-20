@@ -16,6 +16,7 @@
 #include "elaborator/declared_constness.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_items_internal.h"
+#include "elaborator/nearest_declaration.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
 #include "parser/ast_expr.h"
@@ -184,20 +185,43 @@ void Elaborator::ElaborateGenerateCase(ModuleItem* item, RtlirModule* mod,
       mod);
 }
 
+std::string_view Elaborator::EnterImportStep(const ImportItem& import_item,
+                                             RtlirModule* mod) {
+  const std::string kOfThisBlock = std::format("{}:import", gen_prefix_);
+  const std::string kStep =
+      std::format("{}{}:", kOfThisBlock, mod->imports.size());
+  const std::string_view kInterned{
+      arena_.AllocString(kStep.c_str(), kStep.size()), kStep.size()};
+  auto at = gen_prefix_scopes_.end() - 1;
+  if (import_item.is_wildcard) {
+    at = std::find_if(gen_prefix_scopes_.begin(), at,
+                      [&kOfThisBlock](std::string_view step) {
+                        return step.starts_with(kOfThisBlock);
+                      });
+  }
+  gen_prefix_scopes_.insert(at, kInterned);
+  mod->imports.back().scope_prefix = kInterned;
+  mod->instantiated_gen_bodies.insert_or_assign(
+      static_cast<const std::vector<ModuleItem*>*>(gen_body_owners_.back()),
+      gen_prefix_scopes_);
+  return kInterned;
+}
+
 void Elaborator::ElaborateGenerateBlockImport(ModuleItem* item,
                                               RtlirModule* mod) {
   mod->gen_block_imports.push_back({item, gen_block_path_});
-  size_t recorded = mod->imports.size();
+  ScopeMap enclosing_constants = cu_param_scope_;
   ElaborateGenerateBlockItem(item, mod);
-  if (mod->imports.size() == recorded) return;
-  std::string scope =
-      std::format("{}:import{}:", gen_prefix_, mod->imports.size());
-  std::string_view interned{arena_.AllocString(scope.c_str(), scope.size()),
-                            scope.size()};
-  mod->imports.back().scope_prefix = interned;
-  auto step = gen_prefix_scopes_.empty() ? gen_prefix_scopes_.end()
-                                         : gen_prefix_scopes_.end() - 1;
-  gen_prefix_scopes_.insert(step, interned);
+  cu_param_scope_ = std::move(enclosing_constants);
+  const std::string_view kStep = EnterImportStep(item->import_item, mod);
+  RecordBlockImport(item->import_item, kStep, mod);
+  std::erase_if(gen_loop_consts_, [&](const auto& loop) {
+    const bool kInReach =
+        NearestDeclarationOf(loop.first, *mod, gen_prefix_scopes_).loop_index !=
+        nullptr;
+    if (!kInReach) ForgetLocalName(loop.first);
+    return !kInReach;
+  });
 }
 
 }  // namespace delta

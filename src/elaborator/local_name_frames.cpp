@@ -40,6 +40,8 @@ void DeclareLocalName(std::string_view name) {
   g_locals->declared.insert(name);
 }
 
+void ForgetLocalName(std::string_view name) { g_locals->declared.erase(name); }
+
 bool DeclaresLocalName(std::string_view name) {
   return g_locals->declared.contains(name);
 }

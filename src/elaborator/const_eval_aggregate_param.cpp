@@ -17,6 +17,8 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_items_params.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/nearest_declaration.h"
+#include "elaborator/outer_scope_order.h"
 #include "elaborator/queue_dim.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_enum_member.h"
@@ -191,16 +193,6 @@ PartState UnitParamState(const UnitParamValue& param) {
                    PartShape{param.type, DimsOf(param.dims), 0, &param.scope}};
 }
 
-const UnitParamValue* ImportedByModule(const RtlirModule& mod,
-                                       std::string_view name) {
-  for (const RtlirImport& imp : mod.imports) {
-    if (const UnitParamValue* found = FindUnitParamValueImported(
-            {imp.package_name, imp.item_name, imp.is_wildcard}, name))
-      return found;
-  }
-  return nullptr;
-}
-
 bool DeclaresEnumConstant(const RtlirModule& mod, std::string_view name) {
   return std::ranges::any_of(
       mod.enum_constants, [&](const RtlirEnumMember& constant) {
@@ -214,10 +206,11 @@ const UnitParamValue* NamedUnitRoot(std::string_view name) {
   if (const UnitParamValue* own = FindUnitParamValueOwn(name)) return own;
   const RtlirModule* mod = RegisteredModule();
   if (mod == nullptr) return FindUnitParamValueInTheCompilationUnit(name);
+  if (const RtlirImportedName* imported =
+          NearestDeclarationOf(name, *mod, RegisteredGenPrefixes()).imported)
+    return ConstantImportedAs(*imported);
   if (DeclaresEnumConstant(*mod, name)) return nullptr;
-  if (const UnitParamValue* imported = ImportedByModule(*mod, name))
-    return imported;
-  return FindUnitParamValue(name);
+  return ConstantDeclaredOutside(name, *mod);
 }
 
 const UnitParamValue* UnitConstantRoot(const Expr* root) {

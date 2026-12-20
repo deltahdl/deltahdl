@@ -17,6 +17,7 @@ struct NearestDeclaration {
   const RtlirVariable* variable = nullptr;
   const RtlirNet* net = nullptr;
   const RtlirBlockType* type = nullptr;
+  const RtlirImportedName* imported = nullptr;
 };
 
 bool NamesAType(const NearestDeclaration& named);

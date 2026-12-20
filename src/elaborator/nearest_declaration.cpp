@@ -61,7 +61,8 @@ bool NamesAType(const NearestDeclaration& named) {
 bool NamesAValue(const NearestDeclaration& named) {
   return !NamesAType(named) &&
          (named.loop_index != nullptr || named.param != nullptr ||
-          named.variable != nullptr || named.net != nullptr);
+          named.variable != nullptr || named.net != nullptr ||
+          named.imported != nullptr);
 }
 
 void RecordBlockType(std::string_view name, const GenBlockPrefixes& blocks,
@@ -82,6 +83,7 @@ const RtlirParamDecl* NearestParam(std::string_view name,
   NearestPlace place(name, blocks);
   place.TakeNearest(mod.loop_indices);
   place.TakeNearest(mod.block_types);
+  place.TakeNearest(mod.block_imported_names);
   return place.TakeNearest(mod.params);
 }
 
@@ -109,6 +111,11 @@ NearestDeclaration NearestDeclarationOf(std::string_view name,
   if (const RtlirBlockType* type = place.TakeNearest(mod.block_types)) {
     nearest = NearestDeclaration();
     nearest.type = type;
+  }
+  if (const RtlirImportedName* imported =
+          place.TakeNearest(mod.block_imported_names)) {
+    nearest = NearestDeclaration();
+    nearest.imported = imported;
   }
   return nearest;
 }

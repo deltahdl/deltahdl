@@ -70,6 +70,14 @@ struct RtlirBlockType {
   std::string_view name;
 };
 
+struct RtlirImportedName {
+  std::string_view gen_block_prefix;
+  std::string_view name;
+  std::string_view package;
+  std::optional<int64_t> value;
+  std::optional<int64_t> two_state_reading;
+};
+
 struct HierStep {
   std::string_view name;
   bool has_index = false;

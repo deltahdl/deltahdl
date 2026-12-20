@@ -443,6 +443,8 @@ static std::optional<DeclaredValue> ValueIn(std::string_view name,
   if (kNamed.param != nullptr) return ParamValueOf(*kNamed.param, lookup.arena);
   if (kNamed.variable != nullptr && kNamed.variable->is_enum_constant)
     return DeclaredValue{EnumConstantType(*kNamed.variable, lookup)};
+  if (kNamed.imported != nullptr)
+    return ScopedValue(kNamed.imported->package, name, lookup.outer);
   if (std::optional<DeclaredValue> value =
           NetOrVariableValue(lookup.mod, StoredName(kNamed, name))) {
     return value;
