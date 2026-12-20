@@ -77,6 +77,12 @@ inline ConcatBlockDecl ConcatDeclOf(std::string_view name,
                          .selects = 0};
 }
 
+struct StreamScopeName {
+  std::string_view name;
+  const DataType* type = nullptr;
+  const std::vector<Expr*>* dims = nullptr;
+};
+
 class ElaboratorOperationRules : public ElaboratorData {
  protected:
   ElaboratorOperationRules(Arena& arena, DiagEngine& diag,
@@ -395,12 +401,18 @@ class ElaboratorOperationRules : public ElaboratorData {
   void WalkStmtsForStreamingContext(const Stmt* s);
   std::unordered_map<std::string_view, const DataType*> stream_operand_types_;
   void CheckStreamingSourceTargetType(const Expr* lhs, const Expr* rhs);
-  std::vector<std::pair<std::string_view, const DataType*>> stream_scope_types_;
+  std::vector<StreamScopeName> stream_scope_names_;
   const DataType* StreamNameType(std::string_view name) const;
   bool IsNonBitStreamType(const DataType& type) const;
   void ReportStreamIntoNonBitStream(const Expr* rhs, const DataType& target,
                                     SourceLoc loc);
   void CheckStreamingUnpackSourceType(const Expr* lhs, const Expr* rhs);
+  bool DeclaresStreamedAssoc(const StreamScopeName& declared) const;
+  bool StreamNameIsAssoc(std::string_view name) const;
+  void ReportAssocTakesStream(std::string_view name, SourceLoc loc);
+  void CheckStreamedAssocTarget(const Expr* target);
+  void CheckStreamInitializer(const StreamScopeName& declared, const Expr* init,
+                              SourceLoc loc);
 
   void ValidateBitStreamCast(const ModuleDecl* decl);
   void WalkExprForBitStreamCast(const Expr* expr);

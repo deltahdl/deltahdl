@@ -21,6 +21,7 @@ struct UnpackPlan {
   bool holds_cycle = false;
   bool skips_a_value = false;
   bool leaves_an_array = false;
+  bool names_an_assoc = false;
 };
 
 void PlanUnpackInto(const Expr* target, SimContext& ctx, Arena& arena,

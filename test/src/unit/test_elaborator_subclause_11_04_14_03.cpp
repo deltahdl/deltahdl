@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
@@ -226,6 +228,65 @@ TEST(StreamingUnpackElaboration, NetInContinuousStreamingTargetRejected) {
                             "a streaming concatenation written as a target "
                             "unpacks into variables, and 'w' is a net",
                             7, "11.4.14.3"));
+}
+
+TEST(StreamingUnpackElaboration, AnAssociativeArrayTargetIsRejected) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  typedef byte amap_t [string];\n"
+      "  byte s [int], w [*], a, b;\n"
+      "  amap_t n;\n"
+      "  initial begin\n"
+      "    {>>{s}} = 16'h1122;\n"
+      "    {>>{a, w, b}} = 24'h112233;\n"
+      "    {<<byte{n}} <= 8'h44;\n"
+      "  end\n"
+      "  function void f(byte p [int]);\n"
+      "    byte l [byte];\n"
+      "    amap_t t;\n"
+      "    {>>{p}} = 8'h55;\n"
+      "    {>>{l}} = 8'h66;\n"
+      "    {>>{t}} = 8'h77;\n"
+      "  endfunction\n"
+      "endmodule\n",
+      f);
+  struct Target {
+    const char* name;
+    int line;
+  };
+  for (const Target& target :
+       {Target{"s", 6}, Target{"w", 7}, Target{"n", 8}, Target{"p", 13},
+        Target{"l", 14}, Target{"t", 15}}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "associative array '" + std::string(target.name) +
+                                  "' cannot take the bits of a stream",
+                              target.line, "6.24.3"))
+        << target.name;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 6u);
+}
+
+TEST(StreamingUnpackElaboration, ATargetNamedLikeAnAssociativeArrayIsAccepted) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m(output logic [7:0] o);\n"
+      "  typedef byte fixed_t [2];\n"
+      "  class C; byte v; endclass\n"
+      "  byte s [int];\n"
+      "  C h [int];\n"
+      "  initial begin\n"
+      "    byte s;\n"
+      "    byte q [$];\n"
+      "    fixed_t x;\n"
+      "    {>>{s, o}} = 16'h1122;\n"
+      "    {>>{x, q}} = 24'h112233;\n"
+      "    {>>{h}} = 8'h44;\n"
+      "    {>>{h[1]}} = 8'h55;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.has_errors);
 }
 
 }  // namespace

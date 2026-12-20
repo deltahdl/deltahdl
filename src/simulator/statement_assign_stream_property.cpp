@@ -431,9 +431,10 @@ void UnpackTargets::AddPiece(const StreamedPiece& piece,
     plan_.skips_a_value = true;
     return;
   }
-  if (field.is_assoc && !piece.kind.handles) return;
   if (piece.kind.handles) {
     AddObjects(PieceValues(piece, kPiece.read(), env_.ctx));
+  } else if (field.is_assoc) {
+    plan_.names_an_assoc = true;
   } else if (field.is_dynamic) {
     const QueueObject* held = DynMemberQueue(kPiece.read(), env_.ctx);
     if (held == nullptr) held = DynMemberEmpty(field);
@@ -489,13 +490,15 @@ void UnpackTargets::AddMember(const ObjectMember& member) {
           ReplaceElements(*held, filled);
           env.ctx.NotifyClassHandleWatchers(obj.handle);
         });
+  } else if (ClassAssocProperty(&obj, &member.level, prop.name, env_.ctx) !=
+             nullptr) {
+    plan_.names_an_assoc = true;
   } else if (prop.IsArray() || prop.dim_sizes.size() >= 2) {
     AddClassArray(ClassArrayOfObject(&obj, &member.level, &member.prop),
                   kKind.layout, kItem);
   } else if (prop.is_string) {
     AddText(SlotOfMember(member, env_));
-  } else if (ClassAssocProperty(&obj, &member.level, prop.name, env_.ctx) ==
-             nullptr) {
+  } else {
     const ValueSlot kSlot = SlotOfMember(member, env_);
     AddValue(kSlot, prop.width_is_declared ? prop.width : kSlot.read().width,
              kKind.layout, kItem);
@@ -539,8 +542,10 @@ bool UnpackTargets::AddProperty(const StructTypeInfo* layout,
              });
     return true;
   }
-  if (FindAssocArrayOfBase(target_, env_.ctx, env_.arena) != nullptr)
+  if (FindAssocArrayOfBase(target_, env_.ctx, env_.arena) != nullptr) {
+    plan_.names_an_assoc = true;
     return true;
+  }
   ClassArrayRef ref;
   if (ResolveClassArray(target_, env_.ctx, env_.arena, ref)) {
     AddClassArray(ref, layout, item);
@@ -584,9 +589,10 @@ bool UnpackTargets::AddVariable(const StructTypeInfo* layout,
   const ArrayInfo* info = env_.ctx.FindArrayInfo(target_->text);
   if (info != nullptr && !info->is_dynamic)
     return AddVariableArray(*info, layout, item);
-  if (env_.ctx.FindQueue(target_->text) != nullptr ||
-      env_.ctx.FindAssocArray(target_->text) != nullptr) {
-    return false;
+  if (env_.ctx.FindQueue(target_->text) != nullptr) return false;
+  if (env_.ctx.FindAssocArray(target_->text) != nullptr) {
+    plan_.names_an_assoc = true;
+    return true;
   }
   Variable* var = ResolveLhsVariable(target_, env_.ctx);
   if (var == nullptr) return false;

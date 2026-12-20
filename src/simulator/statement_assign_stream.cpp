@@ -413,6 +413,7 @@ static void ReportPassedOver(const Expr* lhs, const UnpackPlan& plan,
                         Subclause("11.4.14.1"));
   }
   if (plan.leaves_an_array) ReportRangeOutsideArray(lhs, ctx);
+  if (plan.names_an_assoc) ReportAssocTakesStream(lhs->range.start, ctx);
 }
 
 static GreedyRoom RoomAtOnce(const UnpackPlan& plan, uint32_t stream_width,

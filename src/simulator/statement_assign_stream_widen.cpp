@@ -12,6 +12,7 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
 #include "simulator/eval_array.h"
+#include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_internal.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_function_args_internal.h"
@@ -73,6 +74,21 @@ static std::vector<Logic4Vec> SplitStreamLeftToRight(const Logic4Vec& stream,
     out.push_back(ExtractBitField(arena, widened, kLow, elem_width));
   }
   return out;
+}
+
+void ReportAssocTakesStream(SourceLoc loc, SimContext& ctx) {
+  ctx.GetDiag().Error(loc,
+                      "an associative array cannot take the bits of a stream",
+                      Subclause("6.24.3"));
+}
+
+bool ReportedStreamIntoAssoc(const Stmt* stmt, SimContext& ctx, Arena& arena) {
+  if (stmt->rhs == nullptr || stmt->rhs->kind != ExprKind::kStreamingConcat ||
+      FindAssocArrayOfBase(stmt->lhs, ctx, arena) == nullptr) {
+    return false;
+  }
+  ReportAssocTakesStream(stmt->lhs->range.start, ctx);
+  return true;
 }
 
 bool IsArrayBitStreamCast(const Expr* expr) {
@@ -274,7 +290,8 @@ bool TryBitStreamToUnpackedTarget(const Stmt* stmt, SimContext& ctx,
     const StreamFit kFit = BitStreamFitOf(stmt->rhs, stmt->lhs->range.start);
     return TryStreamingConcatToQueueTarget(stmt, ctx, arena) ||
            TryStreamToClassArray(stmt, kFit, ctx, arena) ||
-           TryStreamToFixedArray(stmt, kFit, ctx, arena);
+           TryStreamToFixedArray(stmt, kFit, ctx, arena) ||
+           ReportedStreamIntoAssoc(stmt, ctx, arena);
   }
   if (!IsArrayBitStreamCast(stmt->rhs)) return false;
   const StreamFit kFit = BitStreamFitOf(stmt->rhs, stmt->lhs->range.start);

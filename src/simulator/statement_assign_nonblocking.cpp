@@ -249,6 +249,7 @@ static bool TryHeldArrayNba(const Stmt* stmt, SimContext& ctx, Arena& arena) {
 
 static bool TryMemberArrayNba(const Stmt* stmt, bool delayed, SimContext& ctx,
                               Arena& arena) {
+  if (ReportedStreamIntoAssoc(stmt, ctx, arena)) return true;
   std::optional<Logic4Vec> bits;
   if (!PackMemberArraySource(stmt, ctx, arena, bits)) return false;
   const uint64_t kDelay = delayed ? IntraAssignDelayTicks(stmt, ctx, arena) : 0;

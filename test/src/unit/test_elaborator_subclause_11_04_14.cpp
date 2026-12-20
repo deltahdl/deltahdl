@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <string>
 
 #include "elaborator/type_eval.h"
 #include "fixture_elaborator.h"
@@ -427,6 +428,38 @@ TEST(StreamingConcatElaboration, StreamInAStatementsOtherExpressionsReported) {
         "expression other than an assignment or bit-stream cast",
         line, "11.4.14"));
   }
+}
+
+TEST(StreamingConcatElaboration, AnAssociativeArrayTakesNoStream) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  byte s [int], a [2], q [$];\n"
+      "  byte i [string] = {>>{16'h1122}};\n"
+      "  initial begin\n"
+      "    automatic byte d [int] = {>>{16'h3344}};\n"
+      "    automatic byte e [2] = {>>{16'h3344}};\n"
+      "    s = {>>{16'h5566}};\n"
+      "    s <= {<<byte{16'h7788}};\n"
+      "    a = {>>{16'h99aa}};\n"
+      "    q = {>>{16'hbbcc}};\n"
+      "    s[1] = {>>{8'hdd}};\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  struct Target {
+    const char* name;
+    int line;
+  };
+  for (const Target& target :
+       {Target{"i", 3}, Target{"d", 5}, Target{"s", 7}, Target{"s", 8}}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "associative array '" + std::string(target.name) +
+                                  "' cannot take the bits of a stream",
+                              target.line, "6.24.3"))
+        << target.line;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 4u);
 }
 
 }  // namespace

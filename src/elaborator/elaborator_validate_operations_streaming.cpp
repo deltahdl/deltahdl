@@ -209,12 +209,47 @@ void ElaboratorOperationRules::WalkExprForStreamingContext(
 
 const DataType* ElaboratorOperationRules::StreamNameType(
     std::string_view name) const {
-  for (auto it = stream_scope_types_.rbegin(); it != stream_scope_types_.rend();
+  for (auto it = stream_scope_names_.rbegin(); it != stream_scope_names_.rend();
        ++it) {
-    if (it->first == name) return it->second;
+    if (it->name == name) return it->type;
   }
   auto found = stream_operand_types_.find(name);
   return found == stream_operand_types_.end() ? nullptr : found->second;
+}
+
+bool ElaboratorOperationRules::DeclaresStreamedAssoc(
+    const StreamScopeName& declared) const {
+  if (!declared.dims->empty()) return DeclaresAssocArray(*declared.dims);
+  auto named = td_array_dims_.find(declared.type->type_name);
+  return named != td_array_dims_.end() && DeclaresAssocArray(named->second);
+}
+
+bool ElaboratorOperationRules::StreamNameIsAssoc(std::string_view name) const {
+  for (auto it = stream_scope_names_.rbegin(); it != stream_scope_names_.rend();
+       ++it) {
+    if (it->name == name) return DeclaresStreamedAssoc(*it);
+  }
+  auto found = var_array_info_.find(name);
+  return found != var_array_info_.end() && found->second.is_assoc;
+}
+
+void ElaboratorOperationRules::ReportAssocTakesStream(std::string_view name,
+                                                      SourceLoc loc) {
+  diag_.Error(
+      loc,
+      std::format("associative array '{}' cannot take the bits of a stream",
+                  name),
+      Subclause("6.24.3"));
+}
+
+void ElaboratorOperationRules::CheckStreamedAssocTarget(const Expr* target) {
+  if (target->kind != ExprKind::kIdentifier) return;
+  const DataType* element = StreamNameType(target->text);
+  if (element != nullptr &&
+      ResolvedTypeKind(*element, typedefs_) != DataTypeKind::kNamed &&
+      StreamNameIsAssoc(target->text)) {
+    ReportAssocTakesStream(target->text, target->range.start);
+  }
 }
 
 bool ElaboratorOperationRules::IsNonBitStreamType(const DataType& type) const {
@@ -242,12 +277,24 @@ void ElaboratorOperationRules::CheckStreamingSourceTargetType(const Expr* lhs,
   const DataType* type = StreamNameType(lhs->text);
   if (type != nullptr)
     ReportStreamIntoNonBitStream(rhs, *type, lhs->range.start);
+  if (rhs->kind == ExprKind::kStreamingConcat && StreamNameIsAssoc(lhs->text))
+    ReportAssocTakesStream(lhs->text, lhs->range.start);
+}
+
+void ElaboratorOperationRules::CheckStreamInitializer(
+    const StreamScopeName& declared, const Expr* init, SourceLoc loc) {
+  ReportStreamIntoNonBitStream(init, *declared.type, loc);
+  if (init != nullptr && init->kind == ExprKind::kStreamingConcat &&
+      DeclaresStreamedAssoc(declared)) {
+    ReportAssocTakesStream(declared.name, loc);
+  }
 }
 
 void ElaboratorOperationRules::CheckStreamingUnpackSourceType(const Expr* lhs,
                                                               const Expr* rhs) {
   if (!lhs || !rhs) return;
   if (lhs->kind != ExprKind::kStreamingConcat) return;
+  for (const Expr* target : lhs->elements) CheckStreamedAssocTarget(target);
   if (rhs->kind != ExprKind::kIdentifier) return;
   const DataType* type = StreamNameType(rhs->text);
   if (type == nullptr || !IsNonBitStreamType(*type)) return;
@@ -273,13 +320,16 @@ void ElaboratorOperationRules::WalkStmtsForStreamingContext(const Stmt* s) {
                     (s->kind == StmtKind::kVarDecl && e == s->var_init);
     WalkExprForStreamingContext(e, assigned);
   });
-  const size_t kMark = stream_scope_types_.size();
+  const size_t kMark = stream_scope_names_.size();
   ForEachChildStmt(
       s, [&](Stmt* const& sub) { WalkStmtsForStreamingContext(sub); });
-  stream_scope_types_.resize(kMark);
+  stream_scope_names_.resize(kMark);
   if (s->kind == StmtKind::kVarDecl) {
-    ReportStreamIntoNonBitStream(s->var_init, s->var_decl_type, s->range.start);
-    stream_scope_types_.emplace_back(s->var_name, &s->var_decl_type);
+    const StreamScopeName kDeclared{.name = s->var_name,
+                                    .type = &s->var_decl_type,
+                                    .dims = &s->var_unpacked_dims};
+    CheckStreamInitializer(kDeclared, s->var_init, s->range.start);
+    stream_scope_names_.push_back(kDeclared);
   }
 }
 
@@ -299,12 +349,19 @@ void ElaboratorOperationRules::ValidateStreamingItem(const ModuleItem* item) {
   if (item->kind == ModuleItemKind::kVarDecl ||
       item->kind == ModuleItemKind::kNetDecl)
     WalkExprForStreamingContext(item->init_expr, true);
-  if (item->kind == ModuleItemKind::kVarDecl)
-    ReportStreamIntoNonBitStream(item->init_expr, item->data_type, item->loc);
-  for (const FunctionArg& formal : item->func_args)
-    stream_scope_types_.emplace_back(formal.name, &formal.data_type);
+  if (item->kind == ModuleItemKind::kVarDecl) {
+    CheckStreamInitializer({.name = item->name,
+                            .type = &item->data_type,
+                            .dims = &item->unpacked_dims},
+                           item->init_expr, item->loc);
+  }
+  for (const FunctionArg& formal : item->func_args) {
+    stream_scope_names_.push_back({.name = formal.name,
+                                   .type = &formal.data_type,
+                                   .dims = &formal.unpacked_dims});
+  }
   for (const Stmt* s : item->func_body_stmts) WalkStmtsForStreamingContext(s);
-  stream_scope_types_.clear();
+  stream_scope_names_.clear();
   if (item->kind == ModuleItemKind::kContAssign) {
     WalkExprForStreamingContext(item->assign_lhs, true);
     WalkExprForStreamingContext(item->assign_rhs, true);

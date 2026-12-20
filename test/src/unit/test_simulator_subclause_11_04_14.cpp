@@ -657,4 +657,41 @@ TEST(StreamingConcatSim,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(StreamingConcatSim, AnAssociativeArrayOfAClassOrPackageTakesNoStream) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package p;\n"
+                       "  byte m[int] = {>>{16'h1122}};\n"
+                       "endpackage\n"
+                       "module t;\n"
+                       "  class C;\n"
+                       "    byte m[int] = {>>{16'h3344}};\n"
+                       "    static byte s[string] = {>>{16'h5566}};\n"
+                       "    static function void f();\n"
+                       "      automatic byte l[int] = {>>{16'h7788}};\n"
+                       "      $display(\"%0d\", l.num());\n"
+                       "    endfunction\n"
+                       "  endclass\n"
+                       "  C c;\n"
+                       "  initial begin\n"
+                       "    c = new;\n"
+                       "    $display(\"%0d %0d %0d\", p::m.num(), c.m.num(),\n"
+                       "             C::s.num());\n"
+                       "    C::f();\n"
+                       "    c.m[1] = 8'h01;\n"
+                       "    c.m <= {>>{16'h99aa}};\n"
+                       "    #1 $display(\"%0d %h\", c.m.num(), c.m[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 0 0\n0\n1 01\n");
+  for (const int kLine : {2, 6, 7, 9, 20}) {
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(),
+                      "an associative array cannot take the bits of a stream",
+                      kLine, "6.24.3"))
+        << kLine;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 5u);
+}
+
 }  // namespace

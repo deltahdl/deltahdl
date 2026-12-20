@@ -733,4 +733,71 @@ TEST(StreamingUnpackSim, AnArrayOfQueuesIsManyItemsOfVariableSize) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(StreamingUnpackSim, AnAssociativeArrayReachedInAnyWayIsReported) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  class C; byte n; byte m[int]; byte z; endclass\n"
+          "  typedef struct { byte n; byte m[int]; byte z; } S;\n"
+          "  class W;\n"
+          "    static function void fill();\n"
+          "      byte l[int];\n"
+          "      l[4] = 8'h04;\n"
+          "      {>>{l}} = 8'h99;\n"
+          "      $display(\"%0d %h\", l.size(), l[4]);\n"
+          "    endfunction\n"
+          "  endclass\n"
+          "  C o = new;\n"
+          "  S s;\n"
+          "  byte a, b;\n"
+          "  initial begin\n"
+          "    o.m[3] = 8'h03; s.m[5] = 8'h05;\n"
+          "    {>>{a, o.m, b}} = 16'h1122;\n"
+          "    $display(\"%h %0d %h %h\", a, o.m.size(), o.m[3], b);\n"
+          "    {>>{o}} = 16'h3344;\n"
+          "    $display(\"%h %0d %h %h\", o.n, o.m.size(), o.m[3], o.z);\n"
+          "    {>>{s}} = 16'h5566;\n"
+          "    $display(\"%h %0d %h %h\", s.n, s.m.size(), s.m[5], s.z);\n"
+          "    o.m = {>>{8'h77}};\n"
+          "    $display(\"%0d %h\", o.m.size(), o.m[3]);\n"
+          "    W::fill();\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "11 1 03 22\n33 1 03 44\n55 1 05 66\n1 03\n1 04\n");
+  for (const int kLine : {8, 17, 19, 21, 23}) {
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(),
+                      "an associative array cannot take the bits of a stream",
+                      kLine, "6.24.3"))
+        << kLine;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 5u);
+}
+
+TEST(StreamingUnpackSim, AnAssociativeArrayOfHandlesHasItsObjectsFilled) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "module t;\n"
+                "  class Q; byte v; endclass\n"
+                "  class O; Q m[int]; byte z; endclass\n"
+                "  Q m[int];\n"
+                "  O o = new;\n"
+                "  byte z;\n"
+                "  initial begin\n"
+                "    m[5] = new; m[2] = new; m[3] = null;\n"
+                "    {>>{m, z}} = 24'h112233;\n"
+                "    $display(\"%h %h %h %0d\", m[2].v, m[5].v, z, m.size());\n"
+                "    o.m[9] = m[5]; o.m[1] = m[2];\n"
+                "    {>>{o}} = 24'h445566;\n"
+                "    $display(\"%h %h %h %0d\", m[2].v, m[5].v, o.z,\n"
+                "             o.m.size());\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "11 22 33 3\n44 55 66 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
