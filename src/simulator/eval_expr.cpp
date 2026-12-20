@@ -322,19 +322,18 @@ bool TryEvalEventTriggeredCall(const Expr* expr, SimContext& ctx, Arena& arena,
   return true;
 }
 
-static Logic4Vec ResolveMemberByType(std::string_view base_name,
-                                     std::string_view field_name,
-                                     SimContext& ctx, Arena& arena,
-                                     SourceLoc loc) {
+static Logic4Vec ResolveMemberByType(const MemberAccess& ma) {
+  std::string_view base_name = ma.base_name;
+  std::string_view field_name = ma.field_name;
+  const Variable* base_var = ma.base_var;
+  SimContext& ctx = ma.ctx;
+  Arena& arena = ma.arena;
   Logic4Vec out;
   if (TryThisSuperMember(base_name, field_name, ctx, arena, out)) return out;
 
-  auto* base_var = ctx.FindVariable(base_name);
-  const StructTypeInfo* sinfo = StructLayoutOfName(base_name, ctx);
-
-  MemberAccess ma{base_name, field_name, base_var, ctx, arena, loc};
-
-  if (base_var && sinfo) {
+  const StructTypeInfo* sinfo =
+      base_var != nullptr ? StructLayoutOfName(base_name, ctx) : nullptr;
+  if (sinfo != nullptr) {
     if (TryUnionTagMismatch(ma, sinfo, out)) {
       return out;
     }
@@ -550,6 +549,7 @@ bool HeadNamesAnInstance(const Expr* expr, SimContext& ctx) {
 static Variable* FindReferencedVariable(const Expr* expr,
                                         const std::string& resolved,
                                         SimContext& ctx, Arena& arena) {
+  if (StartsAtAClassMember(expr, ctx)) return ctx.FindLocalVariable(resolved);
   std::string rooted = RootedReferenceKey(expr);
   auto* var = rooted.empty() ? nullptr : ctx.FindVariable(rooted);
   if (var == nullptr) var = ctx.FindVariable(resolved);
@@ -587,6 +587,26 @@ static bool TryMemberOfAValue(const Expr* expr, SimContext& ctx, Arena& arena,
          TryContainerElementMember(expr, ctx, arena, out);
 }
 
+static Logic4Vec ReadMemberPastName(const Expr* expr, const std::string& path,
+                                    SimContext& ctx, Arena& arena) {
+  const bool kOwn = StartsAtAClassMember(expr, ctx);
+  const size_t kDot = kOwn ? path.find('.') : MemberPathSplit(path, ctx);
+  if (kDot == std::string::npos) return MakeLogic4Vec(arena, 1);
+  const std::string_view kBase = std::string_view(path).substr(0, kDot);
+  Variable* base_var = kOwn ? nullptr : ctx.FindVariable(kBase);
+  if (base_var == nullptr && !kOwn) {
+    if (const Variable* local = FunctionStaticLocal(expr, ctx, arena))
+      return local->value;
+  }
+  return ResolveMemberByType(
+      {.base_name = kBase,
+       .field_name = std::string_view(path).substr(kDot + 1),
+       .base_var = base_var,
+       .ctx = ctx,
+       .arena = arena,
+       .loc = expr->range.start});
+}
+
 Logic4Vec EvalMemberAccess(const Expr* expr, SimContext& ctx, Arena& arena) {
   CallResultReceiverScope receiver(expr, ctx, arena);
   Logic4Vec out;
@@ -603,22 +623,12 @@ Logic4Vec EvalMemberAccess(const Expr* expr, SimContext& ctx, Arena& arena) {
 
   auto resolved = HierarchicalReferenceName(expr);
   if (TryLocalScopeQualifier(resolved, ctx, out)) return out;
-  if (auto* var = FindReferencedVariable(expr, resolved, ctx, arena)) {
+  if (auto* var = FindReferencedVariable(expr, resolved, ctx, arena))
     return ReadReferencedVariable(*var, ctx);
-  }
-  if (TryInterfaceInstancePathHandle(expr, ctx, arena, out)) return out;
-
-  auto dot = MemberPathSplit(resolved, ctx);
-  if (dot == std::string::npos) return MakeLogic4Vec(arena, 1);
-  auto base_name = std::string_view(resolved).substr(0, dot);
-  if (ctx.FindVariable(base_name) == nullptr) {
-    if (Variable* local = FunctionStaticLocal(expr, ctx, arena)) {
-      return local->value;
-    }
-  }
-  auto field_name = std::string_view(resolved).substr(dot + 1);
-  return ResolveMemberByType(base_name, field_name, ctx, arena,
-                             expr->range.start);
+  if (!StartsAtAClassMember(expr, ctx) &&
+      TryInterfaceInstancePathHandle(expr, ctx, arena, out))
+    return out;
+  return ReadMemberPastName(expr, resolved, ctx, arena);
 }
 
 }  // namespace delta

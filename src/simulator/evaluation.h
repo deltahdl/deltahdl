@@ -69,6 +69,11 @@ bool HasUnknownBits(const Logic4Vec& v);
 bool NameDenotesVariable(std::string_view name, SimContext& ctx);
 
 bool ClassScopeDeclares(std::string_view name, SimContext& ctx);
+
+bool ClassMemberHides(std::string_view name, SimContext& ctx);
+
+bool StartsAtAClassMember(const Expr* path, SimContext& ctx);
+
 Logic4Vec MakeAllX(Arena& arena, uint32_t width);
 
 Logic4Vec MakeAllHighZ(Arena& arena, uint32_t width);

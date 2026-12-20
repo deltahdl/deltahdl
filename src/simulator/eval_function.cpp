@@ -140,13 +140,11 @@ bool ResolveInstanceMethod(const MethodCallParts& parts, SimContext& ctx,
   if (parts.var_name == "this")
     return ResolveMethodOnThis(parts.method_name, ctx, info);
   auto class_type = ctx.GetVariableClassType(parts.var_name);
-  if (class_type.empty()) {
+  if (!class_type.empty() && NameDenotesArrayOfHandles(parts.var_name, ctx))
+    return false;
+  if (class_type.empty() || !NameDenotesVariable(parts.var_name, ctx))
     return ResolveMethodOnPropertyHandle(parts, ctx, info);
-  }
-  if (NameDenotesArrayOfHandles(parts.var_name, ctx)) return false;
-  auto* var = ctx.FindVariable(parts.var_name);
-  if (!var) return false;
-  auto handle = var->value.ToUint64();
+  auto handle = ctx.FindVariable(parts.var_name)->value.ToUint64();
   if (handle == kNullClassHandle) {
     return ResolveThroughNullHandle(parts, class_type, ctx, info);
   }

@@ -95,9 +95,20 @@ bool ClassScopeDeclares(std::string_view name, SimContext& ctx) {
 }
 
 bool NameDenotesVariable(std::string_view name, SimContext& ctx) {
-  if (ctx.FindVariable(name) == nullptr) return false;
-  if (ctx.FindLocalVariable(name) != nullptr) return true;
-  return !ClassScopeDeclares(name, ctx);
+  return ctx.FindVariable(name) != nullptr && !ClassMemberHides(name, ctx);
+}
+
+bool ClassMemberHides(std::string_view name, SimContext& ctx) {
+  return ctx.FindLocalVariable(name) == nullptr &&
+         ClassScopeDeclares(name, ctx);
+}
+
+bool StartsAtAClassMember(const Expr* path, SimContext& ctx) {
+  const Expr* head = path;
+  while (head->kind == ExprKind::kMemberAccess && !head->is_scope_resolution)
+    head = head->lhs;
+  return head->kind == ExprKind::kIdentifier && head->scope_prefix.empty() &&
+         ClassMemberHides(head->text, ctx);
 }
 
 static bool TryInterfaceInstanceHandle(std::string_view name, SimContext& ctx,

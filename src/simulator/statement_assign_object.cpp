@@ -193,7 +193,7 @@ static MemberNewBase MemberNewBaseClass(const Expr* base_expr,
                               ? ScopedClassKey(base_expr, arena)
                               : base_expr->text;
   auto base_type = ctx.GetVariableClassType(base);
-  if (!base_type.empty()) {
+  if (!base_type.empty() && !ClassMemberHides(base, ctx)) {
     const Variable* var = ctx.FindVariable(base);
     const ClassObject* obj =
         var != nullptr ? ctx.GetClassObject(var->value.ToUint64()) : nullptr;

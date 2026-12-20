@@ -45,6 +45,10 @@ size_t MemberPathSplit(const std::string& path, SimContext& ctx) {
   return first;
 }
 
+static Variable* VariableNamed(std::string_view name, SimContext& ctx) {
+  return ClassMemberHides(name, ctx) ? nullptr : ctx.FindVariable(name);
+}
+
 static const StructTypeInfo* StructLayoutOfWholeName(std::string_view name,
                                                      SimContext& ctx) {
   if (const Variable* local = ctx.FindLocalVariable(name)) {
@@ -99,7 +103,7 @@ const StructTypeInfo* PropertyAggregateLayout(std::string_view name,
     std::string_view base = name.substr(0, dot);
     prop = name.substr(dot + 1);
     if (prop.find('.') != std::string_view::npos) return nullptr;
-    const Variable* handle = ctx.FindVariable(base);
+    const Variable* handle = VariableNamed(base, ctx);
     if (handle == nullptr || StructLayoutOfName(base, ctx) != nullptr)
       return nullptr;
     obj = ctx.GetClassObject(handle->value.ToUint64());
@@ -359,7 +363,7 @@ static bool StaticPropertyRoot(const ClassObject* obj, std::string_view prop,
 
 static bool FindStructRoot(std::string_view name, std::string& path,
                            SimContext& ctx, StructRoot& root) {
-  Variable* var = ctx.FindVariable(name);
+  Variable* var = VariableNamed(name, ctx);
   if (var != nullptr) {
     if (const StructTypeInfo* info = StructLayoutOfName(name, ctx)) {
       root = {&var->value, var, info};
@@ -450,7 +454,7 @@ const StructTypeInfo* ContainerElementLayout(const Expr* base,
   const bool kOneLevel = path.find('.') == std::string::npos;
   if (kOneLevel && name == "this") {
     obj = ctx.CurrentThis();
-  } else if (Variable* var = ctx.FindVariable(name);
+  } else if (const Variable* var = VariableNamed(name, ctx);
              kOneLevel && var != nullptr &&
              !ctx.GetVariableClassType(name).empty()) {
     obj = ctx.GetClassObject(var->value.ToUint64());
@@ -485,7 +489,7 @@ const StructTypeInfo* StructLayoutOfOperand(const Expr* e, SimContext& ctx) {
   if (e->kind != ExprKind::kMemberAccess || !MemberChainPath(e, name, path))
     return nullptr;
   if (path.find('.') == std::string::npos) {
-    Variable* var = ctx.FindVariable(name);
+    const Variable* var = VariableNamed(name, ctx);
     ClassObject* obj = name == "this" ? ctx.CurrentThis() : nullptr;
     if (var != nullptr && !ctx.GetVariableClassType(name).empty())
       obj = ctx.GetClassObject(var->value.ToUint64());
@@ -502,7 +506,8 @@ const StructTypeInfo* StructLayoutOfOperand(const Expr* e, SimContext& ctx) {
 static bool NamedStructRoot(const Expr* access, SimContext& ctx,
                             StructRoot& root, std::string& path) {
   std::string key;
-  if (!MemberChainKey(access, key, path)) return false;
+  if (!MemberChainKey(access, key, path) || StartsAtAClassMember(access, ctx))
+    return false;
   const std::string kName = HierarchicalReferenceName(access);
   const size_t kDot = MemberPathSplit(kName, ctx);
   if (kDot == std::string::npos) return false;

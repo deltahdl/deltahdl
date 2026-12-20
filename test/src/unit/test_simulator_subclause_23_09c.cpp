@@ -393,4 +393,118 @@ TEST(CovergroupItemNames, AreNotTheSamplingObjectsOutsideAClass) {
       "100 1 16\n100\n");
 }
 
+constexpr std::string_view kOwnStructure =
+    "typedef struct packed {bit [7:0] hi; bit [7:0] lo;} sub_t;\n"
+    "typedef struct {int p; int q; sub_t t;} outer_t;\n"
+    "typedef struct {int q; sub_t t; int p;} own_t;\n";
+
+TEST(OwnPropertyPaths, ReadTheMembersOfTheClassesStructure) {
+  for (std::string_view outer : {"outer_t s;\n", "own_t s;\n"}) {
+    ExpectInEachPlace(
+        std::string(kOwnStructure)
+            .append(outer)
+            .append("class D;\n"
+                    "  own_t s = '{q: 7, t: 16'h1234, p: 8};\n"
+                    "  function int p(); return s.p; endfunction\n"
+                    "  function int lo(); return s.t.lo; endfunction\n"
+                    "  function int copied();\n"
+                    "    own_t c;\n"
+                    "    c = s;\n"
+                    "    return c.p + c.q;\n"
+                    "  endfunction\n"
+                    "  function int hidden();\n"
+                    "    own_t s = '{q: 1, t: 16'h0004, p: 3};\n"
+                    "    return s.p + s.t.lo;\n"
+                    "  endfunction\n"
+                    "endclass\n"),
+        "    s.p = 5; s.q = 6; s.t = 16'hABCD;\n"
+        "    $display(\"%0d %0d %0d %0d %0d\", d.p(), d.lo(), d.copied(),\n"
+        "             d.hidden(), s.p);\n",
+        "8 52 15 7 5\n");
+  }
+}
+
+TEST(OwnPropertyPaths, ReachTheQueueInTheClassesStructure) {
+  for (std::string_view outer :
+       {"struct {int n; int d[$];} s;\n", "own_t s;\n"}) {
+    ExpectInEachPlace(
+        std::string("typedef struct {int d[$];} own_t;\n")
+            .append(outer)
+            .append("class D;\n"
+                    "  own_t s;\n"
+                    "  function void put(int v); s.d.push_back(v); "
+                    "endfunction\n"
+                    "  function int count(); return s.d.size(); endfunction\n"
+                    "  function int at(int i); return s.d[i]; endfunction\n"
+                    "endclass\n"),
+        "    d.put(7); d.put(8); s.d.push_back(3);\n"
+        "    $display(\"%0d %0d %0d %0d\", d.count(), d.at(1), s.d.size(),\n"
+        "             s.d[0]);\n",
+        "2 8 1 3\n");
+  }
+}
+
+constexpr std::string_view kOwnHandle =
+    "class J;\n"
+    "  int x = 1;\n"
+    "  int q [$];\n"
+    "  J next;\n"
+    "  function int f(); return 10; endfunction\n"
+    "endclass\n"
+    "class K;\n"
+    "  int y = 3;\n"
+    "  int x = 4;\n"
+    "  int q [$];\n"
+    "  K next;\n"
+    "  function int f(); return 20; endfunction\n"
+    "endclass\n"
+    "J h = new;\n"
+    "class D;\n"
+    "  K h;\n"
+    "  function new(); h = new; h.next = new; endfunction\n"
+    "  function void set(int v);\n"
+    "    h.x = v; h.next.x = v + 2; h.q.push_back(v);\n"
+    "  endfunction\n"
+    "  task renew(); h = new; h.x = h.x + 1; endtask\n"
+    "  function int x(); return h.x; endfunction\n"
+    "  function int far(); return h.next.x; endfunction\n"
+    "  function int count(); return h.q.size(); endfunction\n"
+    "  function int f(); return h.f(); endfunction\n"
+    "  function int hidden(J h); return h.f() + h.x; endfunction\n"
+    "endclass\n";
+
+TEST(OwnPropertyPaths, ReachTheObjectTheClassesHandleHolds) {
+  ExpectInEachPlace(
+      kOwnHandle,
+      "    d.set(9);\n"
+      "    $display(\"%0d %0d %0d %0d\", d.x(), d.far(), d.count(), d.f());\n"
+      "    $display(\"%0d %0d %0d\", h.x, h.q.size(), d.hidden(h));\n",
+      "9 11 1 20\n1 0 11\n");
+}
+
+TEST(OwnPropertyPaths, GiveTheClassesHandleAnObjectOfItsOwnClass) {
+  ExpectInEachPlace(
+      kOwnHandle,
+      "    d.renew();\n"
+      "    $display(\"%0d %0d %0d %0d\", d.x(), d.f(), h.x, h.f());\n",
+      "5 20 1 10\n");
+}
+
+TEST(OwnPropertyPaths, PassOverAnInstanceOfThePropertysName) {
+  ExpectIn({.opening = "module sub;\n  int p = 5;\nendmodule\n"
+                       "module m;\n  sub s();\n",
+            .closing = ""},
+           "typedef struct {int q; int p;} own_t;\n"
+           "class D;\n"
+           "  own_t s = '{q: 7, p: 8};\n"
+           "  function int get(); return s.p; endfunction\n"
+           "  function int low(); return s.p[1:0]; endfunction\n"
+           "  function void set(); s.p = 9; endfunction\n"
+           "endclass\n",
+           "    $display(\"%0d %0d\", d.get(), s.p);\n"
+           "    d.set();\n"
+           "    $display(\"%0d %0d %0d\", d.get(), d.low(), s.p);\n",
+           "8 5\n9 1 5\n");
+}
+
 }  // namespace

@@ -124,6 +124,7 @@ Variable* ResolveLhsVariable(const Expr* lhs, SimContext& ctx) {
   if (lhs->kind == ExprKind::kMemberAccess) {
     std::string name;
     BuildLhsName(lhs, name);
+    if (StartsAtAClassMember(lhs, ctx)) return ctx.FindLocalVariable(name);
     std::string rooted = RootedReferenceKey(name);
     if (!rooted.empty()) {
       if (Variable* var = ctx.FindVariable(rooted)) return var;
