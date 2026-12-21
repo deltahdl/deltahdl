@@ -24,4 +24,20 @@ TEST(BuiltinMethodElaboration, AssocArraySizeOk) {
              "endmodule\n"));
 }
 
+TEST(BuiltinMethodElaboration,
+     NumOfAnArrayIndexedByANestedClassThroughATypedef) {
+  EXPECT_TRUE(
+      ElabOk("module m;\n"
+             "  class C;\n"
+             "    int p;\n"
+             "    class K; endclass\n"
+             "    class L; endclass\n"
+             "  endclass\n"
+             "  typedef C ct;\n"
+             "  int aa[ct::L];\n"
+             "  int n;\n"
+             "  initial n = aa.num();\n"
+             "endmodule\n"));
+}
+
 }  // namespace
