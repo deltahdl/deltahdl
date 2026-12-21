@@ -212,9 +212,7 @@ static std::optional<std::vector<PackedRange>> TypeNameDims(
   named.type_name = name;
   const DataType* type = StagedTypeBehind(named, ctx).type;
   if (type == nullptr) return std::nullopt;
-  if (HasNoDimensions(*type) || (type->kind == DataTypeKind::kNamed &&
-                                 ctx.FindClassType(type->type_name) != nullptr))
-    return std::vector<PackedRange>{};
+  if (HasNoDimensions(*type)) return std::vector<PackedRange>{};
   uint32_t width = DeclaredTypeWidth(*type, ctx);
   if (width == 0) return std::nullopt;
   return std::vector<PackedRange>{PackedRange::Implicit(width)};
