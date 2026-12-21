@@ -136,4 +136,24 @@ TEST(NamedParamAssignment, ArrayParameterOverrideReadsTheInstantiatingScope) {
             "9 10\n");
 }
 
+TEST(NamedParamAssignment, AnEmptyNamedTypeActualOfAClassKeepsItsDefault) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C #(type T = bit [3:0], T V = 20);\n"
+                       "  static int s;\n"
+                       "  T p;\n"
+                       "endclass\n"
+                       "module top;\n"
+                       "  C#(.T()) o;\n"
+                       "  initial begin\n"
+                       "    o = new;\n"
+                       "    o.p = -1;\n"
+                       "    C#(.T())::s = 5;\n"
+                       "    $display(\"%0d %0d %0d %0d\", C#(.T())::V,\n"
+                       "             C#(.T(), .V(25))::V, o.p, C#()::s);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "4 9 15 5\n");
+}
+
 }  // namespace

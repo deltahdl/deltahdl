@@ -272,7 +272,10 @@ void ClassParamSizer::Record(size_t i, const Logic4Vec& val) {
 const DataType* ActualForParam(const std::vector<DataType>& actuals, size_t i,
                                std::string_view pname) {
   for (const auto& actual : actuals) {
-    if (actual.param_arg_name == pname) return &actual;
+    if (actual.param_arg_name != pname) continue;
+    const bool kLeftEmpty = actual.kind == DataTypeKind::kImplicit &&
+                            actual.type_ref_expr == nullptr;
+    return kLeftEmpty ? nullptr : &actual;
   }
   if (i < actuals.size() && actuals[i].param_arg_name.empty())
     return &actuals[i];
