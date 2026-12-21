@@ -224,6 +224,27 @@ TEST(AlwaysCombBlockCallSim, AFunctionCalledThroughOthersWakes) {
       "24 at 0\n32 at 2\n44 at 3\n");
 }
 
+TEST(AlwaysCombBlockCallSim, AFunctionCalledTwiceOrRecursivelyWakes) {
+  ExpectEachPrints(
+      "module m;\n"
+      "  int g = 1, h = 1, a = 2, y, z;\n"
+      "  function int f(int x); return x + g; endfunction\n"
+      "  function automatic int r(int n);\n"
+      "    return n == 0 ? h : r(n - 1) + 1;\n"
+      "  endfunction\n"
+      "  always_comb begin\n"
+      "    y = f(a) + f(1);\n"
+      "    z = r(a);\n"
+      "    $display(\"%0d %0d at %0t\", y, z, $time);\n"
+      "  end\n"
+      "  initial begin\n"
+      "    #1 g = 5;\n"
+      "    #1 h = 7;\n"
+      "  end\n"
+      "endmodule\n",
+      "5 3 at 0\n13 3 at 1\n13 9 at 2\n");
+}
+
 TEST(AlwaysCombBlockCallSim, OnlyThePartAnOuterFunctionReadsWakes) {
   ExpectEachPrints(
       "module m;\n"
