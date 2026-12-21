@@ -49,8 +49,7 @@ bool IsFieldStep(const Expr& e) {
 }
 
 bool NamesObject(const Expr& e) {
-  return e.kind == ExprKind::kIdentifier ||
-         (e.kind == ExprKind::kMemberAccess && e.is_scope_resolution);
+  return e.kind == ExprKind::kIdentifier || e.kind == ExprKind::kMemberAccess;
 }
 
 const Expr* PrefixOf(const Expr& e) {
@@ -398,7 +397,7 @@ std::vector<PartRead> InferPartReads(const Stmt* body,
                    .constants = constants,
                    .locals = {},
                    .knows_strings = true};
-  if (body != nullptr) HideLeadingDeclarations(body->stmts, own);
+  HideLeadingDeclarations(body->stmts, own);
   ReadStatements({body}, std::move(own), arena, found);
   ReadCalledFunctions(body, calls, constants, arena, found);
   std::vector<PartRead> reads;
