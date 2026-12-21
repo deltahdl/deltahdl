@@ -160,9 +160,8 @@ static std::vector<DeclaredDim> DeclaredDims(const ArrayInfo& info) {
     return dims;
   }
   for (size_t d = 0; d < info.dim_sizes.size(); ++d) {
-    bool desc = d < info.dim_descending.size() ? info.dim_descending[d]
-                                               : d == 0 && info.is_descending;
-    dims.push_back({info.dim_los[d], info.dim_sizes[d], desc});
+    dims.push_back(
+        {info.dim_los[d], info.dim_sizes[d], info.dim_descending[d]});
   }
   return dims;
 }
