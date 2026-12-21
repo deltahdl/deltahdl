@@ -240,15 +240,15 @@ void Lowerer::LowerModule(const RtlirModule* mod) {
   LowerParamsAwaitingImports();
   for (auto* cls : mod->class_decls) RegisterModuleClassDecl(mod, cls);
   RegisterChildInstanceKeys(mod);
-  LowerModuleVariables({}, mod);
-  RegisterModulePorts(mod, ctx_, arena_);
   RegisterModuleSubroutines(mod, ctx_);
-  RegisterModuleLets(mod, inst_prefix_, ctx_);
-  for (auto* cls : mod->class_decls) InitClassStaticProperties(cls);
   RegisterInstanceSubroutines(mod, std::string(mod->name) + ".", ctx_, arena_);
   RegisterGenBlockSubroutines(mod, inst_prefix_, inst_prefix_, ctx_, arena_);
   RegisterGenBlockSubroutines(mod, std::string(mod->name) + ".", inst_prefix_,
                               ctx_, arena_);
+  LowerModuleVariables({}, mod);
+  RegisterModulePorts(mod, ctx_, arena_);
+  RegisterModuleLets(mod, inst_prefix_, ctx_);
+  for (auto* cls : mod->class_decls) InitClassStaticProperties(cls);
   RecordSubroutineAssertionSampleScopes(mod);
   RecordStaticLocalSubroutines(mod);
   DeclareModuleNamedScopes(*mod, inst_prefix_, ctx_);

@@ -384,13 +384,18 @@ void RegisterModuleLets(const RtlirModule* mod, std::string_view prefix,
   }
 }
 
-static void RegisterChildInstanceDecls(const RtlirModule* mod,
-                                       const std::string& prefix,
-                                       SimContext& ctx, Arena& arena) {
+static void RegisterChildSubroutines(const RtlirModule* mod,
+                                     const std::string& prefix, SimContext& ctx,
+                                     Arena& arena) {
   RegisterModuleSubroutines(mod, ctx);
-  RegisterModuleLets(mod, prefix, ctx);
   RegisterInstanceSubroutines(mod, prefix, ctx, arena);
   RegisterGenBlockSubroutines(mod, prefix, prefix, ctx, arena);
+}
+
+static void RegisterChildInstanceDecls(const RtlirModule* mod,
+                                       const std::string& prefix,
+                                       SimContext& ctx) {
+  RegisterModuleLets(mod, prefix, ctx);
   RegisterModuleDpiImports(mod, prefix, ctx);
   RegisterModuleDpiExports(mod, prefix, ctx);
   RegisterModuleSequenceDecls(mod, ctx);
@@ -576,6 +581,7 @@ void Lowerer::LowerChildInstance(const RtlirModuleInst& child) {
   std::vector<const ClassDecl*> fresh_classes =
       RegisterChildClasses(child.resolved);
   RegisterChildInstanceKeys(child.resolved);
+  RegisterChildSubroutines(child.resolved, inst_prefix_, ctx_, arena_);
   CreateChildModuleVariables(inst_prefix_, child.resolved);
   for (const ClassDecl* cls : fresh_classes) InitClassStaticProperties(cls);
   CreateChildModulePorts(inst_prefix_, child.resolved, ctx_, arena_);
@@ -583,7 +589,7 @@ void Lowerer::LowerChildInstance(const RtlirModuleInst& child) {
   RegisterGenBlockMembers(child.resolved);
   if (!child_path.empty())
     AliasChildObjectsUnderPath(child_prefix, child_path, ctx_, arena_);
-  RegisterChildInstanceDecls(child.resolved, inst_prefix_, ctx_, arena_);
+  RegisterChildInstanceDecls(child.resolved, inst_prefix_, ctx_);
   RecordSubroutineAssertionSampleScopes(child.resolved);
   RecordStaticLocalSubroutines(child.resolved);
   DeclareModuleNamedScopes(*child.resolved, inst_prefix_, ctx_);

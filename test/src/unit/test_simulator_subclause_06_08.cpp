@@ -688,6 +688,60 @@ TEST(VariableDeclaration, InitializerReadingAnUnsetVariableThroughAHierarchy) {
             "xxxx\n");
 }
 
+TEST(VariableDeclaration, ADeclarationsConstructorCallsAFunctionOfItsModule) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  function int f(int x); return x + 5; endfunction\n"
+                       "  class C;\n"
+                       "    int v;\n"
+                       "    function new(); v = f(3); endfunction\n"
+                       "  endclass\n"
+                       "  C h = new;\n"
+                       "  initial $display(\"%0d\", h.v);\n"
+                       "endmodule\n",
+                       f),
+            "8\n");
+}
+
+TEST(VariableDeclaration,
+     AChildDeclarationsConstructorCallsTheChildsFunctions) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module child;\n"
+                       "  int sink;\n"
+                       "  function int f(int x); return x + 5; endfunction\n"
+                       "  function automatic void put(output int o = sink);\n"
+                       "    o = 42;\n"
+                       "  endfunction\n"
+                       "  class C;\n"
+                       "    int v;\n"
+                       "    function new(); v = f(3); put(); endfunction\n"
+                       "  endclass\n"
+                       "  C h = new;\n"
+                       "  initial $display(\"%0d %0d\", h.v, sink);\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  child c();\n"
+                       "endmodule\n",
+                       f),
+            "8 42\n");
+}
+
+TEST(VariableDeclaration, AChildClassStaticPropertyCallsTheChildsFunction) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module child;\n"
+                       "  function int f(int x); return x + 5; endfunction\n"
+                       "  class S;\n"
+                       "    static int s = f(2);\n"
+                       "  endclass\n"
+                       "  initial $display(\"%0d\", S::s);\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  child c();\n"
+                       "endmodule\n",
+                       f),
+            "7\n");
+}
+
 TEST(VariableDeclaration, ClassPropertyOfANamedTypeTakesItsStateAndSigning) {
   SimFixture f;
   EXPECT_EQ(
