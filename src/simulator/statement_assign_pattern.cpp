@@ -764,11 +764,24 @@ int64_t QueueElementIndex(const Expr* index, QueueObject* q, SimContext& ctx,
   return EvalQueueIndex(index, q, ctx, arena, has_xz);
 }
 
+static int64_t SliceLastPosition(const Expr* expr, int64_t& first,
+                                 QueueObject* q, SimContext& ctx, Arena& arena,
+                                 bool* has_xz) {
+  if (!expr->is_part_select_plus && !expr->is_part_select_minus)
+    return EvalQueueIndex(expr->index_end, q, ctx, arena, has_xz);
+  const auto kWidth =
+      static_cast<int64_t>(EvalExpr(expr->index_end, ctx, arena).ToUint64());
+  if (expr->is_part_select_plus) return first + kWidth - 1;
+  const int64_t kLast = first;
+  first = kLast - kWidth + 1;
+  return kLast;
+}
+
 std::vector<size_t> QueueSlicePositions(const Expr* expr, QueueObject* q,
                                         SimContext& ctx, Arena& arena) {
   bool lo_xz = false, hi_xz = false;
   auto lo = EvalQueueIndex(expr->index, q, ctx, arena, &lo_xz);
-  auto hi = EvalQueueIndex(expr->index_end, q, ctx, arena, &hi_xz);
+  auto hi = SliceLastPosition(expr, lo, q, ctx, arena, &hi_xz);
   std::vector<size_t> positions;
   if (lo_xz || hi_xz) return positions;
   if (lo < 0) lo = 0;

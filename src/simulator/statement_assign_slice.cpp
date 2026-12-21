@@ -10,6 +10,8 @@
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
+#include "simulator/class_object.h"
+#include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_array_internal.h"
 #include "simulator/eval_class_array.h"
@@ -70,7 +72,6 @@ static bool TryAggregateSliceAssign(const Stmt* stmt, const ArrayInfo& dst_info,
   if (rhs->kind != ExprKind::kAssignmentPattern &&
       rhs->kind != ExprKind::kConcatenation)
     return false;
-  if (dst_info.is_dynamic) return false;
   ArrayInfo slice = dst_info;
   if (!NarrowToSlice(stmt->lhs, ctx, arena, slice)) return false;
   const std::string_view kName = stmt->lhs->base->text;
@@ -81,12 +82,35 @@ static bool TryAggregateSliceAssign(const Stmt* stmt, const ArrayInfo& dst_info,
   return true;
 }
 
+static bool TryQueueSliceAssign(const Stmt* stmt, SimContext& ctx,
+                                Arena& arena) {
+  ClassObject* owner = nullptr;
+  QueueObject* q = FindWrittenQueueOfBase(stmt->lhs->base, ctx, arena, &owner);
+  if (q == nullptr) return false;
+  std::vector<Logic4Vec> src;
+  CollectQueueElements(stmt->rhs, ctx, arena, src);
+  const std::vector<size_t> kPositions =
+      QueueSlicePositions(stmt->lhs, q, ctx, arena);
+  if (src.size() != kPositions.size()) {
+    ctx.GetDiag().Error(stmt->range.start,
+                        "array size mismatch in assignment to a slice",
+                        Subclause("7.6"));
+    return true;
+  }
+  SizeAndOwnQueueElements(*q, src, arena);
+  for (size_t k = 0; k < src.size(); ++k) q->elements[kPositions[k]] = src[k];
+  ++q->generation;
+  AnnounceQueueChange(stmt->lhs->base, owner, ctx);
+  return true;
+}
+
 bool TryUnpackedSliceAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   auto* lhs = stmt->lhs;
   if (lhs->kind != ExprKind::kSelect || !lhs->index_end) return false;
   if (!lhs->base || lhs->base->kind != ExprKind::kIdentifier) return false;
   auto* dst_info = ctx.FindArrayInfo(lhs->base->text);
-  if (!dst_info) return false;
+  if (dst_info == nullptr || dst_info->is_dynamic)
+    return TryQueueSliceAssign(stmt, ctx, arena);
   if (TryAggregateSliceAssign(stmt, *dst_info, ctx, arena)) return true;
   auto [dst_lo, dst_count] = SelectRange(lhs, ctx, arena);
   UnpackedSliceTarget dst{lhs->base->text, dst_lo, dst_count,

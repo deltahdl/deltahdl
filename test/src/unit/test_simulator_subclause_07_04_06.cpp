@@ -2,6 +2,7 @@
 
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
+#include "simulator/lowerer.h"
 
 using namespace delta;
 
@@ -124,7 +125,7 @@ TEST(ArrayOperationSimulation,
 }
 
 TEST(ArrayOperationSimulation,
-     DISABLED_ConstantWidthSliceIsWrittenIntoADynamicArrayAndAQueue) {
+     ConstantWidthSliceIsWrittenIntoADynamicArrayAndAQueue) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module top;\n"
                        "  int DA [], DB [];\n"
@@ -139,11 +140,15 @@ TEST(ArrayOperationSimulation,
                        "    $display(\"%p\", DA);\n"
                        "    DA[1:2] = DB[0:1];\n"
                        "    $display(\"%p\", DA);\n"
+                       "    DA[1 -: 2] = DB[2 -: 2];\n"
+                       "    $display(\"%p\", DA);\n"
                        "    QA = '{1, 2, 3};\n"
                        "    QB = '{7, 8, 9};\n"
                        "    QA[0 +: 2] = QB[1 +: 2];\n"
                        "    $display(\"%p\", QA);\n"
                        "    QA[1:2] = QB[0:1];\n"
+                       "    $display(\"%p\", QA);\n"
+                       "    QA[2 -: 2] = QB[2 -: 2];\n"
                        "    $display(\"%p\", QA);\n"
                        "  end\n"
                        "endmodule\n",
@@ -151,8 +156,55 @@ TEST(ArrayOperationSimulation,
             "'{8, 9, 3}\n"
             "'{7, 8, 3}\n"
             "'{7, 7, 8}\n"
+            "'{8, 9, 8}\n"
             "'{8, 9, 3}\n"
-            "'{8, 7, 8}\n");
+            "'{8, 7, 8}\n"
+            "'{8, 8, 9}\n");
+}
+
+TEST(ArrayOperationSimulation,
+     PatternAndConcatenationAreWrittenIntoASliceOfADynamicArrayAndAQueue) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  int d [];\n"
+                       "  int q [$];\n"
+                       "  initial begin\n"
+                       "    d = new[4];\n"
+                       "    d[1:2] = '{5, 6};\n"
+                       "    $display(\"%p\", d);\n"
+                       "    d[2 +: 2] = {7, 8};\n"
+                       "    $display(\"%p\", d);\n"
+                       "    q = '{1, 2, 3, 4};\n"
+                       "    q[0:1] = '{5, 6};\n"
+                       "    $display(\"%p\", q);\n"
+                       "    q[3 -: 2] = {7, 8};\n"
+                       "    $display(\"%p\", q);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "'{0, 5, 6, 0}\n"
+            "'{0, 5, 7, 8}\n"
+            "'{5, 6, 3, 4}\n"
+            "'{5, 6, 7, 8}\n");
+}
+
+TEST(ArrayOperationSimulation,
+     ASliceOfAQueueGivenAnArrayOfAnotherSizeIsReported) {
+  SimFixture f;
+  auto* design = ElaborateSrc(
+      "module t;\n"
+      "  int QA [$] = '{1, 2, 3};\n"
+      "  int DB [] = '{7, 8, 9};\n"
+      "  initial QA[0:1] = DB;\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  Lowerer lowerer(f.ctx, f.arena, f.diag);
+  lowerer.Lower(design);
+  f.scheduler.Run();
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "array size mismatch in assignment to a slice", 4,
+                            "7.6"));
 }
 
 TEST(ArrayOperationSimulation, ElementsOfASignedUnpackedArrayReadSigned) {
