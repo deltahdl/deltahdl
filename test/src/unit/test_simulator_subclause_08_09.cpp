@@ -866,4 +866,28 @@ TEST(StaticClassPropertySim, StaticPropertyThroughANullCallResult) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(StaticClassPropertySim, AQueueOfTheObjectAStaticHandleHoldsGrows) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class A;\n"
+                       "  int q[$];\n"
+                       "endclass\n"
+                       "class C;\n"
+                       "  static A sp;\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  C c;\n"
+                       "  initial begin\n"
+                       "    c = new;\n"
+                       "    C::sp = new;\n"
+                       "    c.sp.q.push_back(3);\n"
+                       "    C::sp.q.push_back(8);\n"
+                       "    $display(\"%0d %0d %0d\", c.sp.q.size(), "
+                       "C::sp.q[0], c.sp.q[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 3 8\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
