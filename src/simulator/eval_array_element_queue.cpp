@@ -241,10 +241,7 @@ QueueObject* OfFixedElement(const Expr* sel, SimContext& ctx, Arena& arena) {
 static bool SelectsFixedElementQueue(const Expr* sel, SimContext& ctx) {
   size_t depth = 0;
   const Expr* root = sel;
-  for (; root->kind == ExprKind::kSelect; root = root->base) {
-    if (root->index_end != nullptr) return false;
-    ++depth;
-  }
+  for (; root->kind == ExprKind::kSelect; root = root->base) ++depth;
   const std::string kRoot = FixedRootKey(root);
   if (kRoot.empty()) return false;
   const ArrayInfo* info = ctx.FindArrayInfo(kRoot);
