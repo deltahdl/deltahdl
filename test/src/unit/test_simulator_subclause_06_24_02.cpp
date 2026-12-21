@@ -560,4 +560,24 @@ TEST(DynamicCastSim,
       "0 3\n1 6\n");
 }
 
+TEST(DynamicCastSim, AnIntAndAReferencedEnumerationAreCastBesideEachOther) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  typedef enum {LO, HI} e_t;\n"
+                 "  e_t e = HI;\n"
+                 "  var type(e) r;\n"
+                 "  int i, ok_i, ok_r, bad_r;\n"
+                 "  initial begin\n"
+                 "    ok_i = $cast(i, 7);\n"
+                 "    ok_r = $cast(r, 1);\n"
+                 "    bad_r = $cast(r, 5);\n"
+                 "    $display(\"%0d %0d %0d %0d %s\", i, ok_i, ok_r, bad_r,\n"
+                 "             r.name());\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "7 1 1 0 HI\n");
+}
+
 }  // namespace
