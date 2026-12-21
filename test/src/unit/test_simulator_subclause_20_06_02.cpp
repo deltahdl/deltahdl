@@ -659,4 +659,19 @@ TEST(BitsSim, ATypedefWrittenAsATypeReferenceCountsTheReferencedBits) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(BitsSim, ATypedefOfASpecializationsTypedefTakesThatSpecializationsWidth) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C #(int W = 1);\n"
+                       "  typedef bit [W-1:0] X;\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  typedef C#(8)::X Y;\n"
+                       "  typedef C#()::X Z;\n"
+                       "  initial $display(\"%0d %0d\", $bits(Y), $bits(Z));\n"
+                       "endmodule\n",
+                       f),
+            "8 1\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
