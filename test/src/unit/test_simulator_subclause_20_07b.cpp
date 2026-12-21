@@ -114,6 +114,20 @@ TEST(ArrayQueryInnerDirection, ARowOfAClassPropertyAnswersForItsOwnDimension) {
             "6 4 1 3\n3 3 5 2\n");
 }
 
+TEST(ArrayQueryInnerDirection, ARealMemberOfAStructureHasNoDimension) {
+  EXPECT_EQ(Query("module t;\n"
+                  "  typedef struct { real r; int i; } st;\n"
+                  "  st s;\n"
+                  "  initial begin\n"
+                  "    s.r = 2.5;\n"
+                  "    $display(\"%0d %0d %0d %0d\", $dimensions(s.r), "
+                  "$dimensions(s.i),\n"
+                  "             $left(s.r), $left(s.i));\n"
+                  "  end\n"
+                  "endmodule\n"),
+            "0 1 x 31\n");
+}
+
 TEST(ArrayQueryInnerDirection, AnAutomaticArrayKeepsItsDirection) {
   EXPECT_EQ(Query("module t;\n"
                   "  function automatic void f();\n"
