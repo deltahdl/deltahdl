@@ -206,17 +206,22 @@ TEST(ClassGcSim, ObjectHeldInANestedQueueSurvives) {
   SimFixture f;
   std::string out = RunCapture(
       "class C; int x = 7; endclass\n"
+      "class H; C mq[int][$]; endclass\n"
       "module m;\n"
       "  C z;\n"
       "  C q[$][$];\n"
       "  C mq[int][$];\n"
+      "  H h = new;\n"
       "  initial begin\n"
       "    z = new;\n"
       "    q.push_back({z});\n"
       "    z = new;\n"
       "    mq[0] = {z};\n"
+      "    z = new;\n"
+      "    h.mq[0] = {z};\n"
       "    z = null;\n"
-      "    #10 $display(\"%0d %0d\", q[0][0].x, mq[0][0].x);\n"
+      "    #10 $display(\"%0d %0d %0d\", q[0][0].x, mq[0][0].x, "
+      "h.mq[0][0].x);\n"
       "  end\n"
       "  initial begin\n"
       "    automatic C aq[$][$];\n"
@@ -232,7 +237,7 @@ TEST(ClassGcSim, ObjectHeldInANestedQueueSurvives) {
       "endmodule\n",
       f);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(out, "7 7\n7 7\n");
+  EXPECT_EQ(out, "7 7 7\n7 7\n");
 }
 
 TEST(ClassGcSim, DISABLED_ObjectHeldInANestedAssociativeArraySurvives) {
