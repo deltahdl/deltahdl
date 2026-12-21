@@ -125,6 +125,8 @@ TEST(SpecializationEnumerationElaboration,
     const std::string kSrc = WithClassX(parent,
                                         "  X #(enum {A = 1, B = 2}) k;\n"
                                         "  var type(k) g;\n"
+                                        "  typedef type(k) k_t;\n"
+                                        "  k_t h;\n"
                                         "  int y = B;\n");
     SCOPED_TRACE(kSrc);
     ElabFixture f;
