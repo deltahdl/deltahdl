@@ -343,4 +343,20 @@ TEST(InterfaceClassTypeAccessSim, ScopedInterfaceMembersAndAnOwnParameterRead) {
   LowerRunAndCheck(f, design, {{"r1", 64u}, {"r2", 5u}, {"r3", 0u}});
 }
 
+TEST(InterfaceClassTypeAccessSim, AnAlwaysCombReadsABitOfAnInheritedParameter) {
+  EXPECT_EQ(RunAndGet("interface class I1;\n"
+                      "endclass\n"
+                      "interface class I2;\n"
+                      "  parameter bit [3:0] N = 4'b0110;\n"
+                      "endclass\n"
+                      "interface class J extends I1, I2;\n"
+                      "endclass\n"
+                      "module t;\n"
+                      "  bit y;\n"
+                      "  always_comb y = J::N[2];\n"
+                      "endmodule\n",
+                      "y"),
+            1u);
+}
+
 }  // namespace
