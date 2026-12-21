@@ -352,6 +352,24 @@ TEST(ArrayOfQueuesPattern, EachItemFillsTheQueueOrDynamicArrayItMatches) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(ArrayOfQueuesPattern, EachItemReplacesTheQueueOfQueuesItMatches) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  int w [2][$][$];\n"
+                 "  initial begin\n"
+                 "    w[1].push_back('{9});\n"
+                 "    w = '{'{'{1, 2}, '{3}}, '{'{4}}};\n"
+                 "    $display(\"%0d %0d %0d %0d %0d %0d\", w[0].size(),\n"
+                 "             w[0][0].size(), w[0][0][1], w[0][1][0],\n"
+                 "             w[1].size(), w[1][0][0]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "2 2 2 3 1 4\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 TEST(SelfReadingPattern, EveryItemReadsTheTargetBeforeAnyElementIsWritten) {
   SimFixture f;
   EXPECT_EQ(
