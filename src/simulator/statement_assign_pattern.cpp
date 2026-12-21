@@ -764,26 +764,38 @@ int64_t QueueElementIndex(const Expr* index, QueueObject* q, SimContext& ctx,
   return EvalQueueIndex(index, q, ctx, arena, has_xz);
 }
 
-static int64_t SliceLastPosition(const Expr* expr, int64_t& first,
-                                 QueueObject* q, SimContext& ctx, Arena& arena,
-                                 bool* has_xz) {
-  if (!expr->is_part_select_plus && !expr->is_part_select_minus)
-    return EvalQueueIndex(expr->index_end, q, ctx, arena, has_xz);
+namespace {
+struct SliceBounds {
+  int64_t first;
+  int64_t last;
+  bool unknown;
+};
+}  // namespace
+
+static SliceBounds SlicePositionBounds(const Expr* expr, QueueObject* q,
+                                       SimContext& ctx, Arena& arena) {
+  bool first_xz = false;
+  const int64_t kFirst = EvalQueueIndex(expr->index, q, ctx, arena, &first_xz);
+  if (!expr->is_part_select_plus && !expr->is_part_select_minus) {
+    bool last_xz = false;
+    const int64_t kLast =
+        EvalQueueIndex(expr->index_end, q, ctx, arena, &last_xz);
+    return {.first = kFirst, .last = kLast, .unknown = first_xz || last_xz};
+  }
   const auto kWidth =
       static_cast<int64_t>(EvalExpr(expr->index_end, ctx, arena).ToUint64());
-  if (expr->is_part_select_plus) return first + kWidth - 1;
-  const int64_t kLast = first;
-  first = kLast - kWidth + 1;
-  return kLast;
+  if (expr->is_part_select_plus)
+    return {.first = kFirst, .last = kFirst + kWidth - 1, .unknown = first_xz};
+  return {.first = kFirst - kWidth + 1, .last = kFirst, .unknown = first_xz};
 }
 
 std::vector<size_t> QueueSlicePositions(const Expr* expr, QueueObject* q,
                                         SimContext& ctx, Arena& arena) {
-  bool lo_xz = false, hi_xz = false;
-  auto lo = EvalQueueIndex(expr->index, q, ctx, arena, &lo_xz);
-  auto hi = SliceLastPosition(expr, lo, q, ctx, arena, &hi_xz);
+  const SliceBounds kBounds = SlicePositionBounds(expr, q, ctx, arena);
+  int64_t lo = kBounds.first;
+  int64_t hi = kBounds.last;
   std::vector<size_t> positions;
-  if (lo_xz || hi_xz) return positions;
+  if (kBounds.unknown) return positions;
   if (lo < 0) lo = 0;
   auto qsz = static_cast<int64_t>(q->elements.size());
   if (hi >= qsz) hi = qsz - 1;
