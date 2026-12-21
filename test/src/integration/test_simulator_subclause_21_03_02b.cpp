@@ -151,6 +151,26 @@ TEST(FileOutputTasks, FmonitorIgnoresAChangeOfTimeAlone) {
   RemovePaths("time");
 }
 
+TEST(FileOutputTasks, FmonitorWritesAgainWhenAPackageVariableChanges) {
+  SimFixture f;
+  RunWithPaths("pkg",
+               "package pk;\n"
+               "  int v = 1;\n"
+               "endpackage\n"
+               "module t;\n"
+               "  integer fd;\n"
+               "  initial begin\n"
+               "    fd = $fopen(\"<P0>\", \"w\");\n"
+               "    $fmonitor(fd, \"v=%0d\", pk::v);\n"
+               "    #1 pk::v = 5;\n"
+               "    #1 $fclose(fd);\n"
+               "  end\n"
+               "endmodule\n",
+               f);
+  EXPECT_EQ(SlurpFile(FilePath("pkg", 0)), "v=1\nv=5\n");
+  RemovePaths("pkg");
+}
+
 TEST(FileOutputTasks, FmonitorIgnoresAChangeOfStimeAlone) {
   SimFixture f;
   RunWithPaths("stime",

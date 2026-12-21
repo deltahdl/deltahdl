@@ -198,7 +198,7 @@ Logic4Vec EvalFmonitor(const Expr* expr, uint32_t descriptor,
   FileMonitor* monitor = AddFileMonitor(expr, descriptor, name, ctx);
   std::vector<std::string_view> names;
   for (size_t i = 1; i < expr->args.size(); ++i)
-    CollectMonitorSignals(expr->args[i], names);
+    CollectMonitorSignals(expr->args[i], arena, names);
   for (auto var_name : names) {
     Variable* var = ctx.FindVariable(var_name);
     if (var == nullptr || monitor->last_values.count(var) != 0) continue;
