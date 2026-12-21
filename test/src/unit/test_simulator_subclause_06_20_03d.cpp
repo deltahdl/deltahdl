@@ -4,6 +4,7 @@
 #include <string_view>
 
 #include "fixture_simulator.h"
+#include "helpers_lowered_compilation_units.h"
 #include "helpers_scheduler.h"
 
 using namespace delta;
@@ -362,6 +363,53 @@ TEST(TypeParameterWidth, ASizeFromTheModulesParameterTakesEachInstancesWidth) {
                 "endmodule\n",
                 f),
             "8 8 8 4 ff ff f 14 5\n4 4 4 2 f f 3 4 3\n");
+}
+
+TEST(TypeParameterSim, ATopModulesTypeParameterHidesItsUnitsTypedef) {
+  SimFixture f;
+  ASSERT_NE(LowerUnits({"typedef bit [7:0] MT;\n"
+                        "module top #(type MT = bit [4:0]);\n"
+                        "  MT v = 300;\n"
+                        "  child c();\n"
+                        "endmodule\n",
+                        "module child;\n"
+                        "endmodule\n"},
+                       f),
+            nullptr);
+  f.scheduler.Run();
+  EXPECT_EQ(ValueOf(f, "v"), 12u);
+}
+
+TEST(TypeParameterSim, ATopModulesTypeParameterTypesItsVariablesInItsOwnUnit) {
+  SimFixture f;
+  ASSERT_NE(LowerUnits({"module top #(type MT = bit [4:0]);\n"
+                        "  MT v = 300;\n"
+                        "  child c();\n"
+                        "endmodule\n",
+                        "module child;\n"
+                        "endmodule\n"},
+                       f),
+            nullptr);
+  f.scheduler.Run();
+  EXPECT_EQ(ValueOf(f, "v"), 12u);
+}
+
+TEST(TypeParameterSim,
+     EachChildInAnotherUnitTakesItsOwnTypeOverItsUnitsTypedef) {
+  SimFixture f;
+  ASSERT_NE(LowerUnits({"module top;\n"
+                        "  child #(.T(bit [4:0])) c1();\n"
+                        "  child c2();\n"
+                        "endmodule\n",
+                        "typedef bit [7:0] T;\n"
+                        "module child #(type T = bit [2:0]);\n"
+                        "  T v = 300;\n"
+                        "endmodule\n"},
+                       f),
+            nullptr);
+  f.scheduler.Run();
+  EXPECT_EQ(ValueOf(f, "c1.v"), 12u);
+  EXPECT_EQ(ValueOf(f, "c2.v"), 4u);
 }
 
 }  // namespace

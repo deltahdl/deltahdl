@@ -504,6 +504,7 @@ void Elaborator::BindTypeParamPort(const ModuleDecl& decl, std::size_t i,
   if (!param.is_type_param) return;
   auto given = assigned.find(param.name);
   if (given != assigned.end()) {
+    typedefs_[param.name] = given->second.resolved.element;
     BindTypeParamDims(param.name,
                       WithTypedefDims(given->second.resolved.element,
                                       given->second.resolved.dims,
