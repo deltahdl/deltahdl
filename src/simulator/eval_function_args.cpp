@@ -169,7 +169,6 @@ static void AliasFixedArrayElements(std::string_view actual,
     auto idx = std::to_string(info.lo + j);
     const AggregateStorage kElement =
         FindAggregateStorage(std::string(actual) + "[" + idx + "]", ctx);
-    if (!kElement.holder) continue;
     auto* dst =
         arena.Create<std::string>(std::string(formal) + "[" + idx + "]");
     AliasAggregateObjects(kElement, *dst, ctx);
