@@ -567,8 +567,7 @@ static void ValidateConstFuncCallsInBlock(const std::vector<ModuleItem*>& items,
 }
 
 static ScopeMap WithGenvarOf(const ModuleItem& item, ScopeMap constants) {
-  if (item.kind == ModuleItemKind::kGenerateFor && item.gen_init != nullptr &&
-      item.gen_init->lhs != nullptr)
+  if (item.kind == ModuleItemKind::kGenerateFor)
     constants[item.gen_init->lhs->text] = 0;
   return constants;
 }
