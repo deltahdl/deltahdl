@@ -48,7 +48,6 @@ bool TryExecQueuePropertyStmt(std::string_view var_name, std::string_view prop,
 
 bool TryEvalAssocMethodCall(const Expr* expr, SimContext& ctx, Arena& arena,
                             Logic4Vec& out);
-bool TryExecAssocMethodStmt(const Expr* expr, SimContext& ctx, Arena& arena);
 bool TryEvalAssocProperty(std::string_view var_name, std::string_view prop,
                           SimContext& ctx, Arena& arena, Logic4Vec& out);
 bool TryExecAssocPropertyStmt(std::string_view var_name, std::string_view prop,

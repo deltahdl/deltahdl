@@ -222,10 +222,27 @@ static AssocArrayObject* CallReceiverAssoc(const Expr* expr,
   return FindAssocArrayOfBase(access->lhs, ctx, arena);
 }
 
+static void ExecAssocDelete(AssocArrayObject* aa, const Expr* expr,
+                            SimContext& ctx, Arena& arena) {
+  if (expr->args.empty()) {
+    aa->int_data.clear();
+    aa->str_data.clear();
+    return;
+  }
+  if (aa->is_string_key) {
+    aa->str_data.erase(EvalStrKey(expr->args[0], ctx, arena));
+  } else {
+    aa->int_data.erase(
+        EvalIntKey(expr->args[0], ctx, arena,
+                   {aa->index_width, aa->is_wildcard, aa->is_index_signed}));
+  }
+}
+
 bool TryEvalAssocMethodCall(const Expr* expr, SimContext& ctx, Arena& arena,
                             Logic4Vec& out) {
   std::string_view method;
-  auto* aa = CallReceiverAssoc(expr, method, ctx, arena);
+  ClassObject* owner = nullptr;
+  auto* aa = CallReceiverAssoc(expr, method, ctx, arena, &owner);
   if (!aa) return false;
   if (method == "size" || method == "num") {
     out = MakeLogic4VecVal(arena, 32, aa->Size());
@@ -233,7 +250,9 @@ bool TryEvalAssocMethodCall(const Expr* expr, SimContext& ctx, Arena& arena,
   }
   if (method == "exists") return AssocExists(aa, expr, ctx, arena, out);
   if (method == "delete") {
-    TryExecAssocMethodStmt(expr, ctx, arena);
+    ExecAssocDelete(aa, expr, ctx, arena);
+    AnnounceAssocChange({.base = expr->lhs->lhs, .array = aa, .owner = owner},
+                        ctx);
     out = MakeLogic4VecVal(arena, 1, 0);
     return true;
   }
@@ -251,33 +270,6 @@ bool TryEvalAssocMethodCall(const Expr* expr, SimContext& ctx, Arena& arena,
     return true;
   }
   return false;
-}
-
-static void ExecAssocDelete(AssocArrayObject* aa, const Expr* expr,
-                            SimContext& ctx, Arena& arena) {
-  if (expr->args.empty()) {
-    aa->int_data.clear();
-    aa->str_data.clear();
-    return;
-  }
-  if (aa->is_string_key) {
-    aa->str_data.erase(EvalStrKey(expr->args[0], ctx, arena));
-  } else {
-    aa->int_data.erase(
-        EvalIntKey(expr->args[0], ctx, arena,
-                   {aa->index_width, aa->is_wildcard, aa->is_index_signed}));
-  }
-}
-
-bool TryExecAssocMethodStmt(const Expr* expr, SimContext& ctx, Arena& arena) {
-  std::string_view method;
-  ClassObject* owner = nullptr;
-  auto* aa = CallReceiverAssoc(expr, method, ctx, arena, &owner);
-  if (aa == nullptr || method != "delete") return false;
-  ExecAssocDelete(aa, expr, ctx, arena);
-  AnnounceAssocChange({.base = expr->lhs->lhs, .array = aa, .owner = owner},
-                      ctx);
-  return true;
 }
 
 bool TryEvalAssocProperty(std::string_view var_name, std::string_view prop,
