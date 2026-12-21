@@ -412,6 +412,17 @@ class ElaboratorOperationRules : public ElaboratorData {
   void CheckStreamedAssocTarget(const Expr* target);
   void CheckStreamInitializer(const StreamScopeName& declared, const Expr* init,
                               SourceLoc loc);
+  void WalkBitsOperands(const Expr* expr);
+  void ReportBitsOfNonBitStream(const Expr* expr);
+  std::optional<DataTypeKind> OperandNonBitStreamKind(
+      const Expr* operand) const;
+  std::optional<DataTypeKind> TypeRefNonBitStreamKind(const Expr& ref) const;
+  std::optional<DataTypeKind> MemberAccessNonBitStreamKind(
+      const Expr* access) const;
+  const DataType* OperandType(const Expr* e) const;
+  const DataType* TypeNamed(std::string_view name) const;
+  const StructMember* SelectedMember(const Expr* access) const;
+  const DataType* SelectedMemberType(const Expr* access) const;
 
   void ValidateBitStreamCast(const ModuleDecl* decl);
   void WalkExprForBitStreamCast(const Expr* expr);

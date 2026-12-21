@@ -1,7 +1,10 @@
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <functional>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -283,6 +286,133 @@ void ElaboratorOperationRules::CheckStreamInitializer(
   }
 }
 
+static bool IsNonBitStreamKind(DataTypeKind kind) {
+  return kind == DataTypeKind::kEvent || kind == DataTypeKind::kChandle ||
+         kind == DataTypeKind::kVirtualInterface;
+}
+
+static std::string_view NonBitStreamKindName(DataTypeKind kind) {
+  switch (kind) {
+    case DataTypeKind::kEvent:
+      return "an event";
+    case DataTypeKind::kChandle:
+      return "a chandle";
+    default:
+      return "a virtual interface";
+  }
+}
+
+static const DataType* MemberAggregateType(const StructMember& m,
+                                           const TypedefMap& typedefs) {
+  return m.nested_type != nullptr ? m.nested_type
+                                  : MemberNamedType(m, typedefs);
+}
+
+static std::optional<DataTypeKind> MemberNonBitStreamKind(
+    const StructMember& m, const TypedefMap& typedefs);
+
+static std::optional<DataTypeKind> NonBitStreamKindIn(
+    const DataType* type, const TypedefMap& typedefs) {
+  if (type == nullptr) return std::nullopt;
+  const DataType& resolved = LastTypeInChain(*type, typedefs);
+  if (IsNonBitStreamKind(resolved.kind)) return resolved.kind;
+  for (const StructMember& m : resolved.struct_members) {
+    if (std::optional<DataTypeKind> kind = MemberNonBitStreamKind(m, typedefs))
+      return kind;
+  }
+  return std::nullopt;
+}
+
+static std::optional<DataTypeKind> MemberNonBitStreamKind(
+    const StructMember& m, const TypedefMap& typedefs) {
+  if (IsNonBitStreamKind(m.type_kind)) return m.type_kind;
+  return NonBitStreamKindIn(MemberAggregateType(m, typedefs), typedefs);
+}
+
+const DataType* ElaboratorOperationRules::TypeNamed(
+    std::string_view name) const {
+  if (const DataType* type = StreamNameType(name)) return type;
+  auto it = typedefs_.find(name);
+  return it == typedefs_.end() ? nullptr : &it->second;
+}
+
+const StructMember* ElaboratorOperationRules::SelectedMember(
+    const Expr* access) const {
+  const DataType* base = OperandType(access->lhs);
+  if (base == nullptr) return nullptr;
+  const std::vector<StructMember>& members =
+      LastTypeInChain(*base, typedefs_).struct_members;
+  auto it = std::ranges::find(members, access->rhs->text, &StructMember::name);
+  return it == members.end() ? nullptr : &*it;
+}
+
+const DataType* ElaboratorOperationRules::SelectedMemberType(
+    const Expr* access) const {
+  const StructMember* m = SelectedMember(access);
+  return m == nullptr ? nullptr : MemberAggregateType(*m, typedefs_);
+}
+
+const DataType* ElaboratorOperationRules::OperandType(const Expr* e) const {
+  switch (e->kind) {
+    case ExprKind::kSelect:
+      return OperandType(e->base);
+    case ExprKind::kMemberAccess:
+      return SelectedMemberType(e);
+    default:
+      return e->kind == ExprKind::kIdentifier ? TypeNamed(e->text) : nullptr;
+  }
+}
+
+std::optional<DataTypeKind> ElaboratorOperationRules::TypeRefNonBitStreamKind(
+    const Expr& ref) const {
+  if (ref.lhs != nullptr) return OperandNonBitStreamKind(ref.lhs);
+  const DataType* named = StreamNameType(ref.type_value->type_name);
+  return NonBitStreamKindIn(named != nullptr ? named : ref.type_value,
+                            typedefs_);
+}
+
+std::optional<DataTypeKind>
+ElaboratorOperationRules::MemberAccessNonBitStreamKind(
+    const Expr* access) const {
+  const StructMember* m = SelectedMember(access);
+  if (m == nullptr) return std::nullopt;
+  return MemberNonBitStreamKind(*m, typedefs_);
+}
+
+std::optional<DataTypeKind> ElaboratorOperationRules::OperandNonBitStreamKind(
+    const Expr* operand) const {
+  switch (operand->kind) {
+    case ExprKind::kTypeRef:
+      return TypeRefNonBitStreamKind(*operand);
+    case ExprKind::kSelect:
+      return OperandNonBitStreamKind(operand->base);
+    case ExprKind::kMemberAccess:
+      return MemberAccessNonBitStreamKind(operand);
+    default:
+      return NonBitStreamKindIn(OperandType(operand), typedefs_);
+  }
+}
+
+void ElaboratorOperationRules::ReportBitsOfNonBitStream(const Expr* expr) {
+  if (expr->kind != ExprKind::kSystemCall || expr->callee != "$bits") return;
+  for (const Expr* operand : expr->args | std::views::filter(std::identity{})) {
+    std::optional<DataTypeKind> kind = OperandNonBitStreamKind(operand);
+    if (!kind) continue;
+    diag_.Error(expr->range.start,
+                std::format("'$bits' takes only an operand of a bit-stream "
+                            "type, and this one is or holds {}",
+                            NonBitStreamKindName(*kind)),
+                Subclause("20.6.2"));
+  }
+}
+
+void ElaboratorOperationRules::WalkBitsOperands(const Expr* expr) {
+  if (expr == nullptr) return;
+  ReportBitsOfNonBitStream(expr);
+  ForEachExprChild(expr,
+                   [this](const Expr* child) { WalkBitsOperands(child); });
+}
+
 void ElaboratorOperationRules::CheckStreamingUnpackSourceType(const Expr* lhs,
                                                               const Expr* rhs) {
   if (!lhs || !rhs) return;
@@ -312,6 +442,7 @@ void ElaboratorOperationRules::WalkStmtsForStreamingContext(const Stmt* s) {
                     (s->kind == StmtKind::kReturn && e == s->expr) ||
                     (s->kind == StmtKind::kVarDecl && e == s->var_init);
     WalkExprForStreamingContext(e, assigned);
+    WalkBitsOperands(e);
   });
   const size_t kMark = stream_scope_names_.size();
   ForEachChildStmt(
@@ -337,6 +468,7 @@ void ElaboratorOperationRules::ValidateStreamingConcatContext(
 }
 
 void ElaboratorOperationRules::ValidateStreamingItem(const ModuleItem* item) {
+  WalkBitsOperands(item->init_expr);
   if (IsProceduralItemKind(item->kind))
     WalkStmtsForStreamingContext(item->body);
   if (item->kind == ModuleItemKind::kVarDecl ||
@@ -358,6 +490,8 @@ void ElaboratorOperationRules::ValidateStreamingItem(const ModuleItem* item) {
   if (item->kind == ModuleItemKind::kContAssign) {
     WalkExprForStreamingContext(item->assign_lhs, true);
     WalkExprForStreamingContext(item->assign_rhs, true);
+    WalkBitsOperands(item->assign_lhs);
+    WalkBitsOperands(item->assign_rhs);
     CheckStreamingSourceTargetType(item->assign_lhs, item->assign_rhs);
     CheckStreamingUnpackSourceType(item->assign_lhs, item->assign_rhs);
     ReportStreamsNestedInTarget(item->assign_lhs, diag_);

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "fixture_elaborator.h"
 #include "helpers_param_value.h"
@@ -285,6 +286,145 @@ TEST(BitsConstant, BitsOfARealVariableIsAConstantOfItsFormatsWidth) {
   EXPECT_EQ(ParamValue(design, "T"), 64);
   EXPECT_EQ(ParamValue(design, "RA"), 192);
   EXPECT_EQ(ParamValue(design, "V"), 64);
+}
+
+constexpr std::string_view kNotBitStream =
+    "'$bits' takes only an operand of a bit-stream type, and this one is or "
+    "holds ";
+
+std::string NotBitStreamMessage(std::string_view held) {
+  return std::string(kNotBitStream) + std::string(held);
+}
+
+TEST(BitsRestrictions, AnEventChandleOrVirtualInterfaceOperandIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface I;\n"
+      "  logic s;\n"
+      "endinterface\n"
+      "module m;\n"
+      "  typedef event ev_t;\n"
+      "  typedef chandle ch_t;\n"
+      "  typedef struct { int a; event e; } se_t;\n"
+      "  typedef struct { int a; ch_t c; } sc_t;\n"
+      "  typedef struct { int a; struct { int b; event e; } in; } sn_t;\n"
+      "  event e;\n"
+      "  chandle ch;\n"
+      "  ev_t te;\n"
+      "  event ea [2];\n"
+      "  virtual I vi;\n"
+      "  se_t s;\n"
+      "  sc_t sc;\n"
+      "  sn_t sn;\n"
+      "  se_t sa [2];\n"
+      "  int w;\n"
+      "  localparam int PE = $bits(e);\n"
+      "  localparam int PC = $bits(ch);\n"
+      "  localparam int PT = $bits(ev_t);\n"
+      "  localparam int PV = $bits(vi);\n"
+      "  initial begin\n"
+      "    w = $bits(e);\n"
+      "    w = $bits(ch);\n"
+      "    w = $bits(event);\n"
+      "    w = $bits(chandle);\n"
+      "    w = $bits(te);\n"
+      "    w = $bits(ch_t);\n"
+      "    w = $bits(ea);\n"
+      "    w = $bits(ea[1]);\n"
+      "    w = $bits(vi);\n"
+      "    w = $bits(virtual I);\n"
+      "    w = $bits(s);\n"
+      "    w = $bits(s.e);\n"
+      "    w = $bits(sc);\n"
+      "    w = $bits(sn);\n"
+      "    w = $bits(sn.in.e);\n"
+      "    w = $bits(sa[1].e);\n"
+      "    w = $bits(type(e));\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ExpectErrorsOn(f.diag.Diagnostics(), NotBitStreamMessage("an event"),
+                 {20, 22, 25, 27, 29, 31, 32, 35, 36, 38, 39, 40, 41},
+                 "20.6.2");
+  ExpectErrorsOn(f.diag.Diagnostics(), NotBitStreamMessage("a chandle"),
+                 {21, 26, 28, 30, 37}, "20.6.2");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 NotBitStreamMessage("a virtual interface"), {23, 33, 34},
+                 "20.6.2");
+}
+
+TEST(BitsRestrictions, ABitStreamOperandBesideThemIsNotReported) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m;\n"
+      "  typedef struct { int a; byte b; } st_t;\n"
+      "  typedef struct { int a; struct { int b; } in; } sn_t;\n"
+      "  class C;\n"
+      "    int x;\n"
+      "    C n;\n"
+      "  endclass\n"
+      "  int i;\n"
+      "  logic [7:0] la [2];\n"
+      "  st_t s;\n"
+      "  sn_t sn;\n"
+      "  C h;\n"
+      "  wire [3:0] nw;\n"
+      "  localparam int PI = $bits(i);\n"
+      "  localparam int PL = $bits(la);\n"
+      "  localparam int PS = $bits(st_t);\n"
+      "  localparam int PP = $bits(PI);\n"
+      "  int w;\n"
+      "  initial begin\n"
+      "    w = $bits(i);\n"
+      "    w = $bits(s);\n"
+      "    w = $bits(s.a);\n"
+      "    w = $bits(sn.in.b);\n"
+      "    w = $bits(la[1]);\n"
+      "    w = $bits(int);\n"
+      "    w = $bits(type(i + 1));\n"
+      "    w = $bits(h.x);\n"
+      "    w = $bits(h.n.x);\n"
+      "    w = $bits(nw);\n"
+      "    $display(\"%0d\", $bits(i));\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  for (uint32_t line = 14; line <= 30; ++line) {
+    EXPECT_FALSE(
+        ReportedError(f.diag.Diagnostics(), kNotBitStream, line, "20.6.2"))
+        << line;
+  }
+  EXPECT_EQ(ParamValue(design, "PI"), 32);
+  EXPECT_EQ(ParamValue(design, "PL"), 16);
+}
+
+TEST(BitsRestrictions, AFormalOrLocalIsJudgedByItsOwnType) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  int e;\n"
+      "  int w;\n"
+      "  function automatic int f(input event fe);\n"
+      "    return $bits(fe);\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    event le;\n"
+      "    w = $bits(le);\n"
+      "    w = $bits(e);\n"
+      "  end\n"
+      "  initial begin\n"
+      "    chandle e;\n"
+      "    w = $bits(e);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ExpectErrorsOn(f.diag.Diagnostics(), NotBitStreamMessage("an event"), {5, 9},
+                 "20.6.2");
+  ExpectErrorsOn(f.diag.Diagnostics(), NotBitStreamMessage("a chandle"), {14},
+                 "20.6.2");
+  EXPECT_FALSE(
+      ReportedError(f.diag.Diagnostics(), kNotBitStream, 10, "20.6.2"));
 }
 
 }  // namespace
