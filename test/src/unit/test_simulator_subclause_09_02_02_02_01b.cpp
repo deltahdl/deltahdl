@@ -408,6 +408,16 @@ TEST(AlwaysCombPartReadSim, AFunctionConstantTakesItsDeclaredTypesValue) {
   }
 }
 
+TEST(AlwaysCombPartReadSim, ALaterFunctionConstantFoldsPastOneSetFromAReal) {
+  constexpr NamedRead kRead = {
+      "logic [7:0] v = 0; function logic f(); localparam real R = 2.5;"
+      " localparam int P = R; localparam int Q = 1; return v[Q]; endfunction",
+      "f()", "v[0] = 1", "v[1] = 1"};
+  for (const char* procedure : {"always_comb", "always_latch"}) {
+    ExpectRunsAt(procedure, kRead, "0\n2\n");
+  }
+}
+
 constexpr NamedRead kQueueHoldingReads[] = {
     {"int aa[int][$]; logic z = 0;", "aa[1][0]", "z = 1", "z = 0"},
     {"class C; static int aa[int][$]; endclass logic z = 0;", "C::aa[1][0]",
