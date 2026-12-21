@@ -673,13 +673,13 @@ void ForEachFormalEnumMember(const ModuleItem& subroutine, SimContext& ctx,
 
 void ForEachBlockEnumMember(const Stmt* stmt, SimContext& ctx,
                             const EnumMemberVisitor& fn) {
-  if (stmt != nullptr && stmt->kind == StmtKind::kVarDecl &&
+  if (stmt->kind == StmtKind::kVarDecl &&
       stmt->var_decl_type.kind == DataTypeKind::kEnum &&
       !TakesTheTypeOfAnExpression(stmt->var_decl_type)) {
     ForEachMemberOf(ctx.FindEnumType(BlockVarEnumKey(stmt)), fn);
     return;
   }
-  if (stmt != nullptr && stmt->kind == StmtKind::kVarDecl) {
+  if (stmt->kind == StmtKind::kVarDecl) {
     ForEachWrittenEnumMember(stmt->var_decl_type, ctx, fn);
     return;
   }
