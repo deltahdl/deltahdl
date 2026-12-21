@@ -164,13 +164,15 @@ TEST(GenerateBlockImport, OfALoopIndexsNameHidesItFromAnInnerBlock) {
                         "    if (1) begin : h\n"
                         "      import p::i;\n"
                         "      localparam int R2 = i;\n"
+                        "      localparam logic [i:0] P = 0;\n"
+                        "      localparam int R5 = $left(P);\n"
                         "      if (1) begin : k\n"
                         "        localparam int R3 = i + 1;\n"
                         "      end\n"
                         "    end\n"
                         "    localparam int R4 = i;\n"
                         "  end\n"),
-               {{"R1", 2}, {"R2", 40}, {"R3", 41}, {"R4", 2}});
+               {{"R1", 2}, {"R2", 40}, {"R3", 41}, {"R4", 2}, {"R5", 40}});
 }
 
 TEST(GenerateBlockImport, TakesWhatAPackageOnlyExports) {
