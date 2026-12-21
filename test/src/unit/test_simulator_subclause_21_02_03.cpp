@@ -228,6 +228,23 @@ TEST(IoMonitorSim, MonitorsExpressionArgument) {
   EXPECT_EQ(CountOccurrences(out, "s="), 2u);
 }
 
+TEST(IoMonitorSim, AnArgumentOfACallAndAPartOfAConcatenationAreWatched) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "module t;\n"
+      "  function automatic int twice(int x); return 2 * x; endfunction\n"
+      "  reg [3:0] a, b, c;\n"
+      "  initial begin\n"
+      "    a = 4'h1; b = 4'h2; c = 4'h3;\n"
+      "    $monitor(\"f=%0d c=%h\", twice(a), {b, c});\n"
+      "    #10 a = 4'h4;\n"
+      "    #10 c = 4'h5;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "f=2 c=23\nf=8 c=23\nf=8 c=25\n");
+}
+
 TEST(IoMonitorSim, MonitorAppliesDisplayStyleFormatEscape) {
   SimFixture f;
   std::string out = RunCapture(
