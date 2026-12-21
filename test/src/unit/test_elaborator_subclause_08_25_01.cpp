@@ -930,6 +930,11 @@ TEST(ParameterizedScopeResolutionElaboration,
       "    localparam real RG = UX;\n"
       "  end\n"
       "  localparam string RS = US;\n"
+      "  sub u();\n"
+      "endmodule\n"
+      "module sub;\n"
+      "  typedef enum {UX = 7} e_t;\n"
+      "  localparam real RE = UX;\n"
       "endmodule\n",
       f, "m");
   ASSERT_NE(design, nullptr);
@@ -949,6 +954,9 @@ TEST(ParameterizedScopeResolutionElaboration,
   const RtlirParamDecl* chars = FindParam(design, "m", "RS");
   ASSERT_NE(chars, nullptr);
   EXPECT_EQ(chars->resolved_string, "ab");
+  const RtlirParamDecl* hidden = FindParam(design, "sub", "RE");
+  ASSERT_NE(hidden, nullptr);
+  EXPECT_DOUBLE_EQ(hidden->resolved_real, 7.0);
 }
 
 }  // namespace
