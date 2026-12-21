@@ -393,6 +393,25 @@ TEST(ConcatenationElaboration, UnsizedItemsPassToAFormalOfAnArrayTypedefOnly) {
 }
 
 TEST(ConcatenationElaboration,
+     UnsizedItemsPassToAPackageFormalOfAnImportedArrayTypedefOnly) {
+  ExpectReportedOnlyOnMarkedLines(
+      "package p;\n"
+      "  typedef int a2_t [2];\n"
+      "  typedef logic [12:0] v_t;\n"
+      "endpackage\n"
+      "package q;\n"
+      "  import p::*;\n"
+      "  function automatic int f(a2_t a); return a[0] + a[1]; endfunction\n"
+      "  function automatic int g(v_t v); return v; endfunction\n"
+      "endpackage\n"
+      "module m;\n"
+      "  int r;\n",
+      {{"  initial r = q::f({1, 2});", false},
+       {"  initial r = q::g({4'h1, 9});", true}},
+      "endmodule\n");
+}
+
+TEST(ConcatenationElaboration,
      UnsizedConstantReportedInStructureMemberDefaults) {
   ExpectReportedOnlyOnMarkedLines(
       "typedef struct {\n",
