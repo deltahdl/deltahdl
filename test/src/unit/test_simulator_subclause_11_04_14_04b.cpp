@@ -311,4 +311,29 @@ TEST(StreamingDynamicDataSim,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(StreamingDynamicDataSim,
+     ABasePropertyATypeParameterMakesAStringTakesWhatIsLeft) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C #(type T = real);\n"
+                       "  T x;\n"
+                       "endclass\n"
+                       "class D4 #(type P = C#(string)) extends P;\n"
+                       "  byte k;\n"
+                       "endclass\n"
+                       "class E extends D4 #(C#(string)); endclass\n"
+                       "module t;\n"
+                       "  D4 d = new;\n"
+                       "  E e = new;\n"
+                       "  initial begin\n"
+                       "    {>>{d}} = 32'h68657907;\n"
+                       "    $display(\"%s %h\", d.x, d.k);\n"
+                       "    {>>{e}} = 40'h6f6b6c6108;\n"
+                       "    $display(\"%s %h\", e.x, e.k);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "hey 07\nokla 08\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
