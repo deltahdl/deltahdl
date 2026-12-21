@@ -45,9 +45,7 @@ struct StaticPrefix {
 };
 
 bool IsFieldStep(const Expr& e) {
-  return e.kind == ExprKind::kMemberAccess && !e.is_scope_resolution &&
-         e.lhs != nullptr && e.rhs != nullptr &&
-         e.rhs->kind == ExprKind::kIdentifier;
+  return e.kind == ExprKind::kMemberAccess && !e.is_scope_resolution;
 }
 
 bool NamesObject(const Expr& e) {
