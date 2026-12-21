@@ -814,4 +814,35 @@ TEST(ClassSim,
   EXPECT_EQ(out, "22 31\n22 11 12\n");
 }
 
+TEST(ClassSim, ADimensionSetByAParameterWithoutADefaultTakesTheActual) {
+  SimFixture f;
+  auto out = RunCapture(
+      "class QA #(int N); int a[N][$]; endclass\n"
+      "class AQ #(int N); int a[string][N]; endclass\n"
+      "class QF #(int N); int a[$][N]; endclass\n"
+      "class FQF #(int N); int a[2][$][N]; endclass\n"
+      "module t;\n"
+      "  QA#(2) qa = new;\n"
+      "  AQ#(3) aq = new;\n"
+      "  QF#(2) qf = new;\n"
+      "  FQF#(2) fqf = new;\n"
+      "  int e[2] = '{8, 9};\n"
+      "  initial begin\n"
+      "    qa.a[1].push_back(5);\n"
+      "    aq.a[\"k\"][2] = 7;\n"
+      "    qf.a.push_back(e);\n"
+      "    fqf.a[1].push_back(e);\n"
+      "    $display(\"%0d %0d %0d\", qa.a[0].size(), qa.a[1].size(),"
+      " qa.a[1][0]);\n"
+      "    $display(\"%0d %0d\", aq.a[\"k\"][0], aq.a[\"k\"][2]);\n"
+      "    $display(\"%0d %0d %0d\", qf.a.size(), qf.a[0][0], qf.a[0][1]);\n"
+      "    $display(\"%0d %0d %0d\", fqf.a[0].size(), fqf.a[1].size(),"
+      " fqf.a[1][0][1]);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "0 1 5\n0 7\n1 8 9\n0 1 9\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
