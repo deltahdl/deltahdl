@@ -299,6 +299,14 @@ TEST(ArrayPatternCounts, ATaskOfAnAutomaticModuleIsReportedForItsPath) {
       "13.3.1"));
 }
 
+TEST(ArrayPatternCounts,
+     AStaticVariableOfAnAutomaticModulesBlockGivesItsCount) {
+  ExpectOnlyTheExtraItemReported(
+      "module automatic t;\n  initial begin : blk\n    static int x [2];\n"
+      "  end\n  initial blk.x = '{ITEMS};\nendmodule\n",
+      false);
+}
+
 TEST(ArrayPatternKeyElaboration, AKeyOutsideTheBoundsCoversNoElement) {
   ElabFixture f;
   ElaborateSrc(
