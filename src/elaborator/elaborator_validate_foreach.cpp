@@ -314,7 +314,7 @@ bool IsSubroutineItem(const ModuleItem* item) {
 }
 
 void AddVariable(const ModuleItem* item, ForeachArrays& arrays) {
-  if (item->kind != ModuleItemKind::kVarDecl || item->name.empty()) return;
+  if (item->kind != ModuleItemKind::kVarDecl) return;
   arrays.emplace(item->name, ForeachArrayDecl{&item->data_type,
                                               item->unpacked_dims.size()});
 }
