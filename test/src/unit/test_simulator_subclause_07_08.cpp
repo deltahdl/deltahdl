@@ -907,6 +907,7 @@ TEST(AssocArraySimulation,
           "class P extends B #(p_t); endclass\n"
           "class I extends B; endclass\n"
           "class G #(type U = byte) extends B #(U); endclass\n"
+          "class D #(type V = int) extends B #(V); endclass\n"
           "module t;\n"
           "  L l = new, m;\n"
           "  R r = new;\n"
@@ -914,18 +915,22 @@ TEST(AssocArraySimulation,
           "  P p = new;\n"
           "  I i = new;\n"
           "  G #(bit [3:0]) g = new;\n"
+          "  D d = new;\n"
           "  initial begin\n"
           "    m = new l;\n"
           "    l.a[1] = 64'd4294967298; m.n[1][2] = 64'd4294967299;\n"
           "    r.a[1] = 2.5; r.a[2] = 3; s.a[1] = \"a long string\";\n"
           "    p.a[1] = 12'hABC; i.a[1] = 64'd4294967298; g.a[1] = 8'hAB;\n"
+          "    d.a[1] = -5;\n"
           "    $display(\"%0d %0d %.1f %.1f %s\", l.a[1], m.n[1][2], r.a[1],\n"
           "        r.a[2], s.a[1]);\n"
-          "    $display(\"%h %0d %h\", p.a[1], i.a[1], g.a[1]);\n"
+          "    $display(\"%h %0d %h %0d %0d\", p.a[1], i.a[1], g.a[1], "
+          "d.a[1],\n"
+          "        d.a.num());\n"
           "  end\n"
           "endmodule\n",
           f),
-      "4294967298 4294967299 2.5 3.0 a long string\nbc 2 b\n");
+      "4294967298 4294967299 2.5 3.0 a long string\nbc 2 b -5 1\n");
   EXPECT_FALSE(f.has_errors);
 }
 
