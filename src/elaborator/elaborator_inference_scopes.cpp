@@ -24,10 +24,9 @@ static const std::vector<ModuleItem*>& ItemsOfBlock(const void* body) {
 static GenBlockPrefixes BlocksDownTo(std::size_t depth,
                                      const GenBlockPrefixes& scopes) {
   GenBlockPrefixes outer;
-  for (std::string_view step : scopes) {
-    if (depth == 0) break;
-    outer.push_back(step);
-    if (!IsImportStep(step)) --depth;
+  for (auto step = scopes.begin(); depth > 0; ++step) {
+    outer.push_back(*step);
+    if (!IsImportStep(*step)) --depth;
   }
   return outer;
 }
