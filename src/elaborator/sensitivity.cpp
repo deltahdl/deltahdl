@@ -117,7 +117,7 @@ static void CollectCallReads(const Expr* call, const ReadSets& sets) {
   }
   const Expr* method = call->lhs;
   if (method == nullptr || method->kind != ExprKind::kMemberAccess ||
-      method->is_scope_resolution || method->lhs == nullptr) {
+      method->is_scope_resolution) {
     return;
   }
   if (method->lhs->kind == ExprKind::kIdentifier) {
