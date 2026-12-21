@@ -282,6 +282,27 @@ TEST(TypeParameterElab, PrefixThroughAnOuterClassTakesTheTypeWrittenThere) {
   ExpectNoErrorOn(f.diag.Diagnostics(), {3, 12, 13, 15, 17, 19, 20});
 }
 
+TEST(TypeParameterElab, PrefixThroughANestedClassOfAnOuterNameTakesItsOwnType) {
+  ElabFixture f;
+  Elaborate(
+      "class K; typedef byte inner; endclass\n"
+      "class A #(int N = 0);\n"
+      "  class B;\n"
+      "    class A #(type T = int); endclass\n"
+      "  endclass\n"
+      "endclass\n"
+      "typedef A#(1)::B::A#(K)::T::inner ok;\n"
+      "typedef A#(1)::B::A#(int)::T::inner bad;\n"
+      "module top;\n"
+      "endmodule\n",
+      f);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "used as a class scope resolution prefix does not resolve "
+                 "to a class",
+                 {8}, "6.20.3");
+  ExpectNoErrorOn(f.diag.Diagnostics(), {1, 2, 3, 4, 5, 6, 7});
+}
+
 TEST(TypeParameterElab, PrefixInAnArgumentWrittenOnAnyStepOfAPathIsJudged) {
   ElabFixture f;
   Elaborate(
