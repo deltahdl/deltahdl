@@ -396,6 +396,24 @@ TEST(IoMonitorSim, MonitorOfAStringPropertyFollowsAChangeOfItsLength) {
             "a b\nbc b\nbc de\nend\n");
 }
 
+TEST(IoMonitorSim, MonitorOfAClassEnumNameThroughAHandleFollowsAProperty) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C;\n"
+                       "    typedef enum {G = 3, R = 5} c_t;\n"
+                       "    int x;\n"
+                       "  endclass\n"
+                       "  C h = new;\n"
+                       "  initial begin\n"
+                       "    $monitor(\"%0d %0d\", h.R, h.x);\n"
+                       "    #1 h.x = 4;\n"
+                       "    #1 $display(\"end\");\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "5 0\n5 4\nend\n");
+}
+
 TEST(IoMonitorSim,
      DISABLED_MonitorRedisplaysWhenAnotherInstancesVariableChanges) {
   SimFixture f;
