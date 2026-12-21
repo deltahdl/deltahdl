@@ -519,4 +519,22 @@ TEST(ArrayRowIndexing, AWriteAtAnInvalidIndexBelowTheFirstDoesNothing) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ArrayMemberInvalidIndex, ARowReadAtAnInvalidIndexPrintsItsElementValues) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int m [2][3];\n"
+                       "  int i;\n"
+                       "  initial begin\n"
+                       "    foreach (m[a, b]) m[a][b] = a * 3 + b + 1;\n"
+                       "    i = 1;\n"
+                       "    $display(\"%p\", m[i]);\n"
+                       "    i = 5;\n"
+                       "    $display(\"%p\", m[i]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "'{4, 5, 6}\n'{0, 0, 0}\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
