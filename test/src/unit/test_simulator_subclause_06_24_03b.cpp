@@ -173,6 +173,50 @@ TEST(BitStreamCastSim, CastOfAnotherSizeIntoAnUnpackedArrayIsAnError) {
   EXPECT_EQ(f.diag.ErrorCount(), 4u);
 }
 
+TEST(BitStreamCastSim, CastOfNoWholeNumberOfRowsIntoAQueueOfRowsIsAnError) {
+  SimFixture f;
+  RunCapture(
+      "module t;\n"
+      "  typedef int q2_t [$][2];\n"
+      "  int s [$] = {1, 2, 3};\n"
+      "  byte b [$] = {1, 2, 3, 4, 5, 6, 7, 8, 9};\n"
+      "  int q [$][2];\n"
+      "  int r [$][2];\n"
+      "  initial begin\n"
+      "    q = q2_t'(s);\n"
+      "    r = q2_t'(b);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "the 96-bit source is no whole number of its 64-bit elements", 8,
+      "6.24.3"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "the 72-bit source is no whole number of its 64-bit elements", 9,
+      "6.24.3"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(BitStreamCastSim, CastOfWholeRowsIntoAQueueOfRowsFillsEachRow) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  typedef int q2_t [$][2];\n"
+                 "  int s [$] = {1, 2, 3, 4};\n"
+                 "  int q [$][2];\n"
+                 "  initial begin\n"
+                 "    q = q2_t'(s);\n"
+                 "    $display(\"%0d %0d %0d %0d %0d\", q.size(), q[0][0],"
+                 " q[0][1], q[1][0], q[1][1]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "2 1 2 3 4\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(BitStreamCastSim, CastOfAnAssignmentCompatibleArrayCopiesItsElements) {
   SimFixture f;
   EXPECT_EQ(

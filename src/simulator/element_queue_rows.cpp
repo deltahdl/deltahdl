@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <numeric>
 #include <span>
 #include <string>
@@ -11,11 +12,13 @@
 #include <vector>
 
 #include "common/arena.h"
+#include "common/diagnostic.h"
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_array_internal.h"
 #include "simulator/eval_call_result.h"
+#include "simulator/eval_expr_internal.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
@@ -115,6 +118,16 @@ bool FillRowsFromFixedArray(QueueObject* q, const Expr* src, SimContext& ctx,
   return FillRowsFromLeaves(q, info.dim_sizes, leaves, arena);
 }
 
+static void ReportPartialRows(const Expr* cast, uint32_t width,
+                              size_t row_width, SimContext& ctx) {
+  ctx.GetDiag().Error(
+      cast->range.start,
+      std::format("bit-stream cast to '{}': the {}-bit source is no whole "
+                  "number of its {}-bit elements",
+                  CastTypeKey(cast, ctx), width, row_width),
+      Subclause("6.24.3"));
+}
+
 bool StreamCastIntoQueue(QueueObject* q, const Expr* src, SimContext& ctx,
                          Arena& arena) {
   if (src->kind != ExprKind::kCast ||
@@ -135,7 +148,12 @@ bool StreamCastIntoQueue(QueueObject* q, const Expr* src, SimContext& ctx,
       std::accumulate(dims.begin(), dims.end(), size_t{1},
                       [](size_t acc, uint32_t d) { return acc * d; });
   dims.insert(dims.begin(), static_cast<uint32_t>(leaves.size() / kRowLeaves));
-  if (q->elements_are_queues) return FillRowsFromLeaves(q, dims, leaves, arena);
+  if (q->elements_are_queues) {
+    if (!FillRowsFromLeaves(q, dims, leaves, arena) ||
+        kStream.width % kWidth != 0)
+      ReportPartialRows(src, kStream.width, kRowLeaves * kWidth, ctx);
+    return true;
+  }
   q->elements.clear();
   for (const Logic4Vec& leaf : leaves)
     q->elements.push_back(OwnRhsWords(leaf, arena));
