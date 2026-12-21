@@ -372,6 +372,22 @@ TEST(UnitParamValueRead, CompilationUnitParameter) {
   EXPECT_EQ(CountVarsEndingIn(design, "m", "taken_real"), 1u);
 }
 
+TEST(UnitParamValueRead, AModulesEnumerationConstantHidesAUnitRealParameter) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "parameter real R = 2.5;\n"
+      "module m;\n"
+      "  typedef enum {Q, R} e_t;\n"
+      "  localparam real X = R;\n"
+      "  localparam real Y = R * 2;\n"
+      "  localparam real Z = $unit::R * 2;\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  ExpectReals(design, "m", {{"X", 1.0}, {"Y", 2.0}, {"Z", 5.0}});
+}
+
 TEST(UnitParamValueRead, ClassParameterAndSpecialization) {
   ElabFixture f;
   auto* design = ElaborateSrc(
