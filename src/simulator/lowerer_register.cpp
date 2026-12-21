@@ -867,7 +867,7 @@ static const ClassDecl* ClassDeclIn(const std::vector<ModuleItem*>& items,
                                     std::string_view name) {
   for (const ModuleItem* item : items) {
     if (item->kind == ModuleItemKind::kClassDecl &&
-        item->class_decl != nullptr && item->class_decl->name == name)
+        item->class_decl->name == name)
       return item->class_decl;
   }
   return nullptr;
