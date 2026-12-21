@@ -271,7 +271,7 @@ static const DataType* TypeNamedInClass(std::string_view name,
   for (const ClassTypeInfo* scope = cls; scope != nullptr;
        scope = scope->enclosing) {
     for (const ClassTypeInfo* c = scope; c != nullptr; c = c->parent) {
-      if (c->decl == nullptr || !DeclaresTypeName(*c->decl, name)) continue;
+      if (!DeclaresTypeName(*c->decl, name)) continue;
       return MemberTypeOf(c, name, depth);
     }
   }
@@ -282,7 +282,7 @@ const DataType* EnclosingTypeActual(const ClassTypeInfo* cls,
                                     std::string_view name) {
   if (cls == nullptr || cls->enclosing == nullptr) return nullptr;
   for (const ClassTypeInfo* c = cls; c != nullptr; c = c->parent) {
-    if (c->decl != nullptr && DeclaresTypeName(*c->decl, name)) return nullptr;
+    if (DeclaresTypeName(*c->decl, name)) return nullptr;
   }
   return TypeNamedInClass(name, cls->enclosing, 0);
 }
