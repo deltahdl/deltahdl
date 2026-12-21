@@ -152,6 +152,7 @@ std::optional<uint32_t> ComputeFixedUnpackedWidth(ModuleItem* item,
 struct ConstantVisibility {
   const NameSet* taken;
   NameSet imported;
+  bool from_package;
 
   bool Takes(std::string_view name) const {
     return taken == nullptr || taken->contains(name);
@@ -192,6 +193,7 @@ std::vector<RtlirEnumMember> BuildEnumMembers(const DataType& enumeration,
     }
     var.gen_block_prefix = ctx.gen_prefix;
     var.is_enum_constant = true;
+    var.is_imported = ctx.visibility != nullptr && ctx.visibility->from_package;
     var.constant_of_enum = key;
     var.width = width;
     var.is_4state = false;
@@ -827,9 +829,11 @@ void EmitWildcardImportEnumLiterals(const ImportingScope& scope,
     const PackageDecl* pkg =
         FindUnitPackage(ctx.unit, item->import_item.package_name);
     if (pkg) {
-      EmitEnumLiteralsOfItems(
-          ScopeOfPackage(*pkg, *ctx.unit, ctx.constants), mod, ctx,
-          {.taken = &taken, .imported = NamesImportedFrom(scope, pkg->name)});
+      EmitEnumLiteralsOfItems(ScopeOfPackage(*pkg, *ctx.unit, ctx.constants),
+                              mod, ctx,
+                              {.taken = &taken,
+                               .imported = NamesImportedFrom(scope, pkg->name),
+                               .from_package = true});
     }
   }
 }
@@ -845,9 +849,10 @@ void EmitNamedImportEnumTypes(const ImportingScope& scope, RtlirModule* mod,
       if (declared->name != imp.item_name) continue;
       DeclaringScope alone = ScopeOfPackage(*pkg, *ctx.unit, ctx.constants);
       alone.items = {&declared, 1};
-      EmitEnumLiteralsOfItems(
-          alone, mod, ctx,
-          {.taken = nullptr, .imported = NamesImportedFrom(scope, pkg->name)});
+      EmitEnumLiteralsOfItems(alone, mod, ctx,
+                              {.taken = nullptr,
+                               .imported = NamesImportedFrom(scope, pkg->name),
+                               .from_package = true});
     }
   }
 }
@@ -875,11 +880,13 @@ void RegisterCuEnumLiterals(const ModuleDecl* decl, RtlirModule* mod,
   const std::vector<ModuleItem*> kUnitBefore =
       UnitItemsBefore(ctx.unit, decl->range.start);
   const NameSet kHidingUnits = NamesHidingTheUnits(*decl, ctx);
-  EmitEnumLiteralsOfItems({.unit = *ctx.unit,
-                           .package = nullptr,
-                           .items = kUnitBefore,
-                           .constants = ctx.constants},
-                          mod, ctx, {.taken = &kHidingUnits, .imported = {}});
+  EmitEnumLiteralsOfItems(
+      {.unit = *ctx.unit,
+       .package = nullptr,
+       .items = kUnitBefore,
+       .constants = ctx.constants},
+      mod, ctx,
+      {.taken = &kHidingUnits, .imported = {}, .from_package = false});
 }
 
 void Elaborator::ReportUndeclaredTypeName(const ModuleItem* item) {

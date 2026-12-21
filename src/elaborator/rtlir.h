@@ -135,6 +135,7 @@ struct RtlirNet {
 struct RtlirVariable {
   std::string_view name;
   bool is_enum_constant = false;
+  bool is_imported = false;
   std::string_view constant_of_enum;
   uint32_t width = 1;
   bool is_4state = true;

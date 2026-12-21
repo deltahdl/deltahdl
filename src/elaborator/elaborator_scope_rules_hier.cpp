@@ -21,7 +21,6 @@
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/rtlir.h"
-#include "elaborator/rtlir_enum_member.h"
 #include "elaborator/rtlir_scopes.h"
 #include "lexer/token.h"
 #include "parser/ast_design.h"
@@ -129,8 +128,15 @@ bool ImportWildcardProvides(const CompilationUnit* unit,
   return false;
 }
 
+bool TakesVariable(const RtlirModule* m, std::string_view name, bool imported) {
+  return std::ranges::any_of(m->variables, [&](const RtlirVariable& v) {
+    return v.is_imported == imported && v.name == name;
+  });
+}
+
 bool ImportedIntoModule(const CompilationUnit* unit, const RtlirModule* m,
                         std::string_view name) {
+  if (TakesVariable(m, name, true)) return true;
   for (const auto& imp : m->imports) {
     if (!imp.is_wildcard && imp.item_name == name) return true;
     if (imp.is_wildcard &&
@@ -181,15 +187,6 @@ bool RangeHasName(const Range& range, Proj proj, std::string_view name) {
   return false;
 }
 
-bool EnumTypesDeclare(const RtlirModule* m, std::string_view name) {
-  for (const auto& entry : m->enum_types) {
-    for (const RtlirEnumMember& member : entry.second) {
-      if (member.IsVisibleAs(name)) return true;
-    }
-  }
-  return false;
-}
-
 bool ModuleDeclaresMember(const RtlirModule* m, std::string_view name) {
   auto ptr_name = [](const auto* d) {
     return d ? d->name : std::string_view{};
@@ -209,10 +206,7 @@ bool ModuleDeclaresMember(const RtlirModule* m, std::string_view name) {
              m->ports, [](const RtlirPort& p) { return p.name; }, name) ||
          RangeHasName(
              m->nets, [](const RtlirNet& n) { return n.name; }, name) ||
-         RangeHasName(
-             m->variables, [](const RtlirVariable& v) { return v.name; },
-             name) ||
-         declares_module_level_param() ||
+         TakesVariable(m, name, false) || declares_module_level_param() ||
          RangeHasName(m->function_decls, ptr_name, name) ||
          RangeHasName(m->let_decls, ptr_name, name) ||
          RangeHasName(m->dpi_import_decls, ptr_name, name) ||
@@ -221,8 +215,7 @@ bool ModuleDeclaresMember(const RtlirModule* m, std::string_view name) {
          RangeHasName(
              m->children, [](const RtlirModuleInst& c) { return c.inst_name; },
              name) ||
-         RangeHasName(m->clocking_blocks, ptr_name, name) ||
-         EnumTypesDeclare(m, name);
+         RangeHasName(m->clocking_blocks, ptr_name, name);
 }
 
 bool ChildDeclAllowsMemberCheck(const ModuleDecl* child) {

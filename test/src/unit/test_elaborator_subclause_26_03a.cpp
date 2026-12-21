@@ -145,6 +145,54 @@ TEST(PackageImport, HierarchicalRefToAChildsOwnEnumerationConstantElaborates) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(PackageImport, ExplicitlyImportedEnumerationConstantNotVisibleViaHierRef) {
+  ElabFixture f;
+  EXPECT_FALSE(
+      ElabOk("package p; typedef enum {A, B} e; endpackage\n"
+             "module child;\n"
+             "  import p::e, p::B;\n"
+             "  int v = B;\n"
+             "endmodule\n"
+             "module top;\n"
+             "  child u();\n"
+             "  int y, z;\n"
+             "  initial begin\n"
+             "    z = u.v;\n"
+             "    y = u.B;\n"
+             "  end\n"
+             "endmodule\n",
+             f));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "hierarchical reference 'u.B' targets a name "
+                            "imported into 'child' from a package",
+                            11, "26.3"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(PackageImport, WildcardImportedEnumerationConstantNotVisibleViaHierRef) {
+  ElabFixture f;
+  EXPECT_FALSE(
+      ElabOk("package p; typedef enum {A, B} e; endpackage\n"
+             "module child;\n"
+             "  import p::*;\n"
+             "  int v = B;\n"
+             "endmodule\n"
+             "module top;\n"
+             "  child u();\n"
+             "  int y, z;\n"
+             "  initial begin\n"
+             "    z = u.v;\n"
+             "    y = u.B;\n"
+             "  end\n"
+             "endmodule\n",
+             f));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "hierarchical reference 'u.B' targets a name "
+                            "imported into 'child' from a package",
+                            11, "26.3"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 TEST(PackageImport, ImportOfAPackageDeclaredLaterIsReported) {
   ElabFixture f;
   EXPECT_FALSE(
