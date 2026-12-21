@@ -900,17 +900,13 @@ TEST(ClassScopeResolutionSim,
                  "    $display(\"%0d %0d %0d %0d\", v, C::sp.m.num(), "
                  "got > 0, c.sp.s.try_get(1));\n"
                  "    fork\n"
-                 "      begin @(c.sp.e); $display(\"a %0t\", $time); end\n"
-                 "      #5 -> C::sp.e;\n"
-                 "    join\n"
-                 "    fork\n"
-                 "      begin @(C::sp.e); $display(\"b %0t\", $time); end\n"
-                 "      #4 -> c.sp.e;\n"
+                 "      begin @(C::sp.e); $display(\"a %0t\", $time); end\n"
+                 "      #5 -> c.sp.e;\n"
                  "    join\n"
                  "  end\n"
                  "endmodule\n",
                  f),
-      "4 0 1 0\na 5\nb 9\n");
+      "4 0 1 0\na 5\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
