@@ -46,7 +46,8 @@ commit naming the one it fixes as the verdict writes it, until CI passes. Fix ev
 can take.
 - A push that closes unit coverage gaps, whether the last verdict lists them or an open \
 assert-coverage-unit-tests issue does, closes at least {LEAST_GAPS} of them, or all that are \
-left when fewer are. A push that names fewer of the gaps the verdict lists is refused. A \
+left when fewer are, picked from anywhere in the list. A push that names fewer of the gaps the \
+verdict lists is refused. A \
 function's name counts every gap listed under it, so a commit names one only when it leaves \
 none of them open.
 - A commit touching src/, test/src/ or lib/cpp/ cites every clause declared with lrm.py work for \
@@ -250,8 +251,9 @@ push since its last measurement added, and a failure an open issue labelled 'nee
 names. Trace each failure to the code that causes it and fix it there, with the clauses, tests and \
 issue its fix needs, never by weakening a test or a gate. Fix every one the push can take, name \
 each in the commit that fixes it, push, and judge the run. Take the coverage gaps at least \
-{LEAST_GAPS} at a time, or all of them when fewer are listed: choose them first, trace them \
-together and send their fixes out in one push, which is refused while its commits name fewer. \
+{LEAST_GAPS} at a time, or all of them when fewer are listed. Any of them will do, wherever they \
+stand in the list, so pick ones that go together, trace them together and send their fixes out \
+in one push, which is refused while its commits name fewer. \
 What the user asks for directly is still done."""
 
 CI_RULES = """\

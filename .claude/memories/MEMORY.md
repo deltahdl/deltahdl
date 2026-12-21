@@ -56,7 +56,7 @@ session and the files are recalled by relevance.
 
 ## Coverage
 
-- [Coverage gaps are closed fifty at a time](coverage-gaps-are-closed-fifty-at-a-time.md) — a push that closes unit coverage gaps closes at least 50, or all that are left when fewer are: choose the batch first and trace it together; guard_bash.py refuses a push naming fewer of the gaps the verdict lists.
+- [Coverage gaps are closed fifty at a time](coverage-gaps-are-closed-fifty-at-a-time.md) — a push that closes unit coverage gaps closes at least 50, or all that are left when fewer are; any of them will do, in no set order, so pick ones that go together and trace them together; guard_bash.py refuses a push naming fewer of the gaps the verdict lists.
 - [A braced case leaves an uncovered brace](a-braced-case-leaves-an-uncovered-brace.md) — `case X: { …; break; }` leaves a `}` llvm-cov counts and nothing runs; move the work into a helper.
 - [Header templates are covered through the library](header-templates-are-covered-through-the-library.md) — reach a header template's branches through a library caller; a test's own instantiation earns none.
 - [A switch needs a reachable default](switch-needs-a-reachable-default.md) — make one real case the `default`, or llvm-cov counts the implicit one as missed.

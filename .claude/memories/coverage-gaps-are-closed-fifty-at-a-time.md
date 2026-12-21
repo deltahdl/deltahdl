@@ -1,6 +1,6 @@
 ---
 name: coverage-gaps-are-closed-fifty-at-a-time
-description: "Unit coverage gaps are taken in batches of 50 or more: choose them first, trace them together, and send their fixes out in one push, or every gap left when fewer than 50 are. guard_bash.py refuses a push that names fewer of the gaps the last verdict lists."
+description: "Unit coverage gaps are taken in batches of 50 or more, or every gap left when fewer are: any of them, from anywhere in the list, picked because they go together, traced together and sent out in one push. guard_bash.py refuses a push that names fewer of the gaps the last verdict lists."
 metadata:
   node_type: memory
   type: feedback
@@ -15,7 +15,7 @@ A push that closes gaps `assert-coverage-unit-tests` reports closes at least 50 
 
 **How to apply:**
 
-- Choose the batch before tracing any of it: at least 50 gaps, those that share a function, a source file or a test file together.
+- Any 50 will do. The user made plain the same day that the minimum is a count, not the top of the list: neither the verdict's order nor the issue list's decides which gaps are taken. Pick ones that go together, sharing a function, a source file or a test file, and know the whole batch before tracing any of it.
 - While the last verdict lists failures, the batch comes from the gaps it lists ([[a-failed-run-is-the-only-work]]). `.claude/hooks/red_runs.py` counts the listed gaps whose function the push's commits name, and `guard_bash.py` refuses a push to `main` that changes `src/`, `test/src/` or `lib/cpp/` and names fewer than 50, or fewer than all when under 50 are listed. The number is `LEAST_GAPS` in `.claude/hooks/rules.py`. A commit still needs to name only one failure.
 - A function's name counts every gap listed under it, so a commit names a function only when it leaves none of them open.
 - A failed test, build or lint job is no gap: it is fixed in the same push and does not count toward the 50.
