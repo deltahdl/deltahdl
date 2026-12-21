@@ -92,7 +92,7 @@ static std::string_view ArrayKeyOf(const Expr* root, Arena& arena) {
 
 static bool SelectLeavesArray(const Expr* lhs, uint32_t depth,
                               const ArrayInfo& info) {
-  if (info.is_dynamic || info.is_queue) return depth == 0;
+  if (info.is_dynamic) return depth == 0;
   const uint32_t kDims = info.dim_sizes.empty()
                              ? 1U
                              : static_cast<uint32_t>(info.dim_sizes.size());
@@ -150,8 +150,7 @@ static ModuleHold HoldModuleArray(const Expr* lhs, HeldArray& held,
   held.whole = depth == 0;
   HoldVariable(ctx.FindVariable(kKey), held, arena);
   HoldQueue(queue, held, arena);
-  if (info == nullptr || info->is_dynamic || info->is_queue)
-    return ModuleHold::kHeld;
+  if (info == nullptr || info->is_dynamic) return ModuleHold::kHeld;
   const uint32_t kCount = ArrayElementCount(*info);
   for (uint32_t k = 0; k < kCount; ++k) {
     const std::string kName =

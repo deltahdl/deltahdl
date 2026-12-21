@@ -70,7 +70,7 @@ static bool TryAggregateSliceAssign(const Stmt* stmt, const ArrayInfo& dst_info,
   if (rhs == nullptr || (rhs->kind != ExprKind::kAssignmentPattern &&
                          rhs->kind != ExprKind::kConcatenation))
     return false;
-  if (dst_info.is_dynamic || dst_info.is_queue) return false;
+  if (dst_info.is_dynamic) return false;
   ArrayInfo slice = dst_info;
   if (!NarrowToSlice(stmt->lhs, ctx, arena, slice)) return false;
   const std::string_view kName = stmt->lhs->base->text;
