@@ -249,14 +249,13 @@ static const DataType* TypeParamTypeOf(const ClassTypeInfo* cls,
 
 static const DataType* TypedefTypeOf(const ClassTypeInfo* cls,
                                      std::string_view name, int depth) {
-  for (const ClassMember* m : cls->decl->members) {
-    if (m->kind != ClassMemberKind::kTypedef || m->name != name ||
-        m->typedef_item == nullptr)
-      continue;
-    if (!m->typedef_item->unpacked_dims.empty() && depth != 0) return nullptr;
-    return ResolvedInClass(&m->typedef_item->typedef_type, cls, depth);
-  }
-  return nullptr;
+  const auto kMember =
+      std::ranges::find_if(cls->decl->members, [name](const ClassMember* m) {
+        return m->kind == ClassMemberKind::kTypedef && m->name == name;
+      });
+  const auto& item = *(*kMember)->typedef_item;
+  if (!item.unpacked_dims.empty() && depth != 0) return nullptr;
+  return ResolvedInClass(&item.typedef_type, cls, depth);
 }
 
 static const DataType* MemberTypeOf(const ClassTypeInfo* cls,
