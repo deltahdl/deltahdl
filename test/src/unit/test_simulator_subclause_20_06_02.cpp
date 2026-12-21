@@ -235,6 +235,22 @@ TEST(PrimarySim, BitsOfClassAndPackageScopedTypedefs) {
             "8 8 8 16 4\n");
 }
 
+TEST(PrimarySim, BitsOfABlocksTypedefOfAPackageType) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package p;\n"
+                       "  typedef logic [3:0] nib_t;\n"
+                       "endpackage\n"
+                       "module m;\n"
+                       "  initial begin\n"
+                       "    typedef p::nib_t lt;\n"
+                       "    typedef p::nib_t la [3];\n"
+                       "    $display(\"%0d %0d\", $bits(lt), $bits(la));\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "4 12\n");
+}
+
 TEST(PrimarySim, BitsOfAClassTypedefCountsEveryLinksUnpackedDimensions) {
   SimFixture f;
   EXPECT_EQ(
