@@ -301,6 +301,24 @@ TEST(StringMethodReceivers, PropertyThroughAChainOfHandles) {
             "len=3 up=ABC\n");
 }
 
+TEST(StringMethodReceivers, PropertyThroughAHandleInAnotherInstance) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package p;\n"
+                       "  class C; string s = \"abc\"; endclass\n"
+                       "endpackage\n"
+                       "module c; import p::*; C h; endmodule\n"
+                       "module t;\n"
+                       "  c u();\n"
+                       "  initial begin\n"
+                       "    u.h = new;\n"
+                       "    $display(\"len=%0d c=%0d\", u.h.s.len(), "
+                       "u.h.s.getc(1));\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "len=3 c=98\n");
+}
+
 TEST(StringMethodReceivers, PutcAndIndexedWriteOnAPropertyThroughAHandle) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
