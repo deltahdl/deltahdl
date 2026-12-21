@@ -258,4 +258,33 @@ TEST(BitsConstant, DISABLED_AClassSpecializationTakesBitsAsItsValueArgument) {
              "endmodule\n"));
 }
 
+TEST(BitsConstant, BitsOfARealVariableIsAConstantOfItsFormatsWidth) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m;\n"
+      "  typedef real rt;\n"
+      "  real r;\n"
+      "  shortreal s;\n"
+      "  realtime q;\n"
+      "  rt t;\n"
+      "  real ra [3];\n"
+      "  localparam int R = $bits(r);\n"
+      "  localparam int S = $bits(s);\n"
+      "  localparam int Q = $bits(q);\n"
+      "  localparam int T = $bits(t);\n"
+      "  localparam int RA = $bits(ra);\n"
+      "  logic [$bits(r) - 1 : 0] v;\n"
+      "  localparam int V = $bits(v);\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  EXPECT_EQ(ParamValue(design, "R"), 64);
+  EXPECT_EQ(ParamValue(design, "S"), 32);
+  EXPECT_EQ(ParamValue(design, "Q"), 64);
+  EXPECT_EQ(ParamValue(design, "T"), 64);
+  EXPECT_EQ(ParamValue(design, "RA"), 192);
+  EXPECT_EQ(ParamValue(design, "V"), 64);
+}
+
 }  // namespace

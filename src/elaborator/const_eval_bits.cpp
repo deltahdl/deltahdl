@@ -176,7 +176,7 @@ static std::optional<int64_t> ArrayBits(uint32_t elem_bits, uint32_t num_dims,
 }
 
 static std::optional<int64_t> VariableBits(const RtlirVariable& var) {
-  if (var.is_real || var.is_string || var.is_event || var.is_chandle ||
+  if (var.is_string || var.is_event || var.is_chandle ||
       !var.class_type_name.empty())
     return std::nullopt;
   return ArrayBits(var.width, var.num_unpacked_dims, var.unpacked_dim_sizes);
