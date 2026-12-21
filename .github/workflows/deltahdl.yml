@@ -2743,14 +2743,9 @@ jobs:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
     if: >-
       !cancelled()
-      && needs.assert-coverage-e2e-tests.result == 'success'
-      && needs.assert-coverage-integration-tests.result == 'success'
-      && needs.assert-coverage-unit-tests.result == 'success'
+      && needs.build-integration-tests-for-coverage.result == 'success'
     name: lint-tests-with-clang-tidy-shard-${{ matrix.shard }}
-    needs:
-      - assert-coverage-e2e-tests
-      - assert-coverage-integration-tests
-      - assert-coverage-unit-tests
+    needs: build-integration-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
