@@ -502,6 +502,19 @@ TEST(EnumerationConstantsInRanges, AClassConstantIsJudgedHoweverItIsReached) {
       "endmodule\n");
 }
 
+TEST(EnumerationConstantsInRanges, ASpecializationsConstantIsJudged) {
+  ExpectEachMarkedBoundReported(
+      "class E #(parameter int P = 1);\n"
+      "  typedef enum logic [3:0] {EA = 4'b0x01, EB = 4'b0010} ee;\n"
+      "endclass\n"
+      "module m;\n"
+      "  logic a [E#(2)::EA:0]; // unpacked x\n"
+      "  logic [E#(2)::EA:0] b; // packed x\n"
+      "  logic c [E#(2)::EB:0];\n"
+      "  logic [E#(2)::EB:0] d;\n"
+      "endmodule\n");
+}
+
 TEST(EnumerationConstantsInRanges, ItsBaseTypeIsTheOneItsOwnScopeNames) {
   ExpectEachMarkedBoundReported(
       "package p;\n"
