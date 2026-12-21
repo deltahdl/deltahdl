@@ -117,7 +117,7 @@ bool FillRowsFromFixedArray(QueueObject* q, const Expr* src, SimContext& ctx,
 
 bool StreamCastIntoQueue(QueueObject* q, const Expr* src, SimContext& ctx,
                          Arena& arena) {
-  if (src->kind != ExprKind::kCast || src->lhs == nullptr ||
+  if (src->kind != ExprKind::kCast ||
       src->lhs->kind == ExprKind::kAssignmentPattern ||
       src->lhs->kind == ExprKind::kStringLiteral || q->elem_width == 0 ||
       q->holds_class_handles)
