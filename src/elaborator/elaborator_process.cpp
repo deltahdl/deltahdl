@@ -119,7 +119,7 @@ void AddProcess(RtlirProcessKind kind, ModuleItem* item, RtlirModule* mod,
   if (kind == RtlirProcessKind::kAlwaysComb ||
       kind == RtlirProcessKind::kAlwaysLatch) {
     proc.part_reads =
-        InferPartReads(proc.body, env.func_map, params, env.arena);
+        InferPartReads(proc.body, *env.func_map, params, env.arena);
   }
   mod->processes.push_back(proc);
 }

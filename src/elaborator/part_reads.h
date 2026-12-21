@@ -24,7 +24,7 @@ struct PartRead {
 };
 
 std::vector<PartRead> InferPartReads(const Stmt* body,
-                                     const InferenceFuncs* calls,
+                                     const InferenceFuncs& calls,
                                      const ScopeMap& constants, Arena& arena);
 
 }  // namespace delta

@@ -392,7 +392,7 @@ void ReadCalledFunctions(const Stmt* body, const InferenceFuncs& calls,
 }  // namespace
 
 std::vector<PartRead> InferPartReads(const Stmt* body,
-                                     const InferenceFuncs* calls,
+                                     const InferenceFuncs& calls,
                                      const ScopeMap& constants, Arena& arena) {
   ReadParts found;
   ReadScope own = {.name = {},
@@ -402,9 +402,7 @@ std::vector<PartRead> InferPartReads(const Stmt* body,
                    .knows_strings = true};
   if (body != nullptr) HideLeadingDeclarations(body->stmts, own);
   ReadStatements({body}, std::move(own), arena, found);
-  if (calls != nullptr) {
-    ReadCalledFunctions(body, *calls, constants, arena, found);
-  }
+  ReadCalledFunctions(body, calls, constants, arena, found);
   std::vector<PartRead> reads;
   reads.reserve(found.parts.size());
   for (auto& [kName, parts] : found.parts) {
