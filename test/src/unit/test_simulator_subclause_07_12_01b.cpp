@@ -274,4 +274,22 @@ TEST(ArrayLocatorResults,
   EXPECT_EQ(out, "0 0 0 0 0 3 2\n");
 }
 
+TEST(ArrayLocatorRows, AWithClauseReadsAMemberOfABlocksOwnStructures) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module t;\n"
+      "  typedef struct { int k; int v; } s_t;\n"
+      "  initial begin\n"
+      "    s_t arr[3];\n"
+      "    int qi[$];\n"
+      "    arr[0].k = 1; arr[1].k = 5; arr[2].k = 9;\n"
+      "    arr[0].v = 9; arr[1].v = 1; arr[2].v = 1;\n"
+      "    qi = arr.find_index with (item.k > 4);\n"
+      "    $display(\"%0d %0d\", qi.size(), qi.sum());\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "2 3\n");
+}
+
 }  // namespace
