@@ -547,8 +547,7 @@ void Elaborator::EmitBareEnumMembers(const ModuleItem* item, RtlirModule* mod) {
 void Elaborator::EmitArgumentEnumMembers(const DataType& type,
                                          std::string_view key, SourceLoc loc,
                                          RtlirModule* mod) {
-  if (!type.param_assignment_written || TakesTheTypeOfAnExpression(type))
-    return;
+  if (!type.param_assignment_written) return;
   for (std::size_t i = 0; i < type.type_params.size(); ++i) {
     const DataType& argument = type.type_params[i];
     if (argument.kind == DataTypeKind::kEnum)
