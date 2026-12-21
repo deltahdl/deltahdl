@@ -228,16 +228,14 @@ ForeachElement ForeachElementAt(const ForeachElementDim& dim,
 static size_t FixedDimsOfElementQueueArray(const Stmt* stmt, SimContext& ctx,
                                            ForeachElementLevels& levels) {
   std::string name = GetForeachArrayName(stmt->expr);
-  const ArrayInfo* info = name.empty() ? nullptr : ctx.FindArrayInfo(name);
+  const ArrayInfo* info = ctx.FindArrayInfo(name);
   if (info != nullptr) {
     if (!info->elements_are_queues) return 0;
     levels.prefix = std::move(name);
     return std::max<size_t>(info->dim_sizes.size(), 1);
   }
   ClassArrayRef ref;
-  if (!ClassElementQueueArray(stmt->expr, ctx, ctx.GetArena(), ref) ||
-      ref.dim != 0)
-    return 0;
+  if (!ClassElementQueueArray(stmt->expr, ctx, ctx.GetArena(), ref)) return 0;
   levels.prefix = ClassElementQueuePrefix(ref);
   levels.class_ref = ref;
   return std::max<size_t>(ref.prop->dim_sizes.size(), 1);
