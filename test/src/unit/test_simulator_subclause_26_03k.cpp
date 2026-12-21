@@ -302,4 +302,25 @@ TEST(ClassDefaultNameBindingSim, AWrittenTypeIsTheReadersUnits) {
   EXPECT_EQ(ValueOf(f, "c.b"), 44u);
 }
 
+TEST(ClassDefaultNameBindingSim, AReadersTypeParameterHidesItsUnitsTypedef) {
+  SimFixture f;
+  ASSERT_NE(LowerUnits({"package p;\n"
+                        "  class S #(type T = int);\n"
+                        "    localparam T L = 300;\n"
+                        "  endclass\n"
+                        "endpackage\n"
+                        "typedef bit [7:0] MT;\n"
+                        "module top #(type MT = bit [4:0]);\n"
+                        "  int a;\n"
+                        "  child c();\n"
+                        "  initial a = p::S#(MT)::L;\n"
+                        "endmodule\n",
+                        "module child;\n"
+                        "endmodule\n"},
+                       f),
+            nullptr);
+  f.scheduler.Run();
+  EXPECT_EQ(ValueOf(f, "a"), 12u);
+}
+
 }  // namespace
