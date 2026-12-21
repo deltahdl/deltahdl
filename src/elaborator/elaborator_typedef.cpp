@@ -492,10 +492,11 @@ void Elaborator::ElaborateTypedef(ModuleItem* item, RtlirModule* mod) {
                 Subclause("6.18"));
   }
   if (!item->typedef_ifc_port.empty()) ResolveInterfacePortTypedef(item);
+  ScopeMap scope = BuildParamScope(mod);
+  SpecializeClassScopedTypeDeclaration(item, unit_, scope, typedefs_, arena_);
   AdoptMemberTypedefDims(item->typedef_type, td_array_dims_);
   SizeNestedClassHandleMembers(item->typedef_type, typedefs_, class_names_,
                                arena_);
-  ScopeMap scope = BuildParamScope(mod);
   DataType recorded = item->typedef_type;
   FoldMemberDims(recorded, scope, arena_);
   RecordTypedef(typedefs_, item->name, recorded);

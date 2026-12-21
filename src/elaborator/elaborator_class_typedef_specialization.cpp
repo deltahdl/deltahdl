@@ -335,6 +335,20 @@ bool SpecializeClassScopedTypedef(ModuleItem* item, const CompilationUnit* unit,
   return true;
 }
 
+void SpecializeClassScopedTypeDeclaration(ModuleItem* item,
+                                          const CompilationUnit* unit,
+                                          const ScopeMap& module_scope,
+                                          const TypedefMap& typedefs,
+                                          Arena& arena) {
+  auto spec = SpecializeClassScopedType(item->typedef_type, unit, module_scope,
+                                        typedefs, arena);
+  if (!spec) return;
+  item->typedef_type = spec->type;
+  item->unpacked_dims.insert(item->unpacked_dims.end(),
+                             spec->unpacked_dims.begin(),
+                             spec->unpacked_dims.end());
+}
+
 void ResolveClassScopedFormalTypes(ModuleItem& item,
                                    const CompilationUnit* unit,
                                    const ScopeMap& module_scope,

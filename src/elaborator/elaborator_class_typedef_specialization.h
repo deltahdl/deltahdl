@@ -29,6 +29,12 @@ bool SpecializeClassScopedTypedef(ModuleItem* item, const CompilationUnit* unit,
                                   const ScopeMap& module_scope,
                                   const TypedefMap& typedefs, Arena& arena);
 
+void SpecializeClassScopedTypeDeclaration(ModuleItem* item,
+                                          const CompilationUnit* unit,
+                                          const ScopeMap& module_scope,
+                                          const TypedefMap& typedefs,
+                                          Arena& arena);
+
 void ResolveClassScopedFormalTypes(ModuleItem& item,
                                    const CompilationUnit* unit,
                                    const ScopeMap& module_scope,
