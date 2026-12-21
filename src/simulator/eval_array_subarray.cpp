@@ -90,7 +90,7 @@ bool ResolveSubarraySelect(const Expr* sel, SimContext& ctx, Arena& arena,
     indices.insert(indices.begin(), base->index);
     base = base->base;
   }
-  if (indices.empty() || base == nullptr) return false;
+  if (indices.empty()) return false;
   const std::string_view kRoot = base->kind == ExprKind::kIdentifier
                                      ? base->text
                                      : ArrayRootKey(base, arena);
