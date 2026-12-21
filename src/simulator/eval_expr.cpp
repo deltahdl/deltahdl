@@ -423,7 +423,7 @@ static Logic4Vec SizedSpecializationActual(const Expr& access,
   ClassParamSizer sizer(&decl);
   std::vector<DataType> folded;
   if (const ClassTypeInfo* spec = ScopeNamedSpecialization(&base, ctx, arena);
-      spec != nullptr && spec->param_actuals != nullptr) {
+      spec->param_actuals != nullptr) {
     folded = WithWrittenBoundsFolded(*spec->param_actuals, ctx, arena);
     sizer.UseTypeActuals(&folded);
   }
