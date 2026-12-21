@@ -234,7 +234,7 @@ static void ReplaceSlots(SlotMap& map, std::string_view prefix,
 
 static void SettleVariables(HeldArray& held, Arena& arena) {
   for (HeldVariable& h : held.vars) {
-    h.install = held.whole || *h.written || !h.var->value.SameValueAs(h.before);
+    h.install = held.whole || *h.written;
     if (h.install) h.after = OwnRhsWords(h.var->value, arena);
     h.var->value = h.before;
     h.var->watchers = std::move(h.watchers);
