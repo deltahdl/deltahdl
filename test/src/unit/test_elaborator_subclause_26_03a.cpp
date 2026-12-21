@@ -121,6 +121,30 @@ TEST(PackageImport, HierarchicalRefToAChildsOwnDeclarationElaborates) {
              "endmodule\n"));
 }
 
+TEST(PackageImport, HierarchicalRefToAChildsOwnEnumerationConstantElaborates) {
+  ElabFixture f;
+  EXPECT_TRUE(
+      ElabOk("package p; int B = 1; endpackage\n"
+             "module child;\n"
+             "  import p::*;\n"
+             "  typedef enum {A = 5, B} e_t;\n"
+             "endmodule\n"
+             "module plain;\n"
+             "  typedef enum {C = 1, D} f_t;\n"
+             "endmodule\n"
+             "module top;\n"
+             "  child u();\n"
+             "  plain w();\n"
+             "  int y, z;\n"
+             "  initial begin\n"
+             "    y = u.B;\n"
+             "    z = w.D;\n"
+             "  end\n"
+             "endmodule\n",
+             f));
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(PackageImport, ImportOfAPackageDeclaredLaterIsReported) {
   ElabFixture f;
   EXPECT_FALSE(
