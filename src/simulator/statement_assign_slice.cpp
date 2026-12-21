@@ -67,8 +67,8 @@ static void WriteUnpackedSliceElements(const UnpackedSliceTarget& dst,
 static bool TryAggregateSliceAssign(const Stmt* stmt, const ArrayInfo& dst_info,
                                     SimContext& ctx, Arena& arena) {
   const Expr* rhs = stmt->rhs;
-  if (rhs == nullptr || (rhs->kind != ExprKind::kAssignmentPattern &&
-                         rhs->kind != ExprKind::kConcatenation))
+  if (rhs->kind != ExprKind::kAssignmentPattern &&
+      rhs->kind != ExprKind::kConcatenation)
     return false;
   if (dst_info.is_dynamic) return false;
   ArrayInfo slice = dst_info;
@@ -241,8 +241,7 @@ static bool MayNameSubarrayCopy(const Stmt* stmt, SimContext& ctx,
 
 static bool TryFixedSubarrayAssign(const Stmt* stmt, SimContext& ctx,
                                    Arena& arena) {
-  if (stmt->rhs == nullptr || !MayNameSubarrayCopy(stmt, ctx, arena))
-    return false;
+  if (!MayNameSubarrayCopy(stmt, ctx, arena)) return false;
   SubarrayElems dst;
   if (!ResolveSubarray(stmt->lhs, ctx, arena, dst)) return false;
   std::vector<Logic4Vec> vals;
