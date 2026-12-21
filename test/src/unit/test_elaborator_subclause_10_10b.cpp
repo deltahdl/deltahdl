@@ -679,4 +679,57 @@ TEST(UnpackedArrayConcatElaboration,
   }
 }
 
+TEST(UnpackedArrayConcatElaboration,
+     AClassPropertyQueueOfATypedefRowAdmitsUnsizedItems) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m;\n"
+      "  typedef int row_t [2];\n"
+      "  typedef row_t qr_t [$];\n"
+      "  class C;\n"
+      "    qr_t cq;\n"
+      "    function void put();\n"
+      "      cq.push_back({1, 2});\n"
+      "    endfunction\n"
+      "  endclass\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors) << ErrorsOf(f.diag.Diagnostics());
+}
+
+TEST(UnpackedArrayConcatElaboration,
+     AnArrayPropertyThroughSixteenClassTypedefsAdmitsUnsizedItems) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module t;\n"
+      "  class C;\n"
+      "    int arr [2];\n"
+      "  endclass\n"
+      "  typedef C c1;\n"
+      "  typedef c1 c2;\n"
+      "  typedef c2 c3;\n"
+      "  typedef c3 c4;\n"
+      "  typedef c4 c5;\n"
+      "  typedef c5 c6;\n"
+      "  typedef c6 c7;\n"
+      "  typedef c7 c8;\n"
+      "  typedef c8 c9;\n"
+      "  typedef c9 c10;\n"
+      "  typedef c10 c11;\n"
+      "  typedef c11 c12;\n"
+      "  typedef c12 c13;\n"
+      "  typedef c13 c14;\n"
+      "  typedef c14 c15;\n"
+      "  typedef c15 c16;\n"
+      "  initial begin\n"
+      "    c16 h;\n"
+      "    h.arr = {1, 2};\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors) << ErrorsOf(f.diag.Diagnostics());
+}
+
 }  // namespace
