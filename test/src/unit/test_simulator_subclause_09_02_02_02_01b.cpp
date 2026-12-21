@@ -306,7 +306,9 @@ constexpr NamedRead kPartReads[] = {
     {"int aa[string];", "aa[\"a\\\\n\"]", "aa[\"a\\n\"] = 1",
      "aa[\"a\\\\n\"] = 1"},
     {"int aa[string];", "aa[\"a\\\"b\"]", "aa[\"ab\"] = 1",
-     "aa[\"a\\\"b\"] = 1"}};
+     "aa[\"a\\\"b\"] = 1"},
+    {"struct { int k; int d[]; } e[2];", "e[1].d[0]", "e[0].k = 1",
+     "e[1].d = '{1}"}};
 
 TEST(AlwaysCombPartReadSim, OnlyThePartItReadsWakes) {
   for (const char* procedure : {"always_comb", "always_latch"}) {
@@ -324,7 +326,9 @@ constexpr NamedRead kEntryAndEventReads[] = {
     {"event e; event q[$]; logic z = 0;", "q[0] == null", "z = 1",
      "q.push_back(e)"},
     {"event e; class C; static event q[$]; endclass logic z = 0;",
-     "C::q[0] == null", "z = 1", "C::q.push_back(e)"}};
+     "C::q[0] == null", "z = 1", "C::q.push_back(e)"},
+    {"struct { int k; int d[]; } s; logic z = 0;", "s.d[0]", "z = 1",
+     "s.d = '{1}"}};
 
 TEST(AlwaysCombPartReadSim, AnEntryOrElementOfAWholeWatchedArrayWakes) {
   for (const char* procedure : {"always_comb", "always_latch"}) {
@@ -339,7 +343,8 @@ constexpr NamedRead kQueueHoldingReads[] = {
     {"class C; static int aa[int][$]; endclass logic z = 0;", "C::aa[1][0]",
      "z = 1", "z = 0"},
     {"class C; static int fq[2][$]; endclass logic z = 0;", "C::fq[1][0]",
-     "z = 1", "z = 0"}};
+     "z = 1", "z = 0"},
+    {"int fq[2][$]; logic z = 0;", "fq[1][0]", "z = 1", "z = 0"}};
 
 TEST(AlwaysCombPartReadSim, AnUnreadChangeLeavesAReaderOfQueueEntriesAsleep) {
   for (const char* procedure : {"always_comb", "always_latch"}) {
