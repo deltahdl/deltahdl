@@ -230,7 +230,7 @@ static size_t FixedDimsOfElementQueueArray(const Stmt* stmt, SimContext& ctx,
   std::string name = GetForeachArrayName(stmt->expr);
   const ArrayInfo* info = name.empty() ? nullptr : ctx.FindArrayInfo(name);
   if (info != nullptr) {
-    if (info->is_dynamic || !info->elements_are_queues) return 0;
+    if (!info->elements_are_queues) return 0;
     levels.prefix = std::move(name);
     return std::max<size_t>(info->dim_sizes.size(), 1);
   }
