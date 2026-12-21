@@ -278,7 +278,6 @@ std::optional<PatternTarget> ElaboratedPathTarget(
       return inside;
     scopes.push_back(kPrefix + StepName(step, "_", "") + "_");
   }
-  if (!steps.back().indices.empty()) return std::nullopt;
   return ElaboratedItemTarget(*mod, scopes, steps.back().name, unit_constants);
 }
 
