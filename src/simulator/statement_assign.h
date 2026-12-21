@@ -187,6 +187,9 @@ std::optional<PackedLevel> ClassNameLevel(const ClassTypeInfo* type,
 std::vector<PackedRange> ClassPropertyQueryDims(const Expr* operand,
                                                 SimContext& ctx);
 
+std::vector<PackedRange> CallResultQueryDims(const Expr* operand,
+                                             SimContext& ctx, Arena& arena);
+
 bool ClassNameSelectsSigned(const ClassTypeInfo* type, std::string_view name,
                             size_t depth, SimContext& ctx);
 

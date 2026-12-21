@@ -505,4 +505,76 @@ TEST(ArrayQueryDimensionlessTypes, ATypeNameOfANonVectorTypeHasNoDimensions) {
       "0 0 0 0 0 0 0 1\nx x x 2 | 0 0 x\n");
 }
 
+TEST(ArrayQueryCallResult, AFunctionCallIsQueriedAsItsDeclaredResultType) {
+  EXPECT_EQ(
+      Query(
+          "module t #(parameter type T = logic [5:3]);\n"
+          "  typedef logic [7:4] n_t;\n"
+          "  logic [9:8] v;\n"
+          "  int q [$] = '{1, 2};\n"
+          "  function logic [7:4] f(); return 4'ha; endfunction\n"
+          "  function logic [0:3] g(); return 4'h0; endfunction\n"
+          "  function logic [3:0][1:2] h(); return 8'h0; endfunction\n"
+          "  function n_t k(); return 4'h0; endfunction\n"
+          "  function n_t [1:0] kk(); return 8'h0; endfunction\n"
+          "  function T ft(); return 3'h0; endfunction\n"
+          "  function type(v) fr(); return 2'h0; endfunction\n"
+          "  function int i(); return 1; endfunction\n"
+          "  initial begin\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d\", $left(f()), $right(f()),\n"
+          "        $low(f()), $high(f()), $increment(f()), $size(f()));\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", $left(g()), $right(g()),\n"
+          "        $low(g()), $high(g()), $increment(g()));\n"
+          "    $display(\"%0d %0d %0d %0d\", $dimensions(h()), $left(h(), 2),\n"
+          "        $right(h(), 2), $size(h(), 1));\n"
+          "    $display(\"%0d %0d | %0d %0d %0d\", $left(k()), $right(k()),\n"
+          "        $dimensions(kk()), $left(kk(), 1), $left(kk(), 2));\n"
+          "    $display(\"%0d %0d | %0d %0d\", $left(ft()), $right(ft()),\n"
+          "        $left(fr()), $right(fr()));\n"
+          "    $display(\"%0d %0d\", $left(i()), $left(q.size()));\n"
+          "  end\n"
+          "endmodule\n"),
+      "7 4 4 7 1 4\n0 3 0 3 -1\n2 1 2 4\n7 4 | 2 1 7\n5 3 | 9 8\n31 31\n");
+}
+
+TEST(ArrayQueryCallResult, APackageFunctionsRangeReadsThePackagesNames) {
+  EXPECT_EQ(
+      Query(
+          "package p;\n"
+          "  parameter int W = 4;\n"
+          "  typedef logic [W+1:W] n_t;\n"
+          "  function logic [W+3:W] f(); return 0; endfunction\n"
+          "  function n_t g(); return 0; endfunction\n"
+          "endpackage\n"
+          "module t;\n"
+          "  import p::g;\n"
+          "  localparam int W = 9;\n"
+          "  function p::n_t h(); return 0; endfunction\n"
+          "  initial $display(\"%0d %0d %0d | %0d %0d | %0d %0d | %0d %0d\",\n"
+          "      $left(p::f()), $right(p::f()), $size(p::f()),\n"
+          "      $left(p::g()), $right(p::g()), $left(g()), $right(g()),\n"
+          "      $left(h()), $right(h()));\n"
+          "endmodule\n"),
+      "7 4 4 | 5 4 | 5 4 | 5 4\n");
+}
+
+TEST(ArrayQueryCallResult, AMethodCallIsQueriedAsItsDeclaredResultType) {
+  EXPECT_EQ(
+      Query("class C;\n"
+            "  typedef logic [5:2] t;\n"
+            "  function logic [7:4] m(); return 0; endfunction\n"
+            "  function t mt(); return 0; endfunction\n"
+            "  static function logic [0:3] s(); return 0; endfunction\n"
+            "endclass\n"
+            "module top;\n"
+            "  C c = new;\n"
+            "  initial $display(\"%0d %0d %0d | %0d %0d | %0d %0d %0d\",\n"
+            "      $left(c.m()), $right(c.m()), $size(c.m()), "
+            "$left(c.mt()),\n"
+            "      $right(c.mt()), $left(C::s()), $right(C::s()),\n"
+            "      $increment(C::s()));\n"
+            "endmodule\n"),
+      "7 4 4 | 5 2 | 0 3 -1\n");
+}
+
 }  // namespace

@@ -13,12 +13,14 @@
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
 #include "simulator/eval_array_class_assoc.h"
+#include "simulator/eval_callee_declaration.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_function_hier.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer_register.h"
 #include "simulator/select_width.h"
 #include "simulator/sim_context.h"
+#include "simulator/staged_packed_dims.h"
 #include "simulator/statement_assign.h"
 #include "simulator/variable.h"
 
@@ -263,6 +265,22 @@ std::vector<PackedRange> ClassPropertyQueryDims(const Expr* operand,
   if (kSkip >= kShape->packed.size()) return {};
   return {kShape->packed.begin() + static_cast<std::ptrdiff_t>(kSkip),
           kShape->packed.end()};
+}
+
+std::vector<PackedRange> CallResultQueryDims(const Expr* operand,
+                                             SimContext& ctx, Arena& arena) {
+  const Expr* callee =
+      operand->kind == ExprKind::kCall ? operand->lhs : nullptr;
+  if (callee == nullptr) return {};
+  const CalleeDeclaration kDecl = DeclarationOfCallee(callee, ctx, arena);
+  if (kDecl.cls != nullptr) {
+    return EvaluatedPackedDims({.type = kDecl.result,
+                                .unpacked = 0,
+                                .owner = kDecl.cls,
+                                .member = nullptr},
+                               ctx);
+  }
+  return DeclaredTypePackedDims(*kDecl.result, kDecl.package, ctx, arena);
 }
 
 bool ClassNameSelectsSigned(const ClassTypeInfo* type, std::string_view name,

@@ -273,6 +273,14 @@ static void FindNamedQueryArrays(const Expr* arg0, SimContext& ctx,
   }
 }
 
+static std::vector<PackedRange> DeclaredQueryDims(const Expr* arg0,
+                                                  SimContext& ctx,
+                                                  Arena& arena) {
+  std::vector<PackedRange> dims = ClassPropertyQueryDims(arg0, ctx);
+  if (!dims.empty()) return dims;
+  return CallResultQueryDims(arg0, ctx, arena);
+}
+
 static QueryArgInfo ClassifyQueryArg(const Expr* arg0, SimContext& ctx,
                                      Arena& arena, ArrayInfo& class_array) {
   QueryArgInfo info;
@@ -288,7 +296,7 @@ static QueryArgInfo ClassifyQueryArg(const Expr* arg0, SimContext& ctx,
       info.assoc != nullptr || info.queue != nullptr || info.arr != nullptr;
 
   if (info.packed_dims.empty() && arg0 != nullptr)
-    info.packed_dims = ClassPropertyQueryDims(arg0, ctx);
+    info.packed_dims = DeclaredQueryDims(arg0, ctx, arena);
   if (info.packed_dims.empty())
     info.packed_dims = PackedDimsOf(arg0, arena, info, ctx);
   if (info.packed_dims.empty() && !info.has_unpacked && arg0 != nullptr &&

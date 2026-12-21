@@ -33,6 +33,10 @@ struct NamedTypeRef {
 std::vector<PackedRange> NamedTypePackedDims(const NamedTypeRef& named,
                                              SimContext& ctx, Arena& arena);
 
+std::vector<PackedRange> DeclaredTypePackedDims(const DataType& type,
+                                                std::string_view scope,
+                                                SimContext& ctx, Arena& arena);
+
 std::optional<PackedLevel> PackedDimsLevel(const std::vector<PackedRange>& dims,
                                            size_t depth);
 

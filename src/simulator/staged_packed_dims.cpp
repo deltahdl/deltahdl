@@ -46,6 +46,14 @@ static void AppendWrittenDims(const DataType& type, SimContext& ctx,
     dims.push_back(PackedRange{.left = bound(kLeft), .right = bound(kRight)});
 }
 
+static void AppendDimsIn(std::string_view scope, const DataType& type,
+                         SimContext& ctx, Arena& arena,
+                         std::vector<PackedRange>& dims) {
+  ctx.PushScope(scope);
+  AppendWrittenDims(type, ctx, arena, dims);
+  ctx.PopScope();
+}
+
 static const DataType* FindTypeIn(std::string_view& scope,
                                   std::string_view named_scope,
                                   std::string_view name,
@@ -76,10 +84,23 @@ std::vector<PackedRange> NamedTypePackedDims(const NamedTypeRef& named,
   std::string_view scope = named.outer_scope;
   const DataType* type = FindTypeIn(scope, named.scope, named.name, ctx);
   while (type != nullptr) {
-    AppendWrittenDims(*type, ctx, arena, dims);
+    AppendDimsIn(scope, *type, ctx, arena, dims);
     if (type->kind != DataTypeKind::kNamed) break;
     type = FindTypeIn(scope, type->scope_name, type->type_name, ctx);
   }
+  return dims;
+}
+
+std::vector<PackedRange> DeclaredTypePackedDims(const DataType& type,
+                                                std::string_view scope,
+                                                SimContext& ctx, Arena& arena) {
+  std::vector<PackedRange> dims;
+  AppendDimsIn(scope, type, ctx, arena, dims);
+  if (type.kind != DataTypeKind::kNamed) return dims;
+  std::vector<PackedRange> named = NamedTypePackedDims(
+      {.scope = type.scope_name, .name = type.type_name, .outer_scope = scope},
+      ctx, arena);
+  dims.insert(dims.end(), named.begin(), named.end());
   return dims;
 }
 
