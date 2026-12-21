@@ -134,8 +134,7 @@ void ElaboratorOperationRules::WalkScopeForUnsizedInConcat(
 void ElaboratorOperationRules::WalkItemForUnsizedInConcat(
     const ModuleItem* item) {
   const std::size_t kMark = block_decls_.size();
-  if (IsProceduralItemKind(item->kind) && item->body)
-    WalkStmtsForUnsizedInConcat(item->body);
+  if (IsProceduralItemKind(item->kind)) WalkStmtsForUnsizedInConcat(item->body);
   if (item->kind == ModuleItemKind::kContAssign)
     CheckContAssignUnsizedInConcat(item);
   CheckVarInitUnsizedInConcat(item);

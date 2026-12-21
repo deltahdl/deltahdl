@@ -867,7 +867,6 @@ bool ElaboratorOperationRules::DeclSelectsArray(const Expr* sel) const {
 
 bool ElaboratorOperationRules::IsUnpackedArrayConcatTarget(
     const Expr* lhs) const {
-  if (lhs == nullptr) return false;
   const bool kInModule = concat_scope_ != nullptr;
   if (lhs->kind == ExprKind::kIdentifier) {
     std::optional<ConcatBlockDecl> local =
