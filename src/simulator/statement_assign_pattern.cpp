@@ -124,8 +124,7 @@ static void FillElementQueue(QueueObject* q, const Expr* item, SimContext& ctx,
 static void WriteLeaf(const PatternDist& pd, const std::string& name,
                       const Expr* sub) {
   if (pd.info.elements_are_queues) {
-    if (QueueObject* q = (*pd.queue_at)(name))
-      FillElementQueue(q, sub, pd.ctx, pd.arena);
+    FillElementQueue((*pd.queue_at)(name), sub, pd.ctx, pd.arena);
     return;
   }
   auto* elem = pd.ctx.FindVariable(name);
