@@ -115,6 +115,26 @@ TEST(InterfacePortConnectionRulesElaboration,
       9, "23.3.3.4"));
 }
 
+TEST(InterfacePortConnectionRulesElaboration,
+     EmptyConnectionOfAPortReachedByAPatternErrors) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface bus_if;\n"
+      "  int ia [2];\n"
+      "endinterface\n"
+      "module child(bus_if port_a);\n"
+      "  initial port_a.ia = '{1, 2};\n"
+      "endmodule\n"
+      "module top;\n"
+      "  child u(.port_a());\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "interface port 'port_a' of module 'child' cannot "
+                            "be left unconnected",
+                            8, "23.3.3.4"));
+}
+
 TEST(InterfacePortConnectionRulesElaboration, UnconnectedInterfacePortErrors) {
   ElabFixture f;
   ElaborateSrc(
