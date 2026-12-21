@@ -287,3 +287,32 @@ TEST(FixedArrayOfVariableSizeArraysSim,
             "0 1 1 9 0 0 6\n");
   EXPECT_FALSE(f.has_errors);
 }
+
+TEST(FixedArrayOfVariableSizeArraysSim, ASubarrayOfQueuesIsCopiedQueueByQueue) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int x [2][3][$];\n"
+                       "  int y [2][3][$];\n"
+                       "  int t3 [2][2][2][$];\n"
+                       "  initial begin\n"
+                       "    x[0][0].push_back(1);\n"
+                       "    x[0][0].push_back(2);\n"
+                       "    x[0][2].push_back(5);\n"
+                       "    y[1][1].push_back(9);\n"
+                       "    t3[1][0][1].push_back(6);\n"
+                       "    t3[0][1][0].push_back(4);\n"
+                       "    y[1] = x[0];\n"
+                       "    t3[0][1] = t3[1][0];\n"
+                       "    $display(\"%0d %0d %0d / %0d / %0d %0d\", "
+                       "y[1][0].size(), y[1][0][0],\n"
+                       "             y[1][0][1], y[1][1].size(), "
+                       "y[1][2].size(), y[1][2][0]);\n"
+                       "    $display(\"%0d %0d %0d\", t3[0][1][0].size(), "
+                       "t3[0][1][1].size(),\n"
+                       "             t3[0][1][1][0]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 1 2 / 0 / 1 5\n0 1 6\n");
+  EXPECT_FALSE(f.has_errors);
+}
