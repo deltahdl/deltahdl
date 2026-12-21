@@ -506,7 +506,7 @@ static void MergeNamesOfScope(std::string_view scope,
 
 static void MergeCalledFunctionSignals(const Stmt* body,
                                        const InferenceFuncs& calls,
-                                       bool exclude_written, SignalSets& sigs) {
+                                       SignalSets& sigs) {
   ForEachCalledFunction(body, calls,
                         [&](std::string_view scope, const ModuleItem& func) {
                           std::unordered_set<std::string> func_locals;
@@ -516,7 +516,6 @@ static void MergeCalledFunctionSignals(const Stmt* body,
                           std::unordered_set<std::string> kept;
                           MergeNamesNotLocalTo(func_reads, func_locals, kept);
                           MergeNamesOfScope(scope, calls, kept, sigs.reads);
-                          if (!exclude_written) return;
                           std::unordered_set<std::string> func_written;
                           MergeOneCalledFunctionWritten(&func, func_written);
                           kept.clear();
@@ -574,7 +573,7 @@ std::vector<EventExpr> InferSensitivity(
   }
 
   if (calls != nullptr) {
-    MergeCalledFunctionSignals(body, *calls, exclude_written, sigs);
+    MergeCalledFunctionSignals(body, *calls, sigs);
   }
 
   return BuildSensitivityEvents(sigs, exclude_written, const_names, arena);
