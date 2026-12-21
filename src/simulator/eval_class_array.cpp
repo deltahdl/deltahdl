@@ -751,7 +751,7 @@ void StoreClassArrayLeafValues(ClassArrayRef dst,
   }
   std::vector<ClassArrayLeaf> leaves;
   LeafSlotsFromLeft(dst, leaves);
-  for (size_t k = 0; k < leaves.size() && k < elems.size(); ++k)
+  for (size_t k = 0; k < leaves.size(); ++k)
     StoreClassArrayElement(leaves[k].ref, leaves[k].index, elems[k], ctx,
                            arena);
 }
