@@ -402,6 +402,46 @@ TEST(UnpackedArrayPortElaboration, ScalarInterfaceOnAnInterfaceArrayPortFails) {
                             "23.3.3.5"));
 }
 
+TEST(UnpackedArrayPortElaboration,
+     InterfaceArrayPortAfterAnotherPortPassesOnWhole) {
+  EXPECT_TRUE(
+      ElabOk("interface ifc; logic a; endinterface\n"
+             "module c(ifc ip[2]); endmodule\n"
+             "module mid(input logic k, ifc mp[2]);\n"
+             "  c u(.ip(mp));\n"
+             "endmodule\n"
+             "module top;\n"
+             "  logic k;\n"
+             "  ifc ia[2]();\n"
+             "  mid m(.k(k), .mp(ia));\n"
+             "endmodule\n"));
+}
+
+TEST(UnpackedArrayPortElaboration,
+     ScalarInterfacePortOrVectorPortOnAnInterfaceArrayPortFails) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface ifc; logic a; endinterface\n"
+      "module c(ifc ip[2]); endmodule\n"
+      "module mid(ifc s, input logic [1:0] d);\n"
+      "  c u1(.ip(s));\n"
+      "  c u2(.ip(d));\n"
+      "endmodule\n"
+      "module top;\n"
+      "  ifc i();\n"
+      "  logic [1:0] d;\n"
+      "  mid m(.s(i), .d(d));\n"
+      "endmodule\n",
+      f, "top");
+  for (const int kLine : {4, 5}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "unpacked array port 'ip' requires a matching "
+                              "unpacked array connection",
+                              kLine, "23.3.3.5"))
+        << kLine;
+  }
+}
+
 TEST(UnpackedArrayPortElaboration, InterfaceArrayAfterDeclarationsMatches) {
   EXPECT_TRUE(
       ElabOk("interface ifc; logic a; endinterface\n"
