@@ -789,4 +789,20 @@ TEST(StructPatternSimulation, AScopedTypeKeyFillsTheMembersOfItsType) {
   }
 }
 
+TEST(StructPatternSimulation, ANamedPatternFillsTheQueueElementItIsAssigned) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef struct { int a; int b; } s_t;\n"
+                       "  s_t q [$];\n"
+                       "  initial begin\n"
+                       "    q.push_back('{1, 2});\n"
+                       "    q[0] = '{b:9, a:7};\n"
+                       "    $display(\"%0d %0d\", q[0].a, q[0].b);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "7 9\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
