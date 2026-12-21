@@ -573,6 +573,7 @@ bool SizeFromTypeParamType(ClassTypeInfo::PropertyInfo& prop,
 bool TypeParamPropertyAs(ClassTypeInfo::PropertyInfo& prop,
                          const ClassDecl* decl, const DataType& type,
                          const ScopeMap& scope, SimContext& ctx) {
+  prop.is_string = DeclaredTypeIsString(type, ctx);
   if (SizeFromTypeParamType(prop, type, scope, ctx)) return true;
   UnsizeTypeParamProperty(prop, *DeclaredProperty(decl, prop.name));
   return false;

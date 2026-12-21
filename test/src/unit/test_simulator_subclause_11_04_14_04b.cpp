@@ -270,4 +270,45 @@ TEST(StreamingDynamicDataSim, AQueueNamedTwiceKeepsWhatItsLastItemTakes) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(StreamingDynamicDataSim,
+     AStringPropertyTakesWhatIsLeftHoweverItsTypeIsWritten) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef string str_t;\n"
+                       "  class A; str_t s; byte z; endclass\n"
+                       "  class P #(type T = string);\n"
+                       "    T s;\n"
+                       "    byte z;\n"
+                       "    function void alone(bit [23:0] w);\n"
+                       "      {>>{s}} = w;\n"
+                       "    endfunction\n"
+                       "  endclass\n"
+                       "  class Q #(type T = int); T s; byte z; endclass\n"
+                       "  A a = new;\n"
+                       "  P p = new, u = new;\n"
+                       "  P #(int) n = new;\n"
+                       "  Q #(string) q = new;\n"
+                       "  initial begin\n"
+                       "    a.s = \"xy\";\n"
+                       "    {>>{a}} = 32'h68657903;\n"
+                       "    $display(\"%s %h\", a.s, a.z);\n"
+                       "    p.s = \"xy\";\n"
+                       "    {>>{p}} = 32'h6f6b6c04;\n"
+                       "    $display(\"%s %h\", p.s, p.z);\n"
+                       "    q.s = \"xy\";\n"
+                       "    {>>{q}} = 32'h61626305;\n"
+                       "    $display(\"%s %h\", q.s, q.z);\n"
+                       "    u.alone(24'h646566);\n"
+                       "    $display(\"%s %0d\", u.s, u.s.len());\n"
+                       "    {>>{a.s}} = 24'h676869;\n"
+                       "    $display(\"%s %0d\", a.s, a.s.len());\n"
+                       "    {>>{n}} = 40'h0000000706;\n"
+                       "    $display(\"%0d %h\", n.s, n.z);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "hey 03\nokl 04\nabc 05\ndef 3\nghi 3\n7 06\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

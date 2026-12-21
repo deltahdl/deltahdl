@@ -175,7 +175,7 @@ static void BindTypeParamProperty(const ClassTypeInfo* info,
   TypeParamPropertyAs(held, decl, *bound->second, scope, c.ctx);
   if (held.width_is_declared == prop.width_is_declared &&
       held.width == prop.width && held.is_signed == prop.is_signed &&
-      held.is_4state == prop.is_4state)
+      held.is_4state == prop.is_4state && held.is_string == prop.is_string)
     return;
   c.obj->bound_properties[&prop] = held;
 }

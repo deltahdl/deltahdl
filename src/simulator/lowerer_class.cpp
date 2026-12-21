@@ -360,7 +360,8 @@ static ClassTypeInfo::PropertyInfo PropertyRecord(const ClassMember* member,
           .is_4state = four_state,
           .width_is_declared = sized,
           .is_real = IsRealKind(type.kind),
-          .is_string = type.kind == DataTypeKind::kString,
+          .is_string = IsStringType(type, scope.types) ||
+                       DeclaredTypeIsString(type, ctx),
           .is_signed = sized ? ClassPropertyIsSigned(type, scope.types, ctx)
                              : IsSignedType(type, {}),
           .type_name = type_key,
