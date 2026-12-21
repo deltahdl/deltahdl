@@ -66,12 +66,12 @@ void CheckTreeClass(const RtlirModule& mod, const ClassDecl& cls,
   static const GenBlockPrefixes kNoScopes;
   static const GenBlockConsts kNoConsts;
   for (const ClassMember* m : cls.members) {
-    if (m->kind == ClassMemberKind::kMethod && m->method != nullptr)
+    if (m->kind == ClassMemberKind::kMethod)
       CheckTreeBody(
           {m->method->func_args, m->method->func_body_stmts},
           {.mod = mod, .scopes = kNoScopes, .consts = kNoConsts, .cls = &cls},
           walk);
-    if (m->kind == ClassMemberKind::kClassDecl && m->nested_class != nullptr)
+    if (m->kind == ClassMemberKind::kClassDecl)
       CheckTreeClass(mod, *m->nested_class, walk);
   }
 }
@@ -108,7 +108,7 @@ void CheckTreeItem(const RtlirModule& mod, const ModuleItem& item,
                    const TreeWalk& walk) {
   static const GenBlockPrefixes kNoScopes;
   static const GenBlockConsts kNoConsts;
-  if (item.kind == ModuleItemKind::kClassDecl && item.class_decl != nullptr) {
+  if (item.kind == ModuleItemKind::kClassDecl) {
     CheckTreeClass(mod, *item.class_decl, walk);
     return;
   }
@@ -159,7 +159,7 @@ void CheckTreeInstance(const RtlirModule& mod, TreeWalk& walk) {
     CheckTreeInstance(*child.resolved, walk);
     walk.lineage.pop_back();
   }
-  if (mod.decl != nullptr) CheckTreeBodies(mod, walk);
+  CheckTreeBodies(mod, walk);
 }
 
 }  // namespace
