@@ -281,4 +281,53 @@ TEST(FineGrainProcessControlStatus,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(FineGrainProcessControlKill,
+     AKilledAlwaysStaysKilledWhenAStaticElementItReadsChanges) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C; static int a[2]; endclass\n"
+                       "  process p;\n"
+                       "  int v, x;\n"
+                       "  always @* begin\n"
+                       "    p = process::self();\n"
+                       "    x = C::a[1] + v;\n"
+                       "    $display(\"x %0d at %0t\", x, $time);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    #1 v = 1;\n"
+                       "    #1 p.kill();\n"
+                       "    #1 C::a[1] = 4;\n"
+                       "    #1 $display(\"%s x=%0d\", p.status().name(), x);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "x 1 at 1\nKILLED x=1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(FineGrainProcessControlSuspend,
+     ASuspendedAlwaysMissesAStaticElementChangeUntilResumed) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C; static int a[2]; endclass\n"
+                       "  process p;\n"
+                       "  int v, x;\n"
+                       "  always @* begin\n"
+                       "    p = process::self();\n"
+                       "    x = C::a[1] + v;\n"
+                       "    $display(\"x %0d at %0t\", x, $time);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    #1 v = 1;\n"
+                       "    #1 p.suspend();\n"
+                       "    #1 C::a[1] = 4;\n"
+                       "    #1 p.resume();\n"
+                       "    #1 C::a[1] = 6;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "x 1 at 1\nx 7 at 5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
