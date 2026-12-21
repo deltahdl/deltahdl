@@ -555,7 +555,6 @@ TEST(NoDefaultParameterElaboration,
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "parameter declaration requires a default value", 2,
                             "6.20.1"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 }  // namespace

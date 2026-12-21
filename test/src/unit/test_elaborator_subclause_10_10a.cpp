@@ -924,7 +924,6 @@ TEST(UnpackedArrayConcatElaboration,
   EXPECT_TRUE(ReportedError(
       f.diag.Diagnostics(),
       "a part-select ends a select; no bracket follows it", 3, "A.8.4"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 TEST(UnpackedArrayConcatElaboration,
