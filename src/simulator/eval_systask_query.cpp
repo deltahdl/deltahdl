@@ -220,11 +220,10 @@ static std::optional<std::vector<PackedRange>> TypeNameDims(
   return std::vector<PackedRange>{PackedRange::Implicit(width)};
 }
 
-static bool NamesAVariableWithoutDimensions(std::string_view name,
+static bool NamesAVariableWithoutDimensions(const Variable& v,
+                                            std::string_view name,
                                             SimContext& ctx) {
-  const Variable* v = ctx.FindVariable(name);
-  if (v == nullptr) return false;
-  if (v->is_event || ctx.IsChandleVariable(name) ||
+  if (v.is_event || ctx.IsChandleVariable(name) ||
       !ctx.GetVariableClassType(name).empty())
     return true;
   const StructTypeInfo* layout = ctx.GetVariableStructType(name);
@@ -233,8 +232,8 @@ static bool NamesAVariableWithoutDimensions(std::string_view name,
 
 static bool DescribeNamedOperand(std::string_view name, SimContext& ctx,
                                  Arena& arena, QueryArgInfo& info) {
-  if (ctx.FindVariable(name) != nullptr) {
-    if (!NamesAVariableWithoutDimensions(name, ctx)) return false;
+  if (const Variable* v = ctx.FindVariable(name)) {
+    if (!NamesAVariableWithoutDimensions(*v, name, ctx)) return false;
     info.elem_width = 0;
     return true;
   }
