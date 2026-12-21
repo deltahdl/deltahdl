@@ -332,8 +332,7 @@ const ClassTypeInfo* BareNamePropertyClass(const Expr* name, SimContext& ctx) {
 }
 
 bool NamesOwnArrayProperty(const Expr* base, SimContext& ctx) {
-  return base != nullptr && base->kind == ExprKind::kIdentifier &&
-         ctx.CurrentThis() != nullptr &&
+  return base->kind == ExprKind::kIdentifier && ctx.CurrentThis() != nullptr &&
          FindClassArrayProperty(BareNamePropertyClass(base, ctx), base->text) !=
              nullptr;
 }
