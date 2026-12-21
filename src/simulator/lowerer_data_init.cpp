@@ -7,6 +7,7 @@
 #include "elaborator/rtlir.h"
 #include "parser/ast_class.h"
 #include "parser/ast_module.h"
+#include "simulator/block_enums.h"
 #include "simulator/class_object.h"
 #include "simulator/lowerer.h"
 #include "simulator/lowerer_register.h"
@@ -51,6 +52,7 @@ void Lowerer::LowerDesignData() {
   CreateUnitDataVariables(design_, ctx_, arena_);
   CreateUnitNets(design_, ctx_, arena_);
   AliasPackageExports(design_, ctx_, arena_);
+  RegisterDesignBlockEnumTypes(*design_, ctx_, arena_);
   InitPackageDataVariables(design_, ctx_, arena_);
 }
 

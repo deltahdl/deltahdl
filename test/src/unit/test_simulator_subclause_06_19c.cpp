@@ -251,4 +251,95 @@ TEST(StructureEnumerationSim, MemberDeclaresItsConstantsInAClass) {
   }
 }
 
+TEST(BlockEnumerationBeforeProcessesSim,
+     APackageVariableInitializerRunsAFunctionDeclaringOne) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pk;\n"
+                       "  function automatic int pick();\n"
+                       "    enum {A = 5, B, C} e;\n"
+                       "    e = C;\n"
+                       "    return e;\n"
+                       "  endfunction\n"
+                       "  int v = pick();\n"
+                       "endpackage\n"
+                       "module top;\n"
+                       "  initial $display(\"%0d %0d\", pk::v, pk::pick());\n"
+                       "endmodule\n",
+                       f),
+            "7 7\n");
+}
+
+TEST(BlockEnumerationBeforeProcessesSim,
+     APackageVariableInitializerRunsAFunctionWithABlockTypedef) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pk;\n"
+                       "  function automatic int pick();\n"
+                       "    typedef enum {X = 3, Y} t_e;\n"
+                       "    t_e e = Y;\n"
+                       "    return e;\n"
+                       "  endfunction\n"
+                       "  int v = pick();\n"
+                       "endpackage\n"
+                       "module top;\n"
+                       "  initial $display(\"%0d\", pk::v);\n"
+                       "endmodule\n",
+                       f),
+            "4\n");
+}
+
+TEST(BlockEnumerationBeforeProcessesSim,
+     APackageVariableInitializerRunsAFunctionWithAStructureMember) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package pk;\n"
+                 "  function automatic int pick();\n"
+                 "    struct packed {enum logic [2:0] {P = 1, Q, R} k;} s;\n"
+                 "    s.k = R;\n"
+                 "    return s.k;\n"
+                 "  endfunction\n"
+                 "  int v = pick();\n"
+                 "endpackage\n"
+                 "module top;\n"
+                 "  initial $display(\"%0d\", pk::v);\n"
+                 "endmodule\n",
+                 f),
+      "3\n");
+}
+
+TEST(BlockEnumerationBeforeProcessesSim,
+     AUnitVariableInitializerRunsAUnitFunctionDeclaringOne) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("function automatic int pick();\n"
+                       "  enum {U = 10, V} e;\n"
+                       "  e = V;\n"
+                       "  return e;\n"
+                       "endfunction\n"
+                       "int uv = pick();\n"
+                       "module top;\n"
+                       "  initial $display(\"%0d\", uv);\n"
+                       "endmodule\n",
+                       f),
+            "11\n");
+}
+
+TEST(BlockEnumerationBeforeProcessesSim,
+     APackageClassStaticPropertyInitializerRunsAStaticMethodDeclaringOne) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pk;\n"
+                       "  class K;\n"
+                       "    static function int make();\n"
+                       "      enum {M = 8, N} e;\n"
+                       "      e = N;\n"
+                       "      return e;\n"
+                       "    endfunction\n"
+                       "    static int s = make();\n"
+                       "  endclass\n"
+                       "endpackage\n"
+                       "module top;\n"
+                       "  initial $display(\"%0d\", pk::K::s);\n"
+                       "endmodule\n",
+                       f),
+            "9\n");
+}
+
 }  // namespace

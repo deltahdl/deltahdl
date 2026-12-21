@@ -644,17 +644,20 @@ void RegisterBlockEnumTypes(const RtlirModule* mod, const RtlirDesign* design,
     walk.WalkSubroutine(*func);
   }
   for (const ClassDecl* cls : mod->class_decls) walk.WalkMethods(cls);
-  if (design == nullptr) return;
-  for (const ClassDecl* cls : design->cu_class_decls) walk.WalkMethods(cls);
-  for (const ModuleItem* func : design->cu_function_decls) {
+}
+
+void RegisterDesignBlockEnumTypes(const RtlirDesign& design, SimContext& ctx,
+                                  Arena& arena) {
+  BlockEnumWalk walk{design.unit_constants, ctx, arena, design.packages, {}};
+  for (const ClassDecl* cls : design.cu_class_decls) walk.WalkMethods(cls);
+  for (const ModuleItem* func : design.cu_function_decls) {
     walk.WalkSubroutine(*func);
   }
-  for (const PackageDecl* pkg : design->packages) walk.WalkPackage(*pkg);
+  for (const PackageDecl* pkg : design.packages) walk.WalkPackage(*pkg);
 }
 
 static void ForEachMemberOf(const EnumTypeInfo* info,
                             const EnumMemberVisitor& fn) {
-  if (info == nullptr) return;
   for (const EnumMemberInfo& m : info->members) fn(m, *info);
 }
 

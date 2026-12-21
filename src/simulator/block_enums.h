@@ -23,6 +23,9 @@ DataType StackedOnNamedType(const DataType& use, const DataType& named);
 void RegisterBlockEnumTypes(const RtlirModule* mod, const RtlirDesign* design,
                             SimContext& ctx, Arena& arena);
 
+void RegisterDesignBlockEnumTypes(const RtlirDesign& design, SimContext& ctx,
+                                  Arena& arena);
+
 using EnumMemberVisitor =
     std::function<void(const EnumMemberInfo&, const EnumTypeInfo&)>;
 
