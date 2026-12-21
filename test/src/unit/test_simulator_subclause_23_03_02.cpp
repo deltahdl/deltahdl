@@ -51,4 +51,24 @@ TEST(MultiInstanceStatement, TheFlipFlopTripleTakesEachInstancesNamedList) {
       "1 0 0\n");
 }
 
+TEST(MultiInstanceStatement,
+     EachInstancesBlockDeclaresItsEnumerationConstants) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module sub;\n"
+                       "  int r;\n"
+                       "  initial begin\n"
+                       "    typedef enum {A = 3, B = 7} e_t;\n"
+                       "    e_t v;\n"
+                       "    v = B;\n"
+                       "    r = A * 100 + v;\n"
+                       "  end\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  sub u1(), u2();\n"
+                       "  initial #1 $display(\"%0d %0d\", u1.r, u2.r);\n"
+                       "endmodule\n",
+                       f),
+            "307 307\n");
+}
+
 }  // namespace
