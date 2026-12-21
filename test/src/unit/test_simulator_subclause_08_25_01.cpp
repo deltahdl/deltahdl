@@ -967,4 +967,23 @@ TEST(ParameterizedScopeResolutionSim,
       "3 16 4 0\n");
 }
 
+TEST(ParameterizedScopeResolutionSim,
+     AParameterTypedByATypeReferenceOrALaterTypedefTakesItsWidth) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class W #(type T = type(logic [2:0]), T V = 13);\n"
+                       "endclass\n"
+                       "class C #(int K = 0);\n"
+                       "  typedef bit [7:0] a_t;\n"
+                       "  typedef bit [2:0] b_t;\n"
+                       "  localparam b_t L = 13;\n"
+                       "endclass\n"
+                       "module m;\n"
+                       "  initial $display(\"%0d %0d %0d %0d\", W#()::V, "
+                       "W#(.V(14))::V, C#()::L, C#(1)::L);\n"
+                       "endmodule\n",
+                       f),
+            "5 6 5 5\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
