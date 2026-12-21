@@ -237,8 +237,7 @@ struct FixedDimForP {
 
 static FixedDimForP DimAtForP(const ArrayInfo& ai, size_t d) {
   if (ai.dim_sizes.empty()) return {ai.lo, ai.size, ai.is_descending};
-  return {ai.dim_los[d], ai.dim_sizes[d],
-          d < ai.dim_descending.size() && ai.dim_descending[d]};
+  return {ai.dim_los[d], ai.dim_sizes[d], ai.dim_descending[d]};
 }
 
 static size_t DimCountForP(const ArrayInfo& ai) {
@@ -308,7 +307,7 @@ static std::optional<FixedSelectPath> FixedSelectPathOf(const Expr* expr,
                                                         Arena& arena) {
   std::vector<const Expr*> indices;
   const Expr* root = expr;
-  while (root->kind == ExprKind::kSelect && root->index_end == nullptr) {
+  while (root->kind == ExprKind::kSelect) {
     indices.push_back(root->index);
     root = root->base;
   }
