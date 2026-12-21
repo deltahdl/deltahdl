@@ -365,6 +365,21 @@ TEST(ConcatenationElaboration, UnsizedConstantReportedInBlockDeclarations) {
 }
 
 TEST(ConcatenationElaboration,
+     UnsizedConstantReportedInForceAndProceduralAssign) {
+  ExpectReportedOnlyOnMarkedLines(
+      "module m;\n"
+      "  logic [12:0] a;\n"
+      "  logic [12:0] c;\n",
+      {{"  initial begin", false},
+       {"    force a = {4'h1, 9};", true},
+       {"    force a = {4'h1, 9'd9};", false},
+       {"    assign c = {4'h1, 9};", true},
+       {"    assign c = {4'h1, 9'd9};", false},
+       {"  end", false}},
+      "endmodule\n");
+}
+
+TEST(ConcatenationElaboration,
      UnsizedConstantReportedInStructureMemberDefaults) {
   ExpectReportedOnlyOnMarkedLines(
       "typedef struct {\n",
