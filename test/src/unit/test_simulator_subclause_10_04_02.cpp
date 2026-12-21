@@ -468,27 +468,36 @@ TEST(NonblockingAssignSim,
      AConcatenationElementsHandleAndIndexAreTheExecutions) {
   const char* src =
       "class C; logic [7:0] f; endclass\n"
+      "package p;\n"
+      "  typedef struct { logic [7:0] f; } s_t;\n"
+      "  s_t arr[2];\n"
+      "endpackage\n"
       "module t;\n"
       "  typedef struct { logic [7:0] f; } s_t;\n"
       "  C h, first, other;\n"
       "  s_t arr[2];\n"
       "  int i;\n"
-      "  logic [7:0] b, c;\n"
-      "  logic [7:0] first_f, other_f, a0, a1;\n"
+      "  logic [7:0] b, c, d;\n"
+      "  logic [7:0] first_f, other_f, a0, a1, p0, p1;\n"
       "  initial begin\n"
       "    first = new; other = new; h = first;\n"
       "    first.f = 0; other.f = 0; arr[0].f = 0; arr[1].f = 0; i = 0;\n"
+      "    p::arr[0].f = 0; p::arr[1].f = 0;\n"
       "    {h.f, b} <= 16'hAA55;\n"
       "    {arr[i].f, c} <= 16'hBB66;\n"
+      "    {p::arr[i].f, d} <= 16'hCC77;\n"
       "    h = other; i = 1;\n"
       "    #1 first_f = first.f; other_f = other.f; a0 = arr[0].f; a1 = "
       "arr[1].f;\n"
+      "    p0 = p::arr[0].f; p1 = p::arr[1].f;\n"
       "  end\n"
       "endmodule\n";
   EXPECT_EQ(RunAndGet(src, "first_f"), 0xAAu);
   EXPECT_EQ(RunAndGet(src, "other_f"), 0u);
   EXPECT_EQ(RunAndGet(src, "a0"), 0xBBu);
   EXPECT_EQ(RunAndGet(src, "a1"), 0u);
+  EXPECT_EQ(RunAndGet(src, "p0"), 0xCCu);
+  EXPECT_EQ(RunAndGet(src, "p1"), 0u);
 }
 
 TEST(NonblockingAssignSim,
