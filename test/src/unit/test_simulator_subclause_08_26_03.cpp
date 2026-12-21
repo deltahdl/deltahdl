@@ -359,4 +359,25 @@ TEST(InterfaceClassTypeAccessSim, AnAlwaysCombReadsABitOfAnInheritedParameter) {
             1u);
 }
 
+TEST(InterfaceClassTypeAccessSim, AParameterReadThroughAnInterfaceClassHandle) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("interface class IC;\n"
+                       "  parameter int P = 7;\n"
+                       "endclass\n"
+                       "class C implements IC;\n"
+                       "  parameter int P = 3;\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  IC h;\n"
+                       "  C c;\n"
+                       "  initial begin\n"
+                       "    c = new;\n"
+                       "    h = c;\n"
+                       "    $display(\"%0d %0d\", h.P, c.P);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "7 3\n");
+}
+
 }  // namespace
