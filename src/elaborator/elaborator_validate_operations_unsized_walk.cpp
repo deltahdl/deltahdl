@@ -48,8 +48,7 @@ void ElaboratorOperationRules::WalkStmtsForUnsizedInConcat(const Stmt* s) {
                            s->kind == StmtKind::kNonblockingAssign);
   bool is_array_concat_rhs =
       is_concat_assign && IsUnpackedArrayConcatTarget(s->lhs);
-  if (is_concat_assign && !is_array_concat_rhs && s->rhs->elements.empty() &&
-      s->lhs->kind == ExprKind::kIdentifier) {
+  if (is_concat_assign && !is_array_concat_rhs && s->rhs->elements.empty()) {
     diag_.Error(s->rhs->range.start,
                 "an empty concatenation, {}, is assigned only to an unpacked "
                 "array",

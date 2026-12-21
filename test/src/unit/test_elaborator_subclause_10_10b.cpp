@@ -629,4 +629,54 @@ TEST(UnpackedArrayConcatElaboration,
     EXPECT_FALSE(ErrorOnLine(diags, line)) << line;
 }
 
+TEST(UnpackedArrayConcatElaboration,
+     EmptyConcatToASelectOrMemberThatIsNoArrayIsError) {
+  ElabFixture f;
+  ElaborateSrc(
+      "package p;\n"
+      "  logic [7:0] pv;\n"
+      "  int pq [$];\n"
+      "endpackage\n"
+      "module u;\n"
+      "  logic [7:0] uv;\n"
+      "  int uq [$];\n"
+      "endmodule\n"
+      "class C;\n"
+      "  int i;\n"
+      "  int q [$];\n"
+      "endclass\n"
+      "module t;\n"
+      "  logic [7:0] v;\n"
+      "  int m [2][$];\n"
+      "  struct {int f; int d [$];} s;\n"
+      "  C c;\n"
+      "  u inst();\n"
+      "  initial begin\n"
+      "    v[3:0] = {};\n"
+      "    v[3:0] <= {};\n"
+      "    v[1] = {};\n"
+      "    s.f = {};\n"
+      "    c.i = {};\n"
+      "    p::pv = {};\n"
+      "    inst.uv = {};\n"
+      "    m[0] = {};\n"
+      "    s.d = {};\n"
+      "    c.q = {};\n"
+      "    p::pq = {};\n"
+      "    inst.uq = {};\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  constexpr std::string_view kMessage =
+      "an empty concatenation, {}, is assigned only to an unpacked array";
+  for (const int kLine : {20, 21, 22, 23, 24, 25, 26}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kMessage, kLine, "10.10"))
+        << kLine;
+  }
+  for (const int kLine : {27, 28, 29, 30, 31}) {
+    EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kMessage, kLine, "10.10"))
+        << kLine;
+  }
+}
+
 }  // namespace
