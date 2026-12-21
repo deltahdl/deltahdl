@@ -317,4 +317,20 @@ TEST(TaskLifetimeSim,
   EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
+TEST(TaskLifetimeSim, AStaticTasksQueueFormalTakesANonblockingWrite) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int w [$] = '{1, 2};\n"
+                       "  int r [$];\n"
+                       "  task tq(input int q [$]);\n"
+                       "    q <= '{q[0] + 1, q[1] + 1};\n"
+                       "    r = q;\n"
+                       "    #1 $display(\"%p %p %p\", r, q, w);\n"
+                       "  endtask\n"
+                       "  initial tq(w);\n"
+                       "endmodule\n",
+                       f),
+            "'{1, 2} '{2, 3} '{1, 2}\n");
+}
+
 }  // namespace
