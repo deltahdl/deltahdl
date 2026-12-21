@@ -905,6 +905,28 @@ TEST(UnpackedArrayConcatElaboration,
 }
 
 TEST(UnpackedArrayConcatElaboration,
+     ASecondPartSelectAfterASliceTargetIsReported) {
+  ElabFixture accepted;
+  ElaborateSrc(
+      "module m;\n"
+      "  int a [3:0];\n"
+      "  initial a[3:2] = {1, 2};\n"
+      "endmodule\n",
+      accepted);
+  EXPECT_FALSE(accepted.has_errors);
+  ElabFixture f;
+  ElaborateSrcAllowingParseErrors(
+      "module m;\n"
+      "  int a [3:0];\n"
+      "  initial a[3:2][1:0] = {1, 2};\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "a part-select ends a select; no bracket follows it", 3, "A.8.4"));
+}
+
+TEST(UnpackedArrayConcatElaboration,
      AnItemPushedOntoAQueueOfArraysAdmitsUnsizedItems) {
   ElabFixture f;
   auto* design = ElaborateSrc(
