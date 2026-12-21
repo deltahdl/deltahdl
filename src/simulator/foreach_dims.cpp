@@ -97,7 +97,7 @@ std::vector<ForeachDim> DeclaredForeachDims(const Stmt* stmt, SimContext& ctx) {
   std::vector<ForeachDim> all;
   std::string elem_key = name;
   if (const ArrayInfo* info = ctx.FindArrayInfo(name)) {
-    if (info->is_dynamic || info->is_queue) return {};
+    if (info->is_dynamic) return {};
     AppendUnpackedDims(*info, all, elem_key);
     if (info->elements_are_queues) return NamedDims(stmt, all);
   }
@@ -230,8 +230,7 @@ static size_t FixedDimsOfElementQueueArray(const Stmt* stmt, SimContext& ctx,
   std::string name = GetForeachArrayName(stmt->expr);
   const ArrayInfo* info = name.empty() ? nullptr : ctx.FindArrayInfo(name);
   if (info != nullptr) {
-    if (info->is_dynamic || info->is_queue || !info->elements_are_queues)
-      return 0;
+    if (info->is_dynamic || !info->elements_are_queues) return 0;
     levels.prefix = std::move(name);
     return std::max<size_t>(info->dim_sizes.size(), 1);
   }
