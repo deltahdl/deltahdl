@@ -226,4 +226,23 @@ TEST(ArrayAssignmentSimulation, AQueueOfAnotherSizeLeavesAFixedClassProperty) {
       "array size mismatch in assignment to fixed-size array", 4, "7.6"));
 }
 
+TEST(ArrayAssignmentSimulation, AFixedArrayOfQueuesAssignedToItselfKeepsEach) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  int x [2][$];\n"
+                 "  initial begin\n"
+                 "    x[0].push_back(2);\n"
+                 "    x[1].push_back(3);\n"
+                 "    x[1].push_back(4);\n"
+                 "    x = x;\n"
+                 "    $display(\"%0d %0d %0d %0d\", x[0].size(), x[0][0],\n"
+                 "             x[1].size(), x[1][1]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 2 2 4\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
