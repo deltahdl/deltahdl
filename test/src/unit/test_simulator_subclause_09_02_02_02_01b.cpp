@@ -368,6 +368,46 @@ TEST(AlwaysCombPartReadSim, APartAFunctionSelectsByItsOwnConstantWakes) {
   }
 }
 
+constexpr NamedRead kFunctionConstantsOfTheirTypes[] = {
+    {"logic [7:0] v = 0;"
+     " function logic f(); localparam byte P = 1; return v[P]; endfunction",
+     "f()", "v[0] = 1", "v[1] = 1"},
+    {"logic [7:0] v = 0; function logic f();"
+     " localparam shortint P = 65537; return v[P]; endfunction",
+     "f()", "v[0] = 1", "v[1] = 1"},
+    {"logic [7:0] v = 0;"
+     " function logic f(); localparam longint P = 1; return v[P]; endfunction",
+     "f()", "v[0] = 1", "v[1] = 1"},
+    {"logic [7:0] v = 0;"
+     " function logic f(); localparam [3:0] P = 17; return v[P]; endfunction",
+     "f()", "v[0] = 1", "v[1] = 1"},
+    {"logic [7:0] v = 0; function logic f();"
+     " localparam bit [3:0] P = 17; return v[P]; endfunction",
+     "f()", "v[0] = 1", "v[1] = 1"},
+    {"logic [7:0] v = 0; function logic f();"
+     " localparam int P = 64'sd4294967297; return v[P]; endfunction",
+     "f()", "v[0] = 1", "v[1] = 1"},
+    {"logic [7:0] v = 0; function logic f();"
+     " localparam int P = -64'sd4294967295; return v[P]; endfunction",
+     "f()", "v[0] = 1", "v[1] = 1"},
+    {"logic [7:0] v = 0;"
+     " function logic f(); localparam P = 1; return v[P]; endfunction",
+     "f()", "v[0] = 1", "v[1] = 1"},
+    {"logic [7:0] v = 0; function logic f();"
+     " localparam byte P = 129; return v[P + 128]; endfunction",
+     "f()", "v[0] = 1", "v[1] = 1"},
+    {"logic [7:0] v = 0;"
+     " function logic f(); localparam real R = 1; return v[1]; endfunction",
+     "f()", "v[0] = 1", "v[1] = 1"}};
+
+TEST(AlwaysCombPartReadSim, AFunctionConstantTakesItsDeclaredTypesValue) {
+  for (const char* procedure : {"always_comb", "always_latch"}) {
+    for (const NamedRead& named : kFunctionConstantsOfTheirTypes) {
+      ExpectRunsAt(procedure, named, "0\n2\n");
+    }
+  }
+}
+
 constexpr NamedRead kQueueHoldingReads[] = {
     {"int aa[int][$]; logic z = 0;", "aa[1][0]", "z = 1", "z = 0"},
     {"class C; static int aa[int][$]; endclass logic z = 0;", "C::aa[1][0]",

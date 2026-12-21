@@ -2,7 +2,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <map>
 #include <optional>
 #include <string>
@@ -17,6 +16,7 @@
 #include "elaborator/const_eval_internal.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/sensitivity.h"
+#include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
@@ -288,14 +288,6 @@ void CollectDeclarations(const Stmt* stmt, BodyDeclarations& out) {
                    [&out](Stmt* const& sub) { CollectDeclarations(sub, out); });
 }
 
-bool KeepsItsValue(const DataType& type, int64_t value) {
-  const bool kIsInt =
-      type.kind == DataTypeKind::kInt || type.kind == DataTypeKind::kInteger ||
-      (type.kind == DataTypeKind::kImplicit && type.packed_dim_left == nullptr);
-  return kIsInt && value >= std::numeric_limits<int32_t>::min() &&
-         value <= std::numeric_limits<int32_t>::max();
-}
-
 void HideDeclaredNames(const BodyDeclarations& declared, ScopeMap& constants) {
   std::vector<const Stmt*> own;
   for (const Stmt* param : declared.params) {
@@ -306,11 +298,10 @@ void HideDeclaredNames(const BodyDeclarations& declared, ScopeMap& constants) {
   }
   for (const auto& [kName, kCount] : declared.counts) constants.erase(kName);
   for (const Stmt* param : own) {
-    const std::optional<int64_t> kValue =
-        ConstEvalInt(param->var_init, constants);
-    if (kValue.has_value() && KeepsItsValue(param->var_decl_type, *kValue)) {
-      constants[param->var_name] = *kValue;
-    }
+    if (!IsIntegralType(param->var_decl_type.kind)) continue;
+    const std::optional<int64_t> kValue = FoldDeclaredParamValue(
+        param->var_init, param->var_decl_type, constants);
+    if (kValue.has_value()) constants[param->var_name] = *kValue;
   }
 }
 
