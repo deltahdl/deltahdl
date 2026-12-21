@@ -345,6 +345,21 @@ TEST(AssignmentPatternSim, PackedArrayPatternFillsEachElement) {
   EXPECT_EQ(out, "12 34 010203 1234 1234\n");
 }
 
+TEST(AssignmentPatternSim, PatternFillsAPartSelectOfAPackedVectorBitByBit) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "module t;\n"
+      "  logic [7:0] v = 8'h00;\n"
+      "  initial begin\n"
+      "    v[3:0] = '{1'b1, 1'b0, 1'b1, 1'b1};\n"
+      "    v[7 -: 2] = '{1'b0, 1'b1};\n"
+      "    $display(\"%b\", v);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "01001011\n");
+}
+
 TEST(AssignmentPatternSim, PatternTargetDeconstructsAnUnpackedArray) {
   SimFixture f;
   std::string out = RunCapture(
