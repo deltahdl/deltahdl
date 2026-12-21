@@ -312,4 +312,37 @@ TEST(SeparateUnitsCovergroupSim, EachUnitsVariableHoldsItsOwnInstance) {
   EXPECT_EQ(ValueOf(f, "u.sampled"), 25u);
 }
 
+TEST(UnitTypedefBesideAModuleTypedef, TheModulesTypedefNamesItsOwnVariable) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C; int v = 7; endclass\n"
+                       "typedef C t;\n"
+                       "module m;\n"
+                       "  typedef int t;\n"
+                       "  t x;\n"
+                       "  C h;\n"
+                       "  initial begin\n"
+                       "    x = 5; h = new;\n"
+                       "    $display(\"%0d %0d\", x, h.v);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "5 7\n");
+}
+
+TEST(UnitTypedefBesideAModuleTypedef, AUnitVariableTakesTheUnitsTypedef) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("typedef logic [3:0] u;\n"
+                       "typedef logic [5:0] t;\n"
+                       "t x;\n"
+                       "module mA; typedef u t; endmodule\n"
+                       "module mB; typedef t u; endmodule\n"
+                       "module top;\n"
+                       "  mA a();\n"
+                       "  mB b();\n"
+                       "  initial $display(\"%0d\", $bits(x));\n"
+                       "endmodule\n",
+                       f),
+            "6\n");
+}
+
 }  // namespace
