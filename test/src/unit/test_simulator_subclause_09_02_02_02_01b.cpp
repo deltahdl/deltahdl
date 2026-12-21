@@ -308,7 +308,9 @@ constexpr NamedRead kPartReads[] = {
     {"int aa[string];", "aa[\"a\\\"b\"]", "aa[\"ab\"] = 1",
      "aa[\"a\\\"b\"] = 1"},
     {"struct { int k; int d[]; } e[2];", "e[1].d[0]", "e[0].k = 1",
-     "e[1].d = '{1}"}};
+     "e[1].d = '{1}"},
+    {"logic [7:0] v = 0; int q[$] = '{1, 2};",
+     "v[1] + q.sum with (q.sum with (item))", "v[0] = 1", "v[1] = 1"}};
 
 TEST(AlwaysCombPartReadSim, OnlyThePartItReadsWakes) {
   for (const char* procedure : {"always_comb", "always_latch"}) {
@@ -333,6 +335,34 @@ constexpr NamedRead kEntryAndEventReads[] = {
 TEST(AlwaysCombPartReadSim, AnEntryOrElementOfAWholeWatchedArrayWakes) {
   for (const char* procedure : {"always_comb", "always_latch"}) {
     for (const NamedRead& named : kEntryAndEventReads) {
+      ExpectRunsAt(procedure, named, "0\n2\n");
+    }
+  }
+}
+
+constexpr NamedRead kFunctionConstantReads[] = {
+    {"logic [7:0] v = 0; logic z = 0;"
+     " function logic f(); localparam byte P = 1; return v[P]; endfunction",
+     "f()", "z = 1", "v[1] = 1"},
+    {"logic [7:0] v = 0; logic z = 0;"
+     " function logic f(); localparam [3:0] P = 1; return v[P]; endfunction",
+     "f()", "z = 1", "v[1] = 1"},
+    {"logic [7:0] v = 0; logic z = 0; function logic f();"
+     " localparam int P = -64'sd4294967295; return v[P]; endfunction",
+     "f()", "z = 1", "v[1] = 1"},
+    {"logic [7:0] v = 0; logic z = 0; function logic f();"
+     " localparam int P = 1; begin int P; end return v[P]; endfunction",
+     "f()", "z = 1", "v[1] = 1"},
+    {"localparam int P = 1; logic [7:0] v = 0; logic z = 0;"
+     " function logic f(); localparam int P = 1; return v[P]; endfunction",
+     "f()", "z = 1", "v[1] = 1"},
+    {"logic [7:0] v = 0; logic z = 0;"
+     " function logic f(); localparam real R = 1.5; return v[1]; endfunction",
+     "f()", "z = 1", "v[1] = 1"}};
+
+TEST(AlwaysCombPartReadSim, APartAFunctionSelectsByItsOwnConstantWakes) {
+  for (const char* procedure : {"always_comb", "always_latch"}) {
+    for (const NamedRead& named : kFunctionConstantReads) {
       ExpectRunsAt(procedure, named, "0\n2\n");
     }
   }
