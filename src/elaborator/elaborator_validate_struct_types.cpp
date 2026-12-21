@@ -122,8 +122,8 @@ static bool AdoptConstantType(DataType& dt, const NearestDeclaration& named,
     return true;
   }
   const RtlirParamDecl* param = named.param;
-  if (param == nullptr || param->is_type_param) return false;
-  if (param->decl_type != nullptr && !param->decl_type_implicit) {
+  if (param == nullptr) return false;
+  if (!param->decl_type_implicit) {
     AdoptReferencedType(dt, *param->decl_type);
     return true;
   }
