@@ -39,9 +39,7 @@ namespace {
 
 const QueueObject* QueuePropertyShape(const ClassMember* member,
                                       const ClassTypeInfo* declaring) {
-  const ClassTypeInfo::PropertyInfo* prop =
-      declaring->FindProperty(member->name);
-  return prop != nullptr ? prop->queue_shape : nullptr;
+  return declaring->FindProperty(member->name)->queue_shape;
 }
 
 bool HoldsQueue(const ClassMember* member, const ClassTypeInfo* declaring,
