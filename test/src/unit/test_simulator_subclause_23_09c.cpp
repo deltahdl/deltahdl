@@ -656,4 +656,30 @@ TEST(OwnPropertyPaths, PassOverAnInstanceOfThePropertysName) {
            "8 5\n9 1 5\n");
 }
 
+TEST(ClassTypedefScope, AMethodTakesItsClasssTypedefOfThePackageTypesName) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package p;\n"
+                       "  typedef logic [5:0] w;\n"
+                       "endpackage\n"
+                       "class C;\n"
+                       "  typedef p::w w;\n"
+                       "  int r;\n"
+                       "  function void f();\n"
+                       "    w v;\n"
+                       "    v = '1;\n"
+                       "    r = v;\n"
+                       "  endfunction\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  initial begin\n"
+                       "    C c;\n"
+                       "    c = new;\n"
+                       "    c.f();\n"
+                       "    $display(\"%0d\", c.r);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "63\n");
+}
+
 }  // namespace
