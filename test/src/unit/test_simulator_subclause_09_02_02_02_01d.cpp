@@ -308,4 +308,17 @@ TEST(AlwaysCombBlockCallSim, AStaticDeferredAssertionOfABlockRunsAgain) {
             "fails at 1\n");
 }
 
+TEST(AlwaysCombBlockCallSim, AnElementOfAnEmptyRowOfAnArrayOfQueuesReadsZero) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m;\n"
+                       "  int aq [2][$];\n"
+                       "  int y;\n"
+                       "  always_comb y = aq[0][0] + 3;\n"
+                       "  initial #1 $display(\"%0d\", y);\n"
+                       "endmodule\n",
+                       f),
+            "3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
