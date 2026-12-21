@@ -1,6 +1,5 @@
 #include <cstdint>
 #include <map>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -43,12 +42,10 @@ void EmptyLike(const QueueObject& target, QueueObject& queue) {
   queue.element_drives.clear();
 }
 
-std::optional<StagedLeaf> StageLeaf(const std::string& target_name,
-                                    const std::string& staged_name,
-                                    uint32_t elem_width, SimContext& ctx,
-                                    Arena& arena) {
+StagedLeaf StageLeaf(const std::string& target_name,
+                     const std::string& staged_name, uint32_t elem_width,
+                     SimContext& ctx, Arena& arena) {
   Variable* target = ctx.FindVariable(target_name);
-  if (target == nullptr) return std::nullopt;
   Variable* leaf = ctx.CreateLocalVariable(
       *arena.Create<std::string>(staged_name), elem_width, target->is_signed);
   leaf->is_4state = target->is_4state;
@@ -58,7 +55,6 @@ std::optional<StagedLeaf> StageLeaf(const std::string& target_name,
 void StageQueue(const std::string& target_name, const std::string& staged_name,
                 StagedArray& staged, SimContext& ctx, Arena& arena) {
   QueueObject* target = ctx.FindQueue(target_name);
-  if (target == nullptr) return;
   QueueObject* queue =
       ctx.CreateQueue(*arena.Create<std::string>(staged_name),
                       target->elem_width, target->max_size, target->is_4state);
@@ -77,9 +73,9 @@ StagedArray StageArray(std::string_view arr_name, const ArrayInfo& info,
     const std::string kStaged = std::string(kStagedPattern) + kSuffix;
     if (info.elements_are_queues) {
       StageQueue(kTarget, kStaged, staged, ctx, arena);
-    } else if (std::optional<StagedLeaf> leaf =
-                   StageLeaf(kTarget, kStaged, info.elem_width, ctx, arena)) {
-      staged.leaves.push_back(*leaf);
+    } else {
+      staged.leaves.push_back(
+          StageLeaf(kTarget, kStaged, info.elem_width, ctx, arena));
     }
   }
   return staged;
@@ -122,7 +118,6 @@ void AssignPatternToElementQueues(const ElementQueueArray& dst, const Expr* rhs,
   const ElementQueueLookup kStaged =
       [&dst, &staged, &arena](const std::string& name) -> QueueObject* {
     QueueObject* target = dst.queue_at(name);
-    if (target == nullptr) return nullptr;
     auto* queue = arena.Create<QueueObject>();
     EmptyLike(*target, *queue);
     staged.push_back(StagedQueue{.target = target, .staged = queue});
