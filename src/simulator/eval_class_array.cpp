@@ -641,7 +641,6 @@ bool ClassArrayLeafValues(const Expr* src, SimContext& ctx, Arena& arena,
 
 bool PropertyArrayElements(const Expr* src, SimContext& ctx, Arena& arena,
                            std::vector<Logic4Vec>& out) {
-  if (src == nullptr) return false;
   if (src->kind == ExprKind::kSelect)
     return ClassArrayLeafValues(src, ctx, arena, out);
   if (src->kind != ExprKind::kIdentifier &&
@@ -820,7 +819,7 @@ bool TryClassArrayWholeAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   ClassArrayRef dst;
   const bool kToProperty = ResolveClassArray(lhs, ctx, arena, dst);
   if (lhs->kind == ExprKind::kSelect && !kToProperty) return false;
-  if (stmt->rhs != nullptr && stmt->rhs->kind == ExprKind::kAssignmentPattern) {
+  if (stmt->rhs->kind == ExprKind::kAssignmentPattern) {
     return kToProperty && StoreClassArrayPattern(dst, stmt->rhs, ctx, arena);
   }
   std::vector<Logic4Vec> elems;
