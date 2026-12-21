@@ -261,9 +261,9 @@ static void InitClassPropertyDefault(
   ClassObject* obj = c.obj;
   SimContext& ctx = c.ctx;
   Arena& arena = c.arena;
-  if (prop.element_queue != nullptr &&
-      InitClassElementQueues(ClassElementQueueRoot(obj, info, prop),
-                             prop.init_expr, ctx, arena)) {
+  if (prop.element_queue != nullptr) {
+    InitClassElementQueues(ClassElementQueueRoot(obj, info, prop),
+                           prop.init_expr, ctx, arena);
     return;
   }
   if (prop.init_expr != nullptr &&
