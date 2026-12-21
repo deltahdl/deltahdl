@@ -800,6 +800,17 @@ TEST(StreamingConcatSim, AStreamThatInitializesAPropertyIsLeftAlignedInIt) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(StreamingConcatSim, AStreamThatInitializesAModuleStringSizesTheString) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  string s = {>>{24'h616263}};\n"
+                       "  initial $display(\"%0d [%s]\", s.len(), s);\n"
+                       "endmodule\n",
+                       f),
+            "3 [abc]\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(StreamingConcatSim, AStreamWiderThanThePropertyItInitializesIsAnError) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
