@@ -351,12 +351,11 @@ static bool StaticPropertyRoot(const ClassObject* obj, std::string_view prop,
                                SimContext& ctx, StructRoot& root) {
   const ClassTypeInfo* owner = obj->type->StaticPropertyDeclarer(prop);
   if (owner == nullptr) return false;
-  auto it = owner->static_properties.find(std::string(prop));
-  if (it == owner->static_properties.end()) return false;
+  Logic4Vec& slot = owner->static_properties.at(std::string(prop));
   const StructTypeInfo* info =
-      StaticPropertyStructLayout({owner, &it->second, prop}, ctx);
+      StaticPropertyStructLayout({owner, &slot, prop}, ctx);
   if (info == nullptr) return false;
-  root = {&it->second, nullptr, info};
+  root = {&slot, nullptr, info};
   return true;
 }
 
@@ -533,7 +532,7 @@ static Logic4Vec* QueueElementSlot(const Expr* element, SimContext& ctx) {
 static bool ElementStructRoot(const Expr* access, SimContext& ctx,
                               StructRoot& root, std::string& path) {
   const Expr* element = MemberChainRoot(access, path);
-  if (element == nullptr || element->kind != ExprKind::kSelect) return false;
+  if (element->kind != ExprKind::kSelect) return false;
   Variable* var = TryResolveArrayElement(element, ctx);
   std::string name;
   if (var == nullptr && !SelectsOwnProperty(element, ctx) &&
