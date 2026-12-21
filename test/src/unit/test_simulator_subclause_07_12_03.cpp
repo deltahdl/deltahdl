@@ -704,4 +704,18 @@ TEST(ArrayReductionSim,
   EXPECT_EQ(out, "3.5000 1.0000 3.7500 3.3750\n");
 }
 
+TEST(ArrayReductionSim, ABlocksOwnArrayReducesWithoutParentheses) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module t;\n"
+      "  initial begin\n"
+      "    int la[3];\n"
+      "    la = '{2, 3, 4};\n"
+      "    $display(\"%0d %0d\", la.sum, la.product);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "9 24\n");
+}
+
 }  // namespace

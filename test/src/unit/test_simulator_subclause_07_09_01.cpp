@@ -314,4 +314,19 @@ TEST(AssocArrayNumSizeMethods,
   EXPECT_EQ(v, 2u);
 }
 
+TEST(AssocArrayNumSizeMethods, ABlocksOwnArrayCountsWithoutParentheses) {
+  uint64_t v = RunAndGet(
+      "module t;\n"
+      "  int result;\n"
+      "  initial begin\n"
+      "    int laa[int];\n"
+      "    laa[3] = 1;\n"
+      "    laa[7] = 2;\n"
+      "    result = laa.num * 10 + laa.size;\n"
+      "  end\n"
+      "endmodule\n",
+      "result");
+  EXPECT_EQ(v, 22u);
+}
+
 }  // namespace
