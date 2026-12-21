@@ -732,4 +732,39 @@ TEST(UnpackedArrayConcatElaboration,
   EXPECT_FALSE(f.has_errors) << ErrorsOf(f.diag.Diagnostics());
 }
 
+TEST(UnpackedArrayConcatElaboration,
+     AnIntMemberOfANamedBlockElementWithAVariableIndexRejectsUnsizedItems) {
+  ElabFixture accepted;
+  ElaborateSrc(
+      "module m;\n"
+      "  typedef struct { int v; int w; } s_t;\n"
+      "  initial begin : blk\n"
+      "    s_t sa [2][2];\n"
+      "  end\n"
+      "  initial begin\n"
+      "    int i;\n"
+      "    blk.sa[i][0].v = {16'd5, 16'd6};\n"
+      "  end\n"
+      "endmodule\n",
+      accepted);
+  EXPECT_FALSE(accepted.has_errors) << ErrorsOf(accepted.diag.Diagnostics());
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  typedef struct { int v; int w; } s_t;\n"
+      "  initial begin : blk\n"
+      "    s_t sa [2][2];\n"
+      "  end\n"
+      "  initial begin\n"
+      "    int i;\n"
+      "    blk.sa[i][0].v = {5, 6};\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "unsized constant is not allowed in a "
+                            "concatenation",
+                            8, "11.4.12"));
+}
+
 }  // namespace
