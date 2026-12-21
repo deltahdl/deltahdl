@@ -775,21 +775,28 @@ TEST(BitsOfDeclaration, AnImportedOrScopedPackageConstantCountsItsBits) {
   }
 }
 
-TEST(BitsOfDeclaration, AScopedPackageConstantsBitsSizeAVariable) {
-  ElabFixture f;
-  auto* design = ElaborateSrc(
+TEST(BitsOfDeclaration, APackageConstantsBitsSizeAVariable) {
+  const std::string kPackage =
       "package p;\n"
       "  parameter logic [11:0] V = 3;\n"
-      "endpackage\n"
-      "module m;\n"
-      "  logic [$bits(p::V)-1:0] v;\n"
-      "endmodule\n",
-      f, "m");
-  ASSERT_NE(design, nullptr);
-  EXPECT_FALSE(f.has_errors);
-  const auto* v = FindVar(design, "m", "v");
-  ASSERT_NE(v, nullptr);
-  EXPECT_EQ(v->width, 12u);
+      "endpackage\n";
+  const std::string kSources[] = {
+      kPackage + "module m;\n  logic [$bits(p::V)-1:0] v;\nendmodule\n",
+      kPackage +
+          "module m;\n  import p::V;\n  logic [$bits(V)-1:0] v;\nendmodule\n",
+      kPackage +
+          "module m;\n  import p::*;\n  logic [$bits(V)-1:0] v;\nendmodule\n",
+  };
+  for (const std::string& src : kSources) {
+    SCOPED_TRACE(src);
+    ElabFixture f;
+    auto* design = ElaborateSrc(src, f, "m");
+    ASSERT_NE(design, nullptr);
+    EXPECT_FALSE(f.has_errors);
+    const auto* v = FindVar(design, "m", "v");
+    ASSERT_NE(v, nullptr);
+    EXPECT_EQ(v->width, 12u);
+  }
 }
 
 }  // namespace

@@ -807,8 +807,7 @@ std::optional<ConstVal> ConstEvalUnitConstant(const Expr* name, int64_t value) {
 
 std::optional<int64_t> UnitConstantBits(const Expr* name) {
   const UnitParamValue* param = UnitRoot(name);
-  if (param == nullptr || param->value == nullptr ||
-      param->type.kind == DataTypeKind::kNamed)
+  if (param == nullptr || param->type.kind == DataTypeKind::kNamed)
     return std::nullopt;
   const PartState kWhole = UnitParamState(*param);
   if (!kWhole.shape.HasDims()) {
