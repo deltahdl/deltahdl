@@ -419,8 +419,13 @@ def test_a_commit_and_push_names_each_problem_once(
 def fixture_verdict(
     repository: Path, committed: Callable[[str, str, str], None]
 ) -> Callable[..., None]:
-    def leave(*names: str, message: str = "Change it", path: str = "src/spare.cpp") -> None:
-        failures = [{"name": name, "said": "it failed", "charged": "a" * 40} for name in names]
+    def leave(
+        *names: str,
+        message: str = "Change it",
+        path: str = "src/spare.cpp",
+        said: str = "it failed",
+    ) -> None:
+        failures = [{"name": name, "said": said, "charged": "a" * 40} for name in names]
         (repository / ".git/judge_run.json").write_text(
             json.dumps({"sha": "a" * 40, "failures": [], "gaps": [], "stops": failures})
         )
@@ -465,6 +470,17 @@ def test_after_a_red_verdict_a_commit_to_deltahdl_names_a_failure_it_listed(
     verdict("Suite.Case")
     told = commit({path: "int main() { return 1; }\n"}, message)
     assert ("lists these failures, and this commit names none of them:" in told) is refused
+
+
+def test_one_gap_lets_a_commit_through_but_not_the_push_that_leaves_another_open(
+    verdict: Callable[..., None], commit: Callable[..., str], reasons: Callable[..., str]
+) -> None:
+    verdict("Area", "Edge", message="Test Area", said="assert-coverage-unit-tests: line 3")
+    committing = commit({MAIN: "int main() { return 1; }\n"}, "Test Edge")
+    assert (
+        "names none of them" in committing,
+        "names 1 of the 2 coverage gaps" in reasons("git push"),
+    ) == (False, True)
 
 
 def test_a_commit_pushed_by_its_own_command_names_the_failures_it_mends(

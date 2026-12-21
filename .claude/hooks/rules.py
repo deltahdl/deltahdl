@@ -11,8 +11,9 @@ Event = dict[str, Any]
 
 DECISION_LABEL = "needs decision"
 RESEARCH_HEADING = "## What each related clause gives"
+LEAST_GAPS = 50
 
-COMMIT_RULES = """\
+COMMIT_RULES = f"""\
 Before this commit or push goes out:
 - Read every function the change writes or grows against etc/clang_tidy/src.yml: at most 50 \
 statements, 4 levels of nesting, 5 parameters, 200 lines and a cognitive complexity of 15.
@@ -41,8 +42,13 @@ command that depends on the same broken thing.
 names the issue filed for it and says what deltahdl did, what the clause requires and what it does \
 now. A push need not finish an issue: once the last push's run is judged, every commit made since \
 goes out. While the last verdict lists failures, nothing goes into deltahdl but their fixes, each \
-commit naming the one it fixes as the verdict writes it, until CI passes. One fixed lets a push \
-through, but fix every one the push can take.
+commit naming the one it fixes as the verdict writes it, until CI passes. Fix every one the push \
+can take.
+- A push that closes unit coverage gaps, whether the last verdict lists them or an open \
+assert-coverage-unit-tests issue does, closes at least {LEAST_GAPS} of them, or all that are \
+left when fewer are. A push that names fewer of the gaps the verdict lists is refused. A \
+function's name counts every gap listed under it, so a commit names one only when it leaves \
+none of them open.
 - A commit touching src/, test/src/ or lib/cpp/ cites every clause declared with lrm.py work for \
 it, each shown whole since the last compaction; the commit uses the declaration up, so the next \
 change declares its own. A commit declared with lrm.py work --none carries the line 'No clause: \
@@ -234,7 +240,7 @@ in the foreground.
 user asks.
 - Once nothing independent is left, end the turn."""
 
-RED_RULES = """\
+RED_RULES = f"""\
 CI fails, and until a verdict lists no failure the sole job is to fix the code so that it passes. \
 Nothing else is worked: no issue, draft or task that fixes none of the failures listed, however \
 far along, and no fix of a finding met on the way, though the finding itself is filed as an issue \
@@ -243,8 +249,10 @@ assert-coverage-integration-tests and assert-coverage-e2e-tests, the unit gate's
 push since its last measurement added, and a failure an open issue labelled 'needs decision' \
 names. Trace each failure to the code that causes it and fix it there, with the clauses, tests and \
 issue its fix needs, never by weakening a test or a gate. Fix every one the push can take, name \
-each in the commit that fixes it, push, and judge the run. What the user asks for directly is \
-still done."""
+each in the commit that fixes it, push, and judge the run. Take the coverage gaps at least \
+{LEAST_GAPS} at a time, or all of them when fewer are listed: choose them first, trace them \
+together and send their fixes out in one push, which is refused while its commits name fewer. \
+What the user asks for directly is still done."""
 
 CI_RULES = """\
 CI is running: judge_run.py is watching the last push, and nothing at all is done until it ends. \

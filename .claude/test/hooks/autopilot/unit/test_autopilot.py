@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 
 import autopilot
+import rules
 
 
 def options(**given: Any) -> argparse.Namespace:
@@ -33,6 +34,12 @@ def test_the_loop_says_which_issues_it_works(
 def test_every_form_sizes_its_groups_by_tracing(form: str) -> None:
     given = options(issue=7, floor=7, label="memories")
     assert autopilot.GROUPING in autopilot.loop_text(form, given)
+
+
+def test_the_loop_says_how_many_coverage_gaps_a_push_closes() -> None:
+    assert f"closes at least {rules.LEAST_GAPS} of them" in autopilot.loop_text(
+        "bylabel", options(label="a")
+    )
 
 
 def test_one_named_issue_has_no_loop_to_drop() -> None:

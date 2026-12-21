@@ -1,12 +1,14 @@
 import json
 import re
 import shlex
+from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 
 import rules
 
 RECORD = "judge_run.json"
+GAP = "assert-coverage-unit-tests: "
 MAIN = "main"
 REDIRECTED = re.compile(r"\s\d*[<>].*")
 EVERY_BRANCH = {"--all", "--branches", "--mirror"}
@@ -122,8 +124,27 @@ def unnamed(root: Path, text: str, sent: str) -> list[str]:
             " them:",
             *listed,
             "Until CI passes the sole job is to fix them. Name each one fixed in the message of the"
-            f" commit that fixes it, written as it stands here. One is enough to let the {sent}"
-            " through; nothing else a commit says is.",
+            " commit that fixes it, written as it stands here; nothing else a commit says lets the"
+            f" {sent} through.",
+        ])
+    ]
+
+
+def too_few(root: Path, text: str) -> list[str]:
+    gaps = [told["name"] for told in failures(record_path(root)) if told["said"].startswith(GAP)]
+    left = Counter(name for name in gaps if not named(text, name))
+    closed = len(gaps) - left.total()
+    least = min(rules.LEAST_GAPS, len(gaps))
+    if closed >= least:
+        return []
+    return [
+        "\n".join([
+            f"This push names {closed} of the {len(gaps)} coverage gaps the last verdict of"
+            f" judge_run.py lists, and it has to close at least {least}. Close {least - closed}"
+            " more before it goes out, naming each function in the message of the commit that"
+            " closes its gaps. A name counts every gap listed under it, so write one only when none"
+            " of them is left open. The functions not named yet, each with its number of gaps:",
+            *(f"  {name}: {count}" for name, count in left.items()),
         ])
     ]
 
@@ -133,4 +154,5 @@ def problems(root: Path, pushes: Iterable[str], message: str) -> list[str]:
     if not sent or not touches_deltahdl(root, sent):
         return []
     texts = [rules.git(root, "log", "--format=%B", f"origin/{MAIN}..{tip}") for tip in sent]
-    return unnamed(root, "\n".join([*texts, message]), "push")
+    text = "\n".join([*texts, message])
+    return unnamed(root, text, "push") or too_few(root, text)

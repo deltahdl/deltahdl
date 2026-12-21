@@ -24,8 +24,10 @@ DEAD = job_logs.Failure("deltahdl", DEFINITION, "p_t", DEAD_ALIAS, SHA, True)
 STOPPED = (
     "Until CI passes, the sole job is to fix these. Each commit that changes src/, test/src/ or"
     " lib/cpp/ names one it fixes, written as it stands here, and .claude/hooks/guard_bash.py"
-    " refuses a commit or a push that names none. An open issue listed beside one joins the"
-    " push that fixes it with Refs #N; file an issue for each problem that has none:"
+    " refuses a commit that names none, and a push that names fewer coverage gaps than"
+    " LEAST_GAPS in .claude/hooks/rules.py, or than all of them when fewer are listed. An open"
+    " issue listed beside one joins the push that fixes it with Refs #N; file an issue for each"
+    " problem that has none:"
 )
 
 

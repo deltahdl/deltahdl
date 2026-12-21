@@ -14,7 +14,7 @@ session and the files are recalled by relevance.
 ## Commits and pushes
 
 - [Pushing to main](pushing-to-main.md) — commit straight to `main` and push a finished change without asking; never push any other branch, not even a backup.
-- [Work is pushed after each verdict](work-is-pushed-after-each-verdict.md) — once the last push's run is judged, every commit since goes to main; a push need not close an issue or carry a group, but it waits for the verdict, and after one that lists failures it holds their fixes, at least one named; the rest stay listed and are fixed next.
+- [Work is pushed after each verdict](work-is-pushed-after-each-verdict.md) — once the last push's run is judged, every commit since goes to main; a push need not close an issue or carry a group, but it waits for the verdict, and after one that lists failures it holds their fixes, at least one named, and at least 50 of the unit coverage gaps or all when fewer are listed; the rest stay listed and are fixed next.
 - [Closing an issue once its run is clean](closing-an-issue-once-its-run-is-clean.md) — close and tick by hand as soon as CI shows its own problem solved and its tests run undisabled; a red run keeps it open, a dead-code job's failure included, except failures of the three tier coverage gates (and tests skipped behind only them), and another problem's work never does.
 - [Started work goes out before new work](started-work-goes-out-before-new-work.md) — after a verdict that lists no failure, CI tasks come first, then every fix already written, then every task already begun, findings included, oldest first, before an untouched issue.
 - [A failed run is the only work](a-failed-run-is-the-only-work.md) — while the last verdict lists failures, fixing the code so that CI passes is the sole job; every other issue, draft and finding's fix waits (a finding is still filed the moment it is found), and only the integration and e2e coverage gates' errors, older unit gaps and what a 'needs decision' issue names are exempt.
@@ -56,6 +56,7 @@ session and the files are recalled by relevance.
 
 ## Coverage
 
+- [Coverage gaps are closed fifty at a time](coverage-gaps-are-closed-fifty-at-a-time.md) — a push that closes unit coverage gaps closes at least 50, or all that are left when fewer are: choose the batch first and trace it together; guard_bash.py refuses a push naming fewer of the gaps the verdict lists.
 - [A braced case leaves an uncovered brace](a-braced-case-leaves-an-uncovered-brace.md) — `case X: { …; break; }` leaves a `}` llvm-cov counts and nothing runs; move the work into a helper.
 - [Header templates are covered through the library](header-templates-are-covered-through-the-library.md) — reach a header template's branches through a library caller; a test's own instantiation earns none.
 - [A switch needs a reachable default](switch-needs-a-reachable-default.md) — make one real case the `default`, or llvm-cov counts the implicit one as missed.

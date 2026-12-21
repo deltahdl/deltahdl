@@ -35,6 +35,23 @@ def fixture_red(work: Path) -> Path:
     return work
 
 
+@pytest.fixture(name="gaps")
+def fixture_gaps(work: Path) -> Callable[..., Path]:
+    def leave(*names: str, others: tuple[str, ...] = ()) -> Path:
+        stops = [
+            {"name": name, "said": f"assert-coverage-unit-tests: line 3 of {name}", "charged": SHA}
+            for name in names
+        ] + [{"name": name, "said": "the test failed in a-job", "charged": SHA} for name in others]
+        (work / ".git/judge_run.json").write_text(json.dumps({"stops": stops}))
+        return work
+
+    return leave
+
+
+def functions(count: int) -> list[str]:
+    return [f"delta::Box{number}" for number in range(count)]
+
+
 @pytest.mark.parametrize(
     ("arguments", "expected"),
     [
@@ -140,6 +157,56 @@ def test_one_failure_named_by_an_earlier_commit_of_the_push_lets_it_through(
     git(red, "commit", "--quiet", "--allow-empty", "--message", "Mend Suite.Second")
     git(red, "commit", "--quiet", "--allow-empty", "--message", "Change it")
     assert not red_runs.problems(red, [""], "")
+
+
+@pytest.mark.parametrize(
+    ("listed", "closed", "held"),
+    [
+        (rules.LEAST_GAPS + 5, rules.LEAST_GAPS - 1, True),
+        (rules.LEAST_GAPS + 5, rules.LEAST_GAPS, False),
+        (3, 2, True),
+        (3, 3, False),
+    ],
+)
+def test_a_push_closes_the_least_number_of_gaps_or_every_one_when_fewer_are_listed(
+    gaps: Callable[..., Path], listed: int, closed: int, held: bool
+) -> None:
+    root = gaps(*functions(listed))
+    message = "\n".join(f"Fixes {name}." for name in functions(closed))
+    assert bool(red_runs.problems(root, [""], message)) is held
+
+
+def test_a_push_that_closes_too_few_gaps_is_told_how_many_more_and_which_are_left(
+    gaps: Callable[..., Path],
+) -> None:
+    root = gaps("delta::Area", "delta::Edge", "delta::Edge")
+    said = red_runs.problems(root, [""], "Fixes delta::Area.")[0]
+    assert (
+        said.startswith(
+            "This push names 1 of the 3 coverage gaps the last verdict of judge_run.py lists, and"
+            " it has to close at least 3. Close 2 more before it goes out,"
+        ),
+        [line for line in said.splitlines() if line.startswith("  ")],
+    ) == (True, ["  delta::Edge: 2"])
+
+
+def test_the_gaps_a_push_closes_are_counted_over_all_its_commits(
+    gaps: Callable[..., Path], git: Callable[..., str]
+) -> None:
+    root = gaps("delta::Area", "delta::Edge")
+    git(root, "commit", "--quiet", "--allow-empty", "--message", "Fixes delta::Area.")
+    git(root, "commit", "--quiet", "--allow-empty", "--message", "Fixes delta::Edge.")
+    assert not red_runs.problems(root, [""], "")
+
+
+def test_one_name_closes_every_gap_listed_under_it(gaps: Callable[..., Path]) -> None:
+    root = gaps(*["delta::Area"] * rules.LEAST_GAPS, "delta::Edge")
+    assert not red_runs.problems(root, [""], "Fixes delta::Area.")
+
+
+def test_a_failed_test_a_push_mends_counts_as_no_gap(gaps: Callable[..., Path]) -> None:
+    root = gaps("delta::Area", others=("Suite.First",))
+    assert "This push names 0 of the 1 " in red_runs.problems(root, [""], "Mend Suite.First")[0]
 
 
 def test_a_commit_already_on_main_names_nothing_for_a_push(
