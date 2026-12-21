@@ -732,4 +732,64 @@ TEST(ParamOverride, UntypedParameterTakesTheWidthOfADefparamValue) {
   EXPECT_EQ(ParamValueIn(design, "c", "B"), 96);
 }
 
+TEST(BitsOfDeclaration, AnImportedOrScopedPackageConstantCountsItsBits) {
+  const std::string kPackage =
+      "package p;\n"
+      "  parameter int W = 5;\n"
+      "  parameter logic [11:0] V = 3;\n"
+      "  parameter U = 4'hA;\n"
+      "  parameter int A [3] = '{1, 2, 3};\n"
+      "endpackage\n";
+  const std::string kByName =
+      "localparam int BW = $bits(W);\n"
+      "localparam int BV = $bits(V);\n"
+      "localparam int BU = $bits(U);\n"
+      "localparam int BA = $bits(A);\n";
+  const std::string kSources[] = {
+      kPackage + "module m;\nimport p::W, p::V, p::U, p::A;\n" + kByName +
+          "endmodule\n",
+      kPackage + "module m;\nimport p::*;\n" + kByName + "endmodule\n",
+      kPackage +
+          "module m;\nif (1) begin : g\nimport p::W, p::V, p::U, p::A;\n" +
+          kByName + "end\nendmodule\n",
+      kPackage + "module m;\nif (1) begin : g\nimport p::*;\n" + kByName +
+          "end\nendmodule\n",
+      kPackage +
+          "module m;\n"
+          "localparam int BW = $bits(p::W);\n"
+          "localparam int BV = $bits(p::V);\n"
+          "localparam int BU = $bits(p::U);\n"
+          "localparam int BA = $bits(p::A);\n"
+          "endmodule\n",
+  };
+  for (const std::string& src : kSources) {
+    SCOPED_TRACE(src);
+    ElabFixture f;
+    auto* design = ElaborateSrc(src, f, "m");
+    ASSERT_NE(design, nullptr);
+    EXPECT_FALSE(f.diag.HasErrors());
+    EXPECT_EQ(ParamValue(design, "BW"), 32);
+    EXPECT_EQ(ParamValue(design, "BV"), 12);
+    EXPECT_EQ(ParamValue(design, "BU"), 4);
+    EXPECT_EQ(ParamValue(design, "BA"), 96);
+  }
+}
+
+TEST(BitsOfDeclaration, AScopedPackageConstantsBitsSizeAVariable) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "package p;\n"
+      "  parameter logic [11:0] V = 3;\n"
+      "endpackage\n"
+      "module m;\n"
+      "  logic [$bits(p::V)-1:0] v;\n"
+      "endmodule\n",
+      f, "m");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  const auto* v = FindVar(design, "m", "v");
+  ASSERT_NE(v, nullptr);
+  EXPECT_EQ(v->width, 12u);
+}
+
 }  // namespace

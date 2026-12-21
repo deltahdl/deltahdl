@@ -182,11 +182,12 @@ static std::optional<int64_t> VariableBits(const RtlirVariable& var) {
   return ArrayBits(var.width, var.num_unpacked_dims, var.unpacked_dim_sizes);
 }
 
-static std::optional<int64_t> DeclaredBits(const NearestDeclaration& named) {
+static std::optional<int64_t> DeclaredBits(const NearestDeclaration& named,
+                                           const Expr* written) {
   if (named.loop_index != nullptr) return 32;
   if (named.param != nullptr) return ParamDeclBits(*named.param);
   if (named.variable != nullptr) return VariableBits(*named.variable);
-  if (named.net == nullptr) return std::nullopt;
+  if (named.net == nullptr) return UnitConstantBits(written);
   return ArrayBits(named.net->width, named.net->num_unpacked_dims,
                    named.net->unpacked_dim_sizes);
 }
@@ -209,8 +210,9 @@ static std::optional<int64_t> IdentifierBits(const Expr* a,
   if (auto w = IntegralKeywordWidth(a->text)) return w;
   if (auto w = RealKeywordWidth(a->text)) return w;
   const NearestDeclaration kNamed = RegisteredDeclarationNamed(a->text);
-  return NamesAValue(kNamed) ? DeclaredBits(kNamed)
-                             : RegisteredTypedefBits(a->text, scope);
+  if (NamesAValue(kNamed)) return DeclaredBits(kNamed, a);
+  if (auto w = RegisteredTypedefBits(a->text, scope)) return w;
+  return UnitConstantBits(a);
 }
 
 static std::optional<int64_t> SelfDeterminedBits(const Expr* a,
@@ -299,6 +301,8 @@ static std::optional<int64_t> SelfDeterminedBits(const Expr* a,
       return 1;
     case ExprKind::kIdentifier:
       return IdentifierBits(a, scope);
+    case ExprKind::kMemberAccess:
+      return UnitConstantBits(a);
     case ExprKind::kBinary:
     case ExprKind::kUnary:
       return OperatorBits(a, scope);

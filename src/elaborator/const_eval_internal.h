@@ -282,6 +282,8 @@ bool NamesScalarUnitParam(const Expr* expr);
 
 std::optional<ConstVal> ConstEvalUnitConstant(const Expr* name, int64_t value);
 
+std::optional<int64_t> UnitConstantBits(const Expr* name);
+
 std::optional<ConstVal> FoldDeclaredParamWhole(const Expr* expr,
                                                const DataType& type,
                                                const ScopeMap& scope);

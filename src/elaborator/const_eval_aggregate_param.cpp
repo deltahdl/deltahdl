@@ -805,6 +805,30 @@ std::optional<ConstVal> ConstEvalUnitConstant(const Expr* name, int64_t value) {
   return folded;
 }
 
+std::optional<int64_t> UnitConstantBits(const Expr* name) {
+  const UnitParamValue* param = UnitRoot(name);
+  if (param == nullptr || param->value == nullptr ||
+      param->type.kind == DataTypeKind::kNamed)
+    return std::nullopt;
+  const PartState kWhole = UnitParamState(*param);
+  if (!kWhole.shape.HasDims()) {
+    return FoldPacked(kWhole).transform([](const ConstVal& value) {
+      return static_cast<int64_t>(value.width);
+    });
+  }
+  std::optional<int64_t> bits =
+      static_cast<int64_t>(PartWidth(kWhole.shape.type, param->scope));
+  for (const Expr* dim : kWhole.shape.dims) {
+    bits = bits.and_then([&](int64_t so_far) {
+      return FoldUnpackedDimBounds(dim, param->scope)
+          .transform([so_far](const RtlirUnpackedDim& bounds) {
+            return so_far * static_cast<int64_t>(bounds.Size());
+          });
+    });
+  }
+  return bits;
+}
+
 std::optional<ConstVal> ConstEvalAggregatePart(const Expr* expr,
                                                const ScopeMap& scope) {
   LocateDepth depth;

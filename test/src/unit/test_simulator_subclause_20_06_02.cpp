@@ -695,4 +695,20 @@ TEST(BitsSim, AnEnumerationPackedArrayTypedefTakesEachInstancesParameter) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(BitsSim, ALocalparamTakesTheBitsOfAPackageTypeNamedThroughItsPackage) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package p;\n"
+                       "  typedef logic [5:0] T;\n"
+                       "  parameter type U = logic [6:0];\n"
+                       "endpackage\n"
+                       "module top;\n"
+                       "  localparam int B = $bits(p::T);\n"
+                       "  localparam int C = $bits(p::U);\n"
+                       "  initial $display(\"%0d %0d\", B, C);\n"
+                       "endmodule\n",
+                       f),
+            "6 7\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
