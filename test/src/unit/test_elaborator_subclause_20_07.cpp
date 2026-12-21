@@ -322,12 +322,18 @@ TEST(ArrayQueryElab, AQueryOnADynamicDimensionIsNoConstantExpression) {
       "  parameter int N = 2;\n"
       "  parameter int C[N] = '{1, 2};\n"
       "  localparam int U = $size(C);\n"
+      "  parameter int AW[*] = '{2: 3};\n"
+      "  localparam int W = $size(AW);\n"
       "endmodule\n",
       f);
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(),
                              "localparam 'U' initializer is not a constant "
                              "expression",
                              8, "6.20.4"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "localparam 'W' initializer is not a constant "
+                            "expression",
+                            10, "6.20.4"));
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "localparam 'S' initializer is not a constant "
                             "expression",
