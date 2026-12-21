@@ -289,6 +289,30 @@ TEST(AssocArrayAssignmentElaboration, AssocAssignClassIndexMixedTypeRejected) {
                             7, "7.9.9"));
 }
 
+TEST(AssocArrayAssignmentElaboration,
+     AClassIndexedArrayAssignedToAnIntIndexedOneIsRejected) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module top;\n"
+      "  class K;\n"
+      "    int id;\n"
+      "  endclass\n"
+      "  int aa[K];\n"
+      "  int bb[int];\n"
+      "  int cc[K];\n"
+      "  initial begin\n"
+      "    bb = aa;\n"
+      "    cc = aa;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "associative array index type mismatch in "
+                            "assignment",
+                            9, "7.9.9"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u) << ErrorsOf(f.diag.Diagnostics());
+}
+
 TEST(AssocArrayAssignmentElaboration, AssocAssignElementTypeMismatchRejected) {
   ElabFixture f;
   ElaborateSrc(
