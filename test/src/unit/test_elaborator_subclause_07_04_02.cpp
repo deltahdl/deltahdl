@@ -7,6 +7,7 @@
 
 #include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
+#include "helpers_param_value.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -653,6 +654,21 @@ TEST(UnpackedArrayValidation,
         << line;
   }
   EXPECT_EQ(f.diag.ErrorCount(), 17u);
+}
+
+TEST(UnpackedArrayValidation, SizeReadFromAPackedStructureParameterMember) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m;\n"
+      "  typedef struct packed { int f; } s_t;\n"
+      "  localparam s_t S = '{f: 2};\n"
+      "  localparam int A [S.f] = '{5, 7};\n"
+      "  localparam int R = A[1];\n"
+      "endmodule\n",
+      f, "m");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_EQ(ParamValue(design, "R"), 7);
 }
 
 }  // namespace
