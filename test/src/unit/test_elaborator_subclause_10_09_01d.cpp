@@ -86,6 +86,9 @@ constexpr const char* kTargetsFoundPastOtherNames[] = {
     "  initial o = '{ITEMS};\nendmodule\n",
     "module t;\n  typedef enum {g_a_b} e_t;\n  if (1) begin : g_a\n"
     "    int b [2];\n  end\n  initial g_a.b = '{ITEMS};\nendmodule\n",
+    "typedef struct { int a; } s_t;\n"
+    "module t (output var s_t g_x);\n  if (1) begin : g\n"
+    "    int x [2];\n  end\n  initial g.x = '{ITEMS};\nendmodule\n",
 };
 
 TEST(ArrayPatternCounts, ATargetIsFoundPastEveryNameThatIsNotIt) {
@@ -194,6 +197,8 @@ constexpr const char* kMembersReachedThroughAnotherName[] = {
     "  initial blk.s[1].a = '{ITEMS};\nendmodule\n",
     "typedef struct { int a [2]; } s_t;\nmodule c;\n  s_t s;\nendmodule\n"
     "module t;\n  c u1 ();\n  initial u1.s.a = '{ITEMS};\nendmodule\n",
+    "typedef struct { int a [2]; } s_t;\nmodule c;\n  s_t s;\nendmodule\n"
+    "module t;\n  c u [2] ();\n  initial u[1].s.a = '{ITEMS};\nendmodule\n",
 };
 
 TEST(ArrayPatternCounts, AMemberReachedThroughAnotherNameGivesItsOwnCount) {
