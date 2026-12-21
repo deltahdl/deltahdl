@@ -73,8 +73,7 @@ const ClassTypeInfo* PackageQualifiedClassOf(const Expr* expr, SimContext& ctx,
     return nullptr;
   }
   const Expr* scope = expr->lhs;
-  if (scope == nullptr || scope->kind != ExprKind::kMemberAccess)
-    return nullptr;
+  if (scope->kind != ExprKind::kMemberAccess) return nullptr;
   const ClassTypeInfo* cls =
       ctx.FindClassType(ScopedClassKey(scope, ctx.GetArena()));
   if (cls != nullptr) member = expr->rhs->text;
