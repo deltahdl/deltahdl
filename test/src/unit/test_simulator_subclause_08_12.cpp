@@ -565,6 +565,26 @@ TEST(ClassAssignRenameSim, E2eShallowCopyCopiesQueueProperty) {
             323u);
 }
 
+TEST(ClassAssignRenameSim, ShallowCopyCopiesADynamicArrayOfUntouchedQueues) {
+  EXPECT_EQ(RunAndGet("class C;\n"
+                      "  int d[][$];\n"
+                      "endclass\n"
+                      "module t;\n"
+                      "  int out;\n"
+                      "  initial begin\n"
+                      "    static C a = new;\n"
+                      "    C b;\n"
+                      "    a.d = new[2];\n"
+                      "    b = new a;\n"
+                      "    b.d[1].push_back(4);\n"
+                      "    out = b.d[0].size() * 100 + b.d[1].size() * 10 +\n"
+                      "          a.d[1].size();\n"
+                      "  end\n"
+                      "endmodule\n",
+                      "out"),
+            10u);
+}
+
 TEST(ClassAssignRenameSim, ClassVariableIsNullUntilAnObjectIsCreated) {
   SimFixture f;
   auto* design = ElaborateSrc(
