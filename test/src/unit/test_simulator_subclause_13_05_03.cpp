@@ -383,4 +383,23 @@ TEST(DefaultArgumentSim, APackageClassOrInterfaceDefaultReadsItsOwnScope) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(DefaultArgumentSim,
+     AnOutputDefaultIsWrittenByAConstructorADeclarationRuns) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int sink;\n"
+                       "  function automatic void put(output int o = sink);\n"
+                       "    o = 42;\n"
+                       "  endfunction\n"
+                       "  class C;\n"
+                       "    function new(); put(); endfunction\n"
+                       "  endclass\n"
+                       "  C h = new;\n"
+                       "  initial $display(\"%0d\", sink);\n"
+                       "endmodule\n",
+                       f),
+            "42\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
