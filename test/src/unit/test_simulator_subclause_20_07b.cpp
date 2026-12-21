@@ -591,4 +591,17 @@ TEST(ArrayQueryCallResult, AMethodCallIsQueriedAsItsDeclaredResultType) {
       "7 4 4 | 5 2 | 0 3 -1\n");
 }
 
+TEST(ArrayQueryLetOperand, ALetWithoutArgumentsIsQueriedAsItsLiteralBody) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  let L = 6'b101100;\n"
+                       "  initial $display(\"%0d %0d %0d %0d %0d\", $left(L),\n"
+                       "      $right(L), $size(L), $increment(L),\n"
+                       "      $dimensions(L));\n"
+                       "endmodule\n",
+                       f),
+            "5 0 6 1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
