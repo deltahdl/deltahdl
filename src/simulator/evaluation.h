@@ -287,6 +287,13 @@ const ClassTypeInfo* PackageQualifiedClassOf(const Expr* expr, SimContext& ctx,
 bool TryPackageClassStaticMember(const Expr* expr, SimContext& ctx,
                                  Arena& arena, Logic4Vec& out);
 
+const ClassTypeInfo* AncestorLevelNamedBy(const ClassObject* self,
+                                          const Expr* access, SimContext& ctx,
+                                          Arena& arena);
+
+bool TryAncestorPropertyRead(const Expr* access, SimContext& ctx, Arena& arena,
+                             Logic4Vec& out);
+
 void ApplyClassParamOverrides(std::string_view var_name, uint64_t handle,
                               SimContext& ctx, Arena& arena);
 

@@ -508,6 +508,11 @@ static FieldTarget ResolveExpressionFieldTarget(const Expr* lhs,
 
 static FieldTarget ResolveFieldTargetOf(const Expr* lhs, SimContext& ctx,
                                         bool report) {
+  ClassObject* self = ctx.CurrentThis();
+  if (const ClassTypeInfo* level =
+          AncestorLevelNamedBy(self, lhs, ctx, ctx.GetArena())) {
+    return ResolveClassFieldTarget(self, level, lhs->rhs->text, ctx);
+  }
   bool handled = false;
   FieldTarget target = ResolveExpressionFieldTarget(lhs, ctx, report, &handled);
   if (handled) return target;

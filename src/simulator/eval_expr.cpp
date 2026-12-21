@@ -610,6 +610,7 @@ static Logic4Vec ReadMemberPastName(const Expr* expr, const std::string& path,
 Logic4Vec EvalMemberAccess(const Expr* expr, SimContext& ctx, Arena& arena) {
   CallResultReceiverScope receiver(expr, ctx, arena);
   Logic4Vec out;
+  if (TryAncestorPropertyRead(expr, ctx, arena, out)) return out;
   if (TryMemberOfAValue(expr, ctx, arena, out)) return out;
   if (TryEvalStringMethodWithoutParens(expr, ctx, arena, out)) return out;
   if (TryMemberSelectThatIsNoRead(expr, ctx, arena, out)) return out;

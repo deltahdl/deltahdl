@@ -910,4 +910,55 @@ TEST(ClassScopeResolutionSim,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ClassScopeResolutionSim,
+     ASuperclassPropertyNamedThroughItsClassIsTheObjects) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package q;\n"
+                 "  class P; int x = 5; endclass\n"
+                 "endpackage\n"
+                 "class Other; static int s = 3; endclass\n"
+                 "class B;\n"
+                 "  typedef enum {E0, E1} e_t;\n"
+                 "  static int s = 2;\n"
+                 "  int x;\n"
+                 "  protected int px = 6;\n"
+                 "endclass\n"
+                 "class D extends B;\n"
+                 "  function void show();\n"
+                 "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", B::x, B::px,\n"
+                 "             super.x, x, B::s, B::E1, Other::s);\n"
+                 "  endfunction\n"
+                 "  function void put(int v); B::x = v; endfunction\n"
+                 "endclass\n"
+                 "class N #(int K = 1); int x; endclass\n"
+                 "class E extends N #(4);\n"
+                 "  function int get(); return N#(4)::x; endfunction\n"
+                 "  function void put(int v); N#(4)::x = v; endfunction\n"
+                 "endclass\n"
+                 "class F extends q::P;\n"
+                 "  function int get(); return q::P::x; endfunction\n"
+                 "  function void put(int v); q::P::x = v; endfunction\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  D d = new;\n"
+                 "  E e = new;\n"
+                 "  F g = new;\n"
+                 "  initial begin\n"
+                 "    d.x = 9;\n"
+                 "    d.show();\n"
+                 "    d.put(7);\n"
+                 "    e.x = 8;\n"
+                 "    $display(\"%0d %0d\", d.x, e.get());\n"
+                 "    e.put(11);\n"
+                 "    $display(\"%0d %0d\", e.x, g.get());\n"
+                 "    g.put(12);\n"
+                 "    $display(\"%0d\", g.x);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "9 6 9 9 2 1 3\n7 8\n11 5\n12\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

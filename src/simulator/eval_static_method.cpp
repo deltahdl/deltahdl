@@ -106,7 +106,28 @@ bool TryPackageClassStaticMember(const Expr* expr, SimContext& ctx,
                                  Arena& arena, Logic4Vec& out) {
   std::string_view member;
   const ClassTypeInfo* cls = PackageQualifiedClassOf(expr, ctx, member);
-  return cls != nullptr && TryInheritedStaticMember(cls, member, arena, out);
+  if (cls == nullptr) return false;
+  return TryInheritedStaticMember(cls, member, arena, out);
+}
+
+const ClassTypeInfo* AncestorLevelNamedBy(const ClassObject* self,
+                                          const Expr* access, SimContext& ctx,
+                                          Arena& arena) {
+  if (self == nullptr || !access->is_scope_resolution) return nullptr;
+  const ClassTypeInfo* level =
+      self->LevelOf(ctx.FindClassType(ScopedClassKey(access->lhs, arena)));
+  const ClassTypeInfo::PropertyInfo* prop =
+      level != nullptr ? level->FindProperty(access->rhs->text) : nullptr;
+  return prop != nullptr && !prop->is_static ? level : nullptr;
+}
+
+bool TryAncestorPropertyRead(const Expr* access, SimContext& ctx, Arena& arena,
+                             Logic4Vec& out) {
+  ClassObject* self = ctx.CurrentThis();
+  const ClassTypeInfo* level = AncestorLevelNamedBy(self, access, ctx, arena);
+  if (level == nullptr) return false;
+  out = self->GetPropertyForType(access->rhs->text, level, arena);
+  return true;
 }
 
 }  // namespace delta
