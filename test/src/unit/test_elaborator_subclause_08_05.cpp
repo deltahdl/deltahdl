@@ -240,6 +240,21 @@ TEST(ObjectPropertyElaboration, BaseThroughATypeParameterLeavesSelects) {
       ReportedError(f.diag.Diagnostics(), "has no member named", 6, "8.5"));
 }
 
+TEST(ObjectPropertyElaboration,
+     ConcatenationAssignedToAPropertyTheClassLacksIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class C; int ca [2]; endclass\n"
+      "module m;\n"
+      "  C c = new;\n"
+      "  initial c.nosuch = {2'b0, 2'b1};\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "class 'C' has no member named 'nosuch'", 4,
+                            "8.5"));
+}
+
 TEST(ObjectPropertyElaboration, BaseParameterNamedLikeAClassLeavesSelects) {
   ElabFixture f;
   ElaborateSrc(
