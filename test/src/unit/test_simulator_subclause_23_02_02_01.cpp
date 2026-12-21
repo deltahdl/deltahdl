@@ -600,4 +600,45 @@ TEST(NonAnsiPortExpressionSimulation,
       "B 3\n");
 }
 
+TEST(NonAnsiPortExpressionSimulation,
+     PortExpressionObjectsTypedByAReferenceKeepTheirEnumeration) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("typedef enum logic [2:0] { A = 1, B = 3, C = 6 } t;\n"
+                 "module c(.p(i), .q(o));\n"
+                 "  t k;\n"
+                 "  input var type(k) i;\n"
+                 "  output var type(k) o;\n"
+                 "  initial begin\n"
+                 "    o = C;\n"
+                 "    #1 $display(\"%s %0d %s %0d\", i.name(), i.next(),\n"
+                 "                o.name(), o.prev());\n"
+                 "  end\n"
+                 "endmodule\n"
+                 "module m;\n"
+                 "  t v = A;\n"
+                 "  wire t w;\n"
+                 "  c u(.p(v), .q(w));\n"
+                 "  initial #2 $display(\"%s\", w.name());\n"
+                 "endmodule\n",
+                 f),
+      "A 3 C 3\nC\n");
+}
+
+TEST(NonAnsiPortExpressionSimulation,
+     APortExpressionObjectTypedLikeAnInlineEnumerationKeepsIt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module c(.q(o));\n"
+                       "  enum logic [3:0] {D = 2, E = 9, F = 12} v;\n"
+                       "  output var type(v) o;\n"
+                       "  initial begin\n"
+                       "    o = E;\n"
+                       "    $display(\"%s %0d %0d\", o.name(), o.next(), "
+                       "o.prev());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "E 12 2\n");
+}
+
 }  // namespace
