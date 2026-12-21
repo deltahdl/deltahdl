@@ -479,11 +479,11 @@ bool NarrowToSlice(const Expr* sel, SimContext& ctx, Arena& arena,
   return true;
 }
 
-static bool NamedArrayInfo(const Expr* e, SimContext& ctx, std::string& prefix,
-                           ArrayInfo& info) {
-  const ArrayInfo* found = ctx.FindArrayInfo(e->text);
+static bool NamedArrayInfo(std::string_view key, SimContext& ctx,
+                           std::string& prefix, ArrayInfo& info) {
+  const ArrayInfo* found = ctx.FindArrayInfo(key);
   if (found == nullptr) return false;
-  prefix = std::string(e->text);
+  prefix = std::string(key);
   info = *found;
   return true;
 }
@@ -492,7 +492,9 @@ static bool FixedQueueArrayOf(const Expr* e, SimContext& ctx, Arena& arena,
                               std::string& prefix, ArrayInfo& info) {
   bool named = false;
   if (e->kind == ExprKind::kIdentifier) {
-    named = NamedArrayInfo(e, ctx, prefix, info);
+    named = NamedArrayInfo(e->text, ctx, prefix, info);
+  } else if (e->kind == ExprKind::kMemberAccess) {
+    named = NamedArrayInfo(ArrayRootKey(e, arena), ctx, prefix, info);
   } else if (e->kind == ExprKind::kSelect && e->index_end != nullptr) {
     named = FixedQueueArrayOf(e->base, ctx, arena, prefix, info) &&
             NarrowToSlice(e, ctx, arena, info);

@@ -88,7 +88,7 @@ static bool PlainFixedArrayOf(const Expr* src, SimContext& ctx, Arena& arena,
              !ResolveSubarraySelect(src, ctx, arena, prefix, info)) {
     return false;
   }
-  return !info.elements_are_queues && !info.is_dynamic;
+  return true;
 }
 
 static bool FillRowsFromMember(QueueObject* q, const Expr* src, SimContext& ctx,

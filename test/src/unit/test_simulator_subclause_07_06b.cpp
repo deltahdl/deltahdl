@@ -245,4 +245,35 @@ TEST(ArrayAssignmentSimulation, AFixedArrayOfQueuesAssignedToItselfKeepsEach) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(ArrayAssignmentSimulation, AScopedArrayOfQueuesCopiesIntoAQueueOfQueues) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package p;\n"
+                 "  int fa [2][$];\n"
+                 "endpackage\n"
+                 "module u;\n"
+                 "  int ua [2][$];\n"
+                 "  initial ua[1].push_back(4);\n"
+                 "endmodule\n"
+                 "module t;\n"
+                 "  int qq [$][$], qi [$][$];\n"
+                 "  u u1();\n"
+                 "  initial begin\n"
+                 "    p::fa[0].push_back(5);\n"
+                 "    p::fa[1].push_back(6);\n"
+                 "    p::fa[1].push_back(7);\n"
+                 "    #1;\n"
+                 "    qq.push_back('{9});\n"
+                 "    qq = p::fa;\n"
+                 "    qi = u1.ua;\n"
+                 "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", qq.size(),\n"
+                 "             qq[0][0], qq[1].size(), qq[1][1], qi.size(),\n"
+                 "             qi[0].size(), qi[1][0]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "2 5 2 7 2 0 4\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
