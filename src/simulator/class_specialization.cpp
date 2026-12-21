@@ -226,8 +226,7 @@ static const DataType* TypeNamedInClass(std::string_view name,
 
 static const DataType* ResolvedInClass(const DataType* type,
                                        const ClassTypeInfo* cls, int depth) {
-  if (type == nullptr || depth > kMaxTypeHops || !IsBareTypeName(*type))
-    return type;
+  if (depth > kMaxTypeHops || !IsBareTypeName(*type)) return type;
   const DataType* found = TypeNamedInClass(type->type_name, cls, depth + 1);
   return found != nullptr ? found : type;
 }
