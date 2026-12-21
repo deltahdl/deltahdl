@@ -831,4 +831,24 @@ TEST(QueueAccess, ClauseDeclarationsAndQueueOperatorRules) {
       "0 1 7 0\n0\n1 20\n0\n0\n0\n0\n2 10\n2 40\n3\n");
 }
 
+TEST(QueueAccess, ATypedPatternOrAStringCastAssignedToAQueueGivesItsElements) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  typedef int iq_t [$];\n"
+                 "  typedef byte bq_t [$];\n"
+                 "  int q [$] = {9};\n"
+                 "  byte b [$] = {8'h7f};\n"
+                 "  initial begin\n"
+                 "    q = iq_t'{1, 2, 3};\n"
+                 "    b = bq_t'(\"AB\");\n"
+                 "    $display(\"%0d %0d %0d %0d %h %h\", q.size(), q[0], "
+                 "q[2], b.size(), b[0], b[1]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "3 1 3 2 41 42\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
