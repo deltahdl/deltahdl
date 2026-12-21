@@ -414,6 +414,22 @@ TEST(IoMonitorSim, MonitorOfAClassEnumNameThroughAHandleFollowsAProperty) {
             "5 0\n5 4\nend\n");
 }
 
+TEST(IoMonitorSim, MonitorOfAPackageVariableFollowsItsChange) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pk;\n"
+                       "  int v = 0;\n"
+                       "endpackage\n"
+                       "module t;\n"
+                       "  initial begin\n"
+                       "    $monitor(\"v=%0d\", pk::v);\n"
+                       "    #1 pk::v = 5;\n"
+                       "    #1 $display(\"end\");\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "v=0\nv=5\nend\n");
+}
+
 TEST(IoMonitorSim,
      DISABLED_MonitorRedisplaysWhenAnotherInstancesVariableChanges) {
   SimFixture f;

@@ -37,23 +37,28 @@ bool IsMonitorTask(std::string_view name) {
          name == "$monitorh";
 }
 
-static void CollectMonitorSignals(const Expr* e,
+static void CollectMonitorSignals(const Expr* e, Arena& arena,
                                   std::vector<std::string_view>& out) {
   if (e == nullptr) return;
   if (e->kind == ExprKind::kIdentifier) {
     out.push_back(e->text);
     return;
   }
-  CollectMonitorSignals(e->lhs, out);
-  CollectMonitorSignals(e->rhs, out);
-  CollectMonitorSignals(e->condition, out);
-  CollectMonitorSignals(e->true_expr, out);
-  CollectMonitorSignals(e->false_expr, out);
-  CollectMonitorSignals(e->base, out);
-  CollectMonitorSignals(e->index, out);
-  CollectMonitorSignals(e->index_end, out);
-  for (auto* a : e->args) CollectMonitorSignals(a, out);
-  for (auto* el : e->elements) CollectMonitorSignals(el, out);
+  if (e->kind == ExprKind::kMemberAccess && e->is_scope_resolution) {
+    auto* scoped = arena.Create<std::string>();
+    BuildLhsName(e, *scoped);
+    out.push_back(*scoped);
+  }
+  CollectMonitorSignals(e->lhs, arena, out);
+  CollectMonitorSignals(e->rhs, arena, out);
+  CollectMonitorSignals(e->condition, arena, out);
+  CollectMonitorSignals(e->true_expr, arena, out);
+  CollectMonitorSignals(e->false_expr, arena, out);
+  CollectMonitorSignals(e->base, arena, out);
+  CollectMonitorSignals(e->index, arena, out);
+  CollectMonitorSignals(e->index_end, arena, out);
+  for (auto* a : e->args) CollectMonitorSignals(a, arena, out);
+  for (auto* el : e->elements) CollectMonitorSignals(el, arena, out);
 }
 
 static Logic4Vec CloneLogic4Vec(const Logic4Vec& v, Arena& arena) {
@@ -109,7 +114,7 @@ Logic4Vec EvalMonitor(const Expr* expr, SimContext& ctx, Arena& arena) {
   ctx.SetActiveMonitor(expr);
   ctx.SetMonitorCaller(SnapshotCallingProcess(ctx));
   std::vector<std::string_view> names;
-  for (auto* arg : expr->args) CollectMonitorSignals(arg, names);
+  for (auto* arg : expr->args) CollectMonitorSignals(arg, arena, names);
   uint64_t generation = ctx.MonitorGeneration();
   for (auto name : names) {
     Variable* var = ctx.FindVariable(name);
