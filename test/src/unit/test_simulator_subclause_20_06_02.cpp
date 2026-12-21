@@ -674,4 +674,25 @@ TEST(BitsSim, ATypedefOfASpecializationsTypedefTakesThatSpecializationsWidth) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(BitsSim, AnEnumerationPackedArrayTypedefTakesEachInstancesParameter) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module c #(parameter N = 3) ();\n"
+          "  typedef enum logic [1:0] {A, B, C} [N-1:0] E;\n"
+          "  int r;\n"
+          "  initial r = $bits(E);\n"
+          "endmodule\n"
+          "module top;\n"
+          "  parameter N = 4;\n"
+          "  typedef enum logic [1:0] {A, B, C} [N-1:0] E;\n"
+          "  c #(3) c1();\n"
+          "  c #(5) c2();\n"
+          "  initial #1 $display(\"%0d %0d %0d\", $bits(E), c1.r, c2.r);\n"
+          "endmodule\n",
+          f),
+      "8 6 10\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
