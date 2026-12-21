@@ -872,7 +872,7 @@ static bool NamesModuleArrays(const Stmt* stmt, SimContext& ctx) {
 
 bool TryElementQueueArrayAssign(const Stmt* stmt, SimContext& ctx,
                                 Arena& arena) {
-  if (stmt->rhs == nullptr || NamesModuleArrays(stmt, ctx)) return false;
+  if (NamesModuleArrays(stmt, ctx)) return false;
   ElementQueueTarget dst;
   return ElementQueueTargetOf(stmt->lhs, ctx, arena, dst) &&
          AssignElementQueueArray(dst, stmt->rhs, ctx, arena);
