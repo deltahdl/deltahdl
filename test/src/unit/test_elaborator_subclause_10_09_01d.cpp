@@ -55,6 +55,8 @@ constexpr const char* kTargetsFoundPastOtherNames[] = {
     "endmodule\n",
     "module t;\n  initial begin : blk\n    typedef int i_t;\n    int y;\n"
     "    int x [2];\n  end\n  initial blk.x = '{ITEMS};\nendmodule\n",
+    "module t;\n  initial begin : blk\n    localparam type T = int;\n"
+    "    int x [2];\n  end\n  initial blk.x = '{ITEMS};\nendmodule\n",
     "module e;\n  initial blk.x = '{ITEMS};\nendmodule\n"
     "module c;\n  initial begin : blk\n    int y;\n  end\n  e w ();\n"
     "endmodule\n"
