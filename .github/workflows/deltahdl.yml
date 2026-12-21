@@ -14,7 +14,11 @@ env:
     if (h % n == s + 0) print }
 jobs:
   assert-coverage-e2e-tests:
-    if: ${{ !cancelled() && !failure() }}
+    if: >-
+      !cancelled()
+      && needs.link-libdeltahdl-for-coverage-testing.result == 'success'
+      && needs.run-supplemental-e2e-tests-for-coverage.result == 'success'
+      && needs.run-sv-tests-for-coverage.result == 'success'
     needs:
       - link-libdeltahdl-for-coverage-testing
       - run-supplemental-e2e-tests-for-coverage
@@ -78,7 +82,11 @@ jobs:
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
   assert-coverage-integration-tests:
-    if: ${{ !cancelled() && !failure() }}
+    if: >-
+      !cancelled()
+      && needs.determine-testing-tier-of-source-code.result == 'success'
+      && needs.link-libdeltahdl-for-coverage-testing.result == 'success'
+      && needs.run-integration-tests-for-coverage.result == 'success'
     needs:
       - determine-testing-tier-of-source-code
       - link-libdeltahdl-for-coverage-testing
@@ -2733,9 +2741,16 @@ jobs:
   lint-tests-with-clang-tidy:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
-    if: ${{ !cancelled() }}
+    if: >-
+      !cancelled()
+      && needs.assert-coverage-e2e-tests.result == 'success'
+      && needs.assert-coverage-integration-tests.result == 'success'
+      && needs.assert-coverage-unit-tests.result == 'success'
     name: lint-tests-with-clang-tidy-shard-${{ matrix.shard }}
-    needs: run-unit-tests-for-coverage
+    needs:
+      - assert-coverage-e2e-tests
+      - assert-coverage-integration-tests
+      - assert-coverage-unit-tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -3049,6 +3064,10 @@ jobs:
   run-integration-tests-for-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
+    if: >-
+      !cancelled()
+      && needs.assert-integration-tests-are-integration-tests.result == 'success'
+      && needs.build-integration-tests-for-coverage.result == 'success'
     needs:
       - assert-integration-tests-are-integration-tests
       - build-integration-tests-for-coverage
@@ -3110,6 +3129,10 @@ jobs:
   run-supplemental-e2e-tests-for-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
+    if: >-
+      !cancelled()
+      && needs.assert-supplemental-e2e-tests-are-e2e-tests.result == 'success'
+      && needs.link-libdeltahdl-for-coverage-testing.result == 'success'
     needs:
       - assert-supplemental-e2e-tests-are-e2e-tests
       - link-libdeltahdl-for-coverage-testing
@@ -3162,6 +3185,11 @@ jobs:
   run-sv-tests-for-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
+    if: >-
+      !cancelled()
+      && needs.cache-sv-tests.result == 'success'
+      && needs.link-libdeltahdl-for-coverage-testing.result == 'success'
+      && needs.run-integration-tests-for-coverage.result == 'success'
     needs:
       - cache-sv-tests
       - link-libdeltahdl-for-coverage-testing
