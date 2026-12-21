@@ -149,4 +149,17 @@ TEST(OutsideNetType, IsTakenInsideAnotherPackage) {
   EXPECT_EQ(ParamValue(design, "SAME"), 1);
 }
 
+TEST(OutsideNetType, OfAnImplicitNetIsOneBitWide) {
+  const std::string kSrc =
+      "module m;\n"
+      "  assign w = 1'b1;\n"
+      "  var type(w) t;\n"
+      "  localparam int B = $bits(t);\n"
+      "endmodule\n";
+  ElabFixture f;
+  RtlirDesign* design = ElaborateWhole(kSrc, f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_EQ(ParamValue(design, "B"), 1);
+}
+
 }  // namespace
