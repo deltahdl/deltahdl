@@ -301,6 +301,8 @@ struct ReferencedEnumeration {
 constexpr std::string_view kUnitEnumeration = "enum { A, B } e;\n";
 constexpr std::string_view kPackageEnumeration =
     "package p;\nenum { A, B } e;\nendpackage\n";
+constexpr std::string_view kPackageEnumerationType =
+    "package p;\ntypedef enum { A, B } t;\nendpackage\n";
 
 constexpr ReferencedEnumeration kEnumerationReferences[] = {
     {"", "enum { A, B } e;\nvar type(e) x;\n", 1},
@@ -322,6 +324,8 @@ constexpr ReferencedEnumeration kEnumerationReferences[] = {
     {kPackageEnumeration, "typedef type(p::A) t;\nt x;\n", 0},
     {kPackageEnumeration, "import p::*;\nvar type(e) x;\n", 0},
     {kPackageEnumeration, "import p::e;\nvar type(e) x;\n", 0},
+    {kPackageEnumerationType, "import p::t;\nimport p::A;\nvar type(A) x;\n",
+     0},
     {"class C;\nstatic enum { A, B } sp;\nendclass\n", "var type(C::sp) x;\n",
      0},
 };
