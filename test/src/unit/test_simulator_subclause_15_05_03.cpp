@@ -488,4 +488,17 @@ TEST(IpcSync, TheClauseExampleForksEndThroughAnAliasAndATriggeredWait) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(IpcSync, AnAlwaysCombReadingTriggeredRunsAtTimeZero) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m;\n"
+                       "  event ev;\n"
+                       "  bit y;\n"
+                       "  always_comb y = !ev.triggered;\n"
+                       "  initial #1 $display(\"%b\", y);\n"
+                       "endmodule\n",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
