@@ -463,6 +463,29 @@ TEST(ConcatenationSim, LhsConcatWritesAQueueElement) {
   EXPECT_EQ(RunAndGet(src, "b"), 0xCDu);
 }
 
+TEST(ConcatenationSim, LhsConcatWritesAnElementOfAQueueOrMapOfArrays) {
+  const char* src =
+      "module t;\n"
+      "  logic [7:0] qu [$][2];\n"
+      "  logic [7:0] aa [string][2];\n"
+      "  logic [7:0] b, c, r, s, u;\n"
+      "  initial begin\n"
+      "    qu.push_back('{8'h11, 8'h22});\n"
+      "    aa[\"k\"] = '{8'h33, 8'h44};\n"
+      "    {qu[0][1], b} = 16'hABCD;\n"
+      "    {aa[\"k\"][1], c} = 16'h5E6F;\n"
+      "    r = qu[0][1];\n"
+      "    s = aa[\"k\"][1];\n"
+      "    u = qu[0][0];\n"
+      "  end\n"
+      "endmodule\n";
+  EXPECT_EQ(RunAndGet(src, "r"), 0xABu);
+  EXPECT_EQ(RunAndGet(src, "b"), 0xCDu);
+  EXPECT_EQ(RunAndGet(src, "s"), 0x5Eu);
+  EXPECT_EQ(RunAndGet(src, "c"), 0x6Fu);
+  EXPECT_EQ(RunAndGet(src, "u"), 0x11u);
+}
+
 TEST(ConcatenationSim, LhsConcatStillWritesAPackedSelectInPlace) {
   const char* src =
       "module t;\n"
