@@ -307,7 +307,7 @@ static void HoldRandVariable(ClassObject* obj, RandInfo& ri, SimContext& ctx) {
     HoldStructMember(obj, ri, ctx);
     return;
   }
-  const bool kShared = ri.is_static && ri.level != nullptr;
+  const bool kShared = ri.is_static;
   const auto& held = kShared ? ri.level->static_properties : obj->properties;
   auto pit = held.find(kShared ? ri.name : HeldRandName(*obj, ri));
   if (pit != held.end())
