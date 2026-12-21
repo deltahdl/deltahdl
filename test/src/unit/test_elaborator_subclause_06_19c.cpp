@@ -119,6 +119,20 @@ TEST(SpecializationEnumerationElaboration, DistinctValuesInAnArgumentAccepted) {
   }
 }
 
+TEST(SpecializationEnumerationElaboration,
+     ATypeReferenceToTheVariableDeclaresNoConstantAgain) {
+  for (const Parent& parent : kDeclarationParents) {
+    const std::string kSrc = WithClassX(parent,
+                                        "  X #(enum {A = 1, B = 2}) k;\n"
+                                        "  var type(k) g;\n"
+                                        "  int y = B;\n");
+    SCOPED_TRACE(kSrc);
+    ElabFixture f;
+    ElaborateSrc(kSrc, f);
+    EXPECT_FALSE(f.has_errors);
+  }
+}
+
 TEST(SpecializationEnumerationElaboration, ConstantIsNoNameOfTheClass) {
   const std::string kSrc =
       "class Z #(type T = int);\n"
