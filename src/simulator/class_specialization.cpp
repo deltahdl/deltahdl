@@ -235,14 +235,14 @@ static const DataType* ResolvedInClass(const DataType* type,
 static const DataType* TypeParamTypeOf(const ClassTypeInfo* cls,
                                        std::string_view name, int depth) {
   const ClassDecl* decl = cls->decl;
-  for (size_t i = 0; i < decl->params.size(); ++i) {
-    if (decl->params[i].first != name) continue;
-    const DataType* actual = cls->param_actuals != nullptr
-                                 ? ActualForParam(*cls->param_actuals, i, name)
-                                 : nullptr;
+  if (cls->param_actuals != nullptr) {
+    const auto kAt = std::ranges::find(
+        decl->params, name, &std::pair<std::string_view, Expr*>::first);
+    const DataType* actual =
+        ActualForParam(*cls->param_actuals,
+                       static_cast<size_t>(kAt - decl->params.begin()), name);
     if (actual != nullptr && actual->kind != DataTypeKind::kImplicit)
       return actual;
-    break;
   }
   return ResolvedInClass(TypeParamActual(nullptr, decl, name), cls, depth);
 }
