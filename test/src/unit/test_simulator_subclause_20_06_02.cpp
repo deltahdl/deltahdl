@@ -214,6 +214,22 @@ TEST(PrimarySim, BitsOfAClassPropertyOfSeveralDimensionsCountsEveryElement) {
             "192 96\n");
 }
 
+TEST(PrimarySim, BitsOfAClassArrayPropertyThroughANullHandleIsItsDeclaredSize) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C;\n"
+                       "    int arr [4];\n"
+                       "    int g [2][3];\n"
+                       "  endclass\n"
+                       "  C h;\n"
+                       "  initial $display(\"%0d %0d\", $bits(h.arr), "
+                       "$bits(h.g));\n"
+                       "endmodule\n",
+                       f),
+            "128 192\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 TEST(PrimarySim, BitsOfClassAndPackageScopedTypedefs) {
   SimFixture f;
   EXPECT_EQ(RunCapture("package p;\n"

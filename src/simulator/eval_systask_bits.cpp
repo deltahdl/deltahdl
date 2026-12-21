@@ -1,5 +1,6 @@
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -281,6 +282,25 @@ static uint64_t ClassArrayBits(const ClassArrayRef& ref) {
   return count * ref.prop->width;
 }
 
+static uint64_t UnreadClassArrayBits(const Expr* arg, SimContext& ctx) {
+  if (arg->kind != ExprKind::kMemberAccess) return 0;
+  const ClassTypeInfo* cls = DeclaredClassOfHandle(arg->lhs, ctx);
+  if (cls == nullptr) return 0;
+  const ClassTypeInfo::PropertyInfo* prop =
+      FindClassArrayProperty(cls, arg->rhs->text);
+  if (prop == nullptr) return 0;
+  return ClassArrayBits(ClassArrayOfObject(nullptr, cls, prop));
+}
+
+static std::optional<uint64_t> ClassArrayPropertyBits(const Expr* arg,
+                                                      SimContext& ctx,
+                                                      Arena& arena) {
+  ClassArrayRef ref;
+  if (ResolveClassArray(arg, ctx, arena, ref)) return ClassArrayBits(ref);
+  if (uint64_t bits = UnreadClassArrayBits(arg, ctx); bits > 0) return bits;
+  return std::nullopt;
+}
+
 static uint64_t UserSystemFunctionBits(const Expr* arg) {
   if (arg->kind != ExprKind::kSystemCall) return 0;
   VpiContext& vpi = GetGlobalVpiContext();
@@ -328,9 +348,8 @@ Logic4Vec EvalBits(const Expr* expr, SimContext& ctx, Arena& arena) {
       return MakeLogic4VecVal(arena, 32, bits);
     }
   }
-  ClassArrayRef ref;
-  if (ResolveClassArray(arg, ctx, arena, ref)) {
-    return MakeLogic4VecVal(arena, 32, ClassArrayBits(ref));
+  if (std::optional<uint64_t> bits = ClassArrayPropertyBits(arg, ctx, arena)) {
+    return MakeLogic4VecVal(arena, 32, *bits);
   }
   auto val = EvalExpr(arg, ctx, arena);
   return MakeLogic4VecVal(arena, 32, val.width);
