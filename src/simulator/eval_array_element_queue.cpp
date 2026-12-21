@@ -242,9 +242,7 @@ static bool SelectsFixedElementQueue(const Expr* sel, SimContext& ctx) {
   size_t depth = 0;
   const Expr* root = sel;
   for (; root->kind == ExprKind::kSelect; root = root->base) {
-    if (root->base == nullptr || root->index == nullptr ||
-        root->index_end != nullptr)
-      return false;
+    if (root->index_end != nullptr) return false;
     ++depth;
   }
   const std::string kRoot = FixedRootKey(root);
@@ -730,7 +728,7 @@ static bool ElementQueueSubarrayOf(const Expr* e, SimContext& ctx, Arena& arena,
   std::vector<const Expr*> indices;
   const Expr* root = e;
   for (; root->kind == ExprKind::kSelect; root = root->base) {
-    if (root->index == nullptr || root->index_end != nullptr) return false;
+    if (root->index_end != nullptr) return false;
     indices.push_back(root->index);
   }
   if (root->kind != ExprKind::kIdentifier || indices.empty()) return false;
