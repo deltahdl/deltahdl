@@ -505,7 +505,6 @@ namespace {
 struct ElementQueueSource {
   std::vector<const QueueObject*> queues;
   uint32_t levels = 0;
-  uint32_t fixed_size = 0;
 };
 }  // namespace
 
@@ -538,7 +537,6 @@ static bool QueueSource(const Expr* e, SimContext& ctx, Arena& arena,
       out.queues.push_back(ElementQueueAt(*q, i));
   }
   out.levels = q->nested_queue_levels;
-  out.fixed_size = q->element_array_size;
   return true;
 }
 
@@ -593,7 +591,7 @@ static bool AppendSpreadQueues(const Expr* item, const ElementQueueShape& shape,
                                std::vector<QueueObject*>& copies) {
   ElementQueueSource src;
   if (!ElementQueueSourceOf(item, ctx, arena, src) ||
-      src.levels != shape.levels || src.fixed_size != shape.fixed_size)
+      src.levels != shape.levels)
     return false;
   for (QueueObject* copy : CopiesOf(src, shape, arena)) copies.push_back(copy);
   return true;

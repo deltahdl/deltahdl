@@ -823,4 +823,31 @@ TEST(UnpackedArrayConcatSim, APoppedArrayItemGivesEachOfItsElements) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(UnpackedArrayConcatSim,
+     AnArrayItemWhoseElementsDifferOnlyInTheirOuterKindGivesEachElement) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  int q [$][2];\n"
+                 "  int fa [2][$];\n"
+                 "  int s [$][2] = '{'{5, 6}, '{7, 8}};\n"
+                 "  int r [$][$];\n"
+                 "  initial begin\n"
+                 "    fa[0].push_back(1);\n"
+                 "    fa[0].push_back(2);\n"
+                 "    fa[1].push_back(3);\n"
+                 "    fa[1].push_back(4);\n"
+                 "    q = {fa};\n"
+                 "    r = {s[1:1], s};\n"
+                 "    $display(\"%0d %0d %0d %0d %0d\", q.size(), q[0][0], "
+                 "q[0][1], q[1][0], q[1][1]);\n"
+                 "    $display(\"%0d %0d %0d %0d %0d\", r.size(), r[0].size(), "
+                 "r[0][0], r[1][1], r[2][1]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "2 1 2 3 4\n3 2 7 6 8\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
