@@ -537,4 +537,29 @@ TEST(ArrayMemberInvalidIndex, ARowReadAtAnInvalidIndexPrintsItsElementValues) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ArrayMemberInvalidIndex, ASliceWrittenAtAnInvalidPositionChangesNothing) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  int a [0:3] = '{1, 2, 3, 4};\n"
+                 "  int c [4] = '{1, 2, 3, 4};\n"
+                 "  int b [2:5] = '{1, 2, 3, 4};\n"
+                 "  int i, j;\n"
+                 "  initial begin\n"
+                 "    i = 8;\n"
+                 "    j = 0;\n"
+                 "    a[i +: 2] = '{7, 8};\n"
+                 "    c[i +: 2] = {7, 8};\n"
+                 "    b[j +: 2] = '{7, 8};\n"
+                 "    $display(\"%0d %0d %0d %0d / %0d %0d %0d %0d\",\n"
+                 "             a[0], a[1], a[2], a[3], c[0], c[1], c[2],\n"
+                 "             c[3]);\n"
+                 "    $display(\"%0d %0d %0d %0d\", b[2], b[3], b[4], b[5]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 2 3 4 / 1 2 3 4\n1 2 3 4\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
