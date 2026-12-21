@@ -669,6 +669,7 @@ TEST(UnpackedStructDynamicMember,
           "  h_t x;\n"
           "  h_t qs [$];\n"
           "  h_t ds [];\n"
+          "  integer ix;\n"
           "  class C;\n"
           "    static h_t sd;\n"
           "    function void f();\n"
@@ -702,9 +703,10 @@ TEST(UnpackedStructDynamicMember,
           "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", qs[0].q.size(), "
           "qs[0].q[2], ds[1].q.size(), ds[1].d.size(), ds[0].q.size(), "
           "x.q.size(), qs[5].q.size());\n"
+          "    $display(\"%0d\", qs[ix].q.size());\n"
           "  end\n"
           "endmodule\n"),
-      "1 4 3 7 1 2 1 1 2 2 4\n2 8 2 9 7 6 3 2\n2 5\n3 9 2 5 1 2 0\n");
+      "1 4 3 7 1 2 1 1 2 2 4\n2 8 2 9 7 6 3 2\n2 5\n3 9 2 5 1 2 0\n0\n");
 }
 
 TEST(UnpackedStructDynamicMember,
