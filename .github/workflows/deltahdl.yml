@@ -1391,7 +1391,10 @@ jobs:
     if: >-
       !cancelled()
       && needs.link-libdeltahdl-for-coverage-testing.result == 'success'
-    needs: link-libdeltahdl-for-coverage-testing
+      && needs.run-integration-tests-for-coverage.result == 'success'
+    needs:
+      - link-libdeltahdl-for-coverage-testing
+      - run-integration-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -1691,10 +1694,13 @@ jobs:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
+    if: >-
+      !cancelled()
+      && needs.link-libdeltahdl-for-coverage-testing.result == 'success'
     name: build-integration-tests-for-coverage-shard-${{ matrix.shard }}
     needs:
-      - build-unit-tests-for-coverage
       - link-libdeltahdl-for-coverage-testing
+      - run-unit-tests-for-coverage
     outputs:
       llvm-major: ${{ needs.link-libdeltahdl-for-coverage-testing.outputs.llvm-major }}
     runs-on: ubuntu-latest
@@ -3159,6 +3165,7 @@ jobs:
     needs:
       - cache-sv-tests
       - link-libdeltahdl-for-coverage-testing
+      - run-integration-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
