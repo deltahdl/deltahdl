@@ -1,5 +1,8 @@
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <format>
+#include <string_view>
 #include <vector>
 
 #include "common/arena.h"
@@ -25,6 +28,42 @@ Expr* UnitScopedTypeName(Arena& arena, const Token& unit_tok,
   acc->is_scope_resolution = true;
   acc->range.start = unit_tok.loc;
   return acc;
+}
+
+bool QueriesOneOperandOnly(std::string_view callee) {
+  return callee == "$dimensions" || callee == "$unpacked_dimensions";
+}
+
+bool QueriesADimension(std::string_view callee) {
+  return callee == "$left" || callee == "$right" || callee == "$low" ||
+         callee == "$high" || callee == "$increment" || callee == "$size";
+}
+
+void CheckArrayQueryArguments(const Expr* call, DiagEngine& diag) {
+  const bool kOneOperand = QueriesOneOperandOnly(call->callee);
+  if (!kOneOperand && !QueriesADimension(call->callee)) return;
+  const size_t kMost = kOneOperand ? 1 : 2;
+  if (call->args.empty() || call->args.size() > kMost) {
+    diag.Error(call->range.start,
+               std::format("array query function '{}' takes {}", call->callee,
+                           kOneOperand ? "exactly one argument"
+                                       : "one or two arguments"),
+               Subclause("20.7"));
+    return;
+  }
+  if (call->sampled_clock != nullptr) {
+    diag.Error(call->range.start,
+               std::format("array query function '{}' takes no clocking event",
+                           call->callee),
+               Subclause("20.7"));
+    return;
+  }
+  const auto kEmpty = std::ranges::find(call->args, nullptr);
+  if (kEmpty == call->args.end()) return;
+  diag.Error(call->range.start,
+             std::format("array query function '{}' leaves argument {} empty",
+                         call->callee, kEmpty - call->args.begin() + 1),
+             Subclause("20.7"));
 }
 
 }  // namespace
@@ -149,6 +188,7 @@ Expr* Parser::ParseSystemCall() {
   call->callee = tok.text;
   call->range.start = tok.loc;
   if (!Match(TokenKind::kLParen)) {
+    CheckArrayQueryArguments(call, diag_);
     if (AtSelectBracket()) return ParseSelectExpr(call);
     return call;
   }
@@ -159,6 +199,7 @@ Expr* Parser::ParseSystemCall() {
   }
   Expect(TokenKind::kRParen, Subclause("13.5"));
   CheckDisplayFormatLiterals(call, diag_);
+  CheckArrayQueryArguments(call, diag_);
   if (Check(TokenKind::kDot) || AtSelectBracket())
     return ParseWithClauseTail(call);
   return call;

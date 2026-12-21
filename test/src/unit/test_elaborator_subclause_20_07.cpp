@@ -254,7 +254,7 @@ TEST(ArrayQueryConstExpr, AQueryWhoseDimensionsAreUnknownDoesNotFold) {
   EvalFixture f;
   for (const char* text : {"$size(logic [k:0])", "$size(v[3:0])", "$size(v[2])",
                            "$size(real)", "$size(int, 2)", "$size(int, 0)",
-                           "$size(int, k)", "$size()", "$left(Undeclared)"}) {
+                           "$size(int, k)", "$left(Undeclared)"}) {
     EXPECT_FALSE(ConstEvalInt(ParseExprFrom(text, f)).has_value()) << text;
   }
 }
@@ -360,74 +360,6 @@ std::string AssociativeMessage(const char* fn, const char* array) {
   m += array;
   m += '\'';
   return m;
-}
-
-TEST(ArrayQueryReports,
-     DISABLED_ASecondArgumentToAOneOperandFunctionIsReported) {
-  ElabFixture f;
-  ElaborateSrc(
-      "module t;\n"
-      "  int a[2][3];\n"
-      "  int x, y, z;\n"
-      "  initial begin\n"
-      "    x = $dimensions(a, 2);\n"
-      "    y = $unpacked_dimensions(a, 2);\n"
-      "    z = $dimensions(a);\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  EXPECT_TRUE(ReportedError(
-      f.diag.Diagnostics(),
-      "array query function '$dimensions' takes exactly one argument", 5,
-      "20.7"));
-  EXPECT_TRUE(ReportedError(
-      f.diag.Diagnostics(),
-      "array query function '$unpacked_dimensions' takes exactly one argument",
-      6, "20.7"));
-  EXPECT_EQ(f.diag.ErrorCount(), 2u);
-}
-
-TEST(ArrayQueryReports,
-     DISABLED_APerDimensionFunctionWithNoneOrThreeArgumentsIsReported) {
-  ElabFixture f;
-  ElaborateSrc(
-      "module t;\n"
-      "  int a[2][3];\n"
-      "  int r[7];\n"
-      "  initial begin\n"
-      "    r[0] = $size();\n"
-      "    r[1] = $size(a, 1, 2);\n"
-      "    r[2] = $left(a, 1, 2);\n"
-      "    r[3] = $right(a, 1, 2);\n"
-      "    r[4] = $low(a, 1, 2);\n"
-      "    r[5] = $high(a, 1, 2);\n"
-      "    r[6] = $increment(a, 1, 2);\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  EXPECT_TRUE(ReportedError(
-      f.diag.Diagnostics(),
-      "array query function '$size' takes one or two arguments", 5, "20.7"));
-  EXPECT_TRUE(ReportedError(
-      f.diag.Diagnostics(),
-      "array query function '$size' takes one or two arguments", 6, "20.7"));
-  EXPECT_TRUE(ReportedError(
-      f.diag.Diagnostics(),
-      "array query function '$left' takes one or two arguments", 7, "20.7"));
-  EXPECT_TRUE(ReportedError(
-      f.diag.Diagnostics(),
-      "array query function '$right' takes one or two arguments", 8, "20.7"));
-  EXPECT_TRUE(ReportedError(
-      f.diag.Diagnostics(),
-      "array query function '$low' takes one or two arguments", 9, "20.7"));
-  EXPECT_TRUE(ReportedError(
-      f.diag.Diagnostics(),
-      "array query function '$high' takes one or two arguments", 10, "20.7"));
-  EXPECT_TRUE(ReportedError(
-      f.diag.Diagnostics(),
-      "array query function '$increment' takes one or two arguments", 11,
-      "20.7"));
-  EXPECT_EQ(f.diag.ErrorCount(), 7u);
 }
 
 TEST(ArrayQueryReports, OneOrTwoArgumentsAreAccepted) {

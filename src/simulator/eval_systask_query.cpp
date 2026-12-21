@@ -80,9 +80,7 @@ std::string ArrayArgPath(const Expr* arg0, SimContext& ctx, Arena& arena) {
 static bool DescribeClassArray(const Expr* arg0, SimContext& ctx, Arena& arena,
                                ArrayInfo& class_array) {
   ClassArrayRef ref;
-  if (arg0 == nullptr || !ResolveClassArray(arg0, ctx, arena, ref)) {
-    return false;
-  }
+  if (!ResolveClassArray(arg0, ctx, arena, ref)) return false;
   const ClassTypeInfo::PropertyInfo& prop = *ref.prop;
   class_array.lo = static_cast<uint32_t>(ref.lo);
   class_array.size = ref.size;
@@ -250,10 +248,10 @@ static void DescribeElement(const Expr* arg0, SimContext& ctx, Arena& arena,
     info.elem_width = info.queue->elem_width;
   } else if (info.arr) {
     info.elem_width = info.arr->elem_width;
-  } else if (arg0 && arg0->kind == ExprKind::kIdentifier &&
+  } else if (arg0->kind == ExprKind::kIdentifier &&
              ctx.IsStringVariable(arg0->text)) {
     info.is_string = true;
-  } else if (arg0) {
+  } else {
     auto val = EvalExpr(arg0, ctx, arena);
     info.elem_width = val.width;
     info.is_real = val.is_real;
@@ -287,19 +285,18 @@ static QueryArgInfo ClassifyQueryArg(const Expr* arg0, SimContext& ctx,
   FindNamedQueryArrays(arg0, ctx, arena, info);
   bool found =
       info.assoc != nullptr || info.queue != nullptr || info.arr != nullptr;
-  if (!found && arg0 != nullptr)
-    ClassifyUnnamedArray(arg0, ctx, arena, info, class_array);
+  if (!found) ClassifyUnnamedArray(arg0, ctx, arena, info, class_array);
   info.dynamic_outer =
       info.queue != nullptr ||
       (info.arr != nullptr && (info.arr->is_dynamic || info.arr->is_queue));
   info.has_unpacked =
       info.assoc != nullptr || info.queue != nullptr || info.arr != nullptr;
 
-  if (info.packed_dims.empty() && arg0 != nullptr)
+  if (info.packed_dims.empty())
     info.packed_dims = DeclaredQueryDims(arg0, ctx, arena);
   if (info.packed_dims.empty())
     info.packed_dims = PackedDimsOf(arg0, arena, info, ctx);
-  if (info.packed_dims.empty() && !info.has_unpacked && arg0 != nullptr &&
+  if (info.packed_dims.empty() && !info.has_unpacked &&
       arg0->kind == ExprKind::kIdentifier &&
       DescribeNamedOperand(arg0->text, ctx, arena, info))
     return info;
@@ -500,7 +497,7 @@ static Logic4Vec SelectDimQueryResult(std::string_view name,
 
 Logic4Vec EvalArrayQuerySysCall(const Expr* expr, SimContext& ctx, Arena& arena,
                                 std::string_view name) {
-  const Expr* arg0 = expr->args.empty() ? nullptr : expr->args[0];
+  const Expr* arg0 = expr->args[0];
 
   ArrayInfo class_array;
   QueryArgInfo info = ClassifyQueryArg(arg0, ctx, arena, class_array);
