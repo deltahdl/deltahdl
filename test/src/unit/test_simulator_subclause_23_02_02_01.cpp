@@ -583,4 +583,21 @@ TEST(PortNamedByItsBody, AParameterThatReadsAnObjectAboveItKeepsItsValue) {
   }
 }
 
+TEST(NonAnsiPortExpressionSimulation,
+     AnObjectNamedOnlyInAPortExpressionTakesItsTypeOperatorsEnumeration) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("enum { A = 3, B = 7 } e;\n"
+                 "module sub(.q(p));\n"
+                 "  input var type($unit::e) p;\n"
+                 "  initial #1 $display(\"%s %0d\", p.name(), p.next());\n"
+                 "endmodule\n"
+                 "module top;\n"
+                 "  var type($unit::e) x = B;\n"
+                 "  sub u(x);\n"
+                 "endmodule\n",
+                 f),
+      "B 3\n");
+}
+
 }  // namespace

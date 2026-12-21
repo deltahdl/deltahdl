@@ -688,10 +688,10 @@ static bool PortTypeIsArray(
   });
 }
 
-static void ResolvePortTypeRefs(const ModuleDecl* decl,
+static void ResolvePortTypeRefs(const std::vector<PortDecl>& ports,
                                 const TypeRefResolver& resolve, Arena& arena) {
   std::vector<ProceduralLocal> arrays;
-  for (const auto& port : decl->ports) {
+  for (const auto& port : ports) {
     auto& written = const_cast<PortDecl&>(port);
     const std::vector<Expr*> kTaken =
         resolve(written.data_type, port.loc, arrays);
@@ -726,13 +726,7 @@ void Elaborator::ElaboratePorts(const ModuleDecl* decl, RtlirModule* mod) {
                       kNetTypes,
                       nettype_names_};
 
-  DeclarePortExprObjects(decl, mod, ctx);
-  RecordPortExprDecls(decl, mod);
-  ReportPortTypeParamErrors(*decl,
-                            {mod->params, typedefs_, class_names_, unit_},
-                            {typedefs_, unit_, class_names_}, diag_);
-  ResolvePortTypeRefs(
-      decl,
+  const TypeRefResolver kResolve =
       [&](DataType& dt, SourceLoc loc,
           std::span<const ProceduralLocal> arrays) {
         std::vector<Expr*> dims;
@@ -741,8 +735,14 @@ void Elaborator::ElaboratePorts(const ModuleDecl* decl, RtlirModule* mod) {
           ResolveTypeRef(dt, loc, mod);
         });
         return dims;
-      },
-      arena_);
+      };
+  ResolvePortTypeRefs(decl->port_expr_objects, kResolve, arena_);
+  DeclarePortExprObjects(decl, mod, ctx);
+  RecordPortExprDecls(decl, mod);
+  ReportPortTypeParamErrors(*decl,
+                            {mod->params, typedefs_, class_names_, unit_},
+                            {typedefs_, unit_, class_names_}, diag_);
+  ResolvePortTypeRefs(decl->ports, kResolve, arena_);
   for (const auto& port : decl->ports) {
     if (RejectIllegalPortType(port, diag_)) continue;
 
