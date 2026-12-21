@@ -181,7 +181,7 @@ struct AnyChangeAwaiter {
                           const std::shared_ptr<bool>& fin,
                           const std::shared_ptr<bool>& consumed) {
     const bool kFinished = fin != nullptr ? *fin : h.done();
-    return kFinished || (proc != nullptr && !proc->active) || *consumed;
+    return kFinished || !proc->active || *consumed;
   }
 
   void AttachChangeWatcher(const WatchedObject& watched,

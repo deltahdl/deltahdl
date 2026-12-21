@@ -508,8 +508,8 @@ struct EventAwaiter {
                                    const std::shared_ptr<bool>& consumed) {
     auto* ctx_ptr = &ctx;
     cls.AddStaticWatcher([h, held, proc, consumed, ctx_ptr]() {
-      if (*consumed || (proc != nullptr && !proc->active)) return true;
-      if (proc != nullptr && proc->is_suspended) return false;
+      if (*consumed || !proc->active) return true;
+      if (proc->is_suspended) return false;
       if (!held.Moved()) return false;
       *consumed = true;
       ResumeMaybeReactive(h, proc, *ctx_ptr);
