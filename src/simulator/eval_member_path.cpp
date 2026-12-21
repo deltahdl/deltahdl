@@ -205,9 +205,7 @@ Logic4Vec ReadThroughHandle(const ClassObject& obj, const Expr* access,
 
 static const ClassTypeInfo* ClassSeenThrough(const Expr* access,
                                              SimContext& ctx) {
-  if (access->kind != ExprKind::kMemberAccess || access->is_scope_resolution ||
-      access->lhs == nullptr || access->rhs == nullptr ||
-      access->rhs->kind != ExprKind::kIdentifier) {
+  if (access->kind != ExprKind::kMemberAccess || access->is_scope_resolution) {
     return nullptr;
   }
   return DeclaredClassOfHandle(access->lhs, ctx);
