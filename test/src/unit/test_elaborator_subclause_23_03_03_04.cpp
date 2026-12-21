@@ -93,6 +93,28 @@ TEST(InterfacePortConnectionRulesElaboration,
       8, "23.3.3.4"));
 }
 
+TEST(InterfacePortConnectionRulesElaboration,
+     ExpressionConnectedToAPortReachedByAPatternErrors) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface bus_if;\n"
+      "  int ia [2];\n"
+      "endinterface\n"
+      "module child(bus_if port_a);\n"
+      "  initial port_a.ia = '{1, 2};\n"
+      "endmodule\n"
+      "module top;\n"
+      "  logic x;\n"
+      "  child u(.port_a(x + 1));\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "interface port 'port_a' must be connected to an interface instance or "
+      "interface port",
+      9, "23.3.3.4"));
+}
+
 TEST(InterfacePortConnectionRulesElaboration, UnconnectedInterfacePortErrors) {
   ElabFixture f;
   ElaborateSrc(
