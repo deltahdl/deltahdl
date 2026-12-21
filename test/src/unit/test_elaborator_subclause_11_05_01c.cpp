@@ -92,6 +92,20 @@ TEST(SelectElaboration, SelectOnConcatLvalueInAForkArmNames11_4_12) {
 }
 
 TEST(SelectElaboration,
+     SelectOnConcatLvalueAssignedAConcatenationNames11_4_12) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  logic [3:0] a, b;\n"
+      "  initial {a, b}[3:0] = {2'b0, 2'b1};\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "select of a concatenation shall not be used", 3,
+                            "11.4.12"));
+}
+
+TEST(SelectElaboration,
      SelectOnConcatLvalueInAnAssertionPassStatementNames11_4_12) {
   ElabFixture f;
   ElaborateSrc(
