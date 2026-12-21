@@ -670,6 +670,24 @@ TEST(ObjectPropertySim, ARowOfATwoLevelArrayOfQueuesPropertyIsWrittenWhole) {
             "2 3 2 0\n");
 }
 
+TEST(ObjectPropertySim, RowsOfATwoLevelArrayOfQueuesPropertyAreConcatenated) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m;\n"
+                       "  class C; int x[2][3][$]; endclass\n"
+                       "  C c = new;\n"
+                       "  int qq[$][$];\n"
+                       "  initial begin\n"
+                       "    c.x[0][1].push_back(4);\n"
+                       "    c.x[1][2].push_back(7);\n"
+                       "    qq = {c.x[0], c.x[1]};\n"
+                       "    $display(\"%0d %0d %0d %0d\", qq.size(), qq[1][0], "
+                       "qq[5][0], qq[2].size());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "6 4 7 0\n");
+}
+
 TEST(ObjectPropertySim, AFixedArrayOfQueuesPropertyIsIteratedAndPrinted) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
