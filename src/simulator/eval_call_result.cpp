@@ -326,7 +326,7 @@ static const Expr* HeldReceiverSide(const Expr* expr) {
 CallResultReceiverScope::CallResultReceiverScope(const Expr* call,
                                                  SimContext& ctx, Arena& arena)
     : ctx_(ctx) {
-  const Expr* side = call != nullptr ? HeldReceiverSide(call) : nullptr;
+  const Expr* side = HeldReceiverSide(call);
   if (side == nullptr) return;
   const Expr* base = CallReceiverStartsAt(side);
   if (base == nullptr || base == Register().held_base) return;
