@@ -100,8 +100,7 @@ static bool NamesASubroutine(const Expr& call) {
   const Expr* name = call.lhs;
   if (name == nullptr) return false;
   if (name->kind == ExprKind::kIdentifier) return name->text == call.callee;
-  return name->kind == ExprKind::kMemberAccess && name->lhs != nullptr &&
-         name->rhs != nullptr && name->rhs->kind == ExprKind::kIdentifier;
+  return name->kind == ExprKind::kMemberAccess;
 }
 
 CallTarget ElaboratorOperationRules::SubroutineCalledBy(
