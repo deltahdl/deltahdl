@@ -292,6 +292,24 @@ TEST(ScopeTypeReferenceElaborator, TypeNamesFollowThePackagesImports) {
   }
 }
 
+TEST(ScopeTypeReferenceElaborator, AnImportedMemberConstantIsOfItsEnumeration) {
+  ElabFixture f;
+  const RtlirVariable* x = ReferencingVariable(
+      "package p;\n"
+      "  typedef struct packed {\n"
+      "    enum logic [2:0] { SA, SB } m;\n"
+      "    logic [4:0] n;\n"
+      "  } st;\n"
+      "endpackage\n"
+      "module m;\n"
+      "  import p::SA;\n"
+      "  var type(SA) x;\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(x, nullptr);
+  EXPECT_EQ(x->width, 3U);
+}
+
 struct ReferencedEnumeration {
   std::string_view ahead;
   std::string_view inside;
