@@ -218,8 +218,7 @@ Logic4Vec ClassObject::GetPropertyForType(std::string_view name,
                                           const ClassTypeInfo* declared_type,
                                           Arena& arena) const {
   const ClassTypeInfo* level = LevelDeclaredBy(*this, declared_type);
-  const ClassTypeInfo* constant =
-      level != nullptr ? level->EnumConstantDeclarer(name) : nullptr;
+  const ClassTypeInfo* constant = level->EnumConstantDeclarer(name);
   if (constant != nullptr) {
     const auto kMember = constant->enum_members.find(std::string(name));
     return ClassEnumLiteral(*constant, kMember->first, kMember->second, arena);
