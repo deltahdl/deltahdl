@@ -781,8 +781,7 @@ std::vector<size_t> QueueSlicePositions(const Expr* expr, QueueObject* q,
 
 static bool CollectFromQueueSlice(const Expr* expr, SimContext& ctx,
                                   Arena& arena, std::vector<Logic4Vec>& out) {
-  if (expr->kind != ExprKind::kSelect || !expr->base || !expr->index_end)
-    return false;
+  if (expr->kind != ExprKind::kSelect || !expr->index_end) return false;
   auto* q = FindQueueOfBase(expr->base, ctx, arena);
   if (!q) return false;
   for (size_t pos : QueueSlicePositions(expr, q, ctx, arena))

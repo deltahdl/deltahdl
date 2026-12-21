@@ -79,8 +79,7 @@ static const StructTypeInfo* SelectedElementLayout(const Expr* lhs,
     const StructTypeInfo* element = ContainerElementLayout(lhs, ctx);
     return element != nullptr ? element : MemberStructLayout(lhs, ctx);
   }
-  if (lhs->kind != ExprKind::kSelect || lhs->index_end != nullptr ||
-      lhs->base == nullptr)
+  if (lhs->kind != ExprKind::kSelect || lhs->index_end != nullptr)
     return nullptr;
   if (const StructTypeInfo* entry = EntryLayout(lhs->base, ctx)) return entry;
   std::string_view base = lhs->base->text;
