@@ -336,9 +336,8 @@ const ModuleItem* PropertyNamedTypedef(const ClassMember* member,
                                        const ClassTypeInfo* declaring,
                                        SimContext& ctx) {
   if (!member->unpacked_dims.empty()) return nullptr;
-  const DataType* type = PropertyWrittenType(member, declaring);
-  if (type == nullptr) return nullptr;
-  return TypedefItemSeenFrom(*type, declaring, ctx);
+  return TypedefItemSeenFrom(*PropertyWrittenType(member, declaring), declaring,
+                             ctx);
 }
 
 const ModuleItem* PropertyTypedefItem(const ClassMember* member,
@@ -354,9 +353,7 @@ std::vector<Expr*> PropertyUnpackedDims(const ClassMember* member,
                                         SimContext& ctx) {
   std::vector<Expr*> dims = member->unpacked_dims;
   const DataType* type = PropertyWrittenType(member, declaring);
-  while (type != nullptr) {
-    const ModuleItem* item = TypedefItemSeenFrom(*type, declaring, ctx);
-    if (item == nullptr) break;
+  while (const ModuleItem* item = TypedefItemSeenFrom(*type, declaring, ctx)) {
     dims.insert(dims.end(), item->unpacked_dims.begin(),
                 item->unpacked_dims.end());
     type = &item->typedef_type;
