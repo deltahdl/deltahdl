@@ -139,16 +139,11 @@ bool PropertyIsArray(const ClassTypeInfo* from, std::string_view field,
          PropertyTypedefItem(decl.member, decl.declaring, ctx) != nullptr;
 }
 
-static bool NamesAMemberOf(const Expr* expr) {
-  return expr->kind == ExprKind::kMemberAccess && expr->rhs != nullptr &&
-         expr->rhs->kind == ExprKind::kIdentifier;
-}
-
 bool IsHandlePath(const Expr* expr) {
   if (expr == nullptr) return false;
   if (expr->kind == ExprKind::kIdentifier) return true;
   if (expr->kind == ExprKind::kCall) return StartsAtHeldCall(expr);
-  if (!NamesAMemberOf(expr)) return false;
+  if (expr->kind != ExprKind::kMemberAccess) return false;
   return expr->is_scope_resolution || IsHandlePath(expr->lhs);
 }
 
@@ -206,8 +201,7 @@ const ClassTypeInfo* DeclaredClassOfHandle(const Expr* side, SimContext& ctx) {
   if (side->kind == ExprKind::kCall) return CallResultClass(side, ctx);
   if (side->kind == ExprKind::kSelect)
     return DeclaredClassOfHandle(side->base, ctx);
-  if (side->kind == ExprKind::kMemberAccess && side->rhs != nullptr &&
-      side->rhs->kind == ExprKind::kIdentifier) {
+  if (side->kind == ExprKind::kMemberAccess) {
     if (side->is_scope_resolution)
       return DeclaredClassOfScopedHandle(side, ctx);
     const ClassTypeInfo* outer = DeclaredClassOfHandle(side->lhs, ctx);
