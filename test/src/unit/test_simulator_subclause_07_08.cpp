@@ -979,4 +979,18 @@ TEST(AssocArraySimulation, ATypedefOfTwoModulesKeepsItsTypeInEach) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(AssocArraySimulation, ABlockLocalArrayOfAStructureTypedefReadsMembers) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef struct {int a; int b;} u_t;\n"
+                       "  initial begin\n"
+                       "    u_t aa [string];\n"
+                       "    aa[\"x\"] = '{5, 6};\n"
+                       "    $display(\"%0d %0d\", aa[\"x\"].a, aa[\"x\"].b);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "5 6\n");
+}
+
 }  // namespace
