@@ -631,4 +631,16 @@ TEST(BitsSim, ABlockTypedefOnABlockArrayTypedefCountsEveryElement) {
   }
 }
 
+TEST(BitsSim, ATypedefWrittenAsATypeReferenceCountsTheReferencedBits) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic [4:0] n;\n"
+                       "  typedef type(n) td;\n"
+                       "  initial $display(\"%0d\", $bits(td));\n"
+                       "endmodule\n",
+                       f),
+            "5\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
