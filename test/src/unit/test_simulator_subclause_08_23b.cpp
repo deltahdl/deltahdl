@@ -833,4 +833,85 @@ TEST(ClassScopeResolutionSim,
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(ClassScopeResolutionSim,
+     ArraysOfTheObjectAClassScopedHandleHoldsAreItsOwn) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pk;\n"
+                       "  class PA; int q[$]; endclass\n"
+                       "  class PC; static PA sp; endclass\n"
+                       "  PA v;\n"
+                       "endpackage\n"
+                       "class A;\n"
+                       "  int q[$];\n"
+                       "  int aa[int];\n"
+                       "  A h;\n"
+                       "endclass\n"
+                       "class C;\n"
+                       "  static A sp;\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  C c;\n"
+                       "  initial begin\n"
+                       "    c = new;\n"
+                       "    C::sp = new;\n"
+                       "    C::sp.aa[5] = 7;\n"
+                       "    c.sp.aa[6] = 9;\n"
+                       "    c.sp.h = new;\n"
+                       "    C::sp.h.q.push_back(4);\n"
+                       "    pk::PC::sp = new;\n"
+                       "    pk::PC::sp.q.push_back(5);\n"
+                       "    pk::v = new;\n"
+                       "    pk::v.q.push_back(6);\n"
+                       "    $display(\"%0d %0d %0d %0d\", C::sp.aa[6], "
+                       "c.sp.aa[5], C::sp.aa.num(), c.sp.h.q[0]);\n"
+                       "    $display(\"%0d %0d %0d\", C::sp.h.q.size(), "
+                       "pk::PC::sp.q[0], pk::v.q[0]);\n"
+                       "    $display(\"%p\", C::sp.aa);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "9 7 2 4\n1 5 6\n'{5:7, 6:9}\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassScopeResolutionSim,
+     EventsAndSyncObjectsOfTheObjectAClassScopedHandleHoldsAreItsOwn) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class A;\n"
+                 "  event e;\n"
+                 "  mailbox m;\n"
+                 "  semaphore s;\n"
+                 "endclass\n"
+                 "class C;\n"
+                 "  static A sp;\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  C c;\n"
+                 "  int v, got;\n"
+                 "  initial begin\n"
+                 "    c = new;\n"
+                 "    C::sp = new;\n"
+                 "    C::sp.m = new;\n"
+                 "    C::sp.s = new(1);\n"
+                 "    C::sp.m.put(4);\n"
+                 "    void'(c.sp.m.try_get(v));\n"
+                 "    got = C::sp.s.try_get(1);\n"
+                 "    $display(\"%0d %0d %0d %0d\", v, C::sp.m.num(), "
+                 "got > 0, c.sp.s.try_get(1));\n"
+                 "    fork\n"
+                 "      begin @(c.sp.e); $display(\"a %0t\", $time); end\n"
+                 "      #5 -> C::sp.e;\n"
+                 "    join\n"
+                 "    fork\n"
+                 "      begin @(C::sp.e); $display(\"b %0t\", $time); end\n"
+                 "      #4 -> c.sp.e;\n"
+                 "    join\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "4 0 1 0\na 5\nb 9\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

@@ -139,13 +139,23 @@ bool PropertyIsArray(const ClassTypeInfo* from, std::string_view field,
          PropertyTypedefItem(decl.member, decl.declaring, ctx) != nullptr;
 }
 
+static bool NamesAMemberOf(const Expr* expr) {
+  return expr->kind == ExprKind::kMemberAccess && expr->rhs != nullptr &&
+         expr->rhs->kind == ExprKind::kIdentifier;
+}
+
 bool IsHandlePath(const Expr* expr) {
   if (expr == nullptr) return false;
   if (expr->kind == ExprKind::kIdentifier) return true;
   if (expr->kind == ExprKind::kCall) return StartsAtHeldCall(expr);
-  return expr->kind == ExprKind::kMemberAccess && !expr->is_scope_resolution &&
-         expr->rhs != nullptr && expr->rhs->kind == ExprKind::kIdentifier &&
-         IsHandlePath(expr->lhs);
+  if (!NamesAMemberOf(expr)) return false;
+  return expr->is_scope_resolution || IsHandlePath(expr->lhs);
+}
+
+static bool StartsAtAScopedName(const Expr* expr) {
+  while (expr->kind == ExprKind::kMemberAccess && !expr->is_scope_resolution)
+    expr = expr->lhs;
+  return expr->kind == ExprKind::kMemberAccess;
 }
 
 bool NamesAnInstance(const Expr* side, SimContext& ctx) {
@@ -175,6 +185,8 @@ const ClassTypeInfo* ClassSearchedThrough(const Expr* access,
 
 ClassObject* HandleSideObject(const Expr* side, SimContext& ctx, Arena& arena) {
   if (!IsHandlePath(side) || NamesAnInstance(side, ctx)) return nullptr;
+  if (StartsAtAScopedName(side) && DeclaredClassOfHandle(side, ctx) == nullptr)
+    return nullptr;
   if (NamesTheRunningObject(side)) return ctx.CurrentThis();
   return ctx.GetClassObject(EvalExpr(side, ctx, arena).ToUint64());
 }
