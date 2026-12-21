@@ -338,6 +338,25 @@ TEST(IoMonitorSim, MonitorOfAPropertyThroughAHandleFollowsItsWrites) {
             "p=1\np=7\nend\n");
 }
 
+TEST(IoMonitorSim, AReplacedMonitorOfAPropertyNoLongerRedisplays) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C; int p = 1; endclass\n"
+                       "  C h = new;\n"
+                       "  int y;\n"
+                       "  initial begin\n"
+                       "    $monitor(\"p=%0d\", h.p);\n"
+                       "    #1 $monitor(\"y=%0d\", y);\n"
+                       "    #1 h.p = 7;\n"
+                       "    #1 y = 3;\n"
+                       "    #1 h.p = 8;\n"
+                       "    #1 $display(\"end\");\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "p=1\ny=0\ny=3\nend\n");
+}
+
 TEST(IoMonitorSim, MonitorInAMethodFollowsItsObjectAndStaticProperties) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
