@@ -531,4 +531,30 @@ TEST(NoDefaultParameterElaboration, ArrayOfInstancesWithoutAValueIsReported) {
   EXPECT_EQ(CountReports(f, kMissingValue), 1u);
 }
 
+TEST(NoDefaultParameterElaboration,
+     AClassBodyParameterWithoutAValueIsReported) {
+  ElabFixture accepted;
+  ElaborateSrc(
+      "class C;\n"
+      "  parameter int P = 2;\n"
+      "  int a [P];\n"
+      "endclass\n"
+      "module t;\n"
+      "endmodule\n",
+      accepted);
+  EXPECT_FALSE(accepted.has_errors);
+  ElabFixture f;
+  ElaborateSrcAllowingParseErrors(
+      "class C;\n"
+      "  parameter int P;\n"
+      "  int a [2];\n"
+      "endclass\n"
+      "module t;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "parameter declaration requires a default value", 2,
+                            "6.20.1"));
+}
+
 }  // namespace
