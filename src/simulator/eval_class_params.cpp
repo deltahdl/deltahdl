@@ -172,7 +172,6 @@ Logic4Vec ClassParamSizer::Value(std::string_view name, const DataType* type,
 
 DataType ClassParamSizer::BoundType(const DataType& type,
                                     std::string_view name) const {
-  if (decl_ == nullptr) return type;
   const auto& params = decl_->params;
   const auto& members = decl_->members;
   const auto kParam = std::ranges::find_if(
