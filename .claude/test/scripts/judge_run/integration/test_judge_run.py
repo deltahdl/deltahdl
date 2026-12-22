@@ -632,7 +632,49 @@ def test_a_job_that_was_excused_keeps_no_issue_open_later_and_still_stops_a_push
     assert (result.verdict, stopping()) == (["VERDICT: CLEAN (no run)"], ["old"])
 
 
-def test_a_finding_a_decision_waits_on_stops_no_push(
+@pytest.mark.parametrize(
+    ("ending", "said", "expected"),
+    [
+        ("failure", [IN_SIZE], ["delta::Box::Size"]),
+        ("failure", [IN_SIZE, IN_AREA], ["delta::Box::Area", "delta::Box::Size"]),
+        ("failure", [EXITED], [UNIT, "delta::Box::Area"]),
+        ("skipped", [], ["delta::Box::Area"]),
+        ("success", [], []),
+    ],
+)
+def test_every_gap_the_gate_last_reported_stops_a_push(
+    next_push: Runner,
+    stopping: Callable[[], list[str]],
+    ending: str,
+    said: list[str],
+    expected: list[str],
+) -> None:
+    next_push(ending=ending, said=said)
+    assert stopping() == expected
+
+
+@pytest.mark.parametrize("gate", ["assert-coverage-integration-tests", "assert-coverage-e2e-tests"])
+def test_an_older_gap_of_the_other_gates_stops_a_push_that_keeps_no_issue_open(
+    judged: Runner, stopping: Callable[[], list[str]], gate: str
+) -> None:
+    result = judged((gate, "failure", 3), endings=("failure",), logs={3: [IN_SIZE]})
+    assert (result.verdict, stopping()) == (["VERDICT: CLEAN (runs 7)"], ["delta::Box::Size"])
+
+
+def test_a_push_that_starts_no_run_keeps_the_gaps_last_reported(
+    judge: Runner,
+    github: GitHub,
+    push: Push,
+    earlier: list[dict[str, Any]],
+    stopping: Callable[[], list[str]],
+) -> None:
+    gate = {"id": 3, "name": UNIT, "status": "completed", "conclusion": "failure"}
+    github(jobs={1: [gate]}, logs={3: [IN_SIZE]}, earlier=earlier[:1])
+    result = judge(push({"notes.txt": "A note.\n"}))
+    assert (result.verdict, stopping()) == (["VERDICT: CLEAN (no run)"], ["delta::Box::Size"])
+
+
+def test_a_finding_a_decision_waits_on_stops_a_push(
     judged: Runner, stopping: Callable[[], list[str]]
 ) -> None:
     judged(
@@ -648,7 +690,7 @@ def test_a_finding_a_decision_waits_on_stops_no_push(
             {"number": 6, "title": "Other", "body": "Lists `p_b`.", "labels": []},
         ],
     )
-    assert stopping() == ["p_b"]
+    assert stopping() == ["p_a", "p_b"]
 
 
 @pytest.mark.parametrize("ending", ["startup_failure", "failure"])

@@ -1,3 +1,4 @@
+import functools
 import json
 import re
 import shlex
@@ -8,7 +9,7 @@ from pathlib import Path
 import rules
 
 RECORD = "judge_run.json"
-GAP = "assert-coverage-unit-tests: "
+GAPS = tuple(f"assert-coverage-{tier}-tests: " for tier in ("unit", "integration", "e2e"))
 MAIN = "main"
 REDIRECTED = re.compile(r"\s\d*[<>].*")
 EVERY_BRANCH = {"--all", "--branches", "--mirror"}
@@ -91,9 +92,21 @@ def tips(root: Path, arguments: str) -> list[str]:
     return found
 
 
+@functools.lru_cache(maxsize=2)
+def on_one_line(text: str) -> str:
+    return " ".join(text.split())
+
+
 def named(text: str, name: str) -> bool:
     edges = rf"(?<![\w./~-])(?<!::){re.escape(name)}(?![\w-]|[./]\w|::)"
-    return re.search(edges, " ".join(text.split())) is not None
+    line = on_one_line(text)
+    return name in line and re.search(edges, line) is not None
+
+
+def cut(lines: list[str], path: Path) -> list[str]:
+    more = len(lines) - SHOWN_NAMES
+    left = [f"  and {more} more, every one under stops in {path}"] if more > 0 else []
+    return lines[:SHOWN_NAMES] + left
 
 
 def touches_deltahdl(root: Path, sent: Iterable[str]) -> bool:
@@ -115,14 +128,14 @@ def unnamed(root: Path, text: str, sent: str) -> list[str]:
             f"{path}, where judge_run.py keeps what its last verdict listed, cannot be read"
             f" ({error}), so whether main is red is unknown: mend it by hand, then {sent} again."
         ]
-    if not held or any(named(text, failure["name"]) for failure in held):
+    if not held or any(named(text, name) for name in {failure["name"] for failure in held}):
         return []
     listed = [f"  {told['name']}: {told['said']} (charged to {told['charged']})" for told in held]
     return [
         "\n".join([
             f"The last verdict of judge_run.py lists these failures, and this {sent} names none of"
             " them:",
-            *listed,
+            *cut(listed, path),
             "Until CI passes the sole job is to fix them. Name each one fixed in the message of the"
             " commit that fixes it, written as it stands here; nothing else a commit says lets the"
             f" {sent} through.",
@@ -131,20 +144,21 @@ def unnamed(root: Path, text: str, sent: str) -> list[str]:
 
 
 def too_few(root: Path, text: str) -> list[str]:
-    gaps = [told["name"] for told in failures(record_path(root)) if told["said"].startswith(GAP)]
-    left = Counter(name for name in gaps if not named(text, name))
-    closed = len(gaps) - left.total()
-    least = min(rules.LEAST_GAPS, len(gaps))
+    path = record_path(root)
+    gaps = Counter(told["name"] for told in failures(path) if told["said"].startswith(GAPS))
+    left = {name: count for name, count in gaps.items() if not named(text, name)}
+    closed = gaps.total() - sum(left.values())
+    least = min(rules.LEAST_GAPS, gaps.total())
     if closed >= least:
         return []
     return [
         "\n".join([
-            f"This push names {closed} of the {len(gaps)} coverage gaps the last verdict of"
+            f"This push names {closed} of the {gaps.total()} coverage gaps the last verdict of"
             f" judge_run.py lists, and it has to close at least {least}. Close {least - closed}"
             " more before it goes out, naming each function in the message of the commit that"
             " closes its gaps. A name counts every gap listed under it, so write one only when none"
             " of them is left open. The functions not named yet, each with its number of gaps:",
-            *(f"  {name}: {count}" for name, count in left.items()),
+            *cut([f"  {name}: {count}" for name, count in left.items()], path),
         ])
     ]
 

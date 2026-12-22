@@ -44,12 +44,10 @@ now. A push need not finish an issue: once the last push's run is judged, every 
 goes out. While the last verdict lists failures, nothing goes into deltahdl but their fixes, each \
 commit naming the one it fixes as the verdict writes it, until CI passes. Fix every one the push \
 can take.
-- A push that closes unit coverage gaps, whether the last verdict lists them or an open \
-assert-coverage-unit-tests issue does, closes at least {LEAST_GAPS} of them, or all that are \
-left when fewer are, picked from anywhere in the list. A push that names fewer of the gaps the \
-verdict lists is refused. A \
-function's name counts every gap listed under it, so a commit names one only when it leaves \
-none of them open.
+- A push made while the last verdict lists coverage gaps, whichever of the three coverage gates \
+reports them, closes at least {LEAST_GAPS} of them, or all that are left when fewer are, picked \
+from anywhere in the list. A push that names fewer is refused. A function's name counts every gap \
+listed under it, so a commit names one only when it leaves none of them open.
 - A commit touching src/, test/src/ or lib/cpp/ cites every clause declared with lrm.py work for \
 it, each shown whole since the last compaction; the commit uses the declaration up, so the next \
 change declares its own. A commit declared with lrm.py work --none carries the line 'No clause: \
@@ -245,10 +243,9 @@ RED_RULES = f"""\
 CI fails, and until a verdict lists no failure the sole job is to fix the code so that it passes. \
 Nothing else is worked: no issue, draft or task that fixes none of the failures listed, however \
 far along, and no fix of a finding met on the way, though the finding itself is filed as an issue \
-the moment it is found. The list leaves out what is exempt: the errors of \
-assert-coverage-integration-tests and assert-coverage-e2e-tests, the unit gate's gaps on lines no \
-push since its last measurement added, and a failure an open issue labelled 'needs decision' \
-names. Trace each failure to the code that causes it and fix it there, with the clauses, tests and \
+the moment it is found. The list holds every failure the last run shows, with none exempt: every \
+gap the unit, integration and e2e coverage gates report is in it, whichever push left it, and so \
+is a failure that waits on a person's decision. Trace each failure to the code that causes it and fix it there, with the clauses, tests and \
 issue its fix needs, never by weakening a test or a gate. Fix every one the push can take, name \
 each in the commit that fixes it, push, and judge the run. Take the coverage gaps at least \
 {LEAST_GAPS} at a time, or all of them when fewer are listed. Any of them will do, wherever they \

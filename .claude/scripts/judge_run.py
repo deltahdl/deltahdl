@@ -12,9 +12,10 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from cpp_bodies import enclosing_function, encloses
 from job_logs import Failure, Report, bare_name, failure_details, found_failures, function_name
 from job_logs import reports_in
-from workflow_triggers import Filters, indent, push_filter, watched
+from workflow_triggers import Filters, push_filter, watched
 
 POLL_SECONDS = 60
 FIRST_RETRY_SECONDS = 15
@@ -29,7 +30,7 @@ TIERS = (
     "assert-coverage-integration-tests",
     "assert-coverage-e2e-tests",
 )
-UNCHARGED = frozenset(TIERS[1:])
+EARLIER = "an earlier push"
 DECISION = "needs decision"
 RESEARCHED = "## What each related clause gives"
 TEST_JOB = re.compile(
@@ -39,21 +40,6 @@ SCRIPT_TEST_PREFIX = "test-"
 SCRIPT_DECIDER = "determine-which-script-tests-to-run"
 SCRIPT_VERDICT = re.compile(r"^([a-z0-9-]+)=(untested|passed)$")
 STAMP = re.compile(r"^\S+Z ")
-HEADER = re.compile(
-    r"^\s*(?!(?:return|else|case|throw|delete|new|goto|co_return)\b)"
-    r"[\w:<>*&,\s]*?[\w>*&]\s+[*&]?([~\w:]+)\s*\("
-)
-NOT_FUNCTIONS = {
-    "if",
-    "for",
-    "while",
-    "switch",
-    "catch",
-    "sizeof",
-    "alignof",
-    "decltype",
-    "static_assert",
-}
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 PLACE = re.compile(r"^(line |the condition at )\d+")
 RECORD = "judge_run.json"
@@ -64,6 +50,7 @@ TRACKING = "refs/remotes/origin/main"
 BRANCH = "main"
 GATED = "deltahdl"
 UNEXPANDED = re.compile(r"\$\{\{.*?\}\}")
+WORD = re.compile(r"\w+")
 Job = dict[str, Any]
 Run = dict[str, Any]
 
@@ -302,79 +289,6 @@ def added_lines(base: str, sha: str) -> tuple[dict[str, set[int]], dict[str, lis
     return added, text
 
 
-TYPE_BODY = re.compile(r"^\s*(?:template\s*<.*>\s*)?(?:class|struct|union|enum)\b[^;(]*$")
-
-
-def header_name(line: str) -> str | None:
-    found = HEADER.match(line)
-    if not found or line.rstrip().endswith(";"):
-        return None
-    name = found.group(1).split("::")[-1]
-    return None if name in NOT_FUNCTIONS else name
-
-
-def enclosing_function(source: str, number: int) -> str | None:
-    lines = source.splitlines()
-    target = min(number, len(lines)) - 1
-    while target >= 0 and not lines[target].strip():
-        target -= 1
-    if target < 0:
-        return None
-    own = header_name(lines[target])
-    if own:
-        return own
-    depth = indent(lines[target])
-    if lines[target].strip().startswith("}"):
-        depth += 1
-    for line in reversed(lines[:target]):
-        stripped = line.strip()
-        if not stripped or stripped.startswith(("//", "#", "}")):
-            continue
-        if indent(line) >= depth:
-            continue
-        depth = indent(line)
-        if TYPE_BODY.match(line):
-            return ""
-        name = header_name(line)
-        if name:
-            return name
-        if depth == 0:
-            return None
-    return None
-
-
-NOT_CODE = re.compile(
-    r"\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'|//[^\n]*|/\*.*?\*/|^[ \t]*#[^\n]*",
-    re.DOTALL | re.MULTILINE,
-)
-STATEMENT = re.compile(r"\s*(?:else\s+)?(?:if|for|while|switch|catch)\b")
-
-
-@functools.cache
-def open_bodies(source: str) -> list[list[str]]:
-    code = NOT_CODE.sub(lambda found: re.sub(r"[^\n]", " ", found.group()), source)
-    bodies: list[list[str]] = []
-    opened: list[str] = []
-    header = ""
-    for line in code.splitlines(keepends=True):
-        bodies.append(list(opened))
-        for letter in line:
-            if letter == "{":
-                opened.append(header)
-                bodies[-1].append(header)
-            elif letter == "}" and opened:
-                opened.pop()
-            header = "" if letter in "{};" else header + letter
-    return bodies
-
-
-def encloses(source: str, number: int, pattern: re.Pattern[str]) -> bool:
-    return any(
-        pattern.search(header) and not STATEMENT.match(header)
-        for header in open_bodies(source)[number - 1]
-    )
-
-
 def measured(path: str) -> bool:
     return path.endswith((".cpp", ".h")) and not re.search(r"\b(?:test|third_party)/", path)
 
@@ -511,6 +425,14 @@ def open_issues() -> list[Issue]:
     ]
 
 
+def by_word(issues: Iterable[Issue]) -> dict[str, list[Issue]]:
+    found: dict[str, list[Issue]] = {}
+    for issue in issues:
+        for word in set(WORD.findall(issue.text)):
+            found.setdefault(word, []).append(issue)
+    return found
+
+
 @dataclass(frozen=True)
 class Stop:
     name: str
@@ -528,19 +450,23 @@ class Record:
     def red(self) -> bool:
         return bool(self.gaps) or any(not failure.excused for failure in self.failures)
 
-    def stops(self) -> list[Stop]:
+    def stops(self, reported: dict[str, list[Report]]) -> list[Stop]:
         failures = [
             Stop(failure.name, failure.said, failure.charged,
                  failure.name in (failure.job, failure.workflow))
             for failure in self.failures
-            if failure.job not in UNCHARGED
         ]
         gaps = [
-            Stop(function_name(gap.function), str(gap), gap.charged, False)
-            for gap in self.gaps
-            if gap.gate not in UNCHARGED
+            Stop(function_name(gap.function), str(gap), gap.charged, False) for gap in self.gaps
         ]
-        return failures + gaps
+        charged = {(gap.gate, gap.said) for gap in self.gaps}
+        older = [
+            Stop(function_name(report.function), f"{gate}: {report.said}", EARLIER, False)
+            for gate, reports in reported.items()
+            for report in reports
+            if (gate, report.said) not in charged
+        ]
+        return failures + gaps + older
 
 
 def record_path() -> Path:
@@ -604,7 +530,7 @@ class Endings:
 @dataclass(frozen=True)
 class Lookups:
     known: Callable[[], set[str]]
-    issues: Callable[[], list[Issue]]
+    issues: Callable[[], dict[str, list[Issue]]]
 
 
 class Watch:
@@ -617,7 +543,9 @@ class Watch:
     ) -> None:
         self.slug = slug
         self.sha = sha
-        self.lookups = Lookups(functools.cache(find_known), functools.cache(find_issues))
+        self.lookups = Lookups(
+            functools.cache(find_known), functools.cache(lambda: by_word(find_issues()))
+        )
         self.reported: set[int] = set()
         self.ended = Endings()
         self.endings: dict[tuple[str, str], str] = {}
@@ -630,10 +558,9 @@ class Watch:
             self.ended.cancelled.append(name)
         elif name in TIERS:
             self.ended.coverage.append(job)
-            stops = "; none of its errors stops a push" if name in UNCHARGED else ""
             say(
                 f"Coverage gate failed: {name}; judged against the lines this push added once the"
-                f" run ends{stops}."
+                " run ends, and each gap it reports stops a push."
             )
         elif name in self.lookups.known():
             self.ended.excused.append(name)
@@ -651,17 +578,18 @@ class Watch:
             say(f"    {line}")
         self.ended.failures += found_failures(workflow, name, lines, self.sha, excused)
 
-    def listing(self, stop: Stop) -> list[Issue]:
-        short = stop.name.removeprefix("delta::")
+    def listing(self, name: str) -> list[Issue]:
+        last = WORD.findall(name)[-1:]
+        short = name.removeprefix("delta::")
         return [
-            issue for issue in self.lookups.issues()
-            if issue.names(stop.name) or issue.names(short)
+            issue for word in last for issue in self.lookups.issues().get(word, [])
+            if issue.names(name) or issue.names(short)
         ]
 
     def deciding(self, stop: Stop) -> list[Issue]:
         if stop.whole:
             return []
-        return [issue for issue in self.listing(stop) if DECISION in issue.labels]
+        return [issue for issue in self.listing(stop.name) if DECISION in issue.labels]
 
     def sweep(self, runs: Iterable[Run]) -> None:
         for entry in runs:
@@ -721,6 +649,24 @@ class Coverage:
     carried: list[Gap] = field(default_factory=list)
     own: list[Failure] = field(default_factory=list)
     judged: list[str] = field(default_factory=list)
+    reported: dict[str, list[Report]] = field(default_factory=dict)
+
+
+def last_reports(slug: str, gate: str, watch: Watch, earlier: Iterable[Run]) -> list[Report]:
+    if watch.endings.get((GATED, gate)) == "success":
+        return []
+    for entry in earlier:
+        for job in finished_jobs(slug, entry["databaseId"]):
+            if job["name"] != gate or job["conclusion"] not in {*FAILED, "success"}:
+                continue
+            reports, own = gate_reports(slug, job) if job["conclusion"] in FAILED else ([], [])
+            if not own:
+                return reports
+    say(
+        f"NOT MEASURED: no finished run of {GATED} on {BRANCH} shows what {gate} reports, so any"
+        " gap it has is missing from the failures listed."
+    )
+    return []
 
 
 def judge_coverage(
@@ -737,6 +683,7 @@ def judge_coverage(
         result.judged.append(job["name"])
         result.own += [Failure(GATED, job["name"], job["name"], said, sha) for said in own]
         if not own:
+            result.reported[job["name"]] = reports
             held = [
                 still_reported(push, gap, reports) if gap.gate == job["name"] else gap
                 for gap in result.carried
@@ -796,22 +743,19 @@ def red(sha: str, watch: Watch, coverage: Coverage) -> Record:
     return Record(sha, failures, coverage.new + coverage.carried)
 
 
-def stopping(record: Record, watch: Watch) -> list[Stop]:
-    held = []
-    for stop in record.stops():
-        waits = watch.deciding(stop)
-        if waits:
-            listed = ", ".join(f"#{issue.number}" for issue in waits)
-            say(
-                f"WAITS ON A DECISION IN {listed}: {stop.name}: {stop.said}; it stops no push while"
-                " that issue is labelled needs decision."
-            )
-            for issue in waits:
-                if RESEARCHED not in issue.text:
-                    say(f"RESEARCH #{issue.number}: its body has no section '{RESEARCHED}'.")
-        else:
-            held.append(stop)
-    return held
+def say_decisions(stops: Iterable[Stop], watch: Watch) -> None:
+    for stop in stops:
+        waits = watch.deciding(stop) if stop.charged != EARLIER else []
+        if not waits:
+            continue
+        listed = ", ".join(f"#{issue.number}" for issue in waits)
+        say(
+            f"A DECISION IS OPEN IN {listed}: {stop.name}: {stop.said}; it stops a push like any"
+            " other failure."
+        )
+        for issue in waits:
+            if RESEARCHED not in issue.text:
+                say(f"RESEARCH #{issue.number}: its body has no section '{RESEARCHED}'.")
 
 
 def say_names(stops: Sequence[Stop], watch: Watch) -> None:
@@ -825,11 +769,10 @@ def say_names(stops: Sequence[Stop], watch: Watch) -> None:
         " issue listed beside one joins the push that fixes it with Refs #N; file an issue for each"
         " problem that has none:"
     )
-    listed: dict[str, set[int]] = {}
-    for stop in stops:
-        listed.setdefault(stop.name, set()).update(issue.number for issue in watch.listing(stop))
-    for name, numbers in sorted(listed.items()):
-        issues = ", ".join(f"#{number}" for number in sorted(numbers))
+    for name in sorted({stop.name for stop in stops}):
+        issues = ", ".join(f"#{number}" for number in sorted(
+            issue.number for issue in watch.listing(name)
+        ))
         say(f"  {name}" + (f"  (open issue {issues} lists it)" if issues else ""))
 
 
@@ -859,7 +802,8 @@ def verdict(sha: str, runs: Iterable[Run], watch: Watch, coverage: Coverage) -> 
         )
         return SUPERSEDED
     listed = red(sha, watch, coverage)
-    stops = stopping(listed, watch)
+    stops = listed.stops(coverage.reported)
+    say_decisions(stops, watch)
     if listed.red():
         say(f"VERDICT: RED ({place})")
         say(
@@ -952,7 +896,7 @@ def judge(sha: str, place: Path) -> int:
         return no_run(sha, expected, missing)
     if not runs:
         say("No workflow watches a file this push changed, and none started within five minutes.")
-    earlier = earlier_runs(sha) if runs else []
+    earlier = earlier_runs(sha)
     watch = Watch(slug, sha, lambda: preexisting(slug, earlier), open_issues)
     finished = follow(sha, watch, runs) if runs else []
     record = read_record(place)
@@ -962,10 +906,13 @@ def judge(sha: str, place: Path) -> int:
         record = Record()
     coverage = judge_coverage(slug, sha, watch, earlier, record.gaps)
     watch.ended.standing = still_failing(record.failures, watch, coverage.judged, held, finished)
+    for gate in TIERS:
+        if gate not in coverage.reported:
+            coverage.reported[gate] = last_reports(slug, gate, watch, earlier)
     code = verdict(sha, finished, watch, coverage)
     if code != SUPERSEDED and not later:
         record = red(sha, watch, coverage)
-        write_record(place, record, [stop for stop in record.stops() if not watch.deciding(stop)])
+        write_record(place, record, record.stops(coverage.reported))
     return code
 
 

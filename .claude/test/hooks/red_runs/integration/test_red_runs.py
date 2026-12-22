@@ -124,6 +124,20 @@ def test_a_push_that_names_no_failure_is_told_every_one(red: Path, message: str)
     ]
 
 
+@pytest.mark.parametrize("message", ["", "Fixes delta::Box0."])
+def test_a_push_held_by_a_long_list_is_told_the_first_and_where_the_rest_are(
+    gaps: Callable[..., Path], message: str
+) -> None:
+    root = gaps(*functions(rules.LEAST_GAPS + 5))
+    said = red_runs.problems(root, [""], message)[0].splitlines()
+    left = rules.LEAST_GAPS + 5 - len(message.split()[1:]) - red_runs.SHOWN_NAMES
+    listed = [line for line in said if line.startswith("  ")]
+    assert (len(listed), listed[-1]) == (
+        red_runs.SHOWN_NAMES + 1,
+        f"  and {left} more, every one under stops in {red_runs.record_path(root)}",
+    )
+
+
 def test_a_failed_run_is_the_sole_job_until_none_is_listed(work: Path, red: Path) -> None:
     told = red_runs.sole_job(red)
     (work / ".git/judge_run.json").write_text('{"stops": []}')
@@ -202,6 +216,17 @@ def test_the_gaps_a_push_closes_are_counted_over_all_its_commits(
 def test_one_name_closes_every_gap_listed_under_it(gaps: Callable[..., Path]) -> None:
     root = gaps(*["delta::Area"] * rules.LEAST_GAPS, "delta::Edge")
     assert not red_runs.problems(root, [""], "Fixes delta::Area.")
+
+
+@pytest.mark.parametrize("tier", ["unit", "integration", "e2e"])
+def test_a_gap_of_every_coverage_gate_is_counted(work: Path, tier: str) -> None:
+    said = f"assert-coverage-{tier}-tests: line 3 of delta::Area"
+    stops = [
+        {"name": name, "said": told, "charged": SHA}
+        for name, told in (("delta::Area", said), ("Suite.First", "the test failed in a-job"))
+    ]
+    (work / ".git/judge_run.json").write_text(json.dumps({"stops": stops}))
+    assert "This push names 0 of the 1 " in red_runs.problems(work, [""], "Mend Suite.First")[0]
 
 
 def test_a_failed_test_a_push_mends_counts_as_no_gap(gaps: Callable[..., Path]) -> None:

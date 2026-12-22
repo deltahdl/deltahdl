@@ -27,7 +27,7 @@ def test_a_push_is_judged_by_the_triggers_of_its_workflows(
     judged_with: Callable[[str], SimpleNamespace],
 ) -> None:
     result = judged_with(FORMS.format("forms/**"))
-    assert (result.code, result.out[1]) == (0, "VERDICT: CLEAN (runs 7)")
+    assert (result.code, "VERDICT: CLEAN (runs 7)" in result.out) == (0, True)
 
 
 def test_a_trigger_that_cannot_be_read_stops_the_judge(

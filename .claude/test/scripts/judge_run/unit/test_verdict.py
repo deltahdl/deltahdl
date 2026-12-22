@@ -143,7 +143,7 @@ def test_a_job_that_did_not_fail_is_not_judged(
             "failure",
             (
                 f"Coverage gate failed: {judge_run.TIERS[1]}; judged against the lines this push"
-                " added once the run ends; none of its errors stops a push.\n"
+                " added once the run ends, and each gap it reports stops a push.\n"
             ),
         ),
         (
@@ -151,7 +151,7 @@ def test_a_job_that_did_not_fail_is_not_judged(
             "failure",
             (
                 f"Coverage gate failed: {UNIT}; judged against the lines this push added once the"
-                " run ends.\n"
+                " run ends, and each gap it reports stops a push.\n"
             ),
         ),
         ("build", "cancelled", ""),
@@ -590,11 +590,22 @@ def test_a_record_is_red_only_for_a_failure_that_is_not_excused() -> None:
     ] == [False, True]
 
 
-def test_the_integration_and_e2e_gates_stop_no_push() -> None:
+def test_every_coverage_gate_stops_a_push() -> None:
     gaps = [replace(GAP, gate=gate, said=gate) for gate in judge_run.TIERS]
-    failures = [replace(OWN, job=gate, name=gate) for gate in judge_run.TIERS]
-    stops = judge_run.Record(SHA, failures, gaps).stops()
-    assert [stop.said for stop in stops] == ["a reason", f"{UNIT}: {UNIT} [src/box.cpp]"]
+    failures = [replace(OWN, job=gate, name=gate, said=gate) for gate in judge_run.TIERS]
+    stops = judge_run.Record(SHA, failures, gaps).stops({})
+    assert [stop.said for stop in stops] == [
+        *judge_run.TIERS, *(f"{gate}: {gate} [src/box.cpp]" for gate in judge_run.TIERS)
+    ]
+
+
+def test_a_gap_no_push_is_charged_with_stops_a_push_beside_the_charged_ones() -> None:
+    reports = [job_logs.Report(said, "delta::Edge(int)", 3) for said in ("a gap", "an older gap")]
+    stops = judge_run.Record(SHA, [], [GAP]).stops({UNIT: reports})
+    assert stops == [
+        judge_run.Stop("Area", f"{UNIT}: a gap [src/box.cpp]", FIRST, False),
+        judge_run.Stop("delta::Edge", f"{UNIT}: an older gap", judge_run.EARLIER, False),
+    ]
 
 
 def test_a_clean_verdict_still_names_what_stops_the_next_push(
@@ -615,7 +626,7 @@ def test_an_open_issue_that_lists_a_name_is_printed_beside_it(
     assert printed.splitlines()[-1] == "  build  (open issue #9 lists it)"
 
 
-def test_a_finding_a_decision_waits_on_is_printed_and_stops_nothing(
+def test_a_finding_a_decision_waits_on_is_printed_and_stops_a_push_too(
     judged: Callable[..., tuple[int, str]],
 ) -> None:
     printed = judged(
@@ -624,9 +635,9 @@ def test_a_finding_a_decision_waits_on_is_printed_and_stops_nothing(
         logs={0: [f"  Dead: {DEAD_ALIAS}"]},
         issues=[issue(5, "`p_t`", judge_run.DECISION)],
     )[1].splitlines()
-    assert [line for line in printed if line.startswith(("WAITS", "These stop"))] == [
-        f"WAITS ON A DECISION IN #5: p_t: {DEAD_ALIAS}; it stops no push while that issue is"
-        " labelled needs decision."
+    assert [line for line in printed if line.startswith(("A DECISION", "  p_t"))] == [
+        f"A DECISION IS OPEN IN #5: p_t: {DEAD_ALIAS}; it stops a push like any other failure.",
+        "  p_t  (open issue #5 lists it)",
     ]
 
 

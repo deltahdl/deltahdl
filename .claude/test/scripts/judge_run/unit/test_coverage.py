@@ -1,4 +1,3 @@
-import re
 from collections.abc import Callable
 from typing import Any
 
@@ -12,30 +11,21 @@ UNIT, INTEGRATION, E2E = judge_run.TIERS
 GAP_IN_COUNT = "##[error]line 7 of delta::Count(int) is reached by no unit test"
 EXITED = "##[error]Process completed with exit code 1."
 SOURCE = """namespace delta {
+struct Box {
+  int side = 1;
 
-class Box {
- public:
   int Size() const {
-    return size_;
+    return side;
   }
-  int size_ = 0;
+  int spare = 0;
 };
 
 int Count(int a) {
-  // one way out
-  if (a) {
-    return 1;
-  }
+  if (a > 0) return a;
 
-  do while (a) {
-    --a;
-  }
-  return 2;
+  return -a;
 }
 
-static const int kTable[] = {
-  1,
-};
 int total = 0;
 }
 """
@@ -101,7 +91,6 @@ def fixture_history(monkeypatch: pytest.MonkeyPatch) -> Callable[..., list[dict[
     return serve
 
 
-
 def test_the_lines_a_push_added_are_read_from_its_diff(
     diffed: Callable[..., tuple[judge_run.Push, list[list[str]]]],
 ) -> None:
@@ -143,90 +132,6 @@ def test_a_function_is_added_when_the_push_wrote_its_name_with_a_call_bracket(
     assert diffed()[0].adds_function(name) is expected
 
 
-
-@pytest.mark.parametrize(
-    ("line", "expected"),
-    [
-        ("int Count(int a) {", "Count"),
-        ("void Box::Fill(int a) {", "Fill"),
-        ("  std::vector<int> *Make(", "Make"),
-        ("int Count(int a);", None),
-        ("return Count(a)", None),
-        ("  } else if (a) {", None),
-        ("  do while (a) {", None),
-        ("int total = 0", None),
-    ],
-)
-def test_a_line_that_starts_a_function_names_it(line: str, expected: str | None) -> None:
-    assert judge_run.header_name(line) == expected
-
-
-@pytest.mark.parametrize(
-    ("number", "expected"),
-    [
-        (5, "Size"),
-        (6, "Size"),
-        (7, "Size"),
-        (8, ""),
-        (11, "Count"),
-        (12, "Count"),
-        (14, "Count"),
-        (15, "Count"),
-        (16, "Count"),
-        (18, "Count"),
-        (20, "Count"),
-        (21, "Count"),
-        (24, None),
-        (26, None),
-        (99, None),
-        (2, None),
-    ],
-)
-def test_the_function_around_a_line_is_found_by_its_indentation(
-    number: int, expected: str | None
-) -> None:
-    assert judge_run.enclosing_function(SOURCE, number) == expected
-
-
-def test_what_stands_at_the_margin_inside_a_function_does_not_end_it() -> None:
-    assert (
-        judge_run.enclosing_function("int Count(int a) {\n#ifdef A\n// why\n  a;\n}\n", 4)
-        == "Count"
-    )
-
-
-def test_a_line_with_only_blank_ones_above_is_in_no_function() -> None:
-    assert judge_run.enclosing_function("\n\n", 2) is None
-
-
-@pytest.mark.parametrize(("source", "number", "expected"), [
-    ("int Count(\n    int a) {\n  return 1;\n}\n", 3, True),
-    ("int Count(\n    int a) {\n  return 1;\n}\n", 2, True),
-    ("int Count(\n    int a) {\n  return 1;\n}\n", 4, True),
-    ("int Count(\n    int a) {\n  return 1;\n}\n\n", 5, False),
-    ("int\nCount(int a)\n{\n  a;\n}\n", 4, True),
-    ("int Count(int a) {\n  if (a) {\n  }\nint b;\n}\n", 4, True),
-    ("int Other(\n    int a) {\n  return Count(1);\n}\n", 3, False),
-    ("int Other() {\n  if (Count(1)) {\n    a;\n  }\n}\n", 3, False),
-    ("int Other() {\n  } else if (Count(1)) {\n    a;\n  }\n}\n", 3, False),
-    ("int Count(int a);\n\nint Other() {\n  a;\n}\n", 2, False),
-    ("int Count(int a);\n\nint Other() {\n  a;\n}\n", 4, False),
-    ("class Box {\n  int a;\n  int Count(int a);\n};\n", 2, False),
-    ("namespace {\n\nint Other() { return Count(1); }\n}\n", 2, False),
-    ("// int Count(int a) {\n\nint b;\n", 2, False),
-    ("/* int Count(int a) {\n */\nint b;\n", 3, False),
-    ("#define A int Count(int a) {\n\nint b;\n", 2, False),
-    ("int Count(int a) {\n  b = \"}\";\n  c = '}';\n  a;\n}\n", 4, True),
-    ("}\nint Count(int a)\n{\n  a;\n}\n", 4, True),
-    ("int Count(int a) {\n  return 1;\n} int Other() {\n  a;\n}\n", 3, True),
-    ("int Count(int a) {\n  return 1;\n} int Other() {\n  a;\n}\n", 4, False),
-])
-def test_a_line_is_tied_to_a_function_only_when_its_body_spans_the_line(
-    source: str, number: int, expected: bool
-) -> None:
-    assert judge_run.encloses(source, number, re.compile(r"\bCount\s*\(")) is expected
-
-
 @pytest.mark.parametrize(
     ("number", "signature", "expected"),
     [
@@ -236,7 +141,7 @@ def test_a_line_is_tied_to_a_function_only_when_its_body_spans_the_line(
         (14, "delta::Box::Size() const", None),
         (6, "delta::Box::Size() const", "a.cpp"),
         (8, "delta::Box::Size() const", None),
-        (26, "delta::Recount(int)", None),
+        (17, "delta::Recount(int)", None),
         (9, "delta::Count(int)", None),
     ],
 )
@@ -280,15 +185,6 @@ def test_a_gap_belongs_only_to_a_file_the_tier_gates_measure(
 ) -> None:
     push = diffed(f"+++ b/{path}\n@@ -0,0 +2 @@\n", "int Count(int a) {\n  return 1;\n}\n")[0]
     assert push.gap_file(2, "delta::Count(int)") == expected
-
-
-def test_the_bodies_of_a_file_are_found_once_however_many_lines_are_asked_about() -> None:
-    judge_run.open_bodies.cache_clear()
-    for number in (1, 2, 3):
-        judge_run.encloses("int Count(int a) {\n  return 1;\n}\n", number, re.compile("Count"))
-    assert judge_run.open_bodies.cache_info().misses == 1
-
-
 
 
 @pytest.mark.parametrize(
@@ -351,6 +247,39 @@ def test_a_gate_that_failed_before_it_measured_is_passed_over_for_the_run_before
 ) -> None:
     runs = history({UNIT: "failure", E2E: "failure"}, {UNIT: "failure"}, logs={E2E: said})
     assert judge_run.coverage_base("owner/name", SHA, runs) == "sha1"
+
+
+@pytest.mark.parametrize(("runs", "expected"), [
+    ([{UNIT: "failure"}, {UNIT: "success"}], ["delta::Count(int)"]),
+    ([{UNIT: "success"}, {UNIT: "failure"}], []),
+    ([{UNIT: "skipped"}, {E2E: "failure"}, {UNIT: "failure"}], ["delta::Count(int)"]),
+    ([{UNIT: "cancelled", E2E: "failure"}, {UNIT: "timed_out"}], ["delta::Count(int)"]),
+])
+def test_what_a_gate_reports_is_read_from_the_last_run_that_measured_it(
+    history: Callable[..., list[dict[str, Any]]], runs: list[dict[str, Any]], expected: list[str]
+) -> None:
+    watch = judge_run.Watch("owner/name", SHA, set, list)
+    reports = judge_run.last_reports("owner/name", UNIT, watch, history(*runs))
+    assert [report.function for report in reports] == expected
+
+
+def test_a_run_whose_gate_measured_nothing_is_passed_over_for_what_it_reports(
+    history: Callable[..., list[dict[str, Any]]],
+) -> None:
+    runs = history({E2E: "failure"}, {UNIT: "failure"}, {E2E: "success"}, logs={E2E: EXITED})
+    watch = judge_run.Watch("owner/name", SHA, set, list)
+    assert not judge_run.last_reports("owner/name", E2E, watch, runs)
+
+
+def test_a_gate_no_run_measured_is_said_to_be_missing(
+    history: Callable[..., list[dict[str, Any]]], capsys: pytest.CaptureFixture[str]
+) -> None:
+    watch = judge_run.Watch("owner/name", SHA, set, list)
+    reports = judge_run.last_reports("owner/name", UNIT, watch, history({UNIT: "skipped"}))
+    assert (reports, capsys.readouterr().out) == ([], (
+        f"NOT MEASURED: no finished run of deltahdl on main shows what {UNIT} reports, so any gap"
+        " it has is missing from the failures listed.\n"
+    ))
 
 
 def test_the_jobs_of_a_finished_run_are_asked_for_once(monkeypatch: pytest.MonkeyPatch) -> None:
