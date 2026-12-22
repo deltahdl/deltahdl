@@ -522,4 +522,91 @@ TEST(BitVectorFunctionElab, AVirtualInterfaceArgumentIsReported) {
                     6, "20.9"));
 }
 
+struct BitCountCase {
+  const char* call;
+  std::optional<int64_t> value;
+};
+
+void ExpectCount(const BitCountCase& c) {
+  EvalFixture f;
+  const ScopeMap kScope;
+  EXPECT_EQ(ConstEvalInt(ParseExprFrom(c.call, f), kScope), c.value) << c.call;
+}
+
+TEST(BitVectorFunctionElab, ANegativeConstantCountsTheBitsOfItsOwnWidth) {
+  const BitCountCase kCases[] = {
+      {"$countones(-1)", 32},
+      {"$countones(4'sb1111)", 4},
+      {"$onehot(4'sb1000)", 1},
+      {"$onehot0(4'sb1000)", 1},
+      {"$countbits(4'sb1000, 1'b0)", 3},
+      {"$countbits(-1, 1'b1)", 32},
+  };
+  for (const auto& c : kCases) ExpectCount(c);
+}
+
+TEST(BitVectorFunctionElab, AConstantOperandIsCountedAcrossEveryWord) {
+  const BitCountCase kCases[] = {
+      {"$countones({2{64'hFFFF_FFFF_FFFF_FFFF}})", 128},
+      {"$onehot(128'h1 << 100)", 1},
+      {"$onehot(128'h1_0000_0000_0000_0001)", 0},
+      {"$onehot0(128'h1_0000_0000_0000_0001)", 0},
+      {"$countbits(128'h1_0000_0000_0000_0000, 1'b0)", 127},
+      {"$countbits(128'h1_0000_0000_0000_0000, 1'b1)", 1},
+      {"$countbits(64'hF0, 1'b0)", 60},
+      {"$countbits({4'h3, 4'h3}, 1'b0)", 4},
+  };
+  for (const auto& c : kCases) ExpectCount(c);
+}
+
+TEST(BitVectorFunctionElab, AControlBitIsReadFromItsLeastSignificantBit) {
+  const BitCountCase kCases[] = {
+      {"$countbits(8'b1010, 1'bx)", 0},
+      {"$countbits(8'b1010, 1'bX)", 0},
+      {"$countbits(8'b1010, 1'bz)", 0},
+      {"$countbits(8'b1010, 1'bZ)", 0},
+      {"$countbits(8'b1010, 1'b?)", 0},
+      {"$countbits(8'b1010, 'x)", 0},
+      {"$countbits(8'b1010, 'z)", 0},
+      {"$countbits(8'b1010, 2'b1x_)", 0},
+      {"$countbits(8'b1010, 2'bx1)", 2},
+      {"$countbits(8'b1010, 2'bz0)", 6},
+      {"$countbits(8'b1010, '1)", 2},
+      {"$countbits(8'b1010, '0)", 6},
+      {"$countbits(8'b1010, 3)", 2},
+      {"$countbits(8'b1010, 'x, 1)", 2},
+      {"$countbits(8'b1010, U)", std::nullopt},
+  };
+  for (const auto& c : kCases) ExpectCount(c);
+}
+
+TEST(BitVectorFunctionElab, AParameterIsCountedAtItsDeclaredWidth) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m;\n"
+      "  localparam logic [7:0] P = 8'h0F;\n"
+      "  localparam logic [1:0] C = 2'bx1;\n"
+      "  localparam int Z = $countbits(P, 1'b0);\n"
+      "  localparam int N = $countbits(8'b1010, C);\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  EXPECT_EQ(ParamValue(design, "Z"), 4);
+  EXPECT_EQ(ParamValue(design, "N"), 2);
+}
+
+TEST(BitVectorFunctionElab, AConstantWithoutAControlBitHasNoCount) {
+  ElabFixture f;
+  auto* design = ElaborateSrcAllowingParseErrors(
+      "module m;\n"
+      "  localparam int A = $countbits(4'b1010);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "'$countbits' requires at least one control_bit argument", 2, "20.9"));
+  EXPECT_TRUE(ParamUnresolved(design, "A"));
+}
+
 }  // namespace

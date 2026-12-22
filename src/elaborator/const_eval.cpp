@@ -1,6 +1,7 @@
 #include "elaborator/const_eval.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -143,66 +144,46 @@ static int64_t Clog2(int64_t val) {
   return result;
 }
 
-static int64_t Countones(int64_t val) {
-  auto u = static_cast<uint64_t>(val);
+static int64_t CountOnes(const ConstVal& v) {
   int64_t count = 0;
-  while (u != 0) {
-    u &= u - 1;
-    ++count;
-  }
+  for (uint64_t word : ExtendedWords(v, v.width, false))
+    count += std::popcount(word);
   return count;
 }
 
-static std::optional<int64_t> EvalFirstArg(const Expr* expr,
-                                           const ScopeMap& scope) {
-  if (expr->args.empty()) return std::nullopt;
-  return ConstEvalInt(expr->args[0], scope);
-}
-
-static bool ControlBitIsXZ(const Expr* ctrl) {
-  if (!ctrl || ctrl->kind != ExprKind::kIntegerLiteral) return false;
-  auto t = ctrl->text;
-  auto tick = t.find('\'');
-  if (tick == std::string_view::npos) return false;
-  for (size_t i = tick + 1; i < t.size(); ++i) {
-    char c = t[i];
-    if (c == 'x' || c == 'X' || c == 'z' || c == 'Z' || c == '?') return true;
-  }
-  return false;
-}
-
-static int64_t CountonesInWidth(int64_t val, uint32_t width) {
-  uint64_t mask =
-      (width == 0 || width >= 64) ? ~uint64_t{0} : ((uint64_t{1} << width) - 1);
-  return Countones(static_cast<int64_t>(static_cast<uint64_t>(val) & mask));
+static bool EndsInUnknownDigit(const Expr& control) {
+  if (control.kind != ExprKind::kIntegerLiteral &&
+      control.kind != ExprKind::kUnbasedUnsizedLiteral)
+    return false;
+  const std::string_view kText = control.text;
+  const size_t kUnknown = kText.find_last_of("xXzZ?");
+  return kUnknown != std::string_view::npos &&
+         kText.find_first_not_of('_', kUnknown + 1) == std::string_view::npos;
 }
 
 static std::optional<int64_t> EvalConstCountbits(const Expr* expr,
                                                  const ScopeMap& scope) {
   if (expr->args.size() < 2) return std::nullopt;
-  auto val = ConstEvalInt(expr->args[0], scope);
-  if (!val) return std::nullopt;
-  uint32_t width = ConstLiteralWidth(expr->args[0]);
-  bool match0 = false;
-  bool match1 = false;
+  auto operand = ConstEvalFull(expr->args[0], scope);
+  if (!operand) return std::nullopt;
+  TwoStateLiteralGuard guard(true);
+  bool counts_zeros = false;
+  bool counts_ones = false;
   for (size_t i = 1; i < expr->args.size(); ++i) {
-    auto* ctrl = expr->args[i];
-    if (ControlBitIsXZ(ctrl)) continue;
-    auto cb = ConstEvalInt(ctrl, scope);
-    if (!cb) return std::nullopt;
-    if ((static_cast<uint64_t>(*cb) & 1U) == 0) {
-      match0 = true;
+    const Expr* control = expr->args[i];
+    auto bit = ConstEvalInt(control, scope);
+    if (!bit) return std::nullopt;
+    if (EndsInUnknownDigit(*control)) continue;
+    if ((static_cast<uint64_t>(*bit) & 1U) == 0) {
+      counts_zeros = true;
     } else {
-      match1 = true;
+      counts_ones = true;
     }
   }
-  int64_t ones = CountonesInWidth(*val, width);
-  int64_t total = (width >= 64) ? 64 : static_cast<int64_t>(width);
-  int64_t zeros = total - ones;
-  int64_t result = 0;
-  if (match1) result += ones;
-  if (match0) result += zeros;
-  return result;
+  const int64_t kOnes = CountOnes(*operand);
+  int64_t count = counts_ones ? kOnes : 0;
+  if (counts_zeros) count += static_cast<int64_t>(operand->width) - kOnes;
+  return count;
 }
 
 static std::optional<int64_t> EvalConstRealToIntCall(const Expr* expr,
@@ -234,14 +215,15 @@ std::optional<int64_t> EvalConstSysCall(const Expr* expr,
   if (expr->callee == "$rtoi" || expr->callee == "$realtobits" ||
       expr->callee == "$shortrealtobits")
     return EvalConstRealToIntCall(expr, scope);
-  auto arg = EvalFirstArg(expr, scope);
+  if (expr->args.empty()) return std::nullopt;
+  auto arg = ConstEvalFull(expr->args[0], scope);
   if (!arg) return std::nullopt;
-  if (expr->callee == "$clog2") return Clog2(*arg);
-  if (expr->callee == "$countones") return Countones(*arg);
+  if (expr->callee == "$clog2") return Clog2(arg->value);
+  if (expr->callee == "$countones") return CountOnes(*arg);
   if (expr->callee == "$onehot")
-    return static_cast<int64_t>(Countones(*arg) == 1);
+    return static_cast<int64_t>(CountOnes(*arg) == 1);
   if (expr->callee == "$onehot0")
-    return static_cast<int64_t>(Countones(*arg) <= 1);
+    return static_cast<int64_t>(CountOnes(*arg) <= 1);
   if (expr->callee == "$isunknown") return 0;
   return std::nullopt;
 }
