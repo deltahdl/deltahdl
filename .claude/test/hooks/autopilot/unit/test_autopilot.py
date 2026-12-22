@@ -1,5 +1,6 @@
 import argparse
 import subprocess
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -40,6 +41,23 @@ def test_the_loop_says_how_many_coverage_gaps_a_push_closes() -> None:
     assert f"closes at least {rules.LEAST_GAPS} of them" in autopilot.loop_text(
         "bylabel", options(label="a")
     )
+
+
+@pytest.mark.parametrize(("state", "expected"), [
+    ({"skip_labels": ["later", "never"]}, {"later", "never"}),
+    ({}, set()),
+    (None, set()),
+])
+def test_the_skipped_labels_are_read_from_the_session_of_the_event(
+    tmp_path: Path, state: autopilot.State | None, expected: set[str]
+) -> None:
+    if state is not None:
+        autopilot.save(tmp_path, state)
+    assert autopilot.skipped_in({"scratchpad_dir": str(tmp_path)}) == expected
+
+
+def test_an_event_without_a_scratchpad_skips_no_label() -> None:
+    assert autopilot.skipped_in({}) == frozenset()
 
 
 def test_one_named_issue_has_no_loop_to_drop() -> None:
