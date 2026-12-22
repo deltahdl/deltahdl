@@ -294,7 +294,7 @@ TEST(ValuePlusargsDestinations, ClassPropertiesInAMethodAndThroughAHandle) {
       "endclass\n"
       "module t;\n"
       "  initial begin\n"
-      "    C c = new;\n"
+      "    automatic C c = new;\n"
       "    c.get();\n"
       "    void'($value$plusargs(\"S=%s\", c.s));\n"
       "    $display(\"%0d %s\", c.n, c.s);\n"

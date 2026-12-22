@@ -77,6 +77,12 @@ struct MemorySelection {
 std::optional<MemorySelection> SelectMemory(const MemoryTask& task,
                                             const MemoryRequest& request);
 
+using MemoryTransfer = std::function<void(
+    const MemoryTask&, const MemorySelection&, const Expr& filename)>;
+
+Logic4Vec TransferMemory(const Expr& call, SimContext& ctx, Arena& arena,
+                         const MemoryTransfer& transfer);
+
 using WordVisitor = std::function<bool(const Expr*)>;
 
 class MemoryWords {

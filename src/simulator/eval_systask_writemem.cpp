@@ -1,7 +1,6 @@
 #include <algorithm>
 #include <fstream>
 #include <iostream>
-#include <optional>
 #include <ostream>
 #include <string>
 #include <vector>
@@ -15,7 +14,6 @@
 #include "simulator/memory_selection.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
-#include "simulator/statement_assign_internal.h"
 
 namespace delta {
 
@@ -58,22 +56,20 @@ void DumpMemory(const MemoryTask& task, const MemorySelection& selection,
   }
 }
 
-Logic4Vec EvalWritemem(const Expr* expr, SimContext& ctx, Arena& arena) {
-  const MemoryTask kTask = MemoryTaskOf(*expr, ctx, arena);
-  const LhsIndexPin kPin(expr->args[1], ctx, arena);
-  const std::optional<MemorySelection> kSelection =
-      SelectMemory(kTask, MemoryRequestOf(*expr, 1));
-  if (!kSelection.has_value()) return MakeLogic4VecVal(arena, 1, 0);
-
-  const std::string kFilename = EvalStringArg(expr->args[0], ctx, arena);
-  std::ofstream out(kFilename, std::ios::out | std::ios::trunc);
+static void DumpToFile(const MemoryTask& task, const MemorySelection& selection,
+                       const Expr& filename) {
+  const std::string kPath = EvalStringArg(&filename, task.ctx, task.arena);
+  std::ofstream out(kPath, std::ios::out | std::ios::trunc);
   if (out.is_open()) {
-    DumpMemory(kTask, *kSelection, out);
-  } else {
-    std::cerr << "WARNING: " << kTask.name
-              << ": cannot open file: " << kFilename << "\n";
+    DumpMemory(task, selection, out);
+    return;
   }
-  return MakeLogic4VecVal(arena, 1, 0);
+  std::cerr << "WARNING: " << task.name << ": cannot open file: " << kPath
+            << "\n";
+}
+
+Logic4Vec EvalWritemem(const Expr* expr, SimContext& ctx, Arena& arena) {
+  return TransferMemory(*expr, ctx, arena, DumpToFile);
 }
 
 }  // namespace delta

@@ -399,27 +399,30 @@ TEST(WritememAddressSim, StringIndexRejectionNames21_5_3) {
   std::remove(path.c_str());
 }
 
+std::string DumpIndexedBy(const std::string& index, const std::string& task,
+                          const std::string& path) {
+  return "class C;\n"
+         "endclass\n"
+         "module t;\n"
+         "  logic [7:0] aa [" +
+         index +
+         "];\n"
+         "  initial begin\n"
+         "    " +
+         task + "(\"" + path +
+         "\", aa);\n"
+         "    $display(\"after\");\n"
+         "  end\n"
+         "endmodule\n";
+}
+
 void ExpectIndexRejected(const std::string& index) {
   for (const char* task : {"$writememh", "$writememb"}) {
     SimFixture f;
     std::string path = "/tmp/deltahdl_t210503_nonint.mem";
     SeedFile(path, "KEEP\n");
-    std::string out = RunCapture(
-        "class C;\n"
-        "endclass\n"
-        "module t;\n"
-        "  logic [7:0] aa [" +
-            index +
-            "];\n"
-            "  initial begin\n"
-            "    " +
-            task + "(\"" + path +
-            "\", aa);\n"
-            "    $display(\"after\");\n"
-            "  end\n"
-            "endmodule\n",
-        f);
-    EXPECT_EQ(out, "after\n") << index << task;
+    EXPECT_EQ(RunCapture(DumpIndexedBy(index, task, path), f), "after\n")
+        << index << task;
     EXPECT_EQ(SlurpFile(path), "KEEP\n") << index << task;
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                               std::string(task) +

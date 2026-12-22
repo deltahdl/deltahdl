@@ -399,7 +399,7 @@ TEST(Readmem2StateSim, ANumberWiderThanAnIntStopsReading) {
                       "$readmemh"),
             "1 0 0\n");
   EXPECT_TRUE(
-      ReportedError(f.diag.Diagnostics(), "value out of range", 5, "21.4.2"));
+      ReportedError(f.diag.Diagnostics(), "value out of range", 4, "21.4.2"));
 }
 
 TEST(Readmem2StateSim, ANumberWiderThanABitVectorStopsReading) {
@@ -408,7 +408,7 @@ TEST(Readmem2StateSim, ANumberWiderThanABitVectorStopsReading) {
                       "$readmemb"),
             "1 0 0\n");
   EXPECT_TRUE(
-      ReportedError(f.diag.Diagnostics(), "value out of range", 5, "21.4.2"));
+      ReportedError(f.diag.Diagnostics(), "value out of range", 4, "21.4.2"));
 }
 
 TEST(Readmem2StateSim, NumbersThatFitTheTwoStateElementLoadWithoutAReport) {

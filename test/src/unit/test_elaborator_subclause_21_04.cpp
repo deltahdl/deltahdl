@@ -101,4 +101,31 @@ TEST(ReadmemMemoryName, APlainVariableIsReported) {
   }
 }
 
+TEST(ReadmemMemoryName, AnArrayOfNetsIsNotReportedAsNoArray) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  wire [7:0] w [0:3];\n"
+      "  initial $readmemh(\"f\", w);\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(ReportedError(f.diag.Diagnostics(),
+                             "the memory of $readmemh must be an unpacked "
+                             "array",
+                             3, "21.4"));
+}
+
+TEST(ReadmemMemoryName, ARealConstantIsReportedAsAConstant) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  parameter real P = 1.5;\n"
+      "  initial $readmemh(\"f\", P);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "constant 'P' cannot be written by '$readmemh'", 3,
+                            "6.20"));
+}
+
 }  // namespace

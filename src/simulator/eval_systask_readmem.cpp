@@ -18,7 +18,6 @@
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
-#include "simulator/statement_assign_internal.h"
 
 namespace delta {
 
@@ -177,25 +176,23 @@ void LoadMemory(const MemoryTask& task, const MemorySelection& selection,
   MemoryLoader(task, selection, text).Run();
 }
 
-Logic4Vec EvalReadmem(const Expr* expr, SimContext& ctx, Arena& arena) {
-  const MemoryTask kTask = MemoryTaskOf(*expr, ctx, arena);
-  const LhsIndexPin kPin(expr->args[1], ctx, arena);
-  const std::optional<MemorySelection> kSelection =
-      SelectMemory(kTask, MemoryRequestOf(*expr, 1));
-  if (!kSelection.has_value()) return MakeLogic4VecVal(arena, 1, 0);
-
-  const std::string kFilename = EvalStringArg(expr->args[0], ctx, arena);
-  const WholeFile kFile = ReadWholeFile(std::fopen(kFilename.c_str(), "rb"));
+static void LoadFromFile(const MemoryTask& task,
+                         const MemorySelection& selection,
+                         const Expr& filename) {
+  const std::string kPath = EvalStringArg(&filename, task.ctx, task.arena);
+  const WholeFile kFile = ReadWholeFile(std::fopen(kPath.c_str(), "rb"));
   if (kFile.Read()) {
-    LoadMemory(kTask, *kSelection, kFile.text);
-  } else {
-    ctx.GetDiag().Warning(
-        expr->args[0]->range.start,
-        std::format("{}: {}", kTask.name,
-                    kFile.Failure("file '" + kFilename + "'")),
-        Subclause::None());
+    LoadMemory(task, selection, kFile.text);
+    return;
   }
-  return MakeLogic4VecVal(arena, 1, 0);
+  task.ctx.GetDiag().Warning(
+      filename.range.start,
+      std::format("{}: {}", task.name, kFile.Failure("file '" + kPath + "'")),
+      Subclause::None());
+}
+
+Logic4Vec EvalReadmem(const Expr* expr, SimContext& ctx, Arena& arena) {
+  return TransferMemory(*expr, ctx, arena, LoadFromFile);
 }
 
 }  // namespace delta

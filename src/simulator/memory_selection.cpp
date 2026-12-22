@@ -20,13 +20,14 @@
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
+#include "simulator/statement_assign_internal.h"
 #include "simulator/variable.h"
 
 namespace delta {
 
 namespace {
 
-constexpr int64_t kFarPosition = int64_t{1} << 40;
+constexpr int64_t kFarPosition = 0x100'0000'0000;
 
 struct MemoryExtent {
   int64_t low;
@@ -264,10 +265,10 @@ AssocIndex NamedMemory::AddressOfArgument(const Logic4Vec& value) const {
 }
 
 AssocIndex NamedMemory::AddressInText(const Logic4Vec& value) const {
-  const AssocIndex kWritten = AssocIndex::Of(value, true, value.width, false);
+  AssocIndex written = AssocIndex::Of(value, true, value.width, false);
   if (assoc == nullptr ||
-      AssocIndex::Of(value, is_wildcard, index_width, false) != kWritten)
-    return kWritten;
+      AssocIndex::Of(value, is_wildcard, index_width, false) != written)
+    return written;
   return AssocIndex::Of(value, is_wildcard, index_width, is_index_signed);
 }
 
@@ -301,6 +302,16 @@ std::optional<MemorySelection> SelectMemory(const MemoryTask& task,
     return std::nullopt;
   }
   return MemorySelection{.memory = *kMemory, .range = range};
+}
+
+Logic4Vec TransferMemory(const Expr& call, SimContext& ctx, Arena& arena,
+                         const MemoryTransfer& transfer) {
+  const MemoryTask kTask = MemoryTaskOf(call, ctx, arena);
+  const LhsIndexPin kPin(call.args[1], ctx, arena);
+  const std::optional<MemorySelection> kSelection =
+      SelectMemory(kTask, MemoryRequestOf(call, 1));
+  if (kSelection.has_value()) transfer(kTask, *kSelection, *call.args[0]);
+  return MakeLogic4VecVal(arena, 1, 0);
 }
 
 MemoryWords::MemoryWords(const MemoryTask& task, const NamedMemory& memory)

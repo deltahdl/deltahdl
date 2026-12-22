@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -47,20 +46,21 @@ inline std::string HexValuesOf(SimFixture& f,
 
 inline bool LoadText(SimFixture& f, const std::string& call,
                      std::string_view text) {
-  const Expr* expr = ParseExprFrom(call, f);
-  const MemoryTask kTask = MemoryTaskOf(*expr, f.ctx, f.arena);
-  const std::optional<MemorySelection> kSelection =
-      SelectMemory(kTask, MemoryRequestOf(*expr, 1));
-  if (kSelection.has_value()) LoadMemory(kTask, *kSelection, text);
-  return kSelection.has_value();
+  bool is_selected = false;
+  TransferMemory(*ParseExprFrom(call, f), f.ctx, f.arena,
+                 [&](const MemoryTask& task, const MemorySelection& selection,
+                     const Expr&) {
+                   LoadMemory(task, selection, text);
+                   is_selected = true;
+                 });
+  return is_selected;
 }
 
 inline std::string DumpedText(SimFixture& f, const std::string& call) {
-  const Expr* expr = ParseExprFrom(call, f);
-  const MemoryTask kTask = MemoryTaskOf(*expr, f.ctx, f.arena);
-  const std::optional<MemorySelection> kSelection =
-      SelectMemory(kTask, MemoryRequestOf(*expr, 1));
   std::ostringstream out;
-  if (kSelection.has_value()) DumpMemory(kTask, *kSelection, out);
+  TransferMemory(
+      *ParseExprFrom(call, f), f.ctx, f.arena,
+      [&out](const MemoryTask& task, const MemorySelection& selection,
+             const Expr&) { DumpMemory(task, selection, out); });
   return out.str();
 }

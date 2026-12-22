@@ -485,6 +485,12 @@ void CheckValuePlusargs(const Expr* call, const Walk& w) {
                          Subclause("21.6"));
 }
 
+bool NamesNoArray(const RealTyped& typed) {
+  const bool kHasAKnownKind =
+      typed.kind != DataTypeKind::kImplicit && !typed.is_net && !typed.is_param;
+  return typed.unpacked == 0 && (typed.aggregate != nullptr || kHasAKnownKind);
+}
+
 void CheckReadmem(const Expr* call, const Walk& w) {
   if (call->args.size() < 2 || std::ranges::contains(call->args, nullptr))
     return;
@@ -497,8 +503,7 @@ void CheckReadmem(const Expr* call, const Walk& w) {
                     call->callee),
         Subclause("21.4"));
   }
-  const RealTyped kMemory = TypedOf(memory, w);
-  if (kMemory.aggregate == nullptr || kMemory.unpacked != 0) return;
+  if (!NamesNoArray(TypedOf(memory, w))) return;
   w.scope.diag.ErrorOnce(
       memory->range.start,
       std::format("the memory of {} must be an unpacked array", call->callee),
