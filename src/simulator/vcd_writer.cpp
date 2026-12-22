@@ -273,17 +273,20 @@ static VcdSignal MakeVcdSignalFields(const VcdSignalSpec& spec) {
   return sig;
 }
 
-static void AssignVcdSignalCodes(VcdSignal& sig, char& next_ident,
-                                 uint32_t& next_port_id) {
-  sig.ident = next_ident++;
-  sig.port_id = next_port_id++;
-  if (next_ident > '~') next_ident = '!';
+static std::string VcdIdentCode(uint32_t index) {
+  constexpr uint32_t kCodeChars = '~' - '!' + 1;
+  std::string code(1, static_cast<char>('!' + index % kCodeChars));
+  while (index >= kCodeChars) {
+    index = index / kCodeChars - 1;
+    code.push_back(static_cast<char>('!' + index % kCodeChars));
+  }
+  return code;
 }
 
-static VcdSignal MakeVcdSignal(const VcdSignalSpec& spec, char& next_ident,
-                               uint32_t& next_port_id) {
+static VcdSignal MakeVcdSignal(const VcdSignalSpec& spec, uint32_t port_id) {
   VcdSignal sig = MakeVcdSignalFields(spec);
-  AssignVcdSignalCodes(sig, next_ident, next_port_id);
+  sig.ident = VcdIdentCode(port_id);
+  sig.port_id = port_id;
   return sig;
 }
 
@@ -309,7 +312,7 @@ static void WriteSignalVarDecl(std::ostream& ofs, const VcdSignal& sig,
 
 void VcdWriter::RegisterSignal(const VcdSignalSpec& spec) {
   if (spec.name.find('[') != std::string_view::npos) return;
-  VcdSignal sig = MakeVcdSignal(spec, next_ident_, next_port_id_);
+  VcdSignal sig = MakeVcdSignal(spec, next_port_id_++);
   signals_.push_back(sig);
   auto begin = static_cast<size_t>(decl_buf_.tellp());
   WriteSignalVarDecl(Out(), sig,

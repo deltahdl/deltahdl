@@ -631,7 +631,7 @@ TEST_F(VcdFileSyntaxSim, FileDataAreCaseSensitive) {
   EXPECT_TRUE(HasLine(lines, "1\""));
 }
 
-TEST_F(VcdFileSyntaxSim, IdentifierCodesStayPrintablePastNinetyFour) {
+TEST_F(VcdFileSyntaxSim, TheNinetyFifthVariableTakesATwoCharacterCode) {
   {
     VcdWriter vcd(OpenVcd());
     vcd.WriteHeader("1ns");
@@ -642,11 +642,11 @@ TEST_F(VcdFileSyntaxSim, IdentifierCodesStayPrintablePastNinetyFour) {
     }
     auto* var = arena_.Create<Variable>();
     var->value = MakeLogic4VecVal(arena_, 1, 0);
-    vcd.RegisterSignal(VcdSignalSpec{"wrap", 1, var});
+    vcd.RegisterSignal(VcdSignalSpec{"last", 1, var});
     vcd.EndDefinitions();
   }
   auto content = ReadVcd();
-  EXPECT_NE(content.find("$var wire 1 ! wrap $end"), std::string::npos);
+  EXPECT_NE(content.find("$var wire 1 !! last $end"), std::string::npos);
 }
 
 }  // namespace

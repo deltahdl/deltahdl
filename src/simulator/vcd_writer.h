@@ -62,7 +62,7 @@ struct VcdSignal {
   std::string_view name;
   uint32_t width = 1;
   Variable* var = nullptr;
-  char ident = '!';
+  std::string ident;
   NetType net_type = NetType::kWire;
   Direction direction{};
   VcdDataType data_type = VcdDataType::kNet;
@@ -198,7 +198,6 @@ class VcdWriter {
   size_t version_commands_at_ = 0;
   std::vector<std::string> version_commands_;
   std::vector<VcdSignal> signals_;
-  char next_ident_ = '!';
   bool enabled_ = true;
   bool dump_started_ = true;
   std::string top_scope_;
