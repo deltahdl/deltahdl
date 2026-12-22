@@ -22,17 +22,8 @@ Logic4Word ToggleNotifierOnViolation(Logic4Word current) {
 }
 
 bool IsDeterministicTimingCheckCondition(TimingCheckConditionKind kind) {
-  switch (kind) {
-    case TimingCheckConditionKind::kPlain:
-    case TimingCheckConditionKind::kNegate:
-    case TimingCheckConditionKind::kCaseEq:
-    case TimingCheckConditionKind::kCaseNeq:
-      return true;
-    case TimingCheckConditionKind::kEq:
-    case TimingCheckConditionKind::kNeq:
-      return false;
-  }
-  return false;
+  return kind != TimingCheckConditionKind::kEq &&
+         kind != TimingCheckConditionKind::kNeq;
 }
 
 bool TimingCheckConditionEnables(TimingCheckConditionKind kind,
@@ -52,11 +43,9 @@ bool TimingCheckConditionEnables(TimingCheckConditionKind kind,
     case TimingCheckConditionKind::kEq:
     case TimingCheckConditionKind::kCaseEq:
       return kBit == kRhs;
-    case TimingCheckConditionKind::kNeq:
-    case TimingCheckConditionKind::kCaseNeq:
+    default:
       return kBit != kRhs;
   }
-  return false;
 }
 
 static bool IsScalarConstant(const Expr* e) {
@@ -113,7 +102,6 @@ TimingCheckConditionClass ClassifyTimingCheckCondition(const Expr* condition) {
 }
 
 const Expr* TimingCheckConditioningSignal(const Expr* condition) {
-  if (condition == nullptr) return nullptr;
   if (condition->kind == ExprKind::kUnary &&
       condition->op == TokenKind::kTilde) {
     return condition->lhs;
@@ -126,23 +114,13 @@ const Expr* TimingCheckConditioningSignal(const Expr* condition) {
 
 bool TimingCheckUsesDelayedSignals(TimingCheckKind kind) {
   switch (kind) {
-    case TimingCheckKind::kSetup:
-    case TimingCheckKind::kHold:
-    case TimingCheckKind::kSetuphold:
-    case TimingCheckKind::kRecovery:
-    case TimingCheckKind::kRemoval:
-    case TimingCheckKind::kRecrem:
-    case TimingCheckKind::kWidth:
-    case TimingCheckKind::kPeriod:
-    case TimingCheckKind::kNochange:
-      return true;
-
     case TimingCheckKind::kSkew:
     case TimingCheckKind::kFullskew:
     case TimingCheckKind::kTimeskew:
       return false;
+    default:
+      return true;
   }
-  return false;
 }
 
 AdjustedNegativeTimingLimit AdjustNegativeTimingCheckLimit(

@@ -75,6 +75,11 @@ TEST(ConditionedTimingCheckRun, NegatedConditionAtOneSuppressesTheCheck) {
   ExpectSetupReports({{"~en", "1'b1", 0}, {"~en", "1'b0", 1}});
 }
 
+TEST(ConditionedTimingCheckRun, LogicallyNegatedConditionGatesByItsValue) {
+  ExpectSetupReports(
+      {{"!en", "1'b1", 0}, {"!en", "1'b0", 1}, {"!en", "1'bx", 0}});
+}
+
 TEST(ConditionedTimingCheckRun, ComparisonFormsEnableOrSuppressTheCheck) {
   ExpectSetupReports({
       {"en == 1'b1", "1'b1", 1},
