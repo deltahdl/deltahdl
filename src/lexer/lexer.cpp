@@ -430,6 +430,7 @@ Token Lexer::Next() {
   } else {
     taken_ = Scan();
   }
+  taken_end_ = pos_;
   return taken_;
 }
 
@@ -667,7 +668,8 @@ Token Lexer::LexEscapedIdentifier() {
 
 Lexer::SavedPos Lexer::SavePos() const {
   return {pos_,          line_,   column_,          has_peeked_,
-          in_attribute_, peeked_, keyword_version_, fsm_pragmas_claimed_};
+          in_attribute_, peeked_, keyword_version_, fsm_pragmas_claimed_,
+          taken_end_};
 }
 
 void Lexer::RestorePos(const SavedPos& saved) {
@@ -679,6 +681,7 @@ void Lexer::RestorePos(const SavedPos& saved) {
   peeked_ = saved.peeked;
   keyword_version_ = saved.keyword_version;
   fsm_pragmas_claimed_ = saved.fsm_pragmas_claimed;
+  taken_end_ = saved.taken_end;
 }
 
 }  // namespace delta

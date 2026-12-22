@@ -467,6 +467,7 @@ class Parser {
   bool TryParseDefaultArgSentinel(std::vector<FunctionArg>& args,
                                   FuncArgScan& scan);
   void ParseFunctionArgTrailer(FunctionArg& arg, bool require_identifiers);
+  void ParseArgDefault(FunctionArg& arg);
   void ParseOneFunctionArg(std::vector<FunctionArg>& args, FuncArgScan& scan,
                            bool require_identifiers);
   bool TryParseTfPortDeclaration(ModuleItem* item,

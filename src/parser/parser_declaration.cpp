@@ -414,9 +414,13 @@ void Parser::ParseFunctionArgTrailer(FunctionArg& arg,
                 Subclause("A.2.7"));
   }
   ParseUnpackedDims(arg.unpacked_dims);
-  if (Match(TokenKind::kEq)) {
-    arg.default_value = ParseExpr();
-  }
+  if (Match(TokenKind::kEq)) ParseArgDefault(arg);
+}
+
+void Parser::ParseArgDefault(FunctionArg& arg) {
+  const auto kBegin = lexer_.TakenEndOffset();
+  arg.default_value = ParseExpr();
+  arg.default_text = lexer_.SourceText(kBegin, lexer_.TakenEndOffset());
 }
 
 void Parser::ParseOneFunctionArg(std::vector<FunctionArg>& args,

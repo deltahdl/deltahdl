@@ -334,7 +334,7 @@ bool ShareABit(const SpecifyTerminal& a, const SpecifyTerminal& b,
   const std::optional<BitSpan> kSpanA = SelectedSpan(a, constants);
   const std::optional<BitSpan> kSpanB = SelectedSpan(b, constants);
   if (!kSpanA || !kSpanB) {
-    return SameExpression(a.range_left, b.range_left, Parentheses::kIgnore);
+    return SameExpression(a.range_left, b.range_left);
   }
   return std::max(kSpanA->low, kSpanB->low) <=
          std::min(kSpanA->high, kSpanB->high);
@@ -471,7 +471,7 @@ void CheckEdgePathUniqueness(const std::vector<SpecifyItem*>& edge_paths,
     if (p.condition == nullptr) continue;
     if (p.edge != c.edge) continue;
     if (!ComparePaths(p, c, constants).any) continue;
-    if (!SameExpression(p.condition, c.condition, Parentheses::kIgnore)) {
+    if (!SameExpression(p.condition, c.condition)) {
       continue;
     }
     diag.Error(edge_paths[cur]->loc,

@@ -67,6 +67,12 @@ TEST(OutOfBlockDefaultElaboration, ATypeInTheDefaultIsCompared) {
       {"$bits(type(int))", "$bits(type(byte))"},
       {"$bits(type(int))", "$bits(type(int'(1)))"},
       {"$bits(type(int'(1)))", "$bits(type(int))"},
+      {"$bits(type(int))", "$bits(type(int signed))"},
+      {"$bits(type(logic [3:0]))", "$bits(type(logic [7:0]))"},
+      {"$bits(type(struct packed { logic [1:0] v; }))",
+       "$bits(type(struct packed { logic [2:0] v; }))"},
+      {"$bits(type(struct packed { int v; }))",
+       "$bits(type(struct packed { int signed v; }))"},
   };
   for (const auto& [kPrototype, kBody] : kDefaults) {
     ExpectOnlyTheSameDefaultAccepted("int", kPrototype, kBody);
@@ -76,6 +82,32 @@ TEST(OutOfBlockDefaultElaboration, ATypeInTheDefaultIsCompared) {
 TEST(OutOfBlockDefaultElaboration, AnAssignmentPatternsKeysAreCompared) {
   ExpectOnlyTheSameDefaultAccepted("pair_t", "'{hi: 4'd1, lo: 4'd2}",
                                    "'{lo: 4'd1, hi: 4'd2}");
+}
+
+TEST(OutOfBlockDefaultElaboration, SpacesAndCommentsAreNoPartOfTheDefault) {
+  EXPECT_TRUE(
+      ElabOk(MethodWithDefaults("int", "K + 1", "K /* one more */  +1")));
+}
+
+TEST(OutOfBlockDefaultElaboration, DefaultsOfFormalsInTheBodyAreCompared) {
+  const std::string kPrototype =
+      "class C;\n"
+      "  extern function int foo(int a = {4'd1, 4'd2}, int b = 3);\n"
+      "endclass\n"
+      "function int C::foo;\n"
+      "  input int a = {4'd1, 4'd2};\n";
+  const std::string kTail =
+      "  return 1;\n"
+      "endfunction\n"
+      "module m;\n"
+      "endmodule\n";
+  EXPECT_TRUE(ElabOk(kPrototype + "  input int b = 3;\n" + kTail));
+  ElabFixture f;
+  ElaborateSrc(kPrototype + "  input int b = 4;\n" + kTail, f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "argument 'b' has a default value that is not "
+                            "syntactically identical to the prototype",
+                            4, "8.24"));
 }
 
 TEST(OutOfBlockDefaultElaboration, AReturnTypeOfAnotherClassKeepsItsScope) {

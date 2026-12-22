@@ -37,18 +37,11 @@ bool SameType(const DataType* a, const DataType* b) {
 
 }  // namespace
 
-bool SameExpression(const Expr* a, const Expr* b, Parentheses parentheses) {
+bool SameExpression(const Expr* a, const Expr* b) {
   if (a == nullptr || b == nullptr) return a == b;
   if (OwnSpelling(*a) != OwnSpelling(*b)) return false;
-  if (parentheses == Parentheses::kDistinguish &&
-      a->is_parenthesized != b->is_parenthesized) {
-    return false;
-  }
   return SameType(a->type_value, b->type_value) &&
-         std::ranges::equal(OperandsOf(*a), OperandsOf(*b),
-                            [parentheses](const Expr* x, const Expr* y) {
-                              return SameExpression(x, y, parentheses);
-                            });
+         std::ranges::equal(OperandsOf(*a), OperandsOf(*b), SameExpression);
 }
 
 }  // namespace delta

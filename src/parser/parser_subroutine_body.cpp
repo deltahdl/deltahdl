@@ -62,9 +62,7 @@ void Parser::ParseTfPortDeclarators(ModuleItem* item, const TfPortHeader& hdr) {
     arg.data_type = hdr.dt;
     arg.name = Expect(TokenKind::kIdentifier, Subclause("13.3")).text;
     ParseUnpackedDims(arg.unpacked_dims);
-    if (Match(TokenKind::kEq)) {
-      arg.default_value = ParseExpr();
-    }
+    if (Match(TokenKind::kEq)) ParseArgDefault(arg);
     item->func_args.push_back(arg);
   } while (Match(TokenKind::kComma));
   Expect(TokenKind::kSemicolon, Subclause("13.3"));

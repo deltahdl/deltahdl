@@ -25,6 +25,11 @@ class Lexer {
   Token Peek();
   SourceLoc TakenEnd() const;
 
+  uint32_t TakenEndOffset() const { return taken_end_; }
+  std::string_view SourceText(uint32_t from, uint32_t to) const {
+    return source_.substr(from, to - from);
+  }
+
   Token NextFilePathSpec();
 
   const std::unordered_set<std::string_view>& DottedEscapedNames() const {
@@ -79,6 +84,7 @@ class Lexer {
     Token peeked;
     KeywordVersion keyword_version;
     std::size_t fsm_pragmas_claimed;
+    uint32_t taken_end;
   };
   SavedPos SavePos() const;
   void RestorePos(const SavedPos& saved);
@@ -169,6 +175,7 @@ class Lexer {
   bool in_attribute_ = false;
   Token peeked_;
   Token taken_;
+  uint32_t taken_end_ = 0;
   KeywordVersion keyword_version_ = KeywordVersion::kVer18002023;
   std::vector<FsmStatePragma> fsm_state_pragmas_;
   std::vector<FsmPartSelectPragma> fsm_part_select_pragmas_;

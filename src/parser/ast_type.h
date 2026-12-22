@@ -160,6 +160,7 @@ struct FunctionArg {
   DataType data_type;
   std::string_view name;
   Expr* default_value = nullptr;
+  std::string_view default_text;
   std::vector<Expr*> unpacked_dims;
   bool is_untyped = false;
 };

@@ -6,12 +6,14 @@
 #include <vector>
 
 #include "common/diagnostic.h"
+#include "common/source_mgr.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_classes.h"
-#include "elaborator/expression_spelling.h"
 #include "elaborator/type_eval.h"
+#include "lexer/lexer.h"
+#include "lexer/token.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
 #include "parser/ast_module.h"
@@ -36,6 +38,17 @@ struct OutOfBlockScope {
   Subclause subclause;
   bool compare_names = false;
 };
+
+static std::vector<std::string_view> TokensOf(std::string_view text) {
+  const SourceManager kNoFiles{};
+  DiagEngine reported_when_parsed(kNoFiles);
+  Lexer lexer(text, 0, reported_when_parsed);
+  std::vector<std::string_view> tokens;
+  for (Token token = lexer.Next(); !token.IsEof(); token = lexer.Next()) {
+    tokens.push_back(token.text);
+  }
+  return tokens;
+}
 
 static void CheckOutOfBlockArg(const FunctionArg& proto_arg,
                                const FunctionArg& impl_arg,
@@ -66,10 +79,8 @@ static void CheckOutOfBlockArg(const FunctionArg& proto_arg,
                     scope.name, scope.separator, impl->name, impl_arg.name),
         scope.subclause);
   }
-  const Expr* impl_default = impl_arg.default_value;
-  if (impl_default != nullptr &&
-      !SameExpression(proto_arg.default_value, impl_default,
-                      Parentheses::kDistinguish)) {
+  if (impl_arg.default_value != nullptr &&
+      TokensOf(proto_arg.default_text) != TokensOf(impl_arg.default_text)) {
     diag.Error(
         impl->loc,
         std::format("out-of-block declaration for '{}{}{}' argument "
