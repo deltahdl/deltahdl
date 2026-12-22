@@ -737,4 +737,56 @@ TEST(OperatorElaboration, ReductionOrOperatorElaborates) {
   ExpectConditionAccepted("|a");
 }
 
+TEST(OperatorElaboration, PostfixIncrementOperatorIsRejected) {
+  ExpectConditionReported("g++",
+                          "postfix operator '++' is not permitted in a "
+                          "state-dependent path conditional expression");
+}
+
+TEST(OperatorElaboration, TaggedExpressionIsRejected) {
+  ExpectConditionReported("tagged Valid",
+                          "a tagged expression is not permitted in a "
+                          "state-dependent path conditional expression");
+}
+
+TEST(OperatorElaboration, NetOfAnInstanceArrayElementIsRejected) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module sub;\n"
+      "  wire q;\n"
+      "endmodule\n"
+      "module m(input a, output y);\n"
+      "  sub u[1:0]();\n"
+      "  specify\n"
+      "    if (u[0].q) (a => y) = 5;\n"
+      "  endspecify\n"
+      "endmodule\n",
+      f, "m");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "state-dependent path condition operand 'u.q' may "
+                            "not be a hierarchical name reaching another scope",
+                            7, "30.4.4.1"));
+}
+
+TEST(OperatorElaboration, SignalOfAnInterfaceArrayPortElementElaborates) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "interface ifc;\n"
+      "  logic en;\n"
+      "endinterface\n"
+      "module m(ifc p[2], input a, output y);\n"
+      "  specify\n"
+      "    if (p[0].en) (a => y) = 5;\n"
+      "  endspecify\n"
+      "endmodule\n"
+      "module top;\n"
+      "  ifc i[2]();\n"
+      "  wire a, y;\n"
+      "  m u(i, a, y);\n"
+      "endmodule\n",
+      f, "top");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

@@ -621,6 +621,13 @@ TEST(SpecparamElaboration, ScopedParameterInASpecifyDelayIsReported) {
                                    "CU");
 }
 
+TEST(SpecparamElaboration, ScopedParameterInAPathConditionIsReported) {
+  for (const char* item :
+       {"if (pk::PW) (a => b) = 5;", "if (c && pk::PW) (a => b) = 5;"}) {
+    ExpectParameterReportedInSpecify(item, "PW");
+  }
+}
+
 TEST(SpecparamElaboration, ParameterInANestedModuleSpecifyBlockIsReported) {
   const std::string kHead =
       "module o;\n"

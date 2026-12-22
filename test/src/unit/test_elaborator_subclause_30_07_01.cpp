@@ -231,4 +231,18 @@ TEST(PulseControlTerminalElaboration, NonPathSpecificSkipsTerminalCheck) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(PulseControlTerminalElaboration, NonPathSpecificLimitPairElaborates) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m(input clk, output q);\n"
+      "  specify\n"
+      "    (clk => q) = 12;\n"
+      "    specparam PATHPULSE$ = (1, 3);\n"
+      "  endspecify\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

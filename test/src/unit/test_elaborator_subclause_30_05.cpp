@@ -178,4 +178,8 @@ TEST(SpecifyPathDelayElaboration, AcceptsModuleBodySpecparam) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(SpecifyPathDelayElaboration, RejectsVariableUnderAPostfixOperator) {
+  EXPECT_TRUE(PathOperandReported("  int v = 5;", "(a => y) = v++;", "v", 4));
+}
+
 }  // namespace

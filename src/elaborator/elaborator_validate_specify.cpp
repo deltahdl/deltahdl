@@ -30,8 +30,7 @@ void RegisterSpecifyBlockSpecparams(const ModuleItem* item, RtlirModule* mod,
                                     SpecparamNameSets names, DiagEngine& diag) {
   std::unordered_set<std::string_view> in_block;
   for (const auto* sp : item->specify_items) {
-    if (!sp || sp->kind != SpecifyItemKind::kSpecparam) continue;
-    if (sp->is_pathpulse || sp->param_name.starts_with("PATHPULSE$")) continue;
+    if (sp->kind != SpecifyItemKind::kSpecparam || sp->is_pathpulse) continue;
     if (!in_block.insert(sp->param_name).second) {
       diag.Error(sp->loc,
                  std::format("redeclaration of specparam '{}' in the specify "
@@ -89,7 +88,6 @@ IfaceTerminal ResolveIfaceTerminal(const SpecifyTerminal& t,
                                    const PortMap& port_map,
                                    const IfaceMap& iface_map) {
   IfaceTerminal r;
-  if (t.interface_name.empty()) return r;
   auto pit = port_map.find(t.interface_name);
   if (pit == port_map.end()) return r;
   const PortDecl* p = pit->second;
@@ -99,7 +97,7 @@ IfaceTerminal ResolveIfaceTerminal(const SpecifyTerminal& t,
   std::string_view mp_name = p->data_type.modport_name;
   if (mp_name.empty()) return r;
   for (const auto* mp : iit->second->modports) {
-    if (!mp || mp->name != mp_name) continue;
+    if (mp->name != mp_name) continue;
     for (const auto& member : mp->ports) {
       if (member.name != t.name) continue;
       r.dir = member.direction;
@@ -209,9 +207,8 @@ ModuleSignals BuildLocalSignals(const ModuleDecl* mod,
                                 const PortMap& port_map) {
   ModuleSignals signals;
   for (auto* mi : mod->items) {
-    if ((mi->kind != ModuleItemKind::kNetDecl &&
-         mi->kind != ModuleItemKind::kVarDecl) ||
-        mi->name.empty()) {
+    if (mi->kind != ModuleItemKind::kNetDecl &&
+        mi->kind != ModuleItemKind::kVarDecl) {
       continue;
     }
     if (!port_map.contains(mi->name)) {
@@ -720,7 +717,7 @@ void CheckDelayExpr(const Expr* e, SourceLoc loc, const SignalSet& specparams,
 SignalSet CollectSpecparams(const ModuleItem* item) {
   SignalSet specparams;
   for (auto* si : item->specify_items) {
-    if (si->kind == SpecifyItemKind::kSpecparam && !si->param_name.empty()) {
+    if (si->kind == SpecifyItemKind::kSpecparam) {
       specparams.insert(si->param_name);
     }
   }
@@ -731,7 +728,7 @@ SignalSet CollectSpecparamsInScope(const ModuleDecl* mod,
                                    const ModuleItem* block) {
   SignalSet specparams = CollectSpecparams(block);
   for (auto* item : mod->items) {
-    if (item->kind == ModuleItemKind::kSpecparam && !item->name.empty()) {
+    if (item->kind == ModuleItemKind::kSpecparam) {
       specparams.insert(item->name);
     }
   }
@@ -740,9 +737,7 @@ SignalSet CollectSpecparamsInScope(const ModuleDecl* mod,
 
 void Elaborator::ValidateSpecifyBlocks() {
   IfaceMap iface_map;
-  for (const auto* iface : unit_->interfaces) {
-    if (iface && !iface->name.empty()) iface_map[iface->name] = iface;
-  }
+  for (const auto* iface : unit_->interfaces) iface_map[iface->name] = iface;
   auto check_modules = [&](const std::vector<ModuleDecl*>& modules) {
     for (auto* mod : modules) {
       const SpecifyConstants kConstants(*mod, typedefs_, arena_);

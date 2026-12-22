@@ -405,4 +405,45 @@ TEST(SpecifyInterfaceTerminal, RefModportMemberRejectedAsPathDestination) {
       ReportedError(f.diag.Diagnostics(), "ref modport member", 7, "25.6"));
 }
 
+TEST(SpecifyInterfaceTerminal, AGenericInterfaceSignalIsATerminal) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(std::string(kBusWithVector) +
+                                  "module m(interface p, input i, output o);\n"
+                                  "  specify\n"
+                                  "    (p.a => o) = 5;\n"
+                                  "    (i => p.b) = 5;\n"
+                                  "  endspecify\n"
+                                  "endmodule\n"
+                                  "module top;\n"
+                                  "  Bus b();\n"
+                                  "  wire i, o;\n"
+                                  "  m u(b, i, o);\n"
+                                  "endmodule\n",
+                              f, "top");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(SpecifyInterfaceTerminal, DirectionsComeFromTheModportThePortNames) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface Bus;\n"
+      "  logic a, b;\n"
+      "  modport rev(input b, output a);\n"
+      "  modport mp(input a, output b);\n"
+      "endinterface\n"
+      "module m(Bus.mp p, input i, output o);\n"
+      "  specify\n"
+      "    (p.a => o) = 5;\n"
+      "    (i => p.b) = 5;\n"
+      "    (p.b => o) = 5;\n"
+      "    (i => p.a) = 5;\n"
+      "  endspecify\n"
+      "endmodule\n",
+      f);
+  ExpectSourceRejected(f, "p.b", 10);
+  ExpectDestinationRejected(f, "p.a", 11);
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
 }  // namespace

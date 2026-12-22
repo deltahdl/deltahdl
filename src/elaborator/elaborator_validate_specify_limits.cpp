@@ -25,9 +25,7 @@ static ScopeMap BuildSpecifyConstantScope(const ModuleDecl* mod,
   ScopeMap scope;
   for (const auto& param : mod->params) scope.emplace(param.first, 0);
   for (auto* item : mod->items) {
-    if (item->kind == ModuleItemKind::kParamDecl && !item->name.empty()) {
-      scope.emplace(item->name, 0);
-    }
+    if (item->kind == ModuleItemKind::kParamDecl) scope.emplace(item->name, 0);
   }
   for (std::string_view sp : CollectSpecparamsInScope(mod, block)) {
     scope.emplace(sp, 0);
@@ -189,28 +187,41 @@ static std::string ConditionOpMessage(const Expr* e) {
 }
 
 static std::string DottedName(const Expr* e) {
-  if (e == nullptr) return {};
-  if (e->kind == ExprKind::kIdentifier) return std::string(e->text);
-  if (e->kind != ExprKind::kMemberAccess) return {};
+  if (e->kind == ExprKind::kSelect) return DottedName(e->base);
+  if (e->kind != ExprKind::kMemberAccess) return std::string(e->text);
   return DottedName(e->lhs) + "." + DottedName(e->rhs);
+}
+
+static const Expr* HeadOfName(const Expr* e) {
+  while (e->kind == ExprKind::kMemberAccess || e->kind == ExprKind::kSelect) {
+    e = e->kind == ExprKind::kSelect ? e->base : e->lhs;
+  }
+  return e;
 }
 
 static void CheckConditionMemberOperand(const Expr* e, SourceLoc loc,
                                         const PortMap& port_map,
                                         DiagEngine& diag) {
   if (e->is_scope_resolution) return;
-  const Expr* head = e;
-  while (head->kind == ExprKind::kMemberAccess && head->lhs != nullptr) {
-    head = head->lhs;
-  }
-  if (head->kind == ExprKind::kIdentifier &&
-      port_map.find(head->text) != port_map.end()) {
-    return;
-  }
+  if (port_map.contains(HeadOfName(e)->text)) return;
   diag.Error(loc,
              std::format("state-dependent path condition operand '{}' may "
                          "not be a hierarchical name reaching another scope",
                          DottedName(e)),
+             Subclause("30.4.4.1"));
+}
+
+static void CheckConditionNameOperand(const Expr* e, SourceLoc loc,
+                                      const PortMap& port_map,
+                                      DiagEngine& diag) {
+  auto it = port_map.find(e->text);
+  if (it == port_map.end() || it->second->direction != Direction::kOutput) {
+    return;
+  }
+  diag.Error(loc,
+             std::format("state-dependent path condition operand "
+                         "'{}' may not be an output port",
+                         e->text),
              Subclause("30.4.4.1"));
 }
 
@@ -243,17 +254,9 @@ void CheckConditionExpr(const Expr* e, SourceLoc loc, const PortMap& port_map,
     return;
   }
   switch (e->kind) {
-    case ExprKind::kIdentifier: {
-      auto it = port_map.find(e->text);
-      if (it != port_map.end() && it->second->direction == Direction::kOutput) {
-        diag.Error(loc,
-                   std::format("state-dependent path condition operand "
-                               "'{}' may not be an output port",
-                               e->text),
-                   Subclause("30.4.4.1"));
-      }
+    case ExprKind::kIdentifier:
+      CheckConditionNameOperand(e, loc, port_map, diag);
       return;
-    }
     case ExprKind::kMemberAccess:
       CheckConditionMemberOperand(e, loc, port_map, diag);
       return;
@@ -313,7 +316,6 @@ void ValidateConditionExprs(const ModuleDecl* mod, const PortMap& port_map,
 void CheckPulseControlTerminals(const SpecifyItem* si, const PortMap& port_map,
                                 DiagEngine& diag) {
   if (si->kind != SpecifyItemKind::kSpecparam || !si->is_pathpulse) return;
-  if (si->pathpulse_input.empty() && si->pathpulse_output.empty()) return;
   auto in_it = port_map.find(si->pathpulse_input);
   if (in_it != port_map.end() &&
       in_it->second->direction == Direction::kOutput) {

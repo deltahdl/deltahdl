@@ -336,4 +336,13 @@ TEST(SpecifyTerminalElaboration, IntOutputVariableAsDestinationElaborates) {
   EXPECT_TRUE(TerminalsAccepted("input i, output int o", "(i *> o) = 5;"));
 }
 
+TEST(SpecifyTerminalElaboration, UntypedVariableInputAsSourceErrors) {
+  EXPECT_TRUE(TerminalReported("input var i, output o", "(i => o) = 5;",
+                               "module path source 'i' must be a net"));
+}
+
+TEST(SpecifyTerminalElaboration, UntypedVariableOutputAsDestinationElaborates) {
+  EXPECT_TRUE(TerminalsAccepted("input i, output var o", "(i => o) = 5;"));
+}
+
 }  // namespace
