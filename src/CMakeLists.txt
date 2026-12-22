@@ -676,6 +676,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/net_data_type.cpp
     elaborator/net_or_variable_type.cpp
     elaborator/expression_self_type.cpp
+    elaborator/expression_spelling.cpp
     elaborator/final_param_values.cpp
     elaborator/unpacked_array_type.cpp
     elaborator/simple_bit_vector.cpp

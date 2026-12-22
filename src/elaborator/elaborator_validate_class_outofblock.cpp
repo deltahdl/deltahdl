@@ -10,6 +10,7 @@
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_classes.h"
+#include "elaborator/expression_spelling.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
@@ -21,36 +22,12 @@ namespace delta {
 static const ModuleItem* FindExternPrototype(const ClassDecl* cls,
                                              std::string_view name) {
   for (const auto* m : cls->members) {
-    if (m->kind == ClassMemberKind::kMethod && m->method &&
-        m->method->name == name && m->method->is_extern) {
+    if (m->kind == ClassMemberKind::kMethod && m->method->name == name &&
+        m->method->is_extern) {
       return m->method;
     }
   }
   return nullptr;
-}
-
-static bool DefaultArgExprsEqual(const Expr* a, const Expr* b) {
-  if (a == nullptr || b == nullptr) return a == b;
-  if (a->kind != b->kind || a->op != b->op || a->text != b->text ||
-      a->scope_prefix != b->scope_prefix || a->callee != b->callee ||
-      a->int_val != b->int_val || a->real_val != b->real_val ||
-      a->is_parenthesized != b->is_parenthesized) {
-    return false;
-  }
-  if (!DefaultArgExprsEqual(a->lhs, b->lhs) ||
-      !DefaultArgExprsEqual(a->rhs, b->rhs) ||
-      !DefaultArgExprsEqual(a->condition, b->condition) ||
-      !DefaultArgExprsEqual(a->true_expr, b->true_expr) ||
-      !DefaultArgExprsEqual(a->false_expr, b->false_expr) ||
-      !DefaultArgExprsEqual(a->base, b->base) ||
-      !DefaultArgExprsEqual(a->index, b->index)) {
-    return false;
-  }
-  if (a->args.size() != b->args.size()) return false;
-  for (size_t i = 0; i < a->args.size(); ++i) {
-    if (!DefaultArgExprsEqual(a->args[i], b->args[i])) return false;
-  }
-  return true;
 }
 
 struct OutOfBlockScope {
@@ -91,7 +68,8 @@ static void CheckOutOfBlockArg(const FunctionArg& proto_arg,
   }
   const Expr* impl_default = impl_arg.default_value;
   if (impl_default != nullptr &&
-      !DefaultArgExprsEqual(proto_arg.default_value, impl_default)) {
+      !SameExpression(proto_arg.default_value, impl_default,
+                      Parentheses::kDistinguish)) {
     diag.Error(
         impl->loc,
         std::format("out-of-block declaration for '{}{}{}' argument "
