@@ -751,6 +751,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/eval_struct_pattern.cpp
     simulator/eval_systask_io.cpp
     simulator/eval_systask_scanf.cpp
+    simulator/scan_input.cpp
     simulator/eval_systask_pla.cpp
     simulator/eval_systask_query.cpp
     simulator/eval_systask_readmem.cpp

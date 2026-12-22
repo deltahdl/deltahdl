@@ -185,11 +185,10 @@ static char DefaultRadixForDisplayWriteTask(std::string_view callee) {
   }
 }
 
-static std::string ByteArrayText(std::string_view name, SimContext& ctx) {
+std::string BytesOfArray(std::string_view name, SimContext& ctx) {
   std::string out;
   auto add = [&out](const Logic4Vec& v) {
-    char c = static_cast<char>(v.ToUint64() & 0xFFU);
-    if (c != 0) out += c;
+    out += static_cast<char>(v.ToUint64() & 0xFFU);
   };
   if (const QueueObject* q = ctx.FindQueue(name)) {
     for (const Logic4Vec& v : q->elements) add(v);
@@ -202,6 +201,12 @@ static std::string ByteArrayText(std::string_view name, SimContext& ctx) {
     if (Variable* elem = ctx.FindVariable(elem_name)) add(elem->value);
   }
   return out;
+}
+
+static std::string ByteArrayText(std::string_view name, SimContext& ctx) {
+  std::string text = BytesOfArray(name, ctx);
+  std::erase(text, '\0');
+  return text;
 }
 
 UnpackedAggregateKind ClassifyUnpackedAggregate(const Expr* arg,

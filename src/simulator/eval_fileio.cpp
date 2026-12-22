@@ -19,6 +19,7 @@
 #include "simulator/eval_string.h"
 #include "simulator/eval_systask_internal.h"
 #include "simulator/evaluation.h"
+#include "simulator/scan_input.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
@@ -237,67 +238,19 @@ static Logic4Vec EvalUngetc(const Expr* expr, SimContext& ctx, Arena& arena) {
   return MakeLogic4VecVal(arena, 32, 0);
 }
 
-static std::string ReadFileContent(FILE* fp) {
-  std::string content;
-  int c = 0;
-  while ((c = std::fgetc(fp)) != EOF) {
-    content += static_cast<char>(c);
-  }
-  return content;
-}
-
-static bool ScanArgHasUnknownBits(const Expr* arg, SimContext& ctx,
-                                  Arena& arena) {
-  if (arg->kind == ExprKind::kStringLiteral) return false;
-  Logic4Vec v = EvalExpr(arg, ctx, arena);
-  for (uint32_t w = 0; w < v.nwords; ++w) {
-    if (v.words[w].bval != 0) return true;
-  }
-  return false;
-}
-
-static bool IsScanSpace(char c) {
-  return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' ||
-         c == '\v';
-}
-
 static Logic4Vec EvalFscanf(const Expr* expr, SimContext& ctx, Arena& arena) {
-  if (expr->args.size() < 3) return MakeLogic4VecVal(arena, 32, 0);
-
-  if (ScanArgHasUnknownBits(expr->args[1], ctx, arena)) {
+  if (HasUnknownBits(EvalExpr(expr->args[1], ctx, arena)))
     return MakeLogic4VecVal(arena, 32, 0xFFFFFFFF);
-  }
 
   uint32_t fd = FdFromArg(expr->args[0], ctx, arena);
   FILE* fp = ReadableHandle(fd, ctx);
   if (!fp) return MakeLogic4VecVal(arena, 32, 0);
 
-  long start = std::ftell(fp);
-  std::string input = ReadFileContent(fp);
-  std::fseek(fp, start, SEEK_SET);
-
-  std::string fmt = ResolveFormatArg(expr->args[1], ctx, arena);
-  size_t consumed = 0;
-  bool hit_end = false;
-  ScanRequest req{input,
-                  fmt,
-                  expr->args.data() + 2,
-                  expr->args.size() - 2,
-                  consumed,
-                  expr->range.start,
-                  &hit_end};
-  uint32_t matched = RunScanf(req, ctx, arena);
-
-  std::fseek(fp, start + static_cast<long>(consumed), SEEK_SET);
-
-  ctx.SetFdEofDetected(fd, hit_end);
-
-  if (matched == 0) {
-    size_t p = consumed;
-    while (p < input.size() && IsScanSpace(input[p])) ++p;
-    if (p >= input.size()) return MakeLogic4VecVal(arena, 32, 0xFFFFFFFF);
-  }
-  return MakeLogic4VecVal(arena, 32, matched);
+  ScanInput input(fp);
+  uint32_t code = RunScanf(expr, input, ctx, arena);
+  input.GiveBackUnread();
+  ctx.SetFdEofDetected(fd, input.EndDetected());
+  return MakeLogic4VecVal(arena, 32, code);
 }
 
 struct FileWord {

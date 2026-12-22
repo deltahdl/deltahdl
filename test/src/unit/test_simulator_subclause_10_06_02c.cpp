@@ -210,4 +210,28 @@ TEST(ForceReleaseSim, AnAssignmentWithinAnExpressionKeepsTheForce) {
   EXPECT_EQ(RunAndGet(src, "r"), 0x11u);
 }
 
+TEST(ForceReleaseSim, AScannedNumberKeepsTheForceOnAReg) {
+  const char* src =
+      "module t;\n"
+      "  logic [7:0] x;\n"
+      "  initial begin\n"
+      "    force x = 8'h11;\n"
+      "    void'($sscanf(\"44\", \"%h\", x));\n"
+      "  end\n"
+      "endmodule\n";
+  EXPECT_EQ(RunAndGet(src, "x"), 0x11u);
+}
+
+TEST(ForceReleaseSim, AScannedNumberKeepsTheForceOnAnInt) {
+  const char* src =
+      "module t;\n"
+      "  int k;\n"
+      "  initial begin\n"
+      "    force k = 5;\n"
+      "    void'($sscanf(\"9\", \"%d\", k));\n"
+      "  end\n"
+      "endmodule\n";
+  EXPECT_EQ(RunAndGet(src, "k"), 5u);
+}
+
 }  // namespace

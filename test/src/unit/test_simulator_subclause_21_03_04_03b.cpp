@@ -67,7 +67,7 @@ TEST(ScanfDestinations, SscanfTreatsTheSameNulAsWhiteSpace) {
   EXPECT_EQ(out, "2 7 8\n");
 }
 
-TEST(ScanfDestinations, DISABLED_ShortrealDestinationOverflowBecomesInfinity) {
+TEST(ScanfDestinations, ShortrealDestinationOverflowBecomesInfinity) {
   SimFixture f;
   std::string out = RunCapture(
       "module t;\n"

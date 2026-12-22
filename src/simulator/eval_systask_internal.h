@@ -14,12 +14,11 @@
 namespace delta {
 
 struct Expr;
-struct Variable;
 class SimContext;
 class Arena;
+class ScanInput;
 
 Logic4Vec ScanStringToVec(Arena& arena, const std::string& str, uint32_t width);
-void StoreRealField(Variable* var, Arena& arena, double d);
 struct ScanDigit {
   int val = 0;
   bool is_x = false;
@@ -27,17 +26,8 @@ struct ScanDigit {
 };
 Logic4Vec PackScannedDigits(Arena& arena, const std::vector<ScanDigit>& digits,
                             uint32_t bits_per_digit, uint32_t width);
-struct ScanRequest {
-  const std::string& input;
-  const std::string& fmt;
-  Expr* const* dest;
-  size_t ndest;
-  size_t& consumed;
-  SourceLoc loc;
-  bool* hit_end = nullptr;
-};
-
-uint32_t RunScanf(const ScanRequest& req, SimContext& ctx, Arena& arena);
+uint32_t RunScanf(const Expr* call, ScanInput& input, SimContext& ctx,
+                  Arena& arena);
 
 void StoreStringResult(const Expr* dest, const std::string& output,
                        SimContext& ctx, Arena& arena);
@@ -103,5 +93,6 @@ enum class UnpackedAggregateKind : uint8_t {
 };
 UnpackedAggregateKind ClassifyUnpackedAggregate(const Expr* arg,
                                                 SimContext& ctx);
+std::string BytesOfArray(std::string_view name, SimContext& ctx);
 
 }  // namespace delta
