@@ -497,8 +497,14 @@ TEST(InterconnectElaboration, SelectOfAnInterconnectConnects) {
                            "  buf (ica[1], x);\n"}) {
     EXPECT_TRUE(ElabOk(kHead + inst + "endmodule\n")) << inst;
   }
-  EXPECT_TRUE(InterconnectUseReported(kHead + "  c u(.a(w[icv]));\nendmodule\n",
-                                      kInExpression, 9));
+  for (const char* inst :
+       {"  c u(.a(w[icv]));\n", "  c2 u(.a(w[1:icv]));\n",
+        "  c u(.a({icv, w}[0]));\n", "  c2 u(.a('{icv[0], w[0]}));\n",
+        "  c u[1:0][icv:0](.a(w[0]));\n", "  c u[1:0][0:icv](.a(w[0]));\n"}) {
+    EXPECT_TRUE(
+        InterconnectUseReported(kHead + inst + "endmodule\n", kInExpression, 9))
+        << inst;
+  }
 }
 
 TEST(InterconnectElaboration, GateTerminalExpressionIsError) {
@@ -876,6 +882,11 @@ TEST(InterconnectElaboration, ClockingBlockNamingAnInterconnectIsError) {
       kEveryPlace, "",
       "  wire x, y;\n"
       "  clocking cb @(posedge x); input y; input v = y; endclocking\n"));
+  EXPECT_TRUE(AcceptedInEachPlace(
+      kEveryPlace, "",
+      "  interconnect ic;\n"
+      "  wire x, y;\n"
+      "  clocking cb @(posedge x); input y; input v = y; endclocking\n"));
 }
 
 TEST(InterconnectElaboration, CheckerArgumentThatIsAnInterconnectIsError) {
@@ -925,6 +936,24 @@ TEST(InterconnectElaboration, SpecifyBlockNamingAnInterconnectPortIsError) {
       "  specify $setup(c, posedge d &&& a, 1); endspecify\n"
       "endmodule\n",
       kInExpression, 2));
+  EXPECT_TRUE(
+      InterconnectUseReported("module t(output interconnect a, input wire b);\n"
+                              "  specify (b => a) = 1; endspecify\n"
+                              "endmodule\n",
+                              kInExpression, 2));
+  EXPECT_TRUE(
+      InterconnectUseReported("module t(input interconnect a, input wire b);\n"
+                              "  specify $hold(posedge a, b, 1); endspecify\n"
+                              "endmodule\n",
+                              kInExpression, 2));
+  EXPECT_TRUE(
+      ElabOk("module t(input interconnect a, input wire b, input wire c,\n"
+             "         output wire d);\n"
+             "  specify\n"
+             "    (b => d) = 1;\n"
+             "    $setup(b, posedge c, 1);\n"
+             "  endspecify\n"
+             "endmodule\n"));
   EXPECT_TRUE(
       ElabOk("module t(input wire a, output wire b, input wire c,\n"
              "         input wire e, output wire f, output wire g);\n"

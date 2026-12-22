@@ -24,7 +24,7 @@ namespace delta {
 using InterconnectNames = std::unordered_set<std::string_view>;
 
 bool IsInterconnectNetLvalue(const Expr* e, const InterconnectNames& names) {
-  if (e == nullptr || e->is_parenthesized) return false;
+  if (e->is_parenthesized) return false;
   switch (e->kind) {
     case ExprKind::kIdentifier:
       return names.count(e->text) != 0;
@@ -34,10 +34,9 @@ bool IsInterconnectNetLvalue(const Expr* e, const InterconnectNames& names) {
              IsInterconnectNetLvalue(e->base, names);
     case ExprKind::kConcatenation:
     case ExprKind::kAssignmentPattern:
-      return !e->elements.empty() &&
-             std::ranges::all_of(e->elements, [&](const Expr* element) {
-               return IsInterconnectNetLvalue(element, names);
-             });
+      return std::ranges::all_of(e->elements, [&](const Expr* element) {
+        return IsInterconnectNetLvalue(element, names);
+      });
     default:
       return false;
   }
