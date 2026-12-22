@@ -833,4 +833,24 @@ TEST(TypeDeclParsing, DISABLED_ErrorAutomaticInTheCompilationUnit) {
                             1, "6.8"));
 }
 
+TEST(TypeDeclParsing, AVariableOfAPackageTypeTakesNoDelay) {
+  auto r = Parse(
+      "package p;\n"
+      "  typedef int t;\n"
+      "endpackage\n"
+      "module m;\n"
+      "  p::t x;\n"
+      "  p::t #5 y;\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(r.diags, "expected '('", 6, "23.10.2"));
+  EXPECT_FALSE(ReportedError(r.diags, "expected", 5, "23.10.2"));
+}
+
+TEST(TypeDeclParsing, AParameterListTheSourceEndsInIsReported) {
+  auto r = Parse(
+      "module m;\n"
+      "  p::t #(1, (2");
+  EXPECT_TRUE(ReportedError(r.diags, "expected ')'", 2, "23.10.2"));
+}
+
 }  // namespace

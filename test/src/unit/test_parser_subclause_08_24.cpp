@@ -385,4 +385,13 @@ TEST(OutOfBlockDeclParsing, BareClassLocalReturnTypeIsRefused) {
   }
 }
 
+TEST(ClassParsing, AClassScopeWithoutAMethodNameIsReported) {
+  auto r = Parse(
+      "class C;\n"
+      "  extern function void f();\n"
+      "endclass\n"
+      "function C::(); endfunction\n");
+  EXPECT_TRUE(ReportedError(r.diags, "expected identifier", 4, "8.24"));
+}
+
 }  // namespace

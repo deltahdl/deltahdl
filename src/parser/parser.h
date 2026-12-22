@@ -449,7 +449,7 @@ class Parser {
   bool TryParseInlineAggregateType(DataType& dt);
   void ParseDynamicOverrideSpecifiers(ModuleItem* item);
   Direction ParseArgDirection(FunctionArg& arg, Direction sticky_dir,
-                              bool* was_explicit = nullptr);
+                              bool& was_explicit);
   void ParseFuncName(ModuleItem* item);
   void ParseFuncBody(ModuleItem* item);
   ModuleItem* ParseFunctionDecl(bool prototype_only = false);

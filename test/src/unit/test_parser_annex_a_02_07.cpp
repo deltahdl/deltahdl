@@ -835,4 +835,21 @@ TEST(TfPortItemIdentifier, EveryPrototypeMayOmitAPortName) {
   }
 }
 
+TEST(TaskDeclParsing, TfPortDeclRefStatic) {
+  auto r = Parse(
+      "module m;\n"
+      "  task automatic t;\n"
+      "    ref static int a;\n"
+      "    ref int b;\n"
+      "  endtask\n"
+      "endmodule\n");
+  ASSERT_NE(r.cu, nullptr);
+  EXPECT_FALSE(r.has_errors);
+  auto* tk = r.cu->modules[0]->items[0];
+  ASSERT_EQ(tk->func_args.size(), 2u);
+  EXPECT_EQ(tk->func_args[0].direction, Direction::kRef);
+  EXPECT_TRUE(tk->func_args[0].is_ref_static);
+  EXPECT_FALSE(tk->func_args[1].is_ref_static);
+}
+
 }  // namespace

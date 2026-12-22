@@ -15,6 +15,7 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
+#include "parser/ast_type.h"
 
 using namespace delta;
 
@@ -727,6 +728,27 @@ TEST(TypeOperatorParsing, TypeRefWithAVarOrNetKeywordAcceptedInEveryPlace) {
       "endmodule\n");
   ASSERT_NE(r.cu, nullptr);
   EXPECT_FALSE(r.has_errors);
+}
+
+TEST(TypeOperatorParsing, ATypedefNamesTheTypeAReferenceGives) {
+  auto r = Parse(
+      "module m;\n"
+      "  typedef type(union packed { byte a; bit [7:0] b; }) u_t;\n"
+      "  typedef type(enum { A, B }) e_t;\n"
+      "  typedef type(int'(1)) i_t;\n"
+      "endmodule\n");
+  ASSERT_NE(r.cu, nullptr);
+  EXPECT_FALSE(r.has_errors);
+  const auto* of_union = FindItemByName(r, "u_t");
+  const auto* of_enum = FindItemByName(r, "e_t");
+  const auto* of_cast = FindItemByName(r, "i_t");
+  ASSERT_NE(of_union, nullptr);
+  ASSERT_NE(of_enum, nullptr);
+  ASSERT_NE(of_cast, nullptr);
+  EXPECT_EQ(of_union->typedef_type.kind, DataTypeKind::kUnion);
+  EXPECT_EQ(of_enum->typedef_type.kind, DataTypeKind::kEnum);
+  ASSERT_NE(of_cast->typedef_type.type_ref_expr, nullptr);
+  EXPECT_EQ(of_cast->typedef_type.type_ref_expr->kind, ExprKind::kCast);
 }
 
 }  // namespace

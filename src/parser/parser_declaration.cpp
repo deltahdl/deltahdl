@@ -21,11 +21,9 @@ namespace {
 
 void InheritRefQualifiers(const std::vector<FunctionArg>& args,
                           FunctionArg& arg, bool dir_explicit) {
-  if (dir_explicit || arg.direction != Direction::kRef || args.empty()) return;
-  const auto& prev = args.back();
-  if (prev.direction != Direction::kRef) return;
-  arg.is_const = arg.is_const || prev.is_const;
-  arg.is_ref_static = arg.is_ref_static || prev.is_ref_static;
+  if (dir_explicit || arg.direction != Direction::kRef) return;
+  arg.is_const = args.back().is_const;
+  arg.is_ref_static = args.back().is_ref_static;
 }
 
 void ResolveImplicitArgDataType(FunctionArg& arg,
@@ -49,14 +47,12 @@ void ResolveImplicitArgDataType(FunctionArg& arg,
 
 DataTypeKind ForwardAggregateKind(TokenKind kw) {
   switch (kw) {
-    case TokenKind::kKwEnum:
-      return DataTypeKind::kEnum;
     case TokenKind::kKwStruct:
       return DataTypeKind::kStruct;
     case TokenKind::kKwUnion:
       return DataTypeKind::kUnion;
     default:
-      return DataTypeKind::kImplicit;
+      return DataTypeKind::kEnum;
   }
 }
 
@@ -295,7 +291,6 @@ ModuleItem* Parser::ParseNettypeDecl() {
   item->name = Expect(TokenKind::kIdentifier, Subclause("6.6.7")).text;
 
   if (item->typedef_type.kind == DataTypeKind::kImplicit &&
-      item->typedef_type.type_name.empty() &&
       item->typedef_type.type_ref_expr == nullptr) {
     diag_.Error(item->loc, "nettype declaration requires an explicit data type",
                 Subclause("6.6.7"));
@@ -327,8 +322,8 @@ void Parser::ParseNettypeWithClause(ModuleItem* item) {
 }
 
 Direction Parser::ParseArgDirection(FunctionArg& arg, Direction sticky_dir,
-                                    bool* was_explicit) {
-  if (was_explicit) *was_explicit = true;
+                                    bool& was_explicit) {
+  was_explicit = true;
   auto reject_extra_direction = [&](Direction first) {
     while (IsDirectionQualifierKw(CurrentToken().kind)) {
       bool involves_ref = first == Direction::kRef || Check(TokenKind::kKwRef);
@@ -367,7 +362,7 @@ Direction Parser::ParseArgDirection(FunctionArg& arg, Direction sticky_dir,
     return Direction::kRef;
   }
   arg.direction = sticky_dir;
-  if (was_explicit) *was_explicit = false;
+  was_explicit = false;
   return sticky_dir;
 }
 
@@ -444,7 +439,7 @@ void Parser::ParseOneFunctionArg(std::vector<FunctionArg>& args,
   }
   if (scan.prev_was_default) scan.sticky_dir = Direction::kInput;
   bool dir_explicit = false;
-  scan.sticky_dir = ParseArgDirection(arg, scan.sticky_dir, &dir_explicit);
+  scan.sticky_dir = ParseArgDirection(arg, scan.sticky_dir, dir_explicit);
 
   InheritRefQualifiers(args, arg, dir_explicit);
   bool has_var = Match(TokenKind::kKwVar);
@@ -532,8 +527,7 @@ static void RejectStaticOutOfBlockMethod(const ModuleItem* item,
 }
 
 static bool MovedPastLoc(SourceLoc before, SourceLoc after) {
-  return before.file_id != after.file_id || before.line != after.line ||
-         before.column != after.column;
+  return before.line != after.line || before.column != after.column;
 }
 
 static void RejectConstructorReturnType(ModuleItem* item, SourceLoc type_loc,

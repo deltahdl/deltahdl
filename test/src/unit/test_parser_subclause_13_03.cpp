@@ -716,4 +716,32 @@ TEST(TaskDeclParsing, ATaskDeclaredWithoutADataTypeIsAccepted) {
   }
 }
 
+TEST(TaskDeclParsing, AFormalWithOnlyASigningOrARangeIsLogic) {
+  auto r = Parse(
+      "module m;\n"
+      "  task t(input signed a, signed [3:0] b, c);\n"
+      "  endtask\n"
+      "endmodule\n");
+  EXPECT_FALSE(r.has_errors);
+  auto* tk = FindFunc(r, "t");
+  ASSERT_NE(tk, nullptr);
+  ASSERT_EQ(tk->func_args.size(), 3u);
+  for (const auto& arg : tk->func_args) {
+    EXPECT_EQ(arg.data_type.kind, DataTypeKind::kLogic) << arg.name;
+    EXPECT_TRUE(arg.data_type.is_signed) << arg.name;
+    EXPECT_EQ(arg.data_type.packed_dim_left != nullptr, arg.name != "a")
+        << arg.name;
+  }
+}
+
+TEST(TaskDeclParsing, AFormalTakesOneDirection) {
+  auto r = Parse(
+      "module m;\n"
+      "  task t(input output int a);\n"
+      "  endtask\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(
+      r.diags, "tf_port_item shall include a port_identifier", 2, "13.3"));
+}
+
 }  // namespace

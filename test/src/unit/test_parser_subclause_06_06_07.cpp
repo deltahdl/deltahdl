@@ -208,4 +208,12 @@ TEST(NettypeParsing, NettypeRequiresExplicitDataType) {
       "6.6.7"));
 }
 
+TEST(NettypeParsing, ASystemFunctionIsNoResolutionFunction) {
+  auto r = Parse(
+      "module m;\n"
+      "  nettype real r_nt with $itor;\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(r.diags, "expected identifier", 2, "6.6.7"));
+}
+
 }  // namespace

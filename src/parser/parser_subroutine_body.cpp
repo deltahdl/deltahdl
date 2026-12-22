@@ -19,8 +19,7 @@ namespace {
 
 bool IsTfPortDirectionKw(TokenKind tk) {
   return tk == TokenKind::kKwInput || tk == TokenKind::kKwOutput ||
-         tk == TokenKind::kKwInout || tk == TokenKind::kKwRef ||
-         tk == TokenKind::kKwConst;
+         tk == TokenKind::kKwInout || tk == TokenKind::kKwRef;
 }
 
 void DefaultImplicitToLogic(DataType& dt) {
