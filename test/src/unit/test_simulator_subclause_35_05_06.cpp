@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <cstdint>
+#include <string>
 #include <vector>
 
 #include "helpers_dpi_design_call.h"
@@ -125,6 +127,143 @@ TEST(DpiAggregateFormalInADesign, AnArrayOfRealsTakesAZeroOfTheOtherSign) {
                              return DpiArgValue::FromInt(0);
                            })
                   .holds);
+}
+
+std::vector<int32_t> LeavesRaisedBy100(const DpiCallInADesign& call) {
+  std::vector<int32_t> seen;
+  EXPECT_TRUE(AfterTheCall(call,
+                           [&seen](std::vector<DpiArgValue>& args) {
+                             VisitDpiLeaves(args[0], [&](DpiArgValue& leaf) {
+                               seen.push_back(leaf.AsInt());
+                               leaf = DpiValueOfKind(
+                                   DpiArgValue::FromInt(leaf.AsInt() + 100),
+                                   leaf.type);
+                             });
+                             return DpiArgValue::FromInt(0);
+                           })
+                  .holds)
+      << call.decls;
+  return seen;
+}
+
+constexpr const char* kPairs =
+    "typedef struct { byte k; shortint v; } pair_t;\n"
+    "  typedef struct { pair_t p [1:0]; int n; } pairs_t;\n"
+    "  pairs_t a;\n";
+
+TEST(DpiAggregateFormalInADesign,
+     EachStructureOfAMembersArrayCrossesLowestIndexFirst) {
+  EXPECT_EQ(
+      LeavesRaisedBy100(
+          {.formals = "inout pairs_t io",
+           .decls = std::string(kPairs) +
+                    "  pair_t one = '{1, 10}, two = '{2, 20};\n"
+                    "  initial begin\n"
+                    "    a.p[1] = one; a.p[0] = two; a.n = 7;\n"
+                    "  end",
+           .actuals = "a",
+           .check = "a.p[0].k == 102 && a.p[0].v == 120 && a.p[1].k == 101 && "
+                    "a.p[1].v == 110 && a.n == 107",
+           .watched = "events"}),
+      (std::vector<int32_t>{2, 20, 1, 10, 7}));
+}
+
+TEST(DpiAggregateFormalInADesign, AnOutputFillsAMembersArrayOfStructures) {
+  auto pair = [](int32_t k, int32_t v) {
+    return DpiStructOf(
+        {DpiValueOfKind(DpiArgValue::FromInt(k), DataTypeKind::kByte),
+         DpiValueOfKind(DpiArgValue::FromInt(v), DataTypeKind::kShortint)});
+  };
+  EXPECT_TRUE(
+      AfterTheCall(
+          {.formals = "output pairs_t o",
+           .decls = kPairs,
+           .actuals = "a",
+           .check = "a.p[0].k == 3 && a.p[0].v == 30 && a.p[1].k == 4 && "
+                    "a.p[1].v == 40 && a.n == 9",
+           .watched = "events"},
+          ForeignWriting({DpiStructOf({DpiStructOf({pair(3, 30), pair(4, 40)}),
+                                       DpiArgValue::FromInt(9)})}))
+          .holds);
+}
+
+TEST(DpiAggregateFormalInADesign,
+     EachElementOfAMembersTwoDimensionsCrossesLastDimensionFastest) {
+  EXPECT_EQ(
+      LeavesRaisedBy100(
+          {.formals = "inout grid_t io",
+           .decls =
+               "typedef struct { int m [2][3:1]; byte t; } grid_t;\n"
+               "  grid_t a;\n"
+               "  initial begin\n"
+               "    for (int i = 0; i < 2; i++)\n"
+               "      for (int j = 1; j < 4; j++) a.m[i][j] = 10 * i + j;\n"
+               "    a.t = 5;\n"
+               "  end",
+           .actuals = "a",
+           .check = "a.m[0][1] == 101 && a.m[0][2] == 102 && a.m[0][3] == 103 "
+                    "&& a.m[1][1] == 111 && a.m[1][2] == 112 && "
+                    "a.m[1][3] == 113 && a.t == 105",
+           .watched = "events"}),
+      (std::vector<int32_t>{1, 2, 3, 11, 12, 13, 5}));
+}
+
+TEST(DpiAggregateFormalInADesign, AMembersTwoDimensionsOfStructuresCross) {
+  EXPECT_EQ(LeavesRaisedBy100(
+                {.formals = "inout cells_t io",
+                 .decls = "typedef struct { byte k; shortint v; } cell_t;\n"
+                          "  typedef struct { cell_t q [1:2][1:0]; } cells_t;\n"
+                          "  cells_t a; cell_t c;\n"
+                          "  initial\n"
+                          "    for (int i = 1; i < 3; i++)\n"
+                          "      for (int j = 0; j < 2; j++) begin\n"
+                          "        c.k = 10 * i + j; c.v = 100 * i + j;\n"
+                          "        a.q[i][j] = c;\n"
+                          "      end",
+                 .actuals = "a",
+                 .check = "a.q[1][0].k == 110 && a.q[1][1].v == 201 && "
+                          "a.q[2][0].v == 300 && a.q[2][1].k == 121",
+                 .watched = "events"}),
+            (std::vector<int32_t>{10, 100, 11, 101, 20, 200, 21, 201}));
+}
+
+TEST(DpiAggregateFormalInADesign,
+     AMembersArrayNamedByATypedefCrossesAsOneWrittenOut) {
+  EXPECT_EQ(LeavesRaisedBy100(
+                {.formals = "inout rows_t io",
+                 .decls = "typedef int row_t [2:0];\n"
+                          "  typedef struct { row_t m; int t; } rows_t;\n"
+                          "  rows_t a;\n"
+                          "  initial begin\n"
+                          "    a.m[0] = 1; a.m[1] = 2; a.m[2] = 3; a.t = 4;\n"
+                          "  end",
+                 .actuals = "a",
+                 .check = "a.m[0] == 101 && a.m[1] == 102 && a.m[2] == 103 && "
+                          "a.t == 104",
+                 .watched = "events"}),
+            (std::vector<int32_t>{1, 2, 3, 4}));
+}
+
+TEST(DpiAggregateFormalInADesign, AMembersArrayOfStringsCrossesByItsTexts) {
+  std::vector<std::string> seen;
+  EXPECT_TRUE(
+      AfterTheCall(
+          {.formals = "inout names_t io",
+           .decls = "typedef struct { string s [2]; } names_t;\n"
+                    "  names_t a;\n"
+                    "  initial begin a.s[0] = \"ab\"; a.s[1] = \"cde\"; end",
+           .actuals = "a",
+           .check = "a.s[0] == \"ab!\" && a.s[1] == \"cde!\"",
+           .watched = "events"},
+          [&seen](std::vector<DpiArgValue>& args) {
+            VisitDpiLeaves(args[0], [&seen](DpiArgValue& leaf) {
+              seen.push_back(leaf.AsString());
+              leaf = DpiArgValue::FromString(seen.back() + "!");
+            });
+            return DpiArgValue::FromInt(0);
+          })
+          .holds);
+  EXPECT_EQ(seen, (std::vector<std::string>{"ab", "cde"}));
 }
 
 }  // namespace

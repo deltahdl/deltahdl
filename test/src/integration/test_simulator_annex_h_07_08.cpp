@@ -4,6 +4,7 @@
 #include <cstring>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "fixture_simulator.h"
@@ -189,6 +190,14 @@ struct RealArrays {
   int c;
 };
 
+struct Tables {
+  struct {
+    char k;
+    short v;
+  } p[2];
+  int m[2][3];
+};
+
 struct Scattered {
   char a;
   short s;
@@ -222,6 +231,13 @@ void SeeRealArrays(const RealArrays* v) {
           static_cast<long long>(v->r[1] * 100), v->c});
 }
 
+void SwapTables(Tables* v) {
+  SeeInC({v->p[0].k, v->p[0].v, v->p[1].k, v->p[1].v, v->m[0][0], v->m[0][2],
+          v->m[1][1]});
+  std::swap(v->p[0], v->p[1]);
+  std::swap(v->m[0][2], v->m[1][1]);
+}
+
 void SeeScattered(const Scattered* v) {
   SeeInC({v->a, v->s, v->b, v->l, v->i});
 }
@@ -241,7 +257,9 @@ void RunNested(const std::string& items, SimFixture& f) {
       "  typedef struct { int a [3]; int c; } arrays;\n"
       "  typedef struct { shortint a; real r [2]; int c; } real_arrays;\n"
       "  typedef struct { byte a; shortint s; byte b; longint l; int i; } "
-      "scattered;\n" +
+      "scattered;\n"
+      "  typedef struct { byte k; shortint v; } pair_t;\n"
+      "  typedef struct { pair_t p [1:0]; int m [2][3:1]; } tables;\n" +
           items,
       f,
       {{"handle", CAddress(&AggregateHandle)},
@@ -251,6 +269,7 @@ void RunNested(const std::string& items, SimFixture& f) {
        {"see_arrays", CAddress(&SeeArrays)},
        {"see_real_arrays", CAddress(&SeeRealArrays)},
        {"see_scattered", CAddress(&SeeScattered)},
+       {"swap_tables", CAddress(&SwapTables)},
        {"call_export", CAddress(&CallWithOuter)}},
       "annex_h_07_08_nested");
 }
@@ -342,6 +361,26 @@ TEST(DpiNestedAggregates, AMembersRealArrayHasTheCLayout) {
       "  end\n",
       f);
   EXPECT_EQ(SeenInC(), (std::vector<long long>{-3, 150, -225, 9}));
+}
+
+TEST(DpiNestedAggregates, AMembersArraysOfStructuresAndRowsHaveTheCLayout) {
+  SimFixture f;
+  RunNested(
+      "  import \"DPI-C\" function void swap_tables(inout tables v);\n"
+      "  tables v;\n"
+      "  pair_t one = '{1, 10}, two = '{2, 20};\n"
+      "  bit pairs, rows;\n"
+      "  initial begin\n"
+      "    v.p[1] = one; v.p[0] = two;\n"
+      "    v.m[0][1] = 5; v.m[0][3] = 6; v.m[1][2] = 7;\n"
+      "    swap_tables(v);\n"
+      "    pairs = v.p[0].v == 10 && v.p[1].v == 20;\n"
+      "    rows = v.m[0][1] == 5 && v.m[0][3] == 7 && v.m[1][2] == 6;\n"
+      "  end\n",
+      f);
+  EXPECT_EQ(SeenInC(), (std::vector<long long>{2, 20, 1, 10, 5, 6, 7}));
+  EXPECT_EQ(DesignValue(f, "pairs"), 1U);
+  EXPECT_EQ(DesignValue(f, "rows"), 1U);
 }
 
 TEST(DpiNestedAggregates, IntegerMembersArePaddedAsTheCCompilerPadsThem) {

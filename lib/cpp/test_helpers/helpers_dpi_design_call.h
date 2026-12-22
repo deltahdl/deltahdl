@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -56,4 +57,20 @@ inline delta::DpiArgValue DpiValueOfKind(delta::DpiArgValue value,
                                          delta::DataTypeKind kind) {
   value.type = kind;
   return value;
+}
+
+inline delta::DpiArgValue DpiStructOf(std::vector<delta::DpiArgValue> members) {
+  delta::DpiArgValue whole;
+  whole.type = delta::DataTypeKind::kStruct;
+  whole.elements = std::move(members);
+  return whole;
+}
+
+inline void VisitDpiLeaves(
+    delta::DpiArgValue& value,
+    const std::function<void(delta::DpiArgValue&)>& visit) {
+  if (value.elements.empty()) visit(value);
+  for (delta::DpiArgValue& element : value.elements) {
+    VisitDpiLeaves(element, visit);
+  }
 }

@@ -1,5 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
+#include <cstdint>
+#include <utility>
 #include <vector>
 
 #include "fixture_simulator.h"
@@ -171,6 +174,56 @@ TEST(DpiExportCalledFromADesignsImport, RealsCrossByTheirValuesBothWays) {
            }}});
   EXPECT_TRUE(f.diag.Diagnostics().empty());
   EXPECT_EQ(given, (std::vector<double>{2.5, 4.5, 1.25, -0.25, -1.0, 1.25}));
+}
+
+DpiArgValue TableFrom(const std::vector<int32_t>& leaves) {
+  auto leaf = [&leaves](std::size_t k, DataTypeKind kind) {
+    return DpiValueOfKind(DpiArgValue::FromInt(leaves.at(k)), kind);
+  };
+  auto pair = [&leaf](std::size_t k) {
+    return DpiStructOf(
+        {leaf(k, DataTypeKind::kByte), leaf(k + 1, DataTypeKind::kShortint)});
+  };
+  std::vector<DpiArgValue> grid;
+  for (std::size_t k = 4; k < 10; ++k) {
+    grid.push_back(leaf(k, DataTypeKind::kInt));
+  }
+  return DpiStructOf(
+      {DpiStructOf({pair(0), pair(2)}), DpiStructOf(std::move(grid))});
+}
+
+TEST(DpiExportCalledFromADesignsImport, AMembersArraysCrossElementByElement) {
+  SimFixture f;
+  std::vector<int32_t> given;
+  RunWithForeignFunctions(
+      "module t;\n"
+      "  typedef struct { byte k; shortint v; } pair_t;\n"
+      "  typedef struct { pair_t p [1:0]; int m [2][3:1]; } table_t;\n"
+      "  function int take(input table_t i, inout table_t io);\n"
+      "    io.m[1][3] = i.p[1].v + io.m[0][1];\n"
+      "    io.p[0] = i.p[1];\n"
+      "    return i.m[1][2];\n"
+      "  endfunction\n"
+      "  export \"DPI-C\" function take;\n"
+      "  import \"DPI-C\" context function void go();\n"
+      "  initial go();\n"
+      "endmodule\n",
+      f, {{"go", [&given](std::vector<DpiArgValue>&) {
+             std::vector<DpiArgValue> written;
+             const DpiArgValue kResult = ExportCalledFromC(
+                 "take",
+                 {TableFrom({1, 10, 2, 20, 50, 51, 52, 53, 54, 55}),
+                  TableFrom({3, 30, 4, 40, 60, 61, 62, 63, 64, 65})},
+                 &written);
+             given.push_back(kResult.AsInt());
+             VisitDpiLeaves(written.at(1), [&given](DpiArgValue& leaf) {
+               given.push_back(leaf.AsInt());
+             });
+             return DpiArgValue::FromInt(0);
+           }}});
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(given,
+            (std::vector<int32_t>{54, 2, 20, 4, 40, 60, 61, 62, 63, 64, 80}));
 }
 
 }  // namespace

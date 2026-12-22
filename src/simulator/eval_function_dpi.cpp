@@ -21,6 +21,7 @@
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_function_hier.h"
 #include "simulator/eval_function_internal.h"
+#include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
 #include "simulator/instance_prefix_override.h"
 #include "simulator/sim_context.h"
@@ -283,13 +284,32 @@ UnpackedActual UnpackedActualOf(std::string_view name, bool from_left,
 }
 
 uint32_t MemberElementSlot(const StructFieldInfo& field, uint32_t k) {
-  const int64_t kLower = std::min(field.elem_left, field.elem_right);
-  const int64_t kFromLeft = std::abs(kLower + k - field.elem_left);
-  return field.elem_count - 1 - static_cast<uint32_t>(kFromLeft);
+  uint32_t slot = 0;
+  uint32_t stride = 1;
+  for (auto dim = field.elem_dims.rbegin(); dim != field.elem_dims.rend();
+       ++dim) {
+    const auto kSize =
+        static_cast<uint32_t>(dim->HighIndex() - dim->LowIndex() + 1);
+    const uint32_t kFromLowest = k % kSize;
+    slot += (dim->left < dim->right ? kSize - 1 - kFromLowest : kFromLowest) *
+            stride;
+    stride *= kSize;
+    k /= kSize;
+  }
+  return slot;
 }
 
-uint32_t MemberElementWidth(const StructFieldInfo& field) {
-  return field.elem_count == 0 ? field.width : field.width / field.elem_count;
+DpiArgValue AggregateValue(const DpiArg& formal, const StructTypeInfo& info,
+                           const Logic4Vec& bits, Arena& arena);
+
+DpiArgValue MemberElementValue(const DpiArg& member,
+                               const StructFieldInfo& field,
+                               const Logic4Vec& held, Arena& arena) {
+  if (!member.members.empty() && field.nested != nullptr) {
+    return AggregateValue(member, *field.nested, held, arena);
+  }
+  return DpiArgValueOfType(member.type, member.width,
+                           MemberValueOf(held, field.type_kind, arena));
 }
 
 DpiArgValue AggregateValue(const DpiArg& formal, const StructTypeInfo& info,
@@ -299,38 +319,43 @@ DpiArgValue AggregateValue(const DpiArg& formal, const StructTypeInfo& info,
   for (size_t m = 0; m < formal.members.size() && m < info.fields.size(); ++m) {
     const DpiArg& member = formal.members[m];
     const StructFieldInfo& field = info.fields[m];
-    Logic4Vec held =
-        ExtractBitField(arena, bits, field.bit_offset, field.width);
-    if (!member.members.empty() && field.nested != nullptr) {
-      whole.elements.push_back(
-          AggregateValue(member, *field.nested, held, arena));
-      continue;
-    }
-    if (member.unpacked_dims.empty() || field.elem_count == 0) {
-      whole.elements.push_back(
-          DpiArgValueOfType(member.type, member.width,
-                            MemberValueOf(held, field.type_kind, arena)));
+    if (field.elem_dims.empty()) {
+      whole.elements.push_back(MemberElementValue(
+          member, field,
+          ExtractBitField(arena, bits, field.bit_offset, field.width), arena));
       continue;
     }
     DpiArgValue array;
     array.type = member.type;
-    const uint32_t kWidth = MemberElementWidth(field);
-    for (uint32_t k = 0; k < field.elem_count; ++k) {
-      array.elements.push_back(DpiArgValueOfType(
-          member.type, member.width,
-          ExtractBitField(arena, held, MemberElementSlot(field, k) * kWidth,
-                          kWidth)));
+    const uint32_t kCount = MemberLeafCount(field, 0);
+    const uint32_t kWidth = field.width / kCount;
+    for (uint32_t k = 0; k < kCount; ++k) {
+      const uint32_t kAt =
+          field.bit_offset + (MemberElementSlot(field, k) * kWidth);
+      array.elements.push_back(MemberElementValue(
+          member, field, ExtractBitField(arena, bits, kAt, kWidth), arena));
     }
     whole.elements.push_back(std::move(array));
   }
   return whole;
 }
 
-Logic4Vec MemberBits(const DpiArg& formal, const DpiArgValue& value,
-                     DataTypeKind held_kind, uint32_t width, Arena& arena) {
-  Logic4Vec next = DpiValueOfType(arena, formal.type, formal.width, value,
-                                  !formal.is_unsigned);
-  return ResizeToWidth(MemberBitsOf(next, held_kind, arena), width, arena);
+void DepositAggregate(Logic4Vec& bits, const DpiArg& formal,
+                      const StructTypeInfo& info, const DpiArgValue& value,
+                      Arena& arena);
+
+Logic4Vec MemberElementBits(const DpiArg& member, const StructFieldInfo& field,
+                            const Logic4Vec& held, const DpiArgValue& value,
+                            Arena& arena) {
+  if (!member.members.empty() && field.nested != nullptr) {
+    Logic4Vec next = OwnRhsWords(held, arena);
+    DepositAggregate(next, member, *field.nested, value, arena);
+    return next;
+  }
+  const Logic4Vec kNext = DpiValueOfType(arena, member.type, member.width,
+                                         value, !member.is_unsigned);
+  return ResizeToWidth(MemberBitsOf(kNext, field.type_kind, arena), held.width,
+                       arena);
 }
 
 void DepositAggregate(Logic4Vec& bits, const DpiArg& formal,
@@ -342,26 +367,22 @@ void DepositAggregate(Logic4Vec& bits, const DpiArg& formal,
     const DpiArg& member = formal.members[m];
     const StructFieldInfo& field = info.fields[m];
     const DpiArgValue& part = value.elements[m];
-    if (!member.members.empty() && field.nested != nullptr) {
-      Logic4Vec held = OwnRhsWords(
-          ExtractBitField(arena, bits, field.bit_offset, field.width), arena);
-      DepositAggregate(held, member, *field.nested, part, arena);
-      DepositBitField(bits, field.bit_offset, held, field.width);
-    } else if (member.unpacked_dims.empty() || field.elem_count == 0) {
-      DepositBitField(
-          bits, field.bit_offset,
-          MemberBits(member, part, field.type_kind, field.width, arena),
-          field.width);
-    } else {
-      const uint32_t kWidth = MemberElementWidth(field);
-      for (uint32_t k = 0; k < field.elem_count && k < part.elements.size();
-           ++k) {
-        DepositBitField(
-            bits, field.bit_offset + (MemberElementSlot(field, k) * kWidth),
-            MemberBits(member, part.elements[k], field.type_kind, kWidth,
-                       arena),
-            kWidth);
-      }
+    auto deposit = [&](uint32_t at, uint32_t width,
+                       const DpiArgValue& element) {
+      const Logic4Vec kHeld = ExtractBitField(arena, bits, at, width);
+      DepositBitField(bits, at,
+                      MemberElementBits(member, field, kHeld, element, arena),
+                      width);
+    };
+    if (field.elem_dims.empty()) {
+      deposit(field.bit_offset, field.width, part);
+      continue;
+    }
+    const uint32_t kCount = MemberLeafCount(field, 0);
+    const uint32_t kWidth = field.width / kCount;
+    for (uint32_t k = 0; k < kCount && k < part.elements.size(); ++k) {
+      deposit(field.bit_offset + (MemberElementSlot(field, k) * kWidth), kWidth,
+              part.elements[k]);
     }
   }
 }
