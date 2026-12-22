@@ -260,16 +260,14 @@ static bool TernaryChoosesAHandle(const Expr* arg, SimContext& ctx) {
 }
 
 static bool ArmIsAHandle(const Expr* arm, SimContext& ctx) {
-  if (arm == nullptr) return false;
   if (arm->kind == ExprKind::kTernary) return TernaryChoosesAHandle(arm, ctx);
   return arm->kind == ExprKind::kIdentifier &&
          !ctx.GetVariableClassType(arm->text).empty();
 }
 
 static MailboxMessageType ActualMessageType(const Expr* arg,
-                                            const Logic4Vec& val, bool typed,
+                                            const Logic4Vec& val,
                                             SimContext& ctx, Arena& arena) {
-  if (typed) return {};
   switch (arg->kind) {
     case ExprKind::kStringLiteral:
       return MailboxMessageType::String();
@@ -374,7 +372,7 @@ static MailboxMessage MailboxMessageArg(const Expr* expr, SimContext& ctx,
   if (arg == nullptr) return msg;
   Logic4Vec val = EvalExpr(arg, ctx, arena);
   msg.value.Capture(val);
-  MailboxMessageType actual = ActualMessageType(arg, val, false, ctx, arena);
+  MailboxMessageType actual = ActualMessageType(arg, val, ctx, arena);
   msg.refused = RefusesParameterizedArg(expr, actual, ctx, arena);
   msg.type =
       IsParameterizedMailbox(expr, ctx, arena) ? MailboxMessageType{} : actual;

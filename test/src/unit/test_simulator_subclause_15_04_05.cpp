@@ -594,4 +594,172 @@ TEST(MailboxSim, GetStoresIntoAPropertyAQueueElementAndAnArrayElement) {
   EXPECT_EQ(var->value.ToUint64(), 345u);
 }
 
+void RunDesign(SimFixture& f, const std::string& src) {
+  auto* design = ElaborateSrc(src, f);
+  ASSERT_NE(design, nullptr);
+  LowerAndRun(design, f);
+}
+
+TEST(MailboxSim, GetIntoAHandleTakesTheHandleAConditionalChose) {
+  EXPECT_EQ(RunAndGet("class C;\n"
+                      "  int v;\n"
+                      "  function new(int n); v = n; endfunction\n"
+                      "endclass\n"
+                      "module t;\n"
+                      "  mailbox mb = new;\n"
+                      "  bit on = 1, off = 0;\n"
+                      "  int r;\n"
+                      "  initial begin\n"
+                      "    static C a = new(3), b = new(4), c = new(5);\n"
+                      "    C g;\n"
+                      "    mb.put(on ? a : b);\n"
+                      "    mb.get(g);\n"
+                      "    r = g.v;\n"
+                      "    mb.put(off ? null : b);\n"
+                      "    mb.get(g);\n"
+                      "    r = r * 10 + g.v;\n"
+                      "    mb.put(off ? (on ? a : b) : c);\n"
+                      "    mb.get(g);\n"
+                      "    r = r * 10 + g.v;\n"
+                      "  end\n"
+                      "endmodule\n",
+                      "r"),
+            345u);
+}
+
+TEST(MailboxSim, PutOfAConditionalOverIntegersCarriesItsType) {
+  SimFixture f;
+  RunDesign(f,
+            "module t;\n"
+            "  mailbox mb = new;\n"
+            "  string s = \"keep\";\n"
+            "  bit on = 1;\n"
+            "  int n = 4, x;\n"
+            "  initial begin\n"
+            "    mb.put(on ? 7 : n);\n"
+            "    mb.get(s);\n"
+            "    mb.get(x);\n"
+            "  end\n"
+            "endmodule\n");
+  ExpectGetTypeError(f, "s", 8);
+  ExpectString(f, "s", "keep");
+  ExpectWord(f, "x", 7u);
+}
+
+TEST(MailboxSim, PutOfANegatedRealCarriesARealType) {
+  SimFixture f;
+  RunDesign(f,
+            "module t;\n"
+            "  mailbox mb = new;\n"
+            "  real x = 2.5, y;\n"
+            "  int n = 9, ok;\n"
+            "  initial begin\n"
+            "    mb.put(-x);\n"
+            "    mb.get(n);\n"
+            "    mb.get(y);\n"
+            "    ok = y == -2.5;\n"
+            "  end\n"
+            "endmodule\n");
+  ExpectGetTypeError(f, "n", 7);
+  ExpectWord(f, "n", 9u);
+  ExpectWord(f, "ok", 1u);
+}
+
+TEST(MailboxSim, PutOfATimeLiteralCarriesARealType) {
+  SimFixture f;
+  RunDesign(f,
+            "module t;\n"
+            "  timeunit 1ns;\n"
+            "  timeprecision 1ps;\n"
+            "  mailbox mb = new;\n"
+            "  realtime y;\n"
+            "  int n = 9, ok;\n"
+            "  initial begin\n"
+            "    mb.put(2ns);\n"
+            "    mb.get(n);\n"
+            "    mb.get(y);\n"
+            "    ok = y == 2.0;\n"
+            "  end\n"
+            "endmodule\n");
+  ExpectGetTypeError(f, "n", 9);
+  ExpectWord(f, "n", 9u);
+  ExpectWord(f, "ok", 1u);
+}
+
+TEST(MailboxSim, PutOfAConcatenationCarriesItsWidth) {
+  SimFixture f;
+  RunDesign(f,
+            "module t;\n"
+            "  mailbox mb = new;\n"
+            "  bit [7:0] b = 8'hA5;\n"
+            "  bit [15:0] h, w;\n"
+            "  int n = 9, r;\n"
+            "  initial begin\n"
+            "    mb.put({b, 8'h3C});\n"
+            "    mb.get(n);\n"
+            "    mb.get(h);\n"
+            "    mb.put({2{b}});\n"
+            "    mb.get(w);\n"
+            "    r = {h, w};\n"
+            "  end\n"
+            "endmodule\n");
+  ExpectGetTypeError(f, "n", 8);
+  ExpectWord(f, "n", 9u);
+  ExpectWord(f, "r", 0xA53CA5A5u);
+}
+
+TEST(MailboxSim, PutOfAStringConcatenationCarriesAStringType) {
+  SimFixture f;
+  RunDesign(f,
+            "module t;\n"
+            "  mailbox mb = new;\n"
+            "  string s = \"ab\", u, v;\n"
+            "  int n = 9;\n"
+            "  initial begin\n"
+            "    mb.put({s, \"cd\"});\n"
+            "    mb.get(n);\n"
+            "    mb.get(u);\n"
+            "    mb.put({2{s}});\n"
+            "    mb.get(v);\n"
+            "  end\n"
+            "endmodule\n");
+  ExpectGetTypeError(f, "n", 7);
+  ExpectWord(f, "n", 9u);
+  ExpectString(f, "u", "abcd");
+  ExpectString(f, "v", "abab");
+}
+
+TEST(MailboxSim, GetTakesTheValueAFunctionCallPut) {
+  EXPECT_EQ(RunAndGet("module t;\n"
+                      "  mailbox mb = new;\n"
+                      "  int x;\n"
+                      "  function automatic int add(int a, int b);\n"
+                      "    return a + b;\n"
+                      "  endfunction\n"
+                      "  initial begin\n"
+                      "    mb.put(add(20, 3));\n"
+                      "    mb.get(x);\n"
+                      "  end\n"
+                      "endmodule\n",
+                      "x"),
+            23u);
+}
+
+TEST(MailboxSim, GetIntoAnElementAtAComputedIndexNamesTheElement) {
+  SimFixture f;
+  RunDesign(f,
+            "module t;\n"
+            "  mailbox mb = new;\n"
+            "  byte arr[3];\n"
+            "  int i = 1, n;\n"
+            "  initial begin\n"
+            "    mb.put(6);\n"
+            "    mb.get(arr[i + 1]);\n"
+            "    n = mb.num();\n"
+            "  end\n"
+            "endmodule\n");
+  ExpectGetTypeError(f, "arr[2]", 7);
+  ExpectWord(f, "n", 1u);
+}
+
 }  // namespace

@@ -324,4 +324,76 @@ TEST(SemaphoreSim, TypedefdSemaphoreHoldsItsKeys) {
             1u);
 }
 
+void ExpectPropertyMailboxCarries(const std::string& type,
+                                  const std::string& value) {
+  SimFixture f;
+  auto* ok = RunAndFindVar(
+      "class C;\n"
+      "  mailbox #(" +
+          type +
+          ") mb = new;\n"
+          "endclass\n"
+          "module t;\n"
+          "  " +
+          type + " sent = " + value +
+          ", got;\n"
+          "  int ok;\n"
+          "  initial begin\n"
+          "    static C c = new;\n"
+          "    c.mb.put(sent);\n"
+          "    c.mb.get(got);\n"
+          "    ok = got == sent && c.mb.num() == 0;\n"
+          "  end\n"
+          "endmodule\n",
+      f, "ok");
+  EXPECT_TRUE(f.diag.Diagnostics().empty()) << type;
+  ASSERT_NE(ok, nullptr);
+  EXPECT_EQ(ok->value.ToUint64(), 1u) << type;
+}
+
+TEST(MailboxSim, MailboxPropertyOfANonintegralTypeCarriesItsMessages) {
+  ExpectPropertyMailboxCarries("string", "\"hello\"");
+  ExpectPropertyMailboxCarries("real", "2.5");
+  ExpectPropertyMailboxCarries("shortreal", "1.5");
+}
+
+TEST(MailboxSim, MailboxPropertyOfATypedefdVectorCarriesItsMessages) {
+  EXPECT_EQ(RunAndGet("typedef bit [7:0] b8_t;\n"
+                      "class C;\n"
+                      "  mailbox #(b8_t) mb = new;\n"
+                      "endclass\n"
+                      "module t;\n"
+                      "  b8_t sent = 77, got;\n"
+                      "  int r;\n"
+                      "  initial begin\n"
+                      "    static C c = new;\n"
+                      "    c.mb.put(sent);\n"
+                      "    c.mb.get(got);\n"
+                      "    r = got * 10 + c.mb.num();\n"
+                      "  end\n"
+                      "endmodule\n",
+                      "r"),
+            770u);
+}
+
+TEST(MailboxSim, MailboxPropertyOfANonintegralTypeRejectsAPutOfAnotherType) {
+  ExpectPropertyCallReported(
+      PropertyMailboxSrc("", "mailbox #(string)", "    mb.put(5);\n"), "put",
+      4);
+  ExpectPropertyCallReported(
+      PropertyMailboxSrc("", "mailbox #(real)", "    mb.put(\"s\");\n"), "put",
+      4);
+  ExpectPropertyCallReported(
+      PropertyMailboxSrc("", "mailbox #(shortreal)", "    mb.put(\"s\");\n"),
+      "put", 4);
+}
+
+TEST(MailboxSim, MailboxPropertyRejectsATryPutOfAnotherType) {
+  ExpectPropertyCallReported(
+      PropertyMailboxSrc("", "mailbox #(int)",
+                         "    int placed;\n"
+                         "    placed = mb.try_put(\"s\");\n"),
+      "try_put", 5);
+}
+
 }  // namespace

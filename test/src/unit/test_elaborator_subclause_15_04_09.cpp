@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
@@ -329,6 +331,44 @@ TEST(MailboxParameterizedElaborator,
   EXPECT_TRUE(ReportedError(
       f.diag.Diagnostics(),
       "argument to mailbox method 'put' is not type-equivalent", 7, "15.4.9"));
+}
+
+const char* const kNumericTypes[] = {"reg",       "bit",     "shortint",
+                                     "longint",   "integer", "time",
+                                     "shortreal", "realtime"};
+
+std::string NumericMailbox(const std::string& type, const std::string& arg) {
+  return "module m;\n"
+         "  mailbox #(" +
+         type +
+         ") mb;\n"
+         "  " +
+         type +
+         " v;\n"
+         "  string s;\n"
+         "  initial mb.put(" +
+         arg +
+         ");\n"
+         "endmodule\n";
+}
+
+TEST(MailboxParameterizedElaborator, EveryNumericElementRejectsAString) {
+  for (const char* type : kNumericTypes) {
+    ElabFixture f;
+    ElaborateSrc(NumericMailbox(type, "s"), f);
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "argument to mailbox method 'put' is not type-equivalent", 5, "15.4.9"))
+        << type;
+  }
+}
+
+TEST(MailboxParameterizedElaborator, EveryNumericElementAcceptsItsOwnType) {
+  for (const char* type : kNumericTypes) {
+    ElabFixture f;
+    ElaborateSrc(NumericMailbox(type, "v"), f);
+    EXPECT_FALSE(f.has_errors) << type;
+  }
 }
 
 }  // namespace
