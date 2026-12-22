@@ -91,4 +91,42 @@ TEST(AlwaysCombBasicSim, AlwaysCombComparison) {
   EXPECT_EQ(var->value.ToUint64(), 1u);
 }
 
+TEST(ConstEval, RelationalOver64BitsReadsTheHighWord) {
+  EvalFixture f;
+  struct Case {
+    const char* expr;
+    int64_t expected;
+  };
+  const Case kCases[] = {
+      {"128'h1_0000_0000_0000_0000 > 128'h1", 1},
+      {"128'h1 > 128'h1_0000_0000_0000_0000", 0},
+      {"128'h1_0000_0000_0000_0000 > 128'h1_0000_0000_0000_0000", 0},
+      {"128'h1 <= 128'h1_0000_0000_0000_0000", 1},
+      {"128'h1_0000_0000_0000_0000 <= 128'h1_0000_0000_0000_0000", 1},
+      {"128'h1_0000_0000_0000_0000 <= 128'h1", 0},
+      {"128'h1 < 128'h1_0000_0000_0000_0000", 1},
+      {"128'h1_0000_0000_0000_0000 >= 128'h1", 1},
+  };
+  for (const auto& c : kCases) {
+    EXPECT_EQ(ConstEvalInt(ParseExprFrom(c.expr, f)), c.expected) << c.expr;
+  }
+}
+
+TEST(ConstEval, RelationalOver64BitsComparesSignedValues) {
+  EvalFixture f;
+  struct Case {
+    const char* expr;
+    int64_t expected;
+  };
+  const Case kCases[] = {
+      {"128'sd5 < -128'sd3", 0}, {"-128'sd3 < 128'sd5", 1},
+      {"128'sd5 > -128'sd3", 1}, {"-128'sd5 < -128'sd3", 1},
+      {"128'sd5 <= 128'sd7", 1}, {"128'sd5 > 8'shFF", 1},
+      {"128'd5 > 8'shFF", 0},
+  };
+  for (const auto& c : kCases) {
+    EXPECT_EQ(ConstEvalInt(ParseExprFrom(c.expr, f)), c.expected) << c.expr;
+  }
+}
+
 }  // namespace

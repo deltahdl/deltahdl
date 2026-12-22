@@ -209,4 +209,22 @@ TEST(ConstEval, UnaryBitwiseNotOfParameterFolds) {
   EXPECT_EQ(static_cast<uint64_t>(q.resolved_value) & 0xFFU, 0xF0u);
 }
 
+TEST(ConstEval, BitwiseOver64BitsExtendsTheNarrowerOperand) {
+  EvalFixture f;
+  struct Case {
+    const char* expr;
+    int64_t expected;
+  };
+  const Case kCases[] = {
+      {"(128'sd0 | 8'shFF) == -128'sd1", 1},
+      {"(128'd0 | 8'shFF) == 128'hFF", 1},
+      {"(-128'sd1 ^ 8'shF0) == 128'sh0F", 1},
+      {"(-128'sd1 & 8'sh7F) == 128'sh7F", 1},
+      {"(128'd0 ~^ 8'shFF) == ~128'hFF", 1},
+  };
+  for (const auto& c : kCases) {
+    EXPECT_EQ(ConstEvalInt(ParseExprFrom(c.expr, f)), c.expected) << c.expr;
+  }
+}
+
 }  // namespace

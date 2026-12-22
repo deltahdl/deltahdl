@@ -309,7 +309,8 @@ TEST(ExpressionElaboration, AnAttributeAfterAConstantOperatorLeavesItsValue) {
 TEST(ExpressionElaboration, AnAssignmentHasNoConstantValue) {
   EvalFixture f;
   const ScopeMap kScope = {{"N", 5}};
-  for (const char* expr : {"(N = 3)", "(N = 128'h1_0000_0000_0000_0000)"}) {
+  for (const char* expr : {"(N = 3)", "(N = 128'h1_0000_0000_0000_0000)", "++N",
+                           "--N", "N++", "N--"}) {
     EXPECT_EQ(ConstEvalInt(ParseExprFrom(expr, f), kScope), std::nullopt)
         << expr;
   }

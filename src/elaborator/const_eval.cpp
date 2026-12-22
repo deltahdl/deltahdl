@@ -36,11 +36,6 @@ bool SizedByLeftOperand(TokenKind op) {
   }
 }
 
-bool BinaryResultSigned(TokenKind op, const ConstVal& lhs,
-                        const ConstVal& rhs) {
-  return lhs.is_signed && (SizedByLeftOperand(op) || rhs.is_signed);
-}
-
 static std::optional<int64_t> EvalBinaryArith(TokenKind op, int64_t lhs,
                                               int64_t rhs) {
   switch (op) {
@@ -115,16 +110,14 @@ static std::optional<int64_t> EvalBinary(TokenKind op, int64_t lhs,
   return EvalBinaryCompare(op, lhs, rhs);
 }
 
-static std::optional<int64_t> EvalUnary(TokenKind op, int64_t operand) {
+static int64_t EvalUnary(TokenKind op, int64_t operand) {
   switch (op) {
     case TokenKind::kMinus:
-      return -operand;
+      return static_cast<int64_t>(-static_cast<uint64_t>(operand));
     case TokenKind::kPlus:
       return operand;
-    case TokenKind::kTilde:
-      return static_cast<int64_t>(~static_cast<uint64_t>(operand));
     default:
-      return std::nullopt;
+      return static_cast<int64_t>(~static_cast<uint64_t>(operand));
   }
 }
 
@@ -495,18 +488,10 @@ std::optional<ConstVal> ConstEvalUnaryFull(const Expr* expr,
     return ConstVal{ConstValIsNonZero(*operand) ? 0 : 1, 1, false};
   if (auto reduced = ReduceConstVal(expr->op, *operand))
     return ConstVal{*reduced, 1, false};
-  if (operand->width > 64) {
-    if (auto wide = EvalWideUnary(expr->op, *operand)) return wide;
-  }
-  if (expr->op == TokenKind::kMinus) {
-    return NormalizeConstVal(-operand->value, operand->width,
-                             operand->is_signed);
-  }
-  auto result = EvalUnary(expr->op, operand->value);
-  if (!result) return std::nullopt;
-  int64_t v = TruncateToWidth(*result, operand->width);
-  if (operand->is_signed) v = SignExtendFromWidth(v, operand->width);
-  return ConstVal{v, operand->width, operand->is_signed};
+  if (!SizedByOperand(expr->op)) return std::nullopt;
+  if (operand->width > 64) return EvalWideUnary(expr->op, *operand);
+  return NormalizeConstVal(EvalUnary(expr->op, operand->value), operand->width,
+                           operand->is_signed);
 }
 
 static void NormalizeBinaryOperands(const ConstVal& lhs, const ConstVal& rhs,
@@ -571,11 +556,8 @@ std::optional<ConstVal> ConstEvalBinaryFull(const Expr* expr,
   const ConstVal& rhs = operands->rhs;
   bool left_sized = SizedByLeftOperand(kOp);
   uint32_t w = left_sized ? lhs.width : std::max(lhs.width, rhs.width);
-  if (left_sized || w > 64) {
-    auto wide = EvalWideBinary(kOp, lhs, rhs, w);
-    if (wide || left_sized) return wide;
-  }
-  bool s = BinaryResultSigned(kOp, lhs, rhs);
+  if (left_sized || w > 64) return EvalWideBinary(kOp, lhs, rhs, w);
+  bool s = lhs.is_signed;
   int64_t lv = 0, rv = 0;
   NormalizeBinaryOperands(lhs, rhs, s, lv, rv);
   if (!s) {

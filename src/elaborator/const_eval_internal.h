@@ -173,8 +173,6 @@ TokenKind AppliedOperator(TokenKind op);
 
 bool SizedByLeftOperand(TokenKind op);
 
-bool BinaryResultSigned(TokenKind op, const ConstVal& lhs, const ConstVal& rhs);
-
 std::optional<ConstVal> EvalWideBinary(TokenKind op, const ConstVal& lhs,
                                        const ConstVal& rhs, uint32_t width);
 
@@ -197,7 +195,7 @@ void ClearBitsFrom(std::vector<uint64_t>& words, uint32_t width);
 
 std::vector<uint64_t> WordsOfHalves(const std::vector<uint32_t>& halves);
 
-std::optional<ConstVal> EvalWideUnary(TokenKind op, const ConstVal& operand);
+ConstVal EvalWideUnary(TokenKind op, const ConstVal& operand);
 
 bool ConstValIsNonZero(const ConstVal& v);
 

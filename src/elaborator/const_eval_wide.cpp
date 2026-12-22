@@ -149,7 +149,7 @@ std::optional<std::vector<uint64_t>> WideBitwise(TokenKind op,
                                                  const ConstVal& lhs,
                                                  const ConstVal& rhs,
                                                  uint32_t width) {
-  bool is_signed = lhs.is_signed && rhs.is_signed;
+  bool is_signed = lhs.is_signed;
   std::vector<uint64_t> l = ExtendedWords(lhs, width, is_signed);
   std::vector<uint64_t> r = ExtendedWords(rhs, width, is_signed);
   for (size_t i = 0; i < l.size(); ++i) {
@@ -179,7 +179,7 @@ std::optional<std::vector<uint64_t>> WideAddSub(TokenKind op,
                                                 const ConstVal& rhs,
                                                 uint32_t width) {
   if (op != TokenKind::kPlus && op != TokenKind::kMinus) return std::nullopt;
-  bool is_signed = lhs.is_signed && rhs.is_signed;
+  bool is_signed = lhs.is_signed;
   std::vector<uint64_t> l = ExtendedWords(lhs, width, is_signed);
   std::vector<uint64_t> r = ExtendedWords(rhs, width, is_signed);
   if (op == TokenKind::kMinus) NegateWords(r);
@@ -230,7 +230,7 @@ std::optional<bool> OrderAnswers(TokenKind op, WideOrder order) {
 
 std::optional<ConstVal> WideCompare(TokenKind op, const ConstVal& lhs,
                                     const ConstVal& rhs, uint32_t width) {
-  bool is_signed = lhs.is_signed && rhs.is_signed;
+  bool is_signed = lhs.is_signed;
   auto answer = OrderAnswers(
       op, CompareWords(ExtendedWords(lhs, width, is_signed),
                        ExtendedWords(rhs, width, is_signed), width, is_signed));
@@ -310,7 +310,7 @@ void AddWords(std::vector<uint64_t>& acc, const std::vector<uint64_t>& addend) {
 void NegateWords(std::vector<uint64_t>& words) {
   for (uint64_t& w : words) w = ~w;
   std::vector<uint64_t> one(words.size(), 0);
-  if (!one.empty()) one[0] = 1;
+  one[0] = 1;
   AddWords(words, one);
 }
 
@@ -380,7 +380,7 @@ bool ConstValIsNonZero(const ConstVal& v) {
 
 std::optional<ConstVal> EvalWideBinary(TokenKind op, const ConstVal& lhs,
                                        const ConstVal& rhs, uint32_t width) {
-  bool is_signed = BinaryResultSigned(op, lhs, rhs);
+  bool is_signed = lhs.is_signed;
   switch (op) {
     case TokenKind::kStar:
     case TokenKind::kSlash:
@@ -399,7 +399,7 @@ std::optional<ConstVal> EvalWideBinary(TokenKind op, const ConstVal& lhs,
   return WideCompare(op, lhs, rhs, width);
 }
 
-std::optional<ConstVal> EvalWideUnary(TokenKind op, const ConstVal& operand) {
+ConstVal EvalWideUnary(TokenKind op, const ConstVal& operand) {
   std::vector<uint64_t> words = WordsOf(operand, operand.width);
   switch (op) {
     case TokenKind::kPlus:
@@ -407,13 +407,9 @@ std::optional<ConstVal> EvalWideUnary(TokenKind op, const ConstVal& operand) {
     case TokenKind::kMinus:
       NegateWords(words);
       return ConstValOfWords(words, operand.width, operand.is_signed);
-    case TokenKind::kTilde:
+    default:
       for (uint64_t& w : words) w = ~w;
       return ConstValOfWords(words, operand.width, operand.is_signed);
-    case TokenKind::kBang:
-      return ConstVal{ConstValIsNonZero(operand) ? 0 : 1, 1, false};
-    default:
-      return std::nullopt;
   }
 }
 

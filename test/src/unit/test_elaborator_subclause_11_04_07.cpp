@@ -200,4 +200,16 @@ TEST(LogicalOperatorElaboration, ConnectivesReadABitAboveTheLowest64) {
   }
 }
 
+TEST(LogicalOperatorElaboration, NegationReadsEveryWordOfItsOperand) {
+  EvalFixture f;
+  const LogicalCase kCases[] = {
+      {"!192'h1_0000_0000_0000_0000_0000_0000_0000_0000", 0},
+      {"!128'h1_0000_0000_0000_0000", 0},
+      {"!192'h0", 1},
+  };
+  for (const auto& c : kCases) {
+    EXPECT_EQ(ConstEvalInt(ParseExprFrom(c.expr, f)), c.value) << c.expr;
+  }
+}
+
 }  // namespace

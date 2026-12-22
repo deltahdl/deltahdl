@@ -105,7 +105,7 @@ struct WideOperands {
 
 WideOperands ReadOperands(const ConstVal& lhs, const ConstVal& rhs,
                           uint32_t width) {
-  bool is_signed = lhs.is_signed && rhs.is_signed;
+  bool is_signed = lhs.is_signed;
   WideOperands ops{ExtendedWords(lhs, width, is_signed),
                    ExtendedWords(rhs, width, is_signed), false, false};
   ops.l_neg = is_signed && TopBitSet(ops.l, width);
@@ -176,15 +176,19 @@ std::optional<std::vector<uint64_t>> WidePower(const ConstVal& lhs,
   return PositivePower(std::move(base), exponent);
 }
 
+std::vector<uint64_t> WideProduct(const ConstVal& lhs, const ConstVal& rhs,
+                                  uint32_t width) {
+  WideOperands ops = ReadOperands(lhs, rhs, width);
+  return MultiplyWords(ops.l, ops.r);
+}
+
 std::optional<std::vector<uint64_t>> MultiplicativeWords(TokenKind op,
                                                          const ConstVal& lhs,
                                                          const ConstVal& rhs,
                                                          uint32_t width) {
   switch (op) {
-    case TokenKind::kStar: {
-      WideOperands ops = ReadOperands(lhs, rhs, width);
-      return MultiplyWords(ops.l, ops.r);
-    }
+    case TokenKind::kStar:
+      return WideProduct(lhs, rhs, width);
     case TokenKind::kSlash:
     case TokenKind::kPercent:
       return WideDivRem(op, lhs, rhs, width);
@@ -201,7 +205,7 @@ std::optional<ConstVal> EvalWideMultiplicative(TokenKind op,
                                                uint32_t width) {
   auto words = MultiplicativeWords(op, lhs, rhs, width);
   if (!words) return std::nullopt;
-  return ConstValOfWords(*words, width, BinaryResultSigned(op, lhs, rhs));
+  return ConstValOfWords(*words, width, lhs.is_signed);
 }
 
 }  // namespace delta

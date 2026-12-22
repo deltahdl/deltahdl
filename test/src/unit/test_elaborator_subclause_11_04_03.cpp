@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 
 #include "elaborator/const_eval.h"
 #include "fixture_elaborator.h"
@@ -281,6 +282,42 @@ TEST(ArithmeticOperatorElaboration, MostNegativeDividedByMinusOneWraps) {
   EXPECT_EQ(ConstEvalInt(ParseExprFrom("64'sh8000_0000_0000_0000 % -1", f)), 0);
   EXPECT_EQ(ConstEvalInt(ParseExprFrom("-7 / -1", f)), 7);
   EXPECT_EQ(ConstEvalInt(ParseExprFrom("-7 % -1", f)), 0);
+}
+
+TEST(ConstEval, ArithmeticOver64BitsExtendsTheNarrowerOperand) {
+  EvalFixture f;
+  struct Case {
+    const char* expr;
+    int64_t expected;
+  };
+  const Case kCases[] = {
+      {"(128'sd1 + 8'shFF) == 128'sd0", 1},
+      {"(128'd1 + 8'shFF) == 128'h100", 1},
+      {"(128'sd0 - 8'shFF) == 128'sd1", 1},
+      {"(128'sd2 * 8'shFF) == -128'sd2", 1},
+      {"(128'd2 * 8'shFF) == 128'h1FE", 1},
+      {"(-128'sd6 / 8'shFE) == 128'sd3", 1},
+      {"(128'd6 / 8'shFE) == 128'd0", 1},
+  };
+  for (const auto& c : kCases) {
+    EXPECT_EQ(ConstEvalInt(ParseExprFrom(c.expr, f)), c.expected) << c.expr;
+  }
+}
+
+TEST(ConstEval, AnUnsignedAllOnesBaseToANegativePowerIsZero) {
+  EvalFixture f;
+  EXPECT_EQ(ConstEvalInt(ParseExprFrom("4'd15 ** -1", f)), 0);
+  EXPECT_EQ(ConstEvalInt(ParseExprFrom("4'sd15 ** -1", f)), -1);
+}
+
+TEST(ConstEval, ADivisorThatIsZeroOnlyAtTheContextWidthHasNoValue) {
+  EvalFixture f;
+  const std::string kQuotient = "4'd7 / (4'd1 - ((4'd15 + 4'd1) >> 4))";
+  EXPECT_EQ(ConstEvalInt(ParseExprFrom(kQuotient, f)), 7);
+  EXPECT_EQ(ConstEvalInt(ParseExprFrom("8'd1 + " + kQuotient, f)),
+            std::nullopt);
+  EXPECT_EQ(ConstEvalInt(ParseExprFrom(kQuotient + " + 8'd1", f)),
+            std::nullopt);
 }
 
 }  // namespace
