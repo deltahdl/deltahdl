@@ -1,13 +1,17 @@
 #include <gtest/gtest.h>
 
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include "helpers_captured_output.h"
 #include "helpers_dpi_c_binding.h"
 #include "helpers_dpi_c_object.h"
+#include "helpers_reported_error.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
+#include "simulator/dpi_binding.h"
 #include "simulator/dpi_c_call.h"
 #include "simulator/dpi_runtime.h"
 #include "simulator/svdpi.h"
@@ -218,6 +222,171 @@ TEST(DpiCallsFromC, AnExportCMayNotCallIsNamedWithItsReason) {
   structure.return_type = DataTypeKind::kVoid;
   structure.is_task = true;
   EXPECT_EQ(DpiExportNotCallableFromC(structure), "");
+}
+
+DpiScope InstanceScope(std::string_view name) {
+  DpiScope scope;
+  scope.name = name;
+  return scope;
+}
+
+DpiCExportEntry EntryForC(DpiCBinding& design) {
+  return BindDpiExports(design.dpi, CallableDpiExports(design.dpi),
+                        design.diag);
+}
+
+TEST(DpiCallsFromC, AnExportedFunctionTakesAndGivesEachArgument) {
+  DpiCBinding design;
+  DpiRtExport mix =
+      CExport("mix", DataTypeKind::kInt,
+              {CFormal("a", DataTypeKind::kInt, Direction::kInput),
+               CFormal("o", DataTypeKind::kInt, Direction::kOutput),
+               CFormal("b", DataTypeKind::kInt, Direction::kInout)});
+  mix.scope_name = "t";
+  std::vector<int> taken;
+  mix.arg_impl = [&taken](std::vector<DpiArgValue>& args) {
+    taken = {args[0].AsInt(), args[2].AsInt()};
+    args[0] = DpiArgValue::FromInt(-1);
+    args[1] = DpiArgValue::FromInt(taken[0] + taken[1]);
+    args[2] = DpiArgValue::FromInt(taken[0] - taken[1]);
+    return DpiArgValue::FromInt(99);
+  };
+  design.dpi.RegisterExport(std::move(mix));
+  const DpiCExportEntry kEntry = EntryForC(design);
+
+  int a = 40;
+  int o = 0;
+  int b = 7;
+  int result = 0;
+  void* args[] = {&a, &o, &b};
+  design.dpi.EnterContextImportCall("c_fn", InstanceScope("t"));
+  kEntry(0, args, &result);
+  design.dpi.LeaveImportCall();
+
+  EXPECT_EQ(taken, (std::vector<int>{40, 7}));
+  EXPECT_EQ(a, 40);
+  EXPECT_EQ(o, 47);
+  EXPECT_EQ(b, 33);
+  EXPECT_EQ(result, 99);
+}
+
+struct ExportWithoutArguments {
+  DpiCBinding design;
+  int runs = 0;
+
+  explicit ExportWithoutArguments(bool is_task) {
+    DpiRtExport exported =
+        CExport("x", is_task ? DataTypeKind::kVoid : DataTypeKind::kInt, {});
+    exported.is_task = is_task;
+    exported.scope_name = "t";
+    exported.arg_impl = [this](std::vector<DpiArgValue>&) {
+      ++runs;
+      return DpiArgValue::FromInt(5);
+    };
+    design.dpi.RegisterExport(std::move(exported));
+  }
+
+  int ResultInC() {
+    int result = 3;
+    EntryForC(design)(0, nullptr, &result);
+    design.dpi.LeaveImportCall();
+    return result;
+  }
+};
+
+TEST(DpiCallsFromC, AnExportedTaskNotDisabledReturnsZero) {
+  ExportWithoutArguments task(true);
+  task.design.dpi.EnterContextImportCall("c_fn", InstanceScope("t"), true);
+  EXPECT_EQ(task.ResultInC(), 0);
+  EXPECT_EQ(task.runs, 1);
+}
+
+TEST(DpiCallsFromC, AnImportedFunctionMayCallAFunctionButNotEnableATask) {
+  ExportWithoutArguments function(false);
+  function.design.dpi.EnterContextImportCall("c_fn", InstanceScope("t"));
+  EXPECT_EQ(function.ResultInC(), 5);
+  EXPECT_EQ(function.runs, 1);
+
+  ExportWithoutArguments task(true);
+  task.design.dpi.EnterContextImportCall("c_fn", InstanceScope("t"));
+  EXPECT_EQ(task.ResultInC(), 0);
+  EXPECT_EQ(task.runs, 0);
+  EXPECT_TRUE(ReportedError(
+      task.design.diag.Diagnostics(),
+      "exported task 'x' enabled from imported function 'c_fn'", 0, "35.8"));
+}
+
+TEST(DpiCallsFromC, AnImportNotDeclaredContextMayCallNoExport) {
+  ExportWithoutArguments function(false);
+  function.design.dpi.EnterNoncontextImportCall("c_fn");
+  function.ResultInC();
+  EXPECT_EQ(function.runs, 0);
+  EXPECT_TRUE(ReportedError(function.design.diag.Diagnostics(),
+                            "exported subroutine 'x' called from imported "
+                            "subroutine 'c_fn', which is not declared context",
+                            0, "35.5.3"));
+}
+
+TEST(DpiCallsFromC, AnExportOfAnotherScopeIsNotCalled) {
+  ExportWithoutArguments function(false);
+  function.design.dpi.EnterContextImportCall("c_fn", InstanceScope("u"));
+  function.ResultInC();
+  EXPECT_EQ(function.runs, 0);
+  EXPECT_TRUE(ReportedError(
+      function.design.diag.Diagnostics(),
+      "exported subroutine 'x' called in a scope that declares no export of it",
+      0, "35.5.3"));
+}
+
+TEST(DpiCallsFromC, ADisabledImportMayCallNoExport) {
+  ExportWithoutArguments function(false);
+  function.design.dpi.EnterContextImportCall("c_fn", InstanceScope("t"), true);
+  DpiSetCurrentDisabledState(true);
+  CaptureStderr();
+  function.ResultInC();
+  const std::string kErr = GetCapturedStderr();
+  EXPECT_NE(kErr.find("FATAL: 35.9 item d)"), std::string::npos) << kErr;
+  EXPECT_EQ(function.runs, 0);
+}
+
+TEST(DpiCallsFromC, OneSymbolReachesTheExportOfTheCallersInstance) {
+  DpiCBinding design;
+  std::string ran;
+  for (const char* instance : {"t.a", "t.b"}) {
+    DpiRtExport exported = CExport("f", DataTypeKind::kVoid, {});
+    exported.c_name = "c_f";
+    exported.scope_name = instance;
+    exported.arg_impl = [&ran, instance](std::vector<DpiArgValue>&) {
+      ran = instance;
+      return DpiArgValue{};
+    };
+    design.dpi.RegisterExport(std::move(exported));
+  }
+  design.dpi.RegisterExport(CExport(
+      "open", DataTypeKind::kVoid,
+      {OpenFormal(CFormal("n", DataTypeKind::kInt, Direction::kInput))}));
+  design.dpi.RegisterExport(CExport("g", DataTypeKind::kVoid, {}));
+
+  const std::vector<const DpiRtExport*> kCallable =
+      CallableDpiExports(design.dpi);
+  ASSERT_EQ(kCallable.size(), 2U);
+  EXPECT_EQ(kCallable[0]->c_name, "c_f");
+  EXPECT_EQ(kCallable[1]->c_name, "g");
+
+  const DpiCExportEntry kEntry = EntryForC(design);
+  for (const char* instance : {"t.b", "t.a"}) {
+    design.dpi.EnterContextImportCall("c_fn", InstanceScope(instance));
+    kEntry(0, nullptr, nullptr);
+    design.dpi.LeaveImportCall();
+    EXPECT_EQ(ran, instance);
+  }
+}
+
+TEST(DpiCallsFromC, ADesignThatExportsNothingRunsNothing) {
+  DpiCBinding design;
+  int result = 3;
+  BindDpiExports(design.dpi, {}, design.diag)(0, nullptr, &result);
+  EXPECT_EQ(result, 3);
 }
 
 }  // namespace

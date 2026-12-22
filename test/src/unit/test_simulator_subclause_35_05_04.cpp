@@ -262,6 +262,29 @@ TEST(DpiImportBinding, ABoundImportedTaskReturnsTheIntItsCFunctionReturns) {
   EXPECT_EQ(task.impl({DpiArgValue::FromInt(3)}).AsInt(), 0);
 }
 
+void GivesAnInt(int* o) { *o = 84; }
+
+void CallsAGiverOfAnInt(void (*symbol)(), void** args, void*) {
+  reinterpret_cast<void (*)(int*)>(symbol)(static_cast<int*>(args[0]));
+}
+
+TEST(DpiImportBinding, ABoundImportGivesBackTheOutputItsCFunctionWrites) {
+  DpiRtFunction import;
+  import.sv_name = "give";
+  import.c_name = "give";
+  DpiArg formal;
+  formal.name = "o";
+  formal.type = DataTypeKind::kInt;
+  formal.direction = Direction::kOutput;
+  import.args.push_back(formal);
+  BindImport(import, reinterpret_cast<void*>(&GivesAnInt),
+             reinterpret_cast<void*>(&CallsAGiverOfAnInt));
+  ASSERT_TRUE(import.arg_impl);
+  std::vector<DpiArgValue> args = {DpiArgValue::FromInt(5)};
+  import.arg_impl(args);
+  EXPECT_EQ(args[0].AsInt(), 84);
+}
+
 DpiArgValue GiveSum(std::vector<DpiArgValue>& args) {
   args[2] = DpiArgValue::FromInt(args[0].AsInt() + args[1].AsInt());
   return DpiArgValue::FromInt(0);

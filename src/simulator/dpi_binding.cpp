@@ -79,12 +79,10 @@ void ReportRefusedExportCall(DpiExportCallStatus status, const DpiRtExport& exp,
 }
 
 void DpiExportEntry(int index, void** args, void* result) {
-  DpiExportBinding& binding = ExportBinding();
-  if (binding.dpi == nullptr || index < 0 ||
-      static_cast<std::size_t>(index) >= binding.exports.size()) {
-    return;
-  }
-  const DpiRtExport& exp = *binding.exports[static_cast<std::size_t>(index)];
+  const DpiExportBinding& binding = ExportBinding();
+  const auto kIndex = static_cast<std::size_t>(index);
+  if (kIndex >= binding.exports.size()) return;
+  const DpiRtExport& exp = *binding.exports[kIndex];
   const DataTypeKind kResult =
       exp.is_task ? DataTypeKind::kInt : exp.return_type;
   std::vector<DpiArgValue> values;
@@ -103,7 +101,7 @@ void DpiExportEntry(int index, void** args, void* result) {
     DpiStoreResultInCObject(kResult, DpiArgValue::FromInt(0), result);
     return;
   }
-  for (std::size_t i = 0; i < exp.args.size() && i < written.size(); ++i) {
+  for (std::size_t i = 0; i < written.size(); ++i) {
     if (exp.args[i].direction != Direction::kInput) {
       DpiStoreInCObject(exp.args[i], written[i], args[i]);
     }
@@ -111,7 +109,9 @@ void DpiExportEntry(int index, void** args, void* result) {
   DpiStoreResultInCObject(kResult, returned, result);
 }
 
-std::vector<const DpiRtExport*> CallableExports(DpiRuntime& dpi) {
+}  // namespace
+
+std::vector<const DpiRtExport*> CallableDpiExports(DpiRuntime& dpi) {
   std::vector<const DpiRtExport*> exports;
   std::unordered_set<std::string_view> names;
   for (const DpiRtExport& exp : dpi.Exports()) {
@@ -122,7 +122,12 @@ std::vector<const DpiRtExport*> CallableExports(DpiRuntime& dpi) {
   return exports;
 }
 
-}  // namespace
+DpiCExportEntry BindDpiExports(DpiRuntime& dpi,
+                               std::vector<const DpiRtExport*> exports,
+                               DiagEngine& diag) {
+  ExportBinding() = DpiExportBinding{&dpi, std::move(exports), &diag};
+  return &DpiExportEntry;
+}
 
 void BindDpiImports(DpiRuntime& dpi, const DpiSymbolLookup& lookup,
                     const std::filesystem::path& work_dir,
@@ -140,7 +145,7 @@ void BindDpiImports(DpiRuntime& dpi, const DpiSymbolLookup& lookup,
     callable.push_back(&import);
     symbols.push_back(symbol);
   }
-  std::vector<const DpiRtExport*> exports = CallableExports(dpi);
+  std::vector<const DpiRtExport*> exports = CallableDpiExports(dpi);
   if (callable.empty() && exports.empty()) return;
   if (!exports.empty()) names.push_back(DpiCExportEntrySetterName());
   SharedLibraryLoad calls;
@@ -170,9 +175,8 @@ void BindDpiImports(DpiRuntime& dpi, const DpiSymbolLookup& lookup,
     BindImport(*callable[i], symbols[i], calls.symbols[i]);
   }
   if (exports.empty()) return;
-  ExportBinding() = DpiExportBinding{&dpi, std::move(exports), &diag};
   reinterpret_cast<void (*)(DpiCExportEntry)>(calls.symbols.back())(
-      &DpiExportEntry);
+      BindDpiExports(dpi, std::move(exports), diag));
 }
 
 void BindDesignDpiImports(SimContext& ctx) {
