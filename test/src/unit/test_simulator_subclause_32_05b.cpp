@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -268,6 +269,99 @@ TEST(SdfEmptyValueHolds, DISABLED_PortWithEmptyLimitFieldsHoldsTheLimits) {
   EXPECT_EQ(got->delays[0], 12u);
   EXPECT_EQ(got->reject_limit[0], 4u);
   EXPECT_EQ(got->error_limit[0], 6u);
+}
+
+void ExpectPathAfter(const std::string& sections, uint64_t delay,
+                     uint64_t reject, uint64_t error) {
+  SCOPED_TRACE(sections);
+  OrderedRun run;
+  ASSERT_TRUE(run.Prepare(kCellSrc));
+  run.Apply(sections);
+  const PathDelay* path = run.OnlyPath();
+  ASSERT_NE(path, nullptr);
+  EXPECT_EQ(path->delays[0], delay);
+  EXPECT_EQ(path->reject_limit[0], reject);
+  EXPECT_EQ(path->error_limit[0], error);
+}
+
+TEST(SdfEntryWithNoValue, IopathLeavesThePathAndTheNextEntryLands) {
+  ExpectPathAfter(Absolute("(IOPATH A Z) (PATHPULSE A Z (3) (4))"), 40, 3, 4);
+  ExpectPathAfter(Absolute("(PATHPULSE A Z (3) (4))") +
+                      Increment("(IOPATH A Z) (IOPATH A Z (2))"),
+                  42, 3, 4);
+}
+
+TEST(SdfEntryWithNoValue, PathpulseLeavesBothLimitsAndTheNextEntryLands) {
+  ExpectPathAfter(Absolute("(PATHPULSE A Z (3) (4)) (PATHPULSE A Z)"
+                           " (IOPATH A Z ((9) () ()))"),
+                  9, 3, 4);
+}
+
+TEST(SdfEntryWithNoValue, DeviceLeavesThePathAndTheNextEntryLands) {
+  ExpectPathAfter(Absolute("(DEVICE) (DEVICE Z) (PATHPULSE A Z (3) (4))"), 40,
+                  3, 4);
+}
+
+TEST(SdfEntryWithNoValue, PortAndNetdelayLeaveTheDelayInForce) {
+  OrderedRun run;
+  ASSERT_TRUE(run.Prepare(kFanInSrc));
+  run.Apply(
+      Absolute("(PORT i15/in (6) (7)) (PORT i15/in) (NETDELAY i15/in)"
+               " (INTERCONNECT i13/out i15/in)"));
+  for (const char* source : {"i11/out", "i13/out"}) {
+    const InterconnectDelay* got = run.Wire(source, "i15/in");
+    ASSERT_NE(got, nullptr) << source;
+    EXPECT_EQ(got->delays[0], 6u) << source;
+    EXPECT_EQ(got->delays[1], 7u) << source;
+  }
+}
+
+TEST(SdfEmptyValueHolds, EmptyPathpulseValueHoldsOnlyItsOwnLimit) {
+  ExpectPathAfter(Absolute("(PATHPULSE A Z (3) (4)) (PATHPULSE A Z () (7))"),
+                  40, 3, 7);
+  ExpectPathAfter(Absolute("(PATHPULSE A Z (3) (4)) (PATHPULSE A Z (2) ())"),
+                  40, 2, 4);
+  ExpectPathAfter(Absolute("(PATHPULSE A Z (3) (4)) (PATHPULSE A Z ())"), 40, 3,
+                  4);
+}
+
+TEST(SdfEmptyValueHolds, EmptyPathpulsepercentValueHoldsOnlyItsOwnLimit) {
+  ExpectPathAfter(
+      Absolute("(PATHPULSE A Z (3) (4)) (PATHPULSEPERCENT A Z () (50))"), 40, 3,
+      20);
+  ExpectPathAfter(
+      Absolute("(PATHPULSE A Z (3) (4)) (PATHPULSEPERCENT A Z (5) ())"), 40, 2,
+      4);
+}
+
+TEST(SdfEmptyValueHolds, EmptyIncrementAddsNothing) {
+  ExpectPathAfter(
+      Absolute("(PATHPULSE A Z (3) (4))") + Increment("(PATHPULSE A Z () (1))"),
+      40, 3, 5);
+
+  OrderedRun run;
+  ASSERT_TRUE(run.Prepare(kCellSrc));
+  run.Apply(Increment("(IOPATH A Z () (5))"));
+  const PathDelay* path = run.OnlyPath();
+  ASSERT_NE(path, nullptr);
+  EXPECT_EQ(path->delays[0], 40u);
+  EXPECT_EQ(path->delays[1], 45u);
+}
+
+TEST(SdfEmptyValueHolds, TripleWithoutTheMemberInUseHoldsTheDelay) {
+  ExpectPathAfter(Absolute("(IOPATH A Z ((1::3) (2) (5)))"), 40, 2, 5);
+}
+
+TEST(SdfEmptyValueHolds, PortStatingOnlyItsErrorLimitHoldsTheRejectLimit) {
+  OrderedRun run;
+  ASSERT_TRUE(run.Prepare(kFanInSrc));
+  run.Apply(
+      Absolute("(PORT i15/in ((10) (4) (6))) (PORT i15/in ((5) () (7)))"));
+  const InterconnectDelay* got = run.Wire("i11/out", "i15/in");
+  ASSERT_NE(got, nullptr);
+  EXPECT_EQ(got->delays[0], 5u);
+  EXPECT_EQ(got->reject_limit[0], 4u);
+  EXPECT_EQ(got->error_limit[0], 7u);
 }
 
 }  // namespace

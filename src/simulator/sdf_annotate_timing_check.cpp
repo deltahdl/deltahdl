@@ -14,9 +14,8 @@ namespace delta {
 
 namespace {
 
-SdfTcAnnotation& PushSdfTcAnnotation(std::vector<SdfTcAnnotation>& targets,
-                                     const SdfTimingCheck& tc,
-                                     TimingCheckKind kind) {
+SdfTcAnnotation SdfTcAnnotationNaming(const SdfTimingCheck& tc,
+                                      TimingCheckKind kind) {
   SdfTcAnnotation a;
   a.kind = kind;
   SplitSdfPortSelect(tc.ref_port, a.ref_signal, a.ref_select);
@@ -28,159 +27,101 @@ SdfTcAnnotation& PushSdfTcAnnotation(std::vector<SdfTcAnnotation>& targets,
   a.condition = tc.condition;
   a.ref_condition = tc.ref_condition;
   a.data_condition = tc.data_condition;
-  targets.push_back(std::move(a));
-  return targets.back();
+  return a;
 }
 
 struct SdfTcValue {
   int64_t value = 0;
-  bool written = true;
+  bool written = false;
 };
 
-template <typename F>
-void SetFromSdf(bool& set, F& field, SdfTcValue v) {
+void SetFromSdf(bool& set, int64_t& field, SdfTcValue v) {
   if (!v.written) return;
   set = true;
-  field = static_cast<F>(v.value);
+  field = v.value;
 }
 
-void PopulateSdfTcSetupHold(std::vector<SdfTcAnnotation>& targets,
-                            const SdfTimingCheck& tc, SdfCheckType check_type,
-                            SdfTcValue v1, SdfTcValue v2) {
-  switch (check_type) {
-    case SdfCheckType::kSetup: {
-      auto& s = PushSdfTcAnnotation(targets, tc, TimingCheckKind::kSetup);
-      SetFromSdf(s.set_limit, s.limit, v1);
-      auto& sh = PushSdfTcAnnotation(targets, tc, TimingCheckKind::kSetuphold);
-      SetFromSdf(sh.set_limit, sh.limit, v1);
-      break;
-    }
-    case SdfCheckType::kHold: {
-      auto& h = PushSdfTcAnnotation(targets, tc, TimingCheckKind::kHold);
-      SetFromSdf(h.set_limit, h.limit, v1);
-      auto& sh = PushSdfTcAnnotation(targets, tc, TimingCheckKind::kSetuphold);
-      SetFromSdf(sh.set_limit2, sh.limit2, v1);
-      break;
-    }
-    case SdfCheckType::kSetuphold: {
-      auto& s = PushSdfTcAnnotation(targets, tc, TimingCheckKind::kSetup);
-      SetFromSdf(s.set_limit, s.limit, v1);
-      auto& h = PushSdfTcAnnotation(targets, tc, TimingCheckKind::kHold);
-      SetFromSdf(h.set_limit, h.limit, v2);
-      auto& sh = PushSdfTcAnnotation(targets, tc, TimingCheckKind::kSetuphold);
-      SetFromSdf(sh.set_limit, sh.limit, v1);
-      SetFromSdf(sh.set_limit2, sh.limit2, v2);
-      break;
-    }
-    default:
-      break;
+void SetSdfTcValues(SdfTcAnnotation& a, SdfTcValue first, SdfTcValue second) {
+  if (a.kind == TimingCheckKind::kNochange) {
+    SetFromSdf(a.set_start_edge_offset, a.start_edge_offset, first);
+    SetFromSdf(a.set_end_edge_offset, a.end_edge_offset, second);
+    return;
   }
+  SetFromSdf(a.set_limit, a.limit, first);
+  SetFromSdf(a.set_limit2, a.limit2, second);
 }
 
-void PopulateSdfTcRecRem(std::vector<SdfTcAnnotation>& targets,
-                         const SdfTimingCheck& tc, SdfCheckType check_type,
-                         SdfTcValue v1, SdfTcValue v2) {
-  switch (check_type) {
-    case SdfCheckType::kRecovery: {
-      auto& r = PushSdfTcAnnotation(targets, tc, TimingCheckKind::kRecovery);
-      SetFromSdf(r.set_limit, r.limit, v1);
-      auto& rr = PushSdfTcAnnotation(targets, tc, TimingCheckKind::kRecrem);
-      SetFromSdf(rr.set_limit, rr.limit, v1);
-      break;
-    }
-    case SdfCheckType::kRemoval: {
-      auto& r = PushSdfTcAnnotation(targets, tc, TimingCheckKind::kRemoval);
-      SetFromSdf(r.set_limit, r.limit, v1);
-      auto& rr = PushSdfTcAnnotation(targets, tc, TimingCheckKind::kRecrem);
-      SetFromSdf(rr.set_limit2, rr.limit2, v1);
-      break;
-    }
-    case SdfCheckType::kRecrem: {
-      auto& r = PushSdfTcAnnotation(targets, tc, TimingCheckKind::kRecovery);
-      SetFromSdf(r.set_limit, r.limit, v1);
-      auto& rm = PushSdfTcAnnotation(targets, tc, TimingCheckKind::kRemoval);
-      SetFromSdf(rm.set_limit, rm.limit, v2);
-      auto& rr = PushSdfTcAnnotation(targets, tc, TimingCheckKind::kRecrem);
-      SetFromSdf(rr.set_limit, rr.limit, v1);
-      SetFromSdf(rr.set_limit2, rr.limit2, v2);
-      break;
-    }
-    default:
-      break;
-  }
+enum class SdfTcSource : uint8_t { kNone, kV1, kV2 };
+
+struct SdfTcTarget {
+  SdfCheckType written;
+  TimingCheckKind annotated;
+  SdfTcSource first;
+  SdfTcSource second;
+};
+
+constexpr SdfTcTarget kSdfTcTargets[] = {
+    {SdfCheckType::kSetup, TimingCheckKind::kSetup, SdfTcSource::kV1,
+     SdfTcSource::kNone},
+    {SdfCheckType::kSetup, TimingCheckKind::kSetuphold, SdfTcSource::kV1,
+     SdfTcSource::kNone},
+    {SdfCheckType::kHold, TimingCheckKind::kHold, SdfTcSource::kV1,
+     SdfTcSource::kNone},
+    {SdfCheckType::kHold, TimingCheckKind::kSetuphold, SdfTcSource::kNone,
+     SdfTcSource::kV1},
+    {SdfCheckType::kSetuphold, TimingCheckKind::kSetup, SdfTcSource::kV1,
+     SdfTcSource::kNone},
+    {SdfCheckType::kSetuphold, TimingCheckKind::kHold, SdfTcSource::kV2,
+     SdfTcSource::kNone},
+    {SdfCheckType::kSetuphold, TimingCheckKind::kSetuphold, SdfTcSource::kV1,
+     SdfTcSource::kV2},
+    {SdfCheckType::kRecovery, TimingCheckKind::kRecovery, SdfTcSource::kV1,
+     SdfTcSource::kNone},
+    {SdfCheckType::kRecovery, TimingCheckKind::kRecrem, SdfTcSource::kV1,
+     SdfTcSource::kNone},
+    {SdfCheckType::kRemoval, TimingCheckKind::kRemoval, SdfTcSource::kV1,
+     SdfTcSource::kNone},
+    {SdfCheckType::kRemoval, TimingCheckKind::kRecrem, SdfTcSource::kNone,
+     SdfTcSource::kV1},
+    {SdfCheckType::kRecrem, TimingCheckKind::kRecovery, SdfTcSource::kV1,
+     SdfTcSource::kNone},
+    {SdfCheckType::kRecrem, TimingCheckKind::kRemoval, SdfTcSource::kV2,
+     SdfTcSource::kNone},
+    {SdfCheckType::kRecrem, TimingCheckKind::kRecrem, SdfTcSource::kV1,
+     SdfTcSource::kV2},
+    {SdfCheckType::kSkew, TimingCheckKind::kSkew, SdfTcSource::kV1,
+     SdfTcSource::kNone},
+    {SdfCheckType::kSkew, TimingCheckKind::kTimeskew, SdfTcSource::kV1,
+     SdfTcSource::kNone},
+    {SdfCheckType::kBidirectskew, TimingCheckKind::kFullskew, SdfTcSource::kV1,
+     SdfTcSource::kV2},
+    {SdfCheckType::kWidth, TimingCheckKind::kWidth, SdfTcSource::kV1,
+     SdfTcSource::kNone},
+    {SdfCheckType::kPeriod, TimingCheckKind::kPeriod, SdfTcSource::kV1,
+     SdfTcSource::kNone},
+    {SdfCheckType::kNochange, TimingCheckKind::kNochange, SdfTcSource::kV1,
+     SdfTcSource::kV2},
+};
+
+SdfTcValue SdfTcValueFrom(const SdfTimingCheck& tc, SdfTcSource source,
+                          SdfMtm mtm) {
+  if (source == SdfTcSource::kNone) return {};
+  const SdfDelayValue& dv = source == SdfTcSource::kV1 ? tc.limit : tc.limit2;
+  return SdfTcValue{SelectSignedMtm(dv, mtm), !SdfValueHeld(dv, mtm)};
 }
 
-void PopulateSdfTcSkewWidthPeriod(std::vector<SdfTcAnnotation>& targets,
-                                  const SdfTimingCheck& tc,
-                                  SdfCheckType check_type, SdfTcValue v1,
-                                  SdfTcValue v2) {
-  switch (check_type) {
-    case SdfCheckType::kSkew: {
-      auto& s = PushSdfTcAnnotation(targets, tc, TimingCheckKind::kSkew);
-      SetFromSdf(s.set_limit, s.limit, v1);
-      auto& ts = PushSdfTcAnnotation(targets, tc, TimingCheckKind::kTimeskew);
-      SetFromSdf(ts.set_limit, ts.limit, v1);
-      break;
-    }
-    case SdfCheckType::kBidirectskew: {
-      auto& fs = PushSdfTcAnnotation(targets, tc, TimingCheckKind::kFullskew);
-      SetFromSdf(fs.set_limit, fs.limit, v1);
-      SetFromSdf(fs.set_limit2, fs.limit2, v2);
-      break;
-    }
-    case SdfCheckType::kWidth: {
-      auto& w = PushSdfTcAnnotation(targets, tc, TimingCheckKind::kWidth);
-      SetFromSdf(w.set_limit, w.limit, v1);
-      break;
-    }
-    case SdfCheckType::kPeriod: {
-      auto& p = PushSdfTcAnnotation(targets, tc, TimingCheckKind::kPeriod);
-      SetFromSdf(p.set_limit, p.limit, v1);
-      break;
-    }
-    case SdfCheckType::kNochange: {
-      auto& nc = PushSdfTcAnnotation(targets, tc, TimingCheckKind::kNochange);
-      SetFromSdf(nc.set_start_edge_offset, nc.start_edge_offset, v1);
-      SetFromSdf(nc.set_end_edge_offset, nc.end_edge_offset, v2);
-      break;
-    }
-    default:
-      break;
-  }
-}
-
-}  // namespace
-
-static std::vector<SdfTcAnnotation> ExpandSdfTimingCheckTargets(
+std::vector<SdfTcAnnotation> ExpandSdfTimingCheckTargets(
     const SdfTimingCheck& tc, SdfMtm mtm) {
-  const SdfTcValue kV1{SelectSignedMtm(tc.limit, mtm),
-                       !SdfValueHeld(tc.limit, mtm)};
-  const SdfTcValue kV2{SelectSignedMtm(tc.limit2, mtm),
-                       !SdfValueHeld(tc.limit2, mtm)};
   std::vector<SdfTcAnnotation> targets;
-  switch (tc.check_type) {
-    case SdfCheckType::kSetup:
-    case SdfCheckType::kHold:
-    case SdfCheckType::kSetuphold:
-      PopulateSdfTcSetupHold(targets, tc, tc.check_type, kV1, kV2);
-      break;
-    case SdfCheckType::kRecovery:
-    case SdfCheckType::kRemoval:
-    case SdfCheckType::kRecrem:
-      PopulateSdfTcRecRem(targets, tc, tc.check_type, kV1, kV2);
-      break;
-    case SdfCheckType::kSkew:
-    case SdfCheckType::kBidirectskew:
-    case SdfCheckType::kWidth:
-    case SdfCheckType::kPeriod:
-    case SdfCheckType::kNochange:
-      PopulateSdfTcSkewWidthPeriod(targets, tc, tc.check_type, kV1, kV2);
-      break;
+  for (const SdfTcTarget& target : kSdfTcTargets) {
+    if (target.written != tc.check_type) continue;
+    SdfTcAnnotation a = SdfTcAnnotationNaming(tc, target.annotated);
+    SetSdfTcValues(a, SdfTcValueFrom(tc, target.first, mtm),
+                   SdfTcValueFrom(tc, target.second, mtm));
+    targets.push_back(std::move(a));
   }
   return targets;
 }
-
-namespace {
 
 std::string_view SdfCheckTypeName(SdfCheckType type) {
   switch (type) {
@@ -204,10 +145,9 @@ std::string_view SdfCheckTypeName(SdfCheckType type) {
       return "SKEW";
     case SdfCheckType::kBidirectskew:
       return "BIDIRECTSKEW";
-    case SdfCheckType::kNochange:
+    default:
       return "NOCHANGE";
   }
-  return "timing";
 }
 
 }  // namespace

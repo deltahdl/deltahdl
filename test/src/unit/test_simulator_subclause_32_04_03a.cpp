@@ -679,4 +679,40 @@ TEST(SdfSpecparamReevaluation, RealSpecparamTakesTheRealValue) {
   EXPECT_EQ(RiseDelayBetween(d.mgr, "a", "z"), 3u);
 }
 
+TEST(SdfLabelAnnotation, NegativeLabelIsSubtractedOrSet) {
+  Design d;
+  ASSERT_TRUE(d.Build(kClockSrc));
+
+  d.Annotate(SdfLabel("(ABSOLUTE (dhigh 60) (dlow -3))"));
+  EXPECT_EQ(d.DesignValue("dhigh"), 60u);
+  EXPECT_EQ(d.DesignValue("dlow"), 0xFFFFFFFDu);
+  EXPECT_EQ(d.DesignWidth("dlow"), 32u);
+
+  d.Annotate(SdfLabel("(INCREMENT (dhigh (-5)) (dlow 4))"));
+  EXPECT_EQ(d.DesignValue("dhigh"), 55u);
+  EXPECT_EQ(d.DesignValue("dlow"), 1u);
+
+  d.Annotate(SdfLabel("(INCREMENT (dhigh -6))"));
+  EXPECT_EQ(d.DesignValue("dhigh"), 49u);
+}
+
+TEST(SdfLabelAnnotation, LabelFillingSixtyFourBitsKeepsEveryBit) {
+  Design d;
+  ASSERT_TRUE(d.Build(kClockSrc));
+
+  d.Annotate(SdfLabel("(ABSOLUTE (dhigh 18446744073709551615))"));
+  EXPECT_EQ(d.DesignValue("dhigh"), 18446744073709551615u);
+  EXPECT_EQ(d.DesignWidth("dhigh"), 64u);
+}
+
+TEST(SdfLabelAnnotation, LabelOfNoValueLeavesTheSpecparam) {
+  Design d;
+  ASSERT_TRUE(d.Build(kClockSrc));
+
+  d.Annotate(SdfLabel("(ABSOLUTE (dhigh 60) (dlow 40))"));
+  d.Annotate(SdfLabel("(ABSOLUTE (dhigh) (dlow ()))"));
+  EXPECT_EQ(d.DesignValue("dhigh"), 60u);
+  EXPECT_EQ(d.DesignValue("dlow"), 40u);
+}
+
 }  // namespace

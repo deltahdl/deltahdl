@@ -20,6 +20,28 @@ void SkipWhitespace(std::string_view& s) {
   while (!s.empty() && (std::isspace(s[0]) != 0)) s.remove_prefix(1);
 }
 
+bool NextIs(std::string_view& s, char ch) {
+  SkipWhitespace(s);
+  return !s.empty() && s[0] == ch;
+}
+
+static bool AtSectionEnd(std::string_view& s) {
+  SkipWhitespace(s);
+  return s.empty() || s[0] == ')';
+}
+
+std::string_view TakeSdfWord(std::string_view& s) {
+  SkipWhitespace(s);
+  std::size_t len = 0;
+  while (len < s.size() && s[len] != '(' && s[len] != ')' &&
+         std::isspace(static_cast<unsigned char>(s[len])) == 0) {
+    ++len;
+  }
+  const std::string_view kWord = s.substr(0, len);
+  s.remove_prefix(len);
+  return kWord;
+}
+
 static SdfToken MakeSingleChar(std::string_view& s, SdfTokKind kind) {
   SdfToken tok;
   tok.kind = kind;
@@ -63,7 +85,7 @@ static size_t NumberLength(std::string_view s, size_t first_digit,
 }
 
 static SdfToken LexNumber(std::string_view& s) {
-  const size_t kFirstDigit = (!s.empty() && s[0] == '-') ? 1 : 0;
+  const size_t kFirstDigit = s[0] == '-' ? 1 : 0;
   bool whole = true;
   const size_t kLen = NumberLength(s, kFirstDigit, whole);
   SdfToken tok;
@@ -134,17 +156,15 @@ static void SetSdfTripleMember(SdfDelayValue& dv, int member,
 static bool ParseSdfValueBody(std::string_view& s, SdfDelayValue& dv) {
   bool written[3] = {false, false, false};
   bool triple = false;
-  for (int member = 0; member < 3; ++member) {
-    SkipWhitespace(s);
-    if (!s.empty() && s[0] != ':' && s[0] != ')') {
+  for (int member = 0;; ++member) {
+    if (!NextIs(s, ':') && !NextIs(s, ')')) {
       const SdfToken kTok = NextSdfToken(s);
       if (kTok.kind == SdfTokKind::kNumber) {
         SetSdfTripleMember(dv, member, kTok);
         written[member] = true;
       }
     }
-    SkipWhitespace(s);
-    if (member == 2 || s.empty() || s[0] != ':') break;
+    if (member == 2 || !NextIs(s, ':')) break;
     Expect(s, SdfTokKind::kColon);
     triple = true;
   }
@@ -162,15 +182,11 @@ static bool ParseSdfValueBody(std::string_view& s, SdfDelayValue& dv) {
 }
 
 static std::string ParseSdfPort(std::string_view& s) {
-  SkipWhitespace(s);
-
-  if (!s.empty() && s[0] == '(') {
-    return "";
-  }
+  if (AtSectionEnd(s) || s[0] == '(') return "";
   auto tok = NextSdfToken(s);
   std::string port(tok.text);
   if (port.find('[') != std::string::npos &&
-      port.find(']') == std::string::npos && !s.empty() && s[0] == ':') {
+      port.find(']') == std::string::npos && s.starts_with(':')) {
     size_t close = s.find(']');
     if (close != std::string_view::npos) {
       port += s.substr(0, close + 1);
@@ -186,18 +202,13 @@ void SkipSdfParen(std::string_view& s) {
     auto tok = NextSdfToken(s);
     if (tok.kind == SdfTokKind::kLParen) ++depth;
     if (tok.kind == SdfTokKind::kRParen) --depth;
-    if (tok.kind == SdfTokKind::kEof) break;
   }
 }
 
 std::vector<std::string> ParseSdfCondTokens(std::string_view& s) {
   std::vector<std::string> out;
-  while (true) {
-    SkipWhitespace(s);
-    if (s.empty() || s[0] == '(' || s[0] == ')') break;
-    auto tok = NextSdfToken(s);
-    if (tok.kind == SdfTokKind::kEof) break;
-    out.emplace_back(tok.text);
+  while (!AtSectionEnd(s) && s[0] != '(') {
+    out.emplace_back(NextSdfToken(s).text);
   }
   return out;
 }
@@ -205,7 +216,7 @@ std::vector<std::string> ParseSdfCondTokens(std::string_view& s) {
 std::string JoinSdfCondTokens(const std::vector<std::string>& tokens,
                               std::size_t count) {
   std::string out;
-  for (std::size_t i = 0; i < count && i < tokens.size(); ++i) {
+  for (std::size_t i = 0; i < count; ++i) {
     if (!out.empty()) out.push_back(' ');
     out.append(tokens[i]);
   }
@@ -220,13 +231,9 @@ static std::string ParseSdfConditionText(std::string_view& s) {
 static SdfDelayValue ParseDelayValOrEmpty(std::string_view& s, bool* present) {
   SdfDelayValue dv;
   *present = false;
-  if (!Expect(s, SdfTokKind::kLParen)) return dv;
-  SkipWhitespace(s);
-  if (!s.empty() && s[0] == ')') {
-    Expect(s, SdfTokKind::kRParen);
-    return dv;
-  }
-  *present = ParseSdfValueBody(s, dv);
+  if (!NextIs(s, '(')) return dv;
+  Expect(s, SdfTokKind::kLParen);
+  if (!NextIs(s, ')')) *present = ParseSdfValueBody(s, dv);
   Expect(s, SdfTokKind::kRParen);
   return dv;
 }
@@ -240,78 +247,46 @@ SdfDelayValue ParseDelayVal(std::string_view& s) {
 
 static SdfIopathDirection ParseExtendedDirection(std::string_view& s) {
   SdfIopathDirection d;
-  if (!Expect(s, SdfTokKind::kLParen)) return d;
-  SkipWhitespace(s);
-  if (!s.empty() && s[0] == '(') {
-    d.delay = ParseDelayValOrEmpty(s, &d.delay_present);
-  }
-  SkipWhitespace(s);
-  if (!s.empty() && s[0] == '(') {
-    d.reject = ParseDelayValOrEmpty(s, &d.reject_present);
-  }
-  SkipWhitespace(s);
-  if (!s.empty() && s[0] == '(') {
-    d.error = ParseDelayValOrEmpty(s, &d.error_present);
-  }
+  Expect(s, SdfTokKind::kLParen);
+  if (NextIs(s, '(')) d.delay = ParseDelayValOrEmpty(s, &d.delay_present);
+  if (NextIs(s, '(')) d.reject = ParseDelayValOrEmpty(s, &d.reject_present);
+  if (NextIs(s, '(')) d.error = ParseDelayValOrEmpty(s, &d.error_present);
   Expect(s, SdfTokKind::kRParen);
   return d;
 }
 
 static bool LooksLikeExtendedIopathDirection(std::string_view s) {
-  if (s.empty() || s[0] != '(') return false;
-  size_t i = 1;
-  while (i < s.size() &&
-         (std::isspace(static_cast<unsigned char>(s[i])) != 0)) {
-    ++i;
-  }
-  return i < s.size() && s[i] == '(';
+  return Expect(s, SdfTokKind::kLParen) && NextIs(s, '(');
 }
 
 static void SkipOptionalIopathRetain(std::string_view& s) {
-  SkipWhitespace(s);
-  if (s.size() >= 7 && s[0] == '(') {
-    auto save = s;
-    Expect(s, SdfTokKind::kLParen);
-    auto peek = NextSdfToken(s);
-    if (peek.text == "RETAIN") {
-      SkipSdfParen(s);
-    } else {
-      s = save;
-    }
-  }
+  std::string_view ahead = s;
+  if (!Expect(ahead, SdfTokKind::kLParen)) return;
+  if (NextSdfToken(ahead).text != "RETAIN") return;
+  SkipSdfParen(ahead);
+  s = ahead;
 }
 
 static void ParseExtendedIopathDelays(std::string_view& s, SdfIopath& io) {
-  while (io.directions.size() < 12) {
-    SkipWhitespace(s);
-    if (s.empty() || s[0] != '(') break;
+  do {
     io.directions.push_back(ParseExtendedDirection(s));
     io.values.push_back(io.directions.back().delay);
-  }
-  if (!io.values.empty()) io.rise = io.values[0];
-  if (io.values.size() > 1) io.fall = io.values[1];
-  if (io.values.size() > 2) io.turnoff = io.values[2];
+  } while (io.directions.size() < 12 && NextIs(s, '('));
 }
 
 static void ParseSimpleIopathDelays(std::string_view& s, SdfIopath& io) {
-  while (io.values.size() < 12) {
-    SkipWhitespace(s);
-    if (s.empty() || s[0] != '(') break;
+  do {
     io.values.push_back(ParseDelayVal(s));
-  }
-  if (!io.values.empty()) io.rise = io.values[0];
-  if (io.values.size() > 1) io.fall = io.values[1];
-  if (io.values.size() > 2) io.turnoff = io.values[2];
+  } while (io.values.size() < 12 && NextIs(s, '('));
 }
 
 static std::string ParseIopathSource(std::string_view& s, SdfIopath& io) {
-  SkipWhitespace(s);
-  if (s.empty() || s[0] != '(') return ParseSdfPort(s);
+  if (!NextIs(s, '(')) return ParseSdfPort(s);
   Expect(s, SdfTokKind::kLParen);
-  auto edge_tok = NextSdfToken(s);
-  if (edge_tok.text == "posedge") {
+  const std::string_view kEdge = TakeSdfWord(s);
+  if (kEdge == "posedge") {
     io.src_edge = SpecifyEdge::kPosedge;
-  } else if (edge_tok.text == "negedge") {
+  } else if (kEdge == "negedge") {
     io.src_edge = SpecifyEdge::kNegedge;
   } else {
     io.src_edge_known = false;
@@ -328,35 +303,34 @@ static SdfIopath ParseIopath(std::string_view& s) {
 
   SkipOptionalIopathRetain(s);
 
-  SkipWhitespace(s);
   io.extended_form = LooksLikeExtendedIopathDirection(s);
   if (io.extended_form) {
     ParseExtendedIopathDelays(s, io);
   } else {
     ParseSimpleIopathDelays(s, io);
   }
+  io.rise = io.values[0];
+  if (io.values.size() > 1) io.fall = io.values[1];
+  if (io.values.size() > 2) io.turnoff = io.values[2];
   Expect(s, SdfTokKind::kRParen);
   return io;
 }
 
 static void ParseInterconnectDelayList(std::string_view& s,
                                        SdfInterconnect& ic) {
-  while (ic.values.size() < 12) {
-    SkipWhitespace(s);
-    if (s.empty() || s[0] != '(') break;
-    if (LooksLikeExtendedIopathDirection(s)) {
-      ic.directions.push_back(ParseExtendedDirection(s));
-      ic.values.push_back(ic.directions.back().delay);
-      ic.values.back().empty = !ic.directions.back().delay_present;
-      continue;
-    }
+  do {
     SdfIopathDirection dir;
-    dir.delay = ParseDelayVal(s);
-    dir.delay_present = !dir.delay.empty;
+    if (LooksLikeExtendedIopathDirection(s)) {
+      dir = ParseExtendedDirection(s);
+      dir.delay.empty = !dir.delay_present;
+    } else {
+      dir.delay = ParseDelayVal(s);
+      dir.delay_present = !dir.delay.empty;
+    }
     ic.directions.push_back(dir);
     ic.values.push_back(dir.delay);
-  }
-  if (!ic.values.empty()) ic.rise = ic.values[0];
+  } while (ic.values.size() < 12 && NextIs(s, '('));
+  ic.rise = ic.values[0];
   if (ic.values.size() > 1) ic.fall = ic.values[1];
 }
 
@@ -383,12 +357,10 @@ static SdfInterconnect ParseLoadOnlyInterconnect(std::string_view& s,
 static SdfDevice ParseDeviceEntry(std::string_view& s) {
   SdfDevice dev;
   dev.port_instance = ParseSdfPort(s);
-  while (dev.values.size() < 12) {
-    SkipWhitespace(s);
-    if (s.empty() || s[0] != '(') break;
+  do {
     dev.values.push_back(ParseDelayVal(s));
-  }
-  if (!dev.values.empty()) dev.rise = dev.values[0];
+  } while (dev.values.size() < 12 && NextIs(s, '('));
+  dev.rise = dev.values[0];
   if (dev.values.size() > 1) dev.fall = dev.values[1];
   if (dev.values.size() > 2) dev.turnoff = dev.values[2];
   Expect(s, SdfTokKind::kRParen);
@@ -400,8 +372,7 @@ static SdfPulseLimit ParsePulseLimit(std::string_view& s) {
   pl.src_port = ParseSdfPort(s);
   pl.dst_port = ParseSdfPort(s);
   pl.reject = ParseDelayVal(s);
-  SkipWhitespace(s);
-  if (!s.empty() && s[0] == '(') {
+  if (NextIs(s, '(')) {
     pl.error = ParseDelayVal(s);
     pl.has_error = true;
   }
@@ -440,49 +411,41 @@ static void ParseAndAddLoadOnlyInterconnect(std::string_view& s, SdfCell& cell,
   AddInterconnectToCell(cell, std::move(ic));
 }
 
+static bool TakeIopathOpening(std::string_view& s) {
+  std::string_view ahead = s;
+  if (!Expect(ahead, SdfTokKind::kLParen)) return false;
+  if (NextSdfToken(ahead).text != "IOPATH") return false;
+  s = ahead;
+  return true;
+}
+
 static void ParseCondDelayEntry(std::string_view& s, SdfCell& cell,
                                 SdfFile& file, bool increment) {
   std::string cond = ParseSdfConditionText(s);
-  SkipWhitespace(s);
-  if (!s.empty() && s[0] == '(') {
-    Expect(s, SdfTokKind::kLParen);
-    auto inner = NextSdfToken(s);
-    if (inner.text == "IOPATH") {
-      auto io = ParseIopath(s);
-      io.is_increment = increment;
-      io.condition = std::move(cond);
-      AddIopathToCell(cell, file, io);
-      Expect(s, SdfTokKind::kRParen);
-      return;
-    }
-
+  if (!TakeIopathOpening(s)) {
+    file.unannotatable.emplace_back("COND");
     SkipSdfParen(s);
+    return;
   }
-  file.unannotatable.emplace_back("COND");
-
-  SkipWhitespace(s);
-  if (!s.empty() && s[0] == ')') Expect(s, SdfTokKind::kRParen);
+  auto io = ParseIopath(s);
+  io.is_increment = increment;
+  io.condition = std::move(cond);
+  AddIopathToCell(cell, file, io);
+  Expect(s, SdfTokKind::kRParen);
 }
 
 static void ParseCondElseDelayEntry(std::string_view& s, SdfCell& cell,
                                     SdfFile& file, bool increment) {
-  SkipWhitespace(s);
-  if (!s.empty() && s[0] == '(') {
-    Expect(s, SdfTokKind::kLParen);
-    auto inner = NextSdfToken(s);
-    if (inner.text == "IOPATH") {
-      auto io = ParseIopath(s);
-      io.is_increment = increment;
-      io.is_ifnone = true;
-      AddIopathToCell(cell, file, io);
-      Expect(s, SdfTokKind::kRParen);
-      return;
-    }
+  if (!TakeIopathOpening(s)) {
+    file.unannotatable.emplace_back("CONDELSE");
     SkipSdfParen(s);
+    return;
   }
-  file.unannotatable.emplace_back("CONDELSE");
-  SkipWhitespace(s);
-  if (!s.empty() && s[0] == ')') Expect(s, SdfTokKind::kRParen);
+  auto io = ParseIopath(s);
+  io.is_increment = increment;
+  io.is_ifnone = true;
+  AddIopathToCell(cell, file, io);
+  Expect(s, SdfTokKind::kRParen);
 }
 
 static void ParsePulseLimitDelayEntry(std::string_view& s, SdfCell& cell,
@@ -546,9 +509,7 @@ static void HandleDelayEntry(std::string_view& s, SdfCell& cell, SdfFile& file,
 
 static void ParseDelaySection(std::string_view& s, SdfCell& cell, SdfFile& file,
                               bool increment) {
-  while (true) {
-    SkipWhitespace(s);
-    if (s.empty() || s[0] == ')') break;
+  while (!AtSectionEnd(s)) {
     Expect(s, SdfTokKind::kLParen);
     auto kw = NextSdfToken(s);
     HandleDelayEntry(s, cell, file, kw, increment);
@@ -557,9 +518,7 @@ static void ParseDelaySection(std::string_view& s, SdfCell& cell, SdfFile& file,
 }
 
 static void ParseDelaySpec(std::string_view& s, SdfCell& cell, SdfFile& file) {
-  while (true) {
-    SkipWhitespace(s);
-    if (s.empty() || s[0] != '(') break;
+  while (NextIs(s, '(')) {
     Expect(s, SdfTokKind::kLParen);
     auto mode = NextSdfToken(s);
     if (mode.text != "ABSOLUTE" && mode.text != "INCREMENT") {
@@ -574,9 +533,7 @@ static void ParseDelaySpec(std::string_view& s, SdfCell& cell, SdfFile& file) {
 
 static void ParseTimingCheckSection(std::string_view& s, SdfCell& cell,
                                     SdfFile& file) {
-  while (true) {
-    SkipWhitespace(s);
-    if (s.empty() || s[0] == ')') break;
+  while (!AtSectionEnd(s)) {
     Expect(s, SdfTokKind::kLParen);
     auto kw = NextSdfToken(s);
     SdfCheckType ct = SdfCheckType::kSetup;
@@ -594,16 +551,9 @@ static void ParseTimingCheckSection(std::string_view& s, SdfCell& cell,
 }
 
 static SdfDelayValue ParseLabelValue(std::string_view& s) {
-  SkipWhitespace(s);
-  if (!s.empty() && s[0] == '(') return ParseDelayVal(s);
+  if (NextIs(s, '(')) return ParseDelayVal(s);
   SdfDelayValue dv;
-  auto num = NextSdfToken(s);
-  if (num.kind == SdfTokKind::kNumber) {
-    dv.min_val = num.num_val;
-    dv.typ_val = num.num_val;
-    dv.max_val = num.num_val;
-    dv.min_real = dv.typ_real = dv.max_real = num.real_val;
-  }
+  dv.empty = !ParseSdfValueBody(s, dv);
   return dv;
 }
 
@@ -615,9 +565,7 @@ static void ParseLabelType(std::string_view& s, SdfCell& cell, SdfFile& file) {
     return;
   }
   const bool kIncrement = (mode.text == "INCREMENT");
-  while (true) {
-    SkipWhitespace(s);
-    if (s.empty() || s[0] == ')') break;
+  while (!AtSectionEnd(s)) {
     Expect(s, SdfTokKind::kLParen);
     auto name_tok = NextSdfToken(s);
     SdfSpecparam sp;
@@ -635,9 +583,7 @@ static void ParseLabelType(std::string_view& s, SdfCell& cell, SdfFile& file) {
 
 static void ParseLabelSection(std::string_view& s, SdfCell& cell,
                               SdfFile& file) {
-  while (true) {
-    SkipWhitespace(s);
-    if (s.empty() || s[0] != '(') break;
+  while (NextIs(s, '(')) {
     Expect(s, SdfTokKind::kLParen);
     ParseLabelType(s, cell, file);
   }
@@ -646,9 +592,7 @@ static void ParseLabelSection(std::string_view& s, SdfCell& cell,
 
 static SdfCell ParseCell(std::string_view& s, SdfFile& file) {
   SdfCell cell;
-  while (true) {
-    SkipWhitespace(s);
-    if (s.empty() || s[0] == ')') break;
+  while (!AtSectionEnd(s)) {
     Expect(s, SdfTokKind::kLParen);
     auto kw = NextSdfToken(s);
     if (kw.text == "CELLTYPE") {
@@ -656,9 +600,7 @@ static SdfCell ParseCell(std::string_view& s, SdfFile& file) {
       cell.cell_type = std::string(val.text);
       Expect(s, SdfTokKind::kRParen);
     } else if (kw.text == "INSTANCE") {
-      SkipWhitespace(s);
-      if (!s.empty() && s[0] != ')')
-        cell.instance = std::string(NextSdfToken(s).text);
+      if (!NextIs(s, ')')) cell.instance = std::string(NextSdfToken(s).text);
       Expect(s, SdfTokKind::kRParen);
     } else if (kw.text == "DELAY") {
       ParseDelaySpec(s, cell, file);
@@ -675,16 +617,14 @@ static SdfCell ParseCell(std::string_view& s, SdfFile& file) {
 }
 
 static double ParseSdfTimescale(std::string_view& s) {
-  const SdfToken kNumber = NextSdfToken(s);
-  SkipWhitespace(s);
-  std::string_view unit;
-  if (!s.empty() && s[0] != ')') unit = NextSdfToken(s).text;
+  const double kMagnitude = NextSdfToken(s).real_val;
+  const std::string_view kUnit = TakeSdfWord(s);
   Expect(s, SdfTokKind::kRParen);
   static constexpr std::pair<std::string_view, double> kUnits[] = {
       {"s", 1.0},   {"ms", 1e-3},  {"us", 1e-6},
       {"ns", 1e-9}, {"ps", 1e-12}, {"fs", 1e-15}};
   for (const auto& [kName, kSeconds] : kUnits) {
-    if (unit == kName) return kNumber.real_val * kSeconds;
+    if (kUnit == kName) return kMagnitude * kSeconds;
   }
   return 0.0;
 }
@@ -694,9 +634,7 @@ bool ParseSdf(std::string_view input, SdfFile& out) {
   auto delayfile = NextSdfToken(input);
   if (delayfile.text != "DELAYFILE") return false;
 
-  while (true) {
-    SkipWhitespace(input);
-    if (input.empty() || input[0] == ')') break;
+  while (!AtSectionEnd(input)) {
     Expect(input, SdfTokKind::kLParen);
     auto kw = NextSdfToken(input);
     if (kw.text == "SDFVERSION") {

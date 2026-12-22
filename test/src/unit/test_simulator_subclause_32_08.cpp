@@ -633,4 +633,42 @@ TEST(SdfThreeTransitionMapping, IncrementRaisesToXByTheSmallestWrittenThird) {
               11);
 }
 
+TEST(SdfTwelveTransitionMapping, TwelveExtendedDirectionsAreTakenAsWritten) {
+  SimFixture f;
+  SpecifyManager mgr;
+  ASSERT_TRUE(BuildDesign(kPathDesign, f, mgr));
+
+  AnnotateFileOnto(DelaySdf("(IOPATH a y ((21)) ((22)) ((23)) ((24)) ((25))"
+                            " ((26)) ((27)) ((28)) ((29)) ((30)) ((31))"
+                            " ((32)))"),
+                   mgr);
+
+  const PathDelay* pd = PathAToY(mgr);
+  ASSERT_NE(pd, nullptr);
+  for (int i = 0; i < kTransitions; ++i) {
+    EXPECT_EQ(pd->delays[i], static_cast<uint64_t>(21 + i))
+        << "transition slot " << i;
+  }
+}
+
+TEST(SdfThreeTransitionMapping, EmptyFallOrTurnOffValueHoldsThatDelay) {
+  SimFixture f;
+  SpecifyManager mgr;
+  ASSERT_TRUE(BuildDesign(kGateDesign, f, mgr));
+
+  AnnotateFileOnto(DelaySdf("(DEVICE (5) ())"), mgr);
+  const PrimitiveDriver* drv = DriverOfY(mgr);
+  ASSERT_NE(drv, nullptr);
+  EXPECT_EQ(drv->delays[0], 5u);
+  EXPECT_EQ(drv->delays[1], 2u);
+  EXPECT_EQ(drv->delays[2], 3u);
+
+  AnnotateFileOnto(DelaySdf("(DEVICE (8) (9) ())"), mgr);
+  drv = DriverOfY(mgr);
+  ASSERT_NE(drv, nullptr);
+  EXPECT_EQ(drv->delays[0], 8u);
+  EXPECT_EQ(drv->delays[1], 9u);
+  EXPECT_EQ(drv->delays[2], 3u);
+}
+
 }  // namespace

@@ -29,6 +29,8 @@ struct SdfToken {
 };
 
 void SkipWhitespace(std::string_view& s);
+bool NextIs(std::string_view& s, char ch);
+std::string_view TakeSdfWord(std::string_view& s);
 SdfToken NextSdfToken(std::string_view& s);
 bool Expect(std::string_view& s, SdfTokKind kind);
 void SkipSdfParen(std::string_view& s);

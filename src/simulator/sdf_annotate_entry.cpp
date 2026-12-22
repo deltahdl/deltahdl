@@ -22,24 +22,22 @@ static uint64_t SelectMtmMagnitude(const SdfDelayValue& dv, SdfMtm mtm) {
   switch (mtm) {
     case SdfMtm::kMinimum:
       return dv.min_val;
-    case SdfMtm::kTypical:
-      return dv.typ_val;
     case SdfMtm::kMaximum:
       return dv.max_val;
+    default:
+      return dv.typ_val;
   }
-  return dv.typ_val;
 }
 
 static bool SelectMtmNegative(const SdfDelayValue& dv, SdfMtm mtm) {
   switch (mtm) {
     case SdfMtm::kMinimum:
       return dv.min_negative;
-    case SdfMtm::kTypical:
-      return dv.typ_negative;
     case SdfMtm::kMaximum:
       return dv.max_negative;
+    default:
+      return dv.typ_negative;
   }
-  return dv.typ_negative;
 }
 
 int64_t SelectSignedMtm(const SdfDelayValue& dv, SdfMtm mtm) {
@@ -148,7 +146,6 @@ static void ExpandSdfDelaysSix(std::vector<T>& out, const SdfSixDelays<T>& d) {
 template <typename T>
 static std::vector<T> ExpandListedDelays(const std::vector<T>& v) {
   std::vector<T> out(12, 0);
-  if (v.empty()) return out;
   const std::size_t kN = v.size();
   if (kN == 2) {
     ExpandSdfDelaysTwo(out, v[0], v[1]);
@@ -188,7 +185,7 @@ static std::array<bool, 12> HeldTransitions(const std::vector<bool>& written) {
   const std::vector<uint8_t> kWrittenSpread = ExpandListedDelays(written_flags);
   const std::vector<uint8_t> kEmptySpread = ExpandListedDelays(empty_flags);
   std::array<bool, 12> held{};
-  for (std::size_t i = 0; i < 12 && !written.empty(); ++i) {
+  for (std::size_t i = 0; i < 12; ++i) {
     held[i] = kWrittenSpread[i] == 0 || kEmptySpread[i] == 1;
   }
   return held;
@@ -217,8 +214,6 @@ static std::vector<int64_t> ExpandSignedSdfDelays(
 std::array<uint64_t, 4> ReduceSdfDelaysToThree(
     const std::vector<SdfDelayValue>& vals, SdfMtm mtm) {
   std::array<uint64_t, 4> out{0, 0, 0, 0};
-  if (vals.empty()) return out;
-
   out[0] = SelectMtm(vals[0], mtm);
   out[1] = vals.size() >= 2 ? SelectMtm(vals[1], mtm) : out[0];
   out[2] =
@@ -230,19 +225,14 @@ std::array<uint64_t, 4> ReduceSdfDelaysToThree(
 
 namespace {
 
-std::vector<SdfDelayValue> SdfIopathDelayValues(const SdfIopath& io) {
-  if (!io.values.empty()) return io.values;
-  return {io.rise, io.fall, io.turnoff};
-}
-
 void FillSdfIopathDelays(PathDelay& pd, const SdfIopath& io, SdfMtm mtm) {
-  const auto kExpanded = ExpandSdfDelays(SdfIopathDelayValues(io), mtm);
+  const auto kExpanded = ExpandSdfDelays(io.values, mtm);
   pd.delay_count = 12;
   for (int i = 0; i < 12; ++i) pd.delays[i] = kExpanded[i];
 }
 
 SdfPathDelayIncrement SdfIopathIncrementOf(const SdfIopath& io, SdfMtm mtm) {
-  const auto kExpanded = ExpandSignedSdfDelays(SdfIopathDelayValues(io), mtm);
+  const auto kExpanded = ExpandSignedSdfDelays(io.values, mtm);
   SdfPathDelayIncrement deltas{};
   for (int i = 0; i < 12; ++i) deltas[i] = kExpanded[i];
   return deltas;
@@ -250,7 +240,7 @@ SdfPathDelayIncrement SdfIopathIncrementOf(const SdfIopath& io, SdfMtm mtm) {
 
 PathDelayRetention SdfIopathSimpleRetention(const SdfIopath& io, SdfMtm mtm) {
   PathDelayRetention retain;
-  retain.delay = HeldTransitions(ValuesWritten(SdfIopathDelayValues(io), mtm));
+  retain.delay = HeldTransitions(ValuesWritten(io.values, mtm));
   retain.reject = retain.delay;
   retain.error = retain.delay;
   return retain;
@@ -336,7 +326,7 @@ bool AnnotateSdfIopathIncrementExtended(const PathDelay& pd,
                                         SpecifyManager& mgr, SdfMtm mtm) {
   const PathDelayRetention kHeld = DirectionsRetention(io.directions, mtm);
   const bool kPlaced = mgr.IncrementSdfPathDelay(
-      pd, SdfIopathMemberIncrement(SdfIopathDelayValues(io), kHeld.delay, mtm));
+      pd, SdfIopathMemberIncrement(io.values, kHeld.delay, mtm));
   mgr.IncrementSdfPulseLimit(
       pd.src_port, pd.dst_port,
       {SdfIopathMemberIncrement(
@@ -354,7 +344,7 @@ bool AnnotateSdfIopathIncrementExtended(const PathDelay& pd,
 void SplitSdfPortSelect(const std::string& port, std::string& name,
                         std::string& select) {
   const size_t kOpen = port.find('[');
-  if (kOpen == std::string::npos || kOpen == 0 || port.back() != ']') {
+  if (kOpen == std::string::npos || port.back() != ']') {
     name = port;
     select.clear();
     return;
@@ -398,22 +388,9 @@ SdfInterconnectConstruct SdfInterconnectConstructOf(SdfInterconnectKind kind) {
       return SdfInterconnectConstruct::kPort;
     case SdfInterconnectKind::kNetdelay:
       return SdfInterconnectConstruct::kNetdelay;
-    case SdfInterconnectKind::kInterconnect:
-      break;
+    default:
+      return SdfInterconnectConstruct::kInterconnect;
   }
-  return SdfInterconnectConstruct::kInterconnect;
-}
-
-std::string_view SdfInterconnectKeyword(SdfInterconnectKind kind) {
-  switch (kind) {
-    case SdfInterconnectKind::kPort:
-      return "PORT";
-    case SdfInterconnectKind::kNetdelay:
-      return "NETDELAY";
-    case SdfInterconnectKind::kInterconnect:
-      break;
-  }
-  return "INTERCONNECT";
 }
 
 bool SdfVersionHasNetdelay(std::string_view version) {
@@ -422,12 +399,6 @@ bool SdfVersionHasNetdelay(std::string_view version) {
     if (version.find(known) != std::string_view::npos) return true;
   }
   return false;
-}
-
-std::vector<SdfDelayValue> SdfInterconnectDelayValues(
-    const SdfInterconnect& ic) {
-  if (!ic.values.empty()) return ic.values;
-  return {ic.rise, ic.fall};
 }
 
 }  // namespace
@@ -456,22 +427,20 @@ void AnnotateSdfInterconnectEntry(const SdfInterconnect& ic,
   ann.construct = SdfInterconnectConstructOf(ic.kind);
   ann.is_increment = ic.is_increment;
 
-  const auto kExpanded = ExpandSdfDelays(SdfInterconnectDelayValues(ic), mtm);
+  const auto kExpanded = ExpandSdfDelays(ic.values, mtm);
   for (int i = 0; i < 12; ++i) ann.delays[i] = kExpanded[i];
-  if (!ic.directions.empty()) {
-    ann.held = DirectionsRetention(ic.directions, mtm);
-    ann.limits_written =
-        std::ranges::any_of(ic.directions, [](const SdfIopathDirection& dir) {
-          return dir.reject_present || dir.error_present;
-        });
-    const auto kRejects = ExpandSdfDelays(
-        DirectionMember(ic.directions, &SdfIopathDirection::reject), mtm);
-    const auto kErrors = ExpandSdfDelays(
-        DirectionMember(ic.directions, &SdfIopathDirection::error), mtm);
-    for (std::size_t i = 0; i < 12; ++i) {
-      ann.reject_limit[i] = kRejects[i];
-      ann.error_limit[i] = kErrors[i];
-    }
+  ann.held = DirectionsRetention(ic.directions, mtm);
+  ann.limits_written =
+      std::ranges::any_of(ic.directions, [](const SdfIopathDirection& dir) {
+        return dir.reject_present || dir.error_present;
+      });
+  const auto kRejects = ExpandSdfDelays(
+      DirectionMember(ic.directions, &SdfIopathDirection::reject), mtm);
+  const auto kErrors = ExpandSdfDelays(
+      DirectionMember(ic.directions, &SdfIopathDirection::error), mtm);
+  for (std::size_t i = 0; i < 12; ++i) {
+    ann.reject_limit[i] = kRejects[i];
+    ann.error_limit[i] = kErrors[i];
   }
 
   SdfInterconnectOutcome outcome = mgr.AnnotateSdfInterconnect(ann);
@@ -481,32 +450,15 @@ void AnnotateSdfInterconnectEntry(const SdfInterconnect& ic,
   for (auto& warning : outcome.warnings) {
     result.warnings.push_back(std::move(warning));
   }
-  if (!outcome.annotated && outcome.warnings.empty()) {
-    result.warnings.push_back("SDF annotator: unable to annotate " +
-                              std::string(SdfInterconnectKeyword(ic.kind)) +
-                              " delay on " + ic.dst_port);
-  }
 }
-
-namespace {
-
-std::vector<SdfDelayValue> SdfDeviceDelayValues(const SdfDevice& dev) {
-  if (!dev.values.empty()) return dev.values;
-  return {dev.rise, dev.fall, dev.turnoff};
-}
-
-}  // namespace
 
 static std::array<bool, 4> DeviceThreeStateHeld(
     const std::vector<SdfDelayValue>& values, SdfMtm mtm) {
-  std::array<bool, 4> held{};
-  if (values.empty()) return held;
   const bool kRise = !SdfValueHeld(values[0], mtm);
   const bool kFall = values.size() >= 2 ? !SdfValueHeld(values[1], mtm) : kRise;
   const bool kOff =
       values.size() >= 3 ? !SdfValueHeld(values[2], mtm) : kRise && kFall;
-  held = {!kRise, !kFall, !kOff, !(kRise && kFall && kOff)};
-  return held;
+  return {!kRise, !kFall, !kOff, !(kRise && kFall && kOff)};
 }
 
 void AnnotateSdfDeviceEntry(const SdfDevice& dev, std::string_view inst_prefix,
@@ -515,13 +467,12 @@ void AnnotateSdfDeviceEntry(const SdfDevice& dev, std::string_view inst_prefix,
   SdfDeviceAnnotation ann;
   ann.port_instance = dev.port_instance;
   ann.is_increment = dev.is_increment;
-  const std::vector<SdfDelayValue> kValues = SdfDeviceDelayValues(dev);
-  const auto kExpanded = ExpandSdfDelays(kValues, mtm);
+  const auto kExpanded = ExpandSdfDelays(dev.values, mtm);
   for (int i = 0; i < 12; ++i) ann.delays[i] = kExpanded[i];
-  const auto kReduced = ReduceSdfDelaysToThree(kValues, mtm);
+  const auto kReduced = ReduceSdfDelaysToThree(dev.values, mtm);
   for (int i = 0; i < 4; ++i) ann.three_state_delays[i] = kReduced[i];
-  ann.three_state_held = DeviceThreeStateHeld(kValues, mtm);
-  ann.held = HeldTransitions(ValuesWritten(kValues, mtm));
+  ann.three_state_held = DeviceThreeStateHeld(dev.values, mtm);
+  ann.held = HeldTransitions(ValuesWritten(dev.values, mtm));
 
   if (mgr.AnnotateSdfDeviceDelay(ann, inst_prefix)) return;
   const std::string kTarget = dev.port_instance.empty()
@@ -545,17 +496,18 @@ void AnnotateSdfPulseLimitEntry(const SdfPulseLimit& pl,
                                 std::string_view inst_prefix,
                                 SpecifyManager& mgr, SdfMtm mtm,
                                 SdfAnnotationResult& result) {
-  const bool kPlaced = mgr.AddSdfPulseLimit(
-      SdfPulseLimitSpec{
-          pl.src_port,
-          pl.dst_port,
-          SdfPulseLimitValue(pl.reject, mtm, pl.is_increment),
-          SdfPulseLimitValue(pl.error, mtm, pl.is_increment),
-          pl.has_error,
-          pl.is_percent,
-          pl.is_increment,
-      },
-      inst_prefix);
+  SdfPulseLimitSpec spec;
+  spec.src = pl.src_port;
+  spec.dst = pl.dst_port;
+  spec.reject = SdfPulseLimitValue(pl.reject, mtm, pl.is_increment);
+  spec.error = SdfPulseLimitValue(pl.error, mtm, pl.is_increment);
+  spec.has_error = pl.has_error;
+  spec.is_percent = pl.is_percent;
+  spec.is_increment = pl.is_increment;
+  spec.reject_held = SdfValueHeld(pl.reject, mtm);
+  spec.error_held =
+      pl.has_error ? SdfValueHeld(pl.error, mtm) : spec.reject_held;
+  const bool kPlaced = mgr.AddSdfPulseLimit(spec, inst_prefix);
   if (kPlaced) return;
   result.warnings.push_back(std::string("SDF annotator: unable to annotate ") +
                             (pl.is_percent ? "PATHPULSEPERCENT" : "PATHPULSE") +
@@ -572,9 +524,10 @@ void AnnotateSdfSpecparamEntry(const SdfSpecparam& sp,
                               sp.name + ", which names no specparam");
     return;
   }
+  if (SdfValueHeld(sp.value, mtm)) return;
   SpecparamValue value;
   value.name = sp.name;
-  value.value = SelectMtm(sp.value, mtm);
+  value.value = static_cast<uint64_t>(SelectSignedMtm(sp.value, mtm));
   value.real_value = SelectRealMtm(sp.value, mtm);
 
   if (sp.is_increment) {

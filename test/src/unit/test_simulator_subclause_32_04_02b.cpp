@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -92,6 +94,64 @@ TEST_F(SdfReferenceFirstCheck, NochangeReadsItsFirstSignalAsTheReference) {
   EXPECT_EQ(tc.start_edge_offset, 1);
   EXPECT_EQ(tc.end_edge_offset, 2);
   EXPECT_TRUE(warnings.empty());
+}
+
+TEST_F(SdfReferenceFirstCheck, NegedgeReachesTheCheckOnThatEdge) {
+  const TimingCheckEntry& tc = Annotate("$hold(negedge CK, D, 3, n);",
+                                        "(HOLD D (posedge CK) (6))"
+                                        " (HOLD D (negedge CK) (7))");
+  EXPECT_EQ(tc.limit, 7u);
+  EXPECT_EQ(warnings.size(), 1u);
+}
+
+TEST_F(SdfReferenceFirstCheck, SetupholdOfOneValueLeavesTheHoldLimit) {
+  const TimingCheckEntry& tc = Annotate("$setuphold(posedge CK, D, 3, 4, n);",
+                                        "(SETUPHOLD D (posedge CK) (7))");
+  EXPECT_EQ(tc.limit, 7u);
+  EXPECT_EQ(tc.limit2, 4u);
+  EXPECT_TRUE(warnings.empty());
+}
+
+TEST_F(SdfReferenceFirstCheck, CheckOfNoValueLeavesTheNextOneToLand) {
+  const TimingCheckEntry& tc =
+      Annotate("$setuphold(posedge CK, D, 3, 4, n);",
+               "(SETUP D (posedge CK)) (HOLD D (posedge CK) (9))");
+  EXPECT_EQ(tc.limit, 3u);
+  EXPECT_EQ(tc.limit2, 9u);
+  EXPECT_TRUE(warnings.empty());
+}
+
+TEST_F(SdfReferenceFirstCheck, CheckCarryingTwoConstructsWarnsOnce) {
+  const TimingCheckEntry& tc = Annotate(
+      "$hold(posedge CK, D, 3, n);",
+      "(HOLD D (posedge CK) (5) (SCOND a) (CCOND b)) (HOLD D (posedge CK) "
+      "(6))");
+  EXPECT_EQ(tc.limit, 6u);
+  ASSERT_EQ(warnings.size(), 1u);
+  EXPECT_NE(warnings[0].find("carrying SCOND"), std::string::npos);
+}
+
+TEST_F(SdfReferenceFirstCheck, EachCheckReachingNothingIsWarnedOfByItsName) {
+  const char* const kNames[] = {
+      "SETUP", "HOLD",         "SETUPHOLD", "RECOVERY", "REMOVAL", "RECREM",
+      "SKEW",  "BIDIRECTSKEW", "NOCHANGE",  "WIDTH",    "PERIOD",
+  };
+  std::string entries;
+  for (const std::string kName : kNames) {
+    const bool kOneSignal = kName == "WIDTH" || kName == "PERIOD";
+    entries += "(" + kName + (kOneSignal ? " D (5)) " : " D RN (5)) ");
+  }
+
+  const TimingCheckEntry& tc =
+      Annotate("$width(posedge CK, 3, 0, n);", entries);
+  EXPECT_EQ(tc.limit, 3u);
+  ASSERT_EQ(warnings.size(), std::size(kNames));
+  for (std::size_t i = 0; i < warnings.size(); ++i) {
+    EXPECT_NE(warnings[i].find(std::string("annotate ") + kNames[i] +
+                               " timing check on "),
+              std::string::npos)
+        << warnings[i];
+  }
 }
 
 }  // namespace

@@ -196,11 +196,13 @@ void SpecifyManager::RebuildGateDriversForSpecparam(
 
 namespace {
 
-uint32_t AnnotatedWidth(const Variable& storage, uint64_t value) {
+uint32_t AnnotatedWidth(const Variable& storage, uint64_t value,
+                        bool negative) {
   constexpr uint32_t kIntegerWidth = 32;
   if (storage.takes_value_range && !storage.is_real) {
-    return std::max(kIntegerWidth,
-                    static_cast<uint32_t>(std::bit_width(value)));
+    const int kBits =
+        negative ? std::bit_width(~value) + 1 : std::bit_width(value);
+    return std::max(kIntegerWidth, static_cast<uint32_t>(kBits));
   }
   return storage.value.width;
 }
@@ -214,7 +216,8 @@ void SpecifyManager::ApplyAnnotatedSpecparam(std::string_view inst_prefix,
   std::string qualified = std::string(inst_prefix) + name;
   if (Variable* storage = specparam_ctx_->FindVariable(qualified);
       storage != nullptr) {
-    const uint32_t kWidth = AnnotatedWidth(*storage, value);
+    const bool kNegative = static_cast<int64_t>(value) < 0 && real_value < 0.0;
+    const uint32_t kWidth = AnnotatedWidth(*storage, value, kNegative);
     storage->value = storage->is_real
                          ? MakeRealVec(*specparam_arena_, real_value, kWidth)
                          : MakeLogic4VecVal(*specparam_arena_, kWidth, value);
@@ -405,6 +408,18 @@ void PlaceSdfPulseLimits(PathDelay& pd, const SdfPulseLimitSpec& spec) {
   }
 }
 
+void HoldPulseLimits(PathDelay& pd, const PathDelay& before,
+                     const SdfPulseLimitSpec& spec) {
+  if (spec.reject_held) {
+    std::ranges::copy(before.reject_limit, pd.reject_limit);
+    pd.reject_limit_source = before.reject_limit_source;
+  }
+  if (spec.error_held) {
+    std::ranges::copy(before.error_limit, pd.error_limit);
+    pd.error_limit_source = before.error_limit_source;
+  }
+}
+
 }  // namespace
 
 bool SpecifyManager::AddSdfPulseLimit(const SdfPulseLimitSpec& spec,
@@ -413,7 +428,9 @@ bool SpecifyManager::AddSdfPulseLimit(const SdfPulseLimitSpec& spec,
   for (auto& pd : path_delays_) {
     if (pd.src_port != spec.src || pd.dst_port != spec.dst) continue;
     if (pd.inst_prefix != inst_prefix) continue;
+    const PathDelay kBefore = pd;
     PlaceSdfPulseLimits(pd, spec);
+    HoldPulseLimits(pd, kBefore, spec);
     placed = true;
   }
   return placed;

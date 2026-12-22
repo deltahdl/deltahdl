@@ -1,7 +1,11 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
+#include <iterator>
 #include <sstream>
 #include <string>
+#include <string_view>
+#include <vector>
 
 #include "simulator/sdf_parser.h"
 
@@ -329,6 +333,123 @@ TEST(SdfAnnotateConfigText, AKeywordOfNoArgumentChangesNothing) {
   EXPECT_EQ(kConfig.mtm_spec, "");
   EXPECT_EQ(kConfig.scale_factors, "");
   EXPECT_EQ(kConfig.scale_type, "");
+}
+
+TEST(SdfParser, TextThatIsNoDelayfileIsRefused) {
+  for (const char* text : {"", "DELAYFILE", "(VERILOG (CELL))"}) {
+    SdfFile file;
+    EXPECT_FALSE(ParseSdf(text, file)) << text;
+  }
+}
+
+TEST(SdfParser, ConstructsAreReadWithNoSpaceBetweenThem) {
+  SdfFile file;
+  ASSERT_TRUE(
+      ParseSdf("(DELAYFILE(CELL(CELLTYPE\"buf\")(INSTANCE u1)"
+               "(DELAY(ABSOLUTE(IOPATH a y(5)(6))))"
+               "(TIMINGCHECK(SETUP d(posedge clk)(7)))))",
+               file));
+  EXPECT_TRUE(file.unannotatable.empty());
+  ASSERT_EQ(file.cells.size(), 1u);
+  EXPECT_EQ(file.cells[0].cell_type, "buf");
+  EXPECT_EQ(file.cells[0].instance, "u1");
+  ASSERT_EQ(file.cells[0].iopaths.size(), 1u);
+  EXPECT_EQ(file.cells[0].iopaths[0].dst_port, "y");
+  EXPECT_EQ(file.cells[0].iopaths[0].rise.typ_val, 5u);
+  EXPECT_EQ(file.cells[0].iopaths[0].fall.typ_val, 6u);
+  ASSERT_EQ(file.cells[0].timing_checks.size(), 1u);
+  EXPECT_EQ(file.cells[0].timing_checks[0].data_port, "d");
+  EXPECT_EQ(file.cells[0].timing_checks[0].ref_port, "clk");
+  EXPECT_EQ(file.cells[0].timing_checks[0].limit.typ_val, 7u);
+}
+
+TEST(SdfRealValues, AnExponentIsPartOfTheValue) {
+  SdfFile file;
+  ASSERT_TRUE(ParseSdf(
+      "(DELAYFILE (CELL (CELLTYPE \"m\") (INSTANCE u) (DELAY (ABSOLUTE "
+      "(IOPATH a y (1e1) (2E1) (3e+1) (400e-1))))))",
+      file));
+  ASSERT_EQ(file.cells.size(), 1u);
+  ASSERT_EQ(file.cells[0].iopaths.size(), 1u);
+  const std::vector<SdfDelayValue>& values = file.cells[0].iopaths[0].values;
+  ASSERT_EQ(values.size(), 4u);
+  EXPECT_EQ(values[0].typ_val, 10u);
+  EXPECT_EQ(values[1].typ_val, 20u);
+  EXPECT_EQ(values[2].typ_val, 30u);
+  EXPECT_EQ(values[3].typ_val, 40u);
+}
+
+struct SdfPiece {
+  const char* text;
+  bool is_entry;
+};
+
+const SdfPiece kPiecesInLogOrder[] = {
+    {"(DELAYFILE (SDFVERSION \"3.0\") (DESIGN \"d\") (VOLTAGE 5.0:5.0:5.0)"
+     " (TIMESCALE 1 ns) (CELL (CELLTYPE \"mix\") (INSTANCE u1)"
+     " (DELAY (ABSOLUTE ",
+     false},
+    {"(IOPATH (negedge c) b[3:2] (RETAIN (1)) (1) (2) (3e1)) ", true},
+    {"(COND mode (IOPATH a y ((4) (5) (6)) ((-7:8:9)))) ", true},
+    {"(CONDELSE (IOPATH a y (10))) ", true},
+    {"(INTERCONNECT s d (11) (12)) ", true},
+    {"(PORT e ((13) (14) (15))) ", true},
+    {"(PATHPULSE a y (16) (17)) ", true},
+    {")) (TIMINGCHECK ", false},
+    {"(SETUPHOLD (COND mode d) (posedge c) (18) (-19)) ", true},
+    {"(WIDTH (COND en (negedge c)) (20)) ", true},
+    {") (LABEL (ABSOLUTE ", false},
+    {"(tp 21) ", true},
+    {"(tq (22)) ", true},
+    {")) (DELAY (ABSOLUTE ", false},
+    {"(DEVICE y (23) (24)) ", true},
+    {"(DEVICE (25)) ", true},
+    {"))))", false},
+};
+
+const char* const kLogOfThePieces[] = {
+    "mix/u1: IOPATH c -> b[3:2] rise=1 fall=2\n",
+    "mix/u1: IOPATH a -> y rise=4 fall=8\n",
+    "mix/u1: IOPATH a -> y rise=10 fall=0\n",
+    "mix/u1: INTERCONNECT s -> d rise=11 fall=12\n",
+    "mix/u1: INTERCONNECT  -> e rise=13 fall=0\n",
+    "mix/u1: PATHPULSE a -> y reject=16 error=17\n",
+    "mix/u1: TIMINGCHECK d ref=c limit=18\n",
+    "mix/u1: TIMINGCHECK  ref=c limit=20\n",
+    "mix/u1: SPECPARAM tp value=21\n",
+    "mix/u1: SPECPARAM tq value=22\n",
+    "mix/u1: DEVICE y rise=23 fall=24\n",
+    "mix/u1: DEVICE * rise=25 fall=0\n",
+};
+
+TEST(SdfAnnotationLog, TextEndingAnywhereKeepsTheEntriesClosedBeforeIt) {
+  std::string text;
+  std::vector<std::size_t> ends;
+  for (const SdfPiece& piece : kPiecesInLogOrder) {
+    text += piece.text;
+    if (piece.is_entry) ends.push_back(text.size());
+  }
+  ASSERT_EQ(ends.size(), std::size(kLogOfThePieces));
+  const std::size_t kKeywordEnd = std::string_view("(DELAYFILE").size();
+
+  std::string closed;
+  std::size_t entries = 0;
+  for (std::size_t cut = 0; cut <= text.size(); ++cut) {
+    if (entries < ends.size() && ends[entries] == cut) {
+      closed += kLogOfThePieces[entries++];
+    }
+    SdfFile file;
+    const bool kRead = ParseSdf(std::string_view(text).substr(0, cut), file);
+    ASSERT_EQ(kRead, cut >= kKeywordEnd) << text.substr(0, cut);
+    std::ostringstream log;
+    WriteSdfAnnotationLog(file, log);
+    ASSERT_TRUE(log.str().starts_with(closed)) << text.substr(0, cut) << "\n"
+                                               << log.str();
+    if (cut == text.size()) {
+      EXPECT_EQ(log.str(), closed);
+    }
+  }
+  EXPECT_EQ(entries, ends.size());
 }
 
 }  // namespace

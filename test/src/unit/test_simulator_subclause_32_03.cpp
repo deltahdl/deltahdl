@@ -859,4 +859,41 @@ TEST(SdfAnnotator, IncrementIopathMatchingNoDeclaredPathWarns) {
   EXPECT_EQ(mgr.GetPathDelays().size(), 2u);
 }
 
+TEST(SdfAnnotator, IgnoredConstructMayHoldTokensOfAnyKind) {
+  SimFixture f;
+  SpecifyManager mgr;
+  auto result = AnnotateOntoDesign(
+      "(DELAYFILE (VOLTAGE -:-x:5.) (CELL (CELLTYPE \"t\") (INSTANCE u1)"
+      " (DELAY (ABSOLUTE (IOPATH a y (6))))))",
+      f, mgr);
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_EQ(RiseDelayBetween(mgr, "a", "y"), 6u);
+}
+
+TEST(SdfAnnotator, TripleGivingOnlyItsMaximumLeavesTheOthers) {
+  const auto kRiseUnder = [](const char* value, SdfMtm mtm) {
+    SimFixture f;
+    SpecifyManager mgr;
+    EXPECT_TRUE(
+        BuildSpecifyFromSource("module t(input a, output y);\n"
+                               "  specify\n"
+                               "    (a => y) = 3;\n"
+                               "  endspecify\n"
+                               "endmodule\n",
+                               f, mgr));
+    SdfFile file;
+    EXPECT_TRUE(
+        ParseSdf(std::string("(DELAYFILE (CELL (CELLTYPE \"t\") (INSTANCE u1)"
+                             " (DELAY (ABSOLUTE (IOPATH a y ") +
+                     value + ")))))",
+                 file));
+    EXPECT_TRUE(AnnotateSdfToManager(file, mgr, mtm).warnings.empty());
+    return RiseDelayBetween(mgr, "a", "y");
+  };
+  EXPECT_EQ(kRiseUnder("(::7)", SdfMtm::kMaximum), 7u);
+  EXPECT_EQ(kRiseUnder("(::7)", SdfMtm::kTypical), 3u);
+  EXPECT_EQ(kRiseUnder("(::7)", SdfMtm::kMinimum), 3u);
+  EXPECT_EQ(kRiseUnder("(::)", SdfMtm::kMaximum), 3u);
+}
+
 }  // namespace

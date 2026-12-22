@@ -1,5 +1,3 @@
-#include <cctype>
-#include <cstddef>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -48,18 +46,6 @@ struct SdfSignalRef {
   std::string condition;
 };
 
-static std::string_view TakeSdfWord(std::string_view& s) {
-  SkipWhitespace(s);
-  std::size_t len = 0;
-  while (len < s.size() && s[len] != '(' && s[len] != ')' &&
-         std::isspace(static_cast<unsigned char>(s[len])) == 0) {
-    ++len;
-  }
-  const std::string_view kWord = s.substr(0, len);
-  s.remove_prefix(len);
-  return kWord;
-}
-
 static void ReadSdfEdge(std::string_view text, SdfSignalRef& ref) {
   if (text == "posedge") {
     ref.edge = SpecifyEdge::kPosedge;
@@ -83,8 +69,7 @@ static void ReadSdfEdge(std::string_view text, SdfSignalRef& ref) {
 static SdfSignalRef ParseSdfCondSignal(std::string_view& s) {
   SdfSignalRef ref;
   auto tokens = ParseSdfCondTokens(s);
-  SkipWhitespace(s);
-  if (!s.empty() && s[0] == '(') {
+  if (NextIs(s, '(')) {
     ref.condition = JoinSdfCondTokens(tokens, tokens.size());
     Expect(s, SdfTokKind::kLParen);
     ReadSdfEdge(TakeSdfWord(s), ref);
@@ -100,8 +85,7 @@ static SdfSignalRef ParseSdfCondSignal(std::string_view& s) {
 
 static SdfSignalRef ParseSdfSignal(std::string_view& s) {
   SdfSignalRef ref;
-  SkipWhitespace(s);
-  if (!s.empty() && s[0] == '(') {
+  if (NextIs(s, '(')) {
     Expect(s, SdfTokKind::kLParen);
     const std::string_view kFirst = TakeSdfWord(s);
     if (kFirst == "COND") return ParseSdfCondSignal(s);
@@ -157,20 +141,13 @@ SdfTimingCheck ParseOneTc(std::string_view& s, SdfCheckType type) {
   const bool kTwoValue =
       (type == SdfCheckType::kSetuphold || type == SdfCheckType::kRecrem ||
        type == SdfCheckType::kBidirectskew || type == SdfCheckType::kNochange);
-  if (kTwoValue) {
-    SkipWhitespace(s);
-    if (!s.empty() && s[0] == '(') {
-      tc.limit2 = ParseDelayVal(s);
-    }
-  }
-  SkipWhitespace(s);
-  while (!s.empty() && s[0] == '(') {
+  if (kTwoValue) tc.limit2 = ParseDelayVal(s);
+  while (NextIs(s, '(')) {
     Expect(s, SdfTokKind::kLParen);
     if (tc.trailing_construct.empty()) {
       tc.trailing_construct = std::string(NextSdfToken(s).text);
     }
     SkipSdfParen(s);
-    SkipWhitespace(s);
   }
   Expect(s, SdfTokKind::kRParen);
   return tc;

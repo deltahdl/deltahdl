@@ -129,6 +129,8 @@ struct SdfPulseLimitSpec {
   bool has_error = false;
   bool is_percent = false;
   bool is_increment = false;
+  bool reject_held = false;
+  bool error_held = false;
 };
 
 struct SdfDeviceAnnotation {
