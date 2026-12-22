@@ -163,6 +163,14 @@ const StateCase kEveryStateCharacter[] = {
     {"inout", "assign @ = 1'b0", "assign @ = 1'bx", 'C'},
     {"inout", "assign @ = 1'b1", "assign @ = 1'bx", 'c'},
     {"inout", "assign @ = 1'bz", "assign @ = 1'bz", 'f'},
+    {"inout", "", "assign @ = 1'b0", 'D'},
+    {"inout", "assign @ = 1'bz", "assign @ = 1'b1", 'U'},
+    {"inout", "", "assign @ = 1'bx", 'N'},
+    {"inout", "assign @ = 1'b0", "assign @ = 1'bz", 'L'},
+    {"inout", "assign @ = 1'b1", "", 'H'},
+    {"inout", "assign @ = 1'bx", "", 'X'},
+    {"inout", "", "assign @ = 1'b0; assign @ = 1'b0", 'd'},
+    {"inout", "assign @ = 1'b1; assign @ = 1'b1", "", 'h'},
 };
 
 class StateCharactersOfRealPorts : public ExtendedVcdFromSource {};

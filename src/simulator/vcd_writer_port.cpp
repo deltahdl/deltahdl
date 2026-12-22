@@ -144,14 +144,25 @@ static char BothEndsChar(const PortEnd& in, const PortEnd& out) {
   return out.value == '1' ? 'c' : '?';
 }
 
+static char SidedBitChar(const VcdSignal& sig, Direction side, uint32_t bit,
+                         char four_state) {
+  char c = VcdPortStateChar(four_state, side);
+  if ((four_state != '0' && four_state != '1') ||
+      !HasTwoActiveDrivers(sig, bit, four_state))
+    return c;
+  return static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+}
+
 static char InoutBitChar(const VcdSignal& sig, uint32_t bit, char four_state) {
   std::string_view inst = sig.name.substr(0, sig.name.rfind('.') + 1);
   PortEnd in = EndOfPort(*sig.net, bit, inst, false);
   PortEnd out = EndOfPort(*sig.net, bit, inst, true);
   if (!in.connected && !out.connected) return 'F';
   if (in.value == 'z' && out.value == 'z') return 'f';
-  if (in.value == 'z' || out.value == 'z')
-    return VcdPortStateChar(four_state, sig.direction);
+  if (in.value == 'z')
+    return SidedBitChar(sig, Direction::kOutput, bit, four_state);
+  if (out.value == 'z')
+    return SidedBitChar(sig, Direction::kInput, bit, four_state);
   return BothEndsChar(in, out);
 }
 
@@ -159,13 +170,9 @@ static char VcdPortBitChar(const VcdSignal& sig, uint32_t bit,
                            char four_state) {
   if (sig.direction == Direction::kInout && sig.net != nullptr)
     return InoutBitChar(sig, bit, four_state);
-  char c = VcdPortStateChar(four_state, sig.direction);
-  bool sided =
-      sig.direction == Direction::kInput || sig.direction == Direction::kOutput;
-  if (!sided || (four_state != '0' && four_state != '1') ||
-      !HasTwoActiveDrivers(sig, bit, four_state))
-    return c;
-  return static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  if (sig.direction == Direction::kInput || sig.direction == Direction::kOutput)
+    return SidedBitChar(sig, sig.direction, bit, four_state);
+  return VcdPortStateChar(four_state, sig.direction);
 }
 
 void VcdWriter::WritePortValueChange(const VcdSignal& sig) {

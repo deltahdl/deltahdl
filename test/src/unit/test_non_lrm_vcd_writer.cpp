@@ -4,7 +4,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
-#include <functional>
 #include <memory>
 #include <ostream>
 #include <sstream>
@@ -16,6 +15,7 @@
 #include "common/source_mgr.h"
 #include "common/types.h"
 #include "fixture_diagnosed.h"
+#include "fixture_memory_vcd.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_type.h"
 #include "simulator/variable.h"
@@ -24,17 +24,6 @@
 using namespace delta;
 
 namespace {
-
-struct MemoryVcd {
-  std::stringbuf text;
-  VcdWriter vcd{std::make_unique<std::ostream>(&text)};
-
-  std::string Added(const std::function<void(VcdWriter&)>& write) {
-    const std::size_t kBefore = text.str().size();
-    write(vcd);
-    return text.str().substr(kBefore);
-  }
-};
 
 struct VcdStep {
   const char* name;
