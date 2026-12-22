@@ -10,7 +10,6 @@
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
-#include "parser/ast_specify.h"
 #include "parser/ast_type.h"
 #include "simulator/specify.h"
 #include "simulator/specify_internal.h"
@@ -34,7 +33,6 @@ bool InterconnectNameEq(std::string_view a, std::string_view b) {
 
 std::string JoinInterconnectScope(const std::string& scope,
                                   std::string_view leaf) {
-  if (leaf.empty()) return scope;
   if (scope.empty()) return std::string(leaf);
   return scope + "/" + std::string(leaf);
 }
@@ -54,9 +52,7 @@ std::size_t InterconnectDepth(const std::string& name) {
   return depth;
 }
 
-bool IsWithinInterconnectScope(std::string_view name, std::string_view scope) {
-  if (scope.empty()) return true;
-  if (InterconnectNameEq(name, scope)) return true;
+bool IsBelowInterconnectScope(std::string_view name, std::string_view scope) {
   return name.size() > scope.size() &&
          InterconnectNameEq(name.substr(0, scope.size()), scope) &&
          IsInterconnectDivider(name[scope.size()]);
@@ -89,7 +85,10 @@ const InterconnectNet* FindInterconnectNet(const InterconnectTopology& topo,
 bool NamesInterconnectPrimitivePin(const InterconnectTopology& topo,
                                    std::string_view name) {
   for (const auto& inst : topo.primitive_instances) {
-    if (IsWithinInterconnectScope(name, inst)) return true;
+    if (InterconnectNameEq(name, inst) ||
+        IsBelowInterconnectScope(name, inst)) {
+      return true;
+    }
   }
   return false;
 }
@@ -98,7 +97,7 @@ std::vector<const InterconnectTerminal*> InterconnectLoadsOnNet(
     const InterconnectTopology& topo, const std::string& net_id) {
   std::vector<const InterconnectTerminal*> out;
   for (const auto& t : topo.terminals) {
-    if (t.is_primitive_pin || t.net != net_id) continue;
+    if (t.net != net_id) continue;
     if (IsInterconnectLoadDirection(t.direction)) out.push_back(&t);
   }
   return out;
@@ -108,70 +107,30 @@ std::vector<const InterconnectTerminal*> InterconnectSourcesOnNet(
     const InterconnectTopology& topo, const std::string& net_id) {
   std::vector<const InterconnectTerminal*> out;
   for (const auto& t : topo.terminals) {
-    if (t.is_primitive_pin || t.net != net_id) continue;
+    if (t.net != net_id) continue;
     if (IsInterconnectSourceDirection(t.direction)) out.push_back(&t);
   }
   return out;
 }
 
-static std::vector<const InterconnectTerminal*> LoadsUnderPort(
+std::vector<const InterconnectTerminal*> LoadsUnderPort(
     const InterconnectTopology& topo, const InterconnectTerminal* exact) {
   std::vector<const InterconnectTerminal*> out;
   out.push_back(exact);
   const std::string kScope = InterconnectScopeOf(exact->name);
   const std::size_t kDepth = InterconnectDepth(exact->name);
   for (const auto* load : InterconnectLoadsOnNet(topo, exact->net)) {
-    if (load == exact) continue;
     if (InterconnectDepth(load->name) <= kDepth) continue;
-    if (!IsWithinInterconnectScope(load->name, kScope)) continue;
+    if (!IsBelowInterconnectScope(load->name, kScope)) continue;
     out.push_back(load);
   }
   return out;
 }
 
-static std::vector<const InterconnectTerminal*> LoadsOnNamedNet(
-    const InterconnectTopology& topo, const InterconnectNet* net) {
-  const std::string kScope = InterconnectScopeOf(net->name);
-  std::vector<const InterconnectTerminal*> out;
-  for (const auto* load : InterconnectLoadsOnNet(topo, net->id)) {
-    if (IsWithinInterconnectScope(load->name, kScope)) out.push_back(load);
-  }
-  return out;
-}
-
-static std::vector<const InterconnectTerminal*> LoadsWithinScope(
-    const InterconnectTopology& topo, std::string_view name) {
-  std::vector<const InterconnectTerminal*> out;
-  for (const auto& t : topo.terminals) {
-    if (t.is_primitive_pin || !IsInterconnectLoadDirection(t.direction)) {
-      continue;
-    }
-    if (t.name.size() > name.size() &&
-        InterconnectNameEq(std::string_view(t.name).substr(0, name.size()),
-                           name) &&
-        IsInterconnectDivider(t.name[name.size()])) {
-      out.push_back(&t);
-    }
-  }
-  return out;
-}
-
-std::vector<const InterconnectTerminal*> ResolveInterconnectLoads(
-    const InterconnectTopology& topo, std::string_view name) {
-  if (const auto* exact = FindInterconnectTerminal(topo, name);
-      exact != nullptr) {
-    return LoadsUnderPort(topo, exact);
-  }
-  if (const auto* net = FindInterconnectNet(topo, name); net != nullptr) {
-    return LoadsOnNamedNet(topo, net);
-  }
-  return LoadsWithinScope(topo, name);
-}
-
 const ModuleDecl* FindInterconnectModule(const CompilationUnit& cu,
                                          std::string_view name) {
   for (const auto* mod : cu.modules) {
-    if (mod != nullptr && mod->name == name) return mod;
+    if (mod->name == name) return mod;
   }
   return nullptr;
 }
@@ -189,19 +148,14 @@ class InterconnectTopologyBuilder {
 
  private:
   std::string Find(const std::string& net) {
-    auto it = parent_.find(net);
-    if (it == parent_.end()) return net;
-    if (it->second == net) return net;
-    std::string root = Find(it->second);
-    it->second = root;
-    return root;
+    std::string& parent = parent_.at(net);
+    if (parent == net) return net;
+    parent = Find(parent);
+    return parent;
   }
 
   void Union(const std::string& a, const std::string& b) {
-    const std::string kRootA = Find(a);
-    const std::string kRootB = Find(b);
-    if (kRootA == kRootB) return;
-    parent_[kRootB] = kRootA;
+    parent_.at(Find(b)) = Find(a);
   }
 
   void AddNet(const std::string& name) {
@@ -215,7 +169,7 @@ class InterconnectTopologyBuilder {
   void WalkItem(const ModuleItem& item, const std::string& scope, int depth) {
     if (item.kind == ModuleItemKind::kNetDecl ||
         item.kind == ModuleItemKind::kVarDecl) {
-      if (!item.name.empty()) AddNet(JoinInterconnectScope(scope, item.name));
+      AddNet(JoinInterconnectScope(scope, item.name));
       return;
     }
     if (item.kind == ModuleItemKind::kGateInst ||
@@ -236,7 +190,7 @@ class InterconnectTopologyBuilder {
       if (!port.name.empty()) AddNet(JoinInterconnectScope(scope, port.name));
     }
     for (const auto* item : mod.items) {
-      if (item != nullptr) WalkItem(*item, scope, depth);
+      WalkItem(*item, scope, depth);
     }
   }
 
@@ -262,8 +216,7 @@ class InterconnectTopologyBuilder {
     terminal.direction = dir;
     terminal.net = terminal.name;
     AddNet(terminal.name);
-    if (kActual != nullptr && kActual->kind == ExprKind::kIdentifier &&
-        !kActual->text.empty()) {
+    if (kActual != nullptr && kActual->kind == ExprKind::kIdentifier) {
       const std::string kOuter = JoinInterconnectScope(scope, kActual->text);
       AddNet(kOuter);
       Union(kOuter, terminal.name);
@@ -275,13 +228,7 @@ class InterconnectTopologyBuilder {
                     int depth) {
     const ModuleDecl* child = FindInterconnectModule(cu_, item.inst_module);
     const std::string kInst = JoinInterconnectScope(scope, item.inst_name);
-    if (child == nullptr) {
-      const bool kIsUdp = std::ranges::any_of(
-          cu_.udps,
-          [&](const UdpDecl* udp) { return udp->name == item.inst_module; });
-      if (kIsUdp) topo_.primitive_instances.push_back(kInst);
-      return;
-    }
+    if (child == nullptr) return;
 
     for (std::size_t i = 0; i < item.inst_ports.size(); ++i) {
       AddInstancePortTerminal(item, *child, i, scope, kInst);
@@ -329,25 +276,21 @@ void HoldInterconnectDelays(InterconnectDelay& delay,
   }
 }
 
-void PlaceStatedInterconnectLimits(InterconnectDelay& delay,
-                                   const SdfInterconnectAnnotation& annotation,
-                                   const InterconnectDelay* prior) {
+void PlaceInterconnectLimits(InterconnectDelay& delay,
+                             const SdfInterconnectAnnotation& annotation,
+                             const InterconnectDelay* prior) {
+  const bool kWritten = annotation.limits_written;
+  const auto& held = annotation.held;
   for (std::size_t i = 0; i < 12; ++i) {
-    const bool kHoldReject = annotation.limits_written
-                                 ? annotation.held.reject[i]
-                                 : annotation.held.delay[i];
-    const bool kHoldError = annotation.limits_written
-                                ? annotation.held.error[i]
-                                : annotation.held.delay[i];
-    if (annotation.limits_written && !kHoldReject) {
+    if (kWritten ? held.reject[i] : held.delay[i]) {
+      delay.reject_limit[i] = prior == nullptr ? 0 : prior->reject_limit[i];
+    } else if (kWritten) {
       delay.reject_limit[i] = annotation.reject_limit[i];
-    } else if (kHoldReject && prior != nullptr) {
-      delay.reject_limit[i] = prior->reject_limit[i];
     }
-    if (annotation.limits_written && !kHoldError) {
+    if (kWritten ? held.error[i] : held.delay[i]) {
+      delay.error_limit[i] = prior == nullptr ? 0 : prior->error_limit[i];
+    } else if (kWritten) {
       delay.error_limit[i] = annotation.error_limit[i];
-    } else if (kHoldError && prior != nullptr) {
-      delay.error_limit[i] = prior->error_limit[i];
     }
   }
 }
@@ -377,7 +320,7 @@ void SpecifyManager::PlaceInterconnectDelay(
   }
   DerivePulseLimitsFromDelays(delay.delays, reject_pulse_pct_, error_pulse_pct_,
                               delay.reject_limit, delay.error_limit);
-  PlaceStatedInterconnectLimits(delay, annotation, prior);
+  PlaceInterconnectLimits(delay, annotation, prior);
   AddInterconnectDelay(std::move(delay));
 }
 
@@ -439,46 +382,31 @@ SdfInterconnectOutcome SpecifyManager::AnnotateSdfNetDelay(
 std::vector<const InterconnectTerminal*>
 SpecifyManager::ResolveInterconnectLoadPorts(const std::string& load_name,
                                              SdfInterconnectOutcome& out) {
-  std::vector<const InterconnectTerminal*> loads =
-      ResolveInterconnectLoads(topology_, load_name);
-  const std::size_t kBefore = loads.size();
-  loads.erase(
-      std::remove_if(loads.begin(), loads.end(),
-                     [](const InterconnectTerminal* t) {
-                       return !IsInterconnectLoadDirection(t->direction);
-                     }),
-      loads.end());
-  if (loads.size() != kBefore) {
-    out.warnings.push_back("SDF annotator: INTERCONNECT load " + load_name +
-                           " is not an input or inout port");
-  }
-  if (loads.empty() && kBefore == 0) {
+  const auto* load = FindInterconnectTerminal(topology_, load_name);
+  if (load == nullptr) {
     out.warnings.push_back(
         "SDF annotator: unable to annotate INTERCONNECT delay on " + load_name +
         ", which names no load port");
+    return {};
   }
-  return loads;
+  if (!IsInterconnectLoadDirection(load->direction)) {
+    out.warnings.push_back("SDF annotator: INTERCONNECT load " + load_name +
+                           " is not an input or inout port");
+    return {};
+  }
+  return LoadsUnderPort(topology_, load);
 }
 
 const InterconnectTerminal* SpecifyManager::ResolveInterconnectSourcePort(
     const std::string& source_name, SdfInterconnectOutcome& out) const {
   const InterconnectTerminal* source =
-      source_name.empty() ? nullptr
-                          : FindInterconnectTerminal(topology_, source_name);
+      FindInterconnectTerminal(topology_, source_name);
   if (source != nullptr && !IsInterconnectSourceDirection(source->direction)) {
     out.warnings.push_back("SDF annotator: INTERCONNECT source " + source_name +
                            " is not an output or inout port");
     return nullptr;
   }
   return source;
-}
-
-static bool InterconnectScopeWithin(std::string_view inner,
-                                    std::string_view outer) {
-  if (outer.empty()) return true;
-  return inner.size() > outer.size() &&
-         InterconnectNameEq(inner.substr(0, outer.size()), outer) &&
-         IsInterconnectDivider(inner[outer.size()]);
 }
 
 std::vector<std::string> SpecifyManager::CoveredSourcesOnSameNet(
@@ -488,8 +416,8 @@ std::vector<std::string> SpecifyManager::CoveredSourcesOnSameNet(
   for (const auto* other : InterconnectSourcesOnNet(topology_, source->net)) {
     if (other->name == source->name) continue;
     const std::string kOther = InterconnectScopeOf(other->name);
-    if (InterconnectScopeWithin(kScope, kOther) ||
-        InterconnectScopeWithin(kOther, kScope)) {
+    if (IsBelowInterconnectScope(kScope, kOther) ||
+        IsBelowInterconnectScope(kOther, kScope)) {
       covered.push_back(other->name);
     }
   }
@@ -499,11 +427,10 @@ std::vector<std::string> SpecifyManager::CoveredSourcesOnSameNet(
 std::vector<std::string> SpecifyManager::CoveredSourcesOffNet(
     const InterconnectTerminal* source, const std::string& source_name,
     const std::string& load_name, SdfInterconnectOutcome& out) const {
-  const std::string kNamed =
-      source_name.empty() ? std::string("(none)") : source_name;
   const std::string kReason =
-      source == nullptr ? kNamed + " not found"
-                        : kNamed + " is not on the same net as " + load_name;
+      source_name + (source == nullptr
+                         ? " not found"
+                         : " is not on the same net as " + load_name);
   out.warnings.push_back("SDF annotator: INTERCONNECT source " + kReason +
                          "; delay annotated to " + load_name + " anyway");
   return {};
@@ -516,7 +443,6 @@ void SpecifyManager::ExtendLoadsUpHierarchy(
   if (kLoadDepth >= InterconnectDepth(source->name)) return;
   for (const auto* other : InterconnectLoadsOnNet(topology_, source->net)) {
     if (InterconnectDepth(other->name) >= kLoadDepth) continue;
-    if (std::find(loads.begin(), loads.end(), other) != loads.end()) continue;
     loads.push_back(other);
   }
 }
@@ -531,11 +457,7 @@ SdfInterconnectOutcome SpecifyManager::AnnotateSdfInterconnectPath(
 
   const InterconnectTerminal* source =
       ResolveInterconnectSourcePort(source_name, out);
-  const bool kSameNet =
-      source != nullptr && std::any_of(loads.begin(), loads.end(),
-                                       [&](const InterconnectTerminal* t) {
-                                         return t->net == source->net;
-                                       });
+  const bool kSameNet = source != nullptr && source->net == loads.front()->net;
 
   std::vector<std::string> covered;
   if (kSameNet) {
@@ -559,15 +481,6 @@ SdfInterconnectOutcome SpecifyManager::AnnotateSdfInterconnect(
   SdfInterconnectOutcome out;
   const std::string& load_name = annotation.load;
   const std::string& source_name = annotation.source;
-
-  if (topology_.terminals.empty() && topology_.nets.empty()) {
-    std::vector<std::string> covered;
-    if (!source_name.empty()) covered.push_back(source_name);
-    PlaceInterconnectDelay(annotation, source_name, load_name,
-                           std::move(covered));
-    out.annotated = true;
-    return out;
-  }
 
   if (NamesInterconnectPrimitivePin(topology_, load_name) ||
       (!source_name.empty() &&
@@ -594,7 +507,7 @@ const InterconnectDelay* SpecifyManager::FindInterconnectDelay(
   for (const auto& delay : interconnect_delays_) {
     if (!InterconnectNameEq(delay.dst_port, load)) continue;
     if (delay.covered_sources.empty()) {
-      if (all_sources == nullptr) all_sources = &delay;
+      all_sources = &delay;
       continue;
     }
     const SourceMatch kMatch = CoveredSourceMatch(delay, source, kSourceNet);

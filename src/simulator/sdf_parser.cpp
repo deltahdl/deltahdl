@@ -321,6 +321,7 @@ static void ParseInterconnectDelayList(std::string_view& s,
   do {
     SdfIopathDirection dir;
     if (LooksLikeExtendedIopathDirection(s)) {
+      ic.extended_form = true;
       dir = ParseExtendedDirection(s);
       dir.delay.empty = !dir.delay_present;
     } else {

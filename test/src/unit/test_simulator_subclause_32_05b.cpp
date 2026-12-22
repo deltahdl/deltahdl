@@ -241,8 +241,7 @@ TEST(SdfEmptyValueHolds, EmptyNetdelayValueHoldsTheDelayInForce) {
   EXPECT_EQ(got->delays[0], 6u);
 }
 
-TEST(SdfEmptyValueHolds,
-     DISABLED_InterconnectWithEmptyLimitFieldsHoldsTheLimits) {
+TEST(SdfEmptyValueHolds, InterconnectWithEmptyLimitFieldsHoldsTheLimits) {
   OrderedRun run;
   ASSERT_TRUE(run.Prepare(kFanInSrc));
 
@@ -257,7 +256,7 @@ TEST(SdfEmptyValueHolds,
   EXPECT_EQ(got->error_limit[0], 6u);
 }
 
-TEST(SdfEmptyValueHolds, DISABLED_PortWithEmptyLimitFieldsHoldsTheLimits) {
+TEST(SdfEmptyValueHolds, PortWithEmptyLimitFieldsHoldsTheLimits) {
   OrderedRun run;
   ASSERT_TRUE(run.Prepare(kFanInSrc));
 

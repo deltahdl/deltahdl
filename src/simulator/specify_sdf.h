@@ -42,7 +42,6 @@ struct InterconnectTerminal {
   std::string name;
   std::string net;
   Direction direction = Direction::kNone;
-  bool is_primitive_pin = false;
 };
 
 struct InterconnectNet {

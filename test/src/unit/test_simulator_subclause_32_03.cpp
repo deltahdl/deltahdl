@@ -9,6 +9,7 @@
 #include "helpers_declared_specparams.h"
 #include "helpers_specify_path_lookup.h"
 #include "parser/ast_specify.h"
+#include "parser/ast_type.h"
 #include "simulator/sdf_parser.h"
 #include "simulator/specify.h"
 #include "simulator/specify_path_delay.h"
@@ -359,9 +360,25 @@ TEST(SdfAnnotator, IopathRetainSubSpecIsIgnoredWhileItsDelaysAnnotate) {
   EXPECT_EQ(RiseDelayBetween(mgr, "b", "z"), 31u);
 }
 
+InterconnectTerminal PortOnNet(const char* name, const char* net,
+                               Direction direction) {
+  return {.name = name, .net = net, .direction = direction};
+}
+
+InterconnectTopology TwoWires() {
+  InterconnectTopology topology;
+  topology.nets = {{.name = "n", .id = "n"}, {.name = "m", .id = "m"}};
+  topology.terminals = {PortOnNet("u1/q", "n", Direction::kOutput),
+                        PortOnNet("u2/d", "n", Direction::kInput),
+                        PortOnNet("u3/q", "m", Direction::kOutput),
+                        PortOnNet("u4/d", "m", Direction::kInput)};
+  return topology;
+}
+
 TEST(SdfAnnotator, FullySupportedFileWarnsNothing) {
   SimFixture f;
   SpecifyManager mgr;
+  mgr.BindDesignInterconnect(TwoWires());
   auto result = AnnotateOntoDesign(R"(
     (DELAYFILE
       (CELL
@@ -643,34 +660,22 @@ TEST(SdfAnnotator, PathDelayTakenFromSpecparamIsPreserved) {
   EXPECT_EQ(SpecparamOf(f, "tRise"), 13u);
 }
 
+std::string NetCell(const std::string& entries) {
+  return "(DELAYFILE (CELL (CELLTYPE \"net\") (INSTANCE u1)"
+         " (DELAY (ABSOLUTE " +
+         entries + "))))";
+}
+
 TEST(SdfAnnotator, UnmentionedInterconnectSurvivesWhileSiblingIsAnnotated) {
   SpecifyManager mgr;
-  InterconnectDelay named;
-  named.src_port = "u1.q";
-  named.dst_port = "u2.d";
-  named.rise = 7;
-  named.fall = 9;
-  mgr.AddInterconnectDelay(named);
+  mgr.BindDesignInterconnect(TwoWires());
+  EXPECT_TRUE(AnnotateFileOnto(NetCell("(INTERCONNECT u1.q u2.d (7) (9))"
+                                       " (INTERCONNECT u3.q u4.d (41) (43))"),
+                               mgr)
+                  .warnings.empty());
+  EXPECT_TRUE(AnnotateFileOnto(NetCell("(INTERCONNECT u1.q u2.d (2) (3))"), mgr)
+                  .warnings.empty());
 
-  InterconnectDelay untouched;
-  untouched.src_port = "u3.q";
-  untouched.dst_port = "u4.d";
-  untouched.rise = 41;
-  untouched.fall = 43;
-  mgr.AddInterconnectDelay(untouched);
-
-  auto result = AnnotateFileOnto(R"(
-    (DELAYFILE
-      (CELL
-        (CELLTYPE "net")
-        (INSTANCE u1)
-        (DELAY (ABSOLUTE (INTERCONNECT u1.q u2.d (2) (3))))
-      )
-    )
-  )",
-                                 mgr);
-
-  EXPECT_TRUE(result.warnings.empty());
   const InterconnectDelay* annotated =
       mgr.FindInterconnectDelay("u1.q", "u2.d");
   ASSERT_NE(annotated, nullptr);

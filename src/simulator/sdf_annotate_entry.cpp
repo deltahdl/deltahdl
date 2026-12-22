@@ -430,10 +430,7 @@ void AnnotateSdfInterconnectEntry(const SdfInterconnect& ic,
   const auto kExpanded = ExpandSdfDelays(ic.values, mtm);
   for (int i = 0; i < 12; ++i) ann.delays[i] = kExpanded[i];
   ann.held = DirectionsRetention(ic.directions, mtm);
-  ann.limits_written =
-      std::ranges::any_of(ic.directions, [](const SdfIopathDirection& dir) {
-        return dir.reject_present || dir.error_present;
-      });
+  ann.limits_written = ic.extended_form;
   const auto kRejects = ExpandSdfDelays(
       DirectionMember(ic.directions, &SdfIopathDirection::reject), mtm);
   const auto kErrors = ExpandSdfDelays(

@@ -119,6 +119,7 @@ struct SdfInterconnect {
   SdfDelayValue fall;
   SdfInterconnectKind kind = SdfInterconnectKind::kInterconnect;
   bool is_increment = false;
+  bool extended_form = false;
 
   std::vector<SdfDelayValue> values;
 

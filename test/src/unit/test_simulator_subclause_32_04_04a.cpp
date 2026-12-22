@@ -5,7 +5,7 @@
 #include <string_view>
 #include <vector>
 
-#include "fixture_sdf_design.h"
+#include "fixture_sdf_interconnect.h"
 #include "simulator/sdf_parser.h"
 #include "simulator/specify.h"
 #include "simulator/specify_sdf.h"
@@ -14,25 +14,7 @@ using namespace delta;
 
 namespace {
 
-struct Design : SdfDesign {
-  bool Build(const std::string& src) {
-    if (!SdfDesign::Lower(src)) return false;
-    mgr.BindDesignInterconnect(CollectInterconnectTopology(*cu, Top()));
-    return true;
-  }
-
-  SdfAnnotationResult Annotate(const std::string& sdf,
-                               SdfMtm mtm = SdfMtm::kTypical) {
-    SdfFile file;
-    EXPECT_TRUE(ParseSdf(sdf, file));
-    return AnnotateSdfToManager(file, mgr, mtm);
-  }
-
-  const InterconnectDelay* Load(std::string_view source,
-                                std::string_view load) const {
-    return mgr.FindInterconnectDelay(source, load);
-  }
-
+struct Design : SdfInterconnectDesign {
   bool AnyWarningMentions(const SdfAnnotationResult& result,
                           std::string_view text) const {
     for (const auto& w : result.warnings) {
@@ -41,14 +23,6 @@ struct Design : SdfDesign {
     return false;
   }
 };
-
-std::string SdfDelay(const std::string& body, const std::string& version = {}) {
-  std::string out = "(DELAYFILE ";
-  if (!version.empty()) out += "(SDFVERSION \"" + version + "\") ";
-  out += "(CELL (CELLTYPE \"top\") (INSTANCE top) (DELAY (ABSOLUTE " + body +
-         "))))";
-  return out;
-}
 
 const char* const kPairSrc =
     "module drv(q);\n"
@@ -442,19 +416,6 @@ TEST(SdfInterconnectAnnotation, InterconnectNamingNoLoadPortIsWarnedAbout) {
   auto result = d.Annotate(SdfDelay("(INTERCONNECT u1/q absent/d (4))"));
   EXPECT_TRUE(d.AnyWarningMentions(result, "names no load port"));
   EXPECT_EQ(d.Load("u1/q", "absent/d"), nullptr);
-}
-
-TEST(SdfInterconnectAnnotation, InterconnectNamingANetReachesItsLoadPorts) {
-  Design d;
-  ASSERT_TRUE(d.Build(kDeepSrc));
-  auto result = d.Annotate(SdfDelay("(INTERCONNECT u1/b/a/q n (3))"));
-  EXPECT_TRUE(result.warnings.empty());
-  ASSERT_NE(d.Load("u1/b/a/q", "u2/d"), nullptr);
-  ASSERT_NE(d.Load("u1/b/a/q", "u2/m2/d"), nullptr);
-  ASSERT_NE(d.Load("u1/b/a/q", "u2/m2/m1/d"), nullptr);
-  EXPECT_EQ(d.Load("u1/b/a/q", "u2/d")->delays[0], 3u);
-  EXPECT_EQ(d.Load("u1/b/a/q", "u2/m2/d")->delays[0], 3u);
-  EXPECT_EQ(d.Load("u1/b/a/q", "u2/m2/m1/d")->delays[0], 3u);
 }
 
 TEST(SdfInterconnectAnnotation, MissingSourceWarnsAndStillAnnotatesTheLoad) {
