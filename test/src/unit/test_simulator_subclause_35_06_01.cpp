@@ -562,4 +562,135 @@ TEST(DpiCopyOutAfterTheCall, AZeroOfTheOtherSignIsStored) {
                   .holds);
 }
 
+constexpr DataTypeKind kRealKinds[] = {
+    DataTypeKind::kReal, DataTypeKind::kShortreal, DataTypeKind::kRealtime};
+
+constexpr DataTypeKind kFourStateScalars[] = {DataTypeKind::kLogic,
+                                              DataTypeKind::kReg};
+
+DpiArgValue ScalarOf(DataTypeKind kind, SvLogic code) {
+  return DpiValueOfKind(DpiArgValue::FromLogic(code), kind);
+}
+
+TEST(DpiValueCoercion, UnknownBitsBecomeZerosInATwoStateTypeOrAReal) {
+  for (const DataTypeKind kFrom : kFourStateScalars) {
+    for (const SvLogic kCode : {SvLogic{2}, SvLogic{3}}) {
+      const DpiArgValue kValue = ScalarOf(kFrom, kCode);
+      EXPECT_EQ(CoerceArgValue(kValue, DataTypeKind::kInt).AsInt(), 0);
+      EXPECT_EQ(CoerceArgValue(kValue, DataTypeKind::kLongint).AsLongint(), 0);
+      EXPECT_EQ(CoerceArgValue(kValue, DataTypeKind::kBit).AsBit(), 0U);
+      EXPECT_EQ(CoerceArgValue(kValue, DataTypeKind::kReal).AsReal(), 0.0);
+    }
+  }
+  const DpiArgValue kWord = DpiArgValue::FromLogicVec({0xF0F5U, 0x00F1U});
+  EXPECT_EQ(CoerceArgValue(kWord, DataTypeKind::kInt).AsInt(), 0xF004);
+  EXPECT_EQ(CoerceArgValue(kWord, DataTypeKind::kLongint).AsLongint(), 0xF004);
+  EXPECT_EQ(CoerceArgValue(kWord, DataTypeKind::kShortint).AsInt(), -0xFFC);
+  EXPECT_EQ(CoerceArgValue(kWord, DataTypeKind::kByte).AsInt(), 4);
+  EXPECT_EQ(CoerceArgValue(kWord, DataTypeKind::kBit).AsBit(), 0U);
+  EXPECT_EQ(CoerceArgValue(kWord, DataTypeKind::kReal).AsReal(), 61444.0);
+}
+
+TEST(DpiValueCoercion, AKnownFourStateValueKeepsItsNumber) {
+  for (const DataTypeKind kFrom : kFourStateScalars) {
+    const DpiArgValue kOne = ScalarOf(kFrom, 1);
+    EXPECT_EQ(CoerceArgValue(kOne, DataTypeKind::kInt).AsInt(), 1);
+    EXPECT_EQ(CoerceArgValue(kOne, DataTypeKind::kReal).AsReal(), 1.0);
+  }
+  const DpiArgValue kWord = DpiArgValue::FromLogicVec({0xFFFFFFFEU, 0U});
+  EXPECT_EQ(CoerceArgValue(kWord, DataTypeKind::kInt).AsInt(), -2);
+  EXPECT_EQ(CoerceArgValue(kWord, DataTypeKind::kLongint).AsLongint(), -2);
+  EXPECT_EQ(CoerceArgValue(kWord, DataTypeKind::kReal).AsReal(), -2.0);
+}
+
+TEST(DpiValueCoercion, UnknownBitsSurviveBetweenFourStateTypes) {
+  for (const DataTypeKind kTo : kFourStateScalars) {
+    const DpiArgValue kFromWord =
+        CoerceArgValue(DpiArgValue::FromLogicVec({2U, 1U}), kTo);
+    EXPECT_EQ(kFromWord.type, kTo);
+    EXPECT_EQ(kFromWord.AsLogic(), 2U);
+  }
+  EXPECT_EQ(
+      CoerceArgValue(ScalarOf(DataTypeKind::kReg, 3), DataTypeKind::kLogic)
+          .AsLogic(),
+      3U);
+  const SvLogicVecVal kWord =
+      CoerceArgValue(ScalarOf(DataTypeKind::kLogic, 2), DataTypeKind::kInteger)
+          .AsLogicVec();
+  EXPECT_EQ(kWord.aval, 0U);
+  EXPECT_EQ(kWord.bval, 1U);
+  const DpiArgValue kTime =
+      CoerceArgValue(DpiArgValue::FromLogicVec({5U, 4U}), DataTypeKind::kTime);
+  ASSERT_EQ(kTime.AsLogicVecWords().size(), 2U);
+  EXPECT_EQ(kTime.VecWidth(), 64U);
+  EXPECT_EQ(kTime.AsLogicVecWords()[0].aval, 5U);
+  EXPECT_EQ(kTime.AsLogicVecWords()[0].bval, 4U);
+  EXPECT_EQ(kTime.AsLogicVecWords()[1].aval, 0U);
+  EXPECT_EQ(kTime.AsLogicVecWords()[1].bval, 0U);
+}
+
+TEST(DpiValueCoercion, ALongintKeepsItsUpperHalfInATime) {
+  const DpiArgValue kTime = CoerceArgValue(
+      DpiArgValue::FromLongint(0x7'0000'0009LL), DataTypeKind::kTime);
+  ASSERT_EQ(kTime.AsLogicVecWords().size(), 2U);
+  EXPECT_EQ(kTime.AsLogicVecWords()[0].aval, 9U);
+  EXPECT_EQ(kTime.AsLogicVecWords()[1].aval, 7U);
+}
+
+TEST(DpiValueCoercion, ARealIsRoundedAwayFromZeroInAnIntegralType) {
+  for (const DataTypeKind kFrom : kRealKinds) {
+    auto rounded = [kFrom](double value, DataTypeKind target) {
+      return CoerceArgValue(DpiValueOfKind(DpiArgValue::FromReal(value), kFrom),
+                            target);
+    };
+    EXPECT_EQ(rounded(35.5, DataTypeKind::kInt).AsInt(), 36);
+    EXPECT_EQ(rounded(35.2, DataTypeKind::kLongint).AsLongint(), 35);
+    EXPECT_EQ(rounded(-1.5, DataTypeKind::kShortint).AsInt(), -2);
+    EXPECT_EQ(rounded(2.5, DataTypeKind::kByte).AsInt(), 3);
+    EXPECT_EQ(rounded(6.5, DataTypeKind::kInteger).AsLogicVec().aval, 7U);
+  }
+}
+
+TEST(DpiValueCoercion, ARealKeepsItsValueInAnotherRealType) {
+  for (const DataTypeKind kTo : kRealKinds) {
+    const DpiArgValue kReal = CoerceArgValue(
+        DpiValueOfKind(DpiArgValue::FromReal(-2.25), DataTypeKind::kShortreal),
+        kTo);
+    EXPECT_EQ(kReal.type, kTo);
+    EXPECT_EQ(kReal.AsReal(), -2.25);
+  }
+}
+
+TEST(DpiValueCoercion, AnIntegralValueBecomesARealOfTheSameNumber) {
+  const DpiArgValue kValues[] = {
+      DpiArgValue::FromInt(-7), DpiArgValue::FromLongint(-7),
+      DpiValueOfKind(DpiArgValue::FromInt(-7), DataTypeKind::kByte),
+      DpiValueOfKind(DpiArgValue::FromInt(-7), DataTypeKind::kShortint)};
+  for (const DataTypeKind kTo : kRealKinds) {
+    for (const DpiArgValue& value : kValues) {
+      const DpiArgValue kReal = CoerceArgValue(value, kTo);
+      EXPECT_EQ(kReal.type, kTo);
+      EXPECT_EQ(kReal.AsReal(), -7.0);
+    }
+    EXPECT_EQ(CoerceArgValue(DpiArgValue::FromBit(1), kTo).AsReal(), 1.0);
+    EXPECT_EQ(CoerceArgValue(DpiValueOfKind(DpiArgValue::FromLongint(12),
+                                            DataTypeKind::kTime),
+                             kTo)
+                  .AsReal(),
+              12.0);
+  }
+}
+
+TEST(DpiValueCoercion, ANarrowerTypeTakesTheLowBits) {
+  const DpiArgValue kValue = DpiArgValue::FromInt(0x5'81FE);
+  EXPECT_EQ(CoerceArgValue(kValue, DataTypeKind::kByte).AsInt(), -2);
+  EXPECT_EQ(CoerceArgValue(kValue, DataTypeKind::kShortint).AsInt(), -0x7E02);
+  EXPECT_EQ(CoerceArgValue(kValue, DataTypeKind::kBit).AsBit(), 0U);
+  EXPECT_EQ(CoerceArgValue(kValue, DataTypeKind::kLogic).AsLogic(), 0U);
+  EXPECT_EQ(CoerceArgValue(DpiArgValue::FromLongint(0x1'0000'0007LL),
+                           DataTypeKind::kInt)
+                .AsInt(),
+            7);
+}
+
 }  // namespace

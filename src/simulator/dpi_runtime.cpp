@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "common/types.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
 
@@ -39,105 +40,88 @@ DpiPackedArgPassing DpiPassingSemanticsOfSpecString(
 
 namespace {
 
-int64_t NumericToInt(const DpiArgValue& v) {
+bool IsRealKind(DataTypeKind kind) {
+  return kind == DataTypeKind::kReal || kind == DataTypeKind::kShortreal ||
+         kind == DataTypeKind::kRealtime;
+}
+
+uint64_t SignExtended(int32_t value) {
+  return static_cast<uint64_t>(static_cast<int64_t>(value));
+}
+
+Logic4Word IntegralBits(const DpiArgValue& v) {
   switch (v.type) {
     case DataTypeKind::kReal:
     case DataTypeKind::kShortreal:
     case DataTypeKind::kRealtime:
-      return static_cast<int64_t>(std::llround(v.AsReal()));
+      return {static_cast<uint64_t>(std::llround(v.AsReal())), 0};
     case DataTypeKind::kLongint:
     case DataTypeKind::kTime:
-      return v.AsLongint();
+      return {static_cast<uint64_t>(v.AsLongint()), 0};
     case DataTypeKind::kBit:
-      return v.AsBit();
+      return {v.AsBit(), 0};
     case DataTypeKind::kLogic:
-    case DataTypeKind::kReg:
-      return v.AsLogic();
-    case DataTypeKind::kInteger:
-      return static_cast<int32_t>(v.AsLogicVec().aval);
+    case DataTypeKind::kReg: {
+      const uint32_t kCode = v.AsLogic();
+      return {kCode & 1U, (kCode >> 1U) & 1U};
+    }
+    case DataTypeKind::kInteger: {
+      const SvLogicVecVal kWord = v.AsLogicVec();
+      return {SignExtended(static_cast<int32_t>(kWord.aval)),
+              SignExtended(static_cast<int32_t>(kWord.bval))};
+    }
     default:
-      return v.AsInt();
+      return {SignExtended(v.AsInt()), 0};
   }
 }
 
-double NumericToReal(const DpiArgValue& v) {
-  switch (v.type) {
+DpiArgValue TimeOfBits(const Logic4Word& bits) {
+  return DpiArgValue::FromLogicVecWords(
+      {{static_cast<uint32_t>(bits.aval), static_cast<uint32_t>(bits.bval)},
+       {static_cast<uint32_t>(bits.aval >> 32U),
+        static_cast<uint32_t>(bits.bval >> 32U)}},
+      64, DataTypeKind::kTime);
+}
+
+DpiArgValue OfIntegralBits(const Logic4Word& bits, DataTypeKind target) {
+  const auto kKnown = static_cast<int64_t>(bits.aval & ~bits.bval);
+  switch (target) {
     case DataTypeKind::kReal:
     case DataTypeKind::kShortreal:
     case DataTypeKind::kRealtime:
-      return v.AsReal();
+      return DpiArgValue::FromReal(static_cast<double>(kKnown));
     case DataTypeKind::kLongint:
+      return DpiArgValue::FromLongint(kKnown);
     case DataTypeKind::kTime:
-      return static_cast<double>(v.AsLongint());
+      return TimeOfBits(bits);
     case DataTypeKind::kBit:
-      return static_cast<double>(v.AsBit());
+      return DpiArgValue::FromBit(
+          static_cast<SvBit>(bits.aval & ~bits.bval & 1U));
     case DataTypeKind::kLogic:
     case DataTypeKind::kReg:
-      return static_cast<double>(v.AsLogic());
+      return DpiArgValue::FromLogic(
+          static_cast<SvLogic>((bits.aval & 1U) | ((bits.bval & 1U) << 1U)));
     case DataTypeKind::kInteger:
-      return static_cast<double>(static_cast<int32_t>(v.AsLogicVec().aval));
+      return DpiArgValue::FromLogicVec(
+          {static_cast<uint32_t>(bits.aval), static_cast<uint32_t>(bits.bval)});
+    case DataTypeKind::kByte:
+      return DpiArgValue::FromInt(static_cast<int8_t>(kKnown));
+    case DataTypeKind::kShortint:
+      return DpiArgValue::FromInt(static_cast<int16_t>(kKnown));
     default:
-      return static_cast<double>(v.AsInt());
+      return DpiArgValue::FromInt(static_cast<int32_t>(kKnown));
   }
 }
 
 }  // namespace
 
 DpiArgValue CoerceArgValue(const DpiArgValue& v, DataTypeKind target) {
-  if (v.IsWideVec()) return v;
-  if (v.type == target) return v;
-  switch (target) {
-    case DataTypeKind::kReal:
-    case DataTypeKind::kShortreal:
-    case DataTypeKind::kRealtime: {
-      DpiArgValue r = DpiArgValue::FromReal(NumericToReal(v));
-      r.type = target;
-      return r;
-    }
-    case DataTypeKind::kLongint:
-    case DataTypeKind::kTime: {
-      DpiArgValue r = DpiArgValue::FromLongint(NumericToInt(v));
-      r.type = target;
-      return r;
-    }
-    case DataTypeKind::kBit:
-      return DpiArgValue::FromBit(
-          static_cast<SvBit>(static_cast<uint64_t>(NumericToInt(v)) & 1U));
-    case DataTypeKind::kLogic:
-    case DataTypeKind::kReg: {
-      DpiArgValue r = DpiArgValue::FromLogic(
-          static_cast<SvLogic>(static_cast<uint64_t>(NumericToInt(v)) & 1U));
-      r.type = target;
-      return r;
-    }
-    case DataTypeKind::kInteger:
-      return DpiArgValue::FromLogicVec(
-          SvLogicVecVal{static_cast<uint32_t>(NumericToInt(v)), 0});
-    case DataTypeKind::kByte: {
-      DpiArgValue r =
-          DpiArgValue::FromInt(static_cast<int8_t>(NumericToInt(v)));
-      r.type = target;
-      return r;
-    }
-    case DataTypeKind::kShortint: {
-      DpiArgValue r =
-          DpiArgValue::FromInt(static_cast<int16_t>(NumericToInt(v)));
-      r.type = target;
-      return r;
-    }
-    case DataTypeKind::kString:
-      return v.type == DataTypeKind::kString ? v : DpiArgValue::FromString("");
-    case DataTypeKind::kChandle:
-      return v.type == DataTypeKind::kChandle
-                 ? v
-                 : DpiArgValue::FromChandle(nullptr);
-    default: {
-      DpiArgValue r =
-          DpiArgValue::FromInt(static_cast<int32_t>(NumericToInt(v)));
-      r.type = target;
-      return r;
-    }
-  }
+  if (v.IsWideVec() || v.type == target) return v;
+  DpiArgValue out = IsRealKind(v.type) && IsRealKind(target)
+                        ? v
+                        : OfIntegralBits(IntegralBits(v), target);
+  out.type = target;
+  return out;
 }
 
 void DpiRuntime::RegisterImport(DpiRtFunction func) {
