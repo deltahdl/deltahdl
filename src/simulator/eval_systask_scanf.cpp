@@ -94,12 +94,18 @@ struct ScanTarget {
   }
 
   void Put(const Logic4Vec& value) const {
-    if (dest != nullptr) PerformBlockingAssign(dest, value, ctx, arena);
+    if (dest != nullptr) StoreTaskResult(dest, value, ctx, arena);
   }
 
   void PutText(const std::string& text) const {
     if (dest != nullptr) StoreStringResult(dest, text, ctx, arena);
   }
+};
+
+struct ScanDigit {
+  int val;
+  bool is_x;
+  bool is_z;
 };
 
 ScanDigit DigitOf(char c) {
@@ -111,17 +117,46 @@ ScanDigit DigitOf(char c) {
           .is_z = kLower == 'z' || c == '?'};
 }
 
-bool ScanBasedNumber(ScanField& field, std::string_view digits, uint32_t bits,
-                     const ScanTarget& target) {
-  if (!field.At(digits)) return false;
+void WriteDigitBits(const ScanDigit& d, uint32_t base, uint32_t bits_per_digit,
+                    Logic4Vec& vec) {
+  for (uint32_t b = 0; b < bits_per_digit; ++b) {
+    const uint32_t kBit = base + b;
+    const bool kOne = ((static_cast<uint32_t>(d.val) >> b) & 1U) != 0;
+    const bool kAval = d.is_x || (!d.is_z && kOne);
+    const bool kBval = d.is_x || d.is_z;
+    vec.words[kBit / 64].aval |= static_cast<uint64_t>(kAval) << (kBit % 64);
+    vec.words[kBit / 64].bval |= static_cast<uint64_t>(kBval) << (kBit % 64);
+  }
+}
+
+Logic4Vec PackDigits(const std::vector<ScanDigit>& digits,
+                     uint32_t bits_per_digit, Arena& arena) {
+  const auto kCount = static_cast<uint32_t>(digits.size());
+  Logic4Vec vec = MakeLogic4VecVal(arena, kCount * bits_per_digit, 0);
+  for (uint32_t i = 0; i < kCount; ++i) {
+    WriteDigitBits(digits[kCount - 1 - i], i * bits_per_digit, bits_per_digit,
+                   vec);
+  }
+  return vec;
+}
+
+Logic4Vec FilledWith(char digit, Arena& arena) {
+  Logic4Vec fill = PackDigits({DigitOf(digit)}, 1, arena);
+  fill.fills_width = true;
+  return fill;
+}
+
+std::optional<Logic4Vec> ReadBasedNumber(ScanField& field,
+                                         std::string_view digits, uint32_t bits,
+                                         Arena& arena) {
+  if (!field.At(digits)) return std::nullopt;
   const std::string kText = field.TakeWhile(std::string(digits) + '_');
   std::vector<ScanDigit> values;
   values.reserve(kText.size());
   for (const char kDigit : kText) {
     if (kDigit != '_') values.push_back(DigitOf(kDigit));
   }
-  target.Put(PackScannedDigits(target.arena, values, bits, target.Width()));
-  return true;
+  return PackDigits(values, bits, arena);
 }
 
 void AppendDecimalDigit(uint64_t digit, Logic4Vec& value) {
@@ -136,29 +171,25 @@ void AppendDecimalDigit(uint64_t digit, Logic4Vec& value) {
   }
 }
 
-bool ScanDecimalNumber(ScanField& field, const ScanTarget& target) {
+std::optional<Logic4Vec> ReadDecimalNumber(ScanField& field, Arena& arena) {
   const bool kNegative = field.At("-");
   if (field.At("+-")) field.Take();
-  const uint32_t kWidth = target.Width();
-  if (field.At(kUnknownDigits)) {
-    const std::vector<ScanDigit> kFill(kWidth, DigitOf(field.Take()));
-    target.Put(PackScannedDigits(target.arena, kFill, 1, kWidth));
-    return true;
-  }
-  if (!field.At(kDecimalDigits)) return false;
-  Logic4Vec magnitude = MakeLogic4VecVal(target.arena, kWidth, 0);
-  for (const char kDigit : field.TakeWhile("0123456789_")) {
+  if (field.At(kUnknownDigits)) return FilledWith(field.Take(), arena);
+  if (!field.At(kDecimalDigits)) return std::nullopt;
+  const std::string kText = field.TakeWhile("0123456789_");
+  const uint32_t kWidth = static_cast<uint32_t>(kText.size()) * 4 + 1;
+  Logic4Vec magnitude = MakeLogic4VecVal(arena, kWidth, 0);
+  for (const char kDigit : kText) {
     if (kDigit != '_')
       AppendDecimalDigit(static_cast<uint64_t>(kDigit - '0'), magnitude);
   }
   Logic4Vec value = EvalWideArith(
       kNegative ? TokenKind::kMinus : TokenKind::kPlus,
-      MakeLogic4VecVal(target.arena, kWidth, 0), magnitude,
+      MakeLogic4VecVal(arena, kWidth, 0), magnitude,
       {.width = kWidth, .is_signed = false, .exponent_is_signed = false},
-      target.arena);
+      arena);
   value.is_signed = kNegative;
-  target.Put(value);
-  return true;
+  return value;
 }
 
 std::string TakeRealExponent(ScanField& field) {
@@ -199,12 +230,37 @@ double ScaleScannedTime(double value, SimContext& ctx) {
          scale.magnitude;
 }
 
-bool ScanRealNumber(ScanField& field, bool is_time, const ScanTarget& target) {
+std::optional<Logic4Vec> ReadRealNumber(ScanField& field, bool is_time,
+                                        SimContext& ctx, Arena& arena) {
   const std::optional<double> kRead = TakeRealNumber(field);
+  if (!kRead.has_value()) return std::nullopt;
+  return MakeRealVec(arena, is_time ? ScaleScannedTime(*kRead, ctx) : *kRead,
+                     64);
+}
+
+std::optional<Logic4Vec> ReadNumber(char code, ScanField& field,
+                                    SimContext& ctx, Arena& arena) {
+  switch (code) {
+    case 'b':
+      return ReadBasedNumber(field, "01xXzZ?", 1, arena);
+    case 'o':
+      return ReadBasedNumber(field, "01234567xXzZ?", 3, arena);
+    case 'h':
+    case 'x':
+      return ReadBasedNumber(field, "0123456789abcdefABCDEFxXzZ?", 4, arena);
+    case 'd':
+      return ReadDecimalNumber(field, arena);
+    default:
+      return ReadRealNumber(field, code == 't', ctx, arena);
+  }
+}
+
+bool ScanNumber(char code, ScanField& field, const ScanTarget& target) {
+  if (!IsOneOf(code, "bohxdfegt")) return false;
+  const std::optional<Logic4Vec> kRead =
+      ReadNumber(code, field, target.ctx, target.arena);
   if (!kRead.has_value()) return false;
-  target.Put(
-      MakeRealVec(target.arena,
-                  is_time ? ScaleScannedTime(*kRead, target.ctx) : *kRead, 64));
+  target.Put(*kRead);
   return true;
 }
 
@@ -253,7 +309,7 @@ bool ScanStrength(ScanField& field, const ScanTarget& target) {
   const std::vector<ScanDigit> kBit = {{.val = kValue == '1' ? 1 : 0,
                                         .is_x = IsOneOf(kValue, "XLH"),
                                         .is_z = kValue == 'Z'}};
-  target.Put(PackScannedDigits(target.arena, kBit, 1, 1));
+  target.Put(PackDigits(kBit, 1, target.arena));
   return true;
 }
 
@@ -272,20 +328,6 @@ bool ScanCharacter(ScanField& field, const ScanTarget& target) {
 
 bool ScanFieldOf(char code, ScanField& field, const ScanTarget& target) {
   switch (code) {
-    case 'b':
-      return ScanBasedNumber(field, "01xXzZ?", 1, target);
-    case 'o':
-      return ScanBasedNumber(field, "01234567xXzZ?", 3, target);
-    case 'h':
-    case 'x':
-      return ScanBasedNumber(field, "0123456789abcdefABCDEFxXzZ?", 4, target);
-    case 'd':
-      return ScanDecimalNumber(field, target);
-    case 'f':
-    case 'e':
-    case 'g':
-    case 't':
-      return ScanRealNumber(field, code == 't', target);
     case 'u':
     case 'z':
       return ScanBinaryData(field, code == 'z', target);
@@ -294,7 +336,7 @@ bool ScanFieldOf(char code, ScanField& field, const ScanTarget& target) {
     case 's':
       return ScanWord(field, target);
     default:
-      return false;
+      return ScanNumber(code, field, target);
   }
 }
 
@@ -395,19 +437,6 @@ class Scanner {
   bool converted_ = false;
 };
 
-void WriteScannedDigitBits(const ScanDigit& d, uint32_t base,
-                           uint32_t bits_per_digit, Logic4Vec& vec) {
-  for (uint32_t b = 0; b < bits_per_digit; ++b) {
-    uint32_t bit = base + b;
-    if (bit >= vec.width) return;
-    bool a = d.is_x ||
-             (!d.is_z && (((static_cast<unsigned>(d.val) >> b) & 1U) != 0));
-    bool bb = d.is_x || d.is_z;
-    if (a) vec.words[bit / 64].aval |= uint64_t{1} << (bit % 64);
-    if (bb) vec.words[bit / 64].bval |= uint64_t{1} << (bit % 64);
-  }
-}
-
 std::string PackedText(const Logic4Vec& value) {
   std::string text;
   for (uint32_t i = (value.width + 7) / 8; i-- > 0;) {
@@ -429,15 +458,21 @@ std::optional<std::string> SscanfText(const Expr* str, SimContext& ctx,
 
 }  // namespace
 
-Logic4Vec PackScannedDigits(Arena& arena, const std::vector<ScanDigit>& digits,
-                            uint32_t bits_per_digit, uint32_t width) {
-  auto vec = MakeLogic4VecVal(arena, width, 0);
-  for (size_t i = 0; i < digits.size(); ++i) {
-    WriteScannedDigitBits(digits[digits.size() - 1 - i],
-                          static_cast<uint32_t>(i) * bits_per_digit,
-                          bits_per_digit, vec);
+void StoreConvertedText(char conversion, const std::string& text,
+                        const Expr* dest, SimContext& ctx, Arena& arena) {
+  LhsIndexPin pin(dest, ctx, arena);
+  if (conversion == 's') {
+    StoreStringResult(dest, text, ctx, arena);
+    return;
   }
-  return vec;
+  Logic4Vec stored =
+      text.empty() ? MakeLogic4VecVal(arena, 1, 0) : FilledWith('x', arena);
+  ScanInput input(text);
+  ScanField field(input, text.size());
+  const std::optional<Logic4Vec> kNumber =
+      ReadNumber(conversion, field, ctx, arena);
+  if (kNumber.has_value() && field.Look() == EOF) stored = *kNumber;
+  StoreTaskResult(dest, stored, ctx, arena);
 }
 
 uint32_t RunScanf(const Expr* call, ScanInput& input, SimContext& ctx,

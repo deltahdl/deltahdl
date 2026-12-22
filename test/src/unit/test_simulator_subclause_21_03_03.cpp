@@ -419,6 +419,24 @@ TEST(StringFormatTaskSim, SwriteAndSformatWriteClassProperties) {
   EXPECT_EQ(out, "v=5 s=ab\n[h=12] 00006162\n");
 }
 
+TEST(StringFormatTaskSim, AStringElementOrMemberTakesTheLengthOfTheText) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "module t;\n"
+      "  string names [2];\n"
+      "  struct { int k; string s; } u;\n"
+      "  initial begin\n"
+      "    names[1] = \"z\";\n"
+      "    $swrite(names[1], \"abc\");\n"
+      "    $sformat(names[0], \"%0d\", 1234);\n"
+      "    $swrite(u.s, \"de\");\n"
+      "    $display(\"[%s] [%s] [%s]\", names[1], names[0], u.s);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "[abc] [1234] [de]\n");
+}
+
 TEST(StringFormatTaskSim, SwriteFamilyMixesLiteralsAndExpressionsAsFwrite) {
   SimFixture f;
   std::string out = RunCapture(

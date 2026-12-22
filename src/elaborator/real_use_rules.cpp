@@ -11,7 +11,9 @@
 #include <vector>
 
 #include "common/diagnostic.h"
+#include "common/plusarg_user_string.h"
 #include "elaborator/aggregate_shape.h"
+#include "elaborator/const_eval.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/type_eval.h"
@@ -44,6 +46,10 @@ constexpr auto kRealCastTypes =
 constexpr auto kRealArithmeticOps =
     std::to_array({TokenKind::kPlus, TokenKind::kMinus, TokenKind::kStar,
                    TokenKind::kSlash, TokenKind::kPower});
+
+constexpr auto kTextlessTypes =
+    std::to_array({DataTypeKind::kEvent, DataTypeKind::kChandle,
+                   DataTypeKind::kVirtualInterface});
 
 using Frame = std::unordered_map<std::string_view, RealTyped>;
 
@@ -202,6 +208,7 @@ RealTyped TypedOfItem(const ModuleItem* item, const Items* home,
   RealTyped typed =
       RealTypedIn(item->data_type, item->unpacked_dims.size(), home, scope);
   typed.is_param = item->kind == ModuleItemKind::kParamDecl;
+  typed.is_net = item->kind == ModuleItemKind::kNetDecl;
   return typed;
 }
 
@@ -300,11 +307,12 @@ RealTyped TypedOfName(std::string_view name, const Walk& w) {
       typed = TypedOfProperty(w.this_class, name, w.scope.home, w.scope);
     if (typed.found) return typed;
   }
-  if (w.scope.outer) {
-    RealTyped typed = w.scope.outer(name);
-    if (typed.found) return typed;
-  }
-  return TypedInScopeItems(name, w.scope);
+  RealTyped outer;
+  if (w.scope.outer) outer = w.scope.outer(name);
+  if (outer.found) return outer;
+  RealTyped typed = TypedInScopeItems(name, w.scope);
+  typed.is_net = typed.is_net || outer.is_net;
+  return typed;
 }
 
 RealTyped TypedOf(const Expr* e, const Walk& w);
@@ -431,9 +439,57 @@ void CheckSelect(const Expr* e, const Walk& w) {
   }
 }
 
+bool ReadsAsText(const Expr* e, const Walk& w) {
+  const RealTyped kTyped = TypedOf(e, w);
+  return !HoldsRealValue(e, w) && kTyped.unpacked == 0 &&
+         kTyped.cls == nullptr && !IsUnpackedAggregate(kTyped.aggregate) &&
+         !std::ranges::contains(kTextlessTypes, kTyped.kind);
+}
+
+bool NamesANet(const Expr* e, const Walk& w) {
+  while (e->kind == ExprKind::kSelect) e = e->base;
+  if (TypedOf(e, w).is_net) return true;
+  return e->kind == ExprKind::kMemberAccess && NamesANet(e->lhs, w);
+}
+
+void CheckTestPlusargs(const Expr* call, const Walk& w) {
+  if (call->args.size() != 1 || ReadsAsText(call->args[0], w)) return;
+  w.scope.diag.ErrorOnce(call->args[0]->range.start,
+                         "the search string of $test$plusargs must be a "
+                         "string or an integral value",
+                         Subclause("21.6"));
+}
+
+void CheckValuePlusargs(const Expr* call, const Walk& w) {
+  if (call->args.size() != 2 || std::ranges::contains(call->args, nullptr))
+    return;
+  const Expr* user_string = call->args[0];
+  const Expr* destination = call->args[1];
+  if (!ReadsAsText(user_string, w)) {
+    w.scope.diag.ErrorOnce(user_string->range.start,
+                           "the user string of $value$plusargs must be a "
+                           "string or an integral value",
+                           Subclause("21.6"));
+  }
+  if (NamesANet(destination, w)) {
+    w.scope.diag.ErrorOnce(
+        destination->range.start,
+        "the second argument of $value$plusargs must be a variable",
+        Subclause("21.6"));
+  }
+  if (user_string->kind != ExprKind::kStringLiteral) return;
+  const PlusargUserString kRead =
+      ReadPlusargUserString(ConstEvalString(user_string).value_or(""));
+  if (kRead.fault.empty()) return;
+  w.scope.diag.ErrorOnce(user_string->range.start, kRead.fault,
+                         Subclause("21.6"));
+}
+
 void CheckExpr(const Expr* e, const Walk& w) {
   if (e == nullptr) return;
   if (e->kind == ExprKind::kSelect && e->base != nullptr) CheckSelect(e, w);
+  if (e->callee == "$test$plusargs") CheckTestPlusargs(e, w);
+  if (e->callee == "$value$plusargs") CheckValuePlusargs(e, w);
   ForEachExprChild(e, [&w](const Expr* child) { CheckExpr(child, w); });
 }
 

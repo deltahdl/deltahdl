@@ -45,9 +45,7 @@ static bool CoverageScopeDefIncludesBelow(const Expr* expr, SimContext& ctx,
 static std::string CoverageStrArg(const Expr* expr, size_t index,
                                   SimContext& ctx, Arena& arena) {
   if (expr->args.size() <= index || expr->args[index] == nullptr) return {};
-  const Expr* arg = expr->args[index];
-  if (arg->kind == ExprKind::kStringLiteral) return ExtractStrArg(arg);
-  return EvalStringArg(arg, ctx, arena);
+  return EvalStringArg(expr->args[index], ctx, arena);
 }
 
 static std::string CoverageInstancePath(const Expr* arg, SimContext& ctx) {

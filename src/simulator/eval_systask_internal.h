@@ -19,19 +19,16 @@ class Arena;
 class ScanInput;
 
 Logic4Vec ScanStringToVec(Arena& arena, const std::string& str, uint32_t width);
-struct ScanDigit {
-  int val = 0;
-  bool is_x = false;
-  bool is_z = false;
-};
-Logic4Vec PackScannedDigits(Arena& arena, const std::vector<ScanDigit>& digits,
-                            uint32_t bits_per_digit, uint32_t width);
 uint32_t RunScanf(const Expr* call, ScanInput& input, SimContext& ctx,
                   Arena& arena);
 
+void StoreConvertedText(char conversion, const std::string& text,
+                        const Expr* dest, SimContext& ctx, Arena& arena);
+
+void StoreTaskResult(const Expr* dest, Logic4Vec value, SimContext& ctx,
+                     Arena& arena);
 void StoreStringResult(const Expr* dest, const std::string& output,
                        SimContext& ctx, Arena& arena);
-std::string ExtractStrArg(const Expr* arg);
 std::string ExtractStringArg(const Expr* arg);
 std::string EvalStringArg(const Expr* arg, SimContext& ctx, Arena& arena);
 std::string FlattenHierPath(const Expr* arg);
@@ -58,6 +55,9 @@ void WarnIfArgCountMismatch(SimContext& ctx, std::string_view task_name,
 Logic4Vec EvalCastSysFunc(const Expr* expr, SimContext& ctx, Arena& arena);
 
 Logic4Vec EvalSscanf(const Expr* expr, SimContext& ctx, Arena& arena);
+
+Logic4Vec EvalTestPlusargs(const Expr* expr, SimContext& ctx, Arena& arena);
+Logic4Vec EvalValuePlusargs(const Expr* expr, SimContext& ctx, Arena& arena);
 
 Logic4Vec EvalReadmem(const Expr* expr, SimContext& ctx, Arena& arena,
                       bool is_hex);

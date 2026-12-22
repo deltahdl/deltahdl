@@ -16,6 +16,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     common/diagnostic.cpp
     common/source_mgr.cpp
     common/options_file_words.cpp
+    common/plusarg_user_string.cpp
     common/system_functions.cpp
     common/whole_file.cpp
     preprocessor/macro_table.cpp
@@ -753,6 +754,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/eval_systask_scanf.cpp
     simulator/scan_input.cpp
     simulator/eval_systask_pla.cpp
+    simulator/eval_systask_plusargs.cpp
     simulator/eval_systask_query.cpp
     simulator/eval_systask_readmem.cpp
     simulator/eval_systask_readmem_scan.cpp

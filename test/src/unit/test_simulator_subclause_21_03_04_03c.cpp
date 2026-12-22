@@ -82,6 +82,15 @@ TEST(ScanFields, AStringTooLongForItsVariableKeepsItsLastCharacters) {
             "1 cd\n");
 }
 
+TEST(ScanFields, AStringVariableTakesTheLengthOfTheNumber) {
+  EXPECT_EQ(
+      Scanned("  string s, t = \"z\", u = \"zz\";\n",
+              "    n = $sscanf(\"16706\", \"%d\", s);\n"
+              "    m = $sscanf(\"414243 x\", \"%h %b\", t, u);\n"
+              "    $display(\"%0d %0d [%s] [%s] [%s]\", n, m, s, t, u);\n"),
+      "1 2 [AB] [ABC] []\n");
+}
+
 TEST(ScanFields, ARealFieldIsRoundedIntoAnIntegralVariable) {
   EXPECT_EQ(Scanned("  integer i, j;\n",
                     "    n = $sscanf(\"2.6 -1.5\", \"%f %f\", i, j);\n"

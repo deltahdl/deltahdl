@@ -20,6 +20,7 @@
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
+#include "simulator/statement_assign_internal.h"
 #include "simulator/variable.h"
 
 namespace delta {
@@ -74,38 +75,27 @@ static bool TryStoreIntoByteArray(std::string_view name,
   return true;
 }
 
-static void AssignStringResult(const Expr* dest, const std::string& output,
-                               SimContext& ctx, Arena& arena) {
-  Logic4Vec packed = StringToLogic4Vec(arena, output);
-  if (NamesStringProperty(dest, ctx)) {
-    packed = StripStringZeros(packed, arena);
-    packed.is_string = true;
-  } else {
-    packed = ResizeToWidth(packed, EvalExpr(dest, ctx, arena).width, arena);
+void StoreTaskResult(const Expr* dest, Logic4Vec value, SimContext& ctx,
+                     Arena& arena) {
+  const Logic4Vec kHeld = EvalExpr(dest, ctx, arena);
+  if (NamesStringProperty(dest, ctx) || kHeld.is_string) {
+    value = ResizeToWidth(value, (value.width + 7) / 8 * 8, arena);
+    CoerceTo2State(value);
+    value = StripStringZeros(value, arena);
+    value.is_string = true;
+  } else if (!value.is_real && !kHeld.is_real) {
+    value = ResizeToWidth(value, kHeld.width, arena);
   }
-  PerformBlockingAssign(dest, packed, ctx, arena);
+  PerformBlockingAssign(dest, value, ctx, arena);
 }
 
 void StoreStringResult(const Expr* dest, const std::string& output,
                        SimContext& ctx, Arena& arena) {
-  Variable* dst = nullptr;
-  std::string_view name;
-  if (dest->kind == ExprKind::kIdentifier) {
-    name = dest->text;
-    dst = ctx.FindVariable(name);
-  }
-  if (TryStoreIntoByteArray(name, output, ctx, arena)) return;
-  if (dst == nullptr) {
-    AssignStringResult(dest, output, ctx, arena);
+  if (dest->kind == ExprKind::kIdentifier &&
+      TryStoreIntoByteArray(dest->text, output, ctx, arena)) {
     return;
   }
-  Logic4Vec packed = StringToLogic4Vec(arena, output);
-  if (ctx.IsStringVariable(name)) {
-    dst->value = StripStringZeros(packed, arena);
-  } else {
-    dst->value = ResizeToWidth(packed, dst->value.width, arena);
-  }
-  dst->NotifyWatchers();
+  StoreTaskResult(dest, StringToLogic4Vec(arena, output), ctx, arena);
 }
 
 static Logic4Vec EvalSwriteFamily(const Expr* expr, SimContext& ctx,

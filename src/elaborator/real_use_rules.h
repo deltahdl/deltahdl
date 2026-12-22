@@ -28,6 +28,7 @@ struct RealTyped {
   size_t unpacked = 0;
   bool is_param = false;
   bool is_function = false;
+  bool is_net = false;
 };
 
 using RealNameLookup = std::function<RealTyped(std::string_view)>;

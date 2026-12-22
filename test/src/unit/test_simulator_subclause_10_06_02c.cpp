@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "fixture_simulator.h"
 #include "helpers_scheduler.h"
 
@@ -232,6 +234,52 @@ TEST(ForceReleaseSim, AScannedNumberKeepsTheForceOnAnInt) {
       "  end\n"
       "endmodule\n";
   EXPECT_EQ(RunAndGet(src, "k"), 5u);
+}
+
+TEST(ForceReleaseSim, WhatASystemCallStoresWaitsForTheRelease) {
+  for (const char* call :
+       {"$swrite(s, \"%s\", \"CD\")", "$swriteh(s, 8'hab)",
+        "$sformat(s, \"%s\", \"AB\")", "void'($sscanf(\"AB\", \"%s\", s))",
+        "void'($value$plusargs(\"N=%s\", s))",
+        "void'($value$plusargs(\"N=%d\", s))"}) {
+    SimFixture f;
+    f.ctx.AddPlusArg("N=12");
+    std::string out = RunCapture(std::string("module t;\n"
+                                             "  logic [63:0] s;\n"
+                                             "  initial begin\n"
+                                             "    force s = 64'h11;\n"
+                                             "    ") +
+                                     call +
+                                     ";\n"
+                                     "    $display(\"%0h\", s);\n"
+                                     "    release s;\n"
+                                     "    " +
+                                     call +
+                                     ";\n"
+                                     "    $display(\"%0d\", s === 64'h11);\n"
+                                     "  end\n"
+                                     "endmodule\n",
+                                 f);
+    EXPECT_EQ(out, "11\n0\n") << call;
+  }
+}
+
+TEST(ForceReleaseSim, TextForAForcedStringWaitsForTheRelease) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "module t;\n"
+      "  string s;\n"
+      "  initial begin\n"
+      "    force s = \"zz\";\n"
+      "    $sformat(s, \"%s\", \"AB\");\n"
+      "    $display(s);\n"
+      "    release s;\n"
+      "    $sformat(s, \"%s\", \"AB\");\n"
+      "    $display(s);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "zz\nAB\n");
 }
 
 }  // namespace

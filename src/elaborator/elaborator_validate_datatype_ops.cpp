@@ -36,8 +36,10 @@ void Elaborator::ValidateRealUses(const ModuleItem* item,
                      td_array_dims_,  decl == nullptr ? kNoItems : decl->items,
                      mod.class_decls, nullptr,
                      diag_,           nullptr};
-  scope.outer = [this, &scope](std::string_view name) {
-    return ModuleRealTyped(name, scope);
+  scope.outer = [this, item, &scope](std::string_view name) {
+    RealTyped typed = ModuleRealTyped(name, scope);
+    typed.is_net = NamesNet(name, item->loc);
+    return typed;
   };
   ReportRealUsesInItem(item, scope);
 }
