@@ -489,9 +489,9 @@ TEST(ReadmemFileLoadSim, HigherOrderDimensionAsRangeIsError) {
   std::remove(path.c_str());
 }
 
-TEST(ReadmemFileLoadSim, SliceOnNonLowestDimensionIsError) {
+TEST(ReadmemFileLoadSim, SliceAfterAnIndexLoadsWholeRows) {
   SimFixture f;
-  std::string path = WriteData("mid_dim_slice", "AA\nBB\n");
+  std::string path = WriteData("mid_dim_slice", "11 12 13\n21 22 23\n");
   std::string out = RunCapture(
       "module t;\n"
       "  bit [7:0] mem [0:1][0:2][0:2];\n"
@@ -499,14 +499,14 @@ TEST(ReadmemFileLoadSim, SliceOnNonLowestDimensionIsError) {
       "    $readmemh(\"" +
           path +
           "\", mem[0][1:2]);\n"
-          "    $display(\"%h\", mem[0][1][0]);\n"
+          "    $display(\"%h %h %h %h %h %h\", mem[0][0][0], mem[0][1][0],\n"
+          "             mem[0][1][2], mem[0][2][0], mem[0][2][2],\n"
+          "             mem[1][1][0]);\n"
           "  end\n"
           "endmodule\n",
       f);
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "a slice is allowed only on the lowest dimension",
-                            4, "21.4"));
-  EXPECT_EQ(out, "00\n");
+  EXPECT_FALSE(f.has_errors);
+  EXPECT_EQ(out, "00 11 13 21 23 00\n");
   std::remove(path.c_str());
 }
 

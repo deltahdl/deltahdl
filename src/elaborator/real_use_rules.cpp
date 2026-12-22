@@ -485,11 +485,32 @@ void CheckValuePlusargs(const Expr* call, const Walk& w) {
                          Subclause("21.6"));
 }
 
+void CheckReadmem(const Expr* call, const Walk& w) {
+  if (call->args.size() < 2 || std::ranges::contains(call->args, nullptr))
+    return;
+  const Expr* filename = call->args[0];
+  const Expr* memory = call->args[1];
+  if (!ReadsAsText(filename, w)) {
+    w.scope.diag.ErrorOnce(
+        filename->range.start,
+        std::format("the filename of {} must be a string or an integral value",
+                    call->callee),
+        Subclause("21.4"));
+  }
+  const RealTyped kMemory = TypedOf(memory, w);
+  if (kMemory.aggregate == nullptr || kMemory.unpacked != 0) return;
+  w.scope.diag.ErrorOnce(
+      memory->range.start,
+      std::format("the memory of {} must be an unpacked array", call->callee),
+      Subclause("21.4"));
+}
+
 void CheckExpr(const Expr* e, const Walk& w) {
   if (e == nullptr) return;
   if (e->kind == ExprKind::kSelect && e->base != nullptr) CheckSelect(e, w);
   if (e->callee == "$test$plusargs") CheckTestPlusargs(e, w);
   if (e->callee == "$value$plusargs") CheckValuePlusargs(e, w);
+  if (e->callee == "$readmemh" || e->callee == "$readmemb") CheckReadmem(e, w);
   ForEachExprChild(e, [&w](const Expr* child) { CheckExpr(child, w); });
 }
 

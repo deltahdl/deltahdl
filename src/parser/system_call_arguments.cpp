@@ -99,6 +99,22 @@ constexpr SystemCallForm kSystemCallForms[] = {
      "$ferror takes a file descriptor and a variable for the description",
      Subclause("21.3.7")},
     {"$feof", 1, 1, "$feof takes one file descriptor", Subclause("21.3.8")},
+    {"$readmemb", 2, 4,
+     "$readmemb takes a filename, a memory and an optional start address and "
+     "finish address",
+     Subclause("21.4")},
+    {"$readmemh", 2, 4,
+     "$readmemh takes a filename, a memory and an optional start address and "
+     "finish address",
+     Subclause("21.4")},
+    {"$writememb", 2, 4,
+     "$writememb takes a filename, a memory and an optional start address and "
+     "finish address",
+     Subclause("21.5")},
+    {"$writememh", 2, 4,
+     "$writememh takes a filename, a memory and an optional start address and "
+     "finish address",
+     Subclause("21.5")},
     {"$test$plusargs", 1, 1, "$test$plusargs takes one search string",
      Subclause("21.6")},
     {"$value$plusargs", 2, 2,

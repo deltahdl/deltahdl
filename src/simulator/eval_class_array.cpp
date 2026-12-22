@@ -477,6 +477,11 @@ bool TryEvalClassArrayMethodCall(const Expr* expr, SimContext& ctx,
          OrderClassArray(expr, ref, method, ctx, arena);
 }
 
+static int64_t WrittenIndex(const ClassArrayRef& ref, const Logic4Vec& index) {
+  return ref.prop->dim_sizes.empty() ? SelectBoundValue(index)
+                                     : static_cast<int64_t>(index.ToUint64());
+}
+
 bool TryWriteClassArrayElement(const Expr* lhs, const Logic4Vec& rhs_val,
                                SimContext& ctx, Arena& arena) {
   if (lhs == nullptr || lhs->kind != ExprKind::kSelect ||
@@ -487,8 +492,7 @@ bool TryWriteClassArrayElement(const Expr* lhs, const Logic4Vec& rhs_val,
   if (!ResolveClassArray(lhs->base, ctx, arena, ref)) return false;
   Logic4Vec idx_val = EvalExpr(lhs->index, ctx, arena);
   if (HasUnknownBits(idx_val)) return true;
-  StoreClassArrayElement(ref, static_cast<int64_t>(idx_val.ToUint64()), rhs_val,
-                         ctx, arena);
+  StoreClassArrayElement(ref, WrittenIndex(ref, idx_val), rhs_val, ctx, arena);
   return true;
 }
 

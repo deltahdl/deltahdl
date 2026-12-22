@@ -58,7 +58,7 @@ TEST(ReadmemMemoryNames, AClassPropertyNamedBareInAMethodLoads) {
             "11 22\n");
 }
 
-TEST(ReadmemMemoryNames, DISABLED_APackageArrayNamedWithItsScopeLoads) {
+TEST(ReadmemMemoryNames, APackageArrayNamedWithItsScopeLoads) {
   SimFixture f;
   EXPECT_EQ(LoadWith(f, "pkgscope", "33 44\n",
                      "package p;\n"
@@ -128,8 +128,7 @@ TEST(ReadmemSliceBounds, AClassPropertySliceOutsideItsBoundsIsReported) {
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kOutsideSlice, 8, "21.4"));
 }
 
-TEST(ReadmemSliceBounds,
-     DISABLED_AHierarchicalSliceOutsideItsBoundsIsReported) {
+TEST(ReadmemSliceBounds, AHierarchicalSliceOutsideItsBoundsIsReported) {
   SimFixture f;
   LoadWith(f, "slice_hier", "1 2 3 4\n",
            "module u;\n"
@@ -152,8 +151,7 @@ TEST(ReadmemSliceBounds, AddressesInsideTheSliceLoadWithoutAReport) {
   EXPECT_FALSE(f.has_errors);
 }
 
-TEST(ReadmemHighestDimension,
-     DISABLED_AStartAloneSelectsAHighestDimensionWord) {
+TEST(ReadmemHighestDimension, AStartAloneSelectsAHighestDimensionWord) {
   SimFixture f;
   EXPECT_EQ(LoadWith(f, "md_start", "1 2 3 4\n",
                      ModuleCall("  reg [7:0] m [0:2][0:1];",
@@ -163,8 +161,7 @@ TEST(ReadmemHighestDimension,
             "xx 01 02 03 04\n");
 }
 
-TEST(ReadmemHighestDimension,
-     DISABLED_StartAboveFinishStepsDownOverWholeWords) {
+TEST(ReadmemHighestDimension, StartAboveFinishStepsDownOverWholeWords) {
   SimFixture f;
   EXPECT_EQ(LoadWith(f, "md_down", "1 2 3 4 5 6\n",
                      ModuleCall("  reg [7:0] m [0:2][0:1];",
@@ -325,7 +322,7 @@ TEST(ReadmemDirection, StartAboveFinishLoadsDownwardUnderReadmemb) {
             "1 2 3 4\n");
 }
 
-TEST(ReadmemDirection, DISABLED_ExtraWordsStopAtFinishUnderEitherTask) {
+TEST(ReadmemDirection, ExtraWordsStopAtFinishUnderEitherTask) {
   SimFixture f;
   EXPECT_EQ(LoadWith(f, "over_h", "1 2 3 4\n",
                      ModuleCall("  reg [7:0] mem [0:7];",
@@ -342,7 +339,7 @@ TEST(ReadmemDirection, DISABLED_ExtraWordsStopAtFinishUnderEitherTask) {
             "xx 01 02 xx\n");
 }
 
-TEST(ReadmemDirection, DISABLED_WordsAfterAnAddressStopAtFinish) {
+TEST(ReadmemDirection, WordsAfterAnAddressStopAtFinish) {
   SimFixture f;
   EXPECT_EQ(LoadWith(f, "over_at", "@3 1 2 3 4\n",
                      ModuleCall("  reg [7:0] mem [0:7];",
@@ -351,8 +348,7 @@ TEST(ReadmemDirection, DISABLED_WordsAfterAnAddressStopAtFinish) {
             "01 02 xx\n");
 }
 
-TEST(ReadmemDirection,
-     DISABLED_AnAssociativeArrayLoadedDownwardCreatesNoKeyPastFinish) {
+TEST(ReadmemDirection, AnAssociativeArrayLoadedDownwardCreatesNoKeyPastFinish) {
   SimFixture f;
   EXPECT_EQ(LoadWith(f, "assoc_down", "1 2 3 4\n",
                      ModuleCall("  reg [7:0] aa [int];",

@@ -757,9 +757,10 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/eval_systask_plusargs.cpp
     simulator/eval_systask_query.cpp
     simulator/eval_systask_readmem.cpp
-    simulator/eval_systask_readmem_scan.cpp
     simulator/eval_systask_sreadmem.cpp
     simulator/eval_systask_writemem.cpp
+    simulator/memory_selection.cpp
+    simulator/memory_text.cpp
     simulator/eval_systask_verif.cpp
     simulator/eval_system_func.cpp
     simulator/eval_annex_d_scopes.cpp

@@ -643,34 +643,6 @@ TEST(WritememSim, PlainVariableMemoryNameIsReportedAndFileKept) {
   std::remove(path.c_str());
 }
 
-TEST(WritememSim, DISABLED_ACallPastTheFinishAddressIsReported) {
-  SimFixture f;
-  std::string out = RunCapture(
-      "module t;\n"
-      "  logic [7:0] m [0:3];\n"
-      "  initial begin\n"
-      "    $writememh(\"/tmp/deltahdl_t2105_p5h.mem\", m, 0, 3, 9);\n"
-      "    $writememb(\"/tmp/deltahdl_t2105_p5b.mem\", m, 0, 3, 9);\n"
-      "    $writememh(\"/tmp/deltahdl_t2105_p6h.mem\", m, 0, 3, 9, 9);\n"
-      "    $display(\"alive\");\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  EXPECT_EQ(out, "alive\n");
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "$writememh takes a file name, a memory name and "
-                            "at most a start and a finish address",
-                            4, "21.5"));
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "$writememb takes a file name, a memory name and "
-                            "at most a start and a finish address",
-                            5, "21.5"));
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "$writememh takes a file name, a memory name and "
-                            "at most a start and a finish address",
-                            6, "21.5"));
-}
-
 TEST(WritememSim, APackageFunctionDumpsAnArrayPassedByRef) {
   SimFixture f;
   std::string path = "/tmp/deltahdl_t2105_pkgref.mem";
@@ -728,7 +700,8 @@ TEST(WritememSim, AnElementSelectIsReportedAndTheFileKept) {
   EXPECT_EQ(out, "alive\n");
   EXPECT_EQ(SlurpFile(path), "kept\n");
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "$writememh: memory_name is not an unpacked array",
+                            "$writememh: memory_name resolves to a single "
+                            "element, not an array",
                             4, "21.5"));
   std::remove(path.c_str());
 }

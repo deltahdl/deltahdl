@@ -218,19 +218,15 @@ Logic4Vec EvalIOSysCall(const Expr* expr, SimContext& ctx, Arena& arena,
   if (IsFileOutputTask(name)) {
     return EvalFdisplayWrite(expr, ctx, arena, name);
   }
-  if (name == "$readmemh") return EvalReadmem(expr, ctx, arena, true);
-  if (name == "$readmemb") return EvalReadmem(expr, ctx, arena, false);
-  if (name == "$sreadmemh") return EvalSreadmem(expr, ctx, arena, true);
-  if (name == "$sreadmemb") return EvalSreadmem(expr, ctx, arena, false);
-  if (name == "$writememh") return EvalWritemem(expr, ctx, arena, true);
-  if (name == "$writememb") return EvalWritemem(expr, ctx, arena, false);
+  if (name.starts_with("$readmem")) return EvalReadmem(expr, ctx, arena);
+  if (name.starts_with("$sreadmem")) return EvalSreadmem(expr, ctx, arena);
+  if (name.starts_with("$writemem")) return EvalWritemem(expr, ctx, arena);
   if (name == "$sscanf") return EvalSscanf(expr, ctx, arena);
   if (name == "$swrite" || name == "$swriteb" || name == "$swriteh" ||
       name == "$swriteo") {
     return EvalSwriteFamily(expr, ctx, arena, name);
   }
-  if (name == "$sformat") return EvalSformatTask(expr, ctx, arena);
-  return MakeLogic4VecVal(arena, 1, 0);
+  return EvalSformatTask(expr, ctx, arena);
 }
 
 }  // namespace delta

@@ -91,6 +91,22 @@ Logic4Vec AssocIndex::ToSignedVec(Arena& arena) const {
   return ToVec(arena, static_cast<uint32_t>(64 * WordCount()), true);
 }
 
+AssocIndex AssocIndex::Stepped(bool down) const {
+  AssocIndex next = *this;
+  next.high_.push_back(IsNegative() ? kAllOnes : 0);
+  const uint64_t kFlip = down ? kAllOnes : 0;
+  uint64_t carry = 1;
+  const auto kStep = [kFlip, &carry](uint64_t word) {
+    const uint64_t kSum = (word ^ kFlip) + carry;
+    carry = kSum < carry ? 1 : 0;
+    return kSum ^ kFlip;
+  };
+  next.low_ = static_cast<int64_t>(kStep(static_cast<uint64_t>(low_)));
+  for (uint64_t& word : next.high_) word = kStep(word);
+  next.Trim();
+  return next;
+}
+
 bool operator<(const AssocIndex& a, const AssocIndex& b) {
   bool a_negative = a.IsNegative();
   if (a_negative != b.IsNegative()) return a_negative;

@@ -319,7 +319,7 @@ TEST(OptionalSreadmemSim, ASreadmembStartAboveFinishLoadsDownward) {
             "xx xx 05 03\n");
 }
 
-TEST(OptionalSreadmemSim, DISABLED_StoringStopsAtTheFinishAddress) {
+TEST(OptionalSreadmemSim, StoringStopsAtTheFinishAddress) {
   struct ExcessCall {
     const char* call;
     const char* shown;
@@ -339,7 +339,7 @@ TEST(OptionalSreadmemSim, DISABLED_StoringStopsAtTheFinishAddress) {
   }
 }
 
-TEST(OptionalSreadmemSim, DISABLED_AnAddressOutsideTheWindowIsReported) {
+TEST(OptionalSreadmemSim, AnAddressOutsideTheWindowIsReported) {
   SimFixture f;
   EXPECT_EQ(RunCapture(LoadSource("$sreadmemh(mem, 0, 1, \"@3 7F\")"), f),
             "xx xx xx xx\n");
@@ -349,7 +349,7 @@ TEST(OptionalSreadmemSim, DISABLED_AnAddressOutsideTheWindowIsReported) {
       "21.4"));
 }
 
-TEST(OptionalSreadmemSim, DISABLED_ADigitOutsideTheRadixIsReportedByItsTask) {
+TEST(OptionalSreadmemSim, ADigitOutsideTheRadixIsReportedByItsTask) {
   SimFixture bin;
   RunCapture(LoadSource("$sreadmemb(mem, 0, 1, \"10 1a\")"), bin);
   EXPECT_TRUE(ReportedError(bin.diag.Diagnostics(),
@@ -362,7 +362,7 @@ TEST(OptionalSreadmemSim, DISABLED_ADigitOutsideTheRadixIsReportedByItsTask) {
       "$sreadmemh: '1g' is not an unsized hexadecimal number", 4, "21.4"));
 }
 
-TEST(OptionalSreadmemSim, DISABLED_DataThatIsNoStringLiteralIsReported) {
+TEST(OptionalSreadmemSim, DataThatIsNoStringLiteralIsReported) {
   struct NonLiteralCall {
     const char* call;
     const char* task;
@@ -385,6 +385,51 @@ TEST(OptionalSreadmemSim, DISABLED_DataThatIsNoStringLiteralIsReported) {
                               LineHolding(src, c.call), "D.14"))
         << c.call;
   }
+}
+
+TEST(OptionalSreadmemSim, AnEmptyArgumentIsReportedUnderD14) {
+  struct GappedCall {
+    const char* call;
+    const char* message;
+  };
+  const GappedCall kCalls[] = {
+      {"$sreadmemh(, 0, 1, \"1\")",
+       "$sreadmemh takes a memory name, a start address, a finish address, and "
+       "one or more strings, and this call has fewer"},
+      {"$sreadmemb(mem, 0, , \"1\")",
+       "$sreadmemb takes a memory name, a start address, a finish address, and "
+       "one or more strings, and this call has fewer"},
+      {"$sreadmemh(mem, 0, 1, \"1\", )",
+       "$sreadmemh takes each data argument as a string literal, and this one "
+       "is not"},
+  };
+  for (const auto& c : kCalls) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(LoadSource(c.call), f), "xx xx xx xx\n") << c.call;
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), c.message, 4, "D.14"))
+        << c.call;
+  }
+}
+
+TEST(OptionalSreadmemSim, ANameThatSelectsOneElementIsReportedByItsTask) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(LoadSource("$sreadmemh(mem[1], 0, 0, \"1\")"), f),
+            "xx xx xx xx\n");
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "$sreadmemh: memory_name resolves to a single element, not an array", 4,
+      "21.4"));
+}
+
+TEST(OptionalSreadmemSim, RowsOfAnArrayLoadFromTheStrings) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(LoadSource("$sreadmemh(two[1:2], 2, 1, \"1 2\", \"3 4\")",
+                            "reg [7:0] two [0:2][0:1];",
+                            "\"%h %h %h %h %h\", two[0][0], two[1][0], "
+                            "two[1][1], two[2][0], two[2][1]"),
+                 f),
+      "xx 03 04 01 02\n");
 }
 
 }  // namespace

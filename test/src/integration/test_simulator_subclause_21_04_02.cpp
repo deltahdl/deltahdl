@@ -393,7 +393,7 @@ TEST(Readmem2StateSim, OutOfRangeEnumValueUnderReadmembStopsReading) {
                             5, "21.4.2"));
 }
 
-TEST(Readmem2StateSim, DISABLED_ANumberWiderThanAnIntStopsReading) {
+TEST(Readmem2StateSim, ANumberWiderThanAnIntStopsReading) {
   SimFixture f;
   EXPECT_EQ(LoadThree(f, "oor_int", "1\n123456789\n2\n", "  int mem [0:2];",
                       "$readmemh"),
@@ -402,7 +402,7 @@ TEST(Readmem2StateSim, DISABLED_ANumberWiderThanAnIntStopsReading) {
       ReportedError(f.diag.Diagnostics(), "value out of range", 5, "21.4.2"));
 }
 
-TEST(Readmem2StateSim, DISABLED_ANumberWiderThanABitVectorStopsReading) {
+TEST(Readmem2StateSim, ANumberWiderThanABitVectorStopsReading) {
   SimFixture f;
   EXPECT_EQ(LoadThree(f, "oor_bit", "1\n11111\n10\n", "  bit [3:0] mem [0:2];",
                       "$readmemb"),

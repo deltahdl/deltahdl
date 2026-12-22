@@ -24,6 +24,8 @@ class AssocIndex {
 
   Logic4Vec ToSignedVec(Arena& arena) const;
 
+  AssocIndex Stepped(bool down) const;
+
   friend bool operator<(const AssocIndex& a, const AssocIndex& b);
   friend bool operator==(const AssocIndex& a, const AssocIndex& b) {
     return a.low_ == b.low_ && a.high_ == b.high_;

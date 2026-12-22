@@ -59,12 +59,9 @@ Logic4Vec EvalSscanf(const Expr* expr, SimContext& ctx, Arena& arena);
 Logic4Vec EvalTestPlusargs(const Expr* expr, SimContext& ctx, Arena& arena);
 Logic4Vec EvalValuePlusargs(const Expr* expr, SimContext& ctx, Arena& arena);
 
-Logic4Vec EvalReadmem(const Expr* expr, SimContext& ctx, Arena& arena,
-                      bool is_hex);
-Logic4Vec EvalSreadmem(const Expr* expr, SimContext& ctx, Arena& arena,
-                       bool is_hex);
-Logic4Vec EvalWritemem(const Expr* expr, SimContext& ctx, Arena& arena,
-                       bool is_hex);
+Logic4Vec EvalReadmem(const Expr* expr, SimContext& ctx, Arena& arena);
+Logic4Vec EvalSreadmem(const Expr* expr, SimContext& ctx, Arena& arena);
+Logic4Vec EvalWritemem(const Expr* expr, SimContext& ctx, Arena& arena);
 
 Logic4Vec EvalTimeSysCall(SimContext& ctx, Arena& arena, std::string_view name);
 Logic4Vec EvalTimescaleQuery(const Expr* expr, SimContext& ctx, Arena& arena,

@@ -39,31 +39,31 @@ std::string Shape(const std::string& task) {
          "finish address";
 }
 
-TEST(ReadmemArgumentList, DISABLED_NoArgumentIsReported) {
+TEST(ReadmemArgumentList, NoArgumentIsReported) {
   for (const char* task : {"$readmemh", "$readmemb"}) {
     ExpectReported(std::string(task) + "()", Shape(task));
   }
 }
 
-TEST(ReadmemArgumentList, DISABLED_AFilenameAloneIsReported) {
+TEST(ReadmemArgumentList, AFilenameAloneIsReported) {
   for (const char* task : {"$readmemh", "$readmemb"}) {
     ExpectReported(std::string(task) + "(\"f\")", Shape(task));
   }
 }
 
-TEST(ReadmemArgumentList, DISABLED_FiveArgumentsAreReported) {
+TEST(ReadmemArgumentList, FiveArgumentsAreReported) {
   for (const char* task : {"$readmemh", "$readmemb"}) {
     ExpectReported(std::string(task) + "(\"f\", mem, 0, 3, 1)", Shape(task));
   }
 }
 
-TEST(ReadmemArgumentList, DISABLED_AFinishWithAnEmptyStartIsReported) {
+TEST(ReadmemArgumentList, AFinishWithAnEmptyStartIsReported) {
   for (const char* task : {"$readmemh", "$readmemb"}) {
     ExpectReported(std::string(task) + "(\"f\", mem, , 1)", Shape(task));
   }
 }
 
-TEST(ReadmemArgumentList, DISABLED_AnEmptyFilenameOrMemoryIsReported) {
+TEST(ReadmemArgumentList, AnEmptyFilenameOrMemoryIsReported) {
   for (const char* task : {"$readmemh", "$readmemb"}) {
     ExpectReported(std::string(task) + "(, mem)", Shape(task));
     ExpectReported(std::string(task) + "(\"f\", , 0)", Shape(task));
@@ -79,7 +79,7 @@ TEST(ReadmemArgumentList, TwoThreeAndFourArgumentsAreAccepted) {
   }
 }
 
-TEST(ReadmemFilename, DISABLED_ARealFilenameIsReported) {
+TEST(ReadmemFilename, ARealFilenameIsReported) {
   for (const char* task : {"$readmemh", "$readmemb"}) {
     ExpectReported(std::string(task) + "(fr, mem)",
                    std::string("the filename of ") + task +
@@ -93,7 +93,7 @@ TEST(ReadmemFilename, StringAndIntegralFilenamesAreAccepted) {
   ExpectAccepted("$readmemh(r, mem)");
 }
 
-TEST(ReadmemMemoryName, DISABLED_APlainVariableIsReported) {
+TEST(ReadmemMemoryName, APlainVariableIsReported) {
   for (const char* task : {"$readmemh", "$readmemb"}) {
     ExpectReported(
         std::string(task) + "(\"f\", r)",

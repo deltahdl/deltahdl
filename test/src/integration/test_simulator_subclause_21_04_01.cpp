@@ -459,7 +459,7 @@ TEST(ReadmemAssocSim, StringIndexUnderReadmembIsRejected) {
       "21.4.1"));
 }
 
-TEST(ReadmemAssocSim, DISABLED_ClassHandleIndexIsRejected) {
+TEST(ReadmemAssocSim, ClassHandleIndexIsRejected) {
   for (const char* call : {"$readmemh", "$readmemb"}) {
     SimFixture f;
     EXPECT_EQ(LoadInto(f, "aa_class", "@1 1\n",
