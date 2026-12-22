@@ -2,9 +2,12 @@
 
 #include <cstdint>
 #include <initializer_list>
+#include <optional>
 #include <string>
 
+#include "elaborator/const_eval.h"
 #include "fixture_elaborator.h"
+#include "fixture_evaluator.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -694,6 +697,29 @@ TEST(ReplicationElaboration,
                      "endmodule\n",
                  f);
     EXPECT_FALSE(f.diag.HasErrors()) << kP;
+  }
+}
+
+TEST(ReplicationElaboration, AStringConstantIsReplicated) {
+  EvalFixture f;
+  const ScopeMap kScope;
+  EXPECT_EQ(ConstEvalString(ParseExprFrom("{3{\"ab\"}}", f), kScope), "ababab");
+  EXPECT_EQ(ConstEvalString(ParseExprFrom("{2{\"a\", \"b\"}}", f), kScope),
+            "abab");
+  for (const char* expr :
+       {"{U{\"ab\"}}", "{-1{\"ab\"}}", "{2{U}}", "{2{\"ab\", U}}"}) {
+    EXPECT_EQ(ConstEvalString(ParseExprFrom(expr, f), kScope), std::nullopt)
+        << expr;
+  }
+}
+
+TEST(ReplicationElaboration, ANegativeOrUnknownMultiplierHasNoConstantValue) {
+  EvalFixture f;
+  const ScopeMap kScope;
+  EXPECT_EQ(ConstEvalInt(ParseExprFrom("{2{4'd1}}", f), kScope), 17);
+  for (const char* expr : {"{-1{4'd1}}", "{U{4'd1}}"}) {
+    EXPECT_EQ(ConstEvalInt(ParseExprFrom(expr, f), kScope), std::nullopt)
+        << expr;
   }
 }
 

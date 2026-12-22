@@ -79,4 +79,10 @@ TEST(ConstEvalSteps, SignedEqualityConstantExpressionMutuallyDetermined) {
   EXPECT_EQ(val.value_or(-1), 1);
 }
 
+TEST(ConstEvalSteps, AnUnsignedContextReachesTheArmsOfAConditional) {
+  EvalFixture f;
+  EXPECT_EQ(ConstEvalInt(ParseExprFrom("(1 ? -4'sd1 : 4'sd1) + 8'd0", f)), 255);
+  EXPECT_EQ(ConstEvalInt(ParseExprFrom("(1 ? -4'sd1 : 4'sd1) + 8'sd0", f)), -1);
+}
+
 }  // namespace

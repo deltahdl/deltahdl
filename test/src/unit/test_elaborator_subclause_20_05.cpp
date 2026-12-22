@@ -1,9 +1,12 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <optional>
 #include <string>
 
+#include "elaborator/const_eval.h"
 #include "fixture_elaborator.h"
+#include "fixture_evaluator.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -215,6 +218,14 @@ TEST(ConversionFunctions, OneArgumentIsAccepted) {
                  f);
     EXPECT_FALSE(f.has_errors) << name;
   }
+}
+
+TEST(ConversionFunctions, ASignConversionNeedsAConstantArgument) {
+  EvalFixture f;
+  const ScopeMap kScope;
+  EXPECT_EQ(ConstEvalInt(ParseExprFrom("$signed(4'b1100)", f), kScope), -4);
+  EXPECT_EQ(ConstEvalInt(ParseExprFrom("$unsigned(-4'sd1)", f), kScope), 15);
+  EXPECT_EQ(ConstEvalInt(ParseExprFrom("$signed(U)", f), kScope), std::nullopt);
 }
 
 }  // namespace

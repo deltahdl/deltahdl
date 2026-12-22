@@ -87,8 +87,7 @@ std::optional<ConstVal> ConstEvalCastFull(const Expr* expr,
   if (expr->text == "signed" || expr->text == "unsigned")
     return CastConstVal(*operand, operand->width, expr->text == "signed");
   if (expr->text == "const" || *width == 0) return operand;
-  const bool kSizeCast =
-      expr->rhs != nullptr || (expr->text[0] >= '0' && expr->text[0] <= '9');
+  const bool kSizeCast = expr->rhs != nullptr;
   return CastConstVal(*operand, *width,
                       kSizeCast ? operand->is_signed
                                 : TypeNameToDataType(expr->text).is_signed);

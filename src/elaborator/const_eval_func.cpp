@@ -42,7 +42,6 @@ static std::optional<ConstVal> ConstEvalSysCallFull(const Expr* expr,
   if (!val) return std::nullopt;
   auto listed = std::ranges::find(kSystemFunctionTypes, expr->callee,
                                   &SystemFunctionType::name);
-  if (listed == kSystemFunctionTypes.end()) return ConstVal{*val, 32, true};
   return NormalizeConstVal(*val, listed->type.width, listed->type.is_signed);
 }
 
@@ -221,8 +220,7 @@ static bool StoreConstFuncLocal(std::string_view name, const Expr* rhs,
 
 static bool ConstFuncAssign(const Expr* lhs, const Expr* rhs,
                             ScopeMap& locals) {
-  if (!lhs || lhs->kind != ExprKind::kIdentifier || lhs->text.empty())
-    return false;
+  if (lhs->kind != ExprKind::kIdentifier) return false;
   return StoreConstFuncLocal(lhs->text, rhs, locals);
 }
 
@@ -270,7 +268,6 @@ static ConstFuncFlow ExecConstFuncVarDecl(const Stmt* s, ScopeMap& locals) {
 
 static ConstFuncFlow ExecConstFuncBlockingAssign(const Stmt* s,
                                                  ScopeMap& locals) {
-  if (!s->rhs) return ConstFuncFlow::kAbort;
   if (!ConstFuncAssign(s->lhs, s->rhs, locals)) return ConstFuncFlow::kAbort;
   return ConstFuncFlow::kNormal;
 }
@@ -610,16 +607,12 @@ static std::optional<ConstCallResult> RunConstFuncCall(const Expr* expr,
   for (const FunctionArg& fa : func->func_args) DeclareLocalName(fa.name);
   for (const auto& [kName, kValue] : reals)
     SetConstFuncRealLocal(kName, kValue);
-  if (!func->name.empty()) {
-    DeclareLocalName(func->name);
-    locals[func->name] = 0;
-    if (IsConstFuncRealType(func->return_type))
-      SetConstFuncRealLocal(func->name, 0.0);
-  }
+  DeclareLocalName(func->name);
+  locals[func->name] = 0;
+  if (IsConstFuncRealType(func->return_type))
+    SetConstFuncRealLocal(func->name, 0.0);
   if (!RunConstFuncBody(func, locals)) return std::nullopt;
-  auto rit = locals.find(func->name);
-  if (rit == locals.end()) return std::nullopt;
-  return ConstCallResult{rit->second, ConstFuncRealLocal(func->name)};
+  return ConstCallResult{locals[func->name], ConstFuncRealLocal(func->name)};
 }
 
 static std::optional<ConstVal> ConstEvalUserCall(const Expr* expr,

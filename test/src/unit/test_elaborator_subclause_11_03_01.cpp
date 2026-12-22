@@ -1,10 +1,13 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 
+#include "elaborator/const_eval.h"
 #include "fixture_elaborator.h"
+#include "fixture_evaluator.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -799,6 +802,35 @@ TEST(RealOperandElaboration,
       "endmodule\n",
       f);
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+struct RealConstantCase {
+  const char* expr;
+  std::optional<double> value;
+};
+
+TEST(RealOperandFold, LogicalAndSignOperatorsFoldOnRealConstants) {
+  EvalFixture f;
+  const ScopeMap kScope;
+  const RealConstantCase kCases[] = {
+      {"1.5 && 2.5", 1.0}, {"1.5 && 0.0", 0.0},    {"0.0 && 1.5", 0.0},
+      {"1.5 || 0.0", 1.0}, {"0.0 || 2.5", 1.0},    {"0.0 || 0.0", 0.0},
+      {"!1.5", 0.0},       {"!0.0", 1.0},          {"+1.5", 1.5},
+      {"-1.5", -1.5},      {"1 ? 1.5 : 2.5", 1.5},
+  };
+  for (const auto& c : kCases) {
+    EXPECT_EQ(ConstEvalReal(ParseExprFrom(c.expr, f), kScope), c.value)
+        << c.expr;
+  }
+}
+
+TEST(RealOperandFold, WhatIsNoRealConstantHasNoRealValue) {
+  EvalFixture f;
+  const ScopeMap kScope;
+  for (const char* expr : {"1.5 % 2.0", "~1.5", "-U", "U ? 1.5 : 2.5"}) {
+    EXPECT_EQ(ConstEvalReal(ParseExprFrom(expr, f), kScope), std::nullopt)
+        << expr;
+  }
 }
 
 }  // namespace

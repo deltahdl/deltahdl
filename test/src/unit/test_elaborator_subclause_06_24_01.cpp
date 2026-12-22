@@ -2,10 +2,13 @@
 
 #include <cstdint>
 #include <initializer_list>
+#include <optional>
 #include <string>
 #include <string_view>
 
+#include "elaborator/const_eval.h"
 #include "fixture_elaborator.h"
+#include "fixture_evaluator.h"
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
 #include "helpers_rtlir_lookup.h"
@@ -613,6 +616,47 @@ TEST(CastOperatorElaboration, AggregateOfPackableElementsCastAccepted) {
       "endmodule\n",
       f);
   EXPECT_FALSE(f.has_errors);
+}
+
+struct ConstantCastCase {
+  const char* cast;
+  std::optional<int64_t> value;
+};
+
+TEST(CastElaboration, AConstantCastSetsItsSizeOrSign) {
+  EvalFixture f;
+  const ScopeMap kScope = {{"N", 0}, {"M", -4}, {"W", 6}};
+  const ConstantCastCase kCases[] = {
+      {"unsigned'(-4'sd1)", 15},
+      {"signed'(4'b1100)", -4},
+      {"const'(8'd200)", 200},
+      {"W'(-4'sd1)", -1},
+      {"W'(4'd9)", 9},
+      {"byte'(9'd255)", -1},
+      {"N'(4'd5)", std::nullopt},
+      {"M'(4'd5)", std::nullopt},
+      {"unsigned'(U)", std::nullopt},
+  };
+  for (const auto& c : kCases) {
+    EXPECT_EQ(ConstEvalInt(ParseExprFrom(c.cast, f), kScope), c.value)
+        << c.cast;
+  }
+}
+
+TEST(CastElaboration, AVoidCastHasNoConstantValue) {
+  ElabFixture f;
+  auto* design = ElaborateSrcAllowingParseErrors(
+      "module m;\n"
+      "  localparam int P = void'(3);\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "a void cast is a statement, void'(function_subroutine_call);", 2,
+      "A.6.9"));
+  const auto* p = FindParam(design, "m", "P");
+  EXPECT_TRUE(p == nullptr || !p->is_resolved);
 }
 
 }  // namespace

@@ -264,7 +264,7 @@ std::optional<ConstVal> ConstEvalLiteral(const Expr* expr) {
 std::optional<ConstVal> ConstEvalUnbasedUnsized(const Expr* expr,
                                                 FoldContext ctx) {
   uint32_t width = ctx.width > 0 ? ctx.width : 1;
-  bool ones = expr->text.size() >= 2 && expr->text[1] == '1';
+  bool ones = expr->text[1] == '1';
   std::vector<uint64_t> words((width + 63) / 64, ones ? ~uint64_t{0} : 0);
   ClearBitsFrom(words, width);
   return ConstValOfWords(words, width, false);

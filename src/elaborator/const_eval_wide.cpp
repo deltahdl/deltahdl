@@ -17,7 +17,7 @@ namespace delta {
 namespace {
 
 uint64_t LiteralDigitValue(char c) {
-  if (c >= '0' && c <= '9') return static_cast<uint64_t>(c - '0');
+  if (c <= '9') return static_cast<uint64_t>(c - '0');
   if (c >= 'a' && c <= 'f') return static_cast<uint64_t>(c - 'a') + 10;
   if (c >= 'A' && c <= 'F') return static_cast<uint64_t>(c - 'A') + 10;
   return 99;
@@ -352,16 +352,9 @@ std::vector<uint64_t> LiteralHighWords(std::string_view text, uint32_t width) {
 }
 
 std::optional<uint64_t> BasedLiteralLowWord(std::string_view text) {
-  std::string buf = LiteralTextWithoutSeparators(text);
-  size_t tick = buf.find('\'');
-  if (tick == std::string::npos) return std::nullopt;
-  size_t i = tick + 1;
-  if (i < buf.size() && (buf[i] == 's' || buf[i] == 'S')) ++i;
-  if (i >= buf.size()) return std::nullopt;
-  if (std::string_view("bBoOdDhH").find(buf[i]) == std::string_view::npos)
-    return std::nullopt;
-  return WordsOfDigits(std::string_view(buf).substr(i + 1), LiteralBase(buf[i]),
-                       true)[0];
+  if (!text.contains('\'')) return std::nullopt;
+  auto [digits, base] = LiteralDigits(text);
+  return WordsOfDigits(digits, base, true)[0];
 }
 
 bool ConstValBit(const ConstVal& v, int64_t offset) {
