@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -38,10 +39,7 @@ std::string JoinInterconnectScope(const std::string& scope,
 }
 
 std::string InterconnectScopeOf(const std::string& name) {
-  for (std::size_t i = name.size(); i > 0; --i) {
-    if (IsInterconnectDivider(name[i - 1])) return name.substr(0, i - 1);
-  }
-  return {};
+  return name.substr(0, name.find_last_of("/."));
 }
 
 std::size_t InterconnectDepth(const std::string& name) {
@@ -276,22 +274,36 @@ void HoldInterconnectDelays(InterconnectDelay& delay,
   }
 }
 
+struct LimitSources {
+  uint64_t in_force;
+  uint64_t written;
+  uint64_t derived;
+};
+
+uint64_t PlacedLimit(bool held, bool limits_written,
+                     const LimitSources& sources) {
+  if (held) return sources.in_force;
+  return limits_written ? sources.written : sources.derived;
+}
+
 void PlaceInterconnectLimits(InterconnectDelay& delay,
                              const SdfInterconnectAnnotation& annotation,
                              const InterconnectDelay* prior) {
+  const InterconnectDelay kNoneInForce{};
+  const InterconnectDelay& in_force = prior == nullptr ? kNoneInForce : *prior;
   const bool kWritten = annotation.limits_written;
   const auto& held = annotation.held;
   for (std::size_t i = 0; i < 12; ++i) {
-    if (kWritten ? held.reject[i] : held.delay[i]) {
-      delay.reject_limit[i] = prior == nullptr ? 0 : prior->reject_limit[i];
-    } else if (kWritten) {
-      delay.reject_limit[i] = annotation.reject_limit[i];
-    }
-    if (kWritten ? held.error[i] : held.delay[i]) {
-      delay.error_limit[i] = prior == nullptr ? 0 : prior->error_limit[i];
-    } else if (kWritten) {
-      delay.error_limit[i] = annotation.error_limit[i];
-    }
+    delay.reject_limit[i] =
+        PlacedLimit(kWritten ? held.reject[i] : held.delay[i], kWritten,
+                    {.in_force = in_force.reject_limit[i],
+                     .written = annotation.reject_limit[i],
+                     .derived = delay.reject_limit[i]});
+    delay.error_limit[i] =
+        PlacedLimit(kWritten ? held.error[i] : held.delay[i], kWritten,
+                    {.in_force = in_force.error_limit[i],
+                     .written = annotation.error_limit[i],
+                     .derived = delay.error_limit[i]});
   }
 }
 
