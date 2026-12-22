@@ -29,7 +29,6 @@
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
-#include "parser/ast_type.h"
 
 namespace delta {
 
@@ -49,9 +48,7 @@ static std::unordered_set<std::string_view> CollectDeclaredNames(
   for (const auto& v : mod->variables) names.insert(v.name);
   for (const auto& n : mod->nets) names.insert(n.name);
   for (const auto& p : mod->ports) names.insert(p.name);
-  for (const auto& c : mod->children) {
-    if (!c.inst_name.empty()) names.insert(c.inst_name);
-  }
+  for (const auto& c : mod->children) names.insert(c.inst_name);
   return names;
 }
 
@@ -95,8 +92,7 @@ static bool BindTargetsInstance(const BindDirective* bd,
 bool BindIntroducesName(const CompilationUnit* unit, std::string_view module,
                         std::string_view inst, std::string_view name) {
   for (const auto& site : CollectBindDirectives(unit)) {
-    const ModuleItem* item = site.bd->instantiation;
-    if (item != nullptr && item->inst_name == name &&
+    if (site.bd->instantiation->inst_name == name &&
         BindTargetsInstance(site.bd, module, inst, unit))
       return true;
   }
@@ -194,7 +190,7 @@ void Elaborator::ApplyBindDirectives(const std::vector<RtlirModule*>& tops) {
     }
   }
   for (auto* top : tops) {
-    if (top) WalkForBind(top, std::string(top->name), false, ctx);
+    WalkForBind(top, std::string(top->name), false, ctx);
   }
   ReportUnmatchedBindTargets(ctx, unit_, diag_);
   ReportBindParamsInConstants(
@@ -262,7 +258,6 @@ static bool BindNamesArrayElement(const RtlirModuleInst& elem,
 
 void Elaborator::WalkForBind(RtlirModule* mod, const std::string& hier_path,
                              bool under_bind, BindWalkCtx& ctx) {
-  if (!mod) return;
   if (!ctx.visited.insert(mod).second) return;
   ctx.path_modules.emplace(hier_path, mod->name);
 
@@ -356,35 +351,17 @@ static bool ValidateBindPortConnections(const BindDirective* bd,
 }
 
 static void BuildBoundPortBindings(const ModuleItem* item,
-                                   const RtlirModule* resolved,
-                                   RtlirModuleInst& inst) {
-  const auto& child_ports = resolved->ports;
-  const bool kIsOrdered =
-      !item->inst_ports.empty() && item->inst_ports[0].first.empty();
-  inst.ports_by_name = !kIsOrdered;
+                                   RtlirModuleInst& inst, DiagEngine& diag) {
+  inst.ports_by_name =
+      item->inst_ports.empty() || !item->inst_ports[0].first.empty();
   for (size_t i = 0; i < item->inst_ports.size(); ++i) {
-    const auto& [kPortName, kConnExpr] = item->inst_ports[i];
+    const RtlirPort* port = FindConnectedPort(inst, item, i, diag);
+    if (port == nullptr) return;
     RtlirPortBinding binding;
-    binding.connection = kConnExpr;
-    auto it = child_ports.end();
-    if (kIsOrdered) {
-      if (i < child_ports.size()) {
-        it = child_ports.begin() + static_cast<ptrdiff_t>(i);
-        binding.port_name = it->name;
-      }
-    } else {
-      binding.port_name = kPortName;
-      it =
-          std::find_if(child_ports.begin(), child_ports.end(),
-                       [&](const RtlirPort& p) { return p.name == kPortName; });
-    }
-    if (it != child_ports.end()) {
-      binding.direction = it->direction;
-      binding.width = it->width;
-    } else {
-      binding.direction = Direction::kInput;
-      binding.width = 1;
-    }
+    binding.port_name = port->name;
+    binding.direction = port->direction;
+    binding.connection = item->inst_ports[i].second;
+    binding.width = port->width;
     inst.port_bindings.push_back(binding);
   }
 }
@@ -417,13 +394,19 @@ static void BuildBoundWildcardBindings(const ModuleItem* item,
 
 void Elaborator::ApplyBindInstance(BindDirective* bd, RtlirModule* target) {
   auto* item = bd->instantiation;
-  if (!item) return;
+  auto* child_decl = FindModule(item->inst_module);
+  if (!child_decl) {
+    diag_.Error(
+        bd->loc,
+        std::format("bind refers to unknown module '{}'", item->inst_module),
+        Subclause("23.3.2"));
+    return;
+  }
 
   auto* target_decl = FindModule(target->name);
   if (target_decl && target_decl->decl_kind == ModuleDeclKind::kInterface) {
-    auto* bound_decl = FindModule(item->inst_module);
-    if (bound_decl && bound_decl->decl_kind != ModuleDeclKind::kInterface &&
-        bound_decl->decl_kind != ModuleDeclKind::kChecker) {
+    if (child_decl->decl_kind != ModuleDeclKind::kInterface &&
+        child_decl->decl_kind != ModuleDeclKind::kChecker) {
       diag_.Error(bd->loc,
                   std::format("cannot bind non-interface/non-checker '{}' "
                               "into interface '{}'",
@@ -433,22 +416,12 @@ void Elaborator::ApplyBindInstance(BindDirective* bd, RtlirModule* target) {
     }
   }
 
-  auto declared = CollectDeclaredNames(target);
-  if (!item->inst_name.empty() && declared.count(item->inst_name)) {
+  if (CollectDeclaredNames(target).contains(item->inst_name)) {
     diag_.Error(bd->loc,
                 std::format("bind instance name '{}' clashes with "
                             "existing name in target scope '{}'",
                             item->inst_name, target->name),
                 Subclause("23.11"));
-    return;
-  }
-
-  auto* child_decl = FindModule(item->inst_module);
-  if (!child_decl) {
-    diag_.Error(
-        bd->loc,
-        std::format("bind refers to unknown module '{}'", item->inst_module),
-        Subclause("23.3.2"));
     return;
   }
 
@@ -464,20 +437,17 @@ void Elaborator::ApplyBindInstance(BindDirective* bd, RtlirModule* target) {
   AppliedTypeParams applied =
       ApplyTypeParams({item, {}, false, {}, {}, {}}, child_decl, target);
   pending_type_param_types_ = std::move(applied.written);
-  auto* resolved = ElaborateModule(child_decl, child_params);
-  RestoreChildTypeParams(typedefs_, applied.saved);
   RtlirModuleInst inst;
+  inst.resolved = ElaborateModule(child_decl, child_params);
+  RestoreChildTypeParams(typedefs_, applied.saved);
   inst.module_name = item->inst_module;
   inst.inst_name = item->inst_name;
   inst.simple_inst_name = item->inst_name;
-  inst.resolved = resolved;
   inst.is_bound = true;
 
-  if (resolved) {
-    BuildBoundPortBindings(item, resolved, inst);
-    if (item->inst_wildcard) {
-      BuildBoundWildcardBindings(item, resolved, target, arena_, inst);
-    }
+  BuildBoundPortBindings(item, inst, diag_);
+  if (item->inst_wildcard) {
+    BuildBoundWildcardBindings(item, inst.resolved, target, arena_, inst);
   }
 
   target->children.push_back(inst);

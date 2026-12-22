@@ -153,9 +153,7 @@ void CheckHierRefImportedMemberAccess(
     DiagEngine& diag, const CompilationUnit* unit,
     const std::unordered_map<std::string_view, const RtlirModule*>& inst_type,
     const Expr* ma) {
-  if (!ma || ma->kind != ExprKind::kMemberAccess) return;
-  if (!ma->lhs || ma->lhs->kind != ExprKind::kIdentifier) return;
-  if (!ma->rhs || ma->rhs->kind != ExprKind::kIdentifier) return;
+  if (ma->lhs->kind != ExprKind::kIdentifier) return;
   auto it = inst_type.find(ma->lhs->text);
   if (it == inst_type.end()) return;
   if (ModuleDeclaresMember(it->second, ma->rhs->text)) return;
@@ -348,8 +346,7 @@ struct InstanceSelectWalk {
 void Elaborator::CheckHierRefUndeclaredMember(
     const std::unordered_map<std::string_view, const RtlirModule*>& inst_type,
     const Expr* ma) {
-  if (!ma->lhs || ma->lhs->kind != ExprKind::kIdentifier) return;
-  if (!ma->rhs || ma->rhs->kind != ExprKind::kIdentifier) return;
+  if (ma->lhs->kind != ExprKind::kIdentifier) return;
   auto it = inst_type.find(ma->lhs->text);
   if (it == inst_type.end()) return;
   if (!ChildDeclAllowsMemberCheck(FindModule(it->second->name))) return;
@@ -374,7 +371,7 @@ UnitHierHeadNames::UnitHierHeadNames(const CompilationUnit* unit)
   }
   for (const ModuleItem* item : unit->cu_items) scope_names_.AddItem(item);
   for (const BindDirective* bd : unit->bind_directives) {
-    if (bd->instantiation != nullptr) scope_names_.AddItem(bd->instantiation);
+    scope_names_.AddItem(bd->instantiation);
   }
 }
 
@@ -401,7 +398,7 @@ void ScopeNameSet::AddScope(const ModuleDecl* scope) {
   for (const ModportDecl* mp : scope->modports) Insert(mp->name);
   for (const ModuleItem* item : scope->items) AddItem(item);
   for (const BindDirective* bd : scope->bind_directives) {
-    if (bd->instantiation != nullptr) AddItem(bd->instantiation);
+    AddItem(bd->instantiation);
   }
 }
 

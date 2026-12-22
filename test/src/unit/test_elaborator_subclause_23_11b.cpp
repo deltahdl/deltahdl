@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
@@ -165,6 +166,283 @@ TEST(BindDirective, AScopeBindAndAnElementBindTogether) {
   EXPECT_EQ(BoundInElement(design, "u[0]", "c4"), 1);
   EXPECT_EQ(BoundInElement(design, "u[1]", "c1"), 1);
   EXPECT_EQ(BoundInElement(design, "u[0]", "c1"), 0);
+}
+
+int BoundAnywhere(const RtlirDesign* design, std::string_view bound) {
+  std::vector<const RtlirModule*> pending{design->top_modules[0]};
+  int count = 0;
+  while (!pending.empty()) {
+    const RtlirModule* mod = pending.back();
+    pending.pop_back();
+    for (const auto& ch : mod->children) {
+      if (ch.inst_name == bound) ++count;
+      pending.push_back(ch.resolved);
+    }
+  }
+  return count;
+}
+
+TEST(BindDirective, ATargetInstanceIsNoLikeNamedInstanceOfAnotherScope) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module chk; endmodule\n"
+      "module leaf; endmodule\n"
+      "module mid;\n"
+      "  leaf u();\n"
+      "endmodule\n"
+      "module top;\n"
+      "  leaf u();\n"
+      "  mid m();\n"
+      "  if (1) begin : g\n"
+      "    leaf u();\n"
+      "  end\n"
+      "  bind u chk c();\n"
+      "endmodule\n",
+      f, "top");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  EXPECT_EQ(BoundInElement(design, "u", "c"), 1);
+  EXPECT_EQ(BoundAnywhere(design, "c"), 1);
+}
+
+TEST(BindDirective, ARootedTargetInstanceIsAFullPath) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module chk; endmodule\n"
+      "module leaf; endmodule\n"
+      "module inner;\n"
+      "  leaf v();\n"
+      "endmodule\n"
+      "module top;\n"
+      "  leaf v();\n"
+      "  inner top();\n"
+      "  bind $root.top.v chk c();\n"
+      "endmodule\n",
+      f, "top");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  EXPECT_EQ(BoundInElement(design, "v", "c"), 1);
+  EXPECT_EQ(BoundAnywhere(design, "c"), 1);
+}
+
+TEST(BindDirective, ATargetSelectReadsAParameterOfTheDirectivesModule) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module chk; endmodule\n"
+      "module leaf; endmodule\n"
+      "module holder #(parameter int K = 1);\n"
+      "  bind top.u[K] chk c();\n"
+      "endmodule\n"
+      "module top;\n"
+      "  holder h();\n"
+      "  leaf u[0:1] ();\n"
+      "endmodule\n",
+      f, "top");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  EXPECT_EQ(BoundInElement(design, "u[1]", "c"), 1);
+  EXPECT_EQ(BoundInElement(design, "u[0]", "c"), 0);
+}
+
+TEST(BindDirective, AnInstanceOfAnUnknownModuleStopsNoBind) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module mon #(parameter int W = 4) ();\n"
+      "endmodule\n"
+      "module cpu; endmodule\n"
+      "module holder;\n"
+      "  bind top.c mon r();\n"
+      "endmodule\n"
+      "module top;\n"
+      "  holder h();\n"
+      "  cpu c();\n"
+      "  nosuch n();\n"
+      "  logic [n.r.W:0] v;\n"
+      "endmodule\n",
+      f, "top");
+  ASSERT_NE(design, nullptr);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "unknown module 'nosuch'", 10,
+                            "23.3.2"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "the range of 'v' contains a hierarchical "
+                            "reference, which is no constant expression",
+                            11, "11.2.1"));
+  EXPECT_FALSE(ReportedError(f.diag.Diagnostics(),
+                             "a parameter of an instance a bind made is "
+                             "reached",
+                             11, "23.11"));
+  EXPECT_EQ(BoundInElement(design, "c", "r"), 1);
+}
+
+TEST(BindDirective, ATargetInsideABoundInstanceIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module other; endmodule\n"
+      "module helper; endmodule\n"
+      "module chk;\n"
+      "  helper h();\n"
+      "endmodule\n"
+      "module leaf; endmodule\n"
+      "module top;\n"
+      "  leaf u();\n"
+      "endmodule\n"
+      "bind leaf chk c();\n"
+      "bind helper other o();\n",
+      f, "top");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "bind target shall not be a scope created by a "
+                            "bind",
+                            11, "23.11"));
+}
+
+TEST(BindDirective, ABindOfAnUnknownModuleIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module cpu; endmodule\n"
+      "interface ifc; endinterface\n"
+      "module top;\n"
+      "  cpu c();\n"
+      "  ifc i();\n"
+      "endmodule\n"
+      "bind cpu nosuch p();\n"
+      "bind ifc missing q();\n",
+      f, "top");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "bind refers to unknown module 'nosuch'", 7,
+                            "23.3.2"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "bind refers to unknown module 'missing'", 8,
+                            "23.3.2"));
+}
+
+TEST(BindDirective, ANameABindGivesAnotherInstanceIsUnresolved) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m2; int pass = 7; endmodule\n"
+      "module sub; endmodule\n"
+      "module other; endmodule\n"
+      "bind sub: top.s1 m2 c();\n"
+      "bind other m2 d();\n"
+      "module top;\n"
+      "  sub s1();\n"
+      "  sub s2();\n"
+      "  other o();\n"
+      "  bind s2 m2 g();\n"
+      "  int w, x, y, z;\n"
+      "  initial begin\n"
+      "    w = s1.c.pass;\n"
+      "    x = s2.g.pass;\n"
+      "    y = s2.c.pass;\n"
+      "    z = s1.d.pass;\n"
+      "  end\n"
+      "endmodule\n",
+      f, "top");
+  EXPECT_FALSE(
+      ReportedError(f.diag.Diagnostics(), "'s1.c' is unresolved", 13, "23.6"));
+  EXPECT_FALSE(
+      ReportedError(f.diag.Diagnostics(), "'s2.g' is unresolved", 14, "23.6"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "hierarchical reference 's2.c' is unresolved: 'c' "
+                            "is not declared in module 'sub'",
+                            15, "23.6"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "hierarchical reference 's1.d' is unresolved: 'd' "
+                            "is not declared in module 'sub'",
+                            16, "23.6"));
+}
+
+TEST(BindVisibility, ANameAContinuousAssignmentImportedIsSeen) {
+  ElabFixture f;
+  ElaborateSrc(
+      "package p;\n"
+      "  int q = 1;\n"
+      "  int s;\n"
+      "  int z = 2;\n"
+      "endpackage\n"
+      "module mon(input var int v);\n"
+      "endmodule\n"
+      "module cpu;\n"
+      "  import p::*;\n"
+      "  int a;\n"
+      "  assign a = q;\n"
+      "  assign s = a;\n"
+      "endmodule\n"
+      "module top;\n"
+      "  cpu c();\n"
+      "endmodule\n"
+      "bind cpu mon r1(q);\n"
+      "bind cpu mon r2(s);\n"
+      "bind cpu mon r3(z);\n",
+      f, "top");
+  EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), "undeclared signal 'q'", 17,
+                             "23.11"));
+  EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), "undeclared signal 's'", 18,
+                             "23.11"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "undeclared signal 'z'", 19,
+                            "23.11"));
+}
+
+const RtlirModuleInst* BoundIntoCpu(const RtlirDesign* design,
+                                    std::string_view name) {
+  for (const auto& ch : design->all_modules.at("cpu")->children) {
+    if (ch.inst_name == name) return &ch;
+  }
+  return nullptr;
+}
+
+std::string CpuWithBind(const std::string& bind) {
+  return "module pair(input logic x, input logic y); endmodule\n"
+         "module cpu;\n"
+         "  wire a, w, b;\n"
+         "endmodule\n"
+         "module top;\n"
+         "  cpu c();\n"
+         "endmodule\n" +
+         bind;
+}
+
+TEST(BindConnection, ABlankConnectionLeavesItsPortUnconnected) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(CpuWithBind("bind cpu pair p(, w);\n"
+                                          "bind cpu pair q(.y(w), .x());\n"),
+                              f, "top");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  for (std::string_view name : {"p", "q"}) {
+    const RtlirModuleInst* bound = BoundIntoCpu(design, name);
+    ASSERT_NE(bound, nullptr) << name;
+    ASSERT_EQ(bound->port_bindings.size(), 2u) << name;
+    for (const auto& binding : bound->port_bindings) {
+      if (binding.port_name == "x") {
+        EXPECT_EQ(binding.connection, nullptr) << name;
+      } else {
+        ASSERT_NE(binding.connection, nullptr) << name;
+        EXPECT_EQ(binding.connection->text, "w") << name;
+      }
+    }
+  }
+}
+
+TEST(BindConnection, AConnectionNamingNoPortIsReported) {
+  ElabFixture f;
+  ElaborateSrc(CpuWithBind("bind cpu pair p(.x(a), .nope(b));\n"), f, "top");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "port 'nope' not found on module 'pair'", 8,
+                            "23.3.2.2"));
+}
+
+TEST(BindConnection, AnOrderedConnectionPastTheLastPortIsReported) {
+  ElabFixture f;
+  auto* design =
+      ElaborateSrc(CpuWithBind("bind cpu pair p(a, w, b);\n"), f, "top");
+  ASSERT_NE(design, nullptr);
+  EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
+                              "too many ordered port connections for module "
+                              "'pair' (expected 2, got 3)",
+                              8, "23.3.2.1"));
+  const RtlirModuleInst* bound = BoundIntoCpu(design, "p");
+  ASSERT_NE(bound, nullptr);
+  EXPECT_EQ(bound->port_bindings.size(), 2u);
 }
 
 }  // namespace

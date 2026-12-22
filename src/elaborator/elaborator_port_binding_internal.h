@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 #include <unordered_map>
@@ -81,6 +82,10 @@ struct PortBindCtx {
       interface_inst_types;
   bool child_is_checker = false;
 };
+
+const RtlirPort* FindConnectedPort(const RtlirModuleInst& inst,
+                                   const ModuleItem* item, size_t index,
+                                   DiagEngine& diag);
 
 int NetTypeGroup(NetType t);
 bool DissimilarNetResultIsInternal(NetType internal, NetType external);

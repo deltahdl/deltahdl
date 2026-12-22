@@ -485,46 +485,44 @@ void Elaborator::PrepareExplicitConnNet(const PortBindScope& scope,
   }
 }
 
+const RtlirPort* FindConnectedPort(const RtlirModuleInst& inst,
+                                   const ModuleItem* item, size_t index,
+                                   DiagEngine& diag) {
+  const auto& child_ports = inst.resolved->ports;
+  if (!inst.ports_by_name) {
+    if (index < child_ports.size()) return &child_ports[index];
+    diag.Warning(item->loc,
+                 std::format("too many ordered port connections for module '{}'"
+                             " (expected {}, got {})",
+                             inst.module_name, child_ports.size(),
+                             item->inst_ports.size()),
+                 Subclause("23.3.2.1"));
+    return nullptr;
+  }
+  const std::string_view kPortName = item->inst_ports[index].first;
+  auto it = std::ranges::find(child_ports, kPortName, &RtlirPort::name);
+  if (it != child_ports.end()) return &*it;
+  diag.Error(item->loc,
+             std::format("port '{}' not found on module '{}'", kPortName,
+                         inst.module_name),
+             Subclause("23.3.2.2"));
+  return nullptr;
+}
+
 bool Elaborator::ResolveExplicitTarget(const PortBindScope& scope, size_t index,
                                        ExplicitPortBind& bind) {
   RtlirModuleInst& inst = scope.inst;
   const ModuleItem* item = scope.item;
-  const auto& child_ports = inst.resolved->ports;
   RtlirPortBinding& binding = bind.binding;
 
   const PortBindCtx kPortCtx{
       diag_,      item,       scope.parent_mod,    nettype_net_names_,
       var_types_, net_names_, interconnect_names_, interface_inst_types_};
 
-  if (scope.is_ordered) {
-    if (index >= child_ports.size()) {
-      diag_.Warning(
-          item->loc,
-          std::format("too many ordered port connections for module '{}'"
-                      " (expected {}, got {})",
-                      inst.module_name, child_ports.size(),
-                      item->inst_ports.size()),
-          Subclause("23.3.2.1"));
-      return false;
-    }
-    bind.child_port = &child_ports[index];
-    binding.port_name = bind.child_port->name;
-  } else {
-    binding.port_name = bind.port_name;
-    auto it = std::find_if(
-        child_ports.begin(), child_ports.end(),
-        [&](const RtlirPort& p) { return p.name == bind.port_name; });
-    bind.child_port = (it == child_ports.end()) ? nullptr : &*it;
-  }
-
-  const RtlirPort* port = bind.child_port;
-  if (!port) {
-    diag_.Error(item->loc,
-                std::format("port '{}' not found on module '{}'",
-                            bind.port_name, inst.module_name),
-                Subclause("23.3.2.2"));
-    return false;
-  }
+  const RtlirPort* port = FindConnectedPort(inst, item, index, diag_);
+  if (port == nullptr) return false;
+  bind.child_port = port;
+  binding.port_name = port->name;
   if (bind.is_implicit && port->is_interface_port &&
       port->interface_type_name.empty()) {
     diag_.Error(item->loc,

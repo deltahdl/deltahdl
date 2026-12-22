@@ -231,6 +231,12 @@ TEST(BindDirective, ErrorBindMissingTarget) {
       ReportedError(r.diags, "expected identifier, got ';'", 1, "23.11"));
 }
 
+TEST(BindDirective, ASystemNameOtherThanRootHeadsNoTarget) {
+  auto r = Parse("bind $rot.top.c1 chk c();\n");
+  EXPECT_TRUE(ReportedError(
+      r.diags, "expected identifier, got system identifier", 1, "23.11"));
+}
+
 TEST(BindDirective, TargetInstanceSelectInsideHierarchicalIdentifier) {
   auto r = Parse("bind top.g[0].u chk c();\n");
   ASSERT_NE(r.cu, nullptr);
