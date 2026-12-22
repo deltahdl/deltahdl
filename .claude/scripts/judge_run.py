@@ -33,6 +33,8 @@ TIERS = (
 EARLIER = "an earlier push"
 DECISION = "needs decision"
 RESEARCHED = "## What each related clause gives"
+WAITING = "## Failures that wait on it"
+WAITING_ITEM = re.compile(r"^- `([^`]+)`", re.MULTILINE)
 TEST_JOB = re.compile(
     r"^(?:run-)?(?:supplemental-e2e-tests?|unit-tests?|integration-tests?|sv-tests)(?:-|$)"
 )
@@ -407,10 +409,16 @@ class Issue:
     number: int
     labels: frozenset[str]
     text: str
+    waiting: frozenset[str] = frozenset()
 
     def names(self, name: str) -> bool:
         edges = rf"(?<![\w./~-])(?<!::){re.escape(name)}(?![\w-]|[./]\w|::)"
         return name in self.text and re.search(edges, self.text) is not None
+
+
+def waiting_names(body: str) -> frozenset[str]:
+    section = f"\n{body}".partition(f"\n{WAITING}")[2].partition("\n## ")[0]
+    return frozenset(" ".join(name.split()) for name in WAITING_ITEM.findall(section))
 
 
 def open_issues() -> list[Issue]:
@@ -420,6 +428,7 @@ def open_issues() -> list[Issue]:
             entry["number"],
             frozenset(label["name"] for label in entry["labels"]),
             " ".join(f"{entry['title']}\n{entry['body']}".split()),
+            waiting_names(entry["body"]),
         )
         for entry in gh_json([*asked, "--json", "number,title,body,labels"])
     ]
@@ -439,6 +448,7 @@ class Stop:
     said: str
     charged: str
     whole: bool
+    waits: tuple[Issue, ...] = ()
 
 
 @dataclass
@@ -510,7 +520,13 @@ def write_record(path: Path, record: Record, stops: Iterable[Stop] = ()) -> None
     for gap in held["gaps"]:
         gap["name"] = function_name(gap["function"])
     held["stops"] = [
-        {"name": stop.name, "said": stop.said, "charged": stop.charged} for stop in stops
+        {
+            "name": stop.name,
+            "said": stop.said,
+            "charged": stop.charged,
+            "waits": {f"#{issue.number}": sorted(issue.labels) for issue in stop.waits},
+        }
+        for stop in stops
     ]
     partial = path.with_name(f"{path.name}.partial")
     partial.write_text(json.dumps(held, indent=2) + "\n")
@@ -586,10 +602,22 @@ class Watch:
             if issue.names(name) or issue.names(short)
         ]
 
+    def with_waits(self, stops: Iterable[Stop]) -> list[Stop]:
+        return [
+            stop if stop.whole else replace(
+                stop,
+                waits=tuple(i for i in self.listing(stop.name) if stop.name in i.waiting),
+            )
+            for stop in stops
+        ]
+
     def deciding(self, stop: Stop) -> list[Issue]:
         if stop.whole:
             return []
-        return [issue for issue in self.listing(stop.name) if DECISION in issue.labels]
+        return [
+            issue for issue in self.listing(stop.name)
+            if DECISION in issue.labels and issue not in stop.waits
+        ]
 
     def sweep(self, runs: Iterable[Run]) -> None:
         for entry in runs:
@@ -745,15 +773,19 @@ def red(sha: str, watch: Watch, coverage: Coverage) -> Record:
 
 def say_decisions(stops: Iterable[Stop], watch: Watch) -> None:
     for stop in stops:
-        waits = watch.deciding(stop) if stop.charged != EARLIER else []
-        if not waits:
-            continue
-        listed = ", ".join(f"#{issue.number}" for issue in waits)
-        say(
-            f"A DECISION IS OPEN IN {listed}: {stop.name}: {stop.said}; it stops a push like any"
-            " other failure."
-        )
-        for issue in waits:
+        for issue in stop.waits:
+            say(
+                f"WAITS ON #{issue.number}: {stop.name}: {stop.said}; it stops a push unless"
+                f" autopilot skips one of its labels: {', '.join(sorted(issue.labels)) or 'none'}."
+            )
+        named = watch.deciding(stop) if stop.charged != EARLIER else []
+        if named:
+            listed = ", ".join(f"#{issue.number}" for issue in named)
+            say(
+                f"A DECISION IS OPEN IN {listed}: {stop.name}: {stop.said}; it stops a push like"
+                f" any other failure, since no section '{WAITING}' there lists it."
+            )
+        for issue in [*named, *(held for held in stop.waits if DECISION in held.labels)]:
             if RESEARCHED not in issue.text:
                 say(f"RESEARCH #{issue.number}: its body has no section '{RESEARCHED}'.")
 
@@ -802,7 +834,7 @@ def verdict(sha: str, runs: Iterable[Run], watch: Watch, coverage: Coverage) -> 
         )
         return SUPERSEDED
     listed = red(sha, watch, coverage)
-    stops = listed.stops(coverage.reported)
+    stops = watch.with_waits(listed.stops(coverage.reported))
     say_decisions(stops, watch)
     if listed.red():
         say(f"VERDICT: RED ({place})")
@@ -912,7 +944,7 @@ def judge(sha: str, place: Path) -> int:
     code = verdict(sha, finished, watch, coverage)
     if code != SUPERSEDED and not later:
         record = red(sha, watch, coverage)
-        write_record(place, record, record.stops(coverage.reported))
+        write_record(place, record, watch.with_waits(record.stops(coverage.reported)))
     return code
 
 

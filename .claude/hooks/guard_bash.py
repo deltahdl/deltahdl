@@ -8,6 +8,7 @@ import subprocess
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from pathlib import Path
 
+import autopilot
 import citations
 import comments
 import decisions
@@ -505,7 +506,7 @@ def commit_findings(
         if any(path.startswith(citations.CHANGE_SCOPE) for path, _, _, _ in entries):
             problems += citations.text_problems(data, "The commit message", message)
             problems += citations.behaviour_problems("The commit message", message)
-            problems += red_runs.unnamed(root, message, "commit")
+            problems += red_runs.unnamed(root, message, "commit", autopilot.skipped_in(data))
     found, notes = tree_findings(root, entries)
     problems += found + citations.diff_problems(data, entries)
     problems += scope_commit_problems(data, message, entries, visible, root)
@@ -535,7 +536,9 @@ def change_findings(
         problems += [problem for problem in found if problem not in problems]
         notes += [note for note in noted if note not in notes]
         message = commit_message(command, visible, root) or ""
-        problems += red_runs.problems(root, PUSH.findall(visible), message)
+        problems += red_runs.problems(
+            root, PUSH.findall(visible), message, autopilot.skipped_in(data)
+        )
     blocks = (
         [rules.COMMIT_RULES, rules.LRM_RULES] + notes
         if COMMIT.search(visible) or PUSH.search(visible)

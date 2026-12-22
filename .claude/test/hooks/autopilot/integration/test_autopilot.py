@@ -32,6 +32,11 @@ else:
 RESEARCHED = "What is asked.\n\n## What each related clause gives\n\n- §6.18 says no more.\n"
 
 
+WAITING = json.dumps({"stops": [
+    {"name": "Area", "said": "a", "charged": "b", "waits": {"#5": ["later"]}}
+]})
+
+
 def issue(number: int, *described: str) -> dict[str, Any]:
     title, *labels = described or ("A title",)
     return {"number": number, "title": title, "labels": [{"name": label} for label in labels]}
@@ -128,6 +133,7 @@ def test_the_turn_ends_while_ci_runs_whatever_is_left(
             f"Autopilot's list waits. {rules.RED_RULES} The failures: Suite.Case. Continue",
         ),
         ('{"stops": []}', "Autopilot (bylabel) has work left: #7."),
+        (WAITING, "Autopilot (bylabel) has work left: #7."),
         ("{", "Autopilot cannot read what the last verdict of judge_run.py"),
     ],
 )
@@ -141,6 +147,24 @@ def test_the_list_waits_until_ci_passes(
     (repository / ".git/judge_run.json").write_text(record)
     working(listed=[issue(7)])
     assert list(stop().values())[-1].startswith(told)
+
+
+BLOCKED = {"7": [{"number": 9, "state": "open", "labels": ["later"], "body": RESEARCHED}]}
+
+
+@pytest.mark.parametrize("answers", [{}, {"listed": [issue(7)], "blocked": BLOCKED}])
+@pytest.mark.parametrize("record", [WAITING, '{"stops": []}'])
+def test_the_closing_report_names_the_failures_that_wait(
+    working: Callable[..., None],
+    stop: Callable[..., dict[str, Any]],
+    repository: Path,
+    answers: dict[str, Any],
+    record: str,
+) -> None:
+    (repository / ".git/judge_run.json").write_text(record)
+    working(**answers)
+    named = "each waits on: Area (#5). Name them in the report" in stop()["reason"]
+    assert named is (record == WAITING)
 
 
 @pytest.fixture(name="jq")

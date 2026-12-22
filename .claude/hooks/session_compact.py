@@ -8,9 +8,9 @@ PUSH_STATE = "push_state.md"
 PUSH_STATE_LIMIT = 6000
 
 
-def failed_run(root: Path) -> str | None:
+def failed_run(root: Path, skipped: frozenset[str]) -> str | None:
     try:
-        return red_runs.sole_job(root)
+        return red_runs.sole_job(root, skipped)
     except red_runs.Unreadable as error:
         return (
             f"{red_runs.record_path(root)}, where judge_run.py keeps what its last verdict listed,"
@@ -28,7 +28,7 @@ def main() -> None:
             print(reminder)
         return
     rules.clear_stamps(data)
-    failed = failed_run(rules.project_dir(data))
+    failed = failed_run(rules.project_dir(data), autopilot.skipped(state))
     parts = [failed] if failed is not None else []
     if state is not None:
         parts.append(

@@ -472,6 +472,31 @@ def test_after_a_red_verdict_a_commit_to_deltahdl_names_a_failure_it_listed(
     assert ("lists these failures, and this commit names none of them:" in told) is refused
 
 
+@pytest.fixture(name="skipping")
+def fixture_skipping(
+    repository: Path, scratch: Path, committed: Callable[[str, str, str], None]
+) -> Callable[[str], None]:
+    def leave(label: str) -> None:
+        stop = {"name": "Area", "said": "a", "charged": "b", "waits": {"#5": ["needs decision"]}}
+        (repository / ".git/judge_run.json").write_text(json.dumps({"stops": [stop]}))
+        (scratch / "autopilot.json").write_text(json.dumps({"skip_labels": [label]}))
+        committed("src/spare.cpp", "static int Spare() { return 2; }\n", "Change it")
+
+    return leave
+
+
+@pytest.mark.parametrize("label", ["needs decision", "later"])
+def test_a_failure_waiting_on_an_issue_autopilot_skips_holds_no_commit_or_push(
+    skipping: Callable[[str], None],
+    commit: Callable[..., str],
+    reasons: Callable[..., str],
+    label: str,
+) -> None:
+    skipping(label)
+    told = [reasons("git push"), commit({MAIN: "int main() { return 1; }\n"}, "Change it")]
+    assert ["names none of" in said for said in told] == [label == "later"] * 2
+
+
 def test_one_gap_lets_a_commit_through_but_not_the_push_that_leaves_another_open(
     verdict: Callable[..., None], commit: Callable[..., str], reasons: Callable[..., str]
 ) -> None:

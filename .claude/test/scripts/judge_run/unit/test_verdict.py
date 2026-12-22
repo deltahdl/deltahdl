@@ -584,6 +584,63 @@ def test_a_decision_holds_a_named_failure_but_never_a_whole_job(
     assert [held.number for held in waits] == expected
 
 
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        ("`Area` fails.", set()),
+        ("## Failures that wait on it\n\n- `delta::Area`\n- `Suite.Case`", {
+            "delta::Area", "Suite.Case"
+        }),
+        ("Asks of `Edge`.\r\n\r\n## Failures that wait on it\r\n\r\nNot `Side`:\r\n\r\n"
+         "- `Map<int,  char>::At`\r\n\r\n## Clauses read\r\n\r\n- `Top`", {"Map<int, char>::At"}),
+        ("### Failures that wait on it\n\n- `Area`", set()),
+        ("", set()),
+    ],
+)
+def test_only_what_its_own_section_lists_waits_on_an_issue(body: str, expected: set[str]) -> None:
+    assert judge_run.waiting_names(body) == expected
+
+
+@pytest.mark.parametrize(
+    ("stop", "expected"),
+    [
+        (judge_run.Stop("delta::Area", "a gap", FIRST, False), [5]),
+        (judge_run.Stop("delta::Edge", "a gap", FIRST, False), []),
+        (judge_run.Stop("build", "the job failed", FIRST, True), []),
+    ],
+)
+def test_a_failure_waits_on_the_issue_that_lists_it_but_a_whole_job_never_does(
+    watched: Callable[..., SimpleNamespace], stop: judge_run.Stop, expected: list[int]
+) -> None:
+    listing = replace(
+        issue(5, "`delta::Area`, `delta::Edge` and `build`"),
+        waiting=frozenset({"delta::Area", "build"}),
+    )
+    issues = [listing, issue(6, "`delta::Area`", judge_run.DECISION)]
+    waits = watched(issues=issues).watch.with_waits([stop])[0].waits
+    assert [held.number for held in waits] == expected
+
+
+@pytest.mark.parametrize(
+    ("labels", "told"),
+    [((judge_run.DECISION, "§6"), "needs decision, §6"), ((), "none")],
+)
+def test_a_failure_an_issue_lists_as_waiting_is_printed_with_its_labels(
+    judged: Callable[..., tuple[int, str]], labels: tuple[str, ...], told: str
+) -> None:
+    printed = judged(
+        (DEFINITION, "failure"),
+        logs={0: [f"  Dead: {DEAD_ALIAS}"]},
+        issues=[replace(issue(5, "`p_t`", *labels), waiting=frozenset({"p_t"}))],
+    )[1].splitlines()
+    assert [line for line in printed if line.startswith(("A DECISION", "WAITS", "RESEARCH"))] == [
+        f"WAITS ON #5: p_t: {DEAD_ALIAS}; it stops a push unless autopilot skips one of its"
+        f" labels: {told}.",
+        *(["RESEARCH #5: its body has no section '## What each related clause gives'."]
+          if labels else []),
+    ]
+
+
 def test_a_record_is_red_only_for_a_failure_that_is_not_excused() -> None:
     assert [
         judge_run.Record(SHA, failures).red() for failures in ([DEAD], [DEAD, OLD])
@@ -636,7 +693,8 @@ def test_a_finding_a_decision_waits_on_is_printed_and_stops_a_push_too(
         issues=[issue(5, "`p_t`", judge_run.DECISION)],
     )[1].splitlines()
     assert [line for line in printed if line.startswith(("A DECISION", "  p_t"))] == [
-        f"A DECISION IS OPEN IN #5: p_t: {DEAD_ALIAS}; it stops a push like any other failure.",
+        f"A DECISION IS OPEN IN #5: p_t: {DEAD_ALIAS}; it stops a push like any other failure,"
+        " since no section '## Failures that wait on it' there lists it.",
         "  p_t  (open issue #5 lists it)",
     ]
 

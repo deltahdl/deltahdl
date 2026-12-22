@@ -693,6 +693,28 @@ def test_a_finding_a_decision_waits_on_stops_a_push(
     assert stopping() == ["p_a", "p_b"]
 
 
+def test_a_finding_is_kept_with_the_labels_of_the_issue_it_waits_on(
+    judged: Runner, repository: Path
+) -> None:
+    judged(
+        ("assert-cpp-definition-is-used-in-src", "failure", 3),
+        endings=("failure",),
+        logs={3: [
+            "  Dead: src/v.h:5:1: type alias p_a is reached from no root",
+            "  Dead: src/v.h:6:1: type alias p_b is reached from no root",
+        ]},
+        issues=[
+            {"number": 5, "title": "Roots of `p_b`",
+             "body": "Asked.\n\n## Failures that wait on it\n\n- `p_a`\n",
+             "labels": [{"name": "needs decision"}, {"name": "§6"}]},
+        ],
+    )
+    stops = json.loads((repository / ".git/judge_run.json").read_text())["stops"]
+    assert [(stop["name"], stop["waits"]) for stop in stops] == [
+        ("p_a", {"#5": ["needs decision", "§6"]}), ("p_b", {})
+    ]
+
+
 @pytest.mark.parametrize("ending", ["startup_failure", "failure"])
 def test_a_run_that_fails_without_a_failed_job_is_not_clean(
     judged: Runner, ending: str

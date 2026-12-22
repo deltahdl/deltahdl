@@ -16,7 +16,9 @@ EVERY_BRANCH = {"--all", "--branches", "--mirror"}
 VALUED = {"-o", "--push-option", "--receive-pack", "--exec", "--repo"}
 HELD = ("src/", "test/src/", "lib/cpp/")
 SHOWN_NAMES = 12
+NONE: frozenset[str] = frozenset()
 Failure = dict[str, str]
+Waits = dict[str, frozenset[str]]
 
 
 class Unreadable(ValueError):
@@ -28,11 +30,14 @@ def record_path(root: Path) -> Path:
     return Path(folder.strip()) / RECORD
 
 
-def failures(path: Path) -> list[Failure]:
+def entries(path: Path) -> list[tuple[Failure, Waits]]:
     try:
         held = json.loads(path.read_text())
         return [
-            {key: " ".join(entry[key].split()) for key in ("name", "said", "charged")}
+            (
+                {key: " ".join(entry[key].split()) for key in ("name", "said", "charged")},
+                {number: frozenset(labels) for number, labels in entry.get("waits", {}).items()},
+            )
             for entry in held["stops"]
         ]
     except FileNotFoundError:
@@ -41,14 +46,40 @@ def failures(path: Path) -> list[Failure]:
         raise Unreadable(f"{type(error).__name__}: {error}") from error
 
 
-def sole_job(root: Path) -> str | None:
+def failures(path: Path, skipped: frozenset[str] = NONE) -> list[Failure]:
+    return [
+        failure
+        for failure, waits in entries(path)
+        if not any(labels & skipped for labels in waits.values())
+    ]
+
+
+def left_out(path: Path, skipped: frozenset[str]) -> str:
+    found: dict[str, set[str]] = {}
+    for failure, waits in entries(path):
+        for number, labels in waits.items():
+            if labels & skipped:
+                found.setdefault(failure["name"], set()).add(number)
+    if not found:
+        return ""
+    names = ", ".join(f"{name} ({', '.join(sorted(by))})" for name, by in found.items())
+    return (
+        " These failures hold no push, since this autopilot run skips a label of the open issue"
+        f" each waits on: {names}."
+    )
+
+
+def sole_job(root: Path, skipped: frozenset[str] = NONE) -> str | None:
     path = record_path(root)
-    names = list(dict.fromkeys(failure["name"] for failure in failures(path)))
+    names = list(dict.fromkeys(failure["name"] for failure in failures(path, skipped)))
     if not names:
         return None
     more = len(names) - SHOWN_NAMES
     left = f" and {more} more, every one under stops in {path}" if more > 0 else ""
-    return f"{rules.RED_RULES} The failures: {', '.join(names[:SHOWN_NAMES])}{left}."
+    return (
+        f"{rules.RED_RULES} The failures: {', '.join(names[:SHOWN_NAMES])}{left}."
+        f"{left_out(path, skipped)}"
+    )
 
 
 def positional(words: Iterable[str]) -> list[str]:
@@ -119,10 +150,10 @@ def touches_deltahdl(root: Path, sent: Iterable[str]) -> bool:
     return False
 
 
-def unnamed(root: Path, text: str, sent: str) -> list[str]:
+def unnamed(root: Path, text: str, sent: str, skipped: frozenset[str] = NONE) -> list[str]:
     path = record_path(root)
     try:
-        held = failures(path)
+        held = failures(path, skipped)
     except Unreadable as error:
         return [
             f"{path}, where judge_run.py keeps what its last verdict listed, cannot be read"
@@ -138,14 +169,15 @@ def unnamed(root: Path, text: str, sent: str) -> list[str]:
             *cut(listed, path),
             "Until CI passes the sole job is to fix them. Name each one fixed in the message of the"
             " commit that fixes it, written as it stands here; nothing else a commit says lets the"
-            f" {sent} through.",
+            f" {sent} through.{left_out(path, skipped)}",
         ])
     ]
 
 
-def too_few(root: Path, text: str) -> list[str]:
+def too_few(root: Path, text: str, skipped: frozenset[str] = NONE) -> list[str]:
     path = record_path(root)
-    gaps = Counter(told["name"] for told in failures(path) if told["said"].startswith(GAPS))
+    held = failures(path, skipped)
+    gaps = Counter(told["name"] for told in held if told["said"].startswith(GAPS))
     left = {name: count for name, count in gaps.items() if not named(text, name)}
     closed = gaps.total() - sum(left.values())
     least = min(rules.LEAST_GAPS, gaps.total())
@@ -157,16 +189,19 @@ def too_few(root: Path, text: str) -> list[str]:
             f" judge_run.py lists, and it has to close at least {least}. Close {least - closed}"
             " more before it goes out, naming each function in the message of the commit that"
             " closes its gaps. A name counts every gap listed under it, so write one only when none"
-            " of them is left open. The functions not named yet, each with its number of gaps:",
+            f" of them is left open.{left_out(path, skipped)} The functions not named yet, each"
+            " with its number of gaps:",
             *cut([f"  {name}: {count}" for name, count in left.items()], path),
         ])
     ]
 
 
-def problems(root: Path, pushes: Iterable[str], message: str) -> list[str]:
+def problems(
+    root: Path, pushes: Iterable[str], message: str, skipped: frozenset[str] = NONE
+) -> list[str]:
     sent = list(dict.fromkeys(tip for arguments in pushes for tip in tips(root, arguments)))
     if not sent or not touches_deltahdl(root, sent):
         return []
     texts = [rules.git(root, "log", "--format=%B", f"origin/{MAIN}..{tip}") for tip in sent]
     text = "\n".join([*texts, message])
-    return unnamed(root, text, "push") or too_few(root, text)
+    return unnamed(root, text, "push", skipped) or too_few(root, text, skipped)

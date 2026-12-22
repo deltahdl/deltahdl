@@ -49,6 +49,18 @@ def test_a_compaction_opens_with_a_failed_run(
     assert compact().startswith(opening.replace("{path}", path))
 
 
+@pytest.mark.parametrize(("label", "opens"), [("needs decision", False), ("later", True)])
+def test_a_compaction_leaves_out_a_failure_that_waits_on_a_skipped_issue(
+    compact: Callable[..., str], scratch: Path, repository: Path, label: str, opens: bool
+) -> None:
+    stop = {"name": "Area", "said": "a", "charged": "b", "waits": {"#5": ["needs decision"]}}
+    (repository / ".git/judge_run.json").write_text(json.dumps({"stops": [stop]}))
+    (scratch / "autopilot.json").write_text(
+        json.dumps({"form": "bylabel", "loop": "Work the list.", "skip_labels": [label]})
+    )
+    assert compact().startswith(rules.RED_RULES) is opens
+
+
 def test_a_compaction_forgets_what_was_shown(compact: Callable[..., str], scratch: Path) -> None:
     event = {"scratchpad_dir": str(scratch)}
     rules.first_time(event, "a")

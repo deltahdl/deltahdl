@@ -11,6 +11,7 @@ Event = dict[str, Any]
 
 DECISION_LABEL = "needs decision"
 RESEARCH_HEADING = "## What each related clause gives"
+WAITING_HEADING = "## Failures that wait on it"
 LEAST_GAPS = 50
 
 COMMIT_RULES = f"""\
@@ -104,7 +105,7 @@ package or through a class handle).
 - No comments in src/, misc-include-cleaner applies, and every brace initializer names every \
 field."""
 
-ISSUE_RULES = """\
+ISSUE_RULES = f"""\
 For this issue:
 - One issue holds one problem: one thing deltahdl gets wrong or leaves untested that one fix \
 corrects, listing every case that fix corrects. Fix both problems of an issue found holding two, \
@@ -132,6 +133,11 @@ and the gh issue create or edit that puts the label on carries that body, or is 
 met with the label already on is researched the same way unless its body has that section. When the \
 research settles the question, write the answer in, take the label off and work the issue; when it \
 truly needs a person, rewrite its title and body, label it, and move on to the next issue.
+- A failure a verdict lists that only a person's decision can mend is listed in that issue's body, \
+in a section '{WAITING_HEADING}', as a list item that begins with its name in backticks, written \
+as the verdict writes it. A function's name covers every gap under it, so it goes there only once \
+every other gap of the function is closed. An autopilot run that skips a label of the issue is \
+then not held by it.
 - Sections open with ## headings, the standard is cited and never quoted, and only jdrowne's \
 comments count."""
 
@@ -243,15 +249,16 @@ RED_RULES = f"""\
 CI fails, and until a verdict lists no failure the sole job is to fix the code so that it passes. \
 Nothing else is worked: no issue, draft or task that fixes none of the failures listed, however \
 far along, and no fix of a finding met on the way, though the finding itself is filed as an issue \
-the moment it is found. The list holds every failure the last run shows, with none exempt: every \
-gap the unit, integration and e2e coverage gates report is in it, whichever push left it, and so \
-is a failure that waits on a person's decision. Trace each failure to the code that causes it and fix it there, with the clauses, tests and \
-issue its fix needs, never by weakening a test or a gate. Fix every one the push can take, name \
-each in the commit that fixes it, push, and judge the run. Take the coverage gaps at least \
-{LEAST_GAPS} at a time, or all of them when fewer are listed. Any of them will do, wherever they \
-stand in the list, so pick ones that go together, trace them together and send their fixes out \
-in one push, which is refused while its commits name fewer. \
-What the user asks for directly is still done."""
+the moment it is found. The list holds every failure the last run shows: every gap the unit, \
+integration and e2e coverage gates report is in it, whichever push left it. One kind alone holds \
+nothing: a failure an open issue lists under '{WAITING_HEADING}', while autopilot runs with \
+--skip-label for a label that issue carries. Trace each failure to the code that causes it and \
+fix it there, with the clauses, tests and issue its fix needs, never by weakening a test or a \
+gate. Fix every one the push can take, name each in the commit that fixes it, push, and judge the \
+run. Take the coverage gaps at least {LEAST_GAPS} at a time, or all of them when fewer are \
+listed. Any of them will do, wherever they stand in the list, so pick ones that go together, \
+trace them together and send their fixes out in one push, which is refused while its commits name \
+fewer. What the user asks for directly is still done."""
 
 CI_RULES = """\
 CI is running: judge_run.py is watching the last push, and nothing at all is done until it ends. \

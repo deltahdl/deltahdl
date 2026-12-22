@@ -151,6 +151,14 @@ def load(scratch: Path | str | None) -> State | None:
     return state
 
 
+def skipped(state: State | None) -> frozenset[str]:
+    return frozenset(state.get("skip_labels", [])) if state is not None else frozenset()
+
+
+def skipped_in(data: rules.Event) -> frozenset[str]:
+    return skipped(load(rules.scratch_dir(data)))
+
+
 def save(scratch: Path | str, state: State) -> None:
     state_path(scratch).write_text(json.dumps(state, indent=2) + "\n")
 
@@ -377,9 +385,9 @@ def end_check_with_retries(state: State) -> tuple[list[str], Held]:
         time.sleep(delays.pop(0))
 
 
-def ci_fails(root: Path) -> bool:
+def ci_fails(root: Path, state: State) -> bool:
     try:
-        job = red_runs.sole_job(root)
+        job = red_runs.sole_job(root, skipped(state))
     except red_runs.Unreadable as error:
         print(
             json.dumps({
@@ -418,9 +426,8 @@ def hook_stop() -> None:
             })
         )
         return
-    if any(task["status"].lower() not in TERMINAL for task in tasks) or ci_fails(
-        rules.project_dir(data)
-    ):
+    root = rules.project_dir(data)
+    if any(task["status"].lower() not in TERMINAL for task in tasks) or ci_fails(root, state):
         return
     try:
         left, held = end_check_with_retries(state)
@@ -435,6 +442,9 @@ def hook_stop() -> None:
             })
         )
         return
+    waiting = red_runs.left_out(red_runs.record_path(root), skipped(state))
+    told = f"{waiting} Name them in the report, since CI fails until each is decided."
+    told = told if waiting else ""
     if held:
         state_path(scratch).unlink(missing_ok=True)
         waits = "; ".join(f"{item} blocked by {', '.join(by)}" for item, by in held.items())
@@ -442,7 +452,7 @@ def hook_stop() -> None:
             f"Autopilot ({state['form']}) has stopped: every issue left waits on a person"
             f" ({waits}). It takes on no new issue. {rules.REMINDER_OFF_RULES} {FINDINGS} Then"
             " report what the run finished and what each issue it left open waits on, and wait for"
-            " the user."
+            f" the user.{told}"
         )
         return
     if left:
@@ -456,7 +466,7 @@ def hook_stop() -> None:
     block(
         f"Autopilot ({state['form']}) is finished: nothing it covers is left open. It takes on no"
         f" new issue. {rules.REMINDER_OFF_RULES} {FINDINGS} Then report what the run finished and"
-        " what it left open, and wait for the user."
+        f" what it left open, and wait for the user.{told}"
     )
 
 

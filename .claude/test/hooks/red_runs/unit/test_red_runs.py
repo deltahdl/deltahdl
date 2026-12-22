@@ -30,6 +30,32 @@ def test_every_failure_that_stops_a_push_is_read(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
+    ("skipped", "held", "told"),
+    [
+        ((), ["Suite.Case", "delta::Area", "delta::Edge"], ""),
+        (("later",), ["Suite.Case", "delta::Area", "delta::Edge"], ""),
+        (("needs decision",), ["Suite.Case"], "delta::Area (#5, #6), delta::Edge (#5)"),
+        (("needs decision", "§7"), ["Suite.Case"], "delta::Area (#5, #6), delta::Edge (#5)"),
+    ],
+)
+def test_a_failure_is_left_out_only_for_a_skipped_label_of_an_issue_it_waits_on(
+    tmp_path: Path, skipped: tuple[str, ...], held: list[str], told: str
+) -> None:
+    decision = ["needs decision", "§7"]
+    waits = {"Suite.Case": {}, "delta::Area": {"#6": decision, "#5": decision}, "delta::Edge": {
+        "#5": decision, "#7": ["§8"]
+    }}
+    path = tmp_path / "judge_run.json"
+    path.write_text(json.dumps({"stops": [
+        {"name": name, "said": "it failed", "charged": SHA, "waits": by}
+        for name, by in waits.items()
+    ]}))
+    left = [failure["name"] for failure in red_runs.failures(path, frozenset(skipped))]
+    said = red_runs.left_out(path, frozenset(skipped))
+    assert (left, said.partition("each waits on: ")[2]) == (held, f"{told}." if told else "")
+
+
+@pytest.mark.parametrize(
     ("text", "reason"),
     [
         ("", "JSONDecodeError"),
@@ -38,6 +64,7 @@ def test_every_failure_that_stops_a_push_is_read(tmp_path: Path) -> None:
         ('{"stops": [{"name": "a"}]}', "KeyError: 'said'"),
         ('{"stops": [{"name": 3}]}', "AttributeError"),
         ('{"stops": null}', "TypeError"),
+        ('{"stops": [{"name": "a", "said": "b", "charged": "c", "waits": [5]}]}', "AttributeError"),
     ],
 )
 def test_a_record_of_another_form_is_no_empty_record(

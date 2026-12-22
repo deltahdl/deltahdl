@@ -48,6 +48,25 @@ def fixture_gaps(work: Path) -> Callable[..., Path]:
     return leave
 
 
+@pytest.fixture(name="waiting")
+def fixture_waiting(work: Path) -> Callable[..., Path]:
+    def leave(*held: str) -> Path:
+        waits = {"delta::Area": {"#5": ["needs decision"]}, **dict.fromkeys(held, {})}
+        stops = [
+            {
+                "name": name,
+                "said": f"assert-coverage-unit-tests: line 3 of {name}",
+                "charged": SHA,
+                "waits": by,
+            }
+            for name, by in waits.items()
+        ]
+        (work / ".git/judge_run.json").write_text(json.dumps({"stops": stops}))
+        return work
+
+    return leave
+
+
 def functions(count: int) -> list[str]:
     return [f"delta::Box{number}" for number in range(count)]
 
@@ -156,6 +175,47 @@ def test_a_long_list_of_failures_is_cut_and_says_where_it_is_whole(work: Path) -
     assert (red_runs.sole_job(work) or "").endswith(
         f"Suite.Case11 and 2 more, every one under stops in {red_runs.record_path(work)}."
     )
+
+
+@pytest.mark.parametrize(
+    ("held", "skipped", "message", "refused"),
+    [
+        (["delta::Edge"], [], "Fixes delta::Edge.", True),
+        (["delta::Edge"], ["needs decision"], "Fixes delta::Edge.", False),
+        (["delta::Edge"], ["needs decision"], "Fixes delta::Area.", True),
+        (["delta::Edge", "delta::Side"], ["needs decision"], "Fixes delta::Edge.", True),
+        ([], ["needs decision"], "Change it", False),
+        ([], ["later"], "Change it", True),
+    ],
+)
+def test_a_gap_that_waits_on_a_skipped_issue_holds_no_push(
+    waiting: Callable[..., Path], held: list[str], skipped: list[str], message: str, refused: bool
+) -> None:
+    said = red_runs.problems(waiting(*held), [""], message, frozenset(skipped))
+    assert bool(said) is refused
+
+
+@pytest.mark.parametrize("message", ["Change it", "Fixes delta::Edge."])
+def test_a_refusal_names_the_failures_left_out_of_it(
+    waiting: Callable[..., Path], message: str
+) -> None:
+    root = waiting("delta::Edge", "delta::Side")
+    said = red_runs.problems(root, [""], message, frozenset(["needs decision"]))[0]
+    assert "each waits on: delta::Area (#5)." in said
+
+
+@pytest.mark.parametrize(
+    ("held", "ending"),
+    [
+        ([], None),
+        (["delta::Edge"], " each waits on: delta::Area (#5)."),
+    ],
+)
+def test_only_a_failure_that_holds_a_push_is_the_sole_job(
+    waiting: Callable[..., Path], held: list[str], ending: str | None
+) -> None:
+    told = red_runs.sole_job(waiting(*held), frozenset(["needs decision"]))
+    assert (told or "None").endswith(str(ending))
 
 
 @pytest.mark.parametrize("name", ["Suite.First", "Suite.Second"])
