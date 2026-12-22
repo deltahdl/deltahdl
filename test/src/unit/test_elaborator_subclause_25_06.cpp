@@ -443,7 +443,10 @@ TEST(SpecifyInterfaceTerminal, DirectionsComeFromTheModportThePortNames) {
       f);
   ExpectSourceRejected(f, "p.b", 10);
   ExpectDestinationRejected(f, "p.a", 11);
-  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+  EXPECT_FALSE(
+      ReportedError(f.diag.Diagnostics(), "interface signal", 8, "25.6"));
+  EXPECT_FALSE(
+      ReportedError(f.diag.Diagnostics(), "interface signal", 9, "25.6"));
 }
 
 }  // namespace

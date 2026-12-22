@@ -341,6 +341,27 @@ TEST(SpecifyTerminalElaboration, UntypedVariableInputAsSourceErrors) {
                                "module path source 'i' must be a net"));
 }
 
+std::string BodyDeclaredPorts(const std::string& input) {
+  return "module m(i, o);\n"
+         "  " +
+         input +
+         "\n"
+         "  output o;\n"
+         "  specify\n"
+         "    (i => o) = 5;\n"
+         "  endspecify\n"
+         "endmodule\n";
+}
+
+TEST(SpecifyTerminalElaboration, BodyDeclaredVariableInputAsSourceErrors) {
+  ElabFixture f;
+  ElaborateSrc(BodyDeclaredPorts("input var i;"), f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "module path source 'i' must be a net", 5,
+                            "30.4.1"));
+  EXPECT_TRUE(ElabOk(BodyDeclaredPorts("input i;")));
+}
+
 TEST(SpecifyTerminalElaboration, UntypedVariableOutputAsDestinationElaborates) {
   EXPECT_TRUE(TerminalsAccepted("input i, output var o", "(i => o) = 5;"));
 }
