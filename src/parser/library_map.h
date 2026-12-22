@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "common/source_loc.h"
+#include "common/whole_file.h"
 
 namespace delta {
 
@@ -31,11 +32,25 @@ struct LibraryDescription {
 std::vector<LibraryDescription> LibraryDescriptionsInOrder(
     const CompilationUnit& cu);
 
+std::filesystem::path ResolvedLibraryMapPath(const std::filesystem::path& path,
+                                             std::error_code& ec);
+
+WholeFile ReadLibraryMapFile(const std::filesystem::path& path);
+
+struct LibraryMapFiles {
+  std::function<std::filesystem::path(const std::filesystem::path& path,
+                                      std::error_code& ec)>
+      resolve = ResolvedLibraryMapPath;
+  std::function<WholeFile(const std::filesystem::path& path)> read =
+      ReadLibraryMapFile;
+};
+
 class LibraryMap {
  public:
   bool AddDeclaration(const LibraryDecl& decl, std::string_view base_dir,
                       const std::filesystem::path& map_file = {},
-                      std::vector<std::string>* errors = nullptr);
+                      std::vector<std::string>* errors = nullptr,
+                      const LibraryMapFiles& files = {});
 
   std::string_view LibraryForFile(std::string_view path) const;
 
@@ -53,7 +68,8 @@ class LibraryMap {
   void ResolvePositionsAgainst(SourceManager& mgr);
 
   bool LoadMapFile(const std::filesystem::path& map_file,
-                   std::vector<std::string>* errors = nullptr);
+                   std::vector<std::string>* errors = nullptr,
+                   const LibraryMapFiles& files = {});
 
   bool TagCompilationUnit(
       CompilationUnit& cu,
@@ -89,7 +105,8 @@ class LibraryMap {
 
   bool LoadMapFileImpl(const std::filesystem::path& map_file,
                        std::vector<std::filesystem::path>& stack,
-                       std::vector<std::string>* errors);
+                       std::vector<std::string>* errors,
+                       const LibraryMapFiles& files);
 };
 
 std::string CanonicalSourcePath(std::string_view file, std::error_code& ec);

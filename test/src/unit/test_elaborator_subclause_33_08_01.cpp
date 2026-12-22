@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "fixture_mapped_unit.h"
 #include "parser/library_map.h"
 
 using namespace delta;
@@ -21,6 +22,47 @@ TEST(CommandLineLibrarySearchOrder, NoEntryButALibraryNameEntersTheOrder) {
   auto order = map.ResolveSearchOrder(entries, &errors);
   EXPECT_TRUE(order.empty());
   EXPECT_EQ(errors.size(), entries.size());
+}
+
+using Order = std::vector<std::string>;
+
+constexpr const char* kThreeLibraries =
+    "library rtlLib *.v;\n"
+    "library aLib *.va;\n"
+    "library rtlLib *.vh;\n"
+    "library gateLib *.vg;\n";
+
+TEST(CommandLineLibrarySearchOrder, NoOrderGivenLeavesTheOrderOfDeclaration) {
+  const MappedUnit kRun(kThreeLibraries);
+  EXPECT_EQ(kRun.map.ResolveSearchOrder({}),
+            (Order{"rtlLib", "aLib", "gateLib"}));
+}
+
+TEST(CommandLineLibrarySearchOrder, AnOrderGivenComesBeforeTheDeclaredOne) {
+  const MappedUnit kRun(kThreeLibraries);
+  std::vector<std::string> errors;
+  EXPECT_EQ(
+      kRun.map.ResolveSearchOrder({"gateLib", "aLib", "gateLib"}, &errors),
+      (Order{"gateLib", "aLib", "rtlLib"}));
+  EXPECT_TRUE(errors.empty());
+}
+
+TEST(CommandLineLibrarySearchOrder, EverySimpleIdentifierIsALibraryName) {
+  const Order kNames = {"_lib", "Zlib$2", "zA9_0"};
+  std::vector<std::string> errors;
+  EXPECT_EQ(LibraryMap().ResolveSearchOrder(kNames, &errors), kNames);
+  EXPECT_TRUE(errors.empty());
+}
+
+TEST(CommandLineLibrarySearchOrder, AnEntryHoldingAnotherCharacterIsRefused) {
+  const Order kEntries = {"{lib", "[lib", "@lib", "`lib", "a{b",
+                          "a[b",  "a:b",  "a/b",  "a@b",  "a`b"};
+  std::vector<std::string> errors;
+  EXPECT_TRUE(LibraryMap().ResolveSearchOrder(kEntries, &errors).empty());
+  ASSERT_EQ(errors.size(), kEntries.size());
+  EXPECT_EQ(errors[6],
+            "library search order entry 'a:b' is not a library name");
+  EXPECT_TRUE(LibraryMap().ResolveSearchOrder(kEntries).empty());
 }
 
 }  // namespace

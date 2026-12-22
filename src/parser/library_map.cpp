@@ -31,14 +31,12 @@ namespace {
 
 std::vector<std::string_view> SplitSegments(std::string_view path,
                                             bool& absolute) {
-  absolute = !path.empty() && path.front() == '/';
+  absolute = path.starts_with('/');
   std::vector<std::string_view> out;
-  size_t i = absolute ? 1 : 0;
-  while (i < path.size()) {
-    size_t j = path.find('/', i);
-    if (j == std::string_view::npos) j = path.size();
-    out.push_back(path.substr(i, j - i));
-    i = (j == path.size()) ? j : j + 1;
+  for (size_t i = 0; i < path.size();) {
+    const size_t kEnd = std::min(path.find('/', i), path.size());
+    if (kEnd > i) out.push_back(path.substr(i, kEnd - i));
+    i = kEnd + 1;
   }
   return out;
 }
@@ -108,16 +106,12 @@ enum class SpecKind : std::uint8_t {
 
 SpecKind ClassifySpec(std::string_view raw_spec) {
   std::string_view spec = UnquoteSpec(raw_spec);
-  if (spec.empty()) return SpecKind::kExplicitFilename;
-  if (spec.back() == '/') return SpecKind::kDirectory;
-  size_t last_slash = spec.rfind('/');
-  std::string_view tail = (last_slash == std::string_view::npos)
-                              ? spec
-                              : spec.substr(last_slash + 1);
-  if (tail == "...") return SpecKind::kDirectory;
-  bool has_wild = tail.find_first_of("*?") != std::string_view::npos ||
-                  tail.find("...") != std::string_view::npos;
-  return has_wild ? SpecKind::kWildcardFilename : SpecKind::kExplicitFilename;
+  if (spec.ends_with('/')) return SpecKind::kDirectory;
+  const std::string_view kTail = spec.substr(spec.rfind('/') + 1);
+  if (kTail == "...") return SpecKind::kDirectory;
+  return kTail.find_first_of("*?") == std::string_view::npos
+             ? SpecKind::kExplicitFilename
+             : SpecKind::kWildcardFilename;
 }
 
 bool IsNameStart(char c) {
@@ -143,49 +137,21 @@ bool GlobMatchSegments(const std::vector<std::string_view>& pat_segs, size_t pi,
   return GlobMatchSegments(pat_segs, pi + 1, path_segs, si + 1);
 }
 
-bool StackContainsPath(const std::vector<std::filesystem::path>& stack,
-                       const std::filesystem::path& canon,
-                       std::vector<std::string>* errors) {
-  for (const auto& p : stack) {
-    if (p == canon) {
-      if (errors) {
-        errors->push_back("library map cycle including " + canon.string());
-      }
-      return true;
-    }
-  }
-  return false;
-}
-
-bool ReadFileContent(const std::filesystem::path& canon, std::string& content,
-                     std::vector<std::string>* errors) {
-  WholeFile file = ReadWholeFile(std::fopen(canon.c_str(), "rb"));
-  if (!file.Read()) {
-    if (errors) {
-      errors->push_back(file.Failure("library map file " + canon.string()));
-    }
-    return false;
-  }
-  content = std::move(file.text);
-  return true;
+void Report(std::vector<std::string>* errors, std::string report) {
+  if (errors != nullptr) errors->push_back(std::move(report));
 }
 
 CompilationUnit* ParseLibraryMapContent(const std::filesystem::path& canon,
                                         std::string content, Arena& arena,
-                                        SourceManager* external,
+                                        SourceManager& mgr,
                                         std::vector<std::string>* errors) {
-  SourceManager own;
-  SourceManager& mgr = external == nullptr ? own : *external;
   DiagEngine diag(mgr);
   uint32_t fid = mgr.AddFile(canon.string(), std::move(content));
   Lexer lexer(mgr.FileContent(fid), fid, diag);
   Parser parser(lexer, arena, diag);
   auto* cu = parser.ParseLibraryText();
-
-  if (diag.HasErrors() || cu == nullptr) {
-    if (errors) {
-      errors->push_back("parse errors in library map file " + canon.string());
-    }
+  if (diag.HasErrors()) {
+    Report(errors, "parse errors in library map file " + canon.string());
     return nullptr;
   }
   return cu;
@@ -193,11 +159,7 @@ CompilationUnit* ParseLibraryMapContent(const std::filesystem::path& canon,
 
 std::filesystem::path ResolveIncludePath(std::string_view file_path,
                                          const std::filesystem::path& canon) {
-  std::filesystem::path inc_path{std::string{UnquoteSpec(file_path)}};
-  if (inc_path.is_relative()) {
-    inc_path = canon.parent_path() / inc_path;
-  }
-  return inc_path;
+  return canon.parent_path() / std::string(UnquoteSpec(file_path));
 }
 
 }  // namespace
@@ -206,15 +168,12 @@ std::string LibraryMap::ResolveSpec(std::string_view raw_spec,
                                     std::string_view base_dir) {
   std::string_view spec = UnquoteSpec(raw_spec);
   std::string combined;
-  if (!spec.empty() && spec.front() == '/') {
-    combined.assign(spec);
-  } else {
+  if (!spec.starts_with('/') && !base_dir.empty()) {
     combined.assign(base_dir);
-    if (!combined.empty() && combined.back() != '/') combined += '/';
-    combined.append(spec);
+    combined += '/';
   }
-
-  if (!combined.empty() && combined.back() == '/') combined += '*';
+  combined.append(spec);
+  if (spec.ends_with('/')) combined += '*';
 
   bool absolute = false;
   auto segs = SplitSegments(combined, absolute);
@@ -225,7 +184,7 @@ std::string LibraryMap::ResolveSpec(std::string_view raw_spec,
 std::size_t LibraryMap::FixedDirectories(std::string_view pattern) {
   if (!pattern.starts_with('/')) return 0;
   return pattern.rfind(
-      '/', std::min(pattern.find_first_of("*?"), pattern.find("...")));
+      '/', std::min(pattern.find_first_of("*?"), pattern.find("/.../")));
 }
 
 bool LibraryMap::PathMatches(std::string_view pattern, std::string_view path) {
@@ -242,7 +201,8 @@ void LibraryMap::ResolvePositionsAgainst(SourceManager& mgr) { mgr_ = &mgr; }
 bool LibraryMap::AddDeclaration(const LibraryDecl& decl,
                                 std::string_view base_dir,
                                 const std::filesystem::path& map_file,
-                                std::vector<std::string>* errors) {
+                                std::vector<std::string>* errors,
+                                const LibraryMapFiles& files) {
   SourceLoc loc = mgr_ == nullptr ? SourceLoc::None() : decl.range.start;
   bool resolved = true;
   for (auto path : decl.file_paths) {
@@ -250,10 +210,8 @@ bool LibraryMap::AddDeclaration(const LibraryDecl& decl,
     const std::size_t kFixed = FixedDirectories(pattern);
     std::error_code ec;
     if (kFixed != 0) {
-      pattern.replace(
-          0, kFixed,
-          std::filesystem::weakly_canonical(pattern.substr(0, kFixed), ec)
-              .string());
+      pattern.replace(0, kFixed,
+                      files.resolve(pattern.substr(0, kFixed), ec).string());
     }
     if (!ec) {
       entries_.push_back(
@@ -261,11 +219,9 @@ bool LibraryMap::AddDeclaration(const LibraryDecl& decl,
       continue;
     }
     resolved = false;
-    if (errors) {
-      errors->push_back("cannot resolve the directories of " +
-                        std::string(path) + " in library map file " +
-                        map_file.string() + ": " + ec.message());
-    }
+    Report(errors, "cannot resolve the directories of " + std::string(path) +
+                       " in library map file " + map_file.string() + ": " +
+                       ec.message());
   }
   return resolved;
 }
@@ -340,10 +296,8 @@ std::vector<std::string> LibraryMap::ResolveSearchOrder(
   std::unordered_set<std::string_view> seen;
   for (const auto& name : cli_override) {
     if (!IsLibraryName(name)) {
-      if (errors != nullptr) {
-        errors->push_back("library search order entry '" + name +
-                          "' is not a library name");
-      }
+      Report(errors,
+             "library search order entry '" + name + "' is not a library name");
       continue;
     }
     if (seen.insert(name).second) order.push_back(name);
@@ -410,52 +364,64 @@ std::string CanonicalSourcePath(std::string_view file, std::error_code& ec) {
   return std::filesystem::weakly_canonical(kAbsolute, ec).string();
 }
 
+std::filesystem::path ResolvedLibraryMapPath(const std::filesystem::path& path,
+                                             std::error_code& ec) {
+  return std::filesystem::weakly_canonical(path, ec);
+}
+
+WholeFile ReadLibraryMapFile(const std::filesystem::path& path) {
+  return ReadWholeFile(std::fopen(path.c_str(), "rb"));
+}
+
 bool LibraryMap::LoadMapFile(const std::filesystem::path& map_file,
-                             std::vector<std::string>* errors) {
+                             std::vector<std::string>* errors,
+                             const LibraryMapFiles& files) {
   std::vector<std::filesystem::path> stack;
-  return LoadMapFileImpl(map_file, stack, errors);
+  return LoadMapFileImpl(map_file, stack, errors, files);
 }
 
 bool LibraryMap::LoadMapFileImpl(const std::filesystem::path& map_file,
                                  std::vector<std::filesystem::path>& stack,
-                                 std::vector<std::string>* errors) {
-  namespace fs = std::filesystem;
+                                 std::vector<std::string>* errors,
+                                 const LibraryMapFiles& files) {
   std::error_code ec;
-  fs::path canon = fs::weakly_canonical(map_file, ec);
+  const std::filesystem::path kCanon = files.resolve(map_file, ec);
   if (ec) {
-    if (errors) {
-      errors->push_back("cannot resolve library map file " + map_file.string() +
-                        ": " + ec.message());
-    }
+    Report(errors, "cannot resolve library map file " + map_file.string() +
+                       ": " + ec.message());
     return false;
   }
-
-  if (StackContainsPath(stack, canon, errors)) return false;
-
-  std::string content;
-  if (!ReadFileContent(canon, content, errors)) return false;
+  if (std::find(stack.begin(), stack.end(), kCanon) != stack.end()) {
+    Report(errors, "library map cycle including " + kCanon.string());
+    return false;
+  }
+  WholeFile file = files.read(kCanon);
+  if (!file.Read()) {
+    Report(errors, file.Failure("library map file " + kCanon.string()));
+    return false;
+  }
 
   auto arena = std::make_shared<Arena>();
   if (mgr_ == nullptr && own_mgr_ == nullptr) {
     own_mgr_ = std::make_shared<SourceManager>();
   }
-  SourceManager* parse_mgr = mgr_ != nullptr ? mgr_ : own_mgr_.get();
-  auto* cu = ParseLibraryMapContent(canon, std::move(content), *arena,
-                                    parse_mgr, errors);
+  SourceManager& mgr = mgr_ != nullptr ? *mgr_ : *own_mgr_;
+  auto* cu =
+      ParseLibraryMapContent(kCanon, std::move(file.text), *arena, mgr, errors);
   if (cu == nullptr) return false;
   arenas_.push_back(arena);
-  for (auto* cfg : cu->configs) map_configs_.emplace_back(cfg, canon.string());
+  for (auto* cfg : cu->configs) map_configs_.emplace_back(cfg, kCanon.string());
 
-  const std::string kBaseDir = canon.parent_path().string();
+  const std::string kBaseDir = kCanon.parent_path().string();
   bool ok = true;
-  stack.push_back(canon);
+  stack.push_back(kCanon);
   for (const LibraryDescription& next : LibraryDescriptionsInOrder(*cu)) {
     const bool kLoaded =
         next.include == nullptr
-            ? AddDeclaration(*next.library, kBaseDir, canon, errors)
+            ? AddDeclaration(*next.library, kBaseDir, kCanon, errors, files)
             : LoadMapFileImpl(
-                  ResolveIncludePath(next.include->file_path, canon), stack,
-                  errors);
+                  ResolveIncludePath(next.include->file_path, kCanon), stack,
+                  errors, files);
     if (!kLoaded) ok = false;
   }
   stack.pop_back();

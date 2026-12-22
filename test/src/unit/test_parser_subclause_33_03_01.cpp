@@ -9,6 +9,7 @@
 #include "common/arena.h"
 #include "common/source_mgr.h"
 #include "fixture_diagnosed.h"
+#include "fixture_library_maps_in_memory.h"
 #include "fixture_mapped_unit.h"
 #include "helpers_reported_error.h"
 #include "lexer/lexer.h"
@@ -52,6 +53,67 @@ TEST(LibraryMapPathMatches, AbsoluteSpecMatchesAbsolutePath) {
   EXPECT_FALSE(SpecMatches("/x/y.v", "/proj", "/x/z.v"));
 }
 
+TEST(LibraryMapPathMatches, AbsoluteSpecMatchesNoRelativePath) {
+  EXPECT_FALSE(SpecMatches("/a.v", "", "a.v"));
+}
+
+TEST(LibraryMapPathMatches, RelativeSpecIsReadFromTheDirectoryOfItsMap) {
+  EXPECT_TRUE(SpecMatches("*.v", "/proj", "/proj/a.v"));
+  EXPECT_FALSE(SpecMatches("*.v", "/proj", "/a.v"));
+  EXPECT_TRUE(SpecMatches("*.v", "/", "/a.v"));
+}
+
+TEST(LibraryMapPathMatches, DotIsTheDirectoryOfTheMap) {
+  EXPECT_TRUE(SpecMatches("./*.v", "/proj", "/proj/a.v"));
+  EXPECT_FALSE(SpecMatches("./*.v", "/proj", "/proj/rtl/a.v"));
+}
+
+TEST(LibraryMapPathMatches, EachParentStepClimbsOneDirectory) {
+  EXPECT_TRUE(SpecMatches("../a.v", "/x/y", "/x/a.v"));
+  EXPECT_FALSE(SpecMatches("../a.v", "/x/y", "/x/y/a.v"));
+  EXPECT_TRUE(SpecMatches("../../a.v", "/x/y", "/a.v"));
+  EXPECT_TRUE(SpecMatches("../../a.v", "", "../../a.v"));
+  EXPECT_FALSE(SpecMatches("../../a.v", "", "../a.v"));
+}
+
+TEST(LibraryMapPathMatches, QuestionMarkStandsForOneCharacter) {
+  EXPECT_TRUE(SpecMatches("?.v", "/proj", "/proj/a.v"));
+  EXPECT_FALSE(SpecMatches("?.v", "/proj", "/proj/ab.v"));
+  EXPECT_FALSE(SpecMatches("?.v", "/proj", "/proj/.v"));
+}
+
+TEST(LibraryMapPathMatches, AsteriskStandsForAnyNumberOfCharacters) {
+  EXPECT_TRUE(SpecMatches("a*.v*", "/proj", "/proj/a.v"));
+  EXPECT_TRUE(SpecMatches("a*.v*", "/proj", "/proj/abc.vhd"));
+  EXPECT_FALSE(SpecMatches("a*.v*", "/proj", "/proj/ba.v"));
+  EXPECT_FALSE(SpecMatches("a*.v*", "/proj", "/proj/a/b.v"));
+}
+
+TEST(LibraryMapPathMatches, PathEndingInASlashIsEveryFileOfTheDirectory) {
+  EXPECT_TRUE(SpecMatches("rtl/", "/proj", "/proj/rtl/a.v"));
+  EXPECT_TRUE(SpecMatches("rtl/", "/proj", "/proj/rtl/notes"));
+  EXPECT_FALSE(SpecMatches("rtl/", "/proj", "/proj/rtl/sub/a.v"));
+  EXPECT_FALSE(SpecMatches("rtl/", "/proj", "/proj/rtl"));
+}
+
+TEST(LibraryMapPathMatches, RepeatedSlashCountsAsOne) {
+  EXPECT_TRUE(SpecMatches(".../rtl//a.v", "/proj", "/proj/lib1/rtl/a.v"));
+  EXPECT_TRUE(SpecMatches("lib*//a.v", "/proj", "/proj/lib1/a.v"));
+  EXPECT_FALSE(SpecMatches("lib*//a.v", "/proj", "/proj/lib1/rtl/a.v"));
+}
+
+TEST(LibraryMapPathMatches, QuotesAroundAPathAreNoPartOfIt) {
+  EXPECT_TRUE(SpecMatches("\"rtl/a.v\"", "/proj", "/proj/rtl/a.v"));
+  EXPECT_TRUE(SpecMatches("\"a.v", "/proj", "/proj/\"a.v"));
+  EXPECT_FALSE(SpecMatches("\"a.v", "/proj", "/proj/a.v"));
+  EXPECT_TRUE(SpecMatches("a", "/proj", "/proj/a"));
+}
+
+TEST(LibraryMapPathMatches, EmptyQuotedPathNamesNoFileOfTheDirectory) {
+  EXPECT_FALSE(SpecMatches("\"\"", "/proj", "/proj/a.v"));
+  EXPECT_TRUE(SpecMatches("\"./\"", "/proj", "/proj/a.v"));
+}
+
 TEST(LibraryMapWorkDefault, UnmatchedFileFallsBackToWork) {
   LibraryMap m;
   EXPECT_EQ(m.LibraryForFile("/proj/rtl/top.v"), "work");
@@ -66,6 +128,11 @@ TEST(LibraryMapFixedDirectories, EndBeforeTheFileAndTheFirstWildcard) {
   EXPECT_EQ(FixedPart("/a/b/*.v"), "/a/b");
   EXPECT_EQ(FixedPart("/a/b?/c/d.v"), "/a");
   EXPECT_EQ(FixedPart("/a/b/.../c*.v"), "/a/b");
+}
+
+TEST(LibraryMapFixedDirectories, TakeInANameThatHoldsThreeDots) {
+  EXPECT_EQ(FixedPart("/a/b...c/d.v"), "/a/b...c");
+  EXPECT_EQ(FixedPart("/a/b/..."), "/a/b");
 }
 
 TEST(LibraryMapFixedDirectories, AreNoneAtTheRootOrInARelativePattern) {
@@ -85,6 +152,105 @@ TEST(LibraryMapDescriptions, AreGivenInTheOrderTheyAreWritten) {
                                                : next.include->file_path);
   }
   EXPECT_EQ(order, (std::vector<std::string>{"l1", "a.map", "b.map", "l2"}));
+}
+
+TEST(LibraryMapLoad, MapsAreReadInTheOrderGiven) {
+  LibraryMapsInMemory maps;
+  maps.texts["/b/lib.map"] = "library beta *.v;\n";
+  maps.texts["/a/lib.map"] = "library alpha *.v;\n";
+  LibraryMap m;
+  ASSERT_TRUE(maps.Load(m, "/b/lib.map"));
+  ASSERT_TRUE(maps.Load(m, "/a/lib.map"));
+  EXPECT_EQ(m.LibraryDeclarationOrder(),
+            (std::vector<std::string_view>{"beta", "alpha"}));
+  EXPECT_EQ(m.LibraryForFile("/a/x.v"), "alpha");
+  EXPECT_EQ(m.LibraryForFile("/b/x.v"), "beta");
+  EXPECT_EQ(m.LibraryForFile("/c/x.v"), "work");
+}
+
+TEST(LibraryMapLoad, PathClimbingPastTheRootNamesFilesOfTheRoot) {
+  LibraryMapsInMemory maps;
+  maps.texts["/proj/lib.map"] =
+      "library rtlLib ../../a.v;\n"
+      "library gateLib ../../../*.vg;\n";
+  LibraryMap m;
+  ASSERT_TRUE(maps.Load(m, "/proj/lib.map"));
+  EXPECT_EQ(m.LibraryForFile("/a.v"), "rtlLib");
+  EXPECT_EQ(m.LibraryForFile("/b.vg"), "gateLib");
+  EXPECT_EQ(m.LibraryForFile("/proj/a.v"), "work");
+}
+
+TEST(LibraryMapLoad, DirectoriesAreReadWhereTheyLead) {
+  LibraryMapsInMemory maps;
+  maps.texts["/proj/lib.map"] =
+      "library dotLib b...c/a.v;\n"
+      "library rootLib top/a.v;\n";
+  maps.links["/proj/b...c"] = "/store/v2";
+  maps.links["/proj/top"] = "/";
+  LibraryMap m;
+  ASSERT_TRUE(maps.Load(m, "/proj/lib.map"));
+  EXPECT_EQ(m.LibraryForFile("/store/v2/a.v"), "dotLib");
+  EXPECT_EQ(m.LibraryForFile("/a.v"), "rootLib");
+}
+
+TEST(LibraryMapLoad, MapWhosePathCannotBeResolvedIsReported) {
+  LibraryMapsInMemory maps;
+  maps.unresolved = "lib.map";
+  LibraryMap m;
+  std::vector<std::string> errors;
+  EXPECT_FALSE(maps.Load(m, "lib.map", &errors));
+  EXPECT_EQ(errors, std::vector<std::string>{
+                        "cannot resolve library map file lib.map: Too many "
+                        "levels of symbolic links"});
+  EXPECT_FALSE(maps.Load(m, "lib.map"));
+}
+
+TEST(LibraryMapLoad, MapThatCannotBeOpenedIsReported) {
+  const LibraryMapsInMemory kMaps;
+  LibraryMap m;
+  std::vector<std::string> errors;
+  EXPECT_FALSE(kMaps.Load(m, "/proj/lib.map", &errors));
+  EXPECT_EQ(errors, std::vector<std::string>{
+                        "cannot open library map file /proj/lib.map: No such "
+                        "file or directory"});
+}
+
+TEST(LibraryMapLoad, MapThatDoesNotParseIsReported) {
+  LibraryMapsInMemory maps;
+  maps.texts["/proj/lib.map"] = "library rtlLib;\n";
+  LibraryMap m;
+  std::vector<std::string> errors;
+  EXPECT_FALSE(maps.Load(m, "/proj/lib.map", &errors));
+  EXPECT_EQ(errors, std::vector<std::string>{
+                        "parse errors in library map file /proj/lib.map"});
+}
+
+TEST(LibraryMapLoad, DirectoriesThatCannotBeResolvedAreReported) {
+  LibraryMapsInMemory maps;
+  maps.texts["/proj/lib.map"] = "library rtlLib rtl/*.v, *.v;\n";
+  maps.unresolved = "/proj/rtl";
+  LibraryMap m;
+  std::vector<std::string> errors;
+  EXPECT_FALSE(maps.Load(m, "/proj/lib.map", &errors));
+  EXPECT_EQ(errors, std::vector<std::string>{
+                        "cannot resolve the directories of rtl/*.v in library "
+                        "map file /proj/lib.map: Too many levels of symbolic "
+                        "links"});
+  EXPECT_EQ(m.LibraryForFile("/proj/rtl/a.v"), "work");
+  EXPECT_EQ(m.LibraryForFile("/proj/a.v"), "rtlLib");
+}
+
+TEST(LibraryMapLoad, ConfigOfAMapNoLibraryClaimsIsInWork) {
+  LibraryMapsInMemory maps;
+  maps.texts["/proj/lib.map"] =
+      "library rtlLib *.v;\n"
+      "config cfg; design rtlLib.top; endconfig\n";
+  LibraryMap m;
+  ASSERT_TRUE(maps.Load(m, "/proj/lib.map"));
+  const std::vector<ConfigDecl*> kConfigs = m.DeclaredConfigs();
+  ASSERT_EQ(kConfigs.size(), 1u);
+  EXPECT_EQ(kConfigs[0]->name, "cfg");
+  EXPECT_EQ(kConfigs[0]->library, "work");
 }
 
 TEST(LibraryMapSourcePath, SourceWhosePathLookupFailsIsReported) {
