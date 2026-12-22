@@ -680,4 +680,20 @@ TEST(JumpStatementElaboration, BareReturnInAConstructorIsAccepted) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(JumpStatementElaboration, BareReturnInACalledConstantFunctionIsError) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  function automatic int f();\n"
+      "    return;\n"
+      "  endfunction\n"
+      "  localparam int P = f();\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "return statement in non-void function 'f' gives "
+                            "no value to return",
+                            3, "12.8"));
+}
+
 }  // namespace

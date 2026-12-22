@@ -497,4 +497,73 @@ TEST(ConstantFunctionElaboration, EverySeverityTaskReportsWhileFolding) {
   EXPECT_EQ(ResolvedParam(design, "D"), 4);
 }
 
+TEST(ConstantFunctionElaboration, ARealLocalHoldsAValueNoIntegerCan) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m;\n"
+      "  function automatic int f();\n"
+      "    real x = 1.0e308;\n"
+      "    x = x * 10.0;\n"
+      "    if (x > 1.0e300) return 7;\n"
+      "    return 3;\n"
+      "  endfunction\n"
+      "  localparam int P = f();\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  EXPECT_EQ(ResolvedParam(design, "P"), 7);
+}
+
+TEST(ConstantFunctionElaboration, AModuleVariableIsReportedWhereverItIsRead) {
+  const char* const kFunctions[] = {
+      "int f(); int x = v; return x;",
+      "int f(); real x; x = v; return 1;",
+      "int f(); real x = 1.5; if (x > v) return 1; return 0;",
+      "int f(); if (v) return 1; return 0;",
+      "int f(); for (int i = v; i < 3; i++) ; return 1;",
+      "int f(); for (int i = 0; i < v; i++) ; return 1;",
+      "int f(); for (int i = 0; i < 3; i = i + v) ; return 1;",
+      "int f(); while (v) ; return 1;",
+      "int f(); int n = 0; do n++; while (v); return n;",
+      "int f(); int n = 0; repeat (v) n++; return n;",
+      "real f(); return v;",
+  };
+  for (const char* function : kFunctions) {
+    ElabFixture f;
+    auto* design = ElaborateSrc(std::string("module m;\n"
+                                            "  int v;\n"
+                                            "  function automatic ") +
+                                    function +
+                                    " endfunction\n"
+                                    "  localparam int P = f();\n"
+                                    "endmodule\n",
+                                f);
+    ASSERT_NE(design, nullptr) << function;
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "constant function 'f' references identifier 'v' "
+                              "that is not a parameter, function name, or "
+                              "local declaration",
+                              4, "13.4.3"))
+        << function;
+    EXPECT_EQ(ResolvedParam(design, "P"), -1) << function;
+  }
+}
+
+TEST(ConstantFunctionElaboration, AVariableGivenToARealFormalIsReported) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m;\n"
+      "  int v;\n"
+      "  function automatic int h(real r); return 1; endfunction\n"
+      "  localparam int P = h(v);\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "constant function call 'h' has a non-constant argument", 4, "13.4.3"));
+  EXPECT_EQ(ResolvedParam(design, "P"), -1);
+}
+
 }  // namespace

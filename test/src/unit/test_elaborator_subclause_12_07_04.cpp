@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "fixture_elaborator.h"
+#include "helpers_param_value.h"
 #include "helpers_rtlir_lookup.h"
 
 using namespace delta;
@@ -42,6 +43,38 @@ TEST(LoopStatementElaboration, ConstantFunctionWhileReadsBitsAbove63) {
   ASSERT_NE(q, nullptr);
   ASSERT_TRUE(q->is_resolved);
   EXPECT_EQ(q->resolved_value, 4);
+}
+
+TEST(LoopStatementElaboration, AConstantWhileRunsWhileItsConditionHolds) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m;\n"
+      "  function automatic int halvings(int n);\n"
+      "    int k = 0;\n"
+      "    while (n > 1) begin\n"
+      "      n = n / 2;\n"
+      "      k++;\n"
+      "    end\n"
+      "    return k;\n"
+      "  endfunction\n"
+      "  function automatic int leaves();\n"
+      "    int k = 0;\n"
+      "    while (1) begin\n"
+      "      k++;\n"
+      "      if (k == 7) break;\n"
+      "    end\n"
+      "    return k;\n"
+      "  endfunction\n"
+      "  localparam int A = halvings(1);\n"
+      "  localparam int B = halvings(40);\n"
+      "  localparam int C = leaves();\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  EXPECT_EQ(ParamValue(design, "A"), 0);
+  EXPECT_EQ(ParamValue(design, "B"), 5);
+  EXPECT_EQ(ParamValue(design, "C"), 7);
 }
 
 }  // namespace

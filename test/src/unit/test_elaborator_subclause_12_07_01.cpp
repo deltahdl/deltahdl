@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "fixture_elaborator.h"
+#include "helpers_param_value.h"
 #include "helpers_reported_error.h"
 #include "helpers_rtlir_lookup.h"
 
@@ -218,6 +219,36 @@ TEST(LoopStatementElaboration, MethodCallThroughForLoopVariableAfterTheLoop) {
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "hierarchical name 's' resolves to no declaration",
                             5, "23.8"));
+}
+
+TEST(LoopStatementElaboration, AJumpInAConstantFor) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m;\n"
+      "  function automatic int leaves();\n"
+      "    int s = 0;\n"
+      "    for (int i = 0;; i++) begin\n"
+      "      if (i == 6) break;\n"
+      "      s = s + i;\n"
+      "    end\n"
+      "    return s;\n"
+      "  endfunction\n"
+      "  function automatic int skips();\n"
+      "    int s = 0;\n"
+      "    for (int i = 0; i < 5; i++) begin\n"
+      "      if (i == 2) continue;\n"
+      "      s = s + i;\n"
+      "    end\n"
+      "    return s;\n"
+      "  endfunction\n"
+      "  localparam int A = leaves();\n"
+      "  localparam int B = skips();\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  EXPECT_EQ(ParamValue(design, "A"), 15);
+  EXPECT_EQ(ParamValue(design, "B"), 8);
 }
 
 }  // namespace
