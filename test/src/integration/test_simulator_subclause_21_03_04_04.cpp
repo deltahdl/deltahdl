@@ -702,7 +702,7 @@ TEST(FreadBinary, ReadsIntoATaskOutputFormal) {
             "2 aabb\n");
 }
 
-TEST(FreadBinary, DISABLED_IntegralPropertyTakesTheBytesInAMethod) {
+TEST(FreadBinary, IntegralPropertyTakesTheBytesInAMethod) {
   SysTaskFixture f;
   EXPECT_EQ(FreadInto("propw", kPropertyClass,
                       "    n = c.loadw(fd);\n"
@@ -711,7 +711,7 @@ TEST(FreadBinary, DISABLED_IntegralPropertyTakesTheBytesInAMethod) {
             "2 aabb\n");
 }
 
-TEST(FreadBinary, DISABLED_MemoryPropertyTakesTheBytesInAMethod) {
+TEST(FreadBinary, MemoryPropertyTakesTheBytesInAMethod) {
   SysTaskFixture f;
   EXPECT_EQ(FreadInto("propm", kPropertyClass,
                       "    n = c.loadm(fd);\n"
@@ -720,7 +720,7 @@ TEST(FreadBinary, DISABLED_MemoryPropertyTakesTheBytesInAMethod) {
             "2 aa bb\n");
 }
 
-TEST(FreadBinary, DISABLED_PropertiesTakeTheBytesThroughAHandle) {
+TEST(FreadBinary, PropertiesTakeTheBytesThroughAHandle) {
   SysTaskFixture f;
   EXPECT_EQ(FreadInto("handle", kPropertyClass,
                       "    n = $fread(c.w, fd);\n"

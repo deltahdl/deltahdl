@@ -4,19 +4,25 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
+#include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "common/arena.h"
 #include "common/types.h"
 #include "parser/ast_expr.h"
-#include "simulator/eval_expr_internal.h"
+#include "simulator/eval_class_array.h"
+#include "simulator/eval_member_path.h"
 #include "simulator/eval_string.h"
 #include "simulator/eval_systask_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
+#include "simulator/variable.h"
 
 namespace delta {
 
@@ -294,140 +300,122 @@ static Logic4Vec EvalFscanf(const Expr* expr, SimContext& ctx, Arena& arena) {
   return MakeLogic4VecVal(arena, 32, matched);
 }
 
-static Logic4Vec PackWordBigEndian(Arena& arena, const uint8_t* buf,
-                                   size_t nread, uint32_t bytes_per_word,
-                                   uint32_t width) {
-  Logic4Vec vec = MakeLogic4Vec(arena, width);
-  for (size_t i = 0; i < nread; ++i) {
-    uint32_t off = 8 * (bytes_per_word - 1 - static_cast<uint32_t>(i));
-    if (off >= width) continue;
-    uint64_t byte = buf[i];
-    if (width - off < 8) byte &= (uint64_t{1} << (width - off)) - 1;
-    vec.words[off / 64].aval |= byte << (off % 64);
-  }
-  return vec;
-}
-
-static Logic4Vec FreadUnpackedStruct(const StructTypeInfo* sinfo, Variable* var,
-                                     FILE* fp, Arena& arena) {
-  size_t count = sinfo->is_union ? 1 : sinfo->fields.size();
-  uint64_t total_bytes = 0;
-  for (size_t i = 0; i < count; ++i) {
-    const StructFieldInfo& fld = sinfo->fields[i];
-    uint32_t fbytes = (fld.width + 7) / 8;
-    if (fbytes == 0) fbytes = 1;
-    auto* fbuf = new uint8_t[fbytes];
-    size_t fread_n = std::fread(fbuf, 1, fbytes, fp);
-    Logic4Vec fv = PackWordBigEndian(arena, fbuf, fread_n, fbytes, fld.width);
-    delete[] fbuf;
-
-    DepositBitField(var->value, fld.bit_offset, fv, fld.width);
-    total_bytes += fread_n;
-    if (fread_n < fbytes) break;
-  }
-  var->NotifyWatchers();
-  return MakeLogic4VecVal(arena, 32, total_bytes);
-}
-
-static Logic4Vec FreadIntegralVar(Variable* var, FILE* fp, Arena& arena) {
-  uint32_t nbytes = (var->value.width + 7) / 8;
-  if (nbytes == 0) nbytes = 1;
-  auto* buf = new uint8_t[nbytes];
-  size_t nread = std::fread(buf, 1, nbytes, fp);
-  var->value = PackWordBigEndian(arena, buf, nread, nbytes, var->value.width);
-  delete[] buf;
-  var->NotifyWatchers();
-  return MakeLogic4VecVal(arena, 32, static_cast<uint64_t>(nread));
-}
-
-static int64_t FreadStartAddr(const Expr* expr, int64_t low_addr,
-                              SimContext& ctx, Arena& arena) {
-  bool has_start = expr->args.size() >= 3 && expr->args[2] != nullptr;
-  if (!has_start) return low_addr;
-  return static_cast<int64_t>(EvalExpr(expr->args[2], ctx, arena).ToUint64());
-}
-
-static uint64_t FreadMaxWords(const Expr* expr, bool& has_count,
-                              SimContext& ctx, Arena& arena) {
-  has_count = expr->args.size() >= 4;
-  if (!has_count) return 0;
-  return EvalExpr(expr->args[3], ctx, arena).ToUint64();
-}
-
-struct FreadMemory {
-  std::string mem_name;
-  int64_t low_addr;
-  int64_t high_addr;
-  uint32_t bytes_per_word;
+struct FileWord {
+  Logic4Vec value;
+  uint64_t bytes;
 };
 
-struct FreadWindow {
-  int64_t start_addr;
-  bool has_count;
-  uint64_t max_words;
+static size_t BytesOfWord(uint32_t width) {
+  return (static_cast<size_t>(width) + 7) / 8;
+}
+
+static FileWord ReadFileWord(uint32_t width, FILE* fp, Arena& arena) {
+  std::vector<uint8_t> bytes(BytesOfWord(width));
+  const size_t kRead = std::fread(bytes.data(), 1, bytes.size(), fp);
+  Logic4Vec whole =
+      MakeLogic4VecVal(arena, static_cast<uint32_t>(bytes.size() * 8), 0);
+  for (size_t i = 0; i < kRead; ++i) {
+    const size_t kBit = (bytes.size() - 1 - i) * 8;
+    whole.words[kBit / 64].aval |= uint64_t{bytes[i]} << (kBit % 64);
+  }
+  return {.value = ResizeToWidth(whole, width, arena), .bytes = kRead};
+}
+
+static FileWord ReadFileMembers(const StructTypeInfo& layout,
+                                const Logic4Vec& held, FILE* fp, Arena& arena) {
+  const size_t kMembers = layout.is_union ? 1 : layout.fields.size();
+  FileWord loaded{.value = ExtractBitField(arena, held, 0, held.width),
+                  .bytes = 0};
+  for (size_t i = 0; i < kMembers; ++i) {
+    const StructFieldInfo& member = layout.fields[i];
+    const FileWord kWord = ReadFileWord(member.width, fp, arena);
+    DepositBitField(loaded.value, member.bit_offset, kWord.value, member.width);
+    loaded.bytes += kWord.bytes;
+    if (kWord.bytes < BytesOfWord(member.width)) break;
+  }
+  return loaded;
+}
+
+static uint64_t LoadVariable(const Expr* dst, FILE* fp, SimContext& ctx,
+                             Arena& arena) {
+  const std::string kName = ArrayArgPath(dst, ctx, arena);
+  if (ctx.FindQueue(kName) != nullptr || ctx.FindAssocArray(kName) != nullptr)
+    return 0;
+  const Logic4Vec kHeld = EvalExpr(dst, ctx, arena);
+  const StructTypeInfo* layout = StructLayoutOfOperand(dst, ctx);
+  const FileWord kLoaded = layout != nullptr && !layout->is_packed
+                               ? ReadFileMembers(*layout, kHeld, fp, arena)
+                               : ReadFileWord(kHeld.width, fp, arena);
+  PerformBlockingAssign(dst, kLoaded.value, ctx, arena);
+  return kLoaded.bytes;
+}
+
+struct FileMemory {
+  int64_t low;
+  uint32_t size;
+  uint32_t width;
+  std::function<void(uint32_t, const Logic4Vec&)> store;
 };
 
-static uint64_t FreadLoadWords(const FreadMemory& mem, const FreadWindow& win,
-                               FILE* fp, SimContext& ctx, Arena& arena) {
-  uint64_t total_bytes = 0;
-  uint64_t words_done = 0;
-  auto* buf = new uint8_t[mem.bytes_per_word];
-  for (int64_t addr = win.start_addr;
-       addr <= mem.high_addr && (!win.has_count || words_done < win.max_words);
-       ++addr) {
-    if (addr < mem.low_addr) continue;
-    size_t nread = std::fread(buf, 1, mem.bytes_per_word, fp);
-    if (nread == 0) break;
-    std::string elem = mem.mem_name + "[" + std::to_string(addr) + "]";
-    if (auto* v = ctx.FindVariable(elem)) {
-      v->value = PackWordBigEndian(arena, buf, nread, mem.bytes_per_word,
-                                   v->value.width);
-      v->NotifyWatchers();
-    }
-    total_bytes += nread;
-    ++words_done;
-    if (nread < mem.bytes_per_word) break;
-  }
-  delete[] buf;
-  return total_bytes;
+static FileMemory MemoryOfVariables(const std::string& name,
+                                    const ArrayInfo& info, SimContext& ctx) {
+  const uint32_t kLow = info.lo;
+  return {.low = static_cast<int32_t>(kLow),
+          .size = info.size,
+          .width = info.elem_width,
+          .store = [name, kLow, &ctx](uint32_t at, const Logic4Vec& word) {
+            Variable* element =
+                ctx.FindVariable(name + "[" + std::to_string(kLow + at) + "]");
+            if (element == nullptr) return;
+            element->value = word;
+            element->NotifyWatchers();
+          }};
 }
 
-static Logic4Vec FreadMemoryArray(const Expr* expr, const ArrayInfo* ai,
-                                  FILE* fp, SimContext& ctx, Arena& arena) {
-  const Expr* dst = expr->args[0];
-  std::string mem_name(dst->text);
-  int64_t low_addr = ai->lo;
-  int64_t high_addr = ai->lo + static_cast<int64_t>(ai->size) - 1;
-  uint32_t elem_width = ai->elem_width;
-  uint32_t bytes_per_word = (elem_width + 7) / 8;
-  if (bytes_per_word == 0) bytes_per_word = 1;
-
-  int64_t start_addr = FreadStartAddr(expr, low_addr, ctx, arena);
-  bool has_count = false;
-  uint64_t max_words = FreadMaxWords(expr, has_count, ctx, arena);
-
-  FreadMemory mem{mem_name, low_addr, high_addr, bytes_per_word};
-  FreadWindow win{start_addr, has_count, max_words};
-  uint64_t total_bytes = FreadLoadWords(mem, win, fp, ctx, arena);
-  return MakeLogic4VecVal(arena, 32, total_bytes);
+static std::optional<FileMemory> MemoryNamed(const Expr* dst, SimContext& ctx,
+                                             Arena& arena) {
+  const std::string kName = ArrayArgPath(dst, ctx, arena);
+  if (const ArrayInfo* info = ctx.FindArrayInfo(kName))
+    return MemoryOfVariables(kName, *info, ctx);
+  ClassArrayRef ref;
+  if (!ResolveClassArray(dst, ctx, arena, ref)) return std::nullopt;
+  return FileMemory{
+      .low = ref.lo,
+      .size = ref.size,
+      .width = ref.prop->width,
+      .store = [ref, &ctx, &arena](uint32_t at, const Logic4Vec& word) {
+        StoreClassArrayElement(ref, ref.lo + at, word, ctx, arena);
+      }};
 }
 
-static Logic4Vec FreadNonArray(const Expr* dst, FILE* fp, SimContext& ctx,
-                               Arena& arena) {
-  const StructTypeInfo* sinfo = (dst->kind == ExprKind::kIdentifier)
-                                    ? StructLayoutOfName(dst->text, ctx)
-                                    : nullptr;
-  if (sinfo && !sinfo->is_packed && !sinfo->fields.empty()) {
-    Variable* var = ctx.FindVariable(dst->text);
-    if (!var) return MakeLogic4VecVal(arena, 32, 0);
-    return FreadUnpackedStruct(sinfo, var, fp, arena);
-  }
+struct FileWindow {
+  uint64_t first;
+  uint64_t most;
+};
 
-  Variable* var = (dst->kind == ExprKind::kIdentifier)
-                      ? ctx.FindVariable(dst->text)
-                      : nullptr;
-  if (!var) return MakeLogic4VecVal(arena, 32, 0);
-  return FreadIntegralVar(var, fp, arena);
+static FileWindow WindowOfFread(const Expr* expr, int64_t low, SimContext& ctx,
+                                Arena& arena) {
+  FileWindow window{.first = 0, .most = std::numeric_limits<uint64_t>::max()};
+  if (expr->args.size() > 2 && expr->args[2] != nullptr) {
+    window.first = static_cast<uint64_t>(
+        LongintValue(EvalExpr(expr->args[2], ctx, arena)) - low);
+  }
+  if (expr->args.size() > 3)
+    window.most = EvalExpr(expr->args[3], ctx, arena).ToUint64();
+  return window;
+}
+
+static uint64_t LoadMemory(const FileMemory& memory, const FileWindow& window,
+                           FILE* fp, Arena& arena) {
+  uint64_t total = 0;
+  for (uint64_t at = window.first;
+       at < memory.size && at - window.first < window.most; ++at) {
+    const FileWord kWord = ReadFileWord(memory.width, fp, arena);
+    if (kWord.bytes == 0) break;
+    memory.store(static_cast<uint32_t>(at), kWord.value);
+    total += kWord.bytes;
+  }
+  return total;
 }
 
 static Logic4Vec EvalFread(const Expr* expr, SimContext& ctx, Arena& arena) {
@@ -436,12 +424,13 @@ static Logic4Vec EvalFread(const Expr* expr, SimContext& ctx, Arena& arena) {
   if (!fp) return MakeLogic4VecVal(arena, 32, 0);
 
   const Expr* dst = expr->args[0];
-  const ArrayInfo* ai = (dst->kind == ExprKind::kIdentifier)
-                            ? ctx.FindArrayInfo(dst->text)
-                            : nullptr;
-
-  if (!ai) return FreadNonArray(dst, fp, ctx, arena);
-  return FreadMemoryArray(expr, ai, fp, ctx, arena);
+  const std::optional<FileMemory> kMemory = MemoryNamed(dst, ctx, arena);
+  const uint64_t kBytes =
+      kMemory.has_value()
+          ? LoadMemory(*kMemory, WindowOfFread(expr, kMemory->low, ctx, arena),
+                       fp, arena)
+          : LoadVariable(dst, fp, ctx, arena);
+  return MakeLogic4VecVal(arena, 32, kBytes);
 }
 
 Logic4Vec EvalFileIOSysCall(const Expr* expr, SimContext& ctx, Arena& arena,
@@ -456,8 +445,7 @@ Logic4Vec EvalFileIOSysCall(const Expr* expr, SimContext& ctx, Arena& arena,
   if (name == "$rewind") return EvalRewind(expr, ctx, arena);
   if (name == "$ungetc") return EvalUngetc(expr, ctx, arena);
   if (name == "$fscanf") return EvalFscanf(expr, ctx, arena);
-  if (name == "$fread") return EvalFread(expr, ctx, arena);
-  return MakeLogic4VecVal(arena, 1, 0);
+  return EvalFread(expr, ctx, arena);
 }
 
 }  // namespace delta
