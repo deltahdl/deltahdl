@@ -1,5 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <string>
+#include <utility>
+
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
@@ -203,6 +206,58 @@ TEST(IfnoneConditionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
+}
+
+std::string IfnoneBeside(const std::string& ifnone_path,
+                         const std::string& unconditional_path) {
+  return "interface Bus; logic en; endinterface\n"
+         "module m #(parameter P = 1)(input [1:0] a, b, output [1:0] y,\n"
+         "    output z, Bus p, Bus s);\n"
+         "  specparam S = P;\n"
+         "  specify\n"
+         "    ifnone " +
+         ifnone_path +
+         " = 1;\n"
+         "    " +
+         unconditional_path +
+         " = 2;\n"
+         "  endspecify\n"
+         "endmodule\n";
+}
+
+TEST(IfnoneConditionElaboration, AnUnconditionalPathThatSharesABitIsIllegal) {
+  const std::pair<const char*, const char*> kPaths[] = {
+      {"(a, b *> z)", "(a *> z)"},      {"(a *> z)", "(a, b *> z)"},
+      {"(a *> y, z)", "(a *> z)"},      {"(a, b *> z)", "(b, a *> z)"},
+      {"(a => y)", "(a[0] => y[0])"},   {"(a[0] *> z)", "(a *> z)"},
+      {"(a[S] => z)", "(a[S] => z)"},   {"(p.en => z)", "(p.en => z)"},
+      {"(a[1:0] *> z)", "(a[1] => z)"},
+  };
+  for (const auto& [kIfnone, kUnconditional] : kPaths) {
+    ElabFixture f;
+    ElaborateSrc(IfnoneBeside(kIfnone, kUnconditional), f);
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "conflicts with an unconditional path on the same endpoints", 6,
+        "30.4.4.4"))
+        << kIfnone << " beside " << kUnconditional;
+  }
+}
+
+TEST(IfnoneConditionElaboration, AnUnconditionalPathOfOtherBitsElaborates) {
+  const std::pair<const char*, const char*> kPaths[] = {
+      {"(a[0] => y[0])", "(a[1] => y[1])"},
+      {"(a[0] => z)", "(a[1] => z)"},
+      {"(a => y)", "(b => y)"},
+      {"(p.en => z)", "(s.en => z)"},
+      {"(a[S] => z)", "(a[0] => z)"},
+  };
+  for (const auto& [kIfnone, kUnconditional] : kPaths) {
+    ElabFixture f;
+    auto* design = ElaborateSrc(IfnoneBeside(kIfnone, kUnconditional), f);
+    ASSERT_NE(design, nullptr);
+    EXPECT_FALSE(f.has_errors) << kIfnone << " beside " << kUnconditional;
+  }
 }
 
 }  // namespace

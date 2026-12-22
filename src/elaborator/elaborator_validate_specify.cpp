@@ -9,12 +9,14 @@
 #include <vector>
 
 #include "common/diagnostic.h"
+#include "common/packed_range.h"
 #include "common/source_loc.h"
-#include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_validate_specify_internal.h"
+#include "elaborator/expression_spelling.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/specify_constants.h"
 #include "elaborator/specify_parameter_uses.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
@@ -307,20 +309,78 @@ void ValidatePathTerminals(const ModuleDecl* mod, const PortMap& port_map,
   }
 }
 
-bool SameEndpoints(const SpecifyPathDecl& a, const SpecifyPathDecl& b) {
-  if (a.src_ports.size() != b.src_ports.size()) return false;
-  if (a.dst_ports.size() != b.dst_ports.size()) return false;
-  for (size_t i = 0; i < a.src_ports.size(); ++i) {
-    if (a.src_ports[i].name != b.src_ports[i].name) return false;
-    if (a.src_ports[i].interface_name != b.src_ports[i].interface_name)
-      return false;
+struct BitSpan {
+  int64_t low = 0;
+  int64_t high = 0;
+};
+
+std::optional<BitSpan> SelectedSpan(const SpecifyTerminal& t,
+                                    const SpecifyConstants& constants) {
+  const Expr* last = t.range_right != nullptr ? t.range_right : t.range_left;
+  const std::optional<int64_t> kFirst = constants.Value(t.range_left);
+  const std::optional<int64_t> kSecond = constants.Value(last);
+  if (!kFirst || !kSecond) return std::nullopt;
+  const PartSelectIndices kEnds = PartSelectTargetIndices(
+      *kFirst, *kSecond, t.range_kind == SpecifyRangeKind::kPlusIndexed,
+      t.range_kind == SpecifyRangeKind::kMinusIndexed);
+  return BitSpan{.low = std::min(kEnds.first, kEnds.second),
+                 .high = std::max(kEnds.first, kEnds.second)};
+}
+
+bool ShareABit(const SpecifyTerminal& a, const SpecifyTerminal& b,
+               const SpecifyConstants& constants) {
+  if (a.name != b.name || a.interface_name != b.interface_name) return false;
+  if (a.range_kind == SpecifyRangeKind::kNone ||
+      b.range_kind == SpecifyRangeKind::kNone) {
+    return true;
   }
-  for (size_t i = 0; i < a.dst_ports.size(); ++i) {
-    if (a.dst_ports[i].name != b.dst_ports[i].name) return false;
-    if (a.dst_ports[i].interface_name != b.dst_ports[i].interface_name)
-      return false;
+  const std::optional<BitSpan> kSpanA = SelectedSpan(a, constants);
+  const std::optional<BitSpan> kSpanB = SelectedSpan(b, constants);
+  if (!kSpanA || !kSpanB) {
+    return SameExpression(a.range_left, b.range_left, Parentheses::kIgnore);
   }
-  return true;
+  return std::max(kSpanA->low, kSpanB->low) <=
+         std::min(kSpanA->high, kSpanB->high);
+}
+
+int RefCategory(const SpecifyTerminal& t) {
+  switch (t.range_kind) {
+    case SpecifyRangeKind::kNone:
+      return 0;
+    case SpecifyRangeKind::kBitSelect:
+      return 1;
+    default:
+      return 2;
+  }
+}
+
+struct SharedPorts {
+  bool any = false;
+  bool same_form = true;
+};
+
+SharedPorts CompareTerminals(const std::vector<SpecifyTerminal>& a,
+                             const std::vector<SpecifyTerminal>& b,
+                             const SpecifyConstants& constants) {
+  SharedPorts shared;
+  for (const SpecifyTerminal& x : a) {
+    for (const SpecifyTerminal& y : b) {
+      if (!ShareABit(x, y, constants)) continue;
+      shared.any = true;
+      if (RefCategory(x) != RefCategory(y)) shared.same_form = false;
+    }
+  }
+  return shared;
+}
+
+SharedPorts ComparePaths(const SpecifyPathDecl& a, const SpecifyPathDecl& b,
+                         const SpecifyConstants& constants) {
+  const SharedPorts kSources =
+      CompareTerminals(a.src_ports, b.src_ports, constants);
+  const SharedPorts kDestinations =
+      CompareTerminals(a.dst_ports, b.dst_ports, constants);
+  return {.any = kSources.any && kDestinations.any,
+          .same_form = kSources.same_form && kDestinations.same_form};
 }
 
 std::vector<SpecifyItem*> ModuleSpecifyItems(const ModuleDecl* mod) {
@@ -339,9 +399,9 @@ bool IsSimplePath(const SpecifyPathDecl& path) {
 
 void CheckIfnonePath(SpecifyItem* ifn,
                      const std::vector<SpecifyItem*>& unconditionals,
-                     DiagEngine& diag) {
+                     const SpecifyConstants& constants, DiagEngine& diag) {
   for (auto* un : unconditionals) {
-    if (SameEndpoints(ifn->path, un->path)) {
+    if (ComparePaths(ifn->path, un->path, constants).any) {
       diag.Error(ifn->loc,
                  "ifnone path conflicts with an unconditional "
                  "path on the same endpoints",
@@ -351,7 +411,8 @@ void CheckIfnonePath(SpecifyItem* ifn,
   }
 }
 
-void ValidateIfnonePaths(const ModuleDecl* mod, DiagEngine& diag) {
+void ValidateIfnonePaths(const ModuleDecl* mod,
+                         const SpecifyConstants& constants, DiagEngine& diag) {
   std::vector<SpecifyItem*> ifnones;
   std::vector<SpecifyItem*> unconditionals;
   for (auto* si : ModuleSpecifyItems(mod)) {
@@ -362,30 +423,9 @@ void ValidateIfnonePaths(const ModuleDecl* mod, DiagEngine& diag) {
       unconditionals.push_back(si);
     }
   }
-  for (auto* ifn : ifnones) CheckIfnonePath(ifn, unconditionals, diag);
-}
-
-int RefCategory(const SpecifyTerminal& t) {
-  switch (t.range_kind) {
-    case SpecifyRangeKind::kNone:
-      return 0;
-    case SpecifyRangeKind::kBitSelect:
-      return 1;
-    default:
-      return 2;
+  for (auto* ifn : ifnones) {
+    CheckIfnonePath(ifn, unconditionals, constants, diag);
   }
-}
-
-bool ConsistentRefs(const SpecifyPathDecl& a, const SpecifyPathDecl& b) {
-  for (size_t i = 0; i < a.src_ports.size(); ++i) {
-    if (RefCategory(a.src_ports[i]) != RefCategory(b.src_ports[i]))
-      return false;
-  }
-  for (size_t i = 0; i < a.dst_ports.size(); ++i) {
-    if (RefCategory(a.dst_ports[i]) != RefCategory(b.dst_ports[i]))
-      return false;
-  }
-  return true;
 }
 
 std::vector<SpecifyItem*> CollectEdgePaths(const ModuleDecl* mod) {
@@ -399,10 +439,12 @@ std::vector<SpecifyItem*> CollectEdgePaths(const ModuleDecl* mod) {
 }
 
 void CheckEdgePathConsistency(const std::vector<SpecifyItem*>& edge_paths,
-                              size_t cur, DiagEngine& diag) {
+                              size_t cur, const SpecifyConstants& constants,
+                              DiagEngine& diag) {
   for (size_t i = 0; i < cur; ++i) {
-    if (!SameEndpoints(edge_paths[i]->path, edge_paths[cur]->path)) continue;
-    if (!ConsistentRefs(edge_paths[i]->path, edge_paths[cur]->path)) {
+    const SharedPorts kShared =
+        ComparePaths(edge_paths[i]->path, edge_paths[cur]->path, constants);
+    if (kShared.any && !kShared.same_form) {
       diag.Error(edge_paths[cur]->loc,
                  "edge-sensitive paths to the same module path must "
                  "reference each port the same way (entire port, "
@@ -413,91 +455,28 @@ void CheckEdgePathConsistency(const std::vector<SpecifyItem*>& edge_paths,
   }
 }
 
-void ValidateEdgePathConsistency(const ModuleDecl* mod, DiagEngine& diag) {
+void ValidateEdgePathConsistency(const ModuleDecl* mod,
+                                 const SpecifyConstants& constants,
+                                 DiagEngine& diag) {
   std::vector<SpecifyItem*> edge_paths = CollectEdgePaths(mod);
   for (size_t j = 0; j < edge_paths.size(); ++j) {
-    CheckEdgePathConsistency(edge_paths, j, diag);
+    CheckEdgePathConsistency(edge_paths, j, constants, diag);
   }
-}
-
-bool SpecifyExprEqual(const Expr* a, const Expr* b);
-
-bool SpecifySelectEqual(const Expr* a, const Expr* b) {
-  return a->is_part_select_plus == b->is_part_select_plus &&
-         a->is_part_select_minus == b->is_part_select_minus &&
-         SpecifyExprEqual(a->base, b->base) &&
-         SpecifyExprEqual(a->index, b->index) &&
-         SpecifyExprEqual(a->index_end, b->index_end);
-}
-
-bool SpecifyElementListEqual(const Expr* a, const Expr* b) {
-  if (!SpecifyExprEqual(a->repeat_count, b->repeat_count)) return false;
-  if (a->elements.size() != b->elements.size()) return false;
-  for (size_t i = 0; i < a->elements.size(); ++i)
-    if (!SpecifyExprEqual(a->elements[i], b->elements[i])) return false;
-  return true;
-}
-
-bool SpecifyExprEqual(const Expr* a, const Expr* b) {
-  if (a == nullptr || b == nullptr) return a == b;
-  if (a->kind != b->kind) return false;
-  switch (a->kind) {
-    case ExprKind::kIntegerLiteral:
-    case ExprKind::kTimeLiteral:
-    case ExprKind::kUnbasedUnsizedLiteral:
-      return a->int_val == b->int_val && a->text == b->text;
-    case ExprKind::kRealLiteral:
-      return a->real_val == b->real_val;
-    case ExprKind::kStringLiteral:
-      return a->text == b->text;
-    case ExprKind::kIdentifier:
-      return a->text == b->text && a->scope_prefix == b->scope_prefix;
-    case ExprKind::kUnary:
-    case ExprKind::kPostfixUnary:
-      return a->op == b->op && SpecifyExprEqual(a->lhs, b->lhs);
-    case ExprKind::kBinary:
-      return a->op == b->op && SpecifyExprEqual(a->lhs, b->lhs) &&
-             SpecifyExprEqual(a->rhs, b->rhs);
-    case ExprKind::kTernary:
-      return SpecifyExprEqual(a->condition, b->condition) &&
-             SpecifyExprEqual(a->true_expr, b->true_expr) &&
-             SpecifyExprEqual(a->false_expr, b->false_expr);
-    case ExprKind::kSelect:
-      return SpecifySelectEqual(a, b);
-    case ExprKind::kConcatenation:
-    case ExprKind::kReplicate:
-      return SpecifyElementListEqual(a, b);
-    default:
-      return false;
-  }
-}
-
-bool SameTerminal(const SpecifyTerminal& a, const SpecifyTerminal& b) {
-  return a.name == b.name && a.interface_name == b.interface_name &&
-         a.range_kind == b.range_kind &&
-         SpecifyExprEqual(a.range_left, b.range_left) &&
-         SpecifyExprEqual(a.range_right, b.range_right);
-}
-
-bool SameTerminals(const std::vector<SpecifyTerminal>& a,
-                   const std::vector<SpecifyTerminal>& b) {
-  if (a.size() != b.size()) return false;
-  for (size_t i = 0; i < a.size(); ++i)
-    if (!SameTerminal(a[i], b[i])) return false;
-  return true;
 }
 
 void CheckEdgePathUniqueness(const std::vector<SpecifyItem*>& edge_paths,
-                             size_t cur, DiagEngine& diag) {
+                             size_t cur, const SpecifyConstants& constants,
+                             DiagEngine& diag) {
   const SpecifyPathDecl& c = edge_paths[cur]->path;
   if (c.condition == nullptr) return;
   for (size_t i = 0; i < cur; ++i) {
     const SpecifyPathDecl& p = edge_paths[i]->path;
     if (p.condition == nullptr) continue;
     if (p.edge != c.edge) continue;
-    if (!SameTerminals(p.src_ports, c.src_ports)) continue;
-    if (!SameTerminals(p.dst_ports, c.dst_ports)) continue;
-    if (!SpecifyExprEqual(p.condition, c.condition)) continue;
+    if (!ComparePaths(p, c, constants).any) continue;
+    if (!SameExpression(p.condition, c.condition, Parentheses::kIgnore)) {
+      continue;
+    }
     diag.Error(edge_paths[cur]->loc,
                "edge-sensitive state-dependent paths to the same module path "
                "must be made unique by edge, condition, or both",
@@ -506,28 +485,29 @@ void CheckEdgePathUniqueness(const std::vector<SpecifyItem*>& edge_paths,
   }
 }
 
-void ValidateEdgePathUniqueness(const ModuleDecl* mod, DiagEngine& diag) {
+void ValidateEdgePathUniqueness(const ModuleDecl* mod,
+                                const SpecifyConstants& constants,
+                                DiagEngine& diag) {
   std::vector<SpecifyItem*> edge_paths = CollectEdgePaths(mod);
   for (size_t j = 0; j < edge_paths.size(); ++j) {
-    CheckEdgePathUniqueness(edge_paths, j, diag);
+    CheckEdgePathUniqueness(edge_paths, j, constants, diag);
   }
 }
 
-uint32_t TerminalWidth(const SpecifyTerminal& t, const PortMap& port_map) {
+int64_t SelectedWidth(const SpecifyTerminal& t,
+                      const SpecifyConstants& constants) {
   if (t.range_kind == SpecifyRangeKind::kBitSelect) return 1;
   if (t.range_kind == SpecifyRangeKind::kPartSelect) {
-    auto l = ConstEvalInt(t.range_left);
-    auto r = ConstEvalInt(t.range_right);
-    if (!l || !r) return 0;
-    auto hi = std::max(*l, *r);
-    auto lo = std::min(*l, *r);
-    return static_cast<uint32_t>(hi - lo + 1);
+    const std::optional<BitSpan> kSpan = SelectedSpan(t, constants);
+    return kSpan ? kSpan->high - kSpan->low + 1 : 0;
   }
-  if (t.range_kind == SpecifyRangeKind::kPlusIndexed ||
-      t.range_kind == SpecifyRangeKind::kMinusIndexed) {
-    auto w = ConstEvalInt(t.range_right);
-    if (!w || *w <= 0) return 0;
-    return static_cast<uint32_t>(*w);
+  return std::max<int64_t>(constants.Value(t.range_right).value_or(0), 0);
+}
+
+uint32_t TerminalWidth(const SpecifyTerminal& t, const PortMap& port_map,
+                       const SpecifyConstants& constants) {
+  if (t.range_kind != SpecifyRangeKind::kNone) {
+    return static_cast<uint32_t>(SelectedWidth(t, constants));
   }
   if (!t.interface_name.empty()) return 0;
   auto it = port_map.find(t.name);
@@ -536,10 +516,11 @@ uint32_t TerminalWidth(const SpecifyTerminal& t, const PortMap& port_map) {
 }
 
 uint32_t SumWidths(const std::vector<SpecifyTerminal>& ts,
-                   const PortMap& port_map, bool& known) {
+                   const PortMap& port_map, const SpecifyConstants& constants,
+                   bool& known) {
   uint32_t total = 0;
   for (const auto& t : ts) {
-    uint32_t w = TerminalWidth(t, port_map);
+    uint32_t w = TerminalWidth(t, port_map, constants);
     if (w == 0) {
       known = false;
       return uint32_t{0};
@@ -551,11 +532,12 @@ uint32_t SumWidths(const std::vector<SpecifyTerminal>& ts,
 
 void CheckEdgeParallelPathDestination(const SpecifyItem* si,
                                       const PortMap& port_map,
+                                      const SpecifyConstants& constants,
                                       DiagEngine& diag) {
   for (const auto& t : si->path.dst_ports) {
     std::string_view form;
     if (t.range_kind == SpecifyRangeKind::kNone) {
-      if (TerminalWidth(t, port_map) > 1) form = "a vector";
+      if (TerminalWidth(t, port_map, constants) > 1) form = "a vector";
     } else if (t.range_kind != SpecifyRangeKind::kBitSelect) {
       form = "a part-select";
     }
@@ -570,17 +552,20 @@ void CheckEdgeParallelPathDestination(const SpecifyItem* si,
 }
 
 void CheckParallelPathWidth(const SpecifyItem* si, const PortMap& port_map,
+                            const SpecifyConstants& constants,
                             DiagEngine& diag) {
   if (si->kind != SpecifyItemKind::kPathDecl) return;
   if (si->path.path_kind != SpecifyPathKind::kParallel) return;
   if (!IsSimplePath(si->path)) {
-    CheckEdgeParallelPathDestination(si, port_map, diag);
+    CheckEdgeParallelPathDestination(si, port_map, constants, diag);
     return;
   }
   bool src_known = true;
   bool dst_known = true;
-  uint32_t src_bits = SumWidths(si->path.src_ports, port_map, src_known);
-  uint32_t dst_bits = SumWidths(si->path.dst_ports, port_map, dst_known);
+  uint32_t src_bits =
+      SumWidths(si->path.src_ports, port_map, constants, src_known);
+  uint32_t dst_bits =
+      SumWidths(si->path.dst_ports, port_map, constants, dst_known);
   if (src_known && dst_known && src_bits != dst_bits) {
     diag.Error(si->loc,
                "parallel path source and destination must have "
@@ -590,11 +575,12 @@ void CheckParallelPathWidth(const SpecifyItem* si, const PortMap& port_map,
 }
 
 void ValidateParallelPathWidths(const ModuleDecl* mod, const PortMap& port_map,
+                                const SpecifyConstants& constants,
                                 DiagEngine& diag) {
   for (auto* item : mod->items) {
     if (item->kind != ModuleItemKind::kSpecifyBlock) continue;
     for (auto* si : item->specify_items) {
-      CheckParallelPathWidth(si, port_map, diag);
+      CheckParallelPathWidth(si, port_map, constants, diag);
     }
   }
 }
@@ -660,15 +646,16 @@ void ValidateDelayOperands(const ModuleDecl* mod, DiagEngine& diag) {
 }
 
 void ValidateOneSpecifyModule(const ModuleDecl* mod, const IfaceMap& iface_map,
+                              const SpecifyConstants& constants,
                               DiagEngine& diag) {
   PortMap port_map = BuildPortMap(mod);
   ModuleSignals signals = BuildLocalSignals(mod, port_map);
 
   ValidatePathTerminals(mod, port_map, signals, iface_map, diag);
-  ValidateIfnonePaths(mod, diag);
-  ValidateEdgePathConsistency(mod, diag);
-  ValidateEdgePathUniqueness(mod, diag);
-  ValidateParallelPathWidths(mod, port_map, diag);
+  ValidateIfnonePaths(mod, constants, diag);
+  ValidateEdgePathConsistency(mod, constants, diag);
+  ValidateEdgePathUniqueness(mod, constants, diag);
+  ValidateParallelPathWidths(mod, port_map, constants, diag);
   ValidatePulseStyleConflicts(mod, diag);
   ValidateDelayOperands(mod, diag);
   ValidateTimingCheckLimitOperands(mod, diag);
@@ -774,7 +761,10 @@ void Elaborator::ValidateSpecifyBlocks() {
     if (iface && !iface->name.empty()) iface_map[iface->name] = iface;
   }
   auto check_modules = [&](const std::vector<ModuleDecl*>& modules) {
-    for (auto* mod : modules) ValidateOneSpecifyModule(mod, iface_map, diag_);
+    for (auto* mod : modules) {
+      const SpecifyConstants kConstants(*mod, typedefs_, arena_);
+      ValidateOneSpecifyModule(mod, iface_map, kConstants, diag_);
+    }
   };
   check_modules(unit_->modules);
   check_modules(unit_->interfaces);

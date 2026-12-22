@@ -273,6 +273,22 @@ TEST(FullAndParallelConnectionElaboration,
 }
 
 TEST(FullAndParallelConnectionElaboration,
+     ParallelSelectsMeasuredByASpecparamOfEqualWidth) {
+  ExpectConnectionAccepted(kGuardedPorts,
+                           "specparam W = 3; (a[0+:W] => b[2:0]) = 5;");
+  ExpectConnectionAccepted(kGuardedPorts,
+                           "specparam H = 2; (a[H:0] => b[2:0]) = 5;");
+}
+
+TEST(FullAndParallelConnectionElaboration,
+     ErrorParallelSelectsMeasuredByASpecparamWidthMismatch) {
+  ExpectParallelWidthReported(kGuardedPorts,
+                              "specparam W = 2; (a[0+:W] => b[2:0]) = 5;");
+  ExpectParallelWidthReported(kGuardedPorts,
+                              "specparam H = 1; (a[H:0] => b[2:0]) = 5;");
+}
+
+TEST(FullAndParallelConnectionElaboration,
      FullMixedWidthSourcesAndDestinations) {
   ExpectConnectionAccepted("(input s, input [7:0] a, output [3:0] b, output y)",
                            "(s, a *> b, y) = 5;");

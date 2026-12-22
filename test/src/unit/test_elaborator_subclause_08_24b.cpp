@@ -57,8 +57,8 @@ TEST(OutOfBlockDefaultElaboration, EveryPartOfTheDefaultIsCompared) {
       {"1 + 2", "1 - 2"},
       {"5", "(5)"},
   };
-  for (const auto& [prototype, body] : kDefaults) {
-    ExpectOnlyTheSameDefaultAccepted("int", prototype, body);
+  for (const auto& [kPrototype, kBody] : kDefaults) {
+    ExpectOnlyTheSameDefaultAccepted("int", kPrototype, kBody);
   }
 }
 
@@ -68,8 +68,8 @@ TEST(OutOfBlockDefaultElaboration, ATypeInTheDefaultIsCompared) {
       {"$bits(type(int))", "$bits(type(int'(1)))"},
       {"$bits(type(int'(1)))", "$bits(type(int))"},
   };
-  for (const auto& [prototype, body] : kDefaults) {
-    ExpectOnlyTheSameDefaultAccepted("int", prototype, body);
+  for (const auto& [kPrototype, kBody] : kDefaults) {
+    ExpectOnlyTheSameDefaultAccepted("int", kPrototype, kBody);
   }
 }
 
