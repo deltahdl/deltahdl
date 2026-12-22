@@ -263,7 +263,9 @@ def test_the_end_check_gives_up_once_its_time_is_spent(
 ) -> None:
     clock = [0]
     monkeypatch.setattr(time, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(time, "sleep", lambda seconds: clock.append(clock.pop() + 60))
+    monkeypatch.setattr(
+        time, "sleep", lambda seconds: clock.append(clock.pop() + (60 if seconds >= 1 else 0))
+    )
     on()
     github(failures=99)
     assert (
