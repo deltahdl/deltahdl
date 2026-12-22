@@ -90,13 +90,13 @@ void StoreStringResult(const Expr* dest, const std::string& output,
                        SimContext& ctx, Arena& arena) {
   Variable* dst = nullptr;
   std::string_view name;
-  if (dest != nullptr && dest->kind == ExprKind::kIdentifier) {
+  if (dest->kind == ExprKind::kIdentifier) {
     name = dest->text;
     dst = ctx.FindVariable(name);
   }
   if (TryStoreIntoByteArray(name, output, ctx, arena)) return;
   if (dst == nullptr) {
-    if (dest != nullptr) AssignStringResult(dest, output, ctx, arena);
+    AssignStringResult(dest, output, ctx, arena);
     return;
   }
   Logic4Vec packed = StringToLogic4Vec(arena, output);
@@ -110,23 +110,17 @@ void StoreStringResult(const Expr* dest, const std::string& output,
 
 static Logic4Vec EvalSwriteFamily(const Expr* expr, SimContext& ctx,
                                   Arena& arena, std::string_view name) {
-  if (expr->args.empty()) return MakeLogic4VecVal(arena, 1, 0);
-
-  char default_radix = 'd';
-  if (name.size() >= 1) {
-    char back = name.back();
-    if (back == 'b' || back == 'h' || back == 'o') default_radix = back;
-  }
-
+  const char kBack = name.back();
+  const char kDefaultRadix =
+      kBack == 'b' || kBack == 'h' || kBack == 'o' ? kBack : 'd';
   std::vector<Expr*> rest(expr->args.begin() + 1, expr->args.end());
-  std::string output = BuildStringTaskOutput(rest, default_radix, ctx, arena);
+  std::string output = BuildStringTaskOutput(rest, kDefaultRadix, ctx, arena);
   StoreStringResult(expr->args[0], output, ctx, arena);
   return MakeLogic4VecVal(arena, 1, 0);
 }
 
 static Logic4Vec EvalSformatTask(const Expr* expr, SimContext& ctx,
                                  Arena& arena) {
-  if (expr->args.size() < 2) return MakeLogic4VecVal(arena, 1, 0);
   std::string fmt = ResolveFormatArg(expr->args[1], ctx, arena);
   WarnIfArgCountMismatch(ctx, "$sformat", fmt, expr->args.size() - 2,
                          expr->range.start);

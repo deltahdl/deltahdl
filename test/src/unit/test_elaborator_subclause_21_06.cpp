@@ -43,11 +43,11 @@ constexpr const char* kValueOperand =
 constexpr const char* kOneFormat =
     "the user string of $value$plusargs must name exactly one format";
 
-TEST(TestPlusargsArgumentList, DISABLED_NoArgumentIsReported) {
+TEST(TestPlusargsArgumentList, NoArgumentIsReported) {
   ExpectReported("$test$plusargs()", kTestShape);
 }
 
-TEST(TestPlusargsArgumentList, DISABLED_TwoArgumentsAreReported) {
+TEST(TestPlusargsArgumentList, TwoArgumentsAreReported) {
   ExpectReported("$test$plusargs(\"A\", \"B\")", kTestShape);
 }
 
@@ -62,15 +62,15 @@ TEST(TestPlusargsArgumentList, StringAndIntegralSearchStringsAreAccepted) {
   }
 }
 
-TEST(ValuePlusargsArgumentList, DISABLED_OneArgumentIsReported) {
+TEST(ValuePlusargsArgumentList, OneArgumentIsReported) {
   ExpectReported("$value$plusargs(\"N=%d\")", kValueShape);
 }
 
-TEST(ValuePlusargsArgumentList, DISABLED_ThreeArgumentsAreReported) {
+TEST(ValuePlusargsArgumentList, ThreeArgumentsAreReported) {
   ExpectReported("$value$plusargs(\"N=%d\", u, u)", kValueShape);
 }
 
-TEST(ValuePlusargsArgumentList, DISABLED_ALiteralDestinationIsReported) {
+TEST(ValuePlusargsArgumentList, ALiteralDestinationIsReported) {
   ExpectReported("$value$plusargs(\"N=%d\", 5)", kValueDestination);
 }
 

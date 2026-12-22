@@ -149,7 +149,6 @@ std::string TypenameOfElement(const Expr* arg, TypenameWriter& writer,
 }  // namespace
 
 Logic4Vec EvalTypename(const Expr* expr, SimContext& ctx, Arena& arena) {
-  if (expr->args.empty()) return StringToLogic4Vec(arena, "logic");
   const Expr* arg = expr->args[0];
   TypenameEnvironment env = SimTypenameEnvironment(ctx, arena);
   TypenameWriter writer(env);

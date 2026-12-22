@@ -352,7 +352,7 @@ TEST(StringFormatTaskElaboration, AnAllowedOutputVarIsAcceptedInEveryPlace) {
       "endmodule\n");
 }
 
-TEST(StringFormatTaskElaboration, DISABLED_SwriteWithNoArgumentIsReported) {
+TEST(StringFormatTaskElaboration, SwriteWithNoArgumentIsReported) {
   for (const char* name : {"$swrite", "$swriteb", "$swriteh", "$swriteo"}) {
     ExpectReportedWith(
         "module m;\n  initial " + std::string(name) + "();\nendmodule\n",
@@ -360,7 +360,7 @@ TEST(StringFormatTaskElaboration, DISABLED_SwriteWithNoArgumentIsReported) {
   }
 }
 
-TEST(StringFormatTaskElaboration, DISABLED_SwriteWithNoParenthesesIsReported) {
+TEST(StringFormatTaskElaboration, SwriteWithNoParenthesesIsReported) {
   for (const char* name : {"$swrite", "$swriteb", "$swriteh", "$swriteo"}) {
     ExpectReportedWith(
         "module m;\n  initial " + std::string(name) + ";\nendmodule\n",
@@ -368,7 +368,7 @@ TEST(StringFormatTaskElaboration, DISABLED_SwriteWithNoParenthesesIsReported) {
   }
 }
 
-TEST(StringFormatTaskElaboration, DISABLED_SformatWithNoArgumentIsReported) {
+TEST(StringFormatTaskElaboration, SformatWithNoArgumentIsReported) {
   ExpectReportedWith(
       "module m;\n"
       "  initial $sformat();\n"
@@ -376,7 +376,7 @@ TEST(StringFormatTaskElaboration, DISABLED_SformatWithNoArgumentIsReported) {
       "$sformat takes an output variable and a format string", 2);
 }
 
-TEST(StringFormatTaskElaboration, DISABLED_SformatWithNoFormatIsReported) {
+TEST(StringFormatTaskElaboration, SformatWithNoFormatIsReported) {
   ExpectReportedWith(
       "module m;\n"
       "  string s;\n"
@@ -385,7 +385,7 @@ TEST(StringFormatTaskElaboration, DISABLED_SformatWithNoFormatIsReported) {
       "$sformat takes an output variable and a format string", 3);
 }
 
-TEST(StringFormatTaskElaboration, DISABLED_SformatfWithNoFormatIsReported) {
+TEST(StringFormatTaskElaboration, SformatfWithNoFormatIsReported) {
   ExpectReportedWith(
       "module m;\n"
       "  string s;\n"
@@ -407,6 +407,20 @@ TEST(StringFormatTaskElaboration, TheShortestAllowedCallsAreAccepted) {
       "    s = $sformatf(\"x\");\n"
       "  end\n"
       "endmodule\n");
+}
+
+TEST(StringFormatTaskElaboration, AnEmptyRequiredArgumentIsReported) {
+  ExpectReportedWith(
+      "module m;\n"
+      "  initial $swrite(, 1);\n"
+      "endmodule\n",
+      "$swrite takes an output variable", 2);
+  ExpectReportedWith(
+      "module m;\n"
+      "  string s;\n"
+      "  initial $sformat(s, , 1);\n"
+      "endmodule\n",
+      "$sformat takes an output variable and a format string", 3);
 }
 
 }  // namespace

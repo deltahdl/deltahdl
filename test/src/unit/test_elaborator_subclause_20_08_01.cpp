@@ -149,4 +149,23 @@ TEST(ConstExprElab, DISABLED_ARealMathFunctionSelectsAGenerateBranch) {
              "endmodule\n"));
 }
 
+TEST(ConstExprElab, Clog2WithNoArgumentOrTwoIsReported) {
+  ElabFixture f;
+  ElaborateSrcAllowingParseErrors(
+      "module m;\n"
+      "  int a, b, c;\n"
+      "  initial a = $clog2();\n"
+      "  initial b = $clog2(8, 9);\n"
+      "  initial c = $clog2(8);\n"
+      "endmodule\n",
+      f);
+  for (uint32_t line : {3u, 4u}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "$clog2 takes exactly one argument", line,
+                              "20.8.1"))
+        << "line " << line;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
 }  // namespace

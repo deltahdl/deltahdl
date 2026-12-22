@@ -13,13 +13,12 @@
 #include "common/source_loc.h"
 #include "common/types.h"
 #include "parser/ast_expr.h"
-#include "parser/ast_type.h"
 #include "simulator/class_object.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_systask_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
-#include "simulator/sim_context_types.h"
+#include "simulator/statement_assign.h"
 #include "simulator/variable.h"
 
 namespace delta {
@@ -34,21 +33,20 @@ static uint32_t CountOnesInVec(const Logic4Vec& val) {
 }
 
 static Logic4Vec EvalClog2(const Expr* expr, SimContext& ctx, Arena& arena) {
-  if (expr->args.empty()) return MakeLogic4VecVal(arena, 32, 0);
-  uint64_t v = EvalExpr(expr->args[0], ctx, arena).ToUint64();
-  if (v <= 1) return MakeLogic4VecVal(arena, 32, 0);
-  int result = 0;
-  uint64_t shifted = v - 1;
-  while (shifted > 0) {
-    shifted >>= 1U;
-    ++result;
+  const Logic4Vec kValue = EvalExpr(expr->args[0], ctx, arena);
+  uint64_t top_bit = 0;
+  for (uint32_t i = 0; i < kValue.nwords; ++i) {
+    const uint64_t kOnes = kValue.words[i].aval & ~kValue.words[i].bval;
+    if (kOnes == 0) continue;
+    top_bit =
+        uint64_t{i} * 64 + static_cast<uint64_t>(std::bit_width(kOnes)) - 1;
   }
-  return MakeLogic4VecVal(arena, 32, static_cast<uint64_t>(result));
+  const uint64_t kRoundedUp = CountOnesInVec(kValue) > 1 ? 1 : 0;
+  return MakeLogic4VecVal(arena, 32, top_bit + kRoundedUp);
 }
 
 static Logic4Vec EvalSignCast(const Expr* expr, SimContext& ctx, Arena& arena,
                               bool make_signed) {
-  if (expr->args.empty()) return MakeLogic4VecVal(arena, 32, 0);
   auto val = EvalExpr(expr->args[0], ctx, arena);
   val.is_signed = make_signed;
   return val;
@@ -56,20 +54,17 @@ static Logic4Vec EvalSignCast(const Expr* expr, SimContext& ctx, Arena& arena,
 
 static Logic4Vec EvalCountones(const Expr* expr, SimContext& ctx,
                                Arena& arena) {
-  if (expr->args.empty()) return MakeLogic4VecVal(arena, 32, 0);
   auto val = PackBitStreamOperand(expr->args[0], ctx, arena);
   return MakeLogic4VecVal(arena, 32, CountOnesInVec(val));
 }
 
 static Logic4Vec EvalOnehot(const Expr* expr, SimContext& ctx, Arena& arena) {
-  if (expr->args.empty()) return MakeLogic4VecVal(arena, 1, 0);
   auto val = PackBitStreamOperand(expr->args[0], ctx, arena);
   uint64_t result = (CountOnesInVec(val) == 1) ? 1 : 0;
   return MakeLogic4VecVal(arena, 1, result);
 }
 
 static Logic4Vec EvalOnehot0(const Expr* expr, SimContext& ctx, Arena& arena) {
-  if (expr->args.empty()) return MakeLogic4VecVal(arena, 1, 1);
   auto val = PackBitStreamOperand(expr->args[0], ctx, arena);
   uint64_t result = (CountOnesInVec(val) <= 1) ? 1 : 0;
   return MakeLogic4VecVal(arena, 1, result);
@@ -77,7 +72,6 @@ static Logic4Vec EvalOnehot0(const Expr* expr, SimContext& ctx, Arena& arena) {
 
 static Logic4Vec EvalIsunknown(const Expr* expr, SimContext& ctx,
                                Arena& arena) {
-  if (expr->args.empty()) return MakeLogic4VecVal(arena, 1, 0);
   auto val = PackBitStreamOperand(expr->args[0], ctx, arena);
   return MakeLogic4VecVal(arena, 1, HasUnknownBits(val) ? 1 : 0);
 }
@@ -337,9 +331,6 @@ static std::string TypenameForVariable(const Variable* var) {
 
 Logic4Vec EvalTypenameOfExpression(const Expr* expr, SimContext& ctx,
                                    Arena& arena) {
-  if (expr->args.empty()) {
-    return StringToLogic4Vec(arena, "logic");
-  }
   const auto* arg = expr->args[0];
 
   if (arg->kind == ExprKind::kIdentifier) {
@@ -351,93 +342,22 @@ Logic4Vec EvalTypenameOfExpression(const Expr* expr, SimContext& ctx,
 }
 
 std::string EvalStringArg(const Expr* arg, SimContext& ctx, Arena& arena) {
-  auto val = EvalExpr(arg, ctx, arena);
-  uint32_t nbytes = val.width / 8;
-  std::string result;
-  for (uint32_t i = nbytes; i > 0; --i) {
-    uint32_t byte_idx = i - 1;
-    uint32_t word = (byte_idx * 8) / 64;
-    uint32_t bit = (byte_idx * 8) % 64;
-    if (word >= val.nwords) continue;
-    auto ch = static_cast<char>((val.words[word].aval >> bit) & 0xFFU);
-    if (ch != 0) result += ch;
-  }
-  return result;
-}
-
-static bool TryFormatArgFromByteArray(const Expr* arg, SimContext& ctx,
-                                      std::string& out) {
-  if (arg == nullptr || arg->kind != ExprKind::kIdentifier) return false;
-  const ArrayInfo* ai = ctx.FindArrayInfo(arg->text);
-  if (ai == nullptr || ai->is_dynamic || ai->is_queue ||
-      ai->elem_type_kind != DataTypeKind::kByte) {
-    return false;
-  }
-  std::string s;
-  for (uint32_t i = 0; i < ai->size; ++i) {
-    uint32_t idx =
-        ai->is_descending ? (ai->lo + ai->size - 1 - i) : (ai->lo + i);
-    std::string ename =
-        std::string(arg->text) + "[" + std::to_string(idx) + "]";
-    Variable* elem = ctx.FindVariable(ename);
-    if (elem == nullptr) continue;
-    char c = static_cast<char>(elem->value.ToUint64() & 0xFFU);
-    if (c != 0) s += c;
-  }
-  out = s;
-  return true;
+  std::string text = FormatValueAsString(EvalExpr(arg, ctx, arena));
+  std::erase(text, '\0');
+  return text;
 }
 
 std::string ResolveFormatArg(const Expr* arg, SimContext& ctx, Arena& arena) {
-  if (arg && arg->kind == ExprKind::kStringLiteral) {
-    return ExtractFormatString(arg);
-  }
-  std::string from_array;
-  if (TryFormatArgFromByteArray(arg, ctx, from_array)) return from_array;
+  if (arg->kind == ExprKind::kStringLiteral) return ExtractFormatString(arg);
+  if (ClassifyUnpackedAggregate(arg, ctx) == UnpackedAggregateKind::kByteArray)
+    return ByteArrayText(arg->text, ctx);
   return EvalStringArg(arg, ctx, arena);
-}
-
-enum class SpecifierScan : std::uint8_t {
-  kLiteralPercent,
-  kTruncated,
-  kComplete
-};
-
-static SpecifierScan ScanFormatSpecifier(const std::string& fmt, size_t& i,
-                                         bool& consumes) {
-  consumes = false;
-  char c = fmt[i + 1];
-  if (c == '%') {
-    ++i;
-    return SpecifierScan::kLiteralPercent;
-  }
-  size_t j = i + 1;
-  while (j < fmt.size() && fmt[j] >= '0' && fmt[j] <= '9') ++j;
-  if (j >= fmt.size()) return SpecifierScan::kTruncated;
-  char spec = fmt[j];
-  if (spec >= 'A' && spec <= 'Z') spec = static_cast<char>(spec - 'A' + 'a');
-  consumes = (spec != 'm' && spec != 'l');
-  i = j;
-  return SpecifierScan::kComplete;
-}
-
-size_t CountConsumingSpecifiers(const std::string& fmt) {
-  size_t n = 0;
-  for (size_t i = 0; i + 1 < fmt.size(); ++i) {
-    if (fmt[i] != '%') continue;
-    bool consumes = false;
-    SpecifierScan scan = ScanFormatSpecifier(fmt, i, consumes);
-    if (scan == SpecifierScan::kLiteralPercent) continue;
-    if (scan == SpecifierScan::kTruncated) break;
-    if (consumes) ++n;
-  }
-  return n;
 }
 
 void WarnIfArgCountMismatch(SimContext& ctx, std::string_view task_name,
                             const std::string& fmt, size_t supplied,
                             SourceLoc loc) {
-  size_t required = CountConsumingSpecifiers(fmt);
+  size_t required = CountFormatConversions(fmt);
   if (supplied == required) return;
   std::string msg = std::string(task_name) + ": format-specifier count (" +
                     std::to_string(required) +
@@ -447,7 +367,6 @@ void WarnIfArgCountMismatch(SimContext& ctx, std::string_view task_name,
 }
 
 static Logic4Vec EvalSformatf(const Expr* expr, SimContext& ctx, Arena& arena) {
-  if (expr->args.empty()) return StringToLogic4Vec(arena, "");
   std::string fmt = ResolveFormatArg(expr->args[0], ctx, arena);
   WarnIfArgCountMismatch(ctx, "$sformatf", fmt, expr->args.size() - 1,
                          expr->range.start);
@@ -458,7 +377,6 @@ static Logic4Vec EvalSformatf(const Expr* expr, SimContext& ctx, Arena& arena) {
 }
 
 static Logic4Vec EvalItor(const Expr* expr, SimContext& ctx, Arena& arena) {
-  if (expr->args.empty()) return MakeLogic4VecVal(arena, 64, 0);
   auto val = EvalExpr(expr->args[0], ctx, arena);
   double d = RealValueOf(val);
   if (val.is_real) d = std::round(d);
@@ -466,7 +384,6 @@ static Logic4Vec EvalItor(const Expr* expr, SimContext& ctx, Arena& arena) {
 }
 
 static Logic4Vec EvalRtoi(const Expr* expr, SimContext& ctx, Arena& arena) {
-  if (expr->args.empty()) return MakeLogic4VecVal(arena, 32, 0);
   auto val = EvalExpr(expr->args[0], ctx, arena);
   auto truncated = static_cast<int64_t>(RealValueOf(val));
   Logic4Vec out = MakeLogic4VecVal(arena, 32, static_cast<uint64_t>(truncated));
@@ -476,7 +393,6 @@ static Logic4Vec EvalRtoi(const Expr* expr, SimContext& ctx, Arena& arena) {
 
 static Logic4Vec EvalBitstoreal(const Expr* expr, SimContext& ctx,
                                 Arena& arena) {
-  if (expr->args.empty()) return MakeLogic4VecVal(arena, 64, 0);
   auto val = EvalExpr(expr->args[0], ctx, arena);
   Logic4Vec out = MakeLogic4VecVal(arena, 64, val.ToUint64());
   out.is_real = true;
@@ -485,7 +401,6 @@ static Logic4Vec EvalBitstoreal(const Expr* expr, SimContext& ctx,
 
 static Logic4Vec EvalRealtobits(const Expr* expr, SimContext& ctx,
                                 Arena& arena) {
-  if (expr->args.empty()) return MakeLogic4VecVal(arena, 64, 0);
   double d = RealValueOf(EvalExpr(expr->args[0], ctx, arena));
   uint64_t bits = 0;
   std::memcpy(&bits, &d, sizeof(double));
@@ -510,16 +425,29 @@ static uint32_t CountMatchingBits(const Logic4Vec& val, const bool match[4]) {
 
 static Logic4Vec EvalCountbits(const Expr* expr, SimContext& ctx,
                                Arena& arena) {
-  if (expr->args.size() < 2) return MakeLogic4VecVal(arena, 32, 0);
   auto val = PackBitStreamOperand(expr->args[0], ctx, arena);
   bool match[4] = {};
   for (size_t i = 1; i < expr->args.size(); ++i) {
-    auto pat = EvalExpr(expr->args[i], ctx, arena);
-    uint64_t a = pat.nwords > 0 ? pat.words[0].aval & 1U : 0;
-    uint64_t b = pat.nwords > 0 ? pat.words[0].bval & 1U : 0;
-    match[a + b * 2] = true;
+    auto pat = ResizeToWidth(EvalExpr(expr->args[i], ctx, arena), 1, arena);
+    match[(pat.words[0].aval & 1U) + (pat.words[0].bval & 1U) * 2] = true;
   }
   return MakeLogic4VecVal(arena, 32, CountMatchingBits(val, match));
+}
+
+static Logic4Vec EvalShortrealtobits(const Expr* expr, SimContext& ctx,
+                                     Arena& arena) {
+  auto f = static_cast<float>(RealValueOf(EvalExpr(expr->args[0], ctx, arena)));
+  uint32_t fbits = 0;
+  std::memcpy(&fbits, &f, sizeof(float));
+  return MakeLogic4VecVal(arena, 32, fbits);
+}
+
+static Logic4Vec EvalBitstoshortreal(const Expr* expr, SimContext& ctx,
+                                     Arena& arena) {
+  uint64_t fbits = EvalExpr(expr->args[0], ctx, arena).ToUint64();
+  auto result = MakeLogic4VecVal(arena, 32, fbits & 0xFFFFFFFFu);
+  result.is_real = true;
+  return result;
 }
 
 static Logic4Vec EvalConversionSysCall(const Expr* expr, SimContext& ctx,
@@ -528,38 +456,9 @@ static Logic4Vec EvalConversionSysCall(const Expr* expr, SimContext& ctx,
   if (name == "$rtoi") return EvalRtoi(expr, ctx, arena);
   if (name == "$bitstoreal") return EvalBitstoreal(expr, ctx, arena);
   if (name == "$realtobits") return EvalRealtobits(expr, ctx, arena);
-  if (name == "$shortrealtobits") {
-    if (expr->args.empty()) return MakeLogic4VecVal(arena, 32, 0);
-    auto val = EvalExpr(expr->args[0], ctx, arena);
-    auto f = static_cast<float>(RealValueOf(val));
-    uint32_t fbits = 0;
-    std::memcpy(&fbits, &f, sizeof(float));
-    return MakeLogic4VecVal(arena, 32, fbits);
-  }
-  if (name == "$bitstoshortreal") {
-    uint64_t fbits =
-        expr->args.empty() ? 0 : EvalExpr(expr->args[0], ctx, arena).ToUint64();
-    auto result = MakeLogic4VecVal(arena, 32, fbits & 0xFFFFFFFFu);
-    result.is_real = true;
-    return result;
-  }
-  if (name == "$countbits") return EvalCountbits(expr, ctx, arena);
-  return MakeLogic4VecVal(arena, 1, 0);
-}
-
-static bool FlattenParamRefName(const Expr* e, std::string& out) {
-  if (e->kind == ExprKind::kIdentifier) {
-    AppendIdentifierScope(*e, out);
-    out += e->text;
-    return true;
-  }
-  if (e->kind == ExprKind::kMemberAccess && e->lhs != nullptr &&
-      e->rhs != nullptr) {
-    if (!FlattenParamRefName(e->lhs, out)) return false;
-    out += '.';
-    return FlattenParamRefName(e->rhs, out);
-  }
-  return false;
+  if (name == "$shortrealtobits") return EvalShortrealtobits(expr, ctx, arena);
+  if (name == "$bitstoshortreal") return EvalBitstoshortreal(expr, ctx, arena);
+  return EvalCountbits(expr, ctx, arena);
 }
 
 static bool IsUnboundedClassParam(const std::string& name, SimContext& ctx) {
@@ -569,14 +468,10 @@ static bool IsUnboundedClassParam(const std::string& name, SimContext& ctx) {
 
 static Logic4Vec EvalIsunbounded(const Expr* expr, SimContext& ctx,
                                  Arena& arena) {
-  if (!expr->args.empty()) {
-    std::string name;
-    if (FlattenParamRefName(expr->args[0], name)) {
-      bool ub = IsUnboundedClassParam(name, ctx) || ctx.IsUnboundedParam(name);
-      return MakeLogic4VecVal(arena, 1, ub ? 1 : 0);
-    }
-  }
-  return MakeLogic4VecVal(arena, 1, 0);
+  const std::string kName = HierarchicalReferenceName(expr->args[0]);
+  const bool kUnbounded =
+      IsUnboundedClassParam(kName, ctx) || ctx.IsUnboundedParam(kName);
+  return MakeLogic4VecVal(arena, 1, kUnbounded ? 1 : 0);
 }
 
 Logic4Vec EvalUtilitySysCall(const Expr* expr, SimContext& ctx, Arena& arena,

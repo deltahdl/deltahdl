@@ -73,14 +73,6 @@ TEST(RangeSystemFunctionSim, TrueResultIsOneBitWide) {
   EXPECT_EQ(result.ToUint64(), 1u);
 }
 
-TEST(RangeSystemFunctionSim, NonParameterArgumentReturnsFalse) {
-  SimFixture f;
-  auto* expr = MakeSysCall(f.arena, "$isunbounded", {MakeInt(f.arena, 8)});
-  auto result = EvalExpr(expr, f.ctx, f.arena);
-  EXPECT_EQ(result.width, 1u);
-  EXPECT_EQ(result.ToUint64(), 0u);
-}
-
 TEST(RangeSystemFunctionSim, HierarchicalUnboundedParameterReturnsTrue) {
   SimFixture f;
   auto* var = RunAndFindVar(
@@ -130,6 +122,20 @@ TEST(RangeSystemFunctionSim, HierarchicalBoundedParameterReturnsFalse) {
       f, "result");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 0u);
+}
+
+TEST(RangeSystemFunctionSim, AParameterOfAnArrayedInstanceIsAnswered) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module sub #(parameter int P = 4);\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  sub #($) a[0:1]();\n"
+                       "  sub b[0:1]();\n"
+                       "  initial $display(\"%0d %0d\", $isunbounded(a[1].P),\n"
+                       "                   $isunbounded(b[1].P));\n"
+                       "endmodule\n",
+                       f),
+            "1 0\n");
 }
 
 TEST(RangeSystemFunctionSim, ClassParameterHoldingDollarIsUnbounded) {

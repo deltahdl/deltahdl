@@ -80,9 +80,9 @@ TEST(IsunboundedElab, AHierarchicalNameOfAVariableIsRejected) {
       "20.6.3"));
 }
 
-TEST(IsunboundedElab, DISABLED_NoArgumentOrTwoArgumentsIsReported) {
+TEST(IsunboundedElab, NoArgumentOrTwoArgumentsIsReported) {
   ElabFixture f;
-  ElaborateSrc(
+  ElaborateSrcAllowingParseErrors(
       "module t #(parameter A = $, parameter B = 1, parameter C = 2);\n"
       "  initial begin\n"
       "    $display(\"%b\", $isunbounded());\n"

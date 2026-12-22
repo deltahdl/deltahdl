@@ -187,25 +187,26 @@ TEST(
   EXPECT_EQ(f.diag.ErrorCount(), 3u);
 }
 
-TEST(BitsArguments, DISABLED_NoArgumentOrTwoArgumentsIsReported) {
+TEST(BitsArguments, NoArgumentOrTwoArgumentsIsReported) {
   ElabFixture f;
-  ElaborateSrc(
+  ElaborateSrcAllowingParseErrors(
       "module t;\n"
       "  logic [3:0] a, b;\n"
       "  int x, y;\n"
       "  initial begin\n"
       "    x = $bits();\n"
       "    y = $bits(a, b);\n"
+      "    x = $bits(a, @(posedge x));\n"
       "  end\n"
       "endmodule\n",
       f);
-  for (uint32_t line : {5u, 6u}) {
+  for (uint32_t line : {5u, 6u, 7u}) {
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                               "$bits takes exactly one argument", line,
                               "20.6.2"))
         << "line " << line;
   }
-  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+  EXPECT_EQ(f.diag.ErrorCount(), 3u);
 }
 
 TEST(BitsArguments, OneExpressionOrOneTypeIsAccepted) {

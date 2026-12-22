@@ -80,13 +80,6 @@ TEST(UtilitySystemTaskTest, TypenameUnknownIdentifierFallback) {
   EXPECT_EQ(DecodeAsciiBytes(result), "logic");
 }
 
-TEST(UtilitySystemTaskTest, TypenameNoArgsFallback) {
-  SimFixture f;
-  auto* expr = MakeSysCall(f.arena, "$typename", {});
-  auto result = EvalExpr(expr, f.ctx, f.arena);
-  EXPECT_EQ(DecodeAsciiBytes(result), "logic");
-}
-
 TEST(UtilitySystemTaskTest, TypenameDataTypeFormBuiltinKeyword) {
   SimFixture f;
   auto* expr = ParseExprFrom("$typename(int)", f);

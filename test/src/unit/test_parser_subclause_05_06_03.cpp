@@ -113,14 +113,14 @@ TEST(SystemNameParsing, SystemFunctionWithDataTypeAndExprArg) {
   auto r = Parse(
       "module m;\n"
       "  logic [31:0] w;\n"
-      "  assign w = $bits(logic [7:0], 3);\n"
+      "  assign w = $size(logic [7:0], 1);\n"
       "endmodule\n");
   ASSERT_NE(r.cu, nullptr);
   EXPECT_FALSE(r.has_errors);
   auto* rhs = FirstAssignRhs(r);
   ASSERT_NE(rhs, nullptr);
   EXPECT_EQ(rhs->kind, ExprKind::kSystemCall);
-  EXPECT_EQ(rhs->callee, "$bits");
+  EXPECT_EQ(rhs->callee, "$size");
 }
 
 TEST(SystemNameParsing, SystemTaskInTaskBody) {

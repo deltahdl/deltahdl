@@ -5,6 +5,6 @@ namespace delta {
 class DiagEngine;
 struct Expr;
 
-void CheckFileCallArguments(const Expr& call, DiagEngine& diag);
+void CheckSystemCallArguments(const Expr& call, DiagEngine& diag);
 
 }  // namespace delta

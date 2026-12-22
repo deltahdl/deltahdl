@@ -83,7 +83,7 @@ bool IsStringOutputTask(std::string_view callee) {
 
 void CheckStringOutputTarget(const Expr* e, const TypeMap& types,
                              DiagEngine& diag) {
-  if (e == nullptr || e->args.empty() || e->args[0] == nullptr) return;
+  if (e->args.empty() || e->args[0] == nullptr) return;
   auto base = LhsBaseName(e->args[0]);
   if (base.empty()) return;
   auto it = types.find(base);
@@ -154,12 +154,6 @@ static bool NamesAMember(const Expr* e) {
 
 void CheckBitVectorFunctionArg(const Expr* call, const TypeMap& types,
                                DiagEngine& diag) {
-  if (call->callee == "$countbits" && call->args.size() < 2) {
-    diag.Error(call->range.start,
-               "'$countbits' requires at least one control_bit argument",
-               Subclause("20.9"));
-    return;
-  }
   if (call->args.empty() || call->args[0] == nullptr) return;
   if (NamesAMember(call->args[0])) return;
   auto base = LhsBaseName(call->args[0]);

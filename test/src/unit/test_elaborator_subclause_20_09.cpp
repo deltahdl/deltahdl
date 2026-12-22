@@ -154,7 +154,7 @@ TEST(BitVectorFunctionArgs, RejectsRealArgumentToIsunknown) {
 
 TEST(BitVectorFunctionArgs, RejectsCountbitsWithoutControlBit) {
   ElabFixture f;
-  ElaborateSrc(
+  ElaborateSrcAllowingParseErrors(
       "module m;\n"
       "  logic [7:0] v;\n"
       "  int c;\n"
@@ -372,7 +372,7 @@ TEST(BitVectorFunctionElab, AnIntegralUnpackedStructAndAStringAreAccepted) {
 
 TEST(BitVectorFunctionElab, ACountbitsCallWithNoArgumentIsReported) {
   ElabFixture f;
-  ElaborateSrc(
+  ElaborateSrcAllowingParseErrors(
       "module t;\n"
       "  int n;\n"
       "  initial n = $countbits();\n"
@@ -400,9 +400,9 @@ TEST(BitVectorFunctionElab, EachOneOperandFunctionWithOneArgumentIsAccepted) {
 }
 
 TEST(BitVectorFunctionElab,
-     DISABLED_AOneOperandFunctionWithNoneOrTwoArgumentsIsReported) {
+     AOneOperandFunctionWithNoneOrTwoArgumentsIsReported) {
   ElabFixture f;
-  ElaborateSrc(
+  ElaborateSrcAllowingParseErrors(
       "module t;\n"
       "  logic [3:0] c;\n"
       "  int r[8];\n"
@@ -480,6 +480,46 @@ TEST(BitVectorFunctionElab, DISABLED_AConstantOperandWithXOrZBitsFolds) {
   EXPECT_EQ(ParamValue(design, "X"), 1);
   EXPECT_EQ(ParamValue(design, "Z"), 1);
   EXPECT_EQ(ParamValue(design, "K"), 0);
+}
+
+TEST(BitVectorFunctionElab, AnEmptyExpressionArgumentIsReported) {
+  ElabFixture f;
+  ElaborateSrcAllowingParseErrors(
+      "module t;\n"
+      "  logic [3:0] c;\n"
+      "  int n, m;\n"
+      "  initial begin\n"
+      "    n = $countbits(, 1'b1);\n"
+      "    m = $countbits(c, );\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  for (uint32_t line : {5u, 6u}) {
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(),
+                      "'$countbits' requires at least one control_bit argument",
+                      line, "20.9"))
+        << "line " << line;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(BitVectorFunctionElab, AVirtualInterfaceArgumentIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface I;\n"
+      "endinterface\n"
+      "module t;\n"
+      "  virtual interface I vif;\n"
+      "  bit u;\n"
+      "  initial u = $isunknown(vif);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(),
+                    "'$isunknown' works on bit-stream values, and its "
+                    "expression argument's type is not a bit-stream type",
+                    6, "20.9"));
 }
 
 }  // namespace

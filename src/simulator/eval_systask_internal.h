@@ -51,7 +51,6 @@ Logic4Vec EvalFmonitor(const Expr* expr, uint32_t descriptor,
 Logic4Vec EvalFstrobe(const Expr* expr, uint32_t descriptor,
                       std::string_view name, SimContext& ctx, Arena& arena);
 std::string ResolveFormatArg(const Expr* arg, SimContext& ctx, Arena& arena);
-size_t CountConsumingSpecifiers(const std::string& fmt);
 void WarnIfArgCountMismatch(SimContext& ctx, std::string_view task_name,
                             const std::string& fmt, size_t supplied,
                             SourceLoc loc);
@@ -94,5 +93,6 @@ enum class UnpackedAggregateKind : uint8_t {
 UnpackedAggregateKind ClassifyUnpackedAggregate(const Expr* arg,
                                                 SimContext& ctx);
 std::string BytesOfArray(std::string_view name, SimContext& ctx);
+std::string ByteArrayText(std::string_view name, SimContext& ctx);
 
 }  // namespace delta

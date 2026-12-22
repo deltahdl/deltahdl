@@ -555,4 +555,37 @@ TEST(StringFormatTaskSim, StrengthSpecifierMatchesTheDisplayTasks) {
   EXPECT_EQ(out, "St1|HiZ\nSt1|HiZ\n");
 }
 
+TEST(StringFormatTaskSim, AFormatInADynamicArrayOrQueueOfByteIsRead) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "module t;\n"
+      "  byte d[] = '{8'h25, 8'h30, 8'h64};\n"
+      "  byte q[$] = '{8'h6e, 8'h25, 8'h30, 8'h64};\n"
+      "  string s;\n"
+      "  initial begin\n"
+      "    $sformat(s, q, 7);\n"
+      "    $display(\"%s %s\", $sformatf(d, 5), s);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "5 n7\n");
+}
+
+TEST(StringFormatTaskSim, SwriteTakesTheArgumentsFwriteTakes) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "module t;\n"
+      "  string s, u;\n"
+      "  initial begin\n"
+      "    u = \"text\";\n"
+      "    $swrite(s, \"a\", , \"b\"); $display(\"[%s]\", s);\n"
+      "    $swriteh(s, , 4'h5); $display(\"[%s]\", s);\n"
+      "    $swrite(s, \"x\", ); $display(\"[%s]\", s);\n"
+      "    $swriteb(s, u); $display(\"[%s]\", s);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "[a b]\n[ 5]\n[x ]\n[text]\n");
+}
+
 }  // namespace

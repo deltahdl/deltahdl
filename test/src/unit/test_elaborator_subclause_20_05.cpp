@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <string>
 
 #include "fixture_elaborator.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -172,6 +174,47 @@ TEST(ConversionFunctions, RtoiFoldsANegativeRealTowardZero) {
   EXPECT_EQ(design->top_modules[0]->params[0].resolved_value, -3);
   EXPECT_EQ(design->top_modules[0]->params[1].name, "M");
   EXPECT_EQ(design->top_modules[0]->params[1].resolved_value, 0);
+}
+
+constexpr const char* kConversionFunctions[] = {"$rtoi",
+                                                "$itor",
+                                                "$realtobits",
+                                                "$bitstoreal",
+                                                "$shortrealtobits",
+                                                "$bitstoshortreal",
+                                                "$signed",
+                                                "$unsigned"};
+
+std::string AssignsFrom(const std::string& call) {
+  return "  initial i = " + call + ";\n";
+}
+
+TEST(ConversionFunctions, NoArgumentOrTwoArgumentsIsReported) {
+  for (const char* name : kConversionFunctions) {
+    std::string none = std::string(name) + "()";
+    std::string two = std::string(name) + "(1, 2)";
+    ElabFixture f;
+    ElaborateSrcAllowingParseErrors(
+        "module m;\n  parameter P = " + none + ";\n  integer i;\n" +
+            AssignsFrom(none) + AssignsFrom(two) + "endmodule\n",
+        f);
+    for (uint32_t line : {2u, 4u, 5u}) {
+      EXPECT_TRUE(ReportedError(
+          f.diag.Diagnostics(),
+          std::string(name) + " takes exactly one argument", line, "20.5"))
+          << name << " on line " << line;
+    }
+  }
+}
+
+TEST(ConversionFunctions, OneArgumentIsAccepted) {
+  for (const char* name : kConversionFunctions) {
+    ElabFixture f;
+    ElaborateSrc("module m;\n  integer i;\n" +
+                     AssignsFrom(std::string(name) + "(1)") + "endmodule\n",
+                 f);
+    EXPECT_FALSE(f.has_errors) << name;
+  }
 }
 
 }  // namespace

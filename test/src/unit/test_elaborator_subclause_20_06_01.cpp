@@ -64,16 +64,6 @@ TEST(SubroutineCallExprElaboration, TypenameAcceptsLocalReference) {
   EXPECT_FALSE(f.has_errors);
 }
 
-TEST(SubroutineCallExprElaboration, TypenameWithoutArgsInParamInit) {
-  ElabFixture f;
-  auto* design = ElaborateSrc(
-      "module m;\n"
-      "  parameter integer T = $typename();\n"
-      "endmodule\n",
-      f);
-  EXPECT_NE(design, nullptr);
-}
-
 TEST(SubroutineCallExprElaboration, TypenameRejectsDynamicArrayElement) {
   ElabFixture f;
   ElaborateSrc(
@@ -139,7 +129,6 @@ TEST(TypenameConstEval, OtherArgumentsAreNotFolded) {
   EXPECT_FALSE(
       ConstEvalString(ParseExprFrom("$typename(1 + 2)", f)).has_value());
   EXPECT_FALSE(ConstEvalString(ParseExprFrom("$clog2(int)", f)).has_value());
-  EXPECT_FALSE(ConstEvalString(ParseExprFrom("$typename()", f)).has_value());
   EXPECT_FALSE(
       ConstEvalString(ParseExprFrom("$typename(struct packed { bit a; })", f))
           .has_value());
@@ -301,9 +290,9 @@ TEST(TypenameConstEval, WhatTheModuleCannotResolveIsLeftUnfolded) {
   }
 }
 
-TEST(TypenameArguments, DISABLED_NoArgumentOrTwoArgumentsIsReported) {
+TEST(TypenameArguments, NoArgumentOrTwoArgumentsIsReported) {
   ElabFixture f;
-  ElaborateSrc(
+  ElaborateSrcAllowingParseErrors(
       "module m;\n"
       "  logic a, b;\n"
       "  parameter string P = $typename();\n"

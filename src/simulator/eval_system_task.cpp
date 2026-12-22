@@ -203,7 +203,7 @@ std::string BytesOfArray(std::string_view name, SimContext& ctx) {
   return out;
 }
 
-static std::string ByteArrayText(std::string_view name, SimContext& ctx) {
+std::string ByteArrayText(std::string_view name, SimContext& ctx) {
   std::string text = BytesOfArray(name, ctx);
   std::erase(text, '\0');
   return text;

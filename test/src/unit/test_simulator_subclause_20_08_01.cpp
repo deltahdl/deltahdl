@@ -109,4 +109,18 @@ TEST(UtilitySystemTaskTest, Clog2ReadsANegativeByteAtItsOwnWidth) {
       "8 16\n");
 }
 
+TEST(UtilitySystemTaskTest, Clog2ReadsEveryWordOfAWideVector) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  logic [127:0] v = 128'h1 << 100;\n"
+                 "  logic [64:0] w = 65'h1_0000_0000_0000_0000;\n"
+                 "  logic [63:0] x = 64'hffff_ffff_ffff_ffff;\n"
+                 "  initial $display(\"%0d %0d %0d %0d\", $clog2(v),\n"
+                 "                   $clog2(v + 1), $clog2(w), $clog2(x));\n"
+                 "endmodule\n",
+                 f),
+      "100 101 64 64\n");
+}
+
 }  // namespace

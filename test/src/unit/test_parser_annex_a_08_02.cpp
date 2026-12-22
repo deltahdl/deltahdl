@@ -578,7 +578,7 @@ TEST(SubroutineCallExprParsing, SystemTfCallDataTypeAndExpression) {
   EXPECT_TRUE(
       ParseOk("module m;\n"
               "  int x;\n"
-              "  initial x = $bits(logic [7:0], 1);\n"
+              "  initial x = $size(logic [7:0], 1);\n"
               "endmodule\n"));
 }
 

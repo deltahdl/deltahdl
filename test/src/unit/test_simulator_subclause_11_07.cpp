@@ -113,13 +113,6 @@ TEST(SignedExprSim, UnsignedPreservesBitPattern) {
   EXPECT_EQ(result.words[0].bval, 0u);
 }
 
-TEST(SignedExprSim, EmptyArgsReturnsZero) {
-  SimFixture f;
-  auto* expr = MakeSysCall(f.arena, "$signed", {});
-  auto result = EvalExpr(expr, f.ctx, f.arena);
-  EXPECT_EQ(result.ToUint64(), 0u);
-}
-
 TEST(SignedExprSim, UnsignedOfNegativeFour) {
   SimFixture f;
   auto* var = RunAndFindVar(
