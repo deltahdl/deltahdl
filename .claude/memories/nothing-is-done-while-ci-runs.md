@@ -4,18 +4,18 @@ description: "From the moment a push's runs are watched until judge_run.py gives
 metadata:
   node_type: memory
   type: feedback
-  modified: 2026-12-20T11:00:00.000Z
+  modified: 2026-12-22T23:44:04.000Z
 ---
 
 # Nothing is done while CI runs
 
 After a push, starting `judge_run.py` in the background is the last call of the turn, and the turn ends there. Until the verdict arrives nothing is worked on, read-only work included: no tracing of the next issue, no drafts, no filing, no commits, no task list or memory upkeep, and no look at the watcher's output. The one thing done during a run is what the user asks for in a message sent while it goes on, and nothing beyond it.
 
-**Why:** On 2026-12-20 the user asked for this, after a session had spent run after run tracing issues and writing drafts. It replaces the older rule that read-only work fills the wait.
+**Why:** On 2026-12-20 the user asked for this, after a session had spent run after run tracing issues and writing drafts.
 
 **How to apply:**
 
 - Write down what the next turn needs, `<scratchpad>/push_state.md` above all, before the push, since nothing can be written after it.
 - `judge_run.py` holds a lock on `judge_run.lock` in the repository's `.git` folder for as long as it watches. While it is held `.claude/hooks/ci_wait.py` refuses every tool call, an agent's included, and drops the continue reminder ([[a-continue-reminder-runs-only-with-autopilot]]). A message from the user opens the calls for that one turn. The lock goes with the process, so a watcher that died leaves nothing shut: start it again at once.
-- The judge waits for every run of the push to end before it says anything final. An early red verdict used to set off tracing in the middle of a run, so it is gone, and so is the `--whole` option.
+- The judge waits for every run of the push to end before it says anything final. There is no early red verdict, which would set off tracing in the middle of a run.
 - The verdict's notification starts the work again ([[work-is-pushed-after-each-verdict]]).

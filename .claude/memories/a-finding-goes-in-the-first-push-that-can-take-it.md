@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 86699205-8167-4d43-95d1-668dd7cf1a13
-  modified: 2026-12-21T12:14:03.322Z
+  modified: 2026-12-22T23:44:04.000Z
 ---
 
 # A finding goes in the first push that can take it
@@ -23,6 +23,6 @@ A problem met while working is filed as an issue the moment it is found, unless 
 
 A fault in a tool kept in another repository is filed there instead, since its code is not changed from here ([problems-in-other-repositories-are-filed](problems-in-other-repositories-are-filed.md)).
 
-**Why:** On 2026-12-19 the user asked that every problem met without an issue be given one, in the same message that let a push out once it fixes a single listed failure. A push no longer carries every fix, so what it leaves behind needs a record that outlives the session. Until then a finding made before a push went out got no issue, and a hook, `filing.py`, refused to file one; both are gone. What stands from 2026-12-16 is that filing is not the end of it: a finding left on file keeps deltahdl as wrong as it was, so it is fixed in the first push that can take it rather than waiting behind every issue already open. A decision is the one thing Claude cannot supply, so its issue carries that to a person. On 2026-12-20 the user said again that filing does not wait for CI, after a rule added that day had held findings in `push_state.md` until a run passed, and dozens had gathered there unfiled. On 2026-12-21, while a coverage batch was being closed, the user pointed out that gaps whose traces were set aside could be filed as issues for later investigation, so that they are not lost.
+**Why:** On 2026-12-19 the user asked that every problem met without an issue be given one, in the same message that let a push out once it fixes a single listed failure. A push no longer carries every fix, so what it leaves behind needs a record that outlives the session. Filing is not the end of it, as the user settled on 2026-12-16: a finding left on file keeps deltahdl as wrong as it was, so it is fixed in the first push that can take it rather than waiting behind every issue already open. A decision is the one thing Claude cannot supply, so its issue carries that to a person. On 2026-12-20 the user said again that filing does not wait for CI, after a rule added that day had held findings in `push_state.md` until a run passed, and dozens had gathered there unfiled. On 2026-12-21, while a coverage batch was being closed, the user pointed out that gaps whose traces were set aside could be filed as issues for later investigation, so that they are not lost.
 
 **How to apply:** For each finding, search the tracker, file the issue, then ask whether the rules, the issues and the standard settle what the fix must do. When they do, fix it in the push in hand, or first in the next. When they seem not to, research the standard as [[a-question-the-rules-answer-is-not-a-decision]] sets out, and add `needs decision` only when that leaves the question open. A survey of the standard works the same way: take one section at a time, and file and fix what it turns up before reading the next, so that the tests and commits on `main` show how far it has got.

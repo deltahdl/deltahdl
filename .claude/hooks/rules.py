@@ -18,7 +18,7 @@ COMMIT_RULES = f"""\
 Before this commit or push goes out:
 - Read every function the change writes or grows against etc/clang_tidy/src.yml: at most 50 \
 statements, 4 levels of nesting, 5 parameters, 200 lines and a cognitive complexity of 15.
-- Read it for the clang-tidy checks that failed recently: performance-unnecessary-value-param \
+- Read it for these clang-tidy checks as well: performance-unnecessary-value-param \
 (take a std::function or other heavy object by const reference), \
 performance-inefficient-vector-operation (reserve before a push_back loop), \
 performance-inefficient-string-concatenation (build a string once, not with repeated + in a loop), \

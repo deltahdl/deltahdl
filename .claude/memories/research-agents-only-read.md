@@ -5,12 +5,12 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 44db8656-0feb-4e4a-ac75-00c18d8bd050
-  modified: 2026-12-12T17:00:08.415Z
+  modified: 2026-12-22T23:44:04.000Z
 ---
 
 # An agent only reads
 
-The main session may hand read-only work to an agent of any type. Examples: the `researcher` agent (`.claude/agents/researcher.md`) searching all of test/ for a construct, tracing a code path or listing every caller of a function; the `web-fetch` agent reading a tool's documentation page.
+The main session may hand read-only work to an agent of any type. Examples: the `researcher` agent (`.claude/agents/researcher.md`) searching all of test/ for a construct, tracing a code path or listing every caller of a function; an agent reading a tool's documentation page with WebFetch.
 
 `.claude/hooks/guard_agent.py` refuses:
 
@@ -19,7 +19,7 @@ The main session may hand read-only work to an agent of any type. Examples: the 
 
 The other hooks ignore an agent's calls. So an agent's `lrm.py show` does not count as read in this session's citation ledger.
 
-**Why:** Large searches fill the main context and bring compaction sooner, and each compaction clears the ledger and the declarations; an agent's reading stays out of the main context (#5532). Any agent type may read, so the web-fetch agent can open a documentation page, the only way this session reads one.
+**Why:** Large searches fill the main context and bring compaction sooner, and each compaction clears the ledger and the declarations; an agent's reading stays out of the main context (#5532). WebFetch is among the tools an agent keeps, so a long documentation page can stay out of it too.
 
 **How to apply:**
 

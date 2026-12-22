@@ -1,11 +1,11 @@
 ---
 name: annex-files-are-not-edited
-description: "src/simulator/vpi_user.h is Annex K.2's text and is never edited, even for a platform the annex's portability help misses; the shim goes in the build."
+description: "The six annex headers in src/simulator/ (vpi_user.h, sv_vpi_user.h, vpi_compatibility.h, svdpi.h, svdpi_src.h, svdpi_sv31a.h) are their annexes' text and are never edited: a platform shim goes in the build, and a check the text trips is changed to leave them out."
 metadata:
   node_type: memory
   type: feedback
   originSessionId: 71fdefb1-3397-48b8-838f-7c5e17be7223
-  modified: 2026-11-21T02:55:54.541Z
+  modified: 2026-12-22T23:44:04.000Z
 ---
 
 # Annex files are not edited

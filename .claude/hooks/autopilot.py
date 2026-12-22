@@ -31,8 +31,8 @@ END_CHECK_ERRORS = (
 
 GROUPING = (
     "Before solving, choose what to work next: the first listed issue, then each listed issue whose"
-    " fix goes through code already in hand or shares its source or test files, since one local"
-    " build covers them, then the rest in list order. No subclause or clause label bounds this, so"
+    " fix goes through code already in hand or shares its source or test files, since one trace"
+    " covers them, then the rest in list order. No subclause or clause label bounds this, so"
     " where the list shows one clause at a time, trace on into the clauses it will show next,"
     " leaving out a clause with an open Reconcile issue. A finding no open issue lists is filed as"
     " an issue as soon as it is made, and its issue goes first in what is worked next, whatever"
