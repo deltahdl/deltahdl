@@ -1,10 +1,14 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <vector>
 
+#include "helpers_dpi_c_binding.h"
+#include "helpers_dpi_c_object.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
 #include "simulator/dpi_c_type.h"
+#include "simulator/svdpi.h"
 
 using namespace delta;
 
@@ -83,6 +87,84 @@ TEST(DpiBasicTypes, AnUnsignedByteOutputIsNotABitVectorOfEight) {
   EXPECT_EQ(DpiCTypeOfFormal(
                 Formal(DataTypeKind::kInt, Direction::kInout, true), false),
             "unsigned int*");
+}
+
+template <typename CType>
+struct ObjectInC {
+  static inline CType arrived{};
+  static inline CType leaving{};
+
+  static void Exchange(void (*)(), void** objects, void*) {
+    auto* object = static_cast<CType*>(objects[0]);
+    arrived = *object;
+    *object = leaving;
+  }
+};
+
+template <typename CType>
+DpiArgValue Exchanged(DataTypeKind type, const DpiArgValue& sent, CType arrives,
+                      CType leaves) {
+  ObjectInC<CType>::leaving = leaves;
+  std::vector<DpiArgValue> args = {sent};
+  CallInC({CFormal("a", type, Direction::kInout)}, args,
+          &ObjectInC<CType>::Exchange);
+  EXPECT_EQ(ObjectInC<CType>::arrived, arrives) << static_cast<int>(type);
+  EXPECT_EQ(args[0].type, type) << static_cast<int>(type);
+  return args[0];
+}
+
+TEST(DpiBasicTypes, EachNumericTypeCrossesAsAnObjectOfItsCType) {
+  constexpr long long kWide = 1LL << 40;
+  EXPECT_EQ(Exchanged<char>(DataTypeKind::kByte, DpiArgValue::FromInt(-5),
+                            static_cast<char>(-5), 'A')
+                .AsInt(),
+            65);
+  EXPECT_EQ(Exchanged<short>(DataTypeKind::kShortint, DpiArgValue::FromInt(300),
+                             300, -301)
+                .AsInt(),
+            -301);
+  EXPECT_EQ(Exchanged<int>(DataTypeKind::kInt, DpiArgValue::FromInt(-70000),
+                           -70000, 70001)
+                .AsInt(),
+            70001);
+  EXPECT_EQ(
+      Exchanged<long long>(DataTypeKind::kLongint,
+                           DpiArgValue::FromLongint(kWide), kWide, -kWide - 1)
+          .AsLongint(),
+      -kWide - 1);
+  EXPECT_EQ(Exchanged<double>(DataTypeKind::kReal, DpiArgValue::FromReal(0.1),
+                              0.1, -2.7)
+                .AsReal(),
+            -2.7);
+  EXPECT_EQ(Exchanged<double>(DataTypeKind::kRealtime,
+                              DpiArgValue::FromReal(1.3), 1.3, 4.9)
+                .AsReal(),
+            4.9);
+  EXPECT_EQ(Exchanged<float>(DataTypeKind::kShortreal,
+                             DpiArgValue::FromReal(0.1), 0.1F, -1.5F)
+                .AsReal(),
+            -1.5);
+}
+
+TEST(DpiBasicTypes, AChandleAndTheScalarsCrossAsObjectsOfTheirCTypes) {
+  int first = 0;
+  int second = 0;
+  EXPECT_EQ(Exchanged<void*>(DataTypeKind::kChandle,
+                             DpiArgValue::FromChandle(&first), &first, &second)
+                .AsChandle(),
+            &second);
+  EXPECT_EQ(Exchanged<svBit>(DataTypeKind::kBit, DpiArgValue::FromBit(sv_1),
+                             sv_1, sv_0)
+                .AsBit(),
+            sv_0);
+  EXPECT_EQ(Exchanged<svLogic>(DataTypeKind::kLogic,
+                               DpiArgValue::FromLogic(sv_z), sv_z, sv_x)
+                .AsLogic(),
+            sv_x);
+  EXPECT_EQ(Exchanged<svLogic>(DataTypeKind::kReg, DpiArgValue::FromLogic(sv_x),
+                               sv_x, sv_z)
+                .AsLogic(),
+            sv_z);
 }
 
 }  // namespace

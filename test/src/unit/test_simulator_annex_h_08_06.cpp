@@ -1,11 +1,16 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <string>
 #include <type_traits>
 
+#include "helpers_dpi_c_binding.h"
+#include "helpers_dpi_c_object.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
+#include "simulator/dpi_c_call.h"
 #include "simulator/dpi_c_type.h"
+#include "simulator/dpi_runtime.h"
 #include "simulator/svdpi.h"
 #include "simulator/svdpi_open_array.h"
 
@@ -52,6 +57,17 @@ TEST(DpiPassingByHandle, TheHandleIsAGenericPointerReadThroughTheLibrary) {
   EXPECT_EQ(svHigh(kHandle, 1), 3);
   EXPECT_EQ(svLeft(kHandle, 2), 2);
   EXPECT_EQ(svRight(kHandle, 2), 5);
+}
+
+TEST(DpiPassingByHandle, TheCallHandsCTheHandleItself) {
+  const DpiRtFunction kImport = CImport(
+      "total", DataTypeKind::kInt,
+      {OpenFormal(CFormal("a", DataTypeKind::kInt, Direction::kInput))});
+  const std::string kSource = DpiCTrampolineSource({&kImport});
+  EXPECT_NE(kSource.find("  *(int*)result = ((int (*)(void*))symbol)"
+                         "(*(void**)args[0]);\n"),
+            std::string::npos)
+      << kSource;
 }
 
 }  // namespace

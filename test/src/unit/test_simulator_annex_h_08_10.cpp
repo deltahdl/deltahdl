@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+#include "helpers_dpi_c_binding.h"
+#include "helpers_dpi_c_object.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
 #include "simulator/dpi_c_type.h"
@@ -150,6 +152,41 @@ TEST(DpiStringArgumentRules, TheDirectionAppliesToThePointer) {
             "const char**");
   EXPECT_EQ(DpiCTypeOfFormal(StringFormal(Direction::kInout), false),
             "const char**");
+}
+
+TEST(DpiStringArguments, AnInoutStringIsReadFromTheAddressCLeaves) {
+  std::vector<DpiArgValue> args = {DpiArgValue::FromString("before"),
+                                   DpiArgValue::FromString("kept")};
+  CallInC({CFormal("s", DataTypeKind::kString, Direction::kInout),
+           CFormal("k", DataTypeKind::kString, Direction::kInout)},
+          args, [](void (*)(), void** objects, void*) {
+            auto* text = static_cast<const char**>(objects[0]);
+            EXPECT_STREQ(*text, "before");
+            *text = "after";
+            EXPECT_STREQ(*static_cast<const char**>(objects[1]), "kept");
+          });
+  EXPECT_EQ(args[0].AsString(), "after");
+  EXPECT_EQ(args[1].AsString(), "kept");
+}
+
+TEST(DpiStringArguments, AnInputStringsNewAddressDoesNotReachTheActual) {
+  std::vector<DpiArgValue> args = {DpiArgValue::FromString("original")};
+  CallInC({CFormal("s", DataTypeKind::kString, Direction::kInput)}, args,
+          [](void (*)(), void** objects, void*) {
+            auto* text = static_cast<const char**>(objects[0]);
+            EXPECT_STREQ(*text, "original");
+            *text = "rewritten";
+          });
+  EXPECT_EQ(args[0].AsString(), "original");
+}
+
+TEST(DpiStringArguments, AnOutputStringIsReadFromTheAddressCWrites) {
+  std::vector<DpiArgValue> args = {DpiArgValue::FromString("")};
+  CallInC({CFormal("s", DataTypeKind::kString, Direction::kOutput)}, args,
+          [](void (*)(), void** objects, void*) {
+            *static_cast<const char**>(objects[0]) = "written";
+          });
+  EXPECT_EQ(args[0].AsString(), "written");
 }
 
 }  // namespace

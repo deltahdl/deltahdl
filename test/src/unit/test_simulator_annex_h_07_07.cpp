@@ -1,7 +1,10 @@
 #include <gtest/gtest.h>
 
 #include <type_traits>
+#include <vector>
 
+#include "helpers_dpi_c_binding.h"
+#include "helpers_dpi_c_object.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
 #include "simulator/dpi_c_type.h"
@@ -101,6 +104,88 @@ TEST(DpiCanonicalRepresentation, TwoStateInBitVecValFourStateInLogicVecVal) {
   EXPECT_EQ(delta::DpiCanonicalElementType(DataTypeKind::kReal), "");
   EXPECT_EQ(delta::DpiCanonicalElementType(DataTypeKind::kString), "");
   EXPECT_EQ(delta::DpiCanonicalElementType(DataTypeKind::kStruct), "");
+}
+
+TEST(DpiCanonicalRepresentation, ATwoStateArrayCrossesLeastSignificantFirst) {
+  std::vector<delta::DpiArgValue> args = {delta::DpiArgValue::FromLogicVecWords(
+      {{0x89ABCDEFU, 0}, {0x12U, 0}}, 40, delta::DataTypeKind::kBit)};
+  CallInC({PackedFormal(delta::DataTypeKind::kBit, 40)}, args,
+          [](void (*)(), void** objects, void*) {
+            auto* words = static_cast<svBitVecVal*>(objects[0]);
+            EXPECT_EQ(words[0], 0x89ABCDEFU);
+            EXPECT_EQ(words[1], 0x12U);
+            words[0] = 0x76543210U;
+            words[1] = 0xFFFFFF5AU;
+          });
+  ExpectCanonicalWords(args[0], {{0x76543210U, 0}, {0x5AU, 0}});
+  EXPECT_EQ(args[0].VecWidth(), 40U);
+}
+
+TEST(DpiCanonicalRepresentation, AFourStateArrayCrossesAsPairsOfWords) {
+  std::vector<delta::DpiArgValue> args = {delta::DpiArgValue::FromLogicVecWords(
+      {{0xF0F0F0F0U, 0x0000FFFFU}, {0x3U, 0x1U}}, 40,
+      delta::DataTypeKind::kLogic)};
+  CallInC({PackedFormal(delta::DataTypeKind::kLogic, 40)}, args,
+          [](void (*)(), void** objects, void*) {
+            auto* words = static_cast<svLogicVecVal*>(objects[0]);
+            EXPECT_EQ(words[0].aval, 0xF0F0F0F0U);
+            EXPECT_EQ(words[0].bval, 0x0000FFFFU);
+            EXPECT_EQ(words[1].aval, 0x3U);
+            EXPECT_EQ(words[1].bval, 0x1U);
+            words[0] = {0x1U, 0x2U};
+            words[1] = {0xFFFFFF04U, 0xFFFFFF80U};
+          });
+  ExpectCanonicalWords(args[0], {{0x1U, 0x2U}, {0x04U, 0x80U}});
+}
+
+TEST(DpiCanonicalRepresentation, IntegerAndTimeCrossAsFourStateArrays) {
+  std::vector<delta::DpiArgValue> args = {
+      delta::DpiArgValue::FromLogicVec({0x0000F0F0U, 0x00FF00FFU}),
+      delta::DpiArgValue::FromLogicVecWords({{0x11U, 0}, {0x22U, 0x20U}}, 64,
+                                            delta::DataTypeKind::kTime)};
+  CallInC(
+      {CFormal("i", delta::DataTypeKind::kInteger, delta::Direction::kInout),
+       CFormal("t", delta::DataTypeKind::kTime, delta::Direction::kInout)},
+      args, [](void (*)(), void** objects, void*) {
+        auto* integer = static_cast<svLogicVecVal*>(objects[0]);
+        EXPECT_EQ(integer->aval, 0x0000F0F0U);
+        EXPECT_EQ(integer->bval, 0x00FF00FFU);
+        *integer = {0x5U, 0x6U};
+        auto* time = static_cast<svLogicVecVal*>(objects[1]);
+        EXPECT_EQ(time[0].aval, 0x11U);
+        EXPECT_EQ(time[1].aval, 0x22U);
+        EXPECT_EQ(time[1].bval, 0x20U);
+        time[1] = {0x80000000U, 0x40000000U};
+      });
+  EXPECT_EQ(args[0].AsLogicVec().aval, 0x5U);
+  EXPECT_EQ(args[0].AsLogicVec().bval, 0x6U);
+  ExpectCanonicalWords(args[1], {{0x11U, 0}, {0x80000000U, 0x40000000U}});
+}
+
+TEST(DpiCanonicalRepresentation, AnArrayOfOneBitIsOneCanonicalElement) {
+  delta::DpiArgValue reg = delta::DpiArgValue::FromLogic(sv_x);
+  reg.type = delta::DataTypeKind::kReg;
+  std::vector<delta::DpiArgValue> args = {delta::DpiArgValue::FromBit(sv_1),
+                                          delta::DpiArgValue::FromLogic(sv_z),
+                                          reg};
+  CallInC({PackedFormal(delta::DataTypeKind::kBit, 1),
+           PackedFormal(delta::DataTypeKind::kLogic, 1),
+           PackedFormal(delta::DataTypeKind::kReg, 1)},
+          args, [](void (*)(), void** objects, void*) {
+            auto* bit = static_cast<svBitVecVal*>(objects[0]);
+            EXPECT_EQ(*bit & 1U, 1U);
+            *bit = 0xFFFFFFFEU;
+            auto* logic = static_cast<svLogicVecVal*>(objects[1]);
+            EXPECT_EQ(logic->aval & 1U, 0U);
+            EXPECT_EQ(logic->bval & 1U, 1U);
+            *logic = {0xFFFFFFFFU, 0xFFFFFFFEU};
+            const auto* held = static_cast<const svLogicVecVal*>(objects[2]);
+            EXPECT_EQ(held->aval & 1U, 1U);
+            EXPECT_EQ(held->bval & 1U, 1U);
+          });
+  ExpectCanonicalWords(args[0], {{0, 0}});
+  ExpectCanonicalWords(args[1], {{1, 0}});
+  ExpectCanonicalWords(args[2], {{1, 1}});
 }
 
 }  // namespace

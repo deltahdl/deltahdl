@@ -4,6 +4,7 @@
 #include <string>
 
 #include "helpers_dpi_c_binding.h"
+#include "helpers_dpi_c_object.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
 #include "simulator/dpi_c_call.h"
@@ -115,6 +116,29 @@ TEST(DpiCTrampolineSource, AFormalOrResultWithNoCLayoutHereIsNamed) {
                 "k", DataTypeKind::kLongint,
                 {CFormal("t", DataTypeKind::kTime, Direction::kInput)})),
             "");
+}
+
+TEST(DpiCTrampolineSource, AnAggregateIsCallableWhenEveryPartOfItHasACLayout) {
+  const DpiArg kInt = CFormal("n", DataTypeKind::kInt, Direction::kInput);
+  DpiArg unsized = kInt;
+  unsized.has_unpacked_dimensions = true;
+  const DpiArg kLaidOut = StructFormal("laid_out", {kInt});
+  const DpiArg kPartless = StructFormal("partless", {kInt, unsized});
+  for (const DpiArg& formal :
+       {kLaidOut, SizedFormal(kLaidOut, {{0, 1}}), OpenFormal(kLaidOut),
+        SizedFormal(kInt, {{0, 1}}), OpenFormal(kInt)}) {
+    DpiRtFunction import = CImport("f", DataTypeKind::kVoid, {formal});
+    EXPECT_EQ(DpiImportNotCallableInC(import), "");
+    import.is_task = true;
+    EXPECT_EQ(DpiImportNotCallableInC(import), "");
+  }
+  for (const DpiArg& formal :
+       {kPartless, SizedFormal(kPartless, {{0, 1}}), OpenFormal(kPartless)}) {
+    EXPECT_EQ(
+        DpiImportNotCallableInC(CImport("f", DataTypeKind::kVoid, {formal})),
+        "deltahdl does not yet lay out in C the type of its formal "
+        "'partless'");
+  }
 }
 
 }  // namespace

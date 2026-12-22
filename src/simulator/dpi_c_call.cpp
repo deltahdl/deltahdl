@@ -537,7 +537,6 @@ std::size_t ScalarBytes(DpiCObject object) {
       return sizeof(double);
     case DpiCObject::kPointer:
     case DpiCObject::kString:
-    case DpiCObject::kOpenArray:
       return sizeof(void*);
     default:
       return sizeof(int);
@@ -721,7 +720,7 @@ void DpiStoreInCObject(const DpiArg& formal, const DpiArgValue& value,
 
 void DpiStoreResultInCObject(DataTypeKind kind, const DpiArgValue& value,
                              void* result) {
-  if (kind == DataTypeKind::kVoid || result == nullptr) return;
+  if (kind == DataTypeKind::kVoid) return;
   DpiCStorage storage;
   storage.object = ObjectOfSmallKind(kind);
   StoreValue(storage, kind, value);
