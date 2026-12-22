@@ -918,4 +918,34 @@ TEST(HierarchicalSubroutineDefinition, AnUnannouncedDefinitionIsRefused) {
   }
 }
 
+constexpr const char* kExternAmongOthers =
+    "interface ifc;\n"
+    "  logic busy;\n"
+    "  task inner(); endtask\n"
+    "  extern task other();\n"
+    "  extern task my_task(input int x);\n"
+    "endinterface\n";
+
+TEST(InterfaceSubroutines, AHierarchicalBodyFindsItsExternAmongOtherItems) {
+  EXPECT_TRUE(ElabOk(std::string(kExternAmongOthers) +
+                     "task ifc.my_task(input int x);\n"
+                     "endtask\n"
+                     "module m;\n"
+                     "endmodule\n"));
+}
+
+TEST(InterfaceSubroutines, AHierarchicalBodyOfATaskThatIsNotExternIsError) {
+  ElabFixture f;
+  ElaborateSrc(std::string(kExternAmongOthers) +
+                   "task ifc.inner();\n"
+                   "endtask\n"
+                   "module m;\n"
+                   "endmodule\n",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "no matching extern prototype for 'ifc.inner' in "
+                            "interface 'ifc'",
+                            7, "25.7"));
+}
+
 }  // namespace

@@ -278,8 +278,7 @@ void Lexer::TryRecognizeFsmStatePragma(std::string_view body, SourceLoc loc) {
 }
 
 static bool LocBefore(SourceLoc a, SourceLoc b) {
-  return a.file_id == b.file_id &&
-         (a.line < b.line || (a.line == b.line && a.column < b.column));
+  return a.line < b.line || (a.line == b.line && a.column < b.column);
 }
 
 std::string_view Lexer::ClaimFsmEnumPragma(SourceLoc before) {

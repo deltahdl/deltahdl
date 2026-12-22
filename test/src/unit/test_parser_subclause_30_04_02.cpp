@@ -411,4 +411,18 @@ TEST(SpecifyPathParsing, SimplePathEndsWithASemicolon) {
       ReportedError(r.diags, "expected ';', got 'endspecify'", 4, "30.4"));
 }
 
+TEST(SpecifyPathParsing, AnAssignmentOperatorJoinsNoPath) {
+  auto r = Parse(
+      "module m;\n"
+      "  specify\n"
+      "    (a +=> y) = 1;\n"
+      "    (a += y) = 1;\n"
+      "  endspecify\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(r.diags, "path joins its source to its destination",
+                            4, "30.4.2"));
+  EXPECT_FALSE(ReportedError(
+      r.diags, "path joins its source to its destination", 3, "30.4.2"));
+}
+
 }  // namespace

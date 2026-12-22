@@ -291,4 +291,18 @@ TEST(FsmPragmaBinding,
   EXPECT_EQ(Described(r.cu->programs.front()->fsms), "pst//pe/P0");
 }
 
+TEST(FsmPragmaBinding, APragmaAfterTheNameOfAParameterNamesNoState) {
+  for (const char* const kSpace : {" ", "\n      "}) {
+    EXPECT_EQ(FsmsWritten(std::string("module top;\n"
+                                      "  parameter /* tool enum e */ A = 0;\n"
+                                      "  /* tool state_vector cs */\n"
+                                      "  logic [1:0] /* tool enum e */ cs;\n"
+                                      "  parameter B") +
+                          kSpace +
+                          "/* tool enum e */ = 1;\n"
+                          "endmodule\n"),
+              "cs//e/A");
+  }
+}
+
 }  // namespace

@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "fixture_parser.h"
 #include "helpers_parser_verify.h"
 #include "helpers_reported_error.h"
@@ -276,6 +278,32 @@ TEST(EdgeControlSpecifierParsing, SplitFormEmbeddedSpaceRejected) {
       "module m;\n"
       "specify\n"
       "  $setup(data, edge [0 x] clk, 10);\n"
+      "endspecify\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(
+      r.diags, "edge_descriptor may not contain embedded spaces", 3, "31.5"));
+}
+
+TEST(EdgeControlSpecifierParsing, OnlyALevelPairedWithAnotherIsADescriptor) {
+  for (const char* const kList : {"2", "0 a", "0 xx", "+", "01, +"}) {
+    auto r = Parse(std::string("module m;\n"
+                               "specify\n"
+                               "  $setup(data, edge [") +
+                   kList +
+                   "] clk, 10);\n"
+                   "endspecify\n"
+                   "endmodule\n");
+    EXPECT_TRUE(ReportedError(r.diags, "invalid edge_descriptor", 3, "31.5"))
+        << kList;
+  }
+}
+
+TEST(EdgeControlSpecifierParsing, ADescriptorSplitOverTwoLinesIsRejected) {
+  auto r = Parse(
+      "module m;\n"
+      "specify\n"
+      "  $setup(data, edge [0\n"
+      "                      x] clk, 10);\n"
       "endspecify\n"
       "endmodule\n");
   EXPECT_TRUE(ReportedError(

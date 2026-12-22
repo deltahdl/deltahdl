@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <string>
 #include <vector>
 
 #include "fixture_parser.h"
@@ -269,6 +270,20 @@ TEST(PulseControlSpecparamParsing, PathSpecificBareLimitIsReported) {
   EXPECT_EQ(item->pathpulse_output, "q");
   EXPECT_NE(item->pathpulse_reject, nullptr);
   EXPECT_EQ(item->pathpulse_error, nullptr);
+}
+
+TEST(PulseControlSpecparamParsing, ASelectedTerminalWithoutLimitsIsReported) {
+  for (const char* const kRest : {"[0];\n  endspecify\nendmodule\n", "[0"}) {
+    auto r = Parse(std::string("module m;\n"
+                               "  specify\n"
+                               "    specparam PATHPULSE$a") +
+                   kRest);
+    EXPECT_TRUE(ReportedError(r.diags,
+                              "a PATHPULSE$ specparam names each terminal "
+                              "whole, without selecting a bit or a part of it",
+                              3, "30.7.1"))
+        << kRest;
+  }
 }
 
 }  // namespace

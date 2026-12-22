@@ -404,6 +404,42 @@ TEST(DelayedSignalCopies, DelayedSignalNamedByOneOfTwoChecksIsShared) {
             "1 1\n");
 }
 
+std::string UndeclaredCopyOf(const std::string& checks,
+                             const std::string& value) {
+  SimFixture f;
+  return RunCapture(
+      "module top(output reg clk = 0, output reg [3:0] d = 0);\n"
+      "  reg n = 0;\n"
+      "  specify\n" +
+          checks +
+          "  endspecify\n"
+          "  initial begin\n"
+          "    #10 d = 4'b" +
+          value +
+          ";\n"
+          "    #1 $display(\"%b\", dd);\n"
+          "  end\n"
+          "endmodule\n",
+      f);
+}
+
+TEST(DelayedSignalCopies, AnUndeclaredCopyHoldsEveryBitItsChecksName) {
+  EXPECT_EQ(UndeclaredCopyOf(
+                "    $setuphold(posedge clk, d[1], 5, 5, n, , , dclk, dd[1]);\n"
+                "    $setuphold(posedge clk, d[2], 5, 5, n, , , dclk, dd[2]);\n"
+                "    $setuphold(posedge clk, d[0], 5, 5, n, , , dclk, "
+                "dd[0]);\n",
+                "0101"),
+            "101\n");
+}
+
+TEST(DelayedSignalCopies, AnUndeclaredCopyOfOneBitIsOneBitWide) {
+  EXPECT_EQ(UndeclaredCopyOf(
+                "    $setuphold(posedge clk, d[2], 5, 5, n, , , dclk, dd);\n",
+                "0100"),
+            "1\n");
+}
+
 std::string DelayedSignalTrace(const std::string& check,
                                TimingCheckInvocationOptions o) {
   SimFixture f;

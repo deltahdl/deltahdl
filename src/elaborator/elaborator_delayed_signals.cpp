@@ -22,9 +22,8 @@ std::unordered_map<std::string_view, const DataType*> DeclaredTypes(
     if (!port.name.empty()) types[port.name] = &port.data_type;
   }
   for (const auto* item : decl->items) {
-    if ((item->kind == ModuleItemKind::kNetDecl ||
-         item->kind == ModuleItemKind::kVarDecl) &&
-        !item->name.empty()) {
+    if (item->kind == ModuleItemKind::kNetDecl ||
+        item->kind == ModuleItemKind::kVarDecl) {
       types[item->name] = &item->data_type;
     }
   }
@@ -64,7 +63,7 @@ class DelayedNetCollector {
     int64_t idx = index->kind == ExprKind::kIntegerLiteral
                       ? static_cast<int64_t>(index->int_val)
                       : 0;
-    net.max_index = net.indexed ? std::max(net.max_index, idx) : idx;
+    net.max_index = std::max(net.max_index, idx);
     net.indexed = true;
   }
 
@@ -79,8 +78,7 @@ class DelayedNetCollector {
       if (p.indexed) {
         net->data_type.packed_dim_left = MakeInteger(p.max_index, arena);
         net->data_type.packed_dim_right = MakeInteger(0, arena);
-      } else if (p.original != nullptr &&
-                 p.original->range_kind == SpecifyRangeKind::kNone) {
+      } else if (p.original->range_kind == SpecifyRangeKind::kNone) {
         auto it = types_.find(p.original->name);
         if (it != types_.end()) net->data_type = *it->second;
       }
