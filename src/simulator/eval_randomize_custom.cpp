@@ -203,6 +203,18 @@ bool RefsNamedRandVar(const Expr* e, std::string_view name) {
   return false;
 }
 
+std::vector<std::string> RandNamesRead(const Expr* e,
+                                       const std::vector<RandInfo>& rands) {
+  std::vector<std::string> read;
+  for (const auto& ri : rands) {
+    if (RefsNamedRandVar(e, ri.name) ||
+        (!ri.array_base.empty() && RefsNamedRandVar(e, ri.array_base))) {
+      read.push_back(ri.name);
+    }
+  }
+  return read;
+}
+
 ConstraintExpr MakeCustomConstraint(const Expr* rel,
                                     std::vector<RandInfo>& rands,
                                     RandomizeCtx& rc) {
@@ -211,12 +223,7 @@ ConstraintExpr MakeCustomConstraint(const Expr* rel,
   for (const auto& ri : rands) names.push_back(ri.name);
   ConstraintExpr ce;
   ce.kind = ConstraintKind::kCustom;
-  for (const auto& ri : rands) {
-    if (RefsNamedRandVar(rel, ri.name) ||
-        (!ri.array_base.empty() && RefsNamedRandVar(rel, ri.array_base))) {
-      ce.ref_vars.push_back(ri.name);
-    }
-  }
+  ce.ref_vars = RandNamesRead(rel, rands);
   ce.eval_fn = [rel, names,
                 &rc](const std::unordered_map<std::string, int64_t>& vals) {
     return EvalCustomRelation(rel, names, rc, vals);

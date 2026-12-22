@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <random>
 #include <string>
 #include <string_view>
@@ -109,6 +110,7 @@ struct ConstraintExpr {
   std::string size_var;
 
   std::function<bool(const std::unordered_map<std::string, int64_t>&)> cond_fn;
+  std::optional<std::vector<std::string>> cond_refs;
 
   std::vector<ConstraintExpr> else_constraints;
 

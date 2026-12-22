@@ -25,6 +25,31 @@ struct PropagationSet {
   std::vector<const ConstraintExpr*> unary;
 };
 
+bool HoldsAtDecidedValues(
+    const ConstraintExpr& implication,
+    const std::unordered_map<std::string, int64_t>& values) {
+  if (!implication.cond_refs) return false;
+  return std::ranges::all_of(
+             *implication.cond_refs,
+             [&values](const std::string& n) { return values.contains(n); }) &&
+         implication.cond_fn(values);
+}
+
+void CollectPropagated(
+    const ConstraintExpr& c,
+    const std::function<bool(const ConstraintExpr&)>& honored,
+    const std::unordered_map<std::string, int64_t>& values,
+    PropagationSet& out);
+
+void CollectFirstPropagated(
+    const std::vector<ConstraintExpr>& constraints, size_t count,
+    const std::function<bool(const ConstraintExpr&)>& honored,
+    const std::unordered_map<std::string, int64_t>& values,
+    PropagationSet& out) {
+  for (size_t i = 0; i < count; ++i)
+    CollectPropagated(constraints[i], honored, values, out);
+}
+
 void CollectPropagated(
     const ConstraintExpr& c,
     const std::function<bool(const ConstraintExpr&)>& honored,
@@ -34,13 +59,17 @@ void CollectPropagated(
     case ConstraintKind::kSoft:
       if (honored(c)) CollectPropagated(*c.inner, honored, values, out);
       return;
-    case ConstraintKind::kForeach: {
-      size_t count =
-          ClampCountToSize(c.sub_constraints.size(), c.size_var, values);
-      for (size_t i = 0; i < count; ++i)
-        CollectPropagated(c.sub_constraints[i], honored, values, out);
+    case ConstraintKind::kForeach:
+      CollectFirstPropagated(
+          c.sub_constraints,
+          ClampCountToSize(c.sub_constraints.size(), c.size_var, values),
+          honored, values, out);
       return;
-    }
+    case ConstraintKind::kImplication:
+      if (HoldsAtDecidedValues(c, values))
+        CollectFirstPropagated(c.sub_constraints, c.sub_constraints.size(),
+                               honored, values, out);
+      return;
     case ConstraintKind::kCustom:
       if (!c.derive_fn || c.co_var_name.empty()) return;
       out.binary.push_back({c.var_name, c.derive_cmp, c.co_var_name});

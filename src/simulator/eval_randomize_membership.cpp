@@ -214,6 +214,7 @@ bool TryImplicationConstraint(const Expr* rel, std::vector<RandInfo>& rands,
   for (const auto& ri : rands) names.push_back(ri.name);
   out.kind = ConstraintKind::kImplication;
   out.ref_vars = names;
+  out.cond_refs = RandNamesRead(rel->lhs, rands);
   out.cond_fn = [antecedent = rel->lhs, names,
                  &rc](const std::unordered_map<std::string, int64_t>& vals) {
     return EvalCustomRelation(antecedent, names, rc, vals);
@@ -231,6 +232,7 @@ ConstraintExpr SoftImplication(const Expr* rel, std::vector<RandInfo>& rands,
   ConstraintExpr out;
   out.kind = ConstraintKind::kImplication;
   out.ref_vars = consequent.ref_vars;
+  out.cond_refs = RandNamesRead(rel->lhs, rands);
   out.cond_fn = [antecedent = rel->lhs, names,
                  &rc](const std::unordered_map<std::string, int64_t>& vals) {
     return EvalCustomRelation(antecedent, names, rc, vals);
@@ -249,6 +251,7 @@ bool TryConjunctionConstraint(const Expr* rel, std::vector<RandInfo>& rands,
   }
   out.kind = ConstraintKind::kImplication;
   for (const auto& ri : rands) out.ref_vars.push_back(ri.name);
+  out.cond_refs.emplace();
   out.cond_fn = [](const std::unordered_map<std::string, int64_t>&) {
     return true;
   };

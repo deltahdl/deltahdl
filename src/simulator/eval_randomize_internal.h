@@ -146,6 +146,8 @@ int64_t EvalCustomValue(const Expr* e, const std::vector<std::string>& names,
                         RandomizeCtx& rc,
                         const std::unordered_map<std::string, int64_t>& vals);
 bool RefsNamedRandVar(const Expr* e, std::string_view name);
+std::vector<std::string> RandNamesRead(const Expr* e,
+                                       const std::vector<RandInfo>& rands);
 void SetLocalWords(Logic4Vec& value, int64_t v);
 int64_t HeldToVariable(int64_t v, const std::string& name, RandomizeCtx& rc);
 ConstraintExpr MakeCustomConstraint(const Expr* rel,

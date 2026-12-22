@@ -279,6 +279,7 @@ bool TryJointImplication(const Expr* rel, JointVarScope& scope,
     return false;
   out.kind = ConstraintKind::kImplication;
   out.ref_vars.assign(scope.names.begin(), scope.names.end());
+  CollectJointRefs(rel->lhs, scope.names, out.cond_refs.emplace());
   out.cond_fn = [antecedent = rel->lhs, &scope,
                  &rc](const std::unordered_map<std::string, int64_t>& vals) {
     return EvalJointTrial(antecedent, scope.owner, scope.rands, rc, vals)
@@ -298,6 +299,7 @@ ConstraintExpr BuildJointRelation(const Expr* rel, JointVarScope& scope,
       rel->rhs != nullptr) {
     out.kind = ConstraintKind::kImplication;
     out.ref_vars.assign(scope.names.begin(), scope.names.end());
+    out.cond_refs.emplace();
     out.cond_fn = [](const std::unordered_map<std::string, int64_t>&) {
       return true;
     };

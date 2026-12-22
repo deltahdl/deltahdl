@@ -52,6 +52,7 @@ void ScopeConstraint(ConstraintExpr& ce, const std::string& prefix) {
   }
   for (auto* names : {&ce.unique_vars, &ce.reduce_vars, &ce.ref_vars})
     ScopeNames(*names, prefix);
+  if (ce.cond_refs) ScopeNames(*ce.cond_refs, prefix);
   for (auto& sub : ce.sub_constraints) ScopeConstraint(sub, prefix);
   for (auto& sub : ce.else_constraints) ScopeConstraint(sub, prefix);
   if (ce.inner != nullptr) ScopeConstraint(*ce.inner, prefix);
