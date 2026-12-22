@@ -501,9 +501,10 @@ void CheckFilename(const Expr* call, const Walk& w, Subclause subclause) {
       subclause);
 }
 
-void CheckDumpfile(const Expr* call, const Walk& w) {
+void CheckWrittenFilename(const Expr* call, const Walk& w,
+                          Subclause subclause) {
   if (call->args.empty() || call->args[0] == nullptr) return;
-  CheckFilename(call, w, Subclause("21.7.1.1"));
+  CheckFilename(call, w, subclause);
 }
 
 void CheckReadmem(const Expr* call, const Walk& w) {
@@ -524,7 +525,12 @@ void CheckExpr(const Expr* e, const Walk& w) {
   if (e->callee == "$test$plusargs") CheckTestPlusargs(e, w);
   if (e->callee == "$value$plusargs") CheckValuePlusargs(e, w);
   if (e->callee == "$readmemh" || e->callee == "$readmemb") CheckReadmem(e, w);
-  if (e->callee == "$dumpfile") CheckDumpfile(e, w);
+  if (e->callee == "$dumpfile") {
+    CheckWrittenFilename(e, w, Subclause("21.7.1.1"));
+  }
+  if (e->callee == "$sdf_annotate") {
+    CheckWrittenFilename(e, w, Subclause("32.9"));
+  }
   ForEachExprChild(e, [&w](const Expr* child) { CheckExpr(child, w); });
 }
 

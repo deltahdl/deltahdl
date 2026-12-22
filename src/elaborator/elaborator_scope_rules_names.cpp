@@ -214,6 +214,13 @@ void PopulatePackageProvidedNames(const CompilationUnit* unit,
   AddPackageProvidedNames(unit, pkg, names, visited);
 }
 
+static const Expr* ValueInArg(const Expr* call, std::size_t index) {
+  const Expr* arg = call->args[index];
+  const bool kNamesInstance =
+      call->callee == "$sdf_annotate" && index == 1 && arg != nullptr;
+  return kNamesInstance ? arg->index : arg;
+}
+
 static void CollectBareIdentOperands(const Expr* e,
                                      std::vector<const Expr*>& out) {
   bool lhs_names_no_value =
@@ -230,7 +237,8 @@ static void CollectBareIdentOperands(const Expr* e,
   CollectBareIdents(e->stream_range, out);
   if (!CallArgsNameNoValue(e) && !ArgNamesDesignElement(e)) {
     for (std::size_t i = 0; i < e->args.size(); ++i) {
-      if (!ArgNamesCoverageScope(e, i)) CollectBareIdents(e->args[i], out);
+      if (!ArgNamesCoverageScope(e, i))
+        CollectBareIdents(ValueInArg(e, i), out);
     }
   }
   for (const auto* el : e->elements) CollectBareIdents(el, out);

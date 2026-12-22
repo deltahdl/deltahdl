@@ -1,8 +1,4 @@
-#include <cstdint>
-#include <optional>
-#include <string>
 #include <string_view>
-#include <vector>
 
 #include "simulator/sdf_annotate_internal.h"
 #include "simulator/sdf_parser.h"
@@ -31,57 +27,7 @@ void AnnotateSdfTimingCheckEntry(const SdfTimingCheck& tc,
                                  SpecifyManager& mgr, SdfMtm mtm,
                                  SdfAnnotationResult& result);
 
-std::optional<std::string> SdfCellPrefixInRegion(std::string_view instance,
-                                                 std::string_view region_prefix,
-                                                 std::string_view design_root) {
-  if (design_root.empty()) return std::string();
-  std::string path(instance);
-  for (char& divider : path) {
-    if (divider == '/') divider = '.';
-  }
-  std::string prefix;
-  if (path == design_root) {
-    prefix.clear();
-  } else if (path.size() > design_root.size() &&
-             path.compare(0, design_root.size(), design_root) == 0 &&
-             path[design_root.size()] == '.') {
-    prefix = path.substr(design_root.size() + 1) + ".";
-  } else {
-    prefix = std::string(region_prefix);
-    if (!path.empty()) prefix += path + ".";
-  }
-  if (prefix.compare(0, region_prefix.size(), region_prefix) != 0)
-    return std::nullopt;
-  return prefix;
-}
-
 namespace {
-
-std::vector<SdfCellEntryRef> BuildDerivedSdfCellOrder(const SdfCell& cell) {
-  std::vector<SdfCellEntryRef> derived;
-  derived.reserve(cell.iopaths.size() + cell.pulse_limits.size() +
-                  cell.interconnects.size() + cell.devices.size() +
-                  cell.specparams.size() + cell.timing_checks.size());
-  for (uint32_t i = 0; i < cell.iopaths.size(); ++i) {
-    derived.push_back({SdfCellEntryKind::kIopath, i});
-  }
-  for (uint32_t i = 0; i < cell.pulse_limits.size(); ++i) {
-    derived.push_back({SdfCellEntryKind::kPulseLimit, i});
-  }
-  for (uint32_t i = 0; i < cell.interconnects.size(); ++i) {
-    derived.push_back({SdfCellEntryKind::kInterconnect, i});
-  }
-  for (uint32_t i = 0; i < cell.devices.size(); ++i) {
-    derived.push_back({SdfCellEntryKind::kDevice, i});
-  }
-  for (uint32_t i = 0; i < cell.specparams.size(); ++i) {
-    derived.push_back({SdfCellEntryKind::kSpecparam, i});
-  }
-  for (uint32_t i = 0; i < cell.timing_checks.size(); ++i) {
-    derived.push_back({SdfCellEntryKind::kTimingCheck, i});
-  }
-  return derived;
-}
 
 void AnnotateSdfCellEntry(const SdfCellSource& src,
                           const SdfCellEntryRef& entry, SpecifyManager& mgr,
@@ -108,7 +54,7 @@ void AnnotateSdfCellEntry(const SdfCellSource& src,
       AnnotateSdfSpecparamEntry(cell.specparams[entry.index], src.inst_prefix,
                                 mgr, mtm, result);
       break;
-    case SdfCellEntryKind::kTimingCheck:
+    default:
       AnnotateSdfTimingCheckEntry(cell.timing_checks[entry.index],
                                   src.inst_prefix, mgr, mtm, result);
       break;
@@ -117,13 +63,7 @@ void AnnotateSdfCellEntry(const SdfCellSource& src,
 
 void AnnotateSdfCell(const SdfCellSource& src, SpecifyManager& mgr, SdfMtm mtm,
                      SdfAnnotationResult& result) {
-  std::vector<SdfCellEntryRef> derived;
-  const std::vector<SdfCellEntryRef>* order = &src.cell.entry_order;
-  if (order->empty()) {
-    derived = BuildDerivedSdfCellOrder(src.cell);
-    order = &derived;
-  }
-  for (const auto& entry : *order) {
+  for (const auto& entry : src.cell.entry_order) {
     AnnotateSdfCellEntry(src, entry, mgr, mtm, result);
   }
 }
@@ -131,9 +71,7 @@ void AnnotateSdfCell(const SdfCellSource& src, SpecifyManager& mgr, SdfMtm mtm,
 }  // namespace
 
 SdfAnnotationResult AnnotateSdfToManager(const SdfFile& file,
-                                         SpecifyManager& mgr, SdfMtm mtm,
-                                         std::string_view region_prefix,
-                                         std::string_view design_root) {
+                                         SpecifyManager& mgr, SdfMtm mtm) {
   SdfAnnotationResult result;
 
   for (const auto& kw : file.unannotatable) {
@@ -142,10 +80,7 @@ SdfAnnotationResult AnnotateSdfToManager(const SdfFile& file,
   }
 
   for (const auto& cell : file.cells) {
-    std::optional<std::string> prefix =
-        SdfCellPrefixInRegion(cell.instance, region_prefix, design_root);
-    if (!prefix.has_value()) continue;
-    AnnotateSdfCell({cell, file, *prefix}, mgr, mtm, result);
+    AnnotateSdfCell({cell, file, cell.inst_prefix}, mgr, mtm, result);
   }
   return result;
 }

@@ -789,6 +789,8 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/sdf_annotate_entry.cpp
     simulator/sdf_annotate_timing_check.cpp
     simulator/sdf_annotate_task.cpp
+    simulator/sdf_annotate_region.cpp
+    simulator/sdf_file_access.cpp
     simulator/sim_context_classgc.cpp
     simulator/class_gc_roots.cpp
     simulator/sim_context_name_tables.cpp

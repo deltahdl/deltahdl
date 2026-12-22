@@ -264,30 +264,6 @@ TEST(SdfAnnotateCallerRegion, CallInAFunctionOfASubmoduleUsesItsInstance) {
   ExpectEachCallerIsItsOwnRegion(kLoadFunction, "func");
 }
 
-TEST(SdfAnnotateCallerRegion,
-     DISABLED_ModuleInstanceThroughAGenerateBlockNamesItsInstance) {
-  const std::string kSdf = Stored(
-      "gen_region",
-      "(DELAYFILE" +
-          Cell("timed_leaf", "board/gb/u", Delays("(IOPATH i o (19))")) +
-          Cell("timed_leaf", "board/v", Delays("(IOPATH i o (20))")) + ")");
-  Annotation a;
-  ASSERT_TRUE(a.Run(std::string(kTimedLeaf) +
-                    "module board;\n"
-                    "  wire go;\n"
-                    "  wire vo;\n"
-                    "  if (1) begin : gb\n"
-                    "    timed_leaf u(1'b0, 1'b0, go);\n"
-                    "  end\n"
-                    "  timed_leaf v(1'b0, 1'b0, vo);\n"
-                    "  initial $sdf_annotate(\"" +
-                    kSdf +
-                    "\", board.gb.u);\n"
-                    "endmodule\n"));
-  EXPECT_EQ(a.Delay("gb_u."), 19u);
-  EXPECT_EQ(a.Delay("v."), kTprop);
-}
-
 std::string TripleFile(std::string_view stem) {
   return Stored(stem, LeafPair(Delays("(IOPATH i o (10:20:30))")));
 }

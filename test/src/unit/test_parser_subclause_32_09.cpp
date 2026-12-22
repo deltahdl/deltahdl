@@ -102,15 +102,24 @@ TEST(SdfAnnotateSyntax, TrailingOperandsMayBeLeftOff) {
   }
 }
 
-TEST(SdfAnnotateSyntax, SdfFileSlotMayBeWrittenEmpty) {
-  ParseResult r = ParseSdfAnnotate(", top.dut");
-  EXPECT_FALSE(r.has_errors);
-  const Expr* call = SdfCall(r);
-  ASSERT_NE(call, nullptr);
-  ASSERT_EQ(call->args.size(), 2u);
-  EXPECT_EQ(call->args[0], nullptr);
-  ASSERT_NE(call->args[1], nullptr);
-  EXPECT_EQ(call->args[1]->kind, ExprKind::kMemberAccess);
+void ExpectOperandListRejected(const std::string& call) {
+  ParseResult r = Parse("module top;\n  initial " + call + ";\nendmodule\n");
+  EXPECT_TRUE(ReportedError(
+      r.diags, "$sdf_annotate takes an SDF file and up to six optional", 2,
+      "32.9"))
+      << call;
+}
+
+TEST(SdfAnnotateSyntax, ACallWithoutItsSdfFileIsRejected) {
+  ExpectOperandListRejected("$sdf_annotate");
+  ExpectOperandListRejected("$sdf_annotate()");
+  ExpectOperandListRejected("$sdf_annotate(, top.dut)");
+}
+
+TEST(SdfAnnotateSyntax, AnEighthOperandIsRejected) {
+  ExpectOperandListRejected(
+      "$sdf_annotate(\"t.sdf\", top.dut, \"c.cfg\", \"a.log\", "
+      "\"MAXIMUM\", \"1.0:1.0:1.0\", \"FROM_MTM\", \"extra\")");
 }
 
 TEST(SdfAnnotateSyntax, ModuleInstanceMayBeABareInstanceName) {

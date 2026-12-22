@@ -379,7 +379,7 @@ std::vector<std::string> AnnotateOntoTop(const std::string& entry,
                "(TIMINGCHECK " +
                    entry + ")))",
                file));
-  return AnnotateSdfToManager(file, mgr, SdfMtm::kTypical, {}, "top").warnings;
+  return AnnotateSdfToManager(file, mgr, SdfMtm::kTypical).warnings;
 }
 
 const TimingCheckEntry& CheckOfKind(const SpecifyManager& mgr,

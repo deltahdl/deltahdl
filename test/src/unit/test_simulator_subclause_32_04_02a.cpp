@@ -9,6 +9,7 @@
 #include "fixture_specify_manager.h"
 #include "parser/ast_specify.h"
 #include "simulator/lowerer.h"
+#include "simulator/sdf_annotate_region.h"
 #include "simulator/sdf_parser.h"
 #include "simulator/specify.h"
 #include "simulator/specify_timing_check.h"
@@ -549,11 +550,11 @@ SpecifyManager* ManagerAfterRun(const std::string& source, SimFixture& f) {
   return f.ctx.GetSpecifyManager();
 }
 
-void AnnotateUnderDesignRoot(const std::string& sdf, SpecifyManager& mgr,
-                             std::string_view design_root) {
+void AnnotateUnderTop(const std::string& sdf, SimFixture& f) {
   SdfFile file;
   ASSERT_TRUE(ParseSdf(sdf, file));
-  AnnotateSdfToManager(file, mgr, SdfMtm::kTypical, {}, design_root);
+  PlaceSdfCells(file, "top", f.ctx);
+  AnnotateSdfToManager(file, f.ctx.AcquireSpecifyManager(), SdfMtm::kTypical);
 }
 
 std::string SetupRecord(const std::string& cell_type,
@@ -597,10 +598,10 @@ TEST(SdfTimingCheckInstanceScope,
   ASSERT_NE(mgr, nullptr);
   ASSERT_EQ(mgr->GetTimingChecks().size(), 2u);
 
-  AnnotateUnderDesignRoot(
+  AnnotateUnderTop(
       DelayFileOf(SetupRecord("annotated_cell", "top/u_first", "41") +
                   SetupRecord("annotated_cell", "top/u_second", "59")),
-      *mgr, "top");
+      f);
 
   EXPECT_EQ(SetupLimitIn(*mgr, "u_first."), 41u);
   EXPECT_EQ(SetupLimitIn(*mgr, "u_second."), 59u);
@@ -613,9 +614,8 @@ TEST(SdfTimingCheckInstanceScope,
   ASSERT_NE(mgr, nullptr);
   ASSERT_EQ(mgr->GetTimingChecks().size(), 2u);
 
-  AnnotateUnderDesignRoot(
-      DelayFileOf(SetupRecord("annotated_cell", "top/u_second", "67")), *mgr,
-      "top");
+  AnnotateUnderTop(
+      DelayFileOf(SetupRecord("annotated_cell", "top/u_second", "67")), f);
 
   EXPECT_EQ(SetupLimitIn(*mgr, "u_second."), 67u);
   EXPECT_EQ(SetupLimitIn(*mgr, "u_first."), 31u);
@@ -644,8 +644,7 @@ TEST(SdfTimingCheckInstanceScope,
   ASSERT_NE(mgr, nullptr);
   ASSERT_EQ(mgr->GetTimingChecks().size(), 2u);
 
-  AnnotateUnderDesignRoot(DelayFileOf(SetupRecord("top", "top", "83")), *mgr,
-                          "top");
+  AnnotateUnderTop(DelayFileOf(SetupRecord("top", "top", "83")), f);
 
   EXPECT_EQ(SetupLimitIn(*mgr, ""), 83u);
   EXPECT_EQ(SetupLimitIn(*mgr, "u_inner."), 37u);
@@ -683,7 +682,7 @@ bool SkewReportedInARun(int clk2_after, bool annotated) {
     ADD_FAILURE() << "lowering registered no timing check";
     return false;
   }
-  if (annotated) AnnotateUnderDesignRoot(DelayFileOf(kSkewRecord), *mgr, "top");
+  if (annotated) AnnotateUnderTop(DelayFileOf(kSkewRecord), f);
   f.scheduler.Run();
   return FindDiag(f, "$skew violation: data signal") != nullptr;
 }
@@ -704,11 +703,11 @@ const TimingCheckEntry* NegativeCheckAnnotated(const std::string& values,
       "    $setuphold(posedge clk, d, -10, 20);\n  endspecify\nendmodule\n",
       f);
   if (mgr == nullptr || mgr->GetTimingChecks().size() != 1) return nullptr;
-  AnnotateUnderDesignRoot(
+  AnnotateUnderTop(
       DelayFileOf("  (CELL (CELLTYPE \"top\") (INSTANCE top) (TIMINGCHECK "
                   "(SETUPHOLD d (posedge clk) " +
                   values + ")))\n"),
-      *mgr, "top");
+      f);
   return &mgr->GetTimingChecks().front();
 }
 

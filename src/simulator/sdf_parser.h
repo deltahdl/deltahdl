@@ -2,8 +2,7 @@
 
 #include <array>
 #include <cstdint>
-#include <functional>
-#include <optional>
+#include <iosfwd>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -164,6 +163,7 @@ struct SdfCellEntryRef {
 struct SdfCell {
   std::string cell_type;
   std::string instance;
+  std::string inst_prefix;
   std::vector<SdfIopath> iopaths;
   std::vector<SdfTimingCheck> timing_checks;
 
@@ -214,8 +214,6 @@ struct SdfScaleFactors {
 
 bool ParseSdfMtmKeyword(std::string_view text, SdfMtmKeyword& out);
 
-SdfMtm ResolveSdfMtm(SdfMtmKeyword keyword, SdfMtm tool_default);
-
 bool ParseSdfScaleType(std::string_view text, SdfScaleType& out);
 
 bool ParseSdfScaleFactors(std::string_view text, SdfScaleFactors& out);
@@ -224,11 +222,9 @@ SdfDelayValue ApplySdfScaling(SdfDelayValue value, SdfScaleType type,
                               const SdfScaleFactors& factors);
 
 SdfFile ScaleSdfFile(const SdfFile& file, SdfScaleType type,
-                     const SdfScaleFactors& factors);
+                     const SdfScaleFactors& factors, double units = 1.0);
 
-bool WriteSdfAnnotationLog(const SdfFile& file, std::string_view log_path,
-                           std::string_view region_prefix = {},
-                           std::string_view design_root = {});
+void WriteSdfAnnotationLog(const SdfFile& file, std::ostream& log);
 
 struct SdfAnnotateConfig {
   std::string mtm_spec;
@@ -236,36 +232,9 @@ struct SdfAnnotateConfig {
   std::string scale_type;
 };
 
-struct ResolvedSdfAnnotateArgs {
-  SdfMtmKeyword mtm = SdfMtmKeyword::kToolControl;
-  SdfScaleFactors factors;
-  SdfScaleType scale_type = SdfScaleType::kFromMtm;
-};
-
-ResolvedSdfAnnotateArgs ResolveSdfAnnotateArgs(
-    std::string_view explicit_mtm_spec, std::string_view explicit_scale_factors,
-    std::string_view explicit_scale_type, const SdfAnnotateConfig& config);
-
-bool ReadSdfAnnotateConfigFile(std::string_view path, SdfAnnotateConfig& out);
+SdfAnnotateConfig ParseSdfAnnotateConfig(const std::string& text);
 
 bool ParseSdf(std::string_view input, SdfFile& out);
-
-bool ReadSdfFile(std::string_view path, SdfFile& out);
-
-struct SdfAnnotateTaskArgs {
-  std::string sdf_file;
-  std::string module_instance;
-
-  std::string design_root;
-  double precision_seconds = 0.0;
-  std::string region_prefix;
-  std::function<std::string_view(std::string_view)> instance_key_of_path;
-  std::string config_file;
-  std::string log_file;
-  std::string mtm_spec;
-  std::string scale_factors;
-  std::string scale_type;
-};
 
 std::vector<uint64_t> ExpandSdfDelays(const std::vector<SdfDelayValue>& vals,
                                       SdfMtm mtm);
@@ -278,20 +247,8 @@ struct SdfAnnotationResult {
 };
 
 SdfAnnotationResult AnnotateSdfToManager(const SdfFile& file,
-                                         SpecifyManager& mgr, SdfMtm mtm,
-                                         std::string_view region_prefix = {},
-                                         std::string_view design_root = {});
+                                         SpecifyManager& mgr, SdfMtm mtm);
 
-SdfAnnotationResult RunSdfAnnotateTask(const SdfAnnotateTaskArgs& args,
-                                       SpecifyManager& mgr,
-                                       SdfMtm tool_default = SdfMtm::kTypical);
-
-std::string SdfAnnotateScopeName(const Expr* e, SimContext& ctx, Arena& arena);
-
-std::optional<std::string> SdfCellPrefixInRegion(std::string_view instance,
-                                                 std::string_view region_prefix,
-                                                 std::string_view design_root);
-
-bool EvalSdfAnnotateTask(const Expr* call, SimContext& ctx, Arena& arena);
+void EvalSdfAnnotateTask(const Expr* call, SimContext& ctx, Arena& arena);
 
 }  // namespace delta

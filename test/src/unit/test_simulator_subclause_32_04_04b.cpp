@@ -39,8 +39,7 @@ TEST(InterconnectDelaySim, AConstantConnectionsPendingDriveStillArrives) {
   lowerer.Lower(design);
   SdfFile file;
   ASSERT_TRUE(ParseSdf(DelayFile("(PORT u/din (10))"), file));
-  AnnotateSdfToManager(file, f.ctx.AcquireSpecifyManager(), SdfMtm::kTypical,
-                       {}, "top");
+  AnnotateSdfToManager(file, f.ctx.AcquireSpecifyManager(), SdfMtm::kTypical);
   std::ostringstream captured;
   std::streambuf* old_buf = std::cout.rdbuf(captured.rdbuf());
   f.scheduler.Run();
@@ -83,8 +82,7 @@ Variable* RunAnnotatedFromTheStart(const std::string& src,
   lowerer.Lower(design);
   SdfFile file;
   EXPECT_TRUE(ParseSdf(DelayFile(entry), file));
-  AnnotateSdfToManager(file, f.ctx.AcquireSpecifyManager(), SdfMtm::kTypical,
-                       {}, "top");
+  AnnotateSdfToManager(file, f.ctx.AcquireSpecifyManager(), SdfMtm::kTypical);
   f.scheduler.Run();
   return f.ctx.FindVariable("ok");
 }

@@ -1,5 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <sstream>
+#include <string>
+
 #include "simulator/sdf_parser.h"
 
 using namespace delta;
@@ -145,6 +149,187 @@ TEST(SdfScaling, PulsePercentagesAreNotScaled) {
   EXPECT_EQ(kScaled.cells[0].pulse_limits[0].error.typ_val, 50u);
   EXPECT_EQ(kScaled.cells[0].pulse_limits[1].reject.typ_val, 4u);
   EXPECT_EQ(kScaled.cells[0].pulse_limits[1].error.typ_val, 6u);
+}
+
+SdfMtmKeyword MtmKeywordOf(const std::string& text) {
+  SdfMtmKeyword out = SdfMtmKeyword::kToolControl;
+  EXPECT_TRUE(ParseSdfMtmKeyword(text, out)) << text;
+  return out;
+}
+
+TEST(SdfMtmKeyword, EveryKeywordOfTheTableIsRead) {
+  EXPECT_EQ(MtmKeywordOf("MAXIMUM"), SdfMtmKeyword::kMaximum);
+  EXPECT_EQ(MtmKeywordOf("MINIMUM"), SdfMtmKeyword::kMinimum);
+  EXPECT_EQ(MtmKeywordOf("TYPICAL"), SdfMtmKeyword::kTypical);
+  SdfMtmKeyword tool = SdfMtmKeyword::kTypical;
+  EXPECT_TRUE(ParseSdfMtmKeyword("TOOL_CONTROL", tool));
+  EXPECT_EQ(tool, SdfMtmKeyword::kToolControl);
+}
+
+SdfScaleType ScaleTypeOf(const std::string& text) {
+  SdfScaleType out = SdfScaleType::kFromMtm;
+  EXPECT_TRUE(ParseSdfScaleType(text, out)) << text;
+  return out;
+}
+
+TEST(SdfScaleTypeParser, EveryKeywordOfTheTableIsRead) {
+  EXPECT_EQ(ScaleTypeOf("FROM_MAXIMUM"), SdfScaleType::kFromMaximum);
+  EXPECT_EQ(ScaleTypeOf("FROM_MINIMUM"), SdfScaleType::kFromMinimum);
+  EXPECT_EQ(ScaleTypeOf("FROM_TYPICAL"), SdfScaleType::kFromTypical);
+  SdfScaleType mtm = SdfScaleType::kFromTypical;
+  EXPECT_TRUE(ParseSdfScaleType("FROM_MTM", mtm));
+  EXPECT_EQ(mtm, SdfScaleType::kFromMtm);
+}
+
+TEST(SdfScaleFactorsParser, ThreeFactorsMayBeSpacedAndSigned) {
+  SdfScaleFactors out;
+  EXPECT_TRUE(ParseSdfScaleFactors(" +1.5 : 2 :\t.25 ", out));
+  EXPECT_DOUBLE_EQ(out.min_factor, 1.5);
+  EXPECT_DOUBLE_EQ(out.typ_factor, 2.0);
+  EXPECT_DOUBLE_EQ(out.max_factor, 0.25);
+}
+
+TEST(SdfScaleFactorsParser, AnEmptyStringHoldsTheDefaults) {
+  SdfScaleFactors out;
+  out.min_factor = out.typ_factor = out.max_factor = 9.0;
+  EXPECT_TRUE(ParseSdfScaleFactors("", out));
+  EXPECT_DOUBLE_EQ(out.min_factor, 1.0);
+  EXPECT_DOUBLE_EQ(out.typ_factor, 1.0);
+  EXPECT_DOUBLE_EQ(out.max_factor, 1.0);
+}
+
+TEST(SdfScaleFactorsParser, AFactorThatIsNoNumberIsRejectedInAnyPlace) {
+  SdfScaleFactors out;
+  for (const char* text :
+       {"x", ".", "+", "  ", "1.6:", "1.6:x", "1.6:1.4:", "1.6:1.4:x"}) {
+    EXPECT_FALSE(ParseSdfScaleFactors(text, out)) << text;
+  }
+}
+
+const char* const kEveryEntryKind = R"(
+  (DELAYFILE (CELL (CELLTYPE "mix") (INSTANCE u1)
+    (DELAY (ABSOLUTE
+      (IOPATH a y (1) (2) (3))
+      (IOPATH b y ((4) (5) (6)) ((4)))
+      (INTERCONNECT s d (7) (8))
+      (PORT e ((9) (10) (11)) ((9)))
+      (DEVICE y (12) (13) (14))
+      (DEVICE (15) (16))
+      (PATHPULSE a y (17) (18))
+      (PATHPULSEPERCENT b y (25) (35))))
+    (TIMINGCHECK (SETUPHOLD a (posedge c) (19) (20)))
+    (LABEL (ABSOLUTE (tp 21)))))
+)";
+
+TEST(SdfScaling, EveryTimeOfACellIsScaledAndOnlyTimesAreConverted) {
+  SdfFile file;
+  ASSERT_TRUE(ParseSdf(kEveryEntryKind, file));
+  SdfScaleFactors twice;
+  ASSERT_TRUE(ParseSdfScaleFactors("2", twice));
+  const SdfFile kScaled =
+      ScaleSdfFile(file, SdfScaleType::kFromMtm, twice, 10.0);
+  ASSERT_EQ(kScaled.cells.size(), 1u);
+  const SdfCell& cell = kScaled.cells[0];
+
+  ASSERT_EQ(cell.iopaths.size(), 2u);
+  EXPECT_EQ(cell.iopaths[0].rise.typ_val, 20u);
+  EXPECT_EQ(cell.iopaths[0].fall.typ_val, 40u);
+  EXPECT_EQ(cell.iopaths[0].turnoff.typ_val, 60u);
+  ASSERT_EQ(cell.iopaths[0].values.size(), 3u);
+  EXPECT_EQ(cell.iopaths[0].values[2].typ_val, 60u);
+  ASSERT_EQ(cell.iopaths[1].directions.size(), 2u);
+  EXPECT_EQ(cell.iopaths[1].directions[0].delay.typ_val, 80u);
+  EXPECT_EQ(cell.iopaths[1].directions[0].reject.typ_val, 100u);
+  EXPECT_EQ(cell.iopaths[1].directions[0].error.typ_val, 120u);
+
+  ASSERT_EQ(cell.interconnects.size(), 2u);
+  EXPECT_EQ(cell.interconnects[0].rise.typ_val, 140u);
+  EXPECT_EQ(cell.interconnects[0].fall.typ_val, 160u);
+  ASSERT_EQ(cell.interconnects[0].values.size(), 2u);
+  EXPECT_EQ(cell.interconnects[0].values[1].typ_val, 160u);
+  ASSERT_EQ(cell.interconnects[1].directions.size(), 2u);
+  EXPECT_EQ(cell.interconnects[1].directions[0].reject.typ_val, 200u);
+
+  ASSERT_EQ(cell.devices.size(), 2u);
+  EXPECT_EQ(cell.devices[0].rise.typ_val, 240u);
+  EXPECT_EQ(cell.devices[0].fall.typ_val, 260u);
+  EXPECT_EQ(cell.devices[0].turnoff.typ_val, 280u);
+  ASSERT_EQ(cell.devices[0].values.size(), 3u);
+  EXPECT_EQ(cell.devices[0].values[2].typ_val, 280u);
+
+  ASSERT_EQ(cell.pulse_limits.size(), 2u);
+  EXPECT_EQ(cell.pulse_limits[0].reject.typ_val, 340u);
+  EXPECT_EQ(cell.pulse_limits[0].error.typ_val, 360u);
+  EXPECT_EQ(cell.pulse_limits[1].reject.typ_val, 25u);
+  EXPECT_EQ(cell.pulse_limits[1].error.typ_val, 35u);
+  ASSERT_EQ(cell.timing_checks.size(), 1u);
+  EXPECT_EQ(cell.timing_checks[0].limit.typ_val, 380u);
+  EXPECT_EQ(cell.timing_checks[0].limit2.typ_val, 400u);
+
+  ASSERT_EQ(cell.specparams.size(), 1u);
+  EXPECT_EQ(cell.specparams[0].value.typ_val, 42u);
+}
+
+SdfDelayValue ScaledTriple(SdfScaleType type) {
+  SdfDelayValue v;
+  v.min_val = 1;
+  v.typ_val = 2;
+  v.max_val = 3;
+  v.max_empty = true;
+  SdfScaleFactors f;
+  f.min_factor = 10.0;
+  f.typ_factor = 100.0;
+  f.max_factor = 1000.0;
+  return ApplySdfScaling(v, type, f);
+}
+
+TEST(SdfScaling, EachScaleTypeAppliesTheFactorsToItsMember) {
+  const SdfDelayValue kEach = ScaledTriple(SdfScaleType::kFromMtm);
+  EXPECT_EQ(kEach.min_val, 10u);
+  EXPECT_EQ(kEach.typ_val, 200u);
+  EXPECT_EQ(kEach.max_val, 3000u);
+  EXPECT_FALSE(kEach.typ_empty);
+  EXPECT_TRUE(kEach.max_empty);
+  const SdfDelayValue kFromMin = ScaledTriple(SdfScaleType::kFromMinimum);
+  EXPECT_EQ(kFromMin.min_val, 10u);
+  EXPECT_EQ(kFromMin.typ_val, 100u);
+  EXPECT_EQ(kFromMin.max_val, 1000u);
+  EXPECT_FALSE(kFromMin.max_empty);
+  const SdfDelayValue kFromTyp = ScaledTriple(SdfScaleType::kFromTypical);
+  EXPECT_EQ(kFromTyp.min_val, 20u);
+  EXPECT_EQ(kFromTyp.typ_val, 200u);
+  EXPECT_EQ(kFromTyp.max_val, 2000u);
+  const SdfDelayValue kFromMax = ScaledTriple(SdfScaleType::kFromMaximum);
+  EXPECT_EQ(kFromMax.min_val, 30u);
+  EXPECT_EQ(kFromMax.typ_val, 300u);
+  EXPECT_EQ(kFromMax.max_val, 3000u);
+  EXPECT_TRUE(kFromMax.min_empty);
+}
+
+TEST(SdfAnnotationLog, EveryKindOfAnnotationHasItsEntry) {
+  SdfFile file;
+  ASSERT_TRUE(ParseSdf(kEveryEntryKind, file));
+  std::ostringstream log;
+  WriteSdfAnnotationLog(file, log);
+  EXPECT_EQ(log.str(),
+            "mix/u1: IOPATH a -> y rise=1 fall=2\n"
+            "mix/u1: IOPATH b -> y rise=4 fall=4\n"
+            "mix/u1: INTERCONNECT s -> d rise=7 fall=8\n"
+            "mix/u1: INTERCONNECT  -> e rise=9 fall=9\n"
+            "mix/u1: PATHPULSE a -> y reject=17 error=18\n"
+            "mix/u1: PATHPULSE b -> y reject=25 error=35\n"
+            "mix/u1: TIMINGCHECK a ref=c limit=19\n"
+            "mix/u1: SPECPARAM tp value=21\n"
+            "mix/u1: DEVICE y rise=12 fall=13\n"
+            "mix/u1: DEVICE * rise=15 fall=16\n");
+}
+
+TEST(SdfAnnotateConfigText, AKeywordOfNoArgumentChangesNothing) {
+  const SdfAnnotateConfig kConfig =
+      ParseSdfAnnotateConfig("VENDOR_MODE fast\nMTM_SPEC\n");
+  EXPECT_EQ(kConfig.mtm_spec, "");
+  EXPECT_EQ(kConfig.scale_factors, "");
+  EXPECT_EQ(kConfig.scale_type, "");
 }
 
 }  // namespace

@@ -26,14 +26,6 @@ void ExpectReportedOnTheCall(const std::string& src, const char* message) {
                             LineHolding(src, "$sdf_annotate"), "32.9"));
 }
 
-TEST(SdfAnnotateOperands, DISABLED_AnEighthOperandIsReported) {
-  ExpectReportedOnTheCall(
-      CallerOf("",
-               "$sdf_annotate(\"t.sdf\", top.a, \"c.cfg\", \"r.log\", "
-               "\"MAXIMUM\", \"1.0:1.0:1.0\", \"FROM_MTM\", \"extra\");"),
-      "$sdf_annotate takes at most seven operands");
-}
-
 TEST(SdfAnnotateOperands, SevenOperandsAreAccepted) {
   EXPECT_TRUE(
       ElabOk(CallerOf("",
@@ -51,10 +43,10 @@ TEST(SdfAnnotateOperands, ACallAsAStatementIsAccepted) {
   EXPECT_TRUE(ElabOk(CallerOf("  int x;\n", "$sdf_annotate(\"t.sdf\");")));
 }
 
-TEST(SdfAnnotateOperands, DISABLED_ARealSdfFileOperandIsReported) {
+TEST(SdfAnnotateOperands, ARealSdfFileOperandIsReported) {
   ExpectReportedOnTheCall(
       CallerOf("  real fname = 1.5;\n", "$sdf_annotate(fname);"),
-      "sdf_file operand of $sdf_annotate is not a string or integral value");
+      "the filename of $sdf_annotate must be a string or an integral value");
 }
 
 TEST(SdfAnnotateOperands, StringAndIntegralSdfFileOperandsAreAccepted) {
@@ -65,20 +57,36 @@ TEST(SdfAnnotateOperands, StringAndIntegralSdfFileOperandsAreAccepted) {
                       "$sdf_annotate(rname); end")));
 }
 
-TEST(SdfAnnotateOperands, DISABLED_AVariableAsTheModuleInstanceIsReported) {
-  ExpectReportedOnTheCall(
-      CallerOf("  reg r;\n", "$sdf_annotate(\"t.sdf\", r);"),
-      "module_instance operand of $sdf_annotate names no instance");
-}
-
-TEST(SdfAnnotateOperands, DISABLED_AQuotedModuleInstanceIsReported) {
-  ExpectReportedOnTheCall(CallerOf("", "$sdf_annotate(\"t.sdf\", \"top.a\");"),
-                          "module_instance operand of $sdf_annotate names no "
-                          "instance");
-}
-
 TEST(SdfAnnotateOperands, AnUnquotedInstanceNameIsAccepted) {
   EXPECT_TRUE(ElabOk(CallerOf("", "$sdf_annotate(\"t.sdf\", top.a);")));
+}
+
+TEST(SdfAnnotateOperands, AnInstanceAboveTheCallersModuleIsAccepted) {
+  EXPECT_TRUE(
+      ElabOk("module leaf;\n"
+             "endmodule\n"
+             "module caller;\n"
+             "  initial begin\n"
+             "    $sdf_annotate(\"t.sdf\", a);\n"
+             "    $sdf_annotate(\"t.sdf\", bank[1]);\n"
+             "    $sdf_annotate(\"t.sdf\", , \"c.cfg\");\n"
+             "  end\n"
+             "endmodule\n"
+             "module top;\n"
+             "  leaf a();\n"
+             "  leaf bank[1:0]();\n"
+             "  caller c();\n"
+             "endmodule\n"));
+}
+
+TEST(SdfAnnotateOperands, AnUndeclaredNameInAnArrayIndexIsReported) {
+  const std::string kSrc = CallerOf("  leaf bank[1:0]();\n",
+                                    "$sdf_annotate(\"t.sdf\", bank[pick]);");
+  ElabFixture f;
+  ElaborateSrc(kSrc, f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "reference to unresolved identifier 'pick'",
+                            LineHolding(kSrc, "$sdf_annotate"), "23.9"));
 }
 
 }  // namespace

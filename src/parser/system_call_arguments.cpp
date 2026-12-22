@@ -131,6 +131,9 @@ constexpr SystemCallForm kSystemCallForms[] = {
      Subclause("21.7.1.5")},
     {"$dumpflush", 0, 0, "$dumpflush takes no arguments",
      Subclause("21.7.1.6")},
+    {"$sdf_annotate", 1, 7,
+     "$sdf_annotate takes an SDF file and up to six optional arguments",
+     Subclause("32.9")},
 };
 
 constexpr std::string_view kNeverWithAnEmptyList[] = {
@@ -158,6 +161,7 @@ constexpr SystemCallDestination kSystemCallDestinations[] = {
 
 bool MayBeEmpty(const SystemCallForm& form, size_t index) {
   if (form.callee == "$fread") return index == kFreadStart;
+  if (form.callee == "$sdf_annotate") return index > 0;
   const bool kListFollows =
       form.callee.starts_with("$swrite") || form.callee.starts_with("$sformat");
   return kListFollows && index >= form.least;

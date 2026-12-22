@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "simulator/file_monitor.h"
+#include "simulator/sdf_file_access.h"
 #include "simulator/sim_context_types.h"
 
 namespace delta {
@@ -37,6 +38,7 @@ struct SimFileTables {
   std::array<FILE*, 31> mcd_channels = {};
   std::unordered_map<uint32_t, std::string> names;
   bool stdio_ready = false;
+  SdfFileAccess sdf;
 };
 
 }  // namespace delta

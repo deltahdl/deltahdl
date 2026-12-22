@@ -36,12 +36,16 @@ std::string TopLevelName(std::string_view prefix, const SimContext& ctx) {
   return std::string(parallel ? "" : ctx.FindInstanceType(""));
 }
 
+}  // namespace
+
 std::string InstanceHierName(std::string_view inst_prefix,
                              const SimContext& ctx) {
   std::string name = TopLevelName(inst_prefix, ctx);
   AppendInstanceLevels(name, inst_prefix, ctx);
   return name;
 }
+
+namespace {
 
 std::string LoweringHierName(const SimContext& ctx) {
   std::string name = InstanceHierName(ctx.ActiveInstancePrefix(), ctx);

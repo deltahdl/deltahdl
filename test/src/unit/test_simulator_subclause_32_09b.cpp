@@ -1,34 +1,595 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string>
+#include <utility>
 
+#include "common/types.h"
 #include "fixture_sdf_design.h"
+#include "fixture_sdf_files.h"
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
 #include "helpers_sdf_one_cell_design.h"
+#include "simulator/sdf_parser.h"
 
 using namespace delta;
 
 namespace {
 
-TEST(SdfAnnotateTask, CallWithNoSdfFileOperandIsReportedAndAnnotatesNothing) {
-  const std::string kSrc = OneCellDesign("");
-  SdfDesign d;
-  ASSERT_TRUE(BuildAndRun(d, kSrc));
-  EXPECT_TRUE(ReportedError(d.f.diag.Diagnostics(),
-                            "$sdf_annotate requires an SDF file name",
-                            LineHolding(kSrc, "$sdf_annotate"), "32.9"));
-  EXPECT_EQ(DelayIn(d, "a."), kDeclaredDelay);
+SdfFilesInMemory& Files() {
+  static SdfFilesInMemory files;
+  return files;
 }
 
-TEST(SdfAnnotateTask, CallWithAnEmptySdfFileSlotIsReportedAndAnnotatesNothing) {
-  const std::string kSrc = OneCellDesign(", top.a");
+std::string StoredFile(const std::string& name, const std::string& text) {
+  Files().texts[name] = text;
+  return name;
+}
+
+bool RunWithFiles(SdfDesign& d, const std::string& src) {
+  Files().ServeTo(d.f.ctx);
+  return BuildAndRun(d, src);
+}
+
+std::string CellRecord(const std::string& instance, const std::string& delay) {
+  return " (CELL (CELLTYPE \"timed_cell\") (INSTANCE " + instance +
+         ") (DELAY (ABSOLUTE (IOPATH A Z (" + delay + ")))))";
+}
+
+std::string DelayFile(const std::string& cells) {
+  return "(DELAYFILE" + cells + ")";
+}
+
+std::string TripleSdf() { return DelayFile(CellRecord("top/a", "1:2:3")); }
+
+std::string TwoCellDesign(const std::string& call_args) {
+  return CellDecl("timed_cell") +
+         "module top;\n"
+         "  wire src;\n"
+         "  wire out_a;\n"
+         "  wire out_b;\n"
+         "  timed_cell a(src, out_a);\n"
+         "  timed_cell b(src, out_b);\n"
+         "  initial $sdf_annotate(" +
+         call_args +
+         ");\n"
+         "endmodule\n";
+}
+
+std::string BankDesign(const std::string& decls, const std::string& call_args) {
+  return CellDecl("timed_cell") +
+         "module top;\n"
+         "  wire [1:0] ins;\n"
+         "  wire [1:0] outs;\n"
+         "  timed_cell bank[1:0](ins, outs);\n" +
+         decls + "  initial $sdf_annotate(" + call_args +
+         ");\n"
+         "endmodule\n";
+}
+
+uint64_t AnnotatedTripleDelay(const std::string& file_name,
+                              const std::string& trailing_args) {
+  const std::string kSdf = StoredFile(file_name, TripleSdf());
   SdfDesign d;
-  ASSERT_TRUE(BuildAndRun(d, kSrc));
-  EXPECT_TRUE(ReportedError(d.f.diag.Diagnostics(),
-                            "$sdf_annotate requires an SDF file name",
-                            LineHolding(kSrc, "$sdf_annotate"), "32.9"));
+  EXPECT_TRUE(
+      RunWithFiles(d, OneCellDesign("\"" + kSdf + "\"" + trailing_args)));
+  return DelayIn(d, "a.");
+}
+
+TEST(SdfAnnotateTask, StringLiteralOperandNamesTheFileToRead) {
+  const std::string kSdf =
+      StoredFile("literal.sdf", DelayFile(CellRecord("top/a", "17")));
+  SdfDesign d;
+  ASSERT_TRUE(RunWithFiles(d, OneCellDesign("\"" + kSdf + "\"")));
+  EXPECT_EQ(DelayIn(d, "a."), 17u);
+}
+
+TEST(SdfAnnotateTask, StringVariableOperandNamesTheFileToRead) {
+  const std::string kSdf =
+      StoredFile("strvar.sdf", DelayFile(CellRecord("top/a", "18")));
+  SdfDesign d;
+  ASSERT_TRUE(
+      RunWithFiles(d, OneCellSource("  string fname = \"" + kSdf + "\";\n",
+                                    "$sdf_annotate(fname);")));
+  EXPECT_EQ(DelayIn(d, "a."), 18u);
+}
+
+TEST(SdfAnnotateTask, IntegralVariableOperandNamesTheFileToRead) {
+  const std::string kSdf =
+      StoredFile("intvar.sdf", DelayFile(CellRecord("top/a", "19")));
+  SdfDesign d;
+  ASSERT_TRUE(
+      RunWithFiles(d, OneCellSource("  reg [8*" + std::to_string(kSdf.size()) +
+                                        ":1] fname = \"" + kSdf + "\";\n",
+                                    "$sdf_annotate(fname);")));
+  EXPECT_EQ(DelayIn(d, "a."), 19u);
+}
+
+TEST(SdfAnnotateTask, SdfFileOperandIsReadWhereTheCallRuns) {
+  const std::string kSdf =
+      StoredFile("assigned.sdf", DelayFile(CellRecord("top/a", "23")));
+  SdfDesign d;
+  ASSERT_TRUE(RunWithFiles(
+      d, OneCellSource("  string fname;\n",
+                       "begin\n    fname = \"" + kSdf +
+                           "\";\n    $sdf_annotate(fname);\n  end")));
+  EXPECT_EQ(DelayIn(d, "a."), 23u);
+}
+
+TEST(SdfAnnotateTask, ModuleInstanceOperandSelectsTheHierarchyLevelAnnotated) {
+  const std::string kSdf = StoredFile(
+      "scope.sdf",
+      DelayFile(CellRecord("top/a", "10") + CellRecord("top/b", "20")));
+  SdfDesign d;
+  ASSERT_TRUE(RunWithFiles(d, TwoCellDesign("\"" + kSdf + "\", top.a")));
+  EXPECT_EQ(DelayIn(d, "a."), 10u);
+  EXPECT_EQ(DelayIn(d, "b."), kDeclaredDelay);
+}
+
+TEST(SdfAnnotateTask, ModuleInstanceOperandMayCarryArrayIndices) {
+  const std::string kSdf =
+      StoredFile("indexed.sdf", DelayFile(CellRecord("top/bank[0]", "10") +
+                                          CellRecord("top/bank[1]", "20")));
+  SdfDesign d;
+  ASSERT_TRUE(RunWithFiles(d, BankDesign("", "\"" + kSdf + "\", top.bank[1]")));
+  EXPECT_EQ(DelayIn(d, "bank[0]."), kDeclaredDelay);
+  EXPECT_EQ(DelayIn(d, "bank[1]."), 20u);
+}
+
+TEST(SdfAnnotateTask, ModuleInstanceIndexMayBeWrittenAsADeclaredConstant) {
+  const std::string kSdf = StoredFile(
+      "indexed_param.sdf", DelayFile(CellRecord("top/bank[0]", "10") +
+                                     CellRecord("top/bank[1]", "20")));
+  SdfDesign d;
+  ASSERT_TRUE(RunWithFiles(d, BankDesign("  localparam int SEL = 1;\n",
+                                         "\"" + kSdf + "\", top.bank[SEL]")));
+  EXPECT_EQ(DelayIn(d, "bank[0]."), kDeclaredDelay);
+  EXPECT_EQ(DelayIn(d, "bank[1]."), 20u);
+}
+
+TEST(SdfAnnotateTask, ModuleInstanceMayIndexPartWayAlongAPath) {
+  const std::string kSdf = StoredFile(
+      "indexed_deep.sdf", DelayFile(CellRecord("top/bank[0]/c", "10") +
+                                    CellRecord("top/bank[1]/c", "26")));
+  const std::string kSrc = CellDecl("timed_cell") +
+                           "module blk(input A, output Z);\n"
+                           "  timed_cell c(A, Z);\n"
+                           "endmodule\n"
+                           "module top;\n"
+                           "  wire [1:0] ins;\n"
+                           "  wire [1:0] outs;\n"
+                           "  blk bank[1:0](ins, outs);\n"
+                           "  initial $sdf_annotate(\"" +
+                           kSdf +
+                           "\", top.bank[1].c);\n"
+                           "endmodule\n";
+
+  SdfDesign d;
+  ASSERT_TRUE(RunWithFiles(d, kSrc));
+  EXPECT_EQ(DelayIn(d, "bank[0].c."), kDeclaredDelay);
+  EXPECT_EQ(DelayIn(d, "bank[1].c."), 26u);
+}
+
+TEST(SdfAnnotateTask, ModuleInstanceMayBeABareInstanceName) {
+  const std::string kSdf = StoredFile(
+      "bare.sdf",
+      DelayFile(CellRecord("top/a", "24") + CellRecord("top/b", "25")));
+  SdfDesign d;
+  ASSERT_TRUE(RunWithFiles(d, TwoCellDesign("\"" + kSdf + "\", a")));
+  EXPECT_EQ(DelayIn(d, "a."), 24u);
+  EXPECT_EQ(DelayIn(d, "b."), kDeclaredDelay);
+}
+
+TEST(SdfAnnotateTask, ModuleInstanceSelectsAHierarchyLevelNotATextualPrefix) {
+  const std::string kSdf = StoredFile(
+      "level.sdf", DelayFile(CellRecord("top/ax", "10") +
+                             " (CELL (CELLTYPE \"top\") (INSTANCE top)"
+                             " (DELAY (ABSOLUTE (IOPATH A Z (20)))))" +
+                             CellRecord("top/a/deep", "30")));
+  const std::string kSrc = CellDecl("timed_cell") +
+                           "module blk(input A, output Z);\n"
+                           "  timed_cell deep(A, Z);\n"
+                           "endmodule\n"
+                           "module top(input A, output Z);\n"
+                           "  wire out_ax;\n"
+                           "  blk a(A, Z);\n"
+                           "  timed_cell ax(A, out_ax);\n"
+                           "  specify\n"
+                           "    (A => Z) = " +
+                           std::to_string(kDeclaredDelay) +
+                           ";\n"
+                           "  endspecify\n"
+                           "  initial $sdf_annotate(\"" +
+                           kSdf +
+                           "\", top.a);\n"
+                           "endmodule\n";
+
+  SdfDesign d;
+  ASSERT_TRUE(RunWithFiles(d, kSrc));
+  EXPECT_EQ(DelayIn(d, "ax."), kDeclaredDelay);
+  EXPECT_EQ(DelayIn(d, ""), kDeclaredDelay);
+  EXPECT_EQ(DelayIn(d, "a.deep."), 30u);
+}
+
+TEST(SdfAnnotateTask, OmittedModuleInstanceUsesTheModuleHoldingTheCall) {
+  const std::string kSdf = StoredFile(
+      "default_scope.sdf",
+      DelayFile(CellRecord("top/a", "10") + CellRecord("elsewhere/b", "20")));
+  SdfDesign d;
+  ASSERT_TRUE(RunWithFiles(d, TwoCellDesign("\"" + kSdf + "\"")));
+  EXPECT_EQ(DelayIn(d, "a."), 10u);
+  EXPECT_EQ(DelayIn(d, "b."), kDeclaredDelay);
+}
+
+TEST(SdfAnnotateTask, CellPathIsRelativeToTheModuleHoldingTheCall) {
+  const std::string kSdf =
+      StoredFile("relative_to_caller.sdf", DelayFile(CellRecord("a", "10")));
+  SdfDesign d;
+  ASSERT_TRUE(RunWithFiles(d, TwoCellDesign("\"" + kSdf + "\"")));
+  EXPECT_EQ(DelayIn(d, "a."), 10u);
+  EXPECT_EQ(DelayIn(d, "b."), kDeclaredDelay);
+}
+
+TEST(SdfAnnotateTask, CellWithNoInstancePathIsTheRegion) {
+  const std::string kSdf =
+      StoredFile("empty_instance.sdf", DelayFile(CellRecord("", "15")));
+  SdfDesign d;
+  ASSERT_TRUE(RunWithFiles(d, TwoCellDesign("\"" + kSdf + "\", a")));
+  EXPECT_EQ(DelayIn(d, "a."), 15u);
+  EXPECT_EQ(DelayIn(d, "b."), kDeclaredDelay);
+}
+
+TEST(SdfAnnotateTask, ValuesAreScaledFromTheFilesTimescaleToThePrecision) {
+  const std::string kUnits = "  timeunit 1ns; timeprecision 1ps;\n";
+  std::string timed = TwoCellDesign("\"%s\"");
+  for (const std::string kHeader :
+       {"module timed_cell(input A, output Z);\n", "module top;\n"}) {
+    timed.insert(timed.find(kHeader) + kHeader.size(), kUnits);
+  }
+  auto run = [&](const std::string& name, const std::string& file) {
+    const std::string kSdf = StoredFile(name, file);
+    std::string src = timed;
+    src.replace(src.find("%s"), 2, kSdf);
+    SdfDesign d;
+    EXPECT_TRUE(RunWithFiles(d, src));
+    return DelayIn(d, "a.");
+  };
+  EXPECT_EQ(run("ts_100ps.sdf",
+                DelayFile(" (TIMESCALE 100ps)" + CellRecord("top/a", "30"))),
+            3000u);
+  EXPECT_EQ(run("ts_default.sdf", DelayFile(CellRecord("top/a", "4"))), 4000u);
+  EXPECT_EQ(run("ts_real.sdf",
+                DelayFile(" (TIMESCALE 1 ns)" + CellRecord("top/a", "2.5"))),
+            2500u);
+}
+
+std::string MidDesign(const std::string& call, bool call_in_mid) {
+  return CellDecl("timed_cell") +
+         "module mid(input A, output Z);\n"
+         "  timed_cell inner(A, Z);\n" +
+         (call_in_mid ? "  initial " + call + "\n" : std::string()) +
+         "endmodule\n"
+         "module top;\n"
+         "  wire src;\n"
+         "  wire o1;\n"
+         "  wire o2;\n"
+         "  mid m1(src, o1);\n"
+         "  mid m2(src, o2);\n" +
+         (call_in_mid ? std::string() : "  initial " + call + "\n") +
+         "endmodule\n";
+}
+
+TEST(SdfAnnotateTask, CallInASubmoduleAnnotatesFromTheCallingInstance) {
+  const std::string kRelative =
+      StoredFile("call_in_mid.sdf", DelayFile(CellRecord("inner", "10")));
+  SdfDesign rel;
+  ASSERT_TRUE(RunWithFiles(
+      rel, MidDesign("$sdf_annotate(\"" + kRelative + "\");", true)));
+  EXPECT_EQ(DelayIn(rel, "m1.inner."), 10u);
+  EXPECT_EQ(DelayIn(rel, "m2.inner."), 10u);
+
+  const std::string kRooted = StoredFile(
+      "call_in_mid_rooted.sdf",
+      "(DELAYFILE (CELL (CELLTYPE \"timed_cell\") (INSTANCE top/m1/inner)"
+      " (DELAY (INCREMENT (IOPATH A Z (5))))))");
+  SdfDesign rooted;
+  ASSERT_TRUE(RunWithFiles(
+      rooted, MidDesign("$sdf_annotate(\"" + kRooted + "\");", true)));
+  EXPECT_EQ(DelayIn(rooted, "m1.inner."), kDeclaredDelay + 5);
+  EXPECT_EQ(DelayIn(rooted, "m2.inner."), kDeclaredDelay);
+}
+
+TEST(SdfAnnotateTask, ModuleInstanceIsTheRegionCellPathsAreReadFrom) {
+  const std::string kRelative =
+      StoredFile("region_relative.sdf", DelayFile(CellRecord("inner", "11")));
+  SdfDesign rel;
+  ASSERT_TRUE(RunWithFiles(
+      rel, MidDesign("$sdf_annotate(\"" + kRelative + "\", m2);", false)));
+  EXPECT_EQ(DelayIn(rel, "m1.inner."), kDeclaredDelay);
+  EXPECT_EQ(DelayIn(rel, "m2.inner."), 11u);
+
+  const std::string kRooted = StoredFile(
+      "region_rooted.sdf", DelayFile(CellRecord("top/m2/inner", "12") +
+                                     CellRecord("top/m1/inner", "13")));
+  SdfDesign rooted;
+  ASSERT_TRUE(RunWithFiles(
+      rooted, MidDesign("$sdf_annotate(\"" + kRooted + "\", m2);", false)));
+  EXPECT_EQ(DelayIn(rooted, "m1.inner."), kDeclaredDelay);
+  EXPECT_EQ(DelayIn(rooted, "m2.inner."), 12u);
+
+  SdfDesign deep;
+  ASSERT_TRUE(RunWithFiles(
+      deep,
+      MidDesign("$sdf_annotate(\"" + kRooted + "\", top.m2.inner);", false)));
+  EXPECT_EQ(DelayIn(deep, "m1.inner."), kDeclaredDelay);
+  EXPECT_EQ(DelayIn(deep, "m2.inner."), 12u);
+}
+
+TEST(SdfAnnotateTask, MtmSpecOperandSelectsTheTripleMemberAnnotated) {
+  EXPECT_EQ(AnnotatedTripleDelay("mtm_min.sdf", ", , , , \"MINIMUM\""), 1u);
+  EXPECT_EQ(AnnotatedTripleDelay("mtm_typ.sdf", ", , , , \"TYPICAL\""), 2u);
+  EXPECT_EQ(AnnotatedTripleDelay("mtm_max.sdf", ", , , , \"MAXIMUM\""), 3u);
+}
+
+TEST(SdfAnnotateTask, ToolControlIsTheMtmSpecDefault) {
+  const uint64_t kExplicit =
+      AnnotatedTripleDelay("mtm_tool.sdf", ", , , , \"TOOL_CONTROL\"");
+  const uint64_t kOmitted = AnnotatedTripleDelay("mtm_none.sdf", "");
+  EXPECT_EQ(kExplicit, kOmitted);
+}
+
+TEST(SdfAnnotateTask, UnknownMtmSpecKeywordIsReported) {
+  const std::string kSdf = StoredFile("mtm_bogus.sdf", TripleSdf());
+  SdfDesign d;
+  ASSERT_TRUE(
+      RunWithFiles(d, OneCellDesign("\"" + kSdf + "\", , , , \"MOSTLY\"")));
+  EXPECT_GT(WarningCount(d.f.diag), 0u);
+}
+
+TEST(SdfAnnotateTask, DefaultScaleFactorsLeaveTheAnnotatedValuesAsWritten) {
+  EXPECT_EQ(AnnotatedTripleDelay("sf_none.sdf", ", , , , \"MAXIMUM\""), 3u);
+  EXPECT_EQ(AnnotatedTripleDelay("sf_unit.sdf",
+                                 ", , , , \"MAXIMUM\", \"1.0:1.0:1.0\""),
+            3u);
+}
+
+TEST(SdfAnnotateTask, EachScaleFactorMultipliesItsOwnTripleMember) {
+  const std::string kSdf = StoredFile(
+      "sf_positional.sdf", DelayFile(CellRecord("top/a", "10:20:30")));
+
+  auto under = [&](const std::string& mtm) {
+    SdfDesign d;
+    EXPECT_TRUE(RunWithFiles(d, OneCellDesign("\"" + kSdf + "\", , , , \"" +
+                                              mtm + "\", \"1.6:1.4:1.2\"")));
+    return DelayIn(d, "a.");
+  };
+
+  EXPECT_EQ(under("MINIMUM"), 16u);
+  EXPECT_EQ(under("TYPICAL"), 28u);
+  EXPECT_EQ(under("MAXIMUM"), 36u);
+}
+
+TEST(SdfAnnotateTask, ScaleTypeOperandSelectsWhatTheFactorsAreAppliedTo) {
+  auto pair = [](const std::string& tag, const std::string& scale_type) {
+    const std::string kMinArgs =
+        ", , , , \"MINIMUM\", \"2.0:3.0:4.0\", \"" + scale_type + "\"";
+    const std::string kMaxArgs =
+        ", , , , \"MAXIMUM\", \"2.0:3.0:4.0\", \"" + scale_type + "\"";
+    return std::pair<uint64_t, uint64_t>{
+        AnnotatedTripleDelay(tag + "_lo.sdf", kMinArgs),
+        AnnotatedTripleDelay(tag + "_hi.sdf", kMaxArgs)};
+  };
+
+  EXPECT_EQ(pair("st_mtm", "FROM_MTM"), (std::pair<uint64_t, uint64_t>{2, 12}));
+  EXPECT_EQ(pair("st_min", "FROM_MINIMUM"),
+            (std::pair<uint64_t, uint64_t>{2, 4}));
+  EXPECT_EQ(pair("st_typ", "FROM_TYPICAL"),
+            (std::pair<uint64_t, uint64_t>{4, 8}));
+  EXPECT_EQ(pair("st_max", "FROM_MAXIMUM"),
+            (std::pair<uint64_t, uint64_t>{6, 12}));
+}
+
+TEST(SdfAnnotateTask, FromMtmIsTheScaleTypeDefault) {
+  const uint64_t kExplicit = AnnotatedTripleDelay(
+      "st_default_explicit.sdf",
+      ", , , , \"MAXIMUM\", \"2.0:3.0:4.0\", \"FROM_MTM\"");
+  const uint64_t kOmitted = AnnotatedTripleDelay(
+      "st_default_omitted.sdf", ", , , , \"MAXIMUM\", \"2.0:3.0:4.0\"");
+  EXPECT_EQ(kExplicit, kOmitted);
+  EXPECT_EQ(kExplicit, 12u);
+}
+
+TEST(SdfAnnotateTask, UnknownScaleTypeKeywordIsReported) {
+  const std::string kSdf = StoredFile("st_bogus.sdf", TripleSdf());
+  SdfDesign d;
+  ASSERT_TRUE(
+      RunWithFiles(d, OneCellDesign("\"" + kSdf +
+                                    "\", , , , \"MAXIMUM\", \"1.0:1.0:1.0\", "
+                                    "\"FROM_NOWHERE\"")));
+  EXPECT_GT(WarningCount(d.f.diag), 0u);
+}
+
+TEST(SdfAnnotateTask, ConfigFileKeywordsControlTheAnnotation) {
+  const std::string kCfg = StoredFile("cfg_mtm.txt",
+                                      "// annotation settings\n"
+                                      "MTM_SPEC MAXIMUM;\n");
+  EXPECT_EQ(AnnotatedTripleDelay("cfg_mtm.sdf", ", , \"" + kCfg + "\""), 3u);
+
+  const std::string kCfgFactors =
+      StoredFile("cfg_factors.txt", "SCALE_FACTORS 2.0:3.0:4.0;\n");
+  EXPECT_EQ(AnnotatedTripleDelay("cfg_factors.sdf",
+                                 ", , \"" + kCfgFactors + "\", , \"MAXIMUM\""),
+            12u);
+
+  const std::string kCfgType = StoredFile("cfg_type.txt",
+                                          "SCALE_FACTORS 2.0:3.0:4.0;\n"
+                                          "SCALE_TYPE FROM_MINIMUM;\n");
+  EXPECT_EQ(AnnotatedTripleDelay("cfg_type.sdf",
+                                 ", , \"" + kCfgType + "\", , \"MAXIMUM\""),
+            4u);
+}
+
+TEST(SdfAnnotateTask, MtmSpecOperandOverridesTheConfigFileKeyword) {
+  const std::string kCfg = StoredFile("ovr_mtm.txt", "MTM_SPEC MAXIMUM;\n");
+  EXPECT_EQ(AnnotatedTripleDelay("ovr_mtm.sdf",
+                                 ", , \"" + kCfg + "\", , \"MINIMUM\""),
+            1u);
+}
+
+TEST(SdfAnnotateTask, ScaleFactorsOperandOverridesTheConfigFileKeyword) {
+  const std::string kCfg =
+      StoredFile("ovr_factors.txt", "SCALE_FACTORS 2.0:2.0:2.0;\n");
+  EXPECT_EQ(AnnotatedTripleDelay(
+                "ovr_factors.sdf",
+                ", , \"" + kCfg + "\", , \"MAXIMUM\", \"3.0:3.0:3.0\""),
+            9u);
+}
+
+TEST(SdfAnnotateTask, ScaleTypeOperandOverridesTheConfigFileKeyword) {
+  const std::string kCfg =
+      StoredFile("ovr_type.txt", "SCALE_TYPE FROM_MAXIMUM;\n");
+  EXPECT_EQ(AnnotatedTripleDelay("ovr_type.sdf",
+                                 ", , \"" + kCfg +
+                                     "\", , \"MAXIMUM\", \"1.0:1.0:1.0\", "
+                                     "\"FROM_MINIMUM\""),
+            1u);
+}
+
+TEST(SdfAnnotateTask, ConfigFileMayBeNamedByAStringVariable) {
+  const std::string kSdf = StoredFile("cfg_var.sdf", TripleSdf());
+  const std::string kCfg = StoredFile("cfg_var.txt", "MTM_SPEC MAXIMUM;\n");
+  SdfDesign d;
+  ASSERT_TRUE(RunWithFiles(
+      d, OneCellSource("  string cfg = \"" + kCfg + "\";\n",
+                       "$sdf_annotate(\"" + kSdf + "\", , cfg);")));
+  EXPECT_EQ(DelayIn(d, "a."), 3u);
+}
+
+TEST(SdfAnnotateTask, FileThatHoldsNoSdfIsReported) {
+  const std::string kSdf = StoredFile("not_sdf.sdf", "no delay file\n");
+  const std::string kSrc = OneCellDesign("\"" + kSdf + "\"");
+  SdfDesign d;
+  ASSERT_TRUE(RunWithFiles(d, kSrc));
+  EXPECT_TRUE(ReportedWarning(d.f.diag.Diagnostics(),
+                              "unable to read SDF file " + kSdf,
+                              LineHolding(kSrc, "$sdf_annotate"), "32.9"));
+}
+
+TEST(SdfAnnotateTask, UnknownScaleTypeNames32_9) {
+  const std::string kSdf = StoredFile("st_named.sdf", TripleSdf());
+  const std::string kSrc =
+      OneCellDesign("\"" + kSdf +
+                    "\", , , , \"MAXIMUM\", \"1.0:1.0:1.0\", "
+                    "\"FROM_ELSEWHERE\"");
+  SdfDesign d;
+  ASSERT_TRUE(RunWithFiles(d, kSrc));
+  EXPECT_TRUE(ReportedWarning(d.f.diag.Diagnostics(), "unknown scale_type",
+                              LineHolding(kSrc, "$sdf_annotate"), "32.9"));
+}
+
+TEST(SdfAnnotateTask, SdfFileThatDoesNotOpenIsReportedAndAnnotatesNothing) {
+  const std::string kSrc = OneCellDesign("\"nowhere.sdf\"");
+  SdfDesign d;
+  ASSERT_TRUE(RunWithFiles(d, kSrc));
   EXPECT_EQ(DelayIn(d, "a."), kDeclaredDelay);
+  EXPECT_TRUE(ReportedWarning(d.f.diag.Diagnostics(),
+                              "unable to read SDF file nowhere.sdf",
+                              LineHolding(kSrc, "$sdf_annotate"), "32.9"));
+}
+
+TEST(SdfAnnotateTask, ConfigFileThatDoesNotOpenLeavesTheDefaults) {
+  const std::string kSdf = StoredFile("cfg_absent.sdf", TripleSdf());
+  const std::string kSrc = OneCellDesign("\"" + kSdf + "\", , \"nowhere.cfg\"");
+  SdfDesign d;
+  ASSERT_TRUE(RunWithFiles(d, kSrc));
+  EXPECT_EQ(DelayIn(d, "a."), 2u);
+  EXPECT_TRUE(ReportedWarning(d.f.diag.Diagnostics(),
+                              "unable to read configuration file nowhere.cfg",
+                              LineHolding(kSrc, "$sdf_annotate"), "32.9"));
+}
+
+TEST(SdfAnnotateTask, LogFileThatDoesNotOpenIsReportedAfterTheAnnotation) {
+  SdfFilesInMemory files;
+  files.logs_open = false;
+  files.texts["t.sdf"] = DelayFile(CellRecord("top/a", "28"));
+  const std::string kSrc = OneCellDesign("\"t.sdf\", , , \"run.log\"");
+  SdfDesign d;
+  files.ServeTo(d.f.ctx);
+  ASSERT_TRUE(BuildAndRun(d, kSrc));
+  EXPECT_EQ(DelayIn(d, "a."), 28u);
+  EXPECT_TRUE(ReportedWarning(d.f.diag.Diagnostics(),
+                              "unable to write log file run.log",
+                              LineHolding(kSrc, "$sdf_annotate"), "32.9"));
+}
+
+TEST(SdfAnnotateTask, LogFileOperandRecordsAnEntryPerIndividualAnnotation) {
+  const std::string kSdf =
+      StoredFile("logged.sdf",
+                 "(DELAYFILE (CELL (CELLTYPE \"timed_cell\") (INSTANCE "
+                 "top/a) (DELAY (ABSOLUTE"
+                 " (IOPATH A Z (10) (13))"
+                 " (IOPATH B Z (11) (14))"
+                 " (IOPATH C Z (12) (15))))))");
+  SdfDesign d;
+  ASSERT_TRUE(
+      RunWithFiles(d, OneCellDesign("\"" + kSdf + "\", , , \"kinds.log\"")));
+  EXPECT_EQ(Files().logs["kinds.log"].str(),
+            "timed_cell/top/a: IOPATH A -> Z rise=10 fall=13\n"
+            "timed_cell/top/a: IOPATH B -> Z rise=11 fall=14\n"
+            "timed_cell/top/a: IOPATH C -> Z rise=12 fall=15\n");
+}
+
+TEST(SdfAnnotateTask, LogFileRecordsOnlyAnnotationsInsideTheNamedRegion) {
+  const std::string kSdf = StoredFile(
+      "logged_scoped.sdf",
+      DelayFile(CellRecord("top/a", "10") + CellRecord("top/b", "20")));
+  SdfDesign d;
+  ASSERT_TRUE(RunWithFiles(
+      d, TwoCellDesign("\"" + kSdf + "\", top.a, , \"scoped.log\"")));
+  EXPECT_EQ(DelayIn(d, "a."), 10u);
+  EXPECT_EQ(DelayIn(d, "b."), kDeclaredDelay);
+  const std::string kText = Files().logs["scoped.log"].str();
+  EXPECT_NE(kText.find("top/a"), std::string::npos);
+  EXPECT_EQ(kText.find("top/b"), std::string::npos);
+}
+
+TEST(SdfAnnotateTask, OmittedLogFileWritesNoLog) {
+  SdfFilesInMemory files;
+  files.texts["t.sdf"] = DelayFile(CellRecord("top/a", "14"));
+  SdfDesign d;
+  files.ServeTo(d.f.ctx);
+  ASSERT_TRUE(BuildAndRun(d, OneCellDesign("\"t.sdf\"")));
+  EXPECT_EQ(DelayIn(d, "a."), 14u);
+  EXPECT_TRUE(files.logs.empty());
+}
+
+TEST(SdfAnnotateTask, ConfigFileKeywordsTolerateQuotesEqualsAndComments) {
+  const SdfAnnotateConfig kConfig = ParseSdfAnnotateConfig(
+      "# leading comment\n"
+      "MTM_SPEC = \"MINIMUM\"\n"
+      "\n"
+      "SCALE_FACTORS  1.5:2.5:3.5 ; \n"
+      "// another comment\n"
+      "SCALE_TYPE\tFROM_TYPICAL\n");
+  EXPECT_EQ(kConfig.mtm_spec, "MINIMUM");
+  EXPECT_EQ(kConfig.scale_factors, "1.5:2.5:3.5");
+  EXPECT_EQ(kConfig.scale_type, "FROM_TYPICAL");
+}
+
+uint64_t DelayUnderTheRunsMode(DelayMode mode) {
+  StoredFile("run_mode.sdf", DelayFile(CellRecord("top/a", "41:52:63")));
+  SdfDesign d;
+  Files().ServeTo(d.f.ctx);
+  EXPECT_TRUE(d.Lower(OneCellDesign("\"run_mode.sdf\"")));
+  d.f.ctx.SetDelayMode(mode);
+  d.f.scheduler.Run();
+  return DelayIn(d, "a.");
+}
+
+TEST(SdfToolControlMtm, AbsentMtmSpecAnnotatesTheMemberTheRunSelects) {
+  EXPECT_EQ(DelayUnderTheRunsMode(DelayMode::kMin), 41u);
+  EXPECT_EQ(DelayUnderTheRunsMode(DelayMode::kTyp), 52u);
+  EXPECT_EQ(DelayUnderTheRunsMode(DelayMode::kMax), 63u);
 }
 
 TEST(SdfAnnotateTask, MissingSdfFileNames32_9) {
