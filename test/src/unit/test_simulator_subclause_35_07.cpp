@@ -226,4 +226,56 @@ TEST(DpiExportCalledFromADesignsImport, AMembersArraysCrossElementByElement) {
             (std::vector<int32_t>{54, 2, 20, 4, 40, 60, 61, 62, 63, 64, 80}));
 }
 
+DpiArgValue IntsOf(const std::vector<int32_t>& values) {
+  DpiArgValue array;
+  array.elements.reserve(values.size());
+  for (const int32_t kValue : values) {
+    array.elements.push_back(DpiArgValue::FromInt(kValue));
+  }
+  return array;
+}
+
+std::vector<int32_t> IntsIn(const DpiArgValue& array) {
+  std::vector<int32_t> values;
+  values.reserve(array.elements.size());
+  for (const DpiArgValue& element : array.elements) {
+    values.push_back(element.AsInt());
+  }
+  return values;
+}
+
+TEST(DpiExportCalledFromADesignsImport, SizedArraysCrossLowestIndexFirst) {
+  SimFixture f;
+  std::vector<std::vector<int32_t>> given;
+  auto call_mix = [&given](const std::vector<DpiArgValue>& args) {
+    std::vector<DpiArgValue> written;
+    given.push_back({ExportCalledFromC("mix", args, &written).AsInt()});
+    given.push_back(IntsIn(written.at(2)));
+    given.push_back(IntsIn(written.at(3)));
+  };
+  RunWithForeignFunctions(
+      "module t;\n"
+      "  function automatic int mix(input int a [3], input int m [2][1:3],\n"
+      "      output int o [2], inout int g [1:2][2]);\n"
+      "    o[0] = a[2] - m[1][3]; o[1] = m[0][1];\n"
+      "    g[1][1] = g[2][0] + a[0];\n"
+      "    return a[1] + m[1][1];\n"
+      "  endfunction\n"
+      "  export \"DPI-C\" function mix;\n"
+      "  import \"DPI-C\" context function void go();\n"
+      "  initial go();\n"
+      "endmodule\n",
+      f, {{"go", [&call_mix](std::vector<DpiArgValue>&) {
+             call_mix({IntsOf({1, 20, 300}), IntsOf({10, 11, 12, 13, 14, 15}),
+                       IntsOf({0, 0}), IntsOf({5, 6, 7, 9})});
+             call_mix({IntsOf({2, 30, 400}), IntsOf({20, 21, 22, 23, 24, 25}),
+                       IntsOf({0, 0}), IntsOf({1, 2, 3, 4})});
+             return DpiArgValue::FromInt(0);
+           }}});
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(given,
+            (std::vector<std::vector<int32_t>>{
+                {33}, {285, 10}, {5, 8, 7, 9}, {53}, {375, 20}, {1, 5, 3, 4}}));
+}
+
 }  // namespace
