@@ -447,6 +447,32 @@ TEST(AssignmentExtensionTruncationSim, WideTruncationDiscardsHighWord) {
   EXPECT_EQ(var->value.ToUint64(), 0xAu);
 }
 
+TEST(AssignmentExtensionTruncationSim, SignFillsEveryBitOfATargetOf100Bits) {
+  struct Source {
+    const char* type;
+    const char* value;
+    const char* expected;
+  };
+  for (const Source& source :
+       {Source{"logic signed [7:0]", "-2", "ffffffffffffffffffffffffe\n"},
+        Source{"int", "-2", "ffffffffffffffffffffffffe\n"},
+        Source{"longint", "-2", "ffffffffffffffffffffffffe\n"},
+        Source{"logic signed [7:0]", "'x", "xxxxxxxxxxxxxxxxxxxxxxxxx\n"},
+        Source{"logic signed [7:0]", "126", "000000000000000000000007e\n"}}) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(std::string("module t;\n  ") + source.type +
+                             " b;\n"
+                             "  logic [99:0] w;\n"
+                             "  initial begin b = " +
+                             source.value +
+                             "; w = b; $display(\"%h\", w); end\n"
+                             "endmodule\n",
+                         f),
+              source.expected)
+        << source.type << " " << source.value;
+  }
+}
+
 TEST(AssignmentExtensionTruncationSim, DeclarationInitializerTruncates) {
   SimFixture f;
   auto* x = RunAndFindVar(

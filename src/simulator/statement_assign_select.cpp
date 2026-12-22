@@ -154,8 +154,7 @@ void WriteBitSelect(Variable* var, const Expr* lhs, const Logic4Vec& rhs_val,
 static Logic4Vec ResizeNarrowKnown(const Logic4Vec& val, uint32_t target_width,
                                    Arena& arena) {
   uint64_t v = val.ToUint64();
-  if (val.is_signed && target_width > val.width && val.width > 0 &&
-      val.width < 64) {
+  if (val.is_signed && target_width > val.width) {
     uint64_t sign_bit = uint64_t{1} << (val.width - 1);
     if (v & sign_bit) v |= ~uint64_t{0} << val.width;
   }
@@ -166,7 +165,7 @@ static Logic4Vec ResizeNarrowKnown(const Logic4Vec& val, uint32_t target_width,
 
 static void SignExtendWideResult(const Logic4Vec& val, uint32_t target_width,
                                  Logic4Vec& result) {
-  if (!val.is_signed || target_width <= val.width || val.width == 0) return;
+  if (!val.is_signed || target_width <= val.width) return;
   uint32_t msb_idx = (val.width - 1) / 64;
   uint64_t msb_mask = uint64_t{1} << ((val.width - 1) % 64);
   uint64_t a_fill = (val.words[msb_idx].aval & msb_mask) ? ~uint64_t{0} : 0;
@@ -174,14 +173,9 @@ static void SignExtendWideResult(const Logic4Vec& val, uint32_t target_width,
   if (!(a_fill || b_fill)) return;
   uint32_t fill_bit = val.width % 64;
   if (fill_bit != 0) {
-    uint64_t fill_mask = ~((uint64_t{1} << fill_bit) - 1);
-    uint32_t target_bits_in_word = target_width % 64;
-    if (target_bits_in_word > fill_bit) {
-      uint64_t upper_limit = (uint64_t{1} << target_bits_in_word) - 1;
-      fill_mask &= upper_limit;
-    }
-    result.words[val.width / 64].aval |= a_fill & fill_mask;
-    result.words[val.width / 64].bval |= b_fill & fill_mask;
+    const uint64_t kFillMask = ~((uint64_t{1} << fill_bit) - 1);
+    result.words[val.width / 64].aval |= a_fill & kFillMask;
+    result.words[val.width / 64].bval |= b_fill & kFillMask;
   }
   uint32_t first_full = val.width / 64 + (fill_bit != 0 ? 1 : 0);
   for (uint32_t i = first_full; i < result.nwords; ++i) {
