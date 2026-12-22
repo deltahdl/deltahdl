@@ -1,6 +1,7 @@
 #include "simulator/dpi_runtime.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -240,6 +241,12 @@ DpiArgValue DpiRuntime::CallImport(std::string_view key,
 
 namespace {
 
+void AppendTextKey(std::string& key, std::string_view text) {
+  key += std::to_string(text.size());
+  key += '"';
+  key += text;
+}
+
 void AppendArgKey(std::string& key, const DpiArgValue& arg) {
   key += std::to_string(static_cast<int>(arg.type));
   key += ':';
@@ -250,6 +257,10 @@ void AppendArgKey(std::string& key, const DpiArgValue& arg) {
       key += ',';
     }
     key += ']';
+    for (const DpiArrayRange& range : arg.ranges) {
+      key += std::to_string(range.left) + ':' + std::to_string(range.right);
+      key += ',';
+    }
     return;
   }
   if (arg.IsWideVec()) {
@@ -260,11 +271,12 @@ void AppendArgKey(std::string& key, const DpiArgValue& arg) {
   }
   switch (arg.type) {
     case DataTypeKind::kString:
-      key += arg.AsString();
+      AppendTextKey(key, arg.AsString());
       break;
     case DataTypeKind::kReal:
     case DataTypeKind::kShortreal:
-      key += std::to_string(arg.AsReal());
+    case DataTypeKind::kRealtime:
+      key += std::to_string(std::bit_cast<uint64_t>(arg.AsReal()));
       break;
     case DataTypeKind::kChandle:
       key += std::to_string(reinterpret_cast<uintptr_t>(arg.AsChandle()));
@@ -293,7 +305,8 @@ void AppendArgKey(std::string& key, const DpiArgValue& arg) {
 
 std::string PureCallArgKey(std::string_view import_key,
                            const std::vector<DpiArgValue>& args) {
-  std::string key(import_key);
+  std::string key;
+  AppendTextKey(key, import_key);
   for (const auto& arg : args) {
     key += '|';
     AppendArgKey(key, arg);
