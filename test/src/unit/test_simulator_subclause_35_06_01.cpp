@@ -15,6 +15,7 @@
 #include "simulator/dpi_runtime.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
+#include "simulator/svdpi.h"
 
 using namespace delta;
 
@@ -448,6 +449,25 @@ TEST(DpiCoercionBeforeTheCall, UnknownBitsReachAFourStateFormalAsTheyAre) {
   ASSERT_EQ(kFourState.AsLogicVecWords().size(), 1U);
   EXPECT_EQ(kFourState.AsLogicVecWords()[0].aval, 0xC5U);
   EXPECT_EQ(kFourState.AsLogicVecWords()[0].bval, 0x50U);
+}
+
+TEST(DpiCoercionBeforeTheCall, EachValueOfAFourStateScalarHasItsOwnCode) {
+  for (const std::string kType : {"logic", "reg"}) {
+    for (const auto& [kValue, kCode] : std::vector<std::pair<std::string, int>>{
+             {"1'b0", sv_0}, {"1'b1", sv_1}, {"1'bz", sv_z}, {"1'bx", sv_x}}) {
+      const DpiArgValue kSeen =
+          Received(kType, kType + " a = " + kValue + ";", "a");
+      EXPECT_EQ(static_cast<int>(kSeen.AsLogic()), kCode)
+          << kType << " " << kValue;
+    }
+  }
+}
+
+TEST(DpiCoercionBeforeTheCall, AStringArrivesByItsTextOrEmptyWithoutAValue) {
+  EXPECT_EQ(Received("string", "string a = \"ab\";", "a").AsString(), "ab");
+  const DpiArgValue kUnset = Received("string", "string a;", "a");
+  EXPECT_EQ(kUnset.type, DataTypeKind::kString);
+  EXPECT_EQ(kUnset.AsString(), "");
 }
 
 TEST(DpiCoercionBeforeTheCall, TheFormalGivesAnExpressionItsWidth) {

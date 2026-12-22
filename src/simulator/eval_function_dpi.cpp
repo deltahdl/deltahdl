@@ -245,8 +245,7 @@ std::vector<DpiArrayRange> DeclaredRanges(const ArrayInfo& info) {
     const auto kSize =
         static_cast<int32_t>(kSingle ? info.size : info.dim_sizes[d]);
     const bool kDescending =
-        kSingle ? info.is_descending
-                : d < info.dim_descending.size() && info.dim_descending[d];
+        kSingle ? info.is_descending : info.dim_descending[d];
     const int32_t kHigh = kLow + kSize - 1;
     ranges.push_back(kDescending ? DpiArrayRange{kHigh, kLow}
                                  : DpiArrayRange{kLow, kHigh});

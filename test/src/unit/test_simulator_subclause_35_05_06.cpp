@@ -5,7 +5,9 @@
 #include <string>
 #include <vector>
 
+#include "fixture_simulator.h"
 #include "helpers_dpi_design_call.h"
+#include "helpers_dpi_in_process.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
 #include "simulator/dpi_runtime.h"
@@ -67,6 +69,53 @@ TEST(DpiRuntime, ImportWithChandleArg) {
   EXPECT_EQ(result.AsChandle(), &dummy);
 }
 
+TEST(DpiScalarFormalInADesign, AChandleCrossesEveryWayAsTheSamePointer) {
+  int first = 0;
+  int second = 0;
+  std::vector<SvChandle> seen;
+  SimFixture f;
+  RunWithForeignFunctions(
+      "module t;\n"
+      "  import \"DPI-C\" function chandle make();\n"
+      "  import \"DPI-C\" function void fill(output chandle o);\n"
+      "  import \"DPI-C\" function void take(input chandle i,\n"
+      "                                      inout chandle io);\n"
+      "  chandle a, b;\n"
+      "  bit a_held, b_held, a_kept, b_cleared;\n"
+      "  initial begin\n"
+      "    take(a, b);\n"
+      "    a = make();\n"
+      "    fill(b);\n"
+      "    a_held = a != null;\n"
+      "    b_held = b != null;\n"
+      "    take(a, b);\n"
+      "    a_kept = a != null;\n"
+      "    b_cleared = b == null;\n"
+      "  end\n"
+      "endmodule\n",
+      f,
+      {{"make",
+        [&first](std::vector<DpiArgValue>&) {
+          return DpiArgValue::FromChandle(&first);
+        }},
+       {"fill",
+        [&second](std::vector<DpiArgValue>& args) {
+          args[0] = DpiArgValue::FromChandle(&second);
+          return DpiArgValue::FromInt(0);
+        }},
+       {"take", [&seen](std::vector<DpiArgValue>& args) {
+          seen.push_back(args[0].AsChandle());
+          seen.push_back(args[1].AsChandle());
+          args[1] = DpiArgValue::FromChandle(nullptr);
+          return DpiArgValue::FromInt(0);
+        }}});
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(seen, (std::vector<SvChandle>{nullptr, nullptr, &first, &second}));
+  for (const char* name : {"a_held", "b_held", "a_kept", "b_cleared"}) {
+    EXPECT_EQ(f.ctx.FindVariable(name)->value.ToUint64(), 1U) << name;
+  }
+}
+
 DpiArgValue Doubled(const DpiArgValue& value) {
   return DpiValueOfKind(DpiArgValue::FromReal(value.AsReal() * 2), value.type);
 }
@@ -91,6 +140,29 @@ TEST(DpiAggregateFormalInADesign, RealMembersCrossByTheirValuesBothWays) {
           })
           .holds);
   EXPECT_EQ(seen, (std::vector<double>{1.25, 0.375, 3.5}));
+}
+
+TEST(DpiAggregateFormalInADesign, ATimeMemberCrossesWithBothOfItsHalves) {
+  std::vector<uint32_t> seen;
+  EXPECT_TRUE(
+      AfterTheCall({.formals = "inout stamp_t io",
+                    .decls = "typedef struct { byte n; time t; } stamp_t;\n"
+                             "  stamp_t a = '{5, 64'h7_0000_0009};",
+                    .actuals = "a",
+                    .check = "a.n == 5 && a.t === 64'h3_0000_0004",
+                    .watched = "events"},
+                   [&seen](std::vector<DpiArgValue>& args) {
+                     DpiArgValue& stamp = args[0].elements[1];
+                     for (const SvLogicVecVal& word : stamp.AsLogicVecWords()) {
+                       seen.push_back(word.aval);
+                     }
+                     stamp = DpiValueOfKind(
+                         DpiArgValue::FromLongint(0x3'0000'0004LL),
+                         DataTypeKind::kTime);
+                     return DpiArgValue::FromInt(0);
+                   })
+          .holds);
+  EXPECT_EQ(seen, (std::vector<uint32_t>{9U, 7U}));
 }
 
 TEST(DpiAggregateFormalInADesign, AMembersArrayOfRealsCrossesByItsValues) {

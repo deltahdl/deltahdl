@@ -1,10 +1,18 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <cstdlib>
+#include <string>
+#include <vector>
 
+#include "helpers_dpi_design_call.h"
 #include "helpers_open_array_natural_order.h"
+#include "simulator/dpi_arg_value.h"
 #include "simulator/svdpi.h"
 #include "simulator/svdpi_open_array.h"
+
+using delta::DpiArgValue;
+using delta::DpiArrayRange;
 
 namespace {
 
@@ -157,6 +165,78 @@ TEST(MappingSvRangesToCRanges, SingleElementUnpackedDimensionMapsToZero) {
   EXPECT_EQ(svHigh(h, 1), -4);
   EXPECT_EQ(svSize(h, 1), 1);
   EXPECT_EQ(svHigh(h, 1) - svLow(h, 1), 0);
+}
+
+struct AnArrayInC {
+  std::vector<int32_t> ranges;
+  std::vector<int32_t> elements;
+};
+
+struct AnArrayActual {
+  std::string dims;
+  std::string held;
+  std::string raised;
+};
+
+AnArrayActual Descending() {
+  return {.dims = "[3:1]",
+          .held = "'{30, 20, 10}",
+          .raised = "a[1] == 110 && a[2] == 120 && a[3] == 130"};
+}
+
+AnArrayActual Ascending() {
+  return {.dims = "[1:3]",
+          .held = "'{10, 20, 30}",
+          .raised = "a[1] == 110 && a[2] == 120 && a[3] == 130"};
+}
+
+AnArrayActual OfTwoDimensions() {
+  return {.dims = "[2:1][0:2]",
+          .held = "'{'{20, 21, 22}, '{10, 11, 12}}",
+          .raised =
+              "a[1][0] == 110 && a[1][1] == 111 && a[1][2] == 112 && "
+              "a[2][0] == 120 && a[2][1] == 121 && a[2][2] == 122"};
+}
+
+AnArrayInC RaisedInC(const AnArrayActual& actual, const std::string& formal) {
+  AnArrayInC seen;
+  EXPECT_TRUE(
+      AfterTheCall({.formals = "inout int io " + formal,
+                    .decls = "int a " + actual.dims + " = " + actual.held + ";",
+                    .actuals = "a",
+                    .check = actual.raised,
+                    .watched = "events"},
+                   [&seen](std::vector<DpiArgValue>& args) {
+                     for (const DpiArrayRange& range : args[0].ranges) {
+                       seen.ranges.push_back(range.left);
+                       seen.ranges.push_back(range.right);
+                     }
+                     for (DpiArgValue& element : args[0].elements) {
+                       seen.elements.push_back(element.AsInt());
+                       element = DpiArgValue::FromInt(element.AsInt() + 100);
+                     }
+                     return DpiArgValue::FromInt(0);
+                   })
+          .holds)
+      << formal << " " << actual.dims;
+  return seen;
+}
+
+TEST(MappingSvRangesToCRanges, ASizedArrayCrossesLowestIndexFirst) {
+  for (const AnArrayActual& actual : {Descending(), Ascending()}) {
+    EXPECT_EQ(RaisedInC(actual, actual.dims).elements,
+              (std::vector<int32_t>{10, 20, 30}))
+        << actual.dims;
+  }
+  EXPECT_EQ(RaisedInC(OfTwoDimensions(), OfTwoDimensions().dims).elements,
+            (std::vector<int32_t>{10, 11, 12, 20, 21, 22}));
+}
+
+TEST(MappingSvRangesToCRanges, AnUnsizedDimensionHasTheRangeOfItsActual) {
+  EXPECT_EQ(RaisedInC(Descending(), "[]").ranges, (std::vector<int32_t>{3, 1}));
+  EXPECT_EQ(RaisedInC(Ascending(), "[]").ranges, (std::vector<int32_t>{1, 3}));
+  EXPECT_EQ(RaisedInC(OfTwoDimensions(), "[][]").ranges,
+            (std::vector<int32_t>{2, 1, 0, 2}));
 }
 
 }  // namespace
