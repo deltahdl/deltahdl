@@ -39,6 +39,8 @@ struct ScanRequest {
 
 uint32_t RunScanf(const ScanRequest& req, SimContext& ctx, Arena& arena);
 
+void StoreStringResult(const Expr* dest, const std::string& output,
+                       SimContext& ctx, Arena& arena);
 std::string ExtractStrArg(const Expr* arg);
 std::string ExtractStringArg(const Expr* arg);
 std::string EvalStringArg(const Expr* arg, SimContext& ctx, Arena& arena);

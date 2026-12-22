@@ -555,6 +555,31 @@ TEST(FilePositioning, EveryOutputTaskOnAnAppendFileLandsAtTheEnd) {
             "abcas\nm\nd\n\n");
 }
 
+TEST(FilePositioning, AnUnsignedOffsetPastTheEndIsNoError) {
+  SysTaskFixture f;
+  std::string tmp = "/tmp/deltahdl_2135_unsigned_far.txt";
+  SeedFile(tmp, "abcdef");
+  std::string out = RunCapture(
+      "module t;\n"
+      "  integer fd, r, e;\n"
+      "  longint p;\n"
+      "  string why;\n"
+      "  initial begin\n"
+      "    fd = $fopen(\"" +
+          tmp +
+          "\", \"r\");\n"
+          "    r = $fseek(fd, 32'h8000_0000, 0);\n"
+          "    e = $ferror(fd, why);\n"
+          "    p = $ftell(fd);\n"
+          "    $display(\"%0d %0d %h\", r, e, p);\n"
+          "    $fclose(fd);\n"
+          "  end\n"
+          "endmodule\n",
+      f);
+  EXPECT_EQ(out, "0 0 0000000080000000\n");
+  std::remove(tmp.c_str());
+}
+
 TEST(FilePositioning, SeekToANegativePositionFailsAndKeepsThePosition) {
   SysTaskFixture f;
   std::string tmp = "/tmp/deltahdl_2135_negative.txt";

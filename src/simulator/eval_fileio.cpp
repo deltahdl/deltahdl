@@ -1,3 +1,4 @@
+#include <array>
 #include <cerrno>
 #include <cstdint>
 #include <cstdio>
@@ -28,9 +29,8 @@ static FILE* ReadableHandle(uint32_t fd, SimContext& ctx) {
     ctx.SetFileIoError(fd, EBADF, "file descriptor is not open for reading");
     return nullptr;
   }
-  FILE* fp = ctx.GetFileHandle(fd);
-  if (fp != nullptr) ctx.ClearFileIoError(fd);
-  return fp;
+  ctx.ClearFileIoError(fd);
+  return ctx.GetFileHandle(fd);
 }
 
 static std::string ReadFgetsLine(FILE* fp, bool string_dest,
@@ -115,8 +115,8 @@ static Logic4Vec EvalFflush(const Expr* expr, SimContext& ctx, Arena& arena) {
 static Logic4Vec EvalFeof(const Expr* expr, SimContext& ctx, Arena& arena) {
   uint32_t fd = FdFromArg(expr->args[0], ctx, arena);
   FILE* fp = ctx.GetFileHandle(fd);
-  if (!fp) return MakeLogic4VecVal(arena, 32, 1);
-  bool detected = std::feof(fp) != 0 || ctx.FdEofDetected(fd);
+  bool detected =
+      (fp != nullptr && std::feof(fp) != 0) || ctx.FdEofDetected(fd);
   return MakeLogic4VecVal(arena, 32, detected ? 1 : 0);
 }
 
@@ -133,27 +133,8 @@ static Logic4Vec EvalFerror(const Expr* expr, SimContext& ctx, Arena& arena) {
     msg = std::strerror(code);
   }
 
-  if (expr->args[1]->kind == ExprKind::kIdentifier) {
-    auto* var = ctx.FindVariable(expr->args[1]->text);
-    if (var) {
-      Logic4Vec packed = StringToLogic4Vec(arena, msg);
-      var->value = ctx.IsStringVariable(expr->args[1]->text)
-                       ? StripStringZeros(packed, arena)
-                       : ResizeToWidth(packed, var->value.width, arena);
-      var->NotifyWatchers();
-    }
-  }
+  StoreStringResult(expr->args[1], msg, ctx, arena);
   return MakeLogic4VecVal(arena, 32, static_cast<uint32_t>(code));
-}
-
-static long SignedOffset(const Logic4Vec& vec) {
-  uint64_t raw = vec.ToUint64();
-  uint32_t width = vec.width;
-  if (width > 0 && width < 64) {
-    uint64_t sign_bit = uint64_t{1} << (width - 1);
-    if (raw & sign_bit) raw |= ~((uint64_t{1} << width) - 1);
-  }
-  return static_cast<long>(raw);
 }
 
 static Logic4Vec PositioningFailure(uint32_t fd, int32_t code, const char* what,
@@ -162,37 +143,40 @@ static Logic4Vec PositioningFailure(uint32_t fd, int32_t code, const char* what,
   return MakeLogic4VecVal(arena, 64, static_cast<uint64_t>(-1));
 }
 
-static Logic4Vec EvalFseek(const Expr* expr, SimContext& ctx, Arena& arena) {
-  uint32_t fd = FdFromArg(expr->args[0], ctx, arena);
+struct FilePlace {
+  long offset;
+  int whence;
+};
+
+static Logic4Vec Reposition(uint32_t fd, const FilePlace& place,
+                            SimContext& ctx, Arena& arena) {
   FILE* fp = ctx.GetFileHandle(fd);
   if (!fp) {
     return PositioningFailure(
         fd, EBADF, "reposition on an invalid file descriptor", ctx, arena);
   }
-
-  long offset = SignedOffset(EvalExpr(expr->args[1], ctx, arena));
-
-  auto operation =
-      static_cast<int>(EvalExpr(expr->args[2], ctx, arena).ToUint64());
-  int whence = SEEK_SET;
-  if (operation == 1) {
-    whence = SEEK_CUR;
-  } else if (operation == 2) {
-    whence = SEEK_END;
-  } else if (operation != 0) {
-    return PositioningFailure(fd, EINVAL, "invalid $fseek operation value", ctx,
-                              arena);
-  }
-
-  int result = std::fseek(fp, offset, whence);
-  if (result != 0) {
-    return PositioningFailure(fd, errno != 0 ? errno : EIO,
-                              std::strerror(errno), ctx, arena);
+  if (std::fseek(fp, place.offset, place.whence) != 0) {
+    return PositioningFailure(fd, errno, std::strerror(errno), ctx, arena);
   }
   ctx.ClearFileIoError(fd);
   ctx.SetFdEofDetected(fd, false);
   ctx.FdPushback(fd).clear();
   return MakeLogic4VecVal(arena, 64, 0);
+}
+
+static Logic4Vec EvalFseek(const Expr* expr, SimContext& ctx, Arena& arena) {
+  constexpr std::array<int, 3> kWhence = {SEEK_SET, SEEK_CUR, SEEK_END};
+  uint32_t fd = FdFromArg(expr->args[0], ctx, arena);
+  int64_t offset = LongintValue(EvalExpr(expr->args[1], ctx, arena));
+  uint64_t operation = EvalExpr(expr->args[2], ctx, arena).ToUint64();
+  if (operation >= kWhence.size()) {
+    return PositioningFailure(fd, EINVAL, "invalid $fseek operation value", ctx,
+                              arena);
+  }
+  return Reposition(
+      fd,
+      {.offset = static_cast<long>(offset), .whence = kWhence.at(operation)},
+      ctx, arena);
 }
 
 static Logic4Vec EvalFtell(const Expr* expr, SimContext& ctx, Arena& arena) {
@@ -204,29 +188,15 @@ static Logic4Vec EvalFtell(const Expr* expr, SimContext& ctx, Arena& arena) {
   }
   long pos = std::ftell(fp);
   if (pos < 0) {
-    return PositioningFailure(fd, errno != 0 ? errno : EIO,
-                              std::strerror(errno), ctx, arena);
+    return PositioningFailure(fd, errno, std::strerror(errno), ctx, arena);
   }
   ctx.ClearFileIoError(fd);
   return MakeLogic4VecVal(arena, 64, static_cast<uint64_t>(pos));
 }
 
 static Logic4Vec EvalRewind(const Expr* expr, SimContext& ctx, Arena& arena) {
-  uint32_t fd = FdFromArg(expr->args[0], ctx, arena);
-  FILE* fp = ctx.GetFileHandle(fd);
-  if (!fp) {
-    return PositioningFailure(
-        fd, EBADF, "reposition on an invalid file descriptor", ctx, arena);
-  }
-  int result = std::fseek(fp, 0, SEEK_SET);
-  if (result != 0) {
-    return PositioningFailure(fd, errno != 0 ? errno : EIO,
-                              std::strerror(errno), ctx, arena);
-  }
-  ctx.ClearFileIoError(fd);
-  ctx.SetFdEofDetected(fd, false);
-  ctx.FdPushback(fd).clear();
-  return MakeLogic4VecVal(arena, 64, 0);
+  return Reposition(FdFromArg(expr->args[0], ctx, arena),
+                    {.offset = 0, .whence = SEEK_SET}, ctx, arena);
 }
 
 static Logic4Vec PushBackOntoUnreadableFd(int ch, uint32_t fd, SimContext& ctx,
@@ -252,9 +222,7 @@ static Logic4Vec EvalUngetc(const Expr* expr, SimContext& ctx, Arena& arena) {
   if (!ctx.IsFdReadable(fd)) {
     return PushBackOntoUnreadableFd(ch, fd, ctx, arena);
   }
-  FILE* fp = ReadableHandle(fd, ctx);
-  if (!fp) return MakeLogic4VecVal(arena, 32, 0xFFFFFFFF);
-  int result = std::ungetc(ch, fp);
+  int result = std::ungetc(ch, ReadableHandle(fd, ctx));
   if (result == EOF) {
     ctx.SetFileIoError(fd, EINVAL, "character push back was refused");
     return MakeLogic4VecVal(arena, 32, 0xFFFFFFFF);

@@ -86,8 +86,8 @@ static void AssignStringResult(const Expr* dest, const std::string& output,
   PerformBlockingAssign(dest, packed, ctx, arena);
 }
 
-static void StoreStringResult(const Expr* dest, const std::string& output,
-                              SimContext& ctx, Arena& arena) {
+void StoreStringResult(const Expr* dest, const std::string& output,
+                       SimContext& ctx, Arena& arena) {
   Variable* dst = nullptr;
   std::string_view name;
   if (dest != nullptr && dest->kind == ExprKind::kIdentifier) {

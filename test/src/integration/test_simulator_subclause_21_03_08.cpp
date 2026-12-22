@@ -269,7 +269,7 @@ TEST(DetectingEof, FeofOnDescriptorStraightFromFopen) {
   std::remove(tmp.c_str());
 }
 
-TEST(DetectingEof, DISABLED_FeofZeroOnAClosedDescriptorThatDetectedNothing) {
+TEST(DetectingEof, FeofZeroOnAClosedDescriptorThatDetectedNothing) {
   SysTaskFixture f;
   std::string tmp = "/tmp/deltahdl_21308_closed.txt";
   SeedFile(tmp, "z");

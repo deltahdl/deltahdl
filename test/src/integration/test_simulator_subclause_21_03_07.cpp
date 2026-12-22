@@ -269,7 +269,7 @@ TEST(IoErrorStatus, ReadsTheStatusFromAClassMethodAndAFunction) {
       "1 1 1 1\n");
 }
 
-TEST(IoErrorStatus, DISABLED_WritesTheDescriptionIntoAClassProperty) {
+TEST(IoErrorStatus, WritesTheDescriptionIntoAClassProperty) {
   SysTaskFixture f;
   EXPECT_EQ(FailedOpenThen(
                 "class Probe;\n"
