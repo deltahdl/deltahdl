@@ -183,7 +183,7 @@ TEST(OpeningAndClosingFiles, NoOutputReachesAnyChannelOfAnOredCloseAfterward) {
   RemovePaths("orclosed");
 }
 
-TEST(OpeningAndClosingFiles, DISABLED_NoInputComesFromStdinAfterItIsClosed) {
+TEST(OpeningAndClosingFiles, NoInputComesFromStdinAfterItIsClosed) {
   SimFixture f;
   EXPECT_EQ(RunWithStdin("Q",
                          "module t;\n"

@@ -154,17 +154,10 @@ static Logic4Vec EvalFclose(const Expr* expr, SimContext& ctx, Arena& arena) {
 }
 
 static char FileOutputSuffix(std::string_view name) {
-  auto match = [&](std::string_view base) -> char {
-    if (name == base) return '\0';
-    if (name.size() == base.size() + 1 && name.substr(0, base.size()) == base) {
-      char c = name.back();
-      if (c == 'b' || c == 'h' || c == 'o') return c;
-    }
-    return '?';
-  };
-  for (auto base : {"$fdisplay", "$fwrite", "$fstrobe", "$fmonitor"}) {
-    char s = match(base);
-    if (s != '?') return s;
+  for (const std::string_view kTask :
+       {"$fdisplay", "$fwrite", "$fstrobe", "$fmonitor"}) {
+    if (name.starts_with(kTask))
+      return name.size() == kTask.size() ? '\0' : name.back();
   }
   return '?';
 }

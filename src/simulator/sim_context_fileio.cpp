@@ -269,12 +269,13 @@ void SimContext::EnsureStdioDescriptors() {
   files_.descriptors[kStdinFd] = stdin;
   files_.descriptors[kStdoutFd] = stdout;
   files_.descriptors[kStderrFd] = stderr;
+  files_.readable.insert(kStdinFd);
   files_.mcd_channels[0] = stdout;
 }
 
 static void RecordFailedOpen(SimContext& ctx) {
-  int code = errno != 0 ? errno : ENOENT;
-  ctx.SetFileIoError(0, code, std::strerror(code));
+  const int kCode = errno;
+  ctx.SetFileIoError(0, kCode, std::strerror(kCode));
 }
 
 uint32_t SimContext::OpenFile(std::string_view filename,
@@ -292,7 +293,7 @@ uint32_t SimContext::OpenFile(std::string_view filename,
   uint32_t fd = kFdMsb | slot;
   files_.descriptors[fd] = fp;
   files_.names[fd] = fname;
-  if (!fmode.empty() && fmode.front() == 'r') files_.readable.insert(fd);
+  if (fmode.front() == 'r') files_.readable.insert(fd);
   return fd;
 }
 
@@ -321,20 +322,15 @@ static bool WritesThroughClosed(uint32_t writer, uint32_t closed) {
 
 void SimContext::CloseFile(uint32_t descriptor) {
   EnsureStdioDescriptors();
-  bool is_fd = (descriptor & kFdMsb) != 0;
   for (auto& monitor : files_.monitors) {
     if (WritesThroughClosed(monitor->descriptor, descriptor)) {
       monitor->cancelled = true;
     }
   }
-  if (is_fd) {
-    if (descriptor == kStdinFd || descriptor == kStdoutFd ||
-        descriptor == kStderrFd) {
-      return;
-    }
+  if ((descriptor & kFdMsb) != 0) {
     auto it = files_.descriptors.find(descriptor);
     if (it == files_.descriptors.end()) return;
-    std::fclose(it->second);
+    if (descriptor > kStderrFd) std::fclose(it->second);
     files_.descriptors.erase(it);
     files_.readable.erase(descriptor);
     files_.errors.erase(descriptor);
@@ -381,9 +377,8 @@ bool SimContext::FdEofDetected(uint32_t fd) const {
   return files_.eof_detected.count(fd) != 0;
 }
 
-bool SimContext::IsFdReadable(uint32_t fd) const {
-  if (fd == kStdinFd) return true;
-  if (fd == kStdoutFd || fd == kStderrFd) return false;
+bool SimContext::IsFdReadable(uint32_t fd) {
+  EnsureStdioDescriptors();
   return files_.readable.count(fd) != 0;
 }
 

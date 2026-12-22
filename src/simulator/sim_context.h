@@ -352,7 +352,7 @@ class SimContext : public DeclaredNameTables,
   uint32_t OpenMcd(std::string_view filename);
   void CloseFile(uint32_t descriptor);
   FILE* GetFileHandle(uint32_t fd);
-  bool IsFdReadable(uint32_t fd) const;
+  bool IsFdReadable(uint32_t fd);
   std::vector<FILE*> GetMcdFiles(uint32_t mcd);
 
   void SetFileIoError(uint32_t fd, int32_t code, std::string msg);

@@ -135,7 +135,7 @@ Logic4Vec EvalMonitor(const Expr* expr, SimContext& ctx, Arena& arena) {
 
 static void ScheduleFileMonitorWrite(FileMonitor* monitor, SimContext& ctx,
                                      Arena& arena) {
-  if (monitor->write_pending || monitor->cancelled) return;
+  if (monitor->write_pending) return;
   monitor->write_pending = true;
   auto* event = ctx.GetScheduler().GetEventPool().Acquire();
   event->callback = [monitor, &ctx, &arena]() {
@@ -162,11 +162,9 @@ static void AddFileMonitorWatcher(Variable* var, FileMonitor* monitor,
                                   SimContext& ctx, Arena& arena) {
   var->AddWatcher([var, monitor, &ctx, &arena]() -> bool {
     if (monitor->cancelled) return true;
-    auto last = monitor->last_values.find(var);
-    if (last != monitor->last_values.end() &&
-        SameBits(last->second, var->value))
-      return false;
-    monitor->last_values[var] = CloneLogic4Vec(var->value, arena);
+    Logic4Vec& last = monitor->last_values[var];
+    if (SameBits(last, var->value)) return false;
+    last = CloneLogic4Vec(var->value, arena);
     ScheduleFileMonitorWrite(monitor, ctx, arena);
     return false;
   });
