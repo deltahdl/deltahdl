@@ -2,18 +2,15 @@
 
 #include <algorithm>
 #include <bit>
-#include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
-#include "common/packed_range.h"
 #include "common/types.h"
 #include "parser/ast_specify.h"
 #include "simulator/evaluation.h"
@@ -21,6 +18,7 @@
 #include "simulator/sim_context.h"
 #include "simulator/specify.h"
 #include "simulator/specify_path_delay.h"
+#include "simulator/terminal_select.h"
 #include "simulator/variable.h"
 
 namespace delta {
@@ -70,22 +68,6 @@ bool PathStartsAtOneOf(const PathDelay& pd,
     if (pd.src_port == src) return true;
   }
   return false;
-}
-
-bool SelectBounds(std::string_view select, int64_t& left, int64_t& right) {
-  if (select.size() < 3 || select.front() != '[' || select.back() != ']')
-    return false;
-  select = select.substr(1, select.size() - 2);
-  const size_t kColon = select.find(':');
-  std::string_view lhs = select.substr(0, kColon);
-  std::string_view rhs =
-      kColon == std::string_view::npos ? lhs : select.substr(kColon + 1);
-  auto parse = [](std::string_view text, int64_t& out) {
-    auto [stop, ec] =
-        std::from_chars(text.data(), text.data() + text.size(), out);
-    return ec == std::errc() && stop == text.data() + text.size();
-  };
-  return parse(lhs, left) && parse(rhs, right);
 }
 
 uint8_t BitLevel(const Logic4Word& word, unsigned bit) {
@@ -154,22 +136,22 @@ bool IsModulePathOutput(const SpecifyManager& mgr, std::string_view output) {
 static uint64_t SourceChangeTicks(const PathDelay& pd, SimContext& ctx) {
   const Variable* var = ctx.FindVariable(pd.inst_prefix + pd.src_port);
   if (var == nullptr) return 0;
-  int64_t left = 0;
-  int64_t right = 0;
-  if (var->bit_change_ticks.empty() ||
-      !SelectBounds(pd.src_select, left, right)) {
-    return var->last_change_ticks;
-  }
-  const PackedRange kRange = var->DeclaredRange();
+  const SelectedBits kBits = SelectedBitsOf(pd.src_range, var->DeclaredRange());
+  if (kBits.whole) return var->last_change_ticks;
   uint64_t latest = 0;
-  for (int64_t idx = std::min(left, right); idx <= std::max(left, right);
-       ++idx) {
-    if (!kRange.Contains(idx)) continue;
-    auto offset = static_cast<size_t>(kRange.OffsetOf(idx));
-    if (offset < var->bit_change_ticks.size())
-      latest = std::max(latest, var->bit_change_ticks[offset]);
+  for (size_t bit = 0; bit < var->bit_change_ticks.size(); ++bit) {
+    if (kBits.Holds(static_cast<int64_t>(bit)))
+      latest = std::max(latest, var->bit_change_ticks[bit]);
   }
   return latest;
+}
+
+static uint8_t SourceEdge(const PathDelay& pd, const Variable& var) {
+  const SelectedBits kBits = SelectedBitsOf(pd.src_range, var.DeclaredRange());
+  if (kBits.whole) return var.last_change_edge;
+  const auto kLsb = static_cast<size_t>(kBits.low);
+  if (kLsb >= var.bit_change_edges.size()) return 0;
+  return var.bit_change_edges[kLsb];
 }
 
 static bool ConditionalPathIsActive(const PathDelay& pd,
@@ -189,7 +171,6 @@ static bool CorrespondingConditionIsTrue(
     const PathDelay& pd = *candidate.path;
     if (pd.is_ifnone || pd.condition_expr == nullptr) continue;
     if (pd.src_port != ifnone_path.src_port) continue;
-    if (pd.dst_port != ifnone_path.dst_port) continue;
     if (candidate.condition_true) return true;
   }
   return false;
@@ -207,22 +188,10 @@ static bool EdgeSensitivePathIsActive(const PathDelay& pd, SimContext& ctx) {
   if (pd.edge == SpecifyEdge::kNone) return true;
   const Variable* var = ctx.FindVariable(pd.inst_prefix + pd.src_port);
   if (var == nullptr) return true;
-  uint8_t edge = var->last_change_edge;
-  int64_t left = 0;
-  int64_t right = 0;
-  if (!var->bit_change_edges.empty() &&
-      SelectBounds(pd.src_select, left, right)) {
-    const PackedRange kRange = var->DeclaredRange();
-    const int64_t kLsb =
-        kRange.OffsetOf(left) < kRange.OffsetOf(right) ? left : right;
-    const auto kOffset = static_cast<size_t>(kRange.OffsetOf(kLsb));
-    edge = kOffset < var->bit_change_edges.size()
-               ? var->bit_change_edges[kOffset]
-               : 0;
-  }
-  if (pd.edge == SpecifyEdge::kPosedge) return edge == Variable::kEdgeRise;
-  if (pd.edge == SpecifyEdge::kNegedge) return edge == Variable::kEdgeFall;
-  return edge != 0;
+  const uint8_t kEdge = SourceEdge(pd, *var);
+  if (pd.edge == SpecifyEdge::kPosedge) return kEdge == Variable::kEdgeRise;
+  if (pd.edge == SpecifyEdge::kNegedge) return kEdge == Variable::kEdgeFall;
+  return kEdge != 0;
 }
 
 ModulePathDelay SelectModulePathDelay(const ModulePathDrive& drive,

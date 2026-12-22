@@ -216,4 +216,43 @@ TEST(EdgeSensitivePathRun, AscendingPartSelectSourceEdgeIsOnItsRightmostBit) {
             "t=15 y=1\nt=32 y=0\n");
 }
 
+TEST(EdgeSensitivePathRun, ASelectOutsideItsVectorHasNoEdge) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(EdgePathDesign("[1:0] ", "clk[0] & d",
+                                      "    (posedge clk[5] => (y : d)) = 5;\n",
+                                      "2'b00", "    #10 clk = 2'b11;\n"),
+                       f),
+            "t=10 y=1\n");
+}
+
+TEST(EdgeSensitivePathRun, AWholeVectorKeepsItsLsbEdgeBesideASelectOfIt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module mygate(input [1:0] clk, input d,\n"
+                       "              output y, output z);\n"
+                       "  assign y = clk[0] & d;\n"
+                       "  assign z = clk[1] & d;\n"
+                       "  specify\n"
+                       "    (posedge clk => (y : d)) = 5;\n"
+                       "    (posedge clk[1] => (z : d)) = 3;\n"
+                       "  endspecify\n"
+                       "endmodule\n"
+                       "module top;\n"
+                       "  logic [1:0] clk;\n"
+                       "  logic d;\n"
+                       "  wire ty, tz;\n"
+                       "  mygate u(.clk(clk), .d(d), .y(ty), .z(tz));\n"
+                       "  always @(ty) if ($time >= 8)\n"
+                       "    $display(\"t=%0t y=%b\", $time, ty);\n"
+                       "  always @(tz) if ($time >= 8)\n"
+                       "    $display(\"t=%0t z=%b\", $time, tz);\n"
+                       "  initial begin\n"
+                       "    clk = 2'b00; d = 1;\n"
+                       "    #10 clk = 2'b01;\n"
+                       "    #10 clk = 2'b11;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "t=15 y=1\nt=23 z=1\n");
+}
+
 }  // namespace

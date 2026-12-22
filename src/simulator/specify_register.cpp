@@ -71,6 +71,7 @@ PathDelay BuildPathDelayFromDecl(const SpecifyPathDecl& decl, SimContext& ctx,
   PathDelay pd;
   pd.src_port = SpecifyTerminalName(decl.src_ports[src_index]);
   pd.src_select = TerminalSelectText(decl.src_ports[src_index], ctx, arena);
+  pd.src_range = SpecifyTerminalSelect(decl.src_ports[src_index], ctx, arena);
   pd.decl_src_port = SpecifyTerminalName(decl.src_ports.front());
   pd.dst_port = SpecifyTerminalName(decl.dst_ports[dst_index]);
   pd.dst_select = TerminalSelectText(decl.dst_ports[dst_index], ctx, arena);

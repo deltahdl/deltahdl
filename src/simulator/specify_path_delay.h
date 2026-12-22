@@ -10,6 +10,7 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_specify.h"
+#include "simulator/terminal_select.h"
 
 namespace delta {
 
@@ -25,6 +26,7 @@ struct PathDelay {
   std::string dst_port;
   std::string src_select;
   std::string dst_select;
+  TerminalSelect src_range;
   std::string decl_src_port;
   std::string decl_dst_port;
   std::string inst_prefix;

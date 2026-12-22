@@ -86,4 +86,36 @@ TEST(IfnoneConditionSim, IfnonePathGovernsWhenTheEdgePathConditionIsFalse) {
   EXPECT_EQ(RunCapture(IfnoneBesideEdgePath("0"), f), "t=71 y=1\n");
 }
 
+std::string IfnoneBesideAPathFromAnotherSource(const std::string& path) {
+  SimFixture f;
+  return RunCapture(
+      "module m(input a, input b, input c, output y);\n"
+      "  assign y = a | b;\n"
+      "  specify\n"
+      "    " +
+          path +
+          "\n"
+          "    ifnone (a => y) = 5;\n"
+          "  endspecify\n"
+          "endmodule\n"
+          "module top;\n"
+          "  logic a, b, c;\n"
+          "  wire y;\n"
+          "  m u(.a(a), .b(b), .c(c), .y(y));\n"
+          "  always @(y) if ($time > 30)\n"
+          "    $display(\"t=%0t y=%b\", $time, y);\n"
+          "  initial begin\n"
+          "    a = 0; b = 0; c = 1;\n"
+          "    #50 a = 1;\n"
+          "  end\n"
+          "endmodule\n",
+      f);
+}
+
+TEST(IfnoneConditionSim, APathFromAnotherSourceDoesNotCorrespond) {
+  EXPECT_EQ(IfnoneBesideAPathFromAnotherSource("if (c) (b => y) = 13;"),
+            "t=55 y=1\n");
+  EXPECT_EQ(IfnoneBesideAPathFromAnotherSource("(b => y) = 13;"), "t=55 y=1\n");
+}
+
 }  // namespace

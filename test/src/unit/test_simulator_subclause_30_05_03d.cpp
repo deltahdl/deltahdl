@@ -104,4 +104,57 @@ endmodule
   EXPECT_EQ(out, "y=1 t=29\ny=0 t=49\ny=1 t=63\n");
 }
 
+TEST(ModulePathActivityOrder, APathFromAPartSelectIsTimedByTheBitsItHas) {
+  SimFixture f;
+  std::string out = RunCapture(R"(module dut(input [1:0] a, output y);
+  logic [1:0] sa;
+  logic armed;
+  assign a = sa;
+  assign y = a[0] | a[1];
+  specify
+    (a[3:1] *> y) = 3;
+    (a[0] => y) = 9;
+  endspecify
+  always @(y) begin
+    if (armed) $display("y=%b t=%0d", y, $time);
+  end
+  initial begin
+    armed = 1'b0;
+    sa = 2'b00;
+    #10 armed = 1'b1;
+    #10 sa[1] = 1'b1;
+    #20 sa[1] = 1'b0;
+    #20 sa[0] = 1'b1;
+  end
+endmodule
+)",
+                               f);
+  EXPECT_EQ(out, "y=1 t=23\ny=0 t=43\ny=1 t=69\n");
+}
+
+TEST(ModulePathActivityOrder, APathFromAnInputThatNeverMovedLeavesTheOther) {
+  SimFixture f;
+  std::string out = RunCapture(R"(module dut(inout a, inout b, output y);
+  logic sb, armed;
+  assign b = sb;
+  assign y = b;
+  specify
+    (a => y) = 2;
+    (b => y) = 5;
+  endspecify
+  always @(y) begin
+    if (armed) $display("y=%b t=%0d", y, $time);
+  end
+  initial begin
+    armed = 1'b0;
+    sb = 1'b0;
+    #10 armed = 1'b1;
+    #10 sb = 1'b1;
+  end
+endmodule
+)",
+                               f);
+  EXPECT_EQ(out, "y=1 t=25\n");
+}
+
 }  // namespace
