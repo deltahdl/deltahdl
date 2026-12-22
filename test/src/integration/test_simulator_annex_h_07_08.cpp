@@ -255,7 +255,7 @@ void RunNested(const std::string& items, SimFixture& f) {
       "annex_h_07_08_nested");
 }
 
-TEST(DpiNestedAggregates, DISABLED_AnInnerStructLiesWhereTheCCompilerPutsIt) {
+TEST(DpiNestedAggregates, AnInnerStructLiesWhereTheCCompilerPutsIt) {
   SimFixture f;
   RunNested(
       "  import \"DPI-C\" function void see_outer(input outer o);\n"
@@ -331,7 +331,7 @@ TEST(DpiNestedAggregates, AMembersIntArrayHasTheCLayout) {
   EXPECT_EQ(SeenInC(), (std::vector<long long>{1, 2, 3, 9}));
 }
 
-TEST(DpiNestedAggregates, DISABLED_AMembersRealArrayHasTheCLayout) {
+TEST(DpiNestedAggregates, AMembersRealArrayHasTheCLayout) {
   SimFixture f;
   RunNested(
       "  import \"DPI-C\" function void see_real_arrays(input real_arrays v);\n"

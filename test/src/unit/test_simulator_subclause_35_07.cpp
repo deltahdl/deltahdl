@@ -3,7 +3,10 @@
 #include <vector>
 
 #include "fixture_simulator.h"
+#include "helpers_dpi_design_call.h"
 #include "helpers_dpi_export_from_import.h"
+#include "helpers_dpi_in_process.h"
+#include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
 #include "simulator/dpi_runtime.h"
 
@@ -132,6 +135,42 @@ TEST(DpiExportedFunctionInADesign, AnInterfaceCallIsUnchangedByTheExport) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 205u);
+}
+
+TEST(DpiExportCalledFromADesignsImport, RealsCrossByTheirValuesBothWays) {
+  SimFixture f;
+  std::vector<double> given;
+  RunWithForeignFunctions(
+      "module t;\n"
+      "  function real scale(input real r, input shortreal s,\n"
+      "      output real ro, inout shortreal so);\n"
+      "    ro = r * 2; so = so + s;\n"
+      "    return r + 0.25;\n"
+      "  endfunction\n"
+      "  export \"DPI-C\" function scale;\n"
+      "  import \"DPI-C\" context function void go();\n"
+      "  initial go();\n"
+      "endmodule\n",
+      f, {{"go", [&given](std::vector<DpiArgValue>&) {
+             for (const double kReal : {2.25, -0.5}) {
+               std::vector<DpiArgValue> written;
+               const DpiArgValue kResult = ExportCalledFromC(
+                   "scale",
+                   {DpiArgValue::FromReal(kReal),
+                    DpiValueOfKind(DpiArgValue::FromReal(0.75),
+                                   DataTypeKind::kShortreal),
+                    DpiArgValue::FromReal(0.0),
+                    DpiValueOfKind(DpiArgValue::FromReal(0.5),
+                                   DataTypeKind::kShortreal)},
+                   &written);
+               given.push_back(kResult.AsReal());
+               given.push_back(written.at(2).AsReal());
+               given.push_back(written.at(3).AsReal());
+             }
+             return DpiArgValue::FromInt(0);
+           }}});
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(given, (std::vector<double>{2.5, 4.5, 1.25, -0.25, -1.0, 1.25}));
 }
 
 }  // namespace

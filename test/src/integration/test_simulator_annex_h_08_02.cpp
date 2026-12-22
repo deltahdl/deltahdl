@@ -220,7 +220,7 @@ TEST(DpiExportFormalTypes, IntegersCrossBothWays) {
   EXPECT_EQ(SeenInC(), (std::vector<long long>{-6, -301, 5000000001LL}));
 }
 
-TEST(DpiExportFormalTypes, DISABLED_RealsCrossBothWays) {
+TEST(DpiExportFormalTypes, RealsCrossBothWays) {
   SimFixture f;
   RunCallerOfExports(
       "  export \"DPI-C\" function take_reals;\n"

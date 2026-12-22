@@ -62,7 +62,6 @@ uint32_t DpiKindWidth(DataTypeKind kind) {
     case DataTypeKind::kChandle:
     case DataTypeKind::kTime:
     case DataTypeKind::kReal:
-    case DataTypeKind::kShortreal:
     case DataTypeKind::kRealtime:
       return 64;
     default:
@@ -155,8 +154,7 @@ DpiArgValue DpiArgValueOfType(DataTypeKind kind, uint32_t declared_width,
     case DataTypeKind::kReal:
     case DataTypeKind::kShortreal:
     case DataTypeKind::kRealtime:
-      out = DpiArgValue::FromReal(v.is_real ? RealVecToDouble(v)
-                                            : static_cast<double>(known.aval));
+      out = DpiArgValue::FromReal(RealVecToDouble(v));
       out.type = kind;
       return out;
     case DataTypeKind::kChandle:
@@ -542,6 +540,13 @@ std::string ExportTempName(std::string_view key, size_t index) {
   return name + "$" + std::to_string(index);
 }
 
+void CreateExportTemp(std::string_view name, const DpiArg& formal,
+                      uint32_t width, SimContext& ctx) {
+  Variable* temp = ctx.CreateVariable(name, width);
+  temp->is_string = formal.type == DataTypeKind::kString;
+  temp->is_real = IsRealKind(formal.type);
+}
+
 void EnsureExportTemp(const std::string& name, const DpiArg& formal,
                       SimContext& ctx) {
   Arena& arena = ctx.GetArena();
@@ -562,8 +567,7 @@ void EnsureExportTemp(const std::string& name, const DpiArg& formal,
   const std::string_view kName = kept(name);
   if (layout != nullptr) ctx.SetVariableStructType(kName, layout->type_name);
   if (formal.unpacked_dims.empty()) {
-    ctx.CreateVariable(kName, kWidth)->is_string =
-        formal.type == DataTypeKind::kString;
+    CreateExportTemp(kName, formal, kWidth, ctx);
     return;
   }
   ArrayInfo info;
@@ -581,7 +585,7 @@ void EnsureExportTemp(const std::string& name, const DpiArg& formal,
   }
   ctx.RegisterArray(kName, info);
   for (const std::string& element : UnpackedActualOf(name, false, ctx).names) {
-    ctx.CreateVariable(kept(element), kWidth);
+    CreateExportTemp(kept(element), formal, kWidth, ctx);
   }
 }
 
