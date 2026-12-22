@@ -29,7 +29,7 @@ Variable* SetupAddTenFunc(FuncFixture& f, uint64_t x_init) {
   func->name = "add_ten";
   func->return_type.kind = DataTypeKind::kVoid;
   func->func_args = {
-      {Direction::kRef, false, false, false, {}, "r", nullptr, {}}};
+      {Direction::kRef, false, false, false, {}, "r", nullptr, {}, {}}};
   auto* rhs = MakeBinary(f.arena, TokenKind::kPlus, MakeId(f.arena, "r"),
                          MakeInt(f.arena, 10));
   func->func_body_stmts.push_back(MakeAssign(f.arena, "r", rhs));
@@ -58,7 +58,7 @@ TEST(PassByRef, PassByRefReadsCaller) {
   func->name = "read_ref";
   func->return_type.kind = DataTypeKind::kInt;
   func->func_args = {
-      {Direction::kRef, false, false, false, {}, "r", nullptr, {}}};
+      {Direction::kRef, false, false, false, {}, "r", nullptr, {}, {}}};
   auto* body_expr = MakeBinary(f.arena, TokenKind::kStar, MakeId(f.arena, "r"),
                                MakeInt(f.arena, 3));
   func->func_body_stmts.push_back(MakeReturn(f.arena, body_expr));
@@ -78,7 +78,7 @@ TEST(QueueRef, RefReadsCurrentValue) {
   func->return_type.kind = DataTypeKind::kInt;
   func->is_automatic = true;
   func->func_args = {
-      {Direction::kRef, false, false, false, {}, "v", nullptr, {}}};
+      {Direction::kRef, false, false, false, {}, "v", nullptr, {}, {}}};
   func->func_body_stmts = {MakeReturn(f.arena, MakeId(f.arena, "v"))};
   f.ctx.RegisterFunction("read_ref", func);
 
@@ -97,7 +97,7 @@ TEST(PassByRef, RefImmediateVisibility) {
   func->name = "write_and_read";
   func->return_type.kind = DataTypeKind::kInt;
   func->func_args = {
-      {Direction::kRef, false, false, false, {}, "r", nullptr, {}}};
+      {Direction::kRef, false, false, false, {}, "r", nullptr, {}, {}}};
 
   func->func_body_stmts.push_back(
       MakeAssign(f.arena, "r", MakeInt(f.arena, 42)));
@@ -138,9 +138,10 @@ TEST(QueueRef, BasicRefWriteback) {
   SimFixture f;
   auto* q = MakeQueue(f, "q", {10, 20, 30});
 
-  RegAutoFunc(f, "set_val",
-              {{Direction::kRef, false, false, false, {}, "v", nullptr, {}}},
-              {MakeAssign(f.arena, "v", MakeInt(f.arena, 99))});
+  RegAutoFunc(
+      f, "set_val",
+      {{Direction::kRef, false, false, false, {}, "v", nullptr, {}, {}}},
+      {MakeAssign(f.arena, "v", MakeInt(f.arena, 99))});
 
   auto* call = MakeCall(f.arena, "set_val", {MakeSelect(f.arena, "q", 1)});
   EvalExpr(call, f.ctx, f.arena);
@@ -224,7 +225,7 @@ TEST(QueueRef, OutdatedByDeleteAllNotReclaimedByLaterPush) {
 
   RegAutoFunc(
       f, "test_fn",
-      {{Direction::kRef, false, false, false, {}, "v", nullptr, {}}},
+      {{Direction::kRef, false, false, false, {}, "v", nullptr, {}, {}}},
       {MakeExprStmt(f.arena, MakeMethodCall(f.arena, "q", "delete", {})),
        MakeExprStmt(f.arena, MakeMethodCall(f.arena, "q", "push_back",
                                             {MakeInt(f.arena, 100)})),
@@ -249,9 +250,10 @@ TEST(QueueRef, OutdatedByConcatAssign) {
   concat->elements = {MakeId(f.arena, "q"), MakeInt(f.arena, 40)};
   auto* assign_q = MakeAssign(f.arena, "q", concat);
 
-  RegAutoFunc(f, "test_fn",
-              {{Direction::kRef, false, false, false, {}, "v", nullptr, {}}},
-              {assign_q, MakeAssign(f.arena, "v", MakeInt(f.arena, 99))});
+  RegAutoFunc(
+      f, "test_fn",
+      {{Direction::kRef, false, false, false, {}, "v", nullptr, {}, {}}},
+      {assign_q, MakeAssign(f.arena, "v", MakeInt(f.arena, 99))});
 
   auto* call = MakeCall(f.arena, "test_fn", {MakeSelect(f.arena, "q", 1)});
   EvalExpr(call, f.ctx, f.arena);
@@ -334,8 +336,8 @@ TEST(PassByRef, SwapViaRef) {
   func->name = "swap";
   func->return_type.kind = DataTypeKind::kVoid;
   func->func_args = {
-      {Direction::kRef, false, false, false, {}, "x", nullptr, {}},
-      {Direction::kRef, false, false, false, {}, "y", nullptr, {}},
+      {Direction::kRef, false, false, false, {}, "x", nullptr, {}, {}},
+      {Direction::kRef, false, false, false, {}, "y", nullptr, {}, {}},
   };
   auto* tmp_decl = f.arena.Create<Stmt>();
   tmp_decl->kind = StmtKind::kVarDecl;
@@ -380,8 +382,8 @@ TEST(PassByRef, TwoRefsToSameVariable) {
   func->name = "double_ref";
   func->return_type.kind = DataTypeKind::kVoid;
   func->func_args = {
-      {Direction::kRef, false, false, false, {}, "a", nullptr, {}},
-      {Direction::kRef, false, false, false, {}, "b", nullptr, {}},
+      {Direction::kRef, false, false, false, {}, "a", nullptr, {}, {}},
+      {Direction::kRef, false, false, false, {}, "b", nullptr, {}, {}},
   };
   func->func_body_stmts = {
       MakeAssign(f.arena, "a", MakeInt(f.arena, 42)),
@@ -406,8 +408,8 @@ TEST(PassByRef, BothRefsToSameVariableSeeWrites) {
   func->name = "inc_both";
   func->return_type.kind = DataTypeKind::kVoid;
   func->func_args = {
-      {Direction::kRef, false, false, false, {}, "a", nullptr, {}},
-      {Direction::kRef, false, false, false, {}, "b", nullptr, {}},
+      {Direction::kRef, false, false, false, {}, "a", nullptr, {}, {}},
+      {Direction::kRef, false, false, false, {}, "b", nullptr, {}, {}},
   };
   func->func_body_stmts = {
       MakeAssign(f.arena, "a", MakeInt(f.arena, 10)),
@@ -435,7 +437,7 @@ TEST(PassByRef, CallSyntaxTransparentForRef) {
   by_ref->name = "triple_ref";
   by_ref->return_type.kind = DataTypeKind::kInt;
   by_ref->func_args = {
-      {Direction::kRef, false, false, false, {}, "v", nullptr, {}}};
+      {Direction::kRef, false, false, false, {}, "v", nullptr, {}, {}}};
   by_ref->func_body_stmts = {MakeReturn(
       f.arena, MakeBinary(f.arena, TokenKind::kStar, MakeId(f.arena, "v"),
                           MakeInt(f.arena, 3)))};
@@ -446,7 +448,7 @@ TEST(PassByRef, CallSyntaxTransparentForRef) {
   by_val->name = "triple_val";
   by_val->return_type.kind = DataTypeKind::kInt;
   by_val->func_args = {
-      {Direction::kInput, false, false, false, {}, "v", nullptr, {}}};
+      {Direction::kInput, false, false, false, {}, "v", nullptr, {}, {}}};
   by_val->func_body_stmts = {MakeReturn(
       f.arena, MakeBinary(f.arena, TokenKind::kStar, MakeId(f.arena, "v"),
                           MakeInt(f.arena, 3)))};
@@ -463,9 +465,10 @@ TEST(QueueRef, QueueRefOutOfBoundsFallsBackToValue) {
   SimFixture f;
   auto* q = MakeQueue(f, "q", {10, 20, 30});
 
-  RegAutoFunc(f, "set_val",
-              {{Direction::kRef, false, false, false, {}, "v", nullptr, {}}},
-              {MakeAssign(f.arena, "v", MakeInt(f.arena, 99))});
+  RegAutoFunc(
+      f, "set_val",
+      {{Direction::kRef, false, false, false, {}, "v", nullptr, {}, {}}},
+      {MakeAssign(f.arena, "v", MakeInt(f.arena, 99))});
 
   auto* call = MakeCall(f.arena, "set_val", {MakeSelect(f.arena, "q", 5)});
   EvalExpr(call, f.ctx, f.arena);

@@ -19,7 +19,7 @@ static ModuleItem* MakeConstRefDataFunc(SimFixture& f, const char* name) {
   func->name = name;
   func->is_automatic = true;
   func->func_args = {
-      {Direction::kRef, true, false, false, {}, "data", nullptr, {}}};
+      {Direction::kRef, true, false, false, {}, "data", nullptr, {}, {}}};
   return func;
 }
 
@@ -32,7 +32,7 @@ TEST(PassByRefValidation, RejectRefInStaticFunc) {
   func->is_static = true;
   func->is_automatic = false;
   func->func_args = {
-      {Direction::kRef, false, false, false, {}, "v", nullptr, {}}};
+      {Direction::kRef, false, false, false, {}, "v", nullptr, {}, {}}};
 
   ValidateRefLifetime(func, f.diag);
   EXPECT_TRUE(ReportedError(
@@ -49,7 +49,7 @@ TEST(PassByRefValidation, AcceptRefInAutoFunc) {
   func->name = "good_func";
   func->is_automatic = true;
   func->func_args = {
-      {Direction::kRef, false, false, false, {}, "v", nullptr, {}}};
+      {Direction::kRef, false, false, false, {}, "v", nullptr, {}, {}}};
 
   ValidateRefLifetime(func, f.diag);
   EXPECT_FALSE(f.diag.HasErrors());
@@ -63,7 +63,7 @@ TEST(PassByRefValidation, ConstRefArgAccepted) {
   func->name = "read_only";
   func->is_automatic = true;
   func->func_args = {
-      {Direction::kRef, true, false, false, {}, "data", nullptr, {}}};
+      {Direction::kRef, true, false, false, {}, "data", nullptr, {}, {}}};
 
   ValidateRefLifetime(func, f.diag);
   EXPECT_FALSE(f.diag.HasErrors());
@@ -78,7 +78,7 @@ TEST(PassByRefValidation, RejectRefInStaticTask) {
   task->is_static = true;
   task->is_automatic = false;
   task->func_args = {
-      {Direction::kRef, false, false, false, {}, "v", nullptr, {}}};
+      {Direction::kRef, false, false, false, {}, "v", nullptr, {}, {}}};
 
   ValidateRefLifetime(task, f.diag);
   EXPECT_TRUE(ReportedError(
@@ -96,7 +96,7 @@ TEST(PassByRefValidation, ConstRefInStaticSubroutineRejected) {
   func->is_static = true;
   func->is_automatic = false;
   func->func_args = {
-      {Direction::kRef, true, false, false, {}, "data", nullptr, {}}};
+      {Direction::kRef, true, false, false, {}, "data", nullptr, {}, {}}};
 
   ValidateRefLifetime(func, f.diag);
   EXPECT_TRUE(ReportedError(
@@ -114,9 +114,9 @@ TEST(PassByRefValidation, MultipleRefArgsInStaticFuncAllRejected) {
   func->is_static = true;
   func->is_automatic = false;
   func->func_args = {
-      {Direction::kRef, false, false, false, {}, "a", nullptr, {}},
-      {Direction::kInput, false, false, false, {}, "b", nullptr, {}},
-      {Direction::kRef, false, false, false, {}, "c", nullptr, {}},
+      {Direction::kRef, false, false, false, {}, "a", nullptr, {}, {}},
+      {Direction::kInput, false, false, false, {}, "b", nullptr, {}, {}},
+      {Direction::kRef, false, false, false, {}, "c", nullptr, {}, {}},
   };
 
   ValidateRefLifetime(func, f.diag);
@@ -214,7 +214,7 @@ TEST(PassByRefValidation, ConstRefBlockingWriteRejected) {
   func->name = "read_only";
   func->is_automatic = true;
   func->func_args = {
-      {Direction::kRef, true, false, false, {}, "data", nullptr, {}}};
+      {Direction::kRef, true, false, false, {}, "data", nullptr, {}, {}}};
   func->func_body_stmts = {MakeAssign(f.arena, "data", MakeInt(f.arena, 7))};
 
   ValidateConstRefWriteProtection(func, f.diag);
@@ -232,7 +232,7 @@ TEST(PassByRefValidation, ConstRefNonblockingWriteRejected) {
   func->name = "read_only";
   func->is_automatic = true;
   func->func_args = {
-      {Direction::kRef, true, false, false, {}, "data", nullptr, {}}};
+      {Direction::kRef, true, false, false, {}, "data", nullptr, {}, {}}};
   auto* nba = f.arena.Create<Stmt>();
   nba->kind = StmtKind::kNonblockingAssign;
   nba->lhs = MakeId(f.arena, "data");
@@ -254,7 +254,7 @@ TEST(PassByRefValidation, ConstRefReadOnlyAccepted) {
   func->name = "show";
   func->is_automatic = true;
   func->func_args = {
-      {Direction::kRef, true, false, false, {}, "data", nullptr, {}}};
+      {Direction::kRef, true, false, false, {}, "data", nullptr, {}, {}}};
   func->func_body_stmts = {MakeReturn(f.arena, MakeId(f.arena, "data"))};
 
   ValidateConstRefWriteProtection(func, f.diag);
@@ -269,7 +269,7 @@ TEST(PassByRefValidation, PlainRefWriteAccepted) {
   func->name = "writer";
   func->is_automatic = true;
   func->func_args = {
-      {Direction::kRef, false, false, false, {}, "data", nullptr, {}}};
+      {Direction::kRef, false, false, false, {}, "data", nullptr, {}, {}}};
   func->func_body_stmts = {MakeAssign(f.arena, "data", MakeInt(f.arena, 7))};
 
   ValidateConstRefWriteProtection(func, f.diag);
@@ -319,7 +319,7 @@ TEST(PassByRefValidation, ConstRefWriteInCaseItemRejected) {
   func->name = "case_write";
   func->is_automatic = true;
   func->func_args = {
-      {Direction::kRef, true, false, false, {}, "data", nullptr, {}}};
+      {Direction::kRef, true, false, false, {}, "data", nullptr, {}, {}}};
   auto* case_stmt = f.arena.Create<Stmt>();
   case_stmt->kind = StmtKind::kCase;
   case_stmt->condition = MakeInt(f.arena, 1);
@@ -345,9 +345,9 @@ TEST(PassByRefValidation, NonRefArgsInStaticFuncAccepted) {
   func->is_static = true;
   func->is_automatic = false;
   func->func_args = {
-      {Direction::kInput, false, false, false, {}, "a", nullptr, {}},
-      {Direction::kOutput, false, false, false, {}, "b", nullptr, {}},
-      {Direction::kInout, false, false, false, {}, "c", nullptr, {}},
+      {Direction::kInput, false, false, false, {}, "a", nullptr, {}, {}},
+      {Direction::kOutput, false, false, false, {}, "b", nullptr, {}, {}},
+      {Direction::kInout, false, false, false, {}, "c", nullptr, {}, {}},
   };
 
   ValidateRefLifetime(func, f.diag);
@@ -376,7 +376,7 @@ TEST(PassByRefValidation, RefInStaticFuncNames13_5_2) {
   func->is_static = true;
   func->is_automatic = false;
   func->func_args = {
-      {Direction::kRef, false, false, false, {}, "slot", nullptr, {}}};
+      {Direction::kRef, false, false, false, {}, "slot", nullptr, {}, {}}};
 
   ValidateRefLifetime(func, f.diag);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),

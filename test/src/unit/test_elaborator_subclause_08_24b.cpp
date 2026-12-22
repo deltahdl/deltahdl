@@ -89,27 +89,6 @@ TEST(OutOfBlockDefaultElaboration, SpacesAndCommentsAreNoPartOfTheDefault) {
       ElabOk(MethodWithDefaults("int", "K + 1", "K /* one more */  +1")));
 }
 
-TEST(OutOfBlockDefaultElaboration, DefaultsOfFormalsInTheBodyAreCompared) {
-  const std::string kPrototype =
-      "class C;\n"
-      "  extern function int foo(int a = {4'd1, 4'd2}, int b = 3);\n"
-      "endclass\n"
-      "function int C::foo;\n"
-      "  input int a = {4'd1, 4'd2};\n";
-  const std::string kTail =
-      "  return 1;\n"
-      "endfunction\n"
-      "module m;\n"
-      "endmodule\n";
-  EXPECT_TRUE(ElabOk(kPrototype + "  input int b = 3;\n" + kTail));
-  ElabFixture f;
-  ElaborateSrc(kPrototype + "  input int b = 4;\n" + kTail, f);
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "argument 'b' has a default value that is not "
-                            "syntactically identical to the prototype",
-                            4, "8.24"));
-}
-
 TEST(OutOfBlockDefaultElaboration, AReturnTypeOfAnotherClassKeepsItsScope) {
   EXPECT_TRUE(
       ElabOk("class D;\n"

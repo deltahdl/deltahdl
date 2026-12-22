@@ -31,11 +31,12 @@ inline void RunQueueRefMethodThenAssign(SimFixture& f,
                                         std::vector<Expr*> method_args,
                                         uint64_t select_idx) {
   constexpr std::string_view kFuncName = "test_fn";
-  RegAutoFunc(f, kFuncName,
-              {{Direction::kRef, false, false, false, {}, "v", nullptr, {}}},
-              {MakeExprStmt(f.arena, MakeMethodCall(f.arena, queue_name, method,
-                                                    std::move(method_args))),
-               MakeAssign(f.arena, "v", MakeInt(f.arena, 99))});
+  RegAutoFunc(
+      f, kFuncName,
+      {{Direction::kRef, false, false, false, {}, "v", nullptr, {}, {}}},
+      {MakeExprStmt(f.arena, MakeMethodCall(f.arena, queue_name, method,
+                                            std::move(method_args))),
+       MakeAssign(f.arena, "v", MakeInt(f.arena, 99))});
 
   auto* call = MakeCall(f.arena, kFuncName,
                         {MakeSelect(f.arena, queue_name, select_idx)});

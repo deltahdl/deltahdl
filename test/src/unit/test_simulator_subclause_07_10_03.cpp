@@ -23,9 +23,10 @@ namespace {
 void RunRefOpThenWrite(SimFixture& f, std::vector<Stmt*> op_stmts,
                        Expr* ref_arg) {
   op_stmts.push_back(MakeAssign(f.arena, "v", MakeInt(f.arena, 99)));
-  RegAutoFunc(f, "test_fn",
-              {{Direction::kRef, false, false, false, {}, "v", nullptr, {}}},
-              std::move(op_stmts));
+  RegAutoFunc(
+      f, "test_fn",
+      {{Direction::kRef, false, false, false, {}, "v", nullptr, {}, {}}},
+      std::move(op_stmts));
   auto* call = MakeCall(f.arena, "test_fn", {ref_arg});
   EvalExpr(call, f.ctx, f.arena);
 }

@@ -20,7 +20,7 @@ TEST(Functions, DefaultArgumentValue) {
   func->name = "add";
   func->return_type.kind = DataTypeKind::kInt;
   func->func_args = {
-      {Direction::kInput, false, false, false, {}, "a", nullptr, {}},
+      {Direction::kInput, false, false, false, {}, "a", nullptr, {}, {}},
       {Direction::kInput,
        false,
        false,
@@ -28,6 +28,7 @@ TEST(Functions, DefaultArgumentValue) {
        {},
        "b",
        MakeInt(f.arena, 10),
+       {},
        {}},
   };
   auto* body_expr = MakeBinary(f.arena, TokenKind::kPlus, MakeId(f.arena, "a"),
@@ -58,6 +59,7 @@ TEST(Functions, DefaultArgumentMultiple) {
        {},
        "a",
        MakeInt(f.arena, 1),
+       {},
        {}},
       {Direction::kInput,
        false,
@@ -66,6 +68,7 @@ TEST(Functions, DefaultArgumentMultiple) {
        {},
        "b",
        MakeInt(f.arena, 2),
+       {},
        {}},
       {Direction::kInput,
        false,
@@ -74,6 +77,7 @@ TEST(Functions, DefaultArgumentMultiple) {
        {},
        "c",
        MakeInt(f.arena, 3),
+       {},
        {}},
   };
   auto* ab = MakeBinary(f.arena, TokenKind::kPlus, MakeId(f.arena, "a"),
@@ -120,6 +124,7 @@ TEST(DefaultArgumentSim, DefaultExpressionEvaluated) {
        "size",
        MakeBinary(f.arena, TokenKind::kStar, MakeInt(f.arena, 8),
                   MakeInt(f.arena, 4)),
+       {},
        {}},
   };
   func->func_body_stmts.push_back(MakeReturn(f.arena, MakeId(f.arena, "size")));
@@ -200,8 +205,9 @@ TEST(DefaultArgumentSim, EmptyPlaceholderUsesDefault) {
        {},
        "j",
        MakeInt(f.arena, 0),
+       {},
        {}},
-      {Direction::kInput, false, false, false, {}, "k", nullptr, {}},
+      {Direction::kInput, false, false, false, {}, "k", nullptr, {}, {}},
       {Direction::kInput,
        false,
        false,
@@ -209,6 +215,7 @@ TEST(DefaultArgumentSim, EmptyPlaceholderUsesDefault) {
        {},
        "data",
        MakeInt(f.arena, 1),
+       {},
        {}},
   };
   auto* jk = MakeBinary(f.arena, TokenKind::kPlus, MakeId(f.arena, "j"),
