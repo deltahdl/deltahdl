@@ -790,4 +790,159 @@ TEST(StringTypedefMember, AnEventMemberThroughTwoTypedefsIsTriggered) {
             "3 9\n");
 }
 
+TEST(MemberOfAMemberArrayElement, IsReadAndWrittenByALiteralAndAVariableIndex) {
+  EXPECT_EQ(RunClean("module t;\n"
+                     "  typedef struct { byte k; shortint v; } pair_t;\n"
+                     "  typedef struct { pair_t p [1:0]; int n; } s_t;\n"
+                     "  s_t s;\n"
+                     "  int i;\n"
+                     "  initial begin\n"
+                     "    s.n = 7; i = 1;\n"
+                     "    s.p[0].k = 1; s.p[0].v = 10;\n"
+                     "    s.p[1].k = 2; s.p[1].v = 20;\n"
+                     "    $display(\"%0d %0d %0d %0d %0d %0d\", s.p[0].k, "
+                     "s.p[0].v, s.p[1].k, s.p[1].v, s.p[i].v, s.n);\n"
+                     "    s.p[i].v = 30; i = 0; s.p[i].k = 3;\n"
+                     "    $display(\"%0d %0d %0d %0d %0d %0d\", s.p[0].k, "
+                     "s.p[0].v, s.p[1].k, s.p[1].v, s.p[i].v, s.n);\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "1 10 2 20 20 7\n3 10 2 30 10 7\n");
+}
+
+TEST(MemberOfAMemberArrayElement, FollowsTheRangeOfEachDimension) {
+  EXPECT_EQ(
+      RunClean("module t;\n"
+               "  typedef struct { int a; } e_t;\n"
+               "  typedef struct { e_t up [2:4]; e_t m [1:2][1:0]; int z; } "
+               "s_t;\n"
+               "  s_t s;\n"
+               "  initial begin\n"
+               "    s.z = 5;\n"
+               "    s.up[2].a = 12; s.up[3].a = 13; s.up[4].a = 14;\n"
+               "    for (int i = 1; i < 3; i++)\n"
+               "      for (int j = 0; j < 2; j++) s.m[i][j].a = 10 * i + j;\n"
+               "    $display(\"%0d %0d %0d\", s.up[2].a, s.up[3].a, "
+               "s.up[4].a);\n"
+               "    $display(\"%0d %0d %0d %0d %0d\", s.m[1][0].a, "
+               "s.m[1][1].a, s.m[2][0].a, s.m[2][1].a, s.z);\n"
+               "  end\n"
+               "endmodule\n"),
+      "12 13 14\n10 11 20 21 5\n");
+}
+
+TEST(MemberOfAMemberArrayElement, ReachesANestedStructureAndAnInnerArray) {
+  EXPECT_EQ(
+      RunClean("module t;\n"
+               "  typedef struct { int k; } sub_t;\n"
+               "  typedef struct { sub_t sub; int b [3]; } e_t;\n"
+               "  typedef struct { e_t p [2]; } s_t;\n"
+               "  s_t s; e_t e;\n"
+               "  int i, j;\n"
+               "  initial begin\n"
+               "    i = 1; j = 2;\n"
+               "    e.sub.k = 5; e.b[0] = 1; e.b[1] = 2; e.b[2] = 3;\n"
+               "    s.p[1] = e;\n"
+               "    $display(\"%0d %0d %0d\", s.p[1].sub.k, s.p[i].sub.k, "
+               "s.p[0].sub.k);\n"
+               "    s.p[i].b[j] = 9; s.p[0].b[1] = 4;\n"
+               "    $display(\"%0d %0d %0d %0d %0d %0d\", s.p[1].b[0], "
+               "s.p[1].b[2], s.p[i].b[j], s.p[0].b[1], s.p[0].b[2], "
+               "s.p[1].sub.k);\n"
+               "  end\n"
+               "endmodule\n"),
+      "5 5 0\n1 9 9 4 0 5\n");
+}
+
+TEST(MemberOfAMemberArrayElement, KeepsARealAStringAndFourStateBits) {
+  EXPECT_EQ(
+      RunClean("module t;\n"
+               "  typedef struct { real r; string n; logic [3:0] q; } e_t;\n"
+               "  typedef struct packed { logic [3:0] hi, lo; } pk_t;\n"
+               "  typedef struct { e_t p [2]; pk_t k [2]; } s_t;\n"
+               "  s_t s;\n"
+               "  initial begin\n"
+               "    s.p[1].r = 2.5; s.p[0].r = 1.25;\n"
+               "    s.p[1].n = \"one\"; s.p[0].n = \"zero\";\n"
+               "    s.p[1].q = 4'b1x0z; s.p[0].q = 4'b0110;\n"
+               "    s.k[1].hi = 4'hA; s.k[1].lo = 4'h5;\n"
+               "    s.k[0].hi = 4'h6; s.k[0].lo = 4'h3;\n"
+               "    $display(\"%0.2f %0.2f %s %s %b %b\", s.p[1].r, s.p[0].r, "
+               "s.p[1].n, s.p[0].n, s.p[1].q, s.p[0].q);\n"
+               "    $display(\"%h %h %h %h\", s.k[1].hi, s.k[1].lo, "
+               "s.k[0].hi, s.k[0].lo);\n"
+               "  end\n"
+               "endmodule\n"),
+      "2.50 1.25 one zero 1x0z 0110\na 5 6 3\n");
+}
+
+TEST(MemberOfAMemberArrayElement, IsReachedThroughAnArrayOfTheStructure) {
+  EXPECT_EQ(RunClean("module t;\n"
+                     "  typedef struct { int v; } e_t;\n"
+                     "  typedef struct { e_t p [2]; } s_t;\n"
+                     "  s_t arr [2];\n"
+                     "  int i, j;\n"
+                     "  initial begin\n"
+                     "    i = 1; j = 0;\n"
+                     "    arr[1].p[0].v = 8; arr[0].p[1].v = 6;\n"
+                     "    $display(\"%0d %0d %0d %0d\", arr[1].p[0].v, "
+                     "arr[i].p[j].v, arr[0].p[1].v, arr[1].p[1].v);\n"
+                     "    arr[i].p[j].v = 3;\n"
+                     "    $display(\"%0d %0d\", arr[1].p[0].v, "
+                     "arr[0].p[0].v);\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "8 8 6 0\n3 0\n");
+}
+
+TEST(MemberOfAMemberArrayElement, IsReachedInAFunctionAClassAndAPackage) {
+  EXPECT_EQ(
+      RunClean("typedef struct { int v; } e_t;\n"
+               "typedef struct { e_t p [2]; } s_t;\n"
+               "package pk; s_t ps; endpackage\n"
+               "module t;\n"
+               "  function automatic int local_sum(int i);\n"
+               "    s_t ls;\n"
+               "    ls.p[i].v = 5; ls.p[0].v = 4;\n"
+               "    return ls.p[i].v * 10 + ls.p[0].v;\n"
+               "  endfunction\n"
+               "  class K;\n"
+               "    s_t cs;\n"
+               "    function void put(int i, int x); cs.p[i].v = x; "
+               "endfunction\n"
+               "    function int get(int i); return cs.p[i].v; endfunction\n"
+               "  endclass\n"
+               "  K h; int i;\n"
+               "  initial begin\n"
+               "    h = new; i = 1;\n"
+               "    pk::ps.p[1].v = 7; pk::ps.p[0].v = 6;\n"
+               "    h.cs.p[i].v = 8; h.put(0, 9);\n"
+               "    $display(\"%0d %0d %0d\", local_sum(1), pk::ps.p[i].v, "
+               "pk::ps.p[0].v);\n"
+               "    $display(\"%0d %0d %0d\", h.cs.p[1].v, h.cs.p[0].v, "
+               "h.get(1));\n"
+               "  end\n"
+               "endmodule\n"),
+      "54 7 6\n8 9 8\n");
+}
+
+TEST(MemberOfAMemberArrayElement, AnInvalidIndexReadsDefaultsAndWritesNothing) {
+  EXPECT_EQ(
+      RunClean("module t;\n"
+               "  typedef struct { int v; logic [3:0] q; string n; } e_t;\n"
+               "  typedef struct { e_t p [2]; int z; } s_t;\n"
+               "  s_t s;\n"
+               "  int i; logic [1:0] x;\n"
+               "  initial begin\n"
+               "    i = 5; x = 2'b0x; s.z = 3;\n"
+               "    s.p[0].v = 1; s.p[1].v = 2;\n"
+               "    $display(\"%0d %b [%s] %0d\", s.p[i].v, s.p[i].q, "
+               "s.p[i].n, s.p[x].v);\n"
+               "    s.p[i].v = 9; s.p[x].v = 8;\n"
+               "    $display(\"%0d %0d %0d\", s.p[0].v, s.p[1].v, s.z);\n"
+               "  end\n"
+               "endmodule\n"),
+      "0 xxxx [] 0\n1 2 3\n");
+}
+
 }  // namespace
