@@ -20,6 +20,8 @@ class SpecifyConstants {
 
   std::optional<int64_t> Value(const Expr* expr) const;
 
+  bool IsNegative(const Expr* expr) const;
+
  private:
   RtlirModule specparams_;
   ParamRangeRegistryGuard registered_;

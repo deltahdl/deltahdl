@@ -660,24 +660,7 @@ void ValidateOneSpecifyModule(const ModuleDecl* mod, const IfaceMap& iface_map,
   ValidateDelayOperands(mod, diag);
   ValidateTimingCheckLimitOperands(mod, diag);
   ValidateTimingCheckFlags(mod, diag);
-  ValidateTimingCheckLimitNonNegative(mod, diag, TimingCheckKind::kSetup,
-                                      "$setup", Subclause("31.3.1"));
-  ValidateTimingCheckLimitNonNegative(mod, diag, TimingCheckKind::kHold,
-                                      "$hold", Subclause("31.3.2"));
-  ValidateTimingCheckLimitNonNegative(mod, diag, TimingCheckKind::kRemoval,
-                                      "$removal", Subclause("31.3.4"));
-  ValidateTimingCheckLimitNonNegative(mod, diag, TimingCheckKind::kRecovery,
-                                      "$recovery", Subclause("31.3.5"));
-  ValidateTimingCheckLimitNonNegative(mod, diag, TimingCheckKind::kSkew,
-                                      "$skew", Subclause("31.4.1"));
-  ValidateTimingCheckLimitNonNegative(mod, diag, TimingCheckKind::kTimeskew,
-                                      "$timeskew", Subclause("31.4.2"));
-  ValidateTimingCheckLimitNonNegative(mod, diag, TimingCheckKind::kFullskew,
-                                      "$fullskew", Subclause("31.4.3"));
-  ValidateTimingCheckLimitNonNegative(mod, diag, TimingCheckKind::kWidth,
-                                      "$width", Subclause("31.4.4"));
-  ValidateTimingCheckLimitNonNegative(mod, diag, TimingCheckKind::kPeriod,
-                                      "$period", Subclause("31.4.5"));
+  ValidateNonNegativeLimits(mod, constants, diag);
   ValidateConditionExprs(mod, port_map, diag);
   ValidatePulseControlTerminals(mod, port_map, diag);
 }

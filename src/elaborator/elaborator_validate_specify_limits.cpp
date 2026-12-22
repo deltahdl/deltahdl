@@ -1,16 +1,16 @@
-#include <cstdint>
+#include <algorithm>
 #include <format>
 #include <initializer_list>
-#include <optional>
+#include <iterator>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_validate_specify_internal.h"
+#include "elaborator/specify_constants.h"
 #include "elaborator/type_eval.h"
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
@@ -94,91 +94,65 @@ void ValidateTimingCheckLimitOperands(const ModuleDecl* mod, DiagEngine& diag) {
   }
 }
 
-std::optional<int64_t> FoldSpecifyLimitBinary(TokenKind op, int64_t l,
-                                              int64_t r) {
-  switch (op) {
-    case TokenKind::kPlus:
-      return l + r;
-    case TokenKind::kMinus:
-      return l - r;
-    case TokenKind::kStar:
-      return l * r;
-    default:
-      return std::nullopt;
+struct NonNegativeLimit {
+  TimingCheckKind kind;
+  std::string_view task;
+  Subclause subclause;
+};
+
+static constexpr NonNegativeLimit kNonNegativeLimits[] = {
+    {.kind = TimingCheckKind::kSetup,
+     .task = "$setup",
+     .subclause = Subclause("31.3.1")},
+    {.kind = TimingCheckKind::kHold,
+     .task = "$hold",
+     .subclause = Subclause("31.3.2")},
+    {.kind = TimingCheckKind::kRemoval,
+     .task = "$removal",
+     .subclause = Subclause("31.3.4")},
+    {.kind = TimingCheckKind::kRecovery,
+     .task = "$recovery",
+     .subclause = Subclause("31.3.5")},
+    {.kind = TimingCheckKind::kSkew,
+     .task = "$skew",
+     .subclause = Subclause("31.4.1")},
+    {.kind = TimingCheckKind::kTimeskew,
+     .task = "$timeskew",
+     .subclause = Subclause("31.4.2")},
+    {.kind = TimingCheckKind::kFullskew,
+     .task = "$fullskew",
+     .subclause = Subclause("31.4.3")},
+    {.kind = TimingCheckKind::kWidth,
+     .task = "$width",
+     .subclause = Subclause("31.4.4")},
+    {.kind = TimingCheckKind::kPeriod,
+     .task = "$period",
+     .subclause = Subclause("31.4.5")},
+};
+
+static void ReportNegativeLimits(const SpecifyItem* si,
+                                 const SpecifyConstants& constants,
+                                 DiagEngine& diag) {
+  const auto* check = std::ranges::find(
+      kNonNegativeLimits, si->timing_check.check_kind, &NonNegativeLimit::kind);
+  if (check == std::end(kNonNegativeLimits)) return;
+  for (const Expr* limit : si->timing_check.limits) {
+    if (!constants.IsNegative(limit)) continue;
+    diag.Error(si->loc,
+               std::format("{} timing check limit must be a non-negative "
+                           "constant expression",
+                           check->task),
+               check->subclause);
   }
 }
 
-std::optional<int64_t> FoldSpecifyLimit(
-    const Expr* e,
-    const std::unordered_map<std::string_view, const Expr*>& specparam_values,
-    int depth) {
-  if (!e || depth > 32) return std::nullopt;
-  switch (e->kind) {
-    case ExprKind::kIntegerLiteral:
-      return static_cast<int64_t>(e->int_val);
-    case ExprKind::kIdentifier: {
-      auto it = specparam_values.find(e->text);
-      if (it == specparam_values.end()) return std::nullopt;
-      return FoldSpecifyLimit(it->second, specparam_values, depth + 1);
-    }
-    case ExprKind::kUnary:
-    case ExprKind::kPostfixUnary: {
-      auto v = FoldSpecifyLimit(e->lhs, specparam_values, depth + 1);
-      if (!v) return std::nullopt;
-      if (e->op == TokenKind::kMinus) return -*v;
-      if (e->op == TokenKind::kPlus) return v;
-      return std::nullopt;
-    }
-    case ExprKind::kBinary: {
-      auto l = FoldSpecifyLimit(e->lhs, specparam_values, depth + 1);
-      auto r = FoldSpecifyLimit(e->rhs, specparam_values, depth + 1);
-      if (!l || !r) return std::nullopt;
-      return FoldSpecifyLimitBinary(e->op, *l, *r);
-    }
-    default:
-      return std::nullopt;
-  }
-}
-
-static std::unordered_map<std::string_view, const Expr*> CollectSpecparamValues(
-    const ModuleItem* item) {
-  std::unordered_map<std::string_view, const Expr*> values;
-  for (auto* si : item->specify_items) {
-    if (si->kind == SpecifyItemKind::kSpecparam && !si->param_name.empty()) {
-      values.emplace(si->param_name, si->param_value);
-    }
-  }
-  return values;
-}
-
-void ReportNegativeTimingCheckLimits(
-    const SpecifyItem* si,
-    const std::unordered_map<std::string_view, const Expr*>& specparam_values,
-    std::string_view task, DiagEngine& diag, Subclause subclause) {
-  for (auto* lim : si->timing_check.limits) {
-    auto v = FoldSpecifyLimit(lim, specparam_values, 0);
-    if (v && *v < 0) {
-      diag.Error(si->loc,
-                 std::format("{} timing check limit must be a non-negative "
-                             "constant expression",
-                             task),
-                 subclause);
-    }
-  }
-}
-
-void ValidateTimingCheckLimitNonNegative(const ModuleDecl* mod,
-                                         DiagEngine& diag, TimingCheckKind kind,
-                                         std::string_view task,
-                                         Subclause subclause) {
-  for (auto* item : mod->items) {
-    if (item->kind != ModuleItemKind::kSpecifyBlock) continue;
-    auto specparam_values = CollectSpecparamValues(item);
-    for (auto* si : item->specify_items) {
+void ValidateNonNegativeLimits(const ModuleDecl* mod,
+                               const SpecifyConstants& constants,
+                               DiagEngine& diag) {
+  for (const auto* item : mod->items) {
+    for (const auto* si : item->specify_items) {
       if (si->kind != SpecifyItemKind::kTimingCheck) continue;
-      if (si->timing_check.check_kind != kind) continue;
-      ReportNegativeTimingCheckLimits(si, specparam_values, task, diag,
-                                      subclause);
+      ReportNegativeLimits(si, constants, diag);
     }
   }
 }

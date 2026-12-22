@@ -12,6 +12,8 @@
 
 namespace delta {
 
+class SpecifyConstants;
+
 using PortMap = std::unordered_map<std::string_view, const PortDecl*>;
 using SignalSet = std::unordered_set<std::string_view>;
 
@@ -32,10 +34,9 @@ void ValidateTimingCheckLimitOperands(const ModuleDecl* mod, DiagEngine& diag);
 
 void ValidateTimingCheckFlags(const ModuleDecl* mod, DiagEngine& diag);
 
-void ValidateTimingCheckLimitNonNegative(const ModuleDecl* mod,
-                                         DiagEngine& diag, TimingCheckKind kind,
-                                         std::string_view task,
-                                         Subclause subclause);
+void ValidateNonNegativeLimits(const ModuleDecl* mod,
+                               const SpecifyConstants& constants,
+                               DiagEngine& diag);
 void ValidateConditionExprs(const ModuleDecl* mod, const PortMap& port_map,
                             DiagEngine& diag);
 void ValidatePulseControlTerminals(const ModuleDecl* mod,
