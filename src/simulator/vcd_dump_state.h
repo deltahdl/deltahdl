@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -11,7 +13,19 @@
 
 namespace delta {
 
+std::unique_ptr<VcdWriter> OpenVcdFile(const std::string& name);
+bool VcdFolderIsWritable(const std::string& folder);
+
+struct VcdFileAccess {
+  std::function<std::unique_ptr<VcdWriter>(const std::string& name)> open =
+      OpenVcdFile;
+  std::function<bool(const std::string& folder)> folder_is_writable =
+      VcdFolderIsWritable;
+};
+
 struct VcdDumpState {
+  VcdFileAccess files;
+
   VcdDump four_state{"dump.vcd"};
   VcdDump extended{"dumpports.vcd"};
 
@@ -34,7 +48,6 @@ struct VcdDumpState {
   bool RegisterDumpportsScope(const std::string& scope);
   bool RegisterDumpportsFile(const std::string& file);
   bool IsDumpportsFile(const std::string& file) const;
-  bool HasDumpportsFiles() const { return !dumpports_files.empty(); }
   void AddDumpportsCommand(std::string text);
 
   bool RegisterDumpportsTime(uint64_t time);

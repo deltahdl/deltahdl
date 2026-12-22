@@ -447,7 +447,7 @@ TEST_F(ExtendedVcdVersionCommands, VersionTextNamesTheDumpportsCall) {
   RunSource(DesignCalling("    $dumpports(k1, \"ports.vcd\");\n"));
   auto version = VersionSectionOf(DumpFile("ports.vcd"));
   ASSERT_FALSE(version.empty()) << DumpFile("ports.vcd");
-  EXPECT_TRUE(Holds(version, "$dumpports(k1,\"ports.vcd\")")) << version;
+  EXPECT_TRUE(Holds(version, "$dumpports(k1, \"ports.vcd\")")) << version;
 }
 
 TEST_F(ExtendedVcdVersionCommands, VersionTextListsEveryDumpportsCall) {

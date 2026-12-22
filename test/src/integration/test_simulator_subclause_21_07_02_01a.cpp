@@ -584,32 +584,6 @@ TEST_F(VcdFileSyntaxSim, RangeOfVectorCannotBeDumped) {
   EXPECT_EQ(ValidateVcd(Tokens(content)), "");
 }
 
-TEST_F(VcdFileSyntaxSim, ExpressionsCannotBeDumped) {
-  auto content = RunVcd(
-      "module t;\n"
-      "  logic [1:0] a;\n"
-      "  logic [1:0] b;\n"
-      "  initial begin\n"
-      "    a = 2'b01;\n"
-      "    b = 2'b10;\n"
-      "    $dumpvars(1, a + b);\n"
-      "    #10 a = 2'b11;\n"
-      "  end\n"
-      "endmodule\n");
-  auto toks = Tokens(content);
-  ASSERT_FALSE(toks.empty());
-  EXPECT_EQ(CountToken(toks, "$var"), 2u);
-  auto codes = CollectVarCodes(toks);
-  std::set<std::string> declared(codes.begin(), codes.end());
-  for (size_t i = 0; i + 1 < toks.size(); ++i) {
-    if (toks[i][0] == 'b' && IsFourStateDigits(toks[i].substr(1))) {
-      EXPECT_TRUE(declared.count(toks[i + 1]))
-          << "undeclared code after " << toks[i];
-    }
-  }
-  EXPECT_EQ(ValidateVcd(toks), "");
-}
-
 TEST_F(VcdFileSyntaxSim, FileDataAreCaseSensitive) {
   auto content = RunVcd(
       "module t;\n"

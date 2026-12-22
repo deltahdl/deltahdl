@@ -119,7 +119,22 @@ constexpr SystemCallForm kSystemCallForms[] = {
      Subclause("21.6")},
     {"$value$plusargs", 2, 2,
      "$value$plusargs takes a user string and a variable", Subclause("21.6")},
+    {"$dumpfile", 0, 1, "$dumpfile takes at most one filename",
+     Subclause("21.7.1.1")},
+    {"$dumpvars", 0, kAnyNumber,
+     "$dumpvars takes a level and then the modules and variables to dump",
+     Subclause("21.7.1.2")},
+    {"$dumpoff", 0, 0, "$dumpoff takes no arguments", Subclause("21.7.1.3")},
+    {"$dumpon", 0, 0, "$dumpon takes no arguments", Subclause("21.7.1.3")},
+    {"$dumpall", 0, 0, "$dumpall takes no arguments", Subclause("21.7.1.4")},
+    {"$dumplimit", 1, 1, "$dumplimit takes one filesize",
+     Subclause("21.7.1.5")},
+    {"$dumpflush", 0, 0, "$dumpflush takes no arguments",
+     Subclause("21.7.1.6")},
 };
+
+constexpr std::string_view kNeverWithAnEmptyList[] = {
+    "$dumpvars", "$dumpoff", "$dumpon", "$dumpall", "$dumpflush"};
 
 struct SystemCallDestination {
   std::string_view callee;
@@ -156,9 +171,25 @@ bool LeavesARequiredArgumentEmpty(const SystemCallForm& form,
   return false;
 }
 
+bool HasAnEmptyListItMayNot(const Expr& call) {
+  return call.has_arg_list && call.args.empty() &&
+         std::ranges::contains(kNeverWithAnEmptyList, call.callee);
+}
+
 bool IsWrittenAsAVariable(const Expr& e) {
   return e.kind == ExprKind::kIdentifier || e.kind == ExprKind::kSelect ||
          e.kind == ExprKind::kMemberAccess;
+}
+
+void CheckDumpvarsList(const Expr& call, DiagEngine& diag) {
+  if (call.callee != "$dumpvars") return;
+  for (size_t i = 1; i < call.args.size(); ++i) {
+    if (IsWrittenAsAVariable(*call.args[i])) continue;
+    diag.Error(call.range.start,
+               "$dumpvars names only modules and variables after its level",
+               Subclause("21.7.1.2"));
+    return;
+  }
 }
 
 }  // namespace
@@ -168,11 +199,12 @@ void CheckSystemCallArguments(const Expr& call, DiagEngine& diag) {
       std::ranges::find(kSystemCallForms, call.callee, &SystemCallForm::callee);
   if (form == std::end(kSystemCallForms)) return;
   if (call.args.size() < form->least || call.args.size() > form->most ||
-      call.sampled_clock != nullptr ||
+      call.sampled_clock != nullptr || HasAnEmptyListItMayNot(call) ||
       LeavesARequiredArgumentEmpty(*form, call)) {
     diag.Error(call.range.start, std::string(form->form), form->subclause);
     return;
   }
+  CheckDumpvarsList(call, diag);
   const auto* written = std::ranges::find(kSystemCallDestinations, call.callee,
                                           &SystemCallDestination::callee);
   if (written == std::end(kSystemCallDestinations)) return;

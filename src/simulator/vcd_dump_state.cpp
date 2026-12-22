@@ -1,6 +1,11 @@
 #include "simulator/vcd_dump_state.h"
 
+#include <sys/unistd.h>
+#include <unistd.h>
+
 #include <cstdint>
+#include <fstream>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -9,6 +14,17 @@
 #include "simulator/vcd_writer.h"
 
 namespace delta {
+
+std::unique_ptr<VcdWriter> OpenVcdFile(const std::string& name) {
+  std::ofstream file(name);
+  if (!file.is_open()) return nullptr;
+  return std::make_unique<VcdWriter>(
+      std::make_unique<std::ofstream>(std::move(file)));
+}
+
+bool VcdFolderIsWritable(const std::string& folder) {
+  return access(folder.c_str(), W_OK) == 0;
+}
 
 VcdDump& VcdDumpState::Dump(VcdFileType type) {
   return type == VcdFileType::kExtended ? extended : four_state;

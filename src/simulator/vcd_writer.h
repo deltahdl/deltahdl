@@ -154,8 +154,6 @@ class VcdWriter {
 
   void SetExtended() { extended_ = true; }
 
-  bool IsExtended() const { return extended_; }
-
   void SchedulePortDumpStart(std::vector<std::string> scopes, uint64_t time);
 
   void SetExtendedPortNodes() { port_nodes_ = true; }

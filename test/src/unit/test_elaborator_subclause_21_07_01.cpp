@@ -32,12 +32,14 @@ void ExpectAccepted(const std::string& call) {
   EXPECT_FALSE(f.has_errors) << call;
 }
 
-TEST(DumpfileArgumentList, DISABLED_TwoFilenamesAreReported) {
-  ExpectReported("$dumpfile(\"a.vcd\", \"b.vcd\")",
-                 "$dumpfile takes at most one filename", "21.7.1.1");
+TEST(DumpfileArgumentList, TwoFilenamesAreReported) {
+  for (const char* call :
+       {"$dumpfile(\"a.vcd\", \"b.vcd\")", "$dumpfile(, \"b.vcd\")"}) {
+    ExpectReported(call, "$dumpfile takes at most one filename", "21.7.1.1");
+  }
 }
 
-TEST(DumpfileArgumentList, DISABLED_ARealFilenameIsReported) {
+TEST(DumpfileArgumentList, ARealFilenameIsReported) {
   ExpectReported("$dumpfile(r)",
                  "the filename of $dumpfile must be a string or an integral "
                  "value",
@@ -51,16 +53,29 @@ TEST(DumpfileArgumentList, EveryAllowedFormIsAccepted) {
   }
 }
 
-TEST(DumpvarsArgumentList, DISABLED_ALiteralScopeIsReported) {
-  ExpectReported("$dumpvars(0, 5)",
+TEST(DumpvarsArgumentList, ALiteralScopeIsReported) {
+  for (const char* call :
+       {"$dumpvars(0, 5)", "$dumpvars(0, \"t\")", "$dumpvars(0, t, 5)"}) {
+    ExpectReported(call,
+                   "$dumpvars names only modules and variables after its level",
+                   "21.7.1.2");
+  }
+}
+
+TEST(DumpvarsArgumentList, AnExpressionScopeIsReported) {
+  ExpectReported("$dumpvars(0, a + b)",
                  "$dumpvars names only modules and variables after its level",
                  "21.7.1.2");
 }
 
-TEST(DumpvarsArgumentList, DISABLED_AnExpressionScopeIsReported) {
-  ExpectReported("$dumpvars(0, a + b)",
-                 "$dumpvars names only modules and variables after its level",
-                 "21.7.1.2");
+TEST(DumpvarsArgumentList, AnEmptyListOrArgumentIsReported) {
+  for (const char* call :
+       {"$dumpvars()", "$dumpvars(, t)", "$dumpvars(0, , t)"}) {
+    ExpectReported(
+        call,
+        "$dumpvars takes a level and then the modules and variables to dump",
+        "21.7.1.2");
+  }
 }
 
 TEST(DumpvarsArgumentList, EveryAllowedFormIsAccepted) {
@@ -70,7 +85,7 @@ TEST(DumpvarsArgumentList, EveryAllowedFormIsAccepted) {
   }
 }
 
-TEST(DumpOffOnArgumentList, DISABLED_AnArgumentIsReported) {
+TEST(DumpOffOnArgumentList, AnArgumentIsReported) {
   for (const char* task : {"$dumpoff", "$dumpon"}) {
     for (const char* args : {"()", "(1)", "(a)", "(a, b)"}) {
       ExpectReported(std::string(task) + args,
@@ -91,7 +106,7 @@ void ExpectEveryArgumentListReported(const std::string& task,
   }
 }
 
-TEST(DumpallAndDumpflushArgumentList, DISABLED_AnArgumentIsReported) {
+TEST(DumpallAndDumpflushArgumentList, AnArgumentIsReported) {
   ExpectEveryArgumentListReported("$dumpall", "21.7.1.4");
   ExpectEveryArgumentListReported("$dumpflush", "21.7.1.6");
 }
@@ -101,13 +116,13 @@ TEST(DumpallAndDumpflushArgumentList, TheBareFormIsAccepted) {
   ExpectAccepted("$dumpflush");
 }
 
-TEST(DumplimitArgumentList, DISABLED_AMissingFilesizeIsReported) {
+TEST(DumplimitArgumentList, AMissingFilesizeIsReported) {
   for (const char* call : {"$dumplimit", "$dumplimit()"}) {
     ExpectReported(call, "$dumplimit takes one filesize", "21.7.1.5");
   }
 }
 
-TEST(DumplimitArgumentList, DISABLED_TwoArgumentsAreReported) {
+TEST(DumplimitArgumentList, TwoArgumentsAreReported) {
   ExpectReported("$dumplimit(100, 200)", "$dumplimit takes one filesize",
                  "21.7.1.5");
 }

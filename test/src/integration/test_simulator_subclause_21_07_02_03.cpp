@@ -232,7 +232,7 @@ TEST_F(VcdVersionFromSource, VersionKeepsExpressionFilenameUnevaluated) {
       FileWrittenBy("", "$dumpfile({\"part1\", \".vcd\"})", "part1.vcd");
   auto version = Section(content, "$version");
   ASSERT_FALSE(version.empty()) << content;
-  EXPECT_NE(version.find("$dumpfile({\"part1\",\".vcd\"})"), std::string::npos)
+  EXPECT_NE(version.find("$dumpfile({\"part1\", \".vcd\"})"), std::string::npos)
       << version;
   EXPECT_EQ(content.find("part1.vcd"), std::string::npos) << content;
 }

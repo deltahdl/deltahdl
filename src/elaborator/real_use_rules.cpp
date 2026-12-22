@@ -491,18 +491,26 @@ bool NamesNoArray(const RealTyped& typed) {
   return typed.unpacked == 0 && (typed.aggregate != nullptr || kHasAKnownKind);
 }
 
+void CheckFilename(const Expr* call, const Walk& w, Subclause subclause) {
+  const Expr* filename = call->args[0];
+  if (ReadsAsText(filename, w)) return;
+  w.scope.diag.ErrorOnce(
+      filename->range.start,
+      std::format("the filename of {} must be a string or an integral value",
+                  call->callee),
+      subclause);
+}
+
+void CheckDumpfile(const Expr* call, const Walk& w) {
+  if (call->args.empty() || call->args[0] == nullptr) return;
+  CheckFilename(call, w, Subclause("21.7.1.1"));
+}
+
 void CheckReadmem(const Expr* call, const Walk& w) {
   if (call->args.size() < 2 || std::ranges::contains(call->args, nullptr))
     return;
-  const Expr* filename = call->args[0];
   const Expr* memory = call->args[1];
-  if (!ReadsAsText(filename, w)) {
-    w.scope.diag.ErrorOnce(
-        filename->range.start,
-        std::format("the filename of {} must be a string or an integral value",
-                    call->callee),
-        Subclause("21.4"));
-  }
+  CheckFilename(call, w, Subclause("21.4"));
   if (!NamesNoArray(TypedOf(memory, w))) return;
   w.scope.diag.ErrorOnce(
       memory->range.start,
@@ -516,6 +524,7 @@ void CheckExpr(const Expr* e, const Walk& w) {
   if (e->callee == "$test$plusargs") CheckTestPlusargs(e, w);
   if (e->callee == "$value$plusargs") CheckValuePlusargs(e, w);
   if (e->callee == "$readmemh" || e->callee == "$readmemb") CheckReadmem(e, w);
+  if (e->callee == "$dumpfile") CheckDumpfile(e, w);
   ForEachExprChild(e, [&w](const Expr* child) { CheckExpr(child, w); });
 }
 

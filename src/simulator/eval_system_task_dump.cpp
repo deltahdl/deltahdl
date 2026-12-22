@@ -1,11 +1,7 @@
-#include <sys/unistd.h>
-#include <unistd.h>
-
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
-#include <cstring>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -28,7 +24,9 @@
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
 #include "simulator/statement_assign.h"
+#include "simulator/vcd_dump_state.h"
 #include "simulator/vcd_writer.h"
+#include "simulator/vpi_expr_decompile.h"
 
 namespace delta {
 
@@ -225,132 +223,27 @@ Logic4Vec EvalMonitorFlag(SimContext& ctx, Arena& arena,
   return MakeLogic4VecVal(arena, 1, 0);
 }
 
-static std::string DumpfileArgSourceText(const Expr* arg);
-
-static std::string DumpfileArgListText(const std::vector<Expr*>& list) {
-  std::string text;
-  for (size_t i = 0; i < list.size(); ++i) {
-    if (i > 0) text += ',';
-    text += DumpfileArgSourceText(list[i]);
-  }
-  return text;
-}
-
-static std::string DumpfileArgSourceText(const Expr* arg) {
-  if (arg == nullptr) return {};
-  switch (arg->kind) {
-    case ExprKind::kMemberAccess:
-      return DumpfileArgSourceText(arg->lhs) +
-             (arg->is_scope_resolution ? "::" : ".") +
-             DumpfileArgSourceText(arg->rhs);
-    case ExprKind::kSelect: {
-      std::string text = DumpfileArgSourceText(arg->base) + "[" +
-                         DumpfileArgSourceText(arg->index);
-      if (arg->index_end != nullptr) {
-        text += ":" + DumpfileArgSourceText(arg->index_end);
-      }
-      return text + "]";
-    }
-    case ExprKind::kConcatenation:
-      return "{" + DumpfileArgListText(arg->elements) + "}";
-    case ExprKind::kCall:
-      return std::string(arg->callee) + "(" + DumpfileArgListText(arg->args) +
-             ")";
-    default:
-      return std::string(arg->text);
-  }
-}
-
-static std::string ResolveDumpFileName(const Expr* expr, SimContext& ctx,
-                                       Arena& arena) {
-  if (expr->args.empty()) return "dump.vcd";
-  const Expr* arg = expr->args[0];
-  if (arg->kind == ExprKind::kStringLiteral) {
-    auto text = arg->text;
-    if (text.size() >= 2 && text.front() == '"') {
-      return std::string(text.substr(1, text.size() - 2));
-    }
-    return std::string(text);
-  }
-  return FormatValueAsString(EvalExpr(arg, ctx, arena));
-}
-
 static void CheckDumpportsFileWritable(const std::string& name, SimContext& ctx,
                                        SourceLoc loc) {
-  std::string dir = ".";
-  auto slash = name.rfind('/');
-  if (slash == 0) {
-    dir = "/";
-  } else if (slash != std::string::npos) {
-    dir = name.substr(0, slash);
+  std::string folder = ".";
+  const size_t kSlash = name.rfind('/');
+  if (kSlash == 0) {
+    folder = "/";
+  } else if (kSlash != std::string::npos) {
+    folder = name.substr(0, kSlash);
   }
-  if (access(dir.c_str(), W_OK) != 0) {
-    ctx.GetDiag().Error(loc,
-                        "$dumpports cannot write dump file at path: " + name,
-                        Subclause("21.7.3.1"));
-  }
-}
-
-static bool DumpportsLastArgIsFileName(const Expr* expr, SimContext& ctx) {
-  if (expr->args.empty()) return false;
-  const Expr* last = expr->args.back();
-  if (last == nullptr) return false;
-  if (last->kind == ExprKind::kStringLiteral) return true;
-  return last->kind == ExprKind::kIdentifier &&
-         ctx.FindVariable(last->text) != nullptr;
-}
-
-static std::string ResolveDumpportsFileName(const Expr* expr, SimContext& ctx,
-                                            Arena& arena, bool last_is_file) {
-  if (last_is_file) {
-    const Expr* last = expr->args.back();
-    if (last->kind == ExprKind::kStringLiteral) {
-      auto text = last->text;
-      if (text.size() >= 2 && text.front() == '"') {
-        return std::string(text.substr(1, text.size() - 2));
-      }
-      return std::string(text);
-    }
-    return FormatValueAsString(EvalExpr(last, ctx, arena));
-  }
-  return "dumpports.vcd";
-}
-
-static bool IsExtendedVcdControlTask(std::string_view name) {
-  return name == "$dumpportsoff" || name == "$dumpportson" ||
-         name == "$dumpportsall" || name == "$dumpportslimit" ||
-         name == "$dumpportsflush" || name == "$vcdclose";
-}
-
-static std::string DumpportsControlFileArg(const Expr* expr, SimContext& ctx,
-                                           Arena& arena,
-                                           std::string_view name) {
-  if (expr->args.empty()) return {};
-  if (name == "$dumpportslimit" && expr->args.size() < 2) return {};
-  const Expr* last = expr->args.back();
-  if (last == nullptr) return {};
-  if (last->kind == ExprKind::kStringLiteral) {
-    auto text = last->text;
-    if (text.size() >= 2 && text.front() == '"') {
-      return std::string(text.substr(1, text.size() - 2));
-    }
-    return std::string(text);
-  }
-  if (last->kind == ExprKind::kIdentifier &&
-      ctx.FindVariable(last->text) != nullptr) {
-    return FormatValueAsString(EvalExpr(last, ctx, arena));
-  }
-  return {};
+  if (ctx.Vcd().files.folder_is_writable(folder)) return;
+  ctx.GetDiag().Error(loc, "$dumpports cannot write dump file at path: " + name,
+                      Subclause("21.7.3.1"));
 }
 
 std::string FlattenHierPath(const Expr* arg) {
   std::vector<std::string_view> parts;
-  const Expr* e = arg;
-  while (e != nullptr && e->kind == ExprKind::kMemberAccess) {
-    if (e->rhs != nullptr) parts.push_back(e->rhs->text);
-    e = e->lhs;
+  while (arg->kind == ExprKind::kMemberAccess) {
+    parts.push_back(arg->rhs->text);
+    arg = arg->lhs;
   }
-  if (e != nullptr) parts.push_back(e->text);
+  parts.push_back(arg->text);
   std::string path;
   for (auto it = parts.rbegin(); it != parts.rend(); ++it) {
     if (!path.empty()) path.push_back('.');
@@ -359,230 +252,244 @@ std::string FlattenHierPath(const Expr* arg) {
   return path;
 }
 
-static std::string DumpvarsScopePath(const Expr* arg) {
-  if (arg->kind == ExprKind::kMemberAccess) return FlattenHierPath(arg);
-  std::string_view text = arg->text;
-  if (arg->kind == ExprKind::kStringLiteral && text.size() >= 2 &&
-      text.front() == '"') {
-    text = text.substr(1, text.size() - 2);
-  }
-  return std::string(text);
+namespace {
+
+constexpr size_t kNoFilename = std::numeric_limits<size_t>::max();
+
+struct VcdCall {
+  const Expr* expr;
+  SimContext& ctx;
+  Arena& arena;
+};
+
+struct VcdTask {
+  std::string_view name;
+  void (*run)(const VcdCall& call);
+  size_t filename_at;
+};
+
+std::string DumpScopePath(const Expr* arg, const VcdCall& call) {
+  const bool kMember = arg->kind == ExprKind::kMemberAccess;
+  if (!kMember && arg->kind != ExprKind::kSelect) return std::string(arg->text);
+  std::string holder = DumpScopePath(kMember ? arg->lhs : arg->base, call);
+  if (call.ctx.FindVariable(holder) != nullptr) return holder;
+  if (kMember) return holder + "." + std::string(arg->rhs->text);
+  const auto kIndex = static_cast<int32_t>(
+      EvalExpr(arg->index, call.ctx, call.arena).ToUint64());
+  return holder + "[" + std::to_string(kIndex) + "]";
 }
 
-static void ExecDumpvars(const Expr* expr, SimContext& ctx, Arena& arena,
-                         VcdWriter* vcd) {
-  if (!ctx.Vcd().RegisterDumpvarsTime(ctx.CurrentTime().ticks)) {
-    ctx.GetDiag().Error(
-        expr->range.start,
+void RunDumpfile(const VcdCall& call) {
+  const std::vector<Expr*>& args = call.expr->args;
+  VcdDumpState& dumps = call.ctx.Vcd();
+  if (args.empty()) {
+    dumps.SetDumpFileLiteral({});
+    dumps.SetDumpFileName("dump.vcd");
+  } else {
+    dumps.SetDumpFileLiteral(VpiExprDecompile(args[0]));
+    dumps.SetDumpFileName(EvalStringArg(args[0], call.ctx, call.arena));
+  }
+  call.ctx.OpenVcdDumpFromTask(VcdFileType::kFourState);
+}
+
+void RunDumpvars(const VcdCall& call) {
+  const std::vector<Expr*>& args = call.expr->args;
+  VcdWriter* vcd = call.ctx.OpenVcdDumpFromTask(VcdFileType::kFourState);
+  const uint64_t kNow = call.ctx.CurrentTime().ticks;
+  if (!call.ctx.Vcd().RegisterDumpvarsTime(kNow)) {
+    call.ctx.GetDiag().Error(
+        call.expr->range.start,
         "all $dumpvars tasks must execute at the same simulation time",
         Subclause("21.7.1.2"));
     return;
   }
-  if (!vcd) return;
-  std::vector<std::string> scope_storage;
-  for (size_t i = 1; i < expr->args.size(); ++i) {
-    if (expr->args[i] == nullptr) continue;
-    auto scope = DumpvarsScopePath(expr->args[i]);
-    if (!scope.empty()) scope_storage.push_back(std::move(scope));
-  }
-  uint64_t now = ctx.CurrentTime().ticks;
-  if (scope_storage.empty()) {
-    vcd->DumpAllValues(now);
+  if (vcd == nullptr) return;
+  if (args.size() < 2) {
+    vcd->DumpAllValues(kNow);
     return;
   }
-  uint64_t level = 0;
-  if (!expr->args.empty() && expr->args[0] != nullptr) {
-    level = EvalExpr(expr->args[0], ctx, arena).ToUint64();
-  }
-  std::vector<std::string_view> scopes(scope_storage.begin(),
-                                       scope_storage.end());
-  vcd->DumpScopeSelectedValues(scopes, level, now);
+  std::vector<std::string> paths;
+  paths.reserve(args.size() - 1);
+  for (size_t i = 1; i < args.size(); ++i)
+    paths.push_back(DumpScopePath(args[i], call));
+  const std::vector<std::string_view> kScopes(paths.begin(), paths.end());
+  const uint64_t kLevel = EvalExpr(args[0], call.ctx, call.arena).ToUint64();
+  vcd->DumpScopeSelectedValues(kScopes, kLevel, kNow);
 }
 
-static std::vector<std::string> CollectDumpportsScopes(const Expr* expr,
-                                                       size_t scope_end,
-                                                       SimContext& ctx) {
+void RunDumplimit(const VcdCall& call) {
+  VcdDump& dump = call.ctx.Vcd().four_state;
+  dump.size_limit =
+      EvalExpr(call.expr->args[0], call.ctx, call.arena).ToUint64();
+  if (dump.writer != nullptr) dump.writer->SetSizeLimit(dump.size_limit);
+}
+
+std::string_view WhatNamesNoModule(const Expr& entry, const std::string& path,
+                                   SimContext& ctx) {
+  switch (entry.kind) {
+    case ExprKind::kStringLiteral:
+      return "a string literal";
+    case ExprKind::kIdentifier:
+    case ExprKind::kMemberAccess:
+    case ExprKind::kSelect:
+      return ctx.FindVariable(path) != nullptr ? "a variable" : "";
+    default:
+      return "an expression";
+  }
+}
+
+bool LastArgumentIsAFilename(const VcdCall& call) {
+  const std::vector<Expr*>& args = call.expr->args;
+  if (args.empty() || args.back() == nullptr) return false;
+  const Expr& last = *args.back();
+  return !WhatNamesNoModule(last, DumpScopePath(&last, call), call.ctx).empty();
+}
+
+std::string FaultOfDumpportsScope(const Expr& entry, const std::string& scope,
+                                  const std::vector<std::string>& scopes,
+                                  SimContext& ctx) {
+  const std::string_view kNamed = WhatNamesNoModule(entry, scope, ctx);
+  if (!kNamed.empty()) {
+    return "$dumpports scope_list entry must be a module, not " +
+           std::string(kNamed);
+  }
+  if (std::ranges::contains(scopes, scope))
+    return "$dumpports scope_list entries must be unique";
+  if (!ctx.Vcd().RegisterDumpportsScope(scope))
+    return "$dumpports scope already named by an earlier call";
+  return {};
+}
+
+std::vector<std::string> CollectDumpportsScopes(const VcdCall& call,
+                                                size_t scope_end) {
   std::vector<std::string> scopes;
   for (size_t i = 0; i < scope_end; ++i) {
-    if (!expr->args[i]) continue;
-    if (expr->args[i]->kind == ExprKind::kStringLiteral) {
-      ctx.GetDiag().Error(
-          expr->args[i]->range.start,
-          "$dumpports scope_list entry must be a module, not a string "
-          "literal",
-          Subclause("21.7.3.1"));
-      continue;
+    const Expr* entry = call.expr->args[i];
+    if (entry == nullptr) continue;
+    std::string scope = DumpScopePath(entry, call);
+    std::string fault = FaultOfDumpportsScope(*entry, scope, scopes, call.ctx);
+    if (fault.empty()) {
+      scopes.push_back(std::move(scope));
+    } else {
+      call.ctx.GetDiag().Error(entry->range.start, std::move(fault),
+                               Subclause("21.7.3.1"));
     }
-    std::string scope = DumpvarsScopePath(expr->args[i]);
-    if (scope.empty()) continue;
-    if (ctx.FindVariable(scope) != nullptr) {
-      ctx.GetDiag().Error(
-          expr->args[i]->range.start,
-          "$dumpports scope_list entry must be a module, not a variable",
-          Subclause("21.7.3.1"));
-      continue;
-    }
-    if (std::find(scopes.begin(), scopes.end(), scope) != scopes.end()) {
-      ctx.GetDiag().Error(expr->args[i]->range.start,
-                          "$dumpports scope_list entries must be unique",
-                          Subclause("21.7.3.1"));
-      continue;
-    }
-    if (!ctx.Vcd().RegisterDumpportsScope(scope)) {
-      ctx.GetDiag().Error(expr->args[i]->range.start,
-                          "$dumpports scope already named by an earlier call",
-                          Subclause("21.7.3.1"));
-      continue;
-    }
-    scopes.push_back(std::move(scope));
   }
   return scopes;
 }
 
-static void ExecDumpports(const Expr* expr, SimContext& ctx, Arena& arena) {
-  if (!ctx.Vcd().RegisterDumpportsTime(ctx.CurrentTime().ticks)) {
-    ctx.GetDiag().Error(
-        expr->range.start,
-        "all $dumpports tasks must execute at the same simulation time",
+void RunDumpports(const VcdCall& call) {
+  const std::vector<Expr*>& args = call.expr->args;
+  const SourceLoc kAt = call.expr->range.start;
+  const uint64_t kNow = call.ctx.CurrentTime().ticks;
+  VcdDumpState& dumps = call.ctx.Vcd();
+  if (!dumps.RegisterDumpportsTime(kNow)) {
+    call.ctx.GetDiag().Error(
+        kAt, "all $dumpports tasks must execute at the same simulation time",
         Subclause("21.7.3.1"));
     return;
   }
-  ctx.Vcd().AddDumpportsCommand("$dumpports(" +
-                                DumpfileArgListText(expr->args) + ")");
-  bool last_is_file = DumpportsLastArgIsFileName(expr, ctx);
-  ctx.Vcd().SetDumpportsFileName(
-      ResolveDumpportsFileName(expr, ctx, arena, last_is_file));
-  CheckDumpportsFileWritable(ctx.Vcd().GetDumpportsFileName(), ctx,
-                             expr->range.start);
-  if (last_is_file &&
-      !ctx.Vcd().RegisterDumpportsFile(ctx.Vcd().GetDumpportsFileName())) {
-    ctx.GetDiag().Error(
-        expr->range.start,
-        "$dumpports may not name the same output file more than once",
+  dumps.AddDumpportsCommand(VpiExprDecompile(call.expr));
+  const bool kNamesAFile = LastArgumentIsAFilename(call);
+  dumps.SetDumpportsFileName(
+      kNamesAFile ? EvalStringArg(args.back(), call.ctx, call.arena)
+                  : "dumpports.vcd");
+  const std::string& file = dumps.GetDumpportsFileName();
+  CheckDumpportsFileWritable(file, call.ctx, kAt);
+  if (kNamesAFile && !dumps.RegisterDumpportsFile(file)) {
+    call.ctx.GetDiag().Error(
+        kAt, "$dumpports may not name the same output file more than once",
         Subclause("21.7.3.1"));
   }
-  VcdWriter* vcd = ctx.OpenVcdDumpFromTask(VcdFileType::kExtended);
-  if (!vcd) return;
-  size_t scope_end = expr->args.size() - (last_is_file ? 1 : 0);
-  std::vector<std::string> scopes =
-      CollectDumpportsScopes(expr, scope_end, ctx);
-  vcd->SchedulePortDumpStart(std::move(scopes), ctx.CurrentTime().ticks);
+  VcdWriter* vcd = call.ctx.OpenVcdDumpFromTask(VcdFileType::kExtended);
+  if (vcd == nullptr) return;
+  const size_t kScopeEnd = args.size() - (kNamesAFile ? 1 : 0);
+  vcd->SchedulePortDumpStart(CollectDumpportsScopes(call, kScopeEnd), kNow);
 }
 
-static bool DumpportsControlTaskTargetsUnknownFile(const Expr* expr,
-                                                   SimContext& ctx,
-                                                   Arena& arena,
-                                                   std::string_view name) {
-  if (!IsExtendedVcdControlTask(name) || !ctx.Vcd().HasDumpportsFiles())
+void RunDumpportslimit(const VcdCall& call) {
+  const std::vector<Expr*>& args = call.expr->args;
+  if (args.empty() || args[0] == nullptr) {
+    call.ctx.GetDiag().Error(call.expr->range.start,
+                             "$dumpportslimit requires a filesize argument",
+                             Subclause("21.7.3.4"));
+    return;
+  }
+  const uint64_t kLimit = EvalExpr(args[0], call.ctx, call.arena).ToUint64();
+  VcdWriter* vcd = call.ctx.Vcd().GetDumpportsWriter();
+  if (vcd != nullptr) vcd->SetSizeLimit(kLimit);
+}
+
+using VcdAction = void (*)(VcdWriter& vcd, uint64_t now);
+
+void ActOnOpenDump(VcdWriter* vcd, const SimContext& ctx, VcdAction act) {
+  if (vcd != nullptr) act(*vcd, ctx.CurrentTime().ticks);
+}
+
+void Checkpoint(VcdWriter& vcd, uint64_t now) { vcd.DumpAll(now); }
+
+void Suspend(VcdWriter& vcd, uint64_t now) { vcd.DumpOff(now); }
+
+void Resume(VcdWriter& vcd, uint64_t now) { vcd.DumpOn(now); }
+
+void Flush(VcdWriter& vcd, uint64_t) { vcd.Flush(); }
+
+void SuspendWhenDumping(VcdWriter& vcd, uint64_t now) {
+  if (vcd.IsEnabled()) vcd.DumpOff(now);
+}
+
+void ResumeWhenSuspended(VcdWriter& vcd, uint64_t now) {
+  if (!vcd.IsEnabled()) vcd.DumpOn(now);
+}
+
+template <VcdAction kAct>
+void RunOnVariables(const VcdCall& call) {
+  ActOnOpenDump(call.ctx.Vcd().GetVcdWriter(), call.ctx, kAct);
+}
+
+template <VcdAction kAct>
+void RunOnPorts(const VcdCall& call) {
+  ActOnOpenDump(call.ctx.Vcd().GetDumpportsWriter(), call.ctx, kAct);
+}
+
+void RunVcdclose(const VcdCall& call) { call.ctx.CloseDumpportsDump(); }
+
+constexpr VcdTask kVcdTasks[] = {
+    {"$dumpfile", RunDumpfile, kNoFilename},
+    {"$dumpvars", RunDumpvars, kNoFilename},
+    {"$dumplimit", RunDumplimit, kNoFilename},
+    {"$dumpall", RunOnVariables<Checkpoint>, kNoFilename},
+    {"$dumpoff", RunOnVariables<Suspend>, kNoFilename},
+    {"$dumpon", RunOnVariables<Resume>, kNoFilename},
+    {"$dumpflush", RunOnVariables<Flush>, kNoFilename},
+    {"$dumpports", RunDumpports, kNoFilename},
+    {"$dumpportslimit", RunDumpportslimit, 1},
+    {"$dumpportsall", RunOnPorts<Checkpoint>, 0},
+    {"$dumpportsoff", RunOnPorts<SuspendWhenDumping>, 0},
+    {"$dumpportson", RunOnPorts<ResumeWhenSuspended>, 0},
+    {"$dumpportsflush", RunOnPorts<Flush>, 0},
+    {"$vcdclose", RunVcdclose, 0},
+};
+
+bool NamesAFileNoDumpportsNamed(const VcdTask& task, const VcdCall& call) {
+  const std::vector<Expr*>& args = call.expr->args;
+  if (args.size() <= task.filename_at || args[task.filename_at] == nullptr)
     return false;
-  std::string file = DumpportsControlFileArg(expr, ctx, arena, name);
-  return !file.empty() && !ctx.Vcd().IsDumpportsFile(file);
+  return !call.ctx.Vcd().IsDumpportsFile(
+      EvalStringArg(args[task.filename_at], call.ctx, call.arena));
 }
 
-static void ExecDumpLimit(const Expr* expr, SimContext& ctx, Arena& arena,
-                          VcdWriter* vcd) {
-  if (vcd && !expr->args.empty()) {
-    uint64_t limit = EvalExpr(expr->args[0], ctx, arena).ToUint64();
-    vcd->SetSizeLimit(limit);
-  }
-}
-
-static void ExecDumplimit(const Expr* expr, SimContext& ctx, Arena& arena) {
-  if (expr->args.empty()) return;
-  VcdDump& dump = ctx.Vcd().four_state;
-  dump.size_limit = EvalExpr(expr->args[0], ctx, arena).ToUint64();
-  if (dump.writer != nullptr) dump.writer->SetSizeLimit(dump.size_limit);
-}
-
-static bool ExecBasicVcdControl(std::string_view name, VcdWriter* vcd,
-                                SimContext& ctx) {
-  uint64_t now = ctx.CurrentTime().ticks;
-  if (name == "$dumpall") {
-    if (vcd) vcd->DumpAll(now);
-  } else if (name == "$dumpoff") {
-    if (vcd) vcd->DumpOff(now);
-  } else if (name == "$dumpon") {
-    if (vcd) vcd->DumpOn(now);
-  } else if (name == "$dumpflush") {
-    if (vcd) vcd->Flush();
-  } else {
-    return false;
-  }
-  return true;
-}
-
-static bool ExecDumpportsWriterAction(std::string_view name, SimContext& ctx,
-                                      VcdWriter* vcd) {
-  uint64_t now = ctx.CurrentTime().ticks;
-  if (name == "$dumpportsoff") {
-    if (vcd && vcd->IsEnabled()) vcd->DumpOff(now);
-  } else if (name == "$dumpportson") {
-    if (vcd && !vcd->IsEnabled()) vcd->DumpOn(now);
-  } else if (name == "$dumpportsall") {
-    if (vcd) vcd->DumpAll(now);
-  } else if (name == "$dumpportsflush") {
-    if (vcd) vcd->Flush();
-  } else {
-    return false;
-  }
-  return true;
-}
-
-static bool ExecDumpportsControl(const Expr* expr, SimContext& ctx,
-                                 Arena& arena, VcdWriter* vcd,
-                                 std::string_view name) {
-  if (name == "$dumpportslimit") {
-    if (expr->args.empty() || expr->args[0] == nullptr) {
-      ctx.GetDiag().Error(expr->range.start,
-                          "$dumpportslimit requires a filesize argument",
-                          Subclause("21.7.3.4"));
-      return true;
-    }
-    ExecDumpLimit(expr, ctx, arena, vcd);
-    return true;
-  }
-  return ExecDumpportsWriterAction(name, ctx, vcd);
-}
-
-static void ExecVcdClose(SimContext& ctx) {
-  VcdWriter* vcd = ctx.Vcd().GetDumpportsWriter();
-  if (vcd == nullptr || !vcd->IsExtended()) return;
-  ctx.CloseDumpportsDump();
-}
+}  // namespace
 
 bool IsVcdSysCall(std::string_view name) {
-  return name == "$dumpfile" || name == "$dumpvars" || name == "$dumpoff" ||
-         name == "$dumpon" || name == "$dumpall" || name == "$dumplimit" ||
-         name == "$dumpflush" || name == "$dumpports" ||
-         name == "$dumpportsoff" || name == "$dumpportson" ||
-         name == "$dumpportsall" || name == "$dumpportslimit" ||
-         name == "$dumpportsflush" || name == "$vcdclose";
+  return std::ranges::contains(kVcdTasks, name, &VcdTask::name);
 }
 
 Logic4Vec EvalVcdSysCall(const Expr* expr, SimContext& ctx, Arena& arena,
                          std::string_view name) {
-  if (DumpportsControlTaskTargetsUnknownFile(expr, ctx, arena, name)) {
-    return MakeLogic4VecVal(arena, 1, 0);
-  }
-  if (name == "$dumpfile") {
-    ctx.Vcd().SetDumpFileLiteral(expr->args.empty()
-                                     ? std::string{}
-                                     : DumpfileArgSourceText(expr->args[0]));
-    ctx.Vcd().SetDumpFileName(ResolveDumpFileName(expr, ctx, arena));
-    ctx.OpenVcdDumpFromTask(VcdFileType::kFourState);
-  } else if (name == "$dumpvars") {
-    ExecDumpvars(expr, ctx, arena,
-                 ctx.OpenVcdDumpFromTask(VcdFileType::kFourState));
-  } else if (name == "$dumplimit") {
-    ExecDumplimit(expr, ctx, arena);
-  } else if (name == "$dumpports") {
-    ExecDumpports(expr, ctx, arena);
-  } else if (name == "$vcdclose") {
-    ExecVcdClose(ctx);
-  } else if (!ExecBasicVcdControl(name, ctx.Vcd().GetVcdWriter(), ctx)) {
-    ExecDumpportsControl(expr, ctx, arena, ctx.Vcd().GetDumpportsWriter(),
-                         name);
-  }
+  const VcdCall kCall{.expr = expr, .ctx = ctx, .arena = arena};
+  const VcdTask& task = *std::ranges::find(kVcdTasks, name, &VcdTask::name);
+  if (!NamesAFileNoDumpportsNamed(task, kCall)) task.run(kCall);
   return MakeLogic4VecVal(arena, 1, 0);
 }
 

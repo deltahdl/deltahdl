@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include "fixture_memory_dump_run.h"
 #include "fixture_memory_vcd.h"
 #include "simulator/evaluation.h"
 #include "simulator/variable.h"
@@ -55,6 +56,53 @@ TEST(VcdSuspension, EachCheckpointFollowsTheTimeItsTaskRuns) {
             "#1010\n$dumpon\n0!\n$end\n");
   EXPECT_EQ(dump.Added([](VcdWriter& w) { w.DumpOff(1910); }),
             "#1910\n$dumpoff\nx!\n$end\n");
+}
+
+TEST(VcdSuspension, ARunIsRecordedOnlyWhileItsDumpIsOn) {
+  MemoryDumpRun run;
+  run.Run(
+      "module t;\n"
+      "  logic a = 1'b0;\n"
+      "  initial begin\n"
+      "    $dumpvars;\n"
+      "    #1 $dumpoff;\n"
+      "    #1 a = 1'b1;\n"
+      "    #1 $dumpon;\n"
+      "    #1 $dumpall;\n"
+      "    #1 $dumpflush;\n"
+      "    a = 1'b0;\n"
+      "    #1;\n"
+      "  end\n"
+      "endmodule\n");
+  EXPECT_EQ(DumpedValues(run.OnlyFile()),
+            "#0\n$dumpvars\n0!\n$end\n"
+            "#1\n$dumpoff\nx!\n$end\n"
+            "#3\n$dumpon\n1!\n$end\n"
+            "#4\n$dumpall\n1!\n$end\n"
+            "#5\n0!\n"
+            "#6\n");
+}
+
+TEST(VcdSuspension, ATaskThatControlsNoOpenDumpOpensNone) {
+  MemoryDumpRun run;
+  run.Run(
+      "module t;\n"
+      "  initial begin\n"
+      "    $dumpoff;\n"
+      "    $dumpon;\n"
+      "    $dumpall;\n"
+      "    $dumpflush;\n"
+      "    $dumplimit(9);\n"
+      "    $dumpportsoff;\n"
+      "    $dumpportson;\n"
+      "    $dumpportsall;\n"
+      "    $dumpportsflush;\n"
+      "    $dumpportslimit(9);\n"
+      "    $vcdclose;\n"
+      "    #1;\n"
+      "  end\n"
+      "endmodule\n");
+  EXPECT_EQ(run.Names(), "");
 }
 
 }  // namespace

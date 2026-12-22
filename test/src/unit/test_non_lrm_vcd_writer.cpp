@@ -13,9 +13,12 @@
 #include "common/source_mgr.h"
 #include "common/types.h"
 #include "fixture_diagnosed.h"
+#include "fixture_memory_dump_run.h"
 #include "fixture_memory_vcd.h"
+#include "fixture_simulator.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_type.h"
+#include "simulator/lowerer.h"
 #include "simulator/variable.h"
 #include "simulator/vcd_writer.h"
 
@@ -167,6 +170,28 @@ TEST(VcdWriterFailure, AStreamThatGivesNoSizeForTheLimitIsReported) {
   vcd->SetSizeLimit(1000000);
   vcd->DumpAllValues();
   run.ExpectOnlyError("gives no size to hold to its limit");
+}
+
+TEST(VcdDumpOfARun, OpensBeforeTheRunAndRecordsAllOfIt) {
+  MemoryDumpRun run;
+  auto* design = ElaborateSrc(
+      "module t;\n"
+      "  logic a = 1'b1;\n"
+      "  initial #3 a = 1'b0;\n"
+      "endmodule\n",
+      run.f);
+  ASSERT_NE(design, nullptr);
+  Lowerer(run.f.ctx, run.f.arena, run.f.diag).Lower(design);
+  run.f.ctx.Vcd().SetDumpFileName("run.vcd");
+  VcdWriter* vcd = run.f.ctx.OpenVcdDump("t", false, VcdFileType::kFourState);
+  ASSERT_NE(vcd, nullptr);
+  EXPECT_EQ(run.f.ctx.OpenVcdDump("t", false, VcdFileType::kFourState), vcd);
+  run.f.scheduler.Run();
+  run.f.ctx.CloseVcdDump();
+  EXPECT_EQ(run.Names(), "run.vcd ");
+  const std::string kValues = DumpedValues(run.OnlyFile());
+  EXPECT_TRUE(kValues.starts_with("#0\n$dumpvars\n")) << kValues;
+  EXPECT_TRUE(kValues.ends_with("#3\n0!\n")) << kValues;
 }
 
 }  // namespace

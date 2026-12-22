@@ -7,7 +7,9 @@
 #include <string_view>
 #include <vector>
 
+#include "fixture_memory_dump_run.h"
 #include "fixture_memory_vcd.h"
+#include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
 #include "simulator/vcd_writer.h"
 
@@ -119,6 +121,74 @@ TEST(VcdVariableSelection, OnlyTheListedVariablesAndTheirScopesAreDeclared) {
             "$dumpvars\n"
             "1#\n"
             "$end\n");
+}
+
+std::string DumpvarsDesign(const std::string& calls) {
+  return "module leaf(input i);\n"
+         "  logic x = 1'b1;\n"
+         "endmodule\n"
+         "module mid(input i);\n"
+         "  leaf s(i);\n"
+         "endmodule\n"
+         "module t;\n"
+         "  logic a = 1'b0;\n"
+         "  logic [3:0] v = 4'd9;\n"
+         "  struct packed {logic b; logic c;} rec = 2'b10;\n"
+         "  mid m(a);\n"
+         "  initial begin\n"
+         "    " +
+         calls +
+         ";\n"
+         "    #1;\n"
+         "  end\n"
+         "endmodule\n";
+}
+
+struct DumpvarsCall {
+  const char* calls;
+  const char* outline;
+};
+
+TEST(DumpvarsTask, ItsArgumentsChooseTheVariablesOfTheFile) {
+  const char* const kEverything =
+      "module t{ a module m{ i module s{ i x } } rec v } ";
+  const std::vector<DumpvarsCall> kCalls = {
+      {"$dumpvars", kEverything},
+      {"$dumpvars(0)", kEverything},
+      {"$dumpvars(1, t)", "module t{ a rec v } "},
+      {"$dumpvars(0, m)", "module t{ module m{ i module s{ i x } } } "},
+      {"$dumpvars(1, t.m)", "module t{ module m{ i } } "},
+      {"$dumpvars(0, m.s, a)", "module t{ a module m{ module s{ i x } } } "},
+      {"$dumpvars(1, t.m.s.x)", "module t{ module m{ module s{ x } } } "},
+      {"$dumpvars(1, v[2])", "module t{ v } "},
+      {"$dumpvars(1, v[2:1])", "module t{ v } "},
+      {"$dumpvars(1, rec.b)", "module t{ rec } "},
+      {"$dumpvars(1, v);\n    $dumpvars(1, a)", "module t{ a v } "},
+  };
+  for (const DumpvarsCall& written : kCalls) {
+    MemoryDumpRun run;
+    run.Run(DumpvarsDesign(written.calls));
+    EXPECT_EQ(DumpOutline(run.OnlyFile()), written.outline) << written.calls;
+  }
+}
+
+TEST(DumpvarsTask, ATaskAtAnotherTimeIsReported) {
+  const std::string kSource =
+      DumpvarsDesign("$dumpvars(1, a);\n    #1 $dumpvars(1, v)");
+  MemoryDumpRun run;
+  run.Run(kSource);
+  EXPECT_TRUE(ReportedError(
+      run.f.diag.Diagnostics(),
+      "all $dumpvars tasks must execute at the same simulation time",
+      LineHolding(kSource, "#1 $dumpvars"), "21.7.1.2"));
+  EXPECT_EQ(DumpOutline(run.OnlyFile()), "module t{ a } ");
+}
+
+TEST(DumpvarsTask, AFileThatDoesNotOpenHoldsNoDump) {
+  MemoryDumpRun run;
+  run.files_open = false;
+  run.Run(DumpvarsDesign("$dumpvars;\n    #1 a = 1'b1"));
+  EXPECT_EQ(run.Names(), "");
 }
 
 }  // namespace

@@ -4,6 +4,7 @@
 #include <string>
 #include <string_view>
 
+#include "fixture_memory_dump_run.h"
 #include "fixture_memory_vcd.h"
 #include "simulator/variable.h"
 #include "simulator/vcd_writer.h"
@@ -50,6 +51,30 @@ TEST(VcdSizeLimit, DeclarationsStillHeldBackCountTowardsTheLimit) {
   EXPECT_EQ(kFile(kHeld), std::string(kDeclaration) + LimitReached(kHeld));
   EXPECT_EQ(kFile(kHeld + kCheckpoint.size()),
             std::string(kDeclaration) + std::string(kCheckpoint));
+}
+
+std::string DumpedWith(const std::string& calls) {
+  MemoryDumpRun run;
+  run.Run(
+      "module t;\n"
+      "  logic a = 1'b0;\n"
+      "  initial begin\n"
+      "    " +
+      calls +
+      ";\n"
+      "    #1 a = 1'b1;\n"
+      "    #1;\n"
+      "  end\n"
+      "endmodule\n");
+  return DumpedValues(run.OnlyFile());
+}
+
+TEST(VcdSizeLimit, ATaskLimitsTheFileBeforeAndAfterItOpens) {
+  EXPECT_EQ(DumpedWith("$dumplimit(1);\n    $dumpvars"), LimitReached(1));
+  EXPECT_EQ(DumpedWith("$dumpvars;\n    #1 $dumplimit(1)"),
+            "#0\n$dumpvars\n0!\n$end\n" + LimitReached(1));
+  EXPECT_EQ(DumpedWith("$dumplimit(1024 * 1024);\n    $dumpvars"),
+            "#0\n$dumpvars\n0!\n$end\n#1\n1!\n#2\n");
 }
 
 }  // namespace

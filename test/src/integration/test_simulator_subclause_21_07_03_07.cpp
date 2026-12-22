@@ -255,7 +255,7 @@ TEST_F(ExtendedVcdGeneralRules, LiteralMatchesVariableSpecifiedName) {
 }
 
 TEST_F(ExtendedVcdGeneralRules,
-       DISABLED_OffNamingAFileIsIgnoredWhenNoDumpportsCallNamedOne) {
+       OffNamingAFileIsIgnoredWhenNoDumpportsCallNamedOne) {
   auto content = RunBus("",
                         "    $dumpports(u);\n"
                         "    #10 $dumpportsoff(\"any.dump\");\n"
@@ -266,7 +266,7 @@ TEST_F(ExtendedVcdGeneralRules,
 }
 
 TEST_F(ExtendedVcdGeneralRules,
-       DISABLED_OnNamingAFileIsIgnoredWhenNoDumpportsCallNamedOne) {
+       OnNamingAFileIsIgnoredWhenNoDumpportsCallNamedOne) {
   auto content = RunBus("",
                         "    $dumpports(u);\n"
                         "    #10 $dumpportsoff;\n"
@@ -278,7 +278,7 @@ TEST_F(ExtendedVcdGeneralRules,
 }
 
 TEST_F(ExtendedVcdGeneralRules,
-       DISABLED_AllNamingAFileIsIgnoredWhenNoDumpportsCallNamedOne) {
+       AllNamingAFileIsIgnoredWhenNoDumpportsCallNamedOne) {
   auto content = RunBus("",
                         "    $dumpports(u);\n"
                         "    #10 $dumpportsall(\"any.dump\");\n",
@@ -287,12 +287,12 @@ TEST_F(ExtendedVcdGeneralRules,
 }
 
 TEST_F(ExtendedVcdGeneralRules,
-       DISABLED_FlushNamingAFileIsIgnoredWhenNoDumpportsCallNamedOne) {
+       FlushNamingAFileIsIgnoredWhenNoDumpportsCallNamedOne) {
   EXPECT_EQ(A5OnDiskAfter("$dumpportsflush(\"any.dump\")", "dumpports.vcd"), 0);
 }
 
 TEST_F(ExtendedVcdGeneralRules,
-       DISABLED_LimitNamingAFileIsIgnoredWhenNoDumpportsCallNamedOne) {
+       LimitNamingAFileIsIgnoredWhenNoDumpportsCallNamedOne) {
   auto content =
       RunBus("",
              std::string("    $dumpports(u);\n"

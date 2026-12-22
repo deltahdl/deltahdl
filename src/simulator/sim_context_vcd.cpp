@@ -1,7 +1,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <fstream>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -119,7 +118,7 @@ void SimContext::RegisterVcdSignalsOf(VcdWriter& vcd, bool packages) {
     std::string_view ref_name =
         EnterVcdInstanceScope(vcd, vcd_, open_scopes, kName);
     if (const StructTypeInfo* sinfo = GetVariableStructType(kName);
-        sinfo != nullptr && !sinfo->is_packed && !sinfo->fields.empty()) {
+        sinfo != nullptr && !sinfo->is_packed) {
       RegisterVcdStructScope(vcd, ref_name, {kVar, VcdDataTypeForDeclKind},
                              sinfo, 0);
       continue;
@@ -147,10 +146,8 @@ VcdWriter* SimContext::OpenVcdDump(std::string_view top_scope,
                                    bool wait_for_dumpvars, VcdFileType type) {
   VcdDump& dump = vcd_.Dump(type);
   if (dump.writer != nullptr) return dump.writer;
-  std::ofstream file(dump.file_name);
-  if (!file.is_open()) return nullptr;
-  auto vcd = std::make_unique<VcdWriter>(
-      std::make_unique<std::ofstream>(std::move(file)));
+  std::unique_ptr<VcdWriter> vcd = vcd_.files.open(dump.file_name);
+  if (vcd == nullptr) return nullptr;
   vcd->SetSizeLimit(dump.size_limit);
   if (wait_for_dumpvars) vcd->BufferDeclarations();
   if (type == VcdFileType::kExtended) {
@@ -168,9 +165,9 @@ VcdWriter* SimContext::OpenVcdDump(std::string_view top_scope,
     vcd_.dumpports_commands.clear();
   }
   vcd->SetTopScope(top_scope);
-  if (!top_scope.empty()) vcd->BeginScope(top_scope);
+  vcd->BeginScope(top_scope);
   RegisterVcdSignals(*vcd);
-  if (!top_scope.empty()) vcd->EndScope();
+  vcd->EndScope();
   RegisterVcdPackageSignals(*vcd);
   vcd->EndDefinitions();
   if (wait_for_dumpvars) {
