@@ -177,10 +177,10 @@ std::vector<std::string> ViewportsLeftAfter(std::string_view recompiled) {
   PrecompiledDirectives directives;
   directives.viewports = {ViewportOver("secret.inner", 3, 5),
                           ViewportOver("inner", 4, 4),
-                          ViewportOver("before.q", 1, 7)};
+                          ViewportOver("early.q", 1, 7)};
   HeldLibrary held;
   held.Hold(
-      "module before;\n"
+      "module early;\n"
       "endmodule\n"
       "module secret;\n"
       "  wire inner;\n"
@@ -203,29 +203,29 @@ std::vector<std::string> ViewportsLeftAfter(std::string_view recompiled) {
 
 TEST(RecompiledCell, TakesTheViewportsOfItsEnvelopesWithIt) {
   EXPECT_EQ(ViewportsLeftAfter("module secret;\nendmodule\n"),
-            (std::vector<std::string>{"before.q", "apart.q"}));
+            (std::vector<std::string>{"early.q", "apart.q"}));
 }
 
 TEST(RecompiledCell, LeavesTheViewportsOfAnEnvelopeAfterIt) {
-  EXPECT_EQ(ViewportsLeftAfter("module before;\nendmodule\n"),
+  EXPECT_EQ(ViewportsLeftAfter("module early;\nendmodule\n"),
             (std::vector<std::string>{"secret.inner", "inner", "apart.q"}));
 }
 
 TEST(RecompiledCell, LeavesTheViewportsOfAnEnvelopeBeforeIt) {
   EXPECT_EQ(ViewportsLeftAfter("module after;\nendmodule\n"),
-            (std::vector<std::string>{"secret.inner", "inner", "before.q",
+            (std::vector<std::string>{"secret.inner", "inner", "early.q",
                                       "apart.q"}));
 }
 
 TEST(RecompiledCell, OfANewNameLeavesEveryViewport) {
   EXPECT_EQ(ViewportsLeftAfter("module unmet;\nendmodule\n"),
-            (std::vector<std::string>{"secret.inner", "inner", "before.q",
+            (std::vector<std::string>{"secret.inner", "inner", "early.q",
                                       "apart.q"}));
 }
 
 TEST(ExternInALibrary, ADeclarationLeavesTheViewportsOfItsCell) {
   EXPECT_EQ(ViewportsLeftAfter("extern module secret;\n"),
-            (std::vector<std::string>{"secret.inner", "inner", "before.q",
+            (std::vector<std::string>{"secret.inner", "inner", "early.q",
                                       "apart.q"}));
 }
 

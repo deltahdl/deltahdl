@@ -114,15 +114,18 @@ TEST(PrecompileRun, ASourceThatDoesNotPreprocessIsNotCompiled) {
   InMemoryRun run;
   run.Give("a.sv", "`begin_keywords \"1800-2023\"\nmodule a;\nendmodule\n");
   EXPECT_EQ(run.Run(), 1);
-  EXPECT_TRUE(run.diag.HasErrors());
+  EXPECT_TRUE(ReportedError(run.diag.Diagnostics(),
+                            "`begin_keywords without matching `end_keywords", 1,
+                            "22.14"));
   EXPECT_TRUE(run.kept.empty());
 }
 
 TEST(PrecompileRun, ASourceThatDoesNotParseIsNotCompiled) {
   InMemoryRun run;
-  run.Give("a.sv", "module broken; this is not legal SystemVerilog\n");
+  run.Give("a.sv", "module broken;\nendmodule\n%\n");
   EXPECT_EQ(run.Run(), 1);
-  EXPECT_TRUE(run.diag.HasErrors());
+  EXPECT_TRUE(ReportedError(run.diag.Diagnostics(),
+                            "expected top-level declaration", 3, "3.12.1"));
   EXPECT_TRUE(run.Printed("could not precompile a.sv into rtl.dpl\n"));
   EXPECT_TRUE(run.kept.empty());
 }

@@ -12,6 +12,7 @@
 
 #include "common/types.h"
 #include "helpers_held_library.h"
+#include "helpers_reported_error.h"
 #include "parser/ast_design.h"
 #include "parser/ast_module.h"
 #include "parser/precompiled_library.h"
@@ -165,10 +166,11 @@ TEST(SeparateCompilationTool, AReadThatFailsPastARecordFailsTheLoad) {
 
 TEST(SeparateCompilationTool, ARecordThatDoesNotParseFailsTheLoad) {
   HeldLibrary held;
-  held.Hold("module broken; this is not legal SystemVerilog\n", "rtlLib");
+  held.Hold("module broken;\nendmodule\n%\n", "rtlLib");
   HeldCells cells;
   EXPECT_FALSE(cells.Load(held));
-  EXPECT_TRUE(cells.diag.HasErrors());
+  EXPECT_TRUE(ReportedError(cells.diag.Diagnostics(),
+                            "expected top-level declaration", 3, "3.12.1"));
   EXPECT_TRUE(cells.target.modules.empty());
 }
 
