@@ -338,4 +338,185 @@ TEST(DpiAggregateFormalInADesign, AMembersArrayOfStringsCrossesByItsTexts) {
   EXPECT_EQ(seen, (std::vector<std::string>{"ab", "cde"}));
 }
 
+using Words = std::vector<uint32_t>;
+
+Words WordsOf(const DpiArgValue& value) {
+  Words words;
+  for (const SvLogicVecVal& word : value.AsLogicVecWords()) {
+    words.insert(words.end(), {word.aval, word.bval});
+  }
+  return words;
+}
+
+TEST(DpiPackedFormalInADesign, PackedStructuresAndUnionsCrossAsOneArray) {
+  std::vector<DataTypeKind> kinds;
+  std::vector<Words> seen;
+  EXPECT_TRUE(
+      AfterTheCall(
+          {.formals =
+               "inout head_t a,\n"
+               "    inout struct packed { bit [7:0] k; bit [31:0] v; } b,\n"
+               "    inout union packed { logic [3:0] n; bit [1:0][1:0] m; } c",
+           .decls = "typedef struct packed { logic [3:0] op; bit [31:0] arg; } "
+                    "head_t;\n"
+                    "  head_t h = '{4'b1x0z, 32'h1234_5678};\n"
+                    "  bit [39:0] p = 40'hab_0000_0001;\n"
+                    "  logic [3:0] u = 4'b01zx;",
+           .actuals = "h, p, u",
+           .check = "h.op === 4'b0z1x && h.arg == 32'h9 && "
+                    "p == 40'h5_0000_0006 && u === 4'b1010",
+           .watched = "events"},
+          [&](std::vector<DpiArgValue>& args) {
+            for (const DpiArgValue& arg : args) {
+              kinds.push_back(arg.type);
+              seen.push_back(WordsOf(arg));
+            }
+            args[0] = DpiArgValue::FromLogicVecWords({{9, 0}, {3, 5}}, 36,
+                                                     DataTypeKind::kLogic);
+            args[1] = DpiArgValue::FromLogicVecWords({{6, 0}, {5, 0}}, 40,
+                                                     DataTypeKind::kBit);
+            args[2] = DpiArgValue::FromLogicVecWords({{0xA, 0}}, 4,
+                                                     DataTypeKind::kLogic);
+            return DpiArgValue::FromInt(0);
+          })
+          .holds);
+  EXPECT_EQ(kinds,
+            (std::vector<DataTypeKind>{DataTypeKind::kLogic, DataTypeKind::kBit,
+                                       DataTypeKind::kLogic}));
+  EXPECT_EQ(seen, (std::vector<Words>{
+                      {0x12345678, 0, 0xC, 5}, {1, 0, 0xAB, 0}, {5, 3}}));
+}
+
+TEST(DpiEnumFormalInADesign, AnEnumerationCrossesInItsBaseType) {
+  std::vector<DataTypeKind> kinds;
+  int32_t plain = 0;
+  Words wide;
+  EXPECT_TRUE(
+      AfterTheCall(
+          {.formals = "input plain_t a, inout wide_t b, output state_t c",
+           .decls = "typedef enum { LOW = -70000, NEXT } plain_t;\n"
+                    "  typedef enum bit [39:0] { W0 = 40'h1, "
+                    "W1 = 40'hab_0000_0002 } wide_t;\n"
+                    "  typedef enum logic [3:0] { S0 = 4'b0001, SX = 4'b1x0z } "
+                    "state_t;\n"
+                    "  wide_t w = W1;\n"
+                    "  state_t s = S0;",
+           .actuals = "NEXT, w, s",
+           .check = "w == W0 && s === SX",
+           .watched = "events"},
+          [&](std::vector<DpiArgValue>& args) {
+            for (const DpiArgValue& arg : args) kinds.push_back(arg.type);
+            plain = args[0].AsInt();
+            wide = WordsOf(args[1]);
+            args[1] = DpiArgValue::FromLogicVecWords({{1, 0}, {0, 0}}, 40,
+                                                     DataTypeKind::kBit);
+            args[2] = DpiArgValue::FromLogicVecWords({{0xC, 5}}, 4,
+                                                     DataTypeKind::kLogic);
+            return DpiArgValue::FromInt(0);
+          })
+          .holds);
+  EXPECT_EQ(kinds,
+            (std::vector<DataTypeKind>{DataTypeKind::kInt, DataTypeKind::kBit,
+                                       DataTypeKind::kLogic}));
+  EXPECT_EQ(plain, -69999);
+  EXPECT_EQ(wide, (Words{2, 0, 0xAB, 0}));
+}
+
+TEST(DpiPackedFormalInADesign, ATypedefCrossesAsTheTypeItNames) {
+  std::vector<Words> seen;
+  int flag = -1;
+  EXPECT_TRUE(
+      AfterTheCall(
+          {.formals = "inout byte_t a, inout flag_t b, inout grid_t c,\n"
+                      "    output count_t d",
+           .decls = "typedef logic [7:0] byte_t;\n"
+                    "  typedef bit flag_t;\n"
+                    "  typedef logic [1:0][3:0] grid_t;\n"
+                    "  typedef int unsigned count_t;\n"
+                    "  byte_t x = 8'b1x0z_0101;\n"
+                    "  flag_t y = 1;\n"
+                    "  grid_t z = 8'h9c;\n"
+                    "  longint n;",
+           .actuals = "x, y, z, n",
+           .check = "x === 8'h5a && y == 0 && z === 8'h3c && "
+                    "n == 64'hffff_fff0",
+           .watched = "events"},
+          [&](std::vector<DpiArgValue>& args) {
+            flag = args[1].AsBit();
+            for (const DpiArgValue& arg : args) seen.push_back(WordsOf(arg));
+            args[0] = DpiArgValue::FromLogicVecWords({{0x5A, 0}}, 8,
+                                                     DataTypeKind::kLogic);
+            args[1] = DpiArgValue::FromBit(0);
+            args[2] = DpiArgValue::FromLogicVecWords({{0x3C, 0}}, 8,
+                                                     DataTypeKind::kLogic);
+            args[3] = DpiArgValue::FromInt(-16);
+            return DpiArgValue::FromInt(0);
+          })
+          .holds);
+  EXPECT_EQ(flag, 1);
+  EXPECT_EQ(seen, (std::vector<Words>{{0xC5, 0x50}, {}, {0x9C, 0}, {}}));
+}
+
+TEST(DpiAggregateFormalInADesign, MembersOfTypesWrittenInPlaceCross) {
+  std::vector<int32_t> small;
+  Words packed;
+  EXPECT_TRUE(
+      AfterTheCall(
+          {.formals = "inout rec_t io",
+           .decls = "typedef struct {\n"
+                    "    enum byte { LOW = -3, HIGH = 9 } e;\n"
+                    "    struct packed { logic [3:0] hi; bit [3:0] lo; } p;\n"
+                    "    struct { shortint x; } s;\n"
+                    "  } rec_t;\n"
+                    "  rec_t a;\n"
+                    "  initial begin\n"
+                    "    a.e = LOW; a.p = 8'b1x0z_0110; a.s.x = 7;\n"
+                    "  end",
+           .actuals = "a",
+           .check = "a.e == HIGH && a.p === 8'b0110_1001 && a.s.x == 107",
+           .watched = "events"},
+          [&](std::vector<DpiArgValue>& args) {
+            std::vector<DpiArgValue>& members = args[0].elements;
+            DpiArgValue& inner = members[2].elements[0];
+            small = {members[0].AsInt(), inner.AsInt()};
+            packed = WordsOf(members[1]);
+            members[0] =
+                DpiValueOfKind(DpiArgValue::FromInt(9), DataTypeKind::kByte);
+            members[1] = DpiArgValue::FromLogicVecWords({{0x69, 0}}, 8,
+                                                        DataTypeKind::kLogic);
+            inner = DpiValueOfKind(DpiArgValue::FromInt(107),
+                                   DataTypeKind::kShortint);
+            return DpiArgValue::FromInt(0);
+          })
+          .holds);
+  EXPECT_EQ(small, (std::vector<int32_t>{-3, 7}));
+  EXPECT_EQ(packed, (Words{0xC6, 0x50}));
+}
+
+std::vector<DpiArg> FormalsOfTheImportIn(const std::string& items) {
+  SimFixture f;
+  RunWithForeignFunctions("module t;\n" + items + "endmodule\n", f, {});
+  EXPECT_TRUE(f.diag.Diagnostics().empty()) << items;
+  return f.ctx.AcquireDpiRuntime().Imports().at(0).args;
+}
+
+TEST(DpiFormalTypeInADesign, AnUnsizedPackedDimensionMakesAPackedArray) {
+  const std::vector<DpiArg> kFormals = FormalsOfTheImportIn(
+      "  import \"DPI-C\" function void f(input bit [] v, input bit s);\n");
+  ASSERT_EQ(kFormals.size(), 2U);
+  EXPECT_TRUE(kFormals[0].is_packed_array);
+  EXPECT_FALSE(kFormals[1].is_packed_array);
+}
+
+TEST(DpiFormalTypeInADesign, ABoundReadsTheParameterOfItsOwnScope) {
+  const std::vector<DpiArg> kFormals = FormalsOfTheImportIn(
+      "  localparam int N = 1;\n"
+      "  if (1) begin : g localparam int N = 3; end\n"
+      "  import \"DPI-C\" function void f(input int a [N:0]);\n");
+  ASSERT_EQ(kFormals.size(), 1U);
+  ASSERT_EQ(kFormals[0].unpacked_dims.size(), 1U);
+  EXPECT_EQ(kFormals[0].unpacked_dims[0].low, 0);
+  EXPECT_EQ(kFormals[0].unpacked_dims[0].high, 1);
+}
+
 }  // namespace

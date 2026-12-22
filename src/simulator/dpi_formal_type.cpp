@@ -31,8 +31,7 @@ bool IsVectorKind(DataTypeKind kind) {
 }
 
 bool HasPackedDimension(const DataType& type) {
-  return type.packed_dim_left != nullptr || !type.extra_packed_dims.empty() ||
-         type.has_unsized_packed_dim;
+  return type.packed_dim_left != nullptr || type.has_unsized_packed_dim;
 }
 
 std::string TypeKey(const DataType& type) {
@@ -81,14 +80,12 @@ const Value* Find(const std::unordered_map<std::string_view, Value>& map,
 
 DpiCrossingType NamedOfKind(DataTypeKind kind, const DataType& type,
                             const std::string& key, const RtlirDesign& design) {
-  const auto* width = Find(design.type_widths, key);
-  const auto* is_signed = Find(design.type_signed, key);
   DpiCrossingType out;
   out.kind = kind;
-  out.is_unsigned = is_signed == nullptr || !*is_signed;
+  out.is_unsigned = !design.type_signed.at(key);
   out.type_name = type.type_name;
   if (IsVectorKind(kind)) {
-    out.width = width == nullptr ? 0 : *width;
+    out.width = design.type_widths.at(key);
     out.is_packed_array = design.type_ranges.contains(key) || out.width > 1;
   }
   return out;
