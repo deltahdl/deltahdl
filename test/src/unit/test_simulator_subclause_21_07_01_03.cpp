@@ -42,4 +42,19 @@ TEST(VcdSuspension, ACheckpointOfEverySelectedVariableStopsAndResumesTheDump) {
   EXPECT_TRUE(dump.vcd.IsEnabled());
 }
 
+TEST(VcdSuspension, EachCheckpointFollowsTheTimeItsTaskRuns) {
+  MemoryVcd dump;
+  Variable* scalar = dump.Holding("1");
+  dump.vcd.RegisterSignal(VcdSignalSpec{"scalar", 1, scalar});
+  EXPECT_EQ(dump.Added([](VcdWriter& w) { w.DumpAllValues(10); }),
+            "#10\n$dumpvars\n1!\n$end\n");
+  EXPECT_EQ(dump.Added([](VcdWriter& w) { w.DumpOff(210); }),
+            "#210\n$dumpoff\nx!\n$end\n");
+  scalar->value = dump.Bits("0");
+  EXPECT_EQ(dump.Added([](VcdWriter& w) { w.DumpOn(1010); }),
+            "#1010\n$dumpon\n0!\n$end\n");
+  EXPECT_EQ(dump.Added([](VcdWriter& w) { w.DumpOff(1910); }),
+            "#1910\n$dumpoff\nx!\n$end\n");
+}
+
 }  // namespace
