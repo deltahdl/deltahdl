@@ -169,9 +169,9 @@ clause number set beside a claim, as in '§26.3: the name binds to the import' o
 links nothing. The commit check refuses, in the message of a commit that changes src/, lib/cpp/ or \
 test/src/, a block that states behaviour without all three parts, and any line that opens with a \
 clause as its label; answers and issues are held to the same form, though no hook checks them.
-- The same holds in the reasoning, which no hook can read: each step that decides a fix, a test's \
-expectation or a design's legality is thought as that comparison, with the clause opened first, \
-never filled in afterwards.
+- Open the clause before deciding: a fix, a test's expectation or a design's legality is settled \
+only once the clause that governs it has been shown since the last compaction, never from memory \
+with the clause looked up afterwards.
 - Nothing is inferred: what is claimed rests on sentences read and cited. What two or more of them \
 settle together is settled, and is no inference: where one clause says what a construct is and \
 another what holds for such a thing, the case is answered though neither names it. Never write \

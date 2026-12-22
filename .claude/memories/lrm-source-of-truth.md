@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: b425c181-0dc9-4105-9628-ad8462acdd57
-  modified: 2026-12-22T23:44:04.000Z
+  modified: 2026-12-22T23:55:43.000Z
 ---
 
 # The LRM is the source of truth
@@ -34,9 +34,9 @@ The same holds for every statement of what deltahdl, a test or a CI run does, ev
 
 **Why:** A plain description of behaviour has no normative word ("shall", "illegal", "the standard"), so a check that looks only for those lets it pass, and the description still says nothing until a clause judges it.
 
-The rule covers the reasoning as much as the output. Every step of the thinking that decides a fix, a test's expectation or a design's legality says what the standard requires there and cites a clause shown since the last compaction, or else marks the step as a fact about deltahdl's code (traced, with the clause that judges it) or about the repository's tooling (CI, coverage, clang-tidy: no clause). An expectation such as "this typedef should be that array type" is not reasoned from memory; the clause is opened first and named in the same thought.
+The clause is opened before anything is decided, not only before it is written down. A fix, a test's expectation or a design's legality is settled only once the clause that governs it has been shown since the last compaction. An expectation such as "this typedef should be that array type" is checked against the clause first, never taken from memory and given a citation afterwards. What deltahdl's code does is learned by tracing it, and a fact about the repository's tooling (CI, coverage, clang-tidy) needs no clause.
 
-**Why:** The hooks check the outputs but cannot read the reasoning, and reasoning that asserts how designs should behave without the LRM feeds those outputs with unread text.
+**Why:** The hooks check only what is written, so a decision made from memory reaches the code, the tests and the commit message as unread text, however well cited it looks. The rule names what to do and prescribes no form for the reasoning itself, as the user settled on 2026-12-22.
 
 A clause number set beside a claim, as in "§26.3: the name binds to base::row_t", links nothing. The link is a sentence that compares: deltahdl (or a test, or a design) does Y; the subclause requires X; so deltahdl breaks, or meets, that subclause. Both halves are spelled out, X in paraphrase of the sentence shown and Y as traced or run, and the verdict follows from comparing them.
 
@@ -46,4 +46,4 @@ A clause number set beside a claim, as in "§26.3: the name binds to base::row_t
 
 **Why:** In answers and issue bodies the checks refused text about Claude's own hooks and scripts, and each refusal cleared by rewording alone, so the checks hold only where deltahdl's code changes (#9312). Widening them again is the user's call ([[rules-are-weighed-in-three-tiers]]).
 
-`LRM_RULES` in `.claude/hooks/rules.py` states the comparison form and that it holds in the reasoning, so it arrives after every compaction whether or not this file is recalled.
+`LRM_RULES` in `.claude/hooks/rules.py` states the comparison form and that the clause is opened before deciding, so it arrives after every compaction whether or not this file is recalled.
