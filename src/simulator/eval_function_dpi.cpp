@@ -12,6 +12,7 @@
 #include "common/diagnostic.h"
 #include "common/types.h"
 #include "elaborator/design_scope_record.h"
+#include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
@@ -404,32 +405,44 @@ DpiArgValue DpiArrayActual(const DpiArg& formal, const Expr* actual,
   return array;
 }
 
+const Expr* DpiActualOf(const DpiRtFunction* import, size_t i,
+                        const ActualBindingCtx& b) {
+  const int kIndex =
+      ResolveDpiActualIndex(import, b.call, i, b.positional_count);
+  const Expr* actual =
+      kIndex < 0 ? nullptr : b.call->args[static_cast<size_t>(kIndex)];
+  return actual == nullptr ? import->args[i].default_value : actual;
+}
+
+Logic4Vec DpiActualAsFormal(const DpiArg& formal, const Expr* actual,
+                            const ActualBindingCtx& b) {
+  if (formal.type == DataTypeKind::kString) {
+    return EvalExpr(actual, b.ctx, b.arena);
+  }
+  const bool kReal = IsRealKind(formal.type);
+  const uint32_t kWidth = DpiValueWidth(formal.type, formal.width);
+  Logic4Vec value =
+      OwnRhsWords(ConvertRealForKnownLhs(
+                      EvalExpr(actual, b.ctx, b.arena, kReal ? 0 : kWidth),
+                      kReal, kWidth, b.arena),
+                  b.arena);
+  if (!Is4stateType(formal.type)) CoerceTo2State(value);
+  return value;
+}
+
 DpiArgValue EvalDpiActualForFormal(const DpiRtFunction* import, size_t i,
                                    const ActualBindingCtx& b) {
-  DataTypeKind type = import->args[i].type;
-  uint32_t width = import->args[i].width;
-  int ai = ResolveDpiActualIndex(import, b.call, i, b.positional_count);
-  if (ai >= 0 && b.call->args[static_cast<size_t>(ai)] != nullptr &&
-      (!import->args[i].unpacked_dims.empty() ||
-       import->args[i].is_open_array)) {
-    return DpiArrayActual(import->args[i],
-                          b.call->args[static_cast<size_t>(ai)], b);
+  const DpiArg& formal = import->args[i];
+  const Expr* actual = DpiActualOf(import, i, b);
+  if (actual == nullptr) {
+    return DpiRuntime::UndeterminedOutputValue(formal.type, formal.width);
   }
-  if (ai >= 0 && b.call->args[static_cast<size_t>(ai)] != nullptr &&
-      !import->args[i].members.empty()) {
-    return DpiAggregateActual(import->args[i],
-                              b.call->args[static_cast<size_t>(ai)], b);
+  if (!formal.unpacked_dims.empty() || formal.is_open_array) {
+    return DpiArrayActual(formal, actual, b);
   }
-  if (ai >= 0 && b.call->args[static_cast<size_t>(ai)] != nullptr) {
-    return DpiArgValueOfType(
-        type, width,
-        EvalExpr(b.call->args[static_cast<size_t>(ai)], b.ctx, b.arena));
-  }
-  if (import->args[i].default_value) {
-    return DpiArgValueOfType(
-        type, width, EvalExpr(import->args[i].default_value, b.ctx, b.arena));
-  }
-  return DpiRuntime::UndeterminedOutputValue(type, width);
+  if (!formal.members.empty()) return DpiAggregateActual(formal, actual, b);
+  return DpiArgValueOfType(formal.type, formal.width,
+                           DpiActualAsFormal(formal, actual, b));
 }
 
 std::vector<DpiArgValue> BindDpiActualsFromImport(const DpiRtFunction* import,
@@ -456,17 +469,6 @@ std::vector<DpiArgValue> BindDpiCallActuals(const DpiRtFunction* import,
                                             const ActualBindingCtx& b) {
   if (!import->args.empty()) return BindDpiActualsFromImport(import, b);
   return BindDpiActualsPositional(b);
-}
-
-bool AssignmentWouldChangeActual(const Expr* lhs, const Logic4Vec& next,
-                                 SimContext& ctx, Arena& arena) {
-  Variable* var = lhs != nullptr && lhs->kind == ExprKind::kIdentifier
-                      ? ResolveLhsVariable(lhs, ctx)
-                      : nullptr;
-  if (var == nullptr) return true;
-  Logic4Vec stored = ConvertRealOnAssign(next, lhs, *var, ctx, arena);
-  if (!var->is_4state) CoerceTo2State(stored);
-  return !var->value.SameValueAs(stored);
 }
 
 void WritebackDpiArray(const DpiArg& formal, const Expr* lhs,
@@ -509,30 +511,28 @@ void WritebackDpiAggregate(const DpiArg& formal, const Expr* lhs,
   var->NotifyWatchers();
 }
 
-void WritebackDpiChangedArgs(const DpiRtFunction* import,
-                             const ActualBindingCtx& b,
-                             const std::vector<DpiArgValue>& actuals,
-                             const std::vector<DpiArgValueChange>& changes) {
-  for (const auto& change : changes) {
-    size_t i = change.index;
-    if (i >= import->args.size() || i >= actuals.size()) continue;
-    int ai = ResolveDpiActualIndex(import, b.call, i, b.positional_count);
-    if (ai < 0) continue;
-    const Expr* lhs = b.call->args[static_cast<size_t>(ai)];
-    if (!import->args[i].unpacked_dims.empty() ||
-        import->args[i].is_open_array) {
-      WritebackDpiArray(import->args[i], lhs, actuals[i], b);
+void WritebackDpiOutputs(const DpiRtFunction* import, const ActualBindingCtx& b,
+                         const std::vector<DpiArgValue>& actuals) {
+  for (size_t i = 0; i < import->args.size(); ++i) {
+    const DpiArg& formal = import->args[i];
+    if (formal.direction != Direction::kOutput &&
+        formal.direction != Direction::kInout) {
       continue;
     }
-    if (!import->args[i].members.empty()) {
-      WritebackDpiAggregate(import->args[i], lhs, actuals[i], b);
+    const Expr* lhs = DpiActualOf(import, i, b);
+    if (lhs == nullptr) continue;
+    if (!formal.unpacked_dims.empty() || formal.is_open_array) {
+      WritebackDpiArray(formal, lhs, actuals[i], b);
       continue;
     }
-    Logic4Vec next =
-        DpiValueOfType(b.arena, import->args[i].type, import->args[i].width,
-                       actuals[i], !import->args[i].is_unsigned);
-    if (!AssignmentWouldChangeActual(lhs, next, b.ctx, b.arena)) continue;
-    PerformBlockingAssign(lhs, next, b.ctx, b.arena);
+    if (!formal.members.empty()) {
+      WritebackDpiAggregate(formal, lhs, actuals[i], b);
+      continue;
+    }
+    PerformBlockingAssign(lhs,
+                          DpiValueOfType(b.arena, formal.type, formal.width,
+                                         actuals[i], !formal.is_unsigned),
+                          b.ctx, b.arena);
   }
 }
 
@@ -694,19 +694,19 @@ void CallDpiImport(DpiImportCall& call) {
   if (call.import->is_pure) {
     call.result =
         call.dpi->CallImportReusingPureResult(*call.import, call.args);
-  } else {
-    call.result = call.dpi->CallImportDetectingChanges(call.import->key,
-                                                       call.args, call.changes);
+    return;
   }
+  call.result = call.dpi->CallImportWithArgs(call.import->key, call.args);
+  call.gives_outputs = !DpiCurrentDisabledState();
 }
 
 Logic4Vec FinishDpiImportCall(DpiImportCall& call, SimContext& ctx,
                               Arena& arena) {
-  if (!call.import->is_pure) {
+  if (call.gives_outputs) {
     ActualBindingCtx binding{
         call.expr, call.expr->args.size() - call.expr->arg_names.size(), ctx,
         arena};
-    WritebackDpiChangedArgs(call.import, binding, call.args, call.changes);
+    WritebackDpiOutputs(call.import, binding, call.args);
   }
 
   call.dpi->LeaveImportCall();

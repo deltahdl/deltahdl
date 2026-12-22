@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <cstddef>
 #include <cstdint>
 #include <utility>
 #include <vector>
@@ -8,7 +7,6 @@
 #include "common/arena.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
-#include "helpers_dpi_bump_import.h"
 #include "helpers_dpi_touch_import.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
@@ -137,37 +135,6 @@ TEST(DpiInstantCompletion, ImportedFunctionWithOutputArgConsumesZeroTime) {
   EXPECT_EQ(written, 77);
   EXPECT_EQ(time_before, kCallTime);
   EXPECT_EQ(time_after, kCallTime);
-}
-
-TEST(DpiInstantCompletion, ChangeDetectingImportCallConsumesZeroTime) {
-  Arena arena;
-  Scheduler sched(arena);
-  DpiRuntime rt;
-  RegisterBumpImport(rt);
-
-  uint64_t time_before = 0;
-  uint64_t time_after = 0;
-  size_t change_count = 0;
-  int32_t new_value = 0;
-
-  Event* ev = sched.GetEventPool().Acquire();
-  ev->callback = [&]() {
-    time_before = sched.CurrentTime().ticks;
-    std::vector<DpiArgValue> actuals = {DpiArgValue::FromInt(41)};
-    std::vector<DpiArgValueChange> changes;
-    rt.CallImportDetectingChanges("bump", actuals, changes);
-    change_count = changes.size();
-    new_value = actuals[0].AsInt();
-    time_after = sched.CurrentTime().ticks;
-  };
-  sched.ScheduleEvent({kCallTime}, Region::kActive, ev);
-  sched.Run();
-
-  EXPECT_EQ(change_count, 1u);
-  EXPECT_EQ(new_value, 42);
-  EXPECT_EQ(time_before, kCallTime);
-  EXPECT_EQ(time_after, kCallTime);
-  EXPECT_EQ(sched.CurrentTime().ticks, kCallTime);
 }
 
 struct CallingFromAnEvent {

@@ -1,6 +1,5 @@
 #include "simulator/dpi_runtime.h"
 
-#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstddef>
@@ -79,45 +78,6 @@ double NumericToReal(const DpiArgValue& v) {
       return static_cast<double>(static_cast<int32_t>(v.AsLogicVec().aval));
     default:
       return static_cast<double>(v.AsInt());
-  }
-}
-
-bool SameArgValue(const DpiArgValue& a, const DpiArgValue& b) {
-  if (a.type != b.type) return false;
-  if (a.IsArray() || b.IsArray()) {
-    return std::equal(a.elements.begin(), a.elements.end(), b.elements.begin(),
-                      b.elements.end(), SameArgValue);
-  }
-  if (a.IsWideVec() || b.IsWideVec()) {
-    return a.VecWidth() == b.VecWidth() &&
-           std::equal(a.AsLogicVecWords().begin(), a.AsLogicVecWords().end(),
-                      b.AsLogicVecWords().begin(), b.AsLogicVecWords().end(),
-                      [](SvLogicVecVal x, SvLogicVecVal y) {
-                        return x.aval == y.aval && x.bval == y.bval;
-                      });
-  }
-  switch (a.type) {
-    case DataTypeKind::kInteger:
-      return a.AsLogicVec().aval == b.AsLogicVec().aval &&
-             a.AsLogicVec().bval == b.AsLogicVec().bval;
-    case DataTypeKind::kReal:
-    case DataTypeKind::kShortreal:
-    case DataTypeKind::kRealtime:
-      return a.AsReal() == b.AsReal();
-    case DataTypeKind::kLongint:
-    case DataTypeKind::kTime:
-      return a.AsLongint() == b.AsLongint();
-    case DataTypeKind::kString:
-      return a.AsString() == b.AsString();
-    case DataTypeKind::kChandle:
-      return a.AsChandle() == b.AsChandle();
-    case DataTypeKind::kBit:
-      return a.AsBit() == b.AsBit();
-    case DataTypeKind::kLogic:
-    case DataTypeKind::kReg:
-      return a.AsLogic() == b.AsLogic();
-    default:
-      return a.AsInt() == b.AsInt();
   }
 }
 
@@ -394,25 +354,6 @@ DpiArgValue DpiRuntime::CallImportWithArgs(
     if (dir == Direction::kOutput || dir == Direction::kInout) {
       actuals[i] = CoerceArgValue(callee[i], actuals[i].type);
     }
-  }
-  return result;
-}
-
-DpiArgValue DpiRuntime::CallImportDetectingChanges(
-    std::string_view key, std::vector<DpiArgValue>& actuals,
-    std::vector<DpiArgValueChange>& changes) const {
-  const auto* func = FindImport(key);
-  if (!func) return DpiArgValue::FromInt(0);
-
-  std::vector<DpiArgValue> before = actuals;
-
-  DpiArgValue result = CallImportWithArgs(key, actuals);
-
-  for (size_t i = 0; i < func->args.size() && i < actuals.size(); ++i) {
-    Direction dir = func->args[i].direction;
-    if (dir != Direction::kOutput && dir != Direction::kInout) continue;
-    if (SameArgValue(before[i], actuals[i])) continue;
-    changes.push_back(DpiArgValueChange{i});
   }
   return result;
 }

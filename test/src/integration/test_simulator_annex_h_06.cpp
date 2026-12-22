@@ -94,7 +94,7 @@ TEST(DpiCallSiteCoercion, AnInoutActualIsCoercedInBothDirections) {
   EXPECT_EQ(DesignValue(f, "a"), 0x34U);
 }
 
-TEST(DpiCallSiteCoercion, DISABLED_AnIntActualReachesARealFormalAsAReal) {
+TEST(DpiCallSiteCoercion, AnIntActualReachesARealFormalAsAReal) {
   SimFixture f;
   RunTakers(
       "  import \"DPI-C\" function void take_real(input real v);\n"
@@ -148,7 +148,7 @@ TEST(DpiCallSiteCoercion, ANarrowerUnsignedPackedActualIsZeroExtended) {
   EXPECT_EQ(LastReceived().as_bits & 0xFFFFU, 0x00F0U);
 }
 
-TEST(DpiCallSiteCoercion, DISABLED_ANarrowerSignedPackedActualIsSignExtended) {
+TEST(DpiCallSiteCoercion, ANarrowerSignedPackedActualIsSignExtended) {
   SimFixture f;
   RunTakers(
       "  import \"DPI-C\" function void take_bits(input bit [15:0] v);\n"
@@ -168,7 +168,7 @@ TEST(DpiCallSiteCoercion, ATasksIntegerActualIsTruncated) {
   EXPECT_EQ(LastReceived().as_int, 7);
 }
 
-TEST(DpiCallSiteCoercion, DISABLED_ATasksRealActualIsRounded) {
+TEST(DpiCallSiteCoercion, ATasksRealActualIsRounded) {
   SimFixture f;
   RunTakers(
       "  import \"DPI-C\" task task_int(input int v);\n"
@@ -178,7 +178,7 @@ TEST(DpiCallSiteCoercion, DISABLED_ATasksRealActualIsRounded) {
   EXPECT_EQ(LastReceived().as_int, 3);
 }
 
-TEST(DpiCallSiteCoercion, DISABLED_ATasksIntActualReachesARealFormalAsAReal) {
+TEST(DpiCallSiteCoercion, ATasksIntActualReachesARealFormalAsAReal) {
   SimFixture f;
   RunTakers(
       "  import \"DPI-C\" task task_real(input real v);\n"
@@ -188,7 +188,7 @@ TEST(DpiCallSiteCoercion, DISABLED_ATasksIntActualReachesARealFormalAsAReal) {
   EXPECT_EQ(LastReceived().as_real, -3.0);
 }
 
-TEST(DpiCallSiteCoercion, DISABLED_ATasksPackedActualIsTruncatedOrExtended) {
+TEST(DpiCallSiteCoercion, ATasksPackedActualIsTruncatedOrExtended) {
   SimFixture f;
   RunTakers(
       "  import \"DPI-C\" task task_bits(input bit [31:0] v);\n"

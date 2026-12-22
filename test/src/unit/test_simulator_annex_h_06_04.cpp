@@ -1,44 +1,41 @@
 #include <gtest/gtest.h>
 
-#include <cstddef>
-#include <utility>
+#include <cstdint>
 #include <vector>
 
-#include "parser/ast_type.h"
+#include "fixture_simulator.h"
+#include "helpers_dpi_in_process.h"
 #include "simulator/dpi_arg_value.h"
-#include "simulator/dpi_runtime.h"
 
 using namespace delta;
 
 namespace {
 
-TEST(DpiValueChanges, AChangeIsDetectedAfterControlReturns) {
-  DpiRuntime rt;
-  DpiRtFunction func;
-  func.c_name = "c_set";
-  func.sv_name = "set";
-  func.return_type = DataTypeKind::kVoid;
-  func.args = {DpiArg{"o", DataTypeKind::kInt, Direction::kOutput},
-               DpiArg{"i", DataTypeKind::kInt, Direction::kInput}};
-  std::vector<DpiArgValueChange> changes;
-  std::size_t detected_while_running = 99;
-  func.arg_impl = [&](std::vector<DpiArgValue>& a) {
-    a[0] = DpiArgValue::FromInt(42);
-    a[1] = DpiArgValue::FromInt(-1);
-    detected_while_running = changes.size();
-    return DpiArgValue::FromInt(0);
-  };
-  rt.RegisterImport(std::move(func));
+TEST(DpiValueChanges, AChangeIsHandledAfterControlReturns) {
+  SimFixture f;
+  uint64_t held_while_running = 0;
+  uint64_t woken_while_running = 0;
+  RunWithForeignFunctions(
+      "module t;\n"
+      "  import \"DPI-C\" function void set(output int o, input int i);\n"
+      "  int a = 7, b = 3, woken;\n"
+      "  always @(a or b) woken++;\n"
+      "  initial #1 set(a, b);\n"
+      "endmodule\n",
+      f, {{"set", [&](std::vector<DpiArgValue>& args) {
+             args[0] = DpiArgValue::FromInt(42);
+             args[1] = DpiArgValue::FromInt(-1);
+             held_while_running = f.ctx.FindVariable("a")->value.ToUint64();
+             woken_while_running =
+                 f.ctx.FindVariable("woken")->value.ToUint64();
+             return DpiArgValue::FromInt(0);
+           }}});
 
-  std::vector<DpiArgValue> actuals = {DpiArgValue::FromInt(7),
-                                      DpiArgValue::FromInt(3)};
-  rt.CallImportDetectingChanges("set", actuals, changes);
-
-  EXPECT_EQ(detected_while_running, 0U);
-  ASSERT_EQ(changes.size(), 1U);
-  EXPECT_EQ(changes[0].index, 0U);
-  EXPECT_EQ(actuals[0].AsInt(), 42);
-  EXPECT_EQ(actuals[1].AsInt(), 3);
+  EXPECT_EQ(held_while_running, 7U);
+  EXPECT_EQ(woken_while_running, 0U);
+  EXPECT_EQ(f.ctx.FindVariable("a")->value.ToUint64(), 42U);
+  EXPECT_EQ(f.ctx.FindVariable("b")->value.ToUint64(), 3U);
+  EXPECT_EQ(f.ctx.FindVariable("woken")->value.ToUint64(), 1U);
 }
 
 }  // namespace

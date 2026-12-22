@@ -29,8 +29,7 @@ int32_t CoercedResult(const char* decls, const char* body, const char* c_name,
                              "subclause_35_06_01_coercion", "r");
 }
 
-TEST(DpiCoercionInADesign,
-     DISABLED_ASignedByteActualIsSignExtendedIntoAnIntFormal) {
+TEST(DpiCoercionInADesign, ASignedByteActualIsSignExtendedIntoAnIntFormal) {
   EXPECT_EQ(CoercedResult("  import \"DPI-C\" function int c_pass(input int "
                           "a);\n  byte bs = -3;\n",
                           "    r = c_pass(bs);\n", "c_pass",
@@ -54,8 +53,7 @@ TEST(DpiCoercionInADesign, AnIntActualIsTruncatedIntoAByteFormal) {
             44);
 }
 
-TEST(DpiCoercionInADesign,
-     DISABLED_APositiveRealActualIsRoundedIntoAnIntFormal) {
+TEST(DpiCoercionInADesign, APositiveRealActualIsRoundedIntoAnIntFormal) {
   EXPECT_EQ(CoercedResult("  import \"DPI-C\" function int c_pass(input int "
                           "a);\n  real x = 2.5;\n",
                           "    r = c_pass(x);\n", "c_pass",
@@ -63,8 +61,7 @@ TEST(DpiCoercionInADesign,
             3);
 }
 
-TEST(DpiCoercionInADesign,
-     DISABLED_ASignedShortintActualIsSignExtendedIntoAnIntFormal) {
+TEST(DpiCoercionInADesign, ASignedShortintActualIsSignExtendedIntoAnIntFormal) {
   EXPECT_EQ(CoercedResult("  import \"DPI-C\" function int c_pass(input int "
                           "a);\n  shortint ss = -300;\n",
                           "    r = c_pass(ss);\n", "c_pass",
@@ -80,7 +77,7 @@ TEST(DpiCoercionInADesign, ANegativeIntegerActualReachesAnIntFormal) {
             -7);
 }
 
-TEST(DpiCoercionInADesign, DISABLED_ARealActualIsRoundedIntoAnIntFormal) {
+TEST(DpiCoercionInADesign, ARealActualIsRoundedIntoAnIntFormal) {
   EXPECT_EQ(CoercedResult("  import \"DPI-C\" function int c_pass(input int "
                           "a);\n  real x = -2.5;\n",
                           "    r = c_pass(x);\n", "c_pass",

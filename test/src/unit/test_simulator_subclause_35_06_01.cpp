@@ -1,12 +1,14 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_dpi_declared_import.h"
+#include "helpers_dpi_design_call.h"
 #include "helpers_dpi_take_int.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
@@ -238,7 +240,8 @@ TEST(DpiArgumentPassingInADesign, AFormalWiderThanOneWordArrivesWhole) {
 }
 
 TEST(DpiArgumentPassingInADesign, AnUnknownBitAboveTheFirstWordSurvives) {
-  WideActual run(PackedFormal{}, Logic4Word{1, 0},
+  WideActual run(PackedFormal{DataTypeKind::kLogic, 128, Direction::kInput},
+                 Logic4Word{1, 0},
                  Logic4Word{0x0000000100000000ULL, 0x0000000100000000ULL}, {});
 
   ASSERT_EQ(run.seen.size(), 4u);
@@ -246,6 +249,18 @@ TEST(DpiArgumentPassingInADesign, AnUnknownBitAboveTheFirstWordSurvives) {
   EXPECT_EQ(run.seen[0].bval, 0U);
   EXPECT_EQ(run.seen[3].aval, 1U);
   EXPECT_EQ(run.seen[3].bval, 1U);
+}
+
+TEST(DpiArgumentPassingInADesign,
+     UnknownBitsOfAWideTwoStateFormalArriveAsZero) {
+  WideActual run(PackedFormal{}, Logic4Word{0b1011, 0b0010},
+                 Logic4Word{0x0000000300000000ULL, 0x0000000100000000ULL}, {});
+
+  ASSERT_EQ(run.seen.size(), 4u);
+  EXPECT_EQ(run.seen[0].aval, 0b1001U);
+  EXPECT_EQ(run.seen[0].bval, 0U);
+  EXPECT_EQ(run.seen[3].aval, 2U);
+  EXPECT_EQ(run.seen[3].bval, 0U);
 }
 
 TEST(DpiArgumentPassingInADesign, AWideOutputFormalIsWrittenBackWhole) {
@@ -361,6 +376,190 @@ TEST(DpiArgumentPassingInADesign,
   TwoStateFormal run(DataTypeKind::kInt, SvLogicVecVal{0b1101, 0});
 
   EXPECT_EQ(run.seen.AsInt(), 13);
+}
+
+DpiArgValue Received(const std::string& type, const std::string& decls,
+                     const std::string& actual,
+                     const std::string& default_value = "") {
+  DpiArgValue seen;
+  AfterTheCall({.formals = "input " + type + " v" + default_value,
+                .decls = decls,
+                .actuals = actual,
+                .check = "1",
+                .watched = "events"},
+               [&seen](std::vector<DpiArgValue>& args) {
+                 seen = args[0];
+                 return DpiArgValue::FromInt(0);
+               });
+  return seen;
+}
+
+TEST(DpiCoercionBeforeTheCall, ASignedActualIsSignExtended) {
+  EXPECT_EQ(Received("int", "byte a = -3;", "a").AsInt(), -3);
+  EXPECT_EQ(Received("int", "shortint a = -300;", "a").AsInt(), -300);
+  EXPECT_EQ(Received("longint", "int a = -7;", "a").AsLongint(), -7);
+  const DpiArgValue kPacked =
+      Received("bit [39:0]", "bit signed [7:0] a = 8'hf0;", "a");
+  ASSERT_EQ(kPacked.AsLogicVecWords().size(), 2U);
+  EXPECT_EQ(kPacked.AsLogicVecWords()[0].aval, 0xFFFFFFF0U);
+  EXPECT_EQ(kPacked.AsLogicVecWords()[1].aval, 0xFFU);
+}
+
+TEST(DpiCoercionBeforeTheCall, AnUnsignedActualIsZeroExtended) {
+  EXPECT_EQ(Received("int", "byte unsigned a = 253;", "a").AsInt(), 253);
+  EXPECT_EQ(
+      Received("longint", "int unsigned a = 32'hffff_fff9;", "a").AsLongint(),
+      0xFFFFFFF9LL);
+}
+
+TEST(DpiCoercionBeforeTheCall, AWiderActualIsTruncated) {
+  EXPECT_EQ(Received("byte", "int a = 300;", "a").AsInt(), 44);
+  EXPECT_EQ(Received("shortint", "int a = 70000;", "a").AsInt(), 4464);
+}
+
+TEST(DpiCoercionBeforeTheCall, ARealActualIsRoundedAwayFromZero) {
+  EXPECT_EQ(Received("int", "real a = 2.5;", "a").AsInt(), 3);
+  EXPECT_EQ(Received("int", "real a = -2.5;", "a").AsInt(), -3);
+  EXPECT_EQ(Received("int", "shortreal a = 35.25;", "a").AsInt(), 35);
+  EXPECT_EQ(Received("integer", "realtime a = 35.7;", "a").AsLogicVec().aval,
+            36U);
+}
+
+TEST(DpiCoercionBeforeTheCall, AnIntegralActualReachesARealFormalByItsValue) {
+  EXPECT_EQ(Received("real", "int a = -3;", "a").AsReal(), -3.0);
+  EXPECT_EQ(Received("shortreal", "byte unsigned a = 253;", "a").AsReal(),
+            253.0);
+  EXPECT_EQ(Received("realtime", "logic [3:0] a = 4'b1x0z;", "a").AsReal(),
+            8.0);
+  EXPECT_EQ(Received("real", "shortreal a = 0.75;", "a").AsReal(), 0.75);
+}
+
+TEST(DpiCoercionBeforeTheCall, UnknownBitsReachATwoStateFormalAsZeros) {
+  const DpiArgValue kTwoState =
+      Received("bit [7:0]", "logic [7:0] a = 8'b1x0z_0101;", "a");
+  ASSERT_EQ(kTwoState.AsLogicVecWords().size(), 1U);
+  EXPECT_EQ(kTwoState.AsLogicVecWords()[0].aval, 0x85U);
+  EXPECT_EQ(kTwoState.AsLogicVecWords()[0].bval, 0U);
+}
+
+TEST(DpiCoercionBeforeTheCall, UnknownBitsReachAFourStateFormalAsTheyAre) {
+  const DpiArgValue kFourState =
+      Received("logic [15:0]", "logic [7:0] a = 8'b1x0z_0101;", "a");
+  ASSERT_EQ(kFourState.AsLogicVecWords().size(), 1U);
+  EXPECT_EQ(kFourState.AsLogicVecWords()[0].aval, 0xC5U);
+  EXPECT_EQ(kFourState.AsLogicVecWords()[0].bval, 0x50U);
+}
+
+TEST(DpiCoercionBeforeTheCall, TheFormalGivesAnExpressionItsWidth) {
+  EXPECT_EQ(Received("int", "bit [7:0] a = 200, b = 100;", "a + b").AsInt(),
+            300);
+  const DpiArgValue kFilled = Received("bit [39:0]", "", "'1");
+  ASSERT_EQ(kFilled.AsLogicVecWords().size(), 2U);
+  EXPECT_EQ(kFilled.AsLogicVecWords()[0].aval, 0xFFFFFFFFU);
+  EXPECT_EQ(kFilled.AsLogicVecWords()[1].aval, 0xFFU);
+}
+
+TEST(DpiCoercionBeforeTheCall, ADefaultIsConvertedLikeAWrittenActual) {
+  EXPECT_EQ(Received("int", "real a = 2.5;", "", " = a").AsInt(), 3);
+  EXPECT_EQ(Received("real", "int a = -3;", "", " = a").AsReal(), -3.0);
+}
+
+struct ALostValue {
+  std::string formal;
+  std::string decls;
+  std::string actual;
+  DpiArgValue wrote;
+  std::string check;
+};
+
+std::vector<ALostValue> ActualsThatLoseSomethingOnTheWayIn() {
+  const DpiArgValue kTwoZeros =
+      DpiArgValue::FromLogicVecWords({{0U, 0U}}, 2, DataTypeKind::kBit);
+  return {
+      {"int", "logic [31:0] a = 'x;", "a", DpiArgValue::FromInt(0),
+       "a === 32'd0"},
+      {"int", "integer a = 'z;", "a", DpiArgValue::FromInt(0), "a === 32'd0"},
+      {"int", "longint a = 64'h1_0000_0005;", "a", DpiArgValue::FromInt(5),
+       "a == 5"},
+      {"int", "real a = 3.5;", "a", DpiArgValue::FromInt(4), "a == 4.0"},
+      {"real", "longint a = 64'h20_0000_0000_0001;", "a",
+       DpiArgValue::FromReal(0x1p53), "a == 64'h20_0000_0000_0000"},
+      {"bit", "logic [3:0] a = 'x;", "a[1]", DpiArgValue::FromBit(0),
+       "a === 4'bxx0x"},
+      {"bit [1:0]", "logic [3:0] a = 'x;", "a[2:1]", kTwoZeros,
+       "a === 4'bx00x"},
+      {"bit [1:0]", "logic a = 'x, b = 'z;", "{a, b}", kTwoZeros,
+       "a === 1'b0 && b === 1'b0"},
+  };
+}
+
+TEST(DpiCopyOutAfterTheCall, AnOutputReachesAnActualThatConvertedToItsValue) {
+  for (const ALostValue& lost : ActualsThatLoseSomethingOnTheWayIn()) {
+    EXPECT_TRUE(AfterTheCall({.formals = "output " + lost.formal + " o",
+                              .decls = lost.decls,
+                              .actuals = lost.actual,
+                              .check = lost.check,
+                              .watched = "events"},
+                             ForeignWriting({lost.wrote}))
+                    .holds)
+        << lost.formal << " " << lost.decls;
+  }
+}
+
+TEST(DpiCopyOutAfterTheCall, AnInoutLeftAloneGivesBackWhatItConvertedTo) {
+  for (const ALostValue& lost : ActualsThatLoseSomethingOnTheWayIn()) {
+    EXPECT_TRUE(AfterTheCall({.formals = "inout " + lost.formal + " io",
+                              .decls = lost.decls,
+                              .actuals = lost.actual,
+                              .check = lost.check,
+                              .watched = "events"},
+                             ForeignLeavingAll)
+                    .holds)
+        << lost.formal << " " << lost.decls;
+  }
+}
+
+TEST(DpiCopyOutAfterTheCall, ALongerStringThatEndsInTheOldOneIsStored) {
+  EXPECT_TRUE(AfterTheCall({.formals = "output string o",
+                            .decls = "string a = \"abc\";",
+                            .actuals = "a",
+                            .check = "a == \"zabc\"",
+                            .watched = "events"},
+                           ForeignWriting({DpiArgValue::FromString("zabc")}))
+                  .holds);
+}
+
+DpiArgValue Negate(std::vector<DpiArgValue>& args) {
+  args[0] = DpiArgValue::FromReal(-args[0].AsReal());
+  return DpiArgValue::FromInt(0);
+}
+
+TEST(DpiCopyOutAfterTheCall, AZeroOfTheOtherSignIsStored) {
+  for (const std::string kType : {"real", "realtime"}) {
+    EXPECT_TRUE(AfterTheCall({.formals = "inout " + kType + " io",
+                              .decls = kType + " a = 0.0;",
+                              .actuals = "a",
+                              .check = "$realtobits(a) == 64'h1 << 63",
+                              .watched = "events"},
+                             Negate)
+                    .holds)
+        << kType;
+    EXPECT_TRUE(AfterTheCall({.formals = "inout " + kType + " io",
+                              .decls = kType + " a = $bitstoreal(64'h1 << 63);",
+                              .actuals = "a",
+                              .check = "$realtobits(a) == 64'h0",
+                              .watched = "events"},
+                             Negate)
+                    .holds)
+        << kType;
+  }
+  EXPECT_TRUE(AfterTheCall({.formals = "inout shortreal io",
+                            .decls = "shortreal a = 0.0;",
+                            .actuals = "a",
+                            .check = "$shortrealtobits(a) == 32'h8000_0000",
+                            .watched = "events"},
+                           Negate)
+                  .holds);
 }
 
 }  // namespace

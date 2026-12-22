@@ -114,10 +114,6 @@ class DpiRuntime {
   DpiArgValue CallImportWithArgs(std::string_view key,
                                  std::vector<DpiArgValue>& actuals) const;
 
-  DpiArgValue CallImportDetectingChanges(
-      std::string_view key, std::vector<DpiArgValue>& actuals,
-      std::vector<DpiArgValueChange>& changes) const;
-
   DpiArgValue CallImportReusingPureResult(const DpiRtFunction& import,
                                           const std::vector<DpiArgValue>& args);
 

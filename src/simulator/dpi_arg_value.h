@@ -114,10 +114,6 @@ struct DpiArgValue {
   bool IsArray() const { return !elements.empty(); }
 };
 
-struct DpiArgValueChange {
-  size_t index = 0;
-};
-
 using DpiRtCallback =
     std::function<DpiArgValue(const std::vector<DpiArgValue>&)>;
 

@@ -1,10 +1,12 @@
 #include <gtest/gtest.h>
 
+#include <string>
 #include <utility>
 #include <vector>
 
 #include "fixture_simulator.h"
 #include "helpers_dpi_declared_import.h"
+#include "helpers_dpi_design_call.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
 #include "simulator/dpi_runtime.h"
@@ -76,6 +78,58 @@ TEST(DpiCallArgumentBinding, NamedBindingOmittingDefaultedFormal) {
   auto* call = ParseExprFrom("sv_probe(.a(3))", f);
   auto result = EvalFunctionCall(call, f.ctx, f.arena).ToUint64();
   EXPECT_EQ(result, 3099u);
+}
+
+TEST(DpiDefaultArgument, AnOmittedOutputIsCopiedToItsDefault) {
+  for (const std::string kActuals : {"", ".o()"}) {
+    const DpiCallOutcome kOutcome =
+        AfterTheCall({.formals = "output int o = a",
+                      .decls = "int a = 3;",
+                      .actuals = kActuals,
+                      .check = "a == 9",
+                      .watched = "a"},
+                     ForeignWriting({DpiArgValue::FromInt(9)}));
+    EXPECT_TRUE(kOutcome.holds) << kActuals;
+    EXPECT_EQ(kOutcome.events, 1U) << kActuals;
+  }
+}
+
+TEST(DpiDefaultArgument, AnOmittedInoutStartsFromItsDefaultAndIsCopiedBack) {
+  EXPECT_TRUE(AfterTheCall({.formals = "inout int io = a",
+                            .decls = "int a = 3;",
+                            .actuals = "",
+                            .check = "a == 4",
+                            .watched = "a"},
+                           [](std::vector<DpiArgValue>& args) {
+                             args[0] =
+                                 DpiArgValue::FromInt(args[0].AsInt() + 1);
+                             return DpiArgValue::FromInt(0);
+                           })
+                  .holds);
+}
+
+TEST(DpiDefaultArgument, AnEmptyPlaceInTheListTakesTheDefault) {
+  EXPECT_TRUE(AfterTheCall({.formals = "output int o = a, input int i",
+                            .decls = "int a = 3;",
+                            .actuals = ", 5",
+                            .check = "a == 10",
+                            .watched = "a"},
+                           [](std::vector<DpiArgValue>& args) {
+                             args[0] =
+                                 DpiArgValue::FromInt(args[1].AsInt() * 2);
+                             return DpiArgValue::FromInt(0);
+                           })
+                  .holds);
+}
+
+TEST(DpiDefaultArgument, AWrittenActualLeavesTheDefaultAlone) {
+  EXPECT_TRUE(AfterTheCall({.formals = "output int o = a",
+                            .decls = "int a = 3, b = 4;",
+                            .actuals = "b",
+                            .check = "a == 3 && b == 9",
+                            .watched = "a"},
+                           ForeignWriting({DpiArgValue::FromInt(9)}))
+                  .holds);
 }
 
 }  // namespace

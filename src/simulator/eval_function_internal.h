@@ -106,7 +106,7 @@ struct DpiImportCall {
   const DpiRtFunction* import = nullptr;
   const Expr* expr = nullptr;
   std::vector<DpiArgValue> args;
-  std::vector<DpiArgValueChange> changes;
+  bool gives_outputs = false;
   DpiArgValue result;
 };
 
