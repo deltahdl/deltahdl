@@ -1,24 +1,20 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
+#include <cstddef>
+#include <string>
 #include <vector>
 
 #include "fixture_simulator.h"
+#include "fixture_vpi_run.h"
 #include "simulator/sv_vpi_user.h"
+#include "simulator/vpi_compatibility_routines.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
 #include "simulator/vpi_internal.h"
 #include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
-
-extern "C" {
-vpiHandle vpi_iterate_1364v1995(PLI_INT32 type, vpiHandle ref);
-vpiHandle vpi_iterate_1364v2001(PLI_INT32 type, vpiHandle ref);
-vpiHandle vpi_iterate_1364v2005(PLI_INT32 type, vpiHandle ref);
-vpiHandle vpi_iterate_1800v2005(PLI_INT32 type, vpiHandle ref);
-vpiHandle vpi_iterate_1800v2009(PLI_INT32 type, vpiHandle ref);
-vpiHandle vpi_iterate_1800v2012(PLI_INT32 type, vpiHandle ref);
-}
 
 namespace delta {
 namespace {
@@ -451,6 +447,254 @@ TEST_F(VpiInterfaceDeclPerMode, TheIterationGivesVirtualInterfacesFrom2012On) {
   EXPECT_EQ(TypesReached(
                 vpi_iterate_1800v2012(vpiInterfaceDecl, VpiHandleOf(&module_))),
             kVirtualInterface);
+}
+
+struct EditionRoutines {
+  const char* edition;
+  PLI_INT32 (*compare_objects)(vpiHandle, vpiHandle);
+  PLI_INT32 (*control)(PLI_INT32, ...);
+  PLI_BYTE8* (*get_str)(PLI_INT32, vpiHandle);
+  void (*get_value)(vpiHandle, s_vpi_value*);
+  vpiHandle (*handle)(PLI_INT32, vpiHandle);
+  vpiHandle (*handle_by_index)(vpiHandle, PLI_INT32);
+  vpiHandle (*handle_by_multi_index)(vpiHandle, PLI_INT32, PLI_INT32*);
+  vpiHandle (*handle_by_name)(PLI_BYTE8*, vpiHandle);
+  vpiHandle (*handle_multi)(PLI_INT32, vpiHandle, vpiHandle);
+  vpiHandle (*put_value)(vpiHandle, s_vpi_value*, s_vpi_time*, PLI_INT32);
+  vpiHandle (*register_cb)(s_cb_data*);
+  vpiHandle (*scan)(vpiHandle);
+};
+
+constexpr std::array<EditionRoutines, 6> kEditions = {{
+    {.edition = "1364v1995",
+     .compare_objects = vpi_compare_objects_1364v1995,
+     .control = vpi_control_1364v1995,
+     .get_str = vpi_get_str_1364v1995,
+     .get_value = vpi_get_value_1364v1995,
+     .handle = vpi_handle_1364v1995,
+     .handle_by_index = vpi_handle_by_index_1364v1995,
+     .handle_by_multi_index = vpi_handle_by_multi_index_1364v1995,
+     .handle_by_name = vpi_handle_by_name_1364v1995,
+     .handle_multi = vpi_handle_multi_1364v1995,
+     .put_value = vpi_put_value_1364v1995,
+     .register_cb = vpi_register_cb_1364v1995,
+     .scan = vpi_scan_1364v1995},
+    {.edition = "1364v2001",
+     .compare_objects = vpi_compare_objects_1364v2001,
+     .control = vpi_control_1364v2001,
+     .get_str = vpi_get_str_1364v2001,
+     .get_value = vpi_get_value_1364v2001,
+     .handle = vpi_handle_1364v2001,
+     .handle_by_index = vpi_handle_by_index_1364v2001,
+     .handle_by_multi_index = vpi_handle_by_multi_index_1364v2001,
+     .handle_by_name = vpi_handle_by_name_1364v2001,
+     .handle_multi = vpi_handle_multi_1364v2001,
+     .put_value = vpi_put_value_1364v2001,
+     .register_cb = vpi_register_cb_1364v2001,
+     .scan = vpi_scan_1364v2001},
+    {.edition = "1364v2005",
+     .compare_objects = vpi_compare_objects_1364v2005,
+     .control = vpi_control_1364v2005,
+     .get_str = vpi_get_str_1364v2005,
+     .get_value = vpi_get_value_1364v2005,
+     .handle = vpi_handle_1364v2005,
+     .handle_by_index = vpi_handle_by_index_1364v2005,
+     .handle_by_multi_index = vpi_handle_by_multi_index_1364v2005,
+     .handle_by_name = vpi_handle_by_name_1364v2005,
+     .handle_multi = vpi_handle_multi_1364v2005,
+     .put_value = vpi_put_value_1364v2005,
+     .register_cb = vpi_register_cb_1364v2005,
+     .scan = vpi_scan_1364v2005},
+    {.edition = "1800v2005",
+     .compare_objects = vpi_compare_objects_1800v2005,
+     .control = vpi_control_1800v2005,
+     .get_str = vpi_get_str_1800v2005,
+     .get_value = vpi_get_value_1800v2005,
+     .handle = vpi_handle_1800v2005,
+     .handle_by_index = vpi_handle_by_index_1800v2005,
+     .handle_by_multi_index = vpi_handle_by_multi_index_1800v2005,
+     .handle_by_name = vpi_handle_by_name_1800v2005,
+     .handle_multi = vpi_handle_multi_1800v2005,
+     .put_value = vpi_put_value_1800v2005,
+     .register_cb = vpi_register_cb_1800v2005,
+     .scan = vpi_scan_1800v2005},
+    {.edition = "1800v2009",
+     .compare_objects = vpi_compare_objects_1800v2009,
+     .control = vpi_control_1800v2009,
+     .get_str = vpi_get_str_1800v2009,
+     .get_value = vpi_get_value_1800v2009,
+     .handle = vpi_handle_1800v2009,
+     .handle_by_index = vpi_handle_by_index_1800v2009,
+     .handle_by_multi_index = vpi_handle_by_multi_index_1800v2009,
+     .handle_by_name = vpi_handle_by_name_1800v2009,
+     .handle_multi = vpi_handle_multi_1800v2009,
+     .put_value = vpi_put_value_1800v2009,
+     .register_cb = vpi_register_cb_1800v2009,
+     .scan = vpi_scan_1800v2009},
+    {.edition = "1800v2012",
+     .compare_objects = vpi_compare_objects_1800v2012,
+     .control = vpi_control_1800v2012,
+     .get_str = vpi_get_str_1800v2012,
+     .get_value = vpi_get_value_1800v2012,
+     .handle = vpi_handle_1800v2012,
+     .handle_by_index = vpi_handle_by_index_1800v2012,
+     .handle_by_multi_index = vpi_handle_by_multi_index_1800v2012,
+     .handle_by_name = vpi_handle_by_name_1800v2012,
+     .handle_multi = vpi_handle_multi_1800v2012,
+     .put_value = vpi_put_value_1800v2012,
+     .register_cb = vpi_register_cb_1800v2012,
+     .scan = vpi_scan_1800v2012},
+}};
+
+constexpr const char* kDesignOfEveryEdition =
+    "module drv(output o); assign o = 1'b1; endmodule\n"
+    "module rcv(input i, input j); endmodule\n"
+    "module top;\n"
+    "  wire w;\n"
+    "  reg [7:0] v;\n"
+    "  reg [7:0] mem [0:3];\n"
+    "  drv a(.o(w));\n"
+    "  rcv b(.i(w), .j(w));\n"
+    "  initial begin v = 8'h5a; mem[2] = 8'h20; $noop; end\n"
+    "endmodule\n";
+
+PLI_INT32 CountTheCallback(s_cb_data* data) {
+  ++*reinterpret_cast<int*>(data->user_data);
+  return 0;
+}
+
+class RoutinesOfEachEdition : public VpiDesignRun {
+ protected:
+  static vpiHandle PortOf(const char* instance, const char* port) {
+    return Named(vpiPort, By(instance), port);
+  }
+
+  static int ValueThrough(const EditionRoutines& routines, vpiHandle obj) {
+    s_vpi_value value = {};
+    value.format = vpiIntVal;
+    value.value.integer = -1;
+    routines.get_value(obj, &value);
+    return value.value.integer;
+  }
+};
+
+TEST_F(RoutinesOfEachEdition, ANameIsSearchedForInTheScopeGiven) {
+  Run(kDesignOfEveryEdition);
+  for (const EditionRoutines& routines : kEditions) {
+    SCOPED_TRACE(routines.edition);
+    vpiHandle v = routines.handle_by_name(VpiText("v"), By("top"));
+    ASSERT_NE(v, nullptr);
+    EXPECT_STREQ(routines.get_str(vpiName, v), "v");
+    EXPECT_STREQ(routines.get_str(vpiFullName, v), "top.v");
+    EXPECT_EQ(routines.handle_by_name(VpiText("v"), By("top.b")), nullptr);
+  }
+}
+
+TEST_F(RoutinesOfEachEdition, APortReachesItsModule) {
+  Run(kDesignOfEveryEdition);
+  vpiHandle port = PortOf("top.b", "i");
+  ASSERT_NE(port, nullptr);
+  for (const EditionRoutines& routines : kEditions) {
+    SCOPED_TRACE(routines.edition);
+    vpiHandle module = routines.handle(vpiModule, port);
+    EXPECT_EQ(routines.compare_objects(module, By("top.b")), 1);
+    EXPECT_EQ(routines.compare_objects(module, By("top.a")), 0);
+  }
+}
+
+TEST_F(RoutinesOfEachEdition, IndicesReachAWordAndABitOfAMemory) {
+  Run(kDesignOfEveryEdition);
+  vpiHandle mem = By("top.mem");
+  for (const EditionRoutines& routines : kEditions) {
+    SCOPED_TRACE(routines.edition);
+    std::array<PLI_INT32, 2> word_then_bit = {2, 5};
+    std::array<PLI_INT32, 2> bit_then_word = {5, 2};
+    vpiHandle word = routines.handle_by_index(mem, 2);
+    vpiHandle bit =
+        routines.handle_by_multi_index(mem, 2, word_then_bit.data());
+    ASSERT_NE(word, nullptr);
+    ASSERT_NE(bit, nullptr);
+    EXPECT_EQ(ValueThrough(routines, word), 0x20);
+    EXPECT_EQ(ValueThrough(routines, bit), 1);
+    EXPECT_EQ(routines.handle_by_index(mem, 4), nullptr);
+    EXPECT_EQ(routines.handle_by_multi_index(mem, 2, bit_then_word.data()),
+              nullptr);
+  }
+}
+
+TEST_F(RoutinesOfEachEdition, AValuePutWithoutDelayIsTheObjectsValue) {
+  Run(kDesignOfEveryEdition);
+  vpiHandle v = By("top.v");
+  int written = 0x10;
+  for (const EditionRoutines& routines : kEditions) {
+    SCOPED_TRACE(routines.edition);
+    s_vpi_value value = {};
+    value.format = vpiIntVal;
+    value.value.integer = ++written;
+    EXPECT_EQ(routines.put_value(v, &value, nullptr, vpiNoDelay), nullptr);
+    EXPECT_EQ(ValueThrough(routines, v), written);
+  }
+}
+
+TEST_F(RoutinesOfEachEdition, ControlMovesTheInteractiveScopeToAScopeAlone) {
+  Run(kDesignOfEveryEdition);
+  for (const EditionRoutines& routines : kEditions) {
+    SCOPED_TRACE(routines.edition);
+    EXPECT_EQ(routines.control(vpiSetInteractiveScope, By("top.a")), 1);
+    EXPECT_EQ(f_.ctx.InteractiveScope(), "top.a");
+    EXPECT_EQ(routines.control(vpiSetInteractiveScope, By("top.v")), 0);
+    EXPECT_EQ(f_.ctx.InteractiveScope(), "top.a");
+    EXPECT_EQ(routines.control(vpiSetInteractiveScope, By("top.b")), 1);
+    EXPECT_EQ(f_.ctx.InteractiveScope(), "top.b");
+  }
+}
+
+TEST_F(RoutinesOfEachEdition, ARegisteredCallbackIsCalledOnceAtItsReason) {
+  std::array<int, kEditions.size()> calls = {};
+  for (std::size_t i = 0; i < kEditions.size(); ++i) {
+    s_cb_data data = {};
+    data.reason = cbEndOfSimulation;
+    data.cb_rtn = &CountTheCallback;
+    data.user_data = reinterpret_cast<PLI_BYTE8*>(&calls[i]);
+    EXPECT_NE(kEditions[i].register_cb(&data), nullptr) << kEditions[i].edition;
+  }
+  Run(kDesignOfEveryEdition);
+  f_.scheduler.EndSimulation();
+  for (std::size_t i = 0; i < kEditions.size(); ++i) {
+    EXPECT_EQ(calls[i], 1) << kEditions[i].edition;
+  }
+}
+
+TEST_F(RoutinesOfEachEdition, AScanReturnsEachObjectAndThenNull) {
+  Run(kDesignOfEveryEdition);
+  for (const EditionRoutines& routines : kEditions) {
+    SCOPED_TRACE(routines.edition);
+    vpiHandle it = vpi_iterate(vpiPort, By("top.b"));
+    ASSERT_NE(it, nullptr);
+    std::vector<std::string> names;
+    while (vpiHandle port = routines.scan(it)) {
+      names.emplace_back(vpi_get_str(vpiName, port));
+    }
+    std::ranges::sort(names);
+    EXPECT_EQ(names, (std::vector<std::string>{"i", "j"}));
+  }
+}
+
+TEST_F(RoutinesOfEachEdition, AnOutputAndAnInputReachTheirIntermodulePath) {
+  Run(kDesignOfEveryEdition);
+  vpiHandle out = PortOf("top.a", "o");
+  vpiHandle in_i = PortOf("top.b", "i");
+  vpiHandle in_j = PortOf("top.b", "j");
+  for (const EditionRoutines& routines : kEditions) {
+    SCOPED_TRACE(routines.edition);
+    vpiHandle to_i = routines.handle_multi(vpiInterModPath, out, in_i);
+    vpiHandle to_j = routines.handle_multi(vpiInterModPath, out, in_j);
+    ASSERT_NE(to_i, nullptr);
+    ASSERT_NE(to_j, nullptr);
+    EXPECT_EQ(vpi_get(vpiType, to_i), vpiInterModPath);
+    EXPECT_EQ(routines.compare_objects(to_i, to_j), 0);
+    EXPECT_EQ(routines.handle_multi(vpiInterModPath, in_i, in_j), nullptr);
+  }
 }
 
 }  // namespace
