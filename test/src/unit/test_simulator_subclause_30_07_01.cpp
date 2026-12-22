@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "elaborator/elaborator.h"
+#include "fixture_sdf_instance_pair.h"
 #include "fixture_simulator.h"
 #include "fixture_specify_manager.h"
 #include "lexer/lexer.h"
@@ -458,6 +459,21 @@ TEST(PulseControlRun, MultiplePathStatementTakesItsFirstTerminalsLimits) {
                        "endmodule\n",
                        f),
             "t=4 q=1\nt=14 q=x\nt=16 q=1\n");
+}
+
+TEST(PulseControlOfAnInstance, EachInstanceTakesTheLimitsOfItsOwnSpecparams) {
+  SdfInstancePair run(
+      "  specparam lim = P;\n"
+      "  specify\n"
+      "    (a => y) = 20;\n"
+      "    (a => z) = 20;\n"
+      "    (b => y) = 20;\n"
+      "    specparam PATHPULSE$ = (lim, 12);\n"
+      "    specparam PATHPULSE$a$y = (1, lim);\n"
+      "  endspecify\n");
+  ASSERT_TRUE(run.Built());
+  EXPECT_EQ(run.PulseLimits("u."), "1/3 3/12 3/12 ");
+  EXPECT_EQ(run.PulseLimits("v."), "1/9 9/12 9/12 ");
 }
 
 }  // namespace

@@ -364,4 +364,52 @@ TEST(SdfEmptyValueHolds, PortStatingOnlyItsErrorLimitHoldsTheRejectLimit) {
   EXPECT_EQ(got->error_limit[0], 7u);
 }
 
+const char* const kThreeSourcesTwoLoadsSrc =
+    "module src_cell(out);\n"
+    "  output out;\n"
+    "  reg out;\n"
+    "endmodule\n"
+    "module sink_cell(in);\n"
+    "  input in;\n"
+    "  wire in;\n"
+    "endmodule\n"
+    "module board;\n"
+    "  wire n;\n"
+    "  src_cell i13(.out(n));\n"
+    "  src_cell i11(.out(n));\n"
+    "  src_cell i12(.out(n));\n"
+    "  sink_cell i14(.in(n));\n"
+    "  sink_cell i15(.in(n));\n"
+    "endmodule\n";
+
+struct DelayedWire {
+  const char* source;
+  const char* load;
+  uint64_t delay;
+};
+
+constexpr DelayedWire kIncrementedWires[] = {
+    {"i13/out", "i14/in", 5},
+    {"i11/out", "i15/in", 6},
+    {"i13/out", "i15/in", 5},
+    {"i12/out", "i15/in", 2},
+};
+
+TEST(SdfAnnotationOrder, IncrementsReachOnlyTheSourceAndLoadTheyName) {
+  OrderedRun run;
+  ASSERT_TRUE(run.Prepare(kThreeSourcesTwoLoadsSrc));
+
+  run.Apply(Absolute("(INTERCONNECT i13/out i14/in (5))") +
+            Increment("(INTERCONNECT i11/out i15/in (4))"
+                      " (INTERCONNECT i13/out i15/in (3))"
+                      " (PORT i15/in (2))"));
+
+  for (const DelayedWire& expected : kIncrementedWires) {
+    SCOPED_TRACE(std::string(expected.source) + " to " + expected.load);
+    const InterconnectDelay* got = run.Wire(expected.source, expected.load);
+    ASSERT_NE(got, nullptr);
+    EXPECT_EQ(got->delays[0], expected.delay);
+  }
+}
+
 }  // namespace

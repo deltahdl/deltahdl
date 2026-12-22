@@ -521,7 +521,8 @@ void AnnotateSdfSpecparamEntry(const SdfSpecparam& sp,
                                SdfAnnotationResult& result) {
   if (!mgr.KnowsSpecparam(inst_prefix, sp.name)) {
     result.warnings.push_back("SDF annotator: unable to annotate LABEL " +
-                              sp.name + ", which names no specparam");
+                              sp.name +
+                              ", which names no specparam it can set");
     return;
   }
   if (SdfValueHeld(sp.value, mtm)) return;

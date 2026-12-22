@@ -171,8 +171,6 @@ class SpecifyManager {
 
   void SetTimingCheckInvocationOptions(TimingCheckInvocationOptions options);
 
-  void ApplyTimingCheckInvocationOptions();
-
   const TimingCheckInvocationOptions& GetTimingCheckInvocationOptions() const {
     return timing_check_options_;
   }

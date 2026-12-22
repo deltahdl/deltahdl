@@ -28,7 +28,8 @@ inline std::vector<std::string> DeclaredSpecparamNames(const ModuleDecl& mod) {
     }
     if (item->kind != ModuleItemKind::kSpecifyBlock) continue;
     for (const auto* si : item->specify_items) {
-      if (si != nullptr && si->kind == SpecifyItemKind::kSpecparam) {
+      if (si != nullptr && si->kind == SpecifyItemKind::kSpecparam &&
+          !si->is_pathpulse) {
         AddDeclaredSpecparamName(names, si->param_name);
       }
     }

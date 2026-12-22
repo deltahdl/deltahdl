@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "common/types.h"
+#include "elaborator/assertion_walk.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_specify.h"
@@ -29,33 +30,14 @@ uint64_t ClampPathDelay(int64_t signed_value) {
 }
 
 void ExpandTransitionDelays(PathDelay& pd) {
-  switch (pd.delay_count) {
-    case 1: {
-      const uint64_t kT = pd.delays[0];
-      for (int i = 1; i < 6; ++i) pd.delays[i] = kT;
-      break;
-    }
-    case 2: {
-      const uint64_t kTrise = pd.delays[0];
-      const uint64_t kTfall = pd.delays[1];
-      pd.delays[2] = kTrise;
-      pd.delays[3] = kTrise;
-      pd.delays[4] = kTfall;
-      pd.delays[5] = kTfall;
-      break;
-    }
-    case 3: {
-      const uint64_t kTrise = pd.delays[0];
-      const uint64_t kTfall = pd.delays[1];
-      const uint64_t kTz = pd.delays[2];
-      pd.delays[3] = kTrise;
-      pd.delays[4] = kTz;
-      pd.delays[5] = kTfall;
-      break;
-    }
-    default:
-
-      break;
+  static constexpr std::size_t kListedDelayOf[4][6] = {{0, 1, 2, 3, 4, 5},
+                                                       {0, 0, 0, 0, 0, 0},
+                                                       {0, 1, 0, 0, 1, 1},
+                                                       {0, 1, 2, 0, 2, 1}};
+  const std::size_t kListed = pd.delay_count;
+  const std::size_t kRow = kListed < 4 ? kListed : 0;
+  for (std::size_t i = 0; i < 6; ++i) {
+    pd.delays[i] = pd.delays[kListedDelayOf[kRow][i]];
   }
 
   if (pd.delay_count == 12) return;
@@ -68,53 +50,11 @@ void ExpandTransitionDelays(PathDelay& pd) {
 }
 
 bool ExprReadsSpecparam(const Expr* expr,
-                        const std::vector<std::string>& specparams);
-
-static bool AnyElementReadsSpecparam(
-    const std::vector<Expr*>& elements,
-    const std::vector<std::string>& specparams) {
-  for (const auto* el : elements) {
-    if (ExprReadsSpecparam(el, specparams)) return true;
-  }
-  return false;
-}
-
-bool ExprReadsSpecparam(const Expr* expr,
                         const std::vector<std::string>& specparams) {
-  if (expr == nullptr) return false;
-  switch (expr->kind) {
-    case ExprKind::kIdentifier:
-      for (const auto& name : specparams) {
-        if (name == expr->text) return true;
-      }
-      return false;
-    case ExprKind::kUnary:
-    case ExprKind::kPostfixUnary:
-      return ExprReadsSpecparam(expr->lhs, specparams);
-    case ExprKind::kBinary:
-      return ExprReadsSpecparam(expr->lhs, specparams) ||
-             ExprReadsSpecparam(expr->rhs, specparams);
-    case ExprKind::kTernary:
-      return ExprReadsSpecparam(expr->condition, specparams) ||
-             ExprReadsSpecparam(expr->true_expr, specparams) ||
-             ExprReadsSpecparam(expr->false_expr, specparams);
-    case ExprKind::kMinTypMax:
-      return ExprReadsSpecparam(expr->lhs, specparams) ||
-             ExprReadsSpecparam(expr->condition, specparams) ||
-             ExprReadsSpecparam(expr->rhs, specparams);
-    case ExprKind::kSelect:
-      return ExprReadsSpecparam(expr->base, specparams) ||
-             ExprReadsSpecparam(expr->index, specparams) ||
-             ExprReadsSpecparam(expr->index_end, specparams);
-    case ExprKind::kConcatenation:
-    case ExprKind::kAssignmentPattern:
-      return AnyElementReadsSpecparam(expr->elements, specparams);
-    case ExprKind::kReplicate:
-      return ExprReadsSpecparam(expr->repeat_count, specparams) ||
-             AnyElementReadsSpecparam(expr->elements, specparams);
-    default:
-      return false;
-  }
+  return AnySubExpr(expr, [&](const Expr* sub) {
+    return sub->kind == ExprKind::kIdentifier &&
+           std::ranges::find(specparams, sub->text) != specparams.end();
+  });
 }
 
 namespace {
@@ -123,7 +63,7 @@ std::size_t GateOutputTerminalCount(GateKind kind, std::size_t terminals) {
   switch (kind) {
     case GateKind::kBuf:
     case GateKind::kNot:
-      return terminals == 0 ? 0 : terminals - 1;
+      return terminals - 1;
     case GateKind::kPullup:
     case GateKind::kPulldown:
       return terminals;
@@ -135,7 +75,7 @@ std::size_t GateOutputTerminalCount(GateKind kind, std::size_t terminals) {
     case GateKind::kRtranif1:
       return 0;
     default:
-      return terminals == 0 ? 0 : 1;
+      return 1;
   }
 }
 
@@ -148,9 +88,8 @@ void FillPrimitiveDriverDelays(PrimitiveDriver& driver, const ModuleItem& gate,
   for (Expr* delay_expr : kDelayExprs) {
     if (delay_expr == nullptr) break;
     Logic4Vec value = EvalExpr(delay_expr, ctx, arena);
-    const uint32_t kWidth = value.width == 0 ? 64u : value.width;
-    const int64_t kSigned = SignExtend(value.ToUint64(), kWidth);
-    scratch.delays[count] = ClampPathDelay(kSigned);
+    scratch.delays[count] =
+        ClampPathDelay(SignExtend(value.ToUint64(), value.width));
     ++count;
   }
   scratch.delay_count = static_cast<uint8_t>(count == 0 ? 1 : count);
@@ -168,9 +107,7 @@ std::vector<PrimitiveDriver> BuildPrimitiveDriversFromGate(
       GateOutputTerminalCount(gate.gate_kind, gate.gate_terminals.size());
   for (std::size_t i = 0; i < kOutputs; ++i) {
     const Expr* terminal = gate.gate_terminals[i];
-    if (terminal == nullptr || terminal->kind != ExprKind::kIdentifier) {
-      continue;
-    }
+    if (terminal->kind != ExprKind::kIdentifier) continue;
     PrimitiveDriver driver;
     driver.output_port = std::string(terminal->text);
     FillPrimitiveDriverDelays(driver, gate, ctx, arena);
@@ -183,7 +120,7 @@ static uint64_t GreatestAdmittedTransitionTime(
     const std::vector<PathCandidate>& candidates) {
   uint64_t max_time = 0;
   for (const auto& c : candidates) {
-    if (c.path == nullptr || !c.condition_true) continue;
+    if (!c.condition_true) continue;
     if (c.last_transition_time > max_time) max_time = c.last_transition_time;
   }
   return max_time;
@@ -197,7 +134,6 @@ const PathDelay* SelectActivePath(const std::vector<PathCandidate>& candidates,
   const PathDelay* best_path = nullptr;
   uint64_t best = 0;
   for (const auto& c : candidates) {
-    if (c.path == nullptr) continue;
     if (!c.condition_true) continue;
     if (c.last_transition_time != max_time) continue;
     uint64_t d = c.path->delays[transition_slot];
@@ -417,22 +353,6 @@ void SpecifyManager::AddTimingCheck(TimingCheckEntry check) {
         return;
       }
     }
-    timing_checks_.push_back(std::move(check));
-    return;
-  }
-  for (auto& existing : timing_checks_) {
-    if (existing.inst_prefix == check.inst_prefix &&
-        existing.kind == check.kind &&
-        existing.ref_signal == check.ref_signal &&
-        existing.ref_select == check.ref_select &&
-        existing.ref_edge == check.ref_edge &&
-        existing.data_signal == check.data_signal &&
-        existing.data_select == check.data_select &&
-        existing.data_edge == check.data_edge &&
-        SpecifyConditionsMatch(existing.condition, check.condition)) {
-      existing = std::move(check);
-      return;
-    }
   }
   timing_checks_.push_back(std::move(check));
 }
@@ -465,10 +385,8 @@ void SpecifyManager::AddPathDelayFromDecl(const SpecifyPathDecl& decl,
                                           bool default_pulse_limits,
                                           std::string_view inst_prefix) {
   const bool kFull = decl.path_kind == SpecifyPathKind::kFull;
-  const std::size_t kSources =
-      kFull ? std::max<std::size_t>(decl.src_ports.size(), 1) : 1;
-  const std::size_t kDestinations =
-      kFull ? std::max<std::size_t>(decl.dst_ports.size(), 1) : 1;
+  const std::size_t kSources = kFull ? decl.src_ports.size() : 1;
+  const std::size_t kDestinations = kFull ? decl.dst_ports.size() : 1;
   for (std::size_t src = 0; src < kSources; ++src) {
     for (std::size_t dst = 0; dst < kDestinations; ++dst) {
       PathDelay pd = BuildPathDelayFromDecl(decl, ctx, arena, src, dst);
@@ -488,7 +406,6 @@ void SpecifyManager::BindDesignSpecparams(std::vector<std::string> names,
                                           SimContext& ctx, Arena& arena,
                                           std::string_view inst_prefix) {
   for (auto& name : names) {
-    if (IsDeclaredSpecparam(inst_prefix, name)) continue;
     declared_specparams_.push_back({std::string(inst_prefix), std::move(name)});
   }
   specparam_ctx_ = &ctx;

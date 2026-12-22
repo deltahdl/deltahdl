@@ -4,6 +4,7 @@
 #include <string>
 
 #include "fixture_sdf_design.h"
+#include "fixture_sdf_instance_pair.h"
 #include "simulator/sdf_parser.h"
 #include "simulator/specify.h"
 #include "simulator/specify_sdf.h"
@@ -177,6 +178,26 @@ TEST(SdfInterconnectPulseLimitPercent,
 TEST(SdfInterconnectPulseLimitPercent,
      NetdelayOnTheNetDerivesTheLimitsFromThePercentages) {
   ExpectPercentLimitsFrom("(NETDELAY n (10))");
+}
+
+TEST(SdfPathPulseLimits, AnEntryReachesOnlyThePathItNames) {
+  SdfInstancePair run(
+      "  specify\n"
+      "    (a => y) = 20;\n"
+      "    (a => z) = 20;\n"
+      "    (b => y) = 20;\n"
+      "  endspecify\n");
+  ASSERT_TRUE(run.Built());
+  run.Annotate("v.", AbsoluteDelays("(PATHPULSE a y (4) (6))"));
+  EXPECT_EQ(run.PulseLimits("v."), "4/6 20/20 20/20 ");
+  EXPECT_EQ(run.Rises("v."), "20 20 20 ");
+
+  run.Annotate("v.", IncrementDelays("(IOPATH a y ((5) (1) (2)))"));
+  EXPECT_EQ(run.PulseLimits("v."), "5/8 20/20 20/20 ");
+  EXPECT_EQ(run.Rises("v."), "25 20 20 ");
+
+  EXPECT_EQ(run.PulseLimits("u."), "20/20 20/20 20/20 ");
+  EXPECT_EQ(run.Rises("u."), "20 20 20 ");
 }
 
 }  // namespace

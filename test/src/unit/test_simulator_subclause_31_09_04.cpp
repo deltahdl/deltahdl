@@ -285,29 +285,6 @@ TEST(NegativeTimingCheckOptionFromSource, NegativeMinTypMaxLimitGatedByOption) {
 }
 
 TEST(NegativeTimingCheckOptionFromSource,
-     DroppingTheOptionRegatesRegisteredCheck) {
-  SimFixture f;
-  auto c = ElaborateTimingCheck(
-      "  reg ntf;\n  reg dclk, ddata;\n",
-      "    $setuphold(posedge clk, data, -10, 20, ntf, , , dclk, ddata);", f);
-  ASSERT_NE(c.decl, nullptr);
-  ASSERT_NE(c.design, nullptr);
-  ASSERT_FALSE(c.has_errors);
-  LowerAndRun(c.design, f);
-
-  SpecifyManager mgr;
-  mgr.SetTimingCheckInvocationOptions({true, false});
-  mgr.AddTimingCheckUnderOptions(*c.decl, f.ctx, f.arena);
-  ASSERT_TRUE(mgr.GetTimingChecks().front().negative_timing_check_enabled);
-
-  mgr.SetTimingCheckInvocationOptions({false, false});
-  const auto& entry = mgr.GetTimingChecks().front();
-  EXPECT_FALSE(entry.negative_timing_check_enabled);
-  EXPECT_EQ(entry.limit, 0u);
-  EXPECT_EQ(entry.limit2, 20u);
-}
-
-TEST(NegativeTimingCheckOptionFromSource,
      RecremNegativeSecondLimitGatedByOption) {
   SimFixture f;
   auto c = ElaborateTimingCheck(

@@ -4,6 +4,7 @@
 #include <string>
 
 #include "fixture_sdf_design.h"
+#include "fixture_sdf_instance_pair.h"
 #include "fixture_simulator.h"
 #include "helpers_sdf_delay_mapping.h"
 #include "helpers_sdf_primitive_drivers.h"
@@ -140,6 +141,103 @@ TEST(SdfDelayMapping, ConditionHoldingNoIopathReachesNothing) {
 
 TEST(SdfDelayMapping, IopathFromAPortBelowAnInstanceReachesNothing) {
   ExpectOneWarningAndOnlyBToZ("(IOPATH u[1].a y (9))", "u[1].a");
+}
+
+const char* const kConditionalCell =
+    "  specify\n"
+    "    if (en) (a => y) = 3;\n"
+    "    if (en) (a => z) = 4;\n"
+    "    if (!en) (a => y) = 5;\n"
+    "    if (en) (posedge clk => (z +: a)) = 6;\n"
+    "    if (en) (negedge clk => (z +: a)) = 7;\n"
+    "    if (en) (b => q[0]) = 8;\n"
+    "    if (en) (b => q[1]) = 9;\n"
+    "    ifnone (a => y) = 2;\n"
+    "  endspecify\n";
+
+void ExpectRisesInV(const std::string& sections, const std::string& rises) {
+  SCOPED_TRACE(sections);
+  SdfInstancePair run(kConditionalCell);
+  ASSERT_TRUE(run.Built());
+  run.Annotate("v.", sections);
+  EXPECT_TRUE(run.warnings.empty());
+  EXPECT_EQ(run.Rises("v."), rises);
+  EXPECT_EQ(run.Rises("u."), "3 4 5 6 7 8 9 2 ");
+}
+
+TEST(SdfPathMapping, AnAbsoluteEntryReachesOnlyThePathItNames) {
+  ExpectRisesInV(AbsoluteDelays("(COND en (IOPATH a y (30)))"),
+                 "30 4 5 6 7 8 9 2 ");
+  ExpectRisesInV(AbsoluteDelays("(COND en (IOPATH (posedge clk) z (30)))"),
+                 "3 4 5 30 7 8 9 2 ");
+  ExpectRisesInV(AbsoluteDelays("(COND en (IOPATH b q[1] (30)))"),
+                 "3 4 5 6 7 8 30 2 ");
+  ExpectRisesInV(AbsoluteDelays("(CONDELSE (IOPATH a y (30)))"),
+                 "3 4 5 6 7 8 9 30 ");
+  ExpectRisesInV(AbsoluteDelays("(IOPATH b q[1] (30))"), "3 4 5 6 7 8 30 2 ");
+}
+
+TEST(SdfPathMapping, AnIncrementReachesOnlyThePathItNames) {
+  ExpectRisesInV(IncrementDelays("(COND en (IOPATH a y (10)))"),
+                 "13 4 5 6 7 8 9 2 ");
+  ExpectRisesInV(IncrementDelays("(COND en (IOPATH (posedge clk) z (10)))"),
+                 "3 4 5 16 7 8 9 2 ");
+  ExpectRisesInV(IncrementDelays("(COND en (IOPATH b q[1] (10)))"),
+                 "3 4 5 6 7 8 19 2 ");
+  ExpectRisesInV(IncrementDelays("(CONDELSE (IOPATH a y (10)))"),
+                 "3 4 5 6 7 8 9 12 ");
+  ExpectRisesInV(IncrementDelays("(IOPATH b q[1] (10))"), "3 4 5 6 7 8 19 2 ");
+}
+
+TEST(SdfPathMapping, AnIncrementNamingNoDeclaredPathWarns) {
+  for (const char* entry :
+       {"(COND !en (IOPATH a z (10)))", "(IOPATH b y (10))"}) {
+    SCOPED_TRACE(entry);
+    SdfInstancePair run(kConditionalCell);
+    ASSERT_TRUE(run.Built());
+    run.Annotate("v.", IncrementDelays(entry));
+    EXPECT_EQ(run.warnings.size(), 1u);
+    EXPECT_EQ(run.Rises("v."), "3 4 5 6 7 8 9 2 ");
+  }
+}
+
+TEST(SdfDeviceMapping, AnInstanceOperandReachesThatInstancesPaths) {
+  SdfInstancePair run(
+      "  specify\n"
+      "    (a => y) = 3;\n"
+      "    (a => z) = 4;\n"
+      "  endspecify\n");
+  ASSERT_TRUE(run.Built());
+  run.Annotate("", AbsoluteDelays("(DEVICE v (30))"));
+  EXPECT_TRUE(run.warnings.empty());
+  EXPECT_EQ(run.Rises("v."), "30 30 ");
+  EXPECT_EQ(run.Rises("u."), "3 4 ");
+
+  run.Annotate("", AbsoluteDelays("(DEVICE v/z (40))"));
+  EXPECT_TRUE(run.warnings.empty());
+  EXPECT_EQ(run.Rises("v."), "30 40 ");
+  EXPECT_EQ(run.Rises("u."), "3 4 ");
+}
+
+TEST(SdfDeviceMapping, AnInstanceOperandReachesGatesThatDriveItsOutputs) {
+  SdfInstancePair run(
+      "  wire n;\n"
+      "  buf #3 g1(n, a);\n"
+      "  buf #4 g2(y, n);\n"
+      "  buf #5 g3(z, b);\n");
+  ASSERT_TRUE(run.Built());
+  run.Annotate("", AbsoluteDelays("(DEVICE v (30)) (DEVICE v/z (40))"));
+  EXPECT_TRUE(run.warnings.empty());
+
+  const PrimitiveDriver* of_y = DriverFound(*run.mgr, "v.", "y");
+  const PrimitiveDriver* of_z = DriverFound(*run.mgr, "v.", "z");
+  ASSERT_NE(of_y, nullptr);
+  ASSERT_NE(of_z, nullptr);
+  EXPECT_EQ(of_y->delays[kRiseSlot], 30u);
+  EXPECT_EQ(of_z->delays[kRiseSlot], 40u);
+  EXPECT_EQ(DriverFound(*run.mgr, "v.", "n"), nullptr);
+  EXPECT_EQ(DriverFound(*run.mgr, "u.", "y"), nullptr);
+  EXPECT_EQ(DriverFound(*run.mgr, "u.", "z"), nullptr);
 }
 
 }  // namespace

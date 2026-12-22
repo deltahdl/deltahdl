@@ -342,4 +342,14 @@ TEST(PathDelayModeRun, NegativeExpressionDelaysByZero) {
             "40 01 40 \n");
 }
 
+TEST(SpecifyPathDelayFromSource, ARealDelayOfZeroOrLessIsZero) {
+  SimFixture f;
+  const auto* decl = FirstPathDecl("    (a => b) = (-1.5, 2.0, 0.0);", f);
+  ASSERT_NE(decl, nullptr);
+  PathDelay pd = BuildPathDelayFromDecl(*decl, f.ctx, f.arena);
+  EXPECT_EQ(pd.delays[0], 0u);
+  EXPECT_EQ(pd.delays[1], 2u);
+  EXPECT_EQ(pd.delays[2], 0u);
+}
+
 }  // namespace

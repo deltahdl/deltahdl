@@ -3,7 +3,9 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "fixture_specify_manager.h"
 #include "simulator/lowerer.h"
+#include "simulator/specify.h"
 #include "simulator/variable.h"
 
 using namespace delta;
@@ -191,6 +193,23 @@ TEST(SimpleModulePathRun, FullPathDelaysTheOutputFromEachListedSource) {
                        "endmodule\n",
                        f),
             "180 1181 2180 ");
+}
+
+TEST(SimpleModulePathTerminals, AnIndexedPartSelectNamesTheBitsItCovers) {
+  SimFixture f;
+  SpecifyManager mgr;
+  auto* cu = RunModuleSource(
+      "module m(input [3:0] d, output [3:0] q);\n"
+      "  specify\n"
+      "    (d[0 +: 2] => q[3 -: 2]) = 5;\n"
+      "  endspecify\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(cu, nullptr);
+  RegisterPathDelays(*cu->modules.back(), f, mgr);
+  ASSERT_EQ(mgr.GetPathDelays().size(), 1u);
+  EXPECT_EQ(mgr.GetPathDelays()[0].src_select, "[1:0]");
+  EXPECT_EQ(mgr.GetPathDelays()[0].dst_select, "[3:2]");
 }
 
 }  // namespace

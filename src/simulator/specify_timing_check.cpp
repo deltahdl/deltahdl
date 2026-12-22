@@ -32,8 +32,7 @@ namespace {
 int64_t EvalTimingCheckLimit(Expr* limit, SimContext& ctx, Arena& arena) {
   if (limit == nullptr) return 0;
   Logic4Vec value = EvalExpr(limit, ctx, arena);
-  const uint32_t kWidth = value.width == 0 ? 64u : value.width;
-  return SignExtend(value.ToUint64(), kWidth);
+  return SignExtend(value.ToUint64(), value.width);
 }
 
 int64_t EvalTimingCheckTime(Expr* limit, SimContext& ctx, Arena& arena) {
@@ -46,8 +45,7 @@ int64_t EvalTimingCheckTime(Expr* limit, SimContext& ctx, Arena& arena) {
         kReal < 0 ? -kReal : kReal, scale, ctx.GlobalPrecision()));
     return kReal < 0 ? -kTicks : kTicks;
   }
-  const uint32_t kWidth = value.width == 0 ? 64u : value.width;
-  const int64_t kSigned = SignExtend(value.ToUint64(), kWidth);
+  const int64_t kSigned = SignExtend(value.ToUint64(), value.width);
   const uint64_t kMagnitude = kSigned < 0
                                   ? 0ULL - static_cast<uint64_t>(kSigned)
                                   : static_cast<uint64_t>(kSigned);
@@ -124,8 +122,7 @@ TimingCheckEntry BuildTimingCheckUnderOptions(
   entry.timestamp_condition_expr = decl.timestamp_cond;
   entry.timecheck_condition_expr = decl.timecheck_cond;
 
-  const int64_t kFirst = EvalTimingCheckTime(
-      decl.limits.empty() ? nullptr : decl.limits[0], ctx, arena);
+  const int64_t kFirst = EvalTimingCheckTime(decl.limits[0], ctx, arena);
   const int64_t kSecond = EvalTimingCheckTime(
       decl.limits.size() < 2 ? nullptr : decl.limits[1], ctx, arena);
 
@@ -154,25 +151,6 @@ TimingCheckEntry BuildTimingCheckUnderOptions(
 void SpecifyManager::SetTimingCheckInvocationOptions(
     TimingCheckInvocationOptions options) {
   timing_check_options_ = options;
-  ApplyTimingCheckInvocationOptions();
-}
-
-void SpecifyManager::ApplyTimingCheckInvocationOptions() {
-  if (NegativeTimingCheckOptionActive(
-          timing_check_options_.negative_timing_checks,
-          timing_check_options_.all_timing_checks_off)) {
-    return;
-  }
-  for (auto& check : timing_checks_) {
-    if (!check.negative_timing_check_enabled) continue;
-    check.negative_timing_check_enabled = false;
-    if (check.signed_limit < 0) {
-      check.limit = UnhandledNegativeLimit(check.signed_limit);
-    }
-    if (check.signed_limit2 < 0) {
-      check.limit2 = UnhandledNegativeLimit(check.signed_limit2);
-    }
-  }
 }
 
 void SpecifyManager::AddTimingCheckUnderOptions(const TimingCheckDecl& decl,
@@ -182,9 +160,6 @@ void SpecifyManager::AddTimingCheckUnderOptions(const TimingCheckDecl& decl,
       BuildTimingCheckUnderOptions(decl, ctx, arena, timing_check_options_);
   entry.inst_prefix = inst_prefix;
   AddTimingCheck(std::move(entry));
-  for (const auto& seen : timing_check_decls_) {
-    if (seen.decl == &decl && seen.inst_prefix == inst_prefix) return;
-  }
   timing_check_decls_.push_back({&decl, std::string(inst_prefix)});
 }
 

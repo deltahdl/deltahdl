@@ -165,15 +165,13 @@ void SpecifyManager::RebuildTimingChecksForSpecparam(
 }
 
 void SpecifyManager::ReplacePrimitiveDriver(PrimitiveDriver rebuilt) {
-  for (auto& existing : primitive_drivers_) {
-    if (existing.output_port == rebuilt.output_port &&
-        existing.inst_prefix == rebuilt.inst_prefix) {
-      rebuilt.drives_module_output = existing.drives_module_output;
-      existing = std::move(rebuilt);
-      return;
-    }
-  }
-  primitive_drivers_.push_back(std::move(rebuilt));
+  const auto kStanding = std::ranges::find_if(
+      primitive_drivers_, [&](const PrimitiveDriver& existing) {
+        return existing.output_port == rebuilt.output_port &&
+               existing.inst_prefix == rebuilt.inst_prefix;
+      });
+  rebuilt.drives_module_output = kStanding->drives_module_output;
+  *kStanding = std::move(rebuilt);
 }
 
 void SpecifyManager::RebuildGateDriversForSpecparam(
@@ -213,15 +211,13 @@ void SpecifyManager::ApplyAnnotatedSpecparam(std::string_view inst_prefix,
                                              const std::string& name,
                                              uint64_t value,
                                              double real_value) {
-  std::string qualified = std::string(inst_prefix) + name;
-  if (Variable* storage = specparam_ctx_->FindVariable(qualified);
-      storage != nullptr) {
-    const bool kNegative = static_cast<int64_t>(value) < 0 && real_value < 0.0;
-    const uint32_t kWidth = AnnotatedWidth(*storage, value, kNegative);
-    storage->value = storage->is_real
-                         ? MakeRealVec(*specparam_arena_, real_value, kWidth)
-                         : MakeLogic4VecVal(*specparam_arena_, kWidth, value);
-  }
+  Variable& storage =
+      *specparam_ctx_->FindVariable(std::string(inst_prefix) + name);
+  const bool kNegative = static_cast<int64_t>(value) < 0 && real_value < 0.0;
+  const uint32_t kWidth = AnnotatedWidth(storage, value, kNegative);
+  storage.value = storage.is_real
+                      ? MakeRealVec(*specparam_arena_, real_value, kWidth)
+                      : MakeLogic4VecVal(*specparam_arena_, kWidth, value);
 
   const std::vector<std::string> kChanged =
       ReevaluateDependentSpecparams(inst_prefix, name);
@@ -273,13 +269,12 @@ std::vector<std::string> SpecifyManager::ReevaluateDependentSpecparams(
                                     specparam_index_)) {
         continue;
       }
-      Variable* storage = specparam_ctx_->FindVariable(
+      Variable& storage = *specparam_ctx_->FindVariable(
           std::string(inst_prefix) + declared.name);
-      if (storage == nullptr) continue;
       InstancePrefixOverride scope(specparam_ctx_->InstancePrefixOverride(),
                                    inst_prefix);
       StoreSpecparamValue(
-          *storage, EvalExpr(declared.init, *specparam_ctx_, *specparam_arena_),
+          storage, EvalExpr(declared.init, *specparam_ctx_, *specparam_arena_),
           *specparam_arena_);
       changed.push_back(declared.name);
     }
@@ -311,18 +306,16 @@ bool SpecifyManager::KnowsSpecparam(std::string_view inst_prefix,
 
 double SpecifyManager::StoredSpecparamReal(std::string_view inst_prefix,
                                            const std::string& name) const {
-  Variable* storage =
-      specparam_ctx_->FindVariable(std::string(inst_prefix) + name);
-  if (storage == nullptr) return 0.0;
-  return storage->is_real ? RealVecToDouble(storage->value)
-                          : static_cast<double>(storage->value.ToUint64());
+  const Variable& storage =
+      *specparam_ctx_->FindVariable(std::string(inst_prefix) + name);
+  return storage.is_real ? RealVecToDouble(storage.value)
+                         : static_cast<double>(storage.value.ToUint64());
 }
 
 uint64_t SpecifyManager::StoredSpecparamValue(std::string_view inst_prefix,
                                               const std::string& name) const {
-  Variable* storage =
-      specparam_ctx_->FindVariable(std::string(inst_prefix) + name);
-  return storage != nullptr ? storage->value.ToUint64() : 0;
+  return specparam_ctx_->FindVariable(std::string(inst_prefix) + name)
+      ->value.ToUint64();
 }
 
 void SpecifyManager::IncrementSpecparamValue(SpecparamValue delta,
@@ -364,10 +357,6 @@ void ApplySdfPercentPulseLimits(PathDelay& pd, uint64_t reject, bool has_error,
   }
 }
 
-uint64_t StatedPulseLimit(int64_t value) {
-  return value < 0 ? 0U : static_cast<uint64_t>(value);
-}
-
 struct SlotPulseLimitDeltas {
   int64_t reject;
   int64_t error;
@@ -400,11 +389,12 @@ void PlaceSdfPulseLimits(PathDelay& pd, const SdfPulseLimitSpec& spec) {
   if (spec.is_increment) {
     IncrementPulseLimitsOnPath(pd, spec);
   } else if (spec.is_percent) {
-    ApplySdfPercentPulseLimits(pd, StatedPulseLimit(spec.reject),
-                               spec.has_error, StatedPulseLimit(spec.error));
+    ApplySdfPercentPulseLimits(pd, static_cast<uint64_t>(spec.reject),
+                               spec.has_error,
+                               static_cast<uint64_t>(spec.error));
   } else {
-    ApplySdfPulseLimits(pd, StatedPulseLimit(spec.reject), spec.has_error,
-                        StatedPulseLimit(spec.error));
+    ApplySdfPulseLimits(pd, static_cast<uint64_t>(spec.reject), spec.has_error,
+                        static_cast<uint64_t>(spec.error));
   }
 }
 
@@ -445,20 +435,14 @@ void SpecifyManager::ResolvePulseControlSpecparams(
       ApplyPulseControlOverride(pd, s.reject, s.has_error, s.error);
     }
   }
-  for (const auto& s : specs) {
-    if (s.input.empty() && s.output.empty()) continue;
-    ApplyPathSpecificPulseControl(s);
-  }
+  for (const auto& s : specs) ApplyPathSpecificPulseControl(s);
 }
 
 void SpecifyManager::ApplyPathSpecificPulseControl(
     const PulseControlSpecparam& s) {
   for (auto& pd : path_delays_) {
-    std::string_view input =
-        pd.decl_src_port.empty() ? pd.src_port : pd.decl_src_port;
-    std::string_view output =
-        pd.decl_dst_port.empty() ? pd.dst_port : pd.decl_dst_port;
-    if (s.input == input && s.output == output &&
+    if (s.input == std::string_view(pd.decl_src_port) &&
+        s.output == std::string_view(pd.decl_dst_port) &&
         s.inst_prefix == std::string_view(pd.inst_prefix)) {
       ApplyPulseControlOverride(pd, s.reject, s.has_error, s.error);
     }

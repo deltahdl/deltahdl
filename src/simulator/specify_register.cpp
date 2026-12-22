@@ -21,14 +21,12 @@ namespace delta {
 TerminalSelect SpecifyTerminalSelect(const SpecifyTerminal& t, SimContext& ctx,
                                      Arena& arena) {
   TerminalSelect sel;
-  if (t.range_kind == SpecifyRangeKind::kNone || t.range_left == nullptr)
-    return sel;
+  if (t.range_kind == SpecifyRangeKind::kNone) return sel;
   sel.present = true;
   const int64_t kLeft = SelectBoundValue(EvalExpr(t.range_left, ctx, arena));
   sel.left = kLeft;
   sel.right = kLeft;
-  if (t.range_kind == SpecifyRangeKind::kBitSelect || t.range_right == nullptr)
-    return sel;
+  if (t.range_kind == SpecifyRangeKind::kBitSelect) return sel;
   const int64_t kRight = SelectBoundValue(EvalExpr(t.range_right, ctx, arena));
   sel.right = kRight;
   if (t.range_kind == SpecifyRangeKind::kPlusIndexed) {
@@ -44,7 +42,7 @@ static std::string TerminalSelectText(const SpecifyTerminal& t, SimContext& ctx,
                                       Arena& arena) {
   const TerminalSelect kSel = SpecifyTerminalSelect(t, ctx, arena);
   if (!kSel.present) return {};
-  if (t.range_kind == SpecifyRangeKind::kBitSelect || t.range_right == nullptr)
+  if (t.range_kind == SpecifyRangeKind::kBitSelect)
     return "[" + std::to_string(kSel.left) + "]";
   return "[" + std::to_string(kSel.left) + ":" + std::to_string(kSel.right) +
          "]";
@@ -63,8 +61,7 @@ static uint64_t PathDelayTicks(const Logic4Vec& value, const TimeScale& scale,
     const double kDelay = RealVecToDouble(value);
     return kDelay <= 0.0 ? 0u : RealDelayToTicks(kDelay, scale, precision);
   }
-  const uint32_t kWidth = value.width == 0 ? 64u : value.width;
-  const int64_t kSigned = SignExtend(value.ToUint64(), kWidth);
+  const int64_t kSigned = SignExtend(value.ToUint64(), value.width);
   return DelayToTicks(ClampPathDelay(kSigned), scale, precision);
 }
 
@@ -72,16 +69,12 @@ PathDelay BuildPathDelayFromDecl(const SpecifyPathDecl& decl, SimContext& ctx,
                                  Arena& arena, std::size_t src_index,
                                  std::size_t dst_index) {
   PathDelay pd;
-  if (src_index < decl.src_ports.size()) {
-    pd.src_port = SpecifyTerminalName(decl.src_ports[src_index]);
-    pd.src_select = TerminalSelectText(decl.src_ports[src_index], ctx, arena);
-    pd.decl_src_port = SpecifyTerminalName(decl.src_ports.front());
-  }
-  if (dst_index < decl.dst_ports.size()) {
-    pd.dst_port = SpecifyTerminalName(decl.dst_ports[dst_index]);
-    pd.dst_select = TerminalSelectText(decl.dst_ports[dst_index], ctx, arena);
-    pd.decl_dst_port = SpecifyTerminalName(decl.dst_ports.front());
-  }
+  pd.src_port = SpecifyTerminalName(decl.src_ports[src_index]);
+  pd.src_select = TerminalSelectText(decl.src_ports[src_index], ctx, arena);
+  pd.decl_src_port = SpecifyTerminalName(decl.src_ports.front());
+  pd.dst_port = SpecifyTerminalName(decl.dst_ports[dst_index]);
+  pd.dst_select = TerminalSelectText(decl.dst_ports[dst_index], ctx, arena);
+  pd.decl_dst_port = SpecifyTerminalName(decl.dst_ports.front());
   pd.path_kind = decl.path_kind;
   pd.edge = decl.edge;
   pd.is_ifnone = decl.is_ifnone;
@@ -89,16 +82,14 @@ PathDelay BuildPathDelayFromDecl(const SpecifyPathDecl& decl, SimContext& ctx,
   pd.condition_expr = decl.condition;
 
   const TimeScale& scale = ActiveInstanceTimeScale(ctx);
-  std::size_t count = decl.delays.size();
-  if (count > 12) count = 12;
-  pd.delay_count = static_cast<uint8_t>(count == 0 ? 1 : count);
+  pd.delay_count = static_cast<uint8_t>(decl.delays.size());
   pd.source_delays.assign(decl.delays.begin(), decl.delays.end());
   pd.loc = decl.loc;
   pd.decl = &decl;
   pd.src_index = src_index;
   pd.dst_index = dst_index;
 
-  for (std::size_t i = 0; i < count; ++i) {
+  for (std::size_t i = 0; i < decl.delays.size(); ++i) {
     pd.delays[i] = PathDelayTicks(EvalExpr(decl.delays[i], ctx, arena), scale,
                                   ctx.GlobalPrecision());
   }
@@ -111,9 +102,8 @@ template <typename Visit>
 static void ForEachSpecifyItemOfKind(const std::vector<ModuleItem*>& blocks,
                                      SpecifyItemKind kind, const Visit& visit) {
   for (const auto* block : blocks) {
-    if (block == nullptr) continue;
     for (const auto* si : block->specify_items) {
-      if (si == nullptr || si->kind != kind) continue;
+      if (si->kind != kind) continue;
       visit(*si);
     }
   }
@@ -144,7 +134,7 @@ static void RegisterSpecparams(const std::vector<ModuleItem*>& blocks,
   std::vector<std::string> names;
   ForEachSpecifyItemOfKind(blocks, SpecifyItemKind::kSpecparam,
                            [&](const SpecifyItem& si) {
-                             if (si.param_name.empty()) return;
+                             if (si.is_pathpulse) return;
                              names.emplace_back(si.param_name);
                            });
   mgr.BindDesignSpecparams(std::move(names), ctx, arena, inst_prefix);
@@ -218,7 +208,6 @@ void RegisterModuleGates(const ModuleGates& module,
                          std::string_view inst_prefix, SimContext& ctx,
                          Arena& arena, SpecifyManager& mgr) {
   for (const auto* gate : module.gates) {
-    if (gate == nullptr) continue;
     mgr.AddPrimitiveDriversFromGate(*gate, ctx, arena, inst_prefix,
                                     &module.outputs);
   }
@@ -227,12 +216,7 @@ void RegisterModuleGates(const ModuleGates& module,
 void RegisterModuleSpecparams(const std::vector<std::string_view>& names,
                               std::string_view inst_prefix, SimContext& ctx,
                               Arena& arena, SpecifyManager& mgr) {
-  std::vector<std::string> bound;
-  bound.reserve(names.size());
-  for (std::string_view name : names) {
-    if (name.empty()) continue;
-    bound.emplace_back(name);
-  }
+  std::vector<std::string> bound(names.begin(), names.end());
   mgr.BindDesignSpecparams(std::move(bound), ctx, arena, inst_prefix);
 }
 
