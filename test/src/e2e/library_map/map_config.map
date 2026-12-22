@@ -1,0 +1,6 @@
+library rtlLib *.v;
+library gateLib *.vg;
+config map_cfg;
+  design work.library_map_config_in_map_file;
+  default liblist gateLib;
+endconfig

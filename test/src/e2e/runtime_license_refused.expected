@@ -1,0 +1,3 @@
+test/src/e2e/runtime_license_refused.sv:2:1: error: protect pragma runtime_license entry function "check_license" in "./runtime_license_refused.so" returned 5 for feature "run", not the match value 42, so this tool is not licensed to execute the model (§34.5.29.2)
+  `pragma protect runtime_license=(library="./runtime_license_refused.so", entry="check_license", feature="run", match=42)
+  ^

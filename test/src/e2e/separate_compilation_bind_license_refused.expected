@@ -1,0 +1,1 @@
+<unknown location>: error: protect pragma runtime_license entry function "check_license" in "./separate_compilation_bind_license_refused.so" returned 5 for feature "run", not the match value 42, so this tool is not licensed to execute the model (§34.5.29.2)
