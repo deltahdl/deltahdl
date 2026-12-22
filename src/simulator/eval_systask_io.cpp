@@ -136,7 +136,6 @@ static Logic4Vec EvalSformatTask(const Expr* expr, SimContext& ctx,
 }
 
 static Logic4Vec EvalFopen(const Expr* expr, SimContext& ctx, Arena& arena) {
-  if (expr->args.empty()) return MakeLogic4VecVal(arena, 32, 0);
   std::string filename = EvalStringArg(expr->args[0], ctx, arena);
   if (expr->args.size() < 2) {
     uint32_t mcd = ctx.OpenMcd(filename);
@@ -148,7 +147,6 @@ static Logic4Vec EvalFopen(const Expr* expr, SimContext& ctx, Arena& arena) {
 }
 
 static Logic4Vec EvalFclose(const Expr* expr, SimContext& ctx, Arena& arena) {
-  if (expr->args.empty()) return MakeLogic4VecVal(arena, 1, 0);
   auto descriptor =
       static_cast<uint32_t>(EvalExpr(expr->args[0], ctx, arena).ToUint64());
   ctx.CloseFile(descriptor);

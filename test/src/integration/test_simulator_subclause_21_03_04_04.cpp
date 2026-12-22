@@ -474,13 +474,14 @@ TEST(FreadBinary, ErrorReturnsZeroAndFerrorReports) {
   std::string out = RunCapture(
       "module t;\n"
       "  integer fd, code, err;\n"
+      "  string why;\n"
       "  bit [7:0] mem [0:1];\n"
       "  initial begin\n"
       "    fd = $fopen(\"" +
           tmp +
           "\", \"w\");\n"
           "    code = $fread(mem, fd);\n"
-          "    err = $ferror(fd);\n"
+          "    err = $ferror(fd, why);\n"
           "    $display(\"code=%0d errnz=%0d\", code, err != 0);\n"
           "    $fclose(fd);\n"
           "  end\n"
@@ -497,6 +498,7 @@ TEST(FreadBinary, EndOfFileReturnsZeroWithoutError) {
   std::string out = RunCapture(
       "module t;\n"
       "  integer fd, c1, c2, err;\n"
+      "  string why;\n"
       "  bit [7:0] mem [0:3];\n"
       "  initial begin\n"
       "    fd = $fopen(\"" +
@@ -504,7 +506,7 @@ TEST(FreadBinary, EndOfFileReturnsZeroWithoutError) {
           "\", \"rb\");\n"
           "    c1 = $fread(mem, fd);\n"
           "    c2 = $fread(mem, fd);\n"
-          "    err = $ferror(fd);\n"
+          "    err = $ferror(fd, why);\n"
           "    $display(\"c1=%0d c2=%0d err=%0d\", c1, c2, err);\n"
           "    $fclose(fd);\n"
           "  end\n"
@@ -543,6 +545,7 @@ TEST(FreadBinary, ClosedDescriptorReturnsZeroAndFerrorReports) {
   std::string out = RunCapture(
       "module t;\n"
       "  integer fd, code, err;\n"
+      "  string why;\n"
       "  bit [7:0] mem [0:3];\n"
       "  initial begin\n"
       "    fd = $fopen(\"" +
@@ -550,7 +553,7 @@ TEST(FreadBinary, ClosedDescriptorReturnsZeroAndFerrorReports) {
           "\", \"rb\");\n"
           "    $fclose(fd);\n"
           "    code = $fread(mem, fd);\n"
-          "    err = $ferror(fd);\n"
+          "    err = $ferror(fd, why);\n"
           "    $display(\"code=%0d errnz=%0d\", code, err != 0);\n"
           "  end\n"
           "endmodule\n",

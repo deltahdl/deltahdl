@@ -27,19 +27,17 @@ void ExpectReported(const std::string& call) {
       << call;
 }
 
-TEST(FeofArgumentList, DISABLED_NoArgumentIsReported) {
-  ExpectReported("$feof()");
-}
+TEST(FeofArgumentList, NoArgumentIsReported) { ExpectReported("$feof()"); }
 
-TEST(FeofArgumentList, DISABLED_TwoArgumentsAreReported) {
+TEST(FeofArgumentList, TwoArgumentsAreReported) {
   ExpectReported("$feof(fd, fd)");
 }
 
-TEST(FeofArgumentList, DISABLED_ThreeArgumentsAreReported) {
+TEST(FeofArgumentList, ThreeArgumentsAreReported) {
   ExpectReported("$feof(fd, fd, fd)");
 }
 
-TEST(FeofArgumentList, DISABLED_NoArgumentInAClassMethodIsReported) {
+TEST(FeofArgumentList, NoArgumentInAClassMethodIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "class C;\n"

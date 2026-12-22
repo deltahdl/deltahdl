@@ -7,7 +7,7 @@ using namespace delta;
 
 namespace {
 
-TEST(FileOpenCloseElaboration, DISABLED_FopenWithNoArgumentIsReported) {
+TEST(FileOpenCloseElaboration, FopenWithNoArgumentIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module t;\n"
@@ -20,7 +20,7 @@ TEST(FileOpenCloseElaboration, DISABLED_FopenWithNoArgumentIsReported) {
                             "21.3.1"));
 }
 
-TEST(FileOpenCloseElaboration, DISABLED_FopenWithThreeArgumentsIsReported) {
+TEST(FileOpenCloseElaboration, FopenWithThreeArgumentsIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module t;\n"
@@ -45,7 +45,7 @@ TEST(FileOpenCloseElaboration, FopenWithAFilenameOrAFilenameAndTypeIsAccepted) {
   EXPECT_FALSE(f.has_errors);
 }
 
-TEST(FileOpenCloseElaboration, DISABLED_FcloseWithNoArgumentIsReported) {
+TEST(FileOpenCloseElaboration, FcloseWithNoArgumentIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module t;\n"
@@ -57,7 +57,7 @@ TEST(FileOpenCloseElaboration, DISABLED_FcloseWithNoArgumentIsReported) {
                             "$fclose takes one descriptor", 3, "21.3.1"));
 }
 
-TEST(FileOpenCloseElaboration, DISABLED_FcloseWithTwoArgumentsIsReported) {
+TEST(FileOpenCloseElaboration, FcloseWithTwoArgumentsIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module t;\n"

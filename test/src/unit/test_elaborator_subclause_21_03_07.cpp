@@ -29,27 +29,25 @@ void ExpectReported(const std::string& call) {
       << call;
 }
 
-TEST(FerrorArgumentList, DISABLED_NoArgumentIsReported) {
-  ExpectReported("$ferror()");
-}
+TEST(FerrorArgumentList, NoArgumentIsReported) { ExpectReported("$ferror()"); }
 
-TEST(FerrorArgumentList, DISABLED_ADescriptorAloneIsReported) {
+TEST(FerrorArgumentList, ADescriptorAloneIsReported) {
   ExpectReported("$ferror(fd)");
 }
 
-TEST(FerrorArgumentList, DISABLED_ThreeArgumentsAreReported) {
+TEST(FerrorArgumentList, ThreeArgumentsAreReported) {
   ExpectReported("$ferror(fd, msg, msg)");
 }
 
-TEST(FerrorArgumentList, DISABLED_AStringLiteralDestinationIsReported) {
+TEST(FerrorArgumentList, AStringLiteralDestinationIsReported) {
   ExpectReported("$ferror(fd, \"lit\")");
 }
 
-TEST(FerrorArgumentList, DISABLED_AnExpressionDestinationIsReported) {
+TEST(FerrorArgumentList, AnExpressionDestinationIsReported) {
   ExpectReported("$ferror(fd, {msg, msg})");
 }
 
-TEST(FerrorArgumentList, DISABLED_ADescriptorAloneInAClassMethodIsReported) {
+TEST(FerrorArgumentList, ADescriptorAloneInAClassMethodIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "class C;\n"

@@ -700,6 +700,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     parser/display_format_check.cpp
     parser/expr_parser_calls.cpp
     parser/expr_parser_literals.cpp
+    parser/file_call_arguments.cpp
     parser/parser_package_import_export.cpp
     parser/parser_udp.cpp
     parser/parser_udp_inst.cpp

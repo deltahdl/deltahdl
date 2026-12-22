@@ -30,36 +30,35 @@ constexpr const char* kFseekShape =
     "$fseek takes a file descriptor, an offset and an operation";
 constexpr const char* kRewindShape = "$rewind takes one file descriptor";
 
-TEST(FilePositioningArgumentLists, DISABLED_FtellWithNoArgumentIsReported) {
+TEST(FilePositioningArgumentLists, FtellWithNoArgumentIsReported) {
   ExpectReported("$ftell()", kFtellShape);
 }
 
-TEST(FilePositioningArgumentLists, DISABLED_FtellWithTwoArgumentsIsReported) {
+TEST(FilePositioningArgumentLists, FtellWithTwoArgumentsIsReported) {
   ExpectReported("$ftell(fd, x)", kFtellShape);
 }
 
-TEST(FilePositioningArgumentLists, DISABLED_FseekWithOneArgumentIsReported) {
+TEST(FilePositioningArgumentLists, FseekWithOneArgumentIsReported) {
   ExpectReported("$fseek(fd)", kFseekShape);
 }
 
-TEST(FilePositioningArgumentLists, DISABLED_FseekWithTwoArgumentsIsReported) {
+TEST(FilePositioningArgumentLists, FseekWithTwoArgumentsIsReported) {
   ExpectReported("$fseek(fd, 0)", kFseekShape);
 }
 
-TEST(FilePositioningArgumentLists, DISABLED_FseekWithFourArgumentsIsReported) {
+TEST(FilePositioningArgumentLists, FseekWithFourArgumentsIsReported) {
   ExpectReported("$fseek(fd, 0, 0, x)", kFseekShape);
 }
 
-TEST(FilePositioningArgumentLists, DISABLED_RewindWithNoArgumentIsReported) {
+TEST(FilePositioningArgumentLists, RewindWithNoArgumentIsReported) {
   ExpectReported("$rewind()", kRewindShape);
 }
 
-TEST(FilePositioningArgumentLists, DISABLED_RewindWithTwoArgumentsIsReported) {
+TEST(FilePositioningArgumentLists, RewindWithTwoArgumentsIsReported) {
   ExpectReported("$rewind(fd, x)", kRewindShape);
 }
 
-TEST(FilePositioningArgumentLists,
-     DISABLED_FtellWithNoArgumentInAClassIsReported) {
+TEST(FilePositioningArgumentLists, FtellWithNoArgumentInAClassIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "class C;\n"

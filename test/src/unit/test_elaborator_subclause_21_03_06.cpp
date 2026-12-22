@@ -28,19 +28,19 @@ void ExpectReported(const std::string& call) {
       << call;
 }
 
-TEST(FlushArgumentList, DISABLED_TwoDescriptorsAreReported) {
+TEST(FlushArgumentList, TwoDescriptorsAreReported) {
   ExpectReported("$fflush(fd, fd)");
 }
 
-TEST(FlushArgumentList, DISABLED_AnMcdAndAFdAreReported) {
+TEST(FlushArgumentList, AnMcdAndAFdAreReported) {
   ExpectReported("$fflush(mcd, fd)");
 }
 
-TEST(FlushArgumentList, DISABLED_ThreeArgumentsAreReported) {
+TEST(FlushArgumentList, ThreeArgumentsAreReported) {
   ExpectReported("$fflush(fd, mcd, fd)");
 }
 
-TEST(FlushArgumentList, DISABLED_TwoArgumentsInAClassMethodAreReported) {
+TEST(FlushArgumentList, TwoArgumentsInAClassMethodAreReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "class C;\n"

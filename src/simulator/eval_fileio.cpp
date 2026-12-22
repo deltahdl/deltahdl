@@ -47,7 +47,6 @@ static std::string ReadFgetsLine(FILE* fp, bool string_dest,
 }
 
 static Logic4Vec EvalFgets(const Expr* expr, SimContext& ctx, Arena& arena) {
-  if (expr->args.size() < 2) return MakeLogic4VecVal(arena, 32, 0);
   uint32_t fd = FdFromArg(expr->args[1], ctx, arena);
   FILE* fp = ReadableHandle(fd, ctx);
   if (!fp) return MakeLogic4VecVal(arena, 32, 0);
@@ -83,7 +82,6 @@ static Logic4Vec EvalFgets(const Expr* expr, SimContext& ctx, Arena& arena) {
 }
 
 static Logic4Vec EvalFgetc(const Expr* expr, SimContext& ctx, Arena& arena) {
-  if (expr->args.empty()) return MakeLogic4VecVal(arena, 32, 0xFFFFFFFF);
   uint32_t fd = FdFromArg(expr->args[0], ctx, arena);
   std::string& pushed = ctx.FdPushback(fd);
   if (!pushed.empty()) {
@@ -115,7 +113,6 @@ static Logic4Vec EvalFflush(const Expr* expr, SimContext& ctx, Arena& arena) {
 }
 
 static Logic4Vec EvalFeof(const Expr* expr, SimContext& ctx, Arena& arena) {
-  if (expr->args.empty()) return MakeLogic4VecVal(arena, 32, 1);
   uint32_t fd = FdFromArg(expr->args[0], ctx, arena);
   FILE* fp = ctx.GetFileHandle(fd);
   if (!fp) return MakeLogic4VecVal(arena, 32, 1);
@@ -124,7 +121,6 @@ static Logic4Vec EvalFeof(const Expr* expr, SimContext& ctx, Arena& arena) {
 }
 
 static Logic4Vec EvalFerror(const Expr* expr, SimContext& ctx, Arena& arena) {
-  if (expr->args.empty()) return MakeLogic4VecVal(arena, 32, 0);
   uint32_t fd = FdFromArg(expr->args[0], ctx, arena);
 
   int32_t code = 0;
@@ -137,7 +133,7 @@ static Logic4Vec EvalFerror(const Expr* expr, SimContext& ctx, Arena& arena) {
     msg = std::strerror(code);
   }
 
-  if (expr->args.size() >= 2 && expr->args[1]->kind == ExprKind::kIdentifier) {
+  if (expr->args[1]->kind == ExprKind::kIdentifier) {
     auto* var = ctx.FindVariable(expr->args[1]->text);
     if (var) {
       Logic4Vec packed = StringToLogic4Vec(arena, msg);
@@ -167,7 +163,6 @@ static Logic4Vec PositioningFailure(uint32_t fd, int32_t code, const char* what,
 }
 
 static Logic4Vec EvalFseek(const Expr* expr, SimContext& ctx, Arena& arena) {
-  if (expr->args.size() < 3) return MakeLogic4VecVal(arena, 64, 0);
   uint32_t fd = FdFromArg(expr->args[0], ctx, arena);
   FILE* fp = ctx.GetFileHandle(fd);
   if (!fp) {
@@ -201,7 +196,6 @@ static Logic4Vec EvalFseek(const Expr* expr, SimContext& ctx, Arena& arena) {
 }
 
 static Logic4Vec EvalFtell(const Expr* expr, SimContext& ctx, Arena& arena) {
-  if (expr->args.empty()) return MakeLogic4VecVal(arena, 64, 0);
   uint32_t fd = FdFromArg(expr->args[0], ctx, arena);
   FILE* fp = ctx.GetFileHandle(fd);
   if (!fp) {
@@ -218,7 +212,6 @@ static Logic4Vec EvalFtell(const Expr* expr, SimContext& ctx, Arena& arena) {
 }
 
 static Logic4Vec EvalRewind(const Expr* expr, SimContext& ctx, Arena& arena) {
-  if (expr->args.empty()) return MakeLogic4VecVal(arena, 64, 0);
   uint32_t fd = FdFromArg(expr->args[0], ctx, arena);
   FILE* fp = ctx.GetFileHandle(fd);
   if (!fp) {
@@ -254,7 +247,6 @@ static Logic4Vec PushBackOntoUnreadableFd(int ch, uint32_t fd, SimContext& ctx,
 }
 
 static Logic4Vec EvalUngetc(const Expr* expr, SimContext& ctx, Arena& arena) {
-  if (expr->args.size() < 2) return MakeLogic4VecVal(arena, 32, 0);
   auto ch = static_cast<int>(EvalExpr(expr->args[0], ctx, arena).ToUint64());
   uint32_t fd = FdFromArg(expr->args[1], ctx, arena);
   if (!ctx.IsFdReadable(fd)) {
@@ -282,7 +274,7 @@ static std::string ReadFileContent(FILE* fp) {
 
 static bool ScanArgHasUnknownBits(const Expr* arg, SimContext& ctx,
                                   Arena& arena) {
-  if (!arg || arg->kind == ExprKind::kStringLiteral) return false;
+  if (arg->kind == ExprKind::kStringLiteral) return false;
   Logic4Vec v = EvalExpr(arg, ctx, arena);
   for (uint32_t w = 0; w < v.nwords; ++w) {
     if (v.words[w].bval != 0) return true;
@@ -389,7 +381,7 @@ static int64_t FreadStartAddr(const Expr* expr, int64_t low_addr,
 
 static uint64_t FreadMaxWords(const Expr* expr, bool& has_count,
                               SimContext& ctx, Arena& arena) {
-  has_count = expr->args.size() >= 4 && expr->args[3] != nullptr;
+  has_count = expr->args.size() >= 4;
   if (!has_count) return 0;
   return EvalExpr(expr->args[3], ctx, arena).ToUint64();
 }
@@ -471,7 +463,6 @@ static Logic4Vec FreadNonArray(const Expr* dst, FILE* fp, SimContext& ctx,
 }
 
 static Logic4Vec EvalFread(const Expr* expr, SimContext& ctx, Arena& arena) {
-  if (expr->args.size() < 2) return MakeLogic4VecVal(arena, 32, 0);
   uint32_t fd = FdFromArg(expr->args[1], ctx, arena);
   FILE* fp = ReadableHandle(fd, ctx);
   if (!fp) return MakeLogic4VecVal(arena, 32, 0);

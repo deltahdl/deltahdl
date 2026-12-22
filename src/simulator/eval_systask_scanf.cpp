@@ -40,7 +40,7 @@ static bool IsScanSpace(char c) {
 
 static bool ScanArgHasUnknownBits(const Expr* arg, SimContext& ctx,
                                   Arena& arena) {
-  if (!arg || arg->kind == ExprKind::kStringLiteral) return false;
+  if (arg->kind == ExprKind::kStringLiteral) return false;
   if (arg->kind == ExprKind::kIdentifier &&
       ctx.FindArrayInfo(arg->text) != nullptr) {
     return false;
@@ -458,7 +458,6 @@ ScanDest ResolveScanDest(ScanArgs& args, bool suppress) {
   ScanDest d;
   if (suppress || args.ai >= args.ndest) return d;
   const Expr* a = args.dest[args.ai];
-  if (a == nullptr) return d;
   if (a->kind != ExprKind::kIdentifier) return StandInScanDest(a, args);
   d.name = a->text;
   const ArrayInfo* ai = args.ctx.FindArrayInfo(a->text);

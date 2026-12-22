@@ -13,6 +13,7 @@
 #include "parser/ast_stmt.h"
 #include "parser/display_format_check.h"
 #include "parser/expr_parser_internal.h"
+#include "parser/file_call_arguments.h"
 #include "parser/parser.h"
 
 namespace delta {
@@ -189,6 +190,7 @@ Expr* Parser::ParseSystemCall() {
   call->range.start = tok.loc;
   if (!Match(TokenKind::kLParen)) {
     CheckArrayQueryArguments(call, diag_);
+    CheckFileCallArguments(*call, diag_);
     if (AtSelectBracket()) return ParseSelectExpr(call);
     return call;
   }
@@ -200,6 +202,7 @@ Expr* Parser::ParseSystemCall() {
   Expect(TokenKind::kRParen, Subclause("13.5"));
   CheckDisplayFormatLiterals(call, diag_);
   CheckArrayQueryArguments(call, diag_);
+  CheckFileCallArguments(*call, diag_);
   if (Check(TokenKind::kDot) || AtSelectBracket())
     return ParseWithClauseTail(call);
   return call;
