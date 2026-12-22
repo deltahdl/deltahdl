@@ -366,6 +366,8 @@ TEST(TimingCheckCommandParsing, ChecksEndingAtTheirLastFlagTakeNothingPastIt) {
   for (const char* check :
        {"$timeskew(posedge clk, posedge d, 5, n, 1, 0, 1)",
         "$fullskew(posedge clk, negedge d, 5, 6, n, 1, 0, 1)",
+        "$timeskew(posedge clk, posedge d, 5, n, 1, , 1)",
+        "$fullskew(posedge clk, negedge d, 5, 6, n, 1, , 1)",
         "$setuphold(posedge clk, d, 5, 3, n, , , dc, dd, en)",
         "$recrem(posedge clk, d, 5, 3, n, , , dc, dd, en)"}) {
     auto r = Parse(TimingCheckModule(check));
@@ -377,6 +379,29 @@ TEST(TimingCheckCommandParsing, ChecksEndingAtTheirLastFlagTakeNothingPastIt) {
                             "$setuphold(posedge clk, d, 5, 3, n, , , dc, dd)",
                             "$recrem(posedge clk, d, 5, 3, n, , , dc, dd)"}) {
     EXPECT_TRUE(ParseOk(TimingCheckModule(check))) << check;
+  }
+}
+
+TEST(TimingCheckCommandParsing, ACommaPastTheNotifierLeavesItsSlotEmpty) {
+  for (const char* check : {"$timeskew(posedge clk, posedge d, 5, n, )",
+                            "$timeskew(posedge clk, posedge d, 5, n, 1, )",
+                            "$fullskew(posedge clk, negedge d, 5, 6, n, )",
+                            "$fullskew(posedge clk, negedge d, 5, 6, n, 1, )",
+                            "$setuphold(posedge clk, d, 5, 3, n, )",
+                            "$setuphold(posedge clk, d, 5, 3, n, en, )",
+                            "$setuphold(posedge clk, d, 5, 3, n, en, en, )",
+                            "$setuphold(posedge clk, d, 5, 3, n, , , dc, )",
+                            "$recrem(posedge clk, d, 5, 3, n, )",
+                            "$recrem(posedge clk, d, 5, 3, n, en, )",
+                            "$recrem(posedge clk, d, 5, 3, n, en, en, )",
+                            "$recrem(posedge clk, d, 5, 3, n, , , dc, )"}) {
+    auto r = Parse(TimingCheckModule(check));
+    EXPECT_FALSE(r.has_errors) << check;
+    auto* tc = GetSoleTimingCheck(r);
+    ASSERT_NE(tc, nullptr) << check;
+    EXPECT_EQ(tc->notifier, "n") << check;
+    EXPECT_EQ(tc->remain_active_flag, nullptr) << check;
+    EXPECT_TRUE(tc->delayed_data.empty()) << check;
   }
 }
 

@@ -23,28 +23,11 @@ TimingCheckKind Parser::ParseTimingCheckKind(std::string_view name) {
   if (name == "$skew") return TimingCheckKind::kSkew;
   if (name == "$nochange") return TimingCheckKind::kNochange;
   if (name == "$timeskew") return TimingCheckKind::kTimeskew;
-  if (name == "$fullskew") return TimingCheckKind::kFullskew;
-  return TimingCheckKind::kSetup;
+  return TimingCheckKind::kFullskew;
 }
 
 static bool NeedsDataSignal(TimingCheckKind kind) {
-  switch (kind) {
-    case TimingCheckKind::kSetup:
-    case TimingCheckKind::kHold:
-    case TimingCheckKind::kSetuphold:
-    case TimingCheckKind::kRecovery:
-    case TimingCheckKind::kRemoval:
-    case TimingCheckKind::kRecrem:
-    case TimingCheckKind::kSkew:
-    case TimingCheckKind::kNochange:
-    case TimingCheckKind::kTimeskew:
-    case TimingCheckKind::kFullskew:
-      return true;
-    case TimingCheckKind::kWidth:
-    case TimingCheckKind::kPeriod:
-      return false;
-  }
-  return false;
+  return kind != TimingCheckKind::kWidth && kind != TimingCheckKind::kPeriod;
 }
 
 static void ReportBareTripleLimit(DiagEngine& diag, const TimingCheckDecl& tc) {
@@ -102,11 +85,11 @@ void Parser::ParseTimingCheckTrailingArgs(TimingCheckDecl& tc) {
 
 void Parser::ParseTimeskewExtendedArgs(TimingCheckDecl& tc) {
   if (!Match(TokenKind::kComma) || Check(TokenKind::kRParen)) return;
-  if (!Check(TokenKind::kComma) && !Check(TokenKind::kRParen)) {
+  if (!Check(TokenKind::kComma)) {
     tc.event_based_flag = ParseExpr();
   }
   if (!Match(TokenKind::kComma) || Check(TokenKind::kRParen)) return;
-  if (!Check(TokenKind::kComma) && !Check(TokenKind::kRParen)) {
+  if (!Check(TokenKind::kComma)) {
     tc.remain_active_flag = ParseMinTypMaxExpr();
   }
 }
@@ -130,11 +113,11 @@ void Parser::ParseOptionalDelayedRef(std::string_view& name, Expr*& expr,
 
 void Parser::ParseSetupholdExtendedArgs(TimingCheckDecl& tc) {
   if (!Match(TokenKind::kComma) || Check(TokenKind::kRParen)) return;
-  if (!Check(TokenKind::kComma) && !Check(TokenKind::kRParen)) {
+  if (!Check(TokenKind::kComma)) {
     tc.timestamp_cond = ParseMinTypMaxExpr();
   }
   if (!Match(TokenKind::kComma) || Check(TokenKind::kRParen)) return;
-  if (!Check(TokenKind::kComma) && !Check(TokenKind::kRParen)) {
+  if (!Check(TokenKind::kComma)) {
     tc.timecheck_cond = ParseMinTypMaxExpr();
   }
   if (!Match(TokenKind::kComma) || Check(TokenKind::kRParen)) return;
