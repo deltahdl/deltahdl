@@ -3,7 +3,11 @@
 #include <cstddef>
 #include <vector>
 
+#include "fixture_vpi_run.h"
+#include "helpers_sdf_primitive_drivers.h"
 #include "helpers_vpi_delays_fixture.h"
+#include "simulator/specify.h"
+#include "simulator/specify_path_delay.h"
 #include "simulator/vpi_user.h"
 
 namespace delta {
@@ -117,6 +121,41 @@ TEST_F(PutDelaysOfAnObject, AnIntermodulePathKeepsLimitsAnEarlierPutSet) {
   ASSERT_EQ(PutCounting(inter, 2, 0, 1), 0);
   ASSERT_EQ(PutReals(inter, {40, 50}, 2), 0);
   EXPECT_EQ(Reals(inter, 2, 0, 1), (std::vector<double>{40, 2, 3, 50, 5, 6}));
+}
+
+using PutDelaysOfOneInstance = VpiDesignRun;
+
+TEST_F(PutDelaysOfOneInstance, OnlyThatInstancesGateTakesThem) {
+  Run("module c(input a, output y);\n"
+      "  timeunit 1ns; timeprecision 1ns;\n"
+      "  buf #(3, 4) g(y, a);\n"
+      "endmodule\n"
+      "module top(input a, output y, output z);\n"
+      "  timeunit 1ns; timeprecision 1ns;\n"
+      "  c u(a, y);\n"
+      "  c v(a, z);\n"
+      "  initial $noop;\n"
+      "endmodule\n");
+  vpiHandle gate = By("top.v.g");
+  ASSERT_NE(gate, nullptr);
+
+  s_vpi_time da[2] = {};
+  for (s_vpi_time& entry : da) entry.type = vpiScaledRealTime;
+  da[0].real = 5;
+  da[1].real = 6;
+  s_vpi_delay delay = {};
+  delay.da = da;
+  delay.no_of_delays = 2;
+  delay.time_type = vpiScaledRealTime;
+  vpi_put_delays(gate, &delay);
+
+  const SpecifyManager* mgr = f_.ctx.GetSpecifyManager();
+  ASSERT_NE(mgr, nullptr);
+  const PrimitiveDriver* of_v = DriverFound(*mgr, "v.", "y");
+  ASSERT_NE(of_v, nullptr);
+  EXPECT_EQ(of_v->delays[0], 5u);
+  EXPECT_EQ(of_v->delays[1], 6u);
+  EXPECT_EQ(DriverFound(*mgr, "u.", "y"), nullptr);
 }
 
 }  // namespace

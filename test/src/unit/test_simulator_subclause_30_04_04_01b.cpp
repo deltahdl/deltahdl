@@ -71,6 +71,45 @@ TEST(StateDependentPathConditionText,
   EXPECT_EQ(TextOfCondition("mode < 5", f), "");
 }
 
+TEST(StateDependentPathConditionText, EachOrOperatorKeepsItsSpelling) {
+  SimFixture f;
+  EXPECT_EQ(TextOfCondition("gate || hold", f), "gate || hold");
+  EXPECT_EQ(TextOfCondition("gate | hold", f), "gate | hold");
+}
+
+struct PartlyReadCondition {
+  const char* declared;
+  const char* without_a_part;
+};
+
+constexpr PartlyReadCondition kPartlyReadConditions[] = {
+    {"mode[W]", "mode"},
+    {"mode[3:W]", "mode[3]"},
+    {"mode[b +: 2]", "mode[b]"},
+    {"mode[b -: 2]", "mode[b]"},
+    {"{gate + hold}", "{}"},
+    {"{gate + hold}[0]", "[0]"},
+    {"{N{gate}}", "{{gate}}"},
+    {"{2{gate + hold}}", "{2}"},
+    {"(gate + hold) ? keep : drop", "? keep : drop"},
+    {"gate ? hold + keep : drop", "gate ? : drop"},
+    {"gate ? hold : keep + drop", "gate ? hold :"},
+    {"+gate", "gate"},
+    {"!(gate + hold)", "!"},
+    {"(gate + hold) && keep", "&& keep"},
+    {"keep && (gate + hold)", "keep &&"},
+    {"\"ab\"", "ab"},
+};
+
+TEST(StateDependentPathConditionText, NoPartOfAConditionStandsForAllOfIt) {
+  for (const PartlyReadCondition& condition : kPartlyReadConditions) {
+    SCOPED_TRACE(condition.declared);
+    SimFixture f;
+    EXPECT_FALSE(SpecifyConditionsMatch(TextOfCondition(condition.declared, f),
+                                        condition.without_a_part));
+  }
+}
+
 TEST(StateDependentPathConditionSpelling,
      APartSelectSpelledWithAndWithoutSpacesIsOneCondition) {
   EXPECT_TRUE(SpecifyConditionsMatch("mode[7 : 6]", "mode[7:6]"));

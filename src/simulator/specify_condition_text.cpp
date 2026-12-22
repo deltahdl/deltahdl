@@ -49,7 +49,6 @@ std::string_view SpecifyConditionOperator(TokenKind op) {
 }
 
 std::string SpecifyConditionIndexText(const Expr* index) {
-  if (index == nullptr) return {};
   if (index->kind != ExprKind::kIntegerLiteral) return {};
   return std::to_string(index->int_val);
 }
@@ -66,7 +65,6 @@ std::string SpecifyConditionSelectText(const Expr* sel) {
 }
 
 std::string SpecifyConditionConcatText(const Expr* cat) {
-  if (cat->elements.empty()) return {};
   std::string out = "{";
   for (std::size_t i = 0; i < cat->elements.size(); ++i) {
     std::string element = SpecifyConditionText(cat->elements[i]);

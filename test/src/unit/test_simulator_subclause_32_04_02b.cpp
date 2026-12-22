@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "fixture_sdf_instance_pair.h"
 #include "fixture_simulator.h"
 #include "fixture_specify_manager.h"
 #include "simulator/sdf_parser.h"
@@ -152,6 +153,53 @@ TEST_F(SdfReferenceFirstCheck, EachCheckReachingNothingIsWarnedOfByItsName) {
               std::string::npos)
         << warnings[i];
   }
+}
+
+void ExpectLimitsInV(const std::string& entry, const std::string& limits,
+                     std::size_t warned) {
+  SCOPED_TRACE(entry);
+  SdfInstancePair run(
+      "  specify\n"
+      "    $setup(d, posedge clk, 3);\n"
+      "    $setup(d[0], posedge clk, 4);\n"
+      "    $setup(d[3:2], posedge clk, 5);\n"
+      "    $setup(d[3:0], posedge clk, 6);\n"
+      "    $setup(b, posedge d[0], 7);\n"
+      "    $setup(b, posedge d[1], 8);\n"
+      "  endspecify\n");
+  ASSERT_TRUE(run.Built());
+  run.Annotate("v.", "(TIMINGCHECK " + entry + ")");
+  EXPECT_EQ(run.warnings.size(), warned);
+  EXPECT_EQ(run.CheckLimits("v."), limits);
+  EXPECT_EQ(run.CheckLimits("u."), "3 4 5 6 7 8 ");
+}
+
+TEST(SdfTimingCheckSelect, AnEntryReachesOnlyTheCheckOnTheBitsItNames) {
+  ExpectLimitsInV("(SETUP d[0] (posedge clk) (30))", "3 30 5 6 7 8 ", 0);
+  ExpectLimitsInV("(SETUP d[3:2] (posedge clk) (30))", "3 4 30 6 7 8 ", 0);
+  ExpectLimitsInV("(SETUP b (posedge d[1]) (30))", "3 4 5 6 7 30 ", 0);
+}
+
+TEST(SdfTimingCheckSelect, AnEntryNamingBitsNoCheckIsOnWarns) {
+  ExpectLimitsInV("(SETUP d[1] (posedge clk) (30))", "3 4 5 6 7 8 ", 1);
+  ExpectLimitsInV("(SETUP d[] (posedge clk) (30))", "3 4 5 6 7 8 ", 1);
+}
+
+TEST_F(SdfReferenceFirstCheck, NegativeHoldAloneIsKeptUnderTheOption) {
+  mgr.SetTimingCheckInvocationOptions({true, false});
+  const TimingCheckEntry& tc = Annotate("$setuphold(posedge CK, D, 3, 4, n);",
+                                        "(SETUPHOLD D (posedge CK) (7) (-2))");
+  EXPECT_TRUE(tc.negative_timing_check_enabled);
+  EXPECT_EQ(tc.limit, 7u);
+  EXPECT_EQ(tc.signed_limit2, -2);
+}
+
+TEST_F(SdfReferenceFirstCheck, NegativeHoldAloneIsZeroWithoutTheOption) {
+  const TimingCheckEntry& tc = Annotate("$setuphold(posedge CK, D, 3, 4, n);",
+                                        "(SETUPHOLD D (posedge CK) (7) (-2))");
+  EXPECT_FALSE(tc.negative_timing_check_enabled);
+  EXPECT_EQ(tc.limit, 7u);
+  EXPECT_EQ(tc.limit2, 0u);
 }
 
 }  // namespace
