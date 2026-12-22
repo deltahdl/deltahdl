@@ -1,5 +1,6 @@
 #include "simulator/vcd_writer.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -8,6 +9,7 @@
 #include <iosfwd>
 #include <memory>
 #include <ostream>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -105,8 +107,7 @@ void VcdWriter::FlushDeclarations() {
   for (const auto& command : version_commands_) {
     commands += "  " + command + "\n";
   }
-  text.insert(version_commands_at_ <= text.size() ? version_commands_at_ : 0,
-              commands);
+  text.insert(version_commands_at_, commands);
   ofs_ << text;
 }
 
@@ -136,7 +137,7 @@ static const char* VcdScopeKeyword(VcdScopeKind kind) {
       return "begin";
     case VcdScopeKind::kFork:
       return "fork";
-    case VcdScopeKind::kModule:
+    default:
       break;
   }
   return "module";
@@ -173,7 +174,7 @@ std::vector<bool> VcdWriter::KeptHeldDecls() const {
     } else if (d.kind == HeldDeclKind::kVar) {
       keep[i] = DumpsObject(signals_[d.signal]);
       if (keep[i]) mark_used();
-    } else if (!open.empty()) {
+    } else {
       auto [scope, used] = open.back();
       open.pop_back();
       keep[scope] = keep[i] = used;
@@ -198,12 +199,7 @@ std::string VcdWriter::SelectedDeclarations(const std::string& text) const {
 }
 
 static const char* VcdVarTypeKeyword(const VcdSignal& sig) {
-  if (sig.var && sig.var->value.is_real) return "real";
-  return "wire";
-}
-
-static const char* VcdDataTypeKeyword(VcdDataType type) {
-  switch (type) {
+  switch (sig.data_type) {
     case VcdDataType::kBit:
     case VcdDataType::kLogic:
     case VcdDataType::kShortint:
@@ -223,10 +219,10 @@ static const char* VcdDataTypeKeyword(VcdDataType type) {
       return "event";
     case VcdDataType::kParameter:
       return "parameter";
-    case VcdDataType::kNet:
+    default:
       break;
   }
-  return "wire";
+  return sig.var->value.is_real ? "real" : "wire";
 }
 
 static uint32_t VcdDataTypeSize(VcdDataType type, uint32_t width) {
@@ -245,12 +241,7 @@ static uint32_t VcdDataTypeSize(VcdDataType type, uint32_t width) {
       return 8;
     case VcdDataType::kEvent:
       return 0;
-    case VcdDataType::kBit:
-    case VcdDataType::kLogic:
-    case VcdDataType::kReg:
-    case VcdDataType::kReal:
-    case VcdDataType::kParameter:
-    case VcdDataType::kNet:
+    default:
       break;
   }
   return width;
@@ -292,12 +283,9 @@ static VcdSignal MakeVcdSignal(const VcdSignalSpec& spec, uint32_t port_id) {
 
 static void WriteVarDecl(std::ostream& ofs, const VcdSignal& sig,
                          std::string_view name, uint32_t width) {
-  const char* keyword = sig.data_type == VcdDataType::kNet
-                            ? VcdVarTypeKeyword(sig)
-                            : VcdDataTypeKeyword(sig.data_type);
   uint32_t size = VcdDataTypeSize(sig.data_type, width);
-  ofs << "$var " << keyword << " " << size << " " << sig.ident << " " << name
-      << " $end\n";
+  ofs << "$var " << VcdVarTypeKeyword(sig) << " " << size << " " << sig.ident
+      << " " << name << " $end\n";
 }
 
 static void WriteSignalVarDecl(std::ostream& ofs, const VcdSignal& sig,
@@ -363,10 +351,8 @@ void VcdWriter::EnsureTimestamp(uint64_t time) {
 }
 
 static char LogicBitToChar(bool aval, bool bval) {
-  if (!bval && !aval) return '0';
-  if (!bval && aval) return '1';
-  if (bval && aval) return 'x';
-  return 'z';
+  if (!bval) return aval ? '1' : '0';
+  return aval ? 'x' : 'z';
 }
 
 static char VcdLeftExtendFill(char digit) {
@@ -399,12 +385,10 @@ static std::string VcdSignalDigits(const VcdSignal& sig) {
 }
 
 void VcdWriter::WriteScalarChange(const VcdSignal& sig) {
-  if (!sig.var) return;
   Out() << VcdBitChar(sig, 0) << sig.ident << "\n";
 }
 
 void VcdWriter::WriteVectorChange(const VcdSignal& sig) {
-  if (!sig.var) return;
   std::string digits = VcdSignalDigits(sig);
   size_t start = 0;
   while (start + 1 < digits.size() &&
@@ -415,7 +399,6 @@ void VcdWriter::WriteVectorChange(const VcdSignal& sig) {
 }
 
 void VcdWriter::WriteRealChange(const VcdSignal& sig) {
-  if (!sig.var) return;
   double d = RealVecToDouble(sig.var->value);
   char buf[64];
   std::snprintf(buf, sizeof(buf), "%.16g", d);
@@ -434,13 +417,13 @@ static void RecordEmittedValue(VcdSignal& sig) {
 }
 
 void VcdWriter::WriteSignalChange(VcdSignal& sig) {
-  if (sig.var && sig.var->is_event) {
+  if (sig.var->is_event) {
     if (sig.var->triggered_ticks == last_time_) {
       Out() << '1' << sig.ident << "\n";
     }
     return;
   }
-  if (sig.var && sig.var->value.is_real) {
+  if (sig.var->value.is_real) {
     WriteRealChange(sig);
   } else if (port_nodes_) {
     WritePortValueChange(sig);
@@ -449,12 +432,12 @@ void VcdWriter::WriteSignalChange(VcdSignal& sig) {
   } else {
     WriteVectorChange(sig);
   }
-  if (sig.var) RecordEmittedValue(sig);
+  RecordEmittedValue(sig);
 }
 
 void VcdWriter::WriteSignalAllX(const VcdSignal& sig) {
   if (sig.data_type == VcdDataType::kEvent) return;
-  if (sig.var && sig.var->value.is_real) {
+  if (sig.var->value.is_real) {
     Out() << "r0 " << sig.ident << "\n";
   } else if (sig.width == 1) {
     Out() << "x" << sig.ident << "\n";
@@ -474,14 +457,11 @@ static bool HasValueChanged(const VcdSignal& sig) {
   }
   if (!sig.has_prev_words) return true;
   const Logic4Vec& value = sig.var->value;
-  if (sig.prev_words.size() < value.nwords) return true;
-  for (uint32_t w = 0; w < value.nwords; ++w) {
-    if (value.words[w].aval != sig.prev_words[w].aval ||
-        value.words[w].bval != sig.prev_words[w].bval) {
-      return true;
-    }
-  }
-  return false;
+  return !std::ranges::equal(
+      sig.prev_words, std::span(value.words, value.nwords),
+      [](const Logic4Word& was, const Logic4Word& now) {
+        return was.aval == now.aval && was.bval == now.bval;
+      });
 }
 
 void VcdWriter::DumpAllValues() {
@@ -667,7 +647,6 @@ void VcdWriter::DumpChangedValues(uint64_t) {
   std::vector<std::string_view> selected(port_scopes_.begin(),
                                          port_scopes_.end());
   for (auto& sig : signals_) {
-    if (!sig.var) continue;
     if (!DumpsObject(sig)) continue;
     if (port_selection_active_ &&
         !ScopeSelectsSignal(sig.name, selected, 1, top_scope_)) {

@@ -4,13 +4,9 @@
 #include <string>
 #include <vector>
 
-#include "common/types.h"
 #include "fixture_extended_vcd_from_source.h"
-#include "fixture_vcd.h"
 #include "fixture_vcd_dump_from_source.h"
 #include "helpers_text_lines.h"
-#include "simulator/variable.h"
-#include "simulator/vcd_writer.h"
 
 namespace delta {
 namespace {
@@ -126,31 +122,6 @@ TEST_F(ExtendedVcdValueChangeSim, PortIdentifierCodeIsMultiDigitInteger) {
   EXPECT_EQ(code.find_first_not_of("0123456789", 1), std::string::npos)
       << content;
   EXPECT_EQ(StatesFor(After(content, "#10"), code), "U") << content;
-}
-
-class ExtendedVcdValueChangeWriter : public VcdTestBase {};
-
-TEST_F(ExtendedVcdValueChangeWriter, PortWithNoVariableHasNoValueChange) {
-  {
-    VcdWriter vcd(OpenVcd());
-    vcd.SetExtended();
-    vcd.SetExtendedPortNodes();
-    vcd.WriteHeader("1ns");
-    vcd.BeginScope("t");
-    vcd.RegisterSignal(VcdSignalSpec{"bare", 1, nullptr});
-    auto* held = arena_.Create<Variable>();
-    held->value = MakeLogic4VecVal(arena_, 1, 1);
-    vcd.RegisterSignal(VcdSignalSpec{"held", 1, held});
-    vcd.EndScope();
-    vcd.EndDefinitions();
-    vcd.DumpAllValues();
-  }
-  auto content = ReadVcd();
-  EXPECT_NE(content.find("$var port 1 <0 bare $end"), std::string::npos)
-      << content;
-  EXPECT_NE(content.find("$dumpports\np166 <1\n$end"), std::string::npos)
-      << content;
-  EXPECT_EQ(content.find(" <0\n"), std::string::npos) << content;
 }
 
 class ExtendedVcdStrengthFromSource : public VcdDumpFromSourceTestBase {

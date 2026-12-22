@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -45,3 +46,26 @@ struct MemoryVcd {
     return var;
   }
 };
+
+struct VcdStep {
+  const char* name;
+  void (*write)(VcdWriter&);
+  const char* text;
+};
+
+inline constexpr std::array<VcdStep, 7> kDumpingSteps = {{
+    {"every value", [](VcdWriter& vcd) { vcd.DumpAllValues(); },
+     "$dumpvars\n$end\n"},
+    {"every value at a time", [](VcdWriter& vcd) { vcd.DumpAllValues(5); },
+     "#5\n$dumpvars\n$end\n"},
+    {"the values of a scope",
+     [](VcdWriter& vcd) { vcd.DumpScopeSelectedValues({"top"}, 0); },
+     "$dumpvars\n$end\n"},
+    {"the values of a scope at a time",
+     [](VcdWriter& vcd) { vcd.DumpScopeSelectedValues({"top"}, 0, 6); },
+     "#6\n$dumpvars\n$end\n"},
+    {"a checkpoint", [](VcdWriter& vcd) { vcd.DumpAll(); }, "$dumpall\n$end\n"},
+    {"a checkpoint at a time", [](VcdWriter& vcd) { vcd.DumpAll(7); },
+     "#7\n$dumpall\n$end\n"},
+    {"a time", [](VcdWriter& vcd) { vcd.WriteTimestamp(8); }, "#8\n"},
+}};

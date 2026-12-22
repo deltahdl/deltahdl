@@ -9,6 +9,7 @@
 #include "fixture_memory_vcd.h"
 #include "helpers_text_lines.h"
 #include "model_vcd_token_grammar.h"
+#include "simulator/evaluation.h"
 #include "simulator/variable.h"
 #include "simulator/vcd_writer.h"
 
@@ -62,6 +63,26 @@ TEST(VcdIdentifierCodes, AnElementOfAMemoryTakesNoCode) {
     w.RegisterSignal(VcdSignalSpec{"v", 1, low});
   }),
             "$var wire 1 ! v $end\n");
+}
+
+TEST(VcdValueChanges, AScalarIsWrittenAsOneOfTheFourValues) {
+  MemoryVcd dump;
+  for (const char* digit : {"0", "1", "x", "z"}) {
+    dump.vcd.RegisterSignal(VcdSignalSpec{"s", 1, dump.Holding(digit)});
+  }
+  EXPECT_EQ(dump.Added([](VcdWriter& w) { w.DumpAll(); }),
+            "$dumpall\n0!\n1\"\nx#\nz$\n$end\n");
+}
+
+TEST(VcdValueChanges, ARealIsWrittenWithSixteenSignificantDigits) {
+  MemoryVcd dump;
+  Variable* third = dump.Holding("0");
+  third->value = MakeRealVec(dump.arena, 1.0 / 3.0, 64);
+  VcdSignalSpec spec{"r", 64, third};
+  spec.data_type = VcdDataType::kReal;
+  dump.vcd.RegisterSignal(spec);
+  EXPECT_EQ(dump.Added([](VcdWriter& w) { w.DumpAll(); }),
+            "$dumpall\nr0.3333333333333333 !\n$end\n");
 }
 
 }  // namespace

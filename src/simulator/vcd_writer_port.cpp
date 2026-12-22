@@ -65,7 +65,7 @@ static char VcdPortStateChar(char four_state, Direction direction) {
 void WritePortVarDecl(std::ostream& ofs, const VcdSignal& sig,
                       std::string_view name) {
   ofs << "$var port ";
-  if (sig.msb >= 0 && sig.lsb >= 0) {
+  if (sig.msb >= 0) {
     ofs << "[" << sig.msb << ":" << sig.lsb << "]";
   } else {
     ofs << "1";
@@ -176,7 +176,6 @@ static char VcdPortBitChar(const VcdSignal& sig, uint32_t bit,
 }
 
 void VcdWriter::WritePortValueChange(const VcdSignal& sig) {
-  if (!sig.var) return;
   ofs_ << 'p';
   bool driven = false;
   for (int32_t i = static_cast<int32_t>(sig.width) - 1; i >= 0; --i) {

@@ -338,24 +338,27 @@ TEST_F(FourStateVcdExampleE2E, IntegratedExampleReplaysInOrder) {
 }
 
 TEST_F(FourStateVcdExampleE2E, NestedAndSiblingScopesComposeDefinitions) {
+  SimFixture f;
   {
     VcdWriter vcd(OpenVcd());
     vcd.WriteHeader("1ns");
     vcd.BeginScope("top");
     vcd.BeginScope("m1");
-    vcd.RegisterSignal(VcdSignalSpec{"net1", 1, nullptr});
-    vcd.RegisterSignal(VcdSignalSpec{"net2", 1, nullptr});
-    vcd.RegisterSignal(VcdSignalSpec{"net3", 1, nullptr});
+    vcd.RegisterSignal(VcdSignalSpec{"net1", 1, MakeVar(f, "net1", 1, 0)});
+    vcd.RegisterSignal(VcdSignalSpec{"net2", 1, MakeVar(f, "net2", 1, 0)});
+    vcd.RegisterSignal(VcdSignalSpec{"net3", 1, MakeVar(f, "net3", 1, 0)});
     vcd.EndScope();
     vcd.BeginScope("t1", VcdScopeKind::kTask);
     VcdSignalSpec acc;
     acc.name = "accumulator";
     acc.width = 32;
+    acc.var = MakeVar(f, "accumulator", 32, 0);
     acc.data_type = VcdDataType::kLogic;
     vcd.RegisterSignal(acc);
     VcdSignalSpec idx;
     idx.name = "index";
     idx.width = 32;
+    idx.var = MakeVar(f, "index", 32, 0);
     idx.data_type = VcdDataType::kInt;
     vcd.RegisterSignal(idx);
     vcd.EndScope();
