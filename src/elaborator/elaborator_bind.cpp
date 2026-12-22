@@ -489,9 +489,7 @@ struct ExportKey {
   std::string_view iface_inst;
   std::string_view modport;
   std::string_view name;
-  bool operator==(const ExportKey& o) const {
-    return iface_inst == o.iface_inst && modport == o.modport && name == o.name;
-  }
+  bool operator==(const ExportKey& o) const = default;
 };
 
 struct ExportKeyHash {
@@ -540,11 +538,7 @@ const ModportDecl* FindModportInInterface(const ModuleDecl* iface,
 const ModuleItem* FindInterfaceExternPrototype(const ModuleDecl* iface,
                                                std::string_view name) {
   for (const auto* item : iface->items) {
-    if (!item->is_extern) continue;
-    if (item->kind != ModuleItemKind::kTaskDecl &&
-        item->kind != ModuleItemKind::kFunctionDecl)
-      continue;
-    if (item->name == name) return item;
+    if (item->is_extern && item->name == name) return item;
   }
   return nullptr;
 }
@@ -582,9 +576,8 @@ bool DecodeInterfaceConnection(const Expr* conn,
     iface_inst_name = conn->text;
     return true;
   }
-  if (conn->kind == ExprKind::kMemberAccess && conn->lhs &&
-      conn->lhs->kind == ExprKind::kIdentifier && conn->rhs &&
-      conn->rhs->kind == ExprKind::kIdentifier) {
+  if (conn->kind == ExprKind::kMemberAccess &&
+      conn->lhs->kind == ExprKind::kIdentifier) {
     iface_inst_name = conn->lhs->text;
     modport_name = conn->rhs->text;
     return true;
@@ -616,7 +609,6 @@ void CollectModportExportSites(const ModportDecl* mp, const BoundChild& bound,
                                const ModportRef& ref, ExportScan& scan) {
   for (const auto& pp : mp->ports) {
     if (!pp.is_export) continue;
-    if (pp.name.empty()) continue;
     const auto* body =
         FindOutOfBlockBodyInChild(bound.child_decl, binding.port_name, pp.name);
     if (!body) {
@@ -721,17 +713,10 @@ void ReportDuplicateExports(
   for (const auto& [kKey, kSites] : buckets) {
     if (kSites.size() < 2) continue;
 
-    auto type_it = iface_inst_to_type.find(kKey.iface_inst);
-    if (type_it == iface_inst_to_type.end()) continue;
-    auto* iface_decl = find_module(type_it->second);
-    if (!iface_decl) continue;
-
-    const ModuleItem* prototype =
-        FindInterfaceExternPrototype(iface_decl, kKey.name);
+    const ModuleItem* prototype = FindInterfaceExternPrototype(
+        find_module(iface_inst_to_type.at(kKey.iface_inst)), kKey.name);
     bool is_task_export = kSites[0].is_task;
-    bool is_forkjoin_task = prototype && prototype->is_extern &&
-                            prototype->is_forkjoin &&
-                            prototype->kind == ModuleItemKind::kTaskDecl;
+    bool is_forkjoin_task = prototype != nullptr && prototype->is_forkjoin;
 
     if (is_task_export && is_forkjoin_task) continue;
 
@@ -758,14 +743,12 @@ void ReportDuplicateExports(
 }  // namespace
 
 void Elaborator::ValidateModportExportConflicts(RtlirModule* top) {
-  if (!top) return;
   std::unordered_set<RtlirModule*> visited;
   WalkForExportConflicts(top, visited);
 }
 
 void Elaborator::WalkForExportConflicts(
     RtlirModule* mod, std::unordered_set<RtlirModule*>& visited) {
-  if (!mod) return;
   if (!visited.insert(mod).second) return;
 
   FindModuleFn find_module = [this](std::string_view name) {

@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
@@ -254,6 +256,39 @@ TEST(MultipleTaskExports,
              "  memMod mem(sb_intf.target);\n"
              "  romMod rom(sb_intf.target);\n"
              "endmodule\n"));
+}
+
+constexpr const char* kPrototypeExportedByModport =
+    "interface simple_bus;\n"
+    "  modport target(export task Read(input int a));\n"
+    "endinterface\n"
+    "module memMod(interface a);\n"
+    "  task helper(); endtask\n"
+    "  task a.Read(input int a); endtask\n"
+    "endmodule\n";
+
+TEST(MultipleTaskExports, ATaskOnlyItsModportDeclaresIsExportedByOneModule) {
+  EXPECT_TRUE(ElabOk(std::string(kPrototypeExportedByModport) +
+                     "module top;\n"
+                     "  simple_bus one(), two();\n"
+                     "  memMod mem1(one.target);\n"
+                     "  memMod mem2(two.target);\n"
+                     "endmodule\n"));
+}
+
+TEST(MultipleTaskExports, ATaskOnlyItsModportDeclaresExportedTwiceIsError) {
+  ElabFixture f;
+  ElaborateSrc(std::string(kPrototypeExportedByModport) +
+                   "module top;\n"
+                   "  simple_bus one();\n"
+                   "  memMod mem1(one.target);\n"
+                   "  memMod mem2(one.target);\n"
+                   "endmodule\n",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "task 'Read' exported by more than one module "
+                            "connected to interface instance 'one'",
+                            6, "25.7.4"));
 }
 
 }  // namespace
