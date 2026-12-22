@@ -446,10 +446,8 @@ static std::string_view ContAssignTargetName(const Expr* lhs) {
 static const SpecifyManager* ModulePathManagerFor(SimContext& ctx,
                                                   std::string_view target) {
   if (target.empty()) return nullptr;
-  const SpecifyManager* mgr = ctx.GetSpecifyManager();
-  if (mgr == nullptr) return nullptr;
-  if (!IsModulePathOutput(*mgr, target)) return nullptr;
-  return mgr;
+  const SpecifyManager& mgr = ctx.AcquireSpecifyManager();
+  return IsModulePathOutput(mgr, target) ? &mgr : nullptr;
 }
 
 struct ContAssignWait {
@@ -464,10 +462,9 @@ struct ContAssignWait {
 
 static bool AnnotatedGateDelays(const ContAssignParams& params, SimContext& ctx,
                                 ContAssignDelays& d) {
-  const SpecifyManager* mgr = ctx.GetSpecifyManager();
-  if (mgr == nullptr) return false;
-  const PrimitiveDriver* driver = mgr->FindAnnotatedPrimitiveDriver(
-      params.inst_prefix, ContAssignTargetName(params.lhs));
+  const PrimitiveDriver* driver =
+      ctx.AcquireSpecifyManager().FindAnnotatedPrimitiveDriver(
+          params.inst_prefix, ContAssignTargetName(params.lhs));
   if (driver == nullptr) return false;
   d.rise = driver->delays[0];
   d.fall = driver->delays[1];
@@ -536,24 +533,24 @@ static void CommitAcrossInterconnect(
     const InterconnectDelayQuery& q,
     const std::shared_ptr<InterconnectSchedule>& schedule,
     const std::function<void(const Logic4Vec&)>& commit) {
-  const SpecifyManager* mgr = q.ctx.GetSpecifyManager();
-  if (schedule->shadow != nullptr && mgr != nullptr &&
-      mgr->HasSourceSpecificInterconnectDelay(q.params.interconnect_load)) {
+  const SpecifyManager& mgr = q.ctx.AcquireSpecifyManager();
+  if (schedule->shadow != nullptr &&
+      mgr.HasSourceSpecificInterconnectDelay(q.params.interconnect_load)) {
     return;
   }
   const std::optional<InterconnectDelay> kAnnotated =
-      q.params.interconnect_load.empty() || mgr == nullptr
+      q.params.interconnect_load.empty()
           ? std::nullopt
-          : mgr->ConnectionInterconnectDelay(q.params.interconnect_source,
-                                             q.params.interconnect_load);
-  if (!kAnnotated.has_value() && schedule->pending.empty()) {
+          : mgr.ConnectionInterconnectDelay(q.params.interconnect_source,
+                                            q.params.interconnect_load);
+  if (!kAnnotated.has_value()) {
     commit(q.val);
     return;
   }
   const Logic4Vec kHeld =
       CurrentContAssignOldValue(q.params, q.drv, q.ctx, q.arena);
   const Logic4Vec kBits = ContAssignDrivenBits(q.drv, q.val, q.arena);
-  DriveAcrossInterconnect(schedule, kAnnotated.value_or(InterconnectDelay{}),
+  DriveAcrossInterconnect(schedule, *kAnnotated,
                           InterconnectChange{kHeld, q.val, kBits}, q.ctx,
                           commit);
 }

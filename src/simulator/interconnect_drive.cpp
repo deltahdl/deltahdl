@@ -129,16 +129,15 @@ void FollowDriver(const std::shared_ptr<InterconnectFollow>& follow,
   GrowShadow(*follow, slot);
   const Logic4Vec& value = follow->net.drivers[slot];
   const DriverStrength kStrength = follow->net.driver_strengths[slot];
-  const SpecifyManager* mgr = ctx.GetSpecifyManager();
-  if (mgr == nullptr ||
-      !mgr->HasSourceSpecificInterconnectDelay(follow->ends.load)) {
+  const SpecifyManager& mgr = ctx.AcquireSpecifyManager();
+  if (!mgr.HasSourceSpecificInterconnectDelay(follow->ends.load)) {
     shadow.net.drivers[slot] = value;
     shadow.net.driver_strengths[slot] = kStrength;
     return;
   }
   const std::string_view kPort = follow->net.driver_ports[slot];
   const std::optional<InterconnectDelay> kDelay =
-      mgr->ConnectionInterconnectDelay(
+      mgr.ConnectionInterconnectDelay(
           kPort.empty() ? std::string_view(follow->ends.source) : kPort,
           follow->ends.load);
   const auto kArrive = [follow, slot, kStrength, &ctx](const Logic4Vec& v) {
@@ -162,9 +161,8 @@ void FollowNetDrivers(Net& net,
                       std::function<void(const Logic4Vec&)> commit) {
   shadow->net.type = net.type;
   shadow->net.resolved = &shadow->resolved;
-  const uint32_t kWidth =
-      net.resolved == nullptr ? 1U : net.resolved->value.width;
-  shadow->resolved.value = MakeLogic4Vec(ctx.GetArena(), kWidth);
+  shadow->resolved.value =
+      MakeLogic4Vec(ctx.GetArena(), net.resolved->value.width);
   auto follow = std::make_shared<InterconnectFollow>(
       InterconnectFollow{net, shadow, std::move(ends), std::move(commit)});
   if (!net.drivers.empty()) GrowShadow(*follow, net.drivers.size() - 1);
