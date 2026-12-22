@@ -108,14 +108,6 @@ static std::optional<int64_t> EvalBinaryCompare(TokenKind op, int64_t lhs,
     case TokenKind::kBangEqEq:
     case TokenKind::kBangEqQuestion:
       return static_cast<int64_t>(lhs != rhs);
-    case TokenKind::kAmpAmp:
-      return static_cast<int64_t>(lhs != 0 && rhs != 0);
-    case TokenKind::kPipePipe:
-      return static_cast<int64_t>(lhs != 0 || rhs != 0);
-    case TokenKind::kArrow:
-      return static_cast<int64_t>(lhs == 0 || rhs != 0);
-    case TokenKind::kLtDashGt:
-      return static_cast<int64_t>((lhs != 0) == (rhs != 0));
     default:
       return std::nullopt;
   }
@@ -553,15 +545,24 @@ static std::optional<ConstVal> EvalUnsignedDivMod(TokenKind op, int64_t lv,
   return std::nullopt;
 }
 
-static std::optional<ConstVal> FoldDecidedByFirstOperand(
-    const Expr* expr, const ScopeMap& scope) {
-  const bool kOr = expr->op == TokenKind::kPipePipe;
-  if (!kOr && expr->op != TokenKind::kAmpAmp && expr->op != TokenKind::kArrow)
-    return std::nullopt;
+static bool IsLogicalConnective(TokenKind op) {
+  return op == TokenKind::kAmpAmp || op == TokenKind::kPipePipe ||
+         op == TokenKind::kArrow || op == TokenKind::kLtDashGt;
+}
+
+static std::optional<ConstVal> FoldLogical(const Expr* expr,
+                                           const ScopeMap& scope) {
   auto first = ConstEvalFull(expr->lhs, scope);
   if (!first) return std::nullopt;
-  if (ConstValIsNonZero(*first) != kOr) return std::nullopt;
-  return ConstVal{expr->op == TokenKind::kAmpAmp ? 0 : 1, 1, false};
+  const bool kFirst = ConstValIsNonZero(*first);
+  const bool kReadsBoth = expr->op == TokenKind::kLtDashGt;
+  if (!kReadsBoth && kFirst == (expr->op == TokenKind::kPipePipe))
+    return ConstVal{expr->op == TokenKind::kAmpAmp ? 0 : 1, 1, false};
+  auto second = ConstEvalFull(expr->rhs, scope);
+  if (!second) return std::nullopt;
+  const bool kSecond = ConstValIsNonZero(*second);
+  const bool kAnswer = kReadsBoth ? kFirst == kSecond : kSecond;
+  return ConstVal{kAnswer ? 1 : 0, 1, false};
 }
 
 std::optional<ConstVal> ConstEvalBinaryFull(const Expr* expr,
@@ -569,7 +570,7 @@ std::optional<ConstVal> ConstEvalBinaryFull(const Expr* expr,
                                             FoldContext ctx) {
   if (auto matched = RegisteredTypeRefCompare(expr))
     return ConstVal{*matched, 1, false};
-  if (auto decided = FoldDecidedByFirstOperand(expr, scope)) return decided;
+  if (IsLogicalConnective(expr->op)) return FoldLogical(expr, scope);
   auto operands = FoldBinaryOperands(expr, scope, ctx);
   if (!operands) return std::nullopt;
   const ConstVal& lhs = operands->lhs;
@@ -590,7 +591,7 @@ std::optional<ConstVal> ConstEvalBinaryFull(const Expr* expr,
   }
   auto result = EvalBinary(expr->op, lv, rv);
   if (!result) return std::nullopt;
-  if (AnswersOneBit(expr->op)) return ConstVal{*result, 1, false};
+  if (ComparesOperands(expr->op)) return ConstVal{*result, 1, false};
   return NormalizeConstVal(*result, w, s);
 }
 

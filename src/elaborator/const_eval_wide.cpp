@@ -242,30 +242,6 @@ std::optional<ConstVal> WideCompare(TokenKind op, const ConstVal& lhs,
   return ConstVal{*answer ? 1 : 0, 1, false};
 }
 
-std::optional<ConstVal> WideLogical(TokenKind op, const ConstVal& lhs,
-                                    const ConstVal& rhs) {
-  bool l = ConstValIsNonZero(lhs);
-  bool r = ConstValIsNonZero(rhs);
-  std::optional<bool> answer;
-  switch (op) {
-    case TokenKind::kAmpAmp:
-      answer = l && r;
-      break;
-    case TokenKind::kPipePipe:
-      answer = l || r;
-      break;
-    case TokenKind::kArrow:
-      answer = !l || r;
-      break;
-    case TokenKind::kLtDashGt:
-      answer = l == r;
-      break;
-    default:
-      return std::nullopt;
-  }
-  return ConstVal{*answer ? 1 : 0, 1, false};
-}
-
 std::vector<uint64_t> JoinedWords(const std::vector<ConstVal>& parts,
                                   uint32_t width) {
   std::vector<uint64_t> words((width + 63) / 64, 0);
@@ -424,8 +400,7 @@ std::optional<ConstVal> EvalWideBinary(TokenKind op, const ConstVal& lhs,
     return ConstValOfWords(*combined, width, is_signed);
   if (auto summed = WideAddSub(op, lhs, rhs, width))
     return ConstValOfWords(*summed, width, is_signed);
-  if (auto compared = WideCompare(op, lhs, rhs, width)) return compared;
-  return WideLogical(op, lhs, rhs);
+  return WideCompare(op, lhs, rhs, width);
 }
 
 std::optional<ConstVal> EvalWideUnary(TokenKind op, const ConstVal& operand) {

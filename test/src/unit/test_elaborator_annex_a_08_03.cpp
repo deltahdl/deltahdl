@@ -1,9 +1,12 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <optional>
 #include <string>
 
+#include "elaborator/const_eval.h"
 #include "fixture_elaborator.h"
+#include "fixture_evaluator.h"
 #include "helpers_reported_error.h"
 #include "helpers_rtlir_lookup.h"
 
@@ -300,6 +303,15 @@ TEST(ExpressionElaboration, AnAttributeAfterAConstantOperatorLeavesItsValue) {
       EXPECT_EQ(p->resolved_value, folding.expected)
           << keyword << " " << folding.value;
     }
+  }
+}
+
+TEST(ExpressionElaboration, AnAssignmentHasNoConstantValue) {
+  EvalFixture f;
+  const ScopeMap kScope = {{"N", 5}};
+  for (const char* expr : {"(N = 3)", "(N = 128'h1_0000_0000_0000_0000)"}) {
+    EXPECT_EQ(ConstEvalInt(ParseExprFrom(expr, f), kScope), std::nullopt)
+        << expr;
   }
 }
 

@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <optional>
 
 #include "elaborator/const_eval.h"
@@ -151,6 +152,52 @@ TEST(LogicalOperatorElaboration, DecidedOrInGenerateConditionSelects) {
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
   EXPECT_EQ(WarningCount(f.diag), 0u);
+}
+
+struct LogicalCase {
+  const char* expr;
+  std::optional<int64_t> value;
+};
+
+TEST(LogicalOperatorElaboration, ImplicationAndEquivalenceFold) {
+  EvalFixture f;
+  const LogicalCase kCases[] = {
+      {"2 -> 4", 1},  {"2 -> 0", 0},  {"0 -> 4", 1},  {"0 -> 0", 1},
+      {"2 <-> 4", 1}, {"2 <-> 0", 0}, {"0 <-> 4", 0}, {"0 <-> 0", 1},
+  };
+  for (const auto& c : kCases) {
+    EXPECT_EQ(ConstEvalInt(ParseExprFrom(c.expr, f)), c.value) << c.expr;
+  }
+}
+
+TEST(LogicalOperatorElaboration, AnUndecidedConnectiveNeedsItsSecondOperand) {
+  EvalFixture f;
+  const ScopeMap kScope;
+  for (const char* expr :
+       {"1 && U", "0 || U", "1 -> U", "1 <-> U", "0 <-> U", "U <-> 1"}) {
+    EXPECT_EQ(ConstEvalInt(ParseExprFrom(expr, f), kScope), std::nullopt)
+        << expr;
+  }
+}
+
+TEST(LogicalOperatorElaboration, ConnectivesReadABitAboveTheLowest64) {
+  EvalFixture f;
+  const LogicalCase kCases[] = {
+      {"128'h1_0000_0000_0000_0000 && 128'h1_0000_0000_0000_0000", 1},
+      {"128'h1_0000_0000_0000_0000 && 128'h0", 0},
+      {"128'h0 && 128'h1_0000_0000_0000_0000", 0},
+      {"128'h0 || 128'h1_0000_0000_0000_0000", 1},
+      {"128'h1_0000_0000_0000_0000 || 128'h0", 1},
+      {"128'h0 || 128'h0", 0},
+      {"128'h1_0000_0000_0000_0000 -> 128'h0", 0},
+      {"1 -> 128'h1_0000_0000_0000_0000", 1},
+      {"128'h1_0000_0000_0000_0000 <-> 128'h0", 0},
+      {"128'h1_0000_0000_0000_0000 <-> 1", 1},
+      {"128'h0 <-> 128'h0", 1},
+  };
+  for (const auto& c : kCases) {
+    EXPECT_EQ(ConstEvalInt(ParseExprFrom(c.expr, f)), c.value) << c.expr;
+  }
 }
 
 }  // namespace

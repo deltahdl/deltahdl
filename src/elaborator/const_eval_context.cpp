@@ -12,36 +12,6 @@
 namespace delta {
 namespace {
 
-bool OperandsSelfDetermined(TokenKind op) {
-  switch (op) {
-    case TokenKind::kAmpAmp:
-    case TokenKind::kPipePipe:
-    case TokenKind::kArrow:
-    case TokenKind::kLtDashGt:
-      return true;
-    default:
-      return false;
-  }
-}
-
-bool OperandsSizedToEachOther(TokenKind op) {
-  switch (op) {
-    case TokenKind::kLt:
-    case TokenKind::kGt:
-    case TokenKind::kLtEq:
-    case TokenKind::kGtEq:
-    case TokenKind::kEqEq:
-    case TokenKind::kBangEq:
-    case TokenKind::kEqEqEq:
-    case TokenKind::kBangEqEq:
-    case TokenKind::kEqEqQuestion:
-    case TokenKind::kBangEqQuestion:
-      return true;
-    default:
-      return false;
-  }
-}
-
 FoldContext SharedContext(const ConstVal& a, const ConstVal& b) {
   return {std::max(a.width, b.width), !(a.is_signed && b.is_signed)};
 }
@@ -59,8 +29,22 @@ std::optional<uint32_t> CastWidth(const Expr* expr, const ScopeMap& scope) {
 
 }  // namespace
 
-bool AnswersOneBit(TokenKind op) {
-  return OperandsSelfDetermined(op) || OperandsSizedToEachOther(op);
+bool ComparesOperands(TokenKind op) {
+  switch (op) {
+    case TokenKind::kLt:
+    case TokenKind::kGt:
+    case TokenKind::kLtEq:
+    case TokenKind::kGtEq:
+    case TokenKind::kEqEq:
+    case TokenKind::kBangEq:
+    case TokenKind::kEqEqEq:
+    case TokenKind::kBangEqEq:
+    case TokenKind::kEqEqQuestion:
+    case TokenKind::kBangEqQuestion:
+      return true;
+    default:
+      return false;
+  }
 }
 
 ConstVal ReadInContext(const ConstVal& v, FoldContext ctx) {
@@ -75,14 +59,13 @@ std::optional<BinaryOperands> FoldBinaryOperands(const Expr* expr,
                                                  FoldContext ctx) {
   const TokenKind kOp = expr->op;
   const bool kLeftOnly = SizedByLeftOperand(kOp);
-  const bool kOneBit = AnswersOneBit(kOp);
-  const FoldContext kLeftCtx = kOneBit ? FoldContext{} : ctx;
-  const FoldContext kRightCtx = kOneBit || kLeftOnly ? FoldContext{} : ctx;
+  const bool kCompares = ComparesOperands(kOp);
+  const FoldContext kLeftCtx = kCompares ? FoldContext{} : ctx;
+  const FoldContext kRightCtx = kCompares || kLeftOnly ? FoldContext{} : ctx;
   auto lhs = ConstEvalFull(expr->lhs, scope, kLeftCtx);
   auto rhs = ConstEvalFull(expr->rhs, scope, kRightCtx);
   if (!lhs || !rhs) return std::nullopt;
-  if (kLeftOnly || OperandsSelfDetermined(kOp))
-    return BinaryOperands{*lhs, *rhs};
+  if (kLeftOnly) return BinaryOperands{*lhs, *rhs};
   const FoldContext kShared = SharedContext(*lhs, *rhs);
   if (FoldedOutside(*lhs, kShared))
     lhs = ConstEvalFull(expr->lhs, scope, kShared);

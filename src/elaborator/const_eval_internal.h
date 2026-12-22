@@ -130,7 +130,7 @@ std::optional<BinaryOperands> FoldBinaryOperands(const Expr* expr,
                                                  const ScopeMap& scope,
                                                  FoldContext ctx);
 
-bool AnswersOneBit(TokenKind op);
+bool ComparesOperands(TokenKind op);
 
 FoldContext DeclaredFoldContext(const RtlirParamDecl& pd);
 
