@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <format>
 #include <iostream>
 #include <optional>
 #include <string>
@@ -19,6 +20,8 @@
 #include "driver/cli_options.h"
 #include "driver/protect_license_libraries.h"
 #include "lexer/lexer.h"
+#include "parser/ast_design.h"
+#include "parser/ast_module.h"
 #include "parser/parser.h"
 #include "parser/precompiled_library.h"
 #include "preprocessor/preprocessor.h"
@@ -82,12 +85,10 @@ PrecompiledViewport RecordedViewport(
   return kept;
 }
 
-std::optional<PreprocessedSource> PreprocessOne(const std::string& path,
-                                                Preprocessor& preproc,
-                                                SourceManager& src_mgr) {
-  std::optional<std::string> content = ReadSource(path);
-  if (!content) return std::nullopt;
-  uint32_t file_id = src_mgr.AddFile(path, std::move(*content));
+PreprocessedSource PreprocessOne(const std::string& path, std::string content,
+                                 Preprocessor& preproc,
+                                 SourceManager& src_mgr) {
+  uint32_t file_id = src_mgr.AddFile(path, std::move(content));
   size_t origins = preproc.LineOrigins().size();
   size_t modules = preproc.ModuleDirectivesList().size();
   size_t cells = preproc.CellModuleNames().size();
@@ -117,38 +118,43 @@ std::optional<PreprocessedSource> PreprocessOne(const std::string& path,
   return out;
 }
 
-bool ParsesWithReports(const PreprocessedSource& source, SourceManager& src_mgr,
-                       DiagEngine& diag) {
-  uint32_t errors = diag.ErrorCount();
-  uint32_t file_id = src_mgr.AddPreprocessedFile(source.path, source.text,
-                                                 source.line_origins);
-  Arena arena;
-  Lexer lexer(src_mgr.FileContent(file_id), file_id, diag,
-              TextOrigin::kPreprocessorOutput);
-  Parser parser(lexer, arena, diag);
-  parser.Parse();
-  return diag.ErrorCount() == errors;
+struct Precompilation {
+  const std::string& library;
+  SourceManager& src_mgr;
+  DiagEngine& diag;
+  std::unordered_set<std::string> modules_written;
+};
+
+void WarnOfModulesGivenAgain(const CompilationUnit& unit, Precompilation& run) {
+  for (const ModuleDecl* decl : unit.modules) {
+    if (decl->is_extern) continue;
+    if (run.modules_written.emplace(decl->name).second) continue;
+    run.diag.Warning(decl->range.start,
+                     std::format("module '{}' is written to library '{}' more "
+                                 "than once in this invocation",
+                                 decl->name, run.library),
+                     Subclause("33.3.1.1"));
+  }
 }
 
-void WarnRecompiledInThisInvocation(const PreprocessedSource& source,
-                                    const CliOptions& opts,
-                                    std::unordered_set<std::string>& written,
-                                    DiagEngine& diag) {
-  for (const auto& name : PrecompiledLibrary::CellNames(source.text)) {
-    if (written.insert(name).second) continue;
-    diag.Warning(SourceLoc::None(),
-                 "'" + name + "' is compiled into library '" +
-                     opts.precompile_library +
-                     "' more than once in this invocation; the last one is "
-                     "kept",
-                 Subclause("33.3.1"));
-  }
+bool ParsesWithReports(const PreprocessedSource& source, Precompilation& run) {
+  uint32_t errors = run.diag.ErrorCount();
+  uint32_t file_id = run.src_mgr.AddPreprocessedFile(source.path, source.text,
+                                                     source.line_origins);
+  Arena arena;
+  Lexer lexer(run.src_mgr.FileContent(file_id), file_id, run.diag,
+              TextOrigin::kPreprocessorOutput);
+  Parser parser(lexer, arena, run.diag);
+  const CompilationUnit* unit = parser.Parse();
+  if (run.diag.ErrorCount() != errors) return false;
+  WarnOfModulesGivenAgain(*unit, run);
+  return true;
 }
 
 }  // namespace
 
 int RunPrecompile(const CliOptions& opts, SourceManager& src_mgr,
-                  DiagEngine& diag) {
+                  DiagEngine& diag, const PrecompileFiles& files) {
   if (opts.precompile_library.empty() || opts.precompile_output.empty()) {
     std::cerr << "--precompile-into and --precompile-out are used together\n";
     return 1;
@@ -157,24 +163,19 @@ int RunPrecompile(const CliOptions& opts, SourceManager& src_mgr,
   Preprocessor preproc(src_mgr, diag, PreprocConfigFor(opts, licenses.Asker()));
   std::vector<PreprocessedSource> sources;
   for (const auto& path : opts.source_files) {
-    std::optional<PreprocessedSource> source =
-        PreprocessOne(path, preproc, src_mgr);
-    if (!source) return 1;
-    sources.push_back(std::move(*source));
+    std::optional<std::string> content = files.read(path);
+    if (!content) return 1;
+    sources.push_back(
+        PreprocessOne(path, std::move(*content), preproc, src_mgr));
   }
   preproc.ReportUnterminatedKeywordRegions();
   if (diag.HasErrors()) return 1;
 
-  std::unordered_set<std::string> written;
+  Precompilation run{opts.precompile_library, src_mgr, diag, {}};
   for (const PreprocessedSource& source : sources) {
-    if (!ParsesWithReports(source, src_mgr, diag)) {
-      std::cerr << "could not precompile " << source.path << " into "
-                << opts.precompile_output << "\n";
-      return 1;
-    }
-    WarnRecompiledInThisInvocation(source, opts, written, diag);
-    if (!PrecompiledLibrary::Save(source.text, opts.precompile_library,
-                                  opts.precompile_output, source.directives)) {
+    if (!ParsesWithReports(source, run) ||
+        !files.save(source.text, opts.precompile_library,
+                    opts.precompile_output, source.directives)) {
       std::cerr << "could not precompile " << source.path << " into "
                 << opts.precompile_output << "\n";
       return 1;

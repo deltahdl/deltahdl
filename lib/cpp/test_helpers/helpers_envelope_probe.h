@@ -11,6 +11,7 @@
 #include "helpers_diagnostic_view.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_envelope.h"
+#include "preprocessor/protect_license.h"
 
 using namespace delta;
 

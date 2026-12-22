@@ -45,6 +45,7 @@ void RecordNestedClassNames(const ClassDecl& cls, std::string_view scope,
 struct InstantiatedCell {
   std::string_view name;
   SourceLoc loc;
+  bool is_primitive = false;
 };
 
 void CollectInstantiations(const std::vector<ModuleItem*>& items,

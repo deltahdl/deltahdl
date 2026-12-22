@@ -383,8 +383,8 @@ int RunSeparateCompilationBind(const delta::CliOptions& opts,
   if (opts.dump_ir) DumpIr(design);
   if (opts.lint_only || opts.parse_only) return 0;
   delta::ProtectLicenseLibraries licenses;
-  if (!delta::PrecompiledRuntimeLicensesGranted(opts.precompiled_libs, licenses,
-                                                diag)) {
+  if (!delta::RuntimeLicensesGranted(binder.RuntimeLicenses(), licenses.Asker(),
+                                     diag)) {
     return 1;
   }
   return delta::RunOnStackOf(kDeepStackBytes, [&] {
@@ -512,7 +512,7 @@ int RunSeparateUnits(const delta::CliOptions& opts,
   AddMapConfigs(*units.cu, lib_map);
   return RunParsedUnit(opts, lib_map, units, diag, [&] {
     return delta::RuntimeLicensesGranted(
-        parsed.units.back().pp.runtime_licenses, licenses, diag);
+        parsed.units.back().pp.runtime_licenses, licenses.Asker(), diag);
   });
 }
 
@@ -578,7 +578,8 @@ static int RunCommandLine(int argc, char* argv[]) {
   if (!TagDesignElementLibraries(*cu, pp, lib_map, diag)) return 1;
   AddMapConfigs(*cu, lib_map);
   return RunParsedUnit(opts, lib_map, ParsedUnits{cu, {}}, diag, [&] {
-    return delta::RuntimeLicensesGranted(pp.runtime_licenses, licenses, diag);
+    return delta::RuntimeLicensesGranted(pp.runtime_licenses, licenses.Asker(),
+                                         diag);
   });
 }
 

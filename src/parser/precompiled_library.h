@@ -2,6 +2,8 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <istream>
+#include <ostream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -32,19 +34,26 @@ struct PrecompiledDirectives {
   std::vector<PrecompiledViewport> viewports;
 };
 
+struct PrecompiledLoad {
+  CompilationUnit& target;
+  SourceManager& mgr;
+  Arena& arena;
+  DiagEngine& diag;
+  std::vector<ProtectRuntimeLicense>& runtime_licenses;
+};
+
 class PrecompiledLibrary {
  public:
   static bool Save(std::string_view source, std::string_view library,
                    const std::filesystem::path& path,
                    const PrecompiledDirectives& directives = {});
 
-  static std::vector<std::string> CellNames(std::string_view source);
+  static void Write(std::ostream& os, std::string_view source,
+                    std::string_view library,
+                    const PrecompiledDirectives& directives, bool first);
 
-  static bool Load(const std::filesystem::path& path, CompilationUnit& target,
-                   SourceManager& mgr, Arena& arena, DiagEngine& diag);
-
-  static std::vector<ProtectLicense> RuntimeLicenses(
-      const std::filesystem::path& path);
+  static bool Load(std::istream& is, const std::filesystem::path& path,
+                   const PrecompiledLoad& into);
 };
 
 }  // namespace delta

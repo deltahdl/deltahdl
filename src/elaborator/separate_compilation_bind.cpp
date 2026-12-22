@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <filesystem>
 #include <format>
+#include <fstream>
+#include <ios>
+#include <istream>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -27,8 +30,8 @@ ModuleDecl* FindNamedInLibrary(const std::vector<ModuleDecl*>& decls,
                                std::string_view library,
                                std::string_view name) {
   for (auto* decl : decls) {
-    if (!library.empty() && decl->library != library) continue;
-    if (decl->name == name) return decl;
+    if (decl->is_extern || decl->name != name) continue;
+    if (library.empty() || decl->library == library) return decl;
   }
   return nullptr;
 }
@@ -44,7 +47,7 @@ ModuleDecl* FindDescendableCell(const CompilationUnit& unit,
 
 bool HoldsPrimitive(const CompilationUnit& unit, std::string_view name) {
   for (const auto* udp : unit.udps) {
-    if (udp->name == name) return true;
+    if (!udp->is_extern && udp->name == name) return true;
   }
   return false;
 }
@@ -53,10 +56,9 @@ void CollectNestedCellNames(const std::vector<ModuleItem*>& items,
                             std::unordered_set<std::string_view>& names) {
   for (const auto* item : items) {
     if (item->kind == ModuleItemKind::kNestedModuleDecl) {
-      if (item->nested_module_decl != nullptr) {
-        names.insert(item->nested_module_decl->name);
-        CollectNestedCellNames(item->nested_module_decl->items, names);
-      }
+      const ModuleDecl* nested = item->nested_module_decl;
+      if (!nested->is_extern) names.insert(nested->name);
+      CollectNestedCellNames(nested->items, names);
       continue;
     }
     CollectNestedCellNames(item->gen_body, names);
@@ -88,7 +90,14 @@ SeparateCompilationBinder::SeparateCompilationBinder(SourceManager& mgr,
     : mgr_(mgr), arena_(arena), diag_(diag) {}
 
 bool SeparateCompilationBinder::LoadLibrary(const std::filesystem::path& path) {
-  if (PrecompiledLibrary::Load(path, unit_, mgr_, arena_, diag_)) return true;
+  std::ifstream is(path, std::ios::binary);
+  return LoadLibrary(is, path);
+}
+
+bool SeparateCompilationBinder::LoadLibrary(std::istream& is,
+                                            const std::filesystem::path& path) {
+  const PrecompiledLoad kInto{unit_, mgr_, arena_, diag_, runtime_licenses_};
+  if (PrecompiledLibrary::Load(is, path, kInto)) return true;
   std::string where = path.string();
   diag_.Error(SourceLoc::None(),
               std::format("no cells read from library '{}'", where),

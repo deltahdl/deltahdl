@@ -49,11 +49,6 @@ struct PreprocConfig {
   ProtectLicenseAsk ask_license;
 };
 
-struct ProtectRuntimeLicense {
-  ProtectLicense license;
-  SourceLoc loc;
-};
-
 struct CondState {
   bool active;
   bool any_taken;

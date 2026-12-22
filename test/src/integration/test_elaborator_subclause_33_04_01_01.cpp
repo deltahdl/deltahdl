@@ -1,14 +1,8 @@
 #include <gtest/gtest.h>
 
-#include "common/arena.h"
-#include "common/source_mgr.h"
-#include "elaborator/separate_compilation_bind.h"
 #include "fixture_config_unit.h"
-#include "fixture_diagnosed.h"
 #include "fixture_scratch_dir.h"
-#include "helpers_reported_error.h"
 #include "parser/library_map.h"
-#include "parser/precompiled_library.h"
 
 using namespace delta;
 namespace {
@@ -65,32 +59,6 @@ TEST(ConfigDesignStatement, MixedOmittedAndExplicitLibrariesResolvedPerCell) {
   EXPECT_EQ(u.cu->configs[0]->design_cells[0].cell, "c");
   EXPECT_EQ(u.cu->configs[0]->design_cells[1].library, "work");
   EXPECT_EQ(u.cu->configs[0]->design_cells[1].cell, "d");
-}
-
-struct ConfigBindHarness {
-  SourceManager mgr;
-  Arena arena;
-  GuardedDiagEngine diag{mgr};
-  SeparateCompilationBinder binder{mgr, arena, diag};
-};
-
-TEST(ConfigDesignStatement, ConfigNamingNoDesignIsReportedAtItsDeclaration) {
-  ScratchDir tmp;
-  auto path = tmp.dir / "rtl.dpl";
-  ASSERT_TRUE(
-      PrecompiledLibrary::Save("module top;\n"
-                               "endmodule\n"
-                               "config cfg_empty;\n"
-                               "  design;\n"
-                               "endconfig\n",
-                               "rtlLib", path));
-
-  ConfigBindHarness h;
-  ASSERT_TRUE(h.binder.LoadLibrary(path));
-  EXPECT_EQ(h.binder.BindConfig("cfg_empty"), nullptr);
-  EXPECT_TRUE(ReportedError(h.diag.Diagnostics(),
-                            "config 'cfg_empty' names no design", 3,
-                            "33.4.1.1"));
 }
 
 }  // namespace

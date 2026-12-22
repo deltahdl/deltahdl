@@ -10,6 +10,9 @@
 #include <fstream>
 #include <ios>
 #include <iostream>
+#include <istream>
+#include <ostream>
+#include <set>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -36,7 +39,7 @@ namespace {
 constexpr char kMagic[] = "DPLIB006";
 constexpr std::streamsize kMagicLen = 8;
 
-void WriteU32(std::ofstream& os, uint32_t v) {
+void WriteU32(std::ostream& os, uint32_t v) {
   unsigned char buf[4] = {
       static_cast<unsigned char>(v),
       static_cast<unsigned char>(v >> 8U),
@@ -46,7 +49,7 @@ void WriteU32(std::ofstream& os, uint32_t v) {
   os.write(reinterpret_cast<const char*>(buf), 4);
 }
 
-bool ReadU32(std::ifstream& is, uint32_t& v) {
+bool ReadU32(std::istream& is, uint32_t& v) {
   unsigned char buf[4];
   if (!is.read(reinterpret_cast<char*>(buf), 4)) return false;
   v = static_cast<uint32_t>(buf[0]) | (static_cast<uint32_t>(buf[1]) << 8U) |
@@ -55,26 +58,25 @@ bool ReadU32(std::ifstream& is, uint32_t& v) {
   return true;
 }
 
-bool ReadBytes(std::ifstream& is, std::string& out, uint32_t n) {
+bool ReadBytes(std::istream& is, std::string& out, uint32_t n) {
   out.resize(n);
-  if (n == 0) return true;
   return static_cast<bool>(is.read(out.data(), n));
 }
 
-void WriteU8(std::ofstream& os, uint8_t v) {
+void WriteU8(std::ostream& os, uint8_t v) {
   os.write(reinterpret_cast<const char*>(&v), 1);
 }
 
-bool ReadU8(std::ifstream& is, uint8_t& v) {
+bool ReadU8(std::istream& is, uint8_t& v) {
   return static_cast<bool>(is.read(reinterpret_cast<char*>(&v), 1));
 }
 
-void WriteU64(std::ofstream& os, uint64_t v) {
+void WriteU64(std::ostream& os, uint64_t v) {
   WriteU32(os, static_cast<uint32_t>(v));
   WriteU32(os, static_cast<uint32_t>(v >> 32U));
 }
 
-bool ReadU64(std::ifstream& is, uint64_t& v) {
+bool ReadU64(std::istream& is, uint64_t& v) {
   uint32_t lo = 0;
   uint32_t hi = 0;
   if (!ReadU32(is, lo) || !ReadU32(is, hi)) return false;
@@ -82,17 +84,17 @@ bool ReadU64(std::ifstream& is, uint64_t& v) {
   return true;
 }
 
-void WriteString(std::ofstream& os, std::string_view s) {
+void WriteString(std::ostream& os, std::string_view s) {
   WriteU32(os, static_cast<uint32_t>(s.size()));
-  if (!s.empty()) os.write(s.data(), static_cast<std::streamsize>(s.size()));
+  os.write(s.data(), static_cast<std::streamsize>(s.size()));
 }
 
-bool ReadString(std::ifstream& is, std::string& s) {
+bool ReadString(std::istream& is, std::string& s) {
   uint32_t len = 0;
   return ReadU32(is, len) && ReadBytes(is, s, len);
 }
 
-void WriteModuleDirectives(std::ofstream& os, const ModuleDirectives& d) {
+void WriteModuleDirectives(std::ostream& os, const ModuleDirectives& d) {
   WriteString(os, d.module);
   WriteU64(os, d.decay_ticks);
   WriteU8(os, d.decay_infinite ? 1 : 0);
@@ -127,7 +129,7 @@ struct DirectiveBytes {
   uint64_t decay_real = 0;
 };
 
-bool ReadModuleDirectives(std::ifstream& is, ModuleDirectives& d) {
+bool ReadModuleDirectives(std::istream& is, ModuleDirectives& d) {
   DirectiveBytes b;
   bool read = ReadString(is, d.module) && ReadU64(is, d.decay_ticks) &&
               ReadU8(is, b.decay_infinite) && ReadU32(is, d.strength) &&
@@ -156,7 +158,7 @@ bool ReadModuleDirectives(std::ifstream& is, ModuleDirectives& d) {
   return true;
 }
 
-void WriteRuntimeLicense(std::ofstream& os, const ProtectLicense& license) {
+void WriteRuntimeLicense(std::ostream& os, const ProtectLicense& license) {
   WriteString(os, license.library);
   WriteString(os, license.entry);
   WriteString(os, license.feature);
@@ -166,7 +168,7 @@ void WriteRuntimeLicense(std::ofstream& os, const ProtectLicense& license) {
   WriteU8(os, license.has_match ? 1 : 0);
 }
 
-bool ReadRuntimeLicense(std::ifstream& is, ProtectLicense& license) {
+bool ReadRuntimeLicense(std::istream& is, ProtectLicense& license) {
   uint8_t has_exit = 0;
   uint8_t has_match = 0;
   bool read = ReadString(is, license.library) &&
@@ -181,7 +183,7 @@ bool ReadRuntimeLicense(std::ifstream& is, ProtectLicense& license) {
   return true;
 }
 
-void WriteViewport(std::ofstream& os, const PrecompiledViewport& viewport) {
+void WriteViewport(std::ostream& os, const PrecompiledViewport& viewport) {
   WriteString(os, viewport.object);
   WriteString(os, viewport.access);
   WriteU32(os, viewport.line);
@@ -189,13 +191,13 @@ void WriteViewport(std::ofstream& os, const PrecompiledViewport& viewport) {
   WriteU32(os, viewport.last_line);
 }
 
-bool ReadViewport(std::ifstream& is, PrecompiledViewport& viewport) {
+bool ReadViewport(std::istream& is, PrecompiledViewport& viewport) {
   return ReadString(is, viewport.object) && ReadString(is, viewport.access) &&
          ReadU32(is, viewport.line) && ReadU32(is, viewport.first_line) &&
          ReadU32(is, viewport.last_line);
 }
 
-void WriteDirectives(std::ofstream& os, const PrecompiledDirectives& d) {
+void WriteDirectives(std::ostream& os, const PrecompiledDirectives& d) {
   WriteU32(os, static_cast<uint32_t>(d.modules.size()));
   for (const ModuleDirectives& m : d.modules) WriteModuleDirectives(os, m);
   WriteU32(os, static_cast<uint32_t>(d.cell_modules.size()));
@@ -213,7 +215,7 @@ void WriteDirectives(std::ofstream& os, const PrecompiledDirectives& d) {
 }
 
 template <typename T, typename ReadOne>
-bool ReadList(std::ifstream& is, std::vector<T>& out, ReadOne read_one) {
+bool ReadList(std::istream& is, std::vector<T>& out, ReadOne read_one) {
   uint32_t count = 0;
   if (!ReadU32(is, count)) return false;
   for (uint32_t i = 0; i < count; ++i) {
@@ -224,7 +226,7 @@ bool ReadList(std::ifstream& is, std::vector<T>& out, ReadOne read_one) {
   return true;
 }
 
-bool ReadDirectives(std::ifstream& is, PrecompiledDirectives& d) {
+bool ReadDirectives(std::istream& is, PrecompiledDirectives& d) {
   return ReadList(is, d.modules, ReadModuleDirectives) &&
          ReadList(is, d.cell_modules, ReadString) &&
          ReadList(is, d.runtime_licenses, ReadRuntimeLicense) &&
@@ -232,34 +234,12 @@ bool ReadDirectives(std::ifstream& is, PrecompiledDirectives& d) {
          ReadList(is, d.viewports, ReadViewport);
 }
 
-const CompilationUnit* ParseSilently(std::string_view source,
-                                     SourceManager& mgr, Arena& arena) {
-  DiagEngine diag(mgr);
-  diag.PushSuppress();
-  uint32_t fid = mgr.AddFile("<precompile>", std::string(source));
-  Lexer lex(mgr.FileContent(fid), fid, diag, TextOrigin::kPreprocessorOutput);
-  Parser parser(lex, arena, diag);
-  const CompilationUnit* cu = parser.Parse();
-  if (diag.SuppressedErrorCount() != 0) return nullptr;
-  return cu;
-}
-
-bool ParsesCleanly(std::string_view source) {
-  SourceManager mgr;
-  Arena arena;
-  return ParseSilently(source, mgr, arena) != nullptr;
-}
-
 bool AppendRecord(std::string_view source, std::string_view library,
                   const std::filesystem::path& path, bool first,
                   const PrecompiledDirectives& directives) {
   std::ofstream os(path, std::ios::binary | std::ios::app);
   if (!os.good()) return false;
-  if (first) os.write(kMagic, kMagicLen);
-
-  WriteString(os, library);
-  WriteString(os, source);
-  WriteDirectives(os, directives);
+  PrecompiledLibrary::Write(os, source, library, directives, first);
   os.flush();
   return os.good();
 }
@@ -294,23 +274,24 @@ struct Record {
   PrecompiledDirectives directives;
 };
 
-bool ReadRecord(std::ifstream& is, Record& record) {
-  return ReadString(is, record.library) && ReadString(is, record.source) &&
-         ReadDirectives(is, record.directives);
+std::size_t LineCount(std::string_view source) {
+  return static_cast<std::size_t>(std::ranges::count(source, '\n')) + 1;
 }
 
-struct LoadContext {
-  CompilationUnit& target;
-  SourceManager& mgr;
-  Arena& arena;
-  DiagEngine& diag;
-};
+bool AreLinesOf(const std::vector<uint32_t>& lines, std::string_view source) {
+  const std::size_t kLast = LineCount(source);
+  return std::ranges::all_of(
+      lines, [kLast](uint32_t line) { return line >= 1 && line <= kLast; });
+}
+
+bool ReadRecord(std::istream& is, Record& record) {
+  return ReadString(is, record.library) && ReadString(is, record.source) &&
+         ReadDirectives(is, record.directives) &&
+         AreLinesOf(record.directives.protected_lines, record.source);
+}
 
 bool EnvelopeOfCell(const EnvelopeViewport& viewport, const ModuleDecl& cell) {
-  if (viewport.region_source == 0 ||
-      cell.range.start.file_id != viewport.region_source) {
-    return false;
-  }
+  if (cell.range.start.file_id != viewport.region_source) return false;
   const uint32_t kStart = cell.range.start.line;
   if (kStart >= viewport.first_line && kStart <= viewport.last_line) {
     const std::string_view kObject = viewport.object;
@@ -328,9 +309,8 @@ void DropReplacedViewports(
   for (const auto* list :
        {&target.modules, &target.interfaces, &target.programs}) {
     for (const ModuleDecl* cell : *list) {
-      if (cell->library == library && definitions.contains(cell->name)) {
-        replaced.push_back(cell);
-      }
+      if (cell->is_extern || cell->library != library) continue;
+      if (definitions.contains(cell->name)) replaced.push_back(cell);
     }
   }
   if (replaced.empty()) return;
@@ -349,22 +329,53 @@ void DropCells(std::vector<Decl*>& cells, std::string_view library,
   });
 }
 
-void ReplaceRecompiledCells(CompilationUnit& target, const CompilationUnit& cu,
-                            std::string_view library, SourceManager& mgr) {
-  std::unordered_set<std::string_view> definitions;
+struct GivenNames {
+  std::unordered_set<std::string_view> defined;
+  std::unordered_set<std::string_view> declared_extern;
+};
+
+template <typename Decl>
+void TakeNames(const std::vector<Decl*>& decls, GivenNames& names) {
+  for (const Decl* decl : decls) {
+    auto& given = decl->is_extern ? names.declared_extern : names.defined;
+    given.insert(decl->name);
+  }
+}
+
+template <typename Decl>
+void DropRecompiled(std::vector<Decl*>& cells, std::string_view library,
+                    const GivenNames& names) {
+  std::set<std::pair<std::string_view, uint32_t>> replaced;
+  for (const Decl* cell : cells) {
+    if (cell->is_extern || cell->library != library) continue;
+    if (!names.defined.contains(cell->name)) continue;
+    replaced.emplace(cell->name, cell->range.start.file_id);
+  }
+  std::erase_if(cells, [&](const Decl* cell) {
+    if (replaced.contains({cell->name, cell->range.start.file_id})) return true;
+    return cell->is_extern && cell->library == library &&
+           names.declared_extern.contains(cell->name);
+  });
+}
+
+void ReplaceRecompiledCells(const PrecompiledLoad& into,
+                            const CompilationUnit& cu,
+                            std::string_view library) {
+  GivenNames names;
   for (const auto* list :
        {&cu.modules, &cu.interfaces, &cu.programs, &cu.checkers}) {
-    for (const auto* m : *list) definitions.insert(m->name);
+    TakeNames(*list, names);
   }
-  for (const auto* u : cu.udps) definitions.insert(u->name);
-  for (const auto* c : cu.configs) definitions.insert(c->name);
-  DropReplacedViewports(target, library, definitions, mgr);
-  DropCells(target.modules, library, definitions);
-  DropCells(target.interfaces, library, definitions);
-  DropCells(target.programs, library, definitions);
-  DropCells(target.checkers, library, definitions);
-  DropCells(target.udps, library, definitions);
-  DropCells(target.configs, library, definitions);
+  TakeNames(cu.udps, names);
+  for (const auto* c : cu.configs) names.defined.insert(c->name);
+  CompilationUnit& target = into.target;
+  DropReplacedViewports(target, library, names.defined, into.mgr);
+  for (auto* list : {&target.modules, &target.interfaces, &target.programs,
+                     &target.checkers}) {
+    DropRecompiled(*list, library, names);
+  }
+  DropRecompiled(target.udps, library, names);
+  DropCells(target.configs, library, names.defined);
   std::unordered_set<std::string_view> packages;
   for (const auto* p : cu.packages) packages.insert(p->name);
   DropCells(target.packages, library, packages);
@@ -377,10 +388,8 @@ uint32_t RegisterRecordText(const std::filesystem::path& path, Record& record,
     return mgr.AddFile(path.string(), std::move(record.source));
   const uint32_t kCopy = mgr.AddFile(path.string(), record.source);
   mgr.MarkProtected(kCopy);
-  std::vector<OutputLineOrigin> origins(
-      static_cast<std::size_t>(std::ranges::count(record.source, '\n')) + 1);
+  std::vector<OutputLineOrigin> origins(LineCount(record.source));
   for (uint32_t line : sealed) {
-    if (line == 0 || line > origins.size()) continue;
     origins[line - 1] = OutputLineOrigin{kCopy, line};
   }
   return mgr.AddPreprocessedFile(path.string(), std::move(record.source),
@@ -402,30 +411,25 @@ void AddRecordViewports(const Record& record, uint32_t fid,
 }
 
 bool LoadRecord(const std::filesystem::path& path, Record& record,
-                LoadContext& ctx) {
-  uint32_t fid = RegisterRecordText(path, record, ctx.mgr);
-  AddRecordViewports(record, fid, ctx.mgr);
-  Lexer lex(ctx.mgr.FileContent(fid), fid, ctx.diag,
+                const PrecompiledLoad& into) {
+  uint32_t fid = RegisterRecordText(path, record, into.mgr);
+  AddRecordViewports(record, fid, into.mgr);
+  Lexer lex(into.mgr.FileContent(fid), fid, into.diag,
             TextOrigin::kPreprocessorOutput);
-  Parser parser(lex, ctx.arena, ctx.diag);
+  Parser parser(lex, into.arena, into.diag);
   auto* cu = parser.Parse();
-  if (cu == nullptr || ctx.diag.HasErrors()) return false;
+  if (into.diag.HasErrors()) return false;
 
   MarkCellModules(cu, record.directives.cell_modules);
   ApplyModuleDirectives(cu, record.directives.modules);
   const std::string& library = record.library;
-  TagCells(*cu, library, ctx.arena);
-  ReplaceRecompiledCells(ctx.target, *cu, library, ctx.mgr);
-  AppendCellDeclarations(ctx.target, *cu);
+  TagCells(*cu, library, into.arena);
+  ReplaceRecompiledCells(into, *cu, library);
+  AppendCellDeclarations(into.target, *cu);
+  for (ProtectLicense& license : record.directives.runtime_licenses) {
+    into.runtime_licenses.push_back({std::move(license), SourceLoc::None()});
+  }
   return true;
-}
-
-bool OpenRecords(const std::filesystem::path& path, std::ifstream& is) {
-  is.open(path, std::ios::binary);
-  if (!is.good()) return false;
-  char magic[kMagicLen];
-  if (!is.read(magic, kMagicLen)) return false;
-  return std::memcmp(magic, kMagic, kMagicLen) == 0;
 }
 
 }  // namespace
@@ -433,9 +437,6 @@ bool OpenRecords(const std::filesystem::path& path, std::ifstream& is) {
 bool PrecompiledLibrary::Save(std::string_view source, std::string_view library,
                               const std::filesystem::path& path,
                               const PrecompiledDirectives& directives) {
-  if (library.empty()) return false;
-  if (!ParsesCleanly(source)) return false;
-
   std::error_code ec;
   std::uintmax_t held = std::filesystem::file_size(path, ec);
   if (ec == std::errc::no_such_file_or_directory) {
@@ -455,51 +456,28 @@ bool PrecompiledLibrary::Save(std::string_view source, std::string_view library,
   return false;
 }
 
-std::vector<std::string> PrecompiledLibrary::CellNames(
-    std::string_view source) {
-  SourceManager mgr;
-  Arena arena;
-  const CompilationUnit* cu = ParseSilently(source, mgr, arena);
-  std::vector<std::string> names;
-  if (cu == nullptr) return names;
-  for (const auto* list :
-       {&cu->modules, &cu->interfaces, &cu->programs, &cu->checkers}) {
-    for (const auto* m : *list) names.emplace_back(m->name);
-  }
-  for (const auto* u : cu->udps) names.emplace_back(u->name);
-  for (const auto* c : cu->configs) names.emplace_back(c->name);
-  return names;
+void PrecompiledLibrary::Write(std::ostream& os, std::string_view source,
+                               std::string_view library,
+                               const PrecompiledDirectives& directives,
+                               bool first) {
+  if (first) os.write(kMagic, kMagicLen);
+  WriteString(os, library);
+  WriteString(os, source);
+  WriteDirectives(os, directives);
 }
 
-bool PrecompiledLibrary::Load(const std::filesystem::path& path,
-                              CompilationUnit& target, SourceManager& mgr,
-                              Arena& arena, DiagEngine& diag) {
-  std::ifstream is;
-  if (!OpenRecords(path, is)) return false;
-
-  LoadContext ctx{target, mgr, arena, diag};
-  while (true) {
-    if (is.peek() == EOF) break;
-    Record record;
-    if (!ReadRecord(is, record)) return false;
-    if (!LoadRecord(path, record, ctx)) return false;
-  }
-  return true;
-}
-
-std::vector<ProtectLicense> PrecompiledLibrary::RuntimeLicenses(
-    const std::filesystem::path& path) {
-  std::vector<ProtectLicense> licenses;
-  std::ifstream is;
-  if (!OpenRecords(path, is)) return licenses;
+bool PrecompiledLibrary::Load(std::istream& is,
+                              const std::filesystem::path& path,
+                              const PrecompiledLoad& into) {
+  char magic[kMagicLen];
+  if (!is.read(magic, kMagicLen)) return false;
+  if (std::memcmp(magic, kMagic, kMagicLen) != 0) return false;
   while (is.peek() != EOF) {
     Record record;
-    if (!ReadRecord(is, record)) return {};
-    for (ProtectLicense& license : record.directives.runtime_licenses) {
-      licenses.push_back(std::move(license));
-    }
+    if (!ReadRecord(is, record)) return false;
+    if (!LoadRecord(path, record, into)) return false;
   }
-  return licenses;
+  return !is.bad();
 }
 
 }  // namespace delta

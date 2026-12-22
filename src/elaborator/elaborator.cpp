@@ -71,14 +71,14 @@ namespace {
 
 void CollectItemInstantiations(const ModuleItem* item,
                                std::vector<InstantiatedCell>& cells) {
-  if (item->kind == ModuleItemKind::kModuleInst) {
-    if (!item->inst_module.empty())
-      cells.push_back({item->inst_module, item->loc});
+  if (item->kind == ModuleItemKind::kModuleInst ||
+      item->kind == ModuleItemKind::kUdpInst) {
+    cells.push_back(
+        {item->inst_module, item->loc, item->kind == ModuleItemKind::kUdpInst});
     return;
   }
   if (item->kind == ModuleItemKind::kNestedModuleDecl) {
-    if (item->nested_module_decl != nullptr)
-      CollectInstantiations(item->nested_module_decl->items, cells);
+    CollectInstantiations(item->nested_module_decl->items, cells);
     return;
   }
   CollectInstantiations(item->gen_body, cells);
@@ -155,7 +155,9 @@ void CollectInstantiatedNames(const std::vector<ModuleItem*>& items,
                               std::unordered_set<std::string_view>& names) {
   std::vector<InstantiatedCell> cells;
   CollectInstantiations(items, cells);
-  for (const auto& cell : cells) names.insert(cell.name);
+  for (const auto& cell : cells) {
+    if (!cell.is_primitive) names.insert(cell.name);
+  }
 }
 
 bool UseClauseNamesConfig(const ConfigRule* rule, const ConfigDecl* cfg,

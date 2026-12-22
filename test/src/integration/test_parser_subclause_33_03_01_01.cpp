@@ -1,8 +1,11 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <fstream>
 #include <initializer_list>
+#include <ios>
 #include <string>
+#include <vector>
 
 #include "common/arena.h"
 #include "common/source_mgr.h"
@@ -16,6 +19,7 @@
 #include "parser/ast_module.h"
 #include "parser/library_map.h"
 #include "parser/precompiled_library.h"
+#include "preprocessor/protect_license.h"
 
 using namespace delta;
 namespace {
@@ -267,8 +271,10 @@ TEST(PrecompileAcrossInvocations,
   EXPECT_TRUE(diag.Diagnostics().empty());
   Arena arena;
   CompilationUnit held;
-  ASSERT_TRUE(
-      PrecompiledLibrary::Load(opts.precompile_output, held, mgr, arena, diag));
+  std::vector<ProtectRuntimeLicense> licenses;
+  std::ifstream is(opts.precompile_output, std::ios::binary);
+  ASSERT_TRUE(PrecompiledLibrary::Load(is, opts.precompile_output,
+                                       {held, mgr, arena, diag, licenses}));
   ASSERT_EQ(held.modules.size(), 1u);
   EXPECT_EQ(held.modules[0]->library, "rtlLib");
   EXPECT_EQ(held.modules[0]->params.size(), 1u);

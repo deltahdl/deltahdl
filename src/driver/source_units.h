@@ -10,7 +10,7 @@
 #include "common/types.h"
 #include "driver/cli_options.h"
 #include "driver/protect_license_libraries.h"
-#include "preprocessor/preprocessor.h"
+#include "preprocessor/protect_license.h"
 
 namespace delta {
 

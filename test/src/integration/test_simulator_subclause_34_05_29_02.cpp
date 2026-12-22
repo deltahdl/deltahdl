@@ -6,11 +6,13 @@
 #include <string_view>
 #include <vector>
 
+#include "common/arena.h"
 #include "common/source_loc.h"
 #include "common/source_mgr.h"
 #include "driver/cli_options.h"
 #include "driver/precompile_run.h"
 #include "driver/protect_license_libraries.h"
+#include "elaborator/separate_compilation_bind.h"
 #include "fixture_diagnosed.h"
 #include "fixture_scratch_dir.h"
 #include "helpers_encrypting_run.h"
@@ -18,7 +20,6 @@
 #include "helpers_reported_error.h"
 #include "helpers_temp_file.h"
 #include "parser/precompiled_library.h"
-#include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_license.h"
 
 using namespace delta;
@@ -46,7 +47,9 @@ struct RuntimeAsking {
         {library.Asking(feature, match), SourceLoc{file_id, line, 1}});
   }
 
-  bool Granted() { return RuntimeLicensesGranted(licenses, libraries, diag); }
+  bool Granted() {
+    return RuntimeLicensesGranted(licenses, libraries.Asker(), diag);
+  }
 };
 
 TEST(ProtectRuntimeLicenseAsking, MatchingAnswersLetExecutionBegin) {
@@ -89,6 +92,8 @@ struct BindAsking {
   SourceManager mgr;
   GuardedDiagEngine diag{mgr};
   ProtectLicenseLibraries libraries;
+  Arena arena;
+  SeparateCompilationBinder binder{mgr, arena, diag};
   std::string dpl = (library.scratch.dir / "ip.dpl").string();
 
   void Precompiled(std::string_view feature) {
@@ -99,7 +104,9 @@ struct BindAsking {
   }
 
   bool Granted() {
-    return PrecompiledRuntimeLicensesGranted({dpl}, libraries, diag);
+    EXPECT_TRUE(binder.LoadLibrary(dpl));
+    return RuntimeLicensesGranted(binder.RuntimeLicenses(), libraries.Asker(),
+                                  diag);
   }
 };
 
@@ -157,11 +164,13 @@ TEST(ProtectRuntimeLicenseAsking, ThePrecompileKeepsTheLicenceItMet) {
   SourceManager mgr;
   GuardedDiagEngine diag{mgr};
   ASSERT_EQ(RunPrecompile(opts, mgr, diag), 0);
-  std::vector<ProtectLicense> kept =
-      PrecompiledLibrary::RuntimeLicenses(opts.precompile_output);
+  Arena arena;
+  SeparateCompilationBinder binder{mgr, arena, diag};
+  ASSERT_TRUE(binder.LoadLibrary(opts.precompile_output));
+  const std::vector<ProtectRuntimeLicense>& kept = binder.RuntimeLicenses();
   ASSERT_EQ(kept.size(), 1u);
-  EXPECT_EQ(kept[0].feature, "simulate");
-  EXPECT_EQ(kept[0].match, 7u);
+  EXPECT_EQ(kept[0].license.feature, "simulate");
+  EXPECT_EQ(kept[0].license.match, 7u);
 }
 
 }  // namespace

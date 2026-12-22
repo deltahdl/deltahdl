@@ -1,10 +1,8 @@
 #pragma once
 
-#include <string>
 #include <vector>
 
 #include "common/diagnostic.h"
-#include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_license.h"
 
 namespace delta {
@@ -29,11 +27,6 @@ class ProtectLicenseLibraries {
 };
 
 bool RuntimeLicensesGranted(const std::vector<ProtectRuntimeLicense>& licenses,
-                            ProtectLicenseLibraries& libraries,
-                            DiagEngine& diag);
-
-bool PrecompiledRuntimeLicensesGranted(
-    const std::vector<std::string>& library_paths,
-    ProtectLicenseLibraries& libraries, DiagEngine& diag);
+                            const ProtectLicenseAsk& ask, DiagEngine& diag);
 
 }  // namespace delta

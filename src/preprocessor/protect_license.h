@@ -5,6 +5,8 @@
 #include <string>
 #include <string_view>
 
+#include "common/source_loc.h"
+
 namespace delta {
 
 inline constexpr std::string_view kDecryptLicenseKeyword = "decrypt_license";
@@ -25,6 +27,11 @@ struct ProtectLicense {
   uint64_t match = 0;
   bool has_match = false;
   bool stated = false;
+};
+
+struct ProtectRuntimeLicense {
+  ProtectLicense license;
+  SourceLoc loc;
 };
 
 ProtectLicense ParseProtectLicense(std::string_view value);

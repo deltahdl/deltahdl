@@ -2,6 +2,7 @@
 
 #include "common/diagnostic.h"
 #include "elaborator/elaborator.h"
+#include "fixture_config_unit.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 #include "lexer/lexer.h"
@@ -196,6 +197,31 @@ TEST(TopLevelModules, AutoTopExcludesModuleInstantiatedOnlyInGenerateFor) {
   ASSERT_EQ(design->top_modules.size(), 1u);
   EXPECT_EQ(design->top_modules[0]->name, "wrapper");
   EXPECT_FALSE(HasTopNamed(design, "child"));
+}
+
+TEST(TopLevelModules, AutoTopRootsAModuleWhoseNameOnlyAPrimitiveInstanceUses) {
+  ConfigUnit u;
+  ASSERT_TRUE(
+      u.Parse("primitive same(output o, input i);\n"
+              "  table\n"
+              "    0 : 0;\n"
+              "    1 : 1;\n"
+              "  endtable\n"
+              "endprimitive\n"
+              "module same;\n"
+              "endmodule\n"
+              "module user;\n"
+              "  wire y, a;\n"
+              "  same p(y, a);\n"
+              "endmodule\n"));
+  u.PlaceModulesInLibraries({"rtlLib", "gateLib"});
+  u.cu->udps[0]->library = "gateLib";
+  const RtlirDesign* design = u.ElaborateTop("");
+  ASSERT_FALSE(u.diag.HasErrors());
+  ASSERT_NE(design, nullptr);
+  EXPECT_EQ(design->top_modules.size(), 2u);
+  EXPECT_TRUE(HasTopNamed(design, "same"));
+  EXPECT_TRUE(HasTopNamed(design, "user"));
 }
 
 TEST(TopLevelModules, DollarRootRefResolvesToTopInstance) {

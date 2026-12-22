@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <istream>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -10,6 +11,7 @@
 #include "common/source_loc.h"
 #include "parser/ast_design.h"
 #include "parser/ast_module.h"
+#include "preprocessor/protect_license.h"
 
 namespace delta {
 
@@ -23,6 +25,12 @@ class SeparateCompilationBinder {
   SeparateCompilationBinder(SourceManager& mgr, Arena& arena, DiagEngine& diag);
 
   bool LoadLibrary(const std::filesystem::path& path);
+
+  bool LoadLibrary(std::istream& is, const std::filesystem::path& path);
+
+  const std::vector<ProtectRuntimeLicense>& RuntimeLicenses() const {
+    return runtime_licenses_;
+  }
 
   RtlirDesign* Bind(const std::vector<std::string_view>& top_names);
 
@@ -57,6 +65,7 @@ class SeparateCompilationBinder {
   CompilationUnit unit_;
   std::vector<MissingCell> not_precompiled_;
   std::vector<std::string> library_order_;
+  std::vector<ProtectRuntimeLicense> runtime_licenses_;
 };
 
 }  // namespace delta

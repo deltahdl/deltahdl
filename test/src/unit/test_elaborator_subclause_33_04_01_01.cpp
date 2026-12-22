@@ -2,6 +2,7 @@
 
 #include "fixture_config_unit.h"
 #include "fixture_elaborator.h"
+#include "helpers_held_library.h"
 #include "helpers_reported_error.h"
 #include "parser/library_map.h"
 
@@ -121,6 +122,24 @@ TEST(ConfigDesignStatement, OmittedLibrarySearchesOnlyTheConfigsLibrary) {
                             "config 'c' design cell 'top' not found in "
                             "library 'libC'",
                             3, "33.4.1.1"));
+}
+
+TEST(ConfigDesignStatement, ConfigNamingNoDesignIsReportedAtItsDeclaration) {
+  HeldLibrary held;
+  held.Hold(
+      "module top;\n"
+      "endmodule\n"
+      "config cfg_empty;\n"
+      "  design;\n"
+      "endconfig\n",
+      "rtlLib");
+
+  HeldBind h;
+  ASSERT_TRUE(h.Load(held));
+  EXPECT_EQ(h.binder.BindConfig("cfg_empty"), nullptr);
+  EXPECT_TRUE(ReportedError(h.diag.Diagnostics(),
+                            "config 'cfg_empty' names no design", 3,
+                            "33.4.1.1"));
 }
 
 }  // namespace
