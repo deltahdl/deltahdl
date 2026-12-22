@@ -1,5 +1,6 @@
 #include <fcntl.h>
 #include <gtest/gtest.h>
+#include <stdio.h>
 
 #include <array>
 #include <cstdio>

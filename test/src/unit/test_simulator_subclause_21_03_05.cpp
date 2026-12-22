@@ -75,13 +75,13 @@ TEST(FilePositioning, OnlyASignedOffsetMovesBackward) {
 
 TEST(FilePositioning, RewindGoesToTheStartAndForgetsTheEnd) {
   EXPECT_EQ(
-      RunReading("A", "  integer c, before, r, after;\n",
+      RunReading("A", "  integer c, ended, r, after;\n",
                  "    c = $fgetc(fd); c = $fgetc(fd);\n"
-                 "    before = $feof(fd);\n"
+                 "    ended = $feof(fd);\n"
                  "    r = $rewind(fd);\n"
                  "    after = $feof(fd);\n"
                  "    c = $fgetc(fd);\n"
-                 "    $display(\"%0d %0d %0d %0d\", before != 0, r, after, "
+                 "    $display(\"%0d %0d %0d %0d\", ended != 0, r, after, "
                  "c);\n"),
       "1 0 0 65\n");
 }

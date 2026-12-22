@@ -76,11 +76,11 @@ TEST(OpeningAndClosingFiles, AReadThroughTheStderrDescriptorIsRefused) {
 }
 
 TEST(OpeningAndClosingFiles, NoInputComesFromADescriptorAfterItIsClosed) {
-  EXPECT_EQ(RunReading("QR", "  integer before, after;\n",
-                       "    before = $fgetc(fd);\n"
+  EXPECT_EQ(RunReading("QR", "  integer open, closed;\n",
+                       "    open = $fgetc(fd);\n"
                        "    $fclose(fd);\n"
-                       "    after = $fgetc(fd);\n"
-                       "    $display(\"%0d %0d\", before, after);\n"),
+                       "    closed = $fgetc(fd);\n"
+                       "    $display(\"%0d %0d\", open, closed);\n"),
             "81 -1\n");
 }
 
