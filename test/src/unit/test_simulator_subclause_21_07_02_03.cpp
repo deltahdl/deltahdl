@@ -1,8 +1,6 @@
 #include <gtest/gtest.h>
 
 #include <ctime>
-#include <iomanip>
-#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -30,15 +28,10 @@ TEST(VcdKeywordCommands, TheHeaderGivesTheTimeTheFileWasGenerated) {
   const std::time_t kBefore = std::time(nullptr);
   dump.vcd.WriteHeader("1ns");
   const std::time_t kAfter = std::time(nullptr);
-  std::istringstream date(
-      TextBetween(dump.text.str(), "$date\n  ", "\n$end\n"));
-  std::tm written{};
-  date >> std::get_time(&written, "%b %d, %Y %H:%M:%S");
-  ASSERT_FALSE(date.fail());
-  written.tm_isdst = -1;
-  const std::time_t kWritten = std::mktime(&written);
-  EXPECT_GE(kWritten, kBefore);
-  EXPECT_LE(kWritten, kAfter);
+  EXPECT_GE(dump.time_asked, kBefore);
+  EXPECT_LE(dump.time_asked, kAfter);
+  EXPECT_EQ(TextBetween(dump.text.str(), "$date\n  ", "\n$end\n"),
+            "Mar 09, 2004 17:46:28");
 }
 
 TEST(VcdKeywordCommands, TheVersionNamesTheDumpfileCallThatWasMade) {

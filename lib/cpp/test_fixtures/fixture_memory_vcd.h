@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <ctime>
 #include <functional>
 #include <memory>
 #include <ostream>
@@ -20,7 +21,18 @@ using namespace delta;
 struct MemoryVcd {
   Arena arena;
   std::stringbuf text;
-  VcdWriter vcd{std::make_unique<std::ostream>(&text)};
+  std::time_t time_asked = 0;
+  VcdWriter vcd{std::make_unique<std::ostream>(&text),
+                [this](const std::time_t* time, std::tm* parts) {
+                  time_asked = *time;
+                  parts->tm_year = 104;
+                  parts->tm_mon = 2;
+                  parts->tm_mday = 9;
+                  parts->tm_hour = 17;
+                  parts->tm_min = 46;
+                  parts->tm_sec = 28;
+                  return parts;
+                }};
 
   std::string Added(const std::function<void(VcdWriter&)>& write) {
     const std::size_t kBefore = text.str().size();

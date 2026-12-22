@@ -2,6 +2,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <ctime>
+#include <functional>
 #include <memory>
 #include <ostream>
 #include <sstream>
@@ -100,9 +102,12 @@ char VcdBitChar(const VcdSignal& sig, int32_t bit);
 void WritePortVarDecl(std::ostream& ofs, const VcdSignal& sig,
                       std::string_view name);
 
+using VcdLocalTime = std::function<std::tm*(const std::time_t*, std::tm*)>;
+
 class VcdWriter {
  public:
-  explicit VcdWriter(std::unique_ptr<std::ostream> out);
+  explicit VcdWriter(std::unique_ptr<std::ostream> out,
+                     VcdLocalTime local_time = localtime_r);
   ~VcdWriter();
 
   VcdWriter(const VcdWriter&) = delete;
@@ -190,6 +195,7 @@ class VcdWriter {
 
   std::unique_ptr<std::ostream> out_;
   std::ostream& ofs_;
+  VcdLocalTime local_time_;
   DiagEngine* failures_to_ = nullptr;
   std::string file_name_;
   std::ostringstream decl_buf_;

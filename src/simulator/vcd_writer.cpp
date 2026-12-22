@@ -54,17 +54,17 @@ VcdDataType VcdDataTypeForDeclKind(DataTypeKind kind) {
   }
 }
 
-static std::string CurrentDateText() {
+static std::string CurrentDateText(const VcdLocalTime& local_time) {
   std::time_t now = std::time(nullptr);
   std::tm tm_buf{};
-  localtime_r(&now, &tm_buf);
+  local_time(&now, &tm_buf);
   char buf[64];
   std::strftime(buf, sizeof(buf), "%b %d, %Y %H:%M:%S", &tm_buf);
   return buf;
 }
 
-VcdWriter::VcdWriter(std::unique_ptr<std::ostream> out)
-    : out_(std::move(out)), ofs_(*out_) {}
+VcdWriter::VcdWriter(std::unique_ptr<std::ostream> out, VcdLocalTime local_time)
+    : out_(std::move(out)), ofs_(*out_), local_time_(std::move(local_time)) {}
 
 VcdWriter::~VcdWriter() {
   FlushDeclarations();
@@ -114,7 +114,7 @@ void VcdWriter::FlushDeclarations() {
 void VcdWriter::WriteHeader(std::string_view timescale,
                             std::string_view dumpfile_literal) {
   std::ostream& out = Out();
-  out << "$date\n  " << CurrentDateText() << "\n$end\n";
+  out << "$date\n  " << CurrentDateText(local_time_) << "\n$end\n";
   out << "$version\n  DeltaHDL 0.1.0\n";
   if (!dumpfile_literal.empty()) {
     out << "  $dumpfile(" << dumpfile_literal << ")\n";
