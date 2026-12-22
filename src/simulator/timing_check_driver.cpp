@@ -29,8 +29,7 @@ bool SetupWindowViolated(uint64_t limit, uint64_t timestamp_ticks,
 
 bool HoldWindowViolated(uint64_t limit, uint64_t timestamp_ticks,
                         uint64_t timecheck_ticks) {
-  return timecheck_ticks >= timestamp_ticks &&
-         timecheck_ticks - timestamp_ticks < limit;
+  return timecheck_ticks - timestamp_ticks < limit;
 }
 
 struct StabilityWindowEvents {
@@ -129,6 +128,7 @@ void ArmStabilityWindow(const SpecifyManager& mgr, std::size_t index,
 }  // namespace
 
 void WatchTimingChecks(const SpecifyManager& mgr, SimContext& ctx) {
+  if (mgr.GetTimingCheckInvocationOptions().all_timing_checks_off) return;
   const std::vector<TimingCheckEntry>& checks = mgr.GetTimingChecks();
   for (std::size_t i = 0; i < checks.size(); ++i) {
     switch (checks[i].kind) {
@@ -149,7 +149,7 @@ void WatchTimingChecks(const SpecifyManager& mgr, SimContext& ctx) {
         break;
       case TimingCheckKind::kSkew:
       case TimingCheckKind::kTimeskew:
-      case TimingCheckKind::kFullskew:
+      default:
         ArmSkewWindow(mgr, i, ctx);
         break;
     }

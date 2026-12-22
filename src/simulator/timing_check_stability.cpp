@@ -68,15 +68,11 @@ bool RemovalWindowViolated(uint64_t limit, uint64_t ref_ticks,
 
 bool RecoveryWindowViolated(uint64_t limit, uint64_t ref_ticks,
                             uint64_t data_ticks) {
-  return data_ticks >= ref_ticks && data_ticks - ref_ticks < limit;
+  return data_ticks - ref_ticks < limit;
 }
 
-StabilitySide TwoSidedSide(const SpecifyManager& mgr,
-                           const TimingCheckEntry& check, uint64_t ref_ticks,
+StabilitySide TwoSidedSide(const TimingCheckEntry& check, uint64_t ref_ticks,
                            uint64_t data_ticks) {
-  if (mgr.GetTimingCheckInvocationOptions().all_timing_checks_off) {
-    return StabilitySide::kNone;
-  }
   TwoSidedLimits limits = LimitsOf(check);
   bool violated = check.negative_timing_check_enabled
                       ? NegativeWindowViolated(limits, ref_ticks, data_ticks)
@@ -86,12 +82,11 @@ StabilitySide TwoSidedSide(const SpecifyManager& mgr,
                                  : StabilitySide::kAfter;
 }
 
-StabilitySide ViolatedSide(const SpecifyManager& mgr,
-                           const TimingCheckEntry& check, uint64_t ref_ticks,
+StabilitySide ViolatedSide(const TimingCheckEntry& check, uint64_t ref_ticks,
                            uint64_t data_ticks) {
   if (check.kind == TimingCheckKind::kSetuphold ||
       check.kind == TimingCheckKind::kRecrem) {
-    return TwoSidedSide(mgr, check, ref_ticks, data_ticks);
+    return TwoSidedSide(check, ref_ticks, data_ticks);
   }
   if (check.kind == TimingCheckKind::kRemoval) {
     return RemovalWindowViolated(check.limit, ref_ticks, data_ticks)
@@ -218,8 +213,7 @@ uint64_t DelayedDetectionTicks(const StabilityPair& pair) {
 void EvaluateStabilityPair(const StabilityPair& pair, SimContext& ctx) {
   if (!pair.has_ref || !pair.has_data) return;
   const TimingCheckEntry& check = pair.armed.Entry();
-  StabilitySide side =
-      ViolatedSide(*pair.armed.mgr, check, pair.ref_ticks, pair.data_ticks);
+  StabilitySide side = ViolatedSide(check, pair.ref_ticks, pair.data_ticks);
   if (side == StabilitySide::kNone) return;
   if (!ConditionsAdmit(side, pair)) return;
   const uint64_t kDetected = DelayedDetectionTicks(pair);

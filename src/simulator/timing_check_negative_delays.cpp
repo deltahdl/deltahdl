@@ -22,12 +22,6 @@ struct DelayConstraint {
   int64_t gap = 0;
 };
 
-bool TakesNegativeDelays(const TimingCheckEntry& e) {
-  return e.negative_timing_check_enabled &&
-         (e.kind == TimingCheckKind::kSetuphold ||
-          e.kind == TimingCheckKind::kRecrem);
-}
-
 int64_t& BeforeLimit(TimingCheckEntry& e) {
   return e.kind == TimingCheckKind::kRecrem ? e.signed_limit2 : e.signed_limit;
 }
@@ -62,7 +56,7 @@ std::vector<DelayConstraint> ConstraintsOf(
     std::unordered_map<std::string, std::size_t>& nodes) {
   std::vector<DelayConstraint> constraints;
   for (TimingCheckEntry& e : checks) {
-    if (!TakesNegativeDelays(e)) continue;
+    if (!e.negative_timing_check_enabled) continue;
     const std::size_t kRef = NodeOf(nodes, e.inst_prefix + e.ref_signal);
     const std::size_t kData = NodeOf(nodes, e.inst_prefix + e.data_signal);
     if (BeforeLimit(e) != 0) {
@@ -96,7 +90,7 @@ void ZeroLeastNegativeLimit(std::vector<TimingCheckEntry>& checks,
   std::vector<const TimingCheckEntry*> owners;
   std::vector<int64_t> limits;
   for (TimingCheckEntry& e : checks) {
-    if (!TakesNegativeDelays(e)) continue;
+    if (!e.negative_timing_check_enabled) continue;
     for (int64_t* place : {&BeforeLimit(e), &AfterLimit(e)}) {
       places.push_back(place);
       owners.push_back(&e);
@@ -160,14 +154,15 @@ AdjustedNegativeTimingLimit ShiftTimingCheckLimit(uint64_t limit,
 }
 
 bool EvaluatedOnDelayedSignals(const TimingCheckEntry& e) {
-  return TimingCheckUsesDelayedSignals(e.kind) && !TakesNegativeDelays(e);
+  return TimingCheckUsesDelayedSignals(e.kind) &&
+         !e.negative_timing_check_enabled;
 }
 
 void SpecifyManager::ResolveNegativeTimingCheckDelays(int64_t unit_ticks,
                                                       DiagEngine& diag) {
   timing_check_signal_delays_.clear();
   for (const TimingCheckEntry& e : timing_checks_) {
-    if (TakesNegativeDelays(e)) ReportLimitSum(e, unit_ticks, diag);
+    if (e.negative_timing_check_enabled) ReportLimitSum(e, unit_ticks, diag);
   }
   std::unordered_map<std::string, std::size_t> nodes;
   std::vector<int64_t> delays;

@@ -264,4 +264,44 @@ TEST(RegisteredDesignTimingChecks, ChecksOnTheSameSignalsKeepTheirEdges) {
             "1 1\n");
 }
 
+TEST(RegisteredDesignTimingChecks, AnAscendingPartSelectWatchesItsOwnBits) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top(output reg clk = 0,\n"
+                       "           output reg [0:7] d = 0);\n"
+                       "  reg n = 0; integer cnt = 0;\n"
+                       "  specify\n"
+                       "    $setup(d[0:3], posedge clk, 5, n);\n"
+                       "  endspecify\n"
+                       "  always @(n) cnt = cnt + 1;\n"
+                       "  initial begin\n"
+                       "    #10 d[5] = 1; #2 clk = 1; #8 clk = 0;\n"
+                       "    #10 d[2] = 1; #2 clk = 1;\n"
+                       "    #1 $display(\"%0d\", cnt);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1\n");
+}
+
+TEST(RegisteredDesignTimingChecks, SelectedBitsOutsideTheVectorNeverMove) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top(output reg clk = 0,\n"
+                       "           output reg [7:0] d = 0);\n"
+                       "  reg n = 0, n2 = 0; integer cnt = 0, cnt2 = 0;\n"
+                       "  specify\n"
+                       "    $setup(d[9:6], posedge clk, 5, n);\n"
+                       "    $setup(d[9], posedge clk, 5, n2);\n"
+                       "  endspecify\n"
+                       "  always @(n) cnt = cnt + 1;\n"
+                       "  always @(n2) cnt2 = cnt2 + 1;\n"
+                       "  initial begin\n"
+                       "    #10 d[3] = 1; #2 clk = 1; #8 clk = 0;\n"
+                       "    #10 d[7] = 1; #2 clk = 1;\n"
+                       "    #1 $display(\"%0d %0d\", cnt, cnt2);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 0\n");
+}
+
 }  // namespace

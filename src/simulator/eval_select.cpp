@@ -370,8 +370,8 @@ static void MarkOutOfRangeBitsX(Logic4Vec* result, uint32_t base_width,
   }
 }
 
-static Logic4Vec EvalPartSelect(const Logic4Vec& base_val, int64_t idx,
-                                int64_t end_idx, Arena& arena) {
+Logic4Vec EvalPartSelect(const Logic4Vec& base_val, int64_t idx,
+                         int64_t end_idx, Arena& arena) {
   int64_t lo = std::min(idx, end_idx);
   int64_t hi = std::max(idx, end_idx);
   auto width = static_cast<uint32_t>(hi - lo + 1);

@@ -41,10 +41,6 @@ uint64_t WindowLimit(const TimingCheckEntry& check, bool ref_is_timestamp) {
 void ReportSkewViolation(const SkewWindow& window, uint64_t limit,
                          SimContext& ctx) {
   const TimingCheckEntry& check = window.armed.Entry();
-  if (window.armed.mgr->GetTimingCheckInvocationOptions()
-          .all_timing_checks_off) {
-    return;
-  }
   if (check.kind == TimingCheckKind::kFullskew) {
     ReportTimingViolation(
         std::format("$fullskew violation: signals {} and {} moved more than "
@@ -86,7 +82,7 @@ void ArmTimeout(const std::shared_ptr<SkewWindow>& window, SimContext& ctx) {
   auto* event = ctx.GetScheduler().GetEventPool().Acquire();
   event->superseded = cancelled;
   event->callback = [window, cancelled, kLimit, &ctx]() {
-    if (*cancelled || !window->open) return;
+    if (*cancelled) return;
     CloseWindow(*window);
     ReportSkewViolation(*window, kLimit, ctx);
   };
@@ -142,8 +138,7 @@ void OnFullskewEvent(const std::shared_ptr<SkewWindow>& window, bool ref_moved,
   }
   const uint64_t kNow = ctx.CurrentTime().ticks;
   const uint64_t kLimit = WindowLimit(check, window->ref_is_timestamp);
-  const bool kAfterLimit =
-      kNow > window->timestamp_ticks && kNow - window->timestamp_ticks > kLimit;
+  const bool kAfterLimit = kNow - window->timestamp_ticks > kLimit;
   if (!kAfterLimit) {
     CloseWindow(*window);
     return;

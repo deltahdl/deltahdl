@@ -10,18 +10,12 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_specify.h"
 #include "simulator/specify_path_delay.h"
+#include "simulator/terminal_select.h"
 
 namespace delta {
 
 class SimContext;
 class Scheduler;
-
-struct TerminalSelect {
-  bool present = false;
-  int64_t left = 0;
-  int64_t right = 0;
-  bool operator==(const TerminalSelect&) const = default;
-};
 
 struct DelayedSignalTarget {
   std::string name;
@@ -101,6 +95,8 @@ TimingCheckConditionClass ClassifyTimingCheckCondition(const Expr* condition);
 const Expr* TimingCheckConditioningSignal(const Expr* condition);
 
 bool TimingCheckUsesDelayedSignals(TimingCheckKind kind);
+
+bool TimingCheckTakesNegativeLimits(TimingCheckKind kind);
 
 bool EvaluatedOnDelayedSignals(const TimingCheckEntry& check);
 

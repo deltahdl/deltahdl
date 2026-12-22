@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "elaborator/elaborator.h"
 #include "elaborator/rtlir.h"
@@ -499,6 +501,130 @@ TEST(DelayedSignalCopiesRun, RecremCopiesFollowWithoutTheOption) {
       DelayedSignalTrace("$recrem(posedge clk, d, -10, 20, n, , , dclk, dd);",
                          kWithoutTheOption),
       kUndelayedCopies);
+}
+
+TEST(DelayedSignalCopiesRun, ACopyToABitItsNetLacksWritesNothing) {
+  EXPECT_EQ(DelayedSignalTrace(
+                "$setuphold(posedge clk, d[0], 20, -10, n, , , dclk, dd[5]);",
+                kWithoutTheOption),
+            "dclk 1 100\nn 0\n");
+}
+
+std::string CopyOfSelect(const std::string& range, const std::string& select,
+                         const std::string& copy_range,
+                         const std::string& value) {
+  SimFixture f;
+  return PreprocessAndCapture(
+      "module top(output reg clk = 0,\n"
+      "           output reg " +
+          range +
+          " d = 0);\n"
+          "  reg n = 0; wire dclk; wire " +
+          copy_range +
+          " dd;\n"
+          "  specify\n"
+          "    $setuphold(posedge clk, d" +
+          select +
+          ", 1, 1, n, , , dclk, dd);\n"
+          "  endspecify\n"
+          "  initial begin\n"
+          "    #10 d = 8'b" +
+          value +
+          ";\n"
+          "    #10 $display(\"%b\", dd);\n"
+          "  end\n"
+          "endmodule\n",
+      f);
+}
+
+TEST(DelayedSignalCopiesRun, APartSelectIsCopiedMostSignificantBitFirst) {
+  EXPECT_EQ(CopyOfSelect("[0:7]", "[0:3]", "[0:3]", "1000_0110"), "1000\n");
+  EXPECT_EQ(CopyOfSelect("[7:0]", "[7:4]", "[3:0]", "1000_0110"), "1000\n");
+}
+
+TEST(DelayedSignalCopiesRun, ABitOutsideItsVectorIsCopiedAsUnknown) {
+  EXPECT_EQ(CopyOfSelect("[7:0]", "[9:6]", "[3:0]", "0100_0001"), "xx01\n");
+  EXPECT_EQ(CopyOfSelect("[0:7]", "[6:9]", "[0:3]", "0000_0010"), "10xx\n");
+  EXPECT_EQ(CopyOfSelect("[7:0]", "[12:9]", "[3:0]", "1111_1111"), "xxxx\n");
+  EXPECT_EQ(CopyOfSelect("[7:0]", "[9]", "", "1111_1111"), "x\n");
+  EXPECT_EQ(CopyOfSelect("[7:0]", "[7]", "", "1000_0000"), "1\n");
+}
+
+std::string CopyOfTwoStateSelect(const std::string& select) {
+  SimFixture f;
+  return PreprocessAndCapture(
+      "interface itf;\n"
+      "  logic c = 0; bit [7:0] d = 0;\n"
+      "  modport flop(input c, d);\n"
+      "endinterface\n"
+      "module dtype(itf.flop ch);\n"
+      "  reg n = 0; wire dclk, dd;\n"
+      "  specify\n"
+      "    $setuphold(posedge ch.c, ch.d" +
+          select +
+          ", 1, 1, n, , , dclk, dd);\n"
+          "  endspecify\n"
+          "endmodule\n"
+          "module top;\n"
+          "  itf i();\n"
+          "  dtype u(i);\n"
+          "  initial begin\n"
+          "    #10 i.d = 8'hFF;\n"
+          "    #10 $display(\"%b\", u.dd);\n"
+          "  end\n"
+          "endmodule\n",
+      f);
+}
+
+TEST(DelayedSignalCopiesRun, ATwoStateBitOutsideItsVectorIsCopiedAsZero) {
+  EXPECT_EQ(CopyOfTwoStateSelect("[9]"), "0\n");
+  EXPECT_EQ(CopyOfTwoStateSelect("[9:9]"), "x\n");
+  EXPECT_EQ(CopyOfTwoStateSelect("[3]"), "1\n");
+}
+
+std::string TogglesUnder(const std::string& check,
+                         TimingCheckInvocationOptions o) {
+  SimFixture f;
+  f.ctx.AcquireSpecifyManager().SetTimingCheckInvocationOptions(o);
+  const std::string kToggles = PreprocessAndCapture(
+      "`timescale 1ns/1ns\n"
+      "module top(output reg a = 0, output reg b = 0);\n"
+      "  reg n = 0; integer cnt = 0;\n"
+      "  specify\n"
+      "    " +
+          check +
+          "\n"
+          "  endspecify\n"
+          "  always @(n) cnt = cnt + 1;\n"
+          "  initial begin\n"
+          "    #100 a = 1; #3 b = 1; #3 a = 0; #6 a = 1;\n"
+          "    #50 $display(\"%0d\", cnt);\n"
+          "  end\n"
+          "endmodule\n",
+      f);
+  return kToggles +
+         (FindDiag(f, " violation: ") == nullptr ? "silent" : "reported");
+}
+
+TEST(TimingCheckOptionRun, AllOffTurnsEveryKindOfCheckOff) {
+  const std::vector<std::pair<std::string, std::string>> kChecks = {
+      {"$setup(b, posedge a, 20, n);", "1"},
+      {"$hold(posedge a, b, 10, n);", "1"},
+      {"$setuphold(posedge a, b, 20, 10, n);", "2"},
+      {"$recovery(posedge a, b, 10, n);", "1"},
+      {"$removal(posedge a, b, 20, n);", "1"},
+      {"$recrem(posedge a, b, 10, 20, n);", "2"},
+      {"$skew(posedge a, posedge b, 1, n);", "1"},
+      {"$timeskew(posedge a, posedge b, 1, n);", "2"},
+      {"$fullskew(posedge a, posedge b, 1, 50, n);", "1"},
+      {"$width(posedge a, 10, 0, n);", "1"},
+      {"$period(posedge a, 30, n);", "1"},
+      {"$nochange(posedge a, b, 0, 0, n);", "1"}};
+  for (const auto& [kCheck, kToggles] : kChecks) {
+    EXPECT_EQ(TogglesUnder(kCheck, kWithoutTheOption), kToggles + "\nreported")
+        << kCheck;
+    EXPECT_EQ(TogglesUnder(kCheck, kAllOff), "0\nsilent") << kCheck;
+  }
 }
 
 }  // namespace

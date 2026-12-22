@@ -13,6 +13,7 @@
 #include "simulator/specify_internal.h"
 #include "simulator/specify_sdf.h"
 #include "simulator/specify_timing_check.h"
+#include "simulator/terminal_select.h"
 
 namespace delta {
 
@@ -92,9 +93,8 @@ void ApplySdfLimit(uint64_t& limit, int64_t& signed_limit, int64_t value,
 void SettleNegativeHandling(TimingCheckEntry& check, const SdfTcAnnotation& a,
                             const TimingCheckInvocationOptions& options,
                             int64_t delayed_shift) {
-  const bool kTakesNegative = check.kind == TimingCheckKind::kSetuphold ||
-                              check.kind == TimingCheckKind::kRecrem;
-  if (kTakesNegative && (a.set_limit || a.set_limit2)) {
+  if (TimingCheckTakesNegativeLimits(check.kind) &&
+      (a.set_limit || a.set_limit2)) {
     const int64_t kFirst = a.set_limit ? a.limit : check.signed_limit;
     const int64_t kSecond = a.set_limit2 ? a.limit2 : check.signed_limit2;
     check.negative_timing_check_enabled =

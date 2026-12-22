@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -10,7 +11,6 @@
 #include <vector>
 
 #include "common/diagnostic.h"
-#include "common/packed_range.h"
 #include "common/source_loc.h"
 #include "common/types.h"
 #include "parser/ast_specify.h"
@@ -20,6 +20,7 @@
 #include "simulator/sim_context.h"
 #include "simulator/specify.h"
 #include "simulator/specify_timing_check.h"
+#include "simulator/terminal_select.h"
 #include "simulator/variable.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
@@ -27,18 +28,16 @@
 namespace delta {
 
 enum class EdgeLevel : uint8_t {
-  kAbsent,
   kZero,
   kOne,
   kUnknown,
 };
 
 inline EdgeLevel LevelOfBit(const Logic4Vec& v, uint32_t bit) {
-  uint32_t word = bit / 64U;
-  if (word >= v.nwords) return EdgeLevel::kAbsent;
-  uint64_t mask = 1ULL << (bit % 64U);
-  if ((v.words[word].bval & mask) != 0U) return EdgeLevel::kUnknown;
-  return (v.words[word].aval & mask) != 0U ? EdgeLevel::kOne : EdgeLevel::kZero;
+  const Logic4Word& word = v.words[bit / 64U];
+  const uint64_t kMask = 1ULL << (bit % 64U);
+  if ((word.bval & kMask) != 0U) return EdgeLevel::kUnknown;
+  return (word.aval & kMask) != 0U ? EdgeLevel::kOne : EdgeLevel::kZero;
 }
 
 inline std::vector<EdgeLevel> LevelsOfBits(const Logic4Vec& v) {
@@ -74,7 +73,6 @@ inline TimingCheckEdge DataEdgeOf(const TimingCheckEntry& check) {
 
 inline bool TimingCheckEdgeMatches(const TimingCheckEdge& edge, EdgeLevel from,
                                    EdgeLevel to) {
-  if (from == EdgeLevel::kAbsent || to == EdgeLevel::kAbsent) return false;
   if (from == to) return false;
   if (!edge.descriptors.empty()) {
     for (const std::pair<char, char>& descriptor : edge.descriptors) {
@@ -97,48 +95,27 @@ inline bool TimingCheckEdgeMatches(const TimingCheckEdge& edge, EdgeLevel from,
 inline bool TimingCheckSignalTransitioned(const TimingCheckEdge& edge,
                                           const std::vector<EdgeLevel>& before,
                                           const std::vector<EdgeLevel>& after,
-                                          const std::vector<uint32_t>& bits) {
-  std::size_t width =
-      before.size() < after.size() ? before.size() : after.size();
-  if (bits.empty()) {
-    for (std::size_t bit = 0; bit < width; ++bit) {
-      if (TimingCheckEdgeMatches(edge, before[bit], after[bit])) return true;
-    }
-    return false;
-  }
-  for (uint32_t bit : bits) {
-    if (bit < width && TimingCheckEdgeMatches(edge, before[bit], after[bit])) {
+                                          const SelectedBits& bits) {
+  const std::size_t kWidth = std::min(before.size(), after.size());
+  for (std::size_t bit = 0; bit < kWidth; ++bit) {
+    if (bits.Holds(static_cast<int64_t>(bit)) &&
+        TimingCheckEdgeMatches(edge, before[bit], after[bit])) {
       return true;
     }
   }
   return false;
 }
 
-inline std::vector<uint32_t> SelectedBitOffsets(const TerminalSelect& select,
-                                                const Variable& var) {
-  std::vector<uint32_t> offsets;
-  if (!select.present) return offsets;
-  const PackedRange kRange = var.DeclaredRange();
-  const int64_t kLow = select.left < select.right ? select.left : select.right;
-  const int64_t kHigh = select.left < select.right ? select.right : select.left;
-  for (int64_t idx = kLow; idx <= kHigh; ++idx) {
-    if (kRange.Contains(idx)) {
-      offsets.push_back(static_cast<uint32_t>(kRange.OffsetOf(idx)));
-    }
-  }
-  return offsets;
-}
-
 inline void WatchEdge(Variable* var, TimingCheckEdge edge,
                       std::function<void()> on_edge) {
   auto seen =
       std::make_shared<std::vector<EdgeLevel>>(LevelsOfBits(var->value));
-  std::vector<uint32_t> bits = SelectedBitOffsets(edge.select, *var);
-  var->AddWatcher([var, edge = std::move(edge), bits = std::move(bits), seen,
+  const SelectedBits kBits = SelectedBitsOf(edge.select, var->DeclaredRange());
+  var->AddWatcher([var, edge = std::move(edge), kBits, seen,
                    on_edge = std::move(on_edge)]() {
     std::vector<EdgeLevel> before = std::move(*seen);
     *seen = LevelsOfBits(var->value);
-    if (TimingCheckSignalTransitioned(edge, before, *seen, bits)) on_edge();
+    if (TimingCheckSignalTransitioned(edge, before, *seen, kBits)) on_edge();
     return false;
   });
 }

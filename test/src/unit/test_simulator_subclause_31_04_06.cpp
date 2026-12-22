@@ -227,6 +227,26 @@ TEST(DrivenTimingCheckEvaluation,
             "1\n2\n");
 }
 
+TEST(DrivenTimingCheckEvaluation,
+     NochangeStartOffsetHoldsAnEarlierDataEventBesideOneInsideTheWindow) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top(\n"
+                       "    output reg clk = 0,\n"
+                       "    output reg d = 0);\n"
+                       "  reg n = 0; integer cnt = 0;\n"
+                       "  specify\n"
+                       "    $nochange(posedge clk, d, 5, 0, n);\n"
+                       "  endspecify\n"
+                       "  always @(n) cnt = cnt + 1;\n"
+                       "  initial begin\n"
+                       "    #10 d = 1; #3 clk = 1; #7 d = 0;\n"
+                       "    #10 clk = 0; #1 $display(\"%0d\", cnt);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2\n");
+}
+
 constexpr const char* kNochangeViolation = "$nochange violation: data signal";
 
 bool RanNochange(const char* args, const char* initial_ctl,

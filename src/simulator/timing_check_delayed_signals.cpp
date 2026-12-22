@@ -11,12 +11,14 @@
 #include "common/packed_range.h"
 #include "common/types.h"
 #include "parser/ast_specify.h"
+#include "simulator/evaluation.h"
 #include "simulator/net.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
 #include "simulator/specify.h"
 #include "simulator/specify_timing_check.h"
-#include "simulator/timing_check_driver_internal.h"
+#include "simulator/statement_assign_internal.h"
+#include "simulator/terminal_select.h"
 #include "simulator/variable.h"
 
 namespace delta {
@@ -59,48 +61,29 @@ DelayedCopyPlan PlanCopies(const SpecifyManager& mgr) {
   return plan;
 }
 
-Logic4Vec CopiedValue(const Variable& src, const std::vector<uint32_t>& bits,
+Logic4Vec CopiedValue(const Variable& src, const SelectedBits& bits,
                       Arena& arena) {
-  const uint32_t kWidth =
-      bits.empty() ? src.value.width : static_cast<uint32_t>(bits.size());
-  Logic4Vec out = MakeLogic4Vec(arena, kWidth);
-  for (uint32_t i = 0; i < kWidth; ++i) {
-    const uint32_t kFrom = bits.empty() ? i : bits[i];
-    const uint32_t kWord = kFrom / 64U;
-    if (kWord >= src.value.nwords) continue;
-    const uint64_t kBit = (src.value.words[kWord].aval >> (kFrom % 64U)) & 1U;
-    const uint64_t kUnk = (src.value.words[kWord].bval >> (kFrom % 64U)) & 1U;
-    out.words[i / 64U].aval |= kBit << (i % 64U);
-    out.words[i / 64U].bval |= kUnk << (i % 64U);
-  }
+  if (bits.whole) return ExtractBitField(arena, src.value, 0, src.value.width);
+  Logic4Vec out = EvalPartSelect(src.value, bits.low, bits.high, arena);
+  if (bits.is_bit && !src.is_4state) CoerceTo2State(out);
   return out;
-}
-
-void SetBit(Logic4Vec& v, uint32_t bit, const Logic4Vec& from, uint32_t src) {
-  const uint64_t kMask = 1ULL << (bit % 64U);
-  Logic4Word& w = v.words[bit / 64U];
-  w.aval &= ~kMask;
-  w.bval &= ~kMask;
-  if (src >= from.width) return;
-  const Logic4Word& f = from.words[src / 64U];
-  if (((f.aval >> (src % 64U)) & 1U) != 0U) w.aval |= kMask;
-  if (((f.bval >> (src % 64U)) & 1U) != 0U) w.bval |= kMask;
 }
 
 struct CopyTarget {
   Net* net = nullptr;
-  Variable* var = nullptr;
+  Variable* shape = nullptr;
   bool indexed = false;
   int64_t index = 0;
   std::size_t slot = 0;
   bool has_slot = false;
 };
 
-Logic4Vec TargetValue(const CopyTarget& t, const Variable& shape,
-                      const Logic4Vec& value, Arena& arena) {
+Logic4Vec TargetValue(const CopyTarget& t, const Logic4Vec& value,
+                      Arena& arena) {
+  const Variable& shape = *t.shape;
   Logic4Vec out = MakeLogic4Vec(arena, shape.value.width);
   if (!t.indexed) {
-    for (uint32_t i = 0; i < out.width; ++i) SetBit(out, i, value, i);
+    DepositBitField(out, 0, value, value.width);
     return out;
   }
   for (uint32_t w = 0; w < out.nwords; ++w) {
@@ -109,19 +92,18 @@ Logic4Vec TargetValue(const CopyTarget& t, const Variable& shape,
   }
   const PackedRange kRange = shape.DeclaredRange();
   if (kRange.Contains(t.index)) {
-    SetBit(out, static_cast<uint32_t>(kRange.OffsetOf(t.index)), value, 0);
+    DepositBitField(out, static_cast<uint32_t>(kRange.OffsetOf(t.index)), value,
+                    1);
   }
   return out;
 }
 
 void WriteCopy(CopyTarget& t, const Logic4Vec& value, SimContext& ctx,
                Arena& arena) {
-  Variable* shape = t.net != nullptr ? t.net->resolved : t.var;
-  if (shape == nullptr) return;
-  Logic4Vec out = TargetValue(t, *shape, value, arena);
+  Logic4Vec out = TargetValue(t, value, arena);
   if (t.net == nullptr) {
-    t.var->value = out;
-    t.var->NotifyWatchers();
+    t.shape->value = out;
+    t.shape->NotifyWatchers();
     return;
   }
   if (!t.has_slot) {
@@ -141,14 +123,15 @@ void InstallCopy(const DelayedCopy& copy, uint64_t delay, SimContext& ctx,
   if (src == nullptr) return;
   auto target = std::make_shared<CopyTarget>();
   target->net = ctx.FindNet(copy.target);
-  if (target->net == nullptr) target->var = ctx.FindVariable(copy.target);
-  if (target->net == nullptr && target->var == nullptr) return;
+  target->shape = target->net != nullptr ? target->net->resolved
+                                         : ctx.FindVariable(copy.target);
+  if (target->shape == nullptr) return;
   target->indexed = copy.indexed;
   target->index = copy.index;
-  std::vector<uint32_t> bits = SelectedBitOffsets(copy.select, *src);
-  WriteCopy(*target, CopiedValue(*src, bits, arena), ctx, arena);
-  src->AddWatcher([src, bits, target, delay, &ctx, &arena]() {
-    Logic4Vec value = CopiedValue(*src, bits, arena);
+  const SelectedBits kBits = SelectedBitsOf(copy.select, src->DeclaredRange());
+  WriteCopy(*target, CopiedValue(*src, kBits, arena), ctx, arena);
+  src->AddWatcher([src, kBits, target, delay, &ctx, &arena]() {
+    Logic4Vec value = CopiedValue(*src, kBits, arena);
     if (delay == 0) {
       WriteCopy(*target, value, ctx, arena);
       return false;

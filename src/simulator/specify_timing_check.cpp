@@ -20,6 +20,11 @@ bool NegativeTimingCheckOptionActive(bool negative_timing_check_option_enabled,
   return negative_timing_check_option_enabled && !all_timing_checks_disabled;
 }
 
+bool TimingCheckTakesNegativeLimits(TimingCheckKind kind) {
+  return kind == TimingCheckKind::kSetuphold ||
+         kind == TimingCheckKind::kRecrem;
+}
+
 bool NegativeTimingCheckValuesAccepted(
     bool negative_value_present, const TimingCheckInvocationOptions& options) {
   return negative_value_present &&
@@ -140,6 +145,7 @@ TimingCheckEntry BuildTimingCheckUnderOptions(
 
   const bool kNegativePresent = kFirst < 0 || kSecondLimit < 0;
   entry.negative_timing_check_enabled =
+      TimingCheckTakesNegativeLimits(decl.check_kind) &&
       NegativeTimingCheckValuesAccepted(kNegativePresent, options);
 
   entry.limit = UnhandledNegativeLimit(kFirst);

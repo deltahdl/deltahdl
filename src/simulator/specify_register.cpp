@@ -14,7 +14,7 @@
 #include "simulator/specify_internal.h"
 #include "simulator/specify_path_delay.h"
 #include "simulator/specify_sdf.h"
-#include "simulator/specify_timing_check.h"
+#include "simulator/terminal_select.h"
 
 namespace delta {
 
@@ -23,10 +23,11 @@ TerminalSelect SpecifyTerminalSelect(const SpecifyTerminal& t, SimContext& ctx,
   TerminalSelect sel;
   if (t.range_kind == SpecifyRangeKind::kNone) return sel;
   sel.present = true;
+  sel.is_bit = t.range_kind == SpecifyRangeKind::kBitSelect;
   const int64_t kLeft = SelectBoundValue(EvalExpr(t.range_left, ctx, arena));
   sel.left = kLeft;
   sel.right = kLeft;
-  if (t.range_kind == SpecifyRangeKind::kBitSelect) return sel;
+  if (sel.is_bit) return sel;
   const int64_t kRight = SelectBoundValue(EvalExpr(t.range_right, ctx, arena));
   sel.right = kRight;
   if (t.range_kind == SpecifyRangeKind::kPlusIndexed) {
@@ -42,8 +43,7 @@ static std::string TerminalSelectText(const SpecifyTerminal& t, SimContext& ctx,
                                       Arena& arena) {
   const TerminalSelect kSel = SpecifyTerminalSelect(t, ctx, arena);
   if (!kSel.present) return {};
-  if (t.range_kind == SpecifyRangeKind::kBitSelect)
-    return "[" + std::to_string(kSel.left) + "]";
+  if (kSel.is_bit) return "[" + std::to_string(kSel.left) + "]";
   return "[" + std::to_string(kSel.left) + ":" + std::to_string(kSel.right) +
          "]";
 }

@@ -10,6 +10,7 @@
 #include "simulator/specify_path_delay.h"
 #include "simulator/specify_sdf.h"
 #include "simulator/specify_timing_check.h"
+#include "simulator/terminal_select.h"
 
 namespace delta {
 

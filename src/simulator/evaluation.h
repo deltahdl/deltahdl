@@ -114,6 +114,9 @@ bool CollectUnpackedSliceElements(const Expr* expr, SimContext& ctx,
 
 Logic4Vec EvalSelect(const Expr* expr, SimContext& ctx, Arena& arena);
 
+Logic4Vec EvalPartSelect(const Logic4Vec& base_val, int64_t idx,
+                         int64_t end_idx, Arena& arena);
+
 PartSelectBits PackedSelectWindow(const Expr* select, uint32_t base_width,
                                   SimContext& ctx, Arena& arena);
 

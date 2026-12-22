@@ -20,10 +20,6 @@
 namespace delta {
 namespace {
 
-bool AllTimingChecksOff(const ArmedCheck& armed) {
-  return armed.mgr->GetTimingCheckInvocationOptions().all_timing_checks_off;
-}
-
 TimingCheckEdge OppositeEdge(const TimingCheckEdge& edge) {
   if (!edge.descriptors.empty()) {
     TimingCheckEdge opposite;
@@ -81,7 +77,6 @@ void EvaluatePulseWindow(const PulseWindow& window, uint64_t timecheck_ticks,
                          SimContext& ctx) {
   if (!window.has_timestamp) return;
   if (timecheck_ticks <= window.timestamp_ticks) return;
-  if (AllTimingChecksOff(window.armed)) return;
   const TimingCheckEntry& check = window.armed.Entry();
   uint64_t elapsed = timecheck_ticks - window.timestamp_ticks;
   bool violated = check.kind == TimingCheckKind::kWidth
@@ -160,7 +155,6 @@ bool NochangeWindowViolated(const TimingCheckEntry& check,
 }
 
 void ReportNochangeViolation(const NochangeWindow& window, SimContext& ctx) {
-  if (AllTimingChecksOff(window.armed)) return;
   const TimingCheckEntry& check = window.armed.Entry();
   ReportTimingViolation(
       std::format("$nochange violation: data signal {} transitioned inside "
@@ -203,7 +197,7 @@ void DropTransitionsBefore(NochangeWindow& window, uint64_t reference_ticks) {
 
 void SettleOpenNochangeWindow(NochangeWindow& window, uint64_t now,
                               SimContext& ctx) {
-  if (!window.has_leading || window.has_trailing) return;
+  if (window.has_trailing) return;
   std::vector<uint64_t> kept;
   std::vector<uint64_t> settled;
   for (uint64_t data_ticks : window.pending) {
@@ -304,7 +298,7 @@ void ArmPulseWindow(const SpecifyManager& mgr, std::size_t index,
     ArmPeriodWindow(mgr, index, ctx);
     return;
   }
-  if (kind == TimingCheckKind::kNochange) ArmNochangeWindow(mgr, index, ctx);
+  ArmNochangeWindow(mgr, index, ctx);
 }
 
 }  // namespace delta

@@ -468,6 +468,19 @@ TEST(NegativeTimingCheckRun, InconsistentRecremLimitsZeroTheLeastNegative) {
   EXPECT_EQ(WarningsSaying(f, "no consistent delays"), 1u);
 }
 
+TEST(NegativeTimingCheckRun,
+     ACheckWithNoNegativeLimitTakesNoPartInZeroingTheLeastNegative) {
+  SimFixture f;
+  EXPECT_EQ(
+      CopyTimes("1ns/1ns",
+                "    $width(posedge a, 5, 0);\n"
+                "    $recrem(posedge a, posedge b, -10, 20, , , , da, db);\n"
+                "    $recrem(posedge b, posedge a, -8, 30);\n",
+                f),
+      "da 10.00\ndb 21.00\n");
+  EXPECT_EQ(WarningsSaying(f, "no consistent delays"), 1u);
+}
+
 TEST(NegativeTimingCheckRun, InconsistentMixedLimitsZeroTheLeastNegative) {
   SimFixture f;
   EXPECT_EQ(CopyTimes("1ns/1ns",
