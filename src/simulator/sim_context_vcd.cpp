@@ -165,9 +165,9 @@ VcdWriter* SimContext::OpenVcdDump(std::string_view top_scope,
     vcd_.dumpports_commands.clear();
   }
   vcd->SetTopScope(top_scope);
-  vcd->BeginScope(top_scope);
+  if (!top_scope.empty()) vcd->BeginScope(top_scope);
   RegisterVcdSignals(*vcd);
-  vcd->EndScope();
+  if (!top_scope.empty()) vcd->EndScope();
   RegisterVcdPackageSignals(*vcd);
   vcd->EndDefinitions();
   if (wait_for_dumpvars) {

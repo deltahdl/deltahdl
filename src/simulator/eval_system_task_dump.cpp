@@ -442,14 +442,14 @@ void ResumeWhenSuspended(VcdWriter& vcd, uint64_t now) {
   if (!vcd.IsEnabled()) vcd.DumpOn(now);
 }
 
-template <VcdAction kAct>
+template <VcdAction Act>
 void RunOnVariables(const VcdCall& call) {
-  ActOnOpenDump(call.ctx.Vcd().GetVcdWriter(), call.ctx, kAct);
+  ActOnOpenDump(call.ctx.Vcd().GetVcdWriter(), call.ctx, Act);
 }
 
-template <VcdAction kAct>
+template <VcdAction Act>
 void RunOnPorts(const VcdCall& call) {
-  ActOnOpenDump(call.ctx.Vcd().GetDumpportsWriter(), call.ctx, kAct);
+  ActOnOpenDump(call.ctx.Vcd().GetDumpportsWriter(), call.ctx, Act);
 }
 
 void RunVcdclose(const VcdCall& call) { call.ctx.CloseDumpportsDump(); }

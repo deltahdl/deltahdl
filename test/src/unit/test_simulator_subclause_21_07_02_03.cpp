@@ -109,6 +109,14 @@ TEST(VcdKeywordCommands, ABlockAndATaskOpenScopesOfTheirOwnKind) {
   EXPECT_TRUE(Holds(kOutline, "task tk{ tv } ")) << kOutline;
 }
 
+TEST(VcdKeywordCommands, ADumpWithNoTopLevelModuleOpensNoScope) {
+  MemoryDumpRun run;
+  run.f.ctx.Vcd().SetDumpFileName("none.vcd");
+  ASSERT_NE(run.f.ctx.OpenVcdDump("", false, VcdFileType::kFourState), nullptr);
+  run.f.ctx.CloseVcdDump();
+  EXPECT_FALSE(Holds(run.OnlyFile(), "scope")) << run.OnlyFile();
+}
+
 TEST(VcdKeywordCommands, APackageIsAScopeOfItsOwn) {
   MemoryDumpRun run;
   run.Run(
