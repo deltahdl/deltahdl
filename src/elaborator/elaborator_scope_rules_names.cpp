@@ -154,16 +154,16 @@ void AddPackageProvidedNames(const CompilationUnit* unit,
   AddExportedNames(unit, pkg, names, visited);
 }
 
-bool IsValueListSystemTask(const Expr* call) {
+bool IsTaskWithCheckedOperands(const Expr* call) {
   static constexpr std::string_view kTasks[] = {
-      "$display",   "$displayb",  "$displayo",  "$displayh",  "$write",
-      "$writeb",    "$writeo",    "$writeh",    "$strobe",    "$strobeb",
-      "$strobeo",   "$strobeh",   "$monitor",   "$monitorb",  "$monitoro",
-      "$monitorh",  "$fdisplay",  "$fdisplayb", "$fdisplayo", "$fdisplayh",
-      "$fwrite",    "$fwriteb",   "$fwriteo",   "$fwriteh",   "$fstrobe",
-      "$fstrobeb",  "$fstrobeo",  "$fstrobeh",  "$fmonitor",  "$fmonitorb",
-      "$fmonitoro", "$fmonitorh", "$error",     "$warning",   "$info",
-      "$fatal"};
+      "$display",   "$displayb",    "$displayo",  "$displayh",  "$write",
+      "$writeb",    "$writeo",      "$writeh",    "$strobe",    "$strobeb",
+      "$strobeo",   "$strobeh",     "$monitor",   "$monitorb",  "$monitoro",
+      "$monitorh",  "$fdisplay",    "$fdisplayb", "$fdisplayo", "$fdisplayh",
+      "$fwrite",    "$fwriteb",     "$fwriteo",   "$fwriteh",   "$fstrobe",
+      "$fstrobeb",  "$fstrobeo",    "$fstrobeh",  "$fmonitor",  "$fmonitorb",
+      "$fmonitoro", "$fmonitorh",   "$error",     "$warning",   "$info",
+      "$fatal",     "$sdf_annotate"};
   if (call->kind != ExprKind::kSystemCall) return false;
   for (std::string_view task : kTasks) {
     if (call->callee == task) return true;
@@ -517,7 +517,7 @@ static void CollectProcRhsIdentsIn(
   } else if (s->kind == StmtKind::kReturn) {
     read = s->expr;
   } else if (const Expr* call = SubroutineCallOfStmt(s);
-             call != nullptr && IsValueListSystemTask(call)) {
+             call != nullptr && IsTaskWithCheckedOperands(call)) {
     read = call;
   }
   std::vector<const Expr*> refs;

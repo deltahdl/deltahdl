@@ -19,11 +19,12 @@ std::string CallerOf(const std::string& decls, const std::string& stmt) {
          "endmodule\n";
 }
 
-void ExpectReportedOnTheCall(const std::string& src, const char* message) {
+void ExpectReportedOnTheCall(const std::string& src, const char* message,
+                             const char* subclause = "32.9") {
   ElabFixture f;
   ElaborateSrc(src, f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), message,
-                            LineHolding(src, "$sdf_annotate"), "32.9"));
+                            LineHolding(src, "$sdf_annotate"), subclause));
 }
 
 TEST(SdfAnnotateOperands, SevenOperandsAreAccepted) {
@@ -80,13 +81,19 @@ TEST(SdfAnnotateOperands, AnInstanceAboveTheCallersModuleIsAccepted) {
 }
 
 TEST(SdfAnnotateOperands, AnUndeclaredNameInAnArrayIndexIsReported) {
-  const std::string kSrc = CallerOf("  leaf bank[1:0]();\n",
-                                    "$sdf_annotate(\"t.sdf\", bank[pick]);");
-  ElabFixture f;
-  ElaborateSrc(kSrc, f);
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "reference to unresolved identifier 'pick'",
-                            LineHolding(kSrc, "$sdf_annotate"), "23.9"));
+  ExpectReportedOnTheCall(CallerOf("  leaf bank[1:0]();\n",
+                                   "$sdf_annotate(\"t.sdf\", bank[pick]);"),
+                          "reference to unresolved identifier 'pick'", "23.9");
+}
+
+TEST(SdfAnnotateOperands, ADeclaredConstantInAnArrayIndexIsAccepted) {
+  EXPECT_TRUE(ElabOk(CallerOf("  localparam pick = 1;\n  leaf bank[1:0]();\n",
+                              "$sdf_annotate(\"t.sdf\", bank[pick]);")));
+}
+
+TEST(SdfAnnotateOperands, AnUndeclaredNameAsTheSdfFileIsReported) {
+  ExpectReportedOnTheCall(CallerOf("", "$sdf_annotate(fname);"),
+                          "reference to unresolved identifier 'fname'", "23.9");
 }
 
 }  // namespace
