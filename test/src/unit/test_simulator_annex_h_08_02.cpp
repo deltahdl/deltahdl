@@ -45,9 +45,9 @@ TEST(DpiCallsFromC, EachSmallFormalIsReadFromCsObject) {
   EXPECT_EQ(ReadFromC<char>(DataTypeKind::kByte, 'B').AsInt(), 66);
   EXPECT_EQ(ReadFromC<short>(DataTypeKind::kShortint, -1200).AsInt(), -1200);
   EXPECT_EQ(ReadFromC<int>(DataTypeKind::kInt, 70000).AsInt(), 70000);
-  EXPECT_EQ(
-      ReadFromC<long long>(DataTypeKind::kLongint, -(1LL << 40)).AsLongint(),
-      -(1LL << 40));
+  EXPECT_EQ(ReadFromC<long long>(DataTypeKind::kLongint, -0x100'0000'0000LL)
+                .AsLongint(),
+            -0x100'0000'0000LL);
   EXPECT_EQ(ReadFromC<float>(DataTypeKind::kShortreal, 0.25F).AsReal(), 0.25);
   EXPECT_EQ(ReadFromC<double>(DataTypeKind::kReal, -0.1).AsReal(), -0.1);
   EXPECT_EQ(ReadFromC<void*>(DataTypeKind::kChandle, &place).AsChandle(),
@@ -68,8 +68,8 @@ TEST(DpiCallsFromC, EachSmallOutputIsWrittenToCsObject) {
   EXPECT_EQ(WrittenForC<int>(DataTypeKind::kInt, DpiArgValue::FromInt(80000)),
             80000);
   EXPECT_EQ(WrittenForC<long long>(DataTypeKind::kLongint,
-                                   DpiArgValue::FromLongint(1LL << 41)),
-            1LL << 41);
+                                   DpiArgValue::FromLongint(0x200'0000'0000LL)),
+            0x200'0000'0000LL);
   EXPECT_EQ(
       WrittenForC<float>(DataTypeKind::kShortreal, DpiArgValue::FromReal(0.1)),
       0.1F);

@@ -58,7 +58,7 @@ TEST(DpiUnpackedAggregates, EachMemberLiesWhereTheCCompilerPutsIt) {
        WholeValue(DataTypeKind::kShortint,
                   {DpiArgValue::FromInt(-1), DpiArgValue::FromInt(2),
                    DpiArgValue::FromInt(-3)}),
-       ReadingValue('f', 0.7), DpiArgValue::FromLongint(1LL << 33)})};
+       ReadingValue('f', 0.7), DpiArgValue::FromLongint(0x2'0000'0000LL)})};
   CallInC({RecordFormal()}, args, [](void (*)(), void** objects, void*) {
     auto* record = static_cast<Record*>(objects[0]);
     EXPECT_EQ(record->tag, 'T');
@@ -72,13 +72,13 @@ TEST(DpiUnpackedAggregates, EachMemberLiesWhereTheCCompilerPutsIt) {
     EXPECT_EQ(record->samples[2], -3);
     EXPECT_EQ(record->reading.flag, 'f');
     EXPECT_EQ(record->reading.level, 0.7);
-    EXPECT_EQ(record->total, 1LL << 33);
+    EXPECT_EQ(record->total, 0x2'0000'0000LL);
     record->tag = 'U';
     record->count = 12;
     record->state[1] = {0x21U, 0x20U};
     record->samples[1] = -20;
     record->reading.level = -4.2;
-    record->total = -(1LL << 34);
+    record->total = -0x4'0000'0000LL;
   });
   ASSERT_EQ(args[0].elements.size(), 6U);
   EXPECT_EQ(args[0].elements[0].AsInt(), 'U');
@@ -91,7 +91,7 @@ TEST(DpiUnpackedAggregates, EachMemberLiesWhereTheCCompilerPutsIt) {
   ASSERT_EQ(args[0].elements[4].elements.size(), 2U);
   EXPECT_EQ(args[0].elements[4].elements[0].AsInt(), 'f');
   EXPECT_EQ(args[0].elements[4].elements[1].AsReal(), -4.2);
-  EXPECT_EQ(args[0].elements[5].AsLongint(), -(1LL << 34));
+  EXPECT_EQ(args[0].elements[5].AsLongint(), -0x4'0000'0000LL);
 }
 
 TEST(DpiUnpackedAggregates, AnArrayOfStructuresStridesByTheSizeOfOne) {

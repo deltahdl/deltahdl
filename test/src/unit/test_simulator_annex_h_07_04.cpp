@@ -114,7 +114,7 @@ DpiArgValue Exchanged(DataTypeKind type, const DpiArgValue& sent, CType arrives,
 }
 
 TEST(DpiBasicTypes, EachNumericTypeCrossesAsAnObjectOfItsCType) {
-  constexpr long long kWide = 1LL << 40;
+  constexpr long long kWide = 0x100'0000'0000LL;
   EXPECT_EQ(Exchanged<char>(DataTypeKind::kByte, DpiArgValue::FromInt(-5),
                             static_cast<char>(-5), 'A')
                 .AsInt(),

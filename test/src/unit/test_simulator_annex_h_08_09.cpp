@@ -74,8 +74,9 @@ TEST(DpiCFunctionResult, EachResultIsReadAsTheCTypeItsTypeMapsTo) {
   EXPECT_EQ(ResultOf<char>(DataTypeKind::kByte, 'R').AsInt(), 82);
   EXPECT_EQ(ResultOf<short>(DataTypeKind::kShortint, -2100).AsInt(), -2100);
   EXPECT_EQ(ResultOf<int>(DataTypeKind::kInt, 90000).AsInt(), 90000);
-  EXPECT_EQ(ResultOf<long long>(DataTypeKind::kLongint, 1LL << 42).AsLongint(),
-            1LL << 42);
+  EXPECT_EQ(ResultOf<long long>(DataTypeKind::kLongint, 0x400'0000'0000LL)
+                .AsLongint(),
+            0x400'0000'0000LL);
   EXPECT_EQ(ResultOf<double>(DataTypeKind::kReal, 0.3).AsReal(), 0.3);
   EXPECT_EQ(ResultOf<float>(DataTypeKind::kShortreal, -0.5F).AsReal(), -0.5);
   EXPECT_EQ(ResultOf<void*>(DataTypeKind::kChandle, &place).AsChandle(),
@@ -96,8 +97,8 @@ TEST(DpiCFunctionResult, AnExportsResultIsWrittenAsTheCTypeItsTypeMapsTo) {
   EXPECT_EQ(ResultForC<int>(DataTypeKind::kInt, DpiArgValue::FromInt(91000)),
             91000);
   EXPECT_EQ(ResultForC<long long>(DataTypeKind::kLongint,
-                                  DpiArgValue::FromLongint(-(1LL << 43))),
-            -(1LL << 43));
+                                  DpiArgValue::FromLongint(-0x800'0000'0000LL)),
+            -0x800'0000'0000LL);
   EXPECT_EQ(ResultForC<double>(DataTypeKind::kReal, DpiArgValue::FromReal(0.7)),
             0.7);
   EXPECT_EQ(
