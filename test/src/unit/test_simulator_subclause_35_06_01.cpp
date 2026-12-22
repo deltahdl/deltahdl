@@ -451,15 +451,17 @@ TEST(DpiCoercionBeforeTheCall, UnknownBitsReachAFourStateFormalAsTheyAre) {
   EXPECT_EQ(kFourState.AsLogicVecWords()[0].bval, 0x50U);
 }
 
+int CodeReceived(const std::string& type, const std::string& value) {
+  return static_cast<int>(
+      Received(type, type + " a = " + value + ";", "a").AsLogic());
+}
+
 TEST(DpiCoercionBeforeTheCall, EachValueOfAFourStateScalarHasItsOwnCode) {
-  for (const std::string kType : {"logic", "reg"}) {
-    for (const auto& [kValue, kCode] : std::vector<std::pair<std::string, int>>{
-             {"1'b0", sv_0}, {"1'b1", sv_1}, {"1'bz", sv_z}, {"1'bx", sv_x}}) {
-      const DpiArgValue kSeen =
-          Received(kType, kType + " a = " + kValue + ";", "a");
-      EXPECT_EQ(static_cast<int>(kSeen.AsLogic()), kCode)
-          << kType << " " << kValue;
-    }
+  for (const char* type : {"logic", "reg"}) {
+    EXPECT_EQ(CodeReceived(type, "1'b0"), sv_0) << type;
+    EXPECT_EQ(CodeReceived(type, "1'b1"), sv_1) << type;
+    EXPECT_EQ(CodeReceived(type, "1'bz"), sv_z) << type;
+    EXPECT_EQ(CodeReceived(type, "1'bx"), sv_x) << type;
   }
 }
 
