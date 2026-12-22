@@ -264,7 +264,8 @@ static std::optional<BitLengthRule> BitLengthRuleOf(const Expr* a) {
       {TokenKind::kCaretTilde, BitLengthRule::kOneBit},
       {TokenKind::kBang, BitLengthRule::kOneBit},
   };
-  if (a->kind == ExprKind::kBinary && SizedByLeftOperand(a->op))
+  if (a->kind == ExprKind::kBinary &&
+      SizedByLeftOperand(AppliedOperator(a->op)))
     return BitLengthRule::kLeftOperand;
   const auto& rules = a->kind == ExprKind::kUnary ? kUnary : kBinary;
   auto it = rules.find(a->op);

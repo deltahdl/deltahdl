@@ -126,7 +126,7 @@ struct BinaryOperands {
   ConstVal rhs;
 };
 
-std::optional<BinaryOperands> FoldBinaryOperands(const Expr* expr,
+std::optional<BinaryOperands> FoldBinaryOperands(const Expr* expr, TokenKind op,
                                                  const ScopeMap& scope,
                                                  FoldContext ctx);
 
@@ -168,6 +168,8 @@ std::optional<int64_t> FindTwoStateReading(const ScopeMap& scope,
                                            std::string_view name);
 
 bool ConstValBit(const ConstVal& v, int64_t offset);
+
+TokenKind AppliedOperator(TokenKind op);
 
 bool SizedByLeftOperand(TokenKind op);
 

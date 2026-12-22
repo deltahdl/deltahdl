@@ -231,7 +231,7 @@ std::optional<double> ConstEvalReal(const Expr* expr, const ScopeMap& scope) {
       auto lhs = ConstEvalReal(expr->lhs, scope);
       auto rhs = ConstEvalReal(expr->rhs, scope);
       if (!lhs || !rhs) return std::nullopt;
-      return EvalRealBinary(expr->op, *lhs, *rhs);
+      return EvalRealBinary(AppliedOperator(expr->op), *lhs, *rhs);
     }
     case ExprKind::kTernary: {
       auto cond = ConstFuncTruth(expr->condition, scope);

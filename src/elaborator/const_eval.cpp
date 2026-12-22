@@ -18,16 +18,17 @@
 
 namespace delta {
 
+TokenKind AppliedOperator(TokenKind op) {
+  const TokenKind kBase = CompoundAssignBaseOp(op);
+  return kBase == TokenKind::kEof ? op : kBase;
+}
+
 bool SizedByLeftOperand(TokenKind op) {
   switch (op) {
     case TokenKind::kLtLt:
-    case TokenKind::kLtLtEq:
     case TokenKind::kLtLtLt:
-    case TokenKind::kLtLtLtEq:
     case TokenKind::kGtGt:
-    case TokenKind::kGtGtEq:
     case TokenKind::kGtGtGt:
-    case TokenKind::kGtGtGtEq:
     case TokenKind::kPower:
       return true;
     default:
@@ -44,21 +45,16 @@ static std::optional<int64_t> EvalBinaryArith(TokenKind op, int64_t lhs,
                                               int64_t rhs) {
   switch (op) {
     case TokenKind::kPlus:
-    case TokenKind::kPlusEq:
       return lhs + rhs;
     case TokenKind::kMinus:
-    case TokenKind::kMinusEq:
       return lhs - rhs;
     case TokenKind::kStar:
-    case TokenKind::kStarEq:
       return lhs * rhs;
     case TokenKind::kSlash:
-    case TokenKind::kSlashEq:
       if (rhs == 0) return std::nullopt;
       if (rhs == -1) return static_cast<int64_t>(-static_cast<uint64_t>(lhs));
       return lhs / rhs;
     case TokenKind::kPercent:
-    case TokenKind::kPercentEq:
       if (rhs == 0) return std::nullopt;
       if (rhs == -1) return 0;
       return lhs % rhs;
@@ -73,13 +69,10 @@ static std::optional<int64_t> EvalBinaryBitwise(TokenKind op, int64_t lhs,
   const auto kRight = static_cast<uint64_t>(rhs);
   switch (op) {
     case TokenKind::kAmp:
-    case TokenKind::kAmpEq:
       return static_cast<int64_t>(kLeft & kRight);
     case TokenKind::kPipe:
-    case TokenKind::kPipeEq:
       return static_cast<int64_t>(kLeft | kRight);
     case TokenKind::kCaret:
-    case TokenKind::kCaretEq:
       return static_cast<int64_t>(kLeft ^ kRight);
     case TokenKind::kTildeCaret:
     case TokenKind::kCaretTilde:
@@ -533,11 +526,11 @@ static std::optional<ConstVal> EvalUnsignedDivMod(TokenKind op, int64_t lv,
   handled = true;
   auto ul = static_cast<uint64_t>(lv);
   auto ur = static_cast<uint64_t>(rv);
-  if (op == TokenKind::kSlash || op == TokenKind::kSlashEq) {
+  if (op == TokenKind::kSlash) {
     if (ur == 0) return std::nullopt;
     return ConstVal{static_cast<int64_t>(ul / ur), width, false};
   }
-  if (op == TokenKind::kPercent || op == TokenKind::kPercentEq) {
+  if (op == TokenKind::kPercent) {
     if (ur == 0) return std::nullopt;
     return ConstVal{static_cast<int64_t>(ul % ur), width, false};
   }
@@ -571,27 +564,28 @@ std::optional<ConstVal> ConstEvalBinaryFull(const Expr* expr,
   if (auto matched = RegisteredTypeRefCompare(expr))
     return ConstVal{*matched, 1, false};
   if (IsLogicalConnective(expr->op)) return FoldLogical(expr, scope);
-  auto operands = FoldBinaryOperands(expr, scope, ctx);
+  const TokenKind kOp = AppliedOperator(expr->op);
+  auto operands = FoldBinaryOperands(expr, kOp, scope, ctx);
   if (!operands) return std::nullopt;
   const ConstVal& lhs = operands->lhs;
   const ConstVal& rhs = operands->rhs;
-  bool left_sized = SizedByLeftOperand(expr->op);
+  bool left_sized = SizedByLeftOperand(kOp);
   uint32_t w = left_sized ? lhs.width : std::max(lhs.width, rhs.width);
   if (left_sized || w > 64) {
-    auto wide = EvalWideBinary(expr->op, lhs, rhs, w);
+    auto wide = EvalWideBinary(kOp, lhs, rhs, w);
     if (wide || left_sized) return wide;
   }
-  bool s = BinaryResultSigned(expr->op, lhs, rhs);
+  bool s = BinaryResultSigned(kOp, lhs, rhs);
   int64_t lv = 0, rv = 0;
   NormalizeBinaryOperands(lhs, rhs, s, lv, rv);
   if (!s) {
     bool handled = false;
-    auto div_result = EvalUnsignedDivMod(expr->op, lv, rv, w, handled);
+    auto div_result = EvalUnsignedDivMod(kOp, lv, rv, w, handled);
     if (handled) return div_result;
   }
-  auto result = EvalBinary(expr->op, lv, rv);
+  auto result = EvalBinary(kOp, lv, rv);
   if (!result) return std::nullopt;
-  if (ComparesOperands(expr->op)) return ConstVal{*result, 1, false};
+  if (ComparesOperands(kOp)) return ConstVal{*result, 1, false};
   return NormalizeConstVal(*result, w, s);
 }
 

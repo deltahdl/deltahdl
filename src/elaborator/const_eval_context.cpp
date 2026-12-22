@@ -54,12 +54,11 @@ ConstVal ReadInContext(const ConstVal& v, FoldContext ctx) {
   return ConstValOfWords(ExtendedWords(v, width, is_signed), width, is_signed);
 }
 
-std::optional<BinaryOperands> FoldBinaryOperands(const Expr* expr,
+std::optional<BinaryOperands> FoldBinaryOperands(const Expr* expr, TokenKind op,
                                                  const ScopeMap& scope,
                                                  FoldContext ctx) {
-  const TokenKind kOp = expr->op;
-  const bool kLeftOnly = SizedByLeftOperand(kOp);
-  const bool kCompares = ComparesOperands(kOp);
+  const bool kLeftOnly = SizedByLeftOperand(op);
+  const bool kCompares = ComparesOperands(op);
   const FoldContext kLeftCtx = kCompares ? FoldContext{} : ctx;
   const FoldContext kRightCtx = kCompares || kLeftOnly ? FoldContext{} : ctx;
   auto lhs = ConstEvalFull(expr->lhs, scope, kLeftCtx);

@@ -130,15 +130,11 @@ std::optional<std::vector<uint64_t>> WideShift(TokenKind op,
   std::vector<uint64_t> words = ExtendedWords(lhs, width, false);
   switch (op) {
     case TokenKind::kLtLt:
-    case TokenKind::kLtLtEq:
     case TokenKind::kLtLtLt:
-    case TokenKind::kLtLtLtEq:
       return ShiftWordsLeft(words, n);
     case TokenKind::kGtGt:
-    case TokenKind::kGtGtEq:
       return ShiftWordsRight(words, n);
-    case TokenKind::kGtGtGt:
-    case TokenKind::kGtGtGtEq: {
+    case TokenKind::kGtGtGt: {
       std::vector<uint64_t> shifted = ShiftWordsRight(words, n);
       if (lhs.is_signed && ConstValBit(lhs, lhs.width - 1))
         FillTopBits(shifted, width, n);
