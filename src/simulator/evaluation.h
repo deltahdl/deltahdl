@@ -348,6 +348,7 @@ uint8_t StringLiteralByteAt(const Logic4Vec& packed, uint32_t i);
 Logic4Vec EvalIntLiteral(const Expr* expr, Arena& arena,
                          uint32_t context_width = 0);
 std::string_view StringLiteralBody(std::string_view text);
+std::vector<uint8_t> DecodeStringBody(std::string_view text);
 Logic4Vec EvalStringLiteral(const Expr* expr, Arena& arena);
 
 }  // namespace delta

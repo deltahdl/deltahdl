@@ -633,7 +633,7 @@ static int EscapeByte(char c, std::string_view text, size_t& i) {
   return static_cast<unsigned char>(c);
 }
 
-static std::vector<uint8_t> DecodeStringBody(std::string_view text) {
+std::vector<uint8_t> DecodeStringBody(std::string_view text) {
   std::vector<uint8_t> bytes;
   for (size_t i = 0; i < text.size(); ++i) {
     if (text[i] != '\\' || i + 1 >= text.size()) {
@@ -646,6 +646,7 @@ static std::vector<uint8_t> DecodeStringBody(std::string_view text) {
   }
   return bytes;
 }
+
 std::string_view StringLiteralBody(std::string_view text) {
   if (text.size() >= 6 && text.substr(0, 3) == "\"\"\"")
     return text.substr(3, text.size() - 6);

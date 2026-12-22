@@ -288,80 +288,11 @@ std::optional<ConstVal> ConstEvalUnbasedUnsized(const Expr* expr,
   return ConstValOfWords(words, width, false);
 }
 
-static int ConstHexDigitVal(char c) {
-  if (c >= '0' && c <= '9') return c - '0';
-  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-  return -1;
-}
-
-static bool ConstDecodeEscape(std::string_view text, size_t& i, uint8_t& out) {
-  char c = text[i];
-  switch (c) {
-    case 'n':
-      out = '\n';
-      return true;
-    case 't':
-      out = '\t';
-      return true;
-    case '\\':
-      out = '\\';
-      return true;
-    case '"':
-      out = '"';
-      return true;
-    case 'v':
-      out = '\v';
-      return true;
-    case 'f':
-      out = '\f';
-      return true;
-    case 'a':
-      out = '\a';
-      return true;
-    default:
-      break;
-  }
-  if (c == '\n') return false;
-  if (c == 'x') {
-    uint8_t val = 0;
-    for (int j = 0; j < 2 && i + 1 < text.size(); ++j) {
-      int d = ConstHexDigitVal(text[i + 1]);
-      if (d < 0) break;
-      val = static_cast<uint8_t>(val * 16 + d);
-      ++i;
-    }
-    out = val;
-    return true;
-  }
-  if (c >= '0' && c <= '7') {
-    auto val = static_cast<uint8_t>(c - '0');
-    for (int j = 0; j < 2 && i + 1 < text.size() && text[i + 1] >= '0' &&
-                    text[i + 1] <= '7';
-         ++j) {
-      val = static_cast<uint8_t>(val * 8 + (text[++i] - '0'));
-    }
-    out = val;
-    return true;
-  }
-  out = static_cast<uint8_t>(c);
-  return true;
-}
-
 static std::string StringLiteralBytes(const Expr* expr) {
-  std::string_view text = StringLiteralBody(expr->text);
-  std::string bytes;
-  for (size_t i = 0; i < text.size(); ++i) {
-    uint8_t byte = 0;
-    if (text[i] == '\\' && i + 1 < text.size()) {
-      ++i;
-      if (!ConstDecodeEscape(text, i, byte)) continue;
-    } else {
-      byte = static_cast<uint8_t>(text[i]);
-    }
-    bytes.push_back(static_cast<char>(byte));
-  }
-  return bytes;
+  const std::vector<uint8_t> kBytes =
+      DecodeStringBody(StringLiteralBody(expr->text));
+  std::string chars(kBytes.begin(), kBytes.end());
+  return chars;
 }
 
 static std::string StringLiteralChars(const Expr* expr) {
