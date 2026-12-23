@@ -14,6 +14,7 @@
 #include "parser/ast_expr.h"
 #include "simulator/class_object.h"
 #include "simulator/constraint_solver.h"
+#include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_randomize_internal.h"
@@ -259,14 +260,23 @@ ClassObject* ExprReceiverObject(const Expr* expr, std::string_view method,
   return ctx.GetClassObject(handle);
 }
 
+bool NamesOwnHandle(std::string_view name, SimContext& ctx) {
+  const ClassTypeInfo* cls = ctx.CurrentMethodClass();
+  return cls != nullptr && ctx.FindLocalVariable(name) == nullptr &&
+         !PropertyClassName(ctx.CurrentThis(), cls, name, ctx).empty() &&
+         !PropertyIsArray(cls, name, ctx);
+}
+
 ClassObject* ObjectMethodReceiver(const Expr* expr, std::string_view method,
                                   SimContext& ctx, Arena& arena) {
   MethodCallParts parts;
-  if (ExtractHandleMethodCallParts(expr, arena, parts)) {
-    return parts.method_name == method ? ResolveRandomizeTarget(ctx, parts)
-                                       : nullptr;
+  if (!ExtractHandleMethodCallParts(expr, arena, parts))
+    return ExprReceiverObject(expr, method, ctx, arena);
+  if (parts.method_name != method) return nullptr;
+  if (NamesOwnHandle(parts.var_name, ctx)) {
+    return ctx.GetClassObject(EvalExpr(expr->lhs->lhs, ctx, arena).ToUint64());
   }
-  return ExprReceiverObject(expr, method, ctx, arena);
+  return ResolveRandomizeTarget(ctx, parts);
 }
 
 }  // namespace

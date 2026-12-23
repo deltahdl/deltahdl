@@ -200,4 +200,86 @@ TEST(RandomizeMethodRun, ACallWrittenAsAStatementRandomizes) {
             "1\n");
 }
 
+TEST(RandomizeMethodRun, AMethodRandomizesTheObjectItsPropertyHolds) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class C;\n"
+          "  rand bit [3:0] v;\n"
+          "  constraint k { v >= 9; }\n"
+          "endclass\n"
+          "class B;\n"
+          "  C c = new;\n"
+          "endclass\n"
+          "class D extends B;\n"
+          "  static C sc = new;\n"
+          "  C mine = new;\n"
+          "  function int inherited(); return c.randomize(); endfunction\n"
+          "  function int block();\n"
+          "    return mine.randomize() with { v < 10; };\n"
+          "  endfunction\n"
+          "  function int listed();\n"
+          "    return mine.randomize(v) with { v > 14; };\n"
+          "  endfunction\n"
+          "  function void statement(); void'(mine.randomize()); endfunction\n"
+          "  static function int shared(); return sc.randomize(); endfunction\n"
+          "  task timed(output int ok); #1 ok = mine.randomize(); endtask\n"
+          "endclass\n"
+          "module t;\n"
+          "  C c = new, mine = new, sc = new;\n"
+          "  D d = new;\n"
+          "  int ok;\n"
+          "  initial begin\n"
+          "    ok = d.inherited();\n"
+          "    $display(\"%0d %0d\", ok, d.c.v >= 9);\n"
+          "    ok = d.block();\n"
+          "    $display(\"%0d %0d\", ok, d.mine.v);\n"
+          "    ok = d.listed();\n"
+          "    $display(\"%0d %0d\", ok, d.mine.v);\n"
+          "    d.mine.v = 0;\n"
+          "    d.statement();\n"
+          "    $display(\"%0d\", d.mine.v >= 9);\n"
+          "    d.mine.v = 0;\n"
+          "    d.timed(ok);\n"
+          "    $display(\"%0d %0d\", ok, d.mine.v >= 9);\n"
+          "    ok = D::shared();\n"
+          "    $display(\"%0d %0d\", ok, D::sc.v >= 9);\n"
+          "    $display(\"%0d %0d %0d\", c.v, mine.v, sc.v);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1 1\n"
+      "1 9\n"
+      "1 15\n"
+      "1\n"
+      "1 1\n"
+      "1 1\n"
+      "0 0 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(RandomizeMethodRun, ANullPropertyIsReportedOnce) {
+  SimFixture f;
+  auto* design = ElaborateSrc(
+      "class C;\n"
+      "  rand bit [3:0] x;\n"
+      "endclass\n"
+      "class D;\n"
+      "  C c;\n"
+      "  function int go(); return c.randomize(); endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  C c = new;\n"
+      "  D d = new;\n"
+      "  initial $display(\"%0d %0d\", d.go(), c.x);\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  LowerAndRun(design, f);
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "method 'randomize' called through the null handle 'c'", 6, "8.4"));
+}
+
 }  // namespace

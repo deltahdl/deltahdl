@@ -158,4 +158,49 @@ TEST(SetRandstateRun, DISABLED_AnUnqualifiedCallRestoresTheObjectsState) {
   EXPECT_EQ(out, "8\n");
 }
 
+TEST(SetRandstateRun, AMethodSeedsAndRestoresTheObjectItsPropertyHolds) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class C;\n"
+          "  rand bit [31:0] v;\n"
+          "endclass\n"
+          "class D;\n"
+          "  C c = new;\n"
+          "  function bit seeded(C other);\n"
+          "    c.srandom(7);\n"
+          "    other.srandom(7);\n"
+          "    void'(c.randomize());\n"
+          "    void'(other.randomize());\n"
+          "    return c.v == other.v;\n"
+          "  endfunction\n"
+          "  function bit replayed();\n"
+          "    string s;\n"
+          "    bit [31:0] first;\n"
+          "    s = c.get_randstate();\n"
+          "    void'(c.randomize());\n"
+          "    first = c.v;\n"
+          "    void'(c.randomize());\n"
+          "    c.set_randstate(s);\n"
+          "    void'(c.randomize());\n"
+          "    return c.v == first;\n"
+          "  endfunction\n"
+          "endclass\n"
+          "module t;\n"
+          "  C c = new, other = new;\n"
+          "  D d = new;\n"
+          "  string before;\n"
+          "  bit a, b;\n"
+          "  initial begin\n"
+          "    before = c.get_randstate();\n"
+          "    a = d.seeded(other);\n"
+          "    b = d.replayed();\n"
+          "    $display(\"%0d %0d %0d\", a, b, c.get_randstate() == before);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1 1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
