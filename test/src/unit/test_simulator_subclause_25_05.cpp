@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -280,6 +281,23 @@ TEST(ModportConnectionSim, ANamedConnectionPicksTheModportOfAGenericPort) {
                                    "  memMod mem(.a(sb_intf.target));\n"
                                    "  cpuMod cpu(.b(sb_intf.initiator));\n"),
       "gnt=1 data=7\ntop gnt=1 data=7\n");
+}
+
+TEST(ModportConnectionSim, AConnectionNamingAnotherModportIsReported) {
+  SimFixture f;
+  RunCapture(
+      "interface ifc; logic a; modport mp(input a); endinterface\n"
+      "module child(interface.mp p); endmodule\n"
+      "module top;\n"
+      "  ifc b();\n"
+      "  child u(.p(b.other));\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "interface port 'p' selects modport 'mp' in the module header but "
+      "'other' in the instance connection",
+      5, "25.5"));
 }
 
 }  // namespace

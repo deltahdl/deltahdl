@@ -209,4 +209,31 @@ TEST(ModportExpressionSim, ATypedAssignmentPatternIsReadThroughThePort) {
             "10\n");
 }
 
+TEST(ModportExpressionSim, TheModportOfTheHeaderAloneBindsItsExpressions) {
+  EXPECT_EQ(
+      RunWithoutErrors("interface I;\n"
+                       "  logic [7:0] r = 8'h30;\n"
+                       "  const int x = 4;\n"
+                       "  modport A(output .P(r[3:0]), input .Q(x + 1));\n"
+                       "  modport B(output .P(r[7:4]), input .Q(x + 3));\n"
+                       "endinterface\n"
+                       "module M(I.A i);\n"
+                       "  initial #1 i.P = i.Q;\n"
+                       "endmodule\n"
+                       "module G(interface.B i);\n"
+                       "  initial #2 i.P <= i.Q;\n"
+                       "endmodule\n"
+                       "module top;\n"
+                       "  I i1();\n"
+                       "  M u(i1);\n"
+                       "  G v(i1);\n"
+                       "  initial begin\n"
+                       "    $write(\"%h \", i1.r);\n"
+                       "    #1 #0 $write(\"%h \", i1.r);\n"
+                       "    #2 $display(\"%h\", i1.r);\n"
+                       "  end\n"
+                       "endmodule\n"),
+      "30 35 75\n");
+}
+
 }  // namespace

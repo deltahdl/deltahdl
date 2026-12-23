@@ -258,14 +258,10 @@ static const ModportDecl* SelectedModport(const RtlirPort& port,
                                           const Expr* conn,
                                           const RtlirModule* ifc,
                                           const CompilationUnit* cu) {
-  std::string_view name;
-  if (conn != nullptr && conn->kind == ExprKind::kMemberAccess &&
-      conn->rhs != nullptr && conn->rhs->kind == ExprKind::kIdentifier) {
-    name = conn->rhs->text;
-  } else if (port.dtype != nullptr) {
-    name = port.dtype->modport_name;
-  }
-  if (name.empty() || cu == nullptr) return nullptr;
+  std::string_view name = conn->kind == ExprKind::kMemberAccess
+                              ? conn->rhs->text
+                              : port.declared_type->modport_name;
+  if (name.empty()) return nullptr;
   for (const ModuleDecl* decl : cu->interfaces) {
     if (decl->name != ifc->name) continue;
     for (const ModportDecl* mp : decl->modports) {
