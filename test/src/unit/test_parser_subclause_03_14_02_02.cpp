@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "common/types.h"
 #include "fixture_parser.h"
 #include "fixture_preprocessor_timescale.h"
@@ -414,6 +416,23 @@ TEST(CompilationUnitTimeDeclarations,
                             "timeunit as a later item requires a matching "
                             "prior declaration in the same time scope",
                             2, "3.14.2.2"));
+}
+
+TEST(CompilationUnitTimeDeclarations,
+     TimeunitAfterAnyOtherItemWithoutPriorInCuRejected) {
+  for (const char* item :
+       {"package p; endpackage", "interface i; endinterface",
+        "program p; endprogram", "class c; endclass",
+        "primitive u(output y, input a); table 0 : 1; 1 : 0; endtable "
+        "endprimitive",
+        "checker k; endchecker", "config c; design m; endconfig"}) {
+    auto r = Parse(std::string(item) + "\ntimeunit 1ns;\n");
+    EXPECT_TRUE(ReportedError(r.diags,
+                              "timeunit as a later item requires a matching "
+                              "prior declaration in the same time scope",
+                              2, "3.14.2.2"))
+        << item;
+  }
 }
 
 TEST(CompilationUnitTimeDeclarations, TimeunitMatchingRepeatAfterModuleInCu) {

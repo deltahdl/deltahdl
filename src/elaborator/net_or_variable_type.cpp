@@ -65,10 +65,6 @@ static std::optional<DataType> AssociativeIndexType(const RtlirVariable& var) {
     return NamedType(var.assoc_index_type_name);
   if (!var.assoc_index_class_name.empty())
     return NamedType(var.assoc_index_class_name);
-  if (var.declared_unpacked_dims == nullptr ||
-      var.declared_unpacked_dims->empty()) {
-    return std::nullopt;
-  }
   return IndexDimType(var.declared_unpacked_dims->front());
 }
 

@@ -302,4 +302,13 @@ TEST(TypeOfThisElab, DISABLED_TypeOfThisOutsideAClassReported) {
   }
 }
 
+TEST(TypeOperatorConstantContexts, ACallMissingItsArgumentHasNoType) {
+  ElabFixture f;
+  ElaborateSrcAllowingParseErrors(
+      "module t; logic [7:0] a; var type($unsigned(, a)) v; endmodule\n", f,
+      "t");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "$unsigned takes exactly one argument", 1, "20.5"));
+}
+
 }  // namespace

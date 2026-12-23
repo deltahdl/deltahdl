@@ -686,4 +686,16 @@ TEST(InferredClockFormalRun, DISABLED_ASubroutineArgumentTakesTheCallsClock) {
                "", "f 25\nt 25\n");
 }
 
+TEST(MethodClockInferenceRun, EachAssertionReadsTheSequenceOnItsOwnClock) {
+  ExpectEndsIn(
+      kClocklessE4,
+      "  c1: cover property (@(posedge clk_a) e4.triggered)"
+      " $display(\"c %0t\", $time);\n"
+      "  c2: cover property (@(posedge clk_a or posedge clk_e) e4.triggered)"
+      " $display(\"m %0t\", $time);\n"
+      "  c3: cover property (@(posedge clk_e) e4.triggered)"
+      " $display(\"e %0t\", $time);\n",
+      "", "c 25\ne 43\nm 23\nm 25\n");
+}
+
 }  // namespace

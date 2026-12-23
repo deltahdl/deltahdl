@@ -1,7 +1,13 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <deque>
+
 #include "elaborator/type_eval.h"
 #include "fixture_parser.h"
+#include "lexer/token.h"
+#include "parser/ast_expr.h"
+#include "parser/ast_type.h"
 
 using namespace delta;
 
@@ -270,6 +276,92 @@ TEST(MatchingTypesParsing, PackageTypedefImportParses) {
       "endmodule\n");
   ASSERT_NE(r.cu, nullptr);
   EXPECT_FALSE(r.has_errors);
+}
+
+Expr* Number(std::deque<Expr>& made, uint64_t value) {
+  Expr& e = made.emplace_back();
+  e.kind = ExprKind::kIntegerLiteral;
+  e.int_val = value;
+  return &e;
+}
+
+Expr* Joined(std::deque<Expr>& made, TokenKind op, uint64_t left,
+             uint64_t right) {
+  Expr* lhs = Number(made, left);
+  Expr* rhs = Number(made, right);
+  Expr& e = made.emplace_back();
+  e.kind = ExprKind::kBinary;
+  e.op = op;
+  e.lhs = lhs;
+  e.rhs = rhs;
+  return &e;
+}
+
+StructMember MemberOf(DataTypeKind kind) {
+  StructMember member;
+  member.type_kind = kind;
+  member.name = "f";
+  return member;
+}
+
+DataType StructOf(const StructMember& member) {
+  DataType type;
+  type.kind = DataTypeKind::kStruct;
+  type.struct_members = {member};
+  return type;
+}
+
+DataType IntArrayMember(Expr* dim) {
+  StructMember member = MemberOf(DataTypeKind::kInt);
+  member.unpacked_dims = {dim};
+  return StructOf(member);
+}
+
+TEST(MatchingTypesParsing, OneDeclarationMatchesByTheBoundsOfItsMembers) {
+  std::deque<Expr> made;
+  Expr* sum = Joined(made, TokenKind::kPlus, 3, 1);
+  Expr* same_sum = Joined(made, TokenKind::kPlus, 3, 1);
+  Expr* four = Number(made, 4);
+  Expr* one_to_four = Joined(made, TokenKind::kColon, 1, 4);
+  Expr* zero_to_three = Joined(made, TokenKind::kColon, 0, 3);
+  Expr* one_to_three = Joined(made, TokenKind::kColon, 1, 3);
+  Expr* zero_to_four = Joined(made, TokenKind::kColon, 0, 4);
+  EXPECT_TRUE(TypesMatch(IntArrayMember(sum), IntArrayMember(same_sum)));
+  EXPECT_FALSE(TypesMatch(IntArrayMember(four), IntArrayMember(one_to_four)));
+  EXPECT_FALSE(
+      TypesMatch(IntArrayMember(zero_to_three), IntArrayMember(one_to_three)));
+  EXPECT_FALSE(
+      TypesMatch(IntArrayMember(zero_to_three), IntArrayMember(zero_to_four)));
+}
+
+TEST(MatchingTypesParsing, OneDeclarationMatchesByTheTypesOfItsMembers) {
+  const StructMember kInt = MemberOf(DataTypeKind::kInt);
+  const StructMember kReal = MemberOf(DataTypeKind::kReal);
+  StructMember is_signed = kInt;
+  is_signed.is_signed = true;
+  EXPECT_FALSE(TypesMatch(StructOf(kInt), StructOf(kReal)));
+  EXPECT_FALSE(TypesMatch(StructOf(kInt), StructOf(is_signed)));
+
+  StructMember first = MemberOf(DataTypeKind::kNamed);
+  StructMember second = first;
+  first.type_name = "t1";
+  second.type_name = "t2";
+  EXPECT_FALSE(TypesMatch(StructOf(first), StructOf(second)));
+  second.type_name = "t1";
+  first.scope_name = "p";
+  second.scope_name = "q";
+  EXPECT_FALSE(TypesMatch(StructOf(first), StructOf(second)));
+
+  const DataType kOfInt = StructOf(kInt);
+  const DataType kOfReal = StructOf(kReal);
+  const StructMember kPlain = MemberOf(DataTypeKind::kStruct);
+  StructMember holds_int = kPlain;
+  holds_int.nested_type = &kOfInt;
+  StructMember holds_real = kPlain;
+  holds_real.nested_type = &kOfReal;
+  EXPECT_FALSE(TypesMatch(StructOf(holds_int), StructOf(kPlain)));
+  EXPECT_FALSE(TypesMatch(StructOf(holds_int), StructOf(holds_real)));
+  EXPECT_TRUE(TypesMatch(StructOf(holds_int), StructOf(holds_int)));
 }
 
 }  // namespace

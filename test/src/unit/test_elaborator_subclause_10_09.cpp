@@ -707,4 +707,33 @@ TEST(AssignmentPatternElaboration, LhsPatternInsideGenerateBlocksIsPositional) {
       {"", "logic a, b;", "initial '{a, b} = 2'b0;"}));
 }
 
+TEST(AssignmentPatternElaboration, LhsPatternBitCountAgainstANetAndLiterals) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  logic [7:0] a, b; wire [7:0] u; wire [31:0] w;\n"
+      "  initial '{a, b} = w[23:0];\n"
+      "  initial '{a, b} = 1ns;\n"
+      "  initial '{a, b} = '1;\n"
+      "endmodule\n",
+      f);
+  const char* const kNeeds = "LHS assignment pattern needs 16 bits but RHS ";
+  const auto& diags = f.diag.Diagnostics();
+  EXPECT_TRUE(ReportedError(diags, std::string(kNeeds) + "supplies 24 bits", 3,
+                            "10.9"));
+  EXPECT_TRUE(ReportedError(diags, std::string(kNeeds) + "supplies 64 bits", 4,
+                            "10.9"));
+  EXPECT_TRUE(
+      ReportedError(diags, std::string(kNeeds) + "supplies 1 bits", 5, "10.9"));
+}
+
+TEST(AssignmentPatternElaboration, LhsPatternTakesAnElementOfAPackedParameter) {
+  EXPECT_TRUE(
+      ElabOk("module m;\n"
+             "  logic [7:0] a, b;\n"
+             "  localparam logic [1:0][1:0][7:0] P = 0;\n"
+             "  initial '{a, b} = P[1];\n"
+             "endmodule\n"));
+}
+
 }  // namespace

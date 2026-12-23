@@ -188,4 +188,20 @@ TEST(NettypePort, ANetKeywordOrVarBeforeTheNameLeavesTheBuiltInNetsRule) {
   }
 }
 
+TEST(NettypeResolution, ABoundOfTheFunctionsClassMatchesTheNettypes) {
+  EXPECT_TRUE(
+      ElabOk("class C;\n"
+             "  localparam int N = 2;\n"
+             "  typedef real a_t [N];\n"
+             "  static function automatic a_t res(input a_t d[]);\n"
+             "    return d[0];\n"
+             "  endfunction\n"
+             "endclass\n"
+             "module m;\n"
+             "  nettype C::a_t w with C::res;\n"
+             "  typedef real b_t [2];\n"
+             "  nettype b_t v with C::res;\n"
+             "endmodule\n"));
+}
+
 }  // namespace

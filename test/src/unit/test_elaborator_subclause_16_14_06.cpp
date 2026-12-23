@@ -434,4 +434,23 @@ TEST(ProceduralClockInference, InferenceHoldsInAProgramAndAChecker) {
                         "initial begin x1: assert property (a); end");
 }
 
+TEST(ProceduralAssertionElaboration, APropertyWithAnUnreadBodyIsNotEvaluated) {
+  ElabFixture f;
+  ElaborateSrcAllowingParseErrors(
+      "module t(input logic clk, a);\n"
+      "  property p; a 1; endproperty\n"
+      "  always @(posedge clk) assert property (p);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "this declaration's body is not one the grammar "
+                            "admits: no reading of it gets past this point",
+                            2, "A.2.10"));
+  EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
+                              "procedural concurrent assertion is not "
+                              "evaluated: the body of property \"p\" is not a "
+                              "form this tool evaluates",
+                              3, "16.14.6"));
+}
+
 }  // namespace

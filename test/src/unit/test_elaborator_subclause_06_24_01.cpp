@@ -692,4 +692,12 @@ TEST(CastElaboration, EachKindOfCastHasTheWidthOfItsResult) {
   EXPECT_EQ(InferExprWidth(&sized, kTypedefs), 4u);
 }
 
+TEST(CastElaboration, ATaggedExpressionHasNoWidthOfItsOwn) {
+  const TypedefMap kTypedefs{};
+  Expr tagged;
+  tagged.kind = ExprKind::kTagged;
+  tagged.text = "Valid";
+  EXPECT_EQ(InferExprWidth(&tagged, kTypedefs), 0u);
+}
+
 }  // namespace

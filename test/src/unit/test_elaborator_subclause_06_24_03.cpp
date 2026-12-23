@@ -466,4 +466,19 @@ TEST(BitStreamCastElaboration, AnArrayHoldingAQueueHasNoFixedSize) {
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
+TEST(BitStreamCastElaboration, AnIncrementOrAMembershipIsCastByItsWidth) {
+  EXPECT_TRUE(
+      ElabOk("module m;\n"
+             "  typedef byte pa_t [2];\n"
+             "  typedef bit da_t [1];\n"
+             "  pa_t p;\n"
+             "  da_t d;\n"
+             "  logic [15:0] i;\n"
+             "  initial begin\n"
+             "    p = pa_t'(i++);\n"
+             "    d = da_t'(i inside {3, 4});\n"
+             "  end\n"
+             "endmodule\n"));
+}
+
 }  // namespace

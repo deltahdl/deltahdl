@@ -249,7 +249,7 @@ bool IsSelfDeterminedCast(const Expr* cast) {
 }
 
 bool SamePath(const Expr* a, const Expr* b) {
-  if (a == nullptr || b == nullptr || a->kind != b->kind) return false;
+  if (a->kind != b->kind) return false;
   if (a->kind == ExprKind::kMemberAccess) {
     return a->is_scope_resolution == b->is_scope_resolution &&
            SamePath(a->lhs, b->lhs) && SamePath(a->rhs, b->rhs);

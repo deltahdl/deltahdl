@@ -553,7 +553,9 @@ TEST(VirtualInterfaceOutsideReference, ReferenceInAnyOperandIsRefused) {
         "wire w = vec[top.n];", "logic [7:0] r[$] = q[0:top.n];",
         "wire w = top.x ? a : b;", "wire w = a ? top.x : b;",
         "wire w = a ? b : top.x;", "string s = {top.n{\"ab\"}};",
-        "wire [1:0] w = {a, top.x};"}) {
+        "wire [1:0] w = {a, top.x};",
+        "function automatic logic f(input logic p, q); "
+        "return p & q; endfunction wire w = f(a, top.x);"}) {
     ElabFixture f;
     ElaborateSrc(
         std::string("interface ifc; logic a, b; logic [7:0] vec; "

@@ -765,10 +765,9 @@ uint32_t InferExprWidth(const Expr* expr, const TypedefMap& typedefs) {
     case ExprKind::kInside:
     case ExprKind::kTagged:
       return 0;
-    case ExprKind::kMinTypMax:
+    default:
       return InferExprWidth(SelectMinTypMaxMember(expr), typedefs);
   }
-  return 0;
 }
 
 }  // namespace delta

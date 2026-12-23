@@ -461,4 +461,30 @@ TEST(MatchingTypeComparison, PackageTypeMatchesItselfWhereverImported) {
        {"kOtherPackage", "pt", "r::pt", 0}});
 }
 
+TEST(MatchingTypeComparison, AWildcardIndexMatchesOnlyAWildcardIndex) {
+  ExpectComparisons("",
+                    "  typedef int AW [*];\n"
+                    "  typedef int AW2 [*];\n"
+                    "  typedef int AS [string];\n",
+                    {{"kBothWildcard", "AW", "AW2", 1},
+                     {"kWildcardString", "AW", "AS", 0},
+                     {"kStringWildcard", "AS", "AW", 0}});
+}
+
+TEST(MatchingTypeComparison, AParameterIndexedByATypeReferenceIsCompared) {
+  EXPECT_TRUE(
+      ElabOk("module m;\n"
+             "  byte x;\n"
+             "  int y;\n"
+             "  bit r;\n"
+             "  int V [byte];\n"
+             "  localparam int A [type(x)] = '{default: 0};\n"
+             "  localparam int B [type(y)] = '{default: 0};\n"
+             "  initial begin\n"
+             "    r = type(A) == type(B);\n"
+             "    r = type(V) == type(B);\n"
+             "  end\n"
+             "endmodule\n"));
+}
+
 }  // namespace

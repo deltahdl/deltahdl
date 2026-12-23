@@ -234,4 +234,25 @@ TEST(MulticlockSequences, ARedundantClockInADeclarationChangesNothing) {
       "endproperty\n");
 }
 
+TEST(MulticlockSequences, AClockOfTwoEventsIsNotTheClockOfItsFirst) {
+  SimFixture f;
+  auto* hits = RunAndFindVar(
+      "module t;\n"
+      "  logic clk = 0, other = 0, a = 1, b = 1;\n"
+      "  int hits = 0;\n"
+      "  cover property (@(posedge clk) a ##1\n"
+      "                  @(posedge clk or posedge other) b) hits++;\n"
+      "  initial begin\n"
+      "    #5 clk = 1;\n"
+      "    #5 other = 1;\n"
+      "    #5 clk = 0; b = 0;\n"
+      "    #5 clk = 1;\n"
+      "  end\n"
+      "endmodule\n",
+      f, "hits");
+  ASSERT_NE(hits, nullptr);
+  EXPECT_EQ(hits->value.ToUint64(), 1u);
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

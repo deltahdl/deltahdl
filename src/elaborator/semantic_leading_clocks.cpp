@@ -13,11 +13,7 @@ namespace delta {
 namespace {
 
 bool SameClock(const EventExpr& a, const EventExpr& b) {
-  if (a.edge != b.edge) return false;
-  if (a.signal == nullptr || b.signal == nullptr) {
-    return a.signal == b.signal;
-  }
-  return SamePath(a.signal, b.signal);
+  return a.edge == b.edge && SamePath(a.signal, b.signal);
 }
 
 void AddOnce(std::vector<EventExpr>& set, const EventExpr& ev) {

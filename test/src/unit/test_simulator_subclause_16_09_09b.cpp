@@ -206,4 +206,18 @@ TEST(ThroughoutImplication, EveryDirectiveTakesItOnEitherSide) {
   EXPECT_EQ(CoverCount(f, src, "c2:"), 1u);
 }
 
+TEST(ThroughoutMatches, ARepeatedGroupHoldsItsConditionInEachIteration) {
+  std::string src = SequenceCoverSource(
+      "  c1: cover sequence (@(posedge clk) (te4 throughout te5)"
+      " ##1 (!te4 throughout (te2 ##1 te3))[*2]) at = $time;\n"
+      "  c2: cover sequence (@(posedge clk) (te4 throughout te5)"
+      " ##1 (te1 throughout (te2 ##1 te3))[*2]);\n",
+      DriveTicks({{2, 3}, {2, 4}, {3, 5}, {1}, {1}}));
+  SimFixture f;
+  RunSequenceDesign(src, f);
+  EXPECT_EQ(CoverCount(f, src, "c1:"), 1u);
+  EXPECT_EQ(VarValue(f, "at"), 45u);
+  EXPECT_EQ(CoverCount(f, src, "c2:"), 0u);
+}
+
 }  // namespace

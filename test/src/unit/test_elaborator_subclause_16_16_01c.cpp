@@ -413,4 +413,21 @@ TEST(UniqueLeadingClockElaboration, ACheckersEventFormalsAreDistinctClocks) {
                    });
 }
 
+TEST(UniqueLeadingClockElaboration, ClocksDifferByEachPartOfTheirNames) {
+  ExpectVerdictsIn(
+      "package pk; logic ck; endpackage\n"
+      "logic ck;\n"
+      "module c; logic ck; endmodule\n"
+      "module m(input logic a, b, ck, input logic [1:0] v, w);\n"
+      "  c u();\n",
+      "endmodule\n",
+      {{"assert property (@(posedge v[0]) a and @(posedge w[0]) b);", true},
+       {"assert property (@(posedge v[0]) a and @(posedge v[1]) b);", true},
+       {"assert property (@(posedge v[1:0]) a and @(posedge w[1:0]) b);", true},
+       {"assert property (@(posedge v[0]) a and @(posedge v[1:0]) b);", true},
+       {"assert property (@(posedge pk::ck) a and @(posedge u.ck) b);", true},
+       {"assert property (@(posedge $unit::ck) a and @(posedge ck) b);", true},
+       {"assert property (@(posedge v[0]) a and @(posedge v[0]) b);", false}});
+}
+
 }  // namespace

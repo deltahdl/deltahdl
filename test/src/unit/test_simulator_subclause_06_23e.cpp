@@ -788,4 +788,50 @@ TEST(TypeOfExpressionDeclarationSim, InsideAnOpenRangeOrAnArrayIsOneBit) {
   EXPECT_EQ(RunAndGet(kSrc, "r"), 11u);
 }
 
+TEST(TypeOfExpressionCompareSim, AnEscapedTypeKeywordIsAnOrdinaryName) {
+  EXPECT_EQ(RunAndGet("module t;\n"
+                      "  localparam int \\byte = 8;\n"
+                      "  byte b;\n"
+                      "  bit r;\n"
+                      "  initial if (type(\\byte '(b)) ==\n"
+                      "              type(bit signed [7:0])) r = 1;\n"
+                      "endmodule\n",
+                      "r"),
+            1u);
+}
+
+TEST(TypeOfExpressionDeclarationSim, ATypeComparisonAndAMinTypMaxHaveTypes) {
+  EXPECT_EQ(RunAndGet("module t;\n"
+                      "  byte a;\n"
+                      "  shortint s;\n"
+                      "  var type(type(a) == type(s)) v;\n"
+                      "  var type((a:a:a)) w;\n"
+                      "  int r;\n"
+                      "  initial begin\n"
+                      "    w = -1;\n"
+                      "    r = $bits(v) * 100 + $bits(w) * 10 + (w < 0);\n"
+                      "  end\n"
+                      "endmodule\n",
+                      "r"),
+            181u);
+}
+
+TEST(TypeOfExpressionCompareSim, AnIndexLocatorGivesAQueueOfTheIndexType) {
+  EXPECT_EQ(RunAndGet("class C; endclass\n"
+                      "module t;\n"
+                      "  typedef byte idx_t;\n"
+                      "  typedef byte bq_t [$];\n"
+                      "  typedef C cq_t [$];\n"
+                      "  int ai [idx_t];\n"
+                      "  int ac [C];\n"
+                      "  bit [1:0] r;\n"
+                      "  initial begin\n"
+                      "    r[1] = type(ai.unique_index()) == type(bq_t);\n"
+                      "    r[0] = type(ac.unique_index()) == type(cq_t);\n"
+                      "  end\n"
+                      "endmodule\n",
+                      "r"),
+            3u);
+}
+
 }  // namespace
