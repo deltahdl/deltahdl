@@ -63,9 +63,7 @@ static std::optional<DataType> ScopedTypeRefType(const DataType& dt,
 
 static bool IsScopedTypeName(const Expr* e) {
   return e != nullptr && e->kind == ExprKind::kMemberAccess &&
-         e->is_scope_resolution && e->lhs != nullptr &&
-         e->lhs->kind == ExprKind::kIdentifier && e->rhs != nullptr &&
-         e->rhs->kind == ExprKind::kIdentifier;
+         e->is_scope_resolution && e->lhs->kind == ExprKind::kIdentifier;
 }
 
 static bool IsScopedName(const Expr* e) {
@@ -78,7 +76,6 @@ static std::optional<DataType> TypeRefWrittenType(const Expr* op) {
   if (op->type_value != nullptr) {
     return *op->type_value;
   }
-  if (!op->text.empty()) return TypeNameToDataType(op->text);
   if (op->lhs->kind == ExprKind::kIdentifier)
     return TypeNameToDataType(op->lhs->text);
   if (op->lhs->kind != ExprKind::kMemberAccess) return std::nullopt;
@@ -89,7 +86,7 @@ static std::optional<DataType> TypeRefWrittenType(const Expr* op) {
 
 static bool IsBareName(const DataType& dt) {
   return dt.kind == DataTypeKind::kNamed && dt.scope_name.empty() &&
-         dt.packed_dim_left == nullptr && dt.extra_packed_dims.empty();
+         dt.packed_dim_left == nullptr;
 }
 
 static std::optional<DataType> ThroughTypeNames(DataType dt,
@@ -100,14 +97,12 @@ static std::optional<DataType> ThroughTypeNames(DataType dt,
     if (!dt.scope_name.empty()) {
       auto scoped = ScopedTypeRefType(dt, typedefs, unit, arena);
       if (!scoped) break;
-      dt = *scoped;
+      dt = WithElementType(dt, *scoped);
       continue;
     }
-    DataType builtin = TypeNameToDataType(dt.type_name);
-    if (builtin.kind != DataTypeKind::kNamed) return builtin;
     auto it = typedefs.find(dt.type_name);
     if (it == typedefs.end()) break;
-    dt = it->second;
+    dt = WithElementType(dt, it->second);
   }
   if (dt.kind == DataTypeKind::kNamed) return std::nullopt;
   return dt;
@@ -116,7 +111,7 @@ static std::optional<DataType> ThroughTypeNames(DataType dt,
 static const ModuleItem* FunctionAmong(const std::vector<ModuleItem*>& items,
                                        std::string_view name) {
   auto it = std::ranges::find_if(items, [&](const ModuleItem* item) {
-    if (item == nullptr || item->name != name) return false;
+    if (item->name != name) return false;
     if (item->kind == ModuleItemKind::kDpiImport) return !item->dpi_is_task;
     return item->kind == ModuleItemKind::kFunctionDecl &&
            item->method_class.empty();
@@ -171,7 +166,7 @@ DataType ElaboratorOperationRules::ReturnTypeOf(const ModuleItem& fn) const {
 
 std::optional<DataType> ElaboratorOperationRules::CalledFunctionType(
     const Expr* e) const {
-  if (e == nullptr || e->kind != ExprKind::kCall) return std::nullopt;
+  if (e->kind != ExprKind::kCall) return std::nullopt;
   if (const ModuleItem* fn = RegisteredConstFunc(e)) return ReturnTypeOf(*fn);
   const ModuleItem* fn = nullptr;
   if (e->lhs == nullptr || e->lhs->kind == ExprKind::kIdentifier) {
@@ -502,8 +497,7 @@ void ElaboratorOperationRules::InExprTypeScope(
 std::optional<DataType> ElaboratorOperationRules::UnitCallType(
     const Expr* call) const {
   const PackageDecl* pkg = type_ref_package_;
-  const bool kBare =
-      call->lhs == nullptr || call->lhs->kind == ExprKind::kIdentifier;
+  const bool kBare = call->lhs->kind == ExprKind::kIdentifier;
   const ModuleItem* fn = pkg != nullptr && kBare
                              ? FunctionAmong(pkg->items, call->callee)
                              : nullptr;
@@ -725,8 +719,7 @@ std::optional<int64_t> ElaboratorOperationRules::EvalUnitConstTypeRefCompare(
 static std::optional<DataType> SpecializationTypedefNamedBy(
     const Expr& ref, const CompilationUnit* unit) {
   if (ref.kind != ExprKind::kMemberAccess || !ref.is_scope_resolution ||
-      ref.lhs->kind != ExprKind::kIdentifier || !ref.lhs->has_param_spec ||
-      ref.rhs == nullptr || ref.rhs->kind != ExprKind::kIdentifier) {
+      ref.lhs->kind != ExprKind::kIdentifier || !ref.lhs->has_param_spec) {
     return std::nullopt;
   }
   DataType spelled = TypeSpelledBy(&ref);

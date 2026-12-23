@@ -127,12 +127,12 @@ std::optional<uint32_t> SelectedCount(const Expr* select,
 
 const DataType* PackedArrayType(const DataType& type,
                                 const TypedefMap& typedefs) {
-  for (const DataType* at = &type; at != nullptr;
-       at = FindNamedType(*at, typedefs)) {
+  const DataType* last = &LastTypeInChain(type, typedefs);
+  for (const DataType* at = &type;; at = FindNamedType(*at, typedefs)) {
     if (at->kind == DataTypeKind::kEnum) return nullptr;
     if (at->packed_dim_left != nullptr) return at;
+    if (at == last) return nullptr;
   }
-  return nullptr;
 }
 
 DataType PackedElement(const DataType& array) {
@@ -404,8 +404,8 @@ std::optional<DeclaredValue> MemberOrMethodValue(const Expr* access,
 std::optional<DeclaredValue> CallValue(const Expr* call,
                                        const ExprTypeScope& scope) {
   const Expr* method = call->lhs;
-  if (method == nullptr || method->kind != ExprKind::kMemberAccess ||
-      method->is_scope_resolution) {
+  if (method == nullptr) return std::nullopt;
+  if (method->kind != ExprKind::kMemberAccess || method->is_scope_resolution) {
     return AsValue(scope.call_returns(call));
   }
   if (std::optional<DataType> index = IteratorIndexType(method, scope))

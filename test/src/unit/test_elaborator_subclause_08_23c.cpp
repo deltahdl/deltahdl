@@ -405,13 +405,14 @@ TEST(ClassScopeResolutionAccess,
         "  typedef logic [6:0] u;\n"
         "  static logic [4:0] s;\n"
         "  localparam int W = 3;\n"
-        "  typedef enum {E0, E1} e_t;\n"
+        "  typedef enum {E0, E1} e_t; enum {A0, A1} ev;\n"
         "endclass\n"
         "class P;\n"
         "  var type(C::u) a;\n"
         "  var type(C::s) b;\n"
         "  var type(C::W) c;\n"
         "  var type(C::E1) d;\n"
+        "  var type(C::A1) g;\n"
         "  var type(C::nosuch) e;\n"
         "endclass\n");
     if (*open != '\0') text.append("endpackage\n");
@@ -421,10 +422,10 @@ TEST(ClassScopeResolutionAccess,
     ElabFixture f;
     ElaborateSrc(text, f);
     const auto& diags = f.diag.Diagnostics();
-    for (int line = kFirst; line < kFirst + 4; ++line)
+    for (int line = kFirst; line < kFirst + 5; ++line)
       EXPECT_FALSE(ErrorOnLine(diags, line));
     EXPECT_TRUE(ReportedError(diags, "class 'C' declares no member 'nosuch'",
-                              kFirst + 4, "8.23"));
+                              kFirst + 5, "8.23"));
   }
 }
 

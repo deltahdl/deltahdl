@@ -434,7 +434,7 @@ static std::optional<DeclaredValue> ValueImportedAs(
     const ImportItem& wanted, std::span<ModuleItem* const> items,
     const OuterScope& outer) {
   for (const ModuleItem* item : items) {
-    if (item == nullptr || item->kind != ModuleItemKind::kImportDecl) continue;
+    if (item->kind != ModuleItemKind::kImportDecl) continue;
     const ImportItem& import = item->import_item;
     if (import.is_wildcard != wanted.is_wildcard) continue;
     if (!import.is_wildcard && import.item_name != wanted.item_name) continue;

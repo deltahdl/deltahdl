@@ -161,4 +161,13 @@ TEST(StdPackage, ACompilationUnitDeclarationDoesNotJoinStd) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(StdBuiltinPackage, AUserTypeTakesTheNameOfAStdFunction) {
+  EXPECT_TRUE(
+      ElabOk("module m;\n"
+             "  typedef int randomize;\n"
+             "  randomize r;\n"
+             "  initial r = 1;\n"
+             "endmodule\n"));
+}
+
 }  // namespace

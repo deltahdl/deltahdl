@@ -351,4 +351,111 @@ TEST(TypeOperatorConstantContexts, ATaskReachedThroughAHandleHasNoType) {
   EXPECT_TRUE(f.has_errors);
 }
 
+TEST(TypeOperatorConstantContexts, AMemberOfATypeParameterIsHierarchical) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  logic [$bits(type(TI.x)) - 1:0] a;\n"
+      "  logic [$bits(type(TR.x)) - 1:0] b;\n"
+      "  localparam type TI = int;\n"
+      "  localparam type TR = type(int);\n"
+      "  function int fn(); int loc; return loc; endfunction\n"
+      "  var type(fn.loc) c;\n"
+      "endmodule\n",
+      f);
+  for (const uint32_t kLine : {2u, 3u, 7u}) {
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(), kHierarchicalReport, kLine, "6.23"))
+        << kLine;
+  }
+  EXPECT_TRUE(f.has_errors);
+}
+
+constexpr std::string_view kDataOfPackages =
+    "package pk;\n"
+    "  typedef struct packed { bit [7:0] f; bit g; } pst;\n"
+    "  typedef struct packed { logic [7:0] f; logic g; } wst;\n"
+    "  enum logic [1:0] {PV0, PV1} pev;\n"
+    "  wire wst pw;\n"
+    "  pst ps;\n"
+    "  function int fn(); int loc; return loc; endfunction\n"
+    "endpackage\n"
+    "package user;\n"
+    "  import pk::*;\n"
+    "  var type(ps.f) v;\n"
+    "endpackage\n"
+    "import pk::*;\n";
+
+TEST(TypeOperatorConstantContexts, AMemberOfAPackagesDataIsNotHierarchical) {
+  ElabFixture f;
+  EXPECT_TRUE(ElabOk(std::string(kDataOfPackages) +
+                         "module m;\n"
+                         "  var type(pk::PV1.next()) a;\n"
+                         "  var type(pk::pw.f) b;\n"
+                         "  var type(ps.f) c;\n"
+                         "endmodule\n",
+                     f));
+}
+
+TEST(TypeOperatorConstantContexts, ALocalOfAPackagesFunctionIsHierarchical) {
+  ElabFixture f;
+  ElaborateSrc(std::string(kDataOfPackages) +
+                   "module m;\n"
+                   "  var type(pk::fn.loc) a;\n"
+                   "endmodule\n",
+               f);
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(), kHierarchicalReport, 15, "6.23"));
+  EXPECT_TRUE(f.has_errors);
+}
+
+TEST(TypeOperatorConstantContexts, AnUnknownPackageDeclaresNoData) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  import nosuch::*;\n"
+      "  var type(zz.f) v;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(), kHierarchicalReport, 3, "6.23"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "import from unknown package 'nosuch'", 2, "26.3"));
+  EXPECT_TRUE(f.has_errors);
+}
+
+TEST(TypeOperatorConstantContexts, AnOperatorOtherThanEqualityIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  int r;\n"
+      "  initial r = 1 + type(int);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "a type reference may only be used with the "
+                            "equality, inequality, and case "
+                            "equality/inequality operators",
+                            3, "6.23"));
+  EXPECT_TRUE(f.has_errors);
+}
+
+TEST(TypeOperatorConstantContexts, APackageNamesNothingOfTheUnit) {
+  ElabFixture f;
+  ElaborateSrc(
+      "int x;\n"
+      "package p;\n"
+      "  function automatic bit f();\n"
+      "    return type($unit::x) == type(int);\n"
+      "  endfunction\n"
+      "endpackage\n"
+      "module m;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "package item uses scope prefix '$unit'", 4,
+                            "26.2"));
+  EXPECT_TRUE(f.has_errors);
+}
+
 }  // namespace

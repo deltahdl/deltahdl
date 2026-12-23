@@ -1,5 +1,6 @@
 #include "elaborator/std_package.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <string_view>
@@ -25,18 +26,17 @@ const std::vector<StdPackageEntry>& StdPackageContents() {
   return kContents;
 }
 
+static const StdPackageEntry& EntryOf(StdPackageMember member) {
+  return *std::ranges::find(StdPackageContents(), member,
+                            &StdPackageEntry::member);
+}
+
 std::string_view StdPackageMemberName(StdPackageMember member) {
-  for (const StdPackageEntry& entry : StdPackageContents()) {
-    if (entry.member == member) return entry.name;
-  }
-  return {};
+  return EntryOf(member).name;
 }
 
 StdPackageMemberKind KindOfStdPackageMember(StdPackageMember member) {
-  for (const StdPackageEntry& entry : StdPackageContents()) {
-    if (entry.member == member) return entry.kind;
-  }
-  return StdPackageMemberKind::kClass;
+  return EntryOf(member).kind;
 }
 
 std::optional<StdPackageMember> StdPackageMemberNamed(std::string_view name) {
@@ -47,10 +47,7 @@ std::optional<StdPackageMember> StdPackageMemberNamed(std::string_view name) {
 }
 
 std::string_view PrototypeSubclauseOfStdPackageMember(StdPackageMember member) {
-  for (const StdPackageEntry& entry : StdPackageContents()) {
-    if (entry.member == member) return entry.prototype_subclause;
-  }
-  return {};
+  return EntryOf(member).prototype_subclause;
 }
 
 bool IsStdPackageSystemType(std::string_view name) {

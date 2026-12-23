@@ -311,4 +311,29 @@ TEST(SignedConstantWithNoRange, AValueThatHoldsANetIsNoConstant) {
       "localparam 'P' initializer is not a constant expression", 4, "6.20.4"));
 }
 
+TEST(ParameterValueOperands, AHierarchicalNameInAMethodOrListIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module sub; string s; int n; endmodule\n"
+      "module m;\n"
+      "  sub u();\n"
+      "  parameter string S = \"ab\";\n"
+      "  parameter int P1 = u.s.len();\n"
+      "  parameter int P2 = S.getc(u.n);\n"
+      "  parameter int P3 = {u.n, 1'b0};\n"
+      "endmodule\n",
+      f, "m");
+  uint32_t line = 5;
+  for (const char* name : {"P1", "P2", "P3"}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        std::format("parameter '{}' value contains a hierarchical reference",
+                    name),
+        line, "6.20.2"))
+        << name;
+    ++line;
+  }
+  EXPECT_TRUE(f.has_errors);
+}
+
 }  // namespace

@@ -191,7 +191,7 @@ TEST(BitsArguments, NoArgumentOrTwoArgumentsIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module t;\n"
-      "  logic [3:0] a, b;\n"
+      "  typedef int q_t [$]; logic [3:0] a, b;\n"
       "  int x, y;\n"
       "  initial begin\n"
       "    x = $bits();\n"

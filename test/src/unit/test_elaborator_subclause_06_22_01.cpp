@@ -410,7 +410,14 @@ TEST(MatchingTypeComparison, ArraysMatchByKindBoundsIndexAndElement) {
                     "  typedef int AS2 [string];\n"
                     "  typedef int AI [int];\n"
                     "  typedef bit [7:0] PK;\n"
-                    "  typedef bit UP [7:0];\n",
+                    "  typedef bit UP [7:0];\n"
+                    "  localparam int N = 3;\n"
+                    "  typedef int FN [N+1];\n"
+                    "  typedef int AP [bit [1:0][3:0]];\n"
+                    "  typedef int AP2 [bit [1:0][3:0]];\n"
+                    "  typedef int AF [bit [7:0]];\n"
+                    "  typedef logic LB;\n"
+                    "  typedef logic [3:0] NB;\n",
                     {{"kMemBytes", "MEM_BYTES", "MY_MEM_BYTES", 1},
                      {"kNibbles", "NIBBLES", "MY_BYTE", 0},
                      {"kMdAry", "MD_ARY", "MD_ARY_TOO", 0},
@@ -421,7 +428,13 @@ TEST(MatchingTypeComparison, ArraysMatchByKindBoundsIndexAndElement) {
                      {"kDynamicQueue", "DA", "QA", 0},
                      {"kAssocIndex", "AS", "AS2", 1},
                      {"kAssocOtherIndex", "AS", "AI", 0},
-                     {"kPackedUnpacked", "PK", "UP", 0}});
+                     {"kPackedUnpacked", "PK", "UP", 0},
+                     {"kNamedSize", "FA", "FN", 1},
+                     {"kPackedIndex", "AP", "AP2", 1},
+                     {"kFlatIndex", "AP", "AF", 0},
+                     {"kNamedElement", "LB [3:0]", "logic [3:0]", 1},
+                     {"kNamedElementBounds", "LB [0:3]", "logic [3:0]", 0},
+                     {"kNamedInner", "NB [1:0]", "NIBBLES", 1}});
 }
 
 TEST(MatchingTypeComparison, DefaultSigningSpelledOutMatches) {
@@ -485,6 +498,33 @@ TEST(MatchingTypeComparison, AParameterIndexedByATypeReferenceIsCompared) {
              "    r = type(V) == type(B);\n"
              "  end\n"
              "endmodule\n"));
+}
+
+TEST(MatchingTypeComparison, ArraysOfNoConstantSizeAreNotCompared) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  int n;\n"
+      "  int a [n:0];\n"
+      "  int b [0:n];\n"
+      "  int z [0];\n"
+      "  bit r;\n"
+      "  initial begin\n"
+      "    r = type(a) == type(a);\n"
+      "    r = type(b) == type(b);\n"
+      "    r = type(z) == type(z);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "unpacked dimension of 'a' reads 'n'", 3, "7.4.2"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "unpacked dimension of 'b' reads 'n'", 4, "7.4.2"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "unpacked dimension size shall be a positive "
+                            "integer",
+                            5, "7.4.2"));
+  EXPECT_TRUE(f.has_errors);
 }
 
 }  // namespace

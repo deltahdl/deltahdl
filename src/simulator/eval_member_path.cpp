@@ -277,9 +277,7 @@ bool TryStaticStructMember(const Expr* expr, SimContext& ctx, Arena& arena,
 static const Expr* MemberChainRoot(const Expr* access, std::string& path) {
   path.clear();
   const Expr* e = access;
-  while (e != nullptr && e->kind == ExprKind::kMemberAccess &&
-         !e->is_scope_resolution && e->rhs != nullptr &&
-         e->rhs->kind == ExprKind::kIdentifier) {
+  while (e->kind == ExprKind::kMemberAccess && !e->is_scope_resolution) {
     if (!path.empty()) path.insert(0, 1, '.');
     path.insert(0, e->rhs->text);
     e = e->lhs;

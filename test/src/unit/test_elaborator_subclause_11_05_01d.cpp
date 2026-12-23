@@ -6,6 +6,7 @@
 #include "fixture_elaborator.h"
 #include "fixture_evaluator.h"
 #include "helpers_param_value.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -46,6 +47,33 @@ TEST(ConstantSelectFold, ParameterSelectsFoldThroughTheDeclaredRange) {
   EXPECT_EQ(ParamValue(design, "Q"), 0x78);
   EXPECT_EQ(ParamValue(design, "R"), 0x56);
   EXPECT_EQ(ParamValue(design, "S"), 0xB3);
+}
+
+TEST(ConstantSelectBounds, AConstantCallOrConcatenationIsABound) {
+  EXPECT_TRUE(
+      ElabOk("module m;\n"
+             "  logic [7:0] v, r;\n"
+             "  initial begin\n"
+             "    r = v[$clog2(8):0];\n"
+             "    r = v[{1'b1, 1'b1}:0];\n"
+             "  end\n"
+             "endmodule\n"));
+}
+
+TEST(ConstantSelectBounds, AConcatenationOfAVariableIsNoBound) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  logic [7:0] v, r;\n"
+      "  logic a;\n"
+      "  initial r = v[{1'b0, a}:0];\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "non-indexed part-select bounds shall be constant "
+                            "expressions",
+                            4, "11.5.1"));
+  EXPECT_TRUE(f.has_errors);
 }
 
 }  // namespace

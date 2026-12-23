@@ -39,8 +39,8 @@ struct BitsDynamicNames {
 };
 
 bool IsBitsCall(const Expr* e) {
-  return e && e->kind == ExprKind::kSystemCall && e->callee == "$bits" &&
-         e->args.size() == 1 && e->args[0];
+  return e->kind == ExprKind::kSystemCall && e->callee == "$bits" &&
+         e->args.size() == 1;
 }
 
 void CheckBitsCallIdentArg(const Expr* call, const Expr* a,
@@ -153,7 +153,7 @@ void Elaborator::ValidateBitsCallRestrictions(const ModuleDecl* decl) {
     const auto* cls = FindClassDecl(kClsName, unit_);
     if (cls && cls->is_interface) iface_vars.insert(kVname);
   }
-  if (dyn_types.empty() && dyn_funcs.empty() && iface_vars.empty()) return;
+  if (dyn_types.empty() && iface_vars.empty()) return;
 
   const BitsDynamicNames kNames{dyn_types, dyn_funcs, iface_vars};
   for (const auto* item : decl->items) {
@@ -168,11 +168,7 @@ static bool IsConstantBitSelect(const Expr* e, const ScopeMap& scope) {
     return ConstEvalInt(e->index, scope).has_value() &&
            ConstEvalInt(e->index_end, scope).has_value();
   }
-  if (e->index && e->index_end) return true;
-  if (e->index && !e->index_end) {
-    return ConstEvalInt(e->index, scope).has_value();
-  }
-  return true;
+  return e->index_end != nullptr || ConstEvalInt(e->index, scope).has_value();
 }
 
 bool SelectPathIsConstant(const Expr* e, const ScopeMap& scope) {
@@ -245,9 +241,7 @@ AddressedBase FindAddressedBase(const Expr* base) {
       return found;
     }
     if (cur->kind != ExprKind::kSelect) break;
-    if (!cur->index || cur->index_end || cur->is_part_select_plus ||
-        cur->is_part_select_minus)
-      break;
+    if (cur->index_end != nullptr) break;
     ++found.addresses;
   }
   return {};
@@ -326,16 +320,16 @@ void CheckPartSelectBoundsStmt(const Stmt* s, const PartSelectBoundsCtx& ctx) {
 
 bool CollectPackedDims(const DataType& type, const ScopeMap& scope,
                        PackedDims& out) {
-  if (!type.packed_dim_left || !type.packed_dim_right) return true;
-  auto left = ConstEvalInt(type.packed_dim_left, scope);
-  auto right = ConstEvalInt(type.packed_dim_right, scope);
-  if (!left || !right) return false;
-  out.emplace_back(*left, *right);
-  for (const auto& [kExtraLeft, kExtraRight] : type.extra_packed_dims) {
-    auto next_left = ConstEvalInt(kExtraLeft, scope);
-    auto next_right = ConstEvalInt(kExtraRight, scope);
-    if (!next_left || !next_right) return false;
-    out.emplace_back(*next_left, *next_right);
+  if (type.packed_dim_left == nullptr) return true;
+  std::vector<std::pair<Expr*, Expr*>> dims{
+      {type.packed_dim_left, type.packed_dim_right}};
+  dims.insert(dims.end(), type.extra_packed_dims.begin(),
+              type.extra_packed_dims.end());
+  for (const auto& [kLeft, kRight] : dims) {
+    auto left = ConstEvalInt(kLeft, scope);
+    auto right = ConstEvalInt(kRight, scope);
+    if (!left || !right) return false;
+    out.emplace_back(*left, *right);
   }
   return true;
 }
@@ -631,7 +625,7 @@ ScopeMap WithEveryDeclaredConstant(
 void ValidatePortListValueParams(const ModuleDecl* decl,
                                  const ScopeMap& constants, DiagEngine& diag) {
   for (const auto& [kPname, kPval] : decl->params) {
-    if (!kPval || decl->type_param_names.count(kPname)) continue;
+    if (kPval == nullptr) continue;
     ValueParamKind kind = decl->localparam_port_names.count(kPname)
                               ? ValueParamKind::kLocalparam
                               : ValueParamKind::kParameter;
@@ -663,7 +657,7 @@ void ValidateModuleSpecparam(const ModuleItem* item, const ScopeMap& constants,
 }
 
 void ValidateOneValueParam(const ModuleItem* item, const ScopeMap& constants,
-                           DiagEngine& diag, bool parameter_is_local = false) {
+                           DiagEngine& diag) {
   if (item->data_type.kind == DataTypeKind::kVoid) return;
   if (!item->init_expr) {
     diag.Error(
@@ -672,9 +666,8 @@ void ValidateOneValueParam(const ModuleItem* item, const ScopeMap& constants,
         Subclause("6.20.1"));
     return;
   }
-  ValueParamKind kind = item->is_localparam || parameter_is_local
-                            ? ValueParamKind::kLocalparam
-                            : ValueParamKind::kParameter;
+  ValueParamKind kind = item->is_localparam ? ValueParamKind::kLocalparam
+                                            : ValueParamKind::kParameter;
   ReportNonConstantValue({kind, item->name, item->init_expr, item->loc},
                          constants, diag);
 }
@@ -717,7 +710,7 @@ void ValidateValueParamsInGenerateBody(const std::vector<ModuleItem*>& items,
     BindImportedUnitParamNames(item, scope);
     BindEnumConstantsOfItem(item, scope, ctx.arena);
     if (item->kind == ModuleItemKind::kParamDecl) {
-      ValidateOneValueParam(item, scope, ctx.diag, true);
+      ValidateOneValueParam(item, scope, ctx.diag);
       scope[item->name] = 0;
     } else if (item->kind == ModuleItemKind::kGenerateIf ||
                item->kind == ModuleItemKind::kGenerateCase ||
@@ -764,7 +757,7 @@ void Elaborator::ValidatePackageValueParams() {
       BindImportedUnitParamNames(item, scope);
       BindEnumConstantsOfItem(item, scope, arena_);
       if (item->kind != ModuleItemKind::kParamDecl) continue;
-      ValidateOneValueParam(item, scope, diag_, true);
+      ValidateOneValueParam(item, scope, diag_);
       scope[item->name] = 0;
     }
   }

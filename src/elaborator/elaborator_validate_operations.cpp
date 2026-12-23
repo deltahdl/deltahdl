@@ -69,38 +69,13 @@ NetType WrittenNetType(const DataType& dtype) {
                                : dtype.kind);
 }
 
-static std::string_view AggregateOperandName(const Expr* e) {
-  if (!e) return {};
-  if (e->kind == ExprKind::kIdentifier) return e->text;
-  if (e->kind == ExprKind::kSelect &&
-      (e->index_end || e->is_part_select_plus || e->is_part_select_minus) &&
-      e->base && e->base->kind == ExprKind::kIdentifier) {
-    return e->base->text;
+static std::string_view AggregateOperandName(const Expr& e) {
+  if (e.kind == ExprKind::kIdentifier) return e.text;
+  if (e.kind == ExprKind::kSelect && e.index_end != nullptr &&
+      e.base->kind == ExprKind::kIdentifier) {
+    return e.base->text;
   }
   return {};
-}
-
-using NameMap = std::unordered_map<std::string_view, std::string_view>;
-using WidthMap = std::unordered_map<std::string_view, uint32_t>;
-
-static bool CheckArrayCompareOp(const Expr* expr, const NameMap& types,
-                                const WidthMap& widths, DiagEngine& diag) {
-  if (expr->lhs->kind != ExprKind::kIdentifier ||
-      expr->rhs->kind != ExprKind::kIdentifier) {
-    return false;
-  }
-  auto lt = types.find(AggregateOperandName(expr->lhs));
-  auto rt = types.find(AggregateOperandName(expr->rhs));
-  if (lt == types.end() || rt == types.end()) return false;
-  auto lw = widths.find(lt->second);
-  auto rw = widths.find(rt->second);
-  if (lw == widths.end() || rw == widths.end()) return false;
-  if (lw->second != rw->second) {
-    diag.Error(expr->range.start,
-               "comparison of non-equivalent aggregate array types",
-               Subclause("6.22.2"));
-  }
-  return true;
 }
 
 bool ElaboratorOperationRules::ReportNonEquivalentArrayOperands(
@@ -139,15 +114,10 @@ struct NamedAggregates {
 }  // namespace
 
 void ElaboratorOperationRules::CheckAggregateCompareOp(const Expr* expr) {
-  if (!expr->lhs || !expr->rhs) return;
-  auto l_name = AggregateOperandName(expr->lhs);
-  auto r_name = AggregateOperandName(expr->rhs);
+  auto l_name = AggregateOperandName(*expr->lhs);
+  auto r_name = AggregateOperandName(*expr->rhs);
   if (l_name.empty() || r_name.empty()) return;
   if (ReportNonEquivalentArrayOperands(expr)) return;
-  if (CheckArrayCompareOp(expr, var_named_types_,
-                          fixed_unpacked_typedef_widths_, diag_)) {
-    return;
-  }
 
   auto lit = var_named_types_.find(l_name);
   auto rit = var_named_types_.find(r_name);
@@ -294,7 +264,7 @@ static const Expr* MemberChainRoot(const Expr* e) {
   while (true) {
     if (e->kind == ExprKind::kMemberAccess && !e->is_scope_resolution) {
       e = e->lhs;
-    } else if (e->kind == ExprKind::kSelect && e->base != nullptr) {
+    } else if (e->kind == ExprKind::kSelect) {
       e = e->base;
     } else {
       return e;
@@ -316,8 +286,7 @@ static bool EnumeratesConstant(const DataType& type, std::string_view name) {
 }
 
 static bool DeclaresTypeParameter(const ModuleItem& item) {
-  return item.data_type.kind == DataTypeKind::kVoid &&
-         item.typedef_type.kind != DataTypeKind::kImplicit;
+  return item.data_type.kind == DataTypeKind::kVoid;
 }
 
 bool ElaboratorOperationRules::DeclaresSelectableType(const DataType& type) {
@@ -327,7 +296,6 @@ bool ElaboratorOperationRules::DeclaresSelectableType(const DataType& type) {
 bool ElaboratorOperationRules::DeclaresSelectableValue(
     const std::vector<ModuleItem*>& items, std::string_view name) const {
   return std::ranges::any_of(items, [&](const ModuleItem* item) {
-    if (item == nullptr) return false;
     if (EnumeratesConstant(item->data_type, name) ||
         EnumeratesConstant(item->typedef_type, name)) {
       return true;
@@ -348,8 +316,7 @@ bool ElaboratorOperationRules::DeclaresSelectableValue(
 bool ElaboratorOperationRules::ImportsSelectableValue(
     const std::vector<ModuleItem*>& items, std::string_view name) const {
   return std::ranges::any_of(items, [&](const ModuleItem* item) {
-    if (item == nullptr || item->kind != ModuleItemKind::kImportDecl)
-      return false;
+    if (item->kind != ModuleItemKind::kImportDecl) return false;
     const ImportItem& import = item->import_item;
     if (!import.is_wildcard && import.item_name != name) return false;
     const PackageDecl* pkg = PackageNamed(*unit_, import.package_name);

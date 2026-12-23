@@ -324,4 +324,58 @@ TEST(TypeOperandRules, AMethodOfAQueuePortHasItsType) {
   EXPECT_EQ(ParamValue(design, "OTHER"), 0);
 }
 
+TEST(TypeOperandRules, AFunctionIsFoundPastAMethodBodyOfItsName) {
+  const std::string kSrc =
+      "class C;\n"
+      "  extern function int f();\n"
+      "endclass\n"
+      "function int C::f();\n"
+      "  return 1;\n"
+      "endfunction\n"
+      "function byte f();\n"
+      "  return 1;\n"
+      "endfunction\n"
+      "module m;\n"
+      "  localparam bit SAME = type(f()) == type(byte);\n"
+      "endmodule\n";
+  ElabFixture f;
+  RtlirDesign* design = ElaborateWhole(kSrc, f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_EQ(ParamValue(design, "SAME"), 1);
+}
+
+TEST(TypeOperandRules, AVariableIsNotCalled) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  byte v;\n"
+      "  bit r;\n"
+      "  initial r = type(v()) == type(byte);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "'v' names a variable or a net, and a call names "
+                            "a task or a function",
+                            4, "A.8.2"));
+  EXPECT_TRUE(f.has_errors);
+}
+
+TEST(TypeOperandRules, ANameIsFoundInTheSecondPackageImported) {
+  const std::string kSrc =
+      "package a; int av; endpackage\n"
+      "package b; byte bv; endpackage\n"
+      "package q;\n"
+      "  import a::*;\n"
+      "  import b::*;\n"
+      "  var type(bv) v;\n"
+      "endpackage\n"
+      "module m;\n"
+      "  localparam bit SAME = type(q::v) == type(byte);\n"
+      "endmodule\n";
+  ElabFixture f;
+  RtlirDesign* design = ElaborateWhole(kSrc, f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_EQ(ParamValue(design, "SAME"), 1);
+}
+
 }  // namespace

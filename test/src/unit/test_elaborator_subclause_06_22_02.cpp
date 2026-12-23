@@ -228,7 +228,7 @@ TEST(EquivalentTypesElaboration,
         "initial AB3 <= AB1;", "assign AB3 = AB1;",
         "struct {int A; int B;} AB4 = AB1;", "initial s = t;",
         "initial r = (s != t);", "initial r = (s == AB1);",
-        "initial r = (s == a);"}) {
+        "initial r = (s == a);", "initial r = (a == s);"}) {
     std::string src = InModule(std::string(kSeparateAggregates) + "  " +
                                std::string(use) + "\n");
     SCOPED_TRACE(src);
@@ -439,6 +439,75 @@ TEST(EquivalentTypesElaboration, AnEnumerationIsEquivalentToItselfAlone) {
   EXPECT_FALSE(TypesEquivalent(kSecond, kFirst));
   EXPECT_FALSE(TypesEquivalent(kFirst, plain));
   EXPECT_FALSE(TypesEquivalent(plain, kFirst));
+}
+
+constexpr std::string_view kParentOfArrays =
+    "module a;\n"
+    "  typedef int t [2];\n"
+    "  typedef int u [3];\n"
+    "  t p;\n"
+    "  u q;\n"
+    "  bit w;\n"
+    "  b i ();\n"
+    "  initial w = (p == q);\n"
+    "endmodule\n";
+
+TEST(EquivalentTypesElaboration, AChildsTypesAreNotItsParentsArrays) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module b;\n"
+      "  typedef int t;\n"
+      "  typedef int u;\n"
+      "  t x;\n"
+      "  u y;\n"
+      "  bit r;\n"
+      "  initial r = (x == y);\n"
+      "endmodule\n" +
+          std::string(kParentOfArrays),
+      f, "a");
+  EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), 7));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "comparison of non-equivalent aggregate array types", 16, "6.22.2"));
+}
+
+TEST(EquivalentTypesElaboration, AChildsStructuresAreNotItsParentsArrays) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module b;\n"
+      "  typedef struct {int k;} t;\n"
+      "  typedef struct {int k, l;} u;\n"
+      "  t x;\n"
+      "  u y;\n"
+      "  bit r;\n"
+      "  initial r = (x == y);\n"
+      "endmodule\n" +
+          std::string(kParentOfArrays),
+      f, "a");
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(), "non-equivalent", 7, "6.22.2"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "comparison of non-equivalent aggregate array types", 16, "6.22.2"));
+}
+
+TEST(EquivalentTypesElaboration, AnArrayOfHandlesIsNotAStructure) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class C; endclass\n"
+      "module m;\n"
+      "  typedef struct {int k;} s_t;\n"
+      "  C ca [2];\n"
+      "  s_t s;\n"
+      "  bit r;\n"
+      "  initial r = (ca == s);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "comparison of non-equivalent aggregate types 'C' "
+                            "and 's_t'",
+                            7, "6.22.2"));
+  EXPECT_TRUE(f.has_errors);
 }
 
 }  // namespace
