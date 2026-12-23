@@ -12,10 +12,12 @@
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
+#include "simulator/eval_array.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_assoc_class_handles.h"
 #include "simulator/eval_call_result.h"
+#include "simulator/eval_class_array.h"
 #include "simulator/eval_class_array_handles.h"
 #include "simulator/eval_class_params.h"
 #include "simulator/eval_function_hier.h"
@@ -309,6 +311,31 @@ static bool TryEvalBareMethodOfCallResult(const Expr* expr, SimContext& ctx,
   return true;
 }
 
+static bool NamesArrayMethodCalledBare(std::string_view name) {
+  constexpr std::string_view kNames[] = {
+      "size", "num",     "delete", "sort", "rsort", "reverse",   "shuffle",
+      "sum",  "product", "and",    "or",   "xor",   "pop_front", "pop_back"};
+  return std::ranges::find(kNames, name) != std::ranges::end(kNames);
+}
+
+static bool TryEvalBareMethodOfArrayProperty(const Expr* expr, SimContext& ctx,
+                                             Arena& arena, Logic4Vec& out) {
+  if (expr->kind != ExprKind::kMemberAccess || expr->is_scope_resolution ||
+      !NamesArrayMethodCalledBare(expr->rhs->text)) {
+    return false;
+  }
+  if (expr->lhs->kind == ExprKind::kIdentifier &&
+      BareNamePropertyClass(expr->lhs, ctx) == nullptr) {
+    return false;
+  }
+  const Expr* call = ParenFreeCall(expr, ctx);
+  CallResultReceiverScope receiver(call, ctx, arena);
+  return TryEvalArrayMethodCall(call, ctx, arena, out) ||
+         TryEvalClassArrayMethodCall(call, ctx, arena, out) ||
+         TryEvalQueueMethodCall(call, ctx, arena, out) ||
+         TryEvalAssocMethodCall(call, ctx, arena, out);
+}
+
 static bool IsTypedConstructorCall(const Expr* expr) {
   return expr->kind == ExprKind::kMemberAccess && expr->is_scope_resolution &&
          expr->rhs->text == "new";
@@ -320,7 +347,7 @@ bool TryEvalParenFreeMethodCall(const Expr* expr, SimContext& ctx, Arena& arena,
   if (TryEvalBareMethodOfCallResult(expr, ctx, arena, out)) return true;
   if (!IsTypedConstructorCall(expr) &&
       !CallableWithoutParens(MethodNamedAsAValue(expr, ctx, arena))) {
-    return false;
+    return TryEvalBareMethodOfArrayProperty(expr, ctx, arena, out);
   }
   out = EvalExpr(ParenFreeCall(expr, ctx), ctx, arena);
   return true;

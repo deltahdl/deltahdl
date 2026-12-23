@@ -402,4 +402,31 @@ TEST(BuiltinMethodSim, MemberOfACallsResultNamedAsAMethodIsRead) {
   EXPECT_EQ(out, "7 8 9\n5 6 5\n");
 }
 
+TEST(BuiltinMethodSim, AMemberNamedAsAnArrayMethodIsRead) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module m;\n"
+          "  typedef struct packed {logic [7:0] size, sum;} hdr_t;\n"
+          "  typedef struct {hdr_t hdr; int num;} pkt_t;\n"
+          "  class In; int size = 5; endclass\n"
+          "  class C;\n"
+          "    In i = new;\n"
+          "    int sum = 8;\n"
+          "    function int own(); return this.sum + i.size; endfunction\n"
+          "  endclass\n"
+          "  C c = new;\n"
+          "  pkt_t s, a[2];\n"
+          "  initial begin\n"
+          "    s.hdr.size = 1; s.hdr.sum = 2;\n"
+          "    a[1].num = 4;\n"
+          "    $display(\"%0d %0d %0d\", s.hdr.size, s.hdr.sum, a[1].num);\n"
+          "    $display(\"%0d %0d\", c.i.size, c.own());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1 2 4\n5 13\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

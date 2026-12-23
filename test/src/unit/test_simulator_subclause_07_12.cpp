@@ -7,6 +7,7 @@
 #include "builders_ast.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
+#include "helpers_array_method_places.h"
 #include "helpers_queue.h"
 #include "helpers_reported_error.h"
 #include "helpers_scheduler.h"
@@ -406,5 +407,95 @@ TEST(ArrayMethodIterator, TheIteratorOverRealsIsReal) {
             "0.25 2.5 -1\n2.5 0.25 -1\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
+
+std::string OnEveryPropertyName(const std::string& statements, SimFixture& f) {
+  const std::string kDesign =
+      "class H;\n"
+      "  int f[3];\n"
+      "  int d[];\n"
+      "  int q[$];\n"
+      "  int a[int];\n"
+      "  int n;\n"
+      "  function void fill();\n"
+      "    f = '{3, 1, 2}; d = '{3, 1, 2}; q = {3, 1, 2};\n"
+      "    a[5] = 4; a[9] = 7;\n"
+      "  endfunction\n"
+      "  function void bare();\n    " +
+      EveryMarkReplaced(statements, "{X}", "") +
+      "\n  endfunction\n"
+      "  function void own();\n    " +
+      EveryMarkReplaced(statements, "{X}", "this.") +
+      "\n  endfunction\n"
+      "  function void show();\n"
+      "    foreach (f[i]) $write(\"%0d\", f[i]);\n"
+      "    $write(\"|\");\n"
+      "    foreach (d[i]) $write(\"%0d\", d[i]);\n"
+      "    $write(\"|\");\n"
+      "    foreach (q[i]) $write(\"%0d\", q[i]);\n"
+      "    $display(\"|%0d\", a.size());\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  H h = new;\n"
+      "  initial begin\n"
+      "    h.fill();\n    " +
+      EveryMarkReplaced(statements, "{X}", "h.") +
+      "\n    h.show();\n"
+      "    h.fill(); h.bare(); h.show();\n"
+      "    h.fill(); h.own(); h.show();\n"
+      "  end\n"
+      "endmodule\n";
+  return RunCapture(kDesign, f);
+}
+
+struct PropertyMethodCase {
+  const char* statements;
+  const char* printed;
+};
+
+class PropertyMethodWithoutParentheses
+    : public testing::TestWithParam<PropertyMethodCase> {};
+
+TEST_P(PropertyMethodWithoutParentheses, ActsOnTheArrayUnderEachOfItsNames) {
+  const std::string kPrinted = GetParam().printed;
+  SimFixture f;
+  EXPECT_EQ(OnEveryPropertyName(GetParam().statements, f),
+            kPrinted + kPrinted + kPrinted);
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    ArrayMethods, PropertyMethodWithoutParentheses,
+    testing::Values(
+        PropertyMethodCase{"{X}f.sort with (-item); {X}d.rsort with (-item); "
+                           "{X}q.sort with (-item);",
+                           "321|123|321|2\n"},
+        PropertyMethodCase{"{X}f.sort; {X}d.rsort; {X}q.reverse;",
+                           "123|321|213|2\n"},
+        PropertyMethodCase{"{X}d.delete; {X}q.delete; {X}a.delete;",
+                           "312|||0\n"},
+        PropertyMethodCase{"{X}n = {X}q.pop_front; "
+                           "{X}n = {X}n * 10 + {X}q.pop_back; "
+                           "$display(\"%0d\", {X}n);",
+                           "32\n312|312|1|2\n"},
+        PropertyMethodCase{"$display(\"%0d %0d %0d %0d\", {X}f.sum, "
+                           "{X}d.product, {X}q.or, {X}a.sum);",
+                           "6 6 3 11\n312|312|312|2\n"},
+        PropertyMethodCase{"$display(\"%0d %0d %0d %0d\", "
+                           "{X}f.sum with (item * 2), "
+                           "{X}d.xor with (item + 4), "
+                           "{X}q.and with (item | 8), "
+                           "{X}a.sum with (item * 2));",
+                           "12 4 8 22\n312|312|312|2\n"},
+        PropertyMethodCase{"$display(\"%0d %0d %0d\", {X}d.size, {X}q.size, "
+                           "{X}a.num);",
+                           "3 3 2\n312|312|312|2\n"},
+        PropertyMethodCase{"{X}n = 0;\n"
+                           "    repeat (16) begin\n"
+                           "      {X}f.sort; {X}f.shuffle;\n"
+                           "      if ({X}f[0] != 1 || {X}f[2] != 3) {X}n = 1;\n"
+                           "    end\n"
+                           "    {X}f.sort; $display(\"%0d\", {X}n);",
+                           "1\n123|312|312|2\n"}));
 
 }  // namespace

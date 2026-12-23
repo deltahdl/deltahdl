@@ -181,8 +181,7 @@ TEST(DynamicArrayDeleteSimulation, DeleteWithoutParenthesesEmptiesTheArray) {
             "         0\n0\n");
 }
 
-TEST(DynamicArrayDeleteSimulation,
-     DISABLED_DeleteWithoutParenthesesOnAClassProperty) {
+TEST(DynamicArrayDeleteSimulation, DeleteWithoutParenthesesOnAClassProperty) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
                        "  class H; int d []; endclass\n"
