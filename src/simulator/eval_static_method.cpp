@@ -81,34 +81,35 @@ const ClassTypeInfo* PackageQualifiedClassOf(const Expr* expr, SimContext& ctx,
 }
 
 static bool TryLocalStaticMember(const ClassTypeInfo* cls,
-                                 std::string_view name, Arena& arena,
+                                 std::string_view name, SimContext& ctx,
                                  Logic4Vec& out) {
   const std::string kKey(name);
   auto it = cls->static_properties.find(kKey);
   if (it != cls->static_properties.end()) {
     out = it->second;
+    MarkStringProperty(out, cls, name, ctx);
     return true;
   }
   auto eit = cls->enum_members.find(kKey);
   if (eit == cls->enum_members.end()) return false;
-  out = ClassEnumLiteral(*cls, eit->first, eit->second, arena);
+  out = ClassEnumLiteral(*cls, eit->first, eit->second, ctx.GetArena());
   return true;
 }
 
 bool TryInheritedStaticMember(const ClassTypeInfo* cls, std::string_view name,
-                              Arena& arena, Logic4Vec& out) {
+                              SimContext& ctx, Logic4Vec& out) {
   for (const auto* t = cls; t != nullptr; t = t->parent) {
-    if (TryLocalStaticMember(t, name, arena, out)) return true;
+    if (TryLocalStaticMember(t, name, ctx, out)) return true;
   }
   return false;
 }
 
 bool TryPackageClassStaticMember(const Expr* expr, SimContext& ctx,
-                                 Arena& arena, Logic4Vec& out) {
+                                 Logic4Vec& out) {
   std::string_view member;
   const ClassTypeInfo* cls = PackageQualifiedClassOf(expr, ctx, member);
   if (cls == nullptr) return false;
-  return TryInheritedStaticMember(cls, member, arena, out);
+  return TryInheritedStaticMember(cls, member, ctx, out);
 }
 
 const ClassTypeInfo* AncestorLevelNamedBy(const ClassObject* self,
@@ -128,6 +129,7 @@ bool TryAncestorPropertyRead(const Expr* access, SimContext& ctx, Arena& arena,
   const ClassTypeInfo* level = AncestorLevelNamedBy(self, access, ctx, arena);
   if (level == nullptr) return false;
   out = self->GetPropertyForType(access->rhs->text, level, arena);
+  MarkStringProperty(out, level, access->rhs->text, ctx);
   return true;
 }
 

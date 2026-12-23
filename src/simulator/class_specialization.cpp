@@ -991,7 +991,7 @@ bool TryScopeSpecializationStaticMember(const Expr* expr, SimContext& ctx,
   }
   const ClassTypeInfo* spec = ScopeNamedSpecialization(expr->lhs, ctx, arena);
   if (spec == nullptr) return false;
-  return TryInheritedStaticMember(spec, expr->rhs->text, arena, out);
+  return TryInheritedStaticMember(spec, expr->rhs->text, ctx, out);
 }
 
 }  // namespace delta

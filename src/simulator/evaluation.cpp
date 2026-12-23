@@ -72,13 +72,19 @@ static Logic4Vec EvalIdentifierClassScope(const Expr* expr, SimContext& ctx,
     return literal;
   const ClassTypeInfo* owner =
       method_cls ? method_cls->StaticPropertyOwner(expr->text) : nullptr;
-  if (owner)
-    return owner->static_properties.find(std::string(expr->text))->second;
+  if (owner) {
+    Logic4Vec shared =
+        owner->static_properties.find(std::string(expr->text))->second;
+    MarkStringProperty(shared, owner, expr->text, ctx);
+    return shared;
+  }
   if (TryEvalParenFreeMethodCall(expr, ctx, arena, literal)) return literal;
   if (!self) return MakeLogic4Vec(arena, 1);
-  if (method_cls)
-    return self->GetPropertyForType(expr->text, method_cls, arena);
-  return self->GetProperty(expr->text, arena);
+  Logic4Vec held = method_cls
+                       ? self->GetPropertyForType(expr->text, method_cls, arena)
+                       : self->GetProperty(expr->text, arena);
+  MarkStringProperty(held, scope, expr->text, ctx);
+  return held;
 }
 
 bool ClassScopeDeclares(std::string_view name, SimContext& ctx) {

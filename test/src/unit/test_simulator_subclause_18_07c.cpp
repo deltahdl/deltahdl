@@ -395,4 +395,43 @@ TEST(InlineConstraintCases, AListedDottedHeadBindsIntoTheObject) {
             "9\n");
 }
 
+TEST(InlineConstraintCases, ACharacterOfTheCallersStringIsReadByABlock) {
+  EXPECT_EQ(RunSrc("class C;\n"
+                   "  rand byte x;\n"
+                   "endclass\n"
+                   "class D;\n"
+                   "  string s = \"AB\";\n"
+                   "  C c = new;\n"
+                   "  function void draw();\n"
+                   "    void'(c.randomize() with { x == s[1]; });\n"
+                   "    $display(\"%0d\", c.x);\n"
+                   "  endfunction\n"
+                   "endclass\n"
+                   "module t;\n"
+                   "  initial begin\n"
+                   "    static D d = new;\n"
+                   "    d.draw();\n"
+                   "  end\n"
+                   "endmodule\n"),
+            "66\n");
+}
+
+TEST(InlineConstraintCases, ACharacterIsReadInARestrictedBlockPastAMember) {
+  EXPECT_EQ(RunSrc("class C;\n"
+                   "  rand byte x;\n"
+                   "  string s = \"XY\";\n"
+                   "endclass\n"
+                   "module t;\n"
+                   "  string s = \"AB\";\n"
+                   "  initial begin\n"
+                   "    static C c = new;\n"
+                   "    void'(c.randomize() with (x) { x == s[1]; });\n"
+                   "    $display(\"%0d\", c.x);\n"
+                   "    void'(c.randomize() with { x == s[1]; });\n"
+                   "    $display(\"%0d\", c.x);\n"
+                   "  end\n"
+                   "endmodule\n"),
+            "66\n89\n");
+}
+
 }  // namespace

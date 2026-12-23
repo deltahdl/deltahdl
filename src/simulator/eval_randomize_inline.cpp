@@ -131,9 +131,21 @@ Logic4Vec LocalQualifiedValue(const Expr* e, const std::string& path,
   ClassObject* self = ctx.CurrentThis();
   if (self != nullptr && name.find('.') == std::string_view::npos &&
       ctx.FindVariable(name) == nullptr) {
-    return self->GetProperty(name, arena);
+    Logic4Vec held = self->GetProperty(name, arena);
+    MarkStringProperty(held, self->type, name, ctx);
+    return held;
   }
   return EvalExpr(e, ctx, arena);
+}
+
+Variable* BindPropertyValue(std::string_view name, const ClassObject& holder,
+                            SimContext& ctx, Arena& arena) {
+  Logic4Vec value = holder.GetProperty(name, arena);
+  MarkStringProperty(value, holder.type, name, ctx);
+  Variable* local = ctx.CreateLocalVariable(name, value.width, value.is_signed);
+  local->value = value;
+  local->is_string = value.is_string;
+  return local;
 }
 
 }  // namespace
@@ -153,10 +165,7 @@ void BindCallersMembers(const Expr* expr, ClassObject* obj, SimContext& ctx,
         ctx.FindLocalVariable(name) != nullptr || !bound.insert(name).second) {
       continue;
     }
-    Logic4Vec value = caller->GetProperty(name, arena);
-    Variable* local =
-        ctx.CreateLocalVariable(name, value.width, value.is_signed);
-    local->value = value;
+    BindPropertyValue(name, *caller, ctx, arena);
   }
 }
 
@@ -179,6 +188,7 @@ void BindCallersVariables(const Expr* expr, ClassObject* obj, SimContext& ctx,
     Variable* local =
         ctx.CreateLocalVariable(name, var->value.width, var->is_signed);
     local->value = OwnRhsWords(var->value, arena);
+    local->is_string = var->is_string;
   }
 }
 
@@ -215,11 +225,8 @@ void BindObjectHandleHeads(const Expr* expr, ClassObject* obj, SimContext& ctx,
         ctx.FindVariable(head) == nullptr || !bound.insert(head).second) {
       continue;
     }
-    Logic4Vec value = obj->GetProperty(head, arena);
-    Variable* local =
-        ctx.CreateLocalVariable(head, value.width, value.is_signed);
-    local->value = value;
-    if (const ClassObject* held = ctx.GetClassObject(value.ToUint64()))
+    const Variable* local = BindPropertyValue(head, *obj, ctx, arena);
+    if (const ClassObject* held = ctx.GetClassObject(local->value.ToUint64()))
       ctx.RecordLocalClassType(head, held->type->name);
   }
 }

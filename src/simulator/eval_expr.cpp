@@ -125,7 +125,10 @@ Logic4Vec ResolveClassFieldChain(ClassObject* obj,
                                  Arena& arena) {
   auto dot = field_path.find('.');
   if (dot == std::string_view::npos) {
-    return ReadClassField(obj, declared_type, field_path, arena);
+    Logic4Vec held = ReadClassField(obj, declared_type, field_path, arena);
+    MarkStringProperty(held, declared_type ? declared_type : obj->type,
+                       field_path, ctx);
+    return held;
   }
   auto first = field_path.substr(0, dot);
   auto rest = field_path.substr(dot + 1);
@@ -167,10 +170,10 @@ static bool TryArrayOrObjectMember(const MemberAccess& ma, Logic4Vec& out) {
 
 static bool TryStaticMemberAccess(std::string_view base_name,
                                   std::string_view field_name, SimContext& ctx,
-                                  Arena& arena, Logic4Vec& out) {
+                                  Logic4Vec& out) {
   auto* cls_type = ctx.FindClassType(base_name);
   if (!cls_type) return false;
-  return TryInheritedStaticMember(cls_type, field_name, arena, out);
+  return TryInheritedStaticMember(cls_type, field_name, ctx, out);
 }
 
 static bool TryThisSuperMember(std::string_view base_name,
@@ -330,7 +333,7 @@ static Logic4Vec ResolveMemberByType(const MemberAccess& ma) {
   }
 
   if (TryArrayOrObjectMember(ma, out)) return out;
-  if (TryStaticMemberAccess(base_name, field_name, ctx, arena, out)) return out;
+  if (TryStaticMemberAccess(base_name, field_name, ctx, out)) return out;
   if (TryClockvarMemberAccess(base_name, field_name, ctx, arena, out))
     return out;
   if (TryImplicitThisHandleMember(base_name, field_name, ctx, arena, out))
@@ -343,6 +346,7 @@ static Logic4Vec ReadReferencedVariable(const Variable& var, SimContext& ctx) {
       ctx.AssertionSamples().ReadWithinProperty(&var, ctx.CurrentTime());
   Logic4Vec val = sampled != nullptr ? *sampled : var.value;
   val.is_signed = var.is_signed;
+  val.is_string = val.is_string || var.is_string;
   return val;
 }
 
@@ -496,7 +500,7 @@ static bool TryObjectMemberRead(const Expr* expr, SimContext& ctx, Arena& arena,
                                 Logic4Vec& out) {
   return TryEvalElementObjectMember(expr, ctx, arena, out) ||
          TryEvalCallResultMember(expr, ctx, arena, out) ||
-         TryPackageClassStaticMember(expr, ctx, arena, out) ||
+         TryPackageClassStaticMember(expr, ctx, out) ||
          TryStaticHandleMember(expr, ctx, arena, out) ||
          TryNullHandleStaticMember(expr, ctx, arena, out);
 }
@@ -575,7 +579,7 @@ static Logic4Vec ReadMemberPastName(const Expr* expr, const std::string& path,
   Variable* base_var = kOwn ? nullptr : ctx.FindVariable(kBase);
   if (base_var == nullptr && !kOwn) {
     if (const Variable* local = FunctionStaticLocal(expr, ctx, arena))
-      return local->value;
+      return ReadReferencedVariable(*local, ctx);
   }
   return ResolveMemberByType(
       {.base_name = kBase,

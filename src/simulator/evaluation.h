@@ -151,6 +151,9 @@ bool TryEvalStringMethodOnValue(const Logic4Vec& value, const Expr* call_expr,
 bool PropertyIsString(const ClassTypeInfo* type, std::string_view name,
                       SimContext& ctx, bool elements = false);
 
+void MarkStringProperty(Logic4Vec& value, const ClassTypeInfo* type,
+                        std::string_view name, SimContext& ctx);
+
 void RecordVariableEnumType(std::string_view var_name, const DataType& type,
                             SimContext& ctx);
 
@@ -276,7 +279,7 @@ bool TryClassScopeEnumLiteral(std::string_view name, const ClassTypeInfo* cls,
                               Arena& arena, Logic4Vec& out);
 
 bool TryInheritedStaticMember(const ClassTypeInfo* cls, std::string_view name,
-                              Arena& arena, Logic4Vec& out);
+                              SimContext& ctx, Logic4Vec& out);
 
 Logic4Vec ClassEnumLiteral(const ClassTypeInfo& cls, const std::string& name,
                            uint64_t value, Arena& arena);
@@ -288,7 +291,7 @@ const ClassTypeInfo* PackageQualifiedClassOf(const Expr* expr, SimContext& ctx,
                                              std::string_view& member);
 
 bool TryPackageClassStaticMember(const Expr* expr, SimContext& ctx,
-                                 Arena& arena, Logic4Vec& out);
+                                 Logic4Vec& out);
 
 const ClassTypeInfo* AncestorLevelNamedBy(const ClassObject* self,
                                           const Expr* access, SimContext& ctx,

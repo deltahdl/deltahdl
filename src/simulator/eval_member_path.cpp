@@ -199,7 +199,7 @@ Logic4Vec ReadThroughHandle(const ClassObject& obj, const Expr* access,
   const ClassTypeInfo* declared = DeclaredClassOfHandle(access->lhs, ctx);
   if (declared == nullptr) declared = obj.type;
   Logic4Vec held = obj.GetPropertyForType(access->rhs->text, declared, arena);
-  if (PropertyIsString(declared, access->rhs->text, ctx)) held.is_string = true;
+  MarkStringProperty(held, declared, access->rhs->text, ctx);
   return held;
 }
 
@@ -227,7 +227,7 @@ bool TryReadDeclaredStatic(const Expr* access, SimContext& ctx,
                            Logic4Vec& out) {
   const ClassTypeInfo* cls = ClassSeenThrough(access, ctx);
   return cls != nullptr &&
-         TryInheritedStaticMember(cls, access->rhs->text, ctx.GetArena(), out);
+         TryInheritedStaticMember(cls, access->rhs->text, ctx, out);
 }
 
 bool TryNullHandleStaticMember(const Expr* expr, SimContext& ctx, Arena& arena,

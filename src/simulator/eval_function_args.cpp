@@ -230,6 +230,7 @@ static bool TryBindQueueElementRef(const Expr* expr, int arg_index,
 
   auto* var = ctx.CreateLocalVariable(param.name, q->elem_width);
   var->value = q->elements[idx];
+  var->is_string = DeclaredTypeIsString(param.data_type, ctx);
 
   if (idx < q->element_ids.size()) {
     ctx.RecordQueueRef({q, q->element_ids[idx], var, call_arg->base->text});
@@ -264,6 +265,7 @@ static bool TryBindAssocElementRef(const Expr* expr, int arg_index,
   if (!aa || !call_arg->index) return false;
 
   auto* var = ctx.CreateLocalVariable(param.name, aa->elem_width);
+  var->is_string = DeclaredTypeIsString(param.data_type, ctx);
 
   AssocRefBinding binding;
   binding.assoc = aa;
@@ -373,6 +375,7 @@ static bool TryBindRefPropertyArg(const Expr* call_arg,
   Variable* cell = obj->AcquireRefCell(key, arena);
   cell->is_4state = DeclaredTypeIs4State(param.data_type, ctx);
   cell->is_signed = DeclaredTypeIsSigned(param.data_type, ctx);
+  cell->is_string = DeclaredTypeIsString(param.data_type, ctx);
   ctx.AliasLocalVariable(param.name, cell);
   RegisterValueArgClassType(param, ctx);
   return true;

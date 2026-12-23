@@ -459,6 +459,11 @@ bool PropertyIsString(const ClassTypeInfo* type, std::string_view name,
          shape.is_array == elements;
 }
 
+void MarkStringProperty(Logic4Vec& value, const ClassTypeInfo* type,
+                        std::string_view name, SimContext& ctx) {
+  value.is_string = value.is_string || PropertyIsString(type, name, ctx);
+}
+
 static bool IsNamePath(const Expr* e) {
   if (e == nullptr) return false;
   if (e->kind == ExprKind::kIdentifier) return true;

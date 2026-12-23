@@ -148,7 +148,7 @@ TEST(StringDataType,
 }
 
 TEST(StringDataType,
-     DISABLED_ACharacterOfAStringReachedThroughAScopeOrHierarchyIsSelected) {
+     ACharacterOfAStringReachedThroughAScopeOrHierarchyIsSelected) {
   SimFixture f;
   EXPECT_EQ(
       RunCapture(
@@ -166,6 +166,76 @@ TEST(StringDataType,
           "  end\nendmodule\n",
           f),
       "66 66 66 66 66 66\nPB AI GB\n");
+}
+
+TEST(StringDataType, ACharacterIsSelectedHoweverAPropertyIsNamed) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "typedef string str_t;\n"
+          "package k;\n"
+          "  class D;\n    static string ds = \"AB\";\n  endclass\n"
+          "endpackage\n"
+          "class B;\n  string t = \"AB\";\n"
+          "  static string ss = \"AB\";\nendclass\n"
+          "class E extends B;\n  str_t u = \"AB\";\n"
+          "  function void show();\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", this.t[1], super.t[1], "
+          "B::t[1], ss[1], u[1]);\n"
+          "  endfunction\nendclass\n"
+          "class H;\n  E e = new;\nendclass\n"
+          "class G #(int N = 1);\n  static string gs = \"AB\";\nendclass\n"
+          "module t;\n  H h = new;\n  E e = new;\n"
+          "  initial begin\n    e.show();\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", h.e.t[1], e.ss[1], e.u[1], "
+          "k::D::ds[1], G#(3)::gs[1]);\n"
+          "    h.e.t[1] = \"Y\";\n    e.ss[0] = \"Q\";\n"
+          "    $display(\"%s %s\", h.e.t, B::ss);\n"
+          "  end\nendmodule\n",
+          f),
+      "66 66 66 66 66\n66 66 66 66 66\nAY QB\n");
+}
+
+TEST(StringDataType, ACharacterIsSelectedThroughEachHierarchicalName) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "interface ifc;\n  string s = \"AB\";\nendinterface\n"
+          "module sub;\n  string s = \"AB\";\n"
+          "  function int up();\n    return t.ts[1];\n  endfunction\n"
+          "endmodule\n"
+          "module t;\n  string ts = \"AB\";\n"
+          "  ifc i();\n  virtual ifc v = i;\n  sub u();\n"
+          "  function string keep();\n    static string fs = \"AB\";\n"
+          "    return fs;\n  endfunction\n"
+          "  initial begin : b\n    static string bs = \"AB\";\n  end\n"
+          "  initial begin\n    #1;\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d\", v.s[1], u.s[1], "
+          "$root.t.ts[1], b.bs[1], keep.fs[1], u.up());\n"
+          "    v.s[0] = \"V\";\n    u.s[0] = \"U\";\n"
+          "    $root.t.ts[1] = \"T\";\n    b.bs[1] = \"S\";\n"
+          "    keep.fs[0] = \"F\";\n"
+          "    $display(\"%s %s %s %s %s\", i.s, u.s, ts, b.bs, keep());\n"
+          "  end\nendmodule\n",
+          f),
+      "66 66 66 66 66 66\nVB UB AT AS FB\n");
+}
+
+TEST(StringDataType, AStringAssignedThroughAnyNameTakesItsNewLength) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package k;\n  string ps = \"AB\";\nendpackage\n"
+                 "interface ifc;\n  string s = \"AB\";\nendinterface\n"
+                 "module sub;\n  string s = \"AB\";\nendmodule\n"
+                 "module t;\n  ifc i();\n  sub u();\n"
+                 "  if (1) begin : g\n    string s = \"AB\";\n  end\n"
+                 "  initial begin\n"
+                 "    k::ps = \"longer\";\n    i.s = \"wider\";\n"
+                 "    u.s = \"greater\";\n    g.s = {\"A\", \"BC\", \"D\"};\n"
+                 "    $display(\"%s %s %s %s\", k::ps, i.s, u.s, g.s);\n"
+                 "  end\nendmodule\n",
+                 f),
+      "longer wider greater ABCD\n");
 }
 
 TEST(StringDataType, ACharacterOfAStringMemberIsWrittenInEachPlace) {

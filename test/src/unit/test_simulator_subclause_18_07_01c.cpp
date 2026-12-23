@@ -67,4 +67,20 @@ TEST(LocalScopeResolutionCases, LocalReachesAWildcardImportPastAMember) {
             "4\n");
 }
 
+TEST(LocalScopeResolutionCases, LocalReachesACharacterOfAStringPastAMember) {
+  EXPECT_EQ(RunSrc("class C;\n"
+                   "  rand byte x;\n"
+                   "  string s = \"XY\";\n"
+                   "endclass\n"
+                   "module t;\n"
+                   "  string s = \"AB\";\n"
+                   "  initial begin\n"
+                   "    static C c = new;\n"
+                   "    void'(c.randomize() with { x == local::s[1]; });\n"
+                   "    $display(\"%0d\", c.x);\n"
+                   "  end\n"
+                   "endmodule\n"),
+            "66\n");
+}
+
 }  // namespace

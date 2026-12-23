@@ -346,4 +346,34 @@ TEST(PassByRef, AMethodCallSeesTheHandleARefFormalGaveThePropertyAtOnce) {
             12u);
 }
 
+TEST(PassByRef, AStringPropertyOrElementIsReachedByCharacterAndByLength) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class K;\n  string ks = \"AB\";\nendclass\n"
+                       "module t;\n"
+                       "  K k = new;\n"
+                       "  string q[$], aa[int];\n"
+                       "  function automatic void poke(ref string r);\n"
+                       "    $display(\"%0d\", r[1]);\n"
+                       "    r[0] = \"Z\";\n"
+                       "  endfunction\n"
+                       "  function automatic void grow(ref string r);\n"
+                       "    r = \"longer\";\n"
+                       "  endfunction\n"
+                       "  initial begin\n"
+                       "    q.push_back(\"CD\");\n"
+                       "    aa[3] = \"EF\";\n"
+                       "    poke(k.ks);\n"
+                       "    poke(q[0]);\n"
+                       "    poke(aa[3]);\n"
+                       "    $display(\"%s %s %s\", k.ks, q[0], aa[3]);\n"
+                       "    grow(k.ks);\n"
+                       "    grow(q[0]);\n"
+                       "    grow(aa[3]);\n"
+                       "    $display(\"%s %s %s\", k.ks, q[0], aa[3]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "66\n68\n70\nZB ZD ZF\nlonger longer longer\n");
+}
+
 }  // namespace

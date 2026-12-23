@@ -136,10 +136,8 @@ static bool TryWriteClassPropertyPart(const Expr* lhs, Logic4Vec& rhs_val,
 static bool TryWriteStringVariableChar(Variable* var, const Expr* lhs,
                                        const Logic4Vec& rhs_val,
                                        SimContext& ctx, Arena& arena) {
-  if (!var || lhs->kind != ExprKind::kSelect || !lhs->base || lhs->index_end)
+  if (var == nullptr || !var->is_string || lhs->index_end != nullptr)
     return false;
-  auto base_name = LhsIdentName(lhs->base);
-  if (base_name.empty() || !ctx.IsStringVariable(base_name)) return false;
   auto idx_val = EvalExpr(lhs->index, ctx, arena);
   if (!HasUnknownBits(idx_val)) {
     StringWriteByte(var, static_cast<uint32_t>(idx_val.ToUint64()),
@@ -404,19 +402,6 @@ Logic4Vec ConvertRealOnAssign(Logic4Vec rhs_val, const Expr* lhs,
   return ConvertRealForKnownLhs(rhs_val, lhs_is_real, target_width, arena);
 }
 
-static bool IsStringTarget(const Expr* lhs, SimContext& ctx) {
-  auto name = LhsIdentName(lhs);
-  if (!name.empty()) return ctx.IsStringVariable(name);
-  if (lhs->kind != ExprKind::kMemberAccess || !lhs->is_scope_resolution ||
-      lhs->lhs == nullptr || lhs->rhs == nullptr ||
-      lhs->lhs->kind != ExprKind::kIdentifier ||
-      lhs->rhs->kind != ExprKind::kIdentifier) {
-    return false;
-  }
-  return ctx.IsStringVariable(std::string(lhs->lhs->text) + "." +
-                              std::string(lhs->rhs->text));
-}
-
 static void RecordTaggedValueTags(const Expr* rhs, std::string key,
                                   const StructTypeInfo* layout, SimContext& ctx,
                                   Arena& arena) {
@@ -494,7 +479,7 @@ void AssignToScalarLhs(const Stmt* stmt, Logic4Vec rhs_val, SimContext& ctx,
   if (var) {
     if (var->is_forced) return;
 
-    if (IsStringTarget(stmt->lhs, ctx)) {
+    if (var->is_string) {
       var->value = StripStringZeros(rhs_val, arena);
       var->NotifyWatchers();
       return;
@@ -676,7 +661,7 @@ static void AssignResolvedVariable(Variable* var, const Expr* lhs,
                                    const Logic4Vec& val, SimContext& ctx,
                                    Arena& arena) {
   if (var->is_forced) return;
-  if (IsStringTarget(lhs, ctx)) {
+  if (var->is_string) {
     var->value = StripStringZeros(val, arena);
     var->NotifyWatchers();
     return;
