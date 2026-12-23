@@ -260,15 +260,15 @@ const ModuleItem* SetupTaskCall(const Expr* expr, SimContext& ctx,
 void TeardownTaskCall(const ModuleItem* func, const Expr* expr, SimContext& ctx,
                       Arena& arena);
 
+Logic4Vec ConstructObjectOf(const ClassTypeInfo* info, const Expr* new_expr,
+                            SimContext& ctx, Arena& arena, SourceLoc loc);
+
 Logic4Vec EvalClassNew(std::string_view class_type, const Expr* new_expr,
                        SimContext& ctx, Arena& arena, SourceLoc loc);
 
 Logic4Vec NewObjectForVariable(std::string_view var_name,
                                std::string_view class_type, const Expr* call,
                                SimContext& ctx, Arena& arena);
-
-bool TryEvalTypedConstructorNew(const Expr* expr, SimContext& ctx, Arena& arena,
-                                Logic4Vec& out);
 
 struct ClassTypeInfo;
 struct ClassObject;

@@ -294,15 +294,6 @@ static bool TryExecClassVarDecl(const Stmt* stmt, SimContext& ctx,
 
   if (!stmt->var_init) return true;
 
-  {
-    Logic4Vec typed;
-    if (TryEvalTypedConstructorNew(stmt->var_init, ctx, arena, typed)) {
-      auto* var = ctx.FindVariable(stmt->var_name);
-      var->value = typed;
-      return true;
-    }
-  }
-
   if (stmt->var_init->kind != ExprKind::kCall ||
       stmt->var_init->text != "new") {
     auto val = EvalExpr(stmt->var_init, ctx, arena);

@@ -315,7 +315,7 @@ TEST(TypedConstructorCallSim, TypedConstructorCallRunsInEachPlace) {
 }
 
 TEST(TypedConstructorCallSim,
-     DISABLED_TypedConstructorOfASpecializationConstructsThatSpecialization) {
+     TypedConstructorOfASpecializationConstructsThatSpecialization) {
   SimFixture f;
   auto* design = ElaborateSrc(
       "class E #(type T = int);\n"
@@ -350,7 +350,7 @@ TEST(TypedConstructorCallSim,
 }
 
 TEST(TypedConstructorCallSim,
-     DISABLED_TypedConstructorWithoutParenthesesTakesTheDefaultArguments) {
+     TypedConstructorWithoutParenthesesTakesTheDefaultArguments) {
   SimFixture f;
   auto* design = ElaborateSrc(
       "class C; int x = 1; endclass\n"
@@ -388,7 +388,7 @@ TEST(TypedConstructorCallSim,
 }
 
 TEST(TypedConstructorCallSim,
-     DISABLED_TypedConstructorIntoAnElementOrPropertyBuildsTheObject) {
+     TypedConstructorIntoAnElementOrPropertyBuildsTheObject) {
   SimFixture f;
   auto* design = ElaborateSrc(
       "class BasePacket; virtual function int send(); return 5; endfunction "
@@ -416,6 +416,135 @@ TEST(TypedConstructorCallSim,
       f);
   LowerRunAndCheck(
       f, design, {{"r1", 2u}, {"r2", 5u}, {"r3", 2u}, {"r4", 2u}, {"r5", 2u}});
+}
+
+TEST(TypedConstructorCallSim,
+     TypeParameterBeforeNewConstructsTheClassItStandsFor) {
+  SimFixture f;
+  auto* design = ElaborateSrc(
+      "class C; int x = 1; endclass\n"
+      "class D extends C;\n"
+      "  function new(int v = 42); x = v; endfunction\n"
+      "endclass\n"
+      "class E extends D;\n"
+      "  function new(int v = 0); super.new(v + 1); endfunction\n"
+      "endclass\n"
+      "class H #(type T = C);\n"
+      "  C p;\n"
+      "  function int declared(); C c = T::new; return c.x; endfunction\n"
+      "  function int stored(); p = T::new; return p.x; endfunction\n"
+      "  task run(output int r);\n"
+      "    C c = T::new;\n"
+      "    C d;\n"
+      "    d = T::new;\n"
+      "    r = c.x * 100 + d.x;\n"
+      "  endtask\n"
+      "endclass\n"
+      "class A #(type T = D);\n"
+      "  function int passed(); C c = T::new(4); return c.x; endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  H #(D) h = new;\n"
+      "  H #() g = new;\n"
+      "  A #() a = new;\n"
+      "  A #(E) b = new;\n"
+      "  int r1, r2, r3, r4, r5, r6;\n"
+      "  initial begin\n"
+      "    r1 = h.declared();\n"
+      "    r2 = h.stored();\n"
+      "    h.run(r3);\n"
+      "    r4 = g.declared();\n"
+      "    r5 = a.passed();\n"
+      "    r6 = b.passed();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  LowerRunAndCheck(f, design,
+                   {{"r1", 42u},
+                    {"r2", 42u},
+                    {"r3", 4242u},
+                    {"r4", 1u},
+                    {"r5", 4u},
+                    {"r6", 5u}});
+}
+
+TEST(TypedConstructorCallSim, PackageBeforeTheClassConstructsThePackagesClass) {
+  SimFixture f;
+  auto* design = ElaborateSrc(
+      "package pk;\n"
+      "  class C; int x = 1; endclass\n"
+      "  class D extends C;\n"
+      "    function new(int v = 42); x = v; endfunction\n"
+      "  endclass\n"
+      "  class I extends C; int y = 6; endclass\n"
+      "endpackage\n"
+      "class D; int x = 9; endclass\n"
+      "class K;\n"
+      "  pk::C p;\n"
+      "  function new(); p = pk::D::new; endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  pk::C m = pk::D::new;\n"
+      "  K k = new;\n"
+      "  int r1, r2, r3, r4, r5, r6;\n"
+      "  initial begin\n"
+      "    static pk::C s = pk::D::new;\n"
+      "    pk::C c;\n"
+      "    pk::I i;\n"
+      "    r1 = m.x;\n"
+      "    r2 = s.x;\n"
+      "    c = pk::D::new;\n"
+      "    r3 = c.x;\n"
+      "    c = pk::D::new(7);\n"
+      "    r4 = c.x;\n"
+      "    i = pk::I::new();\n"
+      "    r5 = i.y;\n"
+      "    r6 = k.p.x;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  LowerRunAndCheck(f, design,
+                   {{"r1", 42u},
+                    {"r2", 42u},
+                    {"r3", 42u},
+                    {"r4", 7u},
+                    {"r5", 6u},
+                    {"r6", 42u}});
+}
+
+TEST(TypedConstructorCallSim,
+     TypedConstructorWithoutParenthesesBuildsTheObjectInsideAClass) {
+  SimFixture f;
+  auto* design = ElaborateSrc(
+      "class C; int x = 1; endclass\n"
+      "class D extends C; int y = 2; function new(); x = 3; endfunction\n"
+      "endclass\n"
+      "class E #(int N = 1) extends C; int n = N; endclass\n"
+      "class H;\n"
+      "  C given = D::new;\n"
+      "  static C shared = D::new;\n"
+      "  C own;\n"
+      "  function new(); own = D::new; endfunction\n"
+      "  function int local_one(); C c = D::new; return c.x; endfunction\n"
+      "  function int sized();\n"
+      "    E #(7) e = E#(7)::new;\n"
+      "    return e.n * 10 + e.x;\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  H h = new;\n"
+      "  int r1, r2, r3, r4, r5;\n"
+      "  initial begin\n"
+      "    r1 = h.given.x;\n"
+      "    r2 = h.own.x;\n"
+      "    r3 = H::shared.x;\n"
+      "    r4 = h.local_one();\n"
+      "    r5 = h.sized();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  LowerRunAndCheck(
+      f, design, {{"r1", 3u}, {"r2", 3u}, {"r3", 3u}, {"r4", 3u}, {"r5", 71u}});
 }
 
 }  // namespace

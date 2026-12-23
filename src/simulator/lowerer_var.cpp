@@ -667,14 +667,6 @@ void Lowerer::LowerVarInit(std::string_view name, const RtlirVariable& var,
                            Variable* v, uint32_t width) {
   if (TryLowerEventVarInit(name, var, v, ctx_)) return;
   if (TryLowerClassNewVarInit(name, var, v, ctx_, arena_)) return;
-  {
-    Logic4Vec typed;
-    if (var.init_expr &&
-        TryEvalTypedConstructorNew(var.init_expr, ctx_, arena_, typed)) {
-      v->value = typed;
-      return;
-    }
-  }
 
   auto* sinfo = ctx_.GetVariableStructType(name);
 

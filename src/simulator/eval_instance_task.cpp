@@ -373,11 +373,17 @@ static bool TryEvalBareMethodOfCallResult(const Expr* expr, SimContext& ctx,
   return true;
 }
 
+static bool IsTypedConstructorCall(const Expr* expr) {
+  return expr->kind == ExprKind::kMemberAccess && expr->is_scope_resolution &&
+         expr->rhs->text == "new";
+}
+
 bool TryEvalParenFreeMethodCall(const Expr* expr, SimContext& ctx, Arena& arena,
                                 Logic4Vec& out) {
   if (TryEvalParenFreeRandomize(expr, ctx, arena, out)) return true;
   if (TryEvalBareMethodOfCallResult(expr, ctx, arena, out)) return true;
-  if (!CallableWithoutParens(MethodNamedAsAValue(expr, ctx, arena))) {
+  if (!IsTypedConstructorCall(expr) &&
+      !CallableWithoutParens(MethodNamedAsAValue(expr, ctx, arena))) {
     return false;
   }
   out = EvalExpr(ParenFreeCall(expr, ctx), ctx, arena);

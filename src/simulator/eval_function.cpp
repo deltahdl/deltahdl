@@ -248,11 +248,10 @@ void BindClassParams(const ClassTypeInfo* cls, const Expr* base_id,
 }
 
 struct ClassScopeInfo {
-  const Expr* access;
-  std::string_view class_name;
-  ClassTypeInfo* cls;
-  ModuleItem* method;
-  bool is_void;
+  const Expr* access = nullptr;
+  ClassTypeInfo* cls = nullptr;
+  ModuleItem* method = nullptr;
+  bool constructs = false;
 };
 
 std::string_view ScopedClassKey(const Expr* scope, Arena& arena) {
@@ -273,10 +272,7 @@ static bool FindInheritedMethod(std::string_view method_name, SimContext& ctx,
   std::string name(method_name);
   for (const ClassTypeInfo* t = info.cls; t != nullptr; t = t->parent) {
     auto it = t->methods.find(name);
-    if (it == t->methods.end()) {
-      if (name == "new") return false;
-      continue;
-    }
+    if (it == t->methods.end()) continue;
     info.method = it->second;
     if (info.method->is_static_method && t != info.cls) {
       if (ClassTypeInfo* declaring = ctx.FindClassType(t->name))
@@ -291,16 +287,16 @@ static bool ResolveClassScope(const Expr* expr, SimContext& ctx, Arena& arena,
                               ClassScopeInfo& info) {
   if (!expr->lhs || expr->lhs->kind != ExprKind::kMemberAccess) return false;
   info.access = expr->lhs;
-  info.class_name = ScopedClassKey(info.access->lhs, arena);
-  if (info.class_name.empty()) return false;
+  const std::string_view kKey = ScopedClassKey(info.access->lhs, arena);
+  if (kKey.empty()) return false;
   if (!info.access->rhs || info.access->rhs->kind != ExprKind::kIdentifier)
     return false;
-  info.cls = ctx.FindClassType(info.class_name);
-  if (!info.cls) info.cls = ClassNamedByTypeParam(info.class_name, ctx, arena);
+  info.cls = ctx.FindClassType(kKey);
+  if (!info.cls) info.cls = ClassNamedByTypeParam(kKey, ctx, arena);
   if (!info.cls) return false;
-  if (!FindInheritedMethod(info.access->rhs->text, ctx, info)) return false;
-  info.is_void = (info.method->return_type.kind == DataTypeKind::kVoid);
-  return true;
+  info.constructs = info.access->rhs->text == "new";
+  return info.constructs ||
+         FindInheritedMethod(info.access->rhs->text, ctx, info);
 }
 
 static Logic4Vec CallResult(bool is_void, const Variable* ret_var,
@@ -335,12 +331,11 @@ static bool TryEvalClassScopeCall(const Expr* expr, SimContext& ctx,
     if (ClassTypeInfo* nested =
             ScopeNamedSpecialization(info.access->lhs, ctx, arena)) {
       info.cls = nested;
-      info.class_name = nested->name;
     }
   }
 
-  if (info.access->rhs->text == "new") {
-    out = EvalClassNew(info.class_name, expr, ctx, arena, expr->range.start);
+  if (info.constructs) {
+    out = ConstructObjectOf(info.cls, expr, ctx, arena, expr->range.start);
     return true;
   }
   ctx.PushScope();
@@ -374,14 +369,16 @@ static bool TryEvalParameterizedScopeCall(const Expr* expr, SimContext& ctx,
     info.cls = spec;
   }
   const ClassTypeInfo* owner =
-      ClassDeclaringMethod(info.cls, info.access->rhs->text);
+      info.constructs ? info.cls
+                      : ClassDeclaringMethod(info.cls, info.access->rhs->text);
   ctx.PushScope();
   BindClassParams(owner, info.access->lhs, ctx, arena);
   BindClassScopeTypeActuals(owner, info.access->lhs, ctx, arena);
 
-  if (info.access->rhs->text == "new") {
-    out = EvalClassNew(info.class_name, expr, ctx, arena, expr->range.start);
+  if (info.constructs) {
+    out = ConstructObjectOf(info.cls, expr, ctx, arena, expr->range.start);
     ctx.PopScope();
+    ApplyClassParamOverrides({}, out.ToUint64(), ctx, arena);
     return true;
   }
   if (info.method->is_static_method) ctx.PushMethodClass(owner);
@@ -389,25 +386,6 @@ static bool TryEvalParameterizedScopeCall(const Expr* expr, SimContext& ctx,
   if (info.method->is_static_method) ctx.PopMethodClass();
   WritebackOutputArgs(info.method, expr, ctx, arena);
   ctx.PopScope();
-  return true;
-}
-
-bool TryEvalTypedConstructorNew(const Expr* expr, SimContext& ctx, Arena& arena,
-                                Logic4Vec& out) {
-  if (!expr || expr->kind != ExprKind::kMemberAccess) return false;
-  if (!expr->is_scope_resolution) return false;
-  if (!expr->lhs || expr->lhs->kind != ExprKind::kIdentifier) return false;
-  if (!expr->rhs || expr->rhs->kind != ExprKind::kIdentifier) return false;
-  if (expr->rhs->text != "new") return false;
-  auto* cls = ctx.FindClassType(expr->lhs->text);
-  if (!cls) return false;
-  bool parameterized = !expr->lhs->elements.empty();
-  if (parameterized) {
-    ctx.PushScope();
-    BindClassParams(cls, expr->lhs, ctx, arena);
-  }
-  out = EvalClassNew(expr->lhs->text, nullptr, ctx, arena, expr->range.start);
-  if (parameterized) ctx.PopScope();
   return true;
 }
 

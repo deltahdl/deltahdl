@@ -133,32 +133,6 @@ bool TryClassNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   return true;
 }
 
-bool TryTypedClassNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  if (!stmt->rhs || stmt->rhs->kind != ExprKind::kMemberAccess) return false;
-  if (!stmt->lhs || stmt->lhs->kind != ExprKind::kIdentifier) return false;
-  if (!stmt->rhs->lhs || stmt->rhs->lhs->kind != ExprKind::kIdentifier)
-    return false;
-  if (!stmt->rhs->rhs || stmt->rhs->rhs->kind != ExprKind::kIdentifier)
-    return false;
-  if (stmt->rhs->rhs->text != "new") return false;
-  auto* cls = ctx.FindClassType(stmt->rhs->lhs->text);
-  if (!cls) return false;
-  bool parameterized = !stmt->rhs->lhs->elements.empty();
-  if (parameterized) {
-    ctx.PushScope();
-    BindClassParams(cls, stmt->rhs->lhs, ctx, arena);
-  }
-  auto handle = EvalClassNew(stmt->rhs->lhs->text, nullptr, ctx, arena,
-                             stmt->rhs->range.start);
-  if (parameterized) ctx.PopScope();
-  auto* var = ctx.FindVariable(stmt->lhs->text);
-  if (var) {
-    var->value = handle;
-    var->NotifyWatchers();
-  }
-  return true;
-}
-
 struct MemberNewBase {
   const ClassTypeInfo* cls = nullptr;
   const ClassObject* obj = nullptr;

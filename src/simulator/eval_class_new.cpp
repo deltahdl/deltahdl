@@ -530,24 +530,19 @@ static Logic4Vec ShallowCopyOfNewSource(const Expr* call, SimContext& ctx,
   return MakeLogic4VecVal(arena, 64, kHandle);
 }
 
-Logic4Vec EvalClassNew(std::string_view class_type, const Expr* new_expr,
-                       SimContext& ctx, Arena& arena, SourceLoc loc) {
-  if (IsShallowCopyCall(new_expr)) {
-    return ShallowCopyOfNewSource(new_expr, ctx, arena);
-  }
-  auto* info = ctx.FindClassType(class_type);
-  if (!info) return MakeLogic4VecVal(arena, 64, kNullClassHandle);
+Logic4Vec ConstructObjectOf(const ClassTypeInfo* info, const Expr* new_expr,
+                            SimContext& ctx, Arena& arena, SourceLoc loc) {
   if (info->is_abstract) {
     ctx.GetDiag().Error(loc,
                         "cannot construct object of abstract class '" +
-                            std::string(class_type) + "'",
+                            std::string(info->name) + "'",
                         Subclause("8.21"));
     return MakeLogic4VecVal(arena, 64, kNullClassHandle);
   }
   if (info->is_interface) {
     ctx.GetDiag().Error(loc,
                         "cannot construct object of interface class '" +
-                            std::string(class_type) + "'",
+                            std::string(info->name) + "'",
                         Subclause("8.26.5"));
     return MakeLogic4VecVal(arena, 64, kNullClassHandle);
   }
@@ -564,6 +559,16 @@ Logic4Vec EvalClassNew(std::string_view class_type, const Expr* new_expr,
   ctx.PopThis();
   GetGlobalVpiContext().NoteObjectCreated(*obj);
   return MakeLogic4VecVal(arena, 64, handle);
+}
+
+Logic4Vec EvalClassNew(std::string_view class_type, const Expr* new_expr,
+                       SimContext& ctx, Arena& arena, SourceLoc loc) {
+  if (IsShallowCopyCall(new_expr)) {
+    return ShallowCopyOfNewSource(new_expr, ctx, arena);
+  }
+  const ClassTypeInfo* info = ctx.FindClassType(class_type);
+  if (!info) return MakeLogic4VecVal(arena, 64, kNullClassHandle);
+  return ConstructObjectOf(info, new_expr, ctx, arena, loc);
 }
 
 Logic4Vec NewObjectForVariable(std::string_view var_name,

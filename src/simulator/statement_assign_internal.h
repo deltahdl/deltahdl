@@ -256,7 +256,6 @@ bool TryAssocCopyAssign(const Stmt* stmt, SimContext& ctx);
 bool TryAssocMapAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);
 bool TryAssocLiteralAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);
 
-bool TryTypedClassNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);
 bool TryMemberClassNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);
 bool TryStructMemberClassNewAssign(const Stmt* stmt, SimContext& ctx,
                                    Arena& arena);
