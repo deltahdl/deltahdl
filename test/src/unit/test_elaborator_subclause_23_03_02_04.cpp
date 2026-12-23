@@ -285,4 +285,35 @@ TEST(WildcardConnectionRules, DISABLED_APortWithNoDefaultAndNoSignalIsAnError) {
   EXPECT_TRUE(AnErrorAtLine(f, 4));
 }
 
+TEST(WildcardConnectionRules, MatchingNetsAndVariablesOfEachKindAreAccepted) {
+  EXPECT_TRUE(
+      ElabOk("module c(inout interconnect n, inout wand w, input wire v,\n"
+             "         ref int r);\n"
+             "endmodule\n"
+             "module top;\n"
+             "  wand n;\n"
+             "  wand w;\n"
+             "  logic v;\n"
+             "  int r;\n"
+             "  c u(.*);\n"
+             "endmodule\n"));
+}
+
+TEST(WildcardConnectionRules, AVariableOnTwoOutputPortsIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module c(output logic y);\n"
+      "  assign y = 1'b0;\n"
+      "endmodule\n"
+      "module top;\n"
+      "  logic y;\n"
+      "  c u1(.*);\n"
+      "  c u2(.*);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "variable 'y' driven by multiple outputs", 7,
+                            "23.3.3.2"));
+}
+
 }  // namespace
