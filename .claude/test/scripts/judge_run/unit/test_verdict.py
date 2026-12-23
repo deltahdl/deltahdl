@@ -10,7 +10,7 @@ import judge_run
 
 SHA = "a" * 40
 UNIT = judge_run.TIERS[0]
-DEFINITION = "assert-cpp-definition-is-used-in-src"
+DEFINITION = "assert-cpp-definition-is-used-in-src-report"
 TEST = "run-unit-tests-for-coverage"
 RUNS = ({"databaseId": 7}, {"databaseId": 8})
 FIRST = "b" * 40

@@ -14,11 +14,6 @@ env:
     if (h % n == s + 0) print }
 jobs:
   assert-coverage-e2e-tests:
-    if: >-
-      !cancelled()
-      && needs.link-libdeltahdl-for-coverage-testing.result == 'success'
-      && needs.run-supplemental-e2e-tests-for-coverage.result == 'success'
-      && needs.run-sv-tests-for-coverage.result == 'success'
     needs:
       - link-libdeltahdl-for-coverage-testing
       - run-supplemental-e2e-tests-for-coverage
@@ -82,11 +77,6 @@ jobs:
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
   assert-coverage-integration-tests:
-    if: >-
-      !cancelled()
-      && needs.determine-testing-tier-of-source-code.result == 'success'
-      && needs.link-libdeltahdl-for-coverage-testing.result == 'success'
-      && needs.run-integration-tests-for-coverage.result == 'success'
     needs:
       - determine-testing-tier-of-source-code
       - link-libdeltahdl-for-coverage-testing
@@ -150,7 +140,6 @@ jobs:
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
   assert-coverage-unit-tests:
-    if: ${{ !cancelled() && !failure() }}
     needs:
       - determine-testing-tier-of-source-code
       - link-libdeltahdl-for-coverage-testing
@@ -215,7 +204,6 @@ jobs:
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
   assert-cpp-definition-is-used-in-lib-cpp-report:
-    if: ${{ !cancelled() }}
     needs: assert-cpp-definition-is-used-in-lib-cpp-scan
     runs-on: ubuntu-latest
     steps:
@@ -269,9 +257,8 @@ jobs:
           lib/cpp
           --merge scan-*.json
   assert-cpp-definition-is-used-in-lib-cpp-scan:
-    if: ${{ !cancelled() }}
     name: assert-cpp-definition-is-used-in-lib-cpp-scan-shard-${{ matrix.shard }}
-    needs: lint-tests-with-clang-tidy
+    needs: assert-cpp-definition-is-used-in-src-report
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -361,7 +348,63 @@ jobs:
           - '15'
           - '16'
           - '17'
-  assert-cpp-definition-is-used-in-src:
+  assert-cpp-definition-is-used-in-src-report:
+    needs: assert-cpp-definition-is-used-in-src-scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/deltahdl.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-cpp-definition-is-used
+        run: pip install assert-cpp-definition-is-used
+      - name: Download every shard's scan
+        uses: actions/download-artifact@v8
+        with:
+          path: src-definition-shards
+          pattern: src-definition-scan-shard-*
+      - name: Unpack every shard's scan and join the unit scans they kept
+        run: |
+          for archive in src-definition-shards/*/shard.tar.zst
+          do
+            tar --zstd -xf "$archive"
+            rm "$archive"
+          done
+          ls -l scan-*.json
+          find cpp-definition-cache/units -name '*.json' | wc -l
+          find cpp-definition-cache/parts -name '*.json' | wc -l
+      - name: Keep the unit scans for later runs
+        uses: actions/cache/save@v6
+        with:
+          key: cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cpp-definition-cache
+      - name: Assert every src definition is reached from main or the C interface
+        run: >-
+          assert-cpp-definition-is-used
+          --verbose
+          --jobs "$(( $(nproc) - 1 ))"
+          --roots-declared-in src/simulator/vpi_user.h
+          --roots-declared-in src/simulator/sv_vpi_user.h
+          --roots-declared-in src/simulator/svdpi.h
+          --roots-declared-in src/simulator/svdpi_sv31a.h
+          --roots-declared-in src/simulator/vpi_compatibility_routines.h
+          --exclude src/simulator/vpi_user.h,src/simulator/sv_vpi_user.h,src/simulator/vpi_compatibility.h,src/simulator/svdpi.h,src/simulator/svdpi_src.h,src/simulator/svdpi_sv31a.h
+          src
+          --merge scan-*.json
+  assert-cpp-definition-is-used-in-src-scan:
+    name: assert-cpp-definition-is-used-in-src-scan-shard-${{ matrix.shard }}
+    needs: lint-tests-with-clang-tidy
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -392,15 +435,16 @@ jobs:
             pip-${{ github.job }}-
       - name: Install assert-cpp-definition-is-used
         run: pip install assert-cpp-definition-is-used
-      - id: scans
-        name: Restore the unit scans earlier runs kept
+      - name: Restore the unit scans earlier runs kept
         uses: actions/cache/restore@v6
         with:
           key: cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
           path: cpp-definition-cache
           restore-keys: |
             cpp-definition-cache-
-      - name: Assert every src definition is reached from main or the C interface
+      - name: >-
+          Scan the shard's units (shard ${{ matrix.shard }}/${{
+          strategy.job-total }})
         run: >-
           assert-cpp-definition-is-used
           --verbose
@@ -413,14 +457,40 @@ jobs:
           --roots-declared-in src/simulator/svdpi_sv31a.h
           --roots-declared-in src/simulator/vpi_compatibility_routines.h
           --exclude src/simulator/vpi_user.h,src/simulator/sv_vpi_user.h,src/simulator/vpi_compatibility.h,src/simulator/svdpi.h,src/simulator/svdpi_src.h,src/simulator/svdpi_sv31a.h
+          --shard ${{ matrix.shard }}/${{ strategy.job-total }}
           --cache cpp-definition-cache
+          --save scan-${{ matrix.shard }}.json
           src
-      - if: ${{ always() && steps.scans.outputs.cache-primary-key != '' }}
-        name: Keep the unit scans for later runs
-        uses: actions/cache/save@v6
+      - name: Pack the shard's scan
+        run: >-
+          tar -I "zstd -T$(( $(nproc) - 1 ))" -cf shard.tar.zst
+          scan-${{ matrix.shard }}.json cpp-definition-cache
+      - name: Upload the shard's scan
+        uses: actions/upload-artifact@v7
         with:
-          key: ${{ steps.scans.outputs.cache-primary-key }}
-          path: cpp-definition-cache
+          compression-level: 0
+          if-no-files-found: error
+          name: src-definition-scan-shard-${{ matrix.shard }}
+          path: shard.tar.zst
+          retention-days: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - '01'
+          - '02'
+          - '03'
+          - '04'
+          - '05'
+          - '06'
+          - '07'
+          - '08'
+          - '09'
+          - '10'
+          - '11'
+          - '12'
+          - '13'
+          - '14'
   assert-every-dataclass-field-is-read:
     runs-on: ubuntu-latest
     steps:
@@ -486,9 +556,6 @@ jobs:
   assert-integration-tests-are-integration-tests:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    if: >-
-      !cancelled()
-      && needs.build-integration-tests-for-coverage.result == 'success'
     needs: build-integration-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
@@ -1403,10 +1470,6 @@ jobs:
   assert-supplemental-e2e-tests-are-e2e-tests:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    if: >-
-      !cancelled()
-      && needs.link-libdeltahdl-for-coverage-testing.result == 'success'
-      && needs.run-integration-tests-for-coverage.result == 'success'
     needs:
       - link-libdeltahdl-for-coverage-testing
       - run-integration-tests-for-coverage
@@ -1456,9 +1519,6 @@ jobs:
   assert-unit-tests-are-unit-tests:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    if: >-
-      !cancelled()
-      && needs.build-unit-tests-for-coverage.result == 'success'
     name: assert-unit-tests-are-unit-tests-shard-${{ matrix.shard }}
     needs: build-unit-tests-for-coverage
     runs-on: ubuntu-latest
@@ -1716,9 +1776,6 @@ jobs:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    if: >-
-      !cancelled()
-      && needs.link-libdeltahdl-for-coverage-testing.result == 'success'
     name: build-integration-tests-for-coverage-shard-${{ matrix.shard }}
     needs:
       - link-libdeltahdl-for-coverage-testing
@@ -2682,6 +2739,7 @@ jobs:
   lint-src-with-clang-tidy:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
+    name: lint-src-with-clang-tidy-shard-${{ matrix.shard }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -2706,11 +2764,13 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           key: >-
-            ctcache-src-${{
+            ctcache-src-shard-${{ matrix.shard }}-${{
             hashFiles('etc/clang_tidy/src.yml') }}-${{
             github.sha }}
           path: .ctcache
           restore-keys: |
+            ctcache-src-shard-${{ matrix.shard }}-${{
+              hashFiles('etc/clang_tidy/src.yml') }}-
             ctcache-src-${{
               hashFiles('etc/clang_tidy/src.yml') }}-
       - name: Generate compile_commands.json
@@ -2719,16 +2779,24 @@ jobs:
             -DBUILD_TESTING=OFF \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      - name: Write a compile command for each source file
+      - name: Write a compile command for each of the shard's source files
         run: |
           mkdir -p build/tidy
-          jq '[.[] | select(.file | (test("/test/") | not)
-                                    and test("\\.cpp$"))]' \
+          jq -r '.[] | .file | select((test("/test/") | not)
+                                      and test("\\.cpp$"))' \
+            build/compile_commands.json \
+            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
+              "$SHARD_SLICE" > "$RUNNER_TEMP/shard-files"
+          jq --rawfile files "$RUNNER_TEMP/shard-files" '
+              ($files | split("\n") | map(select(. != ""))
+                | map({key: ., value: true}) | from_entries) as $chosen
+              | [.[] | select($chosen[.file])]' \
             build/compile_commands.json > build/tidy/compile_commands.json
           count=$(jq length build/tidy/compile_commands.json)
           echo "${count}"
           if [ "${count}" -eq 0 ]; then
-            echo "::error::src holds no source file to lint"
+            echo "::error::shard ${{ matrix.shard }} holds no source file" \
+              "of src to lint"
             exit 1
           fi
       - name: Run clang-tidy (src)
@@ -2746,14 +2814,29 @@ jobs:
         with:
           key: ${{ steps.ctcache.outputs.cache-primary-key }}
           path: .ctcache
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - '00'
+          - '01'
+          - '02'
+          - '03'
+          - '04'
+          - '05'
+          - '06'
+          - '07'
+          - '08'
+          - '09'
+          - '10'
+          - '11'
+          - '12'
+          - '13'
   lint-tests-with-clang-tidy:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
-    if: >-
-      !cancelled()
-      && needs.build-integration-tests-for-coverage.result == 'success'
     name: lint-tests-with-clang-tidy-shard-${{ matrix.shard }}
-    needs: build-integration-tests-for-coverage
+    needs: lint-src-with-clang-tidy
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -2892,9 +2975,6 @@ jobs:
           - '11'
           - '12'
           - '13'
-          - '14'
-          - '15'
-          - '16'
   mypy-src:
     runs-on: ubuntu-latest
     steps:
@@ -2947,16 +3027,12 @@ jobs:
           --num-workers "$(( $(nproc) - 1 ))"
           lib/python/ test/scripts/ test/lib/python/
   prune-ccache:
-    if: >-
-      !cancelled()
-      && github.ref_name == 'main'
+    if: github.ref_name == 'main'
     needs:
       - assert-cpp-definition-is-used-in-lib-cpp-report
-      - assert-cpp-definition-is-used-in-src
       - build-integration-tests-for-coverage
       - clang-include-cleaner-headers
       - determine-testing-tier-of-source-code
-      - lint-src-with-clang-tidy
     permissions:
       actions: write
     runs-on: ubuntu-latest
@@ -3067,10 +3143,6 @@ jobs:
   run-integration-tests-for-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    if: >-
-      !cancelled()
-      && needs.assert-integration-tests-are-integration-tests.result == 'success'
-      && needs.build-integration-tests-for-coverage.result == 'success'
     needs:
       - assert-integration-tests-are-integration-tests
       - build-integration-tests-for-coverage
@@ -3132,10 +3204,6 @@ jobs:
   run-supplemental-e2e-tests-for-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    if: >-
-      !cancelled()
-      && needs.assert-supplemental-e2e-tests-are-e2e-tests.result == 'success'
-      && needs.link-libdeltahdl-for-coverage-testing.result == 'success'
     needs:
       - assert-supplemental-e2e-tests-are-e2e-tests
       - link-libdeltahdl-for-coverage-testing
@@ -3188,12 +3256,6 @@ jobs:
   run-sv-tests-for-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    if: >-
-      !cancelled()
-      && (needs.assert-supplemental-e2e-tests-are-e2e-tests.result == 'success'
-      || needs.assert-supplemental-e2e-tests-are-e2e-tests.result == 'failure')
-      && needs.cache-sv-tests.result == 'success'
-      && needs.link-libdeltahdl-for-coverage-testing.result == 'success'
     needs:
       - assert-supplemental-e2e-tests-are-e2e-tests
       - cache-sv-tests
@@ -3234,9 +3296,6 @@ jobs:
   run-unit-tests-for-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    if: >-
-      !cancelled()
-      && needs.build-unit-tests-for-coverage.result == 'success'
     name: run-unit-tests-for-coverage-shard-${{ matrix.shard }}
     needs:
       - assert-unit-tests-are-unit-tests

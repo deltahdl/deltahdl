@@ -678,7 +678,7 @@ def test_a_finding_a_decision_waits_on_stops_a_push(
     judged: Runner, stopping: Callable[[], list[str]]
 ) -> None:
     judged(
-        ("assert-cpp-definition-is-used-in-src", "failure", 3),
+        ("assert-cpp-definition-is-used-in-src-report", "failure", 3),
         endings=("failure",),
         logs={3: [
             "  Dead: src/v.h:5:1: type alias p_a is reached from no root",
@@ -697,7 +697,7 @@ def test_a_finding_is_kept_with_the_labels_of_the_issue_it_waits_on(
     judged: Runner, repository: Path
 ) -> None:
     judged(
-        ("assert-cpp-definition-is-used-in-src", "failure", 3),
+        ("assert-cpp-definition-is-used-in-src-report", "failure", 3),
         endings=("failure",),
         logs={3: [
             "  Dead: src/v.h:5:1: type alias p_a is reached from no root",
