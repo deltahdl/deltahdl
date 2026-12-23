@@ -174,9 +174,7 @@ static Logic4Vec EvalWithExprForElement(const Expr* with_expr,
                                         const WithIterEnv& env,
                                         const Logic4Vec& elem, size_t index) {
   env.ctx.PushScope();
-  auto* item_var =
-      env.ctx.CreateLocalVariable(env.iter_name, elem.width, elem.is_signed);
-  item_var->value = elem;
+  BindElementIterator(env.iter_name, elem, env.ctx);
   Logic4Vec index_val =
       env.keys != nullptr
           ? (*env.keys)[index]

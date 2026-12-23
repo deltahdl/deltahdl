@@ -40,7 +40,6 @@ static bool IsLocatorMethod(std::string_view name) {
 
 struct LocatorCtx {
   const std::vector<Logic4Vec>& elems;
-  bool is_string;
   const Expr* with_expr;
   SimContext& ctx;
   Arena& arena;
@@ -54,16 +53,11 @@ struct LocatorCtx {
 };
 
 static LocatorCtx MakeLocatorCtx(const std::vector<Logic4Vec>& elems,
-                                 bool is_str, const Expr* expr, SimContext& ctx,
+                                 const Expr* expr, SimContext& ctx,
                                  Arena& arena) {
   auto names = ExtractIterNames(expr);
-  return LocatorCtx{elems,
-                    is_str,
-                    expr->with_expr,
-                    ctx,
-                    arena,
-                    names.iter_name,
-                    std::move(names.idx_var_name)};
+  return LocatorCtx{elems, expr->with_expr, ctx,
+                    arena, names.iter_name, std::move(names.idx_var_name)};
 }
 
 static void SetupLocatorScope(const LocatorCtx& lc, const Logic4Vec& item_val,
@@ -77,10 +71,7 @@ static void SetupLocatorScope(const LocatorCtx& lc, const Logic4Vec& item_val,
                                          static_cast<uint32_t>(item_index)},
                          lc.iter_name, lc.ctx, lc.arena);
   } else {
-    auto* item_var = lc.ctx.CreateLocalVariable(lc.iter_name, item_val.width,
-                                                item_val.is_signed);
-    item_var->value = item_val;
-    if (lc.is_string) lc.ctx.RegisterStringVariable(lc.iter_name);
+    BindElementIterator(lc.iter_name, item_val, lc.ctx);
   }
   auto* idx_var = lc.ctx.CreateLocalVariable(lc.idx_var_name, 32);
   idx_var->value = MakeLogic4VecVal(lc.arena, 32, lc.index_base + item_index);
@@ -248,9 +239,7 @@ struct AssocLocatorState {
   Logic4Vec KeyVec(size_t i) const { return keys[i]; }
   Logic4Vec EvalWith(size_t i) const {
     ctx.PushScope();
-    auto* item_var =
-        ctx.CreateLocalVariable(lc.iter_name, vals[i].width, vals[i].is_signed);
-    item_var->value = vals[i];
+    BindElementIterator(lc.iter_name, vals[i], ctx);
     auto* idx_var = ctx.CreateLocalVariable(lc.idx_var_name, keys[i].width);
     idx_var->value = KeyVec(i);
     if (string_keys) ctx.RegisterStringVariable(lc.idx_var_name);
@@ -408,7 +397,6 @@ struct LocatorEnv {
 struct IndexedLocatorInput {
   LocatorEnv env;
   const std::vector<Logic4Vec>& elems;
-  bool is_str;
   std::string_view var_name;
   const ArrayInfo& info;
 };
@@ -423,8 +411,7 @@ static const QueueObject* QueueOfQueuesNamed(std::string_view name,
 
 static LocatorCtx MakeIndexedLocatorCtx(const IndexedLocatorInput& in) {
   const LocatorEnv& env = in.env;
-  LocatorCtx lc =
-      MakeLocatorCtx(in.elems, in.is_str, env.expr, env.ctx, env.arena);
+  LocatorCtx lc = MakeLocatorCtx(in.elems, env.expr, env.ctx, env.arena);
   lc.index_base = in.info.lo;
   lc.is_descending = in.info.is_descending;
   lc.element_queue_owner = QueueOfQueuesNamed(in.var_name, in.info, env.ctx);
@@ -448,7 +435,7 @@ static bool TryCollectAssocLocatorResult(const LocatorEnv& env,
   std::vector<Logic4Vec> vals;
   CollectAssocKeyVals(aa, env.arena, keys, vals);
 
-  LocatorCtx lc = MakeLocatorCtx(vals, false, env.expr, env.ctx, env.arena);
+  LocatorCtx lc = MakeLocatorCtx(vals, env.expr, env.ctx, env.arena);
   AssocLocatorState st{keys, vals, lc, aa.is_string_key, env.ctx, env.arena};
   return DispatchAssocLocator(method, st, out);
 }
@@ -615,10 +602,9 @@ static bool CollectLocatorResult(const Expr* expr, SimContext& ctx,
   }
 
   auto elems = LocatorElements(parts.var_name, *info, ctx, arena);
-  bool is_str = IsStringArray(parts.var_name, *info, ctx);
 
-  IndexedLocatorInput in{LocatorEnv{expr, ctx, arena}, elems, is_str,
-                         parts.var_name, *info};
+  IndexedLocatorInput in{LocatorEnv{expr, ctx, arena}, elems, parts.var_name,
+                         *info};
   bool handled = false;
   bool optional_result =
       TryIndexedOptionalWithLocator(parts.method_name, in, out, handled);
@@ -677,9 +663,9 @@ static void MapStringKeyedAssoc(const LocatorEnv& env, const LocatorCtx& lc,
   SimContext& ctx = env.ctx;
   for (const auto& [kKey, kVal] : aa.str_data) {
     ctx.PushScope();
-    auto* item_var =
-        ctx.CreateLocalVariable(lc.iter_name, kVal.width, aa.is_signed);
-    item_var->value = kVal;
+    Logic4Vec item = kVal;
+    TakeElementType(aa, item);
+    BindElementIterator(lc.iter_name, item, ctx);
     Logic4Vec key_vec = StringToLogic4Vec(env.arena, kKey);
     auto* idx_var = ctx.CreateLocalVariable(lc.idx_var_name, key_vec.width);
     idx_var->value = key_vec;
@@ -698,9 +684,9 @@ static void MapIntKeyedAssoc(const LocatorEnv& env, const LocatorCtx& lc,
   const uint32_t kIw = aa.index_width;
   for (const auto& [kKey, kVal] : aa.int_data) {
     ctx.PushScope();
-    auto* item_var =
-        ctx.CreateLocalVariable(lc.iter_name, kVal.width, aa.is_signed);
-    item_var->value = kVal;
+    Logic4Vec item = kVal;
+    TakeElementType(aa, item);
+    BindElementIterator(lc.iter_name, item, ctx);
     auto* idx_var = ctx.CreateLocalVariable(lc.idx_var_name, kIw);
     idx_var->value = kKey.ToVec(env.arena, kIw, aa.is_index_signed);
     Logic4Vec mapped = EvalExpr(lc.with_expr, ctx, env.arena);
@@ -734,14 +720,14 @@ bool TryCollectAssocMapResult(const Expr* expr, SimContext& ctx, Arena& arena,
   if (aa->is_string_key) {
     vals.reserve(aa->str_data.size());
     for (const auto& [kKey, kValue] : aa->str_data) vals.push_back(kValue);
-    LocatorCtx lc = MakeLocatorCtx(vals, false, expr, ctx, arena);
+    LocatorCtx lc = MakeLocatorCtx(vals, expr, ctx, arena);
     MapStringKeyedAssoc(LocatorEnv{expr, ctx, arena}, lc, *aa, out);
     return true;
   }
 
   vals.reserve(aa->int_data.size());
   for (const auto& [kKey, kValue] : aa->int_data) vals.push_back(kValue);
-  LocatorCtx lc = MakeLocatorCtx(vals, false, expr, ctx, arena);
+  LocatorCtx lc = MakeLocatorCtx(vals, expr, ctx, arena);
   MapIntKeyedAssoc(LocatorEnv{expr, ctx, arena}, lc, *aa, out);
   return true;
 }

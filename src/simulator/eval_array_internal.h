@@ -58,6 +58,9 @@ struct SubarrayElement {
   uint32_t offset;
 };
 
+void BindElementIterator(std::string_view iter_name, const Logic4Vec& elem,
+                         SimContext& ctx);
+
 void BindSubarrayIterator(const SubarrayElement& element,
                           std::string_view iter_name, SimContext& ctx,
                           Arena& arena);

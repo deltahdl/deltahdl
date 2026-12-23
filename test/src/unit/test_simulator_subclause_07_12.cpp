@@ -281,4 +281,130 @@ TEST(ArrayMethodSim, ClauseExamplesSelectAfterTheCallOrTheWithClause) {
             "2 2 3\n");
 }
 
+TEST(ArrayMethodIterator, SortCallsAStringMethodOfTheIterator) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  string s[3] = '{\"ccc\", \"a\", \"BB\"};\n"
+                       "  string d[] = '{\"ccc\", \"a\", \"BB\"};\n"
+                       "  string q[$] = '{\"ccc\", \"a\", \"BB\"};\n"
+                       "  initial begin\n"
+                       "    s.sort with (item.len()); $display(\"%s %s %s\", "
+                       "s[0], s[1], s[2]);\n"
+                       "    s.rsort(x) with (x.tolower()); $display(\"%s %s "
+                       "%s\", s[0], s[1], s[2]);\n"
+                       "    d.sort with (item.len()); $display(\"%s %s %s\", "
+                       "d[0], d[1], d[2]);\n"
+                       "    d.rsort(x) with (x.tolower); $display(\"%s %s "
+                       "%s\", d[0], d[1], d[2]);\n"
+                       "    q.sort with (item.len()); $display(\"%s %s %s\", "
+                       "q[0], q[1], q[2]);\n"
+                       "    q.rsort(x) with (x.tolower()); $display(\"%s %s "
+                       "%s\", q[0], q[1], q[2]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "a BB ccc\nccc BB a\na BB ccc\nccc BB a\na BB ccc\nccc BB a\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayMethodIterator, AReductionCallsAStringMethodOfTheIterator) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  string s[3] = '{\"ccc\", \"a\", \"BB\"};\n"
+          "  string d[] = '{\"ccc\", \"a\", \"BB\"};\n"
+          "  string q[$] = '{\"ccc\", \"a\", \"BB\"};\n"
+          "  string a[int];\n"
+          "  initial begin\n"
+          "    a[4] = \"ccc\"; a[5] = \"a\"; a[6] = \"BB\";\n"
+          "    $display(\"%0d %0d %0d %0d\", s.sum with (item.len()),\n"
+          "             d.product with (item.len()), q.sum(x) with (x.len()),\n"
+          "             a.product with (item.len()));\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "6 6 6 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayMethodIterator,
+     AnAssociativeArraysMethodsCallAStringMethodOfTheIterator) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  string a[int], k[string];\n"
+                       "  int i[$], m[int], n[string];\n"
+                       "  string v[$];\n"
+                       "  initial begin\n"
+                       "    a[4] = \"ccc\"; a[5] = \"a\"; a[6] = \"BB\";\n"
+                       "    k[\"p\"] = \"xyz\"; k[\"r\"] = \"w\";\n"
+                       "    i = a.find_index with (item.len() == 2);\n"
+                       "    v = k.max(x) with (x.len());\n"
+                       "    $display(\"%0d %s\", i[0], v[0]);\n"
+                       "    m = a.map with (item.len());\n"
+                       "    n = k.map(x) with (x.len());\n"
+                       "    $display(\"%0d %0d %0d %0d %0d\", m[4], m[5], "
+                       "m[6], n[\"p\"], n[\"r\"]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "6 xyz\n3 1 2 3 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayMethodIterator, AClassPropertysSortCallsAStringMethodOfTheIterator) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class C;\n"
+                 "  string s[3];\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  C c = new;\n"
+                 "  initial begin\n"
+                 "    c.s[0] = \"ccc\"; c.s[1] = \"a\"; c.s[2] = \"BB\";\n"
+                 "    c.s.sort with (item.len());\n"
+                 "    $display(\"%s %s %s\", c.s[0], c.s[1], c.s[2]);\n"
+                 "    c.s.rsort(x) with (x.tolower());\n"
+                 "    $display(\"%s %s %s\", c.s[0], c.s[1], c.s[2]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "a BB ccc\nccc BB a\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayMethodIterator, ARowsStringsOfANamedTypeCallTheirMethods) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  typedef string name_t;\n"
+                 "  name_t m[2][2] = '{'{\"a\", \"bb\"}, '{\"ccc\", \"d\"}};\n"
+                 "  int i[$];\n"
+                 "  initial begin\n"
+                 "    i = m.find_index with (item[0].len() > 1);\n"
+                 "    $display(\"%0d %0d\", i.size(), i[0]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayMethodIterator, TheIteratorOverRealsIsReal) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  real s[3] = '{2.5, -1.0, 0.25};\n"
+                       "  real q[$] = '{2.5, -1.0, 0.25};\n"
+                       "  initial begin\n"
+                       "    s.sort with (item < 0.0 ? 9 : item);\n"
+                       "    $display(\"%g %g %g\", s[0], s[1], s[2]);\n"
+                       "    q.sort with (-item);\n"
+                       "    $display(\"%g %g %g\", q[0], q[1], q[2]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0.25 2.5 -1\n2.5 0.25 -1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

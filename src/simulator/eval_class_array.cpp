@@ -187,8 +187,7 @@ Logic4Vec WithValue(const Expr* expr, const Logic4Vec& elem, int64_t index,
   if (expr->with_expr == nullptr) return elem;
   IterNames names = ExtractIterNames(expr);
   ctx.PushScope();
-  ctx.CreateLocalVariable(names.iter_name, elem.width, elem.is_signed)->value =
-      elem;
+  BindElementIterator(names.iter_name, elem, ctx);
   ctx.CreateLocalVariable(names.idx_var_name, 32)->value =
       MakeLogic4VecVal(arena, 32, static_cast<uint64_t>(index));
   Logic4Vec value = EvalExpr(expr->with_expr, ctx, arena);

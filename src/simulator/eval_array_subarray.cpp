@@ -53,6 +53,15 @@ struct LeafBinding {
   Arena& arena;
 };
 
+void BindElementIterator(std::string_view iter_name, const Logic4Vec& elem,
+                         SimContext& ctx) {
+  Variable* item =
+      ctx.CreateLocalVariable(iter_name, elem.width, elem.is_signed);
+  item->value = elem;
+  item->is_string = elem.is_string;
+  item->is_real = elem.is_real;
+}
+
 static void BindSubarrayLeaves(const LeafBinding& lb, const std::string& src,
                                const std::string& dst, size_t dim) {
   const ArrayInfo& sub = lb.sub;
@@ -76,8 +85,7 @@ static void BindSubarrayLeaves(const LeafBinding& lb, const std::string& src,
   for (uint32_t j = 0; j < size; ++j) {
     auto* name =
         lb.arena.Create<std::string>(dst + "[" + std::to_string(lo + j) + "]");
-    lb.ctx.CreateLocalVariable(*name, sub.elem_width, leaves[j].is_signed)
-        ->value = leaves[j];
+    BindElementIterator(*name, leaves[j], lb.ctx);
   }
 }
 
