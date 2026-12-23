@@ -98,7 +98,7 @@ bool TryBindNamedAggregateFormal(const FunctionArg& param, SimContext& ctx) {
 }
 
 uint32_t EvalFormalArgWidth(const DataType& dt, SimContext& ctx, Arena& arena) {
-  if (!dt.packed_dim_left || !dt.packed_dim_right) {
+  if (!dt.packed_dim_left) {
     if (!DeclaredClassKey(dt, ctx, arena).empty()) return 64;
     if (DeclaresAVirtualInterface(dt, ctx)) return 64;
     return DeclaredTypeWidth(dt, ctx);

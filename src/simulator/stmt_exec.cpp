@@ -58,7 +58,6 @@ struct NbEventTrigger {
 };
 
 bool BuildEventTargetName(const Expr* expr, std::string& out) {
-  if (!expr) return false;
   if (expr->kind == ExprKind::kIdentifier) {
     AppendIdentifierScope(*expr, out);
     out += expr->text;
@@ -717,7 +716,7 @@ static ExecTask ExecLabeledStmt(const Stmt* stmt, SimContext& ctx,
 }
 
 ExecTask ExecStmt(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  if (!stmt || CurrentProcessEnded(ctx)) {
+  if (CurrentProcessEnded(ctx)) {
     return ExecTask::Immediate(StmtResult::kDone);
   }
   GetGlobalVpiContext().NoteStmtExecuting(stmt, ctx.ActiveInstancePrefix());

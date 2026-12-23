@@ -107,7 +107,7 @@ const StructTypeInfo* PropertyAggregateLayout(std::string_view name,
       return nullptr;
     obj = ctx.GetClassObject(handle->value.ToUint64());
   }
-  if (obj == nullptr || obj->type == nullptr) return nullptr;
+  if (obj == nullptr) return nullptr;
   const ClassTypeInfo::PropertyInfo* info = obj->type->FindProperty(prop);
   if (info == nullptr || info->type_name.empty() || info->is_unpacked_array)
     return nullptr;
@@ -290,8 +290,7 @@ static const Expr* MemberChainRoot(const Expr* access, std::string& path) {
 static bool MemberChainPath(const Expr* access, std::string_view& root,
                             std::string& path) {
   const Expr* e = MemberChainRoot(access, path);
-  if (e == access || e == nullptr || e->kind != ExprKind::kIdentifier)
-    return false;
+  if (e == access || e->kind != ExprKind::kIdentifier) return false;
   root = e->text;
   return true;
 }
@@ -299,7 +298,7 @@ static bool MemberChainPath(const Expr* access, std::string_view& root,
 static bool MemberChainKey(const Expr* access, std::string& key,
                            std::string& path) {
   const Expr* e = MemberChainRoot(access, path);
-  if (e == access || e == nullptr) return false;
+  if (e == access) return false;
   if (e->kind == ExprKind::kIdentifier) {
     key = e->text;
     return true;
@@ -432,7 +431,6 @@ static const StructTypeInfo* ScopedElementLayout(const Expr* base,
 
 const StructTypeInfo* ContainerElementLayout(const Expr* base,
                                              SimContext& ctx) {
-  if (base == nullptr) return nullptr;
   if (base->kind == ExprKind::kSelect)
     return ContainerElementLayout(base->base, ctx);
   if (base->kind == ExprKind::kIdentifier)
@@ -651,8 +649,7 @@ static bool FindContainerMember(const Expr* expr, SimContext& ctx,
 
 const StructFieldInfo* ResolveStructMember(const Expr* access,
                                            SimContext& ctx) {
-  if (access == nullptr || access->kind != ExprKind::kMemberAccess)
-    return nullptr;
+  if (access->kind != ExprKind::kMemberAccess) return nullptr;
   std::string key;
   std::string path;
   if (!MemberChainKey(access, key, path)) {

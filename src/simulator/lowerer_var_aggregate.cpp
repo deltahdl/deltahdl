@@ -33,7 +33,6 @@ static void RecordAssocElemInit(std::string_view name, const RtlirVariable& var,
   }
   if (!any_init) return;
   auto* elem = ctx.FindVariable(name);
-  if (!elem) return;
   aa->has_elem_init = true;
   aa->elem_init = OwnRhsWords(elem->value, arena);
 }

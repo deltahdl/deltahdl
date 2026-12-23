@@ -638,8 +638,6 @@ static const ModuleItem* SetupTaskCallFromIdentifier(const Expr* expr,
 
 const ModuleItem* SetupTaskCall(const Expr* expr, SimContext& ctx,
                                 Arena& arena) {
-  if (!expr) return nullptr;
-
   if (expr->kind == ExprKind::kIdentifier ||
       expr->kind == ExprKind::kMemberAccess) {
     return SetupTaskCallFromIdentifier(expr, ctx, arena);

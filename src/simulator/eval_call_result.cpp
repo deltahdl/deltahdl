@@ -53,7 +53,6 @@ bool IsCall(const Expr* expr) {
 }
 
 bool RootedAtCall(const Expr* side) {
-  if (side == nullptr) return false;
   if (IsCall(side)) return true;
   return SelectsNamedMember(side) && RootedAtCall(side->lhs);
 }
@@ -63,10 +62,10 @@ bool SelectsMemberOfCallResult(const Expr* expr) {
 }
 
 const Expr* CallReceiverStartsAt(const Expr* side) {
-  while (side != nullptr && !IsCall(side)) {
+  while (!IsCall(side)) {
     if (SelectsNamedMember(side)) {
       side = side->lhs;
-    } else if (side->kind == ExprKind::kSelect && side->index != nullptr) {
+    } else if (side->kind == ExprKind::kSelect) {
       side = side->base;
     } else {
       return nullptr;
@@ -363,7 +362,7 @@ bool ReceiverStartsAtCall(const Expr* access) {
 
 bool StartsAtHeldCall(const Expr* side) {
   const Expr* call = CallReceiverStartsAt(side);
-  return call != nullptr && call == Register().held_base;
+  return call == Register().held_base;
 }
 
 FunctionBodyResultScope::FunctionBodyResultScope(SimContext& ctx) : ctx_(ctx) {
@@ -552,7 +551,7 @@ Logic4Vec EvalWithReturnedAggregate(
 Logic4Vec EvalWithReturnedTag(const Expr* expr, SimContext& ctx, Arena& arena,
                               std::string& tag, uint32_t context_width) {
   tag.clear();
-  if (expr == nullptr || expr->kind != ExprKind::kCall)
+  if (expr->kind != ExprKind::kCall)
     return EvalExpr(expr, ctx, arena, context_width);
   auto& reg = Register();
   ++reg.evaluations;
@@ -623,12 +622,11 @@ static bool TaggedTargetKey(const Expr* lhs, SimContext& ctx, Arena& arena,
 
 static bool RhsCarriesTag(const Stmt* stmt) {
   return stmt->rhs->kind == ExprKind::kCall ||
-         (stmt->rhs->kind == ExprKind::kTagged && stmt->rhs->rhs != nullptr);
+         stmt->rhs->kind == ExprKind::kTagged;
 }
 
 const Expr* TaggedElementTarget(const Stmt* stmt) {
-  if (stmt->lhs == nullptr || stmt->rhs == nullptr ||
-      stmt->lhs->kind != ExprKind::kSelect || !RhsCarriesTag(stmt))
+  if (stmt->lhs->kind != ExprKind::kSelect || !RhsCarriesTag(stmt))
     return nullptr;
   return stmt->lhs;
 }

@@ -35,7 +35,6 @@ namespace delta {
 static uint32_t BoundTypeParamWidth(std::string_view name, SimContext& ctx) {
   const ClassObject* self = ctx.CurrentThis();
   if (self == nullptr) return ScopedTypeParamWidth(name, ctx);
-  if (self->type == nullptr || self->type->decl == nullptr) return 0;
   const ClassDecl* decl = self->type->decl;
   std::string_view pname = TypeParamNamedBy(decl, name);
   if (pname.empty()) {
@@ -43,7 +42,7 @@ static uint32_t BoundTypeParamWidth(std::string_view name, SimContext& ctx) {
     return outer != nullptr ? DeclaredTypeWidth(*outer, ctx) : 0;
   }
   const DataType* actual = TypeParamActual(self, decl, pname);
-  return actual != nullptr ? DeclaredTypeWidth(*actual, ctx) : 0;
+  return DeclaredTypeWidth(*actual, ctx);
 }
 
 static uint64_t FixedArrayBits(const Expr* arg, SimContext& ctx, Arena& arena) {

@@ -406,8 +406,7 @@ static void NameInterconnectPath(const PortConnectionPath& path,
                                  RtlirContAssign& ca) {
   ca.interconnect_load = SdfHierName(path.inst_prefix + path.inst_seg +
                                      std::string(path.port_name));
-  if (path.connection == nullptr ||
-      path.connection->kind != ExprKind::kIdentifier) {
+  if (path.connection->kind != ExprKind::kIdentifier) {
     return;
   }
   ca.interconnect_source =

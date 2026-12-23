@@ -140,7 +140,7 @@ static bool IsGreedyTarget(const Expr* elem, SimContext& ctx) {
 }
 
 static bool IsStreamSelectElement(const Expr* elem) {
-  return elem->kind == ExprKind::kSelect && elem->base != nullptr;
+  return elem->kind == ExprKind::kSelect;
 }
 
 static uint32_t StreamElementClaimedBits(const Expr* elem, const Variable& var,
@@ -386,7 +386,6 @@ static void WriteStreamElement(const StreamElemInfo& ei, const Logic4Vec& bits,
     return;
   }
   auto* var = ResolveLhsVariable(ei.expr, env.ctx);
-  if (!var) return;
   if (IsStreamSelectElement(ei.expr)) {
     WriteBitSelect(var, ei.expr, bits, env.ctx, env.arena);
     return;

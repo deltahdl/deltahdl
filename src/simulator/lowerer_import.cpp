@@ -35,7 +35,6 @@
 namespace delta {
 
 PackageDecl* Lowerer::FindPackage(std::string_view name) const {
-  if (!design_) return nullptr;
   for (auto* pkg : design_->packages) {
     if (pkg->name == name) return pkg;
   }
@@ -95,7 +94,7 @@ static void ImportNamedDeclaration(ModuleItem* item, SimContext& ctx) {
 }
 
 void Lowerer::LowerPackageItem(const PackageDecl* pkg, ModuleItem* item) {
-  if (item->kind == ModuleItemKind::kClassDecl && item->class_decl) {
+  if (item->kind == ModuleItemKind::kClassDecl) {
     if (ctx_.FindClassType(item->class_decl->name)) return;
     ClassTypeInfo* lowered =
         ctx_.FindClassType(QualifiedClassKey(pkg, item->class_decl, arena_));
@@ -274,7 +273,7 @@ void Lowerer::AliasPackageDataItem(const PackageDecl* pkg,
                                    const ModuleItem* item) {
   bool is_param = item->kind == ModuleItemKind::kParamDecl;
   bool is_var = item->kind == ModuleItemKind::kVarDecl;
-  if (!(is_var || (is_param && item->init_expr))) return;
+  if (!(is_var || is_param)) return;
   AliasImportedPackageName(item->name, PackageQualifiedName(pkg, item->name));
 }
 
@@ -351,9 +350,9 @@ static std::string_view SubroutineImportScopeKey(const RtlirModule* mod,
 static std::vector<const ImportItem*> BodyImportItems(const ModuleItem* func) {
   std::vector<const ImportItem*> imports;
   for (const Stmt* stmt : func->func_body_stmts) {
-    if (stmt == nullptr || stmt->kind != StmtKind::kBlockItemDecl) continue;
+    if (stmt->kind != StmtKind::kBlockItemDecl) continue;
     const ModuleItem* decl = stmt->decl_item;
-    if (decl != nullptr && decl->kind == ModuleItemKind::kImportDecl) {
+    if (decl->kind == ModuleItemKind::kImportDecl) {
       imports.push_back(&decl->import_item);
     }
   }
@@ -650,7 +649,6 @@ void Lowerer::AliasExportedClassKeys(const PackageDecl* pkg,
 }
 
 void Lowerer::LowerCompilationUnitImports() {
-  if (!design_ || !design_->compilation_unit) return;
   if (!design_->compilation_units.empty()) {
     ForEachUnitScope(design_, arena_,
                      [&](const CompilationUnit& unit, std::string_view scope) {
@@ -707,7 +705,7 @@ void Lowerer::LowerCompilationUnitClasses() {
 void Lowerer::LowerUnimportedClassesOf(const PackageDecl* pkg) {
   std::vector<std::pair<std::string_view, ClassTypeInfo*>> displaced;
   for (const auto* item : pkg->items) {
-    if (item->kind != ModuleItemKind::kClassDecl || !item->class_decl) continue;
+    if (item->kind != ModuleItemKind::kClassDecl) continue;
     const ClassDecl* cls = item->class_decl;
     if (ctx_.FindClassType(QualifiedClassKey(pkg, cls, arena_))) continue;
     if (ClassTypeInfo* held = ctx_.FindClassType(cls->name))

@@ -51,14 +51,13 @@ static bool IsMethodOfObject(const ModuleItem* func, const ClassObject* self) {
 }
 
 static bool IsThisOrSuper(const Expr* receiver) {
-  return receiver != nullptr && receiver->kind == ExprKind::kIdentifier &&
+  return receiver->kind == ExprKind::kIdentifier &&
          (receiver->text == "this" || receiver->text == "super");
 }
 
 static bool CalleeOwnsThis(const ModuleItem* func, const Expr* expr,
                            SimContext& ctx) {
-  if (func == nullptr || func->is_static_method || expr == nullptr)
-    return false;
+  if (func->is_static_method) return false;
   const Expr* access = expr->lhs;
   if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
       access->is_scope_resolution || IsThisOrSuper(access->lhs)) {
@@ -443,7 +442,7 @@ static void RegisterValueArgStructType(const FunctionArg& param,
     return;
   }
   const StructTypeInfo* layout = ctx.GetVariableStructType(param.name);
-  if (layout == nullptr || !layout->is_union) return;
+  if (!layout->is_union) return;
   ctx.SetVariableTag(param.name, ActualTag(param, actual, ref, ctx));
 }
 

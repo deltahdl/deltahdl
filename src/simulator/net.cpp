@@ -521,7 +521,6 @@ static void ResolveAfterNetDelay(Net& net, const ContAssignDelays& delays,
 }
 
 void Net::Resolve(Arena& arena, Scheduler* sched) {
-  if (!resolved) return;
   NetStrength before = resolved_strength;
   if (delay && sched != nullptr && switch_links.empty() &&
       !resolved->is_forced) {

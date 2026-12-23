@@ -179,7 +179,6 @@ static bool CaseItemMatches(const Logic4Vec& sel, const Logic4Vec& pat,
 
 static bool SelectsByType(const Stmt* stmt) {
   return !stmt->case_inside && !stmt->case_matches &&
-         stmt->condition != nullptr &&
          stmt->condition->kind == ExprKind::kTypeRef;
 }
 

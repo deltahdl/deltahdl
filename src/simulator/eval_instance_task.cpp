@@ -81,7 +81,7 @@ bool ExtractHandleAccessParts(const Expr* access, Arena& arena,
 
 bool ExtractHandleMethodCallParts(const Expr* expr, Arena& arena,
                                   MethodCallParts& out) {
-  return expr != nullptr && ExtractHandleAccessParts(expr->lhs, arena, out);
+  return ExtractHandleAccessParts(expr->lhs, arena, out);
 }
 
 static bool ResolveMethodOnRunningObject(std::string_view name, SimContext& ctx,
@@ -177,8 +177,8 @@ static bool ResolveMethodOnEvaluatedBase(const Expr* access, SimContext& ctx,
 
 static bool StartsAtACall(const Expr* base) {
   const Expr* e = base;
-  while (e != nullptr && e->kind == ExprKind::kMemberAccess) e = e->lhs;
-  return e != nullptr && e->kind == ExprKind::kCall;
+  while (e->kind == ExprKind::kMemberAccess) e = e->lhs;
+  return e->kind == ExprKind::kCall;
 }
 
 bool TryEvalMethodOnEvaluatedBase(const Expr* expr, SimContext& ctx,
@@ -393,7 +393,6 @@ static bool NamesASubroutine(const Expr* expr, SimContext& ctx, Arena& arena) {
 }
 
 void ExecCallStmtExpr(const Expr* expr, SimContext& ctx, Arena& arena) {
-  if (expr == nullptr) return;
   InstanceMethodInfo call;
   if (ResolveMethodNamedBare(expr, ctx, arena, call)) {
     RunInstanceMethod(call, expr, ctx, arena);

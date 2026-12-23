@@ -47,8 +47,8 @@
 namespace delta {
 
 std::string LhsIdentName(const Expr* lhs) {
-  while (lhs && lhs->kind == ExprKind::kSelect) lhs = lhs->base;
-  if (lhs && lhs->kind == ExprKind::kIdentifier) return DeclaredKindsKey(lhs);
+  while (lhs->kind == ExprKind::kSelect) lhs = lhs->base;
+  if (lhs->kind == ExprKind::kIdentifier) return DeclaredKindsKey(lhs);
   return {};
 }
 
@@ -96,7 +96,7 @@ static Variable* PackedRootVariable(std::string_view root, SimContext& ctx) {
 
 Variable* TryResolveCompoundElementBase(const Expr* lhs, SimContext& ctx,
                                         Arena& arena) {
-  if (lhs->kind != ExprKind::kSelect || lhs->base == nullptr) return nullptr;
+  if (lhs->kind != ExprKind::kSelect) return nullptr;
   if (lhs->base->kind != ExprKind::kSelect) return nullptr;
   std::string compound;
   if (BuildCompoundLhsName(lhs, ctx, arena, compound) &&
@@ -635,7 +635,7 @@ bool TryDispatchSpecialBlockingAssign(const Stmt* stmt, SimContext& ctx,
   if (TryUnpackedSliceAssign(stmt, ctx, arena)) return true;
   if (TrySubarrayAssign(stmt, ctx, arena)) return true;
   if (TryArrayAggregateAssign(stmt, ctx, arena)) return true;
-  if (stmt->rhs && stmt->rhs->kind == ExprKind::kBinary &&
+  if (stmt->rhs->kind == ExprKind::kBinary &&
       IsCompoundAssignOp(stmt->rhs->op) && !stmt->rhs->is_parenthesized) {
     ApplyCompoundAssignOp(stmt, ctx, arena);
     return true;
@@ -663,7 +663,6 @@ void ApplyGenericBlockingAssign(const Stmt* stmt, Logic4Vec rhs_val,
 
 StmtResult ExecBlockingAssignImpl(const Stmt* stmt, SimContext& ctx,
                                   Arena& arena) {
-  if (!stmt->lhs) return StmtResult::kDone;
   CallResultReceiverScope receiver(stmt->rhs, ctx, arena);
   if (TryDispatchSpecialBlockingAssign(stmt, ctx, arena))
     return StmtResult::kDone;

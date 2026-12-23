@@ -72,8 +72,7 @@ static std::vector<std::string_view> UnboundPackageClassNames(
   std::vector<std::string_view> names;
   for (const auto* pkg : design->packages) {
     for (const auto* item : pkg->items) {
-      if (item->kind != ModuleItemKind::kClassDecl || !item->class_decl)
-        continue;
+      if (item->kind != ModuleItemKind::kClassDecl) continue;
       std::string_view name = item->class_decl->name;
       bool seen = std::find(names.begin(), names.end(), name) != names.end();
       if (!seen && ctx.FindClassType(name) == nullptr) names.push_back(name);
@@ -104,7 +103,6 @@ void Lowerer::LowerUnitClassPackageBases() {
 }
 
 void Lowerer::LowerUnimportedPackageClasses() {
-  if (!design_) return;
   std::vector<std::string_view> unbound =
       UnboundPackageClassNames(design_, ctx_);
   for (const auto* pkg : design_->packages) LowerUnimportedClassesOf(pkg);

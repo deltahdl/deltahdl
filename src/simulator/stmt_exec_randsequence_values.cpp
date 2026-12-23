@@ -96,7 +96,7 @@ static void CountRuleProductions(const Stmt* stmt, const RsProd& prod,
       for (const auto& ci : prod.case_items)
         CountRuleProductionItem(stmt, ci.item, cap);
       return;
-    case RsProdKind::kCodeBlock:
+    default:
       return;
   }
 }

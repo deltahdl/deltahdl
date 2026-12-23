@@ -126,7 +126,7 @@ static bool TryFuncCompoundOnClassTarget(const Stmt* stmt, SimContext& ctx,
 
 static bool TryFuncCompoundAssign(const Stmt* stmt, SimContext& ctx,
                                   Arena& arena) {
-  if (stmt->rhs == nullptr || stmt->rhs->kind != ExprKind::kBinary ||
+  if (stmt->rhs->kind != ExprKind::kBinary ||
       !IsCompoundAssignOp(stmt->rhs->op) || stmt->rhs->is_parenthesized) {
     return false;
   }
@@ -143,7 +143,7 @@ static bool TryFuncSpecialBlockingAssign(const Stmt* stmt, SimContext& ctx,
       !NameDenotesVariable(stmt->lhs->text, ctx) &&
       TrySelfClassNewAssign(stmt, stmt->lhs->text, ctx, arena))
     return true;
-  if (IsMemberAccessOn(stmt->lhs, "this") && stmt->lhs->rhs &&
+  if (IsMemberAccessOn(stmt->lhs, "this") &&
       TrySelfClassNewAssign(stmt, stmt->lhs->rhs->text, ctx, arena))
     return true;
   if (TryClassNewAssign(stmt, ctx, arena)) return true;
@@ -172,7 +172,6 @@ static bool TryFuncClassTargetWrite(const Expr* lhs, const Logic4Vec& val,
 }
 
 void ExecFuncBlockingAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  if (!stmt->lhs) return;
   CallResultReceiverScope receiver(stmt->rhs, ctx, arena);
   if (TryCallResultArrayAssign(stmt, ctx, arena)) return;
   if (TryFuncSpecialBlockingAssign(stmt, ctx, arena)) return;

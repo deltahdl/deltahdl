@@ -257,11 +257,8 @@ ExecTask ExecWaitOrder(const Stmt* stmt, SimContext& ctx, Arena& arena) {
 }
 
 ExecTask ExecCycleDelay(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  uint32_t cycles = 0;
-  if (stmt->cycle_delay) {
-    auto val = EvalExpr(stmt->cycle_delay, ctx, arena);
-    cycles = static_cast<uint32_t>(val.ToUint64());
-  }
+  auto val = EvalExpr(stmt->cycle_delay, ctx, arena);
+  auto cycles = static_cast<uint32_t>(val.ToUint64());
   co_await CycleDelayAwaiter{ctx, cycles};
   if (stmt->body) {
     co_return co_await ExecStmt(stmt->body, ctx, arena);
@@ -311,10 +308,7 @@ uint64_t DelayExprToTicksIn(const Expr* delay, const TimeScale& scale,
 }
 
 ExecTask ExecDelay(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  uint64_t ticks = 0;
-  if (stmt->delay) {
-    ticks = DelayExprToTicks(stmt->delay, ctx, arena);
-  }
+  uint64_t ticks = DelayExprToTicks(stmt->delay, ctx, arena);
   co_await DelayAwaiter{ctx, ticks};
   if (stmt->body) {
     co_return co_await ExecStmt(stmt->body, ctx, arena);

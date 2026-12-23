@@ -278,7 +278,7 @@ static FieldTarget StaticPropertyTarget(const ClassTypeInfo* cls,
 FieldTarget ResolveBarePropertyTarget(std::string_view name, SimContext& ctx) {
   auto* self = ctx.CurrentThis();
   const ClassTypeInfo* method_cls = ctx.CurrentMethodClass();
-  if (self != nullptr && self->type != nullptr &&
+  if (self != nullptr &&
       self->LevelRunning(method_cls)->FindProperty(name) != nullptr) {
     return ResolveOwnPropertyTarget(name, ctx);
   }
@@ -661,19 +661,17 @@ static uint32_t FieldTargetWidth(const FieldTarget& target) {
     case FieldTarget::Kind::kBits:
       return target.width;
     case FieldTarget::Kind::kVariable:
-      return target.var != nullptr ? target.var->value.width : 0;
+      return target.var->value.width;
     case FieldTarget::Kind::kProperty:
       return PropertyTargetWidth(target);
     case FieldTarget::Kind::kPropertyBits:
     case FieldTarget::Kind::kStaticBits:
       return target.width;
     case FieldTarget::Kind::kStatic:
-      return target.slot != nullptr ? target.slot->width : 0;
-    case FieldTarget::Kind::kNone:
-    case FieldTarget::Kind::kNoOp:
+      return target.slot->width;
+    default:
       return 0;
   }
-  return 0;
 }
 
 FieldTarget ResolveFieldTarget(const Expr* lhs, SimContext& ctx) {

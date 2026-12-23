@@ -50,8 +50,7 @@ bool TryModportExpressionWrite(const Expr* lhs, const Logic4Vec& value,
 
 bool TryModportExpressionAssign(const Stmt* stmt, SimContext& ctx,
                                 Arena& arena) {
-  if (stmt->rhs == nullptr || PortNamedBy(stmt->lhs, ctx) == nullptr)
-    return false;
+  if (PortNamedBy(stmt->lhs, ctx) == nullptr) return false;
   return TryModportExpressionWrite(stmt->lhs, EvalExpr(stmt->rhs, ctx, arena),
                                    ctx, arena);
 }

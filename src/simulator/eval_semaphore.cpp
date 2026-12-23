@@ -21,7 +21,6 @@
 namespace delta {
 
 static const Expr* MethodAccessOf(const Expr* expr) {
-  if (expr == nullptr) return nullptr;
   const Expr* access = expr->kind == ExprKind::kCall ? expr->lhs : expr;
   if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
       access->is_scope_resolution) {
@@ -42,7 +41,7 @@ SemaphoreObject* SemaphoreCallTarget(const Expr* expr, SimContext& ctx,
                                      std::string_view method) {
   const Expr* access = MethodAccessOf(expr);
   if (!access) return BuiltinBaseSemaphore(expr, method, ctx, ctx.GetArena());
-  if (!access->rhs || access->rhs->text != method) return nullptr;
+  if (access->rhs->text != method) return nullptr;
   SyncProperty prop = ResolveSyncProperty(access->lhs, ctx, ctx.GetArena());
   if (prop.kind != SyncKind::kNone) {
     return SemaphoreOfProperty(prop, method, access->rhs->range.start, ctx);

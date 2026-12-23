@@ -170,8 +170,7 @@ struct ConcatElemSlot {
 static RhsWatcherSpec SpecForSlot(const ConcatElemSlot& slot, SimContext& ctx,
                                   Arena& arena) {
   PartSelectBits dst{0, slot.width};
-  if (!slot.names_whole_element && slot.el->kind == ExprKind::kSelect &&
-      slot.el->base != nullptr) {
+  if (!slot.names_whole_element && slot.el->kind == ExprKind::kSelect) {
     dst = SelectStorageBits(*slot.var, slot.el, ctx, arena);
   }
   Net* net = slot.el->kind == ExprKind::kIdentifier ? ctx.FindNet(slot.el->text)
@@ -265,7 +264,7 @@ static std::string ArrayElementKeyOf(const Expr* e, SimContext& ctx) {
 
 static std::string ForceElementKey(const Expr* lhs, SimContext& ctx) {
   std::string key = ArrayElementKeyOf(lhs, ctx);
-  if (key.empty() && lhs->kind == ExprKind::kSelect && lhs->base != nullptr) {
+  if (key.empty() && lhs->kind == ExprKind::kSelect) {
     key = ArrayElementKeyOf(lhs->base, ctx);
   }
   return key;

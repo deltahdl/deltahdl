@@ -122,7 +122,6 @@ std::vector<Logic4Vec> CollectVecElements(std::string_view var_name,
                                           SimContext& ctx, Arena& arena) {
   if (info.is_dynamic) {
     auto* q = ctx.FindQueue(var_name);
-    if (!q) return {};
     std::vector<Logic4Vec> vals = q->elements;
     for (auto& v : vals) TakeElementSignedness(*q, v);
     return vals;
@@ -384,7 +383,7 @@ static bool TryStructArrayMemberMethod(const Expr* expr, SimContext& ctx,
                                        Arena& arena, Logic4Vec& out) {
   const Expr* access = expr->lhs;
   if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-      access->rhs == nullptr || expr->with_expr != nullptr)
+      expr->with_expr != nullptr)
     return false;
   std::string_view method = access->rhs->text;
   if (!IsReductionMethod(method)) return false;
@@ -420,7 +419,7 @@ static bool TrySubarrayReduction(const Expr* expr, SimContext& ctx,
                                  Arena& arena, Logic4Vec& out) {
   const Expr* access = expr->lhs;
   if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-      access->rhs == nullptr || !IsReductionMethod(access->rhs->text))
+      !IsReductionMethod(access->rhs->text))
     return false;
   std::string prefix;
   ArrayInfo sub;

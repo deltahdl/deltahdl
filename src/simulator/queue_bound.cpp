@@ -13,7 +13,7 @@ namespace delta {
 
 bool EnforceQueueBound(QueueObject* q, std::string_view op, SourceLoc loc,
                        SimContext& ctx) {
-  if (!q || q->max_size < 0) return false;
+  if (q->max_size < 0) return false;
   auto limit = static_cast<size_t>(q->max_size);
   if (q->elements.size() <= limit) return false;
   q->elements.resize(limit);

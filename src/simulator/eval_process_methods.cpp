@@ -56,7 +56,7 @@ bool TryEvalProcessStaticCall(const Expr* expr, SimContext& ctx, Arena& arena,
 }
 
 static const Expr* SelectedName(const Expr* e) {
-  while (e != nullptr && e->kind == ExprKind::kSelect) e = e->base;
+  while (e->kind == ExprKind::kSelect) e = e->base;
   return e;
 }
 
@@ -71,7 +71,7 @@ static const Variable* ProcessVariableOf(const Expr* access, SimContext& ctx,
 static bool ProcessTypedName(std::string_view name, SimContext& ctx) {
   if (ctx.GetVariableClassType(name) == "process") return true;
   const ClassObject* self = ctx.CurrentThis();
-  if (self == nullptr || self->type == nullptr) return false;
+  if (self == nullptr) return false;
   const auto* prop =
       self->LevelRunning(ctx.CurrentMethodClass())->FindProperty(name);
   return prop != nullptr && prop->type_name == "process";
@@ -110,7 +110,6 @@ static bool CallAnswersProcess(const Expr* call, SimContext& ctx,
 
 bool NamesProcessHandle(const Expr* recv, SimContext& ctx, Arena& arena) {
   const Expr* name = SelectedName(recv);
-  if (name == nullptr) return false;
   if (name->kind == ExprKind::kIdentifier)
     return ProcessTypedName(name->text, ctx);
   if (name->kind == ExprKind::kCall)

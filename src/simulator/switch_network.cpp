@@ -38,11 +38,9 @@ bool BidirSwitchConducts(BidirSwitchKind kind, Logic4Word control) {
     case BidirSwitchKind::kTranif1:
     case BidirSwitchKind::kRtranif1:
       return is_one;
-    case BidirSwitchKind::kTranif0:
-    case BidirSwitchKind::kRtranif0:
+    default:
       return is_zero;
   }
-  return false;
 }
 
 bool BidirSwitchControlIsUnknown(BidirSwitchKind kind, Logic4Word control) {
@@ -83,7 +81,6 @@ GroupGuard& Guard() {
 }
 
 bool LinkConducts(const SwitchLink& link) {
-  if (link.other == nullptr || link.sw == nullptr) return false;
   if (link.sw->state == BidirSwitchState::kOn) return true;
   return link.sw->state == BidirSwitchState::kUnknown &&
          !link.sw->user_defined_nets;
@@ -93,8 +90,8 @@ std::vector<Net*> SwitchGroupOf(Net& start) {
   std::vector<Net*> members{&start};
   for (size_t i = 0; i < members.size(); ++i) {
     for (const SwitchLink& link : members[i]->switch_links) {
-      if (link.other != nullptr && std::find(members.begin(), members.end(),
-                                             link.other) == members.end()) {
+      if (std::find(members.begin(), members.end(), link.other) ==
+          members.end()) {
         members.push_back(link.other);
       }
     }
@@ -259,10 +256,8 @@ void GatherSwitchDrivers(Net& member, Arena& arena) {
   member.switch_drivers.clear();
   member.switch_strengths.clear();
   member.switch_charges.clear();
-  if (member.resolved == nullptr) return;
   std::vector<Reached> reached = ReachAcrossConducting(member);
   for (size_t j = 1; j < reached.size(); ++j) {
-    if (reached[j].net->resolved == nullptr) continue;
     AppendReachedSources(member, reached, j, arena);
   }
 }
@@ -300,7 +295,6 @@ void LeaveUndriven(Net& net, Arena& arena) {
 }
 
 void ResolveMember(Net& member, Arena& arena, Scheduler* sched) {
-  if (member.resolved == nullptr) return;
   if (member.drivers.empty() && member.switch_drivers.empty() &&
       !CarriesItsOwnSource(member)) {
     LeaveUndriven(member, arena);

@@ -31,7 +31,7 @@ void Lowerer::RegisterGenBlockMembers(const RtlirModule* mod) {
       case RtlirGenBlockMember::Kind::kParam:
         LowerParam(*mod, mod->params[member.param_index], *key);
         break;
-      case RtlirGenBlockMember::Kind::kIndex: {
+      default: {
         Variable* var = ctx_.CreateVariable(*key, 32);
         var->value = MakeLogic4VecVal(
             arena_, 32, static_cast<uint64_t>(member.index_value));

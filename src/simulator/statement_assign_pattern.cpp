@@ -334,7 +334,6 @@ void DistributePatternWithLayout(const LaidOutArray& dst, const Expr* rhs,
         info.is_descending ? (info.lo + info.size - 1 - i) : (info.lo + i);
     auto name = std::string(dst.name) + "[" + std::to_string(idx) + "]";
     auto* elem = ctx.FindVariable(name);
-    if (!elem) continue;
     Logic4Vec val = PatternItemAt(rhs, kTarget, i, ctx, arena);
     elem->value =
         OwnRhsWords(ResizeToWidth(val, info.elem_width, arena), arena);
@@ -703,7 +702,6 @@ bool TryAssocIndexedWrite(const Expr* lhs, const Logic4Vec& rhs_val,
 
 bool TryQueueIndexedWrite(const Expr* lhs, const Logic4Vec& rhs_val,
                           SimContext& ctx, Arena&) {
-  if (!lhs->base || !lhs->index) return false;
   auto& arena = ctx.GetArena();
   ClassObject* owner = nullptr;
   auto* q = FindWrittenQueueOfBase(lhs->base, ctx, arena, &owner);

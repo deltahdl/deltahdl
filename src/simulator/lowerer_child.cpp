@@ -403,7 +403,6 @@ static void RegisterChildInstanceDecls(const RtlirModule* mod,
 
 void Lowerer::RegisterChildInstanceKeys(const RtlirModule* mod) {
   for (const auto& child : mod->children) {
-    if (child.resolved == nullptr) continue;
     RegisterInstanceKeyBinding(inst_prefix_ + std::string(child.inst_name),
                                child.resolved, ctx_);
   }
@@ -422,7 +421,7 @@ static const RtlirModuleInst* UnplacedInterfaceActual(
     bool through_module = name.size() != head->text.size();
     for (index = 0; index < siblings.size(); ++index) {
       const RtlirModuleInst& sibling = siblings[index];
-      if (!placed[index] && sibling.resolved != nullptr &&
+      if (!placed[index] &&
           (through_module || sibling.resolved->is_interface) &&
           sibling.inst_name == name) {
         return &sibling;
@@ -472,7 +471,7 @@ void Lowerer::LowerChildModules(const RtlirModule* mod) {
   const std::vector<RtlirModuleInst>& children = mod->children;
   std::vector<bool> placed(children.size(), false);
   for (size_t i = 0; i < children.size(); ++i) {
-    if (placed[i] || children[i].resolved == nullptr) continue;
+    if (placed[i]) continue;
     placed[i] = true;
     std::vector<std::string> paths;
     CollectFullPathActuals(children[i], ctx_, paths);

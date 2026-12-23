@@ -17,19 +17,18 @@
 namespace delta {
 
 void SnapshotSelectIndices(const Expr* lhs, SimContext& ctx, Arena& arena) {
-  if (lhs == nullptr || lhs->kind != ExprKind::kSelect) return;
+  if (lhs->kind != ExprKind::kSelect) return;
   SnapshotSelectIndices(lhs->base, ctx, arena);
-  if (lhs->index != nullptr)
-    ctx.SetDeferredArgSnapshot(lhs->index, EvalExpr(lhs->index, ctx, arena));
+  ctx.SetDeferredArgSnapshot(lhs->index, EvalExpr(lhs->index, ctx, arena));
   if (lhs->index_end != nullptr)
     ctx.SetDeferredArgSnapshot(lhs->index_end,
                                EvalExpr(lhs->index_end, ctx, arena));
 }
 
 void ClearSelectIndices(const Expr* lhs, SimContext& ctx) {
-  if (lhs == nullptr || lhs->kind != ExprKind::kSelect) return;
+  if (lhs->kind != ExprKind::kSelect) return;
   ClearSelectIndices(lhs->base, ctx);
-  if (lhs->index != nullptr) ctx.ClearDeferredArgSnapshot(lhs->index);
+  ctx.ClearDeferredArgSnapshot(lhs->index);
   if (lhs->index_end != nullptr) ctx.ClearDeferredArgSnapshot(lhs->index_end);
 }
 

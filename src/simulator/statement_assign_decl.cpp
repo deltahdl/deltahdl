@@ -338,7 +338,7 @@ static bool TryExecClassVarDecl(const Stmt* stmt, SimContext& ctx,
     Logic4Vec typed;
     if (TryEvalTypedConstructorNew(stmt->var_init, ctx, arena, typed)) {
       auto* var = ctx.FindVariable(stmt->var_name);
-      if (var) var->value = typed;
+      var->value = typed;
       return true;
     }
   }
@@ -347,7 +347,7 @@ static bool TryExecClassVarDecl(const Stmt* stmt, SimContext& ctx,
       stmt->var_init->text != "new") {
     auto val = EvalExpr(stmt->var_init, ctx, arena);
     auto* var = ctx.FindVariable(stmt->var_name);
-    if (var) var->value = val;
+    var->value = val;
     return true;
   }
 
@@ -359,7 +359,7 @@ static bool TryExecClassVarDecl(const Stmt* stmt, SimContext& ctx,
       EvalClassNew(ctx.GetVariableClassType(stmt->var_name), stmt->var_init,
                    ctx, arena, stmt->var_init->range.start);
   auto* var = ctx.FindVariable(stmt->var_name);
-  if (var) var->value = handle;
+  var->value = handle;
   ApplyClassParamOverrides(stmt->var_name, handle.ToUint64(), ctx, arena);
   return true;
 }
@@ -527,15 +527,13 @@ static StmtResult ExecVarDeclBody(const Stmt* stmt, SimContext& ctx,
   RecordVariableEnumType(stmt->var_name, stmt->var_decl_type, ctx);
   if (is_class) ctx.SetVariableClassType(stmt->var_name, class_key);
   auto* var = ctx.FindVariable(stmt->var_name);
-  if (var) {
-    BindNamedBlockVariable(stmt->var_name, ctx);
-    var->is_virtual_interface = is_virtual_interface;
-    if (is_virtual_interface) var->value = MakeLogic4VecVal(arena, width, 0);
-    if (!is_virtual_interface)
-      RecordDeclaredRange(stmt->var_decl_type, var, ctx, arena);
-    AssignDeclAggregateInit(stmt, ctx, arena);
-    InitializeDeclVariable(stmt, {var, width, is_real}, func_name, ctx, arena);
-  }
+  BindNamedBlockVariable(stmt->var_name, ctx);
+  var->is_virtual_interface = is_virtual_interface;
+  if (is_virtual_interface) var->value = MakeLogic4VecVal(arena, width, 0);
+  if (!is_virtual_interface)
+    RecordDeclaredRange(stmt->var_decl_type, var, ctx, arena);
+  AssignDeclAggregateInit(stmt, ctx, arena);
+  InitializeDeclVariable(stmt, {var, width, is_real}, func_name, ctx, arena);
   return StmtResult::kDone;
 }
 

@@ -516,7 +516,6 @@ void AliasUnitDataItems(const RtlirDesign* design, const RtlirModule* mod,
       mod->unit_index < 0
           ? design->compilation_unit
           : design->compilation_units[static_cast<size_t>(mod->unit_index)];
-  if (unit == nullptr) return;
   const std::string kScope = UnitScopes::ScopeName(mod->unit_index);
   const std::string kPrefixed =
       std::string(inst_prefix) + std::string(kUnitScope) + ".";
@@ -680,7 +679,6 @@ static void FitPackageDataWidth(const ModuleItem* item, std::string_view pkg,
   if (item->kind != ModuleItemKind::kVarDecl) return;
   std::string key = PackageDataKey(item, pkg);
   Variable* var = ctx.FindVariable(key);
-  if (var == nullptr) return;
   uint32_t width =
       PackageDataWidth(WithPackageOwnType(item, pkg, ctx, arena), key, ctx);
   if (width == var->value.width) return;

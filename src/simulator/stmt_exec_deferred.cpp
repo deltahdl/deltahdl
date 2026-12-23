@@ -120,7 +120,6 @@ static void SchedulePendingReport(const Stmt* stmt, SimContext& ctx,
 
 static void ScheduleDeferredAction(const Stmt* action, const Stmt* stmt,
                                    SimContext& ctx, Arena& arena) {
-  if (!action) return;
   DeferredArgSnapshots snaps = SnapshotDeferredCallArgs(action, ctx, arena);
   SchedulePendingReport(
       stmt, ctx, [action, snaps = std::move(snaps), &ctx, &arena]() {
@@ -175,7 +174,6 @@ Process* CreateAssertionChildProcess(SimContext& ctx, Arena& arena,
 void ScheduleAssertionChildStart(Process* p, Region region, SimContext& ctx) {
   auto* ev = ctx.GetScheduler().GetEventPool().Acquire();
   ev->callback = [p, &ctx]() {
-    if (!p->active) return;
     ctx.SetCurrentProcess(p);
     p->Resume();
   };
@@ -421,8 +419,7 @@ static void ExecPropertyTreeTick(const Stmt* stmt,
                                  SimContext& ctx, Arena& arena,
                                  Process* owner) {
   Process* proc = owner != nullptr ? owner : ctx.CurrentProcess();
-  PropertyTreeState* state =
-      proc == nullptr ? nullptr : PropertyTreeStateOf(stmt, *proc, ctx, arena);
+  PropertyTreeState* state = PropertyTreeStateOf(stmt, *proc, ctx, arena);
   if (state == nullptr) return;
   bool disabled = stmt->assert_disable_iff != nullptr &&
                   EvalExpr(stmt->assert_disable_iff, ctx, arena).IsTruthy();

@@ -99,8 +99,7 @@ bool ProductionReturnsValue(const RsProduction* p) {
 }
 
 bool ProductionReturnsString(const RsProduction* p) {
-  return p != nullptr && p->has_return_type &&
-         p->return_type.kind == DataTypeKind::kString;
+  return p->return_type.kind == DataTypeKind::kString;
 }
 
 enum class RandseqAction : uint8_t {
@@ -200,10 +199,9 @@ static ExecTask ExecRsProd(const Stmt* stmt, const RsProd& prod,
       co_return co_await ExecRsProdIf(stmt, prod, ctx, arena, cap);
     case RsProdKind::kRepeat:
       co_return co_await ExecRsProdRepeat(stmt, prod, ctx, arena, cap);
-    case RsProdKind::kCase:
+    default:
       co_return co_await ExecRsProdCase(stmt, prod, ctx, arena, cap);
   }
-  co_return StmtResult::kDone;
 }
 
 static bool WeightIsNegative(const Logic4Vec& v) {

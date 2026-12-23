@@ -661,9 +661,7 @@ bool FillQueueOfQueues(QueueObject* q, const Expr* pattern, SimContext& ctx,
 
 QueueObject* ElementQueueOfSelect(const Expr* sel, SimContext& ctx,
                                   Arena& arena, bool allocate) {
-  if (sel == nullptr || sel->kind != ExprKind::kSelect ||
-      sel->base == nullptr || sel->index == nullptr ||
-      sel->index_end != nullptr) {
+  if (sel->kind != ExprKind::kSelect || sel->index_end != nullptr) {
     return nullptr;
   }
   if (AssocArrayObject* aa = FindAssocArrayOfBase(sel->base, ctx, arena);

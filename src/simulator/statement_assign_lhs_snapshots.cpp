@@ -70,7 +70,6 @@ static void CollectRangeBounds(const Expr* target, IndexWalk& walk) {
 
 static void CollectElementIndices(const Expr* expr, IndexWalk& walk) {
   for (const auto* elem : expr->elements) {
-    if (!elem) continue;
     if (!walk.unsettled_only) CollectRangeBounds(elem, walk);
     CollectLhsIndexSnapshotsInto(elem, walk);
   }
@@ -79,7 +78,6 @@ static void CollectElementIndices(const Expr* expr, IndexWalk& walk) {
 static void CollectLhsIndexSnapshotsInto(const Expr* lhs, IndexWalk& walk) {
   if (!lhs) return;
   const Expr* target = UnwrapTypedPattern(lhs);
-  if (!target) return;
   switch (target->kind) {
     case ExprKind::kSelect:
       CollectSelectIndices(target, walk);

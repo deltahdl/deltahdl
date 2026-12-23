@@ -46,7 +46,7 @@ std::string BlockVarEnumKey(const Stmt* s) {
 const ModuleItem* BlockTypedefOf(const Stmt* s) {
   if (s == nullptr || s->kind != StmtKind::kBlockItemDecl) return nullptr;
   const ModuleItem* td = s->decl_item;
-  if (td == nullptr || td->kind != ModuleItemKind::kTypedef) return nullptr;
+  if (td->kind != ModuleItemKind::kTypedef) return nullptr;
   return td;
 }
 
@@ -553,8 +553,7 @@ struct BlockEnumWalk {
 
   void WalkPackage(const PackageDecl& pkg) {
     for (const ModuleItem* item : pkg.items) {
-      if (item->kind == ModuleItemKind::kClassDecl &&
-          item->class_decl != nullptr) {
+      if (item->kind == ModuleItemKind::kClassDecl) {
         WalkMethods(item->class_decl);
       } else if (item->kind == ModuleItemKind::kFunctionDecl ||
                  item->kind == ModuleItemKind::kTaskDecl) {

@@ -407,7 +407,7 @@ static uint64_t ArgumentVariant(const Expr* arg, SimContext& ctx,
                                 Arena& arena) {
   uint64_t variant = CurrentLetInstance();
   ForEachSubExpr(arg, [&](const Expr* e) {
-    if (e->kind != ExprKind::kSelect || e->index == nullptr) return;
+    if (e->kind != ExprKind::kSelect) return;
     uint64_t index = EvalExpr(e->index, ctx, arena).ToUint64();
     variant = variant * 1000003u + index + 1;
   });

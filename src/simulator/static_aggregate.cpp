@@ -150,7 +150,7 @@ static void ForEachBlockStaticName(const Stmt& block, std::string_view frame,
   std::string_view key;
   auto each = [&](const std::vector<Stmt*>& items) {
     for (const Stmt* s : items) {
-      if (s == nullptr || !BlockKeepsDecl(*s, ctx)) continue;
+      if (!BlockKeepsDecl(*s, ctx)) continue;
       if (key.empty()) key = ctx.StaticFrameKey(frame);
       use(key, s->var_name);
     }

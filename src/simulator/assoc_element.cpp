@@ -97,8 +97,8 @@ Logic4Vec AssocAllocValue(const AssocArrayObject* aa, Arena& arena) {
 static AssocArrayObject* AssocOfSelect(const Expr* sel, SimContext& ctx,
                                        Arena& arena,
                                        ClassObject** owner = nullptr) {
-  if (!sel || sel->kind != ExprKind::kSelect) return nullptr;
-  if (!sel->base || !sel->index || sel->index_end) return nullptr;
+  if (sel->kind != ExprKind::kSelect) return nullptr;
+  if (sel->index_end) return nullptr;
   return FindWrittenAssocArrayOfBase(sel->base, ctx, arena, owner);
 }
 

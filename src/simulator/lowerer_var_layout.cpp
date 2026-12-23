@@ -46,9 +46,7 @@ static DataTypeKind FieldKind(const StructMember& m, std::string_view name,
 }
 
 static void RecordDeclRange(const StructMember& m, StructFieldInfo& fi) {
-  if (!m.extra_packed_dims.empty() || m.packed_dim_left == nullptr ||
-      m.packed_dim_right == nullptr)
-    return;
+  if (!m.extra_packed_dims.empty() || m.packed_dim_left == nullptr) return;
   auto left = ConstEvalInt(m.packed_dim_left);
   auto right = ConstEvalInt(m.packed_dim_right);
   if (left && right) fi.decl_range = PackedRange{*left, *right};

@@ -44,13 +44,13 @@ struct DelayAwaiter {
     auto* event = ctx.GetScheduler().GetEventPool().Acquire();
     auto* proc = ctx.CurrentProcess();
     event->callback = [h, proc, &ctx = ctx]() mutable {
-      if (proc && !proc->active) return;
+      if (!proc->active) return;
 
-      if (proc && proc->is_suspended) {
+      if (proc->is_suspended) {
         proc->pending_wake = h;
         return;
       }
-      if (proc) ctx.SetCurrentProcess(proc);
+      ctx.SetCurrentProcess(proc);
       h.resume();
     };
     ctx.GetScheduler().ScheduleEvent(time, region, event);
@@ -75,14 +75,13 @@ struct NamedEventAwaiter {
 
   void await_suspend(std::coroutine_handle<> h) {
     auto* var = event != nullptr ? event : ctx.FindVariable(event_name);
-    if (!var) return;
     auto* proc = ctx.CurrentProcess();
-    if (proc) proc->waiting_on_events.assign(1, var);
+    proc->waiting_on_events.assign(1, var);
     auto* ctx_ptr = &ctx;
     var->AddWatcher([h, proc, ctx_ptr]() mutable {
-      if (proc && proc->is_suspended) return false;
+      if (proc->is_suspended) return false;
       auto* saved = ctx_ptr->CurrentProcess();
-      if (proc) ctx_ptr->SetCurrentProcess(proc);
+      ctx_ptr->SetCurrentProcess(proc);
       h.resume();
       ctx_ptr->SwitchScopesTo(saved);
       return true;
@@ -172,7 +171,7 @@ struct AnyChangeAwaiter {
   }
 
   static bool KeepWakeWhileSuspended(Process* proc, std::coroutine_handle<> h) {
-    if (proc == nullptr || !proc->is_suspended) return false;
+    if (!proc->is_suspended) return false;
     proc->pending_wake = h;
     return true;
   }
@@ -301,8 +300,7 @@ struct InertialDelayAwaiter {
       if (*f) return;
       *f = true;
       *e = true;
-      if (proc && !proc->active) return;
-      if (proc) ctx.SetCurrentProcess(proc);
+      ctx.SetCurrentProcess(proc);
       h.resume();
     };
     ctx.GetScheduler().ScheduleEvent(time, Region::kActive, event);
@@ -424,7 +422,7 @@ struct ProcessAwaitAwaiter {
   Process* target;
 
   bool await_ready() {
-    return !target || target->sv_state == ProcessState::kFinished ||
+    return target->sv_state == ProcessState::kFinished ||
            target->sv_state == ProcessState::kKilled;
   }
 

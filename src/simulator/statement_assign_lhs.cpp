@@ -28,8 +28,7 @@ void BuildLhsName(const Expr* expr, std::string& out) {
     out += expr->text;
     return;
   }
-  if (expr->kind == ExprKind::kSelect && expr->base != nullptr &&
-      expr->index != nullptr && expr->index_end == nullptr &&
+  if (expr->kind == ExprKind::kSelect && expr->index_end == nullptr &&
       expr->index->kind == ExprKind::kIntegerLiteral) {
     BuildLhsName(expr->base, out);
     out += "[" + std::to_string(expr->index->int_val) + "]";
@@ -43,8 +42,7 @@ void BuildLhsName(const Expr* expr, std::string& out) {
 }
 
 Variable* TryResolveArrayElement(const Expr* lhs, SimContext& ctx) {
-  if (lhs->kind != ExprKind::kSelect || !lhs->base || !lhs->index)
-    return nullptr;
+  if (lhs->kind != ExprKind::kSelect) return nullptr;
   if (lhs->index_end || SelectsOwnProperty(lhs, ctx)) return nullptr;
   std::string_view key = ArrayRootKey(lhs->base, ctx.GetArena());
   if (key.empty()) return nullptr;

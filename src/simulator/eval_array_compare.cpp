@@ -20,7 +20,6 @@
 namespace delta {
 
 static const Expr* PatternOperand(const Expr* e) {
-  if (e == nullptr) return nullptr;
   const Expr* p = UnwrapTypedPattern(e);
   return p->kind == ExprKind::kAssignmentPattern ? p : nullptr;
 }

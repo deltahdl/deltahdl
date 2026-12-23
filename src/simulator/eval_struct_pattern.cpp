@@ -280,7 +280,7 @@ Logic4Vec EvalStructPattern(const Expr* expr, const StructTypeInfo* info,
 void ApplyVariableLayoutDefaults(std::string_view name, Variable* var,
                                  SimContext& ctx, Arena& arena) {
   const StructTypeInfo* layout = ctx.GetVariableStructType(name);
-  if (var != nullptr && layout != nullptr)
+  if (layout != nullptr)
     ApplyLayoutDefaults(var->value, *layout, 0, ctx, arena);
 }
 

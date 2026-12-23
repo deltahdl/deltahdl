@@ -243,10 +243,6 @@ struct EventAwaiter {
                                    ? ev.signal->callee
                                    : ev.signal->text);
     Variable* var = ctx.FindVariable(kKey);
-    if (var == nullptr) {
-      var = ctx.CreateVariable(kKey, 1);
-      var->is_event = true;
-    }
     return var;
   }
 

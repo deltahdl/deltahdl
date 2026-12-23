@@ -78,7 +78,6 @@ static void CheckConstRefWrites(
 }
 
 void ValidateConstRefWriteProtection(const ModuleItem* func, DiagEngine& diag) {
-  if (!func) return;
   std::unordered_set<std::string_view> const_ref_names;
   for (const auto& arg : func->func_args) {
     if (arg.direction == Direction::kRef && arg.is_const) {

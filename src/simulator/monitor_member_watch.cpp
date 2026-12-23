@@ -50,7 +50,6 @@ void WatchObjectProperty(const WatchedProperty& property, SimContext& ctx,
   last->Capture(property.ValueIn(*obj, ctx));
   obj->AddWatcher([property, last, changed, &ctx]() {
     const ClassObject* o = ctx.GetClassObject(property.handle);
-    if (o == nullptr) return true;
     return TookNewValue(property.ValueIn(*o, ctx), *last) && changed();
   });
 }

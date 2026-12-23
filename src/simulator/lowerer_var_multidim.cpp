@@ -92,7 +92,6 @@ static Variable* MultiDimLeaf(const MultiDimArray& m, const std::string& name) {
 static void StoreMultiDimLeaf(const MultiDimArray& m, const std::string& name,
                               const Logic4Vec& val) {
   Variable* elem = MultiDimLeaf(m, name);
-  if (elem == nullptr) return;
   elem->value = ArrayItemForElement(m.var, val, m.arena);
 }
 
@@ -104,8 +103,7 @@ static void CreateMultiDimLeaf(const MultiDimArray& m, const std::string& name,
     return;
   }
   Variable* elem = MultiDimLeaf(m, name);
-  if (elem != nullptr && !m.var.is_4state)
-    elem->value = MakeLogic4VecVal(m.arena, m.var.width, 0);
+  if (!m.var.is_4state) elem->value = MakeLogic4VecVal(m.arena, m.var.width, 0);
 }
 
 static std::string MultiDimChildName(const std::string& prefix, int64_t idx) {

@@ -235,7 +235,7 @@ void AttachNettypeResolution(Net& net, std::string_view func_name,
                              SimContext& ctx) {
   if (func_name.empty()) return;
   Expr* call = DriversCall(func_name, ctx.GetArena());
-  uint32_t width = net.resolved != nullptr ? net.resolved->value.width : 0;
+  uint32_t width = net.resolved->value.width;
   net.resolve_hook = [&ctx, call, width](const std::vector<Logic4Vec>& drivers,
                                          Arena& arena) {
     const ResolutionScope kScope(ctx);

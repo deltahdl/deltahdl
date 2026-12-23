@@ -36,7 +36,6 @@ bool TryAssocCopyAssign(const Stmt* stmt, SimContext& ctx) {
 
 bool TryAssocMapAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   if (stmt->lhs->kind != ExprKind::kIdentifier) return false;
-  if (!stmt->rhs) return false;
   auto* dst = ctx.FindAssocArray(stmt->lhs->text);
   if (!dst) return false;
   AssocArrayObject mapped;
@@ -54,7 +53,6 @@ static AssocArrayObject* AssocLiteralTarget(const Expr* lhs, SimContext& ctx,
 }
 
 bool TryAssocLiteralAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  if (stmt->rhs == nullptr) return false;
   const Expr* pattern = UnwrapTypedPattern(stmt->rhs);
   if (pattern->kind != ExprKind::kAssignmentPattern ||
       pattern->pattern_keys.empty())

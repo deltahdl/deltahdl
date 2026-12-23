@@ -33,8 +33,7 @@ static void CopySample(const Logic4Vec& src, Logic4Vec& dst, Arena& arena) {
 }
 
 void AssertionSampleStore::Register(const Variable* var, Arena& arena) {
-  if (var == nullptr || entries_.count(var) != 0 || excluded_.count(var) != 0)
-    return;
+  if (entries_.count(var) != 0 || excluded_.count(var) != 0) return;
   Entry entry;
   CopySample(var->value, entry.default_value, arena);
   CopySample(var->value, entry.preponed_value, arena);
@@ -49,7 +48,7 @@ static void CopyQueueSample(const std::vector<Logic4Vec>& src,
 
 void AssertionSampleStore::RegisterQueue(const QueueObject* queue,
                                          Arena& arena) {
-  if (queue == nullptr || queue_entries_.count(queue) != 0) return;
+  if (queue_entries_.count(queue) != 0) return;
   QueueEntry entry;
   CopyQueueSample(queue->elements, entry.default_elements, arena);
   CopyQueueSample(queue->elements, entry.preponed_elements, arena);

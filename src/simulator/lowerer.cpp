@@ -303,7 +303,6 @@ static void CollectSampledFunctionArgs(const Expr* e,
 
 static void CollectSampledFunctionArgsInStmt(
     const Stmt* stmt, std::unordered_set<std::string>& out) {
-  if (stmt == nullptr) return;
   ForEachStmtReadExpr(
       stmt, [&out](const Expr* e) { CollectSampledFunctionArgs(e, out); });
 }
@@ -335,7 +334,6 @@ static void CollectProceduralAssertionReadNames(
 }
 
 void Lowerer::RecordAssertionSampleScope(const RtlirProcess& proc) {
-  if (proc.body == nullptr) return;
   RecordAssertionSampleScope(proc.body);
   if (lowering_checker_ && proc.kind == RtlirProcessKind::kAlwaysFF) {
     AssertionSampleScope scope;
@@ -392,8 +390,7 @@ void Lowerer::LowerProcess(const RtlirProcess& proc, bool from_program,
   InstallGenBlockConsts(proc.gen_block_consts, p);
   RecordStaticLocalProcess(p, proc.body);
 
-  if (proc.body != nullptr && proc.body->kind == StmtKind::kBlock &&
-      !proc.body->label.empty()) {
+  if (proc.body->kind == StmtKind::kBlock && !proc.body->label.empty()) {
     ctx_.RegisterOutermostScope(proc.body->label, p);
   }
 
@@ -436,7 +433,7 @@ void Lowerer::LowerProcess(const RtlirProcess& proc, bool from_program,
                                         ctx_, arena_)
                     .Release();
       break;
-    case RtlirProcessKind::kFinal:
+    default:
       p->kind = ProcessKind::kFinal;
       p->coro = MakeInitialCoroutine(proc.body, ctx_, arena_).Release();
       ctx_.RegisterFinalProcess(p);
@@ -452,9 +449,7 @@ static int FinestPrecisionOrder(const RtlirModule* mod) {
   int order = EffectiveTimeOrder(mod->timescale.precision,
                                  mod->timescale.prec_magnitude);
   for (const auto& child : mod->children) {
-    if (child.resolved != nullptr) {
-      order = std::min(order, FinestPrecisionOrder(child.resolved));
-    }
+    order = std::min(order, FinestPrecisionOrder(child.resolved));
   }
   return order;
 }
@@ -473,7 +468,6 @@ static void RegisterScopeTimescales(const RtlirModule* mod, SimContext& ctx,
   ctx.SetScopeTimeScale(from_top, mod->timescale);
   if (!below_top.empty()) ctx.SetScopeTimeScale(below_top, mod->timescale);
   for (const auto& child : mod->children) {
-    if (!child.resolved) continue;
     std::string inst(child.inst_name);
     ctx.SetScopeTimeScale(inst, child.resolved->timescale);
     std::string child_from_top = from_top;

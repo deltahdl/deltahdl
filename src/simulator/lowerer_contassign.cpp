@@ -166,8 +166,7 @@ static DriverStrength ComputeEffectiveDriverStrength(
                     ReducedRangeLow(reduce, ns.s0_hi, ns.s0_lo),
                     ReducedRangeLow(reduce, ns.s1_hi, ns.s1_lo)};
   }
-  if (params.three_state_ctrl != nullptr &&
-      params.three_state_pass != nullptr) {
+  if (params.three_state_ctrl != nullptr) {
     return ThreeStateGateStrength(params, effective_ds, ctx, ctx.GetArena());
   }
   return effective_ds;
@@ -354,8 +353,7 @@ static Net* NetNamedBy(const Expr* e, SimContext& ctx) {
 static Net* NetArrayElementNamedBy(const Expr* e, SimContext& ctx) {
   std::vector<const Expr*> indices;
   const Expr* root = e;
-  while (root->kind == ExprKind::kSelect && root->index_end == nullptr &&
-         root->base != nullptr && root->index != nullptr) {
+  while (root->kind == ExprKind::kSelect && root->index_end == nullptr) {
     indices.push_back(root->index);
     root = root->base;
   }
@@ -397,7 +395,7 @@ static ContAssignDriver MakeContAssignDriver(const Expr* lhs, SimContext& ctx) {
 
 static void RefreshContAssignDriverBits(ContAssignDriver& drv, const Expr* lhs,
                                         SimContext& ctx, Arena& arena) {
-  if (!drv.partial || drv.net == nullptr) return;
+  if (!drv.partial) return;
   PartSelectBits bits = SelectStorageBits(*drv.net->resolved, lhs, ctx, arena);
   drv.lo = bits.lo;
   drv.width = bits.width;
@@ -434,9 +432,8 @@ static ExecTask RunInertialContAssignDelay(
 }
 
 static std::string_view ContAssignTargetName(const Expr* lhs) {
-  if (lhs == nullptr) return {};
   if (lhs->kind == ExprKind::kIdentifier) return lhs->text;
-  if (lhs->kind == ExprKind::kSelect && lhs->base != nullptr &&
+  if (lhs->kind == ExprKind::kSelect &&
       lhs->base->kind == ExprKind::kIdentifier) {
     return lhs->base->text;
   }
@@ -690,7 +687,7 @@ static int64_t PresetDelayedDriver(const ContAssignParams& p,
   stand_in.saved_scope_stack = owner.saved_scope_stack;
   CallerStandIn in_owner(&stand_in, ctx);
   ContAssignDriver drv = MakeContAssignDriver(p.lhs, ctx);
-  if (drv.net == nullptr || drv.net->resolved == nullptr) return -1;
+  if (drv.net == nullptr) return -1;
   RefreshContAssignDriverBits(drv, p.lhs, ctx, arena);
   auto slot = static_cast<int64_t>(drv.net->drivers.size());
   drv.net->drivers.push_back(ContAssignDriverValue(

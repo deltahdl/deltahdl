@@ -72,7 +72,7 @@ static uint64_t ResolveQueueIdx(const Expr* idx_expr, QueueObject* q,
   dv->value = MakeLogic4VecVal(arena, 32, last);
   auto val = EvalExpr(idx_expr, ctx, arena);
   ctx.PopScope();
-  if (has_xz) *has_xz = HasUnknownBits(val);
+  *has_xz = HasUnknownBits(val);
   return static_cast<uint64_t>(q->PositionOf(SelectBoundValue(val)));
 }
 
@@ -102,7 +102,7 @@ static bool TryQueueSelect(const Expr* expr, SimContext& ctx, Arena& arena,
 
 static std::string_view SelectRootKey(const Expr* expr, SimContext& ctx) {
   const Expr* root = expr->base;
-  while (root && root->kind == ExprKind::kSelect) root = root->base;
+  while (root->kind == ExprKind::kSelect) root = root->base;
   return ArrayRootKey(root, ctx.GetArena());
 }
 
@@ -230,8 +230,7 @@ static bool BuildCompoundName(const Expr* expr, SimContext& ctx, Arena& arena,
 
 static bool ChainReadsQueueElement(const Expr* expr, SimContext& ctx,
                                    Arena& arena) {
-  for (const Expr* p = expr->base; p != nullptr && p->kind == ExprKind::kSelect;
-       p = p->base) {
+  for (const Expr* p = expr->base; p->kind == ExprKind::kSelect; p = p->base) {
     const QueueObject* q = FindQueueOfBase(p->base, ctx, arena);
     if (q != nullptr && !q->elements_are_queues) return true;
   }
@@ -441,7 +440,7 @@ static SelectBaseObject RootBaseObject(const Expr* root, size_t depth,
 static SelectBaseObject FindSelectBaseObject(const Expr* base, SimContext& ctx,
                                              Arena& arena) {
   size_t depth = 0;
-  for (const Expr* p = base; p != nullptr; p = p->base, ++depth) {
+  for (const Expr* p = base;; p = p->base, ++depth) {
     if (p->kind == ExprKind::kIdentifier || p->kind == ExprKind::kMemberAccess)
       return RootBaseObject(p, depth, ctx, arena);
     if (p->kind != ExprKind::kSelect) break;

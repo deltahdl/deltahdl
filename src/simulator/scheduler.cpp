@@ -44,9 +44,6 @@ void EventQueue::Push(Event* event) {
 }
 
 Event* EventQueue::Pop() {
-  if (!head) {
-    return nullptr;
-  }
   Event* event = head;
   head = head->next;
   if (!head) {
@@ -241,7 +238,7 @@ void Scheduler::DrainQueue(EventQueue& queue) {
 }
 
 void Scheduler::RunEvent(Event* event) {
-  if (event->callback) event->callback();
+  event->callback();
   pool_.Release(event);
 }
 

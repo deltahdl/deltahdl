@@ -227,8 +227,7 @@ static FuncFlow ExecFuncDoWhile(const Stmt* stmt, const FuncExecCtx& exec) {
   do {
     flow = ExecFuncStmt(stmt->body, exec);
     if (!LoopGoesOn(flow)) break;
-  } while (stmt->condition &&
-           EvalExpr(stmt->condition, exec.ctx, exec.arena).IsTruthy());
+  } while (EvalExpr(stmt->condition, exec.ctx, exec.arena).IsTruthy());
   if (labeled) exec.ctx.PopStaticScope(exec.ctx.StmtFrameName(stmt));
   return named.Leave(LoopExitFlow(flow));
 }

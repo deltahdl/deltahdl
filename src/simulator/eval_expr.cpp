@@ -280,8 +280,7 @@ static bool TrySequenceEndPointMethod(std::string_view base_name,
 
 static bool TryHierarchicalSequenceMethod(const Expr* expr, SimContext& ctx,
                                           Arena& arena, Logic4Vec& out) {
-  if (expr->lhs == nullptr || expr->rhs == nullptr ||
-      expr->lhs->kind != ExprKind::kMemberAccess) {
+  if (expr->lhs->kind != ExprKind::kMemberAccess) {
     return false;
   }
   std::string ep_name =
@@ -456,8 +455,7 @@ static bool TryParameterizedScopeParam(const Expr* expr, SimContext& ctx,
 }
 
 static bool ReadsAMonitorEndPoint(const Expr* expr, SimContext& ctx) {
-  if (expr->lhs == nullptr || expr->rhs == nullptr ||
-      (expr->rhs->text != "triggered" && expr->rhs->text != "matched")) {
+  if (expr->rhs->text != "triggered" && expr->rhs->text != "matched") {
     return false;
   }
   if (expr->lhs->kind == ExprKind::kCall) {

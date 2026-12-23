@@ -23,7 +23,6 @@ constexpr std::string_view kOneUnitScope = "$unit";
 
 std::string_view UnitScopeOfClass(const RtlirDesign* design,
                                   const ClassDecl* cls, Arena& arena) {
-  if (design == nullptr) return {};
   if (design->compilation_units.empty()) {
     for (const ClassDecl* unit_cls : design->cu_class_decls) {
       if (unit_cls == cls) return kOneUnitScope;

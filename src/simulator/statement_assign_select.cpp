@@ -82,7 +82,7 @@ static PartSelectBits ResolveSelectBits(const SelectAddressing& at,
 size_t SelectDepthWithin(const Variable& var, const Expr* sel, SimContext& ctx,
                          Arena& arena) {
   const Expr* base = sel->base;
-  if (base == nullptr || base->kind != ExprKind::kSelect) return 0;
+  if (base->kind != ExprKind::kSelect) return 0;
   size_t depth = 0;
   for (const Expr* p = base; p != nullptr; p = p->base, ++depth) {
     std::string name;

@@ -107,7 +107,7 @@ static bool TryQueueSliceAssign(const Stmt* stmt, SimContext& ctx,
 bool TryUnpackedSliceAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   auto* lhs = stmt->lhs;
   if (lhs->kind != ExprKind::kSelect || !lhs->index_end) return false;
-  if (!lhs->base || lhs->base->kind != ExprKind::kIdentifier) return false;
+  if (lhs->base->kind != ExprKind::kIdentifier) return false;
   auto* dst_info = ctx.FindArrayInfo(lhs->base->text);
   if (dst_info == nullptr || dst_info->is_dynamic)
     return TryQueueSliceAssign(stmt, ctx, arena);
@@ -136,7 +136,7 @@ static Variable* FindOrCreateElement(const std::string& name, uint32_t width,
 }
 
 static bool IsCompoundSelect(const Expr* expr) {
-  return expr && expr->kind == ExprKind::kSelect && expr->base &&
+  return expr->kind == ExprKind::kSelect &&
          expr->base->kind == ExprKind::kSelect && !expr->index_end;
 }
 
@@ -281,7 +281,7 @@ static bool TryFixedSubarrayAssign(const Stmt* stmt, SimContext& ctx,
 
 static bool TrySubarrayAggregateAssign(const Stmt* stmt, SimContext& ctx,
                                        Arena& arena) {
-  if (stmt->lhs->kind != ExprKind::kSelect || stmt->rhs == nullptr ||
+  if (stmt->lhs->kind != ExprKind::kSelect ||
       (stmt->rhs->kind != ExprKind::kAssignmentPattern &&
        stmt->rhs->kind != ExprKind::kConcatenation)) {
     return false;

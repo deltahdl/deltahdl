@@ -65,7 +65,6 @@ Logic4Vec StripStringZeros(const Logic4Vec& packed, Arena& arena) {
 
 void StringWriteByte(Variable* var, uint32_t idx, uint8_t byte_val,
                      Arena& arena) {
-  if (!var) return;
   if (byte_val == 0) return;
   uint32_t nbytes = var->value.width / 8;
   if (idx >= nbytes) return;
@@ -556,8 +555,7 @@ static bool SelectsMultiDimStringLeaf(const Expr* receiver, SimContext& ctx) {
 }
 
 static bool SelectsStringElement(const Expr* receiver, SimContext& ctx) {
-  if (receiver->kind != ExprKind::kSelect || receiver->index_end != nullptr ||
-      receiver->base == nullptr) {
+  if (receiver->kind != ExprKind::kSelect || receiver->index_end != nullptr) {
     return false;
   }
   const Expr* base = receiver->base;
@@ -717,7 +715,7 @@ bool TryEvalStringMethodCall(const Expr* expr, SimContext& ctx, Arena& arena,
   }
 
   auto* var = ctx.FindVariable(parts.var_name);
-  std::string str = var ? Logic4VecToString(var->value) : "";
+  std::string str = Logic4VecToString(var->value);
 
   StringMethodArgs args{var, nullptr, str, expr, ctx, arena};
   if (DispatchReturningMethod(parts.method_name, args, out)) return true;

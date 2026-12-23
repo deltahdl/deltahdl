@@ -162,8 +162,7 @@ static const ArrayInfo* ConcatNbaLeafArray(std::string_view name,
 }
 
 static bool TryArrayConcatNba(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  if (!stmt->lhs || stmt->lhs->kind != ExprKind::kIdentifier || !stmt->rhs)
-    return false;
+  if (stmt->lhs->kind != ExprKind::kIdentifier) return false;
 
   const ArrayInfo* ainfo = ConcatNbaLeafArray(stmt->lhs->text, ctx);
   auto* q = ainfo ? nullptr : ctx.FindQueue(stmt->lhs->text);
@@ -189,7 +188,6 @@ static bool TryArrayConcatNba(const Stmt* stmt, SimContext& ctx, Arena& arena) {
 
 static bool TaggedUnionTargetKey(const Expr* lhs, SimContext& ctx,
                                  std::string& key) {
-  if (lhs == nullptr) return false;
   if (lhs->kind == ExprKind::kMemberAccess)
     return TaggedUnionMemberKey(lhs, ctx, key);
   if (lhs->kind != ExprKind::kIdentifier) return false;
@@ -399,7 +397,7 @@ static void ScheduleStreamingConcatNba(const Stmt* stmt,
 }
 
 static bool NamesSelectedElementMember(const Expr* el) {
-  return el->kind == ExprKind::kMemberAccess && el->lhs != nullptr &&
+  return el->kind == ExprKind::kMemberAccess &&
          el->lhs->kind == ExprKind::kSelect;
 }
 
@@ -608,7 +606,6 @@ static bool TryScheduleElsewhere(const Stmt* stmt, const NbaSample& sample,
 void ScheduleNonblockingAssign(const Stmt* stmt, const NbaSample& sample,
                                uint64_t delay_ticks, SimContext& ctx,
                                Arena& arena) {
-  if (!stmt->lhs) return;
   LhsIndexPin pin(stmt->lhs, ctx, arena);
 
   const Logic4Vec& rhs_val = sample.value;

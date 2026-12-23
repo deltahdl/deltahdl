@@ -139,10 +139,9 @@ static bool ResolveAssocElement(const Expr* lhs, AssocArrayObject* aa,
 
 static bool ResolveContainerElement(const Expr* lhs, SimContext& ctx,
                                     Arena& arena, ContainerElement& out) {
-  if (lhs == nullptr || lhs->kind != ExprKind::kSelect) return false;
-  if (lhs->base == nullptr || lhs->base->kind != ExprKind::kIdentifier)
-    return false;
-  if (lhs->index == nullptr || lhs->index_end != nullptr) return false;
+  if (lhs->kind != ExprKind::kSelect) return false;
+  if (lhs->base->kind != ExprKind::kIdentifier) return false;
+  if (lhs->index_end != nullptr) return false;
   out.name = std::string(lhs->base->text);
   if (auto* q = ctx.FindQueue(lhs->base->text)) {
     return ResolveQueueElement(lhs, q, ctx, arena, out);

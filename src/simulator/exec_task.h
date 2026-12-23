@@ -158,8 +158,7 @@ struct ParkedAwait {
   auto await_suspend(std::coroutine_handle<P> h) {
     using Result = decltype(inner.await_suspend(h));
     ParkSlot* running = g_park_slot;
-    if (running == nullptr || running->named_scopes == nullptr ||
-        running->named_scopes->empty()) {
+    if (running == nullptr || running->named_scopes->empty()) {
       return inner.await_suspend(h);
     }
     auto gate = std::make_shared<WakeGate>();

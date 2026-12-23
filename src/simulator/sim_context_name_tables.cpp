@@ -384,7 +384,7 @@ bool ResolveStructFieldPath(const StructTypeInfo* info, std::string_view path,
   const StructFieldInfo* f = ResolveStructField(info, path, bit_offset);
   if (f == nullptr) return false;
   *width = f->width;
-  if (out_kind) *out_kind = f->type_kind;
+  *out_kind = f->type_kind;
   return true;
 }
 
@@ -780,7 +780,7 @@ std::string_view DeclaredNameTables::VirtualInterfaceScope(
 }
 
 void DeclaredNameTables::RegisterVirtualInterfaceVar(Variable* v) {
-  if (v) v->is_virtual_interface = true;
+  v->is_virtual_interface = true;
 }
 
 bool DeclaredNameTables::IsVirtualInterfaceVar(const Variable* v) const {

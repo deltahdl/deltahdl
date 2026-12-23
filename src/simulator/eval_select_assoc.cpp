@@ -65,8 +65,7 @@ static Logic4Vec AssocReadInt(const AssocArrayObject* aa,
 }
 
 static std::string_view AssocReportName(const Expr* base) {
-  while (base->kind == ExprKind::kSelect && base->base != nullptr)
-    base = base->base;
+  while (base->kind == ExprKind::kSelect) base = base->base;
   if (base->kind == ExprKind::kIdentifier) return NameAsWritten(*base);
   return base->rhs != nullptr ? base->rhs->text : std::string_view{};
 }
@@ -82,7 +81,7 @@ Logic4Vec ReadAssocElement(const AssocArrayObject& aa,
 
 bool TryAssocSelect(const Expr* expr, SimContext& ctx, Arena& arena,
                     Logic4Vec& out) {
-  if (!expr->base || expr->index_end) return false;
+  if (expr->index_end) return false;
   auto* aa = FindAssocArrayOfBase(expr->base, ctx, arena);
   if (!aa) return false;
   const AssocElementRead kRead{expr, EvalExpr(expr->index, ctx, arena),

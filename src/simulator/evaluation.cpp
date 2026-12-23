@@ -35,7 +35,6 @@
 
 namespace delta {
 static bool DeclaresValueParam(const ClassDecl* decl, std::string_view name) {
-  if (decl == nullptr) return false;
   for (const auto& [kPname, kPexpr] : decl->params) {
     if (kPname == name) return decl->type_param_names.count(name) == 0;
   }

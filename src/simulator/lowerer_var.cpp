@@ -421,7 +421,6 @@ static void ApplyStructMemberDefaults(std::string_view name,
   if (!var.dtype || var.dtype->struct_members.empty()) return;
   if (var.dtype->kind == DataTypeKind::kUnion) return;
   auto* sinfo = ctx.GetVariableStructType(name);
-  if (!sinfo) return;
   ApplyLayoutDefaults(v->value, *sinfo, 0, ctx, arena);
 }
 
@@ -429,11 +428,10 @@ static DataTypeKind VcdEffectiveDeclKind(const RtlirVariable& var) {
   DataTypeKind kind = var.elem_type_kind;
   if (kind == DataTypeKind::kNamed && var.dtype != nullptr)
     kind = var.dtype->kind;
-  if (kind == DataTypeKind::kEnum && var.dtype != nullptr &&
+  if (kind == DataTypeKind::kEnum &&
       var.dtype->enum_base_kind != DataTypeKind::kImplicit)
     return var.dtype->enum_base_kind;
-  if (kind == DataTypeKind::kStruct && var.dtype != nullptr &&
-      var.dtype->is_packed)
+  if (kind == DataTypeKind::kStruct && var.dtype->is_packed)
     return DataTypeKind::kBit;
   return kind;
 }
@@ -593,7 +591,7 @@ void Lowerer::LowerVar(std::string_view name, const RtlirVariable& var) {
   RecordVcdDeclaration(name, var, ctx_);
   if (var.is_chandle) ctx_.RegisterChandleVariable(name);
   RegisterStructInfo(name, var, v, ctx_, arena_);
-  if (!var.enum_type_name.empty() && var.dtype) {
+  if (!var.enum_type_name.empty()) {
     RegisterEnumForCast(name, var);
     ctx_.SetStorageEnumType(v, var.enum_type_name);
   }

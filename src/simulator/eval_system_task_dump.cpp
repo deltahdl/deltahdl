@@ -101,7 +101,7 @@ static void AddMonitorWatcher(Variable* var, SimContext& ctx, Arena& arena,
   var->AddWatcher([var, &ctx, &arena, generation]() -> bool {
     if (generation != ctx.MonitorGeneration()) return true;
     const Logic4Vec* last = ctx.MonitorLastValue(var);
-    if (last != nullptr && SameBits(*last, var->value)) return false;
+    if (SameBits(*last, var->value)) return false;
     ctx.SetMonitorLastValue(var, CloneLogic4Vec(var->value, arena));
     if (ctx.MonitorEnabled()) ScheduleMonitorDisplay(ctx, arena);
     return false;

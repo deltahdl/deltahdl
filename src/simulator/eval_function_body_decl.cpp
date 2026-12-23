@@ -90,8 +90,7 @@ static void BindLocalAggregateLayout(std::string_view name,
                                      const DataType& type, const Expr* init,
                                      SimContext& ctx) {
   if (!BindLocalLayout(name, type, ctx)) return;
-  if (init != nullptr && init->kind == ExprKind::kTagged &&
-      init->rhs != nullptr) {
+  if (init != nullptr && init->kind == ExprKind::kTagged) {
     ctx.SetVariableTag(name, init->rhs->text);
   }
 }
@@ -180,7 +179,6 @@ Variable* CreateFuncLocalVar(std::string_view name, const DataType& type,
 
 static void CreateFuncLocalAggregate(const Stmt* stmt, Variable* var,
                                      SimContext& ctx, Arena& arena) {
-  if (var == nullptr) return;
   CreateDeclAggregate(stmt, var->value.width, ctx, arena);
   AssignDeclAggregateInit(stmt, ctx, arena);
   CreateSyncObjectForLocal(stmt, var, ctx, arena);

@@ -188,7 +188,7 @@ struct Process {
     auto waiters = std::move(await_waiters);
     await_waiters.clear();
     for (auto& w : waiters) {
-      if (w) w.resume();
+      w.resume();
     }
   }
 

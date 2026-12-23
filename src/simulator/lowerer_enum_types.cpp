@@ -54,9 +54,8 @@ static void SetModuleEnumShape(const RtlirModule* mod,
     info.is_signed = net.is_signed;
     return;
   }
-  if (design == nullptr) return;
   auto it = design->type_enums.find(info.type_name);
-  if (it == design->type_enums.end() || it->second == nullptr) return;
+  if (it == design->type_enums.end()) return;
   info.width = EvalTypeWidth(EnumArrayElement(*it->second));
   info.is_4state = Is4stateType(*it->second, TypedefMap{});
   info.is_signed = IsSignedType(*it->second, TypedefMap{});
@@ -113,7 +112,7 @@ void Lowerer::RecordEnumOfConstant(std::string_view name,
 
 void Lowerer::RegisterParamEnumTypes(const RtlirModule* mod) {
   for (const auto& p : mod->params) {
-    if (p.is_type_param || p.decl_type == nullptr) continue;
+    if (p.is_type_param) continue;
     auto* key = arena_.Create<std::string>(
         inst_prefix_ + std::string(p.gen_block_prefix) + std::string(p.name));
     RecordVariableEnumType(*key, *p.decl_type, ctx_);

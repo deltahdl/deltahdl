@@ -188,7 +188,7 @@ std::string CastTypeKey(const Expr* expr, SimContext& ctx) {
     return std::string(kLocal);
   const Expr* rhs = expr->rhs;
   if (expr->text.empty()) {
-    if (rhs == nullptr || rhs->kind != ExprKind::kMemberAccess) return {};
+    if (rhs->kind != ExprKind::kMemberAccess) return {};
     if (rhs->lhs->text == "local") {
       const ClassObject* caller = ctx.ConstraintCallerThis();
       return ClassScopedTypeKey(caller != nullptr ? caller->type : nullptr,
@@ -313,8 +313,7 @@ SelfType CastSelfType(const Expr* cast, SimContext& ctx) {
   std::string key = CastTypeKey(cast, ctx);
   if (KeywordCastTarget(key, target) || ctx.FindTypeWidth(key) > 0) {
     target = ResolveCastTarget(key, ctx);
-  } else if (!name.empty() || cast->rhs == nullptr ||
-             cast->rhs->kind == ExprKind::kTypeRef) {
+  } else if (!name.empty() || cast->rhs->kind == ExprKind::kTypeRef) {
     if (!TypeRefCastTarget(cast->rhs, ctx, target)) return {};
   } else {
     auto width = static_cast<uint32_t>(

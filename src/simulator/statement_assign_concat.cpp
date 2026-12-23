@@ -29,14 +29,14 @@
 namespace delta {
 
 const Expr* UnwrapTypedPattern(const Expr* expr) {
-  if (expr->kind == ExprKind::kCast && expr->lhs &&
+  if (expr->kind == ExprKind::kCast &&
       expr->lhs->kind == ExprKind::kAssignmentPattern)
     return expr->lhs;
   return expr;
 }
 
 const Expr* TypedUnpackedArrayPattern(const Expr* expr, SimContext& ctx) {
-  if (expr->kind != ExprKind::kCast || expr->lhs == nullptr ||
+  if (expr->kind != ExprKind::kCast ||
       expr->lhs->kind != ExprKind::kAssignmentPattern)
     return nullptr;
   return NamesUnpackedArrayTypedef(CastTypeKey(expr, ctx), ctx) ? expr->lhs
@@ -50,14 +50,12 @@ const Expr* UnpackedArrayTypedPattern(const Expr* expr, SimContext& ctx) {
 }
 
 bool IsConcatLhs(const Expr* lhs) {
-  if (!lhs) return false;
   const Expr* pat = UnwrapTypedPattern(lhs);
   return pat->kind == ExprKind::kConcatenation ||
          pat->kind == ExprKind::kAssignmentPattern;
 }
 
 uint32_t LhsContextWidth(const Expr* lhs, SimContext& ctx, Arena& arena) {
-  if (!lhs) return 0;
   return ConcatLhsElemWidth(lhs, ctx, arena);
 }
 
@@ -161,7 +159,6 @@ static std::optional<Logic4Vec> ScalarMemberValue(const Expr* expr,
 std::optional<Logic4Vec> EvalTaggedForLayout(const Expr* expr,
                                              const StructTypeInfo& layout,
                                              SimContext& ctx, Arena& arena) {
-  if (expr == nullptr) return std::nullopt;
   if (expr->kind == ExprKind::kTernary) {
     Logic4Vec cond = EvalExpr(expr->condition, ctx, arena);
     if (!cond.IsKnown()) return std::nullopt;
@@ -169,8 +166,7 @@ std::optional<Logic4Vec> EvalTaggedForLayout(const Expr* expr,
         AnyBitSet(cond) ? expr->true_expr : expr->false_expr, layout, ctx,
         arena);
   }
-  if (expr->kind != ExprKind::kTagged || expr->rhs == nullptr ||
-      expr->lhs == nullptr)
+  if (expr->kind != ExprKind::kTagged || expr->lhs == nullptr)
     return std::nullopt;
   const StructTypeInfo* member = TaggedMemberLayout(layout, expr->rhs->text);
   if (member == nullptr) return ScalarMemberValue(expr, layout, ctx, arena);
@@ -195,16 +191,13 @@ Logic4Vec EvalTaggedOrPlain(const Expr* init, const StructTypeInfo* layout,
 Logic4Vec EvalRhsWithStructContext(const Stmt* stmt, SimContext& ctx,
                                    Arena& arena) {
   uint32_t ctx_width = LhsContextWidth(stmt->lhs, ctx, arena);
-  if (stmt->rhs != nullptr) {
-    const Expr* pattern = UnwrapTypedPattern(stmt->rhs);
-    const StructTypeInfo* element =
-        pattern->kind == ExprKind::kAssignmentPattern
-            ? SelectedElementLayout(stmt->lhs, ctx)
-            : nullptr;
-    if (element != nullptr)
-      return EvalStructPatternValue(pattern, element, ctx, arena);
-  }
-  if (!stmt->rhs || stmt->lhs->kind != ExprKind::kIdentifier) {
+  const Expr* pattern = UnwrapTypedPattern(stmt->rhs);
+  const StructTypeInfo* element = pattern->kind == ExprKind::kAssignmentPattern
+                                      ? SelectedElementLayout(stmt->lhs, ctx)
+                                      : nullptr;
+  if (element != nullptr)
+    return EvalStructPatternValue(pattern, element, ctx, arena);
+  if (stmt->lhs->kind != ExprKind::kIdentifier) {
     return EvalExpr(stmt->rhs, ctx, arena, ctx_width);
   }
   if (const StructTypeInfo* sinfo = StructLayoutOfName(stmt->lhs->text, ctx)) {
@@ -255,7 +248,7 @@ uint32_t ConcatLhsElemWidth(const Expr* e, SimContext& ctx, Arena& arena) {
 
 bool ConcatLhsElemHasWritableBits(const Expr* e, const Variable& var,
                                   SimContext& ctx, Arena& arena) {
-  if (e->kind != ExprKind::kSelect || e->base == nullptr) return true;
+  if (e->kind != ExprKind::kSelect) return true;
   return SelectStorageBits(var, e, ctx, arena).width > 0;
 }
 

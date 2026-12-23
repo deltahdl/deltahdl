@@ -69,7 +69,7 @@ BitState Combine(BitState a, BitState b, NetType type) {
   if (a.lvl == 0) return b;
   if (b.lvl == 0) return a;
   if (a.lvl != b.lvl) return a.lvl > b.lvl ? a : b;
-  if (a.val == b.val) return {a.val, a.lvl, a.exact && b.exact};
+  if (a.val == b.val) return {a.val, a.lvl, a.exact};
   if (type == NetType::kWand || type == NetType::kTriand) {
     return {WiredAndValue(a.val, b.val), a.lvl};
   }

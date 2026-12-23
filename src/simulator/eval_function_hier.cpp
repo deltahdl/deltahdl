@@ -347,7 +347,7 @@ bool IsPackageScopedCall(const Expr* call) {
       !scoped->is_scope_resolution) {
     return false;
   }
-  return scoped->lhs != nullptr && scoped->lhs->elements.empty();
+  return scoped->lhs->elements.empty();
 }
 
 static bool MayNameASubroutine(const Expr& e) {

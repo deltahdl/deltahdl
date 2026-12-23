@@ -271,7 +271,6 @@ static std::string HierarchicalScopeName(const Expr* e) {
 }
 
 static std::string ShowVarsVariableName(const Expr* e) {
-  if (!e) return {};
   if (e->kind == ExprKind::kSelect) {
     return ShowVarsVariableName(e->base);
   }

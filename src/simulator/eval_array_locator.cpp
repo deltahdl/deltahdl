@@ -458,7 +458,7 @@ static const QueueObject* QueueOfQueuesNamed(std::string_view name,
                                              SimContext& ctx) {
   if (!info.is_dynamic) return nullptr;
   const QueueObject* q = ctx.FindQueue(name);
-  return q != nullptr && q->elements_are_queues ? q : nullptr;
+  return q->elements_are_queues ? q : nullptr;
 }
 
 static LocatorCtx MakeIndexedLocatorCtx(const IndexedLocatorInput& in) {

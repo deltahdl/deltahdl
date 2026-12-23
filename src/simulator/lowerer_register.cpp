@@ -677,7 +677,6 @@ static void RegisterTypeDeclarations(const RtlirDesign* design,
                                      SimContext& ctx) {
   RegisterTypedefItems(design->argument_typedefs, {}, ctx);
   const CompilationUnit* unit = design->compilation_unit;
-  if (unit == nullptr) return;
   RegisterTypedefItems(unit->cu_items, {}, ctx);
   RegisterTypedefItems(unit->cu_items, "$unit", ctx);
   RegisterUnitCovergroups(unit->cu_items, {}, ctx);
@@ -725,10 +724,9 @@ static ClassTypeInfo* ClassNamedByTypedef(const DataType& target,
 
 void RegisterClassScopeTypedefAliases(ClassTypeInfo* info, SimContext& ctx,
                                       Arena& arena) {
-  if (info == nullptr || info->decl == nullptr) return;
+  if (info->decl == nullptr) return;
   for (const ClassMember* member : info->decl->members) {
-    if (member->kind != ClassMemberKind::kTypedef ||
-        member->typedef_item == nullptr) {
+    if (member->kind != ClassMemberKind::kTypedef) {
       continue;
     }
     if (!member->typedef_item->unpacked_dims.empty()) continue;
@@ -810,7 +808,7 @@ static std::string PackageClassKeyIn(const RtlirDesign* design,
   for (const auto* p : design->packages) {
     if (p->name != pkg) continue;
     for (const auto* item : p->items) {
-      if (item->kind == ModuleItemKind::kClassDecl && item->class_decl &&
+      if (item->kind == ModuleItemKind::kClassDecl &&
           item->class_decl->name == name)
         return std::string(pkg) + "::" + std::string(name);
     }
@@ -916,7 +914,6 @@ static std::string UnitClassKey(const RtlirDesign* design,
 
 void RegisterUnitClassVariables(const RtlirDesign* design, SimContext& ctx,
                                 Arena& arena) {
-  if (design->compilation_unit == nullptr) return;
   for (const auto* item : design->compilation_unit->cu_items) {
     if (item->kind != ModuleItemKind::kVarDecl) continue;
     const DataType& type = DeclaredThroughTypedefs(item->data_type, {}, ctx);
