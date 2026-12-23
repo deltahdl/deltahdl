@@ -274,27 +274,26 @@ TEST(DistributionCases, ANegativeToleranceStillOrdersItsBounds) {
 }
 
 TEST(DistributionCases, BoundsReadFromTheObjectAreEmptyOnlyWhileTheyCross) {
-  EXPECT_EQ(
-      RunHolds("class C;\n"
-               "  int lo = 5, hi = 3;\n"
-               "  rand bit [3:0] x;\n"
-               "  constraint c { x dist {[lo:hi] :/ 9, 9 :/ 1}; }\n"
-               "endclass\n"
-               "module t;\n"
-               "  int nine = 0, within = 0, outside = 0;\n"
-               "  initial begin\n"
-               "    static C o = new;\n"
-               "    repeat (32) if (o.randomize() && o.x == 9) nine++;\n"
-               "    o.hi = 7;\n"
-               "    repeat (32) begin\n"
-               "      void'(o.randomize());\n"
-               "      if (o.x >= 5 && o.x <= 7) within++;\n"
-               "      else if (o.x != 9) outside++;\n"
-               "    end\n"
-               "    $display(\"%0d %0d %0d\", nine, within > 0, outside);\n"
-               "  end\n"
-               "endmodule\n"),
-      "32 1 0\n");
+  EXPECT_EQ(RunHolds("class C;\n"
+                     "  int lo = 5, hi = 3;\n"
+                     "  rand bit [3:0] x;\n"
+                     "  constraint c { x dist {[lo:hi] :/ 9, 9 :/ 1}; }\n"
+                     "endclass\n"
+                     "module t;\n"
+                     "  int nine = 0, inner = 0, outer = 0;\n"
+                     "  initial begin\n"
+                     "    static C o = new;\n"
+                     "    repeat (32) if (o.randomize() && o.x == 9) nine++;\n"
+                     "    o.hi = 7;\n"
+                     "    repeat (32) begin\n"
+                     "      void'(o.randomize());\n"
+                     "      if (o.x >= 5 && o.x <= 7) inner++;\n"
+                     "      else if (o.x != 9) outer++;\n"
+                     "    end\n"
+                     "    $display(\"%0d %0d %0d\", nine, inner > 0, outer);\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "32 1 0\n");
 }
 
 TEST(DistributionCases, ADefaultWithNoValueLeftStillSolves) {

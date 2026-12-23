@@ -795,8 +795,12 @@ TEST(CovergroupDeclParsing, CoverPoint_EveryBodyWithoutExpressionIsRejected) {
       "    coverpoint { option.weight = 1; }\n"
       "  endgroup\n"
       "endmodule\n");
-  ExpectErrorsOn(r.diags, "a coverpoint covers an expression; none is written",
-                 {3, 4, 5, 6}, "A.2.11");
+  for (uint32_t line : {3u, 4u, 5u, 6u}) {
+    EXPECT_TRUE(ReportedError(
+        r.diags, "a coverpoint covers an expression; none is written", line,
+        "A.2.11"))
+        << line;
+  }
   EXPECT_EQ(r.diags.size(), 4u);
 }
 

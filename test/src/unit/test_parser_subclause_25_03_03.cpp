@@ -144,6 +144,9 @@ TEST(GenericInterfaceReference, ADotWithoutAModportNameIsNoReference) {
       "endmodule\n");
   EXPECT_TRUE(
       ReportedError(r.diags, "expected identifier, got '.'", 2, "25.3"));
+  EXPECT_TRUE(ReportedError(r.diags, "expected ';', got '.'", 2, "23.2.1"));
+  EXPECT_TRUE(
+      ReportedError(r.diags, "unexpected token in module body", 2, "23.2.4"));
   EXPECT_FALSE(ReportedError(r.diags, kNonAnsiMsg, 2, "25.3.3"));
 }
 
