@@ -160,10 +160,9 @@ std::string_view Where(SequenceUsageContext ctx) {
       return "a sequence used as a property";
     case SequenceUsageContext::kOverlappingImplicationAntecedent:
       return "the antecedent of |->";
-    case SequenceUsageContext::kNonoverlappingImplicationAntecedent:
+    default:
       return "the antecedent of |=>";
   }
-  return "";
 }
 
 std::string_view Rule(SequenceUsageContext ctx) {
@@ -172,10 +171,9 @@ std::string_view Rule(SequenceUsageContext ctx) {
       return "shall be nondegenerate and admit no empty match";
     case SequenceUsageContext::kOverlappingImplicationAntecedent:
       return "shall be nondegenerate";
-    case SequenceUsageContext::kNonoverlappingImplicationAntecedent:
+    default:
       return "needs some match, even an empty one";
   }
-  return "";
 }
 
 std::string_view Admits(SequenceMatchClass m) {
@@ -209,7 +207,6 @@ void CheckUsage(const ModuleItem* seq, SequenceUsageContext ctx, SourceLoc loc,
 
 SequenceMatchClass ClassifySequenceMatches(const ModuleItem* seq,
                                            const PropertyRegistry& registry) {
-  if (seq == nullptr) return SequenceMatchClass::kAdmitsAtLeastOneNonempty;
   return ClassifyBodyMatches(seq->seq_linear, registry);
 }
 

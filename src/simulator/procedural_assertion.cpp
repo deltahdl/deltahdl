@@ -195,7 +195,6 @@ const ProceduralCheckerAssertion* StartProceduralCheckerAssertion(
 bool EnqueueProceduralAssertion(const Stmt* stmt, SimContext& ctx,
                                 Arena& arena) {
   Process* proc = ctx.CurrentProcess();
-  if (proc == nullptr) return false;
   auto it = proc->procedural_assertions.find(stmt);
   if (it == proc->procedural_assertions.end()) return false;
   PlaceInstance(it->second, CaptureInstanceBindings(stmt, ctx, arena), ctx,

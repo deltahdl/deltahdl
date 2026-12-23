@@ -99,7 +99,7 @@ SimCoroutine DeferredControlCallback(std::string key, int reason,
 
 const Process* FutureGclkAsserting(std::string_view key, SimContext& ctx) {
   for (const Process* proc : ctx.GetScheduler().Threads()) {
-    if (proc->gclk_future_event.empty() || proc->origin == nullptr) continue;
+    if (proc->gclk_future_event.empty()) continue;
     if (RunAssertionKey(proc->origin, ProcessHierName(*proc, ctx), ctx) ==
         key) {
       return proc;

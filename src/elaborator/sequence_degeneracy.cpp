@@ -18,10 +18,9 @@ bool IsSequenceUsageLegal(SequenceUsageContext ctx, SequenceMatchClass m) {
       return IsNondegenerate(m) && !AdmitsAnyEmptyMatch(m);
     case SequenceUsageContext::kOverlappingImplicationAntecedent:
       return IsNondegenerate(m);
-    case SequenceUsageContext::kNonoverlappingImplicationAntecedent:
+    default:
       return m != SequenceMatchClass::kAdmitsNoMatch;
   }
-  return false;
 }
 
 }  // namespace delta

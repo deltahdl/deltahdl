@@ -505,7 +505,6 @@ void StartSampling(Process* p, const Stmt* wait, SimContext& ctx,
   p->coro = SamplingCoroutine(wait, ctx, arena).Release();
   auto* start = ctx.GetScheduler().GetEventPool().Acquire();
   start->callback = [p, &ctx]() {
-    if (!p->active) return;
     ctx.SetCurrentProcess(p);
     p->Resume();
   };

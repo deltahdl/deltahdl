@@ -103,8 +103,7 @@ ClockingSignal ClockingSignalOf(const ClockingSignalDecl& decl,
 std::string_view RegisteredBlockName(const ModuleItem* item) {
   if (!item->name.empty()) return item->name;
   if (item->is_default_clocking) return "$default_clocking";
-  if (item->is_global_clocking) return "$global_clocking";
-  return {};
+  return "$global_clocking";
 }
 
 std::optional<ClockingBlock> BuildClockingBlock(

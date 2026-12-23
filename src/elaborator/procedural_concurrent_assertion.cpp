@@ -72,7 +72,6 @@ void CollectReferences(const Stmt* s, std::unordered_set<std::string>& out) {
 }
 
 bool NamesEventOrClockingBlock(std::string_view name, const RtlirModule* mod) {
-  if (mod == nullptr) return false;
   for (const ModuleItem* block : mod->clocking_blocks) {
     if (block->name == name) return true;
   }
@@ -84,7 +83,7 @@ bool NamesEventOrClockingBlock(std::string_view name, const RtlirModule* mod) {
 
 bool QualifiesAsClock(const EventExpr& ev, const RtlirModule* mod,
                       const std::unordered_set<std::string>& references) {
-  if (ev.signal == nullptr || ev.is_sequence_event) return false;
+  if (ev.is_sequence_event) return false;
   if (ev.edge == Edge::kNone) {
     if (ev.signal->kind != ExprKind::kIdentifier ||
         !NamesEventOrClockingBlock(ev.signal->text, mod)) {
@@ -250,8 +249,7 @@ ProcedureContext ContextOf(std::vector<EventExpr> inferred,
   ProcedureContext context;
   context.at_instance.clock =
       inferred.empty() ? DefaultClockingEvent(mod) : inferred;
-  context.at_instance.disable =
-      mod != nullptr ? mod->default_disable_iff : nullptr;
+  context.at_instance.disable = mod->default_disable_iff;
   context.inferred = std::move(inferred);
   return context;
 }

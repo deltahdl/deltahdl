@@ -75,7 +75,6 @@ void ForEachTreeExpr(const PropertyExprNode* node, const Fn& fn) {
 }  // namespace
 
 void PropertyRegistry::Register(const ModuleItem* decl) {
-  if (decl == nullptr) return;
   if (decl->kind != ModuleItemKind::kPropertyDecl &&
       decl->kind != ModuleItemKind::kSequenceDecl) {
     return;
@@ -132,7 +131,6 @@ const ModuleItem* PropertyRegistry::FindInstance(const Expr* instance) const {
 }
 
 int PropertyRegistry::FlattenedDisableIffCount(const ModuleItem* decl) const {
-  if (decl == nullptr) return 0;
   std::unordered_set<const ModuleItem*> visited;
   std::vector<const ModuleItem*> stack;
   stack.push_back(decl);

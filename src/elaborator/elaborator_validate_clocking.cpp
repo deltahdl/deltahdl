@@ -309,7 +309,7 @@ static bool DeclaresDefaultClocking(const std::vector<ModuleItem*>& items) {
 static void CollectSubroutineRoots(const ModuleItem* item,
                                    std::vector<ProceduralRoot>& out) {
   for (const auto* stmt : item->func_body_stmts) {
-    if (stmt) out.push_back({item, stmt});
+    out.push_back({item, stmt});
   }
 }
 
@@ -343,7 +343,7 @@ void CollectProceduralRoots(const std::vector<ModuleItem*>& items,
       case ModuleItemKind::kAlwaysLatchBlock:
       case ModuleItemKind::kInitialBlock:
       case ModuleItemKind::kFinalBlock:
-        if (item->body) out.push_back({item, item->body});
+        out.push_back({item, item->body});
         break;
       case ModuleItemKind::kFunctionDecl:
       case ModuleItemKind::kTaskDecl:
@@ -391,9 +391,9 @@ void Elaborator::ValidateCycleDelayDefaultClocking(const ModuleDecl* decl) {
 static void CollectClassMethodRoots(const ClassDecl* cls,
                                     std::vector<ProceduralRoot>& out) {
   for (const auto* m : cls->members) {
-    if (m->kind == ClassMemberKind::kMethod && m->method != nullptr)
+    if (m->kind == ClassMemberKind::kMethod)
       CollectSubroutineRoots(m->method, out);
-    if (m->kind == ClassMemberKind::kClassDecl && m->nested_class != nullptr)
+    if (m->kind == ClassMemberKind::kClassDecl)
       CollectClassMethodRoots(m->nested_class, out);
   }
 }
@@ -403,7 +403,7 @@ void ValidatePackageCycleDelays(const CompilationUnit* unit, DiagEngine& diag) {
     std::vector<ProceduralRoot> roots;
     CollectProceduralRoots(pkg->items, roots);
     for (const auto* item : pkg->items) {
-      if (item->kind == ModuleItemKind::kClassDecl && item->class_decl)
+      if (item->kind == ModuleItemKind::kClassDecl)
         CollectClassMethodRoots(item->class_decl, roots);
     }
     ReportCycleDelayRoots(roots, diag);
@@ -415,8 +415,7 @@ static const Stmt* FindIntraAssignCycleDelay(
   if (!s) return nullptr;
   if ((s->kind == StmtKind::kBlockingAssign ||
        s->kind == StmtKind::kNonblockingAssign) &&
-      s->cycle_delay != nullptr && s->lhs != nullptr &&
-      !targets_writable(s->lhs)) {
+      s->cycle_delay != nullptr && !targets_writable(s->lhs)) {
     return s;
   }
   const Stmt* hit = nullptr;
@@ -501,7 +500,7 @@ static void ReportContAssignsToClockvars(
     const ModuleDecl* decl, const ClockvarPredicate& targets_writable,
     DiagEngine& diag) {
   for (const auto* item : decl->items) {
-    if (item->kind != ModuleItemKind::kContAssign || !item->assign_lhs ||
+    if (item->kind != ModuleItemKind::kContAssign ||
         !targets_writable(item->assign_lhs)) {
       continue;
     }
@@ -519,11 +518,9 @@ void Elaborator::ValidateContAssignToClockvar(const ModuleDecl* decl) {
       diag_);
   for (const auto* item : decl->items) {
     if (item->kind != ModuleItemKind::kContAssign) continue;
-    if (!item->assign_lhs) continue;
     const Expr* root = item->assign_lhs;
-    while (root != nullptr && root->kind == ExprKind::kSelect)
-      root = root->base;
-    if (root == nullptr || root->kind != ExprKind::kIdentifier) continue;
+    while (root->kind == ExprKind::kSelect) root = root->base;
+    if (root->kind != ExprKind::kIdentifier) continue;
     if (IsOutputClockvarSignal(root->text)) {
       diag_.Error(item->loc,
                   std::format("continuous assignment to clocking output "
@@ -609,7 +606,7 @@ void CheckSyncDriveAssign(const Stmt* s,
                  Subclause("14.16"));
     }
   }
-  if (s->lhs != nullptr && s->lhs->kind == ExprKind::kConcatenation) {
+  if (s->lhs->kind == ExprKind::kConcatenation) {
     for (const auto* elem : s->lhs->elements) {
       if (targets_writable(elem)) {
         diag.Error(s->lhs->range.start,

@@ -513,7 +513,7 @@ void Elaborator::ResolveStaticAssertionClock(
 static InferredAtInstance InferredAt(const RtlirModule* mod) {
   InferredAtInstance inferred;
   inferred.clock = DefaultClockingEvent(mod);
-  inferred.disable = mod != nullptr ? mod->default_disable_iff : nullptr;
+  inferred.disable = mod->default_disable_iff;
   return inferred;
 }
 
@@ -655,7 +655,7 @@ static bool IsAssertionItem(ModuleItemKind kind) {
 }
 
 bool Elaborator::ElaborateAssertionItem(ModuleItem* item, RtlirModule* mod) {
-  if (mod != nullptr && IsAssertionItem(item->kind)) {
+  if (IsAssertionItem(item->kind)) {
     RtlirAssertion assertion;
     assertion.item = item;
     mod->assertions.push_back(assertion);
@@ -691,7 +691,7 @@ bool Elaborator::ElaborateAssertionItem(ModuleItem* item, RtlirModule* mod) {
       break;
     case ModuleItemKind::kClockingBlock:
       ValidateClockingBlock(item, mod);
-      if (mod != nullptr) RecordClockingBlock(item, mod);
+      RecordClockingBlock(item, mod);
       return true;
     default:
       return true;

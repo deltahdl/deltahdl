@@ -116,12 +116,9 @@ bool FunctionArgKindAllowedInAssertionExpr(FunctionArgKind kind) {
     case FunctionArgKind::kInput:
     case FunctionArgKind::kConstRef:
       return true;
-    case FunctionArgKind::kOutput:
-    case FunctionArgKind::kInout:
-    case FunctionArgKind::kRef:
+    default:
       return false;
   }
-  return false;
 }
 
 bool FunctionEligibleInAssertionExpr(bool is_automatic, bool preserves_no_state,

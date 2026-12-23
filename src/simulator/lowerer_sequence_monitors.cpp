@@ -33,8 +33,7 @@ namespace delta {
 namespace {
 
 std::string_view TriggeredSequenceName(const Expr* e, SimContext& ctx) {
-  if (e->kind != ExprKind::kMemberAccess || e->lhs == nullptr ||
-      e->rhs == nullptr ||
+  if (e->kind != ExprKind::kMemberAccess ||
       (e->rhs->text != "triggered" && e->rhs->text != "matched")) {
     return {};
   }
@@ -245,7 +244,7 @@ class TriggeredContextClocks {
   TriggeredContextClocks(const RtlirModule* mod, SimContext& ctx) : ctx_(ctx) {
     for (const auto& proc : mod->processes) {
       const Stmt* stmt = proc.body;
-      if (!proc.is_concurrent_clocked || stmt == nullptr) continue;
+      if (!proc.is_concurrent_clocked) continue;
       const std::vector<EventExpr>& clock = stmt->assert_clock;
       VisitExpr(stmt->assert_expr, clock, 0);
       VisitSequence(stmt->assert_sequence, clock, 0);

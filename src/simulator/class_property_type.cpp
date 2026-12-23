@@ -18,8 +18,7 @@ namespace delta {
 static const DataType* ClassTypedefNamed(const ClassDecl* cls,
                                          std::string_view name) {
   for (const ClassMember* m : cls->members) {
-    if (m->kind == ClassMemberKind::kTypedef && m->name == name &&
-        m->typedef_item != nullptr)
+    if (m->kind == ClassMemberKind::kTypedef && m->name == name)
       return &m->typedef_item->typedef_type;
   }
   return nullptr;

@@ -307,8 +307,7 @@ void CheckSetExpressions(const CoverPointDecl& cp, const SetExpressionScope& s,
                          DiagEngine& diag) {
   std::optional<DataTypeKind> coverpoint = CoverpointKind(cp, s.scope);
   for (const BinsOrOptions& bins : cp.bins) {
-    if (bins.kind == BinsOrOptionsKind::kSetExpression &&
-        bins.set_expr != nullptr) {
+    if (bins.kind == BinsOrOptionsKind::kSetExpression) {
       CheckSetExpression(bins, coverpoint, s, diag);
     }
   }
@@ -414,8 +413,7 @@ std::string_view CovergroupTypeCalled(const Expr* call,
 
 std::string_view CovergroupTypeOptionWritten(
     const Expr* target, const CovergroupTypeVisible& visible) {
-  if (target == nullptr || target->kind != ExprKind::kMemberAccess ||
-      target->lhs == nullptr) {
+  if (target->kind != ExprKind::kMemberAccess) {
     return {};
   }
   const Expr* access = target->lhs;
@@ -477,7 +475,7 @@ bool ItemsDeclareType(const std::vector<ModuleItem*>& items,
                       std::string_view name) {
   return std::ranges::any_of(items, [&](const ModuleItem* item) {
     if (item->kind == ModuleItemKind::kClassDecl) {
-      return item->class_decl != nullptr && item->class_decl->name == name;
+      return item->class_decl->name == name;
     }
     return item->kind == ModuleItemKind::kTypedef && item->name == name;
   });

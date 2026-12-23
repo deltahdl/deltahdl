@@ -204,7 +204,7 @@ std::optional<Logic4Vec> CovergroupPropertyNew(const ClassTypeInfo* type,
 
 bool TryCovergroupNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   const Expr* rhs = stmt->rhs;
-  if (stmt->lhs == nullptr || !IsNewCall(rhs)) return false;
+  if (!IsNewCall(rhs)) return false;
   CovergroupSite site = NewSiteOf(stmt->lhs, ctx, arena);
   if (site.decl == nullptr) return false;
   CovergroupInstance* inst = BuildCovergroupInstance(site, rhs, ctx, arena);

@@ -16,7 +16,6 @@ namespace delta {
 namespace {
 
 bool AppendHierarchicalName(const Expr* e, std::string& out) {
-  if (e == nullptr) return false;
   if (e->kind == ExprKind::kIdentifier) {
     out += e->text;
     return true;

@@ -112,7 +112,6 @@ const ClockingBlock* ClockingManager::FindInScope(std::string_view name,
 SimTime ClockingManager::GetOutputSkew(std::string_view block_name,
                                        std::string_view signal_name) const {
   const auto* block = Find(block_name);
-  if (block == nullptr) return SimTime{0};
   const auto* sig = FindSignal(*block, signal_name);
   if (sig != nullptr && sig->skew.ticks != 0) return sig->skew;
   return block->default_output_skew;
@@ -203,7 +202,6 @@ static void RegisterClockWatcher(ClockingManager* mgr, const ClockWatch& watch,
 static void RearmClockWatcher(ClockingManager* mgr, const ClockWatch& watch,
                               SimContext& ctx, Scheduler& sched) {
   const auto* blk = mgr->Find(watch.block_name);
-  if (blk == nullptr) return;
   RegisterClockWatcher(mgr,
                        ClockWatch{watch.block_name, watch.inst_prefix,
                                   watch.clk_var, blk->signals, blk->clock_edge,
@@ -483,7 +481,7 @@ bool ClockingManager::IsBlockEventVar(const Variable* var) const {
 
 void ClockingManager::NotifyBlockEvent(std::string_view block_name) {
   auto it = block_event_vars_.find(block_name);
-  if (it != block_event_vars_.end() && it->second) {
+  if (it != block_event_vars_.end()) {
     it->second->NotifyWatchers();
   }
 }

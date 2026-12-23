@@ -195,7 +195,6 @@ void RegisterInterfaceInstanceProperties(const ModuleDecl* decl,
                                          const CompilationUnit* unit,
                                          PropertyRegistry& registry,
                                          Arena& arena, RunDeclarations run) {
-  if (decl == nullptr || unit == nullptr) return;
   for (const PortDecl& port : decl->ports) {
     if (port.data_type.kind != DataTypeKind::kNamed) continue;
     const ModuleDecl* ifc = FindInterface(port.data_type.type_name, unit);

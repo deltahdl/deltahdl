@@ -35,7 +35,6 @@ static bool FindEnclosing(const ModuleDecl* scope, const ModuleDecl* decl,
 std::vector<const ModuleDecl*> EnclosingDecls(const CompilationUnit* unit,
                                               const ModuleDecl* decl) {
   std::vector<const ModuleDecl*> path;
-  if (unit == nullptr) return path;
   for (const auto* scopes :
        {&unit->modules, &unit->interfaces, &unit->programs, &unit->checkers}) {
     for (const ModuleDecl* scope : *scopes) {
@@ -122,11 +121,9 @@ ScopeNameSet ClockingSignalScope(const CompilationUnit* unit,
   for (const ModuleDecl* outer : EnclosingDecls(unit, decl)) {
     names.AddScope(outer);
   }
-  if (unit != nullptr) {
-    for (const ModuleItem* item : unit->cu_items) names.AddItem(item);
-    for (const PackageDecl* pkg : unit->packages) {
-      for (const ModuleItem* item : pkg->items) names.AddItem(item);
-    }
+  for (const ModuleItem* item : unit->cu_items) names.AddItem(item);
+  for (const PackageDecl* pkg : unit->packages) {
+    for (const ModuleItem* item : pkg->items) names.AddItem(item);
   }
   return names;
 }

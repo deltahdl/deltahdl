@@ -43,7 +43,7 @@ bool Lowerer::KeepProceduralCheckerAssertion(const RtlirProcess& proc) {
 
 void Lowerer::RecordProceduralCheckerActuals(const RtlirModuleInst& inst,
                                              const std::string& child_prefix) {
-  if (!inst.is_procedural || !inst.resolved->is_checker) return;
+  if (!inst.is_procedural) return;
   ActualsByFormal actuals;
   std::unordered_set<std::string> names;
   for (const RtlirPortBinding& binding : inst.port_bindings) {
@@ -115,7 +115,7 @@ void Lowerer::RecordCheckerActualSampleScope(const RtlirModuleInst& inst) {
 
 void Lowerer::RecordCheckerInstanceScopes(const RtlirModuleInst& inst,
                                           const std::string& inst_seg) {
-  if (inst.resolved != nullptr && inst.resolved->is_checker) {
+  if (inst.resolved->is_checker) {
     checker_parent_prefixes_[inst_prefix_ + inst_seg] = inst_prefix_;
   }
   RecordCheckerActualSampleScope(inst);

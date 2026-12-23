@@ -645,8 +645,7 @@ Tri Step(const PropertyExprNode* node, NodeState& state, StepContext& sc,
     case PropertyExprNode::Kind::kCase:
       state.verdict = StepCase(node, state, sc, begin);
       break;
-    case PropertyExprNode::Kind::kImplies:
-    case PropertyExprNode::Kind::kIff: {
+    default: {
       Tri first = Step(node->operands[0], *state.operands[0], sc, begin);
       Tri second = Step(node->operands[1], *state.operands[1], sc, begin);
       state.verdict = node->kind == PropertyExprNode::Kind::kImplies
@@ -676,7 +675,7 @@ PropertyTreeState* CreatePropertyTreeState(
   RegisterInstanceBodyClocks(root, state->clocks, ctx, arena);
   InstallClockWatchers(state->clocks, ctx, arena);
   Process* proc = ctx.CurrentProcess();
-  if (proc != nullptr && WokenByAnotherClock(state->clocks, proc->woken_by)) {
+  if (WokenByAnotherClock(state->clocks, proc->woken_by)) {
     state->clocks.installed_at = PropertyClocks::kNever;
   }
   return state;

@@ -86,7 +86,7 @@ ActualsByFormal CheckerTreeActuals(const ModuleItem* item,
 
 void ReportActualsOnlyACheckerTakes(const RtlirModuleInst& inst,
                                     const ModuleItem* item, DiagEngine& diag) {
-  if (inst.resolved == nullptr || inst.resolved->is_checker) return;
+  if (inst.resolved->is_checker) return;
   for (const auto& [kName, kActual] : item->inst_ports) {
     if (kActual == nullptr ||
         (kActual->property_actual == nullptr && !IsEventActual(kActual))) {

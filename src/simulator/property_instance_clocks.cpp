@@ -58,7 +58,6 @@ void WalkInstance(const Expr* boolean, const ActualsByFormal& actuals,
 
 void WalkNode(const PropertyExprNode* node, const ActualsByFormal& actuals,
               bool in_body, const ClockWalk& w, int depth) {
-  if (node == nullptr) return;
   if (in_body) {
     Number(w, SubstituteClock(node->clock, actuals, w.arena));
     if (node->sequence != nullptr) {

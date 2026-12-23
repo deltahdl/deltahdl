@@ -25,7 +25,7 @@ std::vector<EventExpr> BareFormalActualClock(const Expr* operand,
                                              const ActualsByFormal& actuals,
                                              const PropertyRegistry& registry,
                                              Arena& arena) {
-  if (operand == nullptr || operand->kind != ExprKind::kIdentifier) return {};
+  if (operand->kind != ExprKind::kIdentifier) return {};
   auto found = actuals.find(operand->text);
   if (found == actuals.end()) return {};
   return ActualLeadingClock(found->second, registry, arena);
@@ -46,7 +46,7 @@ std::vector<EventExpr> OpeningFormalActualClock(
 namespace {
 
 bool InstanceHasTreeActual(const Expr* instance) {
-  if (instance == nullptr || instance->kind != ExprKind::kCall) return false;
+  if (instance->kind != ExprKind::kCall) return false;
   for (const Expr* arg : instance->args) {
     if (arg != nullptr && arg->property_actual != nullptr) return true;
   }
@@ -76,7 +76,7 @@ std::vector<EventExpr> SubstituteClockEvents(
   for (EventExpr ev : clock) {
     ev.iff_condition = SubstituteFormals(ev.iff_condition, actuals, arena);
     Expr* actual = nullptr;
-    if (ev.signal != nullptr && ev.signal->kind == ExprKind::kIdentifier) {
+    if (ev.signal->kind == ExprKind::kIdentifier) {
       auto it = actuals.find(ev.signal->text);
       if (it != actuals.end()) actual = it->second;
     }
@@ -206,7 +206,6 @@ void PromoteSequenceInstances(PropertyExprNode* node,
                               const PropertyRegistry& registry, Arena& arena) {
   if (node == nullptr) return;
   if (node->kind == PropertyExprNode::Kind::kBoolean &&
-      node->boolean != nullptr &&
       InstantiatedDecl(node->boolean, ModuleItemKind::kSequenceDecl,
                        registry) != nullptr) {
     node->kind = PropertyExprNode::Kind::kSequence;
@@ -331,7 +330,6 @@ Expr* QualifiedInstance(Expr* instance, const PropertyRegistry& registry,
 
 std::vector<EventExpr> DefaultClockingEvent(const RtlirModule* mod) {
   std::string_view named;
-  if (mod == nullptr) return {};
   for (const ModuleItem* item : mod->clocking_blocks) {
     if (!item->is_default_clocking) continue;
     if (!item->clocking_event.empty()) return item->clocking_event;
@@ -348,7 +346,6 @@ std::vector<EventExpr> DefaultClockingEvent(const RtlirModule* mod) {
 
 void NameInstanceByKey(ModuleItem* item, Arena& arena) {
   Expr* instance = item->assert_expr;
-  if (instance == nullptr) return;
   if (instance->kind == ExprKind::kCall && instance->callee.empty()) {
     instance->callee = item->prop_instance_name;
     return;

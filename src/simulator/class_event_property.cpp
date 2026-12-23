@@ -120,7 +120,6 @@ static bool SelectsOneElement(const Expr* expr) {
 
 static bool EventElementKey(const Expr* expr, SimContext& ctx, Arena& arena,
                             std::string& key, const Expr*& root) {
-  if (expr == nullptr) return false;
   if (expr->kind == ExprKind::kIdentifier) {
     key = std::string(expr->text);
     root = expr;

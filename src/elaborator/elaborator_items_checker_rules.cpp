@@ -178,7 +178,6 @@ void CheckCheckerBodyItemRules(const ModuleItem* item, const ModuleDecl* decl,
   }
   CheckProcedureStatements(item, decl, diag);
   if (item->kind == ModuleItemKind::kNestedModuleDecl &&
-      item->nested_module_decl &&
       item->nested_module_decl->decl_kind != ModuleDeclKind::kChecker) {
     diag.Error(item->loc,
                std::format("a module, interface, or program cannot be "

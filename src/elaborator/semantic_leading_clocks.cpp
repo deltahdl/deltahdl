@@ -72,7 +72,6 @@ std::vector<EventExpr> SequenceClocks(const ModuleItem* seq,
                                       const std::vector<EventExpr>& outer,
                                       const PropertyRegistry& registry,
                                       int depth) {
-  if (seq == nullptr) return Inherited(outer);
   if (!seq->seq_clock.empty()) return Inherited(seq->seq_clock);
   return ChainClocks(seq->seq_linear, outer, registry, depth);
 }

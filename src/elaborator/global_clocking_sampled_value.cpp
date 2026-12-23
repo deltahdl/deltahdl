@@ -62,14 +62,9 @@ bool IsGlobalClockingPastFunction(GlobalClockingSampledFunction fn) {
     case GlobalClockingSampledFunction::kStableGclk:
     case GlobalClockingSampledFunction::kChangedGclk:
       return true;
-    case GlobalClockingSampledFunction::kFutureGclk:
-    case GlobalClockingSampledFunction::kRisingGclk:
-    case GlobalClockingSampledFunction::kFallingGclk:
-    case GlobalClockingSampledFunction::kSteadyGclk:
-    case GlobalClockingSampledFunction::kChangingGclk:
+    default:
       return false;
   }
-  return false;
 }
 
 bool IsGlobalClockingFutureFunction(GlobalClockingSampledFunction fn) {

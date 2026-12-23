@@ -73,8 +73,7 @@ void Elaborator::ValidateHierRefIntoChecker(const ModuleDecl* decl) {
                               diag_);
     }
     bool is_proc = IsProceduralItemKind(item->kind);
-    if (is_proc && item->body)
-      WalkStmtsForCheckerRef(item->body, checker_inst_names_, diag_);
+    if (is_proc) WalkStmtsForCheckerRef(item->body, checker_inst_names_, diag_);
   }
 }
 
@@ -86,7 +85,7 @@ static void WalkStmtsForFreeBlockingAssign(
     if (sub != nullptr && sub->kind == StmtKind::kVarDecl)
       free_vars.erase(sub->var_name);
   });
-  if (s->kind == StmtKind::kBlockingAssign && s->lhs) {
+  if (s->kind == StmtKind::kBlockingAssign) {
     auto target = HierRefLeftmost(s->lhs);
     if (!target.empty() && free_vars.count(target))
       diag.Error(

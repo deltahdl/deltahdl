@@ -29,10 +29,9 @@ bool IsDelayOrRepetitionIndexTypeAllowed(SequenceFormalIntegralType t) {
     case SequenceFormalIntegralType::kInt:
     case SequenceFormalIntegralType::kLongint:
       return true;
-    case SequenceFormalIntegralType::kOtherIntegral:
+    default:
       return false;
   }
-  return false;
 }
 
 namespace {
