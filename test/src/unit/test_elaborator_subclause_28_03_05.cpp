@@ -107,6 +107,21 @@ TEST(GateArrayElaboration, NonConstantRangeBoundIsError) {
       "28.3.5"));
 }
 
+TEST(GateArrayElaboration, NonConstantRightRangeBoundIsError) {
+  ElabFixture f;
+  Elaborate(
+      "module m;\n"
+      "  wire o, a, b;\n"
+      "  reg [3:0] r;\n"
+      "  and g[0:r](o, a, b);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "gate, switch or primitive instance range bound is not a constant", 4,
+      "28.3.5"));
+}
+
 TEST(GateArrayElaboration, ParameterTypedRangeBoundIsAccepted) {
   ElabFixture f;
   auto* design = Elaborate(

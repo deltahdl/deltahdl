@@ -689,4 +689,21 @@ TEST(UwireElaboration, CheckerOutputArgumentIsADriver) {
                                 "endmodule\n"));
 }
 
+TEST(UwireElaboration, UwireOfAGenerateBlockOnBidirectionalTerminalError) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  wire a, b;\n"
+      "  if (1) begin : g\n"
+      "    uwire a;\n"
+      "    tran sw(a, b);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "uwire net cannot connect to a bidirectional "
+                            "terminal of a bidirectional pass switch",
+                            5, "6.6.2"));
+}
+
 }  // namespace

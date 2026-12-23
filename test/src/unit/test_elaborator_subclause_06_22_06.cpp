@@ -168,8 +168,7 @@ TEST(MatchingNettypes, DISABLED_SameNamedNettypesOfTwoModulesDoNotMatch) {
                             LineHolding(src, "u(w)"), "23.3.3"));
 }
 
-TEST(MatchingNettypes,
-     DISABLED_TranBetweenDistinctNettypesInAGenerateBlockIsReported) {
+TEST(MatchingNettypes, TranBetweenDistinctNettypesInAGenerateBlockIsReported) {
   std::string src =
       "module t;\n"
       "  nettype logic n1;\n"

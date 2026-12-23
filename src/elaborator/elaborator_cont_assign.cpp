@@ -108,11 +108,10 @@ RtlirContAssign BuildContAssign(ModuleItem* item, RtlirModule* mod,
 }  // namespace
 
 uint32_t SelectLhsWidth(const Expr* e, const ScopeMap& scope) {
-  if (e->index == nullptr) return 0;
   if (e->index_end == nullptr) return 1;
   if (e->is_part_select_plus || e->is_part_select_minus) {
-    auto w = ConstEvalInt(e->index_end, scope);
-    return (w && *w > 0) ? static_cast<uint32_t>(*w) : 0;
+    const int64_t kWidth = ConstEvalInt(e->index_end, scope).value_or(0);
+    return static_cast<uint32_t>(std::max<int64_t>(kWidth, 0));
   }
   auto msb = ConstEvalInt(e->index, scope);
   auto lsb = ConstEvalInt(e->index_end, scope);

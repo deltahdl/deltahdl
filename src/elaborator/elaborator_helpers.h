@@ -107,7 +107,8 @@ bool NettypesMatch(std::string_view a, std::string_view b,
                        nettype_canonical);
 
 void ValidateBidirectionalSwitchConnections(
-    const ModuleItem* item, const RtlirModule* mod, DiagEngine& diag,
+    const ModuleItem* item, const RtlirModule* mod,
+    const ScopedDeclarations& names, DiagEngine& diag,
     const std::unordered_map<std::string_view, std::string_view>&
         nettype_canonical);
 

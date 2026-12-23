@@ -494,8 +494,9 @@ bool Elaborator::ElaborateDeclItem(ModuleItem* item, RtlirModule* mod) {
       CreateImplicitNetsForTerminals(item->gate_terminals, item->loc,
                                      make_implicit_net);
       CheckPrimitiveTerminals(item, mod);
-      ValidateBidirectionalSwitchConnections(item, mod, diag_,
-                                             nettype_canonical_);
+      ValidateBidirectionalSwitchConnections(
+          item, mod, ScopedDeclarations{gen_prefix_scopes_, declared_names_},
+          diag_, nettype_canonical_);
       ElaborateGateInst(item, mod, arena_, BuildParamScope(mod));
       RecordGateOutputDrivers(item);
       ResolveInterconnectPrimitiveTerminals(item->gate_terminals, mod);

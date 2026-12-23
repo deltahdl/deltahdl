@@ -443,4 +443,29 @@ TEST(PortConnectionElab, AGenvarBoundedPartSelectIsMeasuredAtAPrimitiveOutput) {
   EXPECT_TRUE(ElaboratesCleanly(kOpen + "    buf b(w[i:i], s);\n" + kClose));
 }
 
+TEST(PortConnectionElab, AScalarOfAnotherInstanceInAConcatenationIsNotWide) {
+  EXPECT_TRUE(
+      ElaboratesCleanly("module sub;\n"
+                        "  wire w;\n"
+                        "endmodule\n"
+                        "module top;\n"
+                        "  wire s;\n"
+                        "  sub u();\n"
+                        "  buf b1({u.w}, s);\n"
+                        "endmodule\n"));
+}
+
+TEST(PortConnectionElab, AnIndexedPartSelectIsMeasuredAtAPrimitiveOutput) {
+  for (const char* wide : {"wide[0 +: 2]", "wide[3 -: 2]"}) {
+    EXPECT_TRUE(ReportsTerminalWidth(
+        GateModule("buf g(" + std::string(wide) + ", s);"), kOneBitTerminal, 4))
+        << wide;
+  }
+  for (const char* bit : {"wide[0 +: 1]", "wide[3 -: 1]"}) {
+    EXPECT_TRUE(
+        ElaboratesCleanly(GateModule("buf g(" + std::string(bit) + ", s);")))
+        << bit;
+  }
+}
+
 }  // namespace

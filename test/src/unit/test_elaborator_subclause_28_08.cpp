@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string>
 
 #include "fixture_elaborator.h"
@@ -615,6 +616,150 @@ TEST(BidirectionalSwitchTerminals, ResistiveSwitchesAcceptBitSelects) {
       "endmodule\n",
       f);
   EXPECT_FALSE(f.has_errors);
+}
+
+constexpr const char* kSingleBit =
+    "a resistive bidirectional pass switch terminal connects to a single bit";
+
+struct ResistiveSwitch {
+  const char* open;
+  const char* close;
+};
+
+constexpr ResistiveSwitch kResistiveSwitches[] = {
+    {"rtran r(", ");"}, {"rtranif0 r(", ", en);"}, {"rtranif1 r(", ", en);"}};
+
+std::string SwitchInBlock(const std::string& module_decls,
+                          const std::string& block_decls,
+                          const std::string& inst) {
+  return "module m;\n  " + module_decls + "\n  if (1) begin : g\n    " +
+         block_decls + "\n    " + inst + "\n  end\nendmodule\n";
+}
+
+::testing::AssertionResult AcceptedSwitch(const std::string& src) {
+  ElabFixture f;
+  ElaborateSrc(src, f);
+  if (!f.has_errors) return ::testing::AssertionSuccess();
+  return ::testing::AssertionFailure() << "an error was reported for:\n" << src;
+}
+
+::testing::AssertionResult ReportedSwitch(const std::string& src,
+                                          const char* message, uint32_t line) {
+  ElabFixture f;
+  ElaborateSrc(src, f);
+  return ReportedError(f.diag.Diagnostics(), message, line, "28.8");
+}
+
+TEST(BidirectionalSwitchTerminals, AGenerateBlocksOwnNetIsJudged) {
+  const std::string kNets = "wire a, b; wire [3:0] v;";
+  for (const auto& [kOpen, kClose] : kResistiveSwitches) {
+    for (const char* bit : {"a, b", "v[2], b", "a, v[0]"}) {
+      EXPECT_TRUE(AcceptedSwitch(
+          SwitchInBlock("wire en;", kNets, kOpen + std::string(bit) + kClose)))
+          << kOpen << bit;
+    }
+    for (const char* wide : {"v, b", "a, v", "v[1:0], b", "a, v[1:0]"}) {
+      EXPECT_TRUE(ReportedSwitch(
+          SwitchInBlock("wire en;", kNets, kOpen + std::string(wide) + kClose),
+          kSingleBit, 5))
+          << kOpen << wide;
+    }
+  }
+}
+
+TEST(BidirectionalSwitchTerminals, AGenerateBlocksNetHidesTheModules) {
+  EXPECT_TRUE(AcceptedSwitch(
+      SwitchInBlock("wire b; wire [3:0] a;", "wire a;", "rtran r(a, b);")));
+  EXPECT_TRUE(ReportedSwitch(
+      SwitchInBlock("wire a, b;", "wire [3:0] a;", "rtran r(a, b);"),
+      kSingleBit, 5));
+}
+
+TEST(BidirectionalSwitchTerminals, ANetOfAnotherInstanceIsNotReported) {
+  const std::string kOpen =
+      "module sub;\n"
+      "  wire w;\n"
+      "  wire [3:0] v;\n"
+      "endmodule\n"
+      "module m;\n"
+      "  wire a, en;\n"
+      "  sub u();\n"
+      "  ";
+  for (const auto& [kSwitch, kClose] : kResistiveSwitches) {
+    for (const char* terms : {"u.w, a", "a, u.w", "u.v[1], a"}) {
+      EXPECT_TRUE(
+          AcceptedSwitch(kOpen + kSwitch + terms + kClose + "\nendmodule\n"))
+          << kSwitch << terms;
+    }
+    EXPECT_TRUE(ReportedSwitch(
+        kOpen + kSwitch + "u.v[1:0], a" + kClose + "\nendmodule\n", kSingleBit,
+        8))
+        << kSwitch;
+  }
+}
+
+TEST(BidirectionalSwitchTerminals, AWideMemberOfAStructNetIsReported) {
+  EXPECT_TRUE(
+      ReportedSwitch("module m;\n"
+                     "  typedef struct packed { logic [1:0] f; } s_t;\n"
+                     "  wire s_t s;\n"
+                     "  wire b;\n"
+                     "  rtran r(s.f, b);\n"
+                     "endmodule\n",
+                     kSingleBit, 5));
+}
+
+TEST(BidirectionalSwitchTerminals, OneBitOfANetOfTwoPackedDimensionsIsABit) {
+  EXPECT_TRUE(
+      AcceptedSwitch("module m;\n"
+                     "  wire [3:0][1:0] v;\n"
+                     "  wire b;\n"
+                     "  rtran r(v[1][0], b);\n"
+                     "endmodule\n"));
+}
+
+TEST(BidirectionalSwitchControlType, AGenerateBlocksRealControlIsReported) {
+  EXPECT_TRUE(ReportedSwitch(
+      SwitchInBlock("wire a, b;", "real c;", "tranif1 t(a, b, c);"),
+      "control input of pass-enable switch cannot be of type 'real'", 5));
+  EXPECT_TRUE(ReportedSwitch(
+      SwitchInBlock("wire a, b, c;", "real c;", "tranif0 t(a, b, c);"),
+      "control input of pass-enable switch cannot be of type 'real'", 5));
+  EXPECT_TRUE(AcceptedSwitch(
+      SwitchInBlock("wire a, b; real c;", "logic c;", "tranif1 t(a, b, c);")));
+}
+
+TEST(BidirectionalSwitchUdnt, ANetOfAnotherInstanceIsLeftUnjudged) {
+  EXPECT_TRUE(
+      AcceptedSwitch("module sub;\n"
+                     "  wire w;\n"
+                     "endmodule\n"
+                     "module m;\n"
+                     "  wire a;\n"
+                     "  sub u();\n"
+                     "  tran t1(a, u.w);\n"
+                     "  tran t2(u.w, a);\n"
+                     "endmodule\n"));
+}
+
+TEST(BidirectionalSwitchTerminals, ASwitchOfAnotherTerminalCountConnectsNone) {
+  ElabFixture f;
+  auto* design = ElaborateSrcAllowingParseErrors(
+      "module m;\n"
+      "  wire [3:0] v;\n"
+      "  wire b, en;\n"
+      "  rtranif1 r1(v, b);\n"
+      "  rtran r2(v, b, en);\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  for (uint32_t line : {4U, 5U}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "incorrect number of terminals for gate instance",
+                              line, "28.3"));
+    EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kSingleBit, line, "28.8"));
+  }
+  EXPECT_TRUE(design->top_modules[0]->bidir_switches.empty());
 }
 
 }  // namespace

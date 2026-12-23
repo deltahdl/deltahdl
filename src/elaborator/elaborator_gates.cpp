@@ -1,7 +1,10 @@
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <format>
 #include <functional>
+#include <numeric>
 #include <optional>
 #include <string_view>
 #include <unordered_map>
@@ -25,39 +28,18 @@
 
 namespace delta {
 
-static const RtlirNet* FindNetByName(std::string_view name,
-                                     const RtlirModule* mod) {
-  for (const auto& n : mod->nets) {
-    if (n.name == name) return &n;
-  }
-  return nullptr;
-}
+namespace {
 
-static const RtlirNet* TerminalNet(const Expr* term, const RtlirModule* mod) {
-  if (!term) return nullptr;
-  if (term->kind == ExprKind::kIdentifier)
-    return FindNetByName(term->text, mod);
-  if (term->kind == ExprKind::kSelect && term->base &&
-      term->base->kind == ExprKind::kIdentifier)
-    return FindNetByName(term->base->text, mod);
-  return nullptr;
-}
+struct NetScope {
+  const RtlirModule* mod;
+  const ScopedDeclarations& names;
 
-static bool IsScalarNetOrBitSelect(const Expr* term, const RtlirModule* mod) {
-  if (!term) return false;
-  if (term->kind == ExprKind::kIdentifier) {
-    auto* net = FindNetByName(term->text, mod);
-    return net != nullptr && net->width == 1;
+  [[nodiscard]] std::string_view NameOf(const Expr* id) const {
+    return DeclaredScopedName(id->text, names.scopes, names.declared);
   }
-  if (term->kind == ExprKind::kSelect) {
-    if (!term->base || term->base->kind != ExprKind::kIdentifier) return false;
-    if (term->is_part_select_plus || term->is_part_select_minus) return false;
-    if (term->index_end != nullptr) return false;
-    if (term->index == nullptr) return false;
-    return FindNetByName(term->base->text, mod) != nullptr;
-  }
-  return false;
-}
+};
+
+}  // namespace
 
 static const RtlirVariable* FindVariableByName(std::string_view name,
                                                const RtlirModule* mod) {
@@ -67,10 +49,42 @@ static const RtlirVariable* FindVariableByName(std::string_view name,
   return nullptr;
 }
 
+static const Expr* SelectedName(const Expr* term) {
+  while (term->kind == ExprKind::kSelect) term = term->base;
+  return term;
+}
+
+static const RtlirNet* FindNet(const Expr* id, const NetScope& where) {
+  const std::string_view kName = where.NameOf(id);
+  for (const auto& n : where.mod->nets) {
+    if (n.name == kName) return &n;
+  }
+  return nullptr;
+}
+
+static const RtlirNet* TerminalNet(const Expr* term, const NetScope& where) {
+  const Expr* id = SelectedName(term);
+  return id->kind == ExprKind::kIdentifier ? FindNet(id, where) : nullptr;
+}
+
+static bool NamesAnotherScope(const Expr* term, const NetScope& where) {
+  const Expr* root = SelectedName(term);
+  if (root->kind != ExprKind::kMemberAccess) return false;
+  while (root->kind == ExprKind::kMemberAccess) root = SelectedName(root->lhs);
+  return FindNet(root, where) == nullptr;
+}
+
+static bool MayBeScalarNetOrBitSelect(const Expr* term, const NetScope& where) {
+  if (term->index_end != nullptr) return false;
+  if (NamesAnotherScope(term, where)) return true;
+  const RtlirNet* net = TerminalNet(term, where);
+  return net != nullptr && (term->kind == ExprKind::kSelect || net->width == 1);
+}
+
 static const char* DisallowedControlVariableKind(const Expr* term,
-                                                 const RtlirModule* mod) {
-  if (!term || term->kind != ExprKind::kIdentifier) return nullptr;
-  auto* var = FindVariableByName(term->text, mod);
+                                                 const NetScope& where) {
+  if (term->kind != ExprKind::kIdentifier) return nullptr;
+  auto* var = FindVariableByName(where.NameOf(term), where.mod);
   if (!var) return nullptr;
   if (var->is_real) return "real";
   if (var->is_string) return "string";
@@ -93,11 +107,17 @@ static bool IsControlBidirectionalSwitch(GateKind kind) {
   return GateTypeOf(kind) == GateType::kPassEnSwitch;
 }
 
+static bool HasEachSwitchTerminal(const ModuleItem* item) {
+  const size_t kTerminals =
+      IsControlBidirectionalSwitch(item->gate_kind) ? 3 : 2;
+  return item->gate_terminals.size() == kTerminals;
+}
+
 static void CheckBidirUwireTerminals(const ModuleItem* item,
-                                     const RtlirModule* mod, DiagEngine& diag) {
+                                     const NetScope& where, DiagEngine& diag) {
   const auto& terms = item->gate_terminals;
   for (size_t i = 0; i < 2; ++i) {
-    auto* net = TerminalNet(terms[i], mod);
+    auto* net = TerminalNet(terms[i], where);
     if (net && net->net_type == NetType::kUwire) {
       diag.Error(item->loc,
                  "uwire net cannot connect to a bidirectional terminal of a "
@@ -108,11 +128,11 @@ static void CheckBidirUwireTerminals(const ModuleItem* item,
 }
 
 static void CheckResistiveBidirTerminals(const ModuleItem* item,
-                                         const RtlirModule* mod,
+                                         const NetScope& where,
                                          DiagEngine& diag) {
   const auto& terms = item->gate_terminals;
   for (size_t i = 0; i < 2; ++i) {
-    auto* net = TerminalNet(terms[i], mod);
+    auto* net = TerminalNet(terms[i], where);
     if (net && net->is_user_nettype) {
       diag.Error(item->loc,
                  "resistive bidirectional pass switch terminal cannot "
@@ -120,7 +140,7 @@ static void CheckResistiveBidirTerminals(const ModuleItem* item,
                  Subclause("28.8"));
       continue;
     }
-    if (!IsScalarNetOrBitSelect(terms[i], mod)) {
+    if (!MayBeScalarNetOrBitSelect(terms[i], where)) {
       diag.Error(item->loc,
                  "a resistive bidirectional pass switch terminal connects to a "
                  "single bit: a scalar net or one bit selected from a vector "
@@ -131,10 +151,10 @@ static void CheckResistiveBidirTerminals(const ModuleItem* item,
 }
 
 static void CheckBidirControlInputType(const ModuleItem* item,
-                                       const RtlirModule* mod,
+                                       const NetScope& where,
                                        DiagEngine& diag) {
   const auto& terms = item->gate_terminals;
-  if (auto* bad = DisallowedControlVariableKind(terms[2], mod)) {
+  if (auto* bad = DisallowedControlVariableKind(terms[2], where)) {
     diag.Error(item->loc,
                std::format("control input of pass-enable switch cannot be "
                            "of type '{}'; expected a 4-state net, 4-state "
@@ -145,12 +165,12 @@ static void CheckBidirControlInputType(const ModuleItem* item,
 }
 
 static void CheckBidirNettypeCompatibility(
-    const ModuleItem* item, const RtlirModule* mod, DiagEngine& diag,
+    const ModuleItem* item, const NetScope& where, DiagEngine& diag,
     const std::unordered_map<std::string_view, std::string_view>&
         nettype_canonical) {
   const auto& terms = item->gate_terminals;
-  auto* n0 = TerminalNet(terms[0], mod);
-  auto* n1 = TerminalNet(terms[1], mod);
+  auto* n0 = TerminalNet(terms[0], where);
+  auto* n1 = TerminalNet(terms[1], where);
   if (!n0 || !n1) return;
   if (n0->is_user_nettype != n1->is_user_nettype) {
     diag.Error(item->loc,
@@ -159,7 +179,7 @@ static void CheckBidirNettypeCompatibility(
                Subclause("28.8"));
     return;
   }
-  if (n0->is_user_nettype && n1->is_user_nettype &&
+  if (n0->is_user_nettype &&
       !NettypesMatch(n0->nettype_name, n1->nettype_name, nettype_canonical)) {
     diag.Error(item->loc,
                std::format("bidirectional pass switch cannot connect "
@@ -170,104 +190,60 @@ static void CheckBidirNettypeCompatibility(
 }
 
 void ValidateBidirectionalSwitchConnections(
-    const ModuleItem* item, const RtlirModule* mod, DiagEngine& diag,
+    const ModuleItem* item, const RtlirModule* mod,
+    const ScopedDeclarations& names, DiagEngine& diag,
     const std::unordered_map<std::string_view, std::string_view>&
         nettype_canonical) {
-  if (!item || item->kind != ModuleItemKind::kGateInst) return;
-  auto kind = item->gate_kind;
-  if (!IsBidirectionalSwitch(kind)) return;
-  const auto& terms = item->gate_terminals;
-  if (terms.size() < 2) return;
+  const GateKind kKind = item->gate_kind;
+  if (!IsBidirectionalSwitch(kKind) || !HasEachSwitchTerminal(item)) return;
+  const NetScope kWhere{mod, names};
 
-  CheckBidirUwireTerminals(item, mod, diag);
+  CheckBidirUwireTerminals(item, kWhere, diag);
 
-  if (IsResistiveBidirectionalSwitch(kind)) {
-    CheckResistiveBidirTerminals(item, mod, diag);
+  if (IsResistiveBidirectionalSwitch(kKind)) {
+    CheckResistiveBidirTerminals(item, kWhere, diag);
   }
 
-  if (IsControlBidirectionalSwitch(kind) && terms.size() >= 3) {
-    CheckBidirControlInputType(item, mod, diag);
+  if (IsControlBidirectionalSwitch(kKind)) {
+    CheckBidirControlInputType(item, kWhere, diag);
   }
 
-  CheckBidirNettypeCompatibility(item, mod, diag, nettype_canonical);
+  CheckBidirNettypeCompatibility(item, kWhere, diag, nettype_canonical);
 }
 
-static std::vector<size_t> OutputOrInoutTerminalIndices(GateKind kind,
-                                                        size_t nterms) {
-  switch (GateTypeOf(kind)) {
-    case GateType::kNOutputGate: {
-      std::vector<size_t> outs;
-      for (size_t i = 0; i + 1 < nterms; ++i) outs.push_back(i);
-      return outs;
-    }
+static size_t DrivenTerminalCount(const ModuleItem* item) {
+  const size_t kCount = item->gate_terminals.size();
+  if (item->kind == ModuleItemKind::kUdpInst)
+    return std::min<size_t>(kCount, 1);
+  switch (GateTypeOf(item->gate_kind)) {
+    case GateType::kNOutputGate:
+      return kCount - 1;
     case GateType::kPassSwitch:
     case GateType::kPassEnSwitch:
-      return (nterms >= 2) ? std::vector<size_t>{0, 1} : std::vector<size_t>{};
+      return std::min<size_t>(kCount, 2);
     default:
-      return (nterms >= 1) ? std::vector<size_t>{0} : std::vector<size_t>{};
+      return 1;
   }
-}
-
-struct TerminalScope {
-  const RtlirModule* mod;
-  const ScopeMap& scope;
-  const ScopedDeclarations& names;
-};
-
-static uint32_t StructuralNetExprWidth(const Expr* t,
-                                       const TerminalScope& where);
-
-static uint32_t StructuralSelectWidth(const Expr* t, const ScopeMap& scope) {
-  if (!t->index_end) return 1;
-  if (t->is_part_select_plus || t->is_part_select_minus) {
-    auto width = ConstEvalInt(t->index_end, scope);
-    if (width && *width > 0) return static_cast<uint32_t>(*width);
-    return 0;
-  }
-  auto hi = ConstEvalInt(t->index, scope);
-  auto lo = ConstEvalInt(t->index_end, scope);
-  if (!hi || !lo) return 0;
-  int64_t span = (*hi >= *lo) ? (*hi - *lo) : (*lo - *hi);
-  return static_cast<uint32_t>(span + 1);
-}
-
-static uint32_t StructuralConcatWidth(const Expr* t,
-                                      const TerminalScope& where) {
-  uint32_t total = 0;
-  for (const auto* e : t->elements) {
-    uint32_t w = StructuralNetExprWidth(e, where);
-    if (w == 0) return 0;
-    total += w;
-  }
-  return total;
-}
-
-static uint32_t StructuralNetExprWidth(const Expr* t,
-                                       const TerminalScope& where) {
-  if (!t) return 0;
-  switch (t->kind) {
-    case ExprKind::kIdentifier:
-      return LookupNameWidth(
-          DeclaredScopedName(t->text, where.names.scopes, where.names.declared),
-          where.mod);
-    case ExprKind::kSelect:
-      return StructuralSelectWidth(t, where.scope);
-    case ExprKind::kConcatenation:
-      return StructuralConcatWidth(t, where);
-    default:
-      return 0;
-  }
-}
-
-static std::vector<size_t> UdpOutputTerminalIndices(size_t nterms) {
-  return (nterms >= 1) ? std::vector<size_t>{0} : std::vector<size_t>{};
 }
 
 std::vector<size_t> PrimitiveDrivenTerminalIndices(const ModuleItem* item) {
-  const size_t kCount = item->gate_terminals.size();
-  if (item->kind == ModuleItemKind::kUdpInst)
-    return UdpOutputTerminalIndices(kCount);
-  return OutputOrInoutTerminalIndices(item->gate_kind, kCount);
+  std::vector<size_t> indices(DrivenTerminalCount(item));
+  std::iota(indices.begin(), indices.end(), size_t{0});
+  return indices;
+}
+
+static uint32_t StructuralNetExprWidth(const Expr* t, const NetScope& where,
+                                       const ScopeMap& scope) {
+  if (t->kind == ExprKind::kSelect) return SelectLhsWidth(t, scope);
+  if (t->kind == ExprKind::kIdentifier)
+    return LookupNameWidth(where.NameOf(t), where.mod);
+  uint32_t total = 0;
+  for (const Expr* e : t->elements) {
+    const uint32_t kWidth = StructuralNetExprWidth(e, where, scope);
+    if (kWidth == 0) return 0;
+    total += kWidth;
+  }
+  return total;
 }
 
 void ValidatePrimitiveOutputTerminalWidths(const ModuleItem* item,
@@ -275,19 +251,15 @@ void ValidatePrimitiveOutputTerminalWidths(const ModuleItem* item,
                                            const ScopeMap& scope,
                                            const ScopedDeclarations& names,
                                            DiagEngine& diag) {
-  if (!item || (item->kind != ModuleItemKind::kGateInst &&
-                item->kind != ModuleItemKind::kUdpInst)) {
-    return;
-  }
   const bool kIsUdp = item->kind == ModuleItemKind::kUdpInst;
 
-  if (item->inst_range_left || item->inst_range_right) return;
+  if (item->inst_range_left != nullptr) return;
 
   const auto& terms = item->gate_terminals;
   for (size_t i : PrimitiveDrivenTerminalIndices(item)) {
     auto* t = terms[i];
     if (!t) continue;
-    uint32_t w = StructuralNetExprWidth(t, {mod, scope, names});
+    uint32_t w = StructuralNetExprWidth(t, {mod, names}, scope);
     if (w == 0 || w == 1) continue;
     const char* terminal = kIsUdp ? "user-defined primitive output terminal"
                                   : "primitive output or inout terminal";
@@ -344,41 +316,28 @@ static Expr* MakeTernary(Arena& arena, Expr* cond, Expr* t, Expr* f) {
   return tern;
 }
 
-static Expr* BuildNInputGateExpr(Arena& arena, GateKind kind,
-                                 const std::vector<Expr*>& terminals) {
-  std::vector<Expr*> inputs(terminals.begin() + 1, terminals.end());
-  TokenKind op = TokenKind::kAmp;
-  bool invert = false;
+static TokenKind NInputGateOperator(GateKind kind) {
   switch (kind) {
     case GateKind::kAnd:
-      op = TokenKind::kAmp;
-      break;
     case GateKind::kNand:
-      op = TokenKind::kAmp;
-      invert = true;
-      break;
+      return TokenKind::kAmp;
     case GateKind::kOr:
-      op = TokenKind::kPipe;
-      break;
     case GateKind::kNor:
-      op = TokenKind::kPipe;
-      invert = true;
-      break;
-    case GateKind::kXor:
-      op = TokenKind::kCaret;
-      break;
-    case GateKind::kXnor:
-      op = TokenKind::kCaret;
-      invert = true;
-      break;
+      return TokenKind::kPipe;
     default:
-      break;
+      return TokenKind::kCaret;
   }
-  auto* chain = BuildBinaryChain(arena, op, inputs);
-  if (inputs.size() == 1 && !invert) {
-    chain = WrapInvert(arena, WrapInvert(arena, chain));
-  }
-  return invert ? WrapInvert(arena, chain) : chain;
+}
+
+static Expr* BuildNInputGateExpr(Arena& arena, GateKind kind,
+                                 const std::vector<Expr*>& terminals) {
+  const std::vector<Expr*> kInputs(terminals.begin() + 1, terminals.end());
+  const bool kInverts = kind == GateKind::kNand || kind == GateKind::kNor ||
+                        kind == GateKind::kXnor;
+  Expr* chain = BuildBinaryChain(arena, NInputGateOperator(kind), kInputs);
+  if (kInverts) return WrapInvert(arena, chain);
+  if (kInputs.size() > 1) return chain;
+  return WrapInvert(arena, WrapInvert(arena, chain));
 }
 
 static void ApplyGateDelays(RtlirContAssign& ca, const ModuleItem* item) {
@@ -387,18 +346,6 @@ static void ApplyGateDelays(RtlirContAssign& ca, const ModuleItem* item) {
   ca.delay_decay = item->gate_delay_decay;
   ca.drive_strength0 = item->drive_strength0;
   ca.drive_strength1 = item->drive_strength1;
-}
-
-static Expr* BuildOutputGateExpr(Arena& arena, GateKind kind,
-                                 const std::vector<Expr*>& terminals) {
-  switch (kind) {
-    case GateKind::kPullup:
-      return MakeIntLiteral(arena, 1);
-    case GateKind::kPulldown:
-      return MakeIntLiteral(arena, 0);
-    default:
-      return (terminals.size() >= 2) ? terminals.back() : nullptr;
-  }
 }
 
 static void ElaborateBufNotGate(ModuleItem* item, RtlirModule* mod,
@@ -491,7 +438,6 @@ static void ElaboratePullGate(ModuleItem* item, RtlirModule* mod,
                               Arena& arena) {
   auto kind = item->gate_kind;
   auto& terms = item->gate_terminals;
-  if (terms.size() != 1) return;
   bool is_up = (kind == GateKind::kPullup);
   uint8_t driving = is_up ? item->drive_strength1 : item->drive_strength0;
   if (driving == 0) driving = 3;
@@ -515,30 +461,11 @@ static void ElaborateCmosGate(ModuleItem* item, RtlirModule* mod,
                 arena);
 }
 
-static void ElaborateLogicOrOutputGate(ModuleItem* item, RtlirModule* mod,
-                                       Arena& arena) {
-  auto kind = item->gate_kind;
-  auto& terms = item->gate_terminals;
-  Expr* rhs = nullptr;
-  switch (kind) {
-    case GateKind::kAnd:
-    case GateKind::kNand:
-    case GateKind::kOr:
-    case GateKind::kNor:
-    case GateKind::kXor:
-    case GateKind::kXnor:
-      rhs = BuildNInputGateExpr(arena, kind, terms);
-      break;
-    default:
-      rhs = BuildOutputGateExpr(arena, kind, terms);
-      break;
-  }
-
-  if (!rhs) return;
-
+static void ElaborateNInputGate(ModuleItem* item, RtlirModule* mod,
+                                Arena& arena) {
   RtlirContAssign ca;
-  ca.lhs = terms[0];
-  ca.rhs = rhs;
+  ca.lhs = item->gate_terminals[0];
+  ca.rhs = BuildNInputGateExpr(arena, item->gate_kind, item->gate_terminals);
   ca.width = LookupLhsWidth(ca.lhs, mod);
   ApplyGateDelays(ca, item);
   mod->assigns.push_back(ca);
@@ -546,56 +473,42 @@ static void ElaborateLogicOrOutputGate(ModuleItem* item, RtlirModule* mod,
 
 static void ElaborateBidirSwitch(ModuleItem* item, RtlirModule* mod) {
   auto& terms = item->gate_terminals;
-  if (terms.size() < 2) return;
+  if (!HasEachSwitchTerminal(item)) return;
   RtlirBidirSwitch sw;
   sw.kind = item->gate_kind;
   sw.terminal_a = terms[0];
   sw.terminal_b = terms[1];
-  if (IsControlBidirectionalSwitch(item->gate_kind) && terms.size() >= 3) {
-    sw.control = terms[2];
-  }
+  if (IsControlBidirectionalSwitch(item->gate_kind)) sw.control = terms[2];
   sw.turn_on_delay = item->gate_delay;
   sw.turn_off_delay = item->gate_delay_fall;
   mod->bidir_switches.push_back(sw);
 }
 
 static void ElaborateOneGate(ModuleItem* item, RtlirModule* mod, Arena& arena) {
-  auto kind = item->gate_kind;
-  auto& terms = item->gate_terminals;
-  if (terms.empty()) return;
-
-  GateType type = GateTypeOf(kind);
-  if (type == GateType::kNOutputGate) {
-    ElaborateBufNotGate(item, mod, arena);
-    return;
+  switch (GateTypeOf(item->gate_kind)) {
+    case GateType::kNOutputGate:
+      ElaborateBufNotGate(item, mod, arena);
+      break;
+    case GateType::kEnableGate:
+      ElaborateBufifNotifGate(item, mod, arena);
+      break;
+    case GateType::kPassSwitch:
+    case GateType::kPassEnSwitch:
+      ElaborateBidirSwitch(item, mod);
+      break;
+    case GateType::kMosSwitch:
+      ElaborateMosGate(item, mod, arena);
+      break;
+    case GateType::kPullGate:
+      ElaboratePullGate(item, mod, arena);
+      break;
+    case GateType::kCmosSwitch:
+      ElaborateCmosGate(item, mod, arena);
+      break;
+    default:
+      ElaborateNInputGate(item, mod, arena);
+      break;
   }
-
-  if (type == GateType::kEnableGate) {
-    ElaborateBufifNotifGate(item, mod, arena);
-    return;
-  }
-
-  if (IsBidirectionalSwitch(kind)) {
-    ElaborateBidirSwitch(item, mod);
-    return;
-  }
-
-  if (type == GateType::kMosSwitch) {
-    ElaborateMosGate(item, mod, arena);
-    return;
-  }
-
-  if (type == GateType::kPullGate) {
-    ElaboratePullGate(item, mod, arena);
-    return;
-  }
-
-  if (type == GateType::kCmosSwitch) {
-    ElaborateCmosGate(item, mod, arena);
-    return;
-  }
-
-  ElaborateLogicOrOutputGate(item, mod, arena);
 }
 
 std::optional<uint32_t> InstanceArrayLength(const ModuleItem* item,

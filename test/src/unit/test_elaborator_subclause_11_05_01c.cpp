@@ -273,6 +273,25 @@ TEST(PartSelectBoundsElaboration, BoundNamingAProceduresVariableReported) {
   }
 }
 
+TEST(PartSelectBoundsElaboration, AVariableBoundInAConcatenatedTargetReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  wire [7:0] v, w;\n"
+      "  wire a, b;\n"
+      "  int k;\n"
+      "  assign {v[k:0], a} = 9'h1ff;\n"
+      "  assign {w[7:k], b} = 9'h1ff;\n"
+      "endmodule\n",
+      f);
+  for (uint32_t line : {5u, 6u}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "non-indexed part-select bounds shall be "
+                              "constant expressions",
+                              line, "11.5.1"));
+  }
+}
+
 TEST(PartSelectBoundsElaboration, BoundNamingABlocksConstantIsNotReported) {
   ElabFixture f;
   ElaborateSrc(
