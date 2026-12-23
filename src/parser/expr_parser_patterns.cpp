@@ -53,6 +53,12 @@ Expr* Parser::ParseTypeRefExpr() {
     ref->type_value = arena_.Create<DataType>(dtype);
   } else {
     ref->lhs = ParseExpr();
+    if (IsNewExpr(ref->lhs)) {
+      diag_.Error(ref->lhs->range.start,
+                  "'new' is not an expression and cannot be the operand of "
+                  "the type operator",
+                  Subclause("A.8.4"));
+    }
   }
   Expect(TokenKind::kRParen, Subclause("6.23"));
   return ref;

@@ -17,6 +17,7 @@
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
 #include "elaborator/operator_classes.h"
+#include "elaborator/scoped_array_shape.h"
 #include "elaborator/system_function_types.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/type_spelled_by.h"
@@ -36,8 +37,6 @@ struct Shape {
   bool four_state = false;
   DataTypeKind real_kind = DataTypeKind::kImplicit;
 };
-
-constexpr int kMaxNameHops = 16;
 
 bool IsReal(const Shape& shape) {
   return shape.real_kind != DataTypeKind::kImplicit;
@@ -100,9 +99,14 @@ std::optional<Shape> OperandShape(const Expr* expr,
   return ShapeOf(*type, scope);
 }
 
+std::optional<Shape> IntegralOnly(std::optional<Shape> shape) {
+  if (shape && IsReal(*shape)) return std::nullopt;
+  return shape;
+}
+
 std::optional<DeclaredValue> AsValue(std::optional<DataType> type) {
   if (!type) return std::nullopt;
-  return DeclaredValue{std::move(*type), 0};
+  return DeclaredValue{std::move(*type)};
 }
 
 std::optional<DeclaredValue> ValueOf(const Expr* expr,
@@ -123,12 +127,10 @@ std::optional<uint32_t> SelectedCount(const Expr* select,
 
 const DataType* PackedArrayType(const DataType& type,
                                 const TypedefMap& typedefs) {
-  const DataType* at = &type;
-  for (int hops = 0; at != nullptr && hops < kMaxNameHops; ++hops) {
+  for (const DataType* at = &type; at != nullptr;
+       at = FindNamedType(*at, typedefs)) {
     if (at->kind == DataTypeKind::kEnum) return nullptr;
     if (at->packed_dim_left != nullptr) return at;
-    if (at->kind != DataTypeKind::kNamed) return nullptr;
-    at = FindNamedType(*at, typedefs);
   }
   return nullptr;
 }
@@ -161,8 +163,8 @@ std::optional<DataType> PackedPart(const DataType& array, const Expr* select,
 
 std::optional<DataType> SelectedBits(const DataType& type, const Expr* select,
                                      const ExprTypeScope& scope) {
-  std::optional<Shape> whole = ShapeOf(type, scope);
-  if (!whole || IsReal(*whole)) return std::nullopt;
+  std::optional<Shape> whole = IntegralOnly(ShapeOf(type, scope));
+  if (!whole) return std::nullopt;
   if (select->index_end == nullptr)
     return TypeOfShape(OneBit(whole->four_state), scope.arena);
   std::optional<uint32_t> count = SelectedCount(select, scope.constants);
@@ -183,37 +185,27 @@ std::optional<DataType> PackedSelectType(const DataType& type,
   return PackedPart(*array, select, scope);
 }
 
-}  // namespace
-
-DeclaredValue UnderDims(DataType type, const std::vector<Expr*>& dims,
-                        const ExprTypeScope& scope) {
-  DeclaredValue value{std::move(type), static_cast<uint32_t>(dims.size())};
-  value.dims = dims;
-  if (!dims.empty())
-    value.outermost = UnpackedDimKind(dims.front(), *scope.array_tables);
-  return value;
+UnpackedKind OutermostKind(const DeclaredValue& array,
+                           const ExprTypeScope& scope) {
+  return UnpackedDimKind(array.dims.front(), *scope.array_tables);
 }
 
-namespace {
-
-void DropOutermostDim(DeclaredValue& value, const ExprTypeScope& scope) {
-  --value.unpacked_dims;
-  if (value.dims.empty()) return;
-  value.dims.erase(value.dims.begin());
-  if (value.dims.empty() || scope.array_tables == nullptr) return;
-  value.outermost = UnpackedDimKind(value.dims.front(), *scope.array_tables);
-  value.index_type = IndexDimType(value.dims.front());
+DeclaredValue ElementOf(const DeclaredValue& array) {
+  return DeclaredValue{
+      array.type, std::vector<Expr*>(array.dims.begin() + 1, array.dims.end())};
 }
 
 std::optional<DeclaredValue> SelectedValue(const Expr* select,
                                            const ExprTypeScope& scope) {
   std::optional<DeclaredValue> base = ValueOf(select->base, scope);
-  if (!base || base->outermost != UnpackedKind::kFixed) return std::nullopt;
-  if (base->unpacked_dims == 0)
+  if (!base) return std::nullopt;
+  if (base->dims.empty())
     return AsValue(PackedSelectType(base->type, select, scope));
-  if (select->index_end != nullptr) return std::nullopt;
-  DropOutermostDim(*base, scope);
-  return base;
+  if (select->index_end != nullptr ||
+      OutermostKind(*base, scope) != UnpackedKind::kFixed) {
+    return std::nullopt;
+  }
+  return ElementOf(*base);
 }
 
 std::optional<DeclaredValue> ClassMemberValue(const DataType& handle,
@@ -221,7 +213,7 @@ std::optional<DeclaredValue> ClassMemberValue(const DataType& handle,
                                               const ExprTypeScope& scope) {
   std::optional<UnpackedArrayType> member = scope.class_member(handle, name);
   if (!member) return std::nullopt;
-  return UnderDims(std::move(member->element), member->dims, scope);
+  return DeclaredValue{std::move(member->element), std::move(member->dims)};
 }
 
 std::optional<DeclaredValue> ValueBehindScope(std::string_view prefix,
@@ -237,7 +229,6 @@ std::optional<DeclaredValue> ClassScopedValue(const Expr* access,
 
 std::optional<DeclaredValue> MemberValue(const Expr* access,
                                          const ExprTypeScope& scope) {
-  if (access->rhs == nullptr) return std::nullopt;
   if (access->is_scope_resolution) {
     if (std::optional<DeclaredValue> behind =
             ValueBehindScope(access->lhs->text, access->rhs->text, scope)) {
@@ -246,7 +237,7 @@ std::optional<DeclaredValue> MemberValue(const Expr* access,
     return ClassScopedValue(access, scope);
   }
   std::optional<DeclaredValue> base = ValueOf(access->lhs, scope);
-  if (!base || base->unpacked_dims != 0) return std::nullopt;
+  if (!base || !base->dims.empty()) return std::nullopt;
   const DataType* aggregate = ResolvedAggregateType(
       base->type, scope.typedefs, scope.constants, scope.arena);
   if (aggregate == nullptr)
@@ -254,7 +245,7 @@ std::optional<DeclaredValue> MemberValue(const Expr* access,
   auto member = std::ranges::find(aggregate->struct_members, access->rhs->text,
                                   &StructMember::name);
   if (member == aggregate->struct_members.end()) return std::nullopt;
-  return UnderDims(MemberWrittenType(*member), member->unpacked_dims, scope);
+  return DeclaredValue{MemberWrittenType(*member), member->unpacked_dims};
 }
 
 using TypeNameByMethod = std::pair<std::string_view, std::string_view>;
@@ -272,6 +263,8 @@ constexpr std::array<TypeNameByMethod, 12> kStringMethodTypes = {
      {"atobin", "integer"},
      {"atoreal", "real"}}};
 
+using MethodNames = std::span<const std::string_view>;
+
 constexpr std::array<std::string_view, 4> kEnumerationSteps = {"first", "last",
                                                                "next", "prev"};
 
@@ -286,6 +279,13 @@ constexpr std::array<std::string_view, 4> kIndexLocators = {
 constexpr std::array<std::string_view, 5> kReductionMethods = {
     "sum", "product", "and", "or", "xor"};
 
+constexpr std::array<std::string_view, 2> kQueuePops = {"pop_front",
+                                                        "pop_back"};
+
+bool Among(MethodNames names, std::string_view method) {
+  return std::ranges::find(names, method) != names.end();
+}
+
 std::optional<DataType> StringMethodType(std::string_view method) {
   auto it =
       std::ranges::find(kStringMethodTypes, method, &TypeNameByMethod::first);
@@ -295,135 +295,124 @@ std::optional<DataType> StringMethodType(std::string_view method) {
 
 std::optional<DataType> EnumerationMethodType(const DataType& enumeration,
                                               std::string_view method) {
-  if (std::ranges::find(kEnumerationSteps, method) != kEnumerationSteps.end())
-    return enumeration;
+  if (Among(kEnumerationSteps, method)) return enumeration;
   if (method == "num") return TypeNameToDataType("int");
   if (method == "name") return TypeNameToDataType("string");
   return std::nullopt;
 }
 
 bool GivesAnInt(UnpackedKind kind, std::string_view method) {
-  if (kind == UnpackedKind::kAssociative) {
-    return std::ranges::find(kAssociativeIntMethods, method) !=
-           kAssociativeIntMethods.end();
-  }
+  if (kind == UnpackedKind::kAssociative)
+    return Among(kAssociativeIntMethods, method);
   return kind != UnpackedKind::kFixed && method == "size";
 }
 
-std::string_view IteratorName(const Expr* host) {
-  if (host->kind == ExprKind::kCall && !host->args.empty() &&
-      host->args.front() != nullptr &&
-      host->args.front()->kind == ExprKind::kIdentifier) {
-    return host->args.front()->text;
-  }
-  return "item";
+std::optional<DataType> IndexTypeOf(const DeclaredValue& array,
+                                    const ExprTypeScope& scope) {
+  if (OutermostKind(array, scope) == UnpackedKind::kAssociative)
+    return IndexDimType(array.dims.front());
+  return TypeNameToDataType("int");
 }
 
 std::optional<DataType> WithClauseType(const Expr* host,
                                        const DeclaredValue& array,
                                        const ExprTypeScope& scope) {
-  const std::string_view kIterator = IteratorName(host);
-  const DeclaredValue kElement{array.type, array.unpacked_dims - 1};
+  const TypedIterator kIterator{.name = NameGiven(*host, 0, "item"),
+                                .index_method = NameGiven(*host, 1, "index"),
+                                .index = IndexTypeOf(array, scope),
+                                .outer = scope.iterator};
   ExprTypeScope within = scope;
   within.value_named =
       [&](std::string_view name) -> std::optional<DeclaredValue> {
-    if (name == kIterator) return kElement;
+    if (name == kIterator.name) return ElementOf(array);
     return scope.value_named(name);
   };
-  within.iterator = kIterator;
-  within.iterator_index = array.outermost == UnpackedKind::kAssociative
-                              ? array.index_type
-                              : TypeNameToDataType("int");
+  within.iterator = &kIterator;
   return ExprSelfType(host->with_expr, within);
 }
 
-std::optional<DataType> ReductionType(const Expr* host,
-                                      const DeclaredValue& array,
-                                      const ExprTypeScope& scope) {
-  if (host->with_expr != nullptr) return WithClauseType(host, array, scope);
-  if (array.unpacked_dims != 1) return std::nullopt;
-  return array.type;
-}
-
-std::optional<DataType> ArrayMethodType(const Expr* host,
-                                        std::string_view method,
-                                        const DeclaredValue& array,
-                                        const ExprTypeScope& scope) {
-  if (std::ranges::find(kReductionMethods, method) != kReductionMethods.end())
-    return ReductionType(host, array, scope);
-  if (GivesAnInt(array.outermost, method)) return TypeNameToDataType("int");
-  bool pops = method == "pop_front" || method == "pop_back";
-  if (!pops || array.outermost != UnpackedKind::kQueue ||
-      array.unpacked_dims != 1) {
-    return std::nullopt;
-  }
-  return array.type;
-}
-
-bool IsIterator(const Expr* receiver, const ExprTypeScope& scope) {
-  return !scope.iterator.empty() && receiver != nullptr &&
-         receiver->kind == ExprKind::kIdentifier &&
-         receiver->text == scope.iterator;
-}
-
-std::optional<DataType> BuiltinMethodType(const Expr* host,
-                                          const ExprTypeScope& scope) {
-  const Expr* member = BuiltinMethodMember(host);
-  if (member == nullptr) return std::nullopt;
-  const std::string_view kMethod = member->rhs->text;
-  if (kMethod == "index" && IsIterator(member->lhs, scope))
-    return scope.iterator_index;
-  std::optional<DeclaredValue> receiver = ValueOf(member->lhs, scope);
-  if (!receiver) return std::nullopt;
-  if (receiver->unpacked_dims != 0)
-    return ArrayMethodType(host, kMethod, *receiver, scope);
-  DataTypeKind kind = ResolvedTypeKind(receiver->type, scope.typedefs);
-  if (kind == DataTypeKind::kString) return StringMethodType(kMethod);
-  if (kind == DataTypeKind::kEnum)
-    return EnumerationMethodType(receiver->type, kMethod);
-  return std::nullopt;
-}
-
-UnpackedArrayType QueueOf(DataType element, std::span<Expr* const> inner,
-                          Arena& arena) {
+DeclaredValue QueueOf(DeclaredValue element, Arena& arena) {
   auto* queue = arena.Create<Expr>();
   queue->kind = ExprKind::kIdentifier;
   queue->text = "$";
-  std::vector<Expr*> dims{queue};
-  dims.insert(dims.end(), inner.begin(), inner.end());
-  return UnpackedArrayType{std::move(element), std::move(dims)};
+  element.dims.insert(element.dims.begin(), queue);
+  return element;
 }
 
-std::optional<UnpackedArrayType> LocatorType(const Expr* host,
-                                             const ExprTypeScope& scope) {
+std::optional<DeclaredValue> IndexQueue(const DeclaredValue& array,
+                                        const ExprTypeScope& scope) {
+  std::optional<DataType> index = IndexTypeOf(array, scope);
+  if (!index) return std::nullopt;
+  return QueueOf(DeclaredValue{std::move(*index)}, scope.arena);
+}
+
+std::optional<DeclaredValue> ArrayMethodValue(const Expr* host,
+                                              std::string_view method,
+                                              const DeclaredValue& array,
+                                              const ExprTypeScope& scope) {
+  if (Among(kReductionMethods, method)) {
+    if (host->with_expr == nullptr) return ElementOf(array);
+    return AsValue(WithClauseType(host, array, scope));
+  }
+  if (Among(kElementLocators, method))
+    return QueueOf(ElementOf(array), scope.arena);
+  if (Among(kIndexLocators, method)) return IndexQueue(array, scope);
+  const UnpackedKind kKind = OutermostKind(array, scope);
+  if (GivesAnInt(kKind, method))
+    return DeclaredValue{TypeNameToDataType("int")};
+  if (kKind == UnpackedKind::kQueue && Among(kQueuePops, method))
+    return ElementOf(array);
+  return std::nullopt;
+}
+
+std::optional<DataType> IteratorIndexType(const Expr* access,
+                                          const ExprTypeScope& scope) {
+  if (access->lhs->kind != ExprKind::kIdentifier) return std::nullopt;
+  for (const TypedIterator* at = scope.iterator; at != nullptr;
+       at = at->outer) {
+    if (at->name != access->lhs->text) continue;
+    return access->rhs->text == at->index_method ? at->index : std::nullopt;
+  }
+  return std::nullopt;
+}
+
+std::optional<DeclaredValue> BuiltinMethodValue(const Expr* host,
+                                                const ExprTypeScope& scope) {
   const Expr* member = BuiltinMethodMember(host);
   if (member == nullptr) return std::nullopt;
   const std::string_view kMethod = member->rhs->text;
-  const bool kElements =
-      std::ranges::find(kElementLocators, kMethod) != kElementLocators.end();
-  if (!kElements &&
-      std::ranges::find(kIndexLocators, kMethod) == kIndexLocators.end()) {
-    return std::nullopt;
-  }
-  std::optional<DeclaredValue> array = ValueOf(member->lhs, scope);
-  if (!array || array->unpacked_dims == 0 ||
-      array->dims.size() != array->unpacked_dims) {
-    return std::nullopt;
-  }
-  if (kElements) {
-    return QueueOf(array->type, std::span(array->dims).subspan(1), scope.arena);
-  }
-  if (array->outermost != UnpackedKind::kAssociative)
-    return QueueOf(TypeNameToDataType("int"), {}, scope.arena);
-  if (!array->index_type) return std::nullopt;
-  return QueueOf(*array->index_type, {}, scope.arena);
+  std::optional<DeclaredValue> receiver = ValueOf(member->lhs, scope);
+  if (!receiver) return std::nullopt;
+  if (!receiver->dims.empty())
+    return ArrayMethodValue(host, kMethod, *receiver, scope);
+  DataTypeKind kind = ResolvedTypeKind(receiver->type, scope.typedefs);
+  if (kind == DataTypeKind::kString) return AsValue(StringMethodType(kMethod));
+  if (kind == DataTypeKind::kEnum)
+    return AsValue(EnumerationMethodType(receiver->type, kMethod));
+  return std::nullopt;
 }
 
 std::optional<DeclaredValue> MemberOrMethodValue(const Expr* access,
                                                  const ExprTypeScope& scope) {
   if (std::optional<DeclaredValue> member = MemberValue(access, scope))
     return member;
-  return AsValue(BuiltinMethodType(access, scope));
+  if (std::optional<DataType> index = IteratorIndexType(access, scope))
+    return AsValue(std::move(index));
+  return BuiltinMethodValue(access, scope);
+}
+
+std::optional<DeclaredValue> CallValue(const Expr* call,
+                                       const ExprTypeScope& scope) {
+  const Expr* method = call->lhs;
+  if (method == nullptr || method->kind != ExprKind::kMemberAccess ||
+      method->is_scope_resolution) {
+    return AsValue(scope.call_returns(call));
+  }
+  if (std::optional<DataType> index = IteratorIndexType(method, scope))
+    return AsValue(std::move(index));
+  if (std::optional<DeclaredValue> builtin = BuiltinMethodValue(call, scope))
+    return builtin;
+  return MemberValue(method, scope);
 }
 
 std::optional<DeclaredValue> ValueOf(const Expr* expr,
@@ -437,46 +426,35 @@ std::optional<DeclaredValue> ValueOf(const Expr* expr,
       return SelectedValue(expr, scope);
     case ExprKind::kMemberAccess:
       return MemberOrMethodValue(expr, scope);
+    case ExprKind::kCall:
+      return CallValue(expr, scope);
     default:
       return AsValue(ExprSelfType(expr, scope));
   }
 }
 
-std::optional<DataType> CallType(const Expr* call, const ExprTypeScope& scope) {
-  if (std::optional<DataType> builtin = BuiltinMethodType(call, scope))
-    return builtin;
-  const Expr* method = call->lhs;
-  if (method != nullptr && method->kind == ExprKind::kMemberAccess &&
-      !method->is_scope_resolution) {
-    std::optional<DeclaredValue> result = MemberValue(method, scope);
-    if (!result || result->unpacked_dims != 0) return std::nullopt;
-    return std::move(result->type);
-  }
-  return scope.call_returns(call);
-}
-
 std::optional<DataType> WholeValueType(const Expr* expr,
                                        const ExprTypeScope& scope) {
   std::optional<DeclaredValue> value = ValueOf(expr, scope);
-  if (!value || value->unpacked_dims != 0) return std::nullopt;
+  if (!value || !value->dims.empty()) return std::nullopt;
   return std::move(value->type);
 }
 
 std::optional<DataType> Resigned(const Expr* operand, bool is_signed,
                                  const ExprTypeScope& scope) {
-  std::optional<Shape> shape = OperandShape(operand, scope);
-  if (!shape || IsReal(*shape)) return std::nullopt;
+  std::optional<Shape> shape = IntegralOnly(OperandShape(operand, scope));
+  if (!shape) return std::nullopt;
   shape->is_signed = is_signed;
   return TypeOfShape(*shape, scope.arena);
 }
 
 std::optional<DataType> SizeCastType(const Expr* cast,
                                      const ExprTypeScope& scope) {
-  std::optional<int64_t> size = ConstEvalInt(cast->rhs, scope.constants);
-  std::optional<Shape> operand = OperandShape(cast->lhs, scope);
-  if (!size || *size <= 0 || !operand || IsReal(*operand)) return std::nullopt;
+  const int64_t kSize = ConstEvalInt(cast->rhs, scope.constants).value_or(0);
+  std::optional<Shape> operand = IntegralOnly(OperandShape(cast->lhs, scope));
+  if (kSize <= 0 || !operand) return std::nullopt;
   return TypeOfShape(
-      {static_cast<uint32_t>(*size), operand->is_signed, operand->four_state},
+      {static_cast<uint32_t>(kSize), operand->is_signed, operand->four_state},
       scope.arena);
 }
 
@@ -512,18 +490,14 @@ std::optional<DataType> CastType(const Expr* cast, const ExprTypeScope& scope) {
   return CastToWrittenType(cast, scope);
 }
 
-std::optional<DataType> FirstArgumentType(const Expr* call,
-                                          const ExprTypeScope& scope) {
-  if (call->args.empty()) return std::nullopt;
-  return ExprSelfType(call->args.front(), scope);
+const Expr* FirstArgument(const Expr* call) {
+  return call->args.empty() ? nullptr : call->args.front();
 }
 
 std::optional<DataType> SystemCallType(const Expr* call,
                                        const ExprTypeScope& scope) {
-  if (call->callee == "$signed" || call->callee == "$unsigned") {
-    if (call->args.empty()) return std::nullopt;
-    return Resigned(call->args.front(), call->callee == "$signed", scope);
-  }
+  if (call->callee == "$signed" || call->callee == "$unsigned")
+    return Resigned(FirstArgument(call), call->callee == "$signed", scope);
   auto listed = std::ranges::find(kSystemFunctionTypes, call->callee,
                                   &SystemFunctionType::name);
   if (listed != kSystemFunctionTypes.end()) {
@@ -533,7 +507,7 @@ std::optional<DataType> SystemCallType(const Expr* call,
   }
   if (std::ranges::find(kArgumentTypedFunctions, call->callee) !=
       kArgumentTypedFunctions.end()) {
-    return FirstArgumentType(call, scope);
+    return ExprSelfType(FirstArgument(call), scope);
   }
   if (std::ranges::find(kRealSystemFunctions, call->callee) !=
       kRealSystemFunctions.end()) {
@@ -590,8 +564,9 @@ std::optional<Shape> JoinedShape(const std::vector<Expr*>& operands,
                                  const ExprTypeScope& scope) {
   Shape joined;
   for (const Expr* operand : operands) {
-    std::optional<Shape> part = OperandShape(operand, scope);
-    if (!part || IsReal(*part)) return std::nullopt;
+    if (IsZeroReplicate(operand, scope.constants)) continue;
+    std::optional<Shape> part = IntegralOnly(OperandShape(operand, scope));
+    if (!part) return std::nullopt;
     joined.width += part->width;
     joined.four_state = joined.four_state || part->four_state;
   }
@@ -608,11 +583,11 @@ std::optional<DataType> ConcatenationType(const Expr* concatenation,
 
 std::optional<DataType> ReplicationType(const Expr* replication,
                                         const ExprTypeScope& scope) {
-  std::optional<int64_t> count =
-      ConstEvalInt(replication->repeat_count, scope.constants);
+  const int64_t kCount =
+      ConstEvalInt(replication->repeat_count, scope.constants).value_or(0);
   std::optional<Shape> joined = JoinedShape(replication->elements, scope);
-  if (!count || *count <= 0 || !joined) return std::nullopt;
-  joined->width *= static_cast<uint32_t>(*count);
+  if (kCount <= 0 || !joined) return std::nullopt;
+  joined->width *= static_cast<uint32_t>(kCount);
   return TypeOfShape(*joined, scope.arena);
 }
 
@@ -662,23 +637,11 @@ DataType VectorType(uint32_t width, bool is_signed, bool four_state,
   return type;
 }
 
-std::optional<DeclaredValue> ExprValue(const Expr* expr,
-                                       const ExprTypeScope& scope) {
-  return ValueOf(expr, scope);
-}
-
-std::optional<UnpackedArrayType> ValueArrayType(const DeclaredValue& value) {
-  if (value.dims.size() != value.unpacked_dims) return std::nullopt;
-  return UnpackedArrayType{value.type, value.dims};
-}
-
 std::optional<UnpackedArrayType> ExprSelfArrayType(const Expr* expr,
                                                    const ExprTypeScope& scope) {
-  if (std::optional<UnpackedArrayType> located = LocatorType(expr, scope))
-    return located;
   std::optional<DeclaredValue> value = ValueOf(expr, scope);
   if (!value) return std::nullopt;
-  return ValueArrayType(*value);
+  return UnpackedArrayType{std::move(value->type), std::move(value->dims)};
 }
 
 std::optional<DataType> ExprSelfType(const Expr* expr,
@@ -688,9 +651,8 @@ std::optional<DataType> ExprSelfType(const Expr* expr,
     case ExprKind::kIdentifier:
     case ExprKind::kSelect:
     case ExprKind::kMemberAccess:
-      return WholeValueType(expr, scope);
     case ExprKind::kCall:
-      return CallType(expr, scope);
+      return WholeValueType(expr, scope);
     case ExprKind::kCast:
       return CastType(expr, scope);
     case ExprKind::kSystemCall:

@@ -600,6 +600,12 @@ bool TakesIndexInScope(const ScopedShape& array, const ScopedShape& argument,
                          CheckedTypeOf(*kIndex, scope), &scope.unit);
 }
 
+std::string_view NameGiven(const Expr& call, std::size_t at,
+                           std::string_view by_default) {
+  const bool kGiven = at < call.args.size() && call.args[at] != nullptr;
+  return kGiven ? call.args[at]->text : by_default;
+}
+
 const ScopedIterator* IteratorIndexed(const Expr& access,
                                       const ScopedIterator& iterator) {
   if (access.kind != ExprKind::kMemberAccess ||

@@ -394,12 +394,9 @@ std::optional<DeclaredValue> ScopeValue(const DeclaringScope& scope,
     return DeclaredValue{std::move(*constant)};
   }
   if (!DeclaresValue(*item)) return std::nullopt;
-  DeclaredValue value{ValueTypeBehindScope(*item, scope, outer.arena),
-                      static_cast<uint32_t>(item->unpacked_dims.size())};
-  if (item->unpacked_dims.empty()) return value;
-  value.dims = DimsBehindScope(item->unpacked_dims, scope, outer.arena);
-  value.outermost = UnpackedDimKind(value.dims.front(), outer.tables);
-  return value;
+  return DeclaredValue{
+      ValueTypeBehindScope(*item, scope, outer.arena),
+      DimsBehindScope(item->unpacked_dims, scope, outer.arena)};
 }
 
 static std::vector<ModuleItem*> UnitItemsSearched(const OuterScope& outer) {

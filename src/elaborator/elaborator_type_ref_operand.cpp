@@ -348,7 +348,7 @@ std::optional<UnpackedArrayType> ElaboratorOperationRules::TypeRefOperandArray(
     InOperandScope(mod, [&](const ExprTypeScope& scope) {
       if (std::optional<DeclaredValue> declared =
               scope.value_named(written->type_name)) {
-        value = ValueArrayType(*declared);
+        value = UnpackedArrayType{declared->type, declared->dims};
       }
     });
     if (value) return value;
@@ -422,10 +422,7 @@ static DataType EnumConstantType(const RtlirVariable& constant,
 
 static DeclaredValue ParamValueOf(const RtlirParamDecl& param, Arena& arena) {
   DeclaredValue value{ParamValueType(param, arena)};
-  if (param.unpacked_dims != nullptr) {
-    value.dims = *param.unpacked_dims;
-    value.unpacked_dims = static_cast<uint32_t>(value.dims.size());
-  }
+  if (param.unpacked_dims != nullptr) value.dims = *param.unpacked_dims;
   return value;
 }
 
@@ -474,7 +471,6 @@ void ElaboratorOperationRules::InExprTypeScope(
                           .reference = module_decl_path_.empty()
                                            ? nullptr
                                            : module_decl_path_.back(),
-                          .tables = kTables,
                           .arena = arena_,
                           .constants = cu_param_scope_};
   ValueLookup lookup{mod, gen_prefix_scopes_, typedefs_, arena_, kOuter};
@@ -489,7 +485,7 @@ void ElaboratorOperationRules::InExprTypeScope(
   scope.value_named =
       [&](std::string_view name) -> std::optional<DeclaredValue> {
     if (const BlockValue* local = InnermostBlockValue(name))
-      return UnderDims(*local->type, *local->dims, scope);
+      return DeclaredValue{*local->type, *local->dims};
     return ValueIn(name, lookup);
   };
   scope.class_member = [this, &constants](const DataType& handle,
@@ -527,7 +523,6 @@ void ElaboratorOperationRules::InUnitExprTypeScope(
   const TypeShapeTables kTables = ArrayTables();
   const OuterScope kOuter{.unit = unit_,
                           .reference = nullptr,
-                          .tables = kTables,
                           .arena = arena_,
                           .constants = cu_param_scope_};
   const PackageDecl* pkg = type_ref_package_;
@@ -543,7 +538,7 @@ void ElaboratorOperationRules::InUnitExprTypeScope(
   scope.value_named =
       [&](std::string_view name) -> std::optional<DeclaredValue> {
     if (const BlockValue* local = InnermostBlockValue(name))
-      return ValueInPackage(UnderDims(*local->type, *local->dims, scope), pkg);
+      return ValueInPackage(DeclaredValue{*local->type, *local->dims}, pkg);
     return UnitScopeValue(kDeclaring, name, kOuter);
   };
   scope.scoped_value =

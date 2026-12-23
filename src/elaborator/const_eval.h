@@ -158,6 +158,8 @@ std::optional<int64_t> ConstEvalInt(const Expr* expr);
 
 std::optional<int64_t> ConstEvalInt(const Expr* expr, const ScopeMap& scope);
 
+bool IsZeroReplicate(const Expr* expr, const ScopeMap& scope);
+
 std::optional<int64_t> FoldDeclaredParamValue(const Expr* expr,
                                               const DataType& type,
                                               const ScopeMap& scope);

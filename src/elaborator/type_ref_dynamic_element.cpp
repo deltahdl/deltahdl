@@ -19,9 +19,6 @@ namespace delta {
 namespace {
 
 bool IsDynamicObject(const Expr* base, const ExprTypeScope& scope) {
-  std::optional<DeclaredValue> value = ExprValue(base, scope);
-  if (value && value->unpacked_dims != 0)
-    return value->outermost != UnpackedKind::kFixed;
   std::optional<UnpackedArrayType> array = ExprSelfArrayType(base, scope);
   if (!array) return false;
   UnpackedArrayType whole = WithTypedefDims(

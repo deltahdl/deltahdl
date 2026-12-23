@@ -99,12 +99,6 @@ bool IsMethodOfKind(UnpackedKind kind, std::string_view name) {
   }
 }
 
-std::string_view NameGiven(const Expr& call, std::size_t at,
-                           std::string_view by_default) {
-  const bool kGiven = at < call.args.size() && call.args[at] != nullptr;
-  return kGiven ? call.args[at]->text : by_default;
-}
-
 ScopedIterator IteratorOf(const MethodSite& site, const ScopedIterator& outer) {
   return {.name = NameGiven(site.e, 0, "item"),
           .visited = &site.shape,

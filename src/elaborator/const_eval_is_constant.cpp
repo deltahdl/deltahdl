@@ -152,6 +152,11 @@ static bool IsConstantMinTypMaxExpr(const Expr* expr, const ScopeMap& scope) {
          IsConstantExpr(expr->rhs, scope);
 }
 
+bool IsZeroReplicate(const Expr* expr, const ScopeMap& scope) {
+  return expr->kind == ExprKind::kReplicate &&
+         ConstEvalInt(expr->repeat_count, scope) == 0;
+}
+
 bool IsConstantExpr(const Expr* expr, const ScopeMap& scope) {
   if (!expr) return false;
 

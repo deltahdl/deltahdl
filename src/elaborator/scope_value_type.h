@@ -100,7 +100,6 @@ const PackageDecl* PackageNamed(const CompilationUnit& unit,
 struct OuterScope {
   const CompilationUnit* unit;
   const ModuleDecl* reference;
-  const TypeShapeTables& tables;
   Arena& arena;
   const ScopeMap& constants;
 };

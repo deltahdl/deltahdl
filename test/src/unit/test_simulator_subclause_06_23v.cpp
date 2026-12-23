@@ -1,9 +1,11 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
 #include <string_view>
 
 #include "fixture_simulator.h"
+#include "helpers_scheduler.h"
 
 using namespace delta;
 
@@ -86,6 +88,66 @@ TEST(TypeOperatorOfSpecializationTypedefSim, TakesEachOperand) {
       "           e6.m);\n"
       "end\n",
       "10 3 9 12 6 5\n");
+}
+
+TEST(TypeOfArrayExpressionSim, AQueuesPopGivesTheElementWithItsDimensions) {
+  const std::string kSrc =
+      "module t;\n"
+      "  typedef int i2_t [2];\n"
+      "  int qq [$][2];\n"
+      "  var type(qq.pop_front()) d;\n"
+      "  bit [2:0] r;\n"
+      "  int n;\n"
+      "  initial begin\n"
+      "    r[0] = type(qq.pop_front()) == type(i2_t);\n"
+      "    r[1] = type(qq.pop_back()) == type(i2_t);\n"
+      "    r[2] = type(qq.pop_back()) == type(int);\n"
+      "    n = $size(d);\n"
+      "  end\n"
+      "endmodule\n";
+  EXPECT_EQ(RunAndGet(kSrc, "r"), 3u);
+  EXPECT_EQ(RunAndGet(kSrc, "n"), 2u);
+}
+
+TEST(TypeOfArrayExpressionSim, AnIndexLocatorTakesTheIndexTypeInEveryPlace) {
+  EXPECT_EQ(
+      RunAndGet(
+          "package pk;\n"
+          "  int pa [byte];\n"
+          "endpackage\n"
+          "module t;\n"
+          "  import pk::pa;\n"
+          "  typedef byte bq_t [$];\n"
+          "  class K;\n"
+          "    int ka [byte];\n"
+          "  endclass\n"
+          "  K k;\n"
+          "  bit [3:0] r;\n"
+          "  initial begin\n"
+          "    int la [byte];\n"
+          "    r[0] = type(pa.find_index with (item > 1)) == type(bq_t);\n"
+          "    r[1] = type(k.ka.unique_index()) == type(bq_t);\n"
+          "    r[2] = type(la.unique_index()) == type(bq_t);\n"
+          "    r[3] = type(la.unique_index()) == type(la.unique());\n"
+          "  end\n"
+          "endmodule\n",
+          "r"),
+      7u);
+}
+
+TEST(TypeOfArrayExpressionSim, AnElementIsTakenThroughALongChainOfTypedefs) {
+  std::string src = "module t;\n  typedef logic [1:0][3:0] t0;\n";
+  for (int k = 1; k <= 20; ++k)
+    src += std::format("  typedef t{} t{};\n", k - 1, k);
+  src +=
+      "  t20 v;\n"
+      "  bit [1:0] r;\n"
+      "  initial begin\n"
+      "    r[0] = type(v[1]) == type(logic [3:0]);\n"
+      "    r[1] = type(v[1]) == type(logic);\n"
+      "  end\n"
+      "endmodule\n";
+  EXPECT_EQ(RunAndGet(src, "r"), 1u);
 }
 
 }  // namespace

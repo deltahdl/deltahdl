@@ -552,12 +552,6 @@ void ElaboratorOperationRules::WalkExprForReplicateMultiplier(
   for (auto* arg : expr->args) WalkExprForReplicateMultiplier(arg);
 }
 
-static bool IsZeroReplicate(const Expr* expr, const ScopeMap& scope) {
-  if (expr->kind != ExprKind::kReplicate) return false;
-  auto val = ConstEvalInt(expr->repeat_count, scope);
-  return val && *val == 0;
-}
-
 static void CheckZeroReplicateStandalone(const Expr* expr,
                                          const ScopeMap& scope,
                                          DiagEngine& diag);

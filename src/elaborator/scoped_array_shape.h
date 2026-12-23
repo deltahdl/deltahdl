@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <string>
@@ -42,6 +43,9 @@ struct ScopedIterator {
   const ScopedIterator* outer = nullptr;
   std::string_view index_method = "index";
 };
+
+std::string_view NameGiven(const Expr& call, std::size_t at,
+                           std::string_view by_default);
 
 const ScopedIterator* IteratorIndexed(const Expr& access,
                                       const ScopedIterator& iterator);

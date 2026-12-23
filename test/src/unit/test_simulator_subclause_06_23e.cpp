@@ -65,6 +65,18 @@ constexpr const char* kOperands =
     "  logic [3:0] u [2];\n"
     "  wire [3:0] un [2];\n"
     "  int m [2][3];\n"
+    "  int am [byte][3];\n"
+    "  int fq [2][$];\n"
+    "  realtime rt;\n"
+    "  typedef union packed {\n"
+    "    bit [7:0] all;\n"
+    "    bit [1:0][3:0] halves;\n"
+    "  } pu_t;\n"
+    "  pu_t pu;\n"
+    "  ps_t [1:0] psa;\n"
+    "  ps_t pse [4];\n"
+    "  reg signed [1:0][3:0] rp;\n"
+    "  e_t ea [4];\n"
     "  typedef logic [3:0] u_t [2];\n"
     "  typedef logic [3:0] ur_t [0:1];\n"
     "  typedef logic [3:0] ud_t [1:0];\n"
@@ -84,6 +96,8 @@ constexpr const char* kOperands =
     "    byte x;\n"
     "    logic [3:0] y [2];\n"
     "    function shortint f(); return 0; endfunction\n"
+    "    function byte index(); return 0; endfunction\n"
+    "    function shortint min(); return 0; endfunction\n"
     "    static function bit [2:0] sf(); return 0; endfunction\n"
     "    virtual function real vf(); return 0; endfunction\n"
     "  endclass\n"
@@ -104,6 +118,7 @@ constexpr const char* kOperands =
     "  PC pd;\n";
 
 constexpr std::array kArithmetic = {
+    Comparison{"type(pu + pu) == type(bit [7:0])", true},
     Comparison{"type(a + b) == type(bit [7:0])", true},
     Comparison{"type(a + b) == type(byte)", false},
     Comparison{"type(a + s) == type(shortint)", true},
@@ -117,6 +132,7 @@ constexpr std::array kArithmetic = {
 };
 
 constexpr std::array kBitwiseAndShift = {
+    Comparison{"type(c << b) == type(logic [3:0])", true},
     Comparison{"type(a & b) == type(bit [7:0])", true},
     Comparison{"type(a & c) == type(bit [7:0])", false},
     Comparison{"type(a << b) == type(byte)", true},
@@ -126,6 +142,7 @@ constexpr std::array kBitwiseAndShift = {
 };
 
 constexpr std::array kOneBitResults = {
+    Comparison{"type(c == a) == type(logic)", true},
     Comparison{"type(a < b) == type(bit)", true},
     Comparison{"type(a < b) == type(logic)", false},
     Comparison{"type(a == c) == type(logic)", true},
@@ -143,6 +160,12 @@ constexpr std::array kOneBitResults = {
 };
 
 constexpr std::array kSelects = {
+    Comparison{"type(en[1]) == type(bit)", true},
+    Comparison{"type(en[1]) == type(e_t)", false},
+    Comparison{"type(psa[1]) == type(ps_t)", true},
+    Comparison{"type(psa[1]) == type(logic [10:0])", false},
+    Comparison{"type(rp[1]) == type(logic [3:0])", true},
+    Comparison{"type(rp[1]) == type(logic signed [3:0])", false},
     Comparison{"type(v[3]) == type(logic)", true},
     Comparison{"type(v[3]) == type(bit)", false},
     Comparison{"type(v[7:4]) == type(logic [3:0])", true},
@@ -167,6 +190,9 @@ constexpr std::array kMembersAndElements = {
 };
 
 constexpr std::array kConcatenationsAndConditionals = {
+    Comparison{"type({{0{a}}, c}) == type(logic [3:0])", true},
+    Comparison{"type({{0{c}}, b}) == type(bit [7:0])", true},
+    Comparison{"type({{0{c}}, b}) == type(logic [7:0])", false},
     Comparison{"type({a, b}) == type(bit [15:0])", true},
     Comparison{"type({a, b}) == type(shortint)", false},
     Comparison{"type({2{c}}) == type(logic [7:0])", true},
@@ -192,6 +218,7 @@ constexpr std::array kCasts = {
 };
 
 constexpr std::array kIncrementsAndAssignments = {
+    Comparison{"type(++i) == type(int)", true},
     Comparison{"type(i++) == type(int)", true},
     Comparison{"type(i++) == type(integer)", false},
     Comparison{"type(--i) == type(int)", true},
@@ -228,6 +255,8 @@ constexpr std::array kLiterals = {
 };
 
 constexpr std::array kRealOperands = {
+    Comparison{"type(b + srl) == type(shortreal)", true},
+    Comparison{"type(rt * 2) == type(real)", true},
     Comparison{"type(rl * 2) == type(real)", true},
     Comparison{"type(srl + b) == type(shortreal)", true},
     Comparison{"type(srl + b) == type(real)", false},
@@ -275,6 +304,7 @@ constexpr std::array kStringMethods = {
 };
 
 constexpr std::array kArrayMethods = {
+    Comparison{"type(arr.unique().size()) == type(int)", true},
     Comparison{"type(dyn.size()) == type(int)", true},
     Comparison{"type(dyn.size) == type(integer)", false},
     Comparison{"type(que.size()) == type(int)", true},
@@ -292,6 +322,22 @@ constexpr std::array kArrayMethods = {
 };
 
 constexpr std::array kReductionMethods = {
+    Comparison{"type(ia.sum with (item + i)) == type(int)", true},
+    Comparison{"type(m.sum with (item[0])) == type(int)", true},
+    Comparison{"type(fq.sum with (item.size())) == type(int)", true},
+    Comparison{"type(fq.sum with (item.size())) == type(integer)", false},
+    Comparison{"type(ea.sum with (item.num())) == type(int)", true},
+    Comparison{"type(pse.sum with (item.index)) == type(int)", true},
+    Comparison{"type(ia.sum with (item.index())) == type(int)", true},
+    Comparison{"type(ai.sum(x, ix) with (x.ix)) == type(byte)", true},
+    Comparison{"type(ai.sum(x, ix) with (x.ix())) == type(byte)", true},
+    Comparison{"type(ai.sum(x, ix) with (x.ix)) == type(int)", false},
+    Comparison{"type(arr.sum(, ix) with (item)) == type(bit [5:0])", true},
+    Comparison{
+        "type(am.sum with (item.sum(y) with (item.index))) == type(byte)",
+        true},
+    Comparison{"type(am.sum with (item.sum(y) with (y.index))) == type(int)",
+               true},
     Comparison{"type(ia.sum()) == type(shortint)", true},
     Comparison{"type(ia.sum()) == type(int)", false},
     Comparison{"type(ia.product) == type(shortint)", true},
@@ -387,6 +433,9 @@ constexpr std::array kClassHandles = {
 };
 
 constexpr std::array kClassMembers = {
+    Comparison{"type(h.index()) == type(byte)", true},
+    Comparison{"type(h.min()) == type(shortint)", true},
+    Comparison{"type(ia.sum with (h.index())) == type(byte)", true},
     Comparison{"type(h.x) == type(byte)", true},
     Comparison{"type(h.x) == type(bit [7:0])", false},
     Comparison{"type(dh.x) == type(byte)", true},

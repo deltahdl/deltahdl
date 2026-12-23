@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <array>
 #include <format>
 #include <string>
 #include <string_view>
@@ -160,6 +161,167 @@ TEST(OutsideNetType, OfAnImplicitNetIsOneBitWide) {
   RtlirDesign* design = ElaborateWhole(kSrc, f);
   ASSERT_NE(design, nullptr);
   EXPECT_EQ(ParamValue(design, "B"), 1);
+}
+
+struct RejectedOperand {
+  const char* operand;
+  const char* report;
+  const char* subclause;
+};
+
+constexpr const char* kConstantBounds =
+    "non-indexed part-select bounds shall be constant expressions";
+
+constexpr std::array kRejectedOperands = {
+    RejectedOperand{"v[n:0]", kConstantBounds, "11.5.1"},
+    RejectedOperand{"v[3:n]", kConstantBounds, "11.5.1"},
+    RejectedOperand{"pk[n:0]", kConstantBounds, "11.5.1"},
+    RejectedOperand{"v[0 +: n]",
+                    "indexed part-select width must be a constant expression",
+                    "11.5.1"},
+    RejectedOperand{"v[0 +: 0]",
+                    "indexed part-select width must be a positive constant",
+                    "11.5.1"},
+    RejectedOperand{"rl[0]", "bit-select of a real variable is illegal",
+                    "6.12"},
+    RejectedOperand{"h[0]", "bit-select on class object handle is illegal",
+                    "8.4"},
+    RejectedOperand{"4'(rl)", "a size cast works only on an integral value",
+                    "6.24.1"},
+    RejectedOperand{"0'(v)",
+                    "size cast target width must be a positive constant",
+                    "6.24.1"},
+    RejectedOperand{"signed'(rl)",
+                    "a signing cast works only on an integral value", "6.24.1"},
+    RejectedOperand{"{n{v}}",
+                    "replication multiplier shall be a constant expression",
+                    "11.4.12.1"},
+    RejectedOperand{"{0{v}}",
+                    "a zero replication needs a positive-size operand",
+                    "11.4.12.1"},
+    RejectedOperand{"{{0{v}}}",
+                    "a zero replication needs a positive-size operand",
+                    "11.4.12.1"},
+    RejectedOperand{"str.size()",
+                    "'size' is not a built-in method of the string", "6.16"},
+    RejectedOperand{"en.size()",
+                    "'size' is not a built-in method of the enumeration",
+                    "6.19.5"},
+    RejectedOperand{"dyn.pop_front()",
+                    "'pop_front' is not a built-in method of the dynamic array",
+                    "7.5"},
+    RejectedOperand{"que.num()", "'num' is not a built-in method of the queue",
+                    "7.10.2"},
+    RejectedOperand{"m.size()",
+                    "'size' is not a built-in method of the fixed-size array",
+                    "7.12"},
+    RejectedOperand{"m.sum()",
+                    "array reduction method 'sum' requires a 'with' clause",
+                    "7.12.3"},
+    RejectedOperand{"aw.find_index with (item > 1)",
+                    "'find_index' is not allowed on wildcard associative array",
+                    "7.8.1"},
+};
+
+TEST(TypeOperandRules, AnOperandTheStandardForbidsIsReported) {
+  for (const RejectedOperand& rejected : kRejectedOperands) {
+    const std::string kSrc = std::format(
+        "class C; endclass\n"
+        "module m;\n"
+        "  int n;\n"
+        "  logic [7:0] v;\n"
+        "  logic [3:0][7:0] pk;\n"
+        "  real rl;\n"
+        "  C h;\n"
+        "  string str;\n"
+        "  enum {{E0, E1}} en;\n"
+        "  int dyn [];\n"
+        "  int que [$];\n"
+        "  int m [2][3];\n"
+        "  int aw [*];\n"
+        "  bit r;\n"
+        "  initial r = type({}) == type(int);\n"
+        "endmodule\n",
+        rejected.operand);
+    SCOPED_TRACE(kSrc);
+    ElabFixture f;
+    ElaborateSrc(kSrc, f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), rejected.report,
+                              LineHolding(kSrc, "initial"),
+                              rejected.subclause));
+    EXPECT_TRUE(f.has_errors);
+  }
+}
+
+TEST(TypeOperandRules, APartOfAnArrayOfUnpackedStructuresIsReportedAtTheArray) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  typedef struct { int a; } us_t;\n"
+      "  us_t [1:0] bad;\n"
+      "  bit r;\n"
+      "  initial r = type(bad[1:0]) == type(int);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "packed array element type must be a single-bit type", 3, "7.4.1"));
+  EXPECT_TRUE(f.has_errors);
+}
+
+TEST(TypeOperandRules, NewIsNoOperandOfTheTypeOperator) {
+  ElabFixture f;
+  ElaborateSrcAllowingParseErrors(
+      "class C; endclass\n"
+      "module m;\n"
+      "  bit r;\n"
+      "  initial\n"
+      "    r = type(new) == type(C);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "'new' is not an expression and cannot be the "
+                            "operand of the type operator",
+                            5, "A.8.4"));
+  EXPECT_TRUE(f.has_errors);
+}
+
+TEST(TypeOperandRules, AComparisonOfOperandsWithoutBitsIsOneBitWide) {
+  const std::string kSrc =
+      "class C; endclass\n"
+      "module m;\n"
+      "  typedef struct { int a; } us_t;\n"
+      "  typedef union tagged packed { void Only; } ou_t;\n"
+      "  us_t x, y;\n"
+      "  ou_t a, b;\n"
+      "  C h;\n"
+      "  var type(x == y) of_structures;\n"
+      "  var type(a == b) of_unions;\n"
+      "  var type(h == null) of_handles;\n"
+      "endmodule\n";
+  ElabFixture f;
+  RtlirDesign* design = ElaborateWhole(kSrc, f);
+  ASSERT_NE(design, nullptr);
+  for (const char* name : {"of_structures", "of_unions", "of_handles"}) {
+    const RtlirVariable* v = FindVar(design, "m", name);
+    ASSERT_NE(v, nullptr) << name;
+    EXPECT_EQ(v->width, 1u) << name;
+  }
+}
+
+TEST(TypeOperandRules, AMethodOfAQueuePortHasItsType) {
+  const std::string kSrc =
+      "module m(ref int pq [$]);\n"
+      "  localparam bit SIZE = type(pq.size()) == type(int);\n"
+      "  localparam bit POP = type(pq.pop_front()) == type(int);\n"
+      "  localparam bit OTHER = type(pq.size()) == type(integer);\n"
+      "endmodule\n";
+  ElabFixture f;
+  RtlirDesign* design = ElaborateWhole(kSrc, f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_EQ(ParamValue(design, "SIZE"), 1);
+  EXPECT_EQ(ParamValue(design, "POP"), 1);
+  EXPECT_EQ(ParamValue(design, "OTHER"), 0);
 }
 
 }  // namespace
