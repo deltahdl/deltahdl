@@ -11,6 +11,7 @@
 
 #include "common/arena.h"
 #include "common/diagnostic.h"
+#include "common/format_conversion.h"
 #include "common/packed_range.h"
 #include "common/source_loc.h"
 #include "common/source_mgr.h"

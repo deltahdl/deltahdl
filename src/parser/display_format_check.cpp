@@ -1,11 +1,10 @@
 #include "parser/display_format_check.h"
 
-#include <cctype>
-#include <cstddef>
 #include <format>
 #include <string_view>
 
 #include "common/diagnostic.h"
+#include "common/format_conversion.h"
 #include "common/string_literal.h"
 #include "parser/ast_expr.h"
 
@@ -22,7 +21,6 @@ bool IsFormatListTask(std::string_view name) {
   for (std::string_view task : kSeverity) {
     if (name == task) return true;
   }
-  if (!name.starts_with('$')) return false;
   name.remove_prefix(1);
   if (name.ends_with('b') || name.ends_with('o') || name.ends_with('h')) {
     for (std::string_view stem : kStems) {
@@ -33,39 +31,6 @@ bool IsFormatListTask(std::string_view name) {
     if (name == stem) return true;
   }
   return false;
-}
-
-bool IsDefinedSpecifier(char c) {
-  static constexpr std::string_view kDefined = "hxdobclvmpstuzefg";
-  return kDefined.find(static_cast<char>(std::tolower(
-             static_cast<unsigned char>(c)))) != std::string_view::npos;
-}
-
-bool IsRealSpecifier(char c) {
-  char lower = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-  return lower == 'e' || lower == 'f' || lower == 'g';
-}
-
-bool IsCFlag(char c) { return c == '-' || c == '+' || c == ' ' || c == '#'; }
-
-size_t SkipDigits(std::string_view fmt, size_t j) {
-  while (j < fmt.size() && std::isdigit(static_cast<unsigned char>(fmt[j])))
-    ++j;
-  return j;
-}
-
-size_t ConversionLetter(std::string_view fmt, size_t i, bool& flagged) {
-  size_t j = i + 1;
-  while (j < fmt.size() && IsCFlag(fmt[j])) ++j;
-  flagged = j > i + 1;
-  j = SkipDigits(fmt, j);
-  if (j < fmt.size() && fmt[j] == '.') j = SkipDigits(fmt, j + 1);
-  return j;
-}
-
-bool IsDefinedConversion(std::string_view fmt, size_t j, bool flagged) {
-  if (j >= fmt.size()) return !flagged;
-  return IsDefinedSpecifier(fmt[j]) && (!flagged || IsRealSpecifier(fmt[j]));
 }
 
 void ReportUndefinedConversion(const Expr* lit, std::string_view spec,
@@ -79,18 +44,9 @@ void ReportUndefinedConversion(const Expr* lit, std::string_view spec,
 
 void CheckFormatLiteral(const Expr* lit, std::string_view fmt,
                         std::string_view task, DiagEngine& diag) {
-  for (size_t i = 0; i + 1 < fmt.size(); ++i) {
-    if (fmt[i] != '%') continue;
-    if (fmt[i + 1] == '%') {
-      ++i;
-      continue;
-    }
-    bool flagged = false;
-    size_t j = ConversionLetter(fmt, i, flagged);
-    size_t end = j >= fmt.size() ? j : j + 1;
-    if (!IsDefinedConversion(fmt, j, flagged))
-      ReportUndefinedConversion(lit, fmt.substr(i, end - i), task, diag);
-    i = j;
+  for (const FormatConversion& conversion : FormatConversions(fmt)) {
+    if (!conversion.IsDefined())
+      ReportUndefinedConversion(lit, conversion.text, task, diag);
   }
 }
 

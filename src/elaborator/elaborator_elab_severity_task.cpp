@@ -8,6 +8,7 @@
 
 #include "common/arena.h"
 #include "common/diagnostic.h"
+#include "common/format_conversion.h"
 #include "common/source_loc.h"
 #include "common/string_literal.h"
 #include "common/types.h"

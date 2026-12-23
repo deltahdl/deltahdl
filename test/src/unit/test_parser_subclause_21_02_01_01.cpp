@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <vector>
 
 #include "fixture_parser.h"
 #include "helpers_reported_error.h"
@@ -59,7 +60,7 @@ TEST(FormatSpecifications, DefinedSpecifiersAreAccepted) {
       "             v, v, v, v, v, v, v, v, s, v, v, v, x, x, x);\n"
       "    $display(\"%H %X %D %O %B %C %L %M %S %T %E %F %G\",\n"
       "             v, v, v, v, v, v, s, v, x, x, x);\n"
-      "    $display(\"%0d %5d %10.3f %.2e %% 100%\", v, v, x, x);\n"
+      "    $display(\"%0d %5d %10.3f %.2e %% 100%%\", v, v, x, x);\n"
       "    $display(\"%-10.3f|%+e|%#g|% f|%05.1f\", x, x, x, x, x);\n"
       "    $sformat(s, \"%d\", \"%q\");\n"
       "  end\n"
@@ -80,6 +81,101 @@ TEST(FormatSpecifications, ASpecifierIsReadFromTheCharactersOfTheLiteral) {
                             "undefined format specifier '%q' in a string "
                             "literal argument of $display",
                             2, "21.2.1.1"));
+}
+
+TEST(FormatSpecifications, ALiteralEndingInsideASpecificationIsAnError) {
+  struct Call {
+    std::string before;
+    std::string after;
+    std::string task;
+  };
+  for (const Call& call :
+       {Call{.before = "$display(\"100", .after = "\", v)", .task = "$display"},
+        Call{.before = "$fdisplay(1, \"100",
+             .after = "\", v)",
+             .task = "$fdisplay"},
+        Call{.before = "$sformat(s, \"100",
+             .after = "\", v)",
+             .task = "$sformat"},
+        Call{.before = "s = $sformatf(\"100",
+             .after = "\", v)",
+             .task = "$sformatf"},
+        Call{.before = "$error(\"100", .after = "\", v)", .task = "$error"}}) {
+    for (const std::string& specifier : std::vector<std::string>{
+             "%", "%5", "%0", "%5.", "%5.2", "%-", "%#8.3"}) {
+      auto r = Parse(
+          "module t;\n"
+          "  string s; int v;\n"
+          "  initial " +
+          call.before + specifier + call.after +
+          ";\n"
+          "endmodule\n");
+      EXPECT_TRUE(ReportedError(r.diags,
+                                "undefined format specifier '" + specifier +
+                                    "' in a string literal argument of " +
+                                    call.task,
+                                3, "21.2.1.1"))
+          << call.task << ' ' << specifier;
+    }
+  }
+}
+
+TEST(FormatSpecifications, OnlyAnUnpairedPercentSignIsLeftWithoutALetter) {
+  auto r = Parse(
+      "module t;\n"
+      "  initial begin\n"
+      "    $display(\"100%%\");\n"
+      "    $display(\"%%%%\");\n"
+      "    $display(\"%%%\");\n"
+      "    $display(\"%5%\");\n"
+      "  end\n"
+      "endmodule\n");
+  ExpectNoErrorOn(r.diags, {3, 4});
+  EXPECT_TRUE(ReportedError(
+      r.diags, "undefined format specifier '%' in a string literal argument", 5,
+      "21.2.1.1"));
+  EXPECT_TRUE(ReportedError(
+      r.diags, "undefined format specifier '%5%' in a string literal argument",
+      6, "21.2.1.1"));
+}
+
+TEST(FormatSpecifications, OnlyARealSpecifierTakesAPrecisionOrAFlag) {
+  for (const std::string& specifier :
+       std::vector<std::string>{"%5.2d", "%.3h", "%.2s", "%5.t", "%+d", "% d",
+                                "%#h", "%0-8d", "%-m"}) {
+    auto r = Parse(
+        "module t;\n"
+        "  int v;\n"
+        "  initial $display(\"" +
+        specifier +
+        "\", v);\n"
+        "endmodule\n");
+    EXPECT_TRUE(ReportedError(r.diags,
+                              "undefined format specifier '" + specifier +
+                                  "' in a string literal argument of $display",
+                              3, "21.2.1.1"))
+        << specifier;
+  }
+  EXPECT_TRUE(ParseOk(
+      "module t;\n"
+      "  int v; real x;\n"
+      "  initial begin\n"
+      "    $display(\"%5d %012h %05b %12s %20t\", v, v, v, v, v);\n"
+      "    $display(\"%5.2e %.3f %5.g %+G % F %#E\", x, x, x, x, x, x);\n"
+      "  end\n"
+      "endmodule\n"));
+}
+
+TEST(FormatSpecifications, FlagsOfARealSpecifierStandInAnyOrder) {
+  EXPECT_TRUE(
+      ParseOk("module t;\n"
+              "  real x;\n"
+              "  initial begin\n"
+              "    $display(\"%0+8.2f %0 8.2f %0-8.2f\", x, x, x);\n"
+              "    $display(\"%+08.2f % 08.2f %-08.2f %#0+ -9.1G\", x, x, x, "
+              "x);\n"
+              "  end\n"
+              "endmodule\n"));
 }
 
 }  // namespace

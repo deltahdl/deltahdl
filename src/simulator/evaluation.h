@@ -339,7 +339,6 @@ std::string FormatTimeUnderTimeformat(const Logic4Vec& val,
                                       const TimeFormatSpec& spec,
                                       int value_order);
 std::string FormatValueAsString(const Logic4Vec& val);
-size_t CountFormatConversions(std::string_view fmt);
 
 Logic4Vec EvalUnbasedUnsized(const Expr* expr, Arena& arena);
 

@@ -15,6 +15,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     driver/protect_license_libraries.cpp
     common/diagnostic.cpp
     common/source_mgr.cpp
+    common/format_conversion.cpp
     common/options_file_words.cpp
     common/plusarg_user_string.cpp
     common/real_math_functions.cpp
@@ -400,7 +401,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/eval_format.cpp
     simulator/eval_format_real.cpp
     simulator/eval_format_decimal.cpp
-    simulator/eval_format_template.cpp
     simulator/stmt_exec.cpp
     simulator/stmt_exec_deferred.cpp
     simulator/stmt_exec_disable.cpp
