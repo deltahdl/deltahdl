@@ -1,11 +1,11 @@
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <optional>
 #include <string_view>
-#include <unordered_map>
-#include <vector>
 
+#include "common/real_math_functions.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
 #include "elaborator/rtlir.h"
@@ -90,61 +90,18 @@ static std::optional<int64_t> ConstEvalFirstIntArg(const Expr* expr,
   return ConstEvalInt(expr->args[0], scope);
 }
 
-using RealMathOne = double (*)(double);
-using RealMathTwo = double (*)(double, double);
-
-static const std::unordered_map<std::string_view, RealMathOne>&
-RealMathOneArg() {
-  static const std::unordered_map<std::string_view, RealMathOne> kFunctions = {
-      {"$ln", [](double x) { return std::log(x); }},
-      {"$log10", [](double x) { return std::log10(x); }},
-      {"$exp", [](double x) { return std::exp(x); }},
-      {"$sqrt", [](double x) { return std::sqrt(x); }},
-      {"$floor", [](double x) { return std::floor(x); }},
-      {"$ceil", [](double x) { return std::ceil(x); }},
-      {"$sin", [](double x) { return std::sin(x); }},
-      {"$cos", [](double x) { return std::cos(x); }},
-      {"$tan", [](double x) { return std::tan(x); }},
-      {"$asin", [](double x) { return std::asin(x); }},
-      {"$acos", [](double x) { return std::acos(x); }},
-      {"$atan", [](double x) { return std::atan(x); }},
-      {"$sinh", [](double x) { return std::sinh(x); }},
-      {"$cosh", [](double x) { return std::cosh(x); }},
-      {"$tanh", [](double x) { return std::tanh(x); }},
-      {"$asinh", [](double x) { return std::asinh(x); }},
-      {"$acosh", [](double x) { return std::acosh(x); }},
-      {"$atanh", [](double x) { return std::atanh(x); }},
-  };
-  return kFunctions;
-}
-
-static const std::unordered_map<std::string_view, RealMathTwo>&
-RealMathTwoArgs() {
-  static const std::unordered_map<std::string_view, RealMathTwo> kFunctions = {
-      {"$pow", [](double x, double y) { return std::pow(x, y); }},
-      {"$atan2", [](double y, double x) { return std::atan2(y, x); }},
-      {"$hypot", [](double x, double y) { return std::hypot(x, y); }},
-  };
-  return kFunctions;
-}
-
 static std::optional<double> ConstEvalRealMathCall(const Expr* expr,
                                                    const ScopeMap& scope) {
-  std::vector<double> args;
-  for (const Expr* arg : expr->args) {
-    std::optional<double> v = ConstEvalReal(arg, scope);
-    if (!v) return std::nullopt;
-    args.push_back(*v);
+  const RealMathFunction* function = FindRealMathFunction(expr->callee);
+  if (function == nullptr || expr->args.size() != function->arguments)
+    return std::nullopt;
+  double args[2] = {};
+  for (size_t i = 0; i < function->arguments; ++i) {
+    const std::optional<double> kValue = ConstEvalReal(expr->args[i], scope);
+    if (!kValue) return std::nullopt;
+    args[i] = *kValue;
   }
-  auto one = RealMathOneArg().find(expr->callee);
-  if (one != RealMathOneArg().end() && args.size() == 1) {
-    return one->second(args[0]);
-  }
-  auto two = RealMathTwoArgs().find(expr->callee);
-  if (two != RealMathTwoArgs().end() && args.size() == 2) {
-    return two->second(args[0], args[1]);
-  }
-  return std::nullopt;
+  return function->value(args[0], args[1]);
 }
 
 static std::optional<double> ConstEvalRealSysCall(const Expr* expr,

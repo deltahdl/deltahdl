@@ -126,8 +126,8 @@ Logic4Vec EvalUtilitySysCall(const Expr* expr, SimContext& ctx, Arena& arena,
 Logic4Vec EvalIOSysCall(const Expr* expr, SimContext& ctx, Arena& arena,
                         std::string_view name);
 
-Logic4Vec EvalMathSysCall(const Expr* expr, SimContext& ctx, Arena& arena,
-                          std::string_view name);
+std::optional<Logic4Vec> EvalMathSysCall(const Expr* expr, SimContext& ctx,
+                                         Arena& arena, std::string_view name);
 
 Logic4Vec EvalFileIOSysCall(const Expr* expr, SimContext& ctx, Arena& arena,
                             std::string_view name);

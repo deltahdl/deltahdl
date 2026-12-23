@@ -449,7 +449,7 @@ TEST(DistributionFunctions, EveryResultIs32BitsWide) {
   }
 }
 
-TEST(DistributionFunctions, DISABLED_ARealArgumentIsTakenAsAnIntegerValue) {
+TEST(DistributionFunctions, ARealArgumentIsTakenAsAnIntegerValue) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
                        "  int s = 1, v;\n"
@@ -465,6 +465,62 @@ TEST(DistributionFunctions, DISABLED_ARealArgumentIsTakenAsAnIntegerValue) {
                        "endmodule\n",
                        f),
             "1 1\n");
+}
+
+constexpr std::pair<const char*, const char*> kCallsAndEvaluations[] = {
+    {"$dist_uniform(s, m(1), m(9))", "2\n"},
+    {"$dist_normal(s, m(1), m(9))", "2\n"},
+    {"$dist_exponential(s, m(5))", "1\n"},
+    {"$dist_poisson(s, m(5))", "1\n"},
+    {"$dist_chi_square(s, m(5))", "1\n"},
+    {"$dist_t(s, m(5))", "1\n"},
+    {"$dist_erlang(s, m(2), m(5))", "2\n"},
+    {"$dist_exponential(s, m(0))", "1\n"},
+    {"$dist_poisson(s, m(0))", "1\n"},
+    {"$dist_chi_square(s, m(0))", "1\n"},
+    {"$dist_t(s, m(0))", "1\n"},
+    {"$dist_erlang(s, m(0), m(5))", "2\n"},
+    {"$dist_erlang(s, m(2), m(0))", "2\n"}};
+
+TEST(DistributionFunctions, EachArgumentIsEvaluatedOnce) {
+  for (const auto& [kCall, kEvaluations] : kCallsAndEvaluations) {
+    SCOPED_TRACE(kCall);
+    SimFixture f;
+    std::string src =
+        "module t;\n"
+        "  int s = 5, n = 0, v;\n"
+        "  function automatic int m(int value);\n"
+        "    n++;\n"
+        "    return value;\n"
+        "  endfunction\n"
+        "  initial begin\n"
+        "    v = ";
+    src += kCall;
+    src +=
+        ";\n"
+        "    $display(\"%0d\", n);\n"
+        "  end\n"
+        "endmodule\n";
+    EXPECT_EQ(RunCapture(src, f), kEvaluations);
+  }
+}
+
+TEST(DistributionFunctions, AUniformDrawAtTheEdgeStaysInItsInterval) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  int s, high, low, small;\n"
+          "  initial begin\n"
+          "    s = -1271221770; high = $dist_uniform(s, 100, 2147483647);\n"
+          "    s = -1271221770; small = $dist_uniform(s, 0, 10);\n"
+          "    s = -1511872763;\n"
+          "    low = $dist_uniform(s, 32'sh8000_0000, 32'sh8000_0001);\n"
+          "    $display(\"%0d %0d %0d\", high, small, low);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "2147483647 10 -2147483648\n");
 }
 
 }  // namespace

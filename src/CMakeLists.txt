@@ -17,6 +17,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     common/source_mgr.cpp
     common/options_file_words.cpp
     common/plusarg_user_string.cpp
+    common/real_math_functions.cpp
     common/string_literal.cpp
     common/system_functions.cpp
     common/whole_file.cpp

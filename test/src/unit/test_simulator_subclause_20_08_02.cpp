@@ -211,4 +211,22 @@ TEST(RealMath, TheResultIsOfTypeReal) {
       "real real 64 64\n");
 }
 
+TEST(RealMath, AnIntegralArgumentKeepsItsSignAndItsWidth) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  int k = -3;\n"
+                 "  logic signed [3:0] n = -2;\n"
+                 "  logic signed [99:0] w = 100'hFFFFFFFC00000000000000000;\n"
+                 "  logic [7:0] u = 8'hFE;\n"
+                 "  initial begin\n"
+                 "    $display(\"%g %g %g\", $floor(k), $pow(2, k + 2),\n"
+                 "             $pow(n, 3));\n"
+                 "    $display(\"%g %g\", $floor(w), $floor(u));\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "-3 0.5 -8\n-1.18059e+21 254\n");
+}
+
 }  // namespace

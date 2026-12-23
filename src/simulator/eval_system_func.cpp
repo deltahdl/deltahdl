@@ -2,6 +2,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -31,17 +32,6 @@
 #include "simulator/vpi_object.h"
 
 namespace delta {
-
-static bool IsMathSysCall(std::string_view n) {
-  return n == "$ln" || n == "$log10" || n == "$exp" || n == "$sqrt" ||
-         n == "$pow" || n == "$floor" || n == "$ceil" || n == "$sin" ||
-         n == "$cos" || n == "$tan" || n == "$asin" || n == "$acos" ||
-         n == "$atan" || n == "$atan2" || n == "$hypot" || n == "$sinh" ||
-         n == "$cosh" || n == "$tanh" || n == "$asinh" || n == "$acosh" ||
-         n == "$atanh" || n == "$dist_uniform" || n == "$dist_normal" ||
-         n == "$dist_exponential" || n == "$dist_poisson" ||
-         n == "$dist_chi_square" || n == "$dist_t" || n == "$dist_erlang";
-}
 
 static bool IsExtFileIOSysCall(std::string_view n) {
   return n == "$fgets" || n == "$fgetc" || n == "$fflush" || n == "$feof" ||
@@ -185,7 +175,9 @@ static Logic4Vec ReportUnknownSysCall(const Expr* expr, SimContext& ctx,
 
 static Logic4Vec EvalClassifiedSysCall(const Expr* expr, SimContext& ctx,
                                        Arena& arena, std::string_view name) {
-  if (IsMathSysCall(name)) return EvalMathSysCall(expr, ctx, arena, name);
+  if (const std::optional<Logic4Vec> kMath =
+          EvalMathSysCall(expr, ctx, arena, name))
+    return *kMath;
   if (IsUtilitySysCall(name)) return EvalUtilitySysCall(expr, ctx, arena, name);
   if (IsIOSysCall(name)) return EvalIOSysCall(expr, ctx, arena, name);
   if (IsExtFileIOSysCall(name))

@@ -18,7 +18,7 @@ TEST(DistributionArguments, UniformWithItsArgumentsIsAccepted) {
   EXPECT_FALSE(f.has_errors);
 }
 
-TEST(DistributionArguments, DISABLED_UniformWithTooFewArgumentsIsReported) {
+TEST(DistributionArguments, UniformWithTooFewArgumentsIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module m;\n"
@@ -31,7 +31,7 @@ TEST(DistributionArguments, DISABLED_UniformWithTooFewArgumentsIsReported) {
                             "20.14.2"));
 }
 
-TEST(DistributionArguments, DISABLED_UniformWithTooManyArgumentsIsReported) {
+TEST(DistributionArguments, UniformWithTooManyArgumentsIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module m;\n"
@@ -44,7 +44,7 @@ TEST(DistributionArguments, DISABLED_UniformWithTooManyArgumentsIsReported) {
                             "20.14.2"));
 }
 
-TEST(DistributionArguments, DISABLED_UniformWithNoArgumentsIsReported) {
+TEST(DistributionArguments, UniformWithNoArgumentsIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module m;\n"
@@ -82,7 +82,7 @@ TEST(DistributionArguments, NormalWithItsArgumentsIsAccepted) {
   EXPECT_FALSE(f.has_errors);
 }
 
-TEST(DistributionArguments, DISABLED_NormalWithTooFewArgumentsIsReported) {
+TEST(DistributionArguments, NormalWithTooFewArgumentsIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module m;\n"
@@ -95,7 +95,7 @@ TEST(DistributionArguments, DISABLED_NormalWithTooFewArgumentsIsReported) {
                             "20.14.2"));
 }
 
-TEST(DistributionArguments, DISABLED_NormalWithTooManyArgumentsIsReported) {
+TEST(DistributionArguments, NormalWithTooManyArgumentsIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module m;\n"
@@ -108,7 +108,7 @@ TEST(DistributionArguments, DISABLED_NormalWithTooManyArgumentsIsReported) {
                             "20.14.2"));
 }
 
-TEST(DistributionArguments, DISABLED_NormalWithNoArgumentsIsReported) {
+TEST(DistributionArguments, NormalWithNoArgumentsIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module m;\n"
@@ -146,7 +146,7 @@ TEST(DistributionArguments, ExponentialWithItsArgumentsIsAccepted) {
   EXPECT_FALSE(f.has_errors);
 }
 
-TEST(DistributionArguments, DISABLED_ExponentialWithTooFewArgumentsIsReported) {
+TEST(DistributionArguments, ExponentialWithTooFewArgumentsIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module m;\n"
@@ -159,8 +159,7 @@ TEST(DistributionArguments, DISABLED_ExponentialWithTooFewArgumentsIsReported) {
                             "20.14.2"));
 }
 
-TEST(DistributionArguments,
-     DISABLED_ExponentialWithTooManyArgumentsIsReported) {
+TEST(DistributionArguments, ExponentialWithTooManyArgumentsIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module m;\n"
@@ -173,7 +172,7 @@ TEST(DistributionArguments,
                             "20.14.2"));
 }
 
-TEST(DistributionArguments, DISABLED_ExponentialWithNoArgumentsIsReported) {
+TEST(DistributionArguments, ExponentialWithNoArgumentsIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module m;\n"
@@ -211,7 +210,7 @@ TEST(DistributionArguments, PoissonWithItsArgumentsIsAccepted) {
   EXPECT_FALSE(f.has_errors);
 }
 
-TEST(DistributionArguments, DISABLED_PoissonWithTooFewArgumentsIsReported) {
+TEST(DistributionArguments, PoissonWithTooFewArgumentsIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module m;\n"
@@ -224,7 +223,7 @@ TEST(DistributionArguments, DISABLED_PoissonWithTooFewArgumentsIsReported) {
                             "20.14.2"));
 }
 
-TEST(DistributionArguments, DISABLED_PoissonWithTooManyArgumentsIsReported) {
+TEST(DistributionArguments, PoissonWithTooManyArgumentsIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module m;\n"
@@ -237,7 +236,7 @@ TEST(DistributionArguments, DISABLED_PoissonWithTooManyArgumentsIsReported) {
                             "20.14.2"));
 }
 
-TEST(DistributionArguments, DISABLED_PoissonWithNoArgumentsIsReported) {
+TEST(DistributionArguments, PoissonWithNoArgumentsIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module m;\n"
@@ -275,7 +274,7 @@ TEST(DistributionArguments, ChiSquareWithItsArgumentsIsAccepted) {
   EXPECT_FALSE(f.has_errors);
 }
 
-TEST(DistributionArguments, DISABLED_ChiSquareWithTooFewArgumentsIsReported) {
+TEST(DistributionArguments, ChiSquareWithTooFewArgumentsIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module m;\n"
@@ -288,7 +287,7 @@ TEST(DistributionArguments, DISABLED_ChiSquareWithTooFewArgumentsIsReported) {
                             "20.14.2"));
 }
 
-TEST(DistributionArguments, DISABLED_ChiSquareWithTooManyArgumentsIsReported) {
+TEST(DistributionArguments, ChiSquareWithTooManyArgumentsIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module m;\n"
@@ -301,7 +300,7 @@ TEST(DistributionArguments, DISABLED_ChiSquareWithTooManyArgumentsIsReported) {
                             "20.14.2"));
 }
 
-TEST(DistributionArguments, DISABLED_ChiSquareWithNoArgumentsIsReported) {
+TEST(DistributionArguments, ChiSquareWithNoArgumentsIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module m;\n"
@@ -339,7 +338,7 @@ TEST(DistributionArguments, TWithItsArgumentsIsAccepted) {
   EXPECT_FALSE(f.has_errors);
 }
 
-TEST(DistributionArguments, DISABLED_TWithTooFewArgumentsIsReported) {
+TEST(DistributionArguments, TWithTooFewArgumentsIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module m;\n"
@@ -351,7 +350,7 @@ TEST(DistributionArguments, DISABLED_TWithTooFewArgumentsIsReported) {
                             "$dist_t takes exactly 2 arguments", 3, "20.14.2"));
 }
 
-TEST(DistributionArguments, DISABLED_TWithTooManyArgumentsIsReported) {
+TEST(DistributionArguments, TWithTooManyArgumentsIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module m;\n"
@@ -363,7 +362,7 @@ TEST(DistributionArguments, DISABLED_TWithTooManyArgumentsIsReported) {
                             "$dist_t takes exactly 2 arguments", 3, "20.14.2"));
 }
 
-TEST(DistributionArguments, DISABLED_TWithNoArgumentsIsReported) {
+TEST(DistributionArguments, TWithNoArgumentsIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module m;\n"
@@ -400,7 +399,7 @@ TEST(DistributionArguments, ErlangWithItsArgumentsIsAccepted) {
   EXPECT_FALSE(f.has_errors);
 }
 
-TEST(DistributionArguments, DISABLED_ErlangWithTooFewArgumentsIsReported) {
+TEST(DistributionArguments, ErlangWithTooFewArgumentsIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module m;\n"
@@ -413,7 +412,7 @@ TEST(DistributionArguments, DISABLED_ErlangWithTooFewArgumentsIsReported) {
                             "20.14.2"));
 }
 
-TEST(DistributionArguments, DISABLED_ErlangWithTooManyArgumentsIsReported) {
+TEST(DistributionArguments, ErlangWithTooManyArgumentsIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module m;\n"
@@ -426,7 +425,7 @@ TEST(DistributionArguments, DISABLED_ErlangWithTooManyArgumentsIsReported) {
                             "20.14.2"));
 }
 
-TEST(DistributionArguments, DISABLED_ErlangWithNoArgumentsIsReported) {
+TEST(DistributionArguments, ErlangWithNoArgumentsIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module m;\n"
