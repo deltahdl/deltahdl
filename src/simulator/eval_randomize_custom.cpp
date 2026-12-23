@@ -26,16 +26,15 @@ void SetLocalWords(Logic4Vec& value, int64_t v) {
 
 namespace {
 
-Variable* TrialLocal(const std::string& n, bool real, RandomizeCtx& rc) {
+Variable* TrialLocal(const std::string& n, const RandVariable& var,
+                     RandomizeCtx& rc) {
   auto it = rc.trial_locals.find(n);
   if (it != rc.trial_locals.end()) {
     rc.ctx.BindLocalVariable(n, it->second);
     return it->second;
   }
-  const RandVariable* var =
-      !real ? rc.solver->FindVariable(rc.solver_prefix + n) : nullptr;
-  uint32_t width = real ? 64 : std::max(var->width, 32u);
-  bool is_signed = !real && var->is_signed;
+  uint32_t width = var.is_real ? 64 : std::max(var.width, 32u);
+  bool is_signed = !var.is_real && var.is_signed;
   Variable* local = rc.ctx.CreateLocalVariable(n, width, is_signed);
   rc.trial_locals[n] = local;
   return local;
@@ -47,9 +46,9 @@ Logic4Vec EvalBound(const Expr* e, const std::vector<std::string>& names,
   rc.ctx.PushScope();
   for (const auto& n : names) {
     auto it = vals.find(n);
-    bool real = rc.solver->FindVariable(rc.solver_prefix + n)->is_real;
-    Variable* local = TrialLocal(n, real, rc);
-    if (real) {
+    const RandVariable& var = rc.solver->VariableNamed(rc.solver_prefix + n);
+    Variable* local = TrialLocal(n, var, rc);
+    if (var.is_real) {
       local->value = MakeRealVec(
           rc.arena, rc.solver->GetRealValue(rc.solver_prefix + n), 64);
       continue;
@@ -127,13 +126,8 @@ const Expr* AddendSide(const Expr* rel, std::vector<RandInfo>& rands,
 }  // namespace
 
 int64_t HeldToVariable(int64_t v, const std::string& name, RandomizeCtx& rc) {
-  const RandVariable* var =
-      rc.solver != nullptr ? rc.solver->FindVariable(rc.solver_prefix + name)
-                           : nullptr;
-  if (var == nullptr || var->width >= 64) return v;
-  auto bits = static_cast<uint64_t>(v) & ((uint64_t{1} << var->width) - 1);
-  return var->is_signed ? SignExtend(bits, var->width)
-                        : static_cast<int64_t>(bits);
+  return rc.solver->VariableNamed(rc.solver_prefix + name)
+      .ValueFromBits(static_cast<uint64_t>(v));
 }
 
 namespace {

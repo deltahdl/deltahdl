@@ -16,27 +16,18 @@ bool SoftDirectlyReferences(const ConstraintExpr& soft,
   if (soft.var_name == var) return true;
   for (const auto& r : soft.ref_vars)
     if (r == var) return true;
-  if (soft.inner) {
-    if (soft.inner->var_name == var) return true;
-    for (const auto& r : soft.inner->ref_vars)
-      if (r == var) return true;
-  }
   return false;
 }
 
 }  // namespace
 
-bool ConstraintSolver::SoftSeedApplies(const ConstraintExpr& c,
-                                       bool include_soft) const {
-  return include_soft && c.kind == ConstraintKind::kSoft &&
-         c.inner != nullptr && dropped_soft_.count(&c) == 0 &&
-         disabled_soft_.count(&c) == 0;
+bool ConstraintSolver::SoftSeedApplies(const ConstraintExpr& c) const {
+  return c.kind == ConstraintKind::kSoft && SoftHonored(c);
 }
 
-void ConstraintSolver::SeedHonoredSoft(
-    const ConstraintExpr& inner, const std::vector<ConstraintExpr>& extra) {
+void ConstraintSolver::SeedHonoredSoft(const ConstraintExpr& inner) {
   if (inner.kind == ConstraintKind::kDist) {
-    if (!HoldsStateValue(inner.var_name)) SeedDist(inner, extra);
+    if (!HoldsStateValue(inner.var_name)) SeedDist(inner);
     return;
   }
   ApplyConcreteConstraint(inner, values_, rng_,
@@ -51,35 +42,25 @@ void NarrowBySoftBound(
     const std::unordered_map<std::string, int64_t>& values,
     std::unordered_map<std::string, RandVariable>& narrowed) {
   if (!IsComparison(inner.kind)) return;
-  auto it = variables.find(inner.var_name);
-  if (it == variables.end() || !it->second.enabled ||
-      it->second.qualifier == RandQualifier::kRandc ||
-      values.count(inner.var_name) != 0) {
-    return;
-  }
-  RandVariable& dom =
-      narrowed.try_emplace(inner.var_name, it->second).first->second;
+  const RandVariable& var = variables.at(inner.var_name);
+  if (!var.enabled || values.contains(inner.var_name)) return;
+  RandVariable& dom = narrowed.try_emplace(inner.var_name, var).first->second;
   dom = Narrowed(dom, inner);
 }
 
 }  // namespace
 
-void ConstraintSolver::SeedSoftBounds(const std::vector<ConstraintExpr>& extra,
-                                      bool include_soft) {
+void ConstraintSolver::SeedSoftBounds() {
   std::unordered_map<std::string, RandVariable> narrowed;
   auto fold = [&](const ConstraintExpr& c) {
-    if (SoftSeedApplies(c, include_soft))
+    if (SoftSeedApplies(c))
       NarrowBySoftBound(*c.inner, variables_, values_, narrowed);
   };
   for (const auto& block : blocks_) {
     if (!block.enabled) continue;
     for (const auto& c : block.constraints) fold(c);
   }
-  for (const auto& c : extra) fold(c);
-  for (auto& [kName, dom] : narrowed) {
-    if (dom.min_val > dom.max_val) continue;
-    values_[kName] = GenerateRandValue(dom);
-  }
+  for (auto& [kName, dom] : narrowed) values_[kName] = GenerateRandValue(dom);
 }
 
 namespace {
@@ -98,8 +79,7 @@ void VisitDisableSoftConstraint(
 
 }  // namespace
 
-void ConstraintSolver::ComputeDisabledSoft(
-    const std::vector<ConstraintExpr>& extra) {
+void ConstraintSolver::ComputeDisabledSoft() {
   disabled_soft_.clear();
 
   std::vector<const ConstraintExpr*> seen_soft;
@@ -109,29 +89,25 @@ void ConstraintSolver::ComputeDisabledSoft(
       VisitDisableSoftConstraint(c, seen_soft, disabled_soft_);
     }
   }
-  for (const auto& c : extra) {
-    VisitDisableSoftConstraint(c, seen_soft, disabled_soft_);
-  }
 }
 
-bool ConstraintSolver::SolveBySoftPriority(
-    const std::vector<ConstraintExpr>& extra) {
+bool ConstraintSolver::SolveBySoftPriority() {
   std::vector<const ConstraintExpr*> hard;
   std::vector<const ConstraintExpr*> soft;
-  CollectConstraints(blocks_, extra, hard, soft);
+  CollectConstraints(blocks_, hard, soft);
 
   dropped_soft_.clear();
   dropped_soft_.insert(soft.begin(), soft.end());
   for (auto it = soft.rbegin(); it != soft.rend(); ++it) {
     if (disabled_soft_.count(*it)) continue;
     dropped_soft_.erase(*it);
-    if (HonoredBoundsConflict(extra) || !SolveIterative(extra, true)) {
+    if (HonoredBoundsConflict() || !SolveIterative()) {
       if (guard_error_) return false;
       dropped_soft_.insert(*it);
     }
   }
 
-  return SolveIterative(extra, true);
+  return SolveIterative();
 }
 
 }  // namespace delta

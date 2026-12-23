@@ -241,4 +241,159 @@ TEST(DistributionCases, DISABLED_NestedDistsHoldInAnInlineBlock) {
       "32\n");
 }
 
+TEST(DistributionCases, AnEmptyRangeCarriesNoWeight) {
+  for (const char* weight : {":=", ":/"}) {
+    EXPECT_EQ(RunHolds(Holds("  rand bit [3:0] x;\n"
+                             "  constraint c { x dist {[5:3] " +
+                                 std::string(weight) + " 1, 9 := 1}; }\n",
+                             "o.x == 9")),
+              "32\n")
+        << weight;
+  }
+  EXPECT_EQ(RunHolds(Holds("  rand real a;\n"
+                           "  constraint c { a dist {[3.0:2.0] :/ 1, 5.0 := "
+                           "1}; }\n",
+                           "o.a == 5.0")),
+            "32\n");
+}
+
+TEST(DistributionCases, ARangeOfOneValueIsNotEmpty) {
+  EXPECT_EQ(RunHolds(Holds("  rand bit [3:0] x;\n"
+                           "  rand real a;\n"
+                           "  constraint c { x dist {[5:5] :/ 1}; a dist "
+                           "{[2.5:2.5] :/ 1}; }\n",
+                           "o.x == 5 && o.a == 2.5")),
+            "32\n");
+}
+
+TEST(DistributionCases, ANegativeToleranceStillOrdersItsBounds) {
+  EXPECT_EQ(RunHolds(Holds("  rand int x;\n"
+                           "  constraint c { x dist {[5 +/- (-2)] :/ 1}; }\n",
+                           "o.x >= 3 && o.x <= 7")),
+            "32\n");
+}
+
+TEST(DistributionCases, BoundsReadFromTheObjectAreEmptyOnlyWhileTheyCross) {
+  EXPECT_EQ(
+      RunHolds("class C;\n"
+               "  int lo = 5, hi = 3;\n"
+               "  rand bit [3:0] x;\n"
+               "  constraint c { x dist {[lo:hi] :/ 9, 9 :/ 1}; }\n"
+               "endclass\n"
+               "module t;\n"
+               "  int nine = 0, within = 0, outside = 0;\n"
+               "  initial begin\n"
+               "    static C o = new;\n"
+               "    repeat (32) if (o.randomize() && o.x == 9) nine++;\n"
+               "    o.hi = 7;\n"
+               "    repeat (32) begin\n"
+               "      void'(o.randomize());\n"
+               "      if (o.x >= 5 && o.x <= 7) within++;\n"
+               "      else if (o.x != 9) outside++;\n"
+               "    end\n"
+               "    $display(\"%0d %0d %0d\", nine, within > 0, outside);\n"
+               "  end\n"
+               "endmodule\n"),
+      "32 1 0\n");
+}
+
+TEST(DistributionCases, ADefaultWithNoValueLeftStillSolves) {
+  EXPECT_EQ(RunHolds(Holds("  rand bit x;\n"
+                           "  rand bit [3:0] y;\n"
+                           "  constraint c { x dist {[0:1] :/ 1, default :/ "
+                           "1}; y == 6; }\n",
+                           "o.y == 6")),
+            "32\n");
+}
+
+TEST(DistributionCases, ADefaultLeavesOutTheValuesOfZeroWeight) {
+  EXPECT_EQ(RunHolds(Holds("  rand bit [1:0] x;\n"
+                           "  constraint c { x dist {[2:3] :/ 0, 0 :/ 0, "
+                           "default :/ 1}; }\n",
+                           "o.x == 1")),
+            "32\n");
+}
+
+TEST(DistributionCases, ARealDefaultTakesOverFromARangeAnotherBoundExcludes) {
+  EXPECT_EQ(RunHolds(Holds("  rand real r;\n"
+                           "  constraint c { r > 3.0; r dist {[0.0:1.0] :/ 1, "
+                           "default :/ 1}; }\n",
+                           "o.r > 3.0")),
+            "32\n");
+}
+
+TEST(DistributionCases, ARealOfZeroWeightLeavesAContradictionUnsolved) {
+  EXPECT_EQ(RunHolds(Holds("  rand real r;\n"
+                           "  rand bit [3:0] a;\n"
+                           "  constraint c { r dist {2.5 := 0}; a == 3; "
+                           "(a ^ 4'd1) == 4'd5; }\n",
+                           "1", "o.randomize() == 0")),
+            "32\n");
+}
+
+std::string BothHalvesDrawn(const std::string& decls) {
+  return RunHolds("class C;\n" + decls +
+                  "endclass\n"
+                  "module t;\n"
+                  "  int changed = 0;\n"
+                  "  bit [1:0] halves;\n"
+                  "  bit [63:0] last = 0;\n"
+                  "  initial begin\n"
+                  "    static C o = new;\n"
+                  "    repeat (16) begin\n"
+                  "      void'(o.randomize());\n"
+                  "      if (o.x != last) changed++;\n"
+                  "      last = o.x;\n"
+                  "      halves[last[63]] = 1;\n"
+                  "    end\n"
+                  "    $display(\"%0d %b\", changed > 14, halves);\n"
+                  "  end\n"
+                  "endmodule\n");
+}
+
+TEST(DistributionCases, ARangeOfEverySixtyFourBitValueIsDrawnFrom) {
+  for (const char* weights :
+       {"[0:64'hFFFF_FFFF_FFFF_FFFF] := 1", "[0:64'hFFFF_FFFF_FFFF_FFFF] := 2",
+        "5 := 1, [0:64'hFFFF_FFFF_FFFF_FFFF] := 1"}) {
+    EXPECT_EQ(
+        BothHalvesDrawn("  rand bit [63:0] x;\n  constraint c { x dist {" +
+                        std::string(weights) + "}; }\n"),
+        "1 11\n")
+        << weights;
+  }
+}
+
+TEST(DistributionCases, ARangeOfEveryLongintValueIsDrawnFrom) {
+  EXPECT_EQ(BothHalvesDrawn("  rand longint x;\n"
+                            "  constraint c { x dist {[64'sh8000_0000_0000_0000"
+                            ":64'sh7FFF_FFFF_FFFF_FFFF] := 1}; }\n"),
+            "1 11\n");
+}
+
+TEST(DistributionCases, ARangeAcrossBitSixtyThreeGivesEachOfItsValues) {
+  EXPECT_EQ(RunHolds("class C;\n"
+                     "  rand bit [63:0] x;\n"
+                     "  constraint c { x dist {[64'h7FFF_FFFF_FFFF_FFFF"
+                     ":64'h8000_0000_0000_0001] := 1}; }\n"
+                     "endclass\n"
+                     "module t;\n"
+                     "  bit [2:0] seen;\n"
+                     "  int outside = 0;\n"
+                     "  initial begin\n"
+                     "    static C o = new;\n"
+                     "    repeat (64) begin\n"
+                     "      void'(o.randomize());\n"
+                     "      case (o.x)\n"
+                     "        64'h7FFF_FFFF_FFFF_FFFF: seen[0] = 1;\n"
+                     "        64'h8000_0000_0000_0000: seen[1] = 1;\n"
+                     "        64'h8000_0000_0000_0001: seen[2] = 1;\n"
+                     "        default: outside++;\n"
+                     "      endcase\n"
+                     "    end\n"
+                     "    $display(\"%b %0d\", seen, outside);\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "111 0\n");
+}
+
 }  // namespace

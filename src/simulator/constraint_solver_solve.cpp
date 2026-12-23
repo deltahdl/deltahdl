@@ -81,8 +81,7 @@ std::unordered_map<std::string, int> ComputePriorityRanks(
     const std::unordered_map<std::string, std::vector<std::string>>& succ) {
   std::unordered_map<std::string, int> prank;
   for (const auto& v : vars) prank[v] = 0;
-  for (size_t pass = 0; pass < vars.size(); ++pass) {
-    if (!RelaxPriorityRanks(succ, prank)) break;
+  while (RelaxPriorityRanks(succ, prank)) {
   }
   return prank;
 }
@@ -111,7 +110,6 @@ void DrawRandcVariables(
   for (auto& [kName, var] : variables) {
     if (!var.enabled || var.is_real) continue;
     if (var.qualifier != RandQualifier::kRandc) continue;
-    if (values.find(kName) != values.end()) continue;
     values[kName] = gen(var);
   }
 }
@@ -158,13 +156,10 @@ void ApplyConcreteConstraint(const ConstraintExpr& c,
   }
 }
 
-bool ConstraintSolver::Solve() { return SolveWith({}); }
-
-void ConstraintSolver::ApplyDirectConstraints(
-    const std::vector<ConstraintExpr>& extra, bool include_soft) {
+void ConstraintSolver::ApplyDirectConstraints() {
   auto seed = [&](const ConstraintExpr& c) {
-    if (SoftSeedApplies(c, include_soft)) {
-      SeedHonoredSoft(*c.inner, extra);
+    if (SoftSeedApplies(c)) {
+      SeedHonoredSoft(*c.inner);
       return;
     }
     auto vit = variables_.find(c.var_name);
@@ -177,11 +172,9 @@ void ConstraintSolver::ApplyDirectConstraints(
     if (!block.enabled) continue;
     for (const auto& c : block.constraints) seed(c);
   }
-  for (const auto& c : extra) seed(c);
 }
 
-bool ConstraintSolver::SolveWith(
-    const std::vector<ConstraintExpr>& inline_constraints) {
+bool ConstraintSolver::Solve() {
   if (DistLacksRandVariable()) return false;
 
   if (HasRandcInUnique()) return false;
@@ -194,23 +187,18 @@ bool ConstraintSolver::SolveWith(
   const std::unordered_map<std::string, int64_t> kPrevValues = values_;
   const std::unordered_map<std::string, double> kPrevRealValues = real_values_;
 
-  ComputeDisabledSoft(inline_constraints);
+  ComputeDisabledSoft();
 
   dropped_soft_.clear();
   guard_error_ = false;
-  bool solved = !HonoredBoundsConflict(inline_constraints) &&
-                SolveIterative(inline_constraints, true);
+  bool solved = !HonoredBoundsConflict() && SolveIterative();
 
-  if (!solved && !guard_error_) {
-    solved = SolveBySoftPriority(inline_constraints);
-  }
+  if (!solved && !guard_error_) solved = SolveBySoftPriority();
 
   dropped_soft_.clear();
   disabled_soft_.clear();
 
-  if (solved) {
-    CommitStaticSharedValues();
-  } else {
+  if (!solved) {
     values_ = kPrevValues;
     real_values_ = kPrevRealValues;
   }
@@ -218,22 +206,13 @@ bool ConstraintSolver::SolveWith(
   return solved;
 }
 
-void ConstraintSolver::CommitStaticSharedValues() {
-  for (auto& [kName, var] : variables_) {
-    if (!var.is_static || !var.shared_value) continue;
-    auto it = values_.find(kName);
-    if (it != values_.end()) *var.shared_value = it->second;
-  }
-}
-
-void ConstraintSolver::ApplyDistConstraints(
-    const std::vector<ConstraintExpr>& extra) {
+void ConstraintSolver::ApplyDistConstraints() {
   for (const auto& block : blocks_) {
     if (!block.enabled) continue;
     for (const auto& c : block.constraints) {
       if (c.kind == ConstraintKind::kDist) {
         if (HoldsStateValue(c.var_name)) continue;
-        SeedDist(c, extra);
+        SeedDist(c);
       }
     }
   }
@@ -261,28 +240,22 @@ std::vector<std::vector<std::string>> ConstraintSolver::ComputeSolveGroups(
   return groups;
 }
 
-void ConstraintSolver::RepairWithin(const std::vector<std::string>& names,
-                                    const std::vector<ConstraintExpr>& extra) {
+void ConstraintSolver::RepairWithin(const std::vector<std::string>& names) {
   repair_scope_.insert(names.begin(), names.end());
-  RepairConstraints(extra);
+  RepairConstraints();
   repair_scope_.clear();
 }
 
 bool ConstraintSolver::SolveOrderedGroups(
-    const std::vector<std::vector<std::string>>& groups, size_t idx,
-    const std::vector<ConstraintExpr>& extra, bool include_soft) {
-  if (idx == groups.size()) return CheckAllConstraints(extra, include_soft);
+    const std::vector<std::vector<std::string>>& groups, size_t idx) {
+  if (idx == groups.size()) return CheckAllConstraints();
   static constexpr int kGroupAttempts = 200;
   const bool kLast = idx + 1 == groups.size();
   for (int attempt = 0; attempt < kGroupAttempts; ++attempt) {
-    for (const auto& name : groups[idx]) {
-      auto it = variables_.find(name);
-      if (it == variables_.end()) continue;
-      values_[name] = GenerateRandValue(it->second);
-    }
-    if (kLast && attempt >= kRepairFromAttempt)
-      RepairWithin(groups[idx], extra);
-    if (SolveOrderedGroups(groups, idx + 1, extra, include_soft)) return true;
+    for (const auto& name : groups[idx])
+      values_[name] = GenerateRandValue(variables_.at(name));
+    if (kLast && attempt >= kRepairFromAttempt) RepairWithin(groups[idx]);
+    if (SolveOrderedGroups(groups, idx + 1)) return true;
     if (guard_error_) return false;
   }
   return false;
@@ -353,17 +326,13 @@ bool AllCommittedSoftConstraintsHold(
 }  // namespace
 
 bool ConstraintSolver::CheckCommittedConstraints(
-    const std::vector<ConstraintExpr>& extra, bool include_soft,
     const std::unordered_set<std::string>& committed) const {
   std::vector<const ConstraintExpr*> hard;
   std::vector<const ConstraintExpr*> soft;
-  CollectConstraints(blocks_, extra, hard, soft);
+  CollectConstraints(blocks_, hard, soft);
   auto eval = [this](const ConstraintExpr& c) { return EvalConstraint(c); };
-  if (!AllCommittedHardConstraintsHold(hard, committed, eval)) return false;
-  if (include_soft && !AllCommittedSoftConstraintsHold(soft, committed, eval)) {
-    return false;
-  }
-  return true;
+  return AllCommittedHardConstraintsHold(hard, committed, eval) &&
+         AllCommittedSoftConstraintsHold(soft, committed, eval);
 }
 
 namespace {
@@ -381,50 +350,41 @@ std::unordered_set<std::string> CommittedFromValues(
 
 void ConstraintSolver::RepairReadyWithin(
     const std::vector<std::string>& names,
-    const std::unordered_set<std::string>& committed,
-    const std::vector<ConstraintExpr>& extra) {
+    const std::unordered_set<std::string>& committed) {
   std::vector<const ConstraintExpr*> hard;
   std::vector<const ConstraintExpr*> soft;
-  CollectConstraints(blocks_, extra, hard, soft);
+  CollectConstraints(blocks_, hard, soft);
   repair_scope_.insert(names.begin(), names.end());
-  repair_extra_ = &extra;
   for (const auto* c : hard) {
     if (ConstraintReady(*c, committed)) RepairConstraint(*c);
   }
-  repair_extra_ = nullptr;
   repair_scope_.clear();
 }
 
 bool ConstraintSolver::DrawPriorityLayer(
     const std::vector<std::string>& layer,
-    const std::unordered_set<std::string>& committed,
-    const std::vector<ConstraintExpr>& extra, bool include_soft) {
+    const std::unordered_set<std::string>& committed) {
   static constexpr int kLayerAttempts = 200;
   std::unordered_set<std::string> with_layer = committed;
   for (const auto& name : layer) with_layer.insert(name);
   for (int attempt = 0; attempt < kLayerAttempts; ++attempt) {
-    for (const auto& name : layer) {
-      auto it = variables_.find(name);
-      if (it == variables_.end()) continue;
-      values_[name] = GenerateRandValue(it->second);
-    }
-    if (attempt >= kRepairFromAttempt)
-      RepairReadyWithin(layer, with_layer, extra);
-    if (CheckCommittedConstraints(extra, include_soft, with_layer)) return true;
+    for (const auto& name : layer)
+      values_[name] = GenerateRandValue(variables_.at(name));
+    if (attempt >= kRepairFromAttempt) RepairReadyWithin(layer, with_layer);
+    if (CheckCommittedConstraints(with_layer)) return true;
   }
   return false;
 }
 
 bool ConstraintSolver::SolvePriorityLayers(
-    const std::vector<std::vector<std::string>>& layers,
-    const std::vector<ConstraintExpr>& extra, bool include_soft) {
+    const std::vector<std::vector<std::string>>& layers) {
   std::unordered_set<std::string> committed =
       CommittedFromValues(values_, real_values_);
   for (const auto& layer : layers) {
-    if (!DrawPriorityLayer(layer, committed, extra, include_soft)) return false;
+    if (!DrawPriorityLayer(layer, committed)) return false;
     for (const auto& name : layer) committed.insert(name);
   }
-  return CheckAllConstraints(extra, include_soft);
+  return CheckAllConstraints();
 }
 
 static void CommitStagedRealVariables(
@@ -458,13 +418,12 @@ struct StagedSolveState {
 };
 
 static bool RunStagedSolve(
-    StagedSolveState state, bool use_priority,
+    StagedSolveState state,
     const std::function<double(RandVariable&)>& gen_real,
     const std::function<std::vector<std::vector<std::string>>(
         const std::vector<std::string>&)>& partition,
     const std::function<bool(const std::vector<std::vector<std::string>>&)>&
         solve) {
-  (void)use_priority;
   CommitStagedRealVariables(state.variables, state.real_values, gen_real);
   std::vector<std::string> general =
       CollectStagedGeneralVariables(state.variables, state.values);
@@ -503,92 +462,79 @@ AttemptOutcome RunAttemptPass(bool has_priority_edges, bool has_before_edges,
 }  // namespace
 
 void ConstraintSolver::SeedAttempt(
-    const std::vector<ConstraintExpr>& extra, bool include_soft, bool repair,
-    const std::unordered_map<std::string, int64_t>& sizes,
+    bool repair, const std::unordered_map<std::string, int64_t>& sizes,
     const std::function<int64_t(RandVariable&)>& gen_randc) {
-  auto gen = [this](RandVariable& var) { return GenerateRandValue(var); };
   values_.clear();
   real_values_.clear();
   SeedInactiveVariables(variables_, values_, real_values_);
-  ApplyDistConstraints(extra);
-  ApplyDirectConstraints(extra, include_soft);
-  if (!repair) SeedSoftBounds(extra, include_soft);
+  ApplyDistConstraints();
+  ApplyDirectConstraints();
+  if (!repair) SeedSoftBounds();
   HoldArraySizes(sizes);
   DrawRandcVariables(variables_, values_, gen_randc);
-  DrawArraySizeVariables(variables_, values_, gen);
-  SeedEnumerableVariables(extra, enumerated_);
+  SeedEnumerableVariables(enumerated_);
 }
 
 bool ConstraintSolver::FlatPass(
-    const std::vector<ConstraintExpr>& extra, bool include_soft, bool repair,
-    const std::function<int64_t(RandVariable&)>& gen,
+    bool repair, const std::function<int64_t(RandVariable&)>& gen,
     const std::function<double(RandVariable&)>& gen_real) {
-  if (repair) DrawPropagated(extra);
+  if (repair) DrawPropagated();
   DrawGeneralPass(variables_, values_, real_values_, gen, gen_real);
-  if (repair) RepairConstraints(extra);
-  return CheckAllConstraints(extra, include_soft);
+  if (repair) RepairConstraints();
+  return CheckAllConstraints();
 }
 
-bool ConstraintSolver::SolveIterative(const std::vector<ConstraintExpr>& extra,
-                                      bool include_soft) {
+bool ConstraintSolver::SolveIterative() {
   static constexpr int kMaxAttempts = 500;
   guard_error_ = false;
   auto gen = [this](RandVariable& var) { return GenerateRandValue(var); };
   const std::unordered_map<std::string, int64_t> kSizes =
-      DrawArraySizesOnce(extra, include_soft, gen);
+      DrawArraySizesOnce(gen);
   auto gen_real = [this](RandVariable& var) {
     return GenerateRandRealValue(var);
   };
   std::unordered_map<std::string, int64_t> randc_drawn;
-  auto gen_randc = RandcOncePerSolve(randc_drawn, extra);
+  auto gen_randc = RandcOncePerSolve(randc_drawn);
   enumerated_.clear();
   StagedSolveState state{variables_, real_values_, values_};
   auto priority_pass = [&] {
     return RunStagedSolve(
-        state, true, gen_real,
+        state, gen_real,
         [this](const std::vector<std::string>& general) {
           return ComputePriorityLayers(general);
         },
         [&](const std::vector<std::vector<std::string>>& layers) {
-          return SolvePriorityLayers(layers, extra, include_soft);
+          return SolvePriorityLayers(layers);
         });
   };
   auto ordered_pass = [&] {
     return RunStagedSolve(
-        state, false, gen_real,
+        state, gen_real,
         [this](const std::vector<std::string>& general) {
           return ComputeSolveGroups(general);
         },
         [&](const std::vector<std::vector<std::string>>& groups) {
-          return SolveOrderedGroups(groups, 0, extra, include_soft);
+          return SolveOrderedGroups(groups, 0);
         });
   };
   bool repair = false;
-  auto flat_pass = [&] {
-    return FlatPass(extra, include_soft, repair, gen, gen_real);
-  };
+  auto flat_pass = [&] { return FlatPass(repair, gen, gen_real); };
   for (int attempt = 0; attempt < kMaxAttempts; ++attempt) {
     repair = attempt >= kRepairFromAttempt;
-    SeedAttempt(extra, include_soft, repair, kSizes, gen_randc);
+    SeedAttempt(repair, kSizes, gen_randc);
     AttemptPasses passes{priority_pass, ordered_pass, flat_pass};
     AttemptOutcome outcome =
         RunAttemptPass(!function_arg_priority_edges_.empty(),
                        !solve_before_edges_.empty(), passes, guard_error_);
     if (outcome == AttemptOutcome::kSolved) return true;
     if (outcome == AttemptOutcome::kAbort) return false;
-    PruneRefusedRandcValues(randc_drawn, extra);
+    PruneRefusedRandcValues(randc_drawn);
   }
   return false;
 }
 
 int64_t ConstraintSolver::GetValue(std::string_view name) const {
-  auto vit = variables_.find(std::string(name));
-  if (vit != variables_.end() && vit->second.is_static &&
-      vit->second.shared_value) {
-    return *vit->second.shared_value;
-  }
-  auto it = values_.find(std::string(name));
-  return (it != values_.end()) ? it->second : 0;
+  return values_.at(std::string(name));
 }
 
 double ConstraintSolver::GetRealValue(std::string_view name) const {

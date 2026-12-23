@@ -3,6 +3,8 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_constraint_places.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -115,6 +117,81 @@ TEST(VariableOrderingRun, DISABLED_AnOrderingKeepsEveryEqualityOfTheChain) {
 TEST(VariableOrderingRun, DISABLED_AReversedOrderingKeepsEveryEquality) {
   SimFixture f;
   EXPECT_EQ(RunCapture(HeldUnderOrder("solve y before x;"), f), "64 64\n");
+}
+
+TEST(VariableOrderingRun, AnOrderingKeepsTheRelationsOfBothSets) {
+  EXPECT_EQ(Held("  rand bit [3:0] a, b, c;\n"
+                 "  constraint k { a == c; b == (a ^ 4'd5); }\n"
+                 "  constraint order { solve a, c before b; }\n",
+                 "o.a == o.c && o.b == (o.a ^ 4'd5)"),
+            "16\n");
+}
+
+TEST(VariableOrderingRun, AnOrderedVariableOfOneValueKeepsIt) {
+  EXPECT_EQ(Held("  rand bit [3:0] x, y;\n"
+                 "  constraint k { x == 1; solve x before y; }\n",
+                 "o.x == 1"),
+            "16\n");
+  EXPECT_EQ(Held("  rand bit [3:0] x, y;\n"
+                 "  constraint k { y == 2; solve x before y; }\n",
+                 "o.y == 2"),
+            "16\n");
+  EXPECT_EQ(Held("  rand bit [3:0] x, y;\n"
+                 "  constraint k { x == 1; y == 2; solve x before y; }\n",
+                 "o.x == 1 && o.y == 2"),
+            "16\n");
+}
+
+TEST(VariableOrderingRun, ACircularOrderingIsReported) {
+  SimFixture f;
+  RunCapture(
+      "class C;\n"
+      "  rand bit a, b;\n"
+      "  constraint k { solve a before b; solve b before a; }\n"
+      "endclass\n"
+      "module t;\n"
+      "  initial begin\n"
+      "    static C o = new;\n"
+      "    void'(o.randomize());\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "circular dependency in solve...before variable ordering", 3, "18.5.9"));
+}
+
+TEST(VariableOrderingRun, AnErrorInAGuardFailsAnOrderedSolve) {
+  EXPECT_EQ(CountHeld(Tally("class D; int v; endclass\n",
+                            "  D h;\n"
+                            "  rand bit a, b;\n"
+                            "  constraint k { (h.v == 1) -> b == 1; }\n"
+                            "  constraint order { solve a before b; }\n",
+                            "", "o.randomize() == 0", "1")),
+            "16\n");
+}
+
+TEST(VariableOrderingRun, AnOrderingLeavesTheOtherVariablesToTheirConstraints) {
+  EXPECT_EQ(CountHeld("class C;\n"
+                      "  rand real r, q;\n"
+                      "  rand int off;\n"
+                      "  rand bit s, d;\n"
+                      "  constraint k { q dist {2.5 := 1}; d == !s; }\n"
+                      "  constraint order { solve s before d; }\n"
+                      "endclass\n"
+                      "module t;\n"
+                      "  int held = 0;\n"
+                      "  initial begin\n"
+                      "    static C o = new;\n"
+                      "    o.off = 9;\n"
+                      "    o.off.rand_mode(0);\n"
+                      "    repeat (16)\n"
+                      "      if (o.randomize() && o.q == 2.5 && o.off == 9 && "
+                      "o.d == !o.s) held++;\n"
+                      "    $display(\"%0d\", held);\n"
+                      "  end\n"
+                      "endmodule\n"),
+            "16\n");
 }
 
 }  // namespace

@@ -359,14 +359,14 @@ std::vector<RandInfo> MakeScopeRandVariables(
   return rands;
 }
 
-std::vector<ConstraintExpr> TranslateScopeWithBlock(
-    const Expr* expr, std::vector<RandInfo>& rands, RandomizeCtx& rc) {
-  std::vector<ConstraintExpr> with_constraints;
-  if (expr->inline_constraint == nullptr) return with_constraints;
-  with_constraints.reserve(expr->inline_constraint->constraint_exprs.size());
+ConstraintBlock TranslateScopeWithBlock(const Expr* expr,
+                                        std::vector<RandInfo>& rands,
+                                        RandomizeCtx& rc) {
+  ConstraintBlock block;
+  if (expr->inline_constraint == nullptr) return block;
   for (const Expr* rel : expr->inline_constraint->constraint_exprs)
-    with_constraints.push_back(TranslateRelation(rel, rands, rc));
-  return with_constraints;
+    block.constraints.push_back(TranslateRelation(rel, rands, rc));
+  return block;
 }
 
 void WriteBackScopeSolved(const std::vector<Variable*>& targets,
@@ -429,15 +429,14 @@ bool TryEvalScopeRandomizeCall(const Expr* expr, SimContext& ctx, Arena& arena,
 
   RandomizeCtx rc{nullptr, ctx, arena};
   rc.solver = &solver;
-  std::vector<ConstraintExpr> with_constraints =
-      TranslateScopeWithBlock(expr, rands, rc);
+  solver.AddConstraintBlock(TranslateScopeWithBlock(expr, rands, rc));
 
   for (auto& ri : rands) {
     ri.var.CollapseEmptyDomain();
     solver.AddVariable(ri.var);
   }
 
-  bool ok = solver.SolveWith(with_constraints);
+  bool ok = solver.Solve();
 
   if (ok) {
     WriteBackScopeSolved(targets, names, rands, solver, arena);

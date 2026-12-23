@@ -10,24 +10,20 @@
 
 namespace delta {
 
-void DrawArraySizeVariables(
+static void DrawArraySizeVariables(
     std::unordered_map<std::string, RandVariable>& variables,
     std::unordered_map<std::string, int64_t>& values,
     const std::function<int64_t(RandVariable&)>& gen) {
   for (auto& [kName, var] : variables) {
-    if (!var.enabled || var.is_real) continue;
-    if (!var.is_array_size) continue;
-    if (var.qualifier == RandQualifier::kRandc) continue;
-    if (values.find(kName) != values.end()) continue;
+    if (!var.is_array_size || values.contains(kName)) continue;
     values[kName] = gen(var);
   }
 }
 
-bool ConstraintSolver::SizeConstraintsHold(
-    const std::vector<ConstraintExpr>& extra) {
+bool ConstraintSolver::SizeConstraintsHold() {
   std::vector<const ConstraintExpr*> hard;
   std::vector<const ConstraintExpr*> soft;
-  CollectConstraints(blocks_, extra, hard, soft);
+  CollectConstraints(blocks_, hard, soft);
   for (const auto& [kName, kVar] : variables_) {
     if (!kVar.is_array_size) continue;
     for (const auto* c : hard) {
@@ -38,7 +34,6 @@ bool ConstraintSolver::SizeConstraintsHold(
 }
 
 std::unordered_map<std::string, int64_t> ConstraintSolver::DrawArraySizesOnce(
-    const std::vector<ConstraintExpr>& extra, bool include_soft,
     const std::function<int64_t(RandVariable&)>& gen) {
   static constexpr int kMaxSizeAttempts = 500;
   std::unordered_map<std::string, int64_t> sizes;
@@ -50,13 +45,12 @@ std::unordered_map<std::string, int64_t> ConstraintSolver::DrawArraySizesOnce(
     values_.clear();
     real_values_.clear();
     SeedInactiveVariables(variables_, values_, real_values_);
-    ApplyDirectConstraints(extra, include_soft);
+    ApplyDirectConstraints();
     DrawArraySizeVariables(variables_, values_, gen);
-    if (SizeConstraintsHold(extra)) break;
+    if (SizeConstraintsHold()) break;
   }
   for (const auto& [kName, kVar] : variables_) {
-    auto it = values_.find(kName);
-    if (kVar.is_array_size && it != values_.end()) sizes[kName] = it->second;
+    if (kVar.is_array_size) sizes[kName] = values_.at(kName);
   }
   return sizes;
 }

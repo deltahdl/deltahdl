@@ -132,4 +132,35 @@ TEST(ScopeRandomizeCases, DISABLED_AnUnpackedArrayArgumentIsRandomized) {
             "8 8 8\n");
 }
 
+TEST(ScopeRandomizeCases, ARealIsDrawnFromTheSetItsBlockGives) {
+  EXPECT_EQ(RunSrc("module t;\n"
+                   "  real r;\n"
+                   "  int held = 0;\n"
+                   "  bit [1:0] seen;\n"
+                   "  initial begin\n"
+                   "    repeat (16) begin\n"
+                   "      if (std::randomize(r) with { r inside {1.5, 2.5}; } "
+                   "&& (r == 1.5 || r == 2.5)) held++;\n"
+                   "      seen[r == 2.5] = 1;\n"
+                   "    end\n"
+                   "    $display(\"%0d %b\", held, seen);\n"
+                   "  end\n"
+                   "endmodule\n"),
+            "16 11\n");
+}
+
+TEST(ScopeRandomizeCases, A64BitVariableMeetsItsBlocksRelation) {
+  EXPECT_EQ(RunSrc("module t;\n"
+                   "  bit [63:0] v;\n"
+                   "  int held = 0;\n"
+                   "  initial begin\n"
+                   "    repeat (16)\n"
+                   "      if (std::randomize(v) with { $countones(v) == 1; } "
+                   "&& $countones(v) == 1) held++;\n"
+                   "    $display(\"%0d\", held);\n"
+                   "  end\n"
+                   "endmodule\n"),
+            "16\n");
+}
+
 }  // namespace

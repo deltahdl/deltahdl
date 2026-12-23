@@ -159,7 +159,6 @@ TEST(RandcModifierCyclic, StaticRandcSharesOneCycleAcrossInstances) {
 
   auto make_static = [&](const char* name) {
     RandVariable v = MakeRandc(name, 0, 3);
-    v.is_static = true;
     v.shared_randc_state = shared;
     return v;
   };
@@ -182,26 +181,18 @@ TEST(RandcModifierCyclic, StaticRandcSharesOneCycleAcrossInstances) {
   EXPECT_EQ(seen.size(), 4u);
 }
 
-ConstraintExpr NestedRangeOfX(bool condition) {
+ConstraintExpr NestedRangeOfX() {
   ConstraintExpr then_range;
   then_range.kind = ConstraintKind::kRange;
   then_range.var_name = "x";
   then_range.lo = 4;
   then_range.hi = 5;
-  ConstraintExpr else_range = then_range;
-  else_range.lo = 2;
-  else_range.hi = 3;
   ConstraintExpr branch;
-  branch.kind = ConstraintKind::kIfElse;
-  branch.cond_fn =
-      [condition](const std::unordered_map<std::string, int64_t>&) {
-        return condition;
-      };
-  if (condition) {
-    branch.sub_constraints.push_back(then_range);
-  } else {
-    branch.else_constraints.push_back(else_range);
-  }
+  branch.kind = ConstraintKind::kImplication;
+  branch.cond_fn = [](const std::unordered_map<std::string, int64_t>&) {
+    return true;
+  };
+  branch.sub_constraints.push_back(then_range);
   return branch;
 }
 
@@ -225,13 +216,7 @@ void ExpectEachPairOfDrawsHolds(ConstraintSolver& solver,
 TEST(RandcModifierCyclic, AConstraintNamingItOnlyInABranchShapesTheCycle) {
   ConstraintSolver solver(5);
   solver.AddVariable(MakeRandc("x", 0, 7));
-  ExpectEachPairOfDrawsHolds(solver, NestedRangeOfX(true), {4, 5});
-}
-
-TEST(RandcModifierCyclic, AConstraintNamingItOnlyInAnElseShapesTheCycle) {
-  ConstraintSolver solver(5);
-  solver.AddVariable(MakeRandc("x", 0, 7));
-  ExpectEachPairOfDrawsHolds(solver, NestedRangeOfX(false), {2, 3});
+  ExpectEachPairOfDrawsHolds(solver, NestedRangeOfX(), {4, 5});
 }
 
 TEST(RandcModifierCyclic, ADisabledVariableInItsConstraintLeavesTheCycle) {
@@ -241,7 +226,7 @@ TEST(RandcModifierCyclic, ADisabledVariableInItsConstraintLeavesTheCycle) {
   y.name = "y";
   y.enabled = false;
   solver.AddVariable(y);
-  ConstraintExpr constraint = NestedRangeOfX(true);
+  ConstraintExpr constraint = NestedRangeOfX();
   constraint.ref_vars = {"x", "y"};
   ExpectEachPairOfDrawsHolds(solver, constraint, {4, 5});
 }

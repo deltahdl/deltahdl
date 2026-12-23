@@ -46,15 +46,12 @@ void ScopeGuard(GuardPredicate& guard, const std::string& prefix) {
 }
 
 void ScopeConstraint(ConstraintExpr& ce, const std::string& prefix) {
-  for (std::string* name :
-       {&ce.var_name, &ce.cond_var, &ce.size_var, &ce.co_var_name}) {
+  for (std::string* name : {&ce.var_name, &ce.size_var, &ce.co_var_name})
     ScopeName(*name, prefix);
-  }
   for (auto* names : {&ce.unique_vars, &ce.reduce_vars, &ce.ref_vars})
     ScopeNames(*names, prefix);
   if (ce.cond_refs) ScopeNames(*ce.cond_refs, prefix);
   for (auto& sub : ce.sub_constraints) ScopeConstraint(sub, prefix);
-  for (auto& sub : ce.else_constraints) ScopeConstraint(sub, prefix);
   if (ce.inner != nullptr) ScopeConstraint(*ce.inner, prefix);
   ScopeCallback(ce.cond_fn, prefix);
   ScopeCallback(ce.eval_fn, prefix);

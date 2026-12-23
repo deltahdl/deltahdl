@@ -19,34 +19,36 @@ uint64_t SaturatingAdd(uint64_t a, uint64_t b) {
   return a > UINT64_MAX - b ? UINT64_MAX : a + b;
 }
 
-uint64_t DistItemWeight(const DistWeight& w, bool is_real) {
-  if (w.is_range && w.per_element && !is_real) {
-    int64_t size = w.hi - w.lo + 1;
-    if (size <= 0) return 0;
-    const auto kCount = static_cast<uint64_t>(size);
-    return w.weight > UINT64_MAX / kCount ? UINT64_MAX : w.weight * kCount;
-  }
-  return w.weight;
+uint64_t DistItemWeight(const DistWeight& w, const RandVariable& var) {
+  if (!w.is_range) return w.weight;
+  const bool kEmpty = var.is_real ? w.real_hi < w.real_lo
+                                  : ValueLess(var.is_signed, w.hi, w.lo);
+  if (kEmpty) return 0;
+  if (!w.per_element) return w.weight;
+  const uint64_t kCount = SaturatingAdd(
+      static_cast<uint64_t>(w.hi) - static_cast<uint64_t>(w.lo), 1);
+  return w.weight > UINT64_MAX / kCount ? UINT64_MAX : w.weight * kCount;
 }
 
 int64_t DistItemRepresentative(const DistWeight& w) {
   return w.is_range ? w.lo : w.value;
 }
 
-size_t SelectDistItem(const std::vector<DistWeight>& weights, bool is_real,
-                      std::mt19937& rng) {
+size_t SelectDistItem(const std::vector<DistWeight>& weights,
+                      const RandVariable& var, std::mt19937& rng) {
   uint64_t total = 0;
   for (const auto& w : weights)
-    total = SaturatingAdd(total, DistItemWeight(w, is_real));
+    total = SaturatingAdd(total, DistItemWeight(w, var));
   if (total == 0) return kNoItem;
   std::uniform_int_distribution<uint64_t> select(0, total - 1);
   uint64_t pick = select(rng);
-  uint64_t accum = 0;
-  for (size_t i = 0; i < weights.size(); ++i) {
-    accum = SaturatingAdd(accum, DistItemWeight(weights[i], is_real));
-    if (pick < accum) return i;
+  size_t item = 0;
+  uint64_t accum = DistItemWeight(weights[item], var);
+  while (pick >= accum) {
+    ++item;
+    accum = SaturatingAdd(accum, DistItemWeight(weights[item], var));
   }
-  return weights.size() - 1;
+  return item;
 }
 
 bool DistValueCovered(const std::vector<DistWeight>& weights, int64_t v,
@@ -77,7 +79,6 @@ bool DistRealCovered(const std::vector<DistWeight>& weights, double v) {
 bool ConfinedTo(const ConstraintExpr& c, const std::string& name) {
   bool names = c.var_name == name;
   if (!c.var_name.empty() && c.var_name != name) return false;
-  if (!c.cond_var.empty() && c.cond_var != name) return false;
   if (!c.unique_vars.empty() || !c.reduce_vars.empty() || !c.size_var.empty()) {
     return false;
   }
@@ -88,18 +89,12 @@ bool ConfinedTo(const ConstraintExpr& c, const std::string& name) {
   for (const auto& sub : c.sub_constraints) {
     if (!ConfinedTo(sub, name)) return false;
   }
-  for (const auto& sub : c.else_constraints) {
-    if (!ConfinedTo(sub, name)) return false;
-  }
   return names;
 }
-
-namespace {}  // namespace
 
 int64_t ConstraintSolver::SampleDefaultValue(
     const std::vector<DistWeight>& weights, int64_t domain_lo,
     int64_t domain_hi, bool is_signed) {
-  if (ValueLess(is_signed, domain_hi, domain_lo)) return domain_lo;
   for (int attempt = 0; attempt < 1000; ++attempt) {
     int64_t v = DrawUniformInRange(is_signed, domain_lo, domain_hi, rng_);
     if (!DistValueCovered(weights, v, is_signed)) return v;
@@ -118,8 +113,7 @@ int64_t ConstraintSolver::DrawDistItem(const DistWeight& item,
   return item.value;
 }
 
-bool ConstraintSolver::DistValueAdmissible(
-    const std::string& name, const std::vector<ConstraintExpr>& extra) const {
+bool ConstraintSolver::DistValueAdmissible(const std::string& name) const {
   auto refuses = [&](const ConstraintExpr& c) {
     return ConfinedTo(c, name) && !EvalConstraint(c);
   };
@@ -129,29 +123,22 @@ bool ConstraintSolver::DistValueAdmissible(
       if (refuses(c)) return false;
     }
   }
-  for (const auto& c : extra) {
-    if (refuses(c)) return false;
-  }
   return true;
 }
 
-int64_t ConstraintSolver::SampleDist(const ConstraintExpr& c,
-                                     const std::vector<ConstraintExpr>& extra) {
-  auto it = variables_.find(c.var_name);
-  int64_t lo = it != variables_.end() ? it->second.min_val : 0;
-  int64_t hi = it != variables_.end() ? it->second.max_val : 0xFFFF;
-  bool is_signed = it != variables_.end() && it->second.is_signed;
-  if (c.dist_weights.empty()) return 0;
+int64_t ConstraintSolver::SampleDist(const ConstraintExpr& c) {
+  const RandVariable& var = variables_.at(c.var_name);
   std::vector<DistWeight> weights = c.dist_weights;
   int64_t v = DistItemRepresentative(weights.front());
-  for (size_t item = SelectDistItem(weights, false, rng_); item != kNoItem;
-       item = SelectDistItem(weights, false, rng_)) {
+  for (size_t item = SelectDistItem(weights, var, rng_); item != kNoItem;
+       item = SelectDistItem(weights, var, rng_)) {
     int draws =
         weights[item].is_range || weights[item].is_default ? kDrawsPerItem : 1;
     for (int draw = 0; draw < draws; ++draw) {
-      v = DrawDistItem(weights[item], weights, lo, hi, is_signed);
+      v = DrawDistItem(weights[item], weights, var.min_val, var.max_val,
+                       var.is_signed);
       values_[c.var_name] = v;
-      if (DistValueAdmissible(c.var_name, extra)) return v;
+      if (DistValueAdmissible(c.var_name)) return v;
     }
     weights[item].weight = 0;
   }
@@ -177,34 +164,29 @@ double ConstraintSolver::DrawRealDistItem(
 }
 
 double ConstraintSolver::SampleRealDist(const ConstraintExpr& c) {
-  auto it = variables_.find(c.var_name);
-  double lo = it != variables_.end() ? it->second.real_min : 0.0;
-  double hi = it != variables_.end() ? it->second.real_max : 0.0;
-  if (c.dist_weights.empty()) return 0.0;
+  const RandVariable& var = variables_.at(c.var_name);
   std::vector<DistWeight> weights = c.dist_weights;
   double v = weights.front().is_range ? weights.front().real_lo
                                       : weights.front().real_value;
-  for (size_t item = SelectDistItem(weights, true, rng_); item != kNoItem;
-       item = SelectDistItem(weights, true, rng_)) {
+  for (size_t item = SelectDistItem(weights, var, rng_); item != kNoItem;
+       item = SelectDistItem(weights, var, rng_)) {
     int draws =
         weights[item].is_range || weights[item].is_default ? kDrawsPerItem : 1;
     for (int draw = 0; draw < draws; ++draw) {
-      v = DrawRealDistItem(weights[item], weights, lo, hi);
-      if (lo <= v && v <= hi) return v;
+      v = DrawRealDistItem(weights[item], weights, var.real_min, var.real_max);
+      if (var.real_min <= v && v <= var.real_max) return v;
     }
     weights[item].weight = 0;
   }
   return v;
 }
 
-void ConstraintSolver::SeedDist(const ConstraintExpr& c,
-                                const std::vector<ConstraintExpr>& extra) {
-  auto it = variables_.find(c.var_name);
-  if (it != variables_.end() && it->second.is_real) {
+void ConstraintSolver::SeedDist(const ConstraintExpr& c) {
+  if (variables_.at(c.var_name).is_real) {
     real_values_[c.var_name] = SampleRealDist(c);
     return;
   }
-  values_[c.var_name] = SampleDist(c, extra);
+  values_[c.var_name] = SampleDist(c);
 }
 
 }  // namespace delta

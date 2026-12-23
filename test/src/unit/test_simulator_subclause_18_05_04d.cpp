@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -177,6 +178,19 @@ TEST(UniquenessCases, DISABLED_AScopeRandomizeGroupDiffers) {
                    "  end\n"
                    "endmodule\n"),
             "16\n");
+}
+
+TEST(UniquenessCases, ARealBesideAnIntegerIsReported) {
+  SimFixture f;
+  RunCapture(Tries("  rand real r;\n"
+                   "  rand int x;\n"
+                   "  constraint c { unique {r, x}; }\n",
+                   "o.randomize()", "1"),
+             f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "the members of a uniqueness constraint shall be "
+                            "of equivalent types",
+                            4, "18.5.4"));
 }
 
 }  // namespace

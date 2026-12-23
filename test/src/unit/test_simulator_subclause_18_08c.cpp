@@ -248,4 +248,99 @@ TEST(RandModeCases, AStaticVariablesModeIsSharedAcrossTheHierarchy) {
       "16 0\n");
 }
 
+TEST(RandModeCases, ARealSwitchedOffKeepsItsValueAndDecidesACondition) {
+  for (const char* type : {"real", "shortreal", "realtime"}) {
+    EXPECT_EQ(RunSrc(InModule(
+                  "class C;\n"
+                  "  rand " +
+                      std::string(type) +
+                      " r;\n"
+                      "  rand int x;\n"
+                      "  constraint c { if (r > 2.0) x == 5; else x == 6; }\n"
+                      "endclass\n",
+                  "    static C o = new;\n"
+                  "    o.r = 2.5;\n"
+                  "    o.r.rand_mode(0);\n"
+                  "    void'(o.randomize());\n"
+                  "    $display(\"%0.1f %0d\", o.r, o.x);\n")),
+              "2.5 5\n")
+        << type;
+  }
+}
+
+TEST(RandModeCases, ARealElementSwitchedOffKeepsItsValue) {
+  EXPECT_EQ(RunSrc(InModule("class C;\n"
+                            "  rand real a[2];\n"
+                            "endclass\n",
+                            "    static C o = new;\n"
+                            "    o.a[1] = 2.5;\n"
+                            "    o.a[1].rand_mode(0);\n"
+                            "    void'(o.randomize());\n"
+                            "    $display(\"%0.1f\", o.a[1]);\n")),
+            "2.5\n");
+}
+
+TEST(RandModeCases, ARealOfAContainedObjectKeepsItsValueWhileOff) {
+  EXPECT_EQ(RunSrc(InModule("class In;\n"
+                            "  rand real r;\n"
+                            "endclass\n"
+                            "class Out;\n"
+                            "  rand In i = new;\n"
+                            "endclass\n",
+                            "    static Out o = new;\n"
+                            "    o.i.r = 2.5;\n"
+                            "    o.i.r.rand_mode(0);\n"
+                            "    void'(o.randomize());\n"
+                            "    $display(\"%0.1f\", o.i.r);\n")),
+            "2.5\n");
+}
+
+TEST(RandModeCases, ARealLeftOutOfTheArgumentListKeepsItsValue) {
+  EXPECT_EQ(RunSrc(InModule("class C;\n"
+                            "  rand real r;\n"
+                            "  rand int x;\n"
+                            "endclass\n",
+                            "    static C o = new;\n"
+                            "    o.r = 2.5;\n"
+                            "    void'(o.randomize(x));\n"
+                            "    $display(\"%0.1f\", o.r);\n")),
+            "2.5\n");
+}
+
+std::string HeldAtNine(const std::string& constraint,
+                       const std::string& check) {
+  return RunSrc(
+      InModule("class C;\n"
+               "  rand bit [7:0] x, y;\n"
+               "  constraint c { " +
+                   constraint +
+                   " }\n"
+                   "endclass\n",
+               "    static C o = new;\n"
+               "    static int held = 0;\n"
+               "    o.x = 9;\n"
+               "    o.x.rand_mode(0);\n"
+               "    repeat (16) if (" +
+                   check +
+                   ") held++;\n"
+                   "    $display(\"%0d\", held);\n"));
+}
+
+TEST(RandModeCases, AFalseRelationOfAVariableSwitchedOffFailsTheCall) {
+  EXPECT_EQ(HeldAtNine("x % 20 == 19;", "o.randomize() == 0 && o.x == 9"),
+            "16\n");
+}
+
+TEST(RandModeCases, ASoftBoundLeavesAVariableSwitchedOffAlone) {
+  EXPECT_EQ(HeldAtNine("soft x < 3; y == 4;",
+                       "o.randomize() && o.x == 9 && o.y == 4"),
+            "16\n");
+}
+
+TEST(RandModeCases, ASoftDistributionLeavesAVariableSwitchedOffAlone) {
+  EXPECT_EQ(HeldAtNine("soft x dist {3 := 1}; y == 4;",
+                       "(o.randomize() || 1) && o.x == 9"),
+            "16\n");
+}
+
 }  // namespace

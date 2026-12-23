@@ -49,15 +49,11 @@ bool IsComparison(ConstraintKind kind) {
          kind == ConstraintKind::kLessThan || kind == ConstraintKind::kRange;
 }
 
-void ConstraintSolver::RepairConstraints(
-    const std::vector<ConstraintExpr>& extra) {
-  repair_extra_ = &extra;
+void ConstraintSolver::RepairConstraints() {
   for (const auto& block : blocks_) {
     if (!block.enabled) continue;
     for (const auto& c : block.constraints) RepairConstraint(c);
   }
-  for (const auto& c : extra) RepairConstraint(c);
-  repair_extra_ = nullptr;
 }
 
 void ConstraintSolver::RepairConstraint(const ConstraintExpr& c) {
@@ -85,25 +81,41 @@ void ConstraintSolver::RepairConstraint(const ConstraintExpr& c) {
   for (const ConstraintExpr& sub : c.sub_constraints) RepairConsequent(sub);
 }
 
+static std::vector<int64_t> WithinDomain(const std::vector<int64_t>& members,
+                                         const RandVariable& dom) {
+  std::vector<int64_t> admitted;
+  for (int64_t v : members)
+    if (dom.DomainHolds(v)) admitted.push_back(v);
+  return admitted;
+}
+
+void ConstraintSolver::DrawAmong(const std::string& name,
+                                 const std::vector<int64_t>& members) {
+  if (members.empty()) return;
+  std::uniform_int_distribution<size_t> pick(0, members.size() - 1);
+  values_[name] = members[pick(rng_)];
+}
+
 void ConstraintSolver::RepairConsequent(const ConstraintExpr& sub) {
   if (sub.kind == ConstraintKind::kCustom ||
-      sub.kind == ConstraintKind::kImplication) {
+      sub.kind == ConstraintKind::kImplication ||
+      sub.kind == ConstraintKind::kArrayReduction) {
     RepairConstraint(sub);
     return;
   }
   if (EvalConstraint(sub) || !RepairMayWrite(sub.var_name)) return;
-  auto it = variables_.find(sub.var_name);
+  const RandVariable& var = variables_.at(sub.var_name);
   if (sub.kind == ConstraintKind::kEqual) {
-    values_[sub.var_name] = sub.lo;
-  } else if (sub.kind == ConstraintKind::kSetMembership) {
-    if (sub.set_values.empty()) return;
-    std::uniform_int_distribution<size_t> pick(0, sub.set_values.size() - 1);
-    values_[sub.var_name] = sub.set_values[pick(rng_)];
-  } else if (IsComparison(sub.kind)) {
-    RandVariable narrowed = Narrowed(it->second, sub);
-    if (narrowed.min_val > narrowed.max_val) return;
-    values_[sub.var_name] = GenerateRandValue(narrowed);
+    DrawAmong(sub.var_name, WithinDomain({sub.lo}, var));
+    return;
   }
+  if (sub.kind == ConstraintKind::kSetMembership) {
+    DrawAmong(sub.var_name, WithinDomain(sub.set_values, var));
+    return;
+  }
+  RandVariable narrowed = Narrowed(var, sub);
+  if (!narrowed.DomainIsEmpty())
+    values_[sub.var_name] = GenerateRandValue(narrowed);
 }
 
 std::vector<int64_t> StructuredCandidates(const RandVariable& var) {
@@ -119,26 +131,21 @@ std::vector<int64_t> StructuredCandidates(const RandVariable& var) {
 }
 
 bool ConstraintSolver::RepairMayWrite(const std::string& name) const {
-  if (HoldsStateValue(name)) return false;
-  if (!repair_scope_.empty() && repair_scope_.count(name) == 0) return false;
-  auto it = variables_.find(name);
-  return it != variables_.end() && it->second.enabled && !it->second.is_real &&
-         it->second.qualifier != RandQualifier::kRandc;
+  if (!repair_scope_.empty() && !repair_scope_.contains(name)) return false;
+  const RandVariable& var = variables_.at(name);
+  return var.enabled && !var.is_real && var.qualifier != RandQualifier::kRandc;
 }
 
 void ConstraintSolver::RepairFromCandidates(const ConstraintExpr& c) {
   const std::string& name = c.ref_vars[0];
-  const RandVariable& var = variables_.find(name)->second;
+  const RandVariable& var = variables_.at(name);
   std::vector<int64_t> satisfying;
   std::unordered_map<std::string, int64_t> trial = values_;
-  for (int64_t candidate : StructuredCandidates(var)) {
-    if (candidate < var.min_val || candidate > var.max_val) continue;
+  for (int64_t candidate : WithinDomain(StructuredCandidates(var), var)) {
     trial[name] = candidate;
     if (c.eval_fn(trial)) satisfying.push_back(candidate);
   }
-  if (satisfying.empty()) return;
-  std::uniform_int_distribution<size_t> pick(0, satisfying.size() - 1);
-  values_[name] = satisfying[pick(rng_)];
+  DrawAmong(name, satisfying);
 }
 
 static void NarrowBy(RandVariable& dom, ConstraintKind kind, int64_t value) {
@@ -151,12 +158,6 @@ static void NarrowBy(RandVariable& dom, ConstraintKind kind, int64_t value) {
 
 bool ConstraintSolver::SoftHonored(const ConstraintExpr& c) const {
   return dropped_soft_.count(&c) == 0 && disabled_soft_.count(&c) == 0;
-}
-
-bool ConstraintSolver::AntecedentHolds(const ConstraintExpr& c) const {
-  if (c.cond_fn) return c.cond_fn(values_);
-  auto it = values_.find(c.cond_var);
-  return it != values_.end() && it->second == c.cond_value;
 }
 
 void ConstraintSolver::NarrowBoundAtValues(const ConstraintExpr& c,
@@ -176,7 +177,7 @@ void ConstraintSolver::NarrowBoundAtValues(const ConstraintExpr& c,
   if (c.var_name != name) return;
   if (c.kind == ConstraintKind::kEqual) {
     NarrowBy(dom, ConstraintKind::kEqual, c.lo);
-  } else if (IsComparison(c.kind)) {
+  } else {
     dom = Narrowed(dom, c);
   }
 }
@@ -207,7 +208,7 @@ void ConstraintSolver::NarrowAtValues(const ConstraintExpr& c,
         NarrowAtValues(*c.inner, name, dom, members, has_members);
       return;
     case ConstraintKind::kImplication:
-      if (!AntecedentHolds(c)) return;
+      if (!c.cond_fn(values_)) return;
       for (const auto& sub : c.sub_constraints)
         NarrowAtValues(sub, name, dom, members, has_members);
       return;
@@ -227,14 +228,6 @@ void ConstraintSolver::NarrowAtValues(const ConstraintExpr& c,
   }
 }
 
-static std::vector<int64_t> WithinDomain(const std::vector<int64_t>& members,
-                                         const RandVariable& dom) {
-  std::vector<int64_t> admitted;
-  for (int64_t v : members)
-    if (v >= dom.min_val && v <= dom.max_val) admitted.push_back(v);
-  return admitted;
-}
-
 void ConstraintSolver::NarrowByActive(const std::string& name,
                                       RandVariable& dom,
                                       std::vector<int64_t>& members,
@@ -244,52 +237,47 @@ void ConstraintSolver::NarrowByActive(const std::string& name,
     for (const auto& k : block.constraints)
       NarrowAtValues(k, name, dom, members, has_members);
   }
-  for (const auto& k : *repair_extra_)
-    NarrowAtValues(k, name, dom, members, has_members);
 }
 
 void ConstraintSolver::ApplyDerived(const ConstraintExpr& c) {
   const std::string& name =
       RepairMayWrite(c.var_name) ? c.var_name : c.co_var_name;
   if (name.empty() || !RepairMayWrite(name)) return;
-  RandVariable dom = variables_.find(name)->second;
+  RandVariable dom = variables_.at(name);
   std::vector<int64_t> members;
   bool has_members = false;
   NarrowByActive(name, dom, members, has_members);
-  if (dom.min_val > dom.max_val) return;
+  if (dom.DomainIsEmpty()) return;
   if (!has_members) {
     values_[name] = GenerateRandValue(dom);
     return;
   }
-  std::vector<int64_t> admitted = WithinDomain(members, dom);
-  if (admitted.empty()) return;
-  std::uniform_int_distribution<size_t> pick(0, admitted.size() - 1);
-  values_[name] = admitted[pick(rng_)];
+  DrawAmong(name, WithinDomain(members, dom));
 }
 
-static int64_t SumElementNeeded(
+static uint64_t SumElementNeeded(
     const ConstraintExpr& c, const std::string& name,
     const std::unordered_map<std::string, int64_t>& values) {
-  int64_t rest = 0;
+  uint64_t rest = 0;
   size_t count = ClampCountToSize(c.reduce_vars.size(), c.size_var, values);
   for (size_t i = 0; i < count; ++i) {
     if (c.reduce_vars[i] == name) continue;
-    auto it = values.find(c.reduce_vars[i]);
-    if (it != values.end()) rest += it->second;
+    rest += static_cast<uint64_t>(values.at(c.reduce_vars[i]));
   }
-  int64_t target = c.lo;
-  if (c.reduce_cmp == ConstraintKind::kLessThan) target = c.lo - 1;
-  if (c.reduce_cmp == ConstraintKind::kGreaterThan) target = c.lo + 1;
+  auto target = static_cast<uint64_t>(c.lo);
+  if (c.reduce_cmp == ConstraintKind::kLessThan) --target;
+  if (c.reduce_cmp == ConstraintKind::kGreaterThan) ++target;
   return target - rest;
 }
 
-int64_t ConstraintSolver::ReductionDistanceWith(const ConstraintExpr& c,
-                                                const std::string& name,
-                                                int64_t candidate) {
+uint64_t ConstraintSolver::ReductionDistanceWith(const ConstraintExpr& c,
+                                                 const std::string& name,
+                                                 int64_t candidate) {
   values_[name] = candidate;
   if (EvalConstraint(c)) return 0;
-  int64_t fold = FoldReduction(c);
-  return fold > c.lo ? fold - c.lo : c.lo - fold;
+  const int64_t kFold = FoldReduction(c);
+  const auto kHigh = static_cast<uint64_t>(std::max(kFold, c.lo));
+  return kHigh - static_cast<uint64_t>(std::min(kFold, c.lo));
 }
 
 static std::vector<int64_t> RewritingCandidates(const RandVariable& var) {
@@ -302,33 +290,26 @@ static std::vector<int64_t> RewritingCandidates(const RandVariable& var) {
     }
     return out;
   }
-  for (int64_t candidate : StructuredCandidates(var)) {
-    if (!var.DomainLess(candidate, var.min_val) &&
-        !var.DomainLess(var.max_val, candidate)) {
-      out.push_back(candidate);
-    }
-  }
-  return out;
+  return WithinDomain(StructuredCandidates(var), var);
 }
 
 bool ConstraintSolver::RepairReductionElement(const ConstraintExpr& c,
                                               const std::string& name) {
-  const RandVariable& var = variables_.find(name)->second;
+  const RandVariable& var = variables_.at(name);
   if (!c.reduce_with && c.reduce_op == ArrayReductionOp::kSum) {
-    int64_t needed = SumElementNeeded(c, name, values_);
-    if (!var.DomainLess(needed, var.min_val) &&
-        !var.DomainLess(var.max_val, needed) &&
+    int64_t needed = var.ValueFromBits(SumElementNeeded(c, name, values_));
+    if (var.DomainHolds(needed) &&
         ReductionDistanceWith(c, name, needed) == 0) {
       return true;
     }
   }
   std::vector<int64_t> satisfying;
   int64_t nearest = values_[name];
-  int64_t least = -1;
+  uint64_t least = UINT64_MAX;
   for (int64_t candidate : RewritingCandidates(var)) {
-    int64_t distance = ReductionDistanceWith(c, name, candidate);
+    uint64_t distance = ReductionDistanceWith(c, name, candidate);
     if (distance == 0) satisfying.push_back(candidate);
-    if (least < 0 || distance < least) {
+    if (distance < least) {
       least = distance;
       nearest = candidate;
     }
@@ -352,9 +333,7 @@ void ConstraintSolver::RepairReduction(const ConstraintExpr& c) {
 }
 
 void ConstraintSolver::ApplyCustomRepair(const ConstraintExpr& c) {
-  if (c.kind != ConstraintKind::kCustom || !c.eval_fn || c.eval_fn(values_)) {
-    return;
-  }
+  if (c.eval_fn(values_)) return;
   if (c.derive_fn) {
     ApplyDerived(c);
     return;

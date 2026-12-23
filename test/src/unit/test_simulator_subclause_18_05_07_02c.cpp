@@ -197,4 +197,45 @@ TEST(ArrayReductionCases, AReductionIsRelatedFromEitherSide) {
             kAll);
 }
 
+TEST(ArrayReductionCases, AWideUnsignedSumWrapsToItsTarget) {
+  EXPECT_EQ(Held("  rand bit [31:0] a[2];\n"
+                 "  constraint k { a.sum() == 40; }\n",
+                 "o.a[0] + o.a[1] == 40"),
+            kAll);
+  EXPECT_EQ(Held("  rand bit [31:0] a[3];\n"
+                 "  constraint k { a.sum() > 32'hFFFF_FF00; }\n",
+                 "o.a[0] + o.a[1] + o.a[2] > 32'hFFFF_FF00"),
+            kAll);
+  EXPECT_EQ(Held("  rand bit [63:0] a[2];\n"
+                 "  constraint k { a.sum() == 64'h1_0000_0000; }\n",
+                 "o.a[0] + o.a[1] == 64'h1_0000_0000"),
+            kAll);
+}
+
+TEST(ArrayReductionCases, AnElementSwitchedOffKeepsItsShareOfTheSum) {
+  EXPECT_EQ(CountHeld("class C;\n"
+                      "  rand bit [7:0] a[2];\n"
+                      "  constraint k { a.sum() == 40; }\n"
+                      "endclass\n"
+                      "module t;\n"
+                      "  int held = 0;\n"
+                      "  initial begin\n"
+                      "    static C o = new;\n"
+                      "    o.a[0] = 7;\n"
+                      "    o.a[0].rand_mode(0);\n"
+                      "    repeat (16)\n"
+                      "      if (o.randomize() && o.a[0] == 7 && o.a[1] == 33) "
+                      "held++;\n"
+                      "    $display(\"%0d\", held);\n"
+                      "  end\n"
+                      "endmodule\n"),
+            kAll);
+}
+
+TEST(ArrayReductionCases, ASizeNoValueMeetsFails) {
+  EXPECT_EQ(Fails("  rand bit [3:0] a[];\n"
+                  "  constraint k { a.size() % 7 == 8; a.size() < 5; }\n"),
+            kAll);
+}
+
 }  // namespace

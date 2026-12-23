@@ -200,4 +200,57 @@ TEST(RandcModifierRun, AnEnumWithAZConstantCyclesThroughItsTwoStateOnes) {
   EXPECT_EQ(out, "0\n");
 }
 
+TEST(RandcModifierRun, AnElseBranchShapesTheCycle) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "class C;\n"
+      "  randc bit [2:0] x;\n"
+      "  bit g = 0;\n"
+      "  constraint c { if (g) x inside {4, 5}; else x inside {2, 3}; }\n"
+      "endclass\n"
+      "module t;\n"
+      "  bit [7:0] seen;\n"
+      "  int groups = 0;\n"
+      "  initial begin\n"
+      "    static C o = new;\n"
+      "    repeat (8) begin\n"
+      "      seen = 0;\n"
+      "      repeat (2) begin\n"
+      "        void'(o.randomize());\n"
+      "        seen[o.x] = 1;\n"
+      "      end\n"
+      "      if (seen == 8'b0000_1100) groups++;\n"
+      "    end\n"
+      "    $display(\"%0d\", groups);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "8\n");
+}
+
+TEST(RandcModifierRun, ARelationOutsideADisabledBlockHolds) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "class C;\n"
+      "  randc bit [3:0] x;\n"
+      "  rand bit [7:0] y;\n"
+      "  constraint c { y == x + 4; }\n"
+      "  constraint off { x == 2; }\n"
+      "endclass\n"
+      "module t;\n"
+      "  int held = 0, other = 0;\n"
+      "  initial begin\n"
+      "    static C o = new;\n"
+      "    o.off.constraint_mode(0);\n"
+      "    repeat (16) begin\n"
+      "      if (o.randomize() && o.y == o.x + 4) held++;\n"
+      "      if (o.x != 2) other++;\n"
+      "    end\n"
+      "    $display(\"%0d %0d\", held, other > 0);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "16 1\n");
+}
+
 }  // namespace

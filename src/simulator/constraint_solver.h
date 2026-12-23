@@ -16,7 +16,6 @@
 namespace delta {
 
 enum class RandQualifier : uint8_t {
-  kNone,
   kRand,
   kRandc,
 };
@@ -33,7 +32,6 @@ enum class ConstraintKind : uint8_t {
   kLessEqual,
   kGreaterEqual,
   kImplication,
-  kIfElse,
   kForeach,
   kUnique,
   kDist,
@@ -103,16 +101,12 @@ struct ConstraintExpr {
   std::vector<int64_t> set_values;
   std::vector<DistWeight> dist_weights;
 
-  std::string cond_var;
-  int64_t cond_value = 0;
   std::vector<ConstraintExpr> sub_constraints;
 
   std::string size_var;
 
   std::function<bool(const std::unordered_map<std::string, int64_t>&)> cond_fn;
   std::optional<std::vector<std::string>> cond_refs;
-
-  std::vector<ConstraintExpr> else_constraints;
 
   std::vector<std::string> unique_vars;
 
@@ -160,6 +154,9 @@ struct RandVariable {
   void CollapseEmptyDomain();
   bool domain_empty = false;
 
+  bool DomainIsEmpty() const;
+  bool DomainHolds(int64_t v) const;
+
   uint64_t DomainSize() const;
 
   int64_t DrawUniform(std::mt19937& rng) const;
@@ -181,13 +178,10 @@ struct RandVariable {
 
   std::unordered_set<int64_t> randc_history;
 
-  bool is_static = false;
   std::shared_ptr<std::unordered_set<int64_t>> shared_randc_state;
 
   std::vector<int64_t> randc_domain;
   std::shared_ptr<std::vector<int64_t>> shared_randc_domain;
-
-  std::shared_ptr<int64_t> shared_value;
 
   bool is_array_size = false;
 };
@@ -200,7 +194,7 @@ class ConstraintSolver {
 
   void AddVariable(const RandVariable& var);
 
-  const RandVariable* FindVariable(std::string_view name) const;
+  const RandVariable& VariableNamed(std::string_view name) const;
 
   void AddConstraintBlock(const ConstraintBlock& block);
 
@@ -211,8 +205,6 @@ class ConstraintSolver {
                               const std::vector<std::string>& lower);
 
   bool Solve();
-
-  bool SolveWith(const std::vector<ConstraintExpr>& inline_constraints);
 
   int64_t GetValue(std::string_view name) const;
 
@@ -231,19 +223,16 @@ class ConstraintSolver {
                              int64_t domain_lo, int64_t domain_hi,
                              bool is_signed);
 
-  int64_t SampleDist(const ConstraintExpr& c,
-                     const std::vector<ConstraintExpr>& extra);
+  int64_t SampleDist(const ConstraintExpr& c);
 
   double DrawRealDistItem(const DistWeight& item,
                           const std::vector<DistWeight>& weights,
                           double domain_lo, double domain_hi);
   double SampleRealDist(const ConstraintExpr& c);
 
-  void SeedDist(const ConstraintExpr& c,
-                const std::vector<ConstraintExpr>& extra);
+  void SeedDist(const ConstraintExpr& c);
 
-  bool DistValueAdmissible(const std::string& name,
-                           const std::vector<ConstraintExpr>& extra) const;
+  bool DistValueAdmissible(const std::string& name) const;
 
   bool HasEmptyDomain() const;
 
@@ -253,23 +242,20 @@ class ConstraintSolver {
 
   bool UniqueMembersNotEquivalentType() const;
 
-  bool CheckAllConstraints(const std::vector<ConstraintExpr>& extra,
-                           bool include_soft);
+  bool CheckAllConstraints();
 
-  bool SolveBySoftPriority(const std::vector<ConstraintExpr>& extra);
-  bool HonoredBoundsConflict(const std::vector<ConstraintExpr>& extra) const;
+  bool SolveBySoftPriority();
+  bool HonoredBoundsConflict() const;
 
-  void ComputeDisabledSoft(const std::vector<ConstraintExpr>& extra);
-
-  bool DeclaredSigned(const std::string& name) const;
+  void ComputeDisabledSoft();
 
   bool EvalConstraint(const ConstraintExpr& expr) const;
+
+  bool EvalOnValue(const ConstraintExpr& expr) const;
 
   int64_t FoldReduction(const ConstraintExpr& expr) const;
 
   bool EvalImplication(const ConstraintExpr& expr) const;
-
-  bool EvalIfElse(const ConstraintExpr& expr) const;
 
   bool EvalForeach(const ConstraintExpr& expr) const;
 
@@ -277,56 +263,46 @@ class ConstraintSolver {
 
   bool EvalUnique(const ConstraintExpr& expr) const;
 
-  void ApplyDistConstraints(const std::vector<ConstraintExpr>& extra);
+  void ApplyDistConstraints();
 
-  void ApplyDirectConstraints(const std::vector<ConstraintExpr>& extra,
-                              bool include_soft);
+  void ApplyDirectConstraints();
 
   std::unordered_map<std::string, int64_t> DrawArraySizesOnce(
-      const std::vector<ConstraintExpr>& extra, bool include_soft,
       const std::function<int64_t(RandVariable&)>& gen);
-  bool SizeConstraintsHold(const std::vector<ConstraintExpr>& extra);
+  bool SizeConstraintsHold();
   void HoldArraySizes(const std::unordered_map<std::string, int64_t>& sizes);
 
-  bool SoftSeedApplies(const ConstraintExpr& c, bool include_soft) const;
+  bool SoftSeedApplies(const ConstraintExpr& c) const;
 
-  void SeedSoftBounds(const std::vector<ConstraintExpr>& extra,
-                      bool include_soft);
-  void SeedHonoredSoft(const ConstraintExpr& inner,
-                       const std::vector<ConstraintExpr>& extra);
+  void SeedSoftBounds();
+  void SeedHonoredSoft(const ConstraintExpr& inner);
 
   bool HoldsStateValue(std::string_view name) const;
 
-  bool SolveIterative(const std::vector<ConstraintExpr>& extra,
-                      bool include_soft);
-  bool RandcValueAdmissible(const std::string& name,
-                            const std::vector<ConstraintExpr>& extra) const;
+  bool SolveIterative();
+  bool RandcValueAdmissible(const std::string& name) const;
   std::function<int64_t(RandVariable&)> RandcOncePerSolve(
-      std::unordered_map<std::string, int64_t>& drawn,
-      const std::vector<ConstraintExpr>& extra);
-  bool DrawAdmissibleRandc(RandVariable& var,
-                           const std::vector<ConstraintExpr>& extra,
-                           int64_t& out);
-  bool OwnAdmissibleValues(const RandVariable& var,
-                           const std::vector<ConstraintExpr>& extra,
-                           bool need_custom, std::vector<int64_t>& out);
+      std::unordered_map<std::string, int64_t>& drawn);
+  bool DrawAdmissibleRandc(RandVariable& var, int64_t& out);
+  bool OwnAdmissibleValues(const RandVariable& var, bool need_custom,
+                           std::vector<int64_t>& out);
   bool ConstrainsAlone(const ConstraintExpr& c, const std::string& name) const;
   std::vector<int64_t> AdmittedValues(
       const std::string& name, const std::vector<const ConstraintExpr*>& own,
       const std::vector<int64_t>& domain);
   void SeedEnumerableVariables(
-      const std::vector<ConstraintExpr>& extra,
       std::unordered_map<std::string, std::vector<int64_t>>& enumerated);
-  void PruneRefusedRandcValues(std::unordered_map<std::string, int64_t>& drawn,
-                               const std::vector<ConstraintExpr>& extra) const;
+  void PruneRefusedRandcValues(
+      std::unordered_map<std::string, int64_t>& drawn) const;
 
-  void RepairConstraints(const std::vector<ConstraintExpr>& extra);
+  void RepairConstraints();
   void RepairConstraint(const ConstraintExpr& c);
+  void DrawAmong(const std::string& name, const std::vector<int64_t>& members);
   void RepairConsequent(const ConstraintExpr& sub);
   void RepairReduction(const ConstraintExpr& c);
   bool RepairReductionElement(const ConstraintExpr& c, const std::string& name);
-  int64_t ReductionDistanceWith(const ConstraintExpr& c,
-                                const std::string& name, int64_t candidate);
+  uint64_t ReductionDistanceWith(const ConstraintExpr& c,
+                                 const std::string& name, int64_t candidate);
   void ApplyCustomRepair(const ConstraintExpr& c);
   void ApplyDerived(const ConstraintExpr& c);
   void NarrowAtValues(const ConstraintExpr& c, const std::string& name,
@@ -336,48 +312,35 @@ class ConstraintSolver {
                            RandVariable& dom) const;
   void NarrowByActive(const std::string& name, RandVariable& dom,
                       std::vector<int64_t>& members, bool& has_members) const;
-  void SeedAttempt(const std::vector<ConstraintExpr>& extra, bool include_soft,
-                   bool repair,
+  void SeedAttempt(bool repair,
                    const std::unordered_map<std::string, int64_t>& sizes,
                    const std::function<int64_t(RandVariable&)>& gen_randc);
-  bool FlatPass(const std::vector<ConstraintExpr>& extra, bool include_soft,
-                bool repair, const std::function<int64_t(RandVariable&)>& gen,
+  bool FlatPass(bool repair, const std::function<int64_t(RandVariable&)>& gen,
                 const std::function<double(RandVariable&)>& gen_real);
-  bool AntecedentHolds(const ConstraintExpr& c) const;
   bool SoftHonored(const ConstraintExpr& c) const;
-  void DrawPropagated(const std::vector<ConstraintExpr>& extra);
+  void DrawPropagated();
   void RepairFromCandidates(const ConstraintExpr& c);
   bool RepairMayWrite(const std::string& name) const;
-  void RepairWithin(const std::vector<std::string>& names,
-                    const std::vector<ConstraintExpr>& extra);
+  void RepairWithin(const std::vector<std::string>& names);
   void RepairReadyWithin(const std::vector<std::string>& names,
-                         const std::unordered_set<std::string>& committed,
-                         const std::vector<ConstraintExpr>& extra);
+                         const std::unordered_set<std::string>& committed);
   bool DrawPriorityLayer(const std::vector<std::string>& layer,
-                         const std::unordered_set<std::string>& committed,
-                         const std::vector<ConstraintExpr>& extra,
-                         bool include_soft);
-
-  void CommitStaticSharedValues();
+                         const std::unordered_set<std::string>& committed);
 
   std::vector<std::vector<std::string>> ComputeSolveGroups(
       const std::vector<std::string>& vars) const;
 
   bool SolveOrderedGroups(const std::vector<std::vector<std::string>>& groups,
-                          size_t idx, const std::vector<ConstraintExpr>& extra,
-                          bool include_soft);
+                          size_t idx);
 
   bool HasFunctionArgPriorityCycle() const;
 
   std::vector<std::vector<std::string>> ComputePriorityLayers(
       const std::vector<std::string>& vars) const;
 
-  bool SolvePriorityLayers(const std::vector<std::vector<std::string>>& layers,
-                           const std::vector<ConstraintExpr>& extra,
-                           bool include_soft);
+  bool SolvePriorityLayers(const std::vector<std::vector<std::string>>& layers);
 
   bool CheckCommittedConstraints(
-      const std::vector<ConstraintExpr>& extra, bool include_soft,
       const std::unordered_set<std::string>& committed) const;
 
   std::mt19937 rng_;
@@ -394,7 +357,6 @@ class ConstraintSolver {
   bool guard_error_ = false;
 
   std::unordered_set<std::string> repair_scope_;
-  const std::vector<ConstraintExpr>* repair_extra_ = nullptr;
 
   std::unordered_set<const ConstraintExpr*> dropped_soft_;
   std::unordered_map<std::string, std::vector<int64_t>> enumerated_;

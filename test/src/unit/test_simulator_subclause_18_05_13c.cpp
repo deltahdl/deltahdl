@@ -92,4 +92,14 @@ TEST(SoftConstraintCases, AnInlineSoftYieldsToTheClassesHardConstraints) {
             "32\n");
 }
 
+TEST(SoftConstraintCases, AnErrorInAGuardFailsTheCallBesideSoftBounds) {
+  EXPECT_EQ(SoftCount("class D; int v; endclass\n",
+                      "  D h;\n"
+                      "  rand bit [3:0] x, y;\n"
+                      "  constraint k { soft x > 10; soft x < 5; (h.v == 1) -> "
+                      "y == 1; }\n",
+                      "", "o.randomize() == 0", "1"),
+            "32\n");
+}
+
 }  // namespace

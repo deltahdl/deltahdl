@@ -309,8 +309,12 @@ static void HoldRandVariable(ClassObject* obj, RandInfo& ri, SimContext& ctx) {
   const bool kShared = ri.is_static;
   const auto& held = kShared ? ri.level->static_properties : obj->properties;
   auto pit = held.find(kShared ? ri.name : HeldRandName(*obj, ri));
-  if (pit != held.end())
-    ri.var.value = ri.var.ValueFromBits(pit->second.ToUint64());
+  if (pit == held.end()) return;
+  if (ri.var.is_real) {
+    ri.var.real_value = RealValueOf(pit->second);
+    return;
+  }
+  ri.var.value = ri.var.ValueFromBits(pit->second.ToUint64());
 }
 
 void PrepareRandVariables(ClassObject* obj, std::vector<RandInfo>& rands,

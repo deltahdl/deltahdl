@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "simulator/constraint_solver.h"
@@ -37,8 +38,10 @@ static void SetupImplicationSolver(ConstraintSolver& solver,
   b2.name = "impl";
   ConstraintExpr impl;
   impl.kind = ConstraintKind::kImplication;
-  impl.cond_var = "x";
-  impl.cond_value = 10;
+  impl.ref_vars = {"x"};
+  impl.cond_fn = [](const std::unordered_map<std::string, int64_t>& values) {
+    return values.at("x") == 10;
+  };
   ConstraintExpr sub;
   sub.kind = ConstraintKind::kLessThan;
   sub.var_name = "y";
@@ -301,13 +304,15 @@ ConstraintExpr Compared(ConstraintKind kind, const char* name, int64_t value) {
   return c;
 }
 
-ConstraintExpr Under(ConstraintKind kind, const char* name, int64_t value,
+ConstraintExpr Under(const std::string& name, int64_t value,
                      const ConstraintExpr& then) {
   ConstraintExpr c;
-  c.kind = kind;
-  c.ref_vars = {"x"};
-  c.cond_var = name;
-  c.cond_value = value;
+  c.kind = ConstraintKind::kImplication;
+  c.ref_vars = {name};
+  c.cond_fn = [name,
+               value](const std::unordered_map<std::string, int64_t>& values) {
+    return values.at(name) == value;
+  };
   c.sub_constraints = {then};
   return c;
 }
@@ -328,21 +333,12 @@ TEST(ConstraintSolving, ADistributionTakesOnlyWhatItsConditionsAllow) {
   dist.kind = K::kDist;
   dist.var_name = "x";
   dist.dist_weights = {OfWeightOne(10), OfWeightOne(20), OfWeightOne(30)};
-  ConstraintExpr own_else =
-      Under(K::kIfElse, "x", 20, Compared(K::kEqual, "x", 30));
-  own_else.else_constraints = {Compared(K::kNotEqual, "x", 20)};
-  ConstraintExpr other_else =
-      Under(K::kIfElse, "x", 30, Compared(K::kEqual, "x", 30));
-  other_else.else_constraints = {Compared(K::kEqual, "y", 1)};
 
   ConstraintBlock block;
-  block.constraints = {
-      dist,
-      Under(K::kImplication, "x", 10, Compared(K::kEqual, "x", 20)),
-      own_else,
-      other_else,
-      Under(K::kImplication, "y", 1, Compared(K::kEqual, "x", 30)),
-      Under(K::kImplication, "x", 30, Compared(K::kEqual, "y", 1))};
+  block.constraints = {dist, Under("x", 10, Compared(K::kEqual, "x", 20)),
+                       Under("x", 20, Compared(K::kEqual, "x", 30)),
+                       Under("y", 1, Compared(K::kEqual, "x", 30)),
+                       Under("x", 30, Compared(K::kEqual, "y", 1))};
   solver.AddConstraintBlock(block);
   ASSERT_TRUE(solver.Solve());
   EXPECT_EQ(solver.GetValue("x"), 30);

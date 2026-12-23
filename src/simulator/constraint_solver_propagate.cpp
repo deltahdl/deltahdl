@@ -99,13 +99,11 @@ void NarrowByInterval(RandVariable& dom, ConstraintKind cmp,
     case ConstraintKind::kGreaterEqual:
       bound.lo = other.min_val;
       break;
-    case ConstraintKind::kEqual:
+    default:
       bound.kind = ConstraintKind::kRange;
       bound.lo = other.min_val;
       bound.hi = other.max_val;
       break;
-    default:
-      return;
   }
   dom = Narrowed(dom, bound);
 }
@@ -151,9 +149,7 @@ std::vector<int64_t> AdmittedMembers(const PropagationSet& set,
     members.erase(std::remove_if(members.begin(), members.end(), absent),
                   members.end());
   }
-  auto outside = [&dom](int64_t v) {
-    return v < dom.min_val || v > dom.max_val;
-  };
+  auto outside = [&dom](int64_t v) { return !dom.DomainHolds(v); };
   members.erase(std::remove_if(members.begin(), members.end(), outside),
                 members.end());
   return members;
@@ -192,7 +188,6 @@ std::unordered_map<std::string, RandVariable> Intervals(
 
 PropagationSet CollectPropagationSet(
     const std::vector<ConstraintBlock>& blocks,
-    const std::vector<ConstraintExpr>& extra,
     const std::function<bool(const ConstraintExpr&)>& honored,
     const std::unordered_map<std::string, int64_t>& values) {
   PropagationSet set;
@@ -201,7 +196,6 @@ PropagationSet CollectPropagationSet(
     for (const auto& c : block.constraints)
       CollectPropagated(c, honored, values, set);
   }
-  for (const auto& c : extra) CollectPropagated(c, honored, values, set);
   return set;
 }
 
@@ -210,11 +204,8 @@ std::vector<std::string> PendingInRandomOrder(
     const std::unordered_map<std::string, int64_t>& values, std::mt19937& rng) {
   std::vector<std::string> pending;
   for (const auto& [kName, kInterval] : dom) {
-    if (values.count(kName) == 0 &&
-        kInterval.qualifier != RandQualifier::kRandc &&
-        kInterval.enum_values.empty()) {
+    if (!values.contains(kName) && kInterval.enum_values.empty())
       pending.push_back(kName);
-    }
   }
   std::shuffle(pending.begin(), pending.end(), rng);
   return pending;
@@ -223,7 +214,7 @@ std::vector<std::string> PendingInRandomOrder(
 bool DrawInInterval(const PropagationSet& set, const std::string& name,
                     const RandVariable& interval, std::mt19937& rng,
                     int64_t& value) {
-  if (interval.min_val > interval.max_val) return false;
+  if (interval.DomainIsEmpty()) return false;
   bool has_members = false;
   std::vector<int64_t> members =
       AdmittedMembers(set, name, interval, has_members);
@@ -297,10 +288,7 @@ bool NarrowToMembers(const PropagationSet& set, const std::string& name,
   int64_t lo = 0;
   int64_t hi = 0;
   for (int64_t v : members) {
-    if (interval.DomainLess(v, interval.min_val) ||
-        interval.DomainLess(interval.max_val, v)) {
-      continue;
-    }
+    if (!interval.DomainHolds(v)) continue;
     lo = admitted ? interval.DomainMin(lo, v) : v;
     hi = admitted ? interval.DomainMax(hi, v) : v;
     admitted = true;
@@ -313,8 +301,7 @@ bool NarrowToMembers(const PropagationSet& set, const std::string& name,
 bool AnyDomainEmpty(const PropagationSet& set,
                     std::unordered_map<std::string, RandVariable>& dom) {
   for (auto& [kName, interval] : dom) {
-    if (interval.DomainLess(interval.max_val, interval.min_val) ||
-        !NarrowToMembers(set, kName, interval)) {
+    if (interval.DomainIsEmpty() || !NarrowToMembers(set, kName, interval)) {
       return true;
     }
   }
@@ -323,15 +310,13 @@ bool AnyDomainEmpty(const PropagationSet& set,
 
 }  // namespace
 
-bool ConstraintSolver::HonoredBoundsConflict(
-    const std::vector<ConstraintExpr>& extra) const {
+bool ConstraintSolver::HonoredBoundsConflict() const {
   auto honored = [this](const ConstraintExpr& c) { return SoftHonored(c); };
   PropagationSet set;
   for (const auto& block : blocks_) {
     if (!block.enabled) continue;
     for (const auto& c : block.constraints) CollectExactBounds(c, honored, set);
   }
-  for (const auto& c : extra) CollectExactBounds(c, honored, set);
   std::unordered_map<std::string, RandVariable> dom =
       Intervals(set, variables_, {});
   KeepSameSignednessBounds(dom, set.binary);
@@ -355,10 +340,9 @@ ConstraintKind MirrorComparisonKind(ConstraintKind kind) {
   }
 }
 
-void ConstraintSolver::DrawPropagated(
-    const std::vector<ConstraintExpr>& extra) {
+void ConstraintSolver::DrawPropagated() {
   auto honored = [this](const ConstraintExpr& c) { return SoftHonored(c); };
-  PropagationSet set = CollectPropagationSet(blocks_, extra, honored, values_);
+  PropagationSet set = CollectPropagationSet(blocks_, honored, values_);
   std::unordered_map<std::string, RandVariable> dom =
       Intervals(set, variables_, values_);
   PropagateIntervals(set, dom);

@@ -71,7 +71,11 @@ TEST(ScopeRandomizeRuntime, FailedSolveReturnsZero) {
   c.lo = 100;
   c.hi = 200;
 
-  EXPECT_FALSE(solver.SolveWith({c}));
+  ConstraintBlock block;
+  block.constraints = {c};
+  solver.AddConstraintBlock(block);
+
+  EXPECT_FALSE(solver.Solve());
 }
 
 }  // namespace

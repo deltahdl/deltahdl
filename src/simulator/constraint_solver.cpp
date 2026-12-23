@@ -1,5 +1,6 @@
 #include "simulator/constraint_solver.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <random>
@@ -15,7 +16,6 @@ namespace delta {
 
 int64_t DrawUniformInRange(bool is_signed, int64_t lo, int64_t hi,
                            std::mt19937& rng) {
-  if (ValueLess(is_signed, hi, lo)) return lo;
   if (is_signed) {
     std::uniform_int_distribution<int64_t> dist(lo, hi);
     return dist(rng);
@@ -31,20 +31,19 @@ bool ValueLess(bool is_signed, int64_t a, int64_t b) {
 }
 
 void RandVariable::BindDomainToDeclaredRange() {
-  uint32_t w = width == 0 ? 32 : width;
   if (!is_signed) {
     min_val = 0;
-    max_val = w >= 64 ? static_cast<int64_t>(UINT64_MAX)
-                      : static_cast<int64_t>((uint64_t{1} << w) - 1);
+    max_val = width >= 64 ? static_cast<int64_t>(UINT64_MAX)
+                          : static_cast<int64_t>((uint64_t{1} << width) - 1);
     return;
   }
-  if (w >= 64) {
+  if (width >= 64) {
     min_val = INT64_MIN;
     max_val = INT64_MAX;
     return;
   }
-  max_val = static_cast<int64_t>((uint64_t{1} << (w - 1)) - 1U);
-  min_val = -static_cast<int64_t>(uint64_t{1} << (w - 1));
+  max_val = static_cast<int64_t>((uint64_t{1} << (width - 1)) - 1U);
+  min_val = -static_cast<int64_t>(uint64_t{1} << (width - 1));
 }
 
 bool RandVariable::DomainLess(int64_t a, int64_t b) const {
@@ -60,13 +59,20 @@ int64_t RandVariable::DomainMax(int64_t a, int64_t b) const {
 }
 
 void RandVariable::CollapseEmptyDomain() {
-  if (!DomainLess(max_val, min_val)) return;
+  if (!DomainIsEmpty()) return;
   domain_empty = true;
   max_val = min_val;
 }
 
+bool RandVariable::DomainIsEmpty() const {
+  return DomainLess(max_val, min_val);
+}
+
+bool RandVariable::DomainHolds(int64_t v) const {
+  return !DomainLess(v, min_val) && !DomainLess(max_val, v);
+}
+
 uint64_t RandVariable::DomainSize() const {
-  if (DomainLess(max_val, min_val)) return 0;
   uint64_t span =
       static_cast<uint64_t>(max_val) - static_cast<uint64_t>(min_val);
   return span == UINT64_MAX ? UINT64_MAX : span + 1;
@@ -77,20 +83,18 @@ int64_t RandVariable::DrawUniform(std::mt19937& rng) const {
 }
 
 int64_t RandVariable::ValueFromBits(uint64_t bits) const {
-  uint32_t w = width == 0 ? 32 : width;
-  if (!is_signed || w >= 64) return static_cast<int64_t>(bits);
-  uint64_t mask = (uint64_t{1} << w) - 1;
+  if (width >= 64) return static_cast<int64_t>(bits);
+  uint64_t mask = (uint64_t{1} << width) - 1;
   bits &= mask;
-  if ((bits & (uint64_t{1} << (w - 1))) != 0) bits |= ~mask;
+  if (is_signed && (bits & (uint64_t{1} << (width - 1))) != 0) bits |= ~mask;
   return static_cast<int64_t>(bits);
 }
 
 ConstraintSolver::ConstraintSolver(uint32_t seed) : rng_(seed) {}
 
-const RandVariable* ConstraintSolver::FindVariable(
+const RandVariable& ConstraintSolver::VariableNamed(
     std::string_view name) const {
-  auto it = variables_.find(std::string(name));
-  return it == variables_.end() ? nullptr : &it->second;
+  return variables_.at(std::string(name));
 }
 
 bool ConstraintSolver::HoldsStateValue(std::string_view name) const {
@@ -182,10 +186,10 @@ bool ConstraintSolver::DistLacksRandVariable() const {
   for (const auto& block : blocks_) {
     if (!block.enabled) continue;
     for (const auto& c : block.constraints) {
-      if (c.kind != ConstraintKind::kDist) continue;
-      auto it = variables_.find(c.var_name);
-      if (it == variables_.end() ||
-          it->second.qualifier == RandQualifier::kNone) {
+      const ConstraintExpr& dist =
+          c.kind == ConstraintKind::kSoft ? *c.inner : c;
+      if (dist.kind == ConstraintKind::kDist &&
+          !variables_.contains(dist.var_name)) {
         return true;
       }
     }
@@ -198,32 +202,21 @@ namespace {
 bool UniqueGroupHasRandcMember(
     const ConstraintExpr& c,
     const std::unordered_map<std::string, RandVariable>& variables) {
-  for (const auto& name : c.unique_vars) {
-    auto it = variables.find(name);
-    if (it != variables.end() &&
-        it->second.qualifier == RandQualifier::kRandc) {
-      return true;
-    }
-  }
-  return false;
+  return std::ranges::any_of(
+      c.unique_vars, [&variables](const std::string& name) {
+        return variables.at(name).qualifier == RandQualifier::kRandc;
+      });
 }
 
 bool UniqueGroupHasInequivalentTypes(
     const ConstraintExpr& c,
     const std::unordered_map<std::string, RandVariable>& variables) {
-  const RandVariable* ref = nullptr;
-  for (const auto& name : c.unique_vars) {
-    auto it = variables.find(name);
-    if (it == variables.end()) continue;
-    if (ref == nullptr) {
-      ref = &it->second;
-      continue;
-    }
-    if (it->second.is_real != ref->is_real || it->second.width != ref->width) {
-      return true;
-    }
-  }
-  return false;
+  return std::ranges::any_of(
+      c.unique_vars, [&c, &variables](const std::string& name) {
+        const RandVariable& first = variables.at(c.unique_vars.front());
+        const RandVariable& member = variables.at(name);
+        return member.is_real != first.is_real || member.width != first.width;
+      });
 }
 
 }  // namespace
@@ -296,6 +289,15 @@ GuardOutcome GuardFinalOutcome(GuardValue final_value) {
   }
 }
 
+static GuardValue JoinGuards(
+    const std::vector<GuardPredicate>& operands,
+    const std::unordered_map<std::string, int64_t>& values, GuardValue joined,
+    GuardValue (*join)(GuardValue, GuardValue)) {
+  for (const auto& operand : operands)
+    joined = join(joined, EvaluateGuard(operand, values));
+  return joined;
+}
+
 GuardValue EvaluateGuard(
     const GuardPredicate& pred,
     const std::unordered_map<std::string, int64_t>& values) {
@@ -303,23 +305,12 @@ GuardValue EvaluateGuard(
     case GuardPredicate::Op::kLeaf:
       return pred.leaf_fn ? pred.leaf_fn(values) : GuardValue::kError;
     case GuardPredicate::Op::kNot:
-      return pred.operands.empty()
-                 ? GuardValue::kError
-                 : GuardNot(EvaluateGuard(pred.operands.front(), values));
-    case GuardPredicate::Op::kAnd: {
-      GuardValue acc = GuardValue::kTrue;
-      for (const auto& operand : pred.operands)
-        acc = GuardAnd(acc, EvaluateGuard(operand, values));
-      return acc;
-    }
-    case GuardPredicate::Op::kOr: {
-      GuardValue acc = GuardValue::kFalse;
-      for (const auto& operand : pred.operands)
-        acc = GuardOr(acc, EvaluateGuard(operand, values));
-      return acc;
-    }
+      return GuardNot(EvaluateGuard(pred.operands.front(), values));
+    case GuardPredicate::Op::kAnd:
+      return JoinGuards(pred.operands, values, GuardValue::kTrue, GuardAnd);
+    default:
+      return JoinGuards(pred.operands, values, GuardValue::kFalse, GuardOr);
   }
-  return GuardValue::kError;
 }
 
 }  // namespace delta

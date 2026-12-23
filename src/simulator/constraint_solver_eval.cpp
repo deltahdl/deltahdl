@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -36,65 +37,49 @@ static bool EvalComparison(ConstraintKind kind, bool is_signed, int64_t val,
       return ValueLess(is_signed, target, val);
     case ConstraintKind::kLessEqual:
       return !ValueLess(is_signed, target, val);
-    case ConstraintKind::kGreaterEqual:
-      return !ValueLess(is_signed, val, target);
     default:
-      return true;
+      return !ValueLess(is_signed, val, target);
   }
 }
 
-bool ConstraintSolver::DeclaredSigned(const std::string& name) const {
-  auto it = variables_.find(name);
-  return it == variables_.end() || it->second.is_signed;
+bool ConstraintSolver::EvalOnValue(const ConstraintExpr& expr) const {
+  auto it = values_.find(expr.var_name);
+  if (it == values_.end()) return true;
+  if (expr.kind == ConstraintKind::kSetMembership)
+    return EvalSetMembership(it->second, expr.set_values);
+  const bool kSigned = variables_.at(expr.var_name).is_signed;
+  if (expr.kind == ConstraintKind::kRange)
+    return EvalRange(kSigned, it->second, expr.lo, expr.hi);
+  return EvalComparison(expr.kind, kSigned, it->second, expr.lo);
 }
 
 bool ConstraintSolver::EvalConstraint(const ConstraintExpr& expr) const {
   switch (expr.kind) {
-    case ConstraintKind::kRange: {
-      auto it = values_.find(expr.var_name);
-      if (it == values_.end()) return true;
-      return EvalRange(DeclaredSigned(expr.var_name), it->second, expr.lo,
-                       expr.hi);
-    }
-    case ConstraintKind::kSetMembership: {
-      auto it = values_.find(expr.var_name);
-      if (it == values_.end()) return true;
-      return EvalSetMembership(it->second, expr.set_values);
-    }
+    case ConstraintKind::kRange:
+    case ConstraintKind::kSetMembership:
     case ConstraintKind::kEqual:
     case ConstraintKind::kNotEqual:
     case ConstraintKind::kLessThan:
     case ConstraintKind::kGreaterThan:
     case ConstraintKind::kLessEqual:
-    case ConstraintKind::kGreaterEqual: {
-      auto it = values_.find(expr.var_name);
-      if (it == values_.end()) return true;
-      return EvalComparison(expr.kind, DeclaredSigned(expr.var_name),
-                            it->second, expr.lo);
-    }
+    case ConstraintKind::kGreaterEqual:
+      return EvalOnValue(expr);
     case ConstraintKind::kImplication:
       return EvalImplication(expr);
-    case ConstraintKind::kIfElse:
-      return EvalIfElse(expr);
     case ConstraintKind::kForeach:
       return EvalForeach(expr);
     case ConstraintKind::kArrayReduction:
       return EvalArrayReduction(expr);
     case ConstraintKind::kUnique:
       return EvalUnique(expr);
-    case ConstraintKind::kDist:
-    case ConstraintKind::kSoft:
-    case ConstraintKind::kDisableSoft:
-
-      return true;
     case ConstraintKind::kCustom:
-      return expr.eval_fn ? expr.eval_fn(values_) : true;
+      return expr.eval_fn(values_);
+    default:
+      return true;
   }
-  return true;
 }
 
 void CollectConstraints(const std::vector<ConstraintBlock>& blocks,
-                        const std::vector<ConstraintExpr>& extra,
                         std::vector<const ConstraintExpr*>& hard,
                         std::vector<const ConstraintExpr*>& soft) {
   auto classify = [&](const ConstraintExpr& c) {
@@ -109,7 +94,6 @@ void CollectConstraints(const std::vector<ConstraintBlock>& blocks,
     if (!block.enabled) continue;
     for (const auto& c : block.constraints) classify(c);
   }
-  for (const auto& c : extra) classify(c);
 }
 
 namespace {
@@ -126,11 +110,9 @@ GuardCheckResult ResolveConstraintGuard(
       return GuardCheckResult::kFail;
     case GuardOutcome::kEliminated:
       return GuardCheckResult::kSkip;
-    case GuardOutcome::kUnconditional:
-    case GuardOutcome::kConditional:
-      break;
+    default:
+      return GuardCheckResult::kProceed;
   }
-  return GuardCheckResult::kProceed;
 }
 
 bool CheckActiveSoftConstraints(
@@ -148,55 +130,25 @@ bool CheckActiveSoftConstraints(
 
 }  // namespace
 
-bool ConstraintSolver::CheckAllConstraints(
-    const std::vector<ConstraintExpr>& extra, bool include_soft) {
+bool ConstraintSolver::CheckAllConstraints() {
   std::vector<const ConstraintExpr*> hard;
   std::vector<const ConstraintExpr*> soft;
-  CollectConstraints(blocks_, extra, hard, soft);
+  CollectConstraints(blocks_, hard, soft);
   for (const auto* c : hard) {
-    switch (ResolveConstraintGuard(*c, values_, guard_error_)) {
-      case GuardCheckResult::kFail:
-        return false;
-      case GuardCheckResult::kSkip:
-        continue;
-      case GuardCheckResult::kProceed:
-        break;
-    }
-    if (!EvalConstraint(*c)) return false;
+    const GuardCheckResult kGuard =
+        ResolveConstraintGuard(*c, values_, guard_error_);
+    if (kGuard == GuardCheckResult::kFail) return false;
+    if (kGuard == GuardCheckResult::kProceed && !EvalConstraint(*c))
+      return false;
   }
-  return !include_soft ||
-         CheckActiveSoftConstraints(
-             soft, dropped_soft_, disabled_soft_,
-             [this](const ConstraintExpr& e) { return EvalConstraint(e); });
+  return CheckActiveSoftConstraints(
+      soft, dropped_soft_, disabled_soft_,
+      [this](const ConstraintExpr& e) { return EvalConstraint(e); });
 }
 
 bool ConstraintSolver::EvalImplication(const ConstraintExpr& expr) const {
-  bool antecedent = false;
-  if (expr.cond_fn) {
-    antecedent = expr.cond_fn(values_);
-  } else {
-    auto it = values_.find(expr.cond_var);
-    if (it == values_.end()) return true;
-    antecedent = (it->second == expr.cond_value);
-  }
-  if (!antecedent) return true;
+  if (!expr.cond_fn(values_)) return true;
   for (const auto& sub : expr.sub_constraints) {
-    if (!EvalConstraint(sub)) return false;
-  }
-  return true;
-}
-
-bool ConstraintSolver::EvalIfElse(const ConstraintExpr& expr) const {
-  bool cond = false;
-  if (expr.cond_fn) {
-    cond = expr.cond_fn(values_);
-  } else {
-    auto it = values_.find(expr.cond_var);
-    if (it == values_.end()) return true;
-    cond = (it->second == expr.cond_value);
-  }
-  const auto& branch = cond ? expr.sub_constraints : expr.else_constraints;
-  for (const auto& sub : branch) {
     if (!EvalConstraint(sub)) return false;
   }
   return true;
@@ -229,9 +181,11 @@ int64_t ReductionIdentity(ArrayReductionOp op) {
 int64_t FoldReductionElement(ArrayReductionOp op, int64_t acc, int64_t v) {
   switch (op) {
     case ArrayReductionOp::kSum:
-      return acc + v;
+      return static_cast<int64_t>(static_cast<uint64_t>(acc) +
+                                  static_cast<uint64_t>(v));
     case ArrayReductionOp::kProduct:
-      return acc * v;
+      return static_cast<int64_t>(static_cast<uint64_t>(acc) *
+                                  static_cast<uint64_t>(v));
     case ArrayReductionOp::kAnd:
       return static_cast<int64_t>(static_cast<uint64_t>(acc) &
                                   static_cast<uint64_t>(v));
@@ -250,11 +204,7 @@ size_t ClampCountToSize(
     size_t count, const std::string& size_var,
     const std::unordered_map<std::string, int64_t>& values) {
   if (size_var.empty()) return count;
-  auto sit = values.find(size_var);
-  if (sit == values.end()) return count;
-  int64_t sz = sit->second < 0 ? 0 : sit->second;
-  if (static_cast<size_t>(sz) < count) return static_cast<size_t>(sz);
-  return count;
+  return std::min(count, static_cast<size_t>(values.at(size_var)));
 }
 
 int64_t ConstraintSolver::FoldReduction(const ConstraintExpr& expr) const {
@@ -270,7 +220,7 @@ int64_t ConstraintSolver::FoldReduction(const ConstraintExpr& expr) const {
     acc = FoldReductionElement(expr.reduce_op, acc, v);
   }
 
-  if (expr.reduce_width > 0 && expr.reduce_width < 64) {
+  if (expr.reduce_width < 64) {
     uint64_t mask = (static_cast<uint64_t>(1) << expr.reduce_width) - 1;
     acc = static_cast<int64_t>(static_cast<uint64_t>(acc) & mask);
   }
@@ -290,9 +240,7 @@ bool ConstraintSolver::EvalUnique(const ConstraintExpr& expr) const {
       if (!seen_real.insert(rt->second).second) return false;
       continue;
     }
-    auto it = values_.find(vname);
-    if (it == values_.end()) continue;
-    if (!seen.insert(it->second).second) return false;
+    if (!seen.insert(values_.at(vname)).second) return false;
   }
   return true;
 }

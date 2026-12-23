@@ -389,7 +389,7 @@ TEST(ConstraintGuardSolver, ImplicationCanBeGuarded) {
   EXPECT_LE(solver.GetValue("x"), 100);
 }
 
-TEST(ConstraintGuardSolver, IfElseCanBeGuarded) {
+TEST(ConstraintGuardSolver, ATrueGuardKeepsTheImplication) {
   ConstraintSolver solver(42);
   RandVariable v;
   v.name = "x";
@@ -399,18 +399,18 @@ TEST(ConstraintGuardSolver, IfElseCanBeGuarded) {
 
   ConstraintBlock block;
   block.name = "c";
-  ConstraintExpr ife;
-  ife.kind = ConstraintKind::kIfElse;
-  ife.cond_fn = [](const Values&) { return true; };
+  ConstraintExpr impl;
+  impl.kind = ConstraintKind::kImplication;
+  impl.cond_fn = [](const Values&) { return true; };
   ConstraintExpr then_c;
   then_c.kind = ConstraintKind::kRange;
   then_c.var_name = "x";
   then_c.lo = 70;
   then_c.hi = 80;
-  ife.sub_constraints.push_back(then_c);
-  ife.has_guard = true;
-  ife.guard = ConstantLeaf(GuardValue::kTrue);
-  block.constraints.push_back(ife);
+  impl.sub_constraints.push_back(then_c);
+  impl.has_guard = true;
+  impl.guard = ConstantLeaf(GuardValue::kTrue);
+  block.constraints.push_back(impl);
   solver.AddConstraintBlock(block);
 
   ASSERT_TRUE(solver.Solve());

@@ -237,4 +237,45 @@ TEST(FunctionsInConstraintCases, ASoftConstraintOnTheArgumentIsMetAfterIt) {
             "16\n");
 }
 
+const char* const kLayered =
+    "  rand bit [3:0] p, a, b;\n"
+    "  rand real r;\n"
+    "  bit g = 1;\n"
+    "  function int id(int v); return v; endfunction\n"
+    "  function int three(int v); return 3; endfunction\n";
+
+TEST(FunctionsInConstraintCases, EachPriorityLayerKeepsItsOwnRelations) {
+  EXPECT_EQ(Held(std::string(kLayered) +
+                     "  constraint k { g == 1; a == b; p == id(a); p >= a; }\n",
+                 "o.p == o.a && o.a == o.b"),
+            "16\n");
+}
+
+TEST(FunctionsInConstraintCases, ARelationOfTwoArgumentsIsSolvedFirst) {
+  EXPECT_EQ(Held("  rand bit [7:0] p, a, b;\n"
+                 "  function int id(int v); return v; endfunction\n"
+                 "  constraint k { (a ^ b) == 8'd5; p == id(a); }\n",
+                 "(o.a ^ o.b) == 8'd5 && o.p == o.a"),
+            "16\n");
+}
+
+TEST(FunctionsInConstraintCases, AVariableOfOneValueMeetsAFunctionsResult) {
+  EXPECT_EQ(Held(std::string(kLayered) +
+                     "  constraint k { p == three(a); p == 3; }\n",
+                 "o.p == 3"),
+            "16\n");
+  EXPECT_EQ(Held(std::string(kLayered) +
+                     "  constraint k { p == id(a); a == 3; p == 3; b == 1; }\n",
+                 "o.p == 3 && o.a == 3"),
+            "16\n");
+}
+
+TEST(FunctionsInConstraintCases, ASoftRelationOfAnArgumentIsHonored) {
+  EXPECT_EQ(Held(std::string(kLayered) +
+                     "  constraint k { b <= id(a); soft (a ^ 4'd1) == 4'd3; "
+                     "}\n",
+                 "o.a == 2 && o.b <= 2"),
+            "16\n");
+}
+
 }  // namespace

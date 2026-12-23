@@ -173,4 +173,18 @@ TEST(DisableSoftCases, DISABLED_AContainerDirectiveDiscardsTheContainedSoft) {
             "32\n");
 }
 
+TEST(DisableSoftCases, ADirectiveNamingAnyVariableOfARelationDiscardsIt) {
+  const std::string kSum =
+      "  rand bit [3:0] x, y;\n"
+      "  constraint k { soft x + y == 5; ";
+  EXPECT_EQ(SoftCount("", kSum + "}\n", "", "o.randomize()", "o.x + o.y == 5"),
+            "32\n");
+  for (const char* directive : {"disable soft x; }\n", "disable soft y; }\n"}) {
+    EXPECT_NE(
+        SoftCount("", kSum + directive, "", "o.randomize()", "o.x + o.y == 5"),
+        "32\n")
+        << directive;
+  }
+}
+
 }  // namespace
