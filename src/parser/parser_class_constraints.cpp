@@ -13,6 +13,13 @@
 
 namespace delta {
 
+static void RecordSoftRelation(ClassMember* member, Expr* rel) {
+  member->constraint_soft_order.push_back(
+      {.kind = ConstraintSoftKind::kRelation,
+       .index = member->constraint_soft_exprs.size()});
+  member->constraint_soft_exprs.push_back(rel);
+}
+
 void Parser::CaptureSoftConstraintRelation(ClassMember* member) {
   auto saved = lexer_.SavePos();
   diag_.PushSuppress();
@@ -22,7 +29,7 @@ void Parser::CaptureSoftConstraintRelation(ClassMember* member) {
     lexer_.RestorePos(after_soft);
     Expr* rel = ParseExpr();
     if (Check(TokenKind::kSemicolon)) {
-      member->constraint_soft_exprs.push_back(rel);
+      RecordSoftRelation(member, rel);
     }
   }
   diag_.PopSuppress();
@@ -85,6 +92,9 @@ void Parser::CaptureDisableSoftConstraint(ClassMember* member) {
       ConstraintSoftVarRef ref;
       ref.name = name;
       ref.loc = id.loc;
+      member->constraint_soft_order.push_back(
+          {.kind = ConstraintSoftKind::kDisable,
+           .index = member->constraint_disable_soft_refs.size()});
       member->constraint_disable_soft_refs.push_back(ref);
     }
   }
@@ -142,9 +152,11 @@ bool Parser::TryCaptureBracedImplication(ClassMember* member) {
     return false;
   }
   for (const ImpliedRelation& r : synthesized) {
-    std::vector<Expr*>& into =
-        r.soft ? member->constraint_soft_exprs : member->constraint_exprs;
-    into.push_back(r.impl);
+    if (r.soft) {
+      RecordSoftRelation(member, r.impl);
+    } else {
+      member->constraint_exprs.push_back(r.impl);
+    }
   }
   return true;
 }
@@ -216,6 +228,9 @@ bool Parser::TryCaptureDist(ClassMember* member, bool is_soft) {
   }
   Consume();
   if (is_soft) {
+    member->constraint_soft_order.push_back(
+        {.kind = ConstraintSoftKind::kDist,
+         .index = member->constraint_soft_dist_refs.size()});
     member->constraint_soft_dist_refs.push_back(ref);
   } else {
     member->constraint_dist_refs.push_back(ref);

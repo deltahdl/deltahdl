@@ -121,11 +121,18 @@ bool FoldHardSizeRelations(const std::vector<Expr*>& rels, RandInfo& size,
   return named;
 }
 
-bool SoftRelationNamesSize(const std::vector<Expr*>& rels, const RandInfo& size,
-                           RandomizeCtx& rc) {
-  return std::ranges::any_of(rels, [&](const Expr* rel) {
-    return SizeRelation(rel, size, rc) != nullptr;
-  });
+void ReadSoftSize(const ClassMember* m, const RandInfo& size, RandomizeCtx& rc,
+                  bool& soft) {
+  for (const ConstraintSoftStep& step : m->constraint_soft_order) {
+    if (step.kind == ConstraintSoftKind::kDisable &&
+        m->constraint_disable_soft_refs[step.index].name == size.name) {
+      soft = false;
+    } else if (step.kind == ConstraintSoftKind::kRelation &&
+               SizeRelation(m->constraint_soft_exprs[step.index], size, rc) !=
+                   nullptr) {
+      soft = true;
+    }
+  }
 }
 
 struct SizeReading {
@@ -141,15 +148,7 @@ void ReadBlockSize(const ClassMember* m, RandInfo& size,
                             reading.largest)) {
     reading.hard = true;
   }
-  if (std::ranges::any_of(m->constraint_disable_soft_refs,
-                          [&size](const ConstraintSoftVarRef& ref) {
-                            return ref.name == size.name;
-                          })) {
-    reading.soft = false;
-  }
-  if (SoftRelationNamesSize(m->constraint_soft_exprs, size, rc)) {
-    reading.soft = true;
-  }
+  ReadSoftSize(m, size, rc, reading.soft);
 }
 
 bool FoldSizeConstraints(RandInfo& size, std::vector<RandInfo>& rands,

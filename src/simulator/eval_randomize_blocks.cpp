@@ -21,49 +21,53 @@
 
 namespace delta {
 
-static void AddDisableSoftDirectives(const ClassMember* m,
-                                     ConstraintBlock& block) {
-  for (const auto& ref : m->constraint_disable_soft_refs) {
-    ConstraintExpr ce;
-    ce.kind = ConstraintKind::kDisableSoft;
-    ce.var_name = std::string(ref.name);
-    block.constraints.push_back(std::move(ce));
-  }
+static void AddSoft(std::unique_ptr<ConstraintExpr> inner,
+                    std::vector<std::string> ref_vars, RandomizeCtx& rc,
+                    ConstraintBlock& block) {
+  ConstraintExpr sc;
+  sc.kind = ConstraintKind::kSoft;
+  sc.var_name = inner->var_name;
+  sc.ref_vars = std::move(ref_vars);
+  sc.inner = inner.get();
+  rc.soft_inners.push_back(std::move(inner));
+  block.constraints.push_back(std::move(sc));
 }
 
-static void AddSoftConstraints(const ClassMember* m,
-                               std::vector<RandInfo>& rands, RandomizeCtx& rc,
-                               ConstraintBlock& block) {
-  for (const Expr* rel : m->constraint_soft_exprs) {
-    bool gated = rel->kind == ExprKind::kBinary && rel->op == TokenKind::kArrow;
-    auto inner = std::make_unique<ConstraintExpr>();
-    if (!gated) {
-      *inner = TranslateRelation(rel, rands, rc, false);
-    } else if (!TryJointRelation(rel, rands, rc, false, *inner)) {
-      *inner = SoftImplication(rel, rands, rc);
+static void AddSoftRelation(const Expr* rel, std::vector<RandInfo>& rands,
+                            RandomizeCtx& rc, ConstraintBlock& block) {
+  bool gated = rel->kind == ExprKind::kBinary && rel->op == TokenKind::kArrow;
+  auto inner = std::make_unique<ConstraintExpr>();
+  if (!gated) {
+    *inner = TranslateRelation(rel, rands, rc, false);
+  } else if (!TryJointRelation(rel, rands, rc, false, *inner)) {
+    *inner = SoftImplication(rel, rands, rc);
+  }
+  std::vector<std::string> ref_vars = inner->ref_vars;
+  AddSoft(std::move(inner), std::move(ref_vars), rc, block);
+}
+
+static void AddSoftDist(const ConstraintDistRef& ref, RandomizeCtx& rc,
+                        ConstraintBlock& block) {
+  auto inner = std::make_unique<ConstraintExpr>();
+  if (!BuildDistConstraint(ref, rc, *inner)) return;
+  std::vector<std::string> ref_vars{inner->var_name};
+  AddSoft(std::move(inner), std::move(ref_vars), rc, block);
+}
+
+static void AddSoftSteps(const ClassMember* m, std::vector<RandInfo>& rands,
+                         RandomizeCtx& rc, ConstraintBlock& block) {
+  for (const ConstraintSoftStep& step : m->constraint_soft_order) {
+    if (step.kind == ConstraintSoftKind::kRelation) {
+      AddSoftRelation(m->constraint_soft_exprs[step.index], rands, rc, block);
+    } else if (step.kind == ConstraintSoftKind::kDist) {
+      AddSoftDist(m->constraint_soft_dist_refs[step.index], rc, block);
+    } else {
+      ConstraintExpr ce;
+      ce.kind = ConstraintKind::kDisableSoft;
+      ce.var_name =
+          std::string(m->constraint_disable_soft_refs[step.index].name);
+      block.constraints.push_back(std::move(ce));
     }
-    ConstraintExpr sc;
-    sc.kind = ConstraintKind::kSoft;
-    sc.var_name = inner->var_name;
-    sc.ref_vars = inner->ref_vars;
-    sc.inner = inner.get();
-    rc.soft_inners.push_back(std::move(inner));
-    block.constraints.push_back(std::move(sc));
-  }
-}
-
-static void AddSoftDistConstraints(const ClassMember* m, RandomizeCtx& rc,
-                                   ConstraintBlock& block) {
-  for (const auto& ref : m->constraint_soft_dist_refs) {
-    auto inner = std::make_unique<ConstraintExpr>();
-    if (!BuildDistConstraint(ref, rc, *inner)) continue;
-    ConstraintExpr sc;
-    sc.kind = ConstraintKind::kSoft;
-    sc.var_name = inner->var_name;
-    sc.ref_vars.push_back(inner->var_name);
-    sc.inner = inner.get();
-    rc.soft_inners.push_back(std::move(inner));
-    block.constraints.push_back(std::move(sc));
   }
 }
 
@@ -186,10 +190,9 @@ void AddConstraintMember(const ClassMember* m, std::vector<RandInfo>& rands,
   ConstraintBlock block;
   block.name = std::string(m->name);
   block.enabled = IsObjectConstraintActive(rc.obj, m->name);
-  block.constraints.reserve(
-      m->constraint_exprs.size() + m->constraint_dist_refs.size() +
-      m->constraint_soft_exprs.size() + m->constraint_soft_dist_refs.size() +
-      m->constraint_disable_soft_refs.size());
+  block.constraints.reserve(m->constraint_exprs.size() +
+                            m->constraint_dist_refs.size() +
+                            m->constraint_soft_order.size());
   for (const Expr* rel : m->constraint_exprs) {
     block.constraints.push_back(
         TranslateRelation(rel, rands, rc, block.enabled));
@@ -199,9 +202,7 @@ void AddConstraintMember(const ClassMember* m, std::vector<RandInfo>& rands,
     ConstraintExpr ce;
     if (BuildDistConstraint(ref, rc, ce)) block.constraints.push_back(ce);
   }
-  AddDisableSoftDirectives(m, block);
-  AddSoftConstraints(m, rands, rc, block);
-  AddSoftDistConstraints(m, rc, block);
+  AddSoftSteps(m, rands, rc, block);
   AddUniqueConstraints(m, rands, rc, block);
   AddSolveBeforeOrderings(m, rands, rc, solver);
   AddFunctionArgPriorities(m, rands, solver);
@@ -212,11 +213,9 @@ void AddConstraintMember(const ClassMember* m, std::vector<RandInfo>& rands,
 static bool ConstraintMemberContributes(const ClassMember* m) {
   return !m->constraint_exprs.empty() || !m->constraint_dist_refs.empty() ||
          !m->constraint_foreach_refs.empty() ||
-         !m->constraint_soft_exprs.empty() ||
-         !m->constraint_soft_dist_refs.empty() ||
+         !m->constraint_soft_order.empty() ||
          !m->constraint_unique_refs.empty() ||
-         !m->constraint_solve_before_refs.empty() ||
-         !m->constraint_disable_soft_refs.empty();
+         !m->constraint_solve_before_refs.empty();
 }
 
 static std::vector<const ClassMember*> CollectLevelConstraints(

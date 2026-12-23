@@ -504,6 +504,7 @@ static void CompleteOneExternalConstraint(ClassDecl* cls,
               body->constraint_disable_soft_refs);
     AppendAll(m->constraint_soft_exprs, body->constraint_soft_exprs);
     AppendAll(m->constraint_soft_dist_refs, body->constraint_soft_dist_refs);
+    AppendAll(m->constraint_soft_order, body->constraint_soft_order);
     AppendAll(m->constraint_unique_refs, body->constraint_unique_refs);
     AppendAll(m->constraint_items, body->constraint_items);
     m->constraint_items_parsed = body->constraint_items_parsed;

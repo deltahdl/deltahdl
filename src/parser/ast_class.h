@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 #include <unordered_map>
@@ -51,6 +52,17 @@ struct ConstraintFunctionCallRef {
 struct ConstraintSoftVarRef {
   std::string_view name;
   SourceLoc loc;
+};
+
+enum class ConstraintSoftKind : uint8_t {
+  kRelation,
+  kDist,
+  kDisable,
+};
+
+struct ConstraintSoftStep {
+  ConstraintSoftKind kind = ConstraintSoftKind::kRelation;
+  size_t index = 0;
 };
 
 struct ConstraintDistItem {
@@ -137,6 +149,8 @@ struct ClassMember {
   std::vector<Expr*> constraint_soft_exprs;
 
   std::vector<ConstraintDistRef> constraint_soft_dist_refs;
+
+  std::vector<ConstraintSoftStep> constraint_soft_order;
 
   std::vector<std::vector<Expr*>> constraint_unique_refs;
 

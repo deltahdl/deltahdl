@@ -44,11 +44,28 @@ std::string DisabledBy(ItemPlace place, const std::string& directive) {
   return DisableAt(place, directive, "o.a == 3");
 }
 
-TEST(DisableSoftCases, DISABLED_ADirectiveDiscardsAnEarlierSoftOfItsOwnBlock) {
+TEST(DisableSoftCases, ADirectiveDiscardsAnEarlierSoftOfItsOwnBlock) {
   for (ItemPlace place :
        {ItemPlace::kClassBlock, ItemPlace::kOutOfBlock, ItemPlace::kInline}) {
     EXPECT_TRUE(BothValuesDrawn(
         SoftAt(place, std::string(kSoftThree) + "disable soft a;", "o.a == 3")))
+        << ItemPlaceName(place);
+  }
+}
+
+TEST(DisableSoftCases, ADirectiveBetweenTwoSoftsKeepsTheLaterOne) {
+  for (ItemPlace place : kClassPlaces) {
+    EXPECT_EQ(SoftAt(place,
+                     "a inside {3, 4}; soft a == 3; disable soft a; "
+                     "soft a dist {4 := 1};",
+                     "o.a == 4"),
+              "32\n")
+        << ItemPlaceName(place);
+    EXPECT_TRUE(BothValuesDrawn(
+        SoftAt(place,
+               "a inside {3, 4}; soft a dist {3 := 1}; disable soft a; "
+               "soft b == 1;",
+               "o.a == 3 && o.b == 1")))
         << ItemPlaceName(place);
   }
 }

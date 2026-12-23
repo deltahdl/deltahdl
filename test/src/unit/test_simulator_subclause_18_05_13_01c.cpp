@@ -17,6 +17,17 @@ TEST(SoftPriorityCases, TheLaterSoftInOneBlockWins) {
   }
 }
 
+TEST(SoftPriorityCases, TheLaterOfASoftRelationAndASoftDistributionWins) {
+  for (ItemPlace place : kClassPlaces) {
+    EXPECT_EQ(SoftAt(place, "soft a dist {3 := 1}; soft a == 4;", "o.a == 4"),
+              "32\n")
+        << ItemPlaceName(place);
+    EXPECT_EQ(SoftAt(place, "soft a == 4; soft a dist {3 := 1};", "o.a == 3"),
+              "32\n")
+        << ItemPlaceName(place);
+  }
+}
+
 TEST(SoftPriorityCases, DISABLED_TheLaterSoftWinsInScopeRandomize) {
   EXPECT_EQ(SoftAt(ItemPlace::kScope, "soft a == 2; soft a == 5;", "o.a == 5"),
             "32\n");

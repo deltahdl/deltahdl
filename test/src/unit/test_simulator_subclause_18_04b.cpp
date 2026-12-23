@@ -556,4 +556,26 @@ TEST(RandQueueRun, DisableSoftOnTheSizeLeavesTheArrayItsSize) {
   EXPECT_EQ(out, "2 3 4\n");
 }
 
+TEST(RandQueueRun, DisableSoftOnTheSizeDiscardsOnlyEarlierSoftsOfItsBlock) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "class C;\n"
+      "  rand bit [3:0] a[];\n"
+      "  rand bit [3:0] b[];\n"
+      "  constraint c { soft a.size() == 6; disable soft a.size();\n"
+      "                 disable soft b.size(); soft b.size() == 5; }\n"
+      "endclass\n"
+      "module t;\n"
+      "  initial begin\n"
+      "    static C o = new;\n"
+      "    o.a = new[2];\n"
+      "    o.b = new[3];\n"
+      "    void'(o.randomize());\n"
+      "    $display(\"%0d %0d\", o.a.size(), o.b.size());\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "2 5\n");
+}
+
 }  // namespace
