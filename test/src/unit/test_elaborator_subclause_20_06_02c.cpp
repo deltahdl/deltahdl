@@ -428,6 +428,50 @@ TEST(BitsRestrictions, AFormalOrLocalIsJudgedByItsOwnType) {
       ReportedError(f.diag.Diagnostics(), kNotBitStream, 10, "20.6.2"));
 }
 
+TEST(BitsRestrictions, BitsOfAnAssociativeConstantIsNoConstant) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m #(parameter int H [int] = '{3: 8});\n"
+      "  typedef byte key_t;\n"
+      "  localparam int N = 2;\n"
+      "  localparam int K [key_t] = '{9: 1};\n"
+      "  localparam int L [2][int] = '{'{1: 2}, '{3: 4}};\n"
+      "  localparam int M [N][int] = '{'{1: 2}, '{3: 4}};\n"
+      "  localparam int BH = $bits(H);\n"
+      "  localparam int BK = $bits(K);\n"
+      "  localparam int BL = $bits(L);\n"
+      "  localparam int BM = $bits(M);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "localparam 'BH' initializer is not a constant expression", 7, "6.20.4"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "localparam 'BK' initializer is not a constant expression", 8, "6.20.4"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "localparam 'BL' initializer is not a constant expression", 9, "6.20.4"));
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(),
+                    "localparam 'BM' initializer is not a constant expression",
+                    10, "6.20.4"));
+}
+
+TEST(BitsRestrictions, BitsOfAConstantSizedByANameIsConstant) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m;\n"
+      "  localparam int N = 2;\n"
+      "  localparam int F [N] = '{1, 2};\n"
+      "  localparam int B = $bits(F);\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  EXPECT_EQ(ParamValue(design, "B"), 64);
+}
+
 TEST(BitsRestrictions, BitsOfAStringConstantIsNoConstant) {
   ElabFixture f;
   ElaborateSrc(

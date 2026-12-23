@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -342,6 +343,51 @@ TEST(ArrayQueryElab, AQueryOnADynamicDimensionIsNoConstantExpression) {
                             "localparam 'T' initializer is not a constant "
                             "expression",
                             5, "6.20.4"));
+}
+
+void ExpectNoQueryOfAToBeConstant(const std::string& declared) {
+  for (const char* call : {"$size", "$dimensions", "$unpacked_dimensions",
+                           "$left", "$right", "$low", "$high", "$increment"}) {
+    ElabFixture f;
+    ElaborateSrc(std::format("module t;\n"
+                             "  {}\n"
+                             "  localparam int S = {}(A);\n"
+                             "endmodule\n",
+                             declared, call),
+                 f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "localparam 'S' initializer is not a constant "
+                              "expression",
+                              3, "6.20.4"))
+        << declared << ' ' << call;
+  }
+}
+
+TEST(ArrayQueryElab, NoQueryOfAConstantIndexedByATypeIsConstant) {
+  for (const char* declared :
+       {"parameter int A [int] = '{3: 8};",
+        "parameter int A [string] = '{\"a\": 6};",
+        "parameter int A [byte] = '{5: 4};",
+        "typedef byte key_t; parameter int A [key_t] = '{9: 1};"}) {
+    ExpectNoQueryOfAToBeConstant(declared);
+  }
+}
+
+TEST(ArrayQueryElab, NoQueryOfAConstantOfADynamicArrayTypedefIsConstant) {
+  for (const char* declared :
+       {"typedef int at [int]; parameter at A = '{1: 2};",
+        "typedef int qt [$]; parameter qt A = '{1, 2};",
+        "typedef int dt []; parameter dt A = '{1, 2};"}) {
+    ExpectNoQueryOfAToBeConstant(declared);
+  }
+}
+
+TEST(ArrayQueryElab, NoQueryOfAStringConstantIsConstant) {
+  for (const char* declared :
+       {"localparam string A = \"abc\";",
+        "typedef string str_t; localparam str_t A = \"abc\";"}) {
+    ExpectNoQueryOfAToBeConstant(declared);
+  }
 }
 
 std::string DynamicTypeMessage(const char* fn, const char* type) {

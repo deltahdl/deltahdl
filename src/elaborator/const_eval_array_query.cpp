@@ -11,6 +11,8 @@
 #include "elaborator/const_eval_internal.h"
 #include "elaborator/nearest_declaration.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/type_eval.h"
+#include "elaborator/unpacked_array_type.h"
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
@@ -192,13 +194,29 @@ static bool IsOpenDim(const Expr* dim) {
                             (dim->text == "$" || dim->text == "*"));
 }
 
+static bool IsFixedDim(const Expr* dim, const ScopeMap& scope) {
+  if (IsOpenDim(dim)) return false;
+  return !IndexDimType(dim).has_value() ||
+         FoldUnpackedDimBounds(dim, scope).has_value();
+}
+
+static bool IsDynamicallySizedParam(const RtlirParamDecl& param) {
+  if (param.unpacked_dims == nullptr) {
+    return param.decl_type != nullptr &&
+           IsStringType(*param.decl_type, RegisteredTypedefsOrNone());
+  }
+  if (param.unpacked_bounds.size() == param.unpacked_dims->size()) return false;
+  const DeclaringBlockFrame kFrame(param.gen_block_prefix);
+  const ScopeMap kScope = RegisteredConstants();
+  return !std::ranges::all_of(*param.unpacked_dims, [&kScope](const Expr* dim) {
+    return IsFixedDim(dim, kScope);
+  });
+}
+
 bool IsDynamicallySized(const Expr* arg) {
   if (arg->kind != ExprKind::kIdentifier) return false;
   const NearestDeclaration kNamed = RegisteredDeclarationNamed(arg->text);
-  if (kNamed.param != nullptr) {
-    return kNamed.param->unpacked_dims != nullptr &&
-           std::ranges::any_of(*kNamed.param->unpacked_dims, IsOpenDim);
-  }
+  if (kNamed.param != nullptr) return IsDynamicallySizedParam(*kNamed.param);
   const RtlirVariable* var = kNamed.variable;
   return var != nullptr &&
          (var->is_dynamic || var->is_queue || var->is_assoc || var->is_string);
