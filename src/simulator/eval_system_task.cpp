@@ -171,7 +171,7 @@ std::string BytesOfArray(std::string_view name, SimContext& ctx) {
   for (uint32_t i = 0; i < ai.size; ++i) {
     uint32_t idx = ai.is_descending ? ai.lo + ai.size - 1 - i : ai.lo + i;
     std::string elem_name = std::string(name) + "[" + std::to_string(idx) + "]";
-    if (Variable* elem = ctx.FindVariable(elem_name)) add(elem->value);
+    add(ctx.FindVariable(elem_name)->value);
   }
   return out;
 }
@@ -184,18 +184,19 @@ std::string ByteArrayText(std::string_view name, SimContext& ctx) {
 
 UnpackedAggregateKind ClassifyUnpackedAggregate(const Expr* arg,
                                                 SimContext& ctx) {
-  if (arg == nullptr || arg->kind != ExprKind::kIdentifier)
-    return UnpackedAggregateKind::kNone;
-  auto of_elements = [](DataTypeKind kind) {
-    return kind == DataTypeKind::kByte ? UnpackedAggregateKind::kByteArray
-                                       : UnpackedAggregateKind::kArray;
+  if (arg->kind != ExprKind::kIdentifier) return UnpackedAggregateKind::kNone;
+  auto of_elements = [](DataTypeKind kind, bool are_arrays) {
+    return kind == DataTypeKind::kByte && !are_arrays
+               ? UnpackedAggregateKind::kByteArray
+               : UnpackedAggregateKind::kArray;
   };
   if (const QueueObject* q = ctx.FindQueue(arg->text))
-    return of_elements(q->elem_type_kind);
+    return of_elements(q->elem_type_kind, q->elements_are_queues);
   if (ctx.FindAssocArray(arg->text) != nullptr)
     return UnpackedAggregateKind::kArray;
   if (const ArrayInfo* ai = ctx.FindArrayInfo(arg->text))
-    return of_elements(ai->elem_type_kind);
+    return of_elements(ai->elem_type_kind,
+                       ai->elements_are_queues || ai->dim_sizes.size() > 1);
   const StructTypeInfo* st = StructLayoutOfName(arg->text, ctx);
   return st != nullptr && !st->is_packed ? UnpackedAggregateKind::kStruct
                                          : UnpackedAggregateKind::kNone;
@@ -225,16 +226,9 @@ static Logic4Vec UnformattedLayout(const Logic4Vec& val,
   uint32_t base = 0;
   for (size_t m = 0; m < count; ++m) {
     const StructFieldInfo& field = st.fields[m];
-    for (uint32_t k = 0; k < field.width; ++k) {
-      uint32_t from = field.bit_offset + k;
-      uint32_t to = base + k;
-      if (from / 64 >= val.nwords) break;
-      uint64_t bit = uint64_t{1} << (to % 64);
-      if ((val.words[from / 64].aval >> (from % 64)) & 1U)
-        out.words[to / 64].aval |= bit;
-      if ((val.words[from / 64].bval >> (from % 64)) & 1U)
-        out.words[to / 64].bval |= bit;
-    }
+    DepositBitField(out, base,
+                    ExtractBitField(arena, val, field.bit_offset, field.width),
+                    field.width);
     base += units_of(field.width);
   }
   return out;

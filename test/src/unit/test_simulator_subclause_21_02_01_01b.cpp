@@ -434,6 +434,73 @@ TEST(UnpackedAggregateFormat, ABareUnpackedUnionIsReported) {
                             "unformatted unpacked argument", 6, "21.2.1.1"));
 }
 
+TEST(UnpackedAggregateFormat,
+     UnformattedSpecifiersWriteTheMembersOfAStructInDeclarationOrder) {
+  SimFixture f;
+  const std::string kOut = RunCapture(
+      "module t;\n"
+      "  struct {logic [3:0] a; int b;} s = '{4'b1x0z, 5};\n"
+      "  initial $write(\"%u%z\", s, s);\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(kOut, std::string("\x08\0\0\0"
+                              "\x05\0\0\0"
+                              "\x0c\0\0\0\x05\0\0\0"
+                              "\x05\0\0\0\0\0\0\0",
+                              24));
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
+TEST(UnpackedAggregateFormat, AnArrayOfByteArraysIsNoArrayOfByte) {
+  for (const char* declaration :
+       {"byte v [2][2] = '{'{8'h61, 8'h62}, '{8'h63, 8'h64}};",
+        "byte v [$][$] = '{'{8'h61}, '{8'h62}};",
+        "byte v [2][$] = '{'{8'h61}, '{8'h62}};",
+        "byte v [][2] = '{'{8'h61, 8'h62}};",
+        "typedef byte row_t [2]; row_t v [2] = '{'{8'h61, 8'h62}, '{8'h63, "
+        "8'h64}};",
+        "typedef byte row_t [2]; row_t v [$] = '{'{8'h61, 8'h62}};"}) {
+    SimFixture f;
+    const std::string kOut =
+        RunCapture(std::string("module t;\n  ") + declaration +
+                       "\n  initial begin\n"
+                       "    #1;\n"
+                       "    $display(v);\n"
+                       "    $display(\"%s\", v);\n"
+                       "  end\n"
+                       "endmodule\n",
+                   f);
+    EXPECT_EQ(kOut, "\n\n") << declaration;
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "unformatted unpacked argument", 5, "21.2.1.1"))
+        << declaration;
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "a string format specifier applied to an "
+                              "unpacked array requires elements of type byte",
+                              6, "21.2.1.7"))
+        << declaration;
+  }
+}
+
+TEST(UnpackedAggregateFormat, AnArrayOfByteIsPrintedWithAndWithoutAFormat) {
+  for (const char* declaration :
+       {"byte v [2] = '{8'h61, 8'h62};", "byte v [1:0] = '{8'h61, 8'h62};",
+        "byte v [$] = '{8'h61, 8'h62};", "byte v [] = '{8'h61, 8'h62};"}) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(std::string("module t;\n  ") + declaration +
+                             "\n  initial begin\n"
+                             "    #1;\n"
+                             "    $display(v);\n"
+                             "    $display(\"%s\", v);\n"
+                             "  end\n"
+                             "endmodule\n",
+                         f),
+              "ab\nab\n")
+        << declaration;
+    EXPECT_TRUE(f.diag.Diagnostics().empty()) << declaration;
+  }
+}
+
 TEST(FormattedArguments, AnIndexIsWorkedOutOncePerArgument) {
   struct Case {
     const char* statements;
