@@ -1,10 +1,13 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <string>
 
 #include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
+#include "parser/ast_expr.h"
+#include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
 
 using namespace delta;
@@ -393,6 +396,68 @@ TEST(GlobalClockingElab, DISABLED_AGlobalClockArgumentOfASampledValueFunction) {
                               3, "14.14"))
         << call;
   }
+}
+
+constexpr const char* kActualsModule =
+    "module m;\n"
+    "  logic clk, a, b;\n"
+    "  global clocking @(posedge clk); endclocking\n"
+    "  property rs(sequence s); s; endproperty\n"
+    "  property rp(property p); p; endproperty\n";
+
+const Stmt* AssertionBody(const RtlirDesign* design, size_t index) {
+  return design->top_modules[0]->processes[index].body;
+}
+
+const PropertyExprNode* ActualTree(const Stmt* body) {
+  return body->assert_property->boolean->args[0]->property_actual;
+}
+
+bool IsPosedgeClk(const EventExpr& ev) {
+  return ev.edge == Edge::kPosedge &&
+         ev.signal->kind == ExprKind::kIdentifier && ev.signal->text == "clk";
+}
+
+TEST(GlobalClockingElab, AGlobalClockDeepInAnActualIsTheDeclaredEvent) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      std::string(kActualsModule) +
+          "  assert property (rs(@(posedge clk) a ##1 @($global_clock) b));\n"
+          "  assert property (rs(@(posedge clk) (a ##1 b) intersect\n"
+          "      (b ##1 a) intersect (@($global_clock) a ##1 b)));\n"
+          "  assert property (rp(@(posedge clk) a |-> @($global_clock) b));\n"
+          "  assert property (rp(@(posedge clk) a |-> b));\n"
+          "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  ASSERT_FALSE(f.has_errors);
+  ASSERT_EQ(design->top_modules[0]->processes.size(), 4U);
+  const PropertyExprNode* chain = ActualTree(AssertionBody(design, 0));
+  EXPECT_TRUE(IsPosedgeClk(chain->sequence->seq_linear.clocks[1][0]));
+  const PropertyExprNode* meet = ActualTree(AssertionBody(design, 1));
+  EXPECT_TRUE(
+      IsPosedgeClk(meet->sequence->seq_linear.intersects[1].clocks[0][0]));
+  const PropertyExprNode* implied = ActualTree(AssertionBody(design, 2));
+  EXPECT_TRUE(IsPosedgeClk(implied->operands[0]->clock[0]));
+}
+
+TEST(GlobalClockingElab, AnActualOfAProceduralOrClockedInstanceIsResolved) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      std::string(kActualsModule) +
+          "  initial assert property (rs(@($global_clock) a));\n"
+          "  assert property (@(posedge clk) rp(@($global_clock) a |-> b));\n"
+          "  assert property (@(posedge clk) a and b);\n"
+          "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  ASSERT_FALSE(f.has_errors);
+  ASSERT_EQ(design->top_modules[0]->processes.size(), 3U);
+  const Stmt* procedural = AssertionBody(design, 0);
+  EXPECT_EQ(procedural->assert_instance, procedural->assert_property->boolean);
+  EXPECT_TRUE(IsPosedgeClk(ActualTree(procedural)->clock[0]));
+  const PropertyExprNode* clocked = ActualTree(AssertionBody(design, 1));
+  EXPECT_TRUE(IsPosedgeClk(clocked->sequence->seq_linear.clocks[0][0]));
 }
 
 }  // namespace

@@ -194,8 +194,7 @@ bool TreeNamesGlobalClock(const PropertyExprNode* node) {
   if (node == nullptr) return false;
   if (IsGlobalClockLeadingEvent(node->clock)) return true;
   if (node->sequence != nullptr &&
-      (IsGlobalClockLeadingEvent(node->sequence->seq_clock) ||
-       ChainNamesGlobalClock(node->sequence->seq_linear))) {
+      ChainNamesGlobalClock(node->sequence->seq_linear)) {
     return true;
   }
   for (const PropertyExprNode* operand : node->operands) {
@@ -221,7 +220,6 @@ PropertyExprNode* SubstitutedTree(const PropertyExprNode* node,
   SubstituteGlobalClockLeadingEvent(copy->clock, global_event);
   if (node->sequence != nullptr) {
     copy->sequence = arena.Create<ModuleItem>(*node->sequence);
-    SubstituteGlobalClockLeadingEvent(copy->sequence->seq_clock, global_event);
     SubstituteInChain(copy->sequence->seq_linear, global_event);
   }
   for (PropertyExprNode*& operand : copy->operands) {
