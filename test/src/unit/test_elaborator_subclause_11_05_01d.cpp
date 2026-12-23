@@ -1,6 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <format>
 #include <optional>
+#include <string>
+#include <string_view>
 
 #include "elaborator/const_eval.h"
 #include "fixture_elaborator.h"
@@ -73,6 +77,64 @@ TEST(ConstantSelectBounds, AConcatenationOfAVariableIsNoBound) {
                             "non-indexed part-select bounds shall be constant "
                             "expressions",
                             4, "11.5.1"));
+}
+
+std::string EnumerationsSelectedOn(std::string_view base) {
+  return std::format(
+      "module m #(type T = byte, type S = bit);\n"
+      "  typedef byte b_t; typedef bit one_t; typedef bit [1:0] two_t;\n"
+      "  typedef enum {0} {{X0, X1}} e_t;\n"
+      "  typedef e_t again_t;\n"
+      "  e_t named; again_t renamed; enum {0} {{Y0, Y1}} placed;\n"
+      "  logic r;\n"
+      "  initial begin\n"
+      "    r = named[0];\n"
+      "    r = renamed[0];\n"
+      "    r = placed[0];\n"
+      "    r = named[0:0];\n"
+      "    r = renamed[0:0];\n"
+      "    r = placed[0:0];\n"
+      "  end\n"
+      "endmodule\n",
+      base);
+}
+
+TEST(EnumerationSelectElaboration, ABaseOfSeveralBitsMakesAVector) {
+  for (const char* const kBase :
+       {"", "byte", "shortint", "int", "longint", "integer", "time", "b_t", "T",
+        "bit [1:0]", "two_t"}) {
+    EXPECT_TRUE(ElabOk(EnumerationsSelectedOn(kBase))) << kBase;
+  }
+}
+
+TEST(EnumerationSelectElaboration, ABaseOfOneBitMakesAScalar) {
+  for (const char* const kBase : {"bit", "logic", "reg", "one_t", "S"}) {
+    ElabFixture f;
+    ElaborateSrc(EnumerationsSelectedOn(kBase), f);
+    for (const uint32_t kLine : {8U, 9U, 10U, 11U, 12U, 13U}) {
+      EXPECT_TRUE(ReportedError(
+          f.diag.Diagnostics(),
+          "bit-select or part-select of a scalar is illegal", kLine, "11.5.1"))
+          << kBase << " on line " << kLine;
+    }
+  }
+}
+
+TEST(EnumerationSelectElaboration, ANetOfAnEnumerationIsJudgedByItsBase) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  wire enum integer {A, B} wide;\n"
+      "  wire enum logic {C, D} narrow;\n"
+      "  wire r, s;\n"
+      "  assign r = wide[1];\n"
+      "  assign s = narrow[0];\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  EXPECT_FALSE(ErrorOnLine(diags, 5));
+  EXPECT_TRUE(ReportedError(
+      diags, "bit-select or part-select of a scalar is illegal", 6, "11.5.1"));
 }
 
 }  // namespace

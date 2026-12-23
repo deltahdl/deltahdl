@@ -333,6 +333,15 @@ static bool NamesVectorType(const DataType& dtype, const TypedefMap& typedefs) {
          IsIntegerAtomKind(d->kind);
 }
 
+static bool IsVectorEnumeration(const DataType& dtype,
+                                const TypedefMap& typedefs) {
+  const DataType* d = TypeAtChainEnd(dtype, typedefs);
+  if (d == nullptr || d->kind != DataTypeKind::kEnum) return false;
+  const DataType kBase = EnumBaseType(*d);
+  return IsIntegerAtomKind(d->enum_base_kind) ||
+         IsIntegerAtomKind(kBase.kind) || NamesVectorType(kBase, typedefs);
+}
+
 static bool IsPackedAggregateVar(const DataType& dtype,
                                  const TypedefMap& typedefs) {
   const DataType* d = TypeAtChainEnd(dtype, typedefs);
@@ -350,6 +359,7 @@ static bool IsStringVar(const DataType& dtype, const TypedefMap& typedefs) {
 bool DeclaresScalar(const DataType& dtype, const TypedefMap& typedefs) {
   return !IsIntegerAtomKind(dtype.kind) && !IsRealType(dtype.kind) &&
          dtype.enum_array_dims.empty() &&
+         !IsVectorEnumeration(dtype, typedefs) &&
          !IsPackedAggregateVar(dtype, typedefs) &&
          !NamesVectorType(dtype, typedefs) && !IsStringVar(dtype, typedefs);
 }

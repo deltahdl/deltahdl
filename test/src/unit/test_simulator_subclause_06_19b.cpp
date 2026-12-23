@@ -532,4 +532,16 @@ TEST(EnumerationEarlierConstantSimulation,
              "S == 12 && T == 17");
 }
 
+TEST(EnumerationSelectSimulation, ASelectReadsTheBitsOfTheBaseType) {
+  EXPECT_EQ(RunAndGet("module t;\n"
+                      "  typedef enum {RED, GREEN, BLUE} e_t;\n"
+                      "  e_t e = BLUE;\n"
+                      "  enum byte {LOW = -128, MID = 5} b = LOW;\n"
+                      "  logic [9:0] r;\n"
+                      "  initial r = {e[1], e[0], b[7:4], b[3:0]};\n"
+                      "endmodule\n",
+                      "r"),
+            0x280U);
+}
+
 }  // namespace
