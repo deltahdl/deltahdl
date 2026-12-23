@@ -39,13 +39,6 @@ static std::vector<Expr*> RecordedDims(const std::vector<Expr*>* written,
   return *written;
 }
 
-static uint32_t UnpackedDimCount(const RtlirVariable& var) {
-  if (var.num_unpacked_dims != 0) return var.num_unpacked_dims;
-  bool is_array =
-      var.unpacked_size != 0 || var.is_dynamic || var.is_queue || var.is_assoc;
-  return is_array ? 1 : 0;
-}
-
 static UnpackedKind OutermostKind(const RtlirVariable& var) {
   if (var.is_assoc) return UnpackedKind::kAssociative;
   if (var.is_queue) return UnpackedKind::kQueue;
@@ -85,7 +78,7 @@ std::optional<DeclaredValue> NetOrVariableValue(const RtlirModule& mod,
   if (var != mod.variables.end()) {
     if (var->written_type == nullptr) return std::nullopt;
     DeclaredValue value{OfLogicWhereImplicit(*var->written_type),
-                        UnpackedDimCount(*var), OutermostKind(*var)};
+                        var->num_unpacked_dims, OutermostKind(*var)};
     if (var->is_assoc) value.index_type = AssociativeIndexType(*var);
     value.dims = RecordedDims(var->declared_unpacked_dims, value.unpacked_dims);
     return value;

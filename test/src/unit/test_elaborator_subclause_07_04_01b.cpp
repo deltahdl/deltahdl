@@ -8,9 +8,16 @@
 #include <string_view>
 #include <vector>
 
+#include "builders_ast.h"
+#include "common/arena.h"
+#include "elaborator/const_eval.h"
+#include "elaborator/elaborator_class_typedef_specialization.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/type_eval.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
+#include "parser/ast_expr.h"
+#include "parser/ast_type.h"
 
 using namespace delta;
 
@@ -564,6 +571,54 @@ TEST(PackedBoundFunctions, AFunctionOfAGenerateBlockIsNotConstant) {
   EXPECT_TRUE(
       ReportedError(f.diag.Diagnostics(), kNonConstantRange, 4, "7.4.1"));
   EXPECT_EQ(f.diag.ErrorCount(), 1U) << ErrorsOf(f.diag.Diagnostics());
+}
+
+void SetRange(DataType& type, Expr* left, Expr* right) {
+  type.packed_dim_left = left;
+  type.packed_dim_right = right;
+}
+
+TEST(PackedBoundFolding, ADimensionWithABoundThatIsNotConstantAddsNoWidth) {
+  Arena arena;
+  DataType vec;
+  vec.kind = DataTypeKind::kBit;
+  vec.is_signed = true;
+  SetRange(vec, MakeInt(arena, 7), MakeId(arena, "v"));
+  EXPECT_FALSE(FoldPackedDims(vec, ScopeMap{}, arena));
+  EXPECT_EQ(EvalTypeWidth(vec), 1U);
+  EXPECT_EQ(EvalTypeWidth(vec, TypedefMap{}, ScopeMap{}), 1U);
+
+  DataType byte_type;
+  byte_type.kind = DataTypeKind::kByte;
+  byte_type.is_signed = true;
+  EXPECT_FALSE(TypesMatch(vec, byte_type));
+  SetRange(vec, MakeInt(arena, 7), MakeInt(arena, 0));
+  EXPECT_TRUE(TypesMatch(vec, byte_type));
+}
+
+TEST(PackedBoundFolding, ANamedElementKeepsItsWidthBesideSuchADimension) {
+  Arena arena;
+  DataType nib;
+  nib.kind = DataTypeKind::kLogic;
+  SetRange(nib, MakeInt(arena, 1), MakeInt(arena, 0));
+  DataType outer;
+  outer.kind = DataTypeKind::kNamed;
+  outer.type_name = "nib";
+  SetRange(outer, MakeInt(arena, 3), MakeId(arena, "v"));
+  EXPECT_FALSE(FoldPackedDims(outer, ScopeMap{}, arena));
+  EXPECT_EQ(EvalTypeWidth(outer, TypedefMap{{"nib", nib}}), 2U);
+}
+
+TEST(PackedBoundFolding, AMembersInnerDimensionOfThatKindAddsNoWidth) {
+  Arena arena;
+  StructMember member;
+  member.type_kind = DataTypeKind::kLogic;
+  member.packed_dim_left = MakeInt(arena, 1);
+  member.packed_dim_right = MakeInt(arena, 0);
+  member.extra_packed_dims.emplace_back(MakeInt(arena, 3), MakeId(arena, "W"));
+  EXPECT_EQ(EvalStructMemberWidth(member), 1U);
+  member.extra_packed_dims[0].second = MakeInt(arena, 1);
+  EXPECT_EQ(EvalStructMemberWidth(member), 6U);
 }
 
 }  // namespace

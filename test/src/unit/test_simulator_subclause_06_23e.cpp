@@ -834,4 +834,28 @@ TEST(TypeOfExpressionCompareSim, AnIndexLocatorGivesAQueueOfTheIndexType) {
             3u);
 }
 
+TEST(TypeOfExpressionCompareSim, ASampledValueHasTheTypeOfItsArgument) {
+  EXPECT_EQ(RunAndGet("module t;\n"
+                      "  logic [7:0] v;\n"
+                      "  bit [1:0] r;\n"
+                      "  initial begin\n"
+                      "    r[1] = type($sampled(v)) == type(logic [7:0]);\n"
+                      "    r[0] = type($sampled(v)) == type(bit [7:0]);\n"
+                      "  end\n"
+                      "endmodule\n",
+                      "r"),
+            2u);
+}
+
+TEST(TypeOfExpressionCompareSim, AVariableOfTheTypeOfIsunboundedIsOneBitWide) {
+  EXPECT_EQ(RunAndGet("module t;\n"
+                      "  parameter int P = 4;\n"
+                      "  var type($isunbounded(P)) v;\n"
+                      "  int n;\n"
+                      "  initial n = $bits(v);\n"
+                      "endmodule\n",
+                      "n"),
+            1u);
+}
+
 }  // namespace

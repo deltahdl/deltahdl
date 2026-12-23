@@ -278,4 +278,21 @@ TEST(InferredClockDisable,
                             6, "16.14.7"));
 }
 
+TEST(InferredClockDisable,
+     AnInstanceUnderADisableConditionWithNoClockIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  bit a, rst;\n"
+      "  property p(clk = $inferred_clock);\n"
+      "    @clk a;\n"
+      "  endproperty\n"
+      "  a1: assert property (disable iff (rst) p);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "concurrent assertion has no leading clocking event", 6, "16.16"));
+}
+
 }  // namespace

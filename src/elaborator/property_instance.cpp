@@ -190,13 +190,9 @@ const std::vector<EventExpr>& FlowedBodyClock(
   if (root == nullptr) return kNone;
   if (!root->clock.empty()) return root->clock;
   if (root->sequence == nullptr) return kNone;
-  bool opens = root->kind == PropertyExprNode::Kind::kSequence ||
-               root->kind == PropertyExprNode::Kind::kImplication;
   const SeqLinearBody& body = root->sequence->seq_linear;
-  if (opens && !body.clocks.empty() && !body.clocks[0].empty()) {
-    return body.clocks[0];
-  }
-  if (!opens || body.operands.size() != 1) return kNone;
+  if (!body.clocks.empty() && !body.clocks[0].empty()) return body.clocks[0];
+  if (body.operands.size() != 1) return kNone;
   const ModuleItem* seq = InstantiatedDecl(
       body.operands[0], ModuleItemKind::kSequenceDecl, registry);
   return seq == nullptr ? kNone : seq->seq_clock;
@@ -283,9 +279,7 @@ void FillInferredCheckerDefaults(RtlirModuleInst& inst,
 void FillInferredDefaults(Expr* instance, const ModuleItem* decl,
                           const InferredAtInstance& inferred, Arena& arena,
                           DiagEngine* diag) {
-  if (instance == nullptr || decl == nullptr || !HasInferredDefault(decl)) {
-    return;
-  }
+  if (decl == nullptr || !HasInferredDefault(decl)) return;
   if (instance->kind == ExprKind::kIdentifier) {
     instance->kind = ExprKind::kCall;
     instance->callee = instance->text;
@@ -310,11 +304,9 @@ void FillInferredDefaults(Expr* instance, const ModuleItem* decl,
 
 Expr* QualifiedInstance(Expr* instance, const PropertyRegistry& registry,
                         Arena& arena) {
-  if (instance == nullptr || instance->kind != ExprKind::kMemberAccess ||
-      instance->is_scope_resolution || instance->lhs == nullptr ||
-      instance->rhs == nullptr ||
-      instance->lhs->kind != ExprKind::kIdentifier ||
-      instance->rhs->kind != ExprKind::kIdentifier) {
+  if (instance->kind != ExprKind::kMemberAccess ||
+      instance->is_scope_resolution ||
+      instance->lhs->kind != ExprKind::kIdentifier) {
     return instance;
   }
   auto* qualified =

@@ -853,4 +853,40 @@ TEST(VirtualMethodElaboration, DISABLED_OverrideUnpackedDimensionsAreCompared) {
   }
 }
 
+TEST(VirtualMethodElaboration, AVectorArgumentMatchesOnlyTheTypeOfItsRange) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class B;\n"
+      "  localparam int W = 3;\n"
+      "  virtual function void f(bit signed [1:0][3:0] a); endfunction\n"
+      "  virtual function void g(bit signed [W:0] a); endfunction\n"
+      "  virtual function void h(bit signed [7:W] a); endfunction\n"
+      "  virtual function void i(bit signed [-7:0] a); endfunction\n"
+      "  virtual function void j(bit signed [7:0] a); endfunction\n"
+      "  virtual function void k(logic [1:0][3:0] a); endfunction\n"
+      "  virtual function void l(logic [1:0][3:0] a); endfunction\n"
+      "  virtual function void n(logic [1:0][3:0] a); endfunction\n"
+      "endclass\n"
+      "class D extends B;\n"
+      "  virtual function void f(byte a); endfunction\n"
+      "  virtual function void g(byte a); endfunction\n"
+      "  virtual function void h(byte a); endfunction\n"
+      "  virtual function void i(byte a); endfunction\n"
+      "  virtual function void j(byte a); endfunction\n"
+      "  virtual function void k(logic [1:0] a); endfunction\n"
+      "  virtual function void l(logic [1:0][2:0] a); endfunction\n"
+      "  virtual function void n(logic [1:0][3:1] a); endfunction\n"
+      "endclass\n"
+      "module m; endmodule\n",
+      f);
+  for (const int kLine : {13, 14, 15, 16, 18, 19, 20}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "virtual method override argument 'a' has mismatched type", kLine,
+        "8.20"))
+        << kLine;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 7U);
+}
+
 }  // namespace

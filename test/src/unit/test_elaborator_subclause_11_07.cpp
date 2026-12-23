@@ -1,5 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <format>
+#include <initializer_list>
+#include <utility>
+
 #include "elaborator/type_eval.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
@@ -178,6 +183,46 @@ TEST(SignedExprElaboration, TimeLiteralArgumentToSignedSystemFunctionRejected) {
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "$signed works only on an integral value", 4,
                             "11.7"));
+}
+
+TEST(SignedExprElaboration, ACastToAnArrayCountsTheBitsOfASystemCall) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  typedef byte arr2_t [2];\n"
+      "  arr2_t a;\n"
+      "  int v;\n"
+      "  initial a = arr2_t'($unsigned(4'b1100));\n"
+      "  initial a = arr2_t'($bits(v));\n"
+      "  initial a = arr2_t'($signed(v));\n"
+      "endmodule\n",
+      f);
+  for (const auto& [kLine, kBits] :
+       std::initializer_list<std::pair<uint32_t, int>>{
+           {5, 4}, {6, 32}, {7, 32}}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        std::format("bit-stream cast between fixed-size types of different "
+                    "sizes ({} bits to 16 bits) with an unpacked destination "
+                    "is illegal",
+                    kBits),
+        kLine, "6.24.3"))
+        << kLine;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 3U);
+}
+
+TEST(SignedExprElaboration, ACastOfACallWithoutItsArgumentIsReported) {
+  ElabFixture f;
+  ElaborateSrcAllowingParseErrors(
+      "module m;\n"
+      "  typedef byte arr2_t [2];\n"
+      "  arr2_t a;\n"
+      "  initial a = arr2_t'($signed());\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "$signed takes exactly one argument", 4, "20.5"));
 }
 
 }  // namespace

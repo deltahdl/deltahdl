@@ -206,4 +206,44 @@ TEST(ClockResolutionElaboration, AnOutsideInstanceOnAnotherClockIsReported) {
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kReport, 19, "16.16"));
 }
 
+TEST(ClockResolutionElaboration, ASequenceThatOpensWithAGroupHasNoClockToGive) {
+  ElabFixture f;
+  Elaborate(
+      "module m(input logic a, b, c, clk);\n"
+      "  sequence s;\n"
+      "    (@(posedge clk) a ##1 b);\n"
+      "  endsequence\n"
+      "  sequence s2;\n"
+      "    first_match(a ##[1:2] b) ##1 c;\n"
+      "  endsequence\n"
+      "  assert property (s);\n"
+      "  assert property (s2);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kNoClockReport, 9, "16.16"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+}
+
+TEST(ClockResolutionElaboration, APropertyWithoutALeadingClockHasNoneToGive) {
+  ElabFixture f;
+  Elaborate(
+      "module m(input logic a, b, c, clk2);\n"
+      "  property q;\n"
+      "    first_match(a ##[1:2] b) ##1 c;\n"
+      "  endproperty\n"
+      "  property p(property x);\n"
+      "    x;\n"
+      "  endproperty\n"
+      "  property r;\n"
+      "    a ##1 @(posedge clk2) b;\n"
+      "  endproperty\n"
+      "  assert property (p(q));\n"
+      "  assert property (r);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kNoClockReport, 11, "16.16"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kNoClockReport, 12, "16.16"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2U);
+}
+
 }  // namespace

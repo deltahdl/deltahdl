@@ -335,4 +335,28 @@ TEST(InferredClockingFunctionsRun,
       {"x passed at 35", "x passed at 45"});
 }
 
+TEST(InferredClockingFunctionsRun, ADefaultThatIsNoInferredFunctionIsKept) {
+  ExpectFlowVerdicts(
+      FlowSource(
+          "negedge clk1",
+          "  property pd(v = b, e = $inferred_clock); @(e) v; endproperty\n"
+          "  always @(posedge clk2)\n"
+          "  x: assert property (pd)\n" +
+              Verdicts("x")),
+      Clk2Verdicts());
+}
+
+TEST(InferredClockingFunctionsRun,
+     APackagesPropertyThatReadsNoFormalTakesTheProceduresClock) {
+  ExpectFlowVerdicts(
+      "package pk;\n"
+      "  property pu(e = $inferred_clock); 1'b1; endproperty\n"
+      "endpackage\n" +
+          FlowSource("negedge clk1",
+                     "  always @(posedge clk2)\n"
+                     "  x: assert property (pk::pu)\n" +
+                         Verdicts("x")),
+      {"x passed at 7", "x passed at 21", "x passed at 35", "x passed at 49"});
+}
+
 }  // namespace

@@ -30,7 +30,7 @@ bool IsTypeKeyword(std::string_view key) {
 
 namespace {
 uint32_t PackedDimProduct(const StructMember& m) {
-  if (!m.packed_dim_left || !m.packed_dim_right) return 1;
+  if (!m.packed_dim_left) return 1;
   auto left = ConstEvalInt(m.packed_dim_left);
   auto right = ConstEvalInt(m.packed_dim_right);
   if (!left || !right) return 0;
@@ -308,11 +308,6 @@ uint32_t EvalTypeWidth(const DataType& dtype) {
     case DataTypeKind::kStruct:
     case DataTypeKind::kUnion:
       return EvalStructOrUnionWidth(dtype);
-    case DataTypeKind::kString:
-    case DataTypeKind::kVoid:
-    case DataTypeKind::kNamed:
-    case DataTypeKind::kEvent:
-      return 0;
     case DataTypeKind::kChandle:
       return 64;
     case DataTypeKind::kWire:
@@ -328,10 +323,9 @@ uint32_t EvalTypeWidth(const DataType& dtype) {
     case DataTypeKind::kSupply1:
     case DataTypeKind::kUwire:
       return 1;
-    case DataTypeKind::kVirtualInterface:
+    default:
       return 0;
   }
-  return 1;
 }
 
 bool Is4stateType(DataTypeKind kind) {
