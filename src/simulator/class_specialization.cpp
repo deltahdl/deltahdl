@@ -285,6 +285,11 @@ const DataType* EnclosingTypeActual(const ClassTypeInfo* cls,
   return TypeNamedInClass(name, cls->enclosing, 0);
 }
 
+const DataType* TypeParamOfSpecialization(const ClassTypeInfo& spec,
+                                          std::string_view name) {
+  return TypeParamTypeOf(&spec, name, 0);
+}
+
 const DataType* RunningClassTypedefType(std::string_view name,
                                         SimContext& ctx) {
   return TypeNamedInClass(name, ctx.CurrentMethodClass(), 0);

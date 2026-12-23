@@ -60,6 +60,9 @@ void LowerNestedClassesUnder(ClassTypeInfo* outer, SimContext& ctx,
 const DataType* EnclosingTypeActual(const ClassTypeInfo* cls,
                                     std::string_view name);
 
+const DataType* TypeParamOfSpecialization(const ClassTypeInfo& spec,
+                                          std::string_view name);
+
 const DataType* RunningClassTypedefType(std::string_view name, SimContext& ctx);
 
 const DataType* RunningClassScalarType(const DataType& type, SimContext& ctx);

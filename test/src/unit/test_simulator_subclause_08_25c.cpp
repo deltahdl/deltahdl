@@ -826,4 +826,33 @@ TEST(ParameterizedClassEnumSim, AHandleReachesItsSpecializationsEnumNames) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(ClassSim, BitsOfATypeParameterLeftToItsDefaultInASpecialization) {
+  EXPECT_EQ(RunAndGet("class C #(type T = int); endclass\n"
+                      "class D #(int N = 1, type T = byte); endclass\n"
+                      "module t;\n"
+                      "  int result;\n"
+                      "  initial\n"
+                      "    result = $bits(C#(int)::T) * 1000000 +\n"
+                      "             $bits(D#(4)::T) * 10000 +\n"
+                      "             $bits(D#(.N(4), .T())::T) * 100 +\n"
+                      "             $bits(D#(4, shortint)::T);\n"
+                      "endmodule\n",
+                      "result"),
+            32080816u);
+}
+
+TEST(ClassSim, BitsOfATypeParameterWhoseDefaultNamesAnotherParameter) {
+  for (const char* outer : {"", "  typedef longint U;\n"}) {
+    EXPECT_EQ(RunAndGet("class C #(type U = byte, type T = U); endclass\n"
+                        "module t;\n" +
+                            std::string(outer) +
+                            "  int result;\n"
+                            "  initial result = $bits(C#(shortint)::T);\n"
+                            "endmodule\n",
+                        "result"),
+              16u)
+        << outer;
+  }
+}
+
 }  // namespace
