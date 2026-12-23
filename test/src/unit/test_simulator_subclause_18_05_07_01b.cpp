@@ -289,4 +289,25 @@ TEST(ForeachConstraintRun, AForeachIteratesTheCharactersOfAString) {
   EXPECT_EQ(out, "10 10\n");
 }
 
+TEST(ForeachIterativeConstraintsRun, AnIndexNegatesTheLoopVariable) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class C;\n"
+                 "  rand int A[3];\n"
+                 "  constraint c {\n"
+                 "    foreach (A[i]) A[-i + 2] == i + 1;\n"
+                 "  }\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  initial begin\n"
+                 "    static C o = new;\n"
+                 "    void'(o.randomize());\n"
+                 "    $display(\"%0d %0d %0d\", o.A[0], o.A[1], o.A[2]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "3 2 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

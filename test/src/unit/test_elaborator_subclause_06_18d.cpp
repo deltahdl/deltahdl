@@ -571,4 +571,16 @@ TEST(UserDefinedTypeElaboration,
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(UserDefinedTypeElaboration,
+     AForwardTypedefAfterItsDefinitionIsHeldToTheKindItNames) {
+  ExpectReportedOnceIn(
+      {"module", "interface", "program", "generate block"},
+      "  typedef enum {E0} T;\n"
+      "  typedef struct T;\n"
+      "  T v;\n",
+      "forward typedef 'T' as struct does not conform to its existing "
+      "definition",
+      "typedef struct T;", "6.18");
+}
+
 }  // namespace

@@ -303,4 +303,26 @@ TEST(VirtualInterfaceArrayPattern, AVirtualInterfaceElementKeepsItsType) {
                             8, "25.9"));
 }
 
+TEST(VirtualInterfaceElaboration, ATimeOrUnsizedLiteralIsNoVirtualInterface) {
+  ElabFixture f;
+  const auto& d = Elab(f,
+                       "interface bus; endinterface\n"
+                       "module t;\n"
+                       "  virtual bus v;\n"
+                       "  bit eq;\n"
+                       "  initial eq = (v == 1ns);\n"
+                       "  initial v = '1;\n"
+                       "endmodule\n");
+  EXPECT_TRUE(ReportedError(d,
+                            "virtual interface can only be compared with "
+                            "another virtual interface, an interface "
+                            "instance, or null",
+                            5, "25.9"));
+  EXPECT_TRUE(ReportedError(d,
+                            "virtual interface can only be assigned from "
+                            "another virtual interface, an interface "
+                            "instance, or null",
+                            6, "25.9"));
+}
+
 }  // namespace

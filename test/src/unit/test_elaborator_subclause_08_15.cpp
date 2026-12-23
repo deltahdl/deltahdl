@@ -849,4 +849,46 @@ TEST(SuperElaboration, SuperValueParamInsideADimensionOperandNotConstant) {
   }
 }
 
+TEST(SuperElaboration, ALocalparamPortTwoLevelsUpIsNoConstantExpression) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class A #(int P = 1, localparam int L = 2); endclass\n"
+      "class B extends A;\n"
+      "  int x;\n"
+      "  localparam int M = 3;\n"
+      "  function void f(); endfunction\n"
+      "endclass\n"
+      "class C extends B;\n"
+      "  function int g();\n"
+      "    int a[super.L];\n"
+      "    return 0;\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module m; endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "expression using 'super' to access base class "
+                            "local value parameter 'L' is not a constant "
+                            "expression",
+                            9, "8.15"));
+}
+
+TEST(SuperElaboration, AValueParameterAfterATypeParameterIsNoConstant) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class A #(type T = int, int P = 4); endclass\n"
+      "class D extends A;\n"
+      "  function int f();\n"
+      "    int a[$bits(super.T) + super.P];\n"
+      "    return 0;\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module m; endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "expression using 'super' to access base class "
+                            "value parameter 'P' is not a constant expression",
+                            4, "8.15"));
+}
+
 }  // namespace

@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <string_view>
 
 #include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
@@ -287,6 +288,29 @@ TEST(AssociativeArrayElaboration, IndexTypeNamingATypeIsAccepted) {
       "endmodule\n",
       f);
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(AssociativeArrayElaboration, AnArrayOfAssociativeArraysHasNoFixedWidth) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module t;\n"
+      "  typedef int f_t[2][3];\n"
+      "  typedef int w_t[2][*];\n"
+      "  typedef int s_t[2][string];\n"
+      "  typedef int i_t[2][int];\n"
+      "  typedef int n_t[2][integer];\n"
+      "  typedef int b_t[2][byte];\n"
+      "  typedef int h_t[2][shortint];\n"
+      "  typedef int l_t[2][longint];\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.diag.HasErrors());
+  for (std::string_view name :
+       {"w_t", "s_t", "i_t", "n_t", "b_t", "h_t", "l_t"}) {
+    ASSERT_TRUE(design->type_widths.contains(name)) << name;
+    EXPECT_EQ(design->type_widths.at(name), 0u) << name;
+  }
 }
 
 }  // namespace

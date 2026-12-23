@@ -90,8 +90,7 @@ bool SelectsArray(const Expr* e, const ForeachInstance& inst) {
 bool IsLiteralExpr(const Expr* e) {
   if (e->kind == ExprKind::kIntegerLiteral) return true;
   if (e->kind != ExprKind::kBinary && e->kind != ExprKind::kUnary) return false;
-  return (e->lhs == nullptr || IsLiteralExpr(e->lhs)) &&
-         (e->rhs == nullptr || IsLiteralExpr(e->rhs));
+  return IsLiteralExpr(e->lhs) && (e->rhs == nullptr || IsLiteralExpr(e->rhs));
 }
 
 Expr* ElementSelect(const Expr* e, const ForeachInstance& inst) {

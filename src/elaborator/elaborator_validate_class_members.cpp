@@ -66,17 +66,13 @@ void ElaboratorClassRules::ValidateWeakReferenceMembers() {
 }
 
 static bool IsSuperNewCall(const Stmt* s) {
-  if (!s || s->kind != StmtKind::kExprStmt || !s->expr) return false;
+  if (s->kind != StmtKind::kExprStmt) return false;
   const auto* call = s->expr;
   if (call->kind != ExprKind::kCall) return false;
   const auto* callee = call->lhs;
   if (!callee || callee->kind != ExprKind::kMemberAccess) return false;
-  bool lhs_is_super = callee->lhs &&
-                      callee->lhs->kind == ExprKind::kIdentifier &&
-                      callee->lhs->text == "super";
-  bool rhs_is_new = callee->rhs && callee->rhs->kind == ExprKind::kIdentifier &&
-                    callee->rhs->text == "new";
-  return lhs_is_super && rhs_is_new;
+  return callee->lhs->kind == ExprKind::kIdentifier &&
+         callee->lhs->text == "super" && callee->rhs->text == "new";
 }
 
 static bool StmtSubtreeHasSuperNew(const Stmt* s) {
@@ -164,14 +160,11 @@ void ElaboratorClassRules::ValidateOneClassChainingCtor(const ClassDecl* cls) {
 
 static std::string_view AssignedCovergroupName(
     const Expr* lhs, const std::unordered_set<std::string_view>& cg_names) {
-  if (lhs == nullptr) return {};
   if (lhs->kind == ExprKind::kIdentifier && cg_names.count(lhs->text)) {
     return lhs->text;
   }
   if (lhs->kind == ExprKind::kMemberAccess && !lhs->is_scope_resolution &&
-      lhs->lhs != nullptr && lhs->lhs->kind == ExprKind::kIdentifier &&
-      lhs->lhs->text == "this" && lhs->rhs != nullptr &&
-      lhs->rhs->kind == ExprKind::kIdentifier &&
+      lhs->lhs->kind == ExprKind::kIdentifier && lhs->lhs->text == "this" &&
       cg_names.count(lhs->rhs->text)) {
     return lhs->rhs->text;
   }

@@ -858,4 +858,42 @@ TEST(ChainedConstructorElaboration, DefaultArgNamesALocalMemberInAnOperand) {
   }
 }
 
+TEST(ChainedConstructorElaboration, AnotherCallBeforeSuperNewIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class B; function void g(); endfunction endclass\n"
+      "class H; B k = new; endclass\n"
+      "class D extends B;\n"
+      "  H h = new;\n"
+      "  function new();\n"
+      "    super.g();\n"
+      "    h.k.g();\n"
+      "    super.new();\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module m; endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "super.new() does not open the constructor, and "
+                            "no executable statement may come before it",
+                            8, "8.17"));
+}
+
+TEST(ChainedConstructorElaboration, ABareNewIsNoCallOfTheBaseConstructor) {
+  ElabFixture f;
+  ElaborateSrcAllowingParseErrors(
+      "class B; endclass\n"
+      "class D extends B;\n"
+      "  function new();\n"
+      "    new;\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module m; endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "'new' is no subroutine call; a constructor is "
+                            "called from the right-hand side of an assignment",
+                            4, "A.6.9"));
+}
+
 }  // namespace

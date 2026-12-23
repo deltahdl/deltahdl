@@ -668,4 +668,32 @@ TEST(ClockingBlockElab, AClockvarOfTheEmptyNameIsUsedInItsDirection) {
   }
 }
 
+TEST(ClockingBlockElab, ASkewThatEvaluatesToAWholeNumberIsAccepted) {
+  EXPECT_TRUE(
+      ElabOk("module m;\n"
+             "  logic clk, a, b;\n"
+             "  clocking cb @(posedge clk);\n"
+             "    input #2.0 a;\n"
+             "    input #(1.0:2.0:3.0) b;\n"
+             "  endclocking\n"
+             "endmodule\n"));
+}
+
+TEST(ClockingBlockElab, ANegativeRealSkewIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  logic clk, a;\n"
+      "  clocking cb @(posedge clk);\n"
+      "    input #(-1.5) a;\n"
+      "  endclocking\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "input skew of clocking signal 'a' is negative "
+                            "(-1.5); a clocking skew has to be a whole number "
+                            "of zero or more",
+                            4, "14.3"));
+}
+
 }  // namespace

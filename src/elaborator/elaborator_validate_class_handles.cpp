@@ -360,16 +360,11 @@ static const Expr* MatchNamedConstraintModePrefix(const Stmt* s) {
 
   const Expr* callee = call->lhs;
   if (!callee || callee->kind != ExprKind::kMemberAccess) return nullptr;
-  if (!callee->rhs || callee->rhs->kind != ExprKind::kIdentifier)
-    return nullptr;
   if (callee->rhs->text != "constraint_mode") return nullptr;
 
   const Expr* prefix = callee->lhs;
-  if (!prefix || prefix->kind != ExprKind::kMemberAccess) return nullptr;
-  if (!prefix->lhs || prefix->lhs->kind != ExprKind::kIdentifier)
-    return nullptr;
-  if (!prefix->rhs || prefix->rhs->kind != ExprKind::kIdentifier)
-    return nullptr;
+  if (prefix->kind != ExprKind::kMemberAccess) return nullptr;
+  if (prefix->lhs->kind != ExprKind::kIdentifier) return nullptr;
   return prefix;
 }
 

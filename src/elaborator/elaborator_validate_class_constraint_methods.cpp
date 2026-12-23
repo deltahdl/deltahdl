@@ -291,14 +291,6 @@ static const ClassMember* FindBaseFinalConstraint(const ClassDecl* cls,
 
 void ClassConstraintValidator::ValidateOneConstraintOverride(
     const ClassDecl* cls, const ClassMember* m) {
-  if (m->is_constraint_initial && m->is_constraint_extends) {
-    diag_.Error(m->loc,
-                std::format("constraint '{}' shall not specify both ':initial' "
-                            "and ':extends'",
-                            m->name),
-                Subclause("18.5.2"));
-  }
-
   if (m->is_static && (m->is_constraint_initial || m->is_constraint_extends ||
                        m->is_constraint_final)) {
     diag_.Error(m->loc,

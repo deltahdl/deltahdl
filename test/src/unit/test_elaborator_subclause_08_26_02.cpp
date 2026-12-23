@@ -426,4 +426,27 @@ TEST(InterfaceClassExtendsImplementsElaboration,
   }
 }
 
+TEST(InterfaceClassInheritance, ASecondBaseThatIsAPlainClassIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface class A; endclass\n"
+      "class K; endclass\n"
+      "interface class X extends A, K; endclass\n"
+      "module m; endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "interface class 'X' cannot extend non-interface "
+                            "class 'K'",
+                            3, "8.26.2"));
+}
+
+TEST(InterfaceClassInheritance, ASecondBaseTwoPackagesDeclareIsAccepted) {
+  EXPECT_TRUE(
+      ElabOk("package p; interface class I; endclass endpackage\n"
+             "package q; interface class I; endclass endpackage\n"
+             "interface class A; endclass\n"
+             "interface class X extends A, p::I; endclass\n"
+             "module m; endmodule\n"));
+}
+
 }  // namespace

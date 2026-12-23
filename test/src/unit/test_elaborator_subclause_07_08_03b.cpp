@@ -864,4 +864,24 @@ TEST(ClassIndexAssocArrayElaboration,
   }
 }
 
+TEST(ClassIndexAssocArrayElaboration, ALiteralOfAnyOtherKindIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class Foo; endclass\n"
+      "module top;\n"
+      "  int data[Foo];\n"
+      "  initial begin\n"
+      "    data[1.5] = 1;\n"
+      "    data[1ns] = 1;\n"
+      "    data[\"k\"] = 1;\n"
+      "    data['1] = 1;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "class-indexed associative array 'data' shall be indexed by "
+                 "an object of class 'Foo' or a derived class",
+                 {5, 6, 7, 8}, "7.8.3");
+}
+
 }  // namespace

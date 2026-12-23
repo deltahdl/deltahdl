@@ -414,4 +414,18 @@ TEST(
   EXPECT_TRUE(ReportedError(diags, "SIZE", 46, "8.26.3"));
 }
 
+TEST(InterfaceClassTypeAccess, ATypeOfTheCompilationUnitIsUsedUnqualified) {
+  EXPECT_TRUE(
+      ElabOk("localparam int K = 1;\n"
+             "typedef int other_t;\n"
+             "typedef byte T;\n"
+             "class U; endclass\n"
+             "interface class I;\n"
+             "  typedef int T;\n"
+             "  typedef int U;\n"
+             "endclass\n"
+             "class C implements I; T x; U u; endclass\n"
+             "module m; endmodule\n"));
+}
+
 }  // namespace

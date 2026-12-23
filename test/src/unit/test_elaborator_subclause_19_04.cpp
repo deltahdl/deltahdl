@@ -582,4 +582,22 @@ TEST(EmbeddedCovergroup,
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 
+TEST(EmbeddedCovergroup, AssigningAnotherMemberOutsideNewIsAccepted) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class H; int cg; endclass\n"
+      "class D; static int cg; endclass\n" +
+          std::string(kHolder) +
+          "  H h = new;\n"
+          "  function void set();\n"
+          "    this.v = 1;\n"
+          "    h.cg = 2;\n"
+          "    D::cg = 3;\n"
+          "  endfunction\n"
+          "endclass\n"
+          "module m; endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
