@@ -501,7 +501,7 @@ static TypeRefRuntimeId ResolveTypeRefRuntimeId(const Expr* op,
 }
 
 static bool IsTypeRef(const Expr* operand) {
-  return operand != nullptr && operand->kind == ExprKind::kTypeRef;
+  return operand->kind == ExprKind::kTypeRef;
 }
 
 static std::optional<bool> SpelledTypeRefsMatch(const Expr* lhs,

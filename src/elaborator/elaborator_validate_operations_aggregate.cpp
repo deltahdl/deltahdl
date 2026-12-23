@@ -213,9 +213,7 @@ const DeclaredName* UnpackedArrayOperand(const Expr* e,
   uint32_t selects = 0;
   bool is_slice = e->kind == ExprKind::kSelect && e->index_end != nullptr;
   const Expr* base = e;
-  for (; base->kind == ExprKind::kSelect && base->base != nullptr;
-       base = base->base)
-    ++selects;
+  for (; base->kind == ExprKind::kSelect; base = base->base) ++selects;
   if (base->kind != ExprKind::kIdentifier) return nullptr;
   auto it = declared.find(base->text);
   if (it == declared.end()) return nullptr;
@@ -251,7 +249,6 @@ bool IsIntegralOperand(const Expr* e, const DeclaredNames& declared) {
 
 void CheckUnpackedArrayComparison(const Expr* e, const AggregateOperandNames& n,
                                   DiagEngine& diag) {
-  if (e->lhs == nullptr || e->rhs == nullptr) return;
   for (auto [array, other] :
        {std::pair{e->lhs, e->rhs}, std::pair{e->rhs, e->lhs}}) {
     if (UnpackedArrayOperand(array, n.declared) != nullptr &&

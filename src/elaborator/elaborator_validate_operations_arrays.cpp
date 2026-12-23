@@ -200,7 +200,7 @@ AddressedDims CountAddressedDims(const Expr* base) {
       break;
     }
     if (cur->kind != ExprKind::kSelect) break;
-    if (cur->index) ++addressed.count;
+    ++addressed.count;
   }
   return addressed;
 }
@@ -401,14 +401,13 @@ void ForEachAssignedOperand(const Stmt* s, const Fn& fn) {
 }  // namespace
 
 static bool IsSelectOnConcat(const Expr* expr) {
-  if (!expr || expr->kind != ExprKind::kSelect) return false;
+  if (expr->kind != ExprKind::kSelect) return false;
   const Expr* base = expr->base;
-  while (base && base->kind == ExprKind::kSelect) base = base->base;
-  return base && base->kind == ExprKind::kConcatenation;
+  while (base->kind == ExprKind::kSelect) base = base->base;
+  return base->kind == ExprKind::kConcatenation;
 }
 
 void ElaboratorOperationRules::CheckSelectOnConcatLvalue(const Expr* lhs) {
-  if (!lhs) return;
   if (IsSelectOnConcat(lhs)) {
     diag_.Error(lhs->range.start,
                 "select of a concatenation shall not be used as an lvalue",
@@ -448,7 +447,6 @@ void ElaboratorOperationRules::ValidateSelectOnConcatLvalue(
 }
 
 static bool ExprContainsReplicate(const Expr* expr) {
-  if (!expr) return false;
   if (expr->kind == ExprKind::kReplicate) return true;
   if (expr->kind == ExprKind::kConcatenation) {
     for (const auto* elem : expr->elements) {
@@ -494,7 +492,6 @@ void ElaboratorOperationRules::ValidateReplicateLvalue(const ModuleDecl* decl) {
 }
 
 static bool RepeatCountHasXZ(const Expr* e) {
-  if (!e) return false;
   if (e->kind == ExprKind::kIntegerLiteral) {
     auto apos = e->text.find('\'');
     if (apos != std::string_view::npos) {
@@ -559,7 +556,7 @@ void ElaboratorOperationRules::WalkExprForReplicateMultiplier(
 }
 
 static bool IsZeroReplicate(const Expr* expr, const ScopeMap& scope) {
-  if (!expr || expr->kind != ExprKind::kReplicate) return false;
+  if (expr->kind != ExprKind::kReplicate) return false;
   auto val = ConstEvalInt(expr->repeat_count, scope);
   return val && *val == 0;
 }

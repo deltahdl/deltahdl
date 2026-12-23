@@ -28,7 +28,7 @@ Expr* SubstituteFormals(const Expr* e, const ActualsByFormal& actuals,
   if (e == nullptr) return nullptr;
   if (e->kind == ExprKind::kIdentifier && e->scope_prefix.empty()) {
     auto it = actuals.find(e->text);
-    if (it != actuals.end()) return it->second;
+    if (it != actuals.end() && it->second != nullptr) return it->second;
   }
   return SubstituteInOperands(e, actuals, arena);
 }

@@ -215,7 +215,6 @@ void ElaboratorOperationRules::ValidateAggregateComparisons(
 }
 
 void ElaboratorOperationRules::CheckTypeRefCompareOp(const Expr* expr) {
-  if (!expr->lhs || !expr->rhs) return;
   bool lhs_is_type = expr->lhs->kind == ExprKind::kTypeRef;
   bool rhs_is_type = expr->rhs->kind == ExprKind::kTypeRef;
   if (lhs_is_type == rhs_is_type) return;
@@ -225,9 +224,7 @@ void ElaboratorOperationRules::CheckTypeRefCompareOp(const Expr* expr) {
               Subclause("6.23"));
 }
 
-static bool IsTypeRef(const Expr* e) {
-  return e != nullptr && e->kind == ExprKind::kTypeRef;
-}
+static bool IsTypeRef(const Expr* e) { return e->kind == ExprKind::kTypeRef; }
 
 void ElaboratorOperationRules::ReportTypeRefOperand(const Expr* operand,
                                                     const Expr* op) {
@@ -617,8 +614,8 @@ static bool IsUnaryIllegalOnReal(TokenKind op) {
 void ElaboratorOperationRules::WalkExprForRealOps(const Expr* expr) {
   if (!expr) return;
   if (expr->kind == ExprKind::kBinary) {
-    bool lhs_real = expr->lhs && IsRealValued(expr->lhs, var_types_);
-    bool rhs_real = expr->rhs && IsRealValued(expr->rhs, var_types_);
+    bool lhs_real = IsRealValued(expr->lhs, var_types_);
+    bool rhs_real = IsRealValued(expr->rhs, var_types_);
     if ((lhs_real || rhs_real) && IsIllegalOnReal(expr->op)) {
       diag_.Error(expr->range.start,
                   std::format("binary operator {} is not allowed on real "
@@ -628,7 +625,7 @@ void ElaboratorOperationRules::WalkExprForRealOps(const Expr* expr) {
     }
   }
   if (expr->kind == ExprKind::kUnary) {
-    bool operand_real = expr->lhs && IsRealValued(expr->lhs, var_types_);
+    bool operand_real = IsRealValued(expr->lhs, var_types_);
     if (operand_real && IsUnaryIllegalOnReal(expr->op)) {
       diag_.Error(expr->range.start,
                   std::format("unary operator {} is not allowed on real "
@@ -695,7 +692,7 @@ void ElaboratorOperationRules::ValidateRealOperatorRestrictions(
 namespace {
 
 bool IsSizeCastForm(const Expr* cast) {
-  return cast->text.empty() && cast->rhs != nullptr && cast->lhs != nullptr &&
+  return cast->text.empty() &&
          cast->lhs->kind != ExprKind::kAssignmentPattern &&
          cast->rhs->kind != ExprKind::kTypeRef;
 }
@@ -712,7 +709,7 @@ bool IsSigningSystemCall(const Expr* call) {
 }  // namespace
 
 bool ElaboratorOperationRules::CastOperandIsReal(const Expr* operand) const {
-  return operand != nullptr && IsRealValued(operand, var_types_);
+  return IsRealValued(operand, var_types_);
 }
 
 void ElaboratorOperationRules::CheckSigningSystemCallExpr(const Expr* expr) {
