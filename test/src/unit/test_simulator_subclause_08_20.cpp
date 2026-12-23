@@ -564,4 +564,36 @@ TEST(ClassSim, ExtendsMakesAMethodVirtualAndInitialDoesNot) {
                     {"r8", 6u}});
 }
 
+TEST(ClassSim, MethodVirtualInTheBaseATypeParameterGivesIsOverridden) {
+  EXPECT_EQ(
+      RunAndGet("class B0; function int f(); return 0; endfunction endclass\n"
+                "class A;\n"
+                "  virtual function int f(); return 1; endfunction\n"
+                "endclass\n"
+                "class A2 extends A;\n"
+                "  function :extends int f(); return 2; endfunction\n"
+                "endclass\n"
+                "class M #(type P = B0) extends P; endclass\n"
+                "class E extends M #(A);\n"
+                "  virtual function int f(); return 3; endfunction\n"
+                "endclass\n"
+                "class E2 extends M #(A2);\n"
+                "  virtual function int f(); return 4; endfunction\n"
+                "endclass\n"
+                "module t;\n"
+                "  int r;\n"
+                "  M #(A) h;\n"
+                "  M #(A2) h2;\n"
+                "  E e = new;\n"
+                "  E2 e2 = new;\n"
+                "  initial begin\n"
+                "    h = e;\n"
+                "    h2 = e2;\n"
+                "    r = h.f() * 10 + h2.f();\n"
+                "  end\n"
+                "endmodule\n",
+                "r"),
+      34u);
+}
+
 }  // namespace

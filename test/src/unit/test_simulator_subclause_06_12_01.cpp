@@ -750,4 +750,22 @@ TEST(RealConversion, AWideIntegralValueKeepsItsValueInAPropertyAndAMember) {
             "18446744073709551616.0 18446744073709551616.0\n");
 }
 
+TEST(RealConversion, RealActualIsRoundedForEachIntegralKindOfFormal) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  function automatic int l(logic [7:0] a); return a; endfunction\n"
+          "  function automatic int r(reg [7:0] a); return a; endfunction\n"
+          "  function automatic int b(bit [7:0] a); return a; endfunction\n"
+          "  function automatic int i(integer a); return a; endfunction\n"
+          "  function automatic int m(time a); return a; endfunction\n"
+          "  initial\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", l(2.5), r(3.5), b(4.4),\n"
+          "             i(-1.5), m(6.6));\n"
+          "endmodule\n",
+          f),
+      "3 4 4 -2 7\n");
+}
+
 }  // namespace

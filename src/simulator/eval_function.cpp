@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -32,15 +33,11 @@ namespace delta {
 
 static bool DeclarationIsVirtual(const ClassTypeInfo* defining,
                                  std::string_view name) {
-  if (defining == nullptr || defining->decl == nullptr) return false;
-  for (const auto* m : defining->decl->members) {
-    if (m->kind != ClassMemberKind::kMethod || m->method == nullptr ||
-        m->method->name != name) {
-      continue;
-    }
-    return m->is_virtual || m->is_pure_virtual || m->method->is_method_extends;
-  }
-  return false;
+  return std::ranges::any_of(
+      defining->decl->members, [name](const ClassMember* m) {
+        return m->kind == ClassMemberKind::kMethod && m->method->name == name &&
+               (m->is_virtual || m->method->is_method_extends);
+      });
 }
 
 static ModuleItem* ResolveNonVirtualFromDeclared(std::string_view method_name,
@@ -93,25 +90,6 @@ static bool ResolveMethodOnThis(std::string_view method_name, SimContext& ctx,
   return info.method != nullptr;
 }
 
-static uint64_t HeldPropertyHandle(const ClassObject* self,
-                                   const ClassTypeInfo* enclosing,
-                                   std::string_view name) {
-  const ClassTypeInfo* scope = enclosing != nullptr ? enclosing : self->type;
-  const ClassTypeInfo* declarer =
-      scope != nullptr ? scope->StaticPropertyDeclarer(name) : nullptr;
-  if (declarer != nullptr)
-    return declarer->static_properties.find(std::string(name))
-        ->second.ToUint64();
-  for (const auto* t = enclosing; t != nullptr; t = t->parent) {
-    auto it =
-        self->properties.find(std::string(t->name) + "::" + std::string(name));
-    if (it != self->properties.end()) return it->second.ToUint64();
-  }
-  if (const Logic4Vec* held = self->FindPropertyValue(name))
-    return held->ToUint64();
-  return kNullClassHandle;
-}
-
 static bool ResolveMethodOnPropertyHandle(const MethodCallParts& parts,
                                           SimContext& ctx,
                                           InstanceMethodInfo& info) {
@@ -123,7 +101,9 @@ static bool ResolveMethodOnPropertyHandle(const MethodCallParts& parts,
       PropertyClassName(self, enclosing, parts.var_name, ctx);
   if (declared.empty() || PropertyIsArray(enclosing, parts.var_name, ctx))
     return false;
-  uint64_t handle = HeldPropertyHandle(self, enclosing, parts.var_name);
+  uint64_t handle =
+      self->GetPropertyForType(parts.var_name, enclosing, ctx.GetArena())
+          .ToUint64();
   if (handle == kNullClassHandle) {
     return ResolveThroughNullHandle(parts, declared, ctx, info);
   }

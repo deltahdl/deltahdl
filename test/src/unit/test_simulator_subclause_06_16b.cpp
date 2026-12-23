@@ -493,4 +493,40 @@ TEST(StringMethodReceivers, ElementOfATypedefStringQueueProperty) {
       "2 T0\n");
 }
 
+TEST(StringMethodReceivers, AWriteAtAnInvalidPlaceOfAnArrayPropertyIsIgnored) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class C;\n"
+                 "  string s[2];\n"
+                 "  string m[2][2];\n"
+                 "  bit [7:0] b[2];\n"
+                 "  real r[2][2];\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  C h;\n"
+                 "  integer x;\n"
+                 "  int far = 5;\n"
+                 "  byte z = 0;\n"
+                 "  initial begin\n"
+                 "    h = new;\n"
+                 "    h.s[0] = \"ab\";\n"
+                 "    h.s[x][0] = \"P\";\n"
+                 "    h.s[0][x] = \"Q\";\n"
+                 "    h.s[far][0] = \"R\";\n"
+                 "    h.s[0][far] = \"S\";\n"
+                 "    h.s[0][1] = z;\n"
+                 "    h.m[1][0] = \"cd\";\n"
+                 "    h.b[0] = 8'h05;\n"
+                 "    h.b[x][1] = 1;\n"
+                 "    h.b[far][1] = 1;\n"
+                 "    h.b[0][1] = 1;\n"
+                 "    h.r[1][0] = 1.5;\n"
+                 "    $display(\"%s %s %h %h %0.1f\", h.s[0], h.m[1][0],\n"
+                 "             h.b[0], h.b[1], h.r[1][0]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "ab cd 07 00 1.5\n");
+}
+
 }  // namespace

@@ -289,4 +289,32 @@ TEST(BitStreamCastSim, CastOfAnArrayToStringsCopiesOnlyACompatibleOne) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(BitStreamCastSim, AssociativeArrayIsPackedInIndexOrderHoweverIndexed) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  typedef byte bq_t[$];\n"
+          "  byte k[string];\n"
+          "  byte none[int];\n"
+          "  string s[int];\n"
+          "  shortint r;\n"
+          "  bq_t q, e;\n"
+          "  function automatic void touch(ref string x); endfunction\n"
+          "  initial begin\n"
+          "    k[\"b\"] = 8'h34;\n"
+          "    k[\"a\"] = 8'h12;\n"
+          "    r = shortint'(k);\n"
+          "    e = bq_t'(none);\n"
+          "    s[1] = \"AB\";\n"
+          "    touch(s[0]);\n"
+          "    q = bq_t'(s);\n"
+          "    $display(\"%h %0d %0d %c%c\", r, e.size(), q.size(), q[0],\n"
+          "             q[1]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1234 0 2 AB\n");
+}
+
 }  // namespace

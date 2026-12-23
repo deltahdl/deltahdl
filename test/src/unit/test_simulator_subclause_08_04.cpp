@@ -883,4 +883,30 @@ TEST(ClassSim, PropertyReachedThroughANullHandleLetsRunGoOnAndChangesNoObject) {
   EXPECT_EQ(f.ctx.FindVariable("ro")->value.ToUint64(), 4u);
 }
 
+TEST(ClassSim, StaticMethodIsCalledThroughANullProperty) {
+  EXPECT_EQ(
+      RunAndGet("class S;\n"
+                "  static function int z(); return 5; endfunction\n"
+                "  function int k(); return 7; endfunction\n"
+                "endclass\n"
+                "class D;\n"
+                "  S h;\n"
+                "  function int through_null(); return h.z(); endfunction\n"
+                "  function int through_object();\n"
+                "    h = new;\n"
+                "    return h.k();\n"
+                "  endfunction\n"
+                "endclass\n"
+                "module t;\n"
+                "  int r;\n"
+                "  D d = new;\n"
+                "  initial begin\n"
+                "    r = d.through_null() * 10;\n"
+                "    r += d.through_object();\n"
+                "  end\n"
+                "endmodule\n",
+                "r"),
+      57u);
+}
+
 }  // namespace

@@ -498,9 +498,7 @@ bool TryWriteClassArrayElement(const Expr* lhs, const Logic4Vec& rhs_val,
 
 bool TryWriteClassArrayElementChar(const Expr* lhs, const Logic4Vec& rhs_val,
                                    SimContext& ctx, Arena& arena) {
-  if (lhs == nullptr || lhs->kind != ExprKind::kSelect ||
-      lhs->index_end != nullptr || lhs->base == nullptr ||
-      lhs->base->kind != ExprKind::kSelect || lhs->base->index_end != nullptr)
+  if (lhs->index_end != nullptr || lhs->base->kind != ExprKind::kSelect)
     return false;
   ClassArrayRef ref;
   if (!ResolveClassArray(lhs->base->base, ctx, arena, ref) ||
@@ -528,10 +526,7 @@ static const ClassTypeInfo* ClassHolding(const ClassArrayRef& ref) {
 
 bool TryWriteClassArrayElementBits(const Expr* lhs, const Logic4Vec& rhs_val,
                                    SimContext& ctx, Arena& arena) {
-  if (lhs == nullptr || lhs->kind != ExprKind::kSelect ||
-      lhs->base == nullptr || lhs->base->kind != ExprKind::kSelect ||
-      lhs->base->index_end != nullptr)
-    return false;
+  if (lhs->base->kind != ExprKind::kSelect) return false;
   ClassArrayRef ref;
   if (!ResolveClassArray(lhs->base->base, ctx, arena, ref) ||
       ref.prop->is_string || ref.prop->is_real || ClassArrayHoldsSubarrays(ref))

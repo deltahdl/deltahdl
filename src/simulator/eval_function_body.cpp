@@ -147,9 +147,7 @@ static FuncFlow ExecFuncFork(const Stmt* stmt, const FuncExecCtx& exec) {
 }
 
 static FuncFlow ExecFuncDisable(const Stmt* stmt, const FuncExecCtx& exec) {
-  if (!stmt->expr || stmt->expr->kind != ExprKind::kIdentifier) {
-    return FuncFlow::kNext;
-  }
+  if (stmt->expr->kind != ExprKind::kIdentifier) return FuncFlow::kNext;
   std::string_view target = stmt->expr->text;
   const auto& scopes = *exec.named_scopes;
   if (std::find(scopes.begin(), scopes.end(), target) == scopes.end()) {

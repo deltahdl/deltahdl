@@ -875,4 +875,21 @@ TEST(DisableStatementExecution,
             "1\n0\n$finish at time 510\n");
 }
 
+TEST(DisableStatementExecution, FunctionDisablingABlockThatEndedHasNoEffect) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int r;\n"
+                       "  function void f();\n"
+                       "    r = 1;\n"
+                       "    disable b;\n"
+                       "    disable t.b;\n"
+                       "    r = r + 1;\n"
+                       "  endfunction\n"
+                       "  initial begin : b r = 5; end\n"
+                       "  initial #1 begin f(); $display(\"%0d\", r); end\n"
+                       "endmodule\n",
+                       f),
+            "2\n");
+}
+
 }  // namespace

@@ -317,4 +317,33 @@ TEST(PassByRef,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(PassByRef, AMethodCallSeesTheHandleARefFormalGaveThePropertyAtOnce) {
+  EXPECT_EQ(RunAndGet("class S;\n"
+                      "  int v;\n"
+                      "  function new(int v); this.v = v; endfunction\n"
+                      "  function int k(); return v; endfunction\n"
+                      "endclass\n"
+                      "class D;\n"
+                      "  S h = new(1);\n"
+                      "  S other = new(2);\n"
+                      "  int seen;\n"
+                      "  function automatic void put(ref S x);\n"
+                      "    seen = h.k() * 10;\n"
+                      "    x = other;\n"
+                      "    seen += h.k();\n"
+                      "  endfunction\n"
+                      "  function void run(); put(this.h); endfunction\n"
+                      "endclass\n"
+                      "module t;\n"
+                      "  int r;\n"
+                      "  D d = new;\n"
+                      "  initial begin\n"
+                      "    d.run();\n"
+                      "    r = d.seen;\n"
+                      "  end\n"
+                      "endmodule\n",
+                      "r"),
+            12u);
+}
+
 }  // namespace

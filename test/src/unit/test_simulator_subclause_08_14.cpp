@@ -836,4 +836,33 @@ TEST(OverriddenMemberSimulation,
             "3 7\n");
 }
 
+TEST(OverriddenMemberSimulation,
+     AMethodIsCalledThroughThePropertyThatHidesTheBasesStaticOne) {
+  EXPECT_EQ(
+      RunAndGet("class S;\n"
+                "  int v;\n"
+                "  function new(int v); this.v = v; endfunction\n"
+                "  function int k(); return v; endfunction\n"
+                "endclass\n"
+                "class B;\n"
+                "  static S h = new(1);\n"
+                "  S own = new(3);\n"
+                "  function int of_base(); return h.k(); endfunction\n"
+                "endclass\n"
+                "class D extends B;\n"
+                "  S h = new(2);\n"
+                "  function int of_derived(); return h.k(); endfunction\n"
+                "  function int inherited(); return own.k(); endfunction\n"
+                "endclass\n"
+                "module t;\n"
+                "  int r;\n"
+                "  D d = new;\n"
+                "  initial\n"
+                "    r = d.of_base() * 100 + d.of_derived() * 10 +\n"
+                "        d.inherited();\n"
+                "endmodule\n",
+                "r"),
+      123u);
+}
+
 }  // namespace
