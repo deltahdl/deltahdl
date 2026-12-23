@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <utility>
 
 #include "fixture_elaborator.h"
 #include "helpers_constraint_item_places.h"
@@ -176,6 +177,47 @@ TEST(SoftConstraintVariable, ASoftOnARandVariableIsAcceptedInEveryConstruct) {
           "if (g) x == 1; else soft y == 3;",
           "foreach (ry[i]) soft ry[i] == 1;"}) {
       ExpectSoftAccepted(place, item);
+    }
+  }
+}
+
+const char* const kPairDecl =
+    "rand s_t v; rand n_t w; randc bit [1:0] a; randc bit [1:0] b; rand bit g; "
+    "rand bit [1:0] y;";
+const char* const kPairTypes =
+    "typedef struct packed { bit [1:0] a, b; } s_t; typedef struct packed { "
+    "s_t p; bit [1:0] a; } n_t;";
+
+TEST(SoftConstraintVariable, AMemberKeyOfAPatternNamesNoVariable) {
+  for (ItemPlace place : kClassPlaces) {
+    for (const char* item :
+         {"soft v == s_t'{a: 2, b: 1};", "soft v == s_t'{b: 1, a: y};",
+          "soft w == n_t'{p: '{a: 2, b: 1}, a: 3};",
+          "if (g) soft v == s_t'{a: 2, b: 1};"}) {
+      EXPECT_TRUE(ElabOk(ItemIn(place, kPairDecl, item, kPairTypes)))
+          << ItemPlaceName(place) << ": " << item;
+    }
+  }
+}
+
+TEST(SoftConstraintVariable, ARandcVariableBesideAColonIsStillRejected) {
+  const std::pair<const char*, const char*> kItems[] = {
+      {"soft v == s_t'{a: b, b: 1};", "b"},
+      {"soft v == s_t'{b: 1, a: b};", "b"},
+      {"soft v == s_t'{b, 1};", "b"},
+      {"soft y == (g ? a : 2);", "a"},
+      {"soft y inside {0, [a:3]};", "a"}};
+  for (ItemPlace place : {ItemPlace::kClassBlock, ItemPlace::kOutOfBlock}) {
+    for (const auto& [item, name] : kItems) {
+      ElabFixture f;
+      ElaborateSrc(ItemIn(place, kPairDecl, item, kPairTypes), f);
+      EXPECT_TRUE(ReportedError(
+          f.diag.Diagnostics(),
+          std::string(
+              "a soft constraint may not be specified on randc variable '") +
+              name + "'",
+          6, "18.5.13.1"))
+          << ItemPlaceName(place) << ": " << item;
     }
   }
 }

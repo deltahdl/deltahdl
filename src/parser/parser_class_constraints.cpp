@@ -338,18 +338,17 @@ void Parser::ScanConstraintBodyRelations(ClassMember* member,
   ++constraint_block_depth_;
   ParserConstraintItemHelpers::Capture(*this, member);
   int depth = 1;
-  bool prev_was_qualifier = false;
+  TokenKind prev = TokenKind::kLBrace;
   bool in_soft = false;
   bool at_relation_start = true;
   while (depth > 0 && !AtEnd()) {
     if (at_relation_start && depth == 1) {
       CaptureConstraintRelation(member);
     }
-    bool starts_with_semicolon = Check(TokenKind::kSemicolon);
-    bool carried_qualifier = prev_was_qualifier;
-    prev_was_qualifier =
-        ScanConstraintBodyToken(member, depth, in_soft, carried_qualifier);
-    at_relation_start = starts_with_semicolon;
+    const TokenKind kScanned = CurrentToken().kind;
+    ScanConstraintBodyToken(member, depth, in_soft, prev);
+    prev = kScanned;
+    at_relation_start = kScanned == TokenKind::kSemicolon;
   }
   --constraint_block_depth_;
 }

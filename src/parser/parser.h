@@ -211,8 +211,8 @@ class Parser {
   bool ParseConstraintHeader(ClassMember* member);
   void ScanConstraintBodyRelations(ClassMember* member, bool inline_block);
   ClassMember* CaptureInlineConstraintBlock();
-  bool ScanConstraintBodyToken(ClassMember* member, int& depth, bool& in_soft,
-                               bool carried_qualifier);
+  void ScanConstraintBodyToken(ClassMember* member, int& depth, bool& in_soft,
+                               TokenKind prev);
   void CaptureConstraintRelation(ClassMember* member);
   void CaptureSoftConstraintRelation(ClassMember* member);
   void CaptureDisableSoftConstraint(ClassMember* member);

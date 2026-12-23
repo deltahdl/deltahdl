@@ -553,26 +553,35 @@ void Parser::ParseExtraPropertyDecls(std::vector<ClassMember*>& members,
 
 namespace {
 
-struct ConstraintTokenContext {
-  bool prev_was_qualifier;
-  bool next_is_lparen;
-  bool next_is_dot;
-  bool next_is_coloncolon;
+struct ConstraintTokenNeighbors {
+  TokenKind prev;
+  TokenKind next;
 };
 
+bool ClosesQualifier(TokenKind kind) {
+  return kind == TokenKind::kDot || kind == TokenKind::kColonColon;
+}
+
+bool IsPatternKey(const ConstraintTokenNeighbors& around) {
+  return around.next == TokenKind::kColon &&
+         (around.prev == TokenKind::kApostropheLBrace ||
+          around.prev == TokenKind::kComma);
+}
+
 void RecordConstraintTokenRefs(ClassMember* member, const Token& tok,
-                               const ConstraintTokenContext& ctx,
+                               const ConstraintTokenNeighbors& around,
                                bool& in_soft) {
-  if (tok.kind == TokenKind::kIdentifier && !ctx.prev_was_qualifier &&
-      ctx.next_is_lparen) {
+  const bool kIsWholeName =
+      tok.kind == TokenKind::kIdentifier && !ClosesQualifier(around.prev);
+  const bool kIsCall = around.next == TokenKind::kLParen;
+  if (kIsWholeName && kIsCall) {
     ConstraintFunctionCallRef ref;
     ref.callee = tok.text;
     ref.loc = tok.loc;
     member->constraint_function_call_refs.push_back(ref);
   }
-  if (in_soft && tok.kind == TokenKind::kIdentifier &&
-      !ctx.prev_was_qualifier && !ctx.next_is_lparen && !ctx.next_is_dot &&
-      !ctx.next_is_coloncolon) {
+  if (in_soft && kIsWholeName && !kIsCall && !ClosesQualifier(around.next) &&
+      !IsPatternKey(around)) {
     ConstraintSoftVarRef sref;
     sref.name = tok.text;
     sref.loc = tok.loc;
@@ -596,10 +605,6 @@ void ApplyConstraintStructuralToken(TokenKind kind, int& depth, bool& in_soft) {
     default:
       break;
   }
-}
-
-bool LeafClosesQualifier(const Token& tok) {
-  return tok.kind == TokenKind::kDot || tok.kind == TokenKind::kColonColon;
 }
 
 }  // namespace
@@ -627,16 +632,16 @@ bool Parser::ParseConstraintHeader(ClassMember* member) {
   return false;
 }
 
-bool Parser::ScanConstraintBodyToken(ClassMember* member, int& depth,
-                                     bool& in_soft, bool carried_qualifier) {
+void Parser::ScanConstraintBodyToken(ClassMember* member, int& depth,
+                                     bool& in_soft, TokenKind prev) {
   TokenKind kind = CurrentToken().kind;
   if (kind == TokenKind::kKwForeach) {
     CheckForeachConstraintHeader(member);
-    return false;
+    return;
   }
   if (kind == TokenKind::kKwSolve) {
     CheckSolveBeforeConstraint(member);
-    return false;
+    return;
   }
   if (kind == TokenKind::kKwDist) {
     Consume();
@@ -647,28 +652,25 @@ bool Parser::ScanConstraintBodyToken(ClassMember* member, int& depth,
                   "a dist expression may not appear within another expression",
                   Subclause("18.5"));
     }
-    return false;
+    return;
   }
   if (kind == TokenKind::kKwDisable) {
     CaptureDisableSoftConstraint(member);
-    return false;
+    return;
   }
   if (kind == TokenKind::kKwSoft || OpensBrace(kind) ||
       kind == TokenKind::kRBrace) {
     Consume();
     ApplyConstraintStructuralToken(kind, depth, in_soft);
-    return false;
+    return;
   }
   Token t = CurrentToken();
   CheckConstraintExprToken(t);
   Consume();
   RecordConstraintTokenRefs(
       member, t,
-      ConstraintTokenContext{carried_qualifier, Check(TokenKind::kLParen),
-                             Check(TokenKind::kDot),
-                             Check(TokenKind::kColonColon)},
+      ConstraintTokenNeighbors{.prev = prev, .next = CurrentToken().kind},
       in_soft);
-  return LeafClosesQualifier(t);
 }
 
 }  // namespace delta
