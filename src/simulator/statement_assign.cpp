@@ -48,7 +48,7 @@ static MemberPathCursor BeginMemberPath(std::string_view base_name,
 }
 
 static bool DescendMemberPath(MemberPathCursor& c) {
-  if (c.path.empty() || c.layout == nullptr) return false;
+  if (c.layout == nullptr) return false;
   size_t dot = c.path.find('.');
   std::string_view seg = c.path.substr(0, dot);
   const StructFieldInfo* field = FindStructField(c.layout, seg);
@@ -85,19 +85,15 @@ UnionTagMismatch FindUnionTagMismatch(std::string_view base_name,
   return found;
 }
 
-MemberLayout ResolveMemberLayout(std::string_view base_name,
-                                 const StructTypeInfo* info,
-                                 std::string_view field_name, SimContext& ctx) {
+const StructTypeInfo* ResolveMemberLayout(std::string_view base_name,
+                                          const StructTypeInfo* info,
+                                          std::string_view field_name,
+                                          SimContext& ctx) {
   MemberPathCursor c = BeginMemberPath(base_name, info, field_name, ctx);
   while (!c.path.empty()) {
-    if (!DescendMemberPath(c)) return {};
+    if (!DescendMemberPath(c)) return nullptr;
   }
-  MemberLayout member;
-  member.layout = c.layout;
-  if (c.layout != nullptr && c.layout->is_union) {
-    member.tag = std::string(ctx.GetVariableTag(c.key));
-  }
-  return member;
+  return c.layout;
 }
 
 static bool TaggedUnionTagMismatch(std::string_view base_name,

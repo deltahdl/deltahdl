@@ -90,13 +90,10 @@ UnionTagMismatch FindUnionTagMismatch(std::string_view base_name,
                                       std::string_view field_name,
                                       SimContext& ctx);
 
-struct MemberLayout {
-  const StructTypeInfo* layout = nullptr;
-  std::string tag;
-};
-MemberLayout ResolveMemberLayout(std::string_view base_name,
-                                 const StructTypeInfo* info,
-                                 std::string_view field_name, SimContext& ctx);
+const StructTypeInfo* ResolveMemberLayout(std::string_view base_name,
+                                          const StructTypeInfo* info,
+                                          std::string_view field_name,
+                                          SimContext& ctx);
 Variable* TryResolveArrayElement(const Expr* lhs, SimContext& ctx);
 bool BuildCompoundLhsName(const Expr* expr, SimContext& ctx, Arena& arena,
                           std::string& name);

@@ -16,18 +16,19 @@
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_array_element_queue.h"
+#include "simulator/eval_call_result.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_class_element_queue.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_format_internal.h"
 #include "simulator/eval_function_args_scoped.h"
 #include "simulator/eval_function_internal.h"
+#include "simulator/eval_struct_property.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
-#include "simulator/struct_string_member.h"
 #include "simulator/variable.h"
 
 namespace delta {
@@ -55,116 +56,79 @@ static std::string FormatSingularForP(const Logic4Vec& val, DataTypeKind kind) {
   return FormatArg(v, 'd');
 }
 
-static Logic4Vec SliceField(const Logic4Vec& val, uint32_t offset,
-                            uint32_t width, DataTypeKind kind, Arena& arena) {
-  Logic4Vec out = MakeLogic4Vec(arena, width == 0 ? 1 : width);
-  for (uint32_t i = 0; i < width; ++i) {
-    uint32_t src = offset + i;
-    uint32_t sw = src / 64, sb = src % 64;
-    if (sw >= val.nwords) continue;
-    uint32_t dw = i / 64, db = i % 64;
-    if ((val.words[sw].aval >> sb) & 1U)
-      out.words[dw].aval |= uint64_t{1} << db;
-    if ((val.words[sw].bval >> sb) & 1U)
-      out.words[dw].bval |= uint64_t{1} << db;
-  }
-  out.is_signed = IsSignedIntegerKind(kind);
-  return out;
+static std::string FormatHandleForP(const Logic4Vec& val) {
+  return val.ToUint64() == 0 ? "null" : FormatArg(val, 'd');
 }
 
 static std::string FormatEnumValueForP(const EnumTypeInfo& et,
                                        const Logic4Vec& val) {
-  if (val.nwords > 0) {
-    const Logic4Word& w = val.words[0];
-    uint64_t mask = et.width == 0 || et.width >= 64
-                        ? ~uint64_t{0}
-                        : (uint64_t{1} << et.width) - 1;
-    for (const auto& m : et.members) {
-      if ((m.value & mask) == w.aval && m.xz == w.bval)
-        return std::string(m.name);
-    }
+  const Logic4Word& w = val.words[0];
+  const uint64_t kMask = WordMaskWithinWidth(val.width, 0);
+  for (const auto& m : et.members) {
+    if ((m.value & kMask) == w.aval && m.xz == w.bval)
+      return std::string(m.name);
   }
   return FormatArg(val, 'd');
 }
 
 static std::string FormatStructValueForP(const StructTypeInfo& st,
-                                         const Logic4Vec& val, SimContext& ctx);
+                                         const Logic4Vec& val,
+                                         const std::string& key,
+                                         SimContext& ctx);
 
 static std::string FormatMember(const StructFieldInfo& f, const Logic4Vec& val,
-                                SimContext& ctx) {
-  Logic4Vec slice =
-      SliceField(val, f.bit_offset, f.width, f.type_kind, ctx.GetArena());
-  std::string label = std::string(f.name) + ":";
+                                const std::string& key, SimContext& ctx) {
+  Arena& arena = ctx.GetArena();
+  Logic4Vec bits =
+      ExtractBitField(arena, val, f.bit_offset, std::max(f.width, 1U));
+  const std::string kName(f.name);
+  const std::string kLabel = kName + ":";
   if (f.nested != nullptr)
-    return label + FormatStructValueForP(*f.nested, slice, ctx);
-  if (!f.type_name.empty()) {
-    if (const EnumTypeInfo* et = ctx.FindEnumType(f.type_name))
-      return label + FormatEnumValueForP(*et, slice);
+    return kLabel +
+           FormatStructValueForP(*f.nested, bits, key + "." + kName, ctx);
+  if (const EnumTypeInfo* et = ctx.FindEnumType(f.type_name)) {
+    bits.is_signed = et->is_signed;
+    return kLabel + FormatEnumValueForP(*et, bits);
   }
-  if (f.type_kind == DataTypeKind::kString)
-    slice = StringMemberText(slice, ctx.GetArena());
-  return label + FormatSingularForP(slice, f.type_kind);
+  return kLabel + FormatSingularForP(
+                      TypedMemberValue(bits, f.type_kind, f.is_signed, arena),
+                      DataTypeKind::kImplicit);
+}
+
+static const StructFieldInfo& UnionMemberForP(const StructTypeInfo& st,
+                                              const std::string& key,
+                                              SimContext& ctx) {
+  const StructFieldInfo* valid = FindStructField(&st, ctx.GetVariableTag(key));
+  return valid != nullptr ? *valid : st.fields.front();
 }
 
 static std::string FormatStructValueForP(const StructTypeInfo& st,
                                          const Logic4Vec& val,
-                                         SimContext& ctx) {
-  std::string out = "'{";
-  size_t count =
-      st.is_union ? std::min<size_t>(1, st.fields.size()) : st.fields.size();
-  for (size_t i = 0; i < count; ++i) {
-    if (i) out += ", ";
-    out += FormatMember(st.fields[i], val, ctx);
-  }
-  out += '}';
-  return out;
-}
-
-struct AggElemTypes {
-  const StructTypeInfo* st;
-  const EnumTypeInfo* et;
-};
-
-static std::string FormatAggElemForP(const Logic4Vec& val, DataTypeKind kind,
-                                     const StructTypeInfo* st,
-                                     const EnumTypeInfo* et, SimContext& ctx) {
-  if (st != nullptr) return FormatStructValueForP(*st, val, ctx);
-  if (et != nullptr) return FormatEnumValueForP(*et, val);
-  return FormatSingularForP(val, kind);
-}
-
-static std::string FormatTaggedUnionForP(std::string_view tag,
-                                         const StructTypeInfo* st,
-                                         const Logic4Vec& val,
                                          const std::string& key,
                                          SimContext& ctx) {
-  DataTypeKind kind = DataTypeKind::kImplicit;
-  uint32_t width = val.width;
-  const StructFieldInfo* f = st ? FindStructField(st, tag) : nullptr;
-  if (f != nullptr) {
-    kind = f->type_kind;
-    width = f->width;
+  if (st.is_union)
+    return "'{" + FormatMember(UnionMemberForP(st, key, ctx), val, key, ctx) +
+           "}";
+  std::string out = "'{";
+  for (size_t i = 0; i < st.fields.size(); ++i) {
+    if (i) out += ", ";
+    out += FormatMember(st.fields[i], val, key, ctx);
   }
-  Logic4Vec slice = SliceField(val, 0, width, kind, ctx.GetArena());
-  std::string member_key = key + "." + std::string(tag);
-  std::string_view inner;
-  if (f != nullptr && f->nested != nullptr && f->nested->is_union)
-    inner = ctx.GetVariableTag(member_key);
-  std::string member =
-      inner.empty()
-          ? FormatSingularForP(slice, kind)
-          : FormatTaggedUnionForP(inner, f->nested, slice, member_key, ctx);
-  return "'{" + std::string(tag) + ":" + member + "}";
+  return out + "}";
 }
 
-static std::optional<std::string> BuildFormatPTaggedUnion(std::string_view name,
-                                                          const Logic4Vec& val,
-                                                          SimContext& ctx) {
-  std::string key = TagKeyOfName(name, ctx);
-  auto tag = ctx.GetVariableTag(key);
-  if (tag.empty()) return std::nullopt;
-  return FormatTaggedUnionForP(tag, StructLayoutOfName(name, ctx), val, key,
-                               ctx);
+struct ElementTypeForP {
+  DataTypeKind kind = DataTypeKind::kImplicit;
+  const StructTypeInfo* st = nullptr;
+  const EnumTypeInfo* et = nullptr;
+};
+
+static std::string FormatAggElemForP(const Logic4Vec& val,
+                                     const ElementTypeForP& type,
+                                     const std::string& key, SimContext& ctx) {
+  if (type.st != nullptr) return FormatStructValueForP(*type.st, val, key, ctx);
+  if (type.et != nullptr) return FormatEnumValueForP(*type.et, val);
+  return FormatSingularForP(val, type.kind);
 }
 
 static std::optional<std::string> BuildFormatPStruct(std::string_view name,
@@ -172,13 +136,8 @@ static std::optional<std::string> BuildFormatPStruct(std::string_view name,
                                                      SimContext& ctx) {
   const StructTypeInfo* st = StructLayoutOfName(name, ctx);
   if (st == nullptr) return std::nullopt;
-  return FormatStructValueForP(*st, val, ctx);
+  return FormatStructValueForP(*st, val, TagKeyOfName(name, ctx), ctx);
 }
-
-struct ElementTypeForP {
-  DataTypeKind kind = DataTypeKind::kImplicit;
-  AggElemTypes types{nullptr, nullptr};
-};
 
 static ElementTypeForP ElementTypeOfName(std::string_view name,
                                          SimContext& ctx) {
@@ -188,7 +147,8 @@ static ElementTypeForP ElementTypeOfName(std::string_view name,
   } else if (const ArrayInfo* ai = ctx.FindArrayInfo(name)) {
     type.kind = ai->elem_type_kind;
   }
-  type.types = {StructLayoutOfName(name, ctx), ctx.EnumTypeOfVariable(name)};
+  type.st = StructLayoutOfName(name, ctx);
+  type.et = ctx.EnumTypeOfVariable(name);
   return type;
 }
 
@@ -200,8 +160,7 @@ static std::string FormatQueueElementForP(const QueueObject& q, size_t pos,
                                           const ElementTypeForP& type,
                                           SimContext& ctx) {
   if (!q.elements_are_queues)
-    return FormatAggElemForP(q.elements[pos], type.kind, type.types.st,
-                             type.types.et, ctx);
+    return FormatAggElemForP(q.elements[pos], type, "", ctx);
   return FormatQueueForP(ElementQueueOrDefault(q, pos, ctx.GetArena()), type,
                          ctx);
 }
@@ -265,6 +224,12 @@ static std::string FormatArrayDimForP(const std::string& prefix,
   return out + "}";
 }
 
+static std::string FixedElementTagKey(const std::string& name,
+                                      SimContext& ctx) {
+  const size_t kIndices = name.find('[');
+  return TagKeyOfName(name.substr(0, kIndices), ctx) + name.substr(kIndices);
+}
+
 static std::string FormatFixedLevelForP(const std::string& name,
                                         const ArrayInfo& ai, size_t depth,
                                         const ElementTypeForP& type,
@@ -277,8 +242,7 @@ static std::string FormatFixedLevelForP(const std::string& name,
   const Logic4Vec kValue =
       var != nullptr ? var->value
                      : MakeLogic4VecVal(ctx.GetArena(), ai.elem_width, 0);
-  return FormatAggElemForP(kValue, type.kind, type.types.st, type.types.et,
-                           ctx);
+  return FormatAggElemForP(kValue, type, FixedElementTagKey(name, ctx), ctx);
 }
 
 static std::optional<std::string> BuildFormatPArray(std::string_view name,
@@ -364,8 +328,7 @@ static std::string FormatValuesForP(const std::vector<Logic4Vec>& elems,
   std::string out = "'{";
   for (size_t i = 0; i < elems.size(); ++i) {
     if (i) out += ", ";
-    out += FormatAggElemForP(elems[i], type.kind, type.types.st, type.types.et,
-                             ctx);
+    out += FormatAggElemForP(elems[i], type, "", ctx);
   }
   return out + "}";
 }
@@ -410,8 +373,7 @@ static std::string FormatAssocForP(const AssocArrayObject* aa,
                                    const ElementTypeForP& type,
                                    SimContext& ctx) {
   auto value_of = [&](const auto& queues, const auto& key, const Logic4Vec& v) {
-    if (!aa->elements_are_queues)
-      return FormatAggElemForP(v, type.kind, type.types.st, type.types.et, ctx);
+    if (!aa->elements_are_queues) return FormatAggElemForP(v, type, "", ctx);
     auto it = queues.find(key);
     return FormatQueueForP(it == queues.end() ? nullptr : it->second, type,
                            ctx);
@@ -447,8 +409,7 @@ static std::optional<std::string> BuildFormatPClassHandle(std::string_view name,
                                                           const Logic4Vec& val,
                                                           SimContext& ctx) {
   if (ctx.GetVariableClassType(name).empty()) return std::nullopt;
-  if (val.IsKnown() && val.ToUint64() == 0) return "null";
-  return FormatArg(val, 'd');
+  return FormatHandleForP(val);
 }
 
 static std::optional<std::string> BuildFormatPVirtualInterface(
@@ -463,8 +424,7 @@ static std::optional<std::string> BuildFormatPChandle(std::string_view name,
                                                       const Logic4Vec& val,
                                                       SimContext& ctx) {
   if (!ctx.IsChandleVariable(name)) return std::nullopt;
-  if (val.IsKnown() && val.ToUint64() == 0) return "null";
-  return FormatArg(val, 'd');
+  return FormatHandleForP(val);
 }
 
 static std::optional<std::string> BuildFormatPEnum(std::string_view name,
@@ -479,7 +439,6 @@ static std::optional<std::string> BuildFormatPNamed(std::string_view name,
                                                     const Logic4Vec& val,
                                                     SimContext& ctx) {
   if (name.empty()) return std::nullopt;
-  if (auto r = BuildFormatPTaggedUnion(name, val, ctx)) return r;
   if (auto r = BuildFormatPQueue(name, ctx)) return r;
   if (auto r = BuildFormatPAssoc(name, ctx)) return r;
   if (auto r = BuildFormatPArray(name, ctx)) return r;
@@ -497,41 +456,32 @@ static std::optional<std::string> BuildFormatPMember(const Expr* arg,
     return std::nullopt;
   std::string name;
   BuildLhsName(arg, name);
-  size_t dot = MemberPathSplit(name, ctx);
-  if (dot == std::string::npos) return std::nullopt;
-  std::string_view base = std::string_view(name).substr(0, dot);
+  const size_t kDot = MemberPathSplit(name, ctx);
+  std::string_view base = std::string_view(name).substr(0, kDot);
   const StructTypeInfo* info = StructLayoutOfName(base, ctx);
   if (info == nullptr) return std::nullopt;
-  MemberLayout member = ResolveMemberLayout(
-      base, info, std::string_view(name).substr(dot + 1), ctx);
-  if (member.layout == nullptr) return std::nullopt;
-  if (!member.tag.empty()) {
-    std::string key = TagKeyOfName(base, ctx) + "." +
-                      std::string(std::string_view(name).substr(dot + 1));
-    return FormatTaggedUnionForP(member.tag, member.layout, val, key, ctx);
-  }
-  return FormatStructValueForP(*member.layout, val, ctx);
+  const StructTypeInfo* member = ResolveMemberLayout(
+      base, info, std::string_view(name).substr(kDot + 1), ctx);
+  if (member == nullptr) return std::nullopt;
+  return FormatStructValueForP(
+      *member, val, TagKeyOfName(base, ctx) + name.substr(kDot), ctx);
 }
 
 static std::optional<std::string> BuildFormatPElement(const Expr* arg,
                                                       const Logic4Vec& val,
                                                       SimContext& ctx) {
   if (arg->kind != ExprKind::kSelect || arg->index_end != nullptr ||
-      arg->base == nullptr || arg->base->kind != ExprKind::kIdentifier)
+      arg->base->kind != ExprKind::kIdentifier)
     return std::nullopt;
   std::string_view name = arg->base->text;
-  DataTypeKind kind = DataTypeKind::kImplicit;
-  if (const ArrayInfo* ai = ctx.FindArrayInfo(name)) {
-    if (ai->dim_sizes.size() >= 2) return std::nullopt;
-    kind = ai->elem_type_kind;
-  } else if (ctx.FindAssocArray(name) == nullptr &&
-             ctx.FindQueue(name) == nullptr) {
+  if (ctx.FindArrayInfo(name) == nullptr &&
+      ctx.FindAssocArray(name) == nullptr && ctx.FindQueue(name) == nullptr)
     return std::nullopt;
-  }
-  const StructTypeInfo* st = StructLayoutOfName(name, ctx);
-  const EnumTypeInfo* et = ctx.EnumTypeOfVariable(name);
-  if (st == nullptr && et == nullptr) return std::nullopt;
-  return FormatAggElemForP(val, kind, st, et, ctx);
+  const ElementTypeForP kType = ElementTypeOfName(name, ctx);
+  if (kType.st == nullptr && kType.et == nullptr) return std::nullopt;
+  std::string key;
+  ElementTagKey(arg, ctx, ctx.GetArena(), key);
+  return FormatAggElemForP(val, kType, key, ctx);
 }
 
 static bool ElementsAreArrays(std::string_view name, SimContext& ctx) {
@@ -544,7 +494,7 @@ static std::optional<std::string> BuildFormatPSlice(const Expr* arg,
                                                     SimContext& ctx,
                                                     Arena& arena) {
   if (arg->kind != ExprKind::kSelect || arg->index_end == nullptr ||
-      arg->base == nullptr || arg->base->kind != ExprKind::kIdentifier)
+      arg->base->kind != ExprKind::kIdentifier)
     return std::nullopt;
   std::string_view name = arg->base->text;
   if (ctx.FindQueue(name) == nullptr && ctx.FindArrayInfo(name) == nullptr)
@@ -584,9 +534,7 @@ static std::optional<std::string> BuildFormatPLocator(const Expr* arg,
                                                       SimContext& ctx,
                                                       Arena& arena) {
   const Expr* access = arg->kind == ExprKind::kCall ? arg->lhs : arg;
-  if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-      access->is_scope_resolution || access->rhs == nullptr ||
-      access->lhs == nullptr)
+  if (access->kind != ExprKind::kMemberAccess || access->is_scope_resolution)
     return std::nullopt;
   if (auto rows = BuildFormatPLocatorRows(arg, ctx, arena)) return rows;
   std::string_view method = access->rhs->text;
@@ -631,11 +579,7 @@ static std::optional<std::string> BuildFormatPProperty(const Expr* arg,
   std::string key;
   const StructTypeInfo* layout = PropertyAggregateLayout(name, ctx, key);
   if (layout == nullptr) return std::nullopt;
-  if (layout->is_union) {
-    std::string_view tag = ctx.GetVariableTag(key);
-    if (!tag.empty()) return FormatTaggedUnionForP(tag, layout, val, key, ctx);
-  }
-  return FormatStructValueForP(*layout, val, ctx);
+  return FormatStructValueForP(*layout, val, key, ctx);
 }
 
 static bool IsCallFreeHandlePath(const Expr* e) {
@@ -662,8 +606,8 @@ static std::string FormatClassArrayItemForP(const ClassArrayRef& ref,
   }
   if (ref.prop->element_queue != nullptr)
     return FormatQueueForP(ClassElementQueue(ref, index, arena), type, ctx);
-  return FormatAggElemForP(ReadClassArrayElement(ref, index, ctx, arena),
-                           type.kind, type.types.st, type.types.et, ctx);
+  return FormatAggElemForP(ReadClassArrayElement(ref, index, ctx, arena), type,
+                           "", ctx);
 }
 
 static std::string FormatClassArrayForP(const ClassArrayRef& ref,
@@ -672,8 +616,7 @@ static std::string FormatClassArrayForP(const ClassArrayRef& ref,
   const ClassTypeInfo::PropertyInfo& prop = *ref.prop;
   const bool kDescending = prop.dim_sizes.size() < 2
                                ? prop.array_descending
-                               : ref.dim < prop.dim_descending.size() &&
-                                     prop.dim_descending[ref.dim];
+                               : prop.dim_descending[ref.dim];
   std::string out = "'{";
   for (uint32_t i = 0; i < ref.size; ++i) {
     if (i) out += ", ";
@@ -706,9 +649,9 @@ static ElementTypeForP PropertyElementTypeForP(const Expr* arg, SimContext& ctx,
           : nullptr;
   if (prop == nullptr) return type;
   if (prop->is_string) type.kind = DataTypeKind::kString;
-  type.types = {
-      prop->type_name.empty() ? nullptr : ctx.FindStructType(prop->type_name),
-      EnumTypeOfPropertyElement(cls, prop->name, ctx)};
+  type.st =
+      prop->type_name.empty() ? nullptr : ctx.FindStructType(prop->type_name);
+  type.et = EnumTypeOfPropertyElement(cls, prop->name, ctx);
   return type;
 }
 
@@ -736,10 +679,9 @@ static std::optional<std::string> BuildFormatPSingularProperty(
     const Expr* arg, const Logic4Vec& val, SimContext& ctx, Arena& arena) {
   if (!NamesPropertyForP(arg, ctx)) return std::nullopt;
   const ElementTypeForP kType = PropertyElementTypeForP(arg, ctx, arena);
-  if (kType.kind == DataTypeKind::kImplicit && kType.types.et == nullptr)
+  if (kType.kind == DataTypeKind::kImplicit && kType.et == nullptr)
     return std::nullopt;
-  return FormatAggElemForP(val, kType.kind, kType.types.st, kType.types.et,
-                           ctx);
+  return FormatAggElemForP(val, kType, "", ctx);
 }
 
 std::string BuildFormatP(const Expr* arg, const Logic4Vec& val,
