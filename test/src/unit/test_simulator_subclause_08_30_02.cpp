@@ -150,4 +150,70 @@ TEST(ClassSim, WeakRefE2eModuleScopeDeclaratorListRunsEveryMethod) {
   EXPECT_EQ(out, "neq 1\nsame 1\nv 9\ncleared 1\nid0 0\nidsame 1\nidnz 1\n");
 }
 
+TEST(ClassSim, ATypedConstructorCallMakesAWeakReference) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class C; endclass\n"
+                 "module t;\n"
+                 "  C c = new;\n"
+                 "  weak_reference #(C) wr;\n"
+                 "  initial begin\n"
+                 "    automatic weak_reference #(C) own = "
+                 "weak_reference#(C)::new(c);\n"
+                 "    wr = weak_reference#(C)::new(null);\n"
+                 "    $write(\"%0d %0d \", own.get() == c, wr.get() == null);\n"
+                 "    wr = weak_reference#(C)::new(c);\n"
+                 "    $display(\"%0d %0d\", wr.get() == c, wr != own);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 1 1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassSim, ALocalWeakReferenceTakesTheHandleItIsInitializedWith) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class C; endclass\n"
+                 "module t;\n"
+                 "  C c = new;\n"
+                 "  weak_reference #(C) wr;\n"
+                 "  initial begin\n"
+                 "    wr = new(c);\n"
+                 "    begin\n"
+                 "      automatic weak_reference #(C) copy = wr;\n"
+                 "      $write(\"%0d %0d \", copy == wr, copy.get() == c);\n"
+                 "      copy.clear();\n"
+                 "    end\n"
+                 "    $display(\"%0d\", wr.get() == null);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassSim, EachCallOfAnAutomaticTaskHoldsItsOwnWeakReference) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C; endclass\n"
+                       "module t;\n"
+                       "  C a = new, b = new;\n"
+                       "  task automatic hold(C o, int wait_for);\n"
+                       "    weak_reference #(C) own = new(o);\n"
+                       "    #wait_for $write(\"%0d\", own.get() == o);\n"
+                       "    own.clear();\n"
+                       "  endtask\n"
+                       "  initial begin\n"
+                       "    fork\n"
+                       "      hold(a, 2);\n"
+                       "      hold(b, 1);\n"
+                       "    join\n"
+                       "    $display;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "11\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

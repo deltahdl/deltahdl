@@ -367,4 +367,18 @@ TEST(ClassSim,
   EXPECT_EQ(out, "6\n");
 }
 
+TEST(ClassSim, AStaticMethodOfAUserClassNamedWeakReferenceIsCalled) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "class weak_reference;\n"
+                "  static function int make(int v); return v + 1; endfunction\n"
+                "endclass\n"
+                "module t;\n"
+                "  initial $display(\"%0d\", weak_reference::make(4));\n"
+                "endmodule\n",
+                f),
+            "5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

@@ -53,7 +53,7 @@ TEST(WeakReferencePrototypeRun, DISABLED_AnIdentifierIsSigned) {
             "1");
 }
 
-TEST(WeakReferencePrototypeRun, DISABLED_GetIdIsCalledThroughAHandle) {
+TEST(WeakReferencePrototypeRun, GetIdIsCalledThroughAHandle) {
   EXPECT_EQ(ResultsOf("wr = new(c);\n"
                       "$write(\"%0d %0d\",\n"
                       "  wr.get_id(c) == weak_reference#(C)::get_id(c),\n"

@@ -59,6 +59,8 @@ void ApplyCompoundAssignOp(const Stmt* stmt, SimContext& ctx, Arena& arena);
 void AssignToScalarLhs(const Stmt* stmt, Logic4Vec rhs_val, SimContext& ctx,
                        Arena& arena);
 
+uint64_t ReferentActual(const Expr* call, SimContext& ctx, Arena& arena);
+
 Logic4Vec EvalWeakReferenceNew(const Expr* call, SimContext& ctx, Arena& arena);
 
 void WriteVar(Variable* var, const Logic4Vec& val, Arena& arena);

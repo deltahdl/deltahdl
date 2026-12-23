@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include "fixture_simulator.h"
 #include "helpers_scheduler.h"
 
 using namespace delta;
@@ -145,6 +146,25 @@ TEST(ClassSim, WeakRefE2eClearDoesNotAffectReferent) {
                       "endmodule\n",
                       "result"),
             99u);
+}
+
+TEST(ClassSim, SeedingAWeakReferenceDoesNotClearIt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C; endclass\n"
+                       "module t;\n"
+                       "  C c = new;\n"
+                       "  weak_reference #(C) wr;\n"
+                       "  initial begin\n"
+                       "    wr = new(c);\n"
+                       "    wr.srandom(3);\n"
+                       "    $write(\"%0d \", wr.get() == c);\n"
+                       "    wr.clear();\n"
+                       "    $display(\"%0d\", wr.get() == c);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 }  // namespace

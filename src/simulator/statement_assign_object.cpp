@@ -71,23 +71,16 @@ bool TryAssocLiteralAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   return true;
 }
 
-Logic4Vec EvalWeakReferenceNew(const Expr* call, SimContext& ctx,
-                               Arena& arena) {
-  uint64_t referent = kNullClassHandle;
-  if (!call->args.empty())
-    referent = EvalExpr(call->args[0], ctx, arena).ToUint64();
-  return MakeLogic4VecVal(arena, 64,
-                          ctx.AllocateWeakReference(referent, arena));
+uint64_t ReferentActual(const Expr* call, SimContext& ctx, Arena& arena) {
+  if (call->args.empty()) return kNullClassHandle;
+  return EvalExpr(call->args[0], ctx, arena).ToUint64();
 }
 
-static void AssignWeakReferenceNew(const Stmt* stmt, std::string_view target,
-                                   SimContext& ctx, Arena& arena) {
-  Logic4Vec wr_handle = EvalWeakReferenceNew(stmt->rhs, ctx, arena);
-  auto* var = ctx.FindVariable(target);
-  if (var) {
-    var->value = wr_handle;
-    var->NotifyWatchers();
-  }
+Logic4Vec EvalWeakReferenceNew(const Expr* call, SimContext& ctx,
+                               Arena& arena) {
+  return MakeLogic4VecVal(
+      arena, 64,
+      ctx.AllocateWeakReference(ReferentActual(call, ctx, arena), arena));
 }
 
 static std::string_view ClassNewTargetKey(const Expr* lhs, Arena& arena) {
@@ -118,13 +111,10 @@ bool TryClassNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   if (type_name.empty()) return false;
   if (NameHoldsAnArray(target, ctx)) return false;
 
-  if (type_name == "weak_reference") {
-    AssignWeakReferenceNew(stmt, target, ctx, arena);
-    return true;
-  }
-
   Logic4Vec handle =
-      NewObjectForVariable(target, type_name, stmt->rhs, ctx, arena);
+      type_name == "weak_reference"
+          ? EvalWeakReferenceNew(stmt->rhs, ctx, arena)
+          : NewObjectForVariable(target, type_name, stmt->rhs, ctx, arena);
   auto* var = ctx.FindVariable(target);
   if (var) {
     var->value = handle;

@@ -48,8 +48,7 @@ namespace delta {
 static ModuleItem* VTableMethodOf(const ClassTypeInfo* info,
                                   const ClassMember* member) {
   if (member->is_pure_virtual) return nullptr;
-  auto it = info->methods.find(std::string(member->method->name));
-  return it == info->methods.end() ? member->method : it->second;
+  return info->methods.at(std::string(member->method->name));
 }
 
 static void AddOrUpdateVTableEntry(ClassTypeInfo* info,
@@ -91,8 +90,8 @@ static bool MemberContributesToVTable(ClassTypeInfo* info,
   bool overrides_inherited_virtual =
       !member->method->is_method_initial &&
       info->FindVTableIndex(member->method->name) >= 0;
-  return member->is_virtual || member->is_pure_virtual ||
-         member->method->is_method_extends || overrides_inherited_virtual;
+  return member->is_virtual || member->method->is_method_extends ||
+         overrides_inherited_virtual;
 }
 
 void BuildVTable(ClassTypeInfo* info) {
@@ -173,12 +172,10 @@ static void InitStaticProperties(ClassTypeInfo* info, SimContext& ctx,
   }
   ctx.PopMethodClass();
   for (const auto* member : info->decl->members) {
-    if (member->kind != ClassMemberKind::kClassDecl || !member->nested_class)
-      continue;
+    if (member->kind != ClassMemberKind::kClassDecl) continue;
     std::string key = std::string(info->name) +
                       "::" + std::string(member->nested_class->name);
-    if (ClassTypeInfo* nested = ctx.FindClassType(key))
-      InitStaticProperties(nested, ctx, arena);
+    InitStaticProperties(ctx.FindClassType(key), ctx, arena);
   }
 }
 
@@ -242,14 +239,12 @@ static ScopeMap ClassParamScope(const ClassDecl* cls,
                                 const ScopeMap& constants) {
   ScopeMap scope = constants;
   for (const auto& [kPname, kPexpr] : cls->params) {
-    if (kPexpr == nullptr || cls->type_param_names.count(kPname) != 0) continue;
+    if (kPexpr == nullptr) continue;
     if (auto v = ConstEvalInt(kPexpr, scope)) scope[kPname] = *v;
   }
   for (const auto* member : cls->members) {
-    if (member->kind != ClassMemberKind::kProperty || !member->is_param ||
-        member->init_expr == nullptr) {
+    if (member->kind != ClassMemberKind::kProperty || !member->is_param)
       continue;
-    }
     if (auto v = ConstEvalInt(member->init_expr, scope))
       scope[member->name] = *v;
   }
@@ -732,15 +727,13 @@ static void InheritInterfaceStaticsAndEnums(ClassTypeInfo* info,
   for (const auto& [kKey, kValue] : src->enum_members) {
     if (info->enum_members.find(kKey) == info->enum_members.end()) {
       info->enum_members[kKey] = kValue;
-      auto shape = src->enum_literal_shapes.find(kKey);
-      if (shape != src->enum_literal_shapes.end())
-        info->enum_literal_shapes[kKey] = shape->second;
+      info->enum_literal_shapes[kKey] = src->enum_literal_shapes.at(kKey);
     }
   }
 }
 
 static void InheritInterfaceMembers(ClassTypeInfo* info) {
-  if (info->parent && info->parent->is_interface)
+  if (info->parent != nullptr)
     InheritInterfaceStaticsAndEnums(info, info->parent);
   for (const auto* iface : info->extended_interfaces)
     InheritInterfaceStaticsAndEnums(info, iface);

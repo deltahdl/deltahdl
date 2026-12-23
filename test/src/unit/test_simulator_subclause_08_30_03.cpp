@@ -1,8 +1,11 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_class_object.h"
+#include "helpers_reported_error.h"
 #include "helpers_scheduler.h"
 #include "simulator/class_object.h"
 
@@ -197,6 +200,29 @@ TEST(ClassSim, GetThroughAWeakReferenceCopiedFromAnArrayElement) {
       "endmodule\n",
       f);
   LowerRunAndCheck(f, design, {{"r1", 1u}, {"r2", 1u}});
+}
+
+TEST(ClassSim, GetAndClearThroughANullWeakReferenceAreReported) {
+  SimFixture f;
+  const std::string kOut = RunCapture(
+      "class C; endclass\n"
+      "module t;\n"
+      "  C c = new;\n"
+      "  weak_reference #(C) wr;\n"
+      "  initial begin\n"
+      "    $display(\"%0d\", wr.get_id(c) == weak_reference#(C)::get_id(c));\n"
+      "    if (wr.get() == c) $display(\"found\");\n"
+      "    wr.clear();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(kOut, "1\n");
+  const auto& diags = f.diag.Diagnostics();
+  EXPECT_TRUE(ReportedError(diags, "method 'get' called through a null handle",
+                            7, "8.4"));
+  EXPECT_TRUE(ReportedError(
+      diags, "method 'clear' called through a null handle", 8, "8.4"));
+  EXPECT_FALSE(ErrorOnLine(diags, 6));
 }
 
 }  // namespace

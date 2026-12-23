@@ -215,25 +215,6 @@ static void KeepStaticLocal(const Stmt* stmt, Variable* var, SimContext& ctx) {
                           var);
 }
 
-static bool TryExecWeakRefVarDecl(const Stmt* stmt, SimContext& ctx,
-                                  Arena& arena) {
-  if (stmt->var_decl_type.type_name != "weak_reference") return false;
-  KeepStaticLocal(stmt, ctx.CreateVariable(stmt->var_name, 64), ctx);
-  ctx.SetVariableClassType(stmt->var_name, "weak_reference");
-  if (!stmt->var_init || stmt->var_init->kind != ExprKind::kCall ||
-      stmt->var_init->text != "new")
-    return true;
-  uint64_t referent = kNullClassHandle;
-  if (!stmt->var_init->args.empty()) {
-    auto val = EvalExpr(stmt->var_init->args[0], ctx, arena);
-    referent = val.ToUint64();
-  }
-  auto wr_handle = ctx.AllocateWeakReference(referent, arena);
-  auto* var = ctx.FindVariable(stmt->var_name);
-  if (var) var->value = MakeLogic4VecVal(arena, 64, wr_handle);
-  return true;
-}
-
 void RecordClassParamActuals(std::string_view var_name,
                              std::string_view class_name,
                              const std::vector<DataType>& type_params,
@@ -264,6 +245,20 @@ static void BindClassHandle(std::string_view name, std::string_view class_type,
   ctx.SetVariableClassType(name, class_type);
   std::string_view path = BindNamedBlockVariable(name, ctx);
   if (!path.empty()) ctx.SetVariableClassType(path, class_type);
+}
+
+static bool TryExecWeakRefVarDecl(const Stmt* stmt, SimContext& ctx,
+                                  Arena& arena) {
+  if (stmt->var_decl_type.type_name != "weak_reference") return false;
+  Variable* var = ctx.CreateLocalVariable(stmt->var_name, 64);
+  KeepStaticLocal(stmt, var, ctx);
+  BindClassHandle(stmt->var_name, "weak_reference", ctx);
+  const Expr* init = stmt->var_init;
+  if (init == nullptr) return true;
+  const bool kConstructs = init->kind == ExprKind::kCall && init->text == "new";
+  var->value = kConstructs ? EvalWeakReferenceNew(init, ctx, arena)
+                           : EvalExpr(init, ctx, arena);
+  return true;
 }
 
 static bool TryReuseKeptStaticLocal(const Stmt* stmt, SimContext& ctx,

@@ -25,6 +25,8 @@
 #include "simulator/eval_semaphore.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
+#include "simulator/statement_assign_internal.h"
+#include "simulator/variable.h"
 
 namespace delta {
 
@@ -202,41 +204,50 @@ static bool TryEvalClassScopeCall(const Expr* expr, SimContext& ctx,
   return true;
 }
 
+static Logic4Vec IdOfReferent(const Expr* call, SimContext& ctx, Arena& arena) {
+  const int64_t kId = WeakReference::GetId(ReferentActual(call, ctx, arena));
+  return MakeLogic4VecVal(arena, 64, static_cast<uint64_t>(kId));
+}
+
 static bool TryEvalWeakRefMethodCall(const Expr* expr, SimContext& ctx,
                                      Arena& arena, Logic4Vec& out) {
   MethodCallParts parts;
   if (!ExtractHandleMethodCallParts(expr, arena, parts)) return false;
-  if (ctx.GetVariableClassType(parts.var_name) != "weak_reference")
+  const Variable* var = ctx.FindVariable(parts.var_name);
+  if (var == nullptr ||
+      ctx.GetVariableClassType(parts.var_name) != "weak_reference")
     return false;
-  auto* var = ctx.FindVariable(parts.var_name);
-  if (!var) return false;
-  auto wr_handle = var->value.ToUint64();
-  auto* wr = ctx.FindWeakReferenceByHandle(wr_handle);
-  if (parts.method_name == "get") {
-    uint64_t referent = (wr != nullptr) ? wr->Get() : kNullClassHandle;
-    out = MakeLogic4VecVal(arena, 64, referent);
+  if (parts.method_name == "get_id") {
+    out = IdOfReferent(expr, ctx, arena);
     return true;
   }
-  if (parts.method_name == "clear") {
-    if (wr != nullptr) wr->Clear();
-    out = MakeLogic4VecVal(arena, 1, 0);
-    return true;
+  const bool kQueries = parts.method_name == "get";
+  if (!kQueries && parts.method_name != "clear") return false;
+  WeakReference* wr = ctx.FindWeakReferenceByHandle(var->value.ToUint64());
+  out = MakeLogic4VecVal(arena, 64, kNullClassHandle);
+  if (wr == nullptr) {
+    ReportNullHandleCall(parts.method_name, expr->range.start, ctx);
+  } else if (kQueries) {
+    out = MakeLogic4VecVal(arena, 64, wr->Get());
+  } else {
+    wr->Clear();
   }
-  return false;
+  return true;
 }
 
 static bool TryEvalWeakRefStaticCall(const Expr* expr, SimContext& ctx,
                                      Arena& arena, Logic4Vec& out) {
-  if (!expr->lhs || expr->lhs->kind != ExprKind::kMemberAccess) return false;
-  auto* access = expr->lhs;
-  if (!access->lhs || access->lhs->kind != ExprKind::kIdentifier) return false;
-  if (access->lhs->text != "weak_reference") return false;
-  if (!access->rhs || access->rhs->kind != ExprKind::kIdentifier) return false;
+  const Expr* access = expr->lhs;
+  if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
+      access->lhs->kind != ExprKind::kIdentifier ||
+      access->lhs->text != "weak_reference")
+    return false;
+  if (access->rhs->text == "new") {
+    out = EvalWeakReferenceNew(expr, ctx, arena);
+    return true;
+  }
   if (access->rhs->text != "get_id") return false;
-  if (expr->args.empty()) return false;
-  uint64_t obj_handle = EvalExpr(expr->args[0], ctx, arena).ToUint64();
-  int64_t id = WeakReference::GetId(obj_handle);
-  out = MakeLogic4VecVal(arena, 64, static_cast<uint64_t>(id));
+  out = IdOfReferent(expr, ctx, arena);
   return true;
 }
 

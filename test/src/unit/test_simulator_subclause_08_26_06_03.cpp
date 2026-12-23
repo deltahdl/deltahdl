@@ -44,4 +44,23 @@ TEST(InterfaceClassDiamondSim, MergedParameterAndTypedefRead) {
   LowerRunAndCheck(f, design, {{"r1", 64u}, {"r2", 5u}});
 }
 
+TEST(InterfaceClassDiamondSim, AnEnumerationReachedTwiceIsInheritedOnce) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "interface class IntfBase;\n"
+          "  typedef enum {ONE = 4, TWO = 7} t1_t;\n"
+          "endclass\n"
+          "interface class IntfExt1 extends IntfBase; endclass\n"
+          "interface class IntfExt2 extends IntfBase; endclass\n"
+          "interface class IntfExt3 extends IntfExt1, IntfExt2; endclass\n"
+          "module t;\n"
+          "  initial $display(\"%0d %0d %0d\", IntfExt3::ONE, IntfExt3::TWO, "
+          "IntfExt2::TWO);\n"
+          "endmodule\n",
+          f),
+      "4 7 7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
