@@ -262,4 +262,10 @@ TEST(TransitionBinSim, ASingleBinOverSeveralTransSetsCountsEachSet) {
       "sa=2 ");
 }
 
+TEST(TransitionRepetitionSim, TwoCountsOfARangeReachedTogetherCountOnce) {
+  const std::string kBins = "      bins a = (1 [-> 1:2] => 2);\n";
+  EXPECT_EQ(Hits(kBins, {1, 1, 2}), "a=1 ");
+  EXPECT_EQ(Hits(kBins, {1, 1, 3, 2}), "a=0 ");
+}
+
 }  // namespace

@@ -44,6 +44,17 @@ TEST(AutoBinCreation, LastBinAbsorbsRemainder) {
   EXPECT_EQ(cp->bins[2].ranges, (std::vector<CoverValueRange>{{4, 7}}));
 }
 
+TEST(AutoBinCreation, AnAutoBinMaxOfZeroMakesNoBin) {
+  CoverageDB db;
+  auto* g = db.CreateGroup("cg");
+  auto* cp = CoverageDB::AddCoverPoint(g, "x");
+  cp->auto_bin_count = 0;
+
+  CoverageDB::AutoCreateBins(cp, 0, 7);
+
+  EXPECT_TRUE(cp->bins.empty());
+}
+
 TEST(AutoBinCreation, BinNamesEmbedValueOrRange) {
   CoverageDB db;
   auto* g = db.CreateGroup("cg");

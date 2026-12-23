@@ -244,13 +244,12 @@ struct SampledValues {
   std::vector<std::pair<std::string, double>> real;
 
   std::string Of(const std::string& name) const {
-    for (const auto& [kN, kV] : integral) {
-      if (kN == name) return std::to_string(kV);
-    }
-    for (const auto& [kN, kV] : real) {
-      if (kN == name) return std::format("{}", kV);
-    }
-    return {};
+    auto held =
+        std::ranges::find(real, name, &std::pair<std::string, double>::first);
+    if (held != real.end()) return std::format("{}", held->second);
+    auto found = std::ranges::find(integral, name,
+                                   &std::pair<std::string, int64_t>::first);
+    return std::to_string(found->second);
   }
 };
 

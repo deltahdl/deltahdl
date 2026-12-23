@@ -167,8 +167,6 @@ class CoverageDB {
  private:
   void SampleCoverPoint(CoverPoint* cp, int64_t value);
   void SampleRealCoverPoint(CoverPoint* cp, double value);
-  void SampleCross(CrossCover* cross,
-                   const std::vector<std::pair<std::string, int64_t>>& vals);
 
   std::deque<CoverGroup> groups_;
   std::deque<CoverGroup> loaded_;

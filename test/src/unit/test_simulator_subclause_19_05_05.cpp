@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_coverage.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -290,6 +291,26 @@ TEST(IgnoreBinsSim, IgnoredValuesLeaveTheRestOfTheirBinAndAnEmptySetNothing) {
           "  end\n"
           "endmodule\n"),
       "e 0 2\nf 0 2\n");
+}
+
+TEST(CovergroupInstanceSim, AnIgnoredRealValueCountsInNoBin) {
+  SimFixture f;
+  RunCapture(
+      "module top;\n"
+      "  real r;\n"
+      "  covergroup cg;\n"
+      "    coverpoint r {\n"
+      "      bins all = {[0.0:3.0]}; ignore_bins some = {[1.0:1.5]};\n"
+      "    }\n"
+      "  endgroup\n"
+      "  cg c = new;\n"
+      "  initial begin\n"
+      "    r = 0.5; c.sample(); r = 1.25; c.sample(); r = 2.0; c.sample();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+  EXPECT_EQ(FirstCoverpointHits(f.ctx, "c"), "all=2 some=0 ");
 }
 
 }  // namespace

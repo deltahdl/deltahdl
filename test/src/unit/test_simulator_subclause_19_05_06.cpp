@@ -6,6 +6,7 @@
 
 #include "common/diagnostic.h"
 #include "fixture_simulator.h"
+#include "helpers_coverage.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -383,6 +384,31 @@ TEST(IllegalBinsSim,
   EXPECT_EQ(run.out, "end\n");
   EXPECT_TRUE(ReportsValueAt(run, "v", 6, 10));
   EXPECT_EQ(run.errors, 1u);
+}
+
+TEST(CovergroupInstanceSim, AnIllegalRealValueIsAnErrorAndCountsInNoBin) {
+  SimFixture f;
+  RunCapture(
+      "module top;\n"
+      "  real r;\n"
+      "  covergroup cg;\n"
+      "    coverpoint r {\n"
+      "      bins all = {[0.0:3.0]}; illegal_bins bad = {[2.0:2.5]};\n"
+      "    }\n"
+      "  endgroup\n"
+      "  cg c = new;\n"
+      "  initial begin\n"
+      "    r = 0.5; c.sample();\n"
+      "    r = 2.25; c.sample();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "sampled value 2.25 of coverpoint 'r' falls in an "
+                            "illegal bin",
+                            11, "19.5.6"));
+  EXPECT_EQ(FirstCoverpointHits(f.ctx, "c"), "all=1 bad=0 ");
 }
 
 }  // namespace

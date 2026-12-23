@@ -503,4 +503,23 @@ TEST(CovergroupInstanceSim, ASingleBinCountsEachSampleOfAnyOfItsValues) {
   EXPECT_EQ(FirstCoverpointHits(f.ctx, "c"), "a=3 b=0 ");
 }
 
+TEST(CovergroupInstanceSim, ATransitionBinCountsOnlyWhileItsGuardIsTrue) {
+  SimFixture f;
+  RunCapture(
+      "module top;\n"
+      "  bit [1:0] v; bit en;\n"
+      "  covergroup cg;\n"
+      "    coverpoint v { bins t = (1 => 2) iff (en); }\n"
+      "  endgroup\n"
+      "  cg c = new;\n"
+      "  initial begin\n"
+      "    en = 1; v = 1; c.sample(); v = 2; c.sample();\n"
+      "    en = 0; v = 1; c.sample(); v = 2; c.sample();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+  EXPECT_EQ(FirstCoverpointHits(f.ctx, "c"), "t=1 ");
+}
+
 }  // namespace

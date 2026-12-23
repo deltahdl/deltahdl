@@ -99,7 +99,6 @@ struct CoverPoint {
 
 struct CrossBin {
   std::string name;
-  std::vector<std::vector<int64_t>> value_sets;
   std::vector<std::vector<size_t>> bin_tuples;
   uint64_t hit_count = 0;
   uint32_t at_least = 1;

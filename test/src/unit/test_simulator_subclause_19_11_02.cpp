@@ -21,7 +21,6 @@ TEST(CrossCoverage, DenominatorZeroDetection) {
   filled.name = "filled";
   CrossBin bin;
   bin.name = "<0,0>";
-  bin.value_sets = {{0}, {0}};
   filled.bins.push_back(bin);
   EXPECT_FALSE(CoverageDB::CrossCoverageDenominatorZero(&filled));
 }
@@ -56,12 +55,10 @@ TEST(CrossCoverage, TwoArgReportsCoveredAndDenominator) {
   cross.name = "x";
   CrossBin hit;
   hit.name = "<0,0>";
-  hit.value_sets = {{0}, {0}};
   hit.hit_count = 1;
   cross.bins.push_back(hit);
   CrossBin miss;
   miss.name = "<1,1>";
-  miss.value_sets = {{1}, {1}};
   cross.bins.push_back(miss);
 
   int32_t covered = -1;
@@ -77,11 +74,9 @@ TEST(CrossCoverage, UncoveredCrossWithZeroWeightReportsZero) {
   cross.option.weight = 0;
   CrossBin b0;
   b0.name = "<0,0>";
-  b0.value_sets = {{0}, {0}};
   cross.bins.push_back(b0);
   CrossBin b1;
   b1.name = "<1,1>";
-  b1.value_sets = {{1}, {1}};
   cross.bins.push_back(b1);
 
   EXPECT_DOUBLE_EQ(CoverageDB::GetCrossCoverage(&cross), 0.0);

@@ -27,35 +27,11 @@ static bool MatchesBin(const CoverBin& bin, int64_t value) {
   return MatchesBinValues(bin, value);
 }
 
-static bool FindSampleValue(
-    const std::vector<std::pair<std::string, int64_t>>& vals,
-    const std::string& cp_name, int64_t& out) {
-  for (const auto& [kName, kVal] : vals) {
-    if (kName == cp_name) {
-      out = kVal;
-      return true;
-    }
-  }
-  return false;
-}
-
 bool IsInValueSet(const std::vector<int64_t>& set, int64_t val) {
   for (int64_t v : set) {
     if (v == val) return true;
   }
   return false;
-}
-
-static bool MatchesCrossBin(
-    const CrossBin& cbin, const std::vector<std::string>& cp_names,
-    const std::vector<std::pair<std::string, int64_t>>& vals) {
-  if (cbin.value_sets.size() != cp_names.size()) return false;
-  for (size_t i = 0; i < cp_names.size(); ++i) {
-    int64_t sample_val = 0;
-    if (!FindSampleValue(vals, cp_names[i], sample_val)) return false;
-    if (!IsInValueSet(cbin.value_sets[i], sample_val)) return false;
-  }
-  return true;
 }
 
 CoverGroup* CoverageDB::CreateGroup(std::string name) {
@@ -85,7 +61,7 @@ bool CoverageDB::ShouldAutoCreateBins(const CoverPoint* cp) {
   if (!AutoBinsAllowed(cp)) return false;
   for (const auto& bin : cp->bins) {
     if (bin.kind != CoverBinKind::kIgnore &&
-        bin.kind != CoverBinKind::kIllegal && bin.kind != CoverBinKind::kAuto) {
+        bin.kind != CoverBinKind::kIllegal) {
       return false;
     }
   }
@@ -110,7 +86,6 @@ void CoverageDB::AutoCreateBins(CoverPoint* cp, int64_t min_val,
   if (!ShouldAutoCreateBins(cp)) return;
   cp->auto_bin_min = min_val;
   cp->auto_bin_max = max_val;
-  if (max_val < min_val) return;
   uint64_t span =
       static_cast<uint64_t>(max_val) - static_cast<uint64_t>(min_val);
   uint64_t bin_count = cp->auto_bin_count;
@@ -214,7 +189,7 @@ static bool CollectTransitionBins(const CoverPoint* cp, size_t& max_seq) {
 
 static void AppendSampleHistory(CoverPoint* cp, int64_t value, size_t max_seq) {
   cp->sample_history.push_back(value);
-  if (max_seq > 0 && cp->sample_history.size() > max_seq) {
+  if (cp->sample_history.size() > max_seq) {
     size_t excess = cp->sample_history.size() - max_seq;
     cp->sample_history.erase(
         cp->sample_history.begin(),
@@ -231,11 +206,6 @@ static bool SampleHistoryEndsWith(const CoverPoint* cp,
     if (cp->sample_history[off + i] != seq[i]) return false;
   }
   return true;
-}
-
-static bool SampleHistoryMatchesSeq(const CoverPoint* cp,
-                                    const std::vector<int64_t>& seq) {
-  return !seq.empty() && SampleHistoryEndsWith(cp, seq, seq.size());
 }
 
 struct TransitionOutcome {
@@ -271,7 +241,7 @@ static void ScoreTransitionBins(CoverPoint* cp, TransitionOutcome& outcome) {
     CoverBin& bin = cp->bins[i];
     if (!IsTransitionBin(bin)) continue;
     for (const auto& seq : bin.transitions) {
-      if (!SampleHistoryMatchesSeq(cp, seq)) continue;
+      if (!SampleHistoryEndsWith(cp, seq, seq.size())) continue;
       CountCompletedTransition(cp, i);
       outcome.completed = true;
       break;
@@ -292,7 +262,7 @@ struct TransitionStepOut {
 
   void Emit(TransitionMatchThread t) {
     for (const auto& e : next) {
-      if (e.elem == t.elem && e.reps == t.reps && e.gap_ok == t.gap_ok) return;
+      if (e.elem == t.elem && e.reps == t.reps) return;
     }
     next.push_back(t);
   }
@@ -301,7 +271,7 @@ struct TransitionStepOut {
 static bool StepGapThread(const std::vector<TransitionPatternElement>& pat,
                           const TransitionMatchThread& th, int64_t v,
                           bool in_set, TransitionStepOut& out) {
-  if (th.elem > 0 && IsInValueSet(pat[th.elem - 1].values, v)) return true;
+  if (IsInValueSet(pat[th.elem - 1].values, v)) return true;
   if (!in_set) {
     out.Emit(th);
     return true;
@@ -434,25 +404,11 @@ void CoverageDB::SampleRealCoverPoint(CoverPoint* cp, double value) {
       cp, [&](const CoverBin& bin) { return MatchesRealBin(bin, value); });
 }
 
-void CoverageDB::SampleCross(
-    CrossCover* cross,
-    const std::vector<std::pair<std::string, int64_t>>& vals) {
-  if (!cross->collecting || (cross->has_iff_guard && !cross->iff_guard_value))
-    return;
-  for (auto& cbin : cross->bins) {
-    if (cbin.has_iff_guard && !cbin.iff_guard_value) continue;
-    if (MatchesCrossBin(cbin, cross->coverpoint_names, vals)) {
-      ++cbin.hit_count;
-    }
-  }
-}
-
 static bool SampledBinTuple(const std::vector<const CoverPoint*>& points,
                             const std::vector<size_t>& tuple) {
   for (size_t i = 0; i < points.size(); ++i) {
-    if (points[i] == nullptr ||
-        std::ranges::find(points[i]->sampled_bins, tuple[i]) ==
-            points[i]->sampled_bins.end()) {
+    if (std::ranges::find(points[i]->sampled_bins, tuple[i]) ==
+        points[i]->sampled_bins.end()) {
       return false;
     }
   }
@@ -464,8 +420,8 @@ static std::vector<const CoverPoint*> CrossedPoints(const CoverGroup& group,
   std::vector<const CoverPoint*> points;
   points.reserve(cross.coverpoint_names.size());
   for (const std::string& name : cross.coverpoint_names) {
-    auto it = std::ranges::find(group.coverpoints, name, &CoverPoint::name);
-    points.push_back(it == group.coverpoints.end() ? nullptr : &*it);
+    points.push_back(
+        &*std::ranges::find(group.coverpoints, name, &CoverPoint::name));
   }
   return points;
 }
@@ -494,7 +450,6 @@ void CoverageDB::Sample(
     CoverGroup* group,
     const std::vector<std::pair<std::string, int64_t>>& values,
     const std::vector<std::pair<std::string, double>>& real_values) {
-  if (!group->collecting) return;
   ++group->sample_count;
   for (auto& cp : group->coverpoints) {
     cp.sampled_bins.clear();
@@ -512,7 +467,6 @@ void CoverageDB::Sample(
     }
   }
   for (auto& cross : group->crosses) {
-    SampleCross(&cross, values);
     SampleCrossBinTuples(*group, cross);
   }
 }

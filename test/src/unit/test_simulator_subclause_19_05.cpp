@@ -465,4 +465,23 @@ TEST(CovergroupInstanceSim, ADefaultBinCountsOnlyValuesNoOtherBinHolds) {
   EXPECT_EQ(FirstCoverpointHits(f.ctx, "c"), "lo=2 others=2 ");
 }
 
+TEST(CovergroupInstanceSim, ARealCoverpointIsIgnoredWhileItsGuardIsFalse) {
+  SimFixture f;
+  RunCapture(
+      "module top;\n"
+      "  real r; bit en;\n"
+      "  covergroup cg;\n"
+      "    coverpoint r iff (en) { bins lo = {[0.0:1.0]}; }\n"
+      "  endgroup\n"
+      "  cg c = new;\n"
+      "  initial begin\n"
+      "    r = 0.5; c.sample();\n"
+      "    en = 1; c.sample(); en = 0; c.sample();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+  EXPECT_EQ(FirstCoverpointHits(f.ctx, "c"), "lo=1 ");
+}
+
 }  // namespace
