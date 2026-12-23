@@ -234,7 +234,7 @@ TEST(BindDirective, ErrorBindMissingTarget) {
 TEST(BindDirective, ASystemNameOtherThanRootHeadsNoTarget) {
   auto r = Parse("bind $rot.top.c1 chk c();\n");
   EXPECT_TRUE(ReportedError(
-      r.diags, "expected identifier, got system identifier", 1, "23.11"));
+      r.diags, "identifier '$rot' shall not begin with '$'", 1, "5.6"));
 }
 
 TEST(BindDirective, TargetInstanceSelectInsideHierarchicalIdentifier) {
