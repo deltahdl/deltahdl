@@ -203,4 +203,55 @@ TEST(SetRandstateRun, AMethodSeedsAndRestoresTheObjectItsPropertyHolds) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(SetRandstateRun, SuperAndABaseScopeReachTheRunningObjectsGenerator) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class B;\n"
+          "  rand bit [31:0] v;\n"
+          "endclass\n"
+          "class D extends B;\n"
+          "  function void seed(int s); super.srandom(s); endfunction\n"
+          "  function string state(); return super.get_randstate(); "
+          "endfunction\n"
+          "  function void restore(string s); super.set_randstate(s); "
+          "endfunction\n"
+          "endclass\n"
+          "class E extends B;\n"
+          "  function void seed(int s); B::srandom(s); endfunction\n"
+          "  function string state(); return B::get_randstate(); endfunction\n"
+          "  function void restore(string s); B::set_randstate(s); "
+          "endfunction\n"
+          "endclass\n"
+          "module t;\n"
+          "  D d = new;\n"
+          "  E e = new;\n"
+          "  string held_d, held_e;\n"
+          "  bit [31:0] first;\n"
+          "  initial begin\n"
+          "    d.seed(7);\n"
+          "    e.seed(7);\n"
+          "    held_d = d.state();\n"
+          "    held_e = e.state();\n"
+          "    $display(\"%0d %0d\", held_d == d.get_randstate(), held_e == "
+          "e.get_randstate());\n"
+          "    void'(d.randomize());\n"
+          "    void'(e.randomize());\n"
+          "    first = d.v;\n"
+          "    $display(\"%0d\", e.v == first);\n"
+          "    void'(d.randomize());\n"
+          "    void'(e.randomize());\n"
+          "    $display(\"%0d %0d\", d.v == first, e.v == first);\n"
+          "    d.restore(held_d);\n"
+          "    e.restore(held_e);\n"
+          "    void'(d.randomize());\n"
+          "    void'(e.randomize());\n"
+          "    $display(\"%0d %0d\", d.v == first, e.v == first);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1 1\n1\n0 0\n1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

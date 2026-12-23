@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -71,48 +72,60 @@ static void AddSoftSteps(const ClassMember* m, std::vector<RandInfo>& rands,
   }
 }
 
-static void AddUniqueName(std::string_view name, std::vector<RandInfo>& rands,
-                          std::vector<std::string>& out) {
-  if (FindRand(rands, name)) {
-    out.push_back(std::string(name));
+namespace {
+
+struct SelectedIndexes {
+  int64_t low;
+  int64_t high;
+};
+
+SelectedIndexes IndexesOf(const Expr& select, RandomizeCtx& rc) {
+  ConstraintEvalScope scope(rc.obj, rc.ctx);
+  auto bound = [&rc](const Expr* e) {
+    return SelectBoundValue(EvalExpr(e, rc.ctx, rc.arena));
+  };
+  const int64_t kFirst = bound(select.index);
+  if (select.index_end == nullptr) return {.low = kFirst, .high = kFirst};
+  const int64_t kSecond = bound(select.index_end);
+  if (select.is_part_select_plus) {
+    return {.low = kFirst, .high = kFirst + kSecond - 1};
+  }
+  if (select.is_part_select_minus) {
+    return {.low = kFirst - kSecond + 1, .high = kFirst};
+  }
+  return {.low = std::min(kFirst, kSecond), .high = std::max(kFirst, kSecond)};
+}
+
+std::vector<std::string> UniqueMemberKeys(const Expr* item, RandomizeCtx& rc) {
+  constexpr std::string_view kThisPrefix = "this.";
+  std::vector<std::string> keys;
+  if (item->kind != ExprKind::kSelect) {
+    std::string path = OperandPath(item);
+    if (path.starts_with(kThisPrefix)) path.erase(0, kThisPrefix.size());
+    keys.push_back(std::move(path));
+    return keys;
+  }
+  const SelectedIndexes kIndexes = IndexesOf(*item, rc);
+  for (const std::string& array : UniqueMemberKeys(item->base, rc)) {
+    for (int64_t i = kIndexes.low; i <= kIndexes.high; ++i)
+      keys.push_back(ClassArrayElementKey(array, i));
+  }
+  return keys;
+}
+
+void AddUniqueKey(const std::string& key, std::vector<RandInfo>& rands,
+                  const RandomizeCtx& rc, std::vector<std::string>& out) {
+  if (IsJointVariable(key, rc) || FindRand(rands, key) != nullptr) {
+    out.push_back(key);
     return;
   }
-  for (const auto& ri : rands) {
-    if (ri.array_base == name && !ri.var.is_array_size) out.push_back(ri.name);
+  const std::string kElements = key + "[";
+  for (const RandInfo& ri : rands) {
+    if (ri.name.starts_with(kElements)) out.push_back(ri.name);
   }
 }
 
-static void AddUniqueSelect(const Expr* item, std::vector<RandInfo>& rands,
-                            RandomizeCtx& rc, std::vector<std::string>& out) {
-  auto bound = [&rc](const Expr* e) {
-    ConstraintEvalScope scope(rc.obj, rc.ctx);
-    Logic4Vec v = EvalExpr(e, rc.ctx, rc.arena);
-    return v.is_signed ? SignExtend(v.ToUint64(), v.width)
-                       : static_cast<int64_t>(v.ToUint64());
-  };
-  int64_t lo = bound(item->index);
-  int64_t hi = item->index_end != nullptr ? bound(item->index_end) : lo;
-  if (lo > hi) std::swap(lo, hi);
-  for (int64_t i = lo; i <= hi; ++i) {
-    std::string name = ClassArrayElementKey(item->base->text, i);
-    if (FindRand(rands, name)) out.push_back(name);
-  }
-}
-
-static void AddUniqueMember(const Expr* item, std::vector<RandInfo>& rands,
-                            RandomizeCtx& rc, std::vector<std::string>& out) {
-  if (item == nullptr) return;
-  if (item->kind == ExprKind::kIdentifier) {
-    AddUniqueName(item->text, rands, out);
-  } else if (item->kind == ExprKind::kSelect && item->base != nullptr &&
-             item->base->kind == ExprKind::kIdentifier &&
-             item->index != nullptr) {
-    AddUniqueSelect(item, rands, rc, out);
-  } else if (item->kind == ExprKind::kMemberAccess) {
-    std::string name = JointVariableName(item, rc);
-    if (!name.empty()) out.push_back(std::move(name));
-  }
-}
+}  // namespace
 
 static void AddUniqueConstraints(const ClassMember* m,
                                  std::vector<RandInfo>& rands, RandomizeCtx& rc,
@@ -120,8 +133,10 @@ static void AddUniqueConstraints(const ClassMember* m,
   for (const auto& group : m->constraint_unique_refs) {
     ConstraintExpr ce;
     ce.kind = ConstraintKind::kUnique;
-    for (const Expr* item : group)
-      AddUniqueMember(item, rands, rc, ce.unique_vars);
+    for (const Expr* item : group) {
+      for (const std::string& key : UniqueMemberKeys(item, rc))
+        AddUniqueKey(key, rands, rc, ce.unique_vars);
+    }
     ce.ref_vars = ce.unique_vars;
     block.constraints.push_back(std::move(ce));
   }

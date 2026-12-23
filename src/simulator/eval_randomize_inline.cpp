@@ -157,12 +157,11 @@ void BindCallersMembers(const Expr* expr, ClassObject* obj, SimContext& ctx,
   if (block == nullptr || caller == nullptr || caller == obj) return;
   std::unordered_set<std::string_view> listed(expr->with_restrict_ids.begin(),
                                               expr->with_restrict_ids.end());
-  std::unordered_set<std::string_view> bound;
   for (std::string_view name : InlineIdentifiers(block)) {
     bool objects = expr->with_has_parens ? listed.count(name) != 0
                                          : DeclaresProperty(obj->type, name);
     if (objects || !DeclaresProperty(caller->type, name) ||
-        ctx.FindLocalVariable(name) != nullptr || !bound.insert(name).second) {
+        ctx.FindLocalVariable(name) != nullptr) {
       continue;
     }
     BindPropertyValue(name, *caller, ctx, arena);
@@ -172,15 +171,12 @@ void BindCallersMembers(const Expr* expr, ClassObject* obj, SimContext& ctx,
 void BindCallersVariables(const Expr* expr, ClassObject* obj, SimContext& ctx,
                           Arena& arena) {
   const ClassMember* block = expr->inline_constraint;
-  if (block == nullptr || !expr->with_has_parens || obj->type == nullptr) {
-    return;
-  }
+  if (block == nullptr || !expr->with_has_parens) return;
   std::unordered_set<std::string_view> listed(expr->with_restrict_ids.begin(),
                                               expr->with_restrict_ids.end());
-  std::unordered_set<std::string_view> bound;
   for (std::string_view name : InlineIdentifiers(block)) {
     if (listed.count(name) != 0 || !DeclaresProperty(obj->type, name) ||
-        ctx.FindLocalVariable(name) != nullptr || !bound.insert(name).second) {
+        ctx.FindLocalVariable(name) != nullptr) {
       continue;
     }
     const Variable* var = ctx.FindVariable(name);

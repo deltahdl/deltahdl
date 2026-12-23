@@ -262,12 +262,29 @@ ClassObject* ExprReceiverObject(const Expr* expr, std::string_view method,
 bool NamesOwnHandle(std::string_view name, SimContext& ctx) {
   const ClassTypeInfo* cls = ctx.CurrentMethodClass();
   return cls != nullptr && ctx.FindLocalVariable(name) == nullptr &&
-         !PropertyClassName(ctx.CurrentThis(), cls, name, ctx).empty() &&
-         !PropertyIsArray(cls, name, ctx);
+         !PropertyClassName(ctx.CurrentThis(), cls, name, ctx).empty();
+}
+
+const Expr* ScopeOfMethod(const Expr* expr, std::string_view method) {
+  const Expr* callee = expr->lhs;
+  const bool kScoped =
+      callee != nullptr && callee->kind == ExprKind::kMemberAccess &&
+      callee->is_scope_resolution && callee->rhs->text == method;
+  return kScoped ? callee->lhs : nullptr;
+}
+
+ClassObject* RunningObjectOfClass(const Expr* scope, SimContext& ctx,
+                                  Arena& arena) {
+  ClassObject* self = ctx.CurrentThis();
+  if (self == nullptr) return nullptr;
+  const ClassTypeInfo* named = ClassOfScope(scope, ctx, arena);
+  return self->LevelOf(named) != nullptr ? self : nullptr;
 }
 
 ClassObject* ObjectMethodReceiver(const Expr* expr, std::string_view method,
                                   SimContext& ctx, Arena& arena) {
+  if (const Expr* scope = ScopeOfMethod(expr, method))
+    return RunningObjectOfClass(scope, ctx, arena);
   MethodCallParts parts;
   if (!ExtractHandleMethodCallParts(expr, arena, parts))
     return ExprReceiverObject(expr, method, ctx, arena);
@@ -329,12 +346,10 @@ std::vector<RandInfo> MakeScopeRandVariables(
   std::vector<RandInfo> rands;
   rands.reserve(targets.size());
   for (size_t i = 0; i < targets.size(); ++i) {
-    uint32_t w = targets[i]->value.width;
-    if (w == 0) w = 32;
     RandInfo ri;
     ri.name = names[i];
     ri.var.name = names[i];
-    ri.var.width = w;
+    ri.var.width = targets[i]->value.width;
     ri.var.is_signed = targets[i]->is_signed;
     ri.var.BindDomainToDeclaredRange();
     ri.var.value = ri.var.ValueFromBits(targets[i]->value.ToUint64());
@@ -367,10 +382,9 @@ void WriteBackScopeSolved(const std::vector<Variable*>& targets,
       targets[i]->value = SolvedValue(rands[i], solver, "", arena);
       continue;
     }
-    uint32_t w = targets[i]->value.width;
-    if (w == 0) w = 32;
-    targets[i]->value = MakeLogic4VecVal(
-        arena, w, static_cast<uint64_t>(solver.GetValue(names[i])));
+    targets[i]->value =
+        MakeLogic4VecVal(arena, targets[i]->value.width,
+                         static_cast<uint64_t>(solver.GetValue(names[i])));
   }
 }
 
@@ -380,31 +394,29 @@ struct ScopeTargets {
   std::vector<std::pair<Variable*, FieldTarget>> properties;
 };
 
-static bool ResolveScopeTargets(const Expr* expr, SimContext& ctx, Arena& arena,
-                                ScopeTargets& out) {
+static ScopeTargets ResolveScopeTargets(const Expr* expr, SimContext& ctx,
+                                        Arena& arena) {
+  ScopeTargets out;
   for (const Expr* arg : expr->args) {
-    if (arg == nullptr || arg->kind != ExprKind::kIdentifier) return false;
     Variable* var = ctx.FindVariable(arg->text);
     if (var == nullptr) {
-      FieldTarget field = ResolveBarePropertyTarget(arg->text, ctx);
-      if (!field.HasDeposit()) return false;
       var = arena.Create<Variable>();
       var->value = EvalExpr(arg, ctx, arena);
       var->is_signed = var->value.is_signed;
-      out.properties.emplace_back(var, field);
+      out.properties.emplace_back(var,
+                                  ResolveBarePropertyTarget(arg->text, ctx));
     }
     out.vars.push_back(var);
     out.names.emplace_back(arg->text);
   }
-  return true;
+  return out;
 }
 
 bool TryEvalScopeRandomizeCall(const Expr* expr, SimContext& ctx, Arena& arena,
                                Logic4Vec& out) {
   if (!IsScopeRandomizeForm(expr, ctx)) return false;
 
-  ScopeTargets scope;
-  if (!ResolveScopeTargets(expr, ctx, arena, scope)) return false;
+  ScopeTargets scope = ResolveScopeTargets(expr, ctx, arena);
   std::vector<Variable*>& targets = scope.vars;
   std::vector<std::string>& names = scope.names;
 
@@ -569,6 +581,10 @@ bool PathThroughHandle(const ModeTarget& t, SimContext& ctx) {
 
 bool ResolveModeTarget(const Expr* expr, std::string_view method,
                        SimContext& ctx, Arena& arena, ModeTarget& out) {
+  if (const Expr* scope = ScopeOfMethod(expr, method)) {
+    out.obj = RunningObjectOfClass(scope, ctx, arena);
+    return out.obj != nullptr;
+  }
   std::string_view obj_name;
   bool named = method == "rand_mode"
                    ? ExtractRandModeParts(expr, obj_name, out.name, out.element)
@@ -653,7 +669,6 @@ bool TryEvalObjectRandMode(const Expr* expr, SimContext& ctx, Arena& arena,
   }
 
   if (expr->args.empty()) {
-    if (var_name.empty()) return false;
     bool active = IsObjectRandActive(obj, var_name);
     out = MakeLogic4VecVal(arena, 32, active ? 1 : 0);
     return true;

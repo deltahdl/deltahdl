@@ -193,4 +193,81 @@ TEST(UniquenessCases, ARealBesideAnIntegerIsReported) {
                             4, "18.5.4"));
 }
 
+TEST(UniquenessCases, MembersNamedThroughThisDiffer) {
+  EXPECT_EQ(RunSrc(Tries("  rand bit [1:0] x, y, a[2];\n"
+                         "  constraint c { unique {this.x, y, this.a[1]}; }\n",
+                         "o.randomize()",
+                         "o.x != o.y && o.x != o.a[1] && o.y != o.a[1]")),
+            "16\n");
+}
+
+TEST(UniquenessCases, ElementsOfATwoDimensionalArrayDifferFromAScalar) {
+  EXPECT_EQ(RunSrc(Tries("  rand bit [1:0] m[2][2], x;\n"
+                         "  constraint c { unique {m[0][1], m[1][0], x}; }\n",
+                         "o.randomize()",
+                         "o.m[0][1] != o.m[1][0] && o.m[0][1] != o.x && "
+                         "o.m[1][0] != o.x")),
+            "16\n");
+}
+
+TEST(UniquenessCases, ARowOfATwoDimensionalArrayAddsItsLeaves) {
+  EXPECT_EQ(RunSrc(Tries("  rand bit [1:0] m[2][2], x, y;\n"
+                         "  constraint c { unique {m[1], x, y}; }\n",
+                         "o.randomize()",
+                         "o.m[1][0] != o.m[1][1] && o.m[1][0] != o.x && "
+                         "o.m[1][0] != o.y && o.m[1][1] != o.x && "
+                         "o.m[1][1] != o.y && o.x != o.y")),
+            "16\n");
+}
+
+TEST(UniquenessCases, ASliceOfARowAddsTheElementsItSelects) {
+  EXPECT_EQ(RunSrc(Tries("  rand bit [1:0] m[2][4], x;\n"
+                         "  constraint c { unique {m[1][0:2], x}; }\n",
+                         "o.randomize()",
+                         "o.m[1][0] != o.m[1][1] && o.m[1][0] != o.m[1][2] && "
+                         "o.m[1][1] != o.m[1][2] && o.m[1][0] != o.x && "
+                         "o.m[1][1] != o.x && o.m[1][2] != o.x")),
+            "16\n");
+}
+
+TEST(UniquenessCases, ASliceOfRowsAddsTheLeavesOfEachRow) {
+  EXPECT_EQ(RunSrc(Tries("  rand bit [1:0] m[3][2];\n"
+                         "  constraint c { unique {m[1:2]}; }\n",
+                         "o.randomize()",
+                         "o.m[1][0] != o.m[1][1] && o.m[1][0] != o.m[2][0] && "
+                         "o.m[1][0] != o.m[2][1] && o.m[1][1] != o.m[2][0] && "
+                         "o.m[1][1] != o.m[2][1] && o.m[2][0] != o.m[2][1]")),
+            "16\n");
+}
+
+TEST(UniquenessCases, AnIndexedSliceAddsAsManyElementsAsItsWidth) {
+  EXPECT_EQ(RunSrc(Tries("  rand bit [1:0] v[6];\n"
+                         "  constraint c { unique {v[0+:4]}; }\n",
+                         "o.randomize()", kDistinct4)),
+            "16\n");
+  EXPECT_EQ(RunSrc(Tries("  rand bit [1:0] v[6];\n"
+                         "  constraint c { unique {v[3-:4]}; }\n",
+                         "o.randomize()", kDistinct4)),
+            "16\n");
+}
+
+TEST(UniquenessCases, AnUnsignedIndexNamesTheElementItCounts) {
+  EXPECT_EQ(RunSrc(Tries("  bit [1:0] k = 3;\n"
+                         "  rand bit [1:0] a[4], x, y;\n"
+                         "  constraint c { unique {a[k], x, y}; }\n",
+                         "o.randomize()",
+                         "o.a[3] != o.x && o.a[3] != o.y && o.x != o.y")),
+            "16\n");
+}
+
+TEST(UniquenessCases, MembersOfAnUnpackedStructureDiffer) {
+  EXPECT_EQ(RunSrc(Tries("  typedef struct { rand bit [1:0] a, b; } s_t;\n"
+                         "  rand s_t s;\n"
+                         "  rand bit [1:0] x;\n"
+                         "  constraint c { unique {s.a, s.b, x}; }\n",
+                         "o.randomize()",
+                         "o.s.a != o.s.b && o.s.a != o.x && o.s.b != o.x")),
+            "16\n");
+}
+
 }  // namespace

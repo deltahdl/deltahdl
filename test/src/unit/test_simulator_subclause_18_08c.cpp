@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -407,6 +408,62 @@ TEST(RandModeCases, TheObjectCallPassesOverAMemberThatIsNotRandom) {
                             "    $display(\"%0d %0d\", c.x.rand_mode(), "
                             "c.k.rand_mode());\n")),
             "0 0\n0 1\n");
+}
+
+TEST(RandModeCases, SuperAndABaseScopeSetTheModesOfTheRunningObject) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class B;\n"
+          "  rand bit [3:0] x, y, a[2];\n"
+          "endclass\n"
+          "class D extends B;\n"
+          "  rand bit [3:0] z;\n"
+          "  function void all_off(); super.rand_mode(0); endfunction\n"
+          "  function void all_on(); B::rand_mode(1); endfunction\n"
+          "  function void x_off(); super.x.rand_mode(0); endfunction\n"
+          "  function void element_off(); super.a[1].rand_mode(0); "
+          "endfunction\n"
+          "  function int x_mode(); return super.x.rand_mode(); endfunction\n"
+          "endclass\n"
+          "module t;\n"
+          "  D d = new, other = new;\n"
+          "  initial begin\n"
+          "    d.all_off();\n"
+          "    $display(\"%0d %0d %0d\", d.x.rand_mode(), d.y.rand_mode(), "
+          "d.z.rand_mode());\n"
+          "    d.all_on();\n"
+          "    $display(\"%0d %0d %0d\", d.x.rand_mode(), d.y.rand_mode(), "
+          "d.z.rand_mode());\n"
+          "    d.x_off();\n"
+          "    d.element_off();\n"
+          "    $display(\"%0d %0d %0d\", d.x.rand_mode(), d.y.rand_mode(), "
+          "d.x_mode());\n"
+          "    $display(\"%0d %0d\", d.a[0].rand_mode(), d.a[1].rand_mode());\n"
+          "    $display(\"%0d %0d\", other.x.rand_mode(), other.x_mode());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "0 0 0\n1 1 1\n0 1 0\n1 0\n1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(RandModeCases, ACallThroughANullVariableIsReported) {
+  SimFixture f;
+  auto* design = ElaborateSrc(
+      "class C;\n"
+      "  rand bit [3:0] x;\n"
+      "endclass\n"
+      "module t;\n"
+      "  C o;\n"
+      "  initial o.rand_mode(0);\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  LowerAndRun(design, f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "method 'rand_mode' called through the null handle 'o'", 6, "8.4"));
 }
 
 }  // namespace

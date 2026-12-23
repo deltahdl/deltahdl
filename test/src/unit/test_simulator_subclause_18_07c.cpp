@@ -434,4 +434,29 @@ TEST(InlineConstraintCases, ACharacterIsReadInARestrictedBlockPastAMember) {
             "66\n89\n");
 }
 
+TEST(InlineConstraintCases,
+     ARestrictedBlockCallsTheCallersFunctionNotTheObjectsProperty) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "class C;\n"
+                "  rand bit [3:0] x;\n"
+                "  int f = 1, n = 2;\n"
+                "endclass\n"
+                "module t;\n"
+                "  int n = 6;\n"
+                "  function automatic int f(int a); return a + 4; endfunction\n"
+                "  C c = new;\n"
+                "  int r;\n"
+                "  initial begin\n"
+                "    r = c.randomize() with (x) { x == f(3); };\n"
+                "    $display(\"%0d %0d\", r, c.x);\n"
+                "    r = c.randomize() with (x) { x >= n; x <= n; };\n"
+                "    $display(\"%0d %0d\", r, c.x);\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "1 7\n1 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

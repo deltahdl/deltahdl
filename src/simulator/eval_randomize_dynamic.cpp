@@ -50,16 +50,13 @@ bool IsSizeCall(const Expr* e, const ClassTypeInfo* type, SimContext& ctx,
     if (!e->args.empty() || e->with_expr != nullptr) return false;
     access = e->lhs;
   }
-  if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-      access->is_scope_resolution || access->lhs == nullptr ||
-      access->rhs == nullptr || access->lhs->kind != ExprKind::kIdentifier ||
-      access->rhs->kind != ExprKind::kIdentifier ||
+  if (access->kind != ExprKind::kMemberAccess || access->is_scope_resolution ||
+      access->lhs->kind != ExprKind::kIdentifier ||
       access->rhs->text != "size") {
     return false;
   }
-  const auto* prop = FindClassArrayProperty(type, access->lhs->text);
   const ClassTypeInfo* level = nullptr;
-  if ((prop == nullptr || !prop->is_dynamic) &&
+  if (FindClassArrayProperty(type, access->lhs->text) == nullptr &&
       QueueMember(type, access->lhs->text, ctx, level) == nullptr) {
     return false;
   }
@@ -225,14 +222,16 @@ void AddAssocElements(const ClassMember* m, const ClassTypeInfo* level,
 void AddObjectSizedMember(const ClassMember* m, const ClassTypeInfo* lvl,
                           std::vector<RandInfo>& rands, RandomizeCtx& rc) {
   if (IsAssocPropertyDecl(m, lvl, rc.ctx)) {
-    AssocArrayObject* aa = ClassAssocProperty(rc.obj, lvl, m->name, rc.ctx);
-    if (aa != nullptr && !m->is_static)
-      AddAssocElements(m, lvl, *aa, rands, rc);
+    if (!m->is_static) {
+      AddAssocElements(
+          m, lvl, *ClassAssocProperty(rc.obj, lvl, m->name, rc.ctx), rands, rc);
+    }
     return;
   }
   if (IsQueuePropertyDecl(m, lvl, rc.ctx)) {
-    QueueObject* queue = ClassQueueProperty(rc.obj, lvl, m->name, rc.ctx);
-    if (queue != nullptr && !m->is_static) {
+    if (!m->is_static) {
+      const QueueObject* queue =
+          ClassQueueProperty(rc.obj, lvl, m->name, rc.ctx);
       AddDynamicArray(
           {m, lvl, static_cast<int64_t>(queue->elements.size()), true}, rands,
           rc);

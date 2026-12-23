@@ -194,4 +194,16 @@ TEST(VariableOrderingRun, AnOrderingLeavesTheOtherVariablesToTheirConstraints) {
             "16\n");
 }
 
+TEST(VariableOrderingRun, AnOrderingOverAnArrayElementNeverFailsTheSolve) {
+  const std::string kDecls =
+      "  rand bit [3:0] a[2], x;\n"
+      "  constraint k { a[0] == 5; x == 9; }\n";
+  EXPECT_EQ(Held(kDecls + "  constraint order { solve a[0] before x; }\n",
+                 "o.a[0] == 5 && o.x == 9"),
+            "16\n");
+  EXPECT_EQ(Held(kDecls + "  constraint order { solve x before a[0]; }\n",
+                 "o.a[0] == 5 && o.x == 9"),
+            "16\n");
+}
+
 }  // namespace

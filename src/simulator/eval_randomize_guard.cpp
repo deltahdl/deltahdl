@@ -129,10 +129,7 @@ void AttachConstraintGuard(const Expr* rel,
                            const std::function<bool(const Expr*)>& refs_rand,
                            ClassObject* owner, RandomizeCtx& rc,
                            ConstraintExpr& out) {
-  if (rel == nullptr || rel->kind != ExprKind::kBinary ||
-      rel->op != TokenKind::kArrow || rel->lhs == nullptr) {
-    return;
-  }
+  if (rel->kind != ExprKind::kBinary || rel->op != TokenKind::kArrow) return;
   out.has_guard = true;
   out.guard = BuildGuardPredicate(rel->lhs, refs_rand, owner, rc);
 }

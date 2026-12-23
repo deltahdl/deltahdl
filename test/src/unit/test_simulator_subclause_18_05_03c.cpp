@@ -395,4 +395,21 @@ TEST(DistributionCases, ARangeAcrossBitSixtyThreeGivesEachOfItsValues) {
             "111 0\n");
 }
 
+TEST(DistributionCases, ADistOverASumThatListsEverySumLeavesTheSolve) {
+  EXPECT_EQ(RunHolds(Holds(std::string(kMX) +
+                               "  constraint c { a inside {[0:7]}; b inside "
+                               "{[0:7]}; a + b dist {[0:14] :/ 1}; x == 6; }\n",
+                           "o.a + o.b < 15 && o.x == 6")),
+            "32\n");
+}
+
+TEST(DistributionCases, ASoftDistOverASumThatCannotHoldIsDiscarded) {
+  EXPECT_EQ(RunHolds(Holds(std::string(kMX) +
+                               "  constraint c { a inside {[0:7]}; b inside "
+                               "{[0:7]}; soft a + b dist {99 := 1}; x == 6; "
+                               "}\n",
+                           "o.a + o.b < 15 && o.x == 6")),
+            "32\n");
+}
+
 }  // namespace

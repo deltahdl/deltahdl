@@ -282,4 +282,101 @@ TEST(RandomizeMethodRun, ANullPropertyIsReportedOnce) {
       "method 'randomize' called through the null handle 'c'", 6, "8.4"));
 }
 
+TEST(RandomizeMethodRun, SuperAndABaseScopeRandomizeTheWholeRunningObject) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class B;\n"
+          "  rand bit [3:0] x;\n"
+          "  constraint c { x == 5; }\n"
+          "endclass\n"
+          "class D extends B;\n"
+          "  rand bit [3:0] y;\n"
+          "  constraint d { y == x + 2; }\n"
+          "  function int through_super(); return super.randomize(); "
+          "endfunction\n"
+          "  function int through_scope(); return B::randomize(); endfunction\n"
+          "  function int through_own_scope(); return D::randomize(); "
+          "endfunction\n"
+          "  function int with_block();\n"
+          "    return super.randomize() with { x > 4; x < 6; };\n"
+          "  endfunction\n"
+          "  function int with_contradiction();\n"
+          "    return super.randomize() with { x == 6; };\n"
+          "  endfunction\n"
+          "  function void clear(); x = 0; y = 0; endfunction\n"
+          "endclass\n"
+          "module t;\n"
+          "  B other = new;\n"
+          "  D d = new;\n"
+          "  int r;\n"
+          "  initial begin\n"
+          "    r = d.through_super();\n"
+          "    $display(\"%0d %0d %0d\", r, d.x, d.y);\n"
+          "    d.clear();\n"
+          "    r = d.through_scope();\n"
+          "    $display(\"%0d %0d %0d\", r, d.x, d.y);\n"
+          "    d.clear();\n"
+          "    r = d.through_own_scope();\n"
+          "    $display(\"%0d %0d %0d\", r, d.x, d.y);\n"
+          "    d.clear();\n"
+          "    r = d.with_block();\n"
+          "    $display(\"%0d %0d %0d\", r, d.x, d.y);\n"
+          "    r = d.with_contradiction();\n"
+          "    $display(\"%0d %0d\", r, other.x);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1 5 7\n1 5 7\n1 5 7\n1 5 7\n0 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(RandomizeMethodRun,
+     ASpecializedOrPackagedBaseScopeRandomizesTheRunningObject) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package p;\n"
+                 "  class B;\n"
+                 "    rand bit [3:0] x;\n"
+                 "    constraint c { x == 5; }\n"
+                 "  endclass\n"
+                 "endpackage\n"
+                 "class G #(int N = 1);\n"
+                 "  rand bit [3:0] x;\n"
+                 "  constraint c { x == N; }\n"
+                 "endclass\n"
+                 "class D extends p::B;\n"
+                 "  function int go(); return p::B::randomize(); endfunction\n"
+                 "endclass\n"
+                 "class E extends G #(9);\n"
+                 "  function int go(); return G#(9)::randomize(); endfunction\n"
+                 "endclass\n"
+                 "class Apart;\n"
+                 "  bit [3:0] x = 3;\n"
+                 "  function int go();\n"
+                 "    bit [3:0] v;\n"
+                 "    int ok;\n"
+                 "    ok = std::randomize(v) with { v == 12; };\n"
+                 "    return ok * 100 + v;\n"
+                 "  endfunction\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  D d = new;\n"
+                 "  E e = new;\n"
+                 "  Apart a = new;\n"
+                 "  int r;\n"
+                 "  initial begin\n"
+                 "    r = d.go();\n"
+                 "    $display(\"%0d %0d\", r, d.x);\n"
+                 "    r = e.go();\n"
+                 "    $display(\"%0d %0d\", r, e.x);\n"
+                 "    r = a.go();\n"
+                 "    $display(\"%0d %0d\", r, a.x);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 5\n1 9\n112 3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

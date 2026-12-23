@@ -260,4 +260,44 @@ TEST(ConstraintModeCases, APackagesHandleTurnsItsObjectsBlocksOff) {
             "1\n0\n");
 }
 
+TEST(ConstraintModeCases, SuperAndABaseScopeSetTheBlocksOfTheRunningObject) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class B;\n"
+          "  rand bit [3:0] x;\n"
+          "  constraint c { x == 5; }\n"
+          "  constraint c2 { x < 9; }\n"
+          "endclass\n"
+          "class D extends B;\n"
+          "  function void all_off(); super.constraint_mode(0); endfunction\n"
+          "  function void all_on(); B::constraint_mode(1); endfunction\n"
+          "  function void c_off(); super.c.constraint_mode(0); endfunction\n"
+          "  function int c_mode(); return super.c.constraint_mode(); "
+          "endfunction\n"
+          "endclass\n"
+          "module t;\n"
+          "  D d = new, other = new;\n"
+          "  int r;\n"
+          "  initial begin\n"
+          "    d.all_off();\n"
+          "    r = d.randomize() with { x == 12; };\n"
+          "    $display(\"%0d %0d %0d %0d\", d.c.constraint_mode(), "
+          "d.c2.constraint_mode(), r, d.x);\n"
+          "    d.all_on();\n"
+          "    r = d.randomize();\n"
+          "    $display(\"%0d %0d %0d %0d\", d.c.constraint_mode(), "
+          "d.c2.constraint_mode(), r, d.x);\n"
+          "    d.c_off();\n"
+          "    r = d.randomize() with { x == 7; };\n"
+          "    $display(\"%0d %0d %0d %0d\", d.c_mode(), "
+          "d.c2.constraint_mode(), r, d.x);\n"
+          "    $display(\"%0d\", other.c_mode());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "0 0 1 12\n1 1 1 5\n0 1 1 7\n1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

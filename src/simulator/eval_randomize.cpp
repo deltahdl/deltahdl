@@ -495,18 +495,11 @@ void InvokePreRandomize(ClassObject* obj, const Expr* expr, SimContext& ctx,
 
 ClassObject* ResolveRandomizeTarget(SimContext& ctx,
                                     const MethodCallParts& parts) {
-  if (parts.var_name == "this") {
-    auto* self = ctx.CurrentThis();
-    return (self != nullptr && self->type != nullptr) ? self : nullptr;
+  if (parts.var_name == "this" || parts.var_name == "super") {
+    return ctx.CurrentThis();
   }
   if (ctx.GetVariableClassType(parts.var_name).empty()) return nullptr;
-  auto* var = ctx.FindVariable(parts.var_name);
-  if (!var) return nullptr;
-  uint64_t handle = var->value.ToUint64();
-  if (handle == kNullClassHandle) return nullptr;
-  ClassObject* obj = ctx.GetClassObject(handle);
-  if (!obj || !obj->type) return nullptr;
-  return obj;
+  return ctx.GetClassObject(ctx.FindVariable(parts.var_name)->value.ToUint64());
 }
 
 Logic4Vec SolvedValue(const RandInfo& ri, const ConstraintSolver& solver,

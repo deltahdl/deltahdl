@@ -147,4 +147,41 @@ TEST(RandomStructureMembers, AnArrayOfStructuresLeavesTheRestSolved) {
             kAll);
 }
 
+TEST(RandomStaticMembers, StaticContainersKeepTheirSizesAndANullHandleStays) {
+  EXPECT_EQ(
+      CountHeld("module t;\n"
+                "  class A;\n"
+                "    rand bit [3:0] v;\n"
+                "  endclass\n"
+                "  class C;\n"
+                "    static rand A h;\n"
+                "    static rand bit [3:0] q[$] = '{1, 2};\n"
+                "    static rand bit [3:0] aa[string];\n"
+                "    rand bit [3:0] x;\n"
+                "    constraint k { x == 9; }\n"
+                "    function new(); aa[\"k\"] = 3; endfunction\n"
+                "  endclass\n"
+                "  int bad = 0;\n"
+                "  initial begin\n"
+                "    static C c = new;\n"
+                "    repeat (10) begin\n"
+                "      if (c.randomize() != 1 || c.x != 9) bad++;\n"
+                "      if (c.h != null || c.q.size() != 2) bad++;\n"
+                "      if (c.aa.num() != 1 || c.aa.exists(\"k\") != 1) bad++;\n"
+                "    end\n"
+                "    $display(\"%0d\", bad);\n"
+                "  end\n"
+                "endmodule\n"),
+      "0\n");
+}
+
+TEST(RandomStructureMembers, AMemberBesideANestedStructureMeetsItsConstraint) {
+  EXPECT_EQ(Held("  typedef struct { rand bit [3:0] v; } in_t;\n"
+                 "  typedef struct { rand in_t n; rand bit [3:0] w; } out_t;\n"
+                 "  rand out_t s;\n"
+                 "  constraint k { s.w == 6; }\n",
+                 "o.s.w == 6"),
+            kAll);
+}
+
 }  // namespace

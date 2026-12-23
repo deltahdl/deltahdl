@@ -31,10 +31,10 @@ const StructTypeInfo* PropertyLayout(std::string_view name,
 bool AddRandStructMembers(const ClassMember* m, const ClassTypeInfo* level,
                           SimContext& ctx, std::vector<RandInfo>& out) {
   const StructTypeInfo* layout = PropertyLayout(m->name, level, ctx);
-  if (layout == nullptr || layout->is_packed || layout->is_union) return false;
+  if (layout == nullptr || layout->is_packed) return false;
   for (const StructFieldInfo& field : layout->fields) {
-    if (!(field.is_rand || field.is_randc) || field.width == 0 ||
-        field.elem_count != 0 || field.is_dynamic || field.nested != nullptr) {
+    if (!(field.is_rand || field.is_randc) || field.elem_count != 0 ||
+        field.is_dynamic || field.nested != nullptr) {
       continue;
     }
     RandInfo info;

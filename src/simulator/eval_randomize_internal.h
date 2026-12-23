@@ -112,6 +112,7 @@ struct JointVarScope {
   std::unordered_set<std::string> names = {};
 };
 
+std::string OperandPath(const Expr* e);
 bool IsJointVariable(const std::string& name, const RandomizeCtx& rc);
 std::string JointVariableName(const Expr* e, const RandomizeCtx& rc);
 bool TryJointRelation(const Expr* rel, std::vector<RandInfo>& rands,
