@@ -20,6 +20,7 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
+#include "simulator/assoc_element.h"
 #include "simulator/class_enum_members.h"
 #include "simulator/class_object.h"
 #include "simulator/class_specialization.h"
@@ -512,7 +513,6 @@ static const QueueObject* ElementQueueTemplate(
   q->elem_width = prop.width;
   q->is_4state = prop.is_4state;
   q->is_signed = prop.is_signed;
-  q->holds_strings = prop.is_string;
   ApplyElementDims(q, trailing, levels);
   return q;
 }
@@ -632,8 +632,9 @@ static void ShapeElementQueueTemplate(const ClassTypeInfo* info,
   auto* shaped = arena.Create<QueueObject>(*prop->element_queue);
   shaped->elem_width = prop->is_string ? 0 : prop->width;
   ctx.PushMethodClass(info);
-  ShapePackedElements(&ClassDeclaredType(member->data_type, info, ctx), shaped,
-                      ctx, arena);
+  const DataType& element = ClassDeclaredType(member->data_type, info, ctx);
+  ShapePackedElements(&element, shaped, ctx, arena);
+  shaped->element_kind = DeclaredElementKind(element, ctx);
   ctx.PopMethodClass();
   prop->element_queue = shaped;
 }

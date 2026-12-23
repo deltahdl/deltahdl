@@ -311,7 +311,7 @@ static std::vector<size_t> QueueSortOrder(const QueueObject& q,
   const auto& elems = q.elements;
   std::vector<size_t> order(elems.size());
   for (size_t i = 0; i < order.size(); ++i) order[i] = i;
-  if (q.holds_strings && !q.elements_are_queues) {
+  if (q.element_kind == ElementKind::kString && !q.elements_are_queues) {
     std::vector<std::string> text;
     text.reserve(elems.size());
     for (const auto& e : elems) text.push_back(Logic4VecToString(e));

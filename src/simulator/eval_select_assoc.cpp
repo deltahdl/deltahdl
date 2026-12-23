@@ -16,7 +16,7 @@
 namespace delta {
 
 void TakeElementType(const AssocArrayObject& aa, Logic4Vec& val) {
-  if (aa.element_kind == AssocElementKind::kString && !aa.elements_are_queues &&
+  if (aa.element_kind == ElementKind::kString && !aa.elements_are_queues &&
       aa.element_assoc == nullptr)
     val.is_string = true;
   if (val.is_string || val.is_real || !aa.elem_class.empty()) return;

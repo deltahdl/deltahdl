@@ -107,6 +107,9 @@ static void MarkFixedElementArray(const Stmt* stmt, Holder* q, SimContext& ctx,
 static void MarkElementQueues(const Stmt* stmt, QueueObject* q, SimContext& ctx,
                               Arena& arena) {
   ShapePackedElements(&stmt->var_decl_type, q, ctx, arena);
+  q->element_kind = stmt->var_is_param
+                        ? ConstantElementKind(stmt->var_decl_type, ctx)
+                        : DeclaredElementKind(stmt->var_decl_type, ctx);
   MarkFixedElementArray(stmt, q, ctx, arena);
   ElementQueues queues = ElementQueuesOf(stmt, ctx);
   if (queues.type == nullptr) return;

@@ -40,7 +40,10 @@ Logic4Vec NonexistentQueueElement(const QueueObject* q, Arena& arena) {
 }
 
 void TakeElementType(const QueueObject& q, Logic4Vec& val) {
-  if (q.holds_strings && !q.elements_are_queues) val.is_string = true;
+  if (!q.elements_are_queues) {
+    if (q.element_kind == ElementKind::kString) val.is_string = true;
+    if (q.element_kind == ElementKind::kReal) val.is_real = true;
+  }
   if (val.is_string || val.is_real || q.holds_class_handles) return;
   val.is_signed = q.is_signed;
 }

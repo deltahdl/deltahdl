@@ -919,6 +919,7 @@ static void CopyNewInit(const Expr* rhs, QueueObject* q,
   const bool kSelf = init_expr->kind == ExprKind::kIdentifier &&
                      ctx.FindQueue(init_expr->text) == q;
   if (!kSelf) CollectQueueElements(init_expr, ctx, arena, collected);
+  SizeAndOwnQueueElements(*q, collected, arena);
   const auto& src_elems = kSelf ? saved : collected;
   size_t copy_len = std::min(q->elements.size(), src_elems.size());
   for (size_t i = 0; i < copy_len; ++i)

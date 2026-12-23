@@ -257,7 +257,7 @@ static bool IsTwoStateIntegerKind(DataTypeKind kind) {
          kind == DataTypeKind::kLongint;
 }
 
-static bool IsPackedAggregate(const DataType& type) {
+bool IsPackedAggregate(const DataType& type) {
   return (type.kind == DataTypeKind::kStruct ||
           type.kind == DataTypeKind::kUnion) &&
          (type.is_packed || type.is_soft);

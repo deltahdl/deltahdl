@@ -160,7 +160,6 @@ void ShapePackedElements(const DataType* dt, QueueObject* q, SimContext& ctx,
   shape->is_4state = q->is_4state;
   shape->is_signed = q->is_signed;
   q->element_shape = shape;
-  q->holds_strings = dt != nullptr && DeclaredTypeIsString(*dt, ctx);
 }
 
 void ShapePackedElements(const DataType* dt, AssocArrayObject* aa,

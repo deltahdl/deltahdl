@@ -343,7 +343,7 @@ static QueueObject* CopyQueue(const QueueObject* src, Arena& arena) {
   dst->is_signed = src->is_signed;
   dst->max_size = src->max_size;
   dst->holds_class_handles = src->holds_class_handles;
-  dst->holds_strings = src->holds_strings;
+  dst->element_kind = src->element_kind;
   dst->elements.reserve(src->elements.size());
   for (const auto& elem : src->elements)
     dst->elements.push_back(OwnRhsWords(elem, arena));
@@ -364,6 +364,11 @@ static QueueObject* CopyQueue(const QueueObject* src, Arena& arena) {
           CopyQueue(it->second, arena);
   }
   return dst;
+}
+
+ElementKind PropertyElementKind(const ClassTypeInfo::PropertyInfo& prop) {
+  if (prop.is_string) return ElementKind::kString;
+  return prop.is_real ? ElementKind::kReal : ElementKind::kOther;
 }
 
 const ClassTypeInfo::PropertyInfo* ClassObject::BoundProperty(

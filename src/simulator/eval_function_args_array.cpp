@@ -347,6 +347,7 @@ static bool TryBindQueueArg(QueueObject* src_q, const QueueFormal& site,
                                 src_q->is_4state);
   dst_q->is_signed = DeclaredTypeIsSigned(formal.data_type, ctx);
   ShapePackedElements(&formal.data_type, dst_q, ctx, arena);
+  dst_q->element_kind = DeclaredElementKind(formal.data_type, ctx);
   BindNamedLayout(formal.name, formal.data_type, ctx);
   if (formal.direction != Direction::kOutput) {
     dst_q->elements.reserve(src_q->elements.size());
@@ -453,7 +454,7 @@ static void CopyQueueElement(std::string_view name, const QueueObject& src,
   dst->elem_type_kind = src.elem_type_kind;
   dst->holds_class_handles = src.holds_class_handles;
   dst->holds_events = src.holds_events;
-  dst->holds_strings = src.holds_strings;
+  dst->element_kind = src.element_kind;
   dst->elements_are_queues = src.elements_are_queues;
   dst->element_shape = src.element_shape;
   MirrorElementShape(src, dst);
@@ -524,7 +525,7 @@ static bool TryBindPropertyArrayArg(const Expr* call_arg,
       ArrayInfo shape = ClassArrayShape(ref);
       elements.elem_width = shape.elem_width;
       elements.is_4state = shape.is_4state;
-      elements.holds_strings = ref.prop->is_string;
+      elements.element_kind = PropertyElementKind(*ref.prop);
       for (uint32_t k = 0; k < shape.size; ++k) {
         elements.elements.push_back(OwnRhsWords(
             ReadClassArrayElement(ref, ElementIndexAt(shape, k), ctx, arena),

@@ -50,6 +50,8 @@ uint32_t NamedMemberWidth(const StructMember& m, SimContext& ctx);
 
 uint32_t RunningDimsWidth(const DataType& type, SimContext& ctx);
 
+bool IsPackedAggregate(const DataType& type);
+
 bool DeclaredTypeIsString(const DataType& type, const SimContext& ctx);
 
 bool DeclaredTypeIsReal(const DataType& type, const SimContext& ctx);

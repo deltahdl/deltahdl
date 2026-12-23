@@ -181,6 +181,7 @@ static bool TryArrayConcatNba(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   if (ainfo) {
     ScheduleArrayConcatNbaElements(stmt, ainfo, elems, slot);
   } else {
+    SizeAndOwnQueueElements(*q, elems, arena);
     ScheduleQueueConcatNba(q, stmt, std::move(elems), slot);
   }
   return true;

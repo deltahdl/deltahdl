@@ -159,6 +159,7 @@ static QueueObject* CreateParamQueue(const RtlirParamDecl& p, const Expr* dim,
       ctx.CreateQueue(full, shape.width, QueueDimMaxSize(dim), is_4state);
   q->is_signed = shape.is_signed;
   ShapePackedElements(ParamValueType(p), q, ctx, arena);
+  q->element_kind = ConstantElementKind(*ParamValueType(p), ctx);
   if (dim != nullptr) return q;
   ArrayInfo info;
   info.is_dynamic = true;

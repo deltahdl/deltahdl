@@ -24,13 +24,20 @@ namespace delta {
 
 namespace {
 
-QueueObject EmptyOf(const StructFieldInfo& field) {
+DataTypeKind MemberElementType(const StructFieldInfo& field,
+                               const SimContext& ctx) {
+  return field.type_kind == DataTypeKind::kNamed
+             ? ctx.FindTypeKind(field.type_name)
+             : field.type_kind;
+}
+
+QueueObject EmptyOf(const StructFieldInfo& field, DataTypeKind kind) {
   QueueObject queue;
   queue.elem_width = field.dyn_elem_width;
   queue.is_4state = Is4stateType(field.type_kind);
   queue.is_signed = field.is_signed;
   queue.max_size = field.dyn_max_size;
-  queue.holds_strings = field.type_kind == DataTypeKind::kString;
+  queue.element_kind = StoredKindOf(kind, field.nested);
   return queue;
 }
 
@@ -45,9 +52,7 @@ bool ElementIs4State(const StructFieldInfo& field, DataTypeKind kind,
 
 AssocArrayObject EmptyAssocOf(const StructFieldInfo& field, SimContext& ctx) {
   const Expr* dim = field.unpacked_dims->front();
-  const DataTypeKind kKind = field.type_kind == DataTypeKind::kNamed
-                                 ? ctx.FindTypeKind(field.type_name)
-                                 : field.type_kind;
+  const DataTypeKind kKind = MemberElementType(field, ctx);
   const bool kElem4state = ElementIs4State(field, kKind, ctx);
   const AssocArraySpec kSpec = AssocIndexSpec(dim, kElem4state, ctx);
   AssocArrayObject aa;
@@ -128,14 +133,16 @@ QueueObject* DynMemberEmpty(const StructFieldInfo& field) {
       empties;
   auto& slot = empties[{field.dyn_elem_width, field.type_kind, field.is_signed,
                         field.dyn_max_size}];
-  if (slot == nullptr) slot = std::make_unique<QueueObject>(EmptyOf(field));
+  if (slot == nullptr)
+    slot = std::make_unique<QueueObject>(EmptyOf(field, field.type_kind));
   return slot.get();
 }
 
 QueueObject* NewDynMember(const StructFieldInfo& field, Logic4Vec& handle,
                           SimContext& ctx) {
   Arena& arena = ctx.GetArena();
-  auto* queue = arena.Create<QueueObject>(EmptyOf(field));
+  auto* queue =
+      arena.Create<QueueObject>(EmptyOf(field, MemberElementType(field, ctx)));
   handle = Enter(ctx.DynMemberTable(), queue, field.width, arena);
   return queue;
 }
@@ -147,7 +154,8 @@ QueueObject* DynMemberForWrite(Logic4Vec& holder, uint32_t offset,
       DynMemberQueue(ExtractBitField(arena, holder, offset, field.width), ctx);
   QueueObject* copy = held != nullptr
                           ? arena.Create<QueueObject>(*held)
-                          : arena.Create<QueueObject>(EmptyOf(field));
+                          : arena.Create<QueueObject>(
+                                EmptyOf(field, MemberElementType(field, ctx)));
   DepositBitField(holder, offset,
                   Enter(ctx.DynMemberTable(), copy, field.width, arena),
                   field.width);

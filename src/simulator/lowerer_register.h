@@ -59,7 +59,7 @@ void MarkUnpackedStructStorage(std::string_view name, Variable* v,
 void CreateArrayElements(std::string_view name, const RtlirVariable& var,
                          SimContext& ctx, Arena& arena);
 void CreateFixedElementQueues(std::string_view name, const RtlirVariable& var,
-                              SimContext& ctx, Arena& arena);
+                              ElementKind kind, SimContext& ctx, Arena& arena);
 void InitArrayElements(std::string_view name, const RtlirVariable& var,
                        SimContext& ctx, Arena& arena);
 void InitQueueFromDeclInit(QueueObject* q, const Expr* init, SimContext& ctx,

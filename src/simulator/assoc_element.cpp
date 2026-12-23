@@ -13,6 +13,7 @@
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_expr_internal.h"
+#include "simulator/eval_function_internal.h"
 #include "simulator/eval_string.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer_register.h"
@@ -39,16 +40,32 @@ DataTypeKind AssocConstantKindOf(const DataType& type, const SimContext& ctx) {
                                          : AssocElementKindOf(type, ctx);
 }
 
+ElementKind StoredKindOf(DataTypeKind kind, const StructTypeInfo* layout) {
+  if (layout != nullptr ? IsPackedLayout(*layout) : IsIntegralType(kind))
+    return ElementKind::kIntegral;
+  if (IsRealMemberKind(kind)) return ElementKind::kReal;
+  return kind == DataTypeKind::kString ? ElementKind::kString
+                                       : ElementKind::kOther;
+}
+
+static ElementKind KindOfType(DataTypeKind kind, const DataType& type,
+                              SimContext& ctx) {
+  if (IsPackedAggregate(type)) return ElementKind::kIntegral;
+  return StoredKindOf(kind, NamedLayout(type, ctx));
+}
+
+ElementKind DeclaredElementKind(const DataType& type, SimContext& ctx) {
+  return KindOfType(AssocElementKindOf(type, ctx), type, ctx);
+}
+
+ElementKind ConstantElementKind(const DataType& type, SimContext& ctx) {
+  return KindOfType(AssocConstantKindOf(type, ctx), type, ctx);
+}
+
 void RecordAssocElementType(AssocArrayObject* aa, DataTypeKind kind,
                             const StructTypeInfo* layout) {
   aa->element_layout = layout;
-  if (layout != nullptr ? IsPackedLayout(*layout) : IsIntegralType(kind)) {
-    aa->element_kind = AssocElementKind::kIntegral;
-  } else if (IsRealMemberKind(kind)) {
-    aa->element_kind = AssocElementKind::kReal;
-  } else if (kind == DataTypeKind::kString) {
-    aa->element_kind = AssocElementKind::kString;
-  }
+  aa->element_kind = StoredKindOf(kind, layout);
 }
 
 void ShareAssocElementType(AssocArrayObject* to, const AssocArrayObject& from) {
@@ -73,11 +90,10 @@ const StructTypeInfo* AssocPatternLayout(const AssocArrayObject& aa) {
 
 Logic4Vec AssocStoredValue(const AssocArrayObject& aa, const Logic4Vec& value,
                            Arena& arena) {
-  if (aa.element_kind == AssocElementKind::kOther)
-    return OwnRhsWords(value, arena);
-  if (aa.element_kind == AssocElementKind::kString)
+  if (aa.element_kind == ElementKind::kOther) return OwnRhsWords(value, arena);
+  if (aa.element_kind == ElementKind::kString)
     return StoredString(value, arena);
-  const bool kRealElement = aa.element_kind == AssocElementKind::kReal;
+  const bool kRealElement = aa.element_kind == ElementKind::kReal;
   Logic4Vec stored = OwnRhsWords(
       ConvertRealForKnownLhs(value, kRealElement, aa.elem_width, arena), arena);
   if (!kRealElement && !aa.is_4state) CoerceTo2State(stored);
@@ -198,7 +214,7 @@ bool TryWriteAssocElementBits(const Expr* lhs, const Logic4Vec& rhs_val,
   Variable elem;
   elem.value = *entry;
   elem.is_4state = aa->is_4state;
-  elem.is_string = aa->element_kind == AssocElementKind::kString;
+  elem.is_string = aa->element_kind == ElementKind::kString;
   const Variable* decl = aa->element_shape;
   if (decl != nullptr) {
     elem.is_4state = decl->is_4state;

@@ -24,6 +24,7 @@ struct ClassDecl;
 struct ClassMember;
 struct ConstraintForeachRef;
 struct DataType;
+enum class ElementKind : uint8_t;
 struct Expr;
 struct ModuleItem;
 class Arena;
@@ -267,6 +268,8 @@ struct ClassTypespecParamAssign {
   bool has_bound_value = false;
   Logic4Vec bound_value;
 };
+
+ElementKind PropertyElementKind(const ClassTypeInfo::PropertyInfo& prop);
 
 struct ClassTypespecInfo {
   std::string_view name;

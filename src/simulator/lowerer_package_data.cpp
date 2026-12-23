@@ -298,6 +298,12 @@ static std::optional<RtlirVariable> PackageArrayShape(const ModuleItem* item,
   return var;
 }
 
+static ElementKind PackageElementKind(const ModuleItem& item, SimContext& ctx) {
+  return item.kind == ModuleItemKind::kVarDecl
+             ? DeclaredElementKind(item.data_type, ctx)
+             : ConstantElementKind(item.data_type, ctx);
+}
+
 static void CreatePackageArray(const ModuleItem* item, std::string_view pkg,
                                std::string_view qname, SimContext& ctx,
                                Arena& arena) {
@@ -308,7 +314,8 @@ static void CreatePackageArray(const ModuleItem* item, std::string_view pkg,
   CreateArrayElements(qname, *var, ctx, arena);
   ctx.PopScope();
   if (var->elements_are_queues)
-    CreateFixedElementQueues(qname, *var, ctx, arena);
+    CreateFixedElementQueues(qname, *var, PackageElementKind(*item, ctx), ctx,
+                             arena);
 }
 
 static void CreatePackageDynArray(std::string_view qname, uint32_t width,
@@ -605,7 +612,7 @@ static void ShareElementShape(const ModuleItem& item, std::string_view key,
                               const Variable* var, SimContext& ctx) {
   if (QueueObject* q = ctx.FindQueue(key)) {
     q->element_shape = var;
-    q->holds_strings = DeclaredTypeIsString(item.data_type, ctx);
+    q->element_kind = PackageElementKind(item, ctx);
   }
   AssocArrayObject* aa = ctx.FindAssocArray(key);
   if (aa == nullptr) return;

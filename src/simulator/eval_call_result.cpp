@@ -687,7 +687,7 @@ static void CopyReturnedToQueue(const ReturnedAggregate& returned,
   q->elements.clear();
   for (const Logic4Vec& e : returned.elements)
     q->elements.push_back(
-        OwnRhsWords(ResizeToWidth(e, q->elem_width, a.arena), a.arena));
+        OwnRhsWords(SizedForQueueElement(*q, e, a.arena), a.arena));
   q->AssignFreshIds();
   ++q->generation;
   AnnounceQueueChange(a.stmt->lhs, owner, a.ctx);

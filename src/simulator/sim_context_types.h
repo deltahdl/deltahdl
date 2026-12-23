@@ -145,6 +145,8 @@ struct FixedDimShape {
   bool descending = false;
 };
 
+enum class ElementKind : uint8_t { kOther, kIntegral, kReal, kString };
+
 struct QueueObject {
   std::vector<Logic4Vec> elements;
   std::vector<uint64_t> element_ids;
@@ -156,7 +158,7 @@ struct QueueObject {
   uint32_t generation = 0;
   bool holds_class_handles = false;
   bool holds_events = false;
-  bool holds_strings = false;
+  ElementKind element_kind = ElementKind::kOther;
 
   std::map<uint64_t, ElementDrive> element_drives;
 
@@ -213,8 +215,6 @@ struct AssocRefBinding {
   std::string_view var_name;
 };
 
-enum class AssocElementKind : uint8_t { kOther, kIntegral, kReal, kString };
-
 struct AssocArrayObject {
   std::map<AssocIndex, Logic4Vec> int_data;
   std::map<std::string, Logic4Vec> str_data;
@@ -243,7 +243,7 @@ struct AssocArrayObject {
   std::vector<FixedDimShape> element_inner_dims;
   const PatternKeySubject* element_subject = nullptr;
   const Variable* element_shape = nullptr;
-  AssocElementKind element_kind = AssocElementKind::kOther;
+  ElementKind element_kind = ElementKind::kOther;
   const StructTypeInfo* element_layout = nullptr;
   std::map<AssocIndex, QueueObject*> int_element_queues;
   std::map<std::string, QueueObject*> str_element_queues;

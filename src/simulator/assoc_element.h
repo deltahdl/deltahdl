@@ -8,6 +8,7 @@ namespace delta {
 
 struct DataType;
 enum class DataTypeKind : uint8_t;
+enum class ElementKind : uint8_t;
 struct Expr;
 struct AssocArrayObject;
 struct StructTypeInfo;
@@ -19,6 +20,12 @@ bool IsPackedLayout(const StructTypeInfo& layout);
 DataTypeKind AssocElementKindOf(const DataType& type, const SimContext& ctx);
 
 DataTypeKind AssocConstantKindOf(const DataType& type, const SimContext& ctx);
+
+ElementKind StoredKindOf(DataTypeKind kind, const StructTypeInfo* layout);
+
+ElementKind DeclaredElementKind(const DataType& type, SimContext& ctx);
+
+ElementKind ConstantElementKind(const DataType& type, SimContext& ctx);
 
 void RecordAssocElementType(AssocArrayObject* aa, DataTypeKind kind,
                             const StructTypeInfo* layout);

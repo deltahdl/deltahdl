@@ -14,6 +14,7 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
+#include "simulator/assoc_element.h"
 #include "simulator/class_object.h"
 #include "simulator/declared_class_key.h"
 #include "simulator/eval_array.h"
@@ -133,6 +134,7 @@ QueueObject* MakeQueueProperty(const ClassTypeInfo* declaring,
   q->holds_events = element.kind == DataTypeKind::kEvent;
   if (q->holds_events) q->elem_width = 64;
   ShapePackedElements(&element, q, ctx, ctx.GetArena());
+  q->element_kind = DeclaredElementKind(element, ctx);
   ctx.PopMethodClass();
   return q;
 }
@@ -241,7 +243,7 @@ static void FillQueueProperty(QueueObject* slot, const Expr* init,
   if (!FillQueueOfQueues(slot, UnwrapTypedPattern(init), ctx, arena)) {
     std::vector<Logic4Vec> elems;
     CollectQueueElements(init, ctx, arena, elems);
-    for (auto& elem : elems) elem = OwnRhsWords(elem, arena);
+    SizeAndOwnQueueElements(*slot, elems, arena);
     slot->elements = std::move(elems);
     slot->AssignFreshIds();
   }
@@ -286,7 +288,9 @@ static QueueObject* QueueHolding(std::vector<Logic4Vec> elems, Arena& arena) {
   auto* q = arena.Create<QueueObject>();
   q->elem_width = elems.empty() ? 32 : elems.front().width;
   q->is_signed = !elems.empty() && elems.front().is_signed;
-  q->holds_strings = !elems.empty() && elems.front().is_string;
+  q->element_kind = !elems.empty() && elems.front().is_string
+                        ? ElementKind::kString
+                        : ElementKind::kOther;
   q->elements = std::move(elems);
   q->AssignFreshIds();
   return q;
@@ -397,7 +401,7 @@ static QueueObject* ClassArrayElementsCopy(const Expr* receiver,
   auto* q = arena.Create<QueueObject>();
   q->elem_width = ref.prop->width;
   q->is_4state = ref.prop->is_4state;
-  q->holds_strings = ref.prop->is_string;
+  q->element_kind = PropertyElementKind(*ref.prop);
   for (uint32_t i = 0; i < ref.size; ++i)
     q->elements.push_back(ReadClassArrayElement(ref, i, ctx, arena));
   q->AssignFreshIds();

@@ -70,7 +70,7 @@ static uint32_t FixedElementCount(const ArrayInfo& info) {
 }
 
 void CreateFixedElementQueues(std::string_view name, const RtlirVariable& var,
-                              SimContext& ctx, Arena& arena) {
+                              ElementKind kind, SimContext& ctx, Arena& arena) {
   ArrayInfo* info = ctx.FindArrayInfo(name);
   if (info == nullptr) return;
   info->elements_are_queues = true;
@@ -81,7 +81,7 @@ void CreateFixedElementQueues(std::string_view name, const RtlirVariable& var,
     QueueObject* q = ctx.CreateQueue(*key, var.width, -1, var.is_4state);
     q->is_signed = var.is_signed;
     ShapePackedElements(var.dtype, q, ctx, arena);
-    q->holds_strings = var.is_string;
+    q->element_kind = kind;
     q->holds_class_handles = !var.class_type_name.empty();
     if (var.element.array_size > 0) {
       q->elements_are_queues = true;
@@ -112,7 +112,6 @@ static const AssocArrayObject* ElementAssocTemplate(
 void ShapeQueueElements(QueueObject* q, const RtlirVariable& var,
                         SimContext& ctx, Arena& arena) {
   ShapePackedElements(var.dtype, q, ctx, arena);
-  q->holds_strings = q->holds_strings || var.is_string;
   q->elements_are_queues = var.elements_are_queues;
   ApplyElementShape(q, var.element);
   q->element_subject = ElementArraySubject(var, ctx, arena);
@@ -136,12 +135,18 @@ void ShapeAssocElements(AssocArrayObject* aa, const RtlirVariable& var,
       var.elements_are_queues && !var.class_type_name.empty();
 }
 
-static DataTypeKind ElementKindOf(const RtlirVariable& var,
+static DataTypeKind ElementTypeOf(const RtlirVariable& var,
                                   const SimContext& ctx) {
   if (var.is_real) return DataTypeKind::kReal;
   if (var.is_string) return DataTypeKind::kString;
   return AssocElementKindOf(
       var.dtype != nullptr ? *var.dtype : *var.written_type, ctx);
+}
+
+static ElementKind ElementKindOf(std::string_view name,
+                                 const RtlirVariable& var,
+                                 const SimContext& ctx) {
+  return StoredKindOf(ElementTypeOf(var, ctx), ctx.GetVariableStructType(name));
 }
 
 static void InitFixedArrayFromConcat(std::string_view name,
@@ -215,12 +220,14 @@ void Lowerer::CreateVarAggregate(std::string_view name,
     q->elem_type_kind = var.elem_type_kind;
     q->holds_events = var.is_event;
     q->holds_class_handles = !var.class_type_name.empty();
+    q->element_kind = ElementKindOf(name, var, ctx_);
     ShapeQueueElements(q, var, ctx_, arena_);
     LowerDynArrayInit(q, var);
   } else if (var.is_dynamic) {
     auto* q = ctx_.CreateQueue(name, var.width, -1, var.is_4state);
     q->is_signed = var.is_signed;
     q->elem_type_kind = var.elem_type_kind;
+    q->element_kind = ElementKindOf(name, var, ctx_);
     ShapeQueueElements(q, var, ctx_, arena_);
     LowerDynArrayInit(q, var);
 
@@ -236,7 +243,7 @@ void Lowerer::CreateVarAggregate(std::string_view name,
                        var.is_4state, var.is_index_signed,
                        var.assoc_index_class_name, var.assoc_index_type_name});
     aa->is_signed = var.is_signed;
-    RecordAssocElementType(aa, ElementKindOf(var, ctx_),
+    RecordAssocElementType(aa, ElementTypeOf(var, ctx_),
                            ctx_.GetVariableStructType(name));
     ShapeAssocElements(aa, var, ctx_, arena_);
     LowerAssocArrayInit(aa, var);
@@ -247,7 +254,8 @@ void Lowerer::CreateVarAggregate(std::string_view name,
       CreateArrayElements(name, var, ctx_, arena_);
     }
     if (var.elements_are_queues)
-      CreateFixedElementQueues(name, var, ctx_, arena_);
+      CreateFixedElementQueues(name, var, ElementKindOf(name, var, ctx_), ctx_,
+                               arena_);
     InitFixedArrayFromConcat(name, var, ctx_, arena_);
     FillElementQueuesFromInit(name, var, ctx_, arena_);
   }

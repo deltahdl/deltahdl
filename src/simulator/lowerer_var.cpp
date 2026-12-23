@@ -342,7 +342,7 @@ Logic4Vec AssocItemValue(const Expr* value, bool is_default,
   if (is_default && aa.element_layout != nullptr && !kIsPattern)
     return EvalDefaultForElement(value, aa.element_layout, ctx, arena);
   const uint32_t kContext =
-      aa.element_kind == AssocElementKind::kIntegral ? aa.elem_width : 0;
+      aa.element_kind == ElementKind::kIntegral ? aa.elem_width : 0;
   const StructTypeInfo* layout =
       kIsPattern ? AssocPatternLayout(aa) : aa.element_layout;
   return EvalTaggedOrPlain(value, layout, ctx, arena, kContext);

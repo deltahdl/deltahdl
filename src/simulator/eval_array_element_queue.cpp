@@ -42,7 +42,7 @@ struct ElementQueueShape {
   bool is_4state;
   bool is_signed;
   bool handles;
-  bool strings;
+  ElementKind kind;
   uint32_t levels;
   uint32_t fixed_size = 0;
   int64_t fixed_lo = 0;
@@ -56,7 +56,7 @@ ElementQueueShape ShapeOf(const QueueObject& outer) {
           outer.is_4state,
           outer.is_signed,
           outer.holds_class_handles,
-          outer.holds_strings,
+          outer.element_kind,
           outer.nested_queue_levels,
           outer.element_array_size,
           outer.element_array_lo,
@@ -70,7 +70,7 @@ ElementQueueShape ShapeOf(const AssocArrayObject& aa) {
           aa.is_4state,
           aa.is_signed,
           aa.element_queue_handles,
-          aa.element_kind == AssocElementKind::kString,
+          aa.element_kind,
           aa.nested_queue_levels,
           aa.element_array_size,
           aa.element_array_lo,
@@ -95,7 +95,7 @@ QueueObject* NewElementQueue(const ElementQueueShape& shape, Arena& arena) {
   q->is_4state = shape.is_4state;
   q->is_signed = shape.is_signed;
   q->holds_class_handles = shape.handles;
-  q->holds_strings = shape.strings;
+  q->element_kind = shape.kind;
   q->elements_are_queues = shape.levels > 0;
   q->nested_queue_levels = shape.levels > 0 ? shape.levels - 1 : 0;
   q->index_lo = shape.fixed_lo;
@@ -208,8 +208,9 @@ QueueObject* OfQueueElement(QueueObject* outer, const Expr* sel,
 void AppendItem(QueueObject* q, const Expr* item, SimContext& ctx,
                 Arena& arena) {
   if (const QueueObject* src = FindQueueOfBase(item, ctx, arena)) {
-    q->elements.insert(q->elements.end(), src->elements.begin(),
-                       src->elements.end());
+    std::vector<Logic4Vec> elems = src->elements;
+    SizeAndOwnQueueElements(*q, elems, arena);
+    q->elements.insert(q->elements.end(), elems.begin(), elems.end());
     return;
   }
   const std::string_view kKey = item->kind == ExprKind::kIdentifier
@@ -466,7 +467,7 @@ static ElementQueueShape ShapeAsElement(const QueueObject& leaf) {
           .is_4state = leaf.is_4state,
           .is_signed = leaf.is_signed,
           .handles = leaf.holds_class_handles,
-          .strings = leaf.holds_strings,
+          .kind = leaf.element_kind,
           .levels = QueueLevels(leaf),
           .fixed_size = 0,
           .fixed_lo = leaf.index_lo,
@@ -650,7 +651,7 @@ void BindElementQueueIterator(const QueueObject& outer, size_t pos,
   QueueObject* item =
       ctx.CreateQueue(iter_name, outer.elem_width, -1, outer.is_4state);
   item->is_signed = outer.is_signed;
-  item->holds_strings = outer.holds_strings;
+  item->element_kind = outer.element_kind;
   item->index_lo = src->index_lo;
   item->index_descending = src->index_descending;
   item->elements = src->elements;
