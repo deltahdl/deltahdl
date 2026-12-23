@@ -12,7 +12,7 @@ metadata:
 In `.github/workflows/deltahdl.yml` a job lists another under `needs` only when it downloads that job's artifact or reads its output. Eleven jobs wait for order besides, each by the user's choice:
 
 - `prune-ccache` deletes superseded cache entries, so it waits for every job that saves one, and names each of them that no other job it names already waits on.
-- `lint-tests-with-clang-tidy` waits for `lint-src-with-clang-tidy`, `assert-cpp-definition-is-used-in-src-scan` for `lint-tests-with-clang-tidy`, and `assert-cpp-definition-is-used-in-lib-cpp-scan` for `assert-cpp-definition-is-used-in-src-report`. The source lint, the test lint and the src scan each run in 14 shards, the lib/cpp scan in 17.
+- `lint-tests-with-clang-tidy` waits for `lint-src-with-clang-tidy`, `assert-cpp-definition-is-used-in-src-scan` for `lint-tests-with-clang-tidy`, and `assert-cpp-definition-is-used-in-lib-cpp-scan` for `assert-cpp-definition-is-used-in-src-report`. How many shards each runs in is [[ci-sharded-jobs-run-in-17-shards]].
 - `compile-libdeltahdl-for-coverage-testing` waits for `assert-cpp-definition-is-used-in-lib-cpp-report`, so nothing is compiled for coverage, and no test built or run on it, until the lint and definition jobs have passed.
 - `build-integration-tests-for-coverage` waits for `run-unit-tests-for-coverage`.
 - `run-unit-tests-for-coverage`, `run-integration-tests-for-coverage` and `run-supplemental-e2e-tests-for-coverage` each wait for their tier's `assert-…-are-…-tests` job, and `run-sv-tests-for-coverage` for the e2e one.

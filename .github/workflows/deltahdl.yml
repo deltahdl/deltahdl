@@ -491,6 +491,9 @@ jobs:
           - '12'
           - '13'
           - '14'
+          - '15'
+          - '16'
+          - '17'
   assert-every-dataclass-field-is-read:
     runs-on: ubuntu-latest
     steps:
@@ -2023,6 +2026,10 @@ jobs:
           - '10'
           - '11'
           - '12'
+          - '13'
+          - '14'
+          - '15'
+          - '16'
   cache-googletest:
     outputs:
       archive-sha256: ${{ steps.googletest.outputs.sha256 }}
@@ -2289,6 +2296,10 @@ jobs:
           - '10'
           - '11'
           - '12'
+          - '13'
+          - '14'
+          - '15'
+          - '16'
   copy-paste-src:
     runs-on: ubuntu-latest
     steps:
