@@ -77,10 +77,9 @@ DpiExportCallStatus DpiRuntime::CallExportFromImport(
   DpiExportCallStatus barred = CheckExportCallPermitted(exp, sv_name);
   if (barred != DpiExportCallStatus::kOk) return barred;
   const DpiScope* saved_scope = current_scope_;
-  DpiArgValue result = exp != nullptr ? CallExportBody(*exp, args, written)
-                                      : DpiArgValue::FromInt(0);
+  DpiArgValue result = CallExportBody(*exp, args, written);
   current_scope_ = saved_scope;
-  if (exp != nullptr && exp->is_task) {
+  if (exp->is_task) {
     result = DpiArgValue::FromInt(DpiCurrentDisabledState() ? 1 : 0);
   }
   if (out_result) *out_result = std::move(result);

@@ -112,11 +112,9 @@ void MakeContinuousAssignment(const RtlirContAssign& ca, VpiObject* scope,
       obj->lhs != nullptr ? static_cast<uint32_t>(obj->lhs->size) : 0U});
   MakeContAssignBits(obj, build);
 
-  if (build.sim != nullptr) {
-    VpiFillContAssignDelays(obj, ca, VpiFlatName(build.names.prefix, ""),
-                            *build.sim, build.alloc);
-    VpiRecordWrittenLocation(obj, item->loc, *build.sim);
-  }
+  VpiFillContAssignDelays(obj, ca, VpiFlatName(build.names.prefix, ""),
+                          *build.sim, build.alloc);
+  VpiRecordWrittenLocation(obj, item->loc, *build.sim);
 
   std::vector<std::string_view> names;
   CollectTargets(lhs, names);
@@ -153,8 +151,7 @@ const VpiObject* CalleeScope(const RtlirModule& mod,
 
 void VpiContext::AttachContinuousAssignments(const RtlirDesign* design,
                                              const VpiCallBuild& calls) {
-  if (design == nullptr || design->top_modules.empty() ||
-      design->top_modules.front() == nullptr) {
+  if (design->top_modules.empty() || design->top_modules.front() == nullptr) {
     return;
   }
   const std::string kFirstTop(design->top_modules.front()->name);
@@ -164,7 +161,6 @@ void VpiContext::AttachContinuousAssignments(const RtlirDesign* design,
       design, [&](const RtlirModule* mod, const std::string& prefix) {
         VpiHandle scope = FindObjectForFlatName(
             object_map_, prefix.empty() ? kFirstTop : prefix);
-        if (scope == nullptr) return;
         std::set<std::pair<const ModuleItem*, GenBlockPrefixes>> made;
         for (const RtlirContAssign& ca : mod->assigns) {
           if (ca.source_item == nullptr ||

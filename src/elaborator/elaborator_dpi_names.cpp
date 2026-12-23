@@ -33,7 +33,6 @@ TypedefMap DpiScopeTypedefs(const std::vector<ModuleItem*>& items,
                             const TypedefMap& outer) {
   TypedefMap typedefs = outer;
   for (const auto* item : items) {
-    if (item == nullptr) continue;
     if (item->kind == ModuleItemKind::kTypedef) {
       typedefs[item->name] = item->typedef_type;
       continue;
@@ -51,12 +50,11 @@ DpiClassNames CollectDpiClassNames(
     const std::vector<const std::vector<ModuleItem*>*>& scopes) {
   DpiClassNames names;
   for (const auto* decl : unit->classes) {
-    if (decl != nullptr) names.insert(decl->name);
+    names.insert(decl->name);
   }
   for (const auto* items : scopes) {
     for (const auto* item : *items) {
-      if (item != nullptr && item->kind == ModuleItemKind::kClassDecl &&
-          item->class_decl != nullptr) {
+      if (item->kind == ModuleItemKind::kClassDecl) {
         names.insert(item->class_decl->name);
       }
     }

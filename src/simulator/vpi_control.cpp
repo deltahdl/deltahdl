@@ -279,7 +279,6 @@ bool IsChildOf(VpiHandle ref, const VpiObject* obj) {
 }
 
 VpiObject* ObjectSharedBy(VpiHandle ref1, VpiHandle ref2, int type) {
-  if (!ref1 || !ref2) return nullptr;
   for (auto* child : ref1->children) {
     if (child->type != type) continue;
     if (!IsChildOf(ref2, child)) continue;
@@ -306,7 +305,6 @@ VpiHandle VpiContext::HandleMulti(int type, VpiHandle ref1, VpiHandle ref2) {
 }
 
 void VpiContext::ReleaseHandle(VpiHandle handle) {
-  if (!handle) return;
   if (handle->handles_held > 1) {
     --handle->handles_held;
     return;
@@ -343,7 +341,6 @@ void VpiContext::ReleaseHandleWithCallbacks(VpiObject* object) {
 }
 
 void VpiContext::ReleaseHandleSubtree(VpiObject* root) {
-  if (!root) return;
   ReleaseHandleWithCallbacks(root);
   for (VpiObject* child : root->children) {
     if (child->type != vpiThread && child->type != vpiClassDefn) {
@@ -353,7 +350,6 @@ void VpiContext::ReleaseHandleSubtree(VpiObject* root) {
 }
 
 void VpiContext::ReleaseFrameOrThreadObject(VpiHandle root) {
-  if (root == nullptr) return;
   if (root->type == vpiFrame) DispatchCallbacks(cbEndOfFrame, root);
   if (root->type == vpiThread) DispatchCallbacks(cbEndOfThread, root);
 
@@ -361,7 +357,6 @@ void VpiContext::ReleaseFrameOrThreadObject(VpiHandle root) {
 }
 
 void VpiContext::ReleaseClassObject(VpiHandle class_object) {
-  if (!class_object) return;
   DispatchCallbacks(cbReclaimObj, class_object);
   DispatchCallbacks(cbEndOfObject, class_object);
 
@@ -429,7 +424,6 @@ VpiContextInstallation::VpiContextInstallation(VpiContext& ctx)
 VpiContextInstallation::~VpiContextInstallation() { g_vpi_context = prior_; }
 
 void InvokeVlogStartupRoutines(VlogStartupRoutine* routines) {
-  if (!routines) return;
   VpiContext& ctx = GetGlobalVpiContext();
   VpiToolPhase prior = ctx.ToolPhase();
   ctx.SetToolPhase(VpiToolPhase::kStartup);

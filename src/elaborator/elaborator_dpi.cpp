@@ -79,7 +79,6 @@ void CheckDuplicateImportNamesInScope(const std::vector<ModuleItem*>& items,
                                       DiagEngine& diag) {
   std::unordered_set<std::string_view> sv_names_in_scope;
   for (const auto* item : items) {
-    if (item == nullptr) continue;
     if (item->kind != ModuleItemKind::kDpiImport) continue;
     auto [it, inserted] = sv_names_in_scope.insert(item->name);
     if (!inserted) {
@@ -343,7 +342,6 @@ std::unordered_map<std::string_view, const ModuleItem*> IndexSvCallables(
     const std::vector<ModuleItem*>& items) {
   std::unordered_map<std::string_view, const ModuleItem*> sv_callables;
   for (const auto* item : items) {
-    if (item == nullptr) continue;
     if (item->kind == ModuleItemKind::kFunctionDecl ||
         item->kind == ModuleItemKind::kTaskDecl) {
       sv_callables.emplace(item->name, item);
@@ -403,7 +401,6 @@ void CheckDpiScopeImportDeclarations(
   CheckDuplicateImportNamesInScope(items, diag);
 
   for (const auto* item : items) {
-    if (item == nullptr) continue;
     if (item->kind != ModuleItemKind::kDpiImport) continue;
     CheckImportSignatureAgreement(item, typedefs, signatures, first_decl_loc,
                                   diag);
@@ -420,7 +417,6 @@ void ProcessDpiScopeItems(const std::vector<ModuleItem*>& items,
                           ExportScopeContext& scope, DpiGlobalNameSpace& global,
                           DiagEngine& diag) {
   for (const auto* item : items) {
-    if (item == nullptr) continue;
     if (item->kind != ModuleItemKind::kDpiImport &&
         item->kind != ModuleItemKind::kDpiExport) {
       continue;
@@ -450,7 +446,7 @@ void ValidateDpiScopeGlobalNames(const std::vector<ModuleItem*>& items,
 void AddGenerateScopes(const std::vector<ModuleItem*>& items,
                        std::vector<const std::vector<ModuleItem*>*>& scopes) {
   for (const auto* item : items) {
-    if (item == nullptr || item->gen_body.empty()) continue;
+    if (item->gen_body.empty()) continue;
     scopes.push_back(&item->gen_body);
     AddGenerateScopes(item->gen_body, scopes);
   }
@@ -463,11 +459,11 @@ std::vector<const std::vector<ModuleItem*>*> DpiDeclarationScopes(
   for (const auto* group :
        {&unit->modules, &unit->interfaces, &unit->programs, &unit->checkers}) {
     for (const auto* decl : *group) {
-      if (decl != nullptr) scopes.push_back(&decl->items);
+      scopes.push_back(&decl->items);
     }
   }
   for (const auto* pkg : unit->packages) {
-    if (pkg != nullptr) scopes.push_back(&pkg->items);
+    scopes.push_back(&pkg->items);
   }
   if (separate_units.empty()) scopes.push_back(&unit->cu_items);
   for (const auto* own : separate_units) scopes.push_back(&own->cu_items);
@@ -481,8 +477,6 @@ std::vector<const std::vector<ModuleItem*>*> DpiDeclarationScopes(
 }  // namespace
 
 void Elaborator::ValidateDpiDeclarations() {
-  if (unit_ == nullptr) return;
-
   std::unordered_map<std::string_view, DpiSignatureKey> signatures;
   std::unordered_map<std::string_view, SourceLoc> first_decl_loc;
 
@@ -494,8 +488,6 @@ void Elaborator::ValidateDpiDeclarations() {
 }
 
 void Elaborator::ValidateDpiGlobalNameSpace() {
-  if (unit_ == nullptr) return;
-
   std::unordered_map<std::string_view, std::string_view> link_version;
 
   std::unordered_map<std::string_view, DpiExportSignature> export_signatures;

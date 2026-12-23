@@ -214,7 +214,6 @@ void MakeVectorBits(const BitTarget& target, const VpiAttachBuild& build) {
 
 void AttachVectorBits(const RtlirDesign* design, const VpiObjectMap& objects,
                       SimContext& ctx, const VpiAttachBuild& build) {
-  if (design == nullptr) return;
   WalkInstancePaths(
       design, [&](const RtlirModule* mod, const std::string& prefix) {
         for (const BitTarget& target : BitTargets(mod, prefix, objects, ctx)) {

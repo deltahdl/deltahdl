@@ -110,9 +110,7 @@ void AttachAttributes(const RtlirDesign* design, const VpiObjectMap& objects,
         for (const RtlirModuleInst& child : mod->children) {
           VpiObject* obj = FindObjectForFlatName(
               objects, VpiFlatName(prefix, child.inst_name));
-          if (obj != nullptr) {
-            VpiAttachAttributes(obj, child.attrs, false, ctx, build);
-          }
+          VpiAttachAttributes(obj, child.attrs, false, ctx, build);
         }
         AttachDeclaredAttributes(mod->nets, prefix, objects, ctx, build);
         AttachDeclaredAttributes(mod->variables, prefix, objects, ctx, build);

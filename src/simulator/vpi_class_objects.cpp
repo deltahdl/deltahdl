@@ -176,7 +176,7 @@ void MakeObjectConstraints(const ObjectConstraintSite& at,
                                     names.scope,   names.ctx,    names.attrs,
                                     &kStand};
     for (const ClassMember* member : cls.type->decl->members) {
-      if (member == nullptr || member->kind != ClassMemberKind::kConstraint) {
+      if (member->kind != ClassMemberKind::kConstraint) {
         continue;
       }
       VpiObject* constraint =
@@ -379,7 +379,7 @@ void VpiRefreshWaitedOn(VpiObject& obj, SimContext& ctx,
 }
 
 VpiHandle VpiContext::ClassObjectOf(VpiObject& class_var) {
-  if (class_var.var == nullptr || sim_ctx_ == nullptr) {
+  if (class_var.var == nullptr) {
     return class_var.referenced_object;
   }
   VpiRefreshElementCopy(class_var);

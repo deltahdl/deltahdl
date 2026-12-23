@@ -42,7 +42,6 @@ bool VpiHasAccessByIndex(int type) {
 }
 
 int VpiGenScopeArraySize(VpiHandle gen_scope_array) {
-  if (!gen_scope_array) return 0;
   int count = 0;
   for (auto* child : gen_scope_array->children) {
     if (child->type == vpiGenScope) ++count;

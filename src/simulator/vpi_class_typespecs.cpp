@@ -140,7 +140,7 @@ VpiObject* AssignedValue(
   }
   const Expr* written =
       param.actual != nullptr ? param.actual->type_ref_expr : param.declared;
-  return written == nullptr ? nullptr : expression(written);
+  return expression(written);
 }
 
 constexpr std::array<std::pair<std::string_view, int>, 3> kBuiltinClasses{{

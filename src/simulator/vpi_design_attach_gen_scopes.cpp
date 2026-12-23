@@ -59,9 +59,7 @@ void MakeArrayElement(VpiObject* block, VpiObject* array, int64_t index,
   block->index = static_cast<int>(index);
   block->index_expr = VpiIntConstant(index, build);
   if (block->parent == array) return;
-  if (block->parent != nullptr) {
-    std::erase(block->parent->children, block);
-  }
+  std::erase(block->parent->children, block);
   block->parent = array;
   array->children.push_back(block);
 }
@@ -98,7 +96,7 @@ void MakeGenScopes(VpiObject* instance, const HierPath& path,
 
 void FoldInto(VpiObject* flat, VpiObject* alias) {
   VpiObject* scope = alias->parent;
-  if (flat->parent != nullptr) std::erase(flat->parent->children, flat);
+  std::erase(flat->parent->children, flat);
   std::replace(scope->children.begin(), scope->children.end(), alias, flat);
   flat->parent = scope;
   flat->name = alias->name;

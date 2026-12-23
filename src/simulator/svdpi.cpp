@@ -145,7 +145,7 @@ static const SvOpenArrayDimRange* ResolveDim(svOpenArrayHandle h, int d) {
   if (h == nullptr) return nullptr;
   const auto* desc = static_cast<const SvOpenArrayDesc*>(h);
   const int kFirst = desc->has_packed_part != 0 ? 0 : 1;
-  if (desc->ranges == nullptr || d < kFirst || d >= desc->n_dims) {
+  if (d < kFirst || d >= desc->n_dims) {
     return nullptr;
   }
   return &desc->ranges[d];
@@ -242,7 +242,7 @@ void* ElemBase(svOpenArrayHandle h, const int* idx, int n_idx, size_t word_size,
 void* ElemAddr(svOpenArrayHandle h, const int* idx, int n_idx) {
   if (h == nullptr) return nullptr;
   const auto* desc = static_cast<const SvOpenArrayDesc*>(h);
-  if (desc->data == nullptr || desc->ranges == nullptr) return nullptr;
+  if (desc->data == nullptr) return nullptr;
   if (desc->elem_size == 0) return nullptr;
   if (n_idx != desc->n_dims - 1) return nullptr;
   long linear = 0;

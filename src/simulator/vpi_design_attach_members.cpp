@@ -83,9 +83,8 @@ bool NamesClass(const RtlirDesign& design,
                                                   "mailbox"};
   const auto kIsNamed = [name](std::string_view cls) { return cls == name; };
   const auto kDeclares = [&](const std::vector<ClassDecl*>& decls) {
-    return std::ranges::any_of(decls, [&](const ClassDecl* decl) {
-      return decl != nullptr && kIsNamed(decl->name);
-    });
+    return std::ranges::any_of(
+        decls, [&](const ClassDecl* decl) { return kIsNamed(decl->name); });
   };
   return kDeclares(classes) || kDeclares(design.cu_class_decls) ||
          std::ranges::any_of(kBuiltIn, kIsNamed);
@@ -346,7 +345,7 @@ void MakeElementMembers(VpiObject* array, const StructTypeInfo& info,
     if (!element->array_member) continue;
     if (VpiIsArrayVarType(element->type)) {
       MakeElementMembers(element, info, site);
-    } else if (element->var != nullptr) {
+    } else {
       element->type = info.is_union ? vpiUnionVar : vpiStructVar;
       element->packed = info.is_packed;
       MakeMembers(element, info, site);
@@ -362,8 +361,7 @@ void AttachVariableMembers(const MemberSite& site) {
     if (holder == nullptr || info == nullptr) continue;
     if (VpiIsArrayVarType(holder->type)) {
       MakeElementMembers(holder, *info, site);
-    } else if (holder->var != nullptr &&
-               (holder->type == vpiStructVar || holder->type == vpiUnionVar)) {
+    } else if (holder->type == vpiStructVar || holder->type == vpiUnionVar) {
       MakeMembers(holder, *info, site);
     }
   }
@@ -377,7 +375,7 @@ void AttachNetMembers(const MemberSite& site) {
     VpiObject* holder = FindObjectForFlatName(site.objects, kKey);
     holder->type = info->is_union ? vpiUnionNet : vpiStructNet;
     holder->packed = info->is_packed;
-    if (info->is_union && net.dtype != nullptr) {
+    if (info->is_union) {
       holder->tagged = net.dtype->is_tagged;
       holder->soft = net.dtype->is_soft;
     }
@@ -400,7 +398,6 @@ const StructTypeInfo* InlineElementLayout(const DataType& written,
 
 const StructTypeInfo* PackedArrayElementLayout(const DataType* written,
                                                SimContext& ctx) {
-  if (written == nullptr) return nullptr;
   if (!written->struct_members.empty()) {
     return InlineElementLayout(*written, ctx);
   }
@@ -521,7 +518,6 @@ void RecordNetObjectKinds(const RtlirDesign* design,
 
 void AttachStructMembers(const RtlirDesign* design, const VpiObjectMap& objects,
                          SimContext& ctx, const VpiAttachBuild& build) {
-  if (design == nullptr) return;
   WalkInstancePaths(
       design, [&](const RtlirModule* mod, const std::string& prefix) {
         const MemberSite kSite{design, mod, prefix, objects, ctx, build};

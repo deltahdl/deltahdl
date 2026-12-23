@@ -159,7 +159,6 @@ bool HasCallbackFor(const std::vector<s_cb_data>& callbacks, int reason) {
 namespace {
 
 uint64_t CallbackDelayTicks(const s_cb_data& data, int sim_unit) {
-  if (data.time == nullptr) return 0;
   if (data.time->type == kVpiScaledRealTime && data.obj == nullptr) {
     return static_cast<uint64_t>(std::llround(data.time->real));
   }
@@ -323,7 +322,7 @@ void VpiNormalizeSimEventCbData(s_cb_data& data) {
 void VpiNormalizeSimTimeCbData(s_cb_data& data, s_vpi_time& delivered,
                                VpiContext& ctx) {
   if (!VpiIsSimulationTimeCallbackReason(data.reason)) return;
-  delivered.type = data.time != nullptr ? data.time->type : kVpiSimTime;
+  delivered.type = data.time->type;
   ctx.GetTime(
       delivered.type == kVpiScaledRealTime ? VpiObjectOf(data.obj) : nullptr,
       &delivered);

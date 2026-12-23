@@ -114,10 +114,9 @@ inline std::uint64_t CoveredMax(CoverageHandleKind kind,
     case CoverageHandleKind::kAssertion:
     case CoverageHandleKind::kFsmState:
       return 1;
-    case CoverageHandleKind::kAggregate:
+    default:
       return e.total;
   }
-  return e.total;
 }
 
 }  // namespace delta

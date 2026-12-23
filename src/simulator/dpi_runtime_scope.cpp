@@ -94,7 +94,6 @@ bool DpiScopeIsValid(const DpiScope* scope) {
 void DpiSetScopeTimescale(const DpiScope* scope, int32_t time_unit,
                           int32_t time_precision) {
   DpiScope* registered = RegisteredScope(scope);
-  if (registered == nullptr) return;
   registered->time_unit = time_unit;
   registered->time_precision = time_precision;
 }

@@ -195,7 +195,6 @@ void AttachClockingBlocks(const RtlirDesign* design,
           VpiObject* holder =
               gen == nullptr ? instance
                              : VpiGenScopeOf(instance, gen->gen_block_path);
-          if (item == nullptr || holder == nullptr) continue;
           const ClockingSite kSite{
               holder,
               instance,

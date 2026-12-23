@@ -52,7 +52,7 @@ namespace {
 
 void RecordSourceLocation(VpiHandle obj, SourceLoc loc,
                           const SourceManager* sources) {
-  if (obj == nullptr || sources == nullptr || !loc.IsValid()) return;
+  if (obj == nullptr || !loc.IsValid()) return;
   const SourceLoc kWritten = sources->ResolveToOrigin(loc);
   obj->line_no = static_cast<int>(kWritten.line);
   obj->file = std::string(sources->FilePath(kWritten.file_id));
@@ -60,12 +60,12 @@ void RecordSourceLocation(VpiHandle obj, SourceLoc loc,
 
 void RecordProtection(VpiHandle obj, SourceLoc loc,
                       const SourceManager* sources) {
-  if (obj == nullptr || sources == nullptr) return;
+  if (obj == nullptr) return;
   if (sources->IsProtected(loc)) obj->is_protected = true;
 }
 
 const SourceManager* SourcesOf(SimContext* sim_ctx) {
-  return sim_ctx == nullptr ? nullptr : &sim_ctx->GetDiag().Sources();
+  return &sim_ctx->GetDiag().Sources();
 }
 
 }  // namespace
@@ -483,7 +483,6 @@ void VpiContext::Attach(SimContext& sim_ctx, const RtlirDesign* design) {
   for (auto& [kName, kVar] : sim_ctx.GetVariables()) {
     if (HasNoObjectAtItsKey(sim_ctx, kName, kVar)) continue;
     VpiHandle obj = DesignObjectForFlatName(kName);
-    if (obj == nullptr || kVar == nullptr) continue;
     obj->type = kVpiReg;
     obj->actual_origin = kVpiActualStaticElab;
     obj->var = kVar;
@@ -493,14 +492,11 @@ void VpiContext::Attach(SimContext& sim_ctx, const RtlirDesign* design) {
   AttachModuleDefNames(sim_ctx);
   for (auto& [kName, kNet] : sim_ctx.GetNets()) {
     VpiHandle obj = DesignObjectForFlatName(kName);
-    if (obj == nullptr || kNet == nullptr) continue;
     obj->type = kVpiNet;
     obj->actual_origin = kVpiActualStaticElab;
     obj->net = kNet;
-    if (kNet->resolved != nullptr) {
-      obj->var = kNet->resolved;
-      obj->size = static_cast<int>(kNet->resolved->value.width);
-    }
+    obj->var = kNet->resolved;
+    obj->size = static_cast<int>(kNet->resolved->value.width);
   }
   AttachSourceDelayExpressions(sim_ctx, design);
   RecordVariableObjectKinds(design, object_map_, sim_ctx);
@@ -616,7 +612,7 @@ static std::unordered_set<const RtlirModule*> MarkKeyedTops(
   for (auto* top : design->top_modules) {
     if (top == nullptr || top == design->top_modules.front()) continue;
     auto named = objects.find(top->name);
-    if (named == objects.end() || named->second == nullptr) continue;
+    if (named == objects.end()) continue;
     named->second->top_module = true;
     named->second->type = VpiInstanceKind(top);
     named->second->def_name = std::string(top->name);
@@ -629,8 +625,8 @@ static std::vector<VpiObject*> UnenclosedObjects(
     const std::unordered_map<std::string_view, VpiObject*>& objects) {
   std::vector<VpiObject*> contents;
   for (const auto& [kName, kObject] : objects) {
-    if (kObject != nullptr && kObject->parent == nullptr &&
-        !kObject->top_module && kObject->type != vpiPackage) {
+    if (kObject->parent == nullptr && !kObject->top_module &&
+        kObject->type != vpiPackage) {
       contents.push_back(kObject);
     }
   }

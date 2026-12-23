@@ -252,7 +252,6 @@ void ResolveDpiFormalTypes(DpiRuntime& dpi, const RtlirDesign& design,
                            const SimContext& ctx) {
   auto resolve = [&](std::vector<DpiArg>& formals) {
     for (DpiArg& formal : formals) {
-      if (formal.declaration == nullptr) continue;
       ResolveFormal(formal, formal.declaration->data_type,
                     formal.declaration->unpacked_dims, design, ctx);
     }

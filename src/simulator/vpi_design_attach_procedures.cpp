@@ -340,7 +340,7 @@ VpiObject* MakeBlock(const Stmt& stmt, int kind, const BlockParent& parent,
 
 VpiObject* MakeIncDecStatement(const Stmt& stmt, const BlockParent& parent,
                                const BodyWalk& walk) {
-  if (stmt.kind != StmtKind::kExprStmt || stmt.expr == nullptr) return nullptr;
+  if (stmt.kind != StmtKind::kExprStmt) return nullptr;
   const int kOperator = VpiIncDecOpType(
       stmt.expr->op, stmt.expr->kind == ExprKind::kPostfixUnary);
   if (kOperator == 0) return nullptr;

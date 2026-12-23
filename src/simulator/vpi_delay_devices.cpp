@@ -19,7 +19,7 @@ namespace {
 
 VpiObject* FindDelayDevice(const VpiObject* source, const VpiObject* net) {
   for (const VpiObject* child : net->children) {
-    if (child->type != vpiDelayTerm || child->parent == nullptr) continue;
+    if (child->type != vpiDelayTerm) continue;
     if (child->parent->delay_source == source) return child->parent;
   }
   return nullptr;
@@ -69,7 +69,7 @@ VpiObject* InterModPathBetween(const VpiObject* from, const VpiObject* to) {
 VpiObject* VpiPlaceDelayDevice(VpiObject* source, VpiObject* net,
                                VpiObject* module, int delay_type,
                                const std::function<VpiObject*()>& alloc) {
-  if (source == nullptr || net == nullptr) return nullptr;
+  if (net == nullptr) return nullptr;
   if (VpiObject* found = FindDelayDevice(source, net)) return found;
 
   VpiObject* device = alloc();

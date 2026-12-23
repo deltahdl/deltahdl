@@ -40,8 +40,7 @@ StorageSpan SpanOf(const VpiObject& obj, bool by_net) {
   if (obj.bit_offset >= 0) {
     const VpiObject* parent = obj.parent;
     const StorageSpan kBase =
-        parent != nullptr &&
-                StorageKey(*parent, by_net) == StorageKey(obj, by_net)
+        StorageKey(*parent, by_net) == StorageKey(obj, by_net)
             ? SpanOf(*parent, by_net)
             : StorageSpan{StorageKey(obj, by_net)};
     return {kBase.storage, kBase.offset + static_cast<uint64_t>(obj.bit_offset),

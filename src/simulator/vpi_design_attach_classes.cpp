@@ -44,7 +44,6 @@ struct MadeClassDefn {
 void MakeClassDefn(VpiObject* scope, const ClassDecl* decl,
                    const std::string& prefix, const VpiAttachBuild& build,
                    std::vector<MadeClassDefn>& made) {
-  if (decl == nullptr) return;
   VpiObject* defn = build.alloc();
   defn->type = vpiClassDefn;
   defn->name = build.keep(std::string(decl->name));
@@ -70,14 +69,13 @@ void MakeInstanceClassDefns(const RtlirDesign& design,
       &design, [&](const RtlirModule* mod, const std::string& prefix) {
         VpiObject* scope = FindObjectForFlatName(
             objects, prefix.empty() ? std::string(mod->name) : prefix);
-        if (scope == nullptr) return;
         const auto kMake = [&](VpiObject* within, const ClassDecl* decl) {
           MakeClassDefn(within, decl, prefix, build, made);
           made.back().attrs = &mod->node_attrs;
           made.back().mod = mod;
         };
         for (const ClassDecl* decl : mod->class_decls) {
-          if (decl != nullptr && !DeclaredInGenerateBlock(*mod, decl)) {
+          if (!DeclaredInGenerateBlock(*mod, decl)) {
             kMake(scope, decl);
           }
         }
@@ -94,13 +92,10 @@ void MakePackageClassDefns(const RtlirDesign& design,
                            const VpiAttachBuild& build,
                            std::vector<MadeClassDefn>& made) {
   for (const PackageDecl* pkg : design.packages) {
-    if (pkg == nullptr) continue;
     const std::string kPackage(pkg->name);
     VpiObject* scope = FindObjectForFlatName(objects, kPackage);
-    if (scope == nullptr) continue;
     for (const ModuleItem* item : pkg->items) {
-      if (item != nullptr && item->kind == ModuleItemKind::kClassDecl &&
-          item->class_decl != nullptr) {
+      if (item->kind == ModuleItemKind::kClassDecl) {
         MakeClassDefn(scope, item->class_decl, kPackage, build, made);
         made.back().attrs = &design.node_attrs;
         made.back().package = pkg->name;
@@ -115,7 +110,6 @@ void MakeUnitClassDefns(const RtlirDesign& design, const VpiObjectMap& objects,
   for (const VpiUnitScope& at : VpiUnitScopes(design, objects)) {
     for (const ClassDecl* decl : at.unit->classes) {
       MakeClassDefn(at.scope, decl, "$unit", build, made);
-      if (decl == nullptr) continue;
       made.back().defn->in_compilation_unit = true;
       made.back().attrs = &design.node_attrs;
     }
@@ -355,7 +349,6 @@ std::vector<ClassVarProperty> MakeMembers(
     const VpiAttachBuild& build) {
   std::vector<ClassVarProperty> class_vars;
   for (const ClassMember* member : owner.decl->members) {
-    if (member == nullptr) continue;
     if (member->kind == ClassMemberKind::kMethod) {
       MakeMethod(owner, *member, design, ctx, build);
     } else if (member->kind == ClassMemberKind::kProperty &&
@@ -374,7 +367,7 @@ void MakeConstraints(const MadeClassDefn& owner, const VpiObjectMap& objects,
   VpiObject* scope = VpiClassNameScope(owner.defn, owner.defn->parent, build);
   const VpiCallStand kStand{owner.defn, owner.mod, owner.package};
   for (const ClassMember* member : owner.decl->members) {
-    if (member == nullptr || member->kind != ClassMemberKind::kConstraint) {
+    if (member->kind != ClassMemberKind::kConstraint) {
       continue;
     }
     VpiObject* constraint = VpiMakeConstraint(
@@ -458,7 +451,6 @@ VpiClassDefnObjects AttachClassDefinitions(const RtlirDesign* design,
                                            SimContext& ctx,
                                            const VpiAttachBuild& build,
                                            VpiClassCallSites& sites) {
-  if (design == nullptr) return {};
   std::vector<MadeClassDefn> made;
   std::vector<ClassVarProperty> class_vars;
   MakeInstanceClassDefns(*design, objects, build, made);

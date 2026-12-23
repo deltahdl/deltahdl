@@ -290,7 +290,6 @@ void VpiRecordWrittenDims(VpiObject& array, const std::vector<Expr*>& dims,
 
 void AttachArrayElements(const RtlirDesign* design, const VpiObjectMap& objects,
                          const VpiAttachBuild& build) {
-  if (design == nullptr) return;
   WalkInstancePaths(
       design, [&](const RtlirModule* mod, const std::string& prefix) {
         for (const RtlirVariable& var : VpiDeclaredVariables(*mod)) {

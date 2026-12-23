@@ -33,7 +33,7 @@ VpiHandle VpiSourceDelayExpr(VpiHandle obj) {
 }
 
 bool VpiExpressionHasSideEffects(const VpiObject* obj) {
-  return obj && obj->has_side_effects;
+  return obj->has_side_effects;
 }
 
 static bool IsAssignmentOperator(TokenKind op) {

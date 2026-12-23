@@ -51,8 +51,8 @@ struct ParamArrayAttach {
 
 VpiObject* TypespecNamed(const VpiObject& scope, std::string_view name) {
   for (VpiObject* child : scope.children) {
-    if (child != nullptr && child->type != vpiTypeParameter &&
-        VpiIsTypespecType(child->type) && child->name == name) {
+    if (child->type != vpiTypeParameter && VpiIsTypespecType(child->type) &&
+        child->name == name) {
       return child;
     }
   }
@@ -85,10 +85,8 @@ void MakeTypeParameter(VpiObject* scope, const RtlirParamDecl& param,
   obj->full_name = VpiScopedFullName(scope, param.name);
   obj->parent = scope;
   obj->local_param = param.is_localparam;
-  if (param.resolved_type != nullptr) {
-    obj->param_typespec =
-        TypeParameterTypespec(*param.resolved_type, scope, with.unit, build);
-  }
+  obj->param_typespec =
+      TypeParameterTypespec(*param.resolved_type, scope, with.unit, build);
   if (default_type != nullptr) {
     obj->param_default =
         TypeParameterTypespec(*default_type, scope, with.unit, build);
@@ -330,7 +328,6 @@ void MakeInstanceArrayParamAssigns(const RtlirModule& mod,
       continue;
     }
     const ParamAssignHolder kAt = HolderOf(left, prefix, with.objects);
-    if (kAt.holder == nullptr) continue;
     for (const ModuleItem* item : decl.items) {
       if (item->kind == ModuleItemKind::kModuleInst &&
           item->inst_name == kAt.written) {
@@ -345,7 +342,6 @@ void MakeInstanceArrayParamAssigns(const RtlirModule& mod,
 void AttachParameters(const RtlirDesign* design, const VpiObjectMap& objects,
                       const VpiObjectMap& unit_typespecs, SimContext& ctx,
                       const VpiAttachBuild& build) {
-  if (design == nullptr) return;
   const ParamAttach kWith{unit_typespecs, build, ctx};
   WalkInstancePaths(
       design, [&](const RtlirModule* mod, const std::string& prefix) {
@@ -356,11 +352,8 @@ void AttachParameters(const RtlirDesign* design, const VpiObjectMap& objects,
         AttachScopeSpecParams(mod, prefix, objects);
       });
   for (const PackageDecl* pkg : design->packages) {
-    if (pkg == nullptr) continue;
     VpiObject* scope = FindObjectForFlatName(objects, pkg->name);
-    if (scope != nullptr) {
-      AttachPackageParameters(*pkg, *scope, kWith);
-    }
+    AttachPackageParameters(*pkg, *scope, kWith);
   }
   AttachDefParams(design, objects, ctx, build);
   WalkInstanceObjects(design, objects,

@@ -179,7 +179,7 @@ const DpiRtExport* DpiRuntime::FindExportInScope(
 DpiArgValue DpiRuntime::CallImport(std::string_view key,
                                    const std::vector<DpiArgValue>& args) const {
   const auto* func = FindImport(key);
-  if (!func || !func->impl) return DpiArgValue::FromInt(0);
+  if (!func) return DpiArgValue::FromInt(0);
   return func->impl(args);
 }
 

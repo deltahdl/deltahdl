@@ -301,13 +301,12 @@ bool IsModelledSequence(const SeqLinearBody& body) {
 
 VpiObject* SequenceOperand(const ModuleItem* sequence, const VpiStmtBuild& with,
                            const std::vector<EventExpr>* flowing) {
-  if (sequence == nullptr) return nullptr;
   return VpiSequenceExprObject(sequence->seq_linear, with, flowing);
 }
 
 const std::vector<EventExpr>* ConsequentClock(
     const ModuleItem* antecedent, const std::vector<EventExpr>* flowing) {
-  if (antecedent == nullptr || antecedent->seq_linear.clocks.empty() ||
+  if (antecedent->seq_linear.clocks.empty() ||
       antecedent->seq_linear.clock_out.empty()) {
     return flowing;
   }
@@ -582,7 +581,6 @@ VpiObject* VpiSequenceExprObject(const SeqLinearBody& body,
 VpiObject* VpiPropertyExprObject(const PropertyExprNode* node,
                                  const VpiStmtBuild& with,
                                  const std::vector<EventExpr>* flowing) {
-  if (node == nullptr) return nullptr;
   VpiObject* property = UnclockedPropertyExpr(
       node, with, node->clock.empty() ? flowing : &node->clock);
   if (property == nullptr || node->clock.empty()) return property;

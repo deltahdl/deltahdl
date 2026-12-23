@@ -118,7 +118,6 @@ VpiObject* OperationObject(int op_type,
 }
 
 VpiObject* ConstantObject(const Expr* expr, const AssignBuild& build) {
-  if (build.sim == nullptr) return nullptr;
   VpiObject* constant = build.alloc();
   constant->type = vpiConstant;
   constant->const_type = expr->kind == ExprKind::kRealLiteral   ? vpiRealConst
@@ -675,7 +674,7 @@ VpiObject* ExpressionObject(const Expr* expr, const AssignBuild& build) {
       expr->kind != ExprKind::kMemberAccess && VpiIsExprType(obj->type)) {
     obj->decompile = VpiExprDecompile(expr);
   }
-  if (obj != nullptr && obj->type == vpiOperation && build.sim != nullptr) {
+  if (obj != nullptr && obj->type == vpiOperation) {
     VpiAttachAttributes(obj, VpiNodeAttributes(build.attrs, expr), false,
                         *build.sim,
                         {build.alloc, build.keep, build.sim->GetArena()});
