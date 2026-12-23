@@ -6,7 +6,6 @@
 #include <vector>
 
 #include "common/arena.h"
-#include "common/format_conversion.h"
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "simulator/assoc_index.h"
