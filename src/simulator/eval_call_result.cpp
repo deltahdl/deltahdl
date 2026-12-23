@@ -919,12 +919,8 @@ Logic4Vec ElementOfReturnedSelect(const ReturnedAggregate& returned,
                                   const Expr* select, const Logic4Vec& index,
                                   SimContext& ctx, Arena& arena) {
   if (returned.assoc != nullptr) {
-    const Expr* base = select->base;
-    const std::string_view kName = base->kind == ExprKind::kCall
-                                       ? std::string_view(base->callee)
-                                       : std::string_view(base->rhs->text);
-    return ReadAssocElement(*returned.assoc, {select, index, kName}, ctx,
-                            arena);
+    return ReadAssocElement(*returned.assoc,
+                            {select, index, select->base->callee}, ctx, arena);
   }
   return ElementOfReturnedAggregate(returned, SelectBoundValue(index), arena);
 }

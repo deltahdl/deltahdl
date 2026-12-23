@@ -434,4 +434,19 @@ TEST(AssocInvalidIndex, MissingEntryOfAStructureReadsMemberByMember) {
       8, "7.8.6"));
 }
 
+TEST(AssocInvalidIndex, ABitWriteAtAnUnknownIndexIsIgnored) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int aa [int];\n"
+                       "  logic [1:0] ix = 2'bx1;\n"
+                       "  initial begin\n"
+                       "    aa[4] = 0;\n"
+                       "    aa[ix][3] = 1'b1;\n"
+                       "    $display(\"%0d %0d\", aa.num(), aa[4]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 0\n");
+}
+
 }  // namespace

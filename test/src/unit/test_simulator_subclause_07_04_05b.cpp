@@ -562,4 +562,41 @@ TEST(ArrayMemberInvalidIndex, ASliceWrittenAtAnInvalidPositionChangesNothing) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ArrayRowIndexing, AnUnknownIndexOfOneDimensionOfAnElementAssignment) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  logic [7:0] a [2][2], b [2][2];\n"
+                 "  logic ix = 1'bx;\n"
+                 "  initial begin\n"
+                 "    a = '{'{1, 2}, '{3, 4}};\n"
+                 "    b = '{'{5, 6}, '{7, 8}};\n"
+                 "    a[ix][0] = b[1][0];\n"
+                 "    a[0][1] = b[ix][1];\n"
+                 "    $display(\"%0d %b %0d %0d\", a[0][0], a[0][1], a[1][0],\n"
+                 "             a[1][1]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 xxxxxxxx 3 4\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ArrayRowIndexing, ARowPastADynamicArraysEndLeavesTheArrayAsItWas) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int d [][2][3];\n"
+                       "  int b [2][2][3] = '{default: 7};\n"
+                       "  int i = 5;\n"
+                       "  initial begin\n"
+                       "    d = new[1];\n"
+                       "    d[i][1] = b[1][0];\n"
+                       "    $display(\"%0d %0d\", d.size(), d[0][1][0]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 0\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

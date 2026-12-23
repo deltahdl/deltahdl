@@ -127,19 +127,6 @@ void AllocateAssocEntryForModify(const Expr* lhs, SimContext& ctx,
   AssocEntryForWrite(lhs, ctx, arena);
 }
 
-static void BuildFieldPath(const Expr* expr, std::string& out) {
-  if (!expr) return;
-  if (expr->kind == ExprKind::kIdentifier) {
-    out += expr->text;
-    return;
-  }
-  if (expr->kind == ExprKind::kMemberAccess) {
-    BuildFieldPath(expr->lhs, out);
-    out += '.';
-    BuildFieldPath(expr->rhs, out);
-  }
-}
-
 struct AssocMemberWindow {
   const Expr* select = nullptr;
   uint32_t bit_offset = 0;
@@ -154,7 +141,7 @@ static const Expr* MemberPathRoot(const Expr* expr, std::string& path) {
   const Expr* root = MemberPathRoot(expr->lhs, path);
   if (root == nullptr) return nullptr;
   if (!path.empty()) path += '.';
-  BuildFieldPath(expr->rhs, path);
+  path += expr->rhs->text;
   return root;
 }
 
@@ -186,7 +173,6 @@ bool TryWriteAssocMemberField(const Expr* lhs, const Logic4Vec& rhs_val,
 
 bool TryWriteAssocElementBits(const Expr* lhs, const Logic4Vec& rhs_val,
                               SimContext& ctx, Arena& arena) {
-  if (!lhs || lhs->kind != ExprKind::kSelect) return false;
   ClassObject* owner = nullptr;
   auto* aa = AssocOfSelect(lhs->base, ctx, arena, &owner);
   if (!aa) return false;
@@ -196,9 +182,6 @@ bool TryWriteAssocElementBits(const Expr* lhs, const Logic4Vec& rhs_val,
   elem.value = *entry;
   elem.is_4state = aa->is_4state;
   const Variable* decl = aa->element_shape;
-  if (decl == nullptr && owner == nullptr &&
-      lhs->base->base->kind == ExprKind::kIdentifier)
-    decl = ctx.FindVariable(lhs->base->base->text);
   if (decl != nullptr) {
     elem.is_4state = decl->is_4state;
     elem.is_signed = decl->is_signed;

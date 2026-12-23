@@ -166,4 +166,44 @@ TEST(ImplicitVariableSim, AnAssignmentFromAMethodOfACallRunsTheCallOnce) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ImplicitVariableSim, AMemberOfACallsStructureIsAnItemOfAConcatenation) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef struct { int x; int y; } s_t;\n"
+                       "  function s_t mk(); mk.x = 7; mk.y = 8; endfunction\n"
+                       "  int q [$];\n"
+                       "  initial begin\n"
+                       "    q = {mk().x, 3};\n"
+                       "    $display(\"%0d %0d %0d\", q.size(), q[0], q[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 7 3\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ImplicitVariableSim, AnElementOfAMethodsArrayAndOfAPoppedArray) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C;\n"
+                       "  typedef int m_t [string];\n"
+                       "  function m_t tab(); tab[\"x\"] = 5; endfunction\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  typedef int d_t [3:1];\n"
+                       "  d_t dq [$];\n"
+                       "  C c = new;\n"
+                       "  function C mk(); return c; endfunction\n"
+                       "  int a, b;\n"
+                       "  initial begin\n"
+                       "    dq.push_back('{1, 2, 3});\n"
+                       "    a = mk().tab()[\"x\"];\n"
+                       "    b = dq.pop_front()[3];\n"
+                       "    $display(\"%0d %0d %0d\", a, b, dq.size());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "5 1 0\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

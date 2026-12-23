@@ -1,9 +1,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
-#include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include "common/arena.h"
@@ -258,31 +256,6 @@ static bool TryExecClassShallowCopy(std::string_view var_name, const Expr* init,
   return true;
 }
 
-static Variable* CreateBlockVariable(std::string_view name, uint32_t width,
-                                     SimContext& ctx) {
-  std::string prefix = ctx.ActiveInstancePrefix();
-  if (prefix.empty()) return ctx.CreateVariable(name, width);
-  std::string key = prefix + std::string(name);
-  if (Variable* existing = ctx.FindVariable(key)) {
-    *existing = Variable{};
-    existing->value = MakeLogic4Vec(ctx.GetArena(), width);
-    FillWithX(existing->value);
-    return existing;
-  }
-  return ctx.CreateVariable(*ctx.GetArena().Create<std::string>(std::move(key)),
-                            width);
-}
-
-static Variable* CreateVarInScope(std::string_view name, uint32_t width,
-                                  bool is_signed, SimContext& ctx) {
-  if (ctx.HasLocalScope())
-    return ctx.CreateLocalVariable(name, width, is_signed);
-  Variable* var = CreateBlockVariable(name, width, ctx);
-  var->is_signed = is_signed;
-  var->value.is_signed = is_signed;
-  return var;
-}
-
 struct KeptLocal {
   Variable* var = nullptr;
   std::string_view frame;
@@ -326,7 +299,7 @@ static bool TryExecClassVarDecl(const Stmt* stmt, SimContext& ctx,
   std::string_view class_type =
       DeclaredClassKey(stmt->var_decl_type, ctx, arena);
   if (class_type.empty()) return false;
-  KeepStaticLocal(stmt, CreateVarInScope(stmt->var_name, 64, false, ctx), ctx);
+  KeepStaticLocal(stmt, ctx.CreateLocalVariable(stmt->var_name, 64), ctx);
   BindClassHandle(stmt->var_name, class_type, ctx);
 
   RecordClassParamActuals(stmt->var_name, class_type,
@@ -368,12 +341,12 @@ static void CreateDeclVariable(const Stmt* stmt, uint32_t width, bool is_real,
                                SimContext& ctx, Arena& arena) {
   bool is_signed = DeclaredTypeIsSigned(stmt->var_decl_type, ctx);
   if (width == 0 && DeclaredTypeIsString(stmt->var_decl_type, ctx)) {
-    CreateVarInScope(stmt->var_name, 0, is_signed, ctx);
+    ctx.CreateLocalVariable(stmt->var_name, 0, is_signed);
     ctx.RegisterStringVariable(stmt->var_name);
     CreateDeclAggregate(stmt, 0, ctx, arena);
   } else {
     if (width == 0) width = 32;
-    Variable* var = CreateVarInScope(stmt->var_name, width, is_signed, ctx);
+    Variable* var = ctx.CreateLocalVariable(stmt->var_name, width, is_signed);
     var->is_real = is_real;
     if (is_real) ctx.RegisterRealVariable(stmt->var_name);
     var->is_event = stmt->var_decl_type.kind == DataTypeKind::kEvent;
@@ -448,7 +421,7 @@ static void DeclareEnumConstant(const EnumMemberInfo& m,
                                 const EnumTypeInfo& info, SimContext& ctx,
                                 Arena& arena) {
   bool is_signed = ctx.FindTypeSigned(info.type_name);
-  Variable* var = CreateVarInScope(m.name, info.width, is_signed, ctx);
+  Variable* var = ctx.CreateLocalVariable(m.name, info.width, is_signed);
   var->is_4state = info.is_4state;
   var->value = MakeLogic4VecVal(arena, info.width, m.value);
   var->value.words[0].bval = m.xz;

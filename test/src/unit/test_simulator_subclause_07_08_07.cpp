@@ -620,4 +620,18 @@ TEST(AssocArrayAllocation, NestedMemberWriteAllocatesTheElement) {
   EXPECT_EQ(out, "1 4 [nested member] [nested member] 4\n");
 }
 
+TEST(AssocArrayAllocation, ABitOfAnElementOfANestedAssociativeArray) {
+  EXPECT_EQ(RunAndGet("module t;\n"
+                      "  int aa [int][int];\n"
+                      "  int result;\n"
+                      "  initial begin\n"
+                      "    aa[1][2] = 0;\n"
+                      "    aa[1][2][3] = 1'b1;\n"
+                      "    result = aa[1][2];\n"
+                      "  end\n"
+                      "endmodule\n",
+                      "result"),
+            8u);
+}
+
 }  // namespace
