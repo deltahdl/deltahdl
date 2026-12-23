@@ -398,10 +398,11 @@ bool Opens(const PartShape& shape) {
   return ResolvedType(shape.type).kind == DataTypeKind::kStruct;
 }
 
-bool TypeKeyMatches(const Expr* key, const PartShape& target) {
+bool TypeKeyMatches(const Expr* key, const PartShape& target,
+                    const ScopeMap& constants) {
   return !target.HasDims() && IsTypeNameKey(key) &&
          TypeKeyMatchesType(TypeKeyName(key), target.type,
-                            RegisteredTypedefsOrNone());
+                            RegisteredTypedefsOrNone(), constants);
 }
 
 std::optional<LocatedPart> LocatePart(const Expr* expr, const ScopeMap& scope);
@@ -422,7 +423,7 @@ std::optional<PickedItem> TypeOrDefault(const PartState& state,
     const Expr* key = pattern->pattern_keys[i];
     if (IsDefaultKey(key))
       fallback = pattern->elements[i];
-    else if (TypeKeyMatches(key, target))
+    else if (TypeKeyMatches(key, target, *state.frame.scope))
       typed = pattern->elements[i];
   }
   if (typed != nullptr) return PickedItem{typed, false};

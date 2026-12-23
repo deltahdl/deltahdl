@@ -116,13 +116,14 @@ static void AppendElementPackedDims(const ArrayPatternCheck& check,
 }
 
 static bool TypeKeyCoversElement(std::string_view key, const DataType& elem,
-                                 const TypedefMap& typedefs) {
-  if (TypeKeyMatchesType(key, elem, typedefs)) return true;
+                                 const TypedefMap& typedefs,
+                                 const ScopeMap& constants) {
+  if (TypeKeyMatchesType(key, elem, typedefs, constants)) return true;
   std::vector<std::string_view> names;
   const DataType* agg = FollowTypedefs(elem, typedefs, names);
   if (agg == nullptr || agg->struct_members.empty()) return false;
   return std::ranges::all_of(agg->struct_members, [&](const StructMember& m) {
-    return TypeKeyMatchesMember(key, m, typedefs);
+    return TypeKeyMatchesMember(key, m, typedefs, constants);
   });
 }
 
@@ -143,7 +144,8 @@ static void CheckArrayPatternCoverage(const ArrayPatternCheck& check,
       has_default = true;
     } else if (IsTypeKey(kName, typedefs)) {
       has_type_key = has_type_key || dim.packed ||
-                     TypeKeyCoversElement(kName, elem_type, typedefs);
+                     TypeKeyCoversElement(kName, elem_type, typedefs,
+                                          check.constants.of_type);
     } else if (auto identity = ArrayPatternKeyIdentity(key)) {
       if (KeyNamesElement(key, dim)) index_keys.insert(*identity);
     } else {

@@ -805,4 +805,39 @@ TEST(StructPatternSimulation, ANamedPatternFillsTheQueueElementItIsAssigned) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(StructPatternSim, ARealKeySetsRealAndRealtimeAlike) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("typedef realtime rt_t;\n"
+                 "typedef struct { real r; realtime t; shortreal s; int i; }\n"
+                 "    m_t;\n"
+                 "module t;\n"
+                 "  m_t a, b, c;\n"
+                 "  real ra [2];\n"
+                 "  realtime rb [2] = '{real: 2.5, default: 1.0};\n"
+                 "  initial begin\n"
+                 "    a = '{real: 1.5, shortreal: 4.0, default: 7};\n"
+                 "    b = '{realtime: 1.5, real: 2.5, default: 7};\n"
+                 "    c = '{rt_t: 3.5, default: 7};\n"
+                 "    ra = '{realtime: 3.5, default: 1.0};\n"
+                 "    $display(\"%g %g %g %0d\", a.r, a.t, a.s, a.i);\n"
+                 "    $display(\"%g %g %g %0d\", b.r, b.t, b.s, b.i);\n"
+                 "    $display(\"%g %g %g %0d\", c.r, c.t, c.s, c.i);\n"
+                 "    $display(\"%g %g %g %g\", ra[0], ra[1], rb[0], rb[1]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1.5 1.5 4 7\n2.5 2.5 7 7\n3.5 3.5 7 7\n3.5 3.5 2.5 2.5\n");
+}
+
+TEST(StructPatternSim, ATypeKeyMatchesNoMemberWhoseRangeEndsElsewhere) {
+  EXPECT_EQ(RunAndGet("typedef logic [7:0] byte_t;\n"
+                      "module t;\n"
+                      "  struct packed { logic [7:14] a; byte_t b; } s;\n"
+                      "  initial s = '{byte_t: 8'h5A, default: 8'h3};\n"
+                      "endmodule\n",
+                      "s"),
+            0x035Au);
+}
+
 }  // namespace

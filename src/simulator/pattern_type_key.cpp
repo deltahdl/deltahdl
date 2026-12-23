@@ -72,6 +72,10 @@ bool KindIn(const std::array<DataTypeKind, N>& kinds, DataTypeKind kind) {
   return std::ranges::find(kinds, kind) != kinds.end();
 }
 
+DataTypeKind WithoutSynonym(DataTypeKind kind) {
+  return kind == DataTypeKind::kRealtime ? DataTypeKind::kReal : kind;
+}
+
 }  // namespace
 
 DataTypeKind PatternKeyKeywordKind(std::string_view key) {
@@ -122,7 +126,7 @@ bool PatternKeyMatches(const PatternKeyType& key,
            key.range.left == range.left && key.range.right == range.right;
   }
   if (KindIn(kNominalKinds, key.kind)) return false;
-  return key.kind == subject.kind;
+  return WithoutSynonym(key.kind) == WithoutSynonym(subject.kind);
 }
 
 PatternKeySubject SubjectOf(PatternKeySubject subject, const SimContext& ctx) {
@@ -177,9 +181,7 @@ static std::string_view ElementTypeName(const RtlirVariable& var) {
 static std::optional<PackedRange> RangeBehind(const DataType* type,
                                               SimContext& ctx, Arena& arena) {
   const DataType* dt = type != nullptr ? ctx.PackedTypeBehind(*type) : nullptr;
-  if (dt == nullptr || dt->packed_dim_left == nullptr ||
-      dt->packed_dim_right == nullptr)
-    return std::nullopt;
+  if (dt == nullptr || dt->packed_dim_left == nullptr) return std::nullopt;
   return PackedRange{
       SelectBoundValue(EvalExpr(dt->packed_dim_left, ctx, arena)),
       SelectBoundValue(EvalExpr(dt->packed_dim_right, ctx, arena))};

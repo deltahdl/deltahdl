@@ -538,4 +538,95 @@ TEST(StructPatternElaboration, AScopedTypeKeyCoversTheMembersOfItsType) {
   ExpectNoErrorOn(diags, {12, 13, 14, 17});
 }
 
+TEST(StructPatternElaboration, ARealKeyCoversTheMembersAndElementsOfItsType) {
+  ElabFixture f;
+  ElaborateSrc(
+      "typedef realtime rt_t;\n"
+      "module m;\n"
+      "  struct { realtime a; } s = '{real: 1.5};\n"
+      "  struct { real a; } t = '{realtime: 1.5};\n"
+      "  struct { real a; rt_t b; } u = '{rt_t: 1.5};\n"
+      "  struct { shortreal a; string b; } v = '{shortreal: 1, string: \"\"};\n"
+      "  real r [2] = '{realtime: 2.5};\n"
+      "  realtime q [2] = '{real: 2.5};\n"
+      "  struct { shortreal a; } w = '{real: 1.5};\n"
+      "  struct { realtime a; } x = '{shortreal: 1.5};\n"
+      "  struct { string a; } y = '{realtime: 1.5};\n"
+      "  shortreal z [2] = '{rt_t: 2.5};\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  ExpectNoErrorOn(diags, {3, 4, 5, 6, 7, 8});
+  ExpectErrorsOn(diags, "member 'a' not covered by assignment pattern",
+                 {9, 10, 11}, "10.9.2");
+  ExpectErrorsOn(diags, "keyed array pattern does not cover all elements", {12},
+                 "10.9.1");
+}
+
+TEST(StructPatternElaboration, ATypeKeysBoundsReadTheScopesParameters) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m #(parameter W = 8);\n"
+      "  localparam L = 8;\n"
+      "  typedef logic [W-1:0] w_t;\n"
+      "  typedef logic [L-1:0] l_t;\n"
+      "  typedef logic [W-5:0] n_t;\n"
+      "  typedef logic [1:0][W-1:0] p_t;\n"
+      "  struct { logic [7:0] a; } s = '{w_t: 5};\n"
+      "  struct { logic [7:0] a; } t = '{l_t: 5};\n"
+      "  struct { logic [W-1:0] a; } u = '{l_t: 5};\n"
+      "  struct { logic [1:0][7:0] a; } v = '{p_t: 5};\n"
+      "  logic [7:0] r [2] = '{w_t: 9};\n"
+      "  struct { logic [7:0] a; } x = '{n_t: 5};\n"
+      "  struct { logic [7:0][1:0] a; } y = '{p_t: 5};\n"
+      "  logic [7:0] z [2] = '{n_t: 9};\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  ExpectNoErrorOn(diags, {7, 8, 9, 10, 11});
+  ExpectErrorsOn(diags, "member 'a' not covered by assignment pattern",
+                 {12, 13}, "10.9.2");
+  ExpectErrorsOn(diags, "keyed array pattern does not cover all elements", {14},
+                 "10.9.1");
+}
+
+TEST(StructPatternElaboration, AVariableInAMembersBoundIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  typedef logic [7:0] byte_t;\n"
+      "  int v = 7;\n"
+      "  struct { logic [v:0] a; } s = '{byte_t: 5};\n"
+      "  struct { logic [7:v] a; } t = '{byte_t: 5};\n"
+      "  struct { logic [7:0] a; } u = '{byte_t: 5};\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  ExpectErrorsOn(diags,
+                 "packed dimension range shall be a constant integer "
+                 "expression",
+                 {4, 5}, "7.4.1");
+  ExpectNoErrorOn(diags, {6});
+}
+
+TEST(StructPatternElaboration, AKeyCoversNoMemberWhereOneOfThemIsAClass) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class C;\n"
+      "endclass\n"
+      "typedef C c_t;\n"
+      "module m;\n"
+      "  struct { C a; int b; } s = '{int: 5};\n"
+      "  struct { C a; int b; } t = '{c_t: null, a: null};\n"
+      "  struct { C a; int b; } u = '{int: 5, a: null};\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  ExpectErrorsOn(diags, "member 'a' not covered by assignment pattern", {5},
+                 "10.9.2");
+  ExpectErrorsOn(diags, "member 'b' not covered by assignment pattern", {6},
+                 "10.9.2");
+  ExpectNoErrorOn(diags, {7});
+}
+
 }  // namespace

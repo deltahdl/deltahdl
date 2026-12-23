@@ -817,4 +817,27 @@ TEST(ValueParameterSim, ClauseExamplesTakeTheTypesAndRangesItsRulesGive) {
       "1x 1 3 1 32 1 126 13 7 1\n");
 }
 
+TEST(AggregateParameterConstantReads, ATypeKeyMatchesByItsTypeAndBounds) {
+  SimFixture f;
+  RunAndFindVar(
+      "module t #(parameter W = 8);\n"
+      "  typedef logic [W-1:0] w_t;\n"
+      "  typedef struct { logic [7:0] a; realtime r; int i; } s_t;\n"
+      "  localparam s_t P = '{w_t: 5, real: 4.0, default: 2};\n"
+      "  localparam int R = P.r;\n"
+      "  logic [P.a-1:0] v1;\n"
+      "  logic [R-1:0] v2;\n"
+      "  logic [P.i-1:0] v3;\n"
+      "  int n1, n2, n3;\n"
+      "  initial begin\n"
+      "    n1 = $bits(v1);\n"
+      "    n2 = $bits(v2);\n"
+      "    n3 = $bits(v3);\n"
+      "  end\n"
+      "endmodule\n",
+      f, "n1");
+  EXPECT_FALSE(f.has_errors);
+  ExpectValues(f, {{"n1", 5}, {"n2", 4}, {"n3", 2}});
+}
+
 }  // namespace

@@ -32,7 +32,8 @@ void CheckPatternCoverage(const std::vector<StructMember>& members,
   for (const auto& m : members) {
     if (seen.count(m.name) != 0) continue;
     bool typed = std::ranges::any_of(type_keys, [&](std::string_view key) {
-      return TypeKeyMatchesMember(key, m, target.typedefs);
+      return TypeKeyMatchesMember(key, m, target.typedefs,
+                                  target.constants.of_type);
     });
     if (typed) continue;
     target.diag.Error(

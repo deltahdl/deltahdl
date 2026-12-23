@@ -5,10 +5,8 @@
 #include <optional>
 #include <string_view>
 #include <tuple>
-#include <utility>
 #include <vector>
 
-#include "common/source_loc.h"
 #include "elaborator/aggregate_shape.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/net_data_type.h"
@@ -32,41 +30,25 @@ bool SameShape(const IntegralShape& a, const IntegralShape& b) {
 }
 
 struct IntegerAtom {
-  std::string_view keyword;
   DataTypeKind kind;
-  IntegralShape shape;
+  bool four_state;
+  int64_t left;
 };
 
 constexpr std::array<IntegerAtom, 6> kIntegerAtoms = {{
-    {"byte", DataTypeKind::kByte, {false, true, 7, 0}},
-    {"shortint", DataTypeKind::kShortint, {false, true, 15, 0}},
-    {"int", DataTypeKind::kInt, {false, true, 31, 0}},
-    {"longint", DataTypeKind::kLongint, {false, true, 63, 0}},
-    {"integer", DataTypeKind::kInteger, {true, true, 31, 0}},
-    {"time", DataTypeKind::kTime, {true, false, 63, 0}},
+    {DataTypeKind::kByte, false, 7},
+    {DataTypeKind::kShortint, false, 15},
+    {DataTypeKind::kInt, false, 31},
+    {DataTypeKind::kLongint, false, 63},
+    {DataTypeKind::kInteger, true, 31},
+    {DataTypeKind::kTime, true, 63},
 }};
 
-constexpr std::array<std::pair<std::string_view, IntegralShape>, 3>
-    kVectorKeywords = {{
-        {"bit", {false, false, 0, 0}},
-        {"logic", {true, false, 0, 0}},
-        {"reg", {true, false, 0, 0}},
-    }};
-
-std::optional<IntegralShape> ShapeOfKeyword(std::string_view key) {
-  for (const IntegerAtom& atom : kIntegerAtoms)
-    if (atom.keyword == key) return atom.shape;
-  for (const auto& [kKeyword, kShape] : kVectorKeywords)
-    if (kKeyword == key) return kShape;
-  return std::nullopt;
-}
-
-std::optional<IntegralShape> IntegralShapeOf(const DataType& t) {
+std::optional<IntegralShape> IntegralShapeOf(const DataType& t,
+                                             const ScopeMap& constants) {
   for (const IntegerAtom& atom : kIntegerAtoms) {
-    if (atom.kind != t.kind) continue;
-    IntegralShape shape = atom.shape;
-    shape.is_signed = t.is_signed;
-    return shape;
+    if (atom.kind == t.kind)
+      return IntegralShape{atom.four_state, t.is_signed, atom.left, 0};
   }
   if (t.kind != DataTypeKind::kBit && t.kind != DataTypeKind::kLogic &&
       t.kind != DataTypeKind::kReg)
@@ -74,18 +56,12 @@ std::optional<IntegralShape> IntegralShapeOf(const DataType& t) {
   if (!t.extra_packed_dims.empty()) return std::nullopt;
   IntegralShape shape{t.kind != DataTypeKind::kBit, t.is_signed, 0, 0};
   if (t.packed_dim_left == nullptr) return shape;
-  auto left = ConstEvalInt(t.packed_dim_left);
-  auto right = ConstEvalInt(t.packed_dim_right);
+  auto left = ConstEvalInt(t.packed_dim_left, constants);
+  auto right = ConstEvalInt(t.packed_dim_right, constants);
   if (!left || !right) return std::nullopt;
   shape.left = *left;
   shape.right = *right;
   return shape;
-}
-
-bool IntegralShapesMatch(const std::optional<IntegralShape>& a,
-                         const DataType& b) {
-  std::optional<IntegralShape> shape = IntegralShapeOf(b);
-  return a.has_value() && shape.has_value() && SameShape(*a, *shape);
 }
 
 }  // namespace
@@ -95,33 +71,24 @@ bool IsTypeKey(std::string_view key, const TypedefMap& typedefs) {
 }
 
 bool TypeKeyMatchesType(std::string_view key, const DataType& type,
-                        const TypedefMap& typedefs) {
+                        const TypedefMap& typedefs, const ScopeMap& constants) {
   std::vector<std::string_view> names;
+  const DataType kKeyType = TypeNameToDataType(key);
+  const DataType* k = FollowTypedefs(kKeyType, typedefs, names);
   const DataType* t = FollowTypedefs(type, typedefs, names);
-  if (t == nullptr) return false;
-  auto it = typedefs.find(key);
-  if (it == typedefs.end()) {
-    if (std::optional<IntegralShape> shape = ShapeOfKeyword(key))
-      return IntegralShapesMatch(shape, *t);
-    return TypeKeyMatchesKind(key, t->kind);
-  }
-  const DataType* k = FollowTypedefs(it->second, typedefs, names);
-  if (k == nullptr) return false;
-  if (k->decl_loc.IsValid() || t->decl_loc.IsValid()) {
-    return std::tie(k->decl_loc.file_id, k->decl_loc.line,
-                    k->decl_loc.column) ==
-           std::tie(t->decl_loc.file_id, t->decl_loc.line, t->decl_loc.column);
-  }
-  if (IntegralShapeOf(*k).has_value())
-    return IntegralShapesMatch(IntegralShapeOf(*k), *t);
-  return k->kind == t->kind &&
-         EvalTypeWidth(*k, typedefs) == EvalTypeWidth(*t, typedefs);
+  if (k == nullptr || t == nullptr) return false;
+  const std::optional<IntegralShape> kKeyShape = IntegralShapeOf(*k, constants);
+  if (!kKeyShape) return TypesMatch(*k, *t, constants);
+  const std::optional<IntegralShape> kShape = IntegralShapeOf(*t, constants);
+  return kShape && SameShape(*kKeyShape, *kShape);
 }
 
 bool TypeKeyMatchesMember(std::string_view key, const StructMember& member,
-                          const TypedefMap& typedefs) {
+                          const TypedefMap& typedefs,
+                          const ScopeMap& constants) {
   return member.unpacked_dims.empty() &&
-         TypeKeyMatchesType(key, MemberWrittenType(member), typedefs);
+         TypeKeyMatchesType(key, MemberWrittenType(member), typedefs,
+                            constants);
 }
 
 }  // namespace delta

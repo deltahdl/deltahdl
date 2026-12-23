@@ -71,7 +71,6 @@ bool IsStringType(const DataType& type, const TypedefMap& typedefs);
 bool ResolvesToRealType(const DataType& type, const TypedefMap& typedefs);
 
 bool IsTypeKeyword(std::string_view key);
-bool TypeKeyMatchesKind(std::string_view key, DataTypeKind kind);
 
 inline constexpr uint32_t kStringMemberHandleWidth = 64;
 
