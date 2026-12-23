@@ -75,8 +75,8 @@ TEST(ElaborationSeverityTaskElab, FatalNoArgsIsValid) {
 }
 
 TEST(ElaborationSeverityTaskElab, FatalFirstArgumentIsAFinishNumber) {
-  for (const char* call :
-       {"$fatal(\"bad width\");", "$fatal(P, \"bad\");", "$fatal(-1);"}) {
+  for (const char* call : {"$fatal(\"bad width\");", "$fatal(P, \"bad\");",
+                           "$fatal(-1);", "$fatal(, \"bad\");"}) {
     ElabFixture f;
     Elaborate(std::string("module m;\n  localparam int P = 1;\n  ") + call +
                   "\nendmodule\n",

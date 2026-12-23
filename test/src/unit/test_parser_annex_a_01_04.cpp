@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <string>
 
 #include "fixture_parser.h"
 #include "helpers_parser_verify.h"
@@ -627,6 +628,27 @@ TEST(ElaborationSeverityTask, SeverityTaskMissingSemicolonRejected) {
       "endmodule\n");
   EXPECT_TRUE(
       ReportedError(r.diags, "expected ';', got 'endmodule'", 3, "20.10.1"));
+}
+
+TEST(ElaborationSeverityTask, SeverityTaskInsideAnExpressionRejected) {
+  EXPECT_TRUE(ReportedError(Parse("module m;\n"
+                                  "  $info(\"x\") + 1;\n"
+                                  "endmodule\n")
+                                .diags,
+                            "expected ';'", 2, "20.10.1"));
+  for (const char* item : {"$info[0];", "$info(\"x\")[0];"}) {
+    EXPECT_TRUE(ReportedError(
+        Parse(std::string("module m;\n  ") + item + "\nendmodule\n").diags,
+        "a severity task's name is followed by its argument list or by a "
+        "semicolon",
+        2, "A.1.4"))
+        << item;
+  }
+  EXPECT_FALSE(Parse("module m;\n"
+                     "  $info(\"x\");\n"
+                     "  $info();\n"
+                     "endmodule\n")
+                   .has_errors);
 }
 
 TEST(ModuleOrGenerateItem, ParameterOverrideMissingSemicolonRejected) {

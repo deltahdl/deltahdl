@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <string>
 #include <vector>
 
 #include "common/diagnostic.h"
@@ -218,9 +219,9 @@ TEST(ElabSeverityTask, GenerateForExecutesTaskOnIteration) {
       ef);
   ASSERT_NE(design, nullptr);
   EXPECT_TRUE(design->simulation_blocked);
-  EXPECT_TRUE(ReportedError(ef.diag.Diagnostics(),
-                            "elaboration FATAL in scope 'm.genblk1_0': reached",
-                            3, "20.10.1"));
+  EXPECT_TRUE(ReportedError(
+      ef.diag.Diagnostics(),
+      "elaboration FATAL in scope 'm.genblk1[0]': reached", 3, "20.10.1"));
 }
 
 TEST(ElabSeverityTask, ConstantBinaryExpressionArgumentAccepted) {
@@ -453,6 +454,95 @@ TEST(ElabSeverityTask,
   EXPECT_EQ(ef.diag.ErrorCount(), 2u);
 }
 
+std::vector<std::string> ElabMessagesOf(const std::string& item) {
+  SCOPED_TRACE(item);
+  ElabFixture ef;
+  ElaborateSrc(
+      "module t;\n"
+      "  parameter logic [7:0] P = 5;\n"
+      "  parameter logic [7:0] Q = 12;\n"
+      "  logic v;\n" +
+          item + "\nendmodule\n",
+      ef, "t");
+  std::vector<std::string> messages;
+  for (const Diagnostic* report : ElabSeverityReports(ef.diag.Diagnostics())) {
+    messages.push_back(report->message);
+  }
+  return messages;
+}
+
+using Messages = std::vector<std::string>;
+
+TEST(ElabSeverityTask, AMessageHoldsTheCharactersOfItsLiteral) {
+  EXPECT_EQ(ElabMessagesOf("$info(\"\"\"say \"hi\" now\"\"\");"),
+            Messages{"elaboration INFO in scope 't': say \"hi\" now"});
+  EXPECT_EQ(ElabMessagesOf("$warning(\"\"\"\"P\"=%0d\"\"\", P);"),
+            Messages{"elaboration WARNING in scope 't': \"P\"=5"});
+  EXPECT_EQ(ElabMessagesOf("$error(\"\"\"a\nb\"\"\");"),
+            Messages{"elaboration ERROR in scope 't': a\nb"});
+  EXPECT_EQ(ElabMessagesOf("$fatal(1, \"\"\"\\101\\x42\"\"\");"),
+            Messages{"elaboration FATAL in scope 't': AB"});
+}
+
+TEST(ElabSeverityTask, AMessageWithANonConstantArgumentKeepsItsCharacters) {
+  EXPECT_EQ(ElabMessagesOf("$info(\"a\\tb %0d\", v);"),
+            (Messages{"argument to $info must be a constant expression",
+                      "elaboration INFO in scope 't': a\tb %0d"}));
+  EXPECT_EQ(ElabMessagesOf("$info(v, \"end\");"),
+            (Messages{"argument to $info must be a constant expression",
+                      "elaboration INFO in scope 't': end"}));
+}
+
+TEST(ElabSeverityTask, AMessageHoldsEveryArgumentInOrder) {
+  EXPECT_EQ(ElabMessagesOf("$info(\"a=%0d\", P, \" b=%0d\", Q, \".\");"),
+            Messages{"elaboration INFO in scope 't': a=5 b=12."});
+  EXPECT_EQ(ElabMessagesOf("$info(P);"),
+            Messages{"elaboration INFO in scope 't':   5"});
+  EXPECT_EQ(ElabMessagesOf("$fatal(0, \"P=\", P, Q);"),
+            Messages{"elaboration FATAL in scope 't': P=  5 12"});
+}
+
+TEST(ElabSeverityTask, AnEmptyArgumentIsASpaceInTheMessage) {
+  EXPECT_EQ(ElabMessagesOf("$info(\"a\", , \"b\");"),
+            Messages{"elaboration INFO in scope 't': a b"});
+  EXPECT_EQ(ElabMessagesOf("$info(, \"a\");"),
+            Messages{"elaboration INFO in scope 't':  a"});
+  EXPECT_EQ(ElabMessagesOf("$info(\"a\", );"),
+            Messages{"elaboration INFO in scope 't': a "});
+}
+
+TEST(ElabSeverityTask, AFormatSpecificationWithoutAnArgumentIsReported) {
+  for (const char* call :
+       {"$info(\"%0d\");", "$info(\"%0d\", , P);", "$info(\"%0d %0d\", P);"}) {
+    ElabFixture ef;
+    ElaborateSrc(std::string("module t;\n  parameter int P = 5;\n  ") + call +
+                     "\nendmodule\n",
+                 ef, "t");
+    EXPECT_TRUE(ReportedWarning(ef.diag.Diagnostics(),
+                                "$info: a string literal has more format "
+                                "specifications than arguments after it",
+                                3, "21.2.1"))
+        << call;
+  }
+  ElabFixture ef;
+  ElaborateSrc(
+      "module t;\n"
+      "  parameter int P = 5;\n"
+      "  $info(\"%0d %%\", P, P);\n"
+      "endmodule\n",
+      ef, "t");
+  EXPECT_EQ(ef.diag.Diagnostics().size(), 1u);
+}
+
+TEST(ElabSeverityTask, AMessageInNestedGenerateBlocksNamesEachBlock) {
+  EXPECT_EQ(ElabMessagesOf("if (1) begin : a_\n"
+                           "  for (genvar i = 2; i < 3; i++) begin : b\n"
+                           "    if (1) begin $info(\"x\"); end\n"
+                           "  end\n"
+                           "end"),
+            Messages{"elaboration INFO in scope 't.a_.b[2].genblk1': x"});
+}
+
 TEST(ElabSeverityTask, AnErrorInAnInterfaceProgramAndCheckerBlocksSimulation) {
   ElabFixture ef;
   auto* design = ElaborateSrc(
@@ -660,8 +750,7 @@ TEST(ElabSeverityTask, DISABLED_AMessageNamesTheInstancePathNotTheDefinition) {
                               "20.10.1"));
 }
 
-TEST(ElabSeverityTask,
-     DISABLED_AMessageInAGenerateLoopIterationNamesItWithBrackets) {
+TEST(ElabSeverityTask, AMessageInAGenerateLoopIterationNamesItWithBrackets) {
   ElabFixture ef;
   ElaborateSrc(
       "module t;\n"

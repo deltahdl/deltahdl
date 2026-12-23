@@ -9,9 +9,11 @@
 #include "common/arena.h"
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
+#include "common/string_literal.h"
 #include "common/types.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
+#include "elaborator/design_scopes.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/rtlir.h"
 #include "parser/ast_expr.h"
@@ -26,8 +28,8 @@ size_t CheckFatalFinishNumber(const Expr* expr, bool is_fatal,
                               DiagEngine& diag) {
   if (!is_fatal || expr->args.empty()) return 0;
   const Expr* first_arg = expr->args[0];
-  if (first_arg->kind != ExprKind::kIntegerLiteral) {
-    diag.Error(first_arg->range.start,
+  if (first_arg == nullptr || first_arg->kind != ExprKind::kIntegerLiteral) {
+    diag.Error((first_arg == nullptr ? expr : first_arg)->range.start,
                "the first argument of $fatal is a finish_number, 0, 1 or 2",
                Subclause("A.1.4"));
   } else if (first_arg->int_val > 2) {
@@ -41,10 +43,8 @@ void CheckElabTaskArgsConstant(const Expr* expr, size_t arg_start,
                                std::string_view name, const ScopeMap& scope,
                                DiagEngine& diag) {
   for (size_t i = arg_start; i < expr->args.size(); ++i) {
-    auto* arg = expr->args[i];
-    if (!arg) continue;
-    if (i == arg_start && arg->kind == ExprKind::kStringLiteral) continue;
-    if (arg->kind == ExprKind::kStringLiteral) continue;
+    const Expr* arg = expr->args[i];
+    if (arg == nullptr || arg->kind == ExprKind::kStringLiteral) continue;
     if (!IsConstantExpr(arg, scope)) {
       diag.Error(
           arg->range.start,
@@ -54,20 +54,6 @@ void CheckElabTaskArgsConstant(const Expr* expr, size_t arg_start,
   }
 }
 
-std::string BuildElabTaskScopeName(const RtlirModule* mod,
-                                   const std::string& gen_prefix) {
-  std::string scope_name = mod ? std::string(mod->name) : std::string{};
-  if (!gen_prefix.empty()) {
-    std::string trimmed = gen_prefix;
-    while (!trimmed.empty() && trimmed.back() == '_') trimmed.pop_back();
-    if (!trimmed.empty()) {
-      if (!scope_name.empty()) scope_name.push_back('.');
-      scope_name += trimmed;
-    }
-  }
-  return scope_name;
-}
-
 std::string ElabTaskSeverity(bool is_fatal, bool is_error, bool is_warning) {
   if (is_fatal) return "FATAL";
   if (is_error) return "ERROR";
@@ -75,68 +61,96 @@ std::string ElabTaskSeverity(bool is_fatal, bool is_error, bool is_warning) {
   return "INFO";
 }
 
-std::string ExtractElabTaskUserMsg(const Expr* expr, size_t arg_start) {
-  std::string user_msg;
-  if (arg_start < expr->args.size() &&
-      expr->args[arg_start]->kind == ExprKind::kStringLiteral) {
-    user_msg = std::string(expr->args[arg_start]->text);
-    if (user_msg.size() >= 2 && user_msg.front() == '"' &&
-        user_msg.back() == '"') {
-      user_msg = user_msg.substr(1, user_msg.size() - 2);
-    }
-  }
-  return user_msg;
-}
-
 Logic4Vec ConstArgValue(const ConstVal& v, Arena& arena) {
-  Logic4Vec out =
-      MakeLogic4VecVal(arena, v.width, static_cast<uint64_t>(v.value));
-  for (size_t i = 0; i < v.high_words.size() && i + 1 < out.nwords; ++i) {
-    out.words[i + 1].aval = v.high_words[i];
-  }
+  Logic4Vec out = MakeLogic4Vec(arena, v.width);
+  const std::vector<uint64_t> kWords = ExtendedWords(v, v.width, false);
+  for (size_t i = 0; i < out.nwords; ++i) out.words[i].aval = kWords[i];
   out.is_signed = v.is_signed;
   return out;
 }
 
-std::string FormatElabTaskMessage(const Expr* expr, size_t arg_start,
-                                  const ScopeMap& scope, Arena& arena) {
-  std::string fmt = ExtractElabTaskUserMsg(expr, arg_start);
-  std::vector<Logic4Vec> vals;
-  for (size_t i = arg_start + 1; i < expr->args.size(); ++i) {
-    std::optional<ConstVal> v = ConstEvalFull(expr->args[i], scope);
-    if (!v) return fmt;
-    vals.push_back(ConstArgValue(*v, arena));
+struct ElabTaskMessage {
+  std::string text;
+  const Expr* literal_short_of_arguments = nullptr;
+};
+
+void AppendLiteral(const Expr* expr, size_t& next, const ScopeMap& scope,
+                   Arena& arena, ElabTaskMessage& message) {
+  const Expr* literal = expr->args[next++];
+  const std::string kFormat = StringLiteralChars(literal->text);
+  const size_t kConversions = CountFormatConversions(kFormat);
+  std::vector<std::optional<ConstVal>> taken;
+  while (next < expr->args.size() && expr->args[next] != nullptr &&
+         taken.size() < kConversions) {
+    taken.push_back(ConstEvalFull(expr->args[next++], scope));
   }
-  return FormatDisplay(fmt, vals);
+  if (taken.size() < kConversions) message.literal_short_of_arguments = literal;
+  std::vector<Logic4Vec> vals;
+  vals.reserve(taken.size());
+  for (const std::optional<ConstVal>& value : taken) {
+    if (!value) {
+      message.text += kFormat;
+      return;
+    }
+    vals.push_back(ConstArgValue(*value, arena));
+  }
+  message.text += FormatDisplay(kFormat, vals);
+}
+
+ElabTaskMessage FormatElabTaskMessage(const Expr* expr, size_t arg_start,
+                                      const ScopeMap& scope, Arena& arena) {
+  ElabTaskMessage message;
+  size_t next = arg_start;
+  while (next < expr->args.size()) {
+    const Expr* arg = expr->args[next];
+    if (arg != nullptr && arg->kind == ExprKind::kStringLiteral) {
+      AppendLiteral(expr, next, scope, arena, message);
+      continue;
+    }
+    ++next;
+    if (arg == nullptr) {
+      message.text += ' ';
+    } else if (const auto kValue = ConstEvalFull(arg, scope)) {
+      message.text += FormatArgAutoSized(ConstArgValue(*kValue, arena), 'd');
+    }
+  }
+  return message;
+}
+
+void ReportLiteralShortOfArguments(const ElabTaskMessage& message,
+                                   std::string_view name, DiagEngine& diag) {
+  if (message.literal_short_of_arguments == nullptr) return;
+  diag.Warning(message.literal_short_of_arguments->range.start,
+               std::format("{}: a string literal has more format "
+                           "specifications than arguments after it",
+                           name),
+               Subclause("21.2.1"));
 }
 
 }  // namespace
 
 void Elaborator::ValidateElabSystemTask(const ModuleItem* item,
                                         RtlirModule* mod) {
-  auto* expr = item->init_expr;
-  if (!expr || expr->kind != ExprKind::kSystemCall) return;
-
+  const Expr* expr = item->init_expr;
   auto name = expr->callee;
   bool is_fatal = name == "$fatal";
   bool is_error = name == "$error";
   bool is_warning = name == "$warning";
-  bool is_info = name == "$info";
-  if (!is_fatal && !is_error && !is_warning && !is_info) return;
 
   size_t arg_start = CheckFatalFinishNumber(expr, is_fatal, diag_);
 
   const ScopeMap kScope = BuildConstantScope(mod);
   CheckElabTaskArgsConstant(expr, arg_start, name, kScope, diag_);
 
-  std::string scope_name = BuildElabTaskScopeName(mod, gen_prefix_);
   std::string severity = ElabTaskSeverity(is_fatal, is_error, is_warning);
-  std::string user_msg = FormatElabTaskMessage(expr, arg_start, kScope, arena_);
+  const ElabTaskMessage kUserMessage =
+      FormatElabTaskMessage(expr, arg_start, kScope, arena_);
+  ReportLiteralShortOfArguments(kUserMessage, name, diag_);
 
   std::string message =
-      scope_name.empty() ? std::format("elaboration {}: {}", severity, user_msg)
-                         : std::format("elaboration {} in scope '{}': {}",
-                                       severity, scope_name, user_msg);
+      std::format("elaboration {} in scope '{}': {}", severity,
+                  GenerateBlockPath(std::string(mod->name), gen_block_path_),
+                  kUserMessage.text);
 
   if (is_fatal || is_error) {
     diag_.Error(item->loc, message, Subclause("20.10.1"));
@@ -153,14 +167,17 @@ void ReportConstFuncSeverity(const Expr* call, const ScopeMap& locals,
   const bool kFatal = call->callee == "$fatal";
   const bool kError = call->callee == "$error";
   const size_t kArgStart = kFatal ? 1 : 0;
+  const ElabTaskMessage kUserMessage =
+      FormatElabTaskMessage(call, kArgStart, locals, arena);
   std::string message =
       std::format("elaboration {}: {}",
                   ElabTaskSeverity(kFatal, kError, call->callee == "$warning"),
-                  FormatElabTaskMessage(call, kArgStart, locals, arena));
+                  kUserMessage.text);
   const SourceLoc kAt = call->range.start;
   for (const Diagnostic& d : diag.Diagnostics()) {
     if (d.message == message && d.loc.line == kAt.line) return;
   }
+  ReportLiteralShortOfArguments(kUserMessage, call->callee, diag);
   if (kFatal || kError) {
     diag.Error(kAt, message, Subclause("20.10.1"));
   } else {

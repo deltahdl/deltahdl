@@ -464,7 +464,13 @@ bool Parser::TryParseNonPortItem(std::vector<ModuleItem*>& items) {
     auto* item = arena_.Create<ModuleItem>();
     item->kind = ModuleItemKind::kElabSystemTask;
     item->loc = CurrentLoc();
-    item->init_expr = ParseExpr();
+    item->init_expr = ParseSystemCall();
+    if (item->init_expr->kind != ExprKind::kSystemCall) {
+      diag_.Error(item->loc,
+                  "a severity task's name is followed by its argument list or "
+                  "by a semicolon",
+                  Subclause("A.1.4"));
+    }
     Expect(TokenKind::kSemicolon, Subclause("20.10.1"));
     items.push_back(item);
     return true;

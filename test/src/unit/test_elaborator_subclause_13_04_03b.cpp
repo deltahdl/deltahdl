@@ -497,6 +497,33 @@ TEST(ConstantFunctionElaboration, EverySeverityTaskReportsWhileFolding) {
   EXPECT_EQ(ResolvedParam(design, "D"), 4);
 }
 
+TEST(ConstantFunctionElaboration, ASeverityMessageIsWrittenAsDisplayWritesIt) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  function automatic int f(int n);\n"
+      "    $info(\"\"\"\"n\"=%0d\"\"\", n, , \"end\");\n"
+      "    return n;\n"
+      "  endfunction\n"
+      "  function automatic int g(int n);\n"
+      "    $info(\"\"\"\"n\"=%0d\"\"\", n, , \"end\");\n"
+      "    $info(\"%0d %0d\", n);\n"
+      "    return n;\n"
+      "  endfunction\n"
+      "  localparam int A = f(1);\n"
+      "  localparam int B = g(1);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
+                              "elaboration INFO: \"n\"=1 end", 3, "20.10.1"));
+  EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
+                              "elaboration INFO: \"n\"=1 end", 7, "20.10.1"));
+  EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
+                              "$info: a string literal has more format "
+                              "specifications than arguments after it",
+                              8, "21.2.1"));
+}
+
 TEST(ConstantFunctionElaboration, ARealLocalHoldsAValueNoIntegerCan) {
   ElabFixture f;
   auto* design = ElaborateSrc(
