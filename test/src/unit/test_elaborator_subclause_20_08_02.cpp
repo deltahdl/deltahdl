@@ -5,7 +5,9 @@
 #include <optional>
 
 #include "elaborator/const_eval.h"
+#include "fixture_elaborator.h"
 #include "fixture_evaluator.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -56,7 +58,24 @@ TEST(ConstEvalRealMath, AnUnfoldableArgumentLeavesTheCallUnfolded) {
   EvalFixture f;
   EXPECT_FALSE(ConstEvalReal(ParseExprFrom("$sqrt(v)", f), {}).has_value());
   EXPECT_FALSE(ConstEvalReal(ParseExprFrom("$pow(2.0, v)", f), {}).has_value());
-  EXPECT_FALSE(ConstEvalReal(ParseExprFrom("$sqrt()", f), {}).has_value());
+}
+
+TEST(ConstEvalRealMath, ACallWithoutItsArgumentGivesTheParameterNoValue) {
+  ElabFixture f;
+  auto* design = ElaborateSrcAllowingParseErrors(
+      "module m;\n"
+      "  parameter real P = $sqrt();\n"
+      "  parameter real Q = $sqrt(2.25);\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "$sqrt takes exactly one argument", 2, "20.8.2"));
+  const auto& params = design->top_modules[0]->params;
+  ASSERT_EQ(params.size(), 2U);
+  EXPECT_FALSE(params[0].is_real_value);
+  EXPECT_TRUE(params[1].is_real_value);
+  EXPECT_DOUBLE_EQ(params[1].resolved_real, 1.5);
 }
 
 }  // namespace

@@ -757,6 +757,11 @@ TEST(BidirectionalSwitchTerminals, ASwitchOfAnotherTerminalCountConnectsNone) {
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                               "incorrect number of terminals for gate instance",
                               line, "28.3"));
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "primitive output or inout terminal must be a "
+                              "1-bit net or structural net expression (got "
+                              "width 4)",
+                              line, "4.9.6"));
     EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kSingleBit, line, "28.8"));
   }
   EXPECT_TRUE(design->top_modules[0]->bidir_switches.empty());

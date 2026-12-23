@@ -510,13 +510,13 @@ TEST(DistributionFunctions, AUniformDrawAtTheEdgeStaysInItsInterval) {
   EXPECT_EQ(
       RunCapture(
           "module t;\n"
-          "  int s, high, low, small;\n"
+          "  int s, high, low, brief;\n"
           "  initial begin\n"
           "    s = -1271221770; high = $dist_uniform(s, 100, 2147483647);\n"
-          "    s = -1271221770; small = $dist_uniform(s, 0, 10);\n"
+          "    s = -1271221770; brief = $dist_uniform(s, 0, 10);\n"
           "    s = -1511872763;\n"
           "    low = $dist_uniform(s, 32'sh8000_0000, 32'sh8000_0001);\n"
-          "    $display(\"%0d %0d %0d\", high, small, low);\n"
+          "    $display(\"%0d %0d %0d\", high, brief, low);\n"
           "  end\n"
           "endmodule\n",
           f),
