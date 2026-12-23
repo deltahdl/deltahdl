@@ -410,9 +410,8 @@ static void CheckConstExprForSuperParam(const Expr* e, const ClassDecl* cls,
   if (!e) return;
   const Expr* access = e;
   if (access->kind == ExprKind::kMemberAccess && !access->is_scope_resolution &&
-      access->lhs && access->lhs->kind == ExprKind::kIdentifier &&
-      access->lhs->text == "super" && access->rhs &&
-      access->rhs->kind == ExprKind::kIdentifier) {
+      access->lhs->kind == ExprKind::kIdentifier &&
+      access->lhs->text == "super") {
     std::string_view name = access->rhs->text;
     std::string_view kind = SuperParamKind(cls, name, unit);
     if (!kind.empty()) {

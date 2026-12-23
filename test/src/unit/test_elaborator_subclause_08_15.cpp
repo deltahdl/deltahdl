@@ -801,4 +801,52 @@ TEST(SuperElaboration, ACallThroughSuperOutsideAClassIsReported) {
       "8.11"));
 }
 
+TEST(SuperElaboration, AStaticInitializerWithoutAParameterOfSuperIsAccepted) {
+  EXPECT_TRUE(
+      ElabOk("typedef struct { int v; } in_t;\n"
+             "typedef struct { in_t i; } out_t;\n"
+             "class Base;\n"
+             "  localparam int LP = 4;\n"
+             "  static int count;\n"
+             "endclass\n"
+             "class Derived extends Base;\n"
+             "  static out_t o;\n"
+             "  function int f();\n"
+             "    static int a = Base::LP;\n"
+             "    static int b = o.i.v;\n"
+             "    static int c = super.count;\n"
+             "    return a + b + c;\n"
+             "  endfunction\n"
+             "endclass\n"
+             "module m;\n"
+             "  Derived d;\n"
+             "endmodule\n"));
+}
+
+TEST(SuperElaboration, SuperValueParamInsideADimensionOperandNotConstant) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class Base #(parameter int P = 4);\n"
+      "endclass\n"
+      "class Derived extends Base;\n"
+      "  function int f();\n"
+      "    int a[{super.P}];\n"
+      "    int b[$clog2(super.P)];\n"
+      "    return 0;\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module m;\n"
+      "  Derived d;\n"
+      "endmodule\n",
+      f);
+  for (const int kLine : {5, 6}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "expression using 'super' to access base class "
+                              "value parameter 'P' is not a constant "
+                              "expression",
+                              kLine, "8.15"))
+        << kLine;
+  }
+}
+
 }  // namespace

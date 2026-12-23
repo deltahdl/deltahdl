@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <initializer_list>
+#include <string>
 
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
@@ -820,6 +821,40 @@ TEST(ChainedConstructorElaboration,
   }
   for (const int kLine : {10, 12, 13, 15, 22, 23, 27, 33, 41, 42, 43}) {
     EXPECT_FALSE(ErrorOnLine(diags, kLine)) << kLine;
+  }
+}
+
+TEST(ChainedConstructorElaboration, DefaultArgNamesALocalMemberInAnOperand) {
+  struct Case {
+    const char* value;
+    bool names_local;
+  };
+  for (const Case& c : {Case{"{s, m_id}", true}, Case{"pick(s, m_id)", true},
+                        Case{"{s, s}", false}, Case{"pick(s, s)", false}}) {
+    ElabFixture f;
+    ElaborateSrc(std::string("class Base;\n"
+                             "  local static int m_id;\n"
+                             "  static int s;\n"
+                             "  static function int pick(int a, int b);\n"
+                             "    return a + b;\n"
+                             "  endfunction\n"
+                             "  function new(longint x = ") +
+                     c.value +
+                     ");\n"
+                     "  endfunction\n"
+                     "endclass\n"
+                     "class A extends Base;\n"
+                     "  function new(default);\n"
+                     "  endfunction\n"
+                     "endclass\n"
+                     "module m; endmodule\n",
+                 f);
+    EXPECT_EQ(ReportedError(f.diag.Diagnostics(),
+                            "argument's default value refers to a local member",
+                            11, "8.17"),
+              c.names_local)
+        << c.value;
+    EXPECT_EQ(f.has_errors, c.names_local) << c.value;
   }
 }
 
