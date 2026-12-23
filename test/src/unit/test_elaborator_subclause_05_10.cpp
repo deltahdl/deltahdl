@@ -294,4 +294,40 @@ TEST(StructLiteralElaboration, ReplicationFillingAnArrayMemberAccepted) {
              "endmodule\n"));
 }
 
+constexpr const char* kOnePatternPerStructure =
+    "assignment pattern for an array of structures shall nest a pattern per "
+    "structure";
+
+TEST(StructLiteralElaboration, AnElementThatIsNoStructureIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  typedef struct { int a; shortreal b; } ab;\n"
+      "  int i; real r; string s; var [31:0] v;\n"
+      "  ab a1[1:0] = '{1.0, 2.0};\n"
+      "  ab a2[1:0] = '{\"a\", \"b\"};\n"
+      "  ab a3[1:0] = '{'0, '1};\n"
+      "  ab a4[1:0] = '{i, i};\n"
+      "  ab a5[1:0] = '{r, r};\n"
+      "  ab a6[1:0] = '{s, s};\n"
+      "  ab a7[1:0] = '{v, v};\n"
+      "  ab a8[1:0] = '{1ns, 2ns};\n"
+      "endmodule\n",
+      f);
+  ExpectErrorsOn(f.diag.Diagnostics(), kOnePatternPerStructure,
+                 {4, 5, 6, 7, 8, 9, 10, 11}, "5.10");
+}
+
+TEST(StructLiteralElaboration, AnElementThatIsAStructureIsAccepted) {
+  EXPECT_TRUE(
+      ElabOk("module t;\n"
+             "  typedef struct { int a; shortreal b; } ab;\n"
+             "  localparam ab P = '{1, 2.0};\n"
+             "  var type(P) v;\n"
+             "  ab x;\n"
+             "  ab a1[1:0] = '{P, P};\n"
+             "  ab a2[1:0] = '{x, v};\n"
+             "endmodule\n"));
+}
+
 }  // namespace

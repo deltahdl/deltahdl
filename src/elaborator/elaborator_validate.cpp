@@ -176,6 +176,7 @@ static bool IsElementThatIsNoStruct(
   switch (e->kind) {
     case ExprKind::kIntegerLiteral:
     case ExprKind::kRealLiteral:
+    case ExprKind::kTimeLiteral:
     case ExprKind::kStringLiteral:
     case ExprKind::kUnbasedUnsizedLiteral:
       return true;
@@ -183,8 +184,8 @@ static bool IsElementThatIsNoStruct(
       auto it = var_types.find(e->text);
       if (it == var_types.end()) return false;
       DataTypeKind kind = it->second;
-      return (IsIntegralType(kind) && kind != DataTypeKind::kImplicit) ||
-             IsRealType(kind) || kind == DataTypeKind::kString;
+      return IsIntegralType(kind) || IsRealType(kind) ||
+             kind == DataTypeKind::kString;
     }
     default:
       return false;
