@@ -3,7 +3,6 @@
 #include <string_view>
 #include <vector>
 
-#include "common/types.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_class.h"

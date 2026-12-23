@@ -21,6 +21,7 @@
 #include "simulator/class_object.h"
 #include "simulator/class_specialization.h"
 #include "simulator/class_typedef_layout.h"
+#include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_function_args_internal.h"
 #include "simulator/eval_function_internal.h"

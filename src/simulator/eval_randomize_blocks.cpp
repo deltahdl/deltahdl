@@ -7,7 +7,6 @@
 #include <utility>
 #include <vector>
 
-#include "common/types.h"
 #include "elaborator/type_eval.h"
 #include "lexer/token.h"
 #include "parser/ast_class.h"
