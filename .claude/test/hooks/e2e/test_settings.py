@@ -36,6 +36,8 @@ def fixture_start(
     cache = tmp_path / "home/.cache/deltahdl-lrm"
     cache.mkdir(parents=True)
     (cache / "1800-2023.index.json").write_text(json.dumps({"6.18": {}}))
+    transcript = tmp_path / "transcript.jsonl"
+    transcript.touch()
 
     def run(command: str, event: dict[str, Any]) -> str:
         environment = {
@@ -46,6 +48,7 @@ def fixture_start(
         sent = {
             "cwd": str(project),
             "scratchpad_dir": str(scratch),
+            "transcript_path": str(transcript),
             "background_tasks": [],
             **event,
         }
@@ -156,16 +159,20 @@ def test_a_broken_hook_refuses_its_calls_until_it_is_repaired(
 
 @pytest.mark.usefixtures("ci_runs")
 def test_only_issues_are_worked_while_ci_runs_but_for_what_the_user_asks(
-    claude_code: Callable[..., list[str]], allowed: Callable[..., bool]
+    claude_code: Callable[..., list[str]], allowed: Callable[..., bool], tmp_path: Path
 ) -> None:
+    queued = {"type": "queue-operation", "operation": "enqueue", "content": "List the issues"}
+    transcript = tmp_path / "transcript.jsonl"
     steps = []
     for prompt in ("Carry on with the work in hand: read it", "List the issues"):
         claude_code("UserPromptSubmit", "", prompt=prompt)
         steps.append(allowed("Bash", command="gh issue comment 5 --body Shown"))
         steps.append(allowed("Bash", command="git fetch"))
-    claude_code("Stop", "")
-    steps.append(allowed("Bash", command="git fetch"))
-    assert steps == [True, False, True, True, False]
+    for rows in (json.dumps(queued), ""):
+        transcript.write_text(rows)
+        claude_code("Stop", "")
+        steps.append(allowed("Bash", command="git fetch"))
+    assert steps == [True, False, True, True, True, False]
 
 
 def test_autopilot_holds_the_turn_open_until_its_list_is_empty(

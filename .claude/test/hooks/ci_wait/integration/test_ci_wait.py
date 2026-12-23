@@ -10,12 +10,31 @@ import red_runs
 import rules
 
 Hook = Callable[..., dict[str, Any]]
+Queue = Callable[..., None]
+
+
+@pytest.fixture(name="transcript")
+def fixture_transcript(tmp_path: Path) -> Path:
+    path = tmp_path / "transcript.jsonl"
+    path.write_text(f"{json.dumps({'type': 'user', 'shown': {'type': ci_wait.QUEUE_ROW}})}\n")
+    return path
+
+
+@pytest.fixture(name="queue")
+def fixture_queue(transcript: Path) -> Queue:
+    def add(operation: str, **held: str) -> None:
+        row = {"type": ci_wait.QUEUE_ROW, "operation": operation, **held}
+        with transcript.open("a") as rows:
+            rows.write(f"{json.dumps(row)}\n")
+
+    return add
 
 
 @pytest.fixture(name="wait")
-def fixture_wait(run_hook: Callable[..., str], repository: Path) -> Hook:
+def fixture_wait(run_hook: Callable[..., str], repository: Path, transcript: Path) -> Hook:
     def run(mode: str, **event: Any) -> dict[str, Any]:
-        sent = {"cwd": str(repository), "session_id": "one", **event}
+        place = {"cwd": str(repository), "transcript_path": str(transcript)}
+        sent = {**place, "session_id": "one", **event}
         printed = run_hook("ci_wait.py", sent, mode)
         return json.loads(printed) if printed else {}
 
@@ -160,6 +179,62 @@ def test_a_message_not_from_the_user_leaves_what_the_user_asked_for_open_until_t
     during = refused()
     wait("hook-stop")
     assert (answered, during, refused()) == ({}, False, True)
+
+
+@pytest.mark.usefixtures("ci_runs")
+@pytest.mark.parametrize("ahead", [[], ["<task-notification> An agent finished"]])
+def test_a_message_sent_during_a_turn_is_done_in_the_turn_it_starts(
+    wait: Hook, refused: Callable[..., bool], queue: Queue, ahead: list[str]
+) -> None:
+    found = []
+    for prompt in [*ahead, "Show me the open issues"]:
+        wait("hook-prompt", prompt=prompt)
+        queue("enqueue", content=prompt)
+    for _ in [*ahead, "Show me the open issues"]:
+        wait("hook-stop")
+        queue("dequeue")
+        found.append(refused())
+    wait("hook-stop")
+    assert (any(found), refused()) == (False, True)
+
+
+@pytest.mark.usefixtures("ci_runs")
+def test_a_message_the_running_turn_took_in_is_done_when_that_turn_ends(
+    wait: Hook, refused: Callable[..., bool], queue: Queue
+) -> None:
+    wait("hook-prompt", prompt="Show me the open issues")
+    queue("enqueue", content="Show me the open issues")
+    queue("remove", content="Show me the open issues", reason="absorbed_mid_turn")
+    wait("hook-stop")
+    assert refused()
+
+
+@pytest.mark.usefixtures("ci_runs")
+@pytest.mark.parametrize("prompt", ["<task-notification> An agent finished", rules.CONTINUE_START])
+def test_a_waiting_message_not_from_the_user_keeps_nothing_open(
+    wait: Hook, refused: Callable[..., bool], queue: Queue, prompt: str
+) -> None:
+    wait("hook-prompt", prompt="Show me the open issues")
+    queue("enqueue", content=prompt)
+    wait("hook-stop")
+    assert refused()
+
+
+@pytest.mark.usefixtures("ci_runs")
+def test_the_end_of_another_sessions_turn_leaves_what_the_user_asked_for_open(
+    wait: Hook, refused: Callable[..., bool]
+) -> None:
+    wait("hook-prompt", prompt="Show me the open issues")
+    wait("hook-stop", session_id="two")
+    assert not refused()
+
+
+@pytest.mark.usefixtures("ci_runs")
+def test_a_queue_row_of_a_kind_not_known_is_reported(wait: Hook, queue: Queue) -> None:
+    wait("hook-prompt", prompt="Show me the open issues")
+    queue("shuffle")
+    with pytest.raises(RuntimeError, match="queue operation 'shuffle' is not known"):
+        wait("hook-stop")
 
 
 def test_the_verdicts_notice_ends_what_the_user_asked_for_during_the_run(

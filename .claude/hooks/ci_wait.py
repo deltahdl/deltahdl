@@ -1,3 +1,4 @@
+import json
 import sys
 from pathlib import Path
 
@@ -6,6 +7,7 @@ import red_runs
 import rules
 
 ASKED = "judge_run.asked"
+QUEUE_ROW = "queue-operation"
 NOTICES = ("<task-notification>", "<agent-message", "<cross-session")
 ISSUE_TOOLS = {"Agent", "Glob", "Grep", "Read", "ToolSearch", "WebFetch"}
 NOTE_TOOLS = {"Edit", "Write"}
@@ -27,6 +29,27 @@ def asked_path(root: Path) -> Path:
 def asked(root: Path, session: str) -> bool:
     place = asked_path(root)
     return place.is_file() and place.read_text() == session
+
+
+def from_user(prompt: str) -> bool:
+    return not prompt.lstrip().startswith((*NOTICES, rules.CONTINUE_START))
+
+
+def waiting_prompts(transcript: Path) -> list[str]:
+    waiting: list[str] = []
+    with transcript.open(encoding="utf-8") as rows:
+        for row in (json.loads(line) for line in rows if f'"{QUEUE_ROW}"' in line):
+            if row["type"] != QUEUE_ROW:
+                continue
+            if row["operation"] == "enqueue":
+                waiting.append(row["content"])
+            elif row["operation"] == "remove":
+                waiting.remove(row["content"])
+            elif row["operation"] == "dequeue":
+                waiting.pop(0)
+            else:
+                raise RuntimeError(f"queue operation {row['operation']!r} is not known")
+    return waiting
 
 
 def in_scratchpad(data: rules.Event, path: str) -> bool:
@@ -69,8 +92,11 @@ def hook_prompt(root: Path, data: rules.Event) -> None:
     rules.emit_context("UserPromptSubmit", [rules.CI_ASKED_RULES])
 
 
-def hook_stop(root: Path, _: rules.Event) -> None:
-    asked_path(root).unlink(missing_ok=True)
+def hook_stop(root: Path, data: rules.Event) -> None:
+    if not asked(root, str(data.get("session_id"))):
+        return
+    if not any(map(from_user, waiting_prompts(Path(data["transcript_path"])))):
+        asked_path(root).unlink()
 
 
 HOOKS = {"hook-pre": hook_pre, "hook-prompt": hook_prompt, "hook-stop": hook_stop}
