@@ -1,7 +1,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -372,23 +371,6 @@ bool TrySelectBlockingAssign(const Expr* lhs, Logic4Vec& rhs_val,
   return true;
 }
 
-static Logic4Vec ConvertToRealIfNeeded(double d, uint32_t target_width,
-                                       Arena& arena) {
-  if (target_width == 32) {
-    auto f = static_cast<float>(d);
-    uint32_t fbits = 0;
-    std::memcpy(&fbits, &f, sizeof(float));
-    auto result = MakeLogic4VecVal(arena, 32, fbits);
-    result.is_real = true;
-    return result;
-  }
-  uint64_t dbits = 0;
-  std::memcpy(&dbits, &d, sizeof(double));
-  auto result = MakeLogic4VecVal(arena, 64, dbits);
-  result.is_real = true;
-  return result;
-}
-
 Logic4Vec ConvertRealForKnownLhs(Logic4Vec rhs_val, bool lhs_is_real,
                                  uint32_t target_width, Arena& arena) {
   if (rhs_val.is_real && !lhs_is_real) {
@@ -398,19 +380,8 @@ Logic4Vec ConvertRealForKnownLhs(Logic4Vec rhs_val, bool lhs_is_real,
     result.is_signed = true;
     return result;
   }
-  if (!rhs_val.is_real && lhs_is_real) {
-    uint64_t raw = rhs_val.nwords > 0
-                       ? (rhs_val.words[0].aval & ~rhs_val.words[0].bval)
-                       : 0;
-    auto d = rhs_val.is_signed
-                 ? static_cast<double>(SignExtend(raw, rhs_val.width))
-                 : static_cast<double>(raw);
-    return ConvertToRealIfNeeded(d, target_width, arena);
-  }
-  if (rhs_val.is_real && lhs_is_real && rhs_val.width != target_width) {
-    double d = RealVecToDouble(rhs_val);
-    return ConvertToRealIfNeeded(d, target_width, arena);
-  }
+  if (lhs_is_real && (!rhs_val.is_real || rhs_val.width != target_width))
+    return MakeRealVec(arena, RealValueOf(rhs_val), target_width);
   return ResizeToWidth(rhs_val, target_width, arena);
 }
 

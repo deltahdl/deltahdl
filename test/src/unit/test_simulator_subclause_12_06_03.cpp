@@ -408,4 +408,83 @@ TEST(TernaryMatchesSim, TheConditionalOperatorMatchesInEveryKindOfProcedure) {
   EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
+TEST(TernaryMatchesSim, ARealBranchMakesABindingConditionalReal) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "module t;\n"
+                "  typedef union tagged { void None; int Some; } Opt;\n"
+                "  Opt some = tagged Some (3), none = tagged None;\n"
+                "  logic x = 1'bx;\n"
+                "  real a, b, c, d;\n"
+                "  initial begin\n"
+                "    a = (some matches (tagged Some .n) ? n : 0.5) / 2;\n"
+                "    b = (none matches (tagged Some .n) ? 0.5 : 7) / 2;\n"
+                "    c = (some matches (tagged Some .n) &&& x ? 2.5 : 3.5)\n"
+                "        + 1;\n"
+                "    d = (some matches (tagged Some .n) &&& x ? n : 3.0) + 1;\n"
+                "    $display(\"%.2f %.2f %.2f %.2f\", a, b, c, d);\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "1.50 3.50 1.00 4.00\n");
+}
+
+TEST(TernaryMatchesSim, AnAmbiguousBindingPredicateYieldsTheNonintegralValue) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class C; endclass\n"
+                 "module t;\n"
+                 "  typedef union tagged { void None; int Some; } Opt;\n"
+                 "  Opt o = tagged Some (3);\n"
+                 "  logic x = 1'bx;\n"
+                 "  string s1 = \"ab\", s2 = \"cd\", differ, same;\n"
+                 "  C c1 = new, c2 = new, c = new;\n"
+                 "  initial begin\n"
+                 "    differ = o matches (tagged Some .n) &&& x ? s1 : s2;\n"
+                 "    same = o matches (tagged Some .n) &&& x ? s1 : s1;\n"
+                 "    c = o matches (tagged Some .n) &&& x ? c1 : c2;\n"
+                 "    $display(\"%0d %s %0d\", differ == \"\", same,\n"
+                 "             c == null);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 ab 1\n");
+}
+
+TEST(TernaryMatchesSim, AnUnsignedOperandBesideABindingConditionalReachesIt) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  typedef union tagged { void None; int Some; } Opt;\n"
+                 "  Opt o = tagged Some (3);\n"
+                 "  logic x = 1'bx;\n"
+                 "  logic signed [3:0] p = -1;\n"
+                 "  logic [7:0] u = 0;\n"
+                 "  int a, b;\n"
+                 "  initial begin\n"
+                 "    a = u + (o matches (tagged Some .n) ? p : p);\n"
+                 "    b = u + (o matches (tagged Some .n) &&& x ? p : p);\n"
+                 "    $display(\"%0d %0d\", a, b);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "15 15\n");
+}
+
+TEST(TernaryMatchesSim, TheAlternativeIsOutsideThePatternsScope) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef union tagged { void None; int Some; } Opt;\n"
+                       "  Opt none = tagged None;\n"
+                       "  logic [7:0] n = 8'hFF;\n"
+                       "  int a;\n"
+                       "  initial begin\n"
+                       "    a = none matches (tagged Some .n) ? 1 : n;\n"
+                       "    $display(\"%0d\", a);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "255\n");
+}
+
 }  // namespace

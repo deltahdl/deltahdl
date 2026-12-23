@@ -617,4 +617,70 @@ TEST(ConditionalOperatorSim, ClassBranchesYieldTheSelectedHandle) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ConditionalRealResult, AnAmbiguousIntegralBranchIsComparedAsReal) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic c;\n"
+                       "  real differ, same;\n"
+                       "  initial begin\n"
+                       "    differ = c ? 3 : 1.5;\n"
+                       "    same = c ? 2 : 2.0;\n"
+                       "    $display(\"%.1f %.1f\", differ, same);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0.0 2.0\n");
+}
+
+TEST(ConditionalRealResult, AnIntegralBranchIsEvaluatedOnItsOwn) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  bit s = 1;\n"
+                       "  int i = -3;\n"
+                       "  int unsigned x = 32'hFFFF_FFFF, y = 1;\n"
+                       "  logic [7:0] u = 0;\n"
+                       "  logic [99:0] w = 100'h1_0000_0000_0000_0000;\n"
+                       "  real a, b, c, d;\n"
+                       "  initial begin\n"
+                       "    a = (s ? i : 2.5) + u;\n"
+                       "    b = s ? x + y : 2.5;\n"
+                       "    c = !s ? 2.5 : x + y;\n"
+                       "    d = s ? w : 2.5;\n"
+                       "    $display(\"%.1f %.1f %.1f %.1f\", a, b, c, d);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "-3.0 0.0 0.0 18446744073709551616.0\n");
+}
+
+TEST(ConditionalAmbiguousCondition, AnUnsignedOperandMakesEveryBranchUnsigned) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic c;\n"
+                       "  logic signed [3:0] a = -1;\n"
+                       "  logic [7:0] b = 15, u = 0;\n"
+                       "  struct packed { logic [7:0] m; } s = 15;\n"
+                       "  int beside;\n"
+                       "  initial begin\n"
+                       "    beside = u + (c ? a : a);\n"
+                       "    $display(\"%0d %0d %0d\", c ? a : b,\n"
+                       "             c ? a : s.m[7:0], beside);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "15 15 15\n");
+}
+
+TEST(ConditionalAmbiguousCondition, PackedStructuresAreCombinedBitByBit) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef struct packed { logic [3:0] m; } s_t;\n"
+                       "  logic c;\n"
+                       "  s_t p = 4'b1100, q = 4'b1010;\n"
+                       "  initial $display(\"%b\", c ? p : q);\n"
+                       "endmodule\n",
+                       f),
+            "1xx0\n");
+}
+
 }  // namespace

@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
@@ -8,6 +9,7 @@
 #include "common/types.h"
 #include "lexer/token.h"
 #include "simulator/assoc_index.h"
+#include "simulator/eval_format_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/evaluation_internal.h"
 #include "simulator/wide_arith.h"
@@ -211,7 +213,8 @@ double RealVecToDouble(const Logic4Vec& v) {
 
 double RealValueOf(const Logic4Vec& v) {
   if (v.is_real) return RealVecToDouble(v);
-  if (v.is_signed && v.width <= 64)
+  if (v.width > 64) return std::strtod(FormatDecimalDigits(v).c_str(), nullptr);
+  if (v.is_signed)
     return static_cast<double>(SignExtend(v.ToUint64(), v.width));
   return static_cast<double>(v.ToUint64());
 }

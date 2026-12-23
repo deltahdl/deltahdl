@@ -707,4 +707,47 @@ TEST(RealConversion, AnUnknownSignBitOrUndrivenNetReadsAsZeroOnConversion) {
             "3.000000 5.000000 0.000000\n");
 }
 
+TEST(RealConversion, AnIntegralValueWiderThan64BitsKeepsItsWholeValue) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  logic [99:0] w = 100'h1_0000_0000_0000_0000;\n"
+          "  logic signed [99:0] low = 100'hFFFFFFFC00000000000000000;\n"
+          "  logic signed [99:0] small = 100'hFFFFFFFFFFFFFFFFFFFFFFFFD;\n"
+          "  logic [99:0] some = 100'hz_1x_0000_0000_0000_0000;\n"
+          "  real a, b, c, d;\n"
+          "  shortreal e;\n"
+          "  initial begin\n"
+          "    a = w;\n"
+          "    b = low;\n"
+          "    c = small;\n"
+          "    d = some;\n"
+          "    e = w;\n"
+          "    $display(\"%.1f %.1f %.1f\", a, b, c);\n"
+          "    $display(\"%.1f %.1f\", d, e);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "18446744073709551616.0 -1180591620717411303424.0 -3.0\n"
+      "295147905179352825856.0 18446744073709551616.0\n");
+}
+
+TEST(RealConversion, AWideIntegralValueKeepsItsValueInAPropertyAndAMember) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C; real p; endclass\n"
+                       "module t;\n"
+                       "  logic [99:0] w = 100'h1_0000_0000_0000_0000;\n"
+                       "  C c = new;\n"
+                       "  struct { real m; } s;\n"
+                       "  initial begin\n"
+                       "    c.p = w;\n"
+                       "    s.m = w;\n"
+                       "    $display(\"%.1f %.1f\", c.p, s.m);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "18446744073709551616.0 18446744073709551616.0\n");
+}
+
 }  // namespace

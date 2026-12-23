@@ -1,6 +1,5 @@
 #include <algorithm>
 #include <cstdint>
-#include <cstring>
 #include <optional>
 
 #include "common/arena.h"
@@ -17,37 +16,54 @@
 
 namespace delta {
 
-static Logic4Vec CombineBranches(Logic4Vec tv, Logic4Vec fv, Arena& arena) {
-  uint32_t width = (tv.width > fv.width) ? tv.width : fv.width;
-  auto result = MakeLogic4Vec(arena, width);
+namespace {
+
+struct BranchType {
+  bool is_real;
+  bool is_signed;
+  uint32_t width;
+};
+
+struct BranchContext {
+  uint32_t width = 0;
+  bool is_unsigned = false;
+};
+
+BranchType TypeOfBranch(const Expr* branch, SimContext& ctx) {
+  return {SimSelfReal(branch, ctx), SimSelfSigned(branch, ctx),
+          SimSelfWidth(branch, ctx)};
+}
+
+BranchContext ContextOfBranches(const BranchType& first,
+                                const BranchType& second,
+                                const BranchContext& outer) {
+  if (first.is_real || second.is_real) return {};
+  return {outer.width,
+          outer.is_unsigned || !first.is_signed || !second.is_signed};
+}
+
+Logic4Vec EvalBranch(const Expr* branch, const BranchContext& context,
+                     SimContext& ctx, Arena& arena) {
+  Logic4Vec value =
+      EvalExprInContext(branch, ctx, arena, context.width, context.is_unsigned);
+  if (context.is_unsigned) value.is_signed = false;
+  return value;
+}
+
+Logic4Vec CombineBranches(const Logic4Vec& first, const Logic4Vec& second,
+                          Arena& arena) {
+  Logic4Vec result = MakeLogic4Vec(arena, first.width);
   for (uint32_t i = 0; i < result.nwords; ++i) {
-    auto tw = (i < tv.nwords) ? tv.words[i] : Logic4Word{};
-    auto fw = (i < fv.nwords) ? fv.words[i] : Logic4Word{};
-    result.words[i].bval = tw.bval | fw.bval | (tw.aval ^ fw.aval);
-    result.words[i].aval = (tw.aval & fw.aval) | result.words[i].bval;
+    const Logic4Word kFirst = first.words[i];
+    const Logic4Word kSecond = second.words[i];
+    result.words[i].bval =
+        kFirst.bval | kSecond.bval | (kFirst.aval ^ kSecond.aval);
+    result.words[i].aval = (kFirst.aval & kSecond.aval) | result.words[i].bval;
   }
-  if (tv.is_real || fv.is_real) result.is_real = true;
   return result;
 }
-static double TernaryOperandToDouble(const Logic4Vec& v) {
-  if (v.is_real) return RealVecToDouble(v);
-  if (v.is_signed && v.width > 0 && v.width < 64) {
-    uint64_t raw = v.ToUint64();
-    if ((raw >> (v.width - 1)) & 1u) raw |= ~((uint64_t{1} << v.width) - 1);
-    return static_cast<double>(static_cast<int64_t>(raw));
-  }
-  if (v.is_signed)
-    return static_cast<double>(static_cast<int64_t>(v.ToUint64()));
-  return static_cast<double>(v.ToUint64());
-}
-static Logic4Vec MakeRealVec(Arena& arena, double d) {
-  uint64_t bits = 0;
-  std::memcpy(&bits, &d, sizeof(double));
-  auto r = MakeLogic4VecVal(arena, 64, bits);
-  r.is_real = true;
-  return r;
-}
-static Logic4Vec StructDefault(const StructTypeInfo& layout, Arena& arena) {
+
+Logic4Vec StructDefault(const StructTypeInfo& layout, Arena& arena) {
   Logic4Vec value = MakeLogic4Vec(arena, layout.total_width);
   for (const StructFieldInfo& field : layout.fields) {
     if (!Is4stateType(field.type_kind)) continue;
@@ -60,10 +76,9 @@ static Logic4Vec StructDefault(const StructTypeInfo& layout, Arena& arena) {
   return value;
 }
 
-static std::optional<Logic4Vec> NonintegralDefault(const Expr* operand,
-                                                   const Logic4Vec& value,
-                                                   SimContext& ctx,
-                                                   Arena& arena) {
+std::optional<Logic4Vec> NonintegralDefault(const Expr* operand,
+                                            const Logic4Vec& value,
+                                            SimContext& ctx, Arena& arena) {
   if (value.is_string) {
     Logic4Vec empty = StringToLogic4Vec(arena, "");
     empty.is_string = true;
@@ -77,123 +92,66 @@ static std::optional<Logic4Vec> NonintegralDefault(const Expr* operand,
   return StructDefault(*layout, arena);
 }
 
-static Logic4Vec RealBranchesMerged(const Logic4Vec& tv, const Logic4Vec& fv,
-                                    Arena& arena) {
-  double td = TernaryOperandToDouble(tv);
-  double fd = TernaryOperandToDouble(fv);
-  return MakeRealVec(arena, td == fd ? td : 0.0);
+Logic4Vec ChosenBranch(Logic4Vec chosen, const BranchType& other,
+                       const BranchContext& context, Arena& arena) {
+  if (chosen.is_real) return chosen;
+  if (other.is_real) return MakeRealVec(arena, RealValueOf(chosen), 64);
+  const uint32_t kWidth = std::max({chosen.width, other.width, context.width});
+  if (chosen.width < kWidth)
+    chosen = ExtendVec(chosen, kWidth, chosen.is_signed, arena);
+  if (context.width > 0 && kWidth > context.width)
+    return ResizeToWidth(chosen, context.width, arena);
+  return chosen;
 }
 
-static Logic4Vec EvalTernaryUnknownCond(const Expr* expr, SimContext& ctx,
-                                        Arena& arena, uint32_t context_width) {
-  auto tv = EvalExpr(expr->true_expr, ctx, arena, context_width);
-  auto fv = EvalExpr(expr->false_expr, ctx, arena, context_width);
-  if (tv.is_real || fv.is_real) return RealBranchesMerged(tv, fv, arena);
-  bool result_signed = tv.is_signed && fv.is_signed;
-  uint32_t width = (tv.width > fv.width) ? tv.width : fv.width;
-  if (context_width > width) width = context_width;
-  if (tv.width < width) tv = ExtendVec(tv, width, result_signed, arena);
-  if (fv.width < width) fv = ExtendVec(fv, width, result_signed, arena);
-  const bool kEqual =
-      !HasUnknownBits(tv) && !HasUnknownBits(fv) && EvalCaseEquality(tv, fv);
-  if (auto fallback = NonintegralDefault(expr->true_expr, tv, ctx, arena))
-    return kEqual ? tv : *fallback;
-  Logic4Vec result;
-  if (kEqual) {
-    tv.is_signed = result_signed;
-    result = tv;
-  } else {
-    result = CombineBranches(tv, fv, arena);
-    result.is_signed = result_signed;
+Logic4Vec MergedBranches(Logic4Vec first, Logic4Vec second,
+                         const std::optional<Logic4Vec>& nonintegral_default,
+                         const BranchContext& context, Arena& arena) {
+  if (first.is_real || second.is_real) {
+    const double kFirst = RealValueOf(first);
+    return MakeRealVec(arena, kFirst == RealValueOf(second) ? kFirst : 0.0, 64);
   }
-  if (context_width > 0 && result.width > context_width) {
-    result = ResizeToWidth(result, context_width, arena);
-  }
+  const bool kSigned = first.is_signed && second.is_signed;
+  const uint32_t kWidth = std::max({first.width, second.width, context.width});
+  if (first.width < kWidth) first = ExtendVec(first, kWidth, kSigned, arena);
+  if (second.width < kWidth) second = ExtendVec(second, kWidth, kSigned, arena);
+  const bool kEqual = !HasUnknownBits(first) && !HasUnknownBits(second) &&
+                      EvalCaseEquality(first, second);
+  if (nonintegral_default) return kEqual ? first : *nonintegral_default;
+  Logic4Vec result = kEqual ? first : CombineBranches(first, second, arena);
+  result.is_signed = kSigned;
+  if (context.width > 0 && kWidth > context.width)
+    return ResizeToWidth(result, context.width, arena);
   return result;
 }
-static Logic4Vec IntegralToReal(const Logic4Vec& v, Arena& arena) {
-  double d = 0.0;
-  if (v.is_signed && v.width > 0 && v.width < 64) {
-    uint64_t raw = v.ToUint64();
-    if ((raw >> (v.width - 1)) & 1u) raw |= ~((uint64_t{1} << v.width) - 1);
-    d = static_cast<double>(static_cast<int64_t>(raw));
-  } else if (v.is_signed) {
-    d = static_cast<double>(static_cast<int64_t>(v.ToUint64()));
-  } else {
-    d = static_cast<double>(v.ToUint64());
-  }
-  uint64_t bits = 0;
-  std::memcpy(&bits, &d, sizeof(double));
-  auto r = MakeLogic4VecVal(arena, 64, bits);
-  r.is_real = true;
-  return r;
-}
 
-static Logic4Vec SizeTernaryResult(Logic4Vec v, uint32_t width, bool is_signed,
-                                   uint32_t context_width, Arena& arena) {
-  if (v.is_real) return v;
-  v.is_signed = is_signed;
-  if (v.width < width) v = ExtendVec(v, width, is_signed, arena);
-  if (context_width > 0 && v.width > context_width)
-    v = ResizeToWidth(v, context_width, arena);
-  return v;
-}
-
-static Logic4Vec EvalTernaryBindingPredicate(const Expr* expr, SimContext& ctx,
-                                             Arena& arena,
-                                             uint32_t context_width) {
-  ctx.PushScope();
-  Truth predicate = EvalPredicateTruth(expr->condition, ctx, arena);
-  if (predicate == Truth::kFalse) BindPatternTypes(expr->condition, ctx, arena);
-  const bool kSigned = SimSelfSigned(expr->true_expr, ctx) &&
-                       SimSelfSigned(expr->false_expr, ctx);
-  const uint32_t kWidth =
-      std::max({SimSelfWidth(expr->true_expr, ctx),
-                SimSelfWidth(expr->false_expr, ctx), context_width});
-  Logic4Vec tv;
-  if (predicate != Truth::kFalse) {
-    tv = SizeTernaryResult(EvalExpr(expr->true_expr, ctx, arena, context_width),
-                           kWidth, kSigned, context_width, arena);
-  }
-  ctx.PopScope();
-  if (predicate == Truth::kTrue) return tv;
-  Logic4Vec fv =
-      SizeTernaryResult(EvalExpr(expr->false_expr, ctx, arena, context_width),
-                        kWidth, kSigned, context_width, arena);
-  return predicate == Truth::kFalse ? fv : CombineBranches(tv, fv, arena);
-}
+}  // namespace
 
 Logic4Vec EvalTernary(const Expr* expr, SimContext& ctx, Arena& arena,
                       uint32_t context_width, bool unsigned_context) {
-  if (PatternBindsIdentifiers(expr->condition))
-    return EvalTernaryBindingPredicate(expr, ctx, arena, context_width);
-  const Truth kPredicate = TruthOf(EvalExpr(expr->condition, ctx, arena));
-  if (kPredicate == Truth::kAmbiguous) {
-    return EvalTernaryUnknownCond(expr, ctx, arena, context_width);
-  }
-  const bool kChoosesFirst = kPredicate == Truth::kTrue;
-  const Expr* other_expr = kChoosesFirst ? expr->false_expr : expr->true_expr;
-  const bool kUnsigned = unsigned_context ||
-                         !SimSelfSigned(expr->true_expr, ctx) ||
-                         !SimSelfSigned(expr->false_expr, ctx);
-  auto chosen =
-      EvalExprInContext(kChoosesFirst ? expr->true_expr : expr->false_expr, ctx,
-                        arena, context_width, kUnsigned);
-  if (kUnsigned && !chosen.is_real) chosen.is_signed = false;
-  const bool kReal = chosen.is_real || SimSelfReal(other_expr, ctx);
-  if (kReal) {
-    if (!chosen.is_real) chosen = IntegralToReal(chosen, arena);
-    return chosen;
-  }
-  uint32_t width =
-      std::max({chosen.width, SimSelfWidth(other_expr, ctx), context_width});
-  Logic4Vec result = chosen.width < width
-                         ? ExtendVec(chosen, width, chosen.is_signed, arena)
-                         : chosen;
-  if (context_width > 0 && result.width > context_width) {
-    result = ResizeToWidth(result, context_width, arena);
-  }
-  return result;
+  const BranchType kSecondType = TypeOfBranch(expr->false_expr, ctx);
+  const bool kBinds = PatternBindsIdentifiers(expr->condition);
+  if (kBinds) ctx.PushScope();
+  const Truth kPredicate = EvalPredicateTruth(expr->condition, ctx, arena);
+  if (kBinds && kPredicate == Truth::kFalse)
+    BindPatternTypes(expr->condition, ctx, arena);
+  const BranchType kFirstType = TypeOfBranch(expr->true_expr, ctx);
+  const BranchContext kContext = ContextOfBranches(
+      kFirstType, kSecondType, {context_width, unsigned_context});
+  Logic4Vec first;
+  if (kPredicate != Truth::kFalse)
+    first = EvalBranch(expr->true_expr, kContext, ctx, arena);
+  std::optional<Logic4Vec> nonintegral_default;
+  if (kPredicate == Truth::kAmbiguous)
+    nonintegral_default =
+        NonintegralDefault(expr->true_expr, first, ctx, arena);
+  if (kBinds) ctx.PopScope();
+  if (kPredicate == Truth::kTrue)
+    return ChosenBranch(first, kSecondType, kContext, arena);
+  Logic4Vec second = EvalBranch(expr->false_expr, kContext, ctx, arena);
+  if (kPredicate == Truth::kFalse)
+    return ChosenBranch(second, kFirstType, kContext, arena);
+  return MergedBranches(first, second, nonintegral_default, kContext, arena);
 }
 
 }  // namespace delta

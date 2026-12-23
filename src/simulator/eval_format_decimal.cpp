@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <string>
@@ -12,25 +13,22 @@ namespace {
 
 std::vector<uint32_t> MagnitudeLimbs(const Logic4Vec& val, bool negative) {
   std::vector<uint32_t> limbs;
-  uint32_t width = val.width == 0 ? 1 : val.width;
-  uint32_t n_limbs = (width + 31) / 32;
-  limbs.reserve(n_limbs);
-  for (uint32_t i = 0; i < n_limbs; ++i) {
-    uint32_t word = i / 2;
-    uint64_t aval = word < val.nwords ? val.words[word].aval : 0;
-    auto limb = static_cast<uint32_t>(aval >> ((i % 2) * 32));
-    uint32_t valid = width - i * 32;
-    if (valid < 32) limb &= (uint32_t{1} << valid) - 1;
-    limbs.push_back(limb);
-  }
-  if (!negative) return limbs;
+  const uint32_t kLimbs = (val.width + 31) / 32;
+  limbs.reserve(kLimbs);
   uint64_t carry = 1;
-  for (uint32_t i = 0; i < n_limbs; ++i) {
-    uint32_t valid = width - i * 32;
-    uint32_t mask = valid < 32 ? (uint32_t{1} << valid) - 1 : 0xFFFFFFFFu;
-    uint64_t sum = static_cast<uint64_t>(~limbs[i] & mask) + carry;
-    limbs[i] = static_cast<uint32_t>(sum) & mask;
-    carry = sum >> 32U;
+  for (uint32_t i = 0; i < kLimbs; ++i) {
+    const Logic4Word kWord = val.words[i / 2];
+    const auto kValue =
+        static_cast<uint32_t>((kWord.aval & ~kWord.bval) >> ((i % 2) * 32));
+    const uint32_t kValid = std::min(val.width - i * 32, 32U);
+    const uint32_t kMask = ~uint32_t{0} >> (32 - kValid);
+    if (!negative) {
+      limbs.push_back(kValue & kMask);
+      continue;
+    }
+    const uint64_t kSum = static_cast<uint64_t>(~kValue & kMask) + carry;
+    limbs.push_back(static_cast<uint32_t>(kSum) & kMask);
+    carry = kSum >> 32U;
   }
   return limbs;
 }
@@ -58,11 +56,12 @@ bool LimbsAreZero(const std::vector<uint32_t>& limbs) {
 }  // namespace
 
 std::string FormatDecimalDigits(const Logic4Vec& val) {
-  uint32_t width = val.width == 0 ? 1 : val.width;
-  uint32_t top = width - 1;
-  bool negative = val.is_signed && top / 64 < val.nwords &&
-                  ((val.words[top / 64].aval >> (top % 64)) & 1u) != 0;
-  std::vector<uint32_t> limbs = MagnitudeLimbs(val, negative);
+  const uint32_t kTop = val.width - 1;
+  const Logic4Word kTopWord = val.words[kTop / 64];
+  const bool kNegative =
+      val.is_signed &&
+      (((kTopWord.aval & ~kTopWord.bval) >> (kTop % 64)) & 1U) != 0;
+  std::vector<uint32_t> limbs = MagnitudeLimbs(val, kNegative);
   std::string digits;
   while (!LimbsAreZero(limbs)) {
     uint32_t chunk = DivideLimbsByChunkBase(limbs);
@@ -73,7 +72,7 @@ std::string FormatDecimalDigits(const Logic4Vec& val) {
     digits.insert(0, part);
   }
   if (digits.empty()) digits = "0";
-  return negative ? "-" + digits : digits;
+  return kNegative ? "-" + digits : digits;
 }
 
 uint32_t AutoDecimalFieldWidth(const Logic4Vec& val) {
