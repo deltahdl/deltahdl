@@ -534,7 +534,8 @@ jobs:
         run: |
           filter=$(PYTHONPATH=.:scripts \
             python3 -m assert_tests_are_in_their_tier filter)
-          export filter
+          limit=120
+          export filter limit
           mkdir -p "$RUNNER_TEMP/traces"
           xargs -a "$RUNNER_TEMP/tests" -P "$(( $(nproc) - 1 ))" -n 1 bash -c '
             name=$1
@@ -542,9 +543,15 @@ jobs:
             out="$RUNNER_TEMP/traces/$name.log"
             failed=0
             {
-              if ! (cd build/test && strace -f -qq --seccomp-bpf -s 65536 \
+              status=0
+              (cd build/test && timeout --kill-after=10 "$limit" \
+                strace -f -qq --seccomp-bpf -s 65536 \
                 -e signal=none -e trace="$filter" -o "$trace" \
-                "./integration_$name"); then
+                "./integration_$name") || status=$?
+              if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
+                echo "::error file=test/src/integration/$name.cpp::integration_$name was stopped: it had not ended after $limit s under the trace"
+                failed=1
+              elif [ "$status" -ne 0 ]; then
                 echo "::error file=test/src/integration/$name.cpp::integration_$name failed under the trace"
                 failed=1
               fi
@@ -1504,7 +1511,8 @@ jobs:
         run: |
           filter=$(PYTHONPATH=.:scripts \
             python3 -m assert_tests_are_in_their_tier filter)
-          export filter
+          limit=120
+          export filter limit
           mkdir -p "$RUNNER_TEMP/traces"
           xargs -a "$RUNNER_TEMP/tests" -P "$(( $(nproc) - 1 ))" -n 1 bash -c '
             name=$1
@@ -1512,9 +1520,15 @@ jobs:
             out="$RUNNER_TEMP/traces/$name.log"
             failed=0
             {
-              if ! (cd build/test && strace -f -qq --seccomp-bpf -s 65536 \
+              status=0
+              (cd build/test && timeout --kill-after=10 "$limit" \
+                strace -f -qq --seccomp-bpf -s 65536 \
                 -e signal=none -e trace="$filter" -o "$trace" \
-                "./$name"); then
+                "./$name") || status=$?
+              if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
+                echo "::error file=test/src/unit/$name.cpp::$name was stopped: it had not ended after $limit s under the trace"
+                failed=1
+              elif [ "$status" -ne 0 ]; then
                 echo "::error file=test/src/unit/$name.cpp::$name failed under the trace"
                 failed=1
               fi
