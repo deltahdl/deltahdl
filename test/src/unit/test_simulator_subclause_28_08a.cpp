@@ -5,6 +5,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -534,6 +535,45 @@ TEST(BidirSwitchRun, APackagesVariableControlsASwitch) {
                        "endmodule\n",
                        f),
             "1\nz\n");
+}
+
+TEST(BidirSwitchRun, ATerminalNamedThroughTheRootConducts) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module leaf;\n"
+                       "  wire w;\n"
+                       "  tran ($root.top.y, w);\n"
+                       "endmodule\n"
+                       "module top;\n"
+                       "  wire y;\n"
+                       "  logic d = 1'b1;\n"
+                       "  assign y = d;\n"
+                       "  leaf u();\n"
+                       "  initial begin\n"
+                       "    #1 $display(\"%b\", u.w);\n"
+                       "    d = 1'b0;\n"
+                       "    #1 $display(\"%b\", u.w);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1\n0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(BidirSwitchRun, AConcatenationAsAResistiveTerminalIsReported) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  wire a, y;\n"
+                       "  rtran r ({a}, y);\n"
+                       "  initial #1 $display(\"%b\", y);\n"
+                       "endmodule\n",
+                       f),
+            "z\n");
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "a resistive bidirectional pass switch terminal connects to a single "
+      "bit: a scalar net or one bit selected from a vector net",
+      3, "28.8"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
 }  // namespace

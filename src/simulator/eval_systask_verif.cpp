@@ -190,10 +190,7 @@ static uint64_t QueueExamStatistic(const StochasticQueue& q, int64_t code,
     case 4:
       return q.departures ? q.shortest_wait : 0;
     case 5:
-      return q.entries.empty() ? 0
-                               : (now >= q.entries.front().arrival_tick
-                                      ? now - q.entries.front().arrival_tick
-                                      : 0);
+      return q.entries.empty() ? 0 : now - q.entries.front().arrival_tick;
     case 6:
       return q.departures ? q.total_wait / q.departures : 0;
     default:

@@ -656,4 +656,16 @@ TEST(EqualityOperatorSim, EachKindOfArrayIsComparedWithATypedPattern) {
   EXPECT_EQ(out, "1 1 1 1\n");
 }
 
+TEST(EqualityOperatorSim, ASignedOperandOfWholeWordsIsSignExtended) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  longint a = -1;\n"
+                       "  logic signed [127:0] w = {128{1'b1}};\n"
+                       "  logic signed [127:0] u = {64'h0, {64{1'b1}}};\n"
+                       "  initial $display(\"%b %b\", a == w, a == u);\n"
+                       "endmodule\n",
+                       f),
+            "1 0\n");
+}
+
 }  // namespace

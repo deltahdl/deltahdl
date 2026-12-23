@@ -604,4 +604,20 @@ TEST(ArrayQueryLetOperand, ALetWithoutArgumentsIsQueriedAsItsLiteralBody) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ArrayQueryInnerDirection, AnElementOfAQueueOfFixedArraysKeepsItsBounds) {
+  EXPECT_EQ(Query("module t;\n"
+                  "  int a [$][5:2] = '{'{1, 2, 3, 4}};\n"
+                  "  int b [$][2:0] = '{'{1, 2, 3}};\n"
+                  "  initial begin\n"
+                  "    $display(\"%0d %0d %0d %0d %0d %0d\", $left(a[0]),\n"
+                  "             $right(a[0]), $low(a[0]), $high(a[0]),\n"
+                  "             $increment(a[0]), $size(a[0]));\n"
+                  "    $display(\"%0d %0d %0d %0d %0d %0d\", $left(b[0]),\n"
+                  "             $right(b[0]), $low(b[0]), $high(b[0]),\n"
+                  "             $increment(b[0]), $size(b[0]));\n"
+                  "  end\n"
+                  "endmodule\n"),
+            "5 2 2 5 1 4\n2 0 0 2 1 3\n");
+}
+
 }  // namespace

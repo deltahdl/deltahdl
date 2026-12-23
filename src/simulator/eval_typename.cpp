@@ -68,8 +68,7 @@ TypenameEnvironment SimTypenameEnvironment(SimContext& ctx, Arena& arena) {
   };
   env.is_real = [&ctx](const Expr* expr) { return SimSelfReal(expr, ctx); };
   env.element_width = [&ctx](std::string_view name) -> uint32_t {
-    const Variable* var = ctx.FindVariable(name);
-    return var == nullptr ? 1 : std::max<uint32_t>(var->packed_elem_width, 1);
+    return std::max<uint32_t>(ctx.FindVariable(name)->packed_elem_width, 1);
   };
   return env;
 }

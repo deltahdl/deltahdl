@@ -376,7 +376,7 @@ static void ApplySignFill(Logic4Vec& result, const Logic4Vec& v,
     result.words[i].bval = b_fill;
   }
   uint32_t top_bit = target_width % 64;
-  if (top_bit != 0 && result.nwords > 0) {
+  if (top_bit != 0) {
     uint64_t top_mask = (uint64_t{1} << top_bit) - 1;
     result.words[result.nwords - 1].aval &= top_mask;
     result.words[result.nwords - 1].bval &= top_mask;

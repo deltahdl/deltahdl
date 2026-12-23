@@ -43,7 +43,6 @@ static BidirSwitchKind BidirKindOf(GateKind kind) {
 }
 
 static Net* BidirTerminalNet(const Expr* e, SimContext& ctx) {
-  if (e == nullptr) return nullptr;
   if (e->kind == ExprKind::kIdentifier) return ctx.FindNet(e->text);
   if (e->kind == ExprKind::kMemberAccess) {
     return FindHierarchicalNet(e, ctx);

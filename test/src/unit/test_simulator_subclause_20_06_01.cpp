@@ -715,4 +715,38 @@ TEST(TypenameSim, DISABLED_AClassScopedTypedefOfABuiltInTypeResolves) {
       "bit[3:0] bit[3:0]\n");
 }
 
+TEST(TypenameSim, AClassIsPrefixedWithThePackageOrModuleThatDeclaresIt) {
+  EXPECT_EQ(RunTypename("package pk;\n"
+                        "  class C; endclass\n"
+                        "endpackage\n"
+                        "module top;\n"
+                        "  class M; endclass\n"
+                        "  pk::C c;\n"
+                        "  M m;\n"
+                        "  initial begin\n"
+                        "    $display(\"%s\", $typename(c));\n"
+                        "    $display(\"%s\", $typename(m));\n"
+                        "  end\n"
+                        "endmodule\n"),
+            "pk::C\ntop.M\n");
+}
+
+TEST(TypenameSim, AComparisonOfRealsStringsOrArraysIsOfOneBit) {
+  EXPECT_EQ(
+      RunTypename("module t;\n"
+                  "  real r = 1.0, q = 2.0;\n"
+                  "  string s = \"a\", u = \"b\";\n"
+                  "  int x [2] = '{1, 2}, y [2] = '{1, 2};\n"
+                  "  initial begin\n"
+                  "    $display(\"%0d\", $typename(r > q) == \"logic\" ||\n"
+                  "                    $typename(r > q) == \"bit\");\n"
+                  "    $display(\"%0d\", $typename(s == u) == \"logic\" ||\n"
+                  "                    $typename(s == u) == \"bit\");\n"
+                  "    $display(\"%0d\", $typename(x == y) == \"logic\" ||\n"
+                  "                    $typename(x == y) == \"bit\");\n"
+                  "  end\n"
+                  "endmodule\n"),
+      "1\n1\n1\n");
+}
+
 }  // namespace

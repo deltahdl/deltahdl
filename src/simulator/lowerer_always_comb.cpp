@@ -33,9 +33,8 @@ static void CollectOutputActualsOfCall(const Expr* call, SimContext& ctx,
   for (size_t i = 0; i < n; ++i) {
     if (fn->func_args[i].direction != Direction::kOutput) continue;
     const Expr* a = call->args[i];
-    while (a && a->kind == ExprKind::kSelect && a->base) a = a->base;
-    if (a && a->kind == ExprKind::kIdentifier && !a->text.empty())
-      out.insert(std::string(a->text));
+    while (a && a->kind == ExprKind::kSelect) a = a->base;
+    if (a && a->kind == ExprKind::kIdentifier) out.insert(std::string(a->text));
   }
 }
 

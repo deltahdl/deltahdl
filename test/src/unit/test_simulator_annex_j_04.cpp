@@ -54,4 +54,13 @@ TEST(ForeignCodeObjectInclusion, ASwitchWithoutItsValueIsRefused) {
   EXPECT_TRUE(list.sv_liblists.empty());
 }
 
+TEST(ForeignCodeObjectInclusion, ALibraryGivenBothWaysIsLoadedOnceByItsEntry) {
+  const std::vector<ForeignCodeLibrary> kOrder =
+      ForeignCodeLoadOrder({"/ip/a"}, {"/ip/a"});
+  ASSERT_EQ(kOrder.size(), 1u);
+  EXPECT_EQ(kOrder[0].path, "/ip/a");
+  EXPECT_EQ(kOrder[0].method,
+            ForeignCodeSpecificationMethod::kBootstrapFileEntry);
+}
+
 }  // namespace

@@ -346,9 +346,8 @@ static QueryDimBounds DynamicDimBounds(const QueryArgInfo& info) {
     return FixedUnpackedDimBounds(&element);
   }
   QueryDimBounds q;
-  int64_t count = info.queue
-                      ? static_cast<int64_t>(info.queue->elements.size())
-                      : static_cast<int64_t>(info.arr ? info.arr->size : 0);
+  int64_t count = info.queue ? static_cast<int64_t>(info.queue->elements.size())
+                             : static_cast<int64_t>(info.arr->size);
   q.left = 0;
   q.right = count - 1;
   q.low = 0;

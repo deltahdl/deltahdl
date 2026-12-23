@@ -424,4 +424,40 @@ TEST(TimeformatSysTask, ALongRealTimeIsPrintedWhole) {
             "81");
 }
 
+TEST(TimeformatSysTask, TheSuffixMayBeHeldInAStringVariable) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  string unit_name = \" ns\";\n"
+                       "  initial begin\n"
+                       "    $timeformat(-9, 2, unit_name, 10);\n"
+                       "    $display(\"[%t]\", 5);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "[   5.00 ns]\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(TimeformatSysTask, ACallThatLeavesArgumentsOutIsReportedAndStillRuns) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  initial begin\n"
+                       "    $timeformat(-9, 2);\n"
+                       "    $timeformat(-9, 2, , 10);\n"
+                       "    $timeformat(-9, 2, \"ns\", );\n"
+                       "    $display(\"done\");\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "done\n");
+  for (const int kLine : {3, 4, 5}) {
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(),
+                      "'$timeformat' takes all four of its arguments or none",
+                      kLine, "20.4.3"))
+        << kLine;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 3u);
+}
+
 }  // namespace

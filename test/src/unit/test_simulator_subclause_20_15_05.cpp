@@ -175,4 +175,16 @@ TEST(QExam, ShortestWaitReflectsLifoQueueDiscipline) {
   EXPECT_EQ(out[0], "3");
 }
 
+TEST(QExam, AnEmptyQueueIsExaminedWithoutAnError) {
+  auto out = RunBody(
+      "    $q_initialize(1, 1, 8, st);\n"
+      "    $q_exam(1, 2, sv, st); $display(\"%0d\", st);\n"
+      "    $q_exam(1, 4, sv, st); $display(\"%0d\", st);\n"
+      "    $q_exam(1, 5, sv, st); $display(\"%0d\", st);\n"
+      "    $q_exam(1, 6, sv, st); $display(\"%0d\", st);\n"
+      "    $q_exam(1, 7, sv, st);\n"
+      "    $q_exam(1, 1, sv, st); $display(\"%0d %0d\", sv, st);\n");
+  EXPECT_EQ(out, (std::vector<std::string>{"0", "0", "0", "0", "0 0"}));
+}
+
 }  // namespace

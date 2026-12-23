@@ -169,4 +169,30 @@ TEST(AlwaysCombUnitPrefixSim, EachUnitsOwnVariableWakesItsReaders) {
   EXPECT_EQ(ValueOf(f, "c.bit_of_v"), 1u);
 }
 
+TEST(AlwaysCombCallOutputs, AnElementAMemberAndADefaultAreWritten) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int x = 1, y;\n"
+                       "  int v [2];\n"
+                       "  struct { int a; } s;\n"
+                       "  function automatic void twice(input int i,\n"
+                       "                                output int o = y);\n"
+                       "    o = 2 * i;\n"
+                       "  endfunction\n"
+                       "  always_comb begin\n"
+                       "    twice(x, v[1]);\n"
+                       "    twice(x, s.a);\n"
+                       "    twice(x, );\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    #1 $display(\"%0d %0d %0d\", v[1], s.a, y);\n"
+                       "    x = 5;\n"
+                       "    #1 $display(\"%0d %0d %0d\", v[1], s.a, y);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 2 2\n10 10 10\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
