@@ -316,33 +316,23 @@ static void CollectRandJoinSteps(const RsRule& rule, Arena& arena,
   for (const auto& prod : rule.prods) steps.push_back(&prod);
 }
 
+static double RandJoinWeight(const RandJoinSeq& seq, double exponent) {
+  if (seq.Remaining() == 0) return 0.0;
+  return std::pow(static_cast<double>(seq.Remaining()), exponent);
+}
+
 static size_t ChooseRandJoinOperand(const std::vector<RandJoinSeq>& seqs,
                                     double exponent, SimContext& ctx) {
   double total = 0.0;
-  for (const auto& seq : seqs) {
-    if (seq.Remaining() > 0)
-      total += std::pow(static_cast<double>(seq.Remaining()), exponent);
-  }
+  for (const auto& seq : seqs) total += RandJoinWeight(seq, exponent);
   if (total <= 0.0) return seqs.size();
 
   double draw = (ctx.Urandom32() / 4294967296.0) * total;
-  double cumulative = 0.0;
-  size_t chosen = seqs.size();
-  for (size_t i = 0; i < seqs.size(); ++i) {
-    if (seqs[i].Remaining() == 0) continue;
-    cumulative += std::pow(static_cast<double>(seqs[i].Remaining()), exponent);
-    if (draw < cumulative) {
-      chosen = i;
-      break;
-    }
-  }
-  if (chosen == seqs.size()) {
-    for (size_t i = seqs.size(); i-- > 0;) {
-      if (seqs[i].Remaining() > 0) {
-        chosen = i;
-        break;
-      }
-    }
+  size_t chosen = 0;
+  double cumulative = RandJoinWeight(seqs[0], exponent);
+  while (draw >= cumulative) {
+    ++chosen;
+    cumulative += RandJoinWeight(seqs[chosen], exponent);
   }
   return chosen;
 }

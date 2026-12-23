@@ -140,4 +140,32 @@ TEST(RandJoinRun, AnExpressionOutsideZeroToOneIsReported) {
                             5, "18.17.5"));
 }
 
+TEST(RandJoinRun, ARandJoinInsideARandJoinRunsEachProductionOnce) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "module t;\n"
+      "  int seq[8];\n"
+      "  int p, ok;\n"
+      "  initial begin\n"
+      "    ok = 1;\n"
+      "    repeat (200) begin\n"
+      "      p = 0;\n"
+      "      foreach (seq[i]) seq[i] = 0;\n"
+      "      randsequence (TOP)\n"
+      "        TOP : rand join S1 S2 ;\n"
+      "        S1  : rand join C D ;\n"
+      "        S2  : B ;\n"
+      "        B   : { seq[p] = 1; p++; } ;\n"
+      "        C   : { seq[p] = 2; p++; } ;\n"
+      "        D   : { seq[p] = 4; p++; } ;\n"
+      "      endsequence\n"
+      "      if (p != 3 || seq[0] + seq[1] + seq[2] != 7) ok = 0;\n"
+      "    end\n"
+      "    $display(\"%0d\", ok);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "1\n");
+}
+
 }  // namespace
