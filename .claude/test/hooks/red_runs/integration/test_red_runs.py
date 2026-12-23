@@ -463,6 +463,25 @@ def test_a_run_is_watched_while_the_lock_is_held(repository: Path) -> None:
     assert red_runs.running(repository)
 
 
+@pytest.mark.usefixtures("ci_runs")
+@pytest.mark.parametrize("pushes", [[""], [" origin main"], [" origin other"], ["", " --tags"]])
+def test_every_push_waits_while_a_run_is_watched(work: Path, pushes: list[str]) -> None:
+    assert red_runs.problems(work, pushes, "") == [f"This push waits. {rules.CI_RULES}"]
+
+
+@pytest.mark.usefixtures("ci_runs")
+def test_a_commit_names_no_failure_while_a_run_is_watched(red: Path) -> None:
+    assert not red_runs.commit_problems(red, "Change it")
+
+
+@pytest.mark.usefixtures("ci_runs")
+def test_no_batch_waits_for_the_issues_while_a_run_is_watched(
+    owing: Callable[[str], str], repository: Path
+) -> None:
+    owing("OPEN")
+    assert not red_runs.batch_problems(repository)
+
+
 def test_without_a_record_a_push_goes_through(work: Path) -> None:
     assert not red_runs.problems(work, [""], "")
 

@@ -1,0 +1,22 @@
+---
+name: only-a-push-waits-while-ci-runs
+description: "While judge_run.py watches a push's runs the hooks refuse one thing, the next push. Reading, tracing, edits, scripts, commits and issues all go on, each under its own rules, and the checks that read the last verdict hold no edit or commit until the new one is in. The whole run is judged; there is no early verdict."
+metadata:
+  node_type: memory
+  type: feedback
+  modified: 2026-12-23T00:00:00.000Z
+---
+
+# Only a push waits while CI runs
+
+After a push, `judge_run.py` is started in the background, and the work goes on beside it: tracing and writing fixes, edits anywhere in the repository, scripts, commits and issues. The next push alone waits for the verdict. An issue whose proof is the run being watched is closed only on that verdict; one that an earlier green run already proves is not held.
+
+**Why:** On 2026-12-20 the user had everything stop during a run, after a session had spent run after run tracing issues and writing drafts. On 2026-12-23 they let issues be worked during every run, then asked for `sed`, and then settled it whole: nothing but a push is to be blocked while CI runs. An hour of each run had been lost, and the list of allowed commands had twice stopped work they had asked for.
+
+**How to apply:**
+
+- Bring `<scratchpad>/push_state.md` up to date before the push, start `judge_run.py`, and go on with the next work.
+- `judge_run.py` holds a lock on `judge_run.lock` in the repository's `.git` folder for as long as it watches. While it is held, `.claude/hooks/red_runs.py` refuses every `git push`, and holds no edit or commit for the last verdict: a commit need name none of its failures, and a batch of coverage gaps can be written before the issues are settled. Every check that has nothing to do with a run stays, such as the clauses a change to deltahdl declares ([[every-change-is-held-against-the-lrm]]).
+- The verdict decides what the next push holds ([[work-is-pushed-after-each-verdict]]). When it lists a failure of a job other than the unit and integration coverage gates, the fixes of such failures go out first, and each commit made during the run that names none of them waits behind them. A batch's push still needs a green run and settled issues ([[a-batch-waits-for-a-green-run]]).
+- The lock goes with the process, so a watcher that died opens the push again with no verdict in: start it again at once.
+- The judge waits for every run of the push to end before it says anything final, so there is no early red verdict. Its notification arrives by itself; never sleep or poll for it.

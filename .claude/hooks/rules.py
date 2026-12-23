@@ -44,9 +44,9 @@ command that depends on the same broken thing.
 names the issue filed for it and says what deltahdl did, what the clause requires and what it does \
 now. How the work is divided into pushes is yours to judge once the last push's run is judged: a \
 push may hold part of an issue or several of them, but each starts a CI run that can take an \
-hour, so let finished work go out together. While the last verdict lists failures, nothing goes \
-into deltahdl but their fixes, each commit naming the one it fixes as the verdict writes it, \
-until CI passes. Fix every one the push can take.
+hour, so let finished work go out together. Once a verdict lists failures, nothing goes into \
+deltahdl but their fixes until those are pushed, each commit naming the one it fixes as the \
+verdict writes it. Fix every one the push can take.
 - While a job other than assert-coverage-unit-tests and assert-coverage-integration-tests fails, \
 only the failures of those other jobs are fixed: every commit that changes deltahdl names one of \
 them, and no batch of coverage gaps goes with them.
@@ -63,8 +63,8 @@ the outcome the standard requires. Nothing is built here, neither deltahdl nor c
 local_build.py build, test, run and tidy, cmake, ninja, make, ctest and the compilers are refused, \
 so CI's run of the push is the first to build and test the change, and it gives the verdict.
 - After the push, watch it with python3 .claude/scripts/judge_run.py "$(git rev-parse HEAD)" in \
-the background. Only issues are worked until its verdict, so save what the next turn needs before \
-the push."""
+the background. Only the next push waits for its verdict, and everything else goes on; save what \
+the next turn needs before the push."""
 
 TEST_RULES = """\
 Before writing in a test file:
@@ -122,7 +122,7 @@ first push that can take it, whatever code it goes through, in commits naming th
 Refs #N; one not fixed yet does not hold that push, and is worked first in the next. One that \
 needs a person's decision is labelled 'needs decision' with every other label it needs, and gets \
 no fix until decided. Filing never waits for CI: while the last verdict lists failures a finding \
-is still filed at once, and only its fix waits until a verdict lists none.
+is still filed at once, and only its fix waits, until the fixes of those failures are pushed.
 - A standard's issue carries the standard's label (IEEE 1800-2023, IEEE 1800.2-2020 or IEEE \
 1735-2023) and its clause label (§N or Annex X, created first when the repository has none); an \
 issue about deltahdl itself carries neither. An issue about .claude/memories/ carries the \
@@ -216,17 +216,13 @@ clause bears on, such as loosening a hook, carries a line 'No clause: <reason>' 
 the last verdict lists failures, an issue met that names none of them is written in push_state.md \
 and researched once CI passes."""
 
-CONTINUE_START = "Carry on with the work in hand"
-
-CONTINUE_RULES = f"""\
+CONTINUE_RULES = """\
 Autopilot is on, so check CronList for the continue reminder: one recurring CronCreate job every \
 15 minutes (cron \
-*/15 * * * *) whose prompt reads: {CONTINUE_START}: read {{scratch}}/push_state.md if it exists \
-and the \
-task list, continue whatever is unfinished, and if nothing is in hand stay idle and take on \
-nothing new. Keep its first words as they stand here, by which .claude/hooks/ci_wait.py knows it \
-from a message of the user's while CI runs. When CronList \
-shows none, schedule it. It carries no rules, and it lives only while autopilot is on."""
+*/15 * * * *) whose prompt reads: Carry on with the work in hand: read {scratch}/push_state.md if \
+it exists and the task list, continue whatever is unfinished, and if nothing is in hand stay idle \
+and take on nothing new. When CronList shows none, schedule it. It carries no rules, and it lives \
+only while autopilot is on."""
 
 REMINDER_OFF_RULES = """\
 Autopilot is off: call CronList and CronDelete every job it shows, the continue reminder included, \
@@ -275,7 +271,7 @@ these failures. One kind alone holds nothing: a failure an open issue lists unde
 each failure to the code that causes it and fix it there, with the clauses, tests and issue its \
 fix needs, never by weakening a test or a gate. Fix every one the push can take, name each in the \
 commit that fixes it, push with no batch of gaps beside them, and judge the run. What the user \
-asks for directly is still done, and issues are worked while a push's runs are watched."""
+asks for directly is still done, and while a push's runs are watched any work goes on."""
 
 GAP_RULES = f"""\
 The last run is green: every job passes but assert-coverage-unit-tests and \
@@ -290,22 +286,16 @@ by weakening a test or a gate, and name its function in the commit that closes i
 {LEAST_GAPS} at a time, or all of them when fewer are listed. Any of them will do, wherever they \
 stand in the list, so pick ones that go together, trace them together and send their fixes out in \
 one push, which is refused while its commits name fewer. What the user asks for directly is still \
-done, and issues are worked while a push's runs are watched."""
+done, and while a push's runs are watched any work goes on."""
 
 CI_RULES = """\
-CI is running: judge_run.py is watching the last push, and until it ends only issues are worked. \
-Read what an issue needs, code, tests, past runs and the standard, here or through agents, and \
-file, update, link and close issues, each by the issue and closing rules. An issue whose proof is \
-the run being watched waits for its verdict. Texts of issues and notes go in the scratchpad. No \
-fix is traced or drafted, no file of the repository is edited, .claude/ included, nothing is \
-committed or pushed, and the watcher's output is not looked at. A Bash command may only read or be \
-a gh issue command, so a script is refused: run its steps as commands of their own. Once no issue \
-work is left, end the turn; the notification of judge_run.py starts the rest. What the user asks \
-for in a message sent during the run is done in full."""
-
-CI_ASKED_RULES = """\
-CI is running. Do what the user's own message asks for, in full. Beside it only issues are worked \
-until the notification of judge_run.py: no other edit, commit or push."""
+CI is running: judge_run.py is watching the last push, and one thing waits for its verdict, the \
+next push, which is refused until then. Everything else goes on, each thing under its own rules: \
+tracing and writing fixes, edits, scripts, commits and issues. An issue whose proof is the run \
+being watched is closed only on its verdict. The notification of judge_run.py brings that, so \
+never sleep or poll for it. When it lists a failure of a job other than assert-coverage-unit-tests \
+and assert-coverage-integration-tests, the fixes of such failures go out first, and every commit \
+made meanwhile that names none of them waits behind them."""
 
 
 class GitFailed(RuntimeError):

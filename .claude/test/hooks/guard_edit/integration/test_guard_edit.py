@@ -74,6 +74,17 @@ def test_an_edit_waits_until_every_issue_is_settled(
     assert ("The 1 left: #5 (" in edit(MAIN).get("permissionDecisionReason", "")) is refused
 
 
+@pytest.mark.usefixtures("ci_runs")
+def test_an_edit_goes_through_while_a_run_is_watched(
+    edit: Callable[..., dict[str, Any]],
+    declare: Callable[..., dict[str, Any]],
+    owing: Callable[[str], str],
+) -> None:
+    declare("6.18")
+    owing("OPEN")
+    assert "permissionDecision" not in edit(MAIN)
+
+
 @pytest.mark.parametrize("name", ["README.md", "scripts/tool.py", "../elsewhere.cpp"])
 def test_an_edit_of_any_other_file_gets_no_answer(
     edit: Callable[..., dict[str, Any]], name: str

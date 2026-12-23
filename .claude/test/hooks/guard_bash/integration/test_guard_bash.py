@@ -531,6 +531,20 @@ def test_a_batch_is_not_committed_until_every_issue_is_settled(
     assert ("The 1 left: #5 (" in told) is refused
 
 
+@pytest.mark.usefixtures("ci_runs")
+def test_only_a_push_is_refused_while_a_run_is_watched(
+    verdict: Callable[..., None],
+    declare: Callable[..., dict[str, Any]],
+    commit: Callable[..., str],
+    reasons: Callable[..., str],
+) -> None:
+    verdict("Suite.Case")
+    declare("6.18")
+    told = [reasons(command) for command in (f"rm {MAIN}", "sed -n 1p README.md", "bash x.sh")]
+    told.append(commit({MAIN: "int main() { return 1; }\n"}, "Change it as §6.18 has it"))
+    assert (told, reasons("git push")) == ([""] * 4, f"This push waits. {rules.CI_RULES}")
+
+
 def test_a_commit_pushed_by_its_own_command_names_the_failures_it_mends(
     verdict: Callable[..., None], commit: Callable[..., str]
 ) -> None:

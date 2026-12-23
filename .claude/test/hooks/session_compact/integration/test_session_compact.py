@@ -49,6 +49,15 @@ def test_a_compaction_opens_with_a_failed_run(
     assert compact().startswith(opening.replace("{path}", path))
 
 
+@pytest.mark.usefixtures("ci_runs")
+def test_a_compaction_while_a_run_is_watched_says_what_waits(
+    compact: Callable[..., str], repository: Path
+) -> None:
+    stop = {"name": "Suite.Case", "said": "it failed", "charged": "a"}
+    (repository / ".git/judge_run.json").write_text(json.dumps({"stops": [stop]}))
+    assert compact().startswith(f"{rules.CI_RULES}\n\n{rules.LRM_RULES}")
+
+
 @pytest.mark.parametrize(("label", "opens"), [("needs decision", False), ("later", True)])
 def test_a_compaction_leaves_out_a_failure_that_waits_on_a_skipped_issue(
     compact: Callable[..., str], scratch: Path, repository: Path, label: str, opens: bool

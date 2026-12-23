@@ -221,6 +221,8 @@ def unnamed(root: Path, text: str, sent: str, skipped: frozenset[str] = NONE) ->
 
 
 def batch_problems(root: Path, skipped: frozenset[str] = NONE) -> list[str]:
+    if running(root):
+        return []
     path = record_path(root)
     try:
         held = failures(path, skipped)
@@ -242,6 +244,8 @@ def batch_problems(root: Path, skipped: frozenset[str] = NONE) -> list[str]:
 
 
 def commit_problems(root: Path, message: str, skipped: frozenset[str] = NONE) -> list[str]:
+    if running(root):
+        return []
     return unnamed(root, message, "commit", skipped) or batch_problems(root, skipped)
 
 
@@ -292,6 +296,8 @@ def too_few(root: Path, text: str, skipped: frozenset[str] = NONE) -> list[str]:
 def problems(
     root: Path, pushes: Iterable[str], message: str, skipped: frozenset[str] = NONE
 ) -> list[str]:
+    if running(root):
+        return [f"This push waits. {rules.CI_RULES}"]
     sent = list(dict.fromkeys(tip for arguments in pushes for tip in tips(root, arguments)))
     changes = changes_to_deltahdl(root, sent)
     if not changes:

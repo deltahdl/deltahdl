@@ -8,7 +8,9 @@ PUSH_STATE = "push_state.md"
 PUSH_STATE_LIMIT = 6000
 
 
-def failed_run(root: Path, skipped: frozenset[str]) -> str | None:
+def last_run(root: Path, skipped: frozenset[str]) -> str | None:
+    if red_runs.running(root):
+        return rules.CI_RULES
     try:
         return red_runs.sole_job(root, skipped)
     except red_runs.Unreadable as error:
@@ -28,8 +30,8 @@ def main() -> None:
             print(reminder)
         return
     rules.clear_stamps(data)
-    failed = failed_run(rules.project_dir(data), autopilot.skipped(state))
-    parts = [failed] if failed is not None else []
+    told = last_run(rules.project_dir(data), autopilot.skipped(state))
+    parts = [told] if told is not None else []
     if state is not None:
         parts.append(
             f"Autopilot is on ({state['form']}). {state['loop']} Its state and the work left:"

@@ -18,7 +18,7 @@ session and the files are recalled by relevance.
 - [Closing an issue once its run is clean](closing-an-issue-once-its-run-is-clean.md) — close and tick by hand as soon as CI shows its own problem solved and its tests run undisabled; a red run keeps it open, a dead-code job's failure included, except failures of the three tier coverage gates (and tests skipped behind only them), and another problem's work never does.
 - [Started work goes out before new work](started-work-goes-out-before-new-work.md) — after a verdict that lists no failure, CI tasks come first, then every fix already written, then every task already begun, findings included, oldest first, before an untouched issue; a task the user gives directly starts at once unless they place it elsewhere.
 - [A failed run is the only work](a-failed-run-is-the-only-work.md) — while the last verdict lists failures, fixing the code so that CI passes is the sole job; every other issue, draft and finding's fix waits (a finding is still filed the moment it is found), and every failure holds pushes, every gap of the three coverage gates however old included, save one an open issue lists under `## Failures that wait on it` while autopilot skips a label of that issue.
-- [Only issues are worked while CI runs](only-issues-are-worked-while-ci-runs.md) — from the start of judge_run.py to its verdict, read what issues need and file, update, link and close them; no fix is traced or drafted and nothing in the repository is edited, committed or pushed, save what the user asks in a message sent during the run.
+- [Only a push waits while CI runs](only-a-push-waits-while-ci-runs.md) — from the start of judge_run.py to its verdict the hooks refuse the next push and nothing else; tracing, edits, scripts, commits and issues go on, each under its own rules, and an issue the run is to prove closes only on its verdict.
 
 ## The LRM
 
@@ -56,7 +56,7 @@ session and the files are recalled by relevance.
 
 ## Coverage
 
-- [A batch waits for a green run](a-batch-waits-for-a-green-run.md) — no batch of coverage gaps begins until a run passes every job but assert-coverage-unit-tests and assert-coverage-integration-tests and every issue that should be closed is closed, or says under `## What keeps it open` what is left; the hooks refuse edits, commits and pushes to deltahdl until then.
+- [A batch waits for a green run](a-batch-waits-for-a-green-run.md) — no batch of coverage gaps begins until a run passes every job but assert-coverage-unit-tests and assert-coverage-integration-tests and every issue that should be closed is closed, or says under `## What keeps it open` what is left; the hooks refuse edits, commits and pushes to deltahdl until then, or the push alone while a run is watched.
 - [Coverage gaps are closed in batches](coverage-gaps-are-closed-in-batches.md) — a push of a batch closes at least 1000 of the listed gaps of the unit and integration gates, or all that are left when fewer are; any of them will do, in no set order, so pick ones that go together and trace them together; guard_bash.py refuses a push naming fewer of the gaps the verdict lists.
 - [A braced case leaves an uncovered brace](a-braced-case-leaves-an-uncovered-brace.md) — `case X: { …; break; }` leaves a `}` llvm-cov counts and nothing runs; move the work into a helper.
 - [Header templates are covered through the library](header-templates-are-covered-through-the-library.md) — reach a header template's branches through a library caller; a test's own instantiation earns none.
@@ -67,7 +67,7 @@ session and the files are recalled by relevance.
 
 - [Verifying through CI, with nothing built here](verifying-through-ci.md) — since 2026-12-18 deltahdl is never built on this machine (no local_build.py build, test, run or tidy, no cmake, ninja, make, ctest or compiler, even from a script); trace each change, and CI's run of the push is its first build and the verdict.
 - [clang-tidy runs only in CI](clang-tidy-runs-only-in-ci.md) — never build or run clang-tidy here, `local_build.py tidy` included; CI's lint jobs alone run it, and the Bash guard refuses a local run.
-- [Commands run in the background](commands-run-in-the-background.md) — every command that can go to the background goes there, with only read-only work meanwhile, and only work on issues during the watch of a push; only a quick one whose output the next call needs stays in the foreground.
+- [Commands run in the background](commands-run-in-the-background.md) — every command that can go to the background goes there, with only read-only work meanwhile, or any work but a push during the watch of a push; only a quick one whose output the next call needs stays in the foreground.
 - [gh run list --commit takes a full SHA](gh-run-list-commit-takes-a-full-sha.md) — pass `$(git rev-parse HEAD)`; a short SHA lists no run.
 - [A skipped test job shows nothing](a-skipped-test-job-shows-nothing.md) — a failed build skips every test job that reads what it builds, so a verdict naming no failed test proves nothing; check the test jobs ran.
 - [An agent only reads](research-agents-only-read.md) — read-only work may go to an agent of any type, which the hooks hold to reading (Read, Grep, Glob, WebFetch, read-only Bash); what it reports is a lead, so open each place and show each clause here before anything rests on it.
