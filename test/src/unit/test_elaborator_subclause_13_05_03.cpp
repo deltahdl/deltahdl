@@ -353,4 +353,44 @@ TEST(DefaultArgumentElaboration,
   EXPECT_TRUE(ParamUnresolved(design, "H"));
 }
 
+TEST(DefaultArgumentElaboration, ADefaultReadsCallArgumentsAndTypeReferences) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  logic [7:0] v;\n"
+      "  function int f(int a = $clog2(v), bit b = type(v) == type(int));\n"
+      "    return a + b;\n"
+      "  endfunction\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(DefaultArgumentElaboration, TheEmptyEscapedNameIsLookedUpAsAnyOther) {
+  ElabFixture declared;
+  ElaborateSrc(
+      "module t;\n"
+      "  int \\ ;\n"
+      "  function void f(int a = \\ , int b = $clog2(nosuch));\n"
+      "  endfunction\n"
+      "endmodule\n",
+      declared);
+  EXPECT_TRUE(ReportedError(declared.diag.Diagnostics(),
+                            "default value for 'b' references 'nosuch' which "
+                            "is not declared in the subroutine's declaring "
+                            "scope",
+                            3, "13.5.3"));
+  ElabFixture missing;
+  ElaborateSrc(
+      "module t;\n"
+      "  function void f(int a = \\ );\n"
+      "  endfunction\n"
+      "endmodule\n",
+      missing);
+  EXPECT_TRUE(ReportedError(missing.diag.Diagnostics(),
+                            "default value for 'a' references '' which is not "
+                            "declared in the subroutine's declaring scope",
+                            2, "13.5.3"));
+}
+
 }  // namespace

@@ -17,8 +17,7 @@ void CollectIdentLeaves(const Expr* e, std::vector<const Expr*>& out) {
   if (!e) return;
   switch (e->kind) {
     case ExprKind::kIdentifier:
-      if (!e->text.empty() && e->text.front() != '$' &&
-          e->scope_prefix.empty()) {
+      if (!e->text.starts_with('$') && e->scope_prefix.empty()) {
         out.push_back(e);
       }
       return;
@@ -48,7 +47,6 @@ void CollectIdentLeaves(const Expr* e, std::vector<const Expr*>& out) {
   CollectIdentLeaves(e->repeat_count, out);
   CollectIdentLeaves(e->with_expr, out);
   CollectIdentLeaves(e->stream_range, out);
-  for (auto* a : e->args) CollectIdentLeaves(a, out);
   for (auto* el : e->elements) CollectIdentLeaves(el, out);
 }
 
@@ -61,7 +59,6 @@ void CheckOneArgDefaultScope(
   CollectIdentLeaves(arg.default_value, idents);
   for (const auto* e : idents) {
     auto name = e->text;
-    if (name.empty()) continue;
     if (prior_args.count(name)) continue;
     if (in_module_scope(name)) continue;
     diag.Error(e->range.start,
