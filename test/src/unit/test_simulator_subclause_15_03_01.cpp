@@ -262,4 +262,63 @@ TEST(SemaphoreSim, FixedArrayElementIsGivenItsSemaphore) {
             "a=1 b=0\n");
 }
 
+TEST(SemaphoreSim, ASecondNewOnAPropertyLeavesTheFirstObjectToItsOtherHandle) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C;\n"
+                       "  semaphore s; mailbox m;\n"
+                       "  static semaphore g;\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  C c; semaphore os, og; mailbox om;\n"
+                       "  initial begin\n"
+                       "    c = new;\n"
+                       "    c.s = new(1); os = c.s; c.s = new(3);\n"
+                       "    c.m = new; om = c.m; om.put(7); c.m = new(2);\n"
+                       "    C::g = new(1); og = C::g; C::g = new(2);\n"
+                       "    $display(\"%0d %0d\", os.try_get(2), "
+                       "c.s.try_get(3) > 0);\n"
+                       "    $display(\"%0d %0d\", om.num(), c.m.num());\n"
+                       "    $display(\"%0d %0d\", og.try_get(2), "
+                       "C::g.try_get(2) > 0);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 1\n1 0\n0 1\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(SemaphoreSim, ASecondNewOnAPropertyNoOtherHandleHoldsStartsAfresh) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C; semaphore s; mailbox m; endclass\n"
+                       "module t;\n"
+                       "  C c;\n"
+                       "  initial begin\n"
+                       "    c = new;\n"
+                       "    c.s = new(4); c.s = new(1);\n"
+                       "    c.m = new; c.m.put(7); c.m = new(2);\n"
+                       "    $display(\"%0d %0d %0d\", c.s.try_get(2), "
+                       "c.s.try_get(1) > 0, c.m.num());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 1 0\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(SemaphoreSim, NewOnAPropertyOfANullHandleIsReported) {
+  SimFixture f;
+  auto* design = ElaborateSrc(
+      "class C; semaphore s; endclass\n"
+      "module t;\n"
+      "  C c;\n"
+      "  initial c.s = new(1);\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  LowerAndRun(design, f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "method 'new' called through the null handle 'c'",
+                            4, "8.4"));
+}
+
 }  // namespace

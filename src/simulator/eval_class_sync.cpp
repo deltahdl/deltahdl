@@ -290,23 +290,15 @@ void BuildSyncProperty(const SyncProperty& prop, const Expr* new_expr,
   const std::string kSlotName = SyncSlotName(prop);
   const void* built = nullptr;
   if (prop.kind == SyncKind::kSemaphore) {
-    int32_t keys = SemaphoreKeyArg(new_expr, ctx, arena, 0);
-    SemaphoreObject*& slot = (*SemaphoreMapOf(prop))[kSlotName];
-    if (slot == nullptr) {
-      slot = ctx.GetArena().Create<SemaphoreObject>(keys);
-    } else {
-      slot->key_count = keys;
-    }
-    built = slot;
+    auto* sem = ctx.GetArena().Create<SemaphoreObject>(
+        SemaphoreKeyArg(new_expr, ctx, arena, 0));
+    (*SemaphoreMapOf(prop))[kSlotName] = sem;
+    built = sem;
   } else {
-    int32_t bound = MailboxBoundArg(new_expr, ctx, arena);
-    MailboxObject*& slot = (*MailboxMapOf(prop))[kSlotName];
-    if (slot == nullptr) {
-      slot = ctx.GetArena().Create<MailboxObject>(bound);
-    } else {
-      slot->Build(bound);
-    }
-    built = slot;
+    auto* mbx = ctx.GetArena().Create<MailboxObject>(
+        MailboxBoundArg(new_expr, ctx, arena));
+    (*MailboxMapOf(prop))[kSlotName] = mbx;
+    built = mbx;
   }
   MirrorSyncCarrier(prop, SyncObjectIdentity(built), ctx);
 }
