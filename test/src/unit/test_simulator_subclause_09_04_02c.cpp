@@ -311,6 +311,49 @@ TEST(EventControlSim, AStringThatGrowsPastAWordWakesItsWaiter) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(EventControlSim, AStringMethodWakesWhatReadsItsStringWhenItChanges) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  string s = \"ab\", twice;\n"
+                       "  int n = 0, len;\n"
+                       "  byte c;\n"
+                       "  always @(s) n++;\n"
+                       "  always @* len = s.len();\n"
+                       "  always_comb twice = {s, s};\n"
+                       "  assign c = s[0];\n"
+                       "  initial begin\n"
+                       "    wait (s == \"101\");\n"
+                       "    $display(\"waited %0t\", $time);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    #1 s.putc(0, \"x\");\n"
+                       "    #1 $display(\"%s %0d %0d %c\", s, n, len, c);\n"
+                       "    s.putc(0, \"x\"); s.putc(9, \"y\"); s.putc(1, 0);\n"
+                       "    #1 $display(\"%s %0d\", twice, n);\n"
+                       "    s.itoa(-25);\n"
+                       "    #1 $display(\"%s %0d %0d %c\", s, n, len, c);\n"
+                       "    s.hextoa(255);\n"
+                       "    #1 $display(\"%s %0d %0d %c\", s, n, len, c);\n"
+                       "    s.octtoa(8);\n"
+                       "    #1 $display(\"%s %0d %0d %c\", s, n, len, c);\n"
+                       "    s.bintoa(5);\n"
+                       "    #1 $display(\"%s %0d %0d %c\", s, n, len, c);\n"
+                       "    s.realtoa(2.25);\n"
+                       "    #1 $display(\"%s %0d %0d %c\", s, n, len, c);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "xb 1 2 x\n"
+            "xbxb 1\n"
+            "-25 2 3 -\n"
+            "ff 3 2 f\n"
+            "10 4 2 1\n"
+            "waited 6\n"
+            "101 5 3 1\n"
+            "2.25 6 4 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(EventControlSim, AStaticPropertyOfAPackagesClassWakesItsWaiter) {
   SimFixture f;
   EXPECT_EQ(RunCapture("package p;\n"

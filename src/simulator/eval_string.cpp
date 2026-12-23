@@ -65,7 +65,7 @@ Logic4Vec StripStringZeros(const Logic4Vec& packed, Arena& arena) {
 
 void StringWriteByte(Variable* var, uint32_t idx, uint8_t byte_val,
                      Arena& arena) {
-  if (byte_val == 0) return;
+  if (var->is_forced || byte_val == 0) return;
   uint32_t nbytes = var->value.width / 8;
   if (idx >= nbytes) return;
   std::vector<uint8_t> bytes;
@@ -117,7 +117,9 @@ struct StringMethodArgs {
 
 static void StoreString(const StringMethodArgs& a, std::string_view text) {
   if (a.var != nullptr) {
+    if (a.var->is_forced) return;
     a.var->value = StringToLogic4Vec(a.arena, text);
+    a.var->NotifyWatchers();
     return;
   }
   if (a.element != nullptr) {

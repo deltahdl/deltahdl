@@ -282,4 +282,30 @@ TEST(ForceReleaseSim, TextForAForcedStringWaitsForTheRelease) {
   EXPECT_EQ(out, "zz\nAB\n");
 }
 
+TEST(ForceReleaseSim, ACharacterWriteOrAStringMethodWaitsForTheRelease) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "module t;\n"
+      "  string s = \"ab\", e[2];\n"
+      "  initial begin\n"
+      "    e[1] = \"cd\";\n"
+      "    force s = \"zz\"; force e[1] = \"yy\";\n"
+      "    s[0] = \"A\"; e[1][0] = \"B\"; s.putc(1, \"C\");\n"
+      "    $display(\"%s %s\", s, e[1]);\n"
+      "    s.itoa(7); $display(\"%s\", s);\n"
+      "    s.hextoa(10); $display(\"%s\", s);\n"
+      "    s.octtoa(8); $display(\"%s\", s);\n"
+      "    s.bintoa(2); $display(\"%s\", s);\n"
+      "    s.realtoa(1.5); $display(\"%s\", s);\n"
+      "    release s; release e[1];\n"
+      "    s[0] = \"A\"; e[1][0] = \"B\"; s.putc(1, \"C\");\n"
+      "    $display(\"%s %s\", s, e[1]);\n"
+      "    s.itoa(7); $display(\"%s\", s);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "zz yy\nzz\nzz\nzz\nzz\nzz\nAC By\n7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
