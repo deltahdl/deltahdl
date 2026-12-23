@@ -583,7 +583,7 @@ TEST(ClassGcSim, AnEventDelayedAssignmentKeepsNothingOnceItHasLanded) {
       "    w = new(c);\n"
       "    c.run();\n"
       "    #1 clk = 1;\n"
-      "    #1 c = null;\n"
+      "    #1 clk = 0; c = null;\n"
       "    repeat (4) begin #1 repeat (50) z = new; end\n"
       "    $display(\"%0d %0d\", v, w.get() == null);\n"
       "  end\n"
