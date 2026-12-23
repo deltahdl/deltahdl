@@ -363,15 +363,17 @@ TEST_F(DelayDevicesOfARun, EachAnnotatedSourceAndLoadPairHasItsOwnDevice) {
       "module top; wire w, x; pad u1(w); pad u2(w); pad u3(w); rcv u4(x, w);\n"
       "  initial #1 $sdf_annotate(\"pads.sdf\");\n"
       "endmodule\n");
-  const std::vector<vpiHandle> kTerms = TermsOf(vpiLoad, By("top.w"));
-  ASSERT_EQ(kTerms.size(), 2u);
-  for (vpiHandle term : kTerms) {
-    EXPECT_EQ(vpi_get(vpiDelayType, term), vpiInterModPathDelay);
-  }
-  EXPECT_NE(VpiObjectOf(vpi_handle(vpiDelayDevice, kTerms[0])),
-            VpiObjectOf(vpi_handle(vpiDelayDevice, kTerms[1])));
+  std::vector<vpiHandle> terms = TermsOf(vpiLoad, By("top.w"));
+  ASSERT_EQ(terms.size(), 3u);
   vpiHandle port_device = DeviceOfKindOnNet("top.u4.i", vpiMIPDelay);
   ASSERT_NE(port_device, nullptr);
+  EXPECT_TRUE(HoldsObject(terms, vpi_handle(vpiInTerm, port_device)));
+  std::erase_if(terms, [](vpiHandle term) {
+    return vpi_get(vpiDelayType, term) != vpiInterModPathDelay;
+  });
+  ASSERT_EQ(terms.size(), 2u);
+  EXPECT_NE(VpiObjectOf(vpi_handle(vpiDelayDevice, terms[0])),
+            VpiObjectOf(vpi_handle(vpiDelayDevice, terms[1])));
   vpiHandle module = vpi_handle(vpiModule, port_device);
   ASSERT_NE(module, nullptr);
   EXPECT_EQ(std::string(vpi_get_str(vpiFullName, module)), "top.u4");
