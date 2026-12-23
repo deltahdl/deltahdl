@@ -72,12 +72,10 @@ bool BuildEventTargetName(const Expr* expr, std::string& out) {
 }
 
 std::string_view ResolveEventTargetName(const Expr* expr, SimContext& ctx) {
-  if (!expr) return {};
   if (expr->kind == ExprKind::kIdentifier) return expr->text;
   if (expr->kind != ExprKind::kMemberAccess) return {};
   std::string name;
   if (!BuildEventTargetName(expr, name)) name = HierarchicalReferenceName(expr);
-  if (name.empty()) return {};
   auto* stored = ctx.GetArena().Create<std::string>(std::move(name));
   return *stored;
 }
@@ -99,7 +97,7 @@ void ExecEventTriggerInFunction(const Stmt* stmt, SimContext& ctx,
                                 Arena& arena) {
   if (stmt->kind == StmtKind::kEventTrigger) {
     ExecEventTriggerImpl(stmt, ctx);
-  } else if (stmt->kind == StmtKind::kNbEventTrigger) {
+  } else {
     ExecNbEventTriggerImpl(stmt, ctx, arena);
   }
 }
@@ -160,7 +158,7 @@ static StmtResult ExecNbEventTriggerImpl(const Stmt* stmt, SimContext& ctx,
 }
 
 static void FinalizeForkChildProcess(SimContext& ctx) {
-  if (auto* child_proc = ctx.CurrentProcess()) child_proc->Finish();
+  ctx.CurrentProcess()->Finish();
   GetGlobalVpiContext().NoteThreadEnded(ctx.CurrentProcess());
 }
 
@@ -171,7 +169,7 @@ static void DrainForkChild(SimContext& ctx, const ForkRendezvous& rdv) {
       state->join_any ? !state->resumed : (state->remaining == 0);
   if (should_resume && state->parent) {
     state->resumed = true;
-    if (state->parent_proc) ctx.SetCurrentProcess(state->parent_proc);
+    ctx.SetCurrentProcess(state->parent_proc);
     state->parent.resume();
   }
   if (rdv.parent_wfs && --rdv.parent_wfs->remaining == 0 &&
@@ -196,7 +194,7 @@ bool IsBlockItemDecl(const Stmt* s) {
 
 static void RegisterForkChildScopes(const Stmt* s, Process* p,
                                     SimContext& ctx) {
-  if (s->kind == StmtKind::kExprStmt && s->expr) {
+  if (s->kind == StmtKind::kExprStmt) {
     std::string_view task_name;
     if (s->expr->kind == ExprKind::kCall)
       task_name = s->expr->callee;
@@ -383,13 +381,13 @@ enum class InlineTaskDisable : std::uint8_t {
 
 static InlineTaskDisable HandleInlineTaskDisable(const ModuleItem* func,
                                                  const Expr* expr,
-                                                 bool has_name, SimContext& ctx,
+                                                 SimContext& ctx,
                                                  Arena& arena) {
-  if (has_name && ctx.GetDisableTarget() == func->name) {
+  if (ctx.GetDisableTarget() == func->name) {
     ctx.ClearDisableTarget();
     return InlineTaskDisable::kStopHere;
   }
-  if (has_name) UnregisterTaskNamedScope(func, ctx);
+  UnregisterTaskNamedScope(func, ctx);
   TeardownTaskCall(func, expr, ctx, arena);
   return InlineTaskDisable::kPropagate;
 }
@@ -397,12 +395,11 @@ static InlineTaskDisable HandleInlineTaskDisable(const ModuleItem* func,
 static ExecTask ExecInlineTaskBody(const ModuleItem* func, const Expr* expr,
                                    SimContext& ctx, Arena& arena) {
   VpiActiveFrameScope frame(expr);
-  bool has_name = !func->name.empty();
   for (auto* s : func->func_body_stmts) {
     auto result = co_await ExecStmt(s, ctx, arena);
     if (result == StmtResult::kReturn) break;
     if (result == StmtResult::kDisable) {
-      if (HandleInlineTaskDisable(func, expr, has_name, ctx, arena) ==
+      if (HandleInlineTaskDisable(func, expr, ctx, arena) ==
           InlineTaskDisable::kStopHere) {
         co_return StmtResult::kDone;
       }
@@ -410,7 +407,7 @@ static ExecTask ExecInlineTaskBody(const ModuleItem* func, const Expr* expr,
     }
     if (ctx.StopRequested()) co_return StmtResult::kDone;
   }
-  if (has_name) SampleAtBlockEvent(func->name, false, ctx, arena);
+  SampleAtBlockEvent(func->name, false, ctx, arena);
   co_return StmtResult::kDone;
 }
 
@@ -485,15 +482,12 @@ static ExecTask ExecInlineTaskCall(const Stmt* stmt, SimContext& ctx,
     ExecCallStmtExpr(expr, ctx, arena);
     co_return StmtResult::kDone;
   }
-  bool has_name = !func->name.empty();
-  if (has_name) {
-    ctx.RegisterNamedScope(func->name, ctx.CurrentProcess());
-    ctx.PushActiveNamedScope(func->name);
-    SampleAtBlockEvent(func->name, true, ctx, arena);
-  }
+  ctx.RegisterNamedScope(func->name, ctx.CurrentProcess());
+  ctx.PushActiveNamedScope(func->name);
+  SampleAtBlockEvent(func->name, true, ctx, arena);
   StmtResult outcome = co_await ExecInlineTaskBody(func, expr, ctx, arena);
   if (outcome == StmtResult::kDisable) co_return StmtResult::kDisable;
-  if (has_name) UnregisterTaskNamedScope(func, ctx);
+  UnregisterTaskNamedScope(func, ctx);
   TeardownTaskCall(func, expr, ctx, arena);
   co_return StmtResult::kDone;
 }
@@ -617,8 +611,6 @@ static StmtResult DispatchReturn(const Stmt* stmt, SimContext& ctx,
 static ExecTask ExecStmtDispatch(const Stmt* stmt, SimContext& ctx,
                                  Arena& arena) {
   switch (stmt->kind) {
-    case StmtKind::kNull:
-      return ExecTask::Immediate(StmtResult::kDone);
     case StmtKind::kBlock:
       return ExecBlock(stmt, ctx, arena);
     case StmtKind::kIf:
@@ -661,8 +653,6 @@ static ExecTask ExecStmtDispatch(const Stmt* stmt, SimContext& ctx,
       return ExecTask::Immediate(ExecNbEventTriggerImpl(stmt, ctx, arena));
     case StmtKind::kWaitOrder:
       return ExecWaitOrder(stmt, ctx, arena);
-    case StmtKind::kTimingControl:
-      return ExecTask::Immediate(StmtResult::kDone);
     case StmtKind::kDisable:
       return ExecTask::Immediate(ExecDisableImpl(stmt, ctx));
     case StmtKind::kDisableFork:

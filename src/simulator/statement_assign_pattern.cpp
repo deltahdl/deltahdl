@@ -670,7 +670,6 @@ bool TryArrayBlockingAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
 
 bool TryAssocIndexedWrite(const Expr* lhs, const Logic4Vec& rhs_val,
                           SimContext& ctx, Arena& arena) {
-  if (!lhs->base || !lhs->index) return false;
   ClassObject* owner = nullptr;
   auto* aa = ElementAssocOfSelect(lhs->base, ctx, arena, true);
   if (aa == nullptr)
@@ -679,8 +678,7 @@ bool TryAssocIndexedWrite(const Expr* lhs, const Logic4Vec& rhs_val,
   Logic4Vec stored = AssocStoredValue(*aa, rhs_val, arena);
   if (aa->is_string_key) {
     auto key = AssocStringKey(EvalExpr(lhs->index, ctx, arena));
-    auto driven = aa->str_drives.find(key);
-    if (driven != aa->str_drives.end() && driven->second.Drives()) return true;
+    if (aa->str_drives.contains(key)) return true;
     aa->str_data[key] = stored;
   } else {
     auto key_val = EvalExpr(lhs->index, ctx, arena);
@@ -692,8 +690,7 @@ bool TryAssocIndexedWrite(const Expr* lhs, const Logic4Vec& rhs_val,
     }
     auto key = AssocIntKey(key_val, aa->is_wildcard, aa->index_width,
                            aa->is_index_signed);
-    auto driven = aa->int_drives.find(key);
-    if (driven != aa->int_drives.end() && driven->second.Drives()) return true;
+    if (aa->int_drives.contains(key)) return true;
     aa->int_data[key] = stored;
   }
   AnnounceAssocChange({.base = lhs->base, .array = aa, .owner = owner}, ctx);

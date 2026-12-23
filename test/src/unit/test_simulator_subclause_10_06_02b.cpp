@@ -500,4 +500,25 @@ TEST(ForceReleaseSim, ForceOfAQueueElementFollowsItsExpression) {
   EXPECT_EQ(r2->value.ToUint64(), 12u);
 }
 
+TEST(ForceReleaseSim, ForceOfAnIntegerKeyedElementOverridesAWriteToIt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int aa[int];\n"
+                       "  int r1, r2;\n"
+                       "  initial begin\n"
+                       "    aa[3] = 7;\n"
+                       "    force aa[3] = 9;\n"
+                       "    r1 = aa[3];\n"
+                       "    aa[3] = 3;\n"
+                       "    r2 = aa[3];\n"
+                       "    release aa[3];\n"
+                       "    aa[3] = 4;\n"
+                       "    $display(\"%0d %0d %0d\", r1, r2, aa[3]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "9 9 4\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

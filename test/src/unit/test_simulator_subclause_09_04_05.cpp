@@ -2,8 +2,13 @@
 
 #include <string>
 
+#include "builders_ast.h"
 #include "fixture_simulator.h"
 #include "helpers_scheduler.h"
+#include "helpers_stmt_exec.h"
+#include "parser/ast_stmt.h"
+#include "simulator/lowerer.h"
+#include "simulator/variable.h"
 
 using namespace delta;
 
@@ -655,6 +660,32 @@ TEST(IntraAssignTimingSimulation, ANegativeNonblockingDelayLeavesAMemberArray) {
                  "endmodule\n",
                  f),
       "1 3\n");
+}
+
+TEST(IntraAssignTimingSimulation,
+     AnEventDelayedNonblockingAssignOutsideAnyProcessWaitsForItsEvent) {
+  SimFixture f;
+  auto* design = ElaborateSrc(
+      "module t;\n"
+      "  logic go = 0;\n"
+      "  int v = 0;\n"
+      "  int early = 0;\n"
+      "  initial begin #1 early = v; go = 1; end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  Lowerer lowerer(f.ctx, f.arena, f.diag);
+  lowerer.Lower(design);
+  EventExpr change;
+  change.signal = MakeId(f.arena, "go");
+  auto* assign = MakeBlockAssign(f.arena, "v", 5);
+  assign->kind = StmtKind::kNonblockingAssign;
+  assign->events.push_back(change);
+  f.ctx.SetCurrentProcess(nullptr);
+  RunStmt(assign, f.ctx, f.arena);
+  f.scheduler.Run();
+  EXPECT_EQ(f.ctx.FindVariable("early")->value.ToUint64(), 0u);
+  EXPECT_EQ(f.ctx.FindVariable("v")->value.ToUint64(), 5u);
 }
 
 }  // namespace

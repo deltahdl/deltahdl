@@ -164,11 +164,10 @@ static ExecTask ExecUniqueIf(const Stmt* stmt, CaseQualifier qual,
     if (info.scoped) ctx.PopScope();
     co_return r;
   }
-  if (info.has_final_else) {
-    const Stmt* final_else = FindFinalElse(stmt);
-    if (final_else) co_return co_await ExecStmt(final_else, ctx, arena);
+  if (const Stmt* final_else = FindFinalElse(stmt)) {
+    co_return co_await ExecStmt(final_else, ctx, arena);
   }
-  if (!info.has_final_else && qual == CaseQualifier::kUnique) {
+  if (qual == CaseQualifier::kUnique) {
     ctx.AddPendingViolation(stmt->range.start,
                             "unique if: no condition matched",
                             Subclause("12.4.2.1"), qual);
@@ -239,12 +238,9 @@ ExecTask ExecIf(const Stmt* stmt, SimContext& ctx, Arena& arena) {
 
 static void CreateForInitVars(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   for (size_t i = 0; i < stmt->for_inits.size(); ++i) {
-    if (i >= stmt->for_init_types.size()) break;
     if (stmt->for_init_types[i].kind == DataTypeKind::kImplicit) continue;
-    auto* init = stmt->for_inits[i];
-    if (!init || !init->lhs) continue;
-    CreateFuncLocalVar(init->lhs->text, stmt->for_init_types[i], nullptr, ctx,
-                       arena);
+    CreateFuncLocalVar(stmt->for_inits[i]->lhs->text, stmt->for_init_types[i],
+                       nullptr, ctx, arena);
   }
 }
 

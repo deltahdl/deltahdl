@@ -892,4 +892,53 @@ TEST(DisableStatementExecution, FunctionDisablingABlockThatEndedHasNoEffect) {
             "2\n");
 }
 
+TEST(DisableStatementExecution,
+     ADisableInsideATaskOrALabelledStatementGoesOut) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int x, y, w, v, z;\n"
+                       "  task tk; x = 1; disable blk; x = 99; endtask\n"
+                       "  initial begin\n"
+                       "    begin : blk tk(); y = 9; end\n"
+                       "    begin : out\n"
+                       "      st: if (x == 1) disable out;\n"
+                       "      w = 9;\n"
+                       "    end\n"
+                       "    begin : far\n"
+                       "      lf: for (int i = 0; i < 3; i++) begin\n"
+                       "        v += 1;\n"
+                       "        disable far;\n"
+                       "      end\n"
+                       "      v = 90;\n"
+                       "    end\n"
+                       "    z = 3;\n"
+                       "    $display(\"%0d %0d %0d %0d %0d\", x, y, w, v, z);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 0 0 1 3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DisableStatementExecution, DisablingTheBlockAroundANamedForkEndsBoth) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int x;\n"
+                       "  initial begin\n"
+                       "    begin : outer\n"
+                       "      fork : fk\n"
+                       "        #1 disable outer;\n"
+                       "        #5 x = 1;\n"
+                       "      join\n"
+                       "      x = 2;\n"
+                       "    end\n"
+                       "    $display(\"%0d %0t\", x, $time);\n"
+                       "    #10 $display(\"%0d\", x);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 1\n0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

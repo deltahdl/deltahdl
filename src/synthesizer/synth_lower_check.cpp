@@ -62,8 +62,6 @@ static NonSynthRule NonSynthStmtRule(StmtKind kind) {
   switch (kind) {
     case StmtKind::kFork:
       return {"parallel block is not synthesizable", "9.3.2"};
-    case StmtKind::kTimingControl:
-      return {"procedural timing control is not synthesizable", "9.4"};
     case StmtKind::kDelay:
       return {"delay control is not synthesizable", "9.4.1"};
     case StmtKind::kEventControl:

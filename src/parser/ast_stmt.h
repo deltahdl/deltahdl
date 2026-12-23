@@ -29,7 +29,6 @@ enum class StmtKind : uint8_t {
   kBlockingAssign,
   kNonblockingAssign,
   kExprStmt,
-  kTimingControl,
   kDelay,
   kEventControl,
   kWait,

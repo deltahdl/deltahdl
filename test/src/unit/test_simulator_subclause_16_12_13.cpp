@@ -1,9 +1,11 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string>
 
 #include "fixture_simulator.h"
 #include "helpers_property_places.h"
+#include "helpers_severity_reports.h"
 #include "simulator/variable.h"
 
 using namespace delta;
@@ -141,6 +143,47 @@ TEST(EventuallyProperty, AnOffTickEventuallyFirstAlignsToItsClock) {
   EXPECT_EQ(SlowClockConsequentCounts("s_eventually b"), (PlaceCounts{3, 1}));
   EXPECT_EQ(SlowClockConsequentCounts("eventually [0:1] b"),
             (PlaceCounts{4, 0}));
+}
+
+std::string TwoStrongAttemptsLeftOpen(const std::string& action,
+                                      const std::string& before) {
+  return "module t;\n"
+         "  logic clk = 0, a = 1, b = 0;\n"
+         "  assert property (@(posedge clk) strong(a ##1 b))" +
+         action +
+         ";\n"
+         "  assert property (@(posedge clk) s_eventually b)" +
+         action +
+         ";\n"
+         "  initial begin #1 " +
+         before +
+         "; #4 clk = 1; #5 $finish(0); end\n"
+         "endmodule\n";
+}
+
+TEST(EventuallyProperty, AStrongAttemptOpenAtTheEndMakesTheDefaultReport) {
+  SimFixture f;
+  const ReportedRun kRun =
+      RunReported(TwoStrongAttemptsLeftOpen("", ""), f, true);
+  EXPECT_EQ(SeverityMessages(kRun.reports),
+            "ERROR: Assertion failed.\nERROR: Assertion failed.\n");
+  uint32_t lines = 0;
+  for (const SeverityReport& report : kRun.reports) {
+    EXPECT_EQ(report.time, 10u);
+    lines += report.line;
+  }
+  EXPECT_EQ(lines, 7u);
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(EventuallyProperty, AStrongAttemptOpenAtTheEndObeysAnEarlierFailOff) {
+  SimFixture f;
+  const ReportedRun kRun = RunReported(
+      TwoStrongAttemptsLeftOpen(" else $display(\"x\")", "$assertfailoff"), f,
+      true);
+  EXPECT_EQ(kRun.out, "");
+  EXPECT_TRUE(kRun.reports.empty());
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 }  // namespace

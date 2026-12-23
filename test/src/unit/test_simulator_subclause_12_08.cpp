@@ -732,4 +732,68 @@ TEST(JumpStatementSim, ReturnLeavesEveryKindOfSubroutine) {
   EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
+TEST(JumpStatementSim, AReturnLeavesALabelledAndAnUnlabelledLoop) {
+  SimFixture f;
+  LowerRunAndCheck(
+      f,
+      ElaborateSrc(
+          "module t;\n"
+          "  int w, r, d, a[3], fa, q[$] = '{1, 2, 3}, fq, n, f, g;\n"
+          "  task wl; lw: while (1) begin w += 1; return; end w = 90; endtask\n"
+          "  task wu; while (1) begin w += 10; return; end w = 90; endtask\n"
+          "  task rl; lr: repeat (5) begin r += 1; return; end r = 90; "
+          "endtask\n"
+          "  task ru; repeat (5) begin r += 10; return; end r = 90; endtask\n"
+          "  task dl; ld: do begin d += 1; return; end while (1); d = 90; "
+          "endtask\n"
+          "  task du; do begin d += 10; return; end while (1); d = 90; "
+          "endtask\n"
+          "  task fda; foreach (a[i]) begin fa += 1; return; end fa = 90; "
+          "endtask\n"
+          "  task fdq; foreach (q[i]) begin fq += 1; return; end fq = 90; "
+          "endtask\n"
+          "  task el; le: forever begin f += 1; return; end f = 90; endtask\n"
+          "  task gu; for (int i = 0; i < 3; i++) begin g += 1; return; end "
+          "g = 90; endtask\n"
+          "  initial begin\n"
+          "    wl(); wu(); rl(); ru(); dl(); du(); fda(); fdq(); el(); gu();\n"
+          "    lb: forever begin f += 10; break; end\n"
+          "    lq: foreach (q[i]) begin n += 1; disable lq; end\n"
+          "    n += 10;\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      {{"w", 11},
+       {"r", 11},
+       {"d", 11},
+       {"fa", 1},
+       {"fq", 1},
+       {"f", 11},
+       {"g", 1},
+       {"n", 11}});
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(JumpStatementSim, ALoopWhoseBodyKillsItsProcessRunsNoFurther) {
+  SimFixture f;
+  LowerRunAndCheck(
+      f,
+      ElaborateSrc("module t;\n"
+                   "  int w, r, d, a[3], fa, g;\n"
+                   "  initial begin while (1) begin w += 1; "
+                   "process::self().kill(); end w = 90; end\n"
+                   "  initial begin repeat (5) begin r += 1; "
+                   "process::self().kill(); end r = 90; end\n"
+                   "  initial begin do begin d += 1; "
+                   "process::self().kill(); end while (1); d = 90; end\n"
+                   "  initial begin foreach (a[i]) begin fa += 1; "
+                   "process::self().kill(); end fa = 90; end\n"
+                   "  initial begin for (int i = 0; i < 3; i++) begin g += 1; "
+                   "process::self().kill(); end g = 90; end\n"
+                   "endmodule\n",
+                   f),
+      {{"w", 1}, {"r", 1}, {"d", 1}, {"fa", 1}, {"g", 1}});
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

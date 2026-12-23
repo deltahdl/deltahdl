@@ -347,4 +347,18 @@ TEST(FinalProcedureElaboration, APackageOrUnitTaskEnabledIsReported) {
                             "final procedure enables task 'u'", 6, "9.2.3"));
 }
 
+TEST(FinalProcedureElaboration, ACycleDelayedDriveInFinalErrors) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  logic clk, b;\n"
+      "  default clocking cb @(posedge clk); output b; endclocking\n"
+      "  final cb.b <= ##1 1'b0;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "final procedure shall not contain timing controls",
+                            4, "9.2.3"));
+}
+
 }  // namespace

@@ -50,7 +50,6 @@ static bool SchedulesPostReturnEvent(const Stmt* s) {
     case StmtKind::kDelay:
     case StmtKind::kCycleDelay:
     case StmtKind::kEventControl:
-    case StmtKind::kTimingControl:
     case StmtKind::kWait:
     case StmtKind::kWaitFork:
     case StmtKind::kWaitOrder:

@@ -41,7 +41,6 @@ namespace delta {
 
 static void RunDeferredActionSync(const Stmt* action, SimContext& ctx,
                                   Arena& arena) {
-  if (!action) return;
   NoteStatementExecuted(action, ctx);
   switch (action->kind) {
     case StmtKind::kNull:
@@ -280,10 +279,9 @@ static const Stmt* ConcludeAssertion(const Stmt* stmt, PropertyVerdict verdict,
   const Stmt* action =
       is_true ? stmt->assert_pass_stmt : stmt->assert_fail_stmt;
   if (stmt->kind == StmtKind::kExpect) {
-    if (Process* proc = ctx.CurrentProcess()) {
-      proc->expect_decided = true;
-      proc->expect_holds = is_true;
-    }
+    Process* proc = ctx.CurrentProcess();
+    proc->expect_decided = true;
+    proc->expect_holds = is_true;
     if (!is_true && action == nullptr) {
       ReportDefaultAssertionFailure(stmt, ctx);
     }
@@ -395,22 +393,23 @@ static AttemptInstances BegunAttempts(const Stmt* stmt,
 
 static PropertyTreeState* PropertyTreeStateOf(const Stmt* stmt, Process& proc,
                                               SimContext& ctx, Arena& arena) {
-  PropertyTreeState*& state = proc.property_tree_states[stmt];
-  if (state == nullptr) {
-    state = CreatePropertyTreeState(stmt->assert_property, stmt->assert_clock,
-                                    stmt->cover_sequence, ctx, arena);
-    if (state == nullptr) return nullptr;
-    if (stmt->kind == StmtKind::kCoverImmediate ||
-        stmt->kind == StmtKind::kExpect) {
-      ReadPlainSequencesAsStrong(*state);
-    }
-    auto* p = CreateAssertionChildProcess(ctx, arena, Region::kActive);
-    p->kind = ProcessKind::kFinal;
-    p->coro = PropertyTreeFinalCoroutine(
-                  stmt, state, PendingReportScope::Capture(ctx), ctx, arena)
-                  .Release();
-    ctx.RegisterFinalProcess(p);
+  auto kept = proc.property_tree_states.find(stmt);
+  if (kept != proc.property_tree_states.end()) return kept->second;
+  PropertyTreeState* state =
+      CreatePropertyTreeState(stmt->assert_property, stmt->assert_clock,
+                              stmt->cover_sequence, ctx, arena);
+  if (state == nullptr) return nullptr;
+  proc.property_tree_states.emplace(stmt, state);
+  if (stmt->kind == StmtKind::kCoverImmediate ||
+      stmt->kind == StmtKind::kExpect) {
+    ReadPlainSequencesAsStrong(*state);
   }
+  auto* p = CreateAssertionChildProcess(ctx, arena, Region::kActive);
+  p->kind = ProcessKind::kFinal;
+  p->coro = PropertyTreeFinalCoroutine(
+                stmt, state, PendingReportScope::Capture(ctx), ctx, arena)
+                .Release();
+  ctx.RegisterFinalProcess(p);
   return state;
 }
 
@@ -442,20 +441,30 @@ static void ExecPropertyTreeTick(const Stmt* stmt,
   }
 }
 
+static SequencePropertyState* SequencePropertyStateOf(const Stmt* stmt,
+                                                      Process& proc,
+                                                      SimContext& ctx,
+                                                      Arena& arena) {
+  auto kept = proc.sequence_property_states.find(stmt);
+  if (kept != proc.sequence_property_states.end()) return kept->second;
+  SequencePropertyState* state =
+      CreateSequencePropertyState(stmt->assert_sequence, ctx, arena);
+  if (state == nullptr) return nullptr;
+  proc.sequence_property_states.emplace(stmt, state);
+  if (stmt->assert_strong != stmt->assert_negated) {
+    RegisterStrongAttemptsFinal(stmt, state, ctx, arena);
+  }
+  return state;
+}
+
 static void ExecSequencePropertyTick(const Stmt* stmt,
                                      const AttemptInstances& instances,
                                      SimContext& ctx, Arena& arena,
                                      Process* owner) {
   Process* proc = owner != nullptr ? owner : ctx.CurrentProcess();
-  if (proc == nullptr) return;
-  SequencePropertyState*& state = proc->sequence_property_states[stmt];
-  if (state == nullptr) {
-    state = CreateSequencePropertyState(stmt->assert_sequence, ctx, arena);
-    if (state == nullptr) return;
-    if (stmt->assert_strong != stmt->assert_negated) {
-      RegisterStrongAttemptsFinal(stmt, state, ctx, arena);
-    }
-  }
+  SequencePropertyState* state =
+      SequencePropertyStateOf(stmt, *proc, ctx, arena);
+  if (state == nullptr) return;
   AttemptInstances begun = BegunAttempts(stmt, instances, ctx);
   for (size_t i = 0; i < begun.size(); ++i) NoteAttemptBegun(stmt, ctx);
   SequenceTick tick;
@@ -582,12 +591,12 @@ static void AbortProcessAttempts(Process& proc, const AssertControlCall& call,
     NoteAttemptsKilled(proc.future_gclk_attempt_of, proc, 1, ctx);
   }
   for (auto& [kStmt, state] : proc.property_tree_states) {
-    if (state != nullptr && selects(kStmt)) {
+    if (selects(kStmt)) {
       NoteAttemptsKilled(kStmt, proc, AbortPropertyTreeAttempts(*state), ctx);
     }
   }
   for (auto& [kStmt, state] : proc.sequence_property_states) {
-    if (state != nullptr && selects(kStmt)) {
+    if (selects(kStmt)) {
       NoteAttemptsKilled(kStmt, proc, AbortSequencePropertyAttempts(*state),
                          ctx);
     }
@@ -617,7 +626,7 @@ ExecTask ExecImmediateAssert(const Stmt* stmt, SimContext& ctx, Arena& arena) {
     co_await RegionAwaiter{ctx, Region::kObserved};
 
   Process* proc = ctx.CurrentProcess();
-  if (proc != nullptr && !proc->gclk_future_event.empty()) {
+  if (!proc->gclk_future_event.empty()) {
     StartFutureGclkAttempt(stmt, *proc, ctx, arena);
     co_return StmtResult::kDone;
   }

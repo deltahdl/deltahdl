@@ -213,13 +213,13 @@ void AbortAttemptStartedAt(std::string_view key, uint64_t started,
       return RunAssertionKey(stmt, kScope, ctx) == key;
     };
     for (auto& [kStmt, state] : proc->property_tree_states) {
-      if (state != nullptr && keyed(kStmt)) {
+      if (keyed(kStmt)) {
         NoteAttemptsKilled(kStmt, *proc,
                            AbortPropertyTreeAttemptAt(*state, started), ctx);
       }
     }
     for (auto& [kStmt, state] : proc->sequence_property_states) {
-      if (state != nullptr && keyed(kStmt)) {
+      if (keyed(kStmt)) {
         NoteAttemptsKilled(
             kStmt, *proc, AbortSequencePropertyAttemptAt(*state, started), ctx);
       }

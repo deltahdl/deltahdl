@@ -704,4 +704,24 @@ TEST(IfMatchesSim, EveryFormOfIfMatchesDecidesInEveryKindOfProcedure) {
   EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
+TEST(IfMatchesSim, AFailedTaggedPatternRunsNoArmOrTheNextCondition) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef union tagged { void Invalid; int Valid; } "
+                       "VInt;\n"
+                       "  VInt u;\n"
+                       "  int x = 0;\n"
+                       "  initial begin\n"
+                       "    u = tagged Invalid;\n"
+                       "    if (u matches tagged Valid .n) x = 1;\n"
+                       "    priority if (u matches tagged Valid .n) x = 2;\n"
+                       "    else if (u matches tagged Invalid) x += 5;\n"
+                       "    $display(\"%0d\", x);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

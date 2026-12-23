@@ -156,7 +156,6 @@ bool StmtBlocks(const Stmt* stmt, bool include_nonblocking_intra = false);
 bool StmtBlocks(const Stmt* stmt, bool include_nonblocking_intra) {
   if (!stmt) return false;
   switch (stmt->kind) {
-    case StmtKind::kTimingControl:
     case StmtKind::kDelay:
     case StmtKind::kCycleDelay:
     case StmtKind::kEventControl:

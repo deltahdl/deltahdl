@@ -971,4 +971,17 @@ TEST(LevelSensitiveEventSimulation,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(LevelSensitiveEventSimulation, ALabelledWaitOfNoStatementLetsTheNextRun) {
+  SimFixture f;
+  LowerRunAndCheck(f,
+                   ElaborateSrc("module t;\n"
+                                "  int go, seen;\n"
+                                "  initial begin lw: wait (go == 2); "
+                                "seen = $time; end\n"
+                                "  initial begin #3 go = 1; #1 go = 2; end\n"
+                                "endmodule\n",
+                                f),
+                   {{"seen", 4}});
+}
+
 }  // namespace

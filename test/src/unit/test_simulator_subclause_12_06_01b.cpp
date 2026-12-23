@@ -281,4 +281,29 @@ TEST(CaseMatchesItemSim, AMemberOfANestedStructureIsMatched) {
   EXPECT_EQ(out, "s a end\n");
 }
 
+TEST(CaseMatchesItemSim, ConstantsOfOtherWidthsAndFormsAreMatched) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic [7:0] v = 8'hFF, w = 8'h01, five = 5;\n"
+                       "  logic b = 1;\n"
+                       "  byte sb = 13;\n"
+                       "  initial begin\n"
+                       "    case (v) matches '1: $write(\"a \"); "
+                       "default: $write(\"- \"); endcase\n"
+                       "    case (w) matches '1: $write(\"- \"); "
+                       "default: $write(\"b \"); endcase\n"
+                       "    case (b) matches '1: $write(\"c \"); "
+                       "default: $write(\"- \"); endcase\n"
+                       "    case (five) matches 2 + 3: $write(\"d \"); "
+                       "default: $write(\"- \"); endcase\n"
+                       "    casez (sb) matches 4'b1?0?: $write(\"e \"); "
+                       "default: $write(\"- \"); endcase\n"
+                       "    $display(\"end\");\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "a b c d e end\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

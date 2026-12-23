@@ -284,4 +284,50 @@ TEST(DeferredAssertionReporting,
             "inactive\nnba update seen\nobserved report\nfinal report\n");
 }
 
+TEST(DeferredAssertionReporting, AnElseWithANullStatementReportsNothing) {
+  SimFixture f;
+  const ReportedRun kRun = RunReported(
+      "module t;\n"
+      "  initial begin assert #0 (0) else ; $display(\"done\"); end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(kRun.out, "done\n");
+  EXPECT_TRUE(kRun.reports.empty());
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DeferredAssertionReporting, AnOmittedActualOfTheActionTakesItsDefault) {
+  SimFixture f;
+  const ReportedRun kRun = RunReported(
+      "module t;\n"
+      "  function void note(int a = 5, int b = 6);\n"
+      "    $display(\"%0d %0d\", a, b);\n"
+      "  endfunction\n"
+      "  initial assert #0 (0) else note(, 3);\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(kRun.out, "5 3\n");
+  EXPECT_TRUE(kRun.reports.empty());
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DeferredAssertionReporting, AReportFromADeclarationsInitializerMatures) {
+  SimFixture f;
+  const ReportedRun kRun = RunReported(
+      "package p;\n"
+      "  function int f(int a);\n"
+      "    assert #0 (a > 5) else $error(\"low %0d\", a);\n"
+      "    return a;\n"
+      "  endfunction\n"
+      "endpackage\n"
+      "module t;\n"
+      "  int x = p::f(3);\n"
+      "  initial #1 $display(\"%0d\", x);\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(kRun.out, "3\n");
+  EXPECT_EQ(SeverityMessages(kRun.reports), "ERROR: low 3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

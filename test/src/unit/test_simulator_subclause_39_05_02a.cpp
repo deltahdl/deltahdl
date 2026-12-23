@@ -307,4 +307,27 @@ TEST_F(AssertionRun, WithNoControlEveryAttemptFails) {
   EXPECT_EQ(FailedAttemptStarts(), (std::vector<uint64_t>{5, 15}));
 }
 
+TEST_F(AssertionRun, AKillOfASequenceAttemptLeavesAnotherAssertions) {
+  ArmInTurn({KillAttemptBegunAt5});
+  Run("module top;\n"
+      "  logic clk = 0, a = 0;\n"
+      "  int f1 = 0, f2 = 0;\n"
+      "  a1: assert property (@(posedge clk) 1 ##2 a) else f1++;\n"
+      "  a2: assert property (@(posedge clk) 1 ##2 a) else f2++;\n"
+      "  initial begin\n"
+      "    #5 clk = 1;\n"
+      "    #5 clk = 0; $arm;\n"
+      "    #5 clk = 1;\n"
+      "    #5 clk = 0;\n"
+      "    #5 clk = 1;\n"
+      "    #5 clk = 0;\n"
+      "    #5 clk = 1;\n"
+      "  end\n"
+      "endmodule\n");
+
+  EXPECT_EQ(FailedAttemptStarts(), (std::vector<uint64_t>{15}));
+  EXPECT_EQ(IntOf("top.f1"), 1);
+  EXPECT_EQ(IntOf("top.f2"), 2);
+}
+
 }  // namespace

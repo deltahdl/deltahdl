@@ -863,4 +863,30 @@ TEST(CaseStatementSim, EveryKindOfCaseDecidesInEveryKindOfProcedure) {
   EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
+TEST(CaseStatementSim, RealStringAndFillingItemsAreComparedAtTheirOwnLength) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  let ones = '1;\n"
+                 "  real r = 1.5;\n"
+                 "  string s = \"ab\";\n"
+                 "  logic b = 1;\n"
+                 "  logic [7:0] v = 8'hFF;\n"
+                 "  initial begin\n"
+                 "    case (r) 2.5: $write(\"- \"); 1.5: $write(\"r \"); "
+                 "default: $write(\"- \"); endcase\n"
+                 "    case (s) \"ba\": $write(\"- \"); \"ab\": $write(\"s \"); "
+                 "default: $write(\"- \"); endcase\n"
+                 "    case (b) '0: $write(\"- \"); '1: $write(\"b \"); "
+                 "default: $write(\"- \"); endcase\n"
+                 "    case (v) ones: $write(\"v \"); "
+                 "default: $write(\"- \"); endcase\n"
+                 "    $display(\"end\");\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "r s b v end\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

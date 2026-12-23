@@ -220,4 +220,19 @@ TEST(ProgramAssertionSampling, AnAssertionInAGenerateBlockOfAProgram) {
                        "endmodule\n");
 }
 
+TEST(ProgramReactiveAssign, AnEventDelayedNonblockingAssignInAProgramLands) {
+  EXPECT_EQ(RunToEnd("module top;\n"
+                     "  program p;\n"
+                     "    logic go = 0;\n"
+                     "    int v;\n"
+                     "    initial begin\n"
+                     "      v <= @(go) 5;\n"
+                     "      #0 go = 1;\n"
+                     "      #1 $display(\"%0d\", v);\n"
+                     "    end\n"
+                     "  endprogram\n"
+                     "endmodule\n"),
+            "5\n");
+}
+
 }  // namespace

@@ -138,33 +138,25 @@ Logic4Vec CaseOperandValue(const Expr* e, const CaseLength& length,
   return v.width < length.width ? ExtendVec(v, length.width, false, arena) : v;
 }
 
-static bool FiltersHold(const Expr* e, const Expr* pattern, SimContext& ctx,
-                        Arena& arena) {
-  if (e == pattern) return true;
-  if (e->kind == ExprKind::kBinary && e->op == TokenKind::kAmpAmpAmp) {
-    return FiltersHold(e->lhs, pattern, ctx, arena) &&
-           EvalExpr(e->rhs, ctx, arena).IsTruthy();
-  }
-  return EvalExpr(e, ctx, arena).IsTruthy();
-}
-
 static bool CaseMatchesPatternMatch(CaseSubject& cs, const Expr* pat_expr,
                                     SimContext& ctx, Arena& arena,
                                     TokenKind case_kind) {
   const Expr* pattern = pat_expr;
-  while (pattern->kind == ExprKind::kBinary &&
-         pattern->op == TokenKind::kAmpAmpAmp) {
-    pattern = pattern->lhs;
+  const Expr* filter = nullptr;
+  if (pat_expr->kind == ExprKind::kBinary &&
+      pat_expr->op == TokenKind::kAmpAmpAmp) {
+    pattern = pat_expr->lhs;
+    filter = pat_expr->rhs;
   }
   std::vector<PatternBinding> bindings;
   PatternMatchEnv env{case_kind, CaseMatchesValueMatch, ctx, arena, bindings};
   if (!MatchPattern(pattern, cs.pattern, env)) return false;
-  bool scoped = !bindings.empty() && pattern != pat_expr;
+  bool scoped = !bindings.empty() && filter != nullptr;
   if (scoped) {
     ctx.PushScope();
     InstallPatternBindings(bindings, ctx);
   }
-  bool holds = FiltersHold(pat_expr, pattern, ctx, arena);
+  bool holds = filter == nullptr || EvalExpr(filter, ctx, arena).IsTruthy();
   if (scoped) ctx.PopScope();
   if (holds && !cs.bound) cs.bound = std::move(bindings);
   return holds;
@@ -210,17 +202,13 @@ static const Stmt* FindCaseDefault(const Stmt* stmt) {
 struct UniqueCaseResult {
   const Stmt* first_match_body = nullptr;
   int match_count = 0;
-  bool has_default = false;
 };
 
 static UniqueCaseResult ScanUniqueCaseItems(CaseSubject& cs, const Stmt* stmt,
                                             SimContext& ctx, Arena& arena) {
   UniqueCaseResult result;
   for (const auto& item : stmt->case_items) {
-    if (item.is_default) {
-      result.has_default = true;
-      continue;
-    }
+    if (item.is_default) continue;
     if (CaseItemHasMatch(cs, item, stmt, ctx, arena)) {
       result.match_count++;
       if (!result.first_match_body) result.first_match_body = item.body;
@@ -241,7 +229,7 @@ static const Stmt* SelectUniqueCaseBody(const Stmt* stmt, CaseSubject& cs,
   if (info.first_match_body) return info.first_match_body;
   const Stmt* default_body = FindCaseDefault(stmt);
   if (default_body) return default_body;
-  if (!info.has_default && qual == CaseQualifier::kUnique) {
+  if (qual == CaseQualifier::kUnique) {
     ctx.AddPendingViolation(stmt->range.start,
                             "unique case: no matching item found",
                             Subclause("12.5.3.1"), qual);

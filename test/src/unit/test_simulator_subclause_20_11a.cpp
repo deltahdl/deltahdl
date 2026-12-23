@@ -7,6 +7,7 @@
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_assert_control_runs.h"
+#include "helpers_reported_error.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer.h"
 #include "simulator/scheduler.h"
@@ -514,6 +515,29 @@ TEST(AssertControlSim, ALockedAssertionIsUnaffectedUntilUnlocked) {
                        "endmodule\n",
                        f),
             "a1 1\na1 5\na2 5\n");
+}
+
+TEST(AssertControlSim, AKillOfAnotherTypeLeavesAFutureAttemptAndAViolation) {
+  SimFixture f;
+  auto* fails = RunAndFindVar(
+      "module t;\n"
+      "  logic clk = 0, g = 0, b = 0; int f = 0;\n"
+      "  global clocking @(posedge g); endclocking\n"
+      "  assert property (@(posedge clk) $rising_gclk(b)) else f++;\n"
+      "  initial begin\n"
+      "    #5 clk = 1;\n"
+      "    #1 unique if (b) f = 0;\n"
+      "    $assertcontrol(5, 2);\n"
+      "    #4 g = 1;\n"
+      "    #5 $finish(0);\n"
+      "  end\n"
+      "endmodule\n",
+      f, "f");
+  ASSERT_NE(fails, nullptr);
+  EXPECT_EQ(fails->value.ToUint64(), 1u);
+  EXPECT_TRUE(ReportedWarning(
+      f.diag.Diagnostics(), "unique if: no condition matched", 7, "12.4.2.1"));
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 }  // namespace

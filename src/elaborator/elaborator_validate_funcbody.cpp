@@ -132,8 +132,7 @@ static bool HasIntraAssignmentTiming(const Stmt* s) {
 
 static void CheckFuncBodyTimeControl(const Stmt* s, DiagEngine& diag) {
   if (s->kind == StmtKind::kDelay || s->kind == StmtKind::kCycleDelay ||
-      s->kind == StmtKind::kEventControl ||
-      s->kind == StmtKind::kTimingControl || s->kind == StmtKind::kWait ||
+      s->kind == StmtKind::kEventControl || s->kind == StmtKind::kWait ||
       s->kind == StmtKind::kWaitFork || s->kind == StmtKind::kWaitOrder ||
       s->kind == StmtKind::kExpect || HasIntraAssignmentTiming(s)) {
     diag.Error(s->range.start,

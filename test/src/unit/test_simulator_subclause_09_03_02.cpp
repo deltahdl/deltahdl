@@ -1,12 +1,18 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <string_view>
 
+#include "common/arena.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_scheduler.h"
+#include "helpers_stmt_exec.h"
+#include "lexer/token.h"
+#include "parser/ast_stmt.h"
 #include "simulator/lowerer.h"
 #include "simulator/net.h"
+#include "simulator/stmt_exec.h"
 #include "simulator/variable.h"
 
 using namespace delta;
@@ -467,6 +473,71 @@ TEST(ParallelBlockSimulation,
                        "endmodule\n",
                        f),
             "13\n");
+}
+
+Variable* ZeroedInt(SimFixture& f, std::string_view name) {
+  Variable* var = f.ctx.CreateVariable(name, 32);
+  var->value = MakeLogic4VecVal(f.arena, 32, 0);
+  return var;
+}
+
+Stmt* ForkOfTwoAssignments(Arena& arena, TokenKind join) {
+  auto* fork = arena.Create<Stmt>();
+  fork->kind = StmtKind::kFork;
+  fork->join_kind = join;
+  fork->fork_stmts = {MakeBlockAssign(arena, "a", 1),
+                      MakeBlockAssign(arena, "b", 2)};
+  return fork;
+}
+
+TEST(ForkOutsideAnyProcess, TheStatementAfterTheJoinWaitsForBothBranches) {
+  SimFixture f;
+  const Variable* a = ZeroedInt(f, "a");
+  const Variable* b = ZeroedInt(f, "b");
+  const Variable* c = ZeroedInt(f, "c");
+  auto* block = f.arena.Create<Stmt>();
+  block->kind = StmtKind::kBlock;
+  block->stmts = {ForkOfTwoAssignments(f.arena, TokenKind::kKwJoin),
+                  MakeBlockAssign(f.arena, "c", 3)};
+  DriverResult result;
+  auto coro = DriverCoroutine(block, f.ctx, f.arena, &result);
+  coro.handle.resume();
+  EXPECT_EQ(c->value.ToUint64(), 0u);
+  f.scheduler.Run();
+  EXPECT_EQ(a->value.ToUint64(), 1u);
+  EXPECT_EQ(b->value.ToUint64(), 2u);
+  EXPECT_EQ(c->value.ToUint64(), 3u);
+}
+
+TEST(ForkOutsideAnyProcess, AJoinNoneForkRunsItsBranchesLater) {
+  SimFixture f;
+  const Variable* a = ZeroedInt(f, "a");
+  const Variable* b = ZeroedInt(f, "b");
+  SpawnForkJoinNone(ForkOfTwoAssignments(f.arena, TokenKind::kKwJoinNone),
+                    f.ctx, f.arena);
+  EXPECT_EQ(a->value.ToUint64(), 0u);
+  f.scheduler.Run();
+  EXPECT_EQ(a->value.ToUint64(), 1u);
+  EXPECT_EQ(b->value.ToUint64(), 2u);
+}
+
+TEST(ParallelBlockSimulation, AMethodForksCallsOfItsOwnClassesTasks) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C;\n"
+                       "    int n;\n"
+                       "    task step(int by); #by n += by; endtask\n"
+                       "    task run(); fork step(1); step(2); join endtask\n"
+                       "  endclass\n"
+                       "  C c = new;\n"
+                       "  initial begin\n"
+                       "    c.run();\n"
+                       "    $display(\"%0d %0t\", c.n, $time);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "3 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 }  // namespace

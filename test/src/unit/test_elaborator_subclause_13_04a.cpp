@@ -786,4 +786,11 @@ TEST(ConstantFunctionExprReachElaboration,
   ExpectConstFuncError(InRandsequence("case (n) 1: c(i); endcase"), kIdentMsg);
 }
 
+TEST(ConstantFunctionBodyReachElaboration, EveryStatementThatWaits) {
+  for (const char* waiting :
+       {"##1;", "wait fork;", "wait_order (ev);", "expect (@(ev) n);"}) {
+    ExpectConstFuncError(waiting, kEventMsg);
+  }
+}
+
 }  // namespace

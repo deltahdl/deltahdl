@@ -489,4 +489,24 @@ TEST(EventTriggerSimulator, ATriggerOfAnElementThatDoesNotExistWakesNobody) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(EventTriggerSimulator, ANonblockingTriggerOfNoCountOrNoEventDoesNotWait) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  event ev;\n"
+                       "  event q[$];\n"
+                       "  logic clk = 0;\n"
+                       "  initial begin @(ev); $display(\"ev %0t\", $time); "
+                       "end\n"
+                       "  initial begin\n"
+                       "    #3 ->> repeat (0) @(posedge clk) ev;\n"
+                       "    ->> q[0];\n"
+                       "    #4 clk = 1;\n"
+                       "    $display(\"end %0t\", $time);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "ev 3\nend 7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
