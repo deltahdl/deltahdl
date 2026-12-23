@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "common/diagnostic.h"
+#include "common/string_literal.h"
 #include "parser/ast_expr.h"
 
 namespace delta {
@@ -32,14 +33,6 @@ bool IsFormatListTask(std::string_view name) {
     if (name == stem) return true;
   }
   return false;
-}
-
-std::string_view LiteralBody(std::string_view text) {
-  if (text.size() >= 6 && text.starts_with("\"\"\""))
-    return text.substr(3, text.size() - 6);
-  if (text.size() >= 2 && text.front() == '"')
-    return text.substr(1, text.size() - 2);
-  return text;
 }
 
 bool IsDefinedSpecifier(char c) {
@@ -84,15 +77,14 @@ void ReportUndefinedConversion(const Expr* lit, std::string_view spec,
              Subclause("21.2.1.1"));
 }
 
-void CheckFormatLiteral(const Expr* lit, std::string_view task,
-                        DiagEngine& diag) {
-  std::string_view fmt = LiteralBody(lit->text);
+void CheckFormatLiteral(const Expr* lit, std::string_view fmt,
+                        std::string_view task, DiagEngine& diag) {
   for (size_t i = 0; i + 1 < fmt.size(); ++i) {
-    if (fmt[i] == '\\' || (fmt[i] == '%' && fmt[i + 1] == '%')) {
+    if (fmt[i] != '%') continue;
+    if (fmt[i + 1] == '%') {
       ++i;
       continue;
     }
-    if (fmt[i] != '%') continue;
     bool flagged = false;
     size_t j = ConversionLetter(fmt, i, flagged);
     size_t end = j >= fmt.size() ? j : j + 1;
@@ -104,7 +96,7 @@ void CheckFormatLiteral(const Expr* lit, std::string_view task,
 
 void CheckIfLiteral(const Expr* arg, std::string_view task, DiagEngine& diag) {
   if (arg != nullptr && arg->kind == ExprKind::kStringLiteral)
-    CheckFormatLiteral(arg, task, diag);
+    CheckFormatLiteral(arg, StringLiteralChars(arg->text), task, diag);
 }
 
 }  // namespace

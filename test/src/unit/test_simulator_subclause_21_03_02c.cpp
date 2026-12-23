@@ -136,4 +136,15 @@ TEST(FileOutputInMemory, OutputReachesAFileHeldInABuffer) {
   EXPECT_STREQ(room.data(), "held\n");
 }
 
+TEST(FileOutputInMemory, AnEscapeInALiteralIsWrittenAsItsCharacter) {
+  EXPECT_EQ(Written("",
+                    "    $fdisplay(fd, \"a\\tb\\101\\\\\");\n"
+                    "    $fwrite(fd, \"\\x42\\n\");\n"
+                    "    $fstrobe(fd, \"c\\\"\");\n"
+                    "    #1;\n"
+                    "    $fmonitor(fd, \"d\\b\");\n"
+                    "    #1;\n"),
+            "a\tbA\\\nB\nc\"\ndb\n");
+}
+
 }  // namespace

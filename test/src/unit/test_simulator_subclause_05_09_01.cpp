@@ -1,5 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
+#include "fixture_simulator.h"
 #include "helpers_scheduler.h"
 
 using namespace delta;
@@ -172,6 +175,40 @@ TEST(LexicalConventionSim, TripleQuotedEscapedNewline) {
       "  initial s = \"\"\"\\nX\"\"\";\nendmodule\n",
       "s");
   EXPECT_EQ(v, 0x0A58u);
+}
+
+TEST(LexicalConventionSim, EveryOutputTaskPrintsTheCharactersOfAnEscape) {
+  const std::string kText =
+      "\"\"\"a\\tb\\\\c\\\"d\\101\\x42\\b\\\ne\\\r\nf\"\"\"";
+  const std::string kPrinted = "a\tb\\c\"dABbef";
+  for (const char* call : {"$display(", "$write(", "$strobe(", "$monitor(",
+                           "$info(", "$warning("}) {
+    SimFixture f;
+    const std::string kOut = RunCapture(
+        "module t;\n  initial " + (call + kText) + ");\nendmodule\n", f);
+    EXPECT_NE(kOut.find(kPrinted), std::string::npos) << call << kOut;
+  }
+}
+
+TEST(LexicalConventionSim, EveryStringTaskWritesTheCharactersOfAnEscape) {
+  const std::string kText =
+      "\"\"\"a\\tb\\\\c\\\"d\\101\\x42\\b\\\ne\\\r\nf\"\"\"";
+  for (const std::string& call :
+       {"$swrite(s, " + kText + ")", "$sformat(s, " + kText + ")",
+        "s = $sformatf(" + kText + ")", "s = " + kText}) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture("module t;\n"
+                         "  string s;\n"
+                         "  initial begin\n    " +
+                             call +
+                             ";\n"
+                             "    $write(\"%s\", s);\n"
+                             "  end\n"
+                             "endmodule\n",
+                         f),
+              "a\tb\\c\"dABbef")
+        << call;
+  }
 }
 
 }  // namespace

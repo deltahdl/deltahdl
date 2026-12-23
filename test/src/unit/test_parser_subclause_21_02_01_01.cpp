@@ -67,4 +67,19 @@ TEST(FormatSpecifications, DefinedSpecifiersAreAccepted) {
   EXPECT_FALSE(r.has_errors);
 }
 
+TEST(FormatSpecifications, ASpecifierIsReadFromTheCharactersOfTheLiteral) {
+  EXPECT_FALSE(Parse("module t;\n"
+                     "  initial $display(\"%\\144 \\\\%0d \\x25h\", 1, 2, 3);\n"
+                     "endmodule\n")
+                   .has_errors);
+  auto r = Parse(
+      "module t;\n"
+      "  initial $display(\"\\045q\", 5);\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(r.diags,
+                            "undefined format specifier '%q' in a string "
+                            "literal argument of $display",
+                            2, "21.2.1.1"));
+}
+
 }  // namespace

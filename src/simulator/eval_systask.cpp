@@ -9,6 +9,7 @@
 #include "common/arena.h"
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
+#include "common/string_literal.h"
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "simulator/class_object.h"
@@ -102,7 +103,8 @@ std::string EvalStringArg(const Expr* arg, SimContext& ctx, Arena& arena) {
 }
 
 std::string ResolveFormatArg(const Expr* arg, SimContext& ctx, Arena& arena) {
-  if (arg->kind == ExprKind::kStringLiteral) return ExtractFormatString(arg);
+  if (arg->kind == ExprKind::kStringLiteral)
+    return StringLiteralChars(arg->text);
   if (ClassifyUnpackedAggregate(arg, ctx) == UnpackedAggregateKind::kByteArray)
     return ByteArrayText(arg->text, ctx);
   return EvalStringArg(arg, ctx, arena);

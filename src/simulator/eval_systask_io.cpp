@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "common/arena.h"
+#include "common/string_literal.h"
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
@@ -36,7 +37,7 @@ static std::string BuildStringTaskOutput(const std::vector<Expr*>& args,
       continue;
     }
     if (a->kind == ExprKind::kStringLiteral) {
-      std::string fmt = ExtractFormatString(a);
+      std::string fmt = StringLiteralChars(a->text);
       std::vector<Logic4Vec> vals;
       const size_t kTaken = CountFormatConversions(fmt);
       while (i + 1 < args.size() && args[i + 1] != nullptr &&

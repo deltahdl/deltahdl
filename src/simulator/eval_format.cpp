@@ -343,76 +343,6 @@ std::string FormatArgAutoSized(const Logic4Vec& val, char spec) {
   return FormatArg(val, spec);
 }
 
-static int FormatHexDigitVal(char c) {
-  if (c >= '0' && c <= '9') return c - '0';
-  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-  return -1;
-}
-
-static char FormatNamedEscape(char c) {
-  switch (c) {
-    case 'n':
-      return '\n';
-    case 't':
-      return '\t';
-    case '\\':
-      return '\\';
-    case '"':
-      return '"';
-    case 'v':
-      return '\v';
-    case 'f':
-      return '\f';
-    case 'a':
-      return '\a';
-    default:
-      return 0;
-  }
-}
-
-static bool TryAppendNumericEscape(const std::string& fmt, size_t& i, char c,
-                                   std::string& out) {
-  if (c == 'x') {
-    int val = 0;
-    for (int j = 0;
-         j < 2 && i + 1 < fmt.size() && FormatHexDigitVal(fmt[i + 1]) >= 0; ++j)
-      val = val * 16 + FormatHexDigitVal(fmt[++i]);
-    out += static_cast<char>(val);
-    return true;
-  }
-  if (c >= '0' && c <= '7') {
-    int val = c - '0';
-    for (int j = 0;
-         j < 2 && i + 1 < fmt.size() && fmt[i + 1] >= '0' && fmt[i + 1] <= '7';
-         ++j)
-      val = val * 8 + (fmt[++i] - '0');
-    out += static_cast<char>(val);
-    return true;
-  }
-  return false;
-}
-
-static void AppendLiteralChar(const std::string& fmt, size_t& i,
-                              std::string& out) {
-  if (fmt[i] != '\\' || i + 1 >= fmt.size()) {
-    out += fmt[i];
-    return;
-  }
-  char c = fmt[++i];
-  if (c == '\n') return;
-  if (c == '\r') {
-    if (i + 1 < fmt.size() && fmt[i + 1] == '\n') ++i;
-    return;
-  }
-  if (char named = FormatNamedEscape(c); named != 0) {
-    out += named;
-    return;
-  }
-  if (TryAppendNumericEscape(fmt, i, c, out)) return;
-  out += c;
-}
-
 static void ParseFieldWidth(const std::string& fmt, size_t& start,
                             bool& has_width, uint32_t& width) {
   has_width = false;
@@ -667,7 +597,7 @@ std::string FormatDisplay(const std::string& fmt,
       nonscalar_nets, opts.ctx, agg_flags, s_fmts,           opts.loc};
   for (size_t i = 0; i < fmt.size(); ++i) {
     if (fmt[i] != '%' || i + 1 >= fmt.size()) {
-      AppendLiteralChar(fmt, i, out);
+      out += fmt[i];
       continue;
     }
     ProcessFormatSpec(fmt, i, args, out);

@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "common/packed_range.h"
+#include "common/string_literal.h"
 #include "elaborator/const_eval_internal.h"
 #include "elaborator/rtlir.h"
 #include "lexer/token.h"
@@ -270,15 +271,8 @@ std::optional<ConstVal> ConstEvalUnbasedUnsized(const Expr* expr,
   return ConstValOfWords(words, width, false);
 }
 
-static std::string StringLiteralBytes(const Expr* expr) {
-  const std::vector<uint8_t> kBytes =
-      DecodeStringBody(StringLiteralBody(expr->text));
-  std::string chars(kBytes.begin(), kBytes.end());
-  return chars;
-}
-
-static std::string StringLiteralChars(const Expr* expr) {
-  std::string chars = StringLiteralBytes(expr);
+static std::string LiteralAsString(const Expr* expr) {
+  std::string chars = StringLiteralChars(expr->text);
   std::erase(chars, '\0');
   return chars;
 }
@@ -324,7 +318,7 @@ std::optional<std::string> ConstEvalString(const Expr* expr,
   if (expr == nullptr) return std::nullopt;
   switch (expr->kind) {
     case ExprKind::kStringLiteral:
-      return StringLiteralChars(expr);
+      return LiteralAsString(expr);
     case ExprKind::kConcatenation:
       return ConcatenatedStringChars(expr, scope);
     case ExprKind::kReplicate:
@@ -347,7 +341,7 @@ std::optional<std::string> ConstEvalString(const Expr* expr) {
 std::optional<ConstVal> ConstEvalStringLiteral(const Expr* expr,
                                                const ScopeMap& scope) {
   auto chars = expr->kind == ExprKind::kStringLiteral
-                   ? std::optional<std::string>(StringLiteralBytes(expr))
+                   ? std::optional<std::string>(StringLiteralChars(expr->text))
                    : ConstEvalString(expr, scope);
   if (!chars) return std::nullopt;
   uint32_t width =

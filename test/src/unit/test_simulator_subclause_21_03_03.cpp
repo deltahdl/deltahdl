@@ -606,4 +606,57 @@ TEST(StringFormatTaskSim, SwriteTakesTheArgumentsFwriteTakes) {
   EXPECT_EQ(out, "[a b]\n[ 5]\n[x ]\n[text]\n");
 }
 
+TEST(StringFormatTaskSim, TheContentOfAFormatVariableHoldsNoEscapes) {
+  for (const char* format :
+       {"string f = \"a\\\\nb\"", "logic [31:0] f = \"a\\\\nb\"",
+        "byte f [4] = \"a\\\\nb\"", "byte f [] = '{8'h61, 8'h5c, 8'h6e, 8'h62}",
+        "byte f [$] = '{8'h61, 8'h5c, 8'h6e, 8'h62}"}) {
+    SimFixture f;
+    std::string out = RunCapture(std::string("module t;\n  ") + format +
+                                     ";\n"
+                                     "  string s;\n"
+                                     "  initial begin\n"
+                                     "    $sformat(s, f);\n"
+                                     "    $display(\"%s\", s);\n"
+                                     "    $display(\"%s\", $sformatf(f));\n"
+                                     "  end\n"
+                                     "endmodule\n",
+                                 f);
+    EXPECT_EQ(out, "a\\nb\na\\nb\n") << format;
+  }
+}
+
+TEST(StringFormatTaskSim, ABackslashBeforeASpecifierInAVariableIsPrinted) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "module t;\n"
+      "  string f = \"\\\\%0d|\";\n"
+      "  string s;\n"
+      "  initial begin\n"
+      "    $sformat(s, f, 5);\n"
+      "    $display(\"%s\", s);\n"
+      "    $display(\"%s\", $sformatf(f, 6));\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "\\5|\n\\6|\n");
+  EXPECT_EQ(WarningCount(f.diag), 0u);
+}
+
+TEST(StringFormatTaskSim, AnEscapeForThePercentSignOpensASpecifier) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "module t;\n"
+      "  string s;\n"
+      "  initial begin\n"
+      "    $sformat(s, \"\\0450d|\", 5); $display(\"%s\", s);\n"
+      "    $swrite(s, \"\\x250d|\", 6); $display(\"%s\", s);\n"
+      "    $display(\"%s\", $sformatf(\"\\0450d|\\x250d|\", 7, 8));\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "5|\n6|\n7|8|\n");
+  EXPECT_EQ(WarningCount(f.diag), 0u);
+}
+
 }  // namespace

@@ -14,6 +14,7 @@
 #include "common/packed_range.h"
 #include "common/source_loc.h"
 #include "common/source_mgr.h"
+#include "common/string_literal.h"
 #include "common/types.h"
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
@@ -333,7 +334,7 @@ static void AppendDisplayArg(const Expr* expr, size_t& i, SimContext& ctx,
     return;
   }
   if (arg->kind == ExprKind::kStringLiteral) {
-    std::string fmt = ExtractFormatString(arg);
+    std::string fmt = StringLiteralChars(arg->text);
     DisplayArgRenderings r = CollectDisplayArgs(expr, i, fmt, ctx, arena);
     if (r.vals.size() < CountFormatConversions(fmt)) {
       ctx.GetDiag().Warning(arg->range.start,

@@ -339,7 +339,6 @@ std::string FormatTimeUnderTimeformat(const Logic4Vec& val,
                                       const TimeFormatSpec& spec,
                                       int value_order);
 std::string FormatValueAsString(const Logic4Vec& val);
-std::string ExtractFormatString(const Expr* first_arg);
 size_t CountFormatConversions(std::string_view fmt);
 
 Logic4Vec EvalUnbasedUnsized(const Expr* expr, Arena& arena);
@@ -349,8 +348,6 @@ const Expr* StringLiteralSource(const Expr* expr);
 uint8_t StringLiteralByteAt(const Logic4Vec& packed, uint32_t i);
 Logic4Vec EvalIntLiteral(const Expr* expr, Arena& arena,
                          uint32_t context_width = 0);
-std::string_view StringLiteralBody(std::string_view text);
-std::vector<uint8_t> DecodeStringBody(std::string_view text);
 Logic4Vec EvalStringLiteral(const Expr* expr, Arena& arena);
 
 }  // namespace delta

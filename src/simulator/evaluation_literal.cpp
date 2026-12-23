@@ -11,6 +11,7 @@
 
 #include "common/arena.h"
 #include "common/packed_range.h"
+#include "common/string_literal.h"
 #include "common/types.h"
 #include "elaborator/assertion_walk.h"
 #include "elaborator/elaborator_scope_rules_names.h"
@@ -574,97 +575,16 @@ Logic4Vec EvalIntLiteral(const Expr* expr, Arena& arena,
   return vec;
 }
 
-static int HexDigitVal(char c) {
-  if (c >= '0' && c <= '9') return c - '0';
-  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-  return -1;
-}
-
-static uint8_t SimpleEscapeChar(char c) {
-  switch (c) {
-    case 'n':
-      return '\n';
-    case 't':
-      return '\t';
-    case '\\':
-      return '\\';
-    case '"':
-      return '"';
-    case 'v':
-      return '\v';
-    case 'f':
-      return '\f';
-    case 'a':
-      return '\a';
-    default:
-      return 0;
-  }
-}
-
-static int ParseHexEscape(std::string_view text, size_t& i) {
-  int val = -1;
-  for (int j = 0; j < 2 && i + 1 < text.size(); ++j) {
-    int d = HexDigitVal(text[i + 1]);
-    if (d < 0) break;
-    val = (val < 0 ? 0 : val) * 16 + d;
-    ++i;
-  }
-  return val;
-}
-
-static uint8_t ParseOctalEscape(char c, std::string_view text, size_t& i) {
-  auto val = static_cast<uint8_t>(c - '0');
-  for (int j = 0;
-       j < 2 && i + 1 < text.size() && text[i + 1] >= '0' && text[i + 1] <= '7';
-       ++j)
-    val = val * 8 + static_cast<uint8_t>(text[++i] - '0');
-  return val;
-}
-
-static int EscapeByte(char c, std::string_view text, size_t& i) {
-  if (uint8_t esc = SimpleEscapeChar(c); esc != 0) return esc;
-  if (c == 'x') {
-    int hex = ParseHexEscape(text, i);
-    return hex >= 0 ? hex : 'x';
-  }
-  if (c >= '0' && c <= '7') return ParseOctalEscape(c, text, i);
-  if (c == '\n') return -1;
-  return static_cast<unsigned char>(c);
-}
-
-std::vector<uint8_t> DecodeStringBody(std::string_view text) {
-  std::vector<uint8_t> bytes;
-  for (size_t i = 0; i < text.size(); ++i) {
-    if (text[i] != '\\' || i + 1 >= text.size()) {
-      bytes.push_back(static_cast<uint8_t>(text[i]));
-      continue;
-    }
-    ++i;
-    int b = EscapeByte(text[i], text, i);
-    if (b >= 0) bytes.push_back(static_cast<uint8_t>(b));
-  }
-  return bytes;
-}
-
-std::string_view StringLiteralBody(std::string_view text) {
-  if (text.size() >= 6 && text.substr(0, 3) == "\"\"\"")
-    return text.substr(3, text.size() - 6);
-  if (text.size() >= 2 && text.front() == '"')
-    return text.substr(1, text.size() - 2);
-  return text;
-}
-
 Logic4Vec EvalStringLiteral(const Expr* expr, Arena& arena) {
-  auto bytes = DecodeStringBody(StringLiteralBody(expr->text));
-  uint32_t width = static_cast<uint32_t>(bytes.size()) * 8;
+  const std::string kChars = StringLiteralChars(expr->text);
+  uint32_t width = static_cast<uint32_t>(kChars.size()) * 8;
   if (width == 0) width = 8;
   auto vec = MakeLogic4Vec(arena, width);
-  for (size_t i = 0; i < bytes.size(); ++i) {
-    auto byte_idx = static_cast<uint32_t>(bytes.size() - 1 - i);
+  for (size_t i = 0; i < kChars.size(); ++i) {
+    auto byte_idx = static_cast<uint32_t>(kChars.size() - 1 - i);
     uint32_t word = (byte_idx * 8) / 64;
     uint32_t bit = (byte_idx * 8) % 64;
-    vec.words[word].aval |= static_cast<uint64_t>(bytes[i]) << bit;
+    vec.words[word].aval |= uint64_t{static_cast<uint8_t>(kChars[i])} << bit;
   }
   return vec;
 }

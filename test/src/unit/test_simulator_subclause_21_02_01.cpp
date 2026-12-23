@@ -209,14 +209,14 @@ TEST(IoDisplayWriteSim, HexEscapeRendersByte) {
   EXPECT_EQ(out, "A");
 }
 
-TEST(IoDisplayWriteSim, OctalEscapedPercentIsLiteral) {
+TEST(IoDisplayWriteSim, AnEscapeForThePercentSignOpensASpecifier) {
   SimFixture f;
   std::string out = RunCapture(
       "module t;\n"
-      "  initial $write(\"\\045d\");\n"
+      "  initial $write(\"\\045d|\\x25h|\\045\\045|\", 4'd7, 4'd9);\n"
       "endmodule\n",
       f);
-  EXPECT_EQ(out, "%d");
+  EXPECT_EQ(out, " 7|9|%|");
 }
 
 TEST(IoDisplayWriteSim, CombinedBackslashAndPercentEscapes) {
