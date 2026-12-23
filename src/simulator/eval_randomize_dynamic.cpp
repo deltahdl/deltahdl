@@ -259,7 +259,7 @@ void AddObjectSizedMember(const ClassMember* m, const ClassTypeInfo* lvl,
 
 const Expr* ResolveArraySizes(const Expr* rel, RandomizeCtx& rc) {
   const ClassTypeInfo* type = rc.obj != nullptr ? rc.obj->type : nullptr;
-  if (rel == nullptr || type == nullptr) return rel;
+  if (type == nullptr) return rel;
   auto& cache = type->size_resolved_relations;
   auto it = cache.find(rel);
   if (it != cache.end()) return it->second != nullptr ? it->second : rel;
@@ -325,7 +325,7 @@ void WriteSolvedValue(ClassObject* obj, const RandInfo& ri,
     WriteAssocElement(obj, ri, lv);
   } else if (!ri.struct_base.empty()) {
     WriteStructMember(obj, ri, lv);
-  } else if (ri.is_static && ri.level != nullptr) {
+  } else if (ri.is_static) {
     ri.level->static_properties[ri.name] = lv;
   } else if (!ri.array_base.empty()) {
     obj->properties[HeldRandName(*obj, ri)] = lv;

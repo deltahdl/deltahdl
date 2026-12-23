@@ -21,7 +21,7 @@ ClassPropertyDriverNames::ClassPropertyDriverNames(
     : class_of_(std::move(class_of)), tables_(tables) {}
 
 bool ClassPropertyDriverNames::NamesClassScope(const Expr& access) const {
-  return access.is_scope_resolution && access.rhs != nullptr &&
+  return access.is_scope_resolution &&
          class_of_(TypeSpelledBy(access.lhs)).has_value();
 }
 

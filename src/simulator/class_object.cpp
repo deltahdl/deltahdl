@@ -32,7 +32,7 @@ bool ClassTypeInfo::IsA(const ClassTypeInfo* other) const {
   for (const auto* cur = this; cur != nullptr; cur = cur->parent) {
     if (cur == other) return true;
     for (const auto* iface : cur->extended_interfaces) {
-      if (iface && iface->IsA(other)) return true;
+      if (iface->IsA(other)) return true;
     }
   }
   return false;
@@ -121,8 +121,7 @@ void ClassObject::ReleaseRefCell(std::string_view name) {
 Logic4Vec ClassObject::GetProperty(std::string_view name, Arena& arena) const {
   std::string key(name);
   if (const Logic4Vec* held = FindPropertyValue(key)) return *held;
-  const ClassTypeInfo* declarer =
-      type != nullptr ? type->StaticPropertyDeclarer(name) : nullptr;
+  const ClassTypeInfo* declarer = type->StaticPropertyDeclarer(name);
   if (declarer != nullptr) return declarer->static_properties.find(key)->second;
   Logic4Vec constant = MakeLogic4VecVal(arena, 32, 0);
   TryClassScopeEnumLiteral(name, type, arena, constant);
@@ -191,7 +190,6 @@ void ClassObject::SetProperty(std::string_view name, const Logic4Vec& raw) {
 
 ModuleItem* ClassObject::ResolveVirtualMethod(
     std::string_view name, const ClassTypeInfo** owner_out) const {
-  if (!type) return nullptr;
   int idx = type->FindVTableIndex(name);
   if (idx >= 0) {
     const auto& entry = type->vtable[static_cast<size_t>(idx)];

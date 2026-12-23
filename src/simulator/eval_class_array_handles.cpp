@@ -31,9 +31,7 @@ std::string_view ElementClassKey(const ClassArrayRef& ref, SimContext& ctx) {
 }
 
 const Expr* SingleIndexSelect(const Expr* expr) {
-  if (expr == nullptr || expr->kind != ExprKind::kSelect ||
-      expr->base == nullptr || expr->index == nullptr ||
-      expr->index_end != nullptr) {
+  if (expr->kind != ExprKind::kSelect || expr->index_end != nullptr) {
     return nullptr;
   }
   return expr;

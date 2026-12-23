@@ -32,11 +32,10 @@ Variable* TrialLocal(const std::string& n, bool real, RandomizeCtx& rc) {
     rc.ctx.BindLocalVariable(n, it->second);
     return it->second;
   }
-  const RandVariable* var = rc.solver != nullptr && !real
-                                ? rc.solver->FindVariable(rc.solver_prefix + n)
-                                : nullptr;
-  uint32_t width = real ? 64 : var != nullptr ? std::max(var->width, 32u) : 32;
-  bool is_signed = !real && (var == nullptr || var->is_signed);
+  const RandVariable* var =
+      !real ? rc.solver->FindVariable(rc.solver_prefix + n) : nullptr;
+  uint32_t width = real ? 64 : std::max(var->width, 32u);
+  bool is_signed = !real && var->is_signed;
   Variable* local = rc.ctx.CreateLocalVariable(n, width, is_signed);
   rc.trial_locals[n] = local;
   return local;
@@ -48,8 +47,7 @@ Logic4Vec EvalBound(const Expr* e, const std::vector<std::string>& names,
   rc.ctx.PushScope();
   for (const auto& n : names) {
     auto it = vals.find(n);
-    bool real = rc.solver != nullptr &&
-                rc.solver->FindVariable(rc.solver_prefix + n)->is_real;
+    bool real = rc.solver->FindVariable(rc.solver_prefix + n)->is_real;
     Variable* local = TrialLocal(n, real, rc);
     if (real) {
       local->value = MakeRealVec(

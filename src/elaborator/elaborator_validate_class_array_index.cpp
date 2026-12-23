@@ -232,8 +232,8 @@ static std::optional<IndexedArray> IndexedBy(std::string_view name,
 
 static std::string RootKeyOf(const Expr* e) {
   if (e->kind == ExprKind::kIdentifier) return std::string(e->text);
-  if (e->kind != ExprKind::kMemberAccess || e->lhs == nullptr ||
-      e->rhs == nullptr || e->lhs->kind != ExprKind::kIdentifier) {
+  if (e->kind != ExprKind::kMemberAccess ||
+      e->lhs->kind != ExprKind::kIdentifier) {
     return {};
   }
   return std::format("{}{}{}", e->lhs->text,

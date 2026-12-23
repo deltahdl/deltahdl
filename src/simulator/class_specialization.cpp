@@ -337,8 +337,7 @@ void TypeRunningOperands(std::vector<DataType>& actuals, SimContext& ctx) {
   for (DataType& actual : actuals) {
     const Expr* ref = actual.type_ref_expr;
     if (ref == nullptr || ref->kind != ExprKind::kTypeRef ||
-        ref->type_value != nullptr || ref->lhs == nullptr ||
-        SimSelfWidth(ref->lhs, ctx) == 0) {
+        ref->type_value != nullptr || SimSelfWidth(ref->lhs, ctx) == 0) {
       continue;
     }
     std::string_view arg = actual.param_arg_name;
@@ -497,7 +496,6 @@ const DataType* TypeParamActualIn(const ClassDecl* decl,
 }
 
 const DataType* IntegralElementOf(const DataType* actual, SimContext& ctx) {
-  if (actual == nullptr) return nullptr;
   const DataType* element = actual;
   if (actual->kind == DataTypeKind::kNamed) {
     const ModuleItem* item = ctx.FindTypedefItem(actual->type_name);
@@ -620,8 +618,7 @@ ScopeMap SpecializationParamScope(const ClassTypeInfo* spec,
   for (const auto& [kPname, kValue] : values)
     scope[kPname] = SelectBoundValue(kValue);
   for (const auto* member : spec->decl->members) {
-    if (member->kind != ClassMemberKind::kProperty || !member->is_param ||
-        member->init_expr == nullptr) {
+    if (member->kind != ClassMemberKind::kProperty || !member->is_param) {
       continue;
     }
     if (auto v = ConstEvalInt(member->init_expr, scope))

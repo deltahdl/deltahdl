@@ -140,8 +140,8 @@ bool CheckActiveSoftConstraints(
     const std::function<bool(const ConstraintExpr&)>& eval) {
   for (const auto* c : soft) {
     if (dropped_soft.count(c) || disabled_soft.count(c)) continue;
-    const ConstraintExpr* inner = c->inner ? c->inner : nullptr;
-    if (inner && !eval(*inner)) return false;
+    const ConstraintExpr* inner = c->inner;
+    if (!eval(*inner)) return false;
   }
   return true;
 }
@@ -221,10 +221,9 @@ int64_t ReductionIdentity(ArrayReductionOp op) {
       return 0;
     case ArrayReductionOp::kProduct:
       return 1;
-    case ArrayReductionOp::kAnd:
+    default:
       return -1;
   }
-  return 0;
 }
 
 int64_t FoldReductionElement(ArrayReductionOp op, int64_t acc, int64_t v) {
@@ -239,11 +238,10 @@ int64_t FoldReductionElement(ArrayReductionOp op, int64_t acc, int64_t v) {
     case ArrayReductionOp::kOr:
       return static_cast<int64_t>(static_cast<uint64_t>(acc) |
                                   static_cast<uint64_t>(v));
-    case ArrayReductionOp::kXor:
+    default:
       return static_cast<int64_t>(static_cast<uint64_t>(acc) ^
                                   static_cast<uint64_t>(v));
   }
-  return acc;
 }
 
 }  // namespace

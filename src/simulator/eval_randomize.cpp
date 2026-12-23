@@ -161,8 +161,7 @@ void AddRandMember(const ClassMember* m, const ClassTypeInfo* level,
 bool TryComparisonConstraint(const Expr* rel, std::vector<RandInfo>& rands,
                              RandomizeCtx& rc, ConstraintExpr& out,
                              bool fold = true) {
-  if (!rel || rel->kind != ExprKind::kBinary || !rel->lhs || !rel->rhs)
-    return false;
+  if (rel->kind != ExprKind::kBinary) return false;
   ConstraintKind kind = ConstraintKind::kEqual;
   if (!ComparisonKind(rel->op, kind)) return false;
   const Expr* var_side = nullptr;
@@ -269,7 +268,7 @@ static void AddInlineConstraintBlock(const InlineRandomizeCall& call,
                                      RandomizeCtx& rc,
                                      ConstraintSolver& solver) {
   const Expr* expr = call.expr;
-  if (expr == nullptr || !expr->with_has_parens) {
+  if (!expr->with_has_parens) {
     AddConstraintMember(call.inline_block, rands, rc, solver);
     return;
   }
@@ -284,13 +283,13 @@ static void AddInlineConstraintBlock(const InlineRandomizeCall& call,
 static void BindRandcHistory(ClassObject* obj, RandInfo& ri) {
   if (ri.var.qualifier != RandQualifier::kRandc) return;
   std::shared_ptr<std::unordered_set<int64_t>>* slot =
-      (ri.is_static && ri.level) ? &ri.level->static_randc_history[ri.name]
-                                 : &obj->randc_history[ri.name];
+      ri.is_static ? &ri.level->static_randc_history[ri.name]
+                   : &obj->randc_history[ri.name];
   if (!*slot) *slot = std::make_shared<std::unordered_set<int64_t>>();
   ri.var.shared_randc_state = *slot;
   std::shared_ptr<std::vector<int64_t>>* domain =
-      (ri.is_static && ri.level) ? &ri.level->static_randc_domain[ri.name]
-                                 : &obj->randc_domain[ri.name];
+      ri.is_static ? &ri.level->static_randc_domain[ri.name]
+                   : &obj->randc_domain[ri.name];
   if (!*domain) *domain = std::make_shared<std::vector<int64_t>>();
   ri.var.shared_randc_domain = *domain;
 }

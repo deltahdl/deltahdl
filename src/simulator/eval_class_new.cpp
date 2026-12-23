@@ -419,8 +419,7 @@ static const Expr* SynthDefaultExtendsArgs(const ClassTypeInfo* base,
 
 static bool ChildNewUsesDefaultArg(const ClassDecl* child_decl) {
   for (const auto* m : child_decl->members) {
-    if (m->kind == ClassMemberKind::kMethod && m->method &&
-        m->method->name == "new") {
+    if (m->kind == ClassMemberKind::kMethod && m->method->name == "new") {
       for (const auto& a : m->method->func_args) {
         if (a.is_default) return true;
       }

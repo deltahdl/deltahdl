@@ -79,8 +79,7 @@ void ConstraintSolver::RepairConstraint(const ConstraintExpr& c) {
     for (size_t i = 0; i < count; ++i) RepairConstraint(c.sub_constraints[i]);
     return;
   }
-  if (c.kind != ConstraintKind::kImplication || !c.cond_fn ||
-      !c.cond_fn(values_)) {
+  if (c.kind != ConstraintKind::kImplication || !c.cond_fn(values_)) {
     return;
   }
   for (const ConstraintExpr& sub : c.sub_constraints) RepairConsequent(sub);
@@ -151,8 +150,7 @@ static void NarrowBy(RandVariable& dom, ConstraintKind kind, int64_t value) {
 }
 
 bool ConstraintSolver::SoftHonored(const ConstraintExpr& c) const {
-  return c.inner != nullptr && dropped_soft_.count(&c) == 0 &&
-         disabled_soft_.count(&c) == 0;
+  return dropped_soft_.count(&c) == 0 && disabled_soft_.count(&c) == 0;
 }
 
 bool ConstraintSolver::AntecedentHolds(const ConstraintExpr& c) const {
@@ -246,7 +244,6 @@ void ConstraintSolver::NarrowByActive(const std::string& name,
     for (const auto& k : block.constraints)
       NarrowAtValues(k, name, dom, members, has_members);
   }
-  if (repair_extra_ == nullptr) return;
   for (const auto& k : *repair_extra_)
     NarrowAtValues(k, name, dom, members, has_members);
 }

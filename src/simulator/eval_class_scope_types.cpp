@@ -68,7 +68,6 @@ void BindClassScopeTypeActuals(const ClassTypeInfo* cls, const Expr* base,
 }
 
 void BindStaticInitTypeActuals(const ClassTypeInfo* cls, SimContext& ctx) {
-  if (cls == nullptr || cls->decl == nullptr) return;
   const ClassDecl* decl = cls->decl;
   for (size_t i = 0; i < decl->params.size(); ++i) {
     std::string_view pname = decl->params[i].first;
@@ -78,7 +77,7 @@ void BindStaticInitTypeActuals(const ClassTypeInfo* cls, SimContext& ctx) {
                                  : nullptr;
     if (actual == nullptr || actual->kind == DataTypeKind::kImplicit)
       actual = TypeParamActual(nullptr, decl, pname);
-    if (actual != nullptr) ctx.BindScopeTypeActual(pname, actual);
+    ctx.BindScopeTypeActual(pname, actual);
   }
 }
 
@@ -88,12 +87,11 @@ uint32_t ScopedTypeParamWidth(std::string_view name, SimContext& ctx) {
   const ClassTypeInfo* cls = ctx.CurrentMethodClass();
   if (const DataType* outer = EnclosingTypeActual(cls, name))
     return DeclaredTypeWidth(*outer, ctx);
-  if (cls == nullptr || cls->decl == nullptr ||
-      cls->decl->type_param_names.count(name) == 0) {
+  if (cls == nullptr || cls->decl->type_param_names.count(name) == 0) {
     return 0;
   }
   const DataType* def = TypeParamActual(nullptr, cls->decl, name);
-  return def != nullptr ? DeclaredTypeWidth(*def, ctx) : 0;
+  return DeclaredTypeWidth(*def, ctx);
 }
 
 static const DataType* RunningClassTypeParam(std::string_view name,
@@ -137,8 +135,7 @@ static std::string_view WrittenName(const Expr* op) {
   if (op->type_value != nullptr)
     return IsBareTypeName(*op->type_value) ? op->type_value->type_name
                                            : std::string_view{};
-  if (op->lhs != nullptr && op->lhs->kind == ExprKind::kIdentifier &&
-      op->lhs->scope_prefix.empty())
+  if (op->lhs->kind == ExprKind::kIdentifier && op->lhs->scope_prefix.empty())
     return op->lhs->text;
   return {};
 }

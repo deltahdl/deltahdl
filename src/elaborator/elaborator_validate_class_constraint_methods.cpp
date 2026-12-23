@@ -143,7 +143,6 @@ void ClassConstraintValidator::ValidateConstraintFunctionArgs() {
 static void ValidatePrePostRandomizePrototype(const ClassMember* m,
                                               DiagEngine& diag) {
   const ModuleItem* fn = m->method;
-  if (!fn) return;
   std::string_view name = fn->name;
   if (fn->kind != ModuleItemKind::kFunctionDecl) {
     diag.Error(m->loc,
@@ -167,7 +166,7 @@ void ClassConstraintValidator::ValidateOneClassBuiltinMethods(
     const ClassDecl* cls) {
   for (const auto* m : cls->members) {
     if (m->kind != ClassMemberKind::kMethod) continue;
-    std::string_view name = m->method ? m->method->name : m->name;
+    std::string_view name = m->method->name;
     if (name == "rand_mode") {
       diag_.Error(m->loc,
                   "'rand_mode' is a built-in method and cannot be overridden",
@@ -211,7 +210,6 @@ static ClassDecl* ExternalBlockClass(const CompilationUnit* unit,
   }
   for (const auto* item : *ext.scope_items) {
     if (item->kind == ModuleItemKind::kClassDecl &&
-        item->class_decl != nullptr &&
         item->class_decl->name == ext.class_name) {
       return item->class_decl;
     }

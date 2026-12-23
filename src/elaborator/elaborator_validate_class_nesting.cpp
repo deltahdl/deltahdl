@@ -27,10 +27,10 @@ struct DeclaredMembers {
 };
 
 std::string_view MemberName(const ClassMember* m) {
-  if (m->kind == ClassMemberKind::kMethod && m->method != nullptr) {
+  if (m->kind == ClassMemberKind::kMethod) {
     return m->method->name;
   }
-  if (m->kind == ClassMemberKind::kClassDecl && m->nested_class != nullptr) {
+  if (m->kind == ClassMemberKind::kClassDecl) {
     return m->nested_class->name;
   }
   return m->name;
@@ -125,8 +125,7 @@ void WalkStmtsForEnclosingProps(
 void CheckMethodsOf(const ClassDecl* cls, const EnclosingProps& enclosing,
                     DiagEngine& diag) {
   for (const auto* m : cls->members) {
-    if (m == nullptr || m->kind != ClassMemberKind::kMethod ||
-        m->method == nullptr) {
+    if (m->kind != ClassMemberKind::kMethod) {
       continue;
     }
     std::unordered_set<std::string_view> locals =
@@ -146,8 +145,7 @@ void CheckNestedClassMethods(const ClassDecl* cls, EnclosingProps enclosing,
     enclosing.insert_or_assign(name, cls->name);
   }
   for (const auto* m : cls->members) {
-    if (m != nullptr && m->kind == ClassMemberKind::kClassDecl &&
-        m->nested_class != nullptr) {
+    if (m->kind == ClassMemberKind::kClassDecl) {
       CheckNestedClassMethods(m->nested_class, enclosing, unit, diag);
     }
   }
@@ -156,8 +154,7 @@ void CheckNestedClassMethods(const ClassDecl* cls, EnclosingProps enclosing,
 void CheckClassesAmong(const std::vector<ModuleItem*>& items,
                        const CompilationUnit* unit, DiagEngine& diag) {
   for (const auto* item : items) {
-    if (item != nullptr && item->kind == ModuleItemKind::kClassDecl &&
-        item->class_decl != nullptr) {
+    if (item->kind == ModuleItemKind::kClassDecl) {
       CheckNestedClassMethods(item->class_decl, {}, unit, diag);
     }
   }

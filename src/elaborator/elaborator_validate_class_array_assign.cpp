@@ -241,7 +241,6 @@ namespace {
 
 void CheckArrayOperands(const Expr* lhs, const Expr* rhs, SourceLoc loc,
                         const ArrayScope& arrays, const ArrayAssignScan& scan) {
-  if (!lhs || !rhs) return;
   const Expr* lhs_root = nullptr;
   const Expr* rhs_root = nullptr;
   auto l = OperandArrayInfo(lhs, arrays, lhs_root);
@@ -496,7 +495,7 @@ void Elaborator::ValidateArrayAssignmentsInUnitScopes() {
 }
 
 bool IsSliceSelect(const Expr* e) {
-  if (!e || e->kind != ExprKind::kSelect) return false;
+  if (e->kind != ExprKind::kSelect) return false;
   return e->is_part_select_plus || e->is_part_select_minus || e->index_end;
 }
 
@@ -548,14 +547,13 @@ void Elaborator::ValidateAssocArraySlices(const ModuleDecl* decl) {
       CheckAssocSliceExpr(item->assign_rhs, assoc_names, diag_);
     }
     bool is_proc = IsProceduralItemKind(item->kind);
-    if (is_proc && item->body) {
+    if (is_proc) {
       WalkStmtsForAssocSlice(item->body, assoc_names, diag_);
     }
   }
 }
 
 bool IsNonintegralIndex(const Expr* idx, const ValueScope& values) {
-  if (!idx) return false;
   return KindOfValue(idx, values) == ValueKind::kReal;
 }
 
@@ -631,7 +629,7 @@ void Elaborator::ValidateAssocWildcardTraversal(const ModuleDecl* decl) {
                                  diag_);
     }
     bool is_proc = IsProceduralItemKind(item->kind);
-    if (is_proc && item->body) {
+    if (is_proc) {
       WalkStmtsForWildcardTraversal(item->body, wildcard_names, kValues, diag_);
     }
   }

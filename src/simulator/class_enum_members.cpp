@@ -28,8 +28,7 @@ static const DataType* DeclaredEnumOf(const ClassTypeInfo* info,
       member->data_type.kind == DataTypeKind::kEnum) {
     type = &member->data_type;
     key = ClassInlineEnumKey(info->name, member->name);
-  } else if (member->kind == ClassMemberKind::kTypedef &&
-             member->typedef_item != nullptr) {
+  } else if (member->kind == ClassMemberKind::kTypedef) {
     type = &member->typedef_item->typedef_type;
     key = std::string(info->name) + "::" + std::string(member->name);
   }

@@ -50,7 +50,7 @@ static OwnedMethod FindBaseMethod(
   for (const auto* c = FindBaseClass(cls, unit); c;
        c = FindBaseClass(c, unit)) {
     for (const auto* m : c->members) {
-      if (m->kind == ClassMemberKind::kMethod && m->method &&
+      if (m->kind == ClassMemberKind::kMethod &&
           m->method->name == method_name && accept(m)) {
         return {m, c};
       }
@@ -254,7 +254,7 @@ void ElaboratorClassRules::ValidateOneMethodOverride(const ClassDecl* cls,
                 Subclause("8.20"));
   }
 
-  if (base_virtual && base_virtual->method) {
+  if (base_virtual) {
     ValidateOverrideSignature(base_virtual->method, method,
                               {kBaseVirtual.owner, cls, typedefs_, unit_},
                               diag_);
@@ -264,7 +264,7 @@ void ElaboratorClassRules::ValidateOneMethodOverride(const ClassDecl* cls,
 void ElaboratorClassRules::ValidateVirtualMethodOverrides() {
   for (const auto* cls : AllClassDecls(unit_)) {
     for (const auto* m : cls->members) {
-      if (m->kind != ClassMemberKind::kMethod || !m->method) continue;
+      if (m->kind != ClassMemberKind::kMethod) continue;
       ValidateOneMethodOverride(cls, m);
     }
   }
@@ -279,7 +279,7 @@ static void CollectPureVirtualMethods(
     CollectPureVirtualMethods(base, unit, pure_names);
   }
   for (const auto* m : cls->members) {
-    if (m->kind != ClassMemberKind::kMethod || !m->method) continue;
+    if (m->kind != ClassMemberKind::kMethod) continue;
     if (m->is_pure_virtual) {
       pure_names.push_back(m->method->name);
     } else {
@@ -303,7 +303,7 @@ void ElaboratorClassRules::ValidateAbstractClassUnimplemented(
 }
 
 static void CheckPureFinalMember(const ClassMember* m, DiagEngine& diag) {
-  if (m->kind == ClassMemberKind::kMethod && m->method) {
+  if (m->kind == ClassMemberKind::kMethod) {
     if (m->is_pure_virtual && m->method->is_method_final) {
       diag.Error(m->method->loc,
                  "':final' shall not be specified on a pure virtual method",
@@ -329,7 +329,7 @@ void ElaboratorClassRules::ValidateAbstractClassRules() {
 static void CheckInterfaceClassMemberKind(const ClassDecl* cls,
                                           const ClassMember* m,
                                           DiagEngine& diag) {
-  if (m->kind == ClassMemberKind::kMethod && m->method &&
+  if (m->kind == ClassMemberKind::kMethod &&
       (m->method->is_method_initial || m->method->is_method_extends ||
        m->method->is_method_final)) {
     diag.Error(m->method->loc,
@@ -338,7 +338,7 @@ static void CheckInterfaceClassMemberKind(const ClassDecl* cls,
                Subclause("8.26.1"));
   }
   if (m->kind == ClassMemberKind::kMethod && !m->is_pure_virtual) {
-    diag.Error(m->method ? m->method->loc : cls->range.start,
+    diag.Error(m->method->loc,
                std::format("interface class '{}' has a method that is not "
                            "pure virtual",
                            cls->name),
@@ -373,7 +373,7 @@ static void CheckInterfaceClassMemberKind(const ClassDecl* cls,
 static void CheckInterfaceClassMethodArgDefaults(const ClassMember* m,
                                                  const ScopeMap& param_scope,
                                                  DiagEngine& diag) {
-  if (m->kind != ClassMemberKind::kMethod || !m->method) return;
+  if (m->kind != ClassMemberKind::kMethod) return;
   for (const auto& arg : m->method->func_args) {
     if (arg.default_value && !IsConstantExpr(arg.default_value, param_scope)) {
       diag.Error(m->method->loc,

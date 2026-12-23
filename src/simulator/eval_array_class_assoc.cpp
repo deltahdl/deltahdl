@@ -127,7 +127,7 @@ std::string_view PropertyClassName(const ClassObject* obj,
   const ClassDecl* cls = decl.declaring->decl;
   if (cls->type_param_names.count(type.type_name) == 0) return {};
   const DataType* bound = TypeParamActual(obj, cls, type.type_name);
-  if (bound == nullptr || bound->kind != DataTypeKind::kNamed) return {};
+  if (bound->kind != DataTypeKind::kNamed) return {};
   return DeclaredPropertyClassKey(*bound, decl.declaring, ctx);
 }
 
@@ -140,7 +140,6 @@ bool PropertyIsArray(const ClassTypeInfo* from, std::string_view field,
 }
 
 bool IsHandlePath(const Expr* expr) {
-  if (expr == nullptr) return false;
   if (expr->kind == ExprKind::kIdentifier) return true;
   if (expr->kind == ExprKind::kCall) return StartsAtHeldCall(expr);
   if (expr->kind != ExprKind::kMemberAccess) return false;
@@ -512,14 +511,13 @@ void ShapePropertyElements(AssocArrayObject* aa, const ClassMember& member,
 AssocArrayObject* MakeAssocProperty(const ClassTypeInfo* declaring,
                                     const ClassMember* member,
                                     const ClassObject* obj, SimContext& ctx) {
-  static const ClassTypeInfo::PropertyInfo kNoProperty;
   const auto* found = declaring->FindProperty(member->name);
   const DataType* bound = nullptr;
   if (obj != nullptr) {
     bound = obj->BoundPropertyType(found);
     found = obj->BoundProperty(found);
   }
-  const auto& prop = found != nullptr ? *found : kNoProperty;
+  const auto& prop = *found;
   uint32_t elem_width = prop.width;
   bool elem_4state = prop.is_4state;
   AssocArraySpec spec =

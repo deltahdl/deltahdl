@@ -233,16 +233,13 @@ void ClassConstraintValidator::ValidateDistConstraints() {
 }
 
 static bool UniqueMemberDenotesVariable(const Expr* e) {
-  while (e != nullptr && e->kind == ExprKind::kSelect) e = e->base;
-  return e != nullptr && (e->kind == ExprKind::kIdentifier ||
-                          e->kind == ExprKind::kMemberAccess);
+  while (e->kind == ExprKind::kSelect) e = e->base;
+  return e->kind == ExprKind::kIdentifier || e->kind == ExprKind::kMemberAccess;
 }
 
 static std::string_view UniqueMemberBaseName(const Expr* e) {
-  while (e != nullptr && e->kind == ExprKind::kSelect) e = e->base;
-  return (e != nullptr && e->kind == ExprKind::kIdentifier)
-             ? e->text
-             : std::string_view{};
+  while (e->kind == ExprKind::kSelect) e = e->base;
+  return e->kind == ExprKind::kIdentifier ? e->text : std::string_view{};
 }
 
 static bool IsSolveOrderableTypeFree(const DataType& dt,
@@ -336,7 +333,6 @@ static void ValidateUniqueGroups(
 
 void ValidateInlineUniqueGroups(const Expr* call, const ClassDecl* cls,
                                 const CompilationUnit* unit, DiagEngine& diag) {
-  if (call->inline_constraint == nullptr) return;
   ValidateUniqueGroups(call->inline_constraint,
                        BuildClassPropertyMap(cls, unit), unit, diag);
 }
@@ -424,8 +420,7 @@ static void ForEachConstraintItemExpr(
 static bool IsArrayMethodPrimary(const Expr* call,
                                  const ConstraintOperandScope& s) {
   const Expr* access = call->lhs;
-  if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-      access->is_scope_resolution ||
+  if (access->kind != ExprKind::kMemberAccess || access->is_scope_resolution ||
       !IsArrayBuiltinMethodName(access->rhs->text)) {
     return false;
   }

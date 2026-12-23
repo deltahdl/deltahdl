@@ -305,16 +305,14 @@ static void CheckClassHandleExpr(const Expr* e, const ClassHandleTables& t,
 }
 
 static const Expr* ExtractCallFromStmt(const Stmt* s) {
-  if (!s) return nullptr;
   const Expr* call = nullptr;
-  if (s->kind == StmtKind::kExprStmt && s->expr) {
+  if (s->kind == StmtKind::kExprStmt) {
     call = s->expr;
-  } else if ((s->kind == StmtKind::kBlockingAssign ||
-              s->kind == StmtKind::kNonblockingAssign) &&
-             s->rhs) {
+  } else if (s->kind == StmtKind::kBlockingAssign ||
+             s->kind == StmtKind::kNonblockingAssign) {
     call = s->rhs;
   }
-  if (call && call->kind == ExprKind::kCast && call->lhs) call = call->lhs;
+  if (call && call->kind == ExprKind::kCast) call = call->lhs;
   if (!call || call->kind != ExprKind::kCall) return nullptr;
   return call;
 }
@@ -675,7 +673,7 @@ void ElaboratorClassRules::WalkStmtsForClassHandleOps(const Stmt* s) {
 
   if ((s->kind == StmtKind::kBlockingAssign ||
        s->kind == StmtKind::kNonblockingAssign) &&
-      s->lhs && IsClassVar(s->lhs, class_var_names_)) {
+      IsClassVar(s->lhs, class_var_names_)) {
     ClassHandleContext ctx{class_names_, class_var_names_, class_var_types_,
                            unit_};
     CheckClassHandleAssignTarget(s, ctx, diag_);
@@ -683,8 +681,8 @@ void ElaboratorClassRules::WalkStmtsForClassHandleOps(const Stmt* s) {
 
   if ((s->kind == StmtKind::kBlockingAssign ||
        s->kind == StmtKind::kNonblockingAssign) &&
-      s->lhs && s->lhs->kind == ExprKind::kIdentifier &&
-      !IsClassVar(s->lhs, class_var_names_) && s->rhs &&
+      s->lhs->kind == ExprKind::kIdentifier &&
+      !IsClassVar(s->lhs, class_var_names_) &&
       IsClassVar(s->rhs, class_var_names_)) {
     diag_.Error(s->range.start,
                 "cannot assign class object handle to a non-class variable",
@@ -764,10 +762,8 @@ void ElaboratorClassRules::ValidateClassHandleOps(const ModuleDecl* decl) {
 void ElaboratorClassRules::ValidateClassHandleContAssign(
     const ModuleItem* item) {
   if (item->kind != ModuleItemKind::kContAssign) return;
-  auto lhs_class =
-      item->assign_lhs && IsClassVar(item->assign_lhs, class_var_names_);
-  auto rhs_class =
-      item->assign_rhs && IsClassVar(item->assign_rhs, class_var_names_);
+  auto lhs_class = IsClassVar(item->assign_lhs, class_var_names_);
+  auto rhs_class = IsClassVar(item->assign_rhs, class_var_names_);
   if (lhs_class || rhs_class) {
     diag_.Error(item->loc,
                 "class object handle cannot be used in continuous assignment",

@@ -201,9 +201,7 @@ const Expr* PackedMembersAsSelects(const Expr* rel,
 
 bool TryImplicationConstraint(const Expr* rel, std::vector<RandInfo>& rands,
                               RandomizeCtx& rc, ConstraintExpr& out) {
-  if (rel == nullptr || rel->kind != ExprKind::kBinary ||
-      rel->op != TokenKind::kArrow || rel->lhs == nullptr ||
-      rel->rhs == nullptr) {
+  if (rel->kind != ExprKind::kBinary || rel->op != TokenKind::kArrow) {
     return false;
   }
   ConstraintExpr consequent = TranslateRelation(rel->rhs, rands, rc, false);
@@ -244,9 +242,7 @@ ConstraintExpr SoftImplication(const Expr* rel, std::vector<RandInfo>& rands,
 bool TryConjunctionConstraint(const Expr* rel, std::vector<RandInfo>& rands,
                               RandomizeCtx& rc, ConstraintExpr& out,
                               bool fold) {
-  if (rel == nullptr || rel->kind != ExprKind::kBinary ||
-      rel->op != TokenKind::kAmpAmp || rel->lhs == nullptr ||
-      rel->rhs == nullptr) {
+  if (rel->kind != ExprKind::kBinary || rel->op != TokenKind::kAmpAmp) {
     return false;
   }
   out.kind = ConstraintKind::kImplication;

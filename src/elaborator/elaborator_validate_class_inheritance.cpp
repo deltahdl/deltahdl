@@ -225,7 +225,7 @@ static const ModuleItem* FindVirtualMethodInBaseChain(
   for (const auto* walk = FindBaseClass(cls, unit); walk;
        walk = FindBaseClass(walk, unit)) {
     for (const auto* bm : walk->members) {
-      if (bm->kind == ClassMemberKind::kMethod && bm->method &&
+      if (bm->kind == ClassMemberKind::kMethod &&
           bm->method->name == method_name && bm->is_virtual &&
           (!require_non_pure || !bm->is_pure_virtual)) {
         return bm->method;
@@ -285,7 +285,7 @@ static const ModuleItem* FindConcreteMethodInHierarchy(
     const ClassDecl* cls, std::string_view method_name,
     const CompilationUnit* unit) {
   for (const auto* cm : cls->members) {
-    if (cm->kind == ClassMemberKind::kMethod && cm->method &&
+    if (cm->kind == ClassMemberKind::kMethod &&
         cm->method->name == method_name && cm->is_virtual) {
       return cm->method;
     }
@@ -606,7 +606,7 @@ void ElaboratorClassRules::CheckImplementsTypeAccessOfMember(
                                     visible);
     return;
   }
-  if (m->kind != ClassMemberKind::kMethod || m->method == nullptr) return;
+  if (m->kind != ClassMemberKind::kMethod) return;
   CheckImplementsTypeAccessOfType(m->method->return_type, m->loc, owning_iface,
                                   visible);
   for (const auto& arg : m->method->func_args) {
@@ -617,10 +617,9 @@ void ElaboratorClassRules::CheckImplementsTypeAccessOfMember(
 
 static void AppendWithNested(const ClassDecl* cls,
                              std::vector<const ClassDecl*>& out) {
-  if (cls == nullptr) return;
   out.push_back(cls);
   for (const auto* m : cls->members) {
-    if (m != nullptr && m->kind == ClassMemberKind::kClassDecl) {
+    if (m->kind == ClassMemberKind::kClassDecl) {
       AppendWithNested(m->nested_class, out);
     }
   }
@@ -630,7 +629,7 @@ static std::vector<const ClassDecl*> ClassesAmong(
     const std::vector<ModuleItem*>& items) {
   std::vector<const ClassDecl*> out;
   for (const auto* item : items) {
-    if (item != nullptr && item->kind == ModuleItemKind::kClassDecl) {
+    if (item->kind == ModuleItemKind::kClassDecl) {
       AppendWithNested(item->class_decl, out);
     }
   }
@@ -657,9 +656,8 @@ std::vector<ClassScope> DeclaredClassScopes(const CompilationUnit* unit) {
 static ScopeMap ScopeParamValues(const ClassScope& scope,
                                  const ScopeMap& cu_params) {
   ScopeMap values = cu_params;
-  if (scope.items == nullptr) return values;
   for (const auto* item : *scope.items) {
-    if (item == nullptr || item->kind != ModuleItemKind::kParamDecl) continue;
+    if (item->kind != ModuleItemKind::kParamDecl) continue;
     if (item->init_expr == nullptr) continue;
     if (auto value = ConstEvalInt(item->init_expr, values))
       values[item->name] = *value;

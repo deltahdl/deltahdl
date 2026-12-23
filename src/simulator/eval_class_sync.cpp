@@ -461,7 +461,7 @@ void BindSyncFormal(const SyncHandle& actual, Variable* var, SimContext& ctx) {
 }
 
 static const Variable* FormalOfReceiver(const Expr* recv, SimContext& ctx) {
-  if (recv == nullptr || recv->kind != ExprKind::kIdentifier) return nullptr;
+  if (recv->kind != ExprKind::kIdentifier) return nullptr;
   return ctx.FindLocalVariable(recv->text);
 }
 
@@ -480,7 +480,6 @@ static constexpr std::string_view kBuiltinBaseKey = "$base";
 void BuildBuiltinSyncBase(ClassObject* obj, std::string_view base_class,
                           const Expr* super_new, SimContext& ctx,
                           Arena& arena) {
-  if (obj == nullptr) return;
   std::string key(kBuiltinBaseKey);
   if (base_class == "semaphore") {
     obj->semaphore_properties[key] = ctx.GetArena().Create<SemaphoreObject>(
@@ -561,13 +560,13 @@ void RecordContainedSyncHandle(const Expr* item, SimContext& ctx,
 
 SemaphoreObject* ContainedSemaphoreOf(const Expr* elem, SimContext& ctx,
                                       Arena& arena) {
-  if (elem == nullptr || elem->kind != ExprKind::kSelect) return nullptr;
+  if (elem->kind != ExprKind::kSelect) return nullptr;
   return ctx.ContainedSemaphore(EvalExpr(elem, ctx, arena).ToUint64());
 }
 
 MailboxObject* ContainedMailboxOf(const Expr* elem, SimContext& ctx,
                                   Arena& arena) {
-  if (elem == nullptr || elem->kind != ExprKind::kSelect) return nullptr;
+  if (elem->kind != ExprKind::kSelect) return nullptr;
   return ctx.ContainedMailbox(EvalExpr(elem, ctx, arena).ToUint64());
 }
 

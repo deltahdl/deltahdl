@@ -19,7 +19,7 @@ namespace delta {
 static bool PackageDeclaresClass(const PackageDecl* pkg,
                                  std::string_view name) {
   for (const auto* item : pkg->items) {
-    if (item->kind == ModuleItemKind::kClassDecl && item->class_decl &&
+    if (item->kind == ModuleItemKind::kClassDecl &&
         item->class_decl->name == name)
       return true;
   }

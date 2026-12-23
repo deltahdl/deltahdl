@@ -82,7 +82,6 @@ static void MergeInterfaceVTableEntries(ClassTypeInfo* info,
 
 static void MergeInterfaceVTables(ClassTypeInfo* info) {
   for (const auto* iface : info->extended_interfaces) {
-    if (!iface) continue;
     MergeInterfaceVTableEntries(info, iface);
   }
 }
@@ -100,7 +99,7 @@ static void BuildVTable(ClassTypeInfo* info, const ClassDecl* cls) {
   if (info->parent) info->vtable = info->parent->vtable;
   MergeInterfaceVTables(info);
   for (auto* member : cls->members) {
-    if (member->kind != ClassMemberKind::kMethod || !member->method) continue;
+    if (member->kind != ClassMemberKind::kMethod) continue;
     if (!MemberContributesToVTable(info, member)) continue;
     AddOrUpdateVTableEntry(info, member);
   }
@@ -200,7 +199,6 @@ static void BindStaticInitValueParams(const ClassTypeInfo* info,
 
 void InitSpecializationStaticProperties(ClassTypeInfo* spec, SimContext& ctx,
                                         Arena& arena) {
-  if (spec == nullptr || spec->decl == nullptr) return;
   CreateStaticProperties(spec, arena);
   if (!spec->package.empty()) ctx.PushScope(spec->package);
   ctx.PushScope();
@@ -435,7 +433,7 @@ static void CollectClassMembers(ClassTypeInfo* info, const ClassDecl* cls,
       info->properties.push_back(PropertyRecord(
           member, ClassPropertyType(type, cls, type_params),
           {.cls = *cls, .params = params, .types = named_types}, key, ctx));
-    } else if (member->kind == ClassMemberKind::kMethod && member->method) {
+    } else if (member->kind == ClassMemberKind::kMethod) {
       std::string name(member->method->name);
       info->methods[name] = member->method;
     }
@@ -725,13 +723,9 @@ static void InitClassParams(ClassTypeInfo* info, const ClassDecl* cls,
   for (const auto* member : cls->members) {
     if (member->kind != ClassMemberKind::kProperty || !member->is_param)
       continue;
-    uint32_t w = EvalTypeWidth(member->data_type, {});
-    if (w == 0) w = 32;
     StoreClassParam(info, member->name,
-                    member->init_expr
-                        ? sizer.Value(member->name, &member->data_type,
-                                      member->init_expr, ctx, arena)
-                        : MakeLogic4VecVal(arena, w, 0));
+                    sizer.Value(member->name, &member->data_type,
+                                member->init_expr, ctx, arena));
   }
   FoldClassBodyParams(ClassParamSizer(cls, info->name),
                       ClassStaticStorage(info), ctx, arena);
@@ -875,13 +869,12 @@ static void LowerNestedClass(ClassTypeInfo* outer, const ClassDecl* nested,
 void LowerNestedClassesUnder(ClassTypeInfo* outer, SimContext& ctx,
                              Arena& arena) {
   for (const auto* member : outer->decl->members) {
-    if (member->kind == ClassMemberKind::kClassDecl && member->nested_class)
+    if (member->kind == ClassMemberKind::kClassDecl)
       LowerNestedClass(outer, member->nested_class, ctx, arena);
   }
 }
 
 std::string_view Lowerer::DeclaringPackage(const ClassDecl* cls) const {
-  if (design_ == nullptr) return {};
   for (const auto* pkg : design_->packages) {
     for (const auto* item : pkg->items) {
       if (item->kind == ModuleItemKind::kClassDecl && item->class_decl == cls)
@@ -901,9 +894,7 @@ void Lowerer::RegisterClassDecl(const ClassDecl* cls,
   info->in_generate_block = in_generate_block;
   info->is_abstract = cls->is_virtual;
   info->is_interface = cls->is_interface;
-  static const ScopeMap kNoConstants;
-  const ScopeMap& constants =
-      design_ != nullptr ? design_->unit_constants : kNoConstants;
+  const ScopeMap& constants = design_->unit_constants;
   std::string_view scope = DeclaringPackage(cls);
   if (scope.empty()) scope = UnitScopeOfClass(design_, cls, arena_);
   if (!scope.empty()) ctx_.PushScope(scope);

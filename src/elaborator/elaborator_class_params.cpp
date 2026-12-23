@@ -401,9 +401,8 @@ static bool NamesUnboundedParam(const Expr* e) {
 std::unordered_set<std::string_view> NonIntegralParamNames(
     const std::vector<ModuleItem*>* items, const ScopeMap& values) {
   std::unordered_set<std::string_view> names;
-  if (items == nullptr) return names;
   for (const auto* item : *items) {
-    if (item == nullptr || item->kind != ModuleItemKind::kParamDecl) continue;
+    if (item->kind != ModuleItemKind::kParamDecl) continue;
     const Expr* v = item->init_expr;
     if (v == nullptr) continue;
     bool names_one = v->kind == ExprKind::kIdentifier && names.count(v->text);

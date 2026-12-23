@@ -285,10 +285,9 @@ GuardValue GuardNot(GuardValue a) {
       return GuardValue::kFalse;
     case GuardValue::kError:
       return GuardValue::kError;
-    case GuardValue::kRandom:
+    default:
       return GuardValue::kRandom;
   }
-  return GuardValue::kError;
 }
 
 GuardOutcome GuardFinalOutcome(GuardValue final_value) {
@@ -299,10 +298,9 @@ GuardOutcome GuardFinalOutcome(GuardValue final_value) {
       return GuardOutcome::kEliminated;
     case GuardValue::kError:
       return GuardOutcome::kError;
-    case GuardValue::kRandom:
+    default:
       return GuardOutcome::kConditional;
   }
-  return GuardOutcome::kError;
 }
 
 GuardValue EvaluateGuard(

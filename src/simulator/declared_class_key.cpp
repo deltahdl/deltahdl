@@ -54,8 +54,7 @@ static bool IsTypeOfThis(const DataType& type) {
 std::string_view DeclaredClassKeyInScope(const DataType& type,
                                          const ClassTypeInfo* declaring,
                                          SimContext& ctx, Arena& arena) {
-  if (IsTypeOfThis(type))
-    return declaring != nullptr ? declaring->name : std::string_view{};
+  if (IsTypeOfThis(type)) return declaring->name;
   std::string_view name = type.type_name;
   if (name.empty()) return {};
   if (!type.scope_name.empty()) return DeclaredClassKey(type, ctx, arena);

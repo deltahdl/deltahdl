@@ -32,7 +32,6 @@ struct TreeWalk {
 };
 
 void GatherTree(ClassObject* obj, const std::string& prefix, TreeWalk& walk) {
-  if (!obj || !obj->type) return;
   if (!walk.visited.insert(obj).second) return;
   InvokePreRandomize(obj, walk.expr, walk.ctx, walk.arena);
   walk.out.push_back({obj, prefix});
@@ -128,8 +127,7 @@ std::vector<SavedJointProperty> ApplyJointTrialValues(
                                     static_cast<uint64_t>(vit->second));
     nv.is_signed = ri.var.is_signed;
     stash(ri.owner, ri.member, nv);
-    if (ri.level != nullptr)
-      stash(ri.owner, std::string(ri.level->name) + "::" + ri.member, nv);
+    stash(ri.owner, std::string(ri.level->name) + "::" + ri.member, nv);
   }
   return saved;
 }

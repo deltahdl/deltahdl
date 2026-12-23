@@ -39,7 +39,7 @@ const ClassDecl* FindClassInPackage(std::string_view pkg_name,
   for (const auto* pkg : unit->packages) {
     if (pkg->name != pkg_name) continue;
     for (const auto* item : pkg->items) {
-      if (item->kind == ModuleItemKind::kClassDecl && item->class_decl &&
+      if (item->kind == ModuleItemKind::kClassDecl &&
           item->class_decl->name == cls_name) {
         return item->class_decl;
       }
@@ -56,7 +56,7 @@ const ClassDecl* FindReferencedClass(const InterfaceRef& ref,
 
 const ClassDecl* FindNestedClass(const ClassDecl* cls, std::string_view name) {
   for (const auto* m : cls->members) {
-    if (m->kind == ClassMemberKind::kClassDecl && m->nested_class &&
+    if (m->kind == ClassMemberKind::kClassDecl &&
         m->nested_class->name == name) {
       return m->nested_class;
     }

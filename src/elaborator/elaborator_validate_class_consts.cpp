@@ -138,7 +138,7 @@ static void CheckInstanceConstSingleAssign(const ModuleItem* ctor,
                                            DiagEngine& diag) {
   std::unordered_map<std::string_view, int> counts;
   for (const auto* s : ctor->func_body_stmts) {
-    if (!s || !IsAssignStmt(s)) continue;
+    if (!IsAssignStmt(s)) continue;
     std::string_view name = OwnPropertyTargetName(s->lhs, props.cls);
     if (!props.instance_consts.count(name)) continue;
     if (++counts[name] == 2) {
@@ -261,7 +261,7 @@ void ElaboratorClassRules::ValidateConstClassProperties() {
       }
     }
     for (const auto* m : cls->members) {
-      if (m->kind != ClassMemberKind::kMethod || !m->method) continue;
+      if (m->kind != ClassMemberKind::kMethod) continue;
       const ModuleItem* body = MethodBody(m->method);
       CheckConstClassPropsInMethod(body, props, diag_);
       WalkSubroutineForQualifiedConstWrites(body, cls, handles, unit_, diag_);

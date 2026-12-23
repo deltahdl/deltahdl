@@ -199,7 +199,7 @@ static void CheckVisibilityExpr(
     const std::unordered_map<std::string_view, std::string_view>& var_types,
     const AccessSite& site, const CompilationUnit* unit, DiagEngine& diag) {
   if (!e) return;
-  if (e->kind == ExprKind::kMemberAccess && e->lhs && e->rhs) {
+  if (e->kind == ExprKind::kMemberAccess) {
     if (e->is_scope_resolution) {
       CheckScopedMemberVisibility(e, site, unit, diag);
     } else {
@@ -338,7 +338,7 @@ static void CheckParamScopeExpr(
     const Expr* e, const std::unordered_set<std::string_view>& param_classes,
     DiagEngine& diag) {
   if (!e) return;
-  if (e->kind == ExprKind::kMemberAccess && e->lhs && e->rhs &&
+  if (e->kind == ExprKind::kMemberAccess &&
       e->lhs->kind == ExprKind::kIdentifier && !e->lhs->has_param_spec &&
       param_classes.count(e->lhs->text)) {
     diag.Error(e->lhs->range.start,
@@ -380,7 +380,7 @@ void ElaboratorClassRules::ValidateParameterizedScopeResolution(
     }
     CheckParamScopeExpr(item->init_expr, parameterized_class_names_, diag_);
     bool is_proc = IsProceduralItemKind(item->kind);
-    if (is_proc && item->body) {
+    if (is_proc) {
       WalkStmtsForParamScope(item->body, parameterized_class_names_, diag_);
     }
     CheckParamScopeInItem(*item);
@@ -550,7 +550,7 @@ static void CheckItemForRestrictedScopePrefix(const ModuleItem* item,
     ReportRestrictedScopePrefix(item->data_type.scope_name, item->loc, r, diag);
     return;
   }
-  if (item->kind == ModuleItemKind::kClassDecl && item->class_decl) {
+  if (item->kind == ModuleItemKind::kClassDecl) {
     CheckClassPropertyScopePrefixes(item->class_decl, r, diag);
     return;
   }
@@ -560,7 +560,7 @@ static void CheckItemForRestrictedScopePrefix(const ModuleItem* item,
     return;
   }
   bool is_proc = IsProceduralItemKind(item->kind);
-  if (is_proc && item->body) {
+  if (is_proc) {
     WalkStmtsForRestrictedScopePrefix(item->body, r, diag);
   }
 }

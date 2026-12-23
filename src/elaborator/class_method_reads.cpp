@@ -33,10 +33,9 @@ bool ClassMethodReadResolves(const UnitDeclaredNames& declared,
 void ForEachMethod(const ClassDecl* cls,
                    const std::function<void(const ModuleItem*)>& fn) {
   for (const ClassMember* m : cls->members) {
-    if (m->kind == ClassMemberKind::kMethod && m->method != nullptr) {
+    if (m->kind == ClassMemberKind::kMethod) {
       fn(m->method);
-    } else if (m->kind == ClassMemberKind::kClassDecl &&
-               m->nested_class != nullptr) {
+    } else if (m->kind == ClassMemberKind::kClassDecl) {
       ForEachMethod(m->nested_class, fn);
     }
   }
@@ -47,8 +46,7 @@ void ForEachClass(const CompilationUnit* unit, Fn&& fn) {
   for (const ClassDecl* cls : unit->classes) fn(cls);
   auto in_items = [&fn](const std::vector<ModuleItem*>& items) {
     for (const ModuleItem* item : items) {
-      if (item->kind == ModuleItemKind::kClassDecl &&
-          item->class_decl != nullptr) {
+      if (item->kind == ModuleItemKind::kClassDecl) {
         fn(item->class_decl);
       }
     }
@@ -94,8 +92,7 @@ void UnitDeclaredNames::AddItems(const std::vector<ModuleItem*>& items) {
     }
     AddEnumerations(item->data_type);
     AddEnumerations(item->typedef_type);
-    if (item->kind == ModuleItemKind::kClassDecl &&
-        item->class_decl != nullptr) {
+    if (item->kind == ModuleItemKind::kClassDecl) {
       AddClass(item->class_decl);
     }
   }

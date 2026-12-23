@@ -177,7 +177,7 @@ void SimContext::CollectGarbage() {
 }
 
 void SimContext::RegisterWeakReference(WeakReference* wr) {
-  if (wr) weak_references_.insert(wr);
+  weak_references_.insert(wr);
 }
 
 uint64_t SimContext::AllocateWeakReference(uint64_t referent_handle,
@@ -266,17 +266,13 @@ void SimContext::AddPendingViolation(SourceLoc loc, std::string msg,
 }
 
 void SimContext::FlushPendingViolations() {
-  if (current_process_) {
-    current_process_->pending_violations.clear();
-  }
+  current_process_->pending_violations.clear();
 }
 
 void SimContext::FlushPendingDeferredReports() {
-  if (current_process_) {
-    current_process_->deferred_report_generation++;
-    FlushProceduralAssertionQueue(*current_process_);
-    current_process_->cancelled_deferred_labels.clear();
-  }
+  current_process_->deferred_report_generation++;
+  FlushProceduralAssertionQueue(*current_process_);
+  current_process_->cancelled_deferred_labels.clear();
 }
 
 uint64_t SimContext::CurrentDeferredReportGeneration() const {

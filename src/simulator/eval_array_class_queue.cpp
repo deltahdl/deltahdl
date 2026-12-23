@@ -121,9 +121,9 @@ QueueObject* MakeQueueProperty(const ClassTypeInfo* declaring,
   const QueueObject* shape = QueuePropertyShape(member, declaring);
   auto* q = shape != nullptr ? ctx.GetArena().Create<QueueObject>(*shape)
                              : ctx.GetArena().Create<QueueObject>();
-  q->elem_width = prop == nullptr ? 32 : prop->is_string ? 0 : prop->width;
-  q->is_4state = prop != nullptr && prop->is_4state;
-  q->is_signed = prop != nullptr && prop->is_signed;
+  q->elem_width = prop->is_string ? 0 : prop->width;
+  q->is_4state = prop->is_4state;
+  q->is_signed = prop->is_signed;
   q->max_size =
       PropertyQueueBound(QueueBoundDim(member, declaring, ctx), obj, ctx);
   q->holds_class_handles = ElementTypeIsClass(member, declaring, obj, ctx);
@@ -315,7 +315,7 @@ static QueueObject* CallResultQueue(const Expr* base, SimContext& ctx,
 
 QueueObject* FindWrittenQueueOfBase(const Expr* base, SimContext& ctx,
                                     Arena& arena, ClassObject** owner) {
-  if (base == nullptr || base->kind != ExprKind::kSelect) {
+  if (base->kind != ExprKind::kSelect) {
     if (QueueObject* member = ResolveStructDynMember(base, ctx, arena, true)) {
       if (owner != nullptr) *owner = nullptr;
       return member;
@@ -360,7 +360,6 @@ void AnnounceQueueChange(const Expr* base, ClassObject* owner,
     ctx.NotifyClassHandleWatchers(owner->handle);
     return;
   }
-  if (base == nullptr) return;
   if (const ClassTypeInfo* cls = StaticQueuePropertyClass(base, ctx)) {
     cls->NotifyStaticWatchers();
   } else if (base->kind == ExprKind::kIdentifier) {

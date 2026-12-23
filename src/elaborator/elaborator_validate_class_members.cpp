@@ -108,8 +108,7 @@ static bool ConstructorHasGuardedSuperNew(const Stmt* s) {
 
 static const ClassMember* FindClassConstructor(const ClassDecl* cls) {
   for (const auto* m : cls->members) {
-    if (m->kind == ClassMemberKind::kMethod && m->method &&
-        m->method->name == "new") {
+    if (m->kind == ClassMemberKind::kMethod && m->method->name == "new") {
       return m;
     }
   }
@@ -149,7 +148,7 @@ static void ReportGuardedSuperNew(const ModuleItem* method, DiagEngine& diag) {
 void ElaboratorClassRules::ValidateOneClassChainingCtor(const ClassDecl* cls) {
   if (cls->base_class.empty()) return;
   const ClassMember* ctor = FindClassConstructor(cls);
-  if (!ctor || !ctor->method) return;
+  if (!ctor) return;
   const ModuleItem* body = MethodBody(ctor->method);
   bool has_super_new = ReportSequentialSuperNew(body, diag_);
   if (!has_super_new) ReportGuardedSuperNew(body, diag_);
@@ -214,7 +213,7 @@ static void CheckClassMethodsForCovergroupAssign(
     const ClassDecl* cls, const std::unordered_set<std::string_view>& cg_names,
     DiagEngine& diag) {
   for (const auto* m : cls->members) {
-    if (m->kind != ClassMemberKind::kMethod || !m->method) continue;
+    if (m->kind != ClassMemberKind::kMethod) continue;
     if (m->method->name == "new") continue;
     for (const auto* s : m->method->func_body_stmts) {
       CheckCovergroupAssignStmt(s, cg_names, diag);
@@ -359,7 +358,7 @@ static bool StmtRefsSuper(const Stmt* s) {
 static void CheckNonDerivedClassMethodsForSuper(const ClassDecl* cls,
                                                 DiagEngine& diag) {
   for (const auto* m : cls->members) {
-    if (m->kind != ClassMemberKind::kMethod || !m->method) continue;
+    if (m->kind != ClassMemberKind::kMethod) continue;
     const ModuleItem* body = MethodBody(m->method);
     for (const auto* s : body->func_body_stmts) {
       if (StmtRefsSuper(s)) {
@@ -463,7 +462,7 @@ static void CheckSuperParamInConstantExpr(const ClassDecl* cls,
                                           const CompilationUnit* unit,
                                           DiagEngine& diag) {
   for (const auto* m : cls->members) {
-    if (m->kind != ClassMemberKind::kMethod || !m->method) continue;
+    if (m->kind != ClassMemberKind::kMethod) continue;
     for (const auto* s : MethodBody(m->method)->func_body_stmts) {
       CheckStmtConstantContexts(s, cls, unit, diag);
     }
