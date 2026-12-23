@@ -757,4 +757,32 @@ TEST(ObjectMethodSim, MethodLocalsAreAutomaticInAStaticProgram) {
       11u);
 }
 
+TEST(ObjectMethodSim, AMethodNamedLenIsCalledOnANestedElement) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class K;\n"
+                       "  int n;\n"
+                       "  function new(int i); n = i; endfunction\n"
+                       "  function int len(); return n; endfunction\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  K k;\n"
+                       "  K q[$][$];\n"
+                       "  K b[2][$];\n"
+                       "  K c[2][2][$];\n"
+                       "  K m[2][2];\n"
+                       "  initial begin\n"
+                       "    k = new(3); q.push_back({k});\n"
+                       "    k = new(4); b[0].push_back(k);\n"
+                       "    k = new(5); c[0][1].push_back(k);\n"
+                       "    k = new(6); m[0][1] = k;\n"
+                       "    $display(\"%0d %0d %0d %0d\", q[0][0].len(),\n"
+                       "             b[0][0].len(), c[0][1][0].len(),\n"
+                       "             m[0][1].len());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "3 4 5 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

@@ -540,12 +540,11 @@ static bool ResolveStringPropertyTarget(const Expr* receiver, SimContext& ctx,
 static bool SelectsMultiDimStringLeaf(const Expr* receiver, SimContext& ctx) {
   size_t selects = 0;
   const Expr* root = receiver;
-  while (root != nullptr && root->kind == ExprKind::kSelect &&
-         root->index_end == nullptr) {
+  while (root->kind == ExprKind::kSelect) {
     ++selects;
     root = root->base;
   }
-  if (root == nullptr || root->kind != ExprKind::kIdentifier ||
+  if (root->kind != ExprKind::kIdentifier ||
       !NameDenotesVariable(root->text, ctx))
     return false;
   const ArrayInfo* info = ctx.FindArrayInfo(root->text);

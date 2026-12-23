@@ -26,22 +26,18 @@ namespace delta {
 
 bool ExtractConstraintModeParts(const Expr* expr, std::string_view& obj_name,
                                 std::string_view& constraint_name) {
-  if (!expr || expr->kind != ExprKind::kCall) return false;
   const Expr* callee = expr->lhs;
   if (!callee || callee->kind != ExprKind::kMemberAccess) return false;
-  if (!callee->rhs || callee->rhs->kind != ExprKind::kIdentifier) return false;
   if (callee->rhs->text != "constraint_mode") return false;
 
   const Expr* recv = callee->lhs;
-  if (!recv) return false;
   if (recv->kind == ExprKind::kIdentifier) {
     obj_name = recv->text;
     constraint_name = {};
     return true;
   }
   if (recv->kind == ExprKind::kMemberAccess && !recv->is_scope_resolution &&
-      recv->lhs && recv->lhs->kind == ExprKind::kIdentifier && recv->rhs &&
-      recv->rhs->kind == ExprKind::kIdentifier) {
+      recv->lhs->kind == ExprKind::kIdentifier) {
     obj_name = recv->lhs->text;
     constraint_name = recv->rhs->text;
     return true;
@@ -79,14 +75,11 @@ static std::string VariablePathKey(const Expr* path, const Expr* root,
 
 bool ExtractRandModeParts(const Expr* expr, std::string_view& obj_name,
                           std::string_view& var_name, const Expr*& element) {
-  if (!expr || expr->kind != ExprKind::kCall) return false;
   const Expr* callee = expr->lhs;
   if (!callee || callee->kind != ExprKind::kMemberAccess) return false;
-  if (!callee->rhs || callee->rhs->kind != ExprKind::kIdentifier) return false;
   if (callee->rhs->text != "rand_mode") return false;
 
   const Expr* recv = callee->lhs;
-  if (!recv) return false;
   element = nullptr;
   if (const Expr* root = VariablePathRoot(recv)) {
     obj_name = root->lhs->text;
@@ -100,8 +93,7 @@ bool ExtractRandModeParts(const Expr* expr, std::string_view& obj_name,
     return true;
   }
   if (recv->kind == ExprKind::kMemberAccess && !recv->is_scope_resolution &&
-      recv->lhs && recv->lhs->kind == ExprKind::kIdentifier && recv->rhs &&
-      recv->rhs->kind == ExprKind::kIdentifier) {
+      recv->lhs->kind == ExprKind::kIdentifier) {
     obj_name = recv->lhs->text;
     var_name = recv->rhs->text;
     return true;

@@ -201,4 +201,28 @@ TEST(SemaphoreSim, PutWithANegativeCountIsReported) {
   EXPECT_EQ(var->value.ToUint64(), 1u);
 }
 
+TEST(SemaphoreSim, ANegativeCountPutByAMethodOfASubclassIsReported) {
+  SimFixture f;
+  auto* var = RunAndFindVar(
+      "module t;\n"
+      "  class S extends semaphore;\n"
+      "    function new(int k); super.new(k); endfunction\n"
+      "    function void give(); put(-1); endfunction\n"
+      "  endclass\n"
+      "  S s;\n"
+      "  int r;\n"
+      "  initial begin\n"
+      "    s = new(1);\n"
+      "    s.give();\n"
+      "    r = s.try_get(2) * 10 + s.try_get();\n"
+      "  end\n"
+      "endmodule\n",
+      f, "r");
+  ASSERT_NE(var, nullptr);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "semaphore put(): the key count -1 is negative", 4,
+                            "15.3.2"));
+  EXPECT_EQ(var->value.ToUint64(), 1u);
+}
+
 }  // namespace

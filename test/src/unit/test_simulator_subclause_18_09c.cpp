@@ -241,4 +241,23 @@ TEST(ConstraintModeCases,
             "0 1\n");
 }
 
+TEST(ConstraintModeCases, APackagesHandleTurnsItsObjectsBlocksOff) {
+  EXPECT_EQ(RunSrc("package p1;\n"
+                   "  class C;\n"
+                   "    rand bit [3:0] r;\n"
+                   "    constraint c { r == 9; }\n"
+                   "  endclass\n"
+                   "  C h;\n"
+                   "endpackage\n"
+                   "module t;\n"
+                   "  initial begin\n"
+                   "    p1::h = new;\n"
+                   "    $display(\"%0d\", p1::h.c.constraint_mode());\n"
+                   "    p1::h.constraint_mode(0);\n"
+                   "    $display(\"%0d\", p1::h.c.constraint_mode());\n"
+                   "  end\n"
+                   "endmodule\n"),
+            "1\n0\n");
+}
+
 }  // namespace

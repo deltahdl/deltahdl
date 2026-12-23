@@ -140,4 +140,27 @@ TEST(GlobalConstraintCases, ASumOnEachSideRelatesTwoObjects) {
             kAll);
 }
 
+TEST(GlobalConstraintCases, TheOtherObjectsVariableMayBeUsedInAnyOperand) {
+  EXPECT_EQ(
+      CountHeld(Tally(
+          "class A;\n"
+          "  rand bit [3:0] v, w, s, t, q;\n"
+          "  rand bit [1:0] u;\n"
+          "  rand bit b, d;\n"
+          "  int n = 7;\n"
+          "endclass\n",
+          "  rand A a = new;\n"
+          "  rand bit [3:0] x, y, z;\n"
+          "  bit [3:0] k = 5;\n"
+          "  int i = 2;\n"
+          "  constraint c { a.v == 1 + x; a.u == y[1:0]; a.b == y[i];\n"
+          "    a.s[0] == a.d; a.w == $countones(z);\n"
+          "    a.t >= $countones(k); a.q == a.n; }\n",
+          "", "o.randomize()",
+          "o.a.v == 1 + o.x && o.a.u == o.y[1:0] && o.a.b == o.y[2] && "
+          "o.a.s[0] == o.a.d && o.a.w == $countones(o.z) && o.a.t >= 2 && "
+          "o.a.q == 7")),
+      kAll);
+}
+
 }  // namespace

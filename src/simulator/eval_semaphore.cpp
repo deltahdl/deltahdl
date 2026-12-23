@@ -30,11 +30,8 @@ static const Expr* MethodAccessOf(const Expr* expr) {
 }
 
 static std::string_view CalledMethodName(const Expr* expr) {
-  if (const Expr* access = MethodAccessOf(expr)) return access->rhs->text;
-  if (expr->kind == ExprKind::kCall && expr->lhs != nullptr) {
-    return expr->lhs->text;
-  }
-  return {};
+  const Expr* access = MethodAccessOf(expr);
+  return access != nullptr ? access->rhs->text : expr->callee;
 }
 
 SemaphoreObject* SemaphoreCallTarget(const Expr* expr, SimContext& ctx,

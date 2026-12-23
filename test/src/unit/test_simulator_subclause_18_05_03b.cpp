@@ -288,4 +288,20 @@ TEST(SetMembershipRun, ARealIsHeldToEveryFormOfSet) {
             "16\n");
 }
 
+TEST(SetMembershipRun, AnIntegerIsHeldToEveryFormOfSet) {
+  EXPECT_EQ(Held("  int neg[2] = '{-3, -5};\n"
+                 "  bit [3:0] k[2] = '{4, 11};\n"
+                 "  rand int s;\n"
+                 "  rand bit [3:0] a, b, d, e, g, h;\n"
+                 "  rand bit [16:0] w;\n"
+                 "  constraint c { s inside {neg}; a inside {k[1], 9};\n"
+                 "    b inside {[10 +/- 2]}; d inside {[10 +%- 20]};\n"
+                 "    e inside {[$:2]}; g inside {[12:$]};\n"
+                 "    h inside {[9:3], 4}; w inside {[0:70000]}; }\n",
+                 "(o.s == -3 || o.s == -5) && (o.a == 11 || o.a == 9) && "
+                 "o.b >= 8 && o.b <= 12 && o.d >= 8 && o.d <= 12 && "
+                 "o.e <= 2 && o.g >= 12 && o.h == 4 && o.w <= 70000"),
+            "16\n");
+}
+
 }  // namespace

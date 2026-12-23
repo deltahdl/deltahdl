@@ -34,8 +34,7 @@ bool IsDollarBound(const Expr* e) {
 
 bool EnumerateInsideItem(const Expr* elem, RandomizeCtx& rc,
                          std::vector<int64_t>& out) {
-  bool is_range = elem->kind == ExprKind::kSelect && elem->index != nullptr &&
-                  elem->index_end != nullptr;
+  bool is_range = elem->kind == ExprKind::kSelect && elem->index_end != nullptr;
   std::vector<Logic4Vec> members;
   if (!is_range && CollectUnpackedSetMembers(elem, rc.ctx, members)) {
     for (const Logic4Vec& m : members) {
