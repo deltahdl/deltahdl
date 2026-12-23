@@ -9,7 +9,10 @@ namespace delta {
 
 class DiagEngine;
 struct DataType;
+struct Expr;
 struct ModuleDecl;
+
+std::string_view ReferenceRootName(const Expr* e);
 
 void ValidateVirtualInterfaceTarget(const DataType& type, SourceLoc loc,
                                     const ModuleDecl* iface_decl,

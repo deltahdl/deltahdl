@@ -68,14 +68,8 @@ std::pair<VifTypeMap, VifModportMap> BuildScopedVifMaps(
 
 const ModuleDecl* FindInterfaceDeclByName(const CompilationUnit* unit,
                                           std::string_view name) {
-  if (!unit) return nullptr;
   for (const auto* i : unit->interfaces) {
-    if (i && i->name == name && !i->is_extern) return i;
-  }
-  for (const auto* m : unit->modules) {
-    if (m && m->name == name && m->decl_kind == ModuleDeclKind::kInterface) {
-      return m;
-    }
+    if (i->name == name && !i->is_extern) return i;
   }
   return nullptr;
 }
@@ -162,11 +156,9 @@ void CheckResolvedVifClockingAccess(const Expr* e,
   std::string_view block_name = ResolveVifClockingBlockName(e);
   std::string_view sig_name = ResolveVifClockingSignalName(e);
   const auto* iface = FindInterfaceDeclByName(unit, vif_it->second);
-  if (!iface || block_name.empty()) return;
+  if (!iface) return;
 
-  std::string_view modport_name;
-  auto mp_it = vif_mps.find(e->lhs->lhs->text);
-  if (mp_it != vif_mps.end()) modport_name = mp_it->second;
+  const std::string_view modport_name = vif_mps.at(e->lhs->lhs->text);
   const ModportDecl* modport = FindVifModportDecl(iface, modport_name);
 
   bool member_exists = false;
@@ -244,7 +236,6 @@ void CheckArrayOfVifInitElement(const Expr* elem, std::string_view iface_type,
                                 const VifTypeMap& interface_inst_types,
                                 const VifTypeMap& vi_var_interface_types,
                                 DiagEngine& diag) {
-  if (!elem) return;
   if (elem->kind != ExprKind::kIdentifier) return;
   auto inst_it = interface_inst_types.find(elem->text);
   if (inst_it != interface_inst_types.end()) {
@@ -355,20 +346,6 @@ struct IfaceAccessContext {
   }
 };
 
-const ModuleDecl* LookupInterfaceDecl(const CompilationUnit* unit,
-                                      std::string_view name) {
-  if (!unit) return nullptr;
-  for (const auto* i : unit->interfaces) {
-    if (i && i->name == name && !i->is_extern) return i;
-  }
-  for (const auto* m : unit->modules) {
-    if (m && m->name == name && m->decl_kind == ModuleDeclKind::kInterface) {
-      return m;
-    }
-  }
-  return nullptr;
-}
-
 bool IsListableInModport(ModuleItemKind kind) {
   switch (kind) {
     case ModuleItemKind::kNetDecl:
@@ -434,7 +411,7 @@ bool ReachModport(std::string_view base_name, const IfaceAccessContext& ctx,
     }
   }
   if (!bound || reach.modport_name.empty()) return false;
-  reach.iface = LookupInterfaceDecl(ctx.unit, reach.iface_type);
+  reach.iface = FindInterfaceDeclByName(ctx.unit, reach.iface_type);
   reach.mp = FindModport(reach.iface, reach.modport_name);
   return reach.mp != nullptr;
 }

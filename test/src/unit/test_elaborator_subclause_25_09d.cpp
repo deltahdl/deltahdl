@@ -283,4 +283,24 @@ TEST(VirtualInterfaceArrayPattern,
   EXPECT_FALSE(ReportedError(d, "is not compatible", 8, "25.9"));
 }
 
+TEST(VirtualInterfaceArrayPattern, AVirtualInterfaceElementKeepsItsType) {
+  ElabFixture f;
+  const auto& d = Elab(f,
+                       "interface vbus; endinterface\n"
+                       "interface other; endinterface\n"
+                       "module top;\n"
+                       "  vbus w(); vbus s[2]();\n"
+                       "  virtual vbus v; virtual other o;\n"
+                       "  initial begin\n"
+                       "    automatic virtual vbus k[3] = '{v, null, s[1]};\n"
+                       "    automatic virtual vbus m[2] = '{w, o};\n"
+                       "  end\n"
+                       "endmodule\n");
+  EXPECT_FALSE(ErrorOnLine(d, 7));
+  EXPECT_TRUE(ReportedError(d,
+                            "virtual interface 'o' of type 'other' is not "
+                            "compatible with element type 'vbus'",
+                            8, "25.9"));
+}
+
 }  // namespace

@@ -14,21 +14,15 @@
 
 namespace delta {
 
-namespace {
-
 std::string_view ReferenceRootName(const Expr* e) {
-  while (e != nullptr) {
-    if (e->kind == ExprKind::kIdentifier) return e->text;
-    if (e->lhs != nullptr) {
-      e = e->lhs;
-    } else if (e->base != nullptr) {
-      e = e->base;
-    } else {
-      break;
-    }
+  while (e->kind != ExprKind::kIdentifier) {
+    e = e->lhs != nullptr ? e->lhs : e->base;
+    if (e == nullptr) return {};
   }
-  return {};
+  return e->text;
 }
+
+namespace {
 
 bool NodeIsExternalReference(
     const Expr* e, const std::unordered_set<std::string_view>& local) {

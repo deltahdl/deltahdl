@@ -635,4 +635,38 @@ TEST(VirtualInterfaceElaboration,
       {"interface I; endinterface ", "virtual I v;", "initial v = null;"}));
 }
 
+TEST(VirtualInterfaceClockingAccess, ASignalTheClockingBlockDoesNotList) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface ifc; logic clk, a, b;\n"
+      "  clocking cb @(posedge clk); input a; endclocking\n"
+      "endinterface\n"
+      "module top;\n"
+      "  ifc i(); virtual ifc v; logic x;\n"
+      "  initial begin\n"
+      "    v = i;\n"
+      "    x = v.cb.a;\n"
+      "    x = v.cb.b;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  constexpr const char* kNotListed =
+      "'b' is not a signal of clocking block 'cb' in interface 'ifc'";
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kNotListed, 9, "25.9.1"));
+  EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), 8));
+}
+
+TEST(VirtualInterfaceClockingAccess, ANameCutOffAfterItsDotIsNoSignal) {
+  ElabFixture f;
+  ElaborateSrcAllowingParseErrors(
+      "interface ifc; logic clk, a;\n"
+      "  clocking cb @(posedge clk); input a; endclocking\n"
+      "endinterface\n"
+      "module top; virtual ifc v; logic x;\n"
+      "  initial x = v.cb.",
+      f, "top");
+  EXPECT_NE(FindDiag(f, "expected identifier, got "), nullptr);
+  EXPECT_EQ(FindDiag(f, "is not a signal of clocking block"), nullptr);
+}
+
 }  // namespace

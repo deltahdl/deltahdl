@@ -572,4 +572,97 @@ TEST(VirtualInterfaceOutsideReference, ReferenceInAnyOperandIsRefused) {
   }
 }
 
+TEST(VirtualInterfaceClockingAccess, MembersOfADeclaredAndANestedInterface) {
+  ElabFixture f;
+  ElaborateSrc(
+      "extern interface ifc;\n"
+      "interface ifc; logic clk, a;\n"
+      "  clocking cb @(posedge clk); input a; endclocking\n"
+      "  modport mp(input a, clocking cb);\n"
+      "endinterface\n"
+      "module top;\n"
+      "  interface bus; logic clk, a;\n"
+      "    clocking cb @(posedge clk); input a; endclocking\n"
+      "    modport mp(input a, clocking cb);\n"
+      "  endinterface\n"
+      "  ifc i(); bus b(); virtual ifc.mp v; virtual bus.mp w; logic x;\n"
+      "  initial begin\n"
+      "    v = i; w = b;\n"
+      "    x = v.cb.a;\n"
+      "    x = w.cb.a;\n"
+      "    x = v.a;\n"
+      "    x = w.a;\n"
+      "  end\n"
+      "endmodule\n",
+      f, "top");
+  for (uint32_t line = 13; line <= 17; ++line)
+    EXPECT_TRUE(NoErrorOnLine(f, line)) << line;
+}
+
+TEST(VirtualInterfaceClockingAccess, MembersOfTheInterfacesGenerateBlocks) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface ifc #(parameter P = 1);\n"
+      "  if (P) begin : g logic s; end else begin : h logic s; end\n"
+      "  case (P) 1: begin : c logic s; end default: logic u; endcase\n"
+      "  if (P) logic n;\n"
+      "endinterface\n"
+      "module top;\n"
+      "  ifc i(); ifc #(.P(0)) j();\n"
+      "  virtual ifc v; virtual ifc #(.P(0)) w; logic x;\n"
+      "  initial begin\n"
+      "    v = i; w = j;\n"
+      "    x = v.g.s;\n"
+      "    x = w.h.s;\n"
+      "    x = v.c.s;\n"
+      "    x = v.zz.s;\n"
+      "    x = v.genblk3.n;\n"
+      "  end\n"
+      "endmodule\n",
+      f, "top");
+  for (const uint32_t kLine : {11u, 12u, 13u})
+    EXPECT_TRUE(NoErrorOnLine(f, kLine)) << kLine;
+  const auto& diags = f.diag.Diagnostics();
+  EXPECT_TRUE(ReportedError(
+      diags, "'zz' is not a clocking block or member of interface 'ifc'", 14,
+      "25.9"));
+  EXPECT_TRUE(ReportedError(
+      diags, "'genblk3' is not a clocking block or member of interface 'ifc'",
+      15, "25.9"));
+}
+
+TEST(VirtualInterfaceElaboration, NoOtherOperatorTakesAVirtualInterface) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface ifc; endinterface\n"
+      "module top;\n"
+      "  virtual ifc v; int n; logic b;\n"
+      "  initial begin\n"
+      "    if (!v) b = 1;\n"
+      "    if (b && v) b = 0;\n"
+      "    v++;\n"
+      "    n++; b = n inside {[0:1]};\n"
+      "  end\n"
+      "endmodule\n",
+      f, "top");
+  for (const uint32_t kLine : {5u, 6u, 7u}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "operator is not allowed on virtual interface",
+                              kLine, "25.9"))
+        << kLine;
+  }
+  EXPECT_TRUE(NoErrorOnLine(f, 8));
+}
+
+TEST(VirtualInterfaceOutsideReference, AMemberOfAnElementOrACastIsInside) {
+  EXPECT_TRUE(
+      ElabOk("interface ifc;\n"
+             "  typedef struct { int f; } s_t;\n"
+             "  s_t arr[2]; wire [31:0] y;\n"
+             "  int n = string'(\"abc\").len();\n"
+             "  assign y = arr[0].f;\n"
+             "endinterface\n"
+             "module top; ifc i(); virtual ifc v; endmodule\n"));
+}
+
 }  // namespace

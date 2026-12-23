@@ -18,6 +18,7 @@
 #include "elaborator/sensitivity.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/virtual_interface_modports.h"
+#include "elaborator/virtual_interface_target.h"
 #include "lexer/token.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
@@ -284,20 +285,6 @@ static bool IsVirtualInterfaceVar(const Expr* e, const TypeMap& types) {
   return it != types.end() && it->second == DataTypeKind::kVirtualInterface;
 }
 
-static std::string_view ReferenceRootName(const Expr* e) {
-  while (e != nullptr) {
-    if (e->kind == ExprKind::kIdentifier) return e->text;
-    if (e->lhs != nullptr) {
-      e = e->lhs;
-    } else if (e->base != nullptr) {
-      e = e->base;
-    } else {
-      break;
-    }
-  }
-  return {};
-}
-
 static bool ExprUsesVirtualInterface(const Expr* e, const TypeMap& types) {
   if (!e) return false;
   if (IsVirtualInterfaceVar(e, types)) return true;
@@ -475,8 +462,8 @@ static void ReportViOperation(const Expr* e, const ViExprTables& tables,
                               DiagEngine& diag) {
   const TypeMap& types = tables.types;
   if (e->kind == ExprKind::kBinary) {
-    bool lhs_vi = e->lhs && IsVirtualInterfaceVar(e->lhs, types);
-    bool rhs_vi = e->rhs && IsVirtualInterfaceVar(e->rhs, types);
+    bool lhs_vi = IsVirtualInterfaceVar(e->lhs, types);
+    bool rhs_vi = IsVirtualInterfaceVar(e->rhs, types);
     if ((lhs_vi || rhs_vi) && !IsAllowedVirtualInterfaceBinaryOp(e->op)) {
       diag.Error(e->range.start, "operator is not allowed on virtual interface",
                  Subclause("25.9"));
