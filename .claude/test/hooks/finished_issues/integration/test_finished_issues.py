@@ -21,14 +21,24 @@ print(told["printed"])
 sys.exit(told["code"])
 """
 UNKNOWN = {"type": "NOT_FOUND", "message": "no issue has the number"}
+TESTS = """
+TEST(Area, Passes) {}
+TEST_F(Area, DISABLED_Waits) {}
+TEST(
+    DISABLED_Whole, Suite) {}
+TEST_P(Form, Runs) {}
+TEST_P(Other, Runs) {}
+INSTANTIATE_TEST_SUITE_P(DISABLED_Every, Form,
+INSTANTIATE_TEST_SUITE_P(Each, Other,
+"""
 
 
 def said(repository: dict[str, Any] | None, *errors: dict[str, str]) -> str:
     return json.dumps({"data": {"repository": repository}, "errors": list(errors)})
 
 
-def opened(state: str = "OPEN") -> dict[str, Any]:
-    return {"state": state, "body": "A problem.", "labels": {"nodes": []}}
+def opened(state: str = "OPEN", body: str = "A problem.", label: str = "§7") -> dict[str, Any]:
+    return {"state": state, "body": body, "labels": {"nodes": [{"name": label}]}}
 
 
 @pytest.fixture(name="github")
@@ -64,7 +74,8 @@ def fixture_name_issue(repository: Path, git: Callable[..., str]) -> Callable[..
 def fixture_problems(repository: Path) -> Callable[..., list[str]]:
     def find(sha: str) -> list[str]:
         mark = repository / ".git" / finished_issues.MARK
-        return finished_issues.problems(repository, mark, sha, frozenset())
+        gaps = ["delta::(anonymous namespace)::Find"]
+        return finished_issues.problems(repository, mark, sha, frozenset(), gaps)
 
     return find
 
@@ -159,3 +170,63 @@ def test_the_batch_waits_when_github_does_not_answer(
     assert (told.startswith("GitHub did not say"), "3 tries, the last ending in" in told) == (
         True, True
     )
+
+
+@pytest.fixture(name="push_tests")
+def fixture_push_tests(
+    repository: Path, git: Callable[..., str], name_issue: Callable[..., str]
+) -> Callable[..., str]:
+    def push(*numbers: int) -> str:
+        (repository / "test/src/unit/test_main.cpp").write_text(TESTS)
+        git(repository, "add", "--all")
+        return name_issue(*numbers)
+
+    return push
+
+
+@pytest.mark.parametrize(
+    ("body", "label"),
+    [
+        ("`Area.DISABLED_Waits`", "§7"),
+        ("`DISABLED_Whole.Suite`", "§7"),
+        ("`DISABLED_Every/Form`", "§7"),
+        ("`delta::(anonymous namespace)::Find(int)`", "assert-coverage-unit-tests"),
+    ],
+)
+def test_an_issue_the_run_shows_unsolved_is_left_open_with_nothing_more_to_say(
+    github: SimpleNamespace,
+    push_tests: Callable[..., str],
+    problems: Callable[..., list[str]],
+    body: str,
+    label: str,
+) -> None:
+    github.answer(said({"i5": opened("OPEN", body, label)}))
+    assert problems(push_tests(5)) == []
+
+
+def test_the_issues_the_run_shows_nothing_against_are_named_to_be_taken_first(
+    github: SimpleNamespace, push_tests: Callable[..., str], problems: Callable[..., list[str]]
+) -> None:
+    bodies = {"i5": "`Area.Passes`", "i6": "`Form.Runs`", "i7": "`Other.Runs`", "i8": "A problem."}
+    github.answer(said({key: opened("OPEN", body) for key, body in bodies.items()}))
+    told = problems(push_tests(5, 6, 7, 8))[0]
+    assert told.partition(" The 4 left: ")[2].partition(finished_issues.FIRST)[2] == ": #5, #7."
+
+
+def test_no_issue_is_named_to_be_taken_first_when_none_looks_solved(
+    github: SimpleNamespace, push_tests: Callable[..., str], problems: Callable[..., list[str]]
+) -> None:
+    github.answer(said({"i5": opened()}))
+    assert finished_issues.FIRST not in problems(push_tests(5))[0]
+
+
+def test_a_tree_without_tests_shows_no_issue_unsolved(
+    github: SimpleNamespace,
+    repository: Path,
+    git: Callable[..., str],
+    name_issue: Callable[..., str],
+    problems: Callable[..., list[str]],
+) -> None:
+    git(repository, "rm", "--quiet", "-r", "test")
+    github.answer(said({"i5": opened("OPEN", "`Area.DISABLED_Waits`")}))
+    assert " The 1 left: #5 (" in problems(name_issue(5))[0]

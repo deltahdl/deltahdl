@@ -221,7 +221,9 @@ def batch_problems(root: Path, skipped: frozenset[str] = NONE) -> list[str]:
             " whether its run is green is unknown, and the next batch of coverage gaps waits for"
             f" it: judge it with python3 .claude/scripts/judge_run.py {latest} first."
         ]
-    return finished_issues.problems(root, path.with_name(finished_issues.MARK), latest, skipped)
+    mark = path.with_name(finished_issues.MARK)
+    gaps = [told["name"] for told in failures(path)]
+    return finished_issues.problems(root, mark, latest, skipped, gaps)
 
 
 def commit_problems(root: Path, message: str, skipped: frozenset[str] = NONE) -> list[str]:

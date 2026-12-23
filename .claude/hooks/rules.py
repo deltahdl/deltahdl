@@ -240,7 +240,9 @@ commit that names it, and until all are settled every edit, commit and push that
 is refused. Settle each against the last run. Once its own problem is shown solved, close it by \
 the closing rules. Where a case of it is left, give its body a section '{OPEN_HEADING}' that names \
 the commit written beside it here and says which cases are left and what each still needs. An \
-issue labelled '{DECISION_LABEL}', or with a label autopilot skips, is left as it is."""
+issue labelled '{DECISION_LABEL}', or with a label autopilot skips, is left as it is. So is one \
+that names a test still disabled at that run's commit, or a coverage issue that names a function \
+the run still lists a gap of: neither is listed here."""
 
 CLOSE_RULES = """\
 Before closing this issue:

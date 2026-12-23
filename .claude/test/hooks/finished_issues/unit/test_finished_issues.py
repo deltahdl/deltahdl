@@ -48,5 +48,32 @@ def test_an_open_issue_is_settled_by_its_body_or_by_a_label_that_leaves_it_to_a_
     assert finished_issues.unsettled(answer, COMMIT, frozenset(["later"])) is expected
 
 
-def test_a_number_that_is_no_issue_is_settled() -> None:
-    assert not finished_issues.unsettled(None, COMMIT, frozenset())
+RUN = finished_issues.Run(
+    frozenset(["Area.Passes", "Area.AlsoPasses"]),
+    frozenset(["Area.Waits", "Every/Form"]),
+    frozenset(["Find", "Loader::Read"]),
+)
+
+
+@pytest.mark.parametrize(
+    ("body", "label", "expected"),
+    [
+        ("- `Area.DISABLED_Waits`", "§7", (True, False)),
+        ("- `DISABLED_Area.Waits` and `Area.Passes`", "§7", (True, True)),
+        ("- `DISABLED_Every/Form.Runs/3`", "§7", (True, False)),
+        ("- `Area.Passes`: a case", "§7", (False, True)),
+        ("- `Area.Gone`: a case of `s.k`", "§7", (False, False)),
+        ("- `delta::(anonymous namespace)::Find(int)`", "assert-coverage-unit-tests", (True, True)),
+        ("- `delta::Loader::Read`: line 3", "assert-coverage-integration-tests", (True, True)),
+        ("- `delta::Loader::Write`: line 3", "assert-coverage-unit-tests", (False, True)),
+        ("- `delta::Loader::Read` drops a byte", "§7", (False, False)),
+        ("Nothing is named.", "assert-coverage-unit-tests", (False, False)),
+        (None, "§7", (False, False)),
+    ],
+)
+def test_the_tests_and_functions_an_issue_names_tell_how_it_stands(
+    body: str | None, label: str, expected: tuple[bool, bool]
+) -> None:
+    answer = {"state": "OPEN", "body": body, "labels": {"nodes": [{"name": label}]}}
+    told = finished_issues.still_open(answer, RUN), finished_issues.looks_solved(answer, RUN)
+    assert told == expected
