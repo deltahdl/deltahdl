@@ -637,15 +637,6 @@ void Parser::ParseImplicitTypeOrInst(std::vector<ModuleItem*>& items) {
     ParseScopedTypeOrInst(name_tok, items);
     return;
   }
-  if (known_types_.count(name_tok.text) != 0) {
-    DataType dtype = MakeNamedType(name_tok.text);
-    if (Check(TokenKind::kHash) && known_nettypes_.count(name_tok.text) == 0) {
-      Consume();
-      dtype.type_params = ParseTypeParamList();
-    }
-    ParseVarDeclList(items, dtype);
-    return;
-  }
   if (known_udps_.count(name_tok.text) != 0 || AtUdpOnlyInstanceForm()) {
     if (InProgramBlock()) {
       diag_.Error(name_tok.loc, "primitive instances not allowed in programs",
