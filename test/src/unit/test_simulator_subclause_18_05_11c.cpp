@@ -231,4 +231,10 @@ TEST(FunctionsInConstraintCases, AnAcyclicChainIsSolvedWithoutAReport) {
   }
 }
 
+TEST(FunctionsInConstraintCases, ASoftConstraintOnTheArgumentIsMetAfterIt) {
+  EXPECT_EQ(HeldAt(ItemPlace::kClassBlock, "x != id(y); soft (x ^ y) == 5;",
+                   "(o.x ^ o.y) == 5"),
+            "16\n");
+}
+
 }  // namespace

@@ -345,8 +345,7 @@ bool AllCommittedSoftConstraintsHold(
     const std::function<bool(const ConstraintExpr&)>& eval) {
   for (const auto* c : soft) {
     if (!ConstraintReady(*c, committed)) continue;
-    const ConstraintExpr* inner = c->inner ? c->inner : nullptr;
-    if (inner && !eval(*inner)) return false;
+    if (!eval(*c->inner)) return false;
   }
   return true;
 }

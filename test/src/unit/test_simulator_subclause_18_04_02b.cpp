@@ -171,4 +171,33 @@ TEST(RandcCycleRun, AConstraintTurnedOffRestartsThePermutation) {
   EXPECT_EQ(out, "0 15\n");
 }
 
+TEST(RandcModifierRun, AnEnumWithAZConstantCyclesThroughItsTwoStateOnes) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "typedef enum logic [1:0] {A = 2'b00, B = 2'b01, Z = 2'bzz} e_t;\n"
+      "class C; randc e_t v; endclass\n"
+      "module t;\n"
+      "  int bad = 0;\n"
+      "  bit [1:0] seen;\n"
+      "  initial begin\n"
+      "    static C c = new;\n"
+      "    repeat (6) begin\n"
+      "      seen = 0;\n"
+      "      repeat (2) begin\n"
+      "        if (c.randomize() != 1) bad++;\n"
+      "        case (c.v)\n"
+      "          A: seen[0] = 1;\n"
+      "          B: seen[1] = 1;\n"
+      "          default: bad++;\n"
+      "        endcase\n"
+      "      end\n"
+      "      if (seen != 2'b11) bad++;\n"
+      "    end\n"
+      "    $display(\"%0d\", bad);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "0\n");
+}
+
 }  // namespace

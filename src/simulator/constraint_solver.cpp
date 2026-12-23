@@ -142,16 +142,9 @@ int64_t DrawRandcRangeValue(RandVariable& var,
     }
   }
 
-  for (uint64_t offset = 0; offset < range_size; ++offset) {
-    auto v = static_cast<int64_t>(static_cast<uint64_t>(var.min_val) + offset);
-    if (history.find(v) == history.end()) {
-      history.insert(v);
-      return v;
-    }
-  }
-  history.clear();
-  history.insert(var.min_val);
-  return var.min_val;
+  int64_t next = var.min_val;
+  while (!history.insert(next).second) ++next;
+  return next;
 }
 
 }  // namespace

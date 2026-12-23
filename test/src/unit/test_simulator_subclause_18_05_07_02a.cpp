@@ -355,4 +355,15 @@ TEST(ArrayReductionConstraint, EmptyReductionYieldsOperatorIdentity) {
   EXPECT_FALSE(solver2.Solve());
 }
 
+TEST(ArrayReductionConstraint, AReductionOfOneWideElementFixesIt) {
+  ConstraintSolver solver(42);
+  solver.AddVariable(MakeVar("e0", 10, 100000, 32));
+  ConstraintBlock block;
+  block.constraints.push_back(
+      Reduction(ArrayReductionOp::kXor, {"e0"}, ConstraintKind::kEqual, 4096));
+  solver.AddConstraintBlock(block);
+  ASSERT_TRUE(solver.Solve());
+  EXPECT_EQ(solver.GetValue("e0"), 4096);
+}
+
 }  // namespace

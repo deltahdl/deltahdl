@@ -241,4 +241,36 @@ TEST(DistributionRun, AWeightIsItsWholeUnsignedValue) {
   EXPECT_EQ(out, "20 20 20 20\n");
 }
 
+TEST(DistributionRun, ARealDrawKeepsToTheValuesItsItemsWeigh) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "class M;\n"
+      "  rand real a, b, c, d, e;\n"
+      "  constraint ka { a >= 0.0; a <= 4.0;\n"
+      "    a dist { [1.0:3.0] :/ 0, 3.5 := 0, default :/ 1 }; }\n"
+      "  constraint kb { b == 3.0; b dist { 1.0 := 0, default :/ 1 }; }\n"
+      "  constraint kc { c >= 0.0; c <= 1.0;\n"
+      "    c dist { [0.0:1.0] :/ 1, default :/ 64'hffff_ffff_ffff_fffe }; }\n"
+      "  constraint kd { d dist { [2.5:2.5] :/ 1 }; }\n"
+      "  constraint ke { e > 1.0; e < 4.0;\n"
+      "    e dist { 0.25 := 64'hffff_ffff_ffff_fffe, 2.0 := 1 }; }\n"
+      "endclass\n"
+      "module t;\n"
+      "  int bad = 0;\n"
+      "  initial begin\n"
+      "    static M m = new;\n"
+      "    repeat (100) begin\n"
+      "      if (m.randomize() != 1) bad++;\n"
+      "      if (!((m.a >= 0.0 && m.a < 1.0) ||\n"
+      "            (m.a > 3.0 && m.a <= 4.0)) || m.a == 3.5) bad++;\n"
+      "      if (m.b != 3.0 || m.d != 2.5 || m.e != 2.0) bad++;\n"
+      "      if (!(m.c >= 0.0 && m.c <= 1.0)) bad++;\n"
+      "    end\n"
+      "    $display(\"%0d\", bad);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "0\n");
+}
+
 }  // namespace

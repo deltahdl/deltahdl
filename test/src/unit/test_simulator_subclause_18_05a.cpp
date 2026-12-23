@@ -272,4 +272,51 @@ TEST(Constraint, ScopeRandomizeSetMembershipOverAnIntIsDrawnFromTheSet) {
   EXPECT_EQ(RunAndGet(src, "good"), 1u);
 }
 
+TEST(Constraint, TheOneValueInTwoSetsAndTheRangeIsFound) {
+  ConstraintSolver solver(42);
+  RandVariable v;
+  v.name = "x";
+  v.min_val = 100;
+  v.max_val = 1000000000;
+  solver.AddVariable(v);
+
+  ConstraintExpr first;
+  first.kind = ConstraintKind::kSetMembership;
+  first.var_name = "x";
+  first.set_values = {7, 50, 500000, 2000000000};
+  ConstraintExpr second = first;
+  second.set_values = {9, 50, 500000, 2000000000};
+  ConstraintExpr both;
+  both.kind = ConstraintKind::kImplication;
+  both.cond_refs.emplace();
+  both.cond_fn = [](const std::unordered_map<std::string, int64_t>&) {
+    return true;
+  };
+  both.sub_constraints = {first, second};
+  ConstraintBlock block;
+  block.constraints = {both};
+  solver.AddConstraintBlock(block);
+
+  ASSERT_TRUE(solver.Solve());
+  EXPECT_EQ(solver.GetValue("x"), 500000);
+}
+
+TEST(Constraint, AVariableEqualToAnotherTakesTheValueItsTwoSetsShare) {
+  const char* src =
+      "class C;\n"
+      "  rand int x, y;\n"
+      "  constraint c { x == 5; y inside {5, [1000:2000]};\n"
+      "    y inside {5, [3000:60000]}; y == x; }\n"
+      "endclass\n"
+      "module t;\n"
+      "  int good = 1;\n"
+      "  initial begin\n"
+      "    static C o = new;\n"
+      "    repeat (5)\n"
+      "      if (o.randomize() != 1 || o.x != 5 || o.y != 5) good = 0;\n"
+      "  end\n"
+      "endmodule\n";
+  EXPECT_EQ(RunAndGet(src, "good"), 1u);
+}
+
 }  // namespace

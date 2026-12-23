@@ -285,4 +285,68 @@ TEST(ConstraintSolving, MultipleExpressionsInOneBlock) {
   EXPECT_LT(solver.GetValue("y"), 30);
 }
 
+RandVariable Within(const char* name, int64_t lo, int64_t hi) {
+  RandVariable v;
+  v.name = name;
+  v.min_val = lo;
+  v.max_val = hi;
+  return v;
+}
+
+ConstraintExpr Compared(ConstraintKind kind, const char* name, int64_t value) {
+  ConstraintExpr c;
+  c.kind = kind;
+  c.var_name = name;
+  c.lo = value;
+  return c;
+}
+
+ConstraintExpr Under(ConstraintKind kind, const char* name, int64_t value,
+                     const ConstraintExpr& then) {
+  ConstraintExpr c;
+  c.kind = kind;
+  c.ref_vars = {"x"};
+  c.cond_var = name;
+  c.cond_value = value;
+  c.sub_constraints = {then};
+  return c;
+}
+
+DistWeight OfWeightOne(int64_t value) {
+  DistWeight w;
+  w.value = value;
+  return w;
+}
+
+TEST(ConstraintSolving, ADistributionTakesOnlyWhatItsConditionsAllow) {
+  using K = ConstraintKind;
+  ConstraintSolver solver(42);
+  solver.AddVariable(Within("x", 0, 100));
+  solver.AddVariable(Within("y", 1, 1));
+
+  ConstraintExpr dist;
+  dist.kind = K::kDist;
+  dist.var_name = "x";
+  dist.dist_weights = {OfWeightOne(10), OfWeightOne(20), OfWeightOne(30)};
+  ConstraintExpr own_else =
+      Under(K::kIfElse, "x", 20, Compared(K::kEqual, "x", 30));
+  own_else.else_constraints = {Compared(K::kNotEqual, "x", 20)};
+  ConstraintExpr other_else =
+      Under(K::kIfElse, "x", 30, Compared(K::kEqual, "x", 30));
+  other_else.else_constraints = {Compared(K::kEqual, "y", 1)};
+
+  ConstraintBlock block;
+  block.constraints = {
+      dist,
+      Under(K::kImplication, "x", 10, Compared(K::kEqual, "x", 20)),
+      own_else,
+      other_else,
+      Under(K::kImplication, "y", 1, Compared(K::kEqual, "x", 30)),
+      Under(K::kImplication, "x", 30, Compared(K::kEqual, "y", 1))};
+  solver.AddConstraintBlock(block);
+  ASSERT_TRUE(solver.Solve());
+  EXPECT_EQ(solver.GetValue("x"), 30);
+  EXPECT_EQ(solver.GetValue("y"), 1);
+}
+
 }  // namespace

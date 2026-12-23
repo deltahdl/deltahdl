@@ -389,4 +389,27 @@ TEST(RandcModifierCyclicFromSource, StaticRandcSharesOneCycleAcrossInstances) {
   EXPECT_EQ(RunAndGet(src, "good"), 1u);
 }
 
+void ExpectTheLastOfTheCycle(bool named) {
+  constexpr int64_t kLast = 65535;
+  for (uint32_t seed = 1; seed <= 4; ++seed) {
+    RandVariable v = MakeRandc("x", 0, kLast);
+    for (int64_t k = 0; k < kLast; ++k) v.randc_history.insert(k);
+    if (named) {
+      for (int64_t k = 0; k <= kLast; ++k) v.enum_values.push_back(k);
+    }
+    ConstraintSolver solver(seed);
+    solver.AddVariable(v);
+    ASSERT_TRUE(solver.Solve());
+    EXPECT_EQ(solver.GetValue("x"), kLast);
+  }
+}
+
+TEST(RandcModifierCyclic, TheLastValueOfAWideRangeIsStillDrawn) {
+  ExpectTheLastOfTheCycle(false);
+}
+
+TEST(RandcModifierCyclic, TheLastValueOfAWideEnumIsStillDrawn) {
+  ExpectTheLastOfTheCycle(true);
+}
+
 }  // namespace
