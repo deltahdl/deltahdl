@@ -20,6 +20,7 @@ namespace delta {
 
 ScopeMap ClassConstantScope(const ClassTypeInfo* cls) {
   std::vector<std::string_view> names;
+  names.reserve(cls->decl->params.size());
   for (const auto& [kPname, kPexpr] : cls->decl->params)
     names.push_back(kPname);
   for (const auto* m : cls->decl->members) {

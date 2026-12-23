@@ -98,6 +98,7 @@ static void BindTypeParam(const ClassTypeInfo& cls, size_t i, SimContext& ctx) {
 
 static std::vector<size_t> ParamsWithAValue(const ClassTypeInfo& cls) {
   std::vector<size_t> held;
+  held.reserve(cls.decl->params.size());
   for (size_t i = 0; i < cls.decl->params.size(); ++i) held.push_back(i);
   std::erase_if(held, [&cls](size_t i) {
     return !cls.static_properties.contains(
