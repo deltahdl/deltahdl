@@ -1,6 +1,6 @@
 ---
 name: ci-jobs-wait-only-on-what-they-read
-description: "In deltahdl.yml no job runs once a job it waits on failed, so no job carries a condition that lets it; a job names another in `needs` only to read its artifact or output, save ten that wait for order: prune-ccache, on every job that saves a cache it prunes; lint-tests-with-clang-tidy, on lint-src-with-clang-tidy; the src definition scan, on lint-tests-with-clang-tidy; the lib/cpp definition scan, on the src definition report; the integration test build, on the unit test run; each tier's test run (unit, integration, supplemental e2e) and run-sv-tests, on that tier's assert-...-are-...-tests job; and the supplemental e2e tier check, on the integration test run"
+description: "In deltahdl.yml no job runs once a job it waits on failed, so no job carries a condition that lets it; a job names another in `needs` only to read its artifact or output, save eleven that wait for order: prune-ccache, on every job that saves a cache it prunes; lint-tests-with-clang-tidy, on lint-src-with-clang-tidy; the src definition scan, on lint-tests-with-clang-tidy; the lib/cpp definition scan, on the src definition report; the coverage compile of libdeltahdl, on the lib/cpp definition report; the integration test build, on the unit test run; each tier's test run (unit, integration, supplemental e2e) and run-sv-tests, on that tier's assert-...-are-...-tests job; and the supplemental e2e tier check, on the integration test run"
 metadata:
   node_type: memory
   type: feedback
@@ -9,17 +9,18 @@ metadata:
 
 # CI jobs wait only on what they read
 
-In `.github/workflows/deltahdl.yml` a job lists another under `needs` only when it downloads that job's artifact or reads its output. Ten jobs wait for order besides, each by the user's choice:
+In `.github/workflows/deltahdl.yml` a job lists another under `needs` only when it downloads that job's artifact or reads its output. Eleven jobs wait for order besides, each by the user's choice:
 
 - `prune-ccache` deletes superseded cache entries, so it waits for every job that saves one, and names each of them that no other job it names already waits on.
 - `lint-tests-with-clang-tidy` waits for `lint-src-with-clang-tidy`, `assert-cpp-definition-is-used-in-src-scan` for `lint-tests-with-clang-tidy`, and `assert-cpp-definition-is-used-in-lib-cpp-scan` for `assert-cpp-definition-is-used-in-src-report`. The source lint, the test lint and the src scan each run in 14 shards, the lib/cpp scan in 17.
+- `compile-libdeltahdl-for-coverage-testing` waits for `assert-cpp-definition-is-used-in-lib-cpp-report`, so nothing is compiled for coverage, and no test built or run on it, until the lint and definition jobs have passed.
 - `build-integration-tests-for-coverage` waits for `run-unit-tests-for-coverage`.
 - `run-unit-tests-for-coverage`, `run-integration-tests-for-coverage` and `run-supplemental-e2e-tests-for-coverage` each wait for their tier's `assert-…-are-…-tests` job, and `run-sv-tests-for-coverage` for the e2e one.
 - `assert-supplemental-e2e-tests-are-e2e-tests` waits for `run-integration-tests-for-coverage`.
 
 No job runs once a job it waits on has failed, been skipped or been cancelled. GitHub does this for a job with no `if`, and for one whose `if` calls none of `always()`, `cancelled()`, `failure()` and `success()`, so no job of this workflow overrides it. The jobs that run only when a script changed carry `!cancelled() && !failure()` beside that test, which stops them too.
 
-**Why:** On 2026-12-19 the user had every unnecessary `needs` removed, so that a run shows its failures together. On 2026-12-23 they put the lint and definition jobs in a chain and asked that no job run after one it depends on failed. That replaced every earlier exception, the one of the same morning included, by which the unit tests ran after a failed tier check, and those by which the integration and e2e jobs went on after a failed unit run.
+**Why:** On 2026-12-19 the user had every unnecessary `needs` removed, so that a run shows its failures together. On 2026-12-23 they put the lint and definition jobs in a chain and asked that no job run after one it depends on failed. That replaced every earlier exception, the one of the same morning included, by which the unit tests ran after a failed tier check, and those by which the integration and e2e jobs went on after a failed unit run. Later that day they put the coverage compile at the end of that chain.
 
 **How to apply:**
 

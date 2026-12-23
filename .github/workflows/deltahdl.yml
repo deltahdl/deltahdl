@@ -2182,7 +2182,9 @@ jobs:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
     name: compile-libdeltahdl-for-coverage-testing-shard-${{ matrix.shard }}
-    needs: cache-googletest
+    needs:
+      - assert-cpp-definition-is-used-in-lib-cpp-report
+      - cache-googletest
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
     runs-on: ubuntu-latest
@@ -3029,7 +3031,6 @@ jobs:
   prune-ccache:
     if: github.ref_name == 'main'
     needs:
-      - assert-cpp-definition-is-used-in-lib-cpp-report
       - build-integration-tests-for-coverage
       - clang-include-cleaner-headers
       - determine-testing-tier-of-source-code
