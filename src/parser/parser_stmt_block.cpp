@@ -109,9 +109,7 @@ Stmt* Parser::ParseBlockStmt(std::string_view prefix_label) {
     } else if (!RejectMisplacedStmtLabel()) {
       before_stmts = false;
       auto* s = ParseStmt();
-      if (s != nullptr) {
-        stmt->stmts.push_back(s);
-      }
+      stmt->stmts.push_back(s);
     }
   }
   Expect(TokenKind::kKwEnd, Subclause("9.3.1"));
@@ -147,7 +145,7 @@ Stmt* Parser::ParseForkStmt(std::string_view prefix_label) {
     } else if (!RejectMisplacedStmtLabel()) {
       before_stmts = false;
       auto* s = ParseStmt();
-      if (s != nullptr) stmt->fork_stmts.push_back(s);
+      stmt->fork_stmts.push_back(s);
     }
   }
   if (Check(TokenKind::kKwJoin) || Check(TokenKind::kKwJoinAny) ||

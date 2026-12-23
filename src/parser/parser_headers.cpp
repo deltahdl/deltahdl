@@ -35,7 +35,7 @@ void ReportUnwrittenHeaderParts(const ModuleDecl& decl,
   if (kChecker && decl.has_wildcard_ports) {
     diag.Error(at.ports_loc, "a checker header has no ( .* ) form",
                Subclause("A.1.2"));
-  } else if (decl.is_extern && decl.has_wildcard_ports) {
+  } else if (decl.is_extern) {
     diag.Error(at.ports_loc,
                "an extern declaration's header has no ( .* ) form",
                Subclause("A.1.2"));

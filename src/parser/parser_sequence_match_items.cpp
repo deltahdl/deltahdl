@@ -59,7 +59,7 @@ bool ParserPropertySpecHelpers::AheadIsSubroutineCall(Parser& p) {
 
 Expr* ParserPropertySpecHelpers::ParseAttachedCall(Parser& p) {
   Expr* callee = p.ParseExpr();
-  if (callee == nullptr || callee->kind == ExprKind::kCall ||
+  if (callee->kind == ExprKind::kCall ||
       callee->kind == ExprKind::kSystemCall) {
     return callee;
   }

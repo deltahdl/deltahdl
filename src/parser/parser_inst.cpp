@@ -430,10 +430,9 @@ static ModuleItemKind AlwaysKindToItemKind(AlwaysKind kind) {
       return ModuleItemKind::kAlwaysCombBlock;
     case AlwaysKind::kAlwaysFF:
       return ModuleItemKind::kAlwaysFFBlock;
-    case AlwaysKind::kAlwaysLatch:
+    default:
       return ModuleItemKind::kAlwaysLatchBlock;
   }
-  return ModuleItemKind::kAlwaysBlock;
 }
 
 static void ReportNullProcedureBody(const Stmt* body, SourceLoc loc,

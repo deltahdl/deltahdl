@@ -124,8 +124,7 @@ DataType Parser::ParseEnumBody(const DataType& base) {
 
 Expr* Parser::ParseEnumRangeBound() {
   Expr* bound = ParseExpr();
-  if (bound != nullptr &&
-      (bound->kind != ExprKind::kIntegerLiteral || bound->is_parenthesized)) {
+  if (bound->kind != ExprKind::kIntegerLiteral || bound->is_parenthesized) {
     diag_.Error(bound->range.start,
                 "enumeration range bound must be an integral number",
                 Subclause("6.19.2"));

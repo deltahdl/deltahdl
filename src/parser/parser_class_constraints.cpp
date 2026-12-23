@@ -248,7 +248,6 @@ bool Parser::TryCaptureUnique(ClassMember* member) {
 }
 
 Expr* Parser::MakeConstraintImplication(Expr* guard, Expr* consequent) {
-  if (guard == nullptr) return consequent;
   Expr* impl = arena_.Create<Expr>();
   impl->kind = ExprKind::kBinary;
   impl->op = TokenKind::kArrow;
@@ -283,7 +282,7 @@ bool Parser::CaptureGuardedConstraintItem(Expr* guard,
                                           std::vector<Expr*>& out) {
   if (Check(TokenKind::kKwIf)) return CaptureGuardedIf(guard, out);
   Expr* rel = ParseExpr();
-  if (rel == nullptr || !Check(TokenKind::kSemicolon)) return false;
+  if (!Check(TokenKind::kSemicolon)) return false;
   Consume();
   out.push_back(MakeConstraintImplication(guard, rel));
   return true;
@@ -307,7 +306,7 @@ bool Parser::CaptureGuardedIf(Expr* guard, std::vector<Expr*>& out) {
   if (!Check(TokenKind::kLParen)) return false;
   Consume();
   Expr* cond = ParseExpr();
-  if (cond == nullptr || !Check(TokenKind::kRParen)) return false;
+  if (!Check(TokenKind::kRParen)) return false;
   Consume();
   Expr* then_guard = guard ? MakeConstraintAnd(guard, cond) : cond;
   if (!CaptureGuardedConstraintSet(then_guard, out)) return false;
@@ -323,9 +322,7 @@ bool Parser::CaptureGuardedIf(Expr* guard, std::vector<Expr*>& out) {
 bool Parser::TryCaptureIfElseConstraint(ClassMember* member) {
   std::vector<Expr*> out;
   if (!CaptureGuardedIf(nullptr, out)) return false;
-  if (member) {
-    for (Expr* impl : out) member->constraint_exprs.push_back(impl);
-  }
+  for (Expr* impl : out) member->constraint_exprs.push_back(impl);
   return true;
 }
 
@@ -476,7 +473,7 @@ void RecordForeachConstraintRef(ClassMember* member,
                                 const ForeachBracketScan& scan,
                                 std::vector<Expr*> body,
                                 SourceLoc foreach_loc) {
-  if (member && !array_name.empty()) {
+  if (!array_name.empty()) {
     ConstraintForeachRef ref;
     ref.array_name = array_name;
     ref.loop_var_count = scan.loop_var_count;
@@ -606,7 +603,7 @@ void Parser::CheckSolveBeforeConstraint(ClassMember* member) {
   if (!Match(TokenKind::kKwBefore)) return;
   ParseSolveBeforeList(ref.after);
   Match(TokenKind::kSemicolon);
-  if (member) member->constraint_solve_before_refs.push_back(std::move(ref));
+  member->constraint_solve_before_refs.push_back(std::move(ref));
 }
 
 void Parser::CheckConstraintExprToken(const Token& tok) {

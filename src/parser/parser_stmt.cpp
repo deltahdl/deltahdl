@@ -138,8 +138,7 @@ struct ParserStmtHelpers {
 
   static bool IsForStepAssignment(const Stmt* step) {
     if (step->kind == StmtKind::kBlockingAssign) return true;
-    return step->kind == StmtKind::kExprStmt && step->expr != nullptr &&
-           IsStatementExpr(step->expr);
+    return step->kind == StmtKind::kExprStmt && IsStatementExpr(step->expr);
   }
 
   static Stmt* ParseForStep(Parser& p) {
@@ -310,12 +309,10 @@ Stmt* Parser::ParseStmt() {
   }
 
   Stmt* stmt = ParseStmtBody(prefix_label);
-  if (stmt != nullptr) {
-    if (!stmt->range.end.IsValid()) stmt->range.end = lexer_.TakenEnd();
-    ParserStmtHelpers::ApplyStmtLabel(*this, stmt, prefix_label);
-    ParserStmtHelpers::ApplyStmtQualifierAndAttrs(*this, stmt, qual, qual_loc,
-                                                  attrs);
-  }
+  if (!stmt->range.end.IsValid()) stmt->range.end = lexer_.TakenEnd();
+  ParserStmtHelpers::ApplyStmtLabel(*this, stmt, prefix_label);
+  ParserStmtHelpers::ApplyStmtQualifierAndAttrs(*this, stmt, qual, qual_loc,
+                                                attrs);
   return stmt;
 }
 

@@ -50,11 +50,9 @@ inline GateType GateTypeOf(GateKind kind) {
     case GateKind::kCmos:
     case GateKind::kRcmos:
       return GateType::kCmosSwitch;
-    case GateKind::kPullup:
-    case GateKind::kPulldown:
+    default:
       return GateType::kPullGate;
   }
-  return GateType::kPullGate;
 }
 
 }  // namespace delta

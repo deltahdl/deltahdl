@@ -194,7 +194,7 @@ Expr* ParserPropertySpecHelpers::ParseWholeExpressionActual(Parser& p) {
   auto saved = p.lexer_.SavePos();
   p.diag_.PushSuppress();
   Expr* expr = p.ParseExpr();
-  bool ends = expr != nullptr && !IsImplicationExpr(expr) &&
+  bool ends = !IsImplicationExpr(expr) &&
               (p.Check(TokenKind::kComma) || p.Check(TokenKind::kRParen));
   p.diag_.PopSuppress();
   if (ends) return expr;
@@ -375,7 +375,6 @@ bool ParserPropertySpecHelpers::ParsePropertyCaseItem(Parser& p,
   } else {
     do {
       Expr* value = p.ParseExpr();
-      if (value == nullptr) return false;
       values.push_back(value);
     } while (p.Match(TokenKind::kComma));
     if (!p.Match(TokenKind::kColon)) return false;
@@ -408,7 +407,7 @@ PropertyExprNode* ParserPropertySpecHelpers::ParsePropertyNexttime(
   node->strong = strong;
   if (p.Match(TokenKind::kLBracket)) {
     node->boolean = p.ParseExpr();
-    if (node->boolean == nullptr || !p.Match(TokenKind::kRBracket)) {
+    if (!p.Match(TokenKind::kRBracket)) {
       return nullptr;
     }
   }

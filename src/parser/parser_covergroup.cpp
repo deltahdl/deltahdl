@@ -46,8 +46,7 @@ bool TypeOptionForbiddenAtItemLevel(std::string_view member, bool cross) {
 }
 
 bool IsLiteralOne(const Expr* e) {
-  return e != nullptr && e->kind == ExprKind::kIntegerLiteral &&
-         e->int_val == 1;
+  return e->kind == ExprKind::kIntegerLiteral && e->int_val == 1;
 }
 
 bool IsLengthZeroTransition(const TransSet& set) {

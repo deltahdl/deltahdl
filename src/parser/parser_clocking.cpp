@@ -200,7 +200,6 @@ void Parser::ParseClockingDefaultSkews(ModuleItem* item) {
 
 void Parser::CheckClockingBlockDecl(const ModuleItem* decl,
                                     std::string_view kind) {
-  if (decl == nullptr) return;
   bool multiclocked =
       decl->decl_clock_event_count >= 2 ||
       (decl->decl_clock_event_count == 1 && !decl->decl_has_leading_clock);
@@ -233,13 +232,13 @@ void Parser::ParseClockingItem(ModuleItem* item) {
   if (Check(TokenKind::kKwProperty)) {
     ModuleItem* decl = ParsePropertyDecl();
     CheckClockingBlockDecl(decl, "property");
-    if (decl != nullptr) item->clocking_decls.push_back(decl);
+    item->clocking_decls.push_back(decl);
     return;
   }
   if (Check(TokenKind::kKwSequence)) {
     ModuleItem* decl = ParseSequenceDecl();
     CheckClockingBlockDecl(decl, "sequence");
-    if (decl != nullptr) item->clocking_decls.push_back(decl);
+    item->clocking_decls.push_back(decl);
     return;
   }
   if (Check(TokenKind::kKwLet)) {
@@ -285,7 +284,7 @@ bool IsHierarchicalName(const Expr* e, bool trailing_select) {
 
 Expr* Parser::ParseWaitOrderOperand() {
   Expr* e = ParseExpr();
-  if (e != nullptr && !IsHierarchicalName(e, false)) {
+  if (!IsHierarchicalName(e, false)) {
     diag_.Error(e->range.start,
                 "wait_order operand shall be a hierarchical identifier",
                 Subclause("15.5.4"));

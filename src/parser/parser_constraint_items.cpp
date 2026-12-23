@@ -44,7 +44,6 @@ void ParserConstraintItemHelpers::ReportLocalQualifiers(Parser& p) {
 }
 
 void ParserConstraintItemHelpers::Capture(Parser& p, ClassMember* member) {
-  if (member == nullptr) return;
   auto saved = p.lexer_.SavePos();
   const uint32_t kErrors = p.diag_.SuppressedErrorCount();
   p.diag_.PushSuppress();
@@ -115,7 +114,7 @@ bool ParserConstraintItemHelpers::ParseIfElse(Parser& p, ConstraintItem& item) {
   item.kind = ConstraintItemKind::kIfElse;
   if (!p.Match(TokenKind::kLParen)) return false;
   item.expr = p.ParseExpr();
-  if (item.expr == nullptr || !p.Match(TokenKind::kRParen)) return false;
+  if (!p.Match(TokenKind::kRParen)) return false;
   if (!ParseSet(p, item.body)) return false;
   item.has_else = p.Match(TokenKind::kKwElse);
   return !item.has_else || ParseSet(p, item.else_body);
@@ -146,7 +145,6 @@ bool ParserConstraintItemHelpers::ParseUnique(Parser& p, ConstraintItem& item) {
   if (!p.Match(TokenKind::kLBrace)) return false;
   do {
     Expr* range = p.ParseInsideValueRange();
-    if (range == nullptr) return false;
     item.exprs.push_back(range);
   } while (p.Match(TokenKind::kComma));
   return p.Match(TokenKind::kRBrace) && p.Match(TokenKind::kSemicolon);
@@ -165,7 +163,7 @@ bool ParserConstraintItemHelpers::ParseExpressionOrDist(Parser& p,
     auto saved = p.lexer_.SavePos();
     Expr* antecedent =
         p.ParseExprBp(InfixBindingPower(TokenKind::kArrow).first + 1);
-    if (antecedent != nullptr && p.Match(TokenKind::kArrow)) {
+    if (p.Match(TokenKind::kArrow)) {
       item.kind = ConstraintItemKind::kImplication;
       item.expr = antecedent;
       return ParseSet(p, item.body);
@@ -173,7 +171,6 @@ bool ParserConstraintItemHelpers::ParseExpressionOrDist(Parser& p,
     p.lexer_.RestorePos(saved);
   }
   item.expr = p.ParseExpr();
-  if (item.expr == nullptr) return false;
   if (p.Match(TokenKind::kKwDist) && !ParseDistList(p, item)) return false;
   return p.Match(TokenKind::kSemicolon);
 }

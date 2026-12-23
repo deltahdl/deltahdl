@@ -567,17 +567,15 @@ void RecordConstraintTokenRefs(ClassMember* member, const Token& tok,
     ConstraintFunctionCallRef ref;
     ref.callee = tok.text;
     ref.loc = tok.loc;
-    if (member) member->constraint_function_call_refs.push_back(ref);
+    member->constraint_function_call_refs.push_back(ref);
   }
   if (in_soft && tok.kind == TokenKind::kIdentifier &&
       !ctx.prev_was_qualifier && !ctx.next_is_lparen && !ctx.next_is_dot &&
       !ctx.next_is_coloncolon) {
-    if (member) {
-      ConstraintSoftVarRef sref;
-      sref.name = tok.text;
-      sref.loc = tok.loc;
-      member->constraint_soft_refs.push_back(sref);
-    }
+    ConstraintSoftVarRef sref;
+    sref.name = tok.text;
+    sref.loc = tok.loc;
+    member->constraint_soft_refs.push_back(sref);
   }
   if (tok.kind == TokenKind::kSemicolon) in_soft = false;
 }

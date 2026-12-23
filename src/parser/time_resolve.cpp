@@ -51,8 +51,7 @@ static void CollectModulePrecisions(const ModuleDecl* mod,
   }
 
   for (const auto* item : mod->items) {
-    if (item->kind == ModuleItemKind::kNestedModuleDecl &&
-        item->nested_module_decl) {
+    if (item->kind == ModuleItemKind::kNestedModuleDecl) {
       CollectModulePrecisions(item->nested_module_decl, finest);
     }
   }

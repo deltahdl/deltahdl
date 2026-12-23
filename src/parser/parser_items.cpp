@@ -408,7 +408,7 @@ bool Parser::TryParseClassOrVerification(std::vector<ModuleItem*>& items) {
     item->kind = ModuleItemKind::kClassDecl;
     item->loc = CurrentLoc();
     item->class_decl = ParseClassDecl();
-    if (item->class_decl) item->name = item->class_decl->name;
+    item->name = item->class_decl->name;
     items.push_back(item);
     return true;
   }
