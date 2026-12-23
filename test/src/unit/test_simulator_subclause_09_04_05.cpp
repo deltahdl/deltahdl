@@ -688,4 +688,86 @@ TEST(IntraAssignTimingSimulation,
   EXPECT_EQ(f.ctx.FindVariable("v")->value.ToUint64(), 5u);
 }
 
+TEST(IntraAssignTimingSimulation,
+     AnEventDelayedNonblockingAssignWaitsForItsOwnInstancesEvent) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module leaf #(int T = 1);\n"
+                 "  logic go = 0;\n"
+                 "  int early, v, w;\n"
+                 "  initial begin\n"
+                 "    v <= @(go) T + 4;\n"
+                 "    w <= repeat (2) @(go) T + 5;\n"
+                 "  end\n"
+                 "  initial begin\n"
+                 "    #T early = v;\n"
+                 "    go = 1;\n"
+                 "    #1 $display(\"%0d: %0d %0d %0d\", T, early, v, w);\n"
+                 "    go = 0;\n"
+                 "    #1 $display(\"%0d: %0d %0d\", T, v, w);\n"
+                 "  end\n"
+                 "endmodule\n"
+                 "module t;\n"
+                 "  leaf #(1) a();\n"
+                 "  leaf #(5) b();\n"
+                 "endmodule\n",
+                 f),
+      "1: 0 5 0\n1: 5 6\n5: 0 9 0\n5: 9 10\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(IntraAssignTimingSimulation,
+     AnEventDelayedNonblockingAssignFindsAnEventOfItsBlock) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int v, w;\n"
+                       "  if (1) begin : g\n"
+                       "    logic go = 0;\n"
+                       "    initial v <= @(posedge go) 7;\n"
+                       "    initial #1 go = 1;\n"
+                       "  end\n"
+                       "  initial begin : b\n"
+                       "    static logic go = 0;\n"
+                       "    w <= @(posedge go) 8;\n"
+                       "    #2 go = 1;\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    #1 #0 $display(\"%0d %0d\", v, w);\n"
+                       "    #1 $display(\"%0d %0d\", v, w);\n"
+                       "    #1 $display(\"%0d %0d\", v, w);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 0\n7 0\n7 8\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(IntraAssignTimingSimulation,
+     AnEventDelayedNonblockingAssignInAMethodWaitsOnItsObject) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C;\n"
+                       "  logic clk = 0;\n"
+                       "  bit en;\n"
+                       "  int y;\n"
+                       "  task run(int d);\n"
+                       "    y <= @(posedge clk iff en) d;\n"
+                       "  endtask\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  C c = new;\n"
+                       "  initial begin\n"
+                       "    c.run(9);\n"
+                       "    #1 c.clk = 1;\n"
+                       "    #1 $display(\"%0d\", c.y);\n"
+                       "    c.clk = 0;\n"
+                       "    c.en = 1;\n"
+                       "    #1 c.clk = 1;\n"
+                       "    #1 $display(\"%0d\", c.y);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0\n9\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

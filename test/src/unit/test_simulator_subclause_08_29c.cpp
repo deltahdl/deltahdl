@@ -566,4 +566,31 @@ TEST(ClassGcSim, DISABLED_HeldBuiltInReferentIsNotCleared) {
   EXPECT_EQ(out, "1 1 1\n");
 }
 
+TEST(ClassGcSim, AnEventDelayedAssignmentKeepsNothingOnceItHasLanded) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "module t;\n"
+      "  bit clk;\n"
+      "  int v;\n"
+      "  class C;\n"
+      "    int x = 7;\n"
+      "    task run(); v <= @(posedge clk) x; endtask\n"
+      "  endclass\n"
+      "  C c, z;\n"
+      "  weak_reference #(C) w;\n"
+      "  initial begin\n"
+      "    c = new;\n"
+      "    w = new(c);\n"
+      "    c.run();\n"
+      "    #1 clk = 1;\n"
+      "    #1 c = null;\n"
+      "    repeat (4) begin #1 repeat (50) z = new; end\n"
+      "    $display(\"%0d %0d\", v, w.get() == null);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_EQ(out, "7 1\n");
+}
+
 }  // namespace

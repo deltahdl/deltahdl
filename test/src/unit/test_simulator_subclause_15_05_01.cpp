@@ -509,4 +509,27 @@ TEST(EventTriggerSimulator, ANonblockingTriggerOfNoCountOrNoEventDoesNotWait) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(EventTriggerSimulator, ANonblockingTriggerWaitsForItsOwnInstancesEvent) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module leaf;\n"
+                       "  logic go = 0;\n"
+                       "  event one, two;\n"
+                       "  initial begin\n"
+                       "    ->> @(go) one;\n"
+                       "    ->> repeat (2) @(go) two;\n"
+                       "  end\n"
+                       "  initial begin @(one); $display(\"one %0t\", $time); "
+                       "end\n"
+                       "  initial begin @(two); $display(\"two %0t\", $time); "
+                       "end\n"
+                       "  initial begin #3 go = 1; #1 go = 0; end\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  leaf u();\n"
+                       "endmodule\n",
+                       f),
+            "one 3\ntwo 4\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

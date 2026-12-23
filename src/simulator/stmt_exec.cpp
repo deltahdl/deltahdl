@@ -208,6 +208,21 @@ static void RegisterForkChildScopes(const Stmt* s, Process* p,
   for (auto scope : ctx.ActiveNamedScopes()) ctx.RegisterNamedScope(scope, p);
 }
 
+static void InheritSpawnerScope(Process& child, const Process* spawner,
+                                SimContext& ctx) {
+  ctx.CopyCarriedStacksTo(child);
+  if (spawner == nullptr) return;
+  child.program_block_id = spawner->program_block_id;
+  child.inst_prefix = spawner->inst_prefix;
+  child.gen_prefixes = spawner->gen_prefixes;
+  child.gen_block_name = spawner->gen_block_name;
+  child.frame_owners = spawner->frame_owners;
+  child.spawned_in_named_scopes = spawner->spawned_in_named_scopes;
+  const std::vector<std::string_view>& spawner_in = ctx.ActiveNamedScopes();
+  child.spawned_in_named_scopes.insert(child.spawned_in_named_scopes.end(),
+                                       spawner_in.begin(), spawner_in.end());
+}
+
 static Process* CreateForkChildProcess(SimContext& ctx, Arena& arena,
                                        Process* spawning_proc) {
   auto* p = arena.Create<Process>();
@@ -216,17 +231,8 @@ static Process* CreateForkChildProcess(SimContext& ctx, Arena& arena,
   if (spawning_proc) {
     p->is_reactive = spawning_proc->is_reactive;
     p->home_region = spawning_proc->home_region;
-    p->program_block_id = spawning_proc->program_block_id;
-    p->inst_prefix = spawning_proc->inst_prefix;
-    p->gen_prefixes = spawning_proc->gen_prefixes;
-    p->gen_block_name = spawning_proc->gen_block_name;
-    p->frame_owners = spawning_proc->frame_owners;
-    p->spawned_in_named_scopes = spawning_proc->spawned_in_named_scopes;
-    const std::vector<std::string_view>& spawner_in = ctx.ActiveNamedScopes();
-    p->spawned_in_named_scopes.insert(p->spawned_in_named_scopes.end(),
-                                      spawner_in.begin(), spawner_in.end());
   }
-  ctx.CopyCarriedStacksTo(*p);
+  InheritSpawnerScope(*p, spawning_proc, ctx);
   p->rng_seed = ctx.DrawSeedForChild();
   GetGlobalVpiContext().NoteThreadCreated(p);
   return p;
@@ -531,6 +537,7 @@ static SimCoroutine NbaEventCoroutine(const Stmt* stmt,
                                       SimContext& ctx) {
   co_await EventAwaiter{ctx, stmt->events};
   ReleaseNbaUpdates(*updates, ctx);
+  ctx.CurrentProcess()->Finish();
 }
 
 static SimCoroutine NbaRepeatEventCoroutine(
@@ -538,6 +545,7 @@ static SimCoroutine NbaRepeatEventCoroutine(
     SimContext& ctx) {
   co_await RepeatEventAwaiter{ctx, stmt->events, count};
   ReleaseNbaUpdates(*updates, ctx);
+  ctx.CurrentProcess()->Finish();
 }
 
 static void SpawnNbaEventProcess(SimCoroutine coro, SimContext& ctx,
@@ -550,6 +558,7 @@ static void SpawnNbaEventProcess(SimCoroutine coro, SimContext& ctx,
     p->is_reactive = true;
     p->home_region = Region::kReactive;
   }
+  InheritSpawnerScope(*p, parent, ctx);
   auto* event = ctx.GetScheduler().GetEventPool().Acquire();
   event->callback = [p, &ctx]() {
     ctx.SetCurrentProcess(p);
@@ -584,6 +593,7 @@ static SimCoroutine NbEventTriggerEventCoroutine(const Stmt* stmt,
   }
   ScheduleNbEventTrigger(trigger.var, trigger.event_name, ctx.CurrentTime(),
                          trigger.reactive, ctx);
+  ctx.CurrentProcess()->Finish();
 }
 
 static ExecTask DispatchBlockingAssign(const Stmt* stmt, SimContext& ctx,
