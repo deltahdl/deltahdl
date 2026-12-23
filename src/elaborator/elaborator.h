@@ -579,12 +579,6 @@ class Elaborator : public ElaboratorClassRules {
 
   void ValidateVirtualInterfaceClocking(const ModuleDecl* decl);
 
-  void WalkStmtsForVirtualInterfaceClocking(const Stmt* s);
-
- public:
-  void ValidateArrayOfVifInitStmt(const Stmt* s);
-
- private:
   void ValidateInterfaceObjectAccess(const ModuleDecl* decl);
   void ValidateGenericPortModportAccess(const ModuleDecl* child,
                                         const RtlirModuleInst& inst);

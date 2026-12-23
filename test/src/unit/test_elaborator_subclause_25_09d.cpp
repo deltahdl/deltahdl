@@ -325,4 +325,49 @@ TEST(VirtualInterfaceElaboration, ATimeOrUnsizedLiteralIsNoVirtualInterface) {
                             6, "25.9"));
 }
 
+TEST(VirtualInterfaceArrayPattern, ASubroutinesPatternIsChecked) {
+  ElabFixture f;
+  const auto& d =
+      Elab(f, std::string(kPatternSource) +
+                  "  virtual vbus v;\n"
+                  "  task automatic t(virtual other v, virtual vbus u);\n"
+                  "    virtual vbus a[2] = '{w, v};\n"
+                  "    virtual vbus b[2] = '{w, u};\n"
+                  "    virtual other c[1] = '{v};\n"
+                  "  endtask\n"
+                  "  function automatic void g();\n"
+                  "    virtual vbus a[2] = '{w, u};\n"
+                  "  endfunction\n"
+                  "endmodule\n");
+  EXPECT_TRUE(ReportedError(d,
+                            "virtual interface 'v' of type 'other' is not "
+                            "compatible with element type 'vbus'",
+                            8, "25.9"));
+  EXPECT_FALSE(ErrorOnLine(d, 9));
+  EXPECT_FALSE(ErrorOnLine(d, 10));
+  EXPECT_TRUE(ReportedError(d, kPatternMsg, 13, "25.9"));
+  EXPECT_TRUE(f.has_errors);
+}
+
+TEST(VirtualInterfaceArrayPattern, ADefaultOrAReplicationFillsTheArray) {
+  ElabFixture f;
+  const auto& d =
+      Elab(f, std::string(kPatternSource) +
+                  "  initial begin\n"
+                  "    automatic virtual vbus a[2] = '{default: w};\n"
+                  "    automatic virtual vbus b[2] = '{2{w}};\n"
+                  "    automatic virtual vbus c[3] = '{w, x};\n"
+                  "    automatic virtual vbus e[2] = '{default: u};\n"
+                  "  end\n"
+                  "endmodule\n");
+  EXPECT_FALSE(ErrorOnLine(d, 7));
+  EXPECT_FALSE(ErrorOnLine(d, 8));
+  EXPECT_TRUE(ReportedError(d,
+                            "assignment pattern has 2 elements, but array "
+                            "dimension requires 3",
+                            9, "10.9.1"));
+  EXPECT_TRUE(ReportedError(d, kPatternMsg, 10, "25.9"));
+  EXPECT_TRUE(f.has_errors);
+}
+
 }  // namespace

@@ -1,12 +1,8 @@
-#include <cstdint>
 #include <format>
-#include <optional>
 #include <string_view>
 #include <unordered_map>
-#include <utility>
 
 #include "common/diagnostic.h"
-#include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_modport_imports.h"
 #include "elaborator/elaborator_validate_internal.h"
@@ -25,45 +21,40 @@ namespace {
 using VifTypeMap = std::unordered_map<std::string_view, std::string_view>;
 using VifModportMap = std::unordered_map<std::string_view, std::string_view>;
 
-std::string_view ResolveVifInterfaceType(const DataType& dt,
-                                         const TypedefMap& typedefs) {
-  if (dt.kind == DataTypeKind::kVirtualInterface) return dt.type_name;
-  if (dt.kind == DataTypeKind::kNamed) {
-    auto it = typedefs.find(dt.type_name);
-    if (it != typedefs.end() &&
-        it->second.kind == DataTypeKind::kVirtualInterface) {
-      return it->second.type_name;
-    }
-  }
-  return {};
-}
+struct VifScope {
+  VifTypeMap types;
+  VifModportMap modports;
+  VifTypeMap interfaces;
+};
 
-std::string_view ResolveVifModport(const DataType& dt,
+const DataType* VirtualInterfaceOf(const DataType& type,
                                    const TypedefMap& typedefs) {
-  if (dt.kind == DataTypeKind::kVirtualInterface) return dt.modport_name;
-  if (dt.kind == DataTypeKind::kNamed) {
-    auto it = typedefs.find(dt.type_name);
-    if (it != typedefs.end() &&
-        it->second.kind == DataTypeKind::kVirtualInterface) {
-      return it->second.modport_name;
-    }
-  }
-  return {};
+  const DataType* end = TypeAtChainEnd(type, typedefs);
+  return end != nullptr && end->kind == DataTypeKind::kVirtualInterface
+             ? end
+             : nullptr;
 }
 
-std::pair<VifTypeMap, VifModportMap> BuildScopedVifMaps(
-    const ModuleItem* item, const VifTypeMap& base_vifs,
-    const VifModportMap& base_mps, const TypedefMap& typedefs) {
-  VifTypeMap scoped = base_vifs;
-  VifModportMap scoped_mps = base_mps;
-  for (const auto& a : item->func_args) {
-    auto t = ResolveVifInterfaceType(a.data_type, typedefs);
-    if (!t.empty()) {
-      scoped[a.name] = t;
-      scoped_mps[a.name] = ResolveVifModport(a.data_type, typedefs);
-    }
+void DeclareLocal(std::string_view name, const DataType& type,
+                  const TypedefMap& typedefs, VifScope& scope) {
+  scope.types.erase(name);
+  scope.modports.erase(name);
+  scope.interfaces.erase(name);
+  const DataType* vif = VirtualInterfaceOf(type, typedefs);
+  if (vif == nullptr) return;
+  scope.types[name] = vif->type_name;
+  scope.modports[name] = vif->modport_name;
+}
+
+VifScope WithinSubroutine(const ModuleItem& item, VifScope scope,
+                          const TypedefMap& typedefs) {
+  for (const FunctionArg& formal : item.func_args)
+    DeclareLocal(formal.name, formal.data_type, typedefs, scope);
+  for (const Stmt* s : item.func_body_stmts) {
+    if (s->kind == StmtKind::kVarDecl)
+      DeclareLocal(s->var_name, s->var_decl_type, typedefs, scope);
   }
-  return {std::move(scoped), std::move(scoped_mps)};
+  return scope;
 }
 
 const ModuleDecl* FindInterfaceDeclByName(const CompilationUnit* unit,
@@ -74,11 +65,11 @@ const ModuleDecl* FindInterfaceDeclByName(const CompilationUnit* unit,
   return nullptr;
 }
 
-const ModportDecl* FindVifModportDecl(const ModuleDecl* iface,
-                                      std::string_view modport_name) {
-  if (modport_name.empty()) return nullptr;
+const ModportDecl* FindModport(const ModuleDecl* iface,
+                               std::string_view modport_name) {
+  if (!iface || modport_name.empty()) return nullptr;
   for (const auto* mp : iface->modports) {
-    if (mp && mp->name == modport_name) return mp;
+    if (mp->name == modport_name) return mp;
   }
   return nullptr;
 }
@@ -145,7 +136,7 @@ void CheckResolvedVifClockingAccess(const Expr* e,
   if (!iface) return;
 
   const std::string_view kModportName = vif_mps.at(e->lhs->lhs->text);
-  const ModportDecl* modport = FindVifModportDecl(iface, kModportName);
+  const ModportDecl* modport = FindModport(iface, kModportName);
 
   bool member_exists = false;
   const ModuleItem* cb_item =
@@ -219,12 +210,10 @@ void WalkStmtsForVifClocking(const Stmt* s, const VifTypeMap& vifs,
 }
 
 void CheckArrayOfVifInitElement(const Expr* elem, std::string_view iface_type,
-                                const VifTypeMap& interface_inst_types,
-                                const VifTypeMap& vi_var_interface_types,
-                                DiagEngine& diag) {
+                                const VifScope& scope, DiagEngine& diag) {
   if (elem->kind != ExprKind::kIdentifier) return;
-  auto inst_it = interface_inst_types.find(elem->text);
-  if (inst_it != interface_inst_types.end()) {
+  auto inst_it = scope.interfaces.find(elem->text);
+  if (inst_it != scope.interfaces.end()) {
     if (inst_it->second != iface_type) {
       diag.Error(
           elem->range.start,
@@ -235,8 +224,8 @@ void CheckArrayOfVifInitElement(const Expr* elem, std::string_view iface_type,
     }
     return;
   }
-  auto vif_it = vi_var_interface_types.find(elem->text);
-  if (vif_it != vi_var_interface_types.end()) {
+  auto vif_it = scope.types.find(elem->text);
+  if (vif_it != scope.types.end()) {
     if (vif_it->second != iface_type) {
       diag.Error(
           elem->range.start,
@@ -248,65 +237,38 @@ void CheckArrayOfVifInitElement(const Expr* elem, std::string_view iface_type,
   }
 }
 
+void CheckArraysOfVifInit(const Stmt* s, const VifScope& scope,
+                          const TypedefMap& typedefs, DiagEngine& diag) {
+  if (!s) return;
+  const DataType* vif = s->kind == StmtKind::kVarDecl
+                            ? VirtualInterfaceOf(s->var_decl_type, typedefs)
+                            : nullptr;
+  if (vif != nullptr && s->var_init != nullptr &&
+      s->var_init->kind == ExprKind::kAssignmentPattern) {
+    for (const auto* elem : s->var_init->elements)
+      CheckArrayOfVifInitElement(elem, vif->type_name, scope, diag);
+  }
+  ForEachChildStmt(s, [&](Stmt* const& sub) {
+    CheckArraysOfVifInit(sub, scope, typedefs, diag);
+  });
+}
+
 }  // namespace
 
-void Elaborator::ValidateArrayOfVifInitStmt(const Stmt* s) {
-  if (!s || s->kind != StmtKind::kVarDecl) return;
-  if (!s->var_init) return;
-  if (s->var_init->kind != ExprKind::kAssignmentPattern) return;
-  std::string_view iface_type =
-      ResolveVifInterfaceType(s->var_decl_type, typedefs_);
-  if (iface_type.empty()) return;
-  if (s->var_unpacked_dims.empty()) return;
-
-  auto size_opt = ComputeDimSize(s->var_unpacked_dims.front(), ScopeMap{});
-  if (size_opt &&
-      static_cast<int64_t>(s->var_init->elements.size()) != *size_opt) {
-    diag_.Error(
-        s->var_init->range.start,
-        std::format(
-            "array-of-virtual-interface initializer has {} elements but "
-            "'{}' has size {}",
-            s->var_init->elements.size(), s->var_name, *size_opt),
-        Subclause("10.9.1"));
-  }
-
-  for (const auto* elem : s->var_init->elements) {
-    CheckArrayOfVifInitElement(elem, iface_type, interface_inst_types_,
-                               vi_var_interface_types_, diag_);
-  }
-}
-
-static void WalkStmtsForArrayOfVifInit(const Stmt* s, Elaborator* elab) {
-  if (!s) return;
-  elab->ValidateArrayOfVifInitStmt(s);
-  ForEachChildStmt(
-      s, [&](Stmt* const& sub) { WalkStmtsForArrayOfVifInit(sub, elab); });
-}
-
-void Elaborator::WalkStmtsForVirtualInterfaceClocking(const Stmt* s) {
-  WalkStmtsForArrayOfVifInit(s, this);
-}
-
 void Elaborator::ValidateVirtualInterfaceClocking(const ModuleDecl* decl) {
-  VifTypeMap module_vifs = vi_var_interface_types_;
-  VifModportMap module_mps = vi_var_modports_;
+  const VifScope kModule{vi_var_interface_types_, vi_var_modports_,
+                         interface_inst_types_};
+  const auto kCheck = [this](const Stmt* s, const VifScope& scope) {
+    WalkStmtsForVifClocking(s, scope.types, scope.modports, unit_, diag_);
+    CheckArraysOfVifInit(s, scope, typedefs_, diag_);
+  };
   for (const auto* item : decl->items) {
     if (item->kind == ModuleItemKind::kTaskDecl ||
         item->kind == ModuleItemKind::kFunctionDecl) {
-      auto [scoped, scoped_mps] =
-          BuildScopedVifMaps(item, module_vifs, module_mps, typedefs_);
-      if (item->body) {
-        WalkStmtsForVifClocking(item->body, scoped, scoped_mps, unit_, diag_);
-        WalkStmtsForVirtualInterfaceClocking(item->body);
-      }
-    } else {
-      bool is_proc = IsProceduralItemKind(item->kind);
-      if (is_proc && item->body) {
-        WalkStmtsForVifClocking(item->body, module_vifs, module_mps, unit_,
-                                diag_);
-        WalkStmtsForVirtualInterfaceClocking(item->body);
-      }
+      const VifScope kScope = WithinSubroutine(*item, kModule, typedefs_);
+      for (const Stmt* s : item->func_body_stmts) kCheck(s, kScope);
+    } else if (IsProceduralItemKind(item->kind)) {
+      kCheck(item->body, kModule);
     }
   }
 }
@@ -324,12 +286,6 @@ struct IfaceAccessContext {
   const VifModportMap& vif_mps;
   const CompilationUnit* unit;
   DiagEngine& diag;
-
-  IfaceAccessContext WithVifScopes(const VifTypeMap& new_vifs,
-                                   const VifModportMap& new_vif_mps) const {
-    return IfaceAccessContext{iface_ports, port_mps, new_vifs,
-                              new_vif_mps, unit,     diag};
-  }
 };
 
 bool IsListableInModport(ModuleItemKind kind) {
@@ -360,15 +316,6 @@ bool ModportListsMember(const ModportDecl* mp, std::string_view name) {
   return false;
 }
 
-const ModportDecl* FindModport(const ModuleDecl* iface,
-                               std::string_view modport_name) {
-  if (!iface || modport_name.empty()) return nullptr;
-  for (const auto* mp : iface->modports) {
-    if (mp && mp->name == modport_name) return mp;
-  }
-  return nullptr;
-}
-
 struct ModportReach {
   std::string_view iface_type;
   std::string_view modport_name;
@@ -379,24 +326,19 @@ struct ModportReach {
 
 bool ReachModport(std::string_view base_name, const IfaceAccessContext& ctx,
                   ModportReach& reach) {
-  bool bound = false;
   auto pit = ctx.iface_ports.find(base_name);
   if (pit != ctx.iface_ports.end()) {
     reach.iface_type = pit->second;
-    auto mp_it = ctx.port_mps.find(base_name);
-    if (mp_it != ctx.port_mps.end()) reach.modport_name = mp_it->second;
-    bound = true;
+    reach.modport_name = ctx.port_mps.at(base_name);
     reach.through_port = true;
   } else {
     auto vit = ctx.vifs.find(base_name);
     if (vit != ctx.vifs.end()) {
       reach.iface_type = vit->second;
-      auto mp_it = ctx.vif_mps.find(base_name);
-      if (mp_it != ctx.vif_mps.end()) reach.modport_name = mp_it->second;
-      bound = true;
+      reach.modport_name = ctx.vif_mps.at(base_name);
     }
   }
-  if (!bound || reach.modport_name.empty()) return false;
+  if (reach.modport_name.empty()) return false;
   reach.iface = FindInterfaceDeclByName(ctx.unit, reach.iface_type);
   reach.mp = FindModport(reach.iface, reach.modport_name);
   return reach.mp != nullptr;
@@ -406,7 +348,7 @@ void CheckInterfaceObjectMemberAccess(const Expr* e,
                                       const IfaceAccessContext& ctx) {
   auto member_name = e->rhs->text;
   ModportReach reach;
-  if (member_name.empty() || !ReachModport(e->lhs->text, ctx, reach)) return;
+  if (!ReachModport(e->lhs->text, ctx, reach)) return;
   const auto* member = FindInterfaceItemByName(reach.iface, member_name);
   if (member == nullptr || !IsListableInModport(member->kind) ||
       ModportListsMember(reach.mp, member_name)) {
@@ -462,9 +404,8 @@ void CheckModportInputTarget(const Expr* target,
 void CheckInterfaceObjectAccessExpr(const Expr* e,
                                     const IfaceAccessContext& ctx) {
   if (!e) return;
-  if (e->kind == ExprKind::kMemberAccess && e->lhs &&
-      e->lhs->kind == ExprKind::kIdentifier && e->rhs &&
-      e->rhs->kind == ExprKind::kIdentifier) {
+  if (e->kind == ExprKind::kMemberAccess &&
+      e->lhs->kind == ExprKind::kIdentifier) {
     CheckInterfaceObjectMemberAccess(e, ctx);
   }
   CheckInterfaceObjectAccessExpr(e->lhs, ctx);
@@ -504,22 +445,28 @@ void WalkStmtsForInterfaceObjectAccess(const Stmt* s,
   });
 }
 
+void CheckInterfaceObjectAccessSubroutine(const ModuleItem& item,
+                                          const IfaceAccessContext& outer,
+                                          const TypedefMap& typedefs) {
+  const VifScope kScope = WithinSubroutine(
+      item, {outer.vifs, outer.vif_mps, outer.iface_ports}, typedefs);
+  const IfaceAccessContext kCtx{kScope.interfaces, outer.port_mps, kScope.types,
+                                kScope.modports,   outer.unit,     outer.diag};
+  for (const Stmt* s : item.func_body_stmts)
+    WalkStmtsForInterfaceObjectAccess(s, kCtx);
+}
+
 void CheckInterfaceObjectAccessItem(const ModuleItem* item,
                                     const IfaceAccessContext& module_ctx,
                                     const TypedefMap& typedefs) {
   if (item->kind == ModuleItemKind::kTaskDecl ||
       item->kind == ModuleItemKind::kFunctionDecl) {
-    auto [scoped, scoped_mps] =
-        BuildScopedVifMaps(item, module_ctx.vifs, module_ctx.vif_mps, typedefs);
-    if (item->body) {
-      WalkStmtsForInterfaceObjectAccess(
-          item->body, module_ctx.WithVifScopes(scoped, scoped_mps));
-    }
+    CheckInterfaceObjectAccessSubroutine(*item, module_ctx, typedefs);
   } else if (item->kind == ModuleItemKind::kContAssign) {
     CheckModportInputTarget(item->assign_lhs, module_ctx);
     CheckInterfaceObjectAccessExpr(item->assign_lhs, module_ctx);
     CheckInterfaceObjectAccessExpr(item->assign_rhs, module_ctx);
-  } else if (IsProceduralItemKind(item->kind) && item->body) {
+  } else if (IsProceduralItemKind(item->kind)) {
     WalkStmtsForInterfaceObjectAccess(item->body, module_ctx);
   }
 }
@@ -542,14 +489,11 @@ void Elaborator::ValidateInterfaceObjectAccess(const ModuleDecl* decl) {
   }
   CheckModportImportCalls(decl, selected, diag_);
 
-  if (iface_ports.empty() && vi_var_interface_types_.empty()) return;
-
-  VifTypeMap module_vifs = vi_var_interface_types_;
-  VifModportMap module_mps = vi_var_modports_;
-  IfaceAccessContext module_ctx{iface_ports, port_mps, module_vifs,
-                                module_mps,  unit_,    diag_};
+  const IfaceAccessContext kModuleCtx{
+      iface_ports,      port_mps, vi_var_interface_types_,
+      vi_var_modports_, unit_,    diag_};
   for (const auto* item : decl->items) {
-    CheckInterfaceObjectAccessItem(item, module_ctx, typedefs_);
+    CheckInterfaceObjectAccessItem(item, kModuleCtx, typedefs_);
   }
 }
 
@@ -562,8 +506,8 @@ static bool GenericPortActual(
   std::string_view conn_modport;
   if (conn->kind == ExprKind::kIdentifier) {
     inst_name = conn->text;
-  } else if (conn->kind == ExprKind::kMemberAccess && conn->lhs != nullptr &&
-             conn->lhs->kind == ExprKind::kIdentifier && conn->rhs != nullptr) {
+  } else if (conn->kind == ExprKind::kMemberAccess &&
+             conn->lhs->kind == ExprKind::kIdentifier) {
     inst_name = conn->lhs->text;
     conn_modport = conn->rhs->text;
   }
@@ -603,8 +547,6 @@ void Elaborator::ValidateGenericPortModportAccess(const ModuleDecl* child,
 }
 
 void Elaborator::ValidateInterconnectContAssign(const ModuleItem* item) {
-  if (item->kind != ModuleItemKind::kContAssign) return;
-
   if (ExprUsesInterconnect(item->assign_lhs, declared_interconnects_)) {
     diag_.Error(item->loc,
                 "interconnect net cannot be used in continuous assignment",

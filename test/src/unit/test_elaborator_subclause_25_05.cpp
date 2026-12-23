@@ -774,4 +774,67 @@ TEST(InterfaceModportAgreement, AnEmptyEscapedModportIsAnotherModport) {
       9, "25.5"));
 }
 
+TEST(InterfaceModportAccess, ASubroutineReachesOnlyTheListedMembers) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface bus; logic s, t; modport mp(input t); endinterface\n"
+      "module m(bus.mp b);\n"
+      "  logic r;\n"
+      "  task k(virtual bus.mp f);\n"
+      "    r = b.s;\n"
+      "    r = f.s;\n"
+      "    f.t = 1;\n"
+      "    r = b.t & f.t;\n"
+      "  endtask\n"
+      "  function logic g();\n"
+      "    return b.s;\n"
+      "  endfunction\n"
+      "endmodule\n"
+      "module n;\n"
+      "  function automatic logic h(virtual bus.mp f); return f.s; "
+      "endfunction\n"
+      "endmodule\n"
+      "module top; bus i(); m x(i); n y(); endmodule\n",
+      f, "top");
+  for (int line : {5, 6, 11, 15}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "'s' is not accessible through modport 'mp' of interface 'bus'", line,
+        "25.5"))
+        << line;
+  }
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "'t' is an input of modport 'mp' of interface "
+                            "'bus' and cannot be the target of an assignment",
+                            7, "25.5"));
+  EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), 8));
+  EXPECT_TRUE(f.has_errors);
+}
+
+TEST(InterfaceModportAccess, AMissingModportIsReportedAlone) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface ifc; logic a; modport mp(input a); endinterface\n"
+      "module top;\n"
+      "  interface bus; logic a; modport mp(input a); endinterface\n"
+      "  ifc u(); bus i();\n"
+      "  virtual ifc.nomp v = u;\n"
+      "  virtual bus.mp w = i;\n"
+      "  logic x;\n"
+      "  initial begin x = v.a; x = w.a; end\n"
+      "endmodule\n",
+      f, "top");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "modport 'nomp' not found in interface 'ifc'", 5,
+                            "25.9"));
+  EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), 8));
+}
+
+TEST(InterfaceModportAccess, AnElementsModportConnectsToAGenericHeader) {
+  EXPECT_TRUE(
+      ElabOk("interface bus; logic d; modport mp(output d); endinterface\n"
+             "module m(interface p); initial p.d = 1; endmodule\n"
+             "module top; bus i[2](); m u(.p(i[0].mp)); endmodule\n"));
+}
+
 }  // namespace

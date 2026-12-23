@@ -217,4 +217,29 @@ TEST(ClockingModportElaboration,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ClockingModportElaboration, AModportOfTwoBlocksHidesOnlyTheThird) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface ifc(input logic clk);\n"
+      "  logic a, b, c;\n"
+      "  clocking c1 @(posedge clk); input a; endclocking\n"
+      "  clocking c2 @(posedge clk); input b; endclocking\n"
+      "  clocking c3 @(posedge clk); input c; endclocking\n"
+      "  modport tb(clocking c1, clocking c2);\n"
+      "endinterface\n"
+      "module top;\n"
+      "  logic clk, r;\n"
+      "  ifc u(clk);\n"
+      "  virtual ifc.tb v = u;\n"
+      "  initial r = v.c2.b;\n"
+      "  initial r = v.c3.c;\n"
+      "endmodule\n",
+      f, "top");
+  EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), 12));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "clocking block 'c3' is not accessible through "
+                            "modport 'tb' of interface 'ifc'",
+                            13, "25.5.5"));
+}
+
 }  // namespace

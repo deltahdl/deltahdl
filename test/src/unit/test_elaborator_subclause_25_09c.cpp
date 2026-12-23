@@ -668,4 +668,77 @@ TEST(VirtualInterfaceOutsideReference, AMemberOfAnElementOrACastIsInside) {
              "module top; ifc i(); virtual ifc v; endmodule\n"));
 }
 
+TEST(VirtualInterfaceClockingAccess, ASubroutinesAccessIsCheckedAsAProcedures) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface ifc(input logic clk);\n"
+      "  logic a, b;\n"
+      "  clocking cb @(posedge clk); input a; endclocking\n"
+      "endinterface\n"
+      "module top;\n"
+      "  logic clk, r;\n"
+      "  ifc i(clk);\n"
+      "  virtual ifc v = i;\n"
+      "  typedef virtual ifc vi_t;\n"
+      "  task automatic t(virtual ifc f);\n"
+      "    vi_t l = f;\n"
+      "    r = v.nosuch.x;\n"
+      "    r = f.nosuch.x;\n"
+      "    r = l.cb.b;\n"
+      "    r = f.cb.a;\n"
+      "  endtask\n"
+      "endmodule\n",
+      f, "top");
+  const auto& diags = f.diag.Diagnostics();
+  for (const uint32_t kLine : {12u, 13u}) {
+    EXPECT_TRUE(ReportedError(
+        diags, "'nosuch' is not a clocking block or member of interface 'ifc'",
+        kLine, "25.9"))
+        << kLine;
+  }
+  EXPECT_TRUE(ReportedError(
+      diags, "'b' is not a signal of clocking block 'cb' in interface 'ifc'",
+      14, "25.9.1"));
+  EXPECT_TRUE(NoErrorOnLine(f, 15));
+  EXPECT_TRUE(f.has_errors);
+}
+
+TEST(VirtualInterfaceClockingAccess, ASubroutinesNameHidesTheModules) {
+  EXPECT_TRUE(
+      ElabOk("interface ifc; logic a, b; modport mp(input a); endinterface\n"
+             "module m(ifc.mp p);\n"
+             "  typedef struct { logic b; } in_t;\n"
+             "  typedef struct { in_t q; logic b; } s_t;\n"
+             "  ifc u();\n"
+             "  virtual ifc v = u;\n"
+             "  virtual ifc.mp w = u;\n"
+             "  function automatic logic f(s_t v, s_t p);\n"
+             "    s_t w;\n"
+             "    w.b = v.q.b;\n"
+             "    p.b = w.b;\n"
+             "    return p.b;\n"
+             "  endfunction\n"
+             "endmodule\n"
+             "module top; ifc i(); m x(i); endmodule\n"));
+}
+
+TEST(VirtualInterfaceClockingAccess, ABlockAfterOthersAndGenerateBlocks) {
+  EXPECT_TRUE(
+      ElabOk("interface sub; logic q; endinterface\n"
+             "interface ifc(input logic clk);\n"
+             "  logic a, b;\n"
+             "  sub s1();\n"
+             "  for (genvar i = 0; i < 1; i++) begin : g1 logic x; end\n"
+             "  case (1) 1: begin : g2 logic x; end endcase\n"
+             "  clocking cb1 @(posedge clk); input a; endclocking\n"
+             "  clocking cb2 @(posedge clk); input b; endclocking\n"
+             "endinterface\n"
+             "module top;\n"
+             "  logic clk, r;\n"
+             "  ifc u(clk);\n"
+             "  virtual ifc v = u;\n"
+             "  initial r = v.cb2.b;\n"
+             "endmodule\n"));
+}
+
 }  // namespace
