@@ -659,4 +659,72 @@ TEST(StringFormatTaskSim, AnEscapeForThePercentSignOpensASpecifier) {
   EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
+std::string SwrittenAfterDeclaring(const std::string& arguments,
+                                   SimFixture& f) {
+  return RunCapture(
+      "module t;\n"
+      "  typedef struct {int a; int b;} us_t;\n"
+      "  us_t u = '{1, 2};\n"
+      "  int n [2] = '{3, 4};\n"
+      "  byte c [3] = \"abc\";\n"
+      "  wire w = 1'b1;\n"
+      "  wire [1:0] v = 2'b10;\n"
+      "  string s;\n"
+      "  initial begin\n"
+      "    #1;\n"
+      "    $swrite(s, " +
+          arguments +
+          ");\n"
+          "    $display(\"[%s]\", s);\n"
+          "  end\n"
+          "endmodule\n",
+      f);
+}
+
+TEST(StringFormatTaskSim, SwriteFormatsWhatTheDisplayTasksFormat) {
+  struct Case {
+    const char* arguments;
+    const char* written;
+  };
+  for (const Case& c :
+       {Case{.arguments = "\"%p|%p\", u, n",
+             .written = "['{a:1, b:2}|'{3, 4}]\n"},
+        Case{.arguments = "\"%v|%v\", w, v[0]", .written = "[St1|St0]\n"},
+        Case{.arguments = "\"<%s>\", c", .written = "[<abc>]\n"},
+        Case{.arguments = "c, \"|\"", .written = "[abc|]\n"}}) {
+    SimFixture f;
+    EXPECT_EQ(SwrittenAfterDeclaring(c.arguments, f), c.written);
+    EXPECT_TRUE(f.diag.Diagnostics().empty()) << c.arguments;
+  }
+}
+
+TEST(StringFormatTaskSim, SwriteReportsWhatTheDisplayTasksReport) {
+  struct Case {
+    const char* arguments;
+    const char* message;
+    const char* subclause;
+  };
+  for (const Case& c :
+       {Case{.arguments = "\"%v\", v",
+             .message = "a %v format specification takes a scalar reference",
+             .subclause = "21.2.1.4"},
+        Case{.arguments = "\"%d\", n",
+             .message = "an integer format specifier cannot be applied",
+             .subclause = "21.2.1.1"},
+        Case{.arguments = "n",
+             .message = "unformatted unpacked argument",
+             .subclause = "21.2.1.1"}}) {
+    SimFixture f;
+    SwrittenAfterDeclaring(c.arguments, f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), c.message, 11, c.subclause))
+        << c.arguments;
+  }
+  SimFixture f;
+  EXPECT_EQ(SwrittenAfterDeclaring("\"%0d|%0d\", 5", f), "[5|]\n");
+  EXPECT_TRUE(ReportedWarning(
+      f.diag.Diagnostics(),
+      "a string literal has more format specifications than arguments after it",
+      11, "21.2.1"));
+}
+
 }  // namespace

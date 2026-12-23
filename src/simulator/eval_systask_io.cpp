@@ -10,7 +10,6 @@
 #include <vector>
 
 #include "common/arena.h"
-#include "common/string_literal.h"
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
@@ -25,35 +24,6 @@
 #include "simulator/variable.h"
 
 namespace delta {
-
-static std::string BuildStringTaskOutput(const std::vector<Expr*>& args,
-                                         char default_radix, SimContext& ctx,
-                                         Arena& arena) {
-  std::string out;
-  for (size_t i = 0; i < args.size(); ++i) {
-    const Expr* a = args[i];
-    if (a == nullptr) {
-      out += ' ';
-      continue;
-    }
-    if (a->kind == ExprKind::kStringLiteral) {
-      std::string fmt = StringLiteralChars(a->text);
-      std::vector<Logic4Vec> vals;
-      const size_t kTaken = CountFormatConversions(fmt);
-      while (i + 1 < args.size() && args[i + 1] != nullptr &&
-             vals.size() < kTaken) {
-        vals.push_back(EvalExpr(args[++i], ctx, arena));
-      }
-      out += FormatDisplay(fmt, vals, {.ctx = &ctx, .loc = a->range.start});
-      continue;
-    }
-    auto val = EvalExpr(a, ctx, arena);
-    char spec = val.is_string ? 's' : default_radix;
-    char fmt_buf[3] = {'%', spec, 0};
-    out += FormatDisplay(fmt_buf, {val}, {.ctx = &ctx, .loc = a->range.start});
-  }
-  return out;
-}
 
 static bool TryStoreIntoByteArray(std::string_view name,
                                   const std::string& output, SimContext& ctx,
@@ -104,9 +74,9 @@ static Logic4Vec EvalSwriteFamily(const Expr* expr, SimContext& ctx,
   const char kBack = name.back();
   const char kDefaultRadix =
       kBack == 'b' || kBack == 'h' || kBack == 'o' ? kBack : 'd';
-  std::vector<Expr*> rest(expr->args.begin() + 1, expr->args.end());
-  std::string output = BuildStringTaskOutput(rest, kDefaultRadix, ctx, arena);
-  StoreStringResult(expr->args[0], output, ctx, arena);
+  StoreStringResult(expr->args[0],
+                    RenderDisplayArgList(expr, 1, kDefaultRadix, ctx, arena),
+                    ctx, arena);
   return MakeLogic4VecVal(arena, 1, 0);
 }
 
