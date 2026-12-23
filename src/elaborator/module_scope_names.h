@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "common/source_loc.h"
+#include "elaborator/class_ancestry.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/uwire_drivers.h"
 #include "parser/ast_type.h"
@@ -27,6 +28,7 @@ struct ModuleScopeNames {
   std::unordered_map<std::string_view, SourceLoc> force_targets;
   std::unordered_map<std::string_view, DataTypeKind> var_types;
   std::unordered_map<std::string_view, std::string_view> class_var_types;
+  HandleArgs class_var_args;
   std::unordered_set<std::string_view> scalar_vars;
   std::unordered_set<std::string_view> real_params;
   std::unordered_map<std::string_view, VarSelectShape> select_shapes;

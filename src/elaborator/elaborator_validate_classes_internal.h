@@ -8,6 +8,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
+#include "elaborator/class_ancestry.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/value_kind.h"
 #include "parser/ast_class.h"
@@ -48,8 +49,18 @@ std::string_view OwnPropertyAssigned(const Stmt* s, const ClassDecl* cls);
 bool IsClassDerivedFrom(std::string_view a, std::string_view b,
                         const CompilationUnit* unit);
 
-bool IsClassDeclDerivedFrom(const ClassDecl* a, std::string_view b,
-                            const CompilationUnit* unit);
+bool SpecializationDerivesFrom(const ClassDecl* cls,
+                               const std::vector<DataType>* args,
+                               std::string_view base,
+                               const AncestryTables& tables);
+
+struct HandleType {
+  std::string_view name;
+  const std::vector<DataType>* args = nullptr;
+};
+
+bool HandleDerivesFrom(const HandleType& handle, std::string_view base,
+                       const AncestryTables& tables);
 
 struct SubroutineSite {
   const ModuleItem* sub = nullptr;
@@ -65,11 +76,16 @@ bool IsHandleOperand(
     const std::unordered_map<std::string_view, std::string_view>& types,
     const CompilationUnit* unit);
 
+struct DeclaredHandles {
+  std::unordered_set<std::string_view>& names;
+  std::unordered_map<std::string_view, std::string_view>& types;
+  HandleArgs& args;
+};
+
 void AddSubroutineHandles(
     const SubroutineSite& site,
     const std::unordered_set<std::string_view>& class_names,
-    const CompilationUnit* unit, std::unordered_set<std::string_view>& names,
-    std::unordered_map<std::string_view, std::string_view>& types);
+    const CompilationUnit* unit, const DeclaredHandles& handles);
 
 bool IsSliceSelect(const Expr* e);
 bool IsNonintegralIndex(const Expr* idx, const ValueScope& values);

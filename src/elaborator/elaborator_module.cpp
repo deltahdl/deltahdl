@@ -185,6 +185,7 @@ void Elaborator::ResetItemElaborationState() {
   const_var_names_.clear();
   class_var_names_.clear();
   class_var_types_.clear();
+  class_var_args_.clear();
   var_init_names_.clear();
   output_port_targets_.clear();
   force_release_targets_.clear();
@@ -236,6 +237,7 @@ struct ItemElaborationStateSaver {
   decltype(Elaborator::const_var_names_) const_var_names;
   decltype(Elaborator::class_var_names_) class_var_names;
   decltype(Elaborator::class_var_types_) class_var_types;
+  decltype(Elaborator::class_var_args_) class_var_args;
   decltype(Elaborator::var_init_names_) var_init_names;
   decltype(Elaborator::output_port_targets_) output_port_targets;
   decltype(Elaborator::force_release_targets_) force_release_targets;
@@ -300,6 +302,7 @@ struct ItemElaborationStateSaver {
     const_var_names = std::move(e.const_var_names_);
     class_var_names = std::move(e.class_var_names_);
     class_var_types = std::move(e.class_var_types_);
+    class_var_args = std::move(e.class_var_args_);
     var_init_names = std::move(e.var_init_names_);
     output_port_targets = std::move(e.output_port_targets_);
     force_release_targets = std::move(e.force_release_targets_);
@@ -373,6 +376,7 @@ struct ItemElaborationStateSaver {
     e.const_var_names_ = std::move(const_var_names);
     e.class_var_names_ = std::move(class_var_names);
     e.class_var_types_ = std::move(class_var_types);
+    e.class_var_args_ = std::move(class_var_args);
     e.var_init_names_ = std::move(var_init_names);
     e.output_port_targets_ = std::move(output_port_targets);
     e.force_release_targets_ = std::move(force_release_targets);
@@ -592,6 +596,7 @@ RtlirModule* Elaborator::ElaborateModule(const ModuleDecl* decl,
                               force_release_targets_,
                               std::move(var_types_),
                               std::move(class_var_types_),
+                              std::move(class_var_args_),
                               std::move(scalar_var_names_),
                               std::move(real_param_names_),
                               std::move(var_select_shapes_),

@@ -128,7 +128,8 @@ void CheckValueReturningFuncReturn(const Stmt* s, std::string_view func_name,
                  Subclause("12.8"));
       return;
     }
-    if (!ReturnValueFits(ret, CheckedTypeOfValue(s->expr, ctx), ctx.unit)) {
+    if (!ReturnValueFits(ret, CheckedTypeOfValue(s->expr, ctx),
+                         {ctx.unit, &ctx.typedefs})) {
       diag.Error(s->range.start,
                  std::format("return expression in function '{}' is not "
                              "assignment-compatible with the function's "

@@ -404,43 +404,16 @@ const ClassDecl* FindClassDecl(std::string_view name,
   return ambiguous ? nullptr : only;
 }
 
-static void TakeDeclaringSite(const ClassDecl* cls,
-                              const std::vector<ModuleItem*>& items,
-                              SiteKind kind, TypeSite& found) {
-  for (const ModuleItem* item : items) {
-    if (item->kind == ModuleItemKind::kClassDecl && item->class_decl == cls) {
-      found = TypeSite{&items, items.size(), kind};
-    }
-  }
-}
-
-static const CompilationUnit* UnitDeclaring(const ClassDecl* cls,
-                                            const CompilationUnit* among) {
-  auto declared = among->declaring_units.find(cls);
-  return declared == among->declaring_units.end() ? among : declared->second;
-}
-
 const ClassDecl* FindBaseClass(const ClassDecl* cls,
                                const CompilationUnit* among) {
   if (cls->base_class.empty()) return nullptr;
-  const CompilationUnit* unit = UnitDeclaring(cls, among);
+  const CompilationUnit& unit = UnitDeclaring(*cls, *among);
   const ClassDecl* in_package =
-      FindClassInPackage(cls->base_class_scope, cls->base_class, unit);
+      FindClassInPackage(cls->base_class_scope, cls->base_class, &unit);
   if (in_package != nullptr) return in_package;
-  TypeSite site;
-  TakeDeclaringSite(cls, unit->cu_items, SiteKind::kUnit, site);
-  for (const auto* group :
-       {&unit->modules, &unit->interfaces, &unit->programs, &unit->checkers}) {
-    for (const auto* decl : *group) {
-      TakeDeclaringSite(cls, decl->items, SiteKind::kModule, site);
-    }
-  }
-  for (const auto* pkg : unit->packages) {
-    TakeDeclaringSite(cls, pkg->items, SiteKind::kPackage, site);
-  }
   const ClassDecl* seen =
-      site.items == nullptr ? nullptr : ClassIn(*unit, site, cls->base_class);
-  return seen != nullptr ? seen : FindClassDecl(cls->base_class, unit);
+      ClassIn(unit, DeclaringSite(*cls, unit), cls->base_class);
+  return seen != nullptr ? seen : FindClassDecl(cls->base_class, &unit);
 }
 
 static void AppendClassAndNested(const ClassDecl* cls,

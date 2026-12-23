@@ -5,6 +5,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "elaborator/class_ancestry.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
@@ -38,6 +39,7 @@ void ForEachChildInScope(
 struct CheckedType {
   DataType type;
   const ClassDecl* cls = nullptr;
+  std::vector<DataType> class_args = {};
   bool is_string_literal = false;
 };
 
@@ -46,7 +48,7 @@ CheckedType CheckedTypeOf(const DataType& declared, const ReturnCtx& ctx);
 CheckedType CheckedTypeOfValue(const Expr* e, const ReturnCtx& ctx);
 
 bool ReturnValueFits(const CheckedType& ret, const CheckedType& value,
-                     const CompilationUnit* unit);
+                     const AncestryTables& tables);
 
 using ClassMethods = std::unordered_map<const ModuleItem*, const ClassDecl*>;
 ClassMethods ClassMethodsOf(const std::vector<ModuleItem*>& items,

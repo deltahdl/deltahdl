@@ -577,6 +577,7 @@ CheckedType CheckedTypeOf(const ScopedShape& value, const DataScope& scope) {
   CheckedType checked;
   if (value.element.type->kind == DataTypeKind::kNamed) {
     checked.cls = ClassOfElement(value, scope);
+    checked.class_args = value.element.type->type_params;
   } else {
     checked.type = *value.element.type;
   }
@@ -597,7 +598,7 @@ bool TakesIndexInScope(const ScopedShape& array, const ScopedShape& argument,
   if (!argument.dims.empty()) return false;
   return argument.open ||
          ReturnValueFits(CheckedTypeOf(argument, scope),
-                         CheckedTypeOf(*kIndex, scope), &scope.unit);
+                         CheckedTypeOf(*kIndex, scope), {&scope.unit, nullptr});
 }
 
 std::string_view NameGiven(const Expr& call, std::size_t at,

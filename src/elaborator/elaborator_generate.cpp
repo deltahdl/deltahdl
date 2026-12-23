@@ -40,6 +40,7 @@ void ElaboratorData::SwapModuleScopeNames(ModuleScopeNames& names) {
   std::swap(force_release_targets_, names.force_targets);
   std::swap(var_types_, names.var_types);
   std::swap(class_var_types_, names.class_var_types);
+  std::swap(class_var_args_, names.class_var_args);
   std::swap(scalar_var_names_, names.scalar_vars);
   std::swap(real_param_names_, names.real_params);
   std::swap(var_select_shapes_, names.select_shapes);
@@ -343,6 +344,7 @@ void Elaborator::ElaborateGenerateItems(const std::vector<ModuleItem*>& items,
   const std::vector<std::string_view> kDataNames = DeclaredDataNames(items);
   ShadowedEntries var_types(var_types_, kDataNames);
   ShadowedEntries class_var_types(class_var_types_, kDataNames);
+  ShadowedEntries class_var_args(class_var_args_, kDataNames);
   ShadowedEntries class_vars(class_var_names_, kDataNames);
   ShadowedEntries scalar_vars(scalar_var_names_, kDataNames);
   ShadowedEntries real_params(real_param_names_, kDataNames);
@@ -378,8 +380,8 @@ void Elaborator::ElaborateGenerateItems(const std::vector<ModuleItem*>& items,
                            forward_typedef_kinds_, td_array_dims_);
   gen_prefix_scopes_ = std::move(entry_prefix_scopes);
   mod->default_disable_iff = enclosing_default_disable_iff;
-  RestoreShadowedEntries(var_types, class_var_types, class_vars, scalar_vars,
-                         real_params, select_shapes);
+  RestoreShadowedEntries(var_types, class_var_types, class_var_args, class_vars,
+                         scalar_vars, real_params, select_shapes);
 }
 
 void Elaborator::ResetPendingElaboration() {

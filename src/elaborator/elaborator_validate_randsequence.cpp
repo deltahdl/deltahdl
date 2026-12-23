@@ -61,7 +61,9 @@ void CheckReturnValue(const Stmt* s, const RsProduction& production,
                Subclause("18.17.7"));
     return;
   }
-  if (ReturnValueFits(ret, CheckedTypeOfValue(s->expr, ctx), ctx.unit)) return;
+  if (ReturnValueFits(ret, CheckedTypeOfValue(s->expr, ctx),
+                      {ctx.unit, &ctx.typedefs}))
+    return;
   diag.Error(s->range.start,
              std::format("return expression in production '{}' is not "
                          "assignment-compatible with the production's return "

@@ -86,7 +86,37 @@ FoundItem SiteItem(const CompilationUnit& unit, const TypeSite& site,
   return found;
 }
 
+void TakeDeclaringSite(const ClassDecl& cls,
+                       const std::vector<ModuleItem*>& items, SiteKind kind,
+                       TypeSite& found) {
+  for (const ModuleItem* item : items) {
+    if (item->kind == ModuleItemKind::kClassDecl && item->class_decl == &cls) {
+      found = TypeSite{&items, items.size(), kind};
+    }
+  }
+}
+
 }  // namespace
+
+const CompilationUnit& UnitDeclaring(const ClassDecl& cls,
+                                     const CompilationUnit& among) {
+  auto declared = among.declaring_units.find(&cls);
+  return declared == among.declaring_units.end() ? among : *declared->second;
+}
+
+TypeSite DeclaringSite(const ClassDecl& cls, const CompilationUnit& unit) {
+  TypeSite site{&unit.cu_items, unit.cu_items.size(), SiteKind::kUnit};
+  for (const auto* group :
+       {&unit.modules, &unit.interfaces, &unit.programs, &unit.checkers}) {
+    for (const auto* decl : *group) {
+      TakeDeclaringSite(cls, decl->items, SiteKind::kModule, site);
+    }
+  }
+  for (const auto* pkg : unit.packages) {
+    TakeDeclaringSite(cls, pkg->items, SiteKind::kPackage, site);
+  }
+  return site;
+}
 
 const ClassDecl* ClassIn(const CompilationUnit& unit, const TypeSite& site,
                          std::string_view name) {

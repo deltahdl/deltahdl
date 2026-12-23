@@ -402,12 +402,18 @@ class LetActualWalk {
     if (formal.cls == nullptr) return HandlesAsBitStream(actual, formal);
     if (actual.cls == nullptr) return Verdict::kFails;
     if (actual.dims.empty() && formal.dims.empty())
-      return FitsWhen(
-          actual.cls == formal.cls ||
-          IsClassDeclDerivedFrom(actual.cls, formal.cls->name, ctx_.unit) ||
-          IsClassDeclDerivedFrom(formal.cls, actual.cls->name, ctx_.unit));
+      return FitsWhen(actual.cls == formal.cls ||
+                      SideDerivesFrom(actual, formal) ||
+                      SideDerivesFrom(formal, actual));
     if (actual.cls != formal.cls) return Verdict::kFails;
     return DimensionsAssign(actual, formal);
+  }
+
+  bool SideDerivesFrom(const ResolvedSide& side,
+                       const ResolvedSide& base) const {
+    return SpecializationDerivesFrom(side.cls, &side.end->type_params,
+                                     base.cls->name,
+                                     {ctx_.unit, &ctx_.shapes.typedefs});
   }
 
   Verdict HandlesAsBitStream(const ResolvedSide& actual,

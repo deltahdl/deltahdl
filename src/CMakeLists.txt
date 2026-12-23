@@ -243,6 +243,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/declared_constness.cpp
     elaborator/design_name_lookup.cpp
     elaborator/elaborator_validate_timescale.cpp
+    elaborator/class_ancestry.cpp
     elaborator/class_base_resolution.cpp
     elaborator/class_default_specialization.cpp
     elaborator/class_parameter_flow.cpp

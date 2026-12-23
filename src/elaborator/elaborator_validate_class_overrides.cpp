@@ -111,7 +111,8 @@ static bool OverrideTypeMismatch(const DataType& base, const DataType& over,
   if (TypesMatch(kBase, kOver)) return false;
   return !is_return || kBase.kind != DataTypeKind::kNamed ||
          kOver.kind != DataTypeKind::kNamed ||
-         !IsClassDerivedFrom(kOver.type_name, kBase.type_name, ctx.unit);
+         !HandleDerivesFrom({kOver.type_name, &kOver.type_params},
+                            kBase.type_name, {ctx.unit, &ctx.typedefs});
 }
 
 static void ValidateOverrideSignature(const ModuleItem* base_method,

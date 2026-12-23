@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstddef>
 #include <format>
 #include <functional>
@@ -9,6 +10,7 @@
 #include <vector>
 
 #include "common/diagnostic.h"
+#include "elaborator/class_ancestry.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_classes.h"
@@ -16,6 +18,7 @@
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/std_package.h"
 #include "elaborator/type_eval.h"
+#include "elaborator/type_spelled_by.h"
 #include "lexer/token.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
@@ -51,30 +54,32 @@ static bool AnyInterfaceDerivedFrom(const ClassDecl* cls, std::string_view b,
   return false;
 }
 
-bool IsClassDeclDerivedFrom(const ClassDecl* a, std::string_view b,
-                            const CompilationUnit* unit) {
-  for (const auto* cls = a; cls; cls = FindBaseClass(cls, unit)) {
-    if (cls->base_class == b) return true;
-    if (AnyInterfaceDerivedFrom(cls, b, unit)) return true;
-  }
-  return false;
+bool SpecializationDerivesFrom(const ClassDecl* cls,
+                               const std::vector<DataType>* args,
+                               std::string_view base,
+                               const AncestryTables& tables) {
+  const ClassChain kChain = ChainOf(cls, args, tables);
+  if (!kChain.complete || kChain.undeclared_base == base) return true;
+  return std::ranges::any_of(kChain.classes, [&](const ClassDecl* c) {
+    return (c != cls && c->name == base) ||
+           AnyInterfaceDerivedFrom(c, base, tables.unit);
+  });
+}
+
+bool HandleDerivesFrom(const HandleType& handle, std::string_view base,
+                       const AncestryTables& tables) {
+  return handle.name == base ||
+         SpecializationDerivesFrom(FindClassDecl(handle.name, tables.unit),
+                                   handle.args, base, tables);
 }
 
 bool IsClassDerivedFrom(std::string_view a, std::string_view b,
                         const CompilationUnit* unit) {
-  if (a == b) return true;
-  return IsClassDeclDerivedFrom(FindClassDecl(a, unit), b, unit);
+  return HandleDerivesFrom({a, nullptr}, b, {unit, nullptr});
 }
 
-static bool AreClassTypesComparable(std::string_view type_a,
-                                    std::string_view type_b,
-                                    const CompilationUnit* unit) {
-  return IsClassDerivedFrom(type_a, type_b, unit) ||
-         IsClassDerivedFrom(type_b, type_a, unit);
-}
-
-static std::string_view TypedConstructorScopeType(const Expr* rhs) {
-  if (!rhs) return {};
+static const Expr* TypedConstructorScope(const Expr* rhs) {
+  if (!rhs) return nullptr;
   const Expr* access = nullptr;
   if (rhs->kind == ExprKind::kMemberAccess) {
     access = rhs;
@@ -82,21 +87,48 @@ static std::string_view TypedConstructorScopeType(const Expr* rhs) {
              rhs->lhs->kind == ExprKind::kMemberAccess) {
     access = rhs->lhs;
   }
-  if (!access) return {};
-  if (!access->lhs || access->lhs->kind != ExprKind::kIdentifier) return {};
-  if (!access->rhs || access->rhs->kind != ExprKind::kIdentifier) return {};
-  if (access->rhs->text != "new") return {};
-  return access->lhs->text;
+  if (!access) return nullptr;
+  if (!access->lhs || access->lhs->kind != ExprKind::kIdentifier)
+    return nullptr;
+  if (!access->rhs || access->rhs->kind != ExprKind::kIdentifier)
+    return nullptr;
+  if (access->rhs->text != "new") return nullptr;
+  return access->lhs;
+}
+
+static std::string_view TypedConstructorScopeType(const Expr* rhs) {
+  const Expr* scope = TypedConstructorScope(rhs);
+  return scope == nullptr ? std::string_view() : scope->text;
 }
 
 struct ClassHandleTables {
   const std::unordered_set<std::string_view>& class_vars;
   const std::unordered_map<std::string_view, std::string_view>& class_var_types;
+  const HandleArgs& class_var_args;
   const std::unordered_map<std::string_view, DataTypeKind>& var_types;
   const std::unordered_set<std::string_view>& keyword_typed_params;
   const CompilationUnit* unit;
+  const TypedefMap& typedefs;
   std::function<bool(std::string_view)> names_class_type;
+
+  AncestryTables Ancestry() const { return {unit, &typedefs}; }
 };
+
+static std::optional<HandleType> HandleNamed(const Expr* e,
+                                             const ClassHandleTables& t) {
+  const std::string_view kName = ExprIdent(e);
+  auto type = t.class_var_types.find(kName);
+  if (type == t.class_var_types.end()) return std::nullopt;
+  return HandleType{type->second, t.class_var_args.at(kName)};
+}
+
+static bool HandleFits(const Expr* target, const Expr* value,
+                       const ClassHandleTables& t) {
+  const std::optional<HandleType> kTarget = HandleNamed(target, t);
+  const std::optional<HandleType> kValue = HandleNamed(value, t);
+  return !kTarget || !kValue ||
+         HandleDerivesFrom(*kValue, kTarget->name, t.Ancestry());
+}
 
 static bool IsPlainValue(
     const Expr* e,
@@ -138,10 +170,7 @@ static void CheckClassHandleAssignExpr(const Expr* e,
                Subclause("8.4"));
     return;
   }
-  auto lt = t.class_var_types.find(ExprIdent(e->lhs));
-  auto rt = t.class_var_types.find(ExprIdent(e->rhs));
-  if (lt != t.class_var_types.end() && rt != t.class_var_types.end() &&
-      !IsClassDerivedFrom(rt->second, lt->second, t.unit)) {
+  if (!HandleFits(e->lhs, e->rhs, t)) {
     diag.Error(e->range.start,
                "class handle assignment requires assignment compatible types",
                Subclause("8.4"));
@@ -176,12 +205,7 @@ static void CheckClassHandleBinary(const Expr* e, const ClassHandleTables& t,
   }
 
   if (lhs_class && rhs_class && IsAllowedClassBinaryOp(e->op)) {
-    auto lhs_name = ExprIdent(e->lhs);
-    auto rhs_name = ExprIdent(e->rhs);
-    auto lt = class_var_types.find(lhs_name);
-    auto rt = class_var_types.find(rhs_name);
-    if (lt != class_var_types.end() && rt != class_var_types.end() &&
-        !AreClassTypesComparable(lt->second, rt->second, unit)) {
+    if (!HandleFits(e->lhs, e->rhs, t) && !HandleFits(e->rhs, e->lhs, t)) {
       diag.Error(e->range.start,
                  "class handle comparison requires assignment compatible "
                  "types",
@@ -209,32 +233,28 @@ static void CheckClassHandleCast(const Expr* e, const ClassHandleTables& t,
   }
 }
 
-static bool ShareABaseClass(std::string_view a, std::string_view b,
-                            const CompilationUnit* unit) {
-  if (IsClassDerivedFrom(b, a, unit)) return true;
-  for (const auto* cls = FindClassDecl(a, unit); cls != nullptr;
-       cls = FindBaseClass(cls, unit)) {
-    if (IsClassDerivedFrom(b, cls->name, unit)) return true;
-  }
-  return false;
+static bool ShareABaseClass(const HandleType& a, const HandleType& b,
+                            const AncestryTables& tables) {
+  const ClassChain kChain =
+      ChainOf(FindClassDecl(a.name, tables.unit), a.args, tables);
+  return !kChain.complete || HandleDerivesFrom(b, a.name, tables) ||
+         std::ranges::any_of(kChain.classes, [&](const ClassDecl* c) {
+           return HandleDerivesFrom(b, c->name, tables);
+         });
 }
 
-static void CheckConditionalClassOperands(
-    const Expr* e,
-    const std::unordered_map<std::string_view, std::string_view>& types,
-    const CompilationUnit* unit, DiagEngine& diag) {
-  auto first = types.find(e->true_expr->text);
-  auto second = types.find(e->false_expr->text);
-  if (e->true_expr->kind != ExprKind::kIdentifier ||
-      e->false_expr->kind != ExprKind::kIdentifier || first == types.end() ||
-      second == types.end() ||
-      ShareABaseClass(first->second, second->second, unit))
+static void CheckConditionalClassOperands(const Expr* e,
+                                          const ClassHandleTables& t,
+                                          DiagEngine& diag) {
+  const std::optional<HandleType> kFirst = HandleNamed(e->true_expr, t);
+  const std::optional<HandleType> kSecond = HandleNamed(e->false_expr, t);
+  if (!kFirst || !kSecond || ShareABaseClass(*kFirst, *kSecond, t.Ancestry()))
     return;
   diag.Error(e->range.start,
              std::format("conditional operands of class types '{}' and '{}' "
                          "share no base class and neither is assignment "
                          "compatible with the other",
-                         first->second, second->second),
+                         kFirst->name, kSecond->name),
              Subclause("11.4.11"));
 }
 
@@ -271,8 +291,7 @@ static void CheckClassHandleExpr(const Expr* e, const ClassHandleTables& t,
   const CompilationUnit* unit = t.unit;
 
   if (e->kind == ExprKind::kBinary) CheckClassHandleBinary(e, t, diag);
-  if (e->kind == ExprKind::kTernary)
-    CheckConditionalClassOperands(e, class_var_types, unit, diag);
+  if (e->kind == ExprKind::kTernary) CheckConditionalClassOperands(e, t, diag);
 
   if (e->kind == ExprKind::kUnary &&
       IsHandleOperand(e->lhs, class_vars, class_var_types, unit)) {
@@ -494,63 +513,39 @@ static void CheckNewOnUnconstructibleHandle(
   CheckConstruction(lt->second, s->rhs, s->range.start, unit, diag);
 }
 
+static bool ConstructsForTarget(
+    const Expr* init, std::string_view target,
+    const std::unordered_set<std::string_view>& class_names,
+    const AncestryTables& tables) {
+  const Expr* scope = TypedConstructorScope(init);
+  if (scope == nullptr || !class_names.contains(scope->text)) return true;
+  const std::vector<DataType> kArgs = SpecializationArguments(*scope);
+  return HandleDerivesFrom(
+      {scope->text, scope->has_param_spec ? &kArgs : nullptr}, target, tables);
+}
+
+static void ReportUnfitConstruction(SourceLoc loc, DiagEngine& diag) {
+  diag.Error(loc,
+             "typed constructor call type is not assignment compatible "
+             "with the target",
+             Subclause("8.8"));
+}
+
 static void CheckTypedConstructorCompatibility(
     const Stmt* s, const std::unordered_set<std::string_view>& class_names,
-    const std::unordered_map<std::string_view, std::string_view>&
-        class_var_types,
-    const CompilationUnit* unit, DiagEngine& diag) {
-  auto specified = TypedConstructorScopeType(s->rhs);
-  if (specified.empty() || !class_names.count(specified)) return;
-  auto lhs_name = ExprIdent(s->lhs);
-  auto lt = class_var_types.find(lhs_name);
-  if (lt != class_var_types.end() &&
-      !IsClassDerivedFrom(specified, lt->second, unit)) {
-    diag.Error(s->range.start,
-               "typed constructor call type is not assignment compatible "
-               "with the target",
-               Subclause("8.8"));
+    const ClassHandleTables& t, DiagEngine& diag) {
+  const std::optional<HandleType> kTarget = HandleNamed(s->lhs, t);
+  if (kTarget &&
+      !ConstructsForTarget(s->rhs, kTarget->name, class_names, t.Ancestry())) {
+    ReportUnfitConstruction(s->range.start, diag);
   }
 }
 
-static void CheckTypedConstructorDeclInitCompatibility(
-    const Stmt* s, const std::unordered_set<std::string_view>& class_names,
-    const CompilationUnit* unit, DiagEngine& diag) {
-  auto specified = TypedConstructorScopeType(s->var_init);
-  if (specified.empty() || !class_names.count(specified)) return;
-  if (!IsClassDerivedFrom(specified, s->var_decl_type.type_name, unit)) {
-    diag.Error(s->range.start,
-               "typed constructor call type is not assignment compatible "
-               "with the target",
-               Subclause("8.8"));
-  }
-}
-
-static void CheckTypedConstructorModuleItemCompatibility(
-    const ModuleItem* item,
-    const std::unordered_set<std::string_view>& class_names,
-    const CompilationUnit* unit, DiagEngine& diag) {
-  auto specified = TypedConstructorScopeType(item->init_expr);
-  if (specified.empty() || !class_names.count(specified)) return;
-  if (!IsClassDerivedFrom(specified, item->data_type.type_name, unit)) {
-    diag.Error(item->loc,
-               "typed constructor call type is not assignment compatible "
-               "with the target",
-               Subclause("8.8"));
-  }
-}
-
-static void CheckClassHandleAssignCompatibility(
-    const Stmt* s, const std::unordered_set<std::string_view>& class_var_names,
-    const std::unordered_map<std::string_view, std::string_view>&
-        class_var_types,
-    const CompilationUnit* unit, DiagEngine& diag) {
-  if (!(s->rhs && IsClassVar(s->rhs, class_var_names))) return;
-  auto lhs_name = ExprIdent(s->lhs);
-  auto rhs_name = ExprIdent(s->rhs);
-  auto lt = class_var_types.find(lhs_name);
-  auto rt = class_var_types.find(rhs_name);
-  if (lt != class_var_types.end() && rt != class_var_types.end() &&
-      !IsClassDerivedFrom(rt->second, lt->second, unit)) {
+static void CheckClassHandleAssignCompatibility(const Stmt* s,
+                                                const ClassHandleTables& t,
+                                                DiagEngine& diag) {
+  if (!(s->rhs && IsClassVar(s->rhs, t.class_vars))) return;
+  if (!HandleFits(s->lhs, s->rhs, t)) {
     diag.Error(s->range.start,
                "class handle assignment requires assignment compatible types",
                Subclause("8.4"));
@@ -582,24 +577,13 @@ static void CheckNonClassLiteralAssign(const Stmt* s, DiagEngine& diag) {
   }
 }
 
-namespace {
-struct ClassHandleContext {
-  const std::unordered_set<std::string_view>& class_names;
-  const std::unordered_set<std::string_view>& class_var_names;
-  const std::unordered_map<std::string_view, std::string_view>& class_var_types;
-  const CompilationUnit* unit;
-};
-}  // namespace
-
-static void CheckClassHandleAssignTarget(const Stmt* s,
-                                         const ClassHandleContext& ctx,
-                                         DiagEngine& diag) {
+static void CheckClassHandleAssignTarget(
+    const Stmt* s, const std::unordered_set<std::string_view>& class_names,
+    const ClassHandleTables& t, DiagEngine& diag) {
   CheckCompoundAssignOnClassHandle(s, diag);
-  CheckNewOnUnconstructibleHandle(s, ctx.class_var_types, ctx.unit, diag);
-  CheckTypedConstructorCompatibility(s, ctx.class_names, ctx.class_var_types,
-                                     ctx.unit, diag);
-  CheckClassHandleAssignCompatibility(s, ctx.class_var_names,
-                                      ctx.class_var_types, ctx.unit, diag);
+  CheckNewOnUnconstructibleHandle(s, t.class_var_types, t.unit, diag);
+  CheckTypedConstructorCompatibility(s, class_names, t, diag);
+  CheckClassHandleAssignCompatibility(s, t, diag);
   CheckNonClassLiteralAssign(s, diag);
 }
 
@@ -634,10 +618,12 @@ void ElaboratorClassRules::WalkChildStmtsForClassHandleOps(const Stmt* s) {
   }
   const auto kNames = class_var_names_;
   const auto kTypes = class_var_types_;
+  const HandleArgs kArgs = class_var_args_;
   const TypedefMap kTypedefs = local_typedefs_;
   ForEachChildStmt(s, kWalk);
   class_var_names_ = kNames;
   class_var_types_ = kTypes;
+  class_var_args_ = kArgs;
   local_typedefs_ = kTypedefs;
 }
 
@@ -647,9 +633,11 @@ void ElaboratorClassRules::WalkStmtsForClassHandleOps(const Stmt* s) {
   const ClassHandleTables kTables{
       class_var_names_,
       class_var_types_,
+      class_var_args_,
       var_types_,
       keyword_typed_params_,
       unit_,
+      typedefs_,
       std::bind_front(&ElaboratorClassRules::NamesClassType, this)};
 
   if (s->kind == StmtKind::kVarDecl &&
@@ -657,7 +645,11 @@ void ElaboratorClassRules::WalkStmtsForClassHandleOps(const Stmt* s) {
       class_names_.count(s->var_decl_type.type_name)) {
     if (s->var_unpacked_dims.empty()) class_var_names_.insert(s->var_name);
     class_var_types_[s->var_name] = s->var_decl_type.type_name;
-    CheckTypedConstructorDeclInitCompatibility(s, class_names_, unit_, diag_);
+    class_var_args_[s->var_name] = &s->var_decl_type.type_params;
+    if (!ConstructsForTarget(s->var_init, s->var_decl_type.type_name,
+                             class_names_, kTables.Ancestry())) {
+      ReportUnfitConstruction(s->range.start, diag_);
+    }
     CheckConstruction(
         DeclaredHandleType(s->var_decl_type, s->var_unpacked_dims), s->var_init,
         s->range.start, unit_, diag_);
@@ -667,9 +659,7 @@ void ElaboratorClassRules::WalkStmtsForClassHandleOps(const Stmt* s) {
   if ((s->kind == StmtKind::kBlockingAssign ||
        s->kind == StmtKind::kNonblockingAssign) &&
       IsClassVar(s->lhs, class_var_names_)) {
-    ClassHandleContext ctx{class_names_, class_var_names_, class_var_types_,
-                           unit_};
-    CheckClassHandleAssignTarget(s, ctx, diag_);
+    CheckClassHandleAssignTarget(s, class_names_, kTables, diag_);
   }
 
   if ((s->kind == StmtKind::kBlockingAssign ||
@@ -729,16 +719,20 @@ void ElaboratorClassRules::ValidateClassHandleOps(const ModuleDecl* decl) {
   const ClassHandleTables kTables{
       class_var_names_,
       class_var_types_,
+      class_var_args_,
       var_types_,
       keyword_typed_params_,
       unit_,
+      typedefs_,
       std::bind_front(&ElaboratorClassRules::NamesClassType, this)};
   for (const auto* item : decl->items) {
     if (item->kind == ModuleItemKind::kVarDecl && item->init_expr &&
         item->data_type.kind == DataTypeKind::kNamed &&
         class_names_.count(item->data_type.type_name)) {
-      CheckTypedConstructorModuleItemCompatibility(item, class_names_, unit_,
-                                                   diag_);
+      if (!ConstructsForTarget(item->init_expr, item->data_type.type_name,
+                               class_names_, kTables.Ancestry())) {
+        ReportUnfitConstruction(item->loc, diag_);
+      }
       CheckConstruction(
           DeclaredHandleType(item->data_type, item->unpacked_dims),
           item->init_expr, item->loc, unit_, diag_);

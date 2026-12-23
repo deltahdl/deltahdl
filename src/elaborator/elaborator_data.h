@@ -15,6 +15,7 @@
 
 #include "common/source_loc.h"
 #include "elaborator/checker_instance_binding.h"
+#include "elaborator/class_ancestry.h"
 #include "elaborator/compilation_unit_set.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
@@ -231,6 +232,7 @@ class ElaboratorData {
   std::unordered_set<std::string_view> parameterized_class_names_;
   std::unordered_set<std::string_view> class_var_names_;
   std::unordered_map<std::string_view, std::string_view> class_var_types_;
+  HandleArgs class_var_args_;
   std::unordered_set<std::string_view> var_init_names_;
   std::unordered_map<std::string_view, SourceLoc> output_port_targets_;
   std::unordered_map<std::string_view, SourceLoc> force_release_targets_;

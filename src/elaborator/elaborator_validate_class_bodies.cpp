@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "common/diagnostic.h"
+#include "elaborator/class_ancestry.h"
 #include "elaborator/elaborator_class_lookup.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_classes.h"
@@ -160,15 +161,15 @@ std::vector<SubroutineSite> SubroutinesAmong(
 void AddSubroutineHandles(
     const SubroutineSite& site,
     const std::unordered_set<std::string_view>& class_names,
-    const CompilationUnit* unit, std::unordered_set<std::string_view>& names,
-    std::unordered_map<std::string_view, std::string_view>& types) {
+    const CompilationUnit* unit, const DeclaredHandles& handles) {
   auto add = [&](std::string_view name, const DataType& type, bool scalar) {
     if (type.kind != DataTypeKind::kNamed ||
         !class_names.contains(type.type_name)) {
       return;
     }
-    if (scalar) names.insert(name);
-    types[name] = type.type_name;
+    if (scalar) handles.names.insert(name);
+    handles.types[name] = type.type_name;
+    handles.args[name] = &type.type_params;
   };
   if (!site.inside.empty()) {
     for (const ClassMember* m : ChainProperties(*site.inside.front(), unit)) {
@@ -190,14 +191,16 @@ void ElaboratorClassRules::WalkSubroutinesForClassHandleOps(
   for (const SubroutineSite& site : SubroutinesAmong(items, classes)) {
     const auto kNames = class_var_names_;
     const auto kTypes = class_var_types_;
+    const HandleArgs kArgs = class_var_args_;
     local_typedefs_ = ClassTypedefs(site.inside, unit_);
-    AddSubroutineHandles(site, class_names_, unit_, class_var_names_,
-                         class_var_types_);
+    AddSubroutineHandles(site, class_names_, unit_,
+                         {class_var_names_, class_var_types_, class_var_args_});
     for (const Stmt* s : site.sub->func_body_stmts) {
       WalkStmtsForClassHandleOps(s);
     }
     class_var_names_ = kNames;
     class_var_types_ = kTypes;
+    class_var_args_ = kArgs;
   }
   local_typedefs_.clear();
 }

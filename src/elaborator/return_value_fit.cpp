@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "elaborator/class_ancestry.h"
 #include "elaborator/class_member_names.h"
 #include "elaborator/elaborator_class_lookup.h"
 #include "elaborator/elaborator_helpers.h"
@@ -109,6 +110,7 @@ CheckedType CheckedTypeOf(const DataType& declared, const ReturnCtx& ctx) {
     out.type = t;
   } else {
     out.cls = ClassOfDeclaredType(t, {}, ctx.unit);
+    out.class_args = t.type_params;
   }
   return out;
 }
@@ -150,7 +152,7 @@ CheckedType CheckedTypeOfValue(const Expr* e, const ReturnCtx& ctx) {
 }
 
 bool ReturnValueFits(const CheckedType& ret, const CheckedType& value,
-                     const CompilationUnit* unit) {
+                     const AncestryTables& tables) {
   if (value.is_string_literal && ret.type.kind == DataTypeKind::kString)
     return true;
   bool ret_read = ret.type.kind != DataTypeKind::kImplicit;
@@ -158,7 +160,8 @@ bool ReturnValueFits(const CheckedType& ret, const CheckedType& value,
   if (ret.cls != nullptr) {
     if (value.cls == nullptr) return !value_read;
     return value.cls == ret.cls ||
-           IsClassDeclDerivedFrom(value.cls, ret.cls->name, unit);
+           SpecializationDerivesFrom(value.cls, &value.class_args,
+                                     ret.cls->name, tables);
   }
   if (value.cls != nullptr) return !ret_read;
   return !ret_read || !value_read ||

@@ -40,6 +40,11 @@ const ClassDecl* ScopedClass(const CompilationUnit& unit, const TypeSite& site,
 const ClassDecl* BaseClassIn(const CompilationUnit& unit, const TypeSite& site,
                              const ClassDecl& cls);
 
+const CompilationUnit& UnitDeclaring(const ClassDecl& cls,
+                                     const CompilationUnit& among);
+
+TypeSite DeclaringSite(const ClassDecl& cls, const CompilationUnit& unit);
+
 FoundItem NamedItemOf(const CompilationUnit& unit, const TypeSite& site,
                       const DataType& type, ModuleItemKind kind);
 

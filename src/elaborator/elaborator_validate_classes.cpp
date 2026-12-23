@@ -9,6 +9,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
+#include "elaborator/class_ancestry.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_class_lookup.h"
 #include "elaborator/elaborator_helpers.h"
@@ -314,7 +315,8 @@ void ElaboratorClassRules::WalkSubroutinesForVisibility(
     if (!sub.inside.empty()) site.locals = CollectMethodLocalNames(sub.sub);
     auto var_types = scope_types;
     std::unordered_set<std::string_view> names;
-    AddSubroutineHandles(sub, class_names_, unit_, names, var_types);
+    HandleArgs args;
+    AddSubroutineHandles(sub, class_names_, unit_, {names, var_types, args});
     for (const Stmt* s : sub.sub->func_body_stmts) {
       CollectBlockClassVarDecls(s, class_names_, var_types);
     }
