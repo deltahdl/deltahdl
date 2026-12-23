@@ -501,4 +501,35 @@ TEST(IpcSync, AnAlwaysCombReadingTriggeredRunsAtTimeZero) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(NamedEventSim, TriggeredWithParenthesesInTheMethodThatTriggers) {
+  SimFixture f;
+  auto* var = RunAndFindVar(
+      "class Sync;\n"
+      "  event e;\n"
+      "  function bit fire(); -> e; return e.triggered(); endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  bit r;\n"
+      "  Sync s = new;\n"
+      "  initial r = s.fire();\n"
+      "endmodule\n",
+      f, "r");
+  ASSERT_NE(var, nullptr);
+  EXPECT_EQ(var->value.ToUint64(), 1u);
+}
+
+TEST(NamedEventSim, AMemberEventThatNothingTriggeredReadsFalse) {
+  SimFixture f;
+  auto* var = RunAndFindVar(
+      "module t;\n"
+      "  struct { event ev; int n; } s;\n"
+      "  event e;\n"
+      "  bit r = 1;\n"
+      "  initial begin s.ev = e; e = null; r = s.ev.triggered; end\n"
+      "endmodule\n",
+      f, "r");
+  ASSERT_NE(var, nullptr);
+  EXPECT_EQ(var->value.ToUint64(), 0u);
+}
+
 }  // namespace

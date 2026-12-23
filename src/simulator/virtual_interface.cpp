@@ -31,11 +31,9 @@ bool DeclaresAVirtualInterface(const DataType& type, const SimContext& ctx) {
 
 static uint64_t StaticPropertyHandle(const ClassTypeInfo* scope,
                                      std::string_view name) {
-  for (const auto* t = scope; t != nullptr; t = t->parent) {
-    auto it = t->static_properties.find(std::string(name));
-    if (it != t->static_properties.end()) return it->second.ToUint64();
-  }
-  return kNullVirtualInterface;
+  return scope->StaticPropertyDeclarer(name)
+      ->static_properties.find(std::string(name))
+      ->second.ToUint64();
 }
 
 static uint64_t InstancePropertyHandle(const ClassObject* self,
@@ -79,11 +77,7 @@ VirtualInterfaceBase ResolveVirtualInterfaceBase(std::string_view name,
     return base;
   }
   const ClassTypeInfo* method_cls = ctx.CurrentMethodClass();
-  const ClassObject* self = ctx.CurrentThis();
-  const ClassTypeInfo* scope = method_cls != nullptr ? method_cls
-                               : self != nullptr     ? self->type
-                                                     : nullptr;
-  return PropertyBase(scope, self, method_cls, name, arena);
+  return PropertyBase(method_cls, ctx.CurrentThis(), method_cls, name, arena);
 }
 
 static bool HoldsAClassHandle(const ClassTypeInfo* type, std::string_view name,
@@ -110,13 +104,10 @@ static const ClassObject* ObjectOfName(std::string_view name, SimContext& ctx,
 
 static const ClassObject* ObjectOf(const Expr* e, SimContext& ctx,
                                    Arena& arena) {
-  if (e == nullptr) return nullptr;
   if (e->kind == ExprKind::kIdentifier)
     return ObjectOfName(e->text, ctx, arena);
-  if (e->kind != ExprKind::kMemberAccess || e->is_scope_resolution ||
-      e->rhs == nullptr || e->rhs->kind != ExprKind::kIdentifier) {
+  if (e->kind != ExprKind::kMemberAccess || e->is_scope_resolution)
     return nullptr;
-  }
   const ClassObject* holder = ObjectOf(e->lhs, ctx, arena);
   if (holder == nullptr || !HoldsAClassHandle(holder->type, e->rhs->text, ctx))
     return nullptr;
@@ -128,13 +119,11 @@ static VirtualInterfaceBase SelectedElementBase(const Expr* select,
                                                 SimContext& ctx, Arena& arena) {
   if (select->index_end != nullptr) return {};
   const Expr* container = select->base;
-  while (container != nullptr && container->kind == ExprKind::kSelect)
-    container = container->base;
+  while (container->kind == ExprKind::kSelect) container = container->base;
   VirtualInterfaceBase base;
-  const Variable* var =
-      container != nullptr && container->kind == ExprKind::kIdentifier
-          ? ctx.FindVariable(container->text)
-          : nullptr;
+  const Variable* var = container->kind == ExprKind::kIdentifier
+                            ? ctx.FindVariable(container->text)
+                            : nullptr;
   base.is_virtual_interface =
       var != nullptr ? var->is_virtual_interface
                      : ResolveVirtualInterfaceBaseExpr(container, ctx, arena)
@@ -147,10 +136,7 @@ static VirtualInterfaceBase SelectedElementBase(const Expr* select,
 
 static VirtualInterfaceBase ClassScopedBase(const Expr* base, SimContext& ctx,
                                             Arena& arena) {
-  if (base->lhs == nullptr || base->lhs->kind != ExprKind::kIdentifier ||
-      base->rhs == nullptr || base->rhs->kind != ExprKind::kIdentifier) {
-    return {};
-  }
+  if (base->lhs->kind != ExprKind::kIdentifier) return {};
   const ClassTypeInfo* cls = ctx.FindClassType(base->lhs->text);
   return PropertyBase(cls, nullptr, nullptr, base->rhs->text, arena);
 }
@@ -167,26 +153,20 @@ static VirtualInterfaceBase StructMemberBase(const Expr* access,
 VirtualInterfaceBase ResolveVirtualInterfaceBaseExpr(const Expr* base,
                                                      SimContext& ctx,
                                                      Arena& arena) {
-  if (base == nullptr) return {};
   if (base->kind == ExprKind::kIdentifier) {
     return ResolveVirtualInterfaceBase(base->text, ctx, arena);
   }
   if (base->kind == ExprKind::kSelect) {
     return SelectedElementBase(base, ctx, arena);
   }
-  if (base->kind == ExprKind::kMemberAccess && base->is_scope_resolution) {
-    return ClassScopedBase(base, ctx, arena);
-  }
-  if (base->kind != ExprKind::kMemberAccess || base->is_scope_resolution ||
-      base->rhs == nullptr || base->rhs->kind != ExprKind::kIdentifier) {
-    return {};
-  }
+  if (base->kind != ExprKind::kMemberAccess) return {};
+  if (base->is_scope_resolution) return ClassScopedBase(base, ctx, arena);
   const ClassObject* holder = ObjectOf(base->lhs, ctx, arena);
   if (holder == nullptr) return StructMemberBase(base, ctx, arena);
   const ClassTypeInfo* method_cls =
       holder == ctx.CurrentThis() ? ctx.CurrentMethodClass() : nullptr;
   if (method_cls != nullptr && base->lhs->kind == ExprKind::kIdentifier &&
-      base->lhs->text == "super" && method_cls->parent != nullptr) {
+      base->lhs->text == "super") {
     method_cls = method_cls->parent;
   }
   const ClassTypeInfo* scope =
@@ -199,8 +179,7 @@ VirtualInterfaceBase ResolveVirtualInterfaceInnerPath(const Expr* expr,
                                                       Arena& arena,
                                                       std::string& field) {
   for (const Expr* node = expr->lhs;
-       node != nullptr && node->kind == ExprKind::kMemberAccess &&
-       !node->is_scope_resolution;
+       node->kind == ExprKind::kMemberAccess && !node->is_scope_resolution;
        node = node->lhs) {
     VirtualInterfaceBase base =
         ResolveVirtualInterfaceBaseExpr(node->lhs, ctx, arena);
@@ -227,7 +206,6 @@ std::string VirtualInterfaceComponentName(uint64_t handle,
 
 uint64_t VirtualInterfaceOperandHandle(const Expr* operand, SimContext& ctx,
                                        Arena& arena) {
-  if (operand == nullptr) return kNullVirtualInterface;
   if (operand->kind == ExprKind::kIdentifier && operand->text == "null" &&
       ctx.FindVariable(operand->text) == nullptr) {
     return kNullVirtualInterface;
@@ -237,11 +215,11 @@ uint64_t VirtualInterfaceOperandHandle(const Expr* operand, SimContext& ctx,
 
 static bool PathHeadHoldsStorage(const Expr* expr, SimContext& ctx) {
   const Expr* head = expr;
-  while (head != nullptr && (head->kind == ExprKind::kSelect ||
-                             head->kind == ExprKind::kMemberAccess)) {
+  while (head->kind == ExprKind::kSelect ||
+         head->kind == ExprKind::kMemberAccess) {
     head = head->kind == ExprKind::kSelect ? head->base : head->lhs;
   }
-  if (head == nullptr || head->kind != ExprKind::kIdentifier) return true;
+  if (head->kind != ExprKind::kIdentifier) return true;
   return ctx.FindVariable(head->text) != nullptr ||
          ctx.FindArrayInfo(head->text) != nullptr ||
          ctx.FindNet(head->text) != nullptr ||

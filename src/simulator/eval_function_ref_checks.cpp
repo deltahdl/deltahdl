@@ -12,9 +12,7 @@
 namespace delta {
 
 void ValidateRefLifetime(const ModuleItem* func, DiagEngine& diag) {
-  if (!func) return;
-  bool is_static = func->is_static && !func->is_automatic;
-  if (!is_static) return;
+  if (!func->is_static) return;
   for (const auto& arg : func->func_args) {
     if (arg.direction == Direction::kRef && !arg.is_ref_static) {
       diag.Error(func->loc,

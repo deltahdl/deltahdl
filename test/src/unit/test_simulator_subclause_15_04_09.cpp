@@ -396,4 +396,69 @@ TEST(MailboxSim, MailboxPropertyRejectsATryPutOfAnotherType) {
       "try_put", 5);
 }
 
+TEST(MailboxSim, ParameterizedPropertyRejectsATryGetAndAPeekOfAnotherType) {
+  const std::string kHead = "    string s;\n    mb.put(1);\n";
+  ExpectPropertyCallReported(
+      PropertyMailboxSrc("", "mailbox #(int)",
+                         kHead + "    void'(mb.try_get(s));\n"),
+      "try_get", 6);
+  ExpectPropertyCallReported(
+      PropertyMailboxSrc("", "mailbox #(int)", kHead + "    mb.peek(s);\n"),
+      "peek", 6);
+}
+
+TEST(MailboxSim, AModuleClassPropertyThroughTheModulesTypedefIsHeldToIt) {
+  ExpectPropertyCallReported(
+      "module t;\n"
+      "  typedef mailbox #(int) mb_t;\n"
+      "  class C;\n"
+      "    mb_t mb = new;\n"
+      "    task go(); mb.put(\"s\"); endtask\n"
+      "  endclass\n"
+      "  initial begin static C c = new; c.go(); end\n"
+      "endmodule\n",
+      "put", 5);
+}
+
+TEST(MailboxSim, AStdScopedParameterizedPropertyMovesItsElementType) {
+  EXPECT_EQ(RunAndGet("class C; std::mailbox #(int) mb = new; endclass\n"
+                      "module t;\n"
+                      "  int got;\n"
+                      "  initial begin\n"
+                      "    static C c = new;\n"
+                      "    c.mb.put(7); c.mb.get(got);\n"
+                      "  end\n"
+                      "endmodule\n",
+                      "got"),
+            7u);
+}
+
+TEST(MailboxSim, ATypedefOfTheSameNameElsewhereLeavesThePropertyItsType) {
+  EXPECT_EQ(RunAndGet("interface other; typedef int box_t; endinterface\n"
+                      "module t;\n"
+                      "  typedef mailbox #(int) box_t;\n"
+                      "  class C; box_t mb = new; endclass\n"
+                      "  int got;\n"
+                      "  initial begin\n"
+                      "    static C c = new;\n"
+                      "    c.mb.put(7); c.mb.get(got);\n"
+                      "  end\n"
+                      "endmodule\n",
+                      "got"),
+            7u);
+}
+
+TEST(MailboxSim, APropertyThroughTwoPackagesTypedefsOfOneNameTakesItsMessage) {
+  const std::string kPackageA =
+      "package a;\n"
+      "  typedef mailbox #(int) mb_t;\n"
+      "  typedef mb_t m2_t;\n"
+      "endpackage\n"
+      "import a::*;\n";
+  EXPECT_EQ(RunAndGet(kPackageA + PackageClassMailboxSrc(
+                                      "  typedef a::m2_t mb_t;\n", "mb_t"),
+                      "y"),
+            1u);
+}
+
 }  // namespace

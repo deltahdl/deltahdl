@@ -136,8 +136,7 @@ struct AssocMemberWindow {
 
 static const Expr* MemberPathRoot(const Expr* expr, std::string& path) {
   if (expr->kind == ExprKind::kSelect) return expr;
-  if (expr->kind != ExprKind::kMemberAccess || expr->lhs == nullptr)
-    return nullptr;
+  if (expr->kind != ExprKind::kMemberAccess) return nullptr;
   const Expr* root = MemberPathRoot(expr->lhs, path);
   if (root == nullptr) return nullptr;
   if (!path.empty()) path += '.';

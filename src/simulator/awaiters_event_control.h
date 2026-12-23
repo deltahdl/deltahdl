@@ -71,9 +71,7 @@ struct CompoundOperand {
 };
 
 inline std::string_view MemberAccessField(const Expr* signal) {
-  if (signal->rhs && signal->rhs->kind == ExprKind::kIdentifier)
-    return signal->rhs->text;
-  return signal->text;
+  return signal->rhs->text;
 }
 
 inline bool CollectVirtualInterfaceMember(const Expr* signal, SimContext& ctx,
@@ -103,11 +101,9 @@ inline bool ResolveVirtualInterfaceSignal(const Expr* signal, SimContext& ctx,
 inline Variable* ResolveMemberAccessSignal(const Expr* signal,
                                            SimContext& ctx) {
   Variable* var = nullptr;
-  auto* mgr = ctx.GetClockingManager();
-  std::string_view member = MemberAccessField(signal);
-  if (mgr && !member.empty() && signal->lhs != nullptr) {
-    if (const ClockingBlock* block = ResolveClockingBlockOf(signal->lhs, ctx))
-      var = mgr->ClockvarVariable(*block, member, ctx);
+  if (const ClockingBlock* block = ResolveClockingBlockOf(signal->lhs, ctx)) {
+    var = ctx.GetClockingManager()->ClockvarVariable(
+        *block, MemberAccessField(signal), ctx);
   }
   if (!var && ResolveVirtualInterfaceSignal(signal, ctx, &var)) return var;
   if (!var) {
@@ -134,14 +130,12 @@ inline Variable* ResolveSignalToVariable(const Expr* signal, SimContext& ctx) {
 }
 
 inline bool DenotesAClassObject(const Expr* base, SimContext& ctx) {
-  if (base == nullptr) return false;
   if (base->kind == ExprKind::kIdentifier) {
     if (base->text == "this" || base->text == "super")
       return ctx.CurrentThis() != nullptr;
     if (!ctx.GetVariableClassType(base->text).empty()) return true;
     auto* self = ctx.CurrentThis();
-    return self != nullptr && self->type != nullptr &&
-           self->type->FindProperty(base->text) != nullptr;
+    return self != nullptr && self->type->FindProperty(base->text) != nullptr;
   }
   return base->kind == ExprKind::kMemberAccess && !base->is_scope_resolution &&
          DenotesAClassObject(base->lhs, ctx);
@@ -179,8 +173,7 @@ inline const ClassTypeInfo* ResolveStaticPropertyClass(
     member = kScoped ? signal->text.substr(kScope + 2) : signal->text;
     cls = kScoped ? ctx.FindClassType(signal->text.substr(0, kScope))
                   : ctx.CurrentMethodClass();
-  } else if (signal->kind == ExprKind::kMemberAccess &&
-             signal->is_scope_resolution && signal->lhs != nullptr) {
+  } else if (signal->is_scope_resolution) {
     if (signal->lhs->kind == ExprKind::kIdentifier) {
       member = MemberAccessField(signal);
       cls = ctx.FindClassType(signal->lhs->text);
@@ -274,7 +267,6 @@ struct EventAwaiter {
     auto consumed = std::make_shared<bool>(false);
     ForgetWaits(proc);
     for (const auto& ev : events) {
-      if (!ev.signal) continue;
       if (ev.is_sequence_event) {
         AttachEventVarWatcher(SequenceEndPoint(ev, ctx), ev, h,
                               ResumeTarget{ctx, proc, true}, consumed);
@@ -561,8 +553,8 @@ struct EventAwaiter {
 
   static Variable* TriggeredMethodEvent(const Expr* signal, SimContext& ctx) {
     const Expr* access = signal->kind == ExprKind::kCall ? signal->lhs : signal;
-    if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-        access->is_scope_resolution || access->lhs == nullptr ||
+    if (access->kind != ExprKind::kMemberAccess ||
+        access->is_scope_resolution ||
         MemberAccessField(access) != "triggered") {
       return nullptr;
     }

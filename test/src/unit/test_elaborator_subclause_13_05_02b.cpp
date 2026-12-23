@@ -551,4 +551,31 @@ TEST(PassByRefValidation, AReadOfAPartOfAConstRefFormalIsAccepted) {
                    "    {y, z} = {arr[1], s.a};\n"));
 }
 
+TEST(PassByRefValidation, AConstRefWriteIsReportedInEveryStatementHoldingIt) {
+  ExpectEachReported(
+      "module m;\n"
+      "  logic [7:0] a, b;\n"
+      "  task automatic t(const ref logic [7:0] data);\n"
+      "    begin\n"
+      "      data = 1;\n"
+      "    end\n"
+      "    assign data = 2;\n"
+      "    force data = 3;\n"
+      "    randcase\n"
+      "      1: data = 4;\n"
+      "    endcase\n"
+      "    {a, b} = 16'h1234;\n"
+      "  endtask\n"
+      "endmodule\n",
+      {{"      data = 1",
+        "cannot write to const ref argument 'data' in subroutine 't'"},
+       {"assign data = 2",
+        "cannot write to const ref argument 'data' in subroutine 't'"},
+       {"force data = 3",
+        "cannot write to const ref argument 'data' in subroutine 't'"},
+       {"1: data = 4",
+        "cannot write to const ref argument 'data' in subroutine 't'"}},
+      "13.5.2");
+}
+
 }  // namespace

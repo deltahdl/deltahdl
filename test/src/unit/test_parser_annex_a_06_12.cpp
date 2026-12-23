@@ -722,4 +722,16 @@ TEST(RandsequenceSyntaxParsing, ARuleHoldsAProductionAndOneWeight) {
   EXPECT_FALSE(ReportedError(r.diags, "expected ';', got ':'", 11, "18.17"));
 }
 
+TEST(RandsequenceSyntaxParsing, RandWithoutJoinOpensNoProductionList) {
+  auto r = Parse(
+      "module m;\n"
+      "  initial\n"
+      "    randsequence(main)\n"
+      "      main : rand a;\n"
+      "    endsequence\n"
+      "endmodule\n");
+  EXPECT_TRUE(
+      ReportedError(r.diags, "expected identifier, got 'rand'", 4, "18.17"));
+}
+
 }  // namespace

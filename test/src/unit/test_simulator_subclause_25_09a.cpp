@@ -624,4 +624,23 @@ TEST(VirtualInterfaceSim, ClassPropertyComparesWithNullBeforeAndAfterBinding) {
             2u);
 }
 
+TEST(VirtualInterfaceSim, AClockvarReadThroughANullHandleEndsTheRun) {
+  SimFixture f;
+  auto* design = ElaborateSrc(
+      "interface ifc(input logic clk); logic a;\n"
+      "  clocking cb @(posedge clk); input a; endclocking endinterface\n"
+      "module t;\n"
+      "  logic clk = 0, x;\n"
+      "  ifc i(clk);\n"
+      "  virtual ifc v;\n"
+      "  initial x = v.cb.a;\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  LowerAndRun(design, f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "reference through a null virtual interface", 7,
+                            "25.9"));
+}
+
 }  // namespace

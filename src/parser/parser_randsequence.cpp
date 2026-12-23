@@ -243,8 +243,7 @@ void Parser::ParseRsRuleRandJoin(RsRule& rule) {
   }
   rule.rand_join_items.push_back(ParseRsProductionItem());
   rule.rand_join_items.push_back(ParseRsProductionItem());
-  while (CheckIdentifier() && !CheckColonEq() &&
-         !Check(TokenKind::kSemicolon) && !Check(TokenKind::kPipe)) {
+  while (CheckIdentifier()) {
     rule.rand_join_items.push_back(ParseRsProductionItem());
   }
 }

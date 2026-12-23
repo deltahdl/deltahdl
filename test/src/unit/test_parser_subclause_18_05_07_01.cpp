@@ -227,6 +227,8 @@ TEST(ForeachIterativeConstraint, MalformedForeachConstraintsAreRejected) {
                         {kItemsDoNotParse, 5, "A.1.10"});
     ExpectForeachReport(place, kArrayAndZ, "foreach (A[i]) ;",
                         {kItemsDoNotParse, 5, "A.1.10"});
+    ExpectForeachReport(place, kArrayAndZ, "foreach (A[i[0] + 1]) A[0] == 1;",
+                        {kItemsDoNotParse, 5, "A.1.10"});
   }
 }
 

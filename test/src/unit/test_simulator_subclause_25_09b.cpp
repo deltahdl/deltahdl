@@ -381,4 +381,68 @@ TEST(VirtualInterfaceSim, NestedInterfaceInstanceIsReached) {
             "inner=5\n");
 }
 
+TEST(VirtualInterfaceSim, AClockingBlockNamedAsANestedInstanceDoesNotHideIt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("interface leaf; int v; endinterface\n"
+                       "interface outer_if; leaf sub(); endinterface\n"
+                       "module t;\n"
+                       "  logic clk = 0;\n"
+                       "  int v = 1;\n"
+                       "  class K; int x; endclass\n"
+                       "  class C; static K h = new; endclass\n"
+                       "  outer_if o();\n"
+                       "  virtual outer_if vo;\n"
+                       "  clocking sub @(posedge clk); inout v; endclocking\n"
+                       "  initial begin\n"
+                       "    vo = o; o.sub.v = 5; C::h.x = 7;\n"
+                       "    $display(\"%0d %0d\", vo.sub.v, C::h.x);\n"
+                       "    vo.sub.v <= 3;\n"
+                       "    #1 $display(\"%0d %0d\", o.sub.v, v);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "5 7\n3 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(VirtualInterfaceSim, AStaticHandleOfTheBaseClassIsReachedInTheDerived) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("interface SBus; int a; endinterface\n"
+                       "class B; static virtual SBus vif; endclass\n"
+                       "class D extends B;\n"
+                       "  function int get(); return vif.a; endfunction\n"
+                       "endclass\n"
+                       "module top;\n"
+                       "  SBus s();\n"
+                       "  initial begin\n"
+                       "    static D d = new;\n"
+                       "    B::vif = s; s.a = 6;\n"
+                       "    $display(\"%0d %0d\", d.get(), D::vif.a);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "6 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(VirtualInterfaceSim, AHandleHeldByTheObjectAMemberOfThisNames) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("interface SBus; int a; endinterface\n"
+                       "class C;\n"
+                       "  C me; virtual SBus vif;\n"
+                       "  function int get(); return this.me.vif.a;\n"
+                       "  endfunction\n"
+                       "endclass\n"
+                       "module top;\n"
+                       "  SBus s(); C c;\n"
+                       "  initial begin\n"
+                       "    c = new; c.me = c; c.vif = s; s.a = 7;\n"
+                       "    $display(\"%0d\", c.get());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

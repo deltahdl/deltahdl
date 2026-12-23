@@ -27,7 +27,6 @@ const ClassMember* EventPropertyDecl(const ClassTypeInfo* type,
                                      std::string_view name,
                                      const ClassTypeInfo*& declaring) {
   for (const ClassTypeInfo* t = type; t != nullptr; t = t->parent) {
-    if (t->decl == nullptr) continue;
     for (const ClassMember* member : t->decl->members) {
       if (member->kind != ClassMemberKind::kProperty || member->name != name)
         continue;
@@ -95,13 +94,9 @@ Variable* OfScopeForm(const Expr* expr, SimContext& ctx, Arena& arena) {
 }  // namespace
 
 Variable* ClassEventVariable(const Expr* expr, SimContext& ctx, Arena& arena) {
-  if (expr == nullptr) return nullptr;
   if (expr->kind == ExprKind::kIdentifier)
     return OfBareName(expr->text, ctx, arena);
-  if (expr->kind != ExprKind::kMemberAccess || expr->lhs == nullptr ||
-      expr->rhs == nullptr || expr->rhs->kind != ExprKind::kIdentifier) {
-    return nullptr;
-  }
+  if (expr->kind != ExprKind::kMemberAccess) return nullptr;
   if (expr->is_scope_resolution) return OfScopeForm(expr, ctx, arena);
   ClassObject* obj = ObjectOfSide(expr->lhs, ctx, arena);
   if (obj == nullptr) return nullptr;
@@ -160,7 +155,7 @@ static const QueueObject* PropertyEventQueue(const Expr* select,
 }
 
 Variable* EventArrayElement(const Expr* expr, SimContext& ctx, Arena& arena) {
-  if (expr == nullptr || expr->kind != ExprKind::kSelect) return nullptr;
+  if (expr->kind != ExprKind::kSelect) return nullptr;
   if (const QueueObject* q = PropertyEventQueue(expr, ctx, arena)) {
     return QueueEventElement(*q, expr, ctx, arena);
   }
@@ -181,8 +176,7 @@ Variable* EventArrayElement(const Expr* expr, SimContext& ctx, Arena& arena) {
 }
 
 Logic4Vec EventIdentityOf(const Expr* expr, SimContext& ctx, Arena& arena) {
-  std::string_view name =
-      expr != nullptr && expr->kind == ExprKind::kIdentifier ? expr->text : "";
+  std::string_view name = expr->kind == ExprKind::kIdentifier ? expr->text : "";
   Variable* event = TriggerTargetEvent(expr, name, ctx);
   uint64_t identity = event != nullptr && event->is_event
                           ? ctx.RegisterEventIdentity(event)
@@ -207,11 +201,9 @@ Variable* TriggerTargetEvent(const Expr* expr, std::string_view name,
 
 bool TryClassEventTriggered(const Expr* expr, SimContext& ctx, Arena& arena,
                             Logic4Vec& out) {
-  if (expr == nullptr) return false;
   const Expr* access = expr->kind == ExprKind::kCall ? expr->lhs : expr;
   if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-      access->is_scope_resolution || access->rhs == nullptr ||
-      access->rhs->text != "triggered") {
+      access->is_scope_resolution || access->rhs->text != "triggered") {
     return false;
   }
   Variable* event = StructMemberEvent(access->lhs, ctx);

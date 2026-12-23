@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
 
@@ -391,6 +392,49 @@ TEST(DottedNameResolution, AGenerateBlockShadowsAWildcardImportedStruct) {
                        "    end\n  end\nendmodule\n",
                        f),
             "1 0\n");
+}
+
+TEST(DottedNameResolution, TheSecondStaticLocalOfAFunctionIsReached) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  function int f();\n"
+                       "    static int a = 3;\n"
+                       "    static int b = 5;\n"
+                       "    return a + b;\n"
+                       "  endfunction\n"
+                       "  initial $display(\"%0d\", f.b);\n"
+                       "endmodule\n",
+                       f),
+            "5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DottedNameResolution, ALocalOfAnUnnamedBlockIsReachedByNoDottedName) {
+  SimFixture f;
+  RunCapture(
+      "module top;\n"
+      "  function int f1(); begin static int x = 1; return x; end\n"
+      "  endfunction\n"
+      "  function int f2(); while (1) begin static int x = 2; return x; end\n"
+      "  endfunction\n"
+      "  function int f3(); if (1) begin static int x = 3; return x; end\n"
+      "  endfunction\n"
+      "  function automatic int g(); int p; p = 4; return p; endfunction\n"
+      "  initial begin\n"
+      "    $display(\"%0d\", f1.x);\n"
+      "    $display(\"%0d\", f2.x);\n"
+      "    $display(\"%0d\", f3.x);\n"
+      "    $display(\"%0d\", g.p);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "hierarchical name reaches variable 'x' declared in an "
+                 "unnamed block",
+                 {10, 11, 12}, "6.21");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "hierarchical name reaches automatic variable 'p'", {13},
+                 "6.21");
 }
 
 }  // namespace

@@ -135,4 +135,22 @@ TEST(IpcSync, NullAssignmentDoesNotAffectOtherAliases) {
   EXPECT_EQ(var->value.ToUint64(), 77u);
 }
 
+TEST(IpcSync, AnInvalidIndexOfAQueueOfEventsTriggersNothing) {
+  LowerFixture f;
+  auto* var = RunAndFindVar(
+      "module t;\n"
+      "  event e, q[$], d[];\n"
+      "  logic [1:0] ix;\n"
+      "  int at;\n"
+      "  initial begin\n"
+      "    q.push_back(e);\n"
+      "    #1 -> q[1]; #1 -> q[ix]; #1 -> d[0]; #1 -> q[0];\n"
+      "  end\n"
+      "  initial begin @e; at = $time; end\n"
+      "endmodule\n",
+      f, "at");
+  ASSERT_NE(var, nullptr);
+  EXPECT_EQ(var->value.ToUint64(), 4u);
+}
+
 }  // namespace

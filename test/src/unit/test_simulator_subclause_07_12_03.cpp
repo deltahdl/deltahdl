@@ -747,4 +747,17 @@ TEST(ArrayReductionSim, APackagesQueueAndAClassPropertyTakeAWithClause) {
   EXPECT_EQ(out, "1 2 3 6 4 5 6 11\n");
 }
 
+TEST(ArrayReductionSim, ASliceOfAQueueIsReducedAsACaseExpression) {
+  SimFixture f;
+  auto* var = RunAndFindVar(
+      "module t;\n"
+      "  int q[$] = '{2, -2, 4};\n"
+      "  int x;\n"
+      "  initial case (q[0:1].sum()) 0: x = 1; default: x = 2; endcase\n"
+      "endmodule\n",
+      f, "x");
+  ASSERT_NE(var, nullptr);
+  EXPECT_EQ(var->value.ToUint64(), 1u);
+}
+
 }  // namespace

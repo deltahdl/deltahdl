@@ -463,4 +463,30 @@ TEST(EventTriggerSimulator, NonblockingTriggerKeepsAWaiterItsIffRefuses) {
   EXPECT_EQ(var->value.ToUint64(), 2u);
 }
 
+TEST(EventTriggerSimulator, ATriggerOfAnElementThatDoesNotExistWakesNobody) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  event ev[2];\n"
+                       "  event grid[2][2];\n"
+                       "  event dyn[];\n"
+                       "  event qq[$][$];\n"
+                       "  class C;\n"
+                       "    event evs[2];\n"
+                       "    task kick(); -> evs[1]; endtask\n"
+                       "  endclass\n"
+                       "  C c = new;\n"
+                       "  int i = 5, n = 0;\n"
+                       "  initial begin @(ev[0]); n++; end\n"
+                       "  initial begin @(grid[1][0]); n++; end\n"
+                       "  initial begin\n"
+                       "    #1 -> ev[i]; -> grid[i][0]; -> dyn[0];\n"
+                       "    -> qq[0][0]; c.kick();\n"
+                       "    #1 $display(\"%0d %0t\", n, $time);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

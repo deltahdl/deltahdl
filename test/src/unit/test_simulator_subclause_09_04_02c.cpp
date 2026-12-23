@@ -252,4 +252,78 @@ TEST(EventControlSim, APartSelectWakesOnlyWhenItsOwnBitsChange) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(EventControlSim, AMethodWaitsOnMembersOfHandlesStructuresAndArrays) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  class K; int x; endclass\n"
+                 "  struct { int g; struct { int f; } in; } ms;\n"
+                 "  K objs[2];\n"
+                 "  int v = 0;\n"
+                 "  class C;\n"
+                 "    static K sh = new;\n"
+                 "    K h = new;\n"
+                 "    task own(); @(h.x) $write(\"h%0t \", $time); endtask\n"
+                 "    task rest();\n"
+                 "      @(ms.g or ms.in.f or objs[0].x or C::sh.x or v)\n"
+                 "        $write(\"v%0t \", $time);\n"
+                 "    endtask\n"
+                 "  endclass\n"
+                 "  C c = new;\n"
+                 "  initial begin\n"
+                 "    objs[0] = new;\n"
+                 "    fork c.own(); c.rest(); join\n"
+                 "  end\n"
+                 "  initial begin #2 c.h.x = 1; #3 v = 1; end\n"
+                 "endmodule\n",
+                 f),
+      "h2 v5 ");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(EventControlSim, AMemberNamedTriggeredOfNoEventIsAnOrdinaryOperand) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C; struct { logic triggered; } p; endclass\n"
+                       "  struct { logic triggered; } s;\n"
+                       "  C h = new;\n"
+                       "  int v = 0;\n"
+                       "  initial begin\n"
+                       "    @(s.triggered or h.p.triggered or v)\n"
+                       "      $display(\"%0t\", $time);\n"
+                       "  end\n"
+                       "  initial #3 v = 1;\n"
+                       "endmodule\n",
+                       f),
+            "3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(EventControlSim, AStringThatGrowsPastAWordWakesItsWaiter) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  string s = \"a\";\n"
+                       "  initial begin @(s) $display(\"%0t\", $time); end\n"
+                       "  initial #3 s = \"abcdefghijklmnopq\";\n"
+                       "endmodule\n",
+                       f),
+            "3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(EventControlSim, AStaticPropertyOfAPackagesClassWakesItsWaiter) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package p;\n"
+                       "  class C; static int x; endclass\n"
+                       "endpackage\n"
+                       "module t;\n"
+                       "  initial begin @(p::C::x) $display(\"%0t\", $time);\n"
+                       "  end\n"
+                       "  initial #3 p::C::x = 1;\n"
+                       "endmodule\n",
+                       f),
+            "3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

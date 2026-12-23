@@ -185,4 +185,23 @@ TEST(ClockingHierExprSim, ADriveThroughAConcatenationSplitsAcrossItsSignals) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ClockingHierExprSim, AnOutputBoundToAMemberKeepsTheValueDrivenAgain) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic clk = 0;\n"
+                       "  struct { logic [7:0] f; } s;\n"
+                       "  clocking cb @(posedge clk);\n"
+                       "    output o = s.f;\n"
+                       "  endclocking\n"
+                       "  initial begin\n"
+                       "    s.f = 8'h11;\n"
+                       "    #5 clk = 1; cb.o <= 8'h11;\n"
+                       "    #1 $display(\"%h\", s.f);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "11\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

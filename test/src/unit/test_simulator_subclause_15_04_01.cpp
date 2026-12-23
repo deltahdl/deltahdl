@@ -686,4 +686,37 @@ TEST(MailboxSim, FixedArrayElementIsGivenItsMailbox) {
             "n=1 ok=1 v=37\n");
 }
 
+TEST(MailboxSim, AnOmittedNamedBoundIsTheDefaultOfZero) {
+  EXPECT_EQ(RunAndGet("module t;\n"
+                      "  mailbox mb = new(.bound());\n"
+                      "  int r;\n"
+                      "  initial begin\n"
+                      "    r = mb.try_put(1);\n"
+                      "    r += mb.try_put(2);\n"
+                      "    r += mb.try_put(3);\n"
+                      "    r = r * 10 + mb.num();\n"
+                      "  end\n"
+                      "endmodule\n",
+                      "r"),
+            33u);
+}
+
+TEST(MailboxSim, AVariableSetToNullTakesANewMailbox) {
+  EXPECT_EQ(RunAndGet("module t;\n"
+                      "  mailbox mb = new;\n"
+                      "  int a, r;\n"
+                      "  initial begin\n"
+                      "    mb.put(1);\n"
+                      "    mb = null;\n"
+                      "    mb = new;\n"
+                      "    r = mb.num();\n"
+                      "    mb.put(5);\n"
+                      "    mb.get(a);\n"
+                      "    r = r * 10 + a;\n"
+                      "  end\n"
+                      "endmodule\n",
+                      "r"),
+            5u);
+}
+
 }  // namespace

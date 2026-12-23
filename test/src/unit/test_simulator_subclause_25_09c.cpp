@@ -413,4 +413,22 @@ TEST(VirtualInterfaceSim, AnInstanceOrNullComparesAsTheLeftOperand) {
   EXPECT_EQ(out, "1 0\n1 0 0 0 1\n");
 }
 
+TEST(VirtualInterfaceSim, AnElementNeverSetIsANullReference) {
+  SimFixture f;
+  RunCapture(
+      "interface SBus; int a; endinterface\n"
+      "module top;\n"
+      "  typedef virtual SBus vt;\n"
+      "  SBus s(); int r;\n"
+      "  initial begin\n"
+      "    vt v[2];\n"
+      "    r = v[0].a;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "reference through a null virtual interface", 7,
+                            "25.9"));
+}
+
 }  // namespace

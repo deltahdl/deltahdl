@@ -762,4 +762,198 @@ TEST(MailboxSim, GetIntoAnElementAtAComputedIndexNamesTheElement) {
   ExpectWord(f, "n", 1u);
 }
 
+TEST(MailboxSim, GetIntoAPartSelectNamesItInTheReport) {
+  SimFixture f;
+  RunDesign(f,
+            "module t;\n"
+            "  mailbox mb = new;\n"
+            "  logic [7:0] v = 8'h5a;\n"
+            "  bit [7:0] b = 8'h00;\n"
+            "  int n;\n"
+            "  initial begin\n"
+            "    mb.put(7);\n"
+            "    mb.get(v[0 +: 4]);\n"
+            "    mb.get(v[7 -: 4]);\n"
+            "    mb.get(v[3:0]);\n"
+            "    mb.get(b[3:0]);\n"
+            "    n = mb.num() * 1000 + v + b;\n"
+            "  end\n"
+            "endmodule\n");
+  ExpectGetTypeError(f, "v[0+:4]", 8);
+  ExpectGetTypeError(f, "v[7-:4]", 9);
+  ExpectGetTypeError(f, "v[3:0]", 10);
+  ExpectGetTypeError(f, "b[3:0]", 11);
+  ExpectWord(f, "n", 1090);
+}
+
+TEST(MailboxSim, GetIntoAMemberOfANestedStructureIsHeldToItsType) {
+  SimFixture f;
+  RunDesign(f,
+            "module t;\n"
+            "  mailbox mb = new;\n"
+            "  typedef struct { byte hi; byte lo; } half_t;\n"
+            "  typedef struct { half_t p; int n; } s_t;\n"
+            "  s_t s;\n"
+            "  int r;\n"
+            "  initial begin\n"
+            "    s.p.lo = 9;\n"
+            "    mb.put(7);\n"
+            "    mb.get(s.p.lo);\n"
+            "    mb.get(s.n);\n"
+            "    r = s.p.lo * 100 + s.n * 10 + mb.num();\n"
+            "  end\n"
+            "endmodule\n");
+  ExpectGetTypeError(f, "s.p.lo", 10);
+  ExpectWord(f, "r", 970);
+}
+
+TEST(MailboxSim, GetFillsAnElementOfEachKindOfArray) {
+  EXPECT_EQ(RunAndGet("module t;\n"
+                      "  typedef logic [3:0] nib_t;\n"
+                      "  typedef struct { int x; int v[2]; } s_t;\n"
+                      "  mailbox mb = new;\n"
+                      "  s_t s, a[2];\n"
+                      "  nib_t named[2];\n"
+                      "  var [3:0] implied[2];\n"
+                      "  logic [3:0] w = 4'h3, q[$] = '{4'h0};\n"
+                      "  int r;\n"
+                      "  initial begin\n"
+                      "    mb.put(1); mb.get(s.v[0]);\n"
+                      "    mb.put(2); mb.get(a[1].x);\n"
+                      "    mb.put(w); mb.get(q[0]);\n"
+                      "    w = 4; mb.put(w); mb.get(named[1]);\n"
+                      "    w = 5; mb.put(w); mb.get(implied[1]);\n"
+                      "    r = s.v[0] * 10000 + a[1].x * 1000 + q[0] * 100;\n"
+                      "    r += named[1] * 10 + implied[1];\n"
+                      "  end\n"
+                      "endmodule\n",
+                      "r"),
+            12345u);
+}
+
+TEST(MailboxSim, GetIntoAnElementThatDoesNotExistWritesNothing) {
+  EXPECT_EQ(RunAndGet("module t;\n"
+                      "  mailbox mb = new;\n"
+                      "  int a[2] = '{3, 4};\n"
+                      "  int i = 5, r;\n"
+                      "  initial begin\n"
+                      "    mb.put(9);\n"
+                      "    mb.get(a[i]);\n"
+                      "    r = mb.num() * 100 + a[0] * 10 + a[1];\n"
+                      "  end\n"
+                      "endmodule\n",
+                      "r"),
+            34u);
+}
+
+TEST(MailboxSim, GetFillsAnElementOfAnArrayOfHandles) {
+  EXPECT_EQ(RunAndGet("module t;\n"
+                      "  class C; int x; endclass\n"
+                      "  mailbox mb = new;\n"
+                      "  C fixed[2], q[$];\n"
+                      "  int r;\n"
+                      "  task automatic take(ref C formal[$]);\n"
+                      "    mb.get(formal[0]);\n"
+                      "  endtask\n"
+                      "  initial begin\n"
+                      "    static C c = new;\n"
+                      "    c.x = 4;\n"
+                      "    q.push_back(null);\n"
+                      "    mb.put(c); mb.get(fixed[1]);\n"
+                      "    mb.put(c); take(q);\n"
+                      "    r = fixed[1].x * 10 + q[0].x;\n"
+                      "  end\n"
+                      "endmodule\n",
+                      "r"),
+            44u);
+}
+
+TEST(MailboxSim, GetFillsACharacterOfAString) {
+  SimFixture f;
+  RunDesign(f,
+            "module t;\n"
+            "  mailbox mb = new;\n"
+            "  string s = \"abc\";\n"
+            "  byte b = 8'h78;\n"
+            "  initial begin mb.put(b); mb.get(s[0]); end\n"
+            "endmodule\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+  ExpectString(f, "s", "xbc");
+}
+
+TEST(MailboxSim, AMethodMovesItsElementItsHandleAndARealArgument) {
+  EXPECT_EQ(RunAndGet("module t;\n"
+                      "  class C;\n"
+                      "    int a[2], v = 3;\n"
+                      "    task send(mailbox m); m.put(this); endtask\n"
+                      "    task fill(mailbox m); m.get(a[1]); endtask\n"
+                      "  endclass\n"
+                      "  mailbox mb = new;\n"
+                      "  real x;\n"
+                      "  int r;\n"
+                      "  task automatic pass(real y); mb.put(y); endtask\n"
+                      "  initial begin\n"
+                      "    static C c = new;\n"
+                      "    C g;\n"
+                      "    c.send(mb); mb.get(g);\n"
+                      "    mb.put(8); c.fill(mb);\n"
+                      "    pass(2.5); mb.get(x);\n"
+                      "    r = g.v * 100 + c.a[1] * 10;\n"
+                      "    if (x > 2.0) r += 1;\n"
+                      "  end\n"
+                      "endmodule\n",
+                      "r"),
+            381u);
+}
+
+TEST(MailboxSim, PutTakesTheReductionOfAnArrayOfStructures) {
+  EXPECT_EQ(RunAndGet("module t;\n"
+                      "  mailbox mb = new;\n"
+                      "  typedef struct { int x; int y; } pair_t;\n"
+                      "  pair_t a[2];\n"
+                      "  int r;\n"
+                      "  initial begin\n"
+                      "    a[0].x = 3; a[0].y = 50;\n"
+                      "    a[1].x = 4; a[1].y = 60;\n"
+                      "    mb.put(a.sum with (item.x));\n"
+                      "    mb.get(r);\n"
+                      "  end\n"
+                      "endmodule\n",
+                      "r"),
+            7u);
+}
+
+TEST(MailboxSim, ACallThatOmitsItsMessageIsReported) {
+  SimFixture f;
+  RunCapture(
+      "module t;\n"
+      "  mailbox mb = new;\n"
+      "  int r;\n"
+      "  initial begin\n"
+      "    mb.put();\n"
+      "    mb.peek();\n"
+      "    r = mb.try_get();\n"
+      "    mb.put();\n"
+      "    mb.get();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "method 'put' of class 'mailbox' takes at least 1 argument; 0 "
+                 "given",
+                 {5, 8}, "G.4");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "method 'peek' of class 'mailbox' takes at least 1 argument; "
+                 "0 given",
+                 {6}, "G.4");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "method 'try_get' of class 'mailbox' takes at least 1 "
+                 "argument; 0 given",
+                 {7}, "G.4");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "method 'get' of class 'mailbox' takes at least 1 argument; 0 "
+                 "given",
+                 {9}, "G.4");
+}
+
 }  // namespace

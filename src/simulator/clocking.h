@@ -145,8 +145,6 @@ class ClockingManager {
   Variable* ClockvarVariable(const ClockingBlock& block,
                              std::string_view signal_name,
                              SimContext& ctx) const;
-  const ClockingBlock* FindByPath(std::string_view path,
-                                  const SimContext& ctx) const;
 
   void RecordStepValues(SimContext& ctx);
   const ClockingValue* PrevStepValue(std::string_view signal_name) const;

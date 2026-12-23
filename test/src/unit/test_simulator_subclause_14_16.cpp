@@ -620,4 +620,25 @@ TEST(SyncDriveSim, ALocalVariableHidesTheClockingBlockOfItsName) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(SyncDriveSim, ADriveOfTheValueAlreadyHeldChangesNothing) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic clk = 0;\n"
+                       "  logic [7:0] sig = 8'h11;\n"
+                       "  int n = 0;\n"
+                       "  clocking cb @(posedge clk); output sig; endclocking\n"
+                       "  always @(sig) n++;\n"
+                       "  initial begin\n"
+                       "    #5 clk = 1; cb.sig <= 8'h11;\n"
+                       "    #1 $display(\"%0d\", n);\n"
+                       "    clk = 0;\n"
+                       "    #4 clk = 1; cb.sig <= 8'h12;\n"
+                       "    #1 $display(\"%0d\", n);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0\n1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

@@ -37,14 +37,14 @@ namespace delta {
 
 MailboxObject* MailboxCallTarget(const Expr* expr, SimContext& ctx,
                                  Arena& arena, std::string_view method) {
-  if (!expr || expr->kind != ExprKind::kCall) return nullptr;
+  if (expr->kind != ExprKind::kCall) return nullptr;
   const auto* access = expr->lhs;
   if (!access) return nullptr;
   if (access->kind == ExprKind::kIdentifier) {
     return BuiltinBaseMailbox(expr, method, ctx, arena);
   }
   if (access->kind != ExprKind::kMemberAccess) return nullptr;
-  if (!access->rhs || access->rhs->text != method) return nullptr;
+  if (access->rhs->text != method) return nullptr;
   SyncProperty prop = ResolveSyncProperty(access->lhs, ctx, arena);
   if (prop.kind != SyncKind::kNone) {
     return MailboxOfProperty(prop, method, access->rhs->range.start, ctx);
@@ -161,9 +161,7 @@ static MailboxMessageType DeclaredKindType(DataTypeKind kind, uint32_t width,
 
 static const Expr* MemberPathRoot(const Expr* access, std::string& path) {
   if (access->kind == ExprKind::kIdentifier) return access;
-  if (access->kind != ExprKind::kMemberAccess || access->lhs == nullptr ||
-      access->rhs == nullptr)
-    return nullptr;
+  if (access->kind != ExprKind::kMemberAccess) return nullptr;
   const Expr* root = MemberPathRoot(access->lhs, path);
   if (!path.empty()) path += '.';
   path += access->rhs->text;
@@ -209,20 +207,18 @@ static MailboxMessageType ArrayElementType(const ArrayInfo& info,
 static MailboxMessageType ElementTargetType(const Expr* arg, SimContext& ctx,
                                             Arena& arena) {
   const Expr* base = arg->base;
-  if (base == nullptr || base->kind != ExprKind::kIdentifier) return {};
+  if (base->kind != ExprKind::kIdentifier) return {};
   std::string_view class_name = ctx.GetVariableClassType(base->text);
   if (!class_name.empty()) return ClassMessageType(class_name, ctx);
   if (const QueueObject* q = ctx.FindQueue(base->text)) {
-    if (arg->index_end != nullptr || q->holds_class_handles) return {};
+    if (q->holds_class_handles) return {};
     return MailboxMessageType::Integral(q->elem_width, q->is_signed,
                                         q->is_4state
                                             ? MailboxMessageType::States::kFour
                                             : MailboxMessageType::States::kTwo);
   }
-  if (const ArrayInfo* info = ctx.FindArrayInfo(base->text)) {
-    if (arg->index_end != nullptr) return {};
+  if (const ArrayInfo* info = ctx.FindArrayInfo(base->text))
     return ArrayElementType(*info, base->text, arg->index, ctx, arena);
-  }
   const Variable* var = ctx.FindVariable(base->text);
   if (var == nullptr || var->is_string) return {};
   return MailboxMessageType::Integral(
@@ -431,15 +427,13 @@ bool TryEvalMailboxMethodCall(const Expr* expr, SimContext& ctx, Arena& arena,
 }
 
 bool TryMailboxNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  if (!stmt->rhs || stmt->rhs->kind != ExprKind::kCall ||
-      stmt->rhs->text != "new")
+  if (stmt->rhs->kind != ExprKind::kCall || stmt->rhs->text != "new")
     return false;
   SyncProperty prop = ResolveSyncProperty(stmt->lhs, ctx, arena);
   if (prop.kind == SyncKind::kMailbox) {
     BuildSyncProperty(prop, stmt->rhs, ctx, arena);
     return true;
   }
-  if (TryLocalSyncNewAssign(stmt, ctx, arena)) return true;
   std::string_view key = ScopedOrBareTargetKey(stmt->lhs, arena);
   if (key.empty()) return false;
   MailboxObject** slot = ctx.MailboxSlot(key);
@@ -530,17 +524,16 @@ ExecTask ExecMailboxCall(const Expr* expr, SimContext& ctx, Arena& arena,
                            status == MbxGetStatus::kTypeError, ctx, arena);
     co_return StmtResult::kDone;
   }
-  if (auto* mbx = MailboxCallTarget(expr, ctx, arena, "peek")) {
-    held.Release();
-    if (RefusesRetrievalTarget(expr, ctx, arena)) co_return StmtResult::kDone;
-    MailboxPeekAwaiter peek{.mbx = *mbx,
-                            .expected = RetrievalTargetType(expr, ctx, arena),
-                            .msg = {},
-                            .ctx = &ctx};
-    MbxPeekStatus status = co_await peek;
-    FinishMailboxRetrieval(expr, peek.msg.Get(),
-                           status == MbxPeekStatus::kTypeError, ctx, arena);
-  }
+  MailboxObject* peeked = MailboxCallTarget(expr, ctx, arena, "peek");
+  held.Release();
+  if (RefusesRetrievalTarget(expr, ctx, arena)) co_return StmtResult::kDone;
+  MailboxPeekAwaiter peek{.mbx = *peeked,
+                          .expected = RetrievalTargetType(expr, ctx, arena),
+                          .msg = {},
+                          .ctx = &ctx};
+  MbxPeekStatus status = co_await peek;
+  FinishMailboxRetrieval(expr, peek.msg.Get(),
+                         status == MbxPeekStatus::kTypeError, ctx, arena);
   co_return StmtResult::kDone;
 }
 

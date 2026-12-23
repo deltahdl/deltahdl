@@ -393,19 +393,17 @@ void ClockingManager::ScheduleOutputDrive(const ClockvarDrive& drive,
   const ClockingValue& value = drive.value;
   const Expr* target = drive.target;
   const ClockingBlock* block = Find(block_name);
-  if (block == nullptr) return;
   auto skew = GetOutputSkew(block_name, signal_name);
   auto now = sched.CurrentTime();
   bool event_now = DidBlockEventOccurAt(block_name, now);
   auto drive_time = SynchronousDriveEffectiveTime(now, event_now, now, skew);
   const ClockingSignal* sig = FindSignal(*block, signal_name);
   Variable* edge_clock =
-      sig != nullptr && sig->drive_edge != Edge::kNone
+      sig->drive_edge != Edge::kNone
           ? FindInBlockInstance(block->inst_prefix, block->clock_signal, ctx)
           : nullptr;
-  DriveEdge when{edge_clock, sig != nullptr ? sig->drive_edge : Edge::kNone,
-                 drive_time};
-  if (target == nullptr && sig != nullptr) target = sig->target_expr;
+  DriveEdge when{edge_clock, sig->drive_edge, drive_time};
+  if (target == nullptr) target = sig->target_expr;
   if (target != nullptr) {
     auto* ev = sched.GetEventPool().Acquire();
     ev->callback = [target, prefix = block->inst_prefix, value, &ctx]() {
@@ -418,9 +416,7 @@ void ClockingManager::ScheduleOutputDrive(const ClockvarDrive& drive,
     ScheduleDriveEvent(when, ev, sched);
     return;
   }
-  auto* var = FindInBlockInstance(
-      block->inst_prefix, sig != nullptr ? ClockvarPath(*sig) : signal_name,
-      ctx);
+  auto* var = FindInBlockInstance(block->inst_prefix, ClockvarPath(*sig), ctx);
   if (var == nullptr) return;
   auto* ev = sched.GetEventPool().Acquire();
   ev->callback = [var, value]() {
@@ -542,43 +538,26 @@ Variable* ClockingManager::ClockvarVariable(const ClockingBlock& block,
   return FindInBlockInstance(block.inst_prefix, ClockvarPath(*sig), ctx);
 }
 
-const ClockingBlock* ClockingManager::FindByPath(std::string_view path,
-                                                 const SimContext& ctx) const {
-  if (const auto* block = FindInScope(path, ctx)) return block;
-  for (size_t dot = path.find('.'); dot != std::string_view::npos;
-       dot = path.find('.', dot + 1)) {
-    if (const auto* block = Find(path.substr(dot + 1))) return block;
-  }
-  return nullptr;
-}
-
 const ClockingBlock* ResolveClockingBlockOf(const Expr* block_expr,
                                             SimContext& ctx) {
   auto* mgr = ctx.GetClockingManager();
-  if (mgr == nullptr || block_expr == nullptr) return nullptr;
+  if (mgr == nullptr) return nullptr;
   if (block_expr->kind == ExprKind::kIdentifier) {
     return mgr->FindInScope(block_expr->text, ctx);
   }
   if (block_expr->kind != ExprKind::kMemberAccess ||
-      block_expr->is_scope_resolution || block_expr->lhs == nullptr) {
+      block_expr->is_scope_resolution) {
     return nullptr;
   }
-  std::string_view field =
-      block_expr->rhs != nullptr &&
-              block_expr->rhs->kind == ExprKind::kIdentifier
-          ? block_expr->rhs->text
-          : block_expr->text;
   VirtualInterfaceBase base =
       ResolveVirtualInterfaceBaseExpr(block_expr->lhs, ctx, ctx.GetArena());
   if (base.is_virtual_interface) {
-    std::string name = VirtualInterfaceComponentName(base.handle, field, ctx);
-    return name.empty() ? nullptr : mgr->FindByPath(name, ctx);
+    return mgr->Find(
+        VirtualInterfaceComponentName(base.handle, block_expr->rhs->text, ctx));
   }
   std::string path;
   BuildLhsName(block_expr, path);
-  if (path.empty()) return nullptr;
-  if (const auto* block = mgr->FindInScope(path, ctx)) return block;
-  return mgr->Find(path);
+  return mgr->FindInScope(path, ctx);
 }
 
 void ClockingManager::CreateSampleVariables(SimContext& ctx) {
@@ -668,17 +647,13 @@ bool TryCheckerFormalClockvar(const Variable* formal, SimContext& ctx,
 
 bool TryClockvarPathRead(const Expr* expr, SimContext& ctx, Arena& arena,
                          Logic4Vec& out) {
-  if (expr->lhs == nullptr || expr->lhs->kind != ExprKind::kMemberAccess ||
+  if (expr->lhs->kind != ExprKind::kMemberAccess ||
       ctx.GetClockingManager() == nullptr) {
     return false;
   }
   const ClockingBlock* block = ResolveClockingBlockOf(expr->lhs, ctx);
   if (block == nullptr) return false;
-  std::string_view field =
-      expr->rhs != nullptr && expr->rhs->kind == ExprKind::kIdentifier
-          ? expr->rhs->text
-          : expr->text;
-  return ReadClockvar(block, field, ctx, arena, out);
+  return ReadClockvar(block, expr->rhs->text, ctx, arena, out);
 }
 
 }  // namespace delta
