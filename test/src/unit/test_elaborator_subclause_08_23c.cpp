@@ -461,4 +461,20 @@ TEST(ClassScopeResolutionAccess, APatternNamingAnOuterPropertyIsReported) {
   }
 }
 
+TEST(ClassScopeResolution, AnImportedVariableIsNoScope) {
+  ElabFixture f;
+  ElaborateSrc(
+      "package p; int v; endpackage\n"
+      "module t;\n"
+      "  import p::v;\n"
+      "  int a;\n"
+      "  initial a = v::x;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "reference to unresolved package or scope 'v'", 5,
+                            "26.3"));
+  EXPECT_TRUE(f.has_errors);
+}
+
 }  // namespace

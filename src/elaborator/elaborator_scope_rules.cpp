@@ -60,13 +60,9 @@ struct ScopeWalk {
 size_t PushTypedForInitVars(const Stmt* s, ScopeWalk& out) {
   size_t pushed = 0;
   for (size_t k = 0; k < s->for_inits.size(); ++k) {
-    if (k >= s->for_init_types.size()) break;
     if (s->for_init_types[k].kind == DataTypeKind::kImplicit) continue;
-    const Stmt* init = s->for_inits[k];
-    if (init && init->lhs && init->lhs->kind == ExprKind::kIdentifier) {
-      out.active_loop_vars.push_back(init->lhs->text);
-      ++pushed;
-    }
+    out.active_loop_vars.push_back(s->for_inits[k]->lhs->text);
+    ++pushed;
   }
   return pushed;
 }
@@ -644,8 +640,6 @@ static std::unordered_set<std::string_view> UnpackedArrayNames(
 
 void Elaborator::ValidateUnresolvedReferences(const ModuleDecl* decl,
                                               const RtlirModule* mod) {
-  if (!mod) return;
-
   CheckStringNumericAssignments(decl->items, var_types_,
                                 UnpackedArrayNames(var_array_info_), diag_);
 
@@ -687,10 +681,7 @@ void Elaborator::ValidateUnresolvedReferences(const ModuleDecl* decl,
   ReportGenvarConstantMisuse(decl, diag_);
   ReportAssertionUnresolved(decl, declared, diag_);
   ReportNonConstantBoundActuals(
-      decl,
-      [this](std::string_view n) {
-        return var_types_.count(n) != 0 && const_names_.count(n) == 0;
-      },
+      decl, [this](std::string_view n) { return var_types_.count(n) != 0; },
       diag_);
   ReportSubroutineUnresolved(decl->items, declared, unit_, pkg_provided_names_,
                              diag_);
@@ -711,7 +702,7 @@ void Elaborator::ValidateUnresolvedReferences(const ModuleDecl* decl,
   ReportUnnamedGenerateBlockReaches(decl, diag_);
 
   auto provided = [this](std::string_view base, std::string_view member) {
-    bool unit_package = base != "std" && PackageDeclared(unit_, base) &&
+    bool unit_package = PackageDeclared(unit_, base) &&
                         class_names_.count(base) == 0 &&
                         typedefs_.count(base) == 0;
     if (!unit_package) return true;

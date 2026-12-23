@@ -406,4 +406,20 @@ TEST(EnumerationConstantImport, AModulesGeneratedConstantHidesTheUnits) {
       {{"R1", 6}, {"R2", 2}});
 }
 
+TEST(ImportVisibility, ABlockOfAModuleThatImportsAPackageIsReachable) {
+  EXPECT_TRUE(
+      ElabOk("package p; int a; endpackage\n"
+             "module c;\n"
+             "  import p::*;\n"
+             "  initial begin : blk\n"
+             "    static int v;\n"
+             "  end\n"
+             "endmodule\n"
+             "module t;\n"
+             "  c u();\n"
+             "  int x;\n"
+             "  initial x = u.blk.v;\n"
+             "endmodule\n"));
+}
+
 }  // namespace

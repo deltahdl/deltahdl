@@ -521,4 +521,24 @@ TEST(SequenceConstantBound, ALiteralActualIsAcceptedInEveryScope) {
   }
 }
 
+TEST(SequenceConstantBound, AConstVariableActualIsReportedInADesignElement) {
+  const std::string kDecl = std::string("const int C = 2;\n  ") + kBoundDecl;
+  for (const auto& placed : ScopePlaces(kDecl, "s7(a, C)")) {
+    if (!AnInterfaceOrProgram(placed.place)) continue;
+    SCOPED_TRACE(placed.place);
+    ExpectReported(placed.src, placed.use, kNonConstant);
+  }
+  const std::string kSrc =
+      "module t;\n"
+      "  bit clk, a, b;\n"
+      "  const int C = 2;\n"
+      "  localparam int P = 2;\n"
+      "  sequence s(n); a ##[1:n] b; endsequence\n"
+      "  assert property (@(posedge clk) s(C));\n"
+      "  assert property (@(posedge clk) s(P));\n"
+      "endmodule\n";
+  ExpectReported(kSrc, "s(C)", kNonConstant);
+  ExpectAccepted(kSrc, "s(P)");
+}
+
 }  // namespace

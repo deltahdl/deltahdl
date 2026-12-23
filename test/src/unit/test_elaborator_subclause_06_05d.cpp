@@ -269,4 +269,36 @@ TEST(DeclaredBeforeUse, ATypeOperatorOnAnEarlierVariableTakesItsType) {
   EXPECT_EQ(kV->width, 32u);
 }
 
+TEST(DeclaredBeforeUse, ANameAnOuterScopeSuppliesMayStandAboveAnInnerOne) {
+  for (const char* src :
+       {"package q; int other; endpackage\n"
+        "package p; int x; endpackage\n"
+        "import q::*;\n"
+        "import p::*;\n"
+        "class C;\n"
+        "  function void f(); x = 1; endfunction\n"
+        "  int x;\n"
+        "endclass\n"
+        "module t; endmodule\n",
+        "let x = 3;\n"
+        "class C;\n"
+        "  function int f(); return x; endfunction\n"
+        "  int x;\n"
+        "endclass\n"
+        "module t; endmodule\n",
+        "package p; int x; endpackage\n"
+        "import p::*;\n"
+        "module t; int y; initial y = x; int x; endmodule\n",
+        "package p; int x; endpackage\n"
+        "int x;\n"
+        "module t; int y; initial y = x; int x; endmodule\n"
+        "import p::*;\n",
+        "module outer;\n"
+        "  int x = 4;\n"
+        "  module inner; int y; initial y = x; int x; endmodule\n"
+        "endmodule\n"}) {
+    EXPECT_TRUE(ElabOk(src)) << src;
+  }
+}
+
 }  // namespace

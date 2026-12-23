@@ -73,10 +73,20 @@ struct ParserStmtHelpers {
     return IsCallForm(e) || IsIncOrDec(e);
   }
 
-  static Stmt* ParseForInitItem(Parser& p, const char* form) {
+  static bool IsPlainAssignment(const Stmt* init) {
+    if (init->kind != StmtKind::kBlockingAssign) return false;
+    const bool kCompound =
+        init->rhs->kind == ExprKind::kBinary && init->rhs->lhs == init->lhs;
+    const bool kTimed = init->delay != nullptr ||
+                        init->cycle_delay != nullptr || !init->events.empty();
+    return !kCompound && !kTimed;
+  }
+
+  static Stmt* ParseForInitItem(Parser& p, const char* form, bool declares) {
     SourceLoc loc = p.CurrentLoc();
     Stmt* init = p.ParseAssignmentOrExprNoSemi();
-    if (init->kind != StmtKind::kBlockingAssign) {
+    if (!IsPlainAssignment(init) ||
+        (declares && init->lhs->kind != ExprKind::kIdentifier)) {
       p.diag_.Error(loc, form, Subclause("A.6.8"));
     }
     return init;
@@ -108,7 +118,8 @@ struct ParserStmtHelpers {
           p,
           "a for loop's variable declaration is written 'data_type "
           "variable_identifier = expression'; the initial value is not "
-          "optional"));
+          "optional",
+          true));
     } while (p.Match(TokenKind::kComma));
     p.Expect(TokenKind::kSemicolon, Subclause("12.7.1"));
   }
@@ -131,7 +142,8 @@ struct ParserStmtHelpers {
           p,
           "a for loop's initialization is a list of variable assignments, "
           "each 'variable_lvalue = expression', or of variable "
-          "declarations"));
+          "declarations",
+          false));
     } while (p.Match(TokenKind::kComma));
     p.Expect(TokenKind::kSemicolon, Subclause("12.7.1"));
   }

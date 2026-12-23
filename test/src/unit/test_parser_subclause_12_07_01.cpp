@@ -307,4 +307,34 @@ TEST(LoopSyntaxParsing, AVarWithADataTypeIsAcceptedInEveryPlace) {
   }
 }
 
+std::string ForWithInit(const std::string& init) {
+  return "module m;\n  int x, a[2]; event e;\n  initial for (" + init +
+         "; x < 3; x++) ;\nendmodule\n";
+}
+
+TEST(LoopSyntaxParsing, AForDeclarationTakesOneNameAndOnePlainValue) {
+  for (const char* init : {"int i[0] = 1", "int i += 1", "int i = #1 0",
+                           "int i = @(e) 0", "int i = repeat (2) @(e) 0"}) {
+    auto r = Parse(ForWithInit(init));
+    EXPECT_TRUE(ReportedError(r.diags, kForDeclarationForm, 3, "A.6.8"))
+        << init;
+  }
+  for (const char* init :
+       {"int i = 0", "int i = 0, j = i + 1", "var int i = 1"})
+    EXPECT_FALSE(Parse(ForWithInit(init)).has_errors) << init;
+}
+
+TEST(LoopSyntaxParsing, AForInitializationIsAPlainAssignment) {
+  for (const char* init : {"x += 1", "x = #1 0", "x = ##1 0", "x = @(e) 0"}) {
+    auto r = Parse(ForWithInit(init));
+    EXPECT_TRUE(ReportedError(r.diags,
+                              "a for loop's initialization is a list of "
+                              "variable assignments",
+                              3, "A.6.8"))
+        << init;
+  }
+  for (const char* init : {"x = 0", "x = 0, a[0] = x + 1"})
+    EXPECT_FALSE(Parse(ForWithInit(init)).has_errors) << init;
+}
+
 }  // namespace

@@ -70,4 +70,32 @@ TEST(ParameterizedDataTypesElab, VirtualParameterizedClassIsNotConstructed) {
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), "", 6, "8.21"));
 }
 
+TEST(ParameterizedDataTypeElaboration, TypedefsThatRestOnOthersAreAccepted) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "class C #(int N = 2);\n"
+      "  localparam int K = 3;\n"
+      "  typedef logic [3:0] t;\n"
+      "  typedef t [1:0] u;\n"
+      "  typedef struct packed { t [1:0] f; } s;\n"
+      "  typedef int a [K-1:0];\n"
+      "  typedef int r [2];\n"
+      "  typedef r q [3];\n"
+      "endclass\n"
+      "module m;\n"
+      "  C#(5)::u v;\n"
+      "  C#(5)::s w;\n"
+      "  C#(5)::a x;\n"
+      "  C#(5)::q y;\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  for (const char* name : {"v", "w"}) {
+    const auto* var = FindVar(design, "m", name);
+    ASSERT_NE(var, nullptr) << name;
+    EXPECT_EQ(var->width, 8U) << name;
+  }
+}
+
 }  // namespace

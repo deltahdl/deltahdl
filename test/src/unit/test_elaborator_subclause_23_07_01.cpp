@@ -57,4 +57,19 @@ TEST(ScopedNameMembers, AMemberOfTheNamedScopeIsAccepted) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(ScopedNameMembers, AVisibleClassNameHidesAPackageOfThatName) {
+  EXPECT_TRUE(
+      ElabOk("package C; int p; endpackage\n"
+             "package D; int p; endpackage\n"
+             "class C; static int v = 5; endclass\n"
+             "typedef C D;\n"
+             "module t;\n"
+             "  int a, b;\n"
+             "  initial begin\n"
+             "    a = C::v;\n"
+             "    b = D::v;\n"
+             "  end\n"
+             "endmodule\n"));
+}
+
 }  // namespace

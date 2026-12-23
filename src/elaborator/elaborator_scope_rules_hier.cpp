@@ -83,14 +83,13 @@ struct InstanceArrayBounds {
 
 bool DecodeInstanceArrayBase(const Expr* ma, std::string_view& name,
                              const Expr*& select_index) {
-  if (!ma || ma->kind != ExprKind::kMemberAccess || !ma->lhs) return false;
   const Expr* base = ma->lhs;
   if (base->kind == ExprKind::kIdentifier) {
     name = base->text;
     select_index = nullptr;
     return true;
   }
-  if (base->kind == ExprKind::kSelect && base->base &&
+  if (base->kind == ExprKind::kSelect &&
       base->base->kind == ExprKind::kIdentifier) {
     name = base->base->text;
     select_index = base->index;
@@ -119,10 +118,6 @@ bool ImportWildcardProvides(const CompilationUnit* unit,
     if (pkg->name != package_name) continue;
     for (const auto* pi : pkg->items) {
       if (pi->name == name) return true;
-      if (pi->kind == ModuleItemKind::kClassDecl && pi->class_decl &&
-          pi->class_decl->name == name) {
-        return true;
-      }
     }
   }
   return false;
@@ -514,15 +509,11 @@ void AddIfBlocks(const ModuleItem* item, GenerateBlockScopes& blocks) {
 }
 
 void AddLoopBlock(const ModuleItem* item, GenerateBlockScopes& blocks) {
-  if (item->name.empty() || item->name_is_generated) return;
+  if (item->name_is_generated) return;
   ScopeNameSet& names = blocks[item->name];
   for (const ModuleItem* sub : item->gen_body) names.AddItem(sub);
-  const Stmt* init = item->gen_init;
-  if (init == nullptr) return;
-  names.Insert(init->var_name);
-  if (init->lhs != nullptr && init->lhs->kind == ExprKind::kIdentifier) {
-    names.Insert(init->lhs->text);
-  }
+  names.Insert(item->gen_init->var_name);
+  names.Insert(item->gen_init->lhs->text);
 }
 
 void AddConstructBlocks(const ModuleItem* item, GenerateBlockScopes& blocks) {
