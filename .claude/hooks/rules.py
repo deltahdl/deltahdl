@@ -12,7 +12,7 @@ Event = dict[str, Any]
 DECISION_LABEL = "needs decision"
 RESEARCH_HEADING = "## What each related clause gives"
 WAITING_HEADING = "## Failures that wait on it"
-LEAST_GAPS = 100
+LEAST_GAPS = 1000
 
 COMMIT_RULES = f"""\
 Before this commit or push goes out:
