@@ -560,6 +560,73 @@ TEST(StrengthFormat, InterfaceNetNamedThroughThePortAndTheInstance) {
   EXPECT_EQ(out, "top Pu1\ndrv Pu1\n");
 }
 
+std::string StrengthsShownBy(const std::string& statements, SimFixture& f) {
+  return RunCapture(
+      "module m;\n"
+      "  tri0 [3:0] w;\n"
+      "  assign w = 4'bzz1z;\n"
+      "  int calls = 0, i = 1;\n"
+      "  logic a = 0, b = 1, c = 0;\n"
+      "  logic [7:0] x = 1;\n"
+      "  logic [1:0] unknown = 2'bx1, floating = 2'bz1;\n"
+      "  struct packed {logic [1:0] m;} s = 2'd1;\n"
+      "  string text;\n"
+      "  function automatic int f(int n);\n"
+      "    calls++;\n"
+      "    return n;\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    #1;\n"
+      "    " +
+          statements +
+          "\n"
+          "    $display(\"%0d %0d\", calls, i);\n"
+          "  end\n"
+          "endmodule\n",
+      f);
+}
+
+TEST(StrengthFormat, BitSelectTakesAnyIndexAndWorksItOutOnce) {
+  struct Case {
+    const char* statements;
+    const char* shown;
+  };
+  for (const Case& c :
+       {Case{.statements = "$display(\"%v\", w[f(1)]);", .shown = "St1\n1 1\n"},
+        Case{.statements = "$display(\"%v\", w[f(2)]);", .shown = "Pu0\n1 1\n"},
+        Case{.statements = "$display(\"%v\", w[i++]);", .shown = "St1\n0 2\n"},
+        Case{.statements = "$display(\"%v\", w[int'(x)]);",
+             .shown = "St1\n0 1\n"},
+        Case{.statements = "$display(\"%v\", w[{a, b}]);",
+             .shown = "St1\n0 1\n"},
+        Case{.statements = "$display(\"%v\", w[$clog2(2)]);",
+             .shown = "St1\n0 1\n"},
+        Case{.statements = "$display(\"%v\", w[s.m]);", .shown = "St1\n0 1\n"},
+        Case{.statements = "$display(\"%v\", w[c ? 0 : 1]);",
+             .shown = "St1\n0 1\n"},
+        Case{.statements = "$write(\"%v\\n\", w[f(1)]);",
+             .shown = "St1\n1 1\n"},
+        Case{.statements = "$display(\"%s\", $sformatf(\"%v\", w[f(1)]));",
+             .shown = "St1\n1 1\n"},
+        Case{.statements = "$swrite(text, \"%v\", w[f(1)]); $display(text);",
+             .shown = "St1\n1 1\n"}}) {
+    SimFixture f;
+    EXPECT_EQ(StrengthsShownBy(c.statements, f), c.shown) << c.statements;
+    EXPECT_TRUE(f.diag.Diagnostics().empty()) << c.statements;
+  }
+}
+
+TEST(StrengthFormat, AnIndexThatNamesNoBitShowsNoStrength) {
+  for (const char* index :
+       {"f(7)", "f(-1)", "f(1) + unknown", "f(1) + floating", "{f(1), 1'bx}"}) {
+    SimFixture f;
+    EXPECT_EQ(StrengthsShownBy(
+                  std::string("$display(\"[%v]\", w[") + index + "]);", f),
+              "[]\n1 1\n")
+        << index;
+  }
+}
+
 TEST(StrengthFormat, DISABLED_AScalarVariableIsShownWithAStrength) {
   SimFixture f;
   std::string out = CaptureDisplayOutput(

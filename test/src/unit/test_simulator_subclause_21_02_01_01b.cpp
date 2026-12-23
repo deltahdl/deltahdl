@@ -434,4 +434,51 @@ TEST(UnpackedAggregateFormat, ABareUnpackedUnionIsReported) {
                             "unformatted unpacked argument", 6, "21.2.1.1"));
 }
 
+TEST(FormattedArguments, AnIndexIsWorkedOutOncePerArgument) {
+  struct Case {
+    const char* statements;
+    const char* shown;
+  };
+  for (const Case& c :
+       {Case{.statements = "$display(\"%0d\", a[i++]);", .shown = "11\n0 2\n"},
+        Case{.statements = "$display(\"%0d\", a[f(1)]);", .shown = "11\n1 1\n"},
+        Case{.statements = "$display(\"%p\", m[i++]);",
+             .shown = "'{3, 4}\n0 2\n"},
+        Case{.statements = "$display(\"%0d\", m[f(2)][f(1)]);",
+             .shown = "6\n2 1\n"},
+        Case{.statements = "$display(\"%p\", a[i++ +: 2]);",
+             .shown = "'{11, 12}\n0 2\n"},
+        Case{.statements = "$display(\"%p\", q[i++ : 2]);",
+             .shown = "'{21, 22}\n0 2\n"},
+        Case{.statements = "$display(\"%0d\", q[$]);", .shown = "23\n0 1\n"},
+        Case{.statements = "$write(\"%0d\\n\", a[i++]);", .shown = "11\n0 2\n"},
+        Case{.statements = "$display(\"%s\", $sformatf(\"%0d\", a[i++]));",
+             .shown = "11\n0 2\n"},
+        Case{.statements = "$swrite(s, \"%0d\", a[i++]); $display(s);",
+             .shown = "11\n0 2\n"}}) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(std::string("module t;\n"
+                                     "  int a [4] = '{10, 11, 12, 13};\n"
+                                     "  int m [3][2] = '{'{1, 2}, '{3, 4}, "
+                                     "'{5, 6}};\n"
+                                     "  int q [$] = {20, 21, 22, 23};\n"
+                                     "  int calls = 0, i = 1;\n"
+                                     "  string s;\n"
+                                     "  function automatic int f(int n);\n"
+                                     "    calls++;\n"
+                                     "    return n;\n"
+                                     "  endfunction\n"
+                                     "  initial begin\n"
+                                     "    ") +
+                             c.statements +
+                             "\n    $display(\"%0d %0d\", calls, i);\n"
+                             "  end\n"
+                             "endmodule\n",
+                         f),
+              c.shown)
+        << c.statements;
+    EXPECT_TRUE(f.diag.Diagnostics().empty()) << c.statements;
+  }
+}
+
 }  // namespace

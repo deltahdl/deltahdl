@@ -16,7 +16,6 @@
 #include "common/source_mgr.h"
 #include "common/string_literal.h"
 #include "common/types.h"
-#include "lexer/token.h"
 #include "parser/ast_expr.h"
 #include "simulator/deferred_caller.h"
 #include "simulator/eval_call_result.h"
@@ -30,6 +29,7 @@
 #include "simulator/scope_hier_name.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
+#include "simulator/statement_assign_internal.h"
 #include "simulator/variable.h"
 #include "simulator/vcd_writer.h"
 
@@ -91,35 +91,10 @@ struct PercentVArg {
   uint32_t bit = 0;
 };
 
-static bool IsRepeatableIndex(const Expr* e) {
-  if (e == nullptr) return true;
-  switch (e->kind) {
-    case ExprKind::kIntegerLiteral:
-    case ExprKind::kIdentifier:
-      return true;
-    case ExprKind::kUnary:
-      if (e->op == TokenKind::kPlusPlus || e->op == TokenKind::kMinusMinus)
-        return false;
-      return IsRepeatableIndex(e->lhs);
-    case ExprKind::kBinary:
-      return IsRepeatableIndex(e->lhs) && IsRepeatableIndex(e->rhs);
-    case ExprKind::kTernary:
-      return IsRepeatableIndex(e->condition) &&
-             IsRepeatableIndex(e->true_expr) &&
-             IsRepeatableIndex(e->false_expr);
-    case ExprKind::kSelect:
-      return IsRepeatableIndex(e->base) && IsRepeatableIndex(e->index) &&
-             IsRepeatableIndex(e->index_end);
-    default:
-      return false;
-  }
-}
-
 static PercentVArg ClassifyNetBitSelect(const Expr* arg, const Net* net,
                                         SimContext& ctx, Arena& arena) {
   if (net->resolved->packed_elem_width > 1)
     return {PercentVArgKind::kNetMultibitSelect};
-  if (!IsRepeatableIndex(arg->index)) return {};
   auto idx = EvalExpr(arg->index, ctx, arena);
   if (!idx.IsKnown()) return {};
   PackedRange range = net->resolved->BitSelectRange();
@@ -142,15 +117,13 @@ static PercentVArg ClassifyPercentVArg(const Expr* arg, SimContext& ctx,
                                        Arena& arena) {
   if (IsNetName(arg)) {
     const Net* net = FindNamedNet(arg, ctx);
-    if (net == nullptr || net->resolved == nullptr) return {};
+    if (net == nullptr) return {};
     if (!IsScalarNet(*net->resolved)) return {PercentVArgKind::kVectorNet};
     return {PercentVArgKind::kNetBit, net, 0};
   }
-  if (arg->kind != ExprKind::kSelect || arg->base == nullptr ||
-      !IsNetName(arg->base))
-    return {};
+  if (arg->kind != ExprKind::kSelect || !IsNetName(arg->base)) return {};
   const Net* net = FindNamedNet(arg->base, ctx);
-  if (net == nullptr || net->resolved == nullptr) return {};
+  if (net == nullptr) return {};
   if (arg->index_end != nullptr) return {PercentVArgKind::kNetMultibitSelect};
   return ClassifyNetBitSelect(arg, net, ctx, arena);
 }
@@ -173,7 +146,6 @@ bool IsDisplayOrWriteTask(std::string_view name) {
 }
 
 static char DefaultRadixForDisplayWriteTask(std::string_view callee) {
-  if (callee.empty()) return 'd';
   switch (callee.back()) {
     case 'b':
       return 'b';
@@ -277,6 +249,12 @@ struct DisplayArgRenderings {
   std::vector<std::string> byte_strings;
 };
 
+static const Expr* IndexedArgument(const Expr* arg) {
+  return arg->kind == ExprKind::kSelect || arg->kind == ExprKind::kMemberAccess
+             ? arg
+             : nullptr;
+}
+
 static DisplayArgRenderings CollectDisplayArgs(const Expr* expr, size_t& i,
                                                const std::string& fmt,
                                                SimContext& ctx, Arena& arena) {
@@ -286,6 +264,7 @@ static DisplayArgRenderings CollectDisplayArgs(const Expr* expr, size_t& i,
   while (i + 1 < kN && expr->args[i + 1] != nullptr && r.vals.size() < kTaken) {
     const Expr* val_arg = expr->args[++i];
     CallResultReceiverScope receiver(val_arg, ctx, arena);
+    LhsIndexPin indices(IndexedArgument(val_arg), ctx, arena);
     auto v = EvalExpr(val_arg, ctx, arena);
     r.vals.push_back(v);
     r.p_fmts.push_back(BuildFormatP(val_arg, v, ctx));
