@@ -212,16 +212,8 @@ ExecTask ExecWait(const Stmt* stmt, SimContext& ctx, Arena& arena) {
 }
 
 ExecTask ExecWaitOrder(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  auto& events = stmt->wait_order_events;
-  if (events.empty()) {
-    if (stmt->then_branch) {
-      co_return co_await ExecStmt(stmt->then_branch, ctx, arena);
-    }
-    co_return StmtResult::kDone;
-  }
-
   bool failed = false;
-  std::vector<Variable*> vars = WaitOrderEvents(events, ctx);
+  std::vector<Variable*> vars = WaitOrderEvents(stmt->wait_order_events, ctx);
   uint64_t now = ctx.CurrentTime().ticks;
 
   bool suspended = false;
