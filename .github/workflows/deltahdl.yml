@@ -3066,6 +3066,25 @@ jobs:
           keys-file: ${{ runner.temp }}/superseded
   prune-pip-caches:
     if: always() && github.ref_name == 'main'
+    needs:
+      - assert-cpp-definition-is-used-in-lib-cpp-report
+      - assert-cpp-definition-is-used-in-src-report
+      - assert-every-dataclass-field-is-read
+      - assert-no-comments
+      - assert-no-inline-directives
+      - assert-no-linter-config-files
+      - assert-no-pytest-plugin-declarations
+      - assert-one-assert-per-pytest
+      - assert-pytest-class-holds-state
+      - assert-pytest-fixture-is-requested
+      - assert-pytest-fixture-name-is-needed
+      - assert-pytest-test-can-fail
+      - assert-python-definition-is-used
+      - mypy-src
+      - mypy-test
+      - pylint-src
+      - pylint-test
+      - yamllint
     permissions:
       actions: write
       contents: read
