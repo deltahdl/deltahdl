@@ -405,4 +405,22 @@ TEST(ConfigParamOverride, DISABLED_AParameterOfAnOrdinaryInstanceAccepted) {
   EXPECT_EQ(ResolvedParam(ChildAt(design->top_modules[0], 0), "W"), 3);
 }
 
+TEST(ConfigParamOverride, HierRefThroughAnInterfaceInstanceIsNoGenerateScope) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface ifc #(parameter P = 3); endinterface\n"
+      "module adder #(parameter W = 8); endmodule\n"
+      "module top;\n"
+      "  logic x;\n"
+      "  ifc i();\n"
+      "  adder a1();\n"
+      "endmodule\n"
+      "config c;\n"
+      "  design top;\n"
+      "  instance top.a1 use #(.W(top.i.P));\n"
+      "endconfig\n",
+      f, "top");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

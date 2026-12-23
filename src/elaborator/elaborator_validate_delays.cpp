@@ -41,13 +41,8 @@ void CheckDelay(const Expr* delay, const ScopeMap& scope, DiagEngine& diag) {
 }  // namespace
 
 bool ItemCarriesDelay(const ModuleItem* item) {
-  return item != nullptr &&
-         (item->net_delay != nullptr || item->net_delay_fall != nullptr ||
-          item->net_delay_decay != nullptr || item->assign_delay != nullptr ||
-          item->assign_delay_fall != nullptr ||
-          item->assign_delay_decay != nullptr || item->gate_delay != nullptr ||
-          item->gate_delay_fall != nullptr ||
-          item->gate_delay_decay != nullptr);
+  return item->net_delay != nullptr || item->assign_delay != nullptr ||
+         item->gate_delay != nullptr;
 }
 
 void ValidateItemDelaysNonNegative(const ModuleItem* item,

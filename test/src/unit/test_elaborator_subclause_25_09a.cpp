@@ -327,6 +327,25 @@ TEST(VirtualInterfaceElaboration, EqualityWithInterfaceInstance_Ok) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(VirtualInterfaceElaboration, EqualityWithItAsTheRightOperand_Ok) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "interface simple_bus; endinterface\n"
+      "module top;\n"
+      "  simple_bus u();\n"
+      "  virtual simple_bus a, arr[2];\n"
+      "  bit eq;\n"
+      "  initial begin\n"
+      "    eq = (null == a);\n"
+      "    eq = (u == a);\n"
+      "    eq = (a == arr[0]);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(VirtualInterfaceElaboration, InequalityWithNull_Ok) {
   ElabFixture f;
   auto* design = ElaborateSrc(

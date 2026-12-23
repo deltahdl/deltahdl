@@ -213,6 +213,21 @@ TEST(GclkInEffect, EachFunctionNeedsADeclaration) {
   }
 }
 
+TEST(GclkInEffect, AUseOutsideAnAssertionNeedsADeclaration) {
+  const std::string kProperty =
+      "  property p; @(posedge clk) $past_gclk(a); endproperty\n";
+  ExpectReported(Unclocked(kProperty), kNoneInEffect, "$past_gclk");
+  ExpectAccepted(Clocked(kProperty));
+  const std::string kEvent = "  always @($changed_gclk(a)) b = a;\n";
+  ExpectReported(Unclocked(kEvent), kNoneInEffect, "$changed_gclk");
+  ExpectAccepted(Clocked(kEvent));
+  ExpectReported(Unclocked("  logic i = $past_gclk(a);\n"), kNoneInEffect,
+                 "$past_gclk");
+  ExpectReported(
+      Unclocked("  logic [1:0] v;\n  assign v[$past_gclk(a)] = 1'b1;\n"),
+      kNoneInEffect, "$past_gclk");
+}
+
 std::string InstanceOf(const char* kind, bool declared) {
   std::string body = "  logic clk, a, b;\n";
   if (declared) {

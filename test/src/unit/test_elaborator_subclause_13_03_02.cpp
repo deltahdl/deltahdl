@@ -492,7 +492,7 @@ TEST(TaskBodyElaboration, ALikeNamedItemOfAnotherScopeIsNoTaskVariable) {
         "w <= @(pk::x) 1;", "w <= @(s.x) 1;",
         "w <= @(posedge w iff $unit::x) 1;",
         "w <= repeat ($unit::x) @(posedge w) 1;",
-        "$monitor($unit::x, pk::x, s.x);"}) {
+        "$monitor($unit::x, pk::x, s.x);", "$monitor($unsigned(w), {w, w});"}) {
     const std::string kSrc = TaskBesideLikeNamedItems(stmt);
     ElabFixture f;
     ElaborateSrc(kSrc, f);
@@ -518,6 +518,10 @@ TEST(TaskBodyElaboration, ATaskVariableInAConcatenationOrAPathIsReported) {
         Use{.stmt = "r.y <= 1;",
             .message = "automatic task variable in nonblocking assignment"},
         Use{.stmt = "$monitor(a[$unit::x]);",
+            .message = "automatic task variable traced by system task"},
+        Use{.stmt = "$monitor({w, v});",
+            .message = "automatic task variable traced by system task"},
+        Use{.stmt = "$monitor($unsigned(v));",
             .message = "automatic task variable traced by system task"}}) {
     const std::string kSrc = TaskBesideLikeNamedItems(use.stmt);
     ElabFixture f;

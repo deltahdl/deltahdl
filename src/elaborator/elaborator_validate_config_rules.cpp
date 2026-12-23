@@ -574,10 +574,6 @@ void RecordWildcardSourcedExport(
 
 bool PackageItemDeclaresName(const ModuleItem* pi, std::string_view name) {
   if (pi->name == name) return true;
-  if (pi->kind == ModuleItemKind::kClassDecl && pi->class_decl &&
-      pi->class_decl->name == name) {
-    return true;
-  }
   return TypeDeclaresEnumLiteral(pi->typedef_type, name) ||
          TypeDeclaresEnumLiteral(pi->data_type, name);
 }

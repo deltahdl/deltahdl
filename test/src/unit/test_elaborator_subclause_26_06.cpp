@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -774,6 +775,27 @@ void ExpectExportRefused(const std::string& src, const std::string& msg,
   ElabFixture f;
   EXPECT_FALSE(ElabOk(src, f));
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), msg, line, "26.6"));
+}
+
+std::string ExportOfAGeneratedName(std::string_view name) {
+  return std::format(
+      "package p1; typedef enum {{sub[12]}} e1_t; endpackage\n"
+      "package p2; import p1::*;\n"
+      "  export p1::{} ;\n"
+      "endpackage\n",
+      name);
+}
+
+TEST(PackageExport, OnlyAMemberARangeGeneratesIsACandidate) {
+  EXPECT_TRUE(ElabOk(ExportOfAGeneratedName("sub10")));
+  for (std::string_view name :
+       {"sub12", "sub01", "sub$", "sub1_", "sub1234567890123456789"}) {
+    ExpectExportRefused(
+        ExportOfAGeneratedName(name),
+        std::format("'{}' is not a candidate for import from package 'p1'",
+                    name),
+        3);
+  }
 }
 
 TEST(PackageExport, ExportOfThePackagesOwnDeclarationIsReported) {

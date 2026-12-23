@@ -74,20 +74,6 @@ const ModuleDecl* FindInterfaceDeclByName(const CompilationUnit* unit,
   return nullptr;
 }
 
-std::string_view ResolveVifClockingBlockName(const Expr* e) {
-  if (e->lhs->rhs && e->lhs->rhs->kind == ExprKind::kIdentifier) {
-    return e->lhs->rhs->text;
-  }
-  if (!e->lhs->text.empty()) return e->lhs->text;
-  return {};
-}
-
-std::string_view ResolveVifClockingSignalName(const Expr* e) {
-  if (e->rhs && e->rhs->kind == ExprKind::kIdentifier) return e->rhs->text;
-  if (!e->text.empty()) return e->text;
-  return {};
-}
-
 const ModportDecl* FindVifModportDecl(const ModuleDecl* iface,
                                       std::string_view modport_name) {
   if (modport_name.empty()) return nullptr;
@@ -153,8 +139,8 @@ void CheckResolvedVifClockingAccess(const Expr* e,
                                     const VifModportMap& vif_mps,
                                     const CompilationUnit* unit,
                                     DiagEngine& diag) {
-  std::string_view block_name = ResolveVifClockingBlockName(e);
-  std::string_view sig_name = ResolveVifClockingSignalName(e);
+  std::string_view block_name = e->lhs->rhs->text;
+  std::string_view sig_name = e->rhs->text;
   const auto* iface = FindInterfaceDeclByName(unit, vif_it->second);
   if (!iface) return;
 

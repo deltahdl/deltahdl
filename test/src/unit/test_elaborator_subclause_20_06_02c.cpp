@@ -497,4 +497,21 @@ TEST(BitsRestrictions, BitsOfAStringConstantIsNoConstant) {
       "localparam 'BR' initializer is not a constant expression", 9, "6.20.4"));
 }
 
+TEST(BitsRestrictions, BitsOfACallReturningAFixedSizeTypeIsAccepted) {
+  EXPECT_TRUE(
+      ElabOk("module m;\n"
+             "  typedef int qt[$];\n"
+             "  class C;\n"
+             "    function int f(); return 1; endfunction\n"
+             "  endclass\n"
+             "  C h;\n"
+             "  function int g(); return 1; endfunction\n"
+             "  int w;\n"
+             "  initial begin\n"
+             "    w = $bits(h.f());\n"
+             "    w = $bits(g());\n"
+             "  end\n"
+             "endmodule\n"));
+}
+
 }  // namespace

@@ -201,6 +201,11 @@ constexpr const char* kMembersReachedThroughAnotherName[] = {
     "module t;\n  c u1 ();\n  initial u1.s.a = '{ITEMS};\nendmodule\n",
     "typedef struct { int a [2]; } s_t;\nmodule c;\n  s_t s;\nendmodule\n"
     "module t;\n  c u [2] ();\n  initial u[1].s.a = '{ITEMS};\nendmodule\n",
+    "typedef struct { int a [2]; } s_t;\nmodule t;\n"
+    "  if (1) begin : g\n    s_t q;\n    s_t s;\n"
+    "    initial s.a = '{ITEMS};\n  end\nendmodule\n",
+    "typedef struct { logic [7:0] a [2]; } n_t;\nmodule t;\n"
+    "  wire n_t n;\n  assign n.a = '{ITEMS};\nendmodule\n",
 };
 
 TEST(ArrayPatternCounts, AMemberReachedThroughAnotherNameGivesItsOwnCount) {

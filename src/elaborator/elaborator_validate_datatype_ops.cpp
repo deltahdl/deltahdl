@@ -411,7 +411,6 @@ static void CheckViEqualityOperands(
     const std::unordered_map<std::string_view, std::string_view>&
         interface_inst,
     DiagEngine& diag) {
-  if (e->kind != ExprKind::kBinary || !e->lhs || !e->rhs) return;
   if (!IsAllowedVirtualInterfaceBinaryOp(e->op)) return;
   bool lhs_vi = IsVirtualInterfaceVar(e->lhs, types);
   bool rhs_vi = IsVirtualInterfaceVar(e->rhs, types);

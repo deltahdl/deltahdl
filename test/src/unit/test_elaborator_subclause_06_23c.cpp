@@ -58,6 +58,18 @@ void ExpectStructureMemberAccepted(std::string_view line) {
   EXPECT_FALSE(ReportsTheOperand(f.diag.Diagnostics()));
 }
 
+TEST(TypeOperatorConstantContexts,
+     HierarchicalNameInAnyOperandOfTheArgumentIsReported) {
+  for (std::string_view line :
+       {"  var type(1 + s.q) v;", "  var type(s.q[0]) v;",
+        "  var type(p[s.q]) v;", "  var type(s.q ? 1 : 2) v;",
+        "  var type(r ? s.q : 1) v;", "  var type(r ? 1 : s.q) v;",
+        "  var type({r, s.q}) v;", "  var type($unsigned(s.q)) v;"}) {
+    SCOPED_TRACE(line);
+    ExpectReportedAtTheCase(line, kHierarchicalReport);
+  }
+}
+
 TEST(TypeOperatorConstantContexts, HierarchicalNameInALocalparamIsReported) {
   ExpectReportedAtTheCase("  localparam bit L = type(s.q) == type(int);",
                           kHierarchicalReport);

@@ -27,16 +27,11 @@ static const ClassMember* FindHierarchyProperty(const ClassDecl* cls,
 static const Expr* MatchNamedRandModePrefix(const Expr& call) {
   const Expr* callee = call.lhs;
   if (!callee || callee->kind != ExprKind::kMemberAccess) return nullptr;
-  if (!callee->rhs || callee->rhs->kind != ExprKind::kIdentifier)
-    return nullptr;
   if (callee->rhs->text != "rand_mode") return nullptr;
 
   const Expr* prefix = callee->lhs;
-  if (!prefix || prefix->kind != ExprKind::kMemberAccess) return nullptr;
-  if (!prefix->lhs || prefix->lhs->kind != ExprKind::kIdentifier)
-    return nullptr;
-  if (!prefix->rhs || prefix->rhs->kind != ExprKind::kIdentifier)
-    return nullptr;
+  if (prefix->kind != ExprKind::kMemberAccess) return nullptr;
+  if (prefix->lhs->kind != ExprKind::kIdentifier) return nullptr;
   return prefix;
 }
 

@@ -64,8 +64,6 @@ void CheckBitsCallIdentArg(const Expr* call, const Expr* a,
 void CheckBitsCallFuncArg(const Expr* call, const Expr* a,
                           const BitsDynamicNames& names, DiagEngine& diag) {
   std::string_view name = a->callee;
-  if (name.empty() && a->lhs && a->lhs->kind == ExprKind::kIdentifier)
-    name = a->lhs->text;
   if (!name.empty() && names.dyn_funcs.count(name) != 0) {
     diag.Error(call->range.start,
                std::format("'$bits' shall not enclose function '{}' "
