@@ -16,7 +16,8 @@ static std::string SavedDatabase(const std::string& src,
   SimFixture f;
   RunCapture(src, f);
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
-  f.ctx.CoverageData().SaveCoverageDbFile(kPath);
+  f.ctx.CoverageData().SetCoverageDbName(kPath);
+  f.ctx.CoverageData().SaveNamedCoverageDb();
   std::string text = SlurpFile(kPath);
   std::remove(kPath.c_str());
   return text;

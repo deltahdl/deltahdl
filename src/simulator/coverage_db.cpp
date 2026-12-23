@@ -169,11 +169,6 @@ void CoverageDB::SaveCoverageDb(std::ostream& out) const {
   for (const CoverGroup& g : loaded_) WriteGroup(out, g);
 }
 
-void CoverageDB::SaveCoverageDbFile(const std::string& path) const {
-  std::ofstream out(path);
-  SaveCoverageDb(out);
-}
-
 const CoverGroup* CoverageDB::LoadedCoverageOf(
     std::string_view type_name) const {
   if (type_name.empty()) return nullptr;

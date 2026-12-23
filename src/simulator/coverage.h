@@ -46,7 +46,6 @@ class CoverageDB {
   bool LoadCoverageDbFile(const std::string& path);
 
   void SaveCoverageDb(std::ostream& out) const;
-  void SaveCoverageDbFile(const std::string& path) const;
   void SaveNamedCoverageDb() const;
 
   const CoverGroup* LoadedCoverageOf(std::string_view type_name) const;

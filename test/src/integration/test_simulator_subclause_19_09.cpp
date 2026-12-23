@@ -285,7 +285,8 @@ TEST(Coverage, SavedInstanceRecordsItsCovergroupType) {
   const std::string kPath = testing::TempDir() + "delta_cov_19_09_type.db";
   SimFixture f;
   RunCapture(InstanceRun("g", "", "    x = 1; g.sample();\n"), f);
-  f.ctx.CoverageData().SaveCoverageDbFile(kPath);
+  f.ctx.CoverageData().SetCoverageDbName(kPath);
+  f.ctx.CoverageData().SaveNamedCoverageDb();
   EXPECT_EQ(SlurpFile(kPath).substr(0, 14), "CG g 1\nTY cg\nC");
   std::remove(kPath.c_str());
 }

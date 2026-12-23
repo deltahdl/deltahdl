@@ -1,12 +1,11 @@
 #include <gtest/gtest.h>
 
-#include <cstdio>
+#include <sstream>
 #include <string>
 #include <vector>
 
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
-#include "helpers_temp_file.h"
 #include "simulator/coverage.h"
 #include "simulator/coverage_types.h"
 
@@ -263,7 +262,6 @@ TEST(TypeCoverageSim, DISABLED_ACovergroupTypeWeightWeighsItInGlobalCoverage) {
 }
 
 TEST(TypeOptionSim, DISABLED_ATypesGoalAndCommentAreSaved) {
-  const std::string kPath = testing::TempDir() + "delta_cov_19_07_01_goal.db";
   SimFixture f;
   RunCapture(
       "module top;\n"
@@ -285,12 +283,11 @@ TEST(TypeOptionSim, DISABLED_ATypesGoalAndCommentAreSaved) {
       "  end\n"
       "endmodule\n",
       f);
-  f.ctx.CoverageData().SaveCoverageDbFile(kPath);
-  const std::string kSaved = SlurpFile(kPath);
-  std::remove(kPath.c_str());
+  std::ostringstream saved;
+  f.ctx.CoverageData().SaveCoverageDb(saved);
   for (const char* text : {"group note", "x type note", "cb type note",
                            "other type", " 73", " 64", " 52"}) {
-    EXPECT_NE(kSaved.find(text), std::string::npos) << text;
+    EXPECT_NE(saved.str().find(text), std::string::npos) << text;
   }
 }
 
