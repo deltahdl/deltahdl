@@ -582,4 +582,42 @@ TEST(SyncDriveSim, DISABLED_AnOwnScopePathAndHierarchicalCycleDelaysDrive) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(SyncDriveSim, AClockvarOfTheEmptyNameIsDrivenAtTheClock) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m;\n"
+                       "  logic clk = 0, data = 0;\n"
+                       "  clocking cb @(posedge clk);\n"
+                       "    output \\  = data;\n"
+                       "  endclocking\n"
+                       "  initial begin\n"
+                       "    cb.\\  <= 1'b1;\n"
+                       "    #1 $display(\"%b\", data);\n"
+                       "    clk = 1;\n"
+                       "    #1 $display(\"%b\", data);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0\n1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SyncDriveSim, ALocalVariableHidesTheClockingBlockOfItsName) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m;\n"
+                       "  typedef struct packed { logic f; } s_t;\n"
+                       "  logic clk = 0, v;\n"
+                       "  clocking cb @(posedge clk);\n"
+                       "    output v;\n"
+                       "  endclocking\n"
+                       "  initial begin : b\n"
+                       "    s_t cb;\n"
+                       "    cb.f <= 1'b1;\n"
+                       "    #1 $display(\"%b\", cb);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

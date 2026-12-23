@@ -8,11 +8,6 @@
 
 namespace delta {
 
-static std::string_view AccessedMember(const Expr* e) {
-  if (e->rhs && e->rhs->kind == ExprKind::kIdentifier) return e->rhs->text;
-  return e->text;
-}
-
 static bool DeclaresWritableClockvar(const ModuleItem* block,
                                      std::string_view member) {
   for (const auto& sig : block->clocking_signals) {
@@ -47,13 +42,11 @@ static bool InterfaceClockvarIsWritable(const CompilationUnit* unit,
 
 bool Elaborator::ExprTargetsWritableClockvar(const Expr* e) const {
   while (e != nullptr && e->kind == ExprKind::kSelect) e = e->base;
-  if (e == nullptr || e->kind != ExprKind::kMemberAccess || e->lhs == nullptr)
-    return false;
-  std::string_view member = AccessedMember(e);
-  if (member.empty()) return false;
+  if (e == nullptr || e->kind != ExprKind::kMemberAccess) return false;
+  std::string_view member = e->rhs->text;
   if (e->lhs->kind == ExprKind::kMemberAccess) {
     return unit_ != nullptr &&
-           InterfaceClockvarIsWritable(unit_, AccessedMember(e->lhs), member);
+           InterfaceClockvarIsWritable(unit_, e->lhs->rhs->text, member);
   }
   if (e->lhs->kind != ExprKind::kIdentifier) return false;
   auto block_it = clocking_signals_.find(e->lhs->text);

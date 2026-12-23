@@ -459,16 +459,9 @@ static Variable* ResolveNbaSelectElement(const Expr* lhs, SimContext& ctx,
 static const ClockingSignal* FindClockvarSignal(const Expr* lhs,
                                                 SimContext& ctx,
                                                 std::string_view* block_name) {
-  if (lhs->kind != ExprKind::kMemberAccess || lhs->lhs == nullptr) {
-    return nullptr;
-  }
   const ClockingBlock* block = ResolveClockingBlockOf(lhs->lhs, ctx);
   if (block == nullptr) return nullptr;
-  std::string_view member = lhs->text;
-  if (lhs->rhs != nullptr && lhs->rhs->kind == ExprKind::kIdentifier) {
-    member = lhs->rhs->text;
-  }
-  if (member.empty()) return nullptr;
+  std::string_view member = lhs->rhs->text;
   for (const auto& sig : block->signals) {
     if (sig.signal_name != member) continue;
     if (sig.direction == ClockingDir::kInput) return nullptr;

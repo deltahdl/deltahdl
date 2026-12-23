@@ -18,19 +18,13 @@ template <typename ClockingSignalMap>
 void CheckClockvarMemberAccessDirection(
     const Expr* e, bool is_lvalue, const ClockingSignalMap& clocking_signals,
     DiagEngine& diag) {
-  if (e->kind != ExprKind::kMemberAccess || !e->lhs ||
+  if (e->kind != ExprKind::kMemberAccess ||
       e->lhs->kind != ExprKind::kIdentifier) {
     return;
   }
   auto block_it = clocking_signals.find(e->lhs->text);
   if (block_it == clocking_signals.end()) return;
-  std::string_view member;
-  if (e->rhs && e->rhs->kind == ExprKind::kIdentifier) {
-    member = e->rhs->text;
-  } else if (!e->text.empty()) {
-    member = e->text;
-  }
-  if (member.empty()) return;
+  std::string_view member = e->rhs->text;
   auto sig_it = block_it->second.find(member);
   if (sig_it == block_it->second.end()) return;
   if (is_lvalue && sig_it->second.direction == Direction::kInput) {

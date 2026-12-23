@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <format>
+#include <string>
 #include <string_view>
 
 #include "fixture_elaborator.h"
@@ -632,6 +633,39 @@ TEST(ClockingBlockElab, DISABLED_AClockingSignalNamingNoNetOrVariableError) {
         << sig;
   }
   EXPECT_EQ(f.diag.ErrorCount(), 6u);
+}
+
+std::string EmptyNamedClockvar(std::string_view direction,
+                               std::string_view stmt) {
+  return std::format(
+      "module m;\n"
+      "  logic clk, data, x;\n"
+      "  clocking cb @(posedge clk); {} \\  = data; endclocking\n"
+      "  initial {}\n"
+      "endmodule\n",
+      direction, stmt);
+}
+
+TEST(ClockingBlockElab, AClockvarOfTheEmptyNameIsHeldToItsDirection) {
+  ElabFixture written;
+  ElaborateSrc(EmptyNamedClockvar("input", "cb.\\  <= 1;"), written);
+  EXPECT_TRUE(ReportedError(written.diag.Diagnostics(),
+                            "write to input clockvar 'cb.'", 4, "14.3"));
+  ElabFixture read;
+  ElaborateSrc(EmptyNamedClockvar("output", "x = cb.\\ ;"), read);
+  EXPECT_TRUE(ReportedError(read.diag.Diagnostics(),
+                            "read from output clockvar 'cb.'", 4, "14.3"));
+}
+
+TEST(ClockingBlockElab, AClockvarOfTheEmptyNameIsUsedInItsDirection) {
+  ElabFixture read;
+  ElaborateSrc(EmptyNamedClockvar("input", "x = cb.\\ ;"), read);
+  EXPECT_FALSE(read.diag.HasErrors());
+  for (std::string_view drive : {"cb.\\  <= 1;", "cb.\\  <= ##1 1;"}) {
+    ElabFixture driven;
+    ElaborateSrc(EmptyNamedClockvar("output", drive), driven);
+    EXPECT_FALSE(driven.diag.HasErrors()) << drive;
+  }
 }
 
 }  // namespace
