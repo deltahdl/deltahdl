@@ -210,4 +210,22 @@ TEST(TypeOfThisClassSim, DeclarationThroughThisTakesThePropertysType) {
   EXPECT_EQ(RunAndGet(kSrc, "i"), 8081u);
 }
 
+TEST(TypeOfThisClassSim, ATypedefOfTheClassUnderTypeIsNoProperty) {
+  const std::string kSrc =
+      "module t;\n"
+      "  typedef logic [3:0] t4;\n"
+      "  class C;\n"
+      "    typedef logic [3:0] t4;\n"
+      "    var type(t4) x;\n"
+      "  endclass\n"
+      "  int r;\n"
+      "  initial begin\n"
+      "    C c;\n"
+      "    c = new;\n"
+      "    r = $bits(c.x);\n"
+      "  end\n"
+      "endmodule\n";
+  EXPECT_EQ(RunAndGet(kSrc, "r"), 4u);
+}
+
 }  // namespace

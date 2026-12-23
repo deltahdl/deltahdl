@@ -797,4 +797,28 @@ TEST(ImplicitDeclaration,
                             2, "11.5.1"));
 }
 
+TEST(ImplicitDeclaration, AVariableOfAnImplicitNetsNameIsARedeclaration) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  buf g0(l, 1'b0), g1(b, 1'b0), g2(r, 1'b0), g3(i, 1'b0);\n"
+      "  logic [3:0] l;\n"
+      "  bit [4:0] b;\n"
+      "  reg [5:0] r;\n"
+      "  int i;\n"
+      "  var type(l) vl;\n"
+      "  var type(b) vb;\n"
+      "  var type(r) vr;\n"
+      "  var type(i) vi;\n"
+      "endmodule\n",
+      f);
+  const std::vector<std::pair<std::string, uint32_t>> kRedeclared = {
+      {"l", 3}, {"b", 4}, {"r", 5}, {"i", 6}};
+  for (const auto& [kName, kLine] : kRedeclared) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "redeclaration of '" + kName + "'", kLine,
+                              "6.5"));
+  }
+}
+
 }  // namespace

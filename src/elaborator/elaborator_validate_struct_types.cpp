@@ -276,11 +276,7 @@ static bool AdoptRecordedValueType(
     AdoptLogicVector(dt, {net->width, net->is_signed}, arena);
     return true;
   }
-  auto it = var_types.find(name);
-  if (it == var_types.end()) return false;
-  dt.kind = it->second;
-  dt.type_ref_expr = nullptr;
-  return true;
+  return false;
 }
 
 static void AdoptNearestType(

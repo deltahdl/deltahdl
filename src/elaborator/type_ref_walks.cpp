@@ -340,21 +340,13 @@ const ClassMember* PropertyNamed(const ClassDecl& cls, const Expr& ref,
                                  const CompilationUnit* unit) {
   const Expr* name = PropertyName(ref);
   if (name == nullptr) return nullptr;
-  OwnedMember owned;
-  if (unit != nullptr) {
-    owned = FindMemberAndOwner(&cls, name->text, unit);
-  } else {
-    auto own = std::ranges::find_if(cls.members, [&](const ClassMember* m) {
-      return m->name == name->text;
-    });
-    if (own != cls.members.end()) owned = {*own, &cls};
-  }
-  if (owned.member == nullptr ||
-      owned.member->kind != ClassMemberKind::kProperty) {
+  const OwnedMember kOwned = FindMemberAndOwner(&cls, name->text, unit);
+  if (kOwned.member == nullptr ||
+      kOwned.member->kind != ClassMemberKind::kProperty) {
     return nullptr;
   }
-  if (owned.owner != &cls && !owned.owner->params.empty()) return nullptr;
-  return owned.member;
+  if (kOwned.owner != &cls && !kOwned.owner->params.empty()) return nullptr;
+  return kOwned.member;
 }
 
 std::vector<ProceduralLocal> PropertiesInScope(const ClassDecl& cls,
