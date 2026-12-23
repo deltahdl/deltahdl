@@ -1,0 +1,53 @@
+---
+description: >-
+  Delete the GitHub Actions cache entries whose keys a file lists, one key to
+  a line, several at a time. A delete that fails is tried four times in all,
+  unless the entry turns out to be gone, and a key that is still there after
+  the last try fails the step. The job that calls it needs the permission
+  actions: write.
+inputs:
+  keys-file:
+    description: The file that lists the keys, one to a line.
+    required: true
+name: Delete cache entries
+runs:
+  steps:
+    - env:
+        GH_REPO: ${{ github.repository }}
+        GH_TOKEN: ${{ github.token }}
+        KEYS_FILE: ${{ inputs.keys-file }}
+      name: Delete the listed entries
+      run: |
+        delete_entry() {
+          local attempt key left wait_s
+          key=$1
+          echo "Deleting superseded cache entry: ${key}"
+          for attempt in 1 2 3 4; do
+            if gh cache delete "${key}"; then
+              return 0
+            fi
+            if left=$(KEY="${key}" gh cache list --key "${key}" --json key \
+              --jq '.[].key | select(. == env.KEY)'); then
+              echo "Entries left under this key: ${left:-none}"
+              if [ -z "${left}" ]; then
+                return 0
+              fi
+            fi
+            if [ "${attempt}" -lt 4 ]; then
+              wait_s=$(( 15 * 2 ** (attempt - 1) ))
+              echo "Delete attempt ${attempt} failed; retrying in ${wait_s}s"
+              sleep "${wait_s}"
+            fi
+          done
+          echo "::error::could not delete the superseded cache entry" \
+            "${key}, for the reasons gh printed above"
+          return 1
+        }
+        export -f delete_entry
+        xargs -r -P "$(( $(nproc) - 1 ))" -n 1 bash -c '
+          status=0
+          log=$(delete_entry "$1" 2>&1) || status=1
+          printf "%s\n" "${log}"
+          exit "${status}"' delete-entry < "${KEYS_FILE}"
+      shell: bash
+  using: composite

@@ -258,7 +258,6 @@ jobs:
           --merge scan-*.json
   assert-cpp-definition-is-used-in-lib-cpp-scan:
     name: assert-cpp-definition-is-used-in-lib-cpp-scan-shard-${{ matrix.shard }}
-    needs: assert-cpp-definition-is-used-in-src-report
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -345,9 +344,6 @@ jobs:
           - '12'
           - '13'
           - '14'
-          - '15'
-          - '16'
-          - '17'
   assert-cpp-definition-is-used-in-src-report:
     needs: assert-cpp-definition-is-used-in-src-scan
     runs-on: ubuntu-latest
@@ -404,7 +400,6 @@ jobs:
           --merge scan-*.json
   assert-cpp-definition-is-used-in-src-scan:
     name: assert-cpp-definition-is-used-in-src-scan-shard-${{ matrix.shard }}
-    needs: lint-tests-with-clang-tidy
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -491,9 +486,6 @@ jobs:
           - '12'
           - '13'
           - '14'
-          - '15'
-          - '16'
-          - '17'
   assert-every-dataclass-field-is-read:
     runs-on: ubuntu-latest
     steps:
@@ -2849,7 +2841,6 @@ jobs:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
     name: lint-tests-with-clang-tidy-shard-${{ matrix.shard }}
-    needs: lint-src-with-clang-tidy
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -3042,19 +3033,24 @@ jobs:
   prune-ccache:
     if: always() && github.ref_name == 'main'
     needs:
+      - assert-cpp-definition-is-used-in-src-report
       - build-integration-tests-for-coverage
       - clang-include-cleaner-headers
       - determine-testing-tier-of-source-code
+      - lint-src-with-clang-tidy
+      - lint-tests-with-clang-tidy
     permissions:
       actions: write
+      contents: read
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
       - env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-        name: Delete superseded cache entries
+        name: List superseded cache entries
         run: |
-          keys=$(gh cache list --limit 10000 --json createdAt,key \
+          gh cache list --limit 10000 --json createdAt,key \
             --jq '.[] | select(.key | test("^(ccache-build-|cpp-definition-cache-|ctcache-|lib-cpp-definition-cache-|unit-results-)"))
               | "\(.createdAt)\t\(.key)"' \
             | sort -r \
@@ -3063,38 +3059,54 @@ jobs:
                 sub(/-[^-]*-[^-]*$/, "", identity)
                 if (identity in newest) print $2
                 newest[identity] = 1
-              }')
-          delete_entry() {
-            local attempt key left wait_s
-            key=$1
-            echo "Deleting superseded cache entry: ${key}"
-            for attempt in 1 2 3 4; do
-              if gh cache delete "${key}"; then
-                return 0
-              fi
-              if left=$(KEY="${key}" gh cache list --key "${key}" --json key \
-                --jq '.[].key | select(. == env.KEY)'); then
-                echo "Entries left under this key: ${left:-none}"
-                if [ -z "${left}" ]; then
-                  return 0
-                fi
-              fi
-              if [ "${attempt}" -lt 4 ]; then
-                wait_s=$(( 15 * 2 ** (attempt - 1) ))
-                echo "Delete attempt ${attempt} failed; retrying in ${wait_s}s"
-                sleep "${wait_s}"
-              fi
-            done
-            echo "::error::could not delete the superseded cache entry" \
-              "${key}, for the reasons gh printed above"
-            return 1
-          }
-          export -f delete_entry
-          xargs -r -P "$(( $(nproc) - 1 ))" -n 1 bash -c '
-            status=0
-            log=$(delete_entry "$1" 2>&1) || status=1
-            printf "%s\n" "${log}"
-            exit "${status}"' delete-entry <<< "${keys}"
+              }' > "$RUNNER_TEMP/superseded"
+      - name: Delete superseded cache entries
+        uses: ./.github/actions/delete-cache-entries
+        with:
+          keys-file: ${{ runner.temp }}/superseded
+  prune-pip-caches:
+    if: always() && github.ref_name == 'main'
+    permissions:
+      actions: write
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          HASHES_IN_USE: >-
+            ${{ hashFiles('.github/workflows/claude_hooks.yml') }}
+            ${{ hashFiles('.github/workflows/claude_scripts.yml') }}
+            ${{ hashFiles('.github/workflows/deltahdl.yml') }}
+            ${{ hashFiles('.github/workflows/jsonlint.yml') }}
+            ${{ hashFiles('.github/workflows/markdownlint.yml') }}
+          MOST_PER_RUN: '100'
+        name: List superseded pip cache entries
+        run: |
+          gh cache list --key pip- --limit 10000 --json createdAt,key \
+            --jq '.[] | "\(.createdAt)\t\(.key)"' \
+            | sort -r \
+            | awk -F'\t' -v hashes="${HASHES_IN_USE}" '
+              BEGIN {
+                count = split(hashes, listed, " ")
+                for (i = 1; i <= count; i++) in_use[listed[i]] = 1
+              }
+              {
+                job = hash = $2
+                sub(/-[^-]*$/, "", job)
+                sub(/^.*-/, "", hash)
+                if (!(job in newest)) newest[job] = $2
+                else if ($2 != newest[job] && !(hash in in_use)) print $2
+              }' > "$RUNNER_TEMP/all-superseded"
+          tail -n "${MOST_PER_RUN}" "$RUNNER_TEMP/all-superseded" \
+            > "$RUNNER_TEMP/superseded"
+          echo "Superseded: $(wc -l < "$RUNNER_TEMP/all-superseded")," \
+            "deleting the oldest $(wc -l < "$RUNNER_TEMP/superseded")"
+      - name: Delete superseded pip cache entries
+        uses: ./.github/actions/delete-cache-entries
+        with:
+          keys-file: ${{ runner.temp }}/superseded
   pylint-src:
     runs-on: ubuntu-latest
     steps:
