@@ -35,7 +35,7 @@ struct DeclaredMember {
 
 struct ClassTypeStep {
   const DataType* type = nullptr;
-  const ClassTypeInfo* cls = nullptr;
+  TypeScope scope;
   bool unpacked = false;
 };
 
@@ -68,19 +68,20 @@ static std::optional<PackedRange> DeclaredTypeRange(const DataType& dt,
 }
 
 static ClassTypeStep ClassNamedTypeStep(const DataType& type,
-                                        const ClassTypeInfo* cls,
+                                        const TypeScope& scope,
                                         SimContext& ctx) {
   if (type.kind != DataTypeKind::kNamed) return {};
-  ClassTypeActual actual = ClassTypeParamActual(type, cls);
+  ClassTypeActual actual = ClassTypeParamActual(type, scope.cls);
   if (actual.type != nullptr)
     return {.type = actual.type,
-            .cls = actual.from_header ? cls : nullptr,
+            .scope = actual.from_header ? scope : TypeScope{},
             .unpacked = false};
-  const ModuleItem* item = TypedefItemSeenFrom(type, cls, ctx);
-  if (item == nullptr) return {};
-  return {.type = &item->typedef_type,
-          .cls = type.scope_name.empty() ? cls : nullptr,
-          .unpacked = !item->unpacked_dims.empty()};
+  ScopedTypedef found = TypedefSeenFrom(type, scope, ctx);
+  if (found.item == nullptr) return {};
+  if (!type.scope_name.empty()) found.scope.cls = nullptr;
+  return {.type = &found.item->typedef_type,
+          .scope = found.scope,
+          .unpacked = !found.item->unpacked_dims.empty()};
 }
 
 static const DataType* FollowClassType(ClassTypeStep at, bool stop_at_unpacked,
@@ -89,15 +90,15 @@ static const DataType* FollowClassType(ClassTypeStep at, bool stop_at_unpacked,
   while (at.type != nullptr && !(stop_at_unpacked && at.unpacked)) {
     followed = at.type;
     if (at.type->packed_dim_left != nullptr) break;
-    at = ClassNamedTypeStep(*at.type, at.cls, ctx);
+    at = ClassNamedTypeStep(*at.type, at.scope, ctx);
   }
   return followed;
 }
 
 const DataType& ClassDeclaredType(const DataType& type,
                                   const ClassTypeInfo* cls, SimContext& ctx) {
-  return *FollowClassType({.type = &type, .cls = cls, .unpacked = false}, true,
-                          ctx);
+  return *FollowClassType(
+      {.type = &type, .scope = TypeScopeOf(cls), .unpacked = false}, true, ctx);
 }
 
 namespace {
@@ -164,8 +165,9 @@ static std::vector<std::pair<Expr*, Expr*>> PackedDimsOf(const DataType& dt) {
 static std::vector<std::pair<Expr*, Expr*>> ClassPackedDims(
     const DataType& type, const ClassTypeInfo* cls, SimContext& ctx) {
   std::vector<std::pair<Expr*, Expr*>> dims;
-  for (ClassTypeStep at{.type = &type, .cls = cls, .unpacked = false};
-       at.type != nullptr; at = ClassNamedTypeStep(*at.type, at.cls, ctx)) {
+  for (ClassTypeStep at{
+           .type = &type, .scope = TypeScopeOf(cls), .unpacked = false};
+       at.type != nullptr; at = ClassNamedTypeStep(*at.type, at.scope, ctx)) {
     std::vector<std::pair<Expr*, Expr*>> own = PackedDimsOf(*at.type);
     dims.insert(dims.end(), own.begin(), own.end());
   }
@@ -176,11 +178,11 @@ void RecordClassNameRange(const ClassTypeInfo* type, std::string_view name,
                           Variable* v, SimContext& ctx, Arena& arena) {
   ClassNameDecl named = ClassNameDeclOf(type, name);
   ctx.PushMethodClass(named.owner);
-  RecordPackedRange(
-      FollowClassType(
-          {.type = named.type, .cls = named.owner, .unpacked = false}, false,
-          ctx),
-      v, ctx, arena);
+  RecordPackedRange(FollowClassType({.type = named.type,
+                                     .scope = TypeScopeOf(named.owner),
+                                     .unpacked = false},
+                                    false, ctx),
+                    v, ctx, arena);
   ctx.PopMethodClass();
 }
 

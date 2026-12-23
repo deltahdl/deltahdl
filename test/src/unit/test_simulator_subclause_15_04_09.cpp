@@ -461,4 +461,13 @@ TEST(MailboxSim, APropertyThroughTwoPackagesTypedefsOfOneNameTakesItsMessage) {
             1u);
 }
 
+TEST(MailboxSim, APropertyThroughTwoPackagesTypedefsRejectsAPut) {
+  ExpectPackagePropertyPutOfStringReported("  typedef a::m2_t mb_t;\n", "mb_t",
+                                           10,
+                                           "package a;\n"
+                                           "  typedef mailbox #(int) mb_t;\n"
+                                           "  typedef mb_t m2_t;\n"
+                                           "endpackage\n");
+}
+
 }  // namespace

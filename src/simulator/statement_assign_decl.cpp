@@ -67,12 +67,12 @@ static std::vector<const Expr*> ElementDimsOf(const Stmt* stmt,
   const std::vector<Expr*>& own = stmt->var_unpacked_dims;
   std::vector<const Expr*> dims;
   for (size_t i = 1; i < own.size(); ++i) dims.push_back(own[i]);
-  const DataType* type = &stmt->var_decl_type;
-  while (const ModuleItem* item =
-             TypedefItemSeenFrom(*type, ctx.CurrentMethodClass(), ctx)) {
-    dims.insert(dims.end(), item->unpacked_dims.begin(),
-                item->unpacked_dims.end());
-    type = &item->typedef_type;
+  for (ScopedTypedef at = TypedefSeenFrom(
+           stmt->var_decl_type, TypeScopeOf(ctx.CurrentMethodClass()), ctx);
+       at.item != nullptr;
+       at = TypedefSeenFrom(at.item->typedef_type, at.scope, ctx)) {
+    dims.insert(dims.end(), at.item->unpacked_dims.begin(),
+                at.item->unpacked_dims.end());
   }
   return dims;
 }

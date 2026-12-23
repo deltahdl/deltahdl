@@ -12,10 +12,12 @@
 #include "elaborator/type_eval.h"
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
+#include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
 #include "parser/ast_type.h"
 #include "simulator/awaiters.h"
 #include "simulator/class_object.h"
+#include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_call_result.h"
 #include "simulator/eval_class_sync.h"
 #include "simulator/eval_expr_internal.h"
@@ -76,21 +78,6 @@ static bool ElementTypeIsFixed(const std::vector<DataType>& params) {
   return elem.kind != DataTypeKind::kNamed || elem.type_name != "dynamic_type";
 }
 
-static const DataType* TypeDeclarationFor(const DataType& named,
-                                          std::string_view package,
-                                          const SimContext& ctx) {
-  if (!named.scope_name.empty()) {
-    return ctx.FindTypeDeclaration(std::string(named.scope_name) +
-                                   "::" + std::string(named.type_name));
-  }
-  if (!package.empty()) {
-    const DataType* scoped = ctx.FindTypeDeclaration(
-        std::string(package) + "::" + std::string(named.type_name));
-    if (scoped != nullptr) return scoped;
-  }
-  return ctx.FindTypeDeclaration(named.type_name);
-}
-
 static const std::vector<DataType>* MailboxTypeParams(const DataType& type,
                                                       std::string_view package,
                                                       const SimContext& ctx) {
@@ -99,8 +86,10 @@ static const std::vector<DataType>* MailboxTypeParams(const DataType& type,
     if (cur->kind != DataTypeKind::kNamed) return nullptr;
     if (cur->scope_name.empty() && cur->type_name == "mailbox")
       return &cur->type_params;
-    cur = TypeDeclarationFor(*cur, package, ctx);
-    if (cur == nullptr) return nullptr;
+    const ScopedTypedef kNext = PackageTypedefSeenFrom(*cur, package, ctx);
+    if (kNext.item == nullptr) return nullptr;
+    cur = &kNext.item->typedef_type;
+    package = kNext.scope.package;
   }
   return nullptr;
 }

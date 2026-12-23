@@ -253,17 +253,6 @@ void ShapeElementsOfDims(std::span<const Expr* const> dims,
   var.element.nested_queue_levels = std::max(queue_levels, 1U) - 1;
 }
 
-static const ModuleItem* PackageElementTypedef(const DataType& type,
-                                               std::string_view pkg,
-                                               SimContext& ctx) {
-  if (type.scope_name.empty()) {
-    if (const ModuleItem* own = ctx.FindTypedefItem(
-            std::string(pkg) + "::" + std::string(type.type_name)))
-      return own;
-  }
-  return TypedefItemSeenFrom(type, nullptr, ctx);
-}
-
 static bool ShapePackageElements(const ModuleItem* item, std::string_view pkg,
                                  RtlirVariable& var, SimContext& ctx,
                                  Arena& arena) {
@@ -271,11 +260,12 @@ static bool ShapePackageElements(const ModuleItem* item, std::string_view pkg,
   dims.reserve(item->unpacked_dims.size());
   for (const Expr* dim : item->unpacked_dims)
     dims.push_back(PackageIndexDim(dim, pkg, ctx, arena));
-  const DataType* type = &item->data_type;
-  while (const ModuleItem* td = PackageElementTypedef(*type, pkg, ctx)) {
-    for (const Expr* dim : td->unpacked_dims)
-      dims.push_back(PackageIndexDim(dim, pkg, ctx, arena));
-    type = &td->typedef_type;
+  for (ScopedTypedef at = TypedefSeenFrom(
+           item->data_type, {.cls = nullptr, .package = pkg}, ctx);
+       at.item != nullptr;
+       at = TypedefSeenFrom(at.item->typedef_type, at.scope, ctx)) {
+    for (const Expr* dim : at.item->unpacked_dims)
+      dims.push_back(PackageIndexDim(dim, at.scope.package, ctx, arena));
   }
   if (dims.size() < 2) return false;
   ShapeElementsOfDims(dims, QueueLevelsFrom(item->unpacked_dims, 1), var, ctx,

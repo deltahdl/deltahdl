@@ -25,6 +25,25 @@ const ModuleItem* TypedefItemSeenFrom(const DataType& type,
                                       const ClassTypeInfo* from,
                                       SimContext& ctx);
 
+struct TypeScope {
+  const ClassTypeInfo* cls = nullptr;
+  std::string_view package;
+};
+
+struct ScopedTypedef {
+  const ModuleItem* item = nullptr;
+  TypeScope scope;
+};
+
+TypeScope TypeScopeOf(const ClassTypeInfo* cls);
+
+ScopedTypedef PackageTypedefSeenFrom(const DataType& type,
+                                     std::string_view package,
+                                     const SimContext& ctx);
+
+ScopedTypedef TypedefSeenFrom(const DataType& type, const TypeScope& from,
+                              SimContext& ctx);
+
 struct ClassTypeActual {
   const DataType* type = nullptr;
   bool from_header = false;

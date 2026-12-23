@@ -249,15 +249,26 @@ static const ModuleItem* OwnTypedefItem(const ClassTypeInfo* t,
   return nullptr;
 }
 
-const ModuleItem* ClassScopeTypedefItem(const ClassTypeInfo* from,
-                                        std::string_view name) {
+TypeScope TypeScopeOf(const ClassTypeInfo* cls) {
+  if (cls == nullptr) return {};
+  return {.cls = cls, .package = cls->package};
+}
+
+static ScopedTypedef ClassScopeTypedef(const ClassTypeInfo* from,
+                                       std::string_view name) {
   for (const ClassTypeInfo* scope = from; scope != nullptr;
        scope = scope->enclosing) {
     for (const ClassTypeInfo* t = scope; t != nullptr; t = t->parent) {
-      if (const ModuleItem* item = OwnTypedefItem(t, name)) return item;
+      if (const ModuleItem* item = OwnTypedefItem(t, name))
+        return {.item = item, .scope = TypeScopeOf(t)};
     }
   }
-  return nullptr;
+  return {};
+}
+
+const ModuleItem* ClassScopeTypedefItem(const ClassTypeInfo* from,
+                                        std::string_view name) {
+  return ClassScopeTypedef(from, name).item;
 }
 
 static const ClassTypeInfo* ScopeClassOf(const DataType& type,
@@ -273,24 +284,40 @@ static const ClassTypeInfo* ScopeClassOf(const DataType& type,
   return ctx.FindClassType(TypeChainKey(scope));
 }
 
+ScopedTypedef PackageTypedefSeenFrom(const DataType& type,
+                                     std::string_view package,
+                                     const SimContext& ctx) {
+  if (!type.scope_name.empty()) {
+    return {.item = ctx.FindTypedefItem(TypeChainKey(type)),
+            .scope = {.cls = nullptr, .package = type.scope_name}};
+  }
+  if (!package.empty()) {
+    if (const ModuleItem* item = ctx.FindTypedefItem(
+            std::string(package) + "::" + std::string(type.type_name))) {
+      return {.item = item, .scope = {.cls = nullptr, .package = package}};
+    }
+  }
+  return {.item = ctx.FindTypedefItem(type.type_name), .scope = {}};
+}
+
+ScopedTypedef TypedefSeenFrom(const DataType& type, const TypeScope& from,
+                              SimContext& ctx) {
+  if (type.kind != DataTypeKind::kNamed) return {};
+  if (!type.scope_name.empty()) {
+    if (const ClassTypeInfo* cls = ScopeClassOf(type, ctx))
+      return ClassScopeTypedef(cls, type.type_name);
+  } else if (const ScopedTypedef kInClass =
+                 ClassScopeTypedef(from.cls, type.type_name);
+             kInClass.item != nullptr) {
+    return kInClass;
+  }
+  return PackageTypedefSeenFrom(type, from.package, ctx);
+}
+
 const ModuleItem* TypedefItemSeenFrom(const DataType& type,
                                       const ClassTypeInfo* from,
                                       SimContext& ctx) {
-  if (type.kind != DataTypeKind::kNamed) return nullptr;
-  std::string_view name = type.type_name;
-  if (!type.scope_name.empty()) {
-    if (const ClassTypeInfo* cls = ScopeClassOf(type, ctx))
-      return ClassScopeTypedefItem(cls, name);
-    return ctx.FindTypedefItem(TypeChainKey(type));
-  }
-  if (const ModuleItem* item = ClassScopeTypedefItem(from, name)) return item;
-  if (from != nullptr && !from->package.empty()) {
-    if (const ModuleItem* item = ctx.FindTypedefItem(
-            std::string(from->package) + "::" + std::string(name))) {
-      return item;
-    }
-  }
-  return ctx.FindTypedefItem(name);
+  return TypedefSeenFrom(type, TypeScopeOf(from), ctx).item;
 }
 
 static const DataType* SpecializationTypeActual(const ClassTypeInfo* declaring,
@@ -351,11 +378,13 @@ std::vector<Expr*> PropertyUnpackedDims(const ClassMember* member,
                                         const ClassTypeInfo* declaring,
                                         SimContext& ctx) {
   std::vector<Expr*> dims = member->unpacked_dims;
-  const DataType* type = PropertyWrittenType(member, declaring);
-  while (const ModuleItem* item = TypedefItemSeenFrom(*type, declaring, ctx)) {
-    dims.insert(dims.end(), item->unpacked_dims.begin(),
-                item->unpacked_dims.end());
-    type = &item->typedef_type;
+  for (ScopedTypedef at =
+           TypedefSeenFrom(*PropertyWrittenType(member, declaring),
+                           TypeScopeOf(declaring), ctx);
+       at.item != nullptr;
+       at = TypedefSeenFrom(at.item->typedef_type, at.scope, ctx)) {
+    dims.insert(dims.end(), at.item->unpacked_dims.begin(),
+                at.item->unpacked_dims.end());
   }
   return dims;
 }
@@ -364,10 +393,10 @@ const DataType* ArrayTypedefElement(const DataType& type,
                                     const ClassTypeInfo* from,
                                     SimContext& ctx) {
   const DataType* element = nullptr;
-  const DataType* at = &type;
-  while (const ModuleItem* item = TypedefItemSeenFrom(*at, from, ctx)) {
-    at = &item->typedef_type;
-    if (!item->unpacked_dims.empty()) element = at;
+  for (ScopedTypedef at = TypedefSeenFrom(type, TypeScopeOf(from), ctx);
+       at.item != nullptr;
+       at = TypedefSeenFrom(at.item->typedef_type, at.scope, ctx)) {
+    if (!at.item->unpacked_dims.empty()) element = &at.item->typedef_type;
   }
   return element;
 }

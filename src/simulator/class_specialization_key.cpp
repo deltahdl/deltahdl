@@ -70,6 +70,7 @@ const DataType* BuiltinTypedefTarget(const DataType& type,
                                      const ClassTypeInfo* from, SimContext& ctx,
                                      PackedDims& dims) {
   const DataType* step = &type;
+  TypeScope scope = TypeScopeOf(from);
   for (size_t hops = 0; hops <= ctx.TypeDeclarationCount(); ++hops) {
     if (step->packed_dim_left != nullptr) {
       dims.emplace_back(step->packed_dim_left, step->packed_dim_right);
@@ -79,9 +80,11 @@ const DataType* BuiltinTypedefTarget(const DataType& type,
     if (step->kind != DataTypeKind::kNamed)
       return BuiltinTypeKeyword(step->kind).empty() ? nullptr : step;
     if (!step->type_params.empty()) return nullptr;
-    const ModuleItem* item = TypedefItemSeenFrom(*step, from, ctx);
-    if (item == nullptr || !item->unpacked_dims.empty()) return nullptr;
-    step = &item->typedef_type;
+    const ScopedTypedef kNext = TypedefSeenFrom(*step, scope, ctx);
+    if (kNext.item == nullptr || !kNext.item->unpacked_dims.empty())
+      return nullptr;
+    step = &kNext.item->typedef_type;
+    scope = kNext.scope;
   }
   return nullptr;
 }
@@ -159,15 +162,17 @@ std::string PlaceKey(const SourceLoc& at) {
 std::string DeclaredTypeKey(const DataType& type, const ClassTypeInfo* from,
                             SimContext& ctx) {
   const DataType* step = &type;
+  TypeScope scope = TypeScopeOf(from);
   const ModuleItem* declared = nullptr;
   for (size_t hops = 0; hops <= ctx.TypeDeclarationCount(); ++hops) {
     if (step->kind != DataTypeKind::kNamed) break;
     if (ClassTypeInfo* cls = ctx.FindClassType(TypeChainKey(*step)))
       return ClassKey(cls, *step, ctx);
-    const ModuleItem* item = TypedefItemSeenFrom(*step, from, ctx);
-    if (item == nullptr) break;
-    declared = item;
-    step = &item->typedef_type;
+    const ScopedTypedef kNext = TypedefSeenFrom(*step, scope, ctx);
+    if (kNext.item == nullptr) break;
+    declared = kNext.item;
+    step = &declared->typedef_type;
+    scope = kNext.scope;
   }
   if (declared != nullptr)
     return std::string(declared->name) + PlaceKey(declared->loc);

@@ -11,8 +11,10 @@
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "common/types.h"
+#include "elaborator/type_eval.h"
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
+#include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
@@ -25,17 +27,6 @@
 #include "simulator/sync_objects.h"
 
 namespace delta {
-
-static std::string_view TypeTargetFor(std::string_view name,
-                                      std::string_view package,
-                                      const SimContext& ctx) {
-  if (!package.empty() && name.find("::") == std::string_view::npos) {
-    std::string_view target =
-        ctx.FindTypeTarget(std::string(package) + "::" + std::string(name));
-    if (!target.empty()) return target;
-  }
-  return ctx.FindTypeTarget(name);
-}
 
 SyncKind BuiltinSyncKindOf(std::string_view name, const SimContext& ctx) {
   constexpr std::string_view kStdScope = "std::";
@@ -50,19 +41,27 @@ SyncKind BuiltinSyncKindOf(std::string_view name, const SimContext& ctx) {
   return kind;
 }
 
-SyncKind SyncKindOfType(const DataType& type, std::string_view package,
-                        const SimContext& ctx) {
-  if (type.kind != DataTypeKind::kNamed) return SyncKind::kNone;
-  std::string name =
-      type.scope_name.empty()
-          ? std::string(type.type_name)
-          : std::string(type.scope_name) + "::" + std::string(type.type_name);
+static SyncKind SyncKindOfTarget(std::string name, const SimContext& ctx) {
   for (size_t steps = 0; steps <= ctx.TypeTargetCount(); ++steps) {
     SyncKind kind = BuiltinSyncKindOf(name, ctx);
     if (kind != SyncKind::kNone) return kind;
-    std::string_view target = TypeTargetFor(name, package, ctx);
+    std::string_view target = ctx.FindTypeTarget(name);
     if (target.empty()) return SyncKind::kNone;
     name = std::string(target);
+  }
+  return SyncKind::kNone;
+}
+
+SyncKind SyncKindOfType(const DataType& type, std::string_view package,
+                        const SimContext& ctx) {
+  const DataType* named = &type;
+  for (size_t steps = 0; steps <= ctx.TypeDeclarationCount(); ++steps) {
+    if (named->kind != DataTypeKind::kNamed) return SyncKind::kNone;
+    const ScopedTypedef kNext = PackageTypedefSeenFrom(*named, package, ctx);
+    if (kNext.item == nullptr || kNext.scope.package.empty())
+      return SyncKindOfTarget(TypeChainKey(*named), ctx);
+    named = &kNext.item->typedef_type;
+    package = kNext.scope.package;
   }
   return SyncKind::kNone;
 }
