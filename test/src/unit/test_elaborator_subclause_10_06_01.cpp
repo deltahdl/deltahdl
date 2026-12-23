@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <format>
 #include <initializer_list>
+#include <string>
+#include <string_view>
 #include <utility>
 
 #include "fixture_elaborator.h"
@@ -354,6 +356,49 @@ TEST(ProceduralAssignDeassignElaboration, TargetInsideGenerateBlocksIsChecked) {
       "bit-select or part-select in procedural assign LHS", "10.6.1"));
   EXPECT_TRUE(AcceptedInsideGenerateBlocks(
       {"", "logic [3:0] v;", "initial assign v = 1;"}));
+}
+
+std::string SubroutineAssigning(std::string_view kind, std::string_view stmt) {
+  return std::format(
+      "module m;\n"
+      "  logic [7:0] v;\n"
+      "  logic w, x;\n"
+      "  {} s();\n"
+      "    {}\n"
+      "  end{}\n"
+      "endmodule\n",
+      kind == "task" ? "task" : "function void", stmt, kind);
+}
+
+TEST(ProceduralAssignDeassignElaboration,
+     ASelectInTheTargetIsReportedInAFunctionAndATask) {
+  for (std::string_view kind : {"function", "task"}) {
+    for (std::string_view stmt :
+         {"assign v[3] = 1'b1;", "assign v[3:0] = 4'b0;",
+          "assign {v[0], w} = 2'b10;", "assign {w, {x, v[1:0]}} = 4'b0;"}) {
+      const std::string kSrc = SubroutineAssigning(kind, stmt);
+      ElabFixture f;
+      ElaborateSrc(kSrc, f);
+      EXPECT_TRUE(ReportedError(
+          f.diag.Diagnostics(),
+          "bit-select or part-select in procedural assign LHS", 5, "10.6.1"))
+          << kSrc;
+      EXPECT_EQ(f.diag.ErrorCount(), 1u) << kSrc;
+    }
+  }
+}
+
+TEST(ProceduralAssignDeassignElaboration,
+     WholeVariablesAreTheTargetInAFunctionAndATask) {
+  for (std::string_view kind : {"function", "task"}) {
+    for (std::string_view stmt : {"assign v = 8'h1;", "assign {v, w} = 9'b10;",
+                                  "assign {w, {x, v}} = 10'b0;"}) {
+      const std::string kSrc = SubroutineAssigning(kind, stmt);
+      ElabFixture f;
+      ElaborateSrc(kSrc, f);
+      EXPECT_FALSE(f.diag.HasErrors()) << kSrc;
+    }
+  }
 }
 
 }  // namespace

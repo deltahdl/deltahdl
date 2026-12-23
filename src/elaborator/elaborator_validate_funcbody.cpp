@@ -197,12 +197,7 @@ static void CheckFuncBodyStmtSelf(const Stmt* s, const FunctionBodyScope& scope,
 
   CheckFuncBodyVarDecl(s, scope.func_name, diag);
 
-  if (s->kind == StmtKind::kAssign && s->lhs &&
-      s->lhs->kind == ExprKind::kSelect) {
-    diag.Error(s->range.start,
-               "bit-select or part-select in procedural assign LHS",
-               Subclause("10.6.1"));
-  }
+  CheckProceduralAssignTarget(*s, diag);
 
   if (s->kind == StmtKind::kFork && !scope.in_fork) {
     for (auto* sub : s->fork_stmts)
@@ -448,12 +443,7 @@ static void CheckTaskBodyContAssign(
           rule.subclause);
     }
   }
-  if (s->kind == StmtKind::kAssign && s->lhs &&
-      s->lhs->kind == ExprKind::kSelect) {
-    diag.Error(s->range.start,
-               "bit-select or part-select in procedural assign LHS",
-               Subclause("10.6.1"));
-  }
+  CheckProceduralAssignTarget(*s, diag);
 }
 
 struct TaskBodyScope {

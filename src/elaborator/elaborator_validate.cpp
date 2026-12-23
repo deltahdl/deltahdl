@@ -489,13 +489,17 @@ static bool ProceduralAssignLhsHasSelect(const Expr* e) {
   return false;
 }
 
+void CheckProceduralAssignTarget(const Stmt& s, DiagEngine& diag) {
+  if (s.kind != StmtKind::kAssign || !ProceduralAssignLhsHasSelect(s.lhs))
+    return;
+  diag.Error(s.range.start,
+             "bit-select or part-select in procedural assign LHS",
+             Subclause("10.6.1"));
+}
+
 void CheckProceduralAssignLhs(const Stmt* s, DiagEngine& diag) {
   if (!s) return;
-  if (s->kind == StmtKind::kAssign && ProceduralAssignLhsHasSelect(s->lhs)) {
-    diag.Error(s->range.start,
-               "bit-select or part-select in procedural assign LHS",
-               Subclause("10.6.1"));
-  }
+  CheckProceduralAssignTarget(*s, diag);
   ForEachChildStmt(
       s, [&diag](const Stmt* sub) { CheckProceduralAssignLhs(sub, diag); });
 }

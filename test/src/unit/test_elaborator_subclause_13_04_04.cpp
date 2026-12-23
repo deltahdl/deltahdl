@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <initializer_list>
 #include <string>
 
@@ -102,6 +103,31 @@ TEST(FunctionBackgroundProcessElaboration, ForkJoinError) {
   EXPECT_TRUE(ReportedError(
       f.diag.Diagnostics(),
       "only fork/join_none is permitted inside a function", 4, "13.4"));
+}
+
+TEST(FunctionBackgroundProcessElaboration,
+     AForkInsideABlockingForkIsReportedWithItsReturnOnce) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  function automatic void f();\n"
+      "    fork\n"
+      "      fork\n"
+      "        return;\n"
+      "      join\n"
+      "    join\n"
+      "  endfunction\n"
+      "endmodule\n",
+      f);
+  for (uint32_t line : {3u, 4u}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "only fork/join_none is permitted inside a function", line, "13.4"));
+  }
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "return statement is not allowed inside a fork-join block", 5, "9.3.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 3u);
 }
 
 TEST(FunctionBackgroundProcessElaboration, ForkJoinAnyError) {

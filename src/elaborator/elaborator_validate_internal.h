@@ -401,6 +401,7 @@ void CheckInterconnectProceduralRead(
     const Stmt* s,
     const std::unordered_set<std::string_view>& interconnect_names,
     DiagEngine& diag);
+void CheckProceduralAssignTarget(const Stmt& s, DiagEngine& diag);
 void CheckProceduralAssignLhs(const Stmt* s, DiagEngine& diag);
 void CheckHighzStrengthPair(const ModuleItem* item, DiagEngine& diag);
 void ReportForceOverMixture(std::string_view name, SourceLoc loc,
