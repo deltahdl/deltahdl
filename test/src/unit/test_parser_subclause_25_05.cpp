@@ -119,4 +119,23 @@ TEST(InterfaceModport, NamedInterfacePortWithModport) {
   EXPECT_EQ(port.name, "s");
 }
 
+TEST(InterfaceModport, AHeaderNamesAnInterfaceThatSharesATypedefsName) {
+  auto r = Parse(
+      "typedef int bus;\n"
+      "interface bus;\n"
+      "  logic x;\n"
+      "  modport mp(input x);\n"
+      "endinterface\n"
+      "module m(bus.mp p);\n"
+      "endmodule\n");
+  EXPECT_FALSE(r.has_errors);
+  ASSERT_EQ(r.cu->modules.size(), 1u);
+  ASSERT_EQ(r.cu->modules[0]->ports.size(), 1u);
+  const auto& port = r.cu->modules[0]->ports[0];
+  EXPECT_EQ(port.name, "p");
+  EXPECT_EQ(port.data_type.kind, DataTypeKind::kNamed);
+  EXPECT_EQ(port.data_type.type_name, "bus");
+  EXPECT_EQ(port.data_type.modport_name, "mp");
+}
+
 }  // namespace

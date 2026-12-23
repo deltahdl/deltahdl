@@ -266,4 +266,39 @@ TEST(PropertySpecGrammar, EveryRepetitionTakesAnUnboundedMaximum) {
   }
 }
 
+TEST(PropertySpecGrammar, ABrokenConditionOrDistributionIsReportedWhereItEnds) {
+  ExpectNotAdmitted("assert property",
+                    {
+                        {"pkg::\n7", 3},
+                        {"case (a dist\nzz) 1: b; endcase", 3},
+                        {"case (a\nzz) 1: b; endcase", 3},
+                        {"if (a dist\nzz) b", 3},
+                        {"accept_on (a dist\nzz) b", 3},
+                        {"accept_on (a\nzz) b", 3},
+                        {"disable iff (a dist\nzz) b", 3},
+                        {"a dist {[1\n5] := 2}", 3},
+                        {"a dist {1 := 1\n2 := 1}", 3},
+                    });
+}
+
+TEST(PropertySpecGrammar, ABrokenClockRangeOrActualIsReportedWhereItEnds) {
+  ExpectNotAdmitted("assert property",
+                    {
+                        {"a |-> @(posedge clk\n] b", 3},
+                        {"a |-> @(posedge clk) b dist\nzz", 3},
+                        {"a iff b dist\nzz", 3},
+                        {"always [1:2\nb] a", 3},
+                        {"p(.x(a\n, b) zz)", 3},
+                    });
+}
+
+TEST(PropertySpecGrammar, ASpecCutOffByTheEndOfTheTextIsReported) {
+  for (const char* cut :
+       {"assert property (case (a) 1: b;",
+        "initial assert property (case (a) 1: b;", "assert property (p(a,"}) {
+    auto r = Parse(std::string("module m;\n  ") + cut);
+    EXPECT_TRUE(ReportedError(r.diags, kNotAdmitted, 2, "A.2.10")) << cut;
+  }
+}
+
 }  // namespace

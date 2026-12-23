@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "fixture_parser.h"
 #include "helpers_parser_verify.h"
 #include "helpers_reported_error.h"
@@ -781,6 +783,51 @@ TEST(CovergroupDeclParsing, BodyItem_MissingSemicolonBeforeEachItemKind) {
         ReportedError(r.diags, "missing ';' in covergroup item", line, "19.3"));
   }
   EXPECT_EQ(r.diags.size(), 7u);
+}
+
+TEST(CovergroupDeclParsing, CoverPoint_EveryBodyWithoutExpressionIsRejected) {
+  auto r = Parse(
+      "module m;\n"
+      "  covergroup cg;\n"
+      "    coverpoint {}\n"
+      "    coverpoint { wildcard bins b = {1}; }\n"
+      "    coverpoint { (* k *) bins b = {1}; }\n"
+      "    coverpoint { option.weight = 1; }\n"
+      "  endgroup\n"
+      "endmodule\n");
+  ExpectErrorsOn(r.diags, "a coverpoint covers an expression; none is written",
+                 {3, 4, 5, 6}, "A.2.11");
+  EXPECT_EQ(r.diags.size(), 4u);
+}
+
+constexpr const char* kNoBinsOrOption =
+    "a coverpoint body item is a bins declaration or a coverage option";
+
+TEST(CovergroupDeclParsing, BinsOrOptions_AStrayAssignmentIsReportedOnce) {
+  auto r = Parse(
+      "module m;\n"
+      "  int a;\n"
+      "  covergroup cg;\n"
+      "    coverpoint a {\n"
+      "      foo = '{a[2]};\n"
+      "    }\n"
+      "  endgroup\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(r.diags, kNoBinsOrOption, 5, "A.2.11"));
+  EXPECT_EQ(r.diags.size(), 1u);
+}
+
+TEST(CovergroupDeclParsing, BinsOrOptions_AStrayNameBeforeTheEndIsReported) {
+  const std::string kOpened =
+      "module m;\n"
+      "  int a;\n"
+      "  covergroup cg;\n"
+      "    coverpoint a {\n"
+      "      foo";
+  for (const char* end : {"\n  endgroup\nendmodule\n", ""}) {
+    auto r = Parse(kOpened + end);
+    EXPECT_TRUE(ReportedError(r.diags, kNoBinsOrOption, 5, "A.2.11")) << end;
+  }
 }
 
 }  // namespace

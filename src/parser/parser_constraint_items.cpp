@@ -191,7 +191,7 @@ Expr* ParserConstraintItemHelpers::ParsePrimary(Parser& p) {
   auto saved = p.lexer_.SavePos();
   Expr* e = p.ParseExpr();
   const Expr* name = e;
-  if (e != nullptr && e->kind == ExprKind::kCall && e->args.empty() &&
+  if (e->kind == ExprKind::kCall && e->args.empty() &&
       e->with_expr == nullptr) {
     name = e->lhs;
   }

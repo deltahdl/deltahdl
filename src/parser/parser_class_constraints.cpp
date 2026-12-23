@@ -21,7 +21,7 @@ void Parser::CaptureSoftConstraintRelation(ClassMember* member) {
   if (!TryCaptureDist(member, true)) {
     lexer_.RestorePos(after_soft);
     Expr* rel = ParseExpr();
-    if (rel != nullptr && Check(TokenKind::kSemicolon) && member) {
+    if (Check(TokenKind::kSemicolon)) {
       member->constraint_soft_exprs.push_back(rel);
     }
   }
@@ -60,7 +60,7 @@ void Parser::CaptureConstraintRelation(ClassMember* member) {
   if (!captured) {
     lexer_.RestorePos(saved);
     Expr* rel = ParseExpr();
-    if (rel != nullptr && Check(TokenKind::kSemicolon) && member) {
+    if (Check(TokenKind::kSemicolon)) {
       member->constraint_exprs.push_back(rel);
     }
   }
@@ -81,7 +81,7 @@ void Parser::CaptureDisableSoftConstraint(ClassMember* member) {
       const std::string kKey = std::string(id.text) + ".size";
       name = {arena_.AllocString(kKey.data(), kKey.size()), kKey.size()};
     }
-    if (Check(TokenKind::kSemicolon) && member != nullptr) {
+    if (Check(TokenKind::kSemicolon)) {
       ConstraintSoftVarRef ref;
       ref.name = name;
       ref.loc = id.loc;
@@ -102,7 +102,7 @@ struct Parser::ImpliedRelation {
 Expr* Parser::ParseImpliedRelation(Expr* antecedent, bool& soft) {
   soft = Match(TokenKind::kKwSoft);
   Expr* consequent = ParseExpr();
-  if (consequent == nullptr || !Check(TokenKind::kSemicolon)) return nullptr;
+  if (!Check(TokenKind::kSemicolon)) return nullptr;
   Consume();
   Expr* impl = arena_.Create<Expr>();
   impl->kind = ExprKind::kBinary;
@@ -130,7 +130,7 @@ bool Parser::ParseImpliedSet(Expr* antecedent,
 
 bool Parser::TryCaptureBracedImplication(ClassMember* member) {
   Expr* antecedent = ParseExprBp(3);
-  if (antecedent == nullptr || !Check(TokenKind::kArrow)) return false;
+  if (!Check(TokenKind::kArrow)) return false;
   Consume();
   std::vector<ImpliedRelation> synthesized;
   if (Check(TokenKind::kKwSoft)) {
@@ -141,7 +141,6 @@ bool Parser::TryCaptureBracedImplication(ClassMember* member) {
   } else if (!ParseImpliedSet(antecedent, synthesized)) {
     return false;
   }
-  if (member == nullptr) return true;
   for (const ImpliedRelation& r : synthesized) {
     std::vector<Expr*>& into =
         r.soft ? member->constraint_soft_exprs : member->constraint_exprs;
@@ -154,7 +153,7 @@ bool Parser::ParseDistWeight(ConstraintDistItem& item) {
   if (MatchColonSlash()) {
     item.per_element = false;
     item.weight = ParseExpr();
-    return item.weight != nullptr;
+    return true;
   }
   if (Check(TokenKind::kColon)) {
     auto saved = lexer_.SavePos();
@@ -163,7 +162,7 @@ bool Parser::ParseDistWeight(ConstraintDistItem& item) {
       Consume();
       item.per_element = true;
       item.weight = ParseExpr();
-      return item.weight != nullptr;
+      return true;
     }
     lexer_.RestorePos(saved);
   }
@@ -172,17 +171,14 @@ bool Parser::ParseDistWeight(ConstraintDistItem& item) {
 
 bool Parser::ParseDistRange(ConstraintDistItem& item) {
   item.lo = ParseExpr();
-  if (item.lo == nullptr) return false;
   if (Check(TokenKind::kPlusSlashMinus) ||
       Check(TokenKind::kPlusPercentMinus)) {
     item.tolerance_relative = Check(TokenKind::kPlusPercentMinus);
     Consume();
     item.tolerance = ParseExpr();
-    if (item.tolerance == nullptr) return false;
   } else {
     if (!Match(TokenKind::kColon)) return false;
     item.hi = ParseExpr();
-    if (item.hi == nullptr) return false;
   }
   return Match(TokenKind::kRBracket);
 }
@@ -199,14 +195,13 @@ bool Parser::ParseDistItem(ConstraintDistItem& item) {
     return true;
   }
   item.value = ParseExpr();
-  if (item.value == nullptr) return false;
   ParseDistWeight(item);
   return true;
 }
 
 bool Parser::TryCaptureDist(ClassMember* member, bool is_soft) {
   Expr* target = ParseExpr();
-  if (target == nullptr || !Check(TokenKind::kKwDist)) return false;
+  if (!Check(TokenKind::kKwDist)) return false;
   Consume();
   if (!Check(TokenKind::kLBrace)) return false;
   Consume();
@@ -220,30 +215,26 @@ bool Parser::TryCaptureDist(ClassMember* member, bool is_soft) {
     if (!Check(TokenKind::kRBrace) && !Match(TokenKind::kComma)) return false;
   }
   Consume();
-  if (member) {
-    if (is_soft)
-      member->constraint_soft_dist_refs.push_back(ref);
-    else
-      member->constraint_dist_refs.push_back(ref);
+  if (is_soft) {
+    member->constraint_soft_dist_refs.push_back(ref);
+  } else {
+    member->constraint_dist_refs.push_back(ref);
   }
   return true;
 }
 
 bool Parser::TryCaptureUnique(ClassMember* member) {
-  if (!Check(TokenKind::kKwUnique)) return false;
   Consume();
   if (!Check(TokenKind::kLBrace)) return false;
   Consume();
   std::vector<Expr*> members;
   while (!Check(TokenKind::kRBrace)) {
     if (AtEnd()) return false;
-    Expr* item = ParseExpr();
-    if (item == nullptr) return false;
-    members.push_back(item);
+    members.push_back(ParseExpr());
     if (!Check(TokenKind::kRBrace) && !Match(TokenKind::kComma)) return false;
   }
   Consume();
-  if (member) member->constraint_unique_refs.push_back(std::move(members));
+  member->constraint_unique_refs.push_back(std::move(members));
   return true;
 }
 
@@ -336,7 +327,7 @@ void Parser::ScanConstraintBodyRelations(ClassMember* member,
   bool in_soft = false;
   bool at_relation_start = true;
   while (depth > 0 && !AtEnd()) {
-    if (at_relation_start && depth == 1 && !in_soft) {
+    if (at_relation_start && depth == 1) {
       CaptureConstraintRelation(member);
     }
     bool starts_with_semicolon = Check(TokenKind::kSemicolon);
@@ -494,7 +485,7 @@ void Parser::CaptureForeachConstraintBody(std::vector<Expr*>& body) {
   if (Match(TokenKind::kLBrace)) {
     while (!Check(TokenKind::kRBrace) && !AtEnd()) {
       Expr* rel = ParseExpr();
-      if (rel == nullptr || !Match(TokenKind::kSemicolon)) {
+      if (!Match(TokenKind::kSemicolon)) {
         complete = false;
         break;
       }
@@ -502,7 +493,7 @@ void Parser::CaptureForeachConstraintBody(std::vector<Expr*>& body) {
     }
   } else {
     Expr* rel = ParseExpr();
-    complete = rel != nullptr && Check(TokenKind::kSemicolon);
+    complete = Check(TokenKind::kSemicolon);
     if (complete) items.push_back(rel);
   }
   diag_.PopSuppress();

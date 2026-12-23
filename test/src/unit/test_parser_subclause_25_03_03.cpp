@@ -116,4 +116,35 @@ TEST(GenericInterfaceReference, ProgramNonAnsiHeaderIsError) {
   EXPECT_TRUE(ReportedError(r.diags, kNonAnsiMsg, 2, "25.3.3"));
 }
 
+TEST(GenericInterfaceReference, NonAnsiBareModportReferenceIsError) {
+  auto r = Parse(
+      "module m(p);\n"
+      "  interface.mp p;\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(r.diags, kNonAnsiMsg, 2, "25.3.3"));
+  EXPECT_EQ(r.diags.size(), 1u);
+}
+
+TEST(GenericInterfaceReference, NonAnsiReferenceWithoutItsSemicolonIsError) {
+  auto r = Parse(
+      "module m(p);\n"
+      "  interface p\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(r.diags, kNonAnsiMsg, 2, "25.3.3"));
+  EXPECT_EQ(r.diags.size(), 1u);
+  auto cut = Parse("module m(p);\n  interface p");
+  EXPECT_TRUE(ReportedError(cut.diags, kNonAnsiMsg, 2, "25.3.3"));
+}
+
+TEST(GenericInterfaceReference, ADotWithoutAModportNameIsNoReference) {
+  auto r = Parse(
+      "module m(p);\n"
+      "  interface. 7 p;\n"
+      "  endinterface\n"
+      "endmodule\n");
+  EXPECT_TRUE(
+      ReportedError(r.diags, "expected identifier, got '.'", 2, "25.3"));
+  EXPECT_FALSE(ReportedError(r.diags, kNonAnsiMsg, 2, "25.3.3"));
+}
+
 }  // namespace

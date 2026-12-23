@@ -360,4 +360,27 @@ TEST(TypedPropertyFormalParsing, APropertyPositionIsAcceptedInEachPlace) {
   }
 }
 
+TEST(TypedPropertyFormalParsing, ANonoverlappedImplicationActualIsATree) {
+  auto r = Parse(
+      "module m;\n"
+      "  property p(property q);\n"
+      "    @(posedge clk) a |-> q;\n"
+      "  endproperty\n"
+      "  assert property (p(b |=> c));\n"
+      "endmodule\n");
+  ASSERT_NE(r.cu, nullptr);
+  EXPECT_FALSE(r.has_errors);
+  auto* item = FindItemByKind(r, ModuleItemKind::kAssertProperty);
+  ASSERT_NE(item, nullptr);
+  ASSERT_NE(item->assert_expr, nullptr);
+  ASSERT_EQ(item->assert_expr->args.size(), 1u);
+  const PropertyExprNode* actual = item->assert_expr->args[0]->property_actual;
+  ASSERT_NE(actual, nullptr);
+  EXPECT_EQ(actual->kind, PropertyExprNode::Kind::kImplication);
+  EXPECT_TRUE(actual->strong);
+  ASSERT_EQ(actual->operands.size(), 1u);
+  ASSERT_NE(actual->operands[0]->boolean, nullptr);
+  EXPECT_EQ(actual->operands[0]->boolean->text, "c");
+}
+
 }  // namespace

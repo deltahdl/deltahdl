@@ -97,4 +97,9 @@ TEST(ConstraintUniqueParsing, TheBracesLeftOffAreRejected) {
   EXPECT_TRUE(ReportedError(r.diags, kNoParse, 4, "A.1.10"));
 }
 
+TEST(ConstraintUniqueParsing, AGroupCutOffByTheEndOfTheTextIsRejected) {
+  auto r = Parse("class C;\n  rand byte a, b;\n  constraint k { unique {a,");
+  EXPECT_TRUE(ReportedError(r.diags, kNoParse, 3, "A.1.10"));
+}
+
 }  // namespace

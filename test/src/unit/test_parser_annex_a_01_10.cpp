@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "fixture_parser.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_class.h"
@@ -891,6 +893,52 @@ TEST(ConstraintItemsParsing, PrimaryFormsInDisableSoftAndSolveBeforeParse) {
   EXPECT_EQ(members[4]->constraint_items[0]->exprs.size(), 3u);
   ASSERT_TRUE(members[5]->constraint_items_parsed);
   EXPECT_EQ(members[5]->constraint_items.size(), 2u);
+}
+
+TEST(ConstraintItemsParsing, AnItemBrokenInsideItsRelationIsError) {
+  auto r = Parse(
+      "class C;\n"
+      "  rand int x, y;\n"
+      "  constraint c1 { x dist {1 : 2}; }\n"
+      "  constraint c2 { x > 0 -> soft y < 3 }\n"
+      "  constraint c3 { x > 0 -> { y < 3 } }\n"
+      "  constraint c4 { { x > 0; } }\n"
+      "  constraint c5 { soft x > 0 }\n"
+      "  constraint c6 { disable soft x }\n"
+      "  constraint c7 { x dist {[1 5] := 2}; }\n"
+      "  constraint c8 { x dist {1 := 1 2 := 2}; }\n"
+      "  constraint c9 { x > 0 -> soft y < 3; x > 0 -> { y < 3; } }\n"
+      "  constraint c10 { soft x > 0; disable soft x; }\n"
+      "  constraint c11 { x dist {[1:5] := 2, 7 := 1}; }\n"
+      "endclass\n");
+  ExpectErrorsOn(r.diags, kItemsDoNotParse, {3, 4, 5, 6, 7, 8, 9, 10},
+                 "A.1.10");
+  ExpectNoErrorOn(r.diags, {11, 12, 13});
+}
+
+TEST(ConstraintItemsParsing, ANameThatIsNoConstraintPrimaryIsError) {
+  auto r = Parse(
+      "class C;\n"
+      "  rand int x;\n"
+      "  rand int a [4];\n"
+      "  constraint c1 { disable soft new; }\n"
+      "  constraint c2 { disable soft a.sum() with (item); }\n"
+      "  constraint c3 { disable soft a[0]; }\n"
+      "endclass\n");
+  ExpectErrorsOn(r.diags, kItemsDoNotParse, {4, 5}, "A.1.10");
+  ExpectNoErrorOn(r.diags, {6});
+}
+
+TEST(ConstraintItemsParsing, ABlockCutOffByTheEndOfTheTextIsError) {
+  for (const char* cut : {"x dist {1 := 1,", "x > 0 -> {", "if (x > 0) {",
+                          "foreach (a[i]) {", "foreach (a[i", "foreach (a",
+                          "solve x", "solve x,", "disable soft x +"}) {
+    SCOPED_TRACE(cut);
+    auto r = Parse(std::string("class C;\n  rand int x;\n  rand int a [4];\n"
+                               "  constraint c { ") +
+                   cut);
+    EXPECT_TRUE(ReportedError(r.diags, kItemsDoNotParse, 4, "A.1.10"));
+  }
 }
 
 }  // namespace

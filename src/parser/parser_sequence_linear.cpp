@@ -29,20 +29,26 @@ bool Parser::AtDollarEndingRange() {
 }
 
 struct ParserSeqLinearHelpers {
-  static bool ParseSeqDelayBound(Parser& p, uint32_t& val, Expr*& expr,
-                                 bool dollar, bool bracketed) {
-    if (p.Check(TokenKind::kIntLiteral) &&
-        (!bracketed || LiteralEndsBound(p))) {
+  static void ParseSeqRangeBound(Parser& p, uint32_t& val, Expr*& expr,
+                                 bool dollar) {
+    if (p.Check(TokenKind::kIntLiteral) && LiteralEndsBound(p)) {
       val = ParseSeqDelayLiteral(p);
-      return true;
+      return;
     }
     if (dollar && p.AtDollarEndingRange()) {
       p.Consume();
       val = SeqCycleDelay::kUnbounded;
+      return;
+    }
+    expr = p.ParseExpr();
+  }
+
+  static bool ParseSeqSingleDelay(Parser& p, uint32_t& val, Expr*& expr) {
+    if (p.Check(TokenKind::kIntLiteral)) {
+      val = ParseSeqDelayLiteral(p);
       return true;
     }
-    if ((p.Check(TokenKind::kIdentifier) || p.Check(TokenKind::kDollar)) &&
-        !bracketed) {
+    if (p.Check(TokenKind::kIdentifier) || p.Check(TokenKind::kDollar)) {
       Token tok = p.Consume();
       expr = p.arena_.Create<Expr>();
       expr->kind = ExprKind::kIdentifier;
@@ -50,9 +56,9 @@ struct ParserSeqLinearHelpers {
       expr->range.start = tok.loc;
       return true;
     }
-    if (!bracketed && !p.Match(TokenKind::kLParen)) return false;
+    if (!p.Match(TokenKind::kLParen)) return false;
     expr = p.ParseExpr();
-    if (!bracketed) p.Match(TokenKind::kRParen);
+    p.Match(TokenKind::kRParen);
     return true;
   }
 
@@ -73,9 +79,7 @@ struct ParserSeqLinearHelpers {
   static bool ParseLinearSeqCycleDelay(Parser& p, SeqCycleDelay& delay) {
     delay = SeqCycleDelay{};
     if (!p.Check(TokenKind::kLBracket)) {
-      if (!ParseSeqDelayBound(p, delay.min, delay.min_expr, false, false)) {
-        return false;
-      }
+      if (!ParseSeqSingleDelay(p, delay.min, delay.min_expr)) return false;
       delay.max = delay.min;
       delay.max_expr = delay.min_expr;
       return true;
@@ -91,13 +95,9 @@ struct ParserSeqLinearHelpers {
       delay.max = SeqCycleDelay::kUnbounded;
       return p.Match(TokenKind::kRBracket);
     }
-    if (!ParseSeqDelayBound(p, delay.min, delay.min_expr, false, true)) {
-      return false;
-    }
+    ParseSeqRangeBound(p, delay.min, delay.min_expr, false);
     if (!p.Match(TokenKind::kColon)) return false;
-    if (!ParseSeqDelayBound(p, delay.max, delay.max_expr, true, true)) {
-      return false;
-    }
+    ParseSeqRangeBound(p, delay.max, delay.max_expr, true);
     return BoundsOrdered(delay) && p.Match(TokenKind::kRBracket);
   }
 
@@ -270,16 +270,12 @@ struct ParserSeqLinearHelpers {
       rep.max = SeqCycleDelay::kUnbounded;
       return true;
     }
-    if (!ParseSeqDelayBound(p, rep.min, rep.min_expr, false, true)) {
-      return false;
-    }
+    ParseSeqRangeBound(p, rep.min, rep.min_expr, false);
     rep.max = rep.min;
     rep.max_expr = rep.min_expr;
     if (p.Match(TokenKind::kColon)) {
       rep.max_expr = nullptr;
-      if (!ParseSeqDelayBound(p, rep.max, rep.max_expr, true, true)) {
-        return false;
-      }
+      ParseSeqRangeBound(p, rep.max, rep.max_expr, true);
     }
     return BoundsOrdered(rep) && p.Match(TokenKind::kRBracket);
   }

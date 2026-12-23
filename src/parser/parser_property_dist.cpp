@@ -69,7 +69,7 @@ void ParserPropertySpecHelpers::CheckSpecDistDefaults(Parser& p) {
 
 Expr* ParserPropertySpecHelpers::ParseExpressionOrDist(Parser& p) {
   Expr* expr = p.ParseExpr();
-  if (expr == nullptr || !p.Check(TokenKind::kKwDist)) return expr;
+  if (!p.Check(TokenKind::kKwDist)) return expr;
   p.Consume();
   if (!p.Match(TokenKind::kLBrace)) return nullptr;
   auto* inside = p.arena_.Create<Expr>();

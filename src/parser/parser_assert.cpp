@@ -265,7 +265,8 @@ ModuleItem* ParserAssertHelpers::ParseDeferredCoverItem(Parser& p,
   if (p.Match(TokenKind::kHash)) {
     auto tok = p.Expect(TokenKind::kIntLiteral, Subclause("16.4"));
     ExpectDeferredHashZero(p.diag_, tok);
-  } else if (p.Match(TokenKind::kKwFinal)) {
+  } else {
+    p.Consume();
     stmt->is_final_deferred = true;
   }
   p.Expect(TokenKind::kLParen, Subclause("16.4"));
@@ -301,8 +302,7 @@ bool Parser::BodyHasTemporalOperator() {
       --depth;
     } else if (k == TokenKind::kSemicolon && depth == 0) {
       break;
-    } else if (k == TokenKind::kPipeDashGt || k == TokenKind::kPipeEqGt ||
-               k == TokenKind::kHashHash) {
+    } else if (k == TokenKind::kHashHash) {
       found = true;
       break;
     }
@@ -362,11 +362,9 @@ bool Parser::TryParseSimpleConcurrentProperty(ModuleItem* item,
 }
 
 static Expr* QualifiedInstanceName(Expr* instance, Arena& arena) {
-  if (instance == nullptr || instance->kind != ExprKind::kMemberAccess ||
-      instance->is_scope_resolution || instance->lhs == nullptr ||
-      instance->rhs == nullptr ||
-      instance->lhs->kind != ExprKind::kIdentifier ||
-      instance->rhs->kind != ExprKind::kIdentifier) {
+  if (instance->kind != ExprKind::kMemberAccess ||
+      instance->is_scope_resolution ||
+      instance->lhs->kind != ExprKind::kIdentifier) {
     return instance;
   }
   auto* qualified =

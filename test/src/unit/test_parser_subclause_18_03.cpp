@@ -223,4 +223,17 @@ TEST(ConstraintFourState,
   EXPECT_FALSE(r.has_errors);
 }
 
+TEST(ConstraintFourState, UppercaseXAndZDigitsAreReported) {
+  auto r = Parse(
+      "class C;\n"
+      "  rand bit [3:0] x, y;\n"
+      "  constraint c { x == 4'b1X00;\n"
+      "                 y != 4'b0Z00;\n"
+      "                 x != 4'b1100; }\n"
+      "endclass\n");
+  EXPECT_TRUE(ReportedError(r.diags, kValueMessage, 3, "18.3"));
+  EXPECT_TRUE(ReportedError(r.diags, kValueMessage, 4, "18.3"));
+  EXPECT_FALSE(ReportedError(r.diags, kValueMessage, 5, "18.3"));
+}
+
 }  // namespace

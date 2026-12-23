@@ -181,7 +181,7 @@ PropertyExprNode* ParserPropertySpecHelpers::TryParsePropertyGroup(
 }
 
 static bool IsImplicationExpr(const Expr* e) {
-  return e != nullptr && e->kind == ExprKind::kBinary &&
+  return e->kind == ExprKind::kBinary &&
          (e->op == TokenKind::kPipeDashGt || e->op == TokenKind::kPipeEqGt);
 }
 
@@ -304,7 +304,7 @@ bool ParserPropertySpecHelpers::ParseNamedActualPrefix(Parser& p, Expr* call,
 
 bool ParserPropertySpecHelpers::ParsePropertyActualList(Parser& p, Expr* call,
                                                         bool& plain) {
-  if (!p.Match(TokenKind::kLParen)) return false;
+  p.Consume();
   bool named = false;
   while (!p.Check(TokenKind::kRParen) && !p.AtEnd()) {
     if (!ParseNamedActualPrefix(p, call, named)) return false;
@@ -424,16 +424,13 @@ PropertyExprNode* ParserPropertySpecHelpers::ParsePropertyAlways(
   node->range_unbounded = true;
   if (p.Match(TokenKind::kLBracket)) {
     node->range_min = p.ParseExpr();
-    if (node->range_min == nullptr || !p.Match(TokenKind::kColon)) {
-      return nullptr;
-    }
+    if (!p.Match(TokenKind::kColon)) return nullptr;
     if (p.AtDollarEndingRange()) {
       p.Consume();
       node->range_unbounded = true;
     } else {
       node->range_max = p.ParseExpr();
       node->range_unbounded = false;
-      if (node->range_max == nullptr) return nullptr;
     }
     if (!p.Match(TokenKind::kRBracket)) return nullptr;
   }
@@ -500,7 +497,6 @@ PropertyExprNode* ParserPropertySpecHelpers::ParseClockedTerm(Parser& p) {
   } else {
     clock.push_back(p.ParseNamedClockingEvent());
   }
-  if (clock.empty() || clock[0].signal == nullptr) return nullptr;
   auto* operand = ParsePropertyTerm(p);
   if (operand != nullptr && operand->clock.empty())
     operand->clock = std::move(clock);
@@ -687,13 +683,7 @@ Stmt* ParserPropertySpecHelpers::MakeSimplePropertyStmt(
   stmt->assert_sequence = body.sequence;
   stmt->assert_strong = SequenceReadsStrong(body, body_kind);
   stmt->assert_negated = body.negated;
-  PropertyExprNode* property = body.property;
-  if (property != nullptr && body.negated) {
-    auto* whole = NewPropertyNode(p, PropertyExprNode::Kind::kNot);
-    whole->operands.push_back(property);
-    property = whole;
-  }
-  stmt->assert_property = property;
+  stmt->assert_property = body.property;
   stmt->assert_disable_iff = body.disable_iff;
   stmt->is_concurrent_clocked = true;
   return stmt;
