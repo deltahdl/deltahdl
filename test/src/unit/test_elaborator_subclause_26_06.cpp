@@ -846,4 +846,103 @@ TEST(PackageExport, WildcardExportWithNoImportFromItsPackageHandsOnNothing) {
                             "23.9"));
 }
 
+TEST(PackageExport, StarExportHandsOnTheOneNameItImportsToANamedExport) {
+  EXPECT_TRUE(
+      ElabOk("package p1; int x = 1; int y = 2; endpackage\n"
+             "package p2; int own = 3; import p1::y; import p1::x;\n"
+             "  export *::*;\n"
+             "endpackage\n"
+             "package p3; import p2::x; export p2::x; endpackage\n"
+             "module top; import p3::x; int a = x; endmodule\n"));
+}
+
+TEST(PackageExport, StarExportHandsOnAReferencedCandidateToANamedExport) {
+  EXPECT_TRUE(
+      ElabOk("package p1; int x = 1; endpackage\n"
+             "package p2; import p1::*; int q = x; export *::*; endpackage\n"
+             "package p3; import p2::*; export p2::x; endpackage\n"
+             "module top; import p3::x; int a = x; endmodule\n"));
+}
+
+TEST(PackageExport, StarExportHandsOnNoNameThatNoImportedPackageDeclares) {
+  for (const char* imported : {"p1::*", "p1::x"}) {
+    ExpectExportRefused(
+        "package p1; int x = 1; endpackage\n"
+        "package p2; import " +
+            std::string(imported) +
+            "; export *::*; endpackage\n"
+            "package p3; import p2::*;\n"
+            "  export p2::z;\n"
+            "endpackage\n",
+        "'z' is not a candidate for import from package 'p2'", 4);
+  }
+}
+
+TEST(PackageExport, StarExportHandsOnNothingFromAnUnknownPackage) {
+  ElabFixture f;
+  EXPECT_FALSE(
+      ElabOk("package p2; import nosuch::*; export *::*; endpackage\n"
+             "package p3; import p2::*;\n"
+             "  export p2::x;\n"
+             "endpackage\n",
+             f));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "import from unknown package 'nosuch'", 1, "26.3"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "'x' is not a candidate for import from package 'p2'", 3, "26.6"));
+}
+
+TEST(PackageExport, StarExportOfAPackageImportingItselfHandsOnNothing) {
+  ElabFixture f;
+  EXPECT_FALSE(
+      ElabOk("package p2; import p2::*; export *::*; endpackage\n"
+             "package p3; import p2::*;\n"
+             "  export p2::x;\n"
+             "endpackage\n",
+             f));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "package 'p2' imports from itself", 1, "26.3"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "'x' is not a candidate for import from package 'p2'", 3, "26.6"));
+}
+
+TEST(PackageExport, NamedExportHandsOnNoNameButItsOwn) {
+  ExpectExportRefused(
+      "package p1; int a = 1; int b = 2; endpackage\n"
+      "package p2; import p1::*; export p1::a; endpackage\n"
+      "package p3; import p2::*;\n"
+      "  export p2::b;\n"
+      "endpackage\n",
+      "'b' is not a candidate for import from package 'p2'", 4);
+}
+
+TEST(PackageExport, ExportFromAnUnknownPackageHandsOnNothing) {
+  ElabFixture f;
+  EXPECT_FALSE(
+      ElabOk("package p2;\n"
+             "  export nosuch::x;\n"
+             "endpackage\n"
+             "package p3; import p2::*;\n"
+             "  export p2::x;\n"
+             "endpackage\n",
+             f));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "export from unknown package 'nosuch'", 2, "26.6"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "'x' is not a candidate for import from package 'p2'", 5, "26.6"));
+}
+
+TEST(PackageExport, PackageWildcardExportPassesOverAnotherPackagesImport) {
+  EXPECT_TRUE(
+      ElabOk("package p0; int w = 3; endpackage\n"
+             "package p1; int x = 1; endpackage\n"
+             "package p2; import p0::w; import p1::x; export p1::*; "
+             "endpackage\n"
+             "package p3; import p2::x; export p2::x; endpackage\n"
+             "module top; import p3::x; int a = x; endmodule\n"));
+}
+
 }  // namespace
