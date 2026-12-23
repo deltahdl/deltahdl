@@ -216,7 +216,6 @@ void CollectConstraintBlocks(const ClassTypeInfo* type,
 const ClassMember* FindNamedProperty(const ClassTypeInfo* type, SimContext& ctx,
                                      std::string_view name,
                                      const ClassTypeInfo** out_level);
-std::string_view InlineRandomArgName(const Expr* arg);
 void InvokePreRandomize(ClassObject* obj, const Expr* expr, SimContext& ctx,
                         Arena& arena);
 ClassObject* ResolveRandomizeTarget(SimContext& ctx,

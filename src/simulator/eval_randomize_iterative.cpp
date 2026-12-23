@@ -78,7 +78,7 @@ Expr* IndexLiteral(int64_t value, const Expr* like, Arena& arena) {
 
 bool SelectsArray(const Expr* e, const ForeachInstance& inst) {
   if (e->kind != ExprKind::kSelect || e->index_end != nullptr ||
-      e->base == nullptr || e->index == nullptr) {
+      e->base == nullptr) {
     return false;
   }
   if (e->base->kind == ExprKind::kIdentifier)
@@ -140,7 +140,7 @@ std::string LeafKey(const Expr* e, std::string_view array, size_t dims,
                     RandomizeCtx& rc) {
   std::vector<const Expr*> indices;
   while (e != nullptr && e->kind == ExprKind::kSelect &&
-         e->index_end == nullptr && e->index != nullptr) {
+         e->index_end == nullptr) {
     indices.push_back(e->index);
     e = e->base;
   }
@@ -247,9 +247,7 @@ IteratedElements ElementsOf(const ClassTypeInfo::PropertyInfo& array,
 
 Expr* AssocKeyLiteral(const RandInfo& ri, std::string_view array,
                       const Expr* like, Arena& arena) {
-  bool string_key =
-      ri.name.size() > array.size() + 1 && ri.name[array.size() + 1] == '"';
-  if (!string_key) {
+  if (ri.name[array.size() + 1] != '"') {
     bool fits = AssocIndex(ri.int_key.Low()) == ri.int_key;
     return fits ? IndexLiteral(ri.int_key.Low(), like, arena)
                 : LiteralOfValue(ri.int_key.ToSignedVec(arena), arena);
@@ -267,7 +265,7 @@ Expr* AssocInstance(const Expr* n, const RandInfo& ri,
   std::string_view var = ref.loop_vars[0];
   if (n->kind == ExprKind::kSelect && n->index_end == nullptr &&
       n->base != nullptr && n->base->kind == ExprKind::kIdentifier &&
-      n->base->text == ref.array_name && n->index != nullptr &&
+      n->base->text == ref.array_name &&
       n->index->kind == ExprKind::kIdentifier && n->index->text == var) {
     return IdentifierExpr(ri.name, n, arena);
   }

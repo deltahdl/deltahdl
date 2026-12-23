@@ -35,9 +35,7 @@ static void AddSoftConstraints(const ClassMember* m,
                                std::vector<RandInfo>& rands, RandomizeCtx& rc,
                                ConstraintBlock& block) {
   for (const Expr* rel : m->constraint_soft_exprs) {
-    bool gated = rel->kind == ExprKind::kBinary &&
-                 rel->op == TokenKind::kArrow && rel->lhs != nullptr &&
-                 rel->rhs != nullptr;
+    bool gated = rel->kind == ExprKind::kBinary && rel->op == TokenKind::kArrow;
     auto inner = std::make_unique<ConstraintExpr>();
     if (!gated) {
       *inner = TranslateRelation(rel, rands, rc, false);
@@ -237,7 +235,6 @@ std::vector<const ClassMember*> ConstraintMembersInOrder(
   std::unordered_set<std::string_view> replaced;
   std::vector<std::vector<const ClassMember*>> per_level;
   for (const auto* lvl = type; lvl != nullptr; lvl = lvl->parent) {
-    if (!lvl->decl) continue;
     per_level.push_back(CollectLevelConstraints(lvl, replaced));
   }
   std::vector<const ClassMember*> members;

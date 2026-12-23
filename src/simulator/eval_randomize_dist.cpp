@@ -99,8 +99,7 @@ bool BuildRealSetDist(const Expr* rel, RandomizeCtx& rc, ConstraintExpr& out) {
   ConstraintEvalScope scope(rc.obj, rc.ctx);
   for (const Expr* item : rel->elements) {
     DistWeight w;
-    w.is_range = item->kind == ExprKind::kSelect && item->index != nullptr &&
-                 item->index_end != nullptr;
+    w.is_range = item->kind == ExprKind::kSelect && item->index_end != nullptr;
     if (!w.is_range) {
       DistBound value = EvalDistBound(item, rc);
       w.value = value.integral;

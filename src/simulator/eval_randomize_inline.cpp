@@ -142,10 +142,7 @@ void BindCallersMembers(const Expr* expr, ClassObject* obj, SimContext& ctx,
                         Arena& arena) {
   const ClassMember* block = expr->inline_constraint;
   ClassObject* caller = ctx.CurrentThis();
-  if (block == nullptr || caller == nullptr || caller == obj ||
-      caller->type == nullptr || obj->type == nullptr) {
-    return;
-  }
+  if (block == nullptr || caller == nullptr || caller == obj) return;
   std::unordered_set<std::string_view> listed(expr->with_restrict_ids.begin(),
                                               expr->with_restrict_ids.end());
   std::unordered_set<std::string_view> bound;

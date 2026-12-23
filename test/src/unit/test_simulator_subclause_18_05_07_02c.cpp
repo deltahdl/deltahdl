@@ -238,4 +238,21 @@ TEST(ArrayReductionCases, ASizeNoValueMeetsFails) {
             kAll);
 }
 
+TEST(ArrayReductionCases, AMethodThatReducesNoRandomArrayIsRead) {
+  EXPECT_EQ(Held("  rand bit [3:0] x, y;\n"
+                 "  int s[3] = '{1, 2, 3};\n"
+                 "  int q[$] = '{4, 5, 6};\n"
+                 "  constraint c { x + 1 == this.s.sum(); y + 1 == q.size(); "
+                 "}\n",
+                 "o.x == 5 && o.y == 2"),
+            "16\n");
+}
+
+TEST(ArrayReductionCases, AnUnsignedWithClauseIsReduced) {
+  EXPECT_EQ(Held("  rand bit [7:0] a[2], z;\n"
+                 "  constraint c { a.sum() with (item) == 20; z == 3; }\n",
+                 "8'(o.a[0] + o.a[1]) == 20 && o.z == 3"),
+            "16\n");
+}
+
 }  // namespace

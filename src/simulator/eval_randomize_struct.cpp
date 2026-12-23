@@ -23,11 +23,7 @@ namespace {
 const StructTypeInfo* PropertyLayout(std::string_view name,
                                      const ClassTypeInfo* level,
                                      SimContext& ctx) {
-  for (const auto& p : level->properties) {
-    if (p.name != name) continue;
-    return p.type_name.empty() ? nullptr : ctx.FindStructType(p.type_name);
-  }
-  return nullptr;
+  return ctx.FindStructType(level->FindProperty(name)->type_name);
 }
 
 }  // namespace
@@ -86,7 +82,7 @@ void AddRandStructDynamicElements(const ClassMember* m,
   if (m->is_static) return;
   const StructTypeInfo* layout = PropertyLayout(m->name, level, rc.ctx);
   auto whole = rc.obj->properties.find(std::string(m->name));
-  if (layout == nullptr || layout->is_packed || layout->is_union ||
+  if (layout == nullptr || layout->is_packed ||
       whole == rc.obj->properties.end()) {
     return;
   }

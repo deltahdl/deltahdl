@@ -343,4 +343,70 @@ TEST(RandModeCases, ASoftDistributionLeavesAVariableSwitchedOffAlone) {
             "16\n");
 }
 
+TEST(RandModeCases, AThisQualifiedVariableSwitchedOffIsRead) {
+  EXPECT_EQ(RunSrc(InModule("class C;\n"
+                            "  rand bit [7:0] x, y;\n"
+                            "  constraint k { y == this.x; }\n"
+                            "endclass\n",
+                            "    static C o = new;\n"
+                            "    static int ok;\n"
+                            "    o.x = 7;\n"
+                            "    o.x.rand_mode(0);\n"
+                            "    ok = o.randomize();\n"
+                            "    $display(\"%0d %0d\", ok, o.y);\n")),
+            "1 7\n");
+}
+
+TEST(RandModeCases, AVariableHidingAStaticOneHasAModeOfItsOwn) {
+  EXPECT_EQ(RunSrc(InModule("class B;\n"
+                            "  static rand bit [3:0] s;\n"
+                            "endclass\n"
+                            "class D extends B;\n"
+                            "  rand bit [3:0] s;\n"
+                            "endclass\n",
+                            "    static B b = new;\n"
+                            "    static D d = new;\n"
+                            "    d.s.rand_mode(0);\n"
+                            "    $display(\"%0d %0d\", d.s.rand_mode(), "
+                            "b.s.rand_mode());\n")),
+            "0 1\n");
+}
+
+TEST(RandModeCases, AStaticHandleOfAPackagesClassIsTheObject) {
+  EXPECT_EQ(RunSrc("package p;\n"
+                   "  class C;\n"
+                   "    static C h;\n"
+                   "    rand bit [3:0] v;\n"
+                   "  endclass\n"
+                   "endpackage\n"
+                   "module t;\n"
+                   "  initial begin\n"
+                   "    p::C::h = new;\n"
+                   "    $display(\"%0d\", p::C::h.v.rand_mode());\n"
+                   "    p::C::h.rand_mode(0);\n"
+                   "    $display(\"%0d\", p::C::h.v.rand_mode());\n"
+                   "    p::C::h.v.rand_mode(1);\n"
+                   "    $display(\"%0d\", p::C::h.v.rand_mode());\n"
+                   "  end\n"
+                   "endmodule\n"),
+            "1\n0\n1\n");
+}
+
+TEST(RandModeCases, TheObjectCallPassesOverAMemberThatIsNotRandom) {
+  EXPECT_EQ(RunSrc(InModule("class C;\n"
+                            "  int p;\n"
+                            "  rand bit [3:0] x;\n"
+                            "  randc bit [3:0] k;\n"
+                            "  function C me(); return this; endfunction\n"
+                            "endclass\n",
+                            "    static C c = new;\n"
+                            "    c.rand_mode(0);\n"
+                            "    $display(\"%0d %0d\", c.x.rand_mode(), "
+                            "c.k.rand_mode());\n"
+                            "    c.me().k.rand_mode(1);\n"
+                            "    $display(\"%0d %0d\", c.x.rand_mode(), "
+                            "c.k.rand_mode());\n")),
+            "0 0\n0 1\n");
+}
+
 }  // namespace

@@ -163,4 +163,63 @@ TEST(GlobalConstraintCases, TheOtherObjectsVariableMayBeUsedInAnyOperand) {
       kAll);
 }
 
+TEST(GlobalConstraintCases, AnImplicationReachesAnotherObject) {
+  EXPECT_EQ(CountHeld(Tally(
+                "class A;\n"
+                "  rand bit [3:0] v, w, r;\n"
+                "  rand bit g;\n"
+                "  rand byte s;\n"
+                "endclass\n",
+                "  rand A a = new;\n"
+                "  rand bit b;\n"
+                "  rand bit [3:0] x, y, z;\n"
+                "  rand byte t;\n"
+                "  constraint c { b == 1; b -> a.v inside {3, 4};\n"
+                "    b -> a.w + x != 7; a.g; a.s == t - 1; y + 1 == a.r;\n"
+                "    z >= $countones(a.w); }\n",
+                "", "o.randomize()",
+                "(o.a.v == 3 || o.a.v == 4) && o.a.w + o.x != 7 && o.a.g && "
+                "o.a.s == o.t - 1 && o.y + 1 == o.a.r && "
+                "o.z >= $countones(o.a.w)")),
+            kAll);
+}
+
+TEST(GlobalConstraintCases, AnotherScopesVariableIsRead) {
+  EXPECT_EQ(
+      CountHeld(Tally("package p;\n"
+                      "  typedef struct { int n = 7; } d_t;\n"
+                      "  d_t pv;\n"
+                      "endpackage\n"
+                      "class M; int w = 1; endclass\n"
+                      "class A; rand bit [3:0] v, q; endclass\n",
+                      "  rand A a = new;\n"
+                      "  M m = new;\n"
+                      "  rand bit [3:0] x;\n"
+                      "  constraint c { a.v == m.w + x; a.q == p::pv.n; }\n",
+                      "", "o.randomize()", "o.a.v == 1 + o.x && o.a.q == 7")),
+      kAll);
+}
+
+TEST(GlobalConstraintCases, ASoftImplicationReachesAnotherObject) {
+  EXPECT_EQ(CountHeld(Tally(kLeaf,
+                            "  rand A a = new;\n"
+                            "  rand bit b;\n"
+                            "  constraint c { b == 1; soft b -> a.v == 3; }\n",
+                            "", "o.randomize()", "o.a.v == 3")),
+            kAll);
+}
+
+TEST(GlobalConstraintCases, ObjectsThatHoldEachOtherAreSolvedOnce) {
+  EXPECT_EQ(
+      CountHeld(Tally("class N;\n"
+                      "  rand N next;\n"
+                      "  rand bit [3:0] v;\n"
+                      "  constraint s { soft v == 3; }\n"
+                      "endclass\n",
+                      "  rand N a = new, b = new;\n"
+                      "  function new(); a.next = b; b.next = a; endfunction\n",
+                      "", "o.randomize()", "o.a.v == 3 && o.b.v == 3")),
+      kAll);
+}
+
 }  // namespace

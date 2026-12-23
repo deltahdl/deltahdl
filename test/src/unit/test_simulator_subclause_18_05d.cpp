@@ -138,4 +138,60 @@ TEST(ConsequentSolving, EachReductionHoldsAsAConsequent) {
   }
 }
 
+TEST(RelationSolving, AVariableOnTheRightIsBounded) {
+  ExpectEachHolds("  rand bit [7:0] x;\n",
+                  {.items = "3 < x; 8 >= x;", .check = "o.x > 3 && o.x <= 8"});
+}
+
+TEST(RelationSolving, AMembershipRelatesToAnotherRelation) {
+  ExpectEachHolds("  rand bit b;\n  rand bit [3:0] x;\n  bit [3:0] s = 5;\n",
+                  {.items = "x inside {[5:6]}; b == (s inside {x, [8:15]});",
+                   .check = "(o.x == 5 || o.x == 6) && o.b == (o.x == 5)"});
+}
+
+TEST(RelationSolving, ADifferenceIsSolvedForEitherOperand) {
+  ExpectEachHolds(
+      "  rand bit [31:0] a, x;\n  rand bit [15:0] b, c, y, z;\n",
+      {.items = "1000000 - a == b + c; x - 500 == y + z;",
+       .check = "1000000 - o.a == o.b + o.c && o.x - 500 == o.y + o.z"});
+}
+
+TEST(RelationSolving, EachFormOfSetMemberIsMet) {
+  const std::string kDecls = "  rand bit [3:0] x, y;\n  bit [3:0] s = 5;\n";
+  for (const RelationCase& relation :
+       {RelationCase{.items = "x inside {4'd3, 4'd12};",
+                     .check = "o.x == 3 || o.x == 12"},
+        RelationCase{.items = "x inside {[12:$]}; y inside {[$:3]};",
+                     .check = "o.x >= 12 && o.y <= 3"},
+        RelationCase{.items = "s inside {[0:x]}; y inside {[x:15]};",
+                     .check = "o.x >= 5 && o.y >= o.x"}}) {
+    ExpectEachHolds(kDecls, relation);
+  }
+}
+
+TEST(RelationSolving, APackedStructureIsReadByMemberAndByPattern) {
+  EXPECT_EQ(
+      CountHeld(Tally("typedef struct packed { bit [1:0] a, b; } s_t;\n",
+                      "  rand s_t v;\n"
+                      "  rand bit [3:0] x;\n"
+                      "  s_t p = 4'b1101;\n"
+                      "  constraint k { v == s_t'{a: 2, b: 1}; x == p.a; }\n",
+                      "", "o.randomize()", "o.v == 4'b1001 && o.x == 3")),
+      kAll);
+}
+
+TEST(FunctionInARelation, AnArgumentIsSolvedWithNothingAfterIt) {
+  ExpectEachHolds(
+      "  rand bit [3:0] x, y;\n"
+      "  function int f(int v); return v + 1; endfunction\n",
+      {.items = "f(y) == 5; x <= f($countones(y));",
+       .check = "o.y == 4 && o.x <= 2"});
+}
+
+TEST(RelationSolving, AVariableIsRelatedToAnExpressionThatReadsIt) {
+  ExpectEachHolds("  rand bit [3:0] x, y;\n",
+                  {.items = "x != y; x == (x & y);",
+                   .check = "o.x != o.y && (o.x & o.y) == o.x"});
+}
+
 }  // namespace

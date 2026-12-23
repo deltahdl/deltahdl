@@ -109,11 +109,9 @@ struct ScopedModeParts {
 
 static bool ExtractScopedModeParts(const Expr* expr, std::string_view method,
                                    Arena& arena, ScopedModeParts& out) {
-  if (!expr || expr->kind != ExprKind::kCall) return false;
   const Expr* callee = expr->lhs;
-  if (!callee || callee->kind != ExprKind::kMemberAccess || !callee->rhs ||
-      callee->rhs->kind != ExprKind::kIdentifier ||
-      callee->rhs->text != method || !callee->lhs) {
+  if (!callee || callee->kind != ExprKind::kMemberAccess ||
+      callee->rhs->text != method) {
     return false;
   }
   const Expr* recv = callee->lhs;
@@ -125,13 +123,11 @@ static bool ExtractScopedModeParts(const Expr* expr, std::string_view method,
     out.name = {};
     return true;
   }
-  if (method == "rand_mode" && recv->kind == ExprKind::kSelect &&
-      recv->index != nullptr && recv->index_end == nullptr &&
-      recv->base != nullptr) {
+  if (method == "rand_mode" && recv->kind == ExprKind::kSelect) {
     out.element = recv;
     recv = recv->base;
   }
-  if (recv->kind != ExprKind::kMemberAccess || !recv->lhs ||
+  if (recv->kind != ExprKind::kMemberAccess ||
       recv->lhs->kind != ExprKind::kMemberAccess ||
       !recv->lhs->is_scope_resolution ||
       !ExtractHandleAccessParts(recv, arena, parts)) {
@@ -145,14 +141,10 @@ static bool ExtractScopedModeParts(const Expr* expr, std::string_view method,
 const ClassTypeInfo* StaticRandOwner(const ClassObject* obj,
                                      std::string_view name) {
   std::string_view base = name.substr(0, name.find_first_of("[."));
-  for (const auto* t = obj->type; t != nullptr; t = t->parent) {
-    if (t->decl == nullptr) continue;
-    for (const ClassMember* m : t->decl->members) {
-      if (m->kind == ClassMemberKind::kProperty && m->name == base)
-        return m->is_static ? t : nullptr;
-    }
-  }
-  return nullptr;
+  const ClassTypeInfo* owner = obj->type->StaticPropertyDeclarer(base);
+  if (owner == nullptr) return nullptr;
+  return obj->type->FindProperty(base) == owner->FindProperty(base) ? owner
+                                                                    : nullptr;
 }
 
 bool IsObjectRandActive(const ClassObject* obj, std::string_view name) {
@@ -183,7 +175,6 @@ void InvokePostRandomize(ClassObject* obj, const Expr* expr, SimContext& ctx,
 void CollectRandObjectMembers(const ClassTypeInfo* type, SimContext& ctx,
                               std::vector<std::string>& out) {
   for (const auto* lvl = type; lvl != nullptr; lvl = lvl->parent) {
-    if (!lvl->decl) continue;
     for (const ClassMember* m : lvl->decl->members) {
       if (m->kind == ClassMemberKind::kProperty &&
           (m->is_rand || m->is_randc) && IsClassHandleMember(m, ctx))
@@ -201,18 +192,14 @@ struct InlineRandomArgs {
 InlineRandomArgs CollectInlineRandomArgs(const Expr* expr) {
   InlineRandomArgs args{{}, false, false};
   for (const Expr* arg : expr->args) {
-    if (arg != nullptr && arg->kind == ExprKind::kIdentifier &&
-        arg->text == "null") {
+    if (arg->text == "null") {
       args.names.clear();
       args.has_list = false;
       args.null_checker = true;
       return args;
     }
-    std::string_view nm = InlineRandomArgName(arg);
-    if (!nm.empty()) {
-      args.names.insert(std::string(nm));
-      args.has_list = true;
-    }
+    args.names.insert(std::string(arg->text));
+    args.has_list = true;
   }
   return args;
 }
@@ -254,9 +241,7 @@ const Expr* ReceiverOfMethod(const Expr* expr, std::string_view method) {
   if (expr->kind != ExprKind::kCall) return nullptr;
   const Expr* callee = expr->lhs;
   if (callee == nullptr || callee->kind != ExprKind::kMemberAccess ||
-      callee->is_scope_resolution || callee->lhs == nullptr ||
-      callee->rhs == nullptr || callee->rhs->kind != ExprKind::kIdentifier ||
-      callee->rhs->text != method) {
+      callee->is_scope_resolution || callee->rhs->text != method) {
     return nullptr;
   }
   return callee->lhs;
@@ -271,8 +256,7 @@ ClassObject* ExprReceiverObject(const Expr* expr, std::string_view method,
     ReportNullHandleCall(method, expr->lhs->rhs->range.start, ctx);
     return nullptr;
   }
-  ClassObject* obj = ctx.GetClassObject(handle);
-  return (obj != nullptr && obj->type != nullptr) ? obj : nullptr;
+  return ctx.GetClassObject(handle);
 }
 
 ClassObject* ObjectMethodReceiver(const Expr* expr, std::string_view method,
@@ -310,18 +294,14 @@ bool TryEvalRandomizeMethodCall(const Expr* expr, SimContext& ctx, Arena& arena,
 namespace {
 
 bool IsScopeRandomizeForm(const Expr* expr, SimContext& ctx) {
-  if (expr == nullptr || expr->kind != ExprKind::kCall || expr->lhs == nullptr)
-    return false;
   const Expr* callee = expr->lhs;
-  if (callee->kind == ExprKind::kMemberAccess && callee->rhs != nullptr &&
-      callee->rhs->kind == ExprKind::kIdentifier &&
-      callee->rhs->text == "randomize" && callee->lhs != nullptr &&
-      callee->lhs->kind == ExprKind::kIdentifier && callee->lhs->text == "std")
-    return true;
-  if (callee->kind == ExprKind::kIdentifier && callee->text == "randomize" &&
-      ctx.CurrentMethodClass() == nullptr && ctx.CurrentThis() == nullptr)
-    return true;
-  return false;
+  if (callee == nullptr) return false;
+  if (callee->kind == ExprKind::kMemberAccess) {
+    return callee->rhs->text == "randomize" &&
+           callee->lhs->kind == ExprKind::kIdentifier &&
+           callee->lhs->text == "std";
+  }
+  return callee->text == "randomize" && ctx.CurrentMethodClass() == nullptr;
 }
 
 uint64_t ScopeConstraintsHold(const Expr* expr, SimContext& ctx, Arena& arena) {
@@ -488,7 +468,6 @@ bool TryEvalObjectSetRandState(const Expr* expr, SimContext& ctx, Arena& arena,
 
 void SetAllConstraintsActive(ClassObject* obj, bool on) {
   for (const auto* lvl = obj->type; lvl != nullptr; lvl = lvl->parent) {
-    if (!lvl->decl) continue;
     for (const ClassMember* m : lvl->decl->members) {
       if (m->kind == ClassMemberKind::kConstraint)
         SetObjectConstraintActive(obj, m->name, on);
@@ -498,7 +477,6 @@ void SetAllConstraintsActive(ClassObject* obj, bool on) {
 
 void SetAllRandVariablesActive(ClassObject* obj, bool on) {
   for (const auto* lvl = obj->type; lvl != nullptr; lvl = lvl->parent) {
-    if (!lvl->decl) continue;
     for (const ClassMember* m : lvl->decl->members) {
       if (m->kind == ClassMemberKind::kProperty && (m->is_rand || m->is_randc))
         SetObjectRandActive(obj, m->name, on);
@@ -519,8 +497,7 @@ bool DeclaresModeMemberIn(const ClassDecl* decl, std::string_view name,
   for (const ClassMember* m : decl->members) {
     if (m->name != name) continue;
     if (block ? m->kind == ClassMemberKind::kConstraint
-              : m->kind == ClassMemberKind::kProperty &&
-                    (m->is_rand || m->is_randc)) {
+              : m->is_rand || m->is_randc) {
       return true;
     }
   }
@@ -531,8 +508,7 @@ bool DeclaresModeMember(const ClassObject* obj, std::string_view name,
                         std::string_view method) {
   bool block = method == "constraint_mode";
   for (const auto* lvl = obj->type; lvl != nullptr; lvl = lvl->parent) {
-    if (lvl->decl != nullptr && DeclaresModeMemberIn(lvl->decl, name, block))
-      return true;
+    if (DeclaresModeMemberIn(lvl->decl, name, block)) return true;
   }
   return false;
 }
@@ -552,14 +528,9 @@ bool ResolveExprModeTarget(const Expr* expr, std::string_view method,
   const Expr* recv = ReceiverOfMethod(expr, method);
   if (recv == nullptr) return false;
   const Expr* member = recv;
-  if (method == "rand_mode" && recv->kind == ExprKind::kSelect &&
-      recv->index != nullptr && recv->index_end == nullptr &&
-      recv->base != nullptr) {
+  if (method == "rand_mode" && recv->kind == ExprKind::kSelect)
     member = recv->base;
-  }
-  if (member->kind != ExprKind::kMemberAccess || member->is_scope_resolution ||
-      member->lhs == nullptr || member->rhs == nullptr ||
-      member->rhs->kind != ExprKind::kIdentifier) {
+  if (member->kind != ExprKind::kMemberAccess || member->is_scope_resolution) {
     out.obj = ModeObject(EvalExpr(recv, ctx, arena), expr, ctx);
     return true;
   }
@@ -581,7 +552,7 @@ bool PathThroughHandle(const ModeTarget& t, SimContext& ctx) {
   for (const Expr* e = t.element; e->kind != ExprKind::kMemberAccess ||
                                   e->lhs->kind != ExprKind::kIdentifier;
        e = e->kind == ExprKind::kSelect ? e->base : e->lhs) {
-    member = member || e->kind == ExprKind::kMemberAccess;
+    if (e->kind == ExprKind::kMemberAccess) member = true;
   }
   return member &&
          FindNamedProperty(t.obj->type, ctx, t.name, nullptr) == nullptr;

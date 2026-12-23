@@ -207,4 +207,81 @@ TEST(InlineConstraintsRun, ACallWithNoArgumentListTakesItsClause) {
   EXPECT_EQ(out, "1 7\n");
 }
 
+TEST(InlineConstraintsRun, ACallersMemberIsReadWhereverTheBlockNamesIt) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "class C;\n"
+      "  rand bit [3:0] x, y, z;\n"
+      "endclass\n"
+      "class D;\n"
+      "  int n = 7, m = 4;\n"
+      "  function int free(C o);\n"
+      "    return o.randomize() with { x == $countones(n); y inside {m};\n"
+      "                                z > n; z != n + 2; };\n"
+      "  endfunction\n"
+      "  function int listed(C o);\n"
+      "    return o.randomize() with (x) { x == n; };\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  int ok = 0, held = 0;\n"
+      "  initial begin\n"
+      "    static C o = new;\n"
+      "    static D d = new;\n"
+      "    repeat (16) begin\n"
+      "      ok += d.free(o);\n"
+      "      if (o.x == 3 && o.y == 4 && o.z > 7 && o.z != 9) held++;\n"
+      "      ok += d.listed(o);\n"
+      "      if (o.x == 7) held++;\n"
+      "    end\n"
+      "    $display(\"%0d %0d\", ok, held);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "32 32\n");
+}
+
+TEST(InlineConstraintsRun, ANullHandleOfTheObjectHidesTheCallersHandle) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "class A;\n"
+      "  int v = 9;\n"
+      "endclass\n"
+      "class C;\n"
+      "  A a;\n"
+      "  rand bit [3:0] x, y;\n"
+      "endclass\n"
+      "module t;\n"
+      "  A a = new;\n"
+      "  int ok;\n"
+      "  initial begin\n"
+      "    static C o = new;\n"
+      "    ok = o.randomize() with { (a == null || a.v == 1) -> x == 3;\n"
+      "                              (a == null || a.v == 2) -> y == 4; };\n"
+      "    $display(\"%0d %0d %0d\", ok, o.x, o.y);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "1 3 4\n");
+}
+
+TEST(InlineConstraintsRun, AReceiversMemberThatIsNotRandomIsRead) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "class C;\n"
+      "  rand bit [3:0] x;\n"
+      "  int k = 6;\n"
+      "endclass\n"
+      "module t;\n"
+      "  int ok;\n"
+      "  initial begin\n"
+      "    static C o = new;\n"
+      "    ok = o.randomize() with { x == local::o.k; };\n"
+      "    $display(\"%0d %0d\", ok, o.x);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "1 6\n");
+}
+
 }  // namespace

@@ -17,7 +17,6 @@
 namespace delta {
 
 void SetLocalWords(Logic4Vec& value, int64_t v) {
-  if (value.nwords == 0) return;
   auto bits = static_cast<uint64_t>(v);
   if (value.width < 64) bits &= (uint64_t{1} << value.width) - 1;
   value.words[0].aval = bits;
@@ -70,8 +69,7 @@ bool RandIsActive(const RandomizeCtx& rc, std::string_view name) {
 
 const Expr* DerivedSide(const Expr* rel, std::vector<RandInfo>& rands,
                         RandomizeCtx& rc, ConstraintKind& cmp) {
-  if (rel->kind != ExprKind::kBinary || rel->lhs == nullptr ||
-      rel->rhs == nullptr || rel->op == TokenKind::kBangEq ||
+  if (rel->kind != ExprKind::kBinary || rel->op == TokenKind::kBangEq ||
       !ComparisonKind(rel->op, cmp)) {
     return nullptr;
   }
@@ -110,8 +108,7 @@ const Expr* AddendOf(const Expr* side, std::vector<RandInfo>& rands,
 const Expr* AddendSide(const Expr* rel, std::vector<RandInfo>& rands,
                        RandomizeCtx& rc, const Expr*& term, bool& subtrahend) {
   ConstraintKind cmp = ConstraintKind::kEqual;
-  if (rel->kind != ExprKind::kBinary || rel->lhs == nullptr ||
-      rel->rhs == nullptr || rel->op == TokenKind::kBangEq ||
+  if (rel->kind != ExprKind::kBinary || rel->op == TokenKind::kBangEq ||
       !ComparisonKind(rel->op, cmp)) {
     return nullptr;
   }
@@ -177,9 +174,8 @@ bool RefsNamedRandVar(const Expr* e, std::string_view name) {
   if (e == nullptr) return false;
   if (e->kind == ExprKind::kIdentifier) return e->text == name;
   if (e->kind == ExprKind::kMemberAccess) {
-    return e->lhs != nullptr && e->lhs->kind == ExprKind::kIdentifier &&
-           e->lhs->text == "this" && e->rhs != nullptr &&
-           e->rhs->kind == ExprKind::kIdentifier && e->rhs->text == name;
+    return e->lhs->kind == ExprKind::kIdentifier && e->lhs->text == "this" &&
+           e->rhs->text == name;
   }
   for (const Expr* sub : {e->lhs, e->rhs, e->base, e->index, e->index_end,
                           e->condition, e->true_expr, e->false_expr}) {

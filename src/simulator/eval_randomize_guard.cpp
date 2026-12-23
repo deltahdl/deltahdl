@@ -23,7 +23,7 @@ bool IsClassTypedProperty(const ClassTypeInfo* type, std::string_view name,
   for (const auto* lvl = type; lvl != nullptr; lvl = lvl->parent) {
     for (const auto& p : lvl->properties) {
       if (p.name != name) continue;
-      return !p.type_name.empty() && ctx.FindClassType(p.type_name) != nullptr;
+      return ctx.FindClassType(p.type_name) != nullptr;
     }
   }
   return false;
@@ -34,10 +34,6 @@ bool HandleValue(const Expr* h, ClassObject* owner, RandomizeCtx& rc,
 
 bool MemberHandleValue(const Expr* h, ClassObject* owner, RandomizeCtx& rc,
                        uint64_t& out) {
-  if (h->lhs == nullptr || h->rhs == nullptr ||
-      h->rhs->kind != ExprKind::kIdentifier) {
-    return false;
-  }
   if (h->lhs->kind == ExprKind::kIdentifier && h->lhs->text == "this")
     return HandleValue(h->rhs, owner, rc, out);
   uint64_t through = kNullClassHandle;
@@ -51,7 +47,6 @@ bool MemberHandleValue(const Expr* h, ClassObject* owner, RandomizeCtx& rc,
 
 bool HandleValue(const Expr* h, ClassObject* owner, RandomizeCtx& rc,
                  uint64_t& out) {
-  if (h == nullptr) return false;
   if (h->kind == ExprKind::kMemberAccess && !h->is_scope_resolution)
     return MemberHandleValue(h, owner, rc, out);
   if (h->kind != ExprKind::kIdentifier) return false;
@@ -102,17 +97,15 @@ GuardPredicate BuildGuardPredicate(
     const Expr* e, const std::function<bool(const Expr*)>& refs_rand,
     ClassObject* owner, RandomizeCtx& rc) {
   GuardPredicate pred;
-  if (e != nullptr && e->kind == ExprKind::kBinary &&
-      (e->op == TokenKind::kAmpAmp || e->op == TokenKind::kPipePipe) &&
-      e->lhs != nullptr && e->rhs != nullptr) {
+  if (e->kind == ExprKind::kBinary &&
+      (e->op == TokenKind::kAmpAmp || e->op == TokenKind::kPipePipe)) {
     pred.op = e->op == TokenKind::kAmpAmp ? GuardPredicate::Op::kAnd
                                           : GuardPredicate::Op::kOr;
     pred.operands.push_back(BuildGuardPredicate(e->lhs, refs_rand, owner, rc));
     pred.operands.push_back(BuildGuardPredicate(e->rhs, refs_rand, owner, rc));
     return pred;
   }
-  if (e != nullptr && e->kind == ExprKind::kUnary &&
-      e->op == TokenKind::kBang && e->lhs != nullptr) {
+  if (e->kind == ExprKind::kUnary && e->op == TokenKind::kBang) {
     pred.op = GuardPredicate::Op::kNot;
     pred.operands.push_back(BuildGuardPredicate(e->lhs, refs_rand, owner, rc));
     return pred;

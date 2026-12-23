@@ -109,7 +109,7 @@ static bool TryRealSetMembership(const Expr* rel, std::vector<RandInfo>& rands,
 
 bool TrySetMembershipConstraint(const Expr* rel, std::vector<RandInfo>& rands,
                                 RandomizeCtx& rc, ConstraintExpr& out) {
-  if (rel == nullptr || rel->kind != ExprKind::kInside || rel->lhs == nullptr ||
+  if (rel->kind != ExprKind::kInside ||
       rel->lhs->kind != ExprKind::kIdentifier ||
       FindRand(rands, rel->lhs->text) == nullptr ||
       AnyRefsRandVar(rel->elements, rands)) {
@@ -140,9 +140,8 @@ Expr* BitLiteral(uint32_t value, const Expr* like, Arena& arena) {
 
 Expr* StructMemberVariable(const Expr* n, std::vector<RandInfo>& rands,
                            Arena& arena) {
-  if (n->kind != ExprKind::kMemberAccess || n->lhs == nullptr ||
-      n->rhs == nullptr || n->lhs->kind != ExprKind::kIdentifier ||
-      n->rhs->kind != ExprKind::kIdentifier) {
+  if (n->kind != ExprKind::kMemberAccess ||
+      n->lhs->kind != ExprKind::kIdentifier) {
     return nullptr;
   }
   std::string member =
@@ -168,7 +167,7 @@ Expr* PackedMemberSelect(const Expr* n, std::vector<RandInfo>& rands,
                          RandomizeCtx& rc) {
   PackedMemberBits bits;
   if (n->kind != ExprKind::kMemberAccess ||
-      !PropertyPackedMemberBits(n, rc.obj, rc.ctx, bits) || bits.width == 0 ||
+      !PropertyPackedMemberBits(n, rc.obj, rc.ctx, bits) ||
       FindRand(rands, bits.prop) == nullptr) {
     return nullptr;
   }

@@ -49,18 +49,14 @@ std::vector<JointObject> CollectActiveRandomObjects(ClassObject* obj,
 }
 
 std::string OperandPath(const Expr* e) {
-  if (e == nullptr) return {};
   if (e->kind == ExprKind::kIdentifier) return std::string(e->text);
   if (e->kind == ExprKind::kSelect && e->index_end == nullptr &&
-      e->base != nullptr && e->base->kind == ExprKind::kIdentifier &&
-      e->index != nullptr && e->index->kind == ExprKind::kIntegerLiteral) {
+      e->base->kind == ExprKind::kIdentifier &&
+      e->index->kind == ExprKind::kIntegerLiteral) {
     return ClassArrayElementKey(e->base->text,
                                 static_cast<int64_t>(e->index->int_val));
   }
-  if (e->kind != ExprKind::kMemberAccess || e->is_scope_resolution ||
-      e->rhs == nullptr || e->rhs->kind != ExprKind::kIdentifier) {
-    return {};
-  }
+  if (e->kind != ExprKind::kMemberAccess || e->is_scope_resolution) return {};
   std::string handle = OperandPath(e->lhs);
   if (handle.empty()) return {};
   return handle + "." + std::string(e->rhs->text);

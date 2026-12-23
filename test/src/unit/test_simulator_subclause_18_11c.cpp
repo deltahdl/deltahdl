@@ -244,4 +244,21 @@ TEST(InlineRandomControlCases, AStructureLeftOutOfTheListKeepsItsMembers) {
       "8 4\n");
 }
 
+TEST(InlineRandomControlCases, AHandleNamedAloneLeavesTheRestHeld) {
+  EXPECT_EQ(RunSrc(InModule("class S;\n"
+                            "  rand bit [3:0] v;\n"
+                            "endclass\n"
+                            "class C;\n"
+                            "  rand S s = new;\n"
+                            "  rand bit [3:0] x;\n"
+                            "endclass\n",
+                            "    static C o = new;\n"
+                            "    static int held = 0;\n"
+                            "    o.x = 7;\n"
+                            "    repeat (16)\n"
+                            "      if (o.randomize(s) && o.x == 7) held++;\n"
+                            "    $display(\"%0d\", held);\n")),
+            "16\n");
+}
+
 }  // namespace

@@ -15,6 +15,7 @@
 #include "lexer/token.h"
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
+#include "parser/ast_module.h"
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
 #include "simulator/constraint_solver.h"
@@ -42,6 +43,17 @@ void FoldEnumMemberValues(const std::vector<EnumMember>& members,
   }
 }
 
+const ModuleItem* ClassTypedefNamed(const ClassTypeInfo* level,
+                                    std::string_view name) {
+  for (const ClassTypeInfo* lvl = level; lvl != nullptr; lvl = lvl->parent) {
+    for (const ClassMember* m : lvl->decl->members) {
+      if (m->kind == ClassMemberKind::kTypedef && m->typedef_item->name == name)
+        return m->typedef_item;
+    }
+  }
+  return nullptr;
+}
+
 void PopulateEnumDomain(const ClassMember* m, const ClassTypeInfo* level,
                         SimContext& ctx, RandVariable& var) {
   const DataType& dt = m->data_type;
@@ -50,18 +62,10 @@ void PopulateEnumDomain(const ClassMember* m, const ClassTypeInfo* level,
     return;
   }
   if (dt.kind != DataTypeKind::kNamed) return;
-  for (const ClassTypeInfo* lvl = level; lvl != nullptr; lvl = lvl->parent) {
-    if (lvl->decl == nullptr) continue;
-    for (const ClassMember* tm : lvl->decl->members) {
-      if (tm->kind == ClassMemberKind::kTypedef &&
-          tm->typedef_item != nullptr &&
-          tm->typedef_item->typedef_type.kind == DataTypeKind::kEnum &&
-          tm->typedef_item->name == dt.type_name) {
-        FoldEnumMemberValues(tm->typedef_item->typedef_type.enum_members,
-                             var.enum_values);
-        return;
-      }
-    }
+  const ModuleItem* item = ClassTypedefNamed(level, dt.type_name);
+  if (item != nullptr && item->typedef_type.kind == DataTypeKind::kEnum) {
+    FoldEnumMemberValues(item->typedef_type.enum_members, var.enum_values);
+    return;
   }
   if (const EnumTypeInfo* info = ctx.FindEnumType(dt.type_name)) {
     for (const auto& em : info->members)
@@ -72,15 +76,9 @@ void PopulateEnumDomain(const ClassMember* m, const ClassTypeInfo* level,
 bool DeclaredSignedness(const ClassMember* m, const ClassTypeInfo* level) {
   const DataType& dt = m->data_type;
   if (dt.kind != DataTypeKind::kNamed) return dt.is_signed;
-  for (const ClassTypeInfo* lvl = level; lvl != nullptr; lvl = lvl->parent) {
-    if (lvl->decl == nullptr) continue;
-    for (const ClassMember* tm : lvl->decl->members) {
-      if (tm->kind == ClassMemberKind::kTypedef &&
-          tm->typedef_item != nullptr && tm->typedef_item->name == dt.type_name)
-        return tm->typedef_item->typedef_type.is_signed;
-    }
-  }
-  return false;
+  const ModuleItem* item = ClassTypedefNamed(level, dt.type_name);
+  if (item == nullptr) return false;
+  return item->typedef_type.is_signed;
 }
 
 }  // namespace
@@ -95,8 +93,7 @@ RandInfo BuildRandMember(const ClassMember* m, const ClassTypeInfo* level,
   info.var.qualifier =
       m->is_randc ? RandQualifier::kRandc : RandQualifier::kRand;
   uint32_t width = EvalTypeWidth(m->data_type);
-  if (width == 0 && m->data_type.kind == DataTypeKind::kNamed)
-    width = ctx.FindTypeWidth(m->data_type.type_name);
+  if (width == 0) width = ctx.FindTypeWidth(m->data_type.type_name);
   info.var.width = width == 0 ? 32 : width;
   PopulateEnumDomain(m, level, ctx, info.var);
   info.var.is_signed = DeclaredSignedness(m, level);
@@ -193,9 +190,7 @@ bool TryComparisonConstraint(const Expr* rel, std::vector<RandInfo>& rands,
 
 static const ClassTypeInfo* StaticConstraintOwner(const ClassObject* obj,
                                                   std::string_view name) {
-  for (const auto* lvl = obj ? obj->type : nullptr; lvl != nullptr;
-       lvl = lvl->parent) {
-    if (!lvl->decl) continue;
+  for (const auto* lvl = obj->type; lvl != nullptr; lvl = lvl->parent) {
     for (const ClassMember* m : lvl->decl->members) {
       if (m->kind == ClassMemberKind::kConstraint && m->name == name)
         return m->is_static ? lvl : nullptr;
@@ -208,14 +203,13 @@ static const ClassTypeInfo* StaticConstraintOwner(const ClassObject* obj,
 
 void FoldComparison(std::vector<RandInfo>& rands, std::string_view name,
                     ConstraintKind kind, const Logic4Vec& cv, int64_t c) {
-  auto* ri = FindRand(rands, name);
-  if (ri == nullptr) return;
-  if (ri->var.is_real) {
-    FoldRealBound(*ri, kind,
+  RandInfo& ri = *FindRand(rands, name);
+  if (ri.var.is_real) {
+    FoldRealBound(ri, kind,
                   cv.is_real ? RealVecToDouble(cv) : static_cast<double>(c));
     return;
   }
-  FoldBound(*ri, kind, c);
+  FoldBound(ri, kind, c);
 }
 
 bool AnyRefsRandVar(const std::vector<Expr*>& list,
@@ -239,9 +233,7 @@ bool RefsRandVar(const Expr* e, std::vector<RandInfo>& rands) {
     return FindRand(rands, e->text) != nullptr || IsRandArray(e->text, rands);
   }
   if (e->kind == ExprKind::kMemberAccess) {
-    return e->lhs != nullptr && e->lhs->kind == ExprKind::kIdentifier &&
-           e->lhs->text == "this" && e->rhs != nullptr &&
-           e->rhs->kind == ExprKind::kIdentifier &&
+    return e->lhs->kind == ExprKind::kIdentifier && e->lhs->text == "this" &&
            FindRand(rands, e->rhs->text) != nullptr;
   }
   for (const Expr* sub : {e->lhs, e->rhs, e->base, e->index, e->index_end,
@@ -480,7 +472,6 @@ const ClassMember* FindNamedProperty(const ClassTypeInfo* type, SimContext& ctx,
                                      std::string_view name,
                                      const ClassTypeInfo** out_level) {
   for (const auto* lvl = type; lvl != nullptr; lvl = lvl->parent) {
-    if (!lvl->decl) continue;
     for (const ClassMember* m : lvl->decl->members) {
       if (m->kind == ClassMemberKind::kProperty &&
           std::string_view(m->name) == name && !IsClassHandleMember(m, ctx)) {
@@ -490,20 +481,6 @@ const ClassMember* FindNamedProperty(const ClassTypeInfo* type, SimContext& ctx,
     }
   }
   return nullptr;
-}
-
-std::string_view InlineRandomArgName(const Expr* arg) {
-  if (arg == nullptr) return {};
-  switch (arg->kind) {
-    case ExprKind::kIdentifier:
-      return arg->text;
-    case ExprKind::kSelect:
-      return InlineRandomArgName(arg->base);
-    case ExprKind::kMemberAccess:
-      return InlineRandomArgName(arg->rhs);
-    default:
-      return {};
-  }
 }
 
 void InvokePreRandomize(ClassObject* obj, const Expr* expr, SimContext& ctx,
@@ -571,7 +548,6 @@ RandInfo* FindRand(std::vector<RandInfo>& rands, std::string_view name) {
 void CollectRandVariables(const ClassTypeInfo* type, SimContext& ctx,
                           std::vector<RandInfo>& out) {
   for (const auto* lvl = type; lvl != nullptr; lvl = lvl->parent) {
-    if (!lvl->decl) continue;
     for (const ClassMember* m : lvl->decl->members) {
       if (m->kind == ClassMemberKind::kProperty &&
           (m->is_rand || m->is_randc) && !IsClassHandleMember(m, ctx))

@@ -32,7 +32,6 @@ constexpr int64_t kMaxDynamicElements = 256;
 const ClassMember* QueueMember(const ClassTypeInfo* type, std::string_view name,
                                SimContext& ctx, const ClassTypeInfo*& level) {
   for (const auto* t = type; t != nullptr; t = t->parent) {
-    if (t->decl == nullptr) continue;
     for (const ClassMember* m : t->decl->members) {
       if (m->kind != ClassMemberKind::kProperty || m->name != name) continue;
       if (!(m->is_rand || m->is_randc) || !IsQueuePropertyDecl(m, t, ctx))
@@ -114,8 +113,7 @@ bool FoldHardSizeRelations(const std::vector<Expr*>& rels, RandInfo& size,
     if (resolved == nullptr) continue;
     named = true;
     ConstraintExpr ce = TranslateRelation(resolved, rands, rc, true);
-    if (ce.kind == ConstraintKind::kSetMembership && ce.var_name == size.name &&
-        !ce.set_values.empty()) {
+    if (ce.kind == ConstraintKind::kSetMembership && !ce.set_values.empty()) {
       largest = std::min(largest, *std::max_element(ce.set_values.begin(),
                                                     ce.set_values.end()));
     }
@@ -280,7 +278,6 @@ const Expr* ResolveArraySizes(const Expr* rel, RandomizeCtx& rc) {
 
 void AddDynamicArrayVariables(std::vector<RandInfo>& rands, RandomizeCtx& rc) {
   for (const auto* lvl = rc.obj->type; lvl != nullptr; lvl = lvl->parent) {
-    if (!lvl->decl) continue;
     for (const ClassMember* m : lvl->decl->members) {
       if (m->kind != ClassMemberKind::kProperty || !(m->is_rand || m->is_randc))
         continue;
@@ -339,11 +336,10 @@ void WriteQueues(
     ClassObject* obj,
     std::unordered_map<std::string, std::vector<Logic4Vec>>& queues) {
   for (auto& [kBase, elements] : queues) {
-    auto it = obj->queue_properties.find(kBase);
-    if (it == obj->queue_properties.end() || it->second == nullptr) continue;
-    it->second->elements = std::move(elements);
-    it->second->AssignFreshIds();
-    ++it->second->generation;
+    QueueObject& queue = *obj->queue_properties.at(kBase);
+    queue.elements = std::move(elements);
+    queue.AssignFreshIds();
+    ++queue.generation;
   }
 }
 

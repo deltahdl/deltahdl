@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_constraint_places.h"
 
 using namespace delta;
 
@@ -160,6 +161,103 @@ TEST(ConstraintGuardsRun, TheGuardedSortEliminatesTheTailsConstraint) {
       "endmodule\n",
       f);
   EXPECT_EQ(out, "32 32 1\n");
+}
+
+TEST(ConstraintGuardsRun, EachPathToAHandleInAGuardIsFollowed) {
+  EXPECT_EQ(CountHeld("class E; int v; endclass\n"
+                      "class D; static E sh; E e; endclass\n"
+                      "class C;\n"
+                      "  typedef struct { int v; } s_t;\n"
+                      "  rand bit [3:0] x, y, z;\n"
+                      "  D a;\n"
+                      "  s_t p;\n"
+                      "  constraint c { (a.e.v == 0) -> x == 1;\n"
+                      "    (D::sh.v == 0) -> y == 2; (p.v == 3) -> z == 5; }\n"
+                      "endclass\n"
+                      "module t;\n"
+                      "  int ok;\n"
+                      "  function automatic int other();\n"
+                      "    D p = new;\n"
+                      "    return p == null;\n"
+                      "  endfunction\n"
+                      "  initial begin\n"
+                      "    static C o = new;\n"
+                      "    o.a = new;\n"
+                      "    o.a.e = new;\n"
+                      "    D::sh = new;\n"
+                      "    o.p.v = 3;\n"
+                      "    void'(other());\n"
+                      "    ok = o.randomize();\n"
+                      "    $display(\"%0d %0d %0d %0d\", ok, o.x, o.y, o.z);\n"
+                      "  end\n"
+                      "endmodule\n"),
+            "1 1 2 5\n");
+}
+
+const char* const kHeldPair =
+    "class E; int v = 4; endclass\n"
+    "class A;\n"
+    "  typedef struct { int v; } s_t;\n"
+    "  E e = new;\n"
+    "  s_t p;\n"
+    "endclass\n";
+
+TEST(ConstraintGuardsRun, AMemberOfAStructureInAGuardIsNoHandle) {
+  EXPECT_EQ(CountHeld(Tally(kHeldPair,
+                            "  typedef struct { int v; } in_t;\n"
+                            "  typedef struct { in_t q; } out_t;\n"
+                            "  A a = new;\n"
+                            "  out_t s;\n"
+                            "  rand bit [3:0] x, y, z, w;\n"
+                            "  constraint c { (this.a.p.v == 0) -> x == 1;\n"
+                            "    (a.e.v == 4) -> y == 2;\n"
+                            "    (a.p.v == 0) -> z == 3;\n"
+                            "    (s.q.v == 0) -> w == 5; }\n",
+                            "", "o.randomize()",
+                            "o.x == 1 && o.y == 2 && o.z == 3 && o.w == 5")),
+            "16\n");
+}
+
+TEST(ConstraintGuardsRun, ANullHandleAtTheHeadOfAPathFailsTheCall) {
+  EXPECT_EQ(CountHeld(Tally(kHeldPair,
+                            "  A a;\n"
+                            "  rand bit [3:0] x;\n"
+                            "  constraint c { (a.e.v == 4) -> x == 1; }\n",
+                            "", "o.randomize() == 0", "1")),
+            "16\n");
+}
+
+const char* const kFlag = "class N; bit v = 1; endclass\n";
+
+TEST(ConstraintGuardsRun, AHandleInAnArgumentOfAGuardIsRead) {
+  const std::string kRest =
+      "  rand bit [3:0] x;\n"
+      "  function bit f(bit b); return b; endfunction\n"
+      "  constraint k { f(n.v) -> x == 1; }\n";
+  EXPECT_EQ(CountHeld(Tally(kFlag, "  N n = new;\n" + kRest, "",
+                            "o.randomize()", "o.x == 1")),
+            "16\n");
+  EXPECT_EQ(CountHeld(Tally(kFlag, "  N n;\n" + kRest, "", "o.randomize() == 0",
+                            "1")),
+            "16\n");
+}
+
+TEST(ConstraintGuardsRun, ANullHandleInAConcatenationFailsTheCall) {
+  EXPECT_EQ(
+      CountHeld(Tally(kFlag,
+                      "  N n;\n"
+                      "  rand bit [3:0] x;\n"
+                      "  constraint k { ({n.v, 1'b1} == 3) -> x == 1; }\n",
+                      "", "o.randomize() == 0", "1")),
+      "16\n");
+}
+
+TEST(ConstraintGuardsRun, AReductionOperatorMayBeTheGuard) {
+  EXPECT_EQ(Held("  rand bit [3:0] x;\n"
+                 "  bit [3:0] s = 4'd2;\n"
+                 "  constraint k { (|s) -> x == 1; }\n",
+                 "o.x == 1"),
+            "16\n");
 }
 
 }  // namespace
