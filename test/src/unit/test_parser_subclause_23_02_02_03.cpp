@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
-#include <string>
+#include <format>
 
 #include "fixture_parser.h"
 #include "helpers_reported_error.h"
@@ -356,9 +356,11 @@ TEST(PortDeclParsing, AnImplicitTypeTakesEveryPackedDimension) {
         Header{"input signed [1:0][3:0] a", Direction::kInput, true, 1},
         Header{"input var [1:0][3:0] a", Direction::kInput, false, 1}}) {
     SCOPED_TRACE(each.ports);
-    const std::string kList = "(" + std::string(each.ports) + "); ";
-    auto r = Parse("module m" + kList + "endmodule\ninterface i" + kList +
-                   "endinterface\nprogram p" + kList + "endprogram\n");
+    auto r =
+        Parse(std::format("module m({0}); endmodule\n"
+                          "interface i({0}); endinterface\n"
+                          "program p({0}); endprogram\n",
+                          each.ports));
     EXPECT_FALSE(r.has_errors);
     for (const ModuleDecl* decl :
          {r.cu->modules[0], r.cu->interfaces[0], r.cu->programs[0]}) {
