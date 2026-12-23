@@ -85,8 +85,6 @@ struct Net {
   std::vector<bool> switch_charges;
 };
 
-NetStrength CombineAmbiguousStrength(NetStrength a, NetStrength b);
-
 NetStrength CombineAmbigWithUnambig(NetStrength ambig, uint8_t vu, uint8_t su);
 
 Logic4Word ResolveWireWord(Logic4Word a, Logic4Word b);

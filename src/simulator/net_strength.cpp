@@ -6,21 +6,6 @@
 
 namespace delta {
 
-NetStrength CombineAmbiguousStrength(NetStrength a, NetStrength b) {
-  auto hi = [](Strength x, Strength y) {
-    return static_cast<uint8_t>(x) > static_cast<uint8_t>(y) ? x : y;
-  };
-  auto lo = [](Strength x, Strength y) {
-    return static_cast<uint8_t>(x) < static_cast<uint8_t>(y) ? x : y;
-  };
-  NetStrength r;
-  r.s0_hi = hi(a.s0_hi, b.s0_hi);
-  r.s1_hi = hi(a.s1_hi, b.s1_hi);
-  r.s0_lo = lo(a.s0_lo, b.s0_lo);
-  r.s1_lo = lo(a.s1_lo, b.s1_lo);
-  return r;
-}
-
 Logic4Word ResolveWireWord(Logic4Word a, Logic4Word b) {
   uint64_t a_z = ~a.aval & a.bval;
   uint64_t b_z = ~b.aval & b.bval;

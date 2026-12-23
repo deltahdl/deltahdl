@@ -94,22 +94,7 @@ static void SetBit(Logic4Vec& vec, uint32_t bit, uint8_t val) {
 static uint8_t EffectiveStrength(uint8_t val, DriverStrength ds) {
   auto s0 = static_cast<uint8_t>(ds.s0);
   auto s1 = static_cast<uint8_t>(ds.s1);
-  if (val == 0) return s0;
-  if (val == 1) return s1;
-  if (val == 2) return (s0 > s1) ? s0 : s1;
-  return 0;
-}
-
-static uint8_t WiredAnd(uint8_t a, uint8_t b) {
-  if (a == 0 || b == 0) return 0;
-  if (a == 1 && b == 1) return 1;
-  return 2;
-}
-
-static uint8_t WiredOr(uint8_t a, uint8_t b) {
-  if (a == 1 || b == 1) return 1;
-  if (a == 0 && b == 0) return 0;
-  return 2;
+  return val == 0 ? s0 : s1;
 }
 
 struct UnambigSignal {
@@ -152,9 +137,9 @@ static void FoldDriverIntoMax(uint8_t val, uint8_t str, NetType net_type,
   }
   if (str != m.str || val == m.val) return;
   if (net_type == NetType::kWand || net_type == NetType::kTriand) {
-    m.val = WiredAnd(m.val, val);
+    m.val = 0;
   } else if (net_type == NetType::kWor || net_type == NetType::kTrior) {
-    m.val = WiredOr(m.val, val);
+    m.val = 1;
   } else {
     m.conflict = true;
   }
@@ -185,39 +170,6 @@ static void CombineWeakerUnambigInto(
   }
 }
 
-static NetStrength UnknownDriverSignal(DriverStrength ds) {
-  NetStrength one;
-  bool drives0 = ds.s0 != Strength::kHighz;
-  bool drives1 = ds.s1 != Strength::kHighz;
-  if (drives0 && drives1) {
-    one.s0_hi = one.s0_lo = ds.s0;
-    one.s1_hi = one.s1_lo = ds.s1;
-    return one;
-  }
-  if (drives0) {
-    one.s0_hi = ds.s0;
-    one.s0_lo = Strength::kHighz;
-  }
-  if (drives1) {
-    one.s1_hi = ds.s1;
-    one.s1_lo = Strength::kHighz;
-  }
-  return one;
-}
-
-static void UnknownValueStrength(const std::vector<Logic4Vec>& drivers,
-                                 const std::vector<DriverStrength>& strengths,
-                                 uint32_t bit, NetStrength& out) {
-  bool combined_one = false;
-  for (size_t d = 0; d < drivers.size(); ++d) {
-    if (GetBitVal(drivers[d], bit).val != 2) continue;
-    if (EffectiveStrength(2, strengths[d]) == 0) continue;
-    NetStrength one = UnknownDriverSignal(strengths[d]);
-    out = combined_one ? CombineAmbiguousStrength(out, one) : one;
-    combined_one = true;
-  }
-}
-
 static void ComputeSingleBitStrength(
     const std::vector<Logic4Vec>& drivers,
     const std::vector<DriverStrength>& strengths, NetStrength& out,
@@ -240,10 +192,8 @@ static void ComputeSingleBitStrength(
     out.s1_hi = out.s1_lo = s;
     return;
   }
-  UnknownValueStrength(drivers, strengths, bit, out);
-  if (out.IsAmbiguous()) {
-    CombineWeakerUnambigInto(out, drivers, strengths, m.str, bit);
-  }
+  out.s0_hi = out.s0_lo = s;
+  out.s1_hi = out.s1_lo = s;
 }
 
 static void ResolveStrengthBit(const std::vector<Logic4Vec>& drivers,

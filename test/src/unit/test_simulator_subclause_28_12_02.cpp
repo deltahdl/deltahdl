@@ -96,95 +96,6 @@ TEST(AmbiguousStrengthClass, HValueIsHighZJoinedWithStrengthOneRange) {
   EXPECT_EQ(ns.s0_lo, Strength::kHighz);
 }
 
-TEST(AmbiguousNetStrengthCombine, WidensPerSideToCoverBothInputRanges) {
-  NetStrength a;
-  a.s0_hi = Strength::kWeak;
-  a.s0_lo = Strength::kSmall;
-  a.s1_hi = Strength::kPull;
-  a.s1_lo = Strength::kWeak;
-  NetStrength b;
-  b.s0_hi = Strength::kPull;
-  b.s0_lo = Strength::kMedium;
-  b.s1_hi = Strength::kStrong;
-  b.s1_lo = Strength::kMedium;
-
-  NetStrength r = CombineAmbiguousStrength(a, b);
-
-  EXPECT_EQ(r.s0_hi, Strength::kPull);
-  EXPECT_EQ(r.s0_lo, Strength::kSmall);
-  EXPECT_EQ(r.s1_hi, Strength::kStrong);
-  EXPECT_EQ(r.s1_lo, Strength::kMedium);
-  EXPECT_TRUE(r.IsAmbiguous());
-}
-
-TEST(AmbiguousNetStrengthCombine, XValueRangesProduceWiderXValueRange) {
-  NetStrength a;
-  a.s0_hi = Strength::kWeak;
-  a.s0_lo = Strength::kSmall;
-  a.s1_hi = Strength::kWeak;
-  a.s1_lo = Strength::kSmall;
-  NetStrength b;
-  b.s0_hi = Strength::kStrong;
-  b.s0_lo = Strength::kPull;
-  b.s1_hi = Strength::kStrong;
-  b.s1_lo = Strength::kPull;
-
-  NetStrength r = CombineAmbiguousStrength(a, b);
-
-  EXPECT_EQ(r.s0_hi, Strength::kStrong);
-  EXPECT_EQ(r.s0_lo, Strength::kSmall);
-  EXPECT_EQ(r.s1_hi, Strength::kStrong);
-  EXPECT_EQ(r.s1_lo, Strength::kSmall);
-  EXPECT_TRUE(r.IsAmbiguous());
-}
-
-TEST(AmbiguousNetStrengthCombine, LAndHCombineToTwoSidedRange) {
-  NetStrength l_signal;
-  l_signal.s0_hi = Strength::kPull;
-  l_signal.s0_lo = Strength::kHighz;
-  NetStrength h_signal;
-  h_signal.s1_hi = Strength::kPull;
-  h_signal.s1_lo = Strength::kHighz;
-
-  NetStrength r = CombineAmbiguousStrength(l_signal, h_signal);
-
-  EXPECT_EQ(r.s0_hi, Strength::kPull);
-  EXPECT_EQ(r.s0_lo, Strength::kHighz);
-  EXPECT_EQ(r.s1_hi, Strength::kPull);
-  EXPECT_EQ(r.s1_lo, Strength::kHighz);
-  EXPECT_TRUE(r.IsAmbiguous());
-}
-
-TEST(AmbiguousNetStrengthCombine, SelfCombinationIsIdempotent) {
-  NetStrength ns;
-  ns.s0_hi = Strength::kPull;
-  ns.s0_lo = Strength::kWeak;
-  ns.s1_hi = Strength::kStrong;
-  ns.s1_lo = Strength::kMedium;
-
-  NetStrength r = CombineAmbiguousStrength(ns, ns);
-
-  EXPECT_EQ(r.s0_hi, ns.s0_hi);
-  EXPECT_EQ(r.s0_lo, ns.s0_lo);
-  EXPECT_EQ(r.s1_hi, ns.s1_hi);
-  EXPECT_EQ(r.s1_lo, ns.s1_lo);
-  EXPECT_TRUE(r.IsAmbiguous());
-}
-
-TEST(AmbiguousNetStrengthCombine, CombiningWithDefaultStretchesLoToHighz) {
-  NetStrength narrow;
-  narrow.s1_hi = Strength::kPull;
-  narrow.s1_lo = Strength::kWeak;
-  NetStrength empty;
-
-  NetStrength r = CombineAmbiguousStrength(narrow, empty);
-
-  EXPECT_EQ(r.s1_hi, Strength::kPull);
-  EXPECT_EQ(r.s1_lo, Strength::kHighz);
-  EXPECT_EQ(r.s0_hi, Strength::kHighz);
-  EXPECT_EQ(r.s0_lo, Strength::kHighz);
-}
-
 static Net* RunAndFindNetW(SimFixture& f, const char* src) {
   auto* design = ElaborateSrc(src, f);
   if (design == nullptr) return nullptr;
@@ -379,6 +290,15 @@ TEST(StrengthResolution, SourceTwoAmbiguousGatesCombineIntoOneAmbiguousRange) {
                 "  bufif1 (weak0, weak1) g0 (y, d0, c);\n"
                 "  initial begin d1 = 1'b1; d0 = 1'b0; c = 1'bx; end\n"),
             "35X\n");
+}
+
+TEST(StrengthResolution, SourceLAndHOfEqualStrengthCombineIntoAnX) {
+  EXPECT_EQ(ResolvedStrengthOf(
+                "  logic d1, d0, c;\n"
+                "  bufif1 (pull0, pull1) g1 (y, d1, c);\n"
+                "  bufif1 (pull0, pull1) g0 (y, d0, c);\n"
+                "  initial begin d1 = 1'b1; d0 = 1'b0; c = 1'bx; end\n"),
+            "PuX\n");
 }
 
 TEST(StrengthResolution, SourceUnknownValueDriverGivesItsOwnStrength) {

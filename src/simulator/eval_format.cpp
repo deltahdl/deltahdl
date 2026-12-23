@@ -184,7 +184,7 @@ std::string FormatStrength(const NetStrength& ns) {
     return std::string(StrengthMnemonic(hi)) + ambiguous;
   }
 
-  if (hi == lo) return std::string(StrengthMnemonic(hi)) + known;
+  if (!ns.IsAmbiguous()) return std::string(StrengthMnemonic(hi)) + known;
   return std::string(1, static_cast<char>('0' + hi)) +
          static_cast<char>('0' + lo) + known;
 }
