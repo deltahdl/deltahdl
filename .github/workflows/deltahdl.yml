@@ -3040,9 +3040,7 @@ jobs:
           --num-workers "$(( $(nproc) - 1 ))"
           lib/python/ test/scripts/ test/lib/python/
   prune-ccache:
-    if: >-
-      !cancelled()
-      && github.ref_name == 'main'
+    if: always() && github.ref_name == 'main'
     needs:
       - build-integration-tests-for-coverage
       - clang-include-cleaner-headers
