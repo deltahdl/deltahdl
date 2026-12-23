@@ -581,7 +581,7 @@ QueueObject* ResolveStructDynMember(const Expr* access, SimContext& ctx,
   if (!write) {
     QueueObject* held = DynMemberQueue(
         ExtractBitField(arena, *root.value, offset, field->width), ctx);
-    return held != nullptr ? held : DynMemberEmpty(*field);
+    return held != nullptr ? held : DynMemberEmpty(*field, ctx);
   }
   QueueObject* copy = DynMemberForWrite(*root.value, offset, *field, ctx);
   if (root.var != nullptr) root.var->NotifyWatchers();

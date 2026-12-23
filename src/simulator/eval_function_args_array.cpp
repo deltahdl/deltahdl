@@ -343,8 +343,9 @@ static bool TryBindQueueArg(QueueObject* src_q, const QueueFormal& site,
   if (dim != nullptr && !IsQueueDim(dim)) {
     return BindQueueToFixedFormal(src_q, formal, ctx, arena, site.loc);
   }
-  auto* dst_q = ctx.CreateQueue(formal.name, src_q->elem_width, src_q->max_size,
-                                src_q->is_4state);
+  auto* dst_q = ctx.CreateQueue(
+      formal.name, src_q->elem_width, src_q->max_size,
+      IntegralElementIs4State(formal.data_type, src_q->is_4state, ctx));
   dst_q->is_signed = DeclaredTypeIsSigned(formal.data_type, ctx);
   ShapePackedElements(&formal.data_type, dst_q, ctx, arena);
   dst_q->element_kind = DeclaredElementKind(formal.data_type, ctx);

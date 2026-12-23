@@ -128,11 +128,12 @@ static bool CreateBlockQueue(const Stmt* stmt, uint32_t elem_width,
         static_cast<int64_t>(EvalExpr(dim->rhs, ctx, arena).ToUint64());
     if (auto size = QueueBoundMaxSize(bound)) max_size = *size;
   }
-  auto* q = ctx.CreateQueue(stmt->var_name, elem_width, max_size,
-                            Is4stateType(stmt->var_decl_type.kind));
-  q->is_signed = DeclaredTypeIsSigned(stmt->var_decl_type, ctx);
-  q->holds_class_handles =
-      !DeclaredClassKey(stmt->var_decl_type, ctx, arena).empty();
+  const DataType& type = stmt->var_decl_type;
+  auto* q = ctx.CreateQueue(
+      stmt->var_name, elem_width, max_size,
+      IntegralElementIs4State(type, Is4stateType(type.kind), ctx));
+  q->is_signed = DeclaredTypeIsSigned(type, ctx);
+  q->holds_class_handles = !DeclaredClassKey(type, ctx, arena).empty();
   MarkElementQueues(stmt, q, ctx, arena);
   return true;
 }

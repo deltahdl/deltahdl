@@ -62,6 +62,13 @@ ElementKind ConstantElementKind(const DataType& type, SimContext& ctx) {
   return KindOfType(AssocConstantKindOf(type, ctx), type, ctx);
 }
 
+bool IntegralElementIs4State(const DataType& type, bool otherwise,
+                             SimContext& ctx) {
+  return DeclaredElementKind(type, ctx) == ElementKind::kIntegral
+             ? DeclaredTypeIs4State(type, ctx)
+             : otherwise;
+}
+
 void RecordAssocElementType(AssocArrayObject* aa, DataTypeKind kind,
                             const StructTypeInfo* layout) {
   aa->element_layout = layout;

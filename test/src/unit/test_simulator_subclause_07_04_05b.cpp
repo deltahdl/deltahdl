@@ -599,4 +599,123 @@ TEST(ArrayRowIndexing, ARowPastADynamicArraysEndLeavesTheArrayAsItWas) {
   EXPECT_FALSE(f.has_errors);
 }
 
+constexpr std::string_view kQueueElementTypes =
+    "typedef logic [3:0] n_t; typedef bit [3:0] b_t;\n"
+    "typedef enum logic [1:0] {L0, L1} e4_t; typedef enum {A, B} e2_t;\n"
+    "typedef struct packed {logic [1:0] a; bit [1:0] b;} p4_t;\n"
+    "typedef struct packed {bit [1:0] a; bit [1:0] b;} p2_t;\n";
+
+TEST(QueueElementInvalidIndex,
+     AMissingElementOfABlocksQueueReadsTheValueOfItsNamedType) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(std::string(kQueueElementTypes) +
+                     "module t;\n"
+                     "  initial begin\n"
+                     "    n_t n[$]; e4_t g[$]; p4_t q[$];\n"
+                     "    b_t b[$]; e2_t e[$]; p2_t p[$];\n"
+                     "    $display(\"%b %b %b\", n[0], g[0], q[0]);\n"
+                     "    $display(\"%b %0d %b\", b[0], e[0], p[0]);\n"
+                     "    n.push_back(5); b.push_back(6);\n"
+                     "    $display(\"%b %b %b %b\", n[0], n[1], b[0], b[1]);\n"
+                     "  end\n"
+                     "endmodule\n",
+                 f),
+      "xxxx xx xxxx\n"
+      "0000 0 0000\n"
+      "0101 xxxx 0110 0000\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(QueueElementInvalidIndex,
+     AMissingElementOfABlocksQueueReadsTheValueOfItsTypeWrittenInPlace) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(std::string(kQueueElementTypes) +
+                     "module t;\n"
+                     "  initial begin\n"
+                     "    struct packed {logic [1:0] x; bit [1:0] y;} r[$];\n"
+                     "    struct packed {bit [1:0] x; bit [1:0] y;} s[$];\n"
+                     "    enum n_t {C, D} u[$];\n"
+                     "    enum bit [3:0] {E, F} v[$];\n"
+                     "    $display(\"%b %b %b %b\", r[0], u[0], s[0], v[0]);\n"
+                     "  end\n"
+                     "endmodule\n",
+                 f),
+      "xxxx xxxx 0000 0000\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(QueueElementInvalidIndex,
+     AMissingElementOfASubroutinesQueueReadsTheValueOfItsNamedType) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(std::string(kQueueElementTypes) +
+                           "module t;\n"
+                           "  function automatic void f();\n"
+                           "    n_t n[$]; b_t b[$];\n"
+                           "    $display(\"%b %b\", n[2], b[2]);\n"
+                           "  endfunction\n"
+                           "  initial f();\n"
+                           "endmodule\n",
+                       f),
+            "xxxx 0000\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(QueueElementInvalidIndex,
+     AMissingElementOfAStructuresQueueReadsTheValueOfItsNamedType) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          std::string(kQueueElementTypes) +
+              "typedef struct {n_t n[$]; e4_t g[$]; p4_t q[]; b_t b[$]; e2_t "
+              "e[$];\n"
+              "                p2_t p[];} s_t;\n"
+              "module t;\n"
+              "  s_t v;\n"
+              "  initial begin\n"
+              "    $display(\"%b %b %b\", v.n[0], v.g[0], v.q[0]);\n"
+              "    $display(\"%b %0d %b\", v.b[0], v.e[0], v.p[0]);\n"
+              "    v.n.push_back(5); v.b.push_back(6);\n"
+              "    v.q = new[1]; v.p = new[1];\n"
+              "    $display(\"%b %b %b %b\", v.n[0], v.n[1], v.b[0], v.b[1]);\n"
+              "    $display(\"%b %b %b %b\", v.q[0], v.q[1], v.p[0], v.p[1]);\n"
+              "  end\n"
+              "endmodule\n",
+          f),
+      "xxxx xx xxxx\n"
+      "0000 0 0000\n"
+      "0101 xxxx 0110 0000\n"
+      "xxxx xxxx 0000 0000\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(QueueElementInvalidIndex,
+     AMissingElementOfAQueueFormalReadsTheValueOfTheFormalsType) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          std::string(kQueueElementTypes) +
+              "module t;\n"
+              "  int i[$] = '{1, 2};\n"
+              "  n_t n[$] = '{1, 2};\n"
+              "  function automatic void two(int a[$]);\n"
+              "    $display(\"%0d %0d %0d\", a.size(), a[0], a[9]);\n"
+              "  endfunction\n"
+              "  function automatic void four(n_t a[$]);\n"
+              "    $display(\"%0d %b %b\", a.size(), a[0], a[9]);\n"
+              "  endfunction\n"
+              "  initial begin\n"
+              "    two(i); four(n);\n"
+              "    two(i.find with (item > 1)); four(n.find with (item > 1));\n"
+              "  end\n"
+              "endmodule\n",
+          f),
+      "2 1 0\n"
+      "2 0001 xxxx\n"
+      "1 2 0\n"
+      "1 0010 xxxx\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

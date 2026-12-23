@@ -128,7 +128,7 @@ const QueueObject* DynamicElements(const Logic4Vec& value,
                                    SimContext& ctx) {
   const QueueObject* held = DynMemberQueue(
       ExtractBitField(ctx.GetArena(), value, offset, f.width), ctx);
-  return held != nullptr ? held : DynMemberEmpty(f);
+  return held != nullptr ? held : DynMemberEmpty(f, ctx);
 }
 
 bool DynamicMembersEqual(const StructTypeInfo& layout, uint32_t base,

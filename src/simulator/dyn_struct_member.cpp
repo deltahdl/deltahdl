@@ -31,16 +31,6 @@ DataTypeKind MemberElementType(const StructFieldInfo& field,
              : field.type_kind;
 }
 
-QueueObject EmptyOf(const StructFieldInfo& field, DataTypeKind kind) {
-  QueueObject queue;
-  queue.elem_width = field.dyn_elem_width;
-  queue.is_4state = Is4stateType(field.type_kind);
-  queue.is_signed = field.is_signed;
-  queue.max_size = field.dyn_max_size;
-  queue.element_kind = StoredKindOf(kind, field.nested);
-  return queue;
-}
-
 bool ElementIs4State(const StructFieldInfo& field, DataTypeKind kind,
                      SimContext& ctx) {
   const bool kPackedMembers =
@@ -48,6 +38,18 @@ bool ElementIs4State(const StructFieldInfo& field, DataTypeKind kind,
   if (kPackedMembers || kind == DataTypeKind::kEnum)
     return !NonexistentMemberIsZero(field, ctx);
   return Is4stateType(kind);
+}
+
+QueueObject EmptyOf(const StructFieldInfo& field, SimContext& ctx) {
+  const DataTypeKind kKind = MemberElementType(field, ctx);
+  QueueObject queue;
+  queue.elem_width = field.dyn_elem_width;
+  queue.is_signed = field.is_signed;
+  queue.max_size = field.dyn_max_size;
+  queue.element_kind = StoredKindOf(kKind, field.nested);
+  queue.is_4state = queue.element_kind == ElementKind::kIntegral &&
+                    ElementIs4State(field, kKind, ctx);
+  return queue;
 }
 
 AssocArrayObject EmptyAssocOf(const StructFieldInfo& field, SimContext& ctx) {
@@ -127,22 +129,21 @@ QueueObject* DynMemberQueue(const Logic4Vec& handle, const SimContext& ctx) {
   return HeldEntry(ctx.DynMemberTable(), handle);
 }
 
-QueueObject* DynMemberEmpty(const StructFieldInfo& field) {
-  static std::map<std::tuple<uint32_t, DataTypeKind, bool, int32_t>,
+QueueObject* DynMemberEmpty(const StructFieldInfo& field, SimContext& ctx) {
+  static std::map<std::tuple<uint32_t, ElementKind, bool, bool, int32_t>,
                   std::unique_ptr<QueueObject>>
       empties;
-  auto& slot = empties[{field.dyn_elem_width, field.type_kind, field.is_signed,
-                        field.dyn_max_size}];
-  if (slot == nullptr)
-    slot = std::make_unique<QueueObject>(EmptyOf(field, field.type_kind));
+  const QueueObject kEmpty = EmptyOf(field, ctx);
+  auto& slot = empties[{kEmpty.elem_width, kEmpty.element_kind,
+                        kEmpty.is_4state, kEmpty.is_signed, kEmpty.max_size}];
+  if (slot == nullptr) slot = std::make_unique<QueueObject>(kEmpty);
   return slot.get();
 }
 
 QueueObject* NewDynMember(const StructFieldInfo& field, Logic4Vec& handle,
                           SimContext& ctx) {
   Arena& arena = ctx.GetArena();
-  auto* queue =
-      arena.Create<QueueObject>(EmptyOf(field, MemberElementType(field, ctx)));
+  auto* queue = arena.Create<QueueObject>(EmptyOf(field, ctx));
   handle = Enter(ctx.DynMemberTable(), queue, field.width, arena);
   return queue;
 }
@@ -154,8 +155,7 @@ QueueObject* DynMemberForWrite(Logic4Vec& holder, uint32_t offset,
       DynMemberQueue(ExtractBitField(arena, holder, offset, field.width), ctx);
   QueueObject* copy = held != nullptr
                           ? arena.Create<QueueObject>(*held)
-                          : arena.Create<QueueObject>(
-                                EmptyOf(field, MemberElementType(field, ctx)));
+                          : arena.Create<QueueObject>(EmptyOf(field, ctx));
   DepositBitField(holder, offset,
                   Enter(ctx.DynMemberTable(), copy, field.width, arena),
                   field.width);

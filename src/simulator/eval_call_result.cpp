@@ -449,7 +449,7 @@ static ReturnedAggregate AggregateOfMemberBits(const StructFieldInfo& field,
   }
   if (field.is_dynamic) {
     const QueueObject* held = DynMemberQueue(bits, ctx);
-    if (held == nullptr) held = DynMemberEmpty(field);
+    if (held == nullptr) held = DynMemberEmpty(field, ctx);
     agg.elem_width = held->elem_width;
     for (const Logic4Vec& elem : held->elements)
       agg.elements.push_back(OwnRhsWords(elem, arena));

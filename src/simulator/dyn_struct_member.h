@@ -14,7 +14,7 @@ struct StructMember;
 
 QueueObject* DynMemberQueue(const Logic4Vec& handle, const SimContext& ctx);
 
-QueueObject* DynMemberEmpty(const StructFieldInfo& field);
+QueueObject* DynMemberEmpty(const StructFieldInfo& field, SimContext& ctx);
 
 QueueObject* NewDynMember(const StructFieldInfo& field, Logic4Vec& handle,
                           SimContext& ctx);

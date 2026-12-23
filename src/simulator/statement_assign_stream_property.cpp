@@ -448,7 +448,7 @@ void UnpackTargets::AddPiece(const StreamedPiece& piece,
     plan_.names_an_assoc = true;
   } else if (field.is_dynamic) {
     const QueueObject* held = DynMemberQueue(kPiece.read(), env_.ctx);
-    if (held == nullptr) held = DynMemberEmpty(field);
+    if (held == nullptr) held = DynMemberEmpty(field, env_.ctx);
     AddQueue(*held, {}, [piece, holder, env = env_](const QueueObject& filled) {
       Logic4Vec whole = OwnRhsWords(holder.read(), env.arena);
       ReplaceElements(
