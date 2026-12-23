@@ -167,6 +167,18 @@ inline PlaceCounts CountThroughTheEnd(const std::string& src) {
   return {CountedLines(out, "PASS"), CountedLines(out, "FAIL")};
 }
 
+inline PlaceCounts CountBeforeAFourthTick(const std::string& property) {
+  return CountThroughTheEnd(
+      "module t;\n"
+      "  logic clk = 0, done = 0;\n"
+      "  always #5 clk = ~clk;\n"
+      "  initial begin #27 done = 1; #5 $finish; end\n"
+      "  assert property (@(posedge clk) " +
+      property +
+      ") $display(\"PASS\"); else $display(\"FAIL\");\n"
+      "endmodule\n");
+}
+
 struct PlacedProperty {
   const char* body;
   PlaceCounts asserted;

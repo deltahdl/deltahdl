@@ -38,7 +38,6 @@ static const StructFieldInfo* FindMember(const StructTypeInfo& layout,
 }
 
 static const StructFieldInfo* MemberOfPath(const Expr* e, SimContext& ctx) {
-  if (e->rhs == nullptr) return nullptr;
   const StructTypeInfo* base = nullptr;
   if (e->lhs->kind == ExprKind::kIdentifier) {
     base = StructLayoutOfName(e->lhs->text, ctx);

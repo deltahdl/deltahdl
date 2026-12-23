@@ -177,9 +177,8 @@ static const Expr* ConnectedInterfaceInstance(const Expr* conn,
   if (conn == nullptr) return nullptr;
   if (conn->kind == ExprKind::kIdentifier || IsInstanceElement(conn))
     return conn;
-  if (conn->kind != ExprKind::kMemberAccess || conn->lhs == nullptr ||
-      conn->lhs->kind != ExprKind::kIdentifier || conn->rhs == nullptr ||
-      conn->rhs->kind != ExprKind::kIdentifier || cu == nullptr) {
+  if (conn->kind != ExprKind::kMemberAccess ||
+      conn->lhs->kind != ExprKind::kIdentifier) {
     return nullptr;
   }
   for (const ModuleDecl* ifc : cu->interfaces) {
@@ -337,16 +336,11 @@ bool Lowerer::AliasInterfaceArrayPort(const RtlirModuleInst& inst,
                                       const RtlirPort& port,
                                       const std::string& port_key) {
   const Expr* conn = binding.connection;
-  if (conn == nullptr || conn->kind != ExprKind::kIdentifier ||
-      port_parent_ == nullptr) {
-    return false;
-  }
+  if (conn == nullptr || conn->kind != ExprKind::kIdentifier) return false;
   const RtlirUnpackedDim& dim = port.unpacked_dims[0];
   int64_t step = dim.left <= dim.right ? 1 : -1;
   for (const RtlirModuleInst& element : port_parent_->children) {
-    if (element.array.name != conn->text || element.resolved == nullptr) {
-      continue;
-    }
+    if (element.array.name != conn->text) continue;
     int64_t position = element.array.index - element.array.left;
     if (position < 0) position = -position;
     if (position >= static_cast<int64_t>(dim.Size())) continue;
@@ -423,21 +417,20 @@ static bool ConnectionDimShape(const Expr* conn, SimContext& ctx, Arena& arena,
                                UnpackedDimShape& out) {
   size_t depth = 0;
   const Expr* root = conn;
-  while (root->kind == ExprKind::kSelect && root->base != nullptr &&
-         root->index_end == nullptr) {
+  while (root->kind == ExprKind::kSelect && root->index_end == nullptr) {
     root = root->base;
     ++depth;
   }
   std::string_view key = ArrayRootKey(root, arena);
   const ArrayInfo* info = key.empty() ? nullptr : ctx.FindArrayInfo(key);
-  if (info == nullptr || info->is_dynamic || info->is_queue) return false;
+  if (info == nullptr || info->is_dynamic) return false;
   if (info->dim_sizes.empty()) {
     out = {info->lo, info->size, info->is_descending};
     return depth == 0;
   }
   if (depth >= info->dim_sizes.size()) return false;
   out = {info->dim_los[depth], info->dim_sizes[depth],
-         depth < info->dim_descending.size() && info->dim_descending[depth]};
+         info->dim_descending[depth]};
   return true;
 }
 

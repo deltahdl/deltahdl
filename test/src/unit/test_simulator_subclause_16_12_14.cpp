@@ -216,4 +216,11 @@ TEST(AbortProperty, AsynchronousRejectSeesAChangeOfAPackagesVariable) {
   EXPECT_EQ(f.ctx.FindVariable("fails")->value.ToUint64(), 1u);
 }
 
+TEST(AbortProperty, AnAbortDecidesAnAttemptThatNoLaterTickReaches) {
+  EXPECT_EQ(CountBeforeAFourthTick("accept_on (done) s_nexttime[3] 1'b1"),
+            (PlaceCounts{3, 0}));
+  EXPECT_EQ(CountBeforeAFourthTick("reject_on (done) nexttime[3] 1'b1"),
+            (PlaceCounts{0, 3}));
+}
+
 }  // namespace

@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
 
@@ -314,6 +315,93 @@ TEST(UnpackedArrayPortsAndArraysOfInstancesSimulation,
       "endmodule\n",
       f);
   EXPECT_EQ(out, "hi hi 96 66\n");
+}
+
+TEST(UnpackedArrayPortsAndArraysOfInstancesSimulation,
+     AnInterfaceArrayPortRefusesEachOtherConnection) {
+  SimFixture f;
+  RunCapture(
+      "interface ifc; logic [1:0] a; endinterface\n"
+      "module user(ifc p[2]); endmodule\n"
+      "module top;\n"
+      "  logic x;\n"
+      "  ifc ia[3]();\n"
+      "  user u1(.p());\n"
+      "  user u2(.p(x + 1));\n"
+      "  user u3(.p(ia));\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "interface port 'p' of module 'user' cannot be "
+                            "left unconnected",
+                            6, "23.3.3.4"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "interface port 'p' must be connected to an "
+                            "interface instance or interface port",
+                            7, "23.3.3.4"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "unpacked array port 'p' requires a matching "
+                            "unpacked array connection",
+                            7, "23.3.3.5"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "unpacked array port 'p' dimension 0 has size 2 "
+                            "but connection has size 3",
+                            8, "23.3.3.5"));
+}
+
+TEST(UnpackedArrayPortsAndArraysOfInstancesSimulation,
+     AnInterfaceArrayPortThatDescendsTakesAnAscendingArray) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("interface ifc; int a; endinterface\n"
+                       "module user(ifc p[2:1]);\n"
+                       "  initial #1 $display(\"%0d %0d\", p[2].a, p[1].a);\n"
+                       "endmodule\n"
+                       "module top;\n"
+                       "  ifc ia[2]();\n"
+                       "  initial begin ia[0].a = 1; ia[1].a = 2; end\n"
+                       "  user u(ia);\n"
+                       "endmodule\n",
+                       f),
+            "1 2\n");
+}
+
+TEST(UnpackedArrayPortsAndArraysOfInstancesSimulation,
+     AnArrayPortTakesASliceARowADynamicArrayAndAQueue) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module child(input var int i[2]); endmodule\n"
+      "module top;\n"
+      "  int a[4] = '{5, 6, 7, 8};\n"
+      "  int m[2][1:0] = '{'{1, 2}, '{3, 4}};\n"
+      "  int d[] = '{9, 10};\n"
+      "  int q[$] = '{11, 12};\n"
+      "  child u1(a[1:2]);\n"
+      "  child u2(m[1]);\n"
+      "  child u3(d);\n"
+      "  child u4(q);\n"
+      "  initial #1 $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\",\n"
+      "      u1.i[0], u1.i[1], u2.i[0], u2.i[1],\n"
+      "      u3.i[0], u3.i[1], u4.i[0], u4.i[1]);\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_EQ(out, "6 7 3 4 9 10 11 12\n");
+}
+
+TEST(UnpackedArrayPortsAndArraysOfInstancesSimulation,
+     AnArrayPortRefusesAnElementOfATwoDimensionalArray) {
+  SimFixture f;
+  RunCapture(
+      "module child(input var int i[2]); endmodule\n"
+      "module top;\n"
+      "  int m[2][3];\n"
+      "  child u(m[0][0]);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "unpacked array port 'i' has 1 unpacked "
+                            "dimension(s) but connection has 0",
+                            4, "23.3.3.5"));
 }
 
 }  // namespace

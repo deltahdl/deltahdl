@@ -808,4 +808,19 @@ TEST(KeyedElementArrayPattern, AScopedTypeKeyFillsTheElementsOfItsType) {
   }
 }
 
+TEST(ArrayLiteralSim, ADeclarationsSliceOfTheWrongSizeIsAnError) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module t;\n"
+      "  int src[6] = '{1, 2, 3, 4, 5, 6};\n"
+      "  int a[2][3] = '{src[0:1], src[3:5]};\n"
+      "  initial $display(\"%p\", a);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "array size mismatch in assignment to fixed-size array", 3, "7.6"));
+  EXPECT_EQ(out, "'{'{0, 0, 0}, '{4, 5, 6}}\n");
+}
+
 }  // namespace

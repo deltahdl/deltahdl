@@ -102,7 +102,6 @@ Tri FinishIfElse(const PropertyExprNode* node, NodeState& state) {
 }
 
 Tri FinishCase(const PropertyExprNode* node, NodeState& state) {
-  if (state.selected == node->operands.size()) return Tri::kTrue;
   return Finish(node->operands[state.selected],
                 *state.operands[state.selected]);
 }
@@ -199,8 +198,7 @@ Tri Finish(const PropertyExprNode* node, NodeState& state) {
     case PropertyExprNode::Kind::kCase:
       state.verdict = FinishCase(node, state);
       break;
-    case PropertyExprNode::Kind::kImplies:
-    case PropertyExprNode::Kind::kIff:
+    default:
       state.verdict = FinishPair(node, state);
       break;
   }

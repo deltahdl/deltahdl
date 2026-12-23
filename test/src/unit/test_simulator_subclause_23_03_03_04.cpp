@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -35,6 +36,37 @@ TEST(InterfacePortConnection, AGenericPortTakesAnInterfaceArrayElement) {
                        "endmodule\n",
                        f),
             "a=2\n");
+}
+
+TEST(InterfacePortConnection, EachConnectionThatIsNoInstanceIsReported) {
+  SimFixture f;
+  RunCapture(
+      "interface bus_if; logic a; endinterface\n"
+      "interface other_if; logic a; modport mp(input a); endinterface\n"
+      "module child(bus_if p); endmodule\n"
+      "module top;\n"
+      "  struct { struct { logic n; } m; } s;\n"
+      "  logic x;\n"
+      "  other_if o();\n"
+      "  child u1(.p());\n"
+      "  child u2(.p(x + 1));\n"
+      "  child u3(.p(s.m.n));\n"
+      "  child u4(.p(o.mp));\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "interface port 'p' of module 'child' cannot be "
+                            "left unconnected",
+                            8, "23.3.3.4"));
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "interface port 'p' must be connected to an interface "
+                 "instance or interface port",
+                 {9, 10}, "23.3.3.4");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "interface port 'p' requires interface type "
+                            "'bus_if' but is connected to instance of type "
+                            "'other_if'",
+                            11, "23.3.3.4"));
 }
 
 }  // namespace

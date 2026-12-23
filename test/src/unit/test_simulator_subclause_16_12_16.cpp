@@ -142,4 +142,13 @@ TEST(PropertyCase, DISABLED_ACaseCountsInACompilationUnitProperty) {
   }
 }
 
+TEST(PropertyCase, TheSelectedItemDecidesWhenTheClockStops) {
+  EXPECT_EQ(CountBeforeAFourthTick("case (done) 1'b0: nexttime[3] 1'b0; "
+                                   "default: 1'b0; endcase"),
+            (PlaceCounts{3, 0}));
+  EXPECT_EQ(CountBeforeAFourthTick("case (done) 1'b0: s_nexttime[3] 1'b1; "
+                                   "default: 1'b1; endcase"),
+            (PlaceCounts{0, 3}));
+}
+
 }  // namespace

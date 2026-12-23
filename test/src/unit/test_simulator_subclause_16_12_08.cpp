@@ -114,4 +114,10 @@ TEST(ImpliesIffProperty,
   }
 }
 
+TEST(ImpliesIffProperty, IffComparesItsOperandsWhenTheClockStops) {
+  EXPECT_EQ(
+      CountBeforeAFourthTick("(s_nexttime[3] 1'b1) iff (nexttime[3] 1'b1)"),
+      (PlaceCounts{0, 3}));
+}
+
 }  // namespace

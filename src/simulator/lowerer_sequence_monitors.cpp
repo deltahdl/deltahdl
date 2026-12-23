@@ -69,9 +69,8 @@ std::unordered_set<std::string_view> TriggeredDependencies(
 bool AppliesMethodToFormal(const ModuleItem* decl, std::string_view formal) {
   bool applies = false;
   ForEachBodyExpr(decl->seq_linear, [&](const Expr* e) {
-    if (e->kind == ExprKind::kMemberAccess && e->lhs != nullptr &&
-        e->rhs != nullptr && e->lhs->kind == ExprKind::kIdentifier &&
-        e->lhs->text == formal &&
+    if (e->kind == ExprKind::kMemberAccess &&
+        e->lhs->kind == ExprKind::kIdentifier && e->lhs->text == formal &&
         (e->rhs->text == "triggered" || e->rhs->text == "matched")) {
       applies = true;
     }

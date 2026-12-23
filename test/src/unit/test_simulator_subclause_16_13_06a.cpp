@@ -376,4 +376,15 @@ TEST(SequenceMethodExample, TheProgramResumesOnTheFirstEndAndNamesIt) {
   EXPECT_EQ(later, "e2 passed 72\nL2 72\n");
 }
 
+TEST(SequenceMethodOperandRun, AFormalsMethodStandsBesideMembersOfItsName) {
+  EXPECT_EQ(CountThroughTheEnd(OperandRunSource(
+                "  struct packed { struct packed { logic ok; } v; } r = 1;\n"
+                "  logic ok = 1;\n"
+                "  sequence dm(sequence t);\n"
+                "    @(posedge clk1) t.matched && r.v.ok && $root.t.ok;\n"
+                "  endsequence\n"
+                "  c1: cover sequence (dm(sa(a))) $display(\"PASS\");\n")),
+            (PlaceCounts{2, 0}));
+}
+
 }  // namespace

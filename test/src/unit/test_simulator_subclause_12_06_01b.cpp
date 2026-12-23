@@ -260,4 +260,25 @@ TEST(CaseMatchesMethodCallSim, AMethodsIntegralResultIsMatched) {
   EXPECT_EQ(v->value.ToUint64(), 22u);
 }
 
+TEST(CaseMatchesItemSim, AMemberOfANestedStructureIsMatched) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module t;\n"
+      "  typedef struct { int n; } in_t;\n"
+      "  typedef struct { in_t i; } mid_t;\n"
+      "  mid_t s, a[2];\n"
+      "  initial begin\n"
+      "    s.i.n = 5;\n"
+      "    a[1].i.n = 6;\n"
+      "    if (s.i.n matches 5) $write(\"s \");\n"
+      "    if (a[1].i.n matches 6) $write(\"a \");\n"
+      "    if (a[0].i.n matches 6) $write(\"no \");\n"
+      "    $display(\"end\");\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_EQ(out, "s a end\n");
+}
+
 }  // namespace

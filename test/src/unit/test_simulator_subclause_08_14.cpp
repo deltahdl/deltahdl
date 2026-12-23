@@ -810,4 +810,30 @@ TEST(OverriddenMemberSimulation,
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(OverriddenMemberSimulation,
+     ABaseMethodWritesTheBasesStaticStructureBehindAnotherMember) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "module t;\n"
+                "  typedef struct { int a[2]; } st_t;\n"
+                "  typedef struct { int b; } other_t;\n"
+                "  class B;\n"
+                "    static st_t s;\n"
+                "    function void set(int i, int v); s.a[i] = v; endfunction\n"
+                "  endclass\n"
+                "  class D extends B;\n"
+                "    other_t s;\n"
+                "  endclass\n"
+                "  D d;\n"
+                "  initial begin\n"
+                "    d = new;\n"
+                "    d.set(0, 3);\n"
+                "    d.set(1, 7);\n"
+                "    $display(\"%0d %0d\", B::s.a[0], B::s.a[1]);\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "3 7\n");
+}
+
 }  // namespace
