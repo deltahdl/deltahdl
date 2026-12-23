@@ -82,9 +82,6 @@ bool VpiSourceExprHasSideEffects(const Expr* expr) {
   for (const Expr* element : expr->elements) {
     if (VpiSourceExprHasSideEffects(element)) return true;
   }
-  for (const Expr* key : expr->pattern_keys) {
-    if (VpiSourceExprHasSideEffects(key)) return true;
-  }
   return false;
 }
 

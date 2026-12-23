@@ -165,6 +165,27 @@ TEST(SideEffectClassification, TheFormsTheSubclauseLists) {
   EXPECT_FALSE(VpiSourceExprHasSideEffects(nullptr));
 }
 
+TEST(SideEffectClassification, EveryIncrementDecrementAndAssignmentOperator) {
+  SimFixture f;
+  for (const char* expr :
+       {"++i", "i--", "(j -= 3)", "(j *= 3)", "(j /= 3)", "(j %= 3)",
+        "(j &= 3)", "(j |= 3)", "(j ^= 3)", "(j <<= 3)", "(j >>= 3)",
+        "(j <<<= 3)", "(j >>>= 3)"}) {
+    EXPECT_TRUE(VpiSourceExprHasSideEffects(ParseExprFrom(expr, f))) << expr;
+  }
+}
+
+TEST(SideEffectClassification, AnArgumentOrElementCarriesItsSideEffects) {
+  SimFixture f;
+  EXPECT_TRUE(VpiSourceExprHasSideEffects(ParseExprFrom("f(i++)", f)));
+  EXPECT_TRUE(VpiSourceExprHasSideEffects(ParseExprFrom("{a, i++}", f)));
+  EXPECT_TRUE(
+      VpiSourceExprHasSideEffects(ParseExprFrom("'{0: i++, default: b}", f)));
+  EXPECT_FALSE(VpiSourceExprHasSideEffects(ParseExprFrom("{a, b}", f)));
+  EXPECT_FALSE(
+      VpiSourceExprHasSideEffects(ParseExprFrom("'{0: a, default: b}", f)));
+}
+
 bool g_arg_has_side_effects = false;
 int g_arg_side_effect_count = -1;
 
