@@ -3,7 +3,7 @@ import sys
 from collections.abc import Iterable
 from pathlib import Path
 
-import ci_wait
+import red_runs
 import rules
 
 COMPLETED, DELETED = "completed", "deleted"
@@ -67,7 +67,7 @@ def hook_stop() -> None:
         print(json.dumps({"systemMessage": NO_SCRATCHPAD}))
         return
     ids = waiting(folder)
-    if ids and not ci_wait.running(rules.project_dir(data)):
+    if ids and not red_runs.running(rules.project_dir(data)):
         reason = (
             f"Task {describe(ids)} is marked completed but not deleted. Call TaskUpdate with status"
             ' "deleted" on each, then finish.'

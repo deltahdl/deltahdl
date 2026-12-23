@@ -8,7 +8,6 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
-import ci_wait
 import red_runs
 import rules
 
@@ -54,9 +53,9 @@ PUSHING = (
     " the verdict lists"
     " failures, the list waits: fixing the code so that CI passes is the sole job until a verdict"
     " lists none, each commit naming the failure it fixes as the verdict writes it. Close each"
-    " finished issue once a clean run shows it. While CI runs do nothing at all: start the judge as"
-    " the turn's last call, end the turn there, and take the work up again when its notification"
-    " arrives."
+    " finished issue once a clean run shows it. While CI runs work on issues alone: start the judge"
+    " in the background, read, file, update and close issues, end the turn once none can be worked,"
+    " and take the rest up again when its notification arrives."
 )
 FINDINGS = (
     "First fix and push every finding push_state.md still lists, filing an issue for any that has"
@@ -412,7 +411,7 @@ def hook_stop() -> None:
     data = json.load(sys.stdin)
     scratch = data.get("scratchpad_dir")
     state = load(scratch)
-    if state is None or ci_wait.running(rules.project_dir(data)):
+    if state is None or red_runs.running(rules.project_dir(data)):
         return
     tasks = data.get("background_tasks")
     if not isinstance(tasks, list) or not all(

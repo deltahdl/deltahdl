@@ -1,27 +1,23 @@
-import fcntl
-import json
 import sys
 from pathlib import Path
 
+import guard_agent
 import red_runs
 import rules
 
-LOCK = "judge_run.lock"
 ASKED = "judge_run.asked"
 NOTICES = ("<task-notification>", "<agent-message", "<cross-session")
-
-
-def running(root: Path) -> bool:
-    try:
-        held = red_runs.record_path(root).with_name(LOCK).open()
-    except FileNotFoundError:
-        return False
-    with held:
-        try:
-            fcntl.flock(held, fcntl.LOCK_SH | fcntl.LOCK_NB)
-        except BlockingIOError:
-            return True
-    return False
+ISSUE_TOOLS = {"Agent", "Glob", "Grep", "Read", "ToolSearch", "WebFetch"}
+NOTE_TOOLS = {"Edit", "Write"}
+ISSUE_COMMANDS = {
+    "gh issue close",
+    "gh issue comment",
+    "gh issue create",
+    "gh issue edit",
+    "gh issue reopen",
+    "gh label create",
+    "lrm.py related",
+}
 
 
 def asked_path(root: Path) -> Path:
@@ -33,13 +29,32 @@ def asked(root: Path, session: str) -> bool:
     return place.is_file() and place.read_text() == session
 
 
+def in_scratchpad(data: rules.Event, path: str) -> bool:
+    scratch = rules.scratch_dir(data)
+    return scratch is not None and Path(path).resolve().is_relative_to(scratch.resolve())
+
+
+def beyond_issues(data: rules.Event) -> list[str]:
+    tool, tool_input = str(data.get("tool_name")), data.get("tool_input") or {}
+    if tool == "Bash":
+        found = guard_agent.bash_problems(str(tool_input.get("command")))
+        return [problem for problem in found if problem not in ISSUE_COMMANDS]
+    if tool in NOTE_TOOLS:
+        path = str(tool_input.get("file_path"))
+        return [] if in_scratchpad(data, path) else [f"{tool} of {path}, outside the scratchpad"]
+    return [] if tool in ISSUE_TOOLS else [tool]
+
+
 def hook_pre(root: Path, data: rules.Event) -> None:
-    if running(root) and not asked(root, str(data.get("session_id"))):
-        rules.deny([rules.CI_RULES], [])
+    if not red_runs.running(root) or asked(root, str(data.get("session_id"))):
+        return
+    found = beyond_issues(data)
+    if found:
+        rules.deny([rules.CI_RULES, f"Refused here: {'; '.join(found)}."], [])
 
 
 def hook_prompt(root: Path, data: rules.Event) -> None:
-    watched = running(root)
+    watched = red_runs.running(root)
     prompt = str(data.get("prompt")).lstrip()
     if watched and prompt.startswith(NOTICES):
         return
@@ -48,7 +63,7 @@ def hook_prompt(root: Path, data: rules.Event) -> None:
     if not watched:
         return
     if prompt.startswith(rules.CONTINUE_START):
-        print(json.dumps({"decision": "block", "reason": rules.CI_RULES}))
+        rules.emit_context("UserPromptSubmit", [rules.CI_RULES])
         return
     place.write_text(str(data.get("session_id")))
     rules.emit_context("UserPromptSubmit", [rules.CI_ASKED_RULES])

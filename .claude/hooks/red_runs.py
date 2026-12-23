@@ -1,3 +1,4 @@
+import fcntl
 import functools
 import json
 import re
@@ -10,6 +11,7 @@ import finished_issues
 import rules
 
 RECORD = "judge_run.json"
+LOCK = "judge_run.lock"
 EXCEPTED = ("assert-coverage-unit-tests", "assert-coverage-integration-tests")
 GAPS = tuple(f"{gate}: " for gate in EXCEPTED)
 MAIN = "main"
@@ -30,6 +32,19 @@ class Unreadable(ValueError):
 def record_path(root: Path) -> Path:
     folder = rules.git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
     return Path(folder.strip()) / RECORD
+
+
+def running(root: Path) -> bool:
+    try:
+        held = record_path(root).with_name(LOCK).open()
+    except FileNotFoundError:
+        return False
+    with held:
+        try:
+            fcntl.flock(held, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False
 
 
 def entries(path: Path) -> list[tuple[Failure, Waits]]:

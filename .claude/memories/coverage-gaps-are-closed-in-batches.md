@@ -11,7 +11,7 @@ metadata:
 
 A push that closes gaps of `assert-coverage-unit-tests` or `assert-coverage-integration-tests` closes at least 1000 of them. When fewer than 1000 are left, it closes them all. No batch begins until a run passes every other job, `assert-coverage-e2e-tests` included, and every issue that should be closed is ([[a-batch-waits-for-a-green-run]]). A gap is one line or one side of one condition, as a gate reports it, so a function can hold several.
 
-**Why:** On 2026-12-21 the user set a minimum of 50, when that day's pushes had named between one and six failures each while the verdict listed 128 gaps under 87 names. On 2026-12-22 the user raised it to 100, and later that day to 1000. A run can take an hour, and nothing else is done while it goes on ([[nothing-is-done-while-ci-runs]]).
+**Why:** On 2026-12-21 the user set a minimum of 50, when that day's pushes had named between one and six failures each while the verdict listed 128 gaps under 87 names. On 2026-12-22 the user raised it to 100, and later that day to 1000. A run can take an hour, and nothing but issues is worked while it goes on ([[only-issues-are-worked-while-ci-runs]]).
 
 **How to apply:**
 

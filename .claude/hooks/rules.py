@@ -63,8 +63,8 @@ the outcome the standard requires. Nothing is built here, neither deltahdl nor c
 local_build.py build, test, run and tidy, cmake, ninja, make, ctest and the compilers are refused, \
 so CI's run of the push is the first to build and test the change, and it gives the verdict.
 - After the push, watch it with python3 .claude/scripts/judge_run.py "$(git rev-parse HEAD)" in \
-the background, as the last call of the turn, and end the turn there: nothing at all is done while \
-CI runs, so save what the next turn needs before the push."""
+the background. Only issues are worked until its verdict, so save what the next turn needs before \
+the push."""
 
 TEST_RULES = """\
 Before writing in a test file:
@@ -224,8 +224,8 @@ Autopilot is on, so check CronList for the continue reminder: one recurring Cron
 */15 * * * *) whose prompt reads: {CONTINUE_START}: read {{scratch}}/push_state.md if it exists \
 and the \
 task list, continue whatever is unfinished, and if nothing is in hand stay idle and take on \
-nothing new. Keep its first words as they stand here, by which .claude/hooks/ci_wait.py drops it \
-while CI runs. When CronList \
+nothing new. Keep its first words as they stand here, by which .claude/hooks/ci_wait.py knows it \
+from a message of the user's while CI runs. When CronList \
 shows none, schedule it. It carries no rules, and it lives only while autopilot is on."""
 
 REMINDER_OFF_RULES = """\
@@ -275,7 +275,7 @@ these failures. One kind alone holds nothing: a failure an open issue lists unde
 each failure to the code that causes it and fix it there, with the clauses, tests and issue its \
 fix needs, never by weakening a test or a gate. Fix every one the push can take, name each in the \
 commit that fixes it, push with no batch of gaps beside them, and judge the run. What the user \
-asks for directly is still done."""
+asks for directly is still done, and issues are worked while a push's runs are watched."""
 
 GAP_RULES = f"""\
 The last run is green: every job passes but assert-coverage-unit-tests and \
@@ -290,17 +290,22 @@ by weakening a test or a gate, and name its function in the commit that closes i
 {LEAST_GAPS} at a time, or all of them when fewer are listed. Any of them will do, wherever they \
 stand in the list, so pick ones that go together, trace them together and send their fixes out in \
 one push, which is refused while its commits name fewer. What the user asks for directly is still \
-done."""
+done, and issues are worked while a push's runs are watched."""
 
 CI_RULES = """\
-CI is running: judge_run.py is watching the last push, and nothing at all is done until it ends. \
-End the turn now, with no further call: no reading, tracing, drafting, editing, filing, committing \
-or pushing, no task or memory kept up, and no look at the watcher's output. Its notification \
-starts the work again. Only what the user asks for in a message sent during the run is done."""
+CI is running: judge_run.py is watching the last push, and until it ends only issues are worked. \
+Read what an issue needs, code, tests, past runs and the standard, here or through agents, and \
+file, update, link and close issues, each by the issue and closing rules. An issue whose proof is \
+the run being watched waits for its verdict. Texts of issues and notes go in the scratchpad. No \
+fix is traced or drafted, no file of the repository is edited, .claude/ included, nothing is \
+committed or pushed, and the watcher's output is not looked at. A Bash command may only read or be \
+a gh issue command, so a script is refused: run its steps as commands of their own. Once no issue \
+work is left, end the turn; the notification of judge_run.py starts the rest. What the user asks \
+for in a message sent during the run is done in full."""
 
 CI_ASKED_RULES = """\
-CI is running, when nothing is done but what the user's own message asks for. Do exactly that and \
-end the turn; the rest of the work waits for the notification of judge_run.py."""
+CI is running. Do what the user's own message asks for, in full. Beside it only issues are worked \
+until the notification of judge_run.py: no other edit, commit or push."""
 
 
 class GitFailed(RuntimeError):

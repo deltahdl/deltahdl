@@ -14,7 +14,7 @@ When one issue holds others up, every issue it holds is linked to it with GitHub
 
 **Why:** A claim of blocking that lives only in a chat answer cannot be checked by the user and is lost with the session; a blocked-by link shows it on GitHub, where it stays.
 
-**How to apply:** Link with `gh api -X POST repos/deltahdl/deltahdl/issues/<held>/dependencies/blocked_by -F issue_id=<blocking issue's id>`, where the id comes from `gh api repos/deltahdl/deltahdl/issues/<blocking> -q .id`. Read the result back with `gh api repos/deltahdl/deltahdl/issues/<blocking>/dependencies/blocking`. Take a link off with `-X DELETE .../dependencies/blocked_by/<id>` once the block is gone.
+**How to apply:** Link with `gh issue edit <held> --add-blocked-by <blocking>`, which `.claude/hooks/ci_wait.py` lets through while CI runs too. Read the result back with `gh api repos/deltahdl/deltahdl/issues/<blocking>/dependencies/blocking`. Take a link off with `gh issue edit <held> --remove-blocked-by <blocking>` once the block is gone.
 
 The autopilot Stop hook reads these links too. When every issue left in its list is blocked by an open issue labelled 'needs decision' whose body shows the research behind it ([[a-question-the-rules-answer-is-not-a-decision]]), or by one with a skipped label, it lets the turn end with nothing running, so no watcher has to run just to hold the turn open while nothing can be done.
 

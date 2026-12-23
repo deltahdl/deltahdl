@@ -449,6 +449,20 @@ def test_every_push_of_a_command_is_looked_at(red: Path) -> None:
     assert len(red_runs.problems(red, [" origin other", " origin main"], "")) == 1
 
 
+def test_no_run_is_watched_before_the_first(repository: Path) -> None:
+    assert not red_runs.running(repository)
+
+
+def test_no_run_is_watched_once_the_lock_is_free(repository: Path) -> None:
+    (repository / ".git" / red_runs.LOCK).touch()
+    assert not red_runs.running(repository)
+
+
+@pytest.mark.usefixtures("ci_runs")
+def test_a_run_is_watched_while_the_lock_is_held(repository: Path) -> None:
+    assert red_runs.running(repository)
+
+
 def test_without_a_record_a_push_goes_through(work: Path) -> None:
     assert not red_runs.problems(work, [""], "")
 

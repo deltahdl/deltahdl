@@ -155,16 +155,17 @@ def test_a_broken_hook_refuses_its_calls_until_it_is_repaired(
 
 
 @pytest.mark.usefixtures("ci_runs")
-def test_nothing_is_done_while_ci_runs_but_what_the_user_asks(
+def test_only_issues_are_worked_while_ci_runs_but_for_what_the_user_asks(
     claude_code: Callable[..., list[str]], allowed: Callable[..., bool]
 ) -> None:
     steps = []
     for prompt in ("Carry on with the work in hand: read it", "List the issues"):
         claude_code("UserPromptSubmit", "", prompt=prompt)
-        steps.append(allowed("Read", file_path=MAIN))
+        steps.append(allowed("Bash", command="gh issue comment 5 --body Shown"))
+        steps.append(allowed("Bash", command="git fetch"))
     claude_code("Stop", "")
-    steps.append(allowed("Read", file_path=MAIN))
-    assert steps == [False, True, False]
+    steps.append(allowed("Bash", command="git fetch"))
+    assert steps == [True, False, True, True, False]
 
 
 def test_autopilot_holds_the_turn_open_until_its_list_is_empty(
