@@ -16,6 +16,7 @@
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
+#include "parser/parser_token_skips.h"
 #include "simulator/class_object.h"
 #include "simulator/class_specialization.h"
 #include "simulator/clocking.h"

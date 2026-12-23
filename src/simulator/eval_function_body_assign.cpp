@@ -10,6 +10,7 @@
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
 #include "parser/ast_type.h"
+#include "parser/parser_token_skips.h"
 #include "simulator/class_object.h"
 #include "simulator/declared_class_key.h"
 #include "simulator/eval_array_class_assoc.h"

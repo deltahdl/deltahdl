@@ -23,28 +23,9 @@
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
 #include "parser/ast_type.h"
+#include "parser/parser_token_skips.h"
 
 namespace delta {
-
-static bool IsCompoundAssignOp(TokenKind op) {
-  switch (op) {
-    case TokenKind::kPlusEq:
-    case TokenKind::kMinusEq:
-    case TokenKind::kStarEq:
-    case TokenKind::kSlashEq:
-    case TokenKind::kPercentEq:
-    case TokenKind::kAmpEq:
-    case TokenKind::kPipeEq:
-    case TokenKind::kCaretEq:
-    case TokenKind::kLtLtEq:
-    case TokenKind::kGtGtEq:
-    case TokenKind::kLtLtLtEq:
-    case TokenKind::kGtGtGtEq:
-      return true;
-    default:
-      return false;
-  }
-}
 
 static bool IsClassVar(const Expr* e,
                        const std::unordered_set<std::string_view>& class_vars) {

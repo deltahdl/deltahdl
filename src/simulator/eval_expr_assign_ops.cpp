@@ -128,10 +128,6 @@ TokenKind CompoundAssignBaseOp(TokenKind op) {
   }
 }
 
-bool IsCompoundAssignOp(TokenKind op) {
-  return CompoundAssignBaseOp(op) != TokenKind::kEof;
-}
-
 Logic4Vec EvalCompoundAssign(const Expr* expr, SimContext& ctx, Arena& arena) {
   SnapshotSelectIndices(expr->lhs, ctx, arena);
   AllocateAssocEntryForModify(expr->lhs, ctx, arena);

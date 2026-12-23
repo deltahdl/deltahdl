@@ -24,6 +24,7 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
+#include "parser/parser_token_skips.h"
 
 namespace delta {
 
@@ -67,24 +68,7 @@ void ElaboratorOperationRules::ValidateCastOperations(const ModuleDecl* decl) {
 }
 
 static bool IsAssignOp(TokenKind op) {
-  switch (op) {
-    case TokenKind::kEq:
-    case TokenKind::kPlusEq:
-    case TokenKind::kMinusEq:
-    case TokenKind::kStarEq:
-    case TokenKind::kSlashEq:
-    case TokenKind::kPercentEq:
-    case TokenKind::kAmpEq:
-    case TokenKind::kPipeEq:
-    case TokenKind::kCaretEq:
-    case TokenKind::kLtLtEq:
-    case TokenKind::kGtGtEq:
-    case TokenKind::kLtLtLtEq:
-    case TokenKind::kGtGtGtEq:
-      return true;
-    default:
-      return false;
-  }
+  return op == TokenKind::kEq || IsCompoundAssignOp(op);
 }
 
 void ElaboratorOperationRules::WalkExprForAssignInExpr(const Expr* expr,
