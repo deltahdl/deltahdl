@@ -158,8 +158,8 @@ void CheckResolvedVifClockingAccess(const Expr* e,
   const auto* iface = FindInterfaceDeclByName(unit, vif_it->second);
   if (!iface) return;
 
-  const std::string_view modport_name = vif_mps.at(e->lhs->lhs->text);
-  const ModportDecl* modport = FindVifModportDecl(iface, modport_name);
+  const std::string_view kModportName = vif_mps.at(e->lhs->lhs->text);
+  const ModportDecl* modport = FindVifModportDecl(iface, kModportName);
 
   bool member_exists = false;
   const ModuleItem* cb_item =
@@ -170,7 +170,7 @@ void CheckResolvedVifClockingAccess(const Expr* e,
         e->range.start,
         std::format("clocking block '{}' is not accessible through modport "
                     "'{}' of interface '{}'",
-                    block_name, modport_name, vif_it->second),
+                    block_name, kModportName, vif_it->second),
         Subclause("25.5.5"));
     return;
   }
