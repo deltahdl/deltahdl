@@ -715,4 +715,63 @@ TEST(InterfaceModportNames,
       ReportedError(f.diag.Diagnostics(), "declares no modport", 7, "25.5"));
 }
 
+TEST(InterfaceModportAgreement, ANestedModulesHeaderIsTheOneCompared) {
+  EXPECT_TRUE(
+      ElabOk("interface ifc;\n"
+             "  logic s;\n"
+             "  modport a(input s);\n"
+             "  modport b(input s);\n"
+             "endinterface\n"
+             "module leaf(ifc.b p); endmodule\n"
+             "module top;\n"
+             "  ifc i();\n"
+             "  module leaf(ifc.a p); endmodule\n"
+             "  module twig(ifc.a p); endmodule\n"
+             "  leaf u(.p(i.a));\n"
+             "  twig v(.p(i.a));\n"
+             "endmodule\n"));
+}
+
+TEST(InterfaceModportAgreement, ANestedModulesOtherModportIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface ifc;\n"
+      "  logic s;\n"
+      "  modport a(input s);\n"
+      "  modport b(input s);\n"
+      "endinterface\n"
+      "module top;\n"
+      "  ifc i();\n"
+      "  module twig(ifc.a p); endmodule\n"
+      "  twig v(.p(i.b));\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "interface port 'p' selects modport 'a' in the module header but 'b' in "
+      "the instance connection",
+      9, "25.5"));
+}
+
+TEST(InterfaceModportAgreement, AnEmptyEscapedModportIsAnotherModport) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface ifc;\n"
+      "  logic s;\n"
+      "  modport a(input s);\n"
+      "  modport \\ (input s);\n"
+      "endinterface\n"
+      "module leaf(ifc.a p); endmodule\n"
+      "module top;\n"
+      "  ifc i();\n"
+      "  leaf u(.p(i.\\ ));\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "interface port 'p' selects modport 'a' in the module header but '' in "
+      "the instance connection",
+      9, "25.5"));
+}
+
 }  // namespace

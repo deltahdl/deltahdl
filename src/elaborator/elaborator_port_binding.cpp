@@ -433,24 +433,14 @@ void Elaborator::CheckPortModportConsistency(const PortBindScope& scope,
                                              const RtlirPortBinding& binding,
                                              const Expr* conn_expr,
                                              const RtlirPort* child_port) {
-  if (!child_port || !child_port->is_interface_port || !conn_expr ||
-      conn_expr->kind != ExprKind::kMemberAccess || !conn_expr->lhs ||
-      conn_expr->lhs->kind != ExprKind::kIdentifier || !conn_expr->rhs ||
-      conn_expr->rhs->kind != ExprKind::kIdentifier) {
+  if (!child_port->is_interface_port || !conn_expr ||
+      conn_expr->kind != ExprKind::kMemberAccess ||
+      conn_expr->lhs->kind != ExprKind::kIdentifier) {
     return;
   }
-  std::string_view header_modport;
-  if (const auto* child_decl = FindModule(scope.inst.module_name)) {
-    for (const auto& p : child_decl->ports) {
-      if (p.name == binding.port_name) {
-        header_modport = p.data_type.modport_name;
-        break;
-      }
-    }
-  }
+  auto header_modport = child_port->declared_type->modport_name;
   auto connection_modport = conn_expr->rhs->text;
-  if (!header_modport.empty() && !connection_modport.empty() &&
-      header_modport != connection_modport) {
+  if (!header_modport.empty() && header_modport != connection_modport) {
     diag_.Error(
         scope.item->loc,
         std::format("interface port '{}' selects modport '{}' in the module "
