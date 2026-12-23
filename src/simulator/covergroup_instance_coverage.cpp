@@ -16,7 +16,7 @@
 #include "simulator/covergroup_instance_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
-#include "simulator/variable.h"
+#include "simulator/statement_assign.h"
 
 namespace delta {
 
@@ -27,11 +27,10 @@ void WriteCounts(const Expr* call, int32_t covered, int32_t total,
   if (call->args.size() != 2) return;
   std::array<int32_t, 2> counts = {covered, total};
   for (size_t i = 0; i < 2; ++i) {
-    Variable* v = ctx.FindVariable(call->args[i]->text);
-    if (v != nullptr) {
-      v->value = MakeLogic4VecVal(arena, v->value.width,
-                                  static_cast<uint64_t>(counts[i]));
-    }
+    PerformBlockingAssign(
+        call->args[i],
+        MakeLogic4VecVal(arena, 32, static_cast<uint32_t>(counts[i])), ctx,
+        arena);
   }
 }
 

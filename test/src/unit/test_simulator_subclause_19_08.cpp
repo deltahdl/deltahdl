@@ -586,6 +586,85 @@ TEST(CoverageMethodSim, ATypesCountsTakeItsCrossesInEveryInstance) {
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 
+TEST(CoverageMethodSim, TheCountsGoToElementsMembersAndProperties) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  bit x, y;\n"
+                 "  int a[2]; int d[]; int aa[string];\n"
+                 "  typedef struct { int n; int m; } pair_t;\n"
+                 "  pair_t s;\n"
+                 "  class K; int n; int m; endclass\n"
+                 "  K k = new;\n"
+                 "  covergroup cg;\n"
+                 "    px: coverpoint x;\n"
+                 "    py: coverpoint y;\n"
+                 "    xy: cross px, py;\n"
+                 "  endgroup\n"
+                 "  cg c1 = new, c2 = new;\n"
+                 "  initial begin\n"
+                 "    d = new[2];\n"
+                 "    c1.sample(); x = 1; c2.sample();\n"
+                 "    void'(c1.get_inst_coverage(a[0], a[1]));\n"
+                 "    void'(c1.px.get_inst_coverage(d[0], d[1]));\n"
+                 "    void'(c1.xy.get_inst_coverage(aa[\"n\"], aa[\"m\"]));\n"
+                 "    void'(c1.get_coverage(s.n, s.m));\n"
+                 "    void'(cg::px::get_coverage(k.n, k.m));\n"
+                 "    $display(\"%0d/%0d %0d/%0d %0d/%0d\", a[0], a[1],\n"
+                 "             d[0], d[1], aa[\"n\"], aa[\"m\"]);\n"
+                 "    $display(\"%0d/%0d %0d/%0d\", s.n, s.m, k.n, k.m);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "3/8 1/2 1/4\n6/16 2/4\n");
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
+TEST(CoverageMethodSim, AMethodGivesTheCountsToItsOwnObjectsProperties) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class K;\n"
+                 "  bit x; int n; int m; static int p; static int q;\n"
+                 "  covergroup cg; cp: coverpoint x; endgroup\n"
+                 "  function new(); cg = new; endfunction\n"
+                 "  function void read();\n"
+                 "    cg.sample();\n"
+                 "    void'(cg.get_inst_coverage(n, m));\n"
+                 "    void'(cg.get_coverage(p, q));\n"
+                 "  endfunction\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  K k = new;\n"
+                 "  initial begin\n"
+                 "    k.read();\n"
+                 "    $display(\"%0d/%0d %0d/%0d\", k.n, k.m, K::p, K::q);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1/2 1/2\n");
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
+TEST(CoverageMethodSim, ACountGivenToAVariableWakesTheProcessWaitingOnIt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  bit x; int n, m;\n"
+                       "  covergroup cg; coverpoint x; endgroup\n"
+                       "  cg c = new;\n"
+                       "  initial begin\n"
+                       "    @(m) $display(\"%0d/%0d at %0d\", n, m, $time);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    c.sample();\n"
+                       "    #1 void'(c.get_inst_coverage(n, m));\n"
+                       "    #1 m = 9;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1/2 at 1\n");
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
 TEST(CovergroupInstanceSim, AStopKeepsTheCoverageCollectedBeforeIt) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module top;\n"
