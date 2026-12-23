@@ -665,7 +665,8 @@ TEST(VirtualInterfaceClockingAccess, ANameCutOffAfterItsDotIsNoSignal) {
       "module top; virtual ifc v; logic x;\n"
       "  initial x = v.cb.",
       f, "top");
-  EXPECT_NE(FindDiag(f, "expected identifier, got "), nullptr);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "expected identifier, got EOF", 5, "23.7"));
   EXPECT_EQ(FindDiag(f, "is not a signal of clocking block"), nullptr);
 }
 
