@@ -75,19 +75,18 @@ bool EnumerateInsideItems(const std::vector<Expr*>& elements,
 
 static bool TryRealSetMembership(const Expr* rel, std::vector<RandInfo>& rands,
                                  RandomizeCtx& rc, ConstraintExpr& out) {
-  if (std::any_of(
-          rel->elements.begin(), rel->elements.end(), [](const Expr* item) {
-            return item->kind == ExprKind::kSelect && item->index != nullptr &&
-                   item->index_end != nullptr &&
-                   (IsDollarBound(item->index) ||
-                    IsDollarBound(item->index_end));
-          })) {
+  if (std::any_of(rel->elements.begin(), rel->elements.end(),
+                  [](const Expr* item) {
+                    return item->kind == ExprKind::kSelect &&
+                           item->index_end != nullptr &&
+                           (IsDollarBound(item->index) ||
+                            IsDollarBound(item->index_end));
+                  })) {
     return false;
   }
   const Expr* range = rel->elements.size() == 1 ? rel->elements[0] : nullptr;
   if (range == nullptr || range->kind != ExprKind::kSelect ||
-      range->index == nullptr || range->index_end == nullptr ||
-      range->op == TokenKind::kPlusSlashMinus ||
+      range->index_end == nullptr || range->op == TokenKind::kPlusSlashMinus ||
       range->op == TokenKind::kPlusPercentMinus) {
     return BuildRealSetDist(rel, rc, out);
   }

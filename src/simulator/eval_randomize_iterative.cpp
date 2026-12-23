@@ -478,10 +478,7 @@ std::function<int64_t(int64_t)> WithFunction(const Expr* call,
 
 bool TryArrayReductionConstraint(const Expr* rel, std::vector<RandInfo>& rands,
                                  RandomizeCtx& rc, ConstraintExpr& out) {
-  if (rel == nullptr || rel->kind != ExprKind::kBinary || rel->lhs == nullptr ||
-      rel->rhs == nullptr) {
-    return false;
-  }
+  if (rel->kind != ExprKind::kBinary) return false;
   ArrayReductionOp op = ArrayReductionOp::kSum;
   std::vector<std::string> elements;
   bool call_on_left = ReductionCall(rel->lhs, rands, op, elements);
@@ -496,18 +493,17 @@ bool TryArrayReductionConstraint(const Expr* rel, std::vector<RandInfo>& rands,
   out.reduce_op = op;
   out.reduce_cmp = cmp;
   out.lo = BoundValue(other, rc);
-  const RandInfo* elem = FindRand(rands, elements.front());
-  out.reduce_width = elem != nullptr ? elem->var.width : 32;
+  const RandInfo& elem = *FindRand(rands, elements.front());
+  out.reduce_width = elem.var.width;
   const Expr* call = call_on_left ? rel->lhs : rel->rhs;
-  if (call->with_expr != nullptr && elem != nullptr) {
+  if (call->with_expr != nullptr) {
     Logic4Vec result;
-    out.reduce_with = WithFunction(call, elem->var, rc, result);
+    out.reduce_with = WithFunction(call, elem.var, rc, result);
     out.reduce_width = result.width;
   }
   out.reduce_vars = elements;
   out.ref_vars = std::move(elements);
-  std::string size_var =
-      ClassArraySizeKey(elem != nullptr ? elem->array_base : std::string());
+  std::string size_var = ClassArraySizeKey(elem.array_base);
   if (FindRand(rands, size_var) != nullptr) {
     out.size_var = size_var;
     out.ref_vars.push_back(size_var);

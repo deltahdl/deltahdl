@@ -92,4 +92,52 @@ TEST(GlobalConstraintCases, AHandleLeftOnSolvesItsObject) {
   EXPECT_EQ(ModeRun("", "", "o.a.v == 9"), "0\n");
 }
 
+TEST(GlobalConstraintCases, AnotherObjectsVariableIsHeldInASet) {
+  EXPECT_EQ(CountHeld(Tally(
+                "class A; rand bit [3:0] v, u; rand bit [1:0] w, s; endclass\n",
+                "  rand A a = new;\n"
+                "  rand bit [1:0] x;\n"
+                "  constraint c { a.v inside {3, [5:6]}; a.w inside {x, 2};\n"
+                "    a.u inside {[12:$]}; (a.s ^ x) inside {1, 2}; }\n",
+                "", "o.randomize()",
+                "(o.a.v == 3 || o.a.v == 5 || o.a.v == 6) && "
+                "(o.a.w == o.x || o.a.w == 2) && o.a.u >= 12 && "
+                "((o.a.s ^ o.x) == 1 || (o.a.s ^ o.x) == 2)")),
+            kAll);
+}
+
+TEST(GlobalConstraintCases, AnotherObjectsVariableMayStandOnTheRight) {
+  EXPECT_EQ(CountHeld(Tally(
+                "class A; rand bit [3:0] v, w, s; endclass\n",
+                "  rand A a = new;\n"
+                "  rand bit [3:0] x;\n"
+                "  constraint c { 5 < a.v; x + 1 < a.s; a.w inside {2, 3}; }\n",
+                "", "o.randomize()",
+                "o.a.v > 5 && o.a.s > o.x + 1 && "
+                "(o.a.w == 2 || o.a.w == 3)")),
+            kAll);
+}
+
+TEST(GlobalConstraintCases, TwoObjectsVariablesAreRelatedInEveryWay) {
+  EXPECT_EQ(
+      CountHeld(Tally("class A; rand bit [3:0] v, w, u, s; endclass\n",
+                      "  rand A a = new;\n"
+                      "  rand bit [3:0] x, y;\n"
+                      "  constraint c { a.v != x; a.u & y; a.w == (a.w & x);\n"
+                      "    x + 1 < a.s; }\n",
+                      "", "o.randomize()",
+                      "o.a.v != o.x && (o.a.u & o.y) != 0 && "
+                      "o.a.w == (o.a.w & o.x) && o.x + 1 < o.a.s")),
+      kAll);
+}
+
+TEST(GlobalConstraintCases, ASumOnEachSideRelatesTwoObjects) {
+  EXPECT_EQ(CountHeld(Tally(kLeaf,
+                            "  rand A a = new;\n"
+                            "  rand bit [3:0] y;\n"
+                            "  constraint c { a.v + 1 == y + 2; }\n",
+                            "", "o.randomize()", "o.a.v + 1 == o.y + 2")),
+            kAll);
+}
+
 }  // namespace

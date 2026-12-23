@@ -304,4 +304,42 @@ TEST(SolverFindsASolution, AGuardedChainWithNoSolutionFails) {
             "0 101\n");
 }
 
+TEST(SolverFindsASolution, ASumOfProductsIsSolved) {
+  EXPECT_EQ(Solves("  rand bit [1:0] a, b;\n"
+                   "  constraint c { 2 * a + 3 * b == 5; }\n",
+                   "    if (!(a == 1 && b == 1)) return 0;\n"),
+            "4 4\n");
+}
+
+TEST(SolverFindsASolution, ASumThatNamesItsAddendTwiceIsSolved) {
+  EXPECT_EQ(Solves("  rand bit [1:0] f, g;\n"
+                   "  constraint c { f + (f & g) == 2; }\n",
+                   "    if (f + (f & g) != 2) return 0;\n"),
+            "4 4\n");
+}
+
+TEST(SolverFindsASolution, ASumOrDifferenceWithAStateVariableIsSolved) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C;\n"
+                       "  rand bit [3:0] c, d, e, z;\n"
+                       "  int k = 9;\n"
+                       "  constraint r { k + c == 12; k - d == 4;\n"
+                       "    z + e == 11; }\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  int n, held = 0;\n"
+                       "  initial begin\n"
+                       "    static C o = new;\n"
+                       "    o.z = 6;\n"
+                       "    o.z.rand_mode(0);\n"
+                       "    for (n = 0; n < 16; n++)\n"
+                       "      if (o.randomize() && o.c == 3 && o.d == 5 &&\n"
+                       "          o.z == 6 && o.e == 5) held++;\n"
+                       "    $display(\"%0d\", held);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "16\n");
+}
+
 }  // namespace

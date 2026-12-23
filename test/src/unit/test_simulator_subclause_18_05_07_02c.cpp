@@ -187,4 +187,14 @@ TEST(ArrayReductionCases, AMethodOfAReductionsNameIsCalled) {
             kAll);
 }
 
+TEST(ArrayReductionCases, AReductionIsRelatedFromEitherSide) {
+  EXPECT_EQ(Held("  rand bit [7:0] A[3], B[3], E[3], x;\n"
+                 "  constraint c { foreach (B[i]) B[i] inside {[1:9]};\n"
+                 "    12 > A.sum(); B.sum() == x + 1; E.sum() & 1; }\n",
+                 "8'(o.A[0] + o.A[1] + o.A[2]) < 12 && "
+                 "int'(o.B[0]) + o.B[1] + o.B[2] == o.x + 1 && "
+                 "((o.E[0] + o.E[1] + o.E[2]) & 1) == 1"),
+            kAll);
+}
+
 }  // namespace

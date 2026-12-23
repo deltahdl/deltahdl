@@ -4,6 +4,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_constraint_places.h"
 #include "helpers_scheduler.h"
 
 using namespace delta;
@@ -271,6 +272,20 @@ TEST(DistributionRun, ARealDrawKeepsToTheValuesItsItemsWeigh) {
       "endmodule\n",
       f);
   EXPECT_EQ(out, "0\n");
+}
+
+TEST(SetMembershipRun, ARealIsHeldToEveryFormOfSet) {
+  EXPECT_EQ(Held("  rand real a, b, c, d, m, lo, hi;\n"
+                 "  real arr[2];\n"
+                 "  constraint k { a inside {2.5}; b inside {arr[0]};\n"
+                 "    c inside {[5.0 +/- 1.0]}; d inside {[20.0 +%- 10.0]};\n"
+                 "    m inside {arr[1], 7.5}; lo inside {[$:-1.0]};\n"
+                 "    hi inside {[1.0:$]}; }\n"
+                 "  function new(); arr[0] = 3.25; arr[1] = 1.5; endfunction\n",
+                 "o.a == 2.5 && o.b == 3.25 && o.c >= 4.0 && o.c <= 6.0 && "
+                 "o.d >= 18.0 && o.d <= 22.0 && (o.m == 1.5 || o.m == 7.5) && "
+                 "o.lo <= -1.0 && o.hi >= 1.0"),
+            "16\n");
 }
 
 }  // namespace

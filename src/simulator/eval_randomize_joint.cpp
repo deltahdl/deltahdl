@@ -158,8 +158,7 @@ Logic4Vec EvalJointTrial(const Expr* e, ClassObject* owner,
 
 const Expr* DerivedJointSide(const Expr* rel, JointVarScope& scope,
                              ConstraintKind& cmp, std::string& name) {
-  if (rel->kind != ExprKind::kBinary || rel->lhs == nullptr ||
-      rel->rhs == nullptr || rel->op == TokenKind::kBangEq ||
+  if (rel->kind != ExprKind::kBinary || rel->op == TokenKind::kBangEq ||
       !ComparisonKind(rel->op, cmp)) {
     return nullptr;
   }
@@ -208,9 +207,7 @@ ConstraintExpr MakeJointCustomConstraint(const Expr* rel, JointVarScope& scope,
 
 bool TryJointComparison(const Expr* rel, JointVarScope& scope, RandomizeCtx& rc,
                         ConstraintExpr& out, bool fold) {
-  if (rel == nullptr || rel->kind != ExprKind::kBinary || rel->lhs == nullptr ||
-      rel->rhs == nullptr)
-    return false;
+  if (rel->kind != ExprKind::kBinary) return false;
   ConstraintKind kind = ConstraintKind::kEqual;
   if (!ComparisonKind(rel->op, kind)) return false;
   std::string lname = ResolveJointOperand(rel->lhs, scope.names);
@@ -246,8 +243,7 @@ bool TryJointComparison(const Expr* rel, JointVarScope& scope, RandomizeCtx& rc,
 
 bool TryJointSetMembership(const Expr* rel, JointVarScope& scope,
                            RandomizeCtx& rc, ConstraintExpr& out) {
-  if (rel == nullptr || rel->kind != ExprKind::kInside || rel->lhs == nullptr)
-    return false;
+  if (rel->kind != ExprKind::kInside) return false;
   std::string name = ResolveJointOperand(rel->lhs, scope.names);
   if (name.empty()) return false;
   for (const Expr* item : rel->elements)
@@ -292,9 +288,7 @@ ConstraintExpr BuildJointRelation(const Expr* rel, JointVarScope& scope,
   ConstraintExpr out;
   if (TryJointComparison(rel, scope, rc, out, fold)) return out;
   if (TryJointSetMembership(rel, scope, rc, out)) return out;
-  if (rel != nullptr && rel->kind == ExprKind::kBinary &&
-      rel->op == TokenKind::kAmpAmp && rel->lhs != nullptr &&
-      rel->rhs != nullptr) {
+  if (rel->kind == ExprKind::kBinary && rel->op == TokenKind::kAmpAmp) {
     out.kind = ConstraintKind::kImplication;
     out.ref_vars.assign(scope.names.begin(), scope.names.end());
     out.cond_refs.emplace();

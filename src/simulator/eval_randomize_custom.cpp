@@ -90,8 +90,7 @@ const Expr* DerivedSide(const Expr* rel, std::vector<RandInfo>& rands,
 
 const Expr* AddendOf(const Expr* side, std::vector<RandInfo>& rands,
                      RandomizeCtx& rc, const Expr*& term, bool& subtrahend) {
-  if (side->kind != ExprKind::kBinary || side->lhs == nullptr ||
-      side->rhs == nullptr ||
+  if (side->kind != ExprKind::kBinary ||
       (side->op != TokenKind::kPlus && side->op != TokenKind::kMinus)) {
     return nullptr;
   }
