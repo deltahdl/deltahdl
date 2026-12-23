@@ -547,4 +547,29 @@ TEST(VirtualInterfaceElaboration, AUnitOrPackageVirtualInterfaceTypeIsChecked) {
   EXPECT_TRUE(NoErrorOnLine(f, 8));
 }
 
+TEST(VirtualInterfaceOutsideReference, ReferenceInAnyOperandIsRefused) {
+  for (const char* decl :
+       {"wire w = top.x & a;", "wire w = a & top.x;", "wire w = top.y[0];",
+        "wire w = vec[top.n];", "logic [7:0] r[$] = q[0:top.n];",
+        "wire w = top.x ? a : b;", "wire w = a ? top.x : b;",
+        "wire w = a ? b : top.x;", "string s = {top.n{\"ab\"}};",
+        "wire [1:0] w = {a, top.x};"}) {
+    ElabFixture f;
+    ElaborateSrc(
+        std::string("interface ifc; logic a, b; logic [7:0] vec; "
+                    "logic [7:0] q[$];\n  ") +
+            decl +
+            "\nendinterface\n"
+            "module top; logic x; logic [7:0] y; int n; virtual ifc v; "
+            "endmodule\n",
+        f, "top");
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "interface 'ifc' contains references to objects "
+                              "outside its body and cannot be used as a "
+                              "virtual interface",
+                              4, "25.9"))
+        << decl;
+  }
+}
+
 }  // namespace

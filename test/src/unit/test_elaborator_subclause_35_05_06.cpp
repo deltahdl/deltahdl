@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
@@ -409,6 +411,24 @@ TEST(DpiImportFormalType, APackageImportWithAnIntFormalIsOk) {
   )",
             f);
   EXPECT_FALSE(f.has_errors);
+}
+
+TEST(DpiImportFormalType, AnAssociativeFormalOfEveryIndexTypeIsError) {
+  for (const char* index : {"int", "integer", "byte", "shortint", "longint",
+                            "bit", "logic", "reg", "time", "*", "t_idx", "C"}) {
+    ElabFixture f;
+    Elaborate(std::string("module m;\n  typedef int t_idx;\n"
+                          "  class C; endclass\n"
+                          "  import \"DPI-C\" function int f(input int a [") +
+                  index + "]);\nendmodule\n",
+              f, "m");
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "formal argument 'a' of a DPI imported "
+                              "subroutine has an associative dimension, which "
+                              "is not a permitted formal argument type",
+                              4, "35.5.6"))
+        << index;
+  }
 }
 
 }  // namespace

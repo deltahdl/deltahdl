@@ -268,4 +268,20 @@ TEST(LetActualImplicitNetElaboration, NoImplicitNetUnderDefaultNettypeNone) {
       ReportedError(f.diag.Diagnostics(), kNotCastCompatible, 4, "11.12"));
 }
 
+TEST(LetFormalTypeElaboration, ANetTypeOrAVirtualInterfaceIsRefused) {
+  for (const char* type :
+       {"virtual ifc", "wire", "tri", "wand", "wor", "triand", "trior", "tri0",
+        "tri1", "trireg", "supply0", "supply1", "uwire"}) {
+    ElabFixture f;
+    Elaborate(std::string("interface ifc; endinterface\nmodule m;\n  let f(") +
+                  type + " x) = x;\nendmodule\n",
+              f, "m");
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "let formal argument 'x' must be of type event "
+                              "or a type allowed in a Boolean expression",
+                              3, "11.12"))
+        << type;
+  }
+}
+
 }  // namespace
