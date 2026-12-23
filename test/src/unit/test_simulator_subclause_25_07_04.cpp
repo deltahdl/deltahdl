@@ -128,7 +128,7 @@ TEST(InterfaceForkjoinSim, TwoModuleTypesRunTogetherThroughAnImportingPort) {
   EXPECT_EQ(RunCapture("interface sb;\n"
                        "  int hits = 0;\n"
                        "  extern forkjoin task bump(input int n);\n"
-                       "  modport target(export bump);\n"
+                       "  modport target(ref hits, export bump);\n"
                        "  modport initiator(import task bump(input int n));\n"
                        "endinterface\n"
                        "module ma(interface a);\n"

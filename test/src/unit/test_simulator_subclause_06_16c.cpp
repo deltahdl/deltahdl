@@ -382,7 +382,7 @@ TEST(StringDataType, ANonblockingAssignmentWritesOneCharacter) {
           "module sub; string s; endmodule\n"
           "module t;\n"
           "  string a = \"abcd\", c = \"??\", sa[2], m[2][1];\n"
-          "  int n = 1, past = 4, before = -1;\n"
+          "  int n = 1, past = 4, under = -1;\n"
           "  integer unknown;\n"
           "  logic [7:0] lo;\n"
           "  ifc i();\n"
@@ -394,7 +394,7 @@ TEST(StringDataType, ANonblockingAssignmentWritesOneCharacter) {
           "    sa[1] = \"efgh\"; m[1][0] = \"ijkl\"; k::ps = \"mnop\";\n"
           "    i.s = \"qrst\"; u.s = \"uvwx\"; g.s = \"yz01\";\n"
           "    a[n] <= \"B\"; n = 3;\n"
-          "    a[past] <= \"Q\"; a[before] <= \"Q\"; a[unknown] <= \"Q\";\n"
+          "    a[past] <= \"Q\"; a[under] <= \"Q\"; a[unknown] <= \"Q\";\n"
           "    a[0] <= 8'h00;\n"
           "    sa[1][2] <= \"G\"; m[1][0][0] <= \"I\"; k::ps[3] <= \"P\";\n"
           "    i.s[1] <= \"R\"; u.s[0] <= \"U\"; g.s[1] <= \"Z\";\n"
@@ -473,7 +473,7 @@ TEST(ConditionalStringSim, EveryKindOfDriveTakesTheWholeChosenString) {
   SimFixture f;
   EXPECT_EQ(
       RunCapture(
-          "module sub(input string s);\n"
+          "module sub(input var string s);\n"
           "endmodule\n"
           "module t;\n"
           "  string whole, f = \"ab\", p = \"ab\", src = \"a long source\";\n"

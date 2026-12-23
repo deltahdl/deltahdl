@@ -528,17 +528,19 @@ TEST(SequenceConstantBound, AConstVariableActualIsReportedInADesignElement) {
     SCOPED_TRACE(placed.place);
     ExpectReported(placed.src, placed.use, kNonConstant);
   }
-  const std::string kSrc =
-      "module t;\n"
-      "  bit clk, a, b;\n"
-      "  const int C = 2;\n"
-      "  localparam int P = 2;\n"
-      "  sequence s(n); a ##[1:n] b; endsequence\n"
-      "  assert property (@(posedge clk) s(C));\n"
-      "  assert property (@(posedge clk) s(P));\n"
-      "endmodule\n";
-  ExpectReported(kSrc, "s(C)", kNonConstant);
-  ExpectAccepted(kSrc, "s(P)");
+  const auto kInstanceOf = [](const std::string& use) {
+    return "module t;\n"
+           "  bit clk, a, b;\n"
+           "  const int C = 2;\n"
+           "  localparam int P = 2;\n"
+           "  sequence s(n); a ##[1:n] b; endsequence\n"
+           "  assert property (@(posedge clk) " +
+           use +
+           ");\n"
+           "endmodule\n";
+  };
+  ExpectReported(kInstanceOf("s(C)"), "s(C)", kNonConstant);
+  ExpectAccepted(kInstanceOf("s(P)"), "s(P)");
 }
 
 }  // namespace
