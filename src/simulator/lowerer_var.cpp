@@ -625,9 +625,7 @@ static bool TryLowerClassNewVarInit(std::string_view name,
   }
   std::string_view cls = ctx.GetVariableClassType(name);
   if (cls.empty()) cls = var.class_type_name;
-  v->value =
-      EvalClassNew(cls, var.init_expr, ctx, arena, var.init_expr->range.start);
-  ApplyClassParamOverrides(name, v->value.ToUint64(), ctx, arena);
+  v->value = NewObjectForVariable(name, cls, var.init_expr, ctx, arena);
   return true;
 }
 

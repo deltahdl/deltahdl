@@ -2,11 +2,13 @@
 
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <unordered_set>
 
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_class_object.h"
+#include "helpers_reported_error.h"
 #include "helpers_scheduler.h"
 #include "simulator/class_object.h"
 #include "simulator/evaluation.h"
@@ -810,6 +812,160 @@ TEST(ClassAssignRenameSim, ShallowCopyKeepsTheClassOfAnAssociativeHandleArray) {
                  f),
       "23 46 1\n");
   EXPECT_FALSE(f.has_errors);
+}
+
+constexpr const char* kCountedClass =
+    "class C;\n"
+    "  static int made;\n"
+    "  int id;\n"
+    "  C p;\n"
+    "  function new(); made++; id = made; endfunction\n"
+    "endclass\n";
+
+TEST(ClassAssignRenameSim, AMemberAnElementAndACallAreCopiedIntoAVariable) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(std::string(kCountedClass) +
+                           "module t;\n"
+                           "  C h, arr[2], a, b, c;\n"
+                           "  function C held(); return h.p; endfunction\n"
+                           "  initial begin\n"
+                           "    h = new; h.p = new; arr[1] = new;\n"
+                           "    a = new h.p;\n"
+                           "    b = new arr[1];\n"
+                           "    c = new held();\n"
+                           "    $display(\"%0d %0d %0d %0d\", a.id, b.id, "
+                           "c.id, C::made);\n"
+                           "    $display(\"%0d %0d\", a == h.p, c == h.p);\n"
+                           "  end\n"
+                           "endmodule\n",
+                       f),
+            "2 3 2 3\n0 0\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ClassAssignRenameSim, ACopyIsMadeIntoAnElementOfEachArrayOfHandles) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(std::string(kCountedClass) +
+                           "class H; C own[2]; endclass\n"
+                           "module t;\n"
+                           "  C h, s, arr[2], aa[string];\n"
+                           "  H o;\n"
+                           "  initial begin\n"
+                           "    h = new; h.p = new; s = new; o = new;\n"
+                           "    arr[0] = new s;\n"
+                           "    arr[1] = new h.p;\n"
+                           "    aa[\"k\"] = new h.p;\n"
+                           "    o.own[1] = new h.p;\n"
+                           "    $display(\"%0d %0d %0d %0d %0d\", arr[0].id, "
+                           "arr[1].id, aa[\"k\"].id, o.own[1].id, C::made);\n"
+                           "    $display(\"%0d %0d\", arr[0] == s, "
+                           "arr[1] == h.p);\n"
+                           "  end\n"
+                           "endmodule\n",
+                       f),
+            "3 2 2 2 3\n0 0\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ClassAssignRenameSim, ACopyIsMadeIntoEachKindOfProperty) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(std::string(kCountedClass) +
+                     "class K;\n"
+                     "  C own;\n"
+                     "  static C shared;\n"
+                     "  function void take(C o);\n"
+                     "    own = new o;\n"
+                     "    shared = new o.p;\n"
+                     "  endfunction\n"
+                     "endclass\n"
+                     "module t;\n"
+                     "  C a, h, s;\n"
+                     "  K k;\n"
+                     "  initial begin\n"
+                     "    a = new; a.p = new; h = new; k = new;\n"
+                     "    h.p = new a;\n"
+                     "    k.take(a);\n"
+                     "    s = K::shared;\n"
+                     "    $display(\"%0d %0d %0d %0d\", h.p.id, k.own.id, "
+                     "s.id, C::made);\n"
+                     "    $display(\"%0d %0d\", h.p == a, k.own == a);\n"
+                     "  end\n"
+                     "endmodule\n",
+                 f),
+      "1 1 2 3\n0 0\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ClassAssignRenameSim, ACopyIsMadeByTheInitializerOfEachDeclaration) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(std::string("package pk;\n") + kCountedClass +
+                           "  C first = new;\n"
+                           "  C second = new first;\n"
+                           "endpackage\n"
+                           "module t;\n"
+                           "  import pk::*;\n"
+                           "  C a = new;\n"
+                           "  C b = new a;\n"
+                           "  function automatic int local_id(C o);\n"
+                           "    C c = new o;\n"
+                           "    return c == o ? 0 : c.id;\n"
+                           "  endfunction\n"
+                           "  initial begin\n"
+                           "    automatic C d = new a;\n"
+                           "    automatic C p = pk::first, q = pk::second;\n"
+                           "    $display(\"%0d %0d %0d\", q.id == p.id, "
+                           "b.id == a.id, d.id == a.id);\n"
+                           "    $display(\"%0d %0d\", local_id(a) == a.id, "
+                           "C::made);\n"
+                           "    $display(\"%0d %0d %0d\", q == p, b == a, "
+                           "d == a);\n"
+                           "  end\n"
+                           "endmodule\n",
+                       f),
+            "1 1 1\n1 2\n0 0 0\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ClassAssignRenameSim, ACopyThroughABaseVariableKeepsTheDerivedClass) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class B; virtual function int f(); return 1; "
+                       "endfunction endclass\n"
+                       "class D extends B;\n"
+                       "  int x;\n"
+                       "  virtual function int f(); return x; endfunction\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  B b, arr[1];\n"
+                       "  D d;\n"
+                       "  initial begin\n"
+                       "    d = new; d.x = 7; b = d;\n"
+                       "    arr[0] = new b;\n"
+                       "    d.x = 8;\n"
+                       "    $display(\"%0d %0d\", arr[0].f(), b.f());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "7 8\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ClassAssignRenameSim, ACopyThroughANullHandleIsReportedAndGivesNull) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C; int x = 4; endclass\n"
+                       "module t;\n"
+                       "  C a, b;\n"
+                       "  initial begin\n"
+                       "    b = new;\n"
+                       "    b = new a;\n"
+                       "    $display(\"%0d\", b == null);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1\n");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "shallow copy made through a null handle", 6,
+                            "8.4"));
 }
 
 }  // namespace

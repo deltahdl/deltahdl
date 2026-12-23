@@ -243,19 +243,6 @@ void RecordClassParamActuals(std::string_view var_name,
   if (spec != generic) ctx.SetVariableClassType(var_name, spec->name);
 }
 
-static bool TryExecClassShallowCopy(std::string_view var_name, const Expr* init,
-                                    SimContext& ctx, Arena& arena) {
-  if (!init->lhs || init->lhs->kind != ExprKind::kIdentifier) return false;
-  auto src_val = EvalExpr(init->lhs, ctx, arena);
-  auto* src_obj = ctx.GetClassObject(src_val.ToUint64());
-  if (!src_obj) return false;
-  auto* copy = src_obj->ShallowCopy(arena);
-  auto copy_handle = ctx.AllocateClassObject(copy);
-  auto* var = ctx.FindVariable(var_name);
-  if (var) var->value = MakeLogic4VecVal(arena, 64, copy_handle);
-  return true;
-}
-
 struct KeptLocal {
   Variable* var = nullptr;
   std::string_view frame;
@@ -324,16 +311,10 @@ static bool TryExecClassVarDecl(const Stmt* stmt, SimContext& ctx,
     return true;
   }
 
-  if (TryExecClassShallowCopy(stmt->var_name, stmt->var_init, ctx, arena)) {
-    return true;
-  }
-
-  auto handle =
-      EvalClassNew(ctx.GetVariableClassType(stmt->var_name), stmt->var_init,
-                   ctx, arena, stmt->var_init->range.start);
-  auto* var = ctx.FindVariable(stmt->var_name);
-  var->value = handle;
-  ApplyClassParamOverrides(stmt->var_name, handle.ToUint64(), ctx, arena);
+  Logic4Vec handle = NewObjectForVariable(
+      stmt->var_name, ctx.GetVariableClassType(stmt->var_name), stmt->var_init,
+      ctx, arena);
+  ctx.FindVariable(stmt->var_name)->value = handle;
   return true;
 }
 

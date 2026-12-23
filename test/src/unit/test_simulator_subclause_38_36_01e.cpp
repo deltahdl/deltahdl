@@ -96,8 +96,7 @@ TEST_F(LifetimeCallbacksOfARun, ACreateObjRoutineSeesTheConstructorsValue) {
   EXPECT_EQ(Seen(), (std::vector<int>{5}));
 }
 
-TEST_F(LifetimeCallbacksOfARun,
-       DISABLED_AShallowCopyInAnAssignmentCallsCreateObj) {
+TEST_F(LifetimeCallbacksOfARun, AShallowCopyInAnAssignmentCallsCreateObj) {
   Armer() = [] { PlaceInspected(cbCreateObj, ClassTypespecOf("top.c1")); };
   Inspector() = [](p_cb_data cb) {
     Seen().push_back(ValueOf(MemberNamed(vpiVariables, cb->obj, "x")));
@@ -108,8 +107,7 @@ TEST_F(LifetimeCallbacksOfARun,
   EXPECT_EQ(Seen(), (std::vector<int>{0, 4}));
 }
 
-TEST_F(LifetimeCallbacksOfARun,
-       DISABLED_AShallowCopyInADeclarationCallsCreateObj) {
+TEST_F(LifetimeCallbacksOfARun, AShallowCopyInADeclarationCallsCreateObj) {
   Armer() = [] { PlaceInspected(cbCreateObj, ClassTypespecOf("top.c1")); };
   Inspector() = [](p_cb_data cb) {
     Seen().push_back(ValueOf(MemberNamed(vpiVariables, cb->obj, "x")));
@@ -122,8 +120,7 @@ TEST_F(LifetimeCallbacksOfARun,
   EXPECT_EQ(Seen(), (std::vector<int>{0, 6}));
 }
 
-TEST_F(LifetimeCallbacksOfARun,
-       DISABLED_AShallowCopyInAPropertyInitializerCallsIt) {
+TEST_F(LifetimeCallbacksOfARun, AShallowCopyInAPropertyInitializerCallsIt) {
   Armer() = [] { PlaceInspected(cbCreateObj, ClassTypespecOf("top.c1")); };
   Inspector() = [](p_cb_data cb) {
     Seen().push_back(ValueOf(MemberNamed(vpiVariables, cb->obj, "x")));

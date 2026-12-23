@@ -71,23 +71,6 @@ bool TryAssocLiteralAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   return true;
 }
 
-static bool TryClassCopyNewAssign(const Stmt* stmt, std::string_view target,
-                                  SimContext& ctx, Arena& arena) {
-  if (!stmt->rhs->lhs || stmt->rhs->lhs->kind != ExprKind::kIdentifier)
-    return false;
-  auto src_val = EvalExpr(stmt->rhs->lhs, ctx, arena);
-  auto* src_obj = ctx.GetClassObject(src_val.ToUint64());
-  if (!src_obj) return false;
-  auto* copy = src_obj->ShallowCopy(arena);
-  auto copy_handle = ctx.AllocateClassObject(copy);
-  auto* var = ctx.FindVariable(target);
-  if (var) {
-    var->value = MakeLogic4VecVal(arena, 64, copy_handle);
-    var->NotifyWatchers();
-  }
-  return true;
-}
-
 Logic4Vec EvalWeakReferenceNew(const Expr* call, SimContext& ctx,
                                Arena& arena) {
   uint64_t referent = kNullClassHandle;
@@ -135,21 +118,18 @@ bool TryClassNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   if (type_name.empty()) return false;
   if (NameHoldsAnArray(target, ctx)) return false;
 
-  if (TryClassCopyNewAssign(stmt, target, ctx, arena)) return true;
-
   if (type_name == "weak_reference") {
     AssignWeakReferenceNew(stmt, target, ctx, arena);
     return true;
   }
 
-  auto handle =
-      EvalClassNew(type_name, stmt->rhs, ctx, arena, stmt->rhs->range.start);
+  Logic4Vec handle =
+      NewObjectForVariable(target, type_name, stmt->rhs, ctx, arena);
   auto* var = ctx.FindVariable(target);
   if (var) {
     var->value = handle;
     var->NotifyWatchers();
   }
-  ApplyClassParamOverrides(target, handle.ToUint64(), ctx, arena);
   return true;
 }
 
@@ -248,9 +228,10 @@ bool TryStructMemberClassNewAssign(const Stmt* stmt, SimContext& ctx,
           : nullptr;
   const bool kSpecialized =
       cls != nullptr && cls != ctx.FindClassType(field->type_name);
-  auto handle = EvalClassNew(kSpecialized ? cls->name : field->type_name,
-                             stmt->rhs, ctx, arena, stmt->rhs->range.start);
-  if (kSpecialized) ApplyClassParamOverrides({}, handle.ToUint64(), ctx, arena);
+  Logic4Vec handle =
+      kSpecialized ? NewObjectForVariable({}, cls->name, stmt->rhs, ctx, arena)
+                   : EvalClassNew(field->type_name, stmt->rhs, ctx, arena,
+                                  stmt->rhs->range.start);
   PerformBlockingAssign(stmt->lhs, handle, ctx, arena);
   return true;
 }

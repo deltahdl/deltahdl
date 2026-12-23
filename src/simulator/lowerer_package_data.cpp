@@ -761,8 +761,7 @@ static void ConstructClassNewInit(const ModuleItem* item, std::string_view pkg,
     return;
   }
   if (ctx.FindClassType(cls) == nullptr) return;
-  found->second->value = EvalClassNew(cls, init, ctx, arena, init->range.start);
-  ApplyClassParamOverrides(key, found->second->value.ToUint64(), ctx, arena);
+  found->second->value = NewObjectForVariable(key, cls, init, ctx, arena);
 }
 
 static void RecordVariableSpecialization(const ModuleItem* item,

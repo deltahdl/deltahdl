@@ -104,13 +104,6 @@ Logic4Vec ConstructElementObject(const Expr* rhs, std::string_view class_type,
   if (BuiltinSyncKindOf(class_type, ctx) != SyncKind::kNone) {
     return NewContainedSyncObject(rhs, class_type, ctx, arena);
   }
-  if (rhs->lhs != nullptr && rhs->lhs->kind == ExprKind::kIdentifier) {
-    auto* src = ctx.GetClassObject(EvalExpr(rhs->lhs, ctx, arena).ToUint64());
-    if (src != nullptr) {
-      return MakeLogic4VecVal(arena, 64,
-                              ctx.AllocateClassObject(src->ShallowCopy(arena)));
-    }
-  }
   return EvalClassNew(class_type, rhs, ctx, arena, rhs->range.start);
 }
 

@@ -164,9 +164,8 @@ Variable* CreateFuncLocalVar(std::string_view name, const DataType& type,
     return v;
   }
   if (is_class && init->kind == ExprKind::kCall && init->text == "new") {
-    v->value = EvalClassNew(ctx.GetVariableClassType(name), init, ctx, arena,
-                            init->range.start);
-    ApplyClassParamOverrides(name, v->value.ToUint64(), ctx, arena);
+    v->value = NewObjectForVariable(name, ctx.GetVariableClassType(name), init,
+                                    ctx, arena);
     return v;
   }
   v->value = OwnRhsWords(

@@ -71,13 +71,6 @@ static void StoreClassPropertyDefault(const ClassTypeInfo* info,
   obj->properties[scoped] = val;
 }
 
-static ClassObject* ShallowCopyOfNewSource(const Expr* init, SimContext& ctx,
-                                           Arena& arena) {
-  if (!init->lhs || init->lhs->kind != ExprKind::kIdentifier) return nullptr;
-  auto* src = ctx.GetClassObject(EvalExpr(init->lhs, ctx, arena).ToUint64());
-  return src ? src->ShallowCopy(arena) : nullptr;
-}
-
 static bool TryInitClassPropertyNew(const ClassTypeInfo* info,
                                     const ClassTypeInfo::PropertyInfo& prop,
                                     SimContext& ctx, Arena& arena,
@@ -91,10 +84,6 @@ static bool TryInitClassPropertyNew(const ClassTypeInfo* info,
   std::string_view class_name =
       PropertyClassName(ctx.CurrentThis(), info, prop.name, ctx);
   if (class_name.empty()) return false;
-  if (ClassObject* copy = ShallowCopyOfNewSource(init, ctx, arena)) {
-    out = MakeLogic4VecVal(arena, 64, ctx.AllocateClassObject(copy));
-    return true;
-  }
   out = EvalClassNew(class_name, init, ctx, arena, init->range.start);
   return true;
 }
@@ -521,8 +510,31 @@ static void ConstructLevel(const ClassTypeInfo* info,
   if (ctor) c.ctx.PopScope();
 }
 
+static bool IsShallowCopyCall(const Expr* call) {
+  return call != nullptr && call->text == "new" && call->lhs != nullptr;
+}
+
+static Logic4Vec ShallowCopyOfNewSource(const Expr* call, SimContext& ctx,
+                                        Arena& arena) {
+  const ClassObject* src =
+      ctx.GetClassObject(EvalExpr(call->lhs, ctx, arena).ToUint64());
+  if (src == nullptr) {
+    ctx.GetDiag().Error(call->range.start,
+                        "shallow copy made through a null handle",
+                        Subclause("8.4"));
+    return MakeLogic4VecVal(arena, 64, kNullClassHandle);
+  }
+  ClassObject* copy = src->ShallowCopy(arena);
+  const uint64_t kHandle = ctx.AllocateClassObject(copy);
+  GetGlobalVpiContext().NoteObjectCreated(*copy);
+  return MakeLogic4VecVal(arena, 64, kHandle);
+}
+
 Logic4Vec EvalClassNew(std::string_view class_type, const Expr* new_expr,
                        SimContext& ctx, Arena& arena, SourceLoc loc) {
+  if (IsShallowCopyCall(new_expr)) {
+    return ShallowCopyOfNewSource(new_expr, ctx, arena);
+  }
   auto* info = ctx.FindClassType(class_type);
   if (!info) return MakeLogic4VecVal(arena, 64, kNullClassHandle);
   if (info->is_abstract) {
@@ -552,6 +564,17 @@ Logic4Vec EvalClassNew(std::string_view class_type, const Expr* new_expr,
   ctx.PopThis();
   GetGlobalVpiContext().NoteObjectCreated(*obj);
   return MakeLogic4VecVal(arena, 64, handle);
+}
+
+Logic4Vec NewObjectForVariable(std::string_view var_name,
+                               std::string_view class_type, const Expr* call,
+                               SimContext& ctx, Arena& arena) {
+  Logic4Vec handle =
+      EvalClassNew(class_type, call, ctx, arena, call->range.start);
+  if (!IsShallowCopyCall(call)) {
+    ApplyClassParamOverrides(var_name, handle.ToUint64(), ctx, arena);
+  }
+  return handle;
 }
 
 }  // namespace delta
