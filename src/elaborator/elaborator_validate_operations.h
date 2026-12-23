@@ -276,7 +276,7 @@ class ElaboratorOperationRules : public ElaboratorData {
   void CheckUnitLetActualTypes();
 
   void ValidateAssignInExprRestrictions(const ModuleDecl* decl);
-  void WalkExprForAssignInExpr(const Expr* expr, bool in_event_or_cont);
+  void WalkExprForAssignInExpr(const Expr* expr);
   void WalkStmtsForAssignInExpr(const Stmt* s);
 
   void ValidateUnsizedInConcat(const ModuleDecl* decl);
