@@ -615,4 +615,66 @@ TEST(CastOperatorSim, ASubroutinesTypedefFormalsTakeItsInstancesWidths) {
       "7 4015\nff 9511\n44 4464\n");
 }
 
+TEST(CastOperatorSim, AnIntegralValueCastToRealKeepsItsSignAndItsWidth) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  bit [7:0] u = 200;\n"
+                       "  byte s = -3;\n"
+                       "  longint n = -3;\n"
+                       "  logic signed [99:0] w = '1;\n"
+                       "  logic [99:0] big = 100'h1_0000_0000_0000_0000;\n"
+                       "  real a, b, c, d, e;\n"
+                       "  shortreal g;\n"
+                       "  initial begin\n"
+                       "    a = real'(u); b = real'(s); c = real'(n);\n"
+                       "    d = real'(w); e = real'(big);\n"
+                       "    g = shortreal'(big);\n"
+                       "    $display(\"%0.1f %0.1f %0.1f %0.1f\", a, b, c, "
+                       "d);\n"
+                       "    $display(\"%0.1f %0.1f\", e, g);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "200.0 -3.0 -3.0 -1.0\n"
+            "18446744073709551616.0 18446744073709551616.0\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(CastOperatorSim, ARealCastToAnUnsignedTypeWidensWithZeros) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef bit [7:0] u8;\n"
+                       "  int a, b, c;\n"
+                       "  logic [71:0] w;\n"
+                       "  initial begin\n"
+                       "    a = u8'(200.0);\n"
+                       "    b = bit'(1.0);\n"
+                       "    c = logic'(1.0);\n"
+                       "    w = time'(-1.0);\n"
+                       "    $display(\"%0d %0d %0d %h\", a, b, c, w);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "200 1 1 00ffffffffffffffff\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(CastOperatorSim, ARealCastToASignedTypeWidensWithItsSign) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef logic signed [7:0] s8;\n"
+                       "  real r = -2.5;\n"
+                       "  logic signed [71:0] a, b, c, d, e, g;\n"
+                       "  initial begin\n"
+                       "    a = byte'(r); b = shortint'(r); c = int'(r);\n"
+                       "    d = longint'(r); e = integer'(r); g = s8'(r);\n"
+                       "    $display(\"%0d %0d %0d %0d %0d %0d\", a, b, c, d, "
+                       "e, g);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "-3 -3 -3 -3 -3 -3\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

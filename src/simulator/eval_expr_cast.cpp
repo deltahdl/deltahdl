@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <format>
@@ -45,10 +44,6 @@ namespace delta {
 
 static bool IsRealCastTarget(std::string_view name) {
   return name == "real" || name == "realtime" || name == "shortreal";
-}
-
-static double ExtractDouble(const Logic4Vec& vec) {
-  return RealVecToDouble(vec);
 }
 
 struct BitStreamPack {
@@ -146,29 +141,6 @@ static Logic4Vec PackAssocBitStream(const AssocArrayObject& aa, Arena& arena) {
     vec.words[0].bval = packed.bval & width_mask;
   }
   return vec;
-}
-
-static Logic4Vec CastRealConversion(const Logic4Vec& inner,
-                                    std::string_view type_name,
-                                    uint32_t target_width, Arena& arena) {
-  if (inner.is_real && !IsRealCastTarget(type_name)) {
-    auto val = static_cast<uint64_t>(
-        static_cast<int64_t>(std::llround(ExtractDouble(inner))));
-    if (target_width < 64) val &= (uint64_t{1} << target_width) - 1;
-    auto result = MakeLogic4VecVal(arena, target_width, val);
-    result.is_signed = true;
-    return result;
-  }
-  uint64_t raw = inner.ToUint64();
-  auto d = static_cast<double>(raw);
-  if (inner.is_signed && inner.width > 0 && inner.width < 64 &&
-      ((raw >> (inner.width - 1)) & 1U) != 0U) {
-    d = static_cast<double>(
-        static_cast<int64_t>(raw | ~((uint64_t{1} << inner.width) - 1)));
-  } else if (inner.is_signed && inner.width == 64) {
-    d = static_cast<double>(static_cast<int64_t>(raw));
-  }
-  return MakeRealVec(arena, d, target_width);
 }
 
 static std::string ClassScopedTypeKey(const ClassTypeInfo* cls,
@@ -819,11 +791,12 @@ static Logic4Vec ConvertToCastTarget(const Expr* expr, const Logic4Vec& inner,
         Subclause("6.24.3"));
   }
 
-  if (inner.is_real != (target.is_real || IsRealCastTarget(type_name))) {
-    return CastRealConversion(inner, type_name, target_width, arena);
-  }
-  if (inner.is_real) {
-    return ConvertRealForKnownLhs(inner, true, target_width, arena);
+  const bool kRealTarget = target.is_real || IsRealCastTarget(type_name);
+  if (inner.is_real || kRealTarget) {
+    Logic4Vec converted =
+        ConvertRealForKnownLhs(inner, kRealTarget, target_width, arena);
+    if (!kRealTarget) converted.is_signed = target.is_signed;
+    return converted;
   }
   Logic4Vec result =
       OwnRhsWords(ResizeToWidth(inner, target_width, arena), arena);
