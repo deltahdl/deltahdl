@@ -46,6 +46,9 @@ Logic4Vec ConvertRealForKnownLhs(Logic4Vec rhs_val, bool lhs_is_real,
 
 bool NamesRealTarget(const Expr* lhs, const Variable& var, SimContext& ctx);
 
+Logic4Vec ValueHeldBy(const Variable& var, bool is_real, const Logic4Vec& val,
+                      Arena& arena);
+
 bool IsRealMemberKind(DataTypeKind kind);
 
 Logic4Vec MemberStoreBits(const Logic4Vec& val, DataTypeKind kind,

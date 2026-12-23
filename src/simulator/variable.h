@@ -28,6 +28,7 @@ struct ProcContAssignWindow {
   uint32_t src_width = 0;
   uint32_t dst_lo = 0;
   uint32_t dst_width = 0;
+  bool target_is_real = false;
 };
 
 struct PackedLevel {

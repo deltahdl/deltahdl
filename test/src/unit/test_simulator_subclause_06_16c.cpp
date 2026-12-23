@@ -331,4 +331,110 @@ TEST(StringDataType, ACharacterOfAStringMemberHeldByAClassPropertyIsWritten) {
       "YXW DE Fg hI\n");
 }
 
+TEST(StringDataType, ANonblockingAssignmentStoresTheWholeString) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package k; string ps; endpackage\n"
+          "interface ifc; string s; endinterface\n"
+          "module sub; string s; endmodule\n"
+          "module t;\n"
+          "  string a = \"AB\", b = \"abcdef\", e, sa[2];\n"
+          "  event go;\n"
+          "  ifc i();\n"
+          "  sub u();\n"
+          "  if (1) begin : g\n"
+          "    string s;\n"
+          "  end\n"
+          "  initial begin\n"
+          "    a <= \"longer\"; b <= \"xy\"; e <= \"first\";\n"
+          "    k::ps <= \"package\"; i.s <= \"iface\"; u.s <= \"inst\";\n"
+          "    g.s <= \"gen\"; sa[1] <= \"element\";\n"
+          "    $display(\"%s %s [%s]\", a, b, e);\n"
+          "    #1 $display(\"%s %s %s\", a, b, e);\n"
+          "    $display(\"%s %s %s %s %s\", k::ps, i.s, u.s, g.s, sa[1]);\n"
+          "    a <= #2 {a, \"!\"};\n"
+          "    b <= @(go) \"later!\";\n"
+          "    a = \"\";\n"
+          "    #1 $display(\"[%s] %s\", a, b);\n"
+          "    -> go;\n"
+          "    #2 $display(\"%s %s %0d\", a, b, a.len());\n"
+          "    a <= \"\";\n"
+          "    #1 $display(\"[%s] %0d\", a, a.len());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "AB abcdef []\n"
+      "longer xy first\n"
+      "package iface inst gen element\n"
+      "[] xy\n"
+      "longer! later! 7\n"
+      "[] 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(StringDataType, ANonblockingAssignmentWritesOneCharacter) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package k; string ps; endpackage\n"
+          "interface ifc; string s; endinterface\n"
+          "module sub; string s; endmodule\n"
+          "module t;\n"
+          "  string a = \"abcd\", c = \"??\", sa[2], m[2][1];\n"
+          "  int n = 1, past = 4, before = -1;\n"
+          "  integer unknown;\n"
+          "  logic [7:0] lo;\n"
+          "  ifc i();\n"
+          "  sub u();\n"
+          "  if (1) begin : g\n"
+          "    string s;\n"
+          "  end\n"
+          "  initial begin\n"
+          "    sa[1] = \"efgh\"; m[1][0] = \"ijkl\"; k::ps = \"mnop\";\n"
+          "    i.s = \"qrst\"; u.s = \"uvwx\"; g.s = \"yz01\";\n"
+          "    a[n] <= \"B\"; n = 3;\n"
+          "    a[past] <= \"Q\"; a[before] <= \"Q\"; a[unknown] <= \"Q\";\n"
+          "    a[0] <= 8'h00;\n"
+          "    sa[1][2] <= \"G\"; m[1][0][0] <= \"I\"; k::ps[3] <= \"P\";\n"
+          "    i.s[1] <= \"R\"; u.s[0] <= \"U\"; g.s[1] <= \"Z\";\n"
+          "    {c[0], lo} <= 16'h4521;\n"
+          "    $display(\"%s\", a);\n"
+          "    #1 $display(\"%s %s %s %s\", a, sa[1], m[1][0], k::ps);\n"
+          "    $display(\"%s %s %s %s %h\", i.s, u.s, g.s, c, lo);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "abcd\n"
+      "aBcd efGh Ijkl mnoP\n"
+      "qRst Uvwx yZ01 E? 21\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(StringDataType, AContinuousAssignmentFollowsAStringOfAnyLength) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  string src = \"ab\", s, d, e[1];\n"
+                 "  assign s = src;\n"
+                 "  assign #1 d = {src, \"!\"};\n"
+                 "  assign e[0] = src;\n"
+                 "  initial begin\n"
+                 "    #3 $display(\"%s %s %s %0d\", s, d, e[0], s.len());\n"
+                 "    src = \"a longer one\";\n"
+                 "    #3 $display(\"%s %s %s %0d\", s, d, e[0], s.len());\n"
+                 "    src = \"x\";\n"
+                 "    #3 $display(\"%s %s %s %0d\", s, d, e[0], s.len());\n"
+                 "    src = \"\";\n"
+                 "    #3 $display(\"[%s] %s [%s] %0d\", s, d, e[0], s.len());\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "ab ab! ab 2\n"
+      "a longer one a longer one! a longer one 12\n"
+      "x x! x 1\n"
+      "[] ! [] 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

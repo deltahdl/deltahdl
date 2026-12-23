@@ -511,4 +511,59 @@ TEST(ArrayTypedefPortSim, EachElementCrossesThePort) {
   }
 }
 
+TEST(NamedTypePortSim, AStringPortCarriesEachValueWhole) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module src(output string p, output string q);\n"
+          "  initial begin\n"
+          "    p = \"hello\";\n"
+          "    #2 p = \"hi\";\n"
+          "    #2 p = \"\";\n"
+          "    #2 p = \"hello again\";\n"
+          "  end\n"
+          "  assign q = {p, \"?\"};\n"
+          "endmodule\n"
+          "module mid(output string p, output string q);\n"
+          "  src u(p, q);\n"
+          "endmodule\n"
+          "interface ifc(input var string s); endinterface\n"
+          "module snk(input var string i, input var string j,\n"
+          "           input var string k);\n"
+          "  int n = 0;\n"
+          "  always @(i) n++;\n"
+          "endmodule\n"
+          "program prg(input var string s);\n"
+          "  initial #9 $display(\"%s %0d\", s, s.len());\n"
+          "endprogram\n"
+          "module t;\n"
+          "  string p, q, s;\n"
+          "  mid m(.*);\n"
+          "  snk r(p, {s, \"-\"}, \"literal\");\n"
+          "  ifc w(.s(p));\n"
+          "  prg z(.s(p));\n"
+          "  initial begin\n"
+          "    s = \"aaa\";\n"
+          "    #2 s = \"bb\";\n"
+          "    #2 s = \"\";\n"
+          "    #2 s = \"cccc\";\n"
+          "  end\n"
+          "  initial\n"
+          "    repeat (4) begin\n"
+          "      #1 $display(\"%s|%s|%0d|%s|%s|%s|%s\", p, q, p.len(), r.i,\n"
+          "                  r.j, r.k, w.s);\n"
+          "      #1;\n"
+          "    end\n"
+          "  initial #8 $display(\"%0d\", r.n >= 3);\n"
+          "endmodule\n",
+          f),
+      "hello|hello?|5|hello|aaa-|literal|hello\n"
+      "hi|hi?|2|hi|bb-|literal|hi\n"
+      "|?|0||-|literal|\n"
+      "hello again|hello again?|11|hello again|cccc-|literal|hello again\n"
+      "1\n"
+      "hello again 11\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

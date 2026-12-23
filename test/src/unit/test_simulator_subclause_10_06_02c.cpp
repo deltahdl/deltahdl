@@ -308,4 +308,62 @@ TEST(ForceReleaseSim, ACharacterWriteOrAStringMethodWaitsForTheRelease) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ForceReleaseSim, AStringHeldByAForceOrAnAssignTakesAnyLength) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  string s = \"ab\", a = \"cd\", src = \"first\", e[2];\n"
+                 "  initial begin\n"
+                 "    force s = \"longer\"; force e[1] = \"element\";\n"
+                 "    assign a = \"assigned\";\n"
+                 "    $display(\"%s %s %s\", s, e[1], a);\n"
+                 "    force s = src; assign a = {src, \"?\"};\n"
+                 "    #1 src = \"second one\";\n"
+                 "    #1 $display(\"%s %s\", s, a);\n"
+                 "    src = \"\";\n"
+                 "    #1 $display(\"[%s] %s\", s, a);\n"
+                 "    release s; release e[1]; deassign a;\n"
+                 "    src = \"zz\"; s = \"free\";\n"
+                 "    #1 $display(\"%s %s %s\", s, a, e[1]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "longer element assigned\n"
+      "second one second one?\n"
+      "[] ?\n"
+      "free ? element\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ForceReleaseSim, AForceOrAnAssignConvertsBetweenRealAndInteger) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  real r = 0.0, x = 1.5, ra[2];\n"
+                       "  int i = 0, n = 3;\n"
+                       "  initial begin\n"
+                       "    force r = 3; force i = 2.5;\n"
+                       "    force ra[1] = 2.25;\n"
+                       "    $display(\"%.2f %0d %.2f\", r, i, ra[1]);\n"
+                       "    force r = n; force i = x; force ra[1] = n;\n"
+                       "    #1 n = 7; x = -2.5;\n"
+                       "    #1 $display(\"%.2f %0d %.2f\", r, i, ra[1]);\n"
+                       "    release r; release i;\n"
+                       "    assign r = n; assign i = x;\n"
+                       "    #1 n = 4; x = 0.5;\n"
+                       "    #1 $display(\"%.2f %0d\", r, i);\n"
+                       "    force r = 9; force i = 9.5;\n"
+                       "    $display(\"%.2f %0d\", r, i);\n"
+                       "    release r; release i;\n"
+                       "    #1 $display(\"%.2f %0d\", r, i);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "3.00 3 2.25\n"
+            "7.00 -3 7.00\n"
+            "4.00 1\n"
+            "9.00 10\n"
+            "4.00 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

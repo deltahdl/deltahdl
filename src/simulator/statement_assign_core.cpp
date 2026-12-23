@@ -398,11 +398,16 @@ bool NamesRealTarget(const Expr* lhs, const Variable& var, SimContext& ctx) {
   return !kName.empty() && ctx.NameIsRealHere(kName);
 }
 
+Logic4Vec ValueHeldBy(const Variable& var, bool is_real, const Logic4Vec& val,
+                      Arena& arena) {
+  if (var.is_string) return StripStringZeros(val, arena);
+  return ConvertRealForKnownLhs(val, is_real, var.value.width, arena);
+}
+
 Logic4Vec ConvertRealOnAssign(const Logic4Vec& rhs_val, const Expr* lhs,
                               const Variable& var, SimContext& ctx,
                               Arena& arena) {
-  return ConvertRealForKnownLhs(rhs_val, NamesRealTarget(lhs, var, ctx),
-                                var.value.width, arena);
+  return ValueHeldBy(var, NamesRealTarget(lhs, var, ctx), rhs_val, arena);
 }
 
 static void RecordTaggedValueTags(const Expr* rhs, std::string key,
@@ -482,11 +487,6 @@ void AssignToScalarLhs(const Stmt* stmt, Logic4Vec rhs_val, SimContext& ctx,
   if (var) {
     if (var->is_forced) return;
 
-    if (var->is_string) {
-      var->value = StripStringZeros(rhs_val, arena);
-      var->NotifyWatchers();
-      return;
-    }
     rhs_val = ConvertRealOnAssign(rhs_val, stmt->lhs, *var, ctx, arena);
     var->value = rhs_val;
     if (!var->is_4state) CoerceTo2State(var->value);
@@ -664,11 +664,6 @@ static void AssignResolvedVariable(Variable* var, const Expr* lhs,
                                    const Logic4Vec& val, SimContext& ctx,
                                    Arena& arena) {
   if (var->is_forced) return;
-  if (var->is_string) {
-    var->value = StripStringZeros(val, arena);
-    var->NotifyWatchers();
-    return;
-  }
   var->value = ConvertRealOnAssign(val, lhs, *var, ctx, arena);
   if (!var->is_4state) CoerceTo2State(var->value);
   var->NotifyWatchers();

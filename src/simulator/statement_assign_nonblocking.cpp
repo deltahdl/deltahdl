@@ -439,8 +439,25 @@ static void SetupPartSelectNbaCallback(const NbaWrite& write,
   };
 }
 
+static bool SetupCharacterNbaCallback(const NbaWrite& write, const Expr* index,
+                                      SimContext& ctx) {
+  const Logic4Vec kIndex = EvalExpr(index, ctx, write.arena);
+  if (HasUnknownBits(kIndex)) return false;
+  Variable* var = write.var;
+  Arena& arena = write.arena;
+  const auto kAt = static_cast<uint32_t>(kIndex.ToUint64());
+  const auto kByte = static_cast<uint8_t>(write.rhs_val.ToUint64() & 0xFFU);
+  write.event->callback = [var, kAt, kByte, &arena]() {
+    StringWriteByte(var, kAt, kByte, arena);
+    var->NotifyWatchers();
+  };
+  return true;
+}
+
 static bool SetupSelectNbaCallback(const NbaWrite& write, const Expr* lhs,
                                    SimContext& ctx) {
+  if (write.var->is_string && lhs->index_end == nullptr)
+    return SetupCharacterNbaCallback(write, lhs->index, ctx);
   PartSelectBits bits = SelectStorageBits(*write.var, lhs, ctx, write.arena);
   if (bits.width == 0) return false;
   SetupPartSelectNbaCallback(write, bits);

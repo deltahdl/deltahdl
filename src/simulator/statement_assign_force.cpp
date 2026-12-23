@@ -36,7 +36,7 @@ struct RhsWatcherSpec {
 static void WriteOwnedBits(Variable* var, const Logic4Vec& val,
                            const RhsWatcherSpec& spec, Arena& arena) {
   if (spec.window.dst_width == 0) {
-    Logic4Vec sized = ResizeToWidth(val, var->value.width, arena);
+    Logic4Vec sized = ValueHeldBy(*var, spec.window.target_is_real, val, arena);
     if (spec.forced) var->forced_value = sized;
     var->value = sized;
   } else {
@@ -325,6 +325,8 @@ StmtResult ExecForceOrAssignImpl(const Stmt* stmt, SimContext& ctx,
   }
   spec.window.rhs_width =
       spec.window.dst_width != 0 ? spec.window.dst_width : var->value.width;
+
+  spec.window.target_is_real = NamesRealTarget(stmt->lhs, *var, ctx);
 
   spec.net = ForceTargetNet(stmt->lhs, ctx);
   InstallProcContAssign(var, stmt, spec, ctx, arena);
