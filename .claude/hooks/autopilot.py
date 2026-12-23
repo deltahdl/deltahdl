@@ -42,10 +42,12 @@ GROUPING = (
     f" no section '{rules.RESEARCH_HEADING}' is worked by researching that one first."
 )
 PUSHING = (
-    "Each issue's work, a finding's included, goes in commits of its own naming it with Refs #N,"
-    " and as soon as the last push's run is judged by .claude/scripts/judge_run.py, every commit"
-    " made since is pushed. A push need not finish an issue, but while the verdict lists coverage"
-    f" gaps it closes at least {rules.LEAST_GAPS} of them, or all that are left when fewer are."
+    "Each issue's work, a finding's included, goes in commits of its own naming it with Refs #N."
+    " Once the last push's run is judged by .claude/scripts/judge_run.py, how the commits made"
+    " since are divided into pushes is yours to judge: a push may hold part of an issue or several"
+    " of them, but each starts a CI run that can take an hour, so let finished work go out"
+    " together. While the verdict lists coverage gaps, a push"
+    f" closes at least {rules.LEAST_GAPS} of them, or all that are left when fewer are."
     " Any of them will do, in any order: pick ones that go together and trace them together. When"
     " the verdict lists"
     " failures, the list waits: fixing the code so that CI passes is the sole job until a verdict"

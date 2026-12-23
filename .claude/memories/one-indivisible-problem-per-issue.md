@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 86699205-8167-4d43-95d1-668dd7cf1a13
-  modified: 2026-12-19T17:30:00.000Z
+  modified: 2026-12-23T00:00:54.000Z
 ---
 
 # One indivisible problem per issue
@@ -17,10 +17,10 @@ An issue holds one problem: one thing deltahdl gets wrong, or leaves untested, t
 
 Two cases that one fix corrects are one problem, even when they were found apart. A new issue is filed for every finding no open issue lists, and holds that one problem, or that one question when it needs a person's decision ([a-finding-goes-in-the-first-push-that-can-take-it](a-finding-goes-in-the-first-push-that-can-take-it.md)). Issues already open are put right this way:
 
-- An open issue found holding two problems is not split, since both can be fixed without another issue. They are fixed in the push that works it, in commits of their own, and it closes once both are solved. When one of them needs a decision, that one alone moves to an issue of its own labelled `needs decision`, so that the rest can be fixed and closed.
+- An open issue found holding two problems is not split, since both can be fixed without another issue. Both are fixed, in commits of their own, and it closes once both are solved. When one of them needs a decision, that one alone moves to an issue of its own labelled `needs decision`, so that the rest can be fixed and closed.
 - Open issues found holding one problem are merged into the lowest-numbered of them, and the others are closed as duplicates of it.
 - The tracker that counts them (#3640 and its like) is adjusted to match.
 
 **Why:** An issue holding a problem that can be fixed beside a question that cannot be answered never closes: it sits open with one half done, and nothing in the tracker says which half is left. An issue holding one case of a problem closes too soon: its fix reaches that case, and the other cases the same fix should reach surface later, one after another. Measuring an issue by the rule mixes the two, since a rule can hold several problems.
 
-**How to apply:** Before starting an issue's work, ask what deltahdl gets wrong and which fix corrects it, and list every case that fix should reach. When the list shows a second problem, plan both fixes for the same push. Two symptoms of one defect are one problem: what divides problems is the fix, not the file list.
+**How to apply:** Before starting an issue's work, ask what deltahdl gets wrong and which fix corrects it, and list every case that fix should reach. When the list shows a second problem, plan both fixes. Two symptoms of one defect are one problem: what divides problems is the fix, not the file list.

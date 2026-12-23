@@ -5,12 +5,12 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 03cfcaf6-69fa-40b2-b2b5-b6a99bf34be9
-  modified: 2026-12-18T01:56:20.451Z
+  modified: 2026-12-23T00:00:54.000Z
 ---
 
 # Pushing to main
 
-Commit to `main` and push each finished change without asking first. Never suggest a pull request or a review cycle.
+Commit to `main` and push finished work without asking first. Never suggest a pull request or a review cycle.
 
 Never push any other branch to the remote, not even a short-lived backup of unfinished or stashed work. On 2026-12-17 the user had a stash backup branch removed at once. Work that must be saved off the laptop is committed and pushed to `main`, even when that turns CI red.
 

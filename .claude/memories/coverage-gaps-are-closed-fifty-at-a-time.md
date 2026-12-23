@@ -4,14 +4,14 @@ description: "Coverage gaps are taken in batches of 50 or more, or every gap lef
 metadata:
   node_type: memory
   type: feedback
-  modified: 2026-12-21T19:30:00.000Z
+  modified: 2026-12-23T00:00:54.000Z
 ---
 
 # Coverage gaps are closed fifty at a time
 
 A push that changes deltahdl while `assert-coverage-unit-tests`, `assert-coverage-integration-tests` or `assert-coverage-e2e-tests` reports gaps closes at least 50 of them. When fewer than 50 are left, it closes them all. A gap is one line or one side of one condition, as a gate reports it, so a function can hold several.
 
-**Why:** On 2026-12-21 the user set this minimum. A run takes up to about 45 minutes and nothing else is done while it goes on ([[nothing-is-done-while-ci-runs]]), and the pushes of that day named between one and six failures each while the verdict listed 128 gaps under 87 names.
+**Why:** On 2026-12-21 the user set this minimum. A run can take an hour, and nothing else is done while it goes on ([[nothing-is-done-while-ci-runs]]), and the pushes of that day named between one and six failures each while the verdict listed 128 gaps under 87 names.
 
 **How to apply:**
 

@@ -29,8 +29,8 @@ gains it too (-Wmissing-field-initializers is an error).
 - Read each new test's SystemVerilog as a design IEEE 1800-2023 judges: it must be legal where the \
 test expects acceptance (a variable declared with an initializer in a static block, for one, needs \
 static or automatic).
-- Every case each issue of the push lists has its test in this push, each forbidden form reported \
-beside its nearest allowed form accepted without a report.
+- Every case the push fixes has its test, each forbidden form reported beside its nearest allowed \
+form accepted without a report.
 - A test deleted or weakened: the commit says what it asserted, what the standard requires and \
 which remaining test shows each of its correct cases.
 - Every branch the change adds has a test that takes it, and a guard is removed only after every \
@@ -41,10 +41,11 @@ with backoff; never a swallowed error, a fallback value, a skipped item, or a de
 command that depends on the same broken thing.
 - Each issue's work in commits of its own naming it with Refs #N, a finding's fix included, which \
 names the issue filed for it and says what deltahdl did, what the clause requires and what it does \
-now. A push need not finish an issue: once the last push's run is judged, every commit made since \
-goes out. While the last verdict lists failures, nothing goes into deltahdl but their fixes, each \
-commit naming the one it fixes as the verdict writes it, until CI passes. Fix every one the push \
-can take.
+now. How the work is divided into pushes is yours to judge once the last push's run is judged: a \
+push may hold part of an issue or several of them, but each starts a CI run that can take an \
+hour, so let finished work go out together. While the last verdict lists failures, nothing goes \
+into deltahdl but their fixes, each commit naming the one it fixes as the verdict writes it, \
+until CI passes. Fix every one the push can take.
 - A push made while the last verdict lists coverage gaps, whichever of the three coverage gates \
 reports them, closes at least {LEAST_GAPS} of them, or all that are left when fewer are, picked \
 from anywhere in the list. A push that names fewer is refused. A function's name counts every gap \
@@ -77,7 +78,7 @@ program, shared library or network connection (integration), and an end-to-end t
 of the deltahdl program from its command line.
 - Write each case's test before its fix and trace through the code why it fails: for the reason \
 its issue names, or it has found another defect, which is filed as an issue when no open one \
-lists it and fixed in the same push with tests of its own, unless it needs a person's decision.
+lists it and fixed with tests of its own, unless it needs a person's decision.
 - No comments; a file holds at most 1000 lines, and a split family takes letter suffixes."""
 
 SRC_RULES = """\
