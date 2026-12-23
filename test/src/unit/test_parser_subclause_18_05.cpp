@@ -417,6 +417,51 @@ TEST(ConstraintItems, AnElseBindsToTheClosestIf) {
   EXPECT_EQ(inner->else_body.size(), 2U);
 }
 
+TEST(ConstraintItems, APatternsBraceLeavesTheBlockOpen) {
+  auto r = Parse(
+      "typedef struct packed { bit [1:0] a, b; } s_t;\n"
+      "class C;\n"
+      "  rand s_t v;\n"
+      "  rand bit [3:0] x;\n"
+      "  constraint c { v == s_t'{a: 2, b: 1}; x == 3; x < 9; }\n"
+      "  int after;\n"
+      "endclass\n");
+  EXPECT_FALSE(r.has_errors);
+  const ClassMember* block = BlockOf(r);
+  ASSERT_NE(block, nullptr);
+  EXPECT_EQ(block->constraint_items.size(), 3U);
+  EXPECT_EQ(block->constraint_exprs.size(), 3U);
+  EXPECT_EQ(r.cu->classes[0]->members.size(), 4U);
+}
+
+TEST(ConstraintItems, APatternLeavesEachOtherBlockOpen) {
+  const std::string kTypes =
+      "typedef struct packed { bit [1:0] a, b; } s_t;\n"
+      "class C;\n"
+      "  rand s_t v;\n"
+      "  rand bit [3:0] x;\n"
+      "  constraint c;\n"
+      "endclass\n";
+  const std::string kItems =
+      "{ x > 1 -> { v == s_t'{2, 1}; x == 3; } v != s_t'{default: 0}; x < 9; }";
+  EXPECT_FALSE(Parse(kTypes + "constraint C::c " + kItems + "\n").has_errors);
+  EXPECT_FALSE(Parse(kTypes +
+                     "module m;\n"
+                     "  C o = new;\n"
+                     "  s_t v;\n"
+                     "  bit [3:0] x;\n"
+                     "  initial begin\n"
+                     "    void'(o.randomize() with " +
+                     kItems +
+                     ");\n"
+                     "    void'(std::randomize(v, x) with " +
+                     kItems +
+                     ");\n"
+                     "  end\n"
+                     "endmodule\n")
+                   .has_errors);
+}
+
 TEST(ConstraintItems, AForeachKeepsItsLoopVariables) {
   auto r = Parse(
       "class C;\n"

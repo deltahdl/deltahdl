@@ -618,6 +618,25 @@ TEST(PrimaryParsing, ErrorLocalQualifierOutsideAnInlineConstraintBlock) {
   EXPECT_FALSE(ReportedError(r.diags, kMessage, 7, "A.8.4"));
 }
 
+TEST(PrimaryParsing, ErrorLocalQualifierAfterAPatternInAConstraintBlock) {
+  auto r = Parse(
+      "typedef struct packed { bit [1:0] a, b; } s_t;\n"
+      "class C;\n"
+      "  rand s_t v;\n"
+      "  rand int x;\n"
+      "  int y;\n"
+      "  constraint lim {\n"
+      "    v == s_t'{a: 2, b: 1};\n"
+      "    x < local::y;\n"
+      "  }\n"
+      "endclass\n");
+  EXPECT_TRUE(ReportedError(
+      r.diags,
+      "the 'local::' qualifier stands only in an inline constraint block", 8,
+      "A.8.4"));
+  EXPECT_EQ(r.diags.size(), 1u);
+}
+
 TEST(PrimaryParsing, ErrorLocalQualifierInAnUnclosedConstraintBlock) {
   auto r = Parse(
       "class C;\n"

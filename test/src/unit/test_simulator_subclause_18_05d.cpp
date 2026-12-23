@@ -180,6 +180,41 @@ TEST(RelationSolving, APackedStructureIsReadByMemberAndByPattern) {
       kAll);
 }
 
+TEST(RelationSolving, APatternIsReadInEachPlaceOfABlock) {
+  const std::string kType = "typedef struct packed { bit [1:0] a, b; } s_t;\n";
+  const std::string kDecls = "  rand s_t v;\n  rand bit [3:0] x;\n";
+  const std::string kItems = "{ x == 3; x > 1 -> { v == s_t'{2, 1}; } x < 9; }";
+  const std::string kCheck = "o.v == 4'b1001 && o.x == 3";
+  EXPECT_EQ(CountHeld(Tally(kType, kDecls + "  constraint k;\n",
+                            "constraint C::k " + kItems + "\n", "o.randomize()",
+                            kCheck)),
+            kAll);
+  EXPECT_EQ(CountHeld(Tally(kType, kDecls, "", "o.randomize() with " + kItems,
+                            kCheck)),
+            kAll);
+  EXPECT_EQ(HeldInScopeOf("  typedef struct packed { bit [1:0] a, b; } s_t;\n"
+                          "  s_t v;\n"
+                          "  bit [3:0] x;\n",
+                          "std::randomize(v, x) with " + kItems,
+                          "v == 4'b1001 && x == 3"),
+            kAll);
+}
+
+TEST(RelationSolving, APatternIsAnItemOfADistribution) {
+  EXPECT_EQ(
+      CountHeld(Tally("typedef struct packed { bit [1:0] a, b; } s_t;\n",
+                      "  rand s_t v;\n"
+                      "  rand bit [3:0] x;\n"
+                      "  constraint k {\n"
+                      "    v dist {s_t'{a: 2, b: 1} := 1, s_t'{default: 1} := "
+                      "1};\n"
+                      "    x == 3;\n"
+                      "  }\n",
+                      "", "o.randomize()",
+                      "(o.v == 4'b1001 || o.v == 4'b0101) && o.x == 3")),
+      kAll);
+}
+
 TEST(FunctionInARelation, AnArgumentIsSolvedWithNothingAfterIt) {
   ExpectEachHolds(
       "  rand bit [3:0] x, y;\n"

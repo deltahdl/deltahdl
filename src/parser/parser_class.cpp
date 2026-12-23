@@ -15,6 +15,7 @@
 #include "parser/ast_type.h"
 #include "parser/param_port_list.h"
 #include "parser/parser.h"
+#include "parser/parser_constraint_items_internal.h"
 #include "parser/parser_data_decl_internal.h"
 #include "parser/parser_headers.h"
 #include "parser/parser_prototype_validate.h"
@@ -583,6 +584,7 @@ void RecordConstraintTokenRefs(ClassMember* member, const Token& tok,
 void ApplyConstraintStructuralToken(TokenKind kind, int& depth, bool& in_soft) {
   switch (kind) {
     case TokenKind::kLBrace:
+    case TokenKind::kApostropheLBrace:
       ++depth;
       break;
     case TokenKind::kRBrace:
@@ -651,7 +653,7 @@ bool Parser::ScanConstraintBodyToken(ClassMember* member, int& depth,
     CaptureDisableSoftConstraint(member);
     return false;
   }
-  if (kind == TokenKind::kKwSoft || kind == TokenKind::kLBrace ||
+  if (kind == TokenKind::kKwSoft || OpensBrace(kind) ||
       kind == TokenKind::kRBrace) {
     Consume();
     ApplyConstraintStructuralToken(kind, depth, in_soft);

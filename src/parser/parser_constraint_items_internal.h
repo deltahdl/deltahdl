@@ -2,12 +2,17 @@
 
 #include <vector>
 
+#include "lexer/token.h"
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
 
 namespace delta {
 
 class Parser;
+
+inline bool OpensBrace(TokenKind kind) {
+  return kind == TokenKind::kLBrace || kind == TokenKind::kApostropheLBrace;
+}
 
 struct ParserConstraintItemHelpers {
   static void Capture(Parser& p, ClassMember* member);

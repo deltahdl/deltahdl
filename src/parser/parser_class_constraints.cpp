@@ -400,10 +400,11 @@ void Parser::CheckDistSet() {
   int depth = 1;
   int default_count = 0;
   while (depth > 0 && !AtEnd()) {
-    if (Check(TokenKind::kKwDefault)) {
+    if (depth == 1 && Check(TokenKind::kKwDefault)) {
       Token def = Consume();
       if (CheckDistDefault(def.loc, default_count)) MatchColonSlash();
-    } else if (Match(TokenKind::kLBrace)) {
+    } else if (OpensBrace(CurrentToken().kind)) {
+      Consume();
       ++depth;
     } else if (Match(TokenKind::kRBrace)) {
       --depth;

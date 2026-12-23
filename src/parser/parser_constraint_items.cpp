@@ -34,7 +34,7 @@ bool IsPrimaryName(const Expr* e) {
 void ParserConstraintItemHelpers::ReportLocalQualifiers(Parser& p) {
   auto saved = p.lexer_.SavePos();
   for (int depth = 1; depth > 0 && !p.AtEnd(); p.Consume()) {
-    if (p.Check(TokenKind::kLBrace)) ++depth;
+    if (OpensBrace(p.CurrentToken().kind)) ++depth;
     if (p.Check(TokenKind::kRBrace)) --depth;
     if (p.Check(TokenKind::kKwLocal)) {
       ReportLocalQualifier(p.CurrentLoc(), p.diag_);

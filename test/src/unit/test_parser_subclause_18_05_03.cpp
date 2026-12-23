@@ -143,6 +143,26 @@ TEST(ConstraintDistParsing, DefaultErrorsInAScopeRandomizeBlock) {
   ExpectDefaultReports(ScopeDist, 4);
 }
 
+std::string PatternDist(const std::string& set) {
+  return "typedef struct packed { bit [1:0] a, b; } s_t;\n"
+         "class C;\n"
+         "  rand s_t v;\n"
+         "  constraint c { v dist {" +
+         set +
+         "}; v != 0; }\n"
+         "endclass\n";
+}
+
+TEST(ConstraintDistParsing, APatternsDefaultIsNotTheSetsDefault) {
+  EXPECT_FALSE(
+      Parse(PatternDist("s_t'{a: 2, b: 1} := 1, s_t'{default: 1} := 2"))
+          .has_errors);
+  EXPECT_FALSE(
+      Parse(PatternDist("s_t'{default: 1} := 2, default :/ 1")).has_errors);
+  auto r = Parse(PatternDist("s_t'{default: 1} := 2, default := 1"));
+  EXPECT_TRUE(ReportedError(r.diags, kDefaultWeight, 4, "18.5.3"));
+}
+
 TEST(ConstraintDistParsing, DISABLED_ADefaultWithNothingAfterItIsReportedOnce) {
   auto r = Parse(
       "class C;\n"
