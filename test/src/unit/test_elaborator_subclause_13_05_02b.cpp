@@ -522,4 +522,33 @@ TEST(PassByRefValidation,
       "13.5.2");
 }
 
+std::string ConstRefBody(const char* body) {
+  return std::string(
+             "module m;\n"
+             "  typedef struct { int a; } s_t;\n"
+             "  function automatic void f(const ref int arr [2],\n"
+             "                            const ref s_t s);\n"
+             "    int y, z;\n") +
+         body +
+         "  endfunction\n"
+         "endmodule\n";
+}
+
+TEST(PassByRefValidation, AWriteToAPartOfAConstRefFormalIsReported) {
+  ExpectEachReported(
+      ConstRefBody("    arr[0] = 1;\n"
+                   "    s.a = 2;\n"),
+      {{"arr[0] = 1;",
+        "cannot write to const ref argument 'arr' in subroutine 'f'"},
+       {"s.a = 2;",
+        "cannot write to const ref argument 's' in subroutine 'f'"}},
+      "13.5.2");
+}
+
+TEST(PassByRefValidation, AReadOfAPartOfAConstRefFormalIsAccepted) {
+  ExpectAccepted(
+      ConstRefBody("    y = arr[0];\n"
+                   "    {y, z} = {arr[1], s.a};\n"));
+}
+
 }  // namespace

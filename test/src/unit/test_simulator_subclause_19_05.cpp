@@ -484,4 +484,24 @@ TEST(CovergroupInstanceSim, ARealCoverpointIsIgnoredWhileItsGuardIsFalse) {
   EXPECT_EQ(FirstCoverpointHits(f.ctx, "c"), "lo=1 ");
 }
 
+TEST(InferredCoverpointTypeSim, ACastTakesTheSizeOrEnumerationItNames) {
+  EXPECT_EQ(BinTotals("package pk;\n"
+                      "  typedef enum bit [2:0] {A, B, C} e_t;\n"
+                      "  class K; localparam int W = 3; endclass\n"
+                      "endpackage\n"
+                      "module top;\n"
+                      "  typedef struct packed {bit [3:0] w;} s_t;\n"
+                      "  localparam int P = 3;\n"
+                      "  localparam s_t S = 3;\n"
+                      "  bit [1:0] a; bit [2:0] rr; int n, t;\n"
+                      "  covergroup cg (ref bit [2:0] r, input int k);\n"
+                      "    c_p: coverpoint P'(a);\n"
+                      "    c_e: coverpoint pk::e_t'(a);\n"
+                      "    c_s: coverpoint S.w'(a);\n"
+                      "    c_k: coverpoint pk::K::W'(a);\n"
+                      "  endgroup\n",
+                      {"c_p", "c_e", "c_s", "c_k"}),
+            "8 3 8 8 \n");
+}
+
 }  // namespace

@@ -27,11 +27,9 @@ void ValidateRefLifetime(const ModuleItem* func, DiagEngine& diag) {
 }
 
 static std::string_view GetLhsRootName(const Expr* e) {
-  if (!e) return {};
   if (e->kind == ExprKind::kIdentifier) return e->text;
-  if (e->kind == ExprKind::kSelect && e->base) return GetLhsRootName(e->base);
-  if (e->kind == ExprKind::kMemberAccess && e->lhs)
-    return GetLhsRootName(e->lhs);
+  if (e->kind == ExprKind::kSelect) return GetLhsRootName(e->base);
+  if (e->kind == ExprKind::kMemberAccess) return GetLhsRootName(e->lhs);
   return {};
 }
 

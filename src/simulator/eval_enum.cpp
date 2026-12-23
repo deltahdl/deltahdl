@@ -415,16 +415,13 @@ static const EnumTypeInfo* EnumTypeOfCast(const Expr* e, SimContext& ctx) {
   DataType type;
   type.kind = DataTypeKind::kNamed;
   if (type_node == nullptr) {
-    if (e->text.empty()) return nullptr;
     type.type_name = e->text;
   } else if (type_node->kind == ExprKind::kIdentifier) {
     type.scope_name = type_node->scope_prefix;
     type.type_name = type_node->text;
   } else if (type_node->kind == ExprKind::kMemberAccess &&
-             type_node->is_scope_resolution && type_node->lhs != nullptr &&
-             type_node->rhs != nullptr &&
-             type_node->lhs->kind == ExprKind::kIdentifier &&
-             type_node->rhs->kind == ExprKind::kIdentifier) {
+             type_node->is_scope_resolution &&
+             type_node->lhs->kind == ExprKind::kIdentifier) {
     type.scope_name = type_node->lhs->text;
     type.type_name = type_node->rhs->text;
   } else {
