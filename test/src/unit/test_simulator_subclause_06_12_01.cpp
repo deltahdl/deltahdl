@@ -768,4 +768,55 @@ TEST(RealConversion, RealActualIsRoundedForEachIntegralKindOfFormal) {
       "3 4 4 -2 7\n");
 }
 
+TEST(RealConversionSim, AnElementOfARealArrayKeepsItsFractionHoweverNamed) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("typedef real r_t;\n"
+                 "package k; real p[2]; r_t q[2]; endpackage\n"
+                 "interface ifc; shortreal s[2]; endinterface\n"
+                 "module c; real a[2]; realtime m[2][2]; endmodule\n"
+                 "module t;\n"
+                 "  c u();\n"
+                 "  ifc i();\n"
+                 "  if (1) begin : g\n"
+                 "    real a[2];\n"
+                 "  end\n"
+                 "  initial begin\n"
+                 "    static r_t b[2];\n"
+                 "    u.a[1] = 2.5; u.a[0] <= 3.25; u.m[1][0] = 1.75;\n"
+                 "    i.s[1] = 0.5; g.a[0] = 6.25; k::p[1] = 7.5;\n"
+                 "    k::q[0] = 8.5; b[1] = 9.5;\n"
+                 "    #1 $display(\"%.2f %.2f %.2f %.2f\", u.a[1], u.a[0],\n"
+                 "                u.m[1][0], i.s[1]);\n"
+                 "    $display(\"%.2f %.2f %.2f %.2f\", g.a[0], k::p[1],\n"
+                 "             k::q[0], b[1]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "2.50 3.25 1.75 0.50\n6.25 7.50 8.50 9.50\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(RealConversionSim, AnElementOfAMultidimensionalArrayConvertsToItsType) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  int i[2][2];\n"
+                 "  real r[2][2];\n"
+                 "  shortreal s[2][2];\n"
+                 "  real v = -1.5;\n"
+                 "  initial begin\n"
+                 "    i[1][0] = 2.7; i[0][1] = v;\n"
+                 "    r[1][0] = 2.75; r[0][1] = 3;\n"
+                 "    s[1][0] = 1.25; s[0][1] = 4;\n"
+                 "    $display(\"%0d %0d\", i[1][0], i[0][1]);\n"
+                 "    $display(\"%.2f %.2f %.2f %.2f\", r[1][0], r[0][1],\n"
+                 "             s[1][0], s[0][1]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "3 -2\n2.75 3.00 1.25 4.00\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

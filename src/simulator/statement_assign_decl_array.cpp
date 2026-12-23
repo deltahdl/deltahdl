@@ -47,6 +47,7 @@ struct BlockArrayLeaves {
   bool is_signed = false;
   bool is_4state = true;
   bool is_string = false;
+  bool is_real = false;
   const DataType* type = nullptr;
 };
 }  // namespace
@@ -72,6 +73,7 @@ static void CreateBlockArrayLeaves(const BlockArrayLeaves& b, size_t d,
     leaf->is_signed = b.is_signed;
     leaf->is_4state = b.is_4state;
     leaf->is_string = b.is_string;
+    leaf->is_real = b.is_real;
     if (!b.is_4state) leaf->value = MakeLogic4VecVal(b.arena, b.elem_width, 0);
     RecordPackedRange(b.type, leaf, b.ctx, b.arena);
     return;
@@ -120,6 +122,7 @@ void CreateBlockArrayElements(const Stmt* stmt, uint32_t elem_width,
           .is_signed = DeclaredTypeIsSigned(stmt->var_decl_type, ctx),
           .is_4state = info.is_4state,
           .is_string = DeclaredTypeIsString(stmt->var_decl_type, ctx),
+          .is_real = DeclaredTypeIsReal(stmt->var_decl_type, ctx),
           .type = &stmt->var_decl_type},
       0, ctx.ActiveInstancePrefix() + std::string(stmt->var_name));
 }

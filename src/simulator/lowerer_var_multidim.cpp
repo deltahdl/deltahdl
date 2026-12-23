@@ -68,6 +68,7 @@ static Variable* NewMultiDimLeaf(const MultiDimArray& m,
   elem->is_4state = m.var.is_4state;
   elem->is_signed = m.var.is_signed;
   elem->is_string = m.var.is_string;
+  elem->is_real = m.var.is_real;
   elem->is_event = m.var.is_event;
   return elem;
 }

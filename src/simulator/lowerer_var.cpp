@@ -225,6 +225,7 @@ void CreateArrayElements(std::string_view name, const RtlirVariable& var,
     elem->is_4state = var.is_4state;
     elem->is_signed = var.is_signed;
     elem->is_string = var.is_string;
+    elem->is_real = var.is_real;
     elem->is_event = var.is_event;
     FillArrayElement(var, i, {elem, ctx.GetVariableStructType(name)}, ctx,
                      arena);

@@ -37,12 +37,14 @@ void RecordPropertyTags(const Stmt* stmt, SimContext& ctx, Arena& arena);
 
 Logic4Vec OwnRhsWords(const Logic4Vec& val, Arena& arena);
 
-Logic4Vec ConvertRealOnAssign(Logic4Vec rhs_val, const Expr* lhs,
+Logic4Vec ConvertRealOnAssign(const Logic4Vec& rhs_val, const Expr* lhs,
                               const Variable& var, SimContext& ctx,
                               Arena& arena);
 
 Logic4Vec ConvertRealForKnownLhs(Logic4Vec rhs_val, bool lhs_is_real,
                                  uint32_t target_width, Arena& arena);
+
+bool NamesRealTarget(const Expr* lhs, const Variable& var, SimContext& ctx);
 
 bool IsRealMemberKind(DataTypeKind kind);
 

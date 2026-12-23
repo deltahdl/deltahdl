@@ -110,6 +110,13 @@ Variable* TryResolveCompoundElementBase(const Expr* lhs, SimContext& ctx,
   return DeepestElementPrefix(lhs, ctx, arena);
 }
 
+static Logic4Vec ElementStoreValue(const Logic4Vec& rhs_val, const Expr* lhs,
+                                   const Variable& elem, SimContext& ctx,
+                                   Arena& arena) {
+  if (!rhs_val.is_real && !NamesRealTarget(lhs, elem, ctx)) return rhs_val;
+  return ConvertRealOnAssign(rhs_val, lhs, elem, ctx, arena);
+}
+
 static bool TryCompoundElementWrite(const Expr* lhs, const Logic4Vec& rhs_val,
                                     SimContext& ctx, Arena& arena) {
   if (auto* elem = TryResolveCompoundElementBase(lhs, ctx, arena)) {
@@ -119,7 +126,8 @@ static bool TryCompoundElementWrite(const Expr* lhs, const Logic4Vec& rhs_val,
   bool absent_element = false;
   if (auto* compound =
           TryResolveCompoundElement(lhs, ctx, arena, &absent_element)) {
-    WriteVar(compound, rhs_val, arena);
+    WriteVar(compound, ElementStoreValue(rhs_val, lhs, *compound, ctx, arena),
+             arena);
     return true;
   }
   return absent_element;
@@ -280,15 +288,6 @@ static bool TryContainerElementMemberWrite(const Expr* lhs,
   return true;
 }
 
-static Logic4Vec ElementStoreValue(const Logic4Vec& rhs_val, const Expr* lhs,
-                                   const Variable& elem, SimContext& ctx,
-                                   Arena& arena) {
-  if (!rhs_val.is_real && !elem.is_real &&
-      !ctx.NameIsRealHere(LhsIdentName(lhs)))
-    return rhs_val;
-  return ConvertRealOnAssign(rhs_val, lhs, elem, ctx, arena);
-}
-
 static void WriteMemberChar(const Expr* lhs, const Logic4Vec& base,
                             const Logic4Vec& rhs_val, SimContext& ctx,
                             Arena& arena) {
@@ -393,13 +392,17 @@ Logic4Vec MemberStoreBits(const Logic4Vec& val, DataTypeKind kind,
   return bits;
 }
 
-Logic4Vec ConvertRealOnAssign(Logic4Vec rhs_val, const Expr* lhs,
+bool NamesRealTarget(const Expr* lhs, const Variable& var, SimContext& ctx) {
+  if (var.is_real) return true;
+  const std::string kName = LhsIdentName(lhs);
+  return !kName.empty() && ctx.NameIsRealHere(kName);
+}
+
+Logic4Vec ConvertRealOnAssign(const Logic4Vec& rhs_val, const Expr* lhs,
                               const Variable& var, SimContext& ctx,
                               Arena& arena) {
-  uint32_t target_width = var.value.width;
-  auto name = LhsIdentName(lhs);
-  bool lhs_is_real = var.is_real || (!name.empty() && ctx.NameIsRealHere(name));
-  return ConvertRealForKnownLhs(rhs_val, lhs_is_real, target_width, arena);
+  return ConvertRealForKnownLhs(rhs_val, NamesRealTarget(lhs, var, ctx),
+                                var.value.width, arena);
 }
 
 static void RecordTaggedValueTags(const Expr* rhs, std::string key,
