@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -32,6 +33,20 @@ TEST(ConstEval, BitsOfBuiltinDataTypeFolds) {
   EXPECT_EQ(ConstEvalInt(ParseExprFrom("$bits(byte)", f)), 8);
   EXPECT_EQ(ConstEvalInt(ParseExprFrom("$bits(logic [7:0])", f)), 8);
   EXPECT_EQ(ConstEvalInt(ParseExprFrom("$bits(logic [31:0])", f)), 32);
+}
+
+TEST(ConstEval, BitsOfARangedKeywordCountsFromTheLowerBoundToTheHigher) {
+  EvalFixture f;
+  const ScopeMap kScope = {{"N", 3}};
+  EXPECT_EQ(ConstEvalInt(ParseExprFrom("$bits(logic [0:7])", f)), 8);
+  EXPECT_EQ(ConstEvalInt(ParseExprFrom("$bits(logic [N:0])", f), kScope), 4);
+  EXPECT_EQ(ConstEvalInt(ParseExprFrom("$bits(logic [7:N])", f), kScope), 5);
+}
+
+TEST(ConstEval, BitsOfAKeywordRangedByNoConstantHasNoConstantValue) {
+  EvalFixture f;
+  EXPECT_EQ(ConstEvalInt(ParseExprFrom("$bits(logic [N:0])", f)), std::nullopt);
+  EXPECT_EQ(ConstEvalInt(ParseExprFrom("$bits(logic [7:N])", f)), std::nullopt);
 }
 
 TEST(ConstEval, BitsLiteralIsResolvedWithoutEvaluatingValue) {

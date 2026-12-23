@@ -2,10 +2,16 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <map>
+#include <optional>
+#include <string>
 #include <string_view>
+#include <utility>
 
 #include "common/source_loc.h"
 #include "common/types.h"
+#include "driver/cli_options.h"
+#include "driver/protect_license_libraries.h"
 #include "driver/source_units.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/rtlir.h"
@@ -25,6 +31,89 @@ NetType NetTypeOf(const RtlirModule& mod, std::string_view name) {
     return NetType::kNone;
   }
   return kNet->net_type;
+}
+
+SourceReader ReaderOf(std::map<std::string, std::string> files) {
+  return [held = std::move(files)](
+             const std::string& path) -> std::optional<std::string> {
+    const auto kFile = held.find(path);
+    if (kFile == held.end()) return std::nullopt;
+    return kFile->second;
+  };
+}
+
+TEST(SourceFiles, AllOfThemMakeOneCompilationUnitWhoseDirectivesGoOn) {
+  ElabFixture f;
+  CliOptions opts;
+  opts.source_files = {"a.sv", "b.sv"};
+  ProtectLicenseLibraries licenses;
+  const PreprocResult kRead = PreprocessSources(
+      {opts, licenses,
+       ReaderOf({{"a.sv",
+                  "`default_nettype wand\n`define W 4\nmodule a; endmodule\n"},
+                 {"b.sv", "module b; logic [`W-1:0] v; endmodule\n"}})},
+      f.mgr, f.diag);
+  EXPECT_FALSE(kRead.unreadable);
+  EXPECT_EQ(kRead.default_nettype, NetType::kWand);
+  EXPECT_EQ(SourceFileHoldingLine(kRead, 1), "a.sv");
+
+  const CompilationUnit* unit = ParseSource(kRead, f.mgr, f.diag, f.arena);
+  ASSERT_NE(unit, nullptr);
+  EXPECT_FALSE(f.diag.HasErrors());
+  ASSERT_EQ(unit->modules.size(), 2u);
+  EXPECT_EQ(unit->modules[0]->name, "a");
+  EXPECT_EQ(unit->modules[1]->name, "b");
+}
+
+TEST(SourceFiles, OneThatCannotBeReadEndsTheReadingOfTheUnit) {
+  ElabFixture f;
+  CliOptions opts;
+  opts.source_files = {"missing.sv", "a.sv"};
+  ProtectLicenseLibraries licenses;
+  const PreprocResult kRead = PreprocessSources(
+      {opts, licenses, ReaderOf({{"a.sv", "module a; endmodule\n"}})}, f.mgr,
+      f.diag);
+  EXPECT_TRUE(kRead.unreadable);
+  EXPECT_EQ(kRead.source, "");
+}
+
+TEST(SourceFiles, AnIncompleteDeclarationExtendsItsUnitThroughTheNextFile) {
+  ElabFixture f;
+  CliOptions opts;
+  opts.source_files = {"a.sv", "b.sv", "c.sv"};
+  ProtectLicenseLibraries licenses;
+  const SeparateUnits kParsed = ParseSeparateUnits(
+      {opts, licenses,
+       ReaderOf({{"a.sv", "`default_nettype wand\nmodule a;\n"},
+                 {"b.sv", "endmodule\n"},
+                 {"c.sv", "module c; endmodule\n"}})},
+      f.mgr, f.diag, f.arena);
+  EXPECT_TRUE(kParsed.read);
+  EXPECT_FALSE(f.diag.HasErrors());
+  ASSERT_EQ(kParsed.units.size(), 2u);
+  const CompilationUnit& first = *kParsed.units[0].cu;
+  ASSERT_EQ(first.modules.size(), 1u);
+  EXPECT_EQ(first.modules[0]->name, "a");
+  EXPECT_EQ(first.default_nettype, NetType::kWand);
+  const CompilationUnit& second = *kParsed.units[1].cu;
+  ASSERT_EQ(second.modules.size(), 1u);
+  EXPECT_EQ(second.modules[0]->name, "c");
+  EXPECT_EQ(second.default_nettype, NetType::kWire);
+}
+
+TEST(SourceFiles, OneThatCannotBeReadEndsTheReadingOfSeparateUnits) {
+  ElabFixture f;
+  CliOptions opts;
+  opts.source_files = {"a.sv", "missing.sv"};
+  ProtectLicenseLibraries licenses;
+  const SeparateUnits kParsed = ParseSeparateUnits(
+      {opts, licenses, ReaderOf({{"a.sv", "module a; endmodule\n"}})}, f.mgr,
+      f.diag, f.arena);
+  EXPECT_FALSE(kParsed.read);
+  EXPECT_FALSE(f.diag.HasErrors());
+  ASSERT_EQ(kParsed.units.size(), 1u);
+  ASSERT_EQ(kParsed.units[0].cu->modules.size(), 1u);
+  EXPECT_EQ(kParsed.units[0].cu->modules[0]->name, "a");
 }
 
 TEST(CompilationUnitDirectives, TheDefaultNetTypeReachesAnImplicitNet) {

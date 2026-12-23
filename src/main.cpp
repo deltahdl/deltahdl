@@ -499,7 +499,7 @@ int RunSeparateUnits(const delta::CliOptions& opts,
                      delta::ProtectLicenseLibraries& licenses) {
   delta::Arena ast_arena;
   delta::SeparateUnits parsed =
-      delta::ParseSeparateUnits(opts, src_mgr, diag, licenses, ast_arena);
+      delta::ParseSeparateUnits({opts, licenses}, src_mgr, diag, ast_arena);
   if (!parsed.read) return 1;
   ParsedUnits units;
   bool tagged = true;
@@ -564,7 +564,7 @@ static int RunCommandLine(int argc, char* argv[]) {
   if (opts.compilation_unit_per_file) {
     return RunSeparateUnits(opts, lib_map, src_mgr, diag, licenses);
   }
-  auto pp = delta::PreprocessSources(opts, src_mgr, diag, licenses);
+  auto pp = delta::PreprocessSources({opts, licenses}, src_mgr, diag);
   if (pp.unreadable || diag.HasErrors()) {
     return 1;
   }

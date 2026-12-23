@@ -188,7 +188,7 @@ static std::vector<std::string> ModuleNamesOfEachUnit(
   GuardedDiagEngine diag(mgr);
   ProtectLicenseLibraries licenses;
   Arena arena;
-  auto parsed = ParseSeparateUnits(opts, mgr, diag, licenses, arena);
+  auto parsed = ParseSeparateUnits({opts, licenses}, mgr, diag, arena);
   std::vector<std::string> names;
   for (const auto& unit : parsed.units) {
     for (const auto* mod : unit.cu->modules) names.emplace_back(mod->name);

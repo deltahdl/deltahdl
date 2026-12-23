@@ -56,7 +56,7 @@ TEST(SourceFileOnTheCommandLine, DirectoryStopsARunOfOneUnitPerFile) {
   ProtectLicenseLibraries licenses;
   Arena arena;
   testing::internal::CaptureStderr();
-  SeparateUnits parsed = ParseSeparateUnits(opts, mgr, diag, licenses, arena);
+  SeparateUnits parsed = ParseSeparateUnits({opts, licenses}, mgr, diag, arena);
   std::string err = testing::internal::GetCapturedStderr();
   EXPECT_FALSE(parsed.read);
   EXPECT_EQ(err, DirectoryReport(dir));

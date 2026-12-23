@@ -13,9 +13,7 @@
 #include "common/arena.h"
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
-#include "driver/cli_options.h"
 #include "driver/precompile_run.h"
-#include "driver/protect_license_libraries.h"
 #include "lexer/lexer.h"
 #include "parser/ast_design.h"
 #include "parser/parser.h"
@@ -26,9 +24,10 @@ namespace delta {
 
 namespace {
 
-bool PreprocessFile(const std::string& path, Preprocessor& preproc,
-                    SourceManager& src_mgr, PreprocResult& result) {
-  std::optional<std::string> content = ReadSource(path);
+bool PreprocessFile(const std::string& path, const SourceReader& read,
+                    Preprocessor& preproc, SourceManager& src_mgr,
+                    PreprocResult& result) {
+  std::optional<std::string> content = read(path);
   if (!content) {
     result.unreadable = true;
     return false;
@@ -91,14 +90,16 @@ bool EndsInsideDeclaration(const PreprocResult& pp,
 
 }  // namespace
 
-PreprocResult PreprocessSources(const CliOptions& opts, SourceManager& src_mgr,
-                                DiagEngine& diag,
-                                ProtectLicenseLibraries& licenses) {
-  Preprocessor preproc(src_mgr, diag, PreprocConfigFor(opts, licenses.Asker()));
+PreprocResult PreprocessSources(const SourceInput& input,
+                                SourceManager& src_mgr, DiagEngine& diag) {
+  Preprocessor preproc(src_mgr, diag,
+                       PreprocConfigFor(input.opts, input.licenses.Asker()));
 
   PreprocResult result;
-  for (const auto& path : opts.source_files) {
-    if (!PreprocessFile(path, preproc, src_mgr, result)) return result;
+  for (const auto& path : input.opts.source_files) {
+    if (!PreprocessFile(path, input.read, preproc, src_mgr, result)) {
+      return result;
+    }
   }
   preproc.ReportUnterminatedKeywordRegions();
   result.line_origins = preproc.LineOrigins();
@@ -137,15 +138,15 @@ std::string_view SourceFileHoldingLine(const PreprocResult& pp, uint32_t line) {
   return path;
 }
 
-SeparateUnits ParseSeparateUnits(const CliOptions& opts, SourceManager& src_mgr,
-                                 DiagEngine& diag,
-                                 ProtectLicenseLibraries& licenses,
+SeparateUnits ParseSeparateUnits(const SourceInput& input,
+                                 SourceManager& src_mgr, DiagEngine& diag,
                                  Arena& arena) {
   SeparateUnits result;
   auto& units = result.units;
-  Preprocessor preproc(src_mgr, diag, PreprocConfigFor(opts, licenses.Asker()));
+  Preprocessor preproc(src_mgr, diag,
+                       PreprocConfigFor(input.opts, input.licenses.Asker()));
   CompilationUnitScopeNames design_wide;
-  const auto& files = opts.source_files;
+  const auto& files = input.opts.source_files;
   size_t next = 0;
   while (next < files.size()) {
     if (!units.empty()) preproc.BeginCompilationUnit();
@@ -153,7 +154,8 @@ SeparateUnits ParseSeparateUnits(const CliOptions& opts, SourceManager& src_mgr,
     const auto kFirstOrigin =
         static_cast<std::ptrdiff_t>(preproc.LineOrigins().size());
     do {
-      if (!PreprocessFile(files[next++], preproc, src_mgr, unit.pp)) {
+      if (!PreprocessFile(files[next++], input.read, preproc, src_mgr,
+                          unit.pp)) {
         return result;
       }
       unit.pp.line_origins.assign(

@@ -106,9 +106,8 @@ static std::optional<int64_t> RealKeywordWidth(std::string_view kw) {
 
 static std::optional<int64_t> RangedKeywordBits(const Expr* a,
                                                 const ScopeMap& scope) {
-  if (a->kind != ExprKind::kSelect || !a->index || !a->index_end ||
-      a->is_part_select_plus || a->is_part_select_minus || !a->base ||
-      a->base->kind != ExprKind::kIdentifier)
+  if (a->kind != ExprKind::kSelect || !a->index_end || a->is_part_select_plus ||
+      a->is_part_select_minus || a->base->kind != ExprKind::kIdentifier)
     return std::nullopt;
   auto atom = IntegralKeywordWidth(a->base->text);
   if (!atom) return std::nullopt;

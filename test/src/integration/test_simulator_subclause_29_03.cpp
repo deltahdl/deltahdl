@@ -57,7 +57,7 @@ TEST(UdpDefinedInALaterFile, EveryInstanceFormRunsThroughTheDriver) {
       tmp.Write("prim.sv", kLaterFilePrimitive).string());
   SimFixture f;
   ProtectLicenseLibraries licenses;
-  auto pp = PreprocessSources(opts, f.mgr, f.diag, licenses);
+  auto pp = PreprocessSources({opts, licenses}, f.mgr, f.diag);
   auto* cu = ParseSource(pp, f.mgr, f.diag, f.arena);
   ASSERT_NE(cu, nullptr);
   ApplyPreprocMetadata(cu, pp);

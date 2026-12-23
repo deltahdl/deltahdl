@@ -634,31 +634,27 @@ struct EventAwaiter {
 
   static void ResumeMaybeReactive(std::coroutine_handle<> h, Process* proc,
                                   SimContext& ctx, bool defer = false) {
-    if (proc && proc->is_concurrent_clocked) {
+    if (proc->is_concurrent_clocked) {
       ScheduleResume(h, proc, ctx, Region::kObserved);
       return;
     }
-    if (defer && proc && !proc->is_reactive && !ctx.IsReactiveContext()) {
+    if (defer && !proc->is_reactive && !ctx.IsReactiveContext()) {
       ScheduleResume(h, proc, ctx, Region::kActive);
       return;
     }
-    if (proc && proc->is_reactive) {
+    if (proc->is_reactive) {
       ScheduleResume(h, proc, ctx, Region::kReactive);
       return;
     }
 
-    if (proc && ctx.IsReactiveContext()) {
+    if (ctx.IsReactiveContext()) {
       ScheduleResume(h, proc, ctx, Region::kActive);
       return;
     }
-    if (proc) {
-      auto* saved = ctx.CurrentProcess();
-      ctx.SetCurrentProcess(proc);
-      h.resume();
-      ctx.SwitchScopesTo(saved);
-      return;
-    }
+    auto* saved = ctx.CurrentProcess();
+    ctx.SetCurrentProcess(proc);
     h.resume();
+    ctx.SwitchScopesTo(saved);
   }
 };
 

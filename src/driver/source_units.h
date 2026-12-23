@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -9,6 +11,7 @@
 #include "common/source_loc.h"
 #include "common/types.h"
 #include "driver/cli_options.h"
+#include "driver/precompile_run.h"
 #include "driver/protect_license_libraries.h"
 #include "preprocessor/protect_license.h"
 
@@ -45,9 +48,21 @@ struct PreprocResult {
   std::vector<ProtectRuntimeLicense> runtime_licenses;
 };
 
-PreprocResult PreprocessSources(const CliOptions& opts, SourceManager& src_mgr,
-                                DiagEngine& diag,
-                                ProtectLicenseLibraries& licenses);
+using SourceReader =
+    std::function<std::optional<std::string>(const std::string& path)>;
+
+struct SourceInput {
+  SourceInput(const CliOptions& options, ProtectLicenseLibraries& libraries,
+              SourceReader reader = ReadSource)
+      : opts(options), licenses(libraries), read(std::move(reader)) {}
+
+  const CliOptions& opts;
+  ProtectLicenseLibraries& licenses;
+  SourceReader read;
+};
+
+PreprocResult PreprocessSources(const SourceInput& input,
+                                SourceManager& src_mgr, DiagEngine& diag);
 
 CompilationUnit* ParseSource(const PreprocResult& pp, SourceManager& src_mgr,
                              DiagEngine& diag, Arena& arena);
@@ -66,9 +81,8 @@ struct SeparateUnits {
   bool read = false;
 };
 
-SeparateUnits ParseSeparateUnits(const CliOptions& opts, SourceManager& src_mgr,
-                                 DiagEngine& diag,
-                                 ProtectLicenseLibraries& licenses,
+SeparateUnits ParseSeparateUnits(const SourceInput& input,
+                                 SourceManager& src_mgr, DiagEngine& diag,
                                  Arena& arena);
 
 }  // namespace delta

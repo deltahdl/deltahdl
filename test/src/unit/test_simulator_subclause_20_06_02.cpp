@@ -711,4 +711,19 @@ TEST(BitsSim, ALocalparamTakesTheBitsOfAPackageTypeNamedThroughItsPackage) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(BitsSim, ALocalparamTakesTheBitsOfEachSelectOfAParameter) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  localparam logic [7:0] PV = 8'h81;\n"
+                       "  localparam logic [1:0][7:0] PQ = 16'h1234;\n"
+                       "  localparam int B1 = $bits(PV[3]);\n"
+                       "  localparam int B2 = $bits(PV[7 -: 4]);\n"
+                       "  localparam int B3 = $bits(PQ[1][3:1]);\n"
+                       "  initial $display(\"%0d %0d %0d\", B1, B2, B3);\n"
+                       "endmodule\n",
+                       f),
+            "1 4 3\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

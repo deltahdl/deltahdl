@@ -30,7 +30,7 @@ std::string RunFileThroughTheDriver(const std::string& path) {
   opts.source_files.push_back(path);
   SimFixture f;
   ProtectLicenseLibraries licenses;
-  auto pp = PreprocessSources(opts, f.mgr, f.diag, licenses);
+  auto pp = PreprocessSources({opts, licenses}, f.mgr, f.diag);
   auto* cu = ParseSource(pp, f.mgr, f.diag, f.arena);
   if (cu == nullptr) return "";
   ApplyPreprocMetadata(cu, pp);

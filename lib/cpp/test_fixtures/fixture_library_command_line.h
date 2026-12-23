@@ -37,7 +37,7 @@ struct LibraryCommandLine {
     CliOptions opts;
     for (const auto& file : files) opts.source_files.push_back(file.string());
     ProtectLicenseLibraries licenses;
-    PreprocResult pp = PreprocessSources(opts, mgr, diag, licenses);
+    PreprocResult pp = PreprocessSources({opts, licenses}, mgr, diag);
     if (pp.unreadable || diag.Engine().HasErrors()) return false;
     unit = ParseSource(pp, mgr, diag, arena);
     if (unit == nullptr || diag.Engine().HasErrors()) return false;

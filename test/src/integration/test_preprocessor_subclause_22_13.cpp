@@ -132,7 +132,7 @@ static std::string PreprocessedFromTheCommandLine(const std::string& arg) {
   SourceManager mgr;
   GuardedDiagEngine diag(mgr);
   ProtectLicenseLibraries licenses;
-  return PreprocessSources(opts, mgr, diag, licenses).source;
+  return PreprocessSources({opts, licenses}, mgr, diag).source;
 }
 
 TEST(FileAndLineMacroPreprocessing, File_NamesARelativeCommandLineArgument) {
