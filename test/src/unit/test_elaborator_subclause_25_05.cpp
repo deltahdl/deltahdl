@@ -836,4 +836,75 @@ TEST(InterfaceModportAccess, AnElementsModportConnectsToAGenericHeader) {
              "module top; bus i[2](); m u(.p(i[0].mp)); endmodule\n"));
 }
 
+TEST(InterfaceModportAccess, AnElementsModportConnectsToANamedHeader) {
+  EXPECT_TRUE(
+      ElabOk("interface bus; logic d; modport mp(output d); endinterface\n"
+             "module m(bus p); initial p.d = 1; endmodule\n"
+             "module n(bus.mp p); initial p.d = 1; endmodule\n"
+             "module top; bus i[2](); m u(.p(i[0].mp)); n v(i[1].mp); "
+             "endmodule\n"));
+}
+
+TEST(InterfaceModportAccess, AGenericPortsElementGivesOnlyItsModportsItems) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface bus; logic s, t; modport mp(input t); endinterface\n"
+      "module m(interface p);\n"
+      "  logic r;\n"
+      "  initial r = p.s;\n"
+      "  initial r = p.t;\n"
+      "endmodule\n"
+      "module n(interface.mp p);\n"
+      "  logic r;\n"
+      "  initial r = p.s;\n"
+      "  initial r = p.t;\n"
+      "endmodule\n"
+      "module top; bus i[2](); m u(.p(i[0].mp)); n v(.p(i[1])); endmodule\n",
+      f, "top");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "'s' is not accessible through modport 'mp' of interface "
+                 "'bus'",
+                 {4, 9}, "25.5");
+  ExpectNoErrorOn(f.diag.Diagnostics(), {5, 10, 12});
+}
+
+TEST(InterfaceModportAgreement, AnElementsOtherModportIsReported) {
+  ElabFixture f;
+  ElaborateSrc(std::string(kTwoModports) +
+                   "module child(bus.a p);\n"
+                   "endmodule\n"
+                   "module top;\n"
+                   "  bus i[2]();\n"
+                   "  child c(.p(i[0].b));\n"
+                   "  child d(.p(i[0].a));\n"
+                   "endmodule\n",
+               f, "top");
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "interface port 'p' selects modport 'a' in the module header but 'b' in "
+      "the instance connection; both shall name the same modport",
+      10, "25.5"));
+  EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), 11));
+}
+
+TEST(InterfaceModportAccess, ANameThatHoldsNoInstanceTakesNoModport) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface bus; logic d; modport mp(input d); endinterface\n"
+      "module m(interface p); endmodule\n"
+      "module top;\n"
+      "  struct packed {logic mp;} s[2];\n"
+      "  bus i[2]();\n"
+      "  m u(.p(s[0].mp));\n"
+      "  m v(.p(i[0:1]));\n"
+      "  m w(.p(i[0].mp));\n"
+      "endmodule\n",
+      f, "top");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "interface port 'p' must be connected to an interface "
+                 "instance or interface port",
+                 {6, 7}, "23.3.3.4");
+  ExpectNoErrorOn(f.diag.Diagnostics(), {8});
+}
+
 }  // namespace

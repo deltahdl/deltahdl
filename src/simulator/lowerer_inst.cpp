@@ -165,6 +165,10 @@ static bool IsInstanceElement(const Expr* conn) {
          conn->index_end == nullptr;
 }
 
+static bool NamesInstance(const Expr* e) {
+  return e->kind == ExprKind::kIdentifier || IsInstanceElement(e);
+}
+
 static std::string InstanceNameOf(const Expr* head) {
   if (head->kind == ExprKind::kIdentifier) return std::string(head->text);
   return std::string(head->base->text) + "[" +
@@ -175,10 +179,8 @@ static const Expr* ConnectedInterfaceInstance(const Expr* conn,
                                               std::string_view type_name,
                                               const CompilationUnit* cu) {
   if (conn == nullptr) return nullptr;
-  if (conn->kind == ExprKind::kIdentifier || IsInstanceElement(conn))
-    return conn;
-  if (conn->kind != ExprKind::kMemberAccess ||
-      conn->lhs->kind != ExprKind::kIdentifier) {
+  if (NamesInstance(conn)) return conn;
+  if (conn->kind != ExprKind::kMemberAccess || !NamesInstance(conn->lhs)) {
     return nullptr;
   }
   for (const ModuleDecl* ifc : cu->interfaces) {
@@ -208,13 +210,10 @@ std::string Lowerer::ConnectedInstanceKey(std::string_view name) const {
 
 static const Expr* ConnectedInstanceHead(const Expr* conn) {
   if (conn == nullptr) return nullptr;
-  if (conn->kind == ExprKind::kIdentifier || IsInstanceElement(conn))
-    return conn;
-  if (conn->kind == ExprKind::kMemberAccess && conn->lhs != nullptr &&
-      conn->lhs->kind == ExprKind::kIdentifier) {
-    return conn->lhs;
-  }
-  return nullptr;
+  if (NamesInstance(conn)) return conn;
+  const bool kModport =
+      conn->kind == ExprKind::kMemberAccess && NamesInstance(conn->lhs);
+  return kModport ? conn->lhs : nullptr;
 }
 
 const RtlirModule* Lowerer::ConnectedInterface(const RtlirPort& port,

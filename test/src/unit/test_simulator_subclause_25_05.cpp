@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
 
 #include "fixture_simulator.h"
@@ -298,6 +299,28 @@ TEST(ModportConnectionSim, AConnectionNamingAnotherModportIsReported) {
       "interface port 'p' selects modport 'mp' in the module header but "
       "'other' in the instance connection",
       5, "25.5"));
+}
+
+TEST(ModportConnectionSim, AnElementsModportJoinsThePortToThatElement) {
+  for (const char* header : {"bus", "bus.mp", "interface", "interface.mp"}) {
+    const std::string kSource = std::format(
+        "interface bus;\n"
+        "  logic [3:0] a, b;\n"
+        "  modport mp(input a, output b);\n"
+        "endinterface\n"
+        "module m({} p);\n"
+        "  initial #1 p.b = p.a + 1;\n"
+        "endmodule\n"
+        "module top;\n"
+        "  bus i[2]();\n"
+        "  m u(.p(i[0].mp));\n"
+        "  m v(i[1].mp);\n"
+        "  initial begin i[0].a = 4; i[1].a = 9; end\n"
+        "  initial #2 $display(\"%0d %0d\", i[0].b, i[1].b);\n"
+        "endmodule\n",
+        header);
+    EXPECT_EQ(RunWithoutErrors(kSource), "5 10\n") << header;
+  }
 }
 
 }  // namespace

@@ -5,6 +5,7 @@
 #include "common/diagnostic.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_modport_imports.h"
+#include "elaborator/elaborator_port_binding_internal.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/type_eval.h"
@@ -501,21 +502,13 @@ static bool GenericPortActual(
     const PortDecl& port, const Expr* conn,
     const std::unordered_map<std::string_view, std::string_view>& instances,
     std::string_view& iface_type, std::string_view& modport) {
-  if (conn == nullptr) return false;
-  std::string_view inst_name;
-  std::string_view conn_modport;
-  if (conn->kind == ExprKind::kIdentifier) {
-    inst_name = conn->text;
-  } else if (conn->kind == ExprKind::kMemberAccess &&
-             conn->lhs->kind == ExprKind::kIdentifier) {
-    inst_name = conn->lhs->text;
-    conn_modport = conn->rhs->text;
-  }
-  auto it = instances.find(inst_name);
-  if (inst_name.empty() || it == instances.end()) return false;
+  auto it = instances.find(ConnectedInterfaceName(conn));
+  if (it == instances.end()) return false;
   iface_type = it->second;
-  modport = port.data_type.modport_name.empty() ? conn_modport
-                                                : port.data_type.modport_name;
+  modport = port.data_type.modport_name;
+  if (modport.empty() && conn->kind == ExprKind::kMemberAccess) {
+    modport = conn->rhs->text;
+  }
   return !modport.empty();
 }
 

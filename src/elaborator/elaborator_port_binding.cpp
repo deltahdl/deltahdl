@@ -388,16 +388,12 @@ void CheckRefPortsConnected(DiagEngine& diag,
 
 std::string_view ConnectedInterfaceName(const Expr* conn) {
   if (conn == nullptr) return {};
-  if (conn->kind == ExprKind::kIdentifier) return conn->text;
-  if (conn->kind == ExprKind::kMemberAccess &&
-      conn->lhs->kind == ExprKind::kIdentifier) {
-    return conn->lhs->text;
+  const Expr* named = conn->kind == ExprKind::kMemberAccess ? conn->lhs : conn;
+  if (named->kind == ExprKind::kSelect && named->index_end == nullptr) {
+    named = named->base;
   }
-  if (conn->kind == ExprKind::kSelect &&
-      conn->base->kind == ExprKind::kIdentifier && conn->index_end == nullptr) {
-    return conn->base->text;
-  }
-  return {};
+  return named->kind == ExprKind::kIdentifier ? named->text
+                                              : std::string_view{};
 }
 
 std::string_view ResolveConnectedInterfaceType(const PortBindCtx& ctx,
@@ -433,7 +429,7 @@ void Elaborator::CheckPortModportConsistency(const PortBindScope& scope,
                                              const RtlirPort* child_port) {
   if (!child_port->is_interface_port || !conn_expr ||
       conn_expr->kind != ExprKind::kMemberAccess ||
-      conn_expr->lhs->kind != ExprKind::kIdentifier) {
+      ConnectedInterfaceName(conn_expr).empty()) {
     return;
   }
   auto header_modport = child_port->declared_type->modport_name;
