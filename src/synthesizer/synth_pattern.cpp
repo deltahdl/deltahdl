@@ -203,7 +203,7 @@ struct DecodedPattern {
 
 static uint32_t PatternBitLit(const LowerCtx& ctx, const DecodedPattern& pat,
                               uint32_t b) {
-  if (pat.has_dc && pat.bits.has_digits) {
+  if (pat.has_dc) {
     return PatternBitValue(pat.bits, b) ? AigGraph::kConstTrue
                                         : AigGraph::kConstFalse;
   }

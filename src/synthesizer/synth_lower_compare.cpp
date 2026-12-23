@@ -243,7 +243,6 @@ bool SynthLower::IsSignedCase(const Stmt* stmt) {
 }
 
 std::optional<bool> SynthLower::TypeRefCompareHere(const Expr* expr) const {
-  if (type_ref_compares_ == nullptr) return std::nullopt;
   for (const TypeRefCompareResult& result : *type_ref_compares_) {
     if (result.expr == expr && result.gen_prefix == gen_prefix_) {
       return result.holds;

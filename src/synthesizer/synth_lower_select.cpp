@@ -28,14 +28,14 @@ PackedRange SynthLower::BaseRange(const Expr* base) {
 }
 
 bool SynthLower::IsVectorSelect(const Expr* sel) {
-  if (!sel || !sel->base || sel->base->kind != ExprKind::kIdentifier) {
+  if (sel->base->kind != ExprKind::kIdentifier) {
     return false;
   }
   return unpacked_arrays_.count(sel->base->text) == 0;
 }
 
 static const Expr* SelectRootName(const Expr* expr) {
-  while (expr && expr->kind == ExprKind::kSelect) expr = expr->base;
+  while (expr->kind == ExprKind::kSelect) expr = expr->base;
   return expr;
 }
 
@@ -61,7 +61,7 @@ uint32_t SynthLower::ArrayStorageWidth(std::string_view name,
 }
 
 const SynthLower::ArrayShape* SynthLower::ArrayShapeOf(const Expr* base) {
-  if (!base || base->kind != ExprKind::kIdentifier) return nullptr;
+  if (base->kind != ExprKind::kIdentifier) return nullptr;
   auto it = array_shapes_.find(base->text);
   return it == array_shapes_.end() ? nullptr : &it->second;
 }
@@ -70,7 +70,7 @@ static std::vector<const Expr*> CollectSelectChain(const Expr* sel,
                                                    const Expr** name) {
   std::vector<const Expr*> nodes;
   const Expr* e = sel;
-  for (; e != nullptr && e->kind == ExprKind::kSelect; e = e->base) {
+  for (; e->kind == ExprKind::kSelect; e = e->base) {
     nodes.push_back(e);
   }
   *name = e;

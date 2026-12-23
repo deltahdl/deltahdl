@@ -282,7 +282,6 @@ bool IsLogicalOp(TokenKind op) {
 }
 
 bool SynthLower::IsSignedExpr(const Expr* expr) {
-  if (!expr) return false;
   switch (expr->kind) {
     case ExprKind::kIdentifier:
       return IsSignedSignal(expr->text);
@@ -308,8 +307,7 @@ uint32_t SynthLower::LowerIdentBit(std::string_view name, uint32_t bit) {
 
 uint32_t SynthLower::LowerContextOperandBit(const Expr* operand, AigGraph& aig,
                                             uint32_t bit) {
-  if (operand != nullptr && operand->kind == ExprKind::kIdentifier &&
-      IsSignedSignal(operand->text))
+  if (operand->kind == ExprKind::kIdentifier && IsSignedSignal(operand->text))
     return LowerExtendedOperandBit(operand, aig, bit, propagated_signed_);
   return LowerExprBit(operand, aig, bit);
 }
@@ -422,7 +420,6 @@ uint32_t SynthLower::LowerBinaryBit(const Expr* expr, AigGraph& aig,
 
 uint32_t SynthLower::LowerExprBit(const Expr* expr, AigGraph& aig,
                                   uint32_t bit) {
-  if (!expr) return AigGraph::kConstFalse;
   switch (expr->kind) {
     case ExprKind::kIdentifier:
       if (ReportIfUnloweredParam(expr, expr)) return AigGraph::kConstFalse;
@@ -448,20 +445,7 @@ uint32_t SynthLower::LowerExprBit(const Expr* expr, AigGraph& aig,
       uint32_t f = LowerContextOperandBit(expr->false_expr, aig, bit);
       return aig.AddMux(sel, t, f);
     }
-    case ExprKind::kRealLiteral:
-    case ExprKind::kTimeLiteral:
-    case ExprKind::kStringLiteral:
-    case ExprKind::kSystemCall:
-    case ExprKind::kMemberAccess:
-    case ExprKind::kCall:
-    case ExprKind::kAssignmentPattern:
-    case ExprKind::kCast:
-    case ExprKind::kTypeRef:
-    case ExprKind::kPostfixUnary:
-    case ExprKind::kInside:
-    case ExprKind::kStreamingConcat:
-    case ExprKind::kMinTypMax:
-    case ExprKind::kTagged:
+    default:
       break;
   }
   NonSynthRule rule = expr->kind == ExprKind::kMemberAccess
@@ -537,7 +521,7 @@ void SynthLower::LowerCaseStmt(const Stmt* stmt, AigGraph& aig) {
   bool is_signed = IsSignedCase(stmt);
 
   auto base_bits = signal_bits_;
-  if (default_item && default_item->body) {
+  if (default_item) {
     LowerStmt(default_item->body, aig);
   }
   auto result_bits = signal_bits_;
@@ -630,7 +614,6 @@ void SynthLower::LowerStmt(const Stmt* stmt, AigGraph& aig) {
 }
 
 void SynthLower::LowerAssignStmt(const Stmt* stmt, AigGraph& aig) {
-  if (!stmt->lhs || !stmt->rhs) return;
   if (stmt->lhs->kind == ExprKind::kSelect) {
     LowerSelectTarget(stmt->lhs, stmt->rhs, aig);
     return;
@@ -703,7 +686,6 @@ void SynthLower::RegisterOutputs(AigGraph& aig) {
 }
 
 AigGraph* SynthLower::Lower(const RtlirModule* mod) {
-  if (!mod) return nullptr;
   if (!CheckSynthesizable(mod)) return nullptr;
 
   auto* aig = arena_.Create<AigGraph>();
