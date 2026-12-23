@@ -189,13 +189,13 @@ TEST(SetRandstateRun, AMethodSeedsAndRestoresTheObjectItsPropertyHolds) {
           "module t;\n"
           "  C c = new, other = new;\n"
           "  D d = new;\n"
-          "  string before;\n"
+          "  string held;\n"
           "  bit a, b;\n"
           "  initial begin\n"
-          "    before = c.get_randstate();\n"
+          "    held = c.get_randstate();\n"
           "    a = d.seeded(other);\n"
           "    b = d.replayed();\n"
-          "    $display(\"%0d %0d %0d\", a, b, c.get_randstate() == before);\n"
+          "    $display(\"%0d %0d %0d\", a, b, c.get_randstate() == held);\n"
           "  end\n"
           "endmodule\n",
           f),
