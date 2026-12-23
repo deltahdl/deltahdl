@@ -600,4 +600,27 @@ TEST(EmbeddedCovergroup, AssigningAnotherMemberOutsideNewIsAccepted) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(EmbeddedCovergroup, NonblockingAssignOutsideNewMethodError) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class C;\n"
+      "  int x;\n"
+      "  covergroup cg;\n"
+      "    coverpoint x;\n"
+      "  endgroup\n"
+      "  function new(); cg = new; endfunction\n"
+      "  task drop();\n"
+      "    cg <= null;\n"
+      "    x <= 1;\n"
+      "  endtask\n"
+      "endclass\n"
+      "module m; endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "embedded covergroup 'cg' shall only be assigned "
+                            "inside the new() method of its class",
+                            8, "19.4"));
+  EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), 9));
+}
+
 }  // namespace

@@ -270,4 +270,8 @@ inline const Expr* SubroutineCallOfStmt(const Stmt* stmt) {
   return e;
 }
 
+inline bool DeclaresInBlock(const Stmt& s) {
+  return s.kind == StmtKind::kVarDecl || s.kind == StmtKind::kBlockItemDecl;
+}
+
 }  // namespace delta

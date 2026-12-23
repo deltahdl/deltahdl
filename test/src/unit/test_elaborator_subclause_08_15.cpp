@@ -684,7 +684,7 @@ TEST(SuperElaboration, SuperNewAfterAStatementIsReportedInEveryPlace) {
   EXPECT_FALSE(ErrorOnLine(diags, 4));
 }
 
-TEST(SuperElaboration, DISABLED_ASecondSuperNewCallIsReported) {
+TEST(SuperElaboration, ASecondSuperNewCallIsReported) {
   ElabFixture f;
   ElaborateSrc(
       "class A; function new(); endfunction endclass\n"
@@ -889,6 +889,74 @@ TEST(SuperElaboration, AValueParameterAfterATypeParameterIsNoConstant) {
                             "expression using 'super' to access base class "
                             "value parameter 'P' is not a constant expression",
                             4, "8.15"));
+}
+
+TEST(SuperElaboration, SuperNewOutsideAConstructorIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class A;\n"
+      "  function new(int k = 0); endfunction\n"
+      "endclass\n"
+      "class B extends A;\n"
+      "  int y = super.new();\n"
+      "  function new(int a = 1);\n"
+      "    typedef int t_t;\n"
+      "    super.new(a);\n"
+      "    y = a;\n"
+      "  endfunction\n"
+      "  function int f(int b = super.new());\n"
+      "    return b;\n"
+      "  endfunction\n"
+      "  function void g();\n"
+      "    super.new();\n"
+      "  endfunction\n"
+      "  function int h();\n"
+      "    y = 1 + super.new();\n"
+      "    if (y > 0) super.new;\n"
+      "    return y;\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module m; B b; endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  for (const int kLine : {5, 11, 15, 18, 19}) {
+    EXPECT_TRUE(ReportedError(diags,
+                              "super.new() is written outside a constructor, "
+                              "whose first statement is the only place for it",
+                              kLine, "8.15"))
+        << kLine;
+  }
+  for (const int kLine : {7, 8, 9, 12, 20}) {
+    EXPECT_FALSE(ErrorOnLine(diags, kLine)) << kLine;
+  }
+}
+
+TEST(SuperElaboration, SuperAnywhereInAClassWithoutABaseIsReported) {
+  const std::string kMethods =
+      "  function void f1(); int k = super.y; endfunction\n"
+      "  function void f2(); begin int k = super.g(); end endfunction\n"
+      "  function void f3(); y = {super.y}; endfunction\n"
+      "  function void f4(); $display(super.y); endfunction\n"
+      "  function void f5(); if (super.y) y = 1; endfunction\n"
+      "  function void f6(); for (int i = super.y; i < 1; i++) y = 1; "
+      "endfunction\n"
+      "  function void f7(); case (y) super.y: y = 1; endcase endfunction\n"
+      "  task t1(); #(super.y) y = 1; endtask\n"
+      "  task t2(); @(super.y) y = 1; endtask\n"
+      "endclass\n"
+      "module m; endmodule\n";
+  ElabFixture f;
+  ElaborateSrc("class A; int y;\n" + kMethods, f);
+  for (int line = 2; line <= 10; ++line) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "'super' shall only be used in a derived class",
+                              line, "8.15"))
+        << line;
+  }
+  EXPECT_TRUE(
+      ElabOk("class B; int y; function int g(); return y; endfunction "
+             "endclass class A extends B;\n" +
+             kMethods));
 }
 
 }  // namespace

@@ -176,8 +176,6 @@ bool TryEvalMethodOnEvaluatedBase(const Expr* expr, SimContext& ctx,
 bool ExtractHandleAccessParts(const Expr* access, Arena& arena,
                               MethodCallParts& out);
 
-bool IsSuperNewRunByConstruction(const Expr* call, SimContext& ctx);
-
 bool FindMethodAlong(const ClassTypeInfo* cls, std::string_view name,
                      InstanceMethodInfo& info);
 

@@ -654,4 +654,71 @@ TEST(ChainedConstructorSimulation,
   LowerRunAndCheck(f, design, {{"r1", 1u}, {"r2", 1u}});
 }
 
+TEST(ChainedConstructorSimulation,
+     SuperNewWithoutParenthesesRunsTheBaseConstructorOnce) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class B;\n"
+                 "  static int n;\n"
+                 "  int k;\n"
+                 "  function new(int k = 4); n++; this.k = k; endfunction\n"
+                 "endclass\n"
+                 "class D extends B;\n"
+                 "  int seen;\n"
+                 "  function new();\n"
+                 "    typedef int count_t;\n"
+                 "    count_t c;\n"
+                 "    super.new;\n"
+                 "    seen = n * 10 + k;\n"
+                 "  endfunction\n"
+                 "endclass\n"
+                 "class E extends B;\n"
+                 "  function new(); super.new(.k()); endfunction\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  D d;\n"
+                 "  E e;\n"
+                 "  initial begin\n"
+                 "    d = new;\n"
+                 "    e = new;\n"
+                 "    $display(\"%0d %0d %0d\", d.seen, e.k, B::n);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "14 4 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ChainedConstructorSimulation, DefaultPassesOnWhatTheSuperclassTakes) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class Plain; int x = 3; endclass\n"
+                 "class P extends Plain(default); endclass\n"
+                 "class S1 extends semaphore(default); endclass\n"
+                 "class S2 extends semaphore;\n"
+                 "  int id;\n"
+                 "  function new(int id, default); this.id = id; endfunction\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  P p;\n"
+                 "  S1 a, c;\n"
+                 "  S2 b;\n"
+                 "  initial begin\n"
+                 "    p = new;\n"
+                 "    a = new(3);\n"
+                 "    b = new(7, 2);\n"
+                 "    c = new;\n"
+                 "    $display(\"%0d %0d\", p.x, b.id);\n"
+                 "    $display(\"%0d\", a.try_get(3));\n"
+                 "    $display(\"%0d\", a.try_get(1));\n"
+                 "    $display(\"%0d\", b.try_get(2));\n"
+                 "    $display(\"%0d\", b.try_get(1));\n"
+                 "    $display(\"%0d\", c.try_get(1));\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "3 7\n1\n0\n1\n0\n0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

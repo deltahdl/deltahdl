@@ -335,6 +335,7 @@ static bool NamesASubroutine(const Expr* expr, SimContext& ctx, Arena& arena) {
 }
 
 void ExecCallStmtExpr(const Expr* expr, SimContext& ctx, Arena& arena) {
+  if (IsSuperNew(*expr)) return;
   InstanceMethodInfo call;
   if (ResolveMethodNamedBare(expr, ctx, arena, call)) {
     RunInstanceMethod(call, expr, ctx, arena);

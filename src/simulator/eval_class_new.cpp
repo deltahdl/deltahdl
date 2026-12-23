@@ -1,6 +1,8 @@
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -81,10 +83,8 @@ static bool TryInitClassPropertyNew(const ClassTypeInfo* info,
     out = *handle;
     return true;
   }
-  std::string_view class_name =
-      PropertyClassName(ctx.CurrentThis(), info, prop.name, ctx);
-  if (class_name.empty()) return false;
-  out = EvalClassNew(class_name, init, ctx, arena, init->range.start);
+  out = EvalClassNew(PropertyClassName(ctx.CurrentThis(), info, prop.name, ctx),
+                     init, ctx, arena, init->range.start);
   return true;
 }
 
@@ -126,21 +126,18 @@ class CallersScope {
 static TypeBindings OwnTypeBindings(const ClassObject* obj) {
   TypeBindings bindings;
   const ClassDecl* decl = obj->type->decl;
-  if (decl == nullptr) return bindings;
   for (const auto& [kPname, kPexpr] : decl->params) {
     if (decl->type_param_names.count(kPname) == 0) continue;
-    if (const DataType* actual = TypeParamActual(obj, decl, kPname))
-      bindings[kPname] = actual;
+    bindings[kPname] = TypeParamActual(obj, decl, kPname);
   }
   return bindings;
 }
 
-static const std::vector<DataType>* BaseTypeActuals(
+static const std::vector<DataType>& BaseTypeActuals(
     const ClassDecl* child, const TypeBindings& child_types) {
   if (child->type_param_names.count(child->base_class) == 0)
-    return &child->base_class_type_params;
-  auto bound = child_types.find(child->base_class);
-  return bound == child_types.end() ? nullptr : &bound->second->type_params;
+    return child->base_class_type_params;
+  return child_types.at(child->base_class)->type_params;
 }
 
 static TypeBindings BaseTypeBindings(const ClassDecl* child,
@@ -148,20 +145,18 @@ static TypeBindings BaseTypeBindings(const ClassDecl* child,
                                      const ClassTypeInfo* base) {
   TypeBindings bindings;
   const ClassDecl* decl = base->decl;
-  if (decl == nullptr || child == nullptr) return bindings;
-  const std::vector<DataType>* actuals = BaseTypeActuals(child, child_types);
+  const std::vector<DataType>& actuals = BaseTypeActuals(child, child_types);
   for (size_t i = 0; i < decl->params.size(); ++i) {
     std::string_view pname = decl->params[i].first;
     if (decl->type_param_names.count(pname) == 0) continue;
-    const DataType* actual =
-        actuals == nullptr ? nullptr : ActualForParam(*actuals, i, pname);
+    const DataType* actual = ActualForParam(actuals, i, pname);
     if (actual == nullptr) {
       actual = TypeParamActual(nullptr, decl, pname);
     } else if (actual->kind == DataTypeKind::kNamed) {
       auto bound = child_types.find(actual->type_name);
       if (bound != child_types.end()) actual = bound->second;
     }
-    if (actual != nullptr) bindings[pname] = actual;
+    bindings[pname] = actual;
   }
   return bindings;
 }
@@ -325,23 +320,20 @@ static void InitClassPropertyDefaults(const ClassTypeInfo* info,
     InitClassPropertyDefault(info, prop, c);
   }
 
-  if (info->decl) {
-    ClassParamSizer sizer(info->decl);
-    sizer.UseTypeActuals(info->param_actuals);
-    const auto& params = info->decl->params;
-    for (size_t i = 0; i < params.size(); ++i) {
-      const auto& [kPname, kPexpr] = params[i];
-      if (StoreSpecializationParam(info, i, sizer, obj, arena)) continue;
-      if (kPexpr) {
-        auto val = OwnRhsWords(sizer.Value(i, kPexpr, ctx, arena), arena);
-        obj->properties[std::string(kPname)] = val;
-        std::string scoped =
-            std::string(info->name) + "::" + std::string(kPname);
-        obj->properties[scoped] = val;
-      }
+  ClassParamSizer sizer(info->decl);
+  sizer.UseTypeActuals(info->param_actuals);
+  const auto& params = info->decl->params;
+  for (size_t i = 0; i < params.size(); ++i) {
+    const auto& [kPname, kPexpr] = params[i];
+    if (StoreSpecializationParam(info, i, sizer, obj, arena)) continue;
+    if (kPexpr) {
+      auto val = OwnRhsWords(sizer.Value(i, kPexpr, ctx, arena), arena);
+      obj->properties[std::string(kPname)] = val;
+      std::string scoped = std::string(info->name) + "::" + std::string(kPname);
+      obj->properties[scoped] = val;
     }
-    MarkUnboundedClassParams(obj, info->decl);
   }
+  MarkUnboundedClassParams(obj, info->decl);
 }
 
 struct ConstructorActuals {
@@ -354,22 +346,15 @@ static const ModuleItem* ClassConstructor(const ClassTypeInfo* info) {
   return it == info->methods.end() ? nullptr : it->second;
 }
 
-static const Expr* LeadingSuperNewCall(const ModuleItem* ctor) {
+static const Expr* LeadingSuperNew(const ModuleItem* ctor) {
   if (!ctor) return nullptr;
-  const Stmt* first = nullptr;
-  for (const Stmt* s : ctor->func_body_stmts) {
-    if (s && s->kind == StmtKind::kVarDecl) continue;
-    first = s;
-    break;
-  }
-  if (!first || first->kind != StmtKind::kExprStmt || !first->expr)
+  const auto& body = ctor->func_body_stmts;
+  auto first = std::ranges::find_if_not(
+      body, [](const Stmt* s) { return DeclaresInBlock(*s); });
+  if (first == body.end() || (*first)->kind != StmtKind::kExprStmt)
     return nullptr;
-  const Expr* call = first->expr;
-  if (call->kind != ExprKind::kCall) return nullptr;
-  MethodCallParts parts;
-  if (!ExtractMethodCallParts(call, parts)) return nullptr;
-  if (parts.var_name != "super" || parts.method_name != "new") return nullptr;
-  return call;
+  const Expr* written = (*first)->expr;
+  return IsSuperNew(*written) ? written : nullptr;
 }
 
 static bool IsSuperNewDefault(const Expr* call) {
@@ -378,78 +363,54 @@ static bool IsSuperNewDefault(const Expr* call) {
          call->args[0]->text == "default";
 }
 
-bool IsSuperNewRunByConstruction(const Expr* call, SimContext& ctx) {
-  if (IsSuperNewDefault(call)) return true;
-  const ClassTypeInfo* enclosing = ctx.CurrentMethodClass();
-  if (!enclosing) return false;
-  return call == LeadingSuperNewCall(ClassConstructor(enclosing));
+static std::optional<size_t> DefaultArgPosition(const ModuleItem* ctor) {
+  if (!ctor) return std::nullopt;
+  const auto& args = ctor->func_args;
+  auto found = std::ranges::find_if(args, &FunctionArg::is_default);
+  if (found == args.end()) return std::nullopt;
+  return static_cast<size_t>(found - args.begin());
 }
 
-static size_t FindFirstDefaultArgPos(const ModuleItem* method) {
-  for (size_t j = 0; j < method->func_args.size(); ++j) {
-    if (method->func_args[j].is_default) {
-      return j;
-    }
-  }
-  return 0;
+static size_t ConstructorArgCount(const ClassTypeInfo* base) {
+  constexpr size_t kBuiltinClassArgs = 1;
+  if (base == nullptr) return kBuiltinClassArgs;
+  const ModuleItem* ctor = ClassConstructor(base);
+  return ctor == nullptr ? 0 : ctor->func_args.size();
 }
 
-static size_t FindChildNewDefaultPos(const ClassDecl* child_decl) {
-  for (const auto* m : child_decl->members) {
-    if (m->kind == ClassMemberKind::kMethod && m->method &&
-        m->method->name == "new") {
-      return FindFirstDefaultArgPos(m->method);
-    }
-  }
-  return 0;
+static const Expr* BaseConstructorCall(std::vector<Expr*> args, Arena& arena) {
+  auto* call = arena.Create<Expr>();
+  call->kind = ExprKind::kCall;
+  call->args = std::move(args);
+  return call;
 }
 
-static const Expr* SynthDefaultExtendsArgs(const ClassTypeInfo* base,
-                                           const ClassDecl* child_decl,
-                                           const Expr* new_expr, Arena& arena) {
-  size_t default_pos = FindChildNewDefaultPos(child_decl);
-
-  size_t base_argc = 0;
-  const ModuleItem* base_ctor = ClassConstructor(base);
-  if (base_ctor) base_argc = base_ctor->func_args.size();
-  auto* synth = arena.Create<Expr>();
-  synth->kind = ExprKind::kCall;
-  for (size_t j = 0; j < base_argc && default_pos + j < new_expr->args.size();
-       ++j) {
-    synth->args.push_back(new_expr->args[default_pos + j]);
-  }
-  return synth;
-}
-
-static bool ChildNewUsesDefaultArg(const ClassDecl* child_decl) {
-  for (const auto* m : child_decl->members) {
-    if (m->kind == ClassMemberKind::kMethod && m->method->name == "new") {
-      for (const auto& a : m->method->func_args) {
-        if (a.is_default) return true;
-      }
-      return false;
-    }
-  }
-  return false;
+static std::vector<Expr*> ArgumentsPassedOn(const ClassTypeInfo* base,
+                                            size_t first,
+                                            const Expr* new_expr) {
+  auto passed = new_expr->args | std::views::drop(first) |
+                std::views::take(ConstructorArgCount(base));
+  std::vector<Expr*> args(passed.begin(), passed.end());
+  return args;
 }
 
 static ConstructorActuals BaseConstructorActuals(const ClassTypeInfo* info,
                                                  const ModuleItem* ctor,
                                                  const Expr* new_expr,
                                                  Arena& arena) {
-  const Expr* leading = LeadingSuperNewCall(ctor);
+  const Expr* leading = LeadingSuperNew(ctor);
   if (leading && !IsSuperNewDefault(leading)) return {leading, false};
   const ClassDecl* decl = info->decl;
-  if (!decl->extends_args.empty()) {
-    auto* synth = arena.Create<Expr>();
-    synth->kind = ExprKind::kCall;
-    synth->args = decl->extends_args;
-    return {synth, false};
+  const std::optional<size_t> kPassedOn = DefaultArgPosition(ctor);
+  if (decl->extends_args.empty() &&
+      (kPassedOn.has_value() || decl->extends_has_default)) {
+    return {
+        BaseConstructorCall(
+            ArgumentsPassedOn(info->parent, kPassedOn.value_or(0), new_expr),
+            arena),
+        true};
   }
-  if (decl->extends_has_default || ChildNewUsesDefaultArg(decl)) {
-    return {SynthDefaultExtendsArgs(info->parent, decl, new_expr, arena), true};
-  }
-  return {};
+  return {BaseConstructorCall(decl->extends_args, arena), false};
 }
 
 static void EnterClassScope(const ClassTypeInfo& info, SimContext& ctx) {
@@ -468,7 +429,7 @@ static void EnterLevel(const ClassTypeInfo* info, const ModuleItem* ctor,
   }
   c.ctx.PushScope();
   c.ctx.EnterSubroutinePackage(ctor);
-  if (actuals != nullptr) BindFunctionArgs(ctor, actuals, c.ctx, c.arena);
+  BindFunctionArgs(ctor, actuals, c.ctx, c.arena);
 }
 
 static void ConstructLevel(const ClassTypeInfo* info, const Expr* actuals,
@@ -509,16 +470,14 @@ static void ConstructLevel(const ClassTypeInfo* info, const Expr* actuals,
   if (ctor) {
     Variable dummy;
     ExecFunctionBody(ctor, nullptr, &dummy, c.ctx, c.arena);
-    if (actuals != nullptr) WritebackOutputArgs(ctor, actuals, c.ctx, c.arena);
+    WritebackOutputArgs(ctor, actuals, c.ctx, c.arena);
   }
   c.ctx.PopScope();
   c.ctx.PopThis();
   c.ctx.PopMethodClass();
 }
 
-static bool IsShallowCopyCall(const Expr* call) {
-  return call != nullptr && call->text == "new" && call->lhs != nullptr;
-}
+static bool IsShallowCopyCall(const Expr* call) { return call->lhs != nullptr; }
 
 static Logic4Vec ShallowCopyOfNewSource(const Expr* call, SimContext& ctx,
                                         Arena& arena) {

@@ -534,7 +534,7 @@ TEST(SuperSimulation, ImplicitSuperNewRunsTheBaseConstructorFirstAtEveryLevel) {
 }
 
 TEST(SuperSimulation,
-     DISABLED_ImplicitSuperNewCallsABaseConstructorWithDefaultArguments) {
+     ImplicitSuperNewCallsABaseConstructorWithDefaultArguments) {
   SimFixture f;
   auto* design = ElaborateSrc(
       "class A;\n"

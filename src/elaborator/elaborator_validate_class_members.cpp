@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <format>
 #include <optional>
 #include <string_view>
@@ -6,6 +7,7 @@
 #include <vector>
 
 #include "common/diagnostic.h"
+#include "common/source_loc.h"
 #include "elaborator/class_method_reads.h"
 #include "elaborator/covergroup_context.h"
 #include "elaborator/covergroup_rules.h"
@@ -65,90 +67,83 @@ void ElaboratorClassRules::ValidateWeakReferenceMembers() {
   }
 }
 
-static bool IsSuperNewCall(const Stmt* s) {
-  if (s->kind != StmtKind::kExprStmt) return false;
-  const auto* call = s->expr;
-  if (call->kind != ExprKind::kCall) return false;
-  const auto* callee = call->lhs;
-  if (!callee || callee->kind != ExprKind::kMemberAccess) return false;
-  return callee->lhs->kind == ExprKind::kIdentifier &&
-         callee->lhs->text == "super" && callee->rhs->text == "new";
-}
+using ExprTest = bool (*)(const Expr*);
 
-static bool StmtSubtreeHasSuperNew(const Stmt* s) {
-  if (!s) return false;
-  if (IsSuperNewCall(s)) return true;
+static bool StmtHolds(const Stmt* s, ExprTest holds) {
+  if (s == nullptr) return false;
   bool found = false;
-  ForEachChildStmt(s, [&](Stmt* const& sub) {
-    if (found) return;
-    found = StmtSubtreeHasSuperNew(sub);
-  });
+  ForEachChildExpr(s, [&](const Expr* e) { found |= holds(e); });
+  ForEachChildStmt(s, [&](const Stmt* sub) { found |= StmtHolds(sub, holds); });
   return found;
 }
 
-static bool ConstructorHasGuardedSuperNew(const Stmt* s) {
-  if (!s) return false;
-  if (s->kind == StmtKind::kBlock) {
-    for (const auto* sub : s->stmts) {
-      if (ConstructorHasGuardedSuperNew(sub)) return true;
-    }
-    return false;
-  }
-  bool found = false;
-  ForEachChildStmt(s, [&](Stmt* const& sub) {
-    if (found) return;
-    found = StmtSubtreeHasSuperNew(sub);
-  });
-  return found;
+static bool ExprHoldsSuperNew(const Expr* e) {
+  if (e == nullptr) return false;
+  return NamesSuperNew(e) || AnyExprChild(e, ExprHoldsSuperNew);
 }
 
-static const ClassMember* FindClassConstructor(const ClassDecl* cls) {
+static const ModuleItem* FindClassCtorMethod(const ClassDecl* cls) {
+  if (!cls) return nullptr;
   for (const auto* m : cls->members) {
     if (m->kind == ClassMemberKind::kMethod && m->method->name == "new") {
-      return m;
+      return MethodBody(m->method);
     }
   }
   return nullptr;
 }
 
-static bool ReportSequentialSuperNew(const ModuleItem* method,
-                                     DiagEngine& diag) {
-  bool executed = false;
-  for (const Stmt* s : method->func_body_stmts) {
-    if (IsSuperNewCall(s)) {
-      if (executed) {
-        diag.Error(s->range.start,
-                   "super.new() does not open the constructor, and no "
-                   "executable statement may come before it",
-                   Subclause("8.17"));
-      }
-      return true;
-    }
-    executed = executed || s->kind != StmtKind::kVarDecl;
-  }
-  return false;
+static bool IsSuperNewStatement(const Stmt& s) {
+  return s.kind == StmtKind::kExprStmt && IsSuperNew(*s.expr);
 }
 
-static void ReportGuardedSuperNew(const ModuleItem* method, DiagEngine& diag) {
-  for (const auto* s : method->func_body_stmts) {
-    if (ConstructorHasGuardedSuperNew(s)) {
-      diag.Error(s->range.start,
-                 "super.new() does not open the constructor, and no "
-                 "executable statement may come before it",
-                 Subclause("8.17"));
-      return;
-    }
+static bool ReportMisplacedSuperNew(const ModuleItem* ctor, DiagEngine& diag) {
+  bool opening = true;
+  bool calls_base = false;
+  for (const Stmt* s : ctor->func_body_stmts) {
+    const bool kOpens = opening && IsSuperNewStatement(*s);
+    opening = opening && DeclaresInBlock(*s);
+    const bool kMisplaced =
+        kOpens ? std::ranges::any_of(s->expr->args, ExprHoldsSuperNew)
+               : StmtHolds(s, ExprHoldsSuperNew);
+    calls_base |= kOpens;
+    calls_base |= kMisplaced;
+    if (!kMisplaced) continue;
+    diag.Error(s->range.start,
+               "super.new() does not open the constructor, and no "
+               "executable statement may come before it",
+               Subclause("8.17"));
+  }
+  return calls_base;
+}
+
+static void ReportSuperNewOutsideAConstructor(SourceLoc loc, DiagEngine& diag) {
+  diag.Error(loc,
+             "super.new() is written outside a constructor, whose first "
+             "statement is the only place for it",
+             Subclause("8.15"));
+}
+
+static void CheckMemberForSuperNew(const ClassMember& m, DiagEngine& diag) {
+  if (ExprHoldsSuperNew(m.init_expr))
+    ReportSuperNewOutsideAConstructor(m.loc, diag);
+  if (m.kind != ClassMemberKind::kMethod) return;
+  for (const auto& arg : m.method->func_args) {
+    if (ExprHoldsSuperNew(arg.default_value))
+      ReportSuperNewOutsideAConstructor(m.method->loc, diag);
+  }
+  if (m.method->name == "new") return;
+  for (const Stmt* s : MethodBody(m.method)->func_body_stmts) {
+    if (StmtHolds(s, ExprHoldsSuperNew))
+      ReportSuperNewOutsideAConstructor(s->range.start, diag);
   }
 }
 
 void ElaboratorClassRules::ValidateOneClassChainingCtor(const ClassDecl* cls) {
   if (cls->base_class.empty()) return;
-  const ClassMember* ctor = FindClassConstructor(cls);
-  if (!ctor) return;
-  const ModuleItem* body = MethodBody(ctor->method);
-  bool has_super_new = ReportSequentialSuperNew(body, diag_);
-  if (!has_super_new) ReportGuardedSuperNew(body, diag_);
-  if (has_super_new &&
+  for (const auto* m : cls->members) CheckMemberForSuperNew(*m, diag_);
+  const ModuleItem* body = FindClassCtorMethod(cls);
+  if (body == nullptr) return;
+  if (ReportMisplacedSuperNew(body, diag_) &&
       (!cls->extends_args.empty() || cls->extends_has_default)) {
     diag_.Error(body->loc,
                 "constructor calls super.new() although the extends "
@@ -195,9 +190,7 @@ static std::unordered_set<std::string_view> CollectCovergroupNames(
     const ClassDecl* cls) {
   std::unordered_set<std::string_view> cg_names;
   for (const auto* m : cls->members) {
-    if (m->kind == ClassMemberKind::kCovergroup && !m->name.empty()) {
-      cg_names.insert(m->name);
-    }
+    if (m->kind == ClassMemberKind::kCovergroup) cg_names.insert(m->name);
   }
   return cg_names;
 }
@@ -288,16 +281,10 @@ void ElaboratorClassRules::ValidateDerivedCovergroupBase() {
 }
 
 static void ApplyAutoToClassMethods(const ClassDecl* cls) {
-  if (!cls) return;
   for (auto* m : cls->members) {
-    if (m->kind == ClassMemberKind::kMethod && m->method &&
-        !m->method->is_automatic && !m->method->is_static) {
-      m->method->is_automatic = true;
-    }
-
-    if (m->kind == ClassMemberKind::kClassDecl && m->nested_class) {
+    if (m->kind == ClassMemberKind::kMethod) m->method->is_automatic = true;
+    if (m->kind == ClassMemberKind::kClassDecl)
       ApplyAutoToClassMethods(m->nested_class);
-    }
   }
 }
 
@@ -320,32 +307,9 @@ void ElaboratorClassRules::ApplyClassMethodAutomaticDefault() {
 }
 
 static bool ExprRefsSuper(const Expr* e) {
-  if (!e) return false;
+  if (e == nullptr) return false;
   if (e->kind == ExprKind::kIdentifier && e->text == "super") return true;
-  for (const Expr* child :
-       {e->lhs, e->rhs, e->base, e->index, e->condition, e->true_expr,
-        e->false_expr, e->with_expr, e->stream_range}) {
-    if (ExprRefsSuper(child)) return true;
-  }
-  for (const auto* elem : e->elements)
-    if (ExprRefsSuper(elem)) return true;
-  for (const auto* arg : e->args)
-    if (ExprRefsSuper(arg)) return true;
-  return false;
-}
-
-static bool StmtRefsSuper(const Stmt* s) {
-  if (!s) return false;
-  if (ExprRefsSuper(s->lhs)) return true;
-  if (ExprRefsSuper(s->rhs)) return true;
-  if (ExprRefsSuper(s->expr)) return true;
-  if (ExprRefsSuper(s->condition)) return true;
-  bool found = false;
-  ForEachChildStmt(s, [&](Stmt* const& sub) {
-    if (found) return;
-    found = StmtRefsSuper(sub);
-  });
-  return found;
+  return AnyExprChild(e, ExprRefsSuper);
 }
 
 static void CheckNonDerivedClassMethodsForSuper(const ClassDecl* cls,
@@ -354,7 +318,7 @@ static void CheckNonDerivedClassMethodsForSuper(const ClassDecl* cls,
     if (m->kind != ClassMemberKind::kMethod) continue;
     const ModuleItem* body = MethodBody(m->method);
     for (const auto* s : body->func_body_stmts) {
-      if (StmtRefsSuper(s)) {
+      if (StmtHolds(s, ExprRefsSuper)) {
         diag.Error(body->loc, "'super' shall only be used in a derived class",
                    Subclause("8.15"));
         break;
@@ -471,17 +435,6 @@ void ElaboratorClassRules::ValidateSuperRules() {
   }
 }
 
-static const ModuleItem* FindClassCtorMethod(const ClassDecl* cls) {
-  if (!cls) return nullptr;
-  for (const auto* m : cls->members) {
-    if (m->kind == ClassMemberKind::kMethod && m->method &&
-        m->method->name == "new") {
-      return MethodBody(m->method);
-    }
-  }
-  return nullptr;
-}
-
 static bool ExprRefsAnyName(const Expr* e,
                             const std::unordered_set<std::string_view>& names) {
   if (!e) return false;
@@ -509,7 +462,7 @@ static bool CtorArgListUsesDefault(const ModuleItem* ctor) {
 static void CheckDefaultArgInSuperNewCall(const ModuleItem* ctor,
                                           DiagEngine& diag) {
   for (const auto* s : ctor->func_body_stmts) {
-    if (!IsSuperNewCall(s)) continue;
+    if (!IsSuperNewStatement(*s)) continue;
     const auto& call_args = s->expr->args;
     if (call_args.size() == 1 && call_args[0] &&
         call_args[0]->kind == ExprKind::kIdentifier &&
@@ -526,11 +479,9 @@ static void CheckDefaultCtorArgNameConflicts(const ModuleItem* ctor,
                                              const ModuleItem* base_ctor,
                                              DiagEngine& diag) {
   std::unordered_set<std::string_view> base_arg_names;
-  for (const auto& a : base_ctor->func_args) {
-    if (!a.name.empty()) base_arg_names.insert(a.name);
-  }
+  for (const auto& a : base_ctor->func_args) base_arg_names.insert(a.name);
   for (const auto& a : ctor->func_args) {
-    if (a.is_default || a.name.empty()) continue;
+    if (a.is_default) continue;
     if (base_arg_names.count(a.name)) {
       diag.Error(ctor->loc,
                  std::format("constructor argument '{}' shall not share a "
@@ -548,7 +499,7 @@ static void CheckDefaultCtorArgRefsBaseLocal(const ClassDecl* base,
                                              DiagEngine& diag) {
   std::unordered_set<std::string_view> base_locals;
   for (const auto* m : base->members) {
-    if (m->is_local && !m->name.empty()) base_locals.insert(m->name);
+    if (m->is_local) base_locals.insert(m->name);
   }
   if (base_locals.empty()) return;
   for (const auto& a : base_ctor->func_args) {

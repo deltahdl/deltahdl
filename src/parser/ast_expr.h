@@ -155,4 +155,13 @@ inline bool IsSignedLiteral(std::string_view text) {
   return c == 's' || c == 'S';
 }
 
+inline bool NamesSuperNew(const Expr* e) {
+  return e != nullptr && e->kind == ExprKind::kMemberAccess &&
+         e->lhs->text == "super" && e->rhs->text == "new";
+}
+
+inline bool IsSuperNew(const Expr& e) {
+  return NamesSuperNew(e.kind == ExprKind::kCall ? e.lhs : &e);
+}
+
 }  // namespace delta

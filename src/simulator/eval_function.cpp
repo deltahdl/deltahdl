@@ -156,10 +156,6 @@ static bool TryEvalSuperMethodCall(const Expr* expr, SimContext& ctx,
   MethodCallParts parts;
   if (!ExtractMethodCallParts(expr, parts)) return false;
   if (parts.var_name != "super") return false;
-  if (parts.method_name == "new" && IsSuperNewRunByConstruction(expr, ctx)) {
-    out = MakeLogic4VecVal(arena, 1, 0);
-    return true;
-  }
   InstanceMethodInfo info;
   if (!ResolveMethodThroughSuper(parts.method_name, ctx, info)) return false;
   out = RunInstanceMethod(info, expr, ctx, arena);

@@ -648,19 +648,10 @@ Expr* Parser::ParseIdentifierExpr() {
   return ParseNameTail(result);
 }
 
-namespace {
-
-bool IsSuperNewCallee(const Expr* callee) {
-  return callee != nullptr && callee->kind == ExprKind::kMemberAccess &&
-         callee->lhs->text == "super" && callee->rhs->text == "new";
-}
-
-}  // namespace
-
 void Parser::ParseCallArgs(Expr* call) {
   if (Check(TokenKind::kKwDefault)) {
     auto tok = Consume();
-    if (!IsSuperNewCallee(call->lhs)) {
+    if (!NamesSuperNew(call->lhs)) {
       diag_.Error(tok.loc,
                   "'default' stands in place of an argument list only in a "
                   "constructor's super.new call",

@@ -638,24 +638,30 @@ TEST(ChainedConstructorElaboration,
                             7, "8.17"));
 }
 
-TEST(ChainedConstructorElaboration, SuperNewFirstInABeginEndBlockOk) {
-  EXPECT_TRUE(
-      ElabOk("class Base;\n"
-             "  function new();\n"
-             "  endfunction\n"
-             "endclass\n"
-             "class Child extends Base;\n"
-             "  int x;\n"
-             "  function new();\n"
-             "    begin\n"
-             "      super.new();\n"
-             "      x = 1;\n"
-             "    end\n"
-             "  endfunction\n"
-             "endclass\n"
-             "module m;\n"
-             "  Child c;\n"
-             "endmodule\n"));
+TEST(ChainedConstructorElaboration, SuperNewFirstInABeginEndBlockIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class Base;\n"
+      "  function new();\n"
+      "  endfunction\n"
+      "endclass\n"
+      "class Child extends Base;\n"
+      "  int x;\n"
+      "  function new();\n"
+      "    begin\n"
+      "      super.new();\n"
+      "      x = 1;\n"
+      "    end\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module m;\n"
+      "  Child c;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "super.new() does not open the constructor, and no "
+                            "executable statement may come before it",
+                            8, "8.17"));
 }
 
 TEST(ChainedConstructorElaboration, PackageClassSuperNewNotFirstIsAnError) {
@@ -894,6 +900,44 @@ TEST(ChainedConstructorElaboration, ABareNewIsNoCallOfTheBaseConstructor) {
                             "'new' is no subroutine call; a constructor is "
                             "called from the right-hand side of an assignment",
                             4, "A.6.9"));
+}
+
+TEST(ChainedConstructorElaboration, SuperNewInsideAnotherExpressionIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class Base; function new(int k = 4); endfunction endclass\n"
+      "class C1 extends Base;\n"
+      "  function new();\n"
+      "    super.new(super.new());\n"
+      "  endfunction\n"
+      "endclass\n"
+      "class C2 extends Base;\n"
+      "  int x;\n"
+      "  function new();\n"
+      "    int k = super.new();\n"
+      "    x = k;\n"
+      "  endfunction\n"
+      "endclass\n"
+      "class C3 extends Base;\n"
+      "  function new(); super.new(.k()); endfunction\n"
+      "endclass\n"
+      "class C4 extends Base;\n"
+      "  function new(); super.new; endfunction\n"
+      "endclass\n"
+      "module m; endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  for (const int kLine : {4, 10}) {
+    EXPECT_TRUE(
+        ReportedError(diags,
+                      "super.new() does not open the constructor, and no "
+                      "executable statement may come before it",
+                      kLine, "8.17"))
+        << kLine;
+  }
+  for (const int kLine : {15, 18}) {
+    EXPECT_FALSE(ErrorOnLine(diags, kLine)) << kLine;
+  }
 }
 
 }  // namespace

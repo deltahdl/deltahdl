@@ -474,11 +474,10 @@ void BuildBuiltinSyncBase(ClassObject* obj, std::string_view base_class,
   std::string key(kBuiltinBaseKey);
   if (base_class == "semaphore") {
     obj->semaphore_properties[key] = ctx.GetArena().Create<SemaphoreObject>(
-        super_new != nullptr ? SemaphoreKeyArg(super_new, ctx, arena, 0) : 0);
+        SemaphoreKeyArg(super_new, ctx, arena, 0));
   } else if (base_class == "mailbox") {
     auto* mbx = ctx.GetArena().Create<MailboxObject>();
-    mbx->Build(super_new != nullptr ? MailboxBoundArg(super_new, ctx, arena)
-                                    : 0);
+    mbx->Build(MailboxBoundArg(super_new, ctx, arena));
     obj->mailbox_properties[key] = mbx;
   }
 }

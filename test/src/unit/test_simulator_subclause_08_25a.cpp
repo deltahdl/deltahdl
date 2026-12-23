@@ -69,7 +69,10 @@ void ExpectDepositLeavesTheNamedVariableIntact(SimFixture& f,
 
 ClassObject* ConstructWithParamDefault(SimFixture& f, Expr* def) {
   RegisterOneParamClass(f, def);
-  auto handle = EvalClassNew("P", nullptr, f.ctx, f.arena, {});
+  auto* call = f.arena.Create<Expr>();
+  call->kind = ExprKind::kCall;
+  call->text = "new";
+  auto handle = EvalClassNew("P", call, f.ctx, f.arena, {});
   return f.ctx.GetClassObject(handle.ToUint64());
 }
 
