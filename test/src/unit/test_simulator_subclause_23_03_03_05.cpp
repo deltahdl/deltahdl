@@ -301,7 +301,9 @@ TEST(UnpackedArrayPortsAndArraysOfInstancesSimulation,
   SimFixture f;
   auto out = RunCapture(
       "module child(input [3:0] i, output [3:0] o); assign o = i; endmodule\n"
-      "module name(input string s); initial #1 $write(\"%s \", s); endmodule\n"
+      "module name(input var string s);\n"
+      "  initial #1 $write(\"%s \", s);\n"
+      "endmodule\n"
       "module top;\n"
       "  logic [5:0] a = 6'h25;\n"
       "  logic [1:0] b = 2'b10, c = 2'b01, d = 2'b10;\n"
