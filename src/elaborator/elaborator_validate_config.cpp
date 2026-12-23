@@ -12,6 +12,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
+#include "common/string_literal.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/declaration_patterns.h"
 #include "elaborator/default_pattern_values.h"
@@ -41,12 +42,7 @@ static ResolvedAttribute EvalAttribute(const Attribute& attr,
     return ra;
   }
   if (attr.value->kind == ExprKind::kStringLiteral) {
-    auto txt = attr.value->text;
-    if (txt.size() >= 2 && txt.front() == '"' && txt.back() == '"') {
-      ra.string_value = txt.substr(1, txt.size() - 2);
-    } else {
-      ra.string_value = txt;
-    }
+    ra.string_value = StringLiteralChars(attr.value->text);
   } else {
     ra.resolved_value = ConstEvalInt(attr.value, scope);
   }

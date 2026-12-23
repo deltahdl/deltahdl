@@ -322,4 +322,47 @@ TEST(NettypeResolutionTypes, AnElementTypeThatAParameterMakesDifferIsReported) {
   }
 }
 
+TEST(NettypeResolutionTypes, AParameterizedClassesOwnTypeIsAccepted) {
+  EXPECT_TRUE(
+      ElabOk("class P #(type U = logic);\n"
+             "  static function U res(input U d[]); return d[0]; endfunction\n"
+             "endclass\n"
+             "module m;\n"
+             "  nettype logic a with P #(logic)::res;\n"
+             "endmodule\n"));
+}
+
+TEST(NettypeResolutionTypes, AClassOrCovergroupOnEitherSideIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class P #(type U = logic);\n"
+      "  static function U res(input U d[]); return d[0]; endfunction\n"
+      "endclass\n"
+      "class C; endclass\n"
+      "class Q;\n"
+      "  static function C res(input C d[]); return d[0]; endfunction\n"
+      "endclass\n"
+      "covergroup cg; endgroup\n"
+      "module m;\n"
+      "  nettype C b with P #(C)::res;\n"
+      "  nettype cg c with P #(logic)::res;\n"
+      "  nettype logic e with Q::res;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "data type of user-defined nettype 'b' is not a "
+                            "legal nettype data type",
+                            10, "6.6.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "data type of user-defined nettype 'c' is not a "
+                            "legal nettype data type",
+                            11, "6.6.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "resolution function 'res' of user-defined "
+                            "nettype 'e' shall have a return type of the "
+                            "nettype's data type",
+                            12, "6.6.7"));
+  EXPECT_TRUE(f.has_errors);
+}
+
 }  // namespace

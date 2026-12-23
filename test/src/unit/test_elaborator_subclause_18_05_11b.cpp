@@ -252,4 +252,38 @@ TEST(FunctionsInConstraintCases,
   }
 }
 
+TEST(FunctionsInConstraintCases, AMethodCalledInsideAConcatenationIsAccepted) {
+  EXPECT_TRUE(ElabOk(
+      "class H; int v; function int get(); return v; endfunction endclass\n"
+      "class C;\n"
+      "  rand bit [3:0] x, y;\n"
+      "  function int f(bit [3:0] a);\n"
+      "    H h;\n"
+      "    h = new;\n"
+      "    return {1'b0, h.get()};\n"
+      "  endfunction\n"
+      "  constraint k { x == f(y); }\n"
+      "endclass\n"
+      "module m; endmodule\n"));
+}
+
+TEST(FunctionsInConstraintCases, AModeCallInsideAnExpressionIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class C;\n"
+      "  rand bit [3:0] x, y;\n"
+      "  function int g(int a); return a; endfunction\n"
+      "  function int fa(bit [3:0] a); return g(x.rand_mode(0)); endfunction\n"
+      "  function int fe(bit [3:0] a); return {1'b0, y.rand_mode(0)}; "
+      "endfunction\n"
+      "  constraint ka { x == fa(y); }\n"
+      "  constraint ke { x == fe(y); }\n"
+      "endclass\n"
+      "module m; endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), Mode("fa"), 6, "18.5.11"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), Mode("fe"), 7, "18.5.11"));
+  EXPECT_TRUE(f.has_errors);
+}
+
 }  // namespace

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -15,7 +16,7 @@ struct Expr;
 struct ResolvedAttribute {
   std::string_view name;
   std::optional<int64_t> resolved_value;
-  std::string_view string_value;
+  std::string string_value;
   const Expr* value = nullptr;
   SourceLoc loc;
 };

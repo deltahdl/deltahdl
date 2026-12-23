@@ -128,4 +128,20 @@ TEST(ClassObjectElaboration,
   }
 }
 
+TEST(ClassObjectElaboration, ALiteralOfAnyKindAssignedToAHandleIsReported) {
+  const std::initializer_list<std::string_view> kLiterals = {
+      "h = 1;", "h = 1.5;", "h = 1ns;", "h = \"s\";", "h = '1;"};
+  ElabFixture f;
+  ElaborateSrc(HandleOperandsIn(kLiterals), f);
+  uint32_t line = kFirstStatementLine;
+  for (auto stmt : kLiterals) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "cannot assign non-class value to class object "
+                              "handle",
+                              line++, "8.4"))
+        << stmt;
+  }
+  EXPECT_TRUE(f.has_errors);
+}
+
 }  // namespace

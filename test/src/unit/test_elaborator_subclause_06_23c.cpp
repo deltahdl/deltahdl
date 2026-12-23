@@ -316,4 +316,39 @@ TEST(TypeOperatorConstantContexts, ACallMissingItsArgumentHasNoType) {
   }
 }
 
+TEST(TypeOperatorConstantContexts, AMemberOfAnUnspecializedHandleHasNoType) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class A; int v; endclass\n"
+      "class B #(type T = int) extends A; endclass\n"
+      "class D #(type U) extends B #(U); U own; endclass\n"
+      "module m;\n"
+      "  D d;\n"
+      "  var type(d.v) a;\n"
+      "  var type(d.own) b;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "parameterized class 'D' has no default "
+                            "specialization; parameter 'U' has no default "
+                            "value",
+                            5, "8.25"));
+  EXPECT_TRUE(f.has_errors);
+}
+
+TEST(TypeOperatorConstantContexts, ATaskReachedThroughAHandleHasNoType) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class C; task t(); endtask endclass\n"
+      "module m;\n"
+      "  C h;\n"
+      "  if (type(h.t) == type(int)) begin : g end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "generate-if condition is not constant", 4,
+                            "27.5"));
+  EXPECT_TRUE(f.has_errors);
+}
+
 }  // namespace

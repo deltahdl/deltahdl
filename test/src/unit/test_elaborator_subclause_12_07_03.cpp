@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
@@ -777,6 +779,41 @@ TEST(LoopStatementElaboration, ForeachVarsAreCountedAgainstTheUnitsArray) {
       "foreach lists 2 loop variables but array 'two' has only 1 dimension(s)",
       11, "12.7.3"));
   EXPECT_EQ(f.diag.ErrorCount(), 3u) << ErrorsOf(f.diag.Diagnostics());
+}
+
+TEST(LoopStatementElaboration, AnIncrementOfAForeachVariableIsReported) {
+  for (const char* step : {"++i;", "i++;", "--i;"}) {
+    ElabFixture f;
+    ElaborateSrc(std::string("module m;\n  int a [4];\n"
+                             "  initial foreach (a[i]) ") +
+                     step + "\nendmodule\n",
+                 f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "foreach loop variable 'i' is read-only and "
+                              "cannot be assigned",
+                              3, "12.7.3"))
+        << step;
+  }
+}
+
+TEST(LoopStatementElaboration, ForeachOverEachIntegralTypeCountsItsRanges) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  reg [3:0] r [2]; longint l [2]; integer n [2]; time t [2];\n"
+      "  initial begin\n"
+      "    foreach (r[i, j, k]) $display;\n"
+      "    foreach (r[i, j]) $display;\n"
+      "    foreach (l[i]) $display;\n"
+      "    foreach (n[i]) $display;\n"
+      "    foreach (t[i]) $display;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "foreach lists 3 loop variables but array 'r' has "
+                            "only 2 dimension(s)",
+                            4, "12.7.3"));
 }
 
 }  // namespace

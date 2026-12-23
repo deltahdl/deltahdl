@@ -200,4 +200,69 @@ TEST(InlineRandomControlVisibility,
                  5);
 }
 
+TEST(InlineRandomControlVisibility, AMemberOfABaseThatIsAParameterIsAccepted) {
+  EXPECT_TRUE(
+      ElabOk("class B; rand int x; endclass\n"
+             "class D #(type T = B) extends T; endclass\n"
+             "module m;\n"
+             "  initial begin\n"
+             "    D d;\n"
+             "    d = new;\n"
+             "    void'(d.randomize(x));\n"
+             "  end\n"
+             "endmodule\n"));
+}
+
+TEST(InlineRandomControlVisibility, ANameNoClassOfTheHierarchyHoldsIsReported) {
+  ExpectArgError(
+      "class B; rand int x; endclass\n"
+      "class D extends B; rand int y; endclass\n"
+      "module m;\n"
+      "  int nosuch;\n"
+      "  initial begin\n"
+      "    D d;\n"
+      "    d = new;\n"
+      "    void'(d.randomize(nosuch));\n"
+      "  end\n"
+      "endmodule\n",
+      "'nosuch' is no property of class 'D', so randomize() cannot name it as "
+      "a random variable",
+      8);
+}
+
+TEST(InlineRandomControlVisibility, AnEmptyPositionOrAnExpressionIsReported) {
+  ElabFixture f;
+  ElaborateSrcAllowingParseErrors(
+      "class C; rand int x; endclass\n"
+      "module m;\n"
+      "  initial begin\n"
+      "    C obj;\n"
+      "    obj = new;\n"
+      "    void'(obj.randomize(x, ));\n"
+      "    void'(obj.randomize(1));\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "a randomize call's argument list leaves no "
+                            "position empty",
+                            6, "A.8.2"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "randomize() arguments shall be object property "
+                            "names, not expressions",
+                            7, "18.11"));
+  EXPECT_TRUE(f.has_errors);
+}
+
+TEST(InlineRandomControlVisibility, AProtectedMemberWithinTheClass) {
+  EXPECT_TRUE(
+      ElabOk("class C;\n"
+             "  protected rand int x;\n"
+             "  function int roll(C b);\n"
+             "    return b.randomize(x);\n"
+             "  endfunction\n"
+             "endclass\n"
+             "module m; endmodule\n"));
+}
+
 }  // namespace

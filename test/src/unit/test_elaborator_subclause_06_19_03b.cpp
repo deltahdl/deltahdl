@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -177,6 +178,48 @@ TEST(Elaboration, CastToTheEnumTypeIsAcceptedInEveryPlace) {
     ElaborateSrc(src, f);
     EXPECT_FALSE(f.diag.HasErrors());
   }
+}
+
+TEST(Elaboration, AConstructorOrAPlainCallAssignedToAnEnumIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  typedef enum {A, B} e_t;\n"
+      "  e_t ev;\n"
+      "  function int f(); return 1; endfunction\n"
+      "  initial begin\n"
+      "    ev = new;\n"
+      "    ev = f();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  for (uint32_t line : {6U, 7U}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "integer assigned to enum variable without cast",
+                              line, "6.19.3"))
+        << line;
+  }
+  EXPECT_TRUE(f.has_errors);
+}
+
+TEST(Elaboration, AParameterOfAPackagesClassAssignedToAnEnumIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "package p;\n"
+      "  class C;\n"
+      "    localparam int K = 1;\n"
+      "  endclass\n"
+      "endpackage\n"
+      "module m;\n"
+      "  typedef enum {A, B} e_t;\n"
+      "  e_t ev;\n"
+      "  initial ev = p::C::K;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "integer assigned to enum variable without cast", 9,
+                            "6.19.3"));
+  EXPECT_TRUE(f.has_errors);
 }
 
 }  // namespace

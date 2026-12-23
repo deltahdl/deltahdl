@@ -4,6 +4,7 @@
 
 #include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
+#include "helpers_reported_error.h"
 #include "helpers_rtlir_lookup.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
@@ -126,6 +127,17 @@ TEST(BlockNameSpaceTypedefDims, EnclosingScopesKeepTheirDimensionsAfterIt) {
   const RtlirVariable* mv = FindVar(design, "m", "mv");
   ASSERT_NE(mv, nullptr);
   EXPECT_EQ(mv->unpacked_size, 2u);
+}
+
+TEST(PackageNameSpace, APackageNameUsedTwiceIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "package p; endpackage\n"
+      "package p; endpackage\n"
+      "module m; endmodule\n",
+      f);
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(), "duplicate package 'p'", 2, "3.13"));
 }
 
 }  // namespace

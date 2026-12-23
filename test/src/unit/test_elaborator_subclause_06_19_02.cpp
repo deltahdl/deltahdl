@@ -397,4 +397,62 @@ TEST(Elaboration, EnumRangesThatFitAndNameDistinctConstantsAreAccepted) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(Elaboration, AnExportOfANameOutsideTheRangeIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "package p;\n"
+      "  typedef enum {A[2:4], B[4:2]} e_t;\n"
+      "endpackage\n"
+      "package q;\n"
+      "  import p::*;\n"
+      "  export p::A1;\n"
+      "  export p::A5;\n"
+      "  export p::B5;\n"
+      "  export p::A2, p::A4, p::B2, p::B4;\n"
+      "endpackage\n"
+      "module t; endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "'A1' is not a candidate for import from package "
+                            "'p'",
+                            6, "26.6"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "'A5' is not a candidate for import from package "
+                            "'p'",
+                            7, "26.6"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "'B5' is not a candidate for import from package "
+                            "'p'",
+                            8, "26.6"));
+}
+
+TEST(Elaboration, AnEnumRangeBoundThatIsNoNumberIsReportedAlone) {
+  ElabFixture f;
+  ElaborateSrcAllowingParseErrors(
+      "package p;\n"
+      "  parameter int N = 2;\n"
+      "  typedef enum {A[N],\n"
+      "                B[0:N]} e_t;\n"
+      "endpackage\n"
+      "package q;\n"
+      "  import p::*;\n"
+      "  export p::A0;\n"
+      "  export p::B0;\n"
+      "endpackage\n"
+      "module t; endmodule\n",
+      f);
+  for (uint32_t line : {3U, 4U}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "enumeration range bound must be an integral "
+                              "number",
+                              line, "6.19.2"))
+        << line;
+  }
+  for (uint32_t line : {8U, 9U}) {
+    EXPECT_FALSE(ReportedError(f.diag.Diagnostics(),
+                               "is not a candidate for import", line, "26.6"))
+        << line;
+  }
+}
+
 }  // namespace

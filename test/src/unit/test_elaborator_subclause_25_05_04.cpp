@@ -453,4 +453,28 @@ TEST(ModportExpressionElaboration,
                              7, "25.5"));
 }
 
+TEST(ModportExpressionElaboration, ALiteralOfAnyKindIsNoOutputPort) {
+  for (const char* direction : {"output", "inout", "input"}) {
+    SCOPED_TRACE(direction);
+    const std::string kStart = std::string("(") + direction + " .P(";
+    std::string src = "interface I;\n";
+    int count = 0;
+    for (const char* literal : {"1", "1.5", "1ns", "\"s\"", "'1"}) {
+      src.append("  modport m").append(std::to_string(++count));
+      src.append(kStart).append(literal).append("));\n");
+    }
+    ElabFixture f;
+    ElaborateSrc(src + "endinterface\nmodule top;\n  I i();\nendmodule\n", f);
+    for (int at = 1; at <= count; ++at) {
+      const bool kReported = ReportedError(
+          f.diag.Diagnostics(),
+          "port-id 'P' in modport 'm" + std::to_string(at) +
+              "' has a constant port expression and cannot be declared as "
+              "output or inout",
+          at + 1, "25.5.4");
+      EXPECT_EQ(kReported, std::string(direction) != "input") << at;
+    }
+  }
+}
+
 }  // namespace

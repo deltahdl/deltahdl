@@ -502,4 +502,46 @@ TEST(ConfigParamOverride, HierRefToAnEnclosingGenerateBlockRejected) {
   EXPECT_TRUE(f.has_errors);
 }
 
+TEST(ConfigParamOverride, HierRefInsideACallOrConcatenationRejected) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module adder #(parameter W = 8); endmodule\n"
+      "module top; parameter P = 4; adder a1(); adder a2(); endmodule\n"
+      "config c;\n"
+      "  design top;\n"
+      "  instance top.a1 use #(.W($clog2(top.P)));\n"
+      "  instance top.a2 use #(.W({1'b0, top.P}));\n"
+      "endconfig\n",
+      f, "top");
+  for (uint32_t line : {5U, 6U}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "config 'c' override of parameter 'W' embeds a "
+                              "hierarchical identifier inside a larger "
+                              "expression",
+                              line, "33.4.3"))
+        << line;
+  }
+  EXPECT_TRUE(f.has_errors);
+}
+
+TEST(ConfigParamOverride, HierRefThroughACaseGenerateBlockRejected) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module adder #(parameter W = 8); endmodule\n"
+      "module top;\n"
+      "  case (1)\n"
+      "    1: begin : g localparam GW = 20; end\n"
+      "  endcase\n"
+      "  adder a1();\n"
+      "endmodule\n"
+      "config c;\n"
+      "  design top;\n"
+      "  instance top.a1 use #(.W(top.g.GW));\n"
+      "endconfig\n",
+      f, "top");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "passes through a generate scope", 10, "33.4.3"));
+  EXPECT_TRUE(f.has_errors);
+}
+
 }  // namespace

@@ -26,7 +26,7 @@ namespace delta {
 namespace {
 
 static std::string_view LvalueRootName(const Expr* e) {
-  while (e) {
+  for (;;) {
     switch (e->kind) {
       case ExprKind::kIdentifier:
         return e->text;
@@ -35,20 +35,16 @@ static std::string_view LvalueRootName(const Expr* e) {
         break;
       case ExprKind::kUnary:
       case ExprKind::kPostfixUnary:
-        e = e->lhs ? e->lhs : e->base;
+        e = e->lhs;
         break;
       default:
         return {};
     }
   }
-  return {};
 }
 
 static std::string_view ForeachArrayName(const Expr* e) {
-  if (!e) return {};
-  if (e->kind == ExprKind::kIdentifier) return e->text;
-  if (e->kind == ExprKind::kMemberAccess && e->rhs) return e->rhs->text;
-  return {};
+  return e->kind == ExprKind::kMemberAccess ? e->rhs->text : e->text;
 }
 
 static bool IsIncDecExpr(const Expr* e) {
@@ -129,12 +125,9 @@ static void ReportWriteToLoopVar(const Stmt* s, const LoopVarSet& vars,
 static LoopVarSet WithoutDeclaredForVars(const Stmt* s,
                                          const LoopVarSet& vars) {
   LoopVarSet inner = vars;
-  for (size_t k = 0; k < s->for_inits.size() && k < s->for_init_types.size();
-       ++k) {
-    if (s->for_init_types[k].kind == DataTypeKind::kImplicit) continue;
-    const Stmt* init = s->for_inits[k];
-    if (init && init->lhs && init->lhs->kind == ExprKind::kIdentifier)
-      inner.erase(init->lhs->text);
+  for (size_t k = 0; k < s->for_inits.size(); ++k) {
+    if (s->for_init_types[k].kind != DataTypeKind::kImplicit)
+      inner.erase(s->for_inits[k]->lhs->text);
   }
   return inner;
 }

@@ -34,8 +34,7 @@ static const ModuleItem* FindClassFunction(const ClassDecl* cls,
 static bool IsModeMethodCall(const Expr* e) {
   if (e->kind != ExprKind::kCall) return false;
   const Expr* callee = e->lhs;
-  return callee && callee->kind == ExprKind::kMemberAccess && callee->rhs &&
-         callee->rhs->kind == ExprKind::kIdentifier &&
+  return callee && callee->kind == ExprKind::kMemberAccess &&
          (callee->rhs->text == "rand_mode" ||
           callee->rhs->text == "constraint_mode");
 }

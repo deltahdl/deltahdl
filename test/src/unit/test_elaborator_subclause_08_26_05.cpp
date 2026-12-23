@@ -444,4 +444,38 @@ TEST(InterfaceClassCastingElaboration,
   }
 }
 
+TEST(InterfaceClassCastingElaboration, AHandleFitsEachInterfaceItExtends) {
+  EXPECT_TRUE(
+      ElabOk("interface class IA; endclass\n"
+             "interface class IB; endclass\n"
+             "interface class ID; endclass\n"
+             "interface class IC extends IA, IB, ID; endclass\n"
+             "module m;\n"
+             "  initial begin\n"
+             "    IA a; IB b; ID d; IC c;\n"
+             "    a = c; b = c; d = c;\n"
+             "  end\n"
+             "endmodule\n"));
+}
+
+TEST(InterfaceClassCastingElaboration, AHandleFitsNoInterfaceItDoesNotExtend) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface class IA; endclass\n"
+      "interface class IB; endclass\n"
+      "interface class IX; endclass\n"
+      "interface class IC extends IA, IB; endclass\n"
+      "module m;\n"
+      "  initial begin\n"
+      "    IX x; IC c;\n"
+      "    x = c;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "class handle assignment requires assignment "
+                            "compatible types",
+                            8, "8.4"));
+}
+
 }  // namespace

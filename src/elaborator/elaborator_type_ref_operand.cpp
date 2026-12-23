@@ -289,7 +289,6 @@ std::optional<UnpackedArrayType> ElaboratorOperationRules::MemberTypeOf(
   if (member.kind == ClassMemberKind::kProperty) {
     written = {member.data_type, member.unpacked_dims};
   } else if (member.kind == ClassMemberKind::kMethod &&
-             member.method != nullptr &&
              member.method->kind == ModuleItemKind::kFunctionDecl) {
     written = {member.method->return_type, {}};
   } else {
@@ -581,10 +580,9 @@ static void ReportUndeclaredClassMember(const Expr* written, SourceLoc loc,
                                         DiagEngine& diag) {
   const Expr* operand = written != nullptr ? TypeRefOperand(written) : nullptr;
   if (operand == nullptr || operand->kind != ExprKind::kMemberAccess ||
-      !operand->is_scope_resolution || operand->lhs == nullptr ||
+      !operand->is_scope_resolution ||
       operand->lhs->kind != ExprKind::kIdentifier ||
-      operand->lhs->has_param_spec || operand->rhs == nullptr ||
-      operand->rhs->kind != ExprKind::kIdentifier ||
+      operand->lhs->has_param_spec ||
       PackageNamed(*unit, operand->lhs->text) != nullptr) {
     return;
   }

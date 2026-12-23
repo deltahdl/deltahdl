@@ -477,4 +477,34 @@ TEST(ClassScopeResolution, AnImportedVariableIsNoScope) {
   EXPECT_TRUE(f.has_errors);
 }
 
+TEST(ClassScopeResolution, AMemberMayComeFromABaseOrTheParameterizedClass) {
+  EXPECT_TRUE(
+      ElabOk("class B; static int s; endclass\n"
+             "class D extends B; endclass\n"
+             "class G #(type T = int);\n"
+             "  static T m;\n"
+             "  var type(G::m) g;\n"
+             "endclass\n"
+             "class P;\n"
+             "  var type(D::s) d;\n"
+             "endclass\n"
+             "module top; endmodule\n"));
+}
+
+TEST(ClassScopeResolution, AnInterfaceClassThatExtendsItselfIsReportedAlone) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface class IB; endclass\n"
+      "interface class IA extends IA, IB; localparam int W = 3; endclass\n"
+      "class P; var type(IA::W) w; endclass\n"
+      "module top; endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "class 'IA' inherits from itself through its "
+                            "chain of base classes",
+                            2, "8.13"));
+  EXPECT_FALSE(
+      ReportedError(f.diag.Diagnostics(), "declares no member 'W'", 3, "8.23"));
+}
+
 }  // namespace

@@ -400,12 +400,10 @@ static const Expr* MatchUnnamedModeCallWithoutArgument(
   if (!call) return nullptr;
   const Expr* callee = call->lhs;
   if (!callee || callee->kind != ExprKind::kMemberAccess) return nullptr;
-  if (!callee->rhs || callee->rhs->kind != ExprKind::kIdentifier)
-    return nullptr;
   if (callee->rhs->text != method) return nullptr;
 
   const Expr* recv = callee->lhs;
-  if (!recv || recv->kind != ExprKind::kIdentifier) return nullptr;
+  if (recv->kind != ExprKind::kIdentifier) return nullptr;
 
   auto it = var_types.find(recv->text);
   if (it == var_types.end()) return nullptr;
@@ -560,11 +558,11 @@ static void CheckClassHandleAssignCompatibility(
 }
 
 static bool IsNonClassLiteral(const Expr* e) {
-  return e && (e->kind == ExprKind::kIntegerLiteral ||
-               e->kind == ExprKind::kRealLiteral ||
-               e->kind == ExprKind::kTimeLiteral ||
-               e->kind == ExprKind::kStringLiteral ||
-               e->kind == ExprKind::kUnbasedUnsizedLiteral);
+  return e->kind == ExprKind::kIntegerLiteral ||
+         e->kind == ExprKind::kRealLiteral ||
+         e->kind == ExprKind::kTimeLiteral ||
+         e->kind == ExprKind::kStringLiteral ||
+         e->kind == ExprKind::kUnbasedUnsizedLiteral;
 }
 
 static void CheckCompoundAssignOnClassHandle(const Stmt* s, DiagEngine& diag) {

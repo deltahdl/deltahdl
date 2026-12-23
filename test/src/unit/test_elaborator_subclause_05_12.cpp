@@ -541,4 +541,21 @@ TEST(LexicalConventionElaboration, AssertionAttrReportsAreMadeOnce) {
                             5, "5.12"));
 }
 
+TEST(LexicalConventionElaboration, AttrValueIsTheStringTheLiteralStandsFor) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m;\n"
+      "  (* a = \"\"\"say \"x\"\"\" *) logic x;\n"
+      "  (* a = \"p\\tq\" *) logic y;\n"
+      "  (* a = \"\" *) logic z;\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  const auto& vars = design->top_modules[0]->variables;
+  ASSERT_EQ(vars.size(), 3U);
+  EXPECT_EQ(vars[0].attrs.at(0).string_value, "say \"x");
+  EXPECT_EQ(vars[1].attrs.at(0).string_value, "p\tq");
+  EXPECT_EQ(vars[2].attrs.at(0).string_value, "");
+}
+
 }  // namespace

@@ -34,11 +34,7 @@ static const Expr* MethodAccess(const Expr* e) {
       e->lhs->kind == ExprKind::kMemberAccess) {
     member = e->lhs;
   }
-  if (member->kind != ExprKind::kMemberAccess) return nullptr;
-  if (!member->rhs || member->rhs->kind != ExprKind::kIdentifier) {
-    return nullptr;
-  }
-  return member;
+  return member->kind == ExprKind::kMemberAccess ? member : nullptr;
 }
 
 static bool IsEnumTypedMethodResult(const Expr* e) {
@@ -74,10 +70,8 @@ static bool ItemDeclaresEnumMember(const ModuleItem& item,
 }
 
 static bool IsPackageEnumMemberRef(const Expr* e, const CompilationUnit* unit) {
-  if (unit == nullptr || e->kind != ExprKind::kMemberAccess ||
-      !e->is_scope_resolution || e->lhs == nullptr || e->rhs == nullptr ||
-      e->lhs->kind != ExprKind::kIdentifier ||
-      e->rhs->kind != ExprKind::kIdentifier) {
+  if (e->kind != ExprKind::kMemberAccess || !e->is_scope_resolution ||
+      e->lhs->kind != ExprKind::kIdentifier) {
     return false;
   }
   for (const auto* pkg : unit->packages) {
@@ -282,14 +276,9 @@ void CheckEnumIncDecStmt(const Stmt* s,
 void RegisterForHeaderEnumVars(
     const Stmt* s, const TypedefMap& typedefs,
     std::unordered_set<std::string_view>& enum_vars) {
-  for (size_t k = 0; k < s->for_inits.size() && k < s->for_init_types.size();
-       ++k) {
-    if (!DataTypeIsEnum(s->for_init_types[k], typedefs)) continue;
-    const Stmt* init = s->for_inits[k];
-    if (init != nullptr && init->lhs != nullptr &&
-        init->lhs->kind == ExprKind::kIdentifier) {
-      enum_vars.insert(init->lhs->text);
-    }
+  for (size_t k = 0; k < s->for_inits.size(); ++k) {
+    if (DataTypeIsEnum(s->for_init_types[k], typedefs))
+      enum_vars.insert(s->for_inits[k]->lhs->text);
   }
 }
 
