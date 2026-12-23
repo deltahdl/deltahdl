@@ -682,4 +682,27 @@ TEST(ClassTypedefScope, AMethodTakesItsClasssTypedefOfThePackageTypesName) {
             "63\n");
 }
 
+TEST(FormalNames, FormalsHideStructuresOfEachPairOfLayouts) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module t;\n"
+      "  struct { int a; } p1;          struct { int a, b; } q1;\n"
+      "  struct { int a; } p2;          struct { shortint a, b; } q2;\n"
+      "  struct { int a; } p3;          struct { int b; } q3;\n"
+      "  struct { byte a; int b; } p4;  struct { int a; byte b; } q4;\n"
+      "  union { int a; byte b; } p5;   union { int a; shortint b; } q5;\n"
+      "  struct { int a[$]; } p6;       struct { longint a; } q6;\n"
+      "  function automatic bit [5:0] same(\n"
+      "      int p1, int q1, int p2, int q2, int p3, int q3,\n"
+      "      int p4, int q4, int p5, int q5, int p6, int q6);\n"
+      "    return {p1 === q1, p2 === q2, p3 === q3,\n"
+      "            p4 === q4, p5 === q5, p6 === q6};\n"
+      "  endfunction\n"
+      "  initial $display(\"%b\", same(4, 4, 4, 5, 4, 4, 4, 5, 4, 4, 4, 5));\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out, "101010\n");
+}
+
 }  // namespace

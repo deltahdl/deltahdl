@@ -107,4 +107,15 @@ TEST(DpiTypeDuality, DISABLED_AnUnpackedStructHasACType) {
       "");
 }
 
+TEST(DpiTypeDuality, ANamedStructureCrossesByReferenceAndAnUnpackedUnionNever) {
+  DpiArg pair = Formal(DataTypeKind::kStruct, Direction::kInput);
+  pair.type_name = "pair_t";
+  EXPECT_EQ(DpiCTypeOfFormal(pair, false), "const pair_t*");
+  pair.direction = Direction::kOutput;
+  EXPECT_EQ(DpiCTypeOfFormal(pair, false), "pair_t*");
+  EXPECT_EQ(
+      DpiCTypeOfFormal(Formal(DataTypeKind::kUnion, Direction::kInput), false),
+      "");
+}
+
 }  // namespace

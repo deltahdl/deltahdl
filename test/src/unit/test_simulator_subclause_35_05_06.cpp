@@ -519,4 +519,52 @@ TEST(DpiFormalTypeInADesign, ABoundReadsTheParameterOfItsOwnScope) {
   EXPECT_EQ(kFormals[0].unpacked_dims[0].high, 1);
 }
 
+int ValueSeenByTheForeignFunction(const std::string& src) {
+  int seen = 0;
+  SimFixture f;
+  RunWithForeignFunctions(src, f, {{"f", [&](std::vector<DpiArgValue>& args) {
+                                      seen = args[0].AsInt();
+                                      return DpiArgValue::FromInt(0);
+                                    }}});
+  EXPECT_TRUE(f.diag.Diagnostics().empty()) << src;
+  return seen;
+}
+
+TEST(DpiFormalTypeInADesign, ATypedefOfAPackageAndARenamedEnumerationCross) {
+  EXPECT_EQ(ValueSeenByTheForeignFunction(
+                "package p;\n"
+                "  typedef int my_t;\n"
+                "  import \"DPI-C\" function void f(input my_t a);\n"
+                "endpackage\n"
+                "module t; initial p::f(5); endmodule\n"),
+            5);
+  EXPECT_EQ(ValueSeenByTheForeignFunction(
+                "package p; typedef enum { A, B } e_t; endpackage\n"
+                "module t;\n"
+                "  typedef p::e_t t_t;\n"
+                "  import \"DPI-C\" function void f(input t_t x);\n"
+                "  initial f(p::B);\n"
+                "endmodule\n"),
+            1);
+}
+
+TEST(DpiFormalTypeInADesign, APackedUnionIsAPackedArrayAndARenamedStructIsNot) {
+  const std::vector<DpiArg> kUnion = FormalsOfTheImportIn(
+      "  typedef union packed { logic [7:0] x; bit [1:0][3:0] y; } u_t;\n"
+      "  import \"DPI-C\" function void f(input u_t u);\n");
+  ASSERT_EQ(kUnion.size(), 1U);
+  EXPECT_EQ(kUnion[0].type, DataTypeKind::kLogic);
+  EXPECT_EQ(kUnion[0].width, 8U);
+  EXPECT_TRUE(kUnion[0].is_packed_array);
+  const std::vector<DpiArg> kStruct = FormalsOfTheImportIn(
+      "  typedef struct { byte a; int b; } s_t;\n"
+      "  typedef s_t r_t;\n"
+      "  import \"DPI-C\" function void f(input r_t s);\n");
+  ASSERT_EQ(kStruct.size(), 1U);
+  EXPECT_EQ(kStruct[0].type, DataTypeKind::kStruct);
+  ASSERT_EQ(kStruct[0].members.size(), 2U);
+  EXPECT_EQ(kStruct[0].members[0].type, DataTypeKind::kByte);
+  EXPECT_EQ(kStruct[0].members[1].type, DataTypeKind::kInt);
+}
+
 }  // namespace

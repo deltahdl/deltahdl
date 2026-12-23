@@ -383,15 +383,9 @@ const Stmt* DeclShapedByTypedef(const Stmt* stmt, SimContext& ctx,
   }
   auto [it, fresh] = shaped_decls.try_emplace(stmt, stmt);
   if (!fresh) return it->second;
-  const ClassTypeInfo* from = nullptr;
-  if (!type.scope_name.empty()) {
-    from = ctx.FindClassType(type.scope_name);
-  } else {
-    from = ctx.CurrentMethodClass();
-    if (from == nullptr && ctx.CurrentThis() != nullptr) {
-      from = ctx.CurrentThis()->type;
-    }
-  }
+  const ClassTypeInfo* from = type.scope_name.empty()
+                                  ? ctx.CurrentMethodClass()
+                                  : ctx.FindClassType(type.scope_name);
   const ModuleItem* item = TypedefItemSeenFrom(type, from, ctx);
   if (item == nullptr || item->unpacked_dims.empty()) return stmt;
   auto* shaped = arena.Create<Stmt>(*stmt);

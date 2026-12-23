@@ -412,4 +412,24 @@ TEST(TypeParameterSim,
   EXPECT_EQ(ValueOf(f, "c2.v"), 4u);
 }
 
+TEST(UnpackedArrayTypeParameter, AMethodsVariableOfTheParameterIsTheArray) {
+  SimFixture f;
+  auto out = RunCapture(
+      "class C #(type T = int);\n"
+      "  function int f();\n"
+      "    T x;\n"
+      "    x[1] = 4; x[2] = 7;\n"
+      "    return x[1] + x[2];\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module top;\n"
+      "  typedef int arr_t [3];\n"
+      "  C #(arr_t) c = new;\n"
+      "  initial $display(\"%0d\", c.f());\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out, "11\n");
+}
+
 }  // namespace

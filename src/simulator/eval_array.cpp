@@ -483,9 +483,9 @@ bool TryEvalArrayMethodCall(const Expr* expr, SimContext& ctx, Arena& arena,
 
 bool TryEvalArrayReductionWithClause(const Expr* expr, SimContext& ctx,
                                      Arena& arena, Logic4Vec& out) {
-  if (expr->kind != ExprKind::kMemberAccess || !expr->with_expr) return false;
-  if (!expr->lhs || expr->lhs->kind != ExprKind::kIdentifier) return false;
-  if (!expr->rhs || expr->rhs->kind != ExprKind::kIdentifier) return false;
+  if (!expr->with_expr || expr->lhs->kind != ExprKind::kIdentifier) {
+    return false;
+  }
   std::string_view method = expr->rhs->text;
   if (!IsReductionMethod(method)) return false;
   std::string_view var_name = expr->lhs->text;
@@ -496,13 +496,12 @@ bool TryEvalArrayReductionWithClause(const Expr* expr, SimContext& ctx,
     out = ReduceWithExpr(ac, expr, method);
     return true;
   }
-  if (auto* aa = ctx.FindAssocArray(var_name)) {
-    if (auto reduced = TryAssocReduction(aa, method, expr, ctx, arena)) {
-      out = *reduced;
-      return true;
-    }
-  }
-  return false;
+  auto* aa = ctx.FindAssocArray(var_name);
+  if (aa == nullptr) return false;
+  const std::optional<Logic4Vec> kReduced =
+      TryAssocReduction(aa, method, expr, ctx, arena);
+  out = kReduced.value_or(out);
+  return kReduced.has_value();
 }
 
 using SortKeys = std::vector<std::pair<Logic4Vec, size_t>>;
@@ -576,12 +575,7 @@ static void AnnounceArrayChange(const ArrayCtx& ac) {
 
 bool TryExecArrayOrderingWithClauseStmt(const Expr* expr, SimContext& ctx,
                                         Arena& arena) {
-  if (expr == nullptr || expr->kind != ExprKind::kMemberAccess ||
-      expr->with_expr == nullptr)
-    return false;
-  if (expr->lhs == nullptr || expr->lhs->kind != ExprKind::kIdentifier)
-    return false;
-  if (expr->rhs == nullptr || expr->rhs->kind != ExprKind::kIdentifier)
+  if (expr->with_expr == nullptr || expr->lhs->kind != ExprKind::kIdentifier)
     return false;
   std::string_view method = expr->rhs->text;
   if (method != "sort" && method != "rsort") return false;

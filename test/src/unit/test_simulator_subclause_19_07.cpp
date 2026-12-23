@@ -580,4 +580,25 @@ TEST(CoverageOptionSim, GetInstCoverageWithMergedInstancesKeepsEachOwn) {
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 
+TEST(CoverageOptionSim, AStructuresMemberNamedOptionIsNoCovergroupOption) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module t;\n"
+      "  bit v;\n"
+      "  covergroup cg; coverpoint v; endgroup\n"
+      "  cg c;\n"
+      "  struct { struct { int weight; } option; } s;\n"
+      "  initial begin\n"
+      "    s.option.weight = 5;\n"
+      "    $write(\"%0d \", s.option.weight);\n"
+      "    c = new;\n"
+      "    s.option.weight = 6;\n"
+      "    $display(\"%0d %0d\", s.option.weight, c.option.weight);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out, "5 6 1\n");
+}
+
 }  // namespace

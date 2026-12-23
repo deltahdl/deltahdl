@@ -28,8 +28,7 @@ static bool ArrayOperandElements(const Expr* e, SimContext& ctx, Arena& arena,
                                  std::vector<Logic4Vec>& out) {
   if (e->kind == ExprKind::kIdentifier) {
     const ArrayInfo* ai = ctx.FindArrayInfo(e->text);
-    if (ai != nullptr && !ai->is_dynamic && !ai->is_queue &&
-        ai->dim_sizes.empty()) {
+    if (ai != nullptr && !ai->is_dynamic && ai->dim_sizes.empty()) {
       CollectFixedArrayElements(e->text, *ai, ctx, out);
       return true;
     }

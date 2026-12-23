@@ -718,4 +718,33 @@ TEST(ArrayReductionSim, ABlocksOwnArrayReducesWithoutParentheses) {
   EXPECT_EQ(out, "9 24\n");
 }
 
+TEST(ArrayReductionSim, APackagesQueueAndAClassPropertyTakeAWithClause) {
+  SimFixture f;
+  auto out = RunCapture(
+      "package p;\n"
+      "  int q[$] = '{3, 1, 2};\n"
+      "endpackage\n"
+      "module t;\n"
+      "  class C;\n"
+      "    int q[$] = '{6, 4, 5};\n"
+      "    int aa[int];\n"
+      "    function void order(); q.sort with (item); endfunction\n"
+      "    function int total(); return aa.sum with (item); endfunction\n"
+      "  endclass\n"
+      "  C c;\n"
+      "  initial begin\n"
+      "    p::q.sort with (item);\n"
+      "    $write(\"%0d %0d %0d \", p::q[0], p::q[1], p::q[2]);\n"
+      "    $write(\"%0d \", p::q.sum with (item));\n"
+      "    c = new;\n"
+      "    c.aa[1] = 4; c.aa[5] = 7;\n"
+      "    c.order();\n"
+      "    $display(\"%0d %0d %0d %0d\", c.q[0], c.q[1], c.q[2], c.total());\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out, "1 2 3 6 4 5 6 11\n");
+}
+
 }  // namespace

@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "fixture_simulator.h"
 #include "helpers_scheduler.h"
 
 using namespace delta;
@@ -226,6 +227,36 @@ TEST(TypeOfThisClassSim, ATypedefOfTheClassUnderTypeIsNoProperty) {
       "  end\n"
       "endmodule\n";
   EXPECT_EQ(RunAndGet(kSrc, "r"), 4u);
+}
+
+TEST(TypeOfThisClassSim, QueuePropertiesHoldTheTypesTheirOperandsHave) {
+  SimFixture f;
+  auto out = RunCapture(
+      "class C #(int W = 1);\n"
+      "  int id;\n"
+      "  static logic [W-1:0] v;\n"
+      "  var type(v & v) ones[$];\n"
+      "  var type(this) kids[$];\n"
+      "endclass\n"
+      "class D;\n"
+      "  static bit [3:0] v;\n"
+      "  var type({v, v}) pairs[$];\n"
+      "endclass\n"
+      "module t;\n"
+      "  C #(1) a = new, b = new, h;\n"
+      "  D d = new;\n"
+      "  initial begin\n"
+      "    b.id = 7;\n"
+      "    a.kids.push_back(b);\n"
+      "    a.ones.push_back(1'b1);\n"
+      "    d.pairs.push_back(8'hAB);\n"
+      "    h = a.kids[0];\n"
+      "    $display(\"%0d %0d %0h\", h.id, a.ones[0], d.pairs[0]);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out, "7 1 ab\n");
 }
 
 }  // namespace

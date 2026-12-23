@@ -97,13 +97,12 @@ DpiCrossingType Named(const DataType& type, const RtlirDesign& design) {
   if (kind == nullptr) return Written(type);
   if (*kind == DataTypeKind::kEnum) {
     const auto* decl = Find(design.type_enums, kKey);
-    if (decl != nullptr && *decl != nullptr) return EnumBase(**decl, design);
+    if (decl != nullptr) return EnumBase(**decl, design);
   }
   if (*kind == DataTypeKind::kStruct || *kind == DataTypeKind::kUnion) {
     const auto* layout = Find(design.type_layouts, kKey);
-    const auto* width = Find(design.type_widths, kKey);
-    if (layout != nullptr && *layout != nullptr && (*layout)->is_packed) {
-      return PackedAggregate(**layout, width == nullptr ? 0 : *width);
+    if (layout != nullptr && (*layout)->is_packed) {
+      return PackedAggregate(**layout, design.type_widths.at(kKey));
     }
   }
   return NamedOfKind(*kind, type, kKey, design);

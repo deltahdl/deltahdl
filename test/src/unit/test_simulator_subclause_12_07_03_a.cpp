@@ -831,4 +831,27 @@ TEST(LoopStatementSim, ForeachSecondVariableStepsThroughElementArrays) {
   EXPECT_EQ(out, "2=1 1=2 0=3 26 7\n");
 }
 
+TEST(LoopStatementSim, ForeachVisitsTheQueuesAnAssociativeArrayHolds) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module t;\n"
+      "  int lit[string][$] = '{\"p\": '{4, 5}};\n"
+      "  int sa[string][$], sb[string][$];\n"
+      "  int ia[int][$], ib[int][$];\n"
+      "  int gone, total, n;\n"
+      "  initial begin\n"
+      "    sa[\"x\"].push_back(1); gone = sa[\"x\"].pop_front();\n"
+      "    ia[3].push_back(1); gone = ia[3].pop_front();\n"
+      "    sb = sa; ib = ia;\n"
+      "    foreach (lit[s, i]) total += lit[s][i];\n"
+      "    foreach (sb[s, i]) n++;\n"
+      "    foreach (ib[k, i]) n++;\n"
+      "    $display(\"%0d %0d %0d %0d\", total, n, sb.num(), ib.num());\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out, "9 0 1 1\n");
+}
+
 }  // namespace

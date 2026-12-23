@@ -47,4 +47,17 @@ TEST(DpiUnpackedArrayLayout, AnOpenArrayIsPassedByHandleInstead) {
             "const svOpenArrayHandle");
 }
 
+TEST(DpiUnpackedArrayLayout, AScalarIsAByteAndATypeOutsideTheTableHasNoSize) {
+  for (DataTypeKind k :
+       {DataTypeKind::kBit, DataTypeKind::kLogic, DataTypeKind::kReg}) {
+    EXPECT_EQ(DpiCElementBytes(Formal(k, Direction::kInput)),
+              sizeof(unsigned char));
+  }
+  EXPECT_EQ(
+      DpiCElementBytes(Formal(DataTypeKind::kRealtime, Direction::kInput)),
+      sizeof(double));
+  EXPECT_EQ(DpiCElementBytes(Formal(DataTypeKind::kEvent, Direction::kInput)),
+            0U);
+}
+
 }  // namespace

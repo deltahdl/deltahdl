@@ -631,4 +631,29 @@ TEST(EqualityOperatorSim, ChandlesCompareTheirValues) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(EqualityOperatorSim, EachKindOfArrayIsComparedWithATypedPattern) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module t;\n"
+      "  typedef int iq_t[$];\n"
+      "  typedef int id_t[];\n"
+      "  typedef int m_t[2][2];\n"
+      "  typedef int a_t[3];\n"
+      "  class C;\n"
+      "    int a[3] = '{1, 2, 3};\n"
+      "    function bit same(); return a == a_t'{1, 2, 3}; endfunction\n"
+      "  endclass\n"
+      "  int q[$] = '{1, 2};\n"
+      "  int d[] = '{3, 4};\n"
+      "  int m[2][2];\n"
+      "  C c = new;\n"
+      "  initial $display(\"%0d %0d %0d %0d\", q == iq_t'{1, 2},\n"
+      "                   d == id_t'{3, 4}, m == m_t'{'{0, 0}, '{0, 0}},\n"
+      "                   c.same());\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out, "1 1 1 1\n");
+}
+
 }  // namespace

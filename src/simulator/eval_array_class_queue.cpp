@@ -373,14 +373,9 @@ void AnnounceQueueChange(const Expr* base, ClassObject* owner,
 
 bool TryEvalQueueElementMember(const Expr* expr, SimContext& ctx, Arena& arena,
                                Logic4Vec& out) {
-  if (expr == nullptr || expr->kind != ExprKind::kMemberAccess ||
-      expr->is_scope_resolution || expr->lhs == nullptr ||
-      expr->rhs == nullptr || expr->rhs->kind != ExprKind::kIdentifier) {
-    return false;
-  }
   const Expr* sel = expr->lhs;
-  if (sel->kind != ExprKind::kSelect || sel->base == nullptr ||
-      sel->index == nullptr || sel->index_end != nullptr) {
+  if (expr->is_scope_resolution || sel->kind != ExprKind::kSelect ||
+      sel->index_end != nullptr) {
     return false;
   }
   const QueueObject* q = FindQueueOfBase(sel->base, ctx, arena);

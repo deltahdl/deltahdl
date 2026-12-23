@@ -89,9 +89,8 @@ std::string DpiCTypeOfFormal(const DpiArg& formal, bool open_array) {
   if (open_array) return std::string(DpiCTypeOfHandleArgument());
   const bool kInput = formal.direction == Direction::kInput;
   if (IsPackedArray(formal)) {
-    const std::string kChunk = DpiCanonicalElementType(formal.type);
-    if (kChunk.empty()) return "";
-    return (kInput ? "const " : "") + kChunk + "*";
+    return (kInput ? "const " : "") + DpiCanonicalElementType(formal.type) +
+           "*";
   }
   if ((formal.type == DataTypeKind::kStruct ||
        formal.type == DataTypeKind::kUnion) &&

@@ -863,11 +863,9 @@ bool TryCovergroupOptionAssign(const Stmt* stmt, SimContext& ctx,
                                Arena& arena) {
   if (TryCovergroupTypeOptionAssign(stmt, ctx, arena)) return true;
   const Expr* lhs = stmt->lhs;
-  if (lhs == nullptr || stmt->rhs == nullptr ||
-      lhs->kind != ExprKind::kMemberAccess || lhs->rhs == nullptr ||
-      lhs->lhs == nullptr || lhs->lhs->kind != ExprKind::kMemberAccess ||
-      lhs->lhs->rhs == nullptr || lhs->lhs->rhs->text != "option" ||
-      ctx.Covergroups().Empty()) {
+  if (lhs->kind != ExprKind::kMemberAccess ||
+      lhs->lhs->kind != ExprKind::kMemberAccess ||
+      lhs->lhs->rhs->text != "option" || ctx.Covergroups().Empty()) {
     return false;
   }
   CovergroupTarget target = TargetNamed(lhs->lhs->lhs, ctx, arena);
