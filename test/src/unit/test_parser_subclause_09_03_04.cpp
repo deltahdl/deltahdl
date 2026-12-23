@@ -518,4 +518,16 @@ TEST(KeywordEndLabels, AnOutOfBlockMethodClosedByAnotherNameIsReported) {
       "task C::t(); endtask : t\n");
 }
 
+TEST(BlockNameSyntax, AColonBehindAGenerateBlocksEndNeedsAName) {
+  auto r = Parse(
+      "module m;\n"
+      "  if (1) begin : g\n"
+      "    wire w;\n"
+      "  end :\n"
+      "  wire v;\n"
+      "endmodule\n");
+  EXPECT_TRUE(
+      ReportedError(r.diags, "expected identifier, got 'wire'", 5, "9.3.4"));
+}
+
 }  // namespace

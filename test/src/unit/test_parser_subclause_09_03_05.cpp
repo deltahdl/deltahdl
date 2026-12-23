@@ -1,9 +1,12 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "fixture_parser.h"
 #include "helpers_parser_verify.h"
 #include "helpers_reported_error.h"
 #include "lexer/token.h"
+#include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
 
 using namespace delta;
@@ -553,6 +556,39 @@ TEST(StatementLabelParsing, MultipleLabelsInSequence) {
   EXPECT_EQ(body->stmts[0]->label, "step1");
   EXPECT_EQ(body->stmts[1]->label, "step2");
   EXPECT_EQ(body->stmts[2]->label, "step3");
+}
+
+TEST(StatementLabelParsing, LabelAndBlockNameOnAGenerateBlockIsError) {
+  const char* const kHeads[] = {
+      "  if (1)",
+      "  if (0) begin end else",
+      "  for (genvar i = 0; i < 2; i++)",
+      "  case (1) 1:",
+  };
+  for (const char* head : kHeads) {
+    std::string src =
+        "module m;\n" + std::string(head) + "\n  a : begin : b\n  end\n";
+    if (src.find("case") != std::string::npos) src += "  endcase\n";
+    auto r = Parse(src + "endmodule\n");
+    EXPECT_TRUE(ReportedError(
+        r.diags, "cannot have both a generate block label and a block name", 3,
+        "9.3.5"))
+        << head;
+  }
+}
+
+TEST(StatementLabelParsing, LabelOnAGenerateBlockNamesTheBlock) {
+  auto r = Parse(
+      "module m;\n"
+      "  if (1) a : begin\n"
+      "    wire w;\n"
+      "  end : a\n"
+      "endmodule\n");
+  EXPECT_FALSE(r.has_errors);
+  auto* gen = FindItemByKind(r, ModuleItemKind::kGenerateIf);
+  ASSERT_NE(gen, nullptr);
+  EXPECT_TRUE(gen->gen_body_has_begin_end);
+  EXPECT_EQ(gen->name, "a");
 }
 
 }  // namespace

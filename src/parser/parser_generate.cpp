@@ -84,8 +84,8 @@ void Parser::ParseGenerateBody(std::vector<ModuleItem*>& body,
     diag_.Error(CurrentLoc(),
                 "cannot have both a generate block label and a block name",
                 Subclause("9.3.5"));
-  } else if (!has_gen_label && Match(TokenKind::kColon) && CheckIdentifier()) {
-    out_label = Consume().text;
+  } else if (Match(TokenKind::kColon)) {
+    out_label = ExpectIdentifier(Subclause("27.3")).text;
   }
 
   while (!Check(TokenKind::kKwEnd) && !AtEnd() &&

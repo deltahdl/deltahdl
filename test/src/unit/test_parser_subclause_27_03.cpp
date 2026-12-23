@@ -1,9 +1,11 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <string>
 #include <vector>
 
 #include "fixture_parser.h"
+#include "helpers_parser_verify.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_module.h"
 
@@ -498,6 +500,83 @@ TEST(GenerateItemContent, DesignElementDeclaredInACheckerBlockIsReported) {
                             "'program' declares a design element, which is not "
                             "an item of a generate block or region",
                             5, "27.3"));
+}
+
+TEST(GenerateItemContent, ALabelledAssertionIsASingleItemBody) {
+  auto r = Parse(
+      "module m;\n"
+      "  logic clk, a;\n"
+      "  if (1) chk: assert property (@(posedge clk) a);\n"
+      "endmodule\n");
+  EXPECT_FALSE(r.has_errors);
+  auto* gen = FindItemByKind(r, ModuleItemKind::kGenerateIf);
+  ASSERT_NE(gen, nullptr);
+  EXPECT_FALSE(gen->gen_body_has_begin_end);
+  EXPECT_TRUE(gen->name.empty());
+  ASSERT_EQ(gen->gen_body.size(), 1u);
+  EXPECT_EQ(gen->gen_body[0]->name, "chk");
+}
+
+TEST(GenerateBlockSyntax, AnItemListTheFileEndsInIsRejected) {
+  auto r = Parse(
+      "module m;\n"
+      "  if (1) begin\n"
+      "    wire w;");
+  EXPECT_TRUE(ReportedError(r.diags, "expected 'end', got EOF", 3, "27.3"));
+}
+
+const char* const kBodyHeads[] = {
+    "  if (1) ",
+    "  if (0) begin end else ",
+    "  if (0) begin end else if (1) ",
+    "  for (genvar i = 0; i < 2; i++) ",
+};
+
+const char* const kElements[] = {"module", "interface", "checker"};
+
+std::string BlockIn(const std::string& element, const std::string& head,
+                    const std::string& block) {
+  return element + " e;\n" + head + "\n" + block + "\nend" + element + "\n";
+}
+
+void ExpectEveryBlock(const std::string& block, bool accepted,
+                      const char* message) {
+  auto check = [&](const std::string& src) {
+    auto r = Parse(src);
+    EXPECT_EQ(r.has_errors, !accepted) << src;
+    if (!accepted) {
+      EXPECT_TRUE(ReportedError(r.diags, message, 3, "27.3")) << src;
+    }
+  };
+  for (const char* element : kElements) {
+    for (const char* head : kBodyHeads) check(BlockIn(element, head, block));
+    check(BlockIn(element, "  case (1) 1:", block + " endcase"));
+    check(BlockIn(element, "  case (1) default:", block + " endcase"));
+  }
+}
+
+TEST(GenerateBlockSyntax, AColonBehindBeginNeedsAName) {
+  ExpectEveryBlock("begin : var logic v; end", false,
+                   "expected identifier, got 'var'");
+  ExpectEveryBlock("begin : end", false, "expected identifier, got 'end'");
+  ExpectEveryBlock("begin : ; end", false, "expected identifier, got ';'");
+}
+
+TEST(GenerateBlockSyntax, ANumberIsNoNameOfABlock) {
+  auto r = Parse(
+      "module m;\n"
+      "  if (1) begin : 5\n"
+      "  end\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(r.diags, "expected identifier, got integer literal",
+                            2, "27.3"));
+}
+
+TEST(GenerateBlockSyntax, ANamedAndAnUnnamedBlockAreAccepted) {
+  ExpectEveryBlock("begin : g var logic v; end", true, "");
+  ExpectEveryBlock("begin var logic v; end", true, "");
+  ExpectEveryBlock("begin : g end : g", true, "");
+  ExpectEveryBlock("g : begin end : g", true, "");
 }
 
 }  // namespace
