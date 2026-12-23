@@ -209,4 +209,26 @@ TEST_F(DirectivePlacement, DISABLED_AnElseAfterADirectiveOnASkippedLineIsSeen) {
   EXPECT_TRUE(TimescaleIs(TimeUnit::kNs, TimeUnit::kPs));
 }
 
+TEST_F(DirectivePlacement, TextAfterAMacroHoldingADirectiveIsKept) {
+  auto out =
+      Run("`define OLD 1\n"
+          "`define DROP `undef OLD\n"
+          "`define DECL wire b;\n"
+          "`DROP wire a;\n"
+          "`ifdef OLD\nwire kept;\n`endif\n"
+          "`define OLD 1\n"
+          "`DROP `DECL\n"
+          "`ifdef OLD\nwire kept;\n`endif\n");
+  EXPECT_TRUE(f_.diag.Diagnostics().empty());
+  EXPECT_NE(out.find("wire a;"), std::string::npos) << out;
+  EXPECT_NE(out.find("wire b;"), std::string::npos) << out;
+  EXPECT_EQ(out.find("wire kept;"), std::string::npos) << out;
+}
+
+TEST_F(DirectivePlacement, AnUndefinedMacroAfterAMacroHoldingADirective) {
+  Run("`define C `celldefine\n`C `NOWHERE\n");
+  EXPECT_TRUE(ReportedError(f_.diag.Diagnostics(), "undefined macro 'NOWHERE'",
+                            2, "22.5.1"));
+}
+
 }  // namespace
