@@ -79,8 +79,7 @@ DataType TypeParamActual(const ClassDecl* cls, size_t index,
     if (actual.kind == DataTypeKind::kNamed) actual.type_ref_expr = nullptr;
     return actual;
   }
-  if (index < cls->param_types.size()) return cls->param_types[index];
-  return {};
+  return cls->param_types[index];
 }
 
 bool NamesWellFormed(const ClassDecl* cls, const std::vector<DataType>& args) {

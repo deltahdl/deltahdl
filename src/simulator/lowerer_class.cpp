@@ -96,10 +96,11 @@ static bool MemberContributesToVTable(ClassTypeInfo* info,
          member->method->is_method_extends || overrides_inherited_virtual;
 }
 
-static void BuildVTable(ClassTypeInfo* info, const ClassDecl* cls) {
-  if (info->parent) info->vtable = info->parent->vtable;
+void BuildVTable(ClassTypeInfo* info) {
+  info->vtable = info->parent != nullptr ? info->parent->vtable
+                                         : std::vector<VTableEntry>{};
   MergeInterfaceVTables(info);
-  for (auto* member : cls->members) {
+  for (auto* member : info->decl->members) {
     if (member->kind != ClassMemberKind::kMethod) continue;
     if (!MemberContributesToVTable(info, member)) continue;
     AddOrUpdateVTableEntry(info, member);
@@ -810,7 +811,7 @@ static void PopulateClassType(ClassTypeInfo* info, const ClassDecl* cls,
   MakeParamArraysStatic(info, cls, scope.constants, ctx, arena);
   SizeDefaultTypeParamProperties(info, {},
                                  ClassParamScope(cls, scope.constants), ctx);
-  BuildVTable(info, cls);
+  BuildVTable(info);
   CreateStaticProperties(info, arena);
   InitClassParams(info, cls, ctx, arena);
   CollectClassEnumMembers(info, cls, ClassParamScope(cls, scope.constants), ctx,
@@ -854,6 +855,7 @@ static void LowerNestedClass(ClassTypeInfo* outer, const ClassDecl* nested,
   auto qualified = std::string(outer->name) + "::" + std::string(nested->name);
   auto* info = arena.Create<ClassTypeInfo>();
   info->name = *arena.Create<std::string>(std::move(qualified));
+  info->generic = info;
   info->decl = nested;
   info->is_abstract = nested->is_virtual;
   info->is_interface = nested->is_interface;
@@ -891,6 +893,7 @@ void Lowerer::RegisterClassDecl(const ClassDecl* cls,
                                 bool in_generate_block) {
   auto* info = arena_.Create<ClassTypeInfo>();
   info->name = cls->name;
+  info->generic = info;
   info->decl = cls;
   info->instance_scope = *arena_.Create<std::string>(ctx_.ClassInstanceScope());
   info->in_generate_block = in_generate_block;

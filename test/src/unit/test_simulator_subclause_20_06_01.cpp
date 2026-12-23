@@ -749,4 +749,17 @@ TEST(TypenameSim, AComparisonOfRealsStringsOrArraysIsOfOneBit) {
       "1\n1\n1\n");
 }
 
+TEST(TypenameSim, AMethodNamesATypedefOfTheCompilationUnit) {
+  EXPECT_EQ(RunTypename("typedef byte bt;\n"
+                        "class C #(int N = 1);\n"
+                        "  function void show(); $display(\"%s\", "
+                        "$typename(bt)); endfunction\n"
+                        "endclass\n"
+                        "module t;\n"
+                        "  C c = new;\n"
+                        "  initial c.show();\n"
+                        "endmodule\n"),
+            "byte\n");
+}
+
 }  // namespace

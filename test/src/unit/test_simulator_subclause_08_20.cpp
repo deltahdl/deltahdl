@@ -596,4 +596,70 @@ TEST(ClassSim, MethodVirtualInTheBaseATypeParameterGivesIsOverridden) {
       34u);
 }
 
+TEST(ClassSim, AnOverrideWithoutVirtualIsReachedThroughEachBaseHandle) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class B0; function int f(); return 0; endfunction endclass\n"
+          "class A; virtual function int f(); return 1; endfunction endclass\n"
+          "class M #(type P = B0) extends P; endclass\n"
+          "class E extends M #(A); function int f(); return 3; endfunction "
+          "endclass\n"
+          "class F extends E; function int f(); return 4; endfunction "
+          "endclass\n"
+          "class N #(int W = 1) extends M #(A);\n"
+          "  function int f(); return W + 5; endfunction\n"
+          "endclass\n"
+          "module t;\n"
+          "  M #(A) h;\n"
+          "  A a;\n"
+          "  E g;\n"
+          "  E e = new;\n"
+          "  F x = new;\n"
+          "  N #(2) n = new;\n"
+          "  initial begin\n"
+          "    h = e; a = e; g = e;\n"
+          "    $display(\"%0d %0d %0d\", h.f(), a.f(), g.f());\n"
+          "    h = x; a = x; g = x;\n"
+          "    $display(\"%0d %0d %0d\", h.f(), a.f(), g.f());\n"
+          "    h = n; a = n;\n"
+          "    $display(\"%0d %0d\", h.f(), a.f());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "3 3 3\n4 4 4\n7 7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassSim, AMethodIsVirtualByTheBaseItsSpecializationTakes) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class B0; function int f(); return 0; endfunction endclass\n"
+          "class A; virtual function int f(); return 1; endfunction endclass\n"
+          "class E #(type P = B0) extends P;\n"
+          "  function int f(); return 3; endfunction\n"
+          "endclass\n"
+          "class V #(type P = A) extends P;\n"
+          "  function int f(); return 4; endfunction\n"
+          "endclass\n"
+          "module t;\n"
+          "  A a;\n"
+          "  B0 b;\n"
+          "  E #(A) ea = new;\n"
+          "  E e = new;\n"
+          "  V v = new;\n"
+          "  V #(B0) vb = new;\n"
+          "  initial begin\n"
+          "    a = ea; b = e;\n"
+          "    $display(\"%0d %0d %0d %0d\", a.f(), b.f(), ea.f(), e.f());\n"
+          "    a = v; b = vb;\n"
+          "    $display(\"%0d %0d %0d %0d\", a.f(), b.f(), v.f(), vb.f());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "3 0 3 3\n4 0 4 4\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

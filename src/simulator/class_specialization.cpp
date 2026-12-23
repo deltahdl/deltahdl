@@ -44,34 +44,24 @@ std::vector<DataType> ScopeActuals(const Expr& base) {
   std::vector<DataType> actuals(base.elements.size());
   for (size_t i = 0; i < base.elements.size(); ++i) {
     actuals[i].type_ref_expr = base.elements[i];
-    if (i < base.arg_names.size())
-      actuals[i].param_arg_name = base.arg_names[i];
+    actuals[i].param_arg_name = base.arg_names[i];
   }
   return actuals;
 }
 
-const DataType* BaseActual(const ClassDecl* decl,
-                           const std::vector<DataType>& actuals) {
-  if (decl->base_class.empty() ||
-      decl->type_param_names.count(decl->base_class) == 0) {
-    return nullptr;
-  }
-  for (size_t i = 0; i < decl->params.size(); ++i) {
-    if (decl->params[i].first == decl->base_class)
-      return ActualForParam(actuals, i, decl->base_class);
-  }
-  return nullptr;
+const DataType* TypeParamActualIn(const ClassDecl* decl,
+                                  const std::vector<DataType>& actuals,
+                                  std::string_view name) {
+  const auto kAt = std::ranges::find(
+      decl->params, name, &std::pair<std::string_view, Expr*>::first);
+  return ActualForParam(actuals,
+                        static_cast<size_t>(kAt - decl->params.begin()), name);
 }
 
 const DataType* HolderActualFor(const ClassTypeInfo* holder,
                                 std::string_view pname) {
   if (holder->param_actuals == nullptr) return nullptr;
-  const ClassDecl* decl = holder->decl;
-  for (size_t i = 0; i < decl->params.size(); ++i) {
-    if (decl->params[i].first == pname)
-      return ActualForParam(*holder->param_actuals, i, pname);
-  }
-  return nullptr;
+  return TypeParamActualIn(holder->decl, *holder->param_actuals, pname);
 }
 
 const ClassTypeInfo* HolderScopeClass(const ClassTypeInfo* holder,
@@ -92,10 +82,6 @@ void QualifyHolderTypedef(const ClassTypeInfo* holder, DataType& actual) {
   actual.scope_name = holder->name;
 }
 
-std::string_view GenericNameOf(std::string_view name) {
-  return name.substr(0, name.find("#("));
-}
-
 }  // namespace
 
 ClassTypeInfo* SpecializationUnderOwnParams(
@@ -107,10 +93,9 @@ ClassTypeInfo* SpecializationUnderOwnParams(
   for (size_t i = 0; i < decl->params.size(); ++i) {
     std::string_view pname = decl->params[i].first;
     if (decl->type_param_names.count(pname) != 0) continue;
-    auto entry = info->static_properties.find(std::string(pname));
-    if (entry == info->static_properties.end()) continue;
-    Variable* local = ctx.CreateLocalVariable(pname, entry->second.width);
-    local->value = entry->second;
+    const Logic4Vec& value = info->static_properties.at(std::string(pname));
+    Variable* local = ctx.CreateLocalVariable(pname, value.width);
+    local->value = value;
     ShapeClassParamLocal(decl, i, local, ctx, arena);
   }
   ClassTypeInfo* spec = SpecializationOf(
@@ -133,20 +118,19 @@ void BindSpecializationBase(ClassTypeInfo* spec,
                             const std::vector<DataType>& actuals,
                             SimContext& ctx, Arena& arena) {
   const ClassDecl* decl = spec->decl;
-  if (!decl->base_class_type_params.empty() &&
-      decl->type_param_names.count(decl->base_class) == 0) {
-    ClassTypeInfo* base =
-        spec->parent != nullptr
-            ? ctx.FindClassType(GenericNameOf(spec->parent->name))
-            : nullptr;
-    if (base == nullptr) return;
-    spec->parent = BaseUnderOwnParams(spec, base, ctx, arena);
+  if (!decl->base_class_type_params.empty()) {
+    if (spec->parent != nullptr) {
+      spec->parent =
+          BaseUnderOwnParams(spec, spec->parent->generic, ctx, arena);
+    }
     return;
   }
-  const DataType* actual = BaseActual(decl, actuals);
-  if (actual == nullptr || actual->kind != DataTypeKind::kNamed) return;
-  if (ClassTypeInfo* base = ctx.FindClassType(actual->type_name))
-    spec->parent = base;
+  if (decl->type_param_names.count(decl->base_class) == 0) return;
+  const DataType* actual = TypeParamActualIn(decl, actuals, decl->base_class);
+  if (actual == nullptr) return;
+  spec->parent =
+      SpecializationOf(ctx.FindClassType(DeclaredClassKey(*actual, ctx, arena)),
+                       OwnClassActuals(*actual), ctx, arena);
 }
 
 std::vector<DataType> SpelledActuals(const ClassDecl* decl,
@@ -208,10 +192,9 @@ std::vector<DataType> WithWrittenBoundsFolded(
 
 static constexpr int kMaxTypeHops = 16;
 
-static bool IsBareTypeName(const DataType& type) {
+bool IsBareTypeName(const DataType& type) {
   return type.kind == DataTypeKind::kNamed && type.scope_name.empty() &&
-         type.outer_scope_names.empty() && type.type_params.empty() &&
-         type.packed_dim_left == nullptr && type.extra_packed_dims.empty();
+         type.type_params.empty() && type.packed_dim_left == nullptr;
 }
 
 static bool DeclaresTypeName(const ClassDecl& decl, std::string_view name) {
@@ -235,11 +218,7 @@ static const DataType* TypeParamTypeOf(const ClassTypeInfo* cls,
                                        std::string_view name, int depth) {
   const ClassDecl* decl = cls->decl;
   if (cls->param_actuals != nullptr) {
-    const auto kAt = std::ranges::find(
-        decl->params, name, &std::pair<std::string_view, Expr*>::first);
-    const DataType* actual =
-        ActualForParam(*cls->param_actuals,
-                       static_cast<size_t>(kAt - decl->params.begin()), name);
+    const DataType* actual = TypeParamActualIn(decl, *cls->param_actuals, name);
     if (actual != nullptr && actual->kind != DataTypeKind::kImplicit)
       return actual;
   }
@@ -314,15 +293,12 @@ const DataType* RunningClassScalarType(const DataType& type, SimContext& ctx) {
 const DataType* RunningTypeActual(std::string_view name, SimContext& ctx) {
   const ClassTypeInfo* running = ctx.CurrentMethodClass();
   if (const DataType* outer = EnclosingTypeActual(running, name)) return outer;
-  if (running == nullptr || running->decl == nullptr ||
-      running->decl->type_param_names.count(name) == 0) {
+  if (running == nullptr || running->decl->type_param_names.count(name) == 0)
     return nullptr;
-  }
   if (const DataType* bound = ctx.FindScopeTypeActual(name)) return bound;
   if (const DataType* actual = HolderActualFor(running, name)) return actual;
   const ClassObject* self = ctx.CurrentThis();
-  bool own = self != nullptr && self->type != nullptr &&
-             self->type->decl == running->decl;
+  bool own = self != nullptr && self->type->decl == running->decl;
   return TypeParamActual(own ? self : nullptr, running->decl, name);
 }
 
@@ -383,9 +359,7 @@ std::vector<DataType> ActualsUnderSpecialization(
       continue;
     }
     const DataType* a = HolderActualFor(holder, actual.type_name);
-    if (a == nullptr && holder->param_actuals == nullptr)
-      a = TypeParamActual(nullptr, holder->decl, actual.type_name);
-    if (a == nullptr) continue;
+    if (a == nullptr) a = TypeParamTypeOf(holder, actual.type_name, 0);
     std::string_view arg = actual.param_arg_name;
     actual = *a;
     actual.param_arg_name = arg;
@@ -476,28 +450,6 @@ std::string SpecializationKey(const ClassTypeInfo* generic,
   }
   key += ')';
   return key;
-}
-
-void OwnVTableEntries(ClassTypeInfo* spec) {
-  for (VTableEntry& entry : spec->vtable) {
-    if (entry.owner == nullptr) continue;
-    for (const ClassTypeInfo* level = spec; level != nullptr;
-         level = level->parent) {
-      if (level->decl == entry.owner->decl) {
-        entry.owner = level;
-        break;
-      }
-    }
-  }
-}
-
-const DataType* TypeParamActualIn(const ClassDecl* decl,
-                                  const std::vector<DataType>& actuals,
-                                  std::string_view name) {
-  for (size_t i = 0; i < decl->params.size(); ++i) {
-    if (decl->params[i].first == name) return ActualForParam(actuals, i, name);
-  }
-  return nullptr;
 }
 
 const DataType* IntegralElementOf(const DataType* actual, SimContext& ctx) {
@@ -641,11 +593,9 @@ bool SizeClassTypedefProperty(ClassTypeInfo::PropertyInfo& prop,
     return false;
   std::string_view key = RegisterSpecializationTypedefLayout(
       spec->name, *spec, type.type_name, scope, ctx);
-  if (const StructTypeInfo* layout = ctx.FindStructType(key)) {
-    prop.type_name = key;
-    prop.width = layout->total_width;
-    prop.width_is_declared = true;
-  }
+  prop.type_name = key;
+  prop.width = ctx.FindStructType(key)->total_width;
+  prop.width_is_declared = true;
   return true;
 }
 
@@ -703,7 +653,6 @@ uint32_t SpecializationTypeWidth(const DataType& type,
 void SizeValueParamProperties(ClassTypeInfo* spec, const ParamValues& values,
                               const std::vector<DataType>& actuals,
                               SimContext& ctx, Arena& arena) {
-  if (values.empty() && actuals.empty()) return;
   ScopeMap scope = SpecializationParamScope(spec, values);
   TypedefMap type_params = TypeParamTypes(spec->decl, actuals, ctx);
   TypedefRegistryGuard type_param_guard(&type_params, nullptr);
@@ -745,8 +694,7 @@ static std::optional<int64_t> RunningScopeSize(const Expr* dim, SimContext& ctx,
 PropertyArrayDim FoldPropertyDimension(const Expr* dim, const ScopeMap& scope,
                                        SimContext& ctx, Arena& arena) {
   if (dim == nullptr) return {};
-  if (dim->kind != ExprKind::kBinary || dim->op != TokenKind::kColon ||
-      dim->lhs == nullptr || dim->rhs == nullptr) {
+  if (dim->kind != ExprKind::kBinary || dim->op != TokenKind::kColon) {
     std::optional<int64_t> size = ConstEvalInt(dim, scope);
     if (!size) size = RunningScopeSize(dim, ctx, arena);
     if (!size || *size <= 0) return {};
@@ -808,7 +756,7 @@ static ClassTypeInfo* MakeSpecialization(ClassTypeInfo* generic,
   TakeParamArrayActuals(spec, spelled);
   BindSpecializationBase(spec, spelled, ctx, arena);
   SizeBaseTypedefProperties(spec, ctx);
-  OwnVTableEntries(spec);
+  BuildVTable(spec);
   ClassParamSizer body_sizer(generic->decl, generic->name);
   body_sizer.UseTypeActuals(arena.Create<std::vector<DataType>>(*made.sized));
   ClassParamStorage storage = ClassStaticStorage(spec);
@@ -826,8 +774,7 @@ static ClassTypeInfo* MakeSpecialization(ClassTypeInfo* generic,
 ClassTypeInfo* SpecializationOf(ClassTypeInfo* generic,
                                 const std::vector<DataType>& actuals,
                                 SimContext& ctx, Arena& arena) {
-  if (generic == nullptr || generic->decl == nullptr || actuals.empty())
-    return generic;
+  if (generic == nullptr || actuals.empty()) return generic;
   std::vector<DataType> spelled = SpelledActuals(generic->decl, actuals);
   const std::vector<DataType> kFolded =
       WithWrittenBoundsFolded(TypesOfTheReader(spelled, ctx), ctx, arena);
@@ -862,18 +809,13 @@ ClassTypeInfo* OperandTypedSpecializationOf(ClassTypeInfo* generic,
 }
 
 void BindDeclarationBase(ClassTypeInfo* info, SimContext& ctx, Arena& arena) {
-  const ClassDecl* decl = info->decl;
-  if (decl == nullptr || info->parent == nullptr ||
-      decl->base_class_type_params.empty() ||
-      decl->type_param_names.count(decl->base_class) != 0) {
+  if (info->parent == nullptr || info->decl->base_class_type_params.empty())
     return;
-  }
-  ClassTypeInfo* base = ctx.FindClassType(info->parent->name);
-  if (base == nullptr) return;
+  ClassTypeInfo* base = info->parent->generic;
   ClassTypeInfo* spec = BaseUnderOwnParams(info, base, ctx, arena);
-  if (spec == nullptr || spec == base) return;
+  if (spec == base) return;
   info->parent = spec;
-  OwnVTableEntries(info);
+  BuildVTable(info);
   SizeBaseTypedefProperties(info, ctx);
 }
 
@@ -985,10 +927,6 @@ ClassTypeInfo* ScopeNamedSpecialization(const Expr* base, SimContext& ctx,
 
 bool TryScopeSpecializationStaticMember(const Expr* expr, SimContext& ctx,
                                         Arena& arena, Logic4Vec& out) {
-  if (expr == nullptr || expr->rhs == nullptr ||
-      expr->rhs->kind != ExprKind::kIdentifier) {
-    return false;
-  }
   const ClassTypeInfo* spec = ScopeNamedSpecialization(expr->lhs, ctx, arena);
   if (spec == nullptr) return false;
   return TryInheritedStaticMember(spec, expr->rhs->text, ctx, out);

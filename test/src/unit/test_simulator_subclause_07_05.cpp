@@ -367,4 +367,19 @@ TEST(DynamicArraySim, DISABLED_ElementThatIsAnAssociativeArrayKeepsItsEntries) {
             "5 1\n");
 }
 
+TEST(DynamicArraySim, AClassPropertyOfDynamicArraysOfArraysStartsEmpty) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C;\n"
+                       "  int q [][2][];\n"
+                       "  int n = 5;\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  C c = new;\n"
+                       "  initial $display(\"%0d %0d\", c.q.size(), c.n);\n"
+                       "endmodule\n",
+                       f),
+            "0 5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

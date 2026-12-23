@@ -38,7 +38,11 @@ ClassTypeInfo* OperandTypedSpecializationOf(ClassTypeInfo* generic,
                                             std::vector<DataType> actuals,
                                             SimContext& ctx);
 
+void BuildVTable(ClassTypeInfo* info);
+
 void BindDeclarationBase(ClassTypeInfo* info, SimContext& ctx, Arena& arena);
+
+bool IsBareTypeName(const DataType& type);
 
 std::vector<DataType> ActualsUnderSpecialization(
     const ClassTypeInfo* holder, const std::vector<DataType>& written,

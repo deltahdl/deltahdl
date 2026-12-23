@@ -40,6 +40,7 @@ struct VTableEntry {
 struct ClassTypeInfo {
   std::string_view name;
   const ClassTypeInfo* parent = nullptr;
+  ClassTypeInfo* generic = nullptr;
   const ClassDecl* decl = nullptr;
   bool is_abstract = false;
   bool is_interface = false;

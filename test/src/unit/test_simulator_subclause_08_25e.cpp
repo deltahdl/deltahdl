@@ -1,0 +1,259 @@
+#include <gtest/gtest.h>
+
+#include <string>
+
+#include "fixture_simulator.h"
+#include "helpers_scheduler.h"
+
+using namespace delta;
+
+namespace {
+
+TEST(ClassParamsSim, ABaseArgumentNamingAParameterLeftOutTakesItsDefault) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "class B #(type T = int); T x; endclass\n"
+                "class D #(type A = int, type U = byte) extends B #(U); A a; "
+                "endclass\n"
+                "class E #(type A = int, type U = A) extends B #(U); endclass\n"
+                "module t;\n"
+                "  D #(shortint) d = new;\n"
+                "  D #(shortint, int) g = new;\n"
+                "  E #(shortint) e = new;\n"
+                "  initial begin\n"
+                "    d.x = 300; d.a = 70000; g.x = 300; e.x = 70000;\n"
+                "    $display(\"%0d %0d %0d %0d\", d.x, d.a, g.x, e.x);\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "44 4464 300 4464\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassParamsSim, ASpecializedBaseOfAPackageIsFoundWithoutAnImport) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package p;\n"
+                       "  class B #(type T = int); T x; endclass\n"
+                       "  class D #(type U = int) extends B #(U); endclass\n"
+                       "endpackage\n"
+                       "class E extends p::B #(byte); endclass\n"
+                       "module t;\n"
+                       "  E e = new;\n"
+                       "  p::D #(byte) d = new;\n"
+                       "  p::D i = new;\n"
+                       "  initial begin\n"
+                       "    e.x = 300; d.x = 300; i.x = 300;\n"
+                       "    $display(\"%0d %0d %0d\", e.x, d.x, i.x);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "44 44 300\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassParamsSim, ABaseTypeParameterTakesAClassOfAPackage) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package p;\n"
+          "  class B;\n"
+          "    int v = 5;\n"
+          "    function int f(); return v + 1; endfunction\n"
+          "  endclass\n"
+          "endpackage\n"
+          "class Z;\n"
+          "  int v = 1;\n"
+          "  function int f(); return v + 1; endfunction\n"
+          "endclass\n"
+          "class D #(type P = Z) extends P; endclass\n"
+          "module t;\n"
+          "  D #(p::B) d = new;\n"
+          "  D z = new;\n"
+          "  initial $display(\"%0d %0d %0d %0d\", d.v, d.f(), z.v, z.f());\n"
+          "endmodule\n",
+          f),
+      "5 6 1 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassParamsSim, ABaseTypeParameterTakesASpecializationsOwnStatics) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C #(type T = bit);\n"
+                       "  T x;\n"
+                       "  static int n = 0;\n"
+                       "  function void bump(); n++; endfunction\n"
+                       "endclass\n"
+                       "class D #(type P = C) extends P; endclass\n"
+                       "module t;\n"
+                       "  D #(C #(shortint)) a = new;\n"
+                       "  D #(C #(byte)) b = new;\n"
+                       "  initial begin\n"
+                       "    a.bump(); a.bump(); b.bump();\n"
+                       "    a.x = 70000; b.x = 300;\n"
+                       "    $display(\"%0d %0d %0d\", C #(shortint)::n, C "
+                       "#(byte)::n, C #()::n);\n"
+                       "    $display(\"%0d %0d\", a.x, b.x);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 1 0\n4464 44\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassParamsSim, ASpecializationOfASubclassOfAMailboxIsAMailbox) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class M #(type T = int) extends mailbox #(T); int puts; endclass\n"
+          "module t;\n"
+          "  M #(byte) m;\n"
+          "  byte a = 7, v;\n"
+          "  initial begin\n"
+          "    m = new;\n"
+          "    m.puts = 3;\n"
+          "    void'(m.try_put(a));\n"
+          "    m.get(v);\n"
+          "    $display(\"%0d %0d %0d\", m.puts, v, m.num());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "3 7 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassParamsSim, AMethodOfADefaultBaseReadsItsOwnTypeParameter) {
+  EXPECT_EQ(RunAndGet("class C #(type T = byte); static T v = 70000; endclass\n"
+                      "class B #(type T = shortint);\n"
+                      "  function int f(); return C #(T)::v; endfunction\n"
+                      "endclass\n"
+                      "class D #(type T = longint) extends B; endclass\n"
+                      "module t;\n"
+                      "  D d = new;\n"
+                      "  int r;\n"
+                      "  initial r = d.f();\n"
+                      "endmodule\n",
+                      "r"),
+            4464u);
+}
+
+TEST(ClassParamsSim, ASpecializationsPropertyOfABaseClassesTypedefHoldsIt) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class B;\n"
+                 "  typedef struct packed { logic [3:0] a; logic b; } s_t;\n"
+                 "endclass\n"
+                 "class D #(int N = 1) extends B;\n"
+                 "  s_t s;\n"
+                 "  logic [N-1:0] n;\n"
+                 "endclass\n"
+                 "class G #(int W = 2); typedef int v_t; endclass\n"
+                 "class H #(int N = 1) extends G #(N); v_t v; endclass\n"
+                 "module t;\n"
+                 "  D #(3) d = new;\n"
+                 "  H #(3) h = new;\n"
+                 "  initial begin\n"
+                 "    d.s = 5'b10110; d.n = '1; h.v = 70000;\n"
+                 "    $display(\"%0d %0d %b %0d\", d.s.a, d.s.b, d.n, h.v);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "11 0 111 70000\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassParamsSim, AnArraySizedByAParameterWhoseDefaultIsZero) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class C #(int N = 0); int p[N]; endclass\n"
+                 "module t;\n"
+                 "  C #(3) c = new;\n"
+                 "  initial begin\n"
+                 "    c.p[0] = 1; c.p[2] = 7;\n"
+                 "    $display(\"%0d %0d %0d\", c.p[0], c.p[1], c.p[2]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 0 7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassParamsSim, ATypedefOfAnArrayOfATypeParameterShapesItsProperty) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class C #(type T = int);\n"
+                 "  typedef T arr_t [3];\n"
+                 "  arr_t a;\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  C #(shortint) c = new;\n"
+                 "  initial begin\n"
+                 "    c.a[1] = 300; c.a[2] = 7;\n"
+                 "    $display(\"%0d %0d %0d\", c.a[0], c.a[1], c.a[2]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "0 300 7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassParamsSim, AStaticAssociativePropertyIndexedByAParameterHoldsKeys) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class C #(type T); static int m[T]; endclass\n"
+                 "module t;\n"
+                 "  C #(int) c = new;\n"
+                 "  initial begin\n"
+                 "    c.m[3] = 5; c.m[-1] = 6;\n"
+                 "    $display(\"%0d %0d %0d\", c.m.num(), c.m[3], c.m[-1]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "2 5 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassParamsSim, AnIndexTypeNamedByABaseParametersTypedefHoldsKeys) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class B; typedef int S; typedef bit N; endclass\n"
+                 "class C #(type T = int); int m[T]; endclass\n"
+                 "class D #(type P = B) extends P;\n"
+                 "  function int f();\n"
+                 "    C #(S) c = new;\n"
+                 "    C #(N [7:0]) d = new;\n"
+                 "    c.m[3] = 1; c.m[-1] = 2; d.m[3] = 1; d.m[200] = 2;\n"
+                 "    return c.m.num() * 10 + d.m.num();\n"
+                 "  endfunction\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  D d = new;\n"
+                 "  initial $display(\"%0d\", d.f());\n"
+                 "endmodule\n",
+                 f),
+      "22\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassParamsSim, AHandleHeldThroughATypedefOfItsClassRunsItsMethods) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class A; function int g(); return 7; endfunction endclass\n"
+                 "class D;\n"
+                 "  typedef A a_t;\n"
+                 "  a_t h;\n"
+                 "  function int f(); h = new; return h.g() + 1; endfunction\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  D d = new;\n"
+                 "  int r;\n"
+                 "  initial begin\n"
+                 "    r = d.f();\n"
+                 "    $display(\"%0d %0d\", r, d.h.g());\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "8 7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+}  // namespace

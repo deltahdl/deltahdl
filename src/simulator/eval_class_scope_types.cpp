@@ -125,12 +125,6 @@ static const ClassMember* RunningClassProperty(std::string_view name,
   return nullptr;
 }
 
-static bool IsBareTypeName(const DataType& type) {
-  return type.kind == DataTypeKind::kNamed && type.scope_name.empty() &&
-         type.packed_dim_left == nullptr && type.extra_packed_dims.empty() &&
-         type.type_params.empty();
-}
-
 static std::string_view WrittenName(const Expr* op) {
   if (op->type_value != nullptr)
     return IsBareTypeName(*op->type_value) ? op->type_value->type_name

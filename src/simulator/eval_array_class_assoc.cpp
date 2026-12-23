@@ -44,8 +44,7 @@ const DataType* TypeParamActual(const ClassObject* obj, const ClassDecl* decl,
     auto it = obj->type_param_actuals.find(std::string(pname));
     if (it != obj->type_param_actuals.end()) return it->second;
   }
-  for (size_t i = 0; i < decl->params.size() && i < decl->param_types.size();
-       ++i) {
+  for (size_t i = 0; i < decl->params.size(); ++i) {
     if (decl->params[i].first == pname) return &decl->param_types[i];
   }
   return nullptr;
@@ -76,13 +75,11 @@ std::string_view TypeParamNamedBy(const ClassDecl* decl,
                                   std::string_view name) {
   if (decl->type_param_names.count(name) != 0) return name;
   for (const auto* m : decl->members) {
-    if (m->kind != ClassMemberKind::kTypedef || m->name != name ||
-        m->typedef_item == nullptr)
-      continue;
+    if (m->kind != ClassMemberKind::kTypedef || m->name != name) continue;
     const DataType& t = m->typedef_item->typedef_type;
     bool bare = t.kind == DataTypeKind::kNamed && t.scope_name.empty() &&
-                t.packed_dim_left == nullptr && t.extra_packed_dims.empty() &&
-                t.type_params.empty() && m->typedef_item->unpacked_dims.empty();
+                t.packed_dim_left == nullptr && t.type_params.empty() &&
+                m->typedef_item->unpacked_dims.empty();
     if (bare && decl->type_param_names.count(t.type_name) != 0)
       return t.type_name;
     return {};
@@ -223,17 +220,14 @@ const ClassTypeInfo* DeclaredClassOfHandle(const Expr* side, SimContext& ctx) {
 
 std::string InstanceMemberKey(const Expr* access, SimContext& ctx,
                               Arena& arena) {
-  if (access == nullptr) return {};
   if (access->kind == ExprKind::kIdentifier) return std::string(access->text);
   if (access->kind == ExprKind::kSelect) {
     return InstanceMemberKey(access->base, ctx, arena) + "[" +
            std::to_string(LongintValue(EvalExpr(access->index, ctx, arena))) +
            "]";
   }
-  if (access->kind != ExprKind::kMemberAccess || access->is_scope_resolution ||
-      access->rhs == nullptr || access->rhs->kind != ExprKind::kIdentifier) {
+  if (access->kind != ExprKind::kMemberAccess || access->is_scope_resolution)
     return {};
-  }
   std::string prefix = InstanceMemberKey(access->lhs, ctx, arena);
   if (prefix.empty()) return {};
   return prefix + "." + std::string(access->rhs->text);
@@ -485,8 +479,7 @@ DataType PropertyIndexType(const ClassMember* member,
   const Expr* dim = PropertyUnpackedDims(member, declaring, ctx)[0];
   if (!DimNamesTypeParam(dim, decl)) return AssocIndexType(dim, ctx);
   const DataType* bound = TypeParamActual(obj, decl, dim->text);
-  DataType index_type =
-      bound != nullptr ? ResolveNamedType(*bound) : TypeNameToDataType("int");
+  DataType index_type = ResolveNamedType(*bound);
   if (index_type.kind == DataTypeKind::kImplicit)
     index_type = TypeNameToDataType("int");
   return index_type;
@@ -659,15 +652,11 @@ static AssocArrayObject* SelectOrCallResultAssoc(const Expr* base,
 AssocArrayObject* FindAssocArrayOfBase(const Expr* base, SimContext& ctx,
                                        Arena& arena, ClassObject** owner) {
   if (owner != nullptr) *owner = nullptr;
-  if (base == nullptr) return nullptr;
   if (base->kind == ExprKind::kIdentifier)
     return FindAssocArrayOfName(base->text, ctx, owner);
   if (AssocArrayObject* result = SelectOrCallResultAssoc(base, ctx, arena))
     return result;
-  if (base->kind != ExprKind::kMemberAccess || base->lhs == nullptr ||
-      base->rhs == nullptr || base->rhs->kind != ExprKind::kIdentifier) {
-    return nullptr;
-  }
+  if (base->kind != ExprKind::kMemberAccess) return nullptr;
   if (base->is_scope_resolution) return ScopeResolvedAssocProperty(base, ctx);
   if (AssocArrayObject* member =
           ResolveStructAssocMember(base, ctx, arena, false))

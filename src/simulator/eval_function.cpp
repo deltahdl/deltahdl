@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -31,15 +30,6 @@
 
 namespace delta {
 
-static bool DeclarationIsVirtual(const ClassTypeInfo* defining,
-                                 std::string_view name) {
-  return std::ranges::any_of(
-      defining->decl->members, [name](const ClassMember* m) {
-        return m->kind == ClassMemberKind::kMethod && m->method->name == name &&
-               (m->is_virtual || m->method->is_method_extends);
-      });
-}
-
 static ModuleItem* ResolveNonVirtualFromDeclared(std::string_view method_name,
                                                  const ClassTypeInfo* declared,
                                                  InstanceMethodInfo& info) {
@@ -48,8 +38,7 @@ static ModuleItem* ResolveNonVirtualFromDeclared(std::string_view method_name,
   const ClassTypeInfo* defining = nullptr;
   ModuleItem* method =
       info.obj->ResolveMethodForType(method_name, declared, &defining);
-  if (method == nullptr || DeclarationIsVirtual(defining, method_name))
-    return nullptr;
+  if (method == nullptr) return nullptr;
   info.owner = defining;
   return method;
 }
