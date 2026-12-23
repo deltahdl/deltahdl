@@ -7,6 +7,7 @@
 #include "common/arena.h"
 #include "common/types.h"
 #include "fixture_delay_devices_of_a_run.h"
+#include "fixture_sdf_files.h"
 #include "simulator/variable.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
@@ -348,6 +349,32 @@ TEST_F(DelayDevicesOfARun,
   vpiHandle device = DeviceOfKindOnNet("top.u.y", vpiModPathDelay);
   ASSERT_NE(device, nullptr);
   EXPECT_EQ(vpi_get(vpiDelayType, device), vpiModPathDelay);
+}
+
+TEST_F(DelayDevicesOfARun, EachAnnotatedSourceAndLoadPairHasItsOwnDevice) {
+  SdfFilesInMemory files;
+  files.texts["pads.sdf"] =
+      "(DELAYFILE (CELL (CELLTYPE \"top\") (INSTANCE top) (DELAY (ABSOLUTE "
+      "(INTERCONNECT u1/p u3/p (10)) (INTERCONNECT u2/p u1/p (4)) "
+      "(PORT u4/i (5))))))";
+  files.ServeTo(f_.ctx);
+  Run("module pad(inout p); endmodule\n"
+      "module rcv(input j, input i); endmodule\n"
+      "module top; wire w, x; pad u1(w); pad u2(w); pad u3(w); rcv u4(x, w);\n"
+      "  initial #1 $sdf_annotate(\"pads.sdf\");\n"
+      "endmodule\n");
+  const std::vector<vpiHandle> kTerms = TermsOf(vpiLoad, By("top.w"));
+  ASSERT_EQ(kTerms.size(), 2u);
+  for (vpiHandle term : kTerms) {
+    EXPECT_EQ(vpi_get(vpiDelayType, term), vpiInterModPathDelay);
+  }
+  EXPECT_NE(VpiObjectOf(vpi_handle(vpiDelayDevice, kTerms[0])),
+            VpiObjectOf(vpi_handle(vpiDelayDevice, kTerms[1])));
+  vpiHandle port_device = DeviceOfKindOnNet("top.u4.i", vpiMIPDelay);
+  ASSERT_NE(port_device, nullptr);
+  vpiHandle module = vpi_handle(vpiModule, port_device);
+  ASSERT_NE(module, nullptr);
+  EXPECT_EQ(std::string(vpi_get_str(vpiFullName, module)), "top.u4");
 }
 
 class EveryPutDeviceKind : public EveryDeviceKind {};

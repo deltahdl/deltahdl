@@ -5,7 +5,10 @@
 #include <initializer_list>
 #include <string>
 
+#include "fixture_sdf_files.h"
 #include "fixture_sdf_interconnect.h"
+#include "fixture_vpi_run.h"
+#include "helpers_reported_error.h"
 #include "simulator/specify_sdf.h"
 
 using namespace delta;
@@ -194,6 +197,31 @@ TEST(SdfInterconnectHeldValue, AnEmptyLimitHoldsTheOneInForce) {
                    {.delay = 12, .reject = 4, .error = 6});
   ExpectTransition(kFirst + "(PORT u2/d (12))", 0,
                    {.delay = 12, .reject = 12, .error = 12});
+}
+
+class SdfInterconnectOfARun : public VpiDesignRun {};
+
+TEST_F(SdfInterconnectOfARun, ASourceThatIsNoPortOnTheNetIsWarnedAbout) {
+  SdfFilesInMemory files;
+  files.texts["gone.sdf"] =
+      "(DELAYFILE (CELL (CELLTYPE \"top\") (INSTANCE top) (DELAY (ABSOLUTE "
+      "(INTERCONNECT lone u2/i (3)) (INTERCONNECT u1/nosuch u2/i (3)) "
+      "(INTERCONNECT v1/o u2/i (3))))))";
+  files.ServeTo(f_.ctx);
+  Run("module drv(output o); assign o = 1'b1; endmodule\n"
+      "module bus(output [1:0] o); assign o = 2'b01; endmodule\n"
+      "module rcv(input i); endmodule\n"
+      "module top; wire w; wire [1:0] x; drv u1(w); rcv u2(w); bus v1(x);\n"
+      "  initial #1 $sdf_annotate(\"gone.sdf\");\n"
+      "endmodule\n");
+  for (const char* reason : {"lone not found", "u1/nosuch not found",
+                             "v1/o is not on the same net as u2/i"}) {
+    EXPECT_TRUE(
+        ReportedWarning(f_.diag.Diagnostics(),
+                        std::string("SDF annotator: INTERCONNECT source ") +
+                            reason + "; delay annotated to u2/i anyway",
+                        5, "32.9"));
+  }
 }
 
 }  // namespace

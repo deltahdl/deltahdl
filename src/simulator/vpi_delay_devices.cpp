@@ -58,8 +58,8 @@ VpiObject* InterModPathBetween(const VpiObject* from, const VpiObject* to) {
   if (from == nullptr) return nullptr;
   auto found =
       std::ranges::find_if(from->children, [from, to](const VpiObject* c) {
-        return c->type == vpiInterModPath && c->children.size() == 2 &&
-               c->children[0] == from && c->children[1] == to;
+        return c->type == vpiInterModPath && c->children[0] == from &&
+               c->children[1] == to;
       });
   return found == from->children.end() ? nullptr : *found;
 }
