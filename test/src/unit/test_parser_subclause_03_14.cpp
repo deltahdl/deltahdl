@@ -155,4 +155,13 @@ TEST(DesignBuildingBlockParsing, EffectiveOrderOrdersMagnitudeAndUnit) {
             EffectiveTimeOrder(TimeUnit::kNs, 1));
 }
 
+TEST(DesignBuildingBlockParsing, EachTimeUnitHasItsString) {
+  EXPECT_EQ(TimeUnitStr(TimeUnit::kS), "s");
+  EXPECT_EQ(TimeUnitStr(TimeUnit::kMs), "ms");
+  EXPECT_EQ(TimeUnitStr(TimeUnit::kUs), "us");
+  EXPECT_EQ(TimeUnitStr(TimeUnit::kNs), "ns");
+  EXPECT_EQ(TimeUnitStr(TimeUnit::kPs), "ps");
+  EXPECT_EQ(TimeUnitStr(TimeUnit::kFs), "fs");
+}
+
 }  // namespace

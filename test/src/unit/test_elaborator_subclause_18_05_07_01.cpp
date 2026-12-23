@@ -172,6 +172,24 @@ TEST(ForeachConstraintDimensions, TwoOverAQueueOrAnAssociativeArrayRejected) {
                              "foreach (a[i, j]) z != a[i];", kTwoOverOne);
 }
 
+TEST(ForeachConstraintDimensions, AnArrayOfScalarsOrRealsHasOneDimension) {
+  for (const char* type : {"logic", "reg", "shortreal", "realtime"}) {
+    const std::string kDecl = std::string(type) + " A[4]; int z;";
+    ExpectTooManyLoopVariables(ItemPlace::kClassBlock, kDecl,
+                               "foreach (A[i, j]) z != A[i];", kTwoOverOne);
+    ExpectLoopVariablesAccepted(ItemPlace::kClassBlock, kDecl,
+                                "foreach (A[i]) z != A[i];");
+  }
+}
+
+TEST(ForeachConstraintDimensions, OneOverAnArrayOfIntegerAtomsAccepted) {
+  for (const char* type : {"shortint", "longint", "integer", "time"}) {
+    ExpectLoopVariablesAccepted(ItemPlace::kClassBlock,
+                                std::string(type) + " A[4]; int z;",
+                                "foreach (A[i]) z != A[i];");
+  }
+}
+
 TEST(ForeachConstraintDimensions, ThreeOverAnArrayOfArraysRejected) {
   ExpectTooManyLoopVariables(ItemPlace::kClassBlock, "int q[$][2], z;",
                              "foreach (q[i, j, k]) z != q[i][j];",

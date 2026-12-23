@@ -428,4 +428,37 @@ TEST(ClassScopeResolutionAccess,
   }
 }
 
+TEST(ClassScopeResolutionAccess, APatternNamingAnOuterPropertyIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "int p;\n"
+      "class Outer;\n"
+      "  int p;\n"
+      "  static int sp;\n"
+      "  class Inner;\n"
+      "    int arr[2];\n"
+      "    int x;\n"
+      "    function void ok();\n"
+      "      x = $unit::p;\n"
+      "      x = Outer::sp;\n"
+      "      arr = '{x, sp};\n"
+      "    endfunction\n"
+      "    function void bad();\n"
+      "      arr = '{x, p};\n"
+      "    endfunction\n"
+      "  endclass\n"
+      "endclass\n"
+      "module m; endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  EXPECT_TRUE(ReportedError(
+      diags,
+      "non-static property 'p' of the enclosing class 'Outer' cannot be "
+      "accessed unqualified from a method of the nested class 'Inner'",
+      14, "8.23"));
+  for (const int kLine : {9, 10, 11}) {
+    EXPECT_FALSE(ErrorOnLine(diags, kLine)) << kLine;
+  }
+}
+
 }  // namespace

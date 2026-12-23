@@ -750,4 +750,43 @@ TEST(ParallelBlockElaboration, NonRefFormalsInJoinNoneAccepted) {
        "endmodule\n"});
 }
 
+std::string ForkUsingFormals(const std::string& direction) {
+  return "module m;\n"
+         "  event g;\n"
+         "  int x;\n"
+         "  task automatic t(" +
+         direction + " int v, " + direction + " logic c, " + direction +
+         " event e);\n"
+         "    fork\n"
+         "      begin\n"
+         "        automatic int a[2];\n"
+         "        @(posedge c);\n"
+         "        case (x)\n"
+         "          v: x = 1;\n"
+         "          default: x = 2;\n"
+         "        endcase\n"
+         "        randcase\n"
+         "          v: x = a[0];\n"
+         "        endcase\n"
+         "        wait_order (e, g);\n"
+         "      end\n"
+         "    join_none\n"
+         "  endtask\n"
+         "endmodule\n";
+}
+
+TEST(ParallelBlockElaboration, RefArgInEachPlaceOfAForkedStatementErrors) {
+  const std::string kSource = ForkUsingFormals("ref");
+  ExpectEachReported({{kSource.c_str(), 8},
+                      {kSource.c_str(), 10},
+                      {kSource.c_str(), 14},
+                      {kSource.c_str(), 16}},
+                     kRefInFork);
+}
+
+TEST(ParallelBlockElaboration, InputArgInEachPlaceOfAForkedStatementAccepted) {
+  const std::string kSource = ForkUsingFormals("input");
+  ExpectEachAccepted({kSource.c_str()});
+}
+
 }  // namespace
