@@ -3234,6 +3234,9 @@ jobs:
   run-unit-tests-for-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
+    if: >-
+      !cancelled()
+      && needs.build-unit-tests-for-coverage.result == 'success'
     name: run-unit-tests-for-coverage-shard-${{ matrix.shard }}
     needs:
       - assert-unit-tests-are-unit-tests
