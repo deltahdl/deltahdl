@@ -230,10 +230,6 @@ struct ParserPortHelpers {
     if (p.Match(TokenKind::kKwVar)) {
       port.has_explicit_var = true;
       port.data_type = ParsePortDataTypeBody(p, true);
-      if (port.data_type.kind == DataTypeKind::kImplicit &&
-          p.Check(TokenKind::kLBracket)) {
-        p.ParsePackedDims(port.data_type);
-      }
       return;
     }
     if (p.Match(TokenKind::kKwInterconnect)) {
@@ -301,12 +297,8 @@ struct ParserPortHelpers {
     }
 
     if (port.data_type.kind == DataTypeKind::kImplicit &&
-        !port.data_type.packed_dim_left && p.Check(TokenKind::kLBracket)) {
-      p.Consume();
-      port.data_type.packed_dim_left = p.ParseExpr();
-      p.Expect(TokenKind::kColon, Subclause("23.2.2.3"));
-      port.data_type.packed_dim_right = p.ParseExpr();
-      p.Expect(TokenKind::kRBracket, Subclause("23.2.2.3"));
+        !port.data_type.packed_dim_left) {
+      p.ParsePackedDims(port.data_type);
     }
   }
 

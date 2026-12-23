@@ -191,4 +191,22 @@ TEST(InheritedAnsiPortRun, TheMuxOfTheModulesOverviewFollowsItsSelect) {
             "1\n0\n1\n0\n1\n");
 }
 
+TEST(PortKindSimulation, APortOfTwoPackedDimensionsIsSelectedByElement) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module d(input [1:0][3:0] a, b, output [0:1][3:0] y);\n"
+                       "  assign y = {a[0], b[1]};\n"
+                       "  initial #1 $display(\"%h %h %0d\", a[1], y[0],\n"
+                       "                      $bits(b));\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  logic [7:0] p = 8'h5c, q = 8'h9e;\n"
+                       "  wire [7:0] r;\n"
+                       "  d u(p, q, r);\n"
+                       "  initial #2 $display(\"%h\", r);\n"
+                       "endmodule\n",
+                       f),
+            "5 c 8\nc9\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

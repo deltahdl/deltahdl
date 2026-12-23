@@ -1,6 +1,11 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
+#include <string>
+
 #include "fixture_parser.h"
+#include "helpers_reported_error.h"
+#include "parser/ast_module.h"
 #include "parser/ast_type.h"
 
 using namespace delta;
@@ -329,6 +334,52 @@ TEST(PortDeclParsing, SubsequentPortInheritsInterconnect) {
   EXPECT_EQ(ports[1].direction, Direction::kInout);
   EXPECT_TRUE(ports[1].data_type.is_interconnect);
   EXPECT_EQ(ports[1].name, "y");
+}
+
+TEST(PortDeclParsing, AnImplicitTypeTakesEveryPackedDimension) {
+  struct Header {
+    const char* ports;
+    Direction direction;
+    bool is_net;
+    size_t further;
+  };
+  for (const Header& each :
+       {Header{"input [1:0][3:0] a", Direction::kInput, true, 1},
+        Header{"output [1:0][3:0] a", Direction::kOutput, true, 1},
+        Header{"inout [1:0][3:0] a", Direction::kInout, true, 1},
+        Header{"ref [1:0][3:0] a", Direction::kRef, false, 1},
+        Header{"[1:0][3:0] a", Direction::kInout, true, 1},
+        Header{"output q, [1:0][3:0] a", Direction::kOutput, true, 1},
+        Header{"input [1:0][3:0] q, a", Direction::kInput, true, 1},
+        Header{"input [1:0][2:0][3:0] a", Direction::kInput, true, 2},
+        Header{"input [1:0] a", Direction::kInput, true, 0},
+        Header{"input signed [1:0][3:0] a", Direction::kInput, true, 1},
+        Header{"input var [1:0][3:0] a", Direction::kInput, false, 1}}) {
+    SCOPED_TRACE(each.ports);
+    const std::string kList = "(" + std::string(each.ports) + "); ";
+    auto r = Parse("module m" + kList + "endmodule\ninterface i" + kList +
+                   "endinterface\nprogram p" + kList + "endprogram\n");
+    EXPECT_FALSE(r.has_errors);
+    for (const ModuleDecl* decl :
+         {r.cu->modules[0], r.cu->interfaces[0], r.cu->programs[0]}) {
+      const PortDecl& port = decl->ports.back();
+      EXPECT_EQ(port.name, "a");
+      EXPECT_EQ(port.direction, each.direction);
+      EXPECT_EQ(port.data_type.is_net, each.is_net);
+      EXPECT_EQ(port.data_type.kind, DataTypeKind::kLogic);
+      ASSERT_NE(port.data_type.packed_dim_left, nullptr);
+      EXPECT_EQ(port.data_type.packed_dim_left->int_val, 1u);
+      EXPECT_EQ(port.data_type.extra_packed_dims.size(), each.further);
+    }
+  }
+}
+
+TEST(PortDeclParsing, APackedDimensionOfOneNumberIsRejected) {
+  auto first = Parse("module m(input [8] a); endmodule\n");
+  EXPECT_TRUE(ReportedError(first.diags, "expected ':', got ']'", 1, "7.4.1"));
+  auto second = Parse("module m(input [1:0][8] a); endmodule\n");
+  EXPECT_TRUE(ReportedError(second.diags, "expected identifier, got '['", 1,
+                            "23.2.2.2"));
 }
 
 }  // namespace
