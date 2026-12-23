@@ -1,7 +1,5 @@
 #include "simulator/sv_vpi_user.h"
 
-#include <optional>
-
 #include "simulator/vpi_assertion_cb.h"
 #include "simulator/vpi_coverage.h"
 #include "simulator/vpi_object.h"
@@ -18,26 +16,12 @@ vpiHandle vpi_register_assertion_cb(vpiHandle assertion, PLI_INT32 reason,
 
 namespace delta {
 
-std::optional<CoverageProperty> CoveragePropertyFromVpi(int property) {
+CoverageProperty CoveragePropertyFromVpi(int property) {
   switch (property) {
-    case vpiAssertCoverage:
-      return CoverageProperty::kAssertCoverage;
-    case vpiFsmStateCoverage:
-      return CoverageProperty::kFsmStateCoverage;
-    case vpiStatementCoverage:
-      return CoverageProperty::kStatementCoverage;
-    case vpiToggleCoverage:
-      return CoverageProperty::kToggleCoverage;
-    case vpiCovered:
-      return CoverageProperty::kCovered;
-    case vpiCoveredCount:
-      return CoverageProperty::kCoveredCount;
     case vpiAssertAttemptCovered:
       return CoverageProperty::kAssertAttemptCovered;
     case vpiAssertSuccessCovered:
       return CoverageProperty::kAssertSuccessCovered;
-    case vpiAssertFailureCovered:
-      return CoverageProperty::kAssertFailureCovered;
     case vpiAssertVacuousSuccessCovered:
       return CoverageProperty::kAssertVacuousSuccessCovered;
     case vpiAssertDisableCovered:
@@ -45,7 +29,7 @@ std::optional<CoverageProperty> CoveragePropertyFromVpi(int property) {
     case vpiAssertKillCovered:
       return CoverageProperty::kAssertKillCovered;
     default:
-      return std::nullopt;
+      return CoverageProperty::kAssertFailureCovered;
   }
 }
 

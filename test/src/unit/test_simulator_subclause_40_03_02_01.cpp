@@ -509,4 +509,18 @@ TEST(CoverageControl, ARelativePathIsResolvedFromTheCallingScope) {
   EXPECT_EQ(kOut, "f 1 c 1\nt 1\np 1\n");
 }
 
+TEST(CoverageControl, CoverageAtAnyPointOfAHierarchyIsPartialAndNotNone) {
+  SimFixture f;
+  Cov(f).SetAvailability("top.a", kToggle, CoverageAvailability::kPartial);
+  Cov(f).SetAvailability("top.a.u", kToggle, CoverageAvailability::kNone);
+  Cov(f).SetAvailability("top.b", kToggle, CoverageAvailability::kNone);
+  Cov(f).SetAvailability("top.b.u", kToggle, CoverageAvailability::kPartial);
+  Cov(f).SetAvailability("top.c", kToggle, CoverageAvailability::kNone);
+  Cov(f).SetAvailability("top.c.u", kToggle, CoverageAvailability::kNone);
+
+  EXPECT_EQ(RunControlWithScopeDef(f, kCheck, kSvCovHier, "top.a"), kPartial);
+  EXPECT_EQ(RunControlWithScopeDef(f, kCheck, kSvCovHier, "top.b"), kPartial);
+  EXPECT_EQ(RunControlWithScopeDef(f, kCheck, kSvCovHier, "top.c"), kNoCov);
+}
+
 }  // namespace

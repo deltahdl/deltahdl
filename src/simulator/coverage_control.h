@@ -215,22 +215,24 @@ class CoverageControlState {
     return status;
   }
 
+  static CoverageStatus StatusOf(CoverageAvailability availability) {
+    switch (availability) {
+      case CoverageAvailability::kNone:
+        return CoverageStatus::kNoCoverage;
+      case CoverageAvailability::kPartial:
+        return CoverageStatus::kPartial;
+      default:
+        return CoverageStatus::kOk;
+    }
+  }
+
   CoverageStatus ControlOne(CoverageControl control, int coverage_type,
                             ScopeState& scope) {
     TypeState& s = scope.types[coverage_type];
     switch (control) {
       case CoverageControl::kStart:
-        switch (s.availability) {
-          case CoverageAvailability::kNone:
-            return CoverageStatus::kNoCoverage;
-          case CoverageAvailability::kPartial:
-            StartCollecting(s);
-            return CoverageStatus::kPartial;
-          case CoverageAvailability::kFull:
-            StartCollecting(s);
-            return CoverageStatus::kOk;
-        }
-        return CoverageStatus::kError;
+        if (s.availability != CoverageAvailability::kNone) StartCollecting(s);
+        return StatusOf(s.availability);
       case CoverageControl::kStop:
         if (s.collecting) {
           s.collecting = false;
@@ -244,32 +246,14 @@ class CoverageControlState {
           ++s.resets;
         }
         return CoverageStatus::kOk;
-      case CoverageControl::kCheck:
-        switch (s.availability) {
-          case CoverageAvailability::kNone:
-            return CoverageStatus::kNoCoverage;
-          case CoverageAvailability::kPartial:
-            return CoverageStatus::kPartial;
-          case CoverageAvailability::kFull:
-            return CoverageStatus::kOk;
-        }
-        return CoverageStatus::kError;
+      default:
+        return StatusOf(s.availability);
     }
-    return CoverageStatus::kError;
   }
 
   static CoverageStatus CombineHierarchyStatus(CoverageStatus so_far,
                                                CoverageStatus next) {
-    if (so_far == CoverageStatus::kError || next == CoverageStatus::kError) {
-      return CoverageStatus::kError;
-    }
-    if (so_far == next) return so_far;
-    if (so_far == CoverageStatus::kOk || next == CoverageStatus::kOk ||
-        so_far == CoverageStatus::kPartial ||
-        next == CoverageStatus::kPartial) {
-      return CoverageStatus::kPartial;
-    }
-    return so_far;
+    return so_far == next ? so_far : CoverageStatus::kPartial;
   }
 
   struct CoverageDatabase {

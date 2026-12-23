@@ -45,9 +45,8 @@ int AssertionProperty(int property, const AssertionCoverageCounters& c) {
   if (property == vpiCoveredMax) {
     return static_cast<int>(CoveredMax(CoverageHandleKind::kAssertion, {}));
   }
-  return static_cast<int>(AssertionStatusQuery(
-      CoveragePropertyFromVpi(property).value_or(CoverageProperty::kCovered),
-      c));
+  return static_cast<int>(
+      AssertionStatusQuery(CoveragePropertyFromVpi(property), c));
 }
 
 bool IsItemCoverageProperty(int property) {

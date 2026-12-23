@@ -45,7 +45,6 @@ TEST(CoverageInformationQueries, StatusQueryDispatchesByProperty) {
   EXPECT_EQ(AssertionStatusQuery(CoverageProperty::kAssertKillCovered, c), 1U);
   EXPECT_EQ(AssertionStatusQuery(CoverageProperty::kAssertFailureCovered, c),
             2U);
-  EXPECT_EQ(AssertionStatusQuery(CoverageProperty::kStatementCoverage, c), 0U);
 }
 
 TEST(CoverageInformationQueries,

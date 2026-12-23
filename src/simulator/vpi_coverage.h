@@ -13,12 +13,6 @@ std::optional<int> CoverageTypeForVpiProperty(int property);
 std::string CoverageScopeName(const VpiObject* scope_handle);
 
 enum class CoverageProperty : std::uint8_t {
-  kAssertCoverage,
-  kFsmStateCoverage,
-  kStatementCoverage,
-  kToggleCoverage,
-  kCovered,
-  kCoveredCount,
   kAssertAttemptCovered,
   kAssertSuccessCovered,
   kAssertFailureCovered,
@@ -27,7 +21,7 @@ enum class CoverageProperty : std::uint8_t {
   kAssertKillCovered,
 };
 
-std::optional<CoverageProperty> CoveragePropertyFromVpi(int property);
+CoverageProperty CoveragePropertyFromVpi(int property);
 
 struct AssertionCoverageCounters {
   std::uint64_t attempts = 0;
@@ -93,10 +87,8 @@ inline std::uint64_t AssertionStatusQuery(CoverageProperty property,
       return AssertDisableCovered(c);
     case CoverageProperty::kAssertKillCovered:
       return AssertKillCovered(c);
-    case CoverageProperty::kAssertFailureCovered:
-      return AssertFailureCovered(c);
     default:
-      return 0;
+      return AssertFailureCovered(c);
   }
 }
 
