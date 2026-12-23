@@ -330,10 +330,6 @@ void VpiNormalizeSimTimeCbData(s_cb_data& data, s_vpi_time& delivered,
   data.value = nullptr;
 }
 
-bool VpiIsModuleWideCbStmt(const s_cb_data& data) {
-  return data.reason == cbStmt && VpiObjectOf(data.obj)->type == kVpiModule;
-}
-
 bool VpiCbStmtIsPlacedOn(const s_cb_data& reg, VpiHandle stmt) {
   if (VpiObjectOf(reg.obj) == stmt) return true;
   if (VpiObjectOf(reg.obj)->type != kVpiModule) return false;
@@ -515,17 +511,6 @@ int VpiContext::DispatchCallbacks(int reason, VpiHandle obj, void* user_data) {
     s_cb_data data = callbacks_[i];
     data.reason = reason;
     VpiApplyDispatchOverrides(data, obj, user_data);
-    if (VpiIsModuleWideCbStmt(data)) {
-      std::vector<VpiObject*> stmts;
-      VpiCollectModuleWideStmtTargets(VpiObjectOf(data.obj), stmts);
-      for (VpiObject* stmt : stmts) {
-        s_cb_data per = data;
-        per.obj = VpiHandleOf(stmt);
-        Deliver(per);
-        ++fired;
-      }
-      continue;
-    }
     Deliver(data);
     ++fired;
   }
