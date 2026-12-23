@@ -428,14 +428,14 @@ void CollectAssocKeyVals(const AssocArrayObject& aa, Arena& arena,
     for (const auto& [kKey, kValue] : aa.str_data) {
       keys.push_back(StringToLogic4Vec(arena, kKey));
       vals.push_back(kValue);
-      TakeElementSignedness(aa, vals.back());
+      TakeElementType(aa, vals.back());
     }
     return;
   }
   for (const auto& [kKey, kValue] : aa.int_data) {
     keys.push_back(kKey.ToVec(arena, aa.index_width, aa.is_index_signed));
     vals.push_back(kValue);
-    TakeElementSignedness(aa, vals.back());
+    TakeElementType(aa, vals.back());
   }
 }
 

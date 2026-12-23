@@ -431,8 +431,8 @@ void ResizeClassArray(const ClassArrayRef& ref, uint32_t size, SimContext& ctx,
           MakeLogic4VecVal(arena, 32, size), ctx);
 }
 
-Logic4Vec ReadClassArrayElement(const ClassArrayRef& ref, int64_t index,
-                                SimContext& ctx, Arena& arena) {
+static Logic4Vec HeldClassArrayElement(const ClassArrayRef& ref, int64_t index,
+                                       SimContext& ctx, Arena& arena) {
   if (!IndexInRange(ref, index)) return ElementDefault(*ref.prop, arena);
   std::string key = ClassArrayRefElementKey(ref, index);
   if (ref.bare) {
@@ -445,6 +445,13 @@ Logic4Vec ReadClassArrayElement(const ClassArrayRef& ref, int64_t index,
     return held != nullptr ? *held : ElementDefault(*ref.prop, arena);
   }
   return ref.obj->GetProperty(key, arena);
+}
+
+Logic4Vec ReadClassArrayElement(const ClassArrayRef& ref, int64_t index,
+                                SimContext& ctx, Arena& arena) {
+  Logic4Vec value = HeldClassArrayElement(ref, index, ctx, arena);
+  value.is_string = value.is_string || ref.prop->is_string;
+  return value;
 }
 
 bool TryClassArrayElementSelect(const Expr* expr, int64_t index,

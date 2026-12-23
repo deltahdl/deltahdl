@@ -300,6 +300,7 @@ void UnpackTargets::AddQueue(const QueueObject& held, const UnpackItem& item,
                              const QueueStore& store) {
   QueueObject* local = env_.ctx.CreateQueue(NextName(), held.elem_width,
                                             held.max_size, held.is_4state);
+  local->holds_strings = held.holds_strings;
   local->elements = held.elements;
   local->AssignFreshIds();
   StandIn(item, [store, local] { store(*local); });
@@ -366,6 +367,7 @@ void UnpackTargets::AddClassArray(const ClassArrayRef& ref,
     QueueObject elements;
     elements.elem_width = ref.prop->width;
     elements.is_4state = ref.prop->is_4state;
+    elements.holds_strings = ref.prop->is_string;
     elements.elements = std::move(held);
     AddQueue(elements, item, [ref, env = env_](const QueueObject& filled) {
       StoreClassArrayLeafValues(ref, filled.elements, env.ctx, env.arena);

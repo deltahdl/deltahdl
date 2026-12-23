@@ -20,6 +20,8 @@ bool TryEvalStringProperty(std::string_view var_name, std::string_view prop,
 
 Logic4Vec StripStringZeros(const Logic4Vec& packed, Arena& arena);
 
+Logic4Vec StoredString(const Logic4Vec& value, Arena& arena);
+
 void StringWriteByte(Variable* var, uint32_t idx, uint8_t byte_val,
                      Arena& arena);
 

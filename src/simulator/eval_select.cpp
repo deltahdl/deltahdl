@@ -39,7 +39,8 @@ Logic4Vec NonexistentQueueElement(const QueueObject* q, Arena& arena) {
                       : MakeLogic4VecVal(arena, q->elem_width, 0);
 }
 
-void TakeElementSignedness(const QueueObject& q, Logic4Vec& val) {
+void TakeElementType(const QueueObject& q, Logic4Vec& val) {
+  if (q.holds_strings && !q.elements_are_queues) val.is_string = true;
   if (val.is_string || val.is_real || q.holds_class_handles) return;
   val.is_signed = q.is_signed;
 }
@@ -86,6 +87,7 @@ static bool TryQueueSelect(const Expr* expr, SimContext& ctx, Arena& arena,
   auto idx = ResolveQueueIdx(expr->index, q, ctx, arena, &idx_xz);
   if (idx_xz) {
     out = NonexistentElementOf(expr, q->is_4state, q->elem_width, ctx, arena);
+    TakeElementType(*q, out);
     return true;
   }
   const std::vector<Logic4Vec>* sampled =
@@ -96,7 +98,7 @@ static bool TryQueueSelect(const Expr* expr, SimContext& ctx, Arena& arena,
       (idx < elements.size())
           ? elements[idx]
           : NonexistentElementOf(expr, q->is_4state, q->elem_width, ctx, arena);
-  TakeElementSignedness(*q, out);
+  TakeElementType(*q, out);
   return true;
 }
 

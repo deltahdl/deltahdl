@@ -81,6 +81,7 @@ void CreateFixedElementQueues(std::string_view name, const RtlirVariable& var,
     QueueObject* q = ctx.CreateQueue(*key, var.width, -1, var.is_4state);
     q->is_signed = var.is_signed;
     ShapePackedElements(var.dtype, q, ctx, arena);
+    q->holds_strings = var.is_string;
     q->holds_class_handles = !var.class_type_name.empty();
     if (var.element.array_size > 0) {
       q->elements_are_queues = true;
@@ -111,6 +112,7 @@ static const AssocArrayObject* ElementAssocTemplate(
 void ShapeQueueElements(QueueObject* q, const RtlirVariable& var,
                         SimContext& ctx, Arena& arena) {
   ShapePackedElements(var.dtype, q, ctx, arena);
+  q->holds_strings = q->holds_strings || var.is_string;
   q->elements_are_queues = var.elements_are_queues;
   ApplyElementShape(q, var.element);
   q->element_subject = ElementArraySubject(var, ctx, arena);

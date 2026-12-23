@@ -350,10 +350,7 @@ static Logic4Vec StreamInTargetOrder(const Expr* lhs, const Logic4Vec& stream,
 static Logic4Vec AsQueueElement(const QueueObject& queue, Logic4Vec value,
                                 Arena& arena) {
   if (!queue.is_4state) CoerceTo2State(value);
-  if (queue.elem_width != 0) return value;
-  Logic4Vec text = StripStringZeros(value, arena);
-  text.is_string = true;
-  return text;
+  return queue.holds_strings ? StoredString(value, arena) : value;
 }
 
 static void StoreStreamValueToVar(Variable* var, const Logic4Vec& value) {

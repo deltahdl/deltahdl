@@ -512,6 +512,7 @@ static const QueueObject* ElementQueueTemplate(
   q->elem_width = prop.width;
   q->is_4state = prop.is_4state;
   q->is_signed = prop.is_signed;
+  q->holds_strings = prop.is_string;
   ApplyElementDims(q, trailing, levels);
   return q;
 }
@@ -629,7 +630,7 @@ static void ShapeElementQueueTemplate(const ClassTypeInfo* info,
                                       SimContext& ctx, Arena& arena) {
   if (prop->element_queue == nullptr) return;
   auto* shaped = arena.Create<QueueObject>(*prop->element_queue);
-  shaped->elem_width = prop->width;
+  shaped->elem_width = prop->is_string ? 0 : prop->width;
   ctx.PushMethodClass(info);
   ShapePackedElements(&ClassDeclaredType(member->data_type, info, ctx), shaped,
                       ctx, arena);

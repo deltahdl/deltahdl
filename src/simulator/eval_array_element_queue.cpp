@@ -42,6 +42,7 @@ struct ElementQueueShape {
   bool is_4state;
   bool is_signed;
   bool handles;
+  bool strings;
   uint32_t levels;
   uint32_t fixed_size = 0;
   int64_t fixed_lo = 0;
@@ -51,19 +52,31 @@ struct ElementQueueShape {
 };
 
 ElementQueueShape ShapeOf(const QueueObject& outer) {
-  return {outer.elem_width,          outer.is_4state,
-          outer.is_signed,           outer.holds_class_handles,
-          outer.nested_queue_levels, outer.element_array_size,
-          outer.element_array_lo,    outer.element_array_descending,
-          outer.element_inner_dims,  outer.element_subject};
+  return {outer.elem_width,
+          outer.is_4state,
+          outer.is_signed,
+          outer.holds_class_handles,
+          outer.holds_strings,
+          outer.nested_queue_levels,
+          outer.element_array_size,
+          outer.element_array_lo,
+          outer.element_array_descending,
+          outer.element_inner_dims,
+          outer.element_subject};
 }
 
 ElementQueueShape ShapeOf(const AssocArrayObject& aa) {
-  return {aa.elem_width,          aa.is_4state,
-          aa.is_signed,           aa.element_queue_handles,
-          aa.nested_queue_levels, aa.element_array_size,
-          aa.element_array_lo,    aa.element_array_descending,
-          aa.element_inner_dims,  aa.element_subject};
+  return {aa.elem_width,
+          aa.is_4state,
+          aa.is_signed,
+          aa.element_queue_handles,
+          aa.element_kind == AssocElementKind::kString,
+          aa.nested_queue_levels,
+          aa.element_array_size,
+          aa.element_array_lo,
+          aa.element_array_descending,
+          aa.element_inner_dims,
+          aa.element_subject};
 }
 
 void FitToFixedSize(QueueObject* q, uint32_t size, Arena& arena) {
@@ -82,6 +95,7 @@ QueueObject* NewElementQueue(const ElementQueueShape& shape, Arena& arena) {
   q->is_4state = shape.is_4state;
   q->is_signed = shape.is_signed;
   q->holds_class_handles = shape.handles;
+  q->holds_strings = shape.strings;
   q->elements_are_queues = shape.levels > 0;
   q->nested_queue_levels = shape.levels > 0 ? shape.levels - 1 : 0;
   q->index_lo = shape.fixed_lo;
@@ -452,6 +466,7 @@ static ElementQueueShape ShapeAsElement(const QueueObject& leaf) {
           .is_4state = leaf.is_4state,
           .is_signed = leaf.is_signed,
           .handles = leaf.holds_class_handles,
+          .strings = leaf.holds_strings,
           .levels = QueueLevels(leaf),
           .fixed_size = 0,
           .fixed_lo = leaf.index_lo,
@@ -635,6 +650,7 @@ void BindElementQueueIterator(const QueueObject& outer, size_t pos,
   QueueObject* item =
       ctx.CreateQueue(iter_name, outer.elem_width, -1, outer.is_4state);
   item->is_signed = outer.is_signed;
+  item->holds_strings = outer.holds_strings;
   item->index_lo = src->index_lo;
   item->index_descending = src->index_descending;
   item->elements = src->elements;

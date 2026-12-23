@@ -63,6 +63,12 @@ Logic4Vec StripStringZeros(const Logic4Vec& packed, Arena& arena) {
   return PackBytes(kept, arena);
 }
 
+Logic4Vec StoredString(const Logic4Vec& value, Arena& arena) {
+  Logic4Vec text = StripStringZeros(value, arena);
+  text.is_string = true;
+  return text;
+}
+
 void StringWriteByte(Variable* var, uint32_t idx, uint8_t byte_val,
                      Arena& arena) {
   if (var->is_forced || byte_val == 0) return;

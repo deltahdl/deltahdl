@@ -91,9 +91,9 @@ Logic4Vec NonexistentElementOf(const Expr* select, bool is_4state,
                                uint32_t elem_width, SimContext& ctx,
                                Arena& arena);
 
-void TakeElementSignedness(const QueueObject& q, Logic4Vec& val);
+void TakeElementType(const QueueObject& q, Logic4Vec& val);
 
-void TakeElementSignedness(const AssocArrayObject& aa, Logic4Vec& val);
+void TakeElementType(const AssocArrayObject& aa, Logic4Vec& val);
 
 double RealVecToDouble(const Logic4Vec& v);
 

@@ -328,7 +328,9 @@ static void CreatePackageAggregate(const ModuleItem* item, std::string_view pkg,
   if (item->unpacked_dims.empty()) return;
   const Expr* dim =
       PackageIndexDim(item->unpacked_dims.front(), pkg, ctx, arena);
-  uint32_t width = PackageDataWidth(item, qname, ctx);
+  uint32_t width = DeclaredTypeIsString(item->data_type, ctx)
+                       ? 0
+                       : PackageDataWidth(item, qname, ctx);
   bool is_4state = DeclaredTypeIs4State(item->data_type, ctx);
   bool is_signed = DeclaredTypeIsSigned(item->data_type, ctx);
   if (dim == nullptr) {
@@ -601,7 +603,10 @@ static void InitPackageDataItem(const ModuleItem* item, std::string_view pkg,
 
 static void ShareElementShape(const ModuleItem& item, std::string_view key,
                               const Variable* var, SimContext& ctx) {
-  if (QueueObject* q = ctx.FindQueue(key)) q->element_shape = var;
+  if (QueueObject* q = ctx.FindQueue(key)) {
+    q->element_shape = var;
+    q->holds_strings = DeclaredTypeIsString(item.data_type, ctx);
+  }
   AssocArrayObject* aa = ctx.FindAssocArray(key);
   if (aa == nullptr) return;
   aa->element_shape = var;

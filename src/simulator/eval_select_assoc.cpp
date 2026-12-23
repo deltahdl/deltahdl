@@ -15,7 +15,10 @@
 
 namespace delta {
 
-void TakeElementSignedness(const AssocArrayObject& aa, Logic4Vec& val) {
+void TakeElementType(const AssocArrayObject& aa, Logic4Vec& val) {
+  if (aa.element_kind == AssocElementKind::kString && !aa.elements_are_queues &&
+      aa.element_assoc == nullptr)
+    val.is_string = true;
   if (val.is_string || val.is_real || !aa.elem_class.empty()) return;
   val.is_signed = aa.is_signed;
 }
@@ -75,7 +78,7 @@ Logic4Vec ReadAssocElement(const AssocArrayObject& aa,
                            Arena& arena) {
   Logic4Vec out = aa.is_string_key ? AssocReadStr(&aa, read, ctx, arena)
                                    : AssocReadInt(&aa, read, ctx, arena);
-  TakeElementSignedness(aa, out);
+  TakeElementType(aa, out);
   return out;
 }
 

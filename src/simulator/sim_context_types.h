@@ -156,6 +156,7 @@ struct QueueObject {
   uint32_t generation = 0;
   bool holds_class_handles = false;
   bool holds_events = false;
+  bool holds_strings = false;
 
   std::map<uint64_t, ElementDrive> element_drives;
 
@@ -212,7 +213,7 @@ struct AssocRefBinding {
   std::string_view var_name;
 };
 
-enum class AssocElementKind : uint8_t { kOther, kIntegral, kReal };
+enum class AssocElementKind : uint8_t { kOther, kIntegral, kReal, kString };
 
 struct AssocArrayObject {
   std::map<AssocIndex, Logic4Vec> int_data;

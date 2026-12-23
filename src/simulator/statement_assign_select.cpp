@@ -12,6 +12,7 @@
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "simulator/eval_function_args_internal.h"
+#include "simulator/eval_string.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -220,6 +221,7 @@ Logic4Vec ResizeToWidth(Logic4Vec val, uint32_t target_width, Arena& arena) {
 
 Logic4Vec SizedForQueueElement(const QueueObject& q, Logic4Vec val,
                                Arena& arena) {
+  if (q.holds_strings) return StoredString(val, arena);
   if (val.is_string || val.is_real || q.holds_class_handles) return val;
   return ResizeToWidth(val, q.elem_width, arena);
 }

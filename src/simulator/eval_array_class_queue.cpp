@@ -286,6 +286,7 @@ static QueueObject* QueueHolding(std::vector<Logic4Vec> elems, Arena& arena) {
   auto* q = arena.Create<QueueObject>();
   q->elem_width = elems.empty() ? 32 : elems.front().width;
   q->is_signed = !elems.empty() && elems.front().is_signed;
+  q->holds_strings = !elems.empty() && elems.front().is_string;
   q->elements = std::move(elems);
   q->AssignFreshIds();
   return q;
@@ -396,6 +397,7 @@ static QueueObject* ClassArrayElementsCopy(const Expr* receiver,
   auto* q = arena.Create<QueueObject>();
   q->elem_width = ref.prop->width;
   q->is_4state = ref.prop->is_4state;
+  q->holds_strings = ref.prop->is_string;
   for (uint32_t i = 0; i < ref.size; ++i)
     q->elements.push_back(ReadClassArrayElement(ref, i, ctx, arena));
   q->AssignFreshIds();

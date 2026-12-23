@@ -343,6 +343,7 @@ static QueueObject* CopyQueue(const QueueObject* src, Arena& arena) {
   dst->is_signed = src->is_signed;
   dst->max_size = src->max_size;
   dst->holds_class_handles = src->holds_class_handles;
+  dst->holds_strings = src->holds_strings;
   dst->elements.reserve(src->elements.size());
   for (const auto& elem : src->elements)
     dst->elements.push_back(OwnRhsWords(elem, arena));

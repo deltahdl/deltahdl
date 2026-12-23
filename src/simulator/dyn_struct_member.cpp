@@ -30,6 +30,7 @@ QueueObject EmptyOf(const StructFieldInfo& field) {
   queue.is_4state = Is4stateType(field.type_kind);
   queue.is_signed = field.is_signed;
   queue.max_size = field.dyn_max_size;
+  queue.holds_strings = field.type_kind == DataTypeKind::kString;
   return queue;
 }
 
@@ -122,11 +123,11 @@ QueueObject* DynMemberQueue(const Logic4Vec& handle, const SimContext& ctx) {
 }
 
 QueueObject* DynMemberEmpty(const StructFieldInfo& field) {
-  static std::map<std::tuple<uint32_t, bool, bool, int32_t>,
+  static std::map<std::tuple<uint32_t, DataTypeKind, bool, int32_t>,
                   std::unique_ptr<QueueObject>>
       empties;
-  auto& slot = empties[{field.dyn_elem_width, Is4stateType(field.type_kind),
-                        field.is_signed, field.dyn_max_size}];
+  auto& slot = empties[{field.dyn_elem_width, field.type_kind, field.is_signed,
+                        field.dyn_max_size}];
   if (slot == nullptr) slot = std::make_unique<QueueObject>(EmptyOf(field));
   return slot.get();
 }

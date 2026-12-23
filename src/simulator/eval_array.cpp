@@ -123,7 +123,7 @@ std::vector<Logic4Vec> CollectVecElements(std::string_view var_name,
   if (info.is_dynamic) {
     auto* q = ctx.FindQueue(var_name);
     std::vector<Logic4Vec> vals = q->elements;
-    for (auto& v : vals) TakeElementSignedness(*q, v);
+    for (auto& v : vals) TakeElementType(*q, v);
     return vals;
   }
   std::vector<Logic4Vec> vals;
@@ -438,7 +438,7 @@ static bool TryElementQueueReduction(const Expr* expr, SimContext& ctx,
   const QueueObject* q = ElementQueueOfSelect(access->lhs, ctx, arena, false);
   if (q == nullptr || q->elements_are_queues) return false;
   std::vector<Logic4Vec> elems = q->elements;
-  for (Logic4Vec& e : elems) TakeElementSignedness(*q, e);
+  for (Logic4Vec& e : elems) TakeElementType(*q, e);
   std::string_view method = access->rhs->text;
   if (expr->with_expr == nullptr) {
     std::vector<uint64_t> vals;
@@ -550,7 +550,7 @@ void SortQueueByWithExpr(QueueObject* q, const Expr* expr, bool ascending,
   auto names = ExtractIterNames(expr);
   WithIterEnv env{names.iter_name, names.idx_var_name, ctx, arena};
   std::vector<Logic4Vec> vals = q->elements;
-  for (auto& v : vals) TakeElementSignedness(*q, v);
+  for (auto& v : vals) TakeElementType(*q, v);
   SortKeys keys = BuildSortKeys(vals, expr, env);
   SortKeysByValue(keys, ascending);
   std::vector<Logic4Vec> new_elems(q->elements.size());

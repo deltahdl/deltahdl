@@ -145,6 +145,7 @@ PropertyFieldWindow ResolveClassPropertyField(const ClassTypeInfo* type,
 
 static Logic4Vec CoerceToPropertyInfo(const ClassTypeInfo::PropertyInfo* prop,
                                       Logic4Vec val, Arena& arena) {
+  if (prop != nullptr && prop->is_string) return StoredString(val, arena);
   val = OwnRhsWords(val, arena);
   if (prop == nullptr || !prop->width_is_declared) return val;
   val = ConvertRealForKnownLhs(val, prop->is_real, prop->width, arena);

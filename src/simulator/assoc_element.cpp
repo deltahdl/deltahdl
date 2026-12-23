@@ -13,6 +13,7 @@
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_expr_internal.h"
+#include "simulator/eval_string.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer_register.h"
 #include "simulator/sim_context.h"
@@ -45,6 +46,8 @@ void RecordAssocElementType(AssocArrayObject* aa, DataTypeKind kind,
     aa->element_kind = AssocElementKind::kIntegral;
   } else if (IsRealMemberKind(kind)) {
     aa->element_kind = AssocElementKind::kReal;
+  } else if (kind == DataTypeKind::kString) {
+    aa->element_kind = AssocElementKind::kString;
   }
 }
 
@@ -72,6 +75,8 @@ Logic4Vec AssocStoredValue(const AssocArrayObject& aa, const Logic4Vec& value,
                            Arena& arena) {
   if (aa.element_kind == AssocElementKind::kOther)
     return OwnRhsWords(value, arena);
+  if (aa.element_kind == AssocElementKind::kString)
+    return StoredString(value, arena);
   const bool kRealElement = aa.element_kind == AssocElementKind::kReal;
   Logic4Vec stored = OwnRhsWords(
       ConvertRealForKnownLhs(value, kRealElement, aa.elem_width, arena), arena);
@@ -170,6 +175,19 @@ bool TryWriteAssocMemberField(const Expr* lhs, const Logic4Vec& rhs_val,
   return true;
 }
 
+static void WriteElementPart(Variable& elem, const Expr* lhs,
+                             const Logic4Vec& rhs_val, SimContext& ctx,
+                             Arena& arena) {
+  if (!elem.is_string) {
+    WriteBitSelect(&elem, lhs, rhs_val, ctx, arena);
+    return;
+  }
+  const Logic4Vec kAt = EvalExpr(lhs->index, ctx, arena);
+  if (HasUnknownBits(kAt)) return;
+  StringWriteByte(&elem, static_cast<uint32_t>(kAt.ToUint64()),
+                  static_cast<uint8_t>(rhs_val.ToUint64() & 0xFFU), arena);
+}
+
 bool TryWriteAssocElementBits(const Expr* lhs, const Logic4Vec& rhs_val,
                               SimContext& ctx, Arena& arena) {
   ClassObject* owner = nullptr;
@@ -180,6 +198,7 @@ bool TryWriteAssocElementBits(const Expr* lhs, const Logic4Vec& rhs_val,
   Variable elem;
   elem.value = *entry;
   elem.is_4state = aa->is_4state;
+  elem.is_string = aa->element_kind == AssocElementKind::kString;
   const Variable* decl = aa->element_shape;
   if (decl != nullptr) {
     elem.is_4state = decl->is_4state;
@@ -191,7 +210,7 @@ bool TryWriteAssocElementBits(const Expr* lhs, const Logic4Vec& rhs_val,
     RecordPackedRange(ClassPropertyTypeOfRoot(lhs->base->base, ctx), &elem, ctx,
                       arena);
   }
-  WriteBitSelect(&elem, lhs, rhs_val, ctx, arena);
+  WriteElementPart(elem, lhs, rhs_val, ctx, arena);
   *entry = elem.value;
   AnnounceAssocChange({.base = lhs->base->base, .array = aa, .owner = owner},
                       ctx);
