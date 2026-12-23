@@ -81,6 +81,26 @@ def test_a_message_not_from_the_user_asks_for_nothing(
     assert (answered, refused()) == ({}, True)
 
 
+@pytest.mark.usefixtures("ci_runs")
+@pytest.mark.parametrize("opening", ci_wait.NOTICES)
+def test_a_message_not_from_the_user_leaves_what_the_user_asked_for_open_until_the_turn_ends(
+    wait: Hook, refused: Callable[..., bool], opening: str
+) -> None:
+    wait("hook-prompt", prompt="Show me the open issues")
+    answered = wait("hook-prompt", prompt=f"{opening} An agent finished")
+    during = refused()
+    wait("hook-stop")
+    assert (answered, during, refused()) == ({}, False, True)
+
+
+def test_the_verdicts_notice_ends_what_the_user_asked_for_during_the_run(
+    wait: Hook, repository: Path
+) -> None:
+    ci_wait.asked_path(repository).write_text("one")
+    wait("hook-prompt", prompt="<task-notification> The watch has ended")
+    assert not ci_wait.asked(repository, "one")
+
+
 @pytest.mark.parametrize("prompt", ["Show me the open issues", rules.CONTINUE_START])
 def test_a_prompt_sent_while_no_run_is_watched_is_left_alone(wait: Hook, prompt: str) -> None:
     assert not wait("hook-prompt", prompt=prompt)

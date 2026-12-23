@@ -39,10 +39,13 @@ def hook_pre(root: Path, data: rules.Event) -> None:
 
 
 def hook_prompt(root: Path, data: rules.Event) -> None:
+    watched = running(root)
+    prompt = str(data.get("prompt")).lstrip()
+    if watched and prompt.startswith(NOTICES):
+        return
     place = asked_path(root)
     place.unlink(missing_ok=True)
-    prompt = str(data.get("prompt")).lstrip()
-    if not running(root) or prompt.startswith(NOTICES):
+    if not watched:
         return
     if prompt.startswith(rules.CONTINUE_START):
         print(json.dumps({"decision": "block", "reason": rules.CI_RULES}))
