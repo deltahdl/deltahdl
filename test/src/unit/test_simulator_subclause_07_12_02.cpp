@@ -643,7 +643,7 @@ TEST(ArrayOrderingSim, SortByAConcatenatedKeyAndAnEnumByItsValue) {
   EXPECT_EQ(out, "3 4 2 1 4 3 2 1 '{B, C, A}\n");
 }
 
-TEST(ArrayOrderingSim, DISABLED_SortAndRsortOrderRealValuesNumerically) {
+TEST(ArrayOrderingSim, SortAndRsortOrderRealValuesNumerically) {
   SimFixture f;
   auto out = RunCapture(
       "module m;\n"
@@ -691,6 +691,92 @@ TEST(ArrayOrderingSim, DISABLED_IteratorArgumentSortsAQueueOfStructures) {
       "endmodule\n",
       f);
   EXPECT_EQ(out, "1 2 3 12 11 10 1 2 3 3 2 1 \n");
+}
+
+TEST(ArrayOrderingSim, SortAndRsortOrderAStringWithValueLexicographically) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m;\n"
+                       "  string names[4] = '{\"b\", \"abc\", \"c\", \"ab\"};\n"
+                       "  int q[$] = {0, 1, 2, 3};\n"
+                       "  int d[] = {0, 1, 2, 3};\n"
+                       "  int s[4] = '{0, 1, 2, 3};\n"
+                       "  initial begin\n"
+                       "    q.sort with (names[item]); $display(\"%p\", q);\n"
+                       "    q.rsort with (names[item]); $display(\"%p\", q);\n"
+                       "    d.sort with (names[item]); $display(\"%p\", d);\n"
+                       "    s.rsort(x) with (names[x]); $display(\"%p\", s);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "'{3, 1, 0, 2}\n'{2, 0, 1, 3}\n'{3, 1, 0, 2}\n'{2, 0, 1, 3}\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayOrderingSim, SortAndRsortOrderVectorsByTheirWholeWidth) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module m;\n"
+          "  bit [99:0] q[$] = {100'h100000000000000000000, 100'h5,\n"
+          "                     100'h10000000000000000};\n"
+          "  bit signed [99:0] s[3] = '{100'sh5, "
+          "100'shFFFFFFFC00000000000000000,\n"
+          "                             100'shFFFFFFFFFFFFFFFFFFFFFFFFD};\n"
+          "  int k[$] = {1, 2, 3};\n"
+          "  initial begin\n"
+          "    q.sort; $display(\"%0h %0h %0h\", q[0], q[1], q[2]);\n"
+          "    q.rsort; $display(\"%0h %0h %0h\", q[0], q[1], q[2]);\n"
+          "    s.sort; $display(\"%0h %0h %0h\", s[0], s[1], s[2]);\n"
+          "    s.rsort with (item); $display(\"%0h %0h %0h\", s[0], s[1], "
+          "s[2]);\n"
+          "    k.sort with (100'h1 << (99 - 33 * item));\n"
+          "    $display(\"%p\", k);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "5 10000000000000000 100000000000000000000\n100000000000000000000 "
+      "10000000000000000 5\nfffffffc00000000000000000 "
+      "ffffffffffffffffffffffffd 5\n5 ffffffffffffffffffffffffd "
+      "fffffffc00000000000000000\n'{3, 2, 1}\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayOrderingSim, SortOrdersAClassPropertysRealsByValue) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class C;\n"
+          "  real r[3];\n"
+          "endclass\n"
+          "module m;\n"
+          "  C c = new;\n"
+          "  initial begin\n"
+          "    c.r[0] = 2.5; c.r[1] = -1.0; c.r[2] = 0.5;\n"
+          "    c.r.sort(); $display(\"%g %g %g\", c.r[0], c.r[1], c.r[2]);\n"
+          "    c.r.rsort(); $display(\"%g %g %g\", c.r[0], c.r[1], c.r[2]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "-1 0.5 2.5\n2.5 0.5 -1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayOrderingSim, SortComparesAnIntegerOrALiteralAsTheArraysOwnType) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m;\n"
+                       "  string names[4] = '{\"b\", \"abc\", \"c\", \"ab\"};\n"
+                       "  int q[$] = {0, 1, 2, 3};\n"
+                       "  real r[$] = {3, 2.5, -1.0, -2};\n"
+                       "  initial begin\n"
+                       "    q.sort with (item == 0 ? \"b\" : names[item]);\n"
+                       "    $display(\"%p\", q);\n"
+                       "    r.sort; $display(\"%p\", r);\n"
+                       "    r.rsort; $display(\"%p\", r);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "'{3, 1, 0, 2}\n'{-2, -1, 2.5, 3}\n'{3, 2.5, -1, -2}\n");
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 }  // namespace

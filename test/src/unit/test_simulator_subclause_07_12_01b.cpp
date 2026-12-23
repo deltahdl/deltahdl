@@ -292,4 +292,148 @@ TEST(ArrayLocatorRows, AWithClauseReadsAMemberOfABlocksOwnStructures) {
   EXPECT_EQ(out, "2 3\n");
 }
 
+TEST(ArrayLocatorValues, MinAndMaxCompareRealsByValue) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  real s[3] = '{2.5, -1.0, 7.25};\n"
+          "  real d[] = '{2.5, -1.0, 7.25};\n"
+          "  real q[$] = '{2.5, -1.0, 7.25};\n"
+          "  real a[int];\n"
+          "  int n[3] = '{3, -4, 5};\n"
+          "  real lo[$], hi[$];\n"
+          "  int least[$], most[$];\n"
+          "  initial begin\n"
+          "    a[1] = 2.5; a[2] = -1.0; a[3] = 7.25;\n"
+          "    lo = s.min; hi = s.max; $display(\"%g %g\", lo[0], hi[0]);\n"
+          "    lo = d.min; hi = d.max; $display(\"%g %g\", lo[0], hi[0]);\n"
+          "    lo = q.min; hi = q.max; $display(\"%g %g\", lo[0], hi[0]);\n"
+          "    lo = a.min; hi = a.max; $display(\"%g %g\", lo[0], hi[0]);\n"
+          "    least = n.min with (item * -0.5);\n"
+          "    most = n.max(x) with (x * -0.5);\n"
+          "    $display(\"%0d %0d\", least[0], most[0]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "-1 7.25\n-1 7.25\n-1 7.25\n-1 7.25\n5 -4\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayLocatorValues, MinAndMaxCompareStringsLexicographically) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  string s[3] = '{\"b\", \"abc\", \"c\"};\n"
+          "  string d[] = '{\"b\", \"abc\", \"c\"};\n"
+          "  string q[$] = '{\"b\", \"abc\", \"c\"};\n"
+          "  string a[int];\n"
+          "  int n[3] = '{0, 1, 2};\n"
+          "  string lo[$], hi[$];\n"
+          "  int least[$], most[$];\n"
+          "  initial begin\n"
+          "    a[1] = \"b\"; a[2] = \"abc\"; a[3] = \"c\";\n"
+          "    lo = s.min; hi = s.max; $display(\"%s %s\", lo[0], hi[0]);\n"
+          "    lo = d.min; hi = d.max; $display(\"%s %s\", lo[0], hi[0]);\n"
+          "    lo = q.min; hi = q.max; $display(\"%s %s\", lo[0], hi[0]);\n"
+          "    lo = a.min; hi = a.max; $display(\"%s %s\", lo[0], hi[0]);\n"
+          "    least = n.min with (s[item]);\n"
+          "    most = n.max(x) with (s[x]);\n"
+          "    $display(\"%0d %0d\", least[0], most[0]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "abc c\nabc c\nabc c\nabc c\n1 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayLocatorValues, UniqueTellsStringsWithOneEndingApart) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  string s[3] = '{\"a_longtail\", \"b_longtail\", \"a_longtail\"};\n"
+          "  string d[] = '{\"a_longtail\", \"b_longtail\", \"a_longtail\"};\n"
+          "  string q[$] = '{\"a_longtail\", \"b_longtail\", \"a_longtail\"};\n"
+          "  string a[int];\n"
+          "  string w[3] = '{\"a\", \"b\", \"a\"};\n"
+          "  string u[$];\n"
+          "  int i[$];\n"
+          "  initial begin\n"
+          "    a[1] = \"a_longtail\"; a[2] = \"b_longtail\"; a[3] = "
+          "\"a_longtail\";\n"
+          "    u = s.unique; i = s.unique_index; $write(\"%0d %0d \", "
+          "u.size(), i.size());\n"
+          "    u = d.unique; i = d.unique_index; $write(\"%0d %0d \", "
+          "u.size(), i.size());\n"
+          "    u = q.unique; i = q.unique_index; $write(\"%0d %0d \", "
+          "u.size(), i.size());\n"
+          "    u = a.unique; i = a.unique_index; $write(\"%0d %0d \", "
+          "u.size(), i.size());\n"
+          "    u = w.unique with ({item, \"_longtail\"});\n"
+          "    i = w.unique_index(x) with ({x, \"_longtail\"});\n"
+          "    $display(\"%0d %0d\", u.size(), i.size());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "2 2 2 2 2 2 2 2 2 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayLocatorValues, LocatorsCompareVectorsWiderThanSixtyFourBits) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  bit [99:0] s[3] = '{100'h100000000000000000000, 100'h5, "
+          "100'h10000000000000000};\n"
+          "  bit [99:0] d[] = '{100'h100000000000000000000, 100'h5, "
+          "100'h10000000000000000};\n"
+          "  bit [99:0] q[$] = '{100'h100000000000000000000, 100'h5, "
+          "100'h10000000000000000};\n"
+          "  bit [99:0] a[int];\n"
+          "  bit signed [99:0] g[3] = '{100'sh5, "
+          "100'shFFFFFFFC00000000000000000,\n"
+          "                             100'shFFFFFFFFFFFFFFFFFFFFFFFFD};\n"
+          "  bit [99:0] lo[$], hi[$], u[$];\n"
+          "  bit signed [99:0] glo[$], ghi[$];\n"
+          "  initial begin\n"
+          "    a[1] = 100'h100000000000000000000; a[2] = 100'h5; a[3] = "
+          "100'h10000000000000000;\n"
+          "    lo = s.min; hi = s.max; $display(\"%0h %0h\", lo[0], hi[0]);\n"
+          "    lo = d.min; hi = d.max; $display(\"%0h %0h\", lo[0], hi[0]);\n"
+          "    lo = q.min; hi = q.max; $display(\"%0h %0h\", lo[0], hi[0]);\n"
+          "    lo = a.min; hi = a.max; $display(\"%0h %0h\", lo[0], hi[0]);\n"
+          "    u = s.unique; $write(\"%0d \", u.size());\n"
+          "    u = d.unique; $write(\"%0d \", u.size());\n"
+          "    u = q.unique; $write(\"%0d \", u.size());\n"
+          "    u = a.unique; $write(\"%0d \", u.size());\n"
+          "    glo = g.min; ghi = g.max;\n"
+          "    $display(\"%0h %0h\", glo[0], ghi[0]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "5 100000000000000000000\n5 100000000000000000000\n5 "
+      "100000000000000000000\n5 100000000000000000000\n3 3 3 3 "
+      "fffffffc00000000000000000 5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayLocatorValues, UniqueTellsAnUnknownBitFromAKnownOne) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  logic [3:0] q[$] = {4'b0001, 4'b0x01, 4'b0001, 4'b0z01};\n"
+                 "  logic [3:0] u[$];\n"
+                 "  initial begin\n"
+                 "    u = q.unique;\n"
+                 "    $display(\"%0d\", u.size());\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

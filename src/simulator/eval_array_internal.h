@@ -75,6 +75,14 @@ uint64_t ApplyReduction(std::string_view method,
 
 bool OrdersBefore(const Logic4Vec& a, const Logic4Vec& b, bool is_signed);
 
+class DistinctValues {
+ public:
+  bool Add(const Logic4Vec& value);
+
+ private:
+  std::vector<Logic4Vec> seen_;
+};
+
 void SortQueueByWithExpr(QueueObject* q, const Expr* expr, bool ascending,
                          SimContext& ctx, Arena& arena);
 

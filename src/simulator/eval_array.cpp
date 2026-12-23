@@ -114,6 +114,8 @@ static void ApplyDynArrayIdPermutation(std::string_view var_name,
 static Logic4Vec ValueAsRead(const Variable& v) {
   Logic4Vec val = v.value;
   val.is_signed = v.is_signed;
+  val.is_string = v.is_string;
+  val.is_real = v.is_real;
   return val;
 }
 

@@ -207,10 +207,9 @@ std::vector<Logic4Vec> SortKeys(const Expr* expr, const ClassArrayRef& ref,
   return keys;
 }
 
-std::vector<size_t> SortOrder(const std::vector<Logic4Vec>& keys, bool as_text,
+std::vector<size_t> SortOrder(const std::vector<Logic4Vec>& keys,
                               bool ascending) {
   auto before = [&](size_t a, size_t b) {
-    if (as_text) return Logic4VecToString(keys[a]) < Logic4VecToString(keys[b]);
     return OrdersBefore(keys[a], keys[b], keys[a].is_signed);
   };
   std::vector<size_t> order(keys.size());
@@ -238,9 +237,7 @@ bool OrderClassArray(const Expr* expr, const ClassArrayRef& ref,
     for (size_t i = order.size(); i > 1; --i)
       std::swap(order[i - 1], order[ctx.Urandom32() % i]);
   } else {
-    const bool kText = expr->with_expr == nullptr && ref.prop->is_string;
-    order = SortOrder(SortKeys(expr, ref, elems, ctx, arena), kText,
-                      method == "sort");
+    order = SortOrder(SortKeys(expr, ref, elems, ctx, arena), method == "sort");
   }
   for (uint32_t i = 0; i < elems.size(); ++i) {
     StoreClassArrayElement(ref, IndexFromLeft(ref, i), elems[order[i]], ctx,

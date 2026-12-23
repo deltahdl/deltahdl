@@ -152,42 +152,21 @@ static void LocatorMap(const LocatorCtx& lc, std::vector<Logic4Vec>& out) {
     out.push_back(EvalLocatorWithExpr(lc, lc.elems[i], i));
 }
 
-static void LocatorUnique(const std::vector<Logic4Vec>& elems, Arena&,
+static void LocatorUnique(const std::vector<Logic4Vec>& elems,
                           std::vector<Logic4Vec>& out) {
-  std::vector<uint64_t> seen;
+  DistinctValues seen;
   for (const auto& e : elems) {
-    uint64_t v = e.ToUint64();
-    bool dup = false;
-    for (uint64_t s : seen) {
-      if (s == v) {
-        dup = true;
-        break;
-      }
-    }
-    if (!dup) {
-      seen.push_back(v);
-      out.push_back(e);
-    }
+    if (seen.Add(e)) out.push_back(e);
   }
 }
 
 static void LocatorUniqueIndex(const std::vector<Logic4Vec>& elems,
                                uint32_t index_base, Arena& arena,
                                std::vector<Logic4Vec>& out) {
-  std::vector<uint64_t> seen;
+  DistinctValues seen;
   for (size_t i = 0; i < elems.size(); ++i) {
-    uint64_t v = elems[i].ToUint64();
-    bool dup = false;
-    for (uint64_t s : seen) {
-      if (s == v) {
-        dup = true;
-        break;
-      }
-    }
-    if (!dup) {
-      seen.push_back(v);
+    if (seen.Add(elems[i]))
       out.push_back(MakeLogic4VecVal(arena, 32, index_base + i));
-    }
   }
 }
 
@@ -211,22 +190,11 @@ static void LocatorMinMax(std::string_view method, const LocatorCtx& lc,
 
 static void DedupeLocatorResults(const LocatorCtx& lc, bool use_index,
                                  std::vector<Logic4Vec>& out) {
-  std::vector<uint64_t> seen;
+  DistinctValues seen;
   for (size_t i = 0; i < lc.elems.size(); ++i) {
-    uint64_t v = EvalLocatorWithExpr(lc, lc.elems[i], i).ToUint64();
-    bool dup = false;
-    for (uint64_t s : seen) {
-      if (s == v) {
-        dup = true;
-        break;
-      }
-    }
-    if (!dup) {
-      seen.push_back(v);
-      out.push_back(use_index
-                        ? MakeLogic4VecVal(lc.arena, 32, lc.index_base + i)
-                        : lc.elems[i]);
-    }
+    if (!seen.Add(EvalLocatorWithExpr(lc, lc.elems[i], i))) continue;
+    out.push_back(use_index ? MakeLogic4VecVal(lc.arena, 32, lc.index_base + i)
+                            : lc.elems[i]);
   }
 }
 
@@ -372,17 +340,9 @@ static void AssocLocatorUnique(std::string_view method,
                                const AssocLocatorState& st,
                                std::vector<Logic4Vec>& out) {
   const auto& vals = st.vals;
-  std::vector<uint64_t> seen;
+  DistinctValues seen;
   for (size_t i = 0; i < vals.size(); ++i) {
-    uint64_t v = st.OrderValue(i).ToUint64();
-    bool dup = false;
-    for (uint64_t s : seen)
-      if (s == v) {
-        dup = true;
-        break;
-      }
-    if (dup) continue;
-    seen.push_back(v);
+    if (!seen.Add(st.OrderValue(i))) continue;
     out.push_back(method == "unique" ? vals[i] : st.KeyVec(i));
   }
 }
@@ -500,7 +460,7 @@ static void RunIndexedUnique(const IndexedLocatorInput& in,
     LocatorCtx lc = MakeIndexedLocatorCtx(in);
     LocatorUniqueWith(lc, out);
   } else {
-    LocatorUnique(in.elems, env.arena, out);
+    LocatorUnique(in.elems, out);
   }
 }
 
