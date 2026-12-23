@@ -130,7 +130,6 @@ static bool ExprContainsHierarchicalRef(const Expr* e) {
   if (!e) return false;
   if (e->kind == ExprKind::kMemberAccess) return true;
   if (ExprContainsHierarchicalRef(e->lhs)) return true;
-  if (ExprContainsHierarchicalRef(e->rhs)) return true;
   if (ExprContainsHierarchicalRef(e->base)) return true;
   for (auto* elem : e->elements) {
     if (ExprContainsHierarchicalRef(elem)) return true;

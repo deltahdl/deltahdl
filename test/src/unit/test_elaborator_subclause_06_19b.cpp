@@ -284,6 +284,18 @@ constexpr Forbidden kOperandNoConstantMayName[] = {
     {"  enum {A = m.X, B} v;\n",
      "hierarchical name not allowed in enum named constant value",
      "enum {A = m.X"},
+    {"  enum {A = m.X + 1, B} v;\n",
+     "hierarchical name not allowed in enum named constant value",
+     "enum {A = m.X"},
+    {"  enum {A = $clog2(m.X), B} v;\n",
+     "hierarchical name not allowed in enum named constant value",
+     "enum {A = $clog2"},
+    {"  enum {A = {m.X, 1'b0}, B} v;\n",
+     "hierarchical name not allowed in enum named constant value",
+     "enum {A = {m.X"},
+    {"  enum {A = $root.m, B} v;\n",
+     "hierarchical name not allowed in enum named constant value",
+     "enum {A = $root.m"},
 };
 
 TEST(EnumerationElaboration,

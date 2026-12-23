@@ -628,4 +628,35 @@ TEST(NetAliasingElaboration, AliasChecksReachAnInterface) {
                             4, "10.11"));
 }
 
+TEST(NetAliasingElaboration, AHierarchicalNetInsideAnOperandIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module child; wire x; endmodule\n"
+      "module m;\n"
+      "  typedef struct packed {logic p; logic q;} s_t;\n"
+      "  child c1();\n"
+      "  wire a, b;\n"
+      "  wire [1:0] w, z;\n"
+      "  alias w = {c1.x, a};\n"
+      "  alias z = s_t'{c1.x, b};\n"
+      "endmodule\n",
+      f, "m");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "hierarchical references cannot be used in alias statements",
+                 {7, 8}, "10.11");
+}
+
+TEST(NetAliasingElaboration, ATypeFromAPackageBeforeAPatternIsAccepted) {
+  ElabFixture f;
+  ElaborateSrc(
+      "package pk; typedef struct packed {logic p; logic q;} s_t; endpackage\n"
+      "module m;\n"
+      "  wire a, b;\n"
+      "  wire [1:0] w;\n"
+      "  alias w = pk::s_t'{a, b};\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
