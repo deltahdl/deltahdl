@@ -1,8 +1,11 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cstdint>
 #include <initializer_list>
 #include <string>
 
+#include "common/diagnostic.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
@@ -161,6 +164,32 @@ TEST(FinalDeferredCallee, DISABLED_ACalleeWaitingIntoALaterSlotIsAccepted) {
   for (const char* body : {"#1 $display(x);", "@(ev) $display(x);"}) {
     ExpectAccepted(InTop("initial assert final (1) body_task();", body));
   }
+}
+
+bool NamesTheCallee(const ElabFixture& f, uint32_t line) {
+  const auto& diags = f.diag.Diagnostics();
+  return std::any_of(diags.begin(), diags.end(), [line](const Diagnostic& d) {
+    return d.loc.line == line && d.subclause == "16.4" &&
+           d.message.find(kIllegal) != std::string::npos;
+  });
+}
+
+TEST(FinalDeferredCallee, AStatementActingInTheTimeSlotIsNamed) {
+  const std::string kCall = "initial assert final (1) body_task();";
+  for (const char* body :
+       {"x <= 8'd2;", "assign x = 8'd1;", "deassign x; x = 8'd1;",
+        "force x = 8'd1;", "release x; x = 8'd1;", "-> ev;", "->> ev;",
+        "#0 x = 8'd1;", "fork @(ev); x = 8'd1; join", "wait (x) x = 8'd1;"}) {
+    ElabFixture f;
+    Elaborate(InTop(kCall, body), f);
+    EXPECT_TRUE(NamesTheCallee(f, 15)) << body;
+  }
+  ElabFixture cycles;
+  Elaborate(
+      InTop("logic dk; default clocking @(posedge dk); endclocking " + kCall,
+            "fork ##1; x = 8'd1; join"),
+      cycles);
+  EXPECT_TRUE(NamesTheCallee(cycles, 15));
 }
 
 }  // namespace
