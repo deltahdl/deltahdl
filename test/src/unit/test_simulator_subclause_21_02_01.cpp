@@ -316,6 +316,18 @@ TEST(IoDisplayWriteSim, LiteralWithMoreConversionsThanArgumentsIsReported) {
   EXPECT_NE(out.find("next"), std::string::npos);
 }
 
+TEST(IoDisplayWriteSim, AnEmptyArgumentIsNoArgumentOfASpecification) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  initial $write(\"[%0d]\", , 5'd3);\n"
+                       "endmodule\n",
+                       f),
+            "[]  3");
+  EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
+                              "more format specifications than arguments", 2,
+                              "21.2.1"));
+}
+
 TEST(IoDisplayWriteSim, ConversionsTakingNoArgumentAreNotCounted) {
   SimFixture f;
   RunCapture(

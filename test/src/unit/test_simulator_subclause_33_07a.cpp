@@ -1,13 +1,11 @@
 #include <gtest/gtest.h>
 
 #include <string>
-#include <vector>
 
-#include "common/types.h"
 #include "fixture_config_run.h"
 #include "fixture_simulator.h"
 #include "helpers_captured_output.h"
-#include "simulator/evaluation.h"
+#include "simulator/scope_hier_name.h"
 #include "simulator/vpi_constants.h"
 #include "simulator/vpi_context.h"
 
@@ -269,12 +267,9 @@ TEST(LibraryBindingDisplay, AProgramInstanceReportsItsOwnBinding) {
 
 TEST(LibraryBindingDisplay, AnUnrecordedBindingStillSubstitutesAToken) {
   SimFixture f;
-  std::vector<Logic4Vec> vals;
-  auto out = FormatDisplay("x%ly", vals, {.ctx = &f.ctx, .loc = {}});
-  EXPECT_EQ(out.front(), 'x');
-  EXPECT_EQ(out.back(), 'y');
-  EXPECT_NE(out.find('.'), std::string::npos);
-  EXPECT_GT(out.size(), 2u);
+  const std::string kToken = LibraryBinding(f.ctx);
+  EXPECT_NE(kToken.find('.'), std::string::npos);
+  EXPECT_GT(kToken.size(), 2u);
 }
 
 TEST(LibraryBindingDisplay, VpiBindingPropertyConstantsAreDistinct) {

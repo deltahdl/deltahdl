@@ -24,6 +24,7 @@ struct DataType;
 enum class DataTypeKind : uint8_t;
 struct EnumTypeInfo;
 struct Expr;
+struct FormatConversion;
 struct ModuleItem;
 struct Stmt;
 struct StructFieldInfo;
@@ -318,26 +319,13 @@ struct MethodCallParts {
 };
 bool ExtractMethodCallParts(const Expr* expr, MethodCallParts& out);
 
-struct DisplayFormatOpts {
-  const std::vector<std::string>* p_fmts = nullptr;
-  const TimeFormatSpec* time_format = nullptr;
-  const std::vector<std::string>* v_fmts = nullptr;
-  const std::vector<char>* arg_nonscalar_net = nullptr;
-  SimContext* ctx = nullptr;
-  const std::vector<char>* arg_unpacked_agg = nullptr;
-  const std::vector<std::string>* arg_byte_strings = nullptr;
-  SourceLoc loc;
-};
-
-std::string FormatDisplay(const std::string& fmt,
-                          const std::vector<Logic4Vec>& vals,
-                          const DisplayFormatOpts& opts = {});
-std::string FormatArg(const Logic4Vec& val, char spec);
-std::string FormatArgAutoSized(const Logic4Vec& val, char spec);
+std::string FormatArg(const Logic4Vec& val, char letter);
+std::string FormatArgAutoSized(const Logic4Vec& val, char letter);
+std::string FormatValue(const Logic4Vec& val,
+                        const FormatConversion& conversion);
+std::string FormatTime(const Logic4Vec& val, const FormatConversion& conversion,
+                       const TimeFormatSpec& format, int value_order);
 std::string FormatStrength(const NetStrength& ns);
-std::string FormatTimeUnderTimeformat(const Logic4Vec& val,
-                                      const TimeFormatSpec& spec,
-                                      int value_order);
 std::string FormatValueAsString(const Logic4Vec& val);
 
 Logic4Vec EvalUnbasedUnsized(const Expr* expr, Arena& arena);

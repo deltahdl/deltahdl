@@ -517,6 +517,22 @@ TEST(StringFormatTaskSim, RunTimeFormatMismatchWarnsAndContinues) {
   EXPECT_EQ(out, "after\n");
 }
 
+TEST(StringFormatTaskSim, ARunTimeFormatKeepsTheTextThatIsNoSpecifier) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  string s, fmt;\n"
+                       "  initial begin\n"
+                       "    fmt = \"%q|%0d|%5.2d|%0d;\";\n"
+                       "    $sformat(s, fmt, 1, 2, 3, 4);\n"
+                       "    $write(\"%s\", s);\n"
+                       "    fmt = \"100%\";\n"
+                       "    $write(\"%s\", $sformatf(fmt));\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "%q|2|%5.2d|4;100%");
+}
+
 TEST(StringFormatTaskSim, RadixSpecifiersMatchTheDisplayTasks) {
   SimFixture f;
   std::string out = RunCapture(

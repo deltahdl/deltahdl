@@ -76,13 +76,11 @@ std::string FormatDecimalDigits(const Logic4Vec& val) {
 }
 
 uint32_t AutoDecimalFieldWidth(const Logic4Vec& val) {
-  uint32_t bits = val.width;
-  if (bits == 0) bits = 1;
-  uint32_t mag_bits = val.is_signed ? bits - 1 : bits;
+  uint32_t mag_bits = val.is_signed ? val.width - 1 : val.width;
   uint32_t digits = 1;
   if (mag_bits >= 64) {
     digits = static_cast<uint32_t>(std::floor(mag_bits * std::log10(2.0))) + 1;
-  } else if (mag_bits > 0) {
+  } else {
     uint64_t max_mag =
         val.is_signed ? uint64_t{1} << mag_bits : (uint64_t{1} << mag_bits) - 1;
     while (max_mag >= 10) {

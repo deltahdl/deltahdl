@@ -1,13 +1,11 @@
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
-#include <cstdlib>
-#include <cstring>
 #include <memory>
 #include <optional>
 #include <ostream>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "common/arena.h"
 #include "common/diagnostic.h"
@@ -21,6 +19,7 @@
 #include "simulator/deferred_caller.h"
 #include "simulator/eval_call_result.h"
 #include "simulator/eval_expr_internal.h"
+#include "simulator/eval_format_internal.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_systask_internal.h"
 #include "simulator/evaluation.h"
@@ -129,17 +128,6 @@ static PercentVArg ClassifyPercentVArg(const Expr* arg, SimContext& ctx,
   return ClassifyNetBitSelect(arg, net, ctx, arena);
 }
 
-static std::string BuildFormatV(const PercentVArg& v) {
-  if (v.kind != PercentVArgKind::kNetBit) return "";
-  return FormatStrength(v.net->BitStrength(v.bit));
-}
-
-static char NonScalarNetArgFlag(const PercentVArg& v) {
-  if (v.kind == PercentVArgKind::kVectorNet) return 1;
-  if (v.kind == PercentVArgKind::kNetMultibitSelect) return 2;
-  return 0;
-}
-
 bool IsDisplayOrWriteTask(std::string_view name) {
   return name == "$display" || name == "$displayb" || name == "$displayo" ||
          name == "$displayh" || name == "$write" || name == "$writeb" ||
@@ -203,19 +191,6 @@ UnpackedAggregateKind ClassifyUnpackedAggregate(const Expr* arg,
                                          : UnpackedAggregateKind::kNone;
 }
 
-static char UnpackedAggregateMark(UnpackedAggregateKind kind) {
-  switch (kind) {
-    case UnpackedAggregateKind::kArray:
-      return 1;
-    case UnpackedAggregateKind::kByteArray:
-      return 2;
-    case UnpackedAggregateKind::kStruct:
-      return 3;
-    default:
-      return 0;
-  }
-}
-
 static Logic4Vec UnformattedLayout(const Logic4Vec& val,
                                    const StructTypeInfo& st, Arena& arena) {
   size_t count =
@@ -235,49 +210,140 @@ static Logic4Vec UnformattedLayout(const Logic4Vec& val,
   return out;
 }
 
-struct DisplayArgRenderings {
-  std::vector<Logic4Vec> vals;
-  std::vector<std::string> p_fmts;
-  std::vector<std::string> v_fmts;
-  std::vector<char> nonscalar_nets;
-  std::vector<char> agg_flags;
-  std::vector<std::string> byte_strings;
-};
-
 static const Expr* IndexedArgument(const Expr* arg) {
   return arg->kind == ExprKind::kSelect || arg->kind == ExprKind::kMemberAccess
              ? arg
              : nullptr;
 }
 
-static DisplayArgRenderings CollectDisplayArgs(const Expr* expr, size_t& i,
-                                               const std::string& fmt,
-                                               SimContext& ctx, Arena& arena) {
-  DisplayArgRenderings r;
-  const size_t kN = expr->args.size();
-  const size_t kTaken = CountFormatConversions(fmt);
-  while (i + 1 < kN && expr->args[i + 1] != nullptr && r.vals.size() < kTaken) {
-    const Expr* val_arg = expr->args[++i];
-    CallResultReceiverScope receiver(val_arg, ctx, arena);
-    LhsIndexPin indices(IndexedArgument(val_arg), ctx, arena);
-    auto v = EvalExpr(val_arg, ctx, arena);
-    r.vals.push_back(v);
-    r.p_fmts.push_back(BuildFormatP(val_arg, v, ctx));
-    PercentVArg pv = ClassifyPercentVArg(val_arg, ctx, arena);
-    r.v_fmts.push_back(BuildFormatV(pv));
-    r.nonscalar_nets.push_back(NonScalarNetArgFlag(pv));
-    UnpackedAggregateKind agg = ClassifyUnpackedAggregate(val_arg, ctx);
-    r.agg_flags.push_back(UnpackedAggregateMark(agg));
-    if (agg == UnpackedAggregateKind::kStruct) {
-      r.vals.back() =
-          UnformattedLayout(v, *StructLayoutOfName(val_arg->text, ctx), arena);
-    }
-    r.byte_strings.push_back(agg == UnpackedAggregateKind::kByteArray
-                                 ? ByteArrayText(val_arg->text, ctx)
-                                 : std::string());
+namespace {
+
+class FormatRenderer {
+ public:
+  FormatRenderer(const Expr* call, size_t format_at, SourceLoc loc,
+                 SimContext& ctx, Arena& arena)
+      : call_(call), last_(format_at), loc_(loc), ctx_(ctx), arena_(arena) {}
+
+  std::string Render(std::string_view fmt) {
+    return RenderFormat(fmt, [this](const FormatConversion& conversion) {
+      return TextOf(conversion);
+    });
   }
-  return r;
-}
+
+  size_t LastTaken() const { return last_; }
+  bool RanShort() const { return ran_short_; }
+
+ private:
+  std::string TextOf(const FormatConversion& conversion) {
+    if (conversion.letter == 'm') return ScopeHierName(ctx_);
+    if (conversion.letter == 'l') return LibraryBinding(ctx_);
+    const Expr* arg = TakeArgument();
+    if (!conversion.IsDefined()) return std::string(conversion.text);
+    if (arg == nullptr) return {};
+    CallResultReceiverScope receiver(arg, ctx_, arena_);
+    LhsIndexPin indices(IndexedArgument(arg), ctx_, arena_);
+    const Logic4Vec kValue = EvalExpr(arg, ctx_, arena_);
+    switch (conversion.letter) {
+      case 'p':
+        return BuildFormatP(arg, kValue, ctx_);
+      case 'v':
+        return StrengthOf(arg);
+      case 't':
+        return TimeOf(kValue, conversion);
+      case 'e':
+      case 'f':
+      case 'g':
+        return FormatValue(kValue, conversion);
+      default:
+        return DataOf(arg, kValue, conversion);
+    }
+  }
+
+  const Expr* TakeArgument() {
+    if (last_ + 1 >= call_->args.size() || call_->args[last_ + 1] == nullptr) {
+      ran_short_ = true;
+      return nullptr;
+    }
+    return call_->args[++last_];
+  }
+
+  std::string StrengthOf(const Expr* arg) {
+    const PercentVArg kNamed = ClassifyPercentVArg(arg, ctx_, arena_);
+    switch (kNamed.kind) {
+      case PercentVArgKind::kNetBit:
+        return FormatStrength(kNamed.net->BitStrength(kNamed.bit));
+      case PercentVArgKind::kVectorNet:
+        return Refused(
+            "a %v format specification takes a scalar reference, and the "
+            "argument it consumed is a net declared with a range",
+            Subclause("21.2.1.4"));
+      case PercentVArgKind::kNetMultibitSelect:
+        return Refused(
+            "a %v format specification takes a scalar reference, and the "
+            "argument it consumed is a select naming more than one bit of a "
+            "net",
+            Subclause("21.2.1.4"));
+      default:
+        return {};
+    }
+  }
+
+  std::string TimeOf(const Logic4Vec& value,
+                     const FormatConversion& conversion) {
+    const TimeScale& scale = ActiveInstanceTimeScale(ctx_);
+    return FormatTime(value, conversion, ctx_.GetTimeFormat(),
+                      EffectiveTimeOrder(scale.unit, scale.magnitude));
+  }
+
+  std::string DataOf(const Expr* arg, const Logic4Vec& value,
+                     const FormatConversion& conversion) {
+    const UnpackedAggregateKind kKind = ClassifyUnpackedAggregate(arg, ctx_);
+    if (kKind == UnpackedAggregateKind::kNone)
+      return FormatValue(value, conversion);
+    if (conversion.letter == 's') return StringOf(arg, kKind, conversion);
+    if (kKind == UnpackedAggregateKind::kStruct &&
+        (conversion.letter == 'u' || conversion.letter == 'z')) {
+      return FormatValue(
+          UnformattedLayout(value, *StructLayoutOfName(arg->text, ctx_),
+                            arena_),
+          conversion);
+    }
+    return Refused(
+        "an integer format specifier cannot be applied to an unpacked "
+        "aggregate argument",
+        Subclause("21.2.1.1"));
+  }
+
+  std::string StringOf(const Expr* arg, UnpackedAggregateKind kind,
+                       const FormatConversion& conversion) {
+    if (kind == UnpackedAggregateKind::kByteArray)
+      return PaddedLeft(ByteArrayText(arg->text, ctx_), conversion.width, ' ');
+    if (kind == UnpackedAggregateKind::kStruct) {
+      return Refused(
+          "a string format specifier cannot be applied to an unpacked "
+          "structure or union",
+          Subclause("21.2.1.7"));
+    }
+    return Refused(
+        "a string format specifier applied to an unpacked array requires "
+        "elements of type byte",
+        Subclause("21.2.1.7"));
+  }
+
+  std::string Refused(const char* reason, Subclause subclause) {
+    ctx_.GetDiag().Error(loc_, reason, subclause);
+    return {};
+  }
+
+  const Expr* call_;
+  size_t last_;
+  SourceLoc loc_;
+  SimContext& ctx_;
+  Arena& arena_;
+  bool ran_short_ = false;
+};
+
+}  // namespace
 
 static bool AppendUnpackedArrayArg(const Expr* arg, SimContext& ctx,
                                    std::string& output) {
@@ -308,23 +374,16 @@ static void AppendDisplayArg(const Expr* expr, size_t& i, SimContext& ctx,
     return;
   }
   if (arg->kind == ExprKind::kStringLiteral) {
-    std::string fmt = StringLiteralChars(arg->text);
-    DisplayArgRenderings r = CollectDisplayArgs(expr, i, fmt, ctx, arena);
-    if (r.vals.size() < CountFormatConversions(fmt)) {
+    FormatRenderer renderer(expr, i, arg->range.start, ctx, arena);
+    out.text += renderer.Render(StringLiteralChars(arg->text));
+    i = renderer.LastTaken();
+    if (renderer.RanShort()) {
       ctx.GetDiag().Warning(arg->range.start,
                             std::string(expr->callee) +
                                 ": a string literal has more format "
                                 "specifications than arguments after it",
                             Subclause("21.2.1"));
     }
-    out.text += FormatDisplay(fmt, r.vals,
-                              {.p_fmts = &r.p_fmts,
-                               .v_fmts = &r.v_fmts,
-                               .arg_nonscalar_net = &r.nonscalar_nets,
-                               .ctx = &ctx,
-                               .arg_unpacked_agg = &r.agg_flags,
-                               .arg_byte_strings = &r.byte_strings,
-                               .loc = arg->range.start});
     return;
   }
   if (AppendUnpackedArrayArg(arg, ctx, out.text)) return;
@@ -346,16 +405,8 @@ std::string RenderDisplayArgList(const Expr* expr, size_t first,
 std::string FormatDisplayArgs(const Expr* expr, size_t fmt_index,
                               const std::string& fmt, SimContext& ctx,
                               Arena& arena) {
-  size_t i = fmt_index;
-  DisplayArgRenderings r = CollectDisplayArgs(expr, i, fmt, ctx, arena);
-  return FormatDisplay(fmt, r.vals,
-                       {.p_fmts = &r.p_fmts,
-                        .v_fmts = &r.v_fmts,
-                        .arg_nonscalar_net = &r.nonscalar_nets,
-                        .ctx = &ctx,
-                        .arg_unpacked_agg = &r.agg_flags,
-                        .arg_byte_strings = &r.byte_strings,
-                        .loc = expr->range.start});
+  return FormatRenderer(expr, fmt_index, expr->range.start, ctx, arena)
+      .Render(fmt);
 }
 
 void ExecDisplayWrite(const Expr* expr, SimContext& ctx, Arena& arena) {
@@ -370,8 +421,7 @@ void EmitSeverityHeader(SimContext& ctx, std::string_view prefix,
   const SourceManager& sources = ctx.GetDiag().Sources();
   SourceLoc origin = sources.ResolveToOrigin(loc);
   uint32_t line = origin.line;
-  os << "[" << ctx.CurrentTime().ticks << "] " << prefix;
-  if (!scope.empty()) os << " " << scope;
+  os << "[" << ctx.CurrentTime().ticks << "] " << prefix << " " << scope;
   if (line != 0) {
     os << " (" << sources.FilePath(origin.file_id) << ":" << line << ")";
   }

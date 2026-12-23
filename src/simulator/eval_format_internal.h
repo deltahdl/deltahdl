@@ -1,7 +1,9 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "common/types.h"
 
@@ -11,23 +13,9 @@ std::string FormatDecimalDigits(const Logic4Vec& val);
 
 uint32_t AutoDecimalFieldWidth(const Logic4Vec& val);
 
-struct FormatFieldSpec {
-  bool has_width = false;
-  uint32_t width = 0;
-  bool has_precision = false;
-  uint32_t precision = 0;
-  bool left_justify = false;
-  bool plus_sign = false;
-  bool space_sign = false;
-  bool alternate = false;
-  bool zero_pad = false;
-  bool uppercase = false;
-};
+std::string PaddedLeft(const std::string& text, size_t width, char pad);
 
-std::string FormatValueAsReal(const Logic4Vec& val, char spec);
-
-std::string FormatRealFormatted(const Logic4Vec& val, char spec,
-                                const FormatFieldSpec& field);
+std::string FormatReal(const Logic4Vec& val, std::string_view specification);
 
 std::string FormatRealAsInt(const Logic4Vec& val);
 

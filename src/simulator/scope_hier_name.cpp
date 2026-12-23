@@ -113,4 +113,18 @@ std::string ScopeHierName(const SimContext& ctx) {
   return name;
 }
 
+static std::string BindingPrefix(const SimContext& ctx) {
+  const Process* proc = ctx.CurrentProcess();
+  if (proc != nullptr && !proc->caller_inst_prefixes.empty())
+    return proc->inst_prefix;
+  return ctx.DeferredBindingScope().value_or(ctx.ActiveInstancePrefix());
+}
+
+std::string LibraryBinding(const SimContext& ctx) {
+  std::string prefix = BindingPrefix(ctx);
+  if (!prefix.empty()) prefix.pop_back();
+  const std::string_view kBinding = ctx.FindInstanceBinding(prefix);
+  return kBinding.empty() ? "<library.cell>" : std::string(kBinding);
+}
+
 }  // namespace delta

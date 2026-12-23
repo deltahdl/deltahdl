@@ -62,7 +62,7 @@ bool FormatConversion::IsDefined() const {
 }
 
 bool FormatConversion::TakesArgument() const {
-  return IsDefined() && letter != 'm' && letter != 'l' && letter != '%';
+  return letter != 'm' && letter != 'l' && text != "%%";
 }
 
 std::vector<FormatConversion> FormatConversions(std::string_view fmt) {
@@ -79,6 +79,18 @@ size_t CountFormatConversions(std::string_view fmt) {
   const std::vector<FormatConversion> kConversions = FormatConversions(fmt);
   return static_cast<size_t>(
       std::ranges::count_if(kConversions, &FormatConversion::TakesArgument));
+}
+
+std::string RenderFormat(std::string_view fmt, const ConversionText& text_of) {
+  std::string out;
+  size_t copied = 0;
+  for (const FormatConversion& conversion : FormatConversions(fmt)) {
+    out += fmt.substr(copied, conversion.offset - copied);
+    copied = conversion.offset + conversion.text.size();
+    out += conversion.text == "%%" ? "%" : text_of(conversion);
+  }
+  out += fmt.substr(copied);
+  return out;
 }
 
 }  // namespace delta

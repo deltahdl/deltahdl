@@ -10,6 +10,8 @@ struct Process;
 
 std::string ScopeHierName(const SimContext& ctx);
 
+std::string LibraryBinding(const SimContext& ctx);
+
 std::string InstanceHierName(std::string_view inst_prefix,
                              const SimContext& ctx);
 

@@ -1,91 +1,69 @@
 #include <gtest/gtest.h>
 
-#include <vector>
+#include <string>
 
-#include "common/types.h"
 #include "fixture_simulator.h"
-#include "simulator/evaluation.h"
 
 using namespace delta;
 
 namespace {
 
+std::string Shown(const std::string& args) {
+  SimFixture f;
+  return RunCapture("module t;\n  initial $write(" + args + ");\nendmodule\n",
+                    f);
+}
+
 TEST(SizeOfDisplayedData, DecimalPaddedWithLeadingSpaces) {
-  Arena arena;
-  std::vector<Logic4Vec> vals{MakeLogic4VecVal(arena, 32, 5)};
-  EXPECT_EQ(FormatDisplay("%3d", vals), "  5");
+  EXPECT_EQ(Shown(R"("%3d", 32'd5)"), "  5");
 }
 
 TEST(SizeOfDisplayedData, DecimalWiderThanFieldExpands) {
-  Arena arena;
-  std::vector<Logic4Vec> vals{MakeLogic4VecVal(arena, 32, 1234)};
-  EXPECT_EQ(FormatDisplay("%3d", vals), "1234");
+  EXPECT_EQ(Shown(R"("%3d", 32'd1234)"), "1234");
 }
 
 TEST(SizeOfDisplayedData, HexPaddedWithLeadingZeros) {
-  Arena arena;
-  std::vector<Logic4Vec> vals{MakeLogic4VecVal(arena, 32, 5)};
-  EXPECT_EQ(FormatDisplay("%3h", vals), "005");
+  EXPECT_EQ(Shown(R"("%3h", 32'h5)"), "005");
 }
 
 TEST(SizeOfDisplayedData, StringPaddedWithLeadingSpaces) {
-  Arena arena;
-  std::vector<Logic4Vec> vals{MakeLogic4VecVal(arena, 8, 0x61)};
-  EXPECT_EQ(FormatDisplay("%3s", vals), "  a");
+  EXPECT_EQ(Shown(R"("%3s", "a")"), "  a");
 }
 
 TEST(SizeOfDisplayedData, BinaryPaddedWithLeadingZeros) {
-  Arena arena;
-  std::vector<Logic4Vec> vals{MakeLogic4VecVal(arena, 4, 0b101)};
-  EXPECT_EQ(FormatDisplay("%5b", vals), "00101");
+  EXPECT_EQ(Shown(R"("%5b", 4'b101)"), "00101");
 }
 
 TEST(SizeOfDisplayedData, ZeroWidthBinaryUsesMinimumWidth) {
-  Arena arena;
-  std::vector<Logic4Vec> vals{MakeLogic4VecVal(arena, 4, 0b0010)};
-  EXPECT_EQ(FormatDisplay("%0b", vals), "10");
+  EXPECT_EQ(Shown(R"("%0b", 4'b0010)"), "10");
 }
 
 TEST(SizeOfDisplayedData, OctalPaddedWithLeadingZeros) {
-  Arena arena;
-  std::vector<Logic4Vec> vals{MakeLogic4VecVal(arena, 32, 8)};
-  EXPECT_EQ(FormatDisplay("%4o", vals), "0010");
+  EXPECT_EQ(Shown(R"("%4o", 32'd8)"), "0010");
 }
 
 TEST(SizeOfDisplayedData, OctalWidthZeroUsesMinimumWidth) {
-  Arena arena;
-  std::vector<Logic4Vec> vals{MakeLogic4VecVal(arena, 32, 8)};
-  EXPECT_EQ(FormatDisplay("%0o", vals), "10");
+  EXPECT_EQ(Shown(R"("%0o", 32'd8)"), "10");
 }
 
 TEST(SizeOfDisplayedData, MultiDigitFieldWidthIsParsed) {
-  Arena arena;
-  std::vector<Logic4Vec> vals{MakeLogic4VecVal(arena, 32, 5)};
-  EXPECT_EQ(FormatDisplay("%10d", vals), "         5");
+  EXPECT_EQ(Shown(R"("%10d", 32'd5)"), "         5");
 }
 
 TEST(SizeOfDisplayedData, ValueExactlyFillsField) {
-  Arena arena;
-  std::vector<Logic4Vec> vals{MakeLogic4VecVal(arena, 32, 100)};
-  EXPECT_EQ(FormatDisplay("%3d", vals), "100");
+  EXPECT_EQ(Shown(R"("%3d", 32'd100)"), "100");
 }
 
 TEST(SizeOfDisplayedData, ZeroValueBinaryUsesMinimumWidth) {
-  Arena arena;
-  std::vector<Logic4Vec> vals{MakeLogic4VecVal(arena, 4, 0)};
-  EXPECT_EQ(FormatDisplay("%0b", vals), "0");
+  EXPECT_EQ(Shown(R"("%0b", 4'b0)"), "0");
 }
 
 TEST(SizeOfDisplayedData, StringWiderThanFieldExpands) {
-  Arena arena;
-  std::vector<Logic4Vec> vals{MakeLogic4VecVal(arena, 48, 0x616263646566ULL)};
-  EXPECT_EQ(FormatDisplay("%3s", vals), "abcdef");
+  EXPECT_EQ(Shown(R"("%3s", "abcdef")"), "abcdef");
 }
 
 TEST(SizeOfDisplayedData, HexWiderThanFieldExpands) {
-  Arena arena;
-  std::vector<Logic4Vec> vals{MakeLogic4VecVal(arena, 32, 0x1234)};
-  EXPECT_EQ(FormatDisplay("%3h", vals), "1234");
+  EXPECT_EQ(Shown(R"("%3h", 32'h1234)"), "1234");
 }
 
 TEST(SizeOfDisplayedData, AutoSizedTwelveBitDecimalAndHexFields) {
@@ -347,6 +325,41 @@ TEST(SizeOfDisplayedData, ZeroWidthHexAndOctalKeepDigitsAboveBit63) {
       "endmodule\n",
       f);
   EXPECT_EQ(out, "100000000000000ff 2000000000000000000000\n");
+}
+
+TEST(SizeOfDisplayedData, ASignedBitHasAColumnForItsSign) {
+  EXPECT_EQ(Shown(R"("[%d][%d][%d]", 1'sb1, 1'sb0, 1'b1)"), "[-1][ 0][1]");
+}
+
+TEST(SizeOfDisplayedData, ZeroWidthDropsTheZerosBeforeAnUnknownDigit) {
+  EXPECT_EQ(Shown(R"("%0h %0x %0o", 16'h00x5, 16'h00z5, 12'o00x7)"),
+            "x5 z5 x7");
+  EXPECT_EQ(
+      Shown(R"("%0h %0h %0o", 16'b0000_01x0, 16'b0000_01z0, 12'b0000_1x0)"),
+      "X Z X");
+  EXPECT_EQ(Shown(R"("%0h %0o", 16'hx005, 12'oz007)"), "x005 z007");
+}
+
+TEST(SizeOfDisplayedData, AWidthBelowTheAutomaticSizeKeepsOnlyTheDigits) {
+  EXPECT_EQ(Shown(R"("%2h %2h %3h", 16'h00x5, 16'h0015, 16'h00x5)"),
+            "x5 15 0x5");
+}
+
+TEST(SizeOfDisplayedData, AnArrayOfByteIsPaddedToTheFieldWidth) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  byte a[2] = '{8'h68, 8'h69};\n"
+                       "  byte d[] = '{8'h68, 8'h69};\n"
+                       "  byte q[$] = {8'h68, 8'h69};\n"
+                       "  initial begin\n"
+                       "    #1;\n"
+                       "    $write(\"[%5s][%1s][%0s][%s]\", a, a, a, a);\n"
+                       "    $write(\"[%4s][%3s]\", d, q);\n"
+                       "    $write(\"%s\", $sformatf(\"[%5s]\", a));\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "[   hi][hi][hi][hi][  hi][ hi][   hi]");
 }
 
 }  // namespace

@@ -1,15 +1,13 @@
 #include <gtest/gtest.h>
 
-#include <cstdint>
-#include <cstring>
 #include <iostream>
 #include <sstream>
 #include <streambuf>
 #include <string>
-#include <vector>
 
 #include "common/types.h"
 #include "fixture_simulator.h"
+#include "helpers_captured_output.h"
 #include "helpers_reported_error.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer.h"
@@ -28,6 +26,12 @@ std::string CaptureDisplayOutput(const std::string& src, SimFixture& f) {
   return captured.str();
 }
 
+std::string Shown(const std::string& args) {
+  SimFixture f;
+  return RunCapture("module t;\n  initial $write(" + args + ");\nendmodule\n",
+                    f);
+}
+
 TEST(SubroutineCallExprSim, SystemTaskDisplay) {
   SimFixture f;
   auto* var = RunAndFindVar(
@@ -44,41 +48,28 @@ TEST(SubroutineCallExprSim, SystemTaskDisplay) {
 }
 
 TEST(SysTask, FormatOctal) {
-  std::vector<Logic4Vec> vals;
-  Arena arena;
-  vals.push_back(MakeLogic4VecVal(arena, 32, 8));
-  auto out = FormatDisplay("%o", vals);
-  EXPECT_EQ(out, "00000000010");
+  EXPECT_EQ(Shown(R"("%o", 32'd8)"), "00000000010");
 }
 
 TEST(SysTask, RealFormatExponential) {
-  std::vector<Logic4Vec> vals;
-  Arena arena;
-  vals.push_back(MakeRealVec(arena, 1.5, 64));
-  auto out = FormatDisplay("%e", vals);
-  EXPECT_NE(out.find("1.5"), std::string::npos);
+  EXPECT_EQ(Shown(R"("%e", 1.5)"), "1.500000e+00");
 }
 
 TEST(SysTask, RealFormatDecimal) {
-  std::vector<Logic4Vec> vals;
-  Arena arena;
-  vals.push_back(MakeRealVec(arena, 2.5, 64));
-  auto out = FormatDisplay("%f", vals);
-  EXPECT_NE(out.find("2.5"), std::string::npos);
+  EXPECT_EQ(Shown(R"("%f", 2.5)"), "2.500000");
 }
 
 TEST(DisplayFormat, RealSpecifierDecodesA32BitVectorAsSinglePrecision) {
-  std::vector<Logic4Vec> vals;
-  Arena arena;
-  float fval = 1.5f;
-  uint32_t bits = 0;
-  std::memcpy(&bits, &fval, sizeof(float));
-  ASSERT_EQ(bits, 0x3FC00000u);
-  auto val = MakeLogic4VecVal(arena, 32, bits);
-  val.is_real = true;
-  vals.push_back(val);
-  auto out = FormatDisplay("%f", vals);
-  EXPECT_EQ(out, "1.500000");
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  shortreal r;\n"
+                       "  initial begin\n"
+                       "    r = 1.5;\n"
+                       "    $write(\"%f\", r);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1.500000");
 }
 
 TEST(FormatArg, DecimalUnsigned) {
@@ -88,122 +79,81 @@ TEST(FormatArg, DecimalUnsigned) {
 }
 
 TEST(FormatArg, CharacterUppercaseMatchesLowercase) {
-  Arena arena;
-  auto val = MakeLogic4VecVal(arena, 8, 0x5A);
-  EXPECT_EQ(FormatArg(val, 'C'), FormatArg(val, 'c'));
+  EXPECT_EQ(Shown(R"("%C%c", 8'h5A, 8'h5A)"), "ZZ");
 }
 
 TEST(FormatArg, HexUppercaseMatchesLowercase) {
-  Arena arena;
-  auto val = MakeLogic4VecVal(arena, 16, 0xCAFE);
-  EXPECT_EQ(FormatArg(val, 'H'), FormatArg(val, 'h'));
+  EXPECT_EQ(Shown(R"("%H %h", 16'hCAFE, 16'hCAFE)"), "cafe cafe");
 }
 
 TEST(FormatArg, HexAlternateUppercaseMatchesLowercase) {
-  Arena arena;
-  auto val = MakeLogic4VecVal(arena, 16, 0xBEEF);
-  EXPECT_EQ(FormatArg(val, 'X'), FormatArg(val, 'x'));
+  EXPECT_EQ(Shown(R"("%X %x", 16'hBEEF, 16'hBEEF)"), "beef beef");
 }
 
 TEST(FormatArg, DecimalUppercaseMatchesLowercase) {
-  Arena arena;
-  auto val = MakeLogic4VecVal(arena, 16, 1234);
-  EXPECT_EQ(FormatArg(val, 'D'), FormatArg(val, 'd'));
+  EXPECT_EQ(Shown(R"("%D %d", 16'd1234, 16'd1234)"), " 1234  1234");
 }
 
 TEST(FormatArg, OctalUppercaseMatchesLowercase) {
-  Arena arena;
-  auto val = MakeLogic4VecVal(arena, 16, 0123);
-  EXPECT_EQ(FormatArg(val, 'O'), FormatArg(val, 'o'));
+  EXPECT_EQ(Shown(R"("%O %o", 16'o123, 16'o123)"), "000123 000123");
 }
 
 TEST(FormatArg, BinaryUppercaseMatchesLowercase) {
-  Arena arena;
-  auto val = MakeLogic4VecVal(arena, 8, 0b10110100);
-  EXPECT_EQ(FormatArg(val, 'B'), FormatArg(val, 'b'));
+  EXPECT_EQ(Shown(R"("%B %b", 8'b10110100, 8'b10110100)"), "10110100 10110100");
 }
 
 TEST(FormatArg, RealExponentialUppercaseWritesAnUppercaseExponentLetter) {
-  Arena arena;
-  auto val = MakeRealVec(arena, 7.25, 64);
-  EXPECT_EQ(FormatArg(val, 'e'), "7.250000e+00");
-  EXPECT_EQ(FormatArg(val, 'E'), "7.250000E+00");
+  EXPECT_EQ(Shown(R"("%e %E", 7.25, 7.25)"), "7.250000e+00 7.250000E+00");
 }
 
 TEST(FormatArg, RealDecimalUppercaseMatchesLowercase) {
-  Arena arena;
-  auto val = MakeRealVec(arena, 3.5, 64);
-  EXPECT_EQ(FormatArg(val, 'F'), FormatArg(val, 'f'));
+  EXPECT_EQ(Shown(R"("%F %f", 3.5, 3.5)"), "3.500000 3.500000");
 }
 
 TEST(FormatArg, RealGeneralUppercaseMatchesLowercase) {
-  Arena arena;
-  auto val = MakeRealVec(arena, 12.5, 64);
-  EXPECT_EQ(FormatArg(val, 'G'), FormatArg(val, 'g'));
+  EXPECT_EQ(Shown(R"("%G %g", 12.5, 12.5)"), "12.5 12.5");
 }
 
 TEST(SysTask, FormatCharacterInString) {
-  std::vector<Logic4Vec> vals;
-  Arena arena;
-  vals.push_back(MakeLogic4VecVal(arena, 8, 0x42));
-  auto out = FormatDisplay("%c", vals);
-  EXPECT_EQ(out, "B");
+  EXPECT_EQ(Shown(R"("%c", 8'h42)"), "B");
 }
 
-TEST(SysTask, RealFormatGeneral) {
-  std::vector<Logic4Vec> vals;
-  Arena arena;
-  vals.push_back(MakeRealVec(arena, 4.25, 64));
-  auto out = FormatDisplay("%g", vals);
-  EXPECT_NE(out.find("4.25"), std::string::npos);
-}
+TEST(SysTask, RealFormatGeneral) { EXPECT_EQ(Shown(R"("%g", 4.25)"), "4.25"); }
 
 TEST(SysTask, FormatLibrarySubstitutesWithoutArgument) {
-  std::vector<Logic4Vec> vals;
-  auto out = FormatDisplay("%l", vals);
-  EXPECT_FALSE(out.empty());
-  EXPECT_EQ(out.find('%'), std::string::npos);
+  EXPECT_EQ(Shown(R"("%l %0d", 5)"), "work.t 5");
 }
 
 TEST(SysTask, FormatLibraryRendersDotSeparatedBinding) {
-  std::vector<Logic4Vec> vals;
-  auto out = FormatDisplay("%l", vals);
-  EXPECT_NE(out.find('.'), std::string::npos);
+  EXPECT_EQ(Shown(R"("[%l]")"), "[work.t]");
 }
 
 TEST(SysTask, FormatLibraryUppercaseMatchesLowercase) {
-  std::vector<Logic4Vec> vals;
-  EXPECT_EQ(FormatDisplay("%L", vals), FormatDisplay("%l", vals));
+  EXPECT_EQ(Shown(R"("%L %l")"), "work.t work.t");
 }
 
 TEST(SysTask, FormatTimeUsesTimeformatSpec) {
-  std::vector<Logic4Vec> vals;
-  Arena arena;
-  vals.push_back(MakeLogic4VecVal(arena, 32, 42));
-  TimeFormatSpec spec;
-  spec.precision_number = 2;
-  spec.minimum_field_width = 1;
-  spec.suffix_string = " ns";
-  auto out = FormatDisplay("%t", vals, {.time_format = &spec, .loc = {}});
-  EXPECT_NE(out.find("42.00"), std::string::npos);
-  EXPECT_NE(out.find(" ns"), std::string::npos);
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  initial begin\n"
+                       "    $timeformat(-9, 2, \" ns\", 1);\n"
+                       "    $write(\"%t\", 42);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "42.00 ns");
 }
 
 TEST(SysTask, FormatTimeUppercaseUsesTimeformatSpec) {
-  std::vector<Logic4Vec> vals_lower;
-  std::vector<Logic4Vec> vals_upper;
-  Arena arena;
-  vals_lower.push_back(MakeLogic4VecVal(arena, 32, 7));
-  vals_upper.push_back(MakeLogic4VecVal(arena, 32, 7));
-  TimeFormatSpec spec;
-  spec.precision_number = 1;
-  spec.minimum_field_width = 1;
-  spec.suffix_string = " ps";
-  auto lower =
-      FormatDisplay("%t", vals_lower, {.time_format = &spec, .loc = {}});
-  auto upper =
-      FormatDisplay("%T", vals_upper, {.time_format = &spec, .loc = {}});
-  EXPECT_EQ(lower, upper);
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  initial begin\n"
+                       "    $timeformat(-9, 1, \" ps\", 1);\n"
+                       "    $write(\"%T|%t\", 7, 7);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "7.0 ps|7.0 ps");
 }
 
 TEST(SysTask, BareExpressionInDisplayBRendersAsBinary) {
@@ -276,13 +226,6 @@ TEST(SysTask, BareStringExpressionRendersAsCharacterSequence) {
   EXPECT_NE(out.find("hello"), std::string::npos);
 }
 
-TEST(FormatArg, UnknownSpecifierSurfacesAsLiteralPercent) {
-  Arena arena;
-  auto val = MakeLogic4VecVal(arena, 8, 0);
-  auto out = FormatArg(val, 'q');
-  EXPECT_NE(out.find('%'), std::string::npos);
-}
-
 TEST(FormatArg, UnformattedTwoValueEmitsLittleEndianWord) {
   Arena arena;
   auto val = MakeLogic4VecVal(arena, 8, 0xA5);
@@ -317,10 +260,17 @@ TEST(FormatArg, UnformattedFourValuePreservesXZ) {
 }
 
 TEST(FormatArg, UnformattedUppercaseMatchesLowercase) {
-  Arena arena;
-  auto val = MakeLogic4VecVal(arena, 16, 0xBEEF);
-  EXPECT_EQ(FormatArg(val, 'U'), FormatArg(val, 'u'));
-  EXPECT_EQ(FormatArg(val, 'Z'), FormatArg(val, 'z'));
+  EXPECT_EQ(Shown(R"("%U", 16'hBEEF)"), std::string("\xEF\xBE\0\0", 4));
+  EXPECT_EQ(Shown(R"("%Z", 16'hBEEF)"), std::string("\xEF\xBE\0\0\0\0\0\0", 8));
+}
+
+TEST(FormatArg, UnformattedDataFillsAUnitForEvery32Bits) {
+  EXPECT_EQ(Shown(R"("%u", 40'h12_3456_789A)"),
+            std::string("\x9A\x78\x56\x34\x12\0\0\0", 8));
+  EXPECT_EQ(Shown(R"("%z", 40'hx2_3456_789A)"),
+            std::string("\x9A\x78\x56\x34\0\0\0\0"
+                        "\xF2\0\0\0\xF0\0\0\0",
+                        16));
 }
 
 TEST(SysTask, UnformattedTwoValueZeroesXZFromSource) {
@@ -340,21 +290,11 @@ TEST(SysTask, UnformattedTwoValueZeroesXZFromSource) {
 }
 
 TEST(SysTask, RealFormatWidthAndPrecisionG) {
-  std::vector<Logic4Vec> vals;
-  Arena arena;
-  vals.push_back(MakeRealVec(arena, 3.14159, 64));
-  auto out = FormatDisplay("%10.3g", vals);
-  ASSERT_EQ(out.size(), 10u);
-  EXPECT_EQ(out.substr(6), "3.14");
-  EXPECT_EQ(out[0], ' ');
+  EXPECT_EQ(Shown(R"("%10.3g", 3.14159)"), "      3.14");
 }
 
 TEST(SysTask, RealFormatPrecisionOnlyF) {
-  std::vector<Logic4Vec> vals;
-  Arena arena;
-  vals.push_back(MakeRealVec(arena, 3.14159, 64));
-  auto out = FormatDisplay("%.3f", vals);
-  EXPECT_EQ(out, "3.142");
+  EXPECT_EQ(Shown(R"("%.3f", 3.14159)"), "3.142");
 }
 
 TEST(SysTask, RealFormatPrecisionFromSource) {
@@ -390,6 +330,57 @@ TEST(SysTask, RealFormatTakesCFlags) {
             "[-2.50   ][-2.5][ 3.1]\n");
 }
 
+TEST(SysTask, RealFormatFlagsStandInAnyOrder) {
+  EXPECT_EQ(Shown(R"("[%0+8.2f][%+08.2f]", 3.14159, 3.14159)"),
+            "[+0003.14][+0003.14]");
+  EXPECT_EQ(Shown(R"("[%0 8.2f][% 08.2f]", 3.14159, 3.14159)"),
+            "[ 0003.14][ 0003.14]");
+  EXPECT_EQ(Shown(R"("[%0-8.2f][%-08.2f]", 3.14159, 3.14159)"),
+            "[3.14    ][3.14    ]");
+  EXPECT_EQ(Shown(R"("[%#.0e][%#g][%#.3G]", 3.14159, 1.5, 1.0e10)"),
+            "[3.e+00][1.50000][1.00E+10]");
+}
+
+TEST(SysTask, ARealSpecifierShowsAnIntegralArgumentByItsValue) {
+  EXPECT_EQ(
+      Shown(R"("%.1f %.1e %g", -8'sd3, 72'h1_0000_0000_0000_0000, 8'd200)"),
+      "-3.0 1.8e+19 200");
+}
+
+TEST(SysTask, ALongRealIsPrintedWhole) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  string s;\n"
+                       "  initial begin\n"
+                       "    s = $sformatf(\"%.300f\", 1e300);\n"
+                       "    $write(\"%0d %s\", s.len(), s.substr(299, 303));\n"
+                       "    $swrite(s, \"%.300f\", -1e300);\n"
+                       "    $write(\" %0d\", s.len());\n"
+                       "    $sformat(s, \"%+.300f\", 1e300);\n"
+                       "    $write(\" %0d\", s.len());\n"
+                       "    s = $sformatf(\"%.600e\", 1e300);\n"
+                       "    $write(\" %0d %s\", s.len(), s.substr(602, 606));\n"
+                       "    s = $sformatf(\"%#.600g\", 1e300);\n"
+                       "    $write(\" %0d\", s.len());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "602 60.00 603 603 607 e+300 601");
+}
+
+TEST(SysTask, ALongRealIsWrittenWholeToAFile) {
+  SimFixture f;
+  auto* design = ElaborateSrc(
+      "module t;\n"
+      "  initial $fdisplay(1, \"%.300f\", 1e300);\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  CaptureStdout();
+  LowerAndRun(design, f);
+  EXPECT_EQ(GetCapturedStdout().size(), 603u);
+}
+
 TEST(SysTask, UppercaseRealSpecifiersWriteUppercaseLetters) {
   SimFixture f;
   std::string out = CaptureDisplayOutput(
@@ -422,12 +413,7 @@ TEST(SysTask, LeadingZeroWidthOnDecimalIsNoZeroFlag) {
 }
 
 TEST(SysTask, EachSpecifierConsumesFollowingArgumentInOrder) {
-  std::vector<Logic4Vec> vals;
-  Arena arena;
-  vals.push_back(MakeLogic4VecVal(arena, 8, 3));
-  vals.push_back(MakeLogic4VecVal(arena, 8, 7));
-  auto out = FormatDisplay("%0d %0d", vals);
-  EXPECT_EQ(out, "3 7");
+  EXPECT_EQ(Shown(R"("%0d %0d", 8'd3, 8'd7)"), "3 7");
 }
 
 TEST(SysTask, BareExpressionInWriteHRendersAsHex) {

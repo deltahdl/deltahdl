@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "common/arena.h"
+#include "common/format_conversion.h"
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "simulator/assoc_index.h"
@@ -41,7 +42,9 @@ void DumpMemory(const MemoryTask& task, const MemorySelection& selection,
   };
   if (memory.assoc != nullptr) {
     for (const AssocIndex& key : KeysWithin(*memory.assoc, range)) {
-      out << "@" << FormatDisplay("%0h", {memory.IndexAt(key, task.arena)})
+      out << "@"
+          << FormatValue(memory.IndexAt(key, task.arena),
+                         {.text = "%0h", .letter = 'h', .has_width = true})
           << "\n";
       words.Visit(key, kWrite);
     }

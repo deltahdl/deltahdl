@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstddef>
+#include <functional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -22,5 +24,9 @@ struct FormatConversion {
 std::vector<FormatConversion> FormatConversions(std::string_view fmt);
 
 size_t CountFormatConversions(std::string_view fmt);
+
+using ConversionText = std::function<std::string(const FormatConversion&)>;
+
+std::string RenderFormat(std::string_view fmt, const ConversionText& text_of);
 
 }  // namespace delta

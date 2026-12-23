@@ -329,7 +329,7 @@ TEST(StringFormat, DISABLED_AnAssociativeArrayOfBytePrintsInIndexOrder) {
             "abc\n");
 }
 
-TEST(StringFormat, DISABLED_AnUnpackedStructIsReported) {
+TEST(StringFormat, AnUnpackedStructIsReported) {
   SimFixture f;
   RunCapture(
       "module t;\n"
@@ -341,7 +341,7 @@ TEST(StringFormat, DISABLED_AnUnpackedStructIsReported) {
                             3, "21.2.1.7"));
 }
 
-TEST(StringFormat, DISABLED_AnUnpackedUnionIsReported) {
+TEST(StringFormat, AnUnpackedUnionIsReported) {
   SimFixture f;
   RunCapture(
       "module t;\n"

@@ -4,7 +4,6 @@
 #include <sstream>
 #include <streambuf>
 #include <string>
-#include <vector>
 
 #include "common/types.h"
 #include "fixture_simulator.h"
@@ -172,20 +171,27 @@ TEST(StrengthFormat, AllStrengthLevelMnemonicsAreReachable) {
 }
 
 TEST(StrengthFormat, PercentVConsumesOneArgumentEach) {
-  Arena arena;
-  std::vector<Logic4Vec> vals{MakeLogic4VecVal(arena, 1, 1),
-                              MakeLogic4VecVal(arena, 1, 0)};
-  std::vector<std::string> v_fmts{"St1", "Pu0"};
-  auto out = FormatDisplay("a=%v b=%v", vals, {.v_fmts = &v_fmts, .loc = {}});
-  EXPECT_EQ(out, "a=St1 b=Pu0");
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  wire a, b;\n"
+                       "  assign a = 1'b1;\n"
+                       "  assign (pull1, pull0) b = 1'b0;\n"
+                       "  initial #1 $write(\"a=%v b=%v\", a, b);\n"
+                       "endmodule\n",
+                       f),
+            "a=St1 b=Pu0");
 }
 
 TEST(StrengthFormat, PercentVUppercaseMatchesLowercase) {
-  Arena arena;
-  std::vector<Logic4Vec> vals{MakeLogic4VecVal(arena, 1, 0)};
-  std::vector<std::string> v_fmts{"StX"};
-  EXPECT_EQ(FormatDisplay("%V", vals, {.v_fmts = &v_fmts, .loc = {}}),
-            FormatDisplay("%v", vals, {.v_fmts = &v_fmts, .loc = {}}));
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  wire a, b;\n"
+                       "  assign a = 1'b1;\n"
+                       "  assign (pull1, pull0) b = 1'b0;\n"
+                       "  initial #1 $write(\"%V %V\", a, b);\n"
+                       "endmodule\n",
+                       f),
+            "St1 Pu0");
 }
 
 TEST(StrengthFormat, ResolvedNetStrengthRendersStrongDriveOne) {
@@ -231,19 +237,23 @@ TEST(StrengthFormat, DisplayPercentVPrintsNetStrength) {
 }
 
 TEST(StrengthFormat, PercentVConsumesItsArgumentWithoutAStrengthString) {
-  Arena arena;
-  std::vector<Logic4Vec> vals{MakeLogic4VecVal(arena, 8, 5),
-                              MakeLogic4VecVal(arena, 8, 9)};
-  std::vector<std::string> v_fmts{""};
-  auto out = FormatDisplay("%v=%d", vals, {.v_fmts = &v_fmts, .loc = {}});
-  EXPECT_EQ(out.find('5'), std::string::npos);
-  EXPECT_NE(out.find('9'), std::string::npos);
+  SimFixture f;
+  const std::string kOut = RunCapture(
+      "module t;\n"
+      "  initial $write(\"%v=%d\", 8'd5, 8'd9);\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(kOut.find('5'), std::string::npos);
+  EXPECT_NE(kOut.find('9'), std::string::npos);
 }
 
 TEST(StrengthFormat, PercentVWithoutArgumentEmitsNothing) {
-  std::vector<Logic4Vec> vals;
-  auto out = FormatDisplay("%v", vals);
-  EXPECT_TRUE(out.empty());
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  initial $write(\"%v\");\n"
+                       "endmodule\n",
+                       f),
+            "");
 }
 
 TEST(StrengthFormat, UndrivenWireDisplaysAsHiZ) {

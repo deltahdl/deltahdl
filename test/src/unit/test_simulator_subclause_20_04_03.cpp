@@ -397,4 +397,31 @@ TEST(TimeformatSysTask, WriteStrobeMonitorAndStringTasksApplyTheFormat) {
             "w[  2.0n]\nf[  4.0n]\nr[  5.0n]\ns[  3.0n]\nm[  1.0n]\n");
 }
 
+TEST(TimeformatSysTask, AnIntegralTimeIsShownByItsValue) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int n;\n"
+                       "  initial begin\n"
+                       "    n = -5;\n"
+                       "    $write(\"%0t %0t \", n, 32'hffff_fffb);\n"
+                       "    $write(\"%0t\", 65'h1_0000_0000_0000_0000);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "-5 4294967291 18446744073709551616");
+}
+
+TEST(TimeformatSysTask, ALongRealTimeIsPrintedWhole) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  string s;\n"
+                       "  initial begin\n"
+                       "    s = $sformatf(\"%0t\", 1e80);\n"
+                       "    $write(\"%0d\", s.len());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "81");
+}
+
 }  // namespace

@@ -49,7 +49,7 @@ static std::string FormatSingularForP(const Logic4Vec& val, DataTypeKind kind) {
   if (kind == DataTypeKind::kString || val.is_string) {
     return "\"" + FormatValueAsString(val) + "\"";
   }
-  if (val.is_real) return FormatArg(val, 'g');
+  if (val.is_real) return FormatReal(val, "%g");
   Logic4Vec v = val;
   if (IsSignedIntegerKind(kind)) v.is_signed = true;
   return FormatArg(v, 'd');

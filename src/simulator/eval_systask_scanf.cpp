@@ -19,6 +19,7 @@
 #include "simulator/eval_systask_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/scan_input.h"
+#include "simulator/scope_hier_name.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
@@ -419,8 +420,7 @@ class Scanner {
 
   bool ReadField(const ScanSpec& spec, const ScanTarget& target) {
     if (spec.code == 'm') {
-      target.PutText(
-          FormatDisplay("%m", {}, {.ctx = &ctx_, .loc = call_->range.start}));
+      target.PutText(ScopeHierName(ctx_));
       return true;
     }
     ScanField field(input_, spec.width);
