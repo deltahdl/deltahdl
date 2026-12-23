@@ -620,4 +620,17 @@ TEST(DollarConstantElaboration,
   ExpectDollarAdmittedAsAnActual(kNames, 10);
 }
 
+TEST(DollarConstantElaboration, BitsOfAParameterGivenDollarIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module c #(parameter P = 1);\n"
+      "  localparam int B = $bits(P);\n"
+      "endmodule\n"
+      "module t;\n"
+      "  c #(.P($)) u();\n"
+      "endmodule\n",
+      f);
+  ExpectDollarParamReportedOnlyOn(f, {2}, {5});
+}
+
 }  // namespace

@@ -678,4 +678,16 @@ TEST(SpecparamElaboration, SpecparamUsedInASpecifyBlockIsAccepted) {
   }
 }
 
+TEST(SpecparamElaboration, BitsOfASpecparamInALocalparamIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  specparam S = 8'd5;\n"
+      "  localparam X = $bits(S);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "parameter references specparam 'S'", 3, "6.20.5"));
+}
+
 }  // namespace

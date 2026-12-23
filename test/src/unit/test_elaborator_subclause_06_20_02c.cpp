@@ -717,4 +717,22 @@ TEST(ParamValueAssignability, InPlaceTypeGivenItsOwnValueIsAcceptedEverywhere) {
   ExpectEachAccepted(kSources);
 }
 
+TEST(ParamValueAssignability, AValueThatHoldsAVariableBesideBitsIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module c;\n"
+      "  parameter P [2] = '{1, 2};\n"
+      "  int v;\n"
+      "  localparam int B = $bits(P) + v;\n"
+      "endmodule\n"
+      "module t;\n"
+      "  c u();\n"
+      "  defparam u.P = 8'd5;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "localparam 'B' initializer is not a constant expression", 4, "6.20.4"));
+}
+
 }  // namespace

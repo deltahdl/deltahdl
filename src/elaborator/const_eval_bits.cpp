@@ -140,8 +140,7 @@ static const Expr* LiteralOverrideExpr(const RtlirParamDecl& pd) {
 }
 
 static std::optional<int64_t> ParamElementBits(const RtlirParamDecl& pd) {
-  if (pd.is_type_param || pd.is_real_value || pd.is_string_value)
-    return std::nullopt;
+  if (pd.is_real_value || pd.is_string_value) return std::nullopt;
   if (HasDeclaredWidth(pd)) {
     if (pd.decl_width == 0) return std::nullopt;
     return static_cast<int64_t>(pd.decl_width);

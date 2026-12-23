@@ -428,4 +428,29 @@ TEST(BitsRestrictions, AFormalOrLocalIsJudgedByItsOwnType) {
       ReportedError(f.diag.Diagnostics(), kNotBitStream, 10, "20.6.2"));
 }
 
+TEST(BitsRestrictions, BitsOfAStringConstantIsNoConstant) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  typedef string str_t;\n"
+      "  localparam string S = \"abc\";\n"
+      "  localparam str_t N = \"abc\";\n"
+      "  localparam real R = 1.5;\n"
+      "  int v;\n"
+      "  localparam int BS = $bits(S);\n"
+      "  localparam int BN = $bits(N);\n"
+      "  localparam int BR = $bits(R) + v;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "localparam 'BS' initializer is not a constant expression", 7, "6.20.4"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "localparam 'BN' initializer is not a constant expression", 8, "6.20.4"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "localparam 'BR' initializer is not a constant expression", 9, "6.20.4"));
+}
+
 }  // namespace
