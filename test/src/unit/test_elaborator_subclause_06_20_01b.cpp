@@ -557,4 +557,19 @@ TEST(NoDefaultParameterElaboration,
                             "6.20.1"));
 }
 
+TEST(NoDefaultParameterElaboration, TypeOfAPackageConstantWithNoValue) {
+  ElabFixture f;
+  ElaborateSrcAllowingParseErrors(
+      "package p;\n"
+      "  parameter P;\n"
+      "endpackage\n"
+      "module t;\n"
+      "  var type(p::P) x;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "parameter declaration requires a default value", 2,
+                            "6.20.1"));
+}
+
 }  // namespace

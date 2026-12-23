@@ -752,4 +752,45 @@ TEST(TypeReferenceScopeSim, LiteralTypeReferencesTakeTheLiteralsSigning) {
                    {{"ra", 1u}, {"rb", 0xFFFFFFFFu}, {"rc", 0xFu}, {"rd", 1u}});
 }
 
+TEST(TypeReferenceScopeSim, APackageConstantTakesTheSizeAndSignOfItsValue) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package p;\n"
+          "  localparam byte S = -1, R = 2;\n"
+          "  localparam TS = 1 ? S : R;\n"
+          "  localparam TU = 1 ? 4'd3 : S;\n"
+          "  localparam TV = 1 ? S : 4'd3;\n"
+          "  localparam BS = S + R;\n"
+          "  localparam BU = 4'd3 + S;\n"
+          "  localparam N = -S;\n"
+          "  localparam D = S[0];\n"
+          "endpackage\n"
+          "module t;\n"
+          "  var type(p::TS) a;\n"
+          "  var type(p::TU) b;\n"
+          "  var type(p::TV) c;\n"
+          "  var type(p::BS) d;\n"
+          "  var type(p::BU) e;\n"
+          "  var type(p::N) g;\n"
+          "  var type(p::D) h;\n"
+          "  initial begin\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", $bits(a), $bits(b),\n"
+          "             $bits(c), $bits(d), $bits(e), $bits(g), $bits(h));\n"
+          "    a = -1;\n"
+          "    b = -1;\n"
+          "    c = -1;\n"
+          "    d = -1;\n"
+          "    e = -1;\n"
+          "    g = -1;\n"
+          "    h = -1;\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", a < 0, b < 0, c < 0,\n"
+          "             d < 0, e < 0, g < 0, h < 0);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "8 8 8 8 8 8 1\n1 0 0 1 0 1 0\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

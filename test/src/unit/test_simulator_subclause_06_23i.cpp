@@ -583,4 +583,27 @@ TEST(PackageTypedefSim, UnpackedDimensionNamesTheParameterOfItsScope) {
             "5 6\n");
 }
 
+TEST(TypeRefDefaultSim, ATypedefAboveThePortsNamesTheTypeOfAConstantBelowThem) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class C #(type T = int);\n"
+                 "  T x;\n"
+                 "endclass\n"
+                 "localparam byte U = 1;\n"
+                 "module m #(parameter byte V = 1, parameter shortint unsigned "
+                 "W = 4)\n"
+                 "    (a);\n"
+                 "  typedef enum logic [2:0] {A, B} e_t;\n"
+                 "  logic [7:0] v;\n"
+                 "  localparam P = $bits(v) > 4 ? W : $bits(v) > 5 ? B : U;\n"
+                 "  typedef C #(type(P)) c_t;\n"
+                 "  input a;\n"
+                 "  c_t h = new;\n"
+                 "  initial $display(\"%0d\", $bits(h.x));\n"
+                 "endmodule\n",
+                 f),
+      "16\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

@@ -297,4 +297,18 @@ TEST(SignedConstantWithNoRange, ItIsSignedAtTheWidthOfItsValueInEveryScope) {
   EXPECT_EQ(overridden->resolved_value, -3);
 }
 
+TEST(SignedConstantWithNoRange, AValueThatHoldsANetIsNoConstant) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class C #(type T = int); localparam int W = 1; endclass\n"
+      "module m #(parameter type TP = int);\n"
+      "  wire [7:0] n, k;\n"
+      "  localparam P = C#(type(P))::W + n + TP;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "localparam 'P' initializer is not a constant expression", 4, "6.20.4"));
+}
+
 }  // namespace
