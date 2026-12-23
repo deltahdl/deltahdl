@@ -623,18 +623,11 @@ static Logic4Vec EvalBinaryDispatch(const Expr* expr, SimContext& ctx,
 
 static Logic4Vec EvalMinTypMax(const Expr* expr, SimContext& ctx, Arena& arena,
                                uint32_t context_width) {
-  DelayMode mode = ctx.GetDelayMode();
-  Logic4Vec result;
-  if (mode == DelayMode::kMin)
-    result = EvalExpr(expr->lhs, ctx, arena, context_width);
-  else if (mode == DelayMode::kMax)
-    result = EvalExpr(expr->rhs, ctx, arena, context_width);
-  else
-    result = EvalExpr(expr->condition, ctx, arena, context_width);
-  if (context_width > 0 && result.width > context_width) {
-    result = ResizeToWidth(result, context_width, arena);
-  }
-  return result;
+  const DelayMode kMode = ctx.GetDelayMode();
+  const Expr* chosen = expr->condition;
+  if (kMode == DelayMode::kMin) chosen = expr->lhs;
+  if (kMode == DelayMode::kMax) chosen = expr->rhs;
+  return EvalExpr(chosen, ctx, arena, context_width);
 }
 
 Logic4Vec FillUnbasedUnsized(const Logic4Vec& v, uint32_t width, Arena& arena) {

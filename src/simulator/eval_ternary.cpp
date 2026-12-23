@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <optional>
+#include <string>
 
 #include "common/arena.h"
 #include "common/types.h"
@@ -79,11 +80,6 @@ Logic4Vec StructDefault(const StructTypeInfo& layout, Arena& arena) {
 std::optional<Logic4Vec> NonintegralDefault(const Expr* operand,
                                             const Logic4Vec& value,
                                             SimContext& ctx, Arena& arena) {
-  if (value.is_string) {
-    Logic4Vec empty = StringToLogic4Vec(arena, "");
-    empty.is_string = true;
-    return empty;
-  }
   if (operand->kind != ExprKind::kIdentifier) return std::nullopt;
   if (!ctx.GetVariableClassType(operand->text).empty())
     return MakeLogic4VecVal(arena, value.width, kNullClassHandle);
@@ -94,14 +90,20 @@ std::optional<Logic4Vec> NonintegralDefault(const Expr* operand,
 
 Logic4Vec ChosenBranch(Logic4Vec chosen, const BranchType& other,
                        const BranchContext& context, Arena& arena) {
-  if (chosen.is_real) return chosen;
+  if (chosen.is_real || chosen.is_string) return chosen;
   if (other.is_real) return MakeRealVec(arena, RealValueOf(chosen), 64);
   const uint32_t kWidth = std::max({chosen.width, other.width, context.width});
-  if (chosen.width < kWidth)
-    chosen = ExtendVec(chosen, kWidth, chosen.is_signed, arena);
-  if (context.width > 0 && kWidth > context.width)
-    return ResizeToWidth(chosen, context.width, arena);
-  return chosen;
+  if (chosen.width == kWidth) return chosen;
+  return ExtendVec(chosen, kWidth, chosen.is_signed, arena);
+}
+
+Logic4Vec MergedStrings(const Logic4Vec& first, const Logic4Vec& second,
+                        Arena& arena) {
+  const std::string kFirst = Logic4VecToString(first);
+  const bool kEqual = kFirst == Logic4VecToString(second);
+  Logic4Vec result = StringToLogic4Vec(arena, kEqual ? kFirst : "");
+  result.is_string = true;
+  return result;
 }
 
 Logic4Vec MergedBranches(Logic4Vec first, Logic4Vec second,
@@ -120,8 +122,6 @@ Logic4Vec MergedBranches(Logic4Vec first, Logic4Vec second,
   if (nonintegral_default) return kEqual ? first : *nonintegral_default;
   Logic4Vec result = kEqual ? first : CombineBranches(first, second, arena);
   result.is_signed = kSigned;
-  if (context.width > 0 && kWidth > context.width)
-    return ResizeToWidth(result, context.width, arena);
   return result;
 }
 
@@ -151,6 +151,8 @@ Logic4Vec EvalTernary(const Expr* expr, SimContext& ctx, Arena& arena,
   Logic4Vec second = EvalBranch(expr->false_expr, kContext, ctx, arena);
   if (kPredicate == Truth::kFalse)
     return ChosenBranch(second, kFirstType, kContext, arena);
+  if (first.is_string || second.is_string)
+    return MergedStrings(first, second, arena);
   return MergedBranches(first, second, nonintegral_default, kContext, arena);
 }
 

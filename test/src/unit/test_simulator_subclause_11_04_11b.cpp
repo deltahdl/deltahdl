@@ -683,4 +683,25 @@ TEST(ConditionalAmbiguousCondition, PackedStructuresAreCombinedBitByBit) {
             "1xx0\n");
 }
 
+TEST(ConditionalOperatorSim, AnOperandWiderThanItsTargetKeepsItsHighBits) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic [15:0] q[$] = '{16'hAB5C, 16'h1234};\n"
+                       "  logic [3:0] n;\n"
+                       "  bit c = 1;\n"
+                       "  logic x = 1'bx;\n"
+                       "  initial begin\n"
+                       "    n = (c ? q[0] : q[1]) >> 8;\n"
+                       "    $display(\"%h\", n);\n"
+                       "    n = (!c ? q[0] : q[1]) >> 8;\n"
+                       "    $display(\"%h\", n);\n"
+                       "    n = (x ? q[0] : q[1]) >> 8;\n"
+                       "    $display(\"%b\", n);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "b\n2\nx01x\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

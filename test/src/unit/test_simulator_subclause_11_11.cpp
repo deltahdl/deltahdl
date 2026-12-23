@@ -226,4 +226,51 @@ TEST(MinTypMaxSim,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(MinTypMaxSim, AStringTakesTheWholeSelectedText) {
+  const char* src =
+      "module t;\n"
+      "  string s = \"ab\", typ = \"a typical value\";\n"
+      "  initial begin\n"
+      "    s = (\"the least of the three\" : typ : \"m\");\n"
+      "    $display(\"[%s] %0d\", s, s.len());\n"
+      "  end\n"
+      "endmodule\n";
+  {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(src, f, DelayMode::kMin),
+              "[the least of the three] 22\n");
+  }
+  {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(src, f, DelayMode::kTyp), "[a typical value] 15\n");
+  }
+  {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(src, f, DelayMode::kMax), "[m] 1\n");
+  }
+}
+
+TEST(MinTypMaxSim, AnOperandWiderThanItsTargetKeepsItsHighBits) {
+  const char* src =
+      "module t;\n"
+      "  logic [3:0] n;\n"
+      "  initial begin\n"
+      "    n = (16'hAB5C : 16'h1234 : 16'hF700) >> 8;\n"
+      "    $display(\"%h\", n);\n"
+      "  end\n"
+      "endmodule\n";
+  {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(src, f, DelayMode::kMin), "b\n");
+  }
+  {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(src, f, DelayMode::kTyp), "2\n");
+  }
+  {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(src, f, DelayMode::kMax), "7\n");
+  }
+}
+
 }  // namespace

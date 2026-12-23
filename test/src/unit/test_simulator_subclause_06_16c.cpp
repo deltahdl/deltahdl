@@ -437,4 +437,186 @@ TEST(StringDataType, AContinuousAssignmentFollowsAStringOfAnyLength) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ConditionalStringSim, AnAssignmentTakesTheWholeChosenString) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  string s = \"ab\", n = \"ab\", one = \"a long string\", two = "
+          "\"x\";\n"
+          "  bit c = 1, d = 1;\n"
+          "  initial begin\n"
+          "    s = c ? \"longer than eight\" : \"x\";\n"
+          "    n <= c ? one : two;\n"
+          "    #1 $display(\"[%s] %0d [%s] %0d\", s, s.len(), n, n.len());\n"
+          "    s = \"ab\"; n = \"ab\"; c = 0;\n"
+          "    s = c ? \"x\" : one;\n"
+          "    n <= c ? two : \"another long one\";\n"
+          "    #1 $display(\"[%s] %0d [%s] %0d\", s, s.len(), n, n.len());\n"
+          "    s = c ? one : \"q\";\n"
+          "    n <= c ? \"a long literal\" : two;\n"
+          "    #1 $display(\"[%s] %0d [%s] %0d\", s, s.len(), n, n.len());\n"
+          "    s = d ? (c ? one : \"deepest of the three\") : two;\n"
+          "    n <= c ? \"x\" : d ? one : \"y\";\n"
+          "    #1 $display(\"[%s] %0d [%s] %0d\", s, s.len(), n, n.len());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "[longer than eight] 17 [a long string] 13\n"
+      "[a long string] 13 [another long one] 16\n"
+      "[q] 1 [x] 1\n"
+      "[deepest of the three] 20 [a long string] 13\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ConditionalStringSim, EveryKindOfDriveTakesTheWholeChosenString) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module sub(input string s);\n"
+          "endmodule\n"
+          "module t;\n"
+          "  string whole, f = \"ab\", p = \"ab\", src = \"a long source\";\n"
+          "  bit c = 1;\n"
+          "  assign whole = c ? src : \"none\";\n"
+          "  sub u(.s(c ? \"a value for a port\" : src));\n"
+          "  initial begin\n"
+          "    force f = c ? src : \"none\";\n"
+          "    assign p = c ? \"assigned at length\" : src;\n"
+          "    #1 $display(\"%s|%s|%s|%s\", whole, u.s, f, p);\n"
+          "    c = 0;\n"
+          "    #1 $display(\"%s|%s|%s|%s\", whole, u.s, f, p);\n"
+          "    src = \"a source that grew longer\"; c = 1;\n"
+          "    #1 $display(\"%s|%s|%s|%s\", whole, u.s, f, p);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "a long source|a value for a port|a long source|assigned at length\n"
+      "none|a long source|none|a long source\n"
+      "a source that grew longer|a value for a port|a source that grew "
+      "longer|assigned at length\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ConditionalStringSim, AnElementTakesTheWholeChosenString) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  string fixed[2], dyn[], aa[string], q[$] = {\"z\"};\n"
+          "  string one = \"a long string\", two = \"x\";\n"
+          "  bit c = 1;\n"
+          "  initial begin\n"
+          "    dyn = new[1];\n"
+          "    fixed[0] = c ? one : two;\n"
+          "    fixed[1] <= c ? \"a nonblocking element\" : two;\n"
+          "    dyn[0] = c ? \"a dynamic element\" : one;\n"
+          "    aa[\"k\"] = c ? \"an associative one\" : \"x\";\n"
+          "    q[0] = c ? one : \"x\";\n"
+          "    q.push_back(c ? \"a pushed element\" : two);\n"
+          "    #1 $display(\"%s|%s|%s\", fixed[0], fixed[1], dyn[0]);\n"
+          "    $display(\"%s|%s|%s\", aa[\"k\"], q[0], q[1]);\n"
+          "    c = 0;\n"
+          "    aa[\"k\"] = c ? \"x\" : one;\n"
+          "    dyn[0] = c ? one : two;\n"
+          "    $display(\"%s|%s|%0d\", aa[\"k\"], dyn[0], dyn[0].len());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "a long string|a nonblocking element|a dynamic element\n"
+      "an associative one|a long string|a pushed element\n"
+      "a long string|x|1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ConditionalStringSim, AMemberAndAPropertyTakeTheWholeChosenString) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C;\n"
+                       "  string p = \"ab\";\n"
+                       "  static string sp = \"ab\";\n"
+                       "  function void set(bit c, string v); p = c ? v : "
+                       "\"none\"; endfunction\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  typedef struct { int n; string m; } rec_t;\n"
+                       "  rec_t r;\n"
+                       "  C h = new;\n"
+                       "  string one = \"a long string\";\n"
+                       "  bit c = 1;\n"
+                       "  initial begin\n"
+                       "    r.m = c ? \"a member of a structure\" : one;\n"
+                       "    h.p = c ? one : \"x\";\n"
+                       "    C::sp = c ? \"a static property\" : \"x\";\n"
+                       "    $display(\"%s|%s|%s\", r.m, h.p, C::sp);\n"
+                       "    r.m = c ? one : \"x\";\n"
+                       "    h.set(1, \"set from within a method\");\n"
+                       "    $display(\"%s|%s\", r.m, h.p);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "a member of a structure|a long string|a static property\n"
+            "a long string|set from within a method\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ConditionalStringSim,
+     AnInitializerAReturnedValueAndAnArgumentTakeTheWholeChosenString) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  bit c = 1;\n"
+          "  string first = c ? \"an initial value\" : \"x\";\n"
+          "  function automatic string pick(bit b);\n"
+          "    pick = \"ab\";\n"
+          "    return b ? \"a returned string\" : \"x\";\n"
+          "  endfunction\n"
+          "  function automatic int size(string s); return s.len(); "
+          "endfunction\n"
+          "  initial begin\n"
+          "    automatic string own = c ? \"a value of a block\" : first;\n"
+          "    $display(\"%s|%s\", first, own);\n"
+          "    $display(\"%s|%s\", pick(1), pick(0));\n"
+          "    $display(\"%0d %0d\", size(c ? \"fourteen chars\" : \"x\"), "
+          "size(c ? own : \"x\"));\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "an initial value|a value of a block\n"
+      "a returned string|x\n"
+      "14 18\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ConditionalStringSim,
+     AnAmbiguousConditionGivesEqualStringsOrTheEmptyString) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "module t;\n"
+                "  logic x = 1'bx;\n"
+                "  string a = \"the same text\", b = \"the same text\", o = "
+                "\"other\", r[7];\n"
+                "  initial begin\n"
+                "    foreach (r[i]) r[i] = \"ab\";\n"
+                "    r[0] = x ? a : b;\n"
+                "    r[1] = x ? a : o;\n"
+                "    r[2] = x ? \"the same text\" : a;\n"
+                "    r[3] = x ? a : \"the same text\";\n"
+                "    r[4] = x ? \"a different text\" : a;\n"
+                "    r[5] = x ? a : \"a different text\";\n"
+                "    r[6] = x ? \"equal literals\" : \"equal literals\";\n"
+                "    foreach (r[i]) $display(\"[%s] %0d\", r[i], r[i].len());\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "[the same text] 13\n"
+            "[] 0\n"
+            "[the same text] 13\n"
+            "[the same text] 13\n"
+            "[] 0\n"
+            "[] 0\n"
+            "[equal literals] 14\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
