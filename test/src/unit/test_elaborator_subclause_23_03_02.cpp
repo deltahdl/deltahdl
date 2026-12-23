@@ -263,4 +263,16 @@ TEST(MixedConnectionStyles, OrderedAndImplicitNamedInOneInstanceIsAnError) {
       "ordered and named port connections cannot be mixed", 5, "23.3.2"));
 }
 
+TEST(UnknownInstance, AModuleNamedInAPackageIsReportedWithItsPackage) {
+  ElabFixture f;
+  ElaborateSrc(
+      "package p; int x; endpackage\n"
+      "module top;\n"
+      "  p::nosuch u();\n"
+      "endmodule\n",
+      f, "top");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "unknown module 'p::nosuch'",
+                            3, "23.3.2"));
+}
+
 }  // namespace

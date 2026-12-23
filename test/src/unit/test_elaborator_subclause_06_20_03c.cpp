@@ -326,4 +326,42 @@ TEST(TypeParameterElab, PrefixInAnArgumentWrittenOnAnyStepOfAPathIsJudged) {
   ExpectNoErrorOn(f.diag.Diagnostics(), {10, 11});
 }
 
+TEST(TypeParameterElab, ATypeOfAnUnknownSpecializedPrefixIsRejected) {
+  ElabFixture f;
+  Elaborate(
+      "module child #(type T = int)(); endmodule\n"
+      "module top;\n"
+      "  child #(.T(Nope#(int)::t)) u0();\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "reference to unresolved package or scope 'Nope'",
+                            3, "26.3"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "parameter value assignment for type parameter "
+                            "'T' of 'child' does not name a type",
+                            3, "6.20.3"));
+  EXPECT_TRUE(f.has_errors);
+}
+
+TEST(TypeParameterElab, ASelectThatIsNoPackedRangeNamesNoType) {
+  ElabFixture f;
+  Elaborate(
+      "typedef logic t;\n"
+      "module child #(type T = int)(); endmodule\n"
+      "module top;\n"
+      "  child #(.T(t[3])) u0();\n"
+      "  child #(.T(t[0+:4])) u1();\n"
+      "  child #(.T(t[3-:4])) u2();\n"
+      "  child #(.T(t[3:0])) u3();\n"
+      "endmodule\n",
+      f);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "parameter value assignment for type parameter 'T' of "
+                 "'child' does not name a type",
+                 {4, 5, 6}, "6.20.3");
+  ExpectNoErrorOn(f.diag.Diagnostics(), {7});
+  EXPECT_TRUE(f.has_errors);
+}
+
 }  // namespace

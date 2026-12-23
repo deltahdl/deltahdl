@@ -406,4 +406,24 @@ TEST(UnpackedArrayPortsAndArraysOfInstancesSimulation,
                             4, "23.3.3.5"));
 }
 
+TEST(UnpackedArrayPortsAndArraysOfInstancesSimulation,
+     AConcatenationOfOtherWidthsThanThePortIsCutIntoParts) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module bit1(input i, output o); assign o = i; endmodule\n"
+      "module bit2(input [1:0] i, output [1:0] o); assign o = i; endmodule\n"
+      "module top;\n"
+      "  logic [1:0] a = 2'b10, b = 2'b01;\n"
+      "  logic [2:0] c = 3'b101;\n"
+      "  logic d = 1'b0;\n"
+      "  wire [3:0] y, z;\n"
+      "  bit1 u[3:0](.i({a, b}), .o(y));\n"
+      "  bit2 v[1:0](.i({c, d}), .o(z));\n"
+      "  initial #1 $display(\"%h %h\", y, z);\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_EQ(out, "9 a\n");
+}
+
 }  // namespace

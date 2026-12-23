@@ -4,7 +4,9 @@
 #include <string_view>
 #include <vector>
 
+#include "elaborator/elaborator.h"
 #include "elaborator/rtlir.h"
+#include "fixture_config_unit.h"
 #include "fixture_diagnosed.h"
 #include "helpers_diagnostic_view.h"
 #include "helpers_held_library.h"
@@ -586,6 +588,16 @@ TEST(SeparateCompilationBinding, CellInANestedGenerateIsCheckedBeforeBinding) {
   EXPECT_TRUE(
       ReportedError(BindWithItsCellMissing(kNestedGenerateTop, "nested_top"),
                     "cell 'leaf' was not precompiled", 4, "33.5.3"));
+}
+
+TEST(SeparateCompilationBinding, ATopTheUnitDoesNotHoldIsReportedByName) {
+  ConfigUnit u;
+  ASSERT_TRUE(u.Parse("module top; endmodule\n"));
+  Elaborator elab(u.arena, u.diag, u.cu);
+  const std::vector<std::string_view> kTops = {"top", "nosuch"};
+  EXPECT_EQ(elab.Elaborate(kTops), nullptr);
+  EXPECT_TRUE(ReportedError(u.diag.Diagnostics(),
+                            "top module 'nosuch' not found", 0, ""));
 }
 
 }  // namespace

@@ -214,4 +214,72 @@ TEST(GateArrayElaboration, TwoArraysWithTheirOwnNamesAreAccepted) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(ModuleInstanceArrayElaboration, ANonConstantDimensionIsRejectedAnywhere) {
+  ElabFixture f;
+  Elaborate(
+      "module sub; endmodule\n"
+      "interface ifc; endinterface\n"
+      "program prg; endprogram\n"
+      "module top;\n"
+      "  parameter N = 2;\n"
+      "  int v = 2;\n"
+      "  sub a[v]();\n"
+      "  sub b[$urandom]();\n"
+      "  sub c[2][v]();\n"
+      "  sub d[0:1][0:v]();\n"
+      "  sub e[v:0]();\n"
+      "  ifc i[v]();\n"
+      "  prg p[v]();\n"
+      "  sub g[N]();\n"
+      "  sub h[2][N]();\n"
+      "  sub j[0:1][0:N]();\n"
+      "  ifc k[N]();\n"
+      "  prg q[N]();\n"
+      "endmodule\n",
+      f, "top");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "instance array range bound must be a constant expression",
+                 {7, 8, 9, 10, 11, 12, 13}, "28.3.5");
+  ExpectNoErrorOn(f.diag.Diagnostics(), {14, 15, 16, 17, 18});
+  EXPECT_TRUE(f.has_errors);
+}
+
+TEST(ModuleInstanceArrayElaboration, EveryConstantDimensionMultipliesTheCount) {
+  ElabFixture f;
+  auto* design = Elaborate(
+      "module sub; endmodule\n"
+      "interface ifc; endinterface\n"
+      "program prg; endprogram\n"
+      "module top;\n"
+      "  parameter N = 2;\n"
+      "  sub g[N]();\n"
+      "  sub h[2][N]();\n"
+      "  sub j[0:1][0:N]();\n"
+      "  ifc k[N]();\n"
+      "  prg q[N]();\n"
+      "endmodule\n",
+      f, "top");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  EXPECT_EQ(design->top_modules[0]->children.size(), 2U + 4U + 6U + 2U + 2U);
+}
+
+TEST(ModuleInstanceArrayElaboration, ASizeBelowOneIsRejected) {
+  ElabFixture f;
+  Elaborate(
+      "module sub; endmodule\n"
+      "module top;\n"
+      "  sub a[0]();\n"
+      "  sub b[-1]();\n"
+      "  sub c[2][0]();\n"
+      "  sub d[1]();\n"
+      "endmodule\n",
+      f, "top");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "instance array size must be a positive integer", {3, 4, 5},
+                 "7.4.2");
+  ExpectNoErrorOn(f.diag.Diagnostics(), {6});
+  EXPECT_TRUE(f.has_errors);
+}
+
 }  // namespace

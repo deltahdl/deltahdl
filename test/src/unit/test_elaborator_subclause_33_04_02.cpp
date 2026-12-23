@@ -327,4 +327,52 @@ TEST(ConfigHierarchicalRules, DelegatedCellRuleRebindsOnlyItsSubtree) {
   EXPECT_EQ(BindingsBelow(run, "a2"), "adder/m_gate");
 }
 
+constexpr const char* kTwoLeafsUnderADelegatedCell =
+    "module leaf; endmodule\n"
+    "module leaf; endmodule\n"
+    "module mid; leaf lf(); endmodule\n"
+    "module top; mid m(); endmodule\n"
+    "config c;\n"
+    "  design top;\n"
+    "  instance top.m use lib2.mid:config;\n"
+    "endconfig\n";
+
+TEST(ConfigHierarchicalRules, DelegatedRuleForTheDesignCellItselfApplies) {
+  ConfigUnit u;
+  ASSERT_TRUE(u.Parse(std::string(kTwoLeafsUnderADelegatedCell) +
+                      "config mid;\n"
+                      "  design lib2.mid;\n"
+                      "  instance mid liblist libY lib2;\n"
+                      "endconfig\n"));
+  u.PlaceModulesInLibraries({"libX", "libY", "lib2", "libTop"});
+  ExpectChainBindsChildAndLeaf(u.ElaborateConfig(0), "mid", "lib2", "libY");
+  EXPECT_FALSE(u.diag.HasErrors());
+}
+
+TEST(ConfigHierarchicalRules, DelegatedRulesOutsideTheDesignCellBindNothing) {
+  ConfigUnit u;
+  ASSERT_TRUE(u.Parse(std::string(kTwoLeafsUnderADelegatedCell) +
+                      "config mid;\n"
+                      "  design lib2.mid;\n"
+                      "  default liblist libY;\n"
+                      "  instance mib liblist libX;\n"
+                      "  instance other.lf liblist libX;\n"
+                      "  instance middle.lf liblist libX;\n"
+                      "endconfig\n"));
+  u.PlaceModulesInLibraries({"libX", "libY", "lib2", "libTop"});
+  ExpectChainBindsChildAndLeaf(u.ElaborateConfig(0), "mid", "lib2", "libY");
+  EXPECT_TRUE(ReportedError(u.diag.Diagnostics(),
+                            "instance path 'mib' in config 'mid' does not "
+                            "start at a top-level cell",
+                            12, "33.4.1.3"));
+  EXPECT_TRUE(ReportedError(u.diag.Diagnostics(),
+                            "instance path 'other.lf' in config 'mid' does "
+                            "not start at a top-level cell",
+                            13, "33.4.1.3"));
+  EXPECT_TRUE(ReportedError(u.diag.Diagnostics(),
+                            "instance path 'middle.lf' in config 'mid' does "
+                            "not start at a top-level cell",
+                            14, "33.4.1.3"));
+}
+
 }  // namespace

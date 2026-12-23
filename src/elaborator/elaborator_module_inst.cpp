@@ -1,7 +1,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
 #include <format>
 #include <optional>
 #include <string>
@@ -66,9 +65,6 @@ static DataType ClassScopedOverrideToDataType(const Expr* expr,
                                               DiagEngine& diag, SourceLoc loc) {
   DataType dt;
   if (expr->lhs->kind != ExprKind::kIdentifier) return TypeSpelledBy(expr);
-  if (expr->rhs == nullptr || expr->rhs->kind != ExprKind::kIdentifier) {
-    return dt;
-  }
   if (expr->lhs->has_param_spec) {
     const auto* cls = FindClassDecl(expr->lhs->text, unit);
     if (cls == nullptr) return dt;
@@ -95,8 +91,8 @@ static DataType ClassScopedOverrideToDataType(const Expr* expr,
 
 static bool IsPackedDimSelect(const Expr* expr) {
   return expr != nullptr && expr->kind == ExprKind::kSelect &&
-         expr->index != nullptr && expr->index_end != nullptr &&
-         !expr->is_part_select_plus && !expr->is_part_select_minus;
+         expr->index_end != nullptr && !expr->is_part_select_plus &&
+         !expr->is_part_select_minus;
 }
 
 static const Expr* PeelPackedDimSelects(const Expr* expr,
@@ -155,19 +151,6 @@ DataType TypeParamOverrideToDataType(const Expr* expr,
   if (dt.kind == DataTypeKind::kImplicit) return dt;
   PrependWrittenPackedDims(dt, sels);
   return dt;
-}
-
-static uint32_t EvalInstDimSize(const Expr* left, const Expr* right,
-                                const ScopeMap& scope) {
-  if (left && right) {
-    auto lv = ConstEvalInt(left, scope);
-    auto rv = ConstEvalInt(right, scope);
-    if (lv && rv) return static_cast<uint32_t>(std::abs(*lv - *rv) + 1);
-  } else if (left) {
-    auto v = ConstEvalInt(left, scope);
-    if (v && *v > 0) return static_cast<uint32_t>(*v);
-  }
-  return 0;
 }
 
 namespace {
@@ -231,15 +214,12 @@ void MarkConfigLockedParams(
   }
 }
 
-uint32_t ComputeInstDimSizes(const ModuleItem* item, const ScopeMap& scope,
-                             std::vector<uint32_t>& inst_dim_sizes) {
+uint32_t InstanceCount(const std::vector<InstArrayDim>& dims,
+                       std::vector<uint32_t>& inst_dim_sizes) {
   uint32_t total_instances = 1;
-  for (const auto& [kLeft, kRight] : item->inst_dims) {
-    uint32_t sz = EvalInstDimSize(kLeft, kRight, scope);
-    if (sz > 0) {
-      inst_dim_sizes.push_back(sz);
-      total_instances *= sz;
-    }
+  for (const InstArrayDim& dim : dims) {
+    inst_dim_sizes.push_back(static_cast<uint32_t>(dim.Size()));
+    total_instances *= inst_dim_sizes.back();
   }
   return total_instances;
 }
@@ -324,7 +304,6 @@ bool ConcatElementsUniform(const Expr* conn, uint32_t total,
                            uint32_t port_width, const RtlirModule* mod) {
   if (conn->elements.size() != total) return false;
   for (const Expr* el : conn->elements) {
-    if (!el || el->kind != ExprKind::kIdentifier) return false;
     if (FindSignalWidth(el->text, mod) != port_width) return false;
   }
   return true;
@@ -433,31 +412,41 @@ void PushInstanceArray(const InstArrayDistribCtx& ctx, RtlirModule* mod,
 }
 
 std::vector<InstArrayDim> InstanceArrayDims(const ModuleItem* item,
-                                            const ScopeMap& scope) {
+                                            const ScopeMap& scope,
+                                            DiagEngine& diag) {
   std::vector<InstArrayDim> dims;
   for (const auto& [kLeftExpr, kRightExpr] : item->inst_dims) {
     const std::optional<int64_t> kLeft = ConstEvalInt(kLeftExpr, scope);
-    if (!kLeft) return {};
-    if (kRightExpr == nullptr) {
-      if (*kLeft < 1) return {};
-      dims.push_back({0, *kLeft - 1});
+    const std::optional<int64_t> kRight = kRightExpr == nullptr
+                                              ? std::optional<int64_t>(0)
+                                              : ConstEvalInt(kRightExpr, scope);
+    if (!kLeft || !kRight) {
+      diag.Error(item->loc,
+                 "instance array range bound must be a constant expression",
+                 Subclause("28.3.5"));
+      return {};
+    }
+    if (kRightExpr != nullptr) {
+      dims.push_back({*kLeft, *kRight});
       continue;
     }
-    const std::optional<int64_t> kRight = ConstEvalInt(kRightExpr, scope);
-    if (!kRight) return {};
-    dims.push_back({*kLeft, *kRight});
+    if (*kLeft < 1) {
+      diag.Error(item->loc, "instance array size must be a positive integer",
+                 Subclause("7.4.2"));
+      return {};
+    }
+    dims.push_back({0, *kLeft - 1});
   }
   return dims;
 }
 
 void AppendModuleInstOrArray(const InstArrayDistribCtx& ctx, RtlirModule* mod,
                              const RtlirModuleInst& inst,
-                             const ModuleItem* item, const ScopeMap& scope) {
-  const std::vector<InstArrayDim> kDims = InstanceArrayDims(item, scope);
-  if (kDims.empty()) {
+                             const std::vector<InstArrayDim>& dims) {
+  if (dims.empty()) {
     mod->children.push_back(inst);
   } else {
-    PushInstanceArray(ctx, mod, inst, kDims);
+    PushInstanceArray(ctx, mod, inst, dims);
   }
 }
 
@@ -593,23 +582,17 @@ void Elaborator::ElaborateModuleInst(ModuleItem* item, RtlirModule* mod) {
   CheckCheckerArguments(item, child_decl, mod);
   RecordInstanceNettypeDrivers(inst, item, child_decl, mod);
 
+  const std::vector<InstArrayDim> kDims =
+      InstanceArrayDims(item, parent_scope, diag_);
   std::vector<uint32_t> inst_dim_sizes;
-  uint32_t total_instances =
-      ComputeInstDimSizes(item, parent_scope, inst_dim_sizes);
+  uint32_t total_instances = InstanceCount(kDims, inst_dim_sizes);
   RepeatUnitUwireDrivers(unit_uwire_drivers_, kUwireCounts, total_instances,
                          item->loc, diag_);
 
   CheckInstanceConnections(inst, item, mod, inst_dim_sizes, total_instances);
   inst.attrs = ResolveAttributes(item->attrs, diag_, BuildConstantScope(mod));
-  if (item->inst_range_left && item->inst_range_right &&
-      (!ConstEvalInt(item->inst_range_left, parent_scope) ||
-       !ConstEvalInt(item->inst_range_right, parent_scope))) {
-    diag_.Error(item->loc,
-                "instance array range bound must be a constant expression",
-                Subclause("28.3.5"));
-  }
   InstArrayDistribCtx dctx{arena_, mod, var_array_info_, parent_scope};
-  AppendModuleInstOrArray(dctx, mod, inst, item, parent_scope);
+  AppendModuleInstOrArray(dctx, mod, inst, kDims);
   current_inst_path_ = std::move(saved_inst_path);
   config_inst_path_ = std::move(saved_config_path);
 }

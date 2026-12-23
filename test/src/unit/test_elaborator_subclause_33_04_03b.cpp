@@ -423,4 +423,83 @@ TEST(ConfigParamOverride, HierRefThroughAnInterfaceInstanceIsNoGenerateScope) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ConfigParamApply, AnEmptyUseClauseResetsEveryKindOfParameter) {
+  ElabFixture f;
+  auto* a1 = ConfigElabFirstChild(
+      f,
+      "module adder #(parameter W = 8, parameter D = W * 2,\n"
+      "               localparam L = W + 1, parameter type T = byte);\n"
+      "  T v;\n"
+      "endmodule\n"
+      "module top; adder #(.W(4), .D(5), .T(shortint)) a1(); endmodule\n"
+      "config c;\n"
+      "  design top;\n"
+      "  instance top.a1 use #();\n"
+      "endconfig\n");
+  ASSERT_NE(a1, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  EXPECT_EQ(ResolvedParam(a1, "W"), 8);
+  EXPECT_EQ(ResolvedParam(a1, "D"), 16);
+  EXPECT_EQ(ResolvedParam(a1, "L"), 9);
+  EXPECT_EQ(VariableWidth(a1, "v"), 8U);
+}
+
+TEST(ConfigParamApply, AnInstanceRuleSetsAParameterACellRuleReset) {
+  ElabFixture f;
+  auto* a1 =
+      ConfigElabFirstChild(f,
+                           "module adder #(parameter W); endmodule\n"
+                           "module top; adder #(.W(16)) a1(); endmodule\n"
+                           "config c;\n"
+                           "  design top;\n"
+                           "  cell adder use #();\n"
+                           "  instance top.a1 use #(.W(20));\n"
+                           "endconfig\n");
+  ASSERT_NE(a1, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  EXPECT_EQ(ResolvedParam(a1, "W"), 20);
+}
+
+TEST(ConfigParamApply, ANameReachesTheNearestAncestorCalledExactlyThat) {
+  ElabFixture f;
+  auto* design =
+      ConfigElab(f,
+                 "module leaf #(parameter W = 1); endmodule\n"
+                 "module inner; leaf b(); leaf d(); endmodule\n"
+                 "module mid #(parameter P = 5); inner xa1(); endmodule\n"
+                 "module top; parameter P = 7; mid a1(); endmodule\n"
+                 "config c;\n"
+                 "  design top;\n"
+                 "  instance top.a1.xa1.b use #(.W(a1.P));\n"
+                 "  instance top.a1.xa1.d use #(.W(top.P));\n"
+                 "endconfig\n");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  const RtlirModule* xa1 = ChildAt(ChildAt(design->top_modules[0], 0), 0);
+  ASSERT_NE(ChildAt(xa1, 1), nullptr);
+  EXPECT_EQ(ResolvedParam(ChildAt(xa1, 0), "W"), 5);
+  EXPECT_EQ(ResolvedParam(ChildAt(xa1, 1), "W"), 7);
+}
+
+TEST(ConfigParamOverride, HierRefToAnEnclosingGenerateBlockRejected) {
+  ElabFixture f;
+  ConfigElab(f,
+             "module adder #(parameter W = 8); endmodule\n"
+             "module top;\n"
+             "  if (1) begin : g\n"
+             "    localparam GW = 20;\n"
+             "    if (1) begin : h\n"
+             "      adder a1();\n"
+             "    end\n"
+             "  end\n"
+             "endmodule\n"
+             "config c;\n"
+             "  design top;\n"
+             "  instance top.g.h.a1 use #(.W(g.GW));\n"
+             "endconfig\n");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "passes through a generate scope", 12, "33.4.3"));
+  EXPECT_TRUE(f.has_errors);
+}
+
 }  // namespace

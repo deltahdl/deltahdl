@@ -750,4 +750,45 @@ TEST(ConfigParamApply, UseClauseNamingNoParameterOfAPortListIsRejected) {
   EXPECT_EQ(ResolvedParam(u, "W"), 1);
 }
 
+TEST(ConfigParamApply,
+     ALocalparamThatHoldsNoLiteralIsReportedAtItsDeclaration) {
+  ElabFixture f;
+  ConfigElab(f,
+             "module adder #(parameter W = 8, parameter D = 9); endmodule\n"
+             "module top; endmodule\n"
+             "config c;\n"
+             "  localparam type T = int;\n"
+             "  localparam N = 4 + 4;\n"
+             "  design top;\n"
+             "  instance top.a1 use #(.W(T), .D(N));\n"
+             "endconfig\n");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "config 'c' localparam 'T' is a type, not a "
+                            "literal value",
+                            4, "33.4.3"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "config 'c' localparam 'N' is not assigned a "
+                            "literal value",
+                            5, "33.4.3"));
+  EXPECT_TRUE(f.has_errors);
+}
+
+TEST(ConfigParamApply, ALocalparamWithARangeGivesItsConvertedValue) {
+  ElabFixture f;
+  auto* a1 = ConfigElabFirstChild(
+      f,
+      "module adder #(parameter W = 3, parameter D = 3); endmodule\n"
+      "module top; adder a1(); endmodule\n"
+      "config c;\n"
+      "  localparam [3:0] S = 24;\n"
+      "  localparam U = 24;\n"
+      "  design top;\n"
+      "  instance top.a1 use #(.W(S), .D(U));\n"
+      "endconfig\n");
+  ASSERT_NE(a1, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  EXPECT_EQ(ResolvedParam(a1, "W"), 8);
+  EXPECT_EQ(ResolvedParam(a1, "D"), 24);
+}
+
 }  // namespace

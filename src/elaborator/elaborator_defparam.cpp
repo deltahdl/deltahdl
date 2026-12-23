@@ -44,7 +44,6 @@ static bool CollectPathSteps(const Expr* expr, const ScopeMap& scope,
   }
   if (expr->kind == ExprKind::kSelect) {
     if (!CollectPathSteps(expr->base, scope, out)) return false;
-    if (out.empty()) return false;
     auto index = ConstEvalInt(expr->index, scope);
     if (!index) return false;
     out.back().has_index = true;

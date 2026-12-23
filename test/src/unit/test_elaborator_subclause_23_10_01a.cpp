@@ -732,4 +732,30 @@ TEST(DefparamElaboration, RhsRejectsAHierarchicalReferenceInAnyOperand) {
                  {11, 12, 13, 14, 15, 16, 17, 18}, "23.10.1");
 }
 
+TEST(DefparamElaboration,
+     AnotherModulesParameterInAnArgumentOrElementIsRejected) {
+  ElabFixture f;
+  Elaborate(
+      "module child #(parameter int P = 0)();\n"
+      "endmodule\n"
+      "module other;\n"
+      "  parameter int OUT = 3;\n"
+      "endmodule\n"
+      "module top;\n"
+      "  parameter int K = 3;\n"
+      "  other o();\n"
+      "  child u1(), u2(), u3(), u4();\n"
+      "  defparam u1.P = $pow(2, o.OUT);\n"
+      "  defparam u2.P = {2'b01, o.OUT};\n"
+      "  defparam u3.P = $clog2(K);\n"
+      "  defparam u4.P = {2'b01, K};\n"
+      "endmodule\n",
+      f);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "defparam right-hand side may only reference parameters "
+                 "declared in the same module",
+                 {10, 11}, "23.10.1");
+  ExpectNoErrorOn(f.diag.Diagnostics(), {12, 13});
+}
+
 }  // namespace

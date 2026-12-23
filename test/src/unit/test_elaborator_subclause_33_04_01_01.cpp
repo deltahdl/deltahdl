@@ -142,4 +142,20 @@ TEST(ConfigDesignStatement, ConfigNamingNoDesignIsReportedAtItsDeclaration) {
                             "33.4.1.1"));
 }
 
+TEST(ConfigDesignStatement, AMissingCellOfAConfigInNoLibraryNamesNoLibrary) {
+  ConfigUnit u;
+  ASSERT_TRUE(
+      u.Parse("module m; endmodule\n"
+              "config cfg;\n"
+              "  design missing;\n"
+              "endconfig\n"));
+  u.PlaceConfigInLibrary("");
+  EXPECT_EQ(u.ElaborateConfig(0), nullptr);
+  EXPECT_EQ(ErrorsOf(u.diag.Diagnostics()),
+            "3: config 'cfg' design cell 'missing' not found\n");
+  EXPECT_TRUE(ReportedError(u.diag.Diagnostics(),
+                            "config 'cfg' design cell 'missing' not found", 3,
+                            "33.4.1.1"));
+}
+
 }  // namespace

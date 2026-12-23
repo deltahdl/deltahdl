@@ -691,4 +691,40 @@ TEST(DefparamElaboration, AnUnknownModuleLeavesItsSiblingsPortResized) {
   EXPECT_EQ(children[1].resolved->ports[0].width, 8U);
 }
 
+const RtlirModule* InstanceNamed(const RtlirModule* mod,
+                                 std::string_view name) {
+  if (mod == nullptr) return nullptr;
+  for (const auto& child : mod->children) {
+    if (child.inst_name == name) return child.resolved;
+  }
+  return nullptr;
+}
+
+TEST(DefparamElaboration, AConstantInstanceSelectNamesOneElementOfEachArray) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module leaf; parameter P = 1; endmodule\n"
+      "module sub; leaf c[0:1](); endmodule\n"
+      "module top;\n"
+      "  localparam N = 1;\n"
+      "  if (1) begin : g\n"
+      "  end\n"
+      "  sub u[0:1]();\n"
+      "  defparam u[N].c[0].P = 5;\n"
+      "endmodule\n",
+      f, "top");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  for (const char* u : {"u[0]", "u[1]"}) {
+    for (const char* c : {"c[0]", "c[1]"}) {
+      const RtlirModule* leaf =
+          InstanceNamed(InstanceNamed(design->top_modules[0], u), c);
+      ASSERT_NE(leaf, nullptr) << u << c;
+      const bool kNamed =
+          std::string_view(u) == "u[1]" && std::string_view(c) == "c[0]";
+      EXPECT_EQ(leaf->params[0].resolved_value, kNamed ? 5 : 1) << u << c;
+    }
+  }
+}
+
 }  // namespace

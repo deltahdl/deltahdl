@@ -216,8 +216,7 @@ void EvalConfigLocalparams(const ConfigDecl* cfg, ScopeMap& scope) {
 }
 
 bool HoldsItsLiteralAsWritten(const ConfigLocalparam& lp) {
-  return !lp.is_type && lp.init_expr != nullptr &&
-         IsLiteralKind(lp.init_expr->kind) &&
+  return !lp.is_type && IsLiteralKind(lp.init_expr->kind) &&
          lp.data_type.kind == DataTypeKind::kImplicit &&
          lp.data_type.packed_dim_left == nullptr;
 }
