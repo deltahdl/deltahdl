@@ -819,4 +819,52 @@ TEST(RealConversionSim, AnElementOfAMultidimensionalArrayConvertsToItsType) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(RealConversionSim, AnArrayElementConvertsByAContinuousAssignment) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "package k; real p[2][2]; endpackage\n"
+                "interface ifc; shortreal s[2][2]; real o[2]; endinterface\n"
+                "module c; real a[2]; int n[2][2]; endmodule\n"
+                "module t;\n"
+                "  real x = 1.25;\n"
+                "  int y = 3;\n"
+                "  real r[2], m[2][2];\n"
+                "  c u();\n"
+                "  ifc i();\n"
+                "  if (1) begin : g\n"
+                "    real b[2][2];\n"
+                "    int e[2];\n"
+                "  end\n"
+                "  assign u.a[1] = x;\n"
+                "  assign u.n[1][0] = x;\n"
+                "  assign i.s[0][1] = x;\n"
+                "  assign i.o[1] = y;\n"
+                "  assign r[1] = y;\n"
+                "  assign m[1][0] = y;\n"
+                "  assign g.b[1][1] = y;\n"
+                "  assign g.e[0] = x;\n"
+                "  initial begin\n"
+                "    static realtime b[2][2];\n"
+                "    b[1][0] = 6.5; b[0][1] = y;\n"
+                "    k::p[1][0] = 4.5; k::p[0][1] <= y;\n"
+                "    repeat (2) begin\n"
+                "      #1 $display(\"%.2f %0d %.2f %.2f\", u.a[1], u.n[1][0],\n"
+                "                  i.s[0][1], i.o[1]);\n"
+                "      $display(\"%.2f %.2f %.2f %0d\", r[1], m[1][0], "
+                "g.b[1][1], g.e[0]);\n"
+                "      x = 2.5; y = -7;\n"
+                "    end\n"
+                "    $display(\"%.2f %.2f %.2f %.2f\", b[1][0], b[0][1],\n"
+                "             k::p[1][0], k::p[0][1]);\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "1.25 1 1.25 3.00\n"
+            "3.00 3.00 3.00 1\n"
+            "2.50 3 2.50 -7.00\n"
+            "-7.00 -7.00 -7.00 3\n"
+            "6.50 3.00 4.50 3.00\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
