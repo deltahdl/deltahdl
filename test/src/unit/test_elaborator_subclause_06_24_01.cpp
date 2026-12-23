@@ -7,11 +7,14 @@
 #include <string_view>
 
 #include "elaborator/const_eval.h"
+#include "elaborator/type_eval.h"
 #include "fixture_elaborator.h"
 #include "fixture_evaluator.h"
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
 #include "helpers_rtlir_lookup.h"
+#include "parser/ast_expr.h"
+#include "parser/ast_type.h"
 
 using namespace delta;
 
@@ -657,6 +660,36 @@ TEST(CastElaboration, AVoidCastHasNoConstantValue) {
       "A.6.9"));
   const auto* p = FindParam(design, "m", "P");
   EXPECT_TRUE(p == nullptr || !p->is_resolved);
+}
+
+TEST(CastElaboration, EachKindOfCastHasTheWidthOfItsResult) {
+  DataType half;
+  half.kind = DataTypeKind::kShortint;
+  const TypedefMap kTypedefs{{"half_t", half}};
+  Expr operand;
+  operand.kind = ExprKind::kIntegerLiteral;
+  operand.text = "4'b1100";
+  const auto kWidthOf = [&](std::string_view type) {
+    Expr cast;
+    cast.kind = ExprKind::kCast;
+    cast.text = type;
+    cast.lhs = &operand;
+    return InferExprWidth(&cast, kTypedefs);
+  };
+  EXPECT_EQ(kWidthOf("unsigned"), 4u);
+  EXPECT_EQ(kWidthOf("const"), 4u);
+  EXPECT_EQ(kWidthOf("int"), 32u);
+  EXPECT_EQ(kWidthOf("half_t"), 16u);
+  EXPECT_EQ(kWidthOf("void"), 0u);
+  Expr size;
+  size.kind = ExprKind::kIntegerLiteral;
+  size.text = "4";
+  size.int_val = 4;
+  Expr sized;
+  sized.kind = ExprKind::kCast;
+  sized.lhs = &operand;
+  sized.rhs = &size;
+  EXPECT_EQ(InferExprWidth(&sized, kTypedefs), 4u);
 }
 
 }  // namespace

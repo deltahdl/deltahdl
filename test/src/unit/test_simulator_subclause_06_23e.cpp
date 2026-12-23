@@ -136,6 +136,10 @@ constexpr std::array kOneBitResults = {
     Comparison{"type(!c) == type(logic)", true},
     Comparison{"type(b inside {a, b}) == type(bit)", true},
     Comparison{"type(c inside {a}) == type(bit)", false},
+    Comparison{"type(b inside {[a:s]}) == type(bit)", true},
+    Comparison{"type(b inside {[c:a]}) == type(logic)", true},
+    Comparison{"type(b inside {[a:c]}) == type(logic)", true},
+    Comparison{"type(b inside {b[3:0]}) == type(bit)", true},
 };
 
 constexpr std::array kSelects = {
@@ -729,6 +733,59 @@ TEST(TypeOfExpressionDeclarationSim, DeclarationTakesAClassValuesType) {
       EXPECT_EQ(RunAndGet(kSrc, "n"), value.expected);
     }
   }
+}
+
+TEST(TypeOfExpressionCompareSim, ACastToAConstantOrToAPackagesType) {
+  const std::string kSrc =
+      "package pk;\n"
+      "  typedef logic [4:0] pt;\n"
+      "endpackage\n"
+      "module t;\n"
+      "  typedef struct packed { byte f; logic [2:0] g; } ps_t;\n"
+      "  localparam ps_t PS = '{f: 3, g: 2};\n"
+      "  localparam byte P = 3;\n"
+      "  localparam byte W = 8;\n"
+      "  bit [7:0] b;\n"
+      "  bit [3:0] r;\n"
+      "  initial begin\n"
+      "    if (type(P'(b)) == type(bit [2:0])) r[0] = 1;\n"
+      "    if (type(pk::pt'(b)) == type(logic [4:0])) r[1] = 1;\n"
+      "    if (type(PS.g'(b)) == type(bit [1:0])) r[2] = 1;\n"
+      "    if (type(W'(b)) == type(bit [7:0])) r[3] = 1;\n"
+      "  end\n"
+      "endmodule\n"
+      "typedef bit [7:0] W;\n";
+  EXPECT_EQ(RunAndGet(kSrc, "r"), 15u);
+}
+
+TEST(TypeOfExpressionDeclarationSim, ACastToATypeReferenceInAPackageFunction) {
+  const std::string kSrc =
+      "package p;\n"
+      "  function automatic int f();\n"
+      "    logic a;\n"
+      "    var type(type(a)'(1'b0)) b;\n"
+      "    return $bits(b);\n"
+      "  endfunction\n"
+      "endpackage\n"
+      "module t;\n"
+      "  int r;\n"
+      "  initial r = p::f();\n"
+      "endmodule\n";
+  EXPECT_EQ(RunAndGet(kSrc, "r"), 1u);
+}
+
+TEST(TypeOfExpressionDeclarationSim, InsideAnOpenRangeOrAnArrayIsOneBit) {
+  const std::string kSrc =
+      "module t;\n"
+      "  byte a;\n"
+      "  bit [7:0] b;\n"
+      "  bit [5:0] arr [4];\n"
+      "  var type(b inside {[a:$]}) v;\n"
+      "  var type(b inside {arr}) w;\n"
+      "  int r;\n"
+      "  initial r = $bits(v) * 10 + $bits(w);\n"
+      "endmodule\n";
+  EXPECT_EQ(RunAndGet(kSrc, "r"), 11u);
 }
 
 }  // namespace

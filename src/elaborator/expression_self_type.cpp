@@ -494,8 +494,7 @@ std::optional<DataType> CastToWrittenType(const Expr* cast,
       IsTypeName(target->text, scope.typedefs)) {
     return TypeNameToDataType(target->text);
   }
-  if (target->kind == ExprKind::kMemberAccess && target->is_scope_resolution &&
-      target->lhs != nullptr && target->rhs != nullptr) {
+  if (target->kind == ExprKind::kMemberAccess && target->is_scope_resolution) {
     DataType named;
     named.kind = DataTypeKind::kNamed;
     named.scope_name = target->lhs->text;
