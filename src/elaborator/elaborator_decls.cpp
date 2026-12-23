@@ -434,7 +434,7 @@ PackedRange SignalDeclaredRange(std::string_view name, const RtlirModule* mod,
   FoundSignalDecl decl = FindSignalDecl(name, mod);
   PackedRange implicit = PackedRange::Implicit(decl.width);
   const DataType* dt = decl.dtype;
-  if (!dt || !dt->packed_dim_left || !dt->packed_dim_right) return implicit;
+  if (!dt || !dt->packed_dim_left) return implicit;
   auto left = ConstEvalInt(dt->packed_dim_left, scope);
   auto right = ConstEvalInt(dt->packed_dim_right, scope);
   if (!left || !right) return implicit;

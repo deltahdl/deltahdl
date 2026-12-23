@@ -72,7 +72,7 @@ static bool IsPermittedDpiResultType(const DataType& type) {
     case DataTypeKind::kBit:
     case DataTypeKind::kLogic:
     case DataTypeKind::kReg:
-      return type.packed_dim_left == nullptr && type.extra_packed_dims.empty();
+      return type.packed_dim_left == nullptr;
     default:
       return false;
   }

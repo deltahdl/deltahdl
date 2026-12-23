@@ -320,4 +320,44 @@ TEST(ConfigUseClause, InstanceClauseReachesAnEarlierDeclaredPrimitive) {
   EXPECT_EQ(top->udp_insts[0].decl->library, "gateLib");
 }
 
+TEST(ConfigUseClause, EachUseClauseThatFindsNoCellIsReported) {
+  const auto kReports = ConfigElaborationReports(
+      "module top;\n"
+      "  a_cell a();\n"
+      "  b_cell b();\n"
+      "  c_cell c();\n"
+      "  d_cell d();\n"
+      "endmodule\n"
+      "config cfg;\n"
+      "  design work.top;\n"
+      "  instance top.a use work.inner:config;\n"
+      "  instance top.b use no_b;\n"
+      "  cell c_cell use no_c;\n"
+      "  cell otherLib.d_cell use otherLib.no_d;\n"
+      "endconfig\n"
+      "config inner;\n"
+      "  design work.gone;\n"
+      "endconfig\n");
+  EXPECT_TRUE(ReportedError(kReports,
+                            "unknown module 'a_cell': the configuration binds "
+                            "instance 'top.a' to work.gone, and library "
+                            "'work' holds no cell 'gone'",
+                            2, "33.4.1.6"));
+  EXPECT_TRUE(ReportedError(kReports,
+                            "unknown module 'b_cell': the configuration binds "
+                            "instance 'top.b' to work.no_b, and library "
+                            "'work' holds no cell 'no_b'",
+                            3, "33.4.1.6"));
+  EXPECT_TRUE(ReportedError(kReports,
+                            "unknown module 'c_cell': the configuration binds "
+                            "instance 'top.c' to work.no_c, and library "
+                            "'work' holds no cell 'no_c'",
+                            4, "33.4.1.6"));
+  EXPECT_TRUE(ReportedError(kReports,
+                            "unknown module 'd_cell': the configuration's "
+                            "parent cell's library (work) holds no cell "
+                            "'d_cell' for instance 'top.d'",
+                            5, "33.4.1.5"));
+}
+
 }  // namespace

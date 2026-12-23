@@ -1,5 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <string>
+
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
@@ -107,6 +110,33 @@ TEST(TimeLiteralElaboration, DelayThenCallOfATaskNamedLikeAUnitIsACall) {
              "  task fs; endtask\n"
              "  initial #2 fs;\n"
              "endmodule\n"));
+}
+
+TEST(TimeLiteralElaboration, EachUnitSeparatedFromItsNumberIsRejected) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  initial begin\n"
+      "    #1 s;\n"
+      "    #1 ms;\n"
+      "    #1 us;\n"
+      "    #1 ps;\n"
+      "    #1 fs;\n"
+      "    #1 nope;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  uint32_t line = 3;
+  for (const char* unit : {"'s'", "'ms'", "'us'", "'ps'", "'fs'"}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              std::string(unit) +
+                                  " after the delay 1 is a separate token that "
+                                  "names no task",
+                              line, "5.8"));
+    ++line;
+  }
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "undeclared identifier 'nope'", 8, "23.9"));
 }
 
 }  // namespace

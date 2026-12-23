@@ -90,11 +90,7 @@ void CollectItemInstantiations(const ModuleItem* item,
 
 void CollectBoundNames(const std::vector<BindDirective*>& binds,
                        std::unordered_set<std::string_view>& names) {
-  for (const auto* bd : binds) {
-    if (bd != nullptr && bd->instantiation != nullptr) {
-      names.insert(bd->instantiation->inst_module);
-    }
-  }
+  for (const auto* bd : binds) names.insert(bd->instantiation->inst_module);
 }
 
 bool MayBeAnImplicitTop(

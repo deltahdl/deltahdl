@@ -531,4 +531,36 @@ TEST(GenerateElaboration,
                                    "blk_b_5_u"}));
 }
 
+TEST(GenerateElaboration, EachUnknownDigitOfAnInitializationIsRejected) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module top;\n"
+      "  for (genvar a = 4'bX; a < 3; a = a + 1) begin : l1 end\n"
+      "  for (genvar b = 4'bZ; b < 3; b = b + 1) begin : l2 end\n"
+      "  for (genvar c = 4'b?; c < 3; c = c + 1) begin : l3 end\n"
+      "  for (genvar d = 1'bx + 1; d < 3; d = d + 1) begin : l4 end\n"
+      "  for (genvar e = 1 + 1'bx; e < 3; e = e + 1) begin : l5 end\n"
+      "endmodule\n",
+      f);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "generate-for genvar must hold no x or z bit while the loop "
+                 "is evaluated, and the initialization assignment sets one",
+                 {2, 3, 4, 5, 6}, "27.4");
+}
+
+TEST(GenerateElaboration, ASizedKnownLiteralSetsAndStepsTheGenvar) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module top;\n"
+      "  for (genvar i = 2'd0; i < 3; i = i + 2'd1) begin : g\n"
+      "    logic v;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  EXPECT_EQ(VariableNames(design->top_modules[0]),
+            (std::set<std::string>{"g_0_v", "g_1_v", "g_2_v"}));
+}
+
 }  // namespace

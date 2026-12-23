@@ -154,4 +154,15 @@ TEST(VectorSelect, SelectOverAConcatenationCrossesItsOperands) {
       16, [](uint64_t v) { return ((v & 0x1u) << 1U) | ((v >> 3U) & 0x1u); });
 }
 
+TEST(VectorSelect, AWholeVectorOfAnyRangeCarriesItsBitsInOrder) {
+  ExpectInputSweep(
+      "typedef logic [1:0] pair_t;\n"
+      "package p; parameter int Z = 0; endpackage\n"
+      "module m(input [-1:-2] a, input [0:-1] b, input pair_t [1:0] c,\n"
+      "         input [1:p::Z] d, input [1:0][1:p::Z] e, output [13:0] y);\n"
+      "  assign y = {e, d, c, b, a};\n"
+      "endmodule\n",
+      16384, [](uint64_t v) { return v; });
+}
+
 }  // namespace

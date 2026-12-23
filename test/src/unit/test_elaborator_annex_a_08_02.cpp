@@ -649,4 +649,18 @@ TEST(SubroutineCallElaborationSyntax, AVoidCastOfANameAloneIsJudgedAsACall) {
   EXPECT_EQ(f.diag.ErrorCount(), 2u);
 }
 
+TEST(SubroutineCallExprElaboration, ACallOnASelectHasNoTypeToRefer) {
+  ElabFixture f;
+  ElaborateSrcAllowingParseErrors(
+      "module m;\n"
+      "  int a [2];\n"
+      "  var type(a[0](1)) v;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "an argument list follows the name of a subroutine "
+                            "or a method, not a call or a select",
+                            3, "A.8.2"));
+}
+
 }  // namespace

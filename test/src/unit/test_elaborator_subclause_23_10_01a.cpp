@@ -703,4 +703,33 @@ TEST(DefparamElaboration, LoopIterationCannotTargetTheNextIteration) {
                     7, "23.10.1"));
 }
 
+TEST(DefparamElaboration, RhsRejectsAHierarchicalReferenceInAnyOperand) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module child #(parameter int P = 0)();\n"
+      "endmodule\n"
+      "module other;\n"
+      "  parameter int OUT = 3;\n"
+      "  parameter int A [2] = '{1, 2};\n"
+      "endmodule\n"
+      "module top;\n"
+      "  parameter logic [7:0] K = 8'h5A;\n"
+      "  other o();\n"
+      "  child u1(), u2(), u3(), u4(), u5(), u6(), u7(), u8();\n"
+      "  defparam u1.P = o.OUT + 1;\n"
+      "  defparam u2.P = 1 + o.OUT;\n"
+      "  defparam u3.P = o.A[0];\n"
+      "  defparam u4.P = K[7:o.OUT];\n"
+      "  defparam u5.P = o.OUT ? 1 : 2;\n"
+      "  defparam u6.P = 1 ? o.OUT : 2;\n"
+      "  defparam u7.P = 1 ? 2 : o.OUT;\n"
+      "  defparam u8.P = {o.OUT{1'b1}};\n"
+      "endmodule\n",
+      f);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "defparam right-hand side may only reference parameters "
+                 "declared in the same module",
+                 {11, 12, 13, 14, 15, 16, 17, 18}, "23.10.1");
+}
+
 }  // namespace

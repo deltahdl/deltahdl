@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
@@ -159,6 +161,31 @@ TEST(PortCoercionElaboration, NonAnsiVarInputPortDrivenErrors) {
                             "is declared as an input port and cannot be the "
                             "target of an assignment",
                             3, "23.3.3.2"));
+}
+
+TEST(PortCoercionElaboration, ADrivenInputVariableIsNotCoerced) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module leaf(input var logic a);\n"
+      "  assign a = 1'b1;\n"
+      "endmodule\n"
+      "module top;\n"
+      "  wire w;\n"
+      "  leaf u(.a());\n"
+      "  leaf v(.a(w));\n"
+      "  leaf x(.a(1'b1));\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "variable 'a' is declared as an input port and "
+                            "cannot be the target of an assignment",
+                            2, "23.3.3.2"));
+  for (uint32_t line : {6u, 7u, 8u}) {
+    EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
+                                "port 'a' is declared as input but is driven "
+                                "inside module 'leaf'",
+                                line, "23.3.3.1"));
+  }
 }
 
 }  // namespace

@@ -295,4 +295,25 @@ TEST(UnpackedArrayPortsAndArraysOfInstancesSimulation,
   EXPECT_EQ(out, "out=110100\n");
 }
 
+TEST(UnpackedArrayPortsAndArraysOfInstancesSimulation,
+     AConcatenationSplitsAndAValueOfOnePortsTypeRepeats) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module child(input [3:0] i, output [3:0] o); assign o = i; endmodule\n"
+      "module name(input string s); initial #1 $write(\"%s \", s); endmodule\n"
+      "module top;\n"
+      "  logic [5:0] a = 6'h25;\n"
+      "  logic [1:0] b = 2'b10, c = 2'b01, d = 2'b10;\n"
+      "  string s = \"hi\";\n"
+      "  wire [7:0] y, z;\n"
+      "  child u[1:0](.i({a, b}), .o(y));\n"
+      "  child v[1:0](.i({c, d}), .o(z));\n"
+      "  child w[1:0](.i({a, b}), .o());\n"
+      "  name n[1:0](.s(s));\n"
+      "  initial #2 $display(\"%h %h\", y, z);\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "hi hi 96 66\n");
+}
+
 }  // namespace

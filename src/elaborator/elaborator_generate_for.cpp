@@ -84,17 +84,10 @@ static std::optional<std::string_view> ValidateGenerateForHeader(
   return genvar_name;
 }
 
-static std::optional<int64_t> ComputeIncDecNextValue(
-    const Expr* e, const ScopeMap& loop_scope) {
-  if (e->kind != ExprKind::kUnary && e->kind != ExprKind::kPostfixUnary) {
-    return std::nullopt;
-  }
-  if (!e->lhs || e->lhs->kind != ExprKind::kIdentifier) return std::nullopt;
-  auto it = loop_scope.find(e->lhs->text);
-  if (it == loop_scope.end()) return std::nullopt;
-  if (e->op == TokenKind::kPlusPlus) return it->second + 1;
-  if (e->op == TokenKind::kMinusMinus) return it->second - 1;
-  return std::nullopt;
+static int64_t ComputeIncDecNextValue(const Expr* e,
+                                      const ScopeMap& loop_scope) {
+  const int64_t kValue = loop_scope.at(e->lhs->text);
+  return e->op == TokenKind::kPlusPlus ? kValue + 1 : kValue - 1;
 }
 
 static std::optional<int64_t> ComputeGenerateForNextValue(

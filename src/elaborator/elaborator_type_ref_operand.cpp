@@ -126,14 +126,12 @@ static const ModuleItem* FunctionAmong(const std::vector<ModuleItem*>& items,
 
 static const ModuleItem* PackageFunction(const Expr* scoped,
                                          const CompilationUnit* unit) {
-  if (unit == nullptr || scoped == nullptr ||
-      scoped->kind != ExprKind::kMemberAccess || !scoped->is_scope_resolution ||
-      scoped->lhs == nullptr || scoped->lhs->kind != ExprKind::kIdentifier ||
-      scoped->rhs == nullptr || scoped->rhs->kind != ExprKind::kIdentifier) {
+  if (scoped->kind != ExprKind::kMemberAccess || !scoped->is_scope_resolution ||
+      scoped->lhs->kind != ExprKind::kIdentifier) {
     return nullptr;
   }
   auto pkg = std::ranges::find_if(unit->packages, [&](const PackageDecl* p) {
-    return p != nullptr && p->name == scoped->lhs->text;
+    return p->name == scoped->lhs->text;
   });
   if (pkg == unit->packages.end()) return nullptr;
   return FunctionAmong((*pkg)->items, scoped->rhs->text);

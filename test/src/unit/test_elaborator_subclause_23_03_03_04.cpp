@@ -229,4 +229,32 @@ TEST(InterfacePortConnectionRulesElaboration,
                             11, "23.3.3.4"));
 }
 
+TEST(InterfacePortConnectionRulesElaboration,
+     APackagesTypeNamedLikeAnInterfaceIsNoInterfacePort) {
+  EXPECT_TRUE(
+      ElabOk("package p; typedef logic [3:0] ifc; endpackage\n"
+             "interface ifc; logic s; endinterface\n"
+             "module leaf(output p::ifc v); endmodule\n"
+             "module top; leaf u(); endmodule\n"));
+}
+
+TEST(InterfacePortConnectionRulesElaboration,
+     ASelectOfAVectorIsNoInterfaceInstance) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface ifc; logic s; endinterface\n"
+      "module leaf(ifc p); endmodule\n"
+      "module top;\n"
+      "  logic [3:0] d;\n"
+      "  logic [1:0] e [2];\n"
+      "  leaf u(.p(d[1:0]));\n"
+      "  leaf v(.p(e[0][1]));\n"
+      "endmodule\n",
+      f);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "interface port 'p' must be connected to an interface "
+                 "instance or interface port",
+                 {6, 7}, "23.3.3.4");
+}
+
 }  // namespace

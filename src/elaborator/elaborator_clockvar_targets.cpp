@@ -41,12 +41,11 @@ static bool InterfaceClockvarIsWritable(const CompilationUnit* unit,
 }
 
 bool Elaborator::ExprTargetsWritableClockvar(const Expr* e) const {
-  while (e != nullptr && e->kind == ExprKind::kSelect) e = e->base;
-  if (e == nullptr || e->kind != ExprKind::kMemberAccess) return false;
+  while (e->kind == ExprKind::kSelect) e = e->base;
+  if (e->kind != ExprKind::kMemberAccess) return false;
   std::string_view member = e->rhs->text;
   if (e->lhs->kind == ExprKind::kMemberAccess) {
-    return unit_ != nullptr &&
-           InterfaceClockvarIsWritable(unit_, e->lhs->rhs->text, member);
+    return InterfaceClockvarIsWritable(unit_, e->lhs->rhs->text, member);
   }
   if (e->lhs->kind != ExprKind::kIdentifier) return false;
   auto block_it = clocking_signals_.find(e->lhs->text);

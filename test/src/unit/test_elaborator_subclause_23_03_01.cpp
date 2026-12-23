@@ -276,4 +276,20 @@ TEST(RootedNameElaboration, ARootedNameThroughATopLevelInstanceIsAccepted) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(TopLevelModules, AModuleOnlyABindInstantiatesIsNoTop) {
+  ElabFixture f;
+  auto* design = ElaborateWithPreprocessor(
+      "module probe; endmodule\n"
+      "module cpu; endmodule\n"
+      "module top;\n"
+      "  cpu c();\n"
+      "endmodule\n"
+      "bind cpu probe p();\n",
+      f, "", true);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  ASSERT_EQ(design->top_modules.size(), 1u);
+  EXPECT_TRUE(HasTopNamed(design, "top"));
+}
+
 }  // namespace

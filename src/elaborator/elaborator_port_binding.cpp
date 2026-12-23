@@ -389,14 +389,12 @@ void CheckRefPortsConnected(DiagEngine& diag,
 std::string_view ConnectedInterfaceName(const Expr* conn) {
   if (conn == nullptr) return {};
   if (conn->kind == ExprKind::kIdentifier) return conn->text;
-  if (conn->kind == ExprKind::kMemberAccess && conn->lhs != nullptr &&
-      conn->lhs->kind == ExprKind::kIdentifier && conn->rhs != nullptr &&
-      conn->rhs->kind == ExprKind::kIdentifier) {
+  if (conn->kind == ExprKind::kMemberAccess &&
+      conn->lhs->kind == ExprKind::kIdentifier) {
     return conn->lhs->text;
   }
-  if (conn->kind == ExprKind::kSelect && conn->base != nullptr &&
-      conn->base->kind == ExprKind::kIdentifier && conn->index != nullptr &&
-      conn->index_end == nullptr) {
+  if (conn->kind == ExprKind::kSelect &&
+      conn->base->kind == ExprKind::kIdentifier && conn->index_end == nullptr) {
     return conn->base->text;
   }
   return {};

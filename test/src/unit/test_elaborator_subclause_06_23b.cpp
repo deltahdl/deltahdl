@@ -758,4 +758,25 @@ TEST(TypeOperatorElab, ADeclaredTypeReferenceArgumentIsNotReported) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(TypeOperatorGenerate, AClassesTypedefIsReadThroughATypedefOfTheClass) {
+  auto r = RunGenerateElaboration(
+      "class D;\n"
+      "  typedef int t_i;\n"
+      "endclass\n"
+      "localparam bit SAME = type(D::t_i) == type(int);\n"
+      "module top;\n"
+      "  class C #(parameter SIZE = 1);\n"
+      "    typedef bit [SIZE-1:0] t_a [2];\n"
+      "  endclass\n"
+      "  typedef C#(4) C4;\n"
+      "  typedef D D2;\n"
+      "  case (type(bit [3:0]))\n"
+      "    type(C4::t_a), type(D2::t_i): begin logic a; end\n"
+      "    default: begin logic b; end\n"
+      "  endcase\n"
+      "  if (SAME) begin logic c; end else begin logic d; end\n"
+      "endmodule\n");
+  ExpectBranchesTaken(r, "bc", "ad");
+}
+
 }  // namespace

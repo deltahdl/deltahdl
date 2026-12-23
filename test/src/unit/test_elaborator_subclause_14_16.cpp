@@ -408,4 +408,21 @@ TEST(SyncDriveElab, ASynchronousDriveToAHierarchicalOutputClockvarIsAccepted) {
              "endmodule\n"));
 }
 
+TEST(SyncDriveElab, AMemberThatIsNoClockvarMayBeAssigned) {
+  EXPECT_TRUE(
+      ElabOk("module m;\n"
+             "  logic clk;\n"
+             "  logic [7:0] q;\n"
+             "  struct { logic [7:0] f; } a [2];\n"
+             "  clocking cb @(posedge clk);\n"
+             "    output q;\n"
+             "  endclocking\n"
+             "  initial begin\n"
+             "    struct { logic [7:0] g; } cb;\n"
+             "    cb.g = 1;\n"
+             "    a[0].f = 2;\n"
+             "  end\n"
+             "endmodule\n"));
+}
+
 }  // namespace

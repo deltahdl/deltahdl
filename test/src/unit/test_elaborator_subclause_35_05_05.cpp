@@ -199,4 +199,25 @@ TEST(DpiImportResult, ATypedefOfAnUnpackedStructAsResultIsError) {
   ExpectTypedefResultRefused("typedef struct {bit a;} us_t;", "us_t");
 }
 
+TEST(DpiExportResult, EachOtherSpellingOfAScalarOrARealIsOk) {
+  ElabFixture f;
+  Elaborate(R"(
+    package p;
+      typedef int count_t;
+    endpackage
+    module m;
+      typedef realtime rt_t;
+      typedef reg r_t;
+      import "DPI-C" function rt_t get_rt();
+      import "DPI-C" function r_t get_r();
+      function sv_get(); return 1'b1; endfunction
+      export "DPI-C" function sv_get;
+      function p::count_t sv_count(); return 0; endfunction
+      export "DPI-C" function sv_count;
+    endmodule
+  )",
+            f, "m");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

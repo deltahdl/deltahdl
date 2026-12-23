@@ -59,12 +59,9 @@ void Elaborator::CheckPortCoercion(const RtlirModuleInst& inst, SourceLoc loc) {
 }
 
 void CoerceDrivenInputPorts(RtlirModuleInst& inst, const RtlirModule* parent) {
-  if (inst.resolved == nullptr || parent == nullptr) return;
   std::unordered_set<std::string_view> driven;
   for (const auto& ca : inst.resolved->assigns) {
-    if (ca.lhs && ca.lhs->kind == ExprKind::kIdentifier) {
-      driven.insert(ca.lhs->text);
-    }
+    if (ca.lhs->kind == ExprKind::kIdentifier) driven.insert(ca.lhs->text);
   }
   std::unordered_set<std::string_view> parent_nets;
   for (const auto& net : parent->nets) parent_nets.insert(net.name);
@@ -79,7 +76,7 @@ void CoerceDrivenInputPorts(RtlirModuleInst& inst, const RtlirModule* parent) {
     auto port = std::find_if(ports.begin(), ports.end(), [&](const auto& p) {
       return p.name == binding.port_name;
     });
-    if (port == ports.end() || port->is_var) continue;
+    if (port->is_var) continue;
     binding.direction = Direction::kInout;
   }
 }
