@@ -54,47 +54,87 @@ bool SimParamTypeIsSigned(const DataType& type, const SimContext& ctx) {
   return ctx.FindTypeSigned(TypeChainKey(type));
 }
 
-static const DataType* ParamType(const ClassDecl* decl, size_t i) {
-  if (decl == nullptr || i >= decl->param_types.size() ||
-      i >= decl->params.size() ||
-      decl->type_param_names.count(decl->params[i].first) != 0)
+static const DataType* ParamType(const ClassDecl& decl, size_t i) {
+  if (i >= decl.param_types.size() ||
+      decl.type_param_names.contains(decl.params[i].first))
     return nullptr;
-  return &decl->param_types[i];
+  return &decl.param_types[i];
 }
 
 static void ShapeParamLocal(const DataType* type, Variable* local,
                             SimContext& ctx, Arena& arena) {
   RecordPackedRange(type, local, ctx, arena);
-  if (type != nullptr) local->local_layout = DeclaredTypeLayout(*type, ctx);
+  if (type == nullptr) return;
+  local->local_layout = DeclaredTypeLayout(*type, ctx);
+  local->is_string |= DeclaredTypeIsString(*type, ctx);
 }
 
-void ShapeClassParamLocal(const ClassDecl* decl, size_t i, Variable* local,
-                          SimContext& ctx, Arena& arena) {
-  ShapeParamLocal(ParamType(decl, i), local, ctx, arena);
+static void CreateParamLocal(std::string_view name, const DataType* type,
+                             const Logic4Vec& value, SimContext& ctx,
+                             Arena& arena) {
+  Variable* local = ctx.CreateLocalVariable(name, value.width, value.is_signed);
+  local->is_real = value.is_real;
+  local->is_string = value.is_string;
+  local->value = value;
+  ShapeParamLocal(type, local, ctx, arena);
+}
+
+void CreateClassParamLocal(const ClassDecl& decl, size_t i,
+                           const Logic4Vec& value, SimContext& ctx) {
+  CreateParamLocal(decl.params[i].first, ParamType(decl, i), value, ctx,
+                   ctx.GetArena());
+}
+
+static void BindTypeParam(const ClassTypeInfo& cls, size_t i, SimContext& ctx) {
+  const std::string_view kName = cls.decl->params[i].first;
+  const DataType* actual = cls.param_actuals != nullptr
+                               ? ActualForParam(*cls.param_actuals, i, kName)
+                               : nullptr;
+  if (actual == nullptr || actual->kind == DataTypeKind::kImplicit)
+    actual = TypeParamActual(nullptr, cls.decl, kName);
+  ctx.BindScopeTypeActual(kName, actual);
+}
+
+static std::vector<size_t> ParamsWithAValue(const ClassTypeInfo& cls) {
+  std::vector<size_t> held;
+  for (size_t i = 0; i < cls.decl->params.size(); ++i) held.push_back(i);
+  std::erase_if(held, [&cls](size_t i) {
+    return !cls.static_properties.contains(
+        std::string(cls.decl->params[i].first));
+  });
+  return held;
+}
+
+void BindClassParams(const ClassTypeInfo& cls, SimContext& ctx) {
+  const ClassDecl& decl = *cls.decl;
+  for (size_t i : ParamsWithAValue(cls)) {
+    const std::string_view kName = decl.params[i].first;
+    if (decl.type_param_names.contains(kName)) {
+      BindTypeParam(cls, i, ctx);
+      continue;
+    }
+    if (decl.param_port_unpacked_dims.contains(kName)) continue;
+    CreateClassParamLocal(decl, i, cls.static_properties.at(std::string(kName)),
+                          ctx);
+  }
 }
 
 Logic4Vec ClassParamSizer::Value(size_t i, const Expr* expr, SimContext& ctx,
                                  Arena& arena) {
-  std::string_view name = decl_ != nullptr && i < decl_->params.size()
-                              ? decl_->params[i].first
-                              : "";
-  return Value(name, ParamType(decl_, i), expr, ctx, arena);
+  return Value(decl_->params[i].first, ParamType(*decl_, i), expr, ctx, arena);
 }
 
 static bool TryEnumLiteralDefault(const Expr* expr, SimContext& ctx,
                                   uint64_t& value) {
-  if (expr == nullptr || expr->kind != ExprKind::kIdentifier ||
-      !expr->scope_prefix.empty() || ctx.FindVariable(expr->text) != nullptr) {
+  if (expr->kind != ExprKind::kIdentifier || !expr->scope_prefix.empty() ||
+      ctx.FindVariable(expr->text) != nullptr) {
     return false;
   }
   const EnumTypeInfo* info = ctx.FindEnumTypeDeclaringMember(expr->text, {});
   if (info == nullptr) return false;
-  for (const EnumMemberInfo& m : info->members) {
-    if (m.name != expr->text) continue;
-    value = m.value;
-    return true;
-  }
-  return false;
+  value = std::ranges::find(info->members, expr->text, &EnumMemberInfo::name)
+              ->value;
+  return true;
 }
 
 static Logic4Vec ParamDefaultValue(const Expr* expr, uint32_t width,
@@ -164,8 +204,7 @@ Logic4Vec ClassParamSizer::Value(std::string_view name, const DataType* type,
           ? ParamValueOfType(DataType(), expr, 0, ctx, arena)
           : TypedValue(name, UnderEnclosingTypes(BoundType(*type, name), ctx),
                        expr, ctx, arena);
-  if (!name.empty() && !val.is_real)
-    scope_[name] = static_cast<int64_t>(val.ToUint64());
+  if (!val.is_real) scope_[name] = static_cast<int64_t>(val.ToUint64());
   return val;
 }
 
@@ -215,9 +254,7 @@ std::optional<DataType> ClassParamSizer::TypeParamBound(size_t i) const {
 std::optional<DataType> ClassParamSizer::ElementBound(
     std::string_view name, size_t param_limit, size_t member_limit) const {
   for (size_t i = 0; i < param_limit; ++i) {
-    if (decl_->params[i].first == name &&
-        decl_->type_param_names.count(name) != 0)
-      return TypeParamBound(i);
+    if (decl_->params[i].first == name) return TypeParamBound(i);
   }
   for (size_t k = 0; k < member_limit; ++k) {
     const ClassMember* m = decl_->members[k];
@@ -246,25 +283,17 @@ Logic4Vec ClassParamSizer::TypedValue(std::string_view name,
   return val;
 }
 
-const DataType* ClassParamSizer::TypeParamType(std::string_view name) const {
-  if (decl_ == nullptr || decl_->type_param_names.count(name) == 0)
-    return nullptr;
-  for (size_t i = 0; i < decl_->params.size(); ++i) {
-    if (decl_->params[i].first != name) continue;
-    const DataType* actual = type_actuals_ == nullptr
-                                 ? nullptr
-                                 : ActualForParam(*type_actuals_, i, name);
-    if (actual == nullptr && i < decl_->param_types.size())
-      actual = &decl_->param_types[i];
-    if (actual == nullptr || actual->kind == DataTypeKind::kImplicit)
-      return nullptr;
-    return actual;
-  }
-  return nullptr;
+const DataType* ClassParamSizer::TypeParamType(size_t i) const {
+  const DataType* actual =
+      type_actuals_ == nullptr
+          ? nullptr
+          : ActualForParam(*type_actuals_, i, decl_->params[i].first);
+  if (actual == nullptr) actual = &decl_->param_types[i];
+  return actual->kind == DataTypeKind::kImplicit ? nullptr : actual;
 }
 
 void ClassParamSizer::Record(size_t i, const Logic4Vec& val) {
-  if (decl_ == nullptr || i >= decl_->params.size() || val.is_real) return;
+  if (val.is_real) return;
   scope_[decl_->params[i].first] = static_cast<int64_t>(val.ToUint64());
 }
 
@@ -294,8 +323,6 @@ static void BindTypeParamActuals(ClassObject* obj,
 }
 
 void BindSpecializationTypeParams(ClassObject* obj) {
-  if (obj == nullptr || obj->type == nullptr || obj->type->decl == nullptr)
-    return;
   BindTypeParamActuals(obj, obj->type->param_actuals);
 }
 
@@ -366,7 +393,7 @@ std::vector<DataType> TypesOfTheReader(const std::vector<DataType>& written,
 void ApplyClassParamOverrides(std::string_view var_name, uint64_t handle,
                               SimContext& ctx, Arena& arena) {
   auto* obj = ctx.GetClassObject(handle);
-  if (!obj || !obj->type || !obj->type->decl) return;
+  if (obj == nullptr) return;
   const std::vector<DataType>* actuals =
       ctx.FindVariableClassTypeParams(var_name);
   if (actuals == nullptr) actuals = obj->type->param_actuals;
@@ -378,8 +405,7 @@ void ApplyClassParamOverrides(std::string_view var_name, uint64_t handle,
   for (size_t i = 0; i < params.size(); ++i) {
     const DataType* actual = ActualForParam(*actuals, i, params[i].first);
     if (actual == nullptr || actual->type_ref_expr == nullptr) {
-      auto kept = obj->properties.find(std::string(params[i].first));
-      if (kept != obj->properties.end()) sizer.Record(i, kept->second);
+      sizer.Record(i, obj->properties.at(std::string(params[i].first)));
       MarkIfUnbounded(obj, params[i].first, params[i].second,
                       NamesMarkedParam(obj, params[i].second));
       continue;
@@ -400,9 +426,8 @@ void ApplyClassParamOverrides(std::string_view var_name, uint64_t handle,
   ClassParamSizer body_sizer(obj->type->decl);
   body_sizer.UseTypeActuals(&kTypes);
   ClassParamStorage storage{
-      [obj](std::string_view name) -> const Logic4Vec* {
-        auto it = obj->properties.find(std::string(name));
-        return it != obj->properties.end() ? &it->second : nullptr;
+      [obj](std::string_view name) -> const Logic4Vec& {
+        return obj->properties.at(std::string(name));
       },
       [obj, cls](std::string_view name, const Logic4Vec& value) {
         obj->properties[std::string(name)] = value;
@@ -415,9 +440,8 @@ void ApplyClassParamOverrides(std::string_view var_name, uint64_t handle,
 }
 
 ClassParamStorage ClassStaticStorage(ClassTypeInfo* info) {
-  return {[info](std::string_view name) -> const Logic4Vec* {
-            auto it = info->static_properties.find(std::string(name));
-            return it != info->static_properties.end() ? &it->second : nullptr;
+  return {[info](std::string_view name) -> const Logic4Vec& {
+            return info->static_properties.at(std::string(name));
           },
           [info](std::string_view name, const Logic4Vec& value) {
             info->static_properties[std::string(name)] = value;
@@ -596,9 +620,7 @@ static void BindParamLocal(const BoundParam& param, const Logic4Vec& value,
     BindParamArrayLocal(param.name, param.type, *prop, ctx, arena);
     return;
   }
-  Variable* local = ctx.CreateLocalVariable(param.name, value.width);
-  local->value = value;
-  ShapeParamLocal(param.type, local, ctx, arena);
+  CreateParamLocal(param.name, param.type, value, ctx, arena);
 }
 
 static const std::vector<Expr*>* PortParamDims(const ClassDecl& decl,
@@ -615,22 +637,19 @@ void FoldClassBodyParams(ClassParamSizer sizer,
   for (size_t i = 0; i < decl->params.size(); ++i) {
     std::string_view pname = decl->params[i].first;
     if (decl->type_param_names.count(pname) != 0) {
-      if (const DataType* actual = sizer.TypeParamType(pname))
+      if (const DataType* actual = sizer.TypeParamType(i))
         ctx.BindScopeTypeActual(pname, actual);
       continue;
     }
-    const Logic4Vec* value = storage.header(pname);
-    if (value == nullptr) continue;
-    sizer.Record(i, *value);
-    BindParamLocal({pname, ParamType(decl, i), PortParamDims(*decl, pname)},
-                   *value, storage.sized, ctx, arena);
+    const Logic4Vec& value = storage.header(pname);
+    sizer.Record(i, value);
+    BindParamLocal({pname, ParamType(*decl, i), PortParamDims(*decl, pname)},
+                   value, storage.sized, ctx, arena);
   }
   if (storage.declared_by != nullptr)
     EnterClassDeclaration(*storage.declared_by, ctx);
   for (const auto* m : decl->members) {
-    if (m->kind != ClassMemberKind::kProperty || !m->is_param ||
-        m->init_expr == nullptr || m->data_type.kind == DataTypeKind::kVoid)
-      continue;
+    if (m->kind != ClassMemberKind::kProperty || !m->is_param) continue;
     Logic4Vec value = OwnRhsWords(
         sizer.Value(m->name, &m->data_type, m->init_expr, ctx, arena), arena);
     storage.store(m->name, value);
@@ -640,32 +659,6 @@ void FoldClassBodyParams(ClassParamSizer sizer,
   if (storage.sized != nullptr)
     SizePropertiesReadingParamParts(storage.sized, ctx, arena);
   ctx.PopScope();
-}
-
-std::vector<ClassParamBinding> CollectClassParamBindings(
-    const ClassTypeInfo* cls, SimContext& ctx) {
-  std::vector<ClassParamBinding> bindings;
-  if (cls == nullptr || cls->decl == nullptr) return bindings;
-  for (const auto& [kPname, kPexpr] : cls->decl->params) {
-    ClassParamBinding b{kPname, ctx.FindLocalVariable(kPname),
-                        ctx.FindScopeTypeActual(kPname)};
-    if (b.value != nullptr || b.type != nullptr) bindings.push_back(b);
-    std::string qualified =
-        std::string(cls->decl->name) + "." + std::string(kPname);
-    if (Variable* qv = ctx.FindLocalVariable(qualified)) {
-      auto* key = ctx.GetArena().Create<std::string>(qualified);
-      bindings.push_back({*key, qv, nullptr});
-    }
-  }
-  return bindings;
-}
-
-void RebindClassParamBindings(const std::vector<ClassParamBinding>& bindings,
-                              SimContext& ctx) {
-  for (const ClassParamBinding& b : bindings) {
-    if (b.value != nullptr) ctx.BindLocalVariable(b.name, b.value);
-    if (b.type != nullptr) ctx.BindScopeTypeActual(b.name, b.type);
-  }
 }
 
 static void AddNamedTypedefs(const DataType& type, const SimContext& ctx,
@@ -688,9 +681,8 @@ TypedefMap TypeParamTypes(const ClassDecl* decl,
     std::string_view pname = decl->params[i].first;
     if (decl->type_param_names.count(pname) == 0) continue;
     const DataType* type = ActualForParam(actuals, i, pname);
-    if (type == nullptr && i < decl->param_types.size())
-      type = &decl->param_types[i];
-    if (type == nullptr || type->kind == DataTypeKind::kImplicit) continue;
+    if (type == nullptr) type = &decl->param_types[i];
+    if (type->kind == DataTypeKind::kImplicit) continue;
     types.emplace(pname, *type);
     AddNamedTypedefs(*type, ctx, types);
   }

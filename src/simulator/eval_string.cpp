@@ -473,10 +473,8 @@ void MarkStringProperty(Logic4Vec& value, const ClassTypeInfo* type,
 }
 
 static bool IsNamePath(const Expr* e) {
-  if (e == nullptr) return false;
   if (e->kind == ExprKind::kIdentifier) return true;
   return e->kind == ExprKind::kMemberAccess && !e->is_scope_resolution &&
-         e->rhs != nullptr && e->rhs->kind == ExprKind::kIdentifier &&
          IsNamePath(e->lhs);
 }
 

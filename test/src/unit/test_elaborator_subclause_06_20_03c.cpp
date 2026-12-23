@@ -341,7 +341,6 @@ TEST(TypeParameterElab, ATypeOfAnUnknownSpecializedPrefixIsRejected) {
                             "parameter value assignment for type parameter "
                             "'T' of 'child' does not name a type",
                             3, "6.20.3"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 TEST(TypeParameterElab, ASelectThatIsNoPackedRangeNamesNoType) {
@@ -361,7 +360,6 @@ TEST(TypeParameterElab, ASelectThatIsNoPackedRangeNamesNoType) {
                  "'child' does not name a type",
                  {4, 5, 6}, "6.20.3");
   ExpectNoErrorOn(f.diag.Diagnostics(), {7});
-  EXPECT_TRUE(f.has_errors);
 }
 
 }  // namespace

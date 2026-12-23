@@ -20,7 +20,6 @@ struct ClassTypeInfo;
 struct DataType;
 struct Expr;
 class SimContext;
-struct Variable;
 
 uint32_t SimParamTypeWidth(const DataType& type, const ScopeMap& scope,
                            const SimContext& ctx);
@@ -47,7 +46,7 @@ class ClassParamSizer {
     type_actuals_ = actuals;
   }
 
-  const DataType* TypeParamType(std::string_view name) const;
+  const DataType* TypeParamType(size_t i) const;
 
  private:
   DataType BoundType(const DataType& type, std::string_view name) const;
@@ -70,25 +69,17 @@ class ClassParamSizer {
   const std::vector<DataType>* type_actuals_ = nullptr;
 };
 
-struct ClassParamBinding {
-  std::string_view name;
-  Variable* value = nullptr;
-  const DataType* type = nullptr;
-};
 void MarkUnboundedClassParams(ClassObject* obj, const ClassDecl* decl);
 
-void ShapeClassParamLocal(const ClassDecl* decl, size_t i, Variable* local,
-                          SimContext& ctx, Arena& arena);
+void CreateClassParamLocal(const ClassDecl& decl, size_t i,
+                           const Logic4Vec& value, SimContext& ctx);
+
+void BindClassParams(const ClassTypeInfo& cls, SimContext& ctx);
 
 uint32_t OuterParamPartsWidth(const DataType& type, const ClassDecl& decl,
                               SimContext& ctx);
 
-std::vector<ClassParamBinding> CollectClassParamBindings(
-    const ClassTypeInfo* cls, SimContext& ctx);
-void RebindClassParamBindings(const std::vector<ClassParamBinding>& bindings,
-                              SimContext& ctx);
-
-using ParamValueLookup = std::function<const Logic4Vec*(std::string_view)>;
+using ParamValueLookup = std::function<const Logic4Vec&(std::string_view)>;
 using ParamValueStore = std::function<void(std::string_view, const Logic4Vec&)>;
 
 struct ClassParamStorage {

@@ -843,4 +843,46 @@ TEST(SuperSimulation, SuperReachesTheEventsMailboxesAndSemaphoresOfTheBase) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(SuperSim, TheArgumentsOfASuperCallAreReadInTheCallingClass) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class A;\n"
+          "  function int g(int a); return a + 100; endfunction\n"
+          "endclass\n"
+          "class B extends A;\n"
+          "  int x = 1;\n"
+          "  function int f(int a); return a; endfunction\n"
+          "  function void put(output int o); o = 7; endfunction\n"
+          "  function automatic void bump(ref int r); r = r + 10; endfunction\n"
+          "endclass\n"
+          "class D extends B;\n"
+          "  int x = 2;\n"
+          "  function int own(); return super.f(x); endfunction\n"
+          "  function int base(); return super.f(super.x); endfunction\n"
+          "  function int far(); return super.g(x); endfunction\n"
+          "  task late(output int o); o = super.f(x) * 10 + super.f(super.x); "
+          "endtask\n"
+          "  function void change();\n"
+          "    super.bump(x);\n"
+          "    $display(\"%0d %0d\", x, super.x);\n"
+          "    super.put(x);\n"
+          "    $display(\"%0d %0d\", x, super.x);\n"
+          "  endfunction\n"
+          "endclass\n"
+          "module t;\n"
+          "  D d = new;\n"
+          "  int r;\n"
+          "  initial begin\n"
+          "    $display(\"%0d %0d %0d\", d.own(), d.base(), d.far());\n"
+          "    d.late(r);\n"
+          "    $display(\"%0d\", r);\n"
+          "    d.change();\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "2 1 102\n21\n12 1\n7 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

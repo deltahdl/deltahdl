@@ -32,7 +32,6 @@
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_class_element_queue.h"
 #include "simulator/eval_class_params.h"
-#include "simulator/eval_class_scope_types.h"
 #include "simulator/eval_class_sync.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/evaluation.h"
@@ -183,32 +182,20 @@ static void InitStaticProperties(ClassTypeInfo* info, SimContext& ctx,
   }
 }
 
-static void BindStaticInitValueParams(const ClassTypeInfo* info,
-                                      SimContext& ctx) {
-  const ClassDecl* decl = info->decl;
-  for (size_t i = 0; i < decl->params.size(); ++i) {
-    std::string_view pname = decl->params[i].first;
-    if (decl->type_param_names.count(pname) != 0 ||
-        decl->param_port_unpacked_dims.count(pname) != 0)
-      continue;
-    auto entry = info->static_properties.find(std::string(pname));
-    if (entry == info->static_properties.end()) continue;
-    auto* v = ctx.CreateLocalVariable(pname, entry->second.width);
-    v->value = entry->second;
-    ShapeClassParamLocal(decl, i, v, ctx, ctx.GetArena());
-  }
+static void InitStaticsUnderParams(ClassTypeInfo* info, SimContext& ctx,
+                                   Arena& arena) {
+  if (!info->package.empty()) ctx.PushScope(info->package);
+  ctx.PushScope();
+  BindClassParams(*info, ctx);
+  InitStaticProperties(info, ctx, arena);
+  ctx.PopScope();
+  if (!info->package.empty()) ctx.PopScope();
 }
 
 void InitSpecializationStaticProperties(ClassTypeInfo* spec, SimContext& ctx,
                                         Arena& arena) {
   CreateStaticProperties(spec, arena);
-  if (!spec->package.empty()) ctx.PushScope(spec->package);
-  ctx.PushScope();
-  BindStaticInitTypeActuals(spec, ctx);
-  BindStaticInitValueParams(spec, ctx);
-  InitStaticProperties(spec, ctx, arena);
-  ctx.PopScope();
-  if (!spec->package.empty()) ctx.PopScope();
+  InitStaticsUnderParams(spec, ctx, arena);
 }
 
 static bool IsRealKind(DataTypeKind kind) {
@@ -929,13 +916,7 @@ void Lowerer::RegisterModuleClassDecl(const RtlirModule* mod,
 void Lowerer::InitClassStaticProperties(const ClassDecl* cls) {
   ClassTypeInfo* info = ctx_.FindClassType(cls->name);
   if (info == nullptr || info->decl != cls) return;
-  if (!info->package.empty()) ctx_.PushScope(info->package);
-  ctx_.PushScope();
-  BindStaticInitTypeActuals(info, ctx_);
-  BindStaticInitValueParams(info, ctx_);
-  InitStaticProperties(info, ctx_, arena_);
-  ctx_.PopScope();
-  if (!info->package.empty()) ctx_.PopScope();
+  InitStaticsUnderParams(info, ctx_, arena_);
 }
 
 void Lowerer::LowerClassDecl(const ClassDecl* cls,

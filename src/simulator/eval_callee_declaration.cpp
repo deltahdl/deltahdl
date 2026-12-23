@@ -23,10 +23,8 @@ CalleeDeclaration Undeclared() {
 }
 
 bool IsNamePath(const Expr* e) {
-  if (e == nullptr) return false;
   if (e->kind == ExprKind::kIdentifier) return true;
   return e->kind == ExprKind::kMemberAccess && !e->is_scope_resolution &&
-         e->rhs != nullptr && e->rhs->kind == ExprKind::kIdentifier &&
          IsNamePath(e->lhs);
 }
 
@@ -47,8 +45,7 @@ CalleeDeclaration BareCalleeDeclaration(const Expr* callee, SimContext& ctx,
     return {&func->return_type, nullptr, ctx.SubroutinePackage(func)};
   const ClassObject* self = ctx.CurrentThis();
   if (self == nullptr) return Undeclared();
-  const ClassTypeInfo* running = ctx.CurrentMethodClass();
-  return MethodDeclaration(running != nullptr ? running : self->type,
+  return MethodDeclaration(self->LevelRunning(ctx.CurrentMethodClass()),
                            callee->text);
 }
 
@@ -66,21 +63,13 @@ CalleeDeclaration ScopedCalleeDeclaration(std::string_view scope,
 }  // namespace
 
 const ClassTypeInfo* ClassReachedBySuper(const SimContext& ctx) {
-  const ClassTypeInfo* running = ctx.CurrentMethodClass();
-  if (running != nullptr) return running->parent;
-  const ClassObject* self = ctx.CurrentThis();
-  return self != nullptr && self->type != nullptr ? self->type->parent
-                                                  : nullptr;
+  return ctx.CurrentMethodClass()->parent;
 }
 
 const ClassTypeInfo* ClassBehindHandle(const Expr* base, SimContext& ctx,
                                        Arena& arena) {
   if (base->kind == ExprKind::kIdentifier && base->text == "super")
     return ClassReachedBySuper(ctx);
-  if (base->kind == ExprKind::kIdentifier && base->text == "this") {
-    const ClassObject* self = ctx.CurrentThis();
-    return self != nullptr ? self->type : nullptr;
-  }
   if (!IsNamePath(base)) return nullptr;
   const ClassObject* obj =
       ctx.GetClassObject(EvalExpr(base, ctx, arena).ToUint64());
@@ -91,10 +80,6 @@ CalleeDeclaration DeclarationOfCallee(const Expr* callee, SimContext& ctx,
                                       Arena& arena) {
   if (callee->kind == ExprKind::kIdentifier)
     return BareCalleeDeclaration(callee, ctx, arena);
-  if (callee->kind != ExprKind::kMemberAccess || callee->lhs == nullptr ||
-      callee->rhs == nullptr || callee->rhs->kind != ExprKind::kIdentifier) {
-    return Undeclared();
-  }
   if (!callee->is_scope_resolution) {
     return MethodDeclaration(ClassBehindHandle(callee->lhs, ctx, arena),
                              callee->rhs->text);

@@ -1,11 +1,14 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 
 #include "common/types.h"
 #include "simulator/eval_class_sync.h"
+#include "simulator/instance_prefix_override.h"
 #include "simulator/scope.h"
 #include "simulator/sim_context.h"
 
@@ -21,25 +24,36 @@ struct FunctionArg;
 struct ModuleItem;
 class Arena;
 
-bool& CalleeOwnsThisFlag();
+inline bool& CalleeOwnsThisFlag() {
+  static thread_local bool flag = false;
+  return flag;
+}
 
 inline bool& CalleeOwnsClassFlag() {
   static thread_local bool flag = false;
   return flag;
 }
 
-class CalleeOwnsClassScope {
+class CalleeOwnership {
  public:
-  explicit CalleeOwnsClassScope(bool owns) : previous_(CalleeOwnsClassFlag()) {
-    CalleeOwnsClassFlag() = owns;
+  CalleeOwnership(bool owns_this, bool owns_class)
+      : owned_this_(CalleeOwnsThisFlag()), owned_class_(CalleeOwnsClassFlag()) {
+    CalleeOwnsThisFlag() = owns_this;
+    CalleeOwnsClassFlag() = owns_class;
   }
-  ~CalleeOwnsClassScope() { CalleeOwnsClassFlag() = previous_; }
-  CalleeOwnsClassScope(const CalleeOwnsClassScope&) = delete;
-  CalleeOwnsClassScope& operator=(const CalleeOwnsClassScope&) = delete;
+  ~CalleeOwnership() {
+    CalleeOwnsThisFlag() = owned_this_;
+    CalleeOwnsClassFlag() = owned_class_;
+  }
+  CalleeOwnership(const CalleeOwnership&) = delete;
+  CalleeOwnership& operator=(const CalleeOwnership&) = delete;
 
  private:
-  bool previous_;
+  bool owned_this_;
+  bool owned_class_;
 };
+
+bool CalleeOwnsThis(const ModuleItem& func, SimContext& ctx);
 
 class CalleeScopeAside {
  public:
@@ -81,6 +95,39 @@ class CalleeScopeAside {
   bool class_set_aside_ = false;
 };
 
+class DeclarationThis {
+ public:
+  explicit DeclarationThis(SimContext& ctx)
+      : ctx_(ctx), without_object_(CalleeOwnsClassFlag()) {
+    if (without_object_) ctx_.PushThis(nullptr);
+  }
+  ~DeclarationThis() {
+    if (without_object_) ctx_.PopThis();
+  }
+  DeclarationThis(const DeclarationThis&) = delete;
+  DeclarationThis& operator=(const DeclarationThis&) = delete;
+
+ private:
+  SimContext& ctx_;
+  bool without_object_;
+};
+
+class DeclarationScopeBelow {
+ public:
+  DeclarationScopeBelow(const ModuleItem* func, SimContext& ctx);
+  ~DeclarationScopeBelow();
+  DeclarationScopeBelow(const DeclarationScopeBelow&) = delete;
+  DeclarationScopeBelow& operator=(const DeclarationScopeBelow&) = delete;
+
+ private:
+  SimContext& ctx_;
+  DeclarationThis object_;
+  CalleeOwnership kept_{false, false};
+  std::optional<InstancePrefixOverride> in_callee_;
+};
+
+Expr* ActualOf(const ModuleItem* func, const Expr* call, size_t formal);
+
 uint32_t ElementIndexAt(const ArrayInfo& info, uint32_t k);
 
 uint32_t ArrayElementCount(const ArrayInfo& info);
@@ -110,8 +157,8 @@ SyncHandle SyncActualOf(const FunctionArg& param, const Expr* actual,
 void BindRefSyncFormal(const FunctionArg& param, const Expr* actual,
                        const ModuleItem* func, SimContext& ctx, Arena& arena);
 
-bool TryBindEventFormal(const Expr* call, int arg_index,
-                        const FunctionArg& param, SimContext& ctx);
+bool TryBindEventFormal(const Expr* actual, const FunctionArg& param,
+                        SimContext& ctx);
 
 FunctionArg FoldedFormal(const FunctionArg& formal, SimContext& ctx,
                          Arena& arena);

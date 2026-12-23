@@ -5,73 +5,78 @@
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "simulator/class_object.h"
-#include "simulator/eval_class_params.h"
+#include "simulator/class_specialization.h"
+#include "simulator/eval_callee_declaration.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 
 namespace delta {
 
-void RunStaticMethodInClassScope(ClassMethodTarget target, const Expr* expr,
-                                 SimContext& ctx, Arena& arena,
-                                 Logic4Vec& out) {
-  auto params = CollectClassParamBindings(target.param_cls, ctx);
-  ctx.PushScope();
-  RebindClassParamBindings(params, ctx);
-  ctx.PushMethodClass(target.param_cls);
-  ExecClassMethod(target, expr, ctx, arena, out);
-  WritebackOutputArgs(target.method, expr, ctx, arena);
-  ctx.PopMethodClass();
-  ctx.PopScope();
-}
-
-bool TryEvalEnclosingStaticCall(const Expr* expr, SimContext& ctx, Arena& arena,
-                                Logic4Vec& out) {
-  const ClassTypeInfo* cls = ctx.CurrentMethodClass();
-  if (!cls) return false;
-  std::string name(expr->callee);
-  for (const ClassTypeInfo* t = cls; t != nullptr; t = t->parent) {
-    auto it = t->methods.find(name);
-    if (it == t->methods.end()) continue;
-    if (!it->second->is_static_method) return false;
-    RunStaticMethodInClassScope({it->second, t}, expr, ctx, arena, out);
+bool FindMethodAlong(const ClassTypeInfo* cls, std::string_view name,
+                     InstanceMethodInfo& info) {
+  const std::string kName(name);
+  for (; cls != nullptr; cls = cls->parent) {
+    auto it = cls->methods.find(kName);
+    if (it == cls->methods.end()) continue;
+    info.method = it->second;
+    info.owner = cls;
     return true;
   }
   return false;
 }
 
+ClassTypeInfo* ClassOfScope(const Expr* scope, SimContext& ctx, Arena& arena) {
+  if (ClassTypeInfo* spec = ScopeNamedSpecialization(scope, ctx, arena))
+    return spec;
+  const std::string_view kKey = ScopedClassKey(scope, arena);
+  ClassTypeInfo* named = ctx.FindClassType(kKey);
+  return named != nullptr ? named : ClassNamedByTypeParam(kKey, ctx, arena);
+}
+
+bool ResolveMethodOnRunningObject(std::string_view name, SimContext& ctx,
+                                  InstanceMethodInfo& info) {
+  ClassObject* self = ctx.CurrentThis();
+  if (self == nullptr) return false;
+  info.obj = self;
+  info.method = self->ResolveVirtualMethod(name, &info.owner);
+  if (info.method == nullptr) {
+    info.method = self->ResolveMethodForType(
+        name, self->LevelRunning(ctx.CurrentMethodClass()), &info.owner);
+  }
+  return info.method != nullptr;
+}
+
+bool ResolveMethodThroughSuper(std::string_view name, SimContext& ctx,
+                               InstanceMethodInfo& info) {
+  info.obj = ctx.CurrentThis();
+  return FindMethodAlong(ClassReachedBySuper(ctx), name, info);
+}
+
+bool TryEvalEnclosingStaticCall(const Expr* expr, SimContext& ctx, Arena& arena,
+                                Logic4Vec& out) {
+  InstanceMethodInfo info;
+  if (!FindMethodAlong(ctx.CurrentMethodClass(), expr->callee, info) ||
+      !info.method->is_static_method)
+    return false;
+  out = RunInstanceMethod(info, expr, ctx, arena);
+  return true;
+}
+
 bool TryEvalEnclosingInstanceCall(const Expr* expr, SimContext& ctx,
                                   Arena& arena, Logic4Vec& out) {
   MethodCallParts parts;
-  if (ExtractMethodCallParts(expr, parts)) return false;
-  if (expr->callee.empty()) return false;
-  ClassObject* self = ctx.CurrentThis();
-  const ClassTypeInfo* enclosing = ctx.CurrentMethodClass();
-  if (!self || !enclosing) return false;
-
-  const ClassTypeInfo* defining = nullptr;
-  ModuleItem* method = self->ResolveVirtualMethod(expr->callee, &defining);
-  if (!method)
-    method = self->ResolveMethodForType(expr->callee, enclosing, &defining);
-  if (!method) return false;
-
-  if (method->is_static_method) {
-    RunStaticMethodInClassScope({method, defining}, expr, ctx, arena, out);
-    return true;
-  }
-  ctx.PushMethodClass(defining);
-  out = ExecInstanceMethodCall(method, self, expr, ctx, arena);
-  ctx.PopMethodClass();
+  InstanceMethodInfo info;
+  if (ExtractMethodCallParts(expr, parts) ||
+      !ResolveMethodOnRunningObject(expr->callee, ctx, info))
+    return false;
+  out = RunInstanceMethod(info, expr, ctx, arena);
   return true;
 }
 
 const ClassTypeInfo* PackageQualifiedClassOf(const Expr* expr, SimContext& ctx,
                                              std::string_view& member) {
-  if (expr == nullptr || expr->kind != ExprKind::kMemberAccess ||
-      !expr->is_scope_resolution || expr->rhs == nullptr ||
-      expr->rhs->kind != ExprKind::kIdentifier) {
-    return nullptr;
-  }
+  if (!expr->is_scope_resolution) return nullptr;
   const Expr* scope = expr->lhs;
   if (scope->kind != ExprKind::kMemberAccess) return nullptr;
   const ClassTypeInfo* cls =

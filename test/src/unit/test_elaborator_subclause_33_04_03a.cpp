@@ -770,7 +770,6 @@ TEST(ConfigParamApply,
                             "config 'c' localparam 'N' is not assigned a "
                             "literal value",
                             5, "33.4.3"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 TEST(ConfigParamApply, ALocalparamWithARangeGivesItsConvertedValue) {

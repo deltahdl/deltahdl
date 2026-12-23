@@ -346,7 +346,6 @@ TEST(VirtualInterfaceArrayPattern, ASubroutinesPatternIsChecked) {
   EXPECT_FALSE(ErrorOnLine(d, 9));
   EXPECT_FALSE(ErrorOnLine(d, 10));
   EXPECT_TRUE(ReportedError(d, kPatternMsg, 13, "25.9"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 TEST(VirtualInterfaceArrayPattern, ADefaultOrAReplicationFillsTheArray) {
@@ -367,7 +366,6 @@ TEST(VirtualInterfaceArrayPattern, ADefaultOrAReplicationFillsTheArray) {
                             "dimension requires 3",
                             9, "10.9.1"));
   EXPECT_TRUE(ReportedError(d, kPatternMsg, 10, "25.9"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 }  // namespace

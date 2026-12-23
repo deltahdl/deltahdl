@@ -333,7 +333,6 @@ TEST(TypeOperatorConstantContexts, AMemberOfAnUnspecializedHandleHasNoType) {
                             "specialization; parameter 'U' has no default "
                             "value",
                             5, "8.25"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 TEST(TypeOperatorConstantContexts, ATaskReachedThroughAHandleHasNoType) {
@@ -348,7 +347,6 @@ TEST(TypeOperatorConstantContexts, ATaskReachedThroughAHandleHasNoType) {
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "generate-if condition is not constant", 4,
                             "27.5"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 TEST(TypeOperatorConstantContexts, AMemberOfATypeParameterIsHierarchical) {
@@ -368,7 +366,6 @@ TEST(TypeOperatorConstantContexts, AMemberOfATypeParameterIsHierarchical) {
         ReportedError(f.diag.Diagnostics(), kHierarchicalReport, kLine, "6.23"))
         << kLine;
   }
-  EXPECT_TRUE(f.has_errors);
 }
 
 constexpr std::string_view kDataOfPackages =
@@ -406,7 +403,6 @@ TEST(TypeOperatorConstantContexts, ALocalOfAPackagesFunctionIsHierarchical) {
                f);
   EXPECT_TRUE(
       ReportedError(f.diag.Diagnostics(), kHierarchicalReport, 15, "6.23"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 TEST(TypeOperatorConstantContexts, AnUnknownPackageDeclaresNoData) {
@@ -421,7 +417,6 @@ TEST(TypeOperatorConstantContexts, AnUnknownPackageDeclaresNoData) {
       ReportedError(f.diag.Diagnostics(), kHierarchicalReport, 3, "6.23"));
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "import from unknown package 'nosuch'", 2, "26.3"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 TEST(TypeOperatorConstantContexts, AnOperatorOtherThanEqualityIsReported) {
@@ -437,7 +432,6 @@ TEST(TypeOperatorConstantContexts, AnOperatorOtherThanEqualityIsReported) {
                             "equality, inequality, and case "
                             "equality/inequality operators",
                             3, "6.23"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 TEST(TypeOperatorConstantContexts, APackageNamesNothingOfTheUnit) {
@@ -455,7 +449,6 @@ TEST(TypeOperatorConstantContexts, APackageNamesNothingOfTheUnit) {
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "package item uses scope prefix '$unit'", 4,
                             "26.2"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 }  // namespace

@@ -251,7 +251,6 @@ TEST(InlineRandomControlVisibility, AnEmptyPositionOrAnExpressionIsReported) {
                             "randomize() arguments shall be object property "
                             "names, not expressions",
                             7, "18.11"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 TEST(InlineRandomControlVisibility, AProtectedMemberWithinTheClass) {

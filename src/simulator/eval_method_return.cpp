@@ -1,6 +1,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "common/types.h"
 #include "elaborator/const_eval.h"
@@ -18,47 +19,33 @@
 
 namespace delta {
 
-static const ClassTypeInfo* MethodDeclaringClass(const ModuleItem* method,
-                                                 SimContext& ctx) {
-  const ClassObject* self = ctx.CurrentThis();
-  for (const ClassTypeInfo* t = self ? self->type : nullptr; t; t = t->parent) {
-    for (const auto& [kName, kM] : t->methods) {
-      if (kM == method) return t;
-    }
-  }
-  return nullptr;
-}
-
-ScopeMap ClassConstantScope(const ClassTypeInfo* cls, SimContext& ctx) {
-  ScopeMap scope;
-  auto bind = [&](std::string_view pname) {
-    auto held = cls->static_properties.find(std::string(pname));
-    if (held != cls->static_properties.end()) {
-      scope[pname] = static_cast<int64_t>(held->second.ToUint64());
-    } else if (auto* var = ctx.FindVariable(pname)) {
-      scope[pname] = static_cast<int64_t>(var->value.ToUint64());
-    }
-  };
-  for (const auto& [kPname, kPexpr] : cls->decl->params) bind(kPname);
+ScopeMap ClassConstantScope(const ClassTypeInfo* cls) {
+  std::vector<std::string_view> names;
+  for (const auto& [kPname, kPexpr] : cls->decl->params)
+    names.push_back(kPname);
   for (const auto* m : cls->decl->members) {
-    if (m->kind == ClassMemberKind::kProperty && m->is_param) bind(m->name);
+    if (m->kind == ClassMemberKind::kProperty && m->is_param)
+      names.push_back(m->name);
+  }
+  std::erase_if(names, [cls](std::string_view name) {
+    return !cls->static_properties.contains(std::string(name));
+  });
+  ScopeMap scope;
+  for (std::string_view name : names) {
+    scope[name] = static_cast<int64_t>(
+        cls->static_properties.at(std::string(name)).ToUint64());
   }
   return scope;
 }
 
-static uint32_t ComputeMethodReturnWidth(const ModuleItem* method,
-                                         const DataType& type, SimContext& ctx,
-                                         const ClassTypeInfo* param_cls) {
-  if (param_cls == nullptr) param_cls = MethodDeclaringClass(method, ctx);
-  if (param_cls && param_cls->decl) {
-    ScopeMap scope = ClassConstantScope(param_cls, ctx);
-    bool unfolded =
-        type.packed_dim_left != nullptr && PackedDimProduct(type, scope) == 0;
-    uint32_t width = unfolded ? 0 : EvalTypeWidth(type, {}, scope);
-    if (width == 0 && !unfolded) width = ctx.FindTypeWidth(type.type_name);
-    if (width != 0) return width;
-  }
-  uint32_t width = DeclaredTypeWidth(type, ctx);
+static uint32_t ComputeMethodReturnWidth(const DataType& type, SimContext& ctx,
+                                         const ClassTypeInfo* cls) {
+  const ScopeMap kScope = ClassConstantScope(cls);
+  bool unfolded =
+      type.packed_dim_left != nullptr && PackedDimProduct(type, kScope) == 0;
+  uint32_t width = unfolded ? 0 : EvalTypeWidth(type, {}, kScope);
+  if (width == 0 && !unfolded) width = ctx.FindTypeWidth(type.type_name);
+  if (width == 0) width = DeclaredTypeWidth(type, ctx);
   return width == 0 ? 32 : width;
 }
 
@@ -70,8 +57,7 @@ Variable* CreateMethodReturnVariable(ClassMethodTarget target,
   const DataType* own = RunningClassScalarType(*declared, ctx);
   const DataType& type = own != nullptr ? *own : *declared;
   Variable* ret_var = ctx.CreateLocalVariable(
-      method->name,
-      ComputeMethodReturnWidth(method, type, ctx, target.param_cls),
+      method->name, ComputeMethodReturnWidth(type, ctx, target.param_cls),
       DeclaredTypeIsSigned(type, ctx));
   ret_var->is_4state = DeclaredTypeIs4State(type, ctx);
   ret_var->is_real = DeclaredTypeIsReal(type, ctx);

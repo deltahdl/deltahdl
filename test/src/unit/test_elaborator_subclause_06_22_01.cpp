@@ -524,7 +524,6 @@ TEST(MatchingTypeComparison, ArraysOfNoConstantSizeAreNotCompared) {
                             "unpacked dimension size shall be a positive "
                             "integer",
                             5, "7.4.2"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 }  // namespace

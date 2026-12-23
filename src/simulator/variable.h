@@ -72,6 +72,7 @@ struct Variable {
   bool has_pending_nba = false;
   bool is_event = false;
   bool is_null_event = false;
+  bool copied_back = false;
   bool is_signed = false;
   bool is_4state = true;
   uint64_t triggered_ticks = UINT64_MAX;

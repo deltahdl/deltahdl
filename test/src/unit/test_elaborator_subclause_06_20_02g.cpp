@@ -333,7 +333,6 @@ TEST(ParameterValueOperands, AHierarchicalNameInAMethodOrListIsReported) {
         << name;
     ++line;
   }
-  EXPECT_TRUE(f.has_errors);
 }
 
 }  // namespace

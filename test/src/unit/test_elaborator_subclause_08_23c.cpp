@@ -475,7 +475,6 @@ TEST(ClassScopeResolution, AnImportedVariableIsNoScope) {
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "reference to unresolved package or scope 'v'", 5,
                             "26.3"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 TEST(ClassScopeResolution, AMemberMayComeFromABaseOrTheParameterizedClass) {

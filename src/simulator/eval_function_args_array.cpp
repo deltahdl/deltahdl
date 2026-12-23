@@ -360,9 +360,21 @@ static bool TryBindQueueArg(QueueObject* src_q, const QueueFormal& site,
   return true;
 }
 
+static bool RunningObjectProperty(const Expr* name, SimContext& ctx,
+                                  ClassObject*& obj, std::string& key) {
+  if (!StartsAtAClassMember(name, ctx)) return false;
+  obj = ctx.CurrentThis();
+  if (obj == nullptr) return false;
+  key = std::string(name->text);
+  return obj->SlotName(key, obj->LevelRunning(ctx.CurrentMethodClass())) ==
+             key &&
+         obj->FindPropertyValue(key) != nullptr;
+}
+
 bool RefPropertyTarget(const Expr* actual, SimContext& ctx, Arena& arena,
                        ClassObject*& obj, std::string& key) {
-  if (actual == nullptr) return false;
+  if (actual->kind == ExprKind::kIdentifier)
+    return RunningObjectProperty(actual, ctx, obj, key);
   if (actual->kind == ExprKind::kSelect && actual->index != nullptr &&
       actual->index_end == nullptr && actual->base != nullptr &&
       actual->base->kind == ExprKind::kMemberAccess) {

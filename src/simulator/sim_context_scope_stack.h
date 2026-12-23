@@ -28,6 +28,7 @@ class ScopeStack {
   void RestoreScope(Scope&& frame);
   std::vector<Scope> SwapScopeStack(std::vector<Scope> new_stack);
   bool HasLocalScope() const { return !scope_stack_.empty(); }
+  size_t ScopeDepth() const { return scope_stack_.size(); }
   std::vector<Scope>::const_reverse_iterator VisibleFramesEnd() const;
   Variable* FindLocalVariable(std::string_view name);
   bool NearestLocalIsNoArray(std::string_view name) const;

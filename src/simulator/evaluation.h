@@ -286,9 +286,6 @@ bool TryInheritedStaticMember(const ClassTypeInfo* cls, std::string_view name,
 Logic4Vec ClassEnumLiteral(const ClassTypeInfo& cls, const std::string& name,
                            uint64_t value, Arena& arena);
 
-void BindClassParams(const ClassTypeInfo* cls, const Expr* base_id,
-                     SimContext& ctx, Arena& arena);
-
 const ClassTypeInfo* PackageQualifiedClassOf(const Expr* expr, SimContext& ctx,
                                              std::string_view& member);
 

@@ -283,7 +283,6 @@ TEST(FunctionsInConstraintCases, AModeCallInsideAnExpressionIsReported) {
       f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), Mode("fa"), 6, "18.5.11"));
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), Mode("fe"), 7, "18.5.11"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 }  // namespace

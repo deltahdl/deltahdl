@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -25,6 +26,7 @@
 #include "simulator/eval_function_args_scoped.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/evaluation.h"
+#include "simulator/process.h"
 #include "simulator/scope.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -36,11 +38,6 @@
 
 namespace delta {
 
-bool& CalleeOwnsThisFlag() {
-  static thread_local bool flag = false;
-  return flag;
-}
-
 static bool IsMethodOfObject(const ModuleItem* func, const ClassObject* self) {
   if (self == nullptr) return false;
   for (const ClassTypeInfo* t = self->type; t != nullptr; t = t->parent) {
@@ -50,34 +47,9 @@ static bool IsMethodOfObject(const ModuleItem* func, const ClassObject* self) {
   return false;
 }
 
-static bool IsThisOrSuper(const Expr* receiver) {
-  return receiver->kind == ExprKind::kIdentifier &&
-         (receiver->text == "this" || receiver->text == "super");
+bool CalleeOwnsThis(const ModuleItem& func, SimContext& ctx) {
+  return !func.is_static_method && IsMethodOfObject(&func, ctx.CurrentThis());
 }
-
-static bool CalleeOwnsThis(const ModuleItem* func, const Expr* expr,
-                           SimContext& ctx) {
-  if (func->is_static_method) return false;
-  const Expr* access = expr->lhs;
-  if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-      access->is_scope_resolution || IsThisOrSuper(access->lhs)) {
-    return false;
-  }
-  return IsMethodOfObject(func, ctx.CurrentThis());
-}
-
-class CalleeOwnsThisScope {
- public:
-  explicit CalleeOwnsThisScope(bool owns) : previous_(CalleeOwnsThisFlag()) {
-    CalleeOwnsThisFlag() = owns;
-  }
-  ~CalleeOwnsThisScope() { CalleeOwnsThisFlag() = previous_; }
-  CalleeOwnsThisScope(const CalleeOwnsThisScope&) = delete;
-  CalleeOwnsThisScope& operator=(const CalleeOwnsThisScope&) = delete;
-
- private:
-  bool previous_;
-};
 
 int ResolveArgIndex(const ModuleItem* func, const Expr* expr,
                     size_t param_idx) {
@@ -97,6 +69,28 @@ int ResolveArgIndex(const ModuleItem* func, const Expr* expr,
   return -1;
 }
 
+Expr* ActualOf(const ModuleItem* func, const Expr* call, size_t formal) {
+  const int kIndex = ResolveArgIndex(func, call, formal);
+  return kIndex < 0 ? nullptr : call->args[static_cast<size_t>(kIndex)];
+}
+
+DeclarationScopeBelow::DeclarationScopeBelow(const ModuleItem* func,
+                                             SimContext& ctx)
+    : ctx_(ctx), object_(ctx) {
+  if (const Process* proc = ctx.CurrentProcess())
+    in_callee_.emplace(ctx.InstancePrefixOverride(), proc->inst_prefix);
+  Scope callee = ctx.DetachScope();
+  ctx.PushScope();
+  ctx.EnterSubroutinePackage(func);
+  ctx.RestoreScope(std::move(callee));
+}
+
+DeclarationScopeBelow::~DeclarationScopeBelow() {
+  Scope callee = ctx_.DetachScope();
+  ctx_.PopScope();
+  ctx_.RestoreScope(std::move(callee));
+}
+
 static void RegisterValueArgClassType(const FunctionArg& param,
                                       SimContext& ctx) {
   const DataType& dt =
@@ -110,16 +104,14 @@ static void RegisterValueArgClassType(const FunctionArg& param,
     ctx.SetVariableClassType(param.name, dt.type_name);
 }
 
-static bool TryBindRefArg(const Expr* expr, int arg_index,
-                          std::string_view param_name, SimContext& ctx) {
-  if (arg_index < 0) return false;
-  auto* call_arg = expr->args[static_cast<size_t>(arg_index)];
-  if (!call_arg) return false;
+static bool TryBindRefArg(const Expr* call_arg, std::string_view param_name,
+                          SimContext& ctx) {
   if (call_arg->kind != ExprKind::kIdentifier) return false;
   Variable* target = nullptr;
   {
     CalleeScopeAside aside(ctx);
-    target = ctx.FindVariable(IdentifierLookupKey(call_arg));
+    if (!StartsAtAClassMember(call_arg, ctx))
+      target = ctx.FindVariable(IdentifierLookupKey(call_arg));
   }
   if (!target) return false;
   ctx.AliasLocalVariable(param_name, target);
@@ -164,13 +156,14 @@ static void AliasFixedArrayElements(std::string_view actual,
                                     std::string_view formal,
                                     const ArrayInfo& info, SimContext& ctx,
                                     Arena& arena) {
-  for (uint32_t j = 0; j < info.size; ++j) {
-    auto idx = std::to_string(info.lo + j);
+  const uint32_t kCount = ArrayElementCount(info);
+  for (uint32_t k = 0; k < kCount; ++k) {
+    const std::string kSuffix = ArrayElementSuffixAt(info, k);
     const AggregateStorage kElement =
-        FindAggregateStorage(std::string(actual) + "[" + idx + "]", ctx);
-    auto* dst =
-        arena.Create<std::string>(std::string(formal) + "[" + idx + "]");
-    AliasAggregateObjects(kElement, *dst, ctx);
+        FindAggregateStorage(std::string(actual) + kSuffix, ctx);
+    AliasAggregateObjects(
+        kElement, *arena.Create<std::string>(std::string(formal) + kSuffix),
+        ctx);
   }
 }
 
@@ -191,7 +184,6 @@ static bool TryBindRefQueuePropertyArg(const Expr* call_arg,
 static bool TryBindRefAggregateArg(const Expr* call_arg,
                                    const FunctionArg& param, SimContext& ctx,
                                    Arena& arena) {
-  if (!call_arg) return false;
   if (call_arg->kind == ExprKind::kMemberAccess)
     return TryBindRefQueuePropertyArg(call_arg, param, ctx, arena);
   if (call_arg->kind != ExprKind::kIdentifier) return false;
@@ -199,7 +191,6 @@ static bool TryBindRefAggregateArg(const Expr* call_arg,
   AggregateStorage storage = FindAggregateStorage(actual, ctx);
   if (!storage.queue && !storage.assoc && !storage.info)
     return TryBindRefQueuePropertyArg(call_arg, param, ctx, arena);
-  if (storage.info && !storage.info->dim_sizes.empty()) return false;
   AliasAggregateObjects(storage, param.name, ctx);
   if (storage.info) {
     ctx.RegisterArrayInScope(param.name, *storage.info);
@@ -209,18 +200,23 @@ static bool TryBindRefAggregateArg(const Expr* call_arg,
   return true;
 }
 
-static bool TryBindQueueElementRef(const Expr* expr, int arg_index,
+static bool SelectsFromAName(const Expr* actual) {
+  return actual->kind == ExprKind::kSelect &&
+         actual->base->kind == ExprKind::kIdentifier;
+}
+
+static bool TryBindQueueElementRef(const Expr* call_arg,
                                    const FunctionArg& param, SimContext& ctx,
                                    Arena& arena) {
-  if (arg_index < 0) return false;
-  auto* call_arg = expr->args[static_cast<size_t>(arg_index)];
-  if (!call_arg) return false;
-  if (call_arg->kind != ExprKind::kSelect) return false;
-  if (!call_arg->base || call_arg->base->kind != ExprKind::kIdentifier)
-    return false;
-  auto* q = ctx.FindQueue(call_arg->base->text);
-  if (!q || !call_arg->index) return false;
-  auto idx = EvalExpr(call_arg->index, ctx, arena).ToUint64();
+  if (!SelectsFromAName(call_arg)) return false;
+  QueueObject* q = nullptr;
+  uint64_t idx = 0;
+  {
+    CalleeScopeAside aside(ctx);
+    q = ctx.FindQueue(call_arg->base->text);
+    if (q == nullptr) return false;
+    idx = EvalExpr(call_arg->index, ctx, arena).ToUint64();
+  }
   if (idx >= q->elements.size()) return false;
 
   if (param.data_type.kind != DataTypeKind::kImplicit) {
@@ -232,9 +228,8 @@ static bool TryBindQueueElementRef(const Expr* expr, int arg_index,
   var->value = q->elements[idx];
   var->is_string = DeclaredTypeIsString(param.data_type, ctx);
 
-  if (idx < q->element_ids.size()) {
-    ctx.RecordQueueRef({q, q->element_ids[idx], var, call_arg->base->text});
-  }
+  q->AllocateIdsForAppended();
+  ctx.RecordQueueRef({q, q->element_ids[idx], var, call_arg->base->text});
   return true;
 }
 
@@ -252,47 +247,48 @@ void WritebackQueueRefs(SimContext& ctx) {
   }
 }
 
-static bool TryBindAssocElementRef(const Expr* expr, int arg_index,
+template <typename Elements, typename Key>
+static Logic4Vec ElementHeldAt(Elements& elements, const Key& key,
+                               const AssocRefBinding& binding,
+                               SimContext& ctx) {
+  if (!elements.contains(key)) {
+    elements[key] = AssocAllocValue(binding.assoc, ctx.GetArena());
+    NotifyOwningVar(ctx, binding.var_name);
+  }
+  return elements.at(key);
+}
+
+static Logic4Vec ReferencedAssocElement(const Logic4Vec& index, SimContext& ctx,
+                                        AssocRefBinding& binding) {
+  AssocArrayObject& aa = *binding.assoc;
+  binding.is_string_key = aa.is_string_key;
+  if (aa.is_string_key) {
+    binding.str_key = AssocStringKey(index);
+    return ElementHeldAt(aa.str_data, binding.str_key, binding, ctx);
+  }
+  binding.int_key =
+      AssocIntKey(index, aa.is_wildcard, aa.index_width, aa.is_index_signed);
+  return ElementHeldAt(aa.int_data, binding.int_key, binding, ctx);
+}
+
+static bool TryBindAssocElementRef(const Expr* call_arg,
                                    const FunctionArg& param, SimContext& ctx,
                                    Arena& arena) {
-  if (arg_index < 0) return false;
-  auto* call_arg = expr->args[static_cast<size_t>(arg_index)];
-  if (!call_arg) return false;
-  if (call_arg->kind != ExprKind::kSelect) return false;
-  if (!call_arg->base || call_arg->base->kind != ExprKind::kIdentifier)
-    return false;
-  auto* aa = ctx.FindAssocArray(call_arg->base->text);
-  if (!aa || !call_arg->index) return false;
-
-  auto* var = ctx.CreateLocalVariable(param.name, aa->elem_width);
-  var->is_string = DeclaredTypeIsString(param.data_type, ctx);
-
+  if (!SelectsFromAName(call_arg)) return false;
   AssocRefBinding binding;
-  binding.assoc = aa;
-  binding.is_string_key = aa->is_string_key;
-  binding.local_var = var;
-  binding.var_name = call_arg->base->text;
-  if (aa->is_string_key) {
-    binding.str_key = AssocStringKey(EvalExpr(call_arg->index, ctx, arena));
-    auto it = aa->str_data.find(binding.str_key);
-    if (it == aa->str_data.end()) {
-      aa->str_data[binding.str_key] = AssocAllocValue(aa, arena);
-      it = aa->str_data.find(binding.str_key);
-      NotifyOwningVar(ctx, binding.var_name);
-    }
-    var->value = it->second;
-  } else {
-    binding.int_key =
-        AssocIntKey(EvalExpr(call_arg->index, ctx, arena), aa->is_wildcard,
-                    aa->index_width, aa->is_index_signed);
-    auto it = aa->int_data.find(binding.int_key);
-    if (it == aa->int_data.end()) {
-      aa->int_data[binding.int_key] = AssocAllocValue(aa, arena);
-      it = aa->int_data.find(binding.int_key);
-      NotifyOwningVar(ctx, binding.var_name);
-    }
-    var->value = it->second;
+  Logic4Vec element;
+  {
+    CalleeScopeAside aside(ctx);
+    binding.assoc = ctx.FindAssocArray(call_arg->base->text);
+    if (binding.assoc == nullptr) return false;
+    binding.var_name = call_arg->base->text;
+    element = ReferencedAssocElement(EvalExpr(call_arg->index, ctx, arena), ctx,
+                                     binding);
   }
+  binding.local_var =
+      ctx.CreateLocalVariable(param.name, binding.assoc->elem_width);
+  binding.local_var->is_string = DeclaredTypeIsString(param.data_type, ctx);
+  binding.local_var->value = element;
   ctx.RecordAssocRef(binding);
   return true;
 }
@@ -314,13 +310,11 @@ struct ActualValue {
   std::string tag;
 };
 
-static ActualValue ResolveArgValue(const FunctionArg& param, const Expr* expr,
-                                   int arg_index, SimContext& ctx,
-                                   Arena& arena) {
+static ActualValue ResolveArgValue(const FunctionArg& param, const Expr* actual,
+                                   SimContext& ctx, Arena& arena) {
   ActualValue resolved;
-  if (arg_index >= 0 && expr->args[static_cast<size_t>(arg_index)] != nullptr) {
+  if (actual != nullptr) {
     CalleeScopeAside aside(ctx);
-    const Expr* actual = expr->args[static_cast<size_t>(arg_index)];
     if (TryEvalPatternActual(param, actual, ctx, arena, resolved.value))
       return resolved;
     resolved.value = EvalWithReturnedTag(actual, ctx, arena, resolved.tag);
@@ -335,10 +329,7 @@ static ActualValue ResolveArgValue(const FunctionArg& param, const Expr* expr,
 static bool TryBindFixedArrayElementRef(const Expr* call_arg,
                                         std::string_view param_name,
                                         SimContext& ctx, Arena& arena) {
-  if (!call_arg || call_arg->kind != ExprKind::kSelect) return false;
-  if (!call_arg->base || call_arg->base->kind != ExprKind::kIdentifier)
-    return false;
-  if (!call_arg->index || call_arg->index_end) return false;
+  if (!SelectsFromAName(call_arg) || call_arg->index_end) return false;
   Variable* elem = nullptr;
   {
     CalleeScopeAside aside(ctx);
@@ -354,7 +345,6 @@ static bool TryBindFixedArrayElementRef(const Expr* call_arg,
 
 struct ActualArgRef {
   const Expr* expr;
-  int index;
   std::string_view result_tag;
 };
 
@@ -376,44 +366,45 @@ static bool TryBindRefPropertyArg(const Expr* call_arg,
   cell->is_4state = DeclaredTypeIs4State(param.data_type, ctx);
   cell->is_signed = DeclaredTypeIsSigned(param.data_type, ctx);
   cell->is_string = DeclaredTypeIsString(param.data_type, ctx);
+  cell->copied_back = true;
   ctx.AliasLocalVariable(param.name, cell);
   RegisterValueArgClassType(param, ctx);
   return true;
 }
 
-static bool TryBindRefDirectionArg(const Expr* expr, int arg_index,
-                                   const FunctionArg& param, SimContext& ctx,
-                                   Arena& arena) {
-  if (arg_index >= 0 &&
-      TryBindRefAggregateArg(expr->args[static_cast<size_t>(arg_index)], param,
-                             ctx, arena)) {
-    return true;
-  }
-  if (arg_index >= 0 &&
-      TryBindRefPropertyArg(expr->args[static_cast<size_t>(arg_index)], param,
-                            ctx, arena)) {
-    return true;
-  }
-  if (TryBindRefArg(expr, arg_index, param.name, ctx)) {
-    RegisterValueArgStructType(param, {expr, arg_index, {}}, ctx);
+static bool TryBindRefDirectionArg(const Expr* actual, const FunctionArg& param,
+                                   SimContext& ctx, Arena& arena) {
+  if (TryBindRefAggregateArg(actual, param, ctx, arena)) return true;
+  if (TryBindRefPropertyArg(actual, param, ctx, arena)) return true;
+  if (TryBindRefArg(actual, param.name, ctx)) {
+    RegisterValueArgStructType(param, {actual, {}}, ctx);
     RegisterValueArgClassType(param, ctx);
-    if (param.unpacked_dims.empty())
-      RecordVariableEnumType(param.name, param.data_type, ctx);
+    RecordVariableEnumType(param.name, param.data_type, ctx);
     return true;
   }
-  if (TryBindQueueElementRef(expr, arg_index, param, ctx, arena)) return true;
-  if (TryBindAssocElementRef(expr, arg_index, param, ctx, arena)) return true;
-  if (arg_index >= 0 &&
-      TryBindFixedArrayElementRef(expr->args[static_cast<size_t>(arg_index)],
-                                  param.name, ctx, arena)) {
-    RegisterValueArgClassType(param, ctx);
-    return true;
-  }
-  return false;
+  if (TryBindQueueElementRef(actual, param, ctx, arena)) return true;
+  if (TryBindAssocElementRef(actual, param, ctx, arena)) return true;
+  if (!TryBindFixedArrayElementRef(actual, param.name, ctx, arena))
+    return false;
+  RegisterValueArgClassType(param, ctx);
+  return true;
 }
 
-static std::string ActualTag(const FunctionArg& param, const Expr* actual,
-                             const ActualArgRef& ref, SimContext& ctx) {
+static bool TryBindRefFormal(const ModuleItem* func, const FunctionArg& param,
+                             const Expr* actual, SimContext& ctx,
+                             Arena& arena) {
+  const Expr* bound = actual != nullptr ? actual : param.default_value;
+  if (bound == nullptr || param.direction != Direction::kRef) return false;
+  std::optional<DeclarationScopeBelow> declared;
+  if (actual == nullptr) declared.emplace(func, ctx);
+  if (!TryBindRefDirectionArg(bound, param, ctx, arena)) return false;
+  BindRefSyncFormal(param, bound, func, ctx, arena);
+  return true;
+}
+
+static std::string ActualTag(const FunctionArg& param, const ActualArgRef& ref,
+                             SimContext& ctx) {
+  const Expr* actual = ref.expr;
   if (actual == nullptr || param.direction == Direction::kOutput) return {};
   if (actual->kind != ExprKind::kIdentifier) return std::string(ref.result_tag);
   CalleeScopeAside aside(ctx);
@@ -435,9 +426,7 @@ static bool TryBindIdentifierActualLayout(const FunctionArg& param,
 static void RegisterValueArgStructType(const FunctionArg& param,
                                        const ActualArgRef& ref,
                                        SimContext& ctx) {
-  const Expr* actual = (ref.index >= 0)
-                           ? ref.expr->args[static_cast<size_t>(ref.index)]
-                           : nullptr;
+  const Expr* actual = ref.expr;
   if (actual && TryBindTaggedActual(param, actual, ctx)) return;
   if (!TryBindInlineAggregateFormal(param, ctx) &&
       !TryBindIdentifierActualLayout(param, actual, ctx) &&
@@ -446,19 +435,14 @@ static void RegisterValueArgStructType(const FunctionArg& param,
   }
   const StructTypeInfo* layout = ctx.GetVariableStructType(param.name);
   if (!layout->is_union) return;
-  ctx.SetVariableTag(param.name, ActualTag(param, actual, ref, ctx));
-}
-
-static const Expr* ActualExprOf(const ActualArgRef& ref) {
-  if (ref.index < 0) return nullptr;
-  return ref.expr->args[static_cast<size_t>(ref.index)];
+  ctx.SetVariableTag(param.name, ActualTag(param, ref, ctx));
 }
 
 static bool TryReuseStaticFormal(const FunctionArg& param,
                                  const ActualArgRef& actual,
                                  const Logic4Vec& val, const ModuleItem* func,
                                  SimContext& ctx) {
-  if (!func || !func->is_static || func->is_automatic) return false;
+  if (!func->is_static) return false;
   auto* existing = ctx.FindStaticFuncVar(func->name, param.name);
   if (existing == nullptr) return false;
   ctx.AliasLocalVariable(param.name, existing);
@@ -500,14 +484,12 @@ static Logic4Vec ConvertToFormalType(Logic4Vec val, const DataType& dt,
   return val;
 }
 
-static void BindValueArg(const FunctionArg& param, const ActualArgRef& actual,
+static void BindValueArg(const FunctionArg& param, const Expr* actual,
                          const ModuleItem* func, SimContext& ctx,
                          Arena& arena) {
-  const Expr* expr = actual.expr;
-  int arg_index = actual.index;
-  ActualValue resolved = ResolveArgValue(param, expr, arg_index, ctx, arena);
+  ActualValue resolved = ResolveArgValue(param, actual, ctx, arena);
   auto val = OwnRhsWords(resolved.value, arena);
-  ActualArgRef bound{expr, arg_index, resolved.tag};
+  ActualArgRef bound{actual, resolved.tag};
   const auto& dt = param.data_type;
   if (dt.kind != DataTypeKind::kImplicit) {
     val = ConvertToFormalType(
@@ -516,8 +498,7 @@ static void BindValueArg(const FunctionArg& param, const ActualArgRef& actual,
   if (param.direction == Direction::kOutput)
     val = OutputFormalDefault(dt, val.width, ctx, arena);
 
-  bool is_static_sub = func && func->is_static && !func->is_automatic;
-  SyncHandle sync = SyncActualOf(param, ActualExprOf(bound), func, ctx, arena);
+  SyncHandle sync = SyncActualOf(param, actual, func, ctx, arena);
   if (TryReuseStaticFormal(param, bound, val, func, ctx)) {
     BindSyncFormal(sync, ctx.FindLocalVariable(param.name), ctx);
     return;
@@ -532,10 +513,11 @@ static void BindValueArg(const FunctionArg& param, const ActualArgRef& actual,
   if (param.unpacked_dims.empty()) RecordVariableEnumType(param.name, dt, ctx);
   var->is_virtual_interface = DeclaresAVirtualInterface(dt, ctx);
   var->is_event = dt.kind == DataTypeKind::kEvent;
+  var->copied_back = param.direction == Direction::kRef && !var->is_event;
   var->value = val;
   var->value.is_signed = var->is_signed;
   if (!var->is_4state) CoerceTo2State(var->value);
-  if (is_static_sub) ctx.SaveStaticFuncVar(func->name, param.name, var);
+  if (func->is_static) ctx.SaveStaticFuncVar(func->name, param.name, var);
   RegisterValueArgStructType(param, bound, ctx);
   RegisterValueArgClassType(param, ctx);
   BindSyncFormal(sync, var, ctx);
@@ -543,26 +525,19 @@ static void BindValueArg(const FunctionArg& param, const ActualArgRef& actual,
 
 void BindFunctionArgs(const ModuleItem* func, const Expr* expr, SimContext& ctx,
                       Arena& arena) {
-  CalleeOwnsThisScope owns_this(CalleeOwnsThis(func, expr, ctx));
-  CalleeOwnsClassScope owns_class(func->is_static_method);
+  CalleeOwnership owned(CalleeOwnsThis(*func, ctx), func->is_static_method);
   for (size_t i = 0; i < func->func_args.size(); ++i) {
-    int ai = ResolveArgIndex(func, expr, i);
     const auto& param = func->func_args[i];
-    if (param.direction == Direction::kRef &&
-        TryBindRefDirectionArg(expr, ai, param, ctx, arena)) {
-      BindRefSyncFormal(param,
-                        ai >= 0 ? expr->args[static_cast<size_t>(ai)] : nullptr,
-                        func, ctx, arena);
-      continue;
-    }
-    if (TryBindEventFormal(expr, ai, param, ctx)) continue;
+    Expr* const kActual = ActualOf(func, expr, i);
+    if (TryBindRefFormal(func, param, kActual, ctx, arena)) continue;
+    if (TryBindEventFormal(kActual, param, ctx)) continue;
     const FunctionArg& formal = *FormalSeenFromCallee(param, ctx, arena);
-    if (ai >= 0 && TryBindArrayArg(expr->args[static_cast<size_t>(ai)], formal,
-                                   func, ctx, arena)) {
+    if (kActual != nullptr &&
+        TryBindArrayArg(kActual, formal, func, ctx, arena)) {
       KeepStaticArrayFormal(func, param, ctx, arena);
       continue;
     }
-    BindValueArg(formal, {expr, ai, {}}, func, ctx, arena);
+    BindValueArg(formal, kActual, func, ctx, arena);
   }
   DeclareFormalEnumConstants(*func, ctx, arena);
 }

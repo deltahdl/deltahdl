@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "fixture_simulator.h"
+#include "helpers_scheduler.h"
 
 using namespace delta;
 
@@ -193,6 +194,113 @@ TEST(ClassConstructorSim, AQueuePropertyOfArraysTakesItsInitializer) {
                        "endmodule\n",
                        f),
             "2 5 6\n1 8 9\n2 2 3\n2 4 5\n2 2 3\n7 1\n6 7 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassConstructorSim, SuperNewReadsNoLocalOfTheCodeThatCalledNew) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class B;\n"
+                 "  int v;\n"
+                 "  function new(int a); v = a; endfunction\n"
+                 "endclass\n"
+                 "class D extends B;\n"
+                 "  static int x = 3;\n"
+                 "  function new(); super.new(x); endfunction\n"
+                 "endclass\n"
+                 "class E extends B(7 + D::x);\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  int y = 4;\n"
+                 "  class F extends B(y); endclass\n"
+                 "  initial begin\n"
+                 "    automatic int x = 50, y = 60;\n"
+                 "    automatic D d = new;\n"
+                 "    automatic E e = new;\n"
+                 "    automatic F g = new;\n"
+                 "    $display(\"%0d %0d %0d %0d\", d.v, e.v, g.v, x + y);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "3 10 4 110\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassConstructorSim, ArgumentsPassedOnByDefaultAreReadWhereNewIsCalled) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class B;\n"
+          "  int v;\n"
+          "  function new(int a, output int o); v = a; o = a + 1; endfunction\n"
+          "endclass\n"
+          "class D extends B(default);\n"
+          "  int k;\n"
+          "  function new(int k, default); this.k = k; endfunction\n"
+          "endclass\n"
+          "class U;\n"
+          "  int p = 6;\n"
+          "  int q;\n"
+          "  function D make(int n);\n"
+          "    D d = new(n, p + n, q);\n"
+          "    return d;\n"
+          "  endfunction\n"
+          "endclass\n"
+          "module t;\n"
+          "  U u = new;\n"
+          "  D d;\n"
+          "  initial begin\n"
+          "    automatic int here = 20, out;\n"
+          "    d = new(1, here, out);\n"
+          "    $display(\"%0d %0d %0d\", d.k, d.v, out);\n"
+          "    d = u.make(3);\n"
+          "    $display(\"%0d %0d %0d\", d.k, d.v, u.q);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1 20 21\n3 9 10\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassConstructorSim, AConstructorsDefaultIsReadInItsClass) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class B #(int P = 4);\n"
+          "  static int bs = 5;\n"
+          "  static function int bf(); return 6; endfunction\n"
+          "endclass\n"
+          "class D extends B;\n"
+          "  static int s = 2;\n"
+          "  static function int f(); return 3; endfunction\n"
+          "  int a, b, c, e, g;\n"
+          "  function new(int a = super.P, int b = s, int c = f(), int e = "
+          "super.bs,\n"
+          "               int g = super.bf());\n"
+          "    this.a = a; this.b = b; this.c = c; this.e = e; this.g = g;\n"
+          "  endfunction\n"
+          "  function int m(int a = super.P, int b = s, int c = f(), int e = "
+          "super.bs,\n"
+          "                 int g = super.bf());\n"
+          "    return a * 10000 + b * 1000 + c * 100 + e * 10 + g;\n"
+          "  endfunction\n"
+          "endclass\n"
+          "class X extends D;\n"
+          "  function new(); super.new(); endfunction\n"
+          "endclass\n"
+          "module t;\n"
+          "  D d;\n"
+          "  X x;\n"
+          "  initial begin\n"
+          "    d = new;\n"
+          "    x = new;\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", d.a, d.b, d.c, d.e, d.g);\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", x.a, x.b, x.c, x.e, x.g);\n"
+          "    $display(\"%0d\", d.m());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "4 2 3 5 6\n4 2 3 5 6\n42356\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 

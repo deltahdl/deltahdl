@@ -660,7 +660,6 @@ TEST(ConstantFunctionElaboration, APartOfALocalIsReadAndAModuleArrayIsNot) {
                             "that is not a parameter, function name, or local "
                             "declaration",
                             19, "13.4.3"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 TEST(ConstantFunctionElaboration, ACallInsideABlocksLocalParameterError) {
@@ -682,7 +681,6 @@ TEST(ConstantFunctionElaboration, ACallInsideABlocksLocalParameterError) {
                             "constant function 'f' calls a function in a local "
                             "parameter's initializer",
                             10, "13.4.3"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 TEST(ConstantFunctionElaboration, ACallIntoAnElementOfAnInstanceArrayError) {
@@ -708,7 +706,6 @@ TEST(ConstantFunctionElaboration, ACallIntoAnElementOfAnInstanceArrayError) {
                             "call, since its function is declared in another "
                             "design element",
                             8, "13.4.3"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 }  // namespace

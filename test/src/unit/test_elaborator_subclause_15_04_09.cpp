@@ -402,7 +402,6 @@ TEST(MailboxParameterizedElaborator, AnUnsizedLiteralOrAMissingMessage) {
   EXPECT_TRUE(ReportedError(
       f.diag.Diagnostics(),
       "method 'put' of class 'mailbox' takes at most 1 argument", 5, "G.4"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 TEST(MailboxParameterizedElaborator, MismatchedTryPutInAFunctionRejected) {

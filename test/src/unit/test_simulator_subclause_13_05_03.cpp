@@ -409,4 +409,86 @@ TEST(DefaultArgumentSim,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(DefaultArgumentSim, AnOutputDefaultNamingAPropertyIsWrittenToTheObject) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class B;\n"
+                 "  int p;\n"
+                 "  function void f(output int o = p); o = 5; endfunction\n"
+                 "endclass\n"
+                 "class C extends B;\n"
+                 "  int q = 1;\n"
+                 "  function void g(inout int io = q, output int o = q); io = "
+                 "io + 10; endfunction\n"
+                 "  function void bare(); f(); endfunction\n"
+                 "  function void up(); super.f(); endfunction\n"
+                 "  task late(output int o = q); #1 o = 9; endtask\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  C a = new, b = new, c = new;\n"
+                 "  int p = 70, r;\n"
+                 "  initial begin\n"
+                 "    a.f(); b.bare(); c.up();\n"
+                 "    $display(\"%0d %0d %0d %0d\", a.p, b.p, c.p, p);\n"
+                 "    a.g(, r);\n"
+                 "    $display(\"%0d\", a.q);\n"
+                 "    a.late();\n"
+                 "    $display(\"%0d\", a.q);\n"
+                 "    a.f(p);\n"
+                 "    $display(\"%0d %0d\", a.p, p);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "5 5 5 70\n11\n9\n5 5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DefaultArgumentSim, AStaticMethodsOutputDefaultIsItsOwnClassesProperty) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class C #(int W = 1);\n"
+                 "  static int s;\n"
+                 "  static function void f(output int o = s); o = W + 10; "
+                 "endfunction\n"
+                 "  static task t(output int o = s); #1 o = W + 20; endtask\n"
+                 "endclass\n"
+                 "class U;\n"
+                 "  int s = 3;\n"
+                 "  function void run(); C#(4)::f(); C#()::f(s); endfunction\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  U u = new;\n"
+                 "  initial begin\n"
+                 "    u.run();\n"
+                 "    $display(\"%0d %0d %0d\", C#(4)::s, C#()::s, u.s);\n"
+                 "    C#(4)::t();\n"
+                 "    $display(\"%0d %0d\", C#(4)::s, C#()::s);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "14 0 11\n24 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DefaultArgumentSim, AStaticMethodsDefaultReadsNoPropertyOfTheCaller) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class C;\n"
+          "  static int s = 8;\n"
+          "  static function int f(int a = s); return a; endfunction\n"
+          "endclass\n"
+          "class U;\n"
+          "  int s = 3;\n"
+          "  function int run(); return C::f() * 10 + C::f(s); endfunction\n"
+          "endclass\n"
+          "module t;\n"
+          "  U u = new;\n"
+          "  initial $display(\"%0d\", u.run());\n"
+          "endmodule\n",
+          f),
+      "83\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

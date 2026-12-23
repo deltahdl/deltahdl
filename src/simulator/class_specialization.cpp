@@ -94,9 +94,7 @@ ClassTypeInfo* SpecializationUnderOwnParams(
     std::string_view pname = decl->params[i].first;
     if (decl->type_param_names.count(pname) != 0) continue;
     const Logic4Vec& value = info->static_properties.at(std::string(pname));
-    Variable* local = ctx.CreateLocalVariable(pname, value.width);
-    local->value = value;
-    ShapeClassParamLocal(decl, i, local, ctx, arena);
+    CreateClassParamLocal(*decl, i, value, ctx);
   }
   ClassTypeInfo* spec = SpecializationOf(
       generic, ActualsUnderSpecialization(info, written, ctx), ctx, arena);
@@ -402,16 +400,15 @@ Logic4Vec DefaultUnderEarlierValues(ClassParamSizer& sizer, size_t i,
   const ClassDecl* decl = generic->decl;
   ctx.PushScope();
   for (const auto& [kName, kValue] : *earlier.values) {
-    Variable* local = ctx.CreateLocalVariable(kName, kValue.width);
-    local->value = kValue;
-    for (size_t j = 0; j < decl->params.size(); ++j) {
-      if (decl->params[j].first == kName)
-        ShapeClassParamLocal(decl, j, local, ctx, arena);
-    }
+    const auto kParam = std::ranges::find(
+        decl->params, kName, &std::pair<std::string_view, Expr*>::first);
+    CreateClassParamLocal(
+        *decl, static_cast<size_t>(kParam - decl->params.begin()), kValue, ctx);
   }
-  for (const auto& [kName, kDefault] : decl->params) {
-    if (const DataType* type = sizer.TypeParamType(kName))
-      ctx.BindScopeTypeActual(kName, type);
+  for (size_t j = 0; j < decl->params.size(); ++j) {
+    if (!decl->type_param_names.contains(decl->params[j].first)) continue;
+    if (const DataType* type = sizer.TypeParamType(j))
+      ctx.BindScopeTypeActual(decl->params[j].first, type);
   }
   EnterClassDeclaration(*generic, ctx);
   ctx.PushMethodClass(generic);
@@ -914,7 +911,8 @@ ClassTypeInfo* ScopeNamedSpecialization(const Expr* base, SimContext& ctx,
     return nested;
   ClassTypeInfo* generic = ctx.FindClassType(ScopedClassKey(base, arena));
   if (generic == nullptr || generic->decl == nullptr) return nullptr;
-  if (base->has_param_spec && !base->elements.empty()) {
+  if (base->has_param_spec) {
+    if (base->elements.empty()) return generic;
     return SpecializationOf(
         generic,
         ActualsUnderRunningClass(generic->decl, ScopeActuals(*base), ctx), ctx,

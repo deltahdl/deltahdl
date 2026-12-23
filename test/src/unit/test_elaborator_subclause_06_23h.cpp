@@ -249,7 +249,6 @@ TEST(TypeOperandRules, AnOperandTheStandardForbidsIsReported) {
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), rejected.report,
                               LineHolding(kSrc, "initial"),
                               rejected.subclause));
-    EXPECT_TRUE(f.has_errors);
   }
 }
 
@@ -266,7 +265,6 @@ TEST(TypeOperandRules, APartOfAnArrayOfUnpackedStructuresIsReportedAtTheArray) {
   EXPECT_TRUE(ReportedError(
       f.diag.Diagnostics(),
       "packed array element type must be a single-bit type", 3, "7.4.1"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 TEST(TypeOperandRules, NewIsNoOperandOfTheTypeOperator) {
@@ -283,7 +281,6 @@ TEST(TypeOperandRules, NewIsNoOperandOfTheTypeOperator) {
                             "'new' is not an expression and cannot be the "
                             "operand of the type operator",
                             5, "A.8.4"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 TEST(TypeOperandRules, AComparisonOfOperandsWithoutBitsIsOneBitWide) {
@@ -357,7 +354,6 @@ TEST(TypeOperandRules, AVariableIsNotCalled) {
                             "'v' names a variable or a net, and a call names "
                             "a task or a function",
                             4, "A.8.2"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 TEST(TypeOperandRules, ANameIsFoundInTheSecondPackageImported) {

@@ -256,4 +256,56 @@ TEST(ClassParamsSim, AHandleHeldThroughATypedefOfItsClassRunsItsMethods) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ClassParamsSim, ANegativeParameterKeepsItsSignInAStaticMethod) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class C #(int W = 1);\n"
+                 "  static function int neg(); return W < 0; endfunction\n"
+                 "  static function int half(); return W / 2; endfunction\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  initial $display(\"%0d %0d %0d\", C#(-5)::neg(), "
+                 "C#(-5)::half(), C#(5)::neg());\n"
+                 "endmodule\n",
+                 f),
+      "1 -2 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassParamsSim, ANegativeParameterKeepsItsSignInWhatIsComputedFromIt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C #(int A = 4, int B = A / 2);\n"
+                       "  localparam int H = A / 2;\n"
+                       "  static int s = A / 2;\n"
+                       "  static function int b(); return B; endfunction\n"
+                       "  static function int h(); return H; endfunction\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  initial $display(\"%0d %0d %0d\", C#(-5)::b(), "
+                       "C#(-5)::h(), C#(-5)::s);\n"
+                       "endmodule\n",
+                       f),
+            "-2 -2 -2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassParamsSim, AStringParameterReadInAStaticMethodStaysAString) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "class C #(string S = \"xyz\");\n"
+                "  static function int len(); return S.len(); endfunction\n"
+                "  static function string twice(); return {S, S}; endfunction\n"
+                "endclass\n"
+                "module t;\n"
+                "  C #(\"ab\") c = new;\n"
+                "  initial\n"
+                "    $display(\"%0d %s %0d %s\", c.len(), c.twice(), "
+                "C#(\"abcd\")::len(),\n"
+                "             C#()::twice());\n"
+                "endmodule\n",
+                f),
+            "2 abab 4 xyzxyz\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

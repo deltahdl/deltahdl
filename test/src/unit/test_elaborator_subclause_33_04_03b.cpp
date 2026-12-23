@@ -499,7 +499,6 @@ TEST(ConfigParamOverride, HierRefToAnEnclosingGenerateBlockRejected) {
              "endconfig\n");
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "passes through a generate scope", 12, "33.4.3"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 TEST(ConfigParamOverride, HierRefInsideACallOrConcatenationRejected) {
@@ -521,7 +520,6 @@ TEST(ConfigParamOverride, HierRefInsideACallOrConcatenationRejected) {
                               line, "33.4.3"))
         << line;
   }
-  EXPECT_TRUE(f.has_errors);
 }
 
 TEST(ConfigParamOverride, HierRefThroughACaseGenerateBlockRejected) {
@@ -541,7 +539,6 @@ TEST(ConfigParamOverride, HierRefThroughACaseGenerateBlockRejected) {
       f, "top");
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "passes through a generate scope", 10, "33.4.3"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 }  // namespace

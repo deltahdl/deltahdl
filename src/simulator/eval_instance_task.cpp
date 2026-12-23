@@ -12,13 +12,12 @@
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
-#include "simulator/class_specialization.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_assoc_class_handles.h"
 #include "simulator/eval_call_result.h"
 #include "simulator/eval_class_array_handles.h"
-#include "simulator/eval_class_scope_types.h"
+#include "simulator/eval_class_params.h"
 #include "simulator/eval_function_hier.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_member_path.h"
@@ -27,43 +26,27 @@
 
 namespace delta {
 
-static bool ResolveStaticTaskByScope(const Expr* expr, SimContext& ctx,
-                                     Arena& arena, InstanceMethodInfo& call) {
+static bool ResolveTaskByScope(const Expr* expr, SimContext& ctx, Arena& arena,
+                               InstanceMethodInfo& call) {
   const Expr* access = expr->kind == ExprKind::kCall ? expr->lhs : expr;
   if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-      !access->is_scope_resolution || access->rhs == nullptr ||
-      access->rhs->kind != ExprKind::kIdentifier) {
+      !access->is_scope_resolution ||
+      !FindMethodAlong(ClassOfScope(access->lhs, ctx, arena), access->rhs->text,
+                       call))
     return false;
-  }
-  const ClassTypeInfo* cls =
-      access->lhs->elements.empty()
-          ? ctx.FindClassType(ScopedClassKey(access->lhs, arena))
-          : ScopeNamedSpecialization(access->lhs, ctx, arena);
-  for (; cls != nullptr; cls = cls->parent) {
-    auto it = cls->methods.find(std::string(access->rhs->text));
-    if (it == cls->methods.end()) continue;
-    call.obj = nullptr;
-    call.method = it->second;
-    call.owner = cls;
-    return true;
-  }
-  return false;
+  call.obj = call.method->is_static_method ? nullptr : ctx.CurrentThis();
+  return true;
 }
 
 static bool IsPackageQualifiedName(const Expr* expr) {
   return expr->kind == ExprKind::kMemberAccess && expr->is_scope_resolution &&
-         expr->lhs != nullptr && expr->rhs != nullptr &&
-         expr->lhs->kind == ExprKind::kIdentifier &&
-         expr->rhs->kind == ExprKind::kIdentifier;
+         expr->lhs->kind == ExprKind::kIdentifier;
 }
 
 bool ExtractHandleAccessParts(const Expr* access, Arena& arena,
                               MethodCallParts& out) {
-  if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-      access->lhs == nullptr || access->rhs == nullptr ||
-      access->rhs->kind != ExprKind::kIdentifier) {
+  if (access == nullptr || access->kind != ExprKind::kMemberAccess)
     return false;
-  }
   const Expr* handle = access->lhs;
   if (handle->kind == ExprKind::kIdentifier) {
     out.var_name = handle->text;
@@ -82,33 +65,6 @@ bool ExtractHandleAccessParts(const Expr* access, Arena& arena,
 bool ExtractHandleMethodCallParts(const Expr* expr, Arena& arena,
                                   MethodCallParts& out) {
   return ExtractHandleAccessParts(expr->lhs, arena, out);
-}
-
-static bool ResolveMethodOnRunningObject(std::string_view name, SimContext& ctx,
-                                         InstanceMethodInfo& call) {
-  ClassObject* self = ctx.CurrentThis();
-  if (self == nullptr) return false;
-  const ClassTypeInfo* enclosing = ctx.CurrentMethodClass();
-  if (enclosing == nullptr) enclosing = self->type;
-  call.obj = self;
-  call.method = self->ResolveVirtualMethod(name, &call.owner);
-  if (call.method == nullptr) {
-    call.method = self->ResolveMethodForType(name, enclosing, &call.owner);
-  }
-  return call.method != nullptr;
-}
-
-static bool ResolveMethodThroughSuper(std::string_view name, SimContext& ctx,
-                                      InstanceMethodInfo& call) {
-  ClassObject* self = ctx.CurrentThis();
-  if (self == nullptr) return false;
-  const ClassTypeInfo* enclosing = ctx.CurrentMethodClass();
-  if (enclosing == nullptr) enclosing = self->type;
-  if (enclosing == nullptr || enclosing->parent == nullptr) return false;
-  call.obj = self;
-  call.method =
-      self->ResolveMethodForType(name, enclosing->parent, &call.owner);
-  return call.method != nullptr;
 }
 
 static bool ResolveMethodByParts(const MethodCallParts& parts, SimContext& ctx,
@@ -141,14 +97,11 @@ bool ResolveMethodThroughHandle(ClassObject* obj, const Expr* access,
 
 static bool HeldHandleProperty(const Expr* base, SimContext& ctx,
                                Arena& arena) {
-  if (base->kind != ExprKind::kMemberAccess || base->is_scope_resolution ||
-      base->lhs == nullptr || base->rhs == nullptr ||
-      base->rhs->kind != ExprKind::kIdentifier) {
+  if (base->kind != ExprKind::kMemberAccess || base->is_scope_resolution)
     return false;
-  }
   const ClassObject* owner =
       ctx.GetClassObject(EvalExpr(base->lhs, ctx, arena).ToUint64());
-  if (owner == nullptr || owner->type == nullptr) return false;
+  if (owner == nullptr) return false;
   return !PropertyClassName(owner, owner->type, base->rhs->text, ctx).empty() &&
          !PropertyIsArray(owner->type, base->rhs->text, ctx);
 }
@@ -156,11 +109,7 @@ static bool HeldHandleProperty(const Expr* base, SimContext& ctx,
 static bool ResolveMethodOnEvaluatedBase(const Expr* access, SimContext& ctx,
                                          Arena& arena, InstanceMethodInfo& call,
                                          bool report_null) {
-  if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-      access->is_scope_resolution || access->lhs == nullptr ||
-      access->rhs == nullptr || access->rhs->kind != ExprKind::kIdentifier) {
-    return false;
-  }
+  if (access == nullptr || access->is_scope_resolution) return false;
   if (ResolveMethodOnStaticHandle(access, ctx, arena, call)) return true;
   if (access->lhs->kind == ExprKind::kIdentifier) return false;
   if (SelectsElementQueue(access->lhs, ctx, arena)) return false;
@@ -183,8 +132,7 @@ static bool StartsAtACall(const Expr* base) {
 
 bool TryEvalMethodOnEvaluatedBase(const Expr* expr, SimContext& ctx,
                                   Arena& arena, Logic4Vec& out) {
-  if (expr == nullptr || expr->kind != ExprKind::kCall ||
-      expr->lhs == nullptr || expr->lhs->kind != ExprKind::kMemberAccess ||
+  if (expr->lhs == nullptr || expr->lhs->kind != ExprKind::kMemberAccess ||
       StartsAtACall(expr->lhs->lhs)) {
     return false;
   }
@@ -234,44 +182,42 @@ static bool ResolveMethodOfStatement(const Expr* expr, SimContext& ctx,
 
 bool SetupInstanceTaskCall(const Expr* expr, SimContext& ctx, Arena& arena,
                            InstanceMethodInfo& call) {
-  if (expr == nullptr) return false;
-  bool through_handle = ResolveMethodOfStatement(expr, ctx, arena, call);
-  if (!through_handle && !ResolveStaticTaskByScope(expr, ctx, arena, call))
+  if (!ResolveMethodOfStatement(expr, ctx, arena, call) &&
+      !ResolveTaskByScope(expr, ctx, arena, call))
     return false;
   if (call.method->kind != ModuleItemKind::kTaskDecl) return false;
-  if (call.method->is_static_method) {
-    call.obj = nullptr;
-  } else if (call.obj == nullptr) {
-    return false;
-  }
+  if (call.obj != nullptr) call.owner = call.obj->LevelRunning(call.owner);
+  const bool kIsStatic = call.method->is_static_method;
   ctx.PushMethodClass(call.owner);
   ctx.PushScope();
-  const Expr* scope = expr->lhs != nullptr ? expr->lhs->lhs : nullptr;
-  if (call.obj == nullptr && scope != nullptr && !scope->elements.empty()) {
-    BindClassParams(call.owner, scope, ctx, arena);
-    BindClassScopeTypeActuals(call.owner, scope, ctx, arena);
+  if (kIsStatic) {
+    BindClassParams(*call.owner, ctx);
+  } else {
+    ctx.PushThis(call.obj);
   }
-  ctx.PushThis(call.obj);
   ctx.PushQueueRefFrame();
   ctx.PushAssocRefFrame();
   BodyStaticFrame frame = StaticFrameOfBody(call.method, ctx, arena);
   ctx.PushFuncName(frame.name);
-  BindFunctionArgs(call.method, expr, ctx, arena);
   ctx.EnterSubroutinePackage(call.method);
+  BindFunctionArgs(call.method, expr, ctx, arena);
+  if (kIsStatic) ctx.PushThis(nullptr);
   EnterStaticFrameOwner(ctx, frame.owner);
   return true;
 }
 
 void TeardownInstanceTaskCall(const InstanceMethodInfo& call, const Expr* expr,
                               SimContext& ctx, Arena& arena) {
-  ctx.PopThis();
-  ctx.PopMethodClass();
+  const bool kIsStatic = call.method->is_static_method;
+  if (kIsStatic) ctx.PopThis();
   LeaveStaticFrameOwner(ctx);
   WritebackOutputArgs(call.method, expr, ctx, arena);
   WritebackQueueRefs(ctx);
   WritebackAssocRefs(ctx);
+  if (!kIsStatic) ctx.PopThis();
   ctx.PopFuncName();
   ctx.PopScope();
+  ctx.PopMethodClass();
 }
 
 static bool CallableWithoutParens(const ModuleItem* method) {
@@ -287,11 +233,9 @@ static bool CallableWithoutParens(const ModuleItem* method) {
 
 static const ModuleItem* MethodOfClassChain(const ClassTypeInfo* cls,
                                             std::string_view name) {
-  for (; cls != nullptr; cls = cls->parent) {
-    auto it = cls->methods.find(std::string(name));
-    if (it != cls->methods.end()) return it->second;
-  }
-  return nullptr;
+  InstanceMethodInfo found;
+  FindMethodAlong(cls, name, found);
+  return found.method;
 }
 
 static const ModuleItem* MethodNamedAsAValue(const Expr* expr, SimContext& ctx,
@@ -303,17 +247,9 @@ static const ModuleItem* MethodNamedAsAValue(const Expr* expr, SimContext& ctx,
     }
     return MethodOfClassChain(scope, expr->text);
   }
-  if (expr->kind != ExprKind::kMemberAccess || expr->rhs == nullptr ||
-      expr->rhs->kind != ExprKind::kIdentifier) {
-    return nullptr;
-  }
-  if (expr->is_scope_resolution) {
-    std::string_view key = ScopedClassKey(expr->lhs, arena);
-    if (key.empty()) return nullptr;
-    const ClassTypeInfo* cls = ctx.FindClassType(key);
-    if (cls == nullptr) cls = ClassNamedByTypeParam(key, ctx, arena);
-    return MethodOfClassChain(cls, expr->rhs->text);
-  }
+  if (expr->is_scope_resolution)
+    return MethodOfClassChain(ClassOfScope(expr->lhs, ctx, arena),
+                              expr->rhs->text);
   MethodCallParts parts;
   InstanceMethodInfo call;
   if (!ExtractHandleAccessParts(expr, arena, parts)) return nullptr;

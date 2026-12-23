@@ -1,6 +1,5 @@
 #include "simulator/eval_class_scope_types.h"
 
-#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <optional>
@@ -25,98 +24,26 @@
 
 namespace delta {
 
-const Expr* SpecializationElement(const Expr& base, size_t pos,
-                                  std::string_view pname) {
-  for (size_t j = 0; j < base.elements.size(); ++j) {
-    if (j < base.arg_names.size() && base.arg_names[j] == pname)
-      return base.elements[j];
-  }
-  if (pos >= base.elements.size()) return nullptr;
-  bool named = pos < base.arg_names.size() && !base.arg_names[pos].empty();
-  return named ? nullptr : base.elements[pos];
-}
-
-static void BindSpecializationTypeActuals(const ClassTypeInfo* spec,
+static const DataType* BoundOrRunningType(std::string_view name,
                                           SimContext& ctx) {
-  const ClassDecl* decl = spec->decl;
-  for (size_t i = 0; i < decl->params.size(); ++i) {
-    std::string_view pname = decl->params[i].first;
-    if (decl->type_param_names.count(pname) == 0) continue;
-    const DataType* actual = ActualForParam(*spec->param_actuals, i, pname);
-    if (actual == nullptr || actual->kind == DataTypeKind::kImplicit) continue;
-    ctx.BindScopeTypeActual(pname, actual);
-  }
-}
-
-void BindClassScopeTypeActuals(const ClassTypeInfo* cls, const Expr* base,
-                               SimContext& ctx, Arena& arena) {
-  if (cls == nullptr || cls->decl == nullptr || base == nullptr) return;
-  if (cls->param_actuals != nullptr) {
-    BindSpecializationTypeActuals(cls, ctx);
-    return;
-  }
-  const ClassDecl* decl = cls->decl;
-  for (size_t i = 0; i < decl->params.size(); ++i) {
-    std::string_view pname = decl->params[i].first;
-    if (decl->type_param_names.count(pname) == 0) continue;
-    const Expr* elem = SpecializationElement(*base, i, pname);
-    if (elem == nullptr) continue;
-    DataType dt = TypeSpelledBy(elem);
-    if (dt.kind == DataTypeKind::kImplicit) continue;
-    ctx.BindScopeTypeActual(pname, arena.Create<DataType>(dt));
-  }
-}
-
-void BindStaticInitTypeActuals(const ClassTypeInfo* cls, SimContext& ctx) {
-  const ClassDecl* decl = cls->decl;
-  for (size_t i = 0; i < decl->params.size(); ++i) {
-    std::string_view pname = decl->params[i].first;
-    if (decl->type_param_names.count(pname) == 0) continue;
-    const DataType* actual = cls->param_actuals != nullptr
-                                 ? ActualForParam(*cls->param_actuals, i, pname)
-                                 : nullptr;
-    if (actual == nullptr || actual->kind == DataTypeKind::kImplicit)
-      actual = TypeParamActual(nullptr, decl, pname);
-    ctx.BindScopeTypeActual(pname, actual);
-  }
+  const DataType* bound = ctx.FindScopeTypeActual(name);
+  return bound != nullptr ? bound : RunningTypeActual(name, ctx);
 }
 
 uint32_t ScopedTypeParamWidth(std::string_view name, SimContext& ctx) {
-  if (const DataType* bound = ctx.FindScopeTypeActual(name))
-    return DeclaredTypeWidth(*bound, ctx);
-  const ClassTypeInfo* cls = ctx.CurrentMethodClass();
-  if (const DataType* outer = EnclosingTypeActual(cls, name))
-    return DeclaredTypeWidth(*outer, ctx);
-  if (cls == nullptr || cls->decl->type_param_names.count(name) == 0) {
-    return 0;
-  }
-  const DataType* def = TypeParamActual(nullptr, cls->decl, name);
-  return DeclaredTypeWidth(*def, ctx);
+  const DataType* actual = BoundOrRunningType(name, ctx);
+  return actual != nullptr ? DeclaredTypeWidth(*actual, ctx) : 0;
 }
 
-static const DataType* RunningClassTypeParam(std::string_view name,
-                                             SimContext& ctx) {
-  if (const DataType* bound = ctx.FindScopeTypeActual(name)) return bound;
+static const ClassTypeInfo* RunningParameterizedClass(SimContext& ctx) {
   const ClassTypeInfo* cls = ctx.CurrentMethodClass();
-  if (const DataType* outer = EnclosingTypeActual(cls, name)) return outer;
-  if (cls == nullptr || cls->decl == nullptr) return nullptr;
-  const ClassDecl* decl = cls->decl;
-  if (decl->type_param_names.count(name) == 0) return nullptr;
-  for (size_t i = 0; cls->param_actuals != nullptr && i < decl->params.size();
-       ++i) {
-    if (decl->params[i].first != name) continue;
-    const DataType* actual = ActualForParam(*cls->param_actuals, i, name);
-    if (actual != nullptr && actual->kind != DataTypeKind::kImplicit)
-      return actual;
-  }
-  return TypeParamActual(ctx.CurrentThis(), decl, name);
+  return cls != nullptr && !cls->decl->params.empty() ? cls : nullptr;
 }
 
 static const ClassMember* RunningClassProperty(std::string_view name,
                                                SimContext& ctx) {
-  const ClassTypeInfo* cls = ctx.CurrentMethodClass();
-  if (cls == nullptr || cls->decl == nullptr || cls->decl->params.empty())
-    return nullptr;
+  const ClassTypeInfo* cls = RunningParameterizedClass(ctx);
+  if (cls == nullptr) return nullptr;
   for (const ClassMember* m : cls->decl->members) {
     if (m->kind == ClassMemberKind::kProperty && !m->is_param &&
         m->name == name)
@@ -145,13 +72,6 @@ static uint32_t HeldWidth(std::string_view name, SimContext& ctx) {
   if (self == nullptr) return 0;
   auto held = self->properties.find(std::string(name));
   return held != self->properties.end() ? held->second.width : 0;
-}
-
-static const ClassTypeInfo* RunningParameterizedClass(SimContext& ctx) {
-  const ClassTypeInfo* cls = ctx.CurrentMethodClass();
-  return cls != nullptr && cls->decl != nullptr && !cls->decl->params.empty()
-             ? cls
-             : nullptr;
 }
 
 static const Variable* RunningMethodLocal(std::string_view name,
@@ -189,7 +109,7 @@ static const ModuleItem* RunningClassTypedef(std::string_view name,
 static std::optional<RunningOperandType> DeclaredOperandType(
     const DataType& declared, uint32_t held_width, SimContext& ctx) {
   if (IsBareTypeName(declared)) {
-    if (const DataType* actual = RunningClassTypeParam(declared.type_name, ctx))
+    if (const DataType* actual = BoundOrRunningType(declared.type_name, ctx))
       return RunningOperandType{*actual, true};
     if (const ModuleItem* item = RunningClassTypedef(declared.type_name, ctx))
       return DeclaredOperandType(item->typedef_type,
@@ -212,7 +132,7 @@ static std::optional<RunningOperandType> TypeOfRunningOperand(const Expr* op,
       return DeclaredOperandType(*local->declared_type,
                                  EvaluatedWidth(*local->declared_type, ctx),
                                  ctx);
-    if (const DataType* actual = RunningClassTypeParam(kName, ctx))
+    if (const DataType* actual = BoundOrRunningType(kName, ctx))
       return RunningOperandType{*actual, true};
     if (const ClassMember* prop = RunningClassProperty(kName, ctx))
       return PropertyType(*prop, ctx);

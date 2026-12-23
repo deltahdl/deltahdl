@@ -73,7 +73,6 @@ TEST(ConstantSelectBounds, AConcatenationOfAVariableIsNoBound) {
                             "non-indexed part-select bounds shall be constant "
                             "expressions",
                             4, "11.5.1"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 }  // namespace

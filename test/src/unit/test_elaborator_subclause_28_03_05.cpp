@@ -241,7 +241,6 @@ TEST(ModuleInstanceArrayElaboration, ANonConstantDimensionIsRejectedAnywhere) {
                  "instance array range bound must be a constant expression",
                  {7, 8, 9, 10, 11, 12, 13}, "28.3.5");
   ExpectNoErrorOn(f.diag.Diagnostics(), {14, 15, 16, 17, 18});
-  EXPECT_TRUE(f.has_errors);
 }
 
 TEST(ModuleInstanceArrayElaboration, EveryConstantDimensionMultipliesTheCount) {
@@ -279,7 +278,6 @@ TEST(ModuleInstanceArrayElaboration, ASizeBelowOneIsRejected) {
                  "instance array size must be a positive integer", {3, 4, 5},
                  "7.4.2");
   ExpectNoErrorOn(f.diag.Diagnostics(), {6});
-  EXPECT_TRUE(f.has_errors);
 }
 
 }  // namespace

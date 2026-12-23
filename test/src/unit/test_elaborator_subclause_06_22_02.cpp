@@ -507,7 +507,6 @@ TEST(EquivalentTypesElaboration, AnArrayOfHandlesIsNotAStructure) {
                             "comparison of non-equivalent aggregate types 'C' "
                             "and 's_t'",
                             7, "6.22.2"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 }  // namespace

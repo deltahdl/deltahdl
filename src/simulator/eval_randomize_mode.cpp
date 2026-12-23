@@ -167,9 +167,8 @@ void InvokePostRandomize(ClassObject* obj, const Expr* expr, SimContext& ctx,
   const ClassTypeInfo* owner = nullptr;
   if (ModuleItem* post =
           obj->ResolveMethodForType("post_randomize", obj->type, &owner)) {
-    ctx.PushMethodClass(owner);
-    ExecInstanceMethodCall(post, obj, expr, ctx, arena);
-    ctx.PopMethodClass();
+    RunInstanceMethod({.obj = obj, .method = post, .owner = owner}, expr, ctx,
+                      arena);
   }
 }
 

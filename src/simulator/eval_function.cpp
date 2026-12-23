@@ -1,4 +1,3 @@
-#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -20,7 +19,6 @@
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_class_array_handles.h"
 #include "simulator/eval_class_params.h"
-#include "simulator/eval_class_scope_types.h"
 #include "simulator/eval_function_hier.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_mailbox.h"
@@ -64,28 +62,12 @@ bool ResolveMethodByDeclaredClass(ClassObject* obj,
   return info.method != nullptr;
 }
 
-static bool ResolveMethodOnThis(std::string_view method_name, SimContext& ctx,
-                                InstanceMethodInfo& info) {
-  ClassObject* self = ctx.CurrentThis();
-  if (self == nullptr) return false;
-  info.obj = self;
-  info.method = self->ResolveVirtualMethod(method_name, &info.owner);
-  if (info.method == nullptr) {
-    const ClassTypeInfo* enclosing = ctx.CurrentMethodClass();
-    info.method = self->ResolveMethodForType(
-        method_name, enclosing != nullptr ? enclosing : self->type,
-        &info.owner);
-  }
-  return info.method != nullptr;
-}
-
 static bool ResolveMethodOnPropertyHandle(const MethodCallParts& parts,
                                           SimContext& ctx,
                                           InstanceMethodInfo& info) {
   ClassObject* self = ctx.CurrentThis();
   if (self == nullptr || NameDenotesVariable(parts.var_name, ctx)) return false;
-  const ClassTypeInfo* enclosing = ctx.CurrentMethodClass();
-  if (enclosing == nullptr) enclosing = self->type;
+  const ClassTypeInfo* enclosing = self->LevelRunning(ctx.CurrentMethodClass());
   std::string_view declared =
       PropertyClassName(self, enclosing, parts.var_name, ctx);
   if (declared.empty() || PropertyIsArray(enclosing, parts.var_name, ctx))
@@ -107,7 +89,7 @@ static bool NameDenotesArrayOfHandles(std::string_view name, SimContext& ctx) {
 bool ResolveInstanceMethod(const MethodCallParts& parts, SimContext& ctx,
                            InstanceMethodInfo& info) {
   if (parts.var_name == "this")
-    return ResolveMethodOnThis(parts.method_name, ctx, info);
+    return ResolveMethodOnRunningObject(parts.method_name, ctx, info);
   auto class_type = ctx.GetVariableClassType(parts.var_name);
   if (!class_type.empty() && NameDenotesArrayOfHandles(parts.var_name, ctx))
     return false;
@@ -121,20 +103,51 @@ bool ResolveInstanceMethod(const MethodCallParts& parts, SimContext& ctx,
                                       parts.method_name, ctx, info);
 }
 
-Logic4Vec ExecInstanceMethodCall(ModuleItem* method, ClassObject* obj,
-                                 const Expr* expr, SimContext& ctx,
-                                 Arena& arena) {
-  Logic4Vec out;
-  ctx.PushScope();
-  ctx.PushThis(obj);
+static Logic4Vec CallResult(bool is_void, const Variable* ret_var,
+                            Arena& arena) {
+  if (is_void) return MakeLogic4VecVal(arena, 1, 0);
+  Logic4Vec result = ret_var->value;
+  result.is_string = ret_var->is_string;
+  return result;
+}
+
+static Logic4Vec ExecClassMethod(ClassMethodTarget target, const Expr* expr,
+                                 SimContext& ctx, Arena& arena) {
+  ModuleItem* method = target.method;
+  bool is_void = (method->return_type.kind == DataTypeKind::kVoid);
   ctx.PushQueueRefFrame();
   ctx.PushAssocRefFrame();
-  ExecClassMethod({method}, expr, ctx, arena, out);
-  ctx.PopThis();
+  ctx.EnterSubroutinePackage(method);
+  BindFunctionArgs(method, expr, ctx, arena);
+  Variable dummy_ret;
+  Variable* ret_var = &dummy_ret;
+  if (!is_void) ret_var = CreateMethodReturnVariable(target, ctx);
+  if (method->is_static_method) ctx.PushThis(nullptr);
+  ExecFunctionBody(method, expr, ret_var, ctx, arena);
+  if (method->is_static_method) ctx.PopThis();
   WritebackOutputArgs(method, expr, ctx, arena);
   WritebackQueueRefs(ctx);
   WritebackAssocRefs(ctx);
+  return CallResult(is_void, ret_var, arena);
+}
+
+Logic4Vec RunInstanceMethod(const InstanceMethodInfo& info, const Expr* expr,
+                            SimContext& ctx, Arena& arena) {
+  const ClassTypeInfo* level =
+      info.obj != nullptr ? info.obj->LevelRunning(info.owner) : info.owner;
+  ctx.PushMethodClass(level);
+  ctx.PushScope();
+  Logic4Vec out;
+  if (info.method->is_static_method) {
+    BindClassParams(*level, ctx);
+    out = ExecClassMethod({info.method, level}, expr, ctx, arena);
+  } else {
+    ctx.PushThis(info.obj);
+    out = ExecClassMethod({info.method, level}, expr, ctx, arena);
+    ctx.PopThis();
+  }
   ctx.PopScope();
+  ctx.PopMethodClass();
   return out;
 }
 
@@ -147,35 +160,10 @@ static bool TryEvalSuperMethodCall(const Expr* expr, SimContext& ctx,
     out = MakeLogic4VecVal(arena, 1, 0);
     return true;
   }
-  auto* self = ctx.CurrentThis();
-  if (!self || !self->type) return false;
-  const ClassTypeInfo* enclosing = ctx.CurrentMethodClass();
-  const ClassTypeInfo* super_type =
-      enclosing ? enclosing->parent : self->type->parent;
-  if (!super_type) return false;
-  const ClassTypeInfo* defining = nullptr;
-  auto* method =
-      self->ResolveMethodForType(parts.method_name, super_type, &defining);
-  if (!method) return false;
-  ctx.PushMethodClass(defining);
-  out = ExecInstanceMethodCall(method, self, expr, ctx, arena);
-  ctx.PopMethodClass();
+  InstanceMethodInfo info;
+  if (!ResolveMethodThroughSuper(parts.method_name, ctx, info)) return false;
+  out = RunInstanceMethod(info, expr, ctx, arena);
   return true;
-}
-
-Logic4Vec RunInstanceMethod(const InstanceMethodInfo& info, const Expr* expr,
-                            SimContext& ctx, Arena& arena) {
-  Logic4Vec out;
-  if (info.method->is_static_method) {
-    const ClassTypeInfo* scope =
-        info.obj != nullptr ? info.obj->type : info.owner;
-    RunStaticMethodInClassScope({info.method, scope}, expr, ctx, arena, out);
-    return out;
-  }
-  ctx.PushMethodClass(info.owner);
-  out = ExecInstanceMethodCall(info.method, info.obj, expr, ctx, arena);
-  ctx.PopMethodClass();
-  return out;
 }
 
 static bool TryEvalClassMethodCall(const Expr* expr, SimContext& ctx,
@@ -188,173 +176,33 @@ static bool TryEvalClassMethodCall(const Expr* expr, SimContext& ctx,
   return true;
 }
 
-void BindClassParams(const ClassTypeInfo* cls, const Expr* base_id,
-                     SimContext& ctx, Arena& arena) {
-  if (!cls->decl) return;
-  const auto& params = cls->decl->params;
-  ClassParamSizer sizer(cls->decl);
-  sizer.UseTypeActuals(cls->param_actuals);
-  for (size_t i = 0; i < params.size(); ++i) {
-    if (cls->decl->param_port_unpacked_dims.count(params[i].first)) continue;
-    Logic4Vec val;
-    if (const Expr* written =
-            SpecializationElement(*base_id, i, params[i].first)) {
-      val = sizer.Value(i, written, ctx, arena);
-    } else if (params[i].second) {
-      val = sizer.Value(i, params[i].second, ctx, arena);
-    } else {
-      val = MakeLogic4VecVal(arena, 32, 0);
-    }
-    auto* v = ctx.CreateLocalVariable(params[i].first, val.width);
-    v->value = val;
-    ShapeClassParamLocal(cls->decl, i, v, ctx, arena);
-    auto* qname = arena.Create<std::string>(std::string(cls->decl->name) + "." +
-                                            std::string(params[i].first));
-    auto* qv = ctx.CreateLocalVariable(*qname, val.width);
-    qv->value = val;
-    ShapeClassParamLocal(cls->decl, i, qv, ctx, arena);
-  }
-}
-
-struct ClassScopeInfo {
-  const Expr* access = nullptr;
-  ClassTypeInfo* cls = nullptr;
-  ModuleItem* method = nullptr;
-  bool constructs = false;
-};
-
 std::string_view ScopedClassKey(const Expr* scope, Arena& arena) {
-  if (!scope) return {};
   if (scope->kind == ExprKind::kIdentifier) return scope->text;
   if (scope->kind != ExprKind::kMemberAccess || !scope->is_scope_resolution)
     return {};
-  if (!scope->rhs || scope->rhs->kind != ExprKind::kIdentifier) return {};
-  const std::string_view kOuter = ScopedClassKey(scope->lhs, arena);
-  if (kOuter.empty()) return {};
-  auto* key = arena.Create<std::string>(std::string(kOuter) +
-                                        "::" + std::string(scope->rhs->text));
+  auto* key =
+      arena.Create<std::string>(std::string(ScopedClassKey(scope->lhs, arena)) +
+                                "::" + std::string(scope->rhs->text));
   return *key;
-}
-
-static bool FindInheritedMethod(std::string_view method_name, SimContext& ctx,
-                                ClassScopeInfo& info) {
-  std::string name(method_name);
-  for (const ClassTypeInfo* t = info.cls; t != nullptr; t = t->parent) {
-    auto it = t->methods.find(name);
-    if (it == t->methods.end()) continue;
-    info.method = it->second;
-    if (info.method->is_static_method && t != info.cls) {
-      if (ClassTypeInfo* declaring = ctx.FindClassType(t->name))
-        info.cls = declaring;
-    }
-    return true;
-  }
-  return false;
-}
-
-static bool ResolveClassScope(const Expr* expr, SimContext& ctx, Arena& arena,
-                              ClassScopeInfo& info) {
-  if (!expr->lhs || expr->lhs->kind != ExprKind::kMemberAccess) return false;
-  info.access = expr->lhs;
-  const std::string_view kKey = ScopedClassKey(info.access->lhs, arena);
-  if (kKey.empty()) return false;
-  if (!info.access->rhs || info.access->rhs->kind != ExprKind::kIdentifier)
-    return false;
-  info.cls = ctx.FindClassType(kKey);
-  if (!info.cls) info.cls = ClassNamedByTypeParam(kKey, ctx, arena);
-  if (!info.cls) return false;
-  info.constructs = info.access->rhs->text == "new";
-  return info.constructs ||
-         FindInheritedMethod(info.access->rhs->text, ctx, info);
-}
-
-static Logic4Vec CallResult(bool is_void, const Variable* ret_var,
-                            Arena& arena) {
-  if (is_void) return MakeLogic4VecVal(arena, 1, 0);
-  Logic4Vec result = ret_var->value;
-  result.is_string = ret_var->is_string;
-  return result;
-}
-
-void ExecClassMethod(ClassMethodTarget target, const Expr* expr,
-                     SimContext& ctx, Arena& arena, Logic4Vec& out) {
-  ModuleItem* method = target.method;
-  bool is_void = (method->return_type.kind == DataTypeKind::kVoid);
-  BindFunctionArgs(method, expr, ctx, arena);
-  ctx.EnterSubroutinePackage(method);
-  Variable dummy_ret;
-  Variable* ret_var = &dummy_ret;
-  if (!is_void) ret_var = CreateMethodReturnVariable(target, ctx);
-  if (method->is_static_method) ctx.PushThis(nullptr);
-  ExecFunctionBody(method, expr, ret_var, ctx, arena);
-  if (method->is_static_method) ctx.PopThis();
-  out = CallResult(is_void, ret_var, arena);
 }
 
 static bool TryEvalClassScopeCall(const Expr* expr, SimContext& ctx,
                                   Arena& arena, Logic4Vec& out) {
-  ClassScopeInfo info;
-  if (!ResolveClassScope(expr, ctx, arena, info)) return false;
-  if (!info.access->lhs->elements.empty()) return false;
-  if (info.access->lhs->kind == ExprKind::kMemberAccess) {
-    if (ClassTypeInfo* nested =
-            ScopeNamedSpecialization(info.access->lhs, ctx, arena)) {
-      info.cls = nested;
-    }
-  }
-
-  if (info.constructs) {
-    out = ConstructObjectOf(info.cls, expr, ctx, arena, expr->range.start);
+  const Expr* access = expr->lhs;
+  if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
+      !access->is_scope_resolution)
+    return false;
+  const ClassTypeInfo* cls = ClassOfScope(access->lhs, ctx, arena);
+  if (cls != nullptr && access->rhs->text == "new") {
+    out = ConstructObjectOf(cls, expr, ctx, arena, expr->range.start);
+    if (!access->lhs->elements.empty())
+      ApplyClassParamOverrides({}, out.ToUint64(), ctx, arena);
     return true;
   }
-  ctx.PushScope();
-  if (info.method->is_static_method) {
-    ctx.PushMethodClass(info.cls);
-  }
-  ExecClassMethod({info.method}, expr, ctx, arena, out);
-  if (info.method->is_static_method) {
-    ctx.PopMethodClass();
-  }
-  WritebackOutputArgs(info.method, expr, ctx, arena);
-  ctx.PopScope();
-  return true;
-}
-
-static const ClassTypeInfo* ClassDeclaringMethod(const ClassTypeInfo* cls,
-                                                 std::string_view name) {
-  const std::string kName(name);
-  while (cls->parent != nullptr && !cls->methods.contains(kName))
-    cls = cls->parent;
-  return cls;
-}
-
-static bool TryEvalParameterizedScopeCall(const Expr* expr, SimContext& ctx,
-                                          Arena& arena, Logic4Vec& out) {
-  ClassScopeInfo info;
-  if (!ResolveClassScope(expr, ctx, arena, info)) return false;
-  if (info.access->lhs->elements.empty()) return false;
-  if (ClassTypeInfo* spec =
-          ScopeNamedSpecialization(info.access->lhs, ctx, arena)) {
-    info.cls = spec;
-  }
-  const ClassTypeInfo* owner =
-      info.constructs ? info.cls
-                      : ClassDeclaringMethod(info.cls, info.access->rhs->text);
-  ctx.PushScope();
-  BindClassParams(owner, info.access->lhs, ctx, arena);
-  BindClassScopeTypeActuals(owner, info.access->lhs, ctx, arena);
-
-  if (info.constructs) {
-    out = ConstructObjectOf(info.cls, expr, ctx, arena, expr->range.start);
-    ctx.PopScope();
-    ApplyClassParamOverrides({}, out.ToUint64(), ctx, arena);
-    return true;
-  }
-  if (info.method->is_static_method) ctx.PushMethodClass(owner);
-  ExecClassMethod({info.method, owner}, expr, ctx, arena, out);
-  if (info.method->is_static_method) ctx.PopMethodClass();
-  WritebackOutputArgs(info.method, expr, ctx, arena);
-  ctx.PopScope();
+  InstanceMethodInfo info;
+  if (!FindMethodAlong(cls, access->rhs->text, info)) return false;
+  if (!info.method->is_static_method) info.obj = ctx.CurrentThis();
+  out = RunInstanceMethod(info, expr, ctx, arena);
   return true;
 }
 
@@ -460,7 +308,6 @@ static bool TryDispatchMethodOrLet(const Expr* expr, SimContext& ctx,
   if (TryEvalWeakRefStaticCall(expr, ctx, arena, out)) return true;
   if (TryEvalProcessStaticCall(expr, ctx, arena, out)) return true;
   if (TryEvalClassScopeCall(expr, ctx, arena, out)) return true;
-  if (TryEvalParameterizedScopeCall(expr, ctx, arena, out)) return true;
   if (TryEvalEnclosingStaticCall(expr, ctx, arena, out)) return true;
   if (TryEvalEnclosingInstanceCall(expr, ctx, arena, out)) return true;
   if (auto* let_decl = FindCalledLet(expr, ctx, arena)) {
@@ -504,7 +351,7 @@ Logic4Vec EvalFunctionCall(const Expr* expr, SimContext& ctx, Arena& arena) {
   if (func->kind == ModuleItemKind::kDpiImport)
     return EvalDpiCall(target, expr, ctx, arena);
 
-  bool is_static = func->is_static && !func->is_automatic;
+  bool is_static = func->is_static;
   bool is_void = (func->return_type.kind == DataTypeKind::kVoid);
 
   EnterCalleeInstance(ctx, target);
@@ -553,7 +400,7 @@ static void PushTaskCallScope(const SubroutineTarget& target, SimContext& ctx,
                               Arena& arena) {
   const ModuleItem* func = target.func;
   EnterCalleeInstance(ctx, target);
-  bool is_static = func->is_static && !func->is_automatic;
+  bool is_static = func->is_static;
   if (is_static) {
     ctx.PushStaticScope(func->name);
   } else {
@@ -608,7 +455,7 @@ void TeardownTaskCall(const ModuleItem* func, const Expr* expr, SimContext& ctx,
                       func->return_type.kind == DataTypeKind::kVoid;
   if (is_void_func) ctx.ExitFunction();
   ctx.PopFuncName();
-  bool is_static = func->is_static && !func->is_automatic;
+  bool is_static = func->is_static;
   if (is_static) {
     ctx.PopStaticScope(func->name);
   } else {

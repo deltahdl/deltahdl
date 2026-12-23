@@ -376,4 +376,257 @@ TEST(PassByRef, AStringPropertyOrElementIsReachedByCharacterAndByLength) {
             "66\n68\n70\nZB ZD ZF\nlonger longer longer\n");
 }
 
+TEST(PassByRef, ARefFormalLeftToItsDefaultSharesTheDefaultsVariable) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  int g = 1;\n"
+          "  int arr[3] = '{10, 20, 30};\n"
+          "  task automatic set(ref int r = g, input int n);\n"
+          "    r = n;\n"
+          "    #2 $display(\"%0d\", r);\n"
+          "  endtask\n"
+          "  task automatic elem(ref int r = arr[1]); r = r + 1; #2; endtask\n"
+          "  function automatic int see(const ref int r = g); return r; "
+          "endfunction\n"
+          "  initial begin\n"
+          "    automatic int here = 90;\n"
+          "    fork\n"
+          "      set(, 5);\n"
+          "      begin\n"
+          "        #1 $display(\"%0d\", g);\n"
+          "        g = 6;\n"
+          "      end\n"
+          "    join\n"
+          "    fork\n"
+          "      elem();\n"
+          "      #1 $display(\"%0d\", arr[1]);\n"
+          "    join\n"
+          "    $display(\"%0d %0d\", see(), see(here));\n"
+          "    set(here, 8);\n"
+          "    $display(\"%0d %0d\", here, g);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "5\n6\n21\n6 90\n8\n8 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(PassByRef, ARefDefaultIsFoundWhereTheSubroutineIsDeclared) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package p;\n"
+          "  int g = 1;\n"
+          "  function automatic void up(ref int r = g); r = r + 1; "
+          "endfunction\n"
+          "endpackage\n"
+          "class C;\n"
+          "  int g = 10;\n"
+          "  static int s = 20;\n"
+          "  function automatic void up(ref int r = g); r = r + 1; "
+          "endfunction\n"
+          "  static function automatic void sup(ref int r = s); r = r + 1; "
+          "endfunction\n"
+          "endclass\n"
+          "module t;\n"
+          "  C c = new;\n"
+          "  initial begin\n"
+          "    automatic int g = 50, s = 60;\n"
+          "    p::up();\n"
+          "    c.up();\n"
+          "    C::sup();\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", p::g, c.g, C::s, g, s);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "2 11 21 50 60\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(PassByRef, AnElementOfACallersLocalArrayIsPassedByReference) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class C;\n"
+          "  function automatic void up(ref int r); r = r + 1; endfunction\n"
+          "  static function automatic void sup(ref int r); r = r + 2; "
+          "endfunction\n"
+          "  task automatic late(ref int r); #1 r = r + 4; endtask\n"
+          "endclass\n"
+          "module t;\n"
+          "  C c = new;\n"
+          "  function automatic void plain(ref int r); r = r + 8; endfunction\n"
+          "  function automatic int run();\n"
+          "    int q[$] = '{10, 20};\n"
+          "    int a[string];\n"
+          "    a[\"k\"] = 30;\n"
+          "    plain(q[0]); c.up(q[0]); C::sup(q[0]);\n"
+          "    plain(a[\"k\"]); c.up(a[\"k\"]); C::sup(a[\"k\"]);\n"
+          "    c.up(a[\"new\"]);\n"
+          "    $display(\"%0d %0d %0d %0d\", q[0], q[1], a[\"k\"], "
+          "a[\"new\"]);\n"
+          "    return a.num();\n"
+          "  endfunction\n"
+          "  initial begin\n"
+          "    automatic int q[$] = '{1};\n"
+          "    $display(\"%0d\", run());\n"
+          "    c.late(q[0]);\n"
+          "    $display(\"%0d\", q[0]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "21 20 41 1\n2\n5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(PassByRef, APropertyNamedBareInAMethodIsPassedByReference) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class B;\n"
+          "  int x = 1;\n"
+          "  task automatic bump(ref int r);\n"
+          "    r = r + 10;\n"
+          "    #2 r = r + 10;\n"
+          "  endtask\n"
+          "  function automatic void up(ref int r); r = r + 1; endfunction\n"
+          "  function void base(); up(x); endfunction\n"
+          "endclass\n"
+          "class C extends B;\n"
+          "  int x = 2, y = 3;\n"
+          "  static int s = 4;\n"
+          "  task run(); bump(x); endtask\n"
+          "  task runy(); bump(y); endtask\n"
+          "  function void both(); up(s); endfunction\n"
+          "  static function void shared(C c); c.up(s); endfunction\n"
+          "endclass\n"
+          "module t;\n"
+          "  int x = 70, y = 80, s = 90;\n"
+          "  C c = new;\n"
+          "  B b = c;\n"
+          "  initial begin\n"
+          "    fork\n"
+          "      c.run();\n"
+          "      c.runy();\n"
+          "      #1 $display(\"%0d %0d\", c.x, c.y);\n"
+          "    join\n"
+          "    $display(\"%0d %0d %0d\", c.x, c.y, b.x);\n"
+          "    c.base();\n"
+          "    $display(\"%0d %0d\", c.x, b.x);\n"
+          "    c.both();\n"
+          "    C::shared(c);\n"
+          "    $display(\"%0d\", C::s);\n"
+          "    $display(\"%0d %0d %0d\", x, y, s);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "12 13\n22 23 1\n22 2\n6\n70 80 90\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(PassByRef, ABareEventPropertyLeavesTheModulesEventAlone) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C;\n"
+                       "  event e;\n"
+                       "  task automatic poke(ref event x); ->x; endtask\n"
+                       "  task run(); poke(e); endtask\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  event e;\n"
+                       "  C c = new;\n"
+                       "  int hit;\n"
+                       "  initial begin\n"
+                       "    fork begin @(e); hit = hit + 1; end join_none\n"
+                       "    #1 c.run();\n"
+                       "    #1 $display(\"%0d\", hit);\n"
+                       "    ->e;\n"
+                       "    #1 $display(\"%0d\", hit);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0\n1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(PassByRef, ALocalQueueIsSharedWithAFormalOfANamedQueueType) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef int q_t[$];\n"
+                       "  function automatic void grow(ref q_t q); "
+                       "q.push_back(3); endfunction\n"
+                       "  initial begin\n"
+                       "    automatic int mine[$] = '{1, 2};\n"
+                       "    grow(mine);\n"
+                       "    $display(\"%0d %0d\", mine.size(), mine[2]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "3 3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(PassByRef, ARefDefaultNamingAStructureMemberWritesTheMember) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  typedef struct { int a; int b; } st_t;\n"
+                 "  st_t st = '{4, 5};\n"
+                 "  function automatic void up(ref int r = st.b); r = r + 1; "
+                 "endfunction\n"
+                 "  initial begin\n"
+                 "    begin\n"
+                 "      automatic st_t st = '{70, 80};\n"
+                 "      up();\n"
+                 "      up(st.a);\n"
+                 "      $display(\"%0d %0d\", st.a, st.b);\n"
+                 "    end\n"
+                 "    $display(\"%0d %0d\", st.a, st.b);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "71 80\n4 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(PassByRef, AnArrayOfTwoDimensionsIsPassedByReference) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  int m[2][3];\n"
+                 "  int d[1:0][3:2];\n"
+                 "  function automatic void set(ref int a[2][3]);\n"
+                 "    a[1][2] = 7;\n"
+                 "    a[0][1] = a[1][2] + 1;\n"
+                 "  endfunction\n"
+                 "  function automatic int total(const ref int a[2][3]);\n"
+                 "    total = 0;\n"
+                 "    foreach (a[i, j]) total += a[i][j];\n"
+                 "  endfunction\n"
+                 "  task automatic late(ref int a[1:0][3:2]);\n"
+                 "    a[1][3] = 5;\n"
+                 "    #2 a[0][2] = a[1][2] + 1;\n"
+                 "  endtask\n"
+                 "  initial begin\n"
+                 "    automatic int own[2][3];\n"
+                 "    set(m);\n"
+                 "    set(own);\n"
+                 "    $display(\"%0d %0d %0d\", m[1][2], m[0][1], m[0][0]);\n"
+                 "    $display(\"%0d %0d\", total(m), own[0][1]);\n"
+                 "    fork\n"
+                 "      late(d);\n"
+                 "      begin\n"
+                 "        #1 $display(\"%0d\", d[1][3]);\n"
+                 "        d[1][2] = 40;\n"
+                 "      end\n"
+                 "    join\n"
+                 "    $display(\"%0d\", d[0][2]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "7 8 0\n15 8\n5\n41\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

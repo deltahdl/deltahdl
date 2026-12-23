@@ -96,6 +96,31 @@ struct Construction {
   SimContext& ctx;
   Arena& arena;
   TypeBindings types;
+  size_t caller_depth = 0;
+  ClassObject* caller_this = nullptr;
+  const ClassTypeInfo* caller_class = nullptr;
+};
+
+class CallersScope {
+ public:
+  explicit CallersScope(const Construction& c) : ctx_(c.ctx) {
+    while (ctx_.ScopeDepth() > c.caller_depth)
+      levels_.push_back(ctx_.DetachScope());
+    ctx_.PushMethodClass(c.caller_class);
+    ctx_.PushThis(c.caller_this);
+  }
+  ~CallersScope() {
+    ctx_.PopThis();
+    ctx_.PopMethodClass();
+    for (; !levels_.empty(); levels_.pop_back())
+      ctx_.RestoreScope(std::move(levels_.back()));
+  }
+  CallersScope(const CallersScope&) = delete;
+  CallersScope& operator=(const CallersScope&) = delete;
+
+ private:
+  SimContext& ctx_;
+  std::vector<Scope> levels_;
 };
 
 static TypeBindings OwnTypeBindings(const ClassObject* obj) {
@@ -173,7 +198,7 @@ static void BindBaseTypeParamProperties(const ClassTypeInfo* child,
                                         Construction& c) {
   const ClassTypeInfo* base = child->parent;
   if (c.types.empty() || base->param_actuals != nullptr) return;
-  const ScopeMap kScope = ClassConstantScope(child, c.ctx);
+  const ScopeMap kScope = ClassConstantScope(child);
   for (const auto& prop : base->properties)
     BindTypeParamProperty(base, prop, kScope, c);
 }
@@ -282,9 +307,8 @@ static bool StoreSpecializationParam(const ClassTypeInfo* info, size_t i,
   if (info->param_actuals == nullptr) return false;
   std::string_view pname = info->decl->params[i].first;
   if (info->decl->type_param_names.count(pname) != 0) return false;
-  auto bound = info->static_properties.find(std::string(pname));
-  if (bound == info->static_properties.end()) return false;
-  Logic4Vec val = OwnRhsWords(bound->second, arena);
+  Logic4Vec val =
+      OwnRhsWords(info->static_properties.at(std::string(pname)), arena);
   sizer.Record(i, val);
   obj->properties[std::string(pname)] = val;
   obj->properties[std::string(info->name) + "::" + std::string(pname)] = val;
@@ -318,15 +342,6 @@ static void InitClassPropertyDefaults(const ClassTypeInfo* info,
     }
     MarkUnboundedClassParams(obj, info->decl);
   }
-}
-
-static void BindCallerConstructorArgs(const ModuleItem* ctor,
-                                      const Expr* args_expr, SimContext& ctx,
-                                      Arena& arena) {
-  ClassObject* constructed = ctx.CurrentThis();
-  ctx.PopThis();
-  BindFunctionArgs(ctor, args_expr, ctx, arena);
-  ctx.PushThis(constructed);
 }
 
 struct ConstructorActuals {
@@ -425,89 +440,80 @@ static ConstructorActuals BaseConstructorActuals(const ClassTypeInfo* info,
   const Expr* leading = LeadingSuperNewCall(ctor);
   if (leading && !IsSuperNewDefault(leading)) return {leading, false};
   const ClassDecl* decl = info->decl;
-  if (!decl) return {};
   if (!decl->extends_args.empty()) {
     auto* synth = arena.Create<Expr>();
     synth->kind = ExprKind::kCall;
     synth->args = decl->extends_args;
     return {synth, false};
   }
-  if ((decl->extends_has_default || ChildNewUsesDefaultArg(decl)) && new_expr) {
+  if (decl->extends_has_default || ChildNewUsesDefaultArg(decl)) {
     return {SynthDefaultExtendsArgs(info->parent, decl, new_expr, arena), true};
   }
   return {};
 }
 
-static void BindLevelFormals(const ModuleItem* ctor, ConstructorActuals actuals,
-                             SimContext& ctx, Arena& arena) {
+static void EnterClassScope(const ClassTypeInfo& info, SimContext& ctx) {
   ctx.PushScope();
-  if (!actuals.args) return;
-  if (actuals.are_callers) {
-    BindCallerConstructorArgs(ctor, actuals.args, ctx, arena);
-  } else {
-    BindFunctionArgs(ctor, actuals.args, ctx, arena);
-  }
+  ctx.EnterSubroutineScope(info.package);
+  EnterClassDeclaration(info, ctx);
 }
 
-static void WritebackLevelFormals(const ModuleItem* ctor,
-                                  ConstructorActuals actuals, SimContext& ctx,
-                                  Arena& arena) {
-  if (!actuals.args) return;
-  if (!actuals.are_callers) {
-    WritebackOutputArgs(ctor, actuals.args, ctx, arena);
+static void EnterLevel(const ClassTypeInfo* info, const ModuleItem* ctor,
+                       const Expr* actuals, Construction& c) {
+  c.ctx.PushMethodClass(info);
+  c.ctx.PushThis(c.obj);
+  if (ctor == nullptr) {
+    EnterClassScope(*info, c.ctx);
     return;
   }
-  ClassObject* constructed = ctx.CurrentThis();
-  ctx.PopThis();
-  WritebackOutputArgs(ctor, actuals.args, ctx, arena);
-  ctx.PushThis(constructed);
+  c.ctx.PushScope();
+  c.ctx.EnterSubroutinePackage(ctor);
+  if (actuals != nullptr) BindFunctionArgs(ctor, actuals, c.ctx, c.arena);
 }
 
-static void ConstructLevel(const ClassTypeInfo* info,
-                           ConstructorActuals actuals, Construction& c);
+static void ConstructLevel(const ClassTypeInfo* info, const Expr* actuals,
+                           Construction& c);
+
+static void ConstructBase(const ClassTypeInfo* info,
+                          const ConstructorActuals& actuals, Construction& c) {
+  std::optional<CallersScope> callers;
+  if (actuals.are_callers) callers.emplace(c);
+  if (info->parent) {
+    ConstructLevel(info->parent, actuals.args, c);
+    return;
+  }
+  BuildBuiltinSyncBase(c.obj, info->decl->base_class, actuals.args, c.ctx,
+                       c.arena);
+}
 
 static void ConstructBaseThenDefaults(const ClassTypeInfo* info,
                                       const ModuleItem* ctor, Construction& c) {
+  TypeBindings own = c.types;
   if (info->parent) {
-    TypeBindings own = std::move(c.types);
     c.types = BaseTypeBindings(info->decl, own, info->parent);
     BindBaseTypeParamProperties(info, c);
-    ConstructLevel(info->parent,
-                   BaseConstructorActuals(info, ctor, c.new_expr, c.arena), c);
-    c.types = std::move(own);
-  } else if (info->decl != nullptr) {
-    BuildBuiltinSyncBase(
-        c.obj, info->decl->base_class,
-        BaseConstructorActuals(info, ctor, c.new_expr, c.arena).args, c.ctx,
-        c.arena);
   }
-  auto params = CollectClassParamBindings(info, c.ctx);
-  c.ctx.PushScope();
-  RebindClassParamBindings(params, c.ctx);
-  c.ctx.EnterSubroutineScope(info->package);
-  EnterClassDeclaration(*info, c.ctx);
+  ConstructBase(info, BaseConstructorActuals(info, ctor, c.new_expr, c.arena),
+                c);
+  c.types = std::move(own);
+  EnterClassScope(*info, c.ctx);
   InitClassPropertyDefaults(info, c);
   c.ctx.PopScope();
 }
 
-static void ConstructLevel(const ClassTypeInfo* info,
-                           ConstructorActuals actuals, Construction& c) {
+static void ConstructLevel(const ClassTypeInfo* info, const Expr* actuals,
+                           Construction& c) {
   const ModuleItem* ctor = ClassConstructor(info);
-  auto params = CollectClassParamBindings(info, c.ctx);
-  if (ctor) {
-    BindLevelFormals(ctor, actuals, c.ctx, c.arena);
-    RebindClassParamBindings(params, c.ctx);
-  }
-  c.ctx.PushMethodClass(info);
+  EnterLevel(info, ctor, actuals, c);
   ConstructBaseThenDefaults(info, ctor, c);
   if (ctor) {
-    c.ctx.EnterSubroutinePackage(ctor);
     Variable dummy;
     ExecFunctionBody(ctor, nullptr, &dummy, c.ctx, c.arena);
-    WritebackLevelFormals(ctor, actuals, c.ctx, c.arena);
+    if (actuals != nullptr) WritebackOutputArgs(ctor, actuals, c.ctx, c.arena);
   }
+  c.ctx.PopScope();
+  c.ctx.PopThis();
   c.ctx.PopMethodClass();
-  if (ctor) c.ctx.PopScope();
 }
 
 static bool IsShallowCopyCall(const Expr* call) {
@@ -553,10 +559,15 @@ Logic4Vec ConstructObjectOf(const ClassTypeInfo* info, const Expr* new_expr,
       running != nullptr ? running->instance : ctx.ActiveInstancePrefix();
   BindSpecializationTypeParams(obj);
   auto handle = ctx.AllocateClassObject(obj);
-  ctx.PushThis(obj);
-  Construction construction{obj, new_expr, ctx, arena, OwnTypeBindings(obj)};
-  ConstructLevel(info, {new_expr, true}, construction);
-  ctx.PopThis();
+  Construction construction{.obj = obj,
+                            .new_expr = new_expr,
+                            .ctx = ctx,
+                            .arena = arena,
+                            .types = OwnTypeBindings(obj),
+                            .caller_depth = ctx.ScopeDepth(),
+                            .caller_this = ctx.CurrentThis(),
+                            .caller_class = ctx.CurrentMethodClass()};
+  ConstructLevel(info, new_expr, construction);
   GetGlobalVpiContext().NoteObjectCreated(*obj);
   return MakeLogic4VecVal(arena, 64, handle);
 }

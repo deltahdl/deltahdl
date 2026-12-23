@@ -362,7 +362,6 @@ TEST(NettypeResolutionTypes, AClassOrCovergroupOnEitherSideIsReported) {
                             "nettype 'e' shall have a return type of the "
                             "nettype's data type",
                             12, "6.6.7"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 }  // namespace

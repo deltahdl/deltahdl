@@ -662,4 +662,27 @@ TEST(ClassSim, AMethodIsVirtualByTheBaseItsSpecializationTakes) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ClassSim, AVirtualTaskCalledBareRunsTheObjectsOverride) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class B;\n"
+                 "  virtual task vt(); #1 $display(\"B %0d\", $time); endtask\n"
+                 "  task run(); vt(); endtask\n"
+                 "endclass\n"
+                 "class D extends B;\n"
+                 "  virtual task vt(); #2 $display(\"D %0d\", $time); endtask\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  B b = new;\n"
+                 "  D d = new;\n"
+                 "  initial begin\n"
+                 "    d.run();\n"
+                 "    b.run();\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "D 2\nB 3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

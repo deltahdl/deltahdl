@@ -33,19 +33,24 @@
 namespace delta {
 
 static const Expr* SelectRoot(const Expr* actual) {
-  while (actual && actual->kind == ExprKind::kSelect) actual = actual->base;
+  while (actual->kind == ExprKind::kSelect) actual = actual->base;
   return actual;
 }
 
-static bool CopiesOutOnReturn(const FunctionArg& formal, const Expr* actual) {
+static bool CopiesOutOnReturn(const FunctionArg& formal, const Expr* actual,
+                              const Variable* local) {
   if (formal.direction == Direction::kOutput ||
       formal.direction == Direction::kInout) {
     return true;
   }
-  if (formal.direction != Direction::kRef || formal.is_const) return false;
+  const Expr* bound = actual != nullptr ? actual : formal.default_value;
+  if (bound == nullptr || formal.direction != Direction::kRef ||
+      formal.is_const)
+    return false;
   if (!formal.unpacked_dims.empty()) return false;
-  const Expr* root = SelectRoot(actual);
-  return root != nullptr && root->kind == ExprKind::kMemberAccess;
+  if (bound->kind == ExprKind::kIdentifier)
+    return local != nullptr && local->copied_back;
+  return SelectRoot(bound)->kind == ExprKind::kMemberAccess;
 }
 
 struct ElementWriteback {
@@ -82,29 +87,13 @@ struct CallerWrites {
   }
 };
 
-template <typename Read>
-static void WithCalleeScopeOff(SimContext& ctx, Read read) {
-  std::vector<Scope> stack = ctx.SwapScopeStack({});
-  Scope callee = std::move(stack.back());
-  stack.pop_back();
-  ctx.SwapScopeStack(std::move(stack));
-  read();
-  stack = ctx.SwapScopeStack({});
-  stack.push_back(std::move(callee));
-  ctx.SwapScopeStack(std::move(stack));
-}
-
 static bool TakesElementsByPosition(const Expr* actual, SimContext& ctx,
                                     const ArrayInfo*& actual_info) {
   actual_info = nullptr;
   if (actual->kind == ExprKind::kMemberAccess) return true;
-  bool by_position = false;
-  WithCalleeScopeOff(ctx, [&] {
-    actual_info = ctx.FindArrayInfo(actual->text);
-    by_position =
-        actual_info == nullptr || ctx.FindQueue(actual->text) != nullptr;
-  });
-  return by_position;
+  CalleeScopeAside aside(ctx);
+  actual_info = ctx.FindArrayInfo(actual->text);
+  return actual_info == nullptr || ctx.FindQueue(actual->text) != nullptr;
 }
 
 static void CollectElementWritebacks(const FunctionArg& formal,
@@ -263,46 +252,59 @@ static void ReplaceElementQueue(const QueueElementWriteback& write,
   NotifyOwningVar(ctx, write.target);
 }
 
+static void AssignWrites(const CallerWrites& writes, SimContext& ctx,
+                         Arena& arena) {
+  for (const auto& [kTarget, kValue] : writes.values) {
+    PerformBlockingAssign(kTarget, kValue, ctx, arena);
+  }
+  for (const auto& [kTarget, kValue] : writes.elements) {
+    if (auto* elem = ctx.FindVariable(kTarget)) WriteVar(elem, kValue, arena);
+  }
+  for (const auto& [kActual, kTag] : writes.tags) {
+    ctx.SetVariableTag(*arena.Create<std::string>(TagKeyOfName(kActual, ctx)),
+                       kTag);
+  }
+  for (const auto& write : writes.aggregates)
+    AssignAggregate(write, ctx, arena);
+  for (const auto& write : writes.element_queues)
+    ReplaceElementQueue(write, ctx, arena);
+}
+
 static void AssignInCallerScope(const CallerWrites& writes, SimContext& ctx,
                                 Arena& arena) {
-  WithCalleeScopeOff(ctx, [&] {
-    for (const auto& [kTarget, kValue] : writes.values) {
-      PerformBlockingAssign(kTarget, kValue, ctx, arena);
-    }
-    for (const auto& [kTarget, kValue] : writes.elements) {
-      if (auto* elem = ctx.FindVariable(kTarget)) WriteVar(elem, kValue, arena);
-    }
-    for (const auto& [kActual, kTag] : writes.tags) {
-      ctx.SetVariableTag(*arena.Create<std::string>(TagKeyOfName(kActual, ctx)),
-                         kTag);
-    }
-    for (const auto& write : writes.aggregates)
-      AssignAggregate(write, ctx, arena);
-    for (const auto& write : writes.element_queues)
-      ReplaceElementQueue(write, ctx, arena);
-  });
+  if (writes.Empty()) return;
+  CalleeScopeAside aside(ctx);
+  AssignWrites(writes, ctx, arena);
+}
+
+static void ReleaseCellsOf(const std::vector<const Expr*>& actuals,
+                           SimContext& ctx, Arena& arena) {
+  CalleeScopeAside aside(ctx);
+  for (const Expr* actual : actuals) {
+    ClassObject* obj = nullptr;
+    std::string key;
+    if (RefPropertyTarget(actual, ctx, arena, obj, key))
+      obj->ReleaseRefCell(key);
+  }
 }
 
 static void ReleaseRefPropertyCells(const ModuleItem* func, const Expr* expr,
                                     SimContext& ctx, Arena& arena) {
   std::vector<const Expr*> actuals;
+  std::vector<const Expr*> defaults;
   for (size_t i = 0; i < func->func_args.size(); ++i) {
     const FunctionArg& formal = func->func_args[i];
-    int ai = ResolveArgIndex(func, expr, i);
-    if (formal.direction == Direction::kRef && !formal.is_const && ai >= 0 &&
-        formal.unpacked_dims.empty()) {
-      actuals.push_back(expr->args[static_cast<size_t>(ai)]);
-    }
+    const Expr* actual = ActualOf(func, expr, i);
+    const Expr* bound = actual != nullptr ? actual : formal.default_value;
+    if (bound == nullptr || formal.direction != Direction::kRef ||
+        formal.is_const || !formal.unpacked_dims.empty())
+      continue;
+    (actual != nullptr ? actuals : defaults).push_back(bound);
   }
-  if (actuals.empty()) return;
-  WithCalleeScopeOff(ctx, [&] {
-    for (const Expr* actual : actuals) {
-      ClassObject* obj = nullptr;
-      std::string key;
-      if (RefPropertyTarget(actual, ctx, arena, obj, key))
-        obj->ReleaseRefCell(key);
-    }
-  });
+  if (!actuals.empty()) ReleaseCellsOf(actuals, ctx, arena);
+  if (defaults.empty()) return;
+  DeclarationScopeBelow declared(func, ctx);
+  ReleaseCellsOf(defaults, ctx, arena);
 }
 
 Logic4Vec EvalDefaultInDeclScope(const Expr* default_value, SimContext& ctx,
@@ -311,6 +313,7 @@ Logic4Vec EvalDefaultInDeclScope(const Expr* default_value, SimContext& ctx,
   if (const Process* proc = ctx.CurrentProcess()) {
     in_callee.emplace(ctx.InstancePrefixOverride(), proc->inst_prefix);
   }
+  DeclarationThis object(ctx);
   return EvalExpr(default_value, ctx, arena);
 }
 
@@ -340,33 +343,30 @@ static void CollectValueWriteback(const FunctionArg& formal, const Expr* actual,
   }
 }
 
-static void AssignDefaultWrites(const CallerWrites& default_writes,
+static void AssignDefaultWrites(const ModuleItem* func,
+                                const CallerWrites& default_writes,
                                 SimContext& ctx, Arena& arena) {
   if (default_writes.Empty()) return;
-  std::optional<InstancePrefixOverride> in_callee;
-  if (const Process* proc = ctx.CurrentProcess()) {
-    in_callee.emplace(ctx.InstancePrefixOverride(), proc->inst_prefix);
-  }
+  DeclarationScopeBelow declared(func, ctx);
   AssignInCallerScope(default_writes, ctx, arena);
 }
 
 void WritebackOutputArgs(const ModuleItem* func, const Expr* expr,
                          SimContext& ctx, Arena& arena) {
+  CalleeOwnership owned(CalleeOwnsThis(*func, ctx), func->is_static_method);
   CallerWrites writes;
   CallerWrites default_writes;
   for (size_t i = 0; i < func->func_args.size(); ++i) {
     const FunctionArg& formal = func->func_args[i];
-    int ai = ResolveArgIndex(func, expr, i);
-    Expr* const kActual =
-        ai >= 0 ? expr->args[static_cast<size_t>(ai)] : nullptr;
+    Expr* const kActual = ActualOf(func, expr, i);
     CollectTagWriteback(formal, kActual, ctx, writes.tags);
-    if (!CopiesOutOnReturn(formal, kActual)) continue;
+    auto* local = ctx.FindLocalVariable(formal.name);
+    if (!CopiesOutOnReturn(formal, kActual, local)) continue;
     if (kActual != nullptr &&
         TryWritebackStagedArray(formal, kActual, func, ctx, arena))
       continue;
     if (CollectAggregateWriteback(formal, kActual, ctx, writes.aggregates))
       continue;
-    auto* local = ctx.FindLocalVariable(formal.name);
     if (!local) {
       CollectElementWritebacks(formal, kActual, ctx, arena, writes);
       continue;
@@ -375,9 +375,9 @@ void WritebackOutputArgs(const ModuleItem* func, const Expr* expr,
     CollectValueWriteback(formal, kActual, local->value, writes,
                           default_writes);
   }
-  if (!writes.Empty()) AssignInCallerScope(writes, ctx, arena);
+  AssignInCallerScope(writes, ctx, arena);
   ReleaseRefPropertyCells(func, expr, ctx, arena);
-  AssignDefaultWrites(default_writes, ctx, arena);
+  AssignDefaultWrites(func, default_writes, ctx, arena);
 }
 
 }  // namespace delta

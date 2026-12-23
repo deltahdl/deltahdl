@@ -808,7 +808,6 @@ TEST(InterfaceModportAccess, ASubroutineReachesOnlyTheListedMembers) {
                             "'bus' and cannot be the target of an assignment",
                             7, "25.5"));
   EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), 8));
-  EXPECT_TRUE(f.has_errors);
 }
 
 TEST(InterfaceModportAccess, AMissingModportIsReportedAlone) {

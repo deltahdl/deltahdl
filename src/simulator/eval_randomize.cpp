@@ -488,9 +488,8 @@ void InvokePreRandomize(ClassObject* obj, const Expr* expr, SimContext& ctx,
   const ClassTypeInfo* owner = nullptr;
   if (ModuleItem* pre =
           obj->ResolveMethodForType("pre_randomize", obj->type, &owner)) {
-    ctx.PushMethodClass(owner);
-    ExecInstanceMethodCall(pre, obj, expr, ctx, arena);
-    ctx.PopMethodClass();
+    RunInstanceMethod({.obj = obj, .method = pre, .owner = owner}, expr, ctx,
+                      arena);
   }
 }
 

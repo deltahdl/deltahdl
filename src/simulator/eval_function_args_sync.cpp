@@ -1,5 +1,3 @@
-#include <cstddef>
-
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
 #include "simulator/eval_class_sync.h"
@@ -28,14 +26,13 @@ void BindRefSyncFormal(const FunctionArg& param, const Expr* actual,
   }
 }
 
-bool TryBindEventFormal(const Expr* call, int arg_index,
-                        const FunctionArg& param, SimContext& ctx) {
+bool TryBindEventFormal(const Expr* actual, const FunctionArg& param,
+                        SimContext& ctx) {
   if (param.direction != Direction::kInput ||
-      param.data_type.kind != DataTypeKind::kEvent || arg_index < 0) {
+      param.data_type.kind != DataTypeKind::kEvent || actual == nullptr ||
+      actual->kind != ExprKind::kIdentifier) {
     return false;
   }
-  const Expr* actual = call->args[static_cast<size_t>(arg_index)];
-  if (actual == nullptr || actual->kind != ExprKind::kIdentifier) return false;
   Variable* event = nullptr;
   {
     CalleeScopeAside aside(ctx);

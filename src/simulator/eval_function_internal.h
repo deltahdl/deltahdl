@@ -135,7 +135,7 @@ struct MethodCallParts;
 const DataType* ActualForParam(const std::vector<DataType>& actuals, size_t i,
                                std::string_view pname);
 
-ScopeMap ClassConstantScope(const ClassTypeInfo* cls, SimContext& ctx);
+ScopeMap ClassConstantScope(const ClassTypeInfo* cls);
 
 struct InstanceMethodInfo {
   ClassObject* obj = nullptr;
@@ -178,21 +178,24 @@ bool ExtractHandleAccessParts(const Expr* access, Arena& arena,
 
 bool IsSuperNewRunByConstruction(const Expr* call, SimContext& ctx);
 
-Logic4Vec ExecInstanceMethodCall(ModuleItem* method, ClassObject* obj,
-                                 const Expr* expr, SimContext& ctx,
-                                 Arena& arena);
+bool FindMethodAlong(const ClassTypeInfo* cls, std::string_view name,
+                     InstanceMethodInfo& info);
+
+ClassTypeInfo* ClassOfScope(const Expr* scope, SimContext& ctx, Arena& arena);
+
+bool ResolveMethodOnRunningObject(std::string_view name, SimContext& ctx,
+                                  InstanceMethodInfo& info);
+
+bool ResolveMethodThroughSuper(std::string_view name, SimContext& ctx,
+                               InstanceMethodInfo& info);
 
 struct ClassMethodTarget {
   ModuleItem* method = nullptr;
   const ClassTypeInfo* param_cls = nullptr;
 };
-void ExecClassMethod(ClassMethodTarget target, const Expr* expr,
-                     SimContext& ctx, Arena& arena, Logic4Vec& out);
 
 Variable* CreateMethodReturnVariable(ClassMethodTarget target, SimContext& ctx);
 
-void RunStaticMethodInClassScope(ClassMethodTarget target, const Expr* expr,
-                                 SimContext& ctx, Arena& arena, Logic4Vec& out);
 bool TryEvalEnclosingStaticCall(const Expr* expr, SimContext& ctx, Arena& arena,
                                 Logic4Vec& out);
 

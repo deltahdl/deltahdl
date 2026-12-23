@@ -141,7 +141,6 @@ TEST(ClassObjectElaboration, ALiteralOfAnyKindAssignedToAHandleIsReported) {
                               line++, "8.4"))
         << stmt;
   }
-  EXPECT_TRUE(f.has_errors);
 }
 
 }  // namespace

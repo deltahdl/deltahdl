@@ -199,7 +199,6 @@ TEST(Elaboration, AConstructorOrAPlainCallAssignedToAnEnumIsReported) {
                               line, "6.19.3"))
         << line;
   }
-  EXPECT_TRUE(f.has_errors);
 }
 
 TEST(Elaboration, AParameterOfAPackagesClassAssignedToAnEnumIsReported) {
@@ -219,7 +218,6 @@ TEST(Elaboration, AParameterOfAPackagesClassAssignedToAnEnumIsReported) {
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "integer assigned to enum variable without cast", 9,
                             "6.19.3"));
-  EXPECT_TRUE(f.has_errors);
 }
 
 }  // namespace

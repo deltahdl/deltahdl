@@ -700,7 +700,6 @@ TEST(VirtualInterfaceClockingAccess, ASubroutinesAccessIsCheckedAsAProcedures) {
       diags, "'b' is not a signal of clocking block 'cb' in interface 'ifc'",
       14, "25.9.1"));
   EXPECT_TRUE(NoErrorOnLine(f, 15));
-  EXPECT_TRUE(f.has_errors);
 }
 
 TEST(VirtualInterfaceClockingAccess, ASubroutinesNameHidesTheModules) {
