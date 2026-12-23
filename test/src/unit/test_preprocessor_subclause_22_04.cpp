@@ -70,5 +70,9 @@ TEST(Preprocessor, OnlyACommentMayFollowAnIncludeFileName) {
   for (uint32_t line : {4U, 5U}) {
     EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kMessage, line, "22.4"))
         << line;
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "absolute path not allowed with angle-bracket `include", line, "22.4"))
+        << line;
   }
 }
