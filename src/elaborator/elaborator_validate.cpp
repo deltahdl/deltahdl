@@ -25,6 +25,7 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/force_lhs.h"
+#include "elaborator/iterator_scope.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/type_eval.h"
@@ -672,8 +673,13 @@ void CheckRealSelect(const Expr* e, const SelectOperands& operands,
     CheckRealParamSelectNode(e, operands, diag);
     CheckElementSelectNode(e, operands.shapes, diag);
   }
-  ForEachExprChild(
-      e, [&](const Expr* child) { CheckRealSelect(child, operands, diag); });
+  ForEachExprChild(e, [&](const Expr* child) {
+    if (child != e->with_expr) CheckRealSelect(child, operands, diag);
+  });
+  if (e->with_expr == nullptr) return;
+  const NameSet kParameters = WithoutIterator(operands.parameters, *e);
+  const SelectShapeMap kShapes = WithoutIterator(operands.shapes, *e);
+  CheckRealSelect(e->with_expr, SelectOperands{kParameters, kShapes}, diag);
 }
 
 static void CheckScalarSelectNode(const Expr* e, const NameSet& scalars,
@@ -691,8 +697,11 @@ void CheckScalarSelect(const Expr* e, const NameSet& scalars,
   if (!e) return;
   if (e->kind == ExprKind::kSelect && e->base)
     CheckScalarSelectNode(e, scalars, diag);
-  ForEachExprChild(
-      e, [&](const Expr* child) { CheckScalarSelect(child, scalars, diag); });
+  ForEachExprChild(e, [&](const Expr* child) {
+    if (child != e->with_expr) CheckScalarSelect(child, scalars, diag);
+  });
+  if (e->with_expr == nullptr) return;
+  CheckScalarSelect(e->with_expr, WithoutIterator(scalars, *e), diag);
 }
 
 static void CheckIndexedPartSelectWidthNode(const Expr* e,

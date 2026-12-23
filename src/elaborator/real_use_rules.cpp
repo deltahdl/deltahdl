@@ -16,6 +16,7 @@
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/scoped_array_shape.h"
 #include "elaborator/type_eval.h"
 #include "lexer/token.h"
 #include "parser/ast_class.h"
@@ -527,7 +528,13 @@ void CheckExpr(const Expr* e, const Walk& w) {
   if (e->callee == "$sdf_annotate") {
     CheckWrittenFilename(e, w, Subclause("32.9"));
   }
-  ForEachExprChild(e, [&w](const Expr* child) { CheckExpr(child, w); });
+  ForEachExprChild(e, [&](const Expr* child) {
+    if (child != e->with_expr) CheckExpr(child, w);
+  });
+  if (e->with_expr == nullptr) return;
+  Walk within = w;
+  within.names[NameGiven(*e, 0, "item")] = {};
+  CheckExpr(e->with_expr, within);
 }
 
 void CheckEdges(const std::vector<EventExpr>& events, const Walk& w) {

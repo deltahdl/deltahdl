@@ -18,6 +18,7 @@
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/generate_body_scope.h"
+#include "elaborator/iterator_scope.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/unit_param_values.h"
@@ -300,11 +301,15 @@ void CheckPartSelectBoundsExpr(const Expr* e, const PartSelectBoundsCtx& ctx) {
   CheckPartSelectBoundsExpr(e->base, ctx);
   CheckPartSelectBoundsExpr(e->index, ctx);
   CheckPartSelectBoundsExpr(e->index_end, ctx);
-  CheckPartSelectBoundsExpr(e->with_expr, ctx);
   CheckPartSelectBoundsExpr(e->stream_range, ctx);
   CheckPartSelectBoundsExpr(e->repeat_count, ctx);
   for (const auto* a : e->args) CheckPartSelectBoundsExpr(a, ctx);
   for (const auto* el : e->elements) CheckPartSelectBoundsExpr(el, ctx);
+  if (e->with_expr == nullptr) return;
+  const ShapeMap kShapes = WithoutIterator(ctx.shapes, *e);
+  CheckPartSelectBoundsExpr(
+      e->with_expr,
+      PartSelectBoundsCtx{ctx.signals, kShapes, ctx.scope, ctx.diag});
 }
 
 void CheckPartSelectBoundsStmt(const Stmt* s, const PartSelectBoundsCtx& ctx) {

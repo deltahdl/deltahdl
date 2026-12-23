@@ -24,6 +24,7 @@
 #include "elaborator/local_type_sites.h"
 #include "elaborator/operator_result_members.h"
 #include "elaborator/package_references.h"
+#include "elaborator/scoped_array_shape.h"
 #include "elaborator/struct_member_selects.h"
 #include "elaborator/type_site_lookup.h"
 #include "parser/ast_class.h"
@@ -206,7 +207,7 @@ void ReportVifCall(const Expr& call, const DataScope& scope, DiagEngine& diag) {
              Subclause("25.9"));
 }
 
-void CheckExprCalls(const Expr* expr, const DataScope& scope, DiagEngine& diag,
+void CheckExprCalls(const Expr* expr, DataScope& scope, DiagEngine& diag,
                     std::string_view rule = "8.5") {
   if (expr == nullptr) return;
   if (expr->kind == ExprKind::kMemberAccess && !expr->is_scope_resolution) {
@@ -230,8 +231,15 @@ void CheckExprCalls(const Expr* expr, const DataScope& scope, DiagEngine& diag,
     ReportPropertyVifSelect(*expr, scope, diag);
   const Expr* called = expr->kind == ExprKind::kCall ? expr->lhs : nullptr;
   ForEachExprChild(expr, [&](const Expr* child) {
+    if (child == expr->with_expr) return;
     CheckExprCalls(child, scope, diag, child == called ? "8.6" : "8.5");
   });
+  if (expr->with_expr == nullptr) return;
+  static const DataType kElement = {};
+  scope.blocks.emplace_back(NameGiven(*expr, 0, "item"),
+                            DeclaredVar{&kElement, nullptr, nullptr});
+  CheckExprCalls(expr->with_expr, scope, diag);
+  scope.blocks.pop_back();
 }
 
 void DeclareLoopVars(const Stmt& loop, DataScope& scope) {

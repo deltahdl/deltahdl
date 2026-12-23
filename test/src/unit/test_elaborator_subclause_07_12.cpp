@@ -908,4 +908,60 @@ TEST(ArrayMethodElaboration, AnIteratorArgumentInsideAnotherCallIsReported) {
   }
 }
 
+struct IteratorNamedAsAVariable {
+  std::string_view array;
+  std::string_view variable;
+  std::string_view used;
+  std::string_view message;
+  std::string_view subclause;
+};
+
+constexpr IteratorNamedAsAVariable kIteratorsNamedAsVariables[] = {
+    {"int a[3]", "logic [5:0] {X}", "{X}.index",
+     "'index' is not a built-in method of the integral or real value", "23.7"},
+    {"int a[3]", "logic {X}", "{X}[0]",
+     "bit-select or part-select of a scalar is illegal", "11.5.1"},
+    {"int a[3]", "parameter real {X} = 1.5", "{X}[0]",
+     "bit-select of a real parameter is illegal", "11.5.1"},
+    {"int a[3][2]", "bit {X}[2]", "{X}[1][0]",
+     "bit-select or part-select of a scalar is illegal", "11.5.1"},
+    {"int a[3]", "real {X}", "{X}[0]",
+     "bit-select of a real variable is illegal", "6.12"},
+    {"int a[3]", "struct {int f;} {X}", "({X} + 1)",
+     "an unpacked structure or union is not an operand of this operator",
+     "11.3"},
+    {"int a[3]", "int {X}[2]", "({X} + 1)",
+     "an unpacked array is not an operand of this operator", "7.4.6"},
+    {"logic [7:0] a[3]", "logic [0:7] {X}", "{X}[3:0]",
+     "part-select's first index must address a more significant bit than its "
+     "second index",
+     "11.5.1"}};
+
+struct IteratorCall {
+  std::string_view call;
+  std::string_view iterator;
+};
+
+constexpr IteratorCall kIteratorCalls[] = {
+    {"a.sum(x)", "x"}, {"a.sum()", "item"}, {"a.sum", "item"}};
+
+TEST(ArrayMethodElaboration, AnIteratorHidesAVariableOnlyInItsWithExpression) {
+  for (const IteratorNamedAsAVariable& named : kIteratorsNamedAsVariables) {
+    for (const IteratorCall& written : kIteratorCalls) {
+      const std::string kSource = EveryMarkReplaced(
+          std::format("module t;\n  {};\n  {};\n  int s;\n"
+                      "  initial s = {} with ({}) +\n    {};\nendmodule\n",
+                      named.array, named.variable, written.call, named.used,
+                      named.used),
+          "{X}", written.iterator);
+      SCOPED_TRACE(kSource);
+      ElabFixture f;
+      ElaborateSrc(kSource, f);
+      EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), named.message, 6,
+                                named.subclause));
+      EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), 5));
+    }
+  }
+}
+
 }  // namespace

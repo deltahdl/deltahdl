@@ -21,6 +21,7 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/elaborator_validate_operations.h"
+#include "elaborator/iterator_scope.h"
 #include "elaborator/type_eval.h"
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
@@ -422,8 +423,17 @@ void WalkExprForAggregateOperands(const Expr* e, const AggregateOperandNames& n,
   CheckAggregateOperandNode(e, n, diag);
   CheckUntypedPatternOperand(e, diag);
   ForEachExprChild(e, [&](const Expr* child) {
-    WalkExprForAggregateOperands(child, n, diag);
+    if (child != e->with_expr) WalkExprForAggregateOperands(child, n, diag);
   });
+  if (e->with_expr == nullptr) return;
+  const std::unordered_set<std::string_view> kStructs =
+      WithoutIterator(n.structs, *e);
+  const DeclaredNames kDeclared = WithoutIterator(n.declared, *e);
+  WalkExprForAggregateOperands(
+      e->with_expr,
+      AggregateOperandNames{kStructs, n.struct_types, kDeclared, n.types,
+                            n.struct_written},
+      diag);
 }
 
 void WalkStmtForAggregateOperands(const Stmt* s, const AggregateOperandNames& n,
