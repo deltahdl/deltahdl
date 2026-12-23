@@ -265,4 +265,20 @@ TEST(RepetitionOfAClockedSequence,
   ExpectAcceptedInEach(EveryFormOnClk0(), DeclarationOnlyPlaces);
 }
 
+TEST(RepetitionOfAClockedSequence,
+     AnotherClockOnAnOperandInsideTheGroupIsReported) {
+  ExpectReportedInEach({"(sig0 intersect @(posedge clk1) sig1)[*2]",
+                        "(sig0 and @(posedge clk1) sig1)[*2]",
+                        "(sig0 or @(posedge clk1) sig1)[*2]",
+                        "((sig0 and @(posedge clk1) sig1) ##1 sig0)[*2]"},
+                       ModulePlace);
+}
+
+TEST(RepetitionOfAClockedSequence,
+     TheClockInForceOnAnOperandInsideTheGroupIsLegal) {
+  ExpectAcceptedInEach({"(sig0 and @(posedge clk0) sig1)[*2]",
+                        "((sig0 and @(posedge clk0) sig1) ##1 sig0)[*2]"},
+                       ModulePlace);
+}
+
 }  // namespace

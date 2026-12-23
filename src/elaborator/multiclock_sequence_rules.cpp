@@ -72,7 +72,7 @@ std::vector<MulticlockSubsequence> SubsequencesOf(
     const SeqLinearBody& body, const std::vector<EventExpr>& leading,
     const PropertyRegistry& registry) {
   std::vector<MulticlockSubsequence> out;
-  if (body.clocks.empty() || body.operands.empty()) return out;
+  if (body.clocks.empty()) return out;
   size_t first = 0;
   for (size_t i = 1; i <= body.operands.size(); ++i) {
     bool ends = i == body.operands.size() ||
@@ -136,8 +136,7 @@ bool WritesClockOtherThan(const SeqLinearBody& body,
   }
   for (const Expr* operand : body.operands) {
     const PropertyExprNode* tree = operand->property_actual;
-    if (tree != nullptr && tree->kind == PropertyExprNode::Kind::kSequence &&
-        tree->sequence != nullptr &&
+    if (tree != nullptr &&
         WritesClockOtherThan(tree->sequence->seq_linear, in_force)) {
       return true;
     }
