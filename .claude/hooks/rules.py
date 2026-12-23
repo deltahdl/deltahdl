@@ -12,6 +12,7 @@ Event = dict[str, Any]
 DECISION_LABEL = "needs decision"
 RESEARCH_HEADING = "## What each related clause gives"
 WAITING_HEADING = "## Failures that wait on it"
+OPEN_HEADING = "## What keeps it open"
 LEAST_GAPS = 1000
 
 COMMIT_RULES = f"""\
@@ -46,8 +47,11 @@ push may hold part of an issue or several of them, but each starts a CI run that
 hour, so let finished work go out together. While the last verdict lists failures, nothing goes \
 into deltahdl but their fixes, each commit naming the one it fixes as the verdict writes it, \
 until CI passes. Fix every one the push can take.
-- A push made while the last verdict lists coverage gaps, whichever of the three coverage gates \
-reports them, closes at least {LEAST_GAPS} of them, or all that are left when fewer are, picked \
+- While a job other than assert-coverage-unit-tests and assert-coverage-integration-tests fails, \
+only the failures of those other jobs are fixed: every commit that changes deltahdl names one of \
+them, and no batch of coverage gaps goes with them.
+- Once a run passes every other job, and every issue that should be closed is, a push closes at \
+least {LEAST_GAPS} of the gaps those two gates report, or all that are left when fewer are, picked \
 from anywhere in the list. A push that names fewer is refused. A function's name counts every gap \
 listed under it, so a commit names one only when it leaves none of them open.
 - A commit touching src/, test/src/ or lib/cpp/ cites every clause declared with lrm.py work for \
@@ -229,9 +233,20 @@ Autopilot is off: call CronList and CronDelete every job it shows, the continue 
 and schedule no \
 reminder until autopilot starts again."""
 
+SETTLE_RULES = f"""\
+Before the next batch of coverage gaps, every issue that should be closed is closed. The commits \
+pushed since the issues were last settled name the open issues listed here, each beside the last \
+commit that names it, and until all are settled every edit, commit and push that changes deltahdl \
+is refused. Settle each against the last run. Once its own problem is shown solved, close it by \
+the closing rules. Where a case of it is left, give its body a section '{OPEN_HEADING}' that names \
+the commit written beside it here and says which cases are left and what each still needs. An \
+issue labelled '{DECISION_LABEL}', or with a label autopilot skips, is left as it is."""
+
 CLOSE_RULES = """\
 Before closing this issue:
-- The runs of the push that finished it are judged clean by .claude/scripts/judge_run.py.
+- .claude/scripts/judge_run.py has judged the runs of the push that finished it: every job but \
+assert-coverage-unit-tests and assert-coverage-integration-tests passed, and neither of those two \
+reports a gap the issue lists or one on a line the issue's own commits added.
 - Every test the issue lists is in the tree at the pushed commit under its plain name, with no \
 DISABLED_ prefix.
 - Rewrite the body, ticking each case and saying what the fix did.
@@ -247,19 +262,33 @@ user asks.
 - Once nothing independent is left, end the turn."""
 
 RED_RULES = f"""\
-CI fails, and until a verdict lists no failure the sole job is to fix the code so that it passes. \
-Nothing else is worked: no issue, draft or task that fixes none of the failures listed, however \
-far along, and no fix of a finding met on the way, though the finding itself is filed as an issue \
-the moment it is found. The list holds every failure the last run shows: every gap the unit, \
-integration and e2e coverage gates report is in it, whichever push left it. One kind alone holds \
-nothing: a failure an open issue lists under '{WAITING_HEADING}', while autopilot runs with \
---skip-label for a label that issue carries. Trace each failure to the code that causes it and \
-fix it there, with the clauses, tests and issue its fix needs, never by weakening a test or a \
-gate. Fix every one the push can take, name each in the commit that fixes it, push, and judge the \
-run. Take the coverage gaps at least {LEAST_GAPS} at a time, or all of them when fewer are \
-listed. Any of them will do, wherever they stand in the list, so pick ones that go together, \
-trace them together and send their fixes out in one push, which is refused while its commits name \
-fewer. What the user asks for directly is still done."""
+The last run is not green: a job other than assert-coverage-unit-tests and \
+assert-coverage-integration-tests fails. Until a run passes every other job, the sole job is to \
+fix the failures of those jobs. No gap those two gates report is traced, fixed, committed or \
+pushed before then, and nothing else is worked: no issue, draft or task that fixes none of the \
+failures listed, however far along, and no fix of a finding met on the way, though the finding \
+itself is filed as an issue the moment it is found. A gap of assert-coverage-e2e-tests is one of \
+these failures. One kind alone holds nothing: a failure an open issue lists under \
+'{WAITING_HEADING}', while autopilot runs with --skip-label for a label that issue carries. Trace \
+each failure to the code that causes it and fix it there, with the clauses, tests and issue its \
+fix needs, never by weakening a test or a gate. Fix every one the push can take, name each in the \
+commit that fixes it, push with no batch of gaps beside them, and judge the run. What the user \
+asks for directly is still done."""
+
+GAP_RULES = f"""\
+The last run is green: every job passes but assert-coverage-unit-tests and \
+assert-coverage-integration-tests. The sole job is the gaps those two report, and nothing else is \
+worked: no issue, draft or task that closes none of them, however far along, and no fix of a \
+finding met on the way, though the finding itself is filed as an issue the moment it is found. \
+The next batch starts only once every issue that should be closed is. The list holds every gap, \
+whichever push left it. One kind alone holds nothing: a gap an open issue lists under \
+'{WAITING_HEADING}', while autopilot runs with --skip-label for a label that issue carries. Trace \
+each gap to its cause and close it there, with the clauses, tests and issue its fix needs, never \
+by weakening a test or a gate, and name its function in the commit that closes it. Take at least \
+{LEAST_GAPS} at a time, or all of them when fewer are listed. Any of them will do, wherever they \
+stand in the list, so pick ones that go together, trace them together and send their fixes out in \
+one push, which is refused while its commits name fewer. What the user asks for directly is still \
+done."""
 
 CI_RULES = """\
 CI is running: judge_run.py is watching the last push, and nothing at all is done until it ends. \

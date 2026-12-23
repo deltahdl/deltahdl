@@ -417,7 +417,7 @@ def test_a_commit_and_push_names_each_problem_once(
 
 @pytest.fixture(name="verdict")
 def fixture_verdict(
-    repository: Path, committed: Callable[[str, str, str], None]
+    repository: Path, committed: Callable[[str, str, str], None], git: Callable[..., str]
 ) -> Callable[..., None]:
     def leave(
         *names: str,
@@ -426,8 +426,9 @@ def fixture_verdict(
         said: str = "it failed",
     ) -> None:
         failures = [{"name": name, "said": said, "charged": "a" * 40} for name in names]
+        sha = git(repository, "rev-parse", "origin/main").strip()
         (repository / ".git/judge_run.json").write_text(
-            json.dumps({"sha": "a" * 40, "failures": [], "gaps": [], "stops": failures})
+            json.dumps({"sha": sha, "failures": [], "gaps": [], "stops": failures})
         )
         committed(path, "static int Spare() { return 2; }\n", message)
 
@@ -508,10 +509,32 @@ def test_one_gap_lets_a_commit_through_but_not_the_push_that_leaves_another_open
     ) == (False, True)
 
 
+@pytest.mark.parametrize(("state", "refused"), [("OPEN", True), ("CLOSED", False)])
+def test_a_batch_is_not_written_by_a_command_until_every_issue_is_settled(
+    owing: Callable[[str], str],
+    declare: Callable[..., dict[str, Any]],
+    reasons: Callable[..., str],
+    state: str,
+    refused: bool,
+) -> None:
+    owing(state)
+    declare("6.18")
+    assert ("The 1 left: #5 (" in reasons(f"rm {MAIN}")) is refused
+
+
+@pytest.mark.parametrize(("state", "refused"), [("OPEN", True), ("CLOSED", False)])
+def test_a_batch_is_not_committed_until_every_issue_is_settled(
+    owing: Callable[[str], str], commit: Callable[..., str], state: str, refused: bool
+) -> None:
+    owing(state)
+    told = commit({MAIN: "int main() { return 1; }\n"}, "Test Area")
+    assert ("The 1 left: #5 (" in told) is refused
+
+
 def test_a_commit_pushed_by_its_own_command_names_the_failures_it_mends(
     verdict: Callable[..., None], commit: Callable[..., str]
 ) -> None:
-    verdict("Suite.Case")
+    verdict("Suite.Case", message="Mend Suite.Case")
     command = "git commit -F - <<'EOF' && git push origin main\n{}\nEOF"
     assert commit({"README.md": "Mended.\n"}, "Mend Suite.Case", command) == ""
 

@@ -21,13 +21,20 @@ OLD = job_logs.Failure("claude_hooks", "a-hook", "a-hook", "the job failed", FIR
 DEAD_ALIAS = "src/a.h:3:5: type alias p_t is reached from no root"
 DEAD_MEMBER = "src/a.h:9:2: data member S::m is reached from no root"
 DEAD = job_logs.Failure("deltahdl", DEFINITION, "p_t", DEAD_ALIAS, SHA, True)
+GATES = "assert-coverage-unit-tests and assert-coverage-integration-tests"
 STOPPED = (
-    "Until CI passes, the sole job is to fix these. Each commit that changes src/, test/src/ or"
-    " lib/cpp/ names one it fixes, written as it stands here, and .claude/hooks/guard_bash.py"
-    " refuses a commit that names none, and a push that names fewer coverage gaps than"
-    " LEAST_GAPS in .claude/hooks/rules.py, or than all of them when fewer are listed. An open"
-    " issue listed beside one joins the push that fixes it with Refs #N; file an issue for each"
-    " problem that has none:"
+    f"Until a run passes every job but {GATES}, the sole job is to fix these. Each commit that"
+    " changes src/, test/src/ or lib/cpp/ names one it fixes, written as it stands here, and"
+    " .claude/hooks/guard_bash.py refuses one that names none. An open issue listed beside one"
+    " joins the push that fixes it with Refs #N; file an issue for each problem that has none:"
+)
+BATCH = (
+    "Every other job passed, so the sole job is to close these gaps, once every issue that should"
+    " be closed is. Each commit that changes src/, test/src/ or lib/cpp/ names one it closes,"
+    " written as it stands here, and .claude/hooks/guard_bash.py refuses a commit that names none,"
+    " and a push that names fewer than LEAST_GAPS in .claude/hooks/rules.py, or than all of them"
+    " when fewer are listed. An open issue listed beside one joins the push that closes it with"
+    " Refs #N; file an issue for each problem that has none:"
 )
 
 
@@ -503,12 +510,42 @@ def test_a_failed_job_is_kept_by_the_name_of_each_test_that_failed_in_it(
     ]
 
 
-def test_a_red_verdict_ends_with_each_name_the_fix_has_to_carry(
+@pytest.mark.parametrize(
+    ("jobs", "step", "ending"),
+    [
+        (
+            [("build", "failure"), (UNIT, "failure")],
+            "Next: read each failing test's expected and actual values above,",
+            [
+                STOPPED,
+                "  build",
+                f"The 3 failure(s) of {GATES} wait until then; each is under stops in"
+                " judge_run.json.",
+            ],
+        ),
+        (
+            [(UNIT, "failure")],
+            "Next: close each open issue the last pushes name whose own problem this run shows",
+            [BATCH, "  Area", f"  {UNIT}"],
+        ),
+    ],
+)
+def test_a_red_verdict_puts_every_other_job_before_the_gaps(
     judged: Callable[..., tuple[int, str]],
+    jobs: list[tuple[str, str]],
+    step: str,
+    ending: list[str],
 ) -> None:
     coverage = judge_run.Coverage(new=[GAP], carried=[LEFT_OUT], own=[OWN])
-    printed = judged(("build", "failure"), (UNIT, "failure"), coverage=coverage)[1].splitlines()
-    assert printed[-4:] == [STOPPED, "  Area", f"  {UNIT}", "  build"]
+    printed = judged(*jobs, coverage=coverage)[1].splitlines()
+    assert (printed[-4].startswith(step), printed[-3:]) == (True, ending)
+
+
+def test_a_gap_of_the_e2e_gate_comes_before_the_other_gaps() -> None:
+    stops = [
+        judge_run.Stop("Area", f"{gate}: a gap", FIRST, False) for gate in judge_run.TIERS
+    ]
+    assert judge_run.outside_the_gates(stops) == stops[2:]
 
 
 @pytest.mark.parametrize(

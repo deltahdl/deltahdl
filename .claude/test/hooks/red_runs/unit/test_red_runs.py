@@ -56,6 +56,26 @@ def test_a_failure_is_left_out_only_for_a_skipped_label_of_an_issue_it_waits_on(
 
 
 @pytest.mark.parametrize(
+    ("name", "said", "outside"),
+    [
+        ("delta::Area", "assert-coverage-unit-tests: line 3 of delta::Area", False),
+        ("delta::Area", "assert-coverage-integration-tests: line 3 of delta::Area", False),
+        ("assert-coverage-unit-tests", "it measured nothing", False),
+        ("assert-coverage-integration-tests", "it measured nothing", False),
+        ("delta::Area", "assert-coverage-e2e-tests: line 3 of delta::Area", True),
+        ("assert-coverage-e2e-tests", "it measured nothing", True),
+        ("Suite.Case", "the test failed in a-job", True),
+        ("lint", "the job failed in deltahdl", True),
+    ],
+)
+def test_only_the_unit_and_integration_coverage_gates_may_fail_in_a_green_run(
+    name: str, said: str, outside: bool
+) -> None:
+    held = [{"name": name, "said": said, "charged": SHA}]
+    assert red_runs.outside_the_gates(held) == (held if outside else [])
+
+
+@pytest.mark.parametrize(
     ("text", "reason"),
     [
         ("", "JSONDecodeError"),

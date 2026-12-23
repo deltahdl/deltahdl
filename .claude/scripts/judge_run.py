@@ -30,6 +30,7 @@ TIERS = (
     "assert-coverage-integration-tests",
     "assert-coverage-e2e-tests",
 )
+EXCEPTED = TIERS[:2]
 EARLIER = "an earlier push"
 DECISION = "needs decision"
 RESEARCHED = "## What each related clause gives"
@@ -790,22 +791,45 @@ def say_decisions(stops: Iterable[Stop], watch: Watch) -> None:
                 say(f"RESEARCH #{issue.number}: its body has no section '{RESEARCHED}'.")
 
 
+def outside_the_gates(stops: Iterable[Stop]) -> list[Stop]:
+    gaps = tuple(f"{gate}: " for gate in EXCEPTED)
+    return [
+        stop for stop in stops if stop.name not in EXCEPTED and not stop.said.startswith(gaps)
+    ]
+
+
 def say_names(stops: Sequence[Stop], watch: Watch) -> None:
     if not stops:
         return
-    say(
-        "Until CI passes, the sole job is to fix these. Each commit that changes src/, test/src/ or"
-        " lib/cpp/ names one it fixes, written as it stands here, and .claude/hooks/guard_bash.py"
-        " refuses a commit that names none, and a push that names fewer coverage gaps than"
-        " LEAST_GAPS in .claude/hooks/rules.py, or than all of them when fewer are listed. An open"
-        " issue listed beside one joins the push that fixes it with Refs #N; file an issue for each"
-        " problem that has none:"
-    )
-    for name in sorted({stop.name for stop in stops}):
+    first = outside_the_gates(stops)
+    if first:
+        say(
+            f"Until a run passes every job but {' and '.join(EXCEPTED)}, the sole job is to fix"
+            " these. Each commit that changes src/, test/src/ or lib/cpp/ names one it fixes,"
+            " written as it stands here, and .claude/hooks/guard_bash.py refuses one that names"
+            " none. An open issue listed beside one joins the push that fixes it with Refs #N; file"
+            " an issue for each problem that has none:"
+        )
+    else:
+        say(
+            "Every other job passed, so the sole job is to close these gaps, once every issue that"
+            " should be closed is. Each commit that changes src/, test/src/ or lib/cpp/ names one"
+            " it closes, written as it stands here, and .claude/hooks/guard_bash.py refuses a"
+            " commit that names none, and a push that names fewer than LEAST_GAPS in"
+            " .claude/hooks/rules.py, or than all of them when fewer are listed. An open issue"
+            " listed beside one joins the push that closes it with Refs #N; file an issue for each"
+            " problem that has none:"
+        )
+    for name in sorted({stop.name for stop in first or stops}):
         issues = ", ".join(f"#{number}" for number in sorted(
             issue.number for issue in watch.listing(name)
         ))
         say(f"  {name}" + (f"  (open issue {issues} lists it)" if issues else ""))
+    if first and len(first) < len(stops):
+        say(
+            f"The {len(stops) - len(first)} failure(s) of {' and '.join(EXCEPTED)} wait until then;"
+            f" each is under stops in {RECORD}."
+        )
 
 
 def say_open(sha: str, watch: Watch, coverage: Coverage) -> None:
@@ -842,8 +866,13 @@ def verdict(sha: str, runs: Iterable[Run], watch: Watch, coverage: Coverage) -> 
             "Next: read each failing test's expected and actual values above, trace each through"
             " the code to the line that produced the actual value, and fix every one listed below"
             " that the next push can take, whichever push it was charged to. Work nothing else"
-            " until CI passes. Each stays listed until a run shows it fixed, and every issue this"
-            " push meant to finish stays open."
+            " until a run passes. Each stays listed until a run shows it fixed, and every issue"
+            " this push meant to finish stays open."
+            if outside_the_gates(stops) else
+            "Next: close each open issue the last pushes name whose own problem this run shows"
+            " solved, no gap it lists still reported and none on a line its commits added, and say"
+            " in the body of each other one what keeps it open. Until every one is settled the"
+            " hooks refuse the next batch of gaps."
         )
         say_names(stops, watch)
         return 1

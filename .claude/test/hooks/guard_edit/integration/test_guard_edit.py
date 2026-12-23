@@ -61,6 +61,19 @@ def test_an_edit_with_no_clause_declared_is_refused(
     )
 
 
+@pytest.mark.parametrize(("state", "refused"), [("OPEN", True), ("CLOSED", False)])
+def test_an_edit_waits_until_every_issue_is_settled(
+    edit: Callable[..., dict[str, Any]],
+    declare: Callable[..., dict[str, Any]],
+    owing: Callable[[str], str],
+    state: str,
+    refused: bool,
+) -> None:
+    declare("6.18")
+    owing(state)
+    assert ("The 1 left: #5 (" in edit(MAIN).get("permissionDecisionReason", "")) is refused
+
+
 @pytest.mark.parametrize("name", ["README.md", "scripts/tool.py", "../elsewhere.cpp"])
 def test_an_edit_of_any_other_file_gets_no_answer(
     edit: Callable[..., dict[str, Any]], name: str

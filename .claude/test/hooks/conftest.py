@@ -109,8 +109,8 @@ def ci_runs(repository: Path) -> Iterator[None]:
         yield
 
 
-@pytest.fixture()
-def program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[[str, str], Path]:
+@pytest.fixture(name="program")
+def fixture_program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[[str, str], Path]:
     folder = tmp_path / "programs"
     folder.mkdir()
     monkeypatch.setenv("PATH", f"{folder}{os.pathsep}{os.environ['PATH']}")
@@ -122,6 +122,24 @@ def program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[[str, s
         return path
 
     return write
+
+
+@pytest.fixture()
+def owing(
+    repository: Path, git: Callable[..., str], program: Callable[[str, str], Path]
+) -> Callable[[str], str]:
+    def leave(state: str) -> str:
+        (repository / "README.md").write_text("Changed.\n")
+        git(repository, "commit", "--quiet", "--all", "--message", "Change it\n\nRefs #5")
+        git(repository, "push", "--quiet", "origin", "main")
+        sha = git(repository, "rev-parse", "HEAD").strip()
+        issue = {"state": state, "body": "", "labels": {"nodes": []}}
+        program("gh", f"print({json.dumps(json.dumps({'data': {'repository': {'i5': issue}}}))})")
+        gap = {"name": "Area", "said": "assert-coverage-unit-tests: line 3", "charged": sha}
+        (repository / ".git/judge_run.json").write_text(json.dumps({"sha": sha, "stops": [gap]}))
+        return sha
+
+    return leave
 
 
 @pytest.fixture(name="clauses")

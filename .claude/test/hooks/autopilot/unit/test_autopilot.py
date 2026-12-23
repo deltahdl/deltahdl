@@ -38,8 +38,9 @@ def test_every_form_sizes_its_groups_by_tracing(form: str) -> None:
 
 
 def test_the_loop_says_how_many_coverage_gaps_a_push_closes() -> None:
-    assert f"closes at least {rules.LEAST_GAPS} of them" in autopilot.loop_text(
-        "bylabel", options(label="a")
+    assert (
+        "every issue that should be closed is. A push of a batch then closes at least"
+        f" {rules.LEAST_GAPS} of them" in autopilot.loop_text("bylabel", options(label="a"))
     )
 
 

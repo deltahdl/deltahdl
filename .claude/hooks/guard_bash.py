@@ -506,7 +506,7 @@ def commit_findings(
         if any(path.startswith(citations.CHANGE_SCOPE) for path, _, _, _ in entries):
             problems += citations.text_problems(data, "The commit message", message)
             problems += citations.behaviour_problems("The commit message", message)
-            problems += red_runs.unnamed(root, message, "commit", autopilot.skipped_in(data))
+            problems += red_runs.commit_problems(root, message, autopilot.skipped_in(data))
     found, notes = tree_findings(root, entries)
     problems += found + citations.diff_problems(data, entries)
     problems += scope_commit_problems(data, message, entries, visible, root)
@@ -962,14 +962,14 @@ def write_problems(data: rules.Event, command: str) -> list[str]:
         return []
     more = f" and {len(written) - SHOWN_PATHS} more" if len(written) > SHOWN_PATHS else ""
     shown = ", ".join(written[:SHOWN_PATHS]) + more
-    if all(path.endswith((UNRESOLVED, UNNAMED)) for path in written) and citations.change_problems(
-        data, "This command"
-    ):
+    unsure = all(path.endswith((UNRESOLVED, UNNAMED)) for path in written)
+    if unsure and citations.change_problems(data, "This command"):
         return [
             f"This command writes {shown}, which may be one of deltahdl's source files."
             f" {WRITE_IT_OUT}"
         ]
-    return citations.change_problems(data, f"This command, which writes {shown},")
+    held = [] if unsure else red_runs.batch_problems(root, autopilot.skipped_in(data))
+    return citations.change_problems(data, f"This command, which writes {shown},") + held
 
 
 def main() -> None:

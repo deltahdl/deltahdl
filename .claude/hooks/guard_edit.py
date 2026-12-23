@@ -1,6 +1,8 @@
 from pathlib import Path
 
+import autopilot
 import citations
+import red_runs
 import rules
 
 
@@ -18,6 +20,7 @@ def main() -> None:
     problems = new_citation_problems(data, relative, Path(path), tool_input)
     if relative.startswith(citations.CHANGE_SCOPE):
         problems = citations.change_problems(data, f"This edit of {relative}") + problems
+        problems += red_runs.batch_problems(root, autopilot.skipped_in(data))
     if relative.startswith("test/src/"):
         block = rules.TEST_RULES
     elif relative.startswith("src/"):

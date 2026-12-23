@@ -6,10 +6,12 @@ from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 
+import finished_issues
 import rules
 
 RECORD = "judge_run.json"
-GAPS = tuple(f"assert-coverage-{tier}-tests: " for tier in ("unit", "integration", "e2e"))
+EXCEPTED = ("assert-coverage-unit-tests", "assert-coverage-integration-tests")
+GAPS = tuple(f"{gate}: " for gate in EXCEPTED)
 MAIN = "main"
 REDIRECTED = re.compile(r"\s\d*[<>].*")
 EVERY_BRANCH = {"--all", "--branches", "--mirror"}
@@ -54,6 +56,14 @@ def failures(path: Path, skipped: frozenset[str] = NONE) -> list[Failure]:
     ]
 
 
+def outside_the_gates(held: Iterable[Failure]) -> list[Failure]:
+    return [
+        told
+        for told in held
+        if told["name"] not in EXCEPTED and not told["said"].startswith(GAPS)
+    ]
+
+
 def left_out(path: Path, skipped: frozenset[str]) -> str:
     found: dict[str, set[str]] = {}
     for failure, waits in entries(path):
@@ -71,14 +81,20 @@ def left_out(path: Path, skipped: frozenset[str]) -> str:
 
 def sole_job(root: Path, skipped: frozenset[str] = NONE) -> str | None:
     path = record_path(root)
-    names = list(dict.fromkeys(failure["name"] for failure in failures(path, skipped)))
-    if not names:
+    held = failures(path, skipped)
+    if not held:
         return None
+    first = outside_the_gates(held)
+    names = list(dict.fromkeys(failure["name"] for failure in first or held))
     more = len(names) - SHOWN_NAMES
     left = f" and {more} more, every one under stops in {path}" if more > 0 else ""
+    opening = (
+        [f"{rules.RED_RULES} The failures"]
+        if first
+        else [*batch_problems(root, skipped), f"{rules.GAP_RULES} The functions with gaps"]
+    )
     return (
-        f"{rules.RED_RULES} The failures: {', '.join(names[:SHOWN_NAMES])}{left}."
-        f"{left_out(path, skipped)}"
+        f"{' '.join(opening)}: {', '.join(names[:SHOWN_NAMES])}{left}.{left_out(path, skipped)}"
     )
 
 
@@ -140,14 +156,25 @@ def cut(lines: list[str], path: Path) -> list[str]:
     return lines[:SHOWN_NAMES] + left
 
 
-def touches_deltahdl(root: Path, sent: Iterable[str]) -> bool:
+def changes_to_deltahdl(root: Path, sent: Iterable[str]) -> dict[str, str]:
+    found = {}
     for tip in sent:
-        listed = rules.git(
-            root, "log", "--format=", "--name-only", "--no-renames", f"origin/{MAIN}..{tip}"
+        shown = "--format=%x1e%h%x1f%B%x1f"
+        log = rules.git(
+            root, "log", shown, "--name-only", "--no-renames", f"origin/{MAIN}..{tip}"
         )
-        if any(name.startswith(HELD) for name in listed.splitlines()):
-            return True
-    return False
+        for entry in log.split("\x1e")[1:]:
+            commit, message, names = entry.split("\x1f")
+            if any(name.startswith(HELD) for name in names.splitlines()):
+                found[commit] = message
+    return found
+
+
+def unread(path: Path, error: Unreadable) -> list[str]:
+    return [
+        f"{path}, where judge_run.py keeps what its last verdict listed, cannot be read"
+        f" ({error}), so whether main is red is unknown: mend it by hand, then try again."
+    ]
 
 
 def unnamed(root: Path, text: str, sent: str, skipped: frozenset[str] = NONE) -> list[str]:
@@ -155,28 +182,77 @@ def unnamed(root: Path, text: str, sent: str, skipped: frozenset[str] = NONE) ->
     try:
         held = failures(path, skipped)
     except Unreadable as error:
-        return [
-            f"{path}, where judge_run.py keeps what its last verdict listed, cannot be read"
-            f" ({error}), so whether main is red is unknown: mend it by hand, then {sent} again."
-        ]
-    if not held or any(named(text, name) for name in {failure["name"] for failure in held}):
+        return unread(path, error)
+    first = outside_the_gates(held)
+    asked = first or held
+    if not asked or any(named(text, name) for name in {failure["name"] for failure in asked}):
         return []
-    listed = [f"  {told['name']}: {told['said']} (charged to {told['charged']})" for told in held]
+    listed = [f"  {told['name']}: {told['said']} (charged to {told['charged']})" for told in asked]
+    until = (
+        f"a run passes every job but {' and '.join(EXCEPTED)}, whose gaps wait until then,"
+        if first
+        else "CI passes"
+    )
     return [
         "\n".join([
             f"The last verdict of judge_run.py lists these failures, and this {sent} names none of"
             " them:",
             *cut(listed, path),
-            "Until CI passes the sole job is to fix them. Name each one fixed in the message of the"
+            f"Until {until} the sole job is to fix them. Name each one fixed in the message of the"
             " commit that fixes it, written as it stands here; nothing else a commit says lets the"
             f" {sent} through.{left_out(path, skipped)}",
         ])
     ]
 
 
+def batch_problems(root: Path, skipped: frozenset[str] = NONE) -> list[str]:
+    path = record_path(root)
+    try:
+        held = failures(path, skipped)
+    except Unreadable as error:
+        return unread(path, error)
+    if not held or outside_the_gates(held):
+        return []
+    judged = json.loads(path.read_text()).get("sha")
+    latest = rules.git(root, "rev-parse", f"origin/{MAIN}").strip()
+    if judged != latest:
+        return [
+            f"The last verdict of judge_run.py is of {judged}, and origin/{MAIN} is at {latest}, so"
+            " whether its run is green is unknown, and the next batch of coverage gaps waits for"
+            f" it: judge it with python3 .claude/scripts/judge_run.py {latest} first."
+        ]
+    return finished_issues.problems(root, path.with_name(finished_issues.MARK), latest, skipped)
+
+
+def commit_problems(root: Path, message: str, skipped: frozenset[str] = NONE) -> list[str]:
+    return unnamed(root, message, "commit", skipped) or batch_problems(root, skipped)
+
+
+def stray_commits(
+    root: Path, changes: dict[str, str], skipped: frozenset[str] = NONE
+) -> list[str]:
+    first = outside_the_gates(failures(record_path(root), skipped))
+    names = {failure["name"] for failure in first}
+    stray = [
+        commit
+        for commit, message in changes.items()
+        if names and not any(named(message, name) for name in names)
+    ]
+    if not stray:
+        return []
+    return [
+        f"The last run is not green in every job but {' and '.join(EXCEPTED)}, and these commits of"
+        f" the push change deltahdl without naming a failure of another job: {', '.join(stray)}."
+        " The fixes of those failures go out alone: put their commits first, and push the last of"
+        f" them as <commit>:{MAIN}. The rest wait for a green run."
+    ]
+
+
 def too_few(root: Path, text: str, skipped: frozenset[str] = NONE) -> list[str]:
     path = record_path(root)
     held = failures(path, skipped)
+    if outside_the_gates(held):
+        return []
     gaps = Counter(told["name"] for told in held if told["said"].startswith(GAPS))
     left = {name: count for name, count in gaps.items() if not named(text, name)}
     closed = gaps.total() - sum(left.values())
@@ -200,8 +276,14 @@ def problems(
     root: Path, pushes: Iterable[str], message: str, skipped: frozenset[str] = NONE
 ) -> list[str]:
     sent = list(dict.fromkeys(tip for arguments in pushes for tip in tips(root, arguments)))
-    if not sent or not touches_deltahdl(root, sent):
+    changes = changes_to_deltahdl(root, sent)
+    if not changes:
         return []
     texts = [rules.git(root, "log", "--format=%B", f"origin/{MAIN}..{tip}") for tip in sent]
     text = "\n".join([*texts, message])
-    return unnamed(root, text, "push", skipped) or too_few(root, text, skipped)
+    return (
+        unnamed(root, text, "push", skipped)
+        or stray_commits(root, changes, skipped)
+        or batch_problems(root, skipped)
+        or too_few(root, text, skipped)
+    )
