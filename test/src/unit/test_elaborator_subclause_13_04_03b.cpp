@@ -593,4 +593,122 @@ TEST(ConstantFunctionElaboration, AVariableGivenToARealFormalIsReported) {
   EXPECT_EQ(ResolvedParam(design, "P"), -1);
 }
 
+TEST(ConstantFunctionElaboration, AMethodOfAStringParameterBesideANewArray) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m;\n"
+      "  localparam string S = \"abc\";\n"
+      "  function automatic int g(int n);\n"
+      "    int d[];\n"
+      "    if (n > 9) d = new[n];\n"
+      "    return S.getc(1);\n"
+      "  endfunction\n"
+      "  localparam int P = g(4);\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.has_errors);
+  EXPECT_EQ(ResolvedParam(design, "P"), 98);
+}
+
+TEST(ConstantFunctionElaboration, AStructureParametersMemberIsRead) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m;\n"
+      "  typedef struct { int a; int b; } s_t;\n"
+      "  localparam s_t K = '{a: 4, b: 7};\n"
+      "  function automatic int f(int n); return K.b * n; endfunction\n"
+      "  localparam int P = f(3);\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.has_errors);
+  EXPECT_EQ(ResolvedParam(design, "P"), 21);
+}
+
+TEST(ConstantFunctionElaboration, APartOfALocalIsReadAndAModuleArrayIsNot) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m;\n"
+      "  typedef struct { int a; int b; } s_t;\n"
+      "  string mv[2];\n"
+      "  int mi;\n"
+      "  function automatic int f(int n);\n"
+      "    s_t s;\n"
+      "    s_t t[2];\n"
+      "    string w[2];\n"
+      "    if (n > 9) return s.b + t[1].a + w[n - 10].len();\n"
+      "    return n;\n"
+      "  endfunction\n"
+      "  function automatic int g(); return mv[0].len(); endfunction\n"
+      "  function automatic int h();\n"
+      "    string w[2];\n"
+      "    return w[mi].len();\n"
+      "  endfunction\n"
+      "  localparam int P = f(5);\n"
+      "  localparam int Q = g();\n"
+      "  localparam int R = h();\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), 17));
+  EXPECT_EQ(ResolvedParam(design, "P"), 5);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "constant function 'g' references identifier 'mv' "
+                            "that is not a parameter, function name, or local "
+                            "declaration",
+                            18, "13.4.3"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "constant function 'h' references identifier 'mi' "
+                            "that is not a parameter, function name, or local "
+                            "declaration",
+                            19, "13.4.3"));
+  EXPECT_TRUE(f.has_errors);
+}
+
+TEST(ConstantFunctionElaboration, ACallInsideABlocksLocalParameterError) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  function automatic int g(int n); return n; endfunction\n"
+      "  function automatic int f(int n);\n"
+      "    begin\n"
+      "      localparam int L = g(1) + 1;\n"
+      "      n = n + L;\n"
+      "    end\n"
+      "    return n;\n"
+      "  endfunction\n"
+      "  localparam int P = f(1);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "constant function 'f' calls a function in a local "
+                            "parameter's initializer",
+                            10, "13.4.3"));
+  EXPECT_TRUE(f.has_errors);
+}
+
+TEST(ConstantFunctionElaboration, ACallIntoAnElementOfAnInstanceArrayError) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module other;\n"
+      "  function automatic int of(int n); return n * 3; endfunction\n"
+      "endmodule\n"
+      "module m;\n"
+      "  localparam int N = 1;\n"
+      "  other oa [2] ();\n"
+      "  localparam int C = oa[N].of(2);\n"
+      "  localparam int D = oa[N - 1].of(2);\n"
+      "endmodule\n",
+      f, "m");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "call of 'oa[N].of' is not a constant function "
+                            "call, since its function is declared in another "
+                            "design element",
+                            7, "13.4.3"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "call of 'oa[...].of' is not a constant function "
+                            "call, since its function is declared in another "
+                            "design element",
+                            8, "13.4.3"));
+  EXPECT_TRUE(f.has_errors);
+}
+
 }  // namespace

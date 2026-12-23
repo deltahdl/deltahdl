@@ -87,8 +87,7 @@ void CheckMailboxCallExpr(
   if (!e) return;
   if (e->kind == ExprKind::kCall && e->lhs &&
       e->lhs->kind == ExprKind::kMemberAccess && !e->lhs->is_scope_resolution &&
-      e->lhs->lhs && e->lhs->lhs->kind == ExprKind::kIdentifier &&
-      e->lhs->rhs) {
+      e->lhs->lhs->kind == ExprKind::kIdentifier) {
     std::string_view obj = e->lhs->lhs->text;
     std::string_view method = e->lhs->rhs->text;
     auto it = mbx_elem.find(obj);
@@ -96,7 +95,7 @@ void CheckMailboxCallExpr(
         !e->args.empty()) {
       int ec = MailboxTypeCategory(it->second);
       int ac = MailboxTypeCategory(MailboxArgKind(e->args[0], var_kinds));
-      if (ec >= 0 && ac >= 0 && ec != ac) {
+      if (ac >= 0 && ec != ac) {
         diag.Error(e->range.start,
                    std::format("argument to mailbox method '{}' is not "
                                "type-equivalent to the element type of "

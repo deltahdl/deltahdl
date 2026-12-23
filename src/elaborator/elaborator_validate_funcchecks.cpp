@@ -95,21 +95,24 @@ static const Expr* LeftmostIdentifier(const Expr* e) {
   return e;
 }
 
+static const Expr* ReceiverRoot(const Expr* e) {
+  while (e->kind == ExprKind::kMemberAccess || e->kind == ExprKind::kSelect)
+    e = e->kind == ExprKind::kSelect ? e->base : e->lhs;
+  return e;
+}
+
 template <typename Name>
 static bool IsBuiltinMethodOn(const Expr* call,
                               const std::unordered_set<Name>& names) {
-  if (!call || call->kind != ExprKind::kCall) return false;
   if (!call->lhs || call->lhs->kind != ExprKind::kMemberAccess) return false;
-  const Expr* root = LeftmostIdentifier(call->lhs);
-  if (!root || root->kind != ExprKind::kIdentifier) return false;
-  return names.contains(Name(root->text));
+  return names.contains(Name(ReceiverRoot(call->lhs)->text));
 }
 
 struct ConstFuncScope {
   const std::unordered_set<std::string_view>& param_names;
   const std::unordered_set<std::string_view>& function_names;
-  const std::unordered_map<std::string_view, const ModuleItem*>* func_decls;
-  std::unordered_set<std::string_view>* visited;
+  const std::unordered_map<std::string_view, const ModuleItem*>& func_decls;
+  std::unordered_set<std::string_view>& visited;
   DiagEngine& diag;
 };
 
@@ -118,8 +121,8 @@ struct ConstFuncBodyCheck {
   const std::unordered_set<std::string_view>& param_names;
   const std::unordered_set<std::string_view>& function_names;
   const std::unordered_set<std::string>& local_names;
-  const std::unordered_map<std::string_view, const ModuleItem*>* func_decls;
-  std::unordered_set<std::string_view>* visited;
+  const std::unordered_map<std::string_view, const ModuleItem*>& func_decls;
+  std::unordered_set<std::string_view>& visited;
   DiagEngine& diag;
   SourceLoc loc;
   bool failed = false;
@@ -162,7 +165,7 @@ static void CheckConstFuncIdentifier(const Expr* e, ConstFuncBodyCheck& chk) {
 
 static void CheckConstFuncMemberAccess(const Expr* e, ConstFuncBodyCheck& chk) {
   const Expr* root = LeftmostIdentifier(e);
-  if (root && root->kind == ExprKind::kIdentifier &&
+  if (root->kind == ExprKind::kIdentifier &&
       !chk.local_names.contains(std::string(root->text)) &&
       !chk.param_names.count(root->text)) {
     chk.diag.Error(
@@ -174,7 +177,7 @@ static void CheckConstFuncMemberAccess(const Expr* e, ConstFuncBodyCheck& chk) {
     chk.failed = true;
     return;
   }
-  WalkConstFuncExprChildren(e, chk);
+  WalkConstFuncExpr(e->lhs, chk);
 }
 
 static void CheckConstFuncSystemCall(const Expr* e, ConstFuncBodyCheck& chk) {
@@ -202,6 +205,7 @@ static const ModuleItem* CalledConstFunc(
 static void CheckConstFuncCall(const Expr* e, ConstFuncBodyCheck& chk) {
   if (IsBuiltinMethodOn(e, chk.local_names) ||
       IsBuiltinMethodOn(e, chk.param_names)) {
+    WalkConstFuncExpr(e->lhs->lhs, chk);
     for (auto* a : e->args) WalkConstFuncExpr(a, chk);
     return;
   }
@@ -217,9 +221,8 @@ static void CheckConstFuncCall(const Expr* e, ConstFuncBodyCheck& chk) {
     chk.failed = true;
     return;
   }
-  if (!e->callee.empty() && chk.func_decls && chk.visited &&
-      e->callee != chk.func_name && !chk.visited->count(e->callee)) {
-    if (const ModuleItem* called = CalledConstFunc(e, *chk.func_decls)) {
+  if (!e->callee.empty() && e->callee != chk.func_name) {
+    if (const ModuleItem* called = CalledConstFunc(e, chk.func_decls)) {
       ConstFuncScope scope{chk.param_names, chk.function_names, chk.func_decls,
                            chk.visited, chk.diag};
       if (!ValidateConstantFunction(called, chk.loc, scope)) {
@@ -402,9 +405,7 @@ static bool CheckNoCallInLocalParams(const ModuleItem* func, SourceLoc loc,
 
 static bool ValidateConstantFunction(const ModuleItem* func, SourceLoc loc,
                                      const ConstFuncScope& scope) {
-  if (scope.visited && !func->name.empty()) {
-    if (!scope.visited->insert(func->name).second) return true;
-  }
+  if (!scope.visited.insert(func->name).second) return true;
   if (!ValidateConstFuncArgs(func, loc, scope.param_names, scope.diag))
     return false;
   if (!ValidateConstFuncBodyContent(func, loc, scope.diag)) return false;
@@ -440,9 +441,8 @@ static std::string InstancePathText(const Expr* e) {
   if (e->kind == ExprKind::kMemberAccess)
     return InstancePathText(e->lhs) + "." + std::string(e->rhs->text);
   if (e->kind == ExprKind::kSelect) {
-    const bool kNamedIndex =
-        e->index != nullptr && (e->index->kind == ExprKind::kIntegerLiteral ||
-                                e->index->kind == ExprKind::kIdentifier);
+    const bool kNamedIndex = e->index->kind == ExprKind::kIntegerLiteral ||
+                             e->index->kind == ExprKind::kIdentifier;
     return InstancePathText(e->base) + "[" +
            (kNamedIndex ? std::string(e->index->text) : std::string("...")) +
            "]";
@@ -503,8 +503,8 @@ static void ValidateConstFuncCallNode(const Expr* expr, SourceLoc loc,
   const ModuleItem* called = CalledConstFunc(expr, ctx.func_decls);
   if (called == nullptr) return;
   std::unordered_set<std::string_view> visited;
-  ConstFuncScope scope{ctx.param_names, ctx.function_names, &ctx.func_decls,
-                       &visited, ctx.diag};
+  ConstFuncScope scope{ctx.param_names, ctx.function_names, ctx.func_decls,
+                       visited, ctx.diag};
   ValidateConstantFunction(called, loc, scope);
   CheckConstFuncCallArgs(expr, loc, ctx);
 }
@@ -631,8 +631,8 @@ bool Elaborator::IsConstantFunction(const ModuleItem* func,
   std::unordered_set<std::string_view> visited;
   DiagEngine trial(diag_.Sources());
   trial.SetQuiet(true);
-  const ConstFuncScope kScope{param_names, function_names, &func_decls_,
-                              &visited, trial};
+  const ConstFuncScope kScope{param_names, function_names, func_decls_, visited,
+                              trial};
   return ValidateConstantFunction(func, func->loc, kScope);
 }
 
@@ -641,7 +641,7 @@ void Elaborator::ValidateConstantFunctionCalls(const ModuleDecl* decl,
   std::unordered_set<std::string_view> param_names;
   for (const auto& [kPname, k_] : decl->params) param_names.insert(kPname);
   for (const auto* item : decl->items) {
-    if (item->kind == ModuleItemKind::kParamDecl && !item->name.empty())
+    if (item->kind == ModuleItemKind::kParamDecl)
       param_names.insert(item->name);
   }
   param_names.insert(specparam_names_.begin(), specparam_names_.end());
@@ -651,7 +651,7 @@ void Elaborator::ValidateConstantFunctionCalls(const ModuleDecl* decl,
 
   std::unordered_set<std::string_view> dpi_import_names;
   for (const auto* item : decl->items) {
-    if (item->kind == ModuleItemKind::kDpiImport && !item->name.empty())
+    if (item->kind == ModuleItemKind::kDpiImport)
       dpi_import_names.insert(item->name);
   }
 

@@ -371,4 +371,57 @@ TEST(MailboxParameterizedElaborator, EveryNumericElementAcceptsItsOwnType) {
   }
 }
 
+TEST(MailboxParameterizedElaborator, AConcatenationIsPutBesideAPlainCall) {
+  EXPECT_TRUE(
+      ElabOk("module m;\n"
+             "  mailbox #(string) mb = new;\n"
+             "  string s;\n"
+             "  int x;\n"
+             "  function automatic int f(int n); return n; endfunction\n"
+             "  initial begin\n"
+             "    mb.put({s, \"b\"});\n"
+             "    x = f(1);\n"
+             "  end\n"
+             "endmodule\n"));
+}
+
+TEST(MailboxParameterizedElaborator, AnUnsizedLiteralOrAMissingMessage) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  mailbox #(string) mb = new;\n"
+      "  initial begin\n"
+      "    mb.put('1);\n"
+      "    mb.put(,);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "argument to mailbox method 'put' is not type-equivalent", 4, "15.4.9"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "method 'put' of class 'mailbox' takes at most 1 argument", 5, "G.4"));
+  EXPECT_TRUE(f.has_errors);
+}
+
+TEST(MailboxParameterizedElaborator, MismatchedTryPutInAFunctionRejected) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  mailbox #(int) mb = new;\n"
+      "  int x;\n"
+      "  function automatic void g();\n"
+      "    if (mb.try_put(1) != 0) x = 1;\n"
+      "    if (mb.try_put(\"s\") != 0) x = 2;\n"
+      "  endfunction\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), 5));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "argument to mailbox method 'try_put' is not type-equivalent", 6,
+      "15.4.9"));
+}
+
 }  // namespace
