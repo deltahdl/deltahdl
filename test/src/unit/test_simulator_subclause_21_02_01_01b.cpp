@@ -457,8 +457,7 @@ TEST(UnpackedAggregateFormat, AnArrayOfByteArraysIsNoArrayOfByte) {
         "byte v [$][$] = '{'{8'h61}, '{8'h62}};",
         "byte v [2][$] = '{'{8'h61}, '{8'h62}};",
         "byte v [][2] = '{'{8'h61, 8'h62}};",
-        "typedef byte row_t [2]; row_t v [2] = '{'{8'h61, 8'h62}, '{8'h63, "
-        "8'h64}};",
+        "typedef byte row_t [2]; row_t v [2] = '{'{1, 2}, '{3, 4}};",
         "typedef byte row_t [2]; row_t v [$] = '{'{8'h61, 8'h62}};"}) {
     SimFixture f;
     const std::string kOut =
