@@ -165,31 +165,12 @@ static bool TryArrayOrObjectMember(const MemberAccess& ma, Logic4Vec& out) {
   return !kObjectOnly && TryClassPropertyAccess(ma, out);
 }
 
-static bool TryInterfaceStaticMember(const ClassTypeInfo* cls_type,
-                                     std::string_view field_name, Arena& arena,
-                                     Logic4Vec& out) {
-  std::vector<const ClassTypeInfo*> stack;
-  if (cls_type->parent && cls_type->parent->is_interface)
-    stack.push_back(cls_type->parent);
-  for (const auto* ei : cls_type->extended_interfaces) stack.push_back(ei);
-  while (!stack.empty()) {
-    const auto* cur = stack.back();
-    stack.pop_back();
-    if (TryLocalStaticMember(cur, field_name, arena, out)) return true;
-    if (cur->parent && cur->parent->is_interface) stack.push_back(cur->parent);
-    for (const auto* ei : cur->extended_interfaces) stack.push_back(ei);
-  }
-  return false;
-}
-
 static bool TryStaticMemberAccess(std::string_view base_name,
                                   std::string_view field_name, SimContext& ctx,
                                   Arena& arena, Logic4Vec& out) {
   auto* cls_type = ctx.FindClassType(base_name);
   if (!cls_type) return false;
-  if (TryInheritedStaticMember(cls_type, field_name, arena, out)) return true;
-  return cls_type->is_interface &&
-         TryInterfaceStaticMember(cls_type, field_name, arena, out);
+  return TryInheritedStaticMember(cls_type, field_name, arena, out);
 }
 
 static bool TryThisSuperMember(std::string_view base_name,

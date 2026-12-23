@@ -80,8 +80,9 @@ const ClassTypeInfo* PackageQualifiedClassOf(const Expr* expr, SimContext& ctx,
   return cls;
 }
 
-bool TryLocalStaticMember(const ClassTypeInfo* cls, std::string_view name,
-                          Arena& arena, Logic4Vec& out) {
+static bool TryLocalStaticMember(const ClassTypeInfo* cls,
+                                 std::string_view name, Arena& arena,
+                                 Logic4Vec& out) {
   const std::string kKey(name);
   auto it = cls->static_properties.find(kKey);
   if (it != cls->static_properties.end()) {
