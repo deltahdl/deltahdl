@@ -374,6 +374,27 @@ TEST(TypeCoverageSim, MergedTransitionBinsOverlapByTransition) {
             "66.67\n");
 }
 
+TEST(TypeCoverageSim, EachCrossOfATypeHasItsOwnTypeCoverage) {
+  EXPECT_EQ(RunSource("module t;\n"
+                      "  bit a, b;\n"
+                      "  covergroup cg;\n"
+                      "    pa: coverpoint a;\n"
+                      "    pb: coverpoint b;\n"
+                      "    x: cross pa, pb;\n"
+                      "    y: cross pa, pb {\n"
+                      "      ignore_bins i = binsof(pa) intersect {1};\n"
+                      "    }\n"
+                      "  endgroup\n"
+                      "  cg c = new;\n"
+                      "  initial begin\n"
+                      "    c.sample();\n"
+                      "    $display(\"%0.2f %0.2f\", cg::x::get_coverage(),\n"
+                      "             cg::y::get_coverage());\n"
+                      "  end\n"
+                      "endmodule\n"),
+            "25.00 50.00\n");
+}
+
 TEST(TypeCoverageSim, MergedAutomaticCrossBinsOverlapByProductName) {
   EXPECT_EQ(
       MergedCoverage(

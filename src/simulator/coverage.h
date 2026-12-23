@@ -38,11 +38,14 @@ class CoverageDB {
   double GetGlobalCoverage() const;
 
   void SetCoverageDbName(std::string filename);
+  const std::string& CoverageDbName() const;
 
   void MergeCumulativeCoverage(const std::vector<CoverGroup>& cumulative);
 
+  bool LoadCoverageDb(std::istream& in);
   bool LoadCoverageDbFile(const std::string& path);
 
+  void SaveCoverageDb(std::ostream& out) const;
   void SaveCoverageDbFile(const std::string& path) const;
   void SaveNamedCoverageDb() const;
 

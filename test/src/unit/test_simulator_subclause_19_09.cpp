@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "fixture_simulator.h"
@@ -83,6 +86,152 @@ TEST(Coverage, ALoadedRecordOfNoTypeStandsAlone) {
 
   EXPECT_EQ(db.LoadedCoverageOf(""), nullptr);
   EXPECT_DOUBLE_EQ(db.GetGlobalCoverage(), 200.0 / 3.0);
+}
+
+CoverBin CountedBin(std::string name, uint64_t hits) {
+  CoverBin bin;
+  bin.name = std::move(name);
+  bin.values = {0};
+  bin.hit_count = hits;
+  return bin;
+}
+
+CoverPoint PointOf(std::string name, const std::vector<CoverBin>& bins) {
+  CoverPoint point;
+  point.name = std::move(name);
+  point.bins.assign(bins.begin(), bins.end());
+  return point;
+}
+
+CoverGroup RecordOf(std::string type, const std::vector<CoverPoint>& points) {
+  CoverGroup record;
+  record.name = "g";
+  record.type_name = std::move(type);
+  record.coverpoints.assign(points.begin(), points.end());
+  return record;
+}
+
+TEST(Coverage, ASavedDatabaseHoldsWhatALaterRunLoads) {
+  CoverageDB first;
+  CoverGroup* typed = first.CreateGroup("g");
+  typed->type_name = "cg";
+  typed->sample_count = 3;
+  CoverPoint* x = CoverageDB::AddCoverPoint(typed, "x");
+  CoverBin lo = CountedBin("lo", 2);
+  lo.values = {7};
+  CoverageDB::AddBin(x, lo);
+  CoverBin step = CountedBin("step", 1);
+  step.values.clear();
+  CoverageDB::AddBin(x, step);
+  CrossCover xy;
+  xy.name = "xy";
+  CrossBin corner;
+  corner.name = "<lo,step>";
+  corner.hit_count = 4;
+  xy.bins.push_back(corner);
+  CoverageDB::AddCross(typed, xy);
+  first.CreateGroup("plain");
+  std::stringstream saved;
+  first.SaveCoverageDb(saved);
+
+  CoverageDB second;
+  ASSERT_TRUE(second.LoadCoverageDb(saved));
+
+  EXPECT_EQ(second.LoadedCoverageOf("dg"), nullptr);
+  const CoverGroup* loaded = second.LoadedCoverageOf("cg");
+  ASSERT_NE(loaded, nullptr);
+  EXPECT_EQ(loaded->sample_count, 3u);
+  ASSERT_EQ(loaded->coverpoints.size(), 1u);
+  EXPECT_EQ(loaded->coverpoints[0].name, "x");
+  ASSERT_EQ(loaded->coverpoints[0].bins.size(), 2u);
+  EXPECT_EQ(loaded->coverpoints[0].bins[0].name, "lo");
+  EXPECT_EQ(loaded->coverpoints[0].bins[0].values, std::vector<int64_t>{7});
+  EXPECT_EQ(loaded->coverpoints[0].bins[0].hit_count, 2u);
+  EXPECT_EQ(loaded->coverpoints[0].bins[1].hit_count, 1u);
+  ASSERT_EQ(loaded->crosses.size(), 1u);
+  EXPECT_EQ(loaded->crosses[0].name, "xy");
+  ASSERT_EQ(loaded->crosses[0].bins.size(), 1u);
+  EXPECT_EQ(loaded->crosses[0].bins[0].name, "<lo,step>");
+  EXPECT_EQ(loaded->crosses[0].bins[0].hit_count, 4u);
+  std::ostringstream resaved;
+  second.SaveCoverageDb(resaved);
+  EXPECT_EQ(resaved.str(), saved.str());
+}
+
+TEST(Coverage, ARecordOutOfPlaceOrCutShortLoadsNothing) {
+  for (const std::string kText :
+       {"CR x\n", "XBIN b 1\n", "CG g 1\nXBIN b 1\n", "CG g 1\nCR",
+        "CG g 1\nCR x\nXBIN b", "CG g", "TY cg\n", "CG g 1\nTY", "CP x\n",
+        "CG g 1\nCP", "BIN b 0 1\n", "CG g 1\nBIN b 0 1\n",
+        "CG g 1\nCP x\nBIN b 0", "CG g 1\nPT x\n"}) {
+    CoverageDB db;
+    std::istringstream in(kText);
+    EXPECT_FALSE(db.LoadCoverageDb(in)) << kText;
+    std::ostringstream kept;
+    db.SaveCoverageDb(kept);
+    EXPECT_EQ(kept.str(), "") << kText;
+  }
+}
+
+TEST(Coverage, LoadedCountsJoinTheirTypeAndATypeNotBuiltStandsAlone) {
+  CoverageDB db;
+  CoverGroup* live = db.CreateGroup("g");
+  live->type_name = "cg";
+  CoverPoint* x = CoverageDB::AddCoverPoint(live, "x");
+  CoverageDB::AddBin(x, CountedBin("b0", 0));
+  CoverageDB::AddBin(x, CountedBin("b1", 0));
+
+  db.MergeCumulativeCoverage(
+      {RecordOf("cg",
+                {PointOf("x", {CountedBin("b0", 1), CountedBin("gone", 1)}),
+                 PointOf("dropped", {CountedBin("c0", 1)})}),
+       RecordOf("dg", {PointOf("y", {CountedBin("d0", 1)})})});
+
+  EXPECT_DOUBLE_EQ(db.GetGlobalCoverage(), 75.0);
+}
+
+TEST(Coverage, TheLastNameSetIsTheFileTheRunSavesInto) {
+  SimFixture f;
+  RunCapture(
+      "module t;\n"
+      "  string s = \"second.db\";\n"
+      "  initial begin\n"
+      "    $set_coverage_db_name(\"first.db\");\n"
+      "    $set_coverage_db_name(s);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+  EXPECT_EQ(f.ctx.CoverageData().CoverageDbName(), "second.db");
+}
+
+std::string CoverageWithB1Loaded(const std::string& type_option) {
+  SimFixture f;
+  f.ctx.CoverageData().MergeCumulativeCoverage({RecordOf(
+      "cg", {PointOf("x", {CountedBin("b1", 1), CountedBin("b2", 0)})})});
+  return RunCapture(
+      "module t;\n"
+      "  bit [1:0] x;\n"
+      "  covergroup cg;\n" +
+          type_option +
+          "    coverpoint x { bins b1 = {1}; bins b2 = {2}; }\n"
+          "  endgroup\n"
+          "  cg g = new;\n"
+          "  initial begin\n"
+          "    $display(\"%0.2f %0.2f\", cg::get_coverage(),\n"
+          "             g.get_inst_coverage());\n"
+          "    x = 2; g.sample();\n"
+          "    $display(\"%0.2f %0.2f\", cg::get_coverage(),\n"
+          "             g.get_inst_coverage());\n"
+          "  end\n"
+          "endmodule\n",
+      f);
+}
+
+TEST(Coverage, LoadedCountsTakePartInTheCoverageOfTheirType) {
+  EXPECT_EQ(CoverageWithB1Loaded(""), "50.00 0.00\n100.00 50.00\n");
+  EXPECT_EQ(CoverageWithB1Loaded("    type_option.merge_instances = 1;\n"),
+            "50.00 50.00\n100.00 100.00\n");
 }
 
 TEST(Coverage, GetCoverageSyscallEmptyDesignReturnsOneHundred) {

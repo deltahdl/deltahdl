@@ -19,6 +19,10 @@ void CoverageDB::SetCoverageDbName(std::string filename) {
   coverage_db_name_ = std::move(filename);
 }
 
+const std::string& CoverageDB::CoverageDbName() const {
+  return coverage_db_name_;
+}
+
 template <typename Bins>
 static void AddBinCounts(Bins& into, const Bins& from, bool unite) {
   for (const auto& bin : from) {
@@ -121,10 +125,7 @@ static bool ReadCoverageDbRecord(std::istream& in, const std::string& tag,
   return true;
 }
 
-bool CoverageDB::LoadCoverageDbFile(const std::string& path) {
-  std::ifstream in(path);
-  if (!in) return false;
-
+bool CoverageDB::LoadCoverageDb(std::istream& in) {
   std::vector<CoverGroup> loaded;
   std::string tag;
   while (in >> tag) {
@@ -133,6 +134,11 @@ bool CoverageDB::LoadCoverageDbFile(const std::string& path) {
 
   MergeCumulativeCoverage(loaded);
   return true;
+}
+
+bool CoverageDB::LoadCoverageDbFile(const std::string& path) {
+  std::ifstream in(path);
+  return in && LoadCoverageDb(in);
 }
 
 static void WriteGroupItems(std::ostream& out, const CoverGroup& g) {
@@ -158,10 +164,14 @@ static void WriteGroup(std::ostream& out, const CoverGroup& g) {
   WriteGroupItems(out, g);
 }
 
-void CoverageDB::SaveCoverageDbFile(const std::string& path) const {
-  std::ofstream out(path);
+void CoverageDB::SaveCoverageDb(std::ostream& out) const {
   for (const CoverGroup& g : groups_) WriteGroup(out, g);
   for (const CoverGroup& g : loaded_) WriteGroup(out, g);
+}
+
+void CoverageDB::SaveCoverageDbFile(const std::string& path) const {
+  std::ofstream out(path);
+  SaveCoverageDb(out);
 }
 
 const CoverGroup* CoverageDB::LoadedCoverageOf(
@@ -191,7 +201,9 @@ double CoverageDB::GetGlobalCoverage() const {
 }
 
 void CoverageDB::SaveNamedCoverageDb() const {
-  if (!coverage_db_name_.empty()) SaveCoverageDbFile(coverage_db_name_);
+  if (CoverageDbName().empty()) return;
+  std::ofstream out(CoverageDbName());
+  SaveCoverageDb(out);
 }
 
 bool CoverageDB::CovergroupCoverageDenominatorZero(const CoverGroup* group) {
