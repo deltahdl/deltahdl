@@ -2183,6 +2183,7 @@ jobs:
     name: compile-libdeltahdl-for-coverage-testing-shard-${{ matrix.shard }}
     needs:
       - assert-cpp-definition-is-used-in-lib-cpp-report
+      - assert-cpp-definition-is-used-in-src-report
       - cache-googletest
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
@@ -3033,7 +3034,6 @@ jobs:
   prune-ccache:
     if: always() && github.ref_name == 'main'
     needs:
-      - assert-cpp-definition-is-used-in-src-report
       - build-integration-tests-for-coverage
       - clang-include-cleaner-headers
       - determine-testing-tier-of-source-code
