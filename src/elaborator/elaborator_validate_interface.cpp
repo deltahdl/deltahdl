@@ -203,8 +203,8 @@ void CheckVifClockingExpr(const Expr* e, const VifTypeMap& vifs,
                           const VifModportMap& vif_mps,
                           const CompilationUnit* unit, DiagEngine& diag) {
   if (!e) return;
-  if (e->kind == ExprKind::kMemberAccess && e->lhs &&
-      e->lhs->kind == ExprKind::kMemberAccess && e->lhs->lhs &&
+  if (e->kind == ExprKind::kMemberAccess &&
+      e->lhs->kind == ExprKind::kMemberAccess &&
       e->lhs->lhs->kind == ExprKind::kIdentifier) {
     auto vif_it = vifs.find(e->lhs->lhs->text);
     if (vif_it != vifs.end()) {
@@ -384,15 +384,13 @@ bool IsListableInModport(ModuleItemKind kind) {
 
 const ModuleItem* FindInterfaceItemByName(const ModuleDecl* iface,
                                           std::string_view name) {
-  if (!iface) return nullptr;
   for (const auto* it : iface->items) {
-    if (it && it->name == name) return it;
+    if (it->name == name) return it;
   }
   return nullptr;
 }
 
 bool ModportListsMember(const ModportDecl* mp, std::string_view name) {
-  if (!mp) return false;
   for (const auto& p : mp->ports) {
     if (p.name == name) return true;
   }
@@ -566,8 +564,6 @@ void CheckInterfaceObjectAccessItem(const ModuleItem* item,
 }  // namespace
 
 void Elaborator::ValidateInterfaceObjectAccess(const ModuleDecl* decl) {
-  if (!decl) return;
-
   IfacePortTypeMap iface_ports;
   IfacePortModportMap port_mps;
   SelectedModports selected;
@@ -618,7 +614,6 @@ static bool GenericPortActual(
 
 void Elaborator::ValidateGenericPortModportAccess(const ModuleDecl* child,
                                                   const RtlirModuleInst& inst) {
-  if (child == nullptr) return;
   IfacePortTypeMap iface_ports;
   IfacePortModportMap port_mps;
   for (const auto& port : child->ports) {

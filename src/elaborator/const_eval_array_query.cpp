@@ -193,7 +193,7 @@ static bool IsOpenDim(const Expr* dim) {
 }
 
 bool IsDynamicallySized(const Expr* arg) {
-  if (arg == nullptr || arg->kind != ExprKind::kIdentifier) return false;
+  if (arg->kind != ExprKind::kIdentifier) return false;
   const NearestDeclaration kNamed = RegisteredDeclarationNamed(arg->text);
   if (kNamed.param != nullptr) {
     return kNamed.param->unpacked_dims != nullptr &&

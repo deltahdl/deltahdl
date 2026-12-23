@@ -103,7 +103,6 @@ void CheckGenerateDollarValues(const ModuleItem* item,
 void CheckVariableDollarValues(const std::vector<ModuleItem*>& items,
                                const DollarValueScan& scan) {
   for (const ModuleItem* item : items) {
-    if (item == nullptr) continue;
     if (item->kind == ModuleItemKind::kVarDecl) {
       CheckSpecializationDollarValues(item->data_type.type_name,
                                       item->data_type.type_params, scan);

@@ -114,7 +114,7 @@ bool ResolvesThrough(const ModuleItem& item, PathParts parts,
 bool ResolvesInItems(const std::vector<ModuleItem*>& items, PathParts parts,
                      const Envelope& env) {
   for (const ModuleItem* item : items) {
-    if (item != nullptr && ResolvesThrough(*item, parts, env)) return true;
+    if (ResolvesThrough(*item, parts, env)) return true;
   }
   return false;
 }

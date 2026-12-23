@@ -22,7 +22,7 @@ namespace delta {
 
 static bool InstParamsArePositional(const ModuleItem* item) {
   for (const auto& [kN, kE] : item->inst_params)
-    if (kN.empty() && kE) return true;
+    if (kN.empty()) return true;
   return false;
 }
 

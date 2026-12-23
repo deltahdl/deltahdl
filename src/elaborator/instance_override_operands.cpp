@@ -97,7 +97,7 @@ void Elaborator::ReportOverrideOperands(const ParamList& child_params,
                                         const ScopeMap& parent_scope) {
   for (const ParamOverride& ovr : child_params) {
     const Expr* value = ovr.value_expr;
-    if (value == nullptr || IsTypeParamOf(child_decl, ovr.name)) continue;
+    if (IsTypeParamOf(child_decl, ovr.name)) continue;
     if (NamesADataType(value, mod)) {
       diag_.Error(value->range.start,
                   std::format("override of value parameter '{}' of '{}' is a "

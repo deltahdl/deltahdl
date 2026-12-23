@@ -44,7 +44,6 @@ bool ElaboratorOperationRules::ConcatContainsStringElement(const Expr* expr) {
 }
 
 void ElaboratorOperationRules::CheckStringConcatLvalue(const Expr* lhs) {
-  if (!lhs) return;
   if (lhs->kind != ExprKind::kConcatenation) return;
   if (ConcatContainsStringElement(lhs)) {
     diag_.Error(lhs->range.start,
@@ -69,7 +68,7 @@ void ElaboratorOperationRules::ValidateStringConcatLvalue(
     const ModuleDecl* decl) {
   for (const auto* item : decl->items) {
     bool is_proc = IsProceduralItemKind(item->kind);
-    if (is_proc && item->body) {
+    if (is_proc) {
       WalkStmtsForStringConcatLvalue(item->body);
     }
     if (item->kind == ModuleItemKind::kContAssign) {
@@ -268,7 +267,6 @@ void ElaboratorOperationRules::ReportStreamIntoNonBitStream(
 
 void ElaboratorOperationRules::CheckStreamingSourceTargetType(const Expr* lhs,
                                                               const Expr* rhs) {
-  if (!lhs || !rhs) return;
   if (lhs->kind != ExprKind::kIdentifier) return;
   const DataType* type = StreamNameType(lhs->text);
   if (type != nullptr)
@@ -415,7 +413,6 @@ void ElaboratorOperationRules::WalkBitsOperands(const Expr* expr) {
 
 void ElaboratorOperationRules::CheckStreamingUnpackSourceType(const Expr* lhs,
                                                               const Expr* rhs) {
-  if (!lhs || !rhs) return;
   if (lhs->kind != ExprKind::kStreamingConcat) return;
   for (const Expr* target : lhs->elements) CheckStreamedAssocTarget(target);
   if (rhs->kind != ExprKind::kIdentifier) return;
@@ -501,7 +498,7 @@ void ElaboratorOperationRules::ValidateStreamingItem(const ModuleItem* item) {
 static bool ClassHasHiddenMember(const ClassDecl* cls) {
   if (!cls) return false;
   for (const auto* m : cls->members) {
-    if (m && (m->is_local || m->is_protected)) return true;
+    if (m->is_local || m->is_protected) return true;
   }
   return false;
 }
@@ -608,7 +605,7 @@ void CheckBitStreamCastUnpackedOperand(const BitStreamCast& cast,
 }  // namespace
 
 void ElaboratorOperationRules::CheckBitStreamCastExpr(const Expr* expr) {
-  if (!expr || expr->kind != ExprKind::kCast) return;
+  if (expr->kind != ExprKind::kCast) return;
   auto target = expr->text;
   if (target.empty()) return;
   if (expr->lhs->kind == ExprKind::kAssignmentPattern) return;
@@ -637,8 +634,6 @@ void ElaboratorOperationRules::CheckBitStreamCastExpr(const Expr* expr) {
   if (CheckBitStreamCastClassSource(cast, ctx)) {
     return;
   }
-
-  if (!expr->lhs) return;
 
   auto dst_unpacked_it = fixed_unpacked_typedef_widths_.find(target);
   if (dst_unpacked_it != fixed_unpacked_typedef_widths_.end()) {
@@ -693,7 +688,7 @@ void ElaboratorOperationRules::ValidateBitStreamCast(const ModuleDecl* decl) {
   }
   for (const auto* item : decl->items) {
     bool is_proc = IsProceduralItemKind(item->kind);
-    if (is_proc && item->body) {
+    if (is_proc) {
       WalkStmtsForBitStreamCast(item->body);
     }
     if (item->kind == ModuleItemKind::kContAssign) {

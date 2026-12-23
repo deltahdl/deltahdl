@@ -181,7 +181,6 @@ static OwnTypes OwnTypesOf(const RtlirModule& mod, const TypeShapeTables& all) {
 static bool DeclTypeRangeFollowsScope(const RtlirParamDecl& p,
                                       const TypedefMap& typedefs) {
   const DataType* dtype = p.decl_type;
-  if (dtype == nullptr) return false;
   if (dtype->packed_dim_left != nullptr) return true;
   return dtype->kind == DataTypeKind::kNamed &&
          FindNamedType(*dtype, typedefs) != nullptr;
@@ -625,7 +624,6 @@ static void CheckDefparamItemEarlyAmbiguity(
 
 void Elaborator::CheckEarlyResolutionAmbiguity(
     RtlirModule* mod, const std::unordered_set<std::string_view>& top_names) {
-  if (!mod) return;
   const auto* decl = FindModule(mod->name);
   if (!decl) return;
 

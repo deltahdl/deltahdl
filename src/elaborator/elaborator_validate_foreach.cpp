@@ -145,7 +145,7 @@ static void CheckForeachVarsReadOnly(const Stmt* s, const LoopVarSet& vars,
 static void CheckBlockStmtsInOrder(const std::vector<Stmt*>& subs,
                                    LoopVarSet& vars, const ForeachCtx& ctx) {
   for (const Stmt* sub : subs) {
-    if (sub && sub->kind == StmtKind::kVarDecl) vars.erase(sub->var_name);
+    if (sub->kind == StmtKind::kVarDecl) vars.erase(sub->var_name);
     if (vars.empty()) return;
     CheckForeachVarsReadOnly(sub, vars, ctx);
   }
@@ -251,7 +251,7 @@ static void CheckForeachInBlockStmts(const std::vector<Stmt*>& subs,
                                      ForeachArrays& arrays,
                                      const ForeachCtx& ctx) {
   for (const Stmt* sub : subs) {
-    if (sub && sub->kind == StmtKind::kVarDecl) {
+    if (sub->kind == StmtKind::kVarDecl) {
       arrays.insert_or_assign(
           sub->var_name,
           ForeachArrayDecl{&sub->var_decl_type, sub->var_unpacked_dims.size()});
@@ -354,12 +354,12 @@ void Elaborator::CheckForeachLoopsIn(const std::vector<ModuleItem*>& items) {
   ForeachArrays arrays;
   ForeachSubroutines subroutines;
   for (const auto* item : items) {
-    if (item != nullptr) AddItemDecl(item, arrays, subroutines);
+    AddItemDecl(item, arrays, subroutines);
   }
   const ForeachArrays kUnitArrays = UnitArrays(*unit_);
   const ForeachCtx kCtx{class_names_, subroutines, kUnitArrays, diag_};
   for (const auto* item : items) {
-    if (item != nullptr) CheckForeachInItem(item, arrays, kCtx);
+    CheckForeachInItem(item, arrays, kCtx);
   }
 }
 

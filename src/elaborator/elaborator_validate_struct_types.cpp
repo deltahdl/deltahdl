@@ -184,7 +184,6 @@ static const ClassDecl* ModuleClassNamed(const Expr* prefix,
 }
 
 static bool NamesClassProperty(const Expr& ref, const TypeRefScope& scope) {
-  if (ref.rhs == nullptr) return false;
   const std::vector<const ClassDecl*> kChain =
       ClassChainOfScopePrefix(ref.lhs, scope.unit);
   const ClassDecl* cls =
@@ -375,8 +374,8 @@ std::vector<Expr*> ResolveScopeTypeRef(DataType& dt,
 static const ClassDecl* FindClassAmong(std::string_view name,
                                        const std::vector<ModuleItem*>& items) {
   for (const auto* item : items) {
-    if (item != nullptr && item->kind == ModuleItemKind::kClassDecl &&
-        item->class_decl != nullptr && item->class_decl->name == name) {
+    if (item->kind == ModuleItemKind::kClassDecl &&
+        item->class_decl->name == name) {
       return item->class_decl;
     }
   }
@@ -452,7 +451,7 @@ static void AppendClassAndNested(const ClassDecl* cls,
                                  std::vector<const ClassDecl*>& out) {
   out.push_back(cls);
   for (const auto* m : cls->members) {
-    if (m->kind == ClassMemberKind::kClassDecl && m->nested_class != nullptr)
+    if (m->kind == ClassMemberKind::kClassDecl)
       AppendClassAndNested(m->nested_class, out);
   }
 }
@@ -473,9 +472,7 @@ static void AppendGenerateClassDecls(const ModuleItem* item,
 static void AppendClassDecls(const std::vector<ModuleItem*>& items,
                              std::vector<const ClassDecl*>& out) {
   for (const auto* item : items) {
-    if (item == nullptr) continue;
-    if (item->kind == ModuleItemKind::kClassDecl &&
-        item->class_decl != nullptr) {
+    if (item->kind == ModuleItemKind::kClassDecl) {
       AppendClassAndNested(item->class_decl, out);
     }
     AppendGenerateClassDecls(item, out);

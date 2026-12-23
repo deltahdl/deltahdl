@@ -190,7 +190,6 @@ void ResolvePositionalInstParams(const ModuleItem* item,
   size_t n = std::min(item->inst_params.size(), kTargets.size());
   for (size_t i = 0; i < n; ++i) {
     auto* pexpr = item->inst_params[i].second;
-    if (!pexpr) continue;
     PushInstParamAssignment(child_decl, kTargets[i], pexpr, parent_scope,
                             child_params);
   }
@@ -247,7 +246,7 @@ uint32_t ComputeInstDimSizes(const ModuleItem* item, const ScopeMap& scope,
 
 bool InstUsesPositionalParams(const ModuleItem* item) {
   for (const auto& [kPname, kPexpr] : item->inst_params) {
-    if (kPname.empty() && kPexpr) return true;
+    if (kPname.empty()) return true;
   }
   return false;
 }

@@ -175,7 +175,7 @@ void CheckGateInstanceArrayTerminalWidths(
   for (auto* term : item->gate_terminals) {
     uint32_t w = GateTerminalWidth(term, mod, scope);
     if (w == 0) continue;
-    bool is_interconnect = term && term->kind == ExprKind::kIdentifier &&
+    bool is_interconnect = term->kind == ExprKind::kIdentifier &&
                            interconnect_names.count(term->text) != 0;
     if (is_interconnect) {
       if (w != array_len) {
@@ -225,7 +225,6 @@ void RecordClassDecl(
     const ModuleItem* item, RtlirModule* mod,
     std::unordered_set<std::string_view>& class_names,
     std::unordered_set<std::string_view>& parameterized_class_names) {
-  if (!item->class_decl) return;
   class_names.insert(item->class_decl->name);
   if (!item->class_decl->params.empty()) {
     parameterized_class_names.insert(item->class_decl->name);
@@ -367,7 +366,6 @@ void Elaborator::ElaborateModuleClassDecl(ModuleItem* item, RtlirModule* mod) {
   RecordClassDecl(item, mod, class_names_, parameterized_class_names_);
   typedefs_.erase(item->name);
   td_array_dims_.erase(item->name);
-  if (item->class_decl == nullptr) return;
   RecordNestedClassNames(*item->class_decl, item->class_decl->name,
                          class_names_, arena_);
   module_classes_[item->class_decl->name] = item->class_decl;

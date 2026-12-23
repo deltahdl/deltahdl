@@ -23,9 +23,8 @@
 namespace delta {
 
 static void CheckLhsPatternNamedKeys(const Expr* lhs, DiagEngine& diag) {
-  if (!lhs) return;
   const Expr* pat = lhs;
-  if (pat->kind == ExprKind::kCast && pat->lhs) pat = pat->lhs;
+  if (pat->kind == ExprKind::kCast) pat = pat->lhs;
   if (pat->kind == ExprKind::kAssignmentPattern && !pat->pattern_keys.empty()) {
     diag.Error(lhs->range.start,
                "LHS assignment pattern shall use positional notation only",
@@ -74,7 +73,7 @@ void Elaborator::ValidateSubroutineBodyTargets(const ModuleItem* item,
 void Elaborator::ValidateItemConstraints(const ModuleItem* item,
                                          const RtlirModule& mod,
                                          const ScopeMap& scope) {
-  if (IsProceduralItemKind(item->kind) && item->body) {
+  if (IsProceduralItemKind(item->kind)) {
     CollectProcTargets({}, {item->body}, proc_assign_targets_);
     std::unordered_map<std::string_view, SourceLoc> assigned;
     CollectProcContAssignTargets({}, {item->body}, assigned);
@@ -92,7 +91,7 @@ void Elaborator::ValidateItemRules(const ModuleItem* item,
                                    const RtlirModule& mod,
                                    const ScopeMap& scope) {
   bool is_proc = IsProceduralItemKind(item->kind);
-  if (is_proc && item->body) {
+  if (is_proc) {
     CheckInterconnectProcContAssign(item->body, declared_interconnects_, diag_);
     CheckInterconnectProceduralRead(item->body, declared_interconnects_, diag_);
     CheckProceduralAssignLhs(item->body, diag_);
@@ -127,7 +126,7 @@ void Elaborator::ValidateItemRules(const ModuleItem* item,
     CheckIndexedPartSelectWidth(item->assign_rhs, scope, diag_);
     CheckIndexedPartSelectWidth(item->assign_lhs, scope, diag_);
   }
-  if (is_proc && item->body) {
+  if (is_proc) {
     CheckRealSelectStmt(item->body, kOperands, diag_);
     CheckScalarSelectStmt(item->body, scalar_var_names_, diag_);
     CheckIndexedPartSelectWidthStmt(item->body, scope, diag_);
@@ -245,8 +244,7 @@ static void CheckDisableTargets(
     const std::unordered_map<std::string_view, const ModuleItem*>& func_decls,
     DiagEngine& diag) {
   if (!s) return;
-  if (s->kind == StmtKind::kDisable && s->expr &&
-      s->expr->kind == ExprKind::kIdentifier) {
+  if (s->kind == StmtKind::kDisable && s->expr->kind == ExprKind::kIdentifier) {
     if (func_decls.count(s->expr->text) != 0) {
       diag.Error(s->range.start,
                  "a function cannot be the target of a disable statement",
@@ -260,7 +258,7 @@ static void CheckDisableTargets(
 void Elaborator::ValidateDisableTargets(const ModuleDecl* decl) {
   for (const auto* item : decl->items) {
     if (IsProceduralItemKind(item->kind)) {
-      if (item->body) CheckDisableTargets(item->body, func_decls_, diag_);
+      CheckDisableTargets(item->body, func_decls_, diag_);
     }
     if (item->kind == ModuleItemKind::kTaskDecl ||
         item->kind == ModuleItemKind::kFunctionDecl) {

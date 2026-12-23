@@ -444,7 +444,6 @@ void Elaborator::ValidateConfigLocalparams() {
                     Subclause("33.4.3"));
         continue;
       }
-      if (!lp.init_expr) continue;
       if (!IsLiteralKind(lp.init_expr->kind)) {
         diag_.Error(lp.init_expr->range.start,
                     std::format("config '{}' localparam '{}' is not assigned a "
@@ -459,7 +458,7 @@ void Elaborator::ValidateConfigLocalparams() {
 namespace {
 
 bool IsPureTermTree(const Expr* e) {
-  while (e) {
+  while (true) {
     switch (e->kind) {
       case ExprKind::kIdentifier:
         return true;
@@ -473,7 +472,6 @@ bool IsPureTermTree(const Expr* e) {
         return false;
     }
   }
-  return false;
 }
 
 bool IsHierarchicalStep(const Expr* e) {
@@ -517,7 +515,7 @@ void CheckParamOverrideSelectIndices(
     });
   };
   for (const Expr* e : HierarchicalNameSelects(expr)) {
-    if (e->index) check_index(e->index);
+    check_index(e->index);
     if (e->index_end) check_index(e->index_end);
   }
 }
@@ -537,7 +535,7 @@ void ValidateOneParamOverride(
   }
 
   bool has_mid_chain_select = WalkExprAny(expr, [](const Expr* e) {
-    return IsHierarchicalStep(e) && e->lhs && e->lhs->kind == ExprKind::kSelect;
+    return IsHierarchicalStep(e) && e->lhs->kind == ExprKind::kSelect;
   });
   if (has_mid_chain_select) {
     diag.Error(expr->range.start,
@@ -568,12 +566,11 @@ namespace {
 
 std::vector<std::string_view> HierReferenceNames(const Expr* e) {
   std::vector<std::string_view> names;
-  while (e != nullptr && e->kind == ExprKind::kMemberAccess) {
-    if (e->rhs == nullptr) return {};
+  while (e->kind == ExprKind::kMemberAccess) {
     names.push_back(e->rhs->text);
     e = e->lhs;
   }
-  if (e == nullptr || e->kind != ExprKind::kIdentifier) return {};
+  if (e->kind != ExprKind::kIdentifier) return {};
   names.push_back(e->text);
   std::reverse(names.begin(), names.end());
   return names;

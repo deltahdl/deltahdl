@@ -69,10 +69,9 @@ RtlirProcessKind MapAlwaysKind(AlwaysKind ak) {
       return RtlirProcessKind::kAlwaysComb;
     case AlwaysKind::kAlwaysFF:
       return RtlirProcessKind::kAlwaysFF;
-    case AlwaysKind::kAlwaysLatch:
+    default:
       return RtlirProcessKind::kAlwaysLatch;
   }
-  return RtlirProcessKind::kAlwaysComb;
 }
 
 static Stmt* BuildProcessBody(const ModuleItem* item,
@@ -152,7 +151,7 @@ static size_t PushBlockLocals(const Stmt* stmt,
   if (stmt->kind != StmtKind::kBlock && stmt->kind != StmtKind::kFork) return 0;
   size_t pushed = 0;
   for (const auto* item : stmt->stmts) {
-    if (item == nullptr || item->kind != StmtKind::kVarDecl) continue;
+    if (item->kind != StmtKind::kVarDecl) continue;
     locals.push_back(item->var_name);
     ++pushed;
   }
@@ -175,11 +174,9 @@ static void CollectLhsPrefixesInScope(const Stmt* stmt,
   if (stmt->kind == StmtKind::kBlockingAssign ||
       stmt->kind == StmtKind::kNonblockingAssign ||
       stmt->kind == StmtKind::kAssign) {
-    if (stmt->lhs) {
-      std::string prefix = prefix_of(stmt->lhs);
-      if (!prefix.empty() && !IsDeclaredLocal(prefix, locals))
-        out.insert(std::move(prefix));
-    }
+    std::string prefix = prefix_of(stmt->lhs);
+    if (!prefix.empty() && !IsDeclaredLocal(prefix, locals))
+      out.insert(std::move(prefix));
   }
   size_t pushed = PushForHeaderLocals(stmt, locals);
   pushed += PushBlockLocals(stmt, locals);
@@ -250,7 +247,7 @@ static void CollectProcedureLhsPrefixes(const Stmt* body,
                                         std::unordered_set<std::string>& out,
                                         const DriverPrefixer& prefix_of) {
   CollectStmtLhsPrefixes(body, out, prefix_of);
-  if (func_map && !func_map->empty())
+  if (!func_map->empty())
     CollectFuncLhsPrefixes(body, *func_map, out, prefix_of);
 }
 
@@ -324,8 +321,7 @@ static ProcInfo MakeProcInfo(const ModuleItem* item, const FuncMap* func_map,
 }
 
 static std::vector<const Expr*> ContinuousTargets(const ModuleItem* item) {
-  if (item->kind == ModuleItemKind::kContAssign && item->assign_lhs)
-    return {item->assign_lhs};
+  if (item->kind == ModuleItemKind::kContAssign) return {item->assign_lhs};
   if (item->kind != ModuleItemKind::kGateInst &&
       item->kind != ModuleItemKind::kUdpInst)
     return {};
@@ -514,11 +510,9 @@ void Elaborator::CheckAggregateElementDrivers(const ModuleDecl* decl,
   std::vector<ContTarget> conts;
   std::unordered_set<std::string> proc_prefixes;
   std::unordered_set<std::string> nets;
-  if (mod != nullptr) {
-    for (const auto& net : mod->nets) nets.emplace(net.name);
-    for (const auto& port : mod->ports) {
-      if (port.net_type != NetType::kNone) nets.emplace(port.name);
-    }
+  for (const auto& net : mod->nets) nets.emplace(net.name);
+  for (const auto& port : mod->ports) {
+    if (port.net_type != NetType::kNone) nets.emplace(port.name);
   }
   ClassPropertyDriverNames names(
       [this](const DataType& type) { return ClassTypeOf(type); },

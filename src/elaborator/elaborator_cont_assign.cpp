@@ -156,7 +156,7 @@ struct ConcatContAssignCtx {
 
 PackedRange RhsSelectRange(const Expr* rhs, uint32_t width,
                            const ConcatContAssignCtx& cx) {
-  if (rhs && rhs->kind == ExprKind::kIdentifier) {
+  if (rhs->kind == ExprKind::kIdentifier) {
     return SignalDeclaredRange(rhs->text, cx.mod, cx.scope);
   }
   return PackedRange::Implicit(width);
@@ -180,7 +180,7 @@ Expr* MakeWidenedRhs(Expr* rhs, uint32_t width, Arena& arena) {
 void EmitConcatContAssigns(const ConcatContAssignCtx& cx, Expr* lhs,
                            Expr* rhs) {
   uint32_t hi = ConcatLhsWidth(lhs, cx.mod, cx.scope);
-  if (hi == 0 || rhs == nullptr) return;
+  if (hi == 0) return;
   uint32_t named_width =
       rhs->kind == ExprKind::kIdentifier ? LookupLhsWidth(rhs, cx.mod) : 0;
   Expr* source = named_width >= hi ? rhs : MakeWidenedRhs(rhs, hi, cx.arena);

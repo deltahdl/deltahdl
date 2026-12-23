@@ -287,7 +287,7 @@ void CheckOnePartSelectBounds(const Expr* e,
 }
 
 void CheckPartSelectNode(const Expr* e, const PartSelectBoundsCtx& ctx) {
-  if (e->kind != ExprKind::kSelect || !e->index || !e->index_end) return;
+  if (e->kind != ExprKind::kSelect || !e->index_end) return;
   if (e->is_part_select_plus || e->is_part_select_minus) return;
   auto base = FindAddressedBase(e->base);
   auto it = ctx.shapes.find(base.name);
@@ -436,7 +436,6 @@ void ReportSpecparamInProcedure(const ModuleItem* item, const NameSet& visible,
 
 void ReportSpecparamInClass(const ClassDecl* cls, const NameSet& visible,
                             DiagEngine& diag) {
-  if (cls == nullptr) return;
   NameSet declared;
   for (const auto& [kName, kValue] : cls->params) declared.insert(kName);
   for (const ClassMember* m : cls->members) {
@@ -450,7 +449,7 @@ void ReportSpecparamInClass(const ClassDecl* cls, const NameSet& visible,
   for (const ClassMember* m : cls->members) {
     if (m->kind == ClassMemberKind::kProperty && m->is_param) {
       ReportSpecparamIn(m->init_expr, m->loc, "parameter", kInner, diag);
-    } else if (m->kind == ClassMemberKind::kMethod && m->method != nullptr) {
+    } else if (m->kind == ClassMemberKind::kMethod) {
       ReportSpecparamInProcedure(m->method, kInner, diag);
     } else if (m->kind == ClassMemberKind::kClassDecl) {
       ReportSpecparamInClass(m->nested_class, kInner, diag);
@@ -482,8 +481,7 @@ void ReportSpecparamInGenerateBlock(const std::vector<ModuleItem*>& items,
 void ReportSpecparamInGenerate(const ModuleItem* item, const NameSet& visible,
                                DiagEngine& diag) {
   NameSet body_visible = visible;
-  if (item->kind == ModuleItemKind::kGenerateFor && item->gen_init &&
-      item->gen_init->lhs)
+  if (item->kind == ModuleItemKind::kGenerateFor)
     body_visible.erase(item->gen_init->lhs->text);
   ReportSpecparamInGenerateBlock(item->gen_body, body_visible, diag);
   if (item->gen_else) ReportSpecparamInGenerate(item->gen_else, visible, diag);
@@ -704,8 +702,7 @@ void ValidateValueParamsInGenerate(const ModuleItem* item,
                                    const ScopeMap& scope,
                                    const GenerateParamCtx& ctx) {
   ScopeMap body_scope = scope;
-  if (item->kind == ModuleItemKind::kGenerateFor && item->gen_init &&
-      item->gen_init->lhs)
+  if (item->kind == ModuleItemKind::kGenerateFor)
     body_scope[item->gen_init->lhs->text] = 0;
   ValidateValueParamsInGenerateBody(item->gen_body, body_scope, ctx);
   if (item->gen_else) ValidateValueParamsInGenerate(item->gen_else, scope, ctx);

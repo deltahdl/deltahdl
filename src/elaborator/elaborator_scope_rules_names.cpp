@@ -309,7 +309,7 @@ static void CollectBlockEnumMemberNames(
     InsertEnumConstantNames(s->var_decl_type, names);
     return;
   }
-  if (s->kind != StmtKind::kBlockItemDecl || s->decl_item == nullptr ||
+  if (s->kind != StmtKind::kBlockItemDecl ||
       s->decl_item->kind != ModuleItemKind::kTypedef)
     return;
   InsertEnumConstantNames(s->decl_item->typedef_type, names);

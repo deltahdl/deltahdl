@@ -14,7 +14,7 @@ namespace delta {
 
 void CollectScopeBases(const Expr* e, std::vector<const Expr*>& out) {
   if (!e) return;
-  if (e->kind == ExprKind::kMemberAccess && e->is_scope_resolution && e->lhs &&
+  if (e->kind == ExprKind::kMemberAccess && e->is_scope_resolution &&
       e->lhs->kind == ExprKind::kIdentifier && e->lhs->scope_prefix.empty() &&
       !e->lhs->text.starts_with('$')) {
     out.push_back(e);

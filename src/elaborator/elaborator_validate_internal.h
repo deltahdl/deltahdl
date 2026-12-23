@@ -58,8 +58,7 @@ template <typename Visit>
 void ForEachClassBodyItem(const ClassDecl* cls, Visit visit) {
   if (cls == nullptr) return;
   for (const auto* m : cls->members) {
-    if (m == nullptr) continue;
-    if (m->kind == ClassMemberKind::kMethod && m->method != nullptr) {
+    if (m->kind == ClassMemberKind::kMethod) {
       visit(m->method);
     } else if (m->kind == ClassMemberKind::kClassDecl) {
       ForEachClassBodyItem(m->nested_class, visit);
@@ -70,7 +69,6 @@ void ForEachClassBodyItem(const ClassDecl* cls, Visit visit) {
 template <typename Visit>
 void ForEachBodyOwningItem(const std::vector<ModuleItem*>& items, Visit visit) {
   for (const auto* item : items) {
-    if (item == nullptr) continue;
     if (item->kind == ModuleItemKind::kClassDecl) {
       ForEachClassBodyItem(item->class_decl, visit);
       continue;
@@ -364,10 +362,8 @@ void CheckStructOrUnionPatternFor(const Expr* value,
                                   const DataType* target_type,
                                   const StructPatternTarget& target);
 inline std::string_view HierRefLeftmost(const Expr* e) {
-  if (e == nullptr) return {};
   if (e->kind == ExprKind::kIdentifier) return e->text;
-  if (e->kind == ExprKind::kMemberAccess && e->lhs)
-    return HierRefLeftmost(e->lhs);
+  if (e->kind == ExprKind::kMemberAccess) return HierRefLeftmost(e->lhs);
   return {};
 }
 

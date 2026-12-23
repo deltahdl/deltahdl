@@ -535,7 +535,7 @@ bool Elaborator::ResolveExplicitTarget(const PortBindScope& scope, size_t index,
   binding.direction = port->direction;
   binding.width = port->width;
   binding.port_expr = port->port_expr;
-  if (bind.is_implicit && bind.conn_expr &&
+  if (bind.is_implicit &&
       IsNameDeclared(bind.conn_expr->text, scope.parent_mod)) {
     CheckImplicitNamedPortNetTypes(kPortCtx, bind.port_name, bind.conn_expr,
                                    port);
@@ -572,7 +572,7 @@ static void CheckExplicitIdentifierOrInterfacePort(const PortBindCtx& ctx,
                                                    const Expr* conn_expr,
                                                    const RtlirPort* port,
                                                    std::string_view port_name) {
-  if (!conn_expr || !port || port->is_interface_port) return;
+  if (!conn_expr || port->is_interface_port) return;
   if (conn_expr->kind == ExprKind::kIdentifier) {
     CheckExplicitIdentifierConnection(ctx, conn_expr, *port, port_name);
   } else {
@@ -612,7 +612,7 @@ void Elaborator::CheckExplicitConnLegality(const PortBindScope& scope,
     diag_.Error(conn_expr->range.start,
                 "an assignment pattern cannot be connected to this port",
                 Subclause("10.8"));
-  } else if (conn_expr && port &&
+  } else if (conn_expr &&
              port->unpacked_dim_sizes.size() == port->num_unpacked_dims) {
     const ScopeMap kPortConstants = BuildParamScope(scope.inst.resolved);
     const ScopeMap kConstants = BuildParamScope(scope.parent_mod);
@@ -626,8 +626,7 @@ void Elaborator::CheckExplicitConnLegality(const PortBindScope& scope,
   }
 
   if (conn_expr && binding.direction != Direction::kInput &&
-      binding.direction != Direction::kRef &&
-      (!port || !port->is_interface_port)) {
+      binding.direction != Direction::kRef && !port->is_interface_port) {
     RecordOutputPortDrivenVariables(conn_expr, scope.item->loc);
   }
 }
@@ -638,7 +637,6 @@ void Elaborator::RecordOutputPortDrivenVariables(const Expr* conn_expr,
   while (!worklist.empty()) {
     const Expr* e = worklist.back();
     worklist.pop_back();
-    if (e == nullptr) continue;
     if (e->kind == ExprKind::kConcatenation ||
         e->kind == ExprKind::kAssignmentPattern) {
       for (const Expr* el : e->elements) worklist.push_back(el);
@@ -661,14 +659,14 @@ void Elaborator::SynthesizeExplicitDefault(const PortBindScope& scope,
   if (binding.direction != Direction::kInput) return;
   binding.unconnected = binding.connection == nullptr;
 
-  if (scope.is_ordered && !binding.connection && port && port->default_value) {
+  if (scope.is_ordered && !binding.connection && port->default_value) {
     binding.connection = port->default_value;
     binding.takes_default = true;
   }
   if (scope.has_pull && !binding.connection) {
     binding.connection = MakePullExpr(scope.inst.resolved->unconnected_drive);
   }
-  if (!binding.connection && port && IsNetPort(*port)) {
+  if (!binding.connection && IsNetPort(*port)) {
     binding.connection = MakeHighZExpr();
   }
 }

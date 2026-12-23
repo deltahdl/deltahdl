@@ -25,7 +25,6 @@ DataType OfLogicWhereImplicit(DataType type) {
 
 static std::optional<DeclaredValue> PortNetValue(std::string_view name,
                                                  const ModuleDecl* decl) {
-  if (decl == nullptr) return std::nullopt;
   auto port = std::ranges::find(decl->ports, name, &PortDecl::name);
   if (port == decl->ports.end()) return std::nullopt;
   DeclaredValue value{OfLogicWhereImplicit(port->data_type),

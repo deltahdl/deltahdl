@@ -365,7 +365,7 @@ void CheckPatternsInStmt(const Stmt* s, const PatternNames& names,
 void CheckPatternsInBlockStmts(const std::vector<Stmt*>& subs,
                                PatternNames& names, const PatternCtx& ctx) {
   for (const Stmt* sub : subs) {
-    if (sub != nullptr && sub->kind == StmtKind::kVarDecl) {
+    if (sub->kind == StmtKind::kVarDecl) {
       names.AddVar(sub->var_name, sub->var_decl_type,
                    !sub->var_unpacked_dims.empty());
     }
@@ -378,7 +378,7 @@ void CheckPatternsInStmt(const Stmt* s, const PatternNames& names,
   if (s == nullptr) return;
   if (s->kind == StmtKind::kCase && s->case_matches) {
     CheckCaseMatches(s, names, ctx);
-  } else if (s->kind == StmtKind::kIf && s->condition != nullptr) {
+  } else if (s->kind == StmtKind::kIf) {
     CheckIfPredicate(s->condition, names, ctx);
   }
   ForEachChildExpr(
@@ -440,7 +440,7 @@ void AddItemName(const ModuleItem* item, PatternNames& names) {
 
 void AddItemNames(const std::vector<ModuleItem*>& items, PatternNames& names) {
   for (const auto* item : items) {
-    if (item != nullptr) AddItemName(item, names);
+    AddItemName(item, names);
   }
 }
 
@@ -461,7 +461,7 @@ void CheckPatternsInItem(const ModuleItem* item, const PatternNames& names,
 void CheckPatternsInItems(const std::vector<ModuleItem*>& items,
                           const PatternNames& names, const PatternCtx& ctx) {
   for (const auto* item : items) {
-    if (item != nullptr) CheckPatternsInItem(item, names, ctx);
+    CheckPatternsInItem(item, names, ctx);
   }
 }
 

@@ -211,7 +211,7 @@ void RecordStringParamValue(RtlirParamDecl& pd, const Expr* init,
 
 std::optional<double> RealOverrideValue(const Expr* expr,
                                         const ScopeMap& scope) {
-  if (expr == nullptr || !HasRealOperand(expr)) return std::nullopt;
+  if (!HasRealOperand(expr)) return std::nullopt;
   return ConstEvalReal(expr, scope);
 }
 

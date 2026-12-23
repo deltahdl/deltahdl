@@ -20,7 +20,7 @@
 namespace delta {
 
 static bool IsLiteralTypeOfThis(const Expr* e) {
-  return e && e->kind == ExprKind::kTypeRef && e->lhs &&
+  return e->kind == ExprKind::kTypeRef && e->lhs &&
          e->lhs->kind == ExprKind::kIdentifier && e->lhs->text == "this";
 }
 
@@ -131,7 +131,6 @@ static void CheckStaticMethodsForThisSuper(const ClassDecl* cls,
                                            DiagEngine& diag) {
   for (const auto* m : cls->members) {
     if (m->kind != ClassMemberKind::kMethod || !m->is_static) continue;
-    if (!m->method) continue;
     const ModuleItem* body = MethodBody(m->method);
     for (const auto* s : body->func_body_stmts) {
       if (StmtRefsThisOrSuper(s)) {
@@ -171,7 +170,7 @@ std::unordered_set<std::string_view> CollectMethodLocalNames(
     locals.insert(method->name);
   }
   for (const auto* s : method->func_body_stmts) {
-    if (s) CollectBlockItemDeclaredNames(s, locals);
+    CollectBlockItemDeclaredNames(s, locals);
   }
   return locals;
 }
@@ -179,7 +178,7 @@ std::unordered_set<std::string_view> CollectMethodLocalNames(
 void ElaboratorClassRules::ValidateNestedClassStaticMethods(
     const ClassDecl* cls) {
   for (const auto* m : cls->members) {
-    if (m->kind == ClassMemberKind::kClassDecl && m->nested_class) {
+    if (m->kind == ClassMemberKind::kClassDecl) {
       ValidateOneClassStaticMethods(m->nested_class);
     }
   }
@@ -196,7 +195,6 @@ void ElaboratorClassRules::ValidateOneClassStaticMethods(const ClassDecl* cls) {
 
   for (const auto* m : cls->members) {
     if (m->kind != ClassMemberKind::kMethod || !m->is_static) continue;
-    if (!m->method) continue;
 
     const ModuleItem* body = MethodBody(m->method);
     std::unordered_set<std::string_view> locals = CollectMethodLocalNames(body);
@@ -215,7 +213,7 @@ void ElaboratorClassRules::ValidateOneClassStaticMethods(const ClassDecl* cls) {
 void ElaboratorClassRules::ValidateStaticMethodsAmong(
     const std::vector<ModuleItem*>& items) {
   for (const auto* item : items) {
-    if (item->kind == ModuleItemKind::kClassDecl && item->class_decl) {
+    if (item->kind == ModuleItemKind::kClassDecl) {
       ValidateOneClassStaticMethods(item->class_decl);
     }
   }
@@ -245,7 +243,7 @@ static bool ItemExprRefsThisOrSuper(const ModuleItem* item) {
 
 void ElaboratorClassRules::ValidateThisInItem(const ModuleItem* item) {
   bool is_proc = IsProceduralItemKind(item->kind);
-  bool in_body = is_proc && item->body && StmtRefsThisOrSuper(item->body);
+  bool in_body = is_proc && StmtRefsThisOrSuper(item->body);
   if (in_body || ItemExprRefsThisOrSuper(item)) {
     diag_.Error(item->loc,
                 "'this' has no object to refer to outside a non-static class "

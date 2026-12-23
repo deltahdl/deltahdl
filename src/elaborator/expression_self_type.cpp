@@ -189,7 +189,7 @@ DeclaredValue UnderDims(DataType type, const std::vector<Expr*>& dims,
                         const ExprTypeScope& scope) {
   DeclaredValue value{std::move(type), static_cast<uint32_t>(dims.size())};
   value.dims = dims;
-  if (!dims.empty() && scope.array_tables != nullptr)
+  if (!dims.empty())
     value.outermost = UnpackedDimKind(dims.front(), *scope.array_tables);
   return value;
 }
@@ -207,7 +207,6 @@ void DropOutermostDim(DeclaredValue& value, const ExprTypeScope& scope) {
 
 std::optional<DeclaredValue> SelectedValue(const Expr* select,
                                            const ExprTypeScope& scope) {
-  if (select->base == nullptr) return std::nullopt;
   std::optional<DeclaredValue> base = ValueOf(select->base, scope);
   if (!base || base->outermost != UnpackedKind::kFixed) return std::nullopt;
   if (base->unpacked_dims == 0)
@@ -220,7 +219,6 @@ std::optional<DeclaredValue> SelectedValue(const Expr* select,
 std::optional<DeclaredValue> ClassMemberValue(const DataType& handle,
                                               std::string_view name,
                                               const ExprTypeScope& scope) {
-  if (!scope.class_member) return std::nullopt;
   std::optional<UnpackedArrayType> member = scope.class_member(handle, name);
   if (!member) return std::nullopt;
   return UnderDims(std::move(member->element), member->dims, scope);
@@ -229,7 +227,6 @@ std::optional<DeclaredValue> ClassMemberValue(const DataType& handle,
 std::optional<DeclaredValue> ValueBehindScope(std::string_view prefix,
                                               std::string_view name,
                                               const ExprTypeScope& scope) {
-  if (!scope.scoped_value) return std::nullopt;
   return scope.scoped_value(prefix, name);
 }
 
@@ -431,7 +428,6 @@ std::optional<DeclaredValue> MemberOrMethodValue(const Expr* access,
 
 std::optional<DeclaredValue> ValueOf(const Expr* expr,
                                      const ExprTypeScope& scope) {
-  if (expr == nullptr) return std::nullopt;
   switch (expr->kind) {
     case ExprKind::kIdentifier:
       if (!expr->scope_prefix.empty())
@@ -514,7 +510,6 @@ std::optional<DataType> CastType(const Expr* cast, const ExprTypeScope& scope) {
     return Resigned(cast->lhs, cast->text == "signed", scope);
   if (cast->text == "const") return ExprSelfType(cast->lhs, scope);
   if (!cast->text.empty()) return TypeNameToDataType(cast->text);
-  if (cast->rhs == nullptr) return std::nullopt;
   return CastToWrittenType(cast, scope);
 }
 
@@ -550,8 +545,8 @@ std::optional<DataType> SystemCallType(const Expr* call,
 }
 
 DataType StringLiteralType(const Expr* literal, Arena& arena) {
-  std::optional<std::string> characters = ConstEvalString(literal);
-  size_t count = characters ? std::max<size_t>(characters->size(), 1) : 1;
+  const std::string kCharacters = ConstEvalString(literal).value_or("");
+  size_t count = std::max<size_t>(kCharacters.size(), 1);
   return TypeOfShape({static_cast<uint32_t>(8 * count), false, true}, arena);
 }
 

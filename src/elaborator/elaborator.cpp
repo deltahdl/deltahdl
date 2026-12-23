@@ -438,7 +438,6 @@ bool Elaborator::ElaborateTopModules(const std::vector<ModuleDecl*>& top_decls,
     RestoreChildTypeParams(typedefs_, applied_type_params.saved);
     current_inst_path_ = std::move(saved_path);
     config_inst_path_ = std::move(saved_config_path);
-    if (!top) return false;
     for (auto& p : top->params) {
       if (std::ranges::find(config_locked, p.name) != config_locked.end()) {
         p.config_locked = true;

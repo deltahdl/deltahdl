@@ -96,7 +96,7 @@ static bool CheckArrayArgCompat(const Expr* actual,
                Subclause("7.9.10"));
     return true;
   }
-  if (actual_info.is_assoc && formal_info.is_assoc &&
+  if (actual_info.is_assoc &&
       !IndexTypesMatch(actual_info.assoc_index_dim, formal_info.assoc_index_dim,
                        typedefs)) {
     diag.Error(actual->range.start,
@@ -104,7 +104,7 @@ static bool CheckArrayArgCompat(const Expr* actual,
                Subclause("7.9.10"));
     return true;
   }
-  if (actual_info.is_assoc && formal_info.is_assoc &&
+  if (actual_info.is_assoc &&
       !ElementTypesEquivalent(actual_info.Element(), formal_info.Element())) {
     diag.Error(actual->range.start,
                "associative array element type mismatch in argument",
@@ -191,7 +191,7 @@ static void CheckOneArrayFormalArg(const Expr* expr, const ModuleItem* func,
 }
 
 static void CheckArrayArgTypes(const Expr* expr, const ArrayArgTypeCtx& ctx) {
-  if (!expr || expr->kind != ExprKind::kCall || expr->callee.empty()) return;
+  if (expr->kind != ExprKind::kCall || expr->callee.empty()) return;
   auto it = ctx.func_decls.find(expr->callee);
   if (it == ctx.func_decls.end()) return;
   const auto* func = it->second;

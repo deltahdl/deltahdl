@@ -106,7 +106,7 @@ static void ForEachValueChild(const Expr* e, Visit visit) {
 
 static bool IsIsunboundedCall(const Expr* e) {
   return e->kind == ExprKind::kSystemCall && e->callee == "$isunbounded" &&
-         e->args.size() == 1 && e->args[0] != nullptr;
+         e->args.size() == 1;
 }
 
 static bool IsShortCircuit(const Expr* e) {
@@ -549,7 +549,7 @@ static void CheckDollarStmt(const Stmt* s, const DollarScan& scan) {
   ForEachChildExpr(s, [&scan, &dims](const Expr* e) {
     if (std::ranges::find(dims, e) == dims.end()) CheckDollarOperand(e, scan);
   });
-  if (s->kind == StmtKind::kCheckerInstantiation && s->decl_item != nullptr)
+  if (s->kind == StmtKind::kCheckerInstantiation)
     CheckInstanceActuals(s->decl_item, scan);
   if (s->kind == StmtKind::kBlockItemDecl &&
       s->decl_item->kind == ModuleItemKind::kLetDecl)

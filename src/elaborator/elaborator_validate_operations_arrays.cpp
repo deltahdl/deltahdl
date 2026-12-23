@@ -102,7 +102,6 @@ void ScanArrayPatternElems(const Expr* pattern, const PatternTarget& target) {
 
 void ElaboratorOperationRules::CheckArrayPatternElemTypeInAssign(
     const Stmt* s) {
-  if (!s->lhs || !s->rhs) return;
   if (s->lhs->kind != ExprKind::kIdentifier) return;
   if (s->rhs->kind != ExprKind::kAssignmentPattern) return;
   auto it = var_array_info_.find(s->lhs->text);
@@ -143,7 +142,6 @@ void ElaboratorOperationRules::ValidateArrayPatternElemType(
 
 void ElaboratorOperationRules::CheckReplicateTargetingArrayInAssign(
     const Stmt* s) {
-  if (!s->lhs || !s->rhs) return;
   if (s->lhs->kind != ExprKind::kIdentifier) return;
   if (s->rhs->kind != ExprKind::kReplicate) return;
   auto it = var_array_info_.find(s->lhs->text);
@@ -273,7 +271,7 @@ void ElaboratorOperationRules::ValidateArrayElementPartSelect(
     const ModuleDecl* decl) {
   for (const auto* item : decl->items) {
     bool is_proc = IsProceduralItemKind(item->kind);
-    if (is_proc && item->body) {
+    if (is_proc) {
       WalkStmtsForArrayElementPartSelect(item->body);
     }
     if (item->kind == ModuleItemKind::kContAssign) {
@@ -435,7 +433,7 @@ void ElaboratorOperationRules::ValidateSelectOnConcatLvalue(
     const ModuleDecl* decl) {
   for (const auto* item : decl->items) {
     bool is_proc = IsProceduralItemKind(item->kind);
-    if (is_proc && item->body) {
+    if (is_proc) {
       WalkStmtsForSelectOnConcatLvalue(item->body);
     }
     if (item->kind == ModuleItemKind::kContAssign) {
@@ -457,7 +455,6 @@ static bool ExprContainsReplicate(const Expr* expr) {
 }
 
 void ElaboratorOperationRules::CheckReplicateLvalue(const Expr* lhs) {
-  if (!lhs) return;
   if (ExprContainsReplicate(lhs)) {
     diag_.Error(lhs->range.start,
                 "an assignment target cannot contain a replication",
@@ -481,7 +478,7 @@ void ElaboratorOperationRules::WalkStmtsForReplicateLvalue(const Stmt* s) {
 void ElaboratorOperationRules::ValidateReplicateLvalue(const ModuleDecl* decl) {
   for (const auto* item : decl->items) {
     bool is_proc = IsProceduralItemKind(item->kind);
-    if (is_proc && item->body) {
+    if (is_proc) {
       WalkStmtsForReplicateLvalue(item->body);
     }
     if (item->kind == ModuleItemKind::kContAssign) {
@@ -646,7 +643,7 @@ void ElaboratorOperationRules::ValidateReplicateMultiplier(
   const ScopeMap& scope = replicate_multiplier_scope_;
   for (const auto* item : decl->items) {
     bool is_proc = IsProceduralItemKind(item->kind);
-    if (is_proc && item->body) {
+    if (is_proc) {
       WalkStmtsForReplicateMultiplier(item->body);
       WalkStmtsForZeroReplicateStandalone(item->body, scope, diag_);
     }

@@ -18,7 +18,6 @@ namespace delta {
 
 static void CollectHierPathComponents(const Expr* e,
                                       std::vector<std::string_view>& out) {
-  if (!e) return;
   if (e->kind == ExprKind::kIdentifier) {
     out.push_back(e->text);
     return;
@@ -88,8 +87,7 @@ static bool PathNamesProgram(const Expr* e, const ProgramScopes& scopes) {
   if (OpensWithScopeOperator(e)) return false;
   auto leftmost = HierRefLeftmost(e);
   return !leftmost.empty() && scopes.locals.count(leftmost) == 0 &&
-         (scopes.names.count(leftmost) != 0 ||
-          (scopes.unit != nullptr && PathReachesProgram(e, scopes)));
+         (scopes.names.count(leftmost) != 0 || PathReachesProgram(e, scopes));
 }
 
 static bool ExprRefersToProgram(const Expr* e, const ProgramScopes& scopes) {
@@ -111,7 +109,7 @@ static void ReportProgramSignalRef(SourceLoc loc, DiagEngine& diag) {
 
 static const Expr* SubroutineEnableOfStmt(const Stmt* s) {
   if (const Expr* call = SubroutineCallOfStmt(s)) return call;
-  if (s->kind == StmtKind::kExprStmt && s->expr != nullptr &&
+  if (s->kind == StmtKind::kExprStmt &&
       s->expr->kind == ExprKind::kMemberAccess)
     return s->expr;
   return nullptr;
@@ -143,8 +141,7 @@ static void WalkSubroutineBodyForProgramRef(const ModuleItem* item,
                                             DiagEngine& diag) {
   for (const auto& arg : item->func_args) scopes.Shadow(arg.name);
   for (const auto* s : item->func_body_stmts) {
-    if (s != nullptr && s->kind == StmtKind::kVarDecl)
-      scopes.Shadow(s->var_name);
+    if (s->kind == StmtKind::kVarDecl) scopes.Shadow(s->var_name);
   }
   for (const auto* s : item->func_body_stmts) {
     WalkStmtsForProgramRef(s, scopes, diag);
@@ -165,7 +162,6 @@ static void CheckClassMethodsForProgramRef(const ClassDecl* cls,
                                            DiagEngine& diag) {
   if (cls == nullptr) return;
   for (const auto* member : cls->members) {
-    if (member == nullptr) continue;
     if (member->method != nullptr)
       WalkSubroutineBodyForProgramRef(member->method, scopes, diag);
     if (member->kind == ClassMemberKind::kClassDecl)
@@ -187,8 +183,7 @@ void Elaborator::ValidateHierRefIntoProgram(const ModuleDecl* decl) {
     if (item->kind == ModuleItemKind::kContAssign)
       CheckContAssignForProgramRef(item, kScopes, diag_);
     bool is_proc = IsProceduralItemKind(item->kind);
-    if (is_proc && item->body)
-      WalkStmtsForProgramRef(item->body, kScopes, diag_);
+    if (is_proc) WalkStmtsForProgramRef(item->body, kScopes, diag_);
     if (item->kind == ModuleItemKind::kTaskDecl ||
         item->kind == ModuleItemKind::kFunctionDecl)
       WalkSubroutineBodyForProgramRef(item, kScopes, diag_);
@@ -305,7 +300,7 @@ void Elaborator::ValidateHierRefToAutomatic(const ModuleDecl* decl) {
 
 static bool IsProgramSubroutineCallExpr(const Expr* e,
                                         const ProgramScopes& scopes) {
-  if (!e || e->kind != ExprKind::kCall) return false;
+  if (e->kind != ExprKind::kCall) return false;
   const Expr* callee = e->lhs;
   return callee != nullptr && callee->kind == ExprKind::kMemberAccess &&
          PathNamesProgram(callee, scopes);
@@ -364,8 +359,7 @@ static void WalkSubroutineBodyForProgramCall(const ModuleItem* item,
                                              DiagEngine& diag) {
   for (const auto& arg : item->func_args) scopes.Shadow(arg.name);
   for (const auto* s : item->func_body_stmts) {
-    if (s != nullptr && s->kind == StmtKind::kVarDecl)
-      scopes.Shadow(s->var_name);
+    if (s->kind == StmtKind::kVarDecl) scopes.Shadow(s->var_name);
   }
   for (const auto* s : item->func_body_stmts) {
     WalkStmtForProgramCall(s, scopes, diag);
@@ -406,7 +400,6 @@ static void CheckClassMethodsForProgramWideSpaceAccess(
     DiagEngine& diag) {
   if (cls == nullptr) return;
   for (const auto* member : cls->members) {
-    if (member == nullptr) continue;
     if (member->method != nullptr)
       CheckItemForProgramWideSpaceAccess(member->method, names, diag);
     if (member->kind == ClassMemberKind::kClassDecl)
@@ -429,7 +422,7 @@ static void CheckItemForProgramWideSpaceAccess(
   std::unordered_set<std::string_view> body_names = names;
   for (const auto& arg : item->func_args) body_names.erase(arg.name);
   for (const auto* s : item->func_body_stmts) {
-    if (s != nullptr && s->kind == StmtKind::kVarDecl) {
+    if (s->kind == StmtKind::kVarDecl) {
       body_names.erase(s->var_name);
     }
   }
@@ -476,7 +469,6 @@ static void CheckClassMethodsForProgramCall(const ClassDecl* cls,
                                             DiagEngine& diag) {
   if (cls == nullptr) return;
   for (const auto* member : cls->members) {
-    if (member == nullptr) continue;
     if (member->method != nullptr)
       WalkSubroutineBodyForProgramCall(member->method, scopes, diag);
     if (member->kind == ClassMemberKind::kClassDecl)
@@ -494,8 +486,7 @@ void Elaborator::ValidateProgramSubroutineCall(const ModuleDecl* decl) {
       WalkExprForProgramCall(item->assign_rhs, kScopes, diag_, item->loc);
     }
     bool is_proc = IsProceduralItemKind(item->kind);
-    if (is_proc && item->body)
-      WalkStmtForProgramCall(item->body, kScopes, diag_);
+    if (is_proc) WalkStmtForProgramCall(item->body, kScopes, diag_);
     if (item->kind == ModuleItemKind::kTaskDecl ||
         item->kind == ModuleItemKind::kFunctionDecl)
       WalkSubroutineBodyForProgramCall(item, kScopes, diag_);

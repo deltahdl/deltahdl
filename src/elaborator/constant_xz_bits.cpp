@@ -39,8 +39,7 @@ bool IsLocalName(const Expr* e) {
 }
 
 std::optional<std::string> ScopedConstantKey(const Expr* e) {
-  if (e->kind != ExprKind::kMemberAccess || !e->is_scope_resolution ||
-      e->lhs == nullptr || e->rhs == nullptr) {
+  if (e->kind != ExprKind::kMemberAccess || !e->is_scope_resolution) {
     return std::nullopt;
   }
   return ScopedNameKey(e);

@@ -28,11 +28,9 @@
 namespace delta {
 
 void Elaborator::CheckPortCoercion(const RtlirModuleInst& inst, SourceLoc loc) {
-  if (!inst.resolved) return;
-
   std::unordered_set<std::string_view> child_assign_targets;
   for (const auto& ca : inst.resolved->assigns) {
-    if (ca.lhs && ca.lhs->kind == ExprKind::kIdentifier)
+    if (ca.lhs->kind == ExprKind::kIdentifier)
       child_assign_targets.insert(ca.lhs->text);
   }
 
@@ -124,7 +122,6 @@ static bool PortLeftUnconnected(const std::vector<RtlirPort>& child_ports,
 void Elaborator::CheckUwirePortMerge(RtlirModuleInst& inst,
                                      const ModuleItem* item,
                                      RtlirModule* parent_mod) {
-  if (!inst.resolved) return;
   const auto& child_ports = inst.resolved->ports;
 
   for (auto& binding : inst.port_bindings) {
@@ -156,7 +153,6 @@ void Elaborator::CheckUwirePortMerge(RtlirModuleInst& inst,
 void Elaborator::CheckInterconnectPortMerge(const RtlirModuleInst& inst,
                                             const ModuleItem* item,
                                             RtlirModule* mod) {
-  if (!inst.resolved) return;
   const auto& child_ports = inst.resolved->ports;
 
   for (const auto& binding : inst.port_bindings) {
@@ -273,7 +269,7 @@ static std::optional<ConnectedShape> ConnectedArrayShape(
     const ScopeMap& scope) {
   std::vector<const Expr*> selects;
   const Expr* base = connection;
-  while (base != nullptr && base->kind == ExprKind::kSelect) {
+  while (base->kind == ExprKind::kSelect) {
     selects.push_back(base);
     base = base->base;
   }
@@ -437,19 +433,15 @@ static bool IsLeftUnconnected(const RtlirPortBinding& binding) {
 void Elaborator::ValidateUnpackedArrayPorts(const RtlirModuleInst& inst,
                                             const ModuleItem* item,
                                             RtlirModule* parent_mod) {
-  if (!inst.resolved) return;
   const auto& child_ports = inst.resolved->ports;
   ScopeMap scope = BuildParamScope(parent_mod);
 
   for (const auto& binding : inst.port_bindings) {
     const RtlirPort* port_it =
         FindChildPortByName(child_ports, binding.port_name);
-    if (!port_it) continue;
     if (port_it->num_unpacked_dims == 0) continue;
     if (IsLeftUnconnected(binding)) continue;
-    if (binding.connection != nullptr &&
-        binding.connection->kind == ExprKind::kAssignmentPattern)
-      continue;
+    if (binding.connection->kind == ExprKind::kAssignmentPattern) continue;
     CheckUnpackedArrayPortBinding(
         diag_, item, binding, port_it,
         port_it->is_interface_port

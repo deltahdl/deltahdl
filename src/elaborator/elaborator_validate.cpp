@@ -361,7 +361,6 @@ std::string_view LhsBaseName(const Expr* e) {
 static void CollectLhsBaseNames(
     const Expr* e, SourceLoc loc,
     std::unordered_map<std::string_view, SourceLoc>& out) {
-  if (!e) return;
   if (e->kind == ExprKind::kConcatenation ||
       e->kind == ExprKind::kStreamingConcat) {
     for (const auto* elem : e->elements) CollectLhsBaseNames(elem, loc, out);
@@ -482,7 +481,6 @@ void CheckInterconnectProceduralRead(
 }
 
 static bool ProceduralAssignLhsHasSelect(const Expr* e) {
-  if (!e) return false;
   if (e->kind == ExprKind::kSelect) return true;
   if (e->kind == ExprKind::kConcatenation) {
     for (const auto* elem : e->elements)
@@ -580,7 +578,7 @@ static void CheckForceLhsOperand(const Expr* e, const ForceLhsNames& names,
 void CheckForceLhs(const Stmt* s, const ForceLhsNames& names,
                    DiagEngine& diag) {
   if (!s) return;
-  if (s->kind == StmtKind::kForce && s->lhs)
+  if (s->kind == StmtKind::kForce)
     CheckForceLhsOperand(s->lhs, names, s->range.start, diag);
   ForEachChildStmt(s,
                    [&](const Stmt* sub) { CheckForceLhs(sub, names, diag); });
@@ -642,17 +640,17 @@ struct SelectChain {
 static SelectChain ResolveSelectChain(const Expr* e) {
   SelectChain chain;
   const Expr* n = e;
-  while (n && n->kind == ExprKind::kSelect) {
+  while (n->kind == ExprKind::kSelect) {
     ++chain.addresses;
     n = n->base;
   }
-  if (n && n->kind == ExprKind::kIdentifier) chain.name = n->text;
+  if (n->kind == ExprKind::kIdentifier) chain.name = n->text;
   return chain;
 }
 
 static void CheckElementSelectNode(const Expr* e, const SelectShapeMap& shapes,
                                    DiagEngine& diag) {
-  if (!e->base || e->base->kind != ExprKind::kSelect) return;
+  if (e->base->kind != ExprKind::kSelect) return;
   SelectChain chain = ResolveSelectChain(e);
   if (chain.name.empty()) return;
   auto it = shapes.find(chain.name);

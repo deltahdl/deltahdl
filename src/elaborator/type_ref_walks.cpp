@@ -304,7 +304,7 @@ void ResolveTypeRefsInStmt(Stmt* s, std::vector<ProceduralLocal>& locals,
     const size_t kOuter = locals.size();
     DeclareForLoopLocals(s, locals, resolve_outer);
     ResolveStmtPrefixTypeRefs(s, locals, resolve_outer, arena);
-    if (visit) visit(s, locals);
+    visit(s, locals);
     ForEachChildStmt(s, [&](Stmt* const& sub) {
       ResolveTypeRefsInStmt(sub, locals, resolve_outer, arena, visit);
     });
@@ -320,19 +320,17 @@ void ResolveTypeRefsInStmt(Stmt* s, std::vector<ProceduralLocal>& locals,
   ResolveLocalMemberTypeRefs(s->var_decl_type, s->range.start, locals,
                              resolve_outer, arena);
   ResolveStmtPrefixTypeRefs(s, locals, resolve_outer, arena);
-  if (visit) visit(s, locals);
+  visit(s, locals);
   locals.push_back({s->var_name, &s->var_decl_type, &s->var_unpacked_dims});
 }
 
 const Expr* PropertyName(const Expr& ref) {
   const Expr* name = &ref;
   if (ref.kind == ExprKind::kMemberAccess && !ref.is_scope_resolution &&
-      ref.lhs != nullptr && ref.lhs->kind == ExprKind::kIdentifier &&
-      ref.lhs->text == "this") {
+      ref.lhs->kind == ExprKind::kIdentifier && ref.lhs->text == "this") {
     name = ref.rhs;
   }
-  if (name == nullptr || name->kind != ExprKind::kIdentifier ||
-      !name->scope_prefix.empty()) {
+  if (name->kind != ExprKind::kIdentifier || !name->scope_prefix.empty()) {
     return nullptr;
   }
   return name;
@@ -789,19 +787,18 @@ void ResolveClassTypeRefs(ClassDecl& cls, const TypeRefResolver& resolve_outer,
           std::span<const ProceduralLocal> locals) {
         return refs.Resolve(dt, loc, locals);
       };
-  ProceduralStmtVisitor in_class;
-  if (visit) {
-    in_class = [&](Stmt* s, std::span<const ProceduralLocal> locals) {
-      visit(s, NamesInScope(refs.Names(), locals));
-    };
-  }
+  const ProceduralStmtVisitor kVisitInClass =
+      [&](Stmt* s, std::span<const ProceduralLocal> locals) {
+        visit(s, NamesInScope(refs.Names(), locals));
+      };
   for (ClassMember* m : cls.members) {
     switch (m->kind) {
       case ClassMemberKind::kMethod:
-        ResolveProceduralTypeRefs(m->method, kInClass, arena, in_class);
+        ResolveProceduralTypeRefs(m->method, kInClass, arena, kVisitInClass);
         break;
       case ClassMemberKind::kClassDecl:
-        ResolveClassTypeRefs(*m->nested_class, kInClass, unit, arena, in_class);
+        ResolveClassTypeRefs(*m->nested_class, kInClass, unit, arena,
+                             kVisitInClass);
         break;
       default:
         refs.ResolveDeclaration(*m, kInClass);

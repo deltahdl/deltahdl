@@ -386,7 +386,7 @@ static void RecordNetDeclDelay(const ModuleItem* item, RtlirNet& net) {
 }
 
 std::string_view LhsSignalName(const Expr* lhs) {
-  if (lhs == nullptr || lhs->kind != ExprKind::kIdentifier) return {};
+  if (lhs->kind != ExprKind::kIdentifier) return {};
   return lhs->text;
 }
 

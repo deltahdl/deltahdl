@@ -42,7 +42,6 @@ static const Expr* MethodAccess(const Expr* e) {
 }
 
 static bool IsEnumTypedMethodResult(const Expr* e) {
-  if (!e) return false;
   const Expr* member = MethodAccess(e);
   if (member == nullptr) return false;
   std::string_view m = member->rhs->text;
@@ -179,14 +178,12 @@ void Elaborator::CheckEnumAssignStmt(const Stmt* s) {
   auto name = ExprIdent(s->lhs);
   if (name.empty()) return;
   if (enum_var_names_.count(name) == 0) return;
-  if (s->rhs && s->rhs->kind == ExprKind::kBinary &&
-      IsCompoundAssignOp(s->rhs->op)) {
+  if (s->rhs->kind == ExprKind::kBinary && IsCompoundAssignOp(s->rhs->op)) {
     diag_.Error(s->range.start,
                 "compound assignment to enum variable without cast",
                 Subclause("6.19.4"));
     return;
   }
-  if (!s->rhs) return;
   ReportEnumValueWithoutCast(s->rhs, s->range.start, kAssignedToEnum,
                              {var_types_,
                               {enum_var_names_, enum_member_names_, unit_},
@@ -219,10 +216,10 @@ static void CheckEnumActualArg(const Expr* actual, DiagEngine& diag) {
 }
 
 void Elaborator::CheckEnumCallArguments(const Expr* call) {
-  if (!call || call->kind != ExprKind::kCall) return;
+  if (call->kind != ExprKind::kCall) return;
   if (call->lhs && call->lhs->kind != ExprKind::kIdentifier) return;
   auto it = func_decls_.find(call->callee);
-  if (it == func_decls_.end() || it->second == nullptr) return;
+  if (it == func_decls_.end()) return;
   const ModuleItem* fn = it->second;
   if (CallUsesNamedArgs(call)) return;
   size_t count = std::min(call->args.size(), fn->func_args.size());
@@ -267,7 +264,7 @@ bool StmtIsProceduralAssign(const Stmt* s) {
 }
 
 bool StmtIsPostfixIncDec(const Stmt* s) {
-  return s->kind == StmtKind::kExprStmt && s->expr &&
+  return s->kind == StmtKind::kExprStmt &&
          s->expr->kind == ExprKind::kPostfixUnary;
 }
 
@@ -346,8 +343,7 @@ std::string_view EnumTypeOfName(std::string_view name,
 void ReportCrossEnumAssigns(const Stmt* s, const EnumTypeLookup& lookup,
                             DiagEngine& diag) {
   if (s == nullptr) return;
-  if (StmtIsProceduralAssign(s) && s->rhs != nullptr &&
-      s->rhs->kind == ExprKind::kIdentifier) {
+  if (StmtIsProceduralAssign(s) && s->rhs->kind == ExprKind::kIdentifier) {
     std::string_view to = EnumTypeOfName(ExprIdent(s->lhs), lookup);
     std::string_view from = EnumTypeOfName(s->rhs->text, lookup);
     if (!to.empty() && !from.empty() &&
@@ -443,7 +439,7 @@ void Elaborator::ValidateEnumAssignments(const ModuleDecl* decl) {
       ValidateEnumReturns(item, screen);
     }
     bool is_proc = IsProceduralItemKind(item->kind);
-    if (is_proc && item->body) {
+    if (is_proc) {
       WalkStmtsForEnumAssign(item->body);
       std::unordered_set<std::string_view> locals;
       CollectProcLocalNames(item->body, locals);

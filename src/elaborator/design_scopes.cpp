@@ -114,7 +114,6 @@ void CollectInstanceVariables(const RtlirModule* mod, const std::string& path,
   for (const auto& var : mod->variables) here.names.emplace_back(var.name);
   out.push_back(std::move(here));
   for (const auto& child : mod->children) {
-    if (child.resolved == nullptr) continue;
     std::string inst(child.inst_name);
     std::string child_path = path;
     child_path += '.';

@@ -462,13 +462,12 @@ static void WalkStmtForCallArgs(
     const std::unordered_set<std::string_view>& net_names, DiagEngine& diag) {
   if (!s) return;
 
-  if (s->kind == StmtKind::kExprStmt && s->expr) {
+  if (s->kind == StmtKind::kExprStmt) {
     const std::string kName = ParenOmittedCallName(s->expr);
     if (!kName.empty()) CheckParenOmittedCall(s->expr, kName, func_decls, diag);
   }
 
-  if (s->kind == StmtKind::kExprStmt && s->expr &&
-      s->expr->kind == ExprKind::kCall) {
+  if (s->kind == StmtKind::kExprStmt && s->expr->kind == ExprKind::kCall) {
     CheckDiscardedCallStmt(s, func_decls, diag);
   } else {
     CheckVoidCallInExpr(s->expr, func_decls, diag);

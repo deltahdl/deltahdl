@@ -85,7 +85,6 @@ void CollectInterfaceHeaderNames(const ModuleDecl* iface,
 void CollectInterfaceItemNames(const ModuleDecl* iface,
                                std::unordered_set<std::string_view>& local) {
   for (const auto* it : iface->items) {
-    if (it == nullptr) continue;
     if (!it->name.empty()) local.insert(it->name);
     if (!it->inst_name.empty()) local.insert(it->inst_name);
   }

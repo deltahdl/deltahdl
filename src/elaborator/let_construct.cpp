@@ -33,10 +33,9 @@ bool IsLetFormalTypeAllowed(LetFormalTypeKind kind) {
     case LetFormalTypeKind::kEvent:
     case LetFormalTypeKind::kAssertionExpressionType:
       return true;
-    case LetFormalTypeKind::kForbidden:
+    default:
       return false;
   }
-  return false;
 }
 
 }  // namespace delta

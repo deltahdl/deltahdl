@@ -115,9 +115,7 @@ void CheckNestedDeclItemRules(
     const ModuleItem* item, const ModuleDecl* decl,
     std::unordered_set<std::string_view>& program_inst_names,
     DiagEngine& diag) {
-  if (item->kind != ModuleItemKind::kNestedModuleDecl ||
-      !item->nested_module_decl)
-    return;
+  if (item->kind != ModuleItemKind::kNestedModuleDecl) return;
   if (item->nested_module_decl->decl_kind == ModuleDeclKind::kProgram &&
       item->nested_module_decl->ports.empty()) {
     program_inst_names.insert(item->nested_module_decl->name);
@@ -175,7 +173,7 @@ void CollectNestedModulesAndCheckVif(
     DiagEngine& diag) {
   for (const auto* item : decl->items) {
     if (item->kind == ModuleItemKind::kNestedModuleDecl &&
-        item->nested_module_decl && !item->nested_module_decl->is_extern) {
+        !item->nested_module_decl->is_extern) {
       nested_module_decls[item->nested_module_decl->name] =
           item->nested_module_decl;
     }
@@ -380,7 +378,6 @@ bool ImportsName(const std::vector<ModuleItem*>& items, std::string_view pkg,
 void RegisterPackageAssertionDecls(const ModuleDecl* decl,
                                    const CompilationUnit* unit,
                                    PropertyRegistry& registry, Arena& arena) {
-  if (unit == nullptr) return;
   for (const ModuleItem* item : unit->cu_items) registry.Register(item);
   for (const PackageDecl* pkg : unit->packages) {
     for (const ModuleItem* item : pkg->items) {
@@ -529,8 +526,7 @@ void Elaborator::ElaborateItemsInOrder(const ModuleDecl* decl,
   }
   for (auto* item : decl->items) {
     if (std::ranges::find(kAhead, item) != kAhead.end()) continue;
-    if (item->kind == ModuleItemKind::kNestedModuleDecl &&
-        item->nested_module_decl != nullptr) {
+    if (item->kind == ModuleItemKind::kNestedModuleDecl) {
       nested_decl_scope_names_[item->nested_module_decl] =
           CaptureCurrentScopeNames();
     }

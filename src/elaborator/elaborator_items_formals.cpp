@@ -65,8 +65,7 @@ namespace {
 TypedefMap ClassScopeTypedefs(const ClassDecl* cls, const TypedefMap& outer) {
   TypedefMap typedefs = outer;
   for (const auto* m : cls->members) {
-    if (m->kind != ClassMemberKind::kTypedef || m->typedef_item == nullptr)
-      continue;
+    if (m->kind != ClassMemberKind::kTypedef) continue;
     typedefs[m->name] = m->typedef_item->typedef_type;
   }
   return typedefs;
@@ -77,8 +76,7 @@ void ResolveScopeSubroutineFormalTypes(const std::vector<ModuleItem*>& items,
                                        Arena& arena) {
   ResolveModuleSubroutineFormalTypes(items, typedefs, arena);
   for (auto* item : items) {
-    if (item->kind == ModuleItemKind::kClassDecl &&
-        item->class_decl != nullptr) {
+    if (item->kind == ModuleItemKind::kClassDecl) {
       ResolveClassAggregateTypes(item->class_decl, typedefs, arena);
     }
   }
@@ -141,12 +139,11 @@ void ResolveClassAggregateTypes(ClassDecl* cls, const TypedefMap& outer,
   for (DataType& type : cls->param_types)
     ResolveClassScopedAggregate(type, kOuter, arena);
   for (auto* m : cls->members) {
-    if (m->kind == ClassMemberKind::kMethod && m->method != nullptr) {
+    if (m->kind == ClassMemberKind::kMethod) {
       ResolveFormalAggregateTypes(m->method, typedefs, arena);
     } else if (m->kind == ClassMemberKind::kProperty) {
       ResolveClassScopedAggregate(m->data_type, kOuter, arena);
-    } else if (m->kind == ClassMemberKind::kClassDecl &&
-               m->nested_class != nullptr) {
+    } else if (m->kind == ClassMemberKind::kClassDecl) {
       ResolveClassAggregateTypes(m->nested_class, typedefs, arena);
     }
   }

@@ -59,7 +59,6 @@ static uint32_t ExplicitPortSelectWidth(const Expr* expr,
 
 static uint32_t ExplicitPortExprWidth(const Expr* expr, const RtlirModule* mod,
                                       const ScopeMap& scope) {
-  if (!expr) return 0;
   switch (expr->kind) {
     case ExprKind::kIdentifier:
       return NamedSignalWidth(expr->text, mod);

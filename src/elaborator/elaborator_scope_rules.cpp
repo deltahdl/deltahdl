@@ -89,14 +89,13 @@ size_t PushChildDeclaredNames(const Stmt* s, ScopeWalk& out) {
 }
 
 const Expr* BareCallOf(const Stmt* s) {
-  if (s == nullptr || s->kind != StmtKind::kExprStmt || s->expr == nullptr ||
-      s->expr->kind != ExprKind::kIdentifier)
+  if (s->kind != StmtKind::kExprStmt || s->expr->kind != ExprKind::kIdentifier)
     return nullptr;
   return s->expr;
 }
 
 void CollectBareCall(const Stmt* s, ScopeWalk& out) {
-  if (s->kind == StmtKind::kDelay && s->delay != nullptr &&
+  if (s->kind == StmtKind::kDelay &&
       (s->delay->kind == ExprKind::kIntegerLiteral ||
        s->delay->kind == ExprKind::kRealLiteral) &&
       BareCallOf(s->body) != nullptr) {
@@ -501,9 +500,8 @@ void ReportGenvarConstantMisuse(const ModuleDecl* decl, DiagEngine& diag) {
 std::vector<ModuleItem*> SubroutineBodyImports(const ModuleItem* item) {
   std::vector<ModuleItem*> imports;
   for (const auto* stmt : item->func_body_stmts) {
-    if (stmt == nullptr || stmt->kind != StmtKind::kBlockItemDecl) continue;
-    if (stmt->decl_item == nullptr ||
-        stmt->decl_item->kind != ModuleItemKind::kImportDecl) {
+    if (stmt->kind != StmtKind::kBlockItemDecl) continue;
+    if (stmt->decl_item->kind != ModuleItemKind::kImportDecl) {
       continue;
     }
     imports.push_back(stmt->decl_item);
@@ -740,7 +738,6 @@ static std::unordered_set<std::string> PackageDeclaredNames(
     const PackageDecl* pkg, const ScopeMap& constants) {
   std::unordered_set<std::string> pkg_names;
   for (const auto* item : pkg->items) {
-    if (item == nullptr) continue;
     if (!item->name.empty()) pkg_names.insert(std::string(item->name));
     ForEachEnumTypeOfItem(
         item, [&](std::string_view, const DataType& enum_type) {
@@ -785,7 +782,6 @@ void ReportUnresolvedInPackageSubroutines(const CompilationUnit* unit,
                                           ProvidedNameCache& provided_cache,
                                           DiagEngine& diag) {
   for (const auto* pkg : unit->packages) {
-    if (pkg == nullptr) continue;
     std::unordered_set<std::string> pkg_names =
         PackageDeclaredNames(pkg, names.constants);
     auto pkg_declares = [&](std::string_view n) {

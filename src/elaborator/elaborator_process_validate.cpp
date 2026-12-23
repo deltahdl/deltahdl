@@ -32,7 +32,7 @@ using AssignedNames = std::unordered_set<std::string_view>;
 
 std::string_view AssignedVariable(const Expr* lhs) {
   const Expr* e = lhs;
-  while (e) {
+  while (true) {
     if (e->kind == ExprKind::kIdentifier) return e->text;
     if (e->kind == ExprKind::kSelect) {
       e = e->base;
@@ -110,7 +110,6 @@ AssignedNames AssignedOnEveryCasePath(const Stmt* stmt) {
 
 AssignedNames AssignedOnEveryPath(const Stmt* stmt) {
   AssignedNames out;
-  if (!stmt) return out;
   switch (stmt->kind) {
     case StmtKind::kBlockingAssign:
     case StmtKind::kNonblockingAssign: {
@@ -254,7 +253,7 @@ void ValidateAlwaysFFProcess(ModuleItem* item, const RtlirProcess& proc,
       break;
     }
   }
-  bool concurrent = proc.body != nullptr && proc.body->is_concurrent_clocked;
+  bool concurrent = proc.body->is_concurrent_clocked;
   if (!proc.sensitivity.empty() && !has_edge && !concurrent) {
     diag.Warning(item->loc,
                  "always_ff has no edge-sensitive event; "

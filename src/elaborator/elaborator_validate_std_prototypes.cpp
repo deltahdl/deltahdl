@@ -157,8 +157,8 @@ void CheckMailboxMessage(const Expr* message, const StdMethodPrototype& method,
 void CheckStdMethodOf(const Expr* access, const Expr* e,
                       const StdCallScope& scope, DiagEngine& diag) {
   if (!access || access->kind != ExprKind::kMemberAccess ||
-      access->is_scope_resolution || !access->lhs ||
-      access->lhs->kind != ExprKind::kIdentifier || !access->rhs) {
+      access->is_scope_resolution ||
+      access->lhs->kind != ExprKind::kIdentifier) {
     return;
   }
   const auto kFound = scope.handles.find(access->lhs->text);

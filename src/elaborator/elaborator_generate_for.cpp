@@ -107,10 +107,7 @@ static std::optional<int64_t> ComputeGenerateForNextValue(
     }
     return next;
   }
-  if (item->gen_step->expr) {
-    return ComputeIncDecNextValue(item->gen_step->expr, loop_scope);
-  }
-  return std::nullopt;
+  return ComputeIncDecNextValue(item->gen_step->expr, loop_scope);
 }
 
 static bool RegisterGenerateForArrayName(

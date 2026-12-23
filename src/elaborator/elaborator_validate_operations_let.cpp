@@ -40,7 +40,6 @@ void ForEachExprOfItem(const ModuleItem* item, Fn& fn) {
 template <typename Fn>
 void ForEachItemNested(const std::vector<ModuleItem*>& items, Fn& fn) {
   for (const ModuleItem* item : items) {
-    if (item == nullptr) continue;
     fn(item);
     ForEachItemNested(item->gen_body, fn);
     if (item->gen_else != nullptr)
@@ -146,8 +145,7 @@ void ElaboratorOperationRules::CheckLetReferencedHierarchically(
   auto check = [&](const Expr* e) {
     if (e->kind != ExprKind::kCall || e->lhs == nullptr ||
         e->lhs->kind != ExprKind::kMemberAccess ||
-        e->lhs->is_scope_resolution || e->lhs->rhs == nullptr ||
-        !lets.count(e->lhs->rhs->text))
+        e->lhs->is_scope_resolution || !lets.count(e->lhs->rhs->text))
       return;
     diag_.Error(e->range.start, "a let shall not be referenced hierarchically",
                 Subclause("11.12"));

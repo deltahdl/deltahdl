@@ -205,10 +205,10 @@ void ElaboratorOperationRules::ValidateAggregateComparisons(
     const ModuleDecl* decl) {
   for (const auto* item : decl->items) {
     bool is_proc = IsProceduralItemKind(item->kind);
-    if (is_proc && item->body) {
+    if (is_proc) {
       WalkStmtsForAggregateCompare(item->body);
     }
-    if (item->kind == ModuleItemKind::kContAssign && item->assign_rhs) {
+    if (item->kind == ModuleItemKind::kContAssign) {
       WalkExprForAggregateCompare(item->assign_rhs);
     }
   }
@@ -281,7 +281,7 @@ void ElaboratorOperationRules::ValidateTypeRefComparisons(
     const ModuleDecl* decl) {
   for (const auto* item : decl->items) {
     bool is_proc = IsProceduralItemKind(item->kind);
-    if (is_proc && item->body) {
+    if (is_proc) {
       WalkStmtsForTypeRefCompare(item->body);
     }
     for (const Stmt* s : item->func_body_stmts) WalkStmtsForTypeRefCompare(s);
@@ -552,7 +552,7 @@ void ElaboratorOperationRules::ValidateTypeRefArgs(const ModuleDecl* decl) {
                            type_ref_mod_);
     }
     bool is_proc = IsProceduralItemKind(item->kind);
-    if (is_proc && item->body) {
+    if (is_proc) {
       WalkStmtsForTypeRefArg(item->body);
     }
     WalkItemExprsForTypeRefArg(item);
@@ -713,7 +713,7 @@ bool ElaboratorOperationRules::CastOperandIsReal(const Expr* operand) const {
 }
 
 void ElaboratorOperationRules::CheckSigningSystemCallExpr(const Expr* expr) {
-  if (!expr || !IsSigningSystemCall(expr) || expr->args.empty()) return;
+  if (!IsSigningSystemCall(expr) || expr->args.empty()) return;
   if (!CastOperandIsReal(expr->args.front())) return;
   diag_.Error(expr->range.start,
               std::format("{} works only on an integral value", expr->callee),
@@ -722,7 +722,7 @@ void ElaboratorOperationRules::CheckSigningSystemCallExpr(const Expr* expr) {
 
 void ElaboratorOperationRules::CheckCastExpr(const Expr* expr) {
   CheckSigningSystemCallExpr(expr);
-  if (!expr || expr->kind != ExprKind::kCast) return;
+  if (expr->kind != ExprKind::kCast) return;
 
   if (IsSizeCastForm(expr)) {
     auto size = ConstEvalInt(expr->rhs);

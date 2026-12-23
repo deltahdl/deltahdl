@@ -25,7 +25,6 @@ namespace delta {
 namespace {
 
 DataTypeKind ObviousLiteralKind(const Expr* e) {
-  if (!e) return DataTypeKind::kImplicit;
   switch (e->kind) {
     case ExprKind::kStringLiteral:
       return DataTypeKind::kBit;
@@ -50,9 +49,7 @@ const std::vector<Expr*>* NoUnpackedDims() {
 void EnterForLocals(const Stmt* s, DeclaredLocals& locals) {
   for (size_t i = 0; i < s->for_init_types.size(); ++i) {
     const Stmt* init = s->for_inits[i];
-    if (s->for_init_types[i].kind == DataTypeKind::kImplicit ||
-        init->lhs == nullptr)
-      continue;
+    if (s->for_init_types[i].kind == DataTypeKind::kImplicit) continue;
     locals[init->lhs->text] = {&s->for_init_types[i], NoUnpackedDims()};
   }
 }
@@ -110,7 +107,7 @@ CheckedType CheckedTypeOf(const DataType& declared, const ReturnCtx& ctx) {
   CheckedType out;
   if (t.kind != DataTypeKind::kNamed) {
     out.type = t;
-  } else if (ctx.unit != nullptr) {
+  } else {
     out.cls = ClassOfDeclaredType(t, {}, ctx.unit);
   }
   return out;
@@ -171,9 +168,8 @@ bool ReturnValueFits(const CheckedType& ret, const CheckedType& value,
 namespace {
 
 void EnterClassMethods(const ClassDecl* cls, ClassMethods& methods) {
-  if (cls == nullptr) return;
   for (const auto* m : cls->members) {
-    if (m->kind == ClassMemberKind::kMethod && m->method != nullptr) {
+    if (m->kind == ClassMemberKind::kMethod) {
       methods[m->method] = cls;
     } else if (m->kind == ClassMemberKind::kClassDecl) {
       EnterClassMethods(m->nested_class, methods);
@@ -187,12 +183,10 @@ ClassMethods ClassMethodsOf(const std::vector<ModuleItem*>& items,
                             const CompilationUnit* unit) {
   ClassMethods methods;
   for (const auto* item : items) {
-    if (item != nullptr && item->kind == ModuleItemKind::kClassDecl)
+    if (item->kind == ModuleItemKind::kClassDecl)
       EnterClassMethods(item->class_decl, methods);
   }
-  if (unit != nullptr) {
-    for (const auto* cls : unit->classes) EnterClassMethods(cls, methods);
-  }
+  for (const auto* cls : unit->classes) EnterClassMethods(cls, methods);
   return methods;
 }
 
@@ -213,7 +207,7 @@ DeclaredLocals ClassProperties(const ClassDecl* cls,
 DeclaredLocals ScopeVariables(const std::vector<ModuleItem*>& items) {
   DeclaredLocals variables;
   for (const auto* item : items) {
-    if (item != nullptr && item->kind == ModuleItemKind::kVarDecl)
+    if (item->kind == ModuleItemKind::kVarDecl)
       variables[item->name] = {&item->data_type, &item->unpacked_dims};
   }
   return variables;
@@ -249,7 +243,7 @@ ClassScopes ClassScopesOf(const std::vector<ModuleItem*>& items,
   const SoleClassIndex kClasses(unit);
   const DeclaredLocals kAround = ScopeVariables(items);
   for (const auto* item : items) {
-    if (item != nullptr && item->kind == ModuleItemKind::kClassDecl)
+    if (item->kind == ModuleItemKind::kClassDecl)
       EnterClassScope(item->class_decl, kAround, kClasses, unit, scopes);
   }
   const DeclaredLocals kUnitAround = ScopeVariables(unit.cu_items);

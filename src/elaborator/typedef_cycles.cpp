@@ -79,7 +79,7 @@ class TypedefCycles {
         Statements(item.func_body_stmts);
         break;
       case ModuleItemKind::kClassDecl:
-        if (item.class_decl != nullptr) Class(*item.class_decl);
+        Class(*item.class_decl);
         break;
       default:
         if (item.body != nullptr) Statements({item.body});

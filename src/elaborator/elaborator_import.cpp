@@ -87,7 +87,7 @@ void RegisterImportedParam(const ModuleItem* pi, const PackageDecl& pkg,
 
 void RegisterImportItem(const ModuleItem* pi, const PackageDecl& pkg,
                         std::string_view name, ImportScope scope) {
-  if (pi->kind == ModuleItemKind::kClassDecl && pi->class_decl) {
+  if (pi->kind == ModuleItemKind::kClassDecl) {
     scope.class_names.insert(name);
     if (!pi->class_decl->params.empty()) {
       scope.parameterized_classes.insert(name);

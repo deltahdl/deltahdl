@@ -787,7 +787,7 @@ std::vector<const Expr*> UnitSubroutineHierHeads(const CompilationUnit& unit) {
 
 void Elaborator::ValidateHierRefToImportedName(const ModuleDecl* decl,
                                                const RtlirModule* mod) {
-  if (!mod || mod->children.empty()) return;
+  if (mod->children.empty()) return;
   std::unordered_map<std::string_view, const RtlirModule*> inst_type =
       CollectResolvedChildren(mod);
   if (inst_type.empty()) return;

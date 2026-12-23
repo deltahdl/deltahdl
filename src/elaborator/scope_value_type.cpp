@@ -371,9 +371,8 @@ std::optional<DataType> OuterValueType(std::string_view name,
 
 const PackageDecl* PackageNamed(const CompilationUnit& unit,
                                 std::string_view name) {
-  auto it = std::ranges::find_if(unit.packages, [&](const PackageDecl* p) {
-    return p != nullptr && p->name == name;
-  });
+  auto it = std::ranges::find_if(
+      unit.packages, [&](const PackageDecl* p) { return p->name == name; });
   return it != unit.packages.end() ? *it : nullptr;
 }
 
@@ -428,7 +427,6 @@ static std::optional<DeclaredValue> UnitValue(std::string_view name,
 std::optional<DeclaredValue> ScopedValue(std::string_view prefix,
                                          std::string_view name,
                                          const OuterScope& outer) {
-  if (outer.unit == nullptr) return std::nullopt;
   if (prefix == "$unit") return UnitValue(name, outer);
   const PackageDecl* pkg = PackageNamed(*outer.unit, prefix);
   if (pkg == nullptr) return std::nullopt;

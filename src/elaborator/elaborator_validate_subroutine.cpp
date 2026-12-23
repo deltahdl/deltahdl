@@ -39,9 +39,9 @@ static bool ActualIsDynamicOrQueue(
 }
 
 void Elaborator::CheckDpiOpenArrayCall(const Expr* call) {
-  if (!call || call->kind != ExprKind::kCall || call->callee.empty()) return;
+  if (call->kind != ExprKind::kCall || call->callee.empty()) return;
   auto it = dpi_import_decls_.find(call->callee);
-  if (it == dpi_import_decls_.end() || it->second == nullptr) return;
+  if (it == dpi_import_decls_.end()) return;
   const ModuleItem* imp = it->second;
   size_t positional_count = call->args.size() - call->arg_names.size();
   for (size_t i = 0; i < imp->func_args.size(); ++i) {
@@ -188,8 +188,7 @@ std::string CallName(const Expr* call) {
 
 std::string EnabledSubroutineName(const Stmt* s) {
   if (const Expr* call = SubroutineCallOfStmt(s)) return CallName(call);
-  if (s->kind == StmtKind::kExprStmt && s->expr != nullptr &&
-      s->expr->kind == ExprKind::kIdentifier)
+  if (s->kind == StmtKind::kExprStmt && s->expr->kind == ExprKind::kIdentifier)
     return UnitQualifiedName(*s->expr);
   return {};
 }
@@ -197,7 +196,7 @@ std::string EnabledSubroutineName(const Stmt* s) {
 std::unordered_set<std::string> Elaborator::ReachableTaskNames() const {
   std::unordered_set<std::string> tasks;
   for (std::string_view name : task_names_) tasks.emplace(name);
-  if (unit_ != nullptr) AddUnitAndPackageTasks(*unit_, func_decls_, tasks);
+  AddUnitAndPackageTasks(*unit_, func_decls_, tasks);
   return tasks;
 }
 
@@ -273,7 +272,6 @@ static bool StmtSpawnsBackgroundProcess(const Stmt* s) {
 }
 
 static bool FuncSpawnsBackgroundProcess(const ModuleItem* func) {
-  if (!func) return false;
   for (const auto* s : func->func_body_stmts) {
     if (StmtSpawnsBackgroundProcess(s)) return true;
   }
@@ -299,7 +297,7 @@ static bool FuncReachesBackgroundProcess(
     const ModuleItem* func,
     const std::unordered_map<std::string_view, const ModuleItem*>& func_decls,
     std::unordered_set<const ModuleItem*>& visited) {
-  if (func == nullptr || !visited.insert(func).second) return false;
+  if (!visited.insert(func).second) return false;
   if (FuncSpawnsBackgroundProcess(func)) return true;
   std::vector<std::string_view> callees;
   for (const Stmt* s : func->func_body_stmts) CollectStmtCallees(s, callees);

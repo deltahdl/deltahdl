@@ -144,12 +144,11 @@ bool IsBitVectorFunction(std::string_view callee) {
 }
 
 static bool NamesAMember(const Expr* e) {
-  while (e) {
+  while (true) {
     if (e->kind == ExprKind::kMemberAccess) return true;
     if (e->kind != ExprKind::kSelect) return false;
     e = e->base;
   }
-  return false;
 }
 
 void CheckBitVectorFunctionArg(const Expr* call, const TypeMap& types,
@@ -376,7 +375,7 @@ void CheckQueryOnStringIndex(const Expr* e, const VarDimMap& vars,
 
 void CheckQueryOnVariableSizedDim(const Expr* e, const VarDimMap& vars,
                                   const ScopeMap& scope, DiagEngine& diag) {
-  if (e->args.size() < 2 || e->args[1] == nullptr) return;
+  if (e->args.size() < 2) return;
   auto n_val = ConstEvalInt(e->args[1], scope);
   auto it = vars.find(e->args[0]->text);
   if (!n_val || *n_val <= 1 || it == vars.end()) return;

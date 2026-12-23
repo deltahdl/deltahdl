@@ -181,13 +181,13 @@ void CollectExprReadsAndMethodObjects(
 
 static void ForEachLhsIndexRead(const Expr* lhs,
                                 const std::function<void(const Expr*)>& fn) {
-  for (const Expr* cur = lhs; cur != nullptr; cur = cur->base) {
+  for (const Expr* cur = lhs;; cur = cur->base) {
     if (cur->kind == ExprKind::kConcatenation) {
       for (const Expr* target : cur->elements) ForEachLhsIndexRead(target, fn);
       return;
     }
     if (cur->kind != ExprKind::kSelect) return;
-    if (cur->index) fn(cur->index);
+    fn(cur->index);
   }
 }
 

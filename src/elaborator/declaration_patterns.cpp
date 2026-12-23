@@ -242,7 +242,6 @@ ScopeTypeTables TypesVisibleIn(const std::vector<ModuleItem*>& items,
 void CheckDeclPattern(const DeclPatternSite& site,
                       const DeclPatternScope& scope,
                       const DeclPatternRules& rules, bool includes_unions) {
-  if (site.init == nullptr) return;
   const ArrayPatternCheck kCheck{scope.typedefs, rules.aggregate_typedefs,
                                  scope.var_types, scope.constants, rules.diag};
   if (const auto* td_dims = TypedefArrayDims(site, scope)) {

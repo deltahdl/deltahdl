@@ -55,12 +55,12 @@ const TypeRefComparer* RegisteredTypeRefComparer() {
 }
 
 bool IsTypeRefComparison(const Expr* expr) {
-  if (expr == nullptr || expr->kind != ExprKind::kBinary) return false;
+  if (expr->kind != ExprKind::kBinary) return false;
   if (expr->op != TokenKind::kEqEq && expr->op != TokenKind::kBangEq &&
       expr->op != TokenKind::kEqEqEq && expr->op != TokenKind::kBangEqEq)
     return false;
-  return expr->lhs != nullptr && expr->lhs->kind == ExprKind::kTypeRef &&
-         expr->rhs != nullptr && expr->rhs->kind == ExprKind::kTypeRef;
+  return expr->lhs->kind == ExprKind::kTypeRef &&
+         expr->rhs->kind == ExprKind::kTypeRef;
 }
 
 std::optional<int64_t> RegisteredTypeRefCompare(const Expr* expr) {
@@ -623,9 +623,7 @@ void RecordResolvedHighWords(RtlirParamDecl& pd, const Expr* expr,
   pd.resolved_high_words.clear();
   pd.value_width = 0;
   pd.value_is_signed = false;
-  if (expr == nullptr || pd.is_type_param || pd.is_real_value ||
-      pd.is_string_value)
-    return;
+  if (pd.is_type_param || pd.is_real_value || pd.is_string_value) return;
   bool declared = HasDeclaredWidth(pd);
   if (declared && pd.decl_width <= 64) return;
   TwoStateLiteralGuard guard(HoldsTwoStates(pd) &&

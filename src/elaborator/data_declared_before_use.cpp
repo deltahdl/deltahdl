@@ -77,7 +77,6 @@ Declarations EnumConstantsOf(const std::vector<Stmt*>& stmts) {
 }
 
 void CollectTargetRoots(const Expr* e, std::vector<const Expr*>& out) {
-  if (e == nullptr) return;
   if (e->kind == ExprKind::kIdentifier) {
     if (e->scope_prefix.empty()) out.push_back(e);
   } else if (e->kind == ExprKind::kSelect) {
@@ -154,8 +153,7 @@ void CollectItemReads(const ModuleItem& item, std::vector<const Expr*>& out) {
 
 void CollectLocalDeclarationReads(const Stmt& s,
                                   std::vector<const Expr*>& out) {
-  if (s.kind == StmtKind::kBlockItemDecl && s.decl_item != nullptr)
-    CollectItemReads(*s.decl_item, out);
+  if (s.kind == StmtKind::kBlockItemDecl) CollectItemReads(*s.decl_item, out);
   if (s.kind != StmtKind::kVarDecl) return;
   CollectTypeReads(s.var_decl_type, out);
   CollectBareIdents(s.var_init, out);
@@ -396,7 +394,6 @@ class UseBeforeDeclaration {
     scopes_.push_back(LocalDeclarationsOf(stmts, std::move(around)));
     constants_.push_back(EnumConstantsOf(stmts));
     for (const Stmt* s : stmts) {
-      if (s == nullptr) continue;
       std::vector<const Expr*> reads;
       CollectLocalDeclarationReads(*s, reads);
       for (const Expr* read : reads) Use(*read);

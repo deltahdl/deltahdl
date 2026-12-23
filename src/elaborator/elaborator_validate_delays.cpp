@@ -13,7 +13,6 @@ namespace delta {
 namespace {
 
 void CheckOneDelay(const Expr* delay, const ScopeMap& scope, DiagEngine& diag) {
-  if (delay == nullptr) return;
   std::optional<int64_t> value = ConstEvalInt(delay, scope);
   if (!value.has_value()) {
     if (auto real_value = ConstEvalReal(delay, scope)) {

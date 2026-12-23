@@ -57,7 +57,7 @@ void ElaboratorOperationRules::ValidateCastOperations(const ModuleDecl* decl) {
   cast_unpacked_structs_ = UnpackedStructVars(decl, typedefs_);
   for (const auto* item : decl->items) {
     bool is_proc = IsProceduralItemKind(item->kind);
-    if (is_proc && item->body) {
+    if (is_proc) {
       WalkStmtsForCast(item->body);
     }
     if (item->kind == ModuleItemKind::kContAssign) {
@@ -71,36 +71,32 @@ static bool IsAssignOp(TokenKind op) {
   return op == TokenKind::kEq || IsCompoundAssignOp(op);
 }
 
-void ElaboratorOperationRules::WalkExprForAssignInExpr(const Expr* expr,
-                                                       bool in_event_or_cont) {
+void ElaboratorOperationRules::WalkExprForAssignInExpr(const Expr* expr) {
   if (!expr) return;
   if (expr->kind == ExprKind::kBinary && IsAssignOp(expr->op)) {
-    if (in_event_or_cont) {
-      diag_.Error(expr->range.start,
-                  "assignment operator within expression is illegal in "
-                  "this context",
-                  Subclause("11.3.6"));
-    }
+    diag_.Error(expr->range.start,
+                "assignment operator within expression is illegal in "
+                "this context",
+                Subclause("11.3.6"));
   }
-  WalkExprForAssignInExpr(expr->lhs, in_event_or_cont);
-  WalkExprForAssignInExpr(expr->rhs, in_event_or_cont);
-  WalkExprForAssignInExpr(expr->condition, in_event_or_cont);
-  WalkExprForAssignInExpr(expr->true_expr, in_event_or_cont);
-  WalkExprForAssignInExpr(expr->false_expr, in_event_or_cont);
-  for (auto* elem : expr->elements)
-    WalkExprForAssignInExpr(elem, in_event_or_cont);
-  for (auto* arg : expr->args) WalkExprForAssignInExpr(arg, in_event_or_cont);
+  WalkExprForAssignInExpr(expr->lhs);
+  WalkExprForAssignInExpr(expr->rhs);
+  WalkExprForAssignInExpr(expr->condition);
+  WalkExprForAssignInExpr(expr->true_expr);
+  WalkExprForAssignInExpr(expr->false_expr);
+  for (auto* elem : expr->elements) WalkExprForAssignInExpr(elem);
+  for (auto* arg : expr->args) WalkExprForAssignInExpr(arg);
 }
 
 void ElaboratorOperationRules::WalkStmtsForAssignInExpr(const Stmt* s) {
   if (!s) return;
 
   if (s->kind == StmtKind::kAssign || s->kind == StmtKind::kForce) {
-    WalkExprForAssignInExpr(s->rhs, true);
+    WalkExprForAssignInExpr(s->rhs);
   }
   for (const EventExpr& ev : s->events) {
-    WalkExprForAssignInExpr(ev.signal, true);
-    WalkExprForAssignInExpr(ev.iff_condition, true);
+    WalkExprForAssignInExpr(ev.signal);
+    WalkExprForAssignInExpr(ev.iff_condition);
   }
   ForEachChildStmt(s,
                    [this](Stmt* const& sub) { WalkStmtsForAssignInExpr(sub); });
@@ -111,23 +107,21 @@ void ElaboratorOperationRules::ValidateAssignInExprRestrictions(
   for (const auto* item : decl->items) {
     if (IsProceduralItemKind(item->kind)) {
       for (const auto& ev : item->sensitivity) {
-        WalkExprForAssignInExpr(ev.signal, true);
+        WalkExprForAssignInExpr(ev.signal);
       }
-      if (item->body) WalkStmtsForAssignInExpr(item->body);
+      WalkStmtsForAssignInExpr(item->body);
     }
-    if (item->kind == ModuleItemKind::kContAssign && item->assign_rhs) {
-      WalkExprForAssignInExpr(item->assign_rhs, true);
+    if (item->kind == ModuleItemKind::kContAssign) {
+      WalkExprForAssignInExpr(item->assign_rhs);
     }
-    WalkExprForAssignInExpr(item->init_expr, true);
+    WalkExprForAssignInExpr(item->init_expr);
     for (const auto& conn : item->inst_ports)
-      WalkExprForAssignInExpr(conn.second, true);
+      WalkExprForAssignInExpr(conn.second);
   }
-  for (const auto& param : decl->params)
-    WalkExprForAssignInExpr(param.second, true);
+  for (const auto& param : decl->params) WalkExprForAssignInExpr(param.second);
 }
 
 static std::string_view AliasNetIdent(const Expr* e) {
-  if (!e) return {};
   if (e->kind == ExprKind::kIdentifier) return e->text;
   return {};
 }
@@ -497,7 +491,6 @@ void Elaborator::ValidateAlias(const ModuleItem* item, RtlirModule* mod) {
 }
 
 void ElaboratorOperationRules::CheckAssocConcatTargetInAssign(const Stmt* s) {
-  if (!s->lhs || !s->rhs) return;
   if (s->lhs->kind != ExprKind::kIdentifier) return;
   if (s->rhs->kind != ExprKind::kConcatenation) return;
   auto it = var_array_info_.find(s->lhs->text);

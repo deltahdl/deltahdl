@@ -178,7 +178,7 @@ void Elaborator::ValidateJumpStatements(const ModuleDecl* decl) {
 void Elaborator::CheckJumpStatementsIn(const std::vector<ModuleItem*>& items) {
   SubroutineScopes scopes(items, typedefs_, *unit_);
   ForEachBodyOwningItem(items, [&](const ModuleItem* item) {
-    if (IsProceduralItemKind(item->kind) && item->body) {
+    if (IsProceduralItemKind(item->kind)) {
       CheckJumpRules(item->body, JumpScope{}, diag_);
       return;
     }

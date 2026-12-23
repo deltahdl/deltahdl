@@ -71,20 +71,18 @@ const Decl* FindByName(const std::vector<Decl*>& decls, std::string_view name) {
 
 const ClassDecl* FindClass(std::string_view name, const RealUseScope& scope) {
   const ClassDecl* local = FindByName(scope.classes, name);
-  if (local != nullptr || scope.unit == nullptr) return local;
+  if (local != nullptr) return local;
   return FindByName(scope.unit->classes, name);
 }
 
 const PackageDecl* FindPackage(std::string_view name,
                                const RealUseScope& scope) {
-  return scope.unit == nullptr ? nullptr
-                               : FindByName(scope.unit->packages, name);
+  return FindByName(scope.unit->packages, name);
 }
 
 const ModuleDecl* FindModuleDecl(std::string_view name,
                                  const RealUseScope& scope) {
-  return scope.unit == nullptr ? nullptr
-                               : FindByName(scope.unit->modules, name);
+  return FindByName(scope.unit->modules, name);
 }
 
 using Items = std::vector<ModuleItem*>;
@@ -281,9 +279,7 @@ RealTyped TypedOfStructMember(const DataType& aggregate, std::string_view name,
 }
 
 RealTyped TypedInScopeItems(std::string_view name, const RealUseScope& scope) {
-  static const std::vector<ModuleItem*> kNoItems;
-  const std::vector<ModuleItem*>& unit_items =
-      scope.unit == nullptr ? kNoItems : scope.unit->cu_items;
+  const std::vector<ModuleItem*>& unit_items = scope.unit->cu_items;
   for (const std::vector<ModuleItem*>* items : {&scope.items, &unit_items}) {
     RealTyped typed = TypedIn(
         *items, name, items == &scope.items ? scope.home : nullptr, scope);
@@ -350,7 +346,7 @@ RealTyped TypedOfSelect(const Expr* e, const Walk& w) {
 
 RealTyped TypedOfIdentifier(const Expr* e, const Walk& w) {
   if (e->scope_prefix.empty()) return TypedOfName(e->text, w);
-  if (e->scope_prefix != "$unit" || w.scope.unit == nullptr) return {};
+  if (e->scope_prefix != "$unit") return {};
   return TypedIn(w.scope.unit->cu_items, e->text, nullptr, w.scope);
 }
 
@@ -536,8 +532,7 @@ void CheckExpr(const Expr* e, const Walk& w) {
 
 void CheckEdges(const std::vector<EventExpr>& events, const Walk& w) {
   for (const EventExpr& ev : events) {
-    if (ev.edge != Edge::kNone && ev.signal != nullptr &&
-        NamesRealVariable(TypedOf(ev.signal, w))) {
+    if (ev.edge != Edge::kNone && NamesRealVariable(TypedOf(ev.signal, w))) {
       w.scope.diag.ErrorOnce(ev.signal->range.start,
                              "edge event on real type is illegal",
                              Subclause("6.12"));
@@ -576,10 +571,9 @@ void CheckClass(const ClassDecl* cls, const Walk& outer) {
   Walk inner = outer;
   inner.this_class = cls;
   for (const ClassMember* m : cls->members) {
-    if (m->kind == ClassMemberKind::kMethod && m->method != nullptr) {
+    if (m->kind == ClassMemberKind::kMethod) {
       CheckItem(m->method, inner);
-    } else if (m->kind == ClassMemberKind::kClassDecl &&
-               m->nested_class != nullptr) {
+    } else if (m->kind == ClassMemberKind::kClassDecl) {
       CheckClass(m->nested_class, inner);
     }
   }
@@ -599,7 +593,7 @@ void CheckSubroutine(const ModuleItem* item, const Walk& outer) {
 
 void CheckItem(const ModuleItem* item, const Walk& w) {
   if (item->kind == ModuleItemKind::kClassDecl) {
-    if (item->class_decl != nullptr) CheckClass(item->class_decl, w);
+    CheckClass(item->class_decl, w);
     return;
   }
   if (item->kind == ModuleItemKind::kFunctionDecl ||

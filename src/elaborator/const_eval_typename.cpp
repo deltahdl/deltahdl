@@ -75,7 +75,7 @@ TypenameEnvironment ElabTypenameEnvironment(bool& declined) {
   env.is_real = [](const Expr* expr) { return HasRealOperand(expr); };
   env.element_width = [](std::string_view name) -> uint32_t {
     const RtlirVariable* var = RegisteredVariable(name);
-    return var == nullptr ? 1 : PackedElementWidth(*var);
+    return PackedElementWidth(*var);
   };
   return env;
 }

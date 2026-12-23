@@ -551,11 +551,11 @@ void JudgeItemSelections(const ModuleItem& item, const LocalTypeNames& locals,
 void WalkStmt(Stmt* s, LocalTypeNames& locals, const PrefixWalk& walk) {
   if (s == nullptr) return;
   const ModuleItem* item = s->decl_item;
-  if (s->kind == StmtKind::kBlockItemDecl && item != nullptr &&
+  if (s->kind == StmtKind::kBlockItemDecl &&
       item->kind == ModuleItemKind::kTypedef) {
     DeclareTypeName(*item, DeclaresTypeParam(*item), locals, walk);
   } else if (s->kind == StmtKind::kVarDecl && s->var_is_param &&
-             item != nullptr && DeclaresTypeParam(*item)) {
+             DeclaresTypeParam(*item)) {
     DeclareTypeName(*item, true, locals, walk);
   } else if (s->kind == StmtKind::kVarDecl) {
     JudgeTypeRef(s->var_decl_type, s->range.start, locals, walk);
@@ -576,7 +576,6 @@ void WalkProcedure(const ModuleItem& item, const LocalTypeNames& locals,
 
 bool DeclaresChecker(const ModuleItem& item) {
   return item.kind == ModuleItemKind::kNestedModuleDecl &&
-         item.nested_module_decl != nullptr &&
          item.nested_module_decl->decl_kind == ModuleDeclKind::kChecker;
 }
 
@@ -734,7 +733,7 @@ void ReportTypeRefPrefixNotAClass(const Expr* ref, SourceLoc loc,
                                   const TypeParamPrefixScope& scope,
                                   DiagEngine& diag) {
   if (ref->kind != ExprKind::kMemberAccess || !ref->is_scope_resolution ||
-      ref->lhs == nullptr || ref->lhs->kind != ExprKind::kIdentifier)
+      ref->lhs->kind != ExprKind::kIdentifier)
     return;
   ReportTypeParamPrefixNotAClass(ref->lhs->text, loc, scope, diag);
 }

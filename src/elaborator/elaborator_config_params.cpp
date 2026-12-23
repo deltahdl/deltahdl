@@ -60,12 +60,11 @@ ScopeMap BuildConfigOverrideScope(const ScopeMap& parent_scope,
 
 std::vector<std::string_view> MemberAccessNames(const Expr* e) {
   std::vector<std::string_view> names;
-  while (e != nullptr && e->kind == ExprKind::kMemberAccess) {
-    if (e->rhs == nullptr) return {};
+  while (e->kind == ExprKind::kMemberAccess) {
     names.insert(names.begin(), e->rhs->text);
     e = e->lhs;
   }
-  if (e == nullptr || e->kind != ExprKind::kIdentifier) return {};
+  if (e->kind != ExprKind::kIdentifier) return {};
   names.insert(names.begin(), e->text);
   return names;
 }

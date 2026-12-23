@@ -261,8 +261,7 @@ static bool SelectsQueueElement(
     const Expr* sel,
     const std::unordered_map<std::string_view, ElaboratorData::VarArrayInfo>&
         arrays) {
-  if (sel->index_end != nullptr || sel->base == nullptr ||
-      sel->base->kind != ExprKind::kIdentifier) {
+  if (sel->index_end != nullptr || sel->base->kind != ExprKind::kIdentifier) {
     return false;
   }
   auto it = arrays.find(sel->base->text);

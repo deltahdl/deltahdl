@@ -55,7 +55,7 @@ std::unordered_set<std::string_view> CollectCuTopNames(
   std::unordered_set<std::string_view> cu_top_names;
   for (const auto* item : unit->cu_items) {
     if (!item->name.empty()) cu_top_names.insert(item->name);
-    if (item->kind == ModuleItemKind::kClassDecl && item->class_decl) {
+    if (item->kind == ModuleItemKind::kClassDecl) {
       cu_top_names.insert(item->class_decl->name);
     }
   }
@@ -67,7 +67,7 @@ void CollectPackageLocalNames(const PackageDecl* pkg, PackageRefContext& ctx) {
   for (const auto* it : pkg->items) {
     if (!it->name.empty()) ctx.pkg_names.insert(it->name);
     InsertEnumConstantNames(TypeWrittenIn(*it), ctx.pkg_names);
-    if (it->kind == ModuleItemKind::kClassDecl && it->class_decl) {
+    if (it->kind == ModuleItemKind::kClassDecl) {
       ctx.pkg_names.insert(it->class_decl->name);
     }
     if (it->kind == ModuleItemKind::kImportDecl) {
@@ -145,7 +145,7 @@ void CheckPackageRefRoot(const PackageRefContext& ctx, std::string_view root,
 }
 
 void CheckPackageRefMemberRoot(const PackageRefContext& ctx, const Expr* e) {
-  if (e->lhs && e->lhs->kind == ExprKind::kIdentifier && e->rhs) {
+  if (e->lhs->kind == ExprKind::kIdentifier) {
     if (e->is_scope_resolution) {
       CheckPackageRefCuName(ctx, e->lhs->text, e->range.start);
     } else {
@@ -762,8 +762,7 @@ void ValidateModportsOf(const ModuleDecl* decl, DiagEngine& diag) {
     for (auto* mp : decl->modports) ValidateOneModport(decl, mp, scope, diag);
   }
   for (const auto* item : decl->items) {
-    if (item->kind == ModuleItemKind::kNestedModuleDecl &&
-        item->nested_module_decl != nullptr)
+    if (item->kind == ModuleItemKind::kNestedModuleDecl)
       ValidateModportsOf(item->nested_module_decl, diag);
   }
 }

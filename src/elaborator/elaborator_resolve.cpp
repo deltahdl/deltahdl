@@ -596,7 +596,7 @@ void RegisterScopedClassTypedefKeys(const ClassDecl* cls,
                                     const ClassTypedefTables& tables) {
   EnterInheritedTypedefScopes(cls, tables, scopes);
   for (const auto* m : cls->members) {
-    if (m->kind == ClassMemberKind::kTypedef && m->typedef_item != nullptr) {
+    if (m->kind == ClassMemberKind::kTypedef) {
       std::string_view key = RegisterScopedTypedef(
           scope, m->name,
           InTypedefScopes(m->typedef_item->typedef_type, scopes, tables.arena),
@@ -604,8 +604,7 @@ void RegisterScopedClassTypedefKeys(const ClassDecl* cls,
       EnterTypedefScope(scopes, *m->typedef_item, scope);
       if (!m->typedef_item->unpacked_dims.empty())
         tables.td_array_dims[key] = m->typedef_item->unpacked_dims;
-    } else if (m->kind == ClassMemberKind::kClassDecl &&
-               m->nested_class != nullptr) {
+    } else if (m->kind == ClassMemberKind::kClassDecl) {
       auto* nested = tables.arena.Create<std::string>(
           std::string(scope) + "::" + std::string(m->nested_class->name));
       RegisterScopedClassTypedefKeys(m->nested_class, *nested, scopes, tables);

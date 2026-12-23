@@ -89,7 +89,6 @@ static void CheckUnpackedStructWithUnionDefaults(const DataType& dtype,
 static void CheckStructMemberDefaultsConstant(const DataType& dtype,
                                               SourceLoc loc,
                                               const AggregateShapeCtx& ctx) {
-  if (ctx.member_default_scope == nullptr) return;
   if (dtype.kind != DataTypeKind::kStruct || dtype.is_packed) return;
   if (HasUnionMember(dtype, ctx.tables.typedefs)) return;
   for (const auto& m : dtype.struct_members) {

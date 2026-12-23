@@ -129,7 +129,6 @@ void CheckTreeItem(const RtlirModule& mod, const ModuleItem& item,
 void CheckTreeBodies(const RtlirModule& mod, const TreeWalk& walk) {
   static const std::vector<FunctionArg> kNoFormals;
   for (const RtlirProcess& process : mod.processes) {
-    if (process.body == nullptr) continue;
     CheckTreeBody({kNoFormals, {process.body}},
                   {.mod = mod,
                    .scopes = process.gen_block_prefixes,

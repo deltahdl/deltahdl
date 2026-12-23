@@ -609,10 +609,8 @@ void HandleImportRuleItem(ImportRuleCtx& ctx, const ModuleItem* item) {
       TrackImportRuleDecl(ctx, item->gate_inst_name, item->loc);
       break;
     case ModuleItemKind::kClassDecl:
-      if (item->class_decl) {
-        TrackImportRuleDecl(ctx, item->class_decl->name, item->loc);
-        ctx.type_names.insert(item->class_decl->name);
-      }
+      TrackImportRuleDecl(ctx, item->class_decl->name, item->loc);
+      ctx.type_names.insert(item->class_decl->name);
       break;
     case ModuleItemKind::kFunctionDecl:
     case ModuleItemKind::kTaskDecl:

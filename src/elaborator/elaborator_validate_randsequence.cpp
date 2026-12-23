@@ -298,14 +298,13 @@ void Elaborator::CheckUnitScopeDeclaredTypes() {
 }
 
 void Elaborator::ValidatePerDeclarationRulesInUnitScopes() {
-  if (unit_ == nullptr) return;
   ValidateUnitScopeTypeRefArgs();
   ElaborateUnitScopeProcedures();
 
   ValidatePerDeclarationRulesInScopeItems(unit_->cu_items);
   CheckUnitLetActualTypes();
   for (const auto* pkg : unit_->packages) {
-    if (pkg != nullptr) ValidatePerDeclarationRulesInScopeItems(pkg->items);
+    ValidatePerDeclarationRulesInScopeItems(pkg->items);
   }
   ValidateAssocIndexSelectInUnitScopes();
   ValidateArrayAssignmentsInUnitScopes();

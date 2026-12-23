@@ -117,7 +117,6 @@ static const Expr* RootAndPath(const Expr* target, const ScopeMap& constants,
   const Expr* e = target;
   while (e->kind == ExprKind::kSelect || e->kind == ExprKind::kMemberAccess) {
     if (e->kind == ExprKind::kMemberAccess) {
-      if (e->rhs == nullptr) return nullptr;
       path.push_back({e->rhs->text});
       e = e->lhs;
       continue;

@@ -52,7 +52,7 @@ bool MayNameHierParameter(const Expr* path, const RtlirModule* mod) {
 void CheckIsunboundedExpr(const Expr* e, const IsunboundedCtx& ctx) {
   if (e == nullptr) return;
   if (e->kind == ExprKind::kSystemCall && e->callee == "$isunbounded" &&
-      e->args.size() == 1 && e->args[0] != nullptr) {
+      e->args.size() == 1) {
     const Expr* arg = e->args[0];
     bool names_param =
         (arg->kind == ExprKind::kIdentifier &&

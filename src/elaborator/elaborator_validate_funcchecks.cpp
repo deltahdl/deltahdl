@@ -92,7 +92,7 @@ static void CollectLocalDeclNames(const Stmt* s,
 }
 
 static const Expr* LeftmostIdentifier(const Expr* e) {
-  while (e && e->kind == ExprKind::kMemberAccess) e = e->lhs;
+  while (e->kind == ExprKind::kMemberAccess) e = e->lhs;
   return e;
 }
 
@@ -254,7 +254,7 @@ static void WalkConstFuncExpr(const Expr* e, ConstFuncBodyCheck& chk) {
 }
 
 static const Expr* StatementFormSystemCall(const Stmt* s) {
-  if (s->kind != StmtKind::kExprStmt || !s->expr) return nullptr;
+  if (s->kind != StmtKind::kExprStmt) return nullptr;
   return s->expr->kind == ExprKind::kSystemCall ? s->expr : nullptr;
 }
 

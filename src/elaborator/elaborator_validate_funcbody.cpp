@@ -423,7 +423,7 @@ static bool IsTracingSystemTask(std::string_view name) {
 static void CheckTaskBodyMonitorTrace(
     const Stmt* s, const std::unordered_set<std::string_view>& auto_vars,
     const AutoVarRule& rule, DiagEngine& diag) {
-  if (s->kind != StmtKind::kExprStmt || !s->expr ||
+  if (s->kind != StmtKind::kExprStmt ||
       s->expr->kind != ExprKind::kSystemCall ||
       !IsTracingSystemTask(s->expr->callee))
     return;
@@ -679,7 +679,7 @@ static void ValidateAutomaticVarRulesOfItems(
     ValidateAutomaticVarRulesOfGenerate(item, module_is_automatic, class_names,
                                         diag);
     bool is_proc = IsProceduralItemKind(item->kind);
-    if (!is_proc || !item->body) continue;
+    if (!is_proc) continue;
     CheckNbaAutomaticTargets({}, {item->body}, false,
                              {kAutomaticVarInStaticScope, class_names, diag});
     std::unordered_set<std::string_view> auto_vars;

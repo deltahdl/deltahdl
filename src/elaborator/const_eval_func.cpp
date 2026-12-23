@@ -756,7 +756,6 @@ static StaticPrefixResult BuildIdentifierPrefix(const Expr* expr) {
 
 static StaticPrefixResult BuildMemberAccessPrefix(
     const Expr* expr, const StaticPrefixSpec& spec) {
-  if (!expr->lhs || !expr->rhs) return {"", false};
   auto base = BuildStaticPrefix(expr->lhs, spec);
   if (!base.is_static) return {base.text, false};
   return {base.text + "." + std::string(expr->rhs->text), true};
@@ -787,8 +786,6 @@ static StaticPrefixResult BuildSelectPrefix(const Expr* expr,
 
 static StaticPrefixResult BuildStaticPrefix(const Expr* expr,
                                             const StaticPrefixSpec& spec) {
-  if (!expr) return {"", false};
-
   if (expr->kind == ExprKind::kIdentifier) {
     return BuildIdentifierPrefix(expr);
   }

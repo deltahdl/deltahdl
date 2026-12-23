@@ -185,7 +185,7 @@ class EnumBaseTypedefs {
         Subroutine(item);
         break;
       case ModuleItemKind::kClassDecl:
-        if (item.class_decl != nullptr) Class(*item.class_decl);
+        Class(*item.class_decl);
         break;
       default:
         Type(item.data_type);
@@ -200,8 +200,7 @@ class EnumBaseTypedefs {
 
   void Statement(Stmt* s) {
     if (s == nullptr) return;
-    if (s->kind == StmtKind::kBlockItemDecl && s->decl_item != nullptr)
-      Item(*s->decl_item);
+    if (s->kind == StmtKind::kBlockItemDecl) Item(*s->decl_item);
     if (s->kind == StmtKind::kVarDecl) Type(s->var_decl_type);
     const bool kOpensScope =
         s->kind == StmtKind::kBlock || s->kind == StmtKind::kFork;

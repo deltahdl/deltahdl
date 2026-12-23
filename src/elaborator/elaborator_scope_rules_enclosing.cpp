@@ -104,7 +104,6 @@ static void AddItemDeclaredNames(const ModuleItem* item,
     });
   }
   if (item->kind == ModuleItemKind::kContAssign &&
-      item->assign_lhs != nullptr &&
       item->assign_lhs->kind == ExprKind::kIdentifier) {
     names.emplace(item->assign_lhs->text);
   }
@@ -114,8 +113,7 @@ void ElaboratorData::RecordNestedDeclNamesAbove(
     const std::vector<ModuleItem*>& items) {
   std::unordered_set<std::string> above;
   for (const auto* item : items) {
-    if (item->kind == ModuleItemKind::kNestedModuleDecl &&
-        item->nested_module_decl != nullptr) {
+    if (item->kind == ModuleItemKind::kNestedModuleDecl) {
       nested_decl_names_above_.try_emplace(item->nested_module_decl, above);
     }
     AddItemDeclaredNames(item, above);
@@ -157,7 +155,7 @@ bool ForwardTypedefHasDefinition(const std::vector<ModuleItem*>& items,
         other->typedef_type.kind != DataTypeKind::kImplicit) {
       return true;
     }
-    if (other->kind == ModuleItemKind::kClassDecl && other->class_decl &&
+    if (other->kind == ModuleItemKind::kClassDecl &&
         other->class_decl->name == item->name) {
       return true;
     }
@@ -173,7 +171,7 @@ void ScanForwardScopePrefix(const ModuleDecl* decl, std::string_view scope,
         other->typedef_type.kind == DataTypeKind::kImplicit) {
       is_forward_in_scope = true;
     }
-    if (other->kind == ModuleItemKind::kClassDecl && other->class_decl &&
+    if (other->kind == ModuleItemKind::kClassDecl &&
         other->class_decl->name == scope) {
       resolves_to_class = true;
     }

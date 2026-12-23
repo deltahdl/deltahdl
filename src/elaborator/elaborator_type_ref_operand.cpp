@@ -143,12 +143,12 @@ const ModuleItem* ElaboratorOperationRules::BareNamedFunction(
     std::string_view name) const {
   auto it = func_decls_.find(name);
   if (it != func_decls_.end()) return it->second;
-  if (!module_decl_path_.empty() && module_decl_path_.back() != nullptr) {
+  if (!module_decl_path_.empty()) {
     if (const ModuleItem* fn =
             FunctionAmong(module_decl_path_.back()->items, name))
       return fn;
   }
-  return unit_ != nullptr ? FunctionAmong(unit_->cu_items, name) : nullptr;
+  return FunctionAmong(unit_->cu_items, name);
 }
 
 DeclaringScope ElaboratorOperationRules::ScopeOfUnit() const {
@@ -271,8 +271,7 @@ UnpackedArrayType ElaboratorOperationRules::InProcedurePackage(
 static const PackageDecl* PackageDeclaring(const ClassDecl* cls,
                                            const CompilationUnit& unit) {
   for (const PackageDecl* pkg : unit.packages) {
-    if (pkg != nullptr &&
-        std::ranges::any_of(pkg->items, [&](const ModuleItem* item) {
+    if (std::ranges::any_of(pkg->items, [&](const ModuleItem* item) {
           return item->kind == ModuleItemKind::kClassDecl &&
                  item->class_decl == cls;
         })) {
@@ -375,7 +374,7 @@ TypeShapeTables ElaboratorOperationRules::ArrayTables() const {
 std::optional<UnpackedArrayType>
 ElaboratorOperationRules::ResolveTypeRefOperandArray(
     const Expr* op, const RtlirModule* mod) const {
-  if (!op || op->kind != ExprKind::kTypeRef) return std::nullopt;
+  if (op->kind != ExprKind::kTypeRef) return std::nullopt;
   std::optional<UnpackedArrayType> written = TypeRefOperandArray(op, mod);
   if (!written) return std::nullopt;
   UnpackedArrayType array = WithTypedefDims(
@@ -396,7 +395,7 @@ std::optional<DataType> ElaboratorOperationRules::ResolveTypeRefOperandType(
 }
 
 static DataType ParamValueType(const RtlirParamDecl& param, Arena& arena) {
-  if (param.decl_type != nullptr && !param.decl_type_implicit) {
+  if (!param.decl_type_implicit) {
     return *param.decl_type;
   }
   if (param.is_real_value)
@@ -647,7 +646,6 @@ bool ElaboratorOperationRules::InOperandScope(
 
 std::optional<DataType> ElaboratorOperationRules::TypeRefExprType(
     const Expr* expr, const RtlirModule* mod) const {
-  if (expr == nullptr) return std::nullopt;
   if (expr->kind == ExprKind::kTypeRef) {
     std::optional<UnpackedArrayType> operand = TypeRefOperandArray(expr, mod);
     if (!operand) return std::nullopt;

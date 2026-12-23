@@ -150,7 +150,7 @@ void Elaborator::ValidateChandleContAssign(const ModuleItem* item) {
 }
 
 static bool IsNullLiteral(const Expr* e) {
-  return e && e->kind == ExprKind::kIdentifier && e->text == "null";
+  return e->kind == ExprKind::kIdentifier && e->text == "null";
 }
 
 static bool IsAllowedChandleBinaryOp(TokenKind op) {
@@ -210,15 +210,14 @@ static bool YieldsChandle(
     const std::unordered_map<std::string_view, Elaborator::VarArrayInfo>&
         arrays) {
   if (IsChandleVar(e, types)) return true;
-  if (!e || e->kind != ExprKind::kSelect) return false;
+  if (e->kind != ExprKind::kSelect) return false;
   return IsChandleVar(e->base, types) &&
          arrays.find(ExprIdent(e->base)) != arrays.end();
 }
 
 static bool CallYieldsChandle(
     const Expr* e, const std::unordered_set<std::string_view>& chandle_funcs) {
-  return e != nullptr && e->kind == ExprKind::kCall &&
-         chandle_funcs.count(e->callee) != 0;
+  return e->kind == ExprKind::kCall && chandle_funcs.count(e->callee) != 0;
 }
 
 void Elaborator::WalkStmtsForChandleOps(const Stmt* s) {
@@ -272,7 +271,7 @@ void Elaborator::ValidateChandleOps(const ModuleDecl* decl) {
   }
   for (const auto* item : decl->items) {
     bool is_proc = IsProceduralItemKind(item->kind);
-    if (is_proc && item->body) {
+    if (is_proc) {
       WalkStmtsForChandleOps(item->body);
     }
   }
@@ -674,9 +673,8 @@ static void CheckVirtualInterfaceAssignStmt(const Stmt* s,
 
 void Elaborator::WalkStmtsForVirtualInterfaceOps(const Stmt* s) {
   if (!s) return;
-  if ((s->kind == StmtKind::kBlockingAssign ||
-       s->kind == StmtKind::kNonblockingAssign) &&
-      s->lhs && s->rhs) {
+  if (s->kind == StmtKind::kBlockingAssign ||
+      s->kind == StmtKind::kNonblockingAssign) {
     const std::function<const ModuleDecl*(std::string_view)> kFindModule =
         [this](std::string_view name) { return FindModuleInScope(name); };
     const ViAssignContext kCtx{var_types_,
@@ -736,7 +734,7 @@ void Elaborator::ValidateVirtualInterfaceOps(const ModuleDecl* decl) {
   }
   for (const auto* item : decl->items) {
     bool is_proc = IsProceduralItemKind(item->kind);
-    if (is_proc && item->body) {
+    if (is_proc) {
       WalkStmtsForVirtualInterfaceOps(item->body);
     }
   }
@@ -758,8 +756,8 @@ static void CheckEventExpr(const Expr* e, const TypeMap& types,
                            DiagEngine& diag) {
   if (!e) return;
   if (e->kind == ExprKind::kBinary) {
-    bool lhs_ev = e->lhs && IsEventVar(e->lhs, types);
-    bool rhs_ev = e->rhs && IsEventVar(e->rhs, types);
+    bool lhs_ev = IsEventVar(e->lhs, types);
+    bool rhs_ev = IsEventVar(e->rhs, types);
     if ((lhs_ev || rhs_ev) && !IsAllowedEventBinaryOp(e->op)) {
       diag.Error(e->range.start,
                  std::format("binary operator {} is not allowed on event "
@@ -813,7 +811,7 @@ void Elaborator::ValidateEventOps(const ModuleDecl* decl) {
   if (!has_event) return;
   for (const auto* item : decl->items) {
     bool is_proc = IsProceduralItemKind(item->kind);
-    if (is_proc && item->body) {
+    if (is_proc) {
       WalkStmtsForEventOps(item->body);
     }
   }

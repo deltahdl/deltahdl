@@ -22,7 +22,7 @@ namespace {
 NettypeResolutionTarget ClassResolutionMethod(const ClassDecl* cls,
                                               std::string_view name) {
   for (const auto* m : cls->members) {
-    if (m->kind != ClassMemberKind::kMethod || !m->method) continue;
+    if (m->kind != ClassMemberKind::kMethod) continue;
     if (m->method->name != name) continue;
     return {m->method, true, m->is_static, false, cls};
   }

@@ -150,10 +150,9 @@ const std::vector<StdMethodPrototype>& StdClassPrototype(
       return ProcessPrototype();
     case StdPackageMember::kWeakReference:
       return WeakReferencePrototype();
-    case StdPackageMember::kRandomize:
+    default:
       return kNone;
   }
-  return kNone;
 }
 
 const StdMethodPrototype* StdMethodNamed(StdPackageMember member,

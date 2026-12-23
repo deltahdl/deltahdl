@@ -88,7 +88,7 @@ void DeclareItem(const ModuleItem& item, Scope& scope) {
 
 void DeclareItems(const std::vector<ModuleItem*>& items, Scope& scope) {
   for (const auto* item : items) {
-    if (item != nullptr) DeclareItem(*item, scope);
+    DeclareItem(*item, scope);
   }
 }
 
@@ -301,8 +301,7 @@ class InlineUniqueWalk {
 
   void VisitExpr(const Expr* e, const Scope& s) {
     if (e == nullptr) return;
-    if (e->kind == ExprKind::kCall && e->inline_constraint != nullptr &&
-        e->lhs != nullptr) {
+    if (e->kind == ExprKind::kCall && e->inline_constraint != nullptr) {
       if (const ClassDecl* cls = ReceiverClass(e, s)) {
         ValidateInlineUniqueGroups(e, cls, unit_, diag_);
         ValidateInlineConstraintOperands(e, cls, unit_, diag_);
@@ -334,7 +333,7 @@ class InlineUniqueWalk {
       scope.names[arg.name] = &arg.data_type;
     }
     for (const Stmt* st : item->func_body_stmts) {
-      if (st != nullptr && st->kind == StmtKind::kVarDecl) {
+      if (st->kind == StmtKind::kVarDecl) {
         scope.names[st->var_name] = &st->var_decl_type;
       }
     }
@@ -345,10 +344,9 @@ class InlineUniqueWalk {
   void VisitClass(const ClassDecl* cls, const Scope& outer) {
     Scope scope(&outer, cls);
     for (const auto* m : cls->members) {
-      if (m->kind == ClassMemberKind::kMethod && m->method != nullptr) {
+      if (m->kind == ClassMemberKind::kMethod) {
         VisitSubroutine(m->method, scope);
-      } else if (m->kind == ClassMemberKind::kClassDecl &&
-                 m->nested_class != nullptr) {
+      } else if (m->kind == ClassMemberKind::kClassDecl) {
         VisitClass(m->nested_class, scope);
       }
     }
@@ -357,7 +355,7 @@ class InlineUniqueWalk {
   void VisitItems(const std::vector<ModuleItem*>& items, Scope& scope) {
     DeclareItems(items, scope);
     for (const auto* item : items) {
-      if (item != nullptr) VisitItem(item, scope);
+      VisitItem(item, scope);
     }
   }
 
@@ -368,8 +366,7 @@ class InlineUniqueWalk {
   }
 
   void VisitItem(const ModuleItem* item, const Scope& s) {
-    if (item->kind == ModuleItemKind::kClassDecl &&
-        item->class_decl != nullptr) {
+    if (item->kind == ModuleItemKind::kClassDecl) {
       VisitClass(item->class_decl, s);
     } else if (item->kind == ModuleItemKind::kFunctionDecl ||
                item->kind == ModuleItemKind::kTaskDecl) {

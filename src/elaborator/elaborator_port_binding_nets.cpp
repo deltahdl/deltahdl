@@ -148,8 +148,7 @@ static void CheckOneSidedNettypePort(const PortBindCtx& ctx,
   }
   const RtlirPort* port =
       FindPortByName(inst.resolved->ports, binding.port_name);
-  if (port == nullptr ||
-      !PortAndSignalDiffer(*port, binding.connection->text, ctx.parent_mod)) {
+  if (!PortAndSignalDiffer(*port, binding.connection->text, ctx.parent_mod)) {
     return;
   }
   ctx.diag.Error(ctx.item->loc,
@@ -164,8 +163,6 @@ static void CheckMatchingNettypePorts(
     const RtlirModuleInst& inst,
     const std::unordered_map<std::string_view, std::string_view>&
         nettype_canonical) {
-  if (!child_decl || !inst.resolved) return;
-
   for (const auto& binding : inst.port_bindings) {
     const Expr* conn = binding.connection;
     if (!conn || conn->kind != ExprKind::kIdentifier) continue;
@@ -212,7 +209,6 @@ static void CollapseOneDissimilarNetType(
   if (!conn || conn->kind != ExprKind::kIdentifier) return;
 
   const RtlirPort* port = FindPortByName(child_ports, binding.port_name);
-  if (!port) return;
 
   NetType internal = port->net_type;
   NetType external = FindSignalNetType(conn->text, parent_mod);
@@ -225,7 +221,6 @@ static void CollapseOneDissimilarNetType(
 
 static void CollapseDissimilarNetTypes(RtlirModule* parent_mod,
                                        const RtlirModuleInst& inst) {
-  if (!parent_mod || !inst.resolved) return;
   for (const auto& binding : inst.port_bindings)
     CollapseOneDissimilarNetType(parent_mod, inst.resolved->ports, binding);
 }
@@ -239,7 +234,7 @@ static void CollapseOneInterconnectNetType(
   if (interconnect_names.count(conn->text) == 0) return;
 
   const RtlirPort* port = FindPortByName(child_ports, binding.port_name);
-  if (!port || port->is_interconnect) return;
+  if (port->is_interconnect) return;
 
   NetType internal = port->net_type;
   if (internal == NetType::kNone) return;
@@ -254,7 +249,6 @@ static void CollapseOneInterconnectNetType(
 static void CollapseInterconnectNetTypes(
     RtlirModule* parent_mod, const RtlirModuleInst& inst,
     const std::unordered_set<std::string_view>& interconnect_names) {
-  if (!parent_mod || !inst.resolved) return;
   for (const auto& binding : inst.port_bindings)
     CollapseOneInterconnectNetType(parent_mod, inst.resolved->ports, binding,
                                    interconnect_names);
@@ -278,7 +272,6 @@ static void ReportRepeatedPortConnections(const ModuleItem* item,
 void Elaborator::BindPorts(RtlirModuleInst& inst, const ModuleItem* item,
                            RtlirModule* parent_mod,
                            const ModuleDecl* child_decl) {
-  if (!inst.resolved) return;
   ReportRepeatedPortConnections(item, diag_);
   const auto& child_ports = inst.resolved->ports;
 

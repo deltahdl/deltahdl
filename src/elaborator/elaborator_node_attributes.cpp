@@ -91,7 +91,6 @@ struct NodeAttributeRecord {
   }
 
   void RecordConstraintItem(const ConstraintItem* item) {
-    if (item == nullptr) return;
     RecordExpr(item->expr);
     for (const ConstraintDistItem& dist : item->dist) {
       for (const Expr* expr :
@@ -195,7 +194,6 @@ void RecordDesignAttributes(RtlirDesign& design, DiagEngine& diag,
   for (const ClassDecl* decl : design.cu_class_decls) record.RecordClass(decl);
   for (const PackageDecl* pkg : design.packages) {
     for (const ModuleItem* item : pkg->items) {
-      if (item == nullptr) continue;
       record.RecordClass(item->class_decl);
       record.RecordPropertyItem(*item);
     }

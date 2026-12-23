@@ -18,8 +18,7 @@ constexpr std::string_view kGetpatternLimit =
     "left-hand side is a concatenation of scalar nets";
 
 bool IsGetpatternCall(const Expr* e) {
-  return e != nullptr && e->kind == ExprKind::kSystemCall &&
-         e->callee == "$getpattern";
+  return e->kind == ExprKind::kSystemCall && e->callee == "$getpattern";
 }
 
 void ReportGetpatternUnder(const Expr* e, std::string_view where,
@@ -46,7 +45,7 @@ void WalkStmtsForGetpattern(const Stmt* s, DiagEngine& diag) {
 
 void Elaborator::ValidateGetpatternUses(const ModuleDecl* decl) {
   for (const auto* item : decl->items) {
-    if (IsProceduralItemKind(item->kind) && item->body != nullptr) {
+    if (IsProceduralItemKind(item->kind)) {
       WalkStmtsForGetpattern(item->body, diag_);
     }
     if (item->kind == ModuleItemKind::kContAssign &&
@@ -73,7 +72,7 @@ void Elaborator::ValidateGetpatternContAssign(const ModuleItem* item,
   const Expr* call = item->assign_rhs;
   if (!IsGetpatternCall(call)) return;
   const Expr* lhs = item->assign_lhs;
-  if (lhs == nullptr || lhs->kind != ExprKind::kConcatenation) {
+  if (lhs->kind != ExprKind::kConcatenation) {
     diag_.Error(call->range.start,
                 std::format("{}; the left-hand side is no concatenation",
                             kGetpatternLimit),

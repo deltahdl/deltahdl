@@ -106,12 +106,12 @@ bool IsLvalueAggregate(const Expr* e) {
 }
 
 const Expr* WithoutSelects(const Expr* e) {
-  while (e->kind == ExprKind::kSelect && e->base != nullptr) e = e->base;
+  while (e->kind == ExprKind::kSelect) e = e->base;
   return e;
 }
 
 const Expr* MemberRoot(const Expr* e) {
-  while (e != nullptr) {
+  while (true) {
     if (e->kind == ExprKind::kSelect) {
       e = e->base;
     } else if (e->kind == ExprKind::kMemberAccess && !e->is_scope_resolution) {
@@ -120,7 +120,7 @@ const Expr* MemberRoot(const Expr* e) {
       break;
     }
   }
-  return e != nullptr && e->kind == ExprKind::kIdentifier ? e : nullptr;
+  return e->kind == ExprKind::kIdentifier ? e : nullptr;
 }
 
 bool AppendMemberPath(const Expr* e, std::vector<std::string_view>& path) {
@@ -337,7 +337,7 @@ void ConstantWriteWalk::DeclareClassMembers(const ClassDecl* cls) {
       Declare(m->name,
               m->is_param ? Constness::kConstant : Constness::kWritable,
               nullptr, m->unpacked_dims.size(), &m->data_type);
-    } else if (m->kind == ClassMemberKind::kMethod && m->method != nullptr) {
+    } else if (m->kind == ClassMemberKind::kMethod) {
       subroutines_.push_back(m->method);
     }
   }
@@ -399,8 +399,7 @@ const ModuleItem* ConstantWriteWalk::CalledSubroutine(
                ? FindSubroutine(callee->text)
                : ScopedSubroutine(callee->scope_prefix, callee->text);
   }
-  bool member = callee->kind == ExprKind::kMemberAccess &&
-                callee->lhs != nullptr && callee->rhs != nullptr;
+  bool member = callee->kind == ExprKind::kMemberAccess;
   if (member && callee->is_scope_resolution)
     return ScopedSubroutine(ExprIdent(callee->lhs), callee->rhs->text);
   const ClassDecl* cls = member ? ClassOfObject(callee->lhs) : nullptr;
@@ -438,8 +437,7 @@ const ClassDecl* ConstantWriteWalk::ClassOfObject(const Expr* object) const {
 }
 
 const ClassDecl* ConstantWriteWalk::ClassOfProperty(const Expr* access) const {
-  bool owned = !access->is_scope_resolution && access->lhs != nullptr &&
-               access->rhs != nullptr;
+  bool owned = !access->is_scope_resolution;
   const ClassDecl* owner = owned ? ClassOfObject(access->lhs) : nullptr;
   const ClassMember* property =
       owner == nullptr
@@ -484,7 +482,7 @@ std::optional<Constness> ConstantWriteWalk::ScopeMemberConstness(
 
 SelectedObject ConstantWriteWalk::ObjectSelected(const Expr* object) const {
   SelectedObject selected;
-  while (object->kind == ExprKind::kSelect && object->base != nullptr) {
+  while (object->kind == ExprKind::kSelect) {
     object = object->base;
     ++selected.selects;
   }
@@ -662,7 +660,7 @@ void ConstantWriteWalk::WalkClass(const ClassDecl* cls) {
 
 void ConstantWriteWalk::WalkGenerate(const ModuleItem* item) {
   Mark mark = Here();
-  if (item->kind == ModuleItemKind::kGenerateFor && item->gen_init != nullptr)
+  if (item->kind == ModuleItemKind::kGenerateFor)
     Declare(ExprIdent(item->gen_init->lhs), Constness::kConstant);
   WalkScope(item->gen_body);
   Restore(mark);
@@ -738,7 +736,7 @@ void ConstantWriteWalk::CheckWrite(const Expr* e) {
 void ConstantWriteWalk::CheckBuiltInMethod(const Expr* call) {
   const Expr* callee = call->lhs;
   if (callee == nullptr || callee->kind != ExprKind::kMemberAccess ||
-      callee->is_scope_resolution || callee->rhs == nullptr)
+      callee->is_scope_resolution)
     return;
   std::string_view method = callee->rhs->text;
   if (StringMethodWritesItsObject(method) ||
@@ -752,8 +750,8 @@ void ConstantWriteWalk::CheckBuiltInMethod(const Expr* call) {
 }
 
 void ConstantWriteWalk::CheckParenlessArrayMethod(const Expr* access) {
-  if (access->is_scope_resolution || access->lhs == nullptr ||
-      access->rhs == nullptr || !ArrayMethodWritesItsArray(access->rhs->text) ||
+  if (access->is_scope_resolution ||
+      !ArrayMethodWritesItsArray(access->rhs->text) ||
       !NamesAnArray(access->lhs))
     return;
   ReportTarget(access->lhs, access->range.start, EnumMemberTargets::kCounted);
