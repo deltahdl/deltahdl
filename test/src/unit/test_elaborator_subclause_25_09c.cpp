@@ -548,14 +548,15 @@ TEST(VirtualInterfaceElaboration, AUnitOrPackageVirtualInterfaceTypeIsChecked) {
 }
 
 TEST(VirtualInterfaceOutsideReference, ReferenceInAnyOperandIsRefused) {
+  const char* const kCall =
+      "function automatic logic f(input logic p, q); "
+      "return p & q; endfunction wire w = f(a, top.x);";
   for (const char* decl :
        {"wire w = top.x & a;", "wire w = a & top.x;", "wire w = top.y[0];",
         "wire w = vec[top.n];", "logic [7:0] r[$] = q[0:top.n];",
         "wire w = top.x ? a : b;", "wire w = a ? top.x : b;",
         "wire w = a ? b : top.x;", "string s = {top.n{\"ab\"}};",
-        "wire [1:0] w = {a, top.x};",
-        "function automatic logic f(input logic p, q); "
-        "return p & q; endfunction wire w = f(a, top.x);"}) {
+        "wire [1:0] w = {a, top.x};", kCall}) {
     ElabFixture f;
     ElaborateSrc(
         std::string("interface ifc; logic a, b; logic [7:0] vec; "

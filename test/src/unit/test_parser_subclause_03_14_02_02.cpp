@@ -420,11 +420,12 @@ TEST(CompilationUnitTimeDeclarations,
 
 TEST(CompilationUnitTimeDeclarations,
      TimeunitAfterAnyOtherItemWithoutPriorInCuRejected) {
+  const char* const kPrimitive =
+      "primitive u(output y, input a); table 0 : 1; 1 : 0; endtable "
+      "endprimitive";
   for (const char* item :
        {"package p; endpackage", "interface i; endinterface",
-        "program p; endprogram", "class c; endclass",
-        "primitive u(output y, input a); table 0 : 1; 1 : 0; endtable "
-        "endprimitive",
+        "program p; endprogram", "class c; endclass", kPrimitive,
         "checker k; endchecker", "config c; design m; endconfig"}) {
     auto r = Parse(std::string(item) + "\ntimeunit 1ns;\n");
     EXPECT_TRUE(ReportedError(r.diags,
