@@ -171,6 +171,12 @@ static bool TryFuncClassTargetWrite(const Expr* lhs, const Logic4Vec& val,
   return false;
 }
 
+static bool NamesFuncClassTarget(const Expr* lhs, SimContext& ctx) {
+  return IsMemberAccessOn(lhs, "this") || IsMemberAccessOn(lhs, "super") ||
+         (lhs->kind == ExprKind::kIdentifier &&
+          !NameDenotesVariable(lhs->text, ctx));
+}
+
 void ExecFuncBlockingAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   CallResultReceiverScope receiver(stmt->rhs, ctx, arena);
   if (TryCallResultArrayAssign(stmt, ctx, arena)) return;
@@ -183,6 +189,8 @@ void ExecFuncBlockingAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   LhsIndexPin pin(TaggedElementTarget(stmt), ctx, arena);
   Logic4Vec val =
       OwnRhsWords(EvalRhsCarryingReturnedTag(stmt, ctx, arena), arena);
+  if (NamesFuncClassTarget(stmt->lhs, ctx))
+    val = ApplyStreamPackToTargetWidening(stmt, val, ctx, arena);
   if (TryFuncClassTargetWrite(stmt->lhs, val, ctx, arena)) {
     RecordPropertyTags(stmt, ctx, arena);
     return;

@@ -854,4 +854,78 @@ TEST(StreamingConcatSim, AStreamAssignedToAQueueOfStringsFillsOneString) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(StreamingConcatSim, AStreamAMethodAssignsToAPropertyIsLeftAlignedInIt) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("bit [15:0] v;\n"
+                 "module t;\n"
+                 "  typedef struct { byte h; string s; } s_t;\n"
+                 "  class B; bit [15:0] b; endclass\n"
+                 "  class C extends B;\n"
+                 "    bit [15:0] p, q, r;\n"
+                 "    static bit [15:0] s;\n"
+                 "    string n;\n"
+                 "    s_t u;\n"
+                 "    function void f();\n"
+                 "      p = {>>{8'hA1}};\n"
+                 "      this.q = {>>{8'hA2}};\n"
+                 "      super.b = {>>{8'hA3}};\n"
+                 "      s = {>>{8'hA4}};\n"
+                 "      n = {>>{16'h4142}};\n"
+                 "      u = {>>{24'h414243}};\n"
+                 "    endfunction\n"
+                 "    task g();\n"
+                 "      r = {>>{8'hA5}};\n"
+                 "      p <= {>>{8'hA6}};\n"
+                 "    endtask\n"
+                 "  endclass\n"
+                 "  C c = new;\n"
+                 "  byte v[2];\n"
+                 "  logic [7:0] x, y;\n"
+                 "  initial begin\n"
+                 "    c.f();\n"
+                 "    $display(\"%h %h %h %h [%s] %h [%s]\", c.p, c.q, c.b,\n"
+                 "             C::s, c.n, c.u.h, c.u.s);\n"
+                 "    c.g();\n"
+                 "    $unit::v = {>>{8'hA7}};\n"
+                 "    {>>{x, y}} <= {>>{16'hA8A9}};\n"
+                 "    #1 $display(\"%h %h %h %h %h\", c.r, c.p, $unit::v,\n"
+                 "                x, y);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "a100 a200 a300 a400 [AB] 41 [BC]\n"
+      "a500 a600 a700 a8 a9\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(StreamingConcatSim, AStreamWiderThanThePropertyAMethodAssignsIsAnError) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  class C;\n"
+                 "    bit [7:0] p;\n"
+                 "    function void f();\n"
+                 "      p = {>>{16'h1234}};\n"
+                 "      this.p = {>>{16'h1234}};\n"
+                 "    endfunction\n"
+                 "    task g();\n"
+                 "      p <= {>>{16'h1234}};\n"
+                 "    endtask\n"
+                 "  endclass\n"
+                 "  C c = new;\n"
+                 "  initial begin c.f(); c.g(); #1 $display(\"done\"); end\n"
+                 "endmodule\n",
+                 f),
+      "done\n");
+  for (const int kLine : {5, 6, 9}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "streaming concatenation source is wider than the fixed-size target",
+        kLine, "11.4.14"))
+        << kLine;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 3u);
+}
+
 }  // namespace

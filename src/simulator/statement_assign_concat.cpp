@@ -213,8 +213,8 @@ Logic4Vec EvalRhsWithStructContext(const Stmt* stmt, SimContext& ctx,
   return EvalRhsForUnstructuredTarget(stmt, ctx_width, ctx, arena);
 }
 
-static const ClassTypeInfo::PropertyInfo* PropertyNamedInMethod(
-    const Expr* e, SimContext& ctx) {
+const ClassTypeInfo::PropertyInfo* PropertyNamedInMethod(const Expr* e,
+                                                         SimContext& ctx) {
   const ClassTypeInfo* method_cls = ctx.CurrentMethodClass();
   if (method_cls == nullptr || e->kind != ExprKind::kIdentifier ||
       ctx.FindLocalVariable(e->text) != nullptr)

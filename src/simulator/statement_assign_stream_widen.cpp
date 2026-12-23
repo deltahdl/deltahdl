@@ -17,6 +17,7 @@
 #include "simulator/eval_array_internal.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_function_args_internal.h"
+#include "simulator/eval_function_args_scoped.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
@@ -316,42 +317,38 @@ Logic4Vec FitStreamToTarget(const Logic4Vec& stream, const StreamTarget& target,
                                       arena);
 }
 
+static StreamTarget PropertyStreamTarget(
+    const ClassTypeInfo::PropertyInfo& prop, SourceLoc loc, SimContext& ctx) {
+  return {.layout = ctx.FindStructType(prop.type_name),
+          .width = prop.width_is_declared ? prop.width : 0,
+          .loc = loc};
+}
+
 Logic4Vec FitStreamToProperty(const ClassTypeInfo::PropertyInfo& prop,
                               const Logic4Vec& val, SimContext& ctx,
                               Arena& arena) {
   if (prop.init_expr->kind != ExprKind::kStreamingConcat) return val;
-  return FitStreamToTarget(val,
-                           {.layout = ctx.FindStructType(prop.type_name),
-                            .width = prop.width_is_declared ? prop.width : 0,
-                            .loc = prop.init_expr->range.start},
-                           ctx, arena);
+  return FitStreamToTarget(
+      val, PropertyStreamTarget(prop, prop.init_expr->range.start, ctx), ctx,
+      arena);
+}
+
+static StreamTarget StreamTargetOf(const Expr* lhs, SimContext& ctx,
+                                   Arena& arena) {
+  if (const auto* prop = PropertyNamedInMethod(lhs, ctx))
+    return PropertyStreamTarget(*prop, lhs->range.start, ctx);
+  const bool kString = lhs->kind == ExprKind::kIdentifier &&
+                       ctx.IsStringVariable(IdentifierLookupKey(lhs));
+  return {.layout = StreamTargetLayout(lhs, ctx),
+          .width = kString ? 0 : LhsContextWidth(lhs, ctx, arena),
+          .loc = lhs->range.start};
 }
 
 Logic4Vec ApplyStreamPackToTargetWidening(const Stmt* stmt, Logic4Vec rhs_val,
                                           SimContext& ctx, Arena& arena) {
-  if (!stmt->rhs || stmt->rhs->kind != ExprKind::kStreamingConcat) {
-    return rhs_val;
-  }
-  Logic4Vec unstreamed;
-  if (UnstreamIntoDynamicStruct(StreamTargetLayout(stmt->lhs, ctx), rhs_val,
-                                ctx, unstreamed))
-    return unstreamed;
-  if (stmt->lhs->kind == ExprKind::kSelect ||
-      stmt->lhs->kind == ExprKind::kMemberAccess) {
-    const uint32_t kWidth = LhsContextWidth(stmt->lhs, ctx, arena);
-    if (kWidth == 0) return rhs_val;
-    return WidenStreamPackToFixedTarget(rhs_val, kWidth, stmt->lhs->range.start,
-                                        ctx, arena);
-  }
-  if (stmt->lhs->kind != ExprKind::kIdentifier) return rhs_val;
-  if (ctx.FindArrayInfo(stmt->lhs->text) || ctx.FindQueue(stmt->lhs->text) ||
-      ctx.FindAssocArray(stmt->lhs->text)) {
-    return rhs_val;
-  }
-  auto* var = ResolveLhsVariable(stmt->lhs, ctx);
-  if (!var || var->is_string || var->value.width == 0) return rhs_val;
-  return WidenStreamPackToFixedTarget(rhs_val, var->value.width,
-                                      stmt->lhs->range.start, ctx, arena);
+  if (stmt->rhs->kind != ExprKind::kStreamingConcat) return rhs_val;
+  return FitStreamToTarget(rhs_val, StreamTargetOf(stmt->lhs, ctx, arena), ctx,
+                           arena);
 }
 
 }  // namespace delta

@@ -172,6 +172,9 @@ bool CopyArrayItemToSubarray(const SubarrayRef& sub, const Expr* item,
 
 uint32_t ConcatLhsElemWidth(const Expr* e, SimContext& ctx, Arena& arena);
 
+const ClassTypeInfo::PropertyInfo* PropertyNamedInMethod(const Expr* e,
+                                                         SimContext& ctx);
+
 bool NamesMethodProperty(const Expr* e, SimContext& ctx);
 
 struct SelectedElementMember {
