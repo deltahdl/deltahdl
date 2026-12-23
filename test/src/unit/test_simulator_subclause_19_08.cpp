@@ -665,6 +665,29 @@ TEST(CoverageMethodSim, ACountGivenToAVariableWakesTheProcessWaitingOnIt) {
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 
+TEST(CoverageMethodSim, AClassMayNameItsOwnStaticMethodsAsACovergroupDoes) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class D;\n"
+                       "  static function real get_coverage();\n"
+                       "    return 12.5;\n"
+                       "  endfunction\n"
+                       "  static function int start(); return 4; endfunction\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  bit v;\n"
+                       "  covergroup cg; coverpoint v; endgroup\n"
+                       "  cg c = new;\n"
+                       "  initial begin\n"
+                       "    c.sample();\n"
+                       "    $display(\"%0.2f %0d %0.2f\", D::get_coverage(),\n"
+                       "             D::start(), cg::get_coverage());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "12.50 4 50.00\n");
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
 TEST(CovergroupInstanceSim, AStopKeepsTheCoverageCollectedBeforeIt) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module top;\n"

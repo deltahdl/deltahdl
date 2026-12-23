@@ -892,14 +892,14 @@ bool TryCovergroupOptionAssign(const Stmt* stmt, SimContext& ctx,
 bool TryEvalCovergroupMethodCall(const Expr* expr, SimContext& ctx,
                                  Arena& arena, Logic4Vec& out) {
   const Expr* access = expr->lhs;
-  if (ctx.Covergroups().Empty() || access == nullptr ||
-      access->kind != ExprKind::kMemberAccess || access->rhs == nullptr ||
+  if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
       !IsCovergroupMethod(access->rhs->text)) {
     return false;
   }
   if (access->is_scope_resolution) {
     return TryEvalTypeCoverageCall(expr, ctx, arena, out);
   }
+  if (ctx.Covergroups().Empty()) return false;
   CovergroupTarget target = TargetNamed(access->lhs, ctx, arena);
   if (target.inst == nullptr) return false;
   return RunCovergroupMethod(target, expr, ctx, arena, out);

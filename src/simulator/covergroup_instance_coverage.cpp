@@ -143,32 +143,23 @@ CoverageReading ItemTypeReading(const CovergroupType& type,
 }
 
 const Expr* CoverageCallType(const Expr* type_expr, std::string& item) {
-  if (type_expr->kind == ExprKind::kMemberAccess &&
-      type_expr->is_scope_resolution && type_expr->lhs != nullptr &&
-      type_expr->rhs != nullptr &&
-      type_expr->rhs->kind == ExprKind::kIdentifier) {
-    item = std::string(type_expr->rhs->text);
-    return type_expr->lhs;
-  }
-  return type_expr;
+  if (type_expr->kind != ExprKind::kMemberAccess) return type_expr;
+  item = std::string(type_expr->rhs->text);
+  return type_expr->lhs;
 }
 
 const CovergroupDecl* CovergroupTypeNamed(const Expr* scope, SimContext& ctx,
                                           std::string& item) {
   const ModuleItem* found =
       ctx.FindLetDecl(CoverageCallType(scope, item)->text);
-  if (found == nullptr || found->kind != ModuleItemKind::kCovergroupDecl) {
-    return nullptr;
-  }
-  return found->covergroup;
+  return found == nullptr ? nullptr : found->covergroup;
 }
 
 }  // namespace
 
 const CovergroupDecl* TypeOptionOwner(const Expr* access, SimContext& ctx,
                                       std::string& item) {
-  if (!access->is_scope_resolution || access->rhs == nullptr ||
-      access->rhs->text != "type_option" || access->lhs == nullptr) {
+  if (!access->is_scope_resolution || access->rhs->text != "type_option") {
     return nullptr;
   }
   return CovergroupTypeNamed(access->lhs, ctx, item);

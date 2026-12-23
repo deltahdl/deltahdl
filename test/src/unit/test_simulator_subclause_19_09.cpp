@@ -234,6 +234,34 @@ TEST(Coverage, LoadedCountsTakePartInTheCoverageOfTheirType) {
             "50.00 50.00\n100.00 100.00\n");
 }
 
+std::string TypeQueriesWithoutAnInstance(SimFixture& f) {
+  return RunCapture(
+      "module t;\n"
+      "  bit [1:0] v; int n = 7, m = 7, p = 7, q = 7;\n"
+      "  covergroup cg;\n"
+      "    x: coverpoint v { bins b1 = {1}; bins b2 = {2}; }\n"
+      "  endgroup\n"
+      "  initial begin\n"
+      "    $display(\"%0.2f\", cg::get_coverage(n, m));\n"
+      "    $display(\"%0.2f\", cg::x::get_coverage(p, q));\n"
+      "    $display(\"%0d/%0d %0d/%0d\", n, m, p, q);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+}
+
+TEST(Coverage, ATypeNothingHasBuiltGivesItsLoadedCoverage) {
+  SimFixture loaded;
+  loaded.ctx.CoverageData().MergeCumulativeCoverage({RecordOf(
+      "cg", {PointOf("x", {CountedBin("b1", 1), CountedBin("b2", 0)})})});
+  EXPECT_EQ(TypeQueriesWithoutAnInstance(loaded), "50.00\n50.00\n1/2 1/2\n");
+  EXPECT_EQ(loaded.diag.ErrorCount(), 0u);
+
+  SimFixture bare;
+  EXPECT_EQ(TypeQueriesWithoutAnInstance(bare), "0.00\n0.00\n0/0 0/0\n");
+  EXPECT_EQ(bare.diag.ErrorCount(), 0u);
+}
+
 TEST(Coverage, GetCoverageSyscallEmptyDesignReturnsOneHundred) {
   const std::string kSrc =
       "module t;\n"
