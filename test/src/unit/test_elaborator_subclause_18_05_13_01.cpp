@@ -208,16 +208,16 @@ TEST(SoftConstraintVariable, ARandcVariableBesideAColonIsStillRejected) {
       {"soft y == (g ? a : 2);", "a"},
       {"soft y inside {0, [a:3]};", "a"}};
   for (ItemPlace place : {ItemPlace::kClassBlock, ItemPlace::kOutOfBlock}) {
-    for (const auto& [item, name] : kItems) {
+    for (const auto& [kItem, kName] : kItems) {
       ElabFixture f;
-      ElaborateSrc(ItemIn(place, kPairDecl, item, kPairTypes), f);
+      ElaborateSrc(ItemIn(place, kPairDecl, kItem, kPairTypes), f);
       EXPECT_TRUE(ReportedError(
           f.diag.Diagnostics(),
           std::string(
               "a soft constraint may not be specified on randc variable '") +
-              name + "'",
+              kName + "'",
           6, "18.5.13.1"))
-          << ItemPlaceName(place) << ": " << item;
+          << ItemPlaceName(place) << ": " << kItem;
     }
   }
 }
