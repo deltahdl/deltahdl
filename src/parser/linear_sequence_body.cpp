@@ -38,6 +38,7 @@ SeqCycleDelay AddSeqDelays(const SeqCycleDelay& a, const SeqCycleDelay& b) {
   bool unbounded =
       a.max == SeqCycleDelay::kUnbounded || b.max == SeqCycleDelay::kUnbounded;
   sum.max = unbounded ? SeqCycleDelay::kUnbounded : a.max + b.max;
+  sum.written = b.written;
   return sum;
 }
 

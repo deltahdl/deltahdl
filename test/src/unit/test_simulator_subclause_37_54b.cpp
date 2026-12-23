@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -34,11 +35,32 @@ constexpr const char* kOperandOrders =
     "  j1: assert property (@(posedge clk) (a ##1 b) intersect (c ##1 d));\n"
     "  j2: assert property (@(posedge clk) ((a ##1 b) and (c ##1 d)) ##1 a);\n"
     "  j3: assert property (@(posedge clk) ((a ##1 b) or (c ##1 d)) ##1 a);\n"
+    "  t1: assert property (@(posedge clk) a ##1 "
+    "(b throughout (c ##1 d)));\n"
+    "  t2: assert property (@(posedge clk) a throughout "
+    "((b throughout c) ##1 d));\n"
+    "  t3: assert property (@(posedge clk) a throughout "
+    "(b throughout (c ##1 d)));\n"
+    "  t4: assert property (@(posedge clk) a throughout b throughout c);\n"
+    "  t5: assert property (@(posedge clk) a ##[1:$] "
+    "(b throughout (c ##1 d)));\n"
+    "  t6: assert property (@(posedge clk) a ##2 "
+    "(b throughout (##[1:2] c)));\n"
+    "  t7: assert property (@(posedge clk) a throughout "
+    "(##1 (b throughout (##0 c))));\n"
+    "  w1: assert property (@(posedge clk) (a throughout (b ##1 c)) within "
+    "(c ##3 d));\n"
+    "  w2: assert property (@(posedge clk) (##[1:$] a) within (c ##3 d));\n"
+    "  w3: assert property (@(posedge clk) (##0 a) within (c ##3 d));\n"
     "  sequence sa; (a ##1 b) and (c ##1 d); endsequence\n"
     "  sequence so; (a ##1 b) or (c ##1 d); endsequence\n"
     "  property pm;\n"
     "    int n;\n"
     "    @(posedge clk) first_match(a ##1 b, n = 1);\n"
+    "  endproperty\n"
+    "  property pg;\n"
+    "    int n;\n"
+    "    @(posedge clk) (a && b, n = 1) ##1 b;\n"
     "  endproperty\n"
     "endmodule\n";
 
@@ -74,11 +96,34 @@ class SequenceOperandsOfARun : public VpiDesignRun {
     std::vector<std::string> spelled;
   };
 
-  static void ExpectWhole(const Expected& expected) {
-    vpiHandle op = PropertyOf(expected.label);
+  static void ExpectOperation(vpiHandle op, const Expected& expected) {
     ASSERT_NE(op, nullptr) << expected.label;
     EXPECT_EQ(OpOf(op), expected.op) << expected.label;
     EXPECT_EQ(Spelled(op), expected.spelled) << expected.label;
+  }
+
+  static void ExpectWhole(const Expected& expected) {
+    ExpectOperation(PropertyOf(expected.label), expected);
+  }
+
+  static vpiHandle PartOf(vpiHandle op, size_t index) {
+    if (op == nullptr) return nullptr;
+    const std::vector<vpiHandle> kParts = OperandsOf(op);
+    return index < kParts.size() ? kParts[index] : nullptr;
+  }
+
+  static vpiHandle PropertyBodyOf(const char* property) {
+    vpiHandle decl = Named(vpiPropertyDecl, By("top"), property);
+    vpiHandle spec =
+        decl == nullptr ? nullptr : vpi_handle(vpiPropertySpec, decl);
+    return spec == nullptr ? nullptr : vpi_handle(vpiPropertyExpr, spec);
+  }
+
+  static void ExpectOneAssignmentToN(vpiHandle matched) {
+    const std::vector<vpiHandle> kItems = ObjectsOf(vpiMatchItem, matched);
+    ASSERT_EQ(kItems.size(), 1u);
+    EXPECT_EQ(vpi_get(vpiType, kItems[0]), vpiAssignment);
+    EXPECT_STREQ(vpi_get_str(vpiName, vpi_handle(vpiLhs, kItems[0])), "n");
   }
 
   static void ExpectRepeated(const Expected& expected) {
@@ -190,18 +235,86 @@ TEST_F(SequenceOperandsOfARun, ASequencesBodyOrIsASequenceOr) {
   ExpectSidesDiffer(body);
 }
 
-TEST_F(SequenceOperandsOfARun, DISABLED_AFirstMatchsOperandIsItsSequenceAlone) {
-  vpiHandle decl = Named(vpiPropertyDecl, By("top"), "pm");
-  ASSERT_NE(decl, nullptr);
-  vpiHandle matched =
-      vpi_handle(vpiPropertyExpr, vpi_handle(vpiPropertySpec, decl));
+TEST_F(SequenceOperandsOfARun, AFirstMatchsOperandIsItsSequenceAlone) {
+  vpiHandle matched = PropertyBodyOf("pm");
+  ExpectOperation(matched, {"pm", vpiFirstMatchOp, {"op"}});
   ASSERT_NE(matched, nullptr);
-  EXPECT_EQ(OpOf(matched), vpiFirstMatchOp);
-  EXPECT_EQ(Spelled(matched), (std::vector<std::string>{"op"}));
-  const std::vector<vpiHandle> kItems = ObjectsOf(vpiMatchItem, matched);
-  ASSERT_EQ(kItems.size(), 1u);
-  EXPECT_EQ(vpi_get(vpiType, kItems[0]), vpiAssignment);
-  EXPECT_STREQ(vpi_get_str(vpiName, vpi_handle(vpiLhs, kItems[0])), "n");
+  ExpectOneAssignmentToN(matched);
+}
+
+TEST_F(SequenceOperandsOfARun, AnOperationReachesTheMatchItemsWrittenAfterIt) {
+  vpiHandle chain = PropertyBodyOf("pg");
+  ExpectOperation(chain, {"pg", vpiCycleDelayOp, {"op", "b", "1"}});
+  vpiHandle matched = PartOf(chain, 0);
+  ExpectOperation(matched, {"pg", vpiLogAndOp, {"a", "b"}});
+  ASSERT_NE(matched, nullptr);
+  ExpectOneAssignmentToN(matched);
+}
+
+TEST_F(SequenceOperandsOfARun, AThroughoutUnderADelayIsTheRightHandSequence) {
+  ExpectWhole({"t1", vpiCycleDelayOp, {"a", "op", "1"}});
+  vpiHandle held = PartOf(PropertyOf("t1"), 1);
+  ExpectOperation(held, {"t1", vpiThroughoutOp, {"b", "op"}});
+  ExpectOperation(PartOf(held, 1), {"t1", vpiCycleDelayOp, {"c", "d", "1"}});
+}
+
+TEST_F(SequenceOperandsOfARun, AThroughoutHoldsAShorterOneAtItsStart) {
+  ExpectWhole({"t2", vpiThroughoutOp, {"a", "op"}});
+  vpiHandle held = PartOf(PropertyOf("t2"), 1);
+  ExpectOperation(held, {"t2", vpiCycleDelayOp, {"op", "d", "1"}});
+  ExpectOperation(PartOf(held, 0), {"t2", vpiThroughoutOp, {"b", "c"}});
+}
+
+TEST_F(SequenceOperandsOfARun, AThroughoutHoldsAnotherOverTheSameSequence) {
+  ExpectWhole({"t3", vpiThroughoutOp, {"a", "op"}});
+  vpiHandle held = PartOf(PropertyOf("t3"), 1);
+  ExpectOperation(held, {"t3", vpiThroughoutOp, {"b", "op"}});
+  ExpectOperation(PartOf(held, 1), {"t3", vpiCycleDelayOp, {"c", "d", "1"}});
+  ExpectWhole({"t4", vpiThroughoutOp, {"a", "op"}});
+  ExpectOperation(PartOf(PropertyOf("t4"), 1),
+                  {"t4", vpiThroughoutOp, {"b", "c"}});
+}
+
+TEST_F(SequenceOperandsOfARun, ARangedDelayLeavesAThroughoutItsOwnSequence) {
+  ExpectWhole({"t5", vpiCycleDelayOp, {"a", "op", "1", "$"}});
+  vpiHandle held = PartOf(PropertyOf("t5"), 1);
+  ExpectOperation(held, {"t5", vpiThroughoutOp, {"b", "op"}});
+  ExpectOperation(PartOf(held, 1), {"t5", vpiCycleDelayOp, {"c", "d", "1"}});
+}
+
+TEST_F(SequenceOperandsOfARun, ADelayInsideAThroughoutKeepsItsWholeRange) {
+  ExpectWhole({"t6", vpiCycleDelayOp, {"a", "op", "2"}});
+  vpiHandle held = PartOf(PropertyOf("t6"), 1);
+  ExpectOperation(held, {"t6", vpiThroughoutOp, {"b", "op"}});
+  ExpectOperation(PartOf(held, 1),
+                  {"t6", vpiUnaryCycleDelayOp, {"c", "1", "2"}});
+}
+
+TEST_F(SequenceOperandsOfARun, EachLeadingDelayStandsInTheThroughoutItOpens) {
+  ExpectWhole({"t7", vpiThroughoutOp, {"a", "op"}});
+  vpiHandle delayed = PartOf(PropertyOf("t7"), 1);
+  ExpectOperation(delayed, {"t7", vpiUnaryCycleDelayOp, {"op", "1"}});
+  vpiHandle inner = PartOf(delayed, 0);
+  ExpectOperation(inner, {"t7", vpiThroughoutOp, {"b", "op"}});
+  ExpectOperation(PartOf(inner, 1), {"t7", vpiUnaryCycleDelayOp, {"c", "0"}});
+}
+
+TEST_F(SequenceOperandsOfARun, AWithinTakesAThroughoutAsItsLeftSide) {
+  ExpectWhole({"w1", vpiWithinOp, {"op", "op"}});
+  vpiHandle left = PartOf(PropertyOf("w1"), 0);
+  ExpectOperation(left, {"w1", vpiThroughoutOp, {"a", "op"}});
+  ExpectOperation(PartOf(left, 1), {"w1", vpiCycleDelayOp, {"b", "c", "1"}});
+  ExpectOperation(PartOf(PropertyOf("w1"), 1),
+                  {"w1", vpiCycleDelayOp, {"c", "d", "3"}});
+}
+
+TEST_F(SequenceOperandsOfARun, AWithinKeepsItsLeftSidesLeadingDelay) {
+  ExpectWhole({"w2", vpiWithinOp, {"op", "op"}});
+  ExpectOperation(PartOf(PropertyOf("w2"), 0),
+                  {"w2", vpiUnaryCycleDelayOp, {"a", "1", "$"}});
+  ExpectWhole({"w3", vpiWithinOp, {"op", "op"}});
+  ExpectOperation(PartOf(PropertyOf("w3"), 0),
+                  {"w3", vpiUnaryCycleDelayOp, {"a", "0"}});
 }
 
 }  // namespace

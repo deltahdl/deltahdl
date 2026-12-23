@@ -356,5 +356,43 @@ TEST_F(ClassVarsAndObjectsOfARun,
   EXPECT_EQ(KindsOf(vpiInternalScope, obj), std::vector<int>{vpiClassDefn});
 }
 
+TEST_F(ClassVarsAndObjectsOfARun,
+       AnObjectsTypespecNamesTheClassItsScopeDeclares) {
+  Run("class U; int k = 3; endclass\n"
+      "module m;\n"
+      "  class A; int n; endclass\n"
+      "  class B; int n; endclass\n"
+      "  A a = new;\n"
+      "  B b = new;\n"
+      "  U u = new;\n"
+      "endmodule\n"
+      "module top; m i(); endmodule\n");
+  const auto kObjectOf = [](const char* name) {
+    return vpi_handle(vpiClassObj, By(name));
+  };
+  ExpectDeclaredWith(kObjectOf("top.i.a"),
+                     Named(vpiClassDefn, By("top.i"), "A"), "a");
+  ExpectDeclaredWith(kObjectOf("top.i.b"),
+                     Named(vpiClassDefn, By("top.i"), "B"), "b");
+  ExpectDeclaredWith(kObjectOf("top.i.u"), Named(vpiClassDefn, nullptr, "U"),
+                     "u");
+}
+
+TEST_F(ClassVarsAndObjectsOfARun,
+       APropertyHeldByReferenceReadsWhatTheTaskWrote) {
+  Run("module top;\n"
+      "  class A; int n = 5; endclass\n"
+      "  A a = new;\n"
+      "  task automatic t(ref int r); r = 9; #100; endtask\n"
+      "  initial t(a.n);\n"
+      "  initial #10 $finish;\n"
+      "endmodule\n");
+  vpiHandle obj = vpi_handle(vpiClassObj, By("top.a"));
+  ASSERT_NE(obj, nullptr);
+  vpiHandle n = Named(vpiVariables, obj, "n");
+  ASSERT_NE(n, nullptr);
+  EXPECT_EQ(IntegerOf(n), 9);
+}
+
 }  // namespace
 }  // namespace delta

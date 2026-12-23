@@ -223,5 +223,42 @@ TEST_F(MulticlockSequencesEverywhere,
   ExpectTwoClocks(vpi_handle(vpiExpr, decl), "us");
 }
 
+constexpr const char* kThroughoutRuns =
+    "module top; logic c1, c2, a, b, c;\n"
+    "  g1: assert property (@(posedge c1) a throughout "
+    "(b ##1 @(posedge c1) c));\n"
+    "  g2: assert property (@(posedge c1) a ##1 @(posedge c2) "
+    "(b throughout c));\n"
+    "  g3: assert property (@(posedge c1) (a throughout b) ##1 "
+    "@(posedge c2) c);\n"
+    "endmodule\n";
+
+TEST_F(MulticlockSequencesEverywhere, AThroughoutStaysWholeInItsClockedSeq) {
+  Run(kThroughoutRuns);
+  EXPECT_EQ(ClocksOf(PropertyOf("g1")), (std::vector<std::string>{"+c1"}));
+  const std::vector<vpiHandle> kWhole = ClockedOf("g1");
+  ASSERT_EQ(kWhole.size(), 1u);
+  vpiHandle held = vpi_handle(vpiOperation, kWhole[0]);
+  ASSERT_NE(held, nullptr);
+  EXPECT_EQ(OpOf(held), vpiThroughoutOp);
+  const std::vector<vpiHandle> kParts = OperandsOf(held);
+  ASSERT_EQ(kParts.size(), 2u);
+  EXPECT_EQ(NameOf(kParts[0]), "a");
+  EXPECT_EQ(OpOf(kParts[1]), vpiCycleDelayOp);
+}
+
+TEST_F(MulticlockSequencesEverywhere, AThroughoutBesideAnotherClockIsOneRun) {
+  Run(kThroughoutRuns);
+  ExpectTwoClocks(PropertyOf("g2"), "g2");
+  ExpectTwoClocks(PropertyOf("g3"), "g3");
+  const std::vector<vpiHandle> kLast = ClockedOf("g2");
+  ASSERT_EQ(kLast.size(), 2u);
+  EXPECT_EQ(OpOf(vpi_handle(vpiOperation, kLast[1])), vpiThroughoutOp);
+  const std::vector<vpiHandle> kFirst = ClockedOf("g3");
+  ASSERT_EQ(kFirst.size(), 2u);
+  EXPECT_EQ(OpOf(vpi_handle(vpiOperation, kFirst[0])), vpiThroughoutOp);
+  EXPECT_EQ(NameOf(vpi_handle(vpiLogicVar, kFirst[1])), "c");
+}
+
 }  // namespace
 }  // namespace delta

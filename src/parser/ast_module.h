@@ -229,6 +229,7 @@ struct SeqThroughout {
   size_t last = 0;
   uint32_t lead = 0;
   bool begins_at_read = false;
+  bool follows_written_delay = false;
 };
 
 struct SeqLinearBody {

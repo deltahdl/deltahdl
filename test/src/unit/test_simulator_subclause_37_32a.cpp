@@ -17,8 +17,12 @@
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
 #include "simulator/sv_vpi_user.h"
+#include "simulator/variable.h"
 #include "simulator/vpi_class_objects.h"
+#include "simulator/vpi_context.h"
 #include "simulator/vpi_design_attach_build.h"
+#include "simulator/vpi_globals.h"
+#include "simulator/vpi_internal.h"
 #include "simulator/vpi_object.h"
 #include "simulator/vpi_pool_keeper.h"
 #include "simulator/vpi_user.h"
@@ -323,6 +327,39 @@ TEST(ClassObjTypespec, AClassWithNoDefnHasATypespecOfItsOwn) {
   EXPECT_EQ(typespec->type, vpiClassTypespec);
   EXPECT_EQ(typespec->name, "C");
   EXPECT_TRUE(typespec->children.empty());
+}
+
+TEST(ClassObjTypespec, AnObjectMadeWithoutADesignHasNoClassDefn) {
+  SourceManager mgr;
+  Arena arena;
+  Scheduler scheduler{arena};
+  GuardedDiagEngine diag{mgr};
+  SimContext ctx{scheduler, arena, diag};
+  VpiContext vpi;
+  const VpiContextInstallation kInstalled{vpi};
+  vpi.Attach(ctx);
+  ClassDecl decl;
+  decl.name = "C";
+  ClassTypeInfo declared;
+  declared.name = "C";
+  declared.decl = &decl;
+  ClassTypeInfo undeclared;
+  undeclared.name = "D";
+  for (const ClassTypeInfo* type : {&declared, &undeclared}) {
+    auto* obj = arena.Create<ClassObject>();
+    obj->type = type;
+    Variable held;
+    held.value = MakeLogic4VecVal(arena, 64, ctx.AllocateClassObject(obj));
+    VpiObject var;
+    var.type = vpiClassVar;
+    var.var = &held;
+    VpiHandle made = vpi.ClassObjectOf(var);
+    ASSERT_NE(made, nullptr);
+    vpiHandle typespec = vpi_handle(vpiClassTypespec, VpiHandleOf(made));
+    ASSERT_NE(typespec, nullptr);
+    EXPECT_EQ(std::string(vpi_get_str(vpiName, typespec)), type->name);
+    EXPECT_EQ(vpi_handle(vpiClassDefn, typespec), nullptr);
+  }
 }
 
 }  // namespace

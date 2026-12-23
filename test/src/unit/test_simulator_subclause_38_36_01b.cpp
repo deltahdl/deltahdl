@@ -353,5 +353,56 @@ TEST_F(EventCallbacksOfARun, AMonitorOrStrobeDisplayEntersNoThread) {
   EXPECT_EQ(ResumeTimes(), (std::vector<uint32_t>{1, 2}));
 }
 
+TEST_F(EventCallbacksOfARun, AStrengthChangeReachesOnlyItsOwnStrengthCallback) {
+  Armer() = [] {
+    PlaceEventCallback(cbValueChange, TopObject("top.w"), vpiStrengthVal);
+    PlaceEventCallback(cbValueChange, TopObject("top.v"), vpiStrengthVal);
+    PlaceEventCallback(cbForce, TopObject("top.w"));
+    static s_vpi_value strength = {};
+    strength.format = vpiStrengthVal;
+    s_cb_data without_routine = {};
+    without_routine.reason = cbValueChange;
+    without_routine.obj = TopObject("top.w");
+    without_routine.value = &strength;
+    ASSERT_NE(vpi_register_cb(&without_routine), nullptr);
+    s_cb_data without_value = {};
+    without_value.reason = cbValueChange;
+    without_value.cb_rtn = &RecordEventDelivery;
+    without_value.obj = TopObject("top.w");
+    ASSERT_NE(vpi_register_cb(&without_value), nullptr);
+  };
+  Run("module top; timeunit 1ns; timeprecision 1ns;\n"
+      "  reg en = 1;\n"
+      "  wire w, v;\n"
+      "  assign (strong1, strong0) w = en ? 1'b1 : 1'bz;\n"
+      "  assign (weak1, weak0) w = 1'b1;\n"
+      "  assign v = 1'b1;\n"
+      "  initial $arm;\n"
+      "  initial #1 en = 0;\n"
+      "endmodule\n");
+  std::vector<EventDelivery> weakened;
+  for (const EventDelivery& d : EventDeliveries()) {
+    if (d.now == 1) weakened.push_back(d);
+  }
+  ASSERT_EQ(weakened.size(), 1u);
+  EXPECT_EQ(weakened[0].reason, cbValueChange);
+  EXPECT_EQ(weakened[0].obj, "w");
+  EXPECT_EQ(weakened[0].format, vpiStrengthVal);
+}
+
+TEST_F(EventCallbacksOfARun, ASuppressedValueIsNotReadForTheCallback) {
+  Armer() = [] {
+    PlaceEventCallback(cbValueChange, TopObject("top.a"), vpiSuppressVal);
+  };
+  Run("module top; timeunit 1ns; timeprecision 1ns; int a;\n"
+      "  initial begin $arm; #1 a = 5; end\n"
+      "endmodule\n");
+  const std::vector<EventDelivery> kChanges = DeliveriesOf(cbValueChange);
+  ASSERT_EQ(kChanges.size(), 1u);
+  EXPECT_EQ(kChanges[0].now, 1u);
+  EXPECT_EQ(kChanges[0].format, vpiSuppressVal);
+  EXPECT_EQ(kChanges[0].value, 0);
+}
+
 }  // namespace
 }  // namespace delta

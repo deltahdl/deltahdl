@@ -2,6 +2,7 @@
 
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
+#include "simulator/vpi_internal.h"
 #include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
@@ -79,6 +80,34 @@ TEST_F(VpiCallbackSim, RegisterCbStoresCbRtn) {
   vpiHandle h = vpi_register_cb(&cb);
   ASSERT_NE(h, nullptr);
   EXPECT_EQ(vpi_ctx_.RegisteredCallbacks().back().cb_rtn, &RecordingCb);
+}
+
+TEST_F(VpiCallbackSim, OnlyARegisteredCallbackWithARoutineIsDelivered) {
+  EXPECT_EQ(vpi_ctx_.DeliverCallback(nullptr), 0);
+  VpiObject reg;
+  reg.type = vpiReg;
+  EXPECT_EQ(vpi_ctx_.DeliverCallback(&reg), 0);
+  VpiObject unplaced;
+  unplaced.type = vpiCallback;
+  unplaced.index = -1;
+  EXPECT_EQ(vpi_ctx_.DeliverCallback(&unplaced), 0);
+  unplaced.index = 5;
+  EXPECT_EQ(vpi_ctx_.DeliverCallback(&unplaced), 0);
+  s_cb_data cb = {};
+  cb.reason = cbEndOfSimulation;
+  VpiHandle without_routine = VpiObjectOf(vpi_register_cb(&cb));
+  ASSERT_NE(without_routine, nullptr);
+  EXPECT_EQ(vpi_ctx_.DeliverCallback(without_routine), 0);
+}
+
+TEST_F(VpiCallbackSim, ACallbackForAnActionStaysRegisteredOnceDelivered) {
+  s_cb_data cb = {};
+  cb.reason = cbEndOfSimulation;
+  cb.cb_rtn = &RecordingCb;
+  VpiHandle kept = VpiObjectOf(vpi_register_cb(&cb));
+  ASSERT_NE(kept, nullptr);
+  EXPECT_EQ(vpi_ctx_.DeliverCallback(kept), 1);
+  EXPECT_EQ(vpi_ctx_.DeliverCallback(kept), 1);
 }
 
 }  // namespace

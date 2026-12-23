@@ -218,5 +218,31 @@ TEST_F(TransientObjectCallbacks, ReclaimingTellsNoOneWhoDidNotAsk) {
   EXPECT_TRUE(g_reasons.empty());
 }
 
+TEST_F(TransientObjectCallbacks,
+       AnObjectOfNoKnownClassIsNoneOfAClassTypespecs) {
+  VpiObject spec;
+  spec.type = vpiClassTypespec;
+  spec.name = "C";
+  VpiObject property;
+  property.type = vpiIntVar;
+  VpiObject obj;
+  obj.type = vpiClassObj;
+  obj.children = {&property};
+  RegisterFor(cbReclaimObj, VpiHandleOf(&spec));
+  ctx_.ReleaseClassObject(&obj);
+  EXPECT_TRUE(g_reasons.empty());
+}
+
+TEST_F(TransientObjectCallbacks, AnyThreadsCreationReachesACallbackOnOne) {
+  VpiObject placed;
+  placed.type = vpiThread;
+  VpiObject created;
+  created.type = vpiThread;
+  RegisterFor(cbStartOfThread, VpiHandleOf(&placed));
+  EXPECT_EQ(ctx_.DispatchCallbacks(cbStartOfThread, &created), 1);
+  ASSERT_EQ(g_objects.size(), 1u);
+  EXPECT_EQ(VpiObjectOf(g_objects[0]), &created);
+}
+
 }  // namespace
 }  // namespace delta

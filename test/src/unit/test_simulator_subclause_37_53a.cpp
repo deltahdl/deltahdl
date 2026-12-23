@@ -138,6 +138,21 @@ class SequenceDeclsOfARun : public VpiDesignRun {
     kAdd(KindsNamed(vpi_handle(vpiRhs, from), name));
     return kinds;
   }
+
+  static void ExpectOneClockedOperation(const char* sequence, int op) {
+    vpiHandle decl = Named(vpiSequenceDecl, By("top"), sequence);
+    vpiHandle body = decl == nullptr ? nullptr : vpi_handle(vpiExpr, decl);
+    ASSERT_NE(body, nullptr) << sequence;
+    EXPECT_EQ(vpi_get(vpiType, body), vpiMulticlockSequenceExpr) << sequence;
+    const std::vector<vpiHandle> kClocked = ObjectsOf(vpiClockedSeq, body);
+    ASSERT_EQ(kClocked.size(), 1u) << sequence;
+    vpiHandle event = vpi_handle(vpiClockingEvent, kClocked[0]);
+    ASSERT_NE(event, nullptr) << sequence;
+    EXPECT_EQ(OpOf(event), vpiPosedgeOp) << sequence;
+    vpiHandle held = vpi_handle(vpiOperation, kClocked[0]);
+    ASSERT_NE(held, nullptr) << sequence;
+    EXPECT_EQ(OpOf(held), op) << sequence;
+  }
 };
 
 TEST_F(SequenceDeclsOfARun, AnInstanceReachesTheSequenceItDeclares) {
@@ -518,6 +533,38 @@ TEST_F(SequenceDeclsOfARun, ATypedFormalWithAnAttributeReachesItsTypespec) {
   ASSERT_NE(y, nullptr);
   EXPECT_EQ(KindReached(vpiTypespec, x), vpiBitTypespec);
   EXPECT_EQ(KindReached(vpiTypespec, y), 0);
+}
+
+constexpr const char* kClockWrittenAgain =
+    "module top; logic clk, a, b, c, d;\n"
+    "  sequence m; @(posedge clk) a and (@(posedge clk) b); endsequence\n"
+    "  sequence i;\n"
+    "    @(posedge clk) (@(posedge clk) a ##1 b) intersect (c ##1 d);\n"
+    "  endsequence\n"
+    "  sequence n; @(posedge clk) (@(posedge clk) a) and b; endsequence\n"
+    "  sequence o; @(posedge clk) (@(posedge clk) a) or b; endsequence\n"
+    "  sequence f;\n"
+    "    @(posedge clk) first_match(@(posedge clk) a ##1 b);\n"
+    "  endsequence\n"
+    "  sequence w;\n"
+    "    @(posedge clk) (@(posedge clk) a ##1 b) within (c ##3 d);\n"
+    "  endsequence\n"
+    "  sequence u; (@(posedge clk) a) and (@(posedge clk) b); endsequence\n"
+    "endmodule\n";
+
+TEST_F(SequenceDeclsOfARun, AnOperandNamingTheSameClockAgainKeepsTheBody) {
+  Run(kClockWrittenAgain);
+  ExpectOneClockedOperation("m", vpiCompAndOp);
+  ExpectOneClockedOperation("n", vpiCompAndOp);
+  ExpectOneClockedOperation("i", vpiIntersectOp);
+  ExpectOneClockedOperation("o", vpiCompOrOp);
+  ExpectOneClockedOperation("f", vpiFirstMatchOp);
+  ExpectOneClockedOperation("w", vpiWithinOp);
+}
+
+TEST_F(SequenceDeclsOfARun, OperandsAllNamingOneClockGiveTheBodyThatClock) {
+  Run(kClockWrittenAgain);
+  ExpectOneClockedOperation("u", vpiCompAndOp);
 }
 
 }  // namespace

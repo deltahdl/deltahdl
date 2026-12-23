@@ -136,9 +136,7 @@ void VpiCollectCallbackObjects(VpiHandle ref,
                                const std::vector<s_cb_data>& callbacks,
                                VpiHandle iter) {
   for (auto* cb_obj : cb_handles) {
-    int idx = cb_obj->index;
-    if (idx < 0 || idx >= static_cast<int>(callbacks.size())) continue;
-    VpiHandle placed_on = VpiObjectOf(callbacks[idx].obj);
+    VpiHandle placed_on = VpiObjectOf(callbacks[cb_obj->index].obj);
     if (ref == nullptr) {
       if (placed_on == nullptr || !VpiIsCallbackHostType(placed_on->type)) {
         iter->children.push_back(cb_obj);
@@ -259,27 +257,23 @@ int VpiContext::RemoveCb(VpiHandle cb_handle) {
   if (!cb_handle) return 0;
   if (cb_handle->type != kVpiCallback) return 0;
   if (cb_handle->is_systf) return 0;
-  int idx = cb_handle->index;
-  if (idx >= 0 && idx < static_cast<int>(callbacks_.size())) {
-    if (callbacks_[idx].reason < 0) return 0;
-    const int kReason = callbacks_[idx].reason;
-    callbacks_[idx].reason = -1;
-    if (kReason == cbSignal)
-      VpiReleaseSignal(callbacks_[idx].index, callbacks_);
-    ReleaseHandle(cb_handle);
-    VpiHandle placed_on = VpiObjectOf(callbacks_[idx].obj);
-    if (placed_on != nullptr && placed_on->callback == cb_handle) {
-      placed_on->callback = nullptr;
-    }
-    return 1;
+  const int kIndex = cb_handle->index;
+  if (kIndex < 0 || callbacks_[kIndex].reason < 0) return 0;
+  s_cb_data& placed = callbacks_[kIndex];
+  const int kReason = placed.reason;
+  placed.reason = -1;
+  if (kReason == cbSignal) VpiReleaseSignal(placed.index, callbacks_);
+  ReleaseHandle(cb_handle);
+  VpiHandle placed_on = VpiObjectOf(placed.obj);
+  if (placed_on != nullptr && placed_on->callback == cb_handle) {
+    placed_on->callback = nullptr;
   }
-  return 0;
+  return 1;
 }
 
 static void VpiCollectModuleWideStmtTargets(VpiObject* scope,
                                             std::vector<VpiObject*>& out) {
   for (VpiObject* child : scope->children) {
-    if (child == nullptr) continue;
     if (child->is_protected) continue;
     if (child->type == kVpiModule) continue;
     if (VpiIsScopeBodyStmtType(child->type)) out.push_back(child);
@@ -343,7 +337,7 @@ bool VpiCbStmtIsPlacedOn(const s_cb_data& reg, VpiHandle stmt) {
 
 std::string_view ClassNameOf(const VpiObject& obj) {
   for (const VpiObject* child : obj.children) {
-    if (child != nullptr && child->type == vpiClassTypespec) return child->name;
+    if (child->type == vpiClassTypespec) return child->name;
   }
   return {};
 }
@@ -419,13 +413,8 @@ void VpiFillSimEventCbData(s_cb_data& data, s_vpi_time& time,
 bool NextSimTimeNotDue(std::vector<s_cb_data>& callbacks,
                        const std::vector<VpiObject*>& handles, size_t i,
                        const Scheduler* scheduler) {
-  if (callbacks[i].reason != cbNextSimTime || scheduler == nullptr) {
-    return false;
-  }
-  if (i >= handles.size() ||
-      handles[i]->event_time >= scheduler->CurrentTime().ticks) {
-    return true;
-  }
+  if (callbacks[i].reason != cbNextSimTime) return false;
+  if (handles[i]->event_time >= scheduler->CurrentTime().ticks) return true;
   callbacks[i].reason = -1;
   return false;
 }

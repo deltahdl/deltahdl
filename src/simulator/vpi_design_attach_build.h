@@ -323,6 +323,10 @@ struct VpiPropertySpecParts {
   const PropertyExprNode* property = nullptr;
 };
 
+VpiObject* VpiSinglyClockedSequence(VpiObject* sequence,
+                                    const std::vector<EventExpr>& clock,
+                                    const VpiStmtBuild& with);
+
 VpiObject* VpiSequenceExprObject(const SeqLinearBody& body,
                                  const VpiStmtBuild& with,
                                  const std::vector<EventExpr>* flowing);

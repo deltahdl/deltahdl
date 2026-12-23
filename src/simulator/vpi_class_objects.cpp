@@ -134,23 +134,23 @@ std::vector<const ClassTypeInfo*> ClassChain(const ClassTypeInfo* type) {
 }
 
 VpiObject* ClassDefnOf(
-    const ClassTypeInfo* type, std::string_view instance,
+    const ClassTypeInfo& type, std::string_view instance,
     const VpiObjectMap& objects,
     const std::unordered_map<const void*, VpiObject*>& by_decl) {
-  if (type == nullptr || type->decl == nullptr) return nullptr;
+  if (type.decl == nullptr) return nullptr;
   std::string_view path = instance;
-  if (!path.empty() && path.back() == '.') path.remove_suffix(1);
-  VpiObject* scope = type->package.empty() && !path.empty()
+  if (!path.empty()) path.remove_suffix(1);
+  VpiObject* scope = type.package.empty() && !path.empty()
                          ? FindObjectForFlatName(objects, path)
                          : nullptr;
   if (scope != nullptr) {
     for (VpiObject* child : scope->children) {
-      if (child->type == vpiClassDefn && child->name == type->decl->name) {
+      if (child->type == vpiClassDefn && child->name == type.decl->name) {
         return child;
       }
     }
   }
-  auto found = by_decl.find(type->decl);
+  auto found = by_decl.find(type.decl);
   return found == by_decl.end() ? nullptr : found->second;
 }
 
@@ -255,8 +255,7 @@ void VpiRecordPropertyDecl(VpiObject& var, const ClassMember& member) {
   } else {
     var.rand_type = member.is_rand ? vpiRand : vpiNotRand;
   }
-  var.decl_facts.constant_variable =
-      member.is_const || member.data_type.is_const;
+  var.decl_facts.constant_variable = member.is_const;
   var.is_modport = !member.data_type.modport_name.empty();
 }
 
@@ -268,11 +267,9 @@ Logic4Vec* VpiHeldPropertyValue(ClassObject& obj, std::string_view name) {
   if (auto own = obj.properties.find(key); own != obj.properties.end()) {
     return &own->second;
   }
-  const ClassTypeInfo* declarer =
-      obj.type != nullptr ? obj.type->StaticPropertyDeclarer(name) : nullptr;
-  if (declarer == nullptr) return nullptr;
-  auto found = declarer->static_properties.find(key);
-  return found == declarer->static_properties.end() ? nullptr : &found->second;
+  const ClassTypeInfo* declarer = obj.type->StaticPropertyDeclarer(name);
+  return declarer == nullptr ? nullptr
+                             : &declarer->static_properties.find(key)->second;
 }
 
 VpiObject* VpiMakeClassObject(ClassObject& obj, const VpiClassObjDefn& of,
@@ -282,7 +279,6 @@ VpiObject* VpiMakeClassObject(ClassObject& obj, const VpiClassObjDefn& of,
   made->type = vpiClassObj;
   made->alloc_scheme = VpiAllocSchemeFor(VpiAllocKind::kDynamic);
   made->obj_id = static_cast<int64_t>(obj.handle);
-  if (obj.type == nullptr) return made;
   made->children.push_back(
       ClassObjTypespec(*obj.type, of.defn_of(*obj.type), made, build));
   const ClassTypespecInfo kTypespec = VpiClassTypespecOf(obj.type);
@@ -296,8 +292,7 @@ VpiObject* VpiMakeClassObject(ClassObject& obj, const VpiClassObjDefn& of,
   }
   for (const ChainClass& cls : chain) {
     for (const ClassMember* member : cls.type->decl->members) {
-      if (member != nullptr && member->kind == ClassMemberKind::kProperty &&
-          !member->is_param) {
+      if (member->kind == ClassMemberKind::kProperty && !member->is_param) {
         CopyDeclaredClassTypespec(
             *MakePropertyVariable(made, obj, *member, ctx, build), cls.defn,
             build);
@@ -306,7 +301,7 @@ VpiObject* VpiMakeClassObject(ClassObject& obj, const VpiClassObjDefn& of,
   }
   static const std::vector<std::string_view> kNoGenBlocks;
   std::string prefix(obj.instance);
-  if (!prefix.empty() && prefix.back() == '.') prefix.pop_back();
+  if (!prefix.empty()) prefix.pop_back();
   RelateObjectMethods(made, chain);
   MakeObjectConstraints({made, obj, chain, of},
                         {objects, prefix, kNoGenBlocks, made, ctx}, build);
@@ -421,7 +416,7 @@ VpiHandle VpiContext::MadeClassObject(ClassObject& obj) {
     made = VpiMakeClassObject(
         obj,
         {[this, &obj](const ClassTypeInfo& cls) {
-           return ClassDefnOf(&cls, obj.instance, object_map_, run_objects_);
+           return ClassDefnOf(cls, obj.instance, object_map_, run_objects_);
          },
          [this](const VpiObject* defn) -> const VpiClassCallSite& {
            return call_objects_.class_sites[defn];

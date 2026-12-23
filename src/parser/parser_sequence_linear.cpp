@@ -453,6 +453,8 @@ struct ParserSeqLinearHelpers {
       before.min = 0;
       before.max = 0;
     }
+    guard.follows_written_delay = before.written;
+    before.written = false;
     size_t seq_first = body.operands.size();
     if (!ParseLinearSeqOperandChain(p, body, before, clock)) return false;
     if (body.operands.size() == seq_first) return false;

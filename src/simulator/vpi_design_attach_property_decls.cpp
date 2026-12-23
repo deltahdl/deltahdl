@@ -334,15 +334,7 @@ VpiObject* SequenceDeclBody(const ModuleItem& decl, const VpiStmtBuild& with) {
       body->type == vpiMulticlockSequenceExpr) {
     return body;
   }
-  VpiObject* multiclock = with.build.alloc();
-  multiclock->type = vpiMulticlockSequenceExpr;
-  VpiObject* clocked = with.build.alloc();
-  clocked->type = vpiClockedSeq;
-  clocked->parent = multiclock;
-  clocked->clocking_event = VpiEventCondition(decl.seq_clock, with);
-  clocked->children.push_back(body);
-  multiclock->children.push_back(clocked);
-  return multiclock;
+  return VpiSinglyClockedSequence(body, decl.seq_clock, with);
 }
 
 VpiObject* MakeSequenceInst(VpiObject* decl, const Expr& instance,

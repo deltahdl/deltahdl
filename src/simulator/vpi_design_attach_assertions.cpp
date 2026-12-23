@@ -1,7 +1,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -102,12 +101,9 @@ VpiObject* MatchItemObject(const SeqMatchAssign& item, VpiObject* holder,
   assignment->parent = holder;
   assignment->lhs = MatchItemLhs(item, assignment, with);
   assignment->rhs = with.expression(item.rhs);
-  std::string_view spelling = TokenKindName(item.op);
-  if (spelling.size() >= 2 && spelling.front() == '\'' &&
-      spelling.back() == '\'') {
-    spelling = spelling.substr(1, spelling.size() - 2);
-  }
-  assignment->op_type = VpiAssignmentOpType(spelling);
+  const std::string_view kQuoted = TokenKindName(item.op);
+  assignment->op_type =
+      VpiAssignmentOpType(kQuoted.substr(1, kQuoted.size() - 2));
   assignment->blocking = true;
   return assignment;
 }
@@ -125,19 +121,16 @@ VpiObject* WithMatchItems(VpiObject* object,
     holder->actual = object;
   }
   for (const SeqMatchAssign& item : items) {
-    VpiObject* made = MatchItemObject(item, holder, with);
-    if (made != nullptr) holder->children.push_back(made);
+    holder->children.push_back(MatchItemObject(item, holder, with));
   }
   return holder;
 }
 
 VpiObject* RepeatedOperand(const SeqLinearBody& body, size_t index,
                            const VpiStmtBuild& with) {
-  VpiObject* operand = VpiSequenceOperandObject(*body.operands[index], with);
-  if (index < body.match_items.size()) {
-    operand = WithMatchItems(operand, body.match_items[index], with);
-  }
-  if (index >= body.repetitions.size()) return operand;
+  VpiObject* operand =
+      WithMatchItems(VpiSequenceOperandObject(*body.operands[index], with),
+                     body.match_items[index], with);
   const SeqRepetition& repetition = body.repetitions[index];
   int op = vpiRepeatOp;
   switch (repetition.kind) {
@@ -183,13 +176,13 @@ VpiObject* JoinChain(const std::vector<ChainElement>& elements,
 }
 
 const SeqThroughout* ThroughoutAt(const SeqLinearBody& body, size_t index,
-                                  size_t end, const SeqThroughout* inside) {
-  const SeqThroughout* widest = nullptr;
+                                  const SeqThroughout* inside) {
+  const SeqThroughout* outermost = nullptr;
   for (const SeqThroughout& span : body.throughouts) {
-    if (&span == inside || span.first != index || span.last >= end) continue;
-    if (widest == nullptr || span.last > widest->last) widest = &span;
+    if (&span == inside) break;
+    if (span.first == index) outermost = &span;
   }
-  return widest;
+  return outermost;
 }
 
 SeqCycleDelay Shortened(SeqCycleDelay delay, uint32_t ticks) {
@@ -200,22 +193,33 @@ SeqCycleDelay Shortened(SeqCycleDelay delay, uint32_t ticks) {
   return delay;
 }
 
+SeqCycleDelay DelayBefore(const SeqLinearBody& body, size_t index,
+                          const SeqThroughout* inside,
+                          const SeqThroughout* span) {
+  SeqCycleDelay delay = body.delays[index];
+  if (inside != nullptr && inside->first == index) {
+    delay = Shortened(delay, delay.min - std::min(delay.min, inside->lead));
+  }
+  if (span != nullptr && !span->begins_at_read) {
+    delay.min -= std::min(delay.min, span->lead);
+    delay.max = delay.min;
+    delay.written = span->follows_written_delay;
+  }
+  return delay;
+}
+
 std::vector<ChainElement> ChainElements(const SeqLinearBody& body, size_t begin,
                                         size_t end, const SeqThroughout* inside,
                                         const VpiStmtBuild& with);
 
 VpiObject* ThroughoutExpr(const SeqLinearBody& body, const SeqThroughout& span,
                           const VpiStmtBuild& with) {
-  std::vector<ChainElement> held =
-      ChainElements(body, span.first, span.last + 1, &span, with);
-  if (!held.empty()) {
-    held[0].before.min = span.lead;
-    held[0].before.max = span.lead;
-    held[0].before.written = false;
-  }
-  return PropertyOperation(vpiThroughoutOp,
-                           {with.expression(span.cond), JoinChain(held, with)},
-                           false, with.build);
+  const size_t kHeld = span.first + (span.begins_at_read ? 1 : 0);
+  return PropertyOperation(
+      vpiThroughoutOp,
+      {with.expression(span.cond),
+       JoinChain(ChainElements(body, kHeld, span.last + 1, &span, with), with)},
+      false, with.build);
 }
 
 std::vector<ChainElement> ChainElements(const SeqLinearBody& body, size_t begin,
@@ -223,16 +227,14 @@ std::vector<ChainElement> ChainElements(const SeqLinearBody& body, size_t begin,
                                         const VpiStmtBuild& with) {
   std::vector<ChainElement> elements;
   for (size_t i = begin; i < end;) {
-    const SeqCycleDelay kBefore =
-        i < body.delays.size() ? body.delays[i] : SeqCycleDelay{};
-    const SeqThroughout* span = ThroughoutAt(body, i, end, inside);
+    const SeqThroughout* span = ThroughoutAt(body, i, inside);
+    const SeqCycleDelay kBefore = DelayBefore(body, i, inside, span);
     if (span == nullptr) {
       elements.push_back({kBefore, RepeatedOperand(body, i, with)});
       ++i;
       continue;
     }
-    elements.push_back(
-        {Shortened(kBefore, span->lead), ThroughoutExpr(body, *span, with)});
+    elements.push_back({kBefore, ThroughoutExpr(body, *span, with)});
     i = span->last + 1;
   }
   return elements;
@@ -263,15 +265,14 @@ SeqLinearBody UnwrappedWithin(const SeqLinearBody& body) {
 
 VpiObject* ConjunctionExpr(const SeqLinearBody& body,
                            const VpiStmtBuild& with) {
-  const bool kWithin =
-      body.within && body.operands.size() >= 3 && !body.intersects.empty();
   VpiObject* joined =
-      kWithin ? PropertyOperation(vpiWithinOp,
-                                  {ChainExpr(UnwrappedWithin(body), with),
-                                   ChainExpr(body.intersects.front(), with)},
-                                  false, with.build)
-              : ChainExpr(body, with);
-  for (size_t i = kWithin ? 1 : 0; i < body.intersects.size(); ++i) {
+      body.within
+          ? PropertyOperation(vpiWithinOp,
+                              {ChainExpr(UnwrappedWithin(body), with),
+                               ChainExpr(body.intersects.front(), with)},
+                              false, with.build)
+          : ChainExpr(body, with);
+  for (size_t i = body.within ? 1 : 0; i < body.intersects.size(); ++i) {
     joined = PropertyOperation(vpiIntersectOp,
                                {joined, ChainExpr(body.intersects[i], with)},
                                false, with.build);
@@ -282,21 +283,6 @@ VpiObject* ConjunctionExpr(const SeqLinearBody& body,
                           false, with.build);
   }
   return joined;
-}
-
-bool IsModelledSequence(const SeqLinearBody& body) {
-  const auto kUnclocked = [](const std::vector<EventExpr>& clock) {
-    return clock.empty();
-  };
-  if (!body.first_match_items.empty() ||
-      !std::ranges::all_of(body.clocks, kUnclocked)) {
-    return false;
-  }
-  for (const auto* parts :
-       {&body.intersects, &body.conjuncts, &body.alternatives}) {
-    if (!std::ranges::all_of(*parts, IsModelledSequence)) return false;
-  }
-  return true;
 }
 
 VpiObject* SequenceOperand(const ModuleItem* sequence, const VpiStmtBuild& with,
@@ -323,7 +309,7 @@ VpiObject* ClockedRun(const SeqLinearBody& body, size_t start, size_t end,
                       const VpiStmtBuild& with) {
   std::vector<ChainElement> run =
       ChainElements(body, start, end, nullptr, with);
-  if (start > 0 && !run.empty()) {
+  if (start > 0) {
     run[0].before.min = 0;
     run[0].before.max = 0;
     run[0].before.written = false;
@@ -339,9 +325,15 @@ VpiObject* ClockedRun(const SeqLinearBody& body, size_t start, size_t end,
 }
 
 bool ClockWrittenAt(const SeqLinearBody& body, size_t i) {
-  if (i >= body.clocks.size() || body.clocks[i].empty()) return false;
-  return i == 0 || body.clocks[i - 1].empty() ||
+  if (body.clocks[i].empty()) return false;
+  return body.clocks[i - 1].empty() ||
          body.clocks[i - 1][0].signal != body.clocks[i][0].signal;
+}
+
+bool InsideThroughout(const SeqLinearBody& body, size_t i) {
+  return std::ranges::any_of(body.throughouts, [i](const SeqThroughout& span) {
+    return span.first < i && i <= span.last;
+  });
 }
 
 VpiObject* MulticlockExpr(const SeqLinearBody& body,
@@ -350,15 +342,14 @@ VpiObject* MulticlockExpr(const SeqLinearBody& body,
   VpiObject* multiclock = with.build.alloc();
   multiclock->type = vpiMulticlockSequenceExpr;
   const size_t kCount = body.operands.size();
-  const auto kClockAt = [&body](size_t i) -> const std::vector<EventExpr>* {
-    return i < body.clocks.size() && !body.clocks[i].empty() ? &body.clocks[i]
-                                                             : nullptr;
-  };
   for (size_t start = 0; start < kCount;) {
     size_t end = start + 1;
-    while (end < kCount && !ClockWrittenAt(body, end)) ++end;
+    while (end < kCount &&
+           (!ClockWrittenAt(body, end) || InsideThroughout(body, end))) {
+      ++end;
+    }
     const std::vector<EventExpr>* clock =
-        kClockAt(start) != nullptr ? kClockAt(start) : flowing;
+        body.clocks[start].empty() ? flowing : &body.clocks[start];
     VpiObject* clocked = ClockedRun(body, start, end, clock, with);
     clocked->parent = multiclock;
     multiclock->children.push_back(clocked);
@@ -367,12 +358,15 @@ VpiObject* MulticlockExpr(const SeqLinearBody& body,
   return multiclock;
 }
 
+const std::vector<EventExpr>& FirstOperandsClock(const SeqLinearBody& body) {
+  static const std::vector<EventExpr> kNone;
+  return body.clocks.empty() ? kNone : body.clocks[body.within ? 1 : 0];
+}
+
 VpiObject* OperandOf(const PropertyExprNode& node, size_t index,
                      const VpiStmtBuild& with,
                      const std::vector<EventExpr>* flowing) {
-  return index < node.operands.size()
-             ? VpiPropertyExprObject(node.operands[index], with, flowing)
-             : nullptr;
+  return VpiPropertyExprObject(node.operands[index], with, flowing);
 }
 
 VpiObject* JoinedOperation(int op_type, const PropertyExprNode& node,
@@ -390,19 +384,14 @@ VpiObject* JoinedOperation(int op_type, const PropertyExprNode& node,
 VpiObject* FollowedByOperation(const PropertyExprNode& node,
                                const VpiStmtBuild& with,
                                const std::vector<EventExpr>* flowing) {
-  const PropertyExprNode* implication =
-      node.operands.empty() ? nullptr : node.operands.front();
-  if (implication == nullptr || implication->operands.empty() ||
-      implication->operands.front()->operands.empty()) {
-    return nullptr;
-  }
+  const PropertyExprNode& implication = *node.operands.front();
   const int kOp =
-      implication->strong ? vpiNonOverlapFollowedByOp : vpiOverlapFollowedByOp;
+      implication.strong ? vpiNonOverlapFollowedByOp : vpiOverlapFollowedByOp;
   return PropertyOperation(
       kOp,
-      {SequenceOperand(implication->sequence, with, flowing),
-       OperandOf(*implication->operands.front(), 0, with,
-                 ConsequentClock(implication->sequence, flowing))},
+      {SequenceOperand(implication.sequence, with, flowing),
+       OperandOf(*implication.operands.front(), 0, with,
+                 ConsequentClock(implication.sequence, flowing))},
       false, with.build);
 }
 
@@ -548,34 +537,46 @@ VpiObject* UnclockedPropertyExpr(const PropertyExprNode* node,
           AbortOp(*node),
           {with.expression(node->boolean), OperandOf(*node, 0, with, flowing)},
           false, with.build);
-    case Kind::kCase:
-      return CaseProperty(*node, with, flowing);
     default:
-      return nullptr;
+      return CaseProperty(*node, with, flowing);
   }
 }
 
 }  // namespace
 
+VpiObject* VpiSinglyClockedSequence(VpiObject* sequence,
+                                    const std::vector<EventExpr>& clock,
+                                    const VpiStmtBuild& with) {
+  VpiObject* multiclock = with.build.alloc();
+  multiclock->type = vpiMulticlockSequenceExpr;
+  VpiObject* clocked = with.build.alloc();
+  clocked->type = vpiClockedSeq;
+  clocked->parent = multiclock;
+  clocked->clocking_event = VpiEventCondition(clock, with);
+  clocked->children.push_back(sequence);
+  multiclock->children.push_back(clocked);
+  return multiclock;
+}
+
 VpiObject* VpiSequenceExprObject(const SeqLinearBody& body,
                                  const VpiStmtBuild& with,
                                  const std::vector<EventExpr>* flowing) {
-  const auto kUnclocked = [](const std::vector<EventExpr>& clock) {
-    return clock.empty();
-  };
-  if (!std::ranges::all_of(body.clocks, kUnclocked)) {
-    return IsLoneChain(body) ? MulticlockExpr(body, flowing, with) : nullptr;
+  if (!body.clocks.empty() && IsLoneChain(body)) {
+    return MulticlockExpr(body, flowing, with);
   }
-  if (!IsModelledSequence(body)) return nullptr;
   VpiObject* whole = ConjunctionExpr(body, with);
   for (const SeqLinearBody& other : body.alternatives) {
     whole = PropertyOperation(
         vpiCompOrOp, {whole, ConjunctionExpr(other, with)}, false, with.build);
   }
   if (body.first_match) {
-    whole = PropertyOperation(vpiFirstMatchOp, {whole}, false, with.build);
+    whole = WithMatchItems(
+        PropertyOperation(vpiFirstMatchOp, {whole}, false, with.build),
+        body.first_match_items, with);
   }
-  return whole;
+  const std::vector<EventExpr>& clock = FirstOperandsClock(body);
+  if (whole == nullptr || clock.empty()) return whole;
+  return VpiSinglyClockedSequence(whole, clock, with);
 }
 
 VpiObject* VpiPropertyExprObject(const PropertyExprNode* node,
@@ -594,18 +595,14 @@ VpiObject* VpiPropertyExprObject(const PropertyExprNode* node,
 void VpiRecordAssertionLocation(VpiObject* obj, const SourceRange& range,
                                 SimContext& ctx) {
   const SourceManager& sources = ctx.GetDiag().Sources();
-  if (range.start.IsValid()) {
-    if (sources.IsProtected(range.start)) obj->is_protected = true;
-    const SourceLoc kStart = sources.ResolveToOrigin(range.start);
-    obj->file = std::string(sources.FilePath(kStart.file_id));
-    obj->start_line = static_cast<int>(kStart.line);
-    obj->column = static_cast<int>(kStart.column);
-  }
-  if (range.end.IsValid()) {
-    const SourceLoc kEnd = sources.ResolveToOrigin(range.end);
-    obj->end_line = static_cast<int>(kEnd.line);
-    obj->end_column = static_cast<int>(kEnd.column);
-  }
+  if (sources.IsProtected(range.start)) obj->is_protected = true;
+  const SourceLoc kStart = sources.ResolveToOrigin(range.start);
+  obj->file = std::string(sources.FilePath(kStart.file_id));
+  obj->start_line = static_cast<int>(kStart.line);
+  obj->column = static_cast<int>(kStart.column);
+  const SourceLoc kEnd = sources.ResolveToOrigin(range.end);
+  obj->end_line = static_cast<int>(kEnd.line);
+  obj->end_column = static_cast<int>(kEnd.column);
 }
 
 void VpiRecordWrittenLocation(VpiObject* obj, SourceLoc loc, SimContext& ctx) {
