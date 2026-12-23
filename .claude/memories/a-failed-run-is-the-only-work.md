@@ -4,7 +4,7 @@ description: "While the last verdict of judge_run.py lists failures, the sole jo
 metadata:
   node_type: memory
   type: feedback
-  modified: 2026-12-21T19:30:00.000Z
+  modified: 2026-12-23T00:03:40.000Z
   originSessionId: e05c36b9-2451-416e-b6c2-c82e365a04e6
 ---
 
@@ -21,8 +21,8 @@ The exception is a failure that waits on a person. An open issue lists it in a s
 **How to apply:**
 
 - Trace each listed failure to the code that causes it and fix it there, with the clauses, tests and issue that fix needs, and never by weakening a test or a gate ([[never-weakening-a-gate]]).
-- Put every fix the push can take into one push, name each failure in the commit that fixes it, written as the verdict writes it, push, and judge the run ([[nothing-is-done-while-ci-runs]]). A list too long for one push goes out in parts, each closing at least 50 of the coverage gaps listed, or all that are left ([[coverage-gaps-are-closed-fifty-at-a-time]]).
-- `guard_bash.py` refuses a commit or a push that changes `src/`, `test/src/` or `lib/cpp/` and names none of them. The push check asks for one failure of any kind and at least 50 of the coverage gaps, never for the whole list unless it is shorter ([[work-is-pushed-after-each-verdict]]). While autopilot is on, its Stop hook gives this job in place of the issue list, and a compaction restates it first.
+- Put every fix the push can take into one push, name each failure in the commit that fixes it, written as the verdict writes it, push, and judge the run ([[nothing-is-done-while-ci-runs]]). A list too long for one push goes out in parts, each closing at least 100 of the coverage gaps listed, or all that are left ([[coverage-gaps-are-closed-in-batches]]).
+- `guard_bash.py` refuses a commit or a push that changes `src/`, `test/src/` or `lib/cpp/` and names none of them. The push check asks for one failure of any kind and at least 100 of the coverage gaps, never for the whole list unless it is shorter ([[work-is-pushed-after-each-verdict]]). While autopilot is on, its Stop hook gives this job in place of the issue list, and a compaction restates it first.
 - A finding met while fixing them is searched for among the open issues and filed at once, or added to the open issue that holds it; `push_state.md` records its issue number, never an unfiled finding.
 - List a failure under an issue's `## Failures that wait on it` only when nothing but the decision can mend it. A function's name covers every gap under it, so it goes there once every other gap of the function is closed. The verdict records it, so run `judge_run.py` again on the pushed commit after adding one. Name in autopilot's closing report every failure still waiting: CI stays red for it.
 - Once a verdict lists nothing, close what CI has shown solved and go on with the started work, the issues filed during the red runs included ([[started-work-goes-out-before-new-work]]).
