@@ -137,11 +137,11 @@ const DataType* MethodResult(const ClassTypeInfo* cls, std::string_view name) {
                                            : nullptr;
 }
 
-const DataType& ElementTypeSeenFrom(const DataType& written,
+const DataType* ElementTypeSeenFrom(const DataType* written,
                                     const TypeScope& scope, SimContext& ctx) {
   if (scope.cls == nullptr && scope.package.empty()) return written;
-  const DataType& followed = TypeSeenFrom(written, scope, ctx);
-  return followed.struct_members.empty() ? followed : written;
+  const DataType& followed = TypeSeenFrom(*written, scope, ctx);
+  return followed.struct_members.empty() ? &followed : written;
 }
 
 bool StacksANamedType(const DataType& type) {
@@ -150,7 +150,7 @@ bool StacksANamedType(const DataType& type) {
 
 NamedOperand DeclaredOperand(const DataType& written, size_t unpacked,
                              const TypeScope& scope, SimContext& ctx) {
-  const DataType& type = ElementTypeSeenFrom(written, scope, ctx);
+  const DataType& type = *ElementTypeSeenFrom(&written, scope, ctx);
   const bool kHandles = !DeclaredClassKey(type, ctx, ctx.GetArena()).empty();
   NamedOperand declared = {
       .element = {.kind = KindOfStored(DeclaredElementKind(type, ctx)),
@@ -347,6 +347,13 @@ OperandType ValueMethodResult(const Expr& access, SimContext& ctx) {
   return value;
 }
 
+OperandType ReducedElement(const Expr& access, const ArrayOperand& receiver,
+                           const Expr& call, SimContext& ctx) {
+  return call.with_expr != nullptr
+             ? MappedElement(access.lhs, receiver, call, ctx)
+             : receiver.element;
+}
+
 NamedOperand BuiltInMethodOperand(const Expr& access, const Expr& call,
                                   SimContext& ctx) {
   if (access.is_scope_resolution) return {};
@@ -373,9 +380,7 @@ NamedOperand BuiltInMethodOperand(const Expr& access, const Expr& call,
     result.element = MappedElement(access.lhs, kReceiver, call, ctx);
     result.source.assoc_dims = kReceiver.is_assoc ? 1 : 0;
   } else if (IsReductionMethod(kMethod)) {
-    result.element = call.with_expr != nullptr
-                         ? MappedElement(access.lhs, kReceiver, call, ctx)
-                         : kReceiver.element;
+    result.element = ReducedElement(access, kReceiver, call, ctx);
   }
   return result;
 }
