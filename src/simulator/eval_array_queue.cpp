@@ -230,7 +230,8 @@ static QueueCall ResolveQueueCall(const Expr* expr, SimContext& ctx,
   bool writes =
       IsQueueMutator(call.method) || IsQueueOrderingMethod(call.method);
   if (access->lhs->kind == ExprKind::kSelect) {
-    call.queue = ElementQueueOfSelect(access->lhs, ctx, arena, writes);
+    call.queue =
+        ElementQueueOfSelect(access->lhs, ctx, arena, writes, &call.owner);
     if (call.queue != nullptr) return call;
   }
   call.queue = ResolveStructDynMember(access->lhs, ctx, arena, writes);

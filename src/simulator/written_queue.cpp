@@ -40,7 +40,7 @@ WrittenQueue::WrittenQueue(const Expr* target, SimContext& ctx, Arena& arena)
     queue_ = FindWrittenQueueOfBase(target, ctx, arena, &owner_);
     return;
   }
-  queue_ = WrittenElementQueue(target, ctx, arena, missing_);
+  queue_ = WrittenElementQueue(target, ctx, arena, missing_, owner_);
   if (queue_ == nullptr) return;
   const auto kInvalid = std::ranges::find_if(
       missing_, [](const MissingElementQueue& row) { return !row.appends; });

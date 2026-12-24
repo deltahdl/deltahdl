@@ -653,10 +653,10 @@ static AssocArrayObject* CallResultAssoc(const Expr* base, SimContext& ctx,
 }
 
 static AssocArrayObject* SelectOrCallResultAssoc(const Expr* base,
-                                                 SimContext& ctx,
-                                                 Arena& arena) {
+                                                 SimContext& ctx, Arena& arena,
+                                                 ClassObject** owner) {
   if (base->kind == ExprKind::kSelect)
-    return ElementAssocOfSelect(base, ctx, arena, false);
+    return ElementAssocOfSelect(base, ctx, arena, false, owner);
   return CallResultAssoc(base, ctx, arena);
 }
 
@@ -665,7 +665,8 @@ AssocArrayObject* FindAssocArrayOfBase(const Expr* base, SimContext& ctx,
   if (owner != nullptr) *owner = nullptr;
   if (base->kind == ExprKind::kIdentifier)
     return FindAssocArrayOfName(base->text, ctx, owner);
-  if (AssocArrayObject* result = SelectOrCallResultAssoc(base, ctx, arena))
+  if (AssocArrayObject* result =
+          SelectOrCallResultAssoc(base, ctx, arena, owner))
     return result;
   if (base->kind != ExprKind::kMemberAccess) return nullptr;
   if (base->is_scope_resolution) return ScopeResolvedAssocProperty(base, ctx);

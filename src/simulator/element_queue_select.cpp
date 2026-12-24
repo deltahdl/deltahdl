@@ -35,6 +35,7 @@ struct RowSearch {
   Arena& arena;
   bool allocate;
   std::vector<MissingElementQueue>& missing;
+  ClassObject*& owner;
 };
 
 QueueObject* NoteMissing(const RowSearch& search,
@@ -188,23 +189,28 @@ QueueObject* RowOf(const Expr* sel, const RowSearch& search);
 QueueObject* OuterQueueOf(const Expr* base, const RowSearch& search) {
   if (base->kind == ExprKind::kSelect) return RowOf(base, search);
   return search.allocate
-             ? FindWrittenQueueOfBase(base, search.ctx, search.arena, nullptr)
-             : FindQueueOfBase(base, search.ctx, search.arena);
+             ? FindWrittenQueueOfBase(base, search.ctx, search.arena,
+                                      &search.owner)
+             : FindQueueOfBase(base, search.ctx, search.arena, &search.owner);
 }
 
 QueueObject* RowOf(const Expr* sel, const RowSearch& search) {
   if (sel->kind != ExprKind::kSelect || sel->index_end != nullptr)
     return nullptr;
+  ClassObject* holder = nullptr;
   if (AssocArrayObject* aa =
-          FindAssocArrayOfBase(sel->base, search.ctx, search.arena);
+          FindAssocArrayOfBase(sel->base, search.ctx, search.arena, &holder);
       aa != nullptr && aa->elements_are_queues) {
+    search.owner = holder;
     return OfAssocElement(aa, sel, search);
   }
   if (SelectsFixedElementQueue(sel, search.ctx))
     return OfFixedElement(sel, search);
   ClassArrayRef ref;
-  if (ClassArrayOfElementQueues(sel->base, search.ctx, search.arena, ref))
+  if (ClassArrayOfElementQueues(sel->base, search.ctx, search.arena, ref)) {
+    search.owner = ref.obj;
     return OfClassElement(sel, ref, search);
+  }
   QueueObject* outer = OuterQueueOf(sel->base, search);
   if (outer == nullptr || !outer->elements_are_queues) return nullptr;
   return OfQueueElement(outer, sel, search);
@@ -217,17 +223,27 @@ IndexedKind IndexedKindOf(const QueueObject& queue) {
 }
 
 QueueObject* WrittenElementQueue(const Expr* sel, SimContext& ctx, Arena& arena,
-                                 std::vector<MissingElementQueue>& missing) {
-  return RowOf(
-      sel, {.ctx = ctx, .arena = arena, .allocate = true, .missing = missing});
+                                 std::vector<MissingElementQueue>& missing,
+                                 ClassObject*& owner) {
+  return RowOf(sel, {.ctx = ctx,
+                     .arena = arena,
+                     .allocate = true,
+                     .missing = missing,
+                     .owner = owner});
 }
 
 QueueObject* ElementQueueOfSelect(const Expr* sel, SimContext& ctx,
-                                  Arena& arena, bool allocate) {
+                                  Arena& arena, bool allocate,
+                                  ClassObject** owner) {
   std::vector<MissingElementQueue> missing;
-  return RowOf(
-      sel,
-      {.ctx = ctx, .arena = arena, .allocate = allocate, .missing = missing});
+  ClassObject* holder = nullptr;
+  QueueObject* queue = RowOf(sel, {.ctx = ctx,
+                                   .arena = arena,
+                                   .allocate = allocate,
+                                   .missing = missing,
+                                   .owner = holder});
+  if (owner != nullptr) *owner = queue != nullptr ? holder : nullptr;
+  return queue;
 }
 
 const QueueObject* AssocElementQueueAt(const AssocArrayObject& aa,

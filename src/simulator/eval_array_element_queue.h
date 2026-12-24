@@ -10,6 +10,7 @@ namespace delta {
 
 struct ArrayInfo;
 struct AssocArrayObject;
+struct ClassObject;
 struct Expr;
 struct Logic4Vec;
 struct QueueObject;
@@ -18,7 +19,8 @@ class SimContext;
 class Arena;
 
 QueueObject* ElementQueueOfSelect(const Expr* sel, SimContext& ctx,
-                                  Arena& arena, bool allocate);
+                                  Arena& arena, bool allocate,
+                                  ClassObject** owner = nullptr);
 
 const QueueObject* AssocElementQueueAt(const AssocArrayObject& aa,
                                        const Logic4Vec& key, Arena& arena);

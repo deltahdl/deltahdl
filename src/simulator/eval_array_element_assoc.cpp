@@ -65,10 +65,11 @@ AssocArrayObject* ElementAssocAt(AssocArrayObject* outer, const Logic4Vec& idx,
 }
 
 AssocArrayObject* ElementAssocOfSelect(const Expr* sel, SimContext& ctx,
-                                       Arena& arena, bool allocate) {
+                                       Arena& arena, bool allocate,
+                                       ClassObject** owner) {
   if (sel->kind != ExprKind::kSelect || sel->index_end != nullptr)
     return nullptr;
-  AssocArrayObject* outer = FindAssocArrayOfBase(sel->base, ctx, arena);
+  AssocArrayObject* outer = FindAssocArrayOfBase(sel->base, ctx, arena, owner);
   if (outer == nullptr || outer->element_assoc == nullptr) return nullptr;
   const Logic4Vec kIdx = EvalExpr(sel->index, ctx, arena);
   if (allocate && HasUnknownBits(kIdx)) {

@@ -22,6 +22,7 @@
 #include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_call_result.h"
 #include "simulator/eval_class_array.h"
+#include "simulator/eval_function_args_internal.h"
 #include "simulator/eval_function_args_scoped.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/eval_systask_internal.h"
@@ -337,7 +338,7 @@ QueueObject* FindQueueOfBase(const Expr* base, SimContext& ctx, Arena& arena,
   if (base->kind == ExprKind::kIdentifier)
     return FindQueueOfName(DeclaredKindsKey(base), ctx, owner);
   if (base->kind == ExprKind::kSelect)
-    return ElementQueueOfSelect(base, ctx, arena, false);
+    return ElementQueueOfSelect(base, ctx, arena, false, owner);
   if (QueueObject* result = MethodResultQueue(base, ctx, arena)) return result;
   if (QueueObject* result = CallResultQueue(base, ctx, arena)) return result;
   if (base->kind != ExprKind::kMemberAccess || base->lhs == nullptr ||
@@ -358,20 +359,54 @@ QueueObject* FindQueueOfBase(const Expr* base, SimContext& ctx, Arena& arena,
                    base->rhs->text, ctx, owner);
 }
 
+static std::string OwningVarName(const Expr* base) {
+  if (base->kind == ExprKind::kIdentifier) return DeclaredKindsKey(base);
+  std::string key = PackageQueueKey(base);
+  return key.empty() ? HierarchicalReferenceName(base) : key;
+}
+
+static const ClassTypeInfo* StaticArrayPropertyClass(const Expr* root,
+                                                     SimContext& ctx) {
+  const ClassTypeInfo* from = nullptr;
+  std::string_view name = root->text;
+  if (root->kind == ExprKind::kIdentifier) {
+    if (ctx.FindQueue(name) == nullptr && !LocalShadowsProperty(name, ctx))
+      from = MethodScopeClass(ctx);
+  } else if (root->kind == ExprKind::kMemberAccess &&
+             root->is_scope_resolution) {
+    from = ScopeResolvedClass(root, ctx, name);
+  }
+  return from == nullptr ? nullptr : from->StaticPropertyDeclarer(name);
+}
+
+static void AnnounceElementChange(const Expr* sel, SimContext& ctx) {
+  const Expr* root = sel;
+  while (root->kind == ExprKind::kSelect) root = root->base;
+  if (const ClassTypeInfo* cls = StaticArrayPropertyClass(root, ctx)) {
+    cls->NotifyStaticWatchers();
+    return;
+  }
+  const std::string kName = OwningVarName(root);
+  const ArrayInfo* fixed = ctx.FindArrayInfo(kName);
+  if (fixed == nullptr || !fixed->elements_are_queues) {
+    NotifyOwningVar(ctx, kName);
+    return;
+  }
+  const uint32_t kCount = ArrayElementCount(*fixed);
+  for (uint32_t k = 0; k < kCount; ++k)
+    NotifyOwningVar(ctx, kName + ArrayElementSuffixAt(*fixed, k));
+}
+
 void AnnounceQueueChange(const Expr* base, ClassObject* owner,
                          SimContext& ctx) {
   if (owner != nullptr) {
     ctx.NotifyClassHandleWatchers(owner->handle);
-    return;
-  }
-  if (const ClassTypeInfo* cls = StaticQueuePropertyClass(base, ctx)) {
+  } else if (base->kind == ExprKind::kSelect) {
+    AnnounceElementChange(base, ctx);
+  } else if (const ClassTypeInfo* cls = StaticQueuePropertyClass(base, ctx)) {
     cls->NotifyStaticWatchers();
-  } else if (base->kind == ExprKind::kIdentifier) {
-    NotifyOwningVar(ctx, DeclaredKindsKey(base));
-  } else if (std::string key = PackageQueueKey(base); !key.empty()) {
-    NotifyOwningVar(ctx, key);
   } else {
-    NotifyOwningVar(ctx, HierarchicalReferenceName(base));
+    NotifyOwningVar(ctx, OwningVarName(base));
   }
 }
 

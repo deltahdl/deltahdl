@@ -5,6 +5,7 @@
 
 namespace delta {
 
+struct ClassObject;
 struct Expr;
 struct QueueObject;
 class SimContext;
@@ -28,6 +29,7 @@ struct MissingElementQueue {
 IndexedKind IndexedKindOf(const QueueObject& queue);
 
 QueueObject* WrittenElementQueue(const Expr* sel, SimContext& ctx, Arena& arena,
-                                 std::vector<MissingElementQueue>& missing);
+                                 std::vector<MissingElementQueue>& missing,
+                                 ClassObject*& owner);
 
 }  // namespace delta
