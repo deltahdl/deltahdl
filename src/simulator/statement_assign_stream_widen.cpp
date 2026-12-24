@@ -1,6 +1,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -141,6 +142,32 @@ static bool StreamFillsWholeElements(const StreamFit& fit,
                   fit.cast->text, stream.width, elem_width),
       Subclause("6.24.3"));
   return false;
+}
+
+static std::vector<Logic4Vec> StringItems(const Logic4Vec& stream,
+                                          uint32_t count, Arena& arena) {
+  constexpr uint32_t kCharBits = 8;
+  const uint32_t kChars = (stream.width + kCharBits - 1) / kCharBits;
+  std::vector<Logic4Vec> items(count, StringToLogic4Vec(arena, ""));
+  items.front() =
+      RightPadStreamToWidth(stream, stream.width, kChars * kCharBits, arena);
+  return items;
+}
+
+std::optional<std::vector<Logic4Vec>> StreamIntoItems(
+    const StreamedItems& items, const Expr* source, SimContext& ctx,
+    Arena& arena) {
+  constexpr uint32_t kCharBits = 8;
+  const StreamFit kFit = BitStreamFitOf(source, items.loc);
+  const Logic4Vec kStream = BitStreamSource(source, ctx, arena);
+  const bool kFits =
+      items.are_strings
+          ? StreamFillsWholeElements(kFit, kStream, kCharBits, ctx)
+          : StreamFitsTarget(kFit, kStream, size_t{items.count} * items.width,
+                             ctx);
+  if (!kFits) return std::nullopt;
+  if (items.are_strings) return StringItems(kStream, items.count, arena);
+  return SplitStreamLeftToRight(kStream, items.width, items.count, arena);
 }
 
 void StreamIntoClassArray(const ClassArrayRef& dst, const Logic4Vec& stream,

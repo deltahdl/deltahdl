@@ -244,8 +244,8 @@ struct MemberArrayValue {
   SourceLoc loc;
 };
 
-bool PackMemberArrayValue(const MemberArrayValue& v, SimContext& ctx,
-                          Arena& arena, std::optional<Logic4Vec>& bits);
+std::optional<Logic4Vec> PackMemberArrayValue(const MemberArrayValue& v,
+                                              SimContext& ctx, Arena& arena);
 
 uint32_t CompoundOperandWidth(TokenKind base_op, const Expr* lhs,
                               SimContext& ctx, Arena& arena);
@@ -365,6 +365,17 @@ bool StreamFitsTarget(const StreamFit& fit, const Logic4Vec& stream,
 
 bool CopyNamedArray(SourceLoc report_loc, std::string_view dst_name,
                     std::string_view src_name, SimContext& ctx);
+
+struct StreamedItems {
+  uint32_t count;
+  uint32_t width;
+  bool are_strings;
+  SourceLoc loc;
+};
+
+std::optional<std::vector<Logic4Vec>> StreamIntoItems(
+    const StreamedItems& items, const Expr* source, SimContext& ctx,
+    Arena& arena);
 
 struct FixedArrayStreamTarget {
   const std::string& prefix;

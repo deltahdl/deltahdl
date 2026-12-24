@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
 
@@ -315,6 +317,95 @@ TEST(BitStreamCastSim, AssociativeArrayIsPackedInIndexOrderHoweverIndexed) {
           "endmodule\n",
           f),
       "1234 0 2 AB\n");
+}
+
+TEST(BitStreamCastSim, CastFillsEachElementOfAStructuresArrayMember) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  typedef int a2_t [2];\n"
+                 "  typedef string s2_t [2];\n"
+                 "  typedef bit [3:0] n2_t [2];\n"
+                 "  typedef logic [3:0] l2_t [2];\n"
+                 "  typedef struct {\n"
+                 "    int n; int v [2]; int m [2][2]; string t [2];\n"
+                 "    bit [3:0] b [2]; logic [3:0] l [2]; real r [2];\n"
+                 "  } s_t;\n"
+                 "  typedef struct { int n; int v [2]; } p_t;\n"
+                 "  s_t s, nb;\n"
+                 "  p_t p, ca;\n"
+                 "  bit [63:0] y = {32'd1, 32'd2};\n"
+                 "  int w [2] = '{8, 9};\n"
+                 "  string from [2] = '{\"a\", \"longer than eight\"};\n"
+                 "  string one = \"one\";\n"
+                 "  byte by [2] = '{8'h67, 8'h68};\n"
+                 "  logic [3:0] lx [2] = '{4'bx, 4'h6};\n"
+                 "  real ra [2] = '{1.5, -2.25};\n"
+                 "  logic c = 1;\n"
+                 "  assign ca.v = a2_t'(y);\n"
+                 "  initial begin\n"
+                 "    s.v = a2_t'(y); s.m[1] = a2_t'({32'd3, 32'd4});\n"
+                 "    nb.v <= a2_t'(y); p = '{7, a2_t'(y)};\n"
+                 "    s.b = n2_t'(8'hx5);\n"
+                 "    #1 $display(\"%0d %0d %0d %0d %0d %0d\", s.v[0], s.v[1], "
+                 "s.m[1][0], s.m[1][1], nb.v[0], nb.v[1]);\n"
+                 "    $display(\"%0d %0d %0d %0d %0d %h %h\", p.n, p.v[0], "
+                 "p.v[1], ca.v[0], ca.v[1], s.b[0], s.b[1]);\n"
+                 "    s.v = c ? a2_t'({32'd5, 32'd6}) : w;\n"
+                 "    $display(\"%0d %0d\", s.v[0], s.v[1]);\n"
+                 "    s.t = s2_t'(16'h4142);\n"
+                 "    $display(\"[%s] [%s]\", s.t[0], s.t[1]);\n"
+                 "    s.t = s2_t'(from);\n"
+                 "    $display(\"[%s] [%s]\", s.t[0], s.t[1]);\n"
+                 "    s.t = s2_t'(one);\n"
+                 "    $display(\"[%s] [%s]\", s.t[0], s.t[1]);\n"
+                 "    nb.t = from; s.t = s2_t'(nb.t);\n"
+                 "    $display(\"[%s] [%s]\", s.t[0], s.t[1]);\n"
+                 "    s.t = s2_t'(by);\n"
+                 "    $display(\"[%s] [%s]\", s.t[0], s.t[1]);\n"
+                 "    s.b = n2_t'(lx); s.l = l2_t'(8'hx7);\n"
+                 "    s.r = const'(ra);\n"
+                 "    $display(\"%h %h %h %h %h %g %g\", s.b[0], s.b[1], "
+                 "s.l[0], s.l[1], lx[0], s.r[0], s.r[1]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 2 3 4 1 2\n7 1 2 1 2 0 5\n5 6\n"
+      "[AB] []\n[a] [longer than eight]\n[one] []\n"
+      "[a] [longer than eight]\n[gh] []\n0 6 x 7 x 1.5 -2.25\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(BitStreamCastSim, CastOfAnotherSizeLeavesAStructuresArrayMember) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef int a2_t [2];\n"
+                       "  typedef string s2_t [2];\n"
+                       "  struct { int v [2]; string t [2]; } s;\n"
+                       "  int q [$] = {1, 2, 3}, w [2] = '{8, 9};\n"
+                       "  bit b [$] = {1, 0, 1};\n"
+                       "  logic x;\n"
+                       "  initial begin\n"
+                       "    s.v = w; s.t[0] = \"kept\";\n"
+                       "    s.v = a2_t'(q);\n"
+                       "    s.t = s2_t'(b);\n"
+                       "    s.v = x ? a2_t'(q) : w;\n"
+                       "    s.v = x ? w : a2_t'(q);\n"
+                       "    $display(\"%0d %0d %s\", s.v[0], s.v[1], s.t[0]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "8 9 kept\n");
+  for (uint32_t line : {10u, 12u, 13u}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "the source streams 96 bits, where the type holds 64", line, "6.24.3"));
+  }
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(),
+                    "the 3-bit source is no whole number of its 8-bit elements",
+                    11, "6.24.3"));
+  EXPECT_EQ(f.diag.ErrorCount(), 4u);
 }
 
 }  // namespace

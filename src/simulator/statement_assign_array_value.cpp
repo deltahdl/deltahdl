@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -67,12 +68,6 @@ bool TryFillArrayFromMember(const Stmt* stmt, const ArrayInfo& dst,
     StoreArrayElement(elem, leaves[k], arena);
   }
   return true;
-}
-
-static bool NamesArraySource(const Expr* e) {
-  return e->kind == ExprKind::kIdentifier ||
-         e->kind == ExprKind::kMemberAccess || e->kind == ExprKind::kSelect ||
-         e->kind == ExprKind::kCall;
 }
 
 static const QueueObject* SourceQueue(const Expr* rhs, SimContext& ctx,
@@ -167,19 +162,64 @@ ArrayValueLeaves LiteralLeaves(const MemberArrayValue& v, const Expr* literal,
   return leaves;
 }
 
-bool CollectValueLeaves(const MemberArrayValue& v, SimContext& ctx,
-                        Arena& arena, ArrayValueLeaves& out);
+uint32_t MemberElementWidth(const StructFieldInfo& field) {
+  return field.width / MemberLeafCount(field, 0);
+}
+
+std::optional<std::vector<Logic4Vec>> CompatibleItems(const Expr* operand,
+                                                      const MemberArrayValue& v,
+                                                      SimContext& ctx,
+                                                      Arena& arena) {
+  if (operand->kind != ExprKind::kIdentifier &&
+      operand->kind != ExprKind::kMemberAccess) {
+    return std::nullopt;
+  }
+  const bool kStrings = v.field.type_kind == DataTypeKind::kString;
+  const std::tuple kElement(kStrings, IsRealMemberKind(v.field.type_kind),
+                            kStrings ? 0 : MemberElementWidth(v.field));
+  std::vector<Logic4Vec> items;
+  CollectArraySourceLeaves(operand, ctx, arena, items);
+  const bool kSameElements =
+      std::ranges::all_of(items, [&](const Logic4Vec& item) {
+        return std::tuple(item.is_string, item.is_real,
+                          item.is_string ? 0 : item.width) == kElement;
+      });
+  if (items.size() != MemberLeafCount(v.field, v.depth) || !kSameElements)
+    return std::nullopt;
+  return items;
+}
+
+ArrayValueLeaves StreamedLeaves(const MemberArrayValue& v, const Expr* source,
+                                SimContext& ctx, Arena& arena) {
+  std::optional<std::vector<Logic4Vec>> items;
+  if (source->kind == ExprKind::kCast)
+    items = CompatibleItems(source->lhs, v, ctx, arena);
+  if (!items) {
+    items = StreamIntoItems(
+        {.count = MemberLeafCount(v.field, v.depth),
+         .width = MemberElementWidth(v.field),
+         .are_strings = v.field.type_kind == DataTypeKind::kString,
+         .loc = v.loc},
+        source, ctx, arena);
+  }
+  if (!items) return {.values = {}, .refused = true};
+  if (NonexistentMemberIsZero(v.field, ctx)) {
+    for (Logic4Vec& item : *items) {
+      item = OwnRhsWords(item, arena);
+      CoerceTo2State(item);
+    }
+  }
+  return {.values = std::move(*items), .refused = false};
+}
+
+ArrayValueLeaves ValueLeaves(const MemberArrayValue& v, SimContext& ctx,
+                             Arena& arena);
 
 ArrayValueLeaves OperandLeaves(const MemberArrayValue& v, const Expr* operand,
                                SimContext& ctx, Arena& arena) {
-  ArrayValueLeaves leaves;
-  if (!CollectValueLeaves(
-          {.field = v.field, .depth = v.depth, .value = operand, .loc = v.loc},
-          ctx, arena, leaves)) {
-    SplitMemberArray({.field = v.field, .depth = v.depth},
-                     EvalExpr(operand, ctx, arena), arena, leaves.values);
-  }
-  return leaves;
+  return ValueLeaves(
+      {.field = v.field, .depth = v.depth, .value = operand, .loc = v.loc}, ctx,
+      arena);
 }
 
 ArrayValueLeaves ConditionalLeaves(const MemberArrayValue& v, const Expr* cond,
@@ -196,8 +236,7 @@ ArrayValueLeaves ConditionalLeaves(const MemberArrayValue& v, const Expr* cond,
   if (kThen.values.size() != kElse.values.size()) return merged;
   Variable elem;
   TypeMemberElement(v.field, ctx, elem);
-  elem.value =
-      MakeLogic4VecVal(arena, v.field.width / MemberLeafCount(v.field, 0), 0);
+  elem.value = MakeLogic4VecVal(arena, MemberElementWidth(v.field), 0);
   for (size_t k = 0; k < kThen.values.size(); ++k) {
     merged.values.push_back(MergedConditionalElement(
         kThen.values[k], kElse.values[k], elem, arena));
@@ -205,66 +244,63 @@ ArrayValueLeaves ConditionalLeaves(const MemberArrayValue& v, const Expr* cond,
   return merged;
 }
 
-bool CollectValueLeaves(const MemberArrayValue& v, SimContext& ctx,
-                        Arena& arena, ArrayValueLeaves& out) {
+ArrayValueLeaves ValueLeaves(const MemberArrayValue& v, SimContext& ctx,
+                             Arena& arena) {
   const Expr* value = UnwrapTypedPattern(v.value);
-  if (value->kind == ExprKind::kTernary) {
-    out = ConditionalLeaves(v, value, ctx, arena);
-    return true;
-  }
+  if (value->kind == ExprKind::kTernary)
+    return ConditionalLeaves(v, value, ctx, arena);
   if (value->kind == ExprKind::kAssignmentPattern ||
       value->kind == ExprKind::kConcatenation) {
-    out = BuiltLeaves(v, value, ctx, arena);
-    return true;
+    return BuiltLeaves(v, value, ctx, arena);
   }
-  if (const Expr* literal = StringLiteralSource(value)) {
-    out = LiteralLeaves(v, literal, ctx, arena);
-    return true;
-  }
+  if (value->kind == ExprKind::kStreamingConcat || IsArrayBitStreamCast(value))
+    return StreamedLeaves(v, value, ctx, arena);
+  if (const Expr* literal = StringLiteralSource(value))
+    return LiteralLeaves(v, literal, ctx, arena);
+  ArrayValueLeaves leaves;
   if (auto returned = ArrayValueOfCall(value, ctx, arena)) {
-    out.values = std::move(returned->elements);
-    return true;
+    leaves.values = std::move(returned->elements);
+  } else {
+    CollectArraySourceLeaves(value, ctx, arena, leaves.values);
   }
-  if (!NamesArraySource(value)) return false;
-  CollectArraySourceLeaves(value, ctx, arena, out.values);
-  return true;
+  return leaves;
 }
 
 }  // namespace
 
-bool PackMemberArrayValue(const MemberArrayValue& v, SimContext& ctx,
-                          Arena& arena, std::optional<Logic4Vec>& bits) {
-  ArrayValueLeaves leaves;
-  if (!CollectValueLeaves(v, ctx, arena, leaves)) return false;
-  bits.reset();
-  if (leaves.refused) return true;
+std::optional<Logic4Vec> PackMemberArrayValue(const MemberArrayValue& v,
+                                              SimContext& ctx, Arena& arena) {
+  const ArrayValueLeaves kTaken = ValueLeaves(v, ctx, arena);
+  if (kTaken.refused) return std::nullopt;
   const uint32_t kLeaves = MemberLeafCount(v.field, v.depth);
-  if (leaves.values.size() != kLeaves) {
+  if (kTaken.values.size() != kLeaves) {
     ctx.GetDiag().Error(v.loc,
                         "array size mismatch in assignment to fixed-size array",
                         Subclause("7.6"));
-    return true;
+    return std::nullopt;
   }
-  const uint32_t kWidth = v.field.width / MemberLeafCount(v.field, 0);
-  bits = MakeLogic4VecVal(arena, kWidth * kLeaves, 0);
+  const uint32_t kWidth = MemberElementWidth(v.field);
+  Logic4Vec bits = MakeLogic4VecVal(arena, kWidth * kLeaves, 0);
   for (uint32_t k = 0; k < kLeaves; ++k) {
     DepositBitField(
-        *bits, (kLeaves - 1 - k) * kWidth,
-        MemberStoreBits(leaves.values[k], v.field.type_kind, kWidth, arena),
+        bits, (kLeaves - 1 - k) * kWidth,
+        MemberStoreBits(kTaken.values[k], v.field.type_kind, kWidth, arena),
         kWidth);
   }
-  return true;
+  return bits;
 }
 
 bool PackMemberArraySource(const Stmt* stmt, SimContext& ctx, Arena& arena,
                            std::optional<Logic4Vec>& bits) {
   size_t depth = 0;
   const StructFieldInfo* field = MemberArrayOperand(stmt->lhs, ctx, depth);
-  return field != nullptr && PackMemberArrayValue({.field = *field,
-                                                   .depth = depth,
-                                                   .value = stmt->rhs,
-                                                   .loc = stmt->range.start},
-                                                  ctx, arena, bits);
+  if (field == nullptr) return false;
+  bits = PackMemberArrayValue({.field = *field,
+                               .depth = depth,
+                               .value = stmt->rhs,
+                               .loc = stmt->range.start},
+                              ctx, arena);
+  return true;
 }
 
 bool TryFillArrayFromValue(const Stmt* stmt, const ArrayInfo& dst,

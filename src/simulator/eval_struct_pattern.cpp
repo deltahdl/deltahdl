@@ -125,22 +125,21 @@ static std::optional<Logic4Vec> EvalArrayMemberPattern(
   return result;
 }
 
-static std::optional<Logic4Vec> EvalArrayMember(const Expr* elem,
-                                                const StructFieldInfo& field,
-                                                SimContext& ctx, Arena& arena) {
+static Logic4Vec EvalArrayMember(const Expr* elem, const StructFieldInfo& field,
+                                 SimContext& ctx, Arena& arena) {
   const Expr* pattern = UnwrapTypedPattern(elem);
   if (pattern->kind == ExprKind::kAssignmentPattern &&
       pattern->pattern_keys.empty() && field.nested == nullptr &&
       field.elem_dims.size() == 1) {
     if (auto bits = EvalArrayMemberPattern(pattern, field, ctx, arena))
-      return bits;
+      return *bits;
   }
-  std::optional<Logic4Vec> bits;
-  if (!PackMemberArrayValue(
-          {.field = field, .depth = 0, .value = elem, .loc = elem->range.start},
-          ctx, arena, bits))
-    return std::nullopt;
-  return bits.value_or(MakeLogic4VecVal(arena, field.width, 0));
+  return PackMemberArrayValue({.field = field,
+                               .depth = 0,
+                               .value = elem,
+                               .loc = elem->range.start},
+                              ctx, arena)
+      .value_or(MakeLogic4VecVal(arena, field.width, 0));
 }
 
 Logic4Vec EvalStructMemberValue(const Expr* elem, const StructFieldInfo& field,
@@ -155,9 +154,7 @@ Logic4Vec EvalStructMemberValue(const Expr* elem, const StructFieldInfo& field,
     q->AssignFreshIds();
     return handle;
   }
-  if (field.elem_count > 0) {
-    if (auto bits = EvalArrayMember(elem, field, ctx, arena)) return *bits;
-  }
+  if (field.elem_count > 0) return EvalArrayMember(elem, field, ctx, arena);
   const Expr* pattern = UnwrapTypedPattern(elem);
   if (field.nested != nullptr && pattern->kind == ExprKind::kAssignmentPattern)
     return EvalStructPatternValue(pattern, field.nested, ctx, arena);

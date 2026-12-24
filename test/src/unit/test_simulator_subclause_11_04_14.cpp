@@ -928,4 +928,31 @@ TEST(StreamingConcatSim, AStreamWiderThanThePropertyAMethodAssignsIsAnError) {
   EXPECT_EQ(f.diag.ErrorCount(), 3u);
 }
 
+TEST(StreamingOperatorSim, AStreamFillsAStructuresArrayMemberLeftToRight) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  struct { int v [2]; string t [2]; } s;\n"
+                       "  bit [63:0] y = {32'd1, 32'd2};\n"
+                       "  bit [39:0] part = {32'd3, 8'h04};\n"
+                       "  int q [$] = {4, 5, 6};\n"
+                       "  initial begin\n"
+                       "    s.v = {>>{y}}; s.t = {>>{16'h4142}};\n"
+                       "    $display(\"%0d %0d [%s] [%s]\", s.v[0], s.v[1], "
+                       "s.t[0], s.t[1]);\n"
+                       "    s.v = {>>{part}}; s.t = {<<8{16'h4142}};\n"
+                       "    $display(\"%0d %h [%s] [%s]\", s.v[0], s.v[1], "
+                       "s.t[0], s.t[1]);\n"
+                       "    s.v = {>>{q}};\n"
+                       "    $display(\"%0d %h\", s.v[0], s.v[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 2 [AB] []\n3 04000000 [BA] []\n3 04000000\n");
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "streaming concatenation source is wider than the fixed-size target", 11,
+      "11.4.14"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace
