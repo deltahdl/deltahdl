@@ -284,6 +284,14 @@ TEST(ObjectPropertySim, AnElementOfAPropertyOrACallGivesItsObjectsQueue) {
       "1 7 2 1 2 '{2, 3, 4}\n");
 }
 
+TEST(ObjectPropertySim, AnElementOfTheQueueOfACallsObjectIsAnItem) {
+  ExpectPrintedByElements(
+      "    a.kids.push_back(b); b.past = '{1, 2, 3};\n"
+      "    q = {mk().kids[0].past[1], 9};\n"
+      "    $display(\"%p\", q);\n",
+      "'{2, 9}\n");
+}
+
 TEST(ObjectPropertySim, AStructuresMemberIsNotTakenForAnObjectsProperty) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
