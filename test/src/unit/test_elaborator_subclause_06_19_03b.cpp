@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -193,12 +192,13 @@ TEST(Elaboration, AConstructorOrAPlainCallAssignedToAnEnumIsReported) {
       "  end\n"
       "endmodule\n",
       f);
-  for (uint32_t line : {6U, 7U}) {
-    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                              "integer assigned to enum variable without cast",
-                              line, "6.19.3"))
-        << line;
-  }
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "'new' is assigned to 'ev', which is neither a "
+                            "dynamic array nor a class handle",
+                            6, "7.5.1"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "integer assigned to enum variable without cast", 7,
+                            "6.19.3"));
 }
 
 TEST(Elaboration, AParameterOfAPackagesClassAssignedToAnEnumIsReported) {
