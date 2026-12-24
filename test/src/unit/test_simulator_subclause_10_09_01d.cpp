@@ -837,4 +837,28 @@ TEST(SelfReadingPattern, AQueueOfArraysReadsItsRowsBeforeTheyAreReplaced) {
       "3 3 4 1 2 3 4\n4 1 2 3\n2 1 2 3 1\n3 4 1 2\n3 4 1 2\n1 2 1 2\n");
 }
 
+TEST(SelfReadingPattern, ADynamicArrayAndARowReadTheirOwnRowsFirst) {
+  ExpectRunPrints(
+      "module t;\n"
+      "  int d [][2] = '{'{1, 2}, '{3, 4}};\n"
+      "  int v [][$] = '{'{1}, '{2, 3}};\n"
+      "  int t [$][$][$] = '{'{'{1}, '{2, 3}}, '{'{9}}};\n"
+      "  initial begin\n"
+      "    d = '{d[1], d[0], d[1]};\n"
+      "    v = '{v[1], v[0]};\n"
+      "    t[0] = '{t[0][1], t[0][0]};\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", d.size(), d[0][0], "
+      "d[0][1],\n"
+      "             d[1][0], d[1][1], d[2][0], d[2][1]);\n"
+      "    $display(\"%0d %0d %0d %0d %0d\", v[0].size(), v[1].size(), "
+      "v[0][0],\n"
+      "             v[0][1], v[1][0]);\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d\", t[0][0].size(), "
+      "t[0][1].size(),\n"
+      "             t[0][0][0], t[0][0][1], t[0][1][0], t[1][0][0]);\n"
+      "  end\n"
+      "endmodule\n",
+      "3 3 4 1 2 3 4\n2 1 2 3 1\n2 1 2 3 1 9\n");
+}
+
 }  // namespace
