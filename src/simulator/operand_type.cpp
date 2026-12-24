@@ -47,6 +47,7 @@ namespace {
 
 struct OperandSource {
   const QueueObject* queue = nullptr;
+  const AssocArrayObject* assoc = nullptr;
   const ArrayInfo* array = nullptr;
   const ClassTypeInfo::PropertyInfo* prop = nullptr;
   const StructFieldInfo* field = nullptr;
@@ -117,6 +118,7 @@ NamedOperand ObjectOperand(const std::string& name, SimContext& ctx) {
     size_t levels = 1;
     for (; aa->element_assoc != nullptr; aa = aa->element_assoc) ++levels;
     NamedOperand held = HeldElement(*aa, *kUnpacked);
+    held.source.assoc = aa;
     held.source.assoc_dims = levels;
     return held;
   }
@@ -497,6 +499,44 @@ std::vector<uint32_t> SizesOf(const OperandSource& source) {
   return sizes;
 }
 
+template <typename Container>
+std::vector<FixedDimShape> BoundsHeldIn(const Container& held, size_t levels) {
+  std::vector<FixedDimShape> bounds(levels);
+  bounds.push_back({held.element_array_size, held.element_array_lo,
+                    held.element_array_descending});
+  bounds.insert(bounds.end(), held.element_inner_dims.begin(),
+                held.element_inner_dims.end());
+  return bounds;
+}
+
+std::vector<FixedDimShape> PropertyBounds(
+    const ClassTypeInfo::PropertyInfo& prop, size_t assoc_dims) {
+  if (prop.queue_shape != nullptr) return BoundsHeldIn(*prop.queue_shape, 1);
+  if (prop.assoc_shape != nullptr)
+    return BoundsHeldIn(*prop.assoc_shape, assoc_dims);
+  if (prop.dim_sizes.empty())
+    return {
+        FixedDimShape{prop.array_size, prop.array_lo, prop.array_descending}};
+  std::vector<FixedDimShape> bounds;
+  bounds.reserve(prop.dim_sizes.size());
+  for (size_t d = 0; d < prop.dim_sizes.size(); ++d) {
+    bounds.push_back(
+        {prop.dim_sizes[d], prop.dim_los[d], prop.dim_descending[d]});
+  }
+  return bounds;
+}
+
+std::vector<FixedDimShape> BoundsOf(const OperandSource& source) {
+  if (source.prop != nullptr)
+    return PropertyBounds(*source.prop, source.assoc_dims);
+  if (source.array != nullptr) return ArrayInfoDims(*source.array);
+  if (source.queue != nullptr) return BoundsHeldIn(*source.queue, 1);
+  if (source.assoc != nullptr)
+    return BoundsHeldIn(*source.assoc, source.assoc_dims);
+  if (source.field == nullptr || source.field->elem_dims.empty()) return {};
+  return ArrayInfoDims(MemberArrayShape(*source.field, 0));
+}
+
 const StructTypeInfo* LayoutOf(const OperandSource& source, const Expr* root,
                                SimContext& ctx) {
   if (source.layout != nullptr) return source.layout;
@@ -618,6 +658,25 @@ ValueKind KindOfLeaf(const Expr& leaf, SimContext& ctx) {
   }
 }
 
+struct ArrayRoot {
+  const Expr* name;
+  size_t selects;
+};
+
+ArrayRoot RootOfArray(const Expr* operand) {
+  ArrayRoot root{.name = operand, .selects = 0};
+  for (; root.name->kind == ExprKind::kSelect; root.name = root.name->base)
+    ++root.selects;
+  if (root.selects > 0 && operand->index_end != nullptr) --root.selects;
+  return root;
+}
+
+template <typename Dim>
+void DropSelected(std::vector<Dim>& dims, size_t selects) {
+  dims.erase(dims.begin(), dims.begin() + static_cast<std::ptrdiff_t>(
+                                              std::min(selects, dims.size())));
+}
+
 }  // namespace
 
 ArrayOperand ArrayOperandOf(const Expr* operand, SimContext& ctx) {
@@ -625,21 +684,25 @@ ArrayOperand ArrayOperandOf(const Expr* operand, SimContext& ctx) {
     const ArrayOperand kFirst = ArrayOperandOf(operand->true_expr, ctx);
     return kFirst.dims > 0 ? kFirst : ArrayOperandOf(operand->false_expr, ctx);
   }
-  size_t selects = 0;
-  const Expr* root = operand;
-  for (; root->kind == ExprKind::kSelect; root = root->base) ++selects;
-  if (selects > 0 && operand->index_end != nullptr) --selects;
-  const NamedOperand kRoot = RootOperand(root, ctx);
-  if (kRoot.unpacked <= selects) return {};
+  const auto [kName, kSelects] = RootOfArray(operand);
+  const NamedOperand kRoot = RootOperand(kName, ctx);
+  if (kRoot.unpacked <= kSelects) return {};
   std::vector<uint32_t> sizes = SizesOf(kRoot.source);
-  sizes.erase(sizes.begin(),
-              sizes.begin() +
-                  static_cast<std::ptrdiff_t>(std::min(selects, sizes.size())));
-  return {.dims = kRoot.unpacked - selects,
+  DropSelected(sizes, kSelects);
+  return {.dims = kRoot.unpacked - kSelects,
           .element = kRoot.element,
           .sizes = std::move(sizes),
-          .layout = LayoutOf(kRoot.source, root, ctx),
-          .is_assoc = selects < kRoot.source.assoc_dims};
+          .layout = LayoutOf(kRoot.source, kName, ctx),
+          .is_assoc = kSelects < kRoot.source.assoc_dims};
+}
+
+std::vector<FixedDimShape> FixedBoundsOf(const Expr* operand, SimContext& ctx) {
+  const auto [kName, kSelects] = RootOfArray(operand);
+  std::vector<FixedDimShape> bounds = BoundsOf(RootOperand(kName, ctx).source);
+  DropSelected(bounds, kSelects);
+  bounds.erase(std::ranges::find(bounds, 0U, &FixedDimShape::size),
+               bounds.end());
+  return bounds;
 }
 
 size_t LeavesOfElement(const ArrayOperand& array) {

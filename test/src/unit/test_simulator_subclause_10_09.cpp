@@ -802,4 +802,184 @@ TEST(PatternTargetSim, ItemsAreTakenInEverySubroutine) {
             "2 8\n3 7\n1 5\n4 6\n11 12\n5 9\n");
 }
 
+struct StoredBytes {
+  std::string declarations;
+  std::string shown;
+  std::vector<std::string> operators = {" = ", " <= "};
+};
+
+void ExpectArraysTake(const StoredBytes& stored,
+                      const std::vector<PatternTargetCase>& cases) {
+  for (const PatternTargetCase& c : cases) {
+    for (const std::string& assigned : stored.operators) {
+      SimFixture f;
+      const std::string kSrc = std::format(
+          "module t;\n"
+          "  typedef byte U [2];\n"
+          "  typedef byte M [2][2];\n"
+          "  typedef struct {{ byte a [2]; byte b; }} T;\n"
+          "  M m = '{{'{{1, 2}}, '{{3, 4}}}};\n"
+          "  U r0 = '{{9, 9}}, r1 = '{{9, 9}};\n"
+          "  byte b = 9;\n{}"
+          "  initial begin\n    {}{}{};\n"
+          "    #1 $display(\"%0d %0d %0d %0d %0d\", {});\n"
+          "  end\nendmodule\n",
+          stored.declarations, c.target, assigned, c.source, stored.shown);
+      EXPECT_EQ(RunCapture(kSrc, f), std::format("{}\n", c.shown)) << kSrc;
+      EXPECT_FALSE(f.diag.HasErrors()) << kSrc;
+    }
+  }
+}
+
+TEST(PatternTargetSim, AnArrayTakesTheRowOfItsPlace) {
+  ExpectArraysTake({.declarations = "  U rq [$] = '{'{5, 6}, '{7, 8}};\n",
+                    .shown = "r0[0], r0[1], r1[0], r1[1], b"},
+                   {{"'{r0, r1}", "m", "1 2 3 4 9"},
+                    {"M'{r0, r1}", "m", "1 2 3 4 9"},
+                    {"'{r0, r1}", "rq", "5 6 7 8 9"},
+                    {"M'{r0, r1}", "'{'{5, 6}, '{7, 8}}", "5 6 7 8 9"},
+                    {"M'{r0, r1}", "'{1: '{5, 6}, 0: '{7, 8}}", "7 8 5 6 9"},
+                    {"M'{r0, r1}", "'{r1, m[1]}", "9 9 3 4 9"},
+                    {"M'{r0, '{b, r1[0]}}", "m", "1 2 4 9 3"}});
+}
+
+TEST(PatternTargetSim, AnArrayTakesTheMemberOfItsPlace) {
+  ExpectArraysTake(
+      {.declarations = "  T s = '{'{5, 6}, 7};\n"
+                       "  T ts [2] = '{'{'{1, 2}, 3}, '{'{4, 5}, 6}};\n"
+                       "  byte c;\n",
+       .shown = "r0[0], r0[1], r1[0], r1[1], b"},
+      {{"T'{r0, b}", "s", "5 6 9 9 7"},
+       {"'{r1, b}", "s", "9 9 5 6 7"},
+       {"T'{r0, b}", "'{'{4, 5}, 3}", "4 5 9 9 3"},
+       {"T'{r0, b}", "'{b: 3, a: '{4, 5}}", "4 5 9 9 3"},
+       {"'{'{r0, b}, '{r1, c}}", "ts", "1 2 4 5 3"}});
+}
+
+TEST(PatternTargetSim, AnArrayOfRowsTakesAnElementOfThreeDimensions) {
+  const std::string kDeclared =
+      "  typedef byte C [2][2][2];\n"
+      "  C cube = '{'{'{1, 2}, '{3, 4}}, '{'{5, 6}, '{7, 8}}};\n"
+      "  M x, y;\n";
+  ExpectArraysTake({.declarations = kDeclared,
+                    .shown = "x[0][1], x[1][0], y[0][0], y[1][1], b"},
+                   {{"C'{x, y}", "cube", "2 3 5 8 9"}});
+  ExpectArraysTake(
+      {.declarations = kDeclared, .shown = "x[0][1], x[1][0], r0[0], r1[1], b"},
+      {{"'{x, '{r0, r1}}", "cube", "2 3 5 8 9"}});
+}
+
+struct ArrayItem {
+  std::string declarations;
+  std::string item;
+  std::string elements;
+};
+
+TEST(PatternTargetSim, EveryFormOfFixedSizeArrayTakesARow) {
+  const std::string kClass =
+      "  class K;\n"
+      "    byte v [2], g [2][2], n [-1:-2];\n"
+      "    static byte s [2];\n"
+      "  endclass\n"
+      "  K o = new;\n";
+  const std::string kLong = "  byte w [4];\n  int i = 1, j = 2;\n";
+  for (const ArrayItem& array : std::vector<ArrayItem>{
+           {"  byte x [2][2];\n", "x[1]", "x[1][0], x[1][1]"},
+           {"  byte x [1:0];\n", "x", "x[1], x[0]"},
+           {"  byte x [-2:-1];\n", "x", "x[-2], x[-1]"},
+           {"  byte x [-1:-2];\n", "x", "x[-1], x[-2]"},
+           {kLong, "w[1:2]", "w[1], w[2]"},
+           {kLong, "w[i +: 2]", "w[1], w[2]"},
+           {kLong, "w[j -: 2]", "w[1], w[2]"},
+           {"  byte w [3:0];\n", "w[2:1]", "w[2], w[1]"},
+           {"  struct { int n; byte v [2]; } p;\n", "p.v", "p.v[0], p.v[1]"},
+           {"  struct { byte v [1:0]; } p;\n", "p.v", "p.v[1], p.v[0]"},
+           {"  struct { int n; byte v [2]; } p [2];\n", "p[1].v",
+            "p[1].v[0], p[1].v[1]"},
+           {kClass, "o.v", "o.v[0], o.v[1]"},
+           {kClass, "o.n", "o.n[-1], o.n[-2]"},
+           {kClass, "o.g[1]", "o.g[1][0], o.g[1][1]"},
+           {kClass, "K::s", "K::s[0], K::s[1]"}}) {
+    ExpectArraysTake(
+        {.declarations = array.declarations,
+         .shown = std::format("{}, r1[0], r1[1], b", array.elements)},
+        {{std::format("'{{{}, r1}}", array.item), "m", "1 2 3 4 9"}});
+  }
+}
+
+TEST(PatternTargetSim, ARowOfAnArraySizedAtRunTimeTakesARow) {
+  const std::string kClass =
+      "  class K;\n"
+      "    byte q [$][2], h [string][2];\n"
+      "    function new(); q.push_back('{9, 9}); endfunction\n"
+      "  endclass\n"
+      "  K o = new;\n";
+  for (const ArrayItem& array : std::vector<ArrayItem>{
+           {"  U x [$] = '{'{9, 9}};\n", "x[0]", "x[0][0], x[0][1]"},
+           {"  U x [] = new[1];\n", "x[0]", "x[0][0], x[0][1]"},
+           {"  byte x [string][2];\n", "x[\"k\"]", "x[\"k\"][0], x[\"k\"][1]"},
+           {kClass, "o.q[0]", "o.q[0][0], o.q[0][1]"},
+           {kClass, "o.h[\"k\"]", "o.h[\"k\"][0], o.h[\"k\"][1]"}}) {
+    ExpectArraysTake(
+        {.declarations = array.declarations,
+         .shown = std::format("{}, r1[0], r1[1], b", array.elements),
+         .operators = {" = "}},
+        {{std::format("'{{{}, r1}}", array.item), "m", "1 2 3 4 9"}});
+  }
+}
+
+TEST(PatternTargetSim, AnIndexOfAnArrayOnTheLeftIsEvaluatedOnce) {
+  const std::string kDeclared =
+      "  byte g [2][2], w [4];\n"
+      "  T s = '{'{5, 6}, 7};\n"
+      "  int calls = 0;\n"
+      "  function int idx(); calls++; return 1; endfunction\n";
+  ExpectArraysTake({.declarations = kDeclared,
+                    .shown = "calls, g[1][0], g[1][1], w[1], w[2]"},
+                   {{"'{g[idx()], r1}", "m", "1 1 2 0 0"},
+                    {"'{w[idx() +: 2], r1}", "m", "1 0 0 1 2"},
+                    {"M'{g[idx()], r1}", "'{'{5, 6}, '{7, 8}}", "1 5 6 0 0"},
+                    {"T'{g[idx()], b}", "s", "1 5 6 0 0"}});
+}
+
+TEST(PatternTargetSim, ArraysAreTakenInEverySubroutine) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef byte M [2][2];\n"
+                       "  M m = '{'{1, 2}, '{3, 4}};\n"
+                       "  function automatic void f();\n"
+                       "    byte a [2], b [2];\n"
+                       "    M'{a, b} = m;\n"
+                       "    $display(\"%0d %0d %0d %0d\", a[0], a[1], b[0],\n"
+                       "             b[1]);\n"
+                       "  endfunction\n"
+                       "  task g();\n"
+                       "    byte a [2], b [2];\n"
+                       "    '{b, a} <= m;\n"
+                       "    #1 $display(\"%0d %0d %0d %0d\", a[0], a[1],\n"
+                       "                b[0], b[1]);\n"
+                       "  endtask\n"
+                       "  class C;\n"
+                       "    byte a [2], b [2];\n"
+                       "    function void now();\n"
+                       "      '{a, b} = m;\n"
+                       "      $display(\"%0d %0d\", a[1], b[0]);\n"
+                       "    endfunction\n"
+                       "    task later();\n"
+                       "      '{b, a} <= m;\n"
+                       "      #1 $display(\"%0d %0d\", a[1], b[0]);\n"
+                       "    endtask\n"
+                       "  endclass\n"
+                       "  C o = new;\n"
+                       "  initial begin\n"
+                       "    f();\n"
+                       "    g();\n"
+                       "    o.now();\n"
+                       "    o.later();\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 2 3 4\n3 4 1 2\n2 3\n4 1\n");
+}
+
 }  // namespace

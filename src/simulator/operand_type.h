@@ -9,6 +9,7 @@
 #include "elaborator/typename_writer.h"
 #include "elaborator/value_kind.h"
 #include "simulator/eval_array_class_assoc.h"
+#include "simulator/sim_context_types.h"
 #include "simulator/variable.h"
 
 namespace delta {
@@ -41,6 +42,8 @@ struct ArrayOperand {
 };
 
 ArrayOperand ArrayOperandOf(const Expr* operand, SimContext& ctx);
+
+std::vector<FixedDimShape> FixedBoundsOf(const Expr* operand, SimContext& ctx);
 
 size_t LeavesOfElement(const ArrayOperand& array);
 

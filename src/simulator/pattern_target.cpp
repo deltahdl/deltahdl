@@ -2,9 +2,12 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <format>
 #include <iterator>
 #include <optional>
+#include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -18,6 +21,7 @@
 #include "simulator/evaluation.h"
 #include "simulator/operand_type.h"
 #include "simulator/sim_context.h"
+#include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
 
@@ -30,10 +34,7 @@ static std::optional<PatternParts> PartsOfTarget(Expr* lhs, Expr* rhs,
 
 static const Expr* PositionalPattern(const Expr* expr) {
   const Expr* pattern = UnwrapTypedPattern(expr);
-  return pattern->kind == ExprKind::kAssignmentPattern &&
-                 pattern->pattern_keys.empty()
-             ? pattern
-             : nullptr;
+  return pattern->kind == ExprKind::kAssignmentPattern ? pattern : nullptr;
 }
 
 static bool HoldsKeys(const Expr* pattern) {
@@ -53,6 +54,65 @@ static Expr* TypedByTarget(const Expr* target, Expr* pattern, SimContext& ctx,
   const std::string_view kLocalKey = ctx.FindLocalArrayTypeKey(target);
   if (!kLocalKey.empty()) typed->text = kLocalKey;
   return typed;
+}
+
+static bool TakesAnArray(const Expr* target, SimContext& ctx) {
+  if (const Expr* pattern = PositionalPattern(target)) {
+    return std::ranges::any_of(pattern->elements, [&ctx](const Expr* item) {
+      return TakesAnArray(item, ctx);
+    });
+  }
+  return !FixedBoundsOf(target, ctx).empty();
+}
+
+static Expr* ElementAt(Expr* array, int64_t index, Arena& arena) {
+  const auto kBits = static_cast<uint32_t>(index);
+  auto* literal = arena.Create<Expr>();
+  literal->kind = ExprKind::kIntegerLiteral;
+  literal->range = array->range;
+  literal->text = *arena.Create<std::string>(std::format("32'sh{:x}", kBits));
+  literal->int_val = kBits;
+  auto* element = arena.Create<Expr>();
+  element->kind = ExprKind::kSelect;
+  element->range = array->range;
+  element->base = array;
+  element->index = literal;
+  return element;
+}
+
+static Expr* PatternOfElements(Expr* array,
+                               std::span<const FixedDimShape> bounds,
+                               Arena& arena) {
+  if (bounds.empty()) return array;
+  const FixedDimShape& outer = bounds.front();
+  auto* pattern = arena.Create<Expr>();
+  pattern->kind = ExprKind::kAssignmentPattern;
+  pattern->range = array->range;
+  pattern->elements.reserve(outer.size);
+  for (uint32_t i = 0; i < outer.size; ++i) {
+    const uint32_t kStep = outer.descending ? outer.size - 1 - i : i;
+    pattern->elements.push_back(PatternOfElements(
+        ElementAt(array, outer.lo + kStep, arena), bounds.subspan(1), arena));
+  }
+  return pattern;
+}
+
+static Expr* ElementsOfArray(Expr* item, SimContext& ctx, Arena& arena) {
+  std::vector<FixedDimShape> bounds = FixedBoundsOf(item, ctx);
+  if (bounds.empty() || item->index_end == nullptr)
+    return PatternOfElements(item, bounds, arena);
+  const auto [kLow, kCount] = SelectRange(item, ctx, arena);
+  bounds.front().lo = kLow;
+  bounds.front().size = kCount;
+  return PatternOfElements(item->base, bounds, arena);
+}
+
+static Expr* SpreadArrays(Expr* target, SimContext& ctx, Arena& arena) {
+  const Expr* pattern = PositionalPattern(target);
+  if (pattern == nullptr) return ElementsOfArray(target, ctx, arena);
+  auto* spread = arena.Create<Expr>(*pattern);
+  for (Expr*& item : spread->elements) item = SpreadArrays(item, ctx, arena);
+  return pattern == target ? spread : TypedByTarget(target, spread, ctx, arena);
 }
 
 static bool OneForEachItem(const Expr* source, size_t items, size_t given,
@@ -82,6 +142,12 @@ static Logic4Vec ValueForItem(Expr* item, Expr* source, SimContext& ctx,
   return OwnRhsWords(value, arena);
 }
 
+static PatternParts WholePart(Expr* item, const Logic4Vec& value) {
+  PatternParts whole;
+  whole.push_back({.item = item, .value = value});
+  return whole;
+}
+
 static PatternParts ItemParts(const Expr* target, const Expr* pattern,
                               SimContext& ctx, Arena& arena) {
   const std::vector<const Expr*> kItems =
@@ -103,25 +169,20 @@ static PatternParts ItemParts(const Expr* target, const Expr* pattern,
   return parts;
 }
 
-static bool CollectItemsAt(size_t depth, const Expr* target,
+static void CollectItemsAt(size_t depth, Expr* target,
                            std::vector<Expr*>& items) {
-  const Expr* pattern = PositionalPattern(target);
-  if (pattern == nullptr) return false;
-  if (depth == 1) {
-    items.insert(items.end(), pattern->elements.begin(),
-                 pattern->elements.end());
-    return true;
+  const Expr* pattern = depth > 0 ? PositionalPattern(target) : nullptr;
+  if (pattern == nullptr) {
+    items.push_back(target);
+    return;
   }
-  return std::ranges::all_of(pattern->elements, [&](const Expr* row) {
-    return CollectItemsAt(depth - 1, row, items);
-  });
+  for (Expr* item : pattern->elements) CollectItemsAt(depth - 1, item, items);
 }
 
-static std::optional<PatternParts> ElementParts(const Expr* target,
-                                                const Expr* source, size_t dims,
-                                                SimContext& ctx, Arena& arena) {
+static PatternParts ElementParts(Expr* target, const Expr* source, size_t dims,
+                                 SimContext& ctx, Arena& arena) {
   std::vector<Expr*> items;
-  if (!CollectItemsAt(dims, target, items)) return std::nullopt;
+  CollectItemsAt(dims, target, items);
   CallResultReceiverScope receiver(source, ctx, arena);
   std::vector<Logic4Vec> elements;
   if (dims == 1 || !CollectRowsOfQueues(source, ctx, arena, elements))
@@ -148,25 +209,26 @@ static std::optional<PatternParts> PartsOfTarget(Expr* lhs, Expr* rhs,
   }
   const ArrayOperand kArray = ArrayOperandOf(source, ctx);
   if (kArray.dims > 0 && !kArray.is_assoc)
-    return ElementParts(target, source, kArray.dims, ctx, arena);
+    return ElementParts(lhs, source, kArray.dims, ctx, arena);
   if (source == rhs) return std::nullopt;
-  PatternParts whole;
-  whole.push_back(
-      {.item = lhs, .value = OwnRhsWords(EvalExpr(source, ctx, arena), arena)});
-  return whole;
+  return WholePart(lhs, OwnRhsWords(EvalExpr(source, ctx, arena), arena));
 }
 
 bool WritePatternTarget(const Stmt* stmt, SimContext& ctx, Arena& arena,
                         const PatternPartWriter& write) {
-  if (stmt->rhs == nullptr) return false;
+  if (PositionalPattern(stmt->lhs) == nullptr) return false;
+  const bool kTakesAnArray = TakesAnArray(stmt->lhs, ctx);
   std::optional<LhsIndexPin> pin;
-  if (stmt->rhs->kind == ExprKind::kAssignmentPattern &&
-      PositionalPattern(stmt->lhs) != nullptr)
+  if (kTakesAnArray || stmt->rhs->kind == ExprKind::kAssignmentPattern)
     pin.emplace(stmt->lhs, ctx, arena);
-  const std::optional<PatternParts> kParts =
-      PartsOfTarget(stmt->lhs, stmt->rhs, ctx, arena);
-  if (!kParts) return false;
-  for (const PatternTargetPart& part : *kParts) write(part);
+  Expr* target =
+      kTakesAnArray ? SpreadArrays(stmt->lhs, ctx, arena) : stmt->lhs;
+  std::optional<PatternParts> parts =
+      PartsOfTarget(target, stmt->rhs, ctx, arena);
+  if (!parts && !kTakesAnArray) return false;
+  if (!parts)
+    parts = WholePart(target, ValueForItem(target, stmt->rhs, ctx, arena));
+  for (const PatternTargetPart& part : *parts) write(part);
   return true;
 }
 
