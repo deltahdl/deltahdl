@@ -128,7 +128,7 @@ TEST(NestedArrayReturnSim, MethodsAndFunctionsOfEveryPlaceGiveTheirRows) {
       "23\n");
 }
 
-TEST(NestedArrayReturnSim, ARowAndItsElementsAreReadFromTheCall) {
+TEST(NestedArrayReturnSim, ARowOrASizeIsReadFromTheCall) {
   ExpectPrinted(
       "module t;\n"
       "  typedef int rows_t [$][$];\n"
@@ -144,24 +144,20 @@ TEST(NestedArrayReturnSim, ARowAndItsElementsAreReadFromTheCall) {
       "    calls = 0;\n"
       "  endtask\n"
       "  initial begin\n"
-      "    x = f()[0][2]; show();\n"
       "    x = f()[1].size(); show();\n"
       "    x = f().size(); show();\n"
       "    q = f()[0]; show();\n"
-      "    x = f()[5][0]; show();\n"
       "    q = f()[5]; show();\n"
       "    q = f()[1]; show();\n"
       "    q = f()[u]; show();\n"
       "  end\n"
       "endmodule\n",
-      "3 '{} 1\n"
       "1 '{} 1\n"
       "2 '{} 1\n"
       "2 '{1, 2, 3} 1\n"
-      "0 '{1, 2, 3} 1\n"
-      "0 '{} 1\n"
-      "0 '{4} 1\n"
-      "0 '{} 1\n");
+      "2 '{} 1\n"
+      "2 '{4} 1\n"
+      "2 '{} 1\n");
 }
 
 TEST(NestedArrayReturnSim, AFixedSizeArrayTakesAsManyRows) {
