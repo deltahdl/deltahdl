@@ -9,6 +9,7 @@
 #include "simulator/sim_context.h"
 #include "simulator/specify.h"
 #include "simulator/specify_path_delay.h"
+#include "simulator/statement_assign_internal.h"
 #include "simulator/stmt_result.h"
 
 namespace delta {
@@ -120,6 +121,14 @@ class PendingPathValue {
 
 }  // namespace
 
+static Logic4Vec EvalDrivenValue(const ModulePathDrive& drive) {
+  const Logic4Vec kValue =
+      EvalExpr(drive.rhs, drive.ctx, drive.arena, drive.width);
+  return drive.rounds_reals
+             ? RoundedIfReal(kValue, kRoundedRealWidth, drive.arena)
+             : kValue;
+}
+
 ExecTask RunModulePathTransition(const ModulePathDrive& drive,
                                  const Logic4Vec& old_val, Logic4Vec& val,
                                  bool* committed) {
@@ -133,7 +142,7 @@ ExecTask RunModulePathTransition(const ModulePathDrive& drive,
        remaining = TicksUntil(target.ticks, ctx)) {
     if (co_await InertialDelayAwaiter{ctx, remaining, drive.sources}) break;
 
-    auto next = EvalExpr(drive.rhs, ctx, drive.arena, drive.width);
+    auto next = EvalDrivenValue(drive);
     if (next.SameValueAs(val)) {
       if (ctx.CurrentTime().ticks == scheduled.ticks) {
         lead = ResolveTransitionDelay(drive, old_val, val);

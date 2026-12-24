@@ -218,7 +218,7 @@ static void WriteElementPart(Variable& elem, const Expr* lhs,
   const Logic4Vec kAt = EvalExpr(lhs->index, ctx, arena);
   if (HasUnknownBits(kAt)) return;
   StringWriteByte(&elem, static_cast<uint32_t>(kAt.ToUint64()),
-                  static_cast<uint8_t>(rhs_val.ToUint64() & 0xFFU), arena);
+                  CharacterStoredBy(rhs_val, arena), arena);
 }
 
 bool TryWriteAssocElementBits(const Expr* lhs, const Logic4Vec& rhs_val,

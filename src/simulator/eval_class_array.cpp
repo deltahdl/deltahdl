@@ -518,9 +518,9 @@ bool TryWriteClassArrayElementChar(const Expr* lhs, const Logic4Vec& rhs_val,
   std::string text =
       Logic4VecToString(ReadClassArrayElement(ref, index, ctx, arena));
   uint64_t i = pos.ToUint64();
-  auto byte = static_cast<char>(rhs_val.ToUint64() & 0xFFU);
-  if (i >= text.size() || byte == 0) return true;
-  text[i] = byte;
+  const auto kByte = static_cast<char>(CharacterStoredBy(rhs_val, arena));
+  if (i >= text.size() || kByte == 0) return true;
+  text[i] = kByte;
   StoreClassArrayElement(ref, index, StringToLogic4Vec(arena, text), ctx,
                          arena);
   return true;

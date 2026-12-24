@@ -676,14 +676,23 @@ static std::optional<Logic4Vec> TryPackedElementSelect(
   return elem;
 }
 
+static Logic4Vec RoundedToSelectFrom(const Logic4Vec& val, int64_t idx,
+                                     Arena& arena) {
+  if (!val.is_real) return val;
+  const int64_t kWidth = std::max<int64_t>(kRoundedRealWidth, idx + 1);
+  return ResizeToWidth(RoundedIfReal(val, kRoundedRealWidth, arena),
+                       static_cast<uint32_t>(kWidth), arena);
+}
+
 static Logic4Vec SelectFromPackedValue(const Expr* expr,
-                                       const Logic4Vec& base_val,
+                                       const Logic4Vec& selected,
                                        const Logic4Vec& idx_val,
                                        SimContext& ctx, Arena& arena) {
   uint64_t idx = idx_val.ToUint64();
-  if (base_val.is_string && !expr->index_end)
-    return EvalStringByteSelect(base_val, idx, arena);
+  if (selected.is_string && !expr->index_end)
+    return EvalStringByteSelect(selected, idx, arena);
   auto declared_idx = SelectBoundValue(idx_val);
+  const Logic4Vec base_val = RoundedToSelectFrom(selected, declared_idx, arena);
   if (expr->index_end)
     return EvalPackedPartSelect(expr, base_val, declared_idx, ctx, arena);
   if (auto elem =

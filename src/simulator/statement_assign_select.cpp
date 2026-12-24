@@ -28,8 +28,10 @@ namespace delta {
 void WritePartSelect(Variable* var, const PartSelectBits& bits,
                      const Logic4Vec& rhs_val, Arena& arena) {
   Logic4Vec updated = ExtractBitField(arena, var->value, 0, var->value.width);
+  const Logic4Vec kStored =
+      RoundedIfReal(rhs_val, bits.src_lo + bits.width, arena);
   DepositBitField(updated, bits.lo,
-                  ExtractBitField(arena, rhs_val, bits.src_lo, bits.width),
+                  ExtractBitField(arena, kStored, bits.src_lo, bits.width),
                   bits.width);
   var->value = updated;
   if (!var->is_4state) CoerceTo2State(var->value);

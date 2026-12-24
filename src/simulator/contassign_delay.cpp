@@ -11,6 +11,7 @@
 #include "parser/ast_module.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
+#include "simulator/statement_assign_internal.h"
 #include "simulator/stmt_exec_internal.h"
 
 namespace delta {
@@ -87,7 +88,8 @@ uint64_t SelectTransitionDelay(const ContAssignWhole& whole,
   if (whole.lhs == nullptr)
     return SelectContAssignDelay(own.old_val, own.new_val, d, own.width);
   Logic4Vec old_val = EvalExpr(whole.lhs, ctx, arena);
-  Logic4Vec new_val = EvalExpr(whole.rhs, ctx, arena, old_val.width);
+  Logic4Vec new_val = RoundedIfReal(
+      EvalExpr(whole.rhs, ctx, arena, old_val.width), old_val.width, arena);
   return SelectContAssignDelay(old_val, new_val, d, old_val.width);
 }
 

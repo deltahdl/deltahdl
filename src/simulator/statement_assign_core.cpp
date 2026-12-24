@@ -149,7 +149,7 @@ static bool TryWriteStringVariableChar(Variable* var, const Expr* lhs,
   auto idx_val = EvalExpr(lhs->index, ctx, arena);
   if (!HasUnknownBits(idx_val)) {
     StringWriteByte(var, static_cast<uint32_t>(idx_val.ToUint64()),
-                    static_cast<uint8_t>(rhs_val.ToUint64() & 0xFFU), arena);
+                    CharacterStoredBy(rhs_val, arena), arena);
     var->NotifyWatchers();
   }
   return true;
@@ -183,7 +183,7 @@ static bool TryWriteStringElementChar(const Expr* lhs, const Logic4Vec& rhs_val,
   Logic4Vec idx_val = EvalExpr(lhs->index, ctx, arena);
   if (!HasUnknownBits(idx_val)) {
     StringWriteByte(element, static_cast<uint32_t>(idx_val.ToUint64()),
-                    static_cast<uint8_t>(rhs_val.ToUint64() & 0xFFU), arena);
+                    CharacterStoredBy(rhs_val, arena), arena);
     element->NotifyWatchers();
   }
   return true;
@@ -293,7 +293,7 @@ static void WriteMemberChar(const Expr* lhs, const Logic4Vec& base,
                             Arena& arena) {
   const Logic4Vec kIdx = EvalExpr(lhs->index, ctx, arena);
   std::string text = Logic4VecToString(base);
-  const auto kChar = static_cast<char>(rhs_val.ToUint64() & 0xFFU);
+  const auto kChar = static_cast<char>(CharacterStoredBy(rhs_val, arena));
   if (HasUnknownBits(kIdx) || kIdx.ToUint64() >= text.size() || kChar == 0)
     return;
   text[kIdx.ToUint64()] = kChar;
@@ -309,7 +309,8 @@ static void WriteMemberSelect(const Expr* lhs, const Logic4Vec& rhs_val,
   }
   PartSelectBits bits = PackedSelectWindow(lhs, base.width, ctx, arena);
   if (bits.width == 0) return;
-  Logic4Vec src = ResizeToWidth(rhs_val, bits.src_lo + bits.width, arena);
+  Logic4Vec src =
+      ConvertRealForKnownLhs(rhs_val, false, bits.src_lo + bits.width, arena);
   DepositBitField(base, bits.lo,
                   ExtractBitField(arena, src, bits.src_lo, bits.width),
                   bits.width);
@@ -380,6 +381,14 @@ Logic4Vec ConvertRealForKnownLhs(Logic4Vec rhs_val, bool lhs_is_real,
   if (lhs_is_real && (!rhs_val.is_real || rhs_val.width != target_width))
     return MakeRealVec(arena, RealValueOf(rhs_val), target_width);
   return ResizeToWidth(rhs_val, target_width, arena);
+}
+
+Logic4Vec RoundedIfReal(const Logic4Vec& val, uint32_t width, Arena& arena) {
+  return val.is_real ? ConvertRealForKnownLhs(val, false, width, arena) : val;
+}
+
+uint8_t CharacterStoredBy(const Logic4Vec& val, Arena& arena) {
+  return static_cast<uint8_t>(RoundedIfReal(val, 8, arena).ToUint64() & 0xFFU);
 }
 
 Logic4Vec MemberStoreBits(const Logic4Vec& val, DataTypeKind kind,

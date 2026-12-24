@@ -25,6 +25,7 @@
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
+#include "simulator/statement_assign_internal.h"
 #include "simulator/variable.h"
 
 namespace delta {
@@ -702,9 +703,9 @@ bool TryWriteStringPropertyChar(const Expr* lhs, const Logic4Vec& rhs_val,
   if (HasUnknownBits(idx)) return true;
   std::string text = StringPropertyText(target, arena);
   auto i = idx.ToUint64();
-  auto byte = static_cast<uint8_t>(rhs_val.ToUint64() & 0xFFU);
-  if (i >= text.size() || byte == 0) return true;
-  text[i] = static_cast<char>(byte);
+  const uint8_t kByte = CharacterStoredBy(rhs_val, arena);
+  if (i >= text.size() || kByte == 0) return true;
+  text[i] = static_cast<char>(kByte);
   WriteResolvedField(target, StringToLogic4Vec(arena, text), ctx, arena);
   return true;
 }

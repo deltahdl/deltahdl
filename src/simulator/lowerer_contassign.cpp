@@ -87,6 +87,7 @@ struct ContAssignParams {
 
   std::string module_path_port;
   bool path_delayed_at_connection = false;
+  bool rounds_reals = false;
 };
 
 static ContAssignDelays BuildContAssignDelays(const ContAssignDelayExprs& exprs,
@@ -195,6 +196,8 @@ static Logic4Vec EvalContAssignRhs(const ContAssignParams& params,
     return StreamLeafValue(params, ctx, arena);
   if (params.array_assign != nullptr) return EvalExpr(params.rhs, ctx, arena);
   Logic4Vec value = EvalExpr(params.rhs, ctx, arena, params.width);
+  if (params.rounds_reals)
+    value = RoundedIfReal(value, kRoundedRealWidth, arena);
   if (params.rhs->kind != ExprKind::kStreamingConcat) return value;
   return FitStreamToTarget(value,
                            {.layout = StreamTargetLayout(params.lhs, ctx),
@@ -507,9 +510,10 @@ static ExecTask RunContAssignWait(const ContAssignWait& w,
       path_sources = ModulePathSourcesOf(*w.path_mgr, w.path_output);
       wake.insert(wake.end(), path_sources.begin(), path_sources.end());
     }
-    ModulePathDrive drive{w.ctx,    w.arena,      *w.path_mgr,    w.path_output,
-                          wake,     w.params.rhs, w.params.width, ticks,
-                          w.commit, kAtPort};
+    ModulePathDrive drive{
+        w.ctx,    w.arena,      *w.path_mgr,          w.path_output,
+        wake,     w.params.rhs, w.params.width,       ticks,
+        w.commit, kAtPort,      w.params.rounds_reals};
     co_await RunModulePathTransition(drive, old_val, val, committed);
     co_return StmtResult::kDone;
   }
@@ -640,6 +644,7 @@ static SimCoroutine MakeContAssignCoroutine(ContAssignParams params,
   bool passes_strength = WatchDataInputStrength(params, ctx);
 
   ContAssignDriver drv = MakeContAssignDriver(params.lhs, ctx);
+  params.rounds_reals = drv.net != nullptr && !drv.net->resolved->is_real;
   if (params.preset_driver >= 0) {
     drv.driver_idx = static_cast<size_t>(params.preset_driver);
     drv.first = false;

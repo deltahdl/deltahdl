@@ -332,4 +332,279 @@ TEST(RealConversionSim, AnUntypedArrayParameterKeepsItsValuesType) {
       "1.50 2.25 [ab]\n");
 }
 
+std::string SelectsAssignedBy(const std::string& op) {
+  return "module t;\n"
+         "  real x = 2.7, n = -1.5, h = 0.5;\n"
+         "  int i = 4;\n"
+         "  logic [15:0] b, p, u, d;\n"
+         "  logic [1:0][3:0] m;\n"
+         "  initial begin\n"
+         "    b = 0; p = 0; u = 0; d = 0; m = 0;\n"
+         "    b[3] " +
+         op + " h; b[1] " + op + " 1.4; b[0] " + op +
+         " -0.5;\n"
+         "    p[7:4] " +
+         op + " x; p[11:8] " + op +
+         " n;\n"
+         "    u[i +: 4] " +
+         op + " -2.5; d[7 -: 4] " + op + " 35.5; m[1] " + op +
+         " n;\n"
+         "    #1 $display(\"%h %h %h %h %h\", b, p, u, d, m);\n"
+         "  end\n"
+         "endmodule\n";
+}
+
+TEST(RealConversionSim, ARealAssignedToASelectOfAVectorRounds) {
+  const std::string kRounded = "000b 0e30 00d0 0040 e0\n";
+  ExpectPrinted(SelectsAssignedBy("="), kRounded);
+  ExpectPrinted(SelectsAssignedBy("<="), kRounded);
+}
+
+TEST(RealConversionSim, ARealStoredByAnAssignmentOperatorRounds) {
+  ExpectPrinted(
+      "module t;\n"
+      "  real x = 2.7;\n"
+      "  logic [7:0] v = 8'h11;\n"
+      "  int a [2] = '{1, 1};\n"
+      "  real ra [2] = '{1.5, 1.5};\n"
+      "  initial begin\n"
+      "    v[7:4] += x; v[3:0] *= 2.5;\n"
+      "    a[0] += x; a[1] -= 3.5; ra[1] += 1;\n"
+      "    $display(\"%h %0d %0d %.1f\", v, a[0], a[1], ra[1]);\n"
+      "  end\n"
+      "endmodule\n",
+      "43 4 -3 2.5\n");
+}
+
+std::string PartsAssignedBy(const std::string& op) {
+  return "module t;\n"
+         "  class C;\n"
+         "    logic [7:0] q = 0;\n"
+         "    logic [7:0] a [2] = '{0, 0};\n"
+         "  endclass\n"
+         "  real x = 2.7, n = -1.5;\n"
+         "  logic [7:0] a [2] = '{0, 0};\n"
+         "  struct packed { logic [7:0] f; } s = 0;\n"
+         "  struct { logic [7:0] g; } u = '{0};\n"
+         "  C c = new;\n"
+         "  initial begin\n"
+         "    a[1][7:4] " +
+         op + " x; s.f[3:0] " + op + " x; u.g[7:4] " + op +
+         " n;\n"
+         "    c.q[3:0] " +
+         op + " 0.5; c.a[1][7:4] " + op +
+         " n;\n"
+         "    #1 $display(\"%h %h %h %h %h\", a[1], s, u.g, c.q, c.a[1]);\n"
+         "  end\n"
+         "endmodule\n";
+}
+
+TEST(RealConversionSim,
+     ARealAssignedToPartOfAnElementAMemberOrAPropertyRounds) {
+  const std::string kRounded = "30 03 e0 01 e0\n";
+  ExpectPrinted(PartsAssignedBy("="), kRounded);
+  ExpectPrinted(PartsAssignedBy("<="), kRounded);
+}
+
+TEST(RealConversionSim,
+     ARealAssignedToPartOfAQueuesOrAnAssociativeElementRounds) {
+  ExpectPrinted(
+      "module t;\n"
+      "  real x = 2.7;\n"
+      "  logic [7:0] q[$] = '{8'h00, 8'h00};\n"
+      "  logic [7:0] m[int];\n"
+      "  initial begin\n"
+      "    m[5] = 0;\n"
+      "    q[1][7:4] = -2.5; m[5][3:0] = x;\n"
+      "    $display(\"%h %h\", q[1], m[5]);\n"
+      "  end\n"
+      "endmodule\n",
+      "d0 03\n");
+}
+
+TEST(RealConversionSim, ARealAssignedToACharacterOfAStringRounds) {
+  ExpectPrinted(
+      "module t;\n"
+      "  class C;\n"
+      "    string p = \"abcd\";\n"
+      "    string a [2] = '{\"abcd\", \"abcd\"};\n"
+      "  endclass\n"
+      "  real x = 65.5;\n"
+      "  string s = \"abcd\", e [2] = '{\"abcd\", \"abcd\"};\n"
+      "  string m[int];\n"
+      "  struct { string f; } u;\n"
+      "  C c = new;\n"
+      "  initial begin\n"
+      "    m[3] = \"abcd\"; u.f = \"abcd\";\n"
+      "    s[0] = 65.4; s[1] = x; s[2] = -190.5; s[3] = 0.4;\n"
+      "    e[1][0] = x; m[3][3] = x; u.f[1] = x;\n"
+      "    c.p[0] = x; c.a[1][2] = x;\n"
+      "    $display(\"%s %s %s %s %s %s\", s, e[1], m[3], u.f, c.p, c.a[1]);\n"
+      "    s[2] <= 67.5; s[3] <= 0.4;\n"
+      "    #1 $display(\"%s\", s);\n"
+      "  end\n"
+      "endmodule\n",
+      "ABAd Bbcd abcB aBcd Bbcd abBd\n"
+      "ABDd\n");
+}
+
+TEST(RealConversionSim, ARealAssignedToAConcatenationRounds) {
+  ExpectPrinted(
+      "module t;\n"
+      "  real x = 2.7, n = -1.5;\n"
+      "  logic [3:0] a, b, c;\n"
+      "  logic [7:0] w = 0;\n"
+      "  initial begin\n"
+      "    {a, b} = x; $display(\"%h%h\", a, b);\n"
+      "    {a, {b, c}} = 291.5; $display(\"%h%h%h\", a, b, c);\n"
+      "    {w[7:4], a} = -2.5; $display(\"%h%h\", w, a);\n"
+      "    {a, {b, c}} <= n; #1 $display(\"%h%h%h\", a, b, c);\n"
+      "    {b, w[3:0]} <= 35.5; #1 $display(\"%h%h\", b, w);\n"
+      "  end\n"
+      "endmodule\n",
+      "03\n124\nf0d\nffe\n2f4\n");
+}
+
+TEST(RealConversionSim, ARealHeldByAProceduralContinuousAssignmentRounds) {
+  ExpectPrinted(
+      "module t;\n"
+      "  real x = 2.7, n = -1.5;\n"
+      "  logic [3:0] a, b, c;\n"
+      "  wire [7:0] w;\n"
+      "  assign w = 8'h55;\n"
+      "  initial begin\n"
+      "    force {a, {b, c}} = x; #1 $display(\"%h%h%h\", a, b, c);\n"
+      "    x = 291.5; #1 $display(\"%h%h%h\", a, b, c);\n"
+      "    release {a, {b, c}};\n"
+      "    assign {a, {b, c}} = n; #1 $display(\"%h%h%h\", a, b, c);\n"
+      "    n = 35.5; #1 $display(\"%h%h%h\", a, b, c);\n"
+      "    deassign {a, {b, c}};\n"
+      "    force w[7:4] = x; #1 $display(\"%h\", w);\n"
+      "    x = -2.5; #1 $display(\"%h\", w);\n"
+      "    release w[7:4]; #1 $display(\"%h\", w);\n"
+      "  end\n"
+      "endmodule\n",
+      "003\n124\nffe\n024\n45\nd5\n55\n");
+}
+
+TEST(RealConversionSim,
+     ARealContinuouslyAssignedToSelectsAndConcatenationsRounds) {
+  ExpectPrinted(
+      "module t;\n"
+      "  real r = 2.7;\n"
+      "  shortreal q = 18.5;\n"
+      "  wire [7:0] s;\n"
+      "  wire [1:0] o;\n"
+      "  wire [3:0] a, b, c, g, h;\n"
+      "  logic [7:0] v, u;\n"
+      "  logic [3:0] d, e;\n"
+      "  assign s[7:4] = r;\n"
+      "  assign s[3 -: 4] = -1.5;\n"
+      "  assign o[0] = 0.5;\n"
+      "  assign o[1] = -0.5;\n"
+      "  assign v[7:4] = r;\n"
+      "  assign v[3:0] = 1.5;\n"
+      "  assign u[4 +: 4] = r;\n"
+      "  assign {a, {b, c}} = r;\n"
+      "  assign {d, e} = -2.5;\n"
+      "  assign {g, h} = q;\n"
+      "  task show;\n"
+      "    $display(\"%h %b %h %h %h%h%h %h%h %h%h\", s, o, v, u[7:4], a, b,\n"
+      "             c, d, e, g, h);\n"
+      "  endtask\n"
+      "  initial begin\n"
+      "    #1 show;\n"
+      "    r = 291.5; q = -1.5; #1 show;\n"
+      "    r = -1.5; #1 show;\n"
+      "  end\n"
+      "endmodule\n",
+      "3e 11 32 3 003 fd 13\n"
+      "4e 11 42 4 124 fd fe\n"
+      "ee 11 e2 e ffe fd fe\n");
+}
+
+TEST(RealConversionSim, ARealBeyond64BitsOfAConcatenationFillsWithItsSign) {
+  ExpectPrinted(
+      "module t;\n"
+      "  real r = -1.5;\n"
+      "  wire [7:0] a;\n"
+      "  wire [63:0] b;\n"
+      "  assign {a, b} = r;\n"
+      "  initial begin\n"
+      "    #1 $display(\"%h %h\", a, b);\n"
+      "    r = 2.7; #1 $display(\"%h %h\", a, b);\n"
+      "  end\n"
+      "endmodule\n",
+      "ff fffffffffffffffe\n"
+      "00 0000000000000003\n");
+}
+
+TEST(RealConversionSim, ARealDrivenOntoAnIntegralNetRoundsAndARealNetKeepsIt) {
+  ExpectPrinted(
+      "module child(input wire [7:0] p, output wire [7:0] o);\n"
+      "  assign o = p;\n"
+      "endmodule\n"
+      "module t;\n"
+      "  nettype real real_net;\n"
+      "  real r = 2.7;\n"
+      "  wire [7:0] w, o;\n"
+      "  wire signed [7:0] j = -2.5;\n"
+      "  wire [7:0] n [2];\n"
+      "  real_net m;\n"
+      "  assign w = r;\n"
+      "  assign m = r;\n"
+      "  assign n = '{1.5, r};\n"
+      "  child u(r, o);\n"
+      "  task show;\n"
+      "    $display(\"%0d %0d %0d %0d %0d %.1f\", w, j, n[0], n[1], o, m);\n"
+      "  endtask\n"
+      "  initial begin\n"
+      "    #1 show;\n"
+      "    r = 35.5; #1 show;\n"
+      "    r = -1.5; #1 show;\n"
+      "  end\n"
+      "endmodule\n",
+      "3 -3 2 3 3 2.7\n"
+      "36 -3 2 36 36 35.5\n"
+      "254 -3 2 254 254 -1.5\n");
+}
+
+TEST(RealConversionSim, ARealThatRoundsToZeroTakesTheFallingDelayOfANet) {
+  ExpectPrinted(
+      "module t;\n"
+      "  real r = 2.7;\n"
+      "  wire [7:0] w;\n"
+      "  wire [3:0] a, b;\n"
+      "  assign #(3, 7) w = r;\n"
+      "  assign #(3, 7) {a, b} = r;\n"
+      "  initial begin\n"
+      "    #10 $display(\"%0d %0d %0d\", w, a, b);\n"
+      "    r = 0.3;\n"
+      "    #5 $display(\"%0d %0d %0d\", w, a, b);\n"
+      "    #3 $display(\"%0d %0d %0d\", w, a, b);\n"
+      "  end\n"
+      "endmodule\n",
+      "3 0 3\n"
+      "3 0 3\n"
+      "0 0 0\n");
+}
+
+TEST(RealConversionSim, ARealThatChangesWithinAModulePathDelayRounds) {
+  ExpectPrinted(
+      "module t(input [7:0] a, output [7:0] q);\n"
+      "  assign q = a * 1.25;\n"
+      "  specify\n"
+      "    (a *> q) = 5;\n"
+      "  endspecify\n"
+      "  initial begin\n"
+      "    force a = 0;\n"
+      "    #20 force a = 2;\n"
+      "    #2 force a = 3;\n"
+      "    #4 $display(\"%0d\", q);\n"
+      "    #2 $display(\"%0d\", q);\n"
+      "  end\n"
+      "endmodule\n",
+      "0\n4\n");
+}
+
 }  // namespace

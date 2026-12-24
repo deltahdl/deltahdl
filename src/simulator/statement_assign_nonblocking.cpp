@@ -406,6 +406,7 @@ static void ScheduleConcatNba(const Stmt* stmt, const Logic4Vec& rhs_val,
                               uint64_t delay_ticks, SimContext& ctx,
                               Arena& arena) {
   const Expr* lhs = UnwrapTypedPattern(stmt->lhs);
+  const Logic4Vec kStored = RoundedForConcatLhs(stmt->lhs, rhs_val, ctx, arena);
   uint32_t bit_offset = 0;
   for (auto it = lhs->elements.rbegin(); it != lhs->elements.rend(); ++it) {
     Expr* el = *it;
@@ -415,7 +416,7 @@ static void ScheduleConcatNba(const Stmt* stmt, const Logic4Vec& rhs_val,
       continue;
     }
     NbaSample part;
-    part.value = ExtractBitField(arena, rhs_val, bit_offset, width);
+    part.value = ExtractBitField(arena, kStored, bit_offset, width);
     bit_offset += width;
     if (NamesSelectedElementMember(el)) {
       ScheduleDeferredLhsWrite({el, part.value, PerformBlockingAssign},
@@ -447,7 +448,7 @@ static bool SetupCharacterNbaCallback(const NbaWrite& write, const Expr* index,
   Variable* var = write.var;
   Arena& arena = write.arena;
   const auto kAt = static_cast<uint32_t>(kIndex.ToUint64());
-  const auto kByte = static_cast<uint8_t>(write.rhs_val.ToUint64() & 0xFFU);
+  const uint8_t kByte = CharacterStoredBy(write.rhs_val, arena);
   write.event->callback = [var, kAt, kByte, &arena]() {
     StringWriteByte(var, kAt, kByte, arena);
     var->NotifyWatchers();

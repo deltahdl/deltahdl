@@ -43,9 +43,10 @@ static void WriteOwnedBits(Variable* var, const Logic4Vec& val,
     bool whole = spec.window.src_width == 0;
     uint32_t src_lo = whole ? 0 : spec.window.src_lo;
     uint32_t src_width = whole ? spec.window.dst_width : spec.window.src_width;
-    Logic4Vec src = val.width < src_lo + src_width
-                        ? ResizeToWidth(val, src_lo + src_width, arena)
-                        : val;
+    Logic4Vec src =
+        val.is_real || val.width < src_lo + src_width
+            ? ConvertRealForKnownLhs(val, false, src_lo + src_width, arena)
+            : val;
     Logic4Vec updated = ExtractBitField(arena, var->value, 0, var->value.width);
     DepositBitField(updated, spec.window.dst_lo,
                     ExtractBitField(arena, src, src_lo, src_width),

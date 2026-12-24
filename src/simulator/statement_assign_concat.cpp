@@ -288,6 +288,12 @@ static void WriteConcatLhsElement(const Expr* el, Logic4Vec& slice,
   var->NotifyWatchers();
 }
 
+Logic4Vec RoundedForConcatLhs(const Expr* lhs, const Logic4Vec& rhs_val,
+                              SimContext& ctx, Arena& arena) {
+  if (!rhs_val.is_real) return rhs_val;
+  return RoundedIfReal(rhs_val, LhsContextWidth(lhs, ctx, arena), arena);
+}
+
 static void UnpackConcatLhs(const Expr* lhs, const Logic4Vec& rhs_val,
                             SimContext& ctx, Arena& arena) {
   uint32_t bit_offset = 0;
@@ -312,7 +318,8 @@ static void UnpackConcatLhs(const Expr* lhs, const Logic4Vec& rhs_val,
 bool TryUnpackConcatLhs(const Expr* lhs, const Logic4Vec& rhs_val,
                         SimContext& ctx, Arena& arena) {
   if (!IsConcatLhs(lhs)) return false;
-  UnpackConcatLhs(UnwrapTypedPattern(lhs), rhs_val, ctx, arena);
+  UnpackConcatLhs(UnwrapTypedPattern(lhs),
+                  RoundedForConcatLhs(lhs, rhs_val, ctx, arena), ctx, arena);
   return true;
 }
 

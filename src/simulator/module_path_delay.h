@@ -39,6 +39,7 @@ struct ModulePathDrive {
   uint64_t distributed_ticks;
   std::function<void(const Logic4Vec&)> commit;
   bool at_port = false;
+  bool rounds_reals = false;
 };
 
 ModulePathDelay SelectModulePathDelay(const ModulePathDrive& drive,

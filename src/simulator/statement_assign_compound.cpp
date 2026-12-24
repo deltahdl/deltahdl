@@ -68,6 +68,7 @@ void ApplyCompoundAssignOp(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   } else if (stmt->lhs->kind == ExprKind::kSelect) {
     if (auto* elem = TryResolveArrayElement(stmt->lhs, ctx)) {
       auto result = EvalBinaryOp(base_op, elem->value, actual_rhs, arena);
+      result = ConvertRealOnAssign(result, stmt->lhs, *elem, ctx, arena);
       WriteVar(elem, result, arena);
     } else {
       AllocateAssocEntryForModify(stmt->lhs, ctx, arena);

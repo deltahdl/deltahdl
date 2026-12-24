@@ -44,6 +44,12 @@ Logic4Vec ConvertRealOnAssign(const Logic4Vec& rhs_val, const Expr* lhs,
 Logic4Vec ConvertRealForKnownLhs(Logic4Vec rhs_val, bool lhs_is_real,
                                  uint32_t target_width, Arena& arena);
 
+Logic4Vec RoundedIfReal(const Logic4Vec& val, uint32_t width, Arena& arena);
+
+inline constexpr uint32_t kRoundedRealWidth = 64;
+
+uint8_t CharacterStoredBy(const Logic4Vec& val, Arena& arena);
+
 bool NamesRealTarget(const Expr* lhs, const Variable& var, SimContext& ctx);
 
 Logic4Vec ValueHeldBy(const Variable& var, bool is_real, const Logic4Vec& val,
@@ -204,6 +210,9 @@ bool TryUnpackConcatLhs(const Expr* lhs, const Logic4Vec& rhs_val,
                         SimContext& ctx, Arena& arena);
 
 uint32_t LhsContextWidth(const Expr* lhs, SimContext& ctx, Arena& arena);
+
+Logic4Vec RoundedForConcatLhs(const Expr* lhs, const Logic4Vec& rhs_val,
+                              SimContext& ctx, Arena& arena);
 
 void CopyTagChain(std::string src, std::string dst,
                   const StructTypeInfo* layout, SimContext& ctx, Arena& arena);
