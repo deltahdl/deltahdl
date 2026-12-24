@@ -1,5 +1,4 @@
 import argparse
-import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -92,29 +91,3 @@ def test_the_list_command_for_a_label_asks_for_that_label() -> None:
 def test_the_list_command_leaves_out_a_skipped_label() -> None:
     command = autopilot.list_command("bylabel", options(label="a", skip_label=["needs decision"]))
     assert command[-1].startswith('map(select(all(.labels[]; .name != "needs decision"))) | ')
-
-
-@pytest.mark.parametrize(
-    ("error", "expected"),
-    [
-        (subprocess.CalledProcessError(1, ["gh", "x"], stderr="no network\n"), "gh x: no network"),
-        (subprocess.CalledProcessError(1, ["gh", "x"]), "gh x: exit status 1"),
-        (
-            subprocess.TimeoutExpired(["gh", "x"], 5),
-            "gh x: no answer before the end check's 100-second budget ran out",
-        ),
-        (ValueError("bad"), "ValueError: bad"),
-    ],
-)
-def test_a_failure_is_described_by_its_cause(error: Exception, expected: str) -> None:
-    assert autopilot.describe(error) == expected
-
-
-@pytest.mark.parametrize(("attempts", "expected"), [(1, "1 try;"), (2, "2 tries;")])
-def test_a_failed_end_check_says_how_often_it_tried(attempts: int, expected: str) -> None:
-    assert str(autopilot.EndCheckFailed(attempts, ValueError("bad"))).startswith(expected)
-
-
-def test_gh_is_not_started_once_the_time_is_up() -> None:
-    with pytest.raises(subprocess.TimeoutExpired):
-        autopilot.gh(["issue", "list"], deadline=0)

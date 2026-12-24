@@ -3,30 +3,18 @@ import json
 import re
 import subprocess
 import sys
-import time
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
-import red_runs
 import rules
 
 State = rules.Event
 Held = dict[str, list[str]]
 
 STATE_NAME = "autopilot.json"
-TERMINAL = {"completed", "failed", "killed", "stopped", "cancelled", "canceled", "error"}
 WAITING_LABELS = {rules.DECISION_LABEL}
-RETRY_DELAYS = (2, 4, 8, 16, 32)
-END_CHECK_BUDGET = 100
 ITEM_NUMBER = re.compile(r"#(\d+)$")
-END_CHECK_ERRORS = (
-    subprocess.CalledProcessError,
-    subprocess.TimeoutExpired,
-    OSError,
-    ValueError,
-    KeyError,
-)
 
 GROUPING = (
     "Before solving, choose what to work next: the first listed issue, then each listed issue whose"
@@ -55,10 +43,6 @@ PUSHING = (
     " pushed, each named as the verdict writes it in the commit that fixes it. Close each"
     " finished issue once a clean run shows it. The hooks start the judge of each push. While it"
     " watches, everything but the next push goes on, the list included."
-)
-FINDINGS = (
-    "First fix and push every finding push_state.md still lists, filing an issue for any that has"
-    " none; leave only one labelled 'needs decision'."
 )
 RECONCILE = (
     "Work each Reconcile issue first, fixing what its reading finds, as the autopilot skill's"
@@ -165,14 +149,8 @@ def save(scratch: Path | str, state: State) -> None:
     state_path(scratch).write_text(json.dumps(state, indent=2) + "\n")
 
 
-def gh(arguments: Sequence[str], deadline: float | None = None) -> str:
-    command = ["gh", *arguments]
-    timeout = None if deadline is None else deadline - time.monotonic()
-    if timeout is not None and timeout <= 0:
-        raise subprocess.TimeoutExpired(command, 0)
-    return subprocess.run(
-        command, capture_output=True, text=True, check=True, timeout=timeout
-    ).stdout
+def gh(arguments: Sequence[str]) -> str:
+    return subprocess.run(["gh", *arguments], capture_output=True, text=True, check=True).stdout
 
 
 def list_command(form: str, args: argparse.Namespace) -> list[str]:
@@ -250,19 +228,19 @@ def add_group(args: argparse.Namespace) -> None:
     print(json.dumps(state["group"]))
 
 
-def group_left(state: State, deadline: float | None = None) -> list[str]:
+def group_left(state: State) -> list[str]:
     left = []
     skip = set(state.get("skip_labels", []))
     for number in state["group"]:
-        info = json.loads(gh(["issue", "view", str(number), "--json", "state,labels"], deadline))
+        info = json.loads(gh(["issue", "view", str(number), "--json", "state,labels"]))
         labels = {label["name"] for label in info["labels"]}
         if info["state"] != "CLOSED" and not labels & skip:
             left.append(f"#{number}")
     return left
 
 
-def list_left(state: State, deadline: float | None = None) -> list[str]:
-    output = gh(state["list_command"], deadline).strip()
+def list_left(state: State) -> list[str]:
+    output = gh(state["list_command"]).strip()
     if state["form"] == "bysubclause":
         return output.splitlines()
     parsed = json.loads(output)
@@ -279,10 +257,10 @@ def list_left(state: State, deadline: float | None = None) -> list[str]:
     return [f"#{entry['number']}" for entry in parsed]
 
 
-def remaining(state: State, deadline: float | None = None) -> list[str]:
+def remaining(state: State) -> list[str]:
     if state.get("group"):
-        return group_left(state, deadline)
-    return list_left(state, deadline)
+        return group_left(state)
+    return list_left(state)
 
 
 def researched(entry: dict[str, Any]) -> bool:
@@ -291,17 +269,14 @@ def researched(entry: dict[str, Any]) -> bool:
     )
 
 
-def blockers(number: str, waiting: set[str], deadline: float | None = None) -> list[str]:
+def blockers(number: str, waiting: set[str]) -> list[str]:
     listing = json.loads(
-        gh(
-            [
-                "api",
-                f"repos/{{owner}}/{{repo}}/issues/{number}/dependencies/blocked_by",
-                "--jq",
-                "[.[] | {number, state, labels: [.labels[].name], body}]",
-            ],
-            deadline,
-        )
+        gh([
+            "api",
+            f"repos/{{owner}}/{{repo}}/issues/{number}/dependencies/blocked_by",
+            "--jq",
+            "[.[] | {number, state, labels: [.labels[].name], body}]",
+        ])
     )
     return [
         f"#{entry['number']}"
@@ -310,14 +285,14 @@ def blockers(number: str, waiting: set[str], deadline: float | None = None) -> l
     ]
 
 
-def held_for_a_person(state: State, left: Iterable[str], deadline: float | None = None) -> Held:
+def held_for_a_person(state: State, left: Iterable[str]) -> Held:
     waiting = WAITING_LABELS | set(state.get("skip_labels", []))
     held: Held = {}
     for item in left:
         number = ITEM_NUMBER.search(item)
         if number is None:
             raise ValueError(f"the work-left item {item!r} names no issue number")
-        found = blockers(number.group(1), waiting, deadline)
+        found = blockers(number.group(1), waiting)
         if not found:
             return {}
         held[item] = found
@@ -346,136 +321,7 @@ def stop(args: argparse.Namespace) -> None:
     print(rules.REMINDER_OFF_RULES)
 
 
-def block(reason: str) -> None:
-    print(json.dumps({"decision": "block", "reason": reason}))
-
-
-def describe(error: Exception) -> str:
-    if isinstance(error, subprocess.CalledProcessError):
-        detail = (error.stderr or "").strip() or f"exit status {error.returncode}"
-        return f"{' '.join(error.cmd)}: {detail}"
-    if isinstance(error, subprocess.TimeoutExpired):
-        return (
-            f"{' '.join(error.cmd)}: no answer before the end check's {END_CHECK_BUDGET}-second"
-            " budget ran out"
-        )
-    return f"{type(error).__name__}: {error}"
-
-
-class EndCheckFailed(Exception):
-    def __init__(self, attempts: int, error: Exception) -> None:
-        super().__init__(
-            f"{attempts} {'try' if attempts == 1 else 'tries'}; the last failed with"
-            f" {describe(error)}"
-        )
-
-
-def end_check(state: State, deadline: float) -> tuple[list[str], Held]:
-    left = remaining(state, deadline)
-    return left, (held_for_a_person(state, left, deadline) if left else {})
-
-
-def end_check_with_retries(state: State) -> tuple[list[str], Held]:
-    deadline = time.monotonic() + END_CHECK_BUDGET
-    delays = list(RETRY_DELAYS)
-    while True:
-        try:
-            return end_check(state, deadline)
-        except END_CHECK_ERRORS as error:
-            if not delays or time.monotonic() + delays[0] >= deadline:
-                raise EndCheckFailed(len(RETRY_DELAYS) - len(delays) + 1, error) from error
-        time.sleep(delays.pop(0))
-
-
-def ci_fails(root: Path, state: State) -> bool:
-    try:
-        job = red_runs.sole_job(root, skipped(state))
-    except red_runs.Unreadable as error:
-        print(
-            json.dumps({
-                "systemMessage": (
-                    f"Autopilot cannot read what the last verdict of judge_run.py listed ({error}),"
-                    " so it cannot tell whether CI passes. The turn ends here rather than looping;"
-                    f" {red_runs.record_path(root)} has to be mended by hand."
-                )
-            })
-        )
-        return True
-    if job is not None:
-        block(f"Autopilot's list waits. {job} Continue with the next step now.")
-    return job is not None
-
-
-def hook_stop() -> None:
-    data = json.load(sys.stdin)
-    scratch = data.get("scratchpad_dir")
-    state = load(scratch)
-    if state is None or red_runs.running(rules.project_dir(data)):
-        return
-    tasks = data.get("background_tasks")
-    if not isinstance(tasks, list) or not all(
-        isinstance(task, dict) and isinstance(task.get("status"), str) for task in tasks
-    ):
-        print(
-            json.dumps({
-                "systemMessage": (
-                    "Autopilot's Stop hook cannot tell whether a background command runs: the"
-                    f" event's background_tasks is {json.dumps(tasks)[:200]}, not a list of tasks"
-                    " that each carry a status. Claude Code leaves the field out when it cannot"
-                    " reach its task registry. The turn ends here rather than looping; the check"
-                    " runs again at the end of the next turn."
-                )
-            })
-        )
-        return
-    root = rules.project_dir(data)
-    if any(task["status"].lower() not in TERMINAL for task in tasks) or ci_fails(root, state):
-        return
-    try:
-        left, held = end_check_with_retries(state)
-    except EndCheckFailed as failure:
-        print(
-            json.dumps({
-                "systemMessage": (
-                    f"Autopilot's end check failed after {failure}. The turn ends here rather than"
-                    " looping. Autopilot stays on, and the check runs again at the end of the next"
-                    " turn, whether the continue reminder or you start it."
-                )
-            })
-        )
-        return
-    waiting = red_runs.left_out(red_runs.record_path(root), skipped(state))
-    told = f"{waiting} Name them in the report, since CI fails until each is decided."
-    told = told if waiting else ""
-    if held:
-        state_path(scratch).unlink(missing_ok=True)
-        waits = "; ".join(f"{item} blocked by {', '.join(by)}" for item, by in held.items())
-        block(
-            f"Autopilot ({state['form']}) has stopped: every issue left waits on a person"
-            f" ({waits}). It takes on no new issue. {rules.REMINDER_OFF_RULES} {FINDINGS} Then"
-            " report what the run finished and what each issue it left open waits on, and wait for"
-            f" the user.{told}"
-        )
-        return
-    if left:
-        shown = ", ".join(left[:12]) + (" …" if len(left) > 12 else "")
-        block(
-            f"Autopilot ({state['form']}) has work left: {shown}. {state['loop']} Continue with the"
-            " next step now."
-        )
-        return
-    state_path(scratch).unlink(missing_ok=True)
-    block(
-        f"Autopilot ({state['form']}) is finished: nothing it covers is left open. It takes on no"
-        f" new issue. {rules.REMINDER_OFF_RULES} {FINDINGS} Then report what the run finished and"
-        f" what it left open, and wait for the user.{told}"
-    )
-
-
 def main() -> None:
-    if sys.argv[1:] == ["hook-stop"]:
-        hook_stop()
-        return
     parser = argparse.ArgumentParser(prog="autopilot.py")
     commands = parser.add_subparsers(dest="command", required=True)
     begin = commands.add_parser("start")
