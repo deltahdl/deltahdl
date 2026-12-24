@@ -204,4 +204,19 @@ TEST(Stacktrace, AnInterfaceFunctionFrameIsInTheStack) {
   EXPECT_NE(out.find("intf_trace"), std::string::npos) << out;
 }
 
+TEST(Stacktrace, AnotherProcesssWaitingTaskIsNotNamed) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  task hold; #5; $display(\"%s\", $stacktrace); endtask\n"
+                 "  initial hold;\n"
+                 "  string trace;\n"
+                 "  initial #1 begin trace = $stacktrace; $display(\"[%s]\", "
+                 "trace); end\n"
+                 "endmodule\n",
+                 f),
+      "[]\nhold\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

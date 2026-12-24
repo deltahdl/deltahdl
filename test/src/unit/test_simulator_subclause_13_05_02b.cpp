@@ -629,4 +629,31 @@ TEST(PassByRef, AnArrayOfTwoDimensionsIsPassedByReference) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(PassByRef, ElementsHeldByTwoWaitingTasksAreEachWrittenBack) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  int q [$] = '{0, 0};\n"
+                 "  int a [int] = '{1: 0, 2: 0};\n"
+                 "  task automatic add(ref int r, input int d1, d2);\n"
+                 "    #d1 r = r + 1;\n"
+                 "    #d2 r = r + 1;\n"
+                 "  endtask\n"
+                 "  initial begin\n"
+                 "    fork\n"
+                 "      add(q[0], 1, 1);\n"
+                 "      add(q[1], 1, 3);\n"
+                 "    join\n"
+                 "    fork\n"
+                 "      add(a[1], 1, 1);\n"
+                 "      add(a[2], 1, 3);\n"
+                 "    join\n"
+                 "    $display(\"%0d %0d %0d %0d\", q[0], q[1], a[1], a[2]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "2 2 2 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

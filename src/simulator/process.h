@@ -16,6 +16,7 @@
 #include "parser/ast_stmt.h"
 #include "simulator/exec_task.h"
 #include "simulator/scope.h"
+#include "simulator/sim_context_types.h"
 
 namespace delta {
 
@@ -166,6 +167,9 @@ struct Process {
   std::vector<std::string_view> saved_named_scopes;
   std::vector<ClassObject*> saved_this_stack;
   std::vector<const ClassTypeInfo*> saved_method_class_stack;
+  std::vector<std::string_view> saved_func_names;
+  std::vector<std::vector<QueueRefBinding>> saved_queue_refs;
+  std::vector<std::vector<AssocRefBinding>> saved_assoc_refs;
   std::vector<std::string> caller_inst_prefixes;
   std::vector<std::string> caller_gen_block_names;
   std::vector<std::vector<std::string>> caller_gen_prefixes;

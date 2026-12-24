@@ -494,17 +494,26 @@ void SimContext::SwitchScopesTo(Process* proc) {
     current_process_->saved_named_scopes = std::move(active_scope_stack_);
     current_process_->saved_this_stack = std::move(this_stack_);
     current_process_->saved_method_class_stack = std::move(method_class_stack_);
+    current_process_->saved_func_names = std::move(func_name_stack_);
+    current_process_->saved_queue_refs = std::move(queue_ref_stack_);
+    current_process_->saved_assoc_refs = std::move(assoc_ref_stack_);
   }
   if (proc) {
     scope_stack_ = std::move(proc->saved_scope_stack);
     active_scope_stack_ = std::move(proc->saved_named_scopes);
     this_stack_ = std::move(proc->saved_this_stack);
     method_class_stack_ = std::move(proc->saved_method_class_stack);
+    func_name_stack_ = std::move(proc->saved_func_names);
+    queue_ref_stack_ = std::move(proc->saved_queue_refs);
+    assoc_ref_stack_ = std::move(proc->saved_assoc_refs);
   } else {
     scope_stack_.clear();
     active_scope_stack_.clear();
     this_stack_.clear();
     method_class_stack_.clear();
+    func_name_stack_.clear();
+    queue_ref_stack_.clear();
+    assoc_ref_stack_.clear();
   }
   current_process_ = proc;
   g_park_slot = proc != nullptr ? &proc->park : nullptr;
@@ -515,6 +524,7 @@ void SimContext::CopyCarriedStacksTo(Process& child) const {
   child.saved_this_stack = this_stack_;
   child.saved_method_class_stack = method_class_stack_;
   child.saved_scope_stack = scope_stack_;
+  child.saved_func_names = func_name_stack_;
   if (!child.stand_in) scheduler_.NoteCarrier(&child);
 }
 

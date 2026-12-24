@@ -224,4 +224,40 @@ TEST(TaskMemorySim, StaticTaskQueueLocalRetainsValue) {
   EXPECT_EQ(val, 2u);
 }
 
+TEST(TaskMemorySim,
+     ABlocksStaticVariableIsKeptWhileAnotherProcessWaitsInATask) {
+  EXPECT_EQ(RunAndGet("module t;\n"
+                      "  int n;\n"
+                      "  task automatic hold();\n"
+                      "    #100;\n"
+                      "  endtask\n"
+                      "  initial hold();\n"
+                      "  initial #1 repeat (3) begin\n"
+                      "    int x;\n"
+                      "    x = x + 1;\n"
+                      "    n = x;\n"
+                      "  end\n"
+                      "endmodule\n",
+                      "n"),
+            3u);
+}
+
+TEST(TaskMemorySim, AForkedBranchOfAnAutomaticTaskHasAutomaticVariables) {
+  EXPECT_EQ(RunAndGet("module t;\n"
+                      "  int n;\n"
+                      "  task automatic start();\n"
+                      "    fork\n"
+                      "      #1 repeat (3) begin\n"
+                      "        int x;\n"
+                      "        x = x + 1;\n"
+                      "        n = x;\n"
+                      "      end\n"
+                      "    join_none\n"
+                      "  endtask\n"
+                      "  initial start();\n"
+                      "endmodule\n",
+                      "n"),
+            1u);
+}
+
 }  // namespace
