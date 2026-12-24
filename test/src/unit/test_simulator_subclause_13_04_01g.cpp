@@ -271,10 +271,12 @@ TEST(NestedArrayReturnSim, APoppedElementBringsItsRows) {
       "module t;\n"
       "  int deep [$][$][$] = '{'{'{1, 2}, '{3}}, '{'{4}}, '{'{5, 6}, '{7}}};\n"
       "  int cubes [$][2][2] = '{'{'{1, 2}, '{3, 4}}, '{'{5, 6}, '{7, 8}}};\n"
+      "  int tables [$][2][2] = '{'{'{1, 2}, '{3, 4}}, '{'{5, 6}, '{7, 8}}};\n"
       "  int one [$] = '{9};\n"
       "  int r [$][$];\n"
       "  int w [$][2];\n"
       "  int m [2][2];\n"
+      "  int pair [2] = '{9, 10};\n"
       "  initial begin\n"
       "    r = deep.pop_front(); $display(\"%p %0d\", r, deep.size());\n"
       "    r = {deep.pop_back(), one}; $display(\"%p %0d\", r, deep.size());\n"
@@ -283,6 +285,8 @@ TEST(NestedArrayReturnSim, APoppedElementBringsItsRows) {
       "    w = cubes.pop_front(); $display(\"%p %0d\", w, cubes.size());\n"
       "    m = cubes.pop_back(); $display(\"%p %0d\", m, cubes.size());\n"
       "    w = cubes.pop_front(); $display(\"%p %0d\", w, cubes.size());\n"
+      "    w = {tables.pop_back(), pair};\n"
+      "    $display(\"%p %0d\", w, tables.size());\n"
       "  end\n"
       "endmodule\n",
       "'{'{1, 2}, '{3}} 2\n"
@@ -291,7 +295,8 @@ TEST(NestedArrayReturnSim, APoppedElementBringsItsRows) {
       "'{} 0\n"
       "'{'{1, 2}, '{3, 4}} 1\n"
       "'{'{5, 6}, '{7, 8}} 0\n"
-      "'{'{0, 0}, '{0, 0}} 0\n");
+      "'{'{0, 0}, '{0, 0}} 0\n"
+      "'{'{5, 6}, '{7, 8}, '{9, 10}} 1\n");
 }
 
 TEST(NestedArrayReturnSim, RowsOfStringsAndHandlesComeBack) {
