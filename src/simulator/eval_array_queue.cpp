@@ -22,6 +22,7 @@
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
+#include "simulator/operand_type.h"
 #include "simulator/queue_bound.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -241,9 +242,11 @@ static QueueCall ResolveQueueCall(const Expr* expr, SimContext& ctx,
 }
 
 bool PopsQueueOfArrays(const Expr* call, SimContext& ctx, Arena& arena) {
-  const QueueCall kCall = ResolveQueueCall(call, ctx, arena);
-  return kCall.queue != nullptr && kCall.queue->elements_are_queues &&
-         (kCall.method == "pop_front" || kCall.method == "pop_back");
+  if (!SelectsNamedMember(call->lhs) || !PopsAnElement(call->lhs->rhs->text)) {
+    return false;
+  }
+  const QueueObject* popped = ResolveQueueCall(call, ctx, arena).queue;
+  return popped != nullptr && popped->elements_are_queues;
 }
 
 bool CollectPoppedArray(const Expr* expr, SimContext& ctx, Arena& arena,

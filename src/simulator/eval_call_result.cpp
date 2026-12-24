@@ -18,6 +18,7 @@
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
 #include "simulator/covergroup_instance.h"
+#include "simulator/declared_class_key.h"
 #include "simulator/dyn_struct_member.h"
 #include "simulator/element_queue_rows.h"
 #include "simulator/eval_array.h"
@@ -31,6 +32,7 @@
 #include "simulator/eval_member_path.h"
 #include "simulator/eval_select_assoc.h"
 #include "simulator/evaluation.h"
+#include "simulator/operand_type.h"
 #include "simulator/returned_rows.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -206,7 +208,13 @@ const ModuleItem* ScopedClassMethod(const Expr* access, SimContext& ctx,
 const ModuleItem* MemberCallMethod(const Expr* access, SimContext& ctx,
                                    Arena& arena) {
   if (access->is_scope_resolution) return ScopedClassMethod(access, ctx, arena);
-  if (!IsHandleNamePath(access->lhs)) return nullptr;
+  if (!IsHandleNamePath(access->lhs)) {
+    if (ArrayOperandOf(access->lhs, ctx).dims > 0) return nullptr;
+    InstanceMethodInfo declared;
+    FindMethodAlong(DeclaredClassOfHandle(access->lhs, ctx), access->rhs->text,
+                    declared);
+    return declared.method;
+  }
   const ClassObject* obj =
       ctx.GetClassObject(EvalExpr(access->lhs, ctx, arena).ToUint64());
   const ClassTypeInfo* owner = nullptr;
@@ -279,9 +287,17 @@ bool TryElementOfCallResultMember(const Expr* expr, SimContext& ctx,
 }  // namespace
 
 const ClassTypeInfo* CallResultClass(const Expr* call, SimContext& ctx) {
-  const ModuleItem* func = CalledSubroutine(call, ctx, ctx.GetArena());
-  return func != nullptr ? ctx.FindClassType(func->return_type.type_name)
-                         : nullptr;
+  Arena& arena = ctx.GetArena();
+  if (const ModuleItem* func = CalledSubroutine(call, ctx, arena)) {
+    return ctx.FindClassType(DeclaredClassKey(
+        func->return_array_dims.empty() ? func->return_type
+                                        : func->return_array_elem_type,
+        ctx, arena));
+  }
+  return SelectsNamedMember(call->lhs) &&
+                 GivesElementsOfReceiver(call->lhs->rhs->text)
+             ? DeclaredClassOfHandle(call->lhs->lhs, ctx)
+             : nullptr;
 }
 
 const StructTypeInfo* CallResultStructLayout(const Expr* call, SimContext& ctx,
@@ -326,12 +342,27 @@ static const Expr* HeldReceiverSide(const Expr* expr) {
              : nullptr;
 }
 
+static bool RunsABodyOrPops(const Expr* call, SimContext& ctx, Arena& arena) {
+  return CallsDeclaredSubroutine(call, ctx, arena) ||
+         (SelectsNamedMember(call->lhs) && PopsAnElement(call->lhs->rhs->text));
+}
+
+static const Expr* CallHeldFor(const Expr* expr, SimContext& ctx,
+                               Arena& arena) {
+  if (const Expr* side = HeldReceiverSide(expr))
+    return CallReceiverStartsAt(side);
+  if (expr->kind != ExprKind::kSelect) return nullptr;
+  const Expr* call = CallReceiverStartsAt(expr->base);
+  return call != nullptr && call->kind == ExprKind::kCall &&
+                 RunsABodyOrPops(call, ctx, arena)
+             ? call
+             : nullptr;
+}
+
 CallResultReceiverScope::CallResultReceiverScope(const Expr* call,
                                                  SimContext& ctx, Arena& arena)
     : ctx_(ctx) {
-  const Expr* side = HeldReceiverSide(call);
-  if (side == nullptr) return;
-  const Expr* base = CallReceiverStartsAt(side);
+  const Expr* base = CallHeldFor(call, ctx, arena);
   if (base == nullptr || base == Register().held_base) return;
   std::optional<ReturnedAggregate> returned;
   const StructTypeInfo* layout = nullptr;

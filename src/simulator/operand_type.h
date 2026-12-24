@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 #include <vector>
 
 #include "elaborator/typename_writer.h"
@@ -31,6 +32,10 @@ ArrayOperand ArrayOperandOf(const Expr* operand, SimContext& ctx);
 size_t LeavesOfElement(const ArrayOperand& array);
 
 bool StartsAtCall(const Expr* operand);
+
+bool PopsAnElement(std::string_view method);
+
+bool GivesElementsOfReceiver(std::string_view method);
 
 OperandType DeclaredOperandType(const Expr* operand, SimContext& ctx);
 

@@ -263,7 +263,7 @@ NamedOperand ArrayMethodOperand(const Expr& access, const Expr* with,
   const ArrayOperand kReceiver = ArrayOperandOf(access.lhs, ctx);
   if (kReceiver.dims == 0) return {};
   const std::string_view kMethod = access.rhs->text;
-  const bool kPops = kMethod == "pop_front" || kMethod == "pop_back";
+  const bool kPops = PopsAnElement(kMethod);
   NamedOperand result;
   if (kPops || PicksElements(kMethod)) {
     result.unpacked = kReceiver.dims - (kPops ? 1 : 0);
@@ -486,6 +486,14 @@ size_t LeavesOfElement(const ArrayOperand& array) {
 bool StartsAtCall(const Expr* operand) {
   while (operand->kind == ExprKind::kSelect) operand = operand->base;
   return operand->kind == ExprKind::kCall;
+}
+
+bool PopsAnElement(std::string_view method) {
+  return method == "pop_front" || method == "pop_back";
+}
+
+bool GivesElementsOfReceiver(std::string_view method) {
+  return PopsAnElement(method) || PicksElements(method);
 }
 
 OperandType DeclaredOperandType(const Expr* operand, SimContext& ctx) {

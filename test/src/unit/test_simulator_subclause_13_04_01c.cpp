@@ -286,4 +286,139 @@ TEST(ImplicitVariableSim, AnIndexOutsideTheBoundsOfACallsTypeReadsNoElement) {
       "0 0 0 0\n");
 }
 
+constexpr const char* kArrayMethodDesign =
+    "module t;\n"
+    "  typedef int iq_t [$];\n"
+    "  typedef int im_t [string];\n"
+    "  int calls, made;\n"
+    "  im_t names;\n"
+    "  class C;\n"
+    "    int base;\n"
+    "    int past [$] = '{4, 6};\n"
+    "    C peer;\n"
+    "    C kids [$];\n"
+    "    function new(int b); base = b; endfunction\n"
+    "    virtual function iq_t m();\n"
+    "      calls++;\n"
+    "      return '{base, base + 1};\n"
+    "    endfunction\n"
+    "    function int one(); calls++; return base; endfunction\n"
+    "    function im_t tab(); calls++; return names; endfunction\n"
+    "    function C me(); return this; endfunction\n"
+    "    function iq_t size(); return '{8, 8, 8}; endfunction\n"
+    "  endclass\n"
+    "  class D extends C;\n"
+    "    function new(int b); super.new(b); endfunction\n"
+    "    virtual function iq_t m();\n"
+    "      calls++;\n"
+    "      return '{base, 0, base};\n"
+    "    endfunction\n"
+    "  endclass\n"
+    "  C ha [2];\n"
+    "  C hq [$];\n"
+    "  C hs [string];\n"
+    "  D d = new(5);\n"
+    "  function C mk(); made++; return ha[0]; endfunction\n"
+    "  int q [$];\n"
+    "  int e [];\n"
+    "  int f [3];\n"
+    "  int x;\n"
+    "  task show();\n"
+    "    $display(\"%p %0d %0d\", q, calls, made);\n"
+    "    calls = 0;\n"
+    "    made = 0;\n"
+    "  endtask\n"
+    "  initial begin\n"
+    "    ha[0] = new(1);\n"
+    "    ha[0].peer = d;\n"
+    "    ha[1] = d;\n"
+    "    hq.push_back(ha[0]);\n"
+    "    hs[\"k\"] = d;\n"
+    "    names[\"k\"] = 7;\n";
+
+void ExpectPrintedByArrayMethods(const std::string& body,
+                                 const std::string& expected) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(kArrayMethodDesign + body + "  end\nendmodule\n", f),
+            expected);
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ImplicitVariableSim, AnElementsMethodGivesTheWholeArrayItReturns) {
+  ExpectPrintedByArrayMethods(
+      "    q = ha[0].m(); show();\n"
+      "    q = ha[1].m(); show();\n"
+      "    q = hq[0].m(); show();\n"
+      "    q = hs[\"k\"].m(); show();\n"
+      "    q = ha[0].peer.m(); show();\n",
+      "'{1, 2} 1 0\n"
+      "'{5, 0, 5} 1 0\n"
+      "'{1, 2} 1 0\n"
+      "'{5, 0, 5} 1 0\n"
+      "'{5, 0, 5} 1 0\n");
+}
+
+TEST(ImplicitVariableSim, AMethodOfACallsObjectGivesTheWholeArrayItReturns) {
+  ExpectPrintedByArrayMethods(
+      "    q = mk().m(); show();\n"
+      "    q = mk().me().m(); show();\n"
+      "    q = mk().peer.m(); show();\n"
+      "    q = hq.pop_front().m(); show();\n"
+      "    $display(\"%0d\", hq.size());\n",
+      "'{1, 2} 1 1\n"
+      "'{1, 2} 1 1\n"
+      "'{5, 0, 5} 1 1\n"
+      "'{1, 2} 1 0\n"
+      "0\n");
+}
+
+TEST(ImplicitVariableSim, AnArrayMethodOfAnyReceiverFillsEachKindOfArray) {
+  ExpectPrintedByArrayMethods(
+      "    e = ha[0].m();\n"
+      "    f = ha[1].m();\n"
+      "    $write(\"%p %0d %0d %0d \", e, f[0], f[1], f[2]);\n"
+      "    e = mk().m();\n"
+      "    f = mk().peer.m();\n"
+      "    $display(\"%p %0d %0d %0d\", e, f[0], f[1], f[2]);\n"
+      "    calls = 0; made = 0;\n"
+      "    q = {9, ha[1].m(), mk().m()}; show();\n"
+      "    q = {ha[0].one(), ha[1].one()}; show();\n",
+      "'{1, 2} 5 0 5 '{1, 2} 5 0 5\n"
+      "'{9, 5, 0, 5, 1, 2} 2 1\n"
+      "'{1, 5} 2 0\n");
+}
+
+TEST(ImplicitVariableSim, AnArraysOwnMethodIsNotTakenForItsElementsMethod) {
+  ExpectPrintedByArrayMethods(
+      "    ha[0].kids.push_back(d);\n"
+      "    q = {mk().kids.size(), 3}; show();\n"
+      "    q = {mk().kids[0].size(), 3}; show();\n"
+      "    q = {ha[0].kids.size(), 3}; show();\n",
+      "'{1, 3} 0 1\n"
+      "'{8, 8, 8, 3} 0 1\n"
+      "'{1, 3} 0 0\n");
+}
+
+TEST(ImplicitVariableSim, ASelectOfAMethodsResultRunsTheMethodOnce) {
+  ExpectPrintedByArrayMethods(
+      "    x = ha[1].one()[2];\n"
+      "    $display(\"%0d %0d %0d\", x, calls, made);\n"
+      "    x = ha[1].one()[2:1];\n"
+      "    $display(\"%0d %0d %0d\", x, calls, made);\n"
+      "    x = mk().m()[1];\n"
+      "    $display(\"%0d %0d %0d\", x, calls, made);\n"
+      "    x = 10 + mk().peer.m()[2];\n"
+      "    $display(\"%0d %0d %0d\", x, calls, made);\n"
+      "    x = mk().tab()[\"k\"];\n"
+      "    $display(\"%0d %0d %0d\", x, calls, made);\n"
+      "    x = mk().past.pop_front()[2];\n"
+      "    $display(\"%0d %0d %0d\", x, ha[0].past.size(), made);\n",
+      "1 1 0\n"
+      "2 2 0\n"
+      "2 3 1\n"
+      "15 4 2\n"
+      "7 5 3\n"
+      "1 1 4\n");
+}
+
 }  // namespace
