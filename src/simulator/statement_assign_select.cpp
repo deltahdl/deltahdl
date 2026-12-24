@@ -11,7 +11,9 @@
 #include "common/packed_range.h"
 #include "common/types.h"
 #include "elaborator/new_placement.h"
+#include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
+#include "simulator/dyn_struct_member.h"
 #include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_function_args_internal.h"
 #include "simulator/eval_string.h"
@@ -245,6 +247,13 @@ void SizeAndOwnQueueElements(const QueueObject& q,
     elem = OwnRhsWords(SizedForQueueElement(q, elem, arena), arena);
 }
 
+static Logic4Vec NewElementDefault(const QueueObject& q, SimContext& ctx,
+                                   Arena& arena) {
+  if (!q.holds_events || q.elements_are_queues)
+    return NonexistentQueueElement(&q, arena);
+  return MakeLogic4VecVal(arena, kEventMemberHandleWidth, NewMemberEvent(ctx));
+}
+
 bool ResizeByNew(QueueObject* q, const Expr* rhs, SimContext& ctx,
                  Arena& arena) {
   if (!HasArraySize(rhs)) {
@@ -270,7 +279,7 @@ bool ResizeByNew(QueueObject* q, const Expr* rhs, SimContext& ctx,
   q->element_ids.resize(q->elements.size());
   q->elements.reserve(kCount);
   while (q->elements.size() < kCount)
-    q->elements.push_back(NonexistentQueueElement(q, arena));
+    q->elements.push_back(NewElementDefault(*q, ctx, arena));
   q->AllocateIdsForAppended();
   EnforceQueueBound(q, "new[]", rhs->range.start, ctx);
   ++q->generation;

@@ -292,7 +292,7 @@ TEST(DynamicArraySim, APackageOrUnitFixedArrayOfVariableSizeArraysHoldsEach) {
   EXPECT_FALSE(f.has_errors);
 }
 
-TEST(DynamicArraySim, DISABLED_EventElementIsTriggeredAndWaitedOn) {
+TEST(DynamicArraySim, EventElementIsTriggeredAndWaitedOn) {
   SimFixture f;
   EXPECT_EQ(
       RunCapture("module t;\n"
@@ -307,6 +307,132 @@ TEST(DynamicArraySim, DISABLED_EventElementIsTriggeredAndWaitedOn) {
                  "endmodule\n",
                  f),
       "ev 1\n");
+}
+
+TEST(DynamicArraySim, NewMakesEachEventElementAnEventOfItsOwn) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  event d [] = new[2];\n"
+          "  event f [2][];\n"
+          "  event r [][];\n"
+          "  initial begin\n"
+          "    f[1] = new[2]; r = new[2]; r[1] = new[1];\n"
+          "    fork\n"
+          "      begin @(d[0]); $display(\"d0 %0t\", $time); end\n"
+          "      begin @(d[1]); $display(\"d1 %0t\", $time); end\n"
+          "      begin @(f[1][0]); $display(\"f10 %0t\", $time); end\n"
+          "      begin @(f[1][1]); $display(\"f11 %0t\", $time); end\n"
+          "      begin @(r[1][0]); $display(\"r10 %0t\", $time); end\n"
+          "      begin\n"
+          "        #1 -> d[1]; #1 -> f[1][0]; #1 -> r[1][0]; #1 -> d[0];\n"
+          "        #1 -> f[1][1];\n"
+          "      end\n"
+          "    join\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "d1 1\nf10 2\nr10 3\nd0 4\nf11 5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DynamicArraySim, ResizingKeepsTheEventsHeldAndAddsNewOnes) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  event d [];\n"
+                       "  event kept [$];\n"
+                       "  initial begin\n"
+                       "    d = new[1];\n"
+                       "    kept.push_back(d[0]);\n"
+                       "    d = new[2](d);\n"
+                       "    fork\n"
+                       "      begin @(kept[0]); $display(\"kept %0t\", $time); "
+                       "end\n"
+                       "      begin @(d[1]); $display(\"added %0t\", $time); "
+                       "end\n"
+                       "      begin #1 -> d[0]; #1 -> d[1]; end\n"
+                       "    join\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "kept 1\nadded 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DynamicArraySim, EventElementsOfAPackageAndATaskAreTriggeredAndWaitedOn) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package p;\n"
+                 "  event pd [] = new[2];\n"
+                 "  event pq [$];\n"
+                 "endpackage\n"
+                 "module t;\n"
+                 "  import p::*;\n"
+                 "  task automatic own();\n"
+                 "    event l [];\n"
+                 "    event q [$];\n"
+                 "    l = new[2];\n"
+                 "    q.push_back(l[1]);\n"
+                 "    fork\n"
+                 "      begin @(l[0]); $display(\"l0 %0t\", $time); end\n"
+                 "      begin @(l[1]); $display(\"l1 %0t\", $time); end\n"
+                 "      begin #1 -> q[0]; #1 -> l[0]; end\n"
+                 "    join\n"
+                 "  endtask\n"
+                 "  initial begin\n"
+                 "    pq.push_back(pd[0]);\n"
+                 "    fork\n"
+                 "      begin @(p::pd[0]); $display(\"pd0 %0t\", $time); end\n"
+                 "      begin @(pd[1]); $display(\"pd1 %0t\", $time); end\n"
+                 "      begin #1 -> pd[1]; #1 -> pq[0]; end\n"
+                 "    join\n"
+                 "    own();\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "pd1 1\npd0 2\nl1 3\nl0 4\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DynamicArraySim, NewEnumAndChandleElementsStartAtTheirTypesDefaults) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package p;\n"
+          "  typedef enum logic [1:0] {PA = 2'd1, PB = 2'd2} px_t;\n"
+          "  typedef enum int {PR = 3, PS = 4} pz_t;\n"
+          "  px_t x [] = new[2];\n"
+          "  pz_t z [] = new[2];\n"
+          "  chandle c [] = new[2];\n"
+          "endpackage\n"
+          "module t;\n"
+          "  typedef enum logic [1:0] {A = 2'd1, B = 2'd2} x_t;\n"
+          "  typedef enum int {R = 3, S = 4} z_t;\n"
+          "  class K; x_t x []; z_t z []; chandle c []; endclass\n"
+          "  x_t x []; z_t z []; chandle c [];\n"
+          "  K k = new;\n"
+          "  function automatic void own();\n"
+          "    x_t lx []; z_t lz []; chandle lc [];\n"
+          "    lx = new[2]; lz = new[2]; lc = new[2];\n"
+          "    $display(\"%0d %b %0d %0d\", lx.size(), lx[1], lz[1],\n"
+          "             lc[1] == null);\n"
+          "  endfunction\n"
+          "  initial begin\n"
+          "    x = new[2]; z = new[2]; c = new[2];\n"
+          "    k.x = new[2]; k.z = new[2]; k.c = new[2];\n"
+          "    $display(\"%0d %b %0d %0d\", x.size(), x[1], z[1],\n"
+          "             c[1] == null);\n"
+          "    $display(\"%0d %b %0d %0d\", k.x.size(), k.x[1], k.z[1],\n"
+          "             k.c[1] == null);\n"
+          "    $display(\"%0d %b %0d %0d\", p::x.size(), p::x[1], p::z[1],\n"
+          "             p::c[1] == null);\n"
+          "    own();\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "2 xx 0 1\n2 xx 0 1\n2 xx 0 1\n2 xx 0 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 TEST(DynamicArraySim, AClassPropertyWithFurtherDimensionsHoldsItsElements) {

@@ -6,6 +6,7 @@
 #include "common/arena.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_element_shape.h"
+#include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
 #include "simulator/assoc_element.h"
@@ -69,6 +70,10 @@ static uint32_t FixedElementCount(const ArrayInfo& info) {
   return count;
 }
 
+static uint32_t StoredElementWidth(const RtlirVariable& var) {
+  return var.is_event ? kEventMemberHandleWidth : var.width;
+}
+
 void CreateFixedElementQueues(std::string_view name, const RtlirVariable& var,
                               ElementKind kind, SimContext& ctx, Arena& arena) {
   ArrayInfo* info = ctx.FindArrayInfo(name);
@@ -80,8 +85,10 @@ void CreateFixedElementQueues(std::string_view name, const RtlirVariable& var,
   for (uint32_t i = 0; i < kCount; ++i) {
     auto* key = arena.Create<std::string>(std::string(name) +
                                           ArrayElementSuffixAt(*info, i));
-    QueueObject* q = ctx.CreateQueue(*key, var.width, -1, var.is_4state);
+    QueueObject* q =
+        ctx.CreateQueue(*key, StoredElementWidth(var), -1, var.is_4state);
     q->is_signed = var.is_signed;
+    q->holds_events = var.is_event;
     ShapePackedElements(PackedTypeOf(var, ctx), q, ctx, arena);
     q->element_kind = kind;
     q->holds_class_handles = !var.class_type_name.empty();
@@ -227,7 +234,7 @@ void Lowerer::InitVarAggregate(std::string_view name,
 void Lowerer::CreateVarAggregate(std::string_view name,
                                  const RtlirVariable& var) {
   if (var.is_queue) {
-    auto* q = ctx_.CreateQueue(name, var.is_event ? 64 : var.width,
+    auto* q = ctx_.CreateQueue(name, StoredElementWidth(var),
                                var.queue_max_size, var.is_4state);
     q->is_signed = var.is_signed;
     q->elem_type_kind = var.elem_type_kind;
@@ -237,7 +244,9 @@ void Lowerer::CreateVarAggregate(std::string_view name,
     ShapeQueueElements(q, var, ctx_, arena_);
     LowerDynArrayInit(q, var);
   } else if (var.is_dynamic) {
-    auto* q = ctx_.CreateQueue(name, var.width, -1, var.is_4state);
+    auto* q =
+        ctx_.CreateQueue(name, StoredElementWidth(var), -1, var.is_4state);
+    q->holds_events = var.is_event;
     q->dynamic_levels = 1;
     q->is_signed = var.is_signed;
     q->elem_type_kind = var.elem_type_kind;
@@ -247,7 +256,7 @@ void Lowerer::CreateVarAggregate(std::string_view name,
 
     ArrayInfo info;
     info.is_dynamic = true;
-    info.elem_width = var.width;
+    info.elem_width = q->elem_width;
     info.is_4state = var.is_4state;
     ctx_.RegisterArray(name, info);
   } else if (var.is_assoc) {

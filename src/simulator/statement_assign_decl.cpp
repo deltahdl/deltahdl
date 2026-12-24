@@ -109,6 +109,10 @@ static void MarkFixedElementArray(const Stmt* stmt, Holder* q, SimContext& ctx,
 
 static void MarkElementQueues(const Stmt* stmt, QueueObject* q, SimContext& ctx,
                               Arena& arena) {
+  if (AssocElementKindOf(stmt->var_decl_type, ctx) == DataTypeKind::kEvent) {
+    q->holds_events = true;
+    q->elem_width = kEventMemberHandleWidth;
+  }
   ShapePackedElements(&stmt->var_decl_type, q, ctx, arena);
   q->element_kind = stmt->var_is_param
                         ? ConstantElementKind(stmt->var_decl_type, ctx)
@@ -187,7 +191,7 @@ static bool CreateBlockDynArray(const Stmt* stmt, uint32_t elem_width,
   MarkElementQueues(stmt, q, ctx, arena);
   ArrayInfo info;
   info.is_dynamic = true;
-  info.elem_width = elem_width;
+  info.elem_width = q->elem_width;
   info.is_4state = is_4state;
   ctx.RegisterArrayInScope(stmt->var_name, info);
   return true;

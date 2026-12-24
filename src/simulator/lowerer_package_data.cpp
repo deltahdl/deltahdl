@@ -319,9 +319,17 @@ static void CreatePackageArray(const ModuleItem* item, std::string_view pkg,
                              arena);
 }
 
-static void CreatePackageDynArray(std::string_view qname, uint32_t width,
-                                  bool is_4state, bool is_signed,
-                                  SimContext& ctx) {
+static uint32_t PackageElementWidth(const ModuleItem* item,
+                                    std::string_view qname, SimContext& ctx) {
+  if (DeclaredTypeIsString(item->data_type, ctx)) return 0;
+  return item->data_type.kind == DataTypeKind::kEvent
+             ? kEventMemberHandleWidth
+             : PackageDataWidth(item, qname, ctx);
+}
+
+static QueueObject* CreatePackageDynArray(std::string_view qname,
+                                          uint32_t width, bool is_4state,
+                                          bool is_signed, SimContext& ctx) {
   QueueObject* q = ctx.CreateQueue(qname, width, -1, is_4state);
   q->is_signed = is_signed;
   q->dynamic_levels = 1;
@@ -330,6 +338,7 @@ static void CreatePackageDynArray(std::string_view qname, uint32_t width,
   info.elem_width = width;
   info.is_4state = is_4state;
   ctx.RegisterArray(qname, info);
+  return q;
 }
 
 static void CreatePackageAggregate(const ModuleItem* item, std::string_view pkg,
@@ -338,19 +347,20 @@ static void CreatePackageAggregate(const ModuleItem* item, std::string_view pkg,
   if (item->unpacked_dims.empty()) return;
   const Expr* dim =
       PackageIndexDim(item->unpacked_dims.front(), pkg, ctx, arena);
-  uint32_t width = DeclaredTypeIsString(item->data_type, ctx)
-                       ? 0
-                       : PackageDataWidth(item, qname, ctx);
+  uint32_t width = PackageElementWidth(item, qname, ctx);
+  const bool kEvents = item->data_type.kind == DataTypeKind::kEvent;
   bool is_4state = DeclaredTypeIs4State(item->data_type, ctx);
   bool is_signed = DeclaredTypeIsSigned(item->data_type, ctx);
   const bool kHandles = !ctx.GetVariableClassType(qname).empty();
   const bool kStartsAtX = ElementStartsAtX(item->data_type, kHandles, ctx);
   if (dim == nullptr) {
-    CreatePackageDynArray(qname, width, kStartsAtX, is_signed, ctx);
+    CreatePackageDynArray(qname, width, kStartsAtX, is_signed, ctx)
+        ->holds_events = kEvents;
   } else if (IsQueueDim(dim)) {
     QueueObject* q = ctx.CreateQueue(
         qname, width, PackageQueueMaxSize(dim, pkg, ctx, arena), kStartsAtX);
     q->is_signed = is_signed;
+    q->holds_events = kEvents;
     q->holds_class_handles = kHandles;
   } else if (IsAssocIndexDim(dim, ctx)) {
     AssocArrayObject* aa =
