@@ -830,7 +830,7 @@ TEST(VariableDeclaration, AnArraysInitializerIsEvaluatedOnce) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
                        "  typedef int a2_t [2];\n"
-                       "  int calls [7];\n"
+                       "  int calls [8];\n"
                        "  function automatic a2_t both();\n"
                        "    calls[0] = calls[0] + 1; return '{4, 5};\n"
                        "  endfunction\n"
@@ -844,16 +844,18 @@ TEST(VariableDeclaration, AnArraysInitializerIsEvaluatedOnce) {
                        "  int c [2] = {one(4), 9};\n"
                        "  int w [1][$] = '{'{one(5)}};\n"
                        "  int s [1] = {>>{one(6)}};\n"
+                       "  int v = one(7);\n"
                        "  initial begin\n"
                        "    $display(\"%0d %0d\", d.size(), d[1]);\n"
                        "    $display(\"%0d %0d %0d\", q[0], a[0], m[\"k\"]);\n"
-                       "    $display(\"%0d %0d %0d\", c[0], w[0][0], s[0]);\n"
+                       "    $display(\"%0d %0d\", c[0], w[0][0]);\n"
+                       "    $display(\"%0d %0d\", s[0], v);\n"
                        "    foreach (calls[i]) $write(\"%0d \", calls[i]);\n"
                        "    $display;\n"
                        "  end\n"
                        "endmodule\n",
                        f),
-            "2 5\n6 7 8\n9 10 11\n1 1 1 1 1 1 1 \n");
+            "2 5\n6 7 8\n9 10\n11 12\n1 1 1 1 1 1 1 1 \n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
