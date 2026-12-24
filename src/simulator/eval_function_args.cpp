@@ -97,11 +97,11 @@ static void RegisterValueArgClassType(const FunctionArg& param,
       *TypeOfThisNamed(&param.data_type, ctx.CurrentMethodClass(), ctx);
   if (const ClassTypeInfo* nested =
           NestedClassAlongScopes(dt, ctx, ctx.GetArena())) {
-    ctx.SetVariableClassType(param.name, nested->name);
+    ctx.RecordLocalClassType(param.name, nested->name);
     return;
   }
   if (!dt.type_name.empty() && ctx.FindClassType(dt.type_name))
-    ctx.SetVariableClassType(param.name, dt.type_name);
+    ctx.RecordLocalClassType(param.name, dt.type_name);
 }
 
 static bool TryBindRefArg(const Expr* call_arg, std::string_view param_name,
@@ -374,7 +374,10 @@ static bool TryBindRefPropertyArg(const Expr* call_arg,
 
 static bool TryBindRefDirectionArg(const Expr* actual, const FunctionArg& param,
                                    SimContext& ctx, Arena& arena) {
-  if (TryBindRefAggregateArg(actual, param, ctx, arena)) return true;
+  if (TryBindRefAggregateArg(actual, param, ctx, arena)) {
+    RegisterValueArgClassType(param, ctx);
+    return true;
+  }
   if (TryBindRefPropertyArg(actual, param, ctx, arena)) return true;
   if (TryBindRefArg(actual, param.name, ctx)) {
     RegisterValueArgStructType(param, {actual, {}}, ctx);
@@ -540,6 +543,7 @@ static void BindFunctionArg(const ModuleItem* func, const FunctionArg& param,
   if (TryBindEventFormal(actual, param, ctx)) return;
   const FunctionArg& formal = *FormalSeenFromCallee(param, ctx, arena);
   if (actual != nullptr && TryBindArrayArg(actual, formal, func, ctx, arena)) {
+    RegisterValueArgClassType(formal, ctx);
     KeepStaticArrayFormal(func, param, ctx, arena);
     return;
   }

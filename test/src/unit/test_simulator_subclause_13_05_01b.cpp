@@ -371,4 +371,77 @@ TEST(PassByValueSim, AProgramFunctionFormalIsACopy) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(PassByValueSim, AnElementOfAnArrayFormalReachesTheCallersObject) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  class C; int v; C n; endclass\n"
+                 "  C q [$], aa [string], d [], fa [2];\n"
+                 "  C x, y, z;\n"
+                 "  int r;\n"
+                 "  function automatic int of_queue(C a [$]);\n"
+                 "    a[0].v = 5; a[$].v += 3; a[1].n = new; a[1].n.v = 9;\n"
+                 "    a[0] = null;\n"
+                 "    return a[1].v * 10 + a[1].n.v;\n"
+                 "  endfunction\n"
+                 "  function automatic int of_keys(C a [string]);\n"
+                 "    a[\"k\"].v = 6;\n"
+                 "    return a[\"k\"].v + 1;\n"
+                 "  endfunction\n"
+                 "  function automatic int of_dynamic(C a []);\n"
+                 "    a[1].v = 7;\n"
+                 "    return a[0].v;\n"
+                 "  endfunction\n"
+                 "  function automatic int of_fixed(C a [2]);\n"
+                 "    a[1].v++;\n"
+                 "    return a[0].v + a[1].v;\n"
+                 "  endfunction\n"
+                 "  task automatic of_task(C a [$]);\n"
+                 "    #1 a[0].v = 11;\n"
+                 "  endtask\n"
+                 "  initial begin\n"
+                 "    x = new; y = new; z = new;\n"
+                 "    q.push_back(x); q.push_back(y); aa[\"k\"] = z;\n"
+                 "    d = new[2]; d[0] = x; d[1] = z; fa[0] = x; fa[1] = y;\n"
+                 "    r = of_queue(q);\n"
+                 "    $display(\"%0d %0d %0d %0d %0d\", r, x.v, y.v, y.n.v,\n"
+                 "             q[0] == x);\n"
+                 "    r = of_keys(aa); $display(\"%0d %0d\", r, z.v);\n"
+                 "    r = of_dynamic(d); $display(\"%0d %0d\", r, z.v);\n"
+                 "    r = of_fixed(fa); $display(\"%0d %0d\", r, y.v);\n"
+                 "    r = of_dynamic('{y, x}); $display(\"%0d %0d\", r, x.v);\n"
+                 "    of_task(q); $display(\"%0d\", x.v);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "39 5 3 9 1\n7 6\n5 7\n9 4\n4 7\n11\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(PassByValueSim, AnArrayFormalOfHandlesHidesAPropertyOfItsName) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class P; int v; endclass\n"
+                       "class D extends P; int v; endclass\n"
+                       "class H;\n"
+                       "  P q [$];\n"
+                       "  function void take(D q [$]);\n"
+                       "    q[0].v = 15;\n"
+                       "    this.q.push_back(q[0]); this.q[0].v = 16;\n"
+                       "  endfunction\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  H h = new;\n"
+                       "  D d = new;\n"
+                       "  D src [$];\n"
+                       "  P p;\n"
+                       "  initial begin\n"
+                       "    src.push_back(d); h.take(src); p = d;\n"
+                       "    $display(\"%0d %0d\", d.v, p.v);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "15 16\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

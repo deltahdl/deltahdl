@@ -71,10 +71,15 @@ const DataType* ScopeStack::FindScopeTypeActual(std::string_view name) const {
   return nullptr;
 }
 
+static bool HoldsArrayNamed(const Scope& frame, std::string_view name) {
+  return frame.arrays.contains(name) || frame.queues.contains(name) ||
+         frame.assoc_arrays.contains(name);
+}
+
 bool ScopeStack::RecordLocalClassType(std::string_view name,
                                       std::string_view type) {
   for (auto it = scope_stack_.rbegin(); it != scope_stack_.rend(); ++it) {
-    if (it->vars.count(name) != 0) {
+    if (it->vars.contains(name) || HoldsArrayNamed(*it, name)) {
       it->class_types[name] = type;
       return true;
     }
@@ -86,16 +91,11 @@ bool ScopeStack::RecordLocalClassType(std::string_view name,
 const std::string_view* ScopeStack::FindLocalClassType(
     std::string_view name) const {
   for (auto it = scope_stack_.crbegin(); it != VisibleFramesEnd(); ++it) {
-    if (it->vars.count(name) == 0) continue;
+    if (!it->vars.contains(name) && !HoldsArrayNamed(*it, name)) continue;
     auto found = it->class_types.find(name);
     return found != it->class_types.end() ? &found->second : nullptr;
   }
   return nullptr;
-}
-
-static bool HoldsArrayNamed(const Scope& frame, std::string_view name) {
-  return frame.arrays.contains(name) || frame.queues.contains(name) ||
-         frame.assoc_arrays.contains(name);
 }
 
 bool ScopeStack::RecordLocalLayout(std::string_view name,

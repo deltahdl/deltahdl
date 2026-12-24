@@ -248,6 +248,14 @@ static const ClassTypeInfo* ClassOfHeldHandle(const Expr* side,
                           : ClassOfHandleElsewhere(side, ctx);
 }
 
+static std::string_view ClassRecordedFor(std::string_view name,
+                                         SimContext& ctx) {
+  if (const std::string_view* local = ctx.FindLocalClassType(name))
+    return *local;
+  return ClassMemberHides(name, ctx) ? std::string_view{}
+                                     : ctx.GetVariableClassType(name);
+}
+
 const ClassTypeInfo* DeclaredClassOfHandle(const Expr* side, SimContext& ctx) {
   if (side->kind == ExprKind::kCall) return CallResultClass(side, ctx);
   if (side->kind == ExprKind::kSelect)
@@ -263,9 +271,7 @@ const ClassTypeInfo* DeclaredClassOfHandle(const Expr* side, SimContext& ctx) {
   if (side->kind != ExprKind::kIdentifier) return nullptr;
   if (side->text == "this") return ctx.CurrentMethodClass();
   if (side->text == "super") return ClassReachedBySuper(ctx);
-  std::string_view name = ClassMemberHides(side->text, ctx)
-                              ? std::string_view{}
-                              : ctx.GetVariableClassType(side->text);
+  std::string_view name = ClassRecordedFor(side->text, ctx);
   if (name.empty() && ctx.CurrentMethodClass() != nullptr) {
     name = PropertyClassName(ctx.CurrentThis(), ctx.CurrentMethodClass(),
                              side->text, ctx);

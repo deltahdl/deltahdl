@@ -656,4 +656,45 @@ TEST(PassByRef, ElementsHeldByTwoWaitingTasksAreEachWrittenBack) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(PassByRef, AnElementOfAnArrayFormalReachesTheObjectItHolds) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  class C; int v; endclass\n"
+          "  class H; C q [$]; endclass\n"
+          "  C q [$], aa [int], fa [2];\n"
+          "  C x, y, z;\n"
+          "  H h;\n"
+          "  int r;\n"
+          "  task automatic of_queue(ref C a [$]);\n"
+          "    a[0].v = 5; a[1] = new; a[1].v = 6;\n"
+          "    #1 a[1].v += 10;\n"
+          "  endtask\n"
+          "  function automatic int of_keys(ref C a [int]);\n"
+          "    a[3].v = 7;\n"
+          "    return a[3].v + 1;\n"
+          "  endfunction\n"
+          "  function automatic int of_fixed(ref C a [2]);\n"
+          "    a[1].v = 8;\n"
+          "    return a[0].v + a[1].v;\n"
+          "  endfunction\n"
+          "  function automatic void of_property(ref C a [$]);\n"
+          "    a[0].v = 9;\n"
+          "  endfunction\n"
+          "  initial begin\n"
+          "    x = new; y = new; z = new; h = new;\n"
+          "    q.push_back(x); q.push_back(y); aa[3] = z;\n"
+          "    fa[0] = x; fa[1] = y; h.q.push_back(z);\n"
+          "    of_queue(q); $display(\"%0d %0d %0d\", x.v, y.v, q[1].v);\n"
+          "    r = of_keys(aa); $display(\"%0d %0d\", r, z.v);\n"
+          "    r = of_fixed(fa); $display(\"%0d %0d\", r, y.v);\n"
+          "    of_property(h.q); $display(\"%0d\", z.v);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "5 0 16\n8 7\n13 8\n9\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

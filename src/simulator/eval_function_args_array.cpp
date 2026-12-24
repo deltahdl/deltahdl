@@ -23,6 +23,7 @@
 #include "simulator/block_enums.h"
 #include "simulator/class_object.h"
 #include "simulator/class_specialization.h"
+#include "simulator/declared_class_key.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_array_element_queue.h"
@@ -356,6 +357,8 @@ static bool TryBindQueueArg(QueueObject* src_q, const QueueFormal& site,
   dst_q->dynamic_levels = DynamicLevelsFrom(formal.unpacked_dims, 0) & 1U;
   ShapePackedElements(&formal.data_type, dst_q, ctx, arena);
   dst_q->element_kind = DeclaredElementKind(formal.data_type, ctx);
+  dst_q->holds_class_handles =
+      !DeclaredClassKey(formal.data_type, ctx, arena).empty();
   BindNamedLayout(formal.name, formal.data_type, ctx);
   if (formal.direction != Direction::kOutput) {
     dst_q->elements.reserve(src_q->elements.size());
