@@ -30,15 +30,15 @@ class Unanswered(RuntimeError):
     pass
 
 
-def commits(root: Path, tip: str, form: str) -> str:
+def commits(root: Path, tip: str) -> str:
     known = rules.git_says(root, "rev-parse", "--quiet", "--verify", f"{BEGAN}^{{commit}}")
     span = f"{BEGAN}..{tip}" if known else tip
-    return rules.git(root, "log", "--reverse", f"--format={form}", span)
+    return rules.git(root, "log", "--reverse", "--format=%x1e%H%x1f%B", span)
 
 
-def last_commits(root: Path) -> dict[str, str]:
+def last_commits(root: Path, tip: str) -> dict[str, str]:
     found: dict[str, str] = {}
-    for entry in commits(root, "HEAD", "%x1e%H%x1f%B").split("\x1e")[1:]:
+    for entry in commits(root, tip).split("\x1e")[1:]:
         commit, _, message = entry.partition("\x1f")
         for number in REFS.findall(message):
             found.pop(number, None)
@@ -109,9 +109,7 @@ def for_a_person(answer: Answer, skipped: frozenset[str]) -> bool:
 
 
 def started(root: Path, skipped: frozenset[str]) -> Started:
-    last = last_commits(root)
-    green = red_runs.green(root)
-    judged = set(commits(root, green, "%H").split()) if green else set[str]()
+    last, pushed = last_commits(root, "HEAD"), last_commits(root, f"origin/{red_runs.MAIN}")
     left, names = dict[str, str | None](), dict[str, None]()
     for number, answer in still_open(root, last).items():
         blockers = [held for held in answer["blockedBy"]["nodes"] if held["state"] == OPEN]
@@ -119,12 +117,8 @@ def started(root: Path, skipped: frozenset[str]) -> Started:
             continue
         first = [str(held["number"]) for held in blockers]
         names |= dict.fromkeys([number, *first])
-        if last[number] in judged:
-            left |= {
-                each: last.get(each)
-                for each in first or [number]
-                if each not in last or last[each] in judged
-            }
+        if number in pushed:
+            left |= {each: last.get(each) for each in first or [number]}
     return Started(left, tuple(names))
 
 

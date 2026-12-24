@@ -7,13 +7,13 @@ metadata:
 
 # Finish what is started
 
-What is begun is brought to an end before anything else is begun. `.claude/hooks/priorities.py` refuses work on deltahdl for an issue no commit names while one that commits name is open. This note holds what the hook can't:
+What is begun is brought to an end before anything else is begun. `.claude/hooks/priorities.py` refuses work on deltahdl for an issue no commit names while one that a pushed commit names is open. A fix that waits for CI finishes nothing: nobody knows yet whether it solves its issue. This note holds what the hook can't:
 
 - Among the started ones, take first those nearest to done: one a passing run already shows solved is closed, then one short of a test or a few gaps, then the rest.
 - A problem met on the way is filed as an issue the moment it is found, and so is a trace or lead put down unfinished, with what it found and what is still to find out. Its fix waits. Neither a task nor a commit is made for it to get it past the hook.
 - It is linked as blocking a started issue only when that one truly cannot be finished without it ([[a-blocking-issue-is-linked-on-github]]).
 - What the user requests directly is done at once, unless they place it elsewhere.
 
-**Why:** On 2026-12-24 the user saw issues and tasks pile up while few were closed. Findings had been fixed ahead of everything else, by an earlier rule, so each fix opened more work: from 2026-12-18 to 2026-12-24, 916 issues were opened and 392 closed, and 186 of the open ones already had commits. The user does not mind which list work came from, only that it is finished and not left for something else.
+**Why:** On 2026-12-24 the user saw issues and tasks pile up while few were closed. Findings had been fixed ahead of everything else, by an earlier rule, so each fix opened more work: from 2026-12-18 to 2026-12-24, 916 issues were opened and 392 closed, and 186 of the open ones already had commits. The user named the cause: new work begun while CI had yet to show whether the last fix closed its issue. They do not mind which list work came from, only that it is finished and not left for something else.
 
 **How to apply:** Before taking anything up, run `python3 .claude/hooks/started_issues.py` and pick from what it lists. Tell the user how many it lists when reporting progress.

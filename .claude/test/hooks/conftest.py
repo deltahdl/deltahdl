@@ -136,8 +136,7 @@ def fixture_owing(
         issue = {"state": state, "labels": {"nodes": []}, "blockedBy": {"nodes": []}}
         program("gh", f"print({json.dumps(json.dumps({'data': {'repository': {'i5': issue}}}))})")
         gap = {"name": "Area", "said": "assert-coverage-unit-tests: line 3", "charged": sha}
-        record = {"sha": sha, "green": sha, "stops": [gap]}
-        (repository / ".git/judge_run.json").write_text(json.dumps(record))
+        (repository / ".git/judge_run.json").write_text(json.dumps({"sha": sha, "stops": [gap]}))
         return sha
 
     return leave

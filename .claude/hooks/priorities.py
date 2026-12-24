@@ -42,12 +42,11 @@ NAMES = (
 )
 READ = "Read deltahdl now for that alone."
 STARTED = (
-    "What is started is finished before anything new, and these open issues, which commits that a"
-    " passing run has judged name, are not finished: {shown}. python3"
-    " .claude/hooks/started_issues.py lists every one, the longest waiting first. One stops holding"
-    " new work once it is closed, once a further commit naming it waits for its run, or once it is"
-    " labelled 'needs decision'. When another open issue has to be solved first, link that one on"
-    " GitHub as blocking it, and work that one."
+    "What is started is finished before anything new, and these issues, which pushed commits name,"
+    " are still open: {shown}. python3 .claude/hooks/started_issues.py lists every one, the longest"
+    " waiting first. One holds back all new work until it is closed or labelled 'needs decision': a"
+    " fix that waits for its run finishes nothing. When another open issue has to be solved first,"
+    " link that one on GitHub as blocking it, and work that one."
 )
 STRAYS = (
     "This commit names {strays}, which is neither started nor linked as blocking a started issue,"
@@ -247,13 +246,13 @@ def refusal(root: Path, level: Level, call: Call) -> str | None:
     if call.kind == "read":
         strays = level.ready and call.places - red_runs.fixed_files(root, level.names)
         return f"{level.first} {PUSH}" if strays else None
-    strays = level.strays(call)
-    if level.served(call.said) and not strays:
+    unstarted = level.strays(call)
+    if level.served(call.said) and not unstarted:
         return None
     if level.ready:
         return f"{level.first} {PUSH}"
-    if strays:
-        return f"{level.first} {STRAYS.format(strays=', '.join(strays))}"
+    if unstarted:
+        return f"{level.first} {STRAYS.format(strays=', '.join(unstarted))}"
     told = WAITS if level.rank == 1 else NAMES
     return f"{level.first} {told.format(kind=call.kind, how=HOW[call.kind])}"
 

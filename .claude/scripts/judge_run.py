@@ -427,7 +427,6 @@ class Record:
     sha: str | None = None
     failures: list[Failure] = field(default_factory=list)
     gaps: list[Gap] = field(default_factory=list)
-    green: str | None = None
 
     def red(self) -> bool:
         return bool(self.gaps) or any(not failure.excused for failure in self.failures)
@@ -479,7 +478,6 @@ def read_record(path: Path) -> Record:
                 Gap(**{key: told for key, told in gap.items() if key != "name"})
                 for gap in held["gaps"]
             ],
-            held.get("green"),
         )
     except FileNotFoundError:
         return Record()
@@ -490,9 +488,8 @@ def read_record(path: Path) -> Record:
         ) from error
 
 
-def write_record(path: Path, record: Record, stops: Sequence[Stop] = ()) -> None:
-    green = read_record(path).green if outside_the_gates(stops) else record.sha
-    held = asdict(replace(record, green=green))
+def write_record(path: Path, record: Record, stops: Iterable[Stop] = ()) -> None:
+    held = asdict(record)
     for gap in held["gaps"]:
         gap["name"] = function_name(gap["function"])
     held["stops"] = [

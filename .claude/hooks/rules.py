@@ -21,8 +21,9 @@ folders, which is open while a file there is changed and not committed, a commit
 pushed and is not, or a workflow other than deltahdl.yml fails; second what fails in deltahdl.yml, \
 the gaps of assert-coverage-unit-tests alone left out; third what is started, every open issue \
 that a commit names, until it is closed; fourth the other tasks in the task list; and last \
-autopilot. An issue whose last commit waits for its run holds nothing back. A change to deltahdl \
-is declared with python3 .claude/scripts/lrm.py work --for <name> <clause> ..., and its commit \
+autopilot. A fix that waits for its run finishes nothing, so once a push is out nothing new is \
+begun until a run shows every issue it names solved and each is closed. A change to deltahdl is \
+declared with python3 .claude/scripts/lrm.py work --for <name> <clause> ..., and its commit \
 names the same: the failure as the verdict writes it, an issue that is started, or once none of \
 those is left one that an open task names in its title. An agent's prompt about deltahdl names it \
 too. Once every open fix of a level is committed and can go out, nothing else of deltahdl is even \

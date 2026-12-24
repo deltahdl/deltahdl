@@ -209,22 +209,7 @@ def test_a_gap_recorded_without_its_file_is_given_the_file_the_gate_names(
 def test_what_is_recorded_is_read_back(tmp_path: Path) -> None:
     record = judge_run.Record(NEW, [FAILED], [CHARGED, LEFT_OUT])
     judge_run.write_record(tmp_path / "record.json", record)
-    assert judge_run.read_record(tmp_path / "record.json") == replace(record, green=NEW)
-
-
-@pytest.mark.parametrize(
-    ("said", "green"),
-    [("the test failed in a-job", OLD), (f"{UNIT}: line 2 of Area(int)", NEW)],
-)
-def test_the_last_push_that_passed_outside_the_gates_is_kept(
-    tmp_path: Path, said: str, green: str
-) -> None:
-    place = tmp_path / "record.json"
-    judge_run.write_record(place, judge_run.Record(OLD))
-    judge_run.write_record(
-        place, judge_run.Record(NEW), [judge_run.Stop("Area", said, NEW, False)]
-    )
-    assert judge_run.read_record(place).green == green
+    assert judge_run.read_record(tmp_path / "record.json") == record
 
 
 def test_the_hook_finds_the_name_of_every_failure_in_a_record(tmp_path: Path) -> None:

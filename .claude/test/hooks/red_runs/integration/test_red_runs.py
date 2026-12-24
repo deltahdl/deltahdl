@@ -317,17 +317,6 @@ def test_a_push_of_a_batch_waits_for_the_verdict_of_the_last_push(
 
 
 @pytest.mark.parametrize(
-    ("text", "expected"), [(None, None), ("{}", None), (f'{{"green": "{SHA}"}}', SHA)]
-)
-def test_the_last_push_whose_run_passed_is_read_from_the_record(
-    work: Path, text: str | None, expected: str | None
-) -> None:
-    if text is not None:
-        (work / ".git/judge_run.json").write_text(text)
-    assert red_runs.green(work) == expected
-
-
-@pytest.mark.parametrize(
     ("text", "told"), [(None, ""), ('{"stops": []}', ""), ("{", "cannot be read (JSONDecodeError")]
 )
 def test_an_edit_waits_only_for_what_a_record_lists(

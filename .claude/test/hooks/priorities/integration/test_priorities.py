@@ -79,6 +79,19 @@ def fixture_commit(repository: Path, git: Callable[..., str]) -> Callable[..., N
     return make
 
 
+@pytest.fixture()
+def ask_to_commit(
+    ask: Callable[..., str], owing: Callable[[str], str], repository: Path, git: Callable[..., str]
+) -> Callable[[str], str]:
+    def run(lines: str) -> str:
+        owing("OPEN")
+        (repository / MAIN).write_text("int main() { return 1; }\n")
+        git(repository, "add", MAIN)
+        return ask("Bash", f"git commit -m 'Mend it\n\n{lines}'")
+
+    return run
+
+
 @pytest.fixture(name="leave_open")
 def fixture_leave_open(
     red: Callable[..., None], task: Callable[..., None], repository: Path
@@ -138,18 +151,19 @@ def test_work_on_deltahdl_names_an_open_task_or_its_issue(
 
 
 @pytest.mark.parametrize(
-    ("name", "state", "expected"),
+    ("asked", "expected"),
     [
-        ("5", "OPEN", ""),
-        ("70", "OPEN", STARTED),
-        ("5", "CLOSED", TASKS),
-        ("70", "CLOSED", ""),
+        (("5", "OPEN"), ""),
+        (("70", "OPEN"), STARTED),
+        (("5", "CLOSED"), TASKS),
+        (("70", "CLOSED"), ""),
     ],
 )
 def test_started_work_is_finished_before_a_task_is_begun(
     ask: Callable[..., str], task: Callable[..., None], owing: Callable[[str], str],
-    name: str, state: str, expected: str,
+    asked: tuple[str, str], expected: str,
 ) -> None:
+    name, state = asked
     owing(state)
     task(3, "Mend #70")
     said = ask("Bash", f"{WORK} --for {name} 6.18")
@@ -166,13 +180,9 @@ def test_started_work_is_finished_before_a_task_is_begun(
     ],
 )
 def test_a_commit_names_started_work_and_nothing_else(
-    ask: Callable[..., str], owing: Callable[[str], str], repository: Path,
-    git: Callable[..., str], lines: str, expected: str,
+    ask_to_commit: Callable[[str], str], lines: str, expected: str
 ) -> None:
-    owing("OPEN")
-    (repository / MAIN).write_text("int main() { return 1; }\n")
-    git(repository, "add", MAIN)
-    said = ask("Bash", f"git commit -m 'Mend it\n\n{lines}'")
+    said = ask_to_commit(lines)
     assert (expected in said, bool(said)) == (True, bool(expected))
 
 
@@ -187,14 +197,15 @@ def test_the_issue_autopilot_was_started_for_is_worked_at_once(
     assert told == [False, True]
 
 
-def test_started_work_that_waits_for_its_run_may_go_on_beside_a_task(
+def test_a_fix_that_waits_for_its_run_finishes_nothing(
     ask: Callable[..., str], task: Callable[..., None], owing: Callable[[str], str],
     commit: Callable[..., None],
 ) -> None:
     owing("OPEN")
-    commit(MAIN, "Mend more of it\n\nRefs #5")
+    commit(MAIN, "Mend the rest of it\n\nRefs #5", push=True)
     task(3, "Mend #70")
-    assert [ask("Bash", f"{WORK} --for {name} 6.18") for name in ("5", "70")] == ["", ""]
+    told = [ask("Bash", f"{WORK} --for {name} 6.18") for name in ("5", "70")]
+    assert [said.partition(",")[0] for said in told] == ["", STARTED]
 
 
 def test_work_waits_when_github_does_not_say_what_is_finished(

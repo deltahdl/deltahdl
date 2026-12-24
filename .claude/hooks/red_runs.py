@@ -49,15 +49,6 @@ def running(root: Path) -> bool:
     return False
 
 
-def green(root: Path) -> str | None:
-    try:
-        held = json.loads(record_path(root).read_text())
-    except FileNotFoundError:
-        return None
-    sha: str | None = held.get("green")
-    return sha
-
-
 def entries(path: Path) -> list[tuple[Failure, Waits]]:
     try:
         held = json.loads(path.read_text())
