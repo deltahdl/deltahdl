@@ -89,7 +89,7 @@ UdpDecl* Elaborator::FindUdpByName(std::string_view name) const {
       NearestUdpInSearchOrder(unit_, name, order, strict, &nearest_pos);
   if (nearest == nullptr) return nullptr;
 
-  const ModuleDecl* other_kind = FindModule(name);
+  const ModuleDecl* other_kind = FindInstanceCell(name);
   if (other_kind == nullptr) return nearest;
   size_t other_pos = LibrarySearchPosition(other_kind->library, order);
   if (other_pos < nearest_pos) return nullptr;

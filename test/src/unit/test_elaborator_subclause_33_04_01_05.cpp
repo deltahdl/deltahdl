@@ -505,4 +505,28 @@ TEST(ConfigLiblistClause, APrimitiveInheritsTheListACellClauseGaveItsParent) {
   EXPECT_EQ(wrap->udp_insts[0].decl->library, "gateLib");
 }
 
+TEST(ConfigLiblistClause, AListWithoutAPortsInterfaceLeavesThePortChecked) {
+  SourceManager mgr;
+  Arena arena;
+  GuardedDiagEngine diag(mgr);
+  auto fid = mgr.AddFile(
+      "<test>",
+      "interface ifc; logic s; modport mp(input s); endinterface\n"
+      "module leaf(ifc.mp p); endmodule\n"
+      "module top; leaf u(); endmodule\n"
+      "config c; design libA.top; instance top.u liblist libA; endconfig\n");
+  Lexer lex(mgr.FileContent(fid), fid, diag);
+  Parser parser(lex, arena, diag);
+  auto* cu = parser.Parse();
+  cu->interfaces[0]->library = "libB";
+  for (auto* mod : cu->modules) mod->library = "libA";
+  cu->configs[0]->library = "libA";
+  Elaborator elab(arena, diag, cu);
+  EXPECT_NE(elab.Elaborate(cu->configs[0]), nullptr);
+  EXPECT_TRUE(ReportedError(diag.Diagnostics(),
+                            "interface port 'p' of module 'leaf' cannot be "
+                            "left unconnected",
+                            3, "23.3.3.4"));
+}
+
 }  // namespace

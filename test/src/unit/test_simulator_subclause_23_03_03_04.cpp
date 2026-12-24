@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include "fixture_library_binding_vpi_run.h"
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
 
@@ -67,6 +68,39 @@ TEST(InterfacePortConnection, EachConnectionThatIsNoInstanceIsReported) {
                             "'bus_if' but is connected to instance of type "
                             "'other_if'",
                             11, "23.3.3.4"));
+}
+
+TEST_F(LibraryBindingVpiRun, APortOfACellAUseClauseBindsReadsItsInstance) {
+  RunUnderConfig(
+      "interface ifc; logic [7:0] s; modport mp(input s); endinterface\n"
+      "module leaf(ifc.mp p, output logic [7:0] q);\n"
+      "  assign q = p.s;\n"
+      "endmodule\n"
+      "module through_named(ifc.mp p, output logic [7:0] q);\n"
+      "  leaf u(p, q);\n"
+      "endmodule\n"
+      "module through_generic(interface p, output logic [7:0] q);\n"
+      "  leaf u(p, q);\n"
+      "endmodule\n"
+      "module top;\n"
+      "  wire [7:0] a, b, c;\n"
+      "  ifc i();\n"
+      "  ifc j();\n"
+      "  ifc k();\n"
+      "  initial begin i.s = 1; j.s = 2; k.s = 3; end\n"
+      "  leaf u(i, a);\n"
+      "  through_named n(j, b);\n"
+      "  through_generic g(k, c);\n"
+      "endmodule\n"
+      "config cfg;\n"
+      "  design work.top;\n"
+      "  instance top.u use work.leaf;\n"
+      "  instance top.n.u use work.leaf;\n"
+      "  instance top.g.u use work.leaf;\n"
+      "endconfig\n");
+  EXPECT_EQ(IntegerOf(By("top.a")), 1);
+  EXPECT_EQ(IntegerOf(By("top.b")), 2);
+  EXPECT_EQ(IntegerOf(By("top.c")), 3);
 }
 
 }  // namespace

@@ -559,7 +559,7 @@ void Elaborator::ElaborateModuleInst(ModuleItem* item, RtlirModule* mod) {
 
   inst.is_nested_decl = nested_module_decls_.find(item->inst_module) !=
                         nested_module_decls_.end();
-  auto* child_decl = FindModuleInScope(item->inst_module);
+  auto* child_decl = FindInstanceCell(item->inst_module);
   if (!child_decl) child_decl = PackageCheckerNamedBy(item, mod, unit_);
   if (!child_decl) {
     if (!ReportConfigRuleBindingNothing(unit_, item, diag_))

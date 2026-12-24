@@ -166,7 +166,10 @@ class Elaborator : public ElaboratorClassRules {
 
   std::optional<ModuleDecl*> ResolveInstanceBindOverride() const;
 
+  ModuleDecl* FindNestedDecl(std::string_view name) const;
   ModuleDecl* FindModuleInScope(std::string_view name) const;
+  ModuleDecl* FindInstanceCell(std::string_view name) const;
+  const ModuleDecl* InterfaceOfPort(const PortDecl& port) const;
 
   void ReportUndeclaredTypeName(const ModuleItem* item);
   RtlirModule* ElaborateModule(const ModuleDecl* decl, const ParamList& params);

@@ -474,15 +474,26 @@ void CheckInterfaceObjectAccessItem(const ModuleItem* item,
 
 }  // namespace
 
+const ModuleDecl* Elaborator::InterfaceOfPort(const PortDecl& port) const {
+  const DataType& type = port.data_type;
+  if (port.direction != Direction::kNone || type.kind != DataTypeKind::kNamed ||
+      !type.scope_name.empty()) {
+    return nullptr;
+  }
+  const ModuleDecl* found = FindModule(type.type_name);
+  if (found != nullptr && found->decl_kind == ModuleDeclKind::kInterface) {
+    return found;
+  }
+  return FindInterfaceDeclByName(unit_, type.type_name);
+}
+
 void Elaborator::ValidateInterfaceObjectAccess(const ModuleDecl* decl) {
   IfacePortTypeMap iface_ports;
   IfacePortModportMap port_mps;
   SelectedModports selected;
   for (const auto& port : decl->ports) {
-    if (port.name.empty()) continue;
-    if (port.data_type.kind != DataTypeKind::kNamed) continue;
-    const auto* ifc = FindModule(port.data_type.type_name);
-    if (!ifc || ifc->decl_kind != ModuleDeclKind::kInterface) continue;
+    const ModuleDecl* ifc = InterfaceOfPort(port);
+    if (ifc == nullptr) continue;
     iface_ports[port.name] = port.data_type.type_name;
     port_mps[port.name] = port.data_type.modport_name;
     if (const auto* mp = FindModport(ifc, port.data_type.modport_name))

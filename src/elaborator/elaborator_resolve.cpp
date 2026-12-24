@@ -897,16 +897,6 @@ const std::vector<std::string>* ElaboratorData::SelectedLiblist(
 }
 
 ModuleDecl* Elaborator::FindModule(std::string_view name) const {
-  if (auto hit = FindInstanceUseOverride(config_inst_path_,
-                                         instance_use_overrides_, unit_);
-      hit.has_value()) {
-    return *hit;
-  }
-
-  if (auto hit = ResolveInstanceBindOverride(); hit.has_value()) {
-    return *hit;
-  }
-
   ModuleDecl* found = SearchModule(name);
   if (auto hit = ResolveCellUseOverride(name, found); hit.has_value()) {
     return *hit;
@@ -954,11 +944,28 @@ ModuleDecl* Elaborator::FindDesignCell(std::string_view library,
   return FindCellInLibrary(library, cell, unit_);
 }
 
-ModuleDecl* Elaborator::FindModuleInScope(std::string_view name) const {
+ModuleDecl* Elaborator::FindNestedDecl(std::string_view name) const {
   auto it = nested_module_decls_.find(name);
   if (it != nested_module_decls_.end()) return it->second;
   auto outer = enclosing_nested_decls_.find(name);
-  if (outer != enclosing_nested_decls_.end()) return outer->second;
+  return outer != enclosing_nested_decls_.end() ? outer->second : nullptr;
+}
+
+ModuleDecl* Elaborator::FindModuleInScope(std::string_view name) const {
+  ModuleDecl* nested = FindNestedDecl(name);
+  return nested != nullptr ? nested : FindModule(name);
+}
+
+ModuleDecl* Elaborator::FindInstanceCell(std::string_view name) const {
+  if (ModuleDecl* nested = FindNestedDecl(name)) return nested;
+  if (auto hit = FindInstanceUseOverride(config_inst_path_,
+                                         instance_use_overrides_, unit_);
+      hit.has_value()) {
+    return *hit;
+  }
+  if (auto hit = ResolveInstanceBindOverride(); hit.has_value()) {
+    return *hit;
+  }
   return FindModule(name);
 }
 

@@ -257,4 +257,44 @@ TEST(InterfacePortConnectionRulesElaboration,
                  {6, 7}, "23.3.3.4");
 }
 
+TEST(InterfacePortConnectionRulesElaboration,
+     ADataPortWhoseTypeIsNamedLikeAnInterfaceTakesAnotherInterfacesMember) {
+  EXPECT_TRUE(
+      ElabOk("package p; typedef logic [3:0] ifc; endpackage\n"
+             "interface ifc; logic s; endinterface\n"
+             "interface bus; logic [3:0] d; endinterface\n"
+             "module leaf(input p::ifc v); endmodule\n"
+             "module top;\n"
+             "  bus b();\n"
+             "  leaf u(.v(b.d));\n"
+             "endmodule\n"));
+}
+
+TEST(InterfacePortConnectionRulesElaboration,
+     APortAfterAnInterfacePortIsOneOnlyIfItsTypeNamesAnInterface) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "package p; typedef logic [3:0] ifc; endpackage\n"
+      "typedef logic [3:0] word_t;\n"
+      "typedef logic [3:0] other;\n"
+      "module other; endmodule\n"
+      "interface ifc; logic s; endinterface\n"
+      "module leaf(ifc q, p::ifc v, word_t w, other x); endmodule\n"
+      "module top;\n"
+      "  ifc b();\n"
+      "  leaf u(.q(b));\n"
+      "endmodule\n",
+      f, "top");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.diag.HasErrors());
+  const auto& children = design->top_modules[0]->children;
+  ASSERT_EQ(children.size(), 2u);
+  const auto& ports = children[1].resolved->ports;
+  ASSERT_EQ(ports.size(), 4u);
+  EXPECT_TRUE(ports[0].is_interface_port);
+  EXPECT_FALSE(ports[1].is_interface_port);
+  EXPECT_FALSE(ports[2].is_interface_port);
+  EXPECT_FALSE(ports[3].is_interface_port);
+}
+
 }  // namespace

@@ -21,70 +21,11 @@
 #include "elaborator/property_instance.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/type_eval.h"
-#include "parser/ast_design.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
 
 namespace delta {
-
-static bool NameIsInterface(std::string_view name,
-                            const CompilationUnit* unit) {
-  for (const auto* i : unit->interfaces) {
-    if (i->name == name) return true;
-  }
-  return false;
-}
-
-static bool PortAlreadyFlagged(const RtlirModuleInst& inst,
-                               std::string_view name) {
-  if (!inst.resolved) return false;
-  for (const auto& rp : inst.resolved->ports) {
-    if (rp.name == name && rp.is_interface_port) return true;
-  }
-  return false;
-}
-
-static void CheckOneNamedInterfacePort(const PortBindCtx& ctx,
-                                       const PortDecl& port,
-                                       const RtlirModuleInst& inst) {
-  const Expr* conn = nullptr;
-  for (const auto& binding : inst.port_bindings) {
-    if (binding.port_name == port.name) {
-      conn = binding.connection;
-      break;
-    }
-  }
-  std::string_view conn_name = ConnectedInterfaceName(conn);
-  if (conn_name.empty()) return;
-
-  bool found = false;
-  std::string_view conn_ifc_type =
-      ResolveConnectedInterfaceType(ctx, conn_name, found);
-  if (found && !conn_ifc_type.empty() &&
-      conn_ifc_type != port.data_type.type_name) {
-    ctx.diag.Error(
-        ctx.item->loc,
-        std::format("interface port '{}' requires interface type '{}' "
-                    "but is connected to instance of type '{}'",
-                    port.name, port.data_type.type_name, conn_ifc_type),
-        Subclause("23.3.3.4"));
-  }
-}
-
-static void CheckNamedInterfaceTypePorts(const PortBindCtx& ctx,
-                                         const ModuleDecl* child_decl,
-                                         const RtlirModuleInst& inst,
-                                         const CompilationUnit* unit) {
-  if (!child_decl) return;
-
-  for (const auto& port : child_decl->ports) {
-    if (port.data_type.kind != DataTypeKind::kNamed) continue;
-    if (!NameIsInterface(port.data_type.type_name, unit)) continue;
-    if (PortAlreadyFlagged(inst, port.name)) continue;
-    CheckOneNamedInterfacePort(ctx, port, inst);
-  }
-}
 
 static std::string_view SignalNettypeName(std::string_view name,
                                           const RtlirModule* mod) {
@@ -316,7 +257,6 @@ void Elaborator::BindPorts(RtlirModuleInst& inst, const ModuleItem* item,
   CheckRefPortsConnected(diag_, child_ports, inst, item);
   CheckInterfacePortsConnected(kPortCtx, child_ports, inst);
   ValidateGenericPortModportAccess(child_decl, inst);
-  CheckNamedInterfaceTypePorts(kPortCtx, child_decl, inst, unit_);
   CheckMatchingNettypePorts(kPortCtx, child_decl, inst, nettype_canonical_);
 
   CollapseDissimilarNetTypes(parent_mod, inst);

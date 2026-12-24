@@ -360,4 +360,70 @@ TEST(ConfigUseClause, EachUseClauseThatFindsNoCellIsReported) {
                             5, "33.4.1.5"));
 }
 
+TEST(ConfigUseClause, TheInterfacePortsOfACellAClauseBindsAreChecked) {
+  const std::string kDesign =
+      "interface ifc; logic s; modport mp(input s); endinterface\n"
+      "interface bus; logic s; modport mp(input s); endinterface\n"
+      "module leaf(input logic a, ifc.mp p); endmodule\n"
+      "module twin(input logic a, ifc.mp p); endmodule\n"
+      "module top;\n"
+      "  logic x;\n"
+      "  ifc i();\n"
+      "  bus b();\n"
+      "  leaf u(.a(x));\n"
+      "  leaf v(.a(x), .p(x));\n"
+      "  leaf w(.a(x), .p(b));\n"
+      "  leaf y(.a(x), .p(i));\n"
+      "endmodule\n"
+      "config c;\n"
+      "  design work.top;\n";
+  for (const char* rules : {"", "  cell leaf use work.twin;\n",
+                            "  instance top.u use work.leaf;\n"
+                            "  instance top.v use work.leaf;\n"
+                            "  instance top.w use work.leaf;\n"
+                            "  instance top.y use work.leaf;\n",
+                            "  instance top.u use work.twin;\n"
+                            "  instance top.v use work.twin;\n"
+                            "  instance top.w use work.twin;\n"
+                            "  instance top.y use work.twin;\n"}) {
+    SCOPED_TRACE(rules);
+    const auto kReports =
+        ConfigElaborationReports(kDesign + rules + "endconfig\n");
+    EXPECT_TRUE(ReportedError(kReports,
+                              "interface port 'p' of module 'leaf' cannot be "
+                              "left unconnected",
+                              9, "23.3.3.4"));
+    EXPECT_TRUE(ReportedError(kReports,
+                              "interface port 'p' must be connected to an "
+                              "interface instance or interface port",
+                              10, "23.3.3.4"));
+    EXPECT_TRUE(ReportedError(kReports,
+                              "interface port 'p' requires interface type "
+                              "'ifc' but is connected to instance of type "
+                              "'bus'",
+                              11, "23.3.3.4"));
+    ExpectNoErrorOn(kReports, {12});
+  }
+}
+
+TEST(ConfigUseClause, AModportsInputIsNoTargetInACellAClauseBinds) {
+  const auto kReports = ConfigElaborationReports(
+      "interface ifc; logic s; modport mp(input s); endinterface\n"
+      "module leaf(ifc.mp p);\n"
+      "  initial p.s = 1;\n"
+      "endmodule\n"
+      "module top;\n"
+      "  ifc i();\n"
+      "  leaf u(.p(i));\n"
+      "endmodule\n"
+      "config c;\n"
+      "  design work.top;\n"
+      "  instance top.u use work.leaf;\n"
+      "endconfig\n");
+  EXPECT_TRUE(ReportedError(kReports,
+                            "'s' is an input of modport 'mp' of interface "
+                            "'ifc' and cannot be the target of an assignment",
+                            3, "25.5"));
+}
+
 }  // namespace
