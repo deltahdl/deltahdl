@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -521,6 +523,31 @@ TEST(ArrayConcatItemSim, ATwoDimensionalItemGivesRowsToAnArrayOfQueues) {
       "endmodule\n",
       "'{'{1, 2}, '{3, 4}, '{5, 6}}\n"
       "'{'{5, 6}, '{1, 2}, '{3, 4}}\n");
+}
+
+TEST(UnpackedArrayConcatSim, AnOperandOfTheWrongSizeLeavesAMember) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  struct { string v [2]; } s;\n"
+                       "  string from [2] = '{\"a\", \"longer than eight\"};\n"
+                       "  logic c;\n"
+                       "  initial begin\n"
+                       "    s.v = c ? {from[0], from[1]} : from;\n"
+                       "    $display(\"%s %s\", s.v[0], s.v[1]);\n"
+                       "    s.v = c ? {from, \"c\"} : from;\n"
+                       "    s.v = c ? from : {\"c\", from};\n"
+                       "    $display(\"%s %s\", s.v[0], s.v[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "a longer than eight\na longer than eight\n");
+  for (uint32_t line : {8u, 9u}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "unpacked array concatenation size mismatch: "
+                              "expected 2 elements, got 3",
+                              line, "10.10"));
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
 }
 
 }  // namespace

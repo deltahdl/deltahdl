@@ -609,4 +609,46 @@ TEST(ArrayAssignmentSimulation, AClassesUnsizedParameterTakesAnArray) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ArrayAssignmentSimulation, AnUnknownConditionComparesEveryBitOfAnElement) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  struct { logic [99:0] w [2]; logic [3:0] l [3]; } s;\n"
+                 "  logic [99:0] a [2] = '{100'h1, {4'h9, 96'h0}};\n"
+                 "  logic [99:0] b [2] = '{100'h2, {4'h9, 96'h0}};\n"
+                 "  logic [3:0] p [3] = '{4'b0001, 4'b0000, 4'b0110};\n"
+                 "  logic [3:0] r [3] = '{4'b000x, 4'b000x, 4'b0110};\n"
+                 "  logic c;\n"
+                 "  initial begin\n"
+                 "    s.w = c ? a : b; s.l = c ? p : r;\n"
+                 "    $display(\"%h %h\", s.w[0], s.w[1]);\n"
+                 "    $display(\"%b %b %b\", s.l[0], s.l[1], s.l[2]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "xxxxxxxxxxxxxxxxxxxxxxxxx 9000000000000000000000000\n"
+      "xxxx xxxx 0110\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayAssignmentSimulation, QueuesOfTwoSizesMergedLeaveAMember) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  struct { int v [2]; } s;\n"
+                       "  int two [$] = {1, 2}, three [$] = {1, 2, 3};\n"
+                       "  logic c;\n"
+                       "  initial begin\n"
+                       "    s.v = two;\n"
+                       "    s.v = c ? three : two;\n"
+                       "    $display(\"%0d %0d\", s.v[0], s.v[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 2\n");
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "array size mismatch in assignment to fixed-size array", 7, "7.6"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

@@ -909,4 +909,27 @@ TEST(StructPatternSimulation, AQueueOfAnotherSizeIsReportedForAnArrayMember) {
       "array size mismatch in assignment to fixed-size array", 6, "7.6"));
 }
 
+TEST(StructPatternSimulation, AnItemFillsAMemberOfRowsAndOneOfStructures) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  typedef struct { string t; int k; } e_t;\n"
+                 "  struct { string m [2][2]; e_t e [2]; int n; } s;\n"
+                 "  initial begin\n"
+                 "    s = '{'{'{\"a\", \"b\"}, '{\"c\", \"longer than "
+                 "eight\"}},\n"
+                 "          '{'{\"d\", 1}, '{\"another long one\", 2}}, "
+                 "7};\n"
+                 "    $display(\"%s %s %s %s\", s.m[0][0], s.m[0][1], "
+                 "s.m[1][0], s.m[1][1]);\n"
+                 "    $display(\"%s %0d %s %0d %0d\", s.e[0].t, s.e[0].k, "
+                 "s.e[1].t, s.e[1].k, s.n);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "a b c longer than eight\n"
+      "d 1 another long one 2 7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
