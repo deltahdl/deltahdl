@@ -1904,7 +1904,7 @@ jobs:
           key: >-
             unit-results-headers-${{
             hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
-            github.sha }}
+            github.sha }}.${{ github.run_id }}.${{ github.run_attempt }}
           path: .unit-results
           restore-keys: |
             unit-results-headers-${{
@@ -1920,24 +1920,30 @@ jobs:
           scan-deps: clang-scan-deps
       - name: Check the headers include what they use and only that
         run: |
-          jq -r --arg ws "$PWD/" '.[].file | ltrimstr($ws)' \
-            "$RUNNER_TEMP/select/todo/compile_commands.json" \
-            > "$RUNNER_TEMP/todo-headers"
-          echo "Checking $(wc -l < "$RUNNER_TEMP/todo-headers") headers"
-          xargs -r -P "$(( $(nproc) - 1 ))" -n 1 sh -c '
-            out=$(clang-include-cleaner -p build/headers --print=changes "$0" 2>&1)
+          mkdir -p .unit-results
+          cut -f1 "$RUNNER_TEMP/select/keys" | sort > "$RUNNER_TEMP/current"
+          ls .unit-results | sort | comm -23 - "$RUNNER_TEMP/current" \
+            | sed 's|^|.unit-results/|' | xargs -r rm
+          awk -F'\t' 'FILENAME == ARGV[1] { kept[$1]; next } !($1 in kept)' \
+            "$RUNNER_TEMP/select/hits" "$RUNNER_TEMP/select/keys" \
+            > "$RUNNER_TEMP/todo"
+          echo "Checking $(wc -l < "$RUNNER_TEMP/todo") headers"
+          xargs -r -d '\n' -P "$(( $(nproc) - 1 ))" -n 1 sh -c '
+            key=$(printf "%s\n" "$1" | cut -f1)
+            header=$(printf "%s\n" "$1" | cut -f2)
+            header=${header#"$PWD/"}
+            out=$(clang-include-cleaner -p build/headers --print=changes \
+              "$header" 2>&1)
             status=$?
             printf "%s\n" "$out"
             if [ -n "$out" ] || [ "$status" -ne 0 ]; then
-              echo "::error file=$0::$0: includes do not match uses"
+              echo "::error file=$header::$header: includes do not match uses"
               exit 1
             fi
-            echo "$0: includes match uses"' < "$RUNNER_TEMP/todo-headers"
-          rm -rf .unit-results
-          mkdir .unit-results
-          cut -f1 "$RUNNER_TEMP/select/keys" | sed 's|^|.unit-results/|' \
-            | xargs touch
-      - name: Keep the clean headers for later runs
+            touch ".unit-results/$key"
+            echo "$header: includes match uses"' sh < "$RUNNER_TEMP/todo"
+      - if: ${{ always() && steps.entries.outputs.cache-primary-key != '' }}
+        name: Keep the clean headers for later runs
         uses: actions/cache/save@v6
         with:
           key: ${{ steps.entries.outputs.cache-primary-key }}
@@ -2215,7 +2221,7 @@ jobs:
           key: >-
             unit-results-tier-${{
             hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
-            github.sha }}
+            github.sha }}.${{ github.run_id }}.${{ github.run_attempt }}
           path: .unit-results
           restore-keys: |
             unit-results-tier-${{
@@ -2232,24 +2238,32 @@ jobs:
           scan-deps: clang-scan-deps-${{ steps.llvm.outputs.major }}
       - name: Find the bodies that reach outside the process
         run: |
-          jq -r '.[].file' "$RUNNER_TEMP/select/todo/compile_commands.json" \
-            > "$RUNNER_TEMP/files"
-          echo "Querying $(wc -l < "$RUNNER_TEMP/files") source files"
-          mkdir -p bodies
-          xargs -a "$RUNNER_TEMP/files" -P "$(( $(nproc) - 1 ))" -I '{}' sh -c \
-            'clang-query-"$1" -p build -f "$2" "$3" \
-              > "bodies/$(printf %s "$3" | tr / _).out"' \
-            sh "${{ steps.llvm.outputs.major }}" "$RUNNER_TEMP/query" '{}'
+          mkdir -p .unit-results bodies "$RUNNER_TEMP/unfinished"
+          cut -f1 "$RUNNER_TEMP/select/keys" | sort > "$RUNNER_TEMP/current"
+          ls .unit-results | sort | comm -23 - "$RUNNER_TEMP/current" \
+            | sed 's|^|.unit-results/|' | xargs -r rm
+          awk -F'\t' 'FILENAME == ARGV[1] { kept[$1]; next } !($1 in kept)' \
+            "$RUNNER_TEMP/select/hits" "$RUNNER_TEMP/select/keys" \
+            > "$RUNNER_TEMP/todo"
+          echo "Querying $(wc -l < "$RUNNER_TEMP/todo") source files"
+          xargs -r -d '\n' -P "$(( $(nproc) - 1 ))" -n 1 sh -c '
+            key=$(printf "%s\n" "$2" | cut -f1)
+            file=$(printf "%s\n" "$2" | cut -f2)
+            found="$RUNNER_TEMP/unfinished/$key"
+            if ! "clang-query-$1" -p build -f "$RUNNER_TEMP/query" "$file" \
+              > "$found"; then
+              cat "$found"
+              echo "::error::clang-query failed on $file"
+              exit 1
+            fi
+            mv "$found" ".unit-results/$key"' \
+            sh "${{ steps.llvm.outputs.major }}" < "$RUNNER_TEMP/todo"
           while IFS=$'\t' read -r key file; do
             cp ".unit-results/$key" "bodies/$(printf %s "$file" | tr / _).out"
-          done < "$RUNNER_TEMP/select/hits"
-          rm -rf .unit-results
-          mkdir .unit-results
-          while IFS=$'\t' read -r key file; do
-            cp "bodies/$(printf %s "$file" | tr / _).out" ".unit-results/$key"
           done < "$RUNNER_TEMP/select/keys"
           cat bodies/*.out
-      - name: Keep the bodies for later runs
+      - if: ${{ always() && steps.entries.outputs.cache-primary-key != '' }}
+        name: Keep the bodies for later runs
         uses: actions/cache/save@v6
         with:
           key: ${{ steps.entries.outputs.cache-primary-key }}
