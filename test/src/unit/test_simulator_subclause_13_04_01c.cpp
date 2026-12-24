@@ -215,6 +215,7 @@ constexpr const char* kBoundedReturns =
     "  typedef int ct_t [3];\n"
     "  typedef logic [3:0] lg_t [3:1];\n"
     "  typedef s_t sa_t [-1:1];\n"
+    "  typedef s_t sd_t [2:1];\n"
     "  typedef int n2_t [-1:0][2];\n"
     "  function automatic up_t fu(); return '{1, 2, 3}; endfunction\n"
     "  function automatic dn_t fd(); return '{4, 5, 6}; endfunction\n"
@@ -222,6 +223,8 @@ constexpr const char* kBoundedReturns =
     "  function automatic ct_t fc(); return '{10, 11, 12}; endfunction\n"
     "  function automatic lg_t fl(); return '{1, 2, 3}; endfunction\n"
     "  function automatic sa_t fs(); return '{'{21, 1}, '{22, 2}, '{23, 3}}; "
+    "endfunction\n"
+    "  function automatic sd_t fsd(); return '{'{41, 4}, '{42, 5}}; "
     "endfunction\n"
     "  function automatic n2_t f2(); return '{'{31, 32}, '{33, 34}}; "
     "endfunction\n"
@@ -261,12 +264,14 @@ TEST(ImplicitVariableSim, ASelectFromACallUsesTheBoundsOfItsType) {
       "    $display(\"%0d %0d %0d %0d\", fu()[1], fu()[3], fd()[3], fd()[1]);\n"
       "    $display(\"%0d %0d %0d\", fn()[-1], fn()[1], fc()[0]);\n"
       "    $display(\"%0d %0d\", fs()[-1].v, fs()[1].v);\n"
+      "    $display(\"%0d %0d\", fsd()[2].v, fsd()[1].w);\n"
       "    r = f2()[-1];\n"
       "    s = f2()[0];\n"
       "    $display(\"%0d %0d %0d %0d\", r[0], r[1], s[0], s[1]);\n",
       "1 3 4 6\n"
       "7 9 10\n"
       "21 23\n"
+      "41 5\n"
       "31 32 33 34\n");
 }
 
@@ -277,12 +282,16 @@ TEST(ImplicitVariableSim, AnIndexOutsideTheBoundsOfACallsTypeReadsNoElement) {
       "    lq = {fl()[3], fl()[0]};\n"
       "    $display(\"%b %b\", lq[0], lq[1]);\n"
       "    $display(\"%0d %0d %b\", fd()[4], fn()[-2], fl()[4]);\n"
+      "    $display(\"%0d %0d\", fs()[-2].v, fs()[2].v);\n"
+      "    $display(\"%0d %0d\", fsd()[3].v, fsd()[0].w);\n"
       "    r = f2()[-2];\n"
       "    s = f2()[1];\n"
       "    $display(\"%0d %0d %0d %0d\", r[0], r[1], s[0], s[1]);\n",
       "'{0, 0, 0, 0, 0, 0}\n"
       "0001 xxxx\n"
       "0 0 xxxx\n"
+      "0 0\n"
+      "0 0\n"
       "0 0 0 0\n");
 }
 
