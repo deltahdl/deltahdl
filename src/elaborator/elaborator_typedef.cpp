@@ -133,8 +133,8 @@ std::optional<uint64_t> FixedDimCount(const Expr* dim) {
 }
 
 uint32_t ElementBits(const DataType& element, const TypedefMap& typedefs) {
-  const DataType& kEnd = LastTypeInChain(element, typedefs);
-  return IsUnpackedAggregate(&kEnd) ? BitStreamTypeWidth(kEnd, typedefs)
+  const DataType& last = LastTypeInChain(element, typedefs);
+  return IsUnpackedAggregate(&last) ? BitStreamTypeWidth(last, typedefs)
                                     : EvalTypeWidth(element, typedefs);
 }
 
