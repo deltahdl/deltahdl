@@ -27,6 +27,7 @@
 #include "simulator/eval_string.h"
 #include "simulator/evaluation.h"
 #include "simulator/modport_expression.h"
+#include "simulator/pattern_target.h"
 #include "simulator/queue_bound.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
@@ -261,8 +262,25 @@ static bool TryMemberArrayNba(const Stmt* stmt, bool delayed, SimContext& ctx,
   return true;
 }
 
+static void ScheduleItemNba(const Stmt* stmt, const PatternTargetPart& part,
+                            uint64_t delay_ticks, SimContext& ctx,
+                            Arena& arena);
+
+static bool TryPatternTargetNba(const Stmt* stmt, bool delayed, SimContext& ctx,
+                                Arena& arena) {
+  std::optional<uint64_t> delay;
+  return WritePatternTarget(
+      stmt, ctx, arena, [&](const PatternTargetPart& part) {
+        if (!delay)
+          delay = delayed ? IntraAssignDelayTicks(stmt, ctx, arena) : 0;
+        if (UpdateTimeReachable(*delay, ctx))
+          ScheduleItemNba(stmt, part, *delay, ctx, arena);
+      });
+}
+
 StmtResult ExecNonblockingAssignImpl(const Stmt* stmt, SimContext& ctx,
                                      Arena& arena) {
+  if (TryPatternTargetNba(stmt, true, ctx, arena)) return StmtResult::kDone;
   if (TryArrayConcatNba(stmt, ctx, arena)) return StmtResult::kDone;
   if (TryHeldArrayNba(stmt, ctx, arena)) return StmtResult::kDone;
   if (TryMemberArrayNba(stmt, true, ctx, arena)) return StmtResult::kDone;
@@ -403,6 +421,21 @@ static bool NamesSelectedElementMember(const Expr* el) {
          el->lhs->kind == ExprKind::kSelect;
 }
 
+static void ScheduleItemNba(const Stmt* stmt, const PatternTargetPart& part,
+                            uint64_t delay_ticks, SimContext& ctx,
+                            Arena& arena) {
+  if (NamesSelectedElementMember(part.item)) {
+    ScheduleDeferredLhsWrite({part.item, part.value, PerformBlockingAssign},
+                             delay_ticks, ctx, arena);
+    return;
+  }
+  auto* item_stmt = arena.Create<Stmt>(*stmt);
+  item_stmt->lhs = part.item;
+  ScheduleNonblockingAssign(item_stmt,
+                            NbaSample{.value = part.value, .tag = {}},
+                            delay_ticks, ctx, arena);
+}
+
 static void ScheduleConcatNba(const Stmt* stmt, const Logic4Vec& rhs_val,
                               uint64_t delay_ticks, SimContext& ctx,
                               Arena& arena) {
@@ -416,17 +449,12 @@ static void ScheduleConcatNba(const Stmt* stmt, const Logic4Vec& rhs_val,
       ReportZeroWidthPartSelect(el, ctx, arena);
       continue;
     }
-    NbaSample part;
-    part.value = ExtractBitField(arena, kStored, bit_offset, width);
+    ScheduleItemNba(
+        stmt,
+        {.item = el,
+         .value = ExtractBitField(arena, kStored, bit_offset, width)},
+        delay_ticks, ctx, arena);
     bit_offset += width;
-    if (NamesSelectedElementMember(el)) {
-      ScheduleDeferredLhsWrite({el, part.value, PerformBlockingAssign},
-                               delay_ticks, ctx, arena);
-      continue;
-    }
-    auto* el_stmt = arena.Create<Stmt>(*stmt);
-    el_stmt->lhs = el;
-    ScheduleNonblockingAssign(el_stmt, part, delay_ticks, ctx, arena);
   }
 }
 
@@ -670,7 +698,8 @@ Scheduler::NbaCapture* CaptureNonblockingAssign(const Stmt* stmt,
   ctx.GetScheduler().SetNbaCapture(updates);
   if (std::shared_ptr<HeldArray> held = HoldArrayAssign(stmt, ctx, arena)) {
     ScheduleNbaEvent(ArrayUpdateEvent(std::move(held), ctx), 0, ctx);
-  } else if (!TryMemberArrayNba(stmt, false, ctx, arena)) {
+  } else if (!TryPatternTargetNba(stmt, false, ctx, arena) &&
+             !TryMemberArrayNba(stmt, false, ctx, arena)) {
     ScheduleNonblockingAssign(stmt, SampleNonblockingRhs(stmt, ctx, arena), 0,
                               ctx, arena);
   }

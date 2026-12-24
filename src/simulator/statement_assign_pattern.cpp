@@ -844,7 +844,7 @@ static bool CollectElementQueueItem(const Expr* expr, SimContext& ctx,
   if (CollectPoppedArray(expr, ctx, arena, out)) return true;
   const QueueObject* element = ElementQueueOfSelect(expr, ctx, arena, false);
   if (element == nullptr) return false;
-  AppendElementsAsRead(*element, out);
+  CollectElementQueueLeaves(*element, arena, out);
   return true;
 }
 

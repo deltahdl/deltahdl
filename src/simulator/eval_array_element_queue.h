@@ -51,6 +51,9 @@ void BindElementQueueIterator(const QueueObject& outer, size_t pos,
 bool FillQueueOfQueues(QueueObject* q, const Expr* source, SimContext& ctx,
                        Arena& arena);
 
+bool CollectRowsOfQueues(const Expr* source, SimContext& ctx, Arena& arena,
+                         std::vector<Logic4Vec>& out);
+
 bool FillElementArrayByKey(QueueObject* q, const Expr* pattern, SimContext& ctx,
                            Arena& arena);
 

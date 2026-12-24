@@ -249,7 +249,8 @@ bool NamesMethodProperty(const Expr* e, SimContext& ctx) {
   return PropertyNamedInMethod(e, ctx) != nullptr;
 }
 
-uint32_t ConcatLhsElemWidth(const Expr* e, SimContext& ctx, Arena& arena) {
+uint32_t ConcatLhsElemWidth(const Expr* lhs, SimContext& ctx, Arena& arena) {
+  const Expr* e = UnwrapTypedPattern(lhs);
   if (const auto* prop = PropertyNamedInMethod(e, ctx))
     return prop->width_is_declared ? prop->width : 0;
   if (e->kind == ExprKind::kConcatenation ||
@@ -303,7 +304,7 @@ static void UnpackConcatLhs(const Expr* lhs, const Logic4Vec& rhs_val,
                             SimContext& ctx, Arena& arena) {
   uint32_t bit_offset = 0;
   for (auto it = lhs->elements.rbegin(); it != lhs->elements.rend(); ++it) {
-    const Expr* el = *it;
+    const Expr* el = UnwrapTypedPattern(*it);
     uint32_t w = ConcatLhsElemWidth(el, ctx, arena);
     if (w == 0) {
       ReportZeroWidthPartSelect(el, ctx, arena);

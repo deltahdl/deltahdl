@@ -747,6 +747,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/eval_function_body_foreach.cpp
     simulator/foreach_dims.cpp
     simulator/pattern_match.cpp
+    simulator/pattern_target.cpp
     simulator/pattern_type_key.cpp
     simulator/subarray_placement.cpp
     simulator/eval_function_body_decl.cpp

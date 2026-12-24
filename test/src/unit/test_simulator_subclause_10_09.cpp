@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "common/types.h"
 #include "fixture_simulator.h"
@@ -510,6 +511,293 @@ TEST(AssignmentPatternSim, DISABLED_SelfDeterminedPatternTakesThePrefixesType) {
     EXPECT_EQ(RunCapture(kSrc, f), kExpected) << kSrc;
     EXPECT_FALSE(f.diag.HasErrors()) << kSrc;
   }
+}
+
+struct PatternTargetCase {
+  std::string target;
+  std::string source;
+  std::string shown;
+};
+
+void ExpectTargetsTake(const std::string& declarations,
+                       const std::vector<PatternTargetCase>& cases) {
+  for (const PatternTargetCase& c : cases) {
+    for (const std::string kAssigned : {" = ", " <= "}) {
+      SimFixture f;
+      const std::string kSrc =
+          "module t;\n  byte b = 9, c = 9, d = 9, e = 9;\n" + declarations +
+          "  initial begin\n    " + c.target + kAssigned + c.source +
+          ";\n    #1 $display(\"%0d %0d %0d %0d\", b, c, d, e);\n"
+          "  end\nendmodule\n";
+      EXPECT_EQ(RunCapture(kSrc, f), c.shown + "\n") << kSrc;
+      EXPECT_FALSE(f.diag.HasErrors()) << kSrc;
+    }
+  }
+}
+
+TEST(PatternTargetSim, ItemsTakeTheElementsOfAKeyedArrayPattern) {
+  ExpectTargetsTake("  typedef byte U [2];\n  typedef byte D [1:0];\n",
+                    {{"U'{b, c}", "'{1: 8, 0: 2}", "2 8 9 9"},
+                     {"D'{b, c}", "'{1: 8, 0: 2}", "8 2 9 9"},
+                     {"D'{b, c}", "'{0: 2, 1: 8}", "8 2 9 9"},
+                     {"U'{b, c}", "'{1: 7, default: 4}", "4 7 9 9"},
+                     {"U'{b, c}", "'{byte: 6, 0: 5}", "5 6 9 9"},
+                     {"U'{b, c}", "U'{1: 8, 0: 2}", "2 8 9 9"},
+                     {"'{b, c}", "U'{1: 8, 0: 2}", "2 8 9 9"}});
+}
+
+TEST(PatternTargetSim, ItemsTakeTheMembersOfAKeyedStructurePattern) {
+  for (const std::string kPacked : {"", "packed "}) {
+    ExpectTargetsTake(
+        "  typedef struct " + kPacked +
+            "{ byte x; byte y; } S;\n  typedef struct " + kPacked +
+            "{ S s; byte z; } N;\n",
+        {{"S'{b, c}", "'{y: 2, x: 1}", "1 2 9 9"},
+         {"S'{b, c}", "'{y: 3, default: 4}", "4 3 9 9"},
+         {"S'{b, c}", "'{byte: 6, x: 5}", "5 6 9 9"},
+         {"S'{b, c}", "S'{y: 2, x: 1}", "1 2 9 9"},
+         {"'{b, c}", "S'{y: 2, x: 1}", "1 2 9 9"},
+         {"N'{'{b, c}, d}", "'{'{y: 2, x: 1}, 3}", "1 2 3 9"},
+         {"N'{S'{b, c}, d}", "'{z: 3, s: '{y: 2, x: 1}}", "1 2 3 9"}});
+  }
+}
+
+TEST(PatternTargetSim, ItemsTakeTheItemsOfAPatternWrittenByPosition) {
+  ExpectTargetsTake(
+      "  typedef byte U [2];\n"
+      "  typedef struct { byte x; byte y; } S;\n"
+      "  typedef struct packed { byte x; byte y; } P;\n"
+      "  typedef struct packed { P p; byte z; } Q;\n"
+      "  byte n = -2;\n",
+      {{"U'{b, c}", "'{8, 2}", "8 2 9 9"},
+       {"S'{b, c}", "'{8, 2}", "8 2 9 9"},
+       {"U'{b, c}", "'{2{7}}", "7 7 9 9"},
+       {"U'{c, b}", "'{b + 1, c + 2}", "11 10 9 9"},
+       {"'{b, c}", "U'{8, 2}", "8 2 9 9"},
+       {"'{b, c}", "S'{8, 2}", "8 2 9 9"},
+       {"Q'{'{b, c}, d}", "'{'{4, 5}, 6}", "4 5 6 9"},
+       {"Q'{P'{b, c}, d}", "'{16'h0405, 6}", "4 5 6 9"},
+       {"Q'{'{b, c}, d}", "'{n, 3}", "-1 -2 3 9"}});
+}
+
+TEST(PatternTargetSim, ItemsTakeTheElementsOfEveryArray) {
+  ExpectTargetsTake(
+      "  typedef byte U [2];\n"
+      "  U arr = '{11, 12}, other = '{13, 14};\n"
+      "  byte w [4] = '{5, 6, 7, 8};\n"
+      "  byte m [2][2] = '{'{1, 2}, '{3, 4}};\n"
+      "  byte q [$] = '{21, 22};\n"
+      "  byte lq [$] = '{31, 32, 33};\n"
+      "  struct { byte v [2]; } s = '{'{15, 16}};\n"
+      "  class C; byte p [2] = '{17, 18}; endclass\n"
+      "  C o = new;\n"
+      "  bit k = 0;\n"
+      "  function U f(); return '{19, 20}; endfunction\n",
+      {{"'{b, c}", "arr", "11 12 9 9"},
+       {"U'{b, c}", "arr", "11 12 9 9"},
+       {"'{b, c}", "q", "21 22 9 9"},
+       {"'{b, c}", "lq[1:2]", "32 33 9 9"},
+       {"'{b, c}", "w[1:2]", "6 7 9 9"},
+       {"'{b, c}", "m[1]", "3 4 9 9"},
+       {"'{b, c}", "s.v", "15 16 9 9"},
+       {"'{b, c}", "o.p", "17 18 9 9"},
+       {"'{b, c}", "f()", "19 20 9 9"},
+       {"'{b, c}", "k ? arr : other", "13 14 9 9"},
+       {"'{b, c}", "w.find with (item > 6)", "7 8 9 9"},
+       {"'{b, c}", "U'(16'h0203)", "2 3 9 9"}});
+}
+
+TEST(PatternTargetSim, NestedItemsTakeTheElementsOfTheRows) {
+  const std::string kUntyped = "'{'{b, c}, '{d, e}}";
+  ExpectTargetsTake(
+      "  typedef byte U [2];\n"
+      "  typedef byte M [2][2];\n"
+      "  M m = '{'{1, 2}, '{3, 4}};\n"
+      "  U rq [$] = '{'{1, 2}, '{3, 4}, '{5, 6}};\n"
+      "  U tq [$] = '{'{7, 8}, '{5, 6}};\n"
+      "  byte fq [2][$] = '{'{2, 1}, '{4, 3}};\n"
+      "  byte dq [$][$][$] = '{'{'{1, 3}, '{5, 7}}};\n"
+      "  U nq [] = new[2];\n"
+      "  class C;\n"
+      "    byte cm [2][2] = '{'{6, 5}, '{4, 3}};\n"
+      "    byte cq [2][$] = '{'{5, 6}, '{7, 8}};\n"
+      "  endclass\n"
+      "  C o = new;\n",
+      {{kUntyped, "m", "1 2 3 4"},
+       {"M'{U'{b, c}, U'{d, e}}", "m", "1 2 3 4"},
+       {"M'{'{b, c}, '{d, e}}", "'{'{5, 6}, '{7, 8}}", "5 6 7 8"},
+       {"M'{'{b, c}, '{d, e}}", "'{1: '{5, 6}, 0: '{7, 8}}", "7 8 5 6"},
+       {kUntyped, "tq", "7 8 5 6"},
+       {kUntyped, "rq[1:2]", "3 4 5 6"},
+       {kUntyped, "fq", "2 1 4 3"},
+       {kUntyped, "dq[0]", "1 3 5 7"},
+       {kUntyped, "nq", "0 0 0 0"},
+       {kUntyped, "o.cm", "6 5 4 3"},
+       {kUntyped, "o.cq", "5 6 7 8"}});
+}
+
+TEST(PatternTargetSim, AnItemIsEvaluatedAtTheWidthOfItsElement) {
+  for (const std::string kAssigned : {" = ", " <= "}) {
+    SimFixture f;
+    const std::string kSrc =
+        "module t;\n"
+        "  typedef logic [8:0] U [2];\n"
+        "  logic [7:0] x = 200, y = 100;\n"
+        "  logic [8:0] p, q;\n"
+        "  initial begin\n"
+        "    U'{p, q}" +
+        kAssigned +
+        "'{x + y, y};\n"
+        "    #1 $display(\"%0d %0d\", p, q);\n"
+        "  end\n"
+        "endmodule\n";
+    EXPECT_EQ(RunCapture(kSrc, f), "300 100\n") << kSrc;
+  }
+}
+
+TEST(PatternTargetSim, EveryFormOfItemTakesItsElement) {
+  for (const std::string kAssigned : {" = ", " <= "}) {
+    SimFixture f;
+    const std::string kSrc =
+        "module t;\n"
+        "  typedef byte F [5];\n"
+        "  byte w [2], b;\n"
+        "  logic [15:0] v = 0;\n"
+        "  struct { byte x; } sa [2];\n"
+        "  struct packed { byte hi; byte lo; } p;\n"
+        "  initial begin\n"
+        "    F'{w[1], v[15:8], sa[0].x, p.lo, b}" +
+        kAssigned +
+        "'{4: 5, 0: 1, 1: 2, 2: 3, 3: 4};\n"
+        "    #1 $display(\"%0d %0d %0d %0d %0d %0d\", w[1], v[15:8], v[7:0],\n"
+        "                sa[0].x, p.lo, b);\n"
+        "  end\n"
+        "endmodule\n";
+    EXPECT_EQ(RunCapture(kSrc, f), "1 2 0 3 4 5\n") << kSrc;
+  }
+}
+
+TEST(PatternTargetSim, AnIndexOnTheLeftIsEvaluatedOnce) {
+  struct Case {
+    std::string assigned;
+    std::string shown;
+  };
+  for (const auto& [kText, kShown] :
+       {Case{"U'{w[idx()], c} = '{5, 6}", "1 9 5 6\n"},
+        Case{"U'{w[idx()], c} <= '{5, 6}", "1 9 5 6\n"},
+        Case{"'{w[idx()], c} = arr", "1 9 11 12\n"},
+        Case{"'{w[idx()], c} <= arr", "1 9 11 12\n"}}) {
+    SimFixture f;
+    const std::string kSrc =
+        "module t;\n"
+        "  typedef byte U [2];\n"
+        "  U arr = '{11, 12}, w = '{9, 9};\n"
+        "  byte c;\n"
+        "  int calls = 0;\n"
+        "  function int idx(); calls++; return 1; endfunction\n"
+        "  initial begin\n"
+        "    " +
+        kText +
+        ";\n"
+        "    #1 $display(\"%0d %0d %0d %0d\", calls, w[0], w[1], c);\n"
+        "  end\n"
+        "endmodule\n";
+    EXPECT_EQ(RunCapture(kSrc, f), kShown) << kSrc;
+  }
+}
+
+TEST(PatternTargetSim, ItemsAndElementsOfAnotherNumberAreReported) {
+  SimFixture f;
+  const std::string kSrc =
+      "module t;\n"
+      "  typedef byte U [2];\n"
+      "  byte b = 9, c = 9;\n"
+      "  byte q [$] = '{1, 2, 3};\n"
+      "  initial begin\n"
+      "    '{b, c} = q;\n"
+      "    '{b, c} <= q;\n"
+      "    U'{b, c} = '{4, 5, 6};\n"
+      "    #1 $display(\"%0d %0d\", b, c);\n"
+      "  end\n"
+      "endmodule\n";
+  EXPECT_EQ(RunCapture(kSrc, f), "9 9\n");
+  for (uint32_t line : {6u, 7u, 8u}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "an assignment pattern of 2 items on the left "
+                              "cannot take the 3 elements of the right side",
+                              line, "10.9.1"));
+  }
+}
+
+TEST(PatternTargetSim, ADelayedStoreTakesTheElementsReadBeforeTheDelay) {
+  SimFixture f;
+  const std::string kShow = " $display(\"%0d %0d\", b, c);\n";
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef byte U [2];\n"
+                       "  U arr = '{1, 2};\n"
+                       "  byte b = 9, c = 9;\n"
+                       "  bit k = 0;\n"
+                       "  int d = -1;\n"
+                       "  initial begin\n"
+                       "    '{b, c} <= #2 arr;\n"
+                       "    arr = '{3, 4};\n"
+                       "    #1" +
+                           kShow + "    #2" + kShow +
+                           "    U'{b, c} <= @(posedge k) '{1: 6, 0: 5};\n"
+                           "    #1" +
+                           kShow + "    k = 1;\n    #1" + kShow +
+                           "    '{b, c} <= #(d) arr;\n"
+                           "    #1" +
+                           kShow + "  end\nendmodule\n",
+                       f),
+            "9 9\n1 2\n1 2\n5 6\n5 6\n");
+}
+
+TEST(PatternTargetSim, ItemsAreTakenInEverySubroutine) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef byte U [2];\n"
+                       "  U arr = '{11, 12};\n"
+                       "  function void f();\n"
+                       "    byte a, b;\n"
+                       "    U'{a, b} = '{1: 8, 0: 2};\n"
+                       "    $display(\"%0d %0d\", a, b);\n"
+                       "  endfunction\n"
+                       "  task automatic g();\n"
+                       "    typedef byte L [2];\n"
+                       "    byte a, b;\n"
+                       "    L'{a, b} = '{1: 7, 0: 3};\n"
+                       "    $display(\"%0d %0d\", a, b);\n"
+                       "  endtask\n"
+                       "  task h();\n"
+                       "    byte a, b;\n"
+                       "    U'{a, b} <= '{1: 5, 0: 1};\n"
+                       "    #1 $display(\"%0d %0d\", a, b);\n"
+                       "  endtask\n"
+                       "  class C;\n"
+                       "    byte a, b;\n"
+                       "    function void now();\n"
+                       "      U'{a, b} = '{1: 6, 0: 4};\n"
+                       "      $display(\"%0d %0d\", a, b);\n"
+                       "      '{a, b} = arr;\n"
+                       "      $display(\"%0d %0d\", a, b);\n"
+                       "    endfunction\n"
+                       "    task later();\n"
+                       "      U'{a, b} <= '{1: 9, 0: 5};\n"
+                       "      #1 $display(\"%0d %0d\", a, b);\n"
+                       "    endtask\n"
+                       "  endclass\n"
+                       "  C o = new;\n"
+                       "  initial begin\n"
+                       "    f();\n"
+                       "    g();\n"
+                       "    h();\n"
+                       "    o.now();\n"
+                       "    o.later();\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 8\n3 7\n1 5\n4 6\n11 12\n5 9\n");
 }
 
 }  // namespace

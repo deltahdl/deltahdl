@@ -507,10 +507,10 @@ static bool QueueSource(const Expr* e, SimContext& ctx, Arena& arena,
   if (q == nullptr || !q->elements_are_queues) return false;
   if (kSlice) {
     for (size_t pos : QueueSlicePositions(e, q, ctx, arena))
-      out.queues.push_back(ElementQueueAt(*q, pos));
+      out.queues.push_back(ElementQueueOrDefault(*q, pos, arena));
   } else {
     for (size_t i = 0; i < q->elements.size(); ++i)
-      out.queues.push_back(ElementQueueAt(*q, i));
+      out.queues.push_back(ElementQueueOrDefault(*q, i, arena));
   }
   out.levels = q->nested_queue_levels;
   return true;
@@ -542,6 +542,15 @@ static bool ElementQueueSourceOf(const Expr* e, SimContext& ctx, Arena& arena,
   return FixedArraySource(e, ctx, arena, out) ||
          ClassArraySource(e, ctx, arena, out) ||
          QueueSource(e, ctx, arena, out);
+}
+
+bool CollectRowsOfQueues(const Expr* source, SimContext& ctx, Arena& arena,
+                         std::vector<Logic4Vec>& out) {
+  ElementQueueSource rows;
+  if (!ElementQueueSourceOf(source, ctx, arena, rows)) return false;
+  for (const QueueObject* row : rows.queues)
+    CollectElementQueueLeaves(*row, arena, out);
+  return true;
 }
 
 static std::vector<QueueObject*> CopiesOf(const ElementQueueSource& src,

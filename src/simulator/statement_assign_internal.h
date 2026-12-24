@@ -211,7 +211,7 @@ bool CollectCastArray(const Expr* item, SimContext& ctx, Arena& arena,
 bool CopyArrayItemToSubarray(const SubarrayRef& sub, const Expr* item,
                              SimContext& ctx, Arena& arena);
 
-uint32_t ConcatLhsElemWidth(const Expr* e, SimContext& ctx, Arena& arena);
+uint32_t ConcatLhsElemWidth(const Expr* lhs, SimContext& ctx, Arena& arena);
 
 const ClassTypeInfo::PropertyInfo* PropertyNamedInMethod(const Expr* e,
                                                          SimContext& ctx);
