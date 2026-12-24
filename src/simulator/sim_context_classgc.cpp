@@ -149,29 +149,40 @@ void MarkContainers(ClassGcMarker& mark, const RunContainers& run) {
   }
 }
 
+using NamedVariables = std::unordered_map<std::string_view, Variable*>;
+
+void CollectDesignating(
+    const NamedVariables& variables,
+    const std::unordered_map<std::string_view, std::string_view>& class_types,
+    uint64_t handle, std::vector<Variable*>& designating) {
+  for (const auto& [kName, kVar] : variables) {
+    if (class_types.contains(kName) && kVar->value.ToUint64() == handle)
+      designating.push_back(kVar);
+  }
+}
+
+void CollectKeptDesignating(
+    const std::unordered_map<std::string_view, NamedVariables>& frames,
+    uint64_t handle, std::vector<Variable*>& designating) {
+  constexpr uint32_t kHandleWidth = 64;
+  for (const auto& [kOwner, kFrame] : frames) {
+    for (const auto& [kName, kVar] : kFrame) {
+      if (kVar->value.width == kHandleWidth && kVar->value.ToUint64() == handle)
+        designating.push_back(kVar);
+    }
+  }
+}
+
 }  // namespace
 
 void SimContext::NotifyClassHandleWatchers(uint64_t handle) {
   if (handle == kNullClassHandle) return;
   if (handle == class_watch_hold_) return;
-  constexpr uint32_t kHandleWidth = 64;
   std::vector<Variable*> designating;
-  auto note_if_designates = [&designating, handle](Variable* var) {
-    if (var->value.ToUint64() == handle) designating.push_back(var);
-  };
-  for (const auto& [kName, kVar] : variables_) {
-    if (var_class_types_.contains(kName)) note_if_designates(kVar);
-  }
-  for (const auto& scope : scope_stack_) {
-    for (const auto& [kName, kVar] : scope.vars) {
-      if (scope.class_types.contains(kName)) note_if_designates(kVar);
-    }
-  }
-  for (const auto& [kFunc, kFrame] : static_frames_) {
-    for (const auto& [kName, kVar] : kFrame) {
-      if (kVar->value.width == kHandleWidth) note_if_designates(kVar);
-    }
-  }
+  CollectDesignating(variables_, var_class_types_, handle, designating);
+  for (const Scope& scope : scope_stack_)
+    CollectDesignating(scope.vars, scope.class_types, handle, designating);
+  CollectKeptDesignating(static_frames_, handle, designating);
   for (Variable* var : designating) var->NotifyWatchers();
   if (auto* obj = GetClassObject(handle)) obj->NotifyWatchers();
 }
