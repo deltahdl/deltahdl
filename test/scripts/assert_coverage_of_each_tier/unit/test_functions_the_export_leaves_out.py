@@ -24,7 +24,7 @@ LEFT_OUT_COUNT = Exports(REPORT, export([A_CPP, B_H], [LOAD, PURE, COUNT]))
 KEPT = library(LOAD, PURE, COUNT, TOTAL)
 PURE_BRANCH = (
     "::error file=src/a.cpp,line=2,col=7::the condition at 2:7 in "
-    "_ZN12_GLOBAL__N_14PureEv is never false under the unit tests"
+    "_ZN12_GLOBAL__N_14PureEv is never false under the unit tests [src/a.cpp]"
 )
 
 
@@ -34,7 +34,7 @@ def left_out(path: str, line: int, name: str, tier: str) -> str:
         f"{name}, which the coverage mapping holds, so no {tier} test is "
         f"shown to reach it; llvm-cov leaves out a function the binary maps "
         f"but never compiles when the profile counts another binary's copy "
-        f"of it"
+        f"of it [{path}]"
     )
 
 
@@ -48,7 +48,7 @@ def test_a_function_the_export_leaves_out_is_a_finding_of_its_tier() -> None:
 def test_a_function_the_export_leaves_out_is_no_finding_of_another_tier() -> None:
     assert judge(LEFT_OUT_COUNT, ROOT, BODIES, KEPT, "integration") == [
         f"::error file=src/a.cpp,line={n}::line {n} of _ZN5delta4LoadEv is "
-        "reached by no integration test"
+        "reached by no integration test [src/a.cpp]"
         for n in (10, 11, 12)
     ]
 

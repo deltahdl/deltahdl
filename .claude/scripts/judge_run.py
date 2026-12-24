@@ -12,7 +12,6 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from cpp_bodies import enclosing_function, encloses
 from job_logs import Failure, Report, bare_name, failure_details, found_failures, function_name
 from job_logs import reports_in
 from workflow_triggers import Filters, push_filter, watched
@@ -278,37 +277,24 @@ def added_lines(base: str, sha: str) -> tuple[dict[str, set[int]], dict[str, lis
     return added, text
 
 
-def measured(path: str) -> bool:
-    return path.endswith((".cpp", ".h")) and not re.search(r"\b(?:test|third_party)/", path)
-
-
 class Push:
     def __init__(self, sha: str, base: str) -> None:
         self.sha = sha
         self.added, self.text = added_lines(base, sha)
-        self.sources: dict[str, str] = {}
 
-    def source(self, path: str) -> str:
-        if path not in self.sources:
-            self.sources[path] = run(["git", "show", f"{self.sha}:{path}"])
-        return self.sources[path]
-
-    def holds(self, path: str, number: int, signature: str) -> bool:
-        found = enclosing_function(self.source(path), number)
-        if found is None:
-            name = re.compile(rf"\b{re.escape(bare_name(signature))}\s*\(")
-            return encloses(self.source(path), number, name)
-        return bool(found and re.search(rf"(?:^|::|\s){re.escape(found)}\s*[<(]", signature))
-
-    def gap_file(self, number: int, signature: str) -> str | None:
-        for path, numbers in self.added.items():
-            if number in numbers and measured(path) and self.holds(path, number, signature):
-                return path
-        return None
-
-    def adds_function(self, name: str) -> bool:
+    def adds_function(self, name: str, path: str) -> bool:
         pattern = re.compile(rf"\b{re.escape(name)}\s*\(")
-        return any(pattern.search("\n".join(lines)) for lines in self.text.values())
+        return pattern.search("\n".join(self.text.get(path, []))) is not None
+
+    def adds(self, report: Report) -> bool:
+        if report.path is None:
+            raise RuntimeError(
+                f"a coverage gate names no file in {report.said!r}, so whether {self.sha} added"
+                " what it reports cannot be told"
+            )
+        if report.line is None:
+            return self.adds_function(bare_name(report.function), report.path)
+        return report.line in self.added.get(report.path, set())
 
 
 @dataclass(frozen=True)
@@ -326,18 +312,11 @@ class Gap:
 
 
 def new_gaps(push: Push, gate: str, reports: Iterable[Report]) -> list[Gap]:
-    found = []
-    for report in reports:
-        if report.line is None:
-            path, added = None, push.adds_function(bare_name(report.function))
-        else:
-            path = push.gap_file(report.line, report.function)
-            added = path is not None
-        if added:
-            found.append(
-                Gap(gate, report.said, report.function, path, report.line, push.sha, push.sha)
-            )
-    return found
+    return [
+        Gap(gate, report.said, report.function, report.path, report.line, push.sha, push.sha)
+        for report in reports
+        if push.adds(report)
+    ]
 
 
 def moved_path(path: str, older: str, newer: str) -> str | None:
@@ -367,10 +346,14 @@ def kind(report: Report | Gap) -> str:
 
 
 def place_at(gap: Gap, sha: str) -> tuple[str | None, int | None] | None:
-    if gap.path is None or gap.line is None:
+    if gap.path is None:
         return None, None
     path = moved_path(gap.path, gap.sha, sha)
-    line = moved_line(gap.line, f"{gap.sha}:{gap.path}", f"{sha}:{path}") if path else None
+    if path is None:
+        return None
+    if gap.line is None:
+        return path, None
+    line = moved_line(gap.line, f"{gap.sha}:{gap.path}", f"{sha}:{path}")
     return (path, line) if line else None
 
 
@@ -382,11 +365,12 @@ def still_reported(push: Push, gap: Gap, reports: Iterable[Report]) -> Gap | Non
     for report in reports:
         if report.line != line or kind(report) != kind(gap):
             continue
-        if report.function == gap.function or (
-            path and line and push.holds(path, line, report.function)
-        ):
+        if path is not None and report.path != path:
+            continue
+        if line is not None or report.function == gap.function:
             return replace(
-                gap, said=report.said, function=report.function, path=path, line=line, sha=push.sha
+                gap, said=report.said, function=report.function, path=report.path, line=line,
+                sha=push.sha,
             )
     return None
 
@@ -456,12 +440,14 @@ class Record:
         gaps = [
             Stop(function_name(gap.function), str(gap), gap.charged, False) for gap in self.gaps
         ]
-        charged = {(gap.gate, gap.said) for gap in self.gaps}
+        charged = {
+            (gap.gate, gap.said, path) for gap in self.gaps for path in (gap.path, None)
+        }
         older = [
-            Stop(function_name(report.function), f"{gate}: {report.said}", EARLIER, False)
+            Stop(function_name(report.function), f"{gate}: {report}", EARLIER, False)
             for gate, reports in reported.items()
             for report in reports
-            if (gate, report.said) not in charged
+            if (gate, report.said, report.path) not in charged
         ]
         return failures + gaps + older
 

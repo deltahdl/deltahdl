@@ -54,15 +54,20 @@ def test_a_signature_is_cut_down_to_the_name_of_its_function(signature: str, exp
         ("the unit export leaves out Added(int), which the binary maps", "Added(int)", None),
     ],
 )
-def test_what_a_gate_reports_is_read_with_its_function_and_line(
+@pytest.mark.parametrize("path", ["src/a.cpp", None])
+def test_what_a_gate_reports_is_read_with_its_function_line_and_file(
     said: str,
     function: str,
     line: int | None,
+    path: str | None,
 ) -> None:
-    assert job_logs.reports_in(["fine", f"##[error]{said}", EXITED]) == (
-        [job_logs.Report(said, function, line)],
-        [],
-    )
+    report = job_logs.Report(said, function, line, path)
+    assert job_logs.reports_in(["fine", f"##[error]{report}", EXITED]) == ([report], [])
+
+
+def test_a_report_is_shown_with_its_file() -> None:
+    report = job_logs.Report("a gap", "Added(int)", 3, "src/a.cpp")
+    assert str(report) == "a gap [src/a.cpp]"
 
 
 @pytest.mark.parametrize(

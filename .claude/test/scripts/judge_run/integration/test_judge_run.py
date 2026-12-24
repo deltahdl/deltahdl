@@ -15,9 +15,10 @@ Maker = Callable[..., dict[str, Any]]
 
 UNIT = "assert-coverage-unit-tests"
 TESTS = "run-unit-tests-for-coverage"
-IN_AREA = "##[error]line 8 of delta::Box::Area() const is reached by no unit test"
+IN_BOX = " const is reached by no unit test [src/box.cpp]"
+IN_AREA = f"##[error]line 8 of delta::Box::Area(){IN_BOX}"
 EXITED = "##[error]Process completed with exit code 100."
-IN_SIZE = "##[error]line 4 of delta::Box::Size() const is reached by no unit test"
+IN_SIZE = f"##[error]line 4 of delta::Box::Size(){IN_BOX}"
 
 
 @pytest.fixture(name="judge")
@@ -215,6 +216,23 @@ def test_a_coverage_gap_counts_when_the_push_wrote_the_line(
     assert (result.code, result.verdict) == (code, [verdict])
 
 
+@pytest.mark.parametrize(
+    "wrapped",
+    ["return Sum(a,", "Sum(a,", "a = Sum(a,", "if (Sum(a,", "auto b = Sum(a,", "Total b(a,"],
+)
+def test_a_gap_on_the_first_line_of_a_wrapped_statement_is_charged_to_the_push(
+    judged: Runner, push: Push, wrapped: str
+) -> None:
+    said = "##[error]line 3 of delta::Edge(int, int) is reached by no unit test [src/edge.cpp]"
+    result = judged(
+        (UNIT, "failure", 3),
+        endings=("failure",),
+        sha=push({"src/edge.cpp": f"int Edge(int a,\n         int c) {{\n  {wrapped}\n"}),
+        logs={3: [said]},
+    )
+    assert "COVERAGE GAP ON A LINE THIS PUSH ADDED" in "\n".join(result.out)
+
+
 @pytest.mark.parametrize("ending", ["skipped", "cancelled", "failure"])
 def test_a_gap_an_unmeasured_push_left_is_counted_too(
     judged: Runner,
@@ -326,7 +344,7 @@ def test_a_gap_charged_to_a_push_keeps_the_next_one_red(
         [
             (
                 f"COVERAGE GAP STILL OPEN, FIRST CHARGED TO {pushed}: {UNIT}:"
-                f" {IN_AREA.removeprefix('##[error]')} [src/box.cpp]"
+                f" {IN_AREA.removeprefix('##[error]')}"
             )
         ],
     )
@@ -393,7 +411,7 @@ def test_a_gap_is_known_again_after_the_lines_around_it_changed(
 ) -> None:
     changed = box.replace(old, new)
     given = "int" if "Area(int)" in changed else ""
-    said = f"##[error]line {line} of delta::Box::Area({given}) const is reached by no unit test"
+    said = f"##[error]line {line} of delta::Box::Area({given}){IN_BOX}"
     results = [next_push({"src/box.cpp": changed}, said=[said]), next_push(said=[said])]
     assert [(result.code, len(still_open(result))) for result in results] == [(1, 1), (1, 1)]
 
@@ -402,7 +420,8 @@ def test_a_gap_is_known_again_in_a_file_that_was_renamed(
     next_push: Runner, repository: Path, git: Callable[..., str]
 ) -> None:
     git(repository, "mv", "src/box.cpp", "src/crate.cpp")
-    assert still_open(next_push(said=[IN_AREA]))[0].endswith(" [src/crate.cpp]")
+    said = IN_AREA.replace("box", "crate")
+    assert still_open(next_push(said=[said]))[0].endswith(" [src/crate.cpp]")
 
 
 def test_a_gap_whose_line_was_written_anew_is_charged_to_the_push_that_wrote_it(
@@ -420,7 +439,9 @@ def test_a_function_left_out_is_charged_once_however_often_it_is_called_anew(
     judged: Runner,
     push: Push,
 ) -> None:
-    said = "##[error]the unit export leaves out delta::Spare(int), which the binary maps"
+    said = (
+        "##[error]the unit export leaves out delta::Spare(int), which the binary maps [src/a.cpp]"
+    )
     results = [
         judged(
             (UNIT, "failure", 3),

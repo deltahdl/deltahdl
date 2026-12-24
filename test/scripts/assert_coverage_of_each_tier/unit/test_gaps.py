@@ -103,11 +103,11 @@ def test_the_e2e_tier_counts_every_group() -> None:
 
 def test_a_line_gap_is_annotated_on_its_line() -> None:
     assert annotation(Gap("src/f.cpp", 2, 0, "m")) == (
-        "::error file=src/f.cpp,line=2::m"
+        "::error file=src/f.cpp,line=2::m [src/f.cpp]"
     )
 
 
 def test_a_branch_gap_is_annotated_on_its_column() -> None:
     assert annotation(Gap("src/f.h", 5, 9, "m")) == (
-        "::error file=src/f.h,line=5,col=9::m"
+        "::error file=src/f.h,line=5,col=9::m [src/f.h]"
     )

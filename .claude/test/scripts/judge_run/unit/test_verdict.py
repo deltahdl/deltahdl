@@ -695,11 +695,22 @@ def test_every_coverage_gate_stops_a_push() -> None:
 
 
 def test_a_gap_no_push_is_charged_with_stops_a_push_beside_the_charged_ones() -> None:
-    reports = [job_logs.Report(said, "delta::Edge(int)", 3) for said in ("a gap", "an older gap")]
+    reports = [
+        job_logs.Report(said, "delta::Edge(int)", 3, path)
+        for said, path in (
+            ("a gap", "src/box.cpp"),
+            ("a gap", None),
+            ("a gap", "src/edge.cpp"),
+            ("an older gap", None),
+        )
+    ]
     stops = judge_run.Record(SHA, [], [GAP]).stops({UNIT: reports})
     assert stops == [
         judge_run.Stop("Area", f"{UNIT}: a gap [src/box.cpp]", FIRST, False),
-        judge_run.Stop("delta::Edge", f"{UNIT}: an older gap", judge_run.EARLIER, False),
+        *(
+            judge_run.Stop("delta::Edge", f"{UNIT}: {said}", judge_run.EARLIER, False)
+            for said in ("a gap [src/edge.cpp]", "an older gap")
+        ),
     ]
 
 

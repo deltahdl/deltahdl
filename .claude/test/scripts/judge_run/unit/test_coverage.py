@@ -10,25 +10,6 @@ SHA = "a" * 40
 UNIT, INTEGRATION, E2E = judge_run.TIERS
 GAP_IN_COUNT = "##[error]line 7 of delta::Count(int) is reached by no unit test"
 EXITED = "##[error]Process completed with exit code 1."
-SOURCE = """namespace delta {
-struct Box {
-  int side = 1;
-
-  int Size() const {
-    return side;
-  }
-  int spare = 0;
-};
-
-int Count(int a) {
-  if (a > 0) return a;
-
-  return -a;
-}
-
-int total = 0;
-}
-"""
 DIFF = """diff --git a/src/a.cpp b/src/a.cpp
 --- a/src/a.cpp
 +++ b/src/a.cpp
@@ -58,16 +39,10 @@ diff --git a/b.h b/b.h
 @pytest.fixture(name="diffed")
 def fixture_diffed(
     monkeypatch: pytest.MonkeyPatch,
-) -> Callable[..., tuple[judge_run.Push, list[list[str]]]]:
-    def push(diff: str = DIFF, source: str = SOURCE) -> tuple[judge_run.Push, list[list[str]]]:
-        asked: list[list[str]] = []
-
-        def answer(arguments: list[str]) -> str:
-            asked.append(arguments[1:])
-            return diff if arguments[1] == "diff" else source
-
-        monkeypatch.setattr(judge_run, "run", answer)
-        return judge_run.Push(SHA, "base"), asked
+) -> Callable[..., judge_run.Push]:
+    def push(diff: str = DIFF) -> judge_run.Push:
+        monkeypatch.setattr(judge_run, "run", lambda arguments: diff)
+        return judge_run.Push(SHA, "base")
 
     return push
 
@@ -92,19 +67,19 @@ def fixture_history(monkeypatch: pytest.MonkeyPatch) -> Callable[..., list[dict[
 
 
 def test_the_lines_a_push_added_are_read_from_its_diff(
-    diffed: Callable[..., tuple[judge_run.Push, list[list[str]]]],
+    diffed: Callable[..., judge_run.Push],
 ) -> None:
-    assert diffed()[0].added == {"src/a.cpp": {1, 2, 7}, "b.h": {3}}
+    assert diffed().added == {"src/a.cpp": {1, 2, 7}, "b.h": {3}}
 
 
 def test_the_text_a_push_added_is_read_from_its_diff(
-    diffed: Callable[..., tuple[judge_run.Push, list[list[str]]]],
+    diffed: Callable[..., judge_run.Push],
 ) -> None:
-    assert diffed()[0].text == {"src/a.cpp": ["new", "more", "seven"], "b.h": ["int Added(int a);"]}
+    assert diffed().text == {"src/a.cpp": ["new", "more", "seven"], "b.h": ["int Added(int a);"]}
 
 
 def test_a_place_in_a_diff_that_cannot_be_read_raises(
-    diffed: Callable[..., tuple[judge_run.Push, list[list[str]]]],
+    diffed: Callable[..., judge_run.Push],
 ) -> None:
     with pytest.raises(
         RuntimeError,
@@ -113,100 +88,49 @@ def test_a_place_in_a_diff_that_cannot_be_read_raises(
         diffed("+++ b/a.cpp\n@@ somewhere @@\n")
 
 
-def test_a_file_is_read_once_at_the_pushed_commit(
-    diffed: Callable[..., tuple[judge_run.Push, list[list[str]]]],
-) -> None:
-    push, asked = diffed()
-    assert (
-        (push.source("a.h"), push.source("a.h"), asked[1:])
-        == (SOURCE, SOURCE, [["show", f"{SHA}:a.h"]])
-    )
-
-
-@pytest.mark.parametrize(("name", "expected"), [
-    ("Added", True), ("seven", False), ("Add", False), ("gone", False),
-])
-def test_a_function_is_added_when_the_push_wrote_its_name_with_a_call_bracket(
-    diffed: Callable[..., tuple[judge_run.Push, list[list[str]]]], name: str, expected: bool
-) -> None:
-    assert diffed()[0].adds_function(name) is expected
-
-
 @pytest.mark.parametrize(
-    ("number", "signature", "expected"),
+    ("name", "path", "expected"),
     [
-        (14, "delta::Count(int)", "a.cpp"),
-        (14, "Count(int)", "a.cpp"),
-        (14, "delta::Recount(int)", None),
-        (14, "delta::Box::Size() const", None),
-        (6, "delta::Box::Size() const", "a.cpp"),
-        (8, "delta::Box::Size() const", None),
-        (17, "delta::Recount(int)", None),
-        (9, "delta::Count(int)", None),
+        ("Added", "b.h", True),
+        ("Added", "src/a.cpp", False),
+        ("Added", "src/other.cpp", False),
+        ("seven", "src/a.cpp", False),
+        ("Add", "b.h", False),
+        ("gone", "gone.cpp", False),
     ],
 )
-def test_a_gap_belongs_to_the_push_when_the_push_wrote_that_line_of_that_function(
-    diffed: Callable[..., tuple[judge_run.Push, list[list[str]]]],
-    number: int,
-    signature: str,
-    expected: str | None,
+def test_a_function_is_added_when_the_push_wrote_its_name_with_a_call_bracket_in_its_file(
+    diffed: Callable[..., judge_run.Push], name: str, path: str, expected: bool
 ) -> None:
-    push = diffed("+++ b/a.cpp\n@@ -0,0 +10,99 @@\n@@ -0,0 +6 @@\n@@ -0,0 +8 @@\n")[0]
-    assert push.gap_file(number, signature) == expected
-
-
-def test_a_gap_outside_any_function_belongs_to_the_push_when_its_header_names_the_function(
-    diffed: Callable[..., tuple[judge_run.Push, list[list[str]]]],
-) -> None:
-    push = diffed("+++ b/a.cpp\n@@ -0,0 +3 @@\n", "int Count(\n    int a) {\nint b = 1;\n}\n")[0]
-    assert push.gap_file(3, "delta::Count(int)") == "a.cpp"
-
-
-@pytest.mark.parametrize("added", ["", "using delta::Count;", '#include "count.h"'])
-def test_a_gap_on_a_line_outside_every_body_belongs_to_no_file_that_calls_the_function(
-    diffed: Callable[..., tuple[judge_run.Push, list[list[str]]]], added: str
-) -> None:
-    source = f"namespace {{\n{added}\nint Other() {{\n  return Count(1);\n}}\n}}\n"
-    push = diffed("+++ b/a.cpp\n@@ -0,0 +2 @@\n", source)[0]
-    assert push.gap_file(2, "delta::Count(int)") is None
-
-
-@pytest.mark.parametrize(("path", "expected"), [
-    ("src/a.cpp", "src/a.cpp"),
-    ("src/a.h", "src/a.h"),
-    ("src/simulator/latest/a.cpp", "src/simulator/latest/a.cpp"),
-    ("src/a.py", None),
-    ("test/src/unit/a.cpp", None),
-    (".claude/test/a.cpp", None),
-    ("third_party/a.cpp", None),
-])
-def test_a_gap_belongs_only_to_a_file_the_tier_gates_measure(
-    diffed: Callable[..., tuple[judge_run.Push, list[list[str]]]], path: str, expected: str | None
-) -> None:
-    push = diffed(f"+++ b/{path}\n@@ -0,0 +2 @@\n", "int Count(int a) {\n  return 1;\n}\n")[0]
-    assert push.gap_file(2, "delta::Count(int)") == expected
+    assert diffed().adds_function(name, path) is expected
 
 
 @pytest.mark.parametrize(
     ("function", "line", "path", "added"),
     [
-        ("delta::Count(int)", 7, None, False),
+        ("delta::Count(int)", 7, "src/a.cpp", True),
+        ("delta::Count(int)", 7, "b.h", False),
+        ("delta::(anonymous namespace)::Count(int)", 7, "src/other.cpp", False),
         ("Added(int)", 3, "b.h", True),
-        ("Added(int)", None, None, True),
-        ("Count(int)", None, None, False),
+        ("Added(int)", None, "b.h", True),
+        ("Added(int)", None, "src/a.cpp", False),
+        ("Count(int)", None, "b.h", False),
     ],
 )
-def test_a_gap_is_charged_to_the_push_when_it_is_on_what_the_push_added(
-    diffed: Callable[..., tuple[judge_run.Push, list[list[str]]]],
-    function: str,
-    line: int | None,
-    path: str | None,
-    added: bool,
+def test_a_gap_is_charged_to_the_push_when_it_is_on_what_the_push_added_to_its_file(
+    diffed: Callable[..., judge_run.Push], function: str, line: int | None, path: str, added: bool
 ) -> None:
-    push = diffed(source="int Added(\n    int a) {\n  a;\n}\n")[0]
-    report = job_logs.Report("a gap", function, line)
+    report = job_logs.Report("a gap", function, line, path)
     charged = judge_run.Gap("gate", "a gap", function, path, line, SHA, SHA)
-    assert judge_run.new_gaps(push, "gate", [report]) == ([charged] if added else [])
+    assert judge_run.new_gaps(diffed(), "gate", [report]) == ([charged] if added else [])
+
+
+def test_a_gap_the_gate_names_no_file_of_raises(diffed: Callable[..., judge_run.Push]) -> None:
+    with pytest.raises(
+        RuntimeError,
+        match=f"^a coverage gate names no file in 'a gap', so whether {SHA} added what it reports",
+    ):
+        judge_run.new_gaps(diffed(), "gate", [job_logs.Report("a gap", "Added(int)", 3)])
 
 
 @pytest.mark.parametrize(("runs", "expected"), [

@@ -41,8 +41,8 @@ def test_the_judge_reads_a_gate_report_through_the_log_reader(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     said = "line 7 of delta::Count(int) is reached by no unit test"
-    monkeypatch.setattr(judge_run, "job_log", lambda slug, job_id: [f"##[error]{said}"])
+    monkeypatch.setattr(judge_run, "job_log", lambda slug, job_id: [f"##[error]{said} [a.h]"])
     assert judge_run.gate_reports("owner/name", {"id": 5}) == (
-        [job_logs.Report(said, "delta::Count(int)", 7)],
+        [job_logs.Report(said, "delta::Count(int)", 7, "a.h")],
         [],
     )

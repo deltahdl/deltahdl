@@ -10,6 +10,7 @@ OPERATOR = re.compile(r"\boperator(?:\(\)|<=>|<<(?=[(<])|>>|->\*?|[<>]=?)")
 HIDDEN = str.maketrans("<>()", "\ue000\ue001\ue002\ue003")
 SHOWN = {ord(hidden): shown for shown, hidden in zip("<>()", "\ue000\ue001\ue002\ue003")}
 LEFT_OUT = re.compile(r"##\[error\]the \w+ export leaves out (.+?), which")
+IN_FILE = re.compile(r" \[([^\[\]\s]+)\]$")
 DETAIL_LINES = 80
 TEST_RUN = re.compile(r"\[ RUN      \] (\S+)")
 TEST_FAILED = re.compile(r"\[  FAILED  \] (\S+?)(?:, where .+)? \(\d+ ms\)")
@@ -122,6 +123,15 @@ class Report:
     said: str
     function: str
     line: int | None
+    path: str | None = None
+
+    def __str__(self) -> str:
+        return self.said + (f" [{self.path}]" if self.path else "")
+
+
+def split_file(said: str) -> tuple[str, str | None]:
+    found = IN_FILE.search(said)
+    return (said[:found.start()], found.group(1)) if found else (said, None)
 
 
 def reports_in(lines: Iterable[str]) -> tuple[list[Report], list[str]]:
@@ -131,9 +141,11 @@ def reports_in(lines: Iterable[str]) -> tuple[list[Report], list[str]]:
         _, marked, said = line.partition("##[error]")
         gap, left = GAP.search(line), LEFT_OUT.search(line)
         if gap:
-            reports.append(Report(said, gap.group(3), int(gap.group(1) or gap.group(2))))
+            told, path = split_file(said)
+            reports.append(Report(told, gap.group(3), int(gap.group(1) or gap.group(2)), path))
         elif left:
-            reports.append(Report(said, left.group(1), None))
+            told, path = split_file(said)
+            reports.append(Report(told, left.group(1), None, path))
         elif marked and not said.startswith("Process completed with exit code"):
             own.append(said)
     if not reports and not own:

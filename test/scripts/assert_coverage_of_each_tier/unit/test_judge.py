@@ -25,14 +25,14 @@ KEPT = library(LOAD, PURE, THIRD_PARTY)
 def test_the_unit_tier_annotates_what_no_unit_test_reaches() -> None:
     assert judge(EXPORTS, ROOT, BODIES, KEPT, "unit") == [
         "::error file=src/a.cpp,line=2,col=7::the condition at 2:7 in "
-        "_ZN12_GLOBAL__N_14PureEv is never false under the unit tests",
+        "_ZN12_GLOBAL__N_14PureEv is never false under the unit tests [src/a.cpp]",
     ]
 
 
 def test_the_integration_tier_annotates_what_no_integration_test_reaches() -> None:
     assert judge(EXPORTS, ROOT, BODIES, KEPT, "integration") == [
         f"::error file=src/a.cpp,line={n}::line {n} of _ZN5delta4LoadEv is "
-        "reached by no integration test"
+        "reached by no integration test [src/a.cpp]"
         for n in (10, 11, 12)
     ]
 

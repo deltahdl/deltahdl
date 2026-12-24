@@ -83,7 +83,7 @@ def fixture_gap_everywhere(
     job: Callable[..., dict[str, Any]],
     ci_run: Callable[..., dict[str, Any]],
 ) -> str:
-    gap = "line 8 of delta::Box::Area() const is reached by no unit test"
+    gap = "line 8 of delta::Box::Area() const is reached by no unit test [src/box.cpp]"
     github(
         [[ci_run(conclusion="failure")]],
         {7: [job("assert-coverage-unit-tests", "failure", 3)]},
@@ -105,7 +105,7 @@ def test_a_gap_charged_by_one_run_of_the_program_is_held_by_the_next(
         [
             (
                 f"COVERAGE GAP STILL OPEN, FIRST CHARGED TO {pushed}: assert-coverage-unit-tests:"
-                f" {gap_everywhere} [src/box.cpp]"
+                f" {gap_everywhere}"
             )
         ],
     )

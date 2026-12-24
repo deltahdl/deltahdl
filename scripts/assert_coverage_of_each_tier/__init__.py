@@ -281,7 +281,8 @@ def left_out_gap(function: Function, tier: str) -> Gap:
 
 def annotation(gap: Gap) -> str:
     column = f",col={gap.column}" if gap.column else ""
-    return f"::error file={gap.path},line={gap.line}{column}::{gap.message}"
+    return (f"::error file={gap.path},line={gap.line}{column}::{gap.message} "
+            f"[{gap.path}]")
 
 
 def tier_size(
