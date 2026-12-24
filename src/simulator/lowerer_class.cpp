@@ -168,7 +168,9 @@ static void InitStaticProperties(ClassTypeInfo* info, SimContext& ctx,
                                  Arena& arena) {
   ctx.PushMethodClass(info);
   for (const auto& p : info->properties) {
-    if (p.is_static) InitStaticProperty(info, p, ctx, arena);
+    if (!p.is_static) continue;
+    const ActualReaderScope kReader(*info, p.name, ctx);
+    InitStaticProperty(info, p, ctx, arena);
   }
   ctx.PopMethodClass();
   for (const auto* member : info->decl->members) {

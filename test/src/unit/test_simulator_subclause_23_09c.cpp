@@ -734,4 +734,36 @@ TEST(OwnParameterQueues, HideTheModulesArraysInMethodsOfTheClassAndOfADerived) {
   EXPECT_EQ(out, "3 2 2 5\n3 3 2 4\n4 8 3 12\n");
 }
 
+TEST(OwnParameterQueues, LeaveTheNamesInAnActualToTheModuleThatWritesIt) {
+  SimFixture f;
+  auto out = RunCapture(
+      "class C #(parameter int A [2] = '{0, 0},\n"
+      "          parameter int Q [$] = '{1, 2, 3},\n"
+      "          parameter int D [] = '{4, 5});\n"
+      "  localparam int AE = A[1];\n"
+      "  localparam int QE = Q[1];\n"
+      "  localparam int DE = D[1];\n"
+      "  static function void show();\n"
+      "    $display(\"%0d %0d %0d %0d %0d\", A[0], Q.size(), Q[1],\n"
+      "             D.size(), D[1]);\n"
+      "    $display(\"%0d %0d %0d\", AE, QE, DE);\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  localparam int Q [$] = '{7, 8, 9, 10};\n"
+      "  localparam int D [] = '{11, 12, 13};\n"
+      "  initial begin\n"
+      "    C#()::show();\n"
+      "    C#(.Q(Q), .D(D))::show();\n"
+      "    C#('{Q[0], D[0]})::show();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out,
+            "0 3 2 2 5\n0 2 5\n"
+            "0 4 8 3 12\n0 8 12\n"
+            "7 3 2 2 5\n11 2 5\n");
+}
+
 }  // namespace

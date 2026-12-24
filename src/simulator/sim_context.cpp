@@ -22,6 +22,7 @@
 #include "simulator/coverage.h"
 #include "simulator/covergroup_instance.h"
 #include "simulator/dpi_runtime.h"
+#include "simulator/eval_class_array.h"
 #include "simulator/exec_task.h"
 #include "simulator/net.h"
 #include "simulator/process.h"
@@ -264,16 +265,17 @@ static bool DeclaresParameter(const ClassTypeInfo* cls, std::string_view name) {
   return false;
 }
 
-static bool HoldsQueueNamed(const ClassTypeInfo* cls, std::string_view name) {
+static bool HoldsItemsOf(const ClassTypeInfo* cls, std::string_view name) {
   const ClassTypeInfo* owner = cls;
   while (!owner->DeclaresProperty(name)) owner = owner->parent;
-  return owner->static_queue_properties.contains(std::string(name));
+  return owner->static_queue_properties.contains(std::string(name)) ||
+         owner->static_properties.contains(ClassArraySizeKey(name));
 }
 
 bool SimContext::MethodPropertyHides(std::string_view name) const {
   const ClassTypeInfo* cls = CurrentMethodClass();
   if (cls == nullptr || cls->FindProperty(name) == nullptr) return false;
-  return !DeclaresParameter(cls, name) || HoldsQueueNamed(cls, name);
+  return !DeclaresParameter(cls, name) || HoldsItemsOf(cls, name);
 }
 
 const ClassTypeInfo* SimContext::CurrentMethodClass() const {

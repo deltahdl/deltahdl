@@ -91,6 +91,19 @@ struct ClassParamStorage {
 
 void EnterClassDeclaration(const ClassTypeInfo& cls, SimContext& ctx);
 
+class ActualReaderScope {
+ public:
+  ActualReaderScope(const ClassTypeInfo& cls, std::string_view property,
+                    SimContext& ctx);
+  ~ActualReaderScope();
+  ActualReaderScope(const ActualReaderScope&) = delete;
+  ActualReaderScope& operator=(const ActualReaderScope&) = delete;
+
+ private:
+  const ClassTypeInfo* left_;
+  SimContext& ctx_;
+};
+
 std::vector<DataType> TypesOfTheReader(const std::vector<DataType>& written,
                                        SimContext& ctx);
 

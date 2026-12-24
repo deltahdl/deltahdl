@@ -572,28 +572,25 @@ static void FillParamArrayLocal(std::string_view name, const ArrayInfo& shape,
   DistributePatternToArray(name, shape, UnwrapTypedPattern(init), ctx, arena);
 }
 
-static void BindParamArrayLocal(std::string_view name, const DataType* type,
-                                const ClassTypeInfo::PropertyInfo& prop,
-                                SimContext& ctx, Arena& arena) {
-  ArrayInfo shape = FoldedParamShape(prop, ctx, arena);
-  std::vector<Logic4Vec> values;
-  const bool kTakesArray = HasNoSize(shape);
-  if (kTakesArray) {
-    values = ElementsForUnsized(prop, prop.init_expr, ctx, arena);
-    shape.size = static_cast<uint32_t>(values.size());
-  }
-  ctx.RegisterLocalArray(name, shape);
-  for (uint32_t k = 0; k < ArrayElementCount(shape); ++k) {
-    auto* key = arena.Create<std::string>(std::string(name) +
-                                          ArrayElementSuffixAt(shape, k));
-    Variable* leaf =
-        ctx.CreateLocalVariable(*key, shape.elem_width, prop.is_signed);
-    leaf->is_real = DeclaredTypeIsReal(*type, ctx);
-    ShapeParamLocal(type, leaf, ctx, arena);
-    if (k < values.size()) StoreArrayElement(leaf, values[k], arena);
-  }
-  if (!kTakesArray)
-    FillParamArrayLocal(name, shape, prop.init_expr, ctx, arena);
+static bool SetByAnActual(const ClassTypeInfo& cls, const Expr* value) {
+  return value != nullptr && cls.param_actuals != nullptr &&
+         std::ranges::any_of(*cls.param_actuals,
+                             [value](const DataType& actual) {
+                               return actual.type_ref_expr == value;
+                             });
+}
+
+ActualReaderScope::ActualReaderScope(const ClassTypeInfo& cls,
+                                     std::string_view property, SimContext& ctx)
+    : left_(SetByAnActual(cls, cls.FindProperty(property)->init_expr)
+                ? &cls
+                : nullptr),
+      ctx_(ctx) {
+  if (left_ != nullptr) ctx_.PopMethodClass();
+}
+
+ActualReaderScope::~ActualReaderScope() {
+  if (left_ != nullptr) ctx_.PushMethodClass(left_);
 }
 
 namespace {
@@ -604,7 +601,49 @@ struct BoundParam {
   const std::vector<Expr*>* dims = nullptr;
 };
 
+struct ParamArrayValue {
+  ArrayInfo shape;
+  std::vector<Logic4Vec> elements;
+  bool takes_array = false;
+};
+
 }  // namespace
+
+static ParamArrayValue ValueOfParamArray(
+    const ClassTypeInfo& cls, const ClassTypeInfo::PropertyInfo& prop,
+    SimContext& ctx, Arena& arena) {
+  const ActualReaderScope kReader(cls, prop.name, ctx);
+  ParamArrayValue value;
+  value.shape = FoldedParamShape(prop, ctx, arena);
+  value.takes_array = HasNoSize(value.shape);
+  if (value.takes_array) {
+    value.elements = ElementsForUnsized(prop, prop.init_expr, ctx, arena);
+    value.shape.size = static_cast<uint32_t>(value.elements.size());
+  }
+  return value;
+}
+
+static void BindParamArrayLocal(const BoundParam& param,
+                                const ClassTypeInfo& cls,
+                                const ClassTypeInfo::PropertyInfo& prop,
+                                SimContext& ctx, Arena& arena) {
+  const ParamArrayValue kValue = ValueOfParamArray(cls, prop, ctx, arena);
+  const ArrayInfo& shape = kValue.shape;
+  ctx.RegisterLocalArray(param.name, shape);
+  for (uint32_t k = 0; k < ArrayElementCount(shape); ++k) {
+    auto* key = arena.Create<std::string>(std::string(param.name) +
+                                          ArrayElementSuffixAt(shape, k));
+    Variable* leaf =
+        ctx.CreateLocalVariable(*key, shape.elem_width, prop.is_signed);
+    leaf->is_real = DeclaredTypeIsReal(*param.type, ctx);
+    ShapeParamLocal(param.type, leaf, ctx, arena);
+    if (k < kValue.elements.size())
+      StoreArrayElement(leaf, kValue.elements[k], arena);
+  }
+  if (kValue.takes_array) return;
+  const ActualReaderScope kReader(cls, prop.name, ctx);
+  FillParamArrayLocal(param.name, shape, prop.init_expr, ctx, arena);
+}
 
 static void BindParamAssocLocal(const BoundParam& param,
                                 const ClassTypeInfo::PropertyInfo& prop,
@@ -633,7 +672,7 @@ static void BindParamLocal(const BoundParam& param, const Logic4Vec& value,
     return;
   }
   if (prop != nullptr) {
-    BindParamArrayLocal(param.name, param.type, *prop, ctx, arena);
+    BindParamArrayLocal(param, *sized, *prop, ctx, arena);
     return;
   }
   CreateParamLocal(param.name, param.type, value, ctx, arena);
