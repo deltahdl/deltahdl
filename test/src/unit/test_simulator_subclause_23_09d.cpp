@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <format>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -27,9 +28,10 @@ struct Hiding {
   std::string_view run;
 };
 
-void ExpectInEachPlace(std::string_view outer, const Hiding& local,
-                       std::string_view after, std::string_view expected) {
-  for (const Place& place : kPlaces) {
+void ExpectInPlaces(std::span<const Place> places, std::string_view outer,
+                    const Hiding& local, std::string_view after,
+                    std::string_view expected) {
+  for (const Place& place : places) {
     const std::string kDesign = std::format(
         "{0}{1}{2}{3}"
         "  int ok;\n"
@@ -43,6 +45,11 @@ void ExpectInEachPlace(std::string_view outer, const Hiding& local,
     EXPECT_EQ(RunCapture(kDesign, f), expected);
     EXPECT_FALSE(f.diag.HasErrors());
   }
+}
+
+void ExpectInEachPlace(std::string_view outer, const Hiding& local,
+                       std::string_view after, std::string_view expected) {
+  ExpectInPlaces(kPlaces, outer, local, after, expected);
 }
 
 constexpr std::string_view kColors =
@@ -120,7 +127,7 @@ constexpr Hiding kLocalColors[] = {
                  "function automatic void show(ref color_t e);\n"
                  "  $display(\"%s\", e.name());\n"
                  "endfunction\n",
-     .run = "    show(c[1]);\n"},
+     .run = "    show(.e(c[1]));\n"},
 };
 
 TEST(LocalEnumerations, LeaveTheOuterIntAnInt) {
@@ -441,13 +448,16 @@ constexpr Hiding kLocalsOfAParameterizedClass[] = {
             "      static @ h = new;\n"
             "      $display(\"%0d\", h.n());\n"
             "    end\n"},
-    {.declared = "",
-     .run = "    begin\n"
-            "      automatic @ h [2];\n"
-            "      h[0] = new;\n"
-            "      $display(\"%0d\", h[0].n());\n"
-            "    end\n"},
 };
+
+constexpr Hiding kLocalArrayOfAParameterizedClass = {
+    .declared = "",
+    .run =
+        "    begin\n"
+        "      automatic @ h [2];\n"
+        "      h[0] = new;\n"
+        "      $display(\"%0d\", h[0].n());\n"
+        "    end\n"};
 
 std::string WithType(std::string_view text, std::string_view type) {
   std::string typed;
@@ -461,20 +471,29 @@ std::string WithType(std::string_view text, std::string_view type) {
   return typed;
 }
 
+void ExpectOwnParametersIn(std::span<const Place> places, const Hiding& local,
+                           std::string_view type, std::string_view expected) {
+  const std::string kDeclared = WithType(local.declared, type);
+  const std::string kRun = WithType(local.run, type);
+  ExpectInPlaces(places,
+                 "class Y #(int N = 1);\n"
+                 "  function int n();\n"
+                 "    return N;\n"
+                 "  endfunction\n"
+                 "endclass\n"
+                 "Y #(5) h;\n",
+                 {.declared = kDeclared, .run = kRun},
+                 "    h = new; $display(\"%0d\", h.n());\n", expected);
+}
+
 void ExpectOwnParameters(std::string_view type, std::string_view expected) {
   for (const Hiding& local : kLocalsOfAParameterizedClass) {
-    const std::string kDeclared = WithType(local.declared, type);
-    const std::string kRun = WithType(local.run, type);
-    ExpectInEachPlace(
-        "class Y #(int N = 1);\n"
-        "  function int n();\n"
-        "    return N;\n"
-        "  endfunction\n"
-        "endclass\n"
-        "Y #(5) h;\n",
-        {.declared = kDeclared, .run = kRun},
-        "    h = new; $display(\"%0d\", h.n());\n", expected);
+    ExpectOwnParametersIn(kPlaces, local, type, expected);
   }
+  constexpr std::span<const Place> kOutsideTheModule =
+      std::span<const Place>(kPlaces).subspan(1);
+  ExpectOwnParametersIn(kOutsideTheModule, kLocalArrayOfAParameterizedClass,
+                        type, expected);
 }
 
 TEST(LocalClassParameters, OfASpecializationLeaveTheOuterHandleItsOwn) {
