@@ -626,8 +626,8 @@ TEST(ArrayConcatItemSim, RowsOfACallThroughANullHandleAreReported) {
       "endmodule\n",
       f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "method 'rows' called through a null handle", 13,
-                            "8.4"));
+                            "method 'rows' called through the null handle 'o'",
+                            13, "8.4"));
 }
 
 TEST(ArrayConcatItemSim, ATwoDimensionalItemGivesEachOfItsRows) {
