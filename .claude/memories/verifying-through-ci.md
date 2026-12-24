@@ -1,6 +1,6 @@
 ---
 name: verifying-through-ci
-description: "Since 2026-12-18, by the user's choice, deltahdl is never built on this machine: no local_build.py build, test, run or tidy, no cmake, ninja, make, ctest or compiler, directly or from a script; changes are traced, and CI's run of the push is the first build and the verdict."
+description: "Since 2026-12-18, by the user's choice, deltahdl is never built on this machine: no local_build.py build, test, run or tidy, no cmake, ninja, make, ctest or compiler, directly or from a script; changes are traced, and CI's run of the push is the first build and the verdict. Since 2026-12-23 the tests and linters of the hooks and scripts are left to CI as well."
 metadata:
   node_type: memory
   type: feedback
@@ -19,5 +19,5 @@ Since 2026-12-18 the user has ruled that deltahdl is not built on this machine a
 - Trace each change and each new test through the code it reaches, and write every expected value from the standard's sentence, never from what deltahdl printed. Say in the commit message that the test has not been run, rather than claiming it failed before the fix or passes after it.
 - Read the change against `etc/clang_tidy/src.yml` and `test_src.yml`, the 1000-line limit and the include rules, since no compiler or linter checks it here.
 - Every push is watched with `.claude/scripts/judge_run.py`, and the next push fixes what its verdict lists ([work-is-pushed-after-each-verdict](work-is-pushed-after-each-verdict.md)); an issue closes on CI's run ([closing-an-issue-once-its-run-is-clean](closing-an-issue-once-its-run-is-clean.md)).
-- `pytest`, mypy and pylint for the Python hooks and scripts build nothing and stay allowed.
+- The Python hooks and scripts are left to CI too: no `pytest`, mypy or pylint run of them here. On 2026-12-23 the user asked why their tests ran on this machine while a finished push waited for them, when CI runs the same ones on every push that touches them. Read the change, commit it, push it, and mend what the verdict lists.
 - Only the user lifts this rule.

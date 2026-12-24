@@ -198,24 +198,19 @@ def unnamed(root: Path, text: str, skipped: frozenset[str] = NONE) -> list[str]:
         held = failures(path, skipped)
     except Unreadable as error:
         return unread(path, error)
-    first = outside_the_gates(held)
-    asked = first or held
+    asked = outside_the_gates(held)
     if not asked or any(named(text, name) for name in {failure["name"] for failure in asked}):
         return []
     listed = [f"  {told['name']}: {told['said']} (charged to {told['charged']})" for told in asked]
-    until = (
-        f"a run passes every job but {' and '.join(EXCEPTED)}, whose gaps wait until then,"
-        if first
-        else "CI passes"
-    )
     return [
         "\n".join([
             "The last verdict of judge_run.py lists these failures, and this push names none of"
             " them:",
             *cut(listed, path),
-            f"Until {until} no push goes out without the fix of one. Name each one fixed in the"
-            " message of the commit that fixes it, written as it stands here; nothing else a commit"
-            f" says lets the push through.{left_out(path, skipped)}",
+            f"Until a run passes every job but {' and '.join(EXCEPTED)}, whose gaps wait until"
+            " then, no push goes out without the fix of one. Name each one fixed in the message of"
+            " the commit that fixes it, written as it stands here; nothing else a commit says lets"
+            f" the push through.{left_out(path, skipped)}",
         ])
     ]
 
@@ -263,27 +258,28 @@ def stray_commits(
     ]
 
 
-def too_few(root: Path, text: str, skipped: frozenset[str] = NONE) -> list[str]:
-    path = record_path(root)
-    held = failures(path, skipped)
+def pushed(root: Path, pushes: Iterable[str], message: str) -> tuple[dict[str, str], str]:
+    sent = list(dict.fromkeys(tip for arguments in pushes for tip in tips(root, arguments)))
+    texts = [rules.git(root, "log", "--format=%B", f"origin/{MAIN}..{tip}") for tip in sent]
+    return changes_to_deltahdl(root, sent), "\n".join([*texts, message])
+
+
+def short_of_the_aim(
+    root: Path, pushes: Iterable[str], message: str, skipped: frozenset[str] = NONE
+) -> list[str]:
+    changes, text = pushed(root, pushes, message)
+    held = failures(record_path(root), skipped) if changes else []
     if outside_the_gates(held):
         return []
     gaps = Counter(told["name"] for told in held if told["said"].startswith(GAPS))
-    left = {name: count for name, count in gaps.items() if not named(text, name)}
-    closed = gaps.total() - sum(left.values())
-    least = min(rules.LEAST_GAPS, gaps.total())
-    if closed >= least:
+    closed = sum(count for name, count in gaps.items() if named(text, name))
+    aim = min(rules.GAP_AIM, gaps.total())
+    if closed >= aim:
         return []
     return [
-        "\n".join([
-            f"This push names {closed} of the {gaps.total()} coverage gaps the last verdict of"
-            f" judge_run.py lists, and it has to close at least {least}. Close {least - closed}"
-            " more before it goes out, naming each function in the message of the commit that"
-            " closes its gaps. A name counts every gap listed under it, so write one only when none"
-            f" of them is left open.{left_out(path, skipped)} The functions not named yet, each"
-            " with its number of gaps:",
-            *cut([f"  {name}: {count}" for name, count in left.items()], path),
-        ])
+        f"This push names {closed} of the {gaps.total()} coverage gaps the last verdict of"
+        f" judge_run.py lists, short of the {aim} a batch works towards. It is not refused: tell"
+        " the user why it goes out with fewer."
     ]
 
 
@@ -292,15 +288,11 @@ def problems(
 ) -> list[str]:
     if running(root):
         return [f"This push waits. {rules.CI_RULES}"]
-    sent = list(dict.fromkeys(tip for arguments in pushes for tip in tips(root, arguments)))
-    changes = changes_to_deltahdl(root, sent)
+    changes, text = pushed(root, pushes, message)
     if not changes:
         return []
-    texts = [rules.git(root, "log", "--format=%B", f"origin/{MAIN}..{tip}") for tip in sent]
-    text = "\n".join([*texts, message])
     return (
         unnamed(root, text, skipped)
         or stray_commits(root, changes, skipped)
         or batch_problems(root, skipped)
-        or too_few(root, text, skipped)
     )

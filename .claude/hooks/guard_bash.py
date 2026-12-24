@@ -535,9 +535,10 @@ def change_findings(
         problems += [problem for problem in found if problem not in problems]
         notes += [note for note in noted if note not in notes]
         message = commit_message(command, visible, root) or ""
-        problems += red_runs.problems(
-            root, PUSH.findall(visible), message, autopilot.skipped_in(data)
-        )
+        sent = (root, PUSH.findall(visible), message, autopilot.skipped_in(data))
+        held = red_runs.problems(*sent)
+        problems += held
+        notes += [] if held else red_runs.short_of_the_aim(*sent)
     blocks = (
         [rules.COMMIT_RULES, rules.LRM_RULES] + notes
         if COMMIT.search(visible) or PUSH.search(visible)

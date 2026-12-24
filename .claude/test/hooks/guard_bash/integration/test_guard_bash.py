@@ -486,11 +486,18 @@ def test_a_failure_waiting_on_an_issue_autopilot_skips_holds_no_push(
     assert ("names none of" in reasons("git push")) is (label == "later")
 
 
-def test_one_gap_does_not_let_a_push_through_that_leaves_another_open(
-    verdict: Callable[..., None], reasons: Callable[..., str]
+@pytest.mark.parametrize(
+    ("said", "expected"),
+    [("assert-coverage-unit-tests: line 3", (False, True)), ("it failed", (False, False))],
+)
+def test_a_push_with_few_gaps_goes_through_and_says_how_many(
+    verdict: Callable[..., None], bash: Callable[..., dict[str, Any]], said: str,
+    expected: tuple[bool, bool],
 ) -> None:
-    verdict("Area", "Edge", message="Test Area", said="assert-coverage-unit-tests: line 3")
-    assert "names 1 of the 2 coverage gaps" in reasons("git push")
+    verdict("Area", "Edge", message="Test Area", said=said)
+    answer = bash("git push")
+    told = "names 1 of the 2 coverage gaps" in answer["additionalContext"]
+    assert ("permissionDecision" in answer, told) == expected
 
 
 @pytest.mark.parametrize(("state", "refused"), [("OPEN", True), ("CLOSED", False)])

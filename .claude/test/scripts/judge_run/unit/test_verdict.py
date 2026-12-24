@@ -32,10 +32,10 @@ STOPPED = (
 BATCH = (
     "Every other job passed, so the next batch of these gaps may begin, once every issue that"
     " should be closed is. The commit that closes one names it, written as it stands here; a commit"
-    " that fixes something else names none. .claude/hooks/guard_bash.py refuses a push that changes"
-    " src/, test/src/ or lib/cpp/ and names fewer than LEAST_GAPS in .claude/hooks/rules.py, or"
-    " than all of them when fewer are listed. An open issue listed beside one joins the push that"
-    " closes it with Refs #N; file an issue for each problem that has none:"
+    " that fixes something else names none. A batch works towards GAP_AIM in"
+    " .claude/hooks/rules.py, or all of them when fewer are listed, and goes out with fewer when"
+    " there is a reason, which the user is told. An open issue listed beside one joins the push"
+    " that closes it with Refs #N; file an issue for each problem that has none:"
 )
 
 

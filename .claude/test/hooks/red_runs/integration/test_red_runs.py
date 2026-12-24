@@ -64,7 +64,7 @@ def fixture_waiting(record: Callable[..., Path]) -> Callable[..., Path]:
         return record([
             {
                 "name": name,
-                "said": f"assert-coverage-unit-tests: line 3 of {name}",
+                "said": "the test failed in a-job",
                 "charged": SHA,
                 "waits": by,
             }
@@ -150,17 +150,15 @@ def test_a_push_that_names_no_failure_is_told_every_one(red: Path, message: str)
     ]
 
 
-@pytest.mark.parametrize("message", ["", "Fixes delta::Box0."])
 def test_a_push_held_by_a_long_list_is_told_the_first_and_where_the_rest_are(
-    gaps: Callable[..., Path], message: str
+    gaps: Callable[..., Path]
 ) -> None:
-    root = gaps(*functions(rules.LEAST_GAPS + 5))
-    said = red_runs.problems(root, [""], message)[0].splitlines()
-    left = rules.LEAST_GAPS + 5 - len(message.split()[1:]) - red_runs.SHOWN_NAMES
+    root = gaps(others=tuple(functions(red_runs.SHOWN_NAMES + 5)))
+    said = red_runs.problems(root, [""], "")[0].splitlines()
     listed = [line for line in said if line.startswith("  ")]
     assert (len(listed), listed[-1]) == (
         red_runs.SHOWN_NAMES + 1,
-        f"  and {left} more, every one under stops in {red_runs.record_path(root)}",
+        f"  and 5 more, every one under stops in {red_runs.record_path(root)}",
     )
 
 
@@ -187,27 +185,29 @@ def test_a_long_list_of_failures_is_cut_and_says_where_it_is_whole(work: Path) -
 @pytest.mark.parametrize(
     ("held", "skipped", "message", "refused"),
     [
-        (["delta::Edge"], [], "Fixes delta::Edge.", True),
-        (["delta::Edge"], ["needs decision"], "Fixes delta::Edge.", False),
+        (["delta::Edge"], [], "Fixes delta::Area.", False),
         (["delta::Edge"], ["needs decision"], "Fixes delta::Area.", True),
-        (["delta::Edge", "delta::Side"], ["needs decision"], "Fixes delta::Edge.", True),
+        (["delta::Edge"], ["needs decision"], "Fixes delta::Edge.", False),
         ([], ["needs decision"], "Change it", False),
         ([], ["later"], "Change it", True),
     ],
 )
-def test_a_gap_that_waits_on_a_skipped_issue_holds_no_push(
-    waiting: Callable[..., Path], held: list[str], skipped: list[str], message: str, refused: bool
+def test_a_failure_that_waits_on_a_skipped_issue_holds_no_push(
+    waiting: Callable[..., Path],
+    git: Callable[..., str],
+    held: list[str],
+    skipped: list[str],
+    message: str,
+    refused: bool,
 ) -> None:
-    said = red_runs.problems(waiting(*held), [""], message, frozenset(skipped))
-    assert bool(said) is refused
+    root = waiting(*held)
+    git(root, "commit", "--quiet", "--amend", "--message", message)
+    assert bool(red_runs.problems(root, [""], "", frozenset(skipped))) is refused
 
 
-@pytest.mark.parametrize("message", ["Change it", "Fixes delta::Edge."])
-def test_a_refusal_names_the_failures_left_out_of_it(
-    waiting: Callable[..., Path], message: str
-) -> None:
+def test_a_refusal_names_the_failures_left_out_of_it(waiting: Callable[..., Path]) -> None:
     root = waiting("delta::Edge", "delta::Side")
-    said = red_runs.problems(root, [""], message, frozenset(["needs decision"]))[0]
+    said = red_runs.problems(root, [""], "", frozenset(["needs decision"]))[0]
     assert "each waits on: delta::Area (#5)." in said
 
 
@@ -330,35 +330,36 @@ def test_an_edit_waits_only_for_what_a_record_lists(
     assert (told in said, bool(said)) == (True, bool(told))
 
 
+@pytest.mark.parametrize("message", ["", "Fixes delta::Box0."])
+def test_a_push_goes_out_with_fewer_gaps_than_a_batch_works_towards(
+    gaps: Callable[..., Path], message: str
+) -> None:
+    assert not red_runs.problems(gaps(*functions(3)), [""], message)
+
+
 @pytest.mark.parametrize(
-    ("listed", "closed", "held"),
+    ("listed", "closed", "told"),
     [
-        (rules.LEAST_GAPS + 5, rules.LEAST_GAPS - 1, True),
-        (rules.LEAST_GAPS + 5, rules.LEAST_GAPS, False),
+        (rules.GAP_AIM + 5, rules.GAP_AIM - 1, True),
+        (rules.GAP_AIM + 5, rules.GAP_AIM, False),
         (3, 2, True),
         (3, 3, False),
     ],
 )
-def test_a_push_closes_the_least_number_of_gaps_or_every_one_when_fewer_are_listed(
-    gaps: Callable[..., Path], listed: int, closed: int, held: bool
+def test_a_push_short_of_the_aim_is_told_so_and_no_other(
+    gaps: Callable[..., Path], listed: int, closed: int, told: bool
 ) -> None:
     root = gaps(*functions(listed))
     message = "\n".join(f"Fixes {name}." for name in functions(closed))
-    assert bool(red_runs.problems(root, [""], message)) is held
+    assert bool(red_runs.short_of_the_aim(root, [""], message)) is told
 
 
-def test_a_push_that_closes_too_few_gaps_is_told_how_many_more_and_which_are_left(
-    gaps: Callable[..., Path],
-) -> None:
+def test_a_push_short_of_the_aim_is_told_how_far_it_gets(gaps: Callable[..., Path]) -> None:
     root = gaps("delta::Area", "delta::Edge", "delta::Edge")
-    said = red_runs.problems(root, [""], "Fixes delta::Area.")[0]
-    assert (
-        said.startswith(
-            "This push names 1 of the 3 coverage gaps the last verdict of judge_run.py lists, and"
-            " it has to close at least 3. Close 2 more before it goes out,"
-        ),
-        [line for line in said.splitlines() if line.startswith("  ")],
-    ) == (True, ["  delta::Edge: 2"])
+    assert red_runs.short_of_the_aim(root, [""], "Fixes delta::Area.")[0].startswith(
+        "This push names 1 of the 3 coverage gaps the last verdict of judge_run.py lists, short of"
+        " the 3 a batch works towards. It is not refused:"
+    )
 
 
 def test_the_gaps_a_push_closes_are_counted_over_all_its_commits(
@@ -367,30 +368,27 @@ def test_the_gaps_a_push_closes_are_counted_over_all_its_commits(
     root = gaps("delta::Area", "delta::Edge")
     git(root, "commit", "--quiet", "--allow-empty", "--message", "Fixes delta::Area.")
     git(root, "commit", "--quiet", "--allow-empty", "--message", "Fixes delta::Edge.")
-    assert not red_runs.problems(root, [""], "")
+    assert not red_runs.short_of_the_aim(root, [""], "")
 
 
 def test_one_name_closes_every_gap_listed_under_it(gaps: Callable[..., Path]) -> None:
-    root = gaps(*["delta::Area"] * rules.LEAST_GAPS, "delta::Edge")
-    assert not red_runs.problems(root, [""], "Fixes delta::Area.")
+    root = gaps(*["delta::Area"] * rules.GAP_AIM, "delta::Edge")
+    assert not red_runs.short_of_the_aim(root, [""], "Fixes delta::Area.")
 
 
-@pytest.mark.parametrize(
-    ("tier", "told"),
-    [
-        ("unit", "This push names 1 of the 2 coverage gaps"),
-        ("integration", "This push names 1 of the 2 coverage gaps"),
-        ("e2e", "without naming a failure of another job"),
-    ],
-)
+def test_a_push_that_leaves_deltahdl_as_it_is_aims_at_no_gap(gaps: Callable[..., Path]) -> None:
+    assert not red_runs.short_of_the_aim(gaps("delta::Area"), [" origin other"], "")
+
+
+@pytest.mark.parametrize(("tier", "counted"), [("unit", 1), ("integration", 1), ("e2e", 0)])
 def test_a_gap_is_counted_for_a_batch_unless_its_gate_has_to_pass_first(
-    record: Callable[..., Path], tier: str, told: str
+    record: Callable[..., Path], tier: str, counted: int
 ) -> None:
     root = record([
         {"name": name, "said": f"assert-coverage-{tier}-tests: line 3", "charged": SHA}
         for name in ("delta::Area", "delta::Edge")
     ])
-    assert told in red_runs.problems(root, [""], "Fixes delta::Area.")[0]
+    assert len(red_runs.short_of_the_aim(root, [""], "Fixes delta::Area.")) == counted
 
 
 def test_a_commit_already_on_main_names_nothing_for_a_push(

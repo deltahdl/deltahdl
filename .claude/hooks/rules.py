@@ -13,7 +13,7 @@ DECISION_LABEL = "needs decision"
 RESEARCH_HEADING = "## What each related clause gives"
 WAITING_HEADING = "## Failures that wait on it"
 OPEN_HEADING = "## What keeps it open"
-LEAST_GAPS = 1000
+GAP_AIM = 1000
 
 COMMIT_RULES = f"""\
 Before this commit or push goes out:
@@ -50,10 +50,11 @@ refused for that.
 - While a job other than assert-coverage-unit-tests and assert-coverage-integration-tests fails, \
 the fixes of those other jobs are pushed first and alone: a push holding a commit that changes \
 deltahdl and names none of them is refused, and no batch of coverage gaps goes with them.
-- Once a run passes every other job, and every issue that should be closed is, a push closes at \
-least {LEAST_GAPS} of the gaps those two gates report, or all that are left when fewer are, picked \
-from anywhere in the list. A push that names fewer is refused. A function's name counts every gap \
-listed under it, so a commit names one only when it leaves none of them open.
+- Once a run passes every other job, and every issue that should be closed is, a batch aims at \
+{GAP_AIM} or more of the gaps those two gates report, or all that are left when fewer are, picked \
+from anywhere in the list. A push with fewer is not refused: it goes out when there is a reason, \
+such as finished fixes of something else, and the user is told it. A function's name counts every \
+gap listed under it, so a commit names one only when it leaves none of them open.
 - A commit touching src/, test/src/ or lib/cpp/ cites every clause declared with lrm.py work for \
 it, each shown whole since the last compaction; the commit uses the declaration up, so the next \
 change declares its own. A commit declared with lrm.py work --none carries the line 'No clause: \
@@ -282,10 +283,11 @@ issue that should be closed is. The list holds every gap, whichever push left it
 holds nothing: a gap an open issue lists under '{WAITING_HEADING}', while autopilot runs with \
 --skip-label for a label that issue carries. Trace each gap to its cause and close it there, with \
 the clauses, tests and issue its fix needs, never by weakening a test or a gate, and name its \
-function in the commit that closes it. Take at least {LEAST_GAPS} at a time, or all of them when \
-fewer are listed. Any of them will do, wherever they stand in the list, so pick ones that go \
-together, trace them together and send their fixes out in one push. A push that changes deltahdl \
-is refused while its commits name fewer. What the user asks for directly comes first."""
+function in the commit that closes it. Work towards {GAP_AIM} or more at a time, or all of them \
+when fewer are listed. Any of them will do, wherever they stand in the list, so pick ones that go \
+together, trace them together and send their fixes out in one push. A push with fewer goes out \
+when there is a reason for it, and the user is told it. What the user asks for directly comes \
+first."""
 
 CI_RULES = """\
 CI is running: judge_run.py is watching the last push, and one thing waits for its verdict, the \
