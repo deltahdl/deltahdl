@@ -616,6 +616,7 @@ TEST(PackedArraySimulation, ElementOfASignedNamedTypeIsSignedInEveryHolder) {
       "  typedef logic signed [7:0] cs_t;\n"
       "  typedef struct packed { cs_t [1:0] p; } cst;\n"
       "  two_t p;\n"
+      "  two_t [2:0] deep;\n"
       "  rec_t s;\n"
       "  cst v;\n"
       "  struct packed { sb [1:0] p; } in_place;\n"
@@ -653,18 +654,20 @@ TEST(PackedArraySimulation, ElementOfASignedNamedTypeIsSignedInEveryHolder) {
       "    ps.q = 16'hF502;\n"
       "    ps.p = 16'hF402;\n"
       "    deep = 48'hFFFE_02FA_0004;\n"
+      "    h.deep = 48'hFFFD_02F0_0004;\n"
       "    un = 16'hFF02;\n"
       "    whole = 16'hFF02;\n",
-      {{"s.parts[1]", -1},    {"s.parts[0]", 2},    {"s.held.p[1]", -2},
-       {"s.q[1]", -3},        {"h.p[1]", -4},       {"h.s.parts[1]", -5},
-       {"h.v.p[1]", -6},      {"g.v.p[1]", -7},     {"h.in_place.p[1]", -8},
-       {"k.q[1]", -9},        {"pp[1]", -10},       {"ps.q[1]", -11},
-       {"ps.p[1]", -12},      {"deep[1][0]", -6},   {"f()[1]", -1},
-       {"h.m()[1]", -13},     {"C::sm()[1]", -14},  {"fk()[1]", -15},
-       {"deep[2]", 65534},    {"s.held.u", 255},    {"un[1]", 255},
-       {"whole[1]", 255},     {"s.parts[1][7]", 1}, {"deep[1][0][7]", 1},
-       {"s.parts[1:1]", 255}, {"h.p[1:1]", 252},    {"deep[1][0:0]", 250},
-       {"h.m()[1:1]", 243}});
+      {{"s.parts[1]", -1},    {"s.parts[0]", 2},     {"s.held.p[1]", -2},
+       {"s.q[1]", -3},        {"h.p[1]", -4},        {"h.s.parts[1]", -5},
+       {"h.v.p[1]", -6},      {"g.v.p[1]", -7},      {"h.in_place.p[1]", -8},
+       {"k.q[1]", -9},        {"pp[1]", -10},        {"ps.q[1]", -11},
+       {"ps.p[1]", -12},      {"deep[1][0]", -6},    {"f()[1]", -1},
+       {"h.m()[1]", -13},     {"C::sm()[1]", -14},   {"fk()[1]", -15},
+       {"deep[2]", 65534},    {"s.held.u", 255},     {"un[1]", 255},
+       {"whole[1]", 255},     {"s.parts[1][7]", 1},  {"deep[1][0][7]", 1},
+       {"s.parts[1:1]", 255}, {"h.p[1:1]", 252},     {"deep[1][0:0]", 250},
+       {"h.m()[1:1]", 243},   {"h.deep[1][0]", -16}, {"h.deep[2]", 65533},
+       {"h.deep[1][0][7]", 1}});
 }
 
 TEST(PackedArraySimulation, ElementOfABlocksSignedTypeIsSignedInEveryHolder) {
