@@ -321,4 +321,16 @@ TEST(ImplicitNamedConnectionRules,
       "23.3.2.3"));
 }
 
+TEST(ImplicitNamedPortConnectionElaboration,
+     AnInterconnectPortAndAVariableOnANetPortAreAccepted) {
+  EXPECT_TRUE(
+      ElabOk("module child(inout interconnect a, input wire b);\n"
+             "endmodule\n"
+             "module top;\n"
+             "  wire a;\n"
+             "  logic b;\n"
+             "  child u(.a, .b);\n"
+             "endmodule\n"));
+}
+
 }  // namespace

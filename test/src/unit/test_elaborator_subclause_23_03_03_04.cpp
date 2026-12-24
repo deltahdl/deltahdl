@@ -297,4 +297,29 @@ TEST(InterfacePortConnectionRulesElaboration,
   EXPECT_FALSE(ports[3].is_interface_port);
 }
 
+TEST(InterfacePortConnectionRulesElaboration,
+     AWildcardWithNoLikeNamedInstanceLeavesTheInterfacePortUnconnected) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface ifc; logic s; endinterface\n"
+      "module child(ifc p); endmodule\n"
+      "module top;\n"
+      "  child u(.*);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "interface port 'p' of module 'child' cannot be left unconnected", 4,
+      "23.3.3.4"));
+}
+
+TEST(InterfacePortConnectionRulesElaboration,
+     ANamedInterfacePortTakesTheParentsGenericInterfacePort) {
+  EXPECT_TRUE(
+      ElabOk("interface ifc; logic s; endinterface\n"
+             "module child(ifc p); endmodule\n"
+             "module mid(interface g); child u(.p(g)); endmodule\n"
+             "module top; ifc i(); mid m(.g(i)); endmodule\n"));
+}
+
 }  // namespace

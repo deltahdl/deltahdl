@@ -689,4 +689,25 @@ TEST(PortConnectionRulesForVariablesElaboration,
   }
 }
 
+TEST(PortConnectionRulesForVariablesElaboration,
+     APortVariableOnAnInterconnectPortAPrimitiveAlsoUsesErrors) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module child(input var logic a);\n"
+      "endmodule\n"
+      "module mid(interconnect ic);\n"
+      "  pullup (ic);\n"
+      "  child u(.a(ic));\n"
+      "endmodule\n"
+      "module top;\n"
+      "  interconnect w;\n"
+      "  mid m(.ic(w));\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "port variable 'a' cannot be connected to interconnect 'ic'", 5,
+      "23.3.3.2"));
+}
+
 }  // namespace

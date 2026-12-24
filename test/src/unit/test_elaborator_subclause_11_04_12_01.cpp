@@ -723,4 +723,21 @@ TEST(ReplicationElaboration, ANegativeOrUnknownMultiplierHasNoConstantValue) {
   }
 }
 
+TEST(ReplicationElaboration, AReplicationInsideAnOutputConcatenationErrors) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module child(output [2:0] o);\n"
+      "  assign o = 3'h5;\n"
+      "endmodule\n"
+      "module m;\n"
+      "  wire a, b;\n"
+      "  child u(.o({a, {2{b}}}));\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "replication shall not appear in an output or inout port connection", 6,
+      "11.4.12.1"));
+}
+
 }  // namespace

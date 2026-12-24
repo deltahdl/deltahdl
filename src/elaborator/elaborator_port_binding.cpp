@@ -63,7 +63,7 @@ bool DissimilarNetTypeRequiresWarning(NetType internal, NetType external) {
   };
   int ig = NetTypeGroup(internal);
   int eg = NetTypeGroup(external);
-  if (ig < 0 || eg < 0) return false;
+  if (eg < 0) return false;
   return kWarnTable[ig][eg];
 }
 
@@ -81,15 +81,10 @@ Expr* MakeHighZExprIn(Arena& arena) {
   return expr;
 }
 
-bool IsNetPort(const RtlirPort& port) {
-  return !port.is_var && !port.is_interface_port &&
-         port.net_type != NetType::kNone;
-}
-
 Expr* DefaultInputConnection(Arena& arena, const RtlirPort& port, bool has_pull,
                              NetType drive) {
   if (has_pull) return MakePullExprIn(arena, drive);
-  if (IsNetPort(port)) return MakeHighZExprIn(arena);
+  if (!port.is_var) return MakeHighZExprIn(arena);
   return nullptr;
 }
 
@@ -306,7 +301,6 @@ void CheckExplicitIdentifierConnection(const PortBindCtx& ctx,
 }
 
 bool ConnectionHasReplication(const Expr* e) {
-  if (!e) return false;
   if (e->kind == ExprKind::kReplicate) return true;
   if (e->kind == ExprKind::kConcatenation) {
     for (const auto* el : e->elements)
@@ -543,10 +537,9 @@ static bool IllegalPatternPortConnection(const Expr* conn_expr,
                                          Direction direction,
                                          const RtlirPort* port) {
   if (conn_expr->kind != ExprKind::kAssignmentPattern) return false;
-  bool aggregate =
-      port != nullptr && (port->data_kind == DataTypeKind::kStruct ||
-                          port->data_kind == DataTypeKind::kUnion ||
-                          port->num_unpacked_dims > 0 || port->type_is_array);
+  bool aggregate = port->data_kind == DataTypeKind::kStruct ||
+                   port->data_kind == DataTypeKind::kUnion ||
+                   port->num_unpacked_dims > 0 || port->type_is_array;
   if (direction == Direction::kInput) return !aggregate;
   return direction != Direction::kOutput || !aggregate ||
          !IsPositionalLvaluePattern(conn_expr);
@@ -658,7 +651,7 @@ void Elaborator::SynthesizeExplicitDefault(const PortBindScope& scope,
   if (scope.has_pull && !binding.connection) {
     binding.connection = MakePullExpr(scope.inst.resolved->unconnected_drive);
   }
-  if (!binding.connection && IsNetPort(*port)) {
+  if (!binding.connection && !port->is_var) {
     binding.connection = MakeHighZExpr();
   }
 }
@@ -670,8 +663,7 @@ bool Elaborator::BindExplicitPort(const PortBindScope& scope, size_t index) {
   RtlirPortBinding binding;
   binding.connection = kConnExpr;
   ExplicitPortBind bind{binding, kConnExpr, kPortName, nullptr,
-                        index < item->inst_ports_implicit.size() &&
-                            item->inst_ports_implicit[index]};
+                        item->inst_ports_implicit[index]};
 
   PrepareExplicitConnNet(scope, bind);
   if (!ResolveExplicitTarget(scope, index, bind)) return false;

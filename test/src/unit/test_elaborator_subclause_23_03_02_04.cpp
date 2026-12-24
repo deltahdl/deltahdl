@@ -316,4 +316,19 @@ TEST(WildcardConnectionRules, AVariableOnTwoOutputPortsIsReported) {
                             "23.3.3.2"));
 }
 
+TEST(WildcardConnectionRules, ARefPortWithNoLikeNamedSignalIsAnError) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module child(ref logic v);\n"
+      "endmodule\n"
+      "module top;\n"
+      "  child u(.*);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(),
+                    "ref port 'v' of module 'child' cannot be left unconnected",
+                    4, "23.3.3.2"));
+}
+
 }  // namespace

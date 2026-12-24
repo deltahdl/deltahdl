@@ -614,4 +614,15 @@ TEST(AssignmentLikeContext, APatternSpecializingAClassParameterIsChecked) {
   ExpectNoErrorOn(diags, {6, 10, 14, 17, 20, 26, 28});
 }
 
+TEST(AssignmentLikeContext, AnArrayPatternReachesAnInputPortOfUnions) {
+  EXPECT_TRUE(
+      ElabOk("typedef union { logic [7:0] i; logic [7:0] j; } uu_t;\n"
+             "module child(input var uu_t p [2]);\n"
+             "endmodule\n"
+             "module top;\n"
+             "  uu_t a, b;\n"
+             "  child u(.p('{a, b}));\n"
+             "endmodule\n"));
+}
+
 }  // namespace
