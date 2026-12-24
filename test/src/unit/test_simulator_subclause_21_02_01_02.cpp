@@ -354,12 +354,13 @@ TEST(SizeOfDisplayedData, AnArrayOfByteIsPaddedToTheFieldWidth) {
                        "  initial begin\n"
                        "    #1;\n"
                        "    $write(\"[%5s][%1s][%0s][%s]\", a, a, a, a);\n"
-                       "    $write(\"[%4s][%3s]\", d, q);\n"
+                       "    $write(\"[%4s][%1s][%0s]\", d, d, d);\n"
+                       "    $write(\"[%3s][%1s][%0s]\", q, q, q);\n"
                        "    $write(\"%s\", $sformatf(\"[%5s]\", a));\n"
                        "  end\n"
                        "endmodule\n",
                        f),
-            "[   hi][hi][hi][hi][  hi][ hi][   hi]");
+            "[   hi][hi][hi][hi][  hi][hi][hi][ hi][hi][hi][   hi]");
 }
 
 }  // namespace
