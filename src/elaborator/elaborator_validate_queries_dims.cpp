@@ -29,6 +29,7 @@
 #include "parser/ast_module.h"
 #include "parser/ast_specify.h"
 #include "parser/ast_stmt.h"
+#include "parser/ast_type.h"
 
 namespace delta {
 
