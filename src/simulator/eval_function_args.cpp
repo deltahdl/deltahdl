@@ -472,6 +472,12 @@ static bool DeclaredKindIsIntegral(DataTypeKind kind) {
   }
 }
 
+void MarkDeclaredType(Variable* var, const DataType& type, SimContext& ctx) {
+  var->is_signed = DeclaredTypeIsSigned(type, ctx);
+  var->is_string = DeclaredTypeIsString(type, ctx);
+  var->is_real = DeclaredTypeIsReal(type, ctx);
+}
+
 static Logic4Vec ConvertToFormalType(Logic4Vec val, const DataType& dt,
                                      uint32_t formal_width, SimContext& ctx,
                                      Arena& arena) {

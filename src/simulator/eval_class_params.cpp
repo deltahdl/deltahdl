@@ -535,6 +535,7 @@ static ArrayInfo ParamArrayShape(const ClassTypeInfo::PropertyInfo& prop) {
   shape.is_descending = prop.array_descending;
   shape.elem_width = prop.width;
   shape.is_4state = prop.is_4state;
+  shape.elem_is_signed = prop.is_signed;
   shape.dim_los = prop.dim_los;
   shape.dim_sizes = prop.dim_sizes;
   shape.dim_descending = prop.dim_descending;
@@ -576,7 +577,8 @@ static void BindParamArrayLocal(std::string_view name, const DataType* type,
   for (uint32_t k = 0; k < ArrayElementCount(kShape); ++k) {
     auto* key = arena.Create<std::string>(std::string(name) +
                                           ArrayElementSuffixAt(kShape, k));
-    leaves.push_back(ctx.CreateLocalVariable(*key, kShape.elem_width));
+    leaves.push_back(
+        ctx.CreateLocalVariable(*key, kShape.elem_width, prop.is_signed));
   }
   FillParamArrayLocal(name, kShape, prop.init_expr, ctx, arena);
   for (Variable* leaf : leaves) ShapeParamLocal(type, leaf, ctx, arena);

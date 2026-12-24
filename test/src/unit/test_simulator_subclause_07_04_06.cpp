@@ -1,6 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <string>
+#include <string_view>
+
 #include "fixture_simulator.h"
+#include "helpers_array_method_places.h"
 #include "helpers_reported_error.h"
 #include "simulator/lowerer.h"
 
@@ -507,6 +511,108 @@ TEST(ArrayOperationSimulation, ASliceTakesAPatternWhateverItsElementType) {
           f),
       "a x y / 4.25 5.75 3.50\n1 2 7 8 9 10 / 0 3 4 0 / 78\n");
   EXPECT_FALSE(f.has_errors);
+}
+
+std::string RunFormalReads(std::string_view type, SimFixture& f) {
+  constexpr std::string_view kDesign =
+      "module t;\n"
+      "  TYPE fixed [2] = '{-1, 2}, grid [2][2] = '{'{1, 2}, '{-1, 4}};\n"
+      "  TYPE dyn [] = '{-1, 2}, q [$] = '{-1, 2}, rows [$][2];\n"
+      "  TYPE cols [][2] = '{'{1, 2}, '{-1, 4}};\n"
+      "  TYPE filled [2];\n"
+      "  longint wide;\n"
+      "  byte m = -1, n = -1;\n"
+      "  int r;\n"
+      "  function automatic void one(TYPE a [2]);\n"
+      "    wide = a[0];\n"
+      "    r = (m + n) + a[1];\n"
+      "    $display(\"%0d %0d %0d\", a[0] < 0, wide, r);\n"
+      "  endfunction\n"
+      "  function automatic void two(TYPE a [2][2]);\n"
+      "    wide = a[1][0];\n"
+      "    r = (m + n) + a[0][1];\n"
+      "    $display(\"%0d %0d %0d\", a[1][0] < 0, wide, r);\n"
+      "  endfunction\n"
+      "  function automatic void back(output TYPE o [2], inout TYPE b [2]);\n"
+      "    o[0] = -1;\n"
+      "    wide = o[0];\n"
+      "    $display(\"%0d %0d %0d\", o[0] < 0, wide, b[0] < 0);\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    rows.push_back('{1, 2});\n"
+      "    rows.push_back('{-1, 4});\n"
+      "    one(fixed); one(dyn); one(q);\n"
+      "    two(grid); two(rows); two(cols);\n"
+      "    back(filled, fixed);\n"
+      "  end\n"
+      "endmodule\n";
+  return RunCapture(EveryMarkReplaced(std::string(kDesign), "TYPE", type), f);
+}
+
+std::string SixLines(std::string_view line) {
+  std::string lines;
+  for (int i = 0; i < 6; ++i) lines += line;
+  return lines;
+}
+
+TEST(ArrayOperationSimulation, AnElementOfASignedFixedFormalReadsSigned) {
+  for (const std::string_view kType : {"byte", "shortint", "int", "integer",
+                                       "longint", "logic signed [7:0]"}) {
+    SimFixture f;
+    EXPECT_EQ(RunFormalReads(kType, f), SixLines("1 -1 0\n") + "1 -1 1\n")
+        << kType;
+    EXPECT_FALSE(f.diag.HasErrors()) << kType;
+  }
+}
+
+TEST(ArrayOperationSimulation, AnElementOfAnUnsignedFixedFormalReadsUnsigned) {
+  for (const std::string_view kType : {"byte unsigned", "logic [7:0]"}) {
+    SimFixture f;
+    EXPECT_EQ(RunFormalReads(kType, f), SixLines("0 255 512\n") + "0 255 0\n")
+        << kType;
+    EXPECT_FALSE(f.diag.HasErrors()) << kType;
+  }
+}
+
+TEST(ArrayOperationSimulation, AnElementOfAClassesArrayParameterHasItsSign) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "class C #(parameter byte P [2] = '{-1, 2},\n"
+                "          parameter byte unsigned U [2] = '{255, 2});\n"
+                "  function void show();\n"
+                "    int p = P[0], u = U[0];\n"
+                "    $display(\"%0d %0d %0d %0d\", P[0] < 0, p, U[0] < 0, u);\n"
+                "  endfunction\n"
+                "endclass\n"
+                "module t;\n"
+                "  C h = new;\n"
+                "  initial h.show();\n"
+                "endmodule\n",
+                f),
+            "1 -1 0 255\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayOperationSimulation, AFixedFormalOfStringsOrRealsKeepsItsType) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  string s [2] = '{\"wxyz\", \"c\"}, sq [$] = '{\"wxyz\", \"c\"};\n"
+          "  real r [2] = '{1.5, 2.5}, rq [$] = '{1.5, 2.5};\n"
+          "  function automatic void show(string a [2], real b [2]);\n"
+          "    $display(\"%b %0.1f %0.1f\", (1 ? \"b\" : a[0]) < \"abc\", (1 ? "
+          "5 : b[0]) / 2,\n"
+          "             b[1]);\n"
+          "  endfunction\n"
+          "  initial begin\n"
+          "    show(s, r);\n"
+          "    show(sq, rq);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "0 2.5 2.5\n0 2.5 2.5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 }  // namespace

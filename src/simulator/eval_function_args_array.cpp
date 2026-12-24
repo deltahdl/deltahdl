@@ -109,6 +109,8 @@ static std::optional<ArrayInfo> FixedFormalShape(const FunctionArg& formal,
   if (formal.unpacked_dims.empty()) return std::nullopt;
   ArrayInfo info;
   info.elem_width = elem_width;
+  info.elem_type_kind = formal.data_type.kind;
+  info.elem_is_signed = DeclaredTypeIsSigned(formal.data_type, ctx);
   bool multi = formal.unpacked_dims.size() > 1;
   for (const Expr* dim : formal.unpacked_dims) {
     auto fixed = FixedDimOf(dim, ctx, arena);
@@ -219,6 +221,7 @@ static bool BindQueueToMultiDimFormal(const QueueFormalBinding& binding,
     auto dst = std::string(formal.name) + ArrayElementSuffixAt(shape, k);
     auto* dst_var = ctx.CreateLocalVariable(
         *arena.Create<std::string>(std::move(dst)), src_q.elem_width);
+    MarkDeclaredType(dst_var, formal.data_type, ctx);
     dst_var->value = is_output ? MakeLogic4VecVal(arena, src_q.elem_width, 0)
                                : OwnRhsWords(leaves[k], arena);
   }
@@ -248,6 +251,7 @@ static bool BindQueueToFixedFormal(QueueObject* src_q,
                std::to_string(ElementIndexAt(*shape, k)) + "]";
     auto* dst_var = ctx.CreateLocalVariable(
         *arena.Create<std::string>(std::move(dst)), src_q->elem_width);
+    MarkDeclaredType(dst_var, formal.data_type, ctx);
     dst_var->value = is_output ? MakeLogic4VecVal(arena, src_q->elem_width, 0)
                                : OwnRhsWords(src_q->elements[k], arena);
   }
@@ -507,6 +511,7 @@ static void BindFixedArrayArg(const FunctionArg& formal,
     if (!kTakesValues)
       val = OutputFormalDefault(formal.data_type, val.width, ctx, arena);
     auto* dst_var = ctx.CreateLocalVariable(*dst, val.width);
+    MarkDeclaredType(dst_var, formal.data_type, ctx);
     dst_var->value = OwnRhsWords(val, arena);
     RecordPackedRange(&formal.data_type, dst_var, ctx, arena);
     if (!actual.queues.empty())

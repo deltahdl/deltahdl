@@ -33,6 +33,8 @@ struct StaticFrame {
   bool is_static_sub = false;
 };
 
+void MarkDeclaredType(Variable* var, const DataType& type, SimContext& ctx);
+
 Variable* CreateFuncLocalVar(std::string_view name, const DataType& type,
                              const Expr* init, SimContext& ctx, Arena& arena);
 

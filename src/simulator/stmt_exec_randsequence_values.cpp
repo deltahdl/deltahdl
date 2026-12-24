@@ -67,7 +67,8 @@ void BindProductionFormals(const RsProduction* production,
     }
     val = ResizeToWidth(val, w, arena);
     uint32_t vw = val.width ? val.width : (w ? w : 32);
-    auto* var = ctx.CreateLocalVariable(port.name, vw);
+    auto* var = ctx.CreateLocalVariable(
+        port.name, vw, DeclaredTypeIsSigned(port.data_type, ctx));
     var->value = val;
   }
 }
@@ -112,6 +113,7 @@ static void RegisterRuleValueArrays(const Stmt* stmt,
     info.size = static_cast<uint32_t>(kN);
     uint32_t w = DeclaredTypeWidth(child->return_type, ctx);
     info.elem_type_kind = child->return_type.kind;
+    info.elem_is_signed = DeclaredTypeIsSigned(child->return_type, ctx);
     info.elem_width = w ? w : (ProductionReturnsString(child) ? 0 : 32);
     ctx.RegisterLocalArray(kName, info);
   }
@@ -176,6 +178,7 @@ void StoreRuleProductionValue(const RuleProductionSlot& slot,
   std::string_view created_name;
   Variable* var =
       CreateRuleProductionVariable(slot, w, ctx, arena, &created_name);
+  var->is_signed = DeclaredTypeIsSigned(child->return_type, ctx);
   var->value = ret_value;
   if (ProductionReturnsString(child)) ctx.RegisterStringVariable(created_name);
 }

@@ -69,4 +69,29 @@ TEST(RandseqReturnWidthSim,
   EXPECT_EQ(r2, 15u);
 }
 
+TEST(RandseqReturnWidthSim,
+     AProductionsValuesAndFormalsHaveTheSignOfTheirType) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  longint x, y;\n"
+                       "  initial\n"
+                       "    randsequence(main)\n"
+                       "      void main : show(-1, 255) v v w u {\n"
+                       "        x = v[2]; y = w;\n"
+                       "        $display(\"%0d %0d %0d %0d %0d\", v[1] < 0, x, "
+                       "w < 0, y, u < 0);\n"
+                       "      } ;\n"
+                       "      int v : { return -1; } ;\n"
+                       "      int w : { return -2; } ;\n"
+                       "      byte unsigned u : { return 255; } ;\n"
+                       "      void show(int s, byte unsigned b) : {\n"
+                       "        $display(\"%0d %0d\", s < 0, b < 0);\n"
+                       "      } ;\n"
+                       "    endsequence\n"
+                       "endmodule\n",
+                       f),
+            "1 0\n1 -1 1 -2 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
