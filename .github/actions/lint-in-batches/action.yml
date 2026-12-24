@@ -16,7 +16,10 @@ description: >-
   ends the step with an error at once. A save that fails is a warning, since
   the save after the next batch holds everything it held. actions/cache/save
   cannot run inside a loop, so the saves go through @actions/cache, the library
-  it is built on, installed from npm. Expects npm and the runner's bash.
+  it is built on, installed from npm. A shard of a matrix saves nothing here,
+  since a later run restores one entry alone and would get one shard's part;
+  its caller hands both directories to the job that joins and saves them.
+  Expects npm and the runner's bash.
 inputs:
   batch-size:
     description: How many units to lint between two saves.
@@ -33,8 +36,10 @@ inputs:
     description: The directory of entries to write anew and save.
     required: true
   entries-key:
-    description: The key to save the entries under, before the suffix.
-    required: true
+    default: ''
+    description: >-
+      The key to save the entries under, before the suffix. Needed to save.
+    required: false
   linter:
     description: The linter $LINTER runs.
     required: true
@@ -42,7 +47,15 @@ inputs:
     description: The directory the linter keeps its own cache in.
     required: true
   linter-cache-key:
-    description: The key to save the linter cache under, before the suffix.
+    default: ''
+    description: >-
+      The key to save the linter cache under, before the suffix. Needed to
+      save.
+    required: false
+  save:
+    description: >-
+      true to save both directories after each batch, false to leave them to
+      the caller.
     required: true
   selection:
     description: The output directory select-changed-units wrote.
@@ -52,6 +65,7 @@ runs:
   steps:
     - env:
         CACHE_CLIENT: ${{ runner.temp }}/cache-client
+      if: inputs.save == 'true'
       name: Install the cache client
       run: |
         mkdir -p "${CACHE_CLIENT}"
@@ -76,6 +90,7 @@ runs:
         LINTER_CACHE: ${{ inputs.linter-cache }}
         LINTER_CACHE_KEY: ${{ inputs.linter-cache-key }}
         RECORDED_LINTER: ${{ inputs.linter }}
+        SAVE: ${{ inputs.save }}
         SELECTION: ${{ inputs.selection }}
       name: Lint each batch and save what it found clean
       uses: actions/github-script@v9
@@ -86,8 +101,15 @@ runs:
           const fs = require('node:fs')
           const path = require('node:path')
           const { env } = process
-          const { saveCache } = await import(
-            `${env.CACHE_CLIENT}/node_modules/@actions/cache/lib/cache.js`)
+          if (!['true', 'false'].includes(env.SAVE)) {
+            throw new Error(`save is ${env.SAVE}, neither true nor false`)
+          }
+          const saves = env.SAVE === 'true'
+          if (saves && !(env.ENTRIES_KEY && env.LINTER_CACHE_KEY)) {
+            throw new Error('save is true without a key for each directory')
+          }
+          const { saveCache } = saves ? await import(
+            `${env.CACHE_CLIENT}/node_modules/@actions/cache/lib/cache.js`) : {}
           const size = Number(env.BATCH_SIZE)
           if (!Number.isInteger(size) || size < 1) {
             throw new Error(`batch-size is ${env.BATCH_SIZE}, no count of units`)
@@ -173,8 +195,10 @@ runs:
             core.info(`Batch ${batch} of ${batches}: ${clean.length} of`
               + ` ${chosen.length} units are clean`)
             const suffix = `${env.GITHUB_RUN_ID}.${env.GITHUB_RUN_ATTEMPT}.${batch}`
-            await save(env.LINTER_CACHE, `${env.LINTER_CACHE_KEY}.${suffix}`)
-            await save(env.ENTRIES, `${env.ENTRIES_KEY}.${suffix}`)
+            if (saves) {
+              await save(env.LINTER_CACHE, `${env.LINTER_CACHE_KEY}.${suffix}`)
+              await save(env.ENTRIES, `${env.ENTRIES_KEY}.${suffix}`)
+            }
             const missed = chosen.filter((file) => !statuses.has(file))
             if (missed.length > 0) {
               core.error(`The command ended with ${ended} and left`

@@ -6,12 +6,27 @@ defaults:
   run:
     shell: bash
 env:
+  LIB_CPP_DEFINITION_SCOPE: >-
+    --root main
+    --root OutsideUseProofLibraryAnswer
+    --sources lib/cpp
+    --sources src
+    --sources test
+    lib/cpp
   PYTHONUNBUFFERED: "1"
   SHARD_SLICE: >-
     BEGIN { for (c = 32; c < 127; c++) ord[sprintf("%c", c)] = c }
     { h = 0; for (i = 1; i <= length($0); i++)
     h = (h * 31 + ord[substr($0, i, 1)]) % 1000003;
     if (h % n == s + 0) print }
+  SRC_DEFINITION_SCOPE: >-
+    --roots-declared-in src/simulator/vpi_user.h
+    --roots-declared-in src/simulator/sv_vpi_user.h
+    --roots-declared-in src/simulator/svdpi.h
+    --roots-declared-in src/simulator/svdpi_sv31a.h
+    --roots-declared-in src/simulator/vpi_compatibility_routines.h
+    --exclude src/simulator/vpi_user.h,src/simulator/sv_vpi_user.h,src/simulator/vpi_compatibility.h,src/simulator/svdpi.h,src/simulator/svdpi_src.h,src/simulator/svdpi_sv31a.h
+    src
 jobs:
   assert-coverage-e2e-tests:
     needs:
@@ -204,6 +219,9 @@ jobs:
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
   assert-cpp-definition-is-used-in-lib-cpp:
+    outputs:
+      llvm-major: ${{ steps.llvm.outputs.major }}
+      shards: ${{ steps.split.outputs.shards }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -243,27 +261,170 @@ jobs:
           path: lib-cpp-definition-cache
           restore-keys: |
             lib-cpp-definition-cache-
-      - name: Assert every lib/cpp definition is reached from a test
+      - id: count
+        name: Count the units no kept scan covers
+        run: |
+          python3 - $LIB_CPP_DEFINITION_SCOPE --build-dir build --cache lib-cpp-definition-cache \
+            --libclang /usr/lib/llvm-${{ steps.llvm.outputs.major }}/lib/libclang-${{ steps.llvm.outputs.major }}.so.1 \
+            << 'COUNT'
+          import os
+          import sys
+          from assert_cpp_definition_is_used.cli import create_parser, prepare
+          plan = prepare(create_parser().parse_args(sys.argv[1:]))
+          left = [unit.path for unit in plan.units
+                  if plan.store.recall(unit) is None]
+          print(f"{len(left)} of {len(plan.units)} units to scan", *left, sep="\n")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"units={len(left)}\n")
+          COUNT
+      - id: split
+        name: Split the units to scan into shards
+        uses: ./.github/actions/split-into-shards
+        with:
+          most-in-one-job: '100'
+          shard-size: '50'
+          units: ${{ steps.count.outputs.units }}
+      - if: steps.split.outputs.shards == '[]'
+        name: Assert every lib/cpp definition is reached from a test
         run: >-
           assert-cpp-definition-is-used
           --verbose
           --jobs "$(( $(nproc) - 1 ))"
           --build-dir build
           --libclang /usr/lib/llvm-${{ steps.llvm.outputs.major }}/lib/libclang-${{ steps.llvm.outputs.major }}.so.1
-          --root main
-          --root OutsideUseProofLibraryAnswer
-          --sources lib/cpp
-          --sources src
-          --sources test
           --cache lib-cpp-definition-cache
-          lib/cpp
-      - if: ${{ always() && steps.scans.outputs.cache-primary-key != '' }}
+          $LIB_CPP_DEFINITION_SCOPE
+      - if: ${{ always() && steps.split.outputs.shards == '[]' }}
         name: Keep the unit scans for later runs
         uses: actions/cache/save@v6
         with:
           key: ${{ steps.scans.outputs.cache-primary-key }}
           path: lib-cpp-definition-cache
+  assert-cpp-definition-is-used-in-lib-cpp-report:
+    if: ${{ always() && startsWith(needs.assert-cpp-definition-is-used-in-lib-cpp.outputs.shards, '["') }}
+    needs:
+      - assert-cpp-definition-is-used-in-lib-cpp
+      - assert-cpp-definition-is-used-in-lib-cpp-scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Install assert-cpp-definition-is-used
+        run: pip install assert-cpp-definition-is-used
+      - if: needs.assert-cpp-definition-is-used-in-lib-cpp-scan.result != 'success'
+        name: Restore the unit scans earlier runs kept
+        uses: actions/cache/restore@v6
+        with:
+          key: lib-cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
+          path: lib-cpp-definition-cache
+          restore-keys: |
+            lib-cpp-definition-cache-
+      - name: Download every shard's scan
+        uses: actions/download-artifact@v8
+        with:
+          path: definition-shards
+          pattern: lib-cpp-definition-scan-shard-*
+      - name: Join the unit scans the shards kept
+        run: |
+          mkdir -p lib-cpp-definition-cache definition-shards definition-scans
+          find definition-shards -name shard.tar.zst -print | sort \
+            > "$RUNNER_TEMP/archives"
+          while IFS= read -r archive; do
+            echo "Unpacking ${archive}"
+            tar --zstd -xf "${archive}"
+            rm "${archive}"
+          done < "$RUNNER_TEMP/archives"
+          ls -l definition-scans
+          find lib-cpp-definition-cache -name '*.json' | wc -l
+      - name: Keep the unit scans for later runs
+        uses: actions/cache/save@v6
+        with:
+          key: lib-cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
+          path: lib-cpp-definition-cache
+      - if: needs.assert-cpp-definition-is-used-in-lib-cpp-scan.result == 'success'
+        name: Assert every lib/cpp definition is reached from a test
+        run: >-
+          assert-cpp-definition-is-used
+          --verbose
+          $LIB_CPP_DEFINITION_SCOPE
+          --merge definition-scans/*.json
+  assert-cpp-definition-is-used-in-lib-cpp-scan:
+    if: needs.assert-cpp-definition-is-used-in-lib-cpp.outputs.shards != '[]'
+    name: assert-cpp-definition-is-used-in-lib-cpp-scan-shard-${{ matrix.shard }}
+    needs: assert-cpp-definition-is-used-in-lib-cpp
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - id: llvm
+        name: Install LLVM
+        uses: ./.github/actions/install-llvm
+        with:
+          major: ${{ needs.assert-cpp-definition-is-used-in-lib-cpp.outputs.llvm-major }}
+          packages: clang-@MAJOR@ libclang1-@MAJOR@ python3-clang-@MAJOR@
+      - name: Resolve googletest
+        uses: ./.github/actions/resolve-googletest
+      - name: Generate compile_commands.json
+        run: |
+          cmake -B build \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - name: Install assert-cpp-definition-is-used
+        run: pip install assert-cpp-definition-is-used
+      - id: scans
+        name: Restore the unit scans earlier runs kept
+        uses: actions/cache/restore@v6
+        with:
+          key: lib-cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
+          path: lib-cpp-definition-cache
+          restore-keys: |
+            lib-cpp-definition-cache-
+      - name: >-
+          Scan the shard's units (shard ${{ matrix.shard }}/${{
+          strategy.job-total }})
+        run: |
+          mkdir -p definition-scans
+          assert-cpp-definition-is-used \
+            --verbose \
+            --jobs "$(( $(nproc) - 1 ))" \
+            --build-dir build \
+            --libclang /usr/lib/llvm-${{ steps.llvm.outputs.major }}/lib/libclang-${{ steps.llvm.outputs.major }}.so.1 \
+            --cache lib-cpp-definition-cache \
+            --shard ${{ matrix.shard }}/${{ strategy.job-total }} \
+            --save definition-scans/${{ matrix.shard }}.json \
+            $LIB_CPP_DEFINITION_SCOPE
+      - if: ${{ always() && steps.scans.outcome == 'success' }}
+        name: Pack the shard's scan
+        run: |
+          mkdir -p lib-cpp-definition-cache definition-scans
+          tar -I "zstd -T$(( $(nproc) - 1 ))" -cf shard.tar.zst \
+            definition-scans lib-cpp-definition-cache
+      - if: ${{ always() && steps.scans.outcome == 'success' }}
+        name: Upload the shard's scan
+        uses: actions/upload-artifact@v7
+        with:
+          compression-level: 0
+          if-no-files-found: error
+          name: lib-cpp-definition-scan-shard-${{ matrix.shard }}
+          overwrite: true
+          path: shard.tar.zst
+          retention-days: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.assert-cpp-definition-is-used-in-lib-cpp.outputs.shards) }}
   assert-cpp-definition-is-used-in-src:
+    outputs:
+      llvm-major: ${{ steps.llvm.outputs.major }}
+      shards: ${{ steps.split.outputs.shards }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -302,27 +463,165 @@ jobs:
           path: cpp-definition-cache
           restore-keys: |
             cpp-definition-cache-
-      - name: Assert every src definition is reached from main or the C interface
+      - id: count
+        name: Count the units no kept scan covers
+        run: |
+          python3 - $SRC_DEFINITION_SCOPE --build-dir build --cache cpp-definition-cache \
+            --libclang /usr/lib/llvm-${{ steps.llvm.outputs.major }}/lib/libclang-${{ steps.llvm.outputs.major }}.so.1 \
+            << 'COUNT'
+          import os
+          import sys
+          from assert_cpp_definition_is_used.cli import create_parser, prepare
+          plan = prepare(create_parser().parse_args(sys.argv[1:]))
+          left = [unit.path for unit in plan.units
+                  if plan.store.recall(unit) is None]
+          print(f"{len(left)} of {len(plan.units)} units to scan", *left, sep="\n")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"units={len(left)}\n")
+          COUNT
+      - id: split
+        name: Split the units to scan into shards
+        uses: ./.github/actions/split-into-shards
+        with:
+          most-in-one-job: '100'
+          shard-size: '50'
+          units: ${{ steps.count.outputs.units }}
+      - if: steps.split.outputs.shards == '[]'
+        name: Assert every src definition is reached from main or the C interface
         run: >-
           assert-cpp-definition-is-used
           --verbose
           --jobs "$(( $(nproc) - 1 ))"
           --build-dir build
           --libclang /usr/lib/llvm-${{ steps.llvm.outputs.major }}/lib/libclang-${{ steps.llvm.outputs.major }}.so.1
-          --roots-declared-in src/simulator/vpi_user.h
-          --roots-declared-in src/simulator/sv_vpi_user.h
-          --roots-declared-in src/simulator/svdpi.h
-          --roots-declared-in src/simulator/svdpi_sv31a.h
-          --roots-declared-in src/simulator/vpi_compatibility_routines.h
-          --exclude src/simulator/vpi_user.h,src/simulator/sv_vpi_user.h,src/simulator/vpi_compatibility.h,src/simulator/svdpi.h,src/simulator/svdpi_src.h,src/simulator/svdpi_sv31a.h
           --cache cpp-definition-cache
-          src
-      - if: ${{ always() && steps.scans.outputs.cache-primary-key != '' }}
+          $SRC_DEFINITION_SCOPE
+      - if: ${{ always() && steps.split.outputs.shards == '[]' }}
         name: Keep the unit scans for later runs
         uses: actions/cache/save@v6
         with:
           key: ${{ steps.scans.outputs.cache-primary-key }}
           path: cpp-definition-cache
+  assert-cpp-definition-is-used-in-src-report:
+    if: ${{ always() && startsWith(needs.assert-cpp-definition-is-used-in-src.outputs.shards, '["') }}
+    needs:
+      - assert-cpp-definition-is-used-in-src
+      - assert-cpp-definition-is-used-in-src-scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Install assert-cpp-definition-is-used
+        run: pip install assert-cpp-definition-is-used
+      - if: needs.assert-cpp-definition-is-used-in-src-scan.result != 'success'
+        name: Restore the unit scans earlier runs kept
+        uses: actions/cache/restore@v6
+        with:
+          key: cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cpp-definition-cache
+          restore-keys: |
+            cpp-definition-cache-
+      - name: Download every shard's scan
+        uses: actions/download-artifact@v8
+        with:
+          path: definition-shards
+          pattern: src-definition-scan-shard-*
+      - name: Join the unit scans the shards kept
+        run: |
+          mkdir -p cpp-definition-cache definition-shards definition-scans
+          find definition-shards -name shard.tar.zst -print | sort \
+            > "$RUNNER_TEMP/archives"
+          while IFS= read -r archive; do
+            echo "Unpacking ${archive}"
+            tar --zstd -xf "${archive}"
+            rm "${archive}"
+          done < "$RUNNER_TEMP/archives"
+          ls -l definition-scans
+          find cpp-definition-cache -name '*.json' | wc -l
+      - name: Keep the unit scans for later runs
+        uses: actions/cache/save@v6
+        with:
+          key: cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cpp-definition-cache
+      - if: needs.assert-cpp-definition-is-used-in-src-scan.result == 'success'
+        name: Assert every src definition is reached from main or the C interface
+        run: >-
+          assert-cpp-definition-is-used
+          --verbose
+          $SRC_DEFINITION_SCOPE
+          --merge definition-scans/*.json
+  assert-cpp-definition-is-used-in-src-scan:
+    if: needs.assert-cpp-definition-is-used-in-src.outputs.shards != '[]'
+    name: assert-cpp-definition-is-used-in-src-scan-shard-${{ matrix.shard }}
+    needs: assert-cpp-definition-is-used-in-src
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - id: llvm
+        name: Install LLVM
+        uses: ./.github/actions/install-llvm
+        with:
+          major: ${{ needs.assert-cpp-definition-is-used-in-src.outputs.llvm-major }}
+          packages: clang-@MAJOR@ libclang1-@MAJOR@ python3-clang-@MAJOR@
+      - name: Generate compile_commands.json
+        run: |
+          cmake -B build \
+            -DBUILD_TESTING=OFF \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - name: Install assert-cpp-definition-is-used
+        run: pip install assert-cpp-definition-is-used
+      - id: scans
+        name: Restore the unit scans earlier runs kept
+        uses: actions/cache/restore@v6
+        with:
+          key: cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cpp-definition-cache
+          restore-keys: |
+            cpp-definition-cache-
+      - name: >-
+          Scan the shard's units (shard ${{ matrix.shard }}/${{
+          strategy.job-total }})
+        run: |
+          mkdir -p definition-scans
+          assert-cpp-definition-is-used \
+            --verbose \
+            --jobs "$(( $(nproc) - 1 ))" \
+            --build-dir build \
+            --libclang /usr/lib/llvm-${{ steps.llvm.outputs.major }}/lib/libclang-${{ steps.llvm.outputs.major }}.so.1 \
+            --cache cpp-definition-cache \
+            --shard ${{ matrix.shard }}/${{ strategy.job-total }} \
+            --save definition-scans/${{ matrix.shard }}.json \
+            $SRC_DEFINITION_SCOPE
+      - if: ${{ always() && steps.scans.outcome == 'success' }}
+        name: Pack the shard's scan
+        run: |
+          mkdir -p cpp-definition-cache definition-scans
+          tar -I "zstd -T$(( $(nproc) - 1 ))" -cf shard.tar.zst \
+            definition-scans cpp-definition-cache
+      - if: ${{ always() && steps.scans.outcome == 'success' }}
+        name: Upload the shard's scan
+        uses: actions/upload-artifact@v7
+        with:
+          compression-level: 0
+          if-no-files-found: error
+          name: src-definition-scan-shard-${{ matrix.shard }}
+          overwrite: true
+          path: shard.tar.zst
+          retention-days: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.assert-cpp-definition-is-used-in-src.outputs.shards) }}
   assert-every-dataclass-field-is-read:
     runs-on: ubuntu-latest
     steps:
@@ -2534,6 +2833,9 @@ jobs:
   lint-src-with-clang-tidy:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
+    outputs:
+      llvm-major: ${{ steps.llvm.outputs.major }}
+      shards: ${{ steps.split.outputs.shards }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -2542,7 +2844,8 @@ jobs:
         with:
           check-latest: true
           python-version: '3.x'
-      - name: Install LLVM
+      - id: llvm
+        name: Install LLVM
         uses: ./.github/actions/install-llvm
         with:
           packages: >-
@@ -2614,7 +2917,28 @@ jobs:
             etc/clang_tidy/src.yml ${{ runner.temp }}/clang-tidy-version
           output: ${{ runner.temp }}/select
           scan-deps: clang-scan-deps
-      - if: steps.select.outputs.to-run != '0'
+      - id: split
+        name: Split the source files to lint into shards
+        uses: ./.github/actions/split-into-shards
+        with:
+          most-in-one-job: '100'
+          shard-size: '50'
+          units: ${{ steps.select.outputs.to-run }}
+      - if: steps.split.outputs.shards != '[]'
+        name: Upload the selection for the shards
+        uses: actions/upload-artifact@v7
+        with:
+          if-no-files-found: error
+          name: lint-src-selection
+          path: |
+            ${{ runner.temp }}/clang-tidy-version
+            ${{ runner.temp }}/select/hits
+            ${{ runner.temp }}/select/keys
+            ${{ runner.temp }}/select/todo/compile_commands.json
+          retention-days: 1
+      - if: >-
+          steps.select.outputs.to-run != '0'
+          && steps.split.outputs.shards == '[]'
         name: Run clang-tidy (src)
         uses: ./.github/actions/lint-in-batches
         with:
@@ -2632,6 +2956,7 @@ jobs:
           linter: /usr/local/bin/clang-tidy-cached
           linter-cache: .ctcache
           linter-cache-key: ${{ steps.ctcache.outputs.cache-primary-key }}
+          save: 'true'
           selection: ${{ runner.temp }}/select
       - if: ${{ cancelled() && steps.ctcache.outputs.cache-primary-key != '' }}
         name: Save what ctcache holds of the interrupted batch
@@ -2641,9 +2966,12 @@ jobs:
             ${{ steps.ctcache.outputs.cache-primary-key }}.${{
             github.run_id }}.${{ github.run_attempt }}.cancelled
           path: .ctcache
-  lint-tests-with-clang-tidy:
+  lint-src-with-clang-tidy-in-shards:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
+    if: needs.lint-src-with-clang-tidy.outputs.shards != '[]'
+    name: lint-src-with-clang-tidy-shard-${{ matrix.shard }}
+    needs: lint-src-with-clang-tidy
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -2653,6 +2981,179 @@ jobs:
           check-latest: true
           python-version: '3.x'
       - name: Install LLVM
+        uses: ./.github/actions/install-llvm
+        with:
+          major: ${{ needs.lint-src-with-clang-tidy.outputs.llvm-major }}
+          packages: >-
+            clang-@MAJOR@ clang-tidy-@MAJOR@ clang-format-@MAJOR@ lld-@MAJOR@
+            llvm-@MAJOR@ libclang-rt-@MAJOR@-dev clang-tools-@MAJOR@
+      - name: Install ctcache
+        uses: ./.github/actions/install-ctcache
+      - name: Create clang-tidy wrapper
+        run: |
+          sudo tee /usr/local/bin/clang-tidy-cached << 'WRAPPER'
+          #!/bin/bash
+          exec clang-tidy-cache /usr/bin/clang-tidy "${@}"
+          WRAPPER
+          sudo chmod +x /usr/local/bin/clang-tidy-cached
+      - name: Restore ctcache
+        uses: actions/cache/restore@v6
+        with:
+          key: >-
+            ctcache-src-${{
+            hashFiles('etc/clang_tidy/src.yml') }}-${{
+            github.sha }}
+          path: .ctcache
+          restore-keys: |
+            ctcache-src-${{
+              hashFiles('etc/clang_tidy/src.yml') }}-
+      - name: Generate compile_commands.json
+        run: |
+          cmake -B build \
+            -DBUILD_TESTING=OFF \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - name: Download the selection
+        uses: actions/download-artifact@v8
+        with:
+          name: lint-src-selection
+          path: ${{ runner.temp }}
+      - name: Compare clang-tidy's version with the selection's
+        run: clang-tidy --version | diff "$RUNNER_TEMP/clang-tidy-version" -
+      - env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ strategy.job-total }}
+        id: take
+        name: Take the shard's source files
+        run: |
+          todo="$RUNNER_TEMP/select/todo/compile_commands.json"
+          jq --argjson n "$SHARDS" --argjson s "$(( 10#$SHARD ))" '
+            [group_by(.file) | to_entries[]
+              | select(.key % $n == $s - 1) | .value[]]' \
+            "$todo" > "$RUNNER_TEMP/shard.json"
+          mv "$RUNNER_TEMP/shard.json" "$todo"
+          : > "$RUNNER_TEMP/select/hits"
+          jq -r '.[].file' "$todo"
+          if [ "$(jq length "$todo")" -eq 0 ]; then
+            echo "::error::shard $SHARD holds no source file to lint"
+            exit 1
+          fi
+          touch "$RUNNER_TEMP/before-the-lint"
+      - name: Run clang-tidy (src)
+        uses: ./.github/actions/lint-in-batches
+        with:
+          batch-size: '100'
+          command: |
+            run-clang-tidy -p "$RUNNER_TEMP/select/todo" \
+              -j "$(( $(nproc) - 1 ))" \
+              -clang-tidy-binary "$LINTER" \
+              -config-file=etc/clang_tidy/src.yml \
+              -extra-arg=-ferror-limit=0 \
+              -extra-arg=-w \
+              -warnings-as-errors='*'
+          entries: .unit-results
+          linter: /usr/local/bin/clang-tidy-cached
+          linter-cache: .ctcache
+          save: 'false'
+          selection: ${{ runner.temp }}/select
+      - if: ${{ always() && steps.take.outcome == 'success' }}
+        name: Pack what the shard found clean and what ctcache used
+        run: |
+          mkdir -p .ctcache .unit-results
+          find .ctcache .unit-results -type f \
+            -newer "$RUNNER_TEMP/before-the-lint" ! -name '*.lock' \
+            > "$RUNNER_TEMP/found"
+          wc -l < "$RUNNER_TEMP/found"
+          tar --zstd -cf shard.tar.zst --files-from "$RUNNER_TEMP/found"
+      - if: ${{ always() && steps.take.outcome == 'success' }}
+        name: Upload what the shard found
+        uses: actions/upload-artifact@v7
+        with:
+          compression-level: 0
+          if-no-files-found: error
+          name: lint-src-shard-${{ matrix.shard }}
+          overwrite: true
+          path: shard.tar.zst
+          retention-days: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.lint-src-with-clang-tidy.outputs.shards) }}
+  lint-src-with-clang-tidy-report:
+    if: ${{ always() && startsWith(needs.lint-src-with-clang-tidy.outputs.shards, '["') }}
+    needs:
+      - lint-src-with-clang-tidy
+      - lint-src-with-clang-tidy-in-shards
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: ctcache
+        name: Restore ctcache
+        uses: actions/cache/restore@v6
+        with:
+          key: >-
+            ctcache-src-${{
+            hashFiles('etc/clang_tidy/src.yml') }}-${{
+            github.sha }}
+          path: .ctcache
+          restore-keys: |
+            ctcache-src-${{
+              hashFiles('etc/clang_tidy/src.yml') }}-
+      - name: Download the selection
+        uses: actions/download-artifact@v8
+        with:
+          name: lint-src-selection
+          path: ${{ runner.temp }}
+      - name: Download what every shard found
+        uses: actions/download-artifact@v8
+        with:
+          path: lint-shards
+          pattern: lint-src-shard-*
+      - name: Join what the shards found
+        run: |
+          mkdir -p .ctcache .unit-results lint-shards
+          find lint-shards -name shard.tar.zst -print | sort \
+            > "$RUNNER_TEMP/archives"
+          while IFS= read -r archive; do
+            echo "Unpacking ${archive}"
+            tar --zstd -xf "${archive}"
+          done < "$RUNNER_TEMP/archives"
+          cut -f1 "$RUNNER_TEMP/select/hits" |
+            (cd .unit-results && xargs -r touch)
+          echo "$(find .unit-results -type f | wc -l) of" \
+            "$(wc -l < "$RUNNER_TEMP/select/keys") source files are clean"
+      - name: Save ctcache
+        uses: actions/cache/save@v6
+        with:
+          key: >-
+            ${{ steps.ctcache.outputs.cache-primary-key }}.${{
+            github.run_id }}.${{ github.run_attempt }}.report
+          path: .ctcache
+      - name: Save the source files found clean
+        uses: actions/cache/save@v6
+        with:
+          key: >-
+            unit-results-tidy-src-${{
+            hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
+            github.sha }}.${{
+            github.run_id }}.${{ github.run_attempt }}.report
+          path: .unit-results
+  lint-tests-with-clang-tidy:
+    env:
+      CTCACHE_DIR: ${{ github.workspace }}/.ctcache
+    outputs:
+      llvm-major: ${{ steps.llvm.outputs.major }}
+      shards: ${{ steps.split.outputs.shards }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - id: llvm
+        name: Install LLVM
         uses: ./.github/actions/install-llvm
         with:
           packages: >-
@@ -2725,7 +3226,28 @@ jobs:
             etc/clang_tidy/test_src.yml ${{ runner.temp }}/clang-tidy-version
           output: ${{ runner.temp }}/select
           scan-deps: clang-scan-deps
-      - if: steps.select.outputs.to-run != '0'
+      - id: split
+        name: Split the test files to lint into shards
+        uses: ./.github/actions/split-into-shards
+        with:
+          most-in-one-job: '100'
+          shard-size: '50'
+          units: ${{ steps.select.outputs.to-run }}
+      - if: steps.split.outputs.shards != '[]'
+        name: Upload the selection for the shards
+        uses: actions/upload-artifact@v7
+        with:
+          if-no-files-found: error
+          name: lint-test-selection
+          path: |
+            ${{ runner.temp }}/clang-tidy-version
+            ${{ runner.temp }}/select/hits
+            ${{ runner.temp }}/select/keys
+            ${{ runner.temp }}/select/todo/compile_commands.json
+          retention-days: 1
+      - if: >-
+          steps.select.outputs.to-run != '0'
+          && steps.split.outputs.shards == '[]'
         name: Run clang-tidy (test)
         uses: ./.github/actions/lint-in-batches
         with:
@@ -2743,6 +3265,7 @@ jobs:
           linter: /usr/local/bin/clang-tidy-cached
           linter-cache: .ctcache
           linter-cache-key: ${{ steps.ctcache.outputs.cache-primary-key }}
+          save: 'true'
           selection: ${{ runner.temp }}/select
       - if: ${{ cancelled() && steps.ctcache.outputs.cache-primary-key != '' }}
         name: Save what ctcache holds of the interrupted batch
@@ -2752,6 +3275,179 @@ jobs:
             ${{ steps.ctcache.outputs.cache-primary-key }}.${{
             github.run_id }}.${{ github.run_attempt }}.cancelled
           path: .ctcache
+  lint-tests-with-clang-tidy-in-shards:
+    env:
+      CTCACHE_DIR: ${{ github.workspace }}/.ctcache
+    if: needs.lint-tests-with-clang-tidy.outputs.shards != '[]'
+    name: lint-tests-with-clang-tidy-shard-${{ matrix.shard }}
+    needs: lint-tests-with-clang-tidy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Install LLVM
+        uses: ./.github/actions/install-llvm
+        with:
+          major: ${{ needs.lint-tests-with-clang-tidy.outputs.llvm-major }}
+          packages: >-
+            clang-@MAJOR@ clang-tidy-@MAJOR@ clang-format-@MAJOR@ lld-@MAJOR@
+            llvm-@MAJOR@ libclang-rt-@MAJOR@-dev clang-tools-@MAJOR@
+      - name: Install ctcache
+        uses: ./.github/actions/install-ctcache
+      - name: Create clang-tidy wrapper
+        run: |
+          sudo tee /usr/local/bin/clang-tidy-cached << 'WRAPPER'
+          #!/bin/bash
+          exec clang-tidy-cache /usr/bin/clang-tidy "${@}"
+          WRAPPER
+          sudo chmod +x /usr/local/bin/clang-tidy-cached
+      - name: Restore ctcache
+        uses: actions/cache/restore@v6
+        with:
+          key: >-
+            ctcache-test-${{
+            hashFiles('etc/clang_tidy/test_src.yml') }}-${{
+            github.sha }}
+          path: .ctcache
+          restore-keys: |
+            ctcache-test-${{
+              hashFiles('etc/clang_tidy/test_src.yml') }}-
+      - name: Resolve googletest
+        uses: ./.github/actions/resolve-googletest
+      - name: Generate compile_commands.json
+        run: |
+          cmake -B build \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - name: Download the selection
+        uses: actions/download-artifact@v8
+        with:
+          name: lint-test-selection
+          path: ${{ runner.temp }}
+      - name: Compare clang-tidy's version with the selection's
+        run: clang-tidy --version | diff "$RUNNER_TEMP/clang-tidy-version" -
+      - env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ strategy.job-total }}
+        id: take
+        name: Take the shard's test files
+        run: |
+          todo="$RUNNER_TEMP/select/todo/compile_commands.json"
+          jq --argjson n "$SHARDS" --argjson s "$(( 10#$SHARD ))" '
+            [group_by(.file) | to_entries[]
+              | select(.key % $n == $s - 1) | .value[]]' \
+            "$todo" > "$RUNNER_TEMP/shard.json"
+          mv "$RUNNER_TEMP/shard.json" "$todo"
+          : > "$RUNNER_TEMP/select/hits"
+          jq -r '.[].file' "$todo"
+          if [ "$(jq length "$todo")" -eq 0 ]; then
+            echo "::error::shard $SHARD holds no test file to lint"
+            exit 1
+          fi
+          touch "$RUNNER_TEMP/before-the-lint"
+      - name: Run clang-tidy (test)
+        uses: ./.github/actions/lint-in-batches
+        with:
+          batch-size: '100'
+          command: |
+            run-clang-tidy -p "$RUNNER_TEMP/select/todo" \
+              -j "$(( $(nproc) - 1 ))" \
+              -clang-tidy-binary "$LINTER" \
+              -config-file=etc/clang_tidy/test_src.yml \
+              -extra-arg=-ferror-limit=0 \
+              -extra-arg=-w \
+              -warnings-as-errors='*'
+          entries: .unit-results
+          linter: /usr/local/bin/clang-tidy-cached
+          linter-cache: .ctcache
+          save: 'false'
+          selection: ${{ runner.temp }}/select
+      - if: ${{ always() && steps.take.outcome == 'success' }}
+        name: Pack what the shard found clean and what ctcache used
+        run: |
+          mkdir -p .ctcache .unit-results
+          find .ctcache .unit-results -type f \
+            -newer "$RUNNER_TEMP/before-the-lint" ! -name '*.lock' \
+            > "$RUNNER_TEMP/found"
+          wc -l < "$RUNNER_TEMP/found"
+          tar --zstd -cf shard.tar.zst --files-from "$RUNNER_TEMP/found"
+      - if: ${{ always() && steps.take.outcome == 'success' }}
+        name: Upload what the shard found
+        uses: actions/upload-artifact@v7
+        with:
+          compression-level: 0
+          if-no-files-found: error
+          name: lint-test-shard-${{ matrix.shard }}
+          overwrite: true
+          path: shard.tar.zst
+          retention-days: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.lint-tests-with-clang-tidy.outputs.shards) }}
+  lint-tests-with-clang-tidy-report:
+    if: ${{ always() && startsWith(needs.lint-tests-with-clang-tidy.outputs.shards, '["') }}
+    needs:
+      - lint-tests-with-clang-tidy
+      - lint-tests-with-clang-tidy-in-shards
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: ctcache
+        name: Restore ctcache
+        uses: actions/cache/restore@v6
+        with:
+          key: >-
+            ctcache-test-${{
+            hashFiles('etc/clang_tidy/test_src.yml') }}-${{
+            github.sha }}
+          path: .ctcache
+          restore-keys: |
+            ctcache-test-${{
+              hashFiles('etc/clang_tidy/test_src.yml') }}-
+      - name: Download the selection
+        uses: actions/download-artifact@v8
+        with:
+          name: lint-test-selection
+          path: ${{ runner.temp }}
+      - name: Download what every shard found
+        uses: actions/download-artifact@v8
+        with:
+          path: lint-shards
+          pattern: lint-test-shard-*
+      - name: Join what the shards found
+        run: |
+          mkdir -p .ctcache .unit-results lint-shards
+          find lint-shards -name shard.tar.zst -print | sort \
+            > "$RUNNER_TEMP/archives"
+          while IFS= read -r archive; do
+            echo "Unpacking ${archive}"
+            tar --zstd -xf "${archive}"
+          done < "$RUNNER_TEMP/archives"
+          cut -f1 "$RUNNER_TEMP/select/hits" |
+            (cd .unit-results && xargs -r touch)
+          echo "$(find .unit-results -type f | wc -l) of" \
+            "$(wc -l < "$RUNNER_TEMP/select/keys") test files are clean"
+      - name: Save ctcache
+        uses: actions/cache/save@v6
+        with:
+          key: >-
+            ${{ steps.ctcache.outputs.cache-primary-key }}.${{
+            github.run_id }}.${{ github.run_attempt }}.report
+          path: .ctcache
+      - name: Save the test files found clean
+        uses: actions/cache/save@v6
+        with:
+          key: >-
+            unit-results-tidy-test-${{
+            hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
+            github.sha }}.${{
+            github.run_id }}.${{ github.run_attempt }}.report
+          path: .unit-results
   mypy-src:
     runs-on: ubuntu-latest
     steps:
@@ -2807,13 +3503,21 @@ jobs:
     if: always() && github.ref_name == 'main'
     needs:
       - assert-cpp-definition-is-used-in-lib-cpp
+      - assert-cpp-definition-is-used-in-lib-cpp-report
+      - assert-cpp-definition-is-used-in-lib-cpp-scan
       - assert-cpp-definition-is-used-in-src
+      - assert-cpp-definition-is-used-in-src-report
+      - assert-cpp-definition-is-used-in-src-scan
       - build-integration-tests-for-coverage
       - build-unit-tests-for-coverage
       - clang-include-cleaner-headers
       - determine-testing-tier-of-source-code
       - lint-src-with-clang-tidy
+      - lint-src-with-clang-tidy-in-shards
+      - lint-src-with-clang-tidy-report
       - lint-tests-with-clang-tidy
+      - lint-tests-with-clang-tidy-in-shards
+      - lint-tests-with-clang-tidy-report
     permissions:
       actions: write
       contents: read

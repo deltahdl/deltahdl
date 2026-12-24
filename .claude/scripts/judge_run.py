@@ -52,6 +52,7 @@ TRACKING = "refs/remotes/origin/main"
 BRANCH = "main"
 GATED = "deltahdl"
 UNEXPANDED = re.compile(r"\$\{\{.*?\}\}")
+SPLIT_JOB = re.compile(r"(.+?)-(?:(?:scan-)?shard-\d+|report)")
 WORD = re.compile(r"\w+")
 Job = dict[str, Any]
 Run = dict[str, Any]
@@ -217,6 +218,11 @@ def finished_jobs(slug: str, run_id: int) -> list[Job]:
     return jobs_of(slug, run_id)
 
 
+def starter(name: str) -> str | None:
+    split = SPLIT_JOB.fullmatch(name)
+    return split.group(1) if split else None
+
+
 def preexisting(slug: str, earlier: Sequence[Run]) -> set[str]:
     if len(earlier) < HISTORY:
         return set()
@@ -225,7 +231,9 @@ def preexisting(slug: str, earlier: Sequence[Run]) -> set[str]:
     for entry in earlier[:HISTORY]:
         jobs = finished_jobs(slug, entry["databaseId"])
         failed = {job["name"] for job in jobs if job["conclusion"] in FAILED}
-        skipped = {job["name"] for job in jobs if job["conclusion"] == "skipped"}
+        passed = {job["name"] for job in jobs if job["conclusion"] == "success"}
+        skipped = {job["name"] for job in jobs
+                   if job["conclusion"] == "skipped" and starter(job["name"]) not in passed}
         failed_once |= failed
         names = failed | skipped
         failing = names if failing is None else failing & names
@@ -708,9 +716,13 @@ def why_gone(
     if failure.workflow not in titles:
         return f"no workflow is named {failure.workflow} any more"
     ended = {entry["workflowName"] for entry in runs if entry["conclusion"] in WHOLE}
-    listed = [name for workflow, name in watch.endings if workflow == failure.workflow]
-    if failure.workflow in ended and not any(may_stand_for(name, failure.job) for name in listed):
+    listed = {at[1]: ending for at, ending in watch.endings.items() if at[0] == failure.workflow}
+    endings = {ending for name, ending in listed.items() if may_stand_for(name, failure.job)}
+    if failure.workflow in ended and not endings:
         return f"{failure.workflow} has no job {failure.job} any more"
+    first = starter(failure.job)
+    if first is not None and listed.get(first) == "success" and endings == {"skipped"}:
+        return f"{first} did all of its work itself and passed"
     return None
 
 
