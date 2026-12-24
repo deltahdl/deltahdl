@@ -581,7 +581,7 @@ TEST(ExpressionTypePropagationSim, ASignedOperandOfAnyFormLeavesTheSumSo) {
 TEST(ExpressionTypePropagationSim, ASelectWithinASignedOperandIsUnsigned) {
   constexpr std::string_view kParts =
       "q[0][0];q[0][1:0];h.p[0];h.p[1:0];s.v[0];u.v[0];(a inside {-1});"
-      "h.parts[7:0];held[0][7:0]";
+      "h.parts[0 +: 1];held[0][1 -: 1]";
   SimFixture f;
   EXPECT_EQ(
       RunSums({.type = "byte", .in_module = kParts, .in_method = "p[0]"}, f),
