@@ -114,6 +114,18 @@ TEST(UnconnectedDriveSimulation, AVariableInputIsPulled) {
             "0\n");
 }
 
+TEST(UnconnectedDriveSimulation, AnInputOfNoFixedSizeStaysEmpty) {
+  EXPECT_EQ(RunDrive("`unconnected_drive pull1\n"
+                     "module s(input var int q [$], input var int d [],\n"
+                     "         input var logic v);\n"
+                     "  initial #1 $display(\"%0d %0d %b\", q.size(), "
+                     "d.size(), v);\n"
+                     "endmodule\n"
+                     "`nounconnected_drive\n"
+                     "module t;\n  s u();\nendmodule\n"),
+            "0 0 1\n");
+}
+
 TEST(UnconnectedDriveSimulation, AProgramInputIsPulled) {
   const std::string kChild =
       "program p(input wire a);\n  initial #1 $display(\"%b\", a);\n"

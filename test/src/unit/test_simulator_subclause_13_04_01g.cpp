@@ -148,6 +148,7 @@ TEST(NestedArrayReturnSim, ARowOrASizeIsReadFromTheCall) {
       "  endtask\n"
       "  initial begin\n"
       "    x = f()[1].size(); show();\n"
+      "    x = f()[0].pop_back(); show();\n"
       "    x = f().size(); show();\n"
       "    q = f()[0]; show();\n"
       "    q = f()[5]; show();\n"
@@ -156,6 +157,7 @@ TEST(NestedArrayReturnSim, ARowOrASizeIsReadFromTheCall) {
       "  end\n"
       "endmodule\n",
       "1 '{} 1\n"
+      "3 '{} 1\n"
       "2 '{} 1\n"
       "2 '{1, 2, 3} 1\n"
       "2 '{} 1\n"

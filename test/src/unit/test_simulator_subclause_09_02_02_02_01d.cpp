@@ -350,6 +350,7 @@ constexpr NestedChange kNestedChanges[] = {
     {"int a [string][$];", "a[\"k\"].push_back(2)", "a[\"k\"][0]",
      "a[\"k\"].push_front(9)"},
     {"", "p::q.push_back('{2})", "p::q[0][0]", "p::q[0].push_front(9)"},
+    {"leaf u ();", "u.q.push_back('{2})", "u.q[0][0]", "u.q[0].push_front(9)"},
     {"class C; static int q [$][$]; endclass", "C::q.push_back('{2})",
      "C::q[0][0]", "C::q[0].push_front(9)"},
     {"class C; static int w [2][$]; endclass", "C::w[1].push_back(2)",
@@ -362,6 +363,7 @@ TEST(AlwaysCombNestedArraySim, RunsAgainWhenAnArrayWithinAnArrayChanges) {
   for (const NestedChange& nested : kNestedChanges) {
     ExpectEachPrints(
         std::format("package p; int q [$][$]; endpackage\n"
+                    "module leaf; int q [$][$]; endmodule\n"
                     "module t;\n"
                     "  {}\n"
                     "  int y;\n"
