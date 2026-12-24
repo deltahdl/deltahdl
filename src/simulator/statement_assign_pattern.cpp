@@ -909,23 +909,6 @@ void CollectQueueElements(const Expr* expr, SimContext& ctx, Arena& arena,
   CollectQueueItem(expr, ctx, arena, out);
 }
 
-static void CopyNewInit(const Expr* rhs, QueueObject* q,
-                        const std::vector<Logic4Vec>& saved, SimContext& ctx,
-                        Arena& arena) {
-  if (rhs->args.size() < 2) return;
-  auto* init_expr = rhs->args[1];
-  if (!init_expr) return;
-  std::vector<Logic4Vec> collected;
-  const bool kSelf = init_expr->kind == ExprKind::kIdentifier &&
-                     ctx.FindQueue(init_expr->text) == q;
-  if (!kSelf) CollectQueueElements(init_expr, ctx, arena, collected);
-  SizeAndOwnQueueElements(*q, collected, arena);
-  const auto& src_elems = kSelf ? saved : collected;
-  size_t copy_len = std::min(q->elements.size(), src_elems.size());
-  for (size_t i = 0; i < copy_len; ++i)
-    q->elements[i] = OwnRhsWords(src_elems[i], arena);
-}
-
 static QueueObject* QueueOfAssignTarget(const Expr* lhs, SimContext& ctx,
                                         Arena& arena, ClassObject** owner) {
   if (lhs->kind == ExprKind::kSelect) {
@@ -950,31 +933,9 @@ bool TryQueueBlockingAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
     AnnounceQueueChange(stmt->lhs, owner, ctx);
     return true;
   }
-  if (stmt->rhs->kind == ExprKind::kCall && stmt->rhs->text == "new" &&
-      !stmt->rhs->args.empty()) {
-    auto sz_val = EvalExpr(stmt->rhs->args[0], ctx, arena);
-    int64_t sz = LongintValue(sz_val);
-
-    if (sz < 0) {
-      ctx.GetDiag().Error(stmt->rhs->args[0]->range.start,
-                          "dynamic array new[] size is negative",
-                          Subclause("7.5.1"));
-      return true;
-    }
-
-    auto saved = q->elements;
-    const bool kFillX = q->is_4state && !q->holds_class_handles &&
-                        !q->elements_are_queues && q->elem_width > 0;
-    q->elements.clear();
-    q->elements.reserve(static_cast<size_t>(sz));
-    for (int64_t i = 0; i < sz; ++i)
-      q->elements.push_back(kFillX ? MakeAllX(arena, q->elem_width)
-                                   : MakeLogic4VecVal(arena, q->elem_width, 0));
-    CopyNewInit(stmt->rhs, q, saved, ctx, arena);
-    EnforceQueueBound(q, "new[]", stmt->rhs->range.start, ctx);
-    q->AssignFreshIds();
-    ++q->generation;
-    AnnounceQueueChange(stmt->lhs, owner, ctx);
+  if (IsDynArrayNew(stmt->rhs)) {
+    if (ResizeByNew(q, stmt->rhs, ctx, arena))
+      AnnounceQueueChange(stmt->lhs, owner, ctx);
     return true;
   }
   if (!StreamCastIntoQueue(q, stmt->rhs, ctx, arena) &&

@@ -173,7 +173,9 @@ static bool CreateBlockDynArray(const Stmt* stmt, uint32_t elem_width,
                                 SimContext& ctx, Arena& arena) {
   if (stmt->var_unpacked_dims.empty() || stmt->var_unpacked_dims[0] != nullptr)
     return false;
-  bool is_4state = DeclaredTypeIs4State(stmt->var_decl_type, ctx);
+  const bool kHandles =
+      !DeclaredClassKey(stmt->var_decl_type, ctx, arena).empty();
+  bool is_4state = ElementStartsAtX(stmt->var_decl_type, kHandles, ctx);
   QueueObject* q = ctx.CreateQueue(stmt->var_name, elem_width, -1, is_4state);
   q->is_signed = DeclaredTypeIsSigned(stmt->var_decl_type, ctx);
   MarkElementQueues(stmt, q, ctx, arena);

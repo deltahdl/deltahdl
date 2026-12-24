@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "common/arena.h"
@@ -11,9 +12,11 @@
 #include "common/packed_range.h"
 #include "common/types.h"
 #include "parser/ast_expr.h"
+#include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_function_args_internal.h"
 #include "simulator/eval_string.h"
 #include "simulator/evaluation.h"
+#include "simulator/queue_bound.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
@@ -223,8 +226,12 @@ Logic4Vec SizedForQueueElement(const QueueObject& q, Logic4Vec val,
                                Arena& arena) {
   if (q.element_kind == ElementKind::kString) return StoredString(val, arena);
   if (q.element_kind != ElementKind::kOther) {
-    return ConvertRealForKnownLhs(val, q.element_kind == ElementKind::kReal,
-                                  q.elem_width, arena);
+    Logic4Vec sized = ConvertRealForKnownLhs(
+        val, q.element_kind == ElementKind::kReal, q.elem_width, arena);
+    if (q.is_4state || sized.IsKnown()) return sized;
+    sized = OwnRhsWords(sized, arena);
+    CoerceTo2State(sized);
+    return sized;
   }
   if (val.is_string || val.is_real || q.holds_class_handles) return val;
   return ResizeToWidth(val, q.elem_width, arena);
@@ -234,6 +241,60 @@ void SizeAndOwnQueueElements(const QueueObject& q,
                              std::vector<Logic4Vec>& elems, Arena& arena) {
   for (Logic4Vec& elem : elems)
     elem = OwnRhsWords(SizedForQueueElement(q, elem, arena), arena);
+}
+
+bool IsDynArrayNew(const Expr* rhs) {
+  return rhs->kind == ExprKind::kCall && rhs->text == "new" &&
+         !rhs->args.empty();
+}
+
+static void ResizeElements(QueueObject* q, const Expr* init, size_t size,
+                           SimContext& ctx, Arena& arena) {
+  std::vector<Logic4Vec> held;
+  if (init != nullptr) CollectQueueElements(init, ctx, arena, held);
+  held.resize(std::min(held.size(), size));
+  SizeAndOwnQueueElements(*q, held, arena);
+  held.reserve(size);
+  while (held.size() < size) held.push_back(NonexistentQueueElement(q, arena));
+  q->elements = std::move(held);
+  q->AssignFreshIds();
+}
+
+static void ResizeRows(QueueObject* q, const Expr* init, size_t size,
+                       SimContext& ctx, Arena& arena) {
+  if (init == nullptr ||
+      !FillQueueOfQueues(q, UnwrapTypedPattern(init), ctx, arena)) {
+    q->elements.clear();
+    q->element_ids.clear();
+    q->element_queues.clear();
+  }
+  q->elements.resize(std::min(q->elements.size(), size));
+  q->element_ids.resize(q->elements.size());
+  q->elements.reserve(size);
+  while (q->elements.size() < size)
+    q->elements.push_back(NonexistentQueueElement(q, arena));
+  q->AllocateIdsForAppended();
+}
+
+bool ResizeByNew(QueueObject* q, const Expr* rhs, SimContext& ctx,
+                 Arena& arena) {
+  const int64_t kSize = LongintValue(EvalExpr(rhs->args[0], ctx, arena));
+  if (kSize < 0) {
+    ctx.GetDiag().Error(rhs->args[0]->range.start,
+                        "dynamic array new[] size is negative",
+                        Subclause("7.5.1"));
+    return false;
+  }
+  const Expr* init = rhs->args.size() > 1 ? rhs->args[1] : nullptr;
+  const auto kCount = static_cast<size_t>(kSize);
+  if (q->elements_are_queues) {
+    ResizeRows(q, init, kCount, ctx, arena);
+  } else {
+    ResizeElements(q, init, kCount, ctx, arena);
+  }
+  EnforceQueueBound(q, "new[]", rhs->range.start, ctx);
+  ++q->generation;
+  return true;
 }
 
 static void AppendLeafSuffixes(const ArrayInfo& info, size_t d,

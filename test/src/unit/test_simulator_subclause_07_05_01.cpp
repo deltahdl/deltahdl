@@ -866,4 +866,120 @@ TEST(DynamicArrayNewSimulation,
                             "7.5.1"));
 }
 
+TEST(DynamicArrayNewSimulation, ADeclarationsNewStartsEachElementAtItsDefault) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package p;\n"
+          "  logic [3:0] pl [] = new[2];\n"
+          "  int pi [] = new[2];\n"
+          "endpackage\n"
+          "module t;\n"
+          "  typedef logic [1:0] n_t;\n"
+          "  logic [3:0] l [] = new[2];\n"
+          "  n_t n [] = new[1];\n"
+          "  logic [3:0] s [] = '{4'h5};\n"
+          "  logic [3:0] g [] = new[2](s);\n"
+          "  bit [1:0] b [] = new[1];\n"
+          "  initial begin\n"
+          "    $display(\"%b %b %b %b\", l[0], l[1], n[0], b[0]);\n"
+          "    $display(\"%b %b %b %0d\", g[0], g[1], p::pl[1], p::pi[1]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "xxxx xxxx xx 00\n"
+      "0101 xxxx xxxx 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DynamicArrayNewSimulation,
+     HandlesAndRealsOfABlockOrAPackageStartAtNullAnd0) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "package p;\n"
+                "  class C; int v = 3; endclass\n"
+                "  typedef real r_t;\n"
+                "  C pc [] = new[2];\n"
+                "  C pq [$];\n"
+                "  r_t pr [] = new[1];\n"
+                "endpackage\n"
+                "module t;\n"
+                "  import p::*;\n"
+                "  class Q; C cq [$]; endclass\n"
+                "  typedef logic [1:0] n_t;\n"
+                "  typedef struct { logic [1:0] v; } s_t;\n"
+                "  function automatic int nulls();\n"
+                "    C b [];\n"
+                "    b = new[2];\n"
+                "    return (b[0] == null) + (b[1] == null);\n"
+                "  endfunction\n"
+                "  initial begin\n"
+                "    C b []; r_t r []; n_t n []; s_t s []; Q q;\n"
+                "    b = new[2]; r = new[1]; n = new[1]; s = new[1]; q = new;\n"
+                "    $display(\"%0d %0d %0d\", b[0] == null, pc[1] == null, "
+                "nulls());\n"
+                "    $display(\"%f %f %b %b\", r[0], pr[0], n[0], s[0].v);\n"
+                "    $display(\"%0d %0d\", q.cq[3] == null, pq[3] == null);\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "1 1 2\n"
+            "0.000000 0.000000 xx xx\n"
+            "1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DynamicArrayNewSimulation,
+     AnElementArrayOrRowsResizedWithThemselvesAreKept) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "module t;\n"
+                "  int aq [2][];\n"
+                "  int aa [int][];\n"
+                "  int d [][];\n"
+                "  initial begin\n"
+                "    aq[0] = '{7, 8}; aq[0] = new[3](aq[0]);\n"
+                "    aa[5] = '{4, 6}; aa[5] = new[1](aa[5]);\n"
+                "    $display(\"%0d %0d %0d\", aq[0][0], aq[0][1], aq[0][2]);\n"
+                "    $display(\"%0d %0d\", aa[5].size(), aa[5][0]);\n"
+                "    d = '{'{1, 2}, '{3}};\n"
+                "    d[0] = new[3](d[0]);\n"
+                "    d = new[3](d);\n"
+                "    $display(\"%0d %0d %0d\", d[0].size(), d[1].size(), "
+                "d[2].size());\n"
+                "    $display(\"%0d %0d %0d\", d[0][1], d[0][2], d[1][0]);\n"
+                "    d = new[1](d);\n"
+                "    $display(\"%0d %0d\", d.size(), d[0][1]);\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "7 8 0\n"
+            "1 4\n"
+            "3 1 0\n"
+            "2 0 3\n"
+            "1 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DynamicArrayNewSimulation,
+     ADeclarationsNewCopiesAFixedArrayOrATypedPattern) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  typedef int a3_t [3];\n"
+          "  int src [3] = '{4, 5, 6};\n"
+          "  int p [] = new[2](a3_t'{7, 8, 9});\n"
+          "  int c [] = new[4](src);\n"
+          "  initial begin\n"
+          "    $display(\"%0d %0d %0d\", p.size(), p[0], p[1]);\n"
+          "    $display(\"%0d %0d %0d %0d\", c.size(), c[0], c[2], c[3]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "2 7 8\n"
+      "4 4 6 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

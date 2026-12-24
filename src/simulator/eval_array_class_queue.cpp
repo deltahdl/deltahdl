@@ -123,7 +123,6 @@ QueueObject* MakeQueueProperty(const ClassTypeInfo* declaring,
   auto* q = shape != nullptr ? ctx.GetArena().Create<QueueObject>(*shape)
                              : ctx.GetArena().Create<QueueObject>();
   q->elem_width = prop->is_string ? 0 : prop->width;
-  q->is_4state = prop->is_4state;
   q->is_signed = prop->is_signed;
   q->max_size =
       PropertyQueueBound(QueueBoundDim(member, declaring, ctx), obj, ctx);
@@ -135,6 +134,7 @@ QueueObject* MakeQueueProperty(const ClassTypeInfo* declaring,
   if (q->holds_events) q->elem_width = 64;
   ShapePackedElements(&element, q, ctx, ctx.GetArena());
   q->element_kind = DeclaredElementKind(element, ctx);
+  q->is_4state = prop->is_4state && !q->holds_class_handles;
   ctx.PopMethodClass();
   return q;
 }

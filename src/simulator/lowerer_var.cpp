@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -7,7 +6,6 @@
 #include <vector>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/types.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/typename_writer.h"
@@ -253,43 +251,13 @@ static std::string StripQuotes(std::string_view s) {
   return std::string(s);
 }
 
-static bool LowerDynArrayNewInit(const Expr* init_expr, QueueObject* q,
-                                 SimContext& ctx, Arena& arena) {
-  if (init_expr->kind != ExprKind::kCall || init_expr->text != "new" ||
-      init_expr->args.empty())
-    return false;
-
-  auto sz_val = EvalExpr(init_expr->args[0], ctx, arena);
-  int64_t sz = LongintValue(sz_val);
-  if (sz < 0) {
-    ctx.GetDiag().Error(init_expr->args[0]->range.start,
-                        "dynamic array new[] size is negative",
-                        Subclause("7.5.1"));
-    return true;
-  }
-  q->elements.clear();
-  q->elements.reserve(static_cast<size_t>(sz));
-  for (int64_t i = 0; i < sz; ++i)
-    q->elements.push_back(MakeLogic4VecVal(arena, q->elem_width, 0));
-  if (init_expr->args.size() >= 2) {
-    auto* src_expr = init_expr->args[1];
-    if (src_expr && src_expr->kind == ExprKind::kIdentifier) {
-      if (auto* src = ctx.FindQueue(src_expr->text)) {
-        size_t copy_len = std::min(q->elements.size(), src->elements.size());
-        for (size_t i = 0; i < copy_len; ++i)
-          q->elements[i] = OwnRhsWords(src->elements[i], arena);
-      }
-    }
-  }
-  EnforceQueueBound(q, "new[]", init_expr->range.start, ctx);
-  q->AssignFreshIds();
-  return true;
-}
-
 void InitQueueFromDeclInit(QueueObject* q, const Expr* init, SimContext& ctx,
                            Arena& arena) {
   if (!q || !init) return;
-  if (LowerDynArrayNewInit(init, q, ctx, arena)) return;
+  if (IsDynArrayNew(init)) {
+    ResizeByNew(q, init, ctx, arena);
+    return;
+  }
   if (FillQueueOfQueues(q, init, ctx, arena)) {
     EnforceQueueBound(q, "declaration initializer", init->range.start, ctx);
     return;

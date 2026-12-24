@@ -30,6 +30,9 @@ ElementKind ConstantElementKind(const DataType& type, SimContext& ctx);
 bool IntegralElementIs4State(const DataType& type, bool otherwise,
                              SimContext& ctx);
 
+bool ElementStartsAtX(const DataType& type, bool holds_handles,
+                      SimContext& ctx);
+
 void RecordAssocElementType(AssocArrayObject* aa, DataTypeKind kind,
                             const StructTypeInfo* layout);
 

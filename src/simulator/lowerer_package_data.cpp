@@ -340,13 +340,15 @@ static void CreatePackageAggregate(const ModuleItem* item, std::string_view pkg,
                        : PackageDataWidth(item, qname, ctx);
   bool is_4state = DeclaredTypeIs4State(item->data_type, ctx);
   bool is_signed = DeclaredTypeIsSigned(item->data_type, ctx);
+  const bool kHandles = !ctx.GetVariableClassType(qname).empty();
+  const bool kStartsAtX = ElementStartsAtX(item->data_type, kHandles, ctx);
   if (dim == nullptr) {
-    CreatePackageDynArray(qname, width, is_4state, is_signed, ctx);
+    CreatePackageDynArray(qname, width, kStartsAtX, is_signed, ctx);
   } else if (IsQueueDim(dim)) {
     QueueObject* q = ctx.CreateQueue(
-        qname, width, PackageQueueMaxSize(dim, pkg, ctx, arena), is_4state);
+        qname, width, PackageQueueMaxSize(dim, pkg, ctx, arena), kStartsAtX);
     q->is_signed = is_signed;
-    q->holds_class_handles = !ctx.GetVariableClassType(qname).empty();
+    q->holds_class_handles = kHandles;
   } else if (IsAssocIndexDim(dim, ctx)) {
     AssocArrayObject* aa =
         ctx.CreateAssocArray(qname, width, IsStringIndexDim(dim, ctx),

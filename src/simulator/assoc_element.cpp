@@ -69,6 +69,15 @@ bool IntegralElementIs4State(const DataType& type, bool otherwise,
              : otherwise;
 }
 
+bool ElementStartsAtX(const DataType& type, bool holds_handles,
+                      SimContext& ctx) {
+  const bool kLaidOutOrUnlisted =
+      DeclaredTypeKind(type, ctx) == DataTypeKind::kNamed ||
+      NamedLayout(type, ctx) != nullptr;
+  return IntegralElementIs4State(type, kLaidOutOrUnlisted && !holds_handles,
+                                 ctx);
+}
+
 void RecordAssocElementType(AssocArrayObject* aa, DataTypeKind kind,
                             const StructTypeInfo* layout) {
   aa->element_layout = layout;

@@ -787,4 +787,110 @@ TEST(TwoStateAndFourState, LogicAndRegDenoteTheSameType) {
       "1 1 0 5\n");
 }
 
+TEST(TwoStateAndFourState, TwoStateQueueElementZeroesXzHoweverItIsStored) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  logic [7:0] src = 8'b1x0z_0101;\n"
+          "  bit [7:0] q [$];\n"
+          "  bit [7:0] i [$] = {8'b1x0z_0101, 4'b1x0z};\n"
+          "  initial begin\n"
+          "    q.push_back(src); q.push_front(4'b1x0z); q.insert(1, 4'bzz11);\n"
+          "    $display(\"%b %b %b\", q[0], q[1], q[2]);\n"
+          "    q = {src, 4'bx100};\n"
+          "    $display(\"%b %b\", q[0], q[1]);\n"
+          "    q = '{4'b01zx, src};\n"
+          "    $display(\"%b %b\", q[0], q[1]);\n"
+          "    q[0] = 4'bzz11; q[$+1] = 4'b1x0z;\n"
+          "    $display(\"%b %b %b\", q[0], q[1], q[2]);\n"
+          "    $display(\"%b %b %b\", i[0], i[1], src);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "00001000 00000011 10000101\n"
+      "10000101 00000100\n"
+      "00000100 10000101\n"
+      "00000011 10000101 00001000\n"
+      "10000101 00001000 1x0z0101\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(TwoStateAndFourState, TwoStateDynamicArrayElementZeroesXz) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef bit [7:0] b2_t [2];\n"
+                       "  bit [7:0] d [] = '{8'bx1, 8'hzF};\n"
+                       "  bit [7:0] e [];\n"
+                       "  initial begin\n"
+                       "    e = new[3](b2_t'{8'bx1, 8'hzF});\n"
+                       "    $display(\"%0d %0d %0d %0d %0d\", d[0], d[1], "
+                       "e[0], e[1], e[2]);\n"
+                       "    e[2] = 8'b1x0z_0101;\n"
+                       "    $display(\"%0d\", e[2]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 15 1 15 0\n"
+            "133\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(TwoStateAndFourState, TwoStateQueueElementZeroesXzWhereverTheQueueIs) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package p; bit [3:0] pq [$]; endpackage\n"
+                 "module t;\n"
+                 "  class C; bit [3:0] cq [$]; endclass\n"
+                 "  typedef struct { bit [3:0] m [$]; } S;\n"
+                 "  C c = new;\n"
+                 "  S s;\n"
+                 "  bit [3:0] aq [2][$];\n"
+                 "  function automatic void show(bit [3:0] fq [$]);\n"
+                 "    fq.push_back(4'bz1x1);\n"
+                 "    $display(\"%b %b\", fq[0], fq[1]);\n"
+                 "  endfunction\n"
+                 "  initial begin\n"
+                 "    automatic bit [3:0] lq [$];\n"
+                 "    p::pq.push_back(4'b1x0z); c.cq.push_back(4'b1x0z);\n"
+                 "    s.m.push_back(4'b1x0z); aq[1].push_back(4'b1x0z);\n"
+                 "    lq.push_back(4'b1x0z);\n"
+                 "    $display(\"%b %b %b %b %b\", p::pq[0], c.cq[0], s.m[0], "
+                 "aq[1][0], lq[0]);\n"
+                 "    show(lq);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1000 1000 1000 1000 1000\n"
+      "1000 0101\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(TwoStateAndFourState, TheElementTypeDecidesWhetherAQueueKeepsXz) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  typedef bit [3:0] n_t;\n"
+          "  typedef logic [3:0] l_t;\n"
+          "  typedef struct packed { bit [1:0] a; bit [1:0] b; } two_t;\n"
+          "  typedef struct packed { bit [1:0] a; logic [1:0] b; } four_t;\n"
+          "  typedef enum logic [3:0] { E0, E1 } e_t;\n"
+          "  n_t nq [$]; two_t tq [$];\n"
+          "  l_t lq [$]; four_t fq [$]; integer iq [$]; e_t eq [$];\n"
+          "  initial begin\n"
+          "    nq.push_back(4'b1x0z); tq.push_back(4'b1x0z);\n"
+          "    lq.push_back(4'b1x0z); fq.push_back(4'b1x0z); "
+          "iq.push_back(4'b1x0z);\n"
+          "    eq.push_back(e_t'(4'b1x0z));\n"
+          "    $display(\"%b %b\", nq[0], tq[0]);\n"
+          "    $display(\"%b %b %b %b\", lq[0], fq[0], iq[0], eq[0]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1000 1000\n"
+      "1x0z 1x0z 00000000000000000000000000001x0z 1x0z\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

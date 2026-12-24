@@ -381,6 +381,11 @@ std::vector<size_t> QueueSlicePositions(const Expr* expr, QueueObject* q,
 void CollectQueueElements(const Expr* expr, SimContext& ctx, Arena& arena,
                           std::vector<Logic4Vec>& out);
 
+bool IsDynArrayNew(const Expr* rhs);
+
+bool ResizeByNew(QueueObject* q, const Expr* rhs, SimContext& ctx,
+                 Arena& arena);
+
 void WritePartSelect(Variable* var, const PartSelectBits& bits,
                      const Logic4Vec& rhs_val, Arena& arena);
 
