@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <format>
 #include <string>
 #include <vector>
 
@@ -524,11 +525,12 @@ void ExpectTargetsTake(const std::string& declarations,
   for (const PatternTargetCase& c : cases) {
     for (const std::string kAssigned : {" = ", " <= "}) {
       SimFixture f;
-      const std::string kSrc =
-          "module t;\n  byte b = 9, c = 9, d = 9, e = 9;\n" + declarations +
-          "  initial begin\n    " + c.target + kAssigned + c.source +
-          ";\n    #1 $display(\"%0d %0d %0d %0d\", b, c, d, e);\n"
-          "  end\nendmodule\n";
+      const std::string kSrc = std::format(
+          "module t;\n  byte b = 9, c = 9, d = 9, e = 9;\n{}"
+          "  initial begin\n    {}{}{};\n"
+          "    #1 $display(\"%0d %0d %0d %0d\", b, c, d, e);\n"
+          "  end\nendmodule\n",
+          declarations, c.target, kAssigned, c.source);
       EXPECT_EQ(RunCapture(kSrc, f), c.shown + "\n") << kSrc;
       EXPECT_FALSE(f.diag.HasErrors()) << kSrc;
     }
@@ -549,9 +551,9 @@ TEST(PatternTargetSim, ItemsTakeTheElementsOfAKeyedArrayPattern) {
 TEST(PatternTargetSim, ItemsTakeTheMembersOfAKeyedStructurePattern) {
   for (const std::string kPacked : {"", "packed "}) {
     ExpectTargetsTake(
-        "  typedef struct " + kPacked +
-            "{ byte x; byte y; } S;\n  typedef struct " + kPacked +
-            "{ S s; byte z; } N;\n",
+        std::format("  typedef struct {0}{{ byte x; byte y; }} S;\n"
+                    "  typedef struct {0}{{ S s; byte z; }} N;\n",
+                    kPacked),
         {{"S'{b, c}", "'{y: 2, x: 1}", "1 2 9 9"},
          {"S'{b, c}", "'{y: 3, default: 4}", "4 3 9 9"},
          {"S'{b, c}", "'{byte: 6, x: 5}", "5 6 9 9"},
