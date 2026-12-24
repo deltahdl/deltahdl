@@ -66,7 +66,6 @@ static Logic4Vec ElementDefaultInitialValue(const RtlirVariable& var,
 static Logic4Vec CoerceArrayInitItem(const RtlirVariable& var, Logic4Vec val,
                                      Arena& arena) {
   val = ArrayItemForElement(var, val, arena);
-  if (!var.is_4state && !var.is_string && !var.is_real) CoerceTo2State(val);
   if (!var.is_real) val.is_signed = var.is_signed;
   return val;
 }

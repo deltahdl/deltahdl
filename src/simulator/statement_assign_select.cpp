@@ -334,8 +334,7 @@ static void CopyMultiDimLeaves(std::string_view dst_name, const ArrayInfo& dst,
     auto* dv =
         ctx.FindVariable(std::string(dst_name) + ArrayElementSuffixAt(dst, k));
     if (sv == nullptr || dv == nullptr) continue;
-    dv->value = OwnRhsWords(sv->value, ctx.GetArena());
-    dv->NotifyWatchers();
+    StoreArrayElement(dv, ValueAsRead(*sv), ctx.GetArena());
   }
 }
 
@@ -356,10 +355,7 @@ void CopyArrayElements(std::string_view dst_name, const ArrayInfo& dst,
     auto dn = std::string(dst_name) + "[" + std::to_string(di) + "]";
     auto* sv = ctx.FindVariable(sn);
     auto* dv = ctx.FindVariable(dn);
-    if (sv && dv) {
-      dv->value = OwnRhsWords(sv->value, ctx.GetArena());
-      dv->NotifyWatchers();
-    }
+    if (sv && dv) StoreArrayElement(dv, ValueAsRead(*sv), ctx.GetArena());
   }
 }
 

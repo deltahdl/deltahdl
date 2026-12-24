@@ -11,6 +11,7 @@
 #include "common/types.h"
 #include "elaborator/rtlir.h"
 #include "parser/ast_expr.h"
+#include "simulator/eval_string.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer_register.h"
 #include "simulator/pattern_type_key.h"
@@ -81,8 +82,11 @@ Variable* ExistingArrayElement(SimContext& ctx, const std::string& key) {
 
 Logic4Vec ArrayItemForElement(const RtlirVariable& var, const Logic4Vec& val,
                               Arena& arena) {
-  if (var.is_real) return MakeRealVec(arena, RealValueOf(val), var.width);
-  return OwnRhsWords(ResizeToWidth(val, var.width, arena), arena);
+  if (var.is_string) return StripStringZeros(val, arena);
+  Logic4Vec item = OwnRhsWords(
+      ConvertRealForKnownLhs(val, var.is_real, var.width, arena), arena);
+  if (!var.is_4state) CoerceTo2State(item);
+  return item;
 }
 
 static Variable* MultiDimLeaf(const MultiDimArray& m, const std::string& name) {

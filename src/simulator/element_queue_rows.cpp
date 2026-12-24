@@ -165,7 +165,7 @@ bool StreamCastIntoQueue(QueueObject* q, const Expr* src, SimContext& ctx,
 void CollectElementQueueLeaves(const QueueObject& q, Arena& arena,
                                std::vector<Logic4Vec>& out) {
   if (!q.elements_are_queues) {
-    out.insert(out.end(), q.elements.begin(), q.elements.end());
+    AppendElementsAsRead(q, out);
     return;
   }
   for (size_t pos = 0; pos < q.elements.size(); ++pos)

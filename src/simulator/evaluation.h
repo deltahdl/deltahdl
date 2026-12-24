@@ -106,6 +106,10 @@ void TakeElementType(const QueueObject& q, Logic4Vec& val);
 
 void TakeElementType(const AssocArrayObject& aa, Logic4Vec& val);
 
+void AppendElementsAsRead(const QueueObject& q, std::vector<Logic4Vec>& out);
+
+Logic4Vec ValueAsRead(const Variable& v);
+
 double RealVecToDouble(const Logic4Vec& v);
 
 double RealValueOf(const Logic4Vec& v);

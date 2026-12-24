@@ -76,16 +76,16 @@ bool MergeAssocOperands(AssocArrayObject* assoc, const Expr* rhs,
 }
 
 Logic4Vec MergedConditionalElement(const Logic4Vec& t, const Logic4Vec& e,
-                                   const ArrayInfo& dst, Arena& arena) {
-  Logic4Vec a = ResizeToWidth(t, dst.elem_width, arena);
-  Logic4Vec b = ResizeToWidth(e, dst.elem_width, arena);
-  bool same = true;
-  for (uint32_t w = 0; w < a.nwords && same; ++w)
-    same = a.words[w].aval == b.words[w].aval &&
-           a.words[w].bval == b.words[w].bval;
-  if (same) return OwnRhsWords(a, arena);
-  return dst.is_4state ? MakeAllX(arena, dst.elem_width)
-                       : MakeLogic4VecVal(arena, dst.elem_width, 0);
+                                   const Variable& dst, Arena& arena) {
+  const Logic4Vec kThen = ValueHeldBy(dst, dst.is_real, t, arena);
+  const Logic4Vec kElse = ValueHeldBy(dst, dst.is_real, e, arena);
+  bool same = kThen.width == kElse.width;
+  for (uint32_t w = 0; w < kThen.nwords && same; ++w)
+    same = kThen.words[w].aval == kElse.words[w].aval &&
+           kThen.words[w].bval == kElse.words[w].bval;
+  if (same) return OwnRhsWords(kThen, arena);
+  return dst.is_4state ? MakeAllX(arena, dst.value.width)
+                       : MakeLogic4VecVal(arena, dst.value.width, 0);
 }
 
 bool KnownPredicateHolds(const Logic4Vec& cond) {
@@ -113,8 +113,8 @@ void WriteMergedConditionalArray(std::string_view dst_name,
     Variable* var = ctx.FindVariable(std::string(dst_name) + "[" +
                                      std::to_string(idx) + "]");
     if (var == nullptr) continue;
-    var->value = MergedConditionalElement(tv[i], ev[i], dst, arena);
-    var->NotifyWatchers();
+    StoreArrayElement(var, MergedConditionalElement(tv[i], ev[i], *var, arena),
+                      arena);
   }
 }
 

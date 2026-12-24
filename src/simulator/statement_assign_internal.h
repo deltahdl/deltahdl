@@ -71,6 +71,8 @@ Logic4Vec EvalWeakReferenceNew(const Expr* call, SimContext& ctx, Arena& arena);
 
 void WriteVar(Variable* var, const Logic4Vec& val, Arena& arena);
 
+void StoreArrayElement(Variable* elem, const Logic4Vec& val, Arena& arena);
+
 void SnapshotSelectIndices(const Expr* lhs, SimContext& ctx, Arena& arena);
 void ClearSelectIndices(const Expr* lhs, SimContext& ctx);
 

@@ -232,6 +232,7 @@ static void StreamIntoDynamicItems(const FixedArrayStreamTarget& target,
       continue;
     }
     Variable* leaf = ctx.FindVariable(kName);
+    if (leaf->is_forced) continue;
     leaf->value = k == 0
                       ? RightPadStreamToWidth(kPart, kPart.width,
                                               (kPart.width + 7) / 8 * 8, arena)
@@ -262,6 +263,7 @@ void StreamIntoFixedArray(const FixedArrayStreamTarget& target,
   for (uint32_t k = 0; k < kCount; ++k) {
     Variable* leaf =
         ctx.FindVariable(target.prefix + ArrayElementSuffixAt(target.info, k));
+    if (leaf->is_forced) continue;
     leaf->value = values[k];
     if (!leaf->is_4state) CoerceTo2State(leaf->value);
     leaf->NotifyWatchers();

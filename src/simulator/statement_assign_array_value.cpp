@@ -35,8 +35,7 @@ static void FillElementsLeftToRight(
     auto name = std::string(stmt->lhs->text) + "[" + std::to_string(di) + "]";
     auto* elem = ctx.FindVariable(name);
     if (!elem) continue;
-    elem->value = value_of(i);
-    elem->NotifyWatchers();
+    StoreArrayElement(elem, value_of(i), ctx.GetArena());
   }
 }
 
@@ -60,8 +59,7 @@ bool TryFillArrayFromMember(const Stmt* stmt, const ArrayInfo& dst,
   for (uint32_t k = 0; k < kCount; ++k) {
     Variable* elem = ctx.FindVariable(std::string(stmt->lhs->text) +
                                       ArrayElementSuffixAt(dst, k));
-    elem->value = ResizeToWidth(leaves[k], dst.elem_width, arena);
-    elem->NotifyWatchers();
+    StoreArrayElement(elem, leaves[k], arena);
   }
   return true;
 }

@@ -573,15 +573,15 @@ static void BindParamArrayLocal(std::string_view name, const DataType* type,
                                 SimContext& ctx, Arena& arena) {
   const ArrayInfo kShape = FoldedParamShape(prop, ctx, arena);
   ctx.RegisterLocalArray(name, kShape);
-  std::vector<Variable*> leaves;
   for (uint32_t k = 0; k < ArrayElementCount(kShape); ++k) {
     auto* key = arena.Create<std::string>(std::string(name) +
                                           ArrayElementSuffixAt(kShape, k));
-    leaves.push_back(
-        ctx.CreateLocalVariable(*key, kShape.elem_width, prop.is_signed));
+    Variable* leaf =
+        ctx.CreateLocalVariable(*key, kShape.elem_width, prop.is_signed);
+    leaf->is_real = DeclaredTypeIsReal(*type, ctx);
+    ShapeParamLocal(type, leaf, ctx, arena);
   }
   FillParamArrayLocal(name, kShape, prop.init_expr, ctx, arena);
-  for (Variable* leaf : leaves) ShapeParamLocal(type, leaf, ctx, arena);
 }
 
 namespace {

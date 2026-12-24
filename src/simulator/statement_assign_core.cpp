@@ -76,6 +76,11 @@ void WriteVar(Variable* var, const Logic4Vec& val, Arena& arena) {
   var->NotifyWatchers();
 }
 
+void StoreArrayElement(Variable* elem, const Logic4Vec& val, Arena& arena) {
+  const Logic4Vec kHeld = ValueHeldBy(*elem, elem->is_real, val, arena);
+  WriteVar(elem, OwnRhsWords(kHeld, arena), arena);
+}
+
 static Variable* DeepestElementPrefix(const Expr* lhs, SimContext& ctx,
                                       Arena& arena) {
   for (const Expr* p = lhs->base; p != nullptr && p->kind == ExprKind::kSelect;

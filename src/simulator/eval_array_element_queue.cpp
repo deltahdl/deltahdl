@@ -796,8 +796,7 @@ bool TryCopyElementQueueToArray(const Stmt* stmt, const ArrayInfo& dst,
     Variable* element = ctx.FindVariable(std::string(stmt->lhs->text) +
                                          ArrayElementSuffixAt(dst, k));
     if (element == nullptr) continue;
-    element->value = OwnRhsWords(leaves[k], arena);
-    element->NotifyWatchers();
+    StoreArrayElement(element, leaves[k], arena);
   }
   return true;
 }

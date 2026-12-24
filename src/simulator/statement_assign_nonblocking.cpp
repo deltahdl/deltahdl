@@ -93,7 +93,8 @@ static void ScheduleArrayConcatNbaElements(const Stmt* stmt,
     auto name = std::string(stmt->lhs->text) + ArrayElementSuffixAt(*ainfo, i);
     auto* var = slot.ctx.FindVariable(name);
     if (!var) continue;
-    auto val = ResizeToWidth(elems[i], ainfo->elem_width, slot.arena);
+    auto val = OwnRhsWords(
+        ValueHeldBy(*var, var->is_real, elems[i], slot.arena), slot.arena);
     auto* event = slot.ctx.GetScheduler().GetEventPool().Acquire();
     SetupWholeVarNbaCallback(event, var, val);
     PinEventHandles(*event, slot.ctx, {val});

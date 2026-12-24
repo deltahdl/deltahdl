@@ -347,10 +347,7 @@ size_t StoreSubarrayElements(const SubarrayRef& sub,
   AppendSubarrayLeafNames(sub.prefix, sub.info, sub.dim, leaves);
   if (elems.size() != leaves.size()) return leaves.size();
   for (size_t i = 0; i < leaves.size(); ++i) {
-    Variable* leaf = ctx.FindVariable(leaves[i]);
-    leaf->value =
-        OwnRhsWords(ResizeToWidth(elems[i], sub.info.elem_width, arena), arena);
-    leaf->NotifyWatchers();
+    StoreArrayElement(ctx.FindVariable(leaves[i]), elems[i], arena);
   }
   return leaves.size();
 }

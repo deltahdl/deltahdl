@@ -290,8 +290,10 @@ bool StoreNestedClassArrayPattern(const ClassArrayRef& dst, const Expr* rhs,
   CollectLeaves(dst, "$pattern", leaves);
   ctx.PushScope();
   for (const ClassArrayLeaf& leaf : leaves) {
-    ctx.CreateLocalVariable(*arena.Create<std::string>(leaf.name), prop.width,
-                            prop.is_signed);
+    Variable* scratch = ctx.CreateLocalVariable(
+        *arena.Create<std::string>(leaf.name), prop.width, prop.is_signed);
+    scratch->is_string = prop.is_string;
+    scratch->is_real = prop.is_real;
   }
   DistributePatternToArray("$pattern", shape, rhs, ctx, arena);
   for (const ClassArrayLeaf& leaf : leaves) {
@@ -654,7 +656,7 @@ bool PropertyArrayElements(const Expr* src, SimContext& ctx, Arena& arena,
   if (ClassArrayLeafValues(src, ctx, arena, out)) return true;
   const QueueObject* q = FindQueueOfBase(src, ctx, arena);
   if (q == nullptr) return false;
-  out = q->elements;
+  AppendElementsAsRead(*q, out);
   return true;
 }
 

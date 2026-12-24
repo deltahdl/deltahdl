@@ -49,6 +49,8 @@ StagedLeaf StageLeaf(const std::string& target_name,
   Variable* leaf = ctx.CreateLocalVariable(
       *arena.Create<std::string>(staged_name), elem_width, target->is_signed);
   leaf->is_4state = target->is_4state;
+  leaf->is_string = target->is_string;
+  leaf->is_real = target->is_real;
   return StagedLeaf{.target = target, .staged = leaf};
 }
 
@@ -91,6 +93,7 @@ void InstallStagedQueue(QueueObject& target, const QueueObject& staged) {
 
 void InstallStagedArray(const StagedArray& staged) {
   for (const StagedLeaf& leaf : staged.leaves) {
+    if (leaf.target->is_forced) continue;
     leaf.target->value = leaf.staged->value;
     leaf.target->NotifyWatchers();
   }

@@ -366,4 +366,64 @@ TEST(ForceReleaseSim, AForceOrAnAssignConvertsBetweenRealAndInteger) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ForceReleaseSim, AForcedElementKeepsItsValueWhateverFillsItsArray) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int a [2], b [2] = '{30, 40}, c [2] = '{50, 60};\n"
+                       "  int q [$] = '{70, 80};\n"
+                       "  byte s [2];\n"
+                       "  logic x = 1'bx;\n"
+                       "  initial begin\n"
+                       "    force a[1] = 7; force s[1] = 8'h5a;\n"
+                       "    a = {10, 11}; $write(\"%0d %0d \", a[0], a[1]);\n"
+                       "    a = '{20, 21}; $write(\"%0d %0d \", a[0], a[1]);\n"
+                       "    a = b; $write(\"%0d %0d \", a[0], a[1]);\n"
+                       "    a[0:1] = c[0:1]; $write(\"%0d %0d \", a[0], "
+                       "a[1]);\n"
+                       "    a = q; $write(\"%0d %0d \", a[0], a[1]);\n"
+                       "    a = x ? b : b; $display(\"%0d %0d\", a[0], a[1]);\n"
+                       "    s = \"AB\"; $write(\"%h %h \", s[0], s[1]);\n"
+                       "    s = {>>{16'h4344}};\n"
+                       "    $display(\"%h %h\", s[0], s[1]);\n"
+                       "    release a[1]; release s[1];\n"
+                       "    $display(\"%0d %h\", a[1], s[1]);\n"
+                       "    a = {90, 91}; s = \"EF\";\n"
+                       "    $display(\"%0d %0d %h %h\", a[0], a[1], s[0], "
+                       "s[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "10 7 20 7 30 7 50 7 70 7 30 7\n"
+            "41 5a 43 5a\n"
+            "7 5a\n"
+            "90 91 45 46\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ForceReleaseSim, AnElementReleasedBeforeANonblockingUpdateTakesItsValue) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int a [2] = '{1, 2}, b [2] = '{3, 4};\n"
+                       "  initial begin\n"
+                       "    force a[1] = 7;\n"
+                       "    a <= b;\n"
+                       "    release a[1];\n"
+                       "    $display(\"%0d %0d\", a[0], a[1]);\n"
+                       "    #1 $display(\"%0d %0d\", a[0], a[1]);\n"
+                       "    force a[1] = 8;\n"
+                       "    a <= '{5, 6};\n"
+                       "    #1 $display(\"%0d %0d\", a[0], a[1]);\n"
+                       "    a <= {9, 10};\n"
+                       "    release a[1];\n"
+                       "    #1 $display(\"%0d %0d\", a[0], a[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 7\n"
+            "3 4\n"
+            "5 8\n"
+            "9 10\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

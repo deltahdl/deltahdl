@@ -42,6 +42,7 @@ struct HeldVariable {
   decltype(Variable::toggle) toggle = nullptr;
   std::shared_ptr<bool> written = nullptr;
   bool install = false;
+  bool was_forced = false;
 };
 
 struct HeldQueue {
@@ -110,7 +111,9 @@ static void HoldVariable(Variable* var, HeldArray& held, Arena& arena) {
                                    .watchers = std::move(var->watchers),
                                    .toggle = var->toggle,
                                    .written = written,
-                                   .install = false});
+                                   .install = false,
+                                   .was_forced = var->is_forced});
+  var->is_forced = false;
   var->toggle = nullptr;
   var->watchers.clear();
   var->watchers.emplace_back([written]() {
@@ -239,6 +242,7 @@ static void SettleVariables(HeldArray& held, Arena& arena) {
     h.var->value = h.before;
     h.var->watchers = std::move(h.watchers);
     h.var->toggle = h.toggle;
+    h.var->is_forced = h.was_forced;
   }
 }
 

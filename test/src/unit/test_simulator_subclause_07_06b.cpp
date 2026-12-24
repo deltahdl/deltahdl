@@ -312,4 +312,273 @@ TEST(ArrayAssignmentSimulation, AStructuresArrayOfStringsIsCopiedIntoAQueue) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+struct StringArrayWrite {
+  std::string how;
+  std::string declared;
+  std::string assigned;
+  std::string first = "sa[0]";
+  std::string second = "sa[1]";
+};
+
+void ExpectBothStringsWhole(const StringArrayWrite& write) {
+  SCOPED_TRACE(write.how);
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "module t;\n"
+                "  string sa [2], from [2] = '{\"a\", \"longer than eight\"};\n"
+                "  string m [2][2], wide [4];\n" +
+                    write.declared + "  initial begin\n" + write.assigned +
+                    "    #1 $display(\"%0d %0d %s\", " + write.first +
+                    ".len(), " + write.first + "[0], " + write.second +
+                    ");\n"
+                    "  end\n"
+                    "endmodule\n",
+                f),
+            "1 97 longer than eight\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayAssignmentSimulation, AConcatenationKeepsEachStringWhole) {
+  const std::string kOne = "  string one [1] = '{\"longer than eight\"};\n";
+  ExpectBothStringsWhole({.how = "blocking",
+                          .declared = "",
+                          .assigned = "    sa = {\"a\", from[1]};\n"});
+  ExpectBothStringsWhole({.how = "nonblocking",
+                          .declared = "",
+                          .assigned = "    sa <= {\"a\", from[1]};\n"});
+  ExpectBothStringsWhole({.how = "blocking, with an array as an item",
+                          .declared = kOne,
+                          .assigned = "    sa = {\"a\", one};\n"});
+  ExpectBothStringsWhole({.how = "nonblocking, with an array as an item",
+                          .declared = kOne,
+                          .assigned = "    sa <= {\"a\", one};\n"});
+  ExpectBothStringsWhole({.how = "to a row",
+                          .declared = "",
+                          .assigned = "    m[1] = {\"a\", from[1]};\n",
+                          .first = "m[1][0]",
+                          .second = "m[1][1]"});
+  ExpectBothStringsWhole({.how = "by a continuous assignment",
+                          .declared = "  string w [2];\n"
+                                      "  assign w = {from[0], from[1]};\n",
+                          .assigned = "",
+                          .first = "w[0]",
+                          .second = "w[1]"});
+}
+
+TEST(ArrayAssignmentSimulation, APatternKeepsEachStringWhole) {
+  ExpectBothStringsWhole(
+      {.how = "by position",
+       .declared = "",
+       .assigned = "    sa = '{\"a\", \"longer than eight\"};\n"});
+  ExpectBothStringsWhole(
+      {.how = "by index",
+       .declared = "",
+       .assigned = "    sa = '{1: \"longer than eight\", 0: \"a\"};\n"});
+  ExpectBothStringsWhole(
+      {.how = "by default",
+       .declared = "",
+       .assigned = "    sa = '{0: \"a\", default: \"longer than eight\"};\n"});
+  ExpectBothStringsWhole(
+      {.how = "by replication",
+       .declared = "",
+       .assigned = "    m = '{2{'{\"a\", \"longer than eight\"}}};\n",
+       .first = "m[1][0]",
+       .second = "m[1][1]"});
+  ExpectBothStringsWhole({.how = "to an array of a block",
+                          .declared = "",
+                          .assigned =
+                              "    begin\n"
+                              "      string own [2];\n"
+                              "      own = '{\"a\", \"longer than eight\"};\n"
+                              "      sa = own;\n"
+                              "    end\n"});
+}
+
+TEST(ArrayAssignmentSimulation, ADeclarationKeepsEachStringWhole) {
+  ExpectBothStringsWhole({.how = "of one dimension",
+                          .declared = "",
+                          .assigned = "",
+                          .first = "from[0]",
+                          .second = "from[1]"});
+  ExpectBothStringsWhole(
+      {.how = "of two dimensions",
+       .declared = "  string d [2][2] = '{'{\"p\", \"q\"},\n"
+                   "                      '{\"a\", \"longer than eight\"}};\n",
+       .assigned = "",
+       .first = "d[1][0]",
+       .second = "d[1][1]"});
+}
+
+TEST(ArrayAssignmentSimulation, ACopyOverShorterStringsKeepsEachWhole) {
+  const std::string kShort =
+      "    sa = '{\"p\", \"q\"}; wide = '{\"r\", \"s\", \"t\", \"u\"};\n"
+      "    m = '{'{\"v\", \"w\"}, '{\"x\", \"y\"}};\n";
+  ExpectBothStringsWhole({.how = "an array",
+                          .declared = "",
+                          .assigned = kShort + "    sa = from;\n"});
+  ExpectBothStringsWhole(
+      {.how = "a queue",
+       .declared = "  string q [$];\n",
+       .assigned = kShort + "    q.push_back(\"a\");\n"
+                            "    q.push_back(\"longer than eight\");\n"
+                            "    sa = q;\n"});
+  ExpectBothStringsWhole({.how = "into a slice",
+                          .declared = "",
+                          .assigned = kShort + "    wide[1:2] = from;\n",
+                          .first = "wide[1]",
+                          .second = "wide[2]"});
+  ExpectBothStringsWhole({.how = "out of a slice",
+                          .declared = "",
+                          .assigned = kShort + "    wide[1:2] = from;\n"
+                                               "    sa = wide[1:2];\n"});
+  ExpectBothStringsWhole({.how = "into a row",
+                          .declared = "",
+                          .assigned = kShort + "    m[1] = from;\n",
+                          .first = "m[1][0]",
+                          .second = "m[1][1]"});
+  ExpectBothStringsWhole(
+      {.how = "out of a structure",
+       .declared = "  typedef struct { string v [2]; } s_t;\n"
+                   "  s_t s;\n",
+       .assigned = kShort + "    s.v[0] = \"a\";\n"
+                            "    s.v[1] = \"longer than eight\";\n"
+                            "    sa = s.v;\n"});
+  ExpectBothStringsWhole({.how = "out of a function",
+                          .declared =
+                              "  typedef string pair_t [2];\n"
+                              "  function automatic pair_t f();\n"
+                              "    return '{\"a\", \"longer than eight\"};\n"
+                              "  endfunction\n",
+                          .assigned = kShort + "    sa = f();\n"});
+}
+
+TEST(ArrayAssignmentSimulation, APropertyOfTwoDimensionsKeepsEachStringWhole) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C; string m [2][2]; endclass\n"
+                       "module t;\n"
+                       "  C h;\n"
+                       "  initial begin\n"
+                       "    h = new;\n"
+                       "    h.m = '{'{\"p\", \"q\"}, '{\"a\", \"longer than "
+                       "eight\"}};\n"
+                       "    $display(\"%s %s %s\", h.m[0][1], h.m[1][0], "
+                       "h.m[1][1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "q a longer than eight\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayAssignmentSimulation, AnUnknownConditionComparesWholeStrings) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  string sa [3], a [3] = '{\"one long string\", \"same\",\n"
+                 "                           \"the same long string\"};\n"
+                 "  string b [3] = '{\"two long string\", \"same\",\n"
+                 "                   \"the same long string\"};\n"
+                 "  logic x = 1'bx;\n"
+                 "  initial begin\n"
+                 "    sa = x ? a : b;\n"
+                 "    $display(\"%0d [%s] [%s]\", sa[0].len(), sa[1], "
+                 "sa[2]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "0 [same] [the same long string]\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayAssignmentSimulation, EachElementConvertsBetweenRealAndInteger) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "module t;\n"
+                "  real r = 1.6, ra [2], rd [2] = '{3, 5};\n"
+                "  int n = 3, ia [2], id [2] = '{1.6, -2.5};\n"
+                "  real rm [2][2] = '{'{1, 3}, '{5, 7}};\n"
+                "  int im [2][2] = '{'{0.5, 1.4}, '{2.6, 3.5}};\n"
+                "  initial begin\n"
+                "    $display(\"%0d %0d %.2f %.2f\", id[0], id[1], rd[0] / 2,\n"
+                "             rd[1] / 2);\n"
+                "    $display(\"%0d %0d %.2f %.2f\", im[0][0], im[1][1],\n"
+                "             rm[0][1] / 2, rm[1][0] / 2);\n"
+                "    ia = {r, -2.5}; ra = {n, 5};\n"
+                "    $display(\"%0d %0d %.2f %.2f\", ia[0], ia[1], ra[0] / 2,\n"
+                "             ra[1] / 2);\n"
+                "    ia <= {3.5, r}; ra <= {7, n};\n"
+                "    #1 $display(\"%0d %0d %.2f %.2f\", ia[0], ia[1],\n"
+                "                ra[0] / 2, ra[1] / 2);\n"
+                "    ia = '{r, 4.5}; ra = '{n, 9};\n"
+                "    $display(\"%0d %0d %.2f %.2f\", ia[0], ia[1], ra[0] / 2,\n"
+                "             ra[1] / 2);\n"
+                "    im = '{'{r, 0.4}, '{default: 5.5}};\n"
+                "    rm = '{'{n, 1}, '{default: 11}};\n"
+                "    $display(\"%0d %0d %.2f %.2f\", im[0][0], im[1][1],\n"
+                "             rm[0][0] / 2, rm[1][0] / 2);\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "2 -3 1.50 2.50\n"
+            "1 4 1.50 2.50\n"
+            "2 -3 1.50 2.50\n"
+            "4 2 3.50 1.50\n"
+            "2 5 1.50 4.50\n"
+            "2 6 1.50 5.50\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayAssignmentSimulation, AnUnknownBitBecomesZeroInATwoStateElement) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  logic l = 1'bx;\n"
+                 "  bit b [2], d [2] = '{1'bx, 1'b1};\n"
+                 "  bit [1:0] m [2][2], dm [1][2] = '{'{2'bx1, 2'b1z}};\n"
+                 "  initial begin\n"
+                 "    $display(\"%b%b %b %b\", d[0], d[1], dm[0][0], "
+                 "dm[0][1]);\n"
+                 "    b = '{1'b1, 1'b1}; b = {l, 1'b1};\n"
+                 "    $display(\"%b%b\", b[0], b[1]);\n"
+                 "    b = '{1'b1, 1'b1}; b = '{1'b1, l};\n"
+                 "    $display(\"%b%b\", b[0], b[1]);\n"
+                 "    m = '{'{2'b11, {l, 1'b1}}, '{default: {1'b1, l}}};\n"
+                 "    $display(\"%b %b %b\", m[0][0], m[0][1], m[1][1]);\n"
+                 "    b = '{1'b1, 1'b1}; b <= {l, 1'b1};\n"
+                 "    #1 $display(\"%b%b\", b[0], b[1]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "01 01 10\n"
+      "01\n"
+      "10\n"
+      "11 01 10\n"
+      "01\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayAssignmentSimulation, AStructuresArrayOfRealsFillsAnArrayOfReals) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef struct { real v [2]; } s_t;\n"
+                       "  function automatic s_t f();\n"
+                       "    s_t s;\n"
+                       "    s.v[0] = 1.5; s.v[1] = -2.25;\n"
+                       "    return s;\n"
+                       "  endfunction\n"
+                       "  s_t s;\n"
+                       "  real ra [2];\n"
+                       "  initial begin\n"
+                       "    s = f(); ra = s.v;\n"
+                       "    $display(\"%.2f %.2f\", ra[0], ra[1]);\n"
+                       "    ra = '{0.0, 0.0}; ra = f().v;\n"
+                       "    $display(\"%.2f %.2f\", ra[0], ra[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1.50 -2.25\n"
+            "1.50 -2.25\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

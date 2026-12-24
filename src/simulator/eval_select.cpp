@@ -48,6 +48,13 @@ void TakeElementType(const QueueObject& q, Logic4Vec& val) {
   val.is_signed = q.is_signed;
 }
 
+void AppendElementsAsRead(const QueueObject& q, std::vector<Logic4Vec>& out) {
+  for (Logic4Vec value : q.elements) {
+    TakeElementType(q, value);
+    out.push_back(value);
+  }
+}
+
 int64_t LongintValue(const Logic4Vec& val) {
   return val.is_signed ? SignExtend(val.ToUint64(), val.width)
                        : static_cast<int64_t>(val.ToUint64());
@@ -351,7 +358,7 @@ bool CollectUnpackedSliceElements(const Expr* expr, SimContext& ctx,
         run.is_descending ? (run.lo + run.count - 1 - i) : (run.lo + i);
     auto n = run.base + "[" + std::to_string(idx) + "]";
     auto* v = ctx.FindVariable(n);
-    out.push_back(v ? OwnRhsWords(v->value, arena)
+    out.push_back(v ? OwnRhsWords(ValueAsRead(*v), arena)
                     : ElementDefault(run.is_4state, run.elem_width, arena));
   }
   return true;

@@ -97,13 +97,6 @@ static const Expr* SelectDimElement(const Expr* pat, uint32_t pos) {
   return pos < pat->elements.size() ? pat->elements[pos] : nullptr;
 }
 
-static void StoreLeaf(const PatternDist& pd, Variable* elem,
-                      const Logic4Vec& val) {
-  elem->value =
-      OwnRhsWords(ResizeToWidth(val, pd.info.elem_width, pd.arena), pd.arena);
-  elem->NotifyWatchers();
-}
-
 static void FillElementQueue(QueueObject* q, const Expr* item, SimContext& ctx,
                              Arena& arena) {
   std::vector<Logic4Vec> elems;
@@ -128,14 +121,16 @@ static void WriteLeaf(const PatternDist& pd, const std::string& name,
   }
   auto* elem = pd.ctx.FindVariable(name);
   if (!elem) return;
-  StoreLeaf(pd, elem,
-            sub ? EvalItemForLayout(sub, pd.layout, pd.ctx, pd.arena)
-                : MakeLogic4VecVal(pd.arena, pd.info.elem_width, 0));
+  StoreArrayElement(elem,
+                    sub ? EvalItemForLayout(sub, pd.layout, pd.ctx, pd.arena)
+                        : MakeLogic4VecVal(pd.arena, pd.info.elem_width, 0),
+                    pd.arena);
 }
 
 static void WriteLeafValue(const PatternDist& pd, const std::string& name,
                            const Logic4Vec& val) {
-  if (auto* elem = pd.ctx.FindVariable(name)) StoreLeaf(pd, elem, val);
+  if (auto* elem = pd.ctx.FindVariable(name))
+    StoreArrayElement(elem, val, pd.arena);
 }
 
 static void WriteScalarSubtree(const PatternDist& pd, const std::string& prefix,
@@ -334,9 +329,7 @@ void DistributePatternWithLayout(const LaidOutArray& dst, const Expr* rhs,
     auto name = std::string(dst.name) + "[" + std::to_string(idx) + "]";
     auto* elem = ctx.FindVariable(name);
     Logic4Vec val = PatternItemAt(rhs, kTarget, i, ctx, arena);
-    elem->value =
-        OwnRhsWords(ResizeToWidth(val, info.elem_width, arena), arena);
-    elem->NotifyWatchers();
+    StoreArrayElement(elem, val, arena);
   }
 }
 
@@ -353,7 +346,7 @@ void CollectArrayLeaves(std::string_view name, const ArrayInfo& ai,
                         SimContext& ctx, std::vector<Logic4Vec>& out) {
   for (uint32_t k = 0; k < ArrayElementCount(ai); ++k) {
     auto* v = ctx.FindVariable(std::string(name) + ArrayElementSuffixAt(ai, k));
-    if (v) out.push_back(v->value);
+    if (v) out.push_back(ValueAsRead(*v));
   }
 }
 
@@ -365,7 +358,7 @@ static const ArrayInfo* FixedArrayInfo(std::string_view key, SimContext& ctx) {
 static bool CollectQueueValues(const QueueObject* q,
                                std::vector<Logic4Vec>& out) {
   if (q == nullptr) return false;
-  out.insert(out.end(), q->elements.begin(), q->elements.end());
+  AppendElementsAsRead(*q, out);
   return true;
 }
 
@@ -482,8 +475,7 @@ void DistributeConcatToArray(std::string_view arr_name, const ArrayInfo& info,
     auto name = std::string(arr_name) + ArrayElementSuffixAt(info, i);
     auto* elem = ctx.FindVariable(name);
     if (!elem) continue;
-    elem->value = ResizeToWidth(elems[i], info.elem_width, arena);
-    elem->NotifyWatchers();
+    StoreArrayElement(elem, elems[i], arena);
   }
 }
 
@@ -492,15 +484,14 @@ static void CopyResizableSourceToArray(std::string_view dst_name,
                                        const QueueObject& src_q,
                                        uint32_t src_size, SimContext& ctx) {
   uint32_t n = std::min(dst.size, src_size);
+  std::vector<Logic4Vec> values;
+  AppendElementsAsRead(src_q, values);
   for (uint32_t i = 0; i < n; ++i) {
     uint32_t di =
         dst.is_descending ? (dst.lo + dst.size - 1 - i) : (dst.lo + i);
     auto dn = std::string(dst_name) + "[" + std::to_string(di) + "]";
     auto* dv = ctx.FindVariable(dn);
-    if (dv) {
-      dv->value = OwnRhsWords(src_q.elements[i], ctx.GetArena());
-      dv->NotifyWatchers();
-    }
+    if (dv) StoreArrayElement(dv, values[i], ctx.GetArena());
   }
 }
 
@@ -599,8 +590,7 @@ static bool TryArraySliceCopy(const Stmt* stmt, std::string_view dst_name,
     auto name = std::string(dst_name) + "[" + std::to_string(di) + "]";
     auto* elem = ctx.FindVariable(name);
     if (!elem) continue;
-    elem->value = ResizeToWidth(src[i], dst.elem_width, arena);
-    elem->NotifyWatchers();
+    StoreArrayElement(elem, src[i], arena);
   }
   return true;
 }
@@ -796,7 +786,7 @@ void CollectFixedArrayElements(std::string_view name, const ArrayInfo& ai,
     uint32_t idx = ai.is_descending ? (ai.lo + ai.size - 1 - i) : (ai.lo + i);
     auto ename = std::string(name) + "[" + std::to_string(idx) + "]";
     auto* v = ctx.FindVariable(ename);
-    if (v) out.push_back(v->value);
+    if (v) out.push_back(ValueAsRead(*v));
   }
 }
 
@@ -824,7 +814,7 @@ static bool CollectElementQueueItem(const Expr* expr, SimContext& ctx,
   if (CollectPoppedArray(expr, ctx, arena, out)) return true;
   const QueueObject* element = ElementQueueOfSelect(expr, ctx, arena, false);
   if (element == nullptr) return false;
-  out.insert(out.end(), element->elements.begin(), element->elements.end());
+  AppendElementsAsRead(*element, out);
   return true;
 }
 
@@ -841,7 +831,7 @@ static bool CollectTypedPatternOrQueue(const Expr* expr, SimContext& ctx,
     return false;
   auto* q = FindQueueOfBase(expr, ctx, arena);
   if (q == nullptr) return false;
-  out.insert(out.end(), q->elements.begin(), q->elements.end());
+  AppendElementsAsRead(*q, out);
   return true;
 }
 

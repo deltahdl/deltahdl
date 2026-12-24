@@ -45,10 +45,12 @@ static void FillSliceSourceFromPacked(const Stmt* stmt,
   uint32_t elem_width = dst.elem_width;
   uint64_t mask =
       (elem_width >= 64) ? ~uint64_t{0} : (uint64_t{1} << elem_width) - 1;
+  const bool kReals = ctx.NameIsRealHere(dst.base);
   for (uint32_t i = 0; i < dst.dst_count; ++i) {
     uint32_t field = dst.is_descending ? (dst.dst_count - 1 - i) : i;
     src.push_back(MakeLogic4VecVal(
         arena, elem_width, (val.ToUint64() >> (field * elem_width)) & mask));
+    src.back().is_real = kReals;
   }
 }
 
@@ -60,9 +62,7 @@ static void WriteUnpackedSliceElements(const UnpackedSliceTarget& dst,
              std::to_string(SliceTargetIndex(dst, i)) + "]";
     auto* var = ctx.FindVariable(n);
     if (!var) continue;
-    var->value = ResizeToWidth(src[i], var->value.width, arena);
-    if (!var->is_4state) CoerceTo2State(var->value);
-    var->NotifyWatchers();
+    StoreArrayElement(var, src[i], arena);
   }
 }
 
@@ -225,15 +225,14 @@ static bool SubarraySourceValues(const Stmt* stmt, const SubarrayElems& dst,
     for (const std::string& name : src.names) {
       const Variable* v = ctx.FindVariable(name);
       vals.push_back(v != nullptr
-                         ? OwnRhsWords(v->value, arena)
+                         ? OwnRhsWords(ValueAsRead(*v), arena)
                          : NonexistentSubarrayElement(*src.info, arena));
     }
   } else if (const QueueObject* q = stmt->rhs->kind == ExprKind::kIdentifier
                                         ? ctx.FindQueue(stmt->rhs->text)
                                         : nullptr) {
     sized = dst.shape.size() == 1 && q->elements.size() == dst.shape[0];
-    for (const auto& elem : q->elements)
-      vals.push_back(OwnRhsWords(elem, arena));
+    AppendElementsAsRead(*q, vals);
   } else if (ClassArrayValues held;
              ReadClassArrayValues(stmt->rhs, ctx, arena, held)) {
     sized = held.shape == dst.shape;
@@ -272,9 +271,7 @@ static bool TryFixedSubarrayAssign(const Stmt* stmt, SimContext& ctx,
   for (size_t i = 0; i < vals.size() && i < dst.names.size(); ++i) {
     Variable* var = ctx.FindVariable(dst.names[i]);
     if (var == nullptr) continue;
-    var->value = ResizeToWidth(vals[i], var->value.width, arena);
-    if (!var->is_4state) CoerceTo2State(var->value);
-    var->NotifyWatchers();
+    StoreArrayElement(var, vals[i], arena);
   }
   return true;
 }

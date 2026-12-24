@@ -31,6 +31,7 @@
 #include "simulator/eval_instance_task.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/eval_select_assoc.h"
+#include "simulator/eval_struct_property.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -456,8 +457,10 @@ static ReturnedAggregate AggregateOfMemberBits(const StructFieldInfo& field,
   agg.lo = static_cast<uint32_t>(std::min(field.elem_left, field.elem_right));
   agg.is_descending = field.elem_left > field.elem_right;
   for (uint32_t i = 0; i < field.elem_count; ++i)
-    agg.elements.push_back(ExtractBitField(
-        arena, bits, (field.elem_count - 1 - i) * kWidth, kWidth));
+    agg.elements.push_back(TypedMemberValue(
+        ExtractBitField(arena, bits, (field.elem_count - 1 - i) * kWidth,
+                        kWidth),
+        field.type_kind, field.is_signed, arena));
   return agg;
 }
 
@@ -707,9 +710,7 @@ static void CopyReturnedToArray(const std::vector<Logic4Vec>& elements,
     Variable* elem =
         ctx.FindVariable(std::string(name) + ArrayElementSuffixAt(dst, i));
     if (elem == nullptr) continue;
-    elem->value =
-        OwnRhsWords(ResizeToWidth(elements[i], dst.elem_width, arena), arena);
-    elem->NotifyWatchers();
+    StoreArrayElement(elem, elements[i], arena);
   }
 }
 
