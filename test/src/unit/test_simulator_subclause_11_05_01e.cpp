@@ -400,4 +400,156 @@ TEST(SelectAddressSim, AWriteThroughAClassPropertysSelectsReachesEachElement) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(SelectAddressSim, AnElementOfAnArrayInAnArrayKeepsItsDeclaredRange) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  logic [8:1] qq [$][$];\n"
+                 "  logic [1:8] dd [][];\n"
+                 "  logic [8:1] qd [$][];\n"
+                 "  int i = 0, n = 9;\n"
+                 "  initial begin\n"
+                 "    qq.push_back('{8'h92});\n"
+                 "    dd = new[1]; dd[0] = new[2]; dd[0][1] = 8'h92;\n"
+                 "    qd.push_back('{8'h00, 8'h92});\n"
+                 "    $display(\"%b%b %h%h %b%b\", qq[0][0][8], qq[0][0][1], "
+                 "qq[0][0][8:5],\n"
+                 "             qq[0][0][4-:4], qq[0][0][i], qq[0][0][n]);\n"
+                 "    $display(\"%b%b %h%h %b%b\", dd[0][1][1], dd[0][1][8], "
+                 "dd[0][1][1:4],\n"
+                 "             dd[0][1][5+:4], dd[0][1][i], dd[0][1][n]);\n"
+                 "    $display(\"%b%b %h%h\", qd[0][1][8], qd[0][1][1], "
+                 "qd[0][1][8:5],\n"
+                 "             qd[0][1][4:1]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "10 92 xx\n10 92 xx\n10 92\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SelectAddressSim, AWriteToASelectOfAnElementOfAnArrayInAnArrayLands) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic [8:1] qq [$][$];\n"
+                       "  logic [1:8] dd [][];\n"
+                       "  int i = 0, n = 9;\n"
+                       "  initial begin\n"
+                       "    qq.push_back('{8'h00});\n"
+                       "    dd = new[1]; dd[0] = new[2]; dd[0][1] = 8'h00;\n"
+                       "    qq[0][0][8] = 1'b1; dd[0][1][1] = 1'b1;\n"
+                       "    $write(\"%h %h \", qq[0][0], dd[0][1]);\n"
+                       "    qq[0][0][1] = 1'b1; dd[0][1][8] = 1'b1;\n"
+                       "    $write(\"%h %h \", qq[0][0], dd[0][1]);\n"
+                       "    qq[0][0][i] = 1'b1; dd[0][1][i] = 1'b1;\n"
+                       "    qq[0][0][n] = 1'b1; dd[0][1][n] = 1'b1;\n"
+                       "    qq[0][0][5:4] = 2'b10; dd[0][1][4+:2] = 2'b10;\n"
+                       "    $display(\"%h %h\", qq[0][0], dd[0][1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "80 80 81 81 91 91\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SelectAddressSim, AnElementOfAFixedArrayInAnArrayKeepsItsDeclaredRange) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  logic [8:1] qf [$][2];\n"
+          "  logic [1:8] df [][2][2];\n"
+          "  logic [8:1] af [int][2];\n"
+          "  logic [8:1] aq [int][$];\n"
+          "  logic [8:1] fq [2][$][$];\n"
+          "  initial begin\n"
+          "    qf.push_back('{8'h00, 8'h92});\n"
+          "    df = new[1]; df[0][1][0] = 8'h92;\n"
+          "    af[3][1] = 8'h92;\n"
+          "    aq[3].push_back(8'h92);\n"
+          "    fq[1].push_back('{8'h92});\n"
+          "    $display(\"%b%b %b%b %b%b %b%b %b%b\", qf[0][1][8], "
+          "qf[0][1][1],\n"
+          "             df[0][1][0][1], df[0][1][0][8], af[3][1][8], "
+          "af[3][1][1],\n"
+          "             aq[3][0][8], aq[3][0][1], fq[1][0][0][8], "
+          "fq[1][0][0][1]);\n"
+          "    qf[0][1][1] = 1'b1; df[0][1][0][8] = 1'b1; af[3][1][1] = 1'b1;\n"
+          "    aq[3][0][1] = 1'b1; fq[1][0][0][1] = 1'b1;\n"
+          "    $display(\"%h %h %h %h %h\", qf[0][1], df[0][1][0], af[3][1], "
+          "aq[3][0],\n"
+          "             fq[1][0][0]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "10 10 10 10 10\n93 93 93 93 93\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SelectAddressSim, EachPackedDimensionOfANestedElementIsSelectedInTurn) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic [2:1][8:1] qq [$][$];\n"
+                       "  logic [2:1][8:1] aa [int][int];\n"
+                       "  initial begin\n"
+                       "    qq.push_back('{16'h9234});\n"
+                       "    aa[1][2] = 16'h9234;\n"
+                       "    $display(\"%h %h %b%b %h %b%b\", qq[0][0][2], "
+                       "qq[0][0][1], qq[0][0][2][8],\n"
+                       "             qq[0][0][2][1], aa[1][2][2], "
+                       "aa[1][2][2][8], aa[1][2][2][1]);\n"
+                       "    qq[0][0][2][1] = 1'b1; aa[1][2][2][1] = 1'b1;\n"
+                       "    $write(\"%h %h \", qq[0][0], aa[1][2]);\n"
+                       "    qq[0][0][1] = 8'h56; aa[1][2][1] = 8'h56;\n"
+                       "    $display(\"%h %h\", qq[0][0], aa[1][2]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "92 34 10 92 10\n9334 9334 9356 9356\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SelectAddressSim, ANestedElementOfAPropertyOrArgumentKeepsItsRange) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class C;\n"
+          "  logic [8:1] qq [$][$];\n"
+          "  logic [1:8] qf [$][2];\n"
+          "  logic [8:1] aa [int][int];\n"
+          "  function void put();\n"
+          "    qq[0][0][1] = 1'b1; qf[0][1][8] = 1'b1; aa[1][2][1] = 1'b1;\n"
+          "  endfunction\n"
+          "  function string get();\n"
+          "    return $sformatf(\"%b%b%b\", qq[0][0][8], qf[0][1][1], "
+          "aa[1][2][8]);\n"
+          "  endfunction\n"
+          "endclass\n"
+          "module t;\n"
+          "  C c = new;\n"
+          "  logic [8:1] q [$][$];\n"
+          "  function automatic string f(logic [8:1] a [$][$]);\n"
+          "    return $sformatf(\"%b%b\", a[0][0][8], a[0][0][1]);\n"
+          "  endfunction\n"
+          "  initial begin\n"
+          "    c.qq.push_back('{8'h92}); c.qf.push_back('{8'h00, 8'h92});\n"
+          "    c.aa[1][2] = 8'h92;\n"
+          "    q.push_back('{8'h92});\n"
+          "    $display(\"%b%b %b%b %b%b %s %s\", c.qq[0][0][8], "
+          "c.qq[0][0][1],\n"
+          "             c.qf[0][1][1], c.qf[0][1][8], c.aa[1][2][8], "
+          "c.aa[1][2][1],\n"
+          "             c.get(), f(q));\n"
+          "    c.put();\n"
+          "    $write(\"%h %h %h \", c.qq[0][0], c.qf[0][1], c.aa[1][2]);\n"
+          "    c.qq[0][0][8:7] = 2'b01; c.qf[0][1][1:2] = 2'b01;\n"
+          "    c.aa[1][2][8:7] = 2'b01;\n"
+          "    $display(\"%h %h %h\", c.qq[0][0], c.qf[0][1], c.aa[1][2]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "10 10 10 111 10\n93 93 93 53 53 53\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

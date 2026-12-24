@@ -634,4 +634,35 @@ TEST(AssocArrayAllocation, ABitOfAnElementOfANestedAssociativeArray) {
             8u);
 }
 
+TEST(AssocArrayAllocation, ANestedElementsBitIsTheOneItsRangeNames) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  logic [8:1] aa [int][int];\n"
+          "  logic [1:8] as [string][int];\n"
+          "  logic [8:1] a1 [int];\n"
+          "  int i = 0;\n"
+          "  initial begin\n"
+          "    aa[1][2] = 8'h00; as[\"k\"][2] = 8'h00; a1[2] = 8'h00;\n"
+          "    aa[1][2][8] = 1'b1; as[\"k\"][2][1] = 1'b1; a1[2][8] = 1'b1;\n"
+          "    $write(\"%h %h %h \", aa[1][2], as[\"k\"][2], a1[2]);\n"
+          "    aa[1][2][1] = 1'b1; as[\"k\"][2][8] = 1'b1; a1[2][1] = 1'b1;\n"
+          "    $write(\"%h %h %h \", aa[1][2], as[\"k\"][2], a1[2]);\n"
+          "    aa[1][2][i] = 1'b1; as[\"k\"][2][i] = 1'b1; a1[2][i] = 1'b1;\n"
+          "    aa[1][2][8:5] = 4'h9; as[\"k\"][2][1:4] = 4'h9; a1[2][8:5] = "
+          "4'h9;\n"
+          "    $display(\"%h %h %h\", aa[1][2], as[\"k\"][2], a1[2]);\n"
+          "    $display(\"%b%b%b %b%b%b %b%b%b\", aa[1][2][8], aa[1][2][7], "
+          "aa[1][2][i],\n"
+          "             as[\"k\"][2][1], as[\"k\"][2][2], as[\"k\"][2][i], "
+          "a1[2][8], a1[2][7],\n"
+          "             a1[2][i]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "80 80 80 81 81 81 91 91 91\n10x 10x 10x\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

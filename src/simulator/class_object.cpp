@@ -322,7 +322,6 @@ static AssocArrayObject* CopyAssocArray(const AssocArrayObject* src,
   dst->index_class = src->index_class;
   dst->index_type_name = src->index_type_name;
   dst->elem_class = src->elem_class;
-  dst->element_shape = src->element_shape;
   dst->has_default = src->has_default;
   if (src->has_default)
     dst->default_value = OwnRhsWords(src->default_value, arena);

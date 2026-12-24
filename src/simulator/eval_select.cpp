@@ -399,13 +399,35 @@ struct SelectBaseObject {
 struct ElementHolder {
   bool found = false;
   const Variable* shape = nullptr;
+  size_t levels = 0;
 };
 
+static size_t ArrayLevelsWithin(const QueueObject& q) {
+  return q.elements_are_queues ? q.nested_queue_levels + 1 : 0;
+}
+
+static size_t ArrayLevelsWithin(const AssocArrayObject& aa) {
+  if (aa.element_assoc != nullptr) return 1;
+  return aa.elements_are_queues ? aa.nested_queue_levels + 1 : 0;
+}
+
+template <typename Array>
+static ElementHolder HolderOf(const Array& array) {
+  return {.found = true,
+          .shape = array.element_shape,
+          .levels = ArrayLevelsWithin(array) + 1};
+}
+
+static SelectBaseObject WithinHolder(const ElementHolder& holder,
+                                     size_t depth) {
+  if (depth < holder.levels) return {};
+  return {.var = holder.shape, .depth = depth - holder.levels};
+}
+
 static ElementHolder ElementHolderOf(std::string_view name, SimContext& ctx) {
-  if (const QueueObject* q = ctx.FindQueue(name))
-    return {.found = true, .shape = q->element_shape};
+  if (const QueueObject* q = ctx.FindQueue(name)) return HolderOf(*q);
   if (const AssocArrayObject* aa = ctx.FindAssocArray(name))
-    return {.found = true, .shape = aa->element_shape};
+    return HolderOf(*aa);
   return {};
 }
 
@@ -415,16 +437,16 @@ static SelectBaseObject CompoundSelectObject(const Expr* select, size_t depth,
   if (!BuildCompoundName(select, ctx, arena, name)) return {};
   ElementHolder holder;
   if (depth > 0) holder = ElementHolderOf(name, ctx);
-  if (holder.found) return {.var = holder.shape, .depth = depth - 1};
+  if (holder.found) return WithinHolder(holder, depth);
   return {.var = ctx.FindVariable(name), .depth = depth};
 }
 
 static ElementHolder ElementHolderOfBase(const Expr* base, SimContext& ctx,
                                          Arena& arena) {
   if (const QueueObject* q = FindQueueOfBase(base, ctx, arena))
-    return {.found = true, .shape = q->element_shape};
+    return HolderOf(*q);
   if (const AssocArrayObject* aa = FindAssocArrayOfBase(base, ctx, arena))
-    return {.found = true, .shape = aa->element_shape};
+    return HolderOf(*aa);
   return {};
 }
 
@@ -436,7 +458,7 @@ static SelectBaseObject RootBaseObject(const Expr* root, size_t depth,
     holder = kNamed ? ElementHolderOf(root->text, ctx)
                     : ElementHolderOfBase(root, ctx, arena);
   }
-  if (holder.found) return {.var = holder.shape, .depth = depth - 1};
+  if (holder.found) return WithinHolder(holder, depth);
   return {.var = kNamed ? ctx.FindVariable(root->text)
                         : FindMemberAccessVariable(root, ctx, arena),
           .depth = depth};

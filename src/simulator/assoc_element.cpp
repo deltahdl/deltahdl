@@ -90,6 +90,7 @@ void ShareAssocElementType(AssocArrayObject* to, const AssocArrayObject& from) {
   to->is_signed = from.is_signed;
   to->element_kind = from.element_kind;
   to->element_layout = from.element_layout;
+  to->element_shape = from.element_shape;
 }
 
 static bool FillsTheElement(const StructTypeInfo& layout, uint32_t elem_width) {
