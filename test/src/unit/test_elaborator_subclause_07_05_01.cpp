@@ -198,10 +198,10 @@ TEST(DynamicArrayNewValidation, NewOnASingleEnumOrChandleIsReported) {
   ElaborateSrc(
       "module t;\n"
       "  typedef enum {A, B} e_t;\n"
-      "  typedef chandle c_t;\n"
+      "  typedef chandle c_t; typedef chandle c2_t [2];\n"
       "  typedef e_t ed_t [];\n"
       "  typedef enum {C, D} own_t [];\n"
-      "  e_t e; enum {F, G} w; chandle h; c_t c; ed_t d; own_t o;\n"
+      "  e_t e; enum {F, G} w; chandle h; c_t c; ed_t d; own_t o; c2_t v;\n"
       "  e_t i = new[2];\n"
       "  initial begin\n"
       "    e = new[2];\n"
@@ -212,6 +212,7 @@ TEST(DynamicArrayNewValidation, NewOnASingleEnumOrChandleIsReported) {
       "    o[0] = new[2];\n"
       "    begin automatic e_t b = new[2]; end\n"
       "    for (e_t k = new[2]; k == A; ) ;\n"
+      "    v[0] = new[2];\n"
       "  end\n"
       "  function e_t g(); return new[2]; endfunction\n"
       "endmodule\n",
@@ -221,9 +222,10 @@ TEST(DynamicArrayNewValidation, NewOnASingleEnumOrChandleIsReported) {
     const char* name;
     uint32_t line;
   };
-  for (const Place& place : {Place{"i", 7}, Place{"e", 9}, Place{"w", 10},
-                             Place{"h", 11}, Place{"c", 12}, Place{"d", 13},
-                             Place{"o", 14}, Place{"b", 15}, Place{"k", 16}}) {
+  for (const Place& place :
+       {Place{"i", 7}, Place{"e", 9}, Place{"w", 10}, Place{"h", 11},
+        Place{"c", 12}, Place{"d", 13}, Place{"o", 14}, Place{"b", 15},
+        Place{"k", 16}, Place{"v", 17}}) {
     EXPECT_TRUE(ReportedError(
         diags, std::string(place.name) + "', which is neither a dynamic array",
         place.line, "7.5.1"))
@@ -236,7 +238,7 @@ TEST(DynamicArrayNewValidation, NewOnASingleEnumOrChandleIsReported) {
         << d.loc.line;
   }
   EXPECT_TRUE(ReportedError(
-      diags, "integer returned from enum function 'g' without cast", 18,
+      diags, "integer returned from enum function 'g' without cast", 19,
       "6.19.3"));
 }
 
