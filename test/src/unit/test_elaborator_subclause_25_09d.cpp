@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <string>
 
+#include "common/diagnostic.h"
 #include "fixture_elaborator.h"
 #include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
@@ -365,6 +366,8 @@ TEST(VirtualInterfaceArrayPattern, ADefaultOrAReplicationFillsTheArray) {
                             "assignment pattern has 2 elements, but array "
                             "dimension requires 3",
                             9, "10.9.1"));
+  EXPECT_EQ(d.Count([](const Diagnostic& each) { return each.loc.line == 9; }),
+            1u);
   EXPECT_TRUE(ReportedError(d, kPatternMsg, 10, "25.9"));
 }
 
