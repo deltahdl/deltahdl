@@ -114,7 +114,7 @@ struct ParserAssertHelpers {
 
 static void SkipBalancedPropertySpec(Lexer& lexer) {
   int depth = 1;
-  while (depth > 0 && !lexer.Peek().Is(TokenKind::kEof)) {
+  while (!lexer.Peek().Is(TokenKind::kEof)) {
     if (lexer.Peek().Is(TokenKind::kLParen)) {
       ++depth;
     } else if (lexer.Peek().Is(TokenKind::kRParen)) {
@@ -227,16 +227,7 @@ Stmt* Parser::ParseImmediateCover() {
 }
 
 static Expr* SkipPropertySpec(Arena& arena, Lexer& lexer, SourceLoc loc) {
-  int depth = 1;
-  while (depth > 0 && !lexer.Peek().Is(TokenKind::kEof)) {
-    if (lexer.Peek().Is(TokenKind::kLParen)) {
-      ++depth;
-    } else if (lexer.Peek().Is(TokenKind::kRParen)) {
-      --depth;
-      if (depth == 0) break;
-    }
-    lexer.Next();
-  }
+  SkipBalancedPropertySpec(lexer);
   return ParserPropertySpecHelpers::PropertySpecPlaceholder(arena, loc);
 }
 
