@@ -438,4 +438,39 @@ TEST(StringArrayElements, AStoredLiteralLosesItsZeroCharacters) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(StringArrayElements, ACharacterOfAnElementOfManyDimensionsIsRead) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package pk;\n"
+                 "  string pm [2][2];\n"
+                 "endpackage\n"
+                 "module u;\n"
+                 "  string um [2][2];\n"
+                 "endmodule\n"
+                 "module t;\n"
+                 "  string m [2][2];\n"
+                 "  string c [2][1][2];\n"
+                 "  string s [2];\n"
+                 "  logic [7:0] b [2][2];\n"
+                 "  int i = 1;\n"
+                 "  u u1();\n"
+                 "  initial begin\n"
+                 "    string l [2][2];\n"
+                 "    m[1][0] = \"ab\"; m[1][1] = \"cd\";\n"
+                 "    c[1][0][1] = \"ef\"; l[0][1] = \"gh\";\n"
+                 "    pk::pm[1][0] = \"ij\"; u1.um[0][1] = \"kl\";\n"
+                 "    s[1] = \"mn\"; b[1][1] = 8'h04;\n"
+                 "    $display(\"%0d %0d %0d %0d\", m[1][0][0], m[i][i][i],\n"
+                 "             c[1][0][1][0], l[0][1][1]);\n"
+                 "    $display(\"%0d %0d %0d\", pk::pm[1][0][1],\n"
+                 "             u1.um[0][1][0], m[1][0][2]);\n"
+                 "    $display(\"%0d %b %b\", s[1][0], b[1][1][2],\n"
+                 "             b[1][1][0]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "97 100 101 104\n106 107 0\n109 1 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

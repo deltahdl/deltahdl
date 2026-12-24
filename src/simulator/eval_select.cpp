@@ -297,6 +297,7 @@ static bool TryCompoundArraySelect(const Expr* expr, SimContext& ctx,
       out = *sampled;
     }
     out.is_signed = elem->is_signed;
+    out.is_string = elem->is_string;
     return true;
   }
   if (ChainStandsOnElement(expr, ctx, arena)) return false;
