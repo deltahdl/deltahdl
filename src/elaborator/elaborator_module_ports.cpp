@@ -287,6 +287,12 @@ static void LayOutAggregatePort(const ModuleDecl* decl, const PortDecl& port,
   rp.dtype = aggregate;
 }
 
+static void LayOutPortObject(const ModuleDecl* decl, const PortDecl& port,
+                             RtlirPort& rp, const PortElabContext& ctx) {
+  if (!DeclareVariableSizePortObject(decl, port, rp, ctx))
+    LayOutAggregatePort(decl, port, rp, ctx);
+}
+
 static bool NamesNettype(const PortDecl& port, const PortElabContext& ctx) {
   return port.data_type.kind == DataTypeKind::kNamed &&
          ctx.nettype_names.contains(NamedTypeKey(port.data_type));
@@ -803,8 +809,7 @@ void Elaborator::ElaboratePorts(const ModuleDecl* decl, RtlirModule* mod) {
     }
 
     ValidateFixedSizePortDims(decl, port, rp, ctx);
-    if (!DeclareVariableSizePortObject(decl, port, rp, ctx))
-      LayOutAggregatePort(decl, port, rp, ctx);
+    LayOutPortObject(decl, port, rp, ctx);
     mod->ports.push_back(rp);
   }
 }
