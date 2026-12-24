@@ -2072,6 +2072,8 @@ jobs:
           - '08'
           - '09'
           - '10'
+          - '11'
+          - '12'
   copy-paste-src:
     runs-on: ubuntu-latest
     steps:
