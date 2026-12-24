@@ -22,6 +22,8 @@ def last_run(root: Path, skipped: frozenset[str]) -> str | None:
 
 def main() -> None:
     data = rules.read_input()
+    if rules.from_agent(data):
+        return
     scratch = rules.scratch_dir(data)
     state = autopilot.load(scratch)
     reminder = rules.CONTINUE_RULES.format(scratch=scratch) if state is not None else None

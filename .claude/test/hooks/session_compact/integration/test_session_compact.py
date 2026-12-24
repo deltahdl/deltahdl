@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+import citations
 import red_runs
 import rules
 import session_compact
@@ -13,9 +14,9 @@ import session_compact
 def fixture_compact(
     run_hook: Callable[..., str], scratch: Path, repository: Path
 ) -> Callable[..., str]:
-    def run(source: str = "compact") -> str:
+    def run(source: str = "compact", agent_id: str = "") -> str:
         event = {"source": source, "scratchpad_dir": str(scratch), "cwd": str(repository)}
-        return run_hook("session_compact.py", event)
+        return run_hook("session_compact.py", {**event, "agent_id": agent_id})
 
     return run
 
@@ -76,6 +77,28 @@ def test_a_compaction_forgets_what_was_shown(compact: Callable[..., str], scratc
     rules.first_time(event, "a")
     compact()
     assert rules.first_time(event, "a")
+
+
+@pytest.mark.parametrize(
+    ("agent_id", "left"), [("a1", {(citations.DEFAULT_DOC, "6.18")}), ("", set())]
+)
+@pytest.mark.parametrize("recorded", [citations.read_clauses, citations.declared])
+def test_an_agents_compaction_leaves_the_sessions_clauses_alone(
+    compact: Callable[..., str],
+    declare: Callable[..., rules.Event],
+    recorded: Callable[[rules.Event], set[citations.Clause]],
+    agent_id: str,
+    left: set[citations.Clause],
+) -> None:
+    event = declare("6.18")
+    compact(agent_id=agent_id)
+    assert recorded(event) == left
+
+
+@pytest.mark.usefixtures("autopilot_on")
+@pytest.mark.parametrize("source", ["compact", "startup"])
+def test_an_agent_is_told_nothing(compact: Callable[..., str], source: str) -> None:
+    assert compact(source, agent_id="a1") == ""
 
 
 @pytest.mark.usefixtures("autopilot_on")
