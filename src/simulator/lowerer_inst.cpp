@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -19,13 +20,16 @@
 #include "parser/expr_substitute.h"
 #include "simulator/checker_actuals.h"
 #include "simulator/clocking.h"
+#include "simulator/deferred_caller.h"
 #include "simulator/eval_function_args_internal.h"
 #include "simulator/evaluation.h"
+#include "simulator/gen_block_const_frame.h"
 #include "simulator/inout_port_link.h"
 #include "simulator/lowerer.h"
 #include "simulator/lowerer_child.h"
 #include "simulator/lowerer_register.h"
 #include "simulator/net.h"
+#include "simulator/process.h"
 #include "simulator/sequence_flatten.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -453,6 +457,21 @@ static bool ConnectionDimShape(const Expr* conn, SimContext& ctx, Arena& arena,
   return true;
 }
 
+static std::optional<UnpackedDimShape> ShapeWhereInstanceStands(
+    const RtlirModuleInst& inst, const Expr* connection,
+    const std::string& inst_prefix, SimContext& ctx, Arena& arena) {
+  Process stand_in;
+  stand_in.stand_in = true;
+  stand_in.inst_prefix = inst_prefix;
+  stand_in.gen_prefixes.assign(inst.gen_block_prefixes.begin(),
+                               inst.gen_block_prefixes.end());
+  CallerStandIn in_block(&stand_in, ctx);
+  GenBlockConstFrame loop_consts(inst.gen_block_consts, ctx, arena);
+  UnpackedDimShape shape;
+  if (!ConnectionDimShape(connection, ctx, arena, shape)) return std::nullopt;
+  return shape;
+}
+
 static Expr* MakeElementSelect(Expr* base, int64_t address, Arena& arena) {
   auto* index = arena.Create<Expr>();
   index->kind = ExprKind::kIntegerLiteral;
@@ -525,18 +544,17 @@ bool Lowerer::LowerArrayPortBinding(const RtlirModuleInst& inst,
         [this](const RtlirContAssign& ca) { LowerContAssign(ca, false); });
     return true;
   }
-  UnpackedDimShape conn_shape;
-  if (!ConnectionDimShape(binding.connection, ctx_, arena_, conn_shape) ||
-      conn_shape.size != port_shape.size) {
-    return false;
-  }
+  const std::optional<UnpackedDimShape> kConnShape = ShapeWhereInstanceStands(
+      inst, binding.connection, inst_prefix_, ctx_, arena_);
+  if (!kConnShape || kConnShape->size != port_shape.size) return false;
   if (binding.direction == Direction::kInout ||
       binding.direction == Direction::kRef) {
     if (binding.connection->kind == ExprKind::kIdentifier) {
       AliasArrayPortElements(
           {inst_prefix_ + local,
-           inst_prefix_ + std::string(binding.connection->text), port_shape,
-           conn_shape},
+           GenBlockObjectKey(inst_prefix_, inst.gen_block_prefixes,
+                             binding.connection->text, ctx_),
+           port_shape, *kConnShape},
           ctx_, arena_);
     }
     return true;
@@ -546,7 +564,7 @@ bool Lowerer::LowerArrayPortBinding(const RtlirModuleInst& inst,
     Expr* local_elem = MakeElementSelect(MakeLocalPortId(local, arena_),
                                          port_shape.AddressAt(p), arena_);
     Expr* conn_elem =
-        MakeElementSelect(binding.connection, conn_shape.AddressAt(p), arena_);
+        MakeElementSelect(binding.connection, kConnShape->AddressAt(p), arena_);
     RtlirContAssign ca = PortBindingAssign(inst);
     ca.lhs = input ? local_elem : conn_elem;
     ca.rhs = input ? conn_elem : local_elem;

@@ -11,6 +11,7 @@
 #include "elaborator/class_ancestry.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/uwire_drivers.h"
+#include "elaborator/var_array_info.h"
 #include "parser/ast_type.h"
 
 namespace delta {
@@ -35,6 +36,8 @@ struct ModuleScopeNames {
   std::unordered_set<std::string_view> class_vars;
   std::unordered_set<std::string_view> declared_interconnects;
   std::set<std::pair<AliasBitRef, AliasBitRef>> alias_bit_pairs;
+  std::unordered_map<std::string_view, VarArrayInfo> var_arrays;
+  std::unordered_map<std::string_view, VarArrayInfo> net_arrays;
 };
 
 }  // namespace delta

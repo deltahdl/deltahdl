@@ -539,4 +539,38 @@ TEST(VariableSizeArrayPort, APortHandedOnIsHeldAgainstTheInnerPort) {
                             4, "23.3.3.5"));
 }
 
+TEST(GenerateBlockArrayPort, AnArrayOfAnotherShapeIsReportedInABlockToo) {
+  struct Mismatch {
+    std::string_view array;
+    std::string_view report;
+  };
+  constexpr Mismatch kMismatches[] = {
+      {.array = "int x [2];",
+       .report = "unpacked array port 'v' dimension 0 has size 3 but "
+                 "connection has size 2"},
+      {.array = "int x [3][3];",
+       .report = "unpacked array port 'v' has 1 unpacked dimension(s) but "
+                 "connection has 2"},
+      {.array = "int x;",
+       .report = "unpacked array port 'v' requires a matching unpacked array "
+                 "connection"}};
+  for (std::string_view opens :
+       {"if (1) begin : g", "for (genvar i = 0; i < 1; i++) begin : g"}) {
+    for (const Mismatch& mismatch : kMismatches) {
+      for (bool own : {false, true}) {
+        const std::string kSource =
+            "module child(input var int v [3]);\nendmodule\nmodule t;\n" +
+            std::string(own ? "int x [3];" : mismatch.array) + "\n" +
+            std::string(opens) + "\n" + std::string(own ? mismatch.array : "") +
+            "\nchild u(x);\nend\nendmodule\n";
+        SCOPED_TRACE(kSource);
+        ElabFixture f;
+        ElaborateSrc(kSource, f, "t");
+        EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), mismatch.report, 7,
+                                  "23.3.3.5"));
+      }
+    }
+  }
+}
+
 }  // namespace

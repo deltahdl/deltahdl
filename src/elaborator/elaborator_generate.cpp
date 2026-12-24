@@ -46,6 +46,8 @@ void ElaboratorData::SwapModuleScopeNames(ModuleScopeNames& names) {
   std::swap(var_select_shapes_, names.select_shapes);
   std::swap(class_var_names_, names.class_vars);
   std::swap(alias_bit_pairs_, names.alias_bit_pairs);
+  std::swap(var_array_info_, names.var_arrays);
+  std::swap(net_array_info_, names.net_arrays);
 }
 
 void Elaborator::ProcessPendingGenerate(const PendingGenerate& pg) {
@@ -349,6 +351,8 @@ void Elaborator::ElaborateGenerateItems(const std::vector<ModuleItem*>& items,
   ShadowedEntries scalar_vars(scalar_var_names_, kDataNames);
   ShadowedEntries real_params(real_param_names_, kDataNames);
   ShadowedEntries select_shapes(var_select_shapes_, kDataNames);
+  ShadowedEntries var_arrays(var_array_info_, kDataNames);
+  ShadowedEntries net_arrays(net_array_info_, kDataNames);
   for (auto* item : items) {
     switch (item->kind) {
       case ModuleItemKind::kGenerateIf:
@@ -381,7 +385,8 @@ void Elaborator::ElaborateGenerateItems(const std::vector<ModuleItem*>& items,
   gen_prefix_scopes_ = std::move(entry_prefix_scopes);
   mod->default_disable_iff = enclosing_default_disable_iff;
   RestoreShadowedEntries(var_types, class_var_types, class_var_args, class_vars,
-                         scalar_vars, real_params, select_shapes);
+                         scalar_vars, real_params, select_shapes, var_arrays,
+                         net_arrays);
 }
 
 void Elaborator::ResetPendingElaboration() {

@@ -1,5 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <format>
+#include <string>
+#include <string_view>
+
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
 #include "simulator/lowerer.h"
@@ -424,6 +428,162 @@ TEST(UnpackedArrayPortsAndArraysOfInstancesSimulation,
       f);
   EXPECT_FALSE(f.diag.HasErrors());
   EXPECT_EQ(out, "9 a\n");
+}
+
+struct GenerateBlock {
+  std::string_view opens;
+  std::string_view closes;
+};
+
+constexpr GenerateBlock kGenerateBlocks[] = {
+    {.opens = "  if (1) begin : g\n", .closes = "  end\n"},
+    {.opens = "  if (1) begin\n", .closes = "  end\n"},
+    {.opens = "  for (genvar i = 1; i < 2; i++) begin : g\n",
+     .closes = "  end\n"},
+    {.opens = "  case (2) 2: begin : g\n", .closes = "  end endcase\n"},
+    {.opens = "  if (1) begin : o if (1) begin : g\n",
+     .closes = "  end end\n"}};
+
+struct ConnectedArray {
+  std::string_view port;
+  std::string_view inside;
+  std::string_view array;
+  std::string_view connection;
+  std::string_view beside;
+};
+
+constexpr std::string_view kShowPort =
+    "  initial #1 $display(\"%0d %0d\", v[0], v[1]);\n";
+constexpr std::string_view kShowArray =
+    "  initial #1 $display(\"%0d %0d\", x[0], x[1]);\n";
+constexpr std::string_view kWritePort =
+    "  initial begin v[0] = 1; v[1] = 2; end\n";
+
+constexpr ConnectedArray kConnectedArrays[] = {
+    {.port = "input logic [3:0] v [2]",
+     .inside = kShowPort,
+     .array = "  logic [3:0] x [2] = '{1, 2};\n",
+     .connection = "x",
+     .beside = ""},
+    {.port = "input var int v [2]",
+     .inside = kShowPort,
+     .array = "  int x [2] = '{1, 2};\n",
+     .connection = "x",
+     .beside = ""},
+    {.port = "output logic [3:0] v [2]",
+     .inside = kWritePort,
+     .array = "  logic [3:0] x [2];\n",
+     .connection = "x",
+     .beside = kShowArray},
+    {.port = "ref int v [2]",
+     .inside = kWritePort,
+     .array = "  int x [2];\n",
+     .connection = "x",
+     .beside = kShowArray},
+    {.port = "ref int v [$]",
+     .inside = "  initial v = '{1, 2};\n",
+     .array = "  int x [$];\n",
+     .connection = "x",
+     .beside = kShowArray},
+    {.port = "input var int v []",
+     .inside = kShowPort,
+     .array = "  int x [] = '{1, 2};\n",
+     .connection = "x",
+     .beside = ""},
+    {.port = "input var int v [int]",
+     .inside = kShowPort,
+     .array = "  int x [int] = '{0: 1, 1: 2};\n",
+     .connection = "x",
+     .beside = ""},
+    {.port = "input var int v [2]",
+     .inside = kShowPort,
+     .array = "  int x [2][2] = '{'{3, 4}, '{1, 2}};\n",
+     .connection = "x[1]",
+     .beside = ""},
+    {.port = "input var int v [2]",
+     .inside = kShowPort,
+     .array = "  int x [4] = '{3, 1, 2, 4};\n",
+     .connection = "x[1:2]",
+     .beside = ""}};
+
+TEST(GenerateBlockArrayPort, HoldsTheModulesArrayAndTheBlocksOwn) {
+  for (const GenerateBlock& block : kGenerateBlocks) {
+    for (const ConnectedArray& way : kConnectedArrays) {
+      for (bool own : {false, true}) {
+        const std::string kSource = std::format(
+            "module child({});\n{}endmodule\n"
+            "module t;\n{}{}{}  child u({});\n{}{}endmodule\n",
+            way.port, way.inside, own ? "" : way.array, block.opens,
+            own ? way.array : "", way.connection, way.beside, block.closes);
+        SCOPED_TRACE(kSource);
+        SimFixture f;
+        EXPECT_EQ(RunCapture(kSource, f), "1 2\n");
+        EXPECT_FALSE(f.diag.HasErrors());
+      }
+    }
+  }
+}
+
+TEST(GenerateBlockArrayPort, TakesTheRowItsGenvarSelects) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module child(input var int v [2], output int s);\n"
+                       "  assign s = v[0] * 10 + v[1];\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  int x [2][2] = '{'{1, 2}, '{3, 4}};\n"
+                       "  for (genvar i = 0; i < 2; i++) begin : g\n"
+                       "    int s;\n"
+                       "    child u(x[i], s);\n"
+                       "    initial #(i + 1) $display(\"%0d\", s);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "12\n34\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(GenerateBlockArrayPort, TheBlocksArrayHidesTheModulesWithinItAlone) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module two(input var int v [2], output int s);\n"
+                       "  assign s = v[0] * 10 + v[1];\n"
+                       "endmodule\n"
+                       "module three(input var int v [3], output int s);\n"
+                       "  assign s = v[0] * 100 + v[1] * 10 + v[2];\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  int x [2] = '{1, 2};\n"
+                       "  int r, s, w;\n"
+                       "  if (1) begin : a\n"
+                       "    int x [3] = '{4, 5, 6};\n"
+                       "    three u(x, r);\n"
+                       "  end\n"
+                       "  if (1) begin : b\n"
+                       "    two u(x, s);\n"
+                       "  end\n"
+                       "  two u(x, w);\n"
+                       "  initial #1 $display(\"%0d %0d %0d\", r, s, w);\n"
+                       "endmodule\n",
+                       f),
+            "456 12 12\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(GenerateBlockArrayPort, AnArrayOfInstancesTakesOneElementEach) {
+  constexpr std::string_view kArrays = "  int x [2] = '{1, 2};\n  int y [2];\n";
+  for (const GenerateBlock& block : kGenerateBlocks) {
+    for (bool own : {false, true}) {
+      const std::string kSource = std::format(
+          "module child(input var int i, output int o);\n"
+          "  assign o = i + 1;\nendmodule\n"
+          "module t;\n{}{}{}  child u [2](x, y);\n"
+          "  initial #1 $display(\"%0d %0d\", y[0], y[1]);\n{}endmodule\n",
+          own ? "" : kArrays, block.opens, own ? kArrays : "", block.closes);
+      SCOPED_TRACE(kSource);
+      SimFixture f;
+      EXPECT_EQ(RunCapture(kSource, f), "2 3\n");
+      EXPECT_FALSE(f.diag.HasErrors());
+    }
+  }
 }
 
 }  // namespace
