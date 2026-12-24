@@ -654,6 +654,12 @@ TEST(ArrayConcatItemSim, ATwoDimensionalItemGivesEachOfItsRows) {
       "      $write(\" %0d %0d\", w[i][0], w[i][1]);\n"
       "    $display(\"\");\n"
       "  endtask\n"
+      "  task show_dynamic();\n"
+      "    $write(\"%0d:\", d.size());\n"
+      "    for (int i = 0; i < d.size(); i++)\n"
+      "      $write(\" %0d %0d\", d[i][0], d[i][1]);\n"
+      "    $display(\"\");\n"
+      "  endtask\n"
       "  initial begin\n"
       "    s.g = '{'{11, 12}, '{13, 14}};\n"
       "    w = {m}; show();\n"
@@ -665,9 +671,9 @@ TEST(ArrayConcatItemSim, ATwoDimensionalItemGivesEachOfItsRows) {
       "    w = {m.find(x) with (x[0] > 1), r}; show();\n"
       "    w = {r}; show();\n"
       "    w = {m[1]}; show();\n"
-      "    d = {r, m};\n"
-      "    $display(\"%0d: %0d %0d %0d %0d %0d %0d\", d.size(), d[0][0],\n"
-      "             d[0][1], d[1][0], d[1][1], d[2][0], d[2][1]);\n"
+      "    d = {r, m}; show_dynamic();\n"
+      "    d = {s.g, r}; show_dynamic();\n"
+      "    d = {r, o.g}; show_dynamic();\n"
       "  end\n"
       "endmodule\n",
       "2: 1 2 3 4\n"
@@ -679,7 +685,9 @@ TEST(ArrayConcatItemSim, ATwoDimensionalItemGivesEachOfItsRows) {
       "2: 3 4 5 6\n"
       "1: 5 6\n"
       "1: 3 4\n"
-      "3: 5 6 1 2 3 4\n");
+      "3: 5 6 1 2 3 4\n"
+      "3: 11 12 13 14 5 6\n"
+      "3: 5 6 21 22 23 24\n");
 }
 
 TEST(ArrayConcatItemSim, ATwoDimensionalItemGivesRowsToAnArrayOfQueues) {
