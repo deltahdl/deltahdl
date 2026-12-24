@@ -97,11 +97,6 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/autopilot.py\" hook-stop",
-            "timeout": 120
-          },
-          {
-            "type": "command",
             "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_task.py\" hook-stop",
             "timeout": 30
           }

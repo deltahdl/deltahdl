@@ -217,8 +217,8 @@ its failures is written in push_state.md and researched once that job passes."""
 
 CONTINUE_RULES = """\
 Autopilot is on, so check CronList for the continue reminder: one recurring CronCreate job every \
-15 minutes (cron \
-*/15 * * * *) whose prompt reads: Carry on with the work in hand: read {scratch}/push_state.md if \
+30 minutes (cron \
+*/30 * * * *) whose prompt reads: Carry on with the work in hand: read {scratch}/push_state.md if \
 it exists and the task list, continue whatever is unfinished, and if nothing is in hand stay idle \
 and take on nothing new. When CronList shows none, schedule it. It carries no rules, and it lives \
 only while autopilot is on."""

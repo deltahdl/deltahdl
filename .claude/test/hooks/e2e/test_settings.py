@@ -164,27 +164,3 @@ def test_only_a_push_waits_while_ci_runs(allowed: Callable[..., bool], project: 
         ("Bash", {"command": "git push"}),
     ]
     assert [allowed(tool, **given) for tool, given in asked] == [True, True, True, True, False]
-
-
-def test_autopilot_holds_the_turn_open_until_its_list_is_empty(
-    claude_code: Callable[..., list[str]],
-    start: Callable[[str, dict[str, Any]], str],
-    program: Callable[[str, str], Path],
-    scratch: Path,
-    tmp_path: Path,
-) -> None:
-    listed = tmp_path / "listed.json"
-    program("gh", f"print(open({str(listed)!r}).read() if sys.argv[1] == 'issue' else '[]')")
-    start(
-        f'python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/autopilot.py" start --scratch "{scratch}"'
-        " --form bylabel --label memories",
-        {},
-    )
-    listed.write_text('[{"number": 7}]')
-    answers = claude_code("Stop", "")
-    listed.write_text("[]")
-    answers += claude_code("Stop", "") + claude_code("Stop", "")
-    assert [json.loads(answer)["reason"].split(". ")[0] for answer in answers] == [
-        "Autopilot (bylabel) has work left: #7",
-        "Autopilot (bylabel) is finished: nothing it covers is left open",
-    ]
