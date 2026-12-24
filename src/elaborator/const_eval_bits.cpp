@@ -532,6 +532,19 @@ std::optional<ConstVal> FoldDeclaredParamWhole(const Expr* expr,
       DeclaredParamTypeIsSigned(type));
 }
 
+std::optional<int64_t> FoldParamHeldIn64Bits(const Expr* expr,
+                                             const DataType& type,
+                                             const ScopeMap& scope) {
+  const std::optional<ConstVal> kWhole =
+      IsStringType(type, RegisteredTypedefsOrNone())
+          ? ConstEvalStringLiteral(expr, scope)
+          : FoldDeclaredParamWhole(expr, type, scope);
+  if (kWhole && std::ranges::any_of(kWhole->high_words,
+                                    [](uint64_t word) { return word != 0; }))
+    return std::nullopt;
+  return FoldDeclaredParamValue(expr, type, scope);
+}
+
 ParamTypeShape ShapeOfParamType(const DataType& type, const ScopeMap& scope) {
   const DataType* held =
       type.kind == DataTypeKind::kNamed ? RegisteredNamedType(type) : &type;

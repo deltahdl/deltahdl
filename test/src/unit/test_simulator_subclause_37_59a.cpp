@@ -568,5 +568,11 @@ TEST_F(ExpressionsOfARun, AReplicationBelowAPatternIsItsExpression) {
   ExpectReplicationIsTheExpression(Rhs());
 }
 
+TEST_F(ExpressionsOfARun, ACastInAKeyedPatternIsItsElementsIndex) {
+  Run("module top; int a [0:1];\n"
+      "  assign a = '{int'(1): 5, int'(0): 7}; endmodule\n");
+  EXPECT_EQ(OperandValues(Rhs()), (std::vector<int>{7, 5}));
+}
+
 }  // namespace
 }  // namespace delta

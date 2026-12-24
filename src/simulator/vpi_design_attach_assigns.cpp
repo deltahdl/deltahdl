@@ -12,6 +12,7 @@
 #include "common/arena.h"
 #include "common/packed_range.h"
 #include "common/types.h"
+#include "elaborator/assoc_index_type.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
@@ -420,7 +421,7 @@ const Expr* KeyedValue(const Expr* pattern, const VpiObject* slot,
   for (std::size_t i = 0; i < pattern->pattern_keys.size(); ++i) {
     Expr* key = pattern->pattern_keys[i];
     const Expr* value = pattern->elements[i];
-    const DataTypeKind kType = PatternKeyKeywordKind(key->text);
+    const DataTypeKind kType = PatternKeyKeywordKind(TypeKeyName(key));
     if (key->text == "default") {
       fallback = value;
     } else if (kType != DataTypeKind::kImplicit) {

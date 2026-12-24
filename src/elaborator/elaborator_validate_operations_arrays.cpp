@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "common/diagnostic.h"
+#include "elaborator/assoc_index_type.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_data.h"
@@ -81,8 +82,8 @@ void CheckArrayPatternIdentElem(const Expr* elem, const PatternTarget& target) {
 bool CastsToEachElement(const Expr* pattern, size_t i,
                         const TypedefMap& typedefs) {
   if (i >= pattern->pattern_keys.size()) return false;
-  std::string_view key = pattern->pattern_keys[i]->text;
-  return key == "default" || IsTypeKey(key, typedefs);
+  const Expr* key = pattern->pattern_keys[i];
+  return key->text == "default" || IsTypeKey(TypeKeyName(key), typedefs);
 }
 
 void ScanArrayPatternElems(const Expr* pattern, const PatternTarget& target) {

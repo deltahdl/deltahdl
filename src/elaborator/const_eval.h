@@ -164,6 +164,10 @@ std::optional<int64_t> FoldDeclaredParamValue(const Expr* expr,
                                               const DataType& type,
                                               const ScopeMap& scope);
 
+std::optional<int64_t> FoldParamHeldIn64Bits(const Expr* expr,
+                                             const DataType& type,
+                                             const ScopeMap& scope);
+
 std::optional<int64_t> TwoStateReading(const Expr* expr, const DataType& type,
                                        const ScopeMap& scope, int64_t value);
 

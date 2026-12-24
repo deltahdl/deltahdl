@@ -97,8 +97,9 @@ static void AppendPackedDims(const DataType& dtype, const ScopeMap& constants,
     dims.push_back(RangeDim(kLeft, kRight, constants, true));
 }
 
-static bool KeyNamesElement(const Expr* key, const PatternDim& dim) {
-  const std::optional<int64_t> kIndex = ConstEvalInt(key);
+static bool KeyNamesElement(const Expr* key, const PatternDim& dim,
+                            const ScopeMap& constants) {
+  const std::optional<int64_t> kIndex = ConstEvalInt(key, constants);
   return !kIndex || (*kIndex >= dim.low && *kIndex <= dim.high);
 }
 
@@ -147,8 +148,10 @@ static void CheckArrayPatternCoverage(const ArrayPatternCheck& check,
       has_type_key = has_type_key || dim.packed ||
                      TypeKeyCoversElement(kName, elem_type, typedefs,
                                           check.constants.of_type);
-    } else if (auto identity = ArrayPatternKeyIdentity(key)) {
-      if (KeyNamesElement(key, dim)) index_keys.insert(*identity);
+    } else if (auto identity =
+                   ArrayPatternKeyIdentity(key, check.constants.of_value)) {
+      if (KeyNamesElement(key, dim, check.constants.of_value))
+        index_keys.insert(*identity);
     } else {
       ++unidentified_keys;
     }

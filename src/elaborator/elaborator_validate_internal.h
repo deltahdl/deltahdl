@@ -335,7 +335,8 @@ struct ArrayPatternCheck {
 };
 void CheckArrayPatternIndexKeys(const ArrayPatternCheck& check,
                                 const Expr* pattern, SourceLoc loc);
-std::optional<std::string> ArrayPatternKeyIdentity(const Expr* key);
+std::optional<std::string> ArrayPatternKeyIdentity(const Expr* key,
+                                                   const ScopeMap& constants);
 std::string_view LhsBaseName(const Expr* e);
 const Expr* PatternReplication(const Expr* pattern);
 std::optional<int64_t> PositionalItemCount(const Expr* pattern,

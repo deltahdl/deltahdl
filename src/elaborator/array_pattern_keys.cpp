@@ -1,3 +1,5 @@
+#include <cstddef>
+#include <cstdint>
 #include <format>
 #include <optional>
 #include <string>
@@ -7,17 +9,33 @@
 #include "common/source_loc.h"
 #include "elaborator/assoc_index_type.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/const_eval_internal.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/type_key_match.h"
 #include "parser/ast_expr.h"
 
 namespace delta {
 
-std::optional<std::string> ArrayPatternKeyIdentity(const Expr* key) {
-  auto value = ConstEvalInt(key);
-  if (value) return std::to_string(*value);
-  if (key->text.empty()) return std::nullopt;
-  return std::string(key->text);
+static std::string IndexText(const ConstVal& index) {
+  std::string high;
+  for (uint64_t word : index.high_words)
+    high.insert(0, std::format("{:016x}", word));
+  const size_t kTop = high.find_first_not_of('0');
+  if (kTop == std::string::npos) return std::to_string(index.value);
+  return std::format("'h{}{:016x}", high.substr(kTop),
+                     static_cast<uint64_t>(index.value));
+}
+
+std::optional<std::string> ArrayPatternKeyIdentity(const Expr* key,
+                                                   const ScopeMap& constants) {
+  const std::optional<ConstVal> kIndex = ConstEvalFull(key, constants);
+  if (!kIndex) {
+    if (key->kind != ExprKind::kIdentifier) return std::nullopt;
+    return std::string(key->text);
+  }
+  const std::optional<ConstVal> kChars = ConstEvalStringLiteral(key, constants);
+  return IndexText(kChars && kChars->value == kIndex->value ? *kChars
+                                                            : *kIndex);
 }
 
 void CheckArrayPatternIndexKeys(const ArrayPatternCheck& check,
@@ -34,7 +52,7 @@ void CheckArrayPatternIndexKeys(const ArrayPatternCheck& check,
                        Subclause("A.6.7.1"));
       continue;
     }
-    auto identity = ArrayPatternKeyIdentity(key);
+    auto identity = ArrayPatternKeyIdentity(key, check.constants.of_value);
     if (!identity) continue;
     if (!seen.insert(*identity).second) {
       check.diag.Error(

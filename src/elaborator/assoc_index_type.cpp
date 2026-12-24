@@ -55,10 +55,9 @@ std::string ScopedTypeKey(const Expr* dim) {
 }
 
 std::string TypeKeyName(const Expr* key) {
-  if (key->kind == ExprKind::kIdentifier && key->scope_prefix == "$unit")
-    return "$unit::" + std::string(key->text);
-  std::string scoped = ScopedTypeKey(key);
-  return scoped.empty() ? std::string(key->text) : scoped;
+  if (key->kind != ExprKind::kIdentifier) return ScopedTypeKey(key);
+  if (key->scope_prefix == "$unit") return "$unit::" + std::string(key->text);
+  return std::string(key->text);
 }
 
 static bool IsWildcardIndex(const Expr* dim) {

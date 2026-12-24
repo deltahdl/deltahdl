@@ -76,7 +76,7 @@ class ScopeTables {
     for (const Parameter& param : parameters_) {
       std::optional<int64_t> value;
       if (param.value != nullptr)
-        value = FoldDeclaredParamValue(param.value, param.type, constants);
+        value = FoldParamHeldIn64Bits(param.value, param.type, constants);
       constants.erase(param.name);
       if (value) constants.emplace(param.name, *value);
     }

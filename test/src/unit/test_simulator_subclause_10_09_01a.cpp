@@ -726,4 +726,43 @@ TEST(ArrayLiteralSim, MultidimKeyOrderIsIndexThenTypeThenDefault) {
   }
 }
 
+TEST(ArrayLiteralSim, ACastKeyIsAnIndexAndNoTypeKey) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "class C;\n"
+                "  int p [2] = '{int'(1): 5, int'(0): 6};\n"
+                "endclass\n"
+                "module t;\n"
+                "  typedef int idx_t;\n"
+                "  localparam int P [2] = '{int'(1): 5, int'(0): 6};\n"
+                "  localparam int R [2][2] = '{int'(0): '{1, 2}, default: 3};\n"
+                "  logic [P[1]-1:0] w;\n"
+                "  logic [R[1][0]-1:0] v;\n"
+                "  int a [2] = '{int'(1): 5, int'(0): 6};\n"
+                "  int b [2] = '{idx_t'(1): 7, default: 8};\n"
+                "  int c [2][2] = '{int'(1): '{1, 2}, int'(0): '{3, 4}};\n"
+                "  int d [2];\n"
+                "  C h;\n"
+                "  initial begin\n"
+                "    h = new;\n"
+                "    $display(\"%0d %0d %0d %0d\", $bits(w), $bits(v), P[0], "
+                "R[1][1]);\n"
+                "    $display(\"%0d %0d %0d %0d\", a[0], a[1], b[0], b[1]);\n"
+                "    $display(\"%0d %0d %0d %0d\", c[0][0], c[0][1], c[1][0], "
+                "c[1][1]);\n"
+                "    $display(\"%0d %0d\", h.p[0], h.p[1]);\n"
+                "    d = '{int'(1): 9, int'(0): 10};\n"
+                "    c = '{int'(1): '{5, 6}, default: 7};\n"
+                "    h.p = '{int'(1): 3, int'(0): 4};\n"
+                "    $display(\"%0d %0d\", d[0], d[1]);\n"
+                "    $display(\"%0d %0d %0d %0d\", c[0][0], c[0][1], c[1][0], "
+                "c[1][1]);\n"
+                "    $display(\"%0d %0d\", h.p[0], h.p[1]);\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "5 3 6 3\n6 5 8 7\n3 4 1 2\n6 5\n10 9\n7 7 5 6\n4 3\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

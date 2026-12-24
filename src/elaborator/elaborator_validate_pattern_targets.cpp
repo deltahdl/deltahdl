@@ -174,7 +174,7 @@ ScopeMap ClassConstants(const ClassDecl& cls, const Specialization& spec,
     if (m->kind != ClassMemberKind::kProperty) continue;
     std::optional<int64_t> value;
     if (m->is_param && m->init_expr != nullptr)
-      value = FoldDeclaredParamValue(m->init_expr, m->data_type, constants);
+      value = FoldParamHeldIn64Bits(m->init_expr, m->data_type, constants);
     constants.erase(m->name);
     if (value) constants.emplace(m->name, *value);
   }

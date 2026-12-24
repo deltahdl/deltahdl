@@ -357,3 +357,189 @@ TEST(ArrayPatternKeyElaboration, KeysWithinTheBoundsCoverEveryElement) {
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
 }
+
+TEST(ArrayPatternKeyElaboration,
+     AnIndexKeyIsJudgedByItsValueHoweverItIsWritten) {
+  ElabFixture f;
+  Elaborate(
+      "package pk;\n"
+      "  localparam int K = 1;\n"
+      "  typedef int idx_t;\n"
+      "  function automatic int idx(int n);\n"
+      "    return n;\n"
+      "  endfunction\n"
+      "endpackage\n"
+      "module t;\n"
+      "  localparam int Z = 0, P = 5;\n"
+      "  typedef enum {RED, GREEN} color_t;\n"
+      "  int a0 [2] = '{Z: 1, 0: 2};\n"
+      "  int a1 [2] = '{P: 1, 1: 2};\n"
+      "  int a2 [2] = '{Z: 1, pk::K - 1: 2};\n"
+      "  int a3 [2] = '{Z + 1: 1, pk::K: 2};\n"
+      "  int a4 [2] = '{GREEN: 1, 1: 2};\n"
+      "  int a5 [2] = '{int'(1): 1, 1: 2};\n"
+      "  int a6 [2] = '{pk::K: 1, Z: 2};\n"
+      "  int a7 [2] = '{GREEN: 1, RED: 2};\n"
+      "  int a8 [2] = '{int'(1): 1, pk::idx_t'(0): 2};\n"
+      "  int a9 [2] = '{pk::idx(Z): 1, pk::idx(Z + 1): 2};\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  ExpectErrorsOn(diags, "duplicate index key '0' in array pattern", {11, 13},
+                 "10.9.1");
+  ExpectErrorsOn(diags, "duplicate index key '1' in array pattern",
+                 {14, 15, 16}, "10.9.1");
+  ExpectErrorsOn(diags, "keyed array pattern does not cover all elements",
+                 {11, 12, 13, 14, 15, 16}, "10.9.1");
+  ExpectNoErrorOn(diags, {17, 18, 19, 20});
+}
+
+TEST(ArrayPatternKeyElaboration, ABlocksOwnConstantIsTheIndexItsKeyNames) {
+  ElabFixture f;
+  Elaborate(
+      "module t;\n"
+      "  localparam int Z = 0, P = 5;\n"
+      "  int x [2];\n"
+      "  initial begin\n"
+      "    localparam int Z = 1;\n"
+      "    x = '{Z: 1, 0: 2};\n"
+      "    x = '{Z: 1, 1: 2};\n"
+      "  end\n"
+      "  if (1) begin : g\n"
+      "    localparam int P = 0;\n"
+      "    int y0 [2] = '{P: 1, 1: 2};\n"
+      "    int y1 [2] = '{P: 1, 0: 2};\n"
+      "    initial x = '{P: 1, 1: 2};\n"
+      "    initial x = '{P: 1, 0: 2};\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  ExpectErrorsOn(diags, "duplicate index key '1' in array pattern", {7},
+                 "10.9.1");
+  ExpectErrorsOn(diags, "duplicate index key '0' in array pattern", {12, 14},
+                 "10.9.1");
+  ExpectErrorsOn(diags, "keyed array pattern does not cover all elements",
+                 {7, 12, 14}, "10.9.1");
+  ExpectNoErrorOn(diags, {6, 11, 13});
+}
+
+TEST(ArrayPatternKeyElaboration,
+     AKeyThatASpecializationDecidesIsNoOtherKeysIndex) {
+  ElabFixture f;
+  Elaborate(
+      "package pk;\n"
+      "  function automatic int idx(int n);\n"
+      "    return n;\n"
+      "  endfunction\n"
+      "endpackage\n"
+      "class C #(parameter int N = 1);\n"
+      "  int a [2] = '{N: 1, 1: 2};\n"
+      "  int b [2] = '{N: 1, N: 2};\n"
+      "  int c [2] = '{pk::idx(N): 1, pk::idx(N + 1): 2};\n"
+      "  function void go();\n"
+      "    a = '{N: 1, 1: 2};\n"
+      "    a = '{N: 1, N: 2};\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  C #(0) h;\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  ExpectErrorsOn(diags, "duplicate index key 'N' in array pattern", {8, 12},
+                 "10.9.1");
+  ExpectErrorsOn(diags, "keyed array pattern does not cover all elements",
+                 {8, 12}, "10.9.1");
+  ExpectNoErrorOn(diags, {7, 9, 11});
+}
+
+TEST(ArrayPatternKeyElaboration,
+     KeysThatDifferAboveTheirLow64BitsAreTwoIndexes) {
+  ElabFixture f;
+  Elaborate(
+      "module t;\n"
+      "  typedef bit [99:0] wide_t;\n"
+      "  localparam string S = \"abcdefghi\", T = \"bbcdefghi\";\n"
+      "  localparam wide_t W = 100'h1_0000_0000_0000_0000;\n"
+      "  int a0 [string] = '{\"abcdefghi\": 1, \"bbcdefghi\": 2};\n"
+      "  int a1 [string] = '{S: 1, T: 2};\n"
+      "  int a2 [string] = '{S: 1, \"abcdefghi\": 2};\n"
+      "  int a3 [string] = '{\"ab\": 1, \"ab\": 2};\n"
+      "  int a4 [wide_t] = '{W: 1, 100'h2_0000_0000_0000_0000: 2};\n"
+      "  int a5 [wide_t] = '{W: 1, 100'h1_0000_0000_0000_0000: 2};\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  ExpectErrorsOn(diags,
+                 "duplicate index key ''h616263646566676869' in array pattern",
+                 {7}, "10.9.1");
+  ExpectErrorsOn(diags, "duplicate index key '24930' in array pattern", {8},
+                 "10.9.1");
+  ExpectErrorsOn(diags,
+                 "duplicate index key ''h10000000000000000' in array pattern",
+                 {10}, "10.9.1");
+  ExpectNoErrorOn(diags, {5, 6, 9});
+}
+
+TEST(ArrayPatternKeyElaboration, ACastKeyIsNoTypeKey) {
+  ElabFixture f;
+  Elaborate(
+      "module t;\n"
+      "  typedef struct { int a; int c; } s_t;\n"
+      "  s_t s0 = '{int'(1): 5, default: 0};\n"
+      "  s_t s1 = '{int: 5, default: 0};\n"
+      "  byte b [2];\n"
+      "  int r [2];\n"
+      "  int m [2][2];\n"
+      "  initial begin\n"
+      "    m = '{int'(0): r, int'(1): b};\n"
+      "    m = '{int'(0): r, int'(1): r};\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  ExpectErrorsOn(diags, "'int' is not a member of the struct", {3}, "10.9.2");
+  ExpectErrorsOn(
+      diags,
+      "array item 'b' does not match the element type of the target array", {9},
+      "10.9.1");
+  ExpectNoErrorOn(diags, {4, 10});
+}
+
+TEST(ArrayPatternKeyElaboration, AScopesOwnLongStringsAreTwoIndexes) {
+  ElabFixture f;
+  Elaborate(
+      "module t;\n"
+      "  localparam string S = \"a\";\n"
+      "  int x [string];\n"
+      "  class C;\n"
+      "    localparam string A = \"abcdefghi\";\n"
+      "    localparam string B = \"bbcdefghi\";\n"
+      "    int p [string] = '{A: 1, B: 2};\n"
+      "    int q [string] = '{A: 1, A: 2};\n"
+      "    function void go();\n"
+      "      p = '{A: 1, B: 2};\n"
+      "      p = '{B: 1, B: 2};\n"
+      "    endfunction\n"
+      "  endclass\n"
+      "  initial begin\n"
+      "    localparam string S = \"b\";\n"
+      "    localparam string A = \"abcdefghi\";\n"
+      "    localparam string B = \"bbcdefghi\";\n"
+      "    x = '{S: 1, \"a\": 2};\n"
+      "    x = '{S: 1, \"b\": 2};\n"
+      "    x = '{A: 1, B: 2};\n"
+      "    x = '{A: 1, A: 2};\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  ExpectErrorsOn(diags, "duplicate index key 'A' in array pattern", {8, 21},
+                 "10.9.1");
+  ExpectErrorsOn(diags, "duplicate index key 'B' in array pattern", {11},
+                 "10.9.1");
+  ExpectErrorsOn(diags, "duplicate index key '98' in array pattern", {19},
+                 "10.9.1");
+  ExpectNoErrorOn(diags, {7, 10, 18, 20});
+}

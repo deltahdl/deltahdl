@@ -39,7 +39,7 @@ ScopeMap BodyDeclScopes::ConstantsWithin(const ScopeMap& outer) const {
   for (const Decl& decl : decls_) {
     std::optional<int64_t> value;
     if (decl.constant != nullptr)
-      value = FoldDeclaredParamValue(decl.constant, *decl.type, constants);
+      value = FoldParamHeldIn64Bits(decl.constant, *decl.type, constants);
     constants.erase(decl.name);
     if (value) constants.emplace(decl.name, *value);
   }
