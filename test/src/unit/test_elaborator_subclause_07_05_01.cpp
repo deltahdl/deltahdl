@@ -181,11 +181,11 @@ TEST(DynamicArrayNewValidation, NewSizesEnumsAndChandlesHoweverTheyAreNamed) {
       "  typedef chandle c_t;\n"
       "  typedef c_t cd_t [];\n"
       "  e_t e []; ed_t t1 = new[2]; own_t t2; c_t c []; cd_t t3;\n"
-      "  chandle r [2][];\n"
+      "  chandle r [2][]; own_t n [2];\n"
       "  initial begin\n"
       "    e_t l [];\n"
       "    l = new[1]; e = new[2]; t1 = new[3]; t2 = new[2];\n"
-      "    c = new[2]; t3 = new[1]; r[0] = new[4];\n"
+      "    c = new[2]; t3 = new[1]; r[0] = new[4]; n[1] = new[2];\n"
       "  end\n"
       "  function void g(); e_t m []; m = new[2]; endfunction\n"
       "endmodule\n",
@@ -202,7 +202,7 @@ TEST(DynamicArrayNewValidation, NewOnASingleEnumOrChandleIsReported) {
       "  typedef e_t ed_t [];\n"
       "  typedef enum {C, D} own_t [];\n"
       "  e_t e; enum {F, G} w; chandle h; c_t c; ed_t d; own_t o; c2_t v;\n"
-      "  e_t i = new[2];\n"
+      "  own_t p [2]; e_t i = new[2];\n"
       "  initial begin\n"
       "    e = new[2];\n"
       "    w = new[2];\n"
@@ -213,6 +213,7 @@ TEST(DynamicArrayNewValidation, NewOnASingleEnumOrChandleIsReported) {
       "    begin automatic e_t b = new[2]; end\n"
       "    for (e_t k = new[2]; k == A; ) ;\n"
       "    v[0] = new[2];\n"
+      "    p[1][0] = new[2];\n"
       "  end\n"
       "  function e_t g(); return new[2]; endfunction\n"
       "endmodule\n",
@@ -225,7 +226,7 @@ TEST(DynamicArrayNewValidation, NewOnASingleEnumOrChandleIsReported) {
   for (const Place& place :
        {Place{"i", 7}, Place{"e", 9}, Place{"w", 10}, Place{"h", 11},
         Place{"c", 12}, Place{"d", 13}, Place{"o", 14}, Place{"b", 15},
-        Place{"k", 16}, Place{"v", 17}}) {
+        Place{"k", 16}, Place{"v", 17}, Place{"p", 18}}) {
     EXPECT_TRUE(ReportedError(
         diags, std::string(place.name) + "', which is neither a dynamic array",
         place.line, "7.5.1"))
@@ -238,7 +239,7 @@ TEST(DynamicArrayNewValidation, NewOnASingleEnumOrChandleIsReported) {
         << d.loc.line;
   }
   EXPECT_TRUE(ReportedError(
-      diags, "integer returned from enum function 'g' without cast", 19,
+      diags, "integer returned from enum function 'g' without cast", 20,
       "6.19.3"));
 }
 
