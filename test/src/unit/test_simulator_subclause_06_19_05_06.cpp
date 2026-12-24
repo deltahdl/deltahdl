@@ -537,4 +537,45 @@ TEST(EnumNameMethod, AnEnumVariableReachedHierarchicallyHasItsMethods) {
   EXPECT_EQ(out, "N M\n");
 }
 
+TEST(EnumNameMethod, ANameIsAStringUnderAnUnknownCondition) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef enum {RED, GREEN} color_t;\n"
+                       "  color_t e = GREEN, same = GREEN, bad;\n"
+                       "  logic c = 1'bx;\n"
+                       "  string r;\n"
+                       "  initial begin\n"
+                       "    bad = color_t'(9);\n"
+                       "    r = c ? e.name() : \"zz\"; $write(\"[%s]\", r);\n"
+                       "    r = c ? \"zz\" : e.name(); $write(\"[%s]\", r);\n"
+                       "    r = c ? bad.name() : \"zz\"; $write(\"[%s]\", r);\n"
+                       "    r = c ? e.name() : same.name();\n"
+                       "    $display(\"[%s]\", r);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "[][][][GREEN]\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(EnumNameMethod, ANameIsAStringInEveryExpressionThatTakesOne) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  typedef enum {RED, GREEN} color_t;\n"
+                 "  color_t e = GREEN, bad;\n"
+                 "  initial begin\n"
+                 "    bad = color_t'(9);\n"
+                 "    $display(\"%s %p\", {e.name(), \"!\"}, e.name());\n"
+                 "    $display(\"%0d %0d %0d\", e.name().len(),\n"
+                 "             e.next().name().len(), bad.name().len());\n"
+                 "    $display(\"%b%b\", e.name() < \"H\",\n"
+                 "             bad.name() == \"\");\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "GREEN! \"GREEN\"\n5 3 0\n11\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

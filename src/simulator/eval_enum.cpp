@@ -176,6 +176,7 @@ static bool DispatchEnumMethod(std::string_view method,
   }
   if (method == "name") {
     out = EnumName(args.info, args.current, args.arena);
+    out.is_string = true;
     return true;
   }
   return false;
