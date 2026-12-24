@@ -102,6 +102,35 @@ static void CountRuleProductions(const Stmt* stmt, const RsProd& prod,
   }
 }
 
+static Variable* CreateRuleProductionVariable(const RuleProductionSlot& slot,
+                                              uint32_t width, SimContext& ctx,
+                                              Arena& arena,
+                                              std::string_view* created_name) {
+  if (slot.total > 1) {
+    auto name = std::string(slot.name) + "[" + std::to_string(slot.idx) + "]";
+    const std::string& interned = *arena.Create<std::string>(std::move(name));
+    *created_name = interned;
+    return ctx.CreateLocalVariable(interned, width);
+  }
+  *created_name = slot.name;
+  return ctx.CreateLocalVariable(slot.name, width);
+}
+
+void StoreRuleProductionValue(const RuleProductionSlot& slot,
+                              const RsProduction* child,
+                              const Logic4Vec& ret_value, SimContext& ctx,
+                              Arena& arena) {
+  uint32_t w = DeclaredTypeWidth(child->return_type, ctx);
+  if (w == 0) w = ret_value.width;
+  if (w == 0 && !ProductionReturnsString(child)) w = 32;
+  std::string_view created_name;
+  Variable* var =
+      CreateRuleProductionVariable(slot, w, ctx, arena, &created_name);
+  var->is_signed = DeclaredTypeIsSigned(child->return_type, ctx);
+  var->value = ret_value;
+  if (ProductionReturnsString(child)) ctx.RegisterStringVariable(created_name);
+}
+
 static void RegisterRuleValueArrays(const Stmt* stmt,
                                     const RuleValueCapture& cap,
                                     SimContext& ctx) {
@@ -116,6 +145,12 @@ static void RegisterRuleValueArrays(const Stmt* stmt,
     info.elem_is_signed = DeclaredTypeIsSigned(child->return_type, ctx);
     info.elem_width = w ? w : (ProductionReturnsString(child) ? 0 : 32);
     ctx.RegisterLocalArray(kName, info);
+    for (int idx = 1; idx <= kN; ++idx) {
+      StoreRuleProductionValue(
+          {.name = kName, .idx = idx, .total = kN}, child,
+          MakeLogic4VecVal(ctx.GetArena(), info.elem_width, 0), ctx,
+          ctx.GetArena());
+    }
   }
 }
 
@@ -152,35 +187,6 @@ RuleProductionSlot SlotForAppearance(const RuleValueCapture* cap,
   auto total = cap->total.find(name);
   return RuleProductionSlot{name, ord->second,
                             total == cap->total.end() ? 1 : total->second};
-}
-
-static Variable* CreateRuleProductionVariable(const RuleProductionSlot& slot,
-                                              uint32_t width, SimContext& ctx,
-                                              Arena& arena,
-                                              std::string_view* created_name) {
-  if (slot.total > 1) {
-    auto name = std::string(slot.name) + "[" + std::to_string(slot.idx) + "]";
-    const std::string& interned = *arena.Create<std::string>(std::move(name));
-    *created_name = interned;
-    return ctx.CreateLocalVariable(interned, width);
-  }
-  *created_name = slot.name;
-  return ctx.CreateLocalVariable(slot.name, width);
-}
-
-void StoreRuleProductionValue(const RuleProductionSlot& slot,
-                              const RsProduction* child,
-                              const Logic4Vec& ret_value, SimContext& ctx,
-                              Arena& arena) {
-  uint32_t w = DeclaredTypeWidth(child->return_type, ctx);
-  if (w == 0) w = ret_value.width;
-  if (w == 0 && !ProductionReturnsString(child)) w = 32;
-  std::string_view created_name;
-  Variable* var =
-      CreateRuleProductionVariable(slot, w, ctx, arena, &created_name);
-  var->is_signed = DeclaredTypeIsSigned(child->return_type, ctx);
-  var->value = ret_value;
-  if (ProductionReturnsString(child)) ctx.RegisterStringVariable(created_name);
 }
 
 }  // namespace delta

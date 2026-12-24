@@ -113,4 +113,33 @@ TEST(ValuePassingRun, TheClausesGenQueueGrammarFillsABoundedQueue) {
   EXPECT_EQ(out, "1 1 1\n");
 }
 
+TEST(ValuePassingRun, AnAppearanceNotGeneratedStillHasItsElement) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  int c, a [2], q [$], e [$];\n"
+                 "  string s [$];\n"
+                 "  initial for (c = 0; c < 2; c++) begin\n"
+                 "    randsequence( A )\n"
+                 "      A : B C S ;\n"
+                 "      B : if (c) D(5) else D(20) { q = {D, 9}; a = D; } ;\n"
+                 "      C : case (c) 0 : D(7); 1 : D(8); endcase\n"
+                 "          { e = {D, 9}; } ;\n"
+                 "      S : if (c) T(\"first of two\") else T(\"the second\")\n"
+                 "          { s = {T, \"end\"}; } ;\n"
+                 "      int D (int prm) : { return prm; } ;\n"
+                 "      string T (string prm) : { return prm; } ;\n"
+                 "    endsequence\n"
+                 "    $display(\"%0d %0d %0d %0d\", q.size(), q[1 - c], q[2], "
+                 "a[1 - c]);\n"
+                 "    $display(\"%0d %0d %0d\", e.size(), e[c], e[2]);\n"
+                 "    $display(\"%0d %s %s\", s.size(), s[1 - c], s[2]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "3 20 9 20\n3 7 9\n3 the second end\n"
+      "3 5 9 5\n3 8 9\n3 first of two end\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
