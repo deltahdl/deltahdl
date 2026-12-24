@@ -67,7 +67,7 @@ session and the files are recalled by relevance.
 - [Platform and release jobs are parked](platform-builds-wait-on-the-coverage-gates.md) — they sit in `deltahdl.yml.bak` by the user's choice; never move them back or propose it, and let nothing wait on them.
 - [Never weakening a gate](never-weakening-a-gate.md) — fix a red gate in the code: no lowered threshold, disabled check, exempted name or `continue-on-error`.
 - [The test clang-tidy config mirrors the source one](clang-tidy-test-config-mirrors-src.md) — change `etc/clang_tidy/src.yml` and `test_src.yml` together.
-- [Local tidy naming warnings](local-tidy-naming-warnings.md) — since LLVM 23 every "local constant" naming warning, structured bindings included, fails CI; none is local noise, and only the user exempts a name in the config.
+- [Local tidy naming warnings](local-tidy-naming-warnings.md) — since LLVM 23 every "invalid case style" warning, structured bindings included, fails CI; in a template no name of a binding passes, so read `entry.first` and `entry.second`; only the user exempts a name in the config.
 
 ## Rules delivery
 
