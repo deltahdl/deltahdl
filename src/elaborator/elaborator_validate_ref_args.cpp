@@ -57,8 +57,8 @@ void CheckRefEquivalence(const RefBinding& b, DiagEngine& diag) {
 }
 
 void CheckRefPackedSelect(const RefBinding& b, DiagEngine& diag) {
-  if (b.actual->kind != ExprKind::kSelect || b.actual->base != b.root ||
-      b.decl.unpacked)
+  if (b.actual->kind != ExprKind::kSelect || b.actual->index_end != nullptr ||
+      b.actual->base != b.root || b.decl.unpacked)
     return;
   diag.Error(b.actual->range.start,
              std::format("a select of packed '{}' cannot be passed by "
@@ -97,14 +97,41 @@ void CheckRefCall(const Expr* call, const RefScope& scope,
   }
 }
 
+void CheckRefRanges(const Expr* call, const FuncDecls& callees,
+                    DiagEngine& diag) {
+  const auto kFound = callees.find(call->callee);
+  if (kFound == callees.end()) return;
+  const ModuleItem* func = kFound->second;
+  const size_t kPositional = call->args.size() - call->arg_names.size();
+  for (size_t i = 0; i < func->func_args.size(); ++i) {
+    const FunctionArg& formal = func->func_args[i];
+    if (formal.direction != Direction::kRef) continue;
+    const int kAt = ResolveActualArgIndex(call, i, formal.name, kPositional);
+    const Expr* actual =
+        kAt < 0 ? nullptr : call->args[static_cast<size_t>(kAt)];
+    if (actual == nullptr || actual->kind != ExprKind::kSelect ||
+        actual->index_end == nullptr)
+      continue;
+    diag.Error(actual->range.start,
+               std::format("a slice or part-select cannot be passed by "
+                           "reference to argument '{}' of '{}'",
+                           formal.name, func->name),
+               Subclause("13.5.2"));
+  }
+}
+
 struct RefWalk {
   const FuncDecls& funcs;
+  const FuncDecls& callees;
   DiagEngine& diag;
 };
 
 void WalkRefExpr(const Expr* e, const RefScope& scope, const RefWalk& w) {
   if (e == nullptr) return;
-  if (e->kind == ExprKind::kCall) CheckRefCall(e, scope, w.funcs, w.diag);
+  if (e->kind == ExprKind::kCall) {
+    CheckRefCall(e, scope, w.funcs, w.diag);
+    CheckRefRanges(e, w.callees, w.diag);
+  }
   ForEachExprChild(e, [&](const Expr* child) { WalkRefExpr(child, scope, w); });
 }
 
@@ -136,12 +163,14 @@ void WalkRefSubroutine(const ModuleItem* item, RefScope scope,
 
 void Elaborator::ValidateRefArgActuals(const ModuleDecl* decl) {
   RefScope module_scope;
+  FuncDecls callees = func_decls_;
   for (const ModuleItem* item : decl->items) {
+    if (item->kind == ModuleItemKind::kTaskDecl) callees[item->name] = item;
     if (item->kind == ModuleItemKind::kVarDecl && !item->name.empty())
       module_scope[item->name] =
           RefDecl{&item->data_type, !item->unpacked_dims.empty(), false, false};
   }
-  const RefWalk kWalk{func_decls_, diag_};
+  const RefWalk kWalk{.funcs = func_decls_, .callees = callees, .diag = diag_};
   for (const ModuleItem* item : decl->items) {
     if (IsProceduralItemKind(item->kind)) {
       RefScope scope = module_scope;

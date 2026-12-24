@@ -333,7 +333,7 @@ static ActualValue ResolveArgValue(const FunctionArg& param, const Expr* actual,
 static bool TryBindFixedArrayElementRef(const Expr* call_arg,
                                         std::string_view param_name,
                                         SimContext& ctx, Arena& arena) {
-  if (!SelectsFromAName(call_arg) || call_arg->index_end) return false;
+  if (!SelectsFromAName(call_arg)) return false;
   Variable* elem = nullptr;
   {
     CalleeScopeAside aside(ctx);

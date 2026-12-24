@@ -1,9 +1,13 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
+#include <format>
 #include <initializer_list>
 #include <string>
+#include <string_view>
 #include <utility>
 
+#include "common/diagnostic.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
@@ -576,6 +580,79 @@ TEST(PassByRefValidation, AConstRefWriteIsReportedInEveryStatementHoldingIt) {
        {"1: data = 4",
         "cannot write to const ref argument 'data' in subroutine 't'"}},
       "13.5.2");
+}
+
+constexpr const char* kRangeActuals[] = {
+    "a[0:1]",   "a[1+:2]", "a[2-:2]", "d[0:1]",   "q[0:1]",   "o.a[0:1]",
+    "s.a[2:3]", "v[3:0]",  "v[1+:4]", "o.v[3:0]", "s.v[7:4]", "b[0][3:0]",
+};
+constexpr const char* kSingleActuals[] = {
+    "a[1]", "d[0]", "q[0]", "g[1][2]", "o.a[3]", "s.a[0]", "i",
+};
+
+size_t CountReports(const ElabFixture& f, std::string_view message) {
+  return f.diag.Diagnostics().Count([message](const Diagnostic& diag) {
+    return diag.message.contains(message);
+  });
+}
+
+std::string RangeSrc(const char* callee, const std::string& calls) {
+  return std::format(
+      "class C; int a [4]; logic [7:0] v; endclass\n"
+      "module m;\n"
+      "  typedef struct {{ int a [4]; logic [7:0] v; }} S;\n"
+      "  int a [4], d [], q [$], g [2][3], i;\n"
+      "  logic [7:0] v, b [2];\n"
+      "  C o = new;\n"
+      "  S s;\n"
+      "{}"
+      "  initial begin\n"
+      "{}"
+      "  end\n"
+      "endmodule\n",
+      callee, calls);
+}
+
+TEST(PassByRefValidation, ASliceOrPartSelectIsReportedOnceWhateverItIsOf) {
+  for (const char* callee :
+       {"  function automatic void s2(ref int x, input int k = 0);\n"
+        "  endfunction\n",
+        "  task automatic s2(const ref int x, input int k = 0); endtask\n"}) {
+    for (const char* actual : kRangeActuals) {
+      for (const std::string& call :
+           {std::format("s2({});", actual), std::format("s2({}, 1);", actual),
+            std::format("s2(.k(1), .x({}));", actual)}) {
+        const std::string kSrc =
+            RangeSrc(callee, std::format("    {}\n", call));
+        ElabFixture f;
+        ElaborateSrc(kSrc, f);
+        EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                                  "a slice or part-select cannot be passed by "
+                                  "reference to argument 'x' of 's2'",
+                                  LineHolding(kSrc, call), "13.5.2"))
+            << kSrc;
+        EXPECT_EQ(CountReports(f, "by reference"), 1u) << kSrc;
+      }
+    }
+  }
+}
+
+TEST(PassByRefValidation, AnElementOrRowBesideASliceIsAccepted) {
+  for (const char* callee :
+       {"  function automatic void s2(ref int x, input int k = 0);\n"
+        "  endfunction\n"
+        "  function automatic void row(ref int x [3]); endfunction\n"
+        "  function automatic void any(ref int x = i, input int k = 0);\n"
+        "  endfunction\n",
+        "  task automatic s2(ref int x, input int k = 0); endtask\n"
+        "  task automatic row(ref int x [3]); endtask\n"
+        "  task automatic any(ref int x = i, input int k = 0); endtask\n"}) {
+    std::string calls = "    row(g[1]); any(); any(.k(1)); any(, 1);\n";
+    for (const char* actual : kSingleActuals) {
+      calls += std::format("    s2({0}); s2(.k(1), .x({0}));\n", actual);
+    }
+    ExpectAccepted(RangeSrc(callee, calls));
+  }
 }
 
 }  // namespace
