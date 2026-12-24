@@ -709,6 +709,67 @@ TEST(KeyedElementAssignment, KeysFillOneElementInEachPlaceItIsDeclared) {
       "5 6\n9 8 3 3\n4 3 1 2\n");
 }
 
+struct ArrayOfPairs {
+  std::string_view declared;
+  std::string_view made;
+  std::string_view element;
+};
+
+std::string KeyedAssignments(const ArrayOfPairs& array) {
+  return std::format(
+      "    {0}\n"
+      "    {1} = '{{1: 5, 0: 6}};\n"
+      "    $display(\"%0d %0d\", {1}[0], {1}[1]);\n"
+      "    {1} = '{{int: 7, 1: 8}};\n"
+      "    $display(\"%0d %0d\", {1}[0], {1}[1]);\n"
+      "    {1} = '{{0: 3, default: 4}};\n"
+      "    $display(\"%0d %0d\", {1}[0], {1}[1]);\n",
+      array.made, array.element);
+}
+
+TEST(KeyedElementAssignment, EachKeyFillsAnElementOfEachArrayInABlockToo) {
+  for (const ArrayOfPairs& array :
+       {ArrayOfPairs{.declared = "int c [$][2];",
+                     .made = "c.push_back('{0, 0});",
+                     .element = "c[0]"},
+        ArrayOfPairs{.declared = "int c [][2];",
+                     .made = "c = new[1];",
+                     .element = "c[0]"},
+        ArrayOfPairs{.declared = "int c [string][2];",
+                     .made = "",
+                     .element = "c[\"k\"]"}}) {
+    const std::string kBody = KeyedAssignments(array);
+    for (const std::string& src :
+         {std::format("module t;\n"
+                      "  {}\n"
+                      "  initial begin\n{}  end\n"
+                      "endmodule\n",
+                      array.declared, kBody),
+          std::format("module t;\n"
+                      "  initial begin\n"
+                      "    automatic {}\n{}"
+                      "  end\n"
+                      "endmodule\n",
+                      array.declared, kBody),
+          std::format("module t;\n"
+                      "  initial begin : b\n"
+                      "    static {}\n{}"
+                      "  end\n"
+                      "endmodule\n",
+                      array.declared, kBody),
+          std::format("module t;\n"
+                      "  function automatic void put();\n"
+                      "    {}\n{}"
+                      "  endfunction\n"
+                      "  initial put();\n"
+                      "endmodule\n",
+                      array.declared, kBody)}) {
+      SCOPED_TRACE(src);
+      ExpectRunPrints(src, "6 5\n7 8\n3 4\n");
+    }
+  }
+}
+
 TEST(ReplicatedPatternToQueue, EachRepeatedItemIsAnElement) {
   ExpectRunPrints(
       "module t;\n"
