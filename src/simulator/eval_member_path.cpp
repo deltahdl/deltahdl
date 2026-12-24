@@ -515,10 +515,8 @@ static Logic4Vec* QueueElementSlot(const Expr* element, SimContext& ctx) {
   Arena& arena = ctx.GetArena();
   QueueObject* queue = FindQueueOfBase(element->base, ctx, arena, nullptr);
   if (queue == nullptr) return nullptr;
-  const Logic4Vec kIndex = EvalExpr(element->index, ctx, arena);
-  if (HasUnknownBits(kIndex) || kIndex.ToUint64() >= queue->elements.size())
-    return nullptr;
-  return &queue->elements[kIndex.ToUint64()];
+  const auto kPos = HeldQueuePosition(element->index, *queue, ctx, arena);
+  return kPos ? &queue->elements[*kPos] : nullptr;
 }
 
 static bool ElementStructRoot(const Expr* access, SimContext& ctx,

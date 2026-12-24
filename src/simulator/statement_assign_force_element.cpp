@@ -108,12 +108,10 @@ static void ForgetEmptyElementDrive(const ContainerElement& elem) {
 static bool ResolveQueueElement(const Expr* lhs, QueueObject* q,
                                 SimContext& ctx, Arena& arena,
                                 ContainerElement& out) {
-  bool idx_xz = false;
-  int64_t idx = QueueElementIndex(lhs->index, q, ctx, arena, &idx_xz);
-  if (idx_xz) return false;
-  if (idx < 0 || idx >= static_cast<int64_t>(q->elements.size())) return false;
+  const auto kPos = HeldQueuePosition(lhs->index, *q, ctx, arena);
+  if (!kPos) return false;
   out.queue = q;
-  out.queue_id = q->element_ids[static_cast<size_t>(idx)];
+  out.queue_id = q->element_ids[*kPos];
   out.elem_width = q->elem_width;
   return true;
 }

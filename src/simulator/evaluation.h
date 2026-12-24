@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <iosfwd>
 #include <optional>
@@ -86,6 +87,12 @@ inline constexpr int64_t kBeyondEveryBound =
 int64_t SelectBoundValue(const Logic4Vec& val);
 
 int64_t LongintValue(const Logic4Vec& val);
+
+int64_t QueueElementIndex(const Expr* index, const QueueObject* q,
+                          SimContext& ctx, Arena& arena, bool* has_xz);
+
+std::optional<size_t> HeldQueuePosition(const Expr* index, const QueueObject& q,
+                                        SimContext& ctx, Arena& arena);
 
 Logic4Vec NonexistentQueueElement(const QueueObject* q, Arena& arena);
 

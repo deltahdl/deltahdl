@@ -42,9 +42,6 @@
 
 namespace delta {
 
-static int64_t EvalQueueIndex(const Expr* expr, QueueObject* q, SimContext& ctx,
-                              Arena& arena, bool* has_xz);
-
 uint32_t PatternKeyIndex(const Expr* key, SimContext& ctx, Arena& arena) {
   return static_cast<uint32_t>(EvalExpr(key, ctx, arena).ToUint64());
 }
@@ -706,7 +703,7 @@ bool TryQueueIndexedWrite(const Expr* lhs, const Logic4Vec& rhs_val,
   QueueObject* q = kWritten.Get();
   if (!q) return false;
   bool idx_xz = false;
-  auto idx = EvalQueueIndex(lhs->index, q, ctx, arena, &idx_xz);
+  auto idx = QueueElementIndex(lhs->index, q, ctx, arena, &idx_xz);
   if (kWritten.IsIgnored()) return true;
   auto sz = static_cast<int64_t>(q->elements.size());
 
@@ -731,29 +728,6 @@ bool TryQueueIndexedWrite(const Expr* lhs, const Logic4Vec& rhs_val,
   return true;
 }
 
-static int64_t EvalQueueIndex(const Expr* expr, QueueObject* q, SimContext& ctx,
-                              Arena& arena, bool* has_xz = nullptr) {
-  ctx.PushScope();
-  auto* dv = ctx.CreateLocalVariable("$", 32);
-  int64_t last =
-      q->elements.empty() ? 0 : static_cast<int64_t>(q->elements.size()) - 1;
-  dv->value = MakeLogic4VecVal(arena, 32, static_cast<uint64_t>(last));
-  auto val = EvalExpr(expr, ctx, arena);
-  ctx.PopScope();
-  if (has_xz) *has_xz = HasUnknownBits(val);
-  uint64_t raw = val.ToUint64();
-  if (val.width > 0 && val.width < 64) {
-    uint64_t sign = uint64_t{1} << (val.width - 1);
-    if (raw & sign) raw |= ~uint64_t{0} << val.width;
-  }
-  return q->PositionOf(static_cast<int64_t>(raw));
-}
-
-int64_t QueueElementIndex(const Expr* index, QueueObject* q, SimContext& ctx,
-                          Arena& arena, bool* has_xz) {
-  return EvalQueueIndex(index, q, ctx, arena, has_xz);
-}
-
 namespace {
 struct SliceBounds {
   int64_t first;
@@ -765,11 +739,12 @@ struct SliceBounds {
 static SliceBounds SlicePositionBounds(const Expr* expr, QueueObject* q,
                                        SimContext& ctx, Arena& arena) {
   bool first_xz = false;
-  const int64_t kFirst = EvalQueueIndex(expr->index, q, ctx, arena, &first_xz);
+  const int64_t kFirst =
+      QueueElementIndex(expr->index, q, ctx, arena, &first_xz);
   if (!expr->is_part_select_plus && !expr->is_part_select_minus) {
     bool last_xz = false;
     const int64_t kLast =
-        EvalQueueIndex(expr->index_end, q, ctx, arena, &last_xz);
+        QueueElementIndex(expr->index_end, q, ctx, arena, &last_xz);
     return {.first = kFirst, .last = kLast, .unknown = first_xz || last_xz};
   }
   const auto kWidth =
@@ -810,12 +785,8 @@ static bool CollectFromQueueElem(const Expr* expr, SimContext& ctx,
     return false;
   auto* q = FindQueueOfBase(expr->base, ctx, arena);
   if (!q) return false;
-  bool idx_xz = false;
-  auto idx = EvalQueueIndex(expr->index, q, ctx, arena, &idx_xz);
-  if (idx_xz || idx < 0 || static_cast<size_t>(idx) >= q->elements.size())
-    out.push_back(NonexistentQueueElement(q, arena));
-  else
-    out.push_back(q->elements[static_cast<size_t>(idx)]);
+  const auto kPos = HeldQueuePosition(expr->index, *q, ctx, arena);
+  out.push_back(kPos ? q->elements[*kPos] : NonexistentQueueElement(q, arena));
   return true;
 }
 

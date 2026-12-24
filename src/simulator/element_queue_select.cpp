@@ -112,23 +112,18 @@ QueueObject* OfQueueElement(QueueObject* outer, const Expr* sel,
                             const RowSearch& search) {
   SimContext& ctx = search.ctx;
   const size_t kSize = outer->elements.size();
-  ctx.PushScope();
-  auto* last = ctx.CreateLocalVariable("$", 32);
-  last->value = MakeLogic4VecVal(search.arena, 32, kSize == 0 ? 0 : kSize - 1);
-  const Logic4Vec kIdx = EvalExpr(sel->index, ctx, search.arena);
-  ctx.PopScope();
-  const bool kUnknown = HasUnknownBits(kIdx);
-  const auto kPos =
-      static_cast<uint64_t>(outer->PositionOf(SelectBoundValue(kIdx)));
-  if (!kUnknown && kPos < kSize)
+  bool unknown = false;
+  const auto kPos = static_cast<uint64_t>(
+      QueueElementIndex(sel->index, outer, ctx, search.arena, &unknown));
+  if (!unknown && kPos < kSize)
     return ElementQueueAtPos(outer, kPos, search.arena);
   return NoteMissing(
       search, {.holder = outer,
                .queue = DefaultElementQueue(*outer, search.arena),
                .at = {.index = sel->index,
                       .kind = IndexedKindOf(*outer),
-                      .unknown = kUnknown},
-               .appends = !kUnknown && kPos == kSize && outer->GrowsByWrite()});
+                      .unknown = unknown},
+               .appends = !unknown && kPos == kSize && outer->GrowsByWrite()});
 }
 
 std::string FixedRootKey(const Expr* root) {

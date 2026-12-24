@@ -522,4 +522,81 @@ TEST(QueueOps, DollarIndexedStatementsWriteLastAndAppend) {
   EXPECT_EQ(out, "4 1 2 9 4\n");
 }
 
+TEST(QueueOps, DollarPlusOneOfAnEmptyQueueIsItsFirstPosition) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  class C; int q [$]; endclass\n"
+                 "  int q [$], g [$], qq [$][$], aq [int][$];\n"
+                 "  longint n = 1;\n"
+                 "  C c = new;\n"
+                 "  initial begin\n"
+                 "    q[$+1] = 4; q[$+1] = 5;\n"
+                 "    g[$+n] = 6;\n"
+                 "    qq[$+1][$+1] = 7;\n"
+                 "    aq[3][$+1] = 8;\n"
+                 "    c.q[$+1] = 9;\n"
+                 "    $display(\"%p %p %p %p %p\", q, g, qq, aq[3], c.q);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "'{4, 5} '{6} '{'{7}} '{8} '{9}\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(QueueOps, DollarOfAnEmptyQueueNamesNoElement) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  logic [3:0] q [$];\n"
+                 "  int e [$], s [$] = '{1};\n"
+                 "  initial begin\n"
+                 "    q[$] = 4'h1;\n"
+                 "    s = e[0:$];\n"
+                 "    $display(\"%0d %b %0d\", q.size(), q[$], s.size());\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "0 xxxx 0\n");
+  EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
+                              "queue write index out of bounds", 5, "7.10.1"));
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(QueueOps, AnElementNamedFromTheLastIsPassedByRef) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int q [$] = '{1, 2, 3};\n"
+                       "  function automatic void bump(ref int a);\n"
+                       "    a += 10;\n"
+                       "  endfunction\n"
+                       "  initial begin\n"
+                       "    bump(q[$]); bump(q[$-1]);\n"
+                       "    $display(\"%p\", q);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "'{1, 12, 13}\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(QueueOps, AnUnsignedIndexWithItsTopBitSetCountsUpFromTheFirst) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int q [$] = '{1, 2, 3, 4}, s [$], w [$];\n"
+                       "  bit b = 1;\n"
+                       "  bit [1:0] i = 2;\n"
+                       "  initial begin\n"
+                       "    q[b] = 7;\n"
+                       "    q[i] = 8;\n"
+                       "    s = q[b:i];\n"
+                       "    w = {q[i], q[b]};\n"
+                       "    $display(\"%p %p %p\", q, s, w);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "'{1, 7, 8, 4} '{7, 8} '{8, 7}\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

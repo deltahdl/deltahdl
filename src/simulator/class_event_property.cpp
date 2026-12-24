@@ -130,12 +130,9 @@ static bool EventElementKey(const Expr* expr, SimContext& ctx, Arena& arena,
 
 static Variable* QueueEventElement(const QueueObject& q, const Expr* select,
                                    SimContext& ctx, Arena& arena) {
-  Logic4Vec index = EvalExpr(select->index, ctx, arena);
-  uint64_t i = index.ToUint64();
-  if (!q.holds_events || !index.IsKnown() || i >= q.elements.size()) {
-    return nullptr;
-  }
-  return ctx.EventOfIdentity(q.elements[i].ToUint64());
+  if (!q.holds_events) return nullptr;
+  const auto kPos = HeldQueuePosition(select->index, q, ctx, arena);
+  return kPos ? ctx.EventOfIdentity(q.elements[*kPos].ToUint64()) : nullptr;
 }
 
 static Variable* NewAssocEventElement(std::string key, SimContext& ctx,

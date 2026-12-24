@@ -67,17 +67,26 @@ int64_t SelectBoundValue(const Logic4Vec& val) {
   return HeldInSixtyFourBits(val) ? LongintValue(val) : kBeyondEveryBound;
 }
 
-static uint64_t ResolveQueueIdx(const Expr* idx_expr, QueueObject* q,
-                                SimContext& ctx, Arena& arena,
-                                bool* has_xz = nullptr) {
+int64_t QueueElementIndex(const Expr* index, const QueueObject* q,
+                          SimContext& ctx, Arena& arena, bool* has_xz) {
   ctx.PushScope();
-  auto* dv = ctx.CreateLocalVariable("$", 32);
-  uint64_t last = q->elements.empty() ? 0 : q->elements.size() - 1;
-  dv->value = MakeLogic4VecVal(arena, 32, last);
-  auto val = EvalExpr(idx_expr, ctx, arena);
+  auto* last = ctx.CreateLocalVariable("$", 32);
+  last->value = MakeLogic4VecVal(arena, 32,
+                                 static_cast<uint32_t>(q->elements.size() - 1));
+  last->is_signed = true;
+  const Logic4Vec kVal = EvalExpr(index, ctx, arena);
   ctx.PopScope();
-  *has_xz = HasUnknownBits(val);
-  return static_cast<uint64_t>(q->PositionOf(SelectBoundValue(val)));
+  *has_xz = HasUnknownBits(kVal);
+  return q->PositionOf(SelectBoundValue(kVal));
+}
+
+std::optional<size_t> HeldQueuePosition(const Expr* index, const QueueObject& q,
+                                        SimContext& ctx, Arena& arena) {
+  bool unknown = false;
+  const auto kPos =
+      static_cast<uint64_t>(QueueElementIndex(index, &q, ctx, arena, &unknown));
+  if (unknown || kPos >= q.elements.size()) return std::nullopt;
+  return kPos;
 }
 
 static bool TryQueueSelect(const Expr* expr, SimContext& ctx, Arena& arena,
@@ -87,7 +96,8 @@ static bool TryQueueSelect(const Expr* expr, SimContext& ctx, Arena& arena,
   if (!q) return false;
 
   bool idx_xz = false;
-  auto idx = ResolveQueueIdx(expr->index, q, ctx, arena, &idx_xz);
+  const auto idx = static_cast<uint64_t>(
+      QueueElementIndex(expr->index, q, ctx, arena, &idx_xz));
   if (idx_xz) {
     out = NonexistentElementOf(expr, q->is_4state, q->elem_width, ctx, arena);
     TakeElementType(*q, out);

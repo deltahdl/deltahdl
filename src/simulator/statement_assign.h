@@ -239,8 +239,6 @@ bool TryFillArrayFromMember(const Stmt* stmt, const ArrayInfo& dst,
                             SimContext& ctx, Arena& arena);
 bool TryFillArrayFromValue(const Stmt* stmt, const ArrayInfo& dst,
                            SimContext& ctx, Arena& arena);
-int64_t QueueElementIndex(const Expr* index, QueueObject* q, SimContext& ctx,
-                          Arena& arena, bool* has_xz);
 
 bool TryAssocIndexedWrite(const Expr* lhs, const Logic4Vec& rhs_val,
                           SimContext& ctx, Arena& arena);

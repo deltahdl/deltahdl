@@ -210,14 +210,14 @@ static bool TryBindQueueElementRef(const Expr* call_arg,
                                    Arena& arena) {
   if (!SelectsFromAName(call_arg)) return false;
   QueueObject* q = nullptr;
-  uint64_t idx = 0;
+  std::optional<size_t> pos;
   {
     CalleeScopeAside aside(ctx);
     q = ctx.FindQueue(call_arg->base->text);
     if (q == nullptr) return false;
-    idx = EvalExpr(call_arg->index, ctx, arena).ToUint64();
+    pos = HeldQueuePosition(call_arg->index, *q, ctx, arena);
   }
-  if (idx >= q->elements.size()) return false;
+  if (!pos) return false;
 
   if (param.data_type.kind != DataTypeKind::kImplicit) {
     uint32_t param_width = DeclaredTypeWidth(param.data_type, ctx);
@@ -225,11 +225,11 @@ static bool TryBindQueueElementRef(const Expr* call_arg,
   }
 
   auto* var = ctx.CreateLocalVariable(param.name, q->elem_width);
-  var->value = q->elements[idx];
+  var->value = q->elements[*pos];
   var->is_string = DeclaredTypeIsString(param.data_type, ctx);
 
   q->AllocateIdsForAppended();
-  ctx.RecordQueueRef({q, q->element_ids[idx], var, call_arg->base->text});
+  ctx.RecordQueueRef({q, q->element_ids[*pos], var, call_arg->base->text});
   return true;
 }
 
