@@ -355,7 +355,9 @@ size_t StoreSubarrayElements(const SubarrayRef& sub,
 bool CopyArrayItemToSubarray(const SubarrayRef& sub, const Expr* item,
                              SimContext& ctx, Arena& arena) {
   std::vector<Logic4Vec> elems;
-  if (!CollectArrayItemElements(item, ctx, arena, elems)) return false;
+  if (!CollectArrayItemElements(item, ctx, arena, elems) &&
+      !CollectCastArray(item, ctx, arena, elems))
+    return false;
   if (StoreSubarrayElements(sub, elems, ctx, arena) != elems.size()) {
     ctx.GetDiag().Error(item->range.start,
                         "array size mismatch in assignment to fixed-size array",

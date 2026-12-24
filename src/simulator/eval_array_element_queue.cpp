@@ -171,7 +171,8 @@ void AppendOwnedValues(QueueObject* q, const std::vector<Logic4Vec>& values,
 void AppendItem(QueueObject* q, const Expr* item, SimContext& ctx,
                 Arena& arena) {
   std::vector<Logic4Vec> elems;
-  if (CollectAssocArray(item, ctx, arena, elems)) {
+  if (CollectAssocArray(item, ctx, arena, elems) ||
+      CollectCastArray(item, ctx, arena, elems)) {
     AppendOwnedValues(q, elems, arena);
     return;
   }
@@ -260,7 +261,8 @@ QueueObject* FilledElementQueue(const ElementQueueShape& shape,
   ElementQueueShape open = shape;
   open.fixed_size = 0;
   QueueObject* q = NewElementQueue(open, arena);
-  item = UnwrapTypedPattern(item);
+  const Expr* pattern = UnwrapTypedPattern(item);
+  if (shape.fixed_size > 0 || !IsKeyedPattern(pattern)) item = pattern;
   SubarrayFallback fallback = KeyedFallback(item, shape, ctx, arena);
   item = PositionalItems(item, shape, fallback.value, ctx, arena);
   if (!StreamCastIntoQueue(q, item, ctx, arena) &&
@@ -591,14 +593,26 @@ static bool FillQueueFromReturnedRows(QueueObject* q, const Expr* rhs,
   return true;
 }
 
-static bool FillRowsFromLeavesOf(QueueObject* rows, const Expr* item,
-                                 const ArrayOperand& array, SimContext& ctx,
-                                 Arena& arena) {
+static bool FillRowsFromCast(QueueObject* rows, const Expr* cast,
+                             SimContext& ctx, Arena& arena) {
+  if (cast->kind != ExprKind::kCast) return false;
+  ctx.PushScope();
+  const bool kFilled =
+      FillQueueOfQueues(rows, DeclareCastValue(cast, ctx, arena), ctx, arena);
+  ctx.PopScope();
+  return kFilled;
+}
+
+static bool FillRowsOfItem(QueueObject* rows, const Expr* item,
+                           const ArrayOperand& array, SimContext& ctx,
+                           Arena& arena) {
+  if (FillQueueOfQueues(rows, UnwrapTypedPattern(item), ctx, arena) ||
+      FillRowsFromCast(rows, item, ctx, arena))
+    return true;
   std::vector<Logic4Vec> leaves;
-  if (array.sizes.empty() ||
-      !CollectArrayItemElements(item, ctx, arena, leaves))
-    return false;
+  CollectArrayItemElements(item, ctx, arena, leaves);
   std::vector<uint32_t> sizes = array.sizes;
+  sizes.resize(array.dims);
   sizes.front() = static_cast<uint32_t>(leaves.size() / LeavesOfElement(array));
   return FillRowsFromLeaves(rows, sizes, leaves, arena);
 }
@@ -633,9 +647,11 @@ static bool AppendRowsOfItem(const Expr* item, const ElementQueueShape& shape,
   if (row.fixed_size == 0 && kArray.sizes.size() == 2)
     row.fixed_size = kArray.sizes[1];
   QueueObject* rows = NewQueueOfElements(row, arena);
-  if (!FillQueueOfQueues(rows, UnwrapTypedPattern(item), ctx, arena) &&
-      !FillRowsFromLeavesOf(rows, item, kArray, ctx, arena))
-    return false;
+  if (!FillRowsOfItem(rows, item, kArray, ctx, arena)) {
+    ctx.GetDiag().Error(item->range.start,
+                        "array size mismatch in assignment to fixed-size array",
+                        Subclause("7.6"));
+  }
   for (size_t i = 0; i < rows->elements.size(); ++i)
     copies.push_back(CopyElementQueue(ElementQueueAt(*rows, i), shape, arena));
   return true;

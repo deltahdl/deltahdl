@@ -149,7 +149,9 @@ static bool CreateLeavesFromArrayItem(const MultiDimArray& m,
                                       const std::string& prefix, size_t d,
                                       const Expr* item) {
   std::vector<Logic4Vec> elems;
-  if (!CollectArrayItemElements(item, m.ctx, m.arena, elems)) return false;
+  if (!CollectArrayItemElements(item, m.ctx, m.arena, elems) &&
+      !CollectCastArray(item, m.ctx, m.arena, elems))
+    return false;
   if (elems.size() != MultiDimLeafCount(m, d)) {
     m.ctx.GetDiag().Error(
         item->range.start,

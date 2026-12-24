@@ -1,6 +1,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -226,25 +227,6 @@ QueueObject* QueueAssigned(const QueueObject& like, const Expr* value,
   AssignToNamed(kStandIn, value->range, value, ctx, arena);
   ctx.PopScope();
   return taken;
-}
-
-const AssocArrayObject* AssocOfCast(const Expr* cast, SimContext& ctx,
-                                    Arena& arena) {
-  static constexpr std::string_view kStandIn = "array value";
-  const ArrayTypedefType kType =
-      ArrayTypedefTypeOf(CastTypeKey(cast, ctx), ctx);
-  auto* decl = arena.Create<Stmt>();
-  decl->kind = StmtKind::kVarDecl;
-  decl->var_name = kStandIn;
-  decl->var_decl_type = *kType.element;
-  for (const Expr* dim : kType.dims)
-    decl->var_unpacked_dims.push_back(const_cast<Expr*>(dim));
-  ctx.PushScope();
-  CreateDeclAggregate(decl, DeclaredTypeWidth(*kType.element, ctx), ctx, arena);
-  AssignToNamed(kStandIn, cast->range, cast, ctx, arena);
-  const AssocArrayObject* made = ctx.FindAssocArray(kStandIn);
-  ctx.PopScope();
-  return made;
 }
 
 void CreateDeclAggregate(const Stmt* stmt, uint32_t elem_width, SimContext& ctx,
@@ -542,6 +524,27 @@ StmtResult ExecVarDeclImpl(const Stmt* stmt, SimContext& ctx, Arena& arena) {
                              arena);
   }
   return result;
+}
+
+const Expr* DeclareCastValue(const Expr* cast, SimContext& ctx, Arena& arena) {
+  const std::string kKey = CastTypeKey(cast, ctx);
+  const ArrayTypedefType kType = ArrayTypedefTypeOf(kKey, ctx);
+  auto* decl = arena.Create<Stmt>();
+  decl->kind = StmtKind::kVarDecl;
+  decl->range = cast->range;
+  decl->var_is_automatic = true;
+  decl->var_name = *arena.Create<std::string>(kKey + " value");
+  decl->var_decl_type = *kType.element;
+  decl->var_unpacked_dims.reserve(kType.dims.size());
+  for (const Expr* dim : kType.dims)
+    decl->var_unpacked_dims.push_back(const_cast<Expr*>(dim));
+  decl->var_init = const_cast<Expr*>(UnwrapTypedPattern(cast));
+  ExecVarDeclImpl(decl, ctx, arena);
+  auto* held = arena.Create<Expr>();
+  held->kind = ExprKind::kIdentifier;
+  held->range = cast->range;
+  held->text = decl->var_name;
+  return held;
 }
 
 }  // namespace delta

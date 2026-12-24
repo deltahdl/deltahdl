@@ -121,8 +121,7 @@ void CreateDeclAggregate(const Stmt* stmt, uint32_t elem_width, SimContext& ctx,
 void AssignDeclAggregateInit(const Stmt* stmt, SimContext& ctx, Arena& arena);
 QueueObject* QueueAssigned(const QueueObject& like, const Expr* value,
                            SimContext& ctx, Arena& arena);
-const AssocArrayObject* AssocOfCast(const Expr* cast, SimContext& ctx,
-                                    Arena& arena);
+const Expr* DeclareCastValue(const Expr* cast, SimContext& ctx, Arena& arena);
 const Stmt* DeclParameterTypedByValue(const Stmt* stmt, SimContext& ctx,
                                       Arena& arena);
 const Stmt* DeclOfRunningTypeParam(const Stmt* stmt, SimContext& ctx,
@@ -203,6 +202,9 @@ const AssocArrayObject* AssocValueOf(const Expr* value, SimContext& ctx,
 
 bool CollectAssocArray(const Expr* item, SimContext& ctx, Arena& arena,
                        std::vector<Logic4Vec>& out);
+
+bool CollectCastArray(const Expr* item, SimContext& ctx, Arena& arena,
+                      std::vector<Logic4Vec>& out);
 
 bool CopyArrayItemToSubarray(const SubarrayRef& sub, const Expr* item,
                              SimContext& ctx, Arena& arena);

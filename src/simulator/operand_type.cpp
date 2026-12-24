@@ -179,6 +179,7 @@ NamedOperand PropertyOperand(const ClassTypeInfo* cls, const ClassObject* self,
       !TypeParamNamedBy(owner->decl, member->data_type.type_name).empty()) {
     NamedOperand unbound;
     unbound.unpacked = kDims.size();
+    unbound.source.prop = prop;
     unbound.source.assoc_dims = kAssocDims;
     return unbound;
   }

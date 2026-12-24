@@ -259,6 +259,15 @@ static const AssocArrayObject* ConditionalAssoc(const Expr* cond,
              : arena.Create<AssocArrayObject>();
 }
 
+static const AssocArrayObject* AssocOfCast(const Expr* cast, SimContext& ctx,
+                                           Arena& arena) {
+  ctx.PushScope();
+  const AssocArrayObject* held =
+      ctx.FindAssocArray(DeclareCastValue(cast, ctx, arena)->text);
+  ctx.PopScope();
+  return held;
+}
+
 const AssocArrayObject* AssocValueOf(const Expr* value, SimContext& ctx,
                                      Arena& arena) {
   if (value->kind == ExprKind::kTernary)

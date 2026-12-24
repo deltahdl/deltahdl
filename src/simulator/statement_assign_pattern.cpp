@@ -12,6 +12,7 @@
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "common/types.h"
+#include "elaborator/value_kind.h"
 #include "parser/ast_expr.h"
 #include "simulator/assoc_element.h"
 #include "simulator/class_object.h"
@@ -332,11 +333,6 @@ void DistributePatternWithLayout(const LaidOutArray& dst, const Expr* rhs,
   }
 }
 
-static const Expr* AsArrayConcatPattern(const Expr* item, SimContext& ctx) {
-  if (item->kind == ExprKind::kAssignmentPattern) return item;
-  return UnpackedArrayTypedPattern(item, ctx);
-}
-
 static void OwnConcatElements(std::vector<Logic4Vec>& elems, Arena& arena) {
   for (auto& elem : elems) elem = OwnRhsWords(elem, arena);
 }
@@ -434,13 +430,38 @@ bool CollectArrayItemElements(const Expr* item, SimContext& ctx, Arena& arena,
           TryCollectLocatorResult(item, ctx, arena, out));
 }
 
+bool CollectCastArray(const Expr* item, SimContext& ctx, Arena& arena,
+                      std::vector<Logic4Vec>& out) {
+  if (item->kind != ExprKind::kCast) return false;
+  const ArrayOperand kType = ArrayOperandOf(item, ctx);
+  if (kType.dims == 0 || kType.is_assoc) return false;
+  const Expr* pattern = UnpackedArrayTypedPattern(item, ctx);
+  if (pattern != nullptr && kType.dims == 1 &&
+      kType.element.kind == ValueKind::kUnknown) {
+    for (const Expr* elem : SpreadPatternItems(pattern, ctx, arena))
+      out.push_back(EvalItemForLayout(elem, kType.layout, ctx, arena));
+    return true;
+  }
+  ctx.PushScope();
+  const Expr* held = DeclareCastValue(item, ctx, arena);
+  if (const QueueObject* q = ctx.FindQueue(held->text)) {
+    CollectElementQueueLeaves(*q, arena, out);
+  } else {
+    CollectArrayItemElements(held, ctx, arena, out);
+  }
+  ctx.PopScope();
+  return true;
+}
+
 std::vector<Logic4Vec> CollectConcatElements(const Expr* rhs, SimContext& ctx,
                                              Arena& arena) {
   std::vector<Logic4Vec> elems;
   for (auto* item : rhs->elements) {
-    if (CollectArrayItemElements(item, ctx, arena, elems)) continue;
-    if (const Expr* pat = AsArrayConcatPattern(item, ctx)) {
-      for (const Expr* elem : SpreadPatternItems(pat, ctx, arena)) {
+    if (CollectArrayItemElements(item, ctx, arena, elems) ||
+        CollectCastArray(item, ctx, arena, elems))
+      continue;
+    if (item->kind == ExprKind::kAssignmentPattern) {
+      for (const Expr* elem : SpreadPatternItems(item, ctx, arena)) {
         elems.push_back(EvalExpr(elem, ctx, arena));
       }
       continue;
@@ -872,7 +893,8 @@ void CollectArrayOperand(const Expr* operand, SimContext& ctx, Arena& arena,
                          std::vector<Logic4Vec>& out) {
   if (CollectFromQueueSlice(operand, ctx, arena, out) ||
       CollectElementQueueItem(operand, ctx, arena, out) ||
-      CollectArrayItemElements(operand, ctx, arena, out))
+      CollectArrayItemElements(operand, ctx, arena, out) ||
+      CollectCastArray(operand, ctx, arena, out))
     return;
   CollectQueueItem(operand, ctx, arena, out);
 }
@@ -885,8 +907,10 @@ static bool IsPositionalPattern(const Expr* expr) {
 void CollectQueueElements(const Expr* expr, SimContext& ctx, Arena& arena,
                           std::vector<Logic4Vec>& out) {
   if (expr->kind == ExprKind::kConcatenation || IsPositionalPattern(expr)) {
-    for (const Expr* elem : SpreadPatternItems(expr, ctx, arena))
-      CollectQueueItem(elem, ctx, arena, out);
+    for (const Expr* elem : SpreadPatternItems(expr, ctx, arena)) {
+      if (!CollectCastArray(elem, ctx, arena, out))
+        CollectQueueItem(elem, ctx, arena, out);
+    }
     return;
   }
   CollectQueueItem(expr, ctx, arena, out);
