@@ -2185,6 +2185,8 @@ jobs:
       - assert-cpp-definition-is-used-in-lib-cpp-report
       - assert-cpp-definition-is-used-in-src-report
       - cache-googletest
+      - lint-src-with-clang-tidy
+      - lint-tests-with-clang-tidy
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
     runs-on: ubuntu-latest
@@ -3037,8 +3039,6 @@ jobs:
       - build-integration-tests-for-coverage
       - clang-include-cleaner-headers
       - determine-testing-tier-of-source-code
-      - lint-src-with-clang-tidy
-      - lint-tests-with-clang-tidy
     permissions:
       actions: write
       contents: read
