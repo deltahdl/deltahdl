@@ -860,12 +860,16 @@ TEST(StreamingConcatSim, AStreamAMethodAssignsToAPropertyIsLeftAlignedInIt) {
       RunCapture("bit [15:0] v;\n"
                  "module t;\n"
                  "  typedef struct { byte h; string s; } s_t;\n"
+                 "  typedef struct { byte h; byte v [$]; } q_t;\n"
+                 "  typedef struct { byte h; byte v []; } d_t;\n"
                  "  class B; bit [15:0] b; endclass\n"
                  "  class C extends B;\n"
                  "    bit [15:0] p, q, r;\n"
                  "    static bit [15:0] s;\n"
                  "    string n;\n"
                  "    s_t u;\n"
+                 "    q_t uq;\n"
+                 "    d_t ud;\n"
                  "    function void f();\n"
                  "      p = {>>{8'hA1}};\n"
                  "      this.q = {>>{8'hA2}};\n"
@@ -873,6 +877,8 @@ TEST(StreamingConcatSim, AStreamAMethodAssignsToAPropertyIsLeftAlignedInIt) {
                  "      s = {>>{8'hA4}};\n"
                  "      n = {>>{16'h4142}};\n"
                  "      u = {>>{24'h414243}};\n"
+                 "      uq = {>>{24'h515253}};\n"
+                 "      ud = {>>{32'h61626364}};\n"
                  "    endfunction\n"
                  "    task g();\n"
                  "      r = {>>{8'hA5}};\n"
@@ -886,6 +892,9 @@ TEST(StreamingConcatSim, AStreamAMethodAssignsToAPropertyIsLeftAlignedInIt) {
                  "    c.f();\n"
                  "    $display(\"%h %h %h %h [%s] %h [%s]\", c.p, c.q, c.b,\n"
                  "             C::s, c.n, c.u.h, c.u.s);\n"
+                 "    $display(\"%h %0d %h %h %0d %h\", c.uq.h,\n"
+                 "             c.uq.v.size(), c.uq.v[1], c.ud.h,\n"
+                 "             c.ud.v.size(), c.ud.v[2]);\n"
                  "    c.g();\n"
                  "    $unit::v = {>>{8'hA7}};\n"
                  "    {>>{x, y}} <= {>>{16'hA8A9}};\n"
@@ -895,6 +904,7 @@ TEST(StreamingConcatSim, AStreamAMethodAssignsToAPropertyIsLeftAlignedInIt) {
                  "endmodule\n",
                  f),
       "a100 a200 a300 a400 [AB] 41 [BC]\n"
+      "51 2 53 61 3 64\n"
       "a500 a600 a700 a8 a9\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
