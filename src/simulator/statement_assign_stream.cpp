@@ -13,7 +13,6 @@
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
-#include "simulator/class_object.h"
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_function_args_internal.h"
 #include "simulator/eval_string.h"
@@ -26,6 +25,7 @@
 #include "simulator/statement_assign_internal.h"
 #include "simulator/statement_assign_stream_property.h"
 #include "simulator/variable.h"
+#include "simulator/written_queue.h"
 
 namespace delta {
 
@@ -631,13 +631,12 @@ void StreamIntoQueue(QueueObject* queue, const Logic4Vec& stream,
 
 bool TryStreamingConcatToQueueTarget(const Stmt* stmt, SimContext& ctx,
                                      Arena& arena) {
-  ClassObject* owner = nullptr;
-  QueueObject* queue = FindWrittenQueueOfBase(stmt->lhs, ctx, arena, &owner);
-  if (!queue) return false;
+  const WrittenQueue kWritten(stmt->lhs, ctx, arena);
+  if (kWritten.Get() == nullptr) return false;
 
-  StreamIntoQueue(queue, EvalExpr(stmt->rhs, ctx, arena),
+  StreamIntoQueue(kWritten.Get(), EvalExpr(stmt->rhs, ctx, arena),
                   stmt->rhs->range.start, ctx, arena);
-  AnnounceQueueChange(stmt->lhs, owner, ctx);
+  kWritten.Keep();
   return true;
 }
 

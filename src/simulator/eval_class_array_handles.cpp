@@ -123,8 +123,7 @@ bool TryClassArrayElementNewAssign(const Stmt* stmt, SimContext& ctx,
   Logic4Vec idx_val = EvalExpr(lhs->index, ctx, arena);
   if (HasUnknownBits(idx_val)) return true;
   int64_t index = SelectBoundValue(idx_val);
-  if (index < ref.lo || index >= ref.lo + static_cast<int64_t>(ref.size))
-    return true;
+  if (!ref.Holds(index)) return true;
   Logic4Vec handle = ConstructElementObject(rhs, class_key, ctx, arena);
   ref.obj->SetProperty(ClassArrayRefElementKey(ref, index), handle);
   ctx.NotifyClassHandleWatchers(ref.obj->handle);

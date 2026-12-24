@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -15,11 +14,8 @@
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
-#include "simulator/assoc_element.h"
-#include "simulator/assoc_index.h"
 #include "simulator/element_queue_rows.h"
 #include "simulator/eval_array.h"
-#include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_array_internal.h"
 #include "simulator/eval_class_element_queue.h"
@@ -140,76 +136,6 @@ QueueObject* CopyElementQueue(const QueueObject* src,
   return copy;
 }
 
-template <typename Key>
-struct KeyedEntries {
-  std::map<Key, Logic4Vec>& data;
-  std::map<Key, QueueObject*>& queues;
-};
-
-template <typename Key>
-QueueObject* AssocElementQueue(AssocArrayObject* aa, KeyedEntries<Key> entries,
-                               const Key& key, bool allocate, Arena& arena) {
-  if (entries.data.count(key) == 0) {
-    QueueObject* fresh =
-        CopyElementQueue(aa->default_element_queue, ShapeOf(*aa), arena);
-    if (!allocate) return fresh;
-    entries.data.emplace(key, AssocAllocValue(aa, arena));
-    entries.queues[key] = fresh;
-    return fresh;
-  }
-  QueueObject*& q = entries.queues[key];
-  if (q == nullptr) q = NewElementQueue(ShapeOf(*aa), arena);
-  return q;
-}
-
-static void WarnAssocElementMiss(const AssocArrayObject* aa, bool present,
-                                 const Expr* sel, SimContext& ctx) {
-  if (present || aa->has_default) return;
-  std::string name;
-  BuildLhsName(sel->base, name);
-  ctx.GetDiag().Warning(sel->index->range.start,
-                        "associative array '" +
-                            std::string(WithoutScopeMark(name)) +
-                            "': read of non-existent index",
-                        Subclause("7.8.6"));
-}
-
-QueueObject* OfAssocElement(AssocArrayObject* aa, const Expr* sel,
-                            SimContext& ctx, Arena& arena, bool allocate) {
-  Logic4Vec idx = EvalExpr(sel->index, ctx, arena);
-  if (aa->is_string_key) {
-    std::string key = AssocStringKey(idx);
-    if (!allocate)
-      WarnAssocElementMiss(aa, aa->str_data.count(key) != 0, sel, ctx);
-    return AssocElementQueue(
-        aa, KeyedEntries<std::string>{aa->str_data, aa->str_element_queues},
-        key, allocate, arena);
-  }
-  if (HasUnknownBits(idx)) return nullptr;
-  AssocIndex key =
-      AssocIntKey(idx, aa->is_wildcard, aa->index_width, aa->is_index_signed);
-  if (!allocate)
-    WarnAssocElementMiss(aa, aa->int_data.count(key) != 0, sel, ctx);
-  return AssocElementQueue(
-      aa, KeyedEntries<AssocIndex>{aa->int_data, aa->int_element_queues}, key,
-      allocate, arena);
-}
-
-QueueObject* OfQueueElement(QueueObject* outer, const Expr* sel,
-                            SimContext& ctx, Arena& arena) {
-  ctx.PushScope();
-  auto* last = ctx.CreateLocalVariable("$", 32);
-  last->value = MakeLogic4VecVal(
-      arena, 32, outer->elements.empty() ? 0 : outer->elements.size() - 1);
-  Logic4Vec idx = EvalExpr(sel->index, ctx, arena);
-  ctx.PopScope();
-  if (HasUnknownBits(idx)) return nullptr;
-  const auto kPos =
-      static_cast<uint64_t>(outer->PositionOf(SelectBoundValue(idx)));
-  if (kPos >= outer->elements.size()) return nullptr;
-  return ElementQueueAtPos(outer, kPos, arena);
-}
-
 void AppendItem(QueueObject* q, const Expr* item, SimContext& ctx,
                 Arena& arena) {
   if (const QueueObject* src = FindQueueOfBase(item, ctx, arena)) {
@@ -240,33 +166,6 @@ void AppendItem(QueueObject* q, const Expr* item, SimContext& ctx,
   }
   q->elements.push_back(
       SizedForQueueElement(*q, EvalExpr(item, ctx, arena), arena));
-}
-
-static std::string FixedRootKey(const Expr* root) {
-  if (root->kind == ExprKind::kIdentifier) return std::string(root->text);
-  return PackageQueueKey(root);
-}
-
-QueueObject* OfFixedElement(const Expr* sel, SimContext& ctx, Arena& arena) {
-  std::string suffix;
-  const Expr* at = sel;
-  for (; at->kind == ExprKind::kSelect; at = at->base) {
-    Logic4Vec idx = EvalExpr(at->index, ctx, arena);
-    if (HasUnknownBits(idx)) return nullptr;
-    suffix.insert(0, "[" + std::to_string(idx.ToUint64()) + "]");
-  }
-  return ctx.FindQueue(FixedRootKey(at) + suffix);
-}
-
-static bool SelectsFixedElementQueue(const Expr* sel, SimContext& ctx) {
-  size_t depth = 0;
-  const Expr* root = sel;
-  for (; root->kind == ExprKind::kSelect; root = root->base) ++depth;
-  const std::string kRoot = FixedRootKey(root);
-  if (kRoot.empty()) return false;
-  const ArrayInfo* info = ctx.FindArrayInfo(kRoot);
-  return info != nullptr && info->elements_are_queues &&
-         depth == std::max<size_t>(info->dim_sizes.size(), 1);
 }
 
 bool IsKeyedPattern(const Expr* item) {
@@ -694,57 +593,6 @@ bool FillQueueOfQueues(QueueObject* q, const Expr* pattern, SimContext& ctx,
   return true;
 }
 
-QueueObject* ElementQueueOfSelect(const Expr* sel, SimContext& ctx,
-                                  Arena& arena, bool allocate) {
-  if (sel->kind != ExprKind::kSelect || sel->index_end != nullptr) {
-    return nullptr;
-  }
-  if (AssocArrayObject* aa = FindAssocArrayOfBase(sel->base, ctx, arena);
-      aa != nullptr && aa->elements_are_queues) {
-    return OfAssocElement(aa, sel, ctx, arena, allocate);
-  }
-  if (SelectsFixedElementQueue(sel, ctx))
-    return OfFixedElement(sel, ctx, arena);
-  if (QueueObject* q = ClassPropertyElementQueue(sel, ctx, arena)) return q;
-  QueueObject* outer =
-      allocate ? FindWrittenQueueOfBase(sel->base, ctx, arena, nullptr)
-               : FindQueueOfBase(sel->base, ctx, arena);
-  if (outer == nullptr || !outer->elements_are_queues) return nullptr;
-  return OfQueueElement(outer, sel, ctx, arena);
-}
-
-const QueueObject* AssocElementQueueAt(const AssocArrayObject& aa,
-                                       const Logic4Vec& key, Arena& arena) {
-  const QueueObject* q = nullptr;
-  if (aa.is_string_key) {
-    auto it = aa.str_element_queues.find(AssocStringKey(key));
-    if (it != aa.str_element_queues.end()) q = it->second;
-  } else {
-    auto it = aa.int_element_queues.find(
-        AssocIntKey(key, aa.is_wildcard, aa.index_width, aa.is_index_signed));
-    if (it != aa.int_element_queues.end()) q = it->second;
-  }
-  return q != nullptr ? q : NewElementQueue(ShapeOf(aa), arena);
-}
-
-bool SelectsElementQueue(const Expr* sel, SimContext& ctx, Arena& arena) {
-  if (sel == nullptr || sel->kind != ExprKind::kSelect ||
-      sel->base == nullptr || sel->index == nullptr ||
-      sel->index_end != nullptr) {
-    return false;
-  }
-  if (const AssocArrayObject* aa = FindAssocArrayOfBase(sel->base, ctx, arena))
-    return aa->elements_are_queues;
-  if (SelectsFixedElementQueue(sel, ctx) ||
-      ClassPropertyElementQueue(sel, ctx, arena) != nullptr)
-    return true;
-  if (sel->base->kind == ExprKind::kIdentifier &&
-      ctx.FindArrayInfo(sel->base->text) != nullptr)
-    return false;
-  const QueueObject* outer = FindQueueOfBase(sel->base, ctx, arena);
-  return outer != nullptr && outer->elements_are_queues;
-}
-
 namespace {
 struct ElementQueueSubarray {
   std::string prefix;
@@ -917,6 +765,18 @@ QueueObject* ElementQueueAtPos(QueueObject* outer, size_t pos, Arena& arena) {
 
 QueueObject* DefaultElementQueue(const QueueObject& outer, Arena& arena) {
   return NewElementQueue(ShapeOf(outer), arena);
+}
+
+QueueObject* DefaultElementQueue(const AssocArrayObject& aa, Arena& arena) {
+  return CopyElementQueue(aa.default_element_queue, ShapeOf(aa), arena);
+}
+
+QueueObject* EmptyElementQueue(const AssocArrayObject& aa, Arena& arena) {
+  return NewElementQueue(ShapeOf(aa), arena);
+}
+
+QueueObject* EmptyQueueLike(const QueueObject& sibling, Arena& arena) {
+  return NewElementQueue(ShapeAsElement(sibling), arena);
 }
 
 bool TryCopyElementQueueToArray(const Stmt* stmt, const ArrayInfo& dst,

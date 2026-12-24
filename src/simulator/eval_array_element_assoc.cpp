@@ -8,9 +8,11 @@
 #include "parser/ast_expr.h"
 #include "simulator/assoc_element.h"
 #include "simulator/assoc_index.h"
+#include "simulator/element_queue_select.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context_types.h"
+#include "simulator/written_queue.h"
 
 namespace delta {
 
@@ -52,7 +54,8 @@ AssocArrayObject* ElementAssocAt(AssocArrayObject* outer, const Logic4Vec& idx,
         KeyedAssocs<std::string>{outer->str_data, outer->str_element_assocs},
         AssocStringKey(idx), allocate, arena);
   }
-  if (HasUnknownBits(idx)) return nullptr;
+  if (HasUnknownBits(idx))
+    return arena.Create<AssocArrayObject>(FreshInner(*outer));
   AssocIndex key = AssocIntKey(idx, outer->is_wildcard, outer->index_width,
                                outer->is_index_signed);
   return ElementAssoc(
@@ -67,8 +70,13 @@ AssocArrayObject* ElementAssocOfSelect(const Expr* sel, SimContext& ctx,
     return nullptr;
   AssocArrayObject* outer = FindAssocArrayOfBase(sel->base, ctx, arena);
   if (outer == nullptr || outer->element_assoc == nullptr) return nullptr;
-  return ElementAssocAt(outer, EvalExpr(sel->index, ctx, arena), allocate,
-                        arena);
+  const Logic4Vec kIdx = EvalExpr(sel->index, ctx, arena);
+  if (allocate && HasUnknownBits(kIdx)) {
+    WarnWriteIgnored(
+        {.index = sel->index, .kind = IndexedKind::kAssoc, .unknown = true},
+        ctx);
+  }
+  return ElementAssocAt(outer, kIdx, allocate, arena);
 }
 
 }  // namespace delta

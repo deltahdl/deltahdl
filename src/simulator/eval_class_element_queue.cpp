@@ -5,12 +5,9 @@
 #include <vector>
 
 #include "common/arena.h"
-#include "common/types.h"
-#include "parser/ast_expr.h"
 #include "simulator/class_object.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_function_args_internal.h"
-#include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 
@@ -40,15 +37,15 @@ ClassArrayRef ClassElementQueueRoot(ClassObject* obj,
                      .level = level,
                      .path = {},
                      .scope_size = 0,
-                     .dim = 0};
+                     .dim = 0,
+                     .exists = true};
   NameHiddenArray(root);
   return root;
 }
 
 QueueObject* ClassElementQueue(const ClassArrayRef& ref, int64_t index,
                                Arena& arena) {
-  if (index < ref.lo || index >= ref.lo + static_cast<int64_t>(ref.size))
-    return nullptr;
+  if (!ref.Holds(index)) return nullptr;
   return ClassElementQueueNamed(ref, ClassArrayRefElementKey(ref, index),
                                 arena);
 }
@@ -59,15 +56,10 @@ bool ClassElementQueueArray(const Expr* e, SimContext& ctx, Arena& arena,
          out.prop->element_queue != nullptr;
 }
 
-QueueObject* ClassPropertyElementQueue(const Expr* sel, SimContext& ctx,
-                                       Arena& arena) {
-  ClassArrayRef ref;
-  if (!ClassElementQueueArray(sel->base, ctx, arena, ref) ||
-      ClassArrayHoldsSubarrays(ref))
-    return nullptr;
-  Logic4Vec idx = EvalExpr(sel->index, ctx, arena);
-  if (HasUnknownBits(idx)) return nullptr;
-  return ClassElementQueue(ref, static_cast<int64_t>(idx.ToUint64()), arena);
+bool ClassArrayOfElementQueues(const Expr* e, SimContext& ctx, Arena& arena,
+                               ClassArrayRef& out) {
+  return ClassElementQueueArray(e, ctx, arena, out) &&
+         !ClassArrayHoldsSubarrays(out);
 }
 
 std::string ClassElementQueuePrefix(const ClassArrayRef& ref) {

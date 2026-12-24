@@ -16,6 +16,7 @@
 #include "simulator/assoc_element.h"
 #include "simulator/class_object.h"
 #include "simulator/element_queue_rows.h"
+#include "simulator/element_queue_select.h"
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
@@ -37,6 +38,7 @@
 #include "simulator/statement_assign_internal.h"
 #include "simulator/subarray_placement.h"
 #include "simulator/variable.h"
+#include "simulator/written_queue.h"
 
 namespace delta {
 
@@ -697,53 +699,35 @@ bool TryAssocIndexedWrite(const Expr* lhs, const Logic4Vec& rhs_val,
   return true;
 }
 
-static void WarnWriteIgnored(const QueueObject& q, const Expr* index,
-                             bool unknown, SimContext& ctx) {
-  if (q.GrowsByWrite()) {
-    ctx.GetDiag().Warning(index->range.start,
-                          unknown ? "queue write index contains x/z"
-                                  : "queue write index out of bounds",
-                          Subclause("7.10.1"));
-    return;
-  }
-  ctx.GetDiag().Warning(index->range.start,
-                        unknown ? "array write index contains x/z"
-                                : "array write index out of bounds",
-                        Subclause("7.4.5"));
-}
-
 bool TryQueueIndexedWrite(const Expr* lhs, const Logic4Vec& rhs_val,
                           SimContext& ctx, Arena&) {
   auto& arena = ctx.GetArena();
-  ClassObject* owner = nullptr;
-  auto* q = FindWrittenQueueOfBase(lhs->base, ctx, arena, &owner);
+  const WrittenQueue kWritten(lhs->base, ctx, arena);
+  QueueObject* q = kWritten.Get();
   if (!q) return false;
   bool idx_xz = false;
   auto idx = EvalQueueIndex(lhs->index, q, ctx, arena, &idx_xz);
-
-  if (idx_xz) {
-    WarnWriteIgnored(*q, lhs->index, true, ctx);
-    return true;
-  }
+  if (kWritten.IsIgnored()) return true;
   auto sz = static_cast<int64_t>(q->elements.size());
 
-  if (idx == sz && q->GrowsByWrite()) {
+  if (idx_xz || idx < 0 || idx > sz || (idx == sz && !q->GrowsByWrite())) {
+    WarnWriteIgnored(
+        {.index = lhs->index, .kind = IndexedKindOf(*q), .unknown = idx_xz},
+        ctx);
+    return true;
+  }
+  if (idx == sz) {
     q->elements.push_back(SizedForQueueElement(*q, rhs_val, arena));
     q->element_ids.push_back(q->AllocateId());
     ++q->generation;
     EnforceQueueBound(q, "indexed write", lhs->range.start, ctx);
-    AnnounceQueueChange(lhs->base, owner, ctx);
+    kWritten.Keep();
     return true;
   }
-  if (idx >= 0 && idx < sz) {
-    if (q->ElementIsDriven(static_cast<size_t>(idx))) return true;
-    q->elements[static_cast<size_t>(idx)] =
-        SizedForQueueElement(*q, rhs_val, arena);
-    AnnounceQueueChange(lhs->base, owner, ctx);
-    return true;
-  }
-
-  WarnWriteIgnored(*q, lhs->index, false, ctx);
+  if (q->ElementIsDriven(static_cast<size_t>(idx))) return true;
+  q->elements[static_cast<size_t>(idx)] =
+      SizedForQueueElement(*q, rhs_val, arena);
+  kWritten.Keep();
   return true;
 }
 
@@ -920,33 +904,20 @@ void CollectQueueElements(const Expr* expr, SimContext& ctx, Arena& arena,
   CollectQueueItem(expr, ctx, arena, out);
 }
 
-static QueueObject* QueueOfAssignTarget(const Expr* lhs, SimContext& ctx,
-                                        Arena& arena, ClassObject** owner) {
-  if (lhs->kind == ExprKind::kSelect) {
-    return ElementQueueOfSelect(lhs, ctx, arena, true);
-  }
-  if (lhs->kind != ExprKind::kIdentifier &&
-      lhs->kind != ExprKind::kMemberAccess) {
-    return nullptr;
-  }
-  return FindWrittenQueueOfBase(lhs, ctx, arena, owner);
-}
-
 bool TryQueueBlockingAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  ClassObject* owner = nullptr;
-  auto* q = QueueOfAssignTarget(stmt->lhs, ctx, arena, &owner);
+  const WrittenQueue kWritten(stmt->lhs, ctx, arena);
+  QueueObject* q = kWritten.Get();
   if (!q) return false;
   if (stmt->rhs->kind == ExprKind::kConcatenation &&
       stmt->rhs->elements.empty()) {
     q->elements.clear();
     q->element_ids.clear();
     ++q->generation;
-    AnnounceQueueChange(stmt->lhs, owner, ctx);
+    kWritten.Keep();
     return true;
   }
   if (IsDynArrayNew(stmt->rhs)) {
-    if (ResizeByNew(q, stmt->rhs, ctx, arena))
-      AnnounceQueueChange(stmt->lhs, owner, ctx);
+    if (ResizeByNew(q, stmt->rhs, ctx, arena)) kWritten.Keep();
     return true;
   }
   const Expr* pattern = UnwrapTypedPattern(stmt->rhs);
@@ -961,7 +932,7 @@ bool TryQueueBlockingAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   }
   EnforceQueueBound(q, "assignment", stmt->rhs->range.start, ctx);
   ++q->generation;
-  AnnounceQueueChange(stmt->lhs, owner, ctx);
+  kWritten.Keep();
   return true;
 }
 

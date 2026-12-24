@@ -33,6 +33,7 @@
 #include "simulator/stream_values.h"
 #include "simulator/struct_string_member.h"
 #include "simulator/variable.h"
+#include "simulator/written_queue.h"
 
 namespace delta {
 
@@ -545,14 +546,12 @@ bool UnpackTargets::AddElement(const StructTypeInfo* layout,
 
 bool UnpackTargets::AddProperty(const StructTypeInfo* layout,
                                 const UnpackItem& item) {
-  ClassObject* owner = nullptr;
-  if (QueueObject* queue =
-          FindWrittenQueueOfBase(target_, env_.ctx, env_.arena, &owner)) {
-    AddQueue(*queue, item,
-             [queue, target = target_, owner,
-              env = env_](const QueueObject& filled) {
-               ReplaceElements(*queue, filled);
-               AnnounceQueueChange(target, owner, env.ctx);
+  const WrittenQueue kWritten(target_, env_.ctx, env_.arena);
+  if (kWritten.Get() != nullptr) {
+    AddQueue(*kWritten.Get(), item,
+             [written = kWritten](const QueueObject& filled) {
+               ReplaceElements(*written.Get(), filled);
+               written.Keep();
              });
     return true;
   }

@@ -14,7 +14,6 @@
 #include "simulator/class_object.h"
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_assoc.h"
-#include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_expr_internal.h"
@@ -29,6 +28,7 @@
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
 #include "simulator/variable.h"
+#include "simulator/written_queue.h"
 
 namespace delta {
 
@@ -195,8 +195,8 @@ static bool AssignFixedArray(const Expr* actual,
 
 static void AssignAggregate(const AggregateWriteback& write, SimContext& ctx,
                             Arena& arena) {
-  ClassObject* owner = nullptr;
   if (write.assoc != nullptr) {
+    ClassObject* owner = nullptr;
     auto* dst = FindWrittenAssocArrayOfBase(write.actual, ctx, arena, &owner);
     if (dst == nullptr) return;
     dst->int_data.clear();
@@ -211,7 +211,8 @@ static void AssignAggregate(const AggregateWriteback& write, SimContext& ctx,
   }
   const std::vector<Logic4Vec>& src =
       write.queue != nullptr ? write.queue->elements : write.elements;
-  auto* dst = FindQueueOfBase(write.actual, ctx, arena, &owner);
+  const WrittenQueue kWritten(write.actual, ctx, arena);
+  QueueObject* dst = kWritten.Get();
   if (dst == nullptr) {
     if (!AssignFixedArray(write.actual, src, ctx, arena))
       AssignClassArray(write.actual, src, ctx, arena);
@@ -222,7 +223,7 @@ static void AssignAggregate(const AggregateWriteback& write, SimContext& ctx,
   for (const auto& elem : src) copy.push_back(OwnRhsWords(elem, arena));
   dst->elements = std::move(copy);
   dst->AssignFreshIds();
-  AnnounceQueueChange(write.actual, owner, ctx);
+  kWritten.Keep();
 }
 
 static bool CarriesTagOut(const FunctionArg& formal) {

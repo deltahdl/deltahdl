@@ -38,6 +38,10 @@ struct ClassArrayRef {
   std::string path = {};
   size_t scope_size = 0;
   uint32_t dim = 0;
+  bool exists = true;
+  bool Holds(int64_t index) const {
+    return exists && index >= lo && index < lo + static_cast<int64_t>(size);
+  }
 };
 
 void NameHiddenArray(ClassArrayRef& ref);

@@ -25,11 +25,11 @@ ClassArrayRef ClassElementQueueRoot(ClassObject* obj,
 QueueObject* ClassElementQueue(const ClassArrayRef& ref, int64_t index,
                                Arena& arena);
 
-QueueObject* ClassPropertyElementQueue(const Expr* sel, SimContext& ctx,
-                                       Arena& arena);
-
 bool ClassElementQueueArray(const Expr* e, SimContext& ctx, Arena& arena,
                             ClassArrayRef& out);
+
+bool ClassArrayOfElementQueues(const Expr* e, SimContext& ctx, Arena& arena,
+                               ClassArrayRef& out);
 
 std::string ClassElementQueuePrefix(const ClassArrayRef& ref);
 

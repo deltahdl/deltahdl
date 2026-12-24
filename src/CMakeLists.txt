@@ -393,6 +393,8 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/eval_array_class_queue.cpp
     simulator/eval_array_element_assoc.cpp
     simulator/eval_array_element_queue.cpp
+    simulator/element_queue_select.cpp
+    simulator/written_queue.cpp
     simulator/element_queue_rows.cpp
     simulator/eval_string.cpp
     simulator/eval_struct_property.cpp

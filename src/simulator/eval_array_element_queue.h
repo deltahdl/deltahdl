@@ -67,6 +67,12 @@ QueueObject* ElementQueueAtPos(QueueObject* outer, size_t pos, Arena& arena);
 
 QueueObject* DefaultElementQueue(const QueueObject& outer, Arena& arena);
 
+QueueObject* DefaultElementQueue(const AssocArrayObject& aa, Arena& arena);
+
+QueueObject* EmptyElementQueue(const AssocArrayObject& aa, Arena& arena);
+
+QueueObject* EmptyQueueLike(const QueueObject& sibling, Arena& arena);
+
 bool TryCopyElementQueueToArray(const Stmt* stmt, const ArrayInfo& dst,
                                 SimContext& ctx, Arena& arena);
 

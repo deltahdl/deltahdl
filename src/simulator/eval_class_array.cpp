@@ -125,10 +125,6 @@ ClassObject* ArraySideObject(const Expr* side, SimContext& ctx, Arena& arena) {
   return ctx.GetClassObject(EvalExpr(side, ctx, arena).ToUint64());
 }
 
-bool IndexInRange(const ClassArrayRef& ref, int64_t index) {
-  return index >= ref.lo && index < ref.lo + static_cast<int64_t>(ref.size);
-}
-
 Logic4Vec ElementDefault(const ClassTypeInfo::PropertyInfo& prop,
                          Arena& arena) {
   return prop.is_4state ? MakeAllX(arena, prop.width)
@@ -371,6 +367,13 @@ static bool ResolveScopedClassArray(const Expr* base, SimContext& ctx,
   return true;
 }
 
+static bool HoldsSubarray(const ClassArrayRef& ref, const Logic4Vec& index) {
+  const auto kLow = static_cast<int32_t>(ref.lo);
+  const int64_t kIndex = SelectBoundValue(index);
+  return ref.exists && !HasUnknownBits(index) && kIndex >= kLow &&
+         kIndex < kLow + int64_t{ref.size};
+}
+
 static bool ResolveClassSubarray(const Expr* sel, SimContext& ctx, Arena& arena,
                                  ClassArrayRef& out) {
   if (sel->index == nullptr || sel->index_end != nullptr) return false;
@@ -379,9 +382,9 @@ static bool ResolveClassSubarray(const Expr* sel, SimContext& ctx, Arena& arena,
       !ClassArrayHoldsSubarrays(outer)) {
     return false;
   }
-  Logic4Vec idx = EvalExpr(sel->index, ctx, arena);
-  if (HasUnknownBits(idx)) return false;
-  out = SubarrayAt(outer, static_cast<int64_t>(idx.ToUint64()));
+  const Logic4Vec kIdx = EvalExpr(sel->index, ctx, arena);
+  out = SubarrayAt(outer, static_cast<int64_t>(kIdx.ToUint64()));
+  out.exists = HoldsSubarray(outer, kIdx);
   return true;
 }
 
@@ -429,7 +432,7 @@ void ResizeClassArray(const ClassArrayRef& ref, uint32_t size, SimContext& ctx,
 
 static Logic4Vec HeldClassArrayElement(const ClassArrayRef& ref, int64_t index,
                                        SimContext& ctx, Arena& arena) {
-  if (!IndexInRange(ref, index)) return ElementDefault(*ref.prop, arena);
+  if (!ref.Holds(index)) return ElementDefault(*ref.prop, arena);
   std::string key = ClassArrayRefElementKey(ref, index);
   if (ref.bare) {
     const std::string_view kWritten =
@@ -510,7 +513,7 @@ bool TryWriteClassArrayElementChar(const Expr* lhs, const Logic4Vec& rhs_val,
   Logic4Vec at = EvalExpr(lhs->base->index, ctx, arena);
   Logic4Vec pos = EvalExpr(lhs->index, ctx, arena);
   auto index = static_cast<int64_t>(at.ToUint64());
-  if (HasUnknownBits(at) || HasUnknownBits(pos) || !IndexInRange(ref, index))
+  if (HasUnknownBits(at) || HasUnknownBits(pos) || !ref.Holds(index))
     return true;
   std::string text =
       Logic4VecToString(ReadClassArrayElement(ref, index, ctx, arena));
@@ -536,7 +539,7 @@ bool TryWriteClassArrayElementBits(const Expr* lhs, const Logic4Vec& rhs_val,
     return false;
   Logic4Vec at = EvalExpr(lhs->base->index, ctx, arena);
   auto index = static_cast<int64_t>(at.ToUint64());
-  if (HasUnknownBits(at) || !IndexInRange(ref, index)) return true;
+  if (HasUnknownBits(at) || !ref.Holds(index)) return true;
   Variable element;
   element.value =
       OwnRhsWords(ReadClassArrayElement(ref, index, ctx, arena), arena);
@@ -551,7 +554,7 @@ bool TryWriteClassArrayElementBits(const Expr* lhs, const Logic4Vec& rhs_val,
 void StoreClassArrayElement(const ClassArrayRef& ref, int64_t index,
                             const Logic4Vec& value, SimContext& ctx,
                             Arena& arena) {
-  if (!IndexInRange(ref, index)) return;
+  if (!ref.Holds(index)) return;
   Logic4Vec stored = CoerceToObjectProperty(ref.obj, ClassHolding(ref),
                                             ref.prop->name, value, arena);
   SetSlot(ref, ClassArrayRefElementKey(ref, index), stored, ctx);
