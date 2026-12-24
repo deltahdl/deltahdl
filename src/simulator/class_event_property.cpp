@@ -80,8 +80,8 @@ Variable* OfBareName(std::string_view name, SimContext& ctx, Arena& arena) {
 }
 
 ClassObject* ObjectOfSide(const Expr* side, SimContext& ctx, Arena& arena) {
-  if (ClassObject* obj = HandleSideObject(side, ctx, arena)) return obj;
-  if (side->kind != ExprKind::kSelect) return nullptr;
+  if (side->kind != ExprKind::kSelect)
+    return HandleSideObject(side, ctx, arena);
   return ctx.GetClassObject(EvalExpr(side, ctx, arena).ToUint64());
 }
 

@@ -3,6 +3,9 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
+
+using namespace delta;
 
 namespace {
 
@@ -187,6 +190,168 @@ TEST(ObjectPropertySim, EnumNameThroughANullHandle) {
                  f),
       "101 101 101\n101 101\n");
   EXPECT_FALSE(f.has_errors);
+}
+
+constexpr const char* kElementsOfHandles =
+    "module t;\n"
+    "  class C;\n"
+    "    int past [$] = '{4, 6};\n"
+    "    int m [string];\n"
+    "    C peer;\n"
+    "    C kids [$];\n"
+    "    C row [2];\n"
+    "  endclass\n"
+    "  C ha [2];\n"
+    "  C hd [];\n"
+    "  C hq [$];\n"
+    "  C hs [string];\n"
+    "  C a, b, c, d;\n"
+    "  int q [$];\n"
+    "  int x, y, z, runs, made;\n"
+    "  function int idx(); runs++; return 0; endfunction\n"
+    "  function C mk(); made++; return a; endfunction\n"
+    "  initial begin\n"
+    "    a = new; b = new; c = new; d = new;\n"
+    "    hd = new[2];\n"
+    "    ha[1] = a; hd[1] = b; hq.push_back(c); hs[\"k\"] = d;\n";
+
+void ExpectPrintedByElements(const std::string& body,
+                             const std::string& expected) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(kElementsOfHandles + body + "  end\nendmodule\n", f),
+            expected);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ObjectPropertySim, AQueueMethodRunsOnThePropertyOfAnElementsObject) {
+  ExpectPrintedByElements(
+      "    ha[1].past.push_back(7); hd[1].past.push_front(3);\n"
+      "    hq[0].past.insert(1, 5); hs[\"k\"].past.delete(0);\n"
+      "    $display(\"%p %p %p %p\", a.past, b.past, c.past, d.past);\n"
+      "    $display(\"%0d %0d %0d %0d\", ha[1].past.size(), "
+      "hd[1].past.size(), hq[0].past.size(), hs[\"k\"].past.size());\n"
+      "    x = ha[1].past.pop_front(); y = hd[1].past.pop_back();\n"
+      "    ha[1].past.reverse(); hq[0].past.rsort();\n"
+      "    $display(\"%0d %0d %p %p %p\", x, y, a.past, b.past, c.past);\n"
+      "    $display(\"%0d %0d\", ha[1].past.sum(), hs[\"k\"].past.sum());\n",
+      "'{4, 6, 7} '{3, 4, 6} '{4, 5, 6} '{6}\n"
+      "3 3 3 1\n"
+      "4 6 '{7, 6} '{3, 4} '{6, 5, 4}\n"
+      "13 6\n");
+}
+
+TEST(ObjectPropertySim, AQueueOfAnElementsObjectIsReadAndWritten) {
+  ExpectPrintedByElements(
+      "    ha[1].past[0] = 9; hd[1].past[1] = 8; hq[0].past[2] = 1;\n"
+      "    hs[\"k\"].past[0] = ha[1].past[1];\n"
+      "    $display(\"%p %p %p %p\", a.past, b.past, c.past, d.past);\n"
+      "    $display(\"%0d %0d %p\", ha[1].past[0], hq[0].past[$], "
+      "ha[1].past);\n"
+      "    q = ha[1].past;\n"
+      "    hd[1].past = hq[0].past;\n"
+      "    hs[\"k\"].past = '{1, 2, 3};\n"
+      "    hq[0].past = {q, hs[\"k\"].past[2]};\n"
+      "    $display(\"%p %p %p %p\", q, b.past, c.past, d.past);\n",
+      "'{9, 6} '{4, 8} '{4, 6, 1} '{6, 6}\n"
+      "9 1 '{9, 6}\n"
+      "'{9, 6} '{4, 6, 1} '{9, 6, 3} '{1, 2, 3}\n");
+}
+
+TEST(ObjectPropertySim, AnAssociativeArrayOfAnElementsObjectIsReached) {
+  ExpectPrintedByElements(
+      "    ha[1].m[\"a\"] = 3; hq[0].m[\"b\"] = 4; hs[\"k\"].m[\"c\"] = 5;\n"
+      "    $display(\"%0d %0d %0d\", ha[1].m.num(), ha[1].m[\"a\"], "
+      "ha[1].m.exists(\"b\"));\n"
+      "    hq[0].m.delete(\"b\");\n"
+      "    $display(\"%0d %0d\", c.m.num(), d.m[\"c\"]);\n"
+      "    hs[\"k\"].m = ha[1].m;\n"
+      "    $display(\"%0d %0d %0d\", d.m.num(), d.m[\"a\"], "
+      "d.m.exists(\"c\"));\n",
+      "1 3 0\n0 5\n1 3 0\n");
+}
+
+TEST(ObjectPropertySim, AnElementOfAPropertyOrACallGivesItsObjectsQueue) {
+  ExpectPrintedByElements(
+      "    a.peer = b; a.kids.push_back(b); a.row[1] = c;\n"
+      "    b.past = '{1, 2, 3, 4};\n"
+      "    ha[1].peer.past.push_back(7);\n"
+      "    x = a.kids[idx()].past.pop_front();\n"
+      "    y = mk().kids[0].past.pop_back();\n"
+      "    z = mk().row[1].past.size();\n"
+      "    $display(\"%0d %0d %0d %0d %0d %p\", x, y, z, runs, made, "
+      "b.past);\n",
+      "1 7 2 1 2 '{2, 3, 4}\n");
+}
+
+TEST(ObjectPropertySim, AStructuresMemberIsNotTakenForAnObjectsProperty) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef struct packed {\n"
+                       "    logic [31:0] past;\n"
+                       "  } s_t;\n"
+                       "  class C;\n"
+                       "    int past [$] = '{4, 6};\n"
+                       "  endclass\n"
+                       "  s_t sa [2];\n"
+                       "  C a, b;\n"
+                       "  int q [$];\n"
+                       "  initial begin\n"
+                       "    a = new; b = new;\n"
+                       "    sa[0] = 1; sa[1] = 2;\n"
+                       "    q = {sa[0].past, sa[1].past, 3};\n"
+                       "    $display(\"%p\", q);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "'{1, 2, 3}\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ObjectPropertySim, ASemaphoreAndAMailboxOfAnElementsObjectAreReached) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C;\n"
+                       "    semaphore s;\n"
+                       "    mailbox mb;\n"
+                       "    function new(); s = new(1); mb = new; endfunction\n"
+                       "  endclass\n"
+                       "  C ha [2];\n"
+                       "  C hq [$];\n"
+                       "  int x;\n"
+                       "  initial begin\n"
+                       "    ha[0] = new;\n"
+                       "    hq.push_back(ha[0]);\n"
+                       "    ha[0].mb.put(5);\n"
+                       "    $display(\"%0d %0d %0d\", ha[0].mb.num(), "
+                       "ha[0].s.try_get(1), hq[0].s.try_get(1));\n"
+                       "    hq[0].mb.get(x);\n"
+                       "    ha[0].s = new(3);\n"
+                       "    $display(\"%0d %0d %0d\", x, ha[0].mb.num(), "
+                       "hq[0].s.try_get(3));\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 1 0\n5 0 1\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ObjectPropertySim, ANullSemaphoreOfAnElementsObjectIsNamedInTheReport) {
+  SimFixture f;
+  RunCapture(
+      "module t;\n"
+      "  class D;\n"
+      "    semaphore s;\n"
+      "  endclass\n"
+      "  D hd [1];\n"
+      "  initial begin\n"
+      "    hd[0] = new;\n"
+      "    hd[0].s.put(1);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "method 'put' called through the null handle 'hd[0].s'", 8, "8.4"));
 }
 
 }  // namespace

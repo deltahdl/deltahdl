@@ -128,6 +128,10 @@ static SyncProperty MakeSyncProperty(const SyncMember& m, ClassObject* obj,
 static std::string SpellHandlePath(const Expr* expr) {
   if (expr->kind == ExprKind::kIdentifier) return std::string(expr->text);
   if (expr->kind == ExprKind::kCall) return std::string(expr->callee) + "()";
+  if (expr->kind == ExprKind::kSelect) {
+    return SpellHandlePath(expr->base) + "[" + std::string(expr->index->text) +
+           "]";
+  }
   return SpellHandlePath(expr->lhs) + (expr->is_scope_resolution ? "::" : ".") +
          std::string(expr->rhs->text);
 }
@@ -157,9 +161,16 @@ static const ClassTypeInfo* DeclaredClassOfHandleSide(const Expr* side,
   return class_name.empty() ? nullptr : ctx.FindClassType(class_name);
 }
 
+static bool NamesAnotherKindOfProperty(const Expr* recv, SimContext& ctx) {
+  const SyncMember kNearest = NearestPropertyDecl(
+      DeclaredClassOfHandle(recv->lhs, ctx), recv->rhs->text);
+  return kNearest.member != nullptr && !IsSyncMember(kNearest, ctx);
+}
+
 static SyncProperty ResolveSyncPropertyThroughHandle(const Expr* recv,
                                                      SimContext& ctx,
                                                      Arena& arena) {
+  if (NamesAnotherKindOfProperty(recv, ctx)) return {};
   std::string_view name = recv->rhs->text;
   if (ClassObject* obj = HandleSideObject(recv->lhs, ctx, arena)) {
     SyncMember member =
