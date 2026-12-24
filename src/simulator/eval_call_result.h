@@ -123,6 +123,8 @@ const StructFieldInfo* CallResultField(const Expr* access, SimContext& ctx,
 
 bool TryCallResultArrayAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);
 
+Logic4Vec MissingElementOf(const ReturnedAggregate& returned, Arena& arena);
+
 Logic4Vec ElementOfReturnedAggregate(const ReturnedAggregate& returned,
                                      int64_t idx, Arena& arena);
 

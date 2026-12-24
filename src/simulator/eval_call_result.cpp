@@ -269,8 +269,8 @@ bool TryElementOfCallResultMember(const Expr* expr, SimContext& ctx,
     out = MakeLogic4VecVal(arena, 32, 0);
     return true;
   }
-  Logic4Vec elem = ElementOfReturnedAggregate(
-      *returned, static_cast<int64_t>(idx.ToUint64()), arena);
+  Logic4Vec elem =
+      ElementOfReturnedAggregate(*returned, SelectBoundValue(idx), arena);
   if (!ReadLayoutMember(returned->elem_layout, expr, elem, arena, out))
     out = MakeLogic4VecVal(arena, 32, 0);
   return true;
@@ -871,15 +871,17 @@ bool TryCallResultArrayAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   return AssignCallResultTo(stmt, kRow, ctx, arena);
 }
 
+Logic4Vec MissingElementOf(const ReturnedAggregate& returned, Arena& arena) {
+  return returned.is_4state ? MakeAllX(arena, returned.elem_width)
+                            : MakeLogic4VecVal(arena, returned.elem_width, 0);
+}
+
 Logic4Vec ElementOfReturnedAggregate(const ReturnedAggregate& returned,
                                      int64_t idx, Arena& arena) {
   auto size = static_cast<int64_t>(returned.elements.size());
-  int64_t lo = returned.lo;
-  int64_t pos = returned.is_descending ? lo + size - 1 - idx : idx - lo;
-  if (pos < 0 || pos >= size) {
-    return returned.is_4state ? MakeAllX(arena, returned.elem_width)
-                              : MakeLogic4VecVal(arena, returned.elem_width, 0);
-  }
+  const int64_t kLo = static_cast<int32_t>(returned.lo);
+  int64_t pos = returned.is_descending ? kLo + size - 1 - idx : idx - kLo;
+  if (pos < 0 || pos >= size) return MissingElementOf(returned, arena);
   return returned.elements[static_cast<size_t>(pos)];
 }
 

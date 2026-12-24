@@ -191,8 +191,7 @@ Logic4Vec ResolveArrayGroup(NettypeArrayGroup& group, size_t own,
     EvalWithReturnedAggregate(group.call, ctx, arena, returned);
   }
   ReturnedAggregate result = returned.value_or(ReturnedAggregate{});
-  result.elements.resize(group.leaves.size(),
-                         ElementOfReturnedAggregate(result, -1, arena));
+  result.elements.resize(group.leaves.size(), MissingElementOf(result, arena));
   group.held = std::move(result);
   for (size_t i = 0; i < group.leaves.size(); ++i) {
     if (i != own) group.leaves[i]->Resolve(arena);

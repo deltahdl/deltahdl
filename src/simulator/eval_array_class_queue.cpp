@@ -313,6 +313,8 @@ static QueueObject* CallResultQueue(const Expr* base, SimContext& ctx,
   QueueObject* q = QueueHolding(std::move(returned->elements), arena);
   q->elem_width = returned->elem_width;
   q->is_4state = returned->is_4state;
+  q->index_lo = static_cast<int32_t>(returned->lo);
+  q->index_descending = returned->is_descending;
   return q;
 }
 

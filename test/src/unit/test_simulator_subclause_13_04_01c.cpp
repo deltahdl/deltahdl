@@ -206,4 +206,84 @@ TEST(ImplicitVariableSim, AnElementOfAMethodsArrayAndOfAPoppedArray) {
   EXPECT_FALSE(f.has_errors);
 }
 
+constexpr const char* kBoundedReturns =
+    "module t;\n"
+    "  typedef struct { int v; int w; } s_t;\n"
+    "  typedef int up_t [1:3];\n"
+    "  typedef int dn_t [3:1];\n"
+    "  typedef int ng_t [-1:1];\n"
+    "  typedef int ct_t [3];\n"
+    "  typedef logic [3:0] lg_t [3:1];\n"
+    "  typedef s_t sa_t [-1:1];\n"
+    "  typedef int n2_t [-1:0][2];\n"
+    "  function automatic up_t fu(); return '{1, 2, 3}; endfunction\n"
+    "  function automatic dn_t fd(); return '{4, 5, 6}; endfunction\n"
+    "  function automatic ng_t fn(); return '{7, 8, 9}; endfunction\n"
+    "  function automatic ct_t fc(); return '{10, 11, 12}; endfunction\n"
+    "  function automatic lg_t fl(); return '{1, 2, 3}; endfunction\n"
+    "  function automatic sa_t fs(); return '{'{21, 1}, '{22, 2}, '{23, 3}}; "
+    "endfunction\n"
+    "  function automatic n2_t f2(); return '{'{31, 32}, '{33, 34}}; "
+    "endfunction\n"
+    "  int q [$];\n"
+    "  int d [];\n"
+    "  int f [4];\n"
+    "  int r [2], s [2];\n"
+    "  logic [3:0] lq [$];\n"
+    "  initial begin\n";
+
+void ExpectPrintedByBoundedReturns(const std::string& body,
+                                   const std::string& expected) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(kBoundedReturns + body + "  end\nendmodule\n", f),
+            expected);
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ImplicitVariableSim, AnItemSelectsFromACallByTheBoundsOfItsType) {
+  ExpectPrintedByBoundedReturns(
+      "    q = {fu()[1], fu()[2], fu()[3], fd()[3], fd()[2], fd()[1]};\n"
+      "    $display(\"%p\", q);\n"
+      "    d = {fn()[-1], fn()[0], fn()[1], fc()[0], fc()[2]};\n"
+      "    $display(\"%p\", d);\n"
+      "    f = {fd()[3], fd()[1], fn()[-1], fn()[1]};\n"
+      "    $display(\"%0d %0d %0d %0d\", f[0], f[1], f[2], f[3]);\n"
+      "    q = {fd()[3:2], fn()[0:1]};\n"
+      "    $display(\"%p\", q);\n",
+      "'{1, 2, 3, 4, 5, 6}\n"
+      "'{7, 8, 9, 10, 12}\n"
+      "4 6 7 9\n"
+      "'{4, 5, 8, 9}\n");
+}
+
+TEST(ImplicitVariableSim, ASelectFromACallUsesTheBoundsOfItsType) {
+  ExpectPrintedByBoundedReturns(
+      "    $display(\"%0d %0d %0d %0d\", fu()[1], fu()[3], fd()[3], fd()[1]);\n"
+      "    $display(\"%0d %0d %0d\", fn()[-1], fn()[1], fc()[0]);\n"
+      "    $display(\"%0d %0d\", fs()[-1].v, fs()[1].v);\n"
+      "    r = f2()[-1];\n"
+      "    s = f2()[0];\n"
+      "    $display(\"%0d %0d %0d %0d\", r[0], r[1], s[0], s[1]);\n",
+      "1 3 4 6\n"
+      "7 9 10\n"
+      "21 23\n"
+      "31 32 33 34\n");
+}
+
+TEST(ImplicitVariableSim, AnIndexOutsideTheBoundsOfACallsTypeReadsNoElement) {
+  ExpectPrintedByBoundedReturns(
+      "    q = {fu()[0], fu()[4], fd()[0], fn()[-2], fn()[2], fc()[3]};\n"
+      "    $display(\"%p\", q);\n"
+      "    lq = {fl()[3], fl()[0]};\n"
+      "    $display(\"%b %b\", lq[0], lq[1]);\n"
+      "    $display(\"%0d %0d %b\", fd()[4], fn()[-2], fl()[4]);\n"
+      "    r = f2()[-2];\n"
+      "    s = f2()[1];\n"
+      "    $display(\"%0d %0d %0d %0d\", r[0], r[1], s[0], s[1]);\n",
+      "'{0, 0, 0, 0, 0, 0}\n"
+      "0001 xxxx\n"
+      "0 0 xxxx\n"
+      "0 0 0 0\n");
+}
+
 }  // namespace

@@ -8,6 +8,7 @@
 #include "common/arena.h"
 #include "common/types.h"
 #include "simulator/eval_call_result.h"
+#include "simulator/evaluation.h"
 
 namespace delta {
 
@@ -28,8 +29,8 @@ ReturnedRows RowsAtIndex(const ReturnedAggregate& returned,
       rows.count *= static_cast<size_t>(kSize);
       continue;
     }
-    const int64_t kLo = returned.dim_los[m];
-    const auto kAt = static_cast<int64_t>(index.ToUint64());
+    const int64_t kLo = static_cast<int32_t>(returned.dim_los[m]);
+    const int64_t kAt = SelectBoundValue(index);
     const int64_t kPos =
         returned.dim_descending[m] ? kLo + kSize - 1 - kAt : kAt - kLo;
     if (!index.IsKnown() || kPos < 0 || kPos >= kSize) rows.in_range = false;
@@ -51,7 +52,7 @@ std::vector<Logic4Vec> ElementsOfRow(const ReturnedAggregate& returned,
   std::vector<Logic4Vec> out(
       returned.elements.begin() + static_cast<std::ptrdiff_t>(kFirst),
       returned.elements.begin() + static_cast<std::ptrdiff_t>(kLast));
-  out.resize(kRows.count, ElementOfReturnedAggregate(returned, -1, arena));
+  out.resize(kRows.count, MissingElementOf(returned, arena));
   return out;
 }
 
