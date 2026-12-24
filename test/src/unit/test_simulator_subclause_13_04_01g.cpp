@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <format>
+#include <initializer_list>
 #include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
@@ -343,6 +346,127 @@ TEST(NestedArrayReturnSim, ASliceOfACallGivesTheRowsItNames) {
       "endmodule\n",
       "'{'{2, 3}, '{4, 5, 6}} 1\n"
       "'{'{1}, '{2, 3}} 2\n");
+}
+
+struct CallRead {
+  std::string_view read;
+  std::string_view shown;
+};
+
+void ExpectCallReads(std::initializer_list<CallRead> reads) {
+  std::string src =
+      "package pk;\n"
+      "  typedef logic [11:4] word_t;\n"
+      "  function automatic word_t pf(); return 8'hA5; endfunction\n"
+      "endpackage\n"
+      "class Node;\n"
+      "  typedef bit [15:10] value_t;\n"
+      "  typedef struct packed { bit [3:0] a; bit [3:0] b; } both_t;\n"
+      "  protected Node link;\n"
+      "  protected value_t val;\n"
+      "  function new(value_t v); val = v; endfunction\n"
+      "  function void set_next(Node n); link = n; endfunction\n"
+      "  function Node get_next(); return link; endfunction\n"
+      "  function value_t get_val(); return val; endfunction\n"
+      "  function bit [15:10] spelled(); return val; endfunction\n"
+      "  function both_t both(); return 8'h9C; endfunction\n"
+      "  function bit [3:0] own(); return get_val()[13:10]; endfunction\n"
+      "  static function value_t fixed(); return 6'h1D; endfunction\n"
+      "  static function bit [3:0] beside(); return fixed()[13:10]; "
+      "endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  typedef bit [0:7] up_t;\n"
+      "  typedef logic [2:1][15:8] rows_t;\n"
+      "  typedef logic [3:0] nib_t;\n"
+      "  typedef nib_t [3:0] four_t;\n"
+      "  typedef struct packed { bit [3:0] a; bit [3:0] b; } ps_t;\n"
+      "  int past = 3;\n"
+      "  pk::word_t words [$] = '{8'hA5, 8'h3C};\n"
+      "  int ints [$] = '{32'h1200, 32'h34};\n"
+      "  struct { pk::word_t held [2]; } s = '{'{8'h11, 8'h22}};\n"
+      "  Node n = new(6'h2C);\n"
+      "  function automatic pk::word_t word(); return 8'hA5; endfunction\n"
+      "  function automatic up_t up(); return 8'hC5; endfunction\n"
+      "  function automatic rows_t two(); return 16'hABCD; endfunction\n"
+      "  function automatic four_t four(); return 16'h1234; endfunction\n"
+      "  function automatic logic [1:0][7:0] written(); return 16'h5678; "
+      "endfunction\n"
+      "  function automatic bit [7:4] bits(); return 4'hF; endfunction\n"
+      "  function automatic ps_t rec(); return 8'h9C; endfunction\n"
+      "  function automatic ps_t [1:0] recs(); return 16'h9C3D; endfunction\n"
+      "  function automatic int whole(); return 32'h12345678; endfunction\n"
+      "  function automatic Node get_first_node();\n"
+      "    Node n1, n2;\n"
+      "    n1 = new(6'h00);\n"
+      "    n2 = new(6'h2C);\n"
+      "    n1.set_next(n2);\n"
+      "    return n1;\n"
+      "  endfunction\n"
+      "  initial begin\n";
+  std::string expected;
+  for (const CallRead& call : reads) {
+    src += std::format("    $display(\"{0} %h\", {0});\n", call.read);
+    expected += std::format("{} {}\n", call.read, call.shown);
+  }
+  ExpectPrinted(src + "  end\nendmodule\n", expected);
+}
+
+TEST(SelectOfACallSim, ANamedReturnTypesRangeIsTheOneIndexed) {
+  ExpectCallReads({{"word()[11:8]", "a"},
+                   {"word()[7:4]", "5"},
+                   {"word()[4]", "1"},
+                   {"word()[10]", "0"},
+                   {"word()[4 +: 4]", "5"},
+                   {"word()[11 -: 4]", "a"},
+                   {"up()[0:3]", "c"},
+                   {"up()[2]", "0"},
+                   {"up()[7]", "1"},
+                   {"pk::pf()[11:8]", "a"},
+                   {"rec()[7:4]", "9"},
+                   {"rec()[0]", "0"},
+                   {"whole()[15:8]", "56"}});
+}
+
+TEST(SelectOfACallSim, AMethodsReturnTypeIsIndexedAsItsClassDeclaresIt) {
+  ExpectCallReads({{"n.get_val()[13:10]", "c"},
+                   {"n.get_val()[15]", "1"},
+                   {"n.spelled()[13:10]", "c"},
+                   {"n.both()[7:4]", "9"},
+                   {"n.own()", "c"},
+                   {"Node::fixed()[13:10]", "d"},
+                   {"Node::beside()", "d"},
+                   {"get_first_node().get_next().get_val()[13:10]", "c"}});
+}
+
+TEST(SelectOfACallSim, AResultOfSeveralDimensionsIsIndexedByElement) {
+  ExpectCallReads({{"two()[2]", "ab"},
+                   {"two()[1]", "cd"},
+                   {"two()[2:1]", "abcd"},
+                   {"four()[3]", "1"},
+                   {"four()[2]", "2"},
+                   {"four()[1:0]", "34"},
+                   {"written()[1]", "56"},
+                   {"written()[0]", "78"},
+                   {"recs()[1]", "9c"},
+                   {"recs()[0]", "3d"}});
+}
+
+TEST(SelectOfACallSim, AnIndexOutOfRangeReadsTheTypesDefault) {
+  ExpectCallReads({{"bits()[past]", "0"},
+                   {"word()[past]", "x"},
+                   {"two()[past]", "xx"},
+                   {"n.get_val()[past]", "0"}});
+}
+
+TEST(SelectOfACallSim, ABuiltInMethodsResultHasTheElementsRange) {
+  ExpectCallReads({{"words.sum()[11:8]", "e"},
+                   {"s.held.sum()[7:4]", "3"},
+                   {"ints.sum()[15:8]", "12"},
+                   {"words.size()[1]", "1"},
+                   {"words.pop_front()[11:8]", "a"},
+                   {"words.pop_back()[7:4]", "c"},
+                   {"words.size()", "00000000"}});
 }
 
 }  // namespace

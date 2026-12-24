@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <string_view>
@@ -75,7 +76,9 @@ static SelfType SelectSelfType(const Expr* expr, SimContext& ctx) {
   uint64_t element = std::max(var->packed_elem_width, 1u);
   auto width = static_cast<uint32_t>(
       std::min<uint64_t>(SelectedCount(expr, ctx) * element, var->value.width));
-  return {width, false, var->is_4state, width > 0};
+  const bool kSigned =
+      expr->index_end == nullptr && var->signed_elem_depth == size_t{0};
+  return {width, kSigned, var->is_4state, width > 0};
 }
 
 static SelfType MemberSelfType(const Expr* expr, SimContext& ctx) {
@@ -152,7 +155,7 @@ static SelfType OperandSelfType(const Expr* expr, SimContext& ctx) {
     case ExprKind::kReplicate:
       return ReplicationSelfType(expr, ctx);
     case ExprKind::kCall:
-      return CallSelfType(expr, ctx);
+      return KnownOrDeclared(CallSelfType(expr, ctx), expr, ctx);
     case ExprKind::kSystemCall:
       return SystemCallSelfType(expr, ctx);
     case ExprKind::kCast:

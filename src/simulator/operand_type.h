@@ -2,22 +2,34 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 #include <vector>
 
 #include "elaborator/typename_writer.h"
 #include "elaborator/value_kind.h"
+#include "simulator/eval_array_class_assoc.h"
+#include "simulator/variable.h"
 
 namespace delta {
 
 class SimContext;
 struct DataType;
 struct Expr;
+struct StructFieldInfo;
 struct StructTypeInfo;
+
+struct DeclaredParts {
+  const Variable* var = nullptr;
+  const StructFieldInfo* field = nullptr;
+  const DataType* type = nullptr;
+  TypeScope scope = {};
+};
 
 struct OperandType {
   ValueKind kind = ValueKind::kUnknown;
   SelfType type = {};
+  DeclaredParts parts = {};
 };
 
 struct ArrayOperand {
@@ -39,6 +51,9 @@ bool PopsAnElement(std::string_view method);
 bool GivesElementsOfReceiver(std::string_view method);
 
 OperandType DeclaredOperandType(const Expr* operand, SimContext& ctx);
+
+std::optional<PackedLevel> CallResultLevel(const Expr* call, uint32_t width,
+                                           SimContext& ctx);
 
 const DataType* DeclaredCallResult(const Expr* call, SimContext& ctx);
 

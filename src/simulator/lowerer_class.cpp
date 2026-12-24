@@ -370,6 +370,7 @@ static std::string_view InPlacePropertyKey(const ClassMember& member,
         std::string(scope.info.name) + "#()", scope.info, member, scope.params,
         ctx);
   }
+  RecordMembersSeenFrom(type, scope.info, ctx);
   std::string_view key =
       InPlaceAggregateLayoutKey(scope.cls.name, member.name, type, ctx);
   if (!key.empty()) return key;
@@ -806,13 +807,10 @@ static void PopulateClassType(ClassTypeInfo* info, const ClassDecl* cls,
   if (cls->is_interface) InheritInterfaceMembers(info);
 }
 
-static void RecordClassPackage(ClassTypeInfo* info, std::string_view package,
-                               SimContext& ctx) {
-  if (package.empty()) return;
-  info->package = package;
-  for (const auto& entry : info->methods) {
-    ctx.RegisterSubroutinePackage(entry.second, package);
-  }
+static void RecordMethodPackages(const ClassTypeInfo& info, SimContext& ctx) {
+  if (info.package.empty()) return;
+  for (const auto& entry : info.methods)
+    ctx.RegisterSubroutinePackage(entry.second, info.package);
 }
 
 static void AddClassConstant(ScopeMap& scope, const ClassTypeInfo& cls,
@@ -848,10 +846,11 @@ static void LowerNestedClass(ClassTypeInfo* outer, const ClassDecl* nested,
   info->is_interface = nested->is_interface;
   info->enclosing = outer;
   info->instance_scope = outer->instance_scope;
+  info->package = outer->package;
   const std::vector<ModuleItem*> kNoItems;
   PopulateClassType(info, nested, {kNoItems, EnclosingConstants(*outer, arena)},
                     ctx, arena);
-  RecordClassPackage(info, outer->package, ctx);
+  RecordMethodPackages(*info, ctx);
   ctx.RegisterClassType(info->name, info);
   BindDeclarationBase(info, ctx, arena);
   LowerNestedClassesUnder(info, ctx, arena);
@@ -889,10 +888,11 @@ void Lowerer::RegisterClassDecl(const ClassDecl* cls,
   const ScopeMap& constants = design_->unit_constants;
   std::string_view scope = DeclaringPackage(cls);
   if (scope.empty()) scope = UnitScopeOfClass(design_, cls, arena_);
+  info->package = scope;
   if (!scope.empty()) ctx_.PushScope(scope);
   PopulateClassType(info, cls, {scope_items, constants}, ctx_, arena_);
   if (!scope.empty()) ctx_.PopScope();
-  RecordClassPackage(info, scope, ctx_);
+  RecordMethodPackages(*info, ctx_);
   ctx_.RegisterClassType(cls->name, info);
   RegisterClassScopeTypedefAliases(info, ctx_, arena_);
   BindDeclarationBase(info, ctx_, arena_);

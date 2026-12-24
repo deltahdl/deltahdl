@@ -35,6 +35,8 @@ struct IterNames {
 
 IterNames ExtractIterNames(const Expr* expr);
 
+bool IsReductionMethod(std::string_view method);
+
 class IteratorLayout {
  public:
   IteratorLayout(std::string_view iter_name, std::string_view array_name,

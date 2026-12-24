@@ -234,7 +234,7 @@ void RecordVariableEnumType(std::string_view var_name, const DataType& type,
   ctx.SetVariableEnumType(var_name, info->type_name);
 }
 
-static bool ReturnsTheEnumType(std::string_view method) {
+bool ReturnsTheEnumType(std::string_view method) {
   return method == "first" || method == "last" || method == "next" ||
          method == "prev";
 }

@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "common/arena.h"
@@ -34,15 +35,21 @@ static std::string TypeKey(std::string_view scope, std::string_view name) {
   return key;
 }
 
+std::vector<std::pair<Expr*, Expr*>> PackedDimsWrittenOn(const DataType& type) {
+  std::vector<std::pair<Expr*, Expr*>> dims = type.enum_array_dims;
+  if (type.packed_dim_left != nullptr)
+    dims.emplace_back(type.packed_dim_left, type.packed_dim_right);
+  dims.insert(dims.end(), type.extra_packed_dims.begin(),
+              type.extra_packed_dims.end());
+  return dims;
+}
+
 static void AppendWrittenDims(const DataType& type, SimContext& ctx,
                               Arena& arena, std::vector<PackedRange>& dims) {
-  if (type.packed_dim_left == nullptr) return;
   auto bound = [&](const Expr* e) {
     return SelectBoundValue(EvalExpr(e, ctx, arena));
   };
-  dims.push_back(PackedRange{.left = bound(type.packed_dim_left),
-                             .right = bound(type.packed_dim_right)});
-  for (const auto& [kLeft, kRight] : type.extra_packed_dims)
+  for (const auto& [kLeft, kRight] : PackedDimsWrittenOn(type))
     dims.push_back(PackedRange{.left = bound(kLeft), .right = bound(kRight)});
 }
 
@@ -76,6 +83,32 @@ StagedType StagedTypeBehind(const DataType& type, const SimContext& ctx) {
                              behind.type->type_name, ctx);
   }
   return behind;
+}
+
+void SignedPartFinder::Pass(const DataType& type) {
+  last_ = &type;
+  if (type.kind == DataTypeKind::kNamed && type.packed_dim_left != nullptr)
+    selects_ += 1 + type.extra_packed_dims.size();
+}
+
+std::optional<size_t> SignedPartFinder::Found(const SimContext& ctx) const {
+  if (selects_ == 0 || !last_->enum_array_dims.empty() ||
+      !DeclaredTypeIsSigned(*last_, ctx))
+    return std::nullopt;
+  return selects_;
+}
+
+std::optional<size_t> SignedPartDepth(const DataType& type,
+                                      std::string_view scope,
+                                      const SimContext& ctx) {
+  SignedPartFinder finder;
+  const DataType* at = &type;
+  while (at != nullptr) {
+    finder.Pass(*at);
+    if (at->kind != DataTypeKind::kNamed) break;
+    at = FindTypeIn(scope, at->scope_name, at->type_name, ctx);
+  }
+  return finder.Found(ctx);
 }
 
 std::vector<PackedRange> NamedTypePackedDims(const NamedTypeRef& named,

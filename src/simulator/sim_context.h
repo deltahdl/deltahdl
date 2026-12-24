@@ -59,6 +59,7 @@ struct DataType;
 struct ModuleItem;
 struct Process;
 struct Stmt;
+struct StructMember;
 
 using CalleeFormalKey =
     std::tuple<const FunctionArg*, const ClassTypeInfo*, std::string>;
@@ -477,6 +478,10 @@ class SimContext : public DeclaredNameTables,
   std::unordered_map<const DataType*, size_t>& SignedElementDepths() {
     return signed_element_depths_;
   }
+  std::unordered_map<const StructMember*, std::optional<size_t>>&
+  SignedMemberParts() {
+    return signed_member_parts_;
+  }
   void RecordLocalArrayTypeKey(const Expr* name, std::string_view key) {
     local_array_type_keys_[name] = key;
   }
@@ -546,6 +551,8 @@ class SimContext : public DeclaredNameTables,
   std::unordered_map<const Expr*, const Stmt*> staged_actual_writebacks_;
   std::unordered_map<const Expr*, const ModuleItem*> block_type_name_operands_;
   std::unordered_map<const DataType*, size_t> signed_element_depths_;
+  std::unordered_map<const StructMember*, std::optional<size_t>>
+      signed_member_parts_;
   std::unordered_map<const Expr*, std::string_view> local_array_type_keys_;
 
   const Expr* active_monitor_ = nullptr;

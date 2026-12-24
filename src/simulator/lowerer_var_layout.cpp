@@ -1,7 +1,9 @@
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <format>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -10,6 +12,7 @@
 #include "common/arena.h"
 #include "common/packed_range.h"
 #include "common/types.h"
+#include "elaborator/aggregate_shape.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/queue_dim.h"
@@ -99,8 +102,16 @@ static bool OwnPackedDims(const StructMember& m,
   return true;
 }
 
+static std::optional<size_t> SignedPartOfMember(const StructMember& m,
+                                                SimContext& ctx) {
+  const auto& recorded = ctx.SignedMemberParts();
+  if (auto it = recorded.find(&m); it != recorded.end()) return it->second;
+  return SignedPartDepth(MemberWrittenType(m), {}, ctx);
+}
+
 static void RecordPackedDims(const StructMember& m, StructFieldInfo& fi,
                              SimContext& ctx, Arena& arena) {
+  fi.signed_part = SignedPartOfMember(m, ctx);
   std::vector<PackedRange> dims;
   if (!OwnPackedDims(m, dims)) return;
   const uint64_t kWidth = ElementWidth(m, ctx);

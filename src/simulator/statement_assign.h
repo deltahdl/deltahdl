@@ -28,6 +28,7 @@ struct ClassObject;
 struct ClassTypeInfo;
 struct QueueObject;
 struct PatternKeySubject;
+struct TypeScope;
 class SimContext;
 class Arena;
 
@@ -172,6 +173,9 @@ const DataType* ClassNameType(const ClassTypeInfo* type, std::string_view name);
 
 const DataType* ClassPropertyTypeOfRoot(const Expr* root, SimContext& ctx);
 
+const DataType& TypeSeenFrom(const DataType& type, const TypeScope& scope,
+                             SimContext& ctx);
+
 const DataType& ClassDeclaredType(const DataType& type,
                                   const ClassTypeInfo* cls, SimContext& ctx);
 
@@ -193,11 +197,13 @@ std::vector<PackedRange> ClassPropertyQueryDims(const Expr* operand,
 std::vector<PackedRange> CallResultQueryDims(const Expr* operand,
                                              SimContext& ctx, Arena& arena);
 
-bool ClassNameSelectsSigned(const ClassTypeInfo* type, std::string_view name,
-                            size_t depth, SimContext& ctx);
+std::optional<size_t> SignedPartSeenFrom(const DataType& type,
+                                         const TypeScope& scope,
+                                         SimContext& ctx);
 
-std::optional<PackedRange> CalledFunctionRange(const Expr* base, uint32_t width,
-                                               SimContext& ctx, Arena& arena);
+std::vector<PackedRange> PackedDimsSeenFrom(const DataType& type,
+                                            const TypeScope& scope,
+                                            SimContext& ctx);
 
 PackedLevel EvaluatedPackedLevel(const Expr* left, const Expr* right,
                                  uint32_t width, SimContext& ctx, Arena& arena);

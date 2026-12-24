@@ -75,6 +75,14 @@ class CallResultReceiverScope {
 
 bool StartsAtHeldCall(const Expr* side);
 
+struct CalledFunction {
+  const ModuleItem* func = nullptr;
+  const ClassTypeInfo* owner = nullptr;
+};
+
+CalledFunction CalledFunctionOf(const Expr* call, SimContext& ctx,
+                                Arena& arena);
+
 const ModuleItem* CalledSubroutine(const Expr* call, SimContext& ctx,
                                    Arena& arena);
 

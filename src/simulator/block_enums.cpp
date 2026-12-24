@@ -103,6 +103,13 @@ bool PathEncloses(const HierPath& outer, const HierPath& inner) {
          std::equal(outer.begin(), outer.end(), inner.begin(), SameStep);
 }
 
+template <typename Declared>
+size_t OwnPackedDimCount(const Declared& declared) {
+  return declared.packed_dim_left == nullptr
+             ? 0
+             : 1 + declared.extra_packed_dims.size();
+}
+
 DataType TypeThroughName(const DataType& use, const BlockTypeName& name) {
   if (name.type != nullptr) return StackedOnNamedType(use, *name.type);
   DataType out = use;
@@ -326,7 +333,10 @@ struct BlockEnumWalk {
       auto it = aliases.find(m.type_name);
       if (it == aliases.end()) continue;
       if (shaped == nullptr) shaped = arena.Create<DataType>(type);
-      shaped->struct_members[i] = MemberThroughName(m, it->second);
+      StructMember& through = shaped->struct_members[i];
+      through = MemberThroughName(m, it->second);
+      if (auto depth = SignedDepthUnder(OwnPackedDimCount(m), it->second))
+        ctx.SignedMemberParts()[&through] = *depth + 1;
     }
     return shaped != nullptr ? shaped : &type;
   }
@@ -368,10 +378,11 @@ struct BlockEnumWalk {
   void RegisterPlainType(const ModuleItem* item, BlockTypeNames& aliases) {
     const DataType& type = item->typedef_type;
     const std::optional<BlockTypeName> kBase = NamedBase(type, aliases);
-    const DataType* stands_for =
-        kBase.has_value()
-            ? arena.Create<DataType>(TypeThroughName(type, *kBase))
-            : &type;
+    const DataType* stands_for = &type;
+    if (kBase.has_value()) {
+      stands_for = arena.Create<DataType>(TypeThroughName(type, *kBase));
+      RecordSignedElements(type, *kBase, *stands_for);
+    }
     aliases[item->name] = {{}, stands_for, nullptr, {}};
   }
 
@@ -433,14 +444,22 @@ struct BlockEnumWalk {
     ctx.ClassTypedefShapedDecls()[s] = shaped;
   }
 
+  std::optional<size_t> SignedDepthUnder(size_t own_dims,
+                                         const BlockTypeName& name) {
+    if (name.type == nullptr || name.type->kind == DataTypeKind::kNamed)
+      return std::nullopt;
+    const auto& depths = ctx.SignedElementDepths();
+    if (auto it = depths.find(name.type); it != depths.end())
+      return it->second + own_dims;
+    if (own_dims == 0 || !IsSignedType(*name.type, TypedefMap{}))
+      return std::nullopt;
+    return own_dims - 1;
+  }
+
   void RecordSignedElements(const DataType& use, const BlockTypeName& name,
                             const DataType& shaped) {
-    if (name.type == nullptr || use.packed_dim_left == nullptr ||
-        name.type->kind == DataTypeKind::kNamed ||
-        !IsSignedType(*name.type, TypedefMap{})) {
-      return;
-    }
-    ctx.SignedElementDepths()[&shaped] = use.extra_packed_dims.size();
+    if (auto depth = SignedDepthUnder(OwnPackedDimCount(use), name))
+      ctx.SignedElementDepths()[&shaped] = *depth;
   }
 
   void ReshapeDecl(const Stmt* s, const BlockTypeNames& aliases) {

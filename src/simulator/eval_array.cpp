@@ -283,7 +283,7 @@ static Logic4Vec ArrayExtreme(std::string_view var_name, const ArrayInfo& info,
   return vals[best];
 }
 
-static bool IsReductionMethod(std::string_view method) {
+bool IsReductionMethod(std::string_view method) {
   return method == "sum" || method == "product" || method == "and" ||
          method == "or" || method == "xor";
 }

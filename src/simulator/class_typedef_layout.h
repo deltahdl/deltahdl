@@ -13,6 +13,9 @@ struct DataType;
 struct StructTypeInfo;
 class SimContext;
 
+void RecordMembersSeenFrom(const DataType& type, const ClassTypeInfo& declarer,
+                           SimContext& ctx);
+
 bool ClassHasValueParams(const ClassDecl& decl);
 
 const DataType* ClassAggregateTypedef(const ClassDecl& decl,

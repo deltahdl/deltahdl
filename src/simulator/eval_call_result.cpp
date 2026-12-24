@@ -131,41 +131,38 @@ bool IsHandleNamePath(const Expr* e) {
          IsHandleNamePath(e->lhs);
 }
 
-const ModuleItem* ScopedClassMethod(const Expr* access, SimContext& ctx,
-                                    Arena& arena) {
-  const std::string kName(access->rhs->text);
-  for (const ClassTypeInfo* t =
-           ctx.FindClassType(ScopedClassKey(access->lhs, arena));
-       t != nullptr; t = t->parent) {
-    auto it = t->methods.find(kName);
-    if (it != t->methods.end()) return it->second;
-  }
-  return nullptr;
+CalledFunction MethodAlong(const ClassTypeInfo* cls, std::string_view name) {
+  InstanceMethodInfo found;
+  FindMethodAlong(cls, name, found);
+  return {.func = found.method, .owner = found.owner};
 }
 
-const ModuleItem* MemberCallMethod(const Expr* access, SimContext& ctx,
-                                   Arena& arena) {
-  if (access->is_scope_resolution) return ScopedClassMethod(access, ctx, arena);
+CalledFunction MethodOnObject(const ClassObject& obj, std::string_view name) {
+  const ClassTypeInfo* owner = nullptr;
+  const ModuleItem* method = ResolveMethodOnObject(&obj, name, &owner);
+  return {.func = method, .owner = owner};
+}
+
+CalledFunction MemberCallMethod(const Expr* access, SimContext& ctx,
+                                Arena& arena) {
+  const std::string_view kName = access->rhs->text;
+  if (access->is_scope_resolution)
+    return MethodAlong(ClassNamedByScope(access->lhs, ctx), kName);
   if (!IsHandleNamePath(access->lhs)) {
-    if (ArrayOperandOf(access->lhs, ctx).dims > 0) return nullptr;
-    InstanceMethodInfo declared;
-    FindMethodAlong(DeclaredClassOfHandle(access->lhs, ctx), access->rhs->text,
-                    declared);
-    return declared.method;
+    if (ArrayOperandOf(access->lhs, ctx).dims > 0) return {};
+    return MethodAlong(DeclaredClassOfHandle(access->lhs, ctx), kName);
   }
   const ClassObject* obj =
       ctx.GetClassObject(EvalExpr(access->lhs, ctx, arena).ToUint64());
-  const ClassTypeInfo* owner = nullptr;
-  return obj == nullptr ? nullptr
-                        : ResolveMethodOnObject(obj, access->rhs->text, &owner);
+  return obj == nullptr ? CalledFunction{} : MethodOnObject(*obj, kName);
 }
 
 }  // namespace
 
-const ModuleItem* CalledSubroutine(const Expr* call, SimContext& ctx,
-                                   Arena& arena) {
+CalledFunction CalledFunctionOf(const Expr* call, SimContext& ctx,
+                                Arena& arena) {
   if (const ModuleItem* func = FindSubroutineTarget(call, ctx, arena).func)
-    return func;
+    return {.func = func, .owner = nullptr};
   const Expr* access = call->lhs;
   if (access != nullptr && access->kind == ExprKind::kMemberAccess)
     return MemberCallMethod(access, ctx, arena);
@@ -174,8 +171,13 @@ const ModuleItem* CalledSubroutine(const Expr* call, SimContext& ctx,
                               ? std::string_view(access->text)
                               : std::string_view{};
   const ClassObject* self = ctx.CurrentThis();
-  const ClassTypeInfo* owner = nullptr;
-  return self == nullptr ? nullptr : ResolveMethodOnObject(self, bare, &owner);
+  return self != nullptr ? MethodOnObject(*self, bare)
+                         : MethodAlong(ctx.CurrentMethodClass(), bare);
+}
+
+const ModuleItem* CalledSubroutine(const Expr* call, SimContext& ctx,
+                                   Arena& arena) {
+  return CalledFunctionOf(call, ctx, arena).func;
 }
 
 namespace {

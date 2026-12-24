@@ -23,6 +23,8 @@
 #include "simulator/eval_semaphore.h"
 #include "simulator/eval_struct_property.h"
 #include "simulator/evaluation.h"
+#include "simulator/evaluation_internal.h"
+#include "simulator/operand_type.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/staged_packed_dims.h"
@@ -189,6 +191,7 @@ static bool SelectBaseIs4State(const Expr* expr, SimContext& ctx) {
   const Expr* root = expr->base;
   while (root != nullptr && root->kind == ExprKind::kSelect) root = root->base;
   if (root != nullptr) {
+    if (root->kind == ExprKind::kCall) return SimSelf4State(root, ctx);
     if (std::optional<bool> prop = SelectedPropertyIs4State(root, ctx))
       return *prop;
   }
@@ -554,6 +557,7 @@ static std::optional<PackedLevel> SelectBaseLevel(const Expr* base,
     obj = FindSelectBaseObject(base, ctx, arena);
   if (obj.var != nullptr) return obj.var->PackedLevelWithin(obj.depth, width);
   if (auto level = CastTypeLevel(base, width, ctx, arena)) return level;
+  if (base->kind == ExprKind::kCall) return CallResultLevel(base, width, ctx);
   SelectRoot root = RootOfSelects(base);
   if (auto level = SelectedClassNameLevel(root, width, ctx)) return level;
   return MemberPackedLevel(root, ctx);
@@ -562,13 +566,8 @@ static std::optional<PackedLevel> SelectBaseLevel(const Expr* base,
 static PackedRange SelectBaseRange(const Expr* base, uint32_t width,
                                    SimContext& ctx, Arena& arena) {
   auto level = SelectBaseLevel(base, width, ctx, arena);
-  if (!level) {
-    if (auto range = CalledFunctionRange(base, width, ctx, arena))
-      return *range;
-    return PackedRange::Implicit(width);
-  }
-  if (level->elem_width > 1) return PackedRange::Implicit(width);
-  return level->range;
+  return level && level->elem_width == 1 ? level->range
+                                         : PackedRange::Implicit(width);
 }
 
 PartSelectBits PackedSelectWindow(const Expr* select, uint32_t base_width,
@@ -664,10 +663,7 @@ static bool SelectsSignedElement(const Expr* expr, SimContext& ctx,
                                  Arena& arena) {
   SelectBaseObject obj = FindSelectBaseObject(expr->base, ctx, arena);
   if (obj.var != nullptr) return obj.var->signed_elem_depth == obj.depth;
-  SelectRoot root = RootOfSelects(expr->base);
-  FieldTarget target = SelectedClassTarget(root, ctx);
-  return target.type != nullptr &&
-         ClassNameSelectsSigned(target.type, target.field, root.depth, ctx);
+  return DeclaredOperandType(expr, ctx).type.is_signed;
 }
 
 static std::optional<Logic4Vec> TryPackedElementSelect(

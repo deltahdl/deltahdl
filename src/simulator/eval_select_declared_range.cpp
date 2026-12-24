@@ -15,7 +15,6 @@
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_callee_declaration.h"
 #include "simulator/eval_expr_internal.h"
-#include "simulator/eval_function_hier.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer_register.h"
 #include "simulator/pattern_type_key.h"
@@ -54,20 +53,6 @@ static DeclaredMember FindDeclaredMember(const ClassTypeInfo* type,
   return {};
 }
 
-static std::optional<PackedRange> DeclaredTypeRange(const DataType& dt,
-                                                    uint32_t width,
-                                                    SimContext& ctx,
-                                                    Arena& arena) {
-  if (dt.packed_dim_left == nullptr || dt.packed_dim_right == nullptr ||
-      !dt.extra_packed_dims.empty())
-    return std::nullopt;
-  PackedRange range{
-      SelectBoundValue(EvalExpr(dt.packed_dim_left, ctx, arena)),
-      SelectBoundValue(EvalExpr(dt.packed_dim_right, ctx, arena))};
-  if (range.HighIndex() - range.LowIndex() + 1 != width) return std::nullopt;
-  return range;
-}
-
 static ClassTypeStep ClassNamedTypeStep(const DataType& type,
                                         const TypeScope& scope,
                                         SimContext& ctx) {
@@ -96,10 +81,26 @@ static const DataType* FollowClassType(ClassTypeStep at, bool stop_at_unpacked,
   return followed;
 }
 
+const DataType& TypeSeenFrom(const DataType& type, const TypeScope& scope,
+                             SimContext& ctx) {
+  return *FollowClassType({.type = &type, .scope = scope, .unpacked = false},
+                          true, ctx);
+}
+
 const DataType& ClassDeclaredType(const DataType& type,
                                   const ClassTypeInfo* cls, SimContext& ctx) {
-  return *FollowClassType(
-      {.type = &type, .scope = TypeScopeOf(cls), .unpacked = false}, true, ctx);
+  return TypeSeenFrom(type, TypeScopeOf(cls), ctx);
+}
+
+std::optional<size_t> SignedPartSeenFrom(const DataType& type,
+                                         const TypeScope& scope,
+                                         SimContext& ctx) {
+  if (scope.cls == nullptr) return SignedPartDepth(type, scope.package, ctx);
+  SignedPartFinder finder;
+  for (ClassTypeStep at{.type = &type, .scope = scope, .unpacked = false};
+       at.type != nullptr; at = ClassNamedTypeStep(*at.type, at.scope, ctx))
+    finder.Pass(*at.type);
+  return finder.Found(ctx);
 }
 
 const PatternKeySubject* ClassElementSubject(const DataType& written,
@@ -171,25 +172,35 @@ const DataType* ClassPropertyTypeOfRoot(const Expr* root, SimContext& ctx) {
                                 : nullptr;
 }
 
-static std::vector<std::pair<Expr*, Expr*>> PackedDimsOf(const DataType& dt) {
-  std::vector<std::pair<Expr*, Expr*>> dims;
-  if (dt.packed_dim_left != nullptr)
-    dims.emplace_back(dt.packed_dim_left, dt.packed_dim_right);
-  dims.insert(dims.end(), dt.extra_packed_dims.begin(),
-              dt.extra_packed_dims.end());
-  return dims;
-}
-
 static std::vector<std::pair<Expr*, Expr*>> ClassPackedDims(
     const DataType& type, const ClassTypeInfo* cls, SimContext& ctx) {
   std::vector<std::pair<Expr*, Expr*>> dims;
   for (ClassTypeStep at{
            .type = &type, .scope = TypeScopeOf(cls), .unpacked = false};
        at.type != nullptr; at = ClassNamedTypeStep(*at.type, at.scope, ctx)) {
-    std::vector<std::pair<Expr*, Expr*>> own = PackedDimsOf(*at.type);
-    dims.insert(dims.end(), own.begin(), own.end());
+    const std::vector<std::pair<Expr*, Expr*>> kOwn =
+        PackedDimsWrittenOn(*at.type);
+    dims.insert(dims.end(), kOwn.begin(), kOwn.end());
   }
   return dims;
+}
+
+std::vector<PackedRange> PackedDimsSeenFrom(const DataType& type,
+                                            const TypeScope& scope,
+                                            SimContext& ctx) {
+  Arena& arena = ctx.GetArena();
+  if (scope.cls == nullptr)
+    return DeclaredTypePackedDims(type, scope.package, ctx, arena);
+  std::vector<PackedRange> ranges;
+  const auto kDims = ClassPackedDims(type, scope.cls, ctx);
+  ranges.reserve(kDims.size());
+  ctx.PushMethodClass(scope.cls);
+  for (const auto& [kLeft, kRight] : kDims) {
+    ranges.push_back({.left = SelectBoundValue(EvalExpr(kLeft, ctx, arena)),
+                      .right = SelectBoundValue(EvalExpr(kRight, ctx, arena))});
+  }
+  ctx.PopMethodClass();
+  return ranges;
 }
 
 void RecordClassNameRange(const ClassTypeInfo* type, std::string_view name,
@@ -234,22 +245,6 @@ static FieldTarget QueriedPropertyTarget(const Expr* root, SimContext& ctx) {
   return ResolveBarePropertyTarget(root->text, ctx);
 }
 
-static std::vector<PackedRange> EvaluatedPackedDims(const ClassNameDecl& named,
-                                                    SimContext& ctx) {
-  const std::vector<std::pair<Expr*, Expr*>> kDims =
-      ClassPackedDims(*named.type, named.owner, ctx);
-  std::vector<PackedRange> ranges;
-  ranges.reserve(kDims.size());
-  Arena& arena = ctx.GetArena();
-  ctx.PushMethodClass(named.owner);
-  for (const auto& [kLeft, kRight] : kDims) {
-    ranges.push_back({.left = SelectBoundValue(EvalExpr(kLeft, ctx, arena)),
-                      .right = SelectBoundValue(EvalExpr(kRight, ctx, arena))});
-  }
-  ctx.PopMethodClass();
-  return ranges;
-}
-
 static uint32_t IntegralTargetWidth(const FieldTarget& target,
                                     const DataType& type, SimContext& ctx) {
   return DeclaredTypeIsReal(type, ctx) ? 0 : PropertyTargetWidth(target);
@@ -267,7 +262,8 @@ std::optional<SelectedShape> ClassPropertyShape(const Expr* root,
   return SelectedShape{
       .width = IntegralTargetWidth(kTarget, *kNamed.type, ctx),
       .unpacked = PropertyUnpackedDims(kNamed.member, kNamed.owner, ctx).size(),
-      .packed = EvaluatedPackedDims(kNamed, ctx),
+      .packed =
+          PackedDimsSeenFrom(*kNamed.type, TypeScopeOf(kNamed.owner), ctx),
       .is_string = DeclaredTypeIsString(*kNamed.type, ctx)};
 }
 
@@ -293,34 +289,12 @@ std::vector<PackedRange> CallResultQueryDims(const Expr* operand,
       operand->kind == ExprKind::kCall ? operand->lhs : nullptr;
   if (callee == nullptr) return {};
   const CalleeDeclaration kDecl = DeclarationOfCallee(callee, ctx, arena);
-  if (kDecl.cls != nullptr) {
-    return EvaluatedPackedDims({.type = kDecl.result,
-                                .unpacked = 0,
-                                .owner = kDecl.cls,
-                                .member = nullptr},
-                               ctx);
-  }
-  return DeclaredTypePackedDims(*kDecl.result, kDecl.package, ctx, arena);
-}
-
-bool ClassNameSelectsSigned(const ClassTypeInfo* type, std::string_view name,
-                            size_t depth, SimContext& ctx) {
-  ClassNameDecl named = ClassNameDeclOf(type, name);
-  if (named.type == nullptr || named.type->kind != DataTypeKind::kNamed)
-    return false;
-  if (depth + 1 != named.unpacked + PackedDimsOf(*named.type).size())
-    return false;
-  const ModuleItem* item = TypedefItemSeenFrom(*named.type, type, ctx);
-  return DeclaredTypeIsSigned(
-      item != nullptr ? item->typedef_type : *named.type, ctx);
-}
-
-std::optional<PackedRange> CalledFunctionRange(const Expr* base, uint32_t width,
-                                               SimContext& ctx, Arena& arena) {
-  if (base->kind != ExprKind::kCall) return std::nullopt;
-  const ModuleItem* func = FindSubroutineTarget(base, ctx, arena).func;
-  if (func == nullptr) return std::nullopt;
-  return DeclaredTypeRange(func->return_type, width, ctx, arena);
+  return PackedDimsSeenFrom(
+      *kDecl.result,
+      kDecl.cls != nullptr
+          ? TypeScopeOf(kDecl.cls)
+          : TypeScope{.cls = nullptr, .package = kDecl.package},
+      ctx);
 }
 
 PackedLevel EvaluatedPackedLevel(const Expr* left, const Expr* right,

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "common/packed_range.h"
@@ -14,8 +15,11 @@ namespace delta {
 class Arena;
 class SimContext;
 struct DataType;
+struct Expr;
 
 uint64_t PackedDimsSpan(const std::vector<PackedRange>& dims);
+
+std::vector<std::pair<Expr*, Expr*>> PackedDimsWrittenOn(const DataType& type);
 
 struct StagedType {
   const DataType* type = nullptr;
@@ -23,6 +27,20 @@ struct StagedType {
 };
 
 StagedType StagedTypeBehind(const DataType& type, const SimContext& ctx);
+
+class SignedPartFinder {
+ public:
+  void Pass(const DataType& type);
+  [[nodiscard]] std::optional<size_t> Found(const SimContext& ctx) const;
+
+ private:
+  size_t selects_ = 0;
+  const DataType* last_ = nullptr;
+};
+
+std::optional<size_t> SignedPartDepth(const DataType& type,
+                                      std::string_view scope,
+                                      const SimContext& ctx);
 
 struct NamedTypeRef {
   std::string_view scope;

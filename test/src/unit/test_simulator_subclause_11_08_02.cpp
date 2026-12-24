@@ -581,7 +581,7 @@ TEST(ExpressionTypePropagationSim, ASignedOperandOfAnyFormLeavesTheSumSo) {
 TEST(ExpressionTypePropagationSim, ASelectWithinASignedOperandIsUnsigned) {
   constexpr std::string_view kParts =
       "q[0][0];q[0][1:0];h.p[0];h.p[1:0];s.v[0];u.v[0];(a inside {-1});"
-      "h.parts[0 +: 1];held[0][1 -: 1]";
+      "h.parts[0 +: 1];held[0][1 -: 1];{(s.v : s.v : s.v)}";
   SimFixture f;
   EXPECT_EQ(
       RunSums({.type = "byte", .in_module = kParts, .in_method = "p[0]"}, f),
@@ -630,6 +630,107 @@ TEST(ExpressionTypePropagationSim, APropertyOfAnUndeclaredClassKeepsItsValue) {
                                MakeId(f.arena, "p"));
   EXPECT_EQ(EvalExpr(sum, f.ctx, f.arena).ToUint64(), 6u);
   f.ctx.PopThis();
+}
+
+std::string RunSumsOfForms(std::string_view operands, SimFixture& f) {
+  constexpr std::string_view kDesign =
+      "typedef logic signed [7:0] sb;\n"
+      "typedef sb [1:0] parts_t;\n"
+      "typedef sb [1:0] rows_t [2];\n"
+      "typedef enum byte {ONE = 1, TWO = 2, NEG = -3} es_t;\n"
+      "typedef enum bit [7:0] {LOW = 1, HIGH = 2} eu_t;\n"
+      "typedef struct { parts_t q; byte arr [2]; byte unsigned uarr [2]; } "
+      "rec_t;\n"
+      "class C;\n"
+      "  es_t e = ONE;\n"
+      "  function parts_t f(); return 16'hFF01; endfunction\n"
+      "  function byte one(); return 1; endfunction\n"
+      "  function byte unsigned uone(); return 1; endfunction\n"
+      "  function C me(); return this; endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  byte a = -1, b = -1;\n"
+      "  int r;\n"
+      "  byte sq [$] = '{1}, sf [2] = '{1, 0}, sa [string] = '{\"k\": 1};\n"
+      "  byte unsigned uq [$] = '{1};\n"
+      "  byte pops [$] = '{1, 1, 1, 1};\n"
+      "  byte unsigned upops [$] = '{1, 1, 1, 1};\n"
+      "  sb v = 1;\n"
+      "  parts_t w = 16'hFF01;\n"
+      "  es_t es = ONE;\n"
+      "  eu_t eu = LOW;\n"
+      "  rec_t s;\n"
+      "  event ev;\n"
+      "  C h = new;\n"
+      "  function automatic parts_t f(); return 16'hFF01; endfunction\n"
+      "  function automatic rows_t rows();\n"
+      "    return '{16'h0000, 16'h0001};\n"
+      "  endfunction\n"
+      "  function automatic es_t fe(); return TWO; endfunction\n"
+      "  initial begin\n"
+      "    s.q = 16'hFF01;\n"
+      "    s.arr[0] = 1;\n"
+      "    s.arr[1] = 0;\n"
+      "    s.uarr[0] = 1;\n"
+      "    s.uarr[1] = 0;\n"
+      "    -> ev;\n";
+  return RunCapture(
+      std::string(kDesign) + SumsWith(operands) + "  end\nendmodule\n", f);
+}
+
+TEST(ExpressionTypePropagationSim, ASignedResultOfAnyMethodLeavesTheSumSo) {
+  constexpr std::string_view kSigned =
+      "f()[0];h.f()[0];h.me().f()[0];s.q[0];w[0];h.me().one();h.one;"
+      "sq.sum();sq.sum;sf.sum();sa.sum();s.arr.sum();(sq.sum() with (item));"
+      "(uq.sum() with (byte'(item)));pops.pop_front();pops.pop_back();"
+      "es.first();es.first;es.next(3);es.prev(3);es.next().prev();h.e.first();"
+      "fe().first();es_t'(2).first()";
+  SimFixture f;
+  EXPECT_EQ(RunSumsOfForms(kSigned, f), LineTimes("-1 -1\n", Listed(kSigned)));
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ExpressionTypePropagationSim, AnUnsignedResultOfAnyMethodMakesTheSumSo) {
+  constexpr std::string_view kUnsigned =
+      "f()[0 +: 1];w[0 +: 1];rows()[1];h.uone();h.uone;h.me().uone();"
+      "uq.sum();uq.sum;s.uarr.sum();(sq.sum() with "
+      "(unsigned'(item)));upops.pop_front();"
+      "upops.pop_back();eu.first();eu.first;eu.next(2);ev.triggered;"
+      "ev.triggered();{v, v}[0];{v}[7:0];{2{v}}[0]";
+  SimFixture f;
+  EXPECT_EQ(RunSumsOfForms(kUnsigned, f),
+            LineTimes("511 511\n", Listed(kUnsigned)));
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ExpressionTypePropagationSim, ANegativeElementIsSignExtendedInASum) {
+  constexpr std::string_view kNegative = "f()[1];h.f()[1];s.q[1];w[1]";
+  SimFixture f;
+  EXPECT_EQ(RunSumsOfForms(kNegative, f),
+            LineTimes("-3 -3\n", Listed(kNegative)));
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ExpressionTypePropagationSim,
+     APropertyTakesTheTypeItsBasesParameterGivesIt) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class B #(type T = byte unsigned);\n"
+          "  T p = 1;\n"
+          "  byte a = -1, b = -1;\n"
+          "  function int total(); return (a + b) + p; endfunction\n"
+          "endclass\n"
+          "class D #(type P = B #(byte)) extends P;\n"
+          "endclass\n"
+          "module t;\n"
+          "  B plain = new;\n"
+          "  D narrowed = new;\n"
+          "  initial $display(\"%0d %0d\", plain.total(), narrowed.total());\n"
+          "endmodule\n",
+          f),
+      "511 -1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 }  // namespace

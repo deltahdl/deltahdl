@@ -9,17 +9,20 @@
 #include <string_view>
 
 #include "common/arena.h"
+#include "elaborator/aggregate_shape.h"
 #include "elaborator/const_eval.h"
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
+#include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_class_params.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer_register.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
+#include "simulator/statement_assign.h"
 
 namespace delta {
 
@@ -108,10 +111,21 @@ DataType* FoldedAggregate(const DataType& type, const ScopeMap& scope,
     if (uint32_t width = FoldedMemberWidth(m, scope, declarer, ctx))
       m.resolved_width = width;
   }
+  RecordMembersSeenFrom(*folded, declarer, ctx);
   return folded;
 }
 
 }  // namespace
+
+void RecordMembersSeenFrom(const DataType& type, const ClassTypeInfo& declarer,
+                           SimContext& ctx) {
+  for (const StructMember& m : type.struct_members) {
+    ctx.SignedMemberParts()[&m] =
+        SignedPartSeenFrom(MemberWrittenType(m), TypeScopeOf(&declarer), ctx);
+    if (m.nested_type != nullptr)
+      RecordMembersSeenFrom(*m.nested_type, declarer, ctx);
+  }
+}
 
 bool ClassHasValueParams(const ClassDecl& decl) {
   if (!decl.params.empty()) return true;

@@ -99,6 +99,7 @@ struct StructFieldInfo {
   uint32_t packed_elem_width = 0;
   std::optional<PackedRange> decl_range = std::nullopt;
   std::vector<PackedRange> packed_dims = {};
+  std::optional<size_t> signed_part = std::nullopt;
 };
 
 struct StructTypeInfo {

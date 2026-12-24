@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <format>
+#include <initializer_list>
 #include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
 #include "helpers_scheduler.h"
@@ -570,6 +573,148 @@ TEST(PackedArraySimulation, PackedArrayOfTypeParameterInAModuleTakesEveryBit) {
           "endmodule\n",
           f),
       "32 ffffffff 24 ffffff\n");
+}
+
+struct PartRead {
+  std::string_view part;
+  int value;
+};
+
+void ExpectReads(std::string_view declarations, std::string_view stores,
+                 std::initializer_list<PartRead> reads) {
+  std::string src =
+      std::format("{}  int r;\n  initial begin\n{}", declarations, stores);
+  std::string expected;
+  for (const PartRead& read : reads) {
+    src +=
+        std::format("    r = {0};\n    $display(\"{0} %0d\", r);\n", read.part);
+    expected += std::format("{} {}\n", read.part, read.value);
+  }
+  src += "  end\nendmodule\n";
+  SimFixture f;
+  EXPECT_EQ(RunCapture(src, f), expected);
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(PackedArraySimulation, ElementOfASignedNamedTypeIsSignedInEveryHolder) {
+  ExpectReads(
+      "typedef logic signed [7:0] sb;\n"
+      "typedef logic [7:0] ub;\n"
+      "typedef sb [1:0] two_t;\n"
+      "typedef struct packed { sb [1:0] p; logic [7:0] u; } inner_t;\n"
+      "typedef struct { int n; sb [1:0] parts; inner_t held; two_t q; } "
+      "rec_t;\n"
+      "package pk;\n"
+      "  typedef bit signed [7:0] pb;\n"
+      "  typedef pb [1:0] pt;\n"
+      "  typedef struct packed { pt q; pb [1:0] p; } prec;\n"
+      "  class PC;\n"
+      "    pt q;\n"
+      "  endclass\n"
+      "endpackage\n"
+      "class C;\n"
+      "  typedef logic signed [7:0] cs_t;\n"
+      "  typedef struct packed { cs_t [1:0] p; } cst;\n"
+      "  two_t p;\n"
+      "  rec_t s;\n"
+      "  cst v;\n"
+      "  struct packed { sb [1:0] p; } in_place;\n"
+      "  function two_t m(); return 16'hF302; endfunction\n"
+      "  static function two_t sm(); return 16'hF202; endfunction\n"
+      "endclass\n"
+      "class G #(int W = 8);\n"
+      "  typedef logic signed [W-1:0] gs_t;\n"
+      "  typedef struct packed { gs_t [1:0] p; } gst;\n"
+      "  gst v;\n"
+      "endclass\n"
+      "module t;\n"
+      "  rec_t s;\n"
+      "  two_t [2:0] deep;\n"
+      "  pk::pt pp;\n"
+      "  pk::prec ps;\n"
+      "  ub [1:0] un;\n"
+      "  logic signed [1:0][7:0] whole;\n"
+      "  C h = new;\n"
+      "  G #(8) g = new;\n"
+      "  pk::PC k = new;\n"
+      "  function automatic two_t f(); return 16'hFF02; endfunction\n"
+      "  function automatic pk::pt fk(); return 16'hF102; endfunction\n",
+      "    s.parts = 16'hFF02;\n"
+      "    s.held.p = 16'hFE02;\n"
+      "    s.held.u = 8'hFF;\n"
+      "    s.q = 16'hFD02;\n"
+      "    h.p = 16'hFC02;\n"
+      "    h.s.parts = 16'hFB02;\n"
+      "    h.v.p = 16'hFA02;\n"
+      "    g.v.p = 16'hF902;\n"
+      "    h.in_place.p = 16'hF802;\n"
+      "    k.q = 16'hF702;\n"
+      "    pp = 16'hF602;\n"
+      "    ps.q = 16'hF502;\n"
+      "    ps.p = 16'hF402;\n"
+      "    deep = 48'hFFFE_02FA_0004;\n"
+      "    un = 16'hFF02;\n"
+      "    whole = 16'hFF02;\n",
+      {{"s.parts[1]", -1},    {"s.parts[0]", 2},    {"s.held.p[1]", -2},
+       {"s.q[1]", -3},        {"h.p[1]", -4},       {"h.s.parts[1]", -5},
+       {"h.v.p[1]", -6},      {"g.v.p[1]", -7},     {"h.in_place.p[1]", -8},
+       {"k.q[1]", -9},        {"pp[1]", -10},       {"ps.q[1]", -11},
+       {"ps.p[1]", -12},      {"deep[1][0]", -6},   {"f()[1]", -1},
+       {"h.m()[1]", -13},     {"C::sm()[1]", -14},  {"fk()[1]", -15},
+       {"deep[2]", 65534},    {"s.held.u", 255},    {"un[1]", 255},
+       {"whole[1]", 255},     {"s.parts[1][7]", 1}, {"deep[1][0][7]", 1},
+       {"s.parts[1:1]", 255}, {"h.p[1:1]", 252},    {"deep[1][0:0]", 250},
+       {"h.m()[1:1]", 243}});
+}
+
+TEST(PackedArraySimulation, ElementOfABlocksSignedTypeIsSignedInEveryHolder) {
+  ExpectReads("module t;\n",
+              "    typedef logic signed [7:0] a_t;\n"
+              "    typedef a_t [1:0] b_t;\n"
+              "    typedef struct { int n; a_t [1:0] p; b_t q; } rec;\n"
+              "    b_t [2:0] deep;\n"
+              "    b_t one;\n"
+              "    rec s;\n"
+              "    deep = 48'hFFFE_02FA_0004;\n"
+              "    one = 16'hFF02;\n"
+              "    s.p = 16'hFE02;\n"
+              "    s.q = 16'hFD02;\n",
+              {{"deep[1][0]", -6},
+               {"one[1]", -1},
+               {"s.p[1]", -2},
+               {"s.q[1]", -3},
+               {"deep[2]", 65534},
+               {"deep[1][0:0]", 250}});
+}
+
+TEST(PackedArraySimulation, ANamedArrayOfAnEnumerationIsIndexedByElement) {
+  ExpectReads(
+      "typedef enum bit [7:0] {LOW = 2, HIGH = 255} [1:0] pair_t;\n"
+      "class C;\n"
+      "  pair_t p;\n"
+      "  function pair_t m(); return p; endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  pair_t [1:0] pairs;\n"
+      "  C h = new;\n"
+      "  function automatic pair_t f();\n"
+      "    pair_t x;\n"
+      "    x[0] = LOW;\n"
+      "    x[1] = HIGH;\n"
+      "    return x;\n"
+      "  endfunction\n",
+      "    pairs[1][0] = LOW;\n"
+      "    pairs[1][1] = HIGH;\n"
+      "    h.p[0] = LOW;\n"
+      "    h.p[1] = HIGH;\n",
+      {{"pairs[1]", 65282},
+       {"pairs[1][1]", 255},
+       {"h.p[1]", 255},
+       {"h.p[0]", 2},
+       {"f()[1]", 255},
+       {"f()[0]", 2},
+       {"h.m()[1]", 255},
+       {"h.m()[0]", 2}});
 }
 
 }  // namespace

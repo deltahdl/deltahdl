@@ -175,6 +175,8 @@ void MarkStringProperty(Logic4Vec& value, const ClassTypeInfo* type,
 void RecordVariableEnumType(std::string_view var_name, const DataType& type,
                             SimContext& ctx);
 
+bool ReturnsTheEnumType(std::string_view method);
+
 const EnumTypeInfo* EnumTypeOfExpr(const Expr* e, SimContext& ctx,
                                    Arena& arena);
 

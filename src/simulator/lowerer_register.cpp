@@ -93,16 +93,14 @@ static bool HasPackedElement(const DataType& dt) {
          dt.kind == DataTypeKind::kUnion || !dt.enum_array_dims.empty();
 }
 
-static std::optional<size_t> SignedElementDepth(const DataType& dt, size_t dims,
+static std::optional<size_t> SignedElementDepth(const StagedType& behind,
                                                 SimContext& ctx) {
-  if (dt.kind == DataTypeKind::kNamed) {
-    if (!DeclaredTypeIsSigned(dt, ctx)) return std::nullopt;
-    return dims - 1;
-  }
   const auto& folded = ctx.SignedElementDepths();
-  auto it = folded.find(&dt);
-  if (it == folded.end()) return std::nullopt;
-  return it->second;
+  if (auto it = folded.find(behind.type); it != folded.end()) return it->second;
+  const std::optional<size_t> kPart =
+      SignedPartDepth(*behind.type, behind.scope, ctx);
+  if (!kPart) return std::nullopt;
+  return *kPart - 1;
 }
 
 void RecordPackedRange(const DataType* dt, Variable* v, SimContext& ctx,
@@ -142,8 +140,7 @@ void RecordPackedRange(const DataType* dt, Variable* v, SimContext& ctx,
   if (span(range.left, range.right) * stride != v->value.width) return;
   v->packed_range = range;
   v->has_packed_range = true;
-  if (std::optional<size_t> depth = SignedElementDepth(*dt, kDims.size(), ctx))
-    v->signed_elem_depth = depth;
+  v->signed_elem_depth = SignedElementDepth(kBehind, ctx);
 }
 
 static Variable* NewElementShape(const DataType* dt, uint32_t width,
