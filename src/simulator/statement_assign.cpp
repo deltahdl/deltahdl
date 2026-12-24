@@ -478,6 +478,12 @@ static size_t FieldTargetSplit(const Expr* lhs, const std::string& name) {
   return name.find('.');
 }
 
+static Variable* HolderVariable(const Expr* element, SimContext& ctx) {
+  std::string name;
+  BuildLhsName(element->base, name);
+  return ctx.FindVariable(name.substr(0, MemberPathSplit(name, ctx)));
+}
+
 static FieldTarget ResolveExpressionFieldTarget(const Expr* lhs,
                                                 SimContext& ctx, bool report,
                                                 bool* handled) {
@@ -494,12 +500,13 @@ static FieldTarget ResolveExpressionFieldTarget(const Expr* lhs,
     *handled = true;
     return StaticPropertyTarget(declarer, lhs->rhs->text);
   }
-  const ClassTypeInfo* declared = nullptr;
-  ClassObject* obj =
-      DeclaredArrayElementObject(lhs, ctx, ctx.GetArena(), declared);
-  *handled = obj != nullptr;
-  return *handled ? ResolveClassFieldTarget(obj, declared, lhs->rhs->text, ctx)
-                  : target;
+  const ElementMember kMember = MemberOfHandleElement(lhs, ctx, ctx.GetArena());
+  *handled = kMember.obj != nullptr;
+  if (!*handled) return target;
+  target =
+      ResolveClassFieldTarget(kMember.obj, kMember.declared, kMember.path, ctx);
+  target.notify = HolderVariable(kMember.element, ctx);
+  return target;
 }
 
 static FieldTarget ResolveFieldTargetOf(const Expr* lhs, SimContext& ctx,

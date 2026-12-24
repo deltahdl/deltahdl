@@ -36,6 +36,8 @@ struct StructArrayElementRef {
   bool in_range = false;
 };
 
+const Expr* MemberChainRoot(const Expr* access, std::string& path);
+
 bool ResolveStructArrayElement(const Expr* select, SimContext& ctx,
                                Arena& arena, StructArrayElementRef& out);
 

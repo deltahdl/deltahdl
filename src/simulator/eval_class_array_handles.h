@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <string_view>
 
 #include "common/types.h"
@@ -35,8 +36,14 @@ bool ResolveElementObjectMethod(const Expr* access, SimContext& ctx,
 bool TryEvalElementObjectMethodCall(const Expr* expr, SimContext& ctx,
                                     Arena& arena, Logic4Vec& out);
 
-ClassObject* DeclaredArrayElementObject(const Expr* expr, SimContext& ctx,
-                                        Arena& arena,
-                                        const ClassTypeInfo*& declared);
+struct ElementMember {
+  ClassObject* obj = nullptr;
+  const ClassTypeInfo* declared = nullptr;
+  const Expr* element = nullptr;
+  std::string path;
+};
+
+ElementMember MemberOfHandleElement(const Expr* access, SimContext& ctx,
+                                    Arena& arena);
 
 }  // namespace delta

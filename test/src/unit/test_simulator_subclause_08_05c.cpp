@@ -561,4 +561,158 @@ TEST(ObjectPropertySim, AQueueOfAHandleTwoStructuresDeepInAnObjectIsReached) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ObjectPropertySim, AnElementsHandleWritesItsObjectsProperty) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  class C; int v; endclass\n"
+          "  C ha [2], hd [], hq [$], hs [string], hi [int];\n"
+          "  C a, b, c, d, e;\n"
+          "  int k = 1;\n"
+          "  initial begin\n"
+          "    a = new; b = new; c = new; d = new; e = new;\n"
+          "    hd = new[2];\n"
+          "    ha[1] = a; hd[1] = b; hq.push_back(e); hq.push_back(c);\n"
+          "    hs[\"k\"] = d; hi[7] = e;\n"
+          "    ha[k].v = 1; hd[k].v = 2; hq[k].v = 3; hs[\"k\"].v = 4;\n"
+          "    hi[k + 6].v = 5;\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", a.v, b.v, c.v, d.v, e.v);\n"
+          "    hq[$].v = 6; hq[0].v = 7;\n"
+          "    $display(\"%0d %0d %0d\", c.v, e.v, hi[7].v);\n"
+          "    hq[k].v += 10; hs[\"k\"].v++; hd[k].v--; hq[$ - 1].v -= 3;\n"
+          "    $display(\"%0d %0d %0d %0d\", c.v, d.v, b.v, e.v);\n"
+          "    foreach (hq[i]) hq[i].v = 20 + i;\n"
+          "    $display(\"%0d %0d\", e.v, c.v);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1 2 3 4 5\n6 7 7\n16 5 1 4\n20 21\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ObjectPropertySim, AChainOnAnElementWritesTheObjectItEndsAt) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  typedef struct { byte lo; int hi; } pair_t;\n"
+          "  class C;\n"
+          "    int v;\n"
+          "    logic [7:0] b = 8'h00;\n"
+          "    string s = \"cat\";\n"
+          "    pair_t p;\n"
+          "    int row [3];\n"
+          "    C n;\n"
+          "    C ma [2];\n"
+          "    C mq [$];\n"
+          "  endclass\n"
+          "  C hq [$];\n"
+          "  C hs [string];\n"
+          "  C a, c, d;\n"
+          "  int k = 1;\n"
+          "  initial begin\n"
+          "    a = new; c = new; d = new;\n"
+          "    hq.push_back(d); hq.push_back(a); hs[\"k\"] = a;\n"
+          "    hq[k].n = new; hq[k].n.v = 8;\n"
+          "    hq[k].ma[1] = c; hq[k].ma[k].v = 9;\n"
+          "    hs[\"k\"].mq.push_back(d); hs[\"k\"].mq[0].v = 10;\n"
+          "    $display(\"%0d %0d %0d\", a.n.v, c.v, d.v);\n"
+          "    hq[k].b[3:0] = 4'h9; hq[k].b[7] = 1'b1;\n"
+          "    hq[k].s[0] = \"b\"; hq[k].p.hi = 11; hs[\"k\"].p.lo = 12;\n"
+          "    hs[\"k\"].row[2] = 13;\n"
+          "    {hq[0].v, hq[k].v} = {32'd14, 32'd15};\n"
+          "    $display(\"%h %s %0d %0d %0d %0d %0d\", a.b, a.s, a.p.hi,\n"
+          "             a.p.lo, a.row[2], d.v, a.v);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "8 9 10\n89 bat 11 12 13 14 15\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ObjectPropertySim, AnElementOfAPropertyWritesItsObjectInAndOutOfTheClass) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class C; int v, w, u; endclass\n"
+          "class B;\n"
+          "  C q [$];\n"
+          "  C aa [int];\n"
+          "  static C sq [$];\n"
+          "  function void put(C x, int n);\n"
+          "    q.push_back(x); q[0].v = n; this.q[0].w = n + 1;\n"
+          "    aa[3] = x; aa[3].u = n + 2;\n"
+          "  endfunction\n"
+          "  static function void keep(C x, int n);\n"
+          "    sq.push_back(x); sq[0].v = n; B::sq[0].w = n + 1;\n"
+          "  endfunction\n"
+          "endclass\n"
+          "module t;\n"
+          "  B b = new;\n"
+          "  C x = new, y = new, z = new;\n"
+          "  initial begin\n"
+          "    C lq [$];\n"
+          "    b.put(x, 5); B::keep(y, 8);\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", x.v, x.w, x.u, y.v, y.w);\n"
+          "    b.q[0].v = 10; b.aa[3].w = 11; B::sq[0].u = 12;\n"
+          "    lq.push_back(z); lq[0].v = 13; lq[$].w = 14;\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", x.v, x.w, y.u, z.v, z.w);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "5 6 7 8 9\n10 11 12 13 14\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ObjectPropertySim, AnElementsHandleWritesThePropertyItsOwnClassDeclares) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class P; int v; endclass\n"
+                       "class D extends P; int v; endclass\n"
+                       "class X #(type T = logic [3:0]); T v; endclass\n"
+                       "module t;\n"
+                       "  P pq [$];\n"
+                       "  P ps [string];\n"
+                       "  P p;\n"
+                       "  D d = new;\n"
+                       "  X #(logic [6:0]) xq [$];\n"
+                       "  X #(logic [6:0]) x = new;\n"
+                       "  initial begin\n"
+                       "    p = d; d.v = 1;\n"
+                       "    pq.push_back(d); pq[0].v = 5;\n"
+                       "    $display(\"%0d %0d %0d\", p.v, d.v, pq[0].v);\n"
+                       "    ps[\"k\"] = d; ps[\"k\"].v = 6;\n"
+                       "    $display(\"%0d %0d\", p.v, d.v);\n"
+                       "    xq.push_back(x); xq[0].v = 300;\n"
+                       "    $display(\"%0d\", x.v);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "5 1 5\n6 1\n44\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ObjectPropertySim, AWriteThroughAnElementEndsAWaitOnAnExpressionOfIt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C; int v; C ma [2]; endclass\n"
+                       "  C o, c, d;\n"
+                       "  C hq [$];\n"
+                       "  int hits;\n"
+                       "  initial begin\n"
+                       "    o = new; c = new; d = new;\n"
+                       "    o.ma[0] = c; hq.push_back(d);\n"
+                       "    #2 o.ma[0].v = 5;\n"
+                       "    #1 $display(\"%0d\", hits);\n"
+                       "    hq[0].v = 6;\n"
+                       "    #1 $display(\"%0d\", hits);\n"
+                       "  end\n"
+                       "  initial begin #1 @(o.ma[0].v + 1); hits += 1; end\n"
+                       "  initial begin #1 @(hq[0].v + 1); hits += 10; end\n"
+                       "endmodule\n",
+                       f),
+            "1\n11\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

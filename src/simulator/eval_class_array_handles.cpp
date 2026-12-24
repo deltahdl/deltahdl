@@ -99,14 +99,16 @@ bool TryEvalDeclaredArrayElementMember(const Expr* expr, SimContext& ctx,
 
 }  // namespace
 
-ClassObject* DeclaredArrayElementObject(const Expr* expr, SimContext& ctx,
-                                        Arena& arena,
-                                        const ClassTypeInfo*& declared) {
-  const Expr* sel = SelectOfMemberAccess(expr);
-  if (sel == nullptr) return nullptr;
-  declared = ctx.FindClassType(DeclaredArrayElementClass(sel->base, ctx));
-  if (declared == nullptr) return nullptr;
-  return ctx.GetClassObject(EvalExpr(sel, ctx, arena).ToUint64());
+ElementMember MemberOfHandleElement(const Expr* access, SimContext& ctx,
+                                    Arena& arena) {
+  ElementMember member;
+  member.element = SingleIndexSelect(MemberChainRoot(access, member.path));
+  if (member.element == nullptr) return member;
+  member.declared = DeclaredClassOfHandle(member.element, ctx);
+  if (member.declared == nullptr) return member;
+  member.obj =
+      ctx.GetClassObject(EvalExpr(member.element, ctx, arena).ToUint64());
+  return member;
 }
 
 Logic4Vec ConstructElementObject(const Expr* rhs, std::string_view class_type,
