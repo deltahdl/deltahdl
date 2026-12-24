@@ -945,4 +945,29 @@ TEST(MemberOfAMemberArrayElement, AnInvalidIndexReadsDefaultsAndWritesNothing) {
       "0 xxxx [] 0\n1 2 3\n");
 }
 
+TEST(UnpackedStructDynamicMember, AMemberArrayOfStringsTakesItsMethods) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "module t;\n"
+                "  struct { string m[string]; string d[]; } s;\n"
+                "  initial begin\n"
+                "    s.m[\"k\"] = \"b\"; s.m[\"l\"] = \"abcdefghij\"; "
+                "s.m[\"z\"] = \"c\";\n"
+                "    s.m.delete(\"z\");\n"
+                "    $display(\"%0d [%s] [%s]\", s.m.num(), s.m[\"k\"], "
+                "s.m[\"l\"]);\n"
+                "    s.d = new[2];\n"
+                "    s.d[0] = \"e\"; s.d[1] = \"klmnopqrst\";\n"
+                "    $display(\"%0d [%s] [%s]\", s.d.size(), s.d[0], s.d[1]);\n"
+                "    s.d.delete();\n"
+                "    $display(\"%0d\", s.d.size());\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "2 [b] [abcdefghij]\n"
+            "2 [e] [klmnopqrst]\n"
+            "0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

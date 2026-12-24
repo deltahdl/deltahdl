@@ -378,6 +378,10 @@ const StructFieldInfo* ResolveStructField(const StructTypeInfo* info,
   return nullptr;
 }
 
+bool HoldsElements(const StructFieldInfo& field) {
+  return field.is_dynamic || field.is_assoc || field.elem_count > 0;
+}
+
 bool ResolveStructFieldPath(const StructTypeInfo* info, std::string_view path,
                             uint32_t* bit_offset, uint32_t* width,
                             DataTypeKind* out_kind) {

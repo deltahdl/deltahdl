@@ -20,6 +20,9 @@ struct StructTypeInfo;
 Logic4Vec TypedMemberValue(Logic4Vec slice, DataTypeKind kind, bool is_signed,
                            Arena& arena);
 
+Logic4Vec ReadMemberBits(const Logic4Vec& bits, const StructFieldInfo& field,
+                         Arena& arena);
+
 Logic4Vec ExtractStructField(const Logic4Vec& value, const StructTypeInfo* info,
                              std::string_view field, Arena& arena);
 

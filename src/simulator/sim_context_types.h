@@ -117,6 +117,7 @@ bool ResolveStructFieldPath(const StructTypeInfo* info, std::string_view path,
 const StructFieldInfo* ResolveStructField(const StructTypeInfo* info,
                                           std::string_view path,
                                           uint32_t* bit_offset);
+bool HoldsElements(const StructFieldInfo& field);
 
 struct ScopeVariableSet {
   std::string prefix;

@@ -135,8 +135,7 @@ PropertyFieldWindow ResolveClassPropertyField(const ClassTypeInfo* type,
       ResolveStructField(info, path.substr(dot + 1), &window.bit_offset);
   if (field == nullptr) return window;
   window.width = field->width;
-  window.member_kind = field->type_kind;
-  window.is_signed = field->is_signed;
+  window.member = field;
   window.property = first;
   window.total_width = info->total_width;
   window.valid = true;
@@ -202,7 +201,7 @@ static FieldTarget ResolveClassFieldTarget(ClassObject* obj,
       bits.field = std::string(window.property);
       bits.bit_offset = window.bit_offset;
       bits.width = window.width;
-      bits.member_kind = window.member_kind;
+      bits.member_kind = window.member->type_kind;
       bits.holder_width = window.total_width;
       return bits;
     }

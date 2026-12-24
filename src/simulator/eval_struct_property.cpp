@@ -53,13 +53,20 @@ Logic4Vec TypedMemberValue(Logic4Vec slice, DataTypeKind kind, bool is_signed,
   return slice;
 }
 
+Logic4Vec ReadMemberBits(const Logic4Vec& bits, const StructFieldInfo& field,
+                         Arena& arena) {
+  const DataTypeKind kKind =
+      HoldsElements(field) ? DataTypeKind::kLogic : field.type_kind;
+  return TypedMemberValue(bits, kKind, field.is_signed, arena);
+}
+
 Logic4Vec ExtractStructField(const Logic4Vec& value, const StructTypeInfo* info,
                              std::string_view field, Arena& arena) {
   uint32_t bit_offset = 0;
   const StructFieldInfo* f = ResolveStructField(info, field, &bit_offset);
   if (f == nullptr) return MakeLogic4Vec(arena, 1);
-  return TypedMemberValue(ExtractBitField(arena, value, bit_offset, f->width),
-                          f->type_kind, f->is_signed, arena);
+  return ReadMemberBits(ExtractBitField(arena, value, bit_offset, f->width), *f,
+                        arena);
 }
 
 const StructFieldInfo* StructMemberOfClassType(const StructTypeInfo* info,
@@ -150,9 +157,9 @@ bool TryImplicitThisHandleMember(std::string_view base_name,
   PropertyFieldWindow window = ResolveClassPropertyField(
       enclosing != nullptr ? enclosing : self->type, path, ctx);
   if (window.valid) {
-    out = TypedMemberValue(
+    out = ReadMemberBits(
         ExtractBitField(arena, held, window.bit_offset, window.width),
-        window.member_kind, window.is_signed, arena);
+        *window.member, arena);
     return true;
   }
   if (auto read = StructMemberObjectRead(

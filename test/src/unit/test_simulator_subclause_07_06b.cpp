@@ -276,4 +276,40 @@ TEST(ArrayAssignmentSimulation, AScopedArrayOfQueuesCopiesIntoAQueueOfQueues) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(ArrayAssignmentSimulation, AStructuresArrayOfStringsIsCopiedIntoAQueue) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  typedef struct { string v [2]; } s_t;\n"
+                 "  string q [$];\n"
+                 "  class C;\n"
+                 "    s_t s;\n"
+                 "    function void take(); q = s.v; endfunction\n"
+                 "  endclass\n"
+                 "  s_t m, a [2];\n"
+                 "  C c;\n"
+                 "  initial begin\n"
+                 "    m.v[0] = \"b\"; m.v[1] = \"abcdefghij\";\n"
+                 "    q = m.v;\n"
+                 "    $display(\"%0d [%s] [%s]\", q.size(), q[0], q[1]);\n"
+                 "    a[1].v[0] = \"klmnopqrst\"; a[1].v[1] = \"x\";\n"
+                 "    q = a[1].v;\n"
+                 "    $display(\"%0d [%s] [%s]\", q.size(), q[0], q[1]);\n"
+                 "    c = new;\n"
+                 "    c.s.v[0] = \"m\"; c.s.v[1] = \"nopqrstuvw\";\n"
+                 "    q = c.s.v;\n"
+                 "    $display(\"%0d [%s] [%s]\", q.size(), q[0], q[1]);\n"
+                 "    c.s.v[0] = \"yz\";\n"
+                 "    c.take();\n"
+                 "    $display(\"%0d [%s] [%s]\", q.size(), q[0], q[1]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "2 [b] [abcdefghij]\n"
+      "2 [klmnopqrst] [x]\n"
+      "2 [m] [nopqrstuvw]\n"
+      "2 [yz] [nopqrstuvw]\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

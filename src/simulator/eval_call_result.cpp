@@ -432,10 +432,6 @@ void RecordReturnedLayout(const StructTypeInfo* layout) {
   reg.bodies.back().layout = layout;
 }
 
-static bool HoldsElements(const StructFieldInfo& field) {
-  return field.is_dynamic || field.is_assoc || field.elem_count > 0;
-}
-
 static ReturnedAggregate AggregateOfMemberBits(const StructFieldInfo& field,
                                                const Logic4Vec& bits,
                                                SimContext& ctx, Arena& arena) {

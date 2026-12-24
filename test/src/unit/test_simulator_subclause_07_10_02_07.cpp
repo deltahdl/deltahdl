@@ -252,6 +252,45 @@ TEST(QueuePushBackSim, PushesAnArrayVariableOntoAQueueOfArrays) {
   EXPECT_EQ(v, 20123u);
 }
 
+TEST(QueuePushBackSim, AStructuresQueueOfStringsKeepsEachElementWhole) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef struct { string q[$]; } s_t;\n"
+                       "  class C;\n"
+                       "    s_t s;\n"
+                       "    function void fill();\n"
+                       "      s.q.push_back(\"m\");\n"
+                       "      s.q.push_back(\"nopqrstuvw\");\n"
+                       "    endfunction\n"
+                       "  endclass\n"
+                       "  s_t m, a [2];\n"
+                       "  C c;\n"
+                       "  initial begin\n"
+                       "    m.q.push_back(\"b\");\n"
+                       "    m.q.push_back(\"abcdefghij\");\n"
+                       "    m.q.push_back(\"\");\n"
+                       "    $display(\"%0d [%s] [%s] [%s]\", m.q.size(), "
+                       "m.q[0], m.q[1], m.q[2]);\n"
+                       "    a[1].q.push_back(\"x\");\n"
+                       "    a[1].q.push_back(\"klmnopqrst\");\n"
+                       "    $display(\"%0d %0d [%s] [%s]\", a[0].q.size(), "
+                       "a[1].q.size(), a[1].q[0],\n"
+                       "             a[1].q[1]);\n"
+                       "    c = new;\n"
+                       "    c.fill();\n"
+                       "    c.s.q.push_back(\"y\");\n"
+                       "    $display(\"%0d [%s] [%s] [%s]\", c.s.q.size(), "
+                       "c.s.q[0], c.s.q[1],\n"
+                       "             c.s.q[2]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "3 [b] [abcdefghij] []\n"
+            "0 2 [x] [klmnopqrst]\n"
+            "3 [m] [nopqrstuvw] [y]\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
 
 TEST(QueuePushBackSim, AConcatenationOfElementsIsPushedOntoAQueueOfQueues) {

@@ -20,6 +20,7 @@ struct ArrayInfo;
 struct Expr;
 struct ModuleItem;
 struct Stmt;
+struct StructFieldInfo;
 struct StructTypeInfo;
 struct Variable;
 struct Net;
@@ -112,9 +113,8 @@ struct PropertyFieldWindow {
   uint32_t bit_offset = 0;
   uint32_t width = 0;
   uint32_t total_width = 0;
-  DataTypeKind member_kind = DataTypeKind::kImplicit;
+  const StructFieldInfo* member = nullptr;
   bool valid = false;
-  bool is_signed = false;
 };
 
 PropertyFieldWindow ResolveClassPropertyField(const ClassTypeInfo* type,

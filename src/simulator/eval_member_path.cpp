@@ -931,11 +931,10 @@ bool TryContainerElementMember(const Expr* expr, SimContext& ctx, Arena& arena,
   ContainerMember member;
   if (!FindContainerMember(expr, ctx, member))
     return TryContainerElementObject(expr, ctx, arena, out);
-  const StructFieldInfo* field = member.field;
   Logic4Vec element = EvalExpr(member.select, ctx, arena);
-  out = TypedMemberValue(
-      ExtractBitField(arena, element, member.offset, field->width),
-      field->type_kind, field->is_signed, arena);
+  out = ReadMemberBits(
+      ExtractBitField(arena, element, member.offset, member.field->width),
+      *member.field, arena);
   return true;
 }
 
