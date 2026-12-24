@@ -38,6 +38,7 @@ struct ImportScope {
   std::unordered_set<std::string_view>& aggregate_typedefs;
   ScopeMap& cu_param_scope;
   std::unordered_set<std::string_view>& class_names;
+  std::unordered_set<std::string_view>& covergroup_names;
   std::unordered_set<std::string_view>& parameterized_classes;
   std::unordered_map<std::string_view, const ModuleItem*>& func_decls;
   NettypeTables nettypes;
@@ -95,10 +96,15 @@ void RegisterImportItem(const ModuleItem* pi, const PackageDecl& pkg,
   } else if (pi->kind == ModuleItemKind::kFunctionDecl &&
              pi->method_class.empty()) {
     scope.func_decls[name] = pi;
+  } else if (pi->kind == ModuleItemKind::kCovergroupDecl) {
+    scope.covergroup_names.insert(name);
   } else if (pi->kind == ModuleItemKind::kNettypeDecl) {
     RegisterImportedNettype(pkg.name, pi->name, name, scope);
   } else if (pi->kind == ModuleItemKind::kTypedef) {
     DataType type = PackageTypedefType(*pi, pkg, scope.arena);
+    SizeNestedClassHandleMembers(type, scope.typedefs,
+                                 {scope.class_names, scope.covergroup_names},
+                                 scope.arena, pkg.name);
     FoldTypeDims(type, PackageConstants(scope.cu_param_scope, pkg),
                  scope.arena);
     scope.typedefs[name] = std::move(type);
@@ -202,6 +208,7 @@ void Elaborator::ApplyImportHere(const ImportItem& import_item) {
                .aggregate_typedefs = aggregate_typedef_names_,
                .cu_param_scope = cu_param_scope_,
                .class_names = class_names_,
+               .covergroup_names = covergroup_names_,
                .parameterized_classes = parameterized_class_names_,
                .func_decls = func_decls_,
                .nettypes = {.names = nettype_names_,

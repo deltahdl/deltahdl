@@ -498,8 +498,8 @@ void Elaborator::ElaborateTypedef(ModuleItem* item, RtlirModule* mod) {
   ScopeMap scope = BuildParamScope(mod);
   SpecializeClassScopedTypeDeclaration(item, unit_, scope, typedefs_, arena_);
   AdoptMemberTypedefDims(item->typedef_type, td_array_dims_);
-  SizeNestedClassHandleMembers(item->typedef_type, typedefs_, class_names_,
-                               arena_);
+  SizeNestedClassHandleMembers(item->typedef_type, typedefs_,
+                               {class_names_, covergroup_names_}, arena_);
   DataType recorded = item->typedef_type;
   FoldMemberDims(recorded, scope, arena_);
   RecordTypedef(typedefs_, item->name, recorded);

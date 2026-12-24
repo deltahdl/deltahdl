@@ -1,0 +1,289 @@
+#include <gtest/gtest.h>
+
+#include <format>
+#include <string>
+#include <string_view>
+
+#include "fixture_simulator.h"
+
+using namespace delta;
+
+namespace {
+
+std::string RunClean(const std::string& src) {
+  SimFixture f;
+  std::string out = RunCapture(src, f);
+  EXPECT_FALSE(f.has_errors) << src;
+  return out;
+}
+
+constexpr std::string_view kEachKind =
+    "  bit [1:0] v;\n"
+    "  covergroup cg; coverpoint v { bins b[] = {[0:3]}; } endgroup\n"
+    "  typedef struct { int n; semaphore sem; mailbox mb;\n"
+    "                   weak_reference #(P) w; cg g; } S;\n";
+
+std::string UseOfEachKind(std::string_view held) {
+  return std::format(
+      "    p = new; p.v = 6; {0}.n = 3;\n"
+      "    {0}.sem = new(2); {0}.mb = new; {0}.w = new(p); {0}.g = new;\n"
+      "    {0}.mb.put(7); {0}.mb.get(got);\n"
+      "    a = {0}.sem.try_get(2); b = {0}.sem.try_get(1);\n"
+      "    $write(\"%0d %0d %0d \", a, b, got);\n"
+      "    q = {0}.w.get(); v = 1; {0}.g.sample();\n"
+      "    void'({0}.g.get_inst_coverage(a, tot));\n"
+      "    $write(\"%0d %0d %0d \", q.v, a, tot);\n"
+      "    {0}.w.clear(); q = {0}.w.get();\n"
+      "    $display(\"%0d %0d\", q == null, {0}.n);\n",
+      held);
+}
+
+void ExpectEachKindHeldIn(std::string_view held, std::string_view declared,
+                          std::string_view built) {
+  EXPECT_EQ(RunClean(std::format(
+                "class P; int v; endclass\nmodule t;\n{}{}"
+                "  P p, q; int a, b, got, tot;\n  initial begin\n{}{}"
+                "  end\nendmodule\n",
+                kEachKind, declared, built, UseOfEachKind(held))),
+            "1 0 7 6 1 4 1 3\n")
+      << held;
+}
+
+TEST(StructBuiltInMember, ASemaphoreMemberHoldsTheKeysNewGivesIt) {
+  EXPECT_EQ(RunClean("module t;\n"
+                     "  typedef struct { int n; semaphore sem; } S;\n"
+                     "  S s; int a, b, c, d, e;\n"
+                     "  initial begin\n"
+                     "    s.n = 5; s.sem = new(2);\n"
+                     "    a = s.sem.try_get(2); b = s.sem.try_get(1);\n"
+                     "    s.sem.put(3); s.sem.get(2);\n"
+                     "    c = s.sem.try_get(1); d = s.sem.try_get(1);\n"
+                     "    s.sem = new; e = s.sem.try_get(1);\n"
+                     "    $display(\"%0d %0d %0d %0d %0d %0d\", a, b, c, d, "
+                     "e, s.n);\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "1 0 1 0 0 5\n");
+}
+
+TEST(StructBuiltInMember, AGetOnASemaphoreMemberWaitsForItsKeys) {
+  EXPECT_EQ(RunClean("module t;\n"
+                     "  struct { semaphore sem; int n; } s;\n"
+                     "  initial begin\n"
+                     "    s.sem = new;\n"
+                     "    fork\n"
+                     "      begin s.sem.get(2); $display(\"%0d\", $time); end\n"
+                     "      begin #3 s.sem.put(1); #4 s.sem.put(1); end\n"
+                     "    join\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "7\n");
+}
+
+TEST(StructBuiltInMember, AMailboxMemberIsBuiltWithAndWithoutABound) {
+  EXPECT_EQ(
+      RunClean("module t;\n"
+               "  typedef struct { mailbox mb; mailbox #(int) b; } S;\n"
+               "  S s; int v, w, p, r, k, m, n;\n"
+               "  initial begin\n"
+               "    s.mb = new; s.b = new(1);\n"
+               "    s.mb.put(7); s.mb.put(8); s.mb.put(9); s.b.put(4);\n"
+               "    r = s.b.try_put(5); m = s.mb.num(); n = s.b.num();\n"
+               "    s.mb.peek(p); s.mb.get(v); k = s.mb.try_get(w);\n"
+               "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", r, m, n, p, v,\n"
+               "             k, w);\n"
+               "    s.b.get(v); r = s.b.try_get(w); n = s.mb.num();\n"
+               "    $display(\"%0d %0d %0d\", v, r, n);\n"
+               "  end\n"
+               "endmodule\n"),
+      "0 3 1 7 7 1 8\n4 0 1\n");
+}
+
+TEST(StructBuiltInMember, AGetOnAMailboxMemberWaitsForAMessage) {
+  EXPECT_EQ(RunClean("module t;\n"
+                     "  struct { mailbox mb; int n; } s;\n"
+                     "  int v;\n"
+                     "  initial begin\n"
+                     "    s.mb = new(1);\n"
+                     "    fork\n"
+                     "      begin s.mb.get(v); $write(\"%0d %0d \", v, "
+                     "$time); end\n"
+                     "      #4 s.mb.put(6);\n"
+                     "    join\n"
+                     "    s.mb.put(1);\n"
+                     "    fork\n"
+                     "      begin s.mb.put(2); $display(\"%0d\", $time); end\n"
+                     "      #5 s.mb.get(v);\n"
+                     "    join\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "6 4 9\n");
+}
+
+TEST(StructBuiltInMember, AWeakReferenceMemberGivesItsReferentUntilCleared) {
+  EXPECT_EQ(RunClean("class P; int v; endclass\n"
+                     "module t;\n"
+                     "  typedef struct { int n; weak_reference #(P) w; } S;\n"
+                     "  S s; P p, q, r;\n"
+                     "  initial begin\n"
+                     "    p = new; p.v = 6; s.n = 2; s.w = new(p);\n"
+                     "    q = s.w.get(); s.w.clear(); r = s.w.get();\n"
+                     "    $display(\"%0d %0d %0d %0d\", q == p, q.v, "
+                     "r == null, s.n);\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "1 6 1 2\n");
+}
+
+TEST(StructBuiltInMember, ACovergroupMemberSamplesAnInstanceOfItsOwn) {
+  EXPECT_EQ(
+      RunClean("module t;\n"
+               "  bit [1:0] v; int a, b, c, m, n;\n"
+               "  covergroup cg; coverpoint v { bins b[] = {[0:3]}; } "
+               "endgroup\n"
+               "  covergroup ca(int hi);\n"
+               "    coverpoint v { bins b[] = {[0:hi]}; } endgroup\n"
+               "  typedef struct { int n; cg g; ca h; } S;\n"
+               "  S s, u;\n"
+               "  initial begin\n"
+               "    s.n = 9; s.g = new; u.g = new; s.h = new(1);\n"
+               "    v = 1; s.g.sample(); s.h.sample();\n"
+               "    v = 2; s.g.sample(); u.g.sample();\n"
+               "    void'(s.g.get_inst_coverage(a, m));\n"
+               "    void'(u.g.get_inst_coverage(b, m));\n"
+               "    void'(s.h.get_inst_coverage(c, n));\n"
+               "    $display(\"%0d %0d %0d %0d %0d %0.2f %0d\", a, b, m, c, "
+               "n,\n"
+               "             s.g.get_inst_coverage(), s.n);\n"
+               "  end\n"
+               "endmodule\n"),
+      "2 1 4 1 2 50.00 9\n");
+}
+
+TEST(StructBuiltInMember, ACovergroupOfEachScopeIsBuiltInAMember) {
+  EXPECT_EQ(
+      RunClean("bit [1:0] uv;\n"
+               "covergroup ucg; coverpoint uv { bins x = {1}; } endgroup\n"
+               "typedef struct { int n; ucg g; } US;\n"
+               "package p;\n"
+               "  bit [1:0] pv;\n"
+               "  covergroup pcg; coverpoint pv { bins x = {1}; bins y = {2};\n"
+               "    } endgroup\n"
+               "  typedef struct { int n; pcg g; } PS;\n"
+               "endpackage\n"
+               "module t;\n"
+               "  import p::*;\n"
+               "  typedef struct { int n; pcg g; p::pcg h; } IS;\n"
+               "  US us; PS ps; IS im; int a, b, c, d, m, n, k, l;\n"
+               "  initial begin\n"
+               "    us.g = new; ps.g = new; im.g = new; im.h = new;\n"
+               "    uv = 1; pv = 1; us.g.sample(); ps.g.sample();\n"
+               "    im.g.sample(); pv = 2; im.g.sample();\n"
+               "    void'(us.g.get_inst_coverage(a, m));\n"
+               "    void'(ps.g.get_inst_coverage(b, n));\n"
+               "    void'(im.g.get_inst_coverage(c, k));\n"
+               "    void'(im.h.get_inst_coverage(d, l));\n"
+               "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", a, m, b, n,\n"
+               "             c, k, d, l);\n"
+               "  end\n"
+               "endmodule\n"),
+      "1 1 1 2 2 2 0 2\n");
+}
+
+TEST(StructBuiltInMember, AStructureImportedAloneHoldsItsPackagesObjects) {
+  EXPECT_EQ(
+      RunClean("package p;\n"
+               "  class PC; int v = 3; endclass\n"
+               "  bit [1:0] pv;\n"
+               "  covergroup pcg; coverpoint pv { bins x = {1}; bins y = {2};\n"
+               "    } endgroup\n"
+               "  typedef struct { int n; PC h; pcg g; } PS;\n"
+               "  typedef struct { int k; PS in; } PO;\n"
+               "endpackage\n"
+               "module t;\n"
+               "  import p::PS;\n"
+               "  import p::PO;\n"
+               "  PS s; PO o; p::PC c, d; int a, b, m, n;\n"
+               "  initial begin\n"
+               "    s.n = 8; s.h = new; s.g = new; o.in.h = new;\n"
+               "    o.in.g = new; o.k = 9; c = s.h; d = o.in.h; d.v = 4;\n"
+               "    p::pv = 1; s.g.sample(); p::pv = 2; s.g.sample();\n"
+               "    o.in.g.sample();\n"
+               "    void'(s.g.get_inst_coverage(a, m));\n"
+               "    void'(o.in.g.get_inst_coverage(b, n));\n"
+               "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", c.v, d.v, a, "
+               "m,\n"
+               "             b, n, s.n, o.k);\n"
+               "  end\n"
+               "endmodule\n"),
+      "3 4 2 2 1 2 8 9\n");
+}
+
+TEST(StructBuiltInMember, EachKindIsBuiltWhereverTheStructureIsHeld) {
+  ExpectEachKindHeldIn("s", "  S s;\n", "");
+  ExpectEachKindHeldIn("o.in", "  typedef struct { int k; S in; } O;\n  O o;\n",
+                       "");
+  ExpectEachKindHeldIn("arr[1]", "  S arr[2];\n", "");
+  ExpectEachKindHeldIn("k.s", "  class K; S s; endclass\n  K k;\n",
+                       "    k = new;\n");
+}
+
+TEST(StructBuiltInMember, EachKindIsBuiltFromInsideAMethodOfTheStructsObject) {
+  EXPECT_EQ(RunClean(std::format(
+                "class P; int v; endclass\nmodule t;\n{}"
+                "  class K;\n    S s; int a, b, got, tot; P p, q;\n"
+                "    task run();\n{}    endtask\n  endclass\n"
+                "  K k;\n  initial begin k = new; k.run(); end\nendmodule\n",
+                kEachKind, UseOfEachKind("s"))),
+            "1 0 7 6 1 4 1 3\n");
+}
+
+TEST(StructBuiltInMember, StructuresOfOneTypeHoldObjectsOfTheirOwn) {
+  EXPECT_EQ(
+      RunClean("class P; int v; endclass\n"
+               "module t;\n"
+               "  typedef struct { semaphore sem; mailbox mb;\n"
+               "                   weak_reference #(P) w; } S;\n"
+               "  S s, u; P p, q, x, y; int a, b, c, d;\n"
+               "  initial begin\n"
+               "    p = new; p.v = 1; q = new; q.v = 2;\n"
+               "    s.sem = new(1); u.sem = new(3); s.mb = new; u.mb = new;\n"
+               "    s.w = new(p); u.w = new(q);\n"
+               "    a = s.sem.try_get(2); b = u.sem.try_get(2);\n"
+               "    s.mb.put(4); c = s.mb.num(); d = u.mb.num();\n"
+               "    s.w.clear(); x = s.w.get(); y = u.w.get();\n"
+               "    $display(\"%0d %0d %0d %0d %0d %0d\", a, b, c, d,\n"
+               "             x == null, y.v);\n"
+               "  end\n"
+               "endmodule\n"),
+      "0 1 1 0 1 2\n");
+}
+
+TEST(StructBuiltInMember, EachKindIsBuiltInAStructureDeclaredInABlock) {
+  EXPECT_EQ(
+      RunClean("class P; int v; endclass\n"
+               "module t;\n"
+               "  typedef semaphore sem_t;\n"
+               "  bit [1:0] v;\n"
+               "  covergroup cg; coverpoint v { bins b[] = {[0:3]}; } "
+               "endgroup\n"
+               "  task automatic run();\n"
+               "    struct { int n; semaphore sem; std::mailbox mb;\n"
+               "             std::weak_reference #(P) w; cg g; sem_t t; } l;\n"
+               "    P p, q; int a, b, c, d, m;\n"
+               "    p = new; p.v = 6; l.n = 3;\n"
+               "    l.sem = new(2); l.mb = new; l.w = new(p); l.g = new;\n"
+               "    l.t = new(1); l.mb.put(7); l.mb.get(a);\n"
+               "    b = l.sem.try_get(2); c = l.t.try_get(2);\n"
+               "    q = l.w.get(); v = 1; l.g.sample();\n"
+               "    void'(l.g.get_inst_coverage(d, m));\n"
+               "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", a, b, c, q.v, "
+               "d, m,\n"
+               "             l.n);\n"
+               "  endtask\n"
+               "  initial run();\n"
+               "endmodule\n"),
+      "7 1 0 6 1 4 3\n");
+}
+
+}  // namespace

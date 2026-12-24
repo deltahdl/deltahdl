@@ -290,19 +290,15 @@ static const DataType* NestedAggregateSource(const StructMember& m,
   return aggregate ? named : nullptr;
 }
 
-static bool NamesScopedClass(
-    const DataType& end, std::string_view scope,
-    const std::unordered_set<std::string_view>& class_names) {
+static bool ScopeDeclares(const DataType& end, std::string_view scope,
+                          const std::unordered_set<std::string_view>& names) {
   return !scope.empty() && end.scope_name.empty() &&
-         class_names.contains(std::string(scope) +
-                              "::" + std::string(end.type_name));
+         names.contains(std::string(scope) + "::" + std::string(end.type_name));
 }
 
-static bool NamesClass(
-    const DataType& end,
-    const std::unordered_set<std::string_view>& class_names) {
-  return class_names.contains(end.type_name) ||
-         class_names.contains(TypeChainKey(end));
+static bool IsOneOf(const DataType& end,
+                    const std::unordered_set<std::string_view>& names) {
+  return names.contains(end.type_name) || names.contains(TypeChainKey(end));
 }
 
 static bool IndexNamesClass(
@@ -314,8 +310,7 @@ static bool IndexNamesClass(
   const DataType kSpelled = TypeSpelledBy(m.unpacked_dims[0]);
   if (kSpelled.kind != DataTypeKind::kNamed) return false;
   const DataType& end = LastTypeInChain(kSpelled, typedefs);
-  return NamesScopedClass(end, scope, class_names) ||
-         NamesClass(end, class_names);
+  return ScopeDeclares(end, scope, class_names) || IsOneOf(end, class_names);
 }
 
 static void RestoreWrittenName(StructMember& m) {
@@ -341,21 +336,23 @@ static void SizeAsHandle(StructMember& m, std::string_view type_name,
   m.resolved_width = kClassMemberHandleWidth;
 }
 
-void SizeClassHandleMembers(
-    DataType& dt, const TypedefMap& typedefs,
-    const std::unordered_set<std::string_view>& class_names,
-    std::string_view scope) {
+void SizeClassHandleMembers(DataType& dt, const TypedefMap& typedefs,
+                            const HandleTypeNames& names,
+                            std::string_view scope) {
   for (StructMember& m : dt.struct_members) {
     RestoreWrittenName(m);
-    m.indexed_by_class = IndexNamesClass(m, typedefs, class_names, scope);
+    m.indexed_by_class = IndexNamesClass(m, typedefs, names.classes, scope);
     DataType written;
     written.kind = m.type_kind;
     written.type_name = m.type_name;
     written.scope_name = m.scope_name;
     written.outer_scope_names = m.outer_scope_names;
     const DataType& end = LastTypeInChain(written, typedefs);
-    const bool kScoped = NamesScopedClass(end, scope, class_names);
-    if (!kScoped && !NamesClass(end, class_names)) continue;
+    const bool kScoped = ScopeDeclares(end, scope, names.classes) ||
+                         ScopeDeclares(end, scope, names.covergroups);
+    if (!kScoped && !IsOneOf(end, names.classes) &&
+        !IsOneOf(end, names.covergroups))
+      continue;
     SizeAsHandle(m, end.type_name, kScoped ? scope : end.scope_name,
                  end.outer_scope_names);
   }
@@ -373,31 +370,29 @@ static bool SizedAlike(const DataType& a, const DataType& b) {
   return true;
 }
 
-void SizeNestedClassHandleMembers(
-    DataType& dt, const TypedefMap& typedefs,
-    const std::unordered_set<std::string_view>& class_names, Arena& arena,
-    std::string_view scope) {
-  SizeClassHandleMembers(dt, typedefs, class_names, scope);
+void SizeNestedClassHandleMembers(DataType& dt, const TypedefMap& typedefs,
+                                  const HandleTypeNames& names, Arena& arena,
+                                  std::string_view scope) {
+  SizeClassHandleMembers(dt, typedefs, names, scope);
   for (StructMember& m : dt.struct_members) {
     if (m.nested_type == nullptr || m.nested_type->struct_members.empty())
       continue;
     DataType sized = *m.nested_type;
-    SizeNestedClassHandleMembers(sized, typedefs, class_names, arena, scope);
+    SizeNestedClassHandleMembers(sized, typedefs, names, arena, scope);
     if (SizedAlike(sized, *m.nested_type)) continue;
     m.nested_type = arena.Create<DataType>(std::move(sized));
   }
 }
 
-void SizeTypedefClassHandleMembers(
-    TypedefMap& typedefs,
-    const std::unordered_set<std::string_view>& class_names, Arena& arena) {
+void SizeTypedefClassHandleMembers(TypedefMap& typedefs,
+                                   const HandleTypeNames& names, Arena& arena) {
   for (auto& [kKey, type] : typedefs) {
     const std::size_t kSep = kKey.rfind("::");
     std::string_view scope = kSep == std::string_view::npos
                                  ? std::string_view{}
                                  : kKey.substr(0, kSep);
     if (scope == "$unit") scope = {};
-    SizeNestedClassHandleMembers(type, typedefs, class_names, arena, scope);
+    SizeNestedClassHandleMembers(type, typedefs, names, arena, scope);
   }
 }
 

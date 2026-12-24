@@ -17,6 +17,7 @@
 #include "simulator/class_object.h"
 #include "simulator/covergroup_instance.h"
 #include "simulator/covergroup_instance_internal.h"
+#include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer_register.h"
 #include "simulator/sim_context.h"
@@ -62,6 +63,18 @@ CovergroupSite DeclaredSite(std::string key, const Variable* v,
   return {std::move(key), decl, nullptr, ctx.Covergroups().ScopeOf(v)};
 }
 
+const CovergroupDecl* CovergroupKeyed(std::string_view key, SimContext& ctx) {
+  const ModuleItem* item = ctx.FindLetDecl(key);
+  return item == nullptr ? nullptr : item->covergroup;
+}
+
+CovergroupSite MemberSite(const Expr* lhs, SimContext& ctx) {
+  const StructFieldInfo* field = StructMemberField(lhs, ctx);
+  if (field == nullptr) return {};
+  return {HierarchicalReferenceName(lhs),
+          CovergroupKeyed(field->type_name, ctx), nullptr};
+}
+
 CovergroupSite NewSiteOf(const Expr* lhs, SimContext& ctx, Arena& arena) {
   if (lhs->kind != ExprKind::kIdentifier &&
       lhs->kind != ExprKind::kMemberAccess) {
@@ -82,8 +95,9 @@ CovergroupSite NewSiteOf(const Expr* lhs, SimContext& ctx, Arena& arena) {
     }
     if (lhs->kind != ExprKind::kIdentifier) return {};
   }
-  return DeclaredSite(HierarchicalReferenceName(lhs),
-                      ResolveLhsVariable(lhs, ctx), ctx);
+  CovergroupSite site = DeclaredSite(HierarchicalReferenceName(lhs),
+                                     ResolveLhsVariable(lhs, ctx), ctx);
+  return site.decl != nullptr ? site : MemberSite(lhs, ctx);
 }
 
 Logic4Vec HandleOf(const CovergroupInstance* inst, SimContext& ctx,
@@ -100,11 +114,6 @@ void HoldNewInstance(Variable* v, const CovergroupSite& site, const Expr* init,
   if (!IsNewCall(init)) return;
   v->value =
       HandleOf(BuildCovergroupInstance(site, init, ctx, arena), ctx, arena);
-}
-
-const CovergroupDecl* CovergroupKeyed(std::string_view key, SimContext& ctx) {
-  const ModuleItem* item = ctx.FindLetDecl(key);
-  return item == nullptr ? nullptr : item->covergroup;
 }
 
 const CovergroupDecl* CovergroupSeenFrom(std::string_view scope,

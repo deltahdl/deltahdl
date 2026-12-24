@@ -2,6 +2,7 @@
 #define DELTA_ELABORATOR_COVERGROUP_VARIABLES_H
 
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 namespace delta {
@@ -28,6 +29,10 @@ const CovergroupDecl* DeclaredCovergroup(const DataType& dt,
 const CovergroupDecl* VisibleCovergroup(std::string_view name,
                                         const RtlirModule* mod,
                                         const CompilationUnit* unit);
+
+void RegisterCovergroupNames(const CompilationUnit& unit,
+                             std::unordered_set<std::string_view>& names,
+                             Arena& arena);
 
 bool UnitDeclaresCovergroup(const CompilationUnit* unit, std::string_view name);
 

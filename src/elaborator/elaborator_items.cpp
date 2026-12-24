@@ -656,6 +656,7 @@ bool Elaborator::ElaborateBehavioralItem(ModuleItem* item, RtlirModule* mod) {
                     "a covergroup may only use 'extends' inside a class",
                     Subclause("19.3"));
       }
+      covergroup_names_.insert(item->name);
       mod->let_decls.push_back(item);
       return true;
     case ModuleItemKind::kDpiExport:

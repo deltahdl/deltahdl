@@ -1,7 +1,10 @@
 #include "elaborator/covergroup_variables.h"
 
 #include <algorithm>
+#include <format>
+#include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 #include "common/arena.h"
@@ -102,6 +105,21 @@ const CovergroupDecl* VisibleCovergroup(std::string_view name,
     }
   }
   return CovergroupNamed(unit->cu_items, name);
+}
+
+void RegisterCovergroupNames(const CompilationUnit& unit,
+                             std::unordered_set<std::string_view>& names,
+                             Arena& arena) {
+  for (const ModuleItem* item : unit.cu_items) {
+    if (item->kind == ModuleItemKind::kCovergroupDecl) names.insert(item->name);
+  }
+  for (const PackageDecl* pkg : unit.packages) {
+    for (const ModuleItem* item : pkg->items) {
+      if (item->kind != ModuleItemKind::kCovergroupDecl) continue;
+      names.insert(*arena.Create<std::string>(
+          std::format("{}::{}", pkg->name, item->name)));
+    }
+  }
 }
 
 bool UnitDeclaresCovergroup(const CompilationUnit* unit,

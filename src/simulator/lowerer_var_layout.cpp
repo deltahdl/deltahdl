@@ -36,6 +36,13 @@ static std::string_view NestedLayoutName(const StructMember& m, Arena& arena) {
                                     "::" + std::string(m.type_name));
 }
 
+static std::string_view MemberTypeName(const StructMember& m, SimContext& ctx,
+                                       Arena& arena) {
+  const std::string_view kWritten = NestedLayoutName(m, arena);
+  const std::string_view kObject = ObjectTypeNamed(kWritten, ctx);
+  return kObject.empty() ? kWritten : kObject;
+}
+
 static DataTypeKind FieldKind(const StructMember& m, std::string_view name,
                               const SimContext& ctx) {
   if (m.type_kind != DataTypeKind::kNamed || m.nested_type != nullptr)
@@ -182,7 +189,7 @@ static StructTypeInfo* BuildStructTypeInfo(const DataType* dtype,
     fi.is_rand = m.is_rand;
     fi.is_randc = m.is_randc;
     RecordHandleMember(m, fi, ctx);
-    if (!m.type_name.empty()) fi.type_name = NestedLayoutName(m, arena);
+    if (!m.type_name.empty()) fi.type_name = MemberTypeName(m, ctx, arena);
     fi.type_kind = FieldKind(m, fi.type_name, ctx);
     fi.is_4state_enum = m.nested_type != nullptr &&
                         m.nested_type->kind == DataTypeKind::kEnum &&

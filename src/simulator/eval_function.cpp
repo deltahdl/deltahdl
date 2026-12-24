@@ -1,4 +1,5 @@
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -21,9 +22,11 @@
 #include "simulator/eval_function_hier.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_mailbox.h"
+#include "simulator/eval_member_path.h"
 #include "simulator/eval_semaphore.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
+#include "simulator/sim_context_types.h"
 #include "simulator/statement_assign_internal.h"
 #include "simulator/variable.h"
 
@@ -208,24 +211,47 @@ static Logic4Vec IdOfReferent(const Expr* call, SimContext& ctx, Arena& arena) {
   return MakeLogic4VecVal(arena, 64, static_cast<uint64_t>(kId));
 }
 
-static bool TryEvalWeakRefMethodCall(const Expr* expr, SimContext& ctx,
-                                     Arena& arena, Logic4Vec& out) {
+static std::optional<uint64_t> MemberWeakReference(const Expr* call,
+                                                   SimContext& ctx,
+                                                   Arena& arena) {
+  const Expr* receiver = call->lhs->lhs;
+  const StructFieldInfo* field = StructMemberField(receiver, ctx);
+  if (field == nullptr || !NamesBuiltInWeakReference(field->type_name, ctx))
+    return std::nullopt;
+  return EvalExpr(receiver, ctx, arena).ToUint64();
+}
+
+static std::optional<uint64_t> WeakReferenceCalled(const Expr* call,
+                                                   SimContext& ctx,
+                                                   Arena& arena) {
   MethodCallParts parts;
-  if (!ExtractHandleMethodCallParts(expr, arena, parts)) return false;
+  if (!ExtractHandleMethodCallParts(call, arena, parts))
+    return MemberWeakReference(call, ctx, arena);
   const Variable* var = ctx.FindVariable(parts.var_name);
   if (var == nullptr ||
       ctx.GetVariableClassType(parts.var_name) != "weak_reference")
+    return std::nullopt;
+  return var->value.ToUint64();
+}
+
+static bool TryEvalWeakRefMethodCall(const Expr* expr, SimContext& ctx,
+                                     Arena& arena, Logic4Vec& out) {
+  const Expr* access = expr->lhs;
+  if (access == nullptr || access->kind != ExprKind::kMemberAccess)
     return false;
-  if (parts.method_name == "get_id") {
+  const std::string_view kMethod = access->rhs->text;
+  const bool kQueries = kMethod == "get";
+  if (!kQueries && kMethod != "clear" && kMethod != "get_id") return false;
+  const std::optional<uint64_t> kHandle = WeakReferenceCalled(expr, ctx, arena);
+  if (!kHandle.has_value()) return false;
+  if (kMethod == "get_id") {
     out = IdOfReferent(expr, ctx, arena);
     return true;
   }
-  const bool kQueries = parts.method_name == "get";
-  if (!kQueries && parts.method_name != "clear") return false;
-  WeakReference* wr = ctx.FindWeakReferenceByHandle(var->value.ToUint64());
+  WeakReference* wr = ctx.FindWeakReferenceByHandle(*kHandle);
   out = MakeLogic4VecVal(arena, 64, kNullClassHandle);
   if (wr == nullptr) {
-    ReportNullHandleCall(parts.method_name, expr->range.start, ctx);
+    ReportNullHandleCall(kMethod, expr->range.start, ctx);
   } else if (kQueries) {
     out = MakeLogic4VecVal(arena, 64, wr->Get());
   } else {

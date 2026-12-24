@@ -15,6 +15,7 @@
 #include "common/types.h"
 #include "elaborator/assertion_walk.h"
 #include "elaborator/elaborator_scope_rules_names.h"
+#include "elaborator/std_package.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
@@ -174,6 +175,21 @@ uint32_t RunningDimsWidth(const DataType& type, SimContext& ctx) {
   return static_cast<uint32_t>(width);
 }
 
+static bool NamesObjectType(std::string_view name, SimContext& ctx) {
+  if (ctx.FindTypeDeclaration(name) != nullptr) return false;
+  constexpr std::string_view kStdScope = "std::";
+  if (name.starts_with(kStdScope)) name.remove_prefix(kStdScope.size());
+  const ModuleItem* item = ctx.FindLetDecl(name);
+  return IsStdPackageSystemType(name) ||
+         (item != nullptr && item->covergroup != nullptr);
+}
+
+std::string_view ObjectTypeNamed(std::string_view name, SimContext& ctx) {
+  const std::string_view kTarget = ctx.FindTypeTarget(name);
+  const std::string_view kEnd = kTarget.empty() ? name : kTarget;
+  return NamesObjectType(kEnd, ctx) ? kEnd : std::string_view{};
+}
+
 uint32_t NamedMemberWidth(const StructMember& m, SimContext& ctx) {
   DataType own;
   own.kind = m.type_kind;
@@ -184,7 +200,8 @@ uint32_t NamedMemberWidth(const StructMember& m, SimContext& ctx) {
   own.packed_dim_right = m.packed_dim_right;
   own.extra_packed_dims = m.extra_packed_dims;
   const std::string kKey = TypeChainKey(own);
-  if (ctx.FindClassType(kKey) != nullptr) return kClassMemberHandleWidth;
+  if (ctx.FindClassType(kKey) != nullptr || !ObjectTypeNamed(kKey, ctx).empty())
+    return kClassMemberHandleWidth;
   if (uint32_t handle = HandleMemberWidth(ctx.FindTypeKind(kKey)))
     return handle;
   return DeclaredTypeWidth(own, ctx);

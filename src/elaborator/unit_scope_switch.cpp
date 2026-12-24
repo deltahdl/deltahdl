@@ -36,8 +36,8 @@ std::shared_ptr<UnitScopeTables> UnitScopeTables::Take(const Elaborator& e) {
       e.typedefs_, e.cu_param_scope_, e.cu_scope_names_, e.class_names_,
       e.aggregate_typedef_names_, e.parameterized_class_names_,
       e.td_array_dims_, e.nettype_names_, e.nettype_resolve_funcs_,
-      e.nettype_canonical_, e.anonymous_program_names_,
-      e.unit_hier_head_names_});
+      e.nettype_canonical_, e.anonymous_program_names_, e.unit_hier_head_names_,
+      e.covergroup_names_});
 }
 
 void UnitScopeTables::Put(UnitScopeTables tables, Elaborator& e) {
@@ -53,6 +53,7 @@ void UnitScopeTables::Put(UnitScopeTables tables, Elaborator& e) {
   e.nettype_canonical_ = std::move(tables.nettype_canonical);
   e.anonymous_program_names_ = std::move(tables.anonymous_program_names);
   e.unit_hier_head_names_ = std::move(tables.unit_hier_head_names);
+  e.covergroup_names_ = std::move(tables.covergroup_names);
 }
 
 void UnitScopeTables::RunPreElaborationValidations(Elaborator& e) {

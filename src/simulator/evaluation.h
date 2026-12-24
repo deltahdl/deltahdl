@@ -49,6 +49,8 @@ uint32_t DeclaredTypeWidth(const DataType& type, SimContext& ctx);
 
 uint32_t MethodClassTypedefWidth(std::string_view name, SimContext& ctx);
 
+std::string_view ObjectTypeNamed(std::string_view name, SimContext& ctx);
+
 uint32_t NamedMemberWidth(const StructMember& m, SimContext& ctx);
 
 uint32_t RunningDimsWidth(const DataType& type, SimContext& ctx);

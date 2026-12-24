@@ -733,8 +733,8 @@ RtlirVariable Elaborator::VariableDeclaredBy(
   var.name = ScopedName(item->name);
   TakeWrittenFields(item, td_array_dims_, gen_loop_consts_, var);
   var.gen_block_prefix = InternedGenPrefix();
-  SizeNestedClassHandleMembers(item->data_type, typedefs_, class_names_,
-                               arena_);
+  SizeNestedClassHandleMembers(item->data_type, typedefs_,
+                               {class_names_, covergroup_names_}, arena_);
   var.width = EvalTypeWidth(item->data_type, typedefs_, BuildParamScope(mod));
   SetVariableKindFlags(item, var, typedefs_);
   var.is_signed = IsSignedType(item->data_type, typedefs_);

@@ -28,19 +28,21 @@ using TypedefMap = std::unordered_map<std::string_view, DataType>;
 void ResolveNestedAggregateTypes(DataType& dt, const TypedefMap& typedefs,
                                  Arena& arena, const ScopeMap* scope = nullptr);
 
-void SizeClassHandleMembers(
-    DataType& dt, const TypedefMap& typedefs,
-    const std::unordered_set<std::string_view>& class_names,
-    std::string_view scope = {});
+struct HandleTypeNames {
+  const std::unordered_set<std::string_view>& classes;
+  const std::unordered_set<std::string_view>& covergroups;
+};
 
-void SizeNestedClassHandleMembers(
-    DataType& dt, const TypedefMap& typedefs,
-    const std::unordered_set<std::string_view>& class_names, Arena& arena,
-    std::string_view scope = {});
+void SizeClassHandleMembers(DataType& dt, const TypedefMap& typedefs,
+                            const HandleTypeNames& names,
+                            std::string_view scope = {});
 
-void SizeTypedefClassHandleMembers(
-    TypedefMap& typedefs,
-    const std::unordered_set<std::string_view>& class_names, Arena& arena);
+void SizeNestedClassHandleMembers(DataType& dt, const TypedefMap& typedefs,
+                                  const HandleTypeNames& names, Arena& arena,
+                                  std::string_view scope = {});
+
+void SizeTypedefClassHandleMembers(TypedefMap& typedefs,
+                                   const HandleTypeNames& names, Arena& arena);
 
 const DataType* ResolvedAggregateType(const DataType& dtype,
                                       const TypedefMap& typedefs,

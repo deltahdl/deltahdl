@@ -15,6 +15,7 @@
 #include "common/diagnostic.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
+#include "elaborator/covergroup_variables.h"
 #include "elaborator/dollar_contexts.h"
 #include "elaborator/dollar_parameter_values.h"
 #include "elaborator/elaborator.h"
@@ -486,11 +487,9 @@ static void RegisterScopedClassNames(
   }
 }
 
-using ClassNameSet = std::unordered_set<std::string_view>;
-
 struct HandleSizingTables {
   const TypedefMap& typedefs;
-  const ClassNameSet& class_names;
+  HandleTypeNames names;
   Arena& arena;
 };
 
@@ -499,8 +498,8 @@ static void SizeDataItemHandleMembers(const std::vector<ModuleItem*>& items,
                                       const HandleSizingTables& tables) {
   for (ModuleItem* item : items) {
     if (item->kind != ModuleItemKind::kVarDecl) continue;
-    SizeNestedClassHandleMembers(item->data_type, tables.typedefs,
-                                 tables.class_names, tables.arena, scope);
+    SizeNestedClassHandleMembers(item->data_type, tables.typedefs, tables.names,
+                                 tables.arena, scope);
   }
 }
 
@@ -509,7 +508,7 @@ static void SizePropertyHandleMembers(ClassDecl& cls, std::string_view scope,
   for (ClassMember* member : cls.members) {
     if (member->kind == ClassMemberKind::kProperty) {
       SizeNestedClassHandleMembers(member->data_type, tables.typedefs,
-                                   tables.class_names, tables.arena, scope);
+                                   tables.names, tables.arena, scope);
     } else if (member->kind == ClassMemberKind::kClassDecl) {
       SizePropertyHandleMembers(*member->nested_class,
                                 *tables.arena.Create<std::string>(
@@ -671,6 +670,7 @@ void Elaborator::RegisterUnitScopeNames() {
       unit_, typedefs_,
       {nettype_names_, nettype_resolve_funcs_, nettype_canonical_}, arena_);
   RegisterScopedClassNames(unit_, class_names_, arena_);
+  RegisterCovergroupNames(*unit_, covergroup_names_, arena_);
   MarkPackageStagedArrays(unit_);
   AdoptUnitTypedefArrays(unit_, arena_);
   RegisterPackageParams(unit_, cu_param_scope_, arena_);
@@ -705,8 +705,9 @@ void Elaborator::RegisterUnitScopeNames() {
                     parameterized_class_names_);
   RegisterAnonymousProgramNames(unit_, anonymous_program_names_);
   RegisterClassTypedefs(unit_, typedefs_, td_array_dims_, arena_);
-  SizeTypedefClassHandleMembers(typedefs_, class_names_, arena_);
-  SizeUnitHandleMembers(*unit_, {typedefs_, class_names_, arena_});
+  const HandleTypeNames kHandleTypes{class_names_, covergroup_names_};
+  SizeTypedefClassHandleMembers(typedefs_, kHandleTypes, arena_);
+  SizeUnitHandleMembers(*unit_, {typedefs_, kHandleTypes, arena_});
   RegisterClassParams(unit_, cu_param_scope_, arena_, diag_);
   cu_param_scope_ = WithUnitScopedNames(std::move(cu_param_scope_), arena_);
   ForgetFoldedUnitParams();

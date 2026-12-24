@@ -9,6 +9,7 @@
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_element_assoc.h"
+#include "simulator/eval_class_sync.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/eval_struct_property.h"
@@ -71,6 +72,13 @@ bool TryAssocLiteralAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   return true;
 }
 
+bool NamesBuiltInWeakReference(std::string_view class_type,
+                               const SimContext& ctx) {
+  return class_type == "std::weak_reference" ||
+         (class_type == "weak_reference" &&
+          ctx.FindClassType(class_type) == nullptr);
+}
+
 uint64_t ReferentActual(const Expr* call, SimContext& ctx, Arena& arena) {
   if (call->args.empty()) return kNullClassHandle;
   return EvalExpr(call->args[0], ctx, arena).ToUint64();
@@ -86,9 +94,7 @@ Logic4Vec EvalWeakReferenceNew(const Expr* call, SimContext& ctx,
 Logic4Vec NewHandleForVariable(std::string_view name,
                                std::string_view class_type, const Expr* call,
                                SimContext& ctx, Arena& arena) {
-  const bool kBuiltInWeakReference = class_type == "weak_reference" &&
-                                     ctx.FindClassType(class_type) == nullptr;
-  return kBuiltInWeakReference
+  return NamesBuiltInWeakReference(class_type, ctx)
              ? EvalWeakReferenceNew(call, ctx, arena)
              : NewObjectForVariable(name, class_type, call, ctx, arena);
 }
@@ -180,12 +186,17 @@ bool TryMemberClassNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   return true;
 }
 
-static const StructFieldInfo* ClassMemberOf(const Expr* lhs, SimContext& ctx) {
-  const StructFieldInfo* field = StructMemberField(lhs, ctx);
-  return field != nullptr && !field->is_dynamic &&
-                 ctx.FindClassType(field->type_name) != nullptr
-             ? field
-             : nullptr;
+static Logic4Vec NewObjectForMember(const StructFieldInfo& field,
+                                    const Expr* call, SimContext& ctx,
+                                    Arena& arena) {
+  if (BuiltinSyncKindOf(field.type_name, ctx) != SyncKind::kNone)
+    return NewContainedSyncObject(call, field.type_name, ctx, arena);
+  if (NamesBuiltInWeakReference(field.type_name, ctx))
+    return EvalWeakReferenceNew(call, ctx, arena);
+  const ClassTypeInfo* cls = StructMemberClass(field, ctx);
+  if (cls == ctx.FindClassType(field.type_name))
+    return EvalClassNew(field.type_name, call, ctx, arena, call->range.start);
+  return NewObjectForVariable({}, cls->name, call, ctx, arena);
 }
 
 bool TryStructMemberClassNewAssign(const Stmt* stmt, SimContext& ctx,
@@ -195,19 +206,10 @@ bool TryStructMemberClassNewAssign(const Stmt* stmt, SimContext& ctx,
       stmt->lhs->is_scope_resolution) {
     return false;
   }
-  const StructFieldInfo* field = ClassMemberOf(stmt->lhs, ctx);
-  if (field == nullptr) return false;
-  const ClassTypeInfo* cls =
-      field->class_params != nullptr || field->class_member != nullptr
-          ? StructMemberClass(*field, ctx)
-          : nullptr;
-  const bool kSpecialized =
-      cls != nullptr && cls != ctx.FindClassType(field->type_name);
-  Logic4Vec handle =
-      kSpecialized ? NewObjectForVariable({}, cls->name, stmt->rhs, ctx, arena)
-                   : EvalClassNew(field->type_name, stmt->rhs, ctx, arena,
-                                  stmt->rhs->range.start);
-  PerformBlockingAssign(stmt->lhs, handle, ctx, arena);
+  const StructFieldInfo* field = StructMemberField(stmt->lhs, ctx);
+  if (field == nullptr || field->is_dynamic) return false;
+  PerformBlockingAssign(
+      stmt->lhs, NewObjectForMember(*field, stmt->rhs, ctx, arena), ctx, arena);
   return true;
 }
 

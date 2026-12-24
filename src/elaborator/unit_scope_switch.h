@@ -24,6 +24,7 @@ struct UnitScopeTables {
   decltype(Elaborator::nettype_canonical_) nettype_canonical;
   decltype(Elaborator::anonymous_program_names_) anonymous_program_names;
   decltype(Elaborator::unit_hier_head_names_) unit_hier_head_names;
+  decltype(Elaborator::covergroup_names_) covergroup_names;
 
   static std::shared_ptr<UnitScopeTables> Take(const Elaborator& e);
   static void Put(UnitScopeTables tables, Elaborator& e);

@@ -63,6 +63,9 @@ void ApplyCompoundAssignOp(const Stmt* stmt, SimContext& ctx, Arena& arena);
 void AssignToScalarLhs(const Stmt* stmt, Logic4Vec rhs_val, SimContext& ctx,
                        Arena& arena);
 
+bool NamesBuiltInWeakReference(std::string_view class_type,
+                               const SimContext& ctx);
+
 uint64_t ReferentActual(const Expr* call, SimContext& ctx, Arena& arena);
 
 Logic4Vec EvalWeakReferenceNew(const Expr* call, SimContext& ctx, Arena& arena);

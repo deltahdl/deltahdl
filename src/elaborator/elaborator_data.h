@@ -195,6 +195,7 @@ class ElaboratorData {
 
   std::unordered_map<std::string_view, DataTypeKind> forward_typedef_kinds_;
   std::unordered_set<std::string_view> class_names_;
+  std::unordered_set<std::string_view> covergroup_names_;
   std::unordered_map<std::string_view, const ClassDecl*> module_classes_;
   std::unordered_set<std::string_view> parameterized_class_names_;
   std::unordered_set<std::string_view> class_var_names_;

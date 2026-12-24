@@ -21,9 +21,11 @@
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_callee_declaration.h"
 #include "simulator/eval_mailbox.h"
+#include "simulator/eval_member_path.h"
 #include "simulator/eval_semaphore.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
+#include "simulator/sim_context_types.h"
 #include "simulator/sync_objects.h"
 
 namespace delta {
@@ -553,15 +555,21 @@ void RecordContainedSyncHandle(const Expr* item, SimContext& ctx,
   MarkShared(handle);
 }
 
+static bool MayContain(const Expr* held, SyncKind kind, SimContext& ctx) {
+  if (held->kind == ExprKind::kSelect) return true;
+  const StructFieldInfo* field = StructMemberField(held, ctx);
+  return field != nullptr && BuiltinSyncKindOf(field->type_name, ctx) == kind;
+}
+
 SemaphoreObject* ContainedSemaphoreOf(const Expr* elem, SimContext& ctx,
                                       Arena& arena) {
-  if (elem->kind != ExprKind::kSelect) return nullptr;
+  if (!MayContain(elem, SyncKind::kSemaphore, ctx)) return nullptr;
   return ctx.ContainedSemaphore(EvalExpr(elem, ctx, arena).ToUint64());
 }
 
 MailboxObject* ContainedMailboxOf(const Expr* elem, SimContext& ctx,
                                   Arena& arena) {
-  if (elem->kind != ExprKind::kSelect) return nullptr;
+  if (!MayContain(elem, SyncKind::kMailbox, ctx)) return nullptr;
   return ctx.ContainedMailbox(EvalExpr(elem, ctx, arena).ToUint64());
 }
 
