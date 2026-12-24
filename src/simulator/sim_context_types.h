@@ -281,6 +281,7 @@ struct ArrayInfo {
   std::vector<uint32_t> dim_sizes = {};
   std::vector<bool> dim_descending = {};
   bool elements_are_queues = false;
+  uint32_t element_dims = 0;
 };
 
 struct StochasticQueueEntry {

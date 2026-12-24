@@ -86,24 +86,24 @@ static size_t ArrayDimCount(const ArrayInfo& array) {
   return std::max<size_t>(array.dim_sizes.size(), 1);
 }
 
+static size_t QueueDimCount(const QueueObject& q) {
+  return q.elements_are_queues ? q.nested_queue_levels + 2 : 1;
+}
+
+static size_t AssocDimCount(const AssocArrayObject& aa) {
+  if (aa.element_assoc != nullptr) return 1 + AssocDimCount(*aa.element_assoc);
+  return aa.elements_are_queues ? aa.nested_queue_levels + 2 : 1;
+}
+
 static std::optional<size_t> UnpackedDimsNamed(std::string_view name,
                                                SimContext& ctx) {
-  if (const QueueObject* q = ctx.FindQueue(name)) {
-    if (q->elements_are_queues || q->element_array_size > 0)
-      return std::nullopt;
-    return 1;
-  }
-  if (const AssocArrayObject* aa = ctx.FindAssocArray(name)) {
-    if (aa->elements_are_queues || aa->element_array_size > 0 ||
-        aa->element_assoc != nullptr)
-      return std::nullopt;
-    return 1;
-  }
+  if (const QueueObject* q = ctx.FindQueue(name)) return QueueDimCount(*q);
+  if (const AssocArrayObject* aa = ctx.FindAssocArray(name))
+    return AssocDimCount(*aa);
   const ArrayInfo* array = ctx.FindArrayInfo(name);
   if (array == nullptr) return 0;
-  if (array->elements_are_queues || array->elem_type_is_unpacked_array)
-    return std::nullopt;
-  return ArrayDimCount(*array);
+  if (array->elem_type_is_unpacked_array) return std::nullopt;
+  return ArrayDimCount(*array) + array->element_dims;
 }
 
 static std::optional<SelectedShape> StructMemberShape(const Expr* root,

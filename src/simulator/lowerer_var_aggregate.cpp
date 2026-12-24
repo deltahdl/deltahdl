@@ -74,6 +74,8 @@ void CreateFixedElementQueues(std::string_view name, const RtlirVariable& var,
   ArrayInfo* info = ctx.FindArrayInfo(name);
   if (info == nullptr) return;
   info->elements_are_queues = true;
+  info->element_dims =
+      var.element.nested_queue_levels + (var.element.array_size > 0 ? 2 : 1);
   const uint32_t kCount = FixedElementCount(*info);
   for (uint32_t i = 0; i < kCount; ++i) {
     auto* key = arena.Create<std::string>(std::string(name) +

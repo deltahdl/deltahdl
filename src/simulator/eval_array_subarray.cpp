@@ -39,6 +39,7 @@ static ArrayInfo SubarrayInfo(const ArrayInfo& info) {
   sub.elem_is_signed = info.elem_is_signed;
   sub.elem_range = info.elem_range;
   sub.elements_are_queues = info.elements_are_queues;
+  sub.element_dims = info.element_dims;
   if (info.dim_sizes.size() > 2) {
     sub.dim_los = AfterFirst(info.dim_los);
     sub.dim_sizes = AfterFirst(info.dim_sizes);

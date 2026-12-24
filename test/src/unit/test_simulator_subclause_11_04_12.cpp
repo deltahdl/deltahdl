@@ -570,4 +570,84 @@ TEST(ConcatenationSim, AGenerateBlocksNetOnTheRightIsWidenedOrUsedAsItStands) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ConcatenationSim, LhsConcatGivesASelectWithinARowsElementItsOwnBits) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  logic [15:0] qq [$][$];\n"
+                 "  logic [15:0] dd [][];\n"
+                 "  logic [15:0] qa [$][2];\n"
+                 "  logic [15:0] qm [$][2][3];\n"
+                 "  logic [15:0] fq [2][$];\n"
+                 "  logic [15:0] fm [2][2][$];\n"
+                 "  logic [15:0] fa [2][$][2];\n"
+                 "  logic [7:0] b;\n"
+                 "  initial begin\n"
+                 "    qq.push_back('{16'h1234, 16'h5678});\n"
+                 "    {b, qq[0][1][11:4]} = 16'hABCD;\n"
+                 "    $display(\"%h %h %h\", b, qq[0][0], qq[0][1]);\n"
+                 "    dd = new[1]; dd[0] = new[2]; dd[0][1] = 16'h1111;\n"
+                 "    {b, dd[0][1][3:0]} = 12'h9A7;\n"
+                 "    $display(\"%h %h\", b, dd[0][1]);\n"
+                 "    qa.push_back('{16'h2222, 16'h3333});\n"
+                 "    {b, qa[0][1][15:8]} = 16'h1E2F;\n"
+                 "    $display(\"%h %h %h\", b, qa[0][0], qa[0][1]);\n"
+                 "    qm.push_back('{'{1, 2, 3}, '{4, 5, 16'h4444}});\n"
+                 "    {b, qm[0][1][2][7]} = 9'h0F1;\n"
+                 "    $display(\"%h %h\", b, qm[0][1][2]);\n"
+                 "    fq[1].push_back(16'h5555);\n"
+                 "    {b, fq[1][0][7:0]} = 16'h6B7C;\n"
+                 "    $display(\"%h %h\", b, fq[1][0]);\n"
+                 "    fm[1][0].push_back(16'h6666);\n"
+                 "    {b, fm[1][0][0][11:8]} = 12'hD39;\n"
+                 "    $display(\"%h %h\", b, fm[1][0][0]);\n"
+                 "    fa[1].push_back('{16'h7777, 16'h8888});\n"
+                 "    {b, fa[1][0][1][7:4]} = 12'h5A3;\n"
+                 "    $display(\"%h %h %h\", b, fa[1][0][0], fa[1][0][1]);\n"
+                 "    {b, qq[0][0], qa[0][0]} = 40'h01_2345_6789;\n"
+                 "    $display(\"%h %h %h\", b, qq[0][0], qa[0][0]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "ab 1234 5cd8\n"
+      "9a 1117\n"
+      "1e 2222 2f33\n"
+      "78 44c4\n"
+      "6b 557c\n"
+      "d3 6966\n"
+      "5a 7777 8838\n"
+      "01 2345 6789\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ConcatenationSim, LhsConcatGivesASelectWithinAMapsRowItsOwnBits) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  logic [15:0] aq [string][$];\n"
+                 "  logic [15:0] af [string][2];\n"
+                 "  logic [15:0] aa [int][string];\n"
+                 "  logic [7:0] b;\n"
+                 "  initial begin\n"
+                 "    aq[\"k\"].push_back(16'h1234);\n"
+                 "    {b, aq[\"k\"][0][11:4]} = 16'hABCD;\n"
+                 "    $display(\"%h %h\", b, aq[\"k\"][0]);\n"
+                 "    af[\"k\"] = '{16'h2222, 16'h3333};\n"
+                 "    {b, af[\"k\"][1][3:0]} = 12'h9A7;\n"
+                 "    $display(\"%h %h %h\", b, af[\"k\"][0], af[\"k\"][1]);\n"
+                 "    aa[3][\"m\"] = 16'h4444;\n"
+                 "    {b, aa[3][\"m\"][15:8]} = 16'h1E2F;\n"
+                 "    $display(\"%h %h\", b, aa[3][\"m\"]);\n"
+                 "    {b, aa[3][\"m\"]} = 24'h01_2345;\n"
+                 "    $display(\"%h %h\", b, aa[3][\"m\"]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "ab 1cd4\n"
+      "9a 2222 3337\n"
+      "1e 2f44\n"
+      "01 2345\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
