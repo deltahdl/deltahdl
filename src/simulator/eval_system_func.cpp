@@ -9,6 +9,7 @@
 
 #include "common/arena.h"
 #include "common/diagnostic.h"
+#include "common/string_literal.h"
 #include "common/types.h"
 #include "elaborator/global_clocking_sampled_value.h"
 #include "elaborator/type_eval.h"
@@ -40,20 +41,11 @@ static bool IsExtFileIOSysCall(std::string_view n) {
 }
 
 static Logic4Vec EvalSystemCommand(const Expr* expr, Arena& arena) {
-  int ret = 0;
-  if (expr->args.empty()) {
-    ret = std::system(nullptr);
-  } else {
-    auto text = expr->args[0]->text;
-    std::string cmd;
-    if (text.size() >= 2 && text.front() == '"') {
-      cmd = std::string(text.substr(1, text.size() - 2));
-    } else {
-      cmd = std::string(text);
-    }
-    ret = std::system(cmd.c_str());
-  }
-  auto result = MakeLogic4VecVal(arena, 32, static_cast<uint64_t>(ret));
+  const int kStatus =
+      expr->args.empty()
+          ? std::system(nullptr)
+          : std::system(StringLiteralChars(expr->args[0]->text).c_str());
+  auto result = MakeLogic4VecVal(arena, 32, static_cast<uint64_t>(kStatus));
   result.is_signed = true;
   return result;
 }

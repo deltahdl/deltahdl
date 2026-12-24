@@ -91,6 +91,8 @@ constexpr SystemCallForm kSystemCallForms[] = {
      Subclause("20.14.2")},
     {"$dist_erlang", 3, 3, "$dist_erlang takes exactly 3 arguments",
      Subclause("20.14.2")},
+    {"$system", 0, 1, "$system takes no argument or one quoted command",
+     Subclause("20.17.1")},
     {"$fopen", 1, 2, "$fopen takes a filename and an optional type",
      Subclause("21.3.1")},
     {"$fclose", 1, 1, "$fclose takes one descriptor", Subclause("21.3.1")},
@@ -215,6 +217,14 @@ bool HasAnEmptyListItMayNot(const Expr& call) {
          std::ranges::contains(kNeverWithAnEmptyList, call.callee);
 }
 
+bool IsASystemCallOfAnotherShape(const Expr& call) {
+  return call.callee == "$system" &&
+         (!call.has_arg_list ||
+          std::ranges::any_of(call.args, [](const Expr* arg) {
+            return arg->kind != ExprKind::kStringLiteral;
+          }));
+}
+
 bool IsWrittenAsAVariable(const Expr& e) {
   return e.kind == ExprKind::kIdentifier || e.kind == ExprKind::kSelect ||
          e.kind == ExprKind::kMemberAccess;
@@ -239,7 +249,8 @@ void CheckSystemCallArguments(const Expr& call, DiagEngine& diag) {
   if (form == std::end(kSystemCallForms)) return;
   if (call.args.size() < form->least || call.args.size() > form->most ||
       call.sampled_clock != nullptr || HasAnEmptyListItMayNot(call) ||
-      LeavesARequiredArgumentEmpty(*form, call)) {
+      LeavesARequiredArgumentEmpty(*form, call) ||
+      IsASystemCallOfAnotherShape(call)) {
     diag.Error(call.range.start, std::string(form->form), form->subclause);
     return;
   }

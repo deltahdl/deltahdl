@@ -6,6 +6,7 @@
 #include <string_view>
 #include <system_error>
 
+#include "fixture_scratch_dir.h"
 #include "fixture_simulator.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
@@ -199,6 +200,79 @@ TEST(SystemTask, BothFormsRunInAnInterfaceFunction) {
                        "endmodule\n",
                        f),
             "512\n");
+}
+
+TEST(SystemTask, EachEscapeSequenceReachesTheCommandAsItsCharacter) {
+  for (const char* literal : {
+           R"sv("test \"a\" = a")sv",
+           R"sv("test \\a = a")sv",
+           R"sv("false\ntrue")sv",
+           R"sv("test\ta\t=\ta")sv",
+           R"sv("test '\v' = \"$(printf '\\013')\"")sv",
+           R"sv("test '\f' = \"$(printf '\\014')\"")sv",
+           R"sv("test '\a' = \"$(printf '\\007')\"")sv",
+           R"sv("test \101 = A")sv",
+           R"sv("test\11a = a")sv",
+           R"sv("test '\7' = \"$(printf '\\007')\"")sv",
+           R"sv("test \x41 = A")sv",
+           R"sv("test\x9 a = a")sv",
+           R"sv("test '\b' = b")sv",
+       }) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture("module t;\n"
+                         "  initial $display(\"%0d\", $system(" +
+                             std::string(literal) +
+                             "));\n"
+                             "endmodule\n",
+                         f),
+              "0\n")
+        << literal;
+  }
+}
+
+TEST(SystemTask, ALineContinuationAddsNothingToTheCommand) {
+  for (const char* literal : {
+           "\"test 'a\\\nb' = ab\"",
+           "\"test 'a\\\\\\\nb' = 'a\\\\b'\"",
+           "\"\"\"test 'a\\\\\nb' = 'a\\\\\\nb'\"\"\"",
+       }) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture("module t;\n"
+                         "  initial $display(\"%0d\", $system(" +
+                             std::string(literal) +
+                             "));\n"
+                             "endmodule\n",
+                         f),
+              "0\n")
+        << literal;
+  }
+}
+
+TEST(SystemTask, ATripleQuotedCommandRunsWhatItsQuotesHold) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  initial begin\n"
+                       "    $display(\"%0d\", $system(\"\"\"test \"a\" = a"
+                       "\"\"\"));\n"
+                       "    $display(\"%0d\", $system(\"\"\"false\n"
+                       "true\"\"\"));\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0\n0\n");
+}
+
+TEST(SystemTask, TheTaskFormRunsTheLiteralsValueToo) {
+  const ScratchDir kTmp;
+  const std::filesystem::path kMarker = kTmp.dir / "marker";
+  SimFixture f;
+  RunSrc(f,
+         "module t;\n"
+         "  initial $system(\"touch \\\"" +
+             kMarker.string() +
+             "\\\"\");\n"
+             "endmodule\n");
+  EXPECT_TRUE(std::filesystem::exists(kMarker));
 }
 
 }  // namespace

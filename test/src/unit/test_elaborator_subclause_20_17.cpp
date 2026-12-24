@@ -31,7 +31,7 @@ TEST(SystemCallShape, EmptyParenthesesAreAccepted) {
   EXPECT_FALSE(f.has_errors);
 }
 
-TEST(SystemCallShape, DISABLED_TwoArgumentsAreReported) {
+TEST(SystemCallShape, TwoArgumentsAreReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module m;\n"
@@ -45,7 +45,7 @@ TEST(SystemCallShape, DISABLED_TwoArgumentsAreReported) {
                             4, "20.17.1"));
 }
 
-TEST(SystemCallShape, DISABLED_NoParenthesesAsAStatementIsReported) {
+TEST(SystemCallShape, NoParenthesesAsAStatementIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module m;\n"
@@ -59,7 +59,7 @@ TEST(SystemCallShape, DISABLED_NoParenthesesAsAStatementIsReported) {
                             4, "20.17.1"));
 }
 
-TEST(SystemCallShape, DISABLED_NoParenthesesAsAnOperandIsReported) {
+TEST(SystemCallShape, NoParenthesesAsAnOperandIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module m;\n"
@@ -73,7 +73,7 @@ TEST(SystemCallShape, DISABLED_NoParenthesesAsAnOperandIsReported) {
                             4, "20.17.1"));
 }
 
-TEST(SystemCallShape, DISABLED_ANumericArgumentIsReported) {
+TEST(SystemCallShape, ANumericArgumentIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module m;\n"
@@ -87,7 +87,7 @@ TEST(SystemCallShape, DISABLED_ANumericArgumentIsReported) {
                             4, "20.17.1"));
 }
 
-TEST(SystemCallShape, DISABLED_AStringVariableArgumentIsReported) {
+TEST(SystemCallShape, AStringVariableArgumentIsReported) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(
       "module m;\n"
