@@ -832,15 +832,19 @@ void ExpectArraysTake(const StoredBytes& stored,
 }
 
 TEST(PatternTargetSim, AnArrayTakesTheRowOfItsPlace) {
-  ExpectArraysTake({.declarations = "  U rq [$] = '{'{5, 6}, '{7, 8}};\n",
-                    .shown = "r0[0], r0[1], r1[0], r1[1], b"},
-                   {{"'{r0, r1}", "m", "1 2 3 4 9"},
-                    {"M'{r0, r1}", "m", "1 2 3 4 9"},
-                    {"'{r0, r1}", "rq", "5 6 7 8 9"},
-                    {"M'{r0, r1}", "'{'{5, 6}, '{7, 8}}", "5 6 7 8 9"},
-                    {"M'{r0, r1}", "'{1: '{5, 6}, 0: '{7, 8}}", "7 8 5 6 9"},
-                    {"M'{r0, r1}", "'{r1, m[1]}", "9 9 3 4 9"},
-                    {"M'{r0, '{b, r1[0]}}", "m", "1 2 4 9 3"}});
+  ExpectArraysTake(
+      {.declarations = "  U rq [$] = '{'{5, 6}, '{7, 8}};\n"
+                       "  byte down [2][1:0] = '{'{5, 6}, '{7, 8}};\n",
+       .shown = "r0[0], r0[1], r1[0], r1[1], b"},
+      {{"'{r0, r1}", "m", "1 2 3 4 9"},
+       {"M'{r0, r1}", "m", "1 2 3 4 9"},
+       {"'{r0, r1}", "rq", "5 6 7 8 9"},
+       {"'{r0, r1}", "down", "5 6 7 8 9"},
+       {"M'{r0, r1}", "down", "5 6 7 8 9"},
+       {"M'{r0, r1}", "'{'{5, 6}, '{7, 8}}", "5 6 7 8 9"},
+       {"M'{r0, r1}", "'{1: '{5, 6}, 0: '{7, 8}}", "7 8 5 6 9"},
+       {"M'{r0, r1}", "'{r1, m[1]}", "9 9 3 4 9"},
+       {"M'{r0, '{b, r1[0]}}", "m", "1 2 4 9 3"}});
 }
 
 TEST(PatternTargetSim, AnArrayTakesTheMemberOfItsPlace) {
