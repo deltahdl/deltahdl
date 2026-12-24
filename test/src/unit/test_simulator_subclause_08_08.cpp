@@ -547,4 +547,34 @@ TEST(TypedConstructorCallSim,
       f, design, {{"r1", 3u}, {"r2", 3u}, {"r3", 3u}, {"r4", 3u}, {"r5", 71u}});
 }
 
+TEST(TypedConstructorCallSim,
+     ASpecializationIsBuiltByADeclarationsInitializer) {
+  SimFixture f;
+  auto* design = ElaborateSrc(
+      "class C;\n"
+      "  int val;\n"
+      "  function new(); val = 0; endfunction\n"
+      "endclass\n"
+      "class E #(int N = 1) extends C;\n"
+      "  function new(); super.new(); val = N; endfunction\n"
+      "endclass\n"
+      "class H; C p = E#(.N(76))::new; endclass\n"
+      "module t;\n"
+      "  C m = E#(.N(78))::new;\n"
+      "  H h = new;\n"
+      "  int r1, r2, r3, r4;\n"
+      "  initial begin\n"
+      "    static C c = E#(.N(77))::new;\n"
+      "    automatic C d = E#(79)::new();\n"
+      "    r1 = c.val;\n"
+      "    r2 = m.val;\n"
+      "    r3 = d.val;\n"
+      "    r4 = h.p.val;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  LowerRunAndCheck(f, design,
+                   {{"r1", 77u}, {"r2", 78u}, {"r3", 79u}, {"r4", 76u}});
+}
+
 }  // namespace

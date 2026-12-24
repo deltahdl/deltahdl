@@ -300,4 +300,33 @@ TEST(TypedConstructorCallElaboration,
   }
 }
 
+TEST(TypedConstructorCallElaboration, AClassThatNoScopeDeclaresIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class C; endclass\n"
+      "class D extends C; function new(int v = 0); endfunction endclass\n"
+      "class K;\n"
+      "  C p = NoSuch::new;\n"
+      "  C q = D::new;\n"
+      "endclass\n"
+      "module t;\n"
+      "  C m = NoSuch::new;\n"
+      "  C n = D::new;\n"
+      "  initial begin\n"
+      "    static C c = NoSuch::new;\n"
+      "    static C d = D::new;\n"
+      "    c = NoSuch::new;\n"
+      "    c = NoSuch::new(4);\n"
+      "    c = NoSuch#(2)::new;\n"
+      "    d = D::new;\n"
+      "    d = D::new(4);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "reference to unresolved package or scope 'NoSuch'",
+                 {4, 8, 11, 13, 14, 15}, "26.3");
+  ExpectNoErrorOn(f.diag.Diagnostics(), {5, 9, 12, 16, 17});
+}
+
 }  // namespace
