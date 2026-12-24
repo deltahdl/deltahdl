@@ -715,4 +715,24 @@ TEST(ObjectPropertySim, AWriteThroughAnElementEndsAWaitOnAnExpressionOfIt) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ObjectPropertySim, ANonblockingWriteThroughAnElementKeepsItsObject) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C; int v; C n; endclass\n"
+                       "  C q [$], aa [string];\n"
+                       "  C a, b, c;\n"
+                       "  initial begin\n"
+                       "    a = new; b = new; c = new; a.n = c;\n"
+                       "    q.push_back(a); aa[\"k\"] = b;\n"
+                       "    q[0].v <= 9; aa[\"k\"].v <= 8; q[0].n.v <= 7;\n"
+                       "    q[0] = b; aa[\"k\"] = c;\n"
+                       "    $display(\"%0d %0d %0d\", a.v, b.v, c.v);\n"
+                       "    #1 $display(\"%0d %0d %0d\", a.v, b.v, c.v);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 0 0\n9 8 7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

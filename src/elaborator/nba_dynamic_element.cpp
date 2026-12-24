@@ -25,6 +25,7 @@ struct PathShape {
   const std::vector<Expr*>* dims = nullptr;
   size_t next_dim = 0;
   bool dynamic_element = false;
+  bool past_dynamic_element = false;
   bool class_member = false;
 };
 
@@ -75,7 +76,8 @@ class NbaDynamicElementWalk {
     for (const Stmt* s : body) {
       scopes.Walk(s, [&](const Stmt* st) {
         if (st->kind != StmtKind::kNonblockingAssign) return;
-        if (!WritesDynamicElement(st->lhs, scopes)) return;
+        if (!WritesDynamicElement(st->lhs, scopes, &PathShape::dynamic_element))
+          return;
         diag_.Error(
             st->range.start,
             "nonblocking assignment to element of dynamically sized array",
@@ -109,14 +111,16 @@ class NbaDynamicElementWalk {
     return ShapeOf(it->second.type, it->second.dims);
   }
 
-  std::optional<PathShape> ResolveMember(const DataType* type,
+  std::optional<PathShape> ResolveMember(const PathShape& holder,
                                          std::string_view member) const {
+    const DataType* type = holder.type;
     if (type == nullptr) return std::nullopt;
     if (const ClassDecl* cls = FindClassDecl(type->type_name, tables_.unit)) {
       const ClassMember* prop = FindClassProperty(cls, member);
       if (prop == nullptr) return std::nullopt;
       PathShape shape = ShapeOf(&prop->data_type, &prop->unpacked_dims);
       shape.class_member = !prop->is_static;
+      shape.past_dynamic_element = holder.past_dynamic_element;
       return shape;
     }
     std::vector<std::string_view> names;
@@ -127,7 +131,10 @@ class NbaDynamicElementWalk {
       auto it = tables_.shape.typedefs.find(m.type_name);
       const DataType* member_type =
           it == tables_.shape.typedefs.end() ? m.nested_type : &it->second;
-      return ShapeOf(member_type, &m.unpacked_dims);
+      PathShape shape = ShapeOf(member_type, &m.unpacked_dims);
+      shape.dynamic_element = holder.dynamic_element;
+      shape.past_dynamic_element = holder.past_dynamic_element;
+      return shape;
     }
     return std::nullopt;
   }
@@ -137,29 +144,30 @@ class NbaDynamicElementWalk {
     if (e->kind == ExprKind::kIdentifier) return ResolveName(e->text, scopes);
     if (e->kind == ExprKind::kMemberAccess) {
       std::optional<PathShape> obj = Resolve(e->lhs, scopes);
-      if (!obj) return std::nullopt;
-      std::optional<PathShape> member = ResolveMember(obj->type, e->rhs->text);
-      if (member) member->dynamic_element = obj->dynamic_element;
-      return member;
+      return obj ? ResolveMember(*obj, e->rhs->text) : std::nullopt;
     }
     if (e->kind != ExprKind::kSelect || e->base == nullptr) return std::nullopt;
     std::optional<PathShape> shape = Resolve(e->base, scopes);
     if (!shape) return std::nullopt;
     if (shape->next_dim < shape->dims->size() &&
-        !IsFixedSizeUnpackedDim((*shape->dims)[shape->next_dim], tables_.shape))
+        !IsFixedSizeUnpackedDim((*shape->dims)[shape->next_dim],
+                                tables_.shape)) {
       shape->dynamic_element = true;
+      shape->past_dynamic_element = true;
+    }
     ++shape->next_dim;
     return shape;
   }
 
-  bool WritesDynamicElement(const Expr* e, const BodyDeclScopes& scopes) const {
+  bool WritesDynamicElement(const Expr* e, const BodyDeclScopes& scopes,
+                            bool PathShape::* judged) const {
     if (e->kind == ExprKind::kConcatenation) {
       for (const Expr* el : e->elements)
-        if (WritesDynamicElement(el, scopes)) return true;
+        if (WritesDynamicElement(el, scopes, judged)) return true;
       return false;
     }
     std::optional<PathShape> shape = Resolve(e, scopes);
-    return shape && shape->dynamic_element;
+    return shape && (*shape).*judged;
   }
 
   void CheckTerminals(const ModuleItem* item) const {
@@ -190,7 +198,10 @@ class NbaDynamicElementWalk {
   }
 
   void ReportWrite(const Expr* target) const {
-    if (target == nullptr || !WritesDynamicElement(target, no_locals_)) return;
+    if (target == nullptr ||
+        !WritesDynamicElement(target, no_locals_,
+                              &PathShape::past_dynamic_element))
+      return;
     diag_.Error(target->range.start,
                 "continuous assignment to element of dynamically sized array",
                 Subclause("6.21"));
@@ -200,9 +211,9 @@ class NbaDynamicElementWalk {
     if (e == nullptr || e->kind == ExprKind::kTypeRef) return;
     if (e->kind == ExprKind::kSelect || e->kind == ExprKind::kMemberAccess) {
       std::optional<PathShape> shape = Resolve(e, no_locals_);
-      if (shape && (shape->dynamic_element || shape->class_member)) {
+      if (shape && (shape->past_dynamic_element || shape->class_member)) {
         diag_.ErrorOnce(e->range.start,
-                        shape->dynamic_element
+                        shape->past_dynamic_element
                             ? "element of dynamically sized array referenced "
                               "outside a procedural block"
                             : "member of a class object referenced outside a "

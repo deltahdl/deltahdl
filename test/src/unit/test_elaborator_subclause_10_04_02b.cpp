@@ -253,4 +253,67 @@ TEST(NonblockingDynamicElement, LocalTypedefIndexedAssocIsError) {
       "6.21"));
 }
 
+TEST(NonblockingDynamicElement, PropertyReachedThroughAnElementElaborates) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  typedef struct { int hi; int lo; } pair_t;\n"
+      "  class C;\n"
+      "    int v;\n"
+      "    static int sv;\n"
+      "    int row [2];\n"
+      "    pair_t p;\n"
+      "    C n;\n"
+      "    int mq [$];\n"
+      "    C kids [$];\n"
+      "    task t(); kids[0].v <= 1; this.kids[0].p.hi <= 1; endtask\n"
+      "  endclass\n"
+      "  C q [$];\n"
+      "  C d [];\n"
+      "  C aa [string];\n"
+      "  C h;\n"
+      "  int x;\n"
+      "  initial begin\n"
+      "    q[0].v <= 1; d[0].v <= 1; aa[\"k\"].v <= 1;\n"
+      "    q[0].row[1] <= 1; q[0].p.lo <= 1; q[0].sv <= 1;\n"
+      "    q[0].n.v <= 1; h.kids[0].kids[1].v <= 1;\n"
+      "    {x, q[0].v} <= 1;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NonblockingDynamicElement, ElementPastAnElementsPropertyIsError) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  typedef struct { int hi; int lo; } pair_t;\n"
+      "  class C;\n"
+      "    int v;\n"
+      "    int mq [$];\n"
+      "    pair_t ps [$];\n"
+      "    C kids [$];\n"
+      "  endclass\n"
+      "  C q [$];\n"
+      "  C a;\n"
+      "  pair_t s [$];\n"
+      "  initial begin\n"
+      "    q[0] <= a;\n"
+      "    q[0].mq[0] <= 1;\n"
+      "    q[0].kids[0] <= a;\n"
+      "    q[0].ps[0].hi <= 1;\n"
+      "    s[0].hi <= 1;\n"
+      "    {q[0].v, q[0].mq[0]} <= 1;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  for (uint32_t line : {13u, 14u, 15u, 16u, 17u, 18u}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "nonblocking assignment to element of dynamically sized array", line,
+        "6.21"));
+  }
+}
+
 }  // namespace

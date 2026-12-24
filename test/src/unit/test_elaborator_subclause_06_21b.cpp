@@ -592,6 +592,24 @@ TEST(DynamicElementLifetime, FixedArrayElementContinuousWritesAccepted) {
              "endmodule\n"));
 }
 
+TEST(DynamicElementLifetime, PropertyPastAnElementOutsideAProcedureReported) {
+  const std::string kDeclarations =
+      "module top;\n"
+      "  class C; int v; static int sv; endclass\n"
+      "  C q[$];\n"
+      "  int x, w;\n";
+  ExpectReportedOnEachLine(kDeclarations +
+                               "  assign q[0].sv = x;\n"
+                               "endmodule\n",
+                           kContinuousDynamicWrite, {"q[0].sv = x"});
+  ExpectReportedOnEachLine(kDeclarations +
+                               "  assign w = q[0].v;\n"
+                               "  wire [31:0] n = q[0].sv;\n"
+                               "endmodule\n",
+                           kDynamicReadOutsideAProcedure,
+                           {"w = q[0].v", "n = q[0].sv"});
+}
+
 TEST(DynamicElementLifetime, DynamicElementReadOutsideAProcedureReported) {
   ExpectReportedOnEachLine(
       "module top;\n"
