@@ -475,22 +475,25 @@ static ExecTask ExecInlineTaskCall(const Stmt* stmt, SimContext& ctx,
     ExecCallStmtExpr(expr, ctx, arena);
     co_return StmtResult::kDone;
   }
-  receiver.Release();
   if (enables_task) {
+    receiver.Release();
     co_return co_await ExecInstanceTaskCall(instance_call, expr, ctx, arena);
   }
   if (const Stmt* fork = ExternForkjoinCall(expr, ctx, arena)) {
+    receiver.Release();
     co_return co_await ExecStmt(fork, ctx, arena);
   }
   auto* func = ctx.EnterSubroutinePackage(SetupTaskCall(expr, ctx, arena));
   if (!func) {
     const SubroutineTarget kTarget = FindSubroutineTarget(expr, ctx, arena);
     if (IsDpiImportTask(kTarget.func)) {
+      receiver.Release();
       co_return co_await ExecDpiImportTask(kTarget, expr, ctx, arena);
     }
     ExecCallStmtExpr(expr, ctx, arena);
     co_return StmtResult::kDone;
   }
+  receiver.Release();
   ctx.RegisterNamedScope(func->name, ctx.CurrentProcess());
   ctx.PushActiveNamedScope(func->name);
   SampleAtBlockEvent(func->name, true, ctx, arena);

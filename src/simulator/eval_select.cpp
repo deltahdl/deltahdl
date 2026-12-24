@@ -74,15 +74,21 @@ int64_t SelectBoundValue(const Logic4Vec& val) {
   return HeldInSixtyFourBits(val) ? LongintValue(val) : kBeyondEveryBound;
 }
 
-int64_t QueueElementIndex(const Expr* index, const QueueObject* q,
-                          SimContext& ctx, Arena& arena, bool* has_xz) {
+Logic4Vec QueueIndexValue(const Expr* index, const QueueObject& q,
+                          SimContext& ctx, Arena& arena) {
   ctx.PushScope();
   auto* last = ctx.CreateLocalVariable("$", 32);
-  last->value = MakeLogic4VecVal(arena, 32,
-                                 static_cast<uint32_t>(q->elements.size() - 1));
+  last->value =
+      MakeLogic4VecVal(arena, 32, static_cast<uint32_t>(q.elements.size() - 1));
   last->is_signed = true;
   const Logic4Vec kVal = EvalExpr(index, ctx, arena);
   ctx.PopScope();
+  return kVal;
+}
+
+int64_t QueueElementIndex(const Expr* index, const QueueObject* q,
+                          SimContext& ctx, Arena& arena, bool* has_xz) {
+  const Logic4Vec kVal = QueueIndexValue(index, *q, ctx, arena);
   *has_xz = HasUnknownBits(kVal);
   return q->PositionOf(SelectBoundValue(kVal));
 }

@@ -90,6 +90,9 @@ int64_t SelectBoundValue(const Logic4Vec& val);
 
 int64_t LongintValue(const Logic4Vec& val);
 
+Logic4Vec QueueIndexValue(const Expr* index, const QueueObject& q,
+                          SimContext& ctx, Arena& arena);
+
 int64_t QueueElementIndex(const Expr* index, const QueueObject* q,
                           SimContext& ctx, Arena& arena, bool* has_xz);
 

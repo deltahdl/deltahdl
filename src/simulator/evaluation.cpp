@@ -21,6 +21,7 @@
 #include "simulator/class_specialization.h"
 #include "simulator/clocking.h"
 #include "simulator/eval_array_compare.h"
+#include "simulator/eval_call_result.h"
 #include "simulator/eval_class_scope_types.h"
 #include "simulator/eval_function_args_scoped.h"
 #include "simulator/eval_instance_task.h"
@@ -140,6 +141,7 @@ static void MarkDeclaredKinds(Logic4Vec& val, std::string_view name,
 
 static Logic4Vec EvalMemberAccessOrCall(const Expr* expr, SimContext& ctx,
                                         Arena& arena) {
+  CallResultReceiverScope receiver(expr, ctx, arena);
   Logic4Vec call;
   if (TryEvalParenFreeMethodCall(expr, ctx, arena, call)) return call;
   return EvalMemberAccess(expr, ctx, arena);

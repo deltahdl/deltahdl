@@ -82,6 +82,8 @@ LhsIndexSnapshots CollectLhsIndexSnapshots(const Expr* lhs, SimContext& ctx,
 void InstallLhsIndexSnapshots(const LhsIndexSnapshots& snaps, SimContext& ctx);
 void ClearLhsIndexSnapshots(const LhsIndexSnapshots& snaps, SimContext& ctx);
 
+bool MentionsDollar(const Expr* expr);
+
 class LhsIndexPin {
  public:
   LhsIndexPin(const Expr* lhs, SimContext& ctx, Arena& arena);

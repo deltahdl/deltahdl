@@ -234,6 +234,12 @@ void SimContext::ClearDeferredArgSnapshot(const Expr* arg) {
   deferred_arg_snapshots_.erase(arg);
 }
 
+std::unordered_map<const Expr*, Logic4Vec>
+SimContext::ExchangeDeferredArgSnapshots(
+    std::unordered_map<const Expr*, Logic4Vec> snapshots) {
+  return std::exchange(deferred_arg_snapshots_, std::move(snapshots));
+}
+
 void SimContext::PushMethodClass(const ClassTypeInfo* cls) {
   method_class_stack_.push_back(cls);
 }

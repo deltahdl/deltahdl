@@ -447,6 +447,8 @@ class SimContext : public DeclaredNameTables,
   void SetDeferredArgSnapshot(const Expr* arg, const Logic4Vec& val);
   const Logic4Vec* FindDeferredArgSnapshot(const Expr* arg) const;
   void ClearDeferredArgSnapshot(const Expr* arg);
+  std::unordered_map<const Expr*, Logic4Vec> ExchangeDeferredArgSnapshots(
+      std::unordered_map<const Expr*, Logic4Vec> snapshots);
 
   AssertionSampleStore& AssertionSamples() { return assertion_samples_; }
 

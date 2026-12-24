@@ -529,21 +529,29 @@ static void BindValueArg(const FunctionArg& param, const Expr* actual,
   BindSyncFormal(sync, var, ctx);
 }
 
+static void BindFunctionArg(const ModuleItem* func, const FunctionArg& param,
+                            Expr* actual, SimContext& ctx, Arena& arena) {
+  std::optional<CallResultReceiverScope> held;
+  if (actual != nullptr && param.direction != Direction::kOutput) {
+    CalleeScopeAside aside(ctx);
+    held.emplace(actual, ctx, arena);
+  }
+  if (TryBindRefFormal(func, param, actual, ctx, arena)) return;
+  if (TryBindEventFormal(actual, param, ctx)) return;
+  const FunctionArg& formal = *FormalSeenFromCallee(param, ctx, arena);
+  if (actual != nullptr && TryBindArrayArg(actual, formal, func, ctx, arena)) {
+    KeepStaticArrayFormal(func, param, ctx, arena);
+    return;
+  }
+  BindValueArg(formal, actual, func, ctx, arena);
+}
+
 void BindFunctionArgs(const ModuleItem* func, const Expr* expr, SimContext& ctx,
                       Arena& arena) {
   CalleeOwnership owned(CalleeOwnsThis(*func, ctx), func->is_static_method);
   for (size_t i = 0; i < func->func_args.size(); ++i) {
-    const auto& param = func->func_args[i];
-    Expr* const kActual = ActualOf(func, expr, i);
-    if (TryBindRefFormal(func, param, kActual, ctx, arena)) continue;
-    if (TryBindEventFormal(kActual, param, ctx)) continue;
-    const FunctionArg& formal = *FormalSeenFromCallee(param, ctx, arena);
-    if (kActual != nullptr &&
-        TryBindArrayArg(kActual, formal, func, ctx, arena)) {
-      KeepStaticArrayFormal(func, param, ctx, arena);
-      continue;
-    }
-    BindValueArg(formal, kActual, func, ctx, arena);
+    BindFunctionArg(func, func->func_args[i], ActualOf(func, expr, i), ctx,
+                    arena);
   }
   DeclareFormalEnumConstants(*func, ctx, arena);
 }

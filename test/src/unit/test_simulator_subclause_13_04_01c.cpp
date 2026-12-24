@@ -421,4 +421,164 @@ TEST(ImplicitVariableSim, ASelectOfAMethodsResultRunsTheMethodOnce) {
       "1 1 4\n");
 }
 
+constexpr const char* kIndexDesign =
+    "module t;\n"
+    "  typedef struct { int n; int a [3]; } s_t;\n"
+    "  int calls, i, x;\n"
+    "  logic lx;\n"
+    "  logic [1:0] xi = 2'bx1;\n"
+    "  class C;\n"
+    "    int v;\n"
+    "    int a [3] = '{1, 2, 3};\n"
+    "    int m [2][2] = '{'{1, 2}, '{3, 4}};\n"
+    "    function new(int n); v = n; endfunction\n"
+    "    function int me(); return v; endfunction\n"
+    "    function void put(); x = v + 10; endfunction\n"
+    "    task take(); #1 x = v + 20; endtask\n"
+    "  endclass\n"
+    "  int m [3][3] = '{'{1, 2, 3}, '{2, 5, 6}, '{3, 6, 9}};\n"
+    "  logic [7:0] mem [3] = '{8'h0f, 8'hf0, 8'haa};\n"
+    "  logic [1:0][3:0] p [2];\n"
+    "  int ql [$] = '{4, 5, 6};\n"
+    "  int qq [$][$] = '{'{1, 2, 3}, '{2, 5, 6}, '{3, 6, 9}};\n"
+    "  int qr [$];\n"
+    "  int dd [][];\n"
+    "  int aa [int];\n"
+    "  int aq [int][$];\n"
+    "  s_t s [2];\n"
+    "  C o = new(7);\n"
+    "  C oa [2];\n"
+    "  int r [3];\n"
+    "  function automatic int f(); calls++; return calls - 1; endfunction\n"
+    "  function automatic int g(int n);\n"
+    "    if (n == 0) return 0;\n"
+    "    return m[f()][g(n - 1)];\n"
+    "  endfunction\n"
+    "  function automatic int add(int n); return n + 10; endfunction\n"
+    "  function automatic int total(int w [3]);\n"
+    "    return w[0] + w[1] + w[2];\n"
+    "  endfunction\n"
+    "  task show();\n"
+    "    $display(\"%0d %0d\", x, calls);\n"
+    "    calls = 0;\n"
+    "  endtask\n"
+    "  initial begin\n"
+    "    dd = new[2];\n"
+    "    dd[0] = new[2];\n"
+    "    dd[0][1] = 2;\n"
+    "    dd[1] = new[2];\n"
+    "    dd[1][1] = 5;\n"
+    "    p[0] = 8'h12;\n"
+    "    p[1] = 8'h34;\n"
+    "    s[0].n = 5;\n"
+    "    s[0].a[1] = 2;\n"
+    "    s[1].n = 6;\n"
+    "    s[1].a[0] = 2;\n"
+    "    aa[0] = 2;\n"
+    "    aa[1] = 1;\n"
+    "    aq[0] = '{1, 2};\n"
+    "    aq[1] = '{3, 4};\n"
+    "    oa[0] = new(5);\n"
+    "    oa[1] = new(6);\n";
+
+void ExpectPrintedByIndexes(const std::string& body,
+                            const std::string& expected) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(kIndexDesign + body + "  end\nendmodule\n", f),
+            expected);
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ImplicitVariableSim, ACallInAnIndexOfAFixedSizeArrayRunsOnce) {
+  ExpectPrintedByIndexes(
+      "    x = m[0][f()]; show();\n"
+      "    x = m[f()][0]; show();\n"
+      "    x = m[f()][f()]; show();\n"
+      "    x = m[0][f()] + m[f()][0]; show();\n"
+      "    x = m[f()][7]; show();\n"
+      "    x = m[5][f()]; show();\n"
+      "    x = m[xi][f()]; show();\n",
+      "1 1\n1 1\n2 2\n3 2\n0 1\n0 1\n0 1\n");
+}
+
+TEST(ImplicitVariableSim, ACallInAnIndexOfAPackedElementRunsOnce) {
+  ExpectPrintedByIndexes(
+      "    x = mem[f()][3]; show();\n"
+      "    x = mem[f()][3:0]; show();\n"
+      "    x = mem[0][f()]; show();\n"
+      "    x = mem[0][f() +: 4]; show();\n"
+      "    x = p[f()][1]; show();\n"
+      "    x = p[f()][0][1]; show();\n"
+      "    lx = mem[f()][9];\n"
+      "    $display(\"%b %0d\", lx, calls);\n",
+      "1 1\n15 1\n1 1\n15 1\n1 1\n1 1\nx 1\n");
+}
+
+TEST(ImplicitVariableSim, ACallInAnIndexOfAQueueOrAssociativeArrayRunsOnce) {
+  ExpectPrintedByIndexes(
+      "    x = ql[f()]; show();\n"
+      "    x = qq[f()][1]; show();\n"
+      "    x = qq[1][f()]; show();\n"
+      "    x = ql[$ - f()]; show();\n"
+      "    x = qq[$ - f()][0]; show();\n"
+      "    x = dd[f()][1]; show();\n"
+      "    x = aa[f()][1]; show();\n"
+      "    x = aq[f()][1]; show();\n",
+      "4 1\n2 1\n2 1\n6 1\n3 1\n2 1\n1 1\n2 1\n");
+}
+
+TEST(ImplicitVariableSim, ACallInAnIndexBeforeAMemberRunsOnce) {
+  ExpectPrintedByIndexes(
+      "    x = s[f()].n; show();\n"
+      "    x = s[f()].a[f()]; show();\n"
+      "    x = o.a[f()]; show();\n"
+      "    x = o.m[f()][1]; show();\n"
+      "    x = oa[f()].v; show();\n"
+      "    x = oa[f()].a[2]; show();\n",
+      "5 1\n2 2\n1 1\n2 1\n5 1\n3 1\n");
+}
+
+TEST(ImplicitVariableSim, ACallInAnIndexBeforeAMethodRunsOnce) {
+  ExpectPrintedByIndexes(
+      "    x = oa[f()].me(); show();\n"
+      "    oa[f()].put(); show();\n"
+      "    oa[f()].take(); show();\n"
+      "    x = qq[f()].size(); show();\n"
+      "    x = qq[f()].pop_front(); show();\n"
+      "    $display(\"%p\", qq);\n",
+      "5 1\n15 1\n25 1\n3 1\n1 1\n"
+      "'{'{2, 3}, '{2, 5, 6}, '{3, 6, 9}}\n");
+}
+
+TEST(ImplicitVariableSim, ACallInAnIndexRunsOnceWhereverTheValueGoes) {
+  ExpectPrintedByIndexes(
+      "    x = add(m[0][f()]); show();\n"
+      "    x = total(m[f()]); show();\n"
+      "    r = m[f()]; x = r[1]; show();\n"
+      "    qr = qq[f()]; x = qr[1]; show();\n"
+      "    x <= m[0][f()]; #1 show();\n"
+      "    r <= m[f()]; #1 x = r[2]; show();\n",
+      "11 1\n6 1\n2 1\n2 1\n1 1\n3 1\n");
+}
+
+TEST(ImplicitVariableSim, ACallInAnIndexRunsAgainInANestedCall) {
+  ExpectPrintedByIndexes(
+      "    x = g(2);\n"
+      "    $display(\"%0d\", calls);\n",
+      "2\n");
+}
+
+TEST(ImplicitVariableSim, AnIncrementInAnIndexChangesItsVariableOnce) {
+  ExpectPrintedByIndexes(
+      "    i = 0; x = m[0][i++]; $display(\"%0d %0d\", x, i);\n"
+      "    i = 0; x = m[i++][0]; $display(\"%0d %0d\", x, i);\n"
+      "    i = 0; x = m[0][++i]; $display(\"%0d %0d\", x, i);\n"
+      "    i = 2; x = m[0][--i]; $display(\"%0d %0d\", x, i);\n"
+      "    i = 0; x = m[0][(i += 1)]; $display(\"%0d %0d\", x, i);\n"
+      "    i = 0; x = mem[i++][3:0]; $display(\"%0d %0d\", x, i);\n"
+      "    i = 0; x = qq[i++][1]; $display(\"%0d %0d\", x, i);\n"
+      "    i = 0; x = s[i++].n; $display(\"%0d %0d\", x, i);\n",
+      "1 1\n1 1\n2 1\n2 1\n2 1\n15 1\n2 1\n5 1\n");
+}
+
 }  // namespace

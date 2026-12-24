@@ -361,26 +361,35 @@ static const Expr* CallHeldFor(const Expr* expr, SimContext& ctx,
 
 CallResultReceiverScope::CallResultReceiverScope(const Expr* call,
                                                  SimContext& ctx, Arena& arena)
-    : ctx_(ctx) {
-  const Expr* base = CallHeldFor(call, ctx, arena);
-  if (base == nullptr || base == Register().held_base) return;
+    : ctx_(ctx), indexes_(ctx) {
+  HoldCall(CallHeldFor(call, ctx, arena), arena);
+  indexes_.HoldAlong(call, arena);
+}
+
+void CallResultReceiverScope::HoldCall(const Expr* call, Arena& arena) {
+  if (call == nullptr || call == Register().held_base) return;
   std::optional<ReturnedAggregate> returned;
   const StructTypeInfo* layout = nullptr;
-  Logic4Vec value = EvalCallKeepingLayout(base, ctx, arena, returned, layout);
+  Logic4Vec value = EvalCallKeepingLayout(call, ctx_, arena, returned, layout);
   auto& reg = Register();
   outer_base_ = reg.held_base;
   outer_aggregate_ = std::move(reg.held_aggregate);
   outer_layout_ = reg.held_layout;
-  reg.held_base = base;
+  reg.held_base = call;
   reg.held_aggregate = std::move(returned);
   reg.held_layout = layout;
-  ctx.SetDeferredArgSnapshot(base, value);
-  base_ = base;
+  ctx_.SetDeferredArgSnapshot(call, value);
+  base_ = call;
 }
 
 CallResultReceiverScope::~CallResultReceiverScope() { Release(); }
 
 void CallResultReceiverScope::Release() {
+  indexes_.Release();
+  ReleaseCall();
+}
+
+void CallResultReceiverScope::ReleaseCall() {
   if (base_ == nullptr) return;
   ctx_.ClearDeferredArgSnapshot(base_);
   auto& reg = Register();
@@ -400,29 +409,21 @@ bool StartsAtHeldCall(const Expr* side) {
   return call == Register().held_base;
 }
 
-FunctionBodyResultScope::FunctionBodyResultScope(SimContext& ctx) : ctx_(ctx) {
-  auto& reg = Register();
-  reg.bodies.emplace_back();
-  const Logic4Vec* held = reg.held_base != nullptr
-                              ? ctx.FindDeferredArgSnapshot(reg.held_base)
-                              : nullptr;
-  if (held == nullptr) return;
-  set_aside_base_ = reg.held_base;
-  set_aside_value_ = *held;
-  set_aside_aggregate_ = std::move(reg.held_aggregate);
-  set_aside_layout_ = reg.held_layout;
-  ctx.ClearDeferredArgSnapshot(set_aside_base_);
-  reg.held_base = nullptr;
-  reg.held_aggregate.reset();
-  reg.held_layout = nullptr;
+FunctionBodyResultScope::FunctionBodyResultScope(SimContext& ctx)
+    : ctx_(ctx),
+      set_aside_values_(ctx.ExchangeDeferredArgSnapshots({})),
+      set_aside_base_(std::exchange(Register().held_base, nullptr)),
+      set_aside_aggregate_(
+          std::exchange(Register().held_aggregate, std::nullopt)),
+      set_aside_layout_(std::exchange(Register().held_layout, nullptr)) {
+  Register().bodies.emplace_back();
 }
 
 FunctionBodyResultScope::~FunctionBodyResultScope() {
   auto& reg = Register();
   reg.completed = std::move(reg.bodies.back());
   reg.bodies.pop_back();
-  if (set_aside_base_ == nullptr) return;
-  ctx_.SetDeferredArgSnapshot(set_aside_base_, set_aside_value_);
+  ctx_.ExchangeDeferredArgSnapshots(std::move(set_aside_values_));
   reg.held_base = set_aside_base_;
   reg.held_aggregate = std::move(set_aside_aggregate_);
   reg.held_layout = set_aside_layout_;

@@ -3,9 +3,11 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "common/types.h"
+#include "simulator/held_indexes.h"
 
 namespace delta {
 
@@ -41,10 +43,10 @@ class FunctionBodyResultScope {
 
  private:
   SimContext& ctx_;
-  const Expr* set_aside_base_ = nullptr;
-  Logic4Vec set_aside_value_;
+  std::unordered_map<const Expr*, Logic4Vec> set_aside_values_;
+  const Expr* set_aside_base_;
   std::optional<ReturnedAggregate> set_aside_aggregate_;
-  const StructTypeInfo* set_aside_layout_ = nullptr;
+  const StructTypeInfo* set_aside_layout_;
 };
 
 class CallResultReceiverScope {
@@ -58,11 +60,15 @@ class CallResultReceiverScope {
   void Release();
 
  private:
+  void HoldCall(const Expr* call, Arena& arena);
+  void ReleaseCall();
+
   const Expr* base_ = nullptr;
   const Expr* outer_base_ = nullptr;
   std::optional<ReturnedAggregate> outer_aggregate_;
   const StructTypeInfo* outer_layout_ = nullptr;
   SimContext& ctx_;
+  HeldIndexes indexes_;
 };
 
 bool StartsAtHeldCall(const Expr* side);

@@ -1,6 +1,7 @@
 #include <utility>
 
 #include "common/types.h"
+#include "elaborator/assertion_walk.h"
 #include "parser/ast_expr.h"
 #include "simulator/eval_function_args_scoped.h"
 #include "simulator/evaluation.h"
@@ -20,22 +21,10 @@ struct IndexWalk {
 
 }  // namespace
 
-static bool MentionsDollar(const Expr* expr) {
-  if (expr == nullptr) return false;
-  if (expr->kind == ExprKind::kIdentifier && expr->text == "$") return true;
-  const Expr* const kEdges[] = {
-      expr->lhs,        expr->rhs,  expr->condition, expr->true_expr,
-      expr->false_expr, expr->base, expr->index,     expr->index_end};
-  for (const Expr* edge : kEdges) {
-    if (MentionsDollar(edge)) return true;
-  }
-  for (const Expr* arg : expr->args) {
-    if (MentionsDollar(arg)) return true;
-  }
-  for (const Expr* element : expr->elements) {
-    if (MentionsDollar(element)) return true;
-  }
-  return false;
+bool MentionsDollar(const Expr* expr) {
+  return AnySubExpr(expr, [](const Expr* node) {
+    return node->kind == ExprKind::kIdentifier && node->text == "$";
+  });
 }
 
 static bool IndexIsSettled(const Expr* node, SimContext& ctx) {
