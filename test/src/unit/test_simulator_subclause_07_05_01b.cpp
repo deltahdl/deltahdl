@@ -615,4 +615,86 @@ TEST(DynamicArrayNewSimulation,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(DynamicArrayNewSimulation, ANamedTwoStateTypesElementsStartAtZero) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package p;\n"
+                       "  typedef bit [3:0] n2_t;\n"
+                       "  n2_t pn [] = new[2];\n"
+                       "endpackage\n"
+                       "module t;\n"
+                       "  typedef bit [3:0] b_t;\n"
+                       "  typedef int i_t;\n"
+                       "  function automatic int zeros();\n"
+                       "    b_t b [];\n"
+                       "    b = new[2];\n"
+                       "    return (b[0] === 4'b0) + (b[1] === 4'b0);\n"
+                       "  endfunction\n"
+                       "  initial begin\n"
+                       "    b_t b []; i_t i [];\n"
+                       "    b = new[2]; i = new[1];\n"
+                       "    $display(\"%b %b %0d\", b[0], p::pn[1], i[0]);\n"
+                       "    $display(\"%0d\", zeros());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0000 0000 0\n"
+            "2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DynamicArrayNewSimulation,
+     AnElementArrayOfEachKindGrowsAndShrinksWithItself) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  int aq [2][];\n"
+                 "  int aa [int][];\n"
+                 "  int d [][];\n"
+                 "  initial begin\n"
+                 "    aq[1] = '{7, 8, 9}; aq[1] = new[2](aq[1]);\n"
+                 "    $display(\"%0d %0d %0d\", aq[1].size(), aq[1][0], "
+                 "aq[1][1]);\n"
+                 "    aa[5] = '{4, 6}; aa[5] = new[3](aa[5]);\n"
+                 "    $display(\"%0d %0d %0d %0d\", aa[5].size(), aa[5][0], "
+                 "aa[5][1], aa[5][2]);\n"
+                 "    d = '{'{1, 2, 3}, '{4}};\n"
+                 "    d[0] = new[1](d[0]);\n"
+                 "    $display(\"%0d %0d %0d\", d[0].size(), d[0][0], "
+                 "d[1][0]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "2 7 8\n"
+      "3 4 6 0\n"
+      "1 1 4\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DynamicArrayNewSimulation, RowsResizedWithAnotherArrayAreItsCopies) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  int d [][];\n"
+                 "  int e [][];\n"
+                 "  initial begin\n"
+                 "    e = '{'{5, 6}, '{7}};\n"
+                 "    d = new[3](e);\n"
+                 "    e[0][0] = 9;\n"
+                 "    $display(\"%0d %0d %0d %0d\", d.size(), d[0].size(), "
+                 "d[1].size(), d[2].size());\n"
+                 "    $display(\"%0d %0d %0d\", d[0][0], d[0][1], d[1][0]);\n"
+                 "    d = new[1](e);\n"
+                 "    $display(\"%0d %0d %0d\", d.size(), d[0].size(), "
+                 "d[0][0]);\n"
+                 "    $display(\"%0d %0d\", e.size(), e[1][0]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "3 2 1 0\n"
+      "5 6 7\n"
+      "1 2 9\n"
+      "2 7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
