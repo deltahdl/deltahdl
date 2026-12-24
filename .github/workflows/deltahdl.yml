@@ -2653,31 +2653,31 @@ jobs:
           scan-deps: clang-scan-deps
       - if: steps.select.outputs.to-run != '0'
         name: Run clang-tidy (test)
-        run: |
-          run-clang-tidy -p "$RUNNER_TEMP/select/todo" \
-            -j "$(( $(nproc) - 1 ))" \
-            -clang-tidy-binary /usr/local/bin/clang-tidy-cached \
-            -config-file=etc/clang_tidy/test_src.yml \
-            -extra-arg=-ferror-limit=0 \
-            -extra-arg=-w \
-            -warnings-as-errors='*'
-      - if: ${{ always() && steps.ctcache.outputs.cache-primary-key != '' }}
-        name: Save ctcache
+        uses: ./.github/actions/lint-in-batches
+        with:
+          batch-size: '100'
+          command: |
+            run-clang-tidy -p "$RUNNER_TEMP/select/todo" \
+              -j "$(( $(nproc) - 1 ))" \
+              -clang-tidy-binary "$LINTER" \
+              -config-file=etc/clang_tidy/test_src.yml \
+              -extra-arg=-ferror-limit=0 \
+              -extra-arg=-w \
+              -warnings-as-errors='*'
+          entries: .unit-results
+          entries-key: ${{ steps.entries.outputs.cache-primary-key }}
+          linter: /usr/local/bin/clang-tidy-cached
+          linter-cache: .ctcache
+          linter-cache-key: ${{ steps.ctcache.outputs.cache-primary-key }}
+          selection: ${{ runner.temp }}/select
+      - if: ${{ cancelled() && steps.ctcache.outputs.cache-primary-key != '' }}
+        name: Save what ctcache holds of the interrupted batch
         uses: actions/cache/save@v6
         with:
-          key: ${{ steps.ctcache.outputs.cache-primary-key }}
+          key: >-
+            ${{ steps.ctcache.outputs.cache-primary-key }}.${{
+            github.run_id }}.${{ github.run_attempt }}.cancelled
           path: .ctcache
-      - name: Mark every test file clean for later runs
-        run: |
-          rm -rf .unit-results
-          mkdir .unit-results
-          cut -f1 "$RUNNER_TEMP/select/keys" | sed 's|^|.unit-results/|' \
-            | xargs touch
-      - name: Keep the clean test files for later runs
-        uses: actions/cache/save@v6
-        with:
-          key: ${{ steps.entries.outputs.cache-primary-key }}
-          path: .unit-results
   mypy-src:
     runs-on: ubuntu-latest
     steps:
