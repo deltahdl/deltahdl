@@ -250,7 +250,7 @@ void RecordClassParamActuals(std::string_view var_name,
                              const std::vector<DataType>& type_params,
                              SimContext& ctx) {
   if (type_params.empty()) return;
-  ctx.RegisterVariableClassTypeParams(var_name, &type_params);
+  ctx.SetVariableClassActuals(var_name, &type_params);
   ClassTypeInfo* generic = ctx.FindClassType(class_name);
   if (generic == nullptr) return;
   ClassTypeInfo* spec =
@@ -263,13 +263,6 @@ void RecordHandleClass(std::string_view name, const DataType& type,
   if (class_key.empty()) return;
   ctx.SetVariableClassType(name, class_key);
   RecordClassParamActuals(name, class_key, OwnClassActuals(type), ctx);
-}
-
-static std::string_view DeclaredHandleKey(const DataType& type, SimContext& ctx,
-                                          Arena& arena) {
-  constexpr std::string_view kWeakReference = "weak_reference";
-  if (type.type_name == kWeakReference) return kWeakReference;
-  return DeclaredClassKey(type, ctx, arena);
 }
 
 struct KeptLocal {
@@ -514,7 +507,7 @@ static StmtResult ExecVarDeclBody(const Stmt* stmt, SimContext& ctx,
     ApplyVariableLayoutDefaults(stmt->var_name,
                                 ctx.FindVariable(stmt->var_name), ctx, arena);
   RecordVariableEnumType(stmt->var_name, stmt->var_decl_type, ctx);
-  if (is_class) ctx.SetVariableClassType(stmt->var_name, class_key);
+  RecordHandleClass(stmt->var_name, stmt->var_decl_type, class_key, ctx);
   auto* var = ctx.FindVariable(stmt->var_name);
   BindNamedBlockVariable(stmt->var_name, ctx);
   var->is_virtual_interface = is_virtual_interface;

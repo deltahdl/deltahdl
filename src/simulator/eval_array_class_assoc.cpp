@@ -272,7 +272,8 @@ const ClassTypeInfo* DeclaredClassOfHandle(const Expr* side, SimContext& ctx) {
   if (side->text == "this") return ctx.CurrentMethodClass();
   if (side->text == "super") return ClassReachedBySuper(ctx);
   std::string_view name = ClassRecordedFor(side->text, ctx);
-  if (name.empty() && ctx.CurrentMethodClass() != nullptr) {
+  if (name.empty() && ctx.CurrentMethodClass() != nullptr &&
+      ctx.FrameDeclaring(side->text) == nullptr) {
     name = PropertyClassName(ctx.CurrentThis(), ctx.CurrentMethodClass(),
                              side->text, ctx);
   }

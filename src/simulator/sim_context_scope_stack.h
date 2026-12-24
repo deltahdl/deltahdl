@@ -45,6 +45,8 @@ class ScopeStack {
   void NoteAutomaticLocal(std::string_view name);
   void BindScopeTypeActual(std::string_view name, const DataType* actual);
   bool RecordLocalClassType(std::string_view name, std::string_view type);
+  bool RecordLocalClassActuals(std::string_view name,
+                               const std::vector<DataType>* actuals);
   const std::string_view* FindLocalClassType(std::string_view name) const;
   bool RecordLocalLayout(std::string_view name, const StructTypeInfo* layout);
   const StructTypeInfo* FindLocalLayout(std::string_view name) const;
@@ -62,6 +64,8 @@ class ScopeStack {
   }
 
  protected:
+  Scope* FrameToRecordIn(std::string_view name);
+
   std::vector<Scope> scope_stack_;
   std::unordered_map<std::string_view,
                      std::unordered_map<std::string_view, Variable*>>

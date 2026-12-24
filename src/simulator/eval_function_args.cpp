@@ -15,7 +15,6 @@
 #include "simulator/assoc_element.h"
 #include "simulator/assoc_index.h"
 #include "simulator/class_object.h"
-#include "simulator/class_specialization.h"
 #include "simulator/declared_class_key.h"
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_queue.h"
@@ -24,8 +23,10 @@
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_function_args_internal.h"
 #include "simulator/eval_function_args_scoped.h"
+#include "simulator/eval_function_hier.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/evaluation.h"
+#include "simulator/instance_prefix_override.h"
 #include "simulator/process.h"
 #include "simulator/scope.h"
 #include "simulator/sim_context.h"
@@ -93,15 +94,12 @@ DeclarationScopeBelow::~DeclarationScopeBelow() {
 
 static void RegisterValueArgClassType(const FunctionArg& param,
                                       SimContext& ctx) {
+  InstancePrefixOverride in_callee(ctx.InstancePrefixOverride(),
+                                   CalleeInstancePrefix(ctx));
   const DataType& dt =
       *TypeOfThisNamed(&param.data_type, ctx.CurrentMethodClass(), ctx);
-  if (const ClassTypeInfo* nested =
-          NestedClassAlongScopes(dt, ctx, ctx.GetArena())) {
-    ctx.RecordLocalClassType(param.name, nested->name);
-    return;
-  }
-  if (!dt.type_name.empty() && ctx.FindClassType(dt.type_name))
-    ctx.RecordLocalClassType(param.name, dt.type_name);
+  RecordHandleClass(param.name, dt, DeclaredHandleKey(dt, ctx, ctx.GetArena()),
+                    ctx);
 }
 
 static bool TryBindRefArg(const Expr* call_arg, std::string_view param_name,

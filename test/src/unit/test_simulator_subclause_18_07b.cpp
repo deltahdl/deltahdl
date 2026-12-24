@@ -284,4 +284,33 @@ TEST(InlineConstraintsRun, AReceiversMemberThatIsNotRandomIsRead) {
   EXPECT_EQ(out, "1 6\n");
 }
 
+TEST(InlineConstraintsRun,
+     ACallersHandleKeepsItsClassBesideAPropertyOfItsName) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "class B;\n"
+      "  int v = 1;\n"
+      "endclass\n"
+      "class E extends B;\n"
+      "  int v = 2;\n"
+      "endclass\n"
+      "class C;\n"
+      "  rand bit [3:0] x;\n"
+      "  E h = new;\n"
+      "endclass\n"
+      "module t;\n"
+      "  E e = new;\n"
+      "  B h;\n"
+      "  C c = new;\n"
+      "  int ok;\n"
+      "  initial begin\n"
+      "    h = e;\n"
+      "    ok = c.randomize() with (x) { x == h.v; };\n"
+      "    $display(\"%0d %0d\", ok, c.x);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "1 1\n");
+}
+
 }  // namespace

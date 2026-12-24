@@ -13,6 +13,7 @@
 namespace delta {
 
 constexpr std::string_view kStdPackage = "std";
+constexpr std::string_view kWeakReference = "weak_reference";
 
 std::string_view DeclaredClassKey(const DataType& type, SimContext& ctx,
                                   Arena& arena) {
@@ -32,6 +33,12 @@ std::string_view DeclaredClassKey(const DataType& type, SimContext& ctx,
       return cls->name;
   }
   return {};
+}
+
+std::string_view DeclaredHandleKey(const DataType& type, SimContext& ctx,
+                                   Arena& arena) {
+  std::string_view key = DeclaredClassKey(type, ctx, arena);
+  return key.empty() && type.type_name == kWeakReference ? kWeakReference : key;
 }
 
 static std::string_view NestedClassKeyInScope(std::string_view name,

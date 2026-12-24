@@ -66,6 +66,9 @@ void AssignToScalarLhs(const Stmt* stmt, Logic4Vec rhs_val, SimContext& ctx,
 uint64_t ReferentActual(const Expr* call, SimContext& ctx, Arena& arena);
 
 Logic4Vec EvalWeakReferenceNew(const Expr* call, SimContext& ctx, Arena& arena);
+Logic4Vec NewHandleForVariable(std::string_view name,
+                               std::string_view class_type, const Expr* call,
+                               SimContext& ctx, Arena& arena);
 
 void WriteVar(Variable* var, const Logic4Vec& val, Arena& arena);
 

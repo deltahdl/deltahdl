@@ -396,6 +396,9 @@ class SimContext : public DeclaredNameTables,
   std::vector<ClassTypeInfo*> RegisteredClassTypes(bool all = false) const;
   void SetVariableClassType(std::string_view var, std::string_view type);
   std::string_view GetVariableClassType(std::string_view var) const;
+  void SetVariableClassActuals(std::string_view var,
+                               const std::vector<DataType>* actuals);
+  const std::vector<DataType>* VariableClassActuals(std::string_view var) const;
   void SetVariableStructType(std::string_view var, std::string_view type);
   const StructTypeInfo* GetVariableStructType(std::string_view var) const;
   std::string_view VariableStructTypeName(std::string_view var) const;

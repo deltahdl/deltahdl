@@ -76,16 +76,26 @@ static bool HoldsArrayNamed(const Scope& frame, std::string_view name) {
          frame.assoc_arrays.contains(name);
 }
 
-bool ScopeStack::RecordLocalClassType(std::string_view name,
-                                      std::string_view type) {
+Scope* ScopeStack::FrameToRecordIn(std::string_view name) {
   for (auto it = scope_stack_.rbegin(); it != scope_stack_.rend(); ++it) {
-    if (it->vars.contains(name) || HoldsArrayNamed(*it, name)) {
-      it->class_types[name] = type;
-      return true;
-    }
+    if (it->vars.contains(name) || HoldsArrayNamed(*it, name)) return &*it;
     if (it->is_subroutine) break;
   }
-  return false;
+  return nullptr;
+}
+
+bool ScopeStack::RecordLocalClassType(std::string_view name,
+                                      std::string_view type) {
+  Scope* frame = FrameToRecordIn(name);
+  if (frame != nullptr) frame->class_types[name] = type;
+  return frame != nullptr;
+}
+
+bool ScopeStack::RecordLocalClassActuals(std::string_view name,
+                                         const std::vector<DataType>* actuals) {
+  Scope* frame = FrameToRecordIn(name);
+  if (frame != nullptr) frame->class_actuals[name] = actuals;
+  return frame != nullptr;
 }
 
 const Scope* ScopeStack::FrameDeclaring(std::string_view name) const {

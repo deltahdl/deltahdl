@@ -83,6 +83,16 @@ Logic4Vec EvalWeakReferenceNew(const Expr* call, SimContext& ctx,
       ctx.AllocateWeakReference(ReferentActual(call, ctx, arena), arena));
 }
 
+Logic4Vec NewHandleForVariable(std::string_view name,
+                               std::string_view class_type, const Expr* call,
+                               SimContext& ctx, Arena& arena) {
+  const bool kBuiltInWeakReference = class_type == "weak_reference" &&
+                                     ctx.FindClassType(class_type) == nullptr;
+  return kBuiltInWeakReference
+             ? EvalWeakReferenceNew(call, ctx, arena)
+             : NewObjectForVariable(name, class_type, call, ctx, arena);
+}
+
 static std::string_view ClassNewTargetKey(const Expr* lhs, Arena& arena) {
   if (lhs->kind == ExprKind::kIdentifier) return lhs->text;
   if (lhs->kind != ExprKind::kMemberAccess) return {};
@@ -112,9 +122,7 @@ bool TryClassNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   if (NameHoldsAnArray(target, ctx)) return false;
 
   Logic4Vec handle =
-      type_name == "weak_reference"
-          ? EvalWeakReferenceNew(stmt->rhs, ctx, arena)
-          : NewObjectForVariable(target, type_name, stmt->rhs, ctx, arena);
+      NewHandleForVariable(target, type_name, stmt->rhs, ctx, arena);
   auto* var = ctx.FindVariable(target);
   if (var) {
     var->value = handle;

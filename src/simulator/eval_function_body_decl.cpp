@@ -134,7 +134,7 @@ static Logic4Vec SizeLocalInitializer(const Logic4Vec& val, const Variable& v,
 
 Variable* CreateFuncLocalVar(std::string_view name, const DataType& type,
                              const Expr* init, SimContext& ctx, Arena& arena) {
-  std::string_view class_key = DeclaredClassKey(type, ctx, arena);
+  std::string_view class_key = DeclaredHandleKey(type, ctx, arena);
   bool is_class = !class_key.empty();
   bool is_virtual_interface = DeclaresAVirtualInterface(type, ctx);
   bool holds_a_handle = is_class || is_virtual_interface;
@@ -161,7 +161,7 @@ Variable* CreateFuncLocalVar(std::string_view name, const DataType& type,
     return v;
   }
   if (is_class && init->kind == ExprKind::kCall && init->text == "new") {
-    v->value = NewObjectForVariable(name, ctx.GetVariableClassType(name), init,
+    v->value = NewHandleForVariable(name, ctx.GetVariableClassType(name), init,
                                     ctx, arena);
     return v;
   }
@@ -198,7 +198,7 @@ static void ExecFuncVarDeclStatic(const Stmt* stmt, std::string_view func_name,
   if (auto* existing = ctx.FindStaticFuncVar(frame, stmt->var_name)) {
     RestoreStaticLocal(frame, stmt->var_name, existing, ctx);
     RecordHandleClass(stmt->var_name, stmt->var_decl_type,
-                      DeclaredClassKey(stmt->var_decl_type, ctx, arena), ctx);
+                      DeclaredHandleKey(stmt->var_decl_type, ctx, arena), ctx);
     return;
   }
   auto* v = CreateFuncLocalVar(stmt->var_name, stmt->var_decl_type,

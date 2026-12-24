@@ -381,4 +381,26 @@ TEST(ClassSim, AStaticMethodOfAUserClassNamedWeakReferenceIsCalled) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ClassSim, AUserClassNamedWeakReferenceIsConstructedInAFunction) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class weak_reference;\n"
+                       "    int v;\n"
+                       "    function new(int a);\n"
+                       "      v = a;\n"
+                       "    endfunction\n"
+                       "  endclass\n"
+                       "  function automatic void show();\n"
+                       "    weak_reference w = new(6);\n"
+                       "    $display(\"%0d\", w.v);\n"
+                       "    w = new(7);\n"
+                       "    $display(\"%0d\", w.v);\n"
+                       "  endfunction\n"
+                       "  initial show();\n"
+                       "endmodule\n",
+                       f),
+            "6\n7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

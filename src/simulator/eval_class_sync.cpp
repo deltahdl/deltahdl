@@ -151,14 +151,8 @@ static SyncProperty ResolveBareSyncProperty(std::string_view name,
 
 static const ClassTypeInfo* DeclaredClassOfHandleSide(const Expr* side,
                                                       SimContext& ctx) {
-  if (side->kind != ExprKind::kIdentifier) return nullptr;
-  if (side->text == "this") return ctx.CurrentMethodClass();
-  std::string_view class_name = ctx.GetVariableClassType(side->text);
-  if (class_name.empty() && ctx.CurrentMethodClass() != nullptr) {
-    class_name = PropertyClassName(ctx.CurrentThis(), ctx.CurrentMethodClass(),
-                                   side->text, ctx);
-  }
-  return class_name.empty() ? nullptr : ctx.FindClassType(class_name);
+  return side->kind == ExprKind::kIdentifier ? DeclaredClassOfHandle(side, ctx)
+                                             : nullptr;
 }
 
 static bool NamesAnotherKindOfProperty(const Expr* recv, SimContext& ctx) {

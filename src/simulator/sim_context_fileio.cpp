@@ -600,7 +600,10 @@ std::string_view SimContext::GetVariableClassType(std::string_view var) const {
     return ClassTypeStoredAs(RootedStorageKey(var.substr(kRootPrefix.size())));
   const std::string kEnclosing = EnclosingScopeKey(var);
   if (!kEnclosing.empty()) return ClassTypeStoredAs(kEnclosing);
-  if (const std::string_view* local = FindLocalClassType(var)) return *local;
+  if (const Scope* frame = FrameDeclaring(var)) {
+    auto own = frame->class_types.find(var);
+    return own != frame->class_types.end() ? own->second : std::string_view{};
+  }
   for (const std::string& key : PackageFrameKeys(var)) {
     const std::string_view kType = ClassTypeStoredAs(key);
     if (!kType.empty() || variables_.contains(key)) return kType;
@@ -617,6 +620,20 @@ std::string_view SimContext::GetVariableClassType(std::string_view var) const {
   }
   if (prefix.empty()) return {};
   return ClassTypeStoredAs(prefix + std::string(var));
+}
+
+void SimContext::SetVariableClassActuals(std::string_view var,
+                                         const std::vector<DataType>* actuals) {
+  if (!RecordLocalClassActuals(var, actuals))
+    RegisterVariableClassTypeParams(var, actuals);
+}
+
+const std::vector<DataType>* SimContext::VariableClassActuals(
+    std::string_view var) const {
+  const Scope* frame = FrameDeclaring(var);
+  if (frame == nullptr) return FindVariableClassTypeParams(var);
+  auto own = frame->class_actuals.find(var);
+  return own != frame->class_actuals.end() ? own->second : nullptr;
 }
 
 }  // namespace delta

@@ -181,10 +181,12 @@ void BindCallersVariables(const Expr* expr, ClassObject* obj, SimContext& ctx,
     }
     const Variable* var = ctx.FindVariable(name);
     if (var == nullptr) continue;
+    const std::string_view kClass = ctx.GetVariableClassType(name);
     Variable* local =
         ctx.CreateLocalVariable(name, var->value.width, var->is_signed);
     local->value = OwnRhsWords(var->value, arena);
     local->is_string = var->is_string;
+    if (!kClass.empty()) ctx.RecordLocalClassType(name, kClass);
   }
 }
 

@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 namespace delta {
 
@@ -28,6 +29,8 @@ struct Scope {
   const ModuleItem* subroutine = nullptr;
   bool outside_generate_blocks = false;
   std::unordered_map<std::string_view, const StructTypeInfo*> layouts = {};
+  std::unordered_map<std::string_view, const std::vector<DataType>*>
+      class_actuals = {};
 };
 
 struct FrameOwnerEntry {

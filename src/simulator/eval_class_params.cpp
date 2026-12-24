@@ -396,8 +396,7 @@ void ApplyClassParamOverrides(std::string_view var_name, uint64_t handle,
                               SimContext& ctx, Arena& arena) {
   auto* obj = ctx.GetClassObject(handle);
   if (obj == nullptr) return;
-  const std::vector<DataType>* actuals =
-      ctx.FindVariableClassTypeParams(var_name);
+  const std::vector<DataType>* actuals = ctx.VariableClassActuals(var_name);
   if (actuals == nullptr) actuals = obj->type->param_actuals;
   BindTypeParamActuals(obj, actuals);
   if (actuals == nullptr) return;

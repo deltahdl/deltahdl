@@ -299,4 +299,343 @@ TEST(LocalReals, AndEnumerationsOfANestedBlockLeaveTheOuterBlocksInts) {
   }
 }
 
+constexpr std::string_view kOuterHandle =
+    "class C;\n"
+    "  int n = 4;\n"
+    "  int a [int];\n"
+    "  function new();\n"
+    "    a[7] = 8;\n"
+    "  endfunction\n"
+    "endclass\n"
+    "C h = new;\n";
+
+constexpr Hiding kLocalVectors[] = {
+    {.declared = "function automatic void show(logic [3:0] h);\n"
+                 "  $display(\"%b\", c ? h : g);\n"
+                 "endfunction\n",
+     .run = "    show(4'b0101);\n"},
+    {.declared = "function static void show(logic [3:0] h);\n"
+                 "  $display(\"%b\", c ? h : g);\n"
+                 "endfunction\n",
+     .run = "    show(4'b0101);\n"},
+    {.declared = "task automatic show(logic [3:0] h);\n"
+                 "  $display(\"%b\", c ? h : g);\n"
+                 "endtask\n",
+     .run = "    show(4'b0101);\n"},
+    {.declared = "function automatic void show();\n"
+                 "  logic [3:0] h = 4'b0101;\n"
+                 "  $display(\"%b\", c ? h : g);\n"
+                 "endfunction\n",
+     .run = "    show();\n"},
+    {.declared = "function static void show();\n"
+                 "  static logic [3:0] h = 4'b0101;\n"
+                 "  $display(\"%b\", c ? h : g);\n"
+                 "endfunction\n",
+     .run = "    show();\n"},
+    {.declared = "task automatic show();\n"
+                 "  logic [3:0] h = 4'b0101;\n"
+                 "  $display(\"%b\", c ? h : g);\n"
+                 "endtask\n",
+     .run = "    show();\n"},
+    {.declared = "",
+     .run = "    begin\n"
+            "      automatic logic [3:0] h = 4'b0101;\n"
+            "      $display(\"%b\", c ? h : g);\n"
+            "    end\n"},
+    {.declared = "",
+     .run = "    begin\n"
+            "      static logic [3:0] h = 4'b0101;\n"
+            "      $display(\"%b\", c ? h : g);\n"
+            "    end\n"},
+};
+
+TEST(OuterClassTypes, DoNotReachALocalVector) {
+  const std::string kOuter =
+      std::format("{}logic c;\nlogic [3:0] g = 4'b0111;\n", kOuterHandle);
+  for (const Hiding& local : kLocalVectors) {
+    ExpectInEachPlace(kOuter, local, "    $display(\"%0d\", h.n);\n",
+                      "01x1\n01x1\n4\n");
+  }
+}
+
+constexpr Hiding kLocalStructures[] = {
+    {.declared = "function automatic void show(s_t h);\n"
+                 "  $write(\"%p \", h.a);\n"
+                 "endfunction\n",
+     .run = "show(s);\n"},
+    {.declared = "function static void show(s_t h);\n"
+                 "  $write(\"%p \", h.a);\n"
+                 "endfunction\n",
+     .run = "show(s);\n"},
+    {.declared = "task automatic show();\n"
+                 "  s_t h = s;\n"
+                 "  $write(\"%p \", h.a);\n"
+                 "endtask\n",
+     .run = "show();\n"},
+    {.declared = "",
+     .run = "begin\n"
+            "        automatic s_t h = s;\n"
+            "        $write(\"%p \", h.a);\n"
+            "      end\n"},
+    {.declared = "class K;\n"
+                 "  C h = new;\n"
+                 "  function void show(s_t h);\n"
+                 "    $write(\"%p \", h.a);\n"
+                 "  endfunction\n"
+                 "endclass\n"
+                 "K k = new;\n",
+     .run = "k.show(s);\n"},
+};
+
+TEST(OuterClassTypes, DoNotReachALocalStructureThatHoldsAHandlesNumber) {
+  const std::string kOuter =
+      std::format("{}typedef struct {{int a;}} s_t;\ns_t s;\n", kOuterHandle);
+  for (const Hiding& local : kLocalStructures) {
+    const std::string kRun = std::format(
+        "    for (int i = 0; i < 8; i++) begin\n"
+        "      s.a = i;\n"
+        "      {}"
+        "    end\n"
+        "    $display;\n",
+        local.run);
+    ExpectInEachPlace(kOuter, {.declared = local.declared, .run = kRun},
+                      "    $display(\"%p\", h.a);\n",
+                      "0 1 2 3 4 5 6 7 \n0 1 2 3 4 5 6 7 \n'{7:8}\n");
+  }
+}
+
+constexpr Hiding kLocalsOfAParameterizedClass[] = {
+    {.declared = "function automatic void show();\n"
+                 "  @ h = new;\n"
+                 "  $display(\"%0d\", h.n());\n"
+                 "endfunction\n",
+     .run = "    show();\n"},
+    {.declared = "function static void show();\n"
+                 "  static @ h = new;\n"
+                 "  $display(\"%0d\", h.n());\n"
+                 "endfunction\n",
+     .run = "    show();\n"},
+    {.declared = "task automatic show();\n"
+                 "  @ h;\n"
+                 "  h = new;\n"
+                 "  $display(\"%0d\", h.n());\n"
+                 "endtask\n",
+     .run = "    show();\n"},
+    {.declared = "function automatic void show(@ h);\n"
+                 "  h = new;\n"
+                 "  $display(\"%0d\", h.n());\n"
+                 "endfunction\n",
+     .run = "    show(null);\n"},
+    {.declared = "task static show(@ h);\n"
+                 "  h = new;\n"
+                 "  $display(\"%0d\", h.n());\n"
+                 "endtask\n",
+     .run = "    show(null);\n"},
+    {.declared = "",
+     .run = "    begin\n"
+            "      automatic @ h = new;\n"
+            "      $display(\"%0d\", h.n());\n"
+            "    end\n"},
+    {.declared = "",
+     .run = "    begin\n"
+            "      static @ h = new;\n"
+            "      $display(\"%0d\", h.n());\n"
+            "    end\n"},
+    {.declared = "",
+     .run = "    begin\n"
+            "      automatic @ h [2];\n"
+            "      h[0] = new;\n"
+            "      $display(\"%0d\", h[0].n());\n"
+            "    end\n"},
+};
+
+std::string WithType(std::string_view text, std::string_view type) {
+  std::string typed;
+  for (char c : text) {
+    if (c == '@') {
+      typed += type;
+    } else {
+      typed += c;
+    }
+  }
+  return typed;
+}
+
+void ExpectOwnParameters(std::string_view type, std::string_view expected) {
+  for (const Hiding& local : kLocalsOfAParameterizedClass) {
+    const std::string kDeclared = WithType(local.declared, type);
+    const std::string kRun = WithType(local.run, type);
+    ExpectInEachPlace(
+        "class Y #(int N = 1);\n"
+        "  function int n();\n"
+        "    return N;\n"
+        "  endfunction\n"
+        "endclass\n"
+        "Y #(5) h;\n",
+        {.declared = kDeclared, .run = kRun},
+        "    h = new; $display(\"%0d\", h.n());\n", expected);
+  }
+}
+
+TEST(LocalClassParameters, OfASpecializationLeaveTheOuterHandleItsOwn) {
+  ExpectOwnParameters("Y #(3)", "3\n3\n5\n");
+}
+
+TEST(LocalClassParameters, OfTheDefaultSpecializationAreNotTheOuterHandles) {
+  ExpectOwnParameters("Y", "1\n1\n5\n");
+}
+
+constexpr Hiding kFormalsHoldingABaseHandle[] = {
+    {.declared = "function automatic void show(B h [$]);\n"
+                 "  $display(\"%0d\", h[0].v);\n"
+                 "endfunction\n",
+     .run = "    q.push_back(e); show(q);\n"},
+    {.declared = "function static void show(B h [$]);\n"
+                 "  $display(\"%0d\", h[0].v);\n"
+                 "endfunction\n",
+     .run = "    q.push_back(e); show(q);\n"},
+    {.declared = "function automatic void show(B h []);\n"
+                 "  $display(\"%0d\", h[0].v);\n"
+                 "endfunction\n",
+     .run = "    d = new[1]; d[0] = e; show(d);\n"},
+    {.declared = "task automatic show(B h [1]);\n"
+                 "  $display(\"%0d\", h[0].v);\n"
+                 "endtask\n",
+     .run = "    s[0] = e; show(s);\n"},
+    {.declared = "function automatic void show(B h [string]);\n"
+                 "  $display(\"%0d\", h[\"k\"].v);\n"
+                 "endfunction\n",
+     .run = "    m[\"k\"] = e; show(m);\n"},
+    {.declared = "function automatic void show(ref B h);\n"
+                 "  $display(\"%0d\", h.v);\n"
+                 "endfunction\n",
+     .run = "    q.push_back(e); show(q[0]);\n"},
+    {.declared = "function automatic void show(ref B h);\n"
+                 "  $display(\"%0d\", h.v);\n"
+                 "endfunction\n",
+     .run = "    m[\"k\"] = e; show(m[\"k\"]);\n"},
+};
+
+TEST(LocalClassTypes, OfAFormalArrayOrElementHideTheOuterHandlesClass) {
+  for (const Hiding& formal : kFormalsHoldingABaseHandle) {
+    ExpectInEachPlace(
+        "class B;\n  int v = 1;\nendclass\n"
+        "class E extends B;\n  int v = 2;\nendclass\n"
+        "class D;\n  int v = 7;\nendclass\n"
+        "D h = new;\n"
+        "E e = new;\n"
+        "B q [$];\n"
+        "B d [];\n"
+        "B s [1];\n"
+        "B m [string];\n",
+        formal, "    $display(\"%0d\", h.v);\n", "1\n1\n7\n");
+  }
+}
+
+TEST(LocalClassTypes, OfAFormalOfAPackagesClassHideTheOuterHandlesClass) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pk;\n"
+                       "  class B; int v = 1; endclass\n"
+                       "endpackage\n"
+                       "module m;\n"
+                       "  class E extends pk::B; int v = 2; endclass\n"
+                       "  class D; int v = 7; endclass\n"
+                       "  D h = new;\n"
+                       "  E e = new;\n"
+                       "  function automatic void show(pk::B h);\n"
+                       "    $display(\"%0d\", h.v);\n"
+                       "  endfunction\n"
+                       "  function static void kept(pk::B h);\n"
+                       "    $display(\"%0d\", h.v);\n"
+                       "  endfunction\n"
+                       "  task automatic tell(pk::B h);\n"
+                       "    $display(\"%0d\", h.v);\n"
+                       "  endtask\n"
+                       "  initial begin\n"
+                       "    show(e); kept(e); kept(e); tell(e);\n"
+                       "    $display(\"%0d\", h.v);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1\n1\n1\n1\n7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(LocalClassTypes, OfAFormalTypedByATypeParameterAreItsActuals) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m;\n"
+                       "  class B; int v = 1; endclass\n"
+                       "  class E extends B; int v = 2; endclass\n"
+                       "  class P #(type T = B);\n"
+                       "    function void show(T h);\n"
+                       "      $display(\"%0d\", h.v);\n"
+                       "    endfunction\n"
+                       "    static function void tell(T h);\n"
+                       "      $display(\"%0d\", h.v);\n"
+                       "    endfunction\n"
+                       "    task say(T h);\n"
+                       "      $display(\"%0d\", h.v);\n"
+                       "    endtask\n"
+                       "  endclass\n"
+                       "  E e = new;\n"
+                       "  P #(B) p = new;\n"
+                       "  P d = new;\n"
+                       "  P #(E) o = new;\n"
+                       "  initial begin\n"
+                       "    p.show(e); p.say(e); P#(B)::tell(e);\n"
+                       "    d.show(e);\n"
+                       "    o.show(e); o.say(e); P#(E)::tell(e);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1\n1\n1\n1\n2\n2\n2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+constexpr Hiding kLocalWeakReferences[] = {
+    {.declared = "function automatic void show();\n"
+                 "  weak_reference #(C) w = new(o);\n"
+                 "  $display(\"%0d\", w.get() == o);\n"
+                 "endfunction\n",
+     .run = "    show();\n"},
+    {.declared = "function automatic void show();\n"
+                 "  weak_reference #(C) w;\n"
+                 "  w = new(o);\n"
+                 "  $display(\"%0d\", w.get() == o);\n"
+                 "endfunction\n",
+     .run = "    show();\n"},
+    {.declared = "function automatic void show();\n"
+                 "  weak_reference #(C) other = new(o);\n"
+                 "  weak_reference #(C) w = other;\n"
+                 "  $display(\"%0d\", w.get() == o);\n"
+                 "endfunction\n",
+     .run = "    show();\n"},
+    {.declared = "function static void show();\n"
+                 "  static weak_reference #(C) w = new(o);\n"
+                 "  $display(\"%0d\", w.get() == o);\n"
+                 "endfunction\n",
+     .run = "    show();\n"},
+    {.declared = "function automatic void show(weak_reference #(C) w);\n"
+                 "  $display(\"%0d\", w.get() == o);\n"
+                 "endfunction\n",
+     .run = "    begin\n"
+            "      automatic weak_reference #(C) other = new(o);\n"
+            "      show(other);\n"
+            "    end\n"},
+    {.declared = "task static show(weak_reference #(C) w);\n"
+                 "  $display(\"%0d\", w.get() == o);\n"
+                 "endtask\n",
+     .run = "    begin\n"
+            "      automatic weak_reference #(C) other = new(o);\n"
+            "      show(other);\n"
+            "    end\n"},
+};
+
+TEST(LocalClassTypes, OfAWeakReferenceHideAnOuterInt) {
+  for (const Hiding& local : kLocalWeakReferences) {
+    ExpectInEachPlace("class C;\nendclass\nC o = new;\nint w = 9;\n", local,
+                      "    $display(\"%0d\", w);\n", "1\n1\n9\n");
+  }
+}
+
 }  // namespace
