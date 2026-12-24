@@ -50,6 +50,21 @@ TEST(CoverageSave, ASavedDatabaseOutlivesTheRunThatSavedIt) {
   EXPECT_EQ(Cov(later).CoverageGet("top", kToggle), 7);
 }
 
+TEST(CoverageSave, WithNoDatabaseDirectoryTheRunItselfKeepsTheDatabase) {
+  SimFixture f;
+  Cov(f).SetModuleDefinition("top", "top");
+  Cov(f).SetAvailability("top", kToggle, CoverageAvailability::kFull);
+  Cov(f).SetCoveredItems("top", kToggle, 6);
+
+  EXPECT_EQ(RunMerge(f, kToggle, kName), kError);
+  EXPECT_EQ(RunSave(f, kToggle, kName), kOk);
+  Cov(f).SetCoveredItems("top", kToggle, 2);
+  EXPECT_EQ(RunMerge(f, kToggle, "other.cov"), kError);
+  EXPECT_EQ(Cov(f).CoverageGet("top", kToggle), 2);
+  EXPECT_EQ(RunMerge(f, kToggle, kName), kOk);
+  EXPECT_EQ(Cov(f).CoverageGet("top", kToggle), 6);
+}
+
 TEST(CoverageSave, ADatabaseThatCannotBeWrittenIsAnError) {
   ScratchDir scratch;
   SimFixture f;

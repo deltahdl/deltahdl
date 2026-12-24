@@ -83,12 +83,14 @@ TEST(CoverageMerge, ADatabaseFileOfAnotherDesignIsAnErrorAndLoadsNothing) {
 
 TEST(CoverageMerge, AFileThatIsNoDatabaseIsAnError) {
   ScratchDir scratch;
+  scratch.Write("empty.cov", "");
   scratch.Write("text.cov", "a note\n");
   scratch.Write("broken.cov", "deltahdl-coverage-database 1\ntype x\n");
   scratch.Write("cut.cov", "deltahdl-coverage-database 1\ncovered top\n");
   SimFixture f;
   FindDatabasesIn(f, scratch, "top");
 
+  EXPECT_EQ(RunMerge(f, kToggle, "empty.cov"), kError);
   EXPECT_EQ(RunMerge(f, kToggle, "text.cov"), kError);
   EXPECT_EQ(RunMerge(f, kToggle, "broken.cov"), kError);
   EXPECT_EQ(RunMerge(f, kToggle, "cut.cov"), kError);
