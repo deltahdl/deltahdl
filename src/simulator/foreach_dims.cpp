@@ -180,7 +180,7 @@ static void TypeNestedAssocVar(std::string_view name, Variable* var,
   if (var == nullptr) return;
   var->is_string = inner.is_string_key;
   var->is_signed = !inner.is_string_key && inner.is_index_signed;
-  TypeForeachIterVar(name, &inner, ctx);
+  TypeForeachIterVar(name, var, &inner, ctx);
 }
 
 ForeachElementDim ForeachElementDimOf(const Stmt* stmt, AssocArrayObject* aa,

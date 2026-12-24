@@ -145,7 +145,7 @@ static FuncFlow ExecFuncForeachLoop(const Stmt* stmt,
     iter_var->is_string = aa != nullptr && aa->is_string_key;
     iter_var->is_signed =
         aa == nullptr || (!aa->is_string_key && aa->is_index_signed);
-    TypeForeachIterVar(iter_name, aa, exec.ctx);
+    TypeForeachIterVar(iter_name, iter_var, aa, exec.ctx);
   }
   ForeachElementDim inner = ForeachElementDimOf(stmt, aa, exec.ctx, exec.arena);
 

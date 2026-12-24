@@ -88,14 +88,19 @@ bool ScopeStack::RecordLocalClassType(std::string_view name,
   return false;
 }
 
-const std::string_view* ScopeStack::FindLocalClassType(
-    std::string_view name) const {
+const Scope* ScopeStack::FrameDeclaring(std::string_view name) const {
   for (auto it = scope_stack_.crbegin(); it != VisibleFramesEnd(); ++it) {
-    if (!it->vars.contains(name) && !HoldsArrayNamed(*it, name)) continue;
-    auto found = it->class_types.find(name);
-    return found != it->class_types.end() ? &found->second : nullptr;
+    if (it->vars.contains(name) || HoldsArrayNamed(*it, name)) return &*it;
   }
   return nullptr;
+}
+
+const std::string_view* ScopeStack::FindLocalClassType(
+    std::string_view name) const {
+  const Scope* frame = FrameDeclaring(name);
+  if (frame == nullptr) return nullptr;
+  auto found = frame->class_types.find(name);
+  return found != frame->class_types.end() ? &found->second : nullptr;
 }
 
 bool ScopeStack::RecordLocalLayout(std::string_view name,

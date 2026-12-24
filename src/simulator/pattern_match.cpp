@@ -181,7 +181,7 @@ static void TypeBoundVariable(std::string_view name,
   var.is_4state =
       std::ranges::find(kTwoState, field.type_kind) == std::end(kTwoState);
   if (ctx.FindEnumType(field.type_name) != nullptr) {
-    ctx.SetVariableEnumType(name, field.type_name);
+    ctx.SetStorageEnumType(&var, field.type_name);
   }
   if (ctx.FindClassType(field.type_name) != nullptr) {
     ctx.SetVariableClassType(name, field.type_name);

@@ -497,7 +497,7 @@ static Variable* CreateForeachIterVar(std::string_view iter_name,
                                       SimContext& ctx) {
   if (iter_name.empty()) return nullptr;
   Variable* iter_var = ctx.CreateLocalVariable(iter_name, 32);
-  TypeForeachIterVar(iter_name, setup.aa, ctx);
+  TypeForeachIterVar(iter_name, iter_var, setup.aa, ctx);
   iter_var->is_signed = setup.aa == nullptr ||
                         (!setup.aa->is_string_key && setup.aa->is_index_signed);
   return iter_var;

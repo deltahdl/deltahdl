@@ -38,8 +38,7 @@ void RecordPropertyTags(const Stmt* stmt, SimContext& ctx, Arena& arena);
 
 Logic4Vec OwnRhsWords(const Logic4Vec& val, Arena& arena);
 
-Logic4Vec ConvertRealOnAssign(const Logic4Vec& rhs_val, const Expr* lhs,
-                              const Variable& var, SimContext& ctx,
+Logic4Vec ConvertRealOnAssign(const Logic4Vec& rhs_val, const Variable& var,
                               Arena& arena);
 
 Logic4Vec ConvertRealForKnownLhs(Logic4Vec rhs_val, bool lhs_is_real,
@@ -50,8 +49,6 @@ Logic4Vec RoundedIfReal(const Logic4Vec& val, uint32_t width, Arena& arena);
 inline constexpr uint32_t kRoundedRealWidth = 64;
 
 uint8_t CharacterStoredBy(const Logic4Vec& val, Arena& arena);
-
-bool NamesRealTarget(const Expr* lhs, const Variable& var, SimContext& ctx);
 
 Logic4Vec ValueHeldBy(const Variable& var, bool is_real, const Logic4Vec& val,
                       Arena& arena);
@@ -274,8 +271,6 @@ Logic4Vec EvalTaggedOrPlain(const Expr* init, const StructTypeInfo* layout,
 
 Logic4Vec EvalRhsWithStructContext(const Stmt* stmt, SimContext& ctx,
                                    Arena& arena);
-
-std::string LhsIdentName(const Expr* lhs);
 
 bool TryUnpackedSliceAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);
 

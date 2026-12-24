@@ -35,6 +35,7 @@ struct RealFixture {
     uint64_t bits = 0;
     std::memcpy(&bits, &val, sizeof(double));
     var->value = MakeLogic4VecVal(arena, 64, bits);
+    var->is_real = true;
     ctx.RegisterRealVariable(name);
     return var;
   }

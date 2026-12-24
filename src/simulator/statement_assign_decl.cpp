@@ -362,7 +362,6 @@ static void CreateDeclVariable(const Stmt* stmt, uint32_t width, bool is_real,
     if (width == 0) width = 32;
     Variable* var = ctx.CreateLocalVariable(stmt->var_name, width, is_signed);
     var->is_real = is_real;
-    if (is_real) ctx.RegisterRealVariable(stmt->var_name);
     var->is_event = stmt->var_decl_type.kind == DataTypeKind::kEvent;
     CreateDeclAggregate(stmt, width, ctx, arena);
   }

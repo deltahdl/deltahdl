@@ -25,6 +25,7 @@ inline Variable* MakeRealVar(SimFixture& f, std::string_view name, double val) {
   std::memcpy(&bits, &val, sizeof(double));
   var->value = MakeLogic4VecVal(f.arena, 64, bits);
   var->value.is_real = true;
+  var->is_real = true;
   f.ctx.RegisterRealVariable(name);
   return var;
 }

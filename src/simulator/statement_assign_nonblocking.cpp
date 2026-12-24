@@ -684,7 +684,7 @@ void ScheduleNonblockingAssign(const Stmt* stmt, const NbaSample& sample,
       return;
     }
   } else {
-    auto converted = ConvertRealOnAssign(rhs_val, stmt->lhs, *var, ctx, arena);
+    auto converted = ConvertRealOnAssign(rhs_val, *var, arena);
     SetupWholeVarNbaCallback(event, var, converted);
     AttachUpdateTag(event, var, sample.tag, ctx);
   }

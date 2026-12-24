@@ -30,6 +30,7 @@ struct UnpackedSliceTarget {
   uint32_t dst_count;
   uint32_t elem_width;
   bool is_descending;
+  bool takes_packed_bits;
 };
 
 static uint32_t SliceTargetIndex(const UnpackedSliceTarget& dst, uint32_t i) {
@@ -45,12 +46,10 @@ static void FillSliceSourceFromPacked(const Stmt* stmt,
   uint32_t elem_width = dst.elem_width;
   uint64_t mask =
       (elem_width >= 64) ? ~uint64_t{0} : (uint64_t{1} << elem_width) - 1;
-  const bool kReals = ctx.NameIsRealHere(dst.base);
   for (uint32_t i = 0; i < dst.dst_count; ++i) {
     uint32_t field = dst.is_descending ? (dst.dst_count - 1 - i) : i;
     src.push_back(MakeLogic4VecVal(
         arena, elem_width, (val.ToUint64() >> (field * elem_width)) & mask));
-    src.back().is_real = kReals;
   }
 }
 
@@ -62,7 +61,9 @@ static void WriteUnpackedSliceElements(const UnpackedSliceTarget& dst,
              std::to_string(SliceTargetIndex(dst, i)) + "]";
     auto* var = ctx.FindVariable(n);
     if (!var) continue;
-    StoreArrayElement(var, src[i], arena);
+    Logic4Vec val = src[i];
+    if (dst.takes_packed_bits) val.is_real = var->is_real;
+    StoreArrayElement(var, val, arena);
   }
 }
 
@@ -113,10 +114,11 @@ bool TryUnpackedSliceAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
     return TryQueueSliceAssign(stmt, ctx, arena);
   if (TryAggregateSliceAssign(stmt, *dst_info, ctx, arena)) return true;
   auto [dst_lo, dst_count] = SelectRange(lhs, ctx, arena);
-  UnpackedSliceTarget dst{lhs->base->text, dst_lo, dst_count,
-                          dst_info->elem_width, dst_info->is_descending};
   std::vector<Logic4Vec> src;
   const bool kFromArray = CollectArrayItemElements(stmt->rhs, ctx, arena, src);
+  UnpackedSliceTarget dst{
+      lhs->base->text,         dst_lo,     dst_count, dst_info->elem_width,
+      dst_info->is_descending, !kFromArray};
   if (kFromArray && src.size() != dst_count) {
     ctx.GetDiag().Error(stmt->range.start,
                         "array size mismatch in assignment to fixed-size array",

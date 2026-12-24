@@ -139,14 +139,14 @@ Logic4Vec EvalCompoundAssign(const Expr* expr, SimContext& ctx, Arena& arena) {
                           IsMaxWidthBinaryOp(base_op) ? target_width : 0);
   auto result = EvalBinaryOp(base_op, lhs_val, rhs_val, arena, target_width);
   if (auto* whole = WholeVariableOfMember(expr->lhs, ctx)) {
-    result = ConvertRealOnAssign(result, expr->lhs, *whole, ctx, arena);
+    result = ConvertRealOnAssign(result, *whole, arena);
     result = ResizeToWidth(result, whole->value.width, arena);
     yield_width = whole->value.width;
     StoreOperatorResult(whole, result);
   } else if (expr->lhs->kind == ExprKind::kIdentifier) {
     auto* var = NamedVariable(expr->lhs, ctx);
     if (var) {
-      result = ConvertRealOnAssign(result, expr->lhs, *var, ctx, arena);
+      result = ConvertRealOnAssign(result, *var, arena);
       StoreOperatorResult(var, result);
     } else {
       TryFuncClassPropertyWrite(expr->lhs, result, ctx, arena);

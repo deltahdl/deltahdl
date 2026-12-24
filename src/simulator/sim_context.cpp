@@ -336,12 +336,6 @@ ModuleItem* SimContext::FindFunctionInPackageScope(std::string_view name) {
   return FindImportedSubroutine(frame->package, name);
 }
 
-bool SimContext::NameIsRealHere(std::string_view name) {
-  if (!IsRealVariable(name)) return false;
-  auto keyed = variables_.find(name);
-  return keyed == variables_.end() || FindVariable(name) == keyed->second;
-}
-
 Variable* SimContext::FindInEnclosingScope(std::string_view& name) {
   std::string enclosing = EnclosingScopeKey(name);
   if (enclosing.empty()) return nullptr;
@@ -407,8 +401,12 @@ std::string_view SimContext::StorageKeyOfMark(std::string_view name) {
 const EnumTypeInfo* SimContext::EnumTypeOfVariable(
     std::string_view name) const {
   const std::string kEnclosing = EnclosingScopeKey(name);
-  return GetVariableEnumType(kEnclosing.empty() ? name
-                                                : std::string_view(kEnclosing));
+  if (!kEnclosing.empty()) return GetVariableEnumType(kEnclosing);
+  const Scope* frame = FrameDeclaring(name);
+  if (frame == nullptr) return GetVariableEnumType(name);
+  auto local = frame->vars.find(name);
+  return local != frame->vars.end() ? GetStorageEnumType(local->second)
+                                    : nullptr;
 }
 
 void SimContext::AliasVariable(std::string_view alias_name,

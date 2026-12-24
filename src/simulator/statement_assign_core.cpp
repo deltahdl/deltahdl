@@ -24,7 +24,6 @@
 #include "simulator/eval_class_array_handles.h"
 #include "simulator/eval_class_sync.h"
 #include "simulator/eval_expr_internal.h"
-#include "simulator/eval_function_args_scoped.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_mailbox.h"
 #include "simulator/eval_member_path.h"
@@ -44,12 +43,6 @@
 #include "simulator/variable.h"
 
 namespace delta {
-
-std::string LhsIdentName(const Expr* lhs) {
-  while (lhs->kind == ExprKind::kSelect) lhs = lhs->base;
-  if (lhs->kind == ExprKind::kIdentifier) return DeclaredKindsKey(lhs);
-  return {};
-}
 
 void CoerceTo2State(Logic4Vec& v) {
   for (uint32_t i = 0; i < v.nwords; ++i) {
@@ -114,11 +107,10 @@ Variable* TryResolveCompoundElementBase(const Expr* lhs, SimContext& ctx,
   return DeepestElementPrefix(lhs, ctx, arena);
 }
 
-static Logic4Vec ElementStoreValue(const Logic4Vec& rhs_val, const Expr* lhs,
-                                   const Variable& elem, SimContext& ctx,
-                                   Arena& arena) {
-  if (!rhs_val.is_real && !NamesRealTarget(lhs, elem, ctx)) return rhs_val;
-  return ConvertRealOnAssign(rhs_val, lhs, elem, ctx, arena);
+static Logic4Vec ElementStoreValue(const Logic4Vec& rhs_val,
+                                   const Variable& elem, Arena& arena) {
+  if (!rhs_val.is_real && !elem.is_real) return rhs_val;
+  return ConvertRealOnAssign(rhs_val, elem, arena);
 }
 
 static bool TryCompoundElementWrite(const Expr* lhs, const Logic4Vec& rhs_val,
@@ -130,8 +122,7 @@ static bool TryCompoundElementWrite(const Expr* lhs, const Logic4Vec& rhs_val,
   bool absent_element = false;
   if (auto* compound =
           TryResolveCompoundElement(lhs, ctx, arena, &absent_element)) {
-    WriteVar(compound, ElementStoreValue(rhs_val, lhs, *compound, ctx, arena),
-             arena);
+    WriteVar(compound, ElementStoreValue(rhs_val, *compound, arena), arena);
     return true;
   }
   return absent_element;
@@ -352,7 +343,7 @@ bool TrySelectBlockingAssign(const Expr* lhs, Logic4Vec& rhs_val,
       TryWriteClassArrayElement(lhs, rhs_val, ctx, arena))
     return true;
   if (auto* elem = TryResolveArrayElement(lhs, ctx)) {
-    WriteVar(elem, ElementStoreValue(rhs_val, lhs, *elem, ctx, arena), arena);
+    WriteVar(elem, ElementStoreValue(rhs_val, *elem, arena), arena);
     return true;
   }
   if (TryQueueIndexedWrite(lhs, rhs_val, ctx, arena)) return true;
@@ -408,22 +399,15 @@ Logic4Vec MemberStoreBits(const Logic4Vec& val, DataTypeKind kind,
   return bits;
 }
 
-bool NamesRealTarget(const Expr* lhs, const Variable& var, SimContext& ctx) {
-  if (var.is_real) return true;
-  const std::string kName = LhsIdentName(lhs);
-  return !kName.empty() && ctx.NameIsRealHere(kName);
-}
-
 Logic4Vec ValueHeldBy(const Variable& var, bool is_real, const Logic4Vec& val,
                       Arena& arena) {
   if (var.is_string) return StripStringZeros(val, arena);
   return ConvertRealForKnownLhs(val, is_real, var.value.width, arena);
 }
 
-Logic4Vec ConvertRealOnAssign(const Logic4Vec& rhs_val, const Expr* lhs,
-                              const Variable& var, SimContext& ctx,
+Logic4Vec ConvertRealOnAssign(const Logic4Vec& rhs_val, const Variable& var,
                               Arena& arena) {
-  return ValueHeldBy(var, NamesRealTarget(lhs, var, ctx), rhs_val, arena);
+  return ValueHeldBy(var, var.is_real, rhs_val, arena);
 }
 
 static void RecordTaggedValueTags(const Expr* rhs, std::string key,
@@ -503,7 +487,7 @@ void AssignToScalarLhs(const Stmt* stmt, Logic4Vec rhs_val, SimContext& ctx,
   if (var) {
     if (var->is_forced) return;
 
-    rhs_val = ConvertRealOnAssign(rhs_val, stmt->lhs, *var, ctx, arena);
+    rhs_val = ConvertRealOnAssign(rhs_val, *var, arena);
     var->value = rhs_val;
     if (!var->is_4state) CoerceTo2State(var->value);
     var->NotifyWatchers();
@@ -647,11 +631,10 @@ StmtResult ExecBlockingAssignImpl(const Stmt* stmt, SimContext& ctx,
   return StmtResult::kDone;
 }
 
-static void AssignResolvedVariable(Variable* var, const Expr* lhs,
-                                   const Logic4Vec& val, SimContext& ctx,
+static void AssignResolvedVariable(Variable* var, const Logic4Vec& val,
                                    Arena& arena) {
   if (var->is_forced) return;
-  var->value = ConvertRealOnAssign(val, lhs, *var, ctx, arena);
+  var->value = ConvertRealOnAssign(val, *var, arena);
   if (!var->is_4state) CoerceTo2State(var->value);
   var->NotifyWatchers();
 }
@@ -679,7 +662,7 @@ void PerformBlockingAssign(const Expr* lhs, const Logic4Vec& rhs_val,
   }
   auto* var = ResolveLhsVariable(lhs, ctx);
   if (var) {
-    AssignResolvedVariable(var, lhs, owned, ctx, arena);
+    AssignResolvedVariable(var, owned, arena);
   } else if (lhs->kind == ExprKind::kMemberAccess) {
     WriteStructField(lhs, owned, ctx);
   } else if (lhs->kind == ExprKind::kIdentifier) {

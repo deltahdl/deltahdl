@@ -780,14 +780,14 @@ void ReplaceAssocContents(const AssocTarget& target,
   AnnounceAssocChange(target, ctx);
 }
 
-void TypeForeachIterVar(std::string_view iter_name, const AssocArrayObject* aa,
-                        SimContext& ctx) {
+void TypeForeachIterVar(std::string_view iter_name, const Variable* iter_var,
+                        const AssocArrayObject* aa, SimContext& ctx) {
   if (aa == nullptr) return;
   if (!aa->index_class.empty())
     ctx.SetVariableClassType(iter_name, aa->index_class);
   if (!aa->index_type_name.empty() &&
       ctx.FindEnumType(aa->index_type_name) != nullptr)
-    ctx.SetVariableEnumType(iter_name, aa->index_type_name);
+    ctx.SetStorageEnumType(iter_var, aa->index_type_name);
 }
 
 }  // namespace delta

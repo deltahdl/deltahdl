@@ -231,7 +231,11 @@ void RecordVariableEnumType(std::string_view var_name, const DataType& type,
                             SimContext& ctx) {
   const EnumTypeInfo* info = EnumTypeOfDataType(type, ctx);
   if (info == nullptr) return;
-  ctx.SetVariableEnumType(var_name, info->type_name);
+  if (const auto* local = ctx.FindLocalVariable(var_name)) {
+    ctx.SetStorageEnumType(local, info->type_name);
+  } else {
+    ctx.SetVariableEnumType(var_name, info->type_name);
+  }
 }
 
 bool ReturnsTheEnumType(std::string_view method) {

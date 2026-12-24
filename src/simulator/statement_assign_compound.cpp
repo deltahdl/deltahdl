@@ -37,7 +37,7 @@ static void CompoundAssignToMember(const Stmt* stmt, TokenKind base_op,
                                    Arena& arena) {
   if (auto* whole = ResolveLhsVariable(stmt->lhs, ctx)) {
     auto result = EvalBinaryOp(base_op, whole->value, actual_rhs, arena);
-    result = ConvertRealOnAssign(result, stmt->lhs, *whole, ctx, arena);
+    result = ConvertRealOnAssign(result, *whole, arena);
     WriteVar(whole, result, arena);
     return;
   }
@@ -62,13 +62,13 @@ void ApplyCompoundAssignOp(const Stmt* stmt, SimContext& ctx, Arena& arena) {
     auto* var = ResolveLhsVariable(stmt->lhs, ctx);
     if (var) {
       auto result = EvalBinaryOp(base_op, var->value, actual_rhs, arena);
-      result = ConvertRealOnAssign(result, stmt->lhs, *var, ctx, arena);
+      result = ConvertRealOnAssign(result, *var, arena);
       WriteVar(var, result, arena);
     }
   } else if (stmt->lhs->kind == ExprKind::kSelect) {
     if (auto* elem = TryResolveArrayElement(stmt->lhs, ctx)) {
       auto result = EvalBinaryOp(base_op, elem->value, actual_rhs, arena);
-      result = ConvertRealOnAssign(result, stmt->lhs, *elem, ctx, arena);
+      result = ConvertRealOnAssign(result, *elem, arena);
       WriteVar(elem, result, arena);
     } else {
       AllocateAssocEntryForModify(stmt->lhs, ctx, arena);

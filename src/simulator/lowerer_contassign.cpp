@@ -243,8 +243,7 @@ static void ApplyContAssignToVariable(const ContAssignParams& params,
                                 ctx, arena);
     };
   }
-  WriteVar(var, ConvertRealOnAssign(driven_val, params.lhs, *var, ctx, arena),
-           arena);
+  WriteVar(var, ConvertRealOnAssign(driven_val, *var, arena), arena);
 }
 
 static Logic4Vec ValueForNet(const Net& net, const Logic4Vec& value,

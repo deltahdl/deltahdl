@@ -31,6 +31,7 @@ class ScopeStack {
   size_t ScopeDepth() const { return scope_stack_.size(); }
   std::vector<Scope>::const_reverse_iterator VisibleFramesEnd() const;
   Variable* FindLocalVariable(std::string_view name);
+  const Scope* FrameDeclaring(std::string_view name) const;
   bool NearestLocalIsNoArray(std::string_view name) const;
   void DeclareLocalLet(std::string_view name, ModuleItem* let);
   ModuleItem* FindLocalLet(std::string_view name) const;

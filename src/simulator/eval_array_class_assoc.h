@@ -17,6 +17,7 @@ struct DataType;
 struct Expr;
 struct ModuleItem;
 struct Stmt;
+struct Variable;
 class SimContext;
 class Arena;
 
@@ -125,8 +126,8 @@ void AnnounceAssocChange(const AssocTarget& target, SimContext& ctx);
 void ReplaceAssocContents(const AssocTarget& target,
                           const AssocArrayObject& source, SimContext& ctx);
 
-void TypeForeachIterVar(std::string_view iter_name, const AssocArrayObject* aa,
-                        SimContext& ctx);
+void TypeForeachIterVar(std::string_view iter_name, const Variable* iter_var,
+                        const AssocArrayObject* aa, SimContext& ctx);
 
 const DataType* TypeParamActual(const ClassObject* obj, const ClassDecl* decl,
                                 std::string_view pname);
