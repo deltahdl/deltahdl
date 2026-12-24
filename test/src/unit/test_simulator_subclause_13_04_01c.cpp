@@ -315,6 +315,7 @@ constexpr const char* kArrayMethodDesign =
     "    function im_t tab(); calls++; return names; endfunction\n"
     "    function C me(); return this; endfunction\n"
     "    function iq_t size(); return '{8, 8, 8}; endfunction\n"
+    "    function iq_t pop_front(); calls++; return '{6, base}; endfunction\n"
     "  endclass\n"
     "  class D extends C;\n"
     "    function new(int b); super.new(b); endfunction\n"
@@ -428,6 +429,29 @@ TEST(ImplicitVariableSim, ASelectOfAMethodsResultRunsTheMethodOnce) {
       "15 4 2\n"
       "7 5 3\n"
       "1 1 4\n");
+}
+
+TEST(ImplicitVariableSim, AMethodNamedAsAQueuesPopIsItsObjectsOwn) {
+  ExpectPrintedByArrayMethods(
+      "    q = d.pop_front(); show();\n"
+      "    q = ha[0].pop_front(); show();\n"
+      "    q = {d.pop_front(), 3}; show();\n"
+      "    q = {ha[0].pop_front(), 3}; show();\n",
+      "'{6, 5} 1 0\n"
+      "'{6, 1} 1 0\n"
+      "'{6, 5, 3} 1 0\n"
+      "'{6, 1, 3} 1 0\n");
+}
+
+TEST(ImplicitVariableSim, ASelectOfABuiltInFunctionsResultReadsItsBits) {
+  ExpectPrintedByArrayMethods(
+      "    x = $clog2(d.base + 4)[2]; $display(\"%0d\", x);\n"
+      "    x = $clog2(d.base + 4)[1]; $display(\"%0d\", x);\n"
+      "    x = $clog2(d.base + 4)[2:1]; $display(\"%0d\", x);\n"
+      "    x = randomize(calls)[0]; $display(\"%0d\", x);\n"
+      "    x = randomize(calls)[1]; $display(\"%0d\", x);\n"
+      "    x = std::randomize(calls)[1:0]; $display(\"%0d\", x);\n",
+      "1\n0\n2\n1\n0\n1\n");
 }
 
 constexpr const char* kIndexDesign =
