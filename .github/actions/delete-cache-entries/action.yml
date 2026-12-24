@@ -1,34 +1,38 @@
 ---
 description: >-
-  Delete the GitHub Actions cache entries whose keys a file lists, one key to
-  a line, several at a time. A delete that fails is tried four times in all,
-  unless the entry turns out to be gone, and a key that is still there after
-  the last try fails the step. The job that calls it needs the permission
+  Delete the GitHub Actions cache entries a file lists, several at a time.
+  Each is deleted by its id, since a delete by key takes every entry whose key
+  begins with that key. A delete that fails is tried four times in all, unless
+  the entry turns out to be gone, and an entry that is still there after the
+  last try fails the step. The job that calls it needs the permission
   actions: write.
 inputs:
-  keys-file:
-    description: The file that lists the keys, one to a line.
+  entries-file:
+    description: >-
+      The file that lists the entries, one to a line, each its id and its key
+      separated by a tab.
     required: true
 name: Delete cache entries
 runs:
   steps:
     - env:
+        ENTRIES_FILE: ${{ inputs.entries-file }}
         GH_REPO: ${{ github.repository }}
         GH_TOKEN: ${{ github.token }}
-        KEYS_FILE: ${{ inputs.keys-file }}
       name: Delete the listed entries
       run: |
         delete_entry() {
-          local attempt key left wait_s
-          key=$1
-          echo "Deleting superseded cache entry: ${key}"
+          local attempt id key left wait_s
+          id=$1
+          key=$2
+          echo "Deleting superseded cache entry ${id}: ${key}"
           for attempt in 1 2 3 4; do
-            if gh cache delete "${key}"; then
+            if gh cache delete "${id}"; then
               return 0
             fi
-            if left=$(KEY="${key}" gh cache list --key "${key}" --json key \
-              --jq '.[].key | select(. == env.KEY)'); then
-              echo "Entries left under this key: ${left:-none}"
+            if left=$(ID="${id}" gh cache list --key "${key}" --limit 10000 \
+              --json id --jq '.[].id | tostring | select(. == env.ID)'); then
+              echo "Entries left with this id: ${left:-none}"
               if [ -z "${left}" ]; then
                 return 0
               fi
@@ -40,14 +44,14 @@ runs:
             fi
           done
           echo "::error::could not delete the superseded cache entry" \
-            "${key}, for the reasons gh printed above"
+            "${id}, ${key}, for the reasons gh printed above"
           return 1
         }
         export -f delete_entry
-        xargs -r -P "$(( $(nproc) - 1 ))" -n 1 bash -c '
+        xargs -r -P "$(( $(nproc) - 1 ))" -L 1 bash -c '
           status=0
-          log=$(delete_entry "$1" 2>&1) || status=1
+          log=$(delete_entry "$1" "$2" 2>&1) || status=1
           printf "%s\n" "${log}"
-          exit "${status}"' delete-entry < "${KEYS_FILE}"
+          exit "${status}"' delete-entry < "${ENTRIES_FILE}"
       shell: bash
   using: composite

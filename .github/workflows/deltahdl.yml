@@ -3679,20 +3679,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         name: List superseded cache entries
         run: |
-          gh cache list --limit 10000 --json createdAt,key \
+          gh cache list --limit 10000 --json createdAt,id,key \
             --jq '.[] | select(.key | test("^(ccache-build-|cpp-definition-cache-|ctcache-|lib-cpp-definition-cache-|unit-results-)"))
-              | "\(.createdAt)\t\(.key)"' \
+              | "\(.createdAt)\t\(.id)\t\(.key)"' \
             | sort -r \
             | awk -F'\t' '{
-                identity = $2
+                identity = $3
                 sub(/-[^-]*-[^-]*$/, "", identity)
-                if (identity in newest) print $2
+                if (identity in newest) print $2 "\t" $3
                 newest[identity] = 1
               }' > "$RUNNER_TEMP/superseded"
       - name: Delete superseded cache entries
         uses: ./.github/actions/delete-cache-entries
         with:
-          keys-file: ${{ runner.temp }}/superseded
+          entries-file: ${{ runner.temp }}/superseded
   prune-pip-caches:
     if: always() && github.ref_name == 'main'
     needs:
@@ -3732,8 +3732,8 @@ jobs:
           MOST_PER_RUN: '100'
         name: List superseded pip cache entries
         run: |
-          gh cache list --key pip- --limit 10000 --json createdAt,key \
-            --jq '.[] | "\(.createdAt)\t\(.key)"' \
+          gh cache list --key pip- --limit 10000 --json createdAt,id,key \
+            --jq '.[] | "\(.createdAt)\t\(.id)\t\(.key)"' \
             | sort -r \
             | awk -F'\t' -v hashes="${HASHES_IN_USE}" '
               BEGIN {
@@ -3741,11 +3741,11 @@ jobs:
                 for (i = 1; i <= count; i++) in_use[listed[i]] = 1
               }
               {
-                job = hash = $2
+                job = hash = $3
                 sub(/-[^-]*$/, "", job)
                 sub(/^.*-/, "", hash)
-                if (!(job in newest)) newest[job] = $2
-                else if ($2 != newest[job] && !(hash in in_use)) print $2
+                if (!(job in newest)) newest[job] = $3
+                else if ($3 != newest[job] && !(hash in in_use)) print $2 "\t" $3
               }' > "$RUNNER_TEMP/all-superseded"
           tail -n "${MOST_PER_RUN}" "$RUNNER_TEMP/all-superseded" \
             > "$RUNNER_TEMP/superseded"
@@ -3754,7 +3754,7 @@ jobs:
       - name: Delete superseded pip cache entries
         uses: ./.github/actions/delete-cache-entries
         with:
-          keys-file: ${{ runner.temp }}/superseded
+          entries-file: ${{ runner.temp }}/superseded
   pylint-src:
     runs-on: ubuntu-latest
     steps:
