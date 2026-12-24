@@ -122,7 +122,6 @@ void StoreRuleProductionValue(const RuleProductionSlot& slot,
                               Arena& arena) {
   uint32_t w = DeclaredTypeWidth(child->return_type, ctx);
   if (w == 0) w = ret_value.width;
-  if (w == 0 && !ProductionReturnsString(child)) w = 32;
   std::string_view created_name;
   Variable* var =
       CreateRuleProductionVariable(slot, w, ctx, arena, &created_name);
