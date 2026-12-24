@@ -437,6 +437,28 @@ TEST(MatchingTypeComparison, ArraysMatchByKindBoundsIndexAndElement) {
                      {"kNamedInner", "NB [1:0]", "NIBBLES", 1}});
 }
 
+TEST(MatchingTypeComparison,
+     ATypeNamedInAPackageOrAClassTakesTheDimensionsWrittenAfterIt) {
+  ExpectComparisons(
+      "package pk;\n"
+      "  typedef logic LB;\n"
+      "  typedef logic [3:0] NB;\n"
+      "endpackage\n"
+      "class C;\n"
+      "  typedef bit BB;\n"
+      "  typedef bit [0:2] TB;\n"
+      "endclass\n",
+      "",
+      {{"kPackageBit", "pk::LB [3:0]", "logic [3:0]", 1},
+       {"kPackageBounds", "pk::LB [0:3]", "logic [3:0]", 0},
+       {"kPackageInner", "pk::NB [1:0]", "logic [1:0][3:0]", 1},
+       {"kPackageFlat", "pk::NB [1:0]", "logic [7:0]", 0},
+       {"kClassBit", "C::BB [3:0]", "bit [3:0]", 1},
+       {"kClassBounds", "C::BB [0:3]", "bit [3:0]", 0},
+       {"kClassInner", "C::TB [1:0]", "bit [1:0][0:2]", 1},
+       {"kClassInnerBounds", "C::TB [1:0]", "bit [1:0][2:0]", 0}});
+}
+
 TEST(MatchingTypeComparison, DefaultSigningSpelledOutMatches) {
   ExpectComparisons("",
                     "  typedef byte signed MY_CHAR;\n"
