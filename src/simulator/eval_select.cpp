@@ -96,7 +96,7 @@ static bool TryQueueSelect(const Expr* expr, SimContext& ctx, Arena& arena,
   if (!q) return false;
 
   bool idx_xz = false;
-  const auto idx = static_cast<uint64_t>(
+  const auto kIdx = static_cast<uint64_t>(
       QueueElementIndex(expr->index, q, ctx, arena, &idx_xz));
   if (idx_xz) {
     out = NonexistentElementOf(expr, q->is_4state, q->elem_width, ctx, arena);
@@ -108,8 +108,8 @@ static bool TryQueueSelect(const Expr* expr, SimContext& ctx, Arena& arena,
   const std::vector<Logic4Vec>& elements =
       sampled != nullptr ? *sampled : q->elements;
   out =
-      (idx < elements.size())
-          ? elements[idx]
+      (kIdx < elements.size())
+          ? elements[kIdx]
           : NonexistentElementOf(expr, q->is_4state, q->elem_width, ctx, arena);
   TakeElementType(*q, out);
   return true;
