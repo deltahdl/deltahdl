@@ -10,6 +10,17 @@ HASH_NAMES = {"CMakeLists.txt"}
 RAW_PREFIXES = {"", "u8", "u", "U", "L"}
 QUOTED = re.compile(r"\"(?:\\.|[^\"\\])*\"|'[^']*'")
 ALLOWED = re.compile(r"//\s*namespace\b|^\s*#!")
+SCOPE = ("src/", "test/", "lib/", "scripts/", "etc/", ".github/actions/")
+FILES = {"CMakeLists.txt", ".github/workflows/deltahdl.yml"}
+EXEMPT = {
+    "vpi_user.h",
+    "sv_vpi_user.h",
+    "vpi_compatibility.h",
+    "svdpi.h",
+    "svdpi_src.h",
+    "svdpi_sv31a.h",
+}
+EXEMPT_PATHS = {"test/src/e2e/source_text_comments_only.sv"}
 
 
 def comment_lines(path: str, text: str) -> set[int]:
@@ -123,3 +134,22 @@ def hash_comment_lines(text: str) -> set[int]:
         if position == 0 or (position > 0 and bare[position - 1].isspace()):
             lines.add(number)
     return lines
+
+
+def problems(path: str, content: str, added: set[int]) -> list[str]:
+    in_scope = path.startswith(SCOPE) or path in FILES
+    if not in_scope or PurePosixPath(path).name in EXEMPT or path in EXEMPT_PATHS:
+        return []
+    try:
+        found = sorted(comment_lines(path, content) & added)
+    except Unreadable as error:
+        return [
+            f"{path} cannot be read for comments ({error}); fix it so that it parses, then commit."
+        ]
+    if not found:
+        return []
+    shown = ", ".join(str(number) for number in found[:10])
+    return [
+        f"{path}: the change adds comments on line(s) {shown}; assert-no-comments fails on any"
+        " comment."
+    ]

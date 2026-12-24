@@ -18,14 +18,6 @@ VALUED = {
     "stdbuf": "-i -o -e",
 }
 TIMED = {"timeout": "-k -s", "gtimeout": "-k -s"}
-KEPT_HEADERS = [
-    "vpi_user.h",
-    "sv_vpi_user.h",
-    "vpi_compatibility.h",
-    "svdpi.h",
-    "svdpi_src.h",
-    "svdpi_sv31a.h",
-]
 
 
 def written(command: str, cwd: Path = ROOT) -> list[str]:
@@ -352,26 +344,3 @@ def test_a_folder_entered_inside_parentheses_is_left_at_their_end(
     command: str, expected: list[str]
 ) -> None:
     assert written(command) == expected
-
-
-@pytest.mark.parametrize("name", KEPT_HEADERS)
-def test_a_header_kept_as_its_standard_gives_it_may_hold_comments(name: str) -> None:
-    assert not guard_bash.comment_problems(f"src/{name}", "// why\n", {1})
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        "src/a.h",
-        "test/a.h",
-        "lib/a.h",
-        "scripts/a.py",
-        "etc/a.yml",
-        ".github/actions/a/action.yml",
-        "CMakeLists.txt",
-        ".github/workflows/deltahdl.yml",
-    ],
-)
-def test_every_folder_that_takes_no_comments_is_watched(path: str) -> None:
-    comment = "// why\n" if path.endswith(".h") else "# why\n"
-    assert guard_bash.comment_problems(path, comment, {1})

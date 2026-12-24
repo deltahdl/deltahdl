@@ -166,30 +166,6 @@ def test_a_long_c_file_is_reported(path: str, lines: int, reported: bool) -> Non
     assert bool(guard_bash.size_problems(path, "\n" * lines)) is reported
 
 
-@pytest.mark.parametrize(("path", "content", "added", "expected"), [
-    ("src/a.cpp", "int a;\n// why\n", {2}, "adds comments on line(s) 2;"),
-    ("scripts/a.py", "a = (\n", {1}, "cannot be read for comments"),
-    ("src/a.cpp", "int a;\n// why\n", {1}, ""),
-    ("src/simulator/vpi_user.h", "// why\n", {1}, ""),
-    ("test/src/e2e/source_text_comments_only.sv", "// why\n", {1}, ""),
-    ("README.md", "// why\n", {1}, ""),
-    ("CMakeLists.txt", "# why\n", {1}, "adds comments on line(s) 1;"),
-])
-def test_an_added_comment_is_reported(
-    path: str, content: str, added: set[int], expected: str
-) -> None:
-    assert expected in "".join(guard_bash.comment_problems(path, content, added))
-
-
-@pytest.mark.parametrize(("path", "content", "added", "reported"), [
-    ("src/a.cpp", "// why\n", {1}, True), ("README.md", "// why\n", {1}, False),
-])
-def test_only_a_watched_file_is_read_for_comments(
-    path: str, content: str, added: set[int], reported: bool
-) -> None:
-    assert bool(guard_bash.comment_problems(path, content, added)) is reported
-
-
 @pytest.mark.parametrize(("diff", "expected"), [
     ("", set()), ("@@ -1,2 +3,2 @@\n", {3, 4}), ("@@ -1 +3 @@\n@@ -9,0 +12,0 @@\n", {3}),
 ])

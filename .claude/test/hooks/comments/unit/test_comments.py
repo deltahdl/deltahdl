@@ -2,6 +2,15 @@ import pytest
 
 import comments
 
+KEPT_HEADERS = [
+    "vpi_user.h",
+    "sv_vpi_user.h",
+    "vpi_compatibility.h",
+    "svdpi.h",
+    "svdpi_src.h",
+    "svdpi_sv31a.h",
+]
+
 
 @pytest.mark.parametrize(("path", "text", "expected"), [
     ("a.cpp", "int a;\nint b; // why\n", {2}),
@@ -37,3 +46,50 @@ def test_the_lines_holding_a_comment_are_found(path: str, text: str, expected: s
 def test_python_that_cannot_be_read_is_an_error(text: str) -> None:
     with pytest.raises(comments.Unreadable):
         comments.comment_lines("a.py", text)
+
+
+@pytest.mark.parametrize("name", KEPT_HEADERS)
+def test_a_header_kept_as_its_standard_gives_it_may_hold_comments(name: str) -> None:
+    assert not comments.problems(f"src/{name}", "// why\n", {1})
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "src/a.h",
+        "test/a.h",
+        "lib/a.h",
+        "scripts/a.py",
+        "etc/a.yml",
+        ".github/actions/a/action.yml",
+        "CMakeLists.txt",
+        ".github/workflows/deltahdl.yml",
+    ],
+)
+def test_every_folder_that_takes_no_comments_is_watched(path: str) -> None:
+    comment = "// why\n" if path.endswith(".h") else "# why\n"
+    assert comments.problems(path, comment, {1})
+
+
+@pytest.mark.parametrize(("path", "content", "added", "expected"), [
+    ("src/a.cpp", "int a;\n// why\n", {2}, "adds comments on line(s) 2;"),
+    ("scripts/a.py", "a = (\n", {1}, "cannot be read for comments"),
+    ("src/a.cpp", "int a;\n// why\n", {1}, ""),
+    ("src/simulator/vpi_user.h", "// why\n", {1}, ""),
+    ("test/src/e2e/source_text_comments_only.sv", "// why\n", {1}, ""),
+    ("README.md", "// why\n", {1}, ""),
+    ("CMakeLists.txt", "# why\n", {1}, "adds comments on line(s) 1;"),
+])
+def test_an_added_comment_is_reported(
+    path: str, content: str, added: set[int], expected: str
+) -> None:
+    assert expected in "".join(comments.problems(path, content, added))
+
+
+@pytest.mark.parametrize(("path", "content", "added", "reported"), [
+    ("src/a.cpp", "// why\n", {1}, True), ("README.md", "// why\n", {1}, False),
+])
+def test_only_a_watched_file_is_read_for_comments(
+    path: str, content: str, added: set[int], reported: bool
+) -> None:
+    assert bool(comments.problems(path, content, added)) is reported

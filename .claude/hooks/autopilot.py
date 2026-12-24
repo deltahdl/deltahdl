@@ -42,7 +42,8 @@ PUSHING = (
     " the verdict lists a failure of any other job, the list waits until the fixes of those are"
     " pushed, each named as the verdict writes it in the commit that fixes it. Close each"
     " finished issue once a clean run shows it. The hooks start the judge of each push. While it"
-    " watches, everything but the next push goes on, the list included."
+    " watches, everything goes on, the list included, save a push that changes deltahdl or that"
+    " would cancel a run."
 )
 RECONCILE = (
     "Work each Reconcile issue first, fixing what its reading finds, as the autopilot skill's"

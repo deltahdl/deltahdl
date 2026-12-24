@@ -8,6 +8,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 import finished_issues
+import push_runs
 import rules
 
 RECORD = "judge_run.json"
@@ -258,8 +259,11 @@ def stray_commits(
     ]
 
 
-def pushed(root: Path, pushes: Iterable[str], message: str) -> tuple[dict[str, str], str]:
-    sent = list(dict.fromkeys(tip for arguments in pushes for tip in tips(root, arguments)))
+def every_tip(root: Path, pushes: Iterable[str]) -> list[str]:
+    return list(dict.fromkeys(tip for arguments in pushes for tip in tips(root, arguments)))
+
+
+def pushed(root: Path, sent: list[str], message: str) -> tuple[dict[str, str], str]:
     texts = [rules.git(root, "log", "--format=%B", f"origin/{MAIN}..{tip}") for tip in sent]
     return changes_to_deltahdl(root, sent), "\n".join([*texts, message])
 
@@ -267,7 +271,7 @@ def pushed(root: Path, pushes: Iterable[str], message: str) -> tuple[dict[str, s
 def short_of_the_aim(
     root: Path, pushes: Iterable[str], message: str, skipped: frozenset[str] = NONE
 ) -> list[str]:
-    changes, text = pushed(root, pushes, message)
+    changes, text = pushed(root, every_tip(root, pushes), message)
     held = failures(record_path(root), skipped) if changes else []
     if outside_the_gates(held):
         return []
@@ -286,11 +290,13 @@ def short_of_the_aim(
 def problems(
     root: Path, pushes: Iterable[str], message: str, skipped: frozenset[str] = NONE
 ) -> list[str]:
+    sent = every_tip(root, pushes)
+    waits = push_runs.problems(root, sent)
+    changes, text = pushed(root, sent, message)
+    if waits or not changes:
+        return waits
     if running(root):
         return [f"This push waits. {rules.CI_RULES}"]
-    changes, text = pushed(root, pushes, message)
-    if not changes:
-        return []
     return (
         unnamed(root, text, skipped)
         or stray_commits(root, changes, skipped)

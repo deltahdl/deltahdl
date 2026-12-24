@@ -462,9 +462,30 @@ def test_a_run_is_watched_while_the_lock_is_held(repository: Path) -> None:
 
 
 @pytest.mark.usefixtures("ci_runs")
-@pytest.mark.parametrize("pushes", [[""], [" origin main"], [" origin other"], ["", " --tags"]])
-def test_every_push_waits_while_a_run_is_watched(work: Path, pushes: list[str]) -> None:
+@pytest.mark.parametrize("pushes", [[""], [" origin main"], ["", " --tags"]])
+def test_a_push_that_changes_deltahdl_waits_for_the_verdict(work: Path, pushes: list[str]) -> None:
     assert red_runs.problems(work, pushes, "") == [f"This push waits. {rules.CI_RULES}"]
+
+
+@pytest.mark.usefixtures("ci_runs")
+def test_a_push_that_changes_nothing_of_deltahdl_waits_for_no_verdict(
+    repository: Path, git: Callable[..., str]
+) -> None:
+    (repository / "README.md").write_text("Changed.\n")
+    git(repository, "commit", "--quiet", "--all", "--message", "Change it")
+    assert not red_runs.problems(repository, [""], "")
+
+
+def test_a_push_waits_for_a_run_it_would_cancel(
+    repository: Path, git: Callable[..., str], program: Callable[[str, str], Path]
+) -> None:
+    (repository / ".github/workflows").mkdir(parents=True)
+    (repository / ".github/workflows/notes.yml").write_text("name: notes\non:\n  push:\n")
+    git(repository, "add", "--all")
+    git(repository, "commit", "--quiet", "--message", "Check every push")
+    run = {"databaseId": 7, "workflowName": "notes", "status": "queued"}
+    program("gh", f"print({json.dumps(json.dumps([run]))})")
+    assert "would cancel run 7 of notes" in red_runs.problems(repository, [""], "")[0]
 
 
 @pytest.mark.usefixtures("ci_runs")

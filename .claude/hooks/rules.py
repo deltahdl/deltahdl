@@ -65,9 +65,9 @@ local_build.py build, test, run and tidy, cmake, ninja, make, ctest and the comp
 so CI's run of the push is the first to build and test the change, and it gives the verdict.
 - After the push, .claude/hooks/watch_push.py watches it by itself, so start no watch by hand: one \
 watch for each workflow wakes you as soon as a job of its run fails, and one runs \
-.claude/scripts/judge_run.py and wakes you with the verdict on all the runs. Only the next push \
-waits for that verdict, and everything else goes on; save what the next turn needs before the \
-push."""
+.claude/scripts/judge_run.py and wakes you with the verdict on all the runs. A push that changes \
+deltahdl waits for that verdict, any push waits for a run it would cancel, and everything else \
+goes on; save what the next turn needs before the push."""
 
 TEST_RULES = """\
 Before writing in a test file:
@@ -292,13 +292,15 @@ when there is a reason for it, and the user is told it. What the user asks for d
 first."""
 
 CI_RULES = """\
-CI is running: judge_run.py is watching the last push, and one thing waits for its verdict, the \
-next push, which is refused until then. Everything else goes on, each thing under its own rules: \
-tracing and writing fixes, edits, scripts, commits and issues. An issue whose proof is the run \
-being watched is closed only on its verdict. The notification of judge_run.py brings that, so \
-never sleep or poll for it. When it lists a failure of a job other than assert-coverage-unit-tests \
-and assert-coverage-integration-tests, the fixes of such failures go out first, and every commit \
-made meanwhile that names none of them waits behind them."""
+CI is running: judge_run.py is watching the last push. Two kinds of push are refused meanwhile: \
+one that would start a workflow whose run has not ended, since GitHub would cancel that run, and \
+one that changes deltahdl, until the verdict is in. Any other push goes out at once, such as one \
+of hooks while only the run of deltahdl is left. Everything that is no push goes on, each thing \
+under its own rules: tracing and writing fixes, edits, scripts, commits and issues. An issue whose \
+proof is the run being watched is closed only on its verdict. The notification of judge_run.py \
+brings that, so never sleep or poll for it. When it lists a failure of a job other than \
+assert-coverage-unit-tests and assert-coverage-integration-tests, the fixes of such failures go \
+out first, and every commit made meanwhile that names none of them waits behind them."""
 
 
 class GitFailed(RuntimeError):

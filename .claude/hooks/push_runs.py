@@ -1,0 +1,89 @@
+import importlib
+import json
+import subprocess
+import sys
+import time
+from collections.abc import Container, Iterable
+from pathlib import Path
+from typing import Any
+
+import rules
+
+sys.path.append(str(Path(__file__).resolve().parents[1] / "scripts"))
+TRIGGERS = importlib.import_module("workflow_triggers")
+FOLDER = ".github/workflows/"
+SUFFIXES = (".yml", ".yaml")
+MAIN = "main"
+ENDED = "completed"
+LISTED = "100"
+ASKING_SECONDS = 10
+DELAYS = (1, 2)
+Run = dict[str, Any]
+
+
+class Unanswered(RuntimeError):
+    pass
+
+
+def started(root: Path, tip: str) -> set[str]:
+    names = rules.git(root, "diff", "--name-only", "--no-renames", f"origin/{MAIN}", tip, "--")
+    found: set[str] = set()
+    for path in rules.git(root, "ls-tree", "--name-only", tip, FOLDER).splitlines():
+        if not path.endswith(SUFFIXES):
+            continue
+        title, push = TRIGGERS.push_filter(rules.git(root, "show", f"{tip}:{path}"), path)
+        if TRIGGERS.watched(push, MAIN, names.splitlines()):
+            found.add(title)
+    return found
+
+
+def ask(root: Path) -> list[Run]:
+    done = subprocess.run(
+        ["gh", "run", "list", "--branch", MAIN, "--limit", LISTED, "--json",
+         "databaseId,workflowName,status"],
+        cwd=root, capture_output=True, text=True, check=False, timeout=ASKING_SECONDS,
+    )
+    if done.returncode != 0:
+        raise ValueError(f"exit status {done.returncode}: {done.stderr.strip()[:300]}")
+    found: list[Run] = json.loads(done.stdout)
+    return found
+
+
+def latest(root: Path) -> list[Run]:
+    said = ""
+    for delay in (*DELAYS, None):
+        try:
+            return ask(root)
+        except (OSError, subprocess.TimeoutExpired, ValueError) as error:
+            said = f"{type(error).__name__}: {error}"
+        if delay is not None:
+            time.sleep(delay)
+    raise Unanswered(f"gh run list failed {len(DELAYS) + 1} times, the last with {said}")
+
+
+def cancelled(runs: Iterable[Run], titles: Container[str]) -> list[str]:
+    return [
+        f"run {run['databaseId']} of {run['workflowName']}"
+        for run in runs
+        if run["status"] != ENDED and run["workflowName"] in titles
+    ]
+
+
+def problems(root: Path, tips: Iterable[str]) -> list[str]:
+    titles = {title for tip in tips for title in started(root, tip)}
+    if not titles:
+        return []
+    try:
+        lost = cancelled(latest(root), titles)
+    except Unanswered as error:
+        return [
+            f"Whether this push would cancel a run that has not ended is unknown ({error}), so it"
+            " waits: push again once GitHub answers."
+        ]
+    if not lost:
+        return []
+    return [
+        f"This push waits, because it would cancel {', '.join(lost)}: it starts the workflow again,"
+        " GitHub then stops the run that has not ended, and what that run had yet to show is lost."
+        " Push again once it has ended."
+    ]

@@ -144,17 +144,6 @@ HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.M)
 REMOVED_TEST = re.compile(r"^-\s*TEST(?:_F|_P)?\(\s*(\w+)\s*,\s*(\w+)", re.M)
 ADDED_TEST = re.compile(r"^\+\s*TEST(?:_F|_P)?\(\s*(\w+)\s*,\s*(\w+)", re.M)
 ADDED_DISABLED = re.compile(r"^\+.*\b(DISABLED_\w+)", re.M)
-COMMENT_SCOPE = ("src/", "test/", "lib/", "scripts/", "etc/", ".github/actions/")
-COMMENT_FILES = {"CMakeLists.txt", ".github/workflows/deltahdl.yml"}
-COMMENT_EXEMPT = {
-    "vpi_user.h",
-    "sv_vpi_user.h",
-    "vpi_compatibility.h",
-    "svdpi.h",
-    "svdpi_src.h",
-    "svdpi_sv31a.h",
-}
-COMMENT_EXEMPT_PATHS = {"test/src/e2e/source_text_comments_only.sv"}
 SIZED_SCOPE = ("src/", "test/", "lib/cpp/")
 SIZED_SUFFIXES = (".cpp", ".h")
 SIZE_EXEMPT = {"src/simulator/vpi_user.h"}
@@ -376,25 +365,6 @@ def size_problems(path: str, content: str) -> list[str]:
     ]
 
 
-def comment_problems(path: str, content: str, added: set[int]) -> list[str]:
-    in_scope = path.startswith(COMMENT_SCOPE) or path in COMMENT_FILES
-    if not in_scope or Path(path).name in COMMENT_EXEMPT or path in COMMENT_EXEMPT_PATHS:
-        return []
-    try:
-        found = sorted(comments.comment_lines(path, content) & added)
-    except comments.Unreadable as error:
-        return [
-            f"{path} cannot be read for comments ({error}); fix it so that it parses, then commit."
-        ]
-    if not found:
-        return []
-    shown = ", ".join(str(number) for number in found[:10])
-    return [
-        f"{path}: the change adds comments on line(s) {shown}; assert-no-comments fails on any"
-        " comment."
-    ]
-
-
 def format_problems(root: Path, path: str, content: str) -> list[str]:
     if not path.startswith(SIZED_SCOPE) or not path.endswith(SIZED_SUFFIXES):
         return []
@@ -448,7 +418,7 @@ def tree_findings(root: Path, entries: Iterable[citations.Entry]) -> tuple[list[
         if content is None:
             continue
         problems += size_problems(path, content)
-        problems += comment_problems(path, content, added)
+        problems += comments.problems(path, content, added)
         problems += format_problems(root, path, content)
         notes += test_notes(path, diff)
     return problems, notes

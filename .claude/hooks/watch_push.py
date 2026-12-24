@@ -80,8 +80,7 @@ def failed(root: Path, workflow: str, sha: str) -> str | None:
                 *(f"  {line}" for line in told[:SHOWN_JOBS]),
                 *([f"  and {more} more"] if more > 0 else []),
                 "Read their logs and write the fix now. This watch has ended, so a job of the run"
-                " that fails later is told by the verdict of judge_run.py, which the next push"
-                " waits for.",
+                " that fails later is told by the verdict of judge_run.py.",
             ])
         if seen["status"] == "completed":
             if ended or seen["conclusion"] in FINE:
