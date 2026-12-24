@@ -221,4 +221,22 @@ TEST(StreamingConcatSim, AStructuresQueueOfStructuresStreamsEachElement) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(StreamingConcatSim, TheSizeOfAPackagesQueueStreamsAsAnInt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package p;\n"
+                       "  int q [$] = '{1, 2, 3};\n"
+                       "endpackage\n"
+                       "module t;\n"
+                       "  int x, y;\n"
+                       "  initial begin\n"
+                       "    x = {<< 8 {p::q.size}};\n"
+                       "    y = {<< 8 {p::q.size()}};\n"
+                       "    $display(\"%h %h\", x, y);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "03000000 03000000\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

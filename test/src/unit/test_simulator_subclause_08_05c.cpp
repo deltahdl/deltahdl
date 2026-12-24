@@ -524,4 +524,33 @@ TEST(ObjectPropertySim, AQueueIsReachedThroughAnotherInstancesHandle) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(ObjectPropertySim, AQueueOfAHandleTwoStructuresDeepInAnObjectIsReached) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C;\n"
+                       "    int past [$] = '{4, 6};\n"
+                       "  endclass\n"
+                       "  typedef struct { C h; byte n; } cell_t;\n"
+                       "  typedef struct { byte k; cell_t c; } box_t;\n"
+                       "  class H;\n"
+                       "    box_t st;\n"
+                       "  endclass\n"
+                       "  H ha [2];\n"
+                       "  H o;\n"
+                       "  C a;\n"
+                       "  int q [$];\n"
+                       "  initial begin\n"
+                       "    a = new; o = new; ha[1] = o;\n"
+                       "    o.st.c.h = a;\n"
+                       "    ha[1].st.c.h.past.push_back(7);\n"
+                       "    q = {ha[1].st.c.h.past, 2};\n"
+                       "    $display(\"%p %0d %0d %p\", a.past, "
+                       "ha[1].st.c.h.past.size(), ha[1].st.c.h.past[2], q);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "'{4, 6, 7} 3 7 '{4, 6, 7, 2}\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
