@@ -10,7 +10,7 @@ metadata:
 
 # Started work goes out before new work
 
-When the push in flight is judged, its verdict lists no failure ([[a-failed-run-is-the-only-work]]) and the next task is chosen, any task whose work has begun comes before an issue nobody has touched yet:
+When the push in flight is judged, its verdict lists no failure of a job other than the unit and integration coverage gates ([[a-failed-job-is-fixed-first]]) and the next task is chosen, any task whose work has begun comes before an issue nobody has touched yet:
 
 1. a fix already written, whether staged in the scratchpad or uncommitted in the working tree;
 2. partial work: an issue traced, planned, rewritten or with some tests or code begun.

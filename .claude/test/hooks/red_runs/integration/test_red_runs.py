@@ -246,11 +246,12 @@ def test_a_change_that_names_no_failure_goes_with_no_fix(
 
 
 @pytest.mark.parametrize("name", ["delta::Area", "Suite.First"])
-def test_a_commit_closes_no_gap_until_every_other_job_passes(
-    gaps: Callable[..., Path], name: str
+def test_a_push_closes_no_gap_until_every_other_job_passes(
+    gaps: Callable[..., Path], git: Callable[..., str], name: str
 ) -> None:
     root = gaps("delta::Area", others=("Suite.First",))
-    said = "\n".join(red_runs.commit_problems(root, f"Mend {name}"))
+    git(root, "commit", "--quiet", "--amend", "--message", f"Mend {name}")
+    said = "\n".join(red_runs.problems(root, [""], ""))
     assert [line for line in said.splitlines() if line.startswith("  ")] == (
         [f"  Suite.First: the test failed in a-job (charged to {SHA})"]
         if name == "delta::Area" else []
@@ -282,7 +283,6 @@ def test_the_gaps_are_the_sole_job_only_once_every_other_job_passes(
     "held",
     [
         red_runs.batch_problems,
-        lambda root: red_runs.commit_problems(root, "Test Area"),
         lambda root: [red_runs.sole_job(root)],
     ],
 )
@@ -306,7 +306,7 @@ def test_the_next_batch_begins_once_every_issue_is_settled(
     owing: Callable[[str], str], repository: Path
 ) -> None:
     owing("CLOSED")
-    assert not red_runs.commit_problems(repository, "Test Area")
+    assert not red_runs.batch_problems(repository)
 
 
 def test_the_next_batch_waits_for_the_verdict_of_the_last_push(
@@ -467,11 +467,6 @@ def test_a_run_is_watched_while_the_lock_is_held(repository: Path) -> None:
 @pytest.mark.parametrize("pushes", [[""], [" origin main"], [" origin other"], ["", " --tags"]])
 def test_every_push_waits_while_a_run_is_watched(work: Path, pushes: list[str]) -> None:
     assert red_runs.problems(work, pushes, "") == [f"This push waits. {rules.CI_RULES}"]
-
-
-@pytest.mark.usefixtures("ci_runs")
-def test_a_commit_names_no_failure_while_a_run_is_watched(red: Path) -> None:
-    assert not red_runs.commit_problems(red, "Change it")
 
 
 @pytest.mark.usefixtures("ci_runs")

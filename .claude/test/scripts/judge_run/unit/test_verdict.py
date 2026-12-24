@@ -23,18 +23,19 @@ DEAD_MEMBER = "src/a.h:9:2: data member S::m is reached from no root"
 DEAD = job_logs.Failure("deltahdl", DEFINITION, "p_t", DEAD_ALIAS, SHA, True)
 GATES = "assert-coverage-unit-tests and assert-coverage-integration-tests"
 STOPPED = (
-    f"Until a run passes every job but {GATES}, the sole job is to fix these. Each commit that"
-    " changes src/, test/src/ or lib/cpp/ names one it fixes, written as it stands here, and"
-    " .claude/hooks/guard_bash.py refuses one that names none. An open issue listed beside one"
-    " joins the push that fixes it with Refs #N; file an issue for each problem that has none:"
+    f"Until a run passes every job but {GATES}, the sole job is to fix these. The commit that"
+    " fixes one names it, written as it stands here, and .claude/hooks/guard_bash.py refuses a push"
+    " with a commit that changes src/, test/src/ or lib/cpp/ and names none. An open issue listed"
+    " beside one joins the push that fixes it with Refs #N; file an issue for each problem that has"
+    " none:"
 )
 BATCH = (
-    "Every other job passed, so the sole job is to close these gaps, once every issue that should"
-    " be closed is. Each commit that changes src/, test/src/ or lib/cpp/ names one it closes,"
-    " written as it stands here, and .claude/hooks/guard_bash.py refuses a commit that names none,"
-    " and a push that names fewer than LEAST_GAPS in .claude/hooks/rules.py, or than all of them"
-    " when fewer are listed. An open issue listed beside one joins the push that closes it with"
-    " Refs #N; file an issue for each problem that has none:"
+    "Every other job passed, so the next batch of these gaps may begin, once every issue that"
+    " should be closed is. The commit that closes one names it, written as it stands here; a commit"
+    " that fixes something else names none. .claude/hooks/guard_bash.py refuses a push that changes"
+    " src/, test/src/ or lib/cpp/ and names fewer than LEAST_GAPS in .claude/hooks/rules.py, or"
+    " than all of them when fewer are listed. An open issue listed beside one joins the push that"
+    " closes it with Refs #N; file an issue for each problem that has none:"
 )
 
 

@@ -50,9 +50,8 @@ PUSHING = (
     " be closed is. A push of a batch then"
     f" closes at least {rules.LEAST_GAPS} of them, or all that are left when fewer are."
     " Any of them will do, in any order: pick ones that go together and trace them together. When"
-    " the verdict lists"
-    " failures, the list waits until their fixes are pushed: fixing the code so that CI passes is"
-    " the sole job, each commit naming the failure it fixes as the verdict writes it. Close each"
+    " the verdict lists a failure of any other job, the list waits until the fixes of those are"
+    " pushed, each named as the verdict writes it in the commit that fixes it. Close each"
     " finished issue once a clean run shows it. Start the judge of each push in the background."
     " While it watches, everything but the next push goes on, the list included."
 )

@@ -192,7 +192,7 @@ def unread(path: Path, error: Unreadable) -> list[str]:
     ]
 
 
-def unnamed(root: Path, text: str, sent: str, skipped: frozenset[str] = NONE) -> list[str]:
+def unnamed(root: Path, text: str, skipped: frozenset[str] = NONE) -> list[str]:
     path = record_path(root)
     try:
         held = failures(path, skipped)
@@ -210,12 +210,12 @@ def unnamed(root: Path, text: str, sent: str, skipped: frozenset[str] = NONE) ->
     )
     return [
         "\n".join([
-            f"The last verdict of judge_run.py lists these failures, and this {sent} names none of"
+            "The last verdict of judge_run.py lists these failures, and this push names none of"
             " them:",
             *cut(listed, path),
-            f"Until {until} the sole job is to fix them. Name each one fixed in the message of the"
-            " commit that fixes it, written as it stands here; nothing else a commit says lets the"
-            f" {sent} through.{left_out(path, skipped)}",
+            f"Until {until} no push goes out without the fix of one. Name each one fixed in the"
+            " message of the commit that fixes it, written as it stands here; nothing else a commit"
+            f" says lets the push through.{left_out(path, skipped)}",
         ])
     ]
 
@@ -241,12 +241,6 @@ def batch_problems(root: Path, skipped: frozenset[str] = NONE) -> list[str]:
     mark = path.with_name(finished_issues.MARK)
     gaps = [told["name"] for told in failures(path)]
     return finished_issues.problems(root, mark, latest, skipped, gaps)
-
-
-def commit_problems(root: Path, message: str, skipped: frozenset[str] = NONE) -> list[str]:
-    if running(root):
-        return []
-    return unnamed(root, message, "commit", skipped) or batch_problems(root, skipped)
 
 
 def stray_commits(
@@ -305,7 +299,7 @@ def problems(
     texts = [rules.git(root, "log", "--format=%B", f"origin/{MAIN}..{tip}") for tip in sent]
     text = "\n".join([*texts, message])
     return (
-        unnamed(root, text, "push", skipped)
+        unnamed(root, text, skipped)
         or stray_commits(root, changes, skipped)
         or batch_problems(root, skipped)
         or too_few(root, text, skipped)

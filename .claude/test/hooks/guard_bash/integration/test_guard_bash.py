@@ -453,24 +453,16 @@ def test_after_a_red_verdict_a_push_names_a_failure_it_listed(
     ]
 
 
-@pytest.mark.parametrize(
-    ("path", "message", "refused"),
-    [
-        (MAIN, "Change it", True),
-        (MAIN, "Mend Suite.Case", False),
-        ("README.md", "Change it", False),
-    ],
-)
-def test_after_a_red_verdict_a_commit_to_deltahdl_names_a_failure_it_listed(
+@pytest.mark.parametrize("said", ["it failed", "assert-coverage-unit-tests: line 3"])
+def test_a_commit_to_deltahdl_names_no_failure_whatever_the_verdict_lists(
     verdict: Callable[..., None],
+    declare: Callable[..., dict[str, Any]],
     commit: Callable[..., str],
-    path: str,
-    message: str,
-    refused: bool,
+    said: str,
 ) -> None:
-    verdict("Suite.Case")
-    told = commit({path: "int main() { return 1; }\n"}, message)
-    assert ("lists these failures, and this commit names none of them:" in told) is refused
+    verdict("Suite.Case", said=said)
+    declare("6.18")
+    assert commit({MAIN: "int main() { return 1; }\n"}, "Change it as §6.18 has it") == ""
 
 
 @pytest.fixture(name="skipping")
@@ -487,26 +479,18 @@ def fixture_skipping(
 
 
 @pytest.mark.parametrize("label", ["needs decision", "later"])
-def test_a_failure_waiting_on_an_issue_autopilot_skips_holds_no_commit_or_push(
-    skipping: Callable[[str], None],
-    commit: Callable[..., str],
-    reasons: Callable[..., str],
-    label: str,
+def test_a_failure_waiting_on_an_issue_autopilot_skips_holds_no_push(
+    skipping: Callable[[str], None], reasons: Callable[..., str], label: str
 ) -> None:
     skipping(label)
-    told = [reasons("git push"), commit({MAIN: "int main() { return 1; }\n"}, "Change it")]
-    assert ["names none of" in said for said in told] == [label == "later"] * 2
+    assert ("names none of" in reasons("git push")) is (label == "later")
 
 
-def test_one_gap_lets_a_commit_through_but_not_the_push_that_leaves_another_open(
-    verdict: Callable[..., None], commit: Callable[..., str], reasons: Callable[..., str]
+def test_one_gap_does_not_let_a_push_through_that_leaves_another_open(
+    verdict: Callable[..., None], reasons: Callable[..., str]
 ) -> None:
     verdict("Area", "Edge", message="Test Area", said="assert-coverage-unit-tests: line 3")
-    committing = commit({MAIN: "int main() { return 1; }\n"}, "Test Edge")
-    assert (
-        "names none of them" in committing,
-        "names 1 of the 2 coverage gaps" in reasons("git push"),
-    ) == (False, True)
+    assert "names 1 of the 2 coverage gaps" in reasons("git push")
 
 
 @pytest.mark.parametrize(("state", "refused"), [("OPEN", True), ("CLOSED", False)])
@@ -522,13 +506,11 @@ def test_a_batch_is_not_written_by_a_command_until_every_issue_is_settled(
     assert ("The 1 left: #5 (" in reasons(f"rm {MAIN}")) is refused
 
 
-@pytest.mark.parametrize(("state", "refused"), [("OPEN", True), ("CLOSED", False)])
-def test_a_batch_is_not_committed_until_every_issue_is_settled(
-    owing: Callable[[str], str], commit: Callable[..., str], state: str, refused: bool
+def test_an_issue_that_is_not_settled_holds_no_commit(
+    owing: Callable[[str], str], commit: Callable[..., str]
 ) -> None:
-    owing(state)
-    told = commit({MAIN: "int main() { return 1; }\n"}, "Test Area")
-    assert ("The 1 left: #5 (" in told) is refused
+    owing("OPEN")
+    assert "The 1 left: #5 (" not in commit({MAIN: "int main() { return 1; }\n"}, "Test Area")
 
 
 @pytest.mark.usefixtures("ci_runs")
