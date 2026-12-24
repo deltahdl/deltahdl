@@ -57,7 +57,7 @@ TEST(ClassGcSim, UnreferencedCycleAndSelfReferenceAreReclaimed) {
   }
 }
 
-TEST(ClassGcSim, DISABLED_LocalOfAFinishedProcessOrReturnedTaskIsReclaimed) {
+TEST(ClassGcSim, LocalOfAFinishedProcessOrReturnedTaskIsReclaimed) {
   SimFixture f;
   std::string out = RunCapture(
       "class C; int x = 7; endclass\n"
@@ -110,7 +110,7 @@ TEST(ClassGcSim, LocalOfAProcessStoppedByDisableForkIsReclaimed) {
   EXPECT_EQ(out, "1\n");
 }
 
-TEST(ClassGcSim, DISABLED_LocalOfAKilledProcessOrDisabledBlockIsReclaimed) {
+TEST(ClassGcSim, LocalOfAKilledProcessOrDisabledBlockIsReclaimed) {
   {
     SimFixture f;
     std::string out = RunCapture(
@@ -591,6 +591,107 @@ TEST(ClassGcSim, AnEventDelayedAssignmentKeepsNothingOnceItHasLanded) {
       f);
   EXPECT_FALSE(f.diag.HasErrors());
   EXPECT_EQ(out, "7 1\n");
+}
+
+TEST(ClassGcSim, AutomaticArrayAndLocalOfAStaticFunctionAreReclaimed) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class C; int x = 7; endclass\n"
+          "module t;\n"
+          "  C z;\n"
+          "  weak_reference #(C) wa, wf, wk;\n"
+          "  function void f();\n"
+          "    automatic C c = new;\n"
+          "    wf = new(c);\n"
+          "  endfunction\n"
+          "  initial begin\n"
+          "    automatic C c = new;\n"
+          "    automatic C a [2];\n"
+          "    a[1] = c;\n"
+          "    wa = new(c);\n"
+          "    c = null;\n"
+          "  end\n"
+          "  initial begin\n"
+          "    static C s = new;\n"
+          "    wk = new(s);\n"
+          "  end\n"
+          "  initial begin\n"
+          "    f();\n"
+          "    repeat (4) begin #1 repeat (50) z = new; end\n"
+          "    $display(\"%0d %0d %0d\", wa.get() == null, wf.get() == null,\n"
+          "             wk.get() == null);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1 1 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassGcSim, AWaitingAssignmentKeepsNoLocalAndNoFinishedMethodsObject) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int v, w;\n"
+                       "  event go;\n"
+                       "  class C;\n"
+                       "    task run(); w <= @(go) 6; endtask\n"
+                       "  endclass\n"
+                       "  C z;\n"
+                       "  weak_reference #(C) wl, wm;\n"
+                       "  initial begin\n"
+                       "    automatic C c = new;\n"
+                       "    wl = new(c);\n"
+                       "    v <= @(go) 5;\n"
+                       "    c = new;\n"
+                       "    wm = new(c);\n"
+                       "    c.run();\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    repeat (4) begin #1 repeat (50) z = new; end\n"
+                       "    $display(\"%0d %0d %0d %0d\", wl.get() == null, "
+                       "wm.get() == null, v, w);\n"
+                       "    -> go;\n"
+                       "    #1 $display(\"%0d %0d\", v, w);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 1 0 0\n5 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassGcSim, AnObjectAWaitingAssignmentsEventReadsIsKept) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  bit clk;\n"
+          "  int a, b, c;\n"
+          "  class K; bit on = 1; endclass\n"
+          "  class C;\n"
+          "    K kid = new;\n"
+          "    function bit ready(); return kid.on; endfunction\n"
+          "    task by_name(); a <= @(posedge clk iff kid.on) 1; endtask\n"
+          "    task by_this(); b <= @(posedge clk iff this.kid.on) 2; endtask\n"
+          "    task by_call(); c <= @(posedge clk iff ready()) 3; endtask\n"
+          "  endclass\n"
+          "  C z;\n"
+          "  initial begin\n"
+          "    automatic C o = new;\n"
+          "    o.by_name();\n"
+          "    o = new;\n"
+          "    o.by_this();\n"
+          "    o = new;\n"
+          "    o.by_call();\n"
+          "  end\n"
+          "  initial begin\n"
+          "    repeat (4) begin #1 repeat (50) z = new; end\n"
+          "    clk = 1;\n"
+          "    #1 $display(\"%0d %0d %0d\", a, b, c);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1 2 3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 }  // namespace

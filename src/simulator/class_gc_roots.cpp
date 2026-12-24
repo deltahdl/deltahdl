@@ -105,7 +105,9 @@ void ClassGcMarker::Stacks(const Process& proc) {
       proc.sv_state == ProcessState::kKilled) {
     return;
   }
-  for (const Scope& scope : proc.saved_scope_stack) InScope(scope);
+  if (!proc.outlives_frames) {
+    for (const Scope& scope : proc.saved_scope_stack) InScope(scope);
+  }
   for (const ClassObject* obj : proc.saved_this_stack) {
     if (obj != nullptr) Handle(obj->handle);
   }

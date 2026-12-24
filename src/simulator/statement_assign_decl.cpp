@@ -492,6 +492,7 @@ StmtResult ExecVarDeclImpl(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   if (KeptStaticLocal(stmt, ctx).var != nullptr)
     return ExecVarDeclBody(stmt, ctx, arena);
   StmtResult result = ExecVarDeclBody(stmt, ctx, arena);
+  if (IsAutomaticLocal(*stmt, ctx)) ctx.NoteAutomaticLocal(stmt->var_name);
   Variable* local = ctx.FindLocalVariable(stmt->var_name);
   CreateSyncObjectForLocal(stmt, local, ctx, arena);
   if (local != nullptr) {

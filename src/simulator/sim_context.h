@@ -591,7 +591,6 @@ class SimContext : public DeclaredNameTables,
   std::unordered_set<WeakReference*> weak_references_;
   std::unordered_map<uint64_t, WeakReference*> weak_ref_by_handle_;
   std::unordered_map<uint64_t, Process*> process_handles_;
-  uint64_t next_process_handle_id_ = 1;
   int function_depth_ = 0;
   std::vector<ClassObject*> this_stack_;
   ClassObject* constraint_caller_this_ = nullptr;

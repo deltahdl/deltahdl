@@ -136,6 +136,13 @@ TEST_F(ClassGcMarking, OnlyALiveProcesssStacksAreMarked) {
   mark_.Stacks(ended);
   EXPECT_TRUE(live_.empty());
 
+  Process assigning;
+  assigning.saved_scope_stack.push_back(scope);
+  assigning.saved_this_stack = {&three_};
+  assigning.outlives_frames = true;
+  mark_.Stacks(assigning);
+  EXPECT_EQ(live_, (std::unordered_set<uint64_t>{3}));
+
   Process waiting;
   waiting.saved_scope_stack.push_back(scope);
   waiting.saved_this_stack = {nullptr, &three_};

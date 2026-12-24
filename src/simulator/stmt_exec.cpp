@@ -17,8 +17,10 @@
 #include "simulator/awaiters_event_control.h"
 #include "simulator/class_event_property.h"
 #include "simulator/class_gc_roots.h"
+#include "simulator/class_object.h"
 #include "simulator/covergroup_instance.h"
 #include "simulator/dpi_task_call.h"
+#include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_call_result.h"
 #include "simulator/eval_function_hier.h"
 #include "simulator/eval_function_internal.h"
@@ -27,6 +29,7 @@
 #include "simulator/eval_semaphore.h"
 #include "simulator/evaluation.h"
 #include "simulator/exec_task.h"
+#include "simulator/expr_walk.h"
 #include "simulator/process.h"
 #include "simulator/repeat_event_awaiter.h"
 #include "simulator/scheduler.h"
@@ -117,8 +120,8 @@ static void ScheduleNbEventTrigger(Variable* var, std::string_view event_name,
 
 static uint64_t EvalRepeatCount(const Expr* count_expr, SimContext& ctx,
                                 Arena& arena);
-static void SpawnNbaEventProcess(SimCoroutine coro, SimContext& ctx,
-                                 Arena& arena);
+static void SpawnNbaEventProcess(SimCoroutine coro, const Stmt* stmt,
+                                 SimContext& ctx, Arena& arena);
 static SimCoroutine NbEventTriggerEventCoroutine(const Stmt* stmt,
                                                  NbEventTrigger trigger,
                                                  SimContext& ctx);
@@ -143,7 +146,7 @@ static StmtResult ExecNbEventTriggerImpl(const Stmt* stmt, SimContext& ctx,
     }
     SpawnNbaEventProcess(NbEventTriggerEventCoroutine(
                              stmt, {var, event_name, count, reactive}, ctx),
-                         ctx, arena);
+                         stmt, ctx, arena);
     return StmtResult::kDone;
   }
 
@@ -548,8 +551,24 @@ static SimCoroutine NbaRepeatEventCoroutine(
   ctx.CurrentProcess()->Finish();
 }
 
-static void SpawnNbaEventProcess(SimCoroutine coro, SimContext& ctx,
-                                 Arena& arena) {
+static bool EventsReadTheRunningObject(const Stmt* stmt, SimContext& ctx) {
+  const ClassTypeInfo* running = ctx.CurrentMethodClass();
+  if (running == nullptr) return false;
+  bool reads = false;
+  const auto kNote = [&reads, running](const Expr* e) {
+    reads = reads || e->kind == ExprKind::kCall || NamesTheRunningObject(e) ||
+            (e->kind == ExprKind::kIdentifier &&
+             running->FindProperty(e->text) != nullptr);
+  };
+  for (const EventExpr& event : stmt->events) {
+    ForEachSubExpr(event.signal, kNote);
+    ForEachSubExpr(event.iff_condition, kNote);
+  }
+  return reads;
+}
+
+static void SpawnNbaEventProcess(SimCoroutine coro, const Stmt* stmt,
+                                 SimContext& ctx, Arena& arena) {
   auto* p = arena.Create<Process>();
   p->kind = ProcessKind::kInitial;
   p->coro = coro.Release();
@@ -559,6 +578,8 @@ static void SpawnNbaEventProcess(SimCoroutine coro, SimContext& ctx,
     p->home_region = Region::kReactive;
   }
   InheritSpawnerScope(*p, parent, ctx);
+  p->outlives_frames = true;
+  if (!EventsReadTheRunningObject(stmt, ctx)) p->saved_this_stack.clear();
   auto* event = ctx.GetScheduler().GetEventPool().Acquire();
   event->callback = [p, &ctx]() {
     ctx.SetCurrentProcess(p);
@@ -578,9 +599,10 @@ static StmtResult ExecNbaWithEvent(const Stmt* stmt, SimContext& ctx,
       return StmtResult::kDone;
     }
     SpawnNbaEventProcess(NbaRepeatEventCoroutine(stmt, updates, count, ctx),
-                         ctx, arena);
+                         stmt, ctx, arena);
   } else {
-    SpawnNbaEventProcess(NbaEventCoroutine(stmt, updates, ctx), ctx, arena);
+    SpawnNbaEventProcess(NbaEventCoroutine(stmt, updates, ctx), stmt, ctx,
+                         arena);
   }
   return StmtResult::kDone;
 }

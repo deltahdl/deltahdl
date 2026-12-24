@@ -75,6 +75,7 @@ struct Variable {
   bool copied_back = false;
   bool is_signed = false;
   bool is_4state = true;
+  bool is_automatic = false;
   uint64_t triggered_ticks = UINT64_MAX;
   uint64_t strength_generation = 0;
 

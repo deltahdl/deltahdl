@@ -77,6 +77,7 @@ void MarkVariables(
     ClassGcMarker& mark, const DeclaredNameTables& tables,
     const std::unordered_map<std::string_view, Variable*>& variables) {
   for (const auto& [kName, kVar] : variables) {
+    if (kVar->is_automatic) continue;
     mark.Var(kVar);
     const StructTypeInfo* layout = tables.GetDeclaredStructType(kName);
     if (layout != nullptr) mark.Fields(kVar->value, *layout);
@@ -91,7 +92,9 @@ void MarkStorage(
     const std::vector<ClassObject*>& this_stack) {
   for (const Scope& scope : scopes) mark.InScope(scope);
   for (const auto& [kOwner, kFrame] : static_frames) {
-    for (const auto& [kName, kVar] : kFrame) mark.Var(kVar);
+    for (const auto& [kName, kVar] : kFrame) {
+      if (!kVar->is_automatic) mark.Var(kVar);
+    }
   }
   for (const ClassObject* obj : this_stack) {
     if (obj != nullptr) mark.Handle(obj->handle);
@@ -220,7 +223,7 @@ uint64_t SimContext::RegisterProcessHandle(Process* proc) {
   for (auto& [kId, p] : process_handles_) {
     if (p == proc) return kId;
   }
-  uint64_t id = next_process_handle_id_++;
+  uint64_t id = next_handle_id_++;
   process_handles_[id] = proc;
   return id;
 }

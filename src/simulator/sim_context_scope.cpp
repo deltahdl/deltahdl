@@ -352,6 +352,14 @@ void ScopeStack::AliasLocalVariable(std::string_view name, Variable* var) {
   }
 }
 
+void ScopeStack::NoteAutomaticLocal(std::string_view name) {
+  const std::string kElements = std::string(name) + "[";
+  for (auto& [kLocal, var] : scope_stack_.back().vars) {
+    if (kLocal == name || kLocal.starts_with(kElements))
+      var->is_automatic = true;
+  }
+}
+
 void ScopeStack::PushFuncName(std::string_view name) {
   func_name_stack_.push_back(name);
 }

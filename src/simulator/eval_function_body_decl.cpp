@@ -192,6 +192,7 @@ static void ExecFuncVarDeclAutomatic(const Stmt* stmt, SimContext& ctx,
   auto* v = CreateFuncLocalVar(stmt->var_name, stmt->var_decl_type,
                                CarrierInit(stmt), ctx, arena);
   CreateFuncLocalAggregate(stmt, v, ctx, arena);
+  ctx.NoteAutomaticLocal(stmt->var_name);
 }
 
 static void ExecFuncVarDeclStatic(const Stmt* stmt, std::string_view func_name,
