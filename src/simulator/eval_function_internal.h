@@ -161,6 +161,7 @@ bool ResolveThroughNullHandle(const MethodCallParts& parts,
 
 void ReportNullHandleCall(std::string_view method_name, SourceLoc loc,
                           SimContext& ctx);
+void ReportNullHandleRead(const Expr* access, SimContext& ctx);
 bool TryBuiltinMethodOfCallResult(const Expr* call, SimContext& ctx,
                                   Arena& arena, Logic4Vec& out);
 

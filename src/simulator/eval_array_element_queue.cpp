@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -160,12 +161,24 @@ bool IsFixedRowOfCall(const Expr* item, SimContext& ctx) {
   return !kRow.sizes.empty() && kRow.sizes.front() > 0;
 }
 
+void AppendOwnedValues(QueueObject* q, const std::vector<Logic4Vec>& values,
+                       Arena& arena) {
+  for (const Logic4Vec& value : values)
+    q->elements.push_back(
+        OwnRhsWords(SizedForQueueElement(*q, value, arena), arena));
+}
+
 void AppendItem(QueueObject* q, const Expr* item, SimContext& ctx,
                 Arena& arena) {
+  std::vector<Logic4Vec> elems;
+  if (CollectAssocArray(item, ctx, arena, elems)) {
+    AppendOwnedValues(q, elems, arena);
+    return;
+  }
   const QueueObject* src =
       IsFixedRowOfCall(item, ctx) ? nullptr : FindQueueOfBase(item, ctx, arena);
   if (src != nullptr) {
-    std::vector<Logic4Vec> elems = src->elements;
+    elems = src->elements;
     SizeAndOwnQueueElements(*q, elems, arena);
     q->elements.insert(q->elements.end(), elems.begin(), elems.end());
     return;
@@ -175,20 +188,15 @@ void AppendItem(QueueObject* q, const Expr* item, SimContext& ctx,
                                     : std::string_view();
   const ArrayInfo* info = kKey.empty() ? nullptr : ctx.FindArrayInfo(kKey);
   if (info != nullptr) {
-    for (const Logic4Vec& e : CollectVecElements(kKey, *info, ctx, arena))
-      q->elements.push_back(
-          OwnRhsWords(SizedForQueueElement(*q, e, arena), arena));
+    AppendOwnedValues(q, CollectVecElements(kKey, *info, ctx, arena), arena);
     return;
   }
-  std::vector<Logic4Vec> elems;
   if (CollectPoppedArray(item, ctx, arena, elems) ||
       CollectConditionalArray(item, ctx, arena, elems) ||
       ((item->kind == ExprKind::kSelect ||
         item->kind == ExprKind::kMemberAccess) &&
        CollectArrayItemElements(item, ctx, arena, elems))) {
-    for (const Logic4Vec& e : elems)
-      q->elements.push_back(
-          OwnRhsWords(SizedForQueueElement(*q, e, arena), arena));
+    AppendOwnedValues(q, elems, arena);
     return;
   }
   q->elements.push_back(
@@ -595,11 +603,32 @@ static bool FillRowsFromLeavesOf(QueueObject* rows, const Expr* item,
   return FillRowsFromLeaves(rows, sizes, leaves, arena);
 }
 
+template <typename Key>
+static std::vector<const QueueObject*> RowsHeld(
+    const std::map<Key, QueueObject*>& rows,
+    const std::map<Key, Logic4Vec>& entries) {
+  std::vector<const QueueObject*> held;
+  for (const auto& [kKey, kRow] : rows) {
+    if (entries.contains(kKey)) held.push_back(kRow);
+  }
+  return held;
+}
+
+std::vector<const QueueObject*> RowsOfAssoc(const AssocArrayObject& aa) {
+  return aa.is_string_key ? RowsHeld(aa.str_element_queues, aa.str_data)
+                          : RowsHeld(aa.int_element_queues, aa.int_data);
+}
+
 static bool AppendRowsOfItem(const Expr* item, const ElementQueueShape& shape,
                              SimContext& ctx, Arena& arena,
                              std::vector<QueueObject*>& copies) {
   const ArrayOperand kArray = ArrayOperandOf(item, ctx);
   if (kArray.dims != shape.levels + 2) return false;
+  if (kArray.is_assoc) {
+    for (const QueueObject* row : RowsOfAssoc(*AssocValueOf(item, ctx, arena)))
+      copies.push_back(CopyElementQueue(row, shape, arena));
+    return true;
+  }
   ElementQueueShape row = shape;
   if (row.fixed_size == 0 && kArray.sizes.size() == 2)
     row.fixed_size = kArray.sizes[1];

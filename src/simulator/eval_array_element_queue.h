@@ -75,6 +75,8 @@ QueueObject* DefaultElementQueue(const AssocArrayObject& aa, Arena& arena);
 
 QueueObject* EmptyElementQueue(const AssocArrayObject& aa, Arena& arena);
 
+std::vector<const QueueObject*> RowsOfAssoc(const AssocArrayObject& aa);
+
 QueueObject* EmptyQueueLike(const QueueObject& sibling, Arena& arena);
 
 bool TryCopyElementQueueToArray(const Stmt* stmt, const ArrayInfo& dst,

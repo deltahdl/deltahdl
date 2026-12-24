@@ -50,6 +50,7 @@ struct OperandSource {
   const DataType* type = nullptr;
   const StructTypeInfo* layout = nullptr;
   std::vector<uint32_t> sizes = {};
+  size_t assoc_dims = 0;
 };
 
 struct NamedOperand {
@@ -106,8 +107,11 @@ NamedOperand ObjectOperand(const std::string& name, SimContext& ctx) {
     return held;
   }
   if (const AssocArrayObject* aa = ctx.FindAssocArray(name)) {
-    while (aa->element_assoc != nullptr) aa = aa->element_assoc;
-    return HeldElement(*aa, *kUnpacked);
+    size_t levels = 1;
+    for (; aa->element_assoc != nullptr; aa = aa->element_assoc) ++levels;
+    NamedOperand held = HeldElement(*aa, *kUnpacked);
+    held.source.assoc_dims = levels;
+    return held;
   }
   if (const ArrayInfo* array = ctx.FindArrayInfo(name)) {
     NamedOperand first =
@@ -169,9 +173,15 @@ NamedOperand PropertyOperand(const ClassTypeInfo* cls, const ClassObject* self,
   if (owner->decl == nullptr) return {};
   const ClassMember* member = OwnPropertyDecl(owner, name);
   if (member == nullptr) return ParameterOperand(owner, name, ctx);
+  const std::vector<Expr*> kDims = PropertyUnpackedDims(member, owner, ctx);
+  const size_t kAssocDims = LeadingAssocDims(kDims, owner->decl, ctx);
   if (self == nullptr &&
-      !TypeParamNamedBy(owner->decl, member->data_type.type_name).empty())
-    return {};
+      !TypeParamNamedBy(owner->decl, member->data_type.type_name).empty()) {
+    NamedOperand unbound;
+    unbound.unpacked = kDims.size();
+    unbound.source.assoc_dims = kAssocDims;
+    return unbound;
+  }
   const DataType* bound =
       self != nullptr ? self->BoundPropertyType(prop) : nullptr;
   if (bound != nullptr) prop = self->BoundProperty(prop);
@@ -181,12 +191,13 @@ NamedOperand PropertyOperand(const ClassTypeInfo* cls, const ClassObject* self,
       .element = {.kind = KindOfStored(DeclaredElementKind(type, ctx)),
                   .type = {prop->width, prop->is_signed, prop->is_4state,
                            true}},
-      .unpacked = PropertyUnpackedDims(member, owner, ctx).size(),
+      .unpacked = kDims.size(),
       .has_typed_parts =
           type.kind == DataTypeKind::kNamed && type.packed_dim_left != nullptr,
       .source = {}};
   named.source.prop = prop;
   named.source.type = &type;
+  named.source.assoc_dims = kAssocDims;
   return named;
 }
 
@@ -202,6 +213,7 @@ NamedOperand MemberOperand(const StructFieldInfo& field, SimContext& ctx) {
       .has_typed_parts = !field.type_name.empty() && !field.packed_dims.empty(),
       .source = {}};
   named.source.field = &field;
+  named.source.assoc_dims = field.is_assoc ? 1 : 0;
   return named;
 }
 
@@ -297,6 +309,7 @@ NamedOperand DeclaredArray(const DataType& element, const Dims& dims,
     if (const auto kFixed = FixedDimOf(dims[d], ctx, ctx.GetArena()))
       named.source.sizes[d] = kFixed->size;
   }
+  named.source.assoc_dims = LeadingAssocDims(dims, nullptr, ctx);
   return named;
 }
 
@@ -473,7 +486,8 @@ ArrayOperand ArrayOperandOf(const Expr* operand, SimContext& ctx) {
   return {.dims = kRoot.unpacked - selects,
           .element = kRoot.element,
           .sizes = std::move(sizes),
-          .layout = LayoutOf(kRoot.source, root, ctx)};
+          .layout = LayoutOf(kRoot.source, root, ctx),
+          .is_assoc = selects < kRoot.source.assoc_dims};
 }
 
 size_t LeavesOfElement(const ArrayOperand& array) {

@@ -399,32 +399,20 @@ static bool CollectSubarrayLeaves(const Expr* item, SimContext& ctx,
   return true;
 }
 
-static void AppendAssocValues(const AssocArrayObject& assoc,
-                              std::vector<Logic4Vec>& out) {
-  auto append = [&](const auto& entries) {
-    for (const auto& entry : entries) {
-      out.push_back(entry.second);
-      TakeElementType(assoc, out.back());
-    }
-  };
-  append(assoc.int_data);
-  append(assoc.str_data);
-}
-
 static bool CollectReturnedArray(const Expr* item, SimContext& ctx,
                                  Arena& arena, std::vector<Logic4Vec>& out) {
   if (!StartsAtCall(item) || ArrayOperandOf(item, ctx).dims == 0) return false;
   const std::optional<ReturnedAggregate> kReturned =
       ArrayValueOfCall(item, ctx, arena);
   if (!kReturned) return false;
-  if (kReturned->assoc != nullptr) AppendAssocValues(*kReturned->assoc, out);
   out.insert(out.end(), kReturned->elements.begin(), kReturned->elements.end());
   return true;
 }
 
 static bool CollectComputedArray(const Expr* item, SimContext& ctx,
                                  Arena& arena, std::vector<Logic4Vec>& out) {
-  return CollectConditionalArray(item, ctx, arena, out) ||
+  return CollectAssocArray(item, ctx, arena, out) ||
+         CollectConditionalArray(item, ctx, arena, out) ||
          CollectReturnedArray(item, ctx, arena, out);
 }
 

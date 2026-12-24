@@ -18,6 +18,7 @@
 namespace delta {
 
 struct ArrayInfo;
+struct AssocArrayObject;
 struct ClassArrayRef;
 struct AssocArraySpec;
 struct DataType;
@@ -120,6 +121,8 @@ void CreateDeclAggregate(const Stmt* stmt, uint32_t elem_width, SimContext& ctx,
 void AssignDeclAggregateInit(const Stmt* stmt, SimContext& ctx, Arena& arena);
 QueueObject* QueueAssigned(const QueueObject& like, const Expr* value,
                            SimContext& ctx, Arena& arena);
+const AssocArrayObject* AssocOfCast(const Expr* cast, SimContext& ctx,
+                                    Arena& arena);
 const Stmt* DeclParameterTypedByValue(const Stmt* stmt, SimContext& ctx,
                                       Arena& arena);
 const Stmt* DeclOfRunningTypeParam(const Stmt* stmt, SimContext& ctx,
@@ -194,6 +197,12 @@ void CollectArrayOperand(const Expr* operand, SimContext& ctx, Arena& arena,
 
 bool CollectConditionalArray(const Expr* item, SimContext& ctx, Arena& arena,
                              std::vector<Logic4Vec>& out);
+
+const AssocArrayObject* AssocValueOf(const Expr* value, SimContext& ctx,
+                                     Arena& arena);
+
+bool CollectAssocArray(const Expr* item, SimContext& ctx, Arena& arena,
+                       std::vector<Logic4Vec>& out);
 
 bool CopyArrayItemToSubarray(const SubarrayRef& sub, const Expr* item,
                              SimContext& ctx, Arena& arena);

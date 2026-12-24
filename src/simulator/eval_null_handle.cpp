@@ -37,6 +37,13 @@ void ReportNullHandleCall(std::string_view method_name, SourceLoc loc,
       Subclause("8.4"));
 }
 
+void ReportNullHandleRead(const Expr* access, SimContext& ctx) {
+  ctx.GetDiag().Error(access->range.start,
+                      "property '" + std::string(access->rhs->text) +
+                          "' read through a null handle",
+                      Subclause("8.4"));
+}
+
 bool ResolveThroughNullHandle(const MethodCallParts& parts,
                               std::string_view class_type, SimContext& ctx,
                               InstanceMethodInfo& info) {

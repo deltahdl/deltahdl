@@ -1,17 +1,21 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "common/arena.h"
+#include "common/diagnostic.h"
 #include "common/types.h"
 #include "elaborator/value_kind.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
 #include "simulator/eval_array.h"
+#include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_element_queue.h"
+#include "simulator/eval_function_internal.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
 #include "simulator/evaluation_internal.h"
@@ -21,6 +25,7 @@
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
+#include "simulator/stream_members.h"
 #include "simulator/variable.h"
 
 namespace delta {
@@ -81,17 +86,29 @@ void AssignMergedQueues(QueueObject* dst, const QueueObject& a,
   }
 }
 
-bool SameAssocContents(const AssocArrayObject& a, const AssocArrayObject& b) {
-  auto same = [](const auto& x, const auto& y) {
-    if (x.size() != y.size()) return false;
-    for (auto i = x.begin(), j = y.begin(); i != x.end(); ++i, ++j) {
-      const bool kSameKey = !x.key_comp()(i->first, j->first) &&
-                            !x.key_comp()(j->first, i->first);
-      if (!kSameKey || !LogicallyEqual(i->second, j->second)) return false;
-    }
-    return true;
+bool SameAssocElements(const AssocArrayObject& a, const AssocArrayObject& b,
+                       Arena& arena) {
+  if (a.elements_are_queues) {
+    return std::ranges::equal(
+        RowsOfAssoc(a), RowsOfAssoc(b),
+        [&arena](const QueueObject* x, const QueueObject* y) {
+          return SameElements(*x, *y, arena);
+        });
+  }
+  std::vector<Logic4Vec> first;
+  std::vector<Logic4Vec> second;
+  CollectAssocValues(a, arena, first);
+  CollectAssocValues(b, arena, second);
+  return std::ranges::equal(first, second, LogicallyEqual);
+}
+
+bool SameAssocContents(const AssocArrayObject& a, const AssocArrayObject& b,
+                       Arena& arena) {
+  auto same_keys = [](const auto& x, const auto& y) {
+    return std::ranges::equal(x | std::views::keys, y | std::views::keys);
   };
-  return same(a.int_data, b.int_data) && same(a.str_data, b.str_data);
+  return same_keys(a.int_data, b.int_data) &&
+         same_keys(a.str_data, b.str_data) && SameAssocElements(a, b, arena);
 }
 
 bool MergeAssocOperands(AssocArrayObject* assoc, const Expr* rhs,
@@ -99,7 +116,7 @@ bool MergeAssocOperands(AssocArrayObject* assoc, const Expr* rhs,
   const AssocArrayObject* a = ctx.FindAssocArray(rhs->true_expr->text);
   const AssocArrayObject* b = ctx.FindAssocArray(rhs->false_expr->text);
   if (a == nullptr || b == nullptr) return false;
-  const bool kSame = SameAssocContents(*a, *b);
+  const bool kSame = SameAssocContents(*a, *b, ctx.GetArena());
   assoc->int_data = kSame ? a->int_data : decltype(assoc->int_data){};
   assoc->str_data = kSame ? a->str_data : decltype(assoc->str_data){};
   return true;
@@ -217,6 +234,51 @@ bool CollectConditionalArray(const Expr* item, SimContext& ctx, Arena& arena,
     return true;
   }
   out.insert(out.end(), kTaken.Chosen().begin(), kTaken.Chosen().end());
+  return true;
+}
+
+static const AssocArrayObject* AssocOperand(const Expr* operand,
+                                            SimContext& ctx, Arena& arena) {
+  if (ArrayOperandOf(operand, ctx).is_assoc)
+    return AssocValueOf(operand, ctx, arena);
+  ctx.GetDiag().Error(operand->range.start,
+                      "the operands of a conditional operator shall be of "
+                      "equivalent types",
+                      Subclause("11.4.11"));
+  return arena.Create<AssocArrayObject>();
+}
+
+static const AssocArrayObject* ConditionalAssoc(const Expr* cond,
+                                                SimContext& ctx, Arena& arena) {
+  const auto kTaken = TakeOperands<const AssocArrayObject*>(
+      cond, ctx, arena,
+      [&](const Expr* operand) { return AssocOperand(operand, ctx, arena); });
+  if (kTaken.predicate != Truth::kAmbiguous) return kTaken.Chosen();
+  return SameAssocContents(*kTaken.first, *kTaken.second, arena)
+             ? kTaken.first
+             : arena.Create<AssocArrayObject>();
+}
+
+const AssocArrayObject* AssocValueOf(const Expr* value, SimContext& ctx,
+                                     Arena& arena) {
+  if (value->kind == ExprKind::kTernary)
+    return ConditionalAssoc(value, ctx, arena);
+  if (value->kind == ExprKind::kCast) return AssocOfCast(value, ctx, arena);
+  if (const AssocArrayObject* found = FindAssocArrayOfBase(value, ctx, arena))
+    return found;
+  while (value->kind == ExprKind::kSelect) value = value->base;
+  if (value->kind == ExprKind::kMemberAccess) ReportNullHandleRead(value, ctx);
+  return arena.Create<AssocArrayObject>();
+}
+
+bool CollectAssocArray(const Expr* item, SimContext& ctx, Arena& arena,
+                       std::vector<Logic4Vec>& out) {
+  if (!ArrayOperandOf(item, ctx).is_assoc) return false;
+  const AssocArrayObject& taken = *AssocValueOf(item, ctx, arena);
+  std::vector<Logic4Vec> values;
+  CollectAssocValues(taken, arena, values);
+  for (Logic4Vec& value : values) TakeElementType(taken, value);
+  out.insert(out.end(), values.begin(), values.end());
   return true;
 }
 

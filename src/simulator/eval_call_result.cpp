@@ -748,12 +748,7 @@ const AssocArrayObject* ReturnedMemberAssoc(const Expr* access, SimContext& ctx,
           : ctx.FindClassType(
                 CalledSubroutine(call, ctx, arena)->return_type.type_name);
   const AssocArrayObject* found = ClassAssocProperty(obj, from, kName, ctx);
-  if (found == nullptr) {
-    ctx.GetDiag().Error(
-        access->range.start,
-        "property '" + std::string(kName) + "' read through a null handle",
-        Subclause("8.4"));
-  }
+  if (found == nullptr) ReportNullHandleRead(access, ctx);
   return found;
 }
 

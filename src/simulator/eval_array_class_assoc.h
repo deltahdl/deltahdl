@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -73,6 +75,9 @@ const Stmt* DeclShapedByTypedef(const Stmt* stmt, SimContext& ctx,
 AssocArrayObject* ClassAssocProperty(ClassObject* obj,
                                      const ClassTypeInfo* from,
                                      std::string_view name, SimContext& ctx);
+
+size_t LeadingAssocDims(std::span<const Expr* const> dims,
+                        const ClassDecl* decl, SimContext& ctx);
 
 bool IsAssocPropertyDecl(const ClassMember* member,
                          const ClassTypeInfo* declaring, SimContext& ctx);

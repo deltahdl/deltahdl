@@ -19,6 +19,7 @@
 #include "simulator/covergroup_instance.h"
 #include "simulator/declared_class_key.h"
 #include "simulator/eval_array_class_assoc.h"
+#include "simulator/eval_expr_internal.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer_register.h"
@@ -225,6 +226,25 @@ QueueObject* QueueAssigned(const QueueObject& like, const Expr* value,
   AssignToNamed(kStandIn, value->range, value, ctx, arena);
   ctx.PopScope();
   return taken;
+}
+
+const AssocArrayObject* AssocOfCast(const Expr* cast, SimContext& ctx,
+                                    Arena& arena) {
+  static constexpr std::string_view kStandIn = "array value";
+  const ArrayTypedefType kType =
+      ArrayTypedefTypeOf(CastTypeKey(cast, ctx), ctx);
+  auto* decl = arena.Create<Stmt>();
+  decl->kind = StmtKind::kVarDecl;
+  decl->var_name = kStandIn;
+  decl->var_decl_type = *kType.element;
+  for (const Expr* dim : kType.dims)
+    decl->var_unpacked_dims.push_back(const_cast<Expr*>(dim));
+  ctx.PushScope();
+  CreateDeclAggregate(decl, DeclaredTypeWidth(*kType.element, ctx), ctx, arena);
+  AssignToNamed(kStandIn, cast->range, cast, ctx, arena);
+  const AssocArrayObject* made = ctx.FindAssocArray(kStandIn);
+  ctx.PopScope();
+  return made;
 }
 
 void CreateDeclAggregate(const Stmt* stmt, uint32_t elem_width, SimContext& ctx,

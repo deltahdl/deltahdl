@@ -1,8 +1,10 @@
 #include "simulator/eval_array_class_assoc.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -488,19 +490,25 @@ bool IsHeldByClass(const ClassMember* member) {
   return member->is_static || member->is_param;
 }
 
-namespace {
-
-bool DimNamesTypeParam(const Expr* dim, const ClassDecl* decl) {
+static bool DimNamesTypeParam(const Expr* dim, const ClassDecl* decl) {
   return dim != nullptr && dim->kind == ExprKind::kIdentifier &&
-         decl->type_param_names.count(dim->text) != 0;
+         decl != nullptr && decl->type_param_names.count(dim->text) != 0;
 }
+
+size_t LeadingAssocDims(std::span<const Expr* const> dims,
+                        const ClassDecl* decl, SimContext& ctx) {
+  const auto kOther = std::ranges::find_if_not(dims, [&](const Expr* dim) {
+    return IsAssocIndexDim(dim, ctx) || DimNamesTypeParam(dim, decl);
+  });
+  return static_cast<size_t>(kOther - dims.begin());
+}
+
+namespace {
 
 bool DeclaresAssocProperty(const ClassMember* member,
                            const ClassTypeInfo* declaring, SimContext& ctx) {
-  const std::vector<Expr*> kDims = PropertyUnpackedDims(member, declaring, ctx);
-  if (kDims.empty()) return false;
-  const Expr* dim = kDims[0];
-  return IsAssocIndexDim(dim, ctx) || DimNamesTypeParam(dim, declaring->decl);
+  return LeadingAssocDims(PropertyUnpackedDims(member, declaring, ctx),
+                          declaring->decl, ctx) > 0;
 }
 
 const ClassMember* FindAssocPropertyDecl(const ClassTypeInfo* type,

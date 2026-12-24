@@ -25,6 +25,7 @@ struct ArrayOperand {
   OperandType element = {};
   std::vector<uint32_t> sizes = {};
   const StructTypeInfo* layout = nullptr;
+  bool is_assoc = false;
 };
 
 ArrayOperand ArrayOperandOf(const Expr* operand, SimContext& ctx);
