@@ -370,7 +370,7 @@ TEST(ArrayPatternKeyElaboration,
       "  endfunction\n"
       "endpackage\n"
       "module t;\n"
-      "  localparam int Z = 0, P = 5;\n"
+      "  localparam int Z = 0, Y = 0, P = 5;\n"
       "  typedef enum {RED, GREEN} color_t;\n"
       "  int a0 [2] = '{Z: 1, 0: 2};\n"
       "  int a1 [2] = '{P: 1, 1: 2};\n"
@@ -382,15 +382,16 @@ TEST(ArrayPatternKeyElaboration,
       "  int a7 [2] = '{GREEN: 1, RED: 2};\n"
       "  int a8 [2] = '{int'(1): 1, pk::idx_t'(0): 2};\n"
       "  int a9 [2] = '{pk::idx(Z): 1, pk::idx(Z + 1): 2};\n"
+      "  int a10 [2] = '{Z: 1, Y: 2};\n"
       "endmodule\n",
       f);
   const auto& diags = f.diag.Diagnostics();
-  ExpectErrorsOn(diags, "duplicate index key '0' in array pattern", {11, 13},
-                 "10.9.1");
+  ExpectErrorsOn(diags, "duplicate index key '0' in array pattern",
+                 {11, 13, 21}, "10.9.1");
   ExpectErrorsOn(diags, "duplicate index key '1' in array pattern",
                  {14, 15, 16}, "10.9.1");
   ExpectErrorsOn(diags, "keyed array pattern does not cover all elements",
-                 {11, 12, 13, 14, 15, 16}, "10.9.1");
+                 {11, 12, 13, 14, 15, 16, 21}, "10.9.1");
   ExpectNoErrorOn(diags, {17, 18, 19, 20});
 }
 
