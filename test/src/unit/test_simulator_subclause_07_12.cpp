@@ -1,7 +1,9 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <format>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "builders_ast.h"
@@ -406,6 +408,78 @@ TEST(ArrayMethodIterator, TheIteratorOverRealsIsReal) {
                        f),
             "0.25 2.5 -1\n2.5 0.25 -1\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+constexpr std::string_view kPackageOfArrays =
+    "package p;\n"
+    "  int f[3] = '{3, 1, 2};\n"
+    "  int d[] = '{3, 1, 2};\n"
+    "  int q[$] = '{3, 1, 2};\n"
+    "  int a[int] = '{5: 4, 9: 7};\n"
+    "endpackage\n";
+
+struct PackageReduction {
+  std::string_view array;
+  std::string_view printed;
+};
+
+TEST(PackageArrayMethod, EachReductionTakesTheValuesOfItsWithClause) {
+  for (const PackageReduction& reduced :
+       {PackageReduction{.array = "f", .printed = "12 24 8 12 5\n"},
+        PackageReduction{.array = "d", .printed = "12 24 8 12 5\n"},
+        PackageReduction{.array = "a", .printed = "22 40 12 28 13\n"}}) {
+    const std::string kSource = std::format(
+        "{0}"
+        "module t;\n"
+        "  initial begin\n"
+        "    $display(\"%0d %0d %0d %0d %0d\",\n"
+        "             p::{1}.sum with (item * 2),\n"
+        "             p::{1}.product with (item + 1),\n"
+        "             p::{1}.and with (item | 8),\n"
+        "             p::{1}.or with (item * 4),\n"
+        "             p::{1}.xor with (item + 1));\n"
+        "    $display(\"%0d %0d %0d %0d %0d\",\n"
+        "             p::{1}.sum(x) with (x * 2),\n"
+        "             p::{1}.product(x) with (x + 1),\n"
+        "             p::{1}.and(x) with (x | 8),\n"
+        "             p::{1}.or(x) with (x * 4),\n"
+        "             p::{1}.xor(x) with (x + 1));\n"
+        "  end\n"
+        "endmodule\n",
+        kPackageOfArrays, reduced.array);
+    SCOPED_TRACE(kSource);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSource, f), std::format("{0}{0}", reduced.printed));
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+TEST(PackageArrayMethod, ASortOrdersByTheValuesOfItsWithClause) {
+  for (std::string_view array : {"f", "d", "q"}) {
+    const std::string kSource = std::format(
+        "{0}"
+        "module t;\n"
+        "  task show();\n"
+        "    $write(\"%0d%0d%0d \", p::{1}[0], p::{1}[1], p::{1}[2]);\n"
+        "  endtask\n"
+        "  initial begin\n"
+        "    p::{1}.sort with (-item);\n"
+        "    show();\n"
+        "    p::{1}.rsort with (-item);\n"
+        "    show();\n"
+        "    p::{1}.sort(x) with (-x);\n"
+        "    show();\n"
+        "    p::{1}.rsort(x) with (-x);\n"
+        "    show();\n"
+        "    $display;\n"
+        "  end\n"
+        "endmodule\n",
+        kPackageOfArrays, array);
+    SCOPED_TRACE(kSource);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSource, f), "321 123 321 123 \n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
 }
 
 std::string OnEveryPropertyName(const std::string& statements, SimFixture& f) {
