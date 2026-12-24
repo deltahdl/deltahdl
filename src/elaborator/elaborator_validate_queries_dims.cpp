@@ -18,8 +18,9 @@
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/generate_body_scope.h"
-#include "elaborator/iterator_scope.h"
+#include "elaborator/procedural_names.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/scoped_array_shape.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/unit_param_values.h"
 #include "parser/ast_class.h"
@@ -223,9 +224,8 @@ struct DeclaredShape {
 using ShapeMap = std::unordered_map<std::string_view, DeclaredShape>;
 
 struct PartSelectBoundsCtx {
-  const std::unordered_set<std::string_view>& signals;
   const ShapeMap& shapes;
-  const ScopeMap& scope;
+  const ProceduralNames& names;
   DiagEngine& diag;
 };
 
@@ -259,16 +259,16 @@ const std::pair<int64_t, int64_t>* GoverningRange(const DeclaredShape& shape,
 void CheckOnePartSelectBounds(const Expr* e,
                               const std::pair<int64_t, int64_t>& range,
                               const PartSelectBoundsCtx& ctx) {
-  if (ExprNamesSignal(e->index, ctx.signals) ||
-      ExprNamesSignal(e->index_end, ctx.signals)) {
+  if (ExprNamesSignal(e->index, ctx.names.variables) ||
+      ExprNamesSignal(e->index_end, ctx.names.variables)) {
     ctx.diag.Error(e->range.start,
                    "non-indexed part-select bounds shall be constant "
                    "expressions",
                    Subclause("11.5.1"));
     return;
   }
-  auto msb = ConstEvalInt(e->index, ctx.scope);
-  auto lsb = ConstEvalInt(e->index_end, ctx.scope);
+  auto msb = ConstEvalInt(e->index, ctx.names.constants);
+  auto lsb = ConstEvalInt(e->index_end, ctx.names.constants);
   if (!msb || !lsb) return;
   bool descending = range.first >= range.second;
   bool reversed = descending ? (*msb < *lsb) : (*msb > *lsb);
@@ -283,6 +283,7 @@ void CheckPartSelectNode(const Expr* e, const PartSelectBoundsCtx& ctx) {
   if (e->kind != ExprKind::kSelect || !e->index_end) return;
   if (e->is_part_select_plus || e->is_part_select_minus) return;
   auto base = FindAddressedBase(e->base);
+  if (ctx.names.locals.contains(base.name)) return;
   auto it = ctx.shapes.find(base.name);
   if (it == ctx.shapes.end()) return;
   const auto* range = GoverningRange(it->second, base.addresses);
@@ -306,21 +307,12 @@ void CheckPartSelectBoundsExpr(const Expr* e, const PartSelectBoundsCtx& ctx) {
   for (const auto* a : e->args) CheckPartSelectBoundsExpr(a, ctx);
   for (const auto* el : e->elements) CheckPartSelectBoundsExpr(el, ctx);
   if (e->with_expr == nullptr) return;
-  const ShapeMap kShapes = WithoutIterator(ctx.shapes, *e);
+  ProceduralNames names = ctx.names;
+  names.DeclareVariable(NameGiven(*e, 0, "item"));
   CheckPartSelectBoundsExpr(
       e->with_expr,
-      PartSelectBoundsCtx{ctx.signals, kShapes, ctx.scope, ctx.diag});
-}
-
-void CheckPartSelectBoundsStmt(const Stmt* s, const PartSelectBoundsCtx& ctx) {
-  if (!s) return;
-  CheckPartSelectBoundsExpr(s->lhs, ctx);
-  CheckPartSelectBoundsExpr(s->rhs, ctx);
-  CheckPartSelectBoundsExpr(s->expr, ctx);
-  CheckPartSelectBoundsExpr(s->condition, ctx);
-  CheckPartSelectBoundsExpr(s->for_cond, ctx);
-  ForEachChildStmt(
-      s, [&ctx](Stmt* const& sub) { CheckPartSelectBoundsStmt(sub, ctx); });
+      PartSelectBoundsCtx{
+          .shapes = ctx.shapes, .names = names, .diag = ctx.diag});
 }
 
 bool CollectPackedDims(const DataType& type, const ScopeMap& scope,
@@ -339,27 +331,34 @@ bool CollectPackedDims(const DataType& type, const ScopeMap& scope,
   return true;
 }
 
-void CollectProcedureNames(const ModuleDecl* decl,
-                           std::unordered_set<std::string_view>& names) {
-  for (const auto* item : decl->items) {
-    if (IsProceduralItemKind(item->kind))
-      CollectProcVariableNames(item->body, names);
-    for (const auto* s : item->func_body_stmts)
-      CollectProcVariableNames(s, names);
-    for (const auto& arg : item->func_args) names.insert(arg.name);
-  }
+void CheckPartSelectBoundsInBody(const ModuleItem& item,
+                                 const PartSelectBoundsCtx& ctx) {
+  const NamedStmtVisitor kCheck = [&ctx](const Stmt& s,
+                                         const ProceduralNames& names) {
+    const PartSelectBoundsCtx kInner{
+        .shapes = ctx.shapes, .names = names, .diag = ctx.diag};
+    for (const Expr* e : {s.lhs, s.rhs, s.expr, s.condition, s.for_cond})
+      CheckPartSelectBoundsExpr(e, kInner);
+  };
+  ForEachStmtWithNames(item.body, ctx.names, kCheck);
+  if (item.func_body_stmts.empty()) return;
+  ProceduralNames names = ctx.names;
+  for (const FunctionArg& formal : item.func_args)
+    names.DeclareVariable(formal.name);
+  ForEachStmtWithNames(item.func_body_stmts, names, kCheck);
 }
 
 }  // namespace
 
 void Elaborator::ValidatePartSelectBounds(const ModuleDecl* decl) {
-  std::unordered_set<std::string_view> signals;
+  ProceduralNames names{
+      .constants = replicate_multiplier_scope_, .variables = {}, .locals = {}};
   ShapeMap shapes;
   for (const auto* item : decl->items) {
     if (item->kind != ModuleItemKind::kVarDecl &&
         item->kind != ModuleItemKind::kNetDecl)
       continue;
-    signals.insert(item->name);
+    names.variables.insert(item->name);
     DeclaredShape shape;
     shape.unpacked_count = item->unpacked_dims.size();
     if (!CollectPackedDims(item->data_type, replicate_multiplier_scope_,
@@ -370,15 +369,13 @@ void Elaborator::ValidatePartSelectBounds(const ModuleDecl* decl) {
   }
   if (shapes.empty()) return;
 
-  CollectProcedureNames(decl, signals);
-  PartSelectBoundsCtx ctx{signals, shapes, replicate_multiplier_scope_, diag_};
+  const PartSelectBoundsCtx kCtx{
+      .shapes = shapes, .names = names, .diag = diag_};
   for (const auto* item : decl->items) {
-    CheckPartSelectBoundsExpr(item->assign_lhs, ctx);
-    CheckPartSelectBoundsExpr(item->assign_rhs, ctx);
-    CheckPartSelectBoundsExpr(item->init_expr, ctx);
-    CheckPartSelectBoundsStmt(item->body, ctx);
-    for (const auto* s : item->func_body_stmts)
-      CheckPartSelectBoundsStmt(s, ctx);
+    CheckPartSelectBoundsExpr(item->assign_lhs, kCtx);
+    CheckPartSelectBoundsExpr(item->assign_rhs, kCtx);
+    CheckPartSelectBoundsExpr(item->init_expr, kCtx);
+    CheckPartSelectBoundsInBody(*item, kCtx);
   }
 }
 
@@ -401,13 +398,6 @@ NameSet WithoutNames(NameSet visible, const NameSet& declared) {
   return visible;
 }
 
-void CollectStmtDeclaredNames(const Stmt* s, NameSet& names) {
-  if (s == nullptr) return;
-  if (s->kind == StmtKind::kVarDecl) names.insert(s->var_name);
-  ForEachChildStmt(
-      s, [&names](const Stmt* sub) { CollectStmtDeclaredNames(sub, names); });
-}
-
 void ReportSpecparamInStmt(const Stmt* s, const NameSet& visible,
                            DiagEngine& diag) {
   if (s == nullptr) return;
@@ -423,8 +413,8 @@ void ReportSpecparamInProcedure(const ModuleItem* item, const NameSet& visible,
   NameSet declared;
   for (const auto& arg : item->func_args) declared.insert(arg.name);
   for (const Stmt* s : item->func_body_stmts)
-    CollectStmtDeclaredNames(s, declared);
-  CollectStmtDeclaredNames(item->body, declared);
+    CollectProcVariableNames(s, declared);
+  CollectProcVariableNames(item->body, declared);
   const NameSet kInner = WithoutNames(visible, declared);
   for (const Stmt* s : item->func_body_stmts)
     ReportSpecparamInStmt(s, kInner, diag);

@@ -28,6 +28,7 @@
 #include "elaborator/force_lhs.h"
 #include "elaborator/iterator_scope.h"
 #include "elaborator/net_data_type.h"
+#include "elaborator/procedural_names.h"
 #include "elaborator/queue_dim.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/type_eval.h"
@@ -764,8 +765,10 @@ void CheckIndexedPartSelectWidth(const Expr* e, const ScopeMap& scope,
   if (e->kind == ExprKind::kSelect && e->base)
     CheckIndexedPartSelectWidthNode(e, scope, diag);
   ForEachExprChild(e, [&](const Expr* child) {
-    CheckIndexedPartSelectWidth(child, scope, diag);
+    if (child != e->with_expr) CheckIndexedPartSelectWidth(child, scope, diag);
   });
+  if (e->with_expr == nullptr) return;
+  CheckIndexedPartSelectWidth(e->with_expr, WithoutIterator(scope, *e), diag);
 }
 
 void CheckScalarSelectStmt(const Stmt* s, const NameSet& scalars,
@@ -794,15 +797,15 @@ void CheckRealSelectStmt(const Stmt* s, const SelectOperands& operands,
 
 void CheckIndexedPartSelectWidthStmt(const Stmt* s, const ScopeMap& scope,
                                      DiagEngine& diag) {
-  if (!s) return;
-  CheckIndexedPartSelectWidth(s->lhs, scope, diag);
-  CheckIndexedPartSelectWidth(s->rhs, scope, diag);
-  CheckIndexedPartSelectWidth(s->expr, scope, diag);
-  CheckIndexedPartSelectWidth(s->condition, scope, diag);
-  CheckIndexedPartSelectWidth(s->for_cond, scope, diag);
-  ForEachChildStmt(s, [&](const Stmt* sub) {
-    CheckIndexedPartSelectWidthStmt(sub, scope, diag);
-  });
+  const ProceduralNames kOuter{
+      .constants = scope, .variables = {}, .locals = {}};
+  ForEachStmtWithNames(
+      s, kOuter, [&](const Stmt& at, const ProceduralNames& names) {
+        for (const Expr* e :
+             {at.lhs, at.rhs, at.expr, at.condition, at.for_cond}) {
+          CheckIndexedPartSelectWidth(e, names.constants, diag);
+        }
+      });
 }
 
 bool ExprContainsIdent(const Expr* e, std::string_view name) {

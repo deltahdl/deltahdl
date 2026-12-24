@@ -145,6 +145,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/type_ref_compare_fold.cpp
     elaborator/elaborator_node_attributes.cpp
     elaborator/constant_scope.cpp
+    elaborator/procedural_names.cpp
     elaborator/implication_operator_rules.cpp
     elaborator/elaborator_items_checker_rules.cpp
     elaborator/elaborator_items_udp.cpp
