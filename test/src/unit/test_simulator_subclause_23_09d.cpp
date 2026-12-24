@@ -278,6 +278,33 @@ TEST(LocalReals, OfTheOuterVariableDoNotReachALocalInt) {
   }
 }
 
+TEST(OuterReals, DoNotReachAVariableNamedThroughAnInstance) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module leaf;\n"
+                       "  int v = 5;\n"
+                       "  real r = 1.5;\n"
+                       "  byte b = 126;\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  real v = 0.5;\n"
+                       "  int r = 7;\n"
+                       "  int whole, wrapped;\n"
+                       "  real part;\n"
+                       "  leaf u();\n"
+                       "  initial begin\n"
+                       "    whole = (u.v /= 2);\n"
+                       "    part = (u.r += 1);\n"
+                       "    wrapped = (u.b += 4);\n"
+                       "    $display(\"%0d %g %0d\", whole, part, wrapped);\n"
+                       "    $display(\"%0d %g %0d\", u.v, u.r, u.b);\n"
+                       "    $display(\"%g %0d\", v, r);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 2.5 -126\n2 2.5 -126\n0.5 7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(LocalReals, AndEnumerationsOfANestedBlockLeaveTheOuterBlocksInts) {
   constexpr std::string_view kBody =
       "    automatic int r = 5;\n"
