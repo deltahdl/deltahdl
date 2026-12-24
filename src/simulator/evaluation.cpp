@@ -26,6 +26,7 @@
 #include "simulator/eval_instance_task.h"
 #include "simulator/evaluation_internal.h"
 #include "simulator/instance_bindings.h"
+#include "simulator/operand_type.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
@@ -621,15 +622,6 @@ static Logic4Vec EvalBinaryDispatch(const Expr* expr, SimContext& ctx,
   return EvalBinaryExpr(expr, ctx, arena, context_width, unsigned_context);
 }
 
-static Logic4Vec EvalMinTypMax(const Expr* expr, SimContext& ctx, Arena& arena,
-                               uint32_t context_width) {
-  const DelayMode kMode = ctx.GetDelayMode();
-  const Expr* chosen = expr->condition;
-  if (kMode == DelayMode::kMin) chosen = expr->lhs;
-  if (kMode == DelayMode::kMax) chosen = expr->rhs;
-  return EvalExpr(chosen, ctx, arena, context_width);
-}
-
 Logic4Vec FillUnbasedUnsized(const Logic4Vec& v, uint32_t width, Arena& arena) {
   uint64_t af = (v.nwords > 0 && (v.words[0].aval & 1U)) ? ~uint64_t{0} : 0;
   uint64_t bf = (v.nwords > 0 && (v.words[0].bval & 1U)) ? ~uint64_t{0} : 0;
@@ -716,7 +708,8 @@ Logic4Vec EvalExprInContext(const Expr* expr, SimContext& ctx, Arena& arena,
     case ExprKind::kTagged:
       return EvalTaggedExpr(expr, ctx, arena, context_width);
     case ExprKind::kMinTypMax:
-      return EvalMinTypMax(expr, ctx, arena, context_width);
+      return EvalExprInContext(TypedOperand(expr, ctx), ctx, arena,
+                               context_width, unsigned_context);
     default:
       return MakeLogic4Vec(arena, 1);
   }

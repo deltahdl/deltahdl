@@ -1,14 +1,22 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <format>
 #include <string>
+#include <string_view>
+#include <utility>
 
 #include "builders_ast.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
+#include "helpers_array_method_places.h"
+#include "helpers_class_object.h"
 #include "helpers_scheduler.h"
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
+#include "simulator/class_object.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer.h"
 
@@ -445,6 +453,183 @@ TEST(ExpressionTypePropagationSim, UnsignedOperandPropagatesItsTypeDown) {
                  "endmodule\n",
                  f),
       "1f f2 f1 1f 10 ff 0f 10 1e 0f fe xx 12 00 fd xx xx xx 01 02 ff 02\n");
+}
+
+struct SumBesideOperand {
+  std::string_view type;
+  std::string_view in_module;
+  std::string_view in_method;
+};
+
+std::string SumsWith(std::string_view list) {
+  std::string text;
+  for (size_t at = 0; at < list.size();) {
+    const size_t kEnd = std::min(list.find(';', at), list.size());
+    const std::string_view kOperand = list.substr(at, kEnd - at);
+    text += std::format(
+        "    r = (a + b) + {0}; $write(\"%0d\", r);\n"
+        "    r = {0} + (a + b); $display(\" %0d\", r);\n",
+        kOperand);
+    at = kEnd + 1;
+  }
+  return text;
+}
+
+std::string RunSums(const SumBesideOperand& sums, SimFixture& f) {
+  constexpr std::string_view kDesign =
+      "package pk; TYPE v = 1; endpackage\n"
+      "interface bus; TYPE v = 1; endinterface\n"
+      "module leaf; TYPE v = 1; endmodule\n"
+      "typedef logic signed [7:0] sb;\n"
+      "class C;\n"
+      "  typedef TYPE own_t;\n"
+      "  byte a = -1, b = -1;\n"
+      "  int r;\n"
+      "  TYPE p = 1;\n"
+      "  own_t o = 1;\n"
+      "  static TYPE sp = 1;\n"
+      "  TYPE arr [2] = '{1, 1};\n"
+      "  sb [1:0] parts = 16'h0101;\n"
+      "  function TYPE f(); return 1; endfunction\n"
+      "  function void own();\n"
+      "IN_METHOD  endfunction\n"
+      "endclass\n"
+      "class D #(type T = int);\n"
+      "  byte a = -1, b = -1;\n"
+      "  int r;\n"
+      "  T t = 1;\n"
+      "  function void own();\n"
+      "IN_GENERIC  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  typedef struct { int n; TYPE v; TYPE arr [2]; sb [1:0] parts; } rec;\n"
+      "  parameter int ONE = 1;\n"
+      "  byte a = -1, b = -1;\n"
+      "  int r;\n"
+      "  TYPE q [$] = '{1}, aa [string], grid [2][2], rows [$][$];\n"
+      "  sb [1:0] held [$];\n"
+      "  string text = \"\\001\";\n"
+      "  rec s;\n"
+      "  C h = new;\n"
+      "  D #(TYPE) d = new;\n"
+      "  leaf u();\n"
+      "  bus i();\n"
+      "  for (genvar g = 0; g < 2; g++) begin : gen\n"
+      "    TYPE v = 1;\n"
+      "  end\n"
+      "  initial #1 begin\n"
+      "    automatic TYPE local_row [2], local_grid [2][2];\n"
+      "    aa[\"k\"] = 1;\n"
+      "    grid[1][0] = 1;\n"
+      "    rows.push_back('{1});\n"
+      "    held.push_back(16'h0101);\n"
+      "    local_row[1] = 1;\n"
+      "    local_grid[0][1] = 1;\n"
+      "    s.v = 1;\n"
+      "    s.arr[1] = 1;\n"
+      "    s.parts = 16'h0101;\n"
+      "IN_MODULE    h.own();\n"
+      "    d.own();\n"
+      "  end\n"
+      "endmodule\n";
+  std::string design(kDesign);
+  design = EveryMarkReplaced(design, "IN_METHOD", SumsWith(sums.in_method));
+  design = EveryMarkReplaced(design, "IN_GENERIC", SumsWith("t;this.t"));
+  design = EveryMarkReplaced(design, "IN_MODULE", SumsWith(sums.in_module));
+  return RunCapture(EveryMarkReplaced(design, "TYPE", sums.type), f);
+}
+
+std::string LineTimes(std::string_view line, size_t count) {
+  std::string lines;
+  for (size_t i = 0; i < count; ++i) lines += line;
+  return lines;
+}
+
+constexpr std::string_view kTypedInAModule =
+    "q[0];aa[\"k\"];grid[1][0];rows[0][0];s.v;s.arr[1];h.p;h.o;h.sp;C::sp;"
+    "h.arr[1];h.f();h.f;u.v;i.v;gen[1].v;gen[ONE].v;pk::v;"
+    "(pk::v : pk::v : pk::v);local_row[1];local_grid[0][1]";
+constexpr std::string_view kTypedInAMethod =
+    "p;o;sp;arr[1];this.p;this.arr[1];f()";
+
+size_t Listed(std::string_view list) {
+  return static_cast<size_t>(std::ranges::count(list, ';')) + 1;
+}
+
+TEST(ExpressionTypePropagationSim, AnUnsignedOperandOfAnyFormMakesTheSumSo) {
+  SimFixture f;
+  EXPECT_EQ(RunSums({.type = "byte unsigned",
+                     .in_module = kTypedInAModule,
+                     .in_method = kTypedInAMethod},
+                    f),
+            LineTimes("511 511\n",
+                      Listed(kTypedInAModule) + Listed(kTypedInAMethod) + 2));
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ExpressionTypePropagationSim, ASignedOperandOfAnyFormLeavesTheSumSo) {
+  SimFixture f;
+  EXPECT_EQ(RunSums({.type = "byte",
+                     .in_module = kTypedInAModule,
+                     .in_method = kTypedInAMethod},
+                    f),
+            LineTimes("-1 -1\n",
+                      Listed(kTypedInAModule) + Listed(kTypedInAMethod) + 2));
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ExpressionTypePropagationSim, ASelectWithinASignedOperandIsUnsigned) {
+  constexpr std::string_view kParts =
+      "q[0][0];q[0][1:0];h.p[0];h.p[1:0];s.v[0];u.v[0];(a inside {-1});"
+      "h.parts[7:0];held[0][7:0]";
+  SimFixture f;
+  EXPECT_EQ(
+      RunSums({.type = "byte", .in_module = kParts, .in_method = "p[0]"}, f),
+      LineTimes("511 511\n", Listed(kParts) + 1) + LineTimes("-1 -1\n", 2));
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ExpressionTypePropagationSim, AnElementOfANamedSignedTypeIsSigned) {
+  constexpr std::string_view kElements =
+      "held[0][0];h.parts[0];s.parts[1];text[0]";
+  SimFixture f;
+  EXPECT_EQ(
+      RunSums({.type = "byte", .in_module = kElements, .in_method = "parts[1]"},
+              f),
+      LineTimes("-1 -1\n", Listed(kElements) + 3));
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ExpressionTypePropagationSim, AMinTypMaxOperandTakesTheChosenValuesType) {
+  constexpr const char* kSource =
+      "module t;\n"
+      "  byte a = -1, b = -1;\n"
+      "  byte unsigned u = 1;\n"
+      "  int r, s;\n"
+      "  initial begin\n"
+      "    r = (a + b) + (u : a : a);\n"
+      "    s = (a : a + b : a) + u;\n"
+      "    $display(\"%0d %0d\", r, s);\n"
+      "  end\n"
+      "endmodule\n";
+  for (const auto& [kMode, kShown] : {std::pair{DelayMode::kMin, "511 256\n"},
+                                      std::pair{DelayMode::kTyp, "-3 511\n"},
+                                      std::pair{DelayMode::kMax, "-3 256\n"}}) {
+    SimFixture f;
+    f.ctx.SetDelayMode(kMode);
+    EXPECT_EQ(RunCapture(kSource, f), kShown);
+  }
+}
+
+TEST(ExpressionTypePropagationSim, APropertyOfAnUndeclaredClassKeepsItsValue) {
+  SimFixture f;
+  ClassObject* object = MakeObj(f, MakeClassType(f, "C", {"p"})).second;
+  object->properties["p"] = MakeLogic4VecVal(f.arena, 32, 3);
+  f.ctx.PushThis(object);
+  const Expr* sum = MakeBinary(f.arena, TokenKind::kPlus, MakeId(f.arena, "p"),
+                               MakeId(f.arena, "p"));
+  EXPECT_EQ(EvalExpr(sum, f.ctx, f.arena).ToUint64(), 6u);
+  f.ctx.PopThis();
 }
 
 }  // namespace

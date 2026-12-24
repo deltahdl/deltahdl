@@ -88,6 +88,8 @@ bool InitStaticClassAssocProperty(const ClassTypeInfo* info,
 
 const ClassTypeInfo* DeclaredClassOfHandle(const Expr* side, SimContext& ctx);
 
+const ClassTypeInfo* ClassNamedByScope(const Expr* scope, SimContext& ctx);
+
 bool NamesSuper(const Expr* side);
 
 bool NamesTheRunningObject(const Expr* side);

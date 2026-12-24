@@ -6,10 +6,12 @@
 #include "common/arena.h"
 #include "common/types.h"
 #include "elaborator/type_eval.h"
+#include "elaborator/value_kind.h"
 #include "parser/ast_expr.h"
 #include "simulator/class_object.h"
 #include "simulator/evaluation.h"
 #include "simulator/evaluation_internal.h"
+#include "simulator/operand_type.h"
 #include "simulator/pattern_match.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -21,6 +23,7 @@ namespace {
 
 struct BranchType {
   bool is_real;
+  bool is_string;
   bool is_signed;
   uint32_t width;
 };
@@ -31,14 +34,16 @@ struct BranchContext {
 };
 
 BranchType TypeOfBranch(const Expr* branch, SimContext& ctx) {
-  return {SimSelfReal(branch, ctx), SimSelfSigned(branch, ctx),
-          SimSelfWidth(branch, ctx)};
+  const ValueKind kKind = SimSelfKind(branch, ctx);
+  return {kKind == ValueKind::kReal, kKind == ValueKind::kString,
+          SimSelfSigned(branch, ctx), SimSelfWidth(branch, ctx)};
 }
 
 BranchContext ContextOfBranches(const BranchType& first,
                                 const BranchType& second,
                                 const BranchContext& outer) {
   if (first.is_real || second.is_real) return {};
+  if (first.is_string || second.is_string) return {};
   return {outer.width,
           outer.is_unsigned || !first.is_signed || !second.is_signed};
 }
@@ -88,9 +93,16 @@ std::optional<Logic4Vec> NonintegralDefault(const Expr* operand,
   return StructDefault(*layout, arena);
 }
 
+Logic4Vec StringValue(const std::string& text, Arena& arena) {
+  Logic4Vec value = StringToLogic4Vec(arena, text);
+  value.is_string = true;
+  return value;
+}
+
 Logic4Vec ChosenBranch(Logic4Vec chosen, const BranchType& other,
                        const BranchContext& context, Arena& arena) {
   if (chosen.is_real || chosen.is_string) return chosen;
+  if (other.is_string) return StringValue(Logic4VecToString(chosen), arena);
   if (other.is_real) return MakeRealVec(arena, RealValueOf(chosen), 64);
   const uint32_t kWidth = std::max({chosen.width, other.width, context.width});
   if (chosen.width == kWidth) return chosen;
@@ -101,9 +113,7 @@ Logic4Vec MergedStrings(const Logic4Vec& first, const Logic4Vec& second,
                         Arena& arena) {
   const std::string kFirst = Logic4VecToString(first);
   const bool kEqual = kFirst == Logic4VecToString(second);
-  Logic4Vec result = StringToLogic4Vec(arena, kEqual ? kFirst : "");
-  result.is_string = true;
-  return result;
+  return StringValue(kEqual ? kFirst : "", arena);
 }
 
 Logic4Vec MergedBranches(Logic4Vec first, Logic4Vec second,

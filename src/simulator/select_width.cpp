@@ -95,8 +95,8 @@ static size_t AssocDimCount(const AssocArrayObject& aa) {
   return aa.elements_are_queues ? aa.nested_queue_levels + 2 : 1;
 }
 
-static std::optional<size_t> UnpackedDimsNamed(std::string_view name,
-                                               SimContext& ctx) {
+std::optional<size_t> UnpackedDimsNamed(std::string_view name,
+                                        SimContext& ctx) {
   if (const QueueObject* q = ctx.FindQueue(name)) return QueueDimCount(*q);
   if (const AssocArrayObject* aa = ctx.FindAssocArray(name))
     return AssocDimCount(*aa);

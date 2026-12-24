@@ -261,6 +261,7 @@ ValueKind KindOfBinary(const Expr* e, const LeafKind& leaf) {
 }
 
 ValueKind KindOfUnary(const Expr* e, const LeafKind& leaf) {
+  if (e->op == TokenKind::kBang) return ValueKind::kIntegral;
   ValueKind operand = KindOfOperands(e->lhs, leaf);
   if (operand == ValueKind::kUnknown || operand == ValueKind::kReal) {
     return operand;

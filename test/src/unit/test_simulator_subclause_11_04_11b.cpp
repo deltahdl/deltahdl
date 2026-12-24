@@ -1,10 +1,15 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cstddef>
+#include <format>
 #include <string>
+#include <string_view>
 
 #include "builders_ast.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
+#include "helpers_array_method_places.h"
 #include "helpers_eval_op.h"
 #include "helpers_reported_error.h"
 #include "helpers_scheduler.h"
@@ -702,6 +707,210 @@ TEST(ConditionalOperatorSim, AnOperandWiderThanItsTargetKeepsItsHighBits) {
                        f),
             "b\n2\nx01x\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+struct UnchosenOperands {
+  std::string_view chosen;
+  std::string_view shown;
+  std::string_view in_module;
+  std::string_view in_method;
+};
+
+std::string ShownInEachPosition(const UnchosenOperands& operands,
+                                std::string_view list) {
+  std::string text;
+  for (size_t at = 0; at < list.size();) {
+    const size_t kEnd = std::min(list.find(';', at), list.size());
+    const std::string_view kOperand = list.substr(at, kEnd - at);
+    const std::string kFirst =
+        std::format("(1 ? {} : {})", operands.chosen, kOperand);
+    const std::string kSecond =
+        std::format("(0 ? {} : {})", kOperand, operands.chosen);
+    text += std::format(
+        "    $display({});\n",
+        EveryMarkReplaced(
+            EveryMarkReplaced(std::string(operands.shown), "@1", kFirst), "@2",
+            kSecond));
+    at = kEnd + 1;
+  }
+  return text;
+}
+
+std::string UnchosenOperandDesign(const UnchosenOperands& operands,
+                                  std::string_view type,
+                                  std::string_view value) {
+  constexpr std::string_view kDesign =
+      "package pk;\n"
+      "  TYPE v = VALUE;\n"
+      "  parameter TYPE P = VALUE;\n"
+      "endpackage\n"
+      "interface bus; TYPE v = VALUE; endinterface\n"
+      "module leaf; TYPE v = VALUE; endmodule\n"
+      "class base; TYPE inherited = VALUE; endclass\n"
+      "class C #(parameter TYPE H = VALUE) extends base;\n"
+      "  typedef TYPE own_t;\n"
+      "  localparam TYPE L = VALUE;\n"
+      "  TYPE p = VALUE;\n"
+      "  own_t o = VALUE;\n"
+      "  static TYPE sp = VALUE;\n"
+      "  TYPE arr [2];\n"
+      "  TYPE q [$];\n"
+      "  C next;\n"
+      "  function TYPE f(); return p; endfunction\n"
+      "  function void own();\n"
+      "IN_METHOD  endfunction\n"
+      "endclass\n"
+      "class D #(type T = int);\n"
+      "  T t;\n"
+      "  function void own();\n"
+      "IN_GENERIC  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  typedef TYPE named_t;\n"
+      "  typedef struct { int n; TYPE v; TYPE arr [2]; TYPE q [$]; } rec;\n"
+      "  parameter int ONE = 1;\n"
+      "  TYPE x = VALUE;\n"
+      "  TYPE fixed [2], grid [2][3], dyn [] = '{VALUE}, q [$] = '{VALUE};\n"
+      "  TYPE aa [string], deep [string][int], rows [$][$], fq [2][$];\n"
+      "  rec s, rs [$];\n"
+      "  C h = new, none;\n"
+      "  D #(TYPE) d = new;\n"
+      "  leaf u();\n"
+      "  bus i();\n"
+      "  for (genvar g = 0; g < 2; g++) begin : gen\n"
+      "    TYPE v = VALUE;\n"
+      "  end\n"
+      "  function TYPE f(); return x; endfunction\n"
+      "  initial #1 begin\n"
+      "IN_MODULE    h.own();\n"
+      "    d.own();\n"
+      "  end\n"
+      "endmodule\n";
+  std::string design(kDesign);
+  design = EveryMarkReplaced(design, "IN_METHOD",
+                             ShownInEachPosition(operands, operands.in_method));
+  design = EveryMarkReplaced(design, "IN_GENERIC",
+                             ShownInEachPosition(operands, "t;this.t"));
+  design = EveryMarkReplaced(design, "IN_MODULE",
+                             ShownInEachPosition(operands, operands.in_module));
+  design = EveryMarkReplaced(design, "TYPE", type);
+  return EveryMarkReplaced(design, "VALUE", value);
+}
+
+constexpr std::string_view kNamedInAModule =
+    "x;pk::v;pk::P;u.v;i.v;gen[1].v;gen[ONE].v;$root.t.x;fixed[1];grid[1][2];"
+    "dyn[0];q[0];aa[\"k\"];deep[\"k\"][1];rows[0][0];fq[1][0];s.v;s.arr[1];"
+    "s.q[0];rs[0].v;h.p;h.o;h.inherited;h.arr[1];h.q[0];C#()::sp;h.sp;"
+    "none.p;none.next.p;none.next.arr[0];f();h.f();none.f();h.f;none.f;q.pop_"
+    "front();"
+    "rows[0].pop_back();(x : x : x);named_t'(x)";
+constexpr std::string_view kNamedInAMethod =
+    "p;o;inherited;sp;arr[1];q[0];H;L;this.p;this.arr[0];super.inherited;"
+    "next.p;f();this.f()";
+
+size_t OperandCount(std::string_view list) {
+  return static_cast<size_t>(std::ranges::count(list, ';')) + 1;
+}
+
+std::string LineForEach(std::string_view line,
+                        const UnchosenOperands& operands) {
+  const size_t kLines =
+      OperandCount(operands.in_module) + OperandCount(operands.in_method) + 2;
+  std::string lines;
+  for (size_t i = 0; i < kLines; ++i) lines += line;
+  return lines;
+}
+
+void ExpectEveryLine(std::string_view line, const UnchosenOperands& operands,
+                     std::string_view type, std::string_view value) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(UnchosenOperandDesign(operands, type, value), f),
+            LineForEach(line, operands));
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ConditionalOperatorSim, ALiteralChosenBesideAStringIsAString) {
+  constexpr UnchosenOperands kStrings = {
+      .chosen = "\"b\"",
+      .shown = "\"%b%b\", @1 < \"abc\", @2 < \"abc\"",
+      .in_module = kNamedInAModule,
+      .in_method = kNamedInAMethod};
+  ExpectEveryLine("00\n", kStrings, "string", "\"wxyz\"");
+  constexpr UnchosenOperands kStringResults = {
+      .chosen = "\"b\"",
+      .shown = "\"%b%b\", @1 < \"abc\", @2 < \"abc\"",
+      .in_module =
+          "x.toupper();x.substr(0, 1);x.tolower;$sformatf(\"%0d\", 1);"
+          "{x, \"c\"};{\"c\", x};{2{x}};string'(24'h616263);"
+          "(ONE ? x : \"c\");(ONE ? \"c\" : x);{\"c\", h.p}",
+      .in_method = "p.toupper();{p, \"c\"}"};
+  ExpectEveryLine("00\n", kStringResults, "string", "\"wxyz\"");
+}
+
+TEST(ConditionalOperatorSim, ALiteralChosenBesideAnIntegralValueIsIntegral) {
+  constexpr UnchosenOperands kVectors = {
+      .chosen = "\"b\"",
+      .shown = "\"%b%b\", @1 < \"abc\", @2 < \"abc\"",
+      .in_module =
+          "x;h.p;s.v;q[0];f();{x, \"c\"};{2{x}};$bits(x);ONE;"
+          "(ONE ? x : \"c\");none.p;"
+          "q.size();d.t;d.t[0]",
+      .in_method = "p;H;f()"};
+  ExpectEveryLine("11\n", kVectors, "int", "5");
+}
+
+TEST(ConditionalOperatorSim, AnEnumNamesTypeIsStringThoughUnchosen) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class C;\n"
+                 "  typedef enum {UP, DOWN} way;\n"
+                 "  function string name(); return \"wxyz\"; endfunction\n"
+                 "  function int len(); return 7; endfunction\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  typedef enum {RED, BLUE} color;\n"
+                 "  color c = BLUE;\n"
+                 "  int n = 3;\n"
+                 "  C h = new;\n"
+                 "  initial begin\n"
+                 "    $display(\"%b\", (1 ? \"b\" : c.name()) < \"abc\");\n"
+                 "    $display(\"%b\", (1 ? \"b\" : h.name()) < \"abc\");\n"
+                 "    $display(\"%b\", (1 ? \"b\" : h.name) < \"abc\");\n"
+                 "    $display(\"%b\", (1 ? \"b\" : h.len()) < \"abc\");\n"
+                 "    $display(\"%b\", (1 ? \"b\" : C::DOWN) < \"abc\");\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "0\n0\n0\n1\n1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ConditionalRealResult, AnIntegralChosenBesideARealIsReal) {
+  constexpr UnchosenOperands kReals = {
+      .chosen = "5",
+      .shown = "\"%0.1f %0.1f\", @1 / 2, @2 / 2",
+      .in_module = kNamedInAModule,
+      .in_method = kNamedInAMethod};
+  ExpectEveryLine("2.5 2.5\n", kReals, "real", "1.5");
+  constexpr UnchosenOperands kRealResults = {
+      .chosen = "5",
+      .shown = "\"%0.1f %0.1f\", @1 / 2, @2 / 2",
+      .in_module =
+          "-x;(-h.p);x + 1;1 - s.v;real'(ONE);shortreal'(1);2ns;"
+          "$sqrt(4.0);(ONE ? 1 : x);(ONE ? x : 1)",
+      .in_method = "-p;p * 2"};
+  ExpectEveryLine("2.5 2.5\n", kRealResults, "real", "1.5");
+}
+
+TEST(ConditionalRealResult, AnIntegralChosenBesideAnIntegralIsIntegral) {
+  constexpr UnchosenOperands kIntegers = {
+      .chosen = "5",
+      .shown = "\"%0.1f %0.1f\", @1 / 2, @2 / 2",
+      .in_module =
+          "x;-x;h.p;s.v;f();int'(1.5);!1.5;1 + !1.5;(ONE ? 1 : x);"
+          "$rtoi(1.5)",
+      .in_method = "p;f();!1.5"};
+  ExpectEveryLine("2.0 2.0\n", kIntegers, "int", "3");
 }
 
 }  // namespace

@@ -182,11 +182,16 @@ ClassObject* HandleSideObject(const Expr* side, SimContext& ctx, Arena& arena) {
   return ctx.GetClassObject(EvalExpr(side, ctx, arena).ToUint64());
 }
 
+const ClassTypeInfo* ClassNamedByScope(const Expr* scope, SimContext& ctx) {
+  Arena& arena = ctx.GetArena();
+  const ClassTypeInfo* cls = ScopeNamedSpecialization(scope, ctx, arena);
+  return cls != nullptr ? cls : ctx.FindClassType(ScopedClassKey(scope, arena));
+}
+
 static const ClassTypeInfo* DeclaredClassOfScopedHandle(const Expr* side,
                                                         SimContext& ctx) {
   Arena& arena = ctx.GetArena();
-  const ClassTypeInfo* cls = ScopeNamedSpecialization(side->lhs, ctx, arena);
-  if (cls == nullptr) cls = ctx.FindClassType(ScopedClassKey(side->lhs, arena));
+  const ClassTypeInfo* cls = ClassNamedByScope(side->lhs, ctx);
   return ctx.FindClassType(
       cls != nullptr
           ? PropertyClassName(nullptr, cls, side->rhs->text, ctx)

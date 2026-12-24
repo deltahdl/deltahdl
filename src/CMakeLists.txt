@@ -779,6 +779,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/monitor_member_watch.cpp
     simulator/evaluation_ops.cpp
     simulator/evaluation_self_type.cpp
+    simulator/operand_type.cpp
     simulator/wide_arith.cpp
     simulator/class_enum_members.cpp
     simulator/class_property_type.cpp

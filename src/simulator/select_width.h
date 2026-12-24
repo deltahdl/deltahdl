@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 #include "common/packed_range.h"
@@ -20,6 +21,8 @@ struct SelectedShape {
   std::vector<PackedRange> packed = {};
   bool is_string = false;
 };
+
+std::optional<size_t> UnpackedDimsNamed(std::string_view name, SimContext& ctx);
 
 std::optional<SelectedShape> ClassPropertyShape(const Expr* root,
                                                 SimContext& ctx);
