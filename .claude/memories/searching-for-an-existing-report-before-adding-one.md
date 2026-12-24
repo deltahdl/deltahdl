@@ -14,4 +14,4 @@ Before concluding that deltahdl does not report something, search the whole of `
 
 **Why:** fixing a rule that is already reported adds a second diagnostic for one construct, which breaks the existing tests of the first and costs a red run and a revert.
 
-**How to apply:** for every candidate "not reported" finding, grep for the rule's key words and for an existing test of the shape before writing a fix ([a-finding-goes-in-the-first-push-that-can-take-it](a-finding-goes-in-the-first-push-that-can-take-it.md)). If a report exists, the case is no finding once a test shows it. See [verifying-through-ci](verifying-through-ci.md).
+**How to apply:** for every candidate "not reported" finding, grep for the rule's key words and for an existing test of the shape before writing a fix ([finish-what-is-started](finish-what-is-started.md)). If a report exists, the case is no finding once a test shows it. See [verifying-through-ci](verifying-through-ci.md).

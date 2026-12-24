@@ -288,43 +288,43 @@ def test_the_gaps_are_the_sole_job_only_once_every_other_job_passes(
     assert red_runs.sole_job(gaps("delta::Area", others=others)) == told
 
 
-@pytest.mark.parametrize(
-    "held",
-    [
-        red_runs.batch_problems,
-        lambda root: [red_runs.sole_job(root)],
-    ],
-)
-def test_the_next_batch_waits_for_an_issue_that_is_not_settled(
-    owing: Callable[[str], str], repository: Path, held: Callable[[Path], list[str]]
-) -> None:
-    sha = owing("OPEN")
-    assert held(repository)[0].startswith(f"{rules.SETTLE_RULES} The 1 left: #5 ({sha[:9]}).")
-
-
-def test_a_push_of_a_batch_waits_for_an_issue_that_is_not_settled(
-    owing: Callable[[str], str], repository: Path, git: Callable[..., str]
-) -> None:
-    owing("OPEN")
-    (repository / "src/main.cpp").write_text("int main() { return 1; }\n")
-    git(repository, "commit", "--quiet", "--all", "--message", "Test Area")
-    assert red_runs.problems(repository, [""], "")[0].startswith(rules.SETTLE_RULES)
-
-
-def test_the_next_batch_begins_once_every_issue_is_settled(
+def test_the_next_batch_begins_once_the_last_push_is_judged(
     owing: Callable[[str], str], repository: Path
 ) -> None:
-    owing("CLOSED")
+    owing("OPEN")
     assert not red_runs.batch_problems(repository)
 
 
+@pytest.mark.parametrize(
+    "held",
+    [
+        lambda root: red_runs.batch_problems(root)[0],
+        red_runs.sole_job,
+    ],
+)
 def test_the_next_batch_waits_for_the_verdict_of_the_last_push(
-    gaps: Callable[..., Path], git: Callable[..., str]
+    unjudged: str, repository: Path, held: Callable[[Path], str]
 ) -> None:
-    root = gaps("delta::Area")
-    git(root, "push", "--quiet", "origin", "main")
-    latest = git(root, "rev-parse", "HEAD").strip()
-    assert f"judge_run.py {latest} first" in red_runs.batch_problems(root)[0]
+    assert f"judge_run.py {unjudged} first" in held(repository)
+
+
+def test_a_push_of_a_batch_waits_for_the_verdict_of_the_last_push(
+    unjudged: str, repository: Path, git: Callable[..., str]
+) -> None:
+    (repository / "src/main.cpp").write_text("int main() { return 1; }\n")
+    git(repository, "commit", "--quiet", "--all", "--message", "Test Area")
+    assert f"judge_run.py {unjudged} first" in red_runs.problems(repository, [""], "")[0]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"), [(None, None), ("{}", None), (f'{{"green": "{SHA}"}}', SHA)]
+)
+def test_the_last_push_whose_run_passed_is_read_from_the_record(
+    work: Path, text: str | None, expected: str | None
+) -> None:
+    if text is not None:
+        (work / ".git/judge_run.json").write_text(text)
+    assert red_runs.green(work) == expected
 
 
 @pytest.mark.parametrize(
@@ -497,11 +497,8 @@ def test_a_push_waits_for_a_run_it_would_cancel(
     assert "would cancel run 7 of notes" in red_runs.problems(repository, [""], "")[0]
 
 
-@pytest.mark.usefixtures("ci_runs")
-def test_no_batch_waits_for_the_issues_while_a_run_is_watched(
-    owing: Callable[[str], str], repository: Path
-) -> None:
-    owing("OPEN")
+@pytest.mark.usefixtures("unjudged", "ci_runs")
+def test_no_batch_waits_for_a_verdict_while_its_run_is_watched(repository: Path) -> None:
     assert not red_runs.batch_problems(repository)
 
 

@@ -18,4 +18,4 @@ When one issue holds others up, every issue it holds is linked to it with GitHub
 
 `autopilot.py show` reads these links too. When every issue left in its list is blocked by an open issue labelled 'needs decision' whose body shows the research behind it ([[a-question-the-rules-answer-is-not-a-decision]]), or by one with a skipped label, it says that all of the work waits on a person, and autopilot is stopped.
 
-Related: [[a-finding-goes-in-the-first-push-that-can-take-it]], [[one-question-at-a-time]].
+Related: [[finish-what-is-started]], [[one-question-at-a-time]].

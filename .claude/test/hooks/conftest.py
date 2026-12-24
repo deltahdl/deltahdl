@@ -124,8 +124,8 @@ def fixture_program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable
     return write
 
 
-@pytest.fixture()
-def owing(
+@pytest.fixture(name="owing")
+def fixture_owing(
     repository: Path, git: Callable[..., str], program: Callable[[str, str], Path]
 ) -> Callable[[str], str]:
     def leave(state: str) -> str:
@@ -133,13 +133,22 @@ def owing(
         git(repository, "commit", "--quiet", "--all", "--message", "Change it\n\nRefs #5")
         git(repository, "push", "--quiet", "origin", "main")
         sha = git(repository, "rev-parse", "HEAD").strip()
-        issue = {"state": state, "body": "", "labels": {"nodes": []}}
+        issue = {"state": state, "labels": {"nodes": []}, "blockedBy": {"nodes": []}}
         program("gh", f"print({json.dumps(json.dumps({'data': {'repository': {'i5': issue}}}))})")
         gap = {"name": "Area", "said": "assert-coverage-unit-tests: line 3", "charged": sha}
-        (repository / ".git/judge_run.json").write_text(json.dumps({"sha": sha, "stops": [gap]}))
+        record = {"sha": sha, "green": sha, "stops": [gap]}
+        (repository / ".git/judge_run.json").write_text(json.dumps(record))
         return sha
 
     return leave
+
+
+@pytest.fixture()
+def unjudged(owing: Callable[[str], str], repository: Path, git: Callable[..., str]) -> str:
+    owing("OPEN")
+    git(repository, "commit", "--quiet", "--allow-empty", "--message", "Change nothing")
+    git(repository, "push", "--quiet", "origin", "main")
+    return git(repository, "rev-parse", "HEAD").strip()
 
 
 @pytest.fixture(name="clauses")

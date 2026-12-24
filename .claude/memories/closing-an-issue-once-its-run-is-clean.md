@@ -12,7 +12,7 @@ metadata:
 
 An issue is closed by hand as soon as CI has shown the problem it holds solved, and not before. `.claude/scripts/judge_run.py` decides whether a run is clean, and the rules shown at `gh issue close` give the steps. This note holds what neither says:
 
-- Only its own problem holds an issue open. Work left once that problem is solved, such as the gaps a new gate reports, is another problem: it waits in the open issue that lists it, or is filed ([[a-finding-goes-in-the-first-push-that-can-take-it]]). A closing condition in the body that names such work is cut when the issue is closed.
+- Only its own problem holds an issue open. Work left once that problem is solved, such as the gaps a new gate reports, is another problem: it waits in the open issue that lists it, or is filed ([[finish-what-is-started]]). A closing condition in the body that names such work is cut when the issue is closed.
 - An open issue found with its problem already shown solved is closed then and there, its comment naming the commits that solved it and the run that showed it.
 - A red run whose every failure is on lines another open issue lists does not hold an issue whose own cases the run did check.
 - When a second push had to mend the run, the closing comment names the commits of both.

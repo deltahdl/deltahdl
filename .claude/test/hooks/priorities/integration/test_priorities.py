@@ -1,4 +1,5 @@
 import json
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,7 @@ WORK = "python3 .claude/scripts/lrm.py work"
 OUTSIDE = "Work outside src/, lib/cpp/ and test/src/ comes first, and this is open: "
 FAILS = "What fails in deltahdl.yml comes before tasks and autopilot, and this fails: "
 TASKS = "The tasks in the task list come before autopilot, and these are open: "
+STARTED = "What is started is finished before anything new"
 PUSH = "All of that is committed and can go out, so push it now"
 UNIT = "assert-coverage-unit-tests: line 3"
 
@@ -133,6 +135,77 @@ def test_work_on_deltahdl_names_an_open_task_or_its_issue(
     task(3, "Mend #70")
     task(4, "Mend #72", "completed")
     assert bool(ask("Bash", f"{WORK} --for {name} 6.18")) is (name == "72")
+
+
+@pytest.mark.parametrize(
+    ("name", "state", "expected"),
+    [
+        ("5", "OPEN", ""),
+        ("70", "OPEN", STARTED),
+        ("5", "CLOSED", TASKS),
+        ("70", "CLOSED", ""),
+    ],
+)
+def test_started_work_is_finished_before_a_task_is_begun(
+    ask: Callable[..., str], task: Callable[..., None], owing: Callable[[str], str],
+    name: str, state: str, expected: str,
+) -> None:
+    owing(state)
+    task(3, "Mend #70")
+    said = ask("Bash", f"{WORK} --for {name} 6.18")
+    assert (said.startswith(expected), bool(said)) == (True, bool(expected))
+
+
+@pytest.mark.parametrize(
+    ("lines", "expected"),
+    [
+        ("Refs #5", ""),
+        ("Refs #5\nRefs #70", "This commit names #70, which is neither started"),
+        ("Refs #70", "This commit names #70, which is neither started"),
+        ("", "This commit names none of them, so it waits."),
+    ],
+)
+def test_a_commit_names_started_work_and_nothing_else(
+    ask: Callable[..., str], owing: Callable[[str], str], repository: Path,
+    git: Callable[..., str], lines: str, expected: str,
+) -> None:
+    owing("OPEN")
+    (repository / MAIN).write_text("int main() { return 1; }\n")
+    git(repository, "add", MAIN)
+    said = ask("Bash", f"git commit -m 'Mend it\n\n{lines}'")
+    assert (expected in said, bool(said)) == (True, bool(expected))
+
+
+def test_the_issue_autopilot_was_started_for_is_worked_at_once(
+    ask: Callable[..., str], owing: Callable[[str], str], tmp_path: Path
+) -> None:
+    owing("OPEN")
+    (tmp_path / "scratch").mkdir()
+    state = {"form": "byissue", "group": [90, 91]}
+    (tmp_path / "scratch/autopilot.json").write_text(json.dumps(state))
+    told = [bool(ask("Bash", f"{WORK} --for {name} 6.18")) for name in ("90", "91")]
+    assert told == [False, True]
+
+
+def test_started_work_that_waits_for_its_run_may_go_on_beside_a_task(
+    ask: Callable[..., str], task: Callable[..., None], owing: Callable[[str], str],
+    commit: Callable[..., None],
+) -> None:
+    owing("OPEN")
+    commit(MAIN, "Mend more of it\n\nRefs #5")
+    task(3, "Mend #70")
+    assert [ask("Bash", f"{WORK} --for {name} 6.18") for name in ("5", "70")] == ["", ""]
+
+
+def test_work_waits_when_github_does_not_say_what_is_finished(
+    ask: Callable[..., str], owing: Callable[[str], str], program: Callable[[str, str], Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    owing("OPEN")
+    program("gh", "sys.exit('no network')")
+    monkeypatch.setattr(time, "sleep", lambda seconds: None)
+    told = [ask("Bash", f"{WORK} --for 5 6.18"), ask("Read", f"{{root}}/{MAIN}")]
+    assert (told[0].startswith("GitHub did not say"), told[1]) == (True, "")
 
 
 def test_no_work_on_deltahdl_is_done_beside_work_outside_it(

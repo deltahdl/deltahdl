@@ -38,7 +38,7 @@ def test_every_form_sizes_its_groups_by_tracing(form: str) -> None:
 
 def test_the_loop_says_how_many_coverage_gaps_a_push_closes() -> None:
     assert (
-        "every issue that should be closed is. A batch then works towards"
+        "the gaps of issues already started come before any other. A batch then works towards"
         f" {rules.GAP_AIM} of them or more" in autopilot.loop_text("bylabel", options(label="a"))
     )
 

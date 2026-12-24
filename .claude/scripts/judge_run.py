@@ -427,6 +427,7 @@ class Record:
     sha: str | None = None
     failures: list[Failure] = field(default_factory=list)
     gaps: list[Gap] = field(default_factory=list)
+    green: str | None = None
 
     def red(self) -> bool:
         return bool(self.gaps) or any(not failure.excused for failure in self.failures)
@@ -478,6 +479,7 @@ def read_record(path: Path) -> Record:
                 Gap(**{key: told for key, told in gap.items() if key != "name"})
                 for gap in held["gaps"]
             ],
+            held.get("green"),
         )
     except FileNotFoundError:
         return Record()
@@ -488,8 +490,9 @@ def read_record(path: Path) -> Record:
         ) from error
 
 
-def write_record(path: Path, record: Record, stops: Iterable[Stop] = ()) -> None:
-    held = asdict(record)
+def write_record(path: Path, record: Record, stops: Sequence[Stop] = ()) -> None:
+    green = read_record(path).green if outside_the_gates(stops) else record.sha
+    held = asdict(replace(record, green=green))
     for gap in held["gaps"]:
         gap["name"] = function_name(gap["function"])
     held["stops"] = [
@@ -786,13 +789,13 @@ def say_names(stops: Sequence[Stop], watch: Watch) -> None:
         )
     else:
         say(
-            "Every other job passed, so the next batch of these gaps may begin, once every issue"
-            " that should be closed is. The commit that closes one names it, written as it stands"
-            " here; a commit that fixes something else names none. A batch works towards GAP_AIM"
-            " in .claude/hooks/rules.py, or all of them when fewer are listed, and goes out with"
-            " fewer when there is a reason, which the user is told. An open issue listed beside one"
-            " joins the push that closes it with Refs #N; file an issue for each problem that has"
-            " none:"
+            "Every other job passed, so the next batch of these gaps may begin, in the issues"
+            " already started before any other. The commit that closes one names it, written as it"
+            " stands here; a commit that fixes something else names none. A batch works towards"
+            " GAP_AIM in .claude/hooks/rules.py, or all of them when fewer are listed, and goes out"
+            " with fewer when there is a reason, which the user is told. An open issue listed"
+            " beside one joins the push that closes it with Refs #N; file an issue for each problem"
+            " that has none:"
         )
     for name in sorted({stop.name for stop in first or stops}):
         issues = ", ".join(f"#{number}" for number in sorted(
@@ -844,9 +847,9 @@ def verdict(sha: str, runs: Iterable[Run], watch: Watch, coverage: Coverage) -> 
             " this push meant to finish stays open."
             if outside_the_gates(stops) else
             "Next: close each open issue the last pushes name whose own problem this run shows"
-            " solved, no gap it lists still reported and none on a line its commits added, and say"
-            " in the body of each other one what keeps it open. Until every one is settled the"
-            " hooks refuse the next batch of gaps."
+            " solved, no gap it lists still reported and none on a line its commits added. Then"
+            " finish the others: while an issue that a commit of this run names is open, the hooks"
+            " refuse work on deltahdl for one not started."
         )
         say_names(stops, watch)
         return 1

@@ -500,24 +500,18 @@ def test_a_push_with_few_gaps_goes_through_and_says_how_many(
     assert ("permissionDecision" in answer, told) == expected
 
 
-@pytest.mark.parametrize(("state", "refused"), [("OPEN", True), ("CLOSED", False)])
-def test_a_batch_is_not_written_by_a_command_until_every_issue_is_settled(
-    owing: Callable[[str], str],
-    declare: Callable[..., dict[str, Any]],
-    reasons: Callable[..., str],
-    state: str,
-    refused: bool,
+def test_a_batch_is_not_written_by_a_command_before_the_last_push_is_judged(
+    unjudged: str, declare: Callable[..., dict[str, Any]], reasons: Callable[..., str]
 ) -> None:
-    owing(state)
     declare("6.18")
-    assert ("The 1 left: #5 (" in reasons(f"rm {MAIN}")) is refused
+    assert f"judge_run.py {unjudged} first" in reasons(f"rm {MAIN}")
 
 
-def test_an_issue_that_is_not_settled_holds_no_commit(
-    owing: Callable[[str], str], commit: Callable[..., str]
+def test_a_push_that_is_not_judged_holds_no_commit(
+    unjudged: str, commit: Callable[..., str]
 ) -> None:
-    owing("OPEN")
-    assert "The 1 left: #5 (" not in commit({MAIN: "int main() { return 1; }\n"}, "Test Area")
+    told = commit({MAIN: "int main() { return 1; }\n"}, "Test Area")
+    assert f"judge_run.py {unjudged} first" not in told
 
 
 @pytest.mark.usefixtures("ci_runs")

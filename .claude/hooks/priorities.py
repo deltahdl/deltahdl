@@ -10,6 +10,7 @@ import guard_bash
 import push_runs
 import red_runs
 import rules
+import started_issues
 
 TASKS = Path.home() / ".claude/tasks"
 DELTAHDL = "deltahdl"
@@ -40,6 +41,18 @@ NAMES = (
     " stands here."
 )
 READ = "Read deltahdl now for that alone."
+STARTED = (
+    "What is started is finished before anything new, and these open issues, which commits that a"
+    " passing run has judged name, are not finished: {shown}. python3"
+    " .claude/hooks/started_issues.py lists every one, the longest waiting first. One stops holding"
+    " new work once it is closed, once a further commit naming it waits for its run, or once it is"
+    " labelled 'needs decision'. When another open issue has to be solved first, link that one on"
+    " GitHub as blocking it, and work that one."
+)
+STRAYS = (
+    "This commit names {strays}, which is neither started nor linked as blocking a started issue,"
+    " so it waits."
+)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -47,6 +60,9 @@ class Call:
     kind: str
     said: str = ""
     places: frozenset[str] = frozenset()
+
+    def settled(self) -> bool:
+        return self.kind == "read" or self.kind == "edit" and bool(self.said)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -58,6 +74,12 @@ class Level:
 
     def served(self, said: str) -> bool:
         return any(red_runs.named(said, name) for name in self.names)
+
+    def strays(self, call: Call) -> list[str]:
+        if self.rank != 3 or call.kind != "commit":
+            return []
+        named = dict.fromkeys(started_issues.REFS.findall(call.said))
+        return [f"#{number}" for number in named if number not in self.names]
 
 
 def found(root: Path, skipped: frozenset[str]) -> Iterator[tuple[str, str, str]]:
@@ -136,7 +158,7 @@ def failure_level(root: Path, broken: list[str], waiting: str) -> Level | None:
     return Level(2, first, tuple(broken), written)
 
 
-def task_level(data: rules.Event) -> Level | None:
+def task_level(data: rules.Event, known: tuple[str, ...]) -> Level | None:
     held = [
         json.loads(path.read_text())
         for path in (TASKS / str(data.get("session_id"))).glob("*.json")
@@ -154,17 +176,27 @@ def task_level(data: rules.Event) -> Level | None:
     ])
     issues = [issue for named in tasks.values() for issue in named]
     first = f"The tasks in the task list come before autopilot, and these are open: {shown}."
-    return Level(3, first, (*issues, *(f"task {number}" for number in tasks)))
+    return Level(4, first, (*known, *issues, *(f"task {number}" for number in tasks)))
 
 
-def top(data: rules.Event, root: Path) -> Level | None:
+def later_level(data: rules.Event, root: Path) -> Level | None:
+    begun = started_issues.started(root, autopilot.skipped_in(data))
+    state = autopilot.load(rules.scratch_dir(data))
+    asked = state["group"][:1] if state is not None and state["form"] == "byissue" else []
+    known = (*begun.names, *map(str, asked))
+    if not begun.left:
+        return task_level(data, known)
+    shown = red_runs.told_short([f"#{number}" for number in begun.left])
+    return Level(3, STARTED.format(shown=shown), known)
+
+
+def top(data: rules.Event, root: Path, asked: Iterable[Call]) -> Level | None:
     outside, inside = unmended(root, autopilot.skipped_in(data))
     waiting = rules.git(root, "log", "--format=%B", UNSENT)
-    return (
-        outside_level(root, outside, waiting)
-        or failure_level(root, inside, waiting)
-        or task_level(data)
-    )
+    level = outside_level(root, outside, waiting) or failure_level(root, inside, waiting)
+    if level is not None or all(call.settled() for call in asked):
+        return level
+    return later_level(data, root)
 
 
 def purpose(data: rules.Event) -> Path | None:
@@ -215,10 +247,13 @@ def refusal(root: Path, level: Level, call: Call) -> str | None:
     if call.kind == "read":
         strays = level.ready and call.places - red_runs.fixed_files(root, level.names)
         return f"{level.first} {PUSH}" if strays else None
-    if level.served(call.said):
+    strays = level.strays(call)
+    if level.served(call.said) and not strays:
         return None
     if level.ready:
         return f"{level.first} {PUSH}"
+    if strays:
+        return f"{level.first} {STRAYS.format(strays=', '.join(strays))}"
     told = WAITS if level.rank == 1 else NAMES
     return f"{level.first} {told.format(kind=call.kind, how=HOW[call.kind])}"
 
@@ -229,7 +264,11 @@ def main() -> None:
         return
     root = rules.project_dir(data).resolve()
     asked = calls(data, root)
-    level = top(data, root) if asked else None
+    try:
+        level = top(data, root, asked) if asked else None
+    except started_issues.Unanswered as error:
+        rules.deny([str(error)], [])
+        return
     refused = [refusal(root, level, call) for call in asked] if level else []
     if any(refused):
         rules.deny(dict.fromkeys(filter(None, refused)), [])

@@ -533,7 +533,7 @@ def test_a_clean_verdict_leaves_nothing_for_the_push_check(
     judged((TESTS, "failure", 3), endings=("failure",), logs={3: []})
     judged((TESTS,))
     assert json.loads((repository / ".git/judge_run.json").read_text()) == {
-        "sha": pushed, "failures": [], "gaps": [], "stops": []
+        "sha": pushed, "failures": [], "gaps": [], "green": pushed, "stops": []
     }
 
 

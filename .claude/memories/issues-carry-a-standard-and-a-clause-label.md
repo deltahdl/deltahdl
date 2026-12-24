@@ -39,7 +39,7 @@ be Clause 5 of any of them, and the standard label alone cannot place an issue
 within its standard.
 
 **How to apply:** an issue is filed for every finding no open issue lists
-([[a-finding-goes-in-the-first-push-that-can-take-it]]). Pass `gh issue create`
+([[finish-what-is-started]]). Pass `gh issue create`
 both `--label` flags above, or `memories` or `hooks`, and add
 `--label "needs decision"` only when the finding needs a person's decision. When the clause has no label yet, such as a clause number past the highest one
 IEEE 1800-2023 has, create it first with `gh label create` and the same form

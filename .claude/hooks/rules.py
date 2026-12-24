@@ -12,7 +12,6 @@ Event = dict[str, Any]
 DECISION_LABEL = "needs decision"
 RESEARCH_HEADING = "## What each related clause gives"
 WAITING_HEADING = "## Failures that wait on it"
-OPEN_HEADING = "## What keeps it open"
 GAP_AIM = 1000
 
 PRIORITY_RULES = """\
@@ -20,12 +19,16 @@ Work has a fixed order, and .claude/hooks/priorities.py refuses work on deltahdl
 src/, lib/cpp/ or test/src/, while something before it is open: first any work outside those \
 folders, which is open while a file there is changed and not committed, a commit of it can be \
 pushed and is not, or a workflow other than deltahdl.yml fails; second what fails in deltahdl.yml, \
-the gaps of assert-coverage-unit-tests alone left out; third the tasks in the task list; and last \
-autopilot. A change to deltahdl is declared with python3 .claude/scripts/lrm.py work --for <name> \
-<clause> ..., and its commit names the same: the failure as the verdict writes it, or an issue an \
-open task names in its title. An agent's prompt about deltahdl names it too. Once every open fix \
-of a level is committed and can go out, nothing else of deltahdl is even read until it is pushed. \
-A finding is filed as an issue at once and gets a task when it is to be worked before autopilot."""
+the gaps of assert-coverage-unit-tests alone left out; third what is started, every open issue \
+that a commit names, until it is closed; fourth the other tasks in the task list; and last \
+autopilot. An issue whose last commit waits for its run holds nothing back. A change to deltahdl \
+is declared with python3 .claude/scripts/lrm.py work --for <name> <clause> ..., and its commit \
+names the same: the failure as the verdict writes it, an issue that is started, or once none of \
+those is left one that an open task names in its title. An agent's prompt about deltahdl names it \
+too. Once every open fix of a level is committed and can go out, nothing else of deltahdl is even \
+read until it is pushed. A finding is filed as an issue at once and waits behind what is started; \
+one that a started issue cannot be finished without is linked on GitHub as blocking it, and is \
+then worked first."""
 
 COMMIT_RULES = f"""\
 Before this commit or push goes out:
@@ -61,11 +64,11 @@ verdict names it as the verdict writes it, and one that does a task names the ta
 - While a job other than assert-coverage-unit-tests and assert-coverage-integration-tests fails, \
 the fixes of those other jobs are pushed first and alone: a push holding a commit that changes \
 deltahdl and names none of them is refused, and no batch of coverage gaps goes with them.
-- Once a run passes every other job, and every issue that should be closed is, a batch aims at \
-{GAP_AIM} or more of the gaps those two gates report, or all that are left when fewer are, picked \
-from anywhere in the list. A push with fewer is not refused: it goes out when there is a reason, \
-such as finished fixes of something else, and the user is told it. A function's name counts every \
-gap listed under it, so a commit names one only when it leaves none of them open.
+- Once a run passes every other job, a batch aims at {GAP_AIM} or more of the gaps those two gates \
+report, or all that are left when fewer are, those of issues already started before any other. A \
+push with fewer is not refused: it goes out when there is a reason, such as finished fixes of \
+something else, and the user is told it. A function's name counts every gap listed under it, so a \
+commit names one only when it leaves none of them open.
 - A commit touching src/, test/src/ or lib/cpp/ cites every clause declared with lrm.py work for \
 it, each shown whole since the last compaction; the commit uses the declaration up, so the next \
 change declares its own. A commit declared with lrm.py work --none carries the line 'No clause: \
@@ -131,9 +134,9 @@ corrects, listing every case that fix corrects. Fix both problems of an issue fo
 and split off only one that needs a decision; merge one that repeats another open issue.
 - Every problem met that no open issue lists is filed as an issue at once, whenever and however \
 it is found, a failure the verdict lists included. Search the open issues first: a new case of a \
-problem one of them holds is added to that issue instead. Its fix, with its tests, goes in the \
-first push that can take it, whatever code it goes through, in commits naming the issue with Refs \
-#N; one not fixed yet does not hold that push, and is worked first in the next. One that needs a \
+problem one of them holds is added to that issue instead. Its fix, with its tests, \
+waits until what is started is finished, unless a started issue cannot be finished without it: \
+then link it on GitHub as blocking that issue and work it first. One that needs a \
 person's decision is labelled 'needs decision' with every other label it needs, and gets no fix \
 until decided. Filing never waits for CI, whatever the last verdict lists.
 - A standard's issue carries the standard's label (IEEE 1800-2023, IEEE 1800.2-2020 or IEEE \
@@ -148,9 +151,9 @@ them.
 after researching the standard as python3 .claude/scripts/lrm.py related sets out: every clause it \
 lists is shown whole and answered for in the body's section '## What each related clause gives', \
 and the gh issue create or edit that puts the label on carries that body, or is refused. An issue \
-met with the label already on is researched the same way unless its body has that section. When the \
-research settles the question, write the answer in, take the label off and work the issue; when it \
-truly needs a person, rewrite its title and body, label it, and move on to the next issue.
+met with the label already on is researched the same way unless its body has that section. When \
+the research settles the question, write the answer in, take the label off and work the issue; \
+when it truly needs a person, rewrite its title and body, label it, and move on to the next issue.
 - A failure a verdict lists that only a person's decision can mend is listed in that issue's body, \
 in a section '{WAITING_HEADING}', as a list item that begins with its name in backticks, written \
 as the verdict writes it. A function's name covers every gap under it, so it goes there only once \
@@ -242,17 +245,6 @@ Autopilot is off: call CronList and CronDelete every job it shows, the continue 
 and schedule no \
 reminder until autopilot starts again."""
 
-SETTLE_RULES = f"""\
-Before the next batch of coverage gaps, every issue that should be closed is closed. The commits \
-pushed since the issues were last settled name the open issues listed here, each beside the last \
-commit that names it, and until all are settled every edit, commit and push that changes deltahdl \
-is refused. Settle each against the last run. Once its own problem is shown solved, close it by \
-the closing rules. Where a case of it is left, give its body a section '{OPEN_HEADING}' that names \
-the commit written beside it here and says which cases are left and what each still needs. An \
-issue labelled '{DECISION_LABEL}', or with a label autopilot skips, is left as it is. So is one \
-that names a test still disabled at that run's commit, or a coverage issue that names a function \
-the run still lists a gap of: neither is listed here."""
-
 CLOSE_RULES = """\
 Before closing this issue:
 - .claude/scripts/judge_run.py has judged the runs of the push that finished it: every job but \
@@ -290,16 +282,16 @@ GAP_RULES = f"""\
 The last run is green: every job passes but assert-coverage-unit-tests and \
 assert-coverage-integration-tests. The gaps of the second come before the tasks in the task list, \
 and those come before the gaps of the first, which autopilot works batch by batch. A finding is \
-filed as an issue the moment it is found. The next batch starts only once every \
-issue that should be closed is. The list holds every gap, whichever push left it. One kind alone \
-holds nothing: a gap an open issue lists under '{WAITING_HEADING}', while autopilot runs with \
---skip-label for a label that issue carries. Trace each gap to its cause and close it there, with \
-the clauses, tests and issue its fix needs, never by weakening a test or a gate, and name its \
-function in the commit that closes it. Work towards {GAP_AIM} or more at a time, or all of them \
-when fewer are listed. Any of them will do, wherever they stand in the list, so pick ones that go \
-together, trace them together and send their fixes out in one push. A push with fewer goes out \
-when there is a reason for it, and the user is told it. What the user asks for directly comes \
-first."""
+filed as an issue the moment it is found. What is started is finished first, so a \
+batch takes the gaps of issues that commits already name before any other. The list holds every \
+gap, whichever push left it. One kind alone holds nothing: a gap an open issue lists under \
+'{WAITING_HEADING}', while autopilot runs with --skip-label for a label that issue carries. Trace \
+each gap to its cause and close it there, with the clauses, tests and issue its fix needs, never \
+by weakening a test or a gate, and name its function in the commit that closes it. Work towards \
+{GAP_AIM} or more at a time, or all of them when fewer are listed. Any of them will do, wherever \
+they stand in the list, so pick ones that go together, trace them together and send their fixes \
+out in one push. A push with fewer goes out when there is a reason for it, and the user is told \
+it. What the user asks for directly comes first."""
 
 CI_RULES = """\
 CI is running: judge_run.py is watching the last push. Two kinds of push are refused meanwhile: \

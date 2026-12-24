@@ -7,7 +7,6 @@ from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 
-import finished_issues
 import push_runs
 import rules
 
@@ -48,6 +47,15 @@ def running(root: Path) -> bool:
         except BlockingIOError:
             return True
     return False
+
+
+def green(root: Path) -> str | None:
+    try:
+        held = json.loads(record_path(root).read_text())
+    except FileNotFoundError:
+        return None
+    sha: str | None = held.get("green")
+    return sha
 
 
 def entries(path: Path) -> list[tuple[Failure, Waits]]:
@@ -230,15 +238,13 @@ def batch_problems(root: Path, skipped: frozenset[str] = NONE) -> list[str]:
         return []
     judged = json.loads(path.read_text()).get("sha")
     latest = rules.git(root, "rev-parse", f"origin/{MAIN}").strip()
-    if judged != latest:
-        return [
-            f"The last verdict of judge_run.py is of {judged}, and origin/{MAIN} is at {latest}, so"
-            " whether its run is green is unknown, and the next batch of coverage gaps waits for"
-            f" it: judge it with python3 .claude/scripts/judge_run.py {latest} first."
-        ]
-    mark = path.with_name(finished_issues.MARK)
-    gaps = [told["name"] for told in failures(path)]
-    return finished_issues.problems(root, mark, latest, skipped, gaps)
+    if judged == latest:
+        return []
+    return [
+        f"The last verdict of judge_run.py is of {judged}, and origin/{MAIN} is at {latest}, so"
+        " whether its run is green is unknown, and the next batch of coverage gaps waits for"
+        f" it: judge it with python3 .claude/scripts/judge_run.py {latest} first."
+    ]
 
 
 def stray_commits(

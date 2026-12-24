@@ -15,7 +15,6 @@ session and the files are recalled by relevance.
 
 - [Pushing to main](pushing-to-main.md) — commit straight to `main` and push a finished change without asking; never push any other branch, not even a backup.
 - [Closing an issue once its run is clean](closing-an-issue-once-its-run-is-clean.md) — only an issue's own problem holds it open; one found already solved is closed then and there, and one whose test fails later is reopened.
-- [Started work goes out before new work](started-work-goes-out-before-new-work.md) — after a verdict that lists no failure but gaps of the unit and integration coverage gates, CI tasks come first, then every fix already written, then every task already begun, findings included, oldest first, before an untouched issue; a task the user gives directly starts at once unless they place it elsewhere.
 
 ## The LRM
 
@@ -77,7 +76,8 @@ session and the files are recalled by relevance.
 
 ## Issues
 
-- [A finding goes in the first push that can take it](a-finding-goes-in-the-first-push-that-can-take-it.md) — every problem met that no open issue lists is filed as an issue at once, whenever found, a red run never delaying it and a verdict's failures included, and so is every trace or lead set aside unfinished, then fixed and tested in the first push that can take it, whatever code it touches, with `Refs #N`; one that needs a person's decision is labelled 'needs decision' with every other label it needs, and left.
+- [Finish what is started](finish-what-is-started.md) — finishing the issues and tasks already begun is what matters, never where a task came from; a problem met on the way is filed at once and waits its turn, and work is taken nearest to done first.
+- [Autopilot asks nothing](autopilot-asks-nothing.md) — while autopilot runs, decide and do; only a question the standard and the rules leave open reaches the user, through the label 'needs decision'.
 - [Searching for an existing report before adding one](searching-for-an-existing-report-before-adding-one.md) — grep all of src/ and test/ for the rule's own words before concluding "not reported".
 - [One indivisible problem per issue](one-indivisible-problem-per-issue.md) — one thing deltahdl gets wrong or leaves untested that one fix corrects, every case listed; a rule can hold several; fix both of two, splitting off only what needs a decision; merge repeats.
 - [Issues carry a standard label and a clause label](issues-carry-a-standard-and-a-clause-label.md) — a standard's issue carries its standard's label and its `§N` or `Annex X`, as does a defect whose fix rewrites a rule's tests; a coverage or harness issue neither; an issue about `.claude/memories/` alone carries `memories`, one about `.claude/hooks/` or `.claude/scripts/` carries `hooks`, plus `needs decision` when its fix loosens a guard.

@@ -61,27 +61,18 @@ def test_an_edit_with_no_clause_declared_is_refused(
     )
 
 
-@pytest.mark.parametrize(("state", "refused"), [("OPEN", True), ("CLOSED", False)])
-def test_an_edit_waits_until_every_issue_is_settled(
-    edit: Callable[..., dict[str, Any]],
-    declare: Callable[..., dict[str, Any]],
-    owing: Callable[[str], str],
-    state: str,
-    refused: bool,
+def test_an_edit_waits_for_the_verdict_on_the_last_push(
+    edit: Callable[..., dict[str, Any]], declare: Callable[..., dict[str, Any]], unjudged: str
 ) -> None:
     declare("6.18")
-    owing(state)
-    assert ("The 1 left: #5 (" in edit(MAIN).get("permissionDecisionReason", "")) is refused
+    assert f"judge_run.py {unjudged} first" in edit(MAIN)["permissionDecisionReason"]
 
 
-@pytest.mark.usefixtures("ci_runs")
+@pytest.mark.usefixtures("unjudged", "ci_runs")
 def test_an_edit_goes_through_while_a_run_is_watched(
-    edit: Callable[..., dict[str, Any]],
-    declare: Callable[..., dict[str, Any]],
-    owing: Callable[[str], str],
+    edit: Callable[..., dict[str, Any]], declare: Callable[..., dict[str, Any]]
 ) -> None:
     declare("6.18")
-    owing("OPEN")
     assert "permissionDecision" not in edit(MAIN)
 
 

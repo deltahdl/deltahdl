@@ -15,7 +15,7 @@ An issue holds one problem: one thing deltahdl gets wrong, or leaves untested, t
 - **An issue of a standard** holds one problem under a rule the standard states. It lists every case of the rule that its fix corrects, each form in each place it can be written ([fixing-a-problem-in-full](fixing-a-problem-in-full.md)), with each forbidden form beside its nearest allowed form, and names the open issues of the rule's other problems.
 - **An issue about deltahdl itself**, such as a coverage gap or a harness defect, holds one defect with one fix.
 
-Two cases that one fix corrects are one problem, even when they were found apart. A new issue is filed for every finding no open issue lists, and holds that one problem, or that one question when it needs a person's decision ([a-finding-goes-in-the-first-push-that-can-take-it](a-finding-goes-in-the-first-push-that-can-take-it.md)). Issues already open are put right this way:
+Two cases that one fix corrects are one problem, even when they were found apart. A new issue is filed for every finding no open issue lists, and holds that one problem, or that one question when it needs a person's decision ([finish-what-is-started](finish-what-is-started.md)). Issues already open are put right this way:
 
 - An open issue found holding two problems is not split, since both can be fixed without another issue. Both are fixed, in commits of their own, and it closes once both are solved. When one of them needs a decision, that one alone moves to an issue of its own labelled `needs decision`, so that the rest can be fixed and closed.
 - Open issues found holding one problem are merged into the lowest-numbered of them, and the others are closed as duplicates of it.
