@@ -180,8 +180,9 @@ const ClassTypeInfo* ClassSearchedThrough(const Expr* access,
 
 ClassObject* HandleSideObject(const Expr* side, SimContext& ctx, Arena& arena) {
   if (!IsHandlePath(side) || NamesAnInstance(side, ctx)) return nullptr;
-  if (PassesAScopedNameOrAnElement(side) &&
-      DeclaredClassOfHandle(side, ctx) == nullptr)
+  const bool kMayHoldAValue = PassesAScopedNameOrAnElement(side) ||
+                              StructLayoutOfOperand(side, ctx) != nullptr;
+  if (kMayHoldAValue && DeclaredClassOfHandle(side, ctx) == nullptr)
     return nullptr;
   if (NamesTheRunningObject(side)) return ctx.CurrentThis();
   return ctx.GetClassObject(EvalExpr(side, ctx, arena).ToUint64());
@@ -227,10 +228,22 @@ static const StructFieldInfo* FieldNamedBy(const Expr* side, SimContext& ctx) {
   return holder != nullptr ? FindStructField(holder, side->rhs->text) : nullptr;
 }
 
-static const ClassTypeInfo* ClassOfStructuresHandle(const Expr* side,
-                                                    SimContext& ctx) {
+static const ClassTypeInfo* ClassOfHandleElsewhere(const Expr* side,
+                                                   SimContext& ctx) {
+  for (const std::string& key :
+       ctx.ScopedObjectKeys(ArrayRootKey(side, ctx.GetArena()))) {
+    if (const ClassTypeInfo* cls =
+            ctx.FindClassType(ctx.GetVariableClassType(key)))
+      return cls;
+  }
+  return nullptr;
+}
+
+static const ClassTypeInfo* ClassOfHeldHandle(const Expr* side,
+                                              SimContext& ctx) {
   const StructFieldInfo* field = FieldNamedBy(side, ctx);
-  return field != nullptr ? StructMemberClass(*field, ctx) : nullptr;
+  return field != nullptr ? StructMemberClass(*field, ctx)
+                          : ClassOfHandleElsewhere(side, ctx);
 }
 
 const ClassTypeInfo* DeclaredClassOfHandle(const Expr* side, SimContext& ctx) {
@@ -243,7 +256,7 @@ const ClassTypeInfo* DeclaredClassOfHandle(const Expr* side, SimContext& ctx) {
     const ClassTypeInfo* outer = DeclaredClassOfHandle(side->lhs, ctx);
     return outer != nullptr ? ctx.FindClassType(PropertyClassName(
                                   nullptr, outer, side->rhs->text, ctx))
-                            : ClassOfStructuresHandle(side, ctx);
+                            : ClassOfHeldHandle(side, ctx);
   }
   if (side->kind != ExprKind::kIdentifier) return nullptr;
   if (side->text == "this") return ctx.CurrentMethodClass();

@@ -290,10 +290,14 @@ TEST(ObjectPropertySim, AStructuresMemberIsNotTakenForAnObjectsProperty) {
                        "  typedef struct packed {\n"
                        "    logic [31:0] past;\n"
                        "  } s_t;\n"
+                       "  typedef struct packed {\n"
+                       "    s_t in;\n"
+                       "  } n_t;\n"
                        "  class C;\n"
                        "    int past [$] = '{4, 6};\n"
                        "  endclass\n"
-                       "  s_t sa [2];\n"
+                       "  s_t s, sa [2];\n"
+                       "  n_t n;\n"
                        "  C a, b;\n"
                        "  int q [$];\n"
                        "  initial begin\n"
@@ -301,10 +305,13 @@ TEST(ObjectPropertySim, AStructuresMemberIsNotTakenForAnObjectsProperty) {
                        "    sa[0] = 1; sa[1] = 2;\n"
                        "    q = {sa[0].past, sa[1].past, 3};\n"
                        "    $display(\"%p\", q);\n"
+                       "    s = 1; n = 2;\n"
+                       "    q = {s.past, n.in.past, 3};\n"
+                       "    $display(\"%p\", q);\n"
                        "  end\n"
                        "endmodule\n",
                        f),
-            "'{1, 2, 3}\n");
+            "'{1, 2, 3}\n'{1, 2, 3}\n");
   EXPECT_FALSE(f.has_errors);
 }
 
@@ -479,6 +486,41 @@ TEST(ObjectPropertySim, AHandleInAStructureReachesItsDeclaredClassesMembers) {
             "1 1 1 1 1\n"
             "1 1 1 1 1\n"
             "6 8 2\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ObjectPropertySim, AQueueIsReachedThroughAnotherInstancesHandle) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "class C;\n"
+                "  int past [$] = '{4, 6};\n"
+                "endclass\n"
+                "class D extends C;\n"
+                "  int past [$] = '{2};\n"
+                "endclass\n"
+                "module sub;\n"
+                "  typedef struct { C h; byte n; } s_t;\n"
+                "  C ha [2];\n"
+                "  C hq [$];\n"
+                "  C o;\n"
+                "  s_t s, sa [2];\n"
+                "  D d;\n"
+                "  initial begin\n"
+                "    d = new; o = d; ha[1] = d; hq.push_back(d);\n"
+                "    s.h = d; sa[1].h = d;\n"
+                "  end\n"
+                "endmodule\n"
+                "module t;\n"
+                "  sub u1 ();\n"
+                "  initial #1 begin\n"
+                "    u1.ha[1].past.push_back(7); u1.hq[0].past.push_back(8);\n"
+                "    u1.s.h.past.push_back(9); u1.sa[1].h.past.push_back(1);\n"
+                "    $display(\"%p %0d %0d\", u1.o.past, u1.ha[1].past.size(), "
+                "u1.d.past.size());\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "'{4, 6, 7, 8, 9, 1} 6 1\n");
   EXPECT_FALSE(f.has_errors);
 }
 
