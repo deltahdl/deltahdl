@@ -325,4 +325,24 @@ TEST(NestedArrayReturnSim, RowsOfStringsAndHandlesComeBack) {
       "5 6\n");
 }
 
+TEST(NestedArrayReturnSim, ASliceOfACallGivesTheRowsItNames) {
+  ExpectPrinted(
+      "module t;\n"
+      "  typedef int rows_t [$][$];\n"
+      "  int calls;\n"
+      "  function automatic rows_t f();\n"
+      "    calls++;\n"
+      "    return '{'{1}, '{2, 3}, '{4, 5, 6}};\n"
+      "  endfunction\n"
+      "  int w [$][$];\n"
+      "  int d [][$];\n"
+      "  initial begin\n"
+      "    w = f()[1:2]; $display(\"%p %0d\", w, calls);\n"
+      "    d = f()[0:1]; $display(\"%p %0d\", d, calls);\n"
+      "  end\n"
+      "endmodule\n",
+      "'{'{2, 3}, '{4, 5, 6}} 1\n"
+      "'{'{1}, '{2, 3}} 2\n");
+}
+
 }  // namespace

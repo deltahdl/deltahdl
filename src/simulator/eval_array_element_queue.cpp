@@ -585,7 +585,7 @@ static std::optional<ReturnedAggregate> RowsOfCall(const Expr* rhs,
 
 static bool FillQueueFromReturnedRows(QueueObject* q, const Expr* rhs,
                                       SimContext& ctx, Arena& arena) {
-  if (!StartsAtCall(rhs) || ArrayOperandOf(rhs, ctx).dims < 2) return false;
+  if (!StartsAtCall(rhs)) return false;
   const std::optional<ReturnedAggregate> kReturned =
       RowsOfCall(rhs, ctx, arena);
   if (!kReturned) return false;

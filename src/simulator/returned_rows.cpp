@@ -154,8 +154,7 @@ static void CaptureElements(const Expr* returned, SimContext& ctx, Arena& arena,
                             ReturnedAggregate& agg) {
   CollectQueueElements(returned, ctx, arena, agg.elements);
   for (auto& elem : agg.elements) elem = OwnRhsWords(elem, arena);
-  if (returned->kind == ExprKind::kIdentifier)
-    agg.elem_layout = StructLayoutOfName(returned->text, ctx);
+  agg.elem_layout = StructLayoutOfName(ArrayRootKey(returned, arena), ctx);
 }
 
 static std::optional<ReturnedAggregate> CaptureFixedArray(const Expr* returned,
@@ -163,9 +162,7 @@ static std::optional<ReturnedAggregate> CaptureFixedArray(const Expr* returned,
                                                           Arena& arena) {
   if (returned->kind != ExprKind::kIdentifier) return std::nullopt;
   const ArrayInfo* info = ctx.FindArrayInfo(returned->text);
-  if (info == nullptr || info->is_dynamic || info->is_queue) {
-    return std::nullopt;
-  }
+  if (info == nullptr) return std::nullopt;
   if (info->dim_los.size() > 1) {
     return CaptureArrayRows(returned->text, *info, ctx, arena);
   }
@@ -181,10 +178,9 @@ static std::optional<ReturnedAggregate> CaptureFixedArray(const Expr* returned,
 std::optional<ReturnedAggregate> CaptureAggregate(const Expr* returned,
                                                   SimContext& ctx,
                                                   Arena& arena) {
-  if (returned == nullptr || (returned->kind != ExprKind::kIdentifier &&
-                              returned->kind != ExprKind::kMemberAccess)) {
+  if (returned->kind != ExprKind::kIdentifier &&
+      returned->kind != ExprKind::kMemberAccess)
     return std::nullopt;
-  }
   if (auto assoc = CaptureAssoc(returned, ctx, arena)) return assoc;
   const QueueObject* q = FindQueueOfBase(returned, ctx, arena);
   if (q == nullptr) return CaptureFixedArray(returned, ctx, arena);

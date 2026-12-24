@@ -400,4 +400,21 @@ TEST(AssocConcatItemSim, AConditionalOperandOfAnotherTypeIsReported) {
                             5, "11.4.11"));
 }
 
+TEST(AssocConcatItemSim, AnElementReachedThroughANullHandleIsReported) {
+  SimFixture f;
+  RunCapture(
+      "class C;\n"
+      "  int m [string][int];\n"
+      "endclass\n"
+      "module t;\n"
+      "  C o;\n"
+      "  int q [$];\n"
+      "  initial q = {o.m[\"k\"], 5};\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "property 'm' read through a null handle", 7,
+                            "8.4"));
+}
+
 }  // namespace

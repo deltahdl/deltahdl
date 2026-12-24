@@ -356,9 +356,8 @@ NamedOperand CalledOperand(const Expr& call, SimContext& ctx) {
                : DeclaredArray(func->return_array_elem_type,
                                func->return_array_dims, ctx);
   }
-  return call.lhs != nullptr && call.lhs->kind == ExprKind::kMemberAccess
-             ? ArrayMethodOperand(*call.lhs, call, ctx)
-             : NamedOperand{};
+  return SelectsNamedMember(call.lhs) ? ArrayMethodOperand(*call.lhs, call, ctx)
+                                      : NamedOperand{};
 }
 
 NamedOperand CastOperand(const Expr& cast, SimContext& ctx) {

@@ -329,11 +329,15 @@ TEST(ArrayConcatItemSim, AnUnknownConditionMergesWholeRows) {
       "    f = {x ? m1 : m2, r};\n"
       "    $display(\"%0d %0d %0d %0d %0d %0d\", f[0][0], f[0][1], f[1][0],\n"
       "             f[1][1], f[2][0], f[2][1]);\n"
+      "    f = {x ? m1 : m3, r};\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d\", f[0][0], f[0][1], f[1][0],\n"
+      "             f[1][1], f[2][0], f[2][1]);\n"
       "  end\n"
       "endmodule\n",
       "2 1 2 0 0\n"
       "2 0 0 3 4\n"
-      "1 2 0 0 5 6\n");
+      "1 2 0 0 5 6\n"
+      "0 0 3 4 5 6\n");
 }
 
 TEST(ArrayConcatItemSim, AConditionalItemGivesTheRowsOfTheChosenArray) {
@@ -719,6 +723,26 @@ TEST(UnpackedArrayConcatSim, AnOperandOfTheWrongSizeLeavesAMember) {
                               line, "10.10"));
   }
   EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(ArrayConcatItemSim, ARandomizeCallIsOneElement) {
+  ExpectPrinted(
+      "class C;\n"
+      "  rand bit [3:0] v;\n"
+      "  constraint c { v == 9; }\n"
+      "  function void fill();\n"
+      "    int q [$];\n"
+      "    int d [];\n"
+      "    q = {randomize(), 5};\n"
+      "    d = {5, randomize()};\n"
+      "    $display(\"%p %p %0d\", q, d, v);\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  C o = new;\n"
+      "  initial o.fill();\n"
+      "endmodule\n",
+      "'{1, 5} '{5, 1} 9\n");
 }
 
 }  // namespace

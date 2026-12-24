@@ -456,16 +456,9 @@ std::vector<Logic4Vec> CollectConcatElements(const Expr* rhs, SimContext& ctx,
                                              Arena& arena) {
   std::vector<Logic4Vec> elems;
   for (auto* item : rhs->elements) {
-    if (CollectArrayItemElements(item, ctx, arena, elems) ||
-        CollectCastArray(item, ctx, arena, elems))
-      continue;
-    if (item->kind == ExprKind::kAssignmentPattern) {
-      for (const Expr* elem : SpreadPatternItems(item, ctx, arena)) {
-        elems.push_back(EvalExpr(elem, ctx, arena));
-      }
-      continue;
-    }
-    elems.push_back(EvalExpr(item, ctx, arena));
+    if (!CollectArrayItemElements(item, ctx, arena, elems) &&
+        !CollectCastArray(item, ctx, arena, elems))
+      elems.push_back(EvalExpr(item, ctx, arena));
   }
   return elems;
 }
