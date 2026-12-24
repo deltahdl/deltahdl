@@ -128,4 +128,31 @@ TEST(ShallowCopySim, ACopyIsMadeIntoAnElementOfAQueueOfHandles) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ShallowCopySim, APropertysInitializerCopiesTheObjectAStaticPropertyHolds) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class C;\n"
+                 "  static int made;\n"
+                 "  int id;\n"
+                 "  function new(); made++; id = made; endfunction\n"
+                 "endclass\n"
+                 "class Q;\n"
+                 "  static C first = new;\n"
+                 "  C second = new first;\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  Q q;\n"
+                 "  initial begin\n"
+                 "    Q::first.id = 7;\n"
+                 "    q = new;\n"
+                 "    Q::first.id = 8;\n"
+                 "    $display(\"%0d %0d %0d\", Q::first.id, q.second.id,\n"
+                 "             C::made);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "8 7 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
