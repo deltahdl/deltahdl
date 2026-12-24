@@ -258,15 +258,16 @@ void InitQueueFromDeclInit(QueueObject* q, const Expr* init, SimContext& ctx,
     ResizeByNew(q, init, ctx, arena);
     return;
   }
-  if (FillQueueOfQueues(q, init, ctx, arena)) {
+  const Expr* pattern = UnwrapTypedPattern(init);
+  if (FillQueueOfQueues(q, pattern, ctx, arena)) {
     EnforceQueueBound(q, "declaration initializer", init->range.start, ctx);
     return;
   }
   std::vector<Logic4Vec> items;
   if (init->kind == ExprKind::kConcatenation) {
     CollectQueueElements(init, ctx, arena, items);
-  } else if (init->kind == ExprKind::kAssignmentPattern) {
-    for (auto* elem : init->elements)
+  } else if (pattern->kind == ExprKind::kAssignmentPattern) {
+    for (const Expr* elem : SpreadPatternItems(pattern, ctx, arena))
       items.push_back(EvalExpr(elem, ctx, arena));
   } else if (!CollectUnboundedCastElements(init, ctx, arena, items)) {
     return;

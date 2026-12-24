@@ -108,27 +108,10 @@ struct PatternState {
   Arena& arena;
 };
 
-static std::vector<const Expr*> ArrayPatternItems(const Expr* pattern,
-                                                  SimContext& ctx,
-                                                  Arena& arena) {
-  std::vector<const Expr*> items;
-  for (const Expr* e : pattern->elements) {
-    if (!e->is_pattern_replication) {
-      items.push_back(e);
-      continue;
-    }
-    uint64_t n = EvalExpr(e->repeat_count, ctx, arena).ToUint64();
-    for (uint64_t r = 0; r < n; ++r) {
-      items.insert(items.end(), e->elements.begin(), e->elements.end());
-    }
-  }
-  return items;
-}
-
 static std::optional<Logic4Vec> EvalArrayMemberPattern(
     const Expr* pattern, const StructFieldInfo& field, SimContext& ctx,
     Arena& arena) {
-  std::vector<const Expr*> items = ArrayPatternItems(pattern, ctx, arena);
+  std::vector<const Expr*> items = SpreadPatternItems(pattern, ctx, arena);
   if (items.size() != field.elem_count) return std::nullopt;
   uint32_t ew = field.width / field.elem_count;
   bool strings = field.type_kind == DataTypeKind::kString;
@@ -344,30 +327,12 @@ Logic4Vec EvalDefaultForElement(const Expr* value, const StructTypeInfo* layout,
   return EvalStructPatternValue(pattern, layout, ctx, arena);
 }
 
-static std::vector<const Expr*> PatternItems(const Expr* expr, SimContext& ctx,
-                                             Arena& arena) {
-  const Expr* rep = expr;
-  if (expr->repeat_count == nullptr && expr->elements.size() == 1 &&
-      expr->elements[0]->is_pattern_replication) {
-    rep = expr->elements[0];
-  }
-  if (rep->repeat_count == nullptr) {
-    return {expr->elements.begin(), expr->elements.end()};
-  }
-  auto count = EvalExpr(rep->repeat_count, ctx, arena).ToUint64();
-  std::vector<const Expr*> items;
-  for (uint64_t n = 0; n < count; ++n) {
-    items.insert(items.end(), rep->elements.begin(), rep->elements.end());
-  }
-  return items;
-}
-
 Logic4Vec EvalStructPatternValue(const Expr* expr, const StructTypeInfo* info,
                                  SimContext& ctx, Arena& arena) {
   if (!expr->pattern_keys.empty())
     return EvalStructPattern(expr, info, ctx, arena);
 
-  const std::vector<const Expr*> kItems = PatternItems(expr, ctx, arena);
+  const std::vector<const Expr*> kItems = SpreadPatternItems(expr, ctx, arena);
   if (kItems.size() == info->fields.size()) {
     auto result = MakeLogic4Vec(arena, info->total_width);
     for (size_t i = 0; i < info->fields.size(); ++i) {

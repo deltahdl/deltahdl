@@ -704,4 +704,93 @@ TEST(KeyedElementAssignment, KeysFillOneElementInEachPlaceItIsDeclared) {
       "5 6\n9 8 3 3\n4 3 1 2\n");
 }
 
+TEST(ReplicatedPatternToQueue, EachRepeatedItemIsAnElement) {
+  ExpectRunPrints(
+      "module t;\n"
+      "  parameter int N = 3;\n"
+      "  typedef int iq_t [$];\n"
+      "  typedef int U [2];\n"
+      "  int q [$] = '{N{7}};\n"
+      "  int d [] = '{2{7, 8}};\n"
+      "  iq_t k = iq_t'{3{2}};\n"
+      "  int p [$], e [];\n"
+      "  int f [3];\n"
+      "  int b, c;\n"
+      "  initial begin\n"
+      "    $display(\"%0d %0d %0d\", q.size(), q[0], q[2]);\n"
+      "    $display(\"%0d %0d %0d %0d %0d\", d.size(), d[0], d[1], d[2], "
+      "d[3]);\n"
+      "    $display(\"%0d %0d %0d\", k.size(), k[0], k[2]);\n"
+      "    p = '{2{1, 2}};\n"
+      "    e = '{N{9}};\n"
+      "    $display(\"%0d %0d %0d %0d %0d\", p.size(), p[0], p[1], p[2], "
+      "p[3]);\n"
+      "    $display(\"%0d %0d %0d\", e.size(), e[0], e[2]);\n"
+      "    p = iq_t'{2{4}};\n"
+      "    $display(\"%0d %0d %0d\", p.size(), p[0], p[1]);\n"
+      "    f = {1, U'{2{5}}};\n"
+      "    $display(\"%0d %0d %0d\", f[0], f[1], f[2]);\n"
+      "    U'{b, c} = '{2{8}};\n"
+      "    $display(\"%0d %0d\", b, c);\n"
+      "  end\n"
+      "endmodule\n",
+      "3 7 7\n4 7 8 7 8\n3 2 2\n4 1 2 1 2\n3 9 9\n2 4 4\n1 5 5\n8 8\n");
+}
+
+TEST(ReplicatedPatternToQueue, EachRepeatedItemIsAnElementOfAnElementArray) {
+  ExpectRunPrints(
+      "module t;\n"
+      "  int r [$][2] = '{2{'{2{4}}}};\n"
+      "  int v [][$] = '{2{'{3{5}}}};\n"
+      "  int a [string][2] = '{\"k\": '{2{6}}};\n"
+      "  int w [2][$];\n"
+      "  initial begin\n"
+      "    $display(\"%0d %0d %0d %0d %0d\", r.size(), r[0][0], r[0][1], "
+      "r[1][0],\n"
+      "             r[1][1]);\n"
+      "    $display(\"%0d %0d %0d %0d\", v.size(), v[1].size(), v[0][0], "
+      "v[1][2]);\n"
+      "    $display(\"%0d %0d\", a[\"k\"][0], a[\"k\"][1]);\n"
+      "    r = '{3{'{1, 2}}};\n"
+      "    r.push_back('{2{3}});\n"
+      "    r[0] = '{2{7}};\n"
+      "    $display(\"%0d %0d %0d %0d %0d\", r.size(), r[0][0], r[0][1], "
+      "r[2][1],\n"
+      "             r[3][1]);\n"
+      "    w = '{'{2{8}}, '{1{9}}};\n"
+      "    $display(\"%0d %0d %0d %0d\", w[0].size(), w[0][1], w[1].size(), "
+      "w[1][0]);\n"
+      "  end\n"
+      "endmodule\n",
+      "2 4 4 4 4\n2 3 5 5\n6 6\n4 7 7 2 3\n2 8 1 9\n");
+}
+
+TEST(ReplicatedPatternToQueue, EachRepeatedItemIsAnElementInEachPlace) {
+  ExpectRunPrints(
+      "package pk;\n"
+      "  int w [$] = '{2{6}};\n"
+      "endpackage\n"
+      "class C;\n"
+      "  int p [$] = '{2{3}};\n"
+      "  static int s [$] = '{3{1}};\n"
+      "endclass\n"
+      "module t;\n"
+      "  C c = new;\n"
+      "  function automatic int total(int z [$] = '{3{2}});\n"
+      "    return z.size() * 100 + z.sum();\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    automatic int l [$] = '{2{5}};\n"
+      "    $display(\"%0d %0d %0d %0d\", pk::w.size(), pk::w[1], l.size(), "
+      "l[1]);\n"
+      "    $display(\"%0d %0d %0d %0d\", c.p.size(), c.p[1], C::s.size(), "
+      "C::s[2]);\n"
+      "    c.p = '{3{4}};\n"
+      "    $display(\"%0d %0d\", c.p.size(), c.p[2]);\n"
+      "    $display(\"%0d %0d\", total(), total('{2{4}}));\n"
+      "  end\n"
+      "endmodule\n",
+      "2 6 2 5\n2 3 3 1\n3 4\n306 208\n");
+}
+
 }  // namespace

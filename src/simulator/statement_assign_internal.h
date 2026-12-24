@@ -143,6 +143,9 @@ bool IsConcatLhs(const Expr* lhs);
 
 const Expr* UnwrapTypedPattern(const Expr* expr);
 
+std::vector<const Expr*> SpreadPatternItems(const Expr* pattern,
+                                            SimContext& ctx, Arena& arena);
+
 const Expr* UnpackedArrayTypedPattern(const Expr* expr, SimContext& ctx);
 
 const Expr* TypedUnpackedArrayPattern(const Expr* expr, SimContext& ctx);

@@ -573,9 +573,9 @@ static std::optional<std::vector<Logic4Vec>> DeconstructedElements(
   } else {
     const Expr* pattern = UnwrapTypedPattern(rhs);
     if (pattern->kind != ExprKind::kAssignmentPattern ||
-        !pattern->pattern_keys.empty() || pattern->repeat_count != nullptr)
+        !pattern->pattern_keys.empty())
       return std::nullopt;
-    for (const Expr* item : pattern->elements)
+    for (const Expr* item : SpreadPatternItems(pattern, ctx, arena))
       elems.push_back(EvalExpr(item, ctx, arena));
   }
   for (Logic4Vec& elem : elems) elem = OwnRhsWords(elem, arena);

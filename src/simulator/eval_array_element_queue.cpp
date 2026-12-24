@@ -304,7 +304,7 @@ const Expr* PositionalItems(const Expr* item, const ElementQueueShape& shape,
 void AppendListedItems(QueueObject* q, const Expr* item,
                        SubarrayFallback& fallback, SimContext& ctx,
                        Arena& arena) {
-  for (const Expr* element : item->elements) {
+  for (const Expr* element : SpreadPatternItems(item, ctx, arena)) {
     if (fallback.spread && element == fallback.value) {
       const std::optional<Logic4Vec>& cast = LeafCastOf(fallback, ctx, arena);
       if (cast) {
@@ -677,12 +677,14 @@ bool FillQueueOfQueues(QueueObject* q, const Expr* pattern, SimContext& ctx,
   if (FillQueueFromConcatenation(q, pattern, ctx, arena)) return true;
   if (FillRowsFromFixedArray(q, pattern, ctx, arena)) return true;
   if (pattern->kind != ExprKind::kAssignmentPattern ||
-      !pattern->pattern_keys.empty() || pattern->repeat_count != nullptr)
+      !pattern->pattern_keys.empty())
     return false;
-  ResetToPlaceholders(q, pattern->elements.size(), arena);
-  for (size_t i = 0; i < pattern->elements.size(); ++i) {
+  const std::vector<const Expr*> kItems =
+      SpreadPatternItems(pattern, ctx, arena);
+  ResetToPlaceholders(q, kItems.size(), arena);
+  for (size_t i = 0; i < kItems.size(); ++i) {
     q->element_queues[q->ElementQueueKeyAt(i)] =
-        ElementQueueFromItem(q, pattern->elements[i], ctx, arena);
+        ElementQueueFromItem(q, kItems[i], ctx, arena);
   }
   return true;
 }

@@ -35,6 +35,22 @@ const Expr* UnwrapTypedPattern(const Expr* expr) {
   return expr;
 }
 
+std::vector<const Expr*> SpreadPatternItems(const Expr* pattern,
+                                            SimContext& ctx, Arena& arena) {
+  std::vector<const Expr*> items;
+  for (const Expr* e : pattern->elements) {
+    if (!e->is_pattern_replication) {
+      items.push_back(e);
+      continue;
+    }
+    uint64_t n = EvalExpr(e->repeat_count, ctx, arena).ToUint64();
+    for (uint64_t r = 0; r < n; ++r) {
+      items.insert(items.end(), e->elements.begin(), e->elements.end());
+    }
+  }
+  return items;
+}
+
 const Expr* TypedUnpackedArrayPattern(const Expr* expr, SimContext& ctx) {
   if (expr->kind != ExprKind::kCast ||
       expr->lhs->kind != ExprKind::kAssignmentPattern)

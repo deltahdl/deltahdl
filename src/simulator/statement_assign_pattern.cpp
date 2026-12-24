@@ -427,7 +427,7 @@ std::vector<Logic4Vec> CollectConcatElements(const Expr* rhs, SimContext& ctx,
   for (auto* item : rhs->elements) {
     if (CollectArrayItemElements(item, ctx, arena, elems)) continue;
     if (const Expr* pat = AsArrayConcatPattern(item, ctx)) {
-      for (auto* elem : pat->elements) {
+      for (const Expr* elem : SpreadPatternItems(pat, ctx, arena)) {
         elems.push_back(EvalExpr(elem, ctx, arena));
       }
       continue;
@@ -865,7 +865,7 @@ static bool CollectTypedPatternOrQueue(const Expr* expr, SimContext& ctx,
                                        Arena& arena,
                                        std::vector<Logic4Vec>& out) {
   if (const Expr* pattern = UnpackedArrayTypedPattern(expr, ctx)) {
-    for (auto* item : pattern->elements)
+    for (const Expr* item : SpreadPatternItems(pattern, ctx, arena))
       out.push_back(EvalExpr(item, ctx, arena));
     return true;
   }
@@ -894,16 +894,15 @@ static void CollectQueueItem(const Expr* expr, SimContext& ctx, Arena& arena,
 }
 
 static bool IsPositionalPattern(const Expr* expr) {
-  if (expr->kind != ExprKind::kAssignmentPattern) return false;
-  if (!expr->pattern_keys.empty() || expr->elements.empty()) return false;
-  return expr->elements.size() != 1 ||
-         !expr->elements[0]->is_pattern_replication;
+  return expr->kind == ExprKind::kAssignmentPattern &&
+         expr->pattern_keys.empty();
 }
 
 void CollectQueueElements(const Expr* expr, SimContext& ctx, Arena& arena,
                           std::vector<Logic4Vec>& out) {
   if (expr->kind == ExprKind::kConcatenation || IsPositionalPattern(expr)) {
-    for (auto* elem : expr->elements) CollectQueueItem(elem, ctx, arena, out);
+    for (const Expr* elem : SpreadPatternItems(expr, ctx, arena))
+      CollectQueueItem(elem, ctx, arena, out);
     return;
   }
   CollectQueueItem(expr, ctx, arena, out);
