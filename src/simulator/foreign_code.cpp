@@ -209,9 +209,7 @@ bool LoadForeignLibrary(const ForeignCodeLibrary& library, DiagEngine& diag) {
   }
   auto* routines = static_cast<VlogStartupRoutine*>(
       SharedLibrarySymbol(load.handle, "vlog_startup_routines"));
-  if (routines != nullptr && routines != vlog_startup_routines) {
-    InvokeVlogStartupRoutines(routines);
-  }
+  if (routines != nullptr) InvokeVlogStartupRoutines(routines);
   return true;
 }
 
