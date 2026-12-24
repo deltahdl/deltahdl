@@ -141,6 +141,8 @@ std::string_view PropertyClassName(const ClassObject* obj,
 bool PropertyIsArray(const ClassTypeInfo* from, std::string_view field,
                      SimContext& ctx);
 
+bool PropertyIsRandom(const ClassTypeInfo* from, std::string_view field);
+
 bool IsHandlePath(const Expr* expr);
 
 bool NamesAnInstance(const Expr* side, SimContext& ctx);

@@ -116,6 +116,11 @@ static std::string_view DeclaredPropertyClassKey(const DataType& type,
   return key;
 }
 
+bool PropertyIsRandom(const ClassTypeInfo* from, std::string_view field) {
+  const ClassMember* member = FindPropertyDeclaration(from, field).member;
+  return member != nullptr && member->is_rand;
+}
+
 std::string_view PropertyClassName(const ClassObject* obj,
                                    const ClassTypeInfo* from,
                                    std::string_view field, SimContext& ctx) {

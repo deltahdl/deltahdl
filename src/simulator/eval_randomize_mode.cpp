@@ -603,6 +603,44 @@ bool PathThroughHandle(const ModeTarget& t, SimContext& ctx) {
          FindNamedProperty(t.obj->type, ctx, t.name, nullptr) == nullptr;
 }
 
+const Expr* HandleAtRoot(const Expr* path) {
+  while (path->kind != ExprKind::kIdentifier)
+    path = path->kind == ExprKind::kSelect ? path->base : path->lhs;
+  return path;
+}
+
+bool FindOwnHandleTarget(const Expr* expr, std::string_view handle,
+                         SimContext& ctx, Arena& arena, ModeTarget& out) {
+  const bool kRandom = out.name.empty() &&
+                       expr->lhs->rhs->text == "rand_mode" &&
+                       ctx.CurrentThis() != nullptr &&
+                       PropertyIsRandom(ctx.CurrentMethodClass(), handle);
+  if (!NamesOwnHandle(handle, ctx)) return false;
+  if (kRandom) {
+    out.obj = ctx.CurrentThis();
+    out.name = handle;
+    return true;
+  }
+  const Expr* root = HandleAtRoot(expr->lhs->lhs);
+  out.obj = ModeObject(EvalExpr(root, ctx, arena), expr, ctx);
+  return true;
+}
+
+void FindObjectInside(const Expr* expr, SimContext& ctx, Arena& arena,
+                      ModeTarget& out) {
+  const std::string_view kMethod = expr->lhs->rhs->text;
+  if (out.element != nullptr) {
+    if (!PathThroughHandle(out, ctx)) return;
+    out = {};
+    ResolveExprModeTarget(expr, kMethod, ctx, arena, out);
+    return;
+  }
+  if (out.name.empty() || DeclaresModeMember(out.obj, out.name, kMethod))
+    return;
+  out.obj = ModeObject(EvalExpr(expr->lhs->lhs, ctx, arena), expr, ctx);
+  out.name = {};
+}
+
 bool ResolveModeTarget(const Expr* expr, std::string_view method,
                        SimContext& ctx, Arena& arena, ModeTarget& out) {
   if (const Expr* scope = ScopeOfMethod(expr, method)) {
@@ -622,15 +660,16 @@ bool ResolveModeTarget(const Expr* expr, std::string_view method,
     out.name = scoped.name;
     out.element = scoped.element;
   }
-  MethodCallParts parts;
-  parts.var_name = obj_name;
-  out.obj = ResolveRandomizeTarget(ctx, parts);
-  if (named && out.obj != nullptr && out.element != nullptr &&
-      PathThroughHandle(out, ctx)) {
-    out = {};
-    return ResolveExprModeTarget(expr, method, ctx, arena, out);
+  if (named && FindOwnHandleTarget(expr, obj_name, ctx, arena, out)) {
+    if (out.obj == nullptr) return true;
+  } else {
+    MethodCallParts parts;
+    parts.var_name = obj_name;
+    out.obj = ResolveRandomizeTarget(ctx, parts);
+    if (out.obj == nullptr) return false;
   }
-  return out.obj != nullptr;
+  if (named) FindObjectInside(expr, ctx, arena, out);
+  return true;
 }
 
 Logic4Vec NullTargetResult(const Expr* expr, Arena& arena) {

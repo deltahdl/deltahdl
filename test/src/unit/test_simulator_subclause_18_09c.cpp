@@ -220,8 +220,36 @@ TEST(ConstraintModeCases, ABaseHandleNamesABlockOfTheDerivedObject) {
             "0 1\n");
 }
 
+TEST(ConstraintModeCases, AMethodTurnsEveryBlockOfItsPropertysObjectOff) {
+  EXPECT_EQ(RunSrc("class A;\n"
+                   "  rand bit [3:0] v;\n"
+                   "  constraint low { v < 3; }\n"
+                   "  constraint odd { v[0] == 1; }\n"
+                   "endclass\n"
+                   "class C;\n"
+                   "  rand A a = new;\n"
+                   "  function void off(); a.constraint_mode(0); endfunction\n"
+                   "  function void on(); this.a.constraint_mode(1); "
+                   "endfunction\n"
+                   "endclass\n"
+                   "module t;\n"
+                   "  C o = new;\n"
+                   "  A held;\n"
+                   "  initial begin\n"
+                   "    held = o.a;\n"
+                   "    o.off();\n"
+                   "    $display(\"%0d %0d %0d\", held.low.constraint_mode(), "
+                   "held.odd.constraint_mode(), o.a.rand_mode());\n"
+                   "    o.on();\n"
+                   "    $display(\"%0d %0d\", held.low.constraint_mode(), "
+                   "held.odd.constraint_mode());\n"
+                   "  end\n"
+                   "endmodule\n"),
+            "0 0 1\n1 1\n");
+}
+
 TEST(ConstraintModeCases,
-     DISABLED_AMemberHandleInTheHoldersMethodTurnsItsObjectsBlockOff) {
+     AMemberHandleInTheHoldersMethodTurnsItsObjectsBlockOff) {
   EXPECT_EQ(RunSrc("class A; rand bit [3:0] v; constraint bad { v == 3; } "
                    "endclass\n"
                    "class C;\n"

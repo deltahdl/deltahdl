@@ -195,6 +195,140 @@ TEST(RandModeRun, AHandlePropertyIsTheObjectUnlessItIsRandom) {
   EXPECT_EQ(out, "3 0 0 1 0\n");
 }
 
+TEST(RandModeRun, AMethodSetsTheModesOfTheObjectItsPropertyHolds) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class K;\n"
+          "  rand bit [3:0] x, y;\n"
+          "  rand bit [3:0] a[2];\n"
+          "endclass\n"
+          "class N;\n"
+          "  K deep = new;\n"
+          "endclass\n"
+          "class H extends N;\n"
+          "  K k = new, own = new;\n"
+          "  N n = new;\n"
+          "  rand K r = new;\n"
+          "  static K s = new;\n"
+          "  function void whole(); k.rand_mode(0); endfunction\n"
+          "  function void with_this(); this.own.rand_mode(0); endfunction\n"
+          "  function void parts();\n"
+          "    deep.x.rand_mode(0);\n"
+          "    deep.a[1].rand_mode(0);\n"
+          "    n.deep.y.rand_mode(0);\n"
+          "  endfunction\n"
+          "  function int queried(); return deep.x.rand_mode(); endfunction\n"
+          "  function void handle(); r.rand_mode(0); endfunction\n"
+          "  function int handle_mode(); return r.rand_mode(); endfunction\n"
+          "  static function void shared(); s.rand_mode(0); endfunction\n"
+          "endclass\n"
+          "module t;\n"
+          "  K k = new, deep = new, s = new, held;\n"
+          "  H h = new;\n"
+          "  initial begin\n"
+          "    h.whole();\n"
+          "    held = h.k;\n"
+          "    $display(\"%0d %0d %0d\", held.x.rand_mode(), "
+          "held.y.rand_mode(), held.a[0].rand_mode());\n"
+          "    h.with_this();\n"
+          "    held = h.own;\n"
+          "    $display(\"%0d %0d\", held.x.rand_mode(), "
+          "held.y.rand_mode());\n"
+          "    $display(\"%0d\", h.queried());\n"
+          "    h.parts();\n"
+          "    held = h.deep;\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", h.queried(), "
+          "held.x.rand_mode(), held.y.rand_mode(), held.a[0].rand_mode(), "
+          "held.a[1].rand_mode());\n"
+          "    held = h.n.deep;\n"
+          "    $display(\"%0d %0d\", held.x.rand_mode(), "
+          "held.y.rand_mode());\n"
+          "    $display(\"%0d\", h.handle_mode());\n"
+          "    h.handle();\n"
+          "    held = h.r;\n"
+          "    $display(\"%0d %0d %0d\", h.handle_mode(), h.r.rand_mode(), "
+          "held.x.rand_mode());\n"
+          "    H::shared();\n"
+          "    held = H::s;\n"
+          "    $display(\"%0d %0d\", held.x.rand_mode(), "
+          "held.y.rand_mode());\n"
+          "    $display(\"%0d %0d %0d\", k.x.rand_mode(), "
+          "deep.x.rand_mode(), s.x.rand_mode());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "0 0 0\n"
+      "0 0\n"
+      "1\n"
+      "0 0 1 1 0\n"
+      "1 0\n"
+      "1\n"
+      "0 0 1\n"
+      "0 0\n"
+      "1 1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(RandModeRun, AMethodSetsTheModesOfAModulesObjectAndOfItsArgument) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class K;\n"
+                       "  rand bit [3:0] x, y;\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  K outer = new, given = new;\n"
+                       "  class H;\n"
+                       "    K k = new;\n"
+                       "    function void off(K k);\n"
+                       "      outer.x.rand_mode(0);\n"
+                       "      k.y.rand_mode(0);\n"
+                       "    endfunction\n"
+                       "  endclass\n"
+                       "  H h = new;\n"
+                       "  initial begin\n"
+                       "    h.off(given);\n"
+                       "    $display(\"%0d %0d\", outer.x.rand_mode(), "
+                       "outer.y.rand_mode());\n"
+                       "    $display(\"%0d %0d\", given.x.rand_mode(), "
+                       "given.y.rand_mode());\n"
+                       "    $display(\"%0d\", h.k.y.rand_mode());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 1\n1 0\n1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(RandModeRun, ANullPropertyIsReportedOnceForEachCall) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class K;\n"
+                       "  rand bit [3:0] x;\n"
+                       "endclass\n"
+                       "class H;\n"
+                       "  K k;\n"
+                       "  function void whole(); k.rand_mode(0); endfunction\n"
+                       "  function void one(); k.x.rand_mode(0); endfunction\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  K k = new;\n"
+                       "  H h = new;\n"
+                       "  initial begin\n"
+                       "    h.whole();\n"
+                       "    h.one();\n"
+                       "    $display(\"%0d\", k.x.rand_mode());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1\n");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "method 'rand_mode' called through a null handle",
+                            6, "8.4"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "method 'rand_mode' called through a null handle",
+                            7, "8.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
 TEST(RandModeRun, ACallsNullResultIsReported) {
   SimFixture f;
   std::string out = RunCapture(
