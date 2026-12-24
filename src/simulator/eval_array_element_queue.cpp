@@ -268,10 +268,10 @@ QueueObject* FilledElementQueue(const ElementQueueShape& shape,
   if (!StreamCastIntoQueue(q, item, ctx, arena) &&
       !FillQueueOfQueues(q, item, ctx, arena)) {
     bool listed = item->kind == ExprKind::kConcatenation ||
-                  (item->kind == ExprKind::kAssignmentPattern &&
-                   item->pattern_keys.empty());
+                  item->kind == ExprKind::kAssignmentPattern;
     if (listed) {
-      AppendListedItems(q, item, fallback, ctx, arena);
+      AppendListedItems(q, InIndexOrder(item, ctx, arena), fallback, ctx,
+                        arena);
     } else {
       AppendItem(q, item, ctx, arena);
     }
@@ -606,7 +606,7 @@ static bool FillRowsFromCast(QueueObject* rows, const Expr* cast,
 static bool FillRowsOfItem(QueueObject* rows, const Expr* item,
                            const ArrayOperand& array, SimContext& ctx,
                            Arena& arena) {
-  if (FillQueueOfQueues(rows, UnwrapTypedPattern(item), ctx, arena) ||
+  if (FillQueueOfQueues(rows, item, ctx, arena) ||
       FillRowsFromCast(rows, item, ctx, arena))
     return true;
   std::vector<Logic4Vec> leaves;
@@ -709,9 +709,12 @@ void BindElementQueueIterator(const QueueObject& outer, size_t pos,
   item->AllocateIdsForAppended();
 }
 
-bool FillQueueOfQueues(QueueObject* q, const Expr* pattern, SimContext& ctx,
+bool FillQueueOfQueues(QueueObject* q, const Expr* source, SimContext& ctx,
                        Arena& arena) {
   if (!q->elements_are_queues) return false;
+  if (IsKeyedArrayPattern(source, ctx))
+    return FillRowsFromCast(q, source, ctx, arena);
+  const Expr* pattern = UnwrapTypedPattern(source);
   if (pattern->kind == ExprKind::kTernary) {
     AssignConditionalToQueue(q, pattern, ctx, arena);
     return true;
@@ -721,11 +724,9 @@ bool FillQueueOfQueues(QueueObject* q, const Expr* pattern, SimContext& ctx,
   if (FillQueueFromElementQueueSource(q, pattern, ctx, arena)) return true;
   if (FillQueueFromConcatenation(q, pattern, ctx, arena)) return true;
   if (FillRowsFromFixedArray(q, pattern, ctx, arena)) return true;
-  if (pattern->kind != ExprKind::kAssignmentPattern ||
-      !pattern->pattern_keys.empty())
-    return false;
+  if (pattern->kind != ExprKind::kAssignmentPattern) return false;
   const std::vector<const Expr*> kItems =
-      SpreadPatternItems(pattern, ctx, arena);
+      SpreadPatternItems(InIndexOrder(pattern, ctx, arena), ctx, arena);
   std::vector<QueueObject*> rows;
   rows.reserve(kItems.size());
   for (const Expr* item : kItems)

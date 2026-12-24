@@ -68,6 +68,7 @@ bool PatternHasTypeKey(const Expr* pattern, const SimContext& ctx);
 
 const Expr* IndexKeyedItem(const Expr* pattern, uint32_t idx, SimContext& ctx,
                            Arena& arena);
+const Expr* InIndexOrder(const Expr* pattern, SimContext& ctx, Arena& arena);
 const Expr* TypeKeyedItem(const Expr* pattern, const PatternKeySubject& subject,
                           const SimContext& ctx);
 const Expr* DefaultKeyedItem(const Expr* pattern);

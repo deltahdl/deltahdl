@@ -164,6 +164,8 @@ const Expr* UnpackedArrayTypedPattern(const Expr* expr, SimContext& ctx);
 
 const Expr* TypedUnpackedArrayPattern(const Expr* expr, SimContext& ctx);
 
+bool IsKeyedArrayPattern(const Expr* expr, SimContext& ctx);
+
 void CollectFixedArrayElements(std::string_view name, const ArrayInfo& ai,
                                SimContext& ctx, std::vector<Logic4Vec>& out);
 

@@ -269,7 +269,7 @@ void CollectLeaves(const ClassArrayRef& ref, const std::string& name,
   }
 }
 
-bool StoreNestedClassArrayPattern(const ClassArrayRef& dst, const Expr* rhs,
+void StoreNestedClassArrayPattern(const ClassArrayRef& dst, const Expr* rhs,
                                   SimContext& ctx, Arena& arena) {
   const ClassTypeInfo::PropertyInfo& prop = *dst.prop;
   const auto kFrom = static_cast<std::ptrdiff_t>(dst.dim);
@@ -301,7 +301,6 @@ bool StoreNestedClassArrayPattern(const ClassArrayRef& dst, const Expr* rhs,
                            ctx.FindVariable(leaf.name)->value, ctx, arena);
   }
   ctx.PopScope();
-  return true;
 }
 
 }  // namespace
@@ -691,25 +690,16 @@ static bool AssignQueueProperty(const Expr* lhs,
   return true;
 }
 
-bool PatternItemCount(const Expr* rhs, SimContext& ctx, Arena& arena,
-                      uint32_t& out) {
-  if (!rhs->pattern_keys.empty()) return false;
-  out = static_cast<uint32_t>(rhs->elements.size());
-  if (out != 1 || !rhs->elements[0]->is_pattern_replication) return true;
-  const Expr* rep = rhs->elements[0];
-  Logic4Vec count = EvalExpr(rep->repeat_count, ctx, arena);
-  if (!count.IsKnown()) return false;
-  out = static_cast<uint32_t>(count.ToUint64() * rep->elements.size());
-  return true;
-}
-
-bool StoreClassArrayPattern(const ClassArrayRef& dst_ref, const Expr* rhs,
+void StoreClassArrayPattern(const ClassArrayRef& dst_ref, const Expr* rhs,
                             SimContext& ctx, Arena& arena) {
-  if (ClassArrayHoldsSubarrays(dst_ref))
-    return StoreNestedClassArrayPattern(dst_ref, rhs, ctx, arena);
+  if (ClassArrayHoldsSubarrays(dst_ref)) {
+    StoreNestedClassArrayPattern(dst_ref, rhs, ctx, arena);
+    return;
+  }
   ClassArrayRef dst = dst_ref;
-  if (dst.prop->is_dynamic && !PatternItemCount(rhs, ctx, arena, dst.size))
-    return false;
+  if (dst.prop->is_dynamic)
+    dst.size =
+        static_cast<uint32_t>(SpreadPatternItems(rhs, ctx, arena).size());
   ArrayInfo shape;
   shape.lo = static_cast<uint32_t>(dst.lo);
   shape.size = dst.size;
@@ -724,7 +714,6 @@ bool StoreClassArrayPattern(const ClassArrayRef& dst_ref, const Expr* rhs,
   if (dst.prop->is_dynamic) ResizeClassArray(dst, dst.size, ctx, arena);
   for (uint32_t i = 0; i < dst.size; ++i)
     StoreClassArrayElement(dst, IndexFromLeft(dst, i), values[i], ctx, arena);
-  return true;
 }
 
 static bool NonPropertyArrayElements(const Expr* src, SimContext& ctx,
@@ -806,8 +795,10 @@ static bool ArrayInitElements(const Expr* init, SimContext& ctx, Arena& arena,
 
 bool InitClassArray(const ClassArrayRef& ref, const Expr* init, SimContext& ctx,
                     Arena& arena) {
-  if (init->kind == ExprKind::kAssignmentPattern)
-    return StoreClassArrayPattern(ref, init, ctx, arena);
+  if (init->kind == ExprKind::kAssignmentPattern) {
+    StoreClassArrayPattern(ref, init, ctx, arena);
+    return true;
+  }
   if (init->kind == ExprKind::kStreamingConcat || IsArrayBitStreamCast(init)) {
     StreamIntoClassArray(ref, BitStreamSource(init, ctx, arena),
                          BitStreamFitOf(init, init->range.start), ctx, arena);
@@ -842,7 +833,8 @@ bool TryClassArrayWholeAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   const bool kToProperty = ResolveClassArray(lhs, ctx, arena, dst);
   if (lhs->kind == ExprKind::kSelect && !kToProperty) return false;
   if (stmt->rhs->kind == ExprKind::kAssignmentPattern) {
-    return kToProperty && StoreClassArrayPattern(dst, stmt->rhs, ctx, arena);
+    if (kToProperty) StoreClassArrayPattern(dst, stmt->rhs, ctx, arena);
+    return kToProperty;
   }
   std::vector<Logic4Vec> elems;
   if (!PropertyArrayElements(stmt->rhs, ctx, arena, elems) &&

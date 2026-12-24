@@ -20,8 +20,8 @@
 namespace delta {
 
 static const Expr* PatternOperand(const Expr* e) {
-  const Expr* p = UnwrapTypedPattern(e);
-  return p->kind == ExprKind::kAssignmentPattern ? p : nullptr;
+  return UnwrapTypedPattern(e)->kind == ExprKind::kAssignmentPattern ? e
+                                                                     : nullptr;
 }
 
 static bool ArrayOperandElements(const Expr* e, SimContext& ctx, Arena& arena,
@@ -38,25 +38,6 @@ static bool ArrayOperandElements(const Expr* e, SimContext& ctx, Arena& arena,
     }
   }
   return PropertyArrayElements(e, ctx, arena, out);
-}
-
-static bool PatternItems(const Expr* pattern, SimContext& ctx, Arena& arena,
-                         std::vector<Logic4Vec>& out) {
-  if (!pattern->pattern_keys.empty()) return false;
-  if (pattern->elements.size() == 1 && pattern->elements[0] != nullptr &&
-      pattern->elements[0]->is_pattern_replication) {
-    const Expr* rep = pattern->elements[0];
-    Logic4Vec count = EvalExpr(rep->repeat_count, ctx, arena);
-    if (!count.IsKnown()) return false;
-    for (uint64_t k = 0; k < count.ToUint64(); ++k) {
-      for (const Expr* item : rep->elements)
-        out.push_back(EvalExpr(item, ctx, arena));
-    }
-    return true;
-  }
-  for (const Expr* item : pattern->elements)
-    out.push_back(EvalExpr(item, ctx, arena));
-  return true;
 }
 
 static bool SameBits(const Logic4Vec& a, const Logic4Vec& b) {
@@ -84,7 +65,9 @@ bool TryArrayPatternEquality(const Expr* expr, SimContext& ctx, Arena& arena,
   std::vector<Logic4Vec> elems;
   std::vector<Logic4Vec> items;
   if (!ArrayOperandElements(array, ctx, arena, elems)) return false;
-  if (!PatternItems(pattern, ctx, arena, items)) return false;
+  const Expr* listed =
+      IsKeyedArrayPattern(pattern, ctx) ? pattern : UnwrapTypedPattern(pattern);
+  CollectQueueElements(listed, ctx, arena, items);
   bool eq = elems.size() == items.size();
   for (size_t i = 0; eq && i < elems.size(); ++i)
     eq = SameBits(elems[i], ResizeToWidth(items[i], elems[i].width, arena));

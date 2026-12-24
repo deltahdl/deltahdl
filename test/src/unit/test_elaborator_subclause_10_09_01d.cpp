@@ -543,3 +543,113 @@ TEST(ArrayPatternKeyElaboration, AScopesOwnLongStringsAreTwoIndexes) {
                  "10.9.1");
   ExpectNoErrorOn(diags, {7, 10, 18, 20});
 }
+
+TEST(ArrayPatternKeyElaboration,
+     AnIndexLeftOutOfAQueueOrDynamicArrayIsReported) {
+  ElabFixture f;
+  Elaborate(
+      "package pk;\n"
+      "  int pq [$] = '{0: 1, 2: 3};\n"
+      "  parameter int PD [] = '{1: 1};\n"
+      "endpackage\n"
+      "class C;\n"
+      "  int q [$] = '{1: 1, 2: 2};\n"
+      "  int d [] = '{0: 1, 3: 2};\n"
+      "  localparam int L [$] = '{0: 1, 2: 1};\n"
+      "  function void go();\n"
+      "    q = '{0: 1, 2: 3};\n"
+      "    d = '{2: 1, 0: 2};\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  localparam int P = 2;\n"
+      "  typedef int iq_t [$];\n"
+      "  int q [$] = '{0: 1, P: 3};\n"
+      "  int b [$:7] = '{1: 1, 2: 2};\n"
+      "  int d [] = '{0: 1, 1: 2, 3: 4};\n"
+      "  iq_t n = '{P: 1};\n"
+      "  int qq [$][$];\n"
+      "  int m [2][$];\n"
+      "  C h;\n"
+      "  parameter int D [] = '{0: 1, 2: 3};\n"
+      "  initial begin\n"
+      "    int x [$];\n"
+      "    q = '{0: 1, P: 3};\n"
+      "    d <= '{-1: 1, 0: 2};\n"
+      "    x = '{1: 4};\n"
+      "    q = iq_t'{0: 1, 2: 3};\n"
+      "    qq = '{0: '{1}, 1: '{0: 1, 2: 3}};\n"
+      "    qq = '{0: '{1}, 2: '{5}};\n"
+      "    m = '{'{1: 2}, '{0: 3}};\n"
+      "    h.q = '{0: 1, 2: 3};\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  ExpectErrorsOn(diags, "keyed array pattern does not cover all elements",
+                 {2,  3,  6,  7,  8,  10, 11, 17, 18, 19,
+                  20, 24, 27, 28, 29, 30, 31, 32, 33, 34},
+                 "10.9.1");
+}
+
+TEST(ArrayPatternKeyElaboration,
+     AnIndexRepeatedForAQueueOrDynamicArrayIsReported) {
+  ElabFixture f;
+  Elaborate(
+      "module t;\n"
+      "  localparam int Z = 0;\n"
+      "  typedef int iq_t [$];\n"
+      "  int q [$] = '{0: 1, 0: 2};\n"
+      "  int d [] = '{Z: 1, 1: 2, 0: 3};\n"
+      "  int qq [$][$];\n"
+      "  initial begin\n"
+      "    q = '{Z: 1, 0: 2};\n"
+      "    d = '{0: 1, 0: 2};\n"
+      "    q = iq_t'{0: 1, Z: 2};\n"
+      "    qq = '{0: '{1}, 0: '{2}};\n"
+      "    qq = '{0: '{0: 1, 0: 2}};\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  ExpectErrorsOn(diags, "duplicate index key '0' in array pattern",
+                 {4, 5, 8, 9, 10, 11, 12}, "10.9.1");
+}
+
+TEST(ArrayPatternKeyElaboration,
+     KeysThatNameEveryIndexOfAQueueOrDynamicArrayAreAccepted) {
+  ElabFixture f;
+  Elaborate(
+      "package pk;\n"
+      "  localparam int K = 1;\n"
+      "  int pq [$] = '{K: 3, 0: 1};\n"
+      "endpackage\n"
+      "class C #(int N = 1);\n"
+      "  int q [$] = '{N: 1, 0: 2};\n"
+      "  int d [] = '{1: 1, 2: 2, 0: 3};\n"
+      "  function void go();\n"
+      "    q = '{0: 2, N: 1, N + 1: 4};\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  localparam int P = 2;\n"
+      "  typedef int iq_t [$];\n"
+      "  int q [$] = '{P: 3, 0: 1, pk::K: 2};\n"
+      "  int d [] = '{0: 1};\n"
+      "  int a [int] = '{5: 1, 9: 2};\n"
+      "  int s [string] = '{\"x\": 1};\n"
+      "  int w [*] = '{7: 1};\n"
+      "  int qq [$][$];\n"
+      "  int m [2][$];\n"
+      "  C h;\n"
+      "  initial begin\n"
+      "    d = '{int'(1): 1, 0: 2};\n"
+      "    q = iq_t'{1: 1, 0: 2};\n"
+      "    qq = '{1: '{1: 2, 0: 1}, 0: '{5}};\n"
+      "    m = '{'{1: 2, 0: 1}, '{0: 3}};\n"
+      "    a = '{-1: 4, 3: 5};\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.has_errors);
+}

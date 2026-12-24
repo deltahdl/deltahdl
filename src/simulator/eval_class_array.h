@@ -108,10 +108,7 @@ bool InitClassArray(const ClassArrayRef& ref, const Expr* init, SimContext& ctx,
 bool PropertyArrayElements(const Expr* src, SimContext& ctx, Arena& arena,
                            std::vector<Logic4Vec>& out);
 
-bool PatternItemCount(const Expr* rhs, SimContext& ctx, Arena& arena,
-                      uint32_t& out);
-
-bool StoreClassArrayPattern(const ClassArrayRef& dst_ref, const Expr* rhs,
+void StoreClassArrayPattern(const ClassArrayRef& dst_ref, const Expr* rhs,
                             SimContext& ctx, Arena& arena);
 
 bool TryClassArrayWholeAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);

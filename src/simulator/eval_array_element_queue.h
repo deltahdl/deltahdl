@@ -48,7 +48,7 @@ void BindElementQueueIterator(const QueueObject& outer, size_t pos,
                               std::string_view iter_name, SimContext& ctx,
                               Arena& arena);
 
-bool FillQueueOfQueues(QueueObject* q, const Expr* pattern, SimContext& ctx,
+bool FillQueueOfQueues(QueueObject* q, const Expr* source, SimContext& ctx,
                        Arena& arena);
 
 bool FillElementArrayByKey(QueueObject* q, const Expr* pattern, SimContext& ctx,

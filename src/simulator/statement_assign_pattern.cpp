@@ -103,8 +103,7 @@ static const Expr* SelectDimElement(const Expr* pat, uint32_t pos) {
 static void FillElementQueue(QueueObject* q, const Expr* item, SimContext& ctx,
                              Arena& arena) {
   std::vector<Logic4Vec> elems;
-  if (item != nullptr &&
-      FillQueueOfQueues(q, UnwrapTypedPattern(item), ctx, arena)) {
+  if (item != nullptr && FillQueueOfQueues(q, item, ctx, arena)) {
     ++q->generation;
     return;
   }
@@ -899,15 +898,16 @@ void CollectArrayOperand(const Expr* operand, SimContext& ctx, Arena& arena,
   CollectQueueItem(operand, ctx, arena, out);
 }
 
-static bool IsPositionalPattern(const Expr* expr) {
-  return expr->kind == ExprKind::kAssignmentPattern &&
-         expr->pattern_keys.empty();
-}
-
 void CollectQueueElements(const Expr* expr, SimContext& ctx, Arena& arena,
                           std::vector<Logic4Vec>& out) {
-  if (expr->kind == ExprKind::kConcatenation || IsPositionalPattern(expr)) {
-    for (const Expr* elem : SpreadPatternItems(expr, ctx, arena)) {
+  if (IsKeyedArrayPattern(expr, ctx)) {
+    CollectCastArray(expr, ctx, arena, out);
+    return;
+  }
+  if (expr->kind == ExprKind::kConcatenation ||
+      expr->kind == ExprKind::kAssignmentPattern) {
+    const Expr* listed = InIndexOrder(expr, ctx, arena);
+    for (const Expr* elem : SpreadPatternItems(listed, ctx, arena)) {
       if (!CollectCastArray(elem, ctx, arena, out))
         CollectQueueItem(elem, ctx, arena, out);
     }
@@ -922,10 +922,9 @@ static void StoreQueueSource(QueueObject* q, const Expr* value, SimContext& ctx,
     AssignConditionalToQueue(q, value, ctx, arena);
     return;
   }
-  const Expr* pattern = UnwrapTypedPattern(value);
   if (StreamCastIntoQueue(q, value, ctx, arena) ||
-      FillElementArrayByKey(q, pattern, ctx, arena) ||
-      FillQueueOfQueues(q, pattern, ctx, arena))
+      FillElementArrayByKey(q, UnwrapTypedPattern(value), ctx, arena) ||
+      FillQueueOfQueues(q, value, ctx, arena))
     return;
   std::vector<Logic4Vec> elems;
   CollectQueueElements(value, ctx, arena, elems);

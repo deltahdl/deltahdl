@@ -65,6 +65,11 @@ const Expr* UnpackedArrayTypedPattern(const Expr* expr, SimContext& ctx) {
                                                              : nullptr;
 }
 
+bool IsKeyedArrayPattern(const Expr* expr, SimContext& ctx) {
+  const Expr* pattern = TypedUnpackedArrayPattern(expr, ctx);
+  return pattern != nullptr && !pattern->pattern_keys.empty();
+}
+
 bool IsConcatLhs(const Expr* lhs) {
   const Expr* pat = UnwrapTypedPattern(lhs);
   return pat->kind == ExprKind::kConcatenation ||

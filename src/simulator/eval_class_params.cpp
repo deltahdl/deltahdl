@@ -542,19 +542,18 @@ static ArrayInfo ParamArrayShape(const ClassTypeInfo::PropertyInfo& prop) {
   return shape;
 }
 
-static bool TakesArrayValue(const ArrayInfo& shape, const Expr* init) {
-  return shape.size == 0 && shape.dim_sizes.empty() &&
-         UnwrapTypedPattern(init)->kind != ExprKind::kAssignmentPattern;
+static bool HasNoSize(const ArrayInfo& shape) {
+  return shape.size == 0 && shape.dim_sizes.empty();
 }
 
 static ArrayInfo FoldedParamShape(const ClassTypeInfo::PropertyInfo& prop,
                                   SimContext& ctx, Arena& arena) {
   ArrayInfo shape = ParamArrayShape(prop);
-  uint32_t count = 0;
-  if (shape.size == 0 && shape.dim_sizes.empty() &&
-      PatternItemCount(UnwrapTypedPattern(prop.init_expr), ctx, arena, count)) {
+  if (HasNoSize(shape)) {
+    const Expr* pattern = UnwrapTypedPattern(prop.init_expr);
     shape.lo = 0;
-    shape.size = count;
+    shape.size =
+        static_cast<uint32_t>(SpreadPatternItems(pattern, ctx, arena).size());
     shape.is_descending = false;
   }
   return shape;
@@ -578,7 +577,7 @@ static void BindParamArrayLocal(std::string_view name, const DataType* type,
                                 SimContext& ctx, Arena& arena) {
   ArrayInfo shape = FoldedParamShape(prop, ctx, arena);
   std::vector<Logic4Vec> values;
-  const bool kTakesArray = TakesArrayValue(shape, prop.init_expr);
+  const bool kTakesArray = HasNoSize(shape);
   if (kTakesArray) {
     values = ElementsForUnsized(prop, prop.init_expr, ctx, arena);
     shape.size = static_cast<uint32_t>(values.size());

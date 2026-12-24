@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -237,18 +238,39 @@ bool PatternHasTypeKey(const Expr* pattern, const SimContext& ctx) {
   });
 }
 
+static bool IsIndexKey(const Expr* key, const SimContext& ctx) {
+  return key->text != "default" &&
+         !ResolvePatternKeyType(PatternKeyTypeName(key, ctx), ctx).has_value();
+}
+
 const Expr* IndexKeyedItem(const Expr* pattern, uint32_t idx, SimContext& ctx,
                            Arena& arena) {
   size_t keyed =
       std::min(pattern->pattern_keys.size(), pattern->elements.size());
   for (size_t i = 0; i < keyed; ++i) {
     const Expr* key = pattern->pattern_keys[i];
-    if (key->text == "default" ||
-        ResolvePatternKeyType(PatternKeyTypeName(key, ctx), ctx))
-      continue;
-    if (PatternKeyIndex(key, ctx, arena) == idx) return pattern->elements[i];
+    if (IsIndexKey(key, ctx) && PatternKeyIndex(key, ctx, arena) == idx)
+      return pattern->elements[i];
   }
   return nullptr;
+}
+
+const Expr* InIndexOrder(const Expr* pattern, SimContext& ctx, Arena& arena) {
+  const auto kIndexKeys = static_cast<size_t>(std::ranges::count_if(
+      pattern->pattern_keys,
+      [&ctx](const Expr* key) { return IsIndexKey(key, ctx); }));
+  if (kIndexKeys != pattern->elements.size()) return pattern;
+  std::map<uint32_t, Expr*> items;
+  for (size_t i = 0; i < kIndexKeys; ++i) {
+    items.emplace(PatternKeyIndex(pattern->pattern_keys[i], ctx, arena),
+                  pattern->elements[i]);
+  }
+  auto* listed = arena.Create<Expr>(*pattern);
+  listed->pattern_keys.clear();
+  listed->elements.clear();
+  listed->elements.reserve(items.size());
+  for (const auto& entry : items) listed->elements.push_back(entry.second);
+  return listed;
 }
 
 const Expr* TypeKeyedItem(const Expr* pattern, const PatternKeySubject& subject,
