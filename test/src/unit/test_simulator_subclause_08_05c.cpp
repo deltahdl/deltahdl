@@ -739,9 +739,10 @@ TEST(ObjectPropertySim, AnElementsHandleIsFollowedInEveryScopeThatDeclaresIt) {
   SimFixture f;
   EXPECT_EQ(
       RunCapture("class C; int v; endclass\n"
-                 "C uq [$];\n"
+                 "C uq [$], ua [int];\n"
                  "function void keep(C x);\n"
                  "  uq.push_back(x); uq[0].v = 3;\n"
+                 "  ua[7] = x; ua[7].v += 20;\n"
                  "endfunction\n"
                  "interface ifc;\n"
                  "  C q [$], aa [int];\n"
@@ -751,10 +752,11 @@ TEST(ObjectPropertySim, AnElementsHandleIsFollowedInEveryScopeThatDeclaresIt) {
                  "  endfunction\n"
                  "endinterface\n"
                  "program prg;\n"
-                 "  C q [$];\n"
+                 "  C q [$], aa [int];\n"
                  "  C z = new;\n"
                  "  initial begin\n"
                  "    #2 q.push_back(z); q[0].v = 8; $display(\"%0d\", z.v);\n"
+                 "    aa[4] = z; aa[4].v += 3; $display(\"%0d\", z.v);\n"
                  "  end\n"
                  "endprogram\n"
                  "module t;\n"
@@ -766,10 +768,11 @@ TEST(ObjectPropertySim, AnElementsHandleIsFollowedInEveryScopeThatDeclaresIt) {
                  "    uq[0].v = 5; $display(\"%0d\", x.v);\n"
                  "    i.put(x); $display(\"%0d\", x.v);\n"
                  "    i.q[0].v = 6; i.aa[2].v++; $display(\"%0d\", x.v);\n"
+                 "    ua[7].v = 9; $display(\"%0d\", x.v);\n"
                  "  end\n"
                  "endmodule\n",
                  f),
-      "3\n5\n14\n7\n8\n");
+      "23\n5\n14\n7\n9\n8\n11\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
