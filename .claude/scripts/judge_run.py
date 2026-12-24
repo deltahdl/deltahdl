@@ -102,13 +102,9 @@ def jobs_of(slug: str, run_id: int) -> list[Job]:
     sizes = list(JOB_PAGES)
     while True:
         size = sizes[0]
-        arguments = [
-            "gh",
-            "api",
-            f"repos/{slug}/actions/runs/{run_id}/jobs?per_page={size}&page={len(jobs) // size + 1}",
-            "--jq",
-            "[.jobs[] | {id, name, status, conclusion}]",
-        ]
+        asked = f"per_page={size}&page={len(jobs) // size + 1}"
+        arguments = ["gh", "api", f"repos/{slug}/actions/runs/{run_id}/jobs?{asked}",
+                     "--jq", "[.jobs[] | {id, name, status, conclusion}]"]
         listing, failure = (run(arguments), None) if len(sizes) == 1 else attempt(arguments)
         if listing is None:
             sizes.pop(0)
@@ -125,16 +121,8 @@ def jobs_of(slug: str, run_id: int) -> list[Job]:
 
 def job_log(slug: str, job_id: int) -> list[str]:
     token = run(["gh", "auth", "token"]).strip()
-    text = run(
-        [
-            "curl",
-            "-sSfL",
-            "-H",
-            "@-",
-            f"https://api.github.com/repos/{slug}/actions/jobs/{job_id}/logs",
-        ],
-        stdin=f"Authorization: Bearer {token}\n",
-    )
+    address = f"https://api.github.com/repos/{slug}/actions/jobs/{job_id}/logs"
+    text = run(["curl", "-sSfL", "-H", "@-", address], stdin=f"Authorization: Bearer {token}\n")
     return [STAMP.sub("", line) for line in text.splitlines()]
 
 
@@ -144,8 +132,12 @@ def runs_of(sha: str) -> list[Run]:
     return runs
 
 
+def pushes() -> list[str]:
+    return run(["git", "reflog", "show", "--format=%H", TRACKING]).split()
+
+
 def pushed_files(sha: str) -> list[str]:
-    pushed = run(["git", "reflog", "show", "--format=%H", TRACKING]).split()
+    pushed = pushes()
     if sha not in pushed:
         raise RuntimeError(
             f"{sha} is not in the reflog of {TRACKING}, so the files its push changed are unknown"
@@ -181,6 +173,12 @@ def watching(sha: str, held: dict[str, Filters | None]) -> dict[str, list[str]]:
     return {title: paths for title, paths in matched.items() if paths}
 
 
+def started_since(sha: str, newest: str) -> set[str]:
+    pushed = pushes()
+    later = pushed[pushed.index(newest):pushed.index(sha)]
+    return {title for push in later for title in watching(push, workflows(push))}
+
+
 def wait_for_runs(sha: str, expected: Iterable[str]) -> tuple[list[Run], list[str]]:
     waited = 0
     while True:
@@ -204,20 +202,8 @@ def is_ancestor(older: str, newer: str) -> bool:
 
 
 def earlier_runs(sha: str) -> list[Run]:
-    runs = gh_json([
-        "run",
-        "list",
-        "--branch",
-        BRANCH,
-        "--workflow",
-        GATED,
-        "--status",
-        "completed",
-        "--limit",
-        "40",
-        "--json",
-        "databaseId,headSha,conclusion",
-    ])
+    runs = gh_json(["run", "list", "--branch", BRANCH, "--workflow", GATED, "--status", "completed",
+                    "--limit", "40", "--json", "databaseId,headSha,conclusion"])
     return [
         entry
         for entry in runs
@@ -521,12 +507,8 @@ def write_record(path: Path, record: Record, stops: Iterable[Stop] = ()) -> None
     for gap in held["gaps"]:
         gap["name"] = function_name(gap["function"])
     held["stops"] = [
-        {
-            "name": stop.name,
-            "said": stop.said,
-            "charged": stop.charged,
-            "waits": {f"#{issue.number}": sorted(issue.labels) for issue in stop.waits},
-        }
+        {"name": stop.name, "said": stop.said, "charged": stop.charged,
+         "waits": {f"#{issue.number}": sorted(issue.labels) for issue in stop.waits}}
         for stop in stops
     ]
     partial = path.with_name(f"{path.name}.partial")
@@ -647,6 +629,12 @@ class Watch:
         self.endings[(workflow, job["name"])] = job["conclusion"]
         if job["name"] == SCRIPT_DECIDER:
             self.decider = job
+
+    def forget(self, titles: Container[str]) -> None:
+        self.ended.failures = [it for it in self.ended.failures if it.workflow not in titles]
+        self.ended.coverage = [] if GATED in titles else self.ended.coverage
+        self.decider = None if GATED in titles else self.decider
+        self.endings = {at: ending for at, ending in self.endings.items() if at[0] not in titles}
 
     def tests(self) -> dict[str, str]:
         return {
@@ -946,12 +934,41 @@ def follow(sha: str, watch: Watch, runs: list[Run]) -> list[Run]:
         time.sleep(POLL_SECONDS)
 
 
+def settle(place: Path, watch: Watch, finished: list[Run], earlier: list[Run]) -> int:
+    sha, record = watch.sha, read_record(place)
+    later = record.sha not in (None, sha) and is_ancestor(sha, str(record.sha))
+    newest = str(record.sha) if later else sha
+    again = started_since(sha, newest)
+    alone = [entry for entry in finished if entry["workflowName"] not in again]
+    if later and alone:
+        titles = ", ".join(sorted(entry["workflowName"] for entry in alone))
+        say(f"The later push {newest} is judged already and did not run {titles} again, so {place}"
+            " takes what these runs show of that and of nothing else.")
+        watch.forget(again)
+        finished = alone
+    elif later:
+        say(f"The later push {newest} is judged already, so {place} stays as it is.")
+        record = Record()
+    coverage = judge_coverage(watch.slug, sha, watch, earlier, record.gaps)
+    watch.ended.standing = still_failing(
+        record.failures, watch, coverage.judged, workflows(newest), finished
+    )
+    finished_before = earlier_runs(newest) if later else earlier
+    for gate in TIERS:
+        if gate not in coverage.reported:
+            coverage.reported[gate] = last_reports(watch.slug, gate, watch, finished_before)
+    code = verdict(sha, finished, watch, coverage)
+    if code != SUPERSEDED and (alone or not later):
+        record = red(newest, watch, coverage)
+        write_record(place, record, watch.with_waits(record.stops(coverage.reported)))
+    return code
+
+
 def judge(sha: str, place: Path) -> int:
     read_record(place)
     slug = run(["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]).strip()
     say(f"Watching the runs of {sha}.")
-    held = workflows(sha)
-    expected = watching(sha, held)
+    expected = watching(sha, workflows(sha))
     runs, missing = wait_for_runs(sha, expected)
     if missing:
         return no_run(sha, expected, missing)
@@ -959,22 +976,7 @@ def judge(sha: str, place: Path) -> int:
         say("No workflow watches a file this push changed, and none started within five minutes.")
     earlier = earlier_runs(sha)
     watch = Watch(slug, sha, lambda: preexisting(slug, earlier), open_issues)
-    finished = follow(sha, watch, runs) if runs else []
-    record = read_record(place)
-    later = record.sha not in (None, sha) and is_ancestor(sha, str(record.sha))
-    if later:
-        say(f"The later push {record.sha} is judged already, so {place} stays as it is.")
-        record = Record()
-    coverage = judge_coverage(slug, sha, watch, earlier, record.gaps)
-    watch.ended.standing = still_failing(record.failures, watch, coverage.judged, held, finished)
-    for gate in TIERS:
-        if gate not in coverage.reported:
-            coverage.reported[gate] = last_reports(slug, gate, watch, earlier)
-    code = verdict(sha, finished, watch, coverage)
-    if code != SUPERSEDED and not later:
-        record = red(sha, watch, coverage)
-        write_record(place, record, watch.with_waits(record.stops(coverage.reported)))
-    return code
+    return settle(place, watch, follow(sha, watch, runs) if runs else [], earlier)
 
 
 def main() -> int:

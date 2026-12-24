@@ -465,6 +465,23 @@ def test_judging_an_older_push_again_leaves_the_record_alone(
     )
 
 
+@pytest.mark.usefixtures("pushed")
+def test_an_older_push_judged_late_adds_only_what_no_later_push_ran_again(
+    judge: Runner, github: GitHub, push: Push, ci_run: Maker, job: Maker
+) -> None:
+    older = push({"src/box.cpp": "int a;\n", "README.md": "One.\n"})
+    newest = push({"README.md": "Two.\n"})
+    runs = [ci_run(8, "failure", "markdownlint"), ci_run(7, "failure")]
+    jobs = {7: [job("build", "failure", 3)], 8: [job("lint", "failure", 4)]}
+    for sha, listed in ((newest, runs[:1]), (older, runs)):
+        github([listed], jobs, logs={3: [], 4: []})
+        judge(sha)
+    held = json.loads(Path(".git/judge_run.json").read_text())
+    assert (held["sha"], [(told["name"], told["charged"]) for told in held["stops"]]) == (
+        newest, [("build", older), ("lint", newest)]
+    )
+
+
 def test_a_record_that_cannot_be_read_gives_no_verdict(
     judged: Runner, repository: Path
 ) -> None:

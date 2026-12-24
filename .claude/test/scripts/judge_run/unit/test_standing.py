@@ -182,3 +182,27 @@ def test_a_job_failing_again_while_excused_replaces_only_what_was_excused_before
     left: Callable[..., list[str]], charged: job_logs.Failure, expected: list[str]
 ) -> None:
     assert left(charged, jobs=[("old", "failure")], ending="failure") == expected
+
+
+@pytest.mark.parametrize(
+    ("title", "kept"),
+    [("claude_hooks", (["build"], [UNIT], ["run-unit-tests"])), ("deltahdl", ([], [], []))],
+)
+def test_what_a_later_push_ran_again_is_forgotten(
+    monkeypatch: pytest.MonkeyPatch,
+    job: Callable[..., dict[str, Any]],
+    title: str,
+    kept: tuple[list[str], list[str], list[str]],
+) -> None:
+    listed = [job("build", "failure", 1), job(UNIT, "failure", 2), job("run-unit-tests")]
+    monkeypatch.setattr(judge_run, "jobs_of", lambda slug, run_id: listed)
+    monkeypatch.setattr(judge_run, "job_log", lambda slug, job_id: [])
+    watch = judge_run.Watch("owner/name", SHA, set, list)
+    watch.sweep([{"databaseId": 7, "workflowName": "deltahdl", "status": "completed",
+                  "conclusion": "failure"}])
+    watch.forget({title})
+    assert (
+        [failure.name for failure in watch.ended.failures],
+        [held["name"] for held in watch.ended.coverage],
+        list(watch.tests()),
+    ) == kept
