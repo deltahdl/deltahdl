@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <format>
 #include <string>
 
 #include "fixture_simulator.h"
@@ -617,6 +618,111 @@ TEST(CoverageMethodSim, TheCountsGoToElementsMembersAndProperties) {
                  "endmodule\n",
                  f),
       "3/8 1/2 1/4\n6/16 2/4\n");
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
+struct CountsPlace {
+  const char* declared;
+  const char* made;
+  const char* covered;
+  const char* total;
+};
+
+TEST(CoverageMethodSim, EachQueryOfAGroupAndItsItemsGivesItsCountsToAnyPlace) {
+  for (const CountsPlace& place :
+       {CountsPlace{.declared = "int a[2];",
+                    .made = "",
+                    .covered = "a[0]",
+                    .total = "a[1]"},
+        CountsPlace{.declared = "int d[];",
+                    .made = "d = new[2];",
+                    .covered = "d[0]",
+                    .total = "d[1]"},
+        CountsPlace{.declared = "int aa[string];",
+                    .made = "",
+                    .covered = "aa[\"n\"]",
+                    .total = "aa[\"m\"]"},
+        CountsPlace{.declared = "struct { int n; int m; } s;",
+                    .made = "",
+                    .covered = "s.n",
+                    .total = "s.m"},
+        CountsPlace{.declared = "class K; int n; int m; endclass K k = new;",
+                    .made = "",
+                    .covered = "k.n",
+                    .total = "k.m"}}) {
+    SCOPED_TRACE(place.declared);
+    SimFixture f;
+    EXPECT_EQ(
+        RunCapture(
+            std::format("module t;\n"
+                        "  bit x, y;\n"
+                        "  {0}\n"
+                        "  covergroup cg;\n"
+                        "    px: coverpoint x;\n"
+                        "    py: coverpoint y;\n"
+                        "    xy: cross px, py;\n"
+                        "  endgroup\n"
+                        "  cg c1 = new, c2 = new;\n"
+                        "  initial begin\n"
+                        "    {1}\n"
+                        "    c1.sample(); x = 1; c2.sample();\n"
+                        "    void'(c1.get_inst_coverage({2}, {3}));\n"
+                        "    $display(\"%0d/%0d\", {2}, {3});\n"
+                        "    void'(c1.px.get_inst_coverage({2}, {3}));\n"
+                        "    $display(\"%0d/%0d\", {2}, {3});\n"
+                        "    void'(c1.px.get_coverage({2}, {3}));\n"
+                        "    $display(\"%0d/%0d\", {2}, {3});\n"
+                        "    void'(c1.get_coverage({2}, {3}));\n"
+                        "    $display(\"%0d/%0d\", {2}, {3});\n"
+                        "    void'(c1.xy.get_inst_coverage({2}, {3}));\n"
+                        "    $display(\"%0d/%0d\", {2}, {3});\n"
+                        "    void'(c1.xy.get_coverage({2}, {3}));\n"
+                        "    $display(\"%0d/%0d\", {2}, {3});\n"
+                        "  end\n"
+                        "endmodule\n",
+                        place.declared, place.made, place.covered, place.total),
+            f),
+        "3/8\n1/2\n2/4\n6/16\n1/4\n2/8\n");
+    EXPECT_EQ(f.diag.ErrorCount(), 0u);
+  }
+}
+
+TEST(CoverageMethodSim, AMethodsQueriesOfItsGroupsItemsCountIntoItsObject) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class K;\n"
+                       "  bit x, y; int n; int m;\n"
+                       "  covergroup cg;\n"
+                       "    px: coverpoint x;\n"
+                       "    py: coverpoint y;\n"
+                       "    xy: cross px, py;\n"
+                       "  endgroup\n"
+                       "  function new(); cg = new; endfunction\n"
+                       "  function void read();\n"
+                       "    void'(cg.get_inst_coverage(n, m));\n"
+                       "    $display(\"%0d/%0d\", n, m);\n"
+                       "    void'(cg.px.get_inst_coverage(n, m));\n"
+                       "    $display(\"%0d/%0d\", n, m);\n"
+                       "    void'(cg.px.get_coverage(n, m));\n"
+                       "    $display(\"%0d/%0d\", n, m);\n"
+                       "    void'(cg.get_coverage(n, m));\n"
+                       "    $display(\"%0d/%0d\", n, m);\n"
+                       "    void'(cg.xy.get_inst_coverage(n, m));\n"
+                       "    $display(\"%0d/%0d\", n, m);\n"
+                       "    void'(cg.xy.get_coverage(n, m));\n"
+                       "    $display(\"%0d/%0d\", n, m);\n"
+                       "  endfunction\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  K k1 = new, k2 = new;\n"
+                       "  initial begin\n"
+                       "    k2.x = 1;\n"
+                       "    k1.cg.sample(); k2.cg.sample();\n"
+                       "    k1.read();\n"
+                       "    $display(\"%0d %0d/%0d\", k1.n, k2.n, k2.m);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "3/8\n1/2\n2/4\n6/16\n1/4\n2/8\n2 0/0\n");
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 
