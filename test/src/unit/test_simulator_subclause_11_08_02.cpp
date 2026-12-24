@@ -581,7 +581,7 @@ TEST(ExpressionTypePropagationSim, ASignedOperandOfAnyFormLeavesTheSumSo) {
 TEST(ExpressionTypePropagationSim, ASelectWithinASignedOperandIsUnsigned) {
   constexpr std::string_view kParts =
       "q[0][0];q[0][1:0];h.p[0];h.p[1:0];s.v[0];u.v[0];(a inside {-1});"
-      "h.parts[0 +: 1];held[0][1 -: 1];{(s.v : s.v : s.v)}";
+      "h.parts[0 +: 1];held[0][1 -: 1];held[0][0][0];{(s.v : s.v : s.v)}";
   SimFixture f;
   EXPECT_EQ(
       RunSums({.type = "byte", .in_module = kParts, .in_method = "p[0]"}, f),
@@ -639,8 +639,8 @@ std::string RunSumsOfForms(std::string_view operands, SimFixture& f) {
       "typedef sb [1:0] rows_t [2];\n"
       "typedef enum byte {ONE = 1, TWO = 2, NEG = -3} es_t;\n"
       "typedef enum bit [7:0] {LOW = 1, HIGH = 2} eu_t;\n"
-      "typedef struct { parts_t q; byte arr [2]; byte unsigned uarr [2]; } "
-      "rec_t;\n"
+      "typedef struct { parts_t q; byte arr [2]; byte unsigned uarr [2];\n"
+      "  logic signed [7:0] r; sb m; sb [1:0][1:0] grid; } rec_t;\n"
       "class C;\n"
       "  es_t e = ONE;\n"
       "  function parts_t f(); return 16'hFF01; endfunction\n"
@@ -673,6 +673,9 @@ std::string RunSumsOfForms(std::string_view operands, SimFixture& f) {
       "    s.arr[1] = 0;\n"
       "    s.uarr[0] = 1;\n"
       "    s.uarr[1] = 0;\n"
+      "    s.r = 1;\n"
+      "    s.m = 1;\n"
+      "    s.grid = 32'hFF01_0001;\n"
       "    -> ev;\n";
   return RunCapture(
       std::string(kDesign) + SumsWith(operands) + "  end\nendmodule\n", f);
@@ -684,7 +687,7 @@ TEST(ExpressionTypePropagationSim, ASignedResultOfAnyMethodLeavesTheSumSo) {
       "sq.sum();sq.sum;sf.sum();sa.sum();s.arr.sum();(sq.sum() with (item));"
       "(uq.sum() with (byte'(item)));pops.pop_front();pops.pop_back();"
       "es.first();es.first;es.next(3);es.prev(3);es.next().prev();h.e.first();"
-      "fe().first();es_t'(2).first()";
+      "fe().first();es_t'(2).first();s.grid[0][0]";
   SimFixture f;
   EXPECT_EQ(RunSumsOfForms(kSigned, f), LineTimes("-1 -1\n", Listed(kSigned)));
   EXPECT_FALSE(f.diag.HasErrors());
@@ -696,7 +699,7 @@ TEST(ExpressionTypePropagationSim, AnUnsignedResultOfAnyMethodMakesTheSumSo) {
       "uq.sum();uq.sum;s.uarr.sum();(sq.sum() with "
       "(unsigned'(item)));upops.pop_front();"
       "upops.pop_back();eu.first();eu.first;eu.next(2);ev.triggered;"
-      "ev.triggered();{v, v}[0];{v}[7:0];{2{v}}[0]";
+      "ev.triggered();{v, v}[0];{v}[7:0];{2{v}}[0];s.r[0];s.m[0];s.grid[0]";
   SimFixture f;
   EXPECT_EQ(RunSumsOfForms(kUnsigned, f),
             LineTimes("511 511\n", Listed(kUnsigned)));
@@ -704,7 +707,8 @@ TEST(ExpressionTypePropagationSim, AnUnsignedResultOfAnyMethodMakesTheSumSo) {
 }
 
 TEST(ExpressionTypePropagationSim, ANegativeElementIsSignExtendedInASum) {
-  constexpr std::string_view kNegative = "f()[1];h.f()[1];s.q[1];w[1]";
+  constexpr std::string_view kNegative =
+      "f()[1];h.f()[1];s.q[1];w[1];s.grid[1][1]";
   SimFixture f;
   EXPECT_EQ(RunSumsOfForms(kNegative, f),
             LineTimes("-3 -3\n", Listed(kNegative)));
