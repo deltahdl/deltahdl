@@ -622,8 +622,8 @@ static std::vector<const QueueObject*> RowsHeld(
     const std::map<Key, QueueObject*>& rows,
     const std::map<Key, Logic4Vec>& entries) {
   std::vector<const QueueObject*> held;
-  for (const auto& [key, row] : rows) {
-    if (entries.contains(key)) held.push_back(row);
+  for (const auto& entry : rows) {
+    if (entries.contains(entry.first)) held.push_back(entry.second);
   }
   return held;
 }
