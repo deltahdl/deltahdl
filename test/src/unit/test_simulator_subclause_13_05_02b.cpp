@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "fixture_simulator.h"
@@ -695,6 +697,83 @@ TEST(PassByRef, AnElementOfAnArrayFormalReachesTheObjectItHolds) {
           f),
       "5 0 16\n8 7\n13 8\n9\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+constexpr std::string_view kTypedRefFormals =
+    "  typedef enum {RED, GREEN, BLUE} color_t;\n"
+    "  class B; int v = 1; endclass\n"
+    "  class D extends B; int v = 2; endclass\n"
+    "  class K;\n"
+    "    int i = -1; real r = 1.5; color_t c = RED; B b;\n"
+    "  endclass\n"
+    "  function automatic bit negative(ref int x); return x < 0; endfunction\n"
+    "  function automatic bit cleared(ref int x);\n"
+    "    x = 'x;\n"
+    "    return x === 0;\n"
+    "  endfunction\n"
+    "  function automatic void halved(ref real x);\n"
+    "    x = 5;\n"
+    "    x = x / 2;\n"
+    "  endfunction\n"
+    "  function automatic string named(ref color_t x);\n"
+    "    x = BLUE;\n"
+    "    return x.name();\n"
+    "  endfunction\n"
+    "  function automatic int inherited(ref B x); return x.v; endfunction\n"
+    "  D d = new;\n"
+    "  K k = new;\n";
+
+struct RefActuals {
+  std::string_view declared;
+  std::string_view opening;
+  std::string_view closing;
+};
+
+constexpr RefActuals kTypedRefActuals[] = {
+    {.declared = "  int i [$] = '{-1}; real r [$] = '{1.5};\n"
+                 "  color_t c [$] = '{RED}; B b [$];\n"
+                 "  initial b.push_back(d);\n",
+     .opening = "",
+     .closing = "[0]"},
+    {.declared = "  int i [] = '{-1}; real r [] = '{1.5};\n"
+                 "  color_t c [] = '{RED}; B b [];\n"
+                 "  initial begin b = new[1]; b[0] = d; end\n",
+     .opening = "",
+     .closing = "[0]"},
+    {.declared = "  int i [string] = '{\"k\": -1};\n"
+                 "  real r [string] = '{\"k\": 1.5};\n"
+                 "  color_t c [string] = '{\"k\": RED}; B b [string];\n"
+                 "  initial b[\"k\"] = d;\n",
+     .opening = "",
+     .closing = "[\"k\"]"},
+    {.declared = "  int i [2] = '{0, -1}; real r [2] = '{0.5, 1.5};\n"
+                 "  color_t c [2]; B b [2];\n"
+                 "  initial b[1] = d;\n",
+     .opening = "",
+     .closing = "[1]"},
+    {.declared = "  initial k.b = d;\n", .opening = "k.", .closing = ""},
+};
+
+TEST(PassByRef, AFormalKeepsItsDeclaredTypeWhateverStorageItSharesWith) {
+  for (const RefActuals& at : kTypedRefActuals) {
+    const std::string kDesign = std::format(
+        "module t;\n{0}{1}"
+        "  initial begin\n"
+        "    #1 $display(\"%b\", negative({2}i{3}));\n"
+        "    $display(\"%b\", cleared({2}i{3}));\n"
+        "    $display(\"%0d\", {2}i{3});\n"
+        "    halved({2}r{3}); $display(\"%g\", {2}r{3});\n"
+        "    $display(\"%s\", named({2}c{3}));\n"
+        "    $display(\"%0d\", {2}c{3});\n"
+        "    $display(\"%0d\", inherited({2}b{3}));\n"
+        "  end\n"
+        "endmodule\n",
+        kTypedRefFormals, at.declared, at.opening, at.closing);
+    SCOPED_TRACE(kDesign);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kDesign, f), "1\n1\n0\n2.5\nBLUE\n2\n1\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
 }
 
 }  // namespace

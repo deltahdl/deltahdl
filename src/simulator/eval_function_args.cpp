@@ -205,6 +205,12 @@ static bool SelectsFromAName(const Expr* actual) {
          actual->base->kind == ExprKind::kIdentifier;
 }
 
+static void TakeDeclaredType(Variable* formal, const DataType& type,
+                             SimContext& ctx) {
+  MarkDeclaredType(formal, type, ctx);
+  formal->is_4state = DeclaredTypeIs4State(type, ctx);
+}
+
 static bool TryBindQueueElementRef(const Expr* call_arg,
                                    const FunctionArg& param, SimContext& ctx,
                                    Arena& arena) {
@@ -226,7 +232,7 @@ static bool TryBindQueueElementRef(const Expr* call_arg,
 
   auto* var = ctx.CreateLocalVariable(param.name, q->elem_width);
   var->value = q->elements[*pos];
-  var->is_string = DeclaredTypeIsString(param.data_type, ctx);
+  TakeDeclaredType(var, param.data_type, ctx);
 
   q->AllocateIdsForAppended();
   ctx.RecordQueueRef({q, q->element_ids[*pos], var, call_arg->base->text});
@@ -287,7 +293,7 @@ static bool TryBindAssocElementRef(const Expr* call_arg,
   }
   binding.local_var =
       ctx.CreateLocalVariable(param.name, binding.assoc->elem_width);
-  binding.local_var->is_string = DeclaredTypeIsString(param.data_type, ctx);
+  TakeDeclaredType(binding.local_var, param.data_type, ctx);
   binding.local_var->value = element;
   ctx.RecordAssocRef(binding);
   return true;
@@ -363,13 +369,22 @@ static bool TryBindRefPropertyArg(const Expr* call_arg,
     if (!RefPropertyTarget(call_arg, ctx, arena, obj, key)) return false;
   }
   Variable* cell = obj->AcquireRefCell(key, arena);
-  cell->is_4state = DeclaredTypeIs4State(param.data_type, ctx);
-  cell->is_signed = DeclaredTypeIsSigned(param.data_type, ctx);
-  cell->is_string = DeclaredTypeIsString(param.data_type, ctx);
+  TakeDeclaredType(cell, param.data_type, ctx);
   cell->copied_back = true;
   ctx.AliasLocalVariable(param.name, cell);
-  RegisterValueArgClassType(param, ctx);
   return true;
+}
+
+static bool TryBindRefVariable(const Expr* actual, const FunctionArg& param,
+                               SimContext& ctx, Arena& arena) {
+  if (TryBindRefPropertyArg(actual, param, ctx, arena)) return true;
+  if (TryBindRefArg(actual, param.name, ctx)) {
+    RegisterValueArgStructType(param, {actual, {}}, ctx);
+    return true;
+  }
+  return TryBindQueueElementRef(actual, param, ctx, arena) ||
+         TryBindAssocElementRef(actual, param, ctx, arena) ||
+         TryBindFixedArrayElementRef(actual, param.name, ctx, arena);
 }
 
 static bool TryBindRefDirectionArg(const Expr* actual, const FunctionArg& param,
@@ -378,18 +393,9 @@ static bool TryBindRefDirectionArg(const Expr* actual, const FunctionArg& param,
     RegisterValueArgClassType(param, ctx);
     return true;
   }
-  if (TryBindRefPropertyArg(actual, param, ctx, arena)) return true;
-  if (TryBindRefArg(actual, param.name, ctx)) {
-    RegisterValueArgStructType(param, {actual, {}}, ctx);
-    RegisterValueArgClassType(param, ctx);
-    RecordVariableEnumType(param.name, param.data_type, ctx);
-    return true;
-  }
-  if (TryBindQueueElementRef(actual, param, ctx, arena)) return true;
-  if (TryBindAssocElementRef(actual, param, ctx, arena)) return true;
-  if (!TryBindFixedArrayElementRef(actual, param.name, ctx, arena))
-    return false;
+  if (!TryBindRefVariable(actual, param, ctx, arena)) return false;
   RegisterValueArgClassType(param, ctx);
+  RecordVariableEnumType(param.name, param.data_type, ctx);
   return true;
 }
 
