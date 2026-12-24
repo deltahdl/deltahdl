@@ -135,6 +135,9 @@ QueueObject* MakeQueueProperty(const ClassTypeInfo* declaring,
   ShapePackedElements(&element, q, ctx, ctx.GetArena());
   q->element_kind = DeclaredElementKind(element, ctx);
   q->is_4state = prop->is_4state && !q->holds_class_handles;
+  if (q->element_array_size > 0)
+    q->element_subject = ClassElementSubject(member->data_type, declaring,
+                                             q->elem_width, q->is_signed, ctx);
   ctx.PopMethodClass();
   return q;
 }

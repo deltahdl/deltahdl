@@ -27,6 +27,7 @@ struct Net;
 struct ClassObject;
 struct ClassTypeInfo;
 struct QueueObject;
+struct PatternKeySubject;
 class SimContext;
 class Arena;
 
@@ -173,6 +174,11 @@ const DataType* ClassPropertyTypeOfRoot(const Expr* root, SimContext& ctx);
 
 const DataType& ClassDeclaredType(const DataType& type,
                                   const ClassTypeInfo* cls, SimContext& ctx);
+
+const PatternKeySubject* ClassElementSubject(const DataType& written,
+                                             const ClassTypeInfo* cls,
+                                             uint32_t width, bool is_signed,
+                                             SimContext& ctx);
 
 void RecordClassNameRange(const ClassTypeInfo* type, std::string_view name,
                           Variable* v, SimContext& ctx, Arena& arena);

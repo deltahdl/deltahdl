@@ -553,7 +553,9 @@ AssocArrayObject* MakeAssocProperty(const ClassTypeInfo* declaring,
   aa->elem_class = PropertyClassName(obj, declaring, member->name, ctx);
   if (prop.assoc_shape != nullptr) ApplyAssocShape(aa, *prop.assoc_shape);
   ctx.PushMethodClass(declaring);
+  const DataType* written = &member->data_type;
   if (bound != nullptr) {
+    written = bound;
     ShapePropertyElements(aa, *member, *bound, DeclaredTypeLayout(*bound, ctx),
                           ctx);
   } else {
@@ -561,6 +563,9 @@ AssocArrayObject* MakeAssocProperty(const ClassTypeInfo* declaring,
                           ClassDeclaredType(member->data_type, declaring, ctx),
                           ctx.FindStructType(prop.type_name), ctx);
   }
+  if (aa->element_array_size > 0)
+    aa->element_subject = ClassElementSubject(*written, declaring, elem_width,
+                                              prop.is_signed, ctx);
   ctx.PopMethodClass();
   return aa;
 }

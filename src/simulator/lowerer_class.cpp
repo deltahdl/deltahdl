@@ -618,6 +618,9 @@ static void ShapeElementQueueTemplate(const ClassTypeInfo* info,
   const DataType& element = ClassDeclaredType(member->data_type, info, ctx);
   ShapePackedElements(&element, shaped, ctx, arena);
   shaped->element_kind = DeclaredElementKind(element, ctx);
+  if (shaped->element_array_size > 0)
+    shaped->element_subject = ClassElementSubject(
+        member->data_type, info, shaped->elem_width, shaped->is_signed, ctx);
   ctx.PopMethodClass();
   prop->element_queue = shaped;
 }

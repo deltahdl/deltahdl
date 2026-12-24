@@ -18,6 +18,7 @@
 #include "simulator/eval_function_hier.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer_register.h"
+#include "simulator/pattern_type_key.h"
 #include "simulator/select_width.h"
 #include "simulator/sim_context.h"
 #include "simulator/staged_packed_dims.h"
@@ -99,6 +100,23 @@ const DataType& ClassDeclaredType(const DataType& type,
                                   const ClassTypeInfo* cls, SimContext& ctx) {
   return *FollowClassType(
       {.type = &type, .scope = TypeScopeOf(cls), .unpacked = false}, true, ctx);
+}
+
+const PatternKeySubject* ClassElementSubject(const DataType& written,
+                                             const ClassTypeInfo* cls,
+                                             uint32_t width, bool is_signed,
+                                             SimContext& ctx) {
+  const DataType* leaf = &written;
+  std::string_view name;
+  for (ClassTypeStep at = ClassNamedTypeStep(written, TypeScopeOf(cls), ctx);
+       at.type != nullptr && leaf->packed_dim_left == nullptr;
+       at = ClassNamedTypeStep(*at.type, at.scope, ctx)) {
+    name = leaf->type_name;
+    leaf = at.type;
+  }
+  DataType element = *leaf;
+  element.type_name = name;
+  return DeclaredElementSubject(element, width, is_signed, ctx, ctx.GetArena());
 }
 
 namespace {

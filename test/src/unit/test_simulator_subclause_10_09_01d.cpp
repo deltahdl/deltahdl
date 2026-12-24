@@ -476,4 +476,160 @@ TEST(ArrayPatternSim, APatternWrittenThroughAnInstanceNameReplacesEachQueue) {
   EXPECT_FALSE(f.has_errors);
 }
 
+struct KeyedProperty {
+  std::string_view decl;
+  std::string_view key;
+  std::string_view other;
+};
+
+constexpr KeyedProperty kKeyedProperties[] = {
+    {"int p [$][2]", "int", "byte"},
+    {"int p [$][2]", "word_t", "C::cbyte_t"},
+    {"word_t p [$][2]", "int", "nib_t"},
+    {"cword_t p [$][2]", "C::cword_t", "C::cbyte_t"},
+    {"nib_t p [$][2]", "C::cnib_t", "rev_t"},
+    {"cnib_t p [$][2]", "nib_t", "rev_t"},
+    {"pair_t p [$][2]", "pair_t", "byte_t"},
+    {"row_t p [$]", "int", "byte"},
+    {"e_t p [$][2]", "e_t", "int"},
+};
+
+std::string KeyedPropertyDesign(const KeyedProperty& property) {
+  return std::format(
+      "typedef int word_t;\n"
+      "typedef logic [3:0] nib_t;\n"
+      "typedef logic [0:3] rev_t;\n"
+      "typedef logic [7:0] byte_t;\n"
+      "typedef nib_t [1:0] pair_t;\n"
+      "typedef int row_t [2];\n"
+      "typedef enum {{ ZERO, ONE, TWO, THREE }} e_t;\n"
+      "class C;\n"
+      "  typedef int cword_t;\n"
+      "  typedef byte cbyte_t;\n"
+      "  typedef logic [3:0] cnib_t;\n"
+      "  {0};\n"
+      "endclass\n"
+      "module t;\n"
+      "  C c = new;\n"
+      "  initial begin\n"
+      "    c.p = '{{'{{{1}: ONE, default: TWO}}, '{{{2}: ONE, default: "
+      "TWO}}}};\n"
+      "    c.p.push_back('{{0: THREE, {1}: ONE, default: TWO}});\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d\", c.p[0][0], c.p[0][1],\n"
+      "             c.p[1][0], c.p[1][1], c.p[2][0], c.p[2][1]);\n"
+      "  end\n"
+      "endmodule\n",
+      property.decl, property.key, property.other);
+}
+
+TEST(ClassElementArrayPattern, ATypeKeyFillsTheElementsOfItsTypeInAProperty) {
+  for (const KeyedProperty& property : kKeyedProperties)
+    ExpectRunPrints(KeyedPropertyDesign(property), "1 1 2 2 3 1\n");
+}
+
+TEST(ClassElementArrayPattern, ATypeKeyFillsEachShapeOfAPropertysElement) {
+  ExpectRunPrints(
+      "class C;\n"
+      "  int q [$][2][2];\n"
+      "  int d [][2];\n"
+      "  int a [string][2];\n"
+      "  int m [int][1:0][2:3];\n"
+      "  int f [2][$][2];\n"
+      "  int i [$][2] = '{'{int: 1, default: 2}, '{byte: 1, default: 2}};\n"
+      "endclass\n"
+      "module t;\n"
+      "  C c = new;\n"
+      "  initial begin\n"
+      "    c.q.push_back('{int: 1, default: 2});\n"
+      "    c.q.push_back('{byte: 1, default: 2});\n"
+      "    c.q.push_back('{0: '{3, 4}, int: 1, default: 2});\n"
+      "    c.d = '{'{int: 1, default: 2}, '{byte: 1, default: 2}};\n"
+      "    c.a = '{\"k\": '{int: 1, default: 2}, \"n\": '{byte: 1, default: "
+      "2}};\n"
+      "    c.m = '{5: '{int: 1, default: 2}, 6: '{byte: 1, default: 2}};\n"
+      "    c.f[1].push_back('{int: 1, default: 2});\n"
+      "    c.f[1].push_back('{byte: 1, default: 2});\n"
+      "    $display(\"%0d %0d %0d %0d\", c.q[0][0][0], c.q[0][1][1],\n"
+      "             c.q[1][0][1], c.q[1][1][0]);\n"
+      "    $display(\"%0d %0d %0d %0d\", c.q[2][0][0], c.q[2][0][1],\n"
+      "             c.q[2][1][0], c.q[2][1][1]);\n"
+      "    $display(\"%0d %0d %0d %0d\", c.d[0][0], c.d[0][1], c.d[1][0], "
+      "c.d[1][1]);\n"
+      "    $display(\"%0d %0d %0d %0d\", c.a[\"k\"][0], c.a[\"k\"][1],\n"
+      "             c.a[\"n\"][0], c.a[\"n\"][1]);\n"
+      "    $display(\"%0d %0d %0d %0d\", c.m[5][0][2], c.m[5][1][3],\n"
+      "             c.m[6][0][3], c.m[6][1][2]);\n"
+      "    $display(\"%0d %0d %0d %0d\", c.f[1][0][0], c.f[1][0][1],\n"
+      "             c.f[1][1][0], c.f[1][1][1]);\n"
+      "    $display(\"%0d %0d %0d %0d\", c.i[0][0], c.i[0][1], c.i[1][0], "
+      "c.i[1][1]);\n"
+      "  end\n"
+      "endmodule\n",
+      "1 1 2 2\n3 4 1 1\n1 1 2 2\n1 1 2 2\n1 1 2 2\n1 1 2 2\n1 1 2 2\n");
+}
+
+TEST(ClassElementArrayPattern, ATypeKeyIsMatchedWithTheTypeParametersActual) {
+  ExpectRunPrints(
+      "typedef enum { ZERO, ONE, TWO } e_t;\n"
+      "class P #(type T = int);\n"
+      "  T q [$][2];\n"
+      "  T a [int][2];\n"
+      "  T f [2][$][2];\n"
+      "endclass\n"
+      "module t;\n"
+      "  P #(byte) b = new;\n"
+      "  P #() i = new;\n"
+      "  P #(e_t) e = new;\n"
+      "  initial begin\n"
+      "    b.q = '{'{byte: 1, default: 2}, '{int: 1, default: 2}};\n"
+      "    b.a = '{3: '{byte: 1, default: 2}, 4: '{int: 1, default: 2}};\n"
+      "    b.f[1].push_back('{byte: 1, default: 2});\n"
+      "    b.f[1].push_back('{int: 1, default: 2});\n"
+      "    i.q = '{'{byte: 1, default: 2}, '{int: 1, default: 2}};\n"
+      "    i.a = '{3: '{byte: 1, default: 2}, 4: '{int: 1, default: 2}};\n"
+      "    e.q = '{'{e_t: ONE, default: TWO}, '{int: ONE, default: TWO}};\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d\", b.q[0][1], b.q[1][0], "
+      "b.a[3][1],\n"
+      "             b.a[4][0], b.f[1][0][1], b.f[1][1][0]);\n"
+      "    $display(\"%0d %0d %0d %0d\", i.q[0][1], i.q[1][0], i.a[3][1], "
+      "i.a[4][0]);\n"
+      "    $display(\"%0d %0d\", e.q[0][1], e.q[1][0]);\n"
+      "  end\n"
+      "endmodule\n",
+      "1 2 1 2 1 2\n2 1 2 1\n1 2\n");
+}
+
+TEST(ClassElementArrayPattern, ATypeKeyFillsAStaticABareAndACopiedProperty) {
+  ExpectRunPrints(
+      "class S;\n"
+      "  static int s [$][2];\n"
+      "  int b [$][2];\n"
+      "  int a [int][2];\n"
+      "  function void put();\n"
+      "    s.push_back('{int: 1, default: 2});\n"
+      "    b.push_back('{byte: 1, default: 2});\n"
+      "    b.push_back('{int: 1, default: 2});\n"
+      "    a = '{7: '{int: 1, default: 2}, 8: '{byte: 1, default: 2}};\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  S h = new;\n"
+      "  S k;\n"
+      "  initial begin\n"
+      "    h.put();\n"
+      "    S::s.push_back('{byte: 1, default: 2});\n"
+      "    S::s.push_back('{int: 1, default: 2});\n"
+      "    k = new h;\n"
+      "    k.b.push_back('{int: 3, default: 4});\n"
+      "    k.a = '{9: '{int: 5, default: 6}};\n"
+      "    $display(\"%0d %0d %0d\", S::s[0][1], S::s[1][0], S::s[2][1]);\n"
+      "    $display(\"%0d %0d %0d %0d\", h.b[0][0], h.b[1][1], h.a[7][1], "
+      "h.a[8][0]);\n"
+      "    $display(\"%0d %0d %0d %0d\", k.b[2][0], k.b[2][1], k.a[9][0], "
+      "k.a[9][1]);\n"
+      "  end\n"
+      "endmodule\n",
+      "1 2 1\n2 1 1 2\n3 3 5 5\n");
+}
+
 }  // namespace
