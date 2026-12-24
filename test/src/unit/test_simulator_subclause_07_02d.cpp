@@ -286,4 +286,19 @@ TEST(StructBuiltInMember, EachKindIsBuiltInAStructureDeclaredInABlock) {
       "7 1 0 6 1 4 3\n");
 }
 
+TEST(StructBuiltInMember, AClassNamedLikeAnOuterLetIsTheMembersType) {
+  EXPECT_EQ(RunClean("let C = 5;\n"
+                     "module t;\n"
+                     "  class C; int v = 7; endclass\n"
+                     "  task automatic run();\n"
+                     "    struct { int n; C h; } s;\n"
+                     "    C o;\n"
+                     "    s.n = 3; s.h = new; o = s.h; o.v++;\n"
+                     "    $display(\"%0d %0d\", s.n, s.h.v);\n"
+                     "  endtask\n"
+                     "  initial run();\n"
+                     "endmodule\n"),
+            "3 8\n");
+}
+
 }  // namespace
