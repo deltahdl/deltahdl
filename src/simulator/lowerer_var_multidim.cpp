@@ -65,7 +65,7 @@ static Variable* NewMultiDimLeaf(const MultiDimArray& m,
                                  const std::string& name) {
   auto* stored = m.arena.Create<std::string>(name);
   auto* elem = m.ctx.CreateVariable(*stored, m.var.width);
-  RecordPackedRange(m.var.dtype, elem, m.ctx, m.arena);
+  RecordPackedRange(PackedTypeOf(m.var, m.ctx), elem, m.ctx, m.arena);
   elem->is_4state = m.var.is_4state;
   elem->is_signed = m.var.is_signed;
   elem->is_string = m.var.is_string;

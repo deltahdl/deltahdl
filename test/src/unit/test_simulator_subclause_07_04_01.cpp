@@ -717,4 +717,46 @@ TEST(PackedArraySimulation, ANamedArrayOfAnEnumerationIsIndexedByElement) {
        {"h.m()[0]", 2}});
 }
 
+TEST(PackedArraySimulation, AnEnumerationIsTheElementOfAnArrayInEveryHolder) {
+  ExpectReads(
+      "typedef enum bit [7:0] {LOW = 2, HIGH = 255} e_t;\n"
+      "typedef enum bit signed [7:0] {NEG = -1, POS = 1} s_t;\n"
+      "typedef e_t [1:0] pair_t;\n"
+      "module t;\n"
+      "  e_t [1:0] v;\n"
+      "  s_t [1:0] n;\n"
+      "  pair_t named;\n"
+      "  e_t [1:0] fixed [2];\n"
+      "  e_t [1:0] grid [2][2];\n"
+      "  e_t [1:0] q [$];\n"
+      "  e_t [1:0] aa [int];\n"
+      "  e_t [1:0] rows [2][$];\n",
+      "    v[0] = LOW;\n"
+      "    v[1] = HIGH;\n"
+      "    n[0] = POS;\n"
+      "    n[1] = NEG;\n"
+      "    named[0] = LOW;\n"
+      "    named[1] = HIGH;\n"
+      "    fixed[1] = v;\n"
+      "    grid[1][0] = v;\n"
+      "    q.push_back(v);\n"
+      "    aa[3] = v;\n"
+      "    rows[1].push_back(v);\n",
+      {{"v", 65282},
+       {"v[1]", 255},
+       {"v[0]", 2},
+       {"v[1][7]", 1},
+       {"v[0][7]", 0},
+       {"n[1]", -1},
+       {"n[0]", 1},
+       {"n[1:1]", 255},
+       {"named[1]", 255},
+       {"named[0]", 2},
+       {"fixed[1][1]", 255},
+       {"grid[1][0][1]", 255},
+       {"q[0][1]", 255},
+       {"aa[3][1]", 255},
+       {"rows[1][0][1]", 255}});
+}
+
 }  // namespace

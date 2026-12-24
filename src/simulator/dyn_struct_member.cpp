@@ -24,13 +24,6 @@ namespace delta {
 
 namespace {
 
-DataTypeKind MemberElementType(const StructFieldInfo& field,
-                               const SimContext& ctx) {
-  return field.type_kind == DataTypeKind::kNamed
-             ? ctx.FindTypeKind(field.type_name)
-             : field.type_kind;
-}
-
 bool ElementIs4State(const StructFieldInfo& field, DataTypeKind kind,
                      SimContext& ctx) {
   const bool kPackedMembers =
@@ -41,7 +34,7 @@ bool ElementIs4State(const StructFieldInfo& field, DataTypeKind kind,
 }
 
 QueueObject EmptyOf(const StructFieldInfo& field, SimContext& ctx) {
-  const DataTypeKind kKind = MemberElementType(field, ctx);
+  const DataTypeKind kKind = MemberTypeKind(field, ctx);
   QueueObject queue;
   queue.elem_width = field.dyn_elem_width;
   queue.is_signed = field.is_signed;
@@ -55,7 +48,7 @@ QueueObject EmptyOf(const StructFieldInfo& field, SimContext& ctx) {
 
 AssocArrayObject EmptyAssocOf(const StructFieldInfo& field, SimContext& ctx) {
   const Expr* dim = field.unpacked_dims->front();
-  const DataTypeKind kKind = MemberElementType(field, ctx);
+  const DataTypeKind kKind = MemberTypeKind(field, ctx);
   const bool kElem4state = ElementIs4State(field, kKind, ctx);
   const AssocArraySpec kSpec = AssocIndexSpec(dim, kElem4state, ctx);
   AssocArrayObject aa;

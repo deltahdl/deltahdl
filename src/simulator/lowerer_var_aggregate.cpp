@@ -82,7 +82,7 @@ void CreateFixedElementQueues(std::string_view name, const RtlirVariable& var,
                                           ArrayElementSuffixAt(*info, i));
     QueueObject* q = ctx.CreateQueue(*key, var.width, -1, var.is_4state);
     q->is_signed = var.is_signed;
-    ShapePackedElements(var.dtype, q, ctx, arena);
+    ShapePackedElements(PackedTypeOf(var, ctx), q, ctx, arena);
     q->element_kind = kind;
     q->holds_class_handles = !var.class_type_name.empty();
     q->dynamic_levels = var.element.dynamic_levels;
@@ -114,7 +114,7 @@ static const AssocArrayObject* ElementAssocTemplate(
 
 void ShapeQueueElements(QueueObject* q, const RtlirVariable& var,
                         SimContext& ctx, Arena& arena) {
-  ShapePackedElements(var.dtype, q, ctx, arena);
+  ShapePackedElements(PackedTypeOf(var, ctx), q, ctx, arena);
   q->elements_are_queues = var.elements_are_queues;
   ApplyElementShape(q, var.element);
   q->dynamic_levels =
@@ -124,7 +124,7 @@ void ShapeQueueElements(QueueObject* q, const RtlirVariable& var,
 
 void ShapeAssocElements(AssocArrayObject* aa, const RtlirVariable& var,
                         SimContext& ctx, Arena& arena) {
-  ShapePackedElements(var.dtype, aa, ctx, arena);
+  ShapePackedElements(PackedTypeOf(var, ctx), aa, ctx, arena);
   aa->element_subject = ElementArraySubject(var, ctx, arena);
   aa->elements_are_queues = var.elements_are_queues;
   aa->nested_queue_levels = var.element.nested_queue_levels;

@@ -229,16 +229,26 @@ NamedOperand PropertyOperand(const ClassTypeInfo* cls, const ClassObject* self,
   return named;
 }
 
+ElementKind StoredKindOfMember(const StructFieldInfo& field,
+                               const SimContext& ctx) {
+  return field.packed_dims.empty()
+             ? StoredKindOf(MemberTypeKind(field, ctx), field.nested)
+             : ElementKind::kIntegral;
+}
+
 NamedOperand MemberOperand(const StructFieldInfo& field, SimContext& ctx) {
   const bool kSizedAtRun = field.is_dynamic || field.is_assoc;
   NamedOperand named = {
-      .element =
-          {.kind = KindOfStored(StoredKindOf(field.type_kind, field.nested)),
-           .type = {kSizedAtRun ? field.dyn_elem_width
-                                : field.width / MemberLeafCount(field, 0),
-                    field.is_signed, !MemberIsTwoState(field, ctx), true},
-           .parts =
-               {.var = nullptr, .field = &field, .type = nullptr, .scope = {}}},
+      .element = {.kind = KindOfStored(StoredKindOfMember(field, ctx)),
+                  .type = {kSizedAtRun
+                               ? field.dyn_elem_width
+                               : field.width / MemberLeafCount(field, 0),
+                           field.is_signed, !MemberIsTwoState(field, ctx),
+                           true},
+                  .parts = {.var = nullptr,
+                            .field = &field,
+                            .type = nullptr,
+                            .scope = {}}},
       .unpacked = kSizedAtRun ? 1 : field.elem_dims.size(),
       .source = {}};
   named.source.field = &field;
@@ -310,7 +320,10 @@ void DeclareIterator(const Expr* array, const ArrayOperand& receiver,
   item->is_string = element.kind == ValueKind::kString;
   if (receiver.dims > 1) {
     ArrayInfo row;
-    row.dim_sizes.assign(receiver.dims - 1, 1);
+    const size_t kInner = receiver.dims - 1;
+    row.dim_sizes.assign(kInner, 1);
+    row.dim_los.assign(kInner, 0);
+    row.dim_descending.assign(kInner, false);
     ctx.RegisterArrayInScope(name, row);
     ctx.BindLocalVariable(*ctx.GetArena().Create<std::string>(
                               std::string(name) + ArrayElementSuffixAt(row, 0)),

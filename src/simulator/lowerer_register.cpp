@@ -103,6 +103,14 @@ static std::optional<size_t> SignedElementDepth(const StagedType& behind,
   return *kPart - 1;
 }
 
+const DataType* PackedTypeOf(const RtlirVariable& var, const SimContext& ctx) {
+  if (var.enum_type_name.empty()) return var.dtype;
+  const DataType* ranged = StagedTypeBehind(*var.written_type, ctx).type;
+  const bool kIsArray =
+      ranged != nullptr && ranged->kind == DataTypeKind::kNamed;
+  return kIsArray ? var.written_type : var.dtype;
+}
+
 void RecordPackedRange(const DataType* dt, Variable* v, SimContext& ctx,
                        Arena& arena) {
   if (dt == nullptr) return;

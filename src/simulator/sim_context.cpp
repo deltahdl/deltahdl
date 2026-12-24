@@ -264,10 +264,16 @@ static bool DeclaresParameter(const ClassTypeInfo* cls, std::string_view name) {
   return false;
 }
 
+static bool HoldsQueueNamed(const ClassTypeInfo* cls, std::string_view name) {
+  const ClassTypeInfo* owner = cls;
+  while (!owner->DeclaresProperty(name)) owner = owner->parent;
+  return owner->static_queue_properties.contains(std::string(name));
+}
+
 bool SimContext::MethodPropertyHides(std::string_view name) const {
   const ClassTypeInfo* cls = CurrentMethodClass();
-  return cls != nullptr && cls->FindProperty(name) != nullptr &&
-         !DeclaresParameter(cls, name);
+  if (cls == nullptr || cls->FindProperty(name) == nullptr) return false;
+  return !DeclaresParameter(cls, name) || HoldsQueueNamed(cls, name);
 }
 
 const ClassTypeInfo* SimContext::CurrentMethodClass() const {

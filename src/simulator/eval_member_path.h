@@ -110,6 +110,8 @@ bool HoldsMemberOfKind(const StructFieldInfo* field, DataTypeKind kind);
 
 Variable* StructMemberEvent(const Expr* access, SimContext& ctx);
 
+DataTypeKind MemberTypeKind(const StructFieldInfo& f, const SimContext& ctx);
+
 bool MemberIsTwoState(const StructFieldInfo& f, SimContext& ctx);
 
 bool NonexistentMemberIsZero(const StructFieldInfo& f, SimContext& ctx);

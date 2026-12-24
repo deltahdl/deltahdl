@@ -705,4 +705,33 @@ TEST(FormalNames, FormalsHideStructuresOfEachPairOfLayouts) {
   EXPECT_EQ(out, "101010\n");
 }
 
+TEST(OwnParameterQueues, HideTheModulesArraysInMethodsOfTheClassAndOfADerived) {
+  SimFixture f;
+  auto out = RunCapture(
+      "class B;\n"
+      "  parameter int Q [$] = '{1, 2, 3};\n"
+      "  parameter int D [] = '{4, 5};\n"
+      "  static function void show();\n"
+      "    $display(\"%0d %0d %0d %0d\", Q.size(), Q[1], D.size(), D[1]);\n"
+      "  endfunction\n"
+      "endclass\n"
+      "class E extends B;\n"
+      "  static function void own();\n"
+      "    $display(\"%0d %0d %0d %0d\", Q.size(), Q[2], D.size(), D[0]);\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  int Q [$] = '{7, 8, 9, 10};\n"
+      "  int D [] = '{11, 12, 13};\n"
+      "  initial begin\n"
+      "    B::show();\n"
+      "    E::own();\n"
+      "    $display(\"%0d %0d %0d %0d\", Q.size(), Q[1], D.size(), D[1]);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out, "3 2 2 5\n3 3 2 4\n4 8 3 12\n");
+}
+
 }  // namespace

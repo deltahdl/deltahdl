@@ -878,12 +878,14 @@ constexpr std::array kTwoStateMemberKinds = {
 
 static bool LayoutIsTwoState(const StructTypeInfo& layout, SimContext& ctx);
 
+DataTypeKind MemberTypeKind(const StructFieldInfo& f, const SimContext& ctx) {
+  return f.type_kind == DataTypeKind::kNamed ? ctx.FindTypeKind(f.type_name)
+                                             : f.type_kind;
+}
+
 bool MemberIsTwoState(const StructFieldInfo& f, SimContext& ctx) {
   if (f.nested != nullptr) return LayoutIsTwoState(*f.nested, ctx);
-  DataTypeKind kind = f.type_kind == DataTypeKind::kNamed
-                          ? ctx.FindTypeKind(f.type_name)
-                          : f.type_kind;
-  return std::ranges::find(kTwoStateMemberKinds, kind) !=
+  return std::ranges::find(kTwoStateMemberKinds, MemberTypeKind(f, ctx)) !=
          kTwoStateMemberKinds.end();
 }
 
@@ -895,9 +897,7 @@ static bool LayoutIsTwoState(const StructTypeInfo& layout, SimContext& ctx) {
 
 bool NonexistentMemberIsZero(const StructFieldInfo& f, SimContext& ctx) {
   if (MemberIsTwoState(f, ctx)) return true;
-  const DataTypeKind kKind = f.type_kind == DataTypeKind::kNamed
-                                 ? ctx.FindTypeKind(f.type_name)
-                                 : f.type_kind;
+  const DataTypeKind kKind = MemberTypeKind(f, ctx);
   if (kKind == DataTypeKind::kEnum) {
     const EnumTypeInfo* info =
         f.type_name.empty() ? nullptr : ctx.FindEnumType(f.type_name);

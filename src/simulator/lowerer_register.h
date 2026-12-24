@@ -39,6 +39,8 @@ bool PortDefaultsToZero(const RtlirPort& port);
 uint64_t NetDecayTicks(const RtlirNet& net, const TimeScale& scale,
                        TimeUnit precision);
 
+const DataType* PackedTypeOf(const RtlirVariable& var, const SimContext& ctx);
+
 void RecordPackedRange(const DataType* dt, Variable* v, SimContext& ctx,
                        Arena& arena);
 

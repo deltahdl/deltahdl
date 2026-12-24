@@ -215,10 +215,11 @@ void CreateArrayElements(std::string_view name, const RtlirVariable& var,
   info.elem_type_is_unpacked_array = var.element.type_is_unpacked_array;
   ctx.RegisterArray(name, info);
 
+  const DataType* packed = PackedTypeOf(var, ctx);
   for (uint32_t i = 0; i < var.unpacked_size; ++i) {
     auto* stored = arena.Create<std::string>(ArrayElementKey(name, var, i));
     auto* elem = ctx.CreateVariable(*stored, var.width);
-    RecordPackedRange(var.dtype, elem, ctx, arena);
+    RecordPackedRange(packed, elem, ctx, arena);
     elem->is_4state = var.is_4state;
     elem->is_signed = var.is_signed;
     elem->is_string = var.is_string;
@@ -527,7 +528,7 @@ void Lowerer::LowerVar(std::string_view name, const RtlirVariable& var) {
   ctx_.SetLoweringGenBlockPrefix(var.gen_block_prefix);
   uint32_t width = StorageWidth(var);
   auto* v = ctx_.CreateVariable(name, width);
-  RecordPackedRange(var.dtype, v, ctx_, arena_);
+  RecordPackedRange(PackedTypeOf(var, ctx_), v, ctx_, arena_);
   MarkVirtualInterfaceVar(var, v, width, ctx_, arena_);
   RecordClassSpecialization(name, var, ctx_);
 
