@@ -426,4 +426,23 @@ TEST(ForceReleaseSim, AnElementReleasedBeforeANonblockingUpdateTakesItsValue) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ForceReleaseSim, AForcedStringKeepsItsTextWhileAStreamFillsItsArray) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  string e [2];\n"
+                       "  initial begin\n"
+                       "    force e[1] = \"held\";\n"
+                       "    e = {>>{24'h616263}};\n"
+                       "    $display(\"[%s] [%s]\", e[0], e[1]);\n"
+                       "    release e[1];\n"
+                       "    $display(\"[%s]\", e[1]);\n"
+                       "    e = {>>{16'h4142}};\n"
+                       "    $display(\"[%s] [%s]\", e[0], e[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "[abc] [held]\n[held]\n[AB] []\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

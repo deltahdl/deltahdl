@@ -328,9 +328,8 @@ void CopyArrayElements(std::string_view dst_name, const ArrayInfo& dst,
         dst.is_descending ? (dst.lo + dst.size - 1 - i) : (dst.lo + i);
     auto sn = std::string(src_name) + "[" + std::to_string(si) + "]";
     auto dn = std::string(dst_name) + "[" + std::to_string(di) + "]";
-    auto* sv = ctx.FindVariable(sn);
-    auto* dv = ctx.FindVariable(dn);
-    if (sv && dv) StoreArrayElement(dv, ValueAsRead(*sv), ctx.GetArena());
+    StoreArrayElement(ctx.FindVariable(dn), ValueAsRead(*ctx.FindVariable(sn)),
+                      ctx.GetArena());
   }
 }
 

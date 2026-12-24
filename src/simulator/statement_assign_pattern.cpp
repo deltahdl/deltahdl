@@ -121,9 +121,7 @@ static void WriteLeaf(const PatternDist& pd, const std::string& name,
     FillElementQueue((*pd.queue_at)(name), sub, pd.ctx, pd.arena);
     return;
   }
-  auto* elem = pd.ctx.FindVariable(name);
-  if (!elem) return;
-  StoreArrayElement(elem,
+  StoreArrayElement(pd.ctx.FindVariable(name),
                     sub ? EvalItemForLayout(sub, pd.layout, pd.ctx, pd.arena)
                         : MakeLogic4VecVal(pd.arena, pd.info.elem_width, 0),
                     pd.arena);
@@ -131,8 +129,7 @@ static void WriteLeaf(const PatternDist& pd, const std::string& name,
 
 static void WriteLeafValue(const PatternDist& pd, const std::string& name,
                            const Logic4Vec& val) {
-  if (auto* elem = pd.ctx.FindVariable(name))
-    StoreArrayElement(elem, val, pd.arena);
+  StoreArrayElement(pd.ctx.FindVariable(name), val, pd.arena);
 }
 
 static void WriteScalarSubtree(const PatternDist& pd, const std::string& prefix,
@@ -347,8 +344,8 @@ static void OwnConcatElements(std::vector<Logic4Vec>& elems, Arena& arena) {
 void CollectArrayLeaves(std::string_view name, const ArrayInfo& ai,
                         SimContext& ctx, std::vector<Logic4Vec>& out) {
   for (uint32_t k = 0; k < ArrayElementCount(ai); ++k) {
-    auto* v = ctx.FindVariable(std::string(name) + ArrayElementSuffixAt(ai, k));
-    if (v) out.push_back(ValueAsRead(*v));
+    out.push_back(ValueAsRead(
+        *ctx.FindVariable(std::string(name) + ArrayElementSuffixAt(ai, k))));
   }
 }
 
@@ -509,9 +506,7 @@ void DistributeConcatToArray(std::string_view arr_name, const ArrayInfo& info,
   if (!ConcatFillsArray(rhs, count, elems.size(), ctx)) return;
   for (uint32_t i = 0; i < count; ++i) {
     auto name = std::string(arr_name) + ArrayElementSuffixAt(info, i);
-    auto* elem = ctx.FindVariable(name);
-    if (!elem) continue;
-    StoreArrayElement(elem, elems[i], arena);
+    StoreArrayElement(ctx.FindVariable(name), elems[i], arena);
   }
 }
 
@@ -526,8 +521,7 @@ static void CopyResizableSourceToArray(std::string_view dst_name,
     uint32_t di =
         dst.is_descending ? (dst.lo + dst.size - 1 - i) : (dst.lo + i);
     auto dn = std::string(dst_name) + "[" + std::to_string(di) + "]";
-    auto* dv = ctx.FindVariable(dn);
-    if (dv) StoreArrayElement(dv, values[i], ctx.GetArena());
+    StoreArrayElement(ctx.FindVariable(dn), values[i], ctx.GetArena());
   }
 }
 
@@ -821,8 +815,7 @@ void CollectFixedArrayElements(std::string_view name, const ArrayInfo& ai,
   for (uint32_t i = 0; i < ai.size; ++i) {
     uint32_t idx = ai.is_descending ? (ai.lo + ai.size - 1 - i) : (ai.lo + i);
     auto ename = std::string(name) + "[" + std::to_string(idx) + "]";
-    auto* v = ctx.FindVariable(ename);
-    if (v) out.push_back(ValueAsRead(*v));
+    out.push_back(ValueAsRead(*ctx.FindVariable(ename)));
   }
 }
 

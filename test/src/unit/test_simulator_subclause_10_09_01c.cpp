@@ -695,4 +695,45 @@ TEST(SubarrayDefaultPlacement, ACheckersImportedSubarrayTypeFillsItsSubarray) {
   }
 }
 
+struct ShortPattern {
+  std::string_view declared;
+  std::string_view assigned;
+  int items;
+  int size;
+};
+
+TEST(SubarrayDefaultPlacement, APatternThatLeavesAnElementOutIsReported) {
+  constexpr ShortPattern kShort[] = {
+      {.declared = "int a [3];",
+       .assigned = "a = '{1, 2};",
+       .items = 2,
+       .size = 3},
+      {.declared = "int m [2][2];",
+       .assigned = "m = '{'{1}, '{2, 3}};",
+       .items = 1,
+       .size = 2},
+      {.declared = "int c [2][1][1];",
+       .assigned = "c = '{'{'{1}}};",
+       .items = 1,
+       .size = 2},
+      {.declared = "int q [2][$];",
+       .assigned = "q = '{'{1, 2}};",
+       .items = 1,
+       .size = 2},
+  };
+  for (const ShortPattern& pattern : kShort) {
+    SCOPED_TRACE(pattern.assigned);
+    SimFixture f;
+    RunCapture(std::format("module t;\n  {}\n  initial {}\nendmodule\n",
+                           pattern.declared, pattern.assigned),
+               f);
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        std::format("assignment pattern has {} elements, but array dimension "
+                    "requires {}",
+                    pattern.items, pattern.size),
+        3, "10.9.1"));
+  }
+}
+
 }  // namespace
