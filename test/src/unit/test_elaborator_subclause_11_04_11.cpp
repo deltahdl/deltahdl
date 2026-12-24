@@ -445,6 +445,59 @@ TEST(ConditionalOperatorElaboration,
   }
 }
 
+TEST(ConditionalOperatorElaboration, AQueuesSliceBesideAQueueIsAccepted) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  int q [$] = '{1, 2, 3, 4};\n"
+      "  int p [$];\n"
+      "  int rows [$][2];\n"
+      "  int i, j;\n"
+      "  bit c;\n"
+      "  initial begin\n"
+      "    p = c ? q[1:2] : q;\n"
+      "    p = c ? q : q[1:2];\n"
+      "    p = c ? q[0:0] : q[1:3];\n"
+      "    p = c ? q[i:j] : q;\n"
+      "    p = c ? q[1:2] : q[i:j];\n"
+      "    rows = c ? rows[0:1] : rows;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ConditionalOperatorElaboration,
+     ASliceBesideAnArrayOfAnotherTypeIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  int q [$], p [$];\n"
+      "  shortint sq [$];\n"
+      "  int w [4], v [2], d [];\n"
+      "  int i, j;\n"
+      "  bit c;\n"
+      "  initial begin\n"
+      "    p = {c ? q[0:1] : v, 9};\n"
+      "    p = {c ? v : q[i:j], 9};\n"
+      "    p = {c ? q[i:j] : d, 9};\n"
+      "    p = {c ? sq[0:1] : q, 9};\n"
+      "    p = {c ? w[0:2] : w[0:1], 9};\n"
+      "    p = {c ? q[0:1] : p, 9};\n"
+      "    p = {c ? w[0:1] : v, 9};\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  for (uint32_t line : {8u, 9u, 10u, 11u, 12u}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "the operands of a conditional operator shall "
+                              "be of equivalent types",
+                              line, "11.4.11"))
+        << line;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 5u);
+}
+
 TEST(ConditionalOperatorElaboration,
      DISABLED_ClassBesideAnInterfaceItImplementsIsAccepted) {
   ElabFixture f;

@@ -529,7 +529,7 @@ std::optional<ArrayOperandShape> ArrayOperandShapeOf(
   auto it = arrays.find(ExprIdent(kSlice ? e->base : e));
   if (it == arrays.end()) return std::nullopt;
   ArrayOperandShape shape{&it->second, it->second.unpacked_shape};
-  if (!kSlice) return shape;
+  if (!kSlice || it->second.is_queue) return shape;
   shape.dims.resize(std::max<size_t>(shape.dims.size(), 1));
   return SliceLength(e).transform([&shape](int64_t length) {
     shape.dims[0] = static_cast<uint32_t>(length);

@@ -342,6 +342,12 @@ constexpr NonEquivalentPair kNonEquivalentPairs[] = {
      kArrayCompare, "6.22.2"},
     {"  int aa [int];\n  int dd [];\n  bit r;\n", "r = (aa == dd);",
      kArrayCompare, "6.22.2"},
+    {"  int qq [$];\n  int ff [2];\n  bit r;\n", "r = (qq[0:1] == ff);",
+     kArrayCompare, "6.22.2"},
+    {"  int qq [$];\n  int ff [2];\n  int i;\n  bit r;\n",
+     "r = (ff != qq[0:i]);", kArrayCompare, "6.22.2"},
+    {"  int q1 [$];\n  shortint q3 [$];\n  bit r;\n",
+     "r = (q1[0:1] == q3[0:1]);", kArrayCompare, "6.22.2"},
 };
 
 TEST(EquivalentTypesElaboration, NonEquivalentElementsOrIndexesAreReported) {
@@ -383,6 +389,23 @@ TEST(EquivalentTypesElaboration,
                         "  initial begin\n"
                         "    xa = za; za = xa; sa = aa; aa = sa;\n"
                         "    r = (sa == aa);\n"
+                        "  end\n"),
+               f);
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(EquivalentTypesElaboration, AQueuesSliceIsAQueueWhateverItsLength) {
+  ElabFixture f;
+  ElaborateSrc(InModule("  int q [$], p [$];\n"
+                        "  int rows [$][2];\n"
+                        "  int i, j;\n"
+                        "  bit r;\n"
+                        "  initial begin\n"
+                        "    r = (q[1:2] == p);\n"
+                        "    r = (p != q[1:2]);\n"
+                        "    r = (q[0:0] == p[1:2]);\n"
+                        "    r = (q[i:j] == p);\n"
+                        "    r = (rows[0:1] == rows);\n"
                         "  end\n"),
                f);
   EXPECT_FALSE(f.diag.HasErrors());
