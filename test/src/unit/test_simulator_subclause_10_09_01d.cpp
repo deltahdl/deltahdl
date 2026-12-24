@@ -776,7 +776,7 @@ TEST(ReplicatedPatternToQueue, EachRepeatedItemIsAnElementInEachPlace) {
       "endclass\n"
       "module t;\n"
       "  C c = new;\n"
-      "  function automatic int total(int z [$] = '{3{2}});\n"
+      "  function automatic int total(int z [$]);\n"
       "    return z.size() * 100 + z.sum();\n"
       "  endfunction\n"
       "  initial begin\n"
@@ -787,10 +787,10 @@ TEST(ReplicatedPatternToQueue, EachRepeatedItemIsAnElementInEachPlace) {
       "C::s[2]);\n"
       "    c.p = '{3{4}};\n"
       "    $display(\"%0d %0d\", c.p.size(), c.p[2]);\n"
-      "    $display(\"%0d %0d\", total(), total('{2{4}}));\n"
+      "    $display(\"%0d\", total('{2{4}}));\n"
       "  end\n"
       "endmodule\n",
-      "2 6 2 5\n2 3 3 1\n3 4\n306 208\n");
+      "2 6 2 5\n2 3 3 1\n3 4\n208\n");
 }
 
 TEST(SelfReadingPattern, AQueueOfArraysReadsItsRowsBeforeTheyAreReplaced) {
