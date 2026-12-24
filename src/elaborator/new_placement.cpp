@@ -3,15 +3,18 @@
 #include <algorithm>
 #include <cstddef>
 #include <format>
+#include <optional>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
 
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
+#include "elaborator/elaborator_call_targets_internal.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/queue_dim.h"
+#include "elaborator/scoped_array_shape.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/unpacked_array_type.h"
 #include "parser/ast_expr.h"
@@ -39,6 +42,35 @@ struct NewCheck {
 
 bool IsNewConstructor(const Expr* e) {
   return e->kind == ExprKind::kCall && e->text == "new";
+}
+
+bool HasArraySize(const Expr* constructor) {
+  return !constructor->args.empty() && !constructor->has_arg_list;
+}
+
+void ReportUnsizedNew(const Expr& target, const Expr* value,
+                      const DataScope& scope, DiagEngine& diag) {
+  if (value == nullptr || !IsNewConstructor(value) || HasArraySize(value))
+    return;
+  const std::optional<ScopedShape> kShape =
+      ShapeInScope(target, scope, ScopedIterator{});
+  if (!kShape || kShape->dims.empty() ||
+      DimKindInScope(kShape->dims.front(), scope) != UnpackedKind::kDynamic) {
+    return;
+  }
+  diag.Error(value->range.start,
+             std::format("'new' is assigned to {}, a dynamic array, without a "
+                         "size in square brackets",
+                         kShape->named),
+             Subclause("7.5.1"));
+}
+
+void ReportUnsizedNewIn(std::string_view declared, const Expr* value,
+                        const DataScope& scope, DiagEngine& diag) {
+  Expr name;
+  name.kind = ExprKind::kIdentifier;
+  name.text = declared;
+  ReportUnsizedNew(name, value, scope, diag);
 }
 
 static const Expr* NewWithin(const Expr* e) {

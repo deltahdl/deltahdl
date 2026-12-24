@@ -482,4 +482,31 @@ TEST(DynamicArrayNewSimulation, NewSizesADynamicSubarrayOfAFixedArray) {
   EXPECT_EQ(out, "4 2 77 0 0\n");
 }
 
+TEST(DynamicArrayNewSimulation,
+     ANewWithoutASizeThroughAnInstanceKeepsTheArray) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module c;\n"
+                       "  int d [] = '{4, 7};\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  c u();\n"
+                       "  initial begin\n"
+                       "    #1 u.d = new;\n"
+                       "    u.d = new(5);\n"
+                       "    $display(\"%0d %0d\", u.d.size(), u.d[1]);\n"
+                       "    u.d = new[3];\n"
+                       "    $display(\"%0d %0d\", u.d.size(), u.d[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 7\n3 0\n");
+  for (uint32_t line : {7u, 8u}) {
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(),
+                      "a dynamic array's 'new' has no size in square brackets",
+                      line, "7.5.1"))
+        << line;
+  }
+}
+
 }  // namespace

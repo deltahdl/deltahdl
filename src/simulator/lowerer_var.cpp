@@ -7,6 +7,7 @@
 
 #include "common/arena.h"
 #include "common/types.h"
+#include "elaborator/new_placement.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/typename_writer.h"
 #include "parser/ast_expr.h"
@@ -255,9 +256,9 @@ void InitQueueFromDeclInit(QueueObject* q, const Expr* init, SimContext& ctx,
                            Arena& arena) {
   if (init == nullptr) return;
   ReplaceQueueContents(q, *QueueAssigned(*q, init, ctx, arena), arena);
-  EnforceQueueBound(q,
-                    IsDynArrayNew(init) ? "new[]" : "declaration initializer",
-                    init->range.start, ctx);
+  EnforceQueueBound(
+      q, IsNewConstructor(init) ? "new[]" : "declaration initializer",
+      init->range.start, ctx);
 }
 
 void Lowerer::LowerDynArrayInit(QueueObject* q, const RtlirVariable& var) {

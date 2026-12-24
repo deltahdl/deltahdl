@@ -12,6 +12,7 @@
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "common/types.h"
+#include "elaborator/new_placement.h"
 #include "elaborator/value_kind.h"
 #include "parser/ast_expr.h"
 #include "simulator/assoc_element.h"
@@ -938,7 +939,7 @@ bool TryQueueBlockingAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
     kWritten.Keep();
     return true;
   }
-  if (IsDynArrayNew(stmt->rhs)) {
+  if (IsNewConstructor(stmt->rhs)) {
     if (ResizeByNew(q, stmt->rhs, ctx, arena)) kWritten.Keep();
     return true;
   }

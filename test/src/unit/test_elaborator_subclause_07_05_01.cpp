@@ -294,4 +294,124 @@ TEST(DynamicArrayNewValidation,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(DynamicArrayNewValidation, ANewWithoutASizeIsReportedWhereverTheArrayIs) {
+  ElabFixture f;
+  ElaborateSrc(
+      "package p;\n"
+      "  int pd [] = new;\n"
+      "  function automatic void pf(); pd = new(3); endfunction\n"
+      "endpackage\n"
+      "int ud [] = new(3);\n"
+      "function automatic void uf(); ud = new; endfunction\n"
+      "class C;\n"
+      "  int cd [] = new;\n"
+      "  function void m(); cd = new(3); endfunction\n"
+      "  function void n(); this.cd = new; endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  typedef int da_t [];\n"
+      "  int d [] = new;\n"
+      "  int e [] = new(3);\n"
+      "  da_t n;\n"
+      "  int aq [2][], src [3], fx [2];\n"
+      "  struct { int m []; } s;\n"
+      "  C c = new;\n"
+      "  initial begin\n"
+      "    automatic int l [] = new(3);\n"
+      "    d = new;\n"
+      "    d = new(3);\n"
+      "    n = new;\n"
+      "    aq[0] = new(3);\n"
+      "    c.cd = new(3);\n"
+      "    s.m = new;\n"
+      "    d = new(src);\n"
+      "    p::pd = new;\n"
+      "    d = new c;\n"
+      "    fx = new;\n"
+      "  end\n"
+      "  function automatic void g(); int k [] = new; endfunction\n"
+      "  if (1) begin : b\n"
+      "    int gd [] = new;\n"
+      "    initial gd = new(3);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  struct Place {
+    const char* name;
+    uint32_t line;
+  };
+  for (const Place& place :
+       {Place{"pd", 2},   Place{"pd", 3},  Place{"ud", 5},
+        Place{"ud", 6},   Place{"cd", 8},  Place{"cd", 9},
+        Place{"cd", 10},  Place{"d", 14},  Place{"e", 15},
+        Place{"l", 21},   Place{"d", 22},  Place{"d", 23},
+        Place{"n", 24},   Place{"aq", 25}, Place{"c.cd", 26},
+        Place{"s.m", 27}, Place{"d", 28},  Place{"p::pd", 29},
+        Place{"d", 30},   Place{"k", 33},  Place{"gd", 35},
+        Place{"gd", 36}}) {
+    EXPECT_TRUE(ReportedError(
+        diags,
+        "'new' is assigned to '" + std::string(place.name) +
+            "', a dynamic array, without a size in square brackets",
+        place.line, "7.5.1"))
+        << place.name << " " << place.line;
+  }
+  EXPECT_TRUE(ReportedError(
+      diags,
+      "'new' is assigned to 'fx', which is neither a dynamic array nor a "
+      "class handle",
+      31, "7.5.1"));
+}
+
+TEST(DynamicArrayNewValidation, ANewWithoutASizeStandsForAClassHandle) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class C;\n"
+      "  int x;\n"
+      "  function new(int v = 0); x = v; endfunction\n"
+      "endclass\n"
+      "class H;\n"
+      "  C hs [];\n"
+      "  C one = new(3);\n"
+      "  function void m();\n"
+      "    hs = new[2]; hs[0] = new; hs[1] = new(4); one = new;\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  typedef C ca_t [];\n"
+      "  C h, hs [], hf [2];\n"
+      "  ca_t hn;\n"
+      "  int d [], src [3];\n"
+      "  H o = new;\n"
+      "  initial begin\n"
+      "    automatic C l = new(3);\n"
+      "    h = new; h = new(3); h = new l;\n"
+      "    hs = new[2]; hs[0] = new; hs[1] = new(4);\n"
+      "    hn = new[1]; hn[0] = new; hf[0] = new(5);\n"
+      "    o.hs = new[2]; o.hs[0] = new(6); o.one = new;\n"
+      "    d = new[3]; d = new[3](src);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DynamicArrayNewValidation, AHandleThatHidesADynamicArrayTakesAPlainNew) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  class C; endclass\n"
+      "  int d [];\n"
+      "  initial begin\n"
+      "    begin C d; d = new; end\n"
+      "    d = new;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  EXPECT_FALSE(ReportedError(diags, "'new' is assigned to 'd'", 5, "7.5.1"));
+  EXPECT_TRUE(ReportedError(diags, "'new' is assigned to 'd'", 6, "7.5.1"));
+}
+
 }  // namespace

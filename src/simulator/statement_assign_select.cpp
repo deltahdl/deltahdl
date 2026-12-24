@@ -10,6 +10,7 @@
 #include "common/diagnostic.h"
 #include "common/packed_range.h"
 #include "common/types.h"
+#include "elaborator/new_placement.h"
 #include "parser/ast_expr.h"
 #include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_function_args_internal.h"
@@ -244,13 +245,15 @@ void SizeAndOwnQueueElements(const QueueObject& q,
     elem = OwnRhsWords(SizedForQueueElement(q, elem, arena), arena);
 }
 
-bool IsDynArrayNew(const Expr* rhs) {
-  return rhs->kind == ExprKind::kCall && rhs->text == "new" &&
-         !rhs->args.empty();
-}
-
 bool ResizeByNew(QueueObject* q, const Expr* rhs, SimContext& ctx,
                  Arena& arena) {
+  if (!HasArraySize(rhs)) {
+    ctx.GetDiag().Error(
+        rhs->range.start,
+        "a dynamic array's 'new' has no size in square brackets",
+        Subclause("7.5.1"));
+    return false;
+  }
   const int64_t kSize = LongintValue(EvalExpr(rhs->args[0], ctx, arena));
   if (kSize < 0) {
     ctx.GetDiag().Error(rhs->args[0]->range.start,

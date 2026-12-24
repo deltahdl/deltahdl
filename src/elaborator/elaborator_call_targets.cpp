@@ -22,6 +22,7 @@
 #include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/local_type_sites.h"
+#include "elaborator/new_placement.h"
 #include "elaborator/operator_result_members.h"
 #include "elaborator/package_references.h"
 #include "elaborator/scoped_array_shape.h"
@@ -258,6 +259,15 @@ void DeclareLoopVars(const Stmt& loop, DataScope& scope) {
   }
 }
 
+void ReportUnsizedNewOf(const Stmt& stmt, const DataScope& scope,
+                        DiagEngine& diag) {
+  if (stmt.kind == StmtKind::kVarDecl) {
+    ReportUnsizedNewIn(stmt.var_name, stmt.var_init, scope, diag);
+  } else if (stmt.kind == StmtKind::kBlockingAssign) {
+    ReportUnsizedNew(*stmt.lhs, stmt.rhs, scope, diag);
+  }
+}
+
 void CheckStmtCalls(const Stmt* stmt, DataScope& scope, DiagEngine& diag) {
   if (stmt == nullptr) return;
   const std::size_t kOuter = scope.blocks.size();
@@ -285,6 +295,7 @@ void CheckStmtCalls(const Stmt* stmt, DataScope& scope, DiagEngine& diag) {
     if (!scope.array_methods_only) CheckExprCalls(expr, scope, diag);
     ReportArrayMethodCalls(expr, scope, diag);
   });
+  ReportUnsizedNewOf(*stmt, scope, diag);
   scope.statement_call = nullptr;
   ForEachChildStmt(stmt,
                    [&](Stmt* const& sub) { CheckStmtCalls(sub, scope, diag); });
@@ -431,6 +442,7 @@ void CheckClassCalls(const ClassDecl& cls, const DataScope& site,
     }
     if (member->kind == ClassMemberKind::kProperty) {
       ReportVoidOperandsIn(member->init_expr, scope, diag);
+      ReportUnsizedNewIn(member->name, member->init_expr, scope, diag);
     }
     if (member->nested_class != nullptr) {
       CheckClassCalls(*member->nested_class, site, diag);
@@ -463,6 +475,7 @@ void CheckSiteArrayMethods(DataScope& site, DiagEngine& diag) {
   site.array_methods_only = true;
   for (const ModuleItem* item : site.items) {
     ReportArrayMethodCalls(item->init_expr, site, diag);
+    ReportUnsizedNewIn(item->name, item->init_expr, site, diag);
     if (IsSubroutineItem(*item) && item->method_class.empty()) {
       CheckSubroutineCalls(*item, site, diag);
     }
@@ -587,6 +600,7 @@ void CheckItemCalls(const std::vector<ModuleItem*>& items, DataScope& scope,
     ReportVoidOperandsIn(ItemValue(*item), scope, diag);
     ReportArrayMethodCalls(ItemValue(*item), scope, diag);
     ReportArrayMethodCalls(item->assign_lhs, scope, diag);
+    ReportUnsizedNewIn(item->name, item->init_expr, scope, diag);
     if (IsProceduralItemKind(item->kind)) {
       CheckStmtCalls(item->body, scope, diag);
     } else if ((item->kind == ModuleItemKind::kTaskDecl ||

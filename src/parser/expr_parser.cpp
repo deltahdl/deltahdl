@@ -259,6 +259,7 @@ Expr* Parser::ParseNewExpr() {
     }
   } else if (Check(TokenKind::kLParen)) {
     ParseListOfArguments(expr);
+    expr->has_arg_list = true;
   }
 
   if (StartsShallowCopySource()) expr->lhs = ParseExpr();
