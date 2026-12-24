@@ -13,6 +13,7 @@
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/new_placement.h"
 #include "elaborator/real_use_rules.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/sensitivity.h"
@@ -235,7 +236,7 @@ void Elaborator::WalkStmtsForChandleOps(const Stmt* s) {
         (s->rhs->kind == ExprKind::kConcatenation ||
          s->rhs->kind == ExprKind::kAssignmentPattern);
     if (lhs_ch && !rhs_ch && !IsNullLiteral(s->rhs) &&
-        !unpacked_concat_target) {
+        !unpacked_concat_target && !IsNewConstructor(s->rhs)) {
       diag_.Error(s->range.start,
                   "chandle can only be assigned from another chandle or null",
                   Subclause("6.14"));

@@ -119,6 +119,127 @@ TEST(DynamicArrayNewValidation,
   EXPECT_EQ(f.diag.ErrorCount(), 4u);
 }
 
+TEST(DynamicArrayNewValidation, ANameHidesTheArrayOnlyWithinItsOwnScope) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  class C; endclass\n"
+      "  int d [], e [], f [];\n"
+      "  C h;\n"
+      "  initial begin\n"
+      "    begin int d; end\n"
+      "    d = new[2];\n"
+      "    fork int e; join\n"
+      "    e = new[2];\n"
+      "    for (int f = 0; f < 2; f++) ;\n"
+      "    f = new[2];\n"
+      "    begin int h; end\n"
+      "    h = new;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  for (const auto& d : f.diag.Diagnostics()) {
+    EXPECT_EQ(d.message.find("'new' is assigned to"), std::string::npos)
+        << d.loc.line;
+  }
+}
+
+TEST(DynamicArrayNewValidation, TheNearestDeclarationOfTheTargetIsJudged) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  int d [], f [], s;\n"
+      "  initial begin\n"
+      "    begin int s []; s = new[2]; end\n"
+      "    s = new[2];\n"
+      "    for (int d = 0; d < 1; d++) d = new[2];\n"
+      "    for (int i = 0, f = 0; i < 1; i++) f = new[2];\n"
+      "    for (int i = 0; i < 1; i++) d = new[2];\n"
+      "    for (s = 0; s < 1; s++) d = new[2];\n"
+      "    begin int d; begin d = new[2]; end end\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  EXPECT_TRUE(ReportedError(diags, "'new' is assigned to 's'", 5, "7.5.1"));
+  EXPECT_TRUE(ReportedError(diags, "'new' is assigned to 'd'", 6, "7.5.1"));
+  EXPECT_TRUE(ReportedError(diags, "'new' is assigned to 'f'", 7, "7.5.1"));
+  EXPECT_TRUE(ReportedError(diags, "'new' is assigned to 'd'", 10, "7.5.1"));
+  for (uint32_t line : {4u, 8u, 9u}) {
+    EXPECT_FALSE(ReportedError(diags, "'new' is assigned to", line, "7.5.1"))
+        << line;
+  }
+}
+
+TEST(DynamicArrayNewValidation, NewSizesEnumsAndChandlesHoweverTheyAreNamed) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  typedef enum {A, B} e_t;\n"
+      "  typedef e_t ed_t [];\n"
+      "  typedef enum {C, D} own_t [];\n"
+      "  typedef chandle c_t;\n"
+      "  typedef c_t cd_t [];\n"
+      "  e_t e []; ed_t t1 = new[2]; own_t t2; c_t c []; cd_t t3;\n"
+      "  chandle r [2][];\n"
+      "  initial begin\n"
+      "    e_t l [];\n"
+      "    l = new[1]; e = new[2]; t1 = new[3]; t2 = new[2];\n"
+      "    c = new[2]; t3 = new[1]; r[0] = new[4];\n"
+      "  end\n"
+      "  function void g(); e_t m []; m = new[2]; endfunction\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DynamicArrayNewValidation, NewOnASingleEnumOrChandleIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  typedef enum {A, B} e_t;\n"
+      "  typedef chandle c_t;\n"
+      "  typedef e_t ed_t [];\n"
+      "  typedef enum {C, D} own_t [];\n"
+      "  e_t e; enum {F, G} w; chandle h; c_t c; ed_t d; own_t o;\n"
+      "  e_t i = new[2];\n"
+      "  initial begin\n"
+      "    e = new[2];\n"
+      "    w = new[2];\n"
+      "    h = new[2];\n"
+      "    c = new[2];\n"
+      "    d[0] = new[2];\n"
+      "    o[0] = new[2];\n"
+      "    begin automatic e_t b = new[2]; end\n"
+      "    for (e_t k = new[2]; k == A; ) ;\n"
+      "  end\n"
+      "  function e_t g(); return new[2]; endfunction\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  struct Place {
+    const char* name;
+    uint32_t line;
+  };
+  for (const Place& place : {Place{"i", 7}, Place{"e", 9}, Place{"w", 10},
+                             Place{"h", 11}, Place{"c", 12}, Place{"d", 13},
+                             Place{"o", 14}, Place{"b", 15}, Place{"k", 16}}) {
+    EXPECT_TRUE(ReportedError(
+        diags, std::string(place.name) + "', which is neither a dynamic array",
+        place.line, "7.5.1"))
+        << place.name;
+  }
+  for (const auto& d : diags) {
+    EXPECT_EQ(d.message.find("assigned to enum variable"), std::string::npos)
+        << d.loc.line;
+    EXPECT_EQ(d.message.find("chandle can only be"), std::string::npos)
+        << d.loc.line;
+  }
+  EXPECT_TRUE(ReportedError(
+      diags, "integer returned from enum function 'g' without cast", 18,
+      "6.19.3"));
+}
+
 TEST(DynamicArrayNewValidation, DimensionWithoutAnIndexOnTheLeftIsReported) {
   ElabFixture f;
   bool parse_failed = false;

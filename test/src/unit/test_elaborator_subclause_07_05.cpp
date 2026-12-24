@@ -73,8 +73,7 @@ TEST(DynamicArrayValidation, StringElementDynamicElaborates) {
              "endmodule\n"));
 }
 
-TEST(DynamicArrayValidation,
-     DISABLED_NewOnADynamicArrayOfEnumsOrChandlesIsAccepted) {
+TEST(DynamicArrayValidation, NewOnADynamicArrayOfEnumsOrChandlesIsAccepted) {
   ElabFixture f;
   ElaborateSrc(
       "module t;\n"

@@ -17,6 +17,7 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/new_placement.h"
 #include "elaborator/referenced_enumerations.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_design.h"
@@ -168,6 +169,12 @@ static void ReportEnumValueWithoutCast(const Expr* value, SourceLoc loc,
   }
 }
 
+static void CheckValueAssignedToEnum(const Expr* value, SourceLoc loc,
+                                     const EnumValueScreen& screen) {
+  if (IsNewConstructor(value)) return;
+  ReportEnumValueWithoutCast(value, loc, kAssignedToEnum, screen);
+}
+
 void Elaborator::CheckEnumAssignStmt(const Stmt* s) {
   auto name = ExprIdent(s->lhs);
   if (name.empty()) return;
@@ -178,11 +185,11 @@ void Elaborator::CheckEnumAssignStmt(const Stmt* s) {
                 Subclause("6.19.4"));
     return;
   }
-  ReportEnumValueWithoutCast(s->rhs, s->range.start, kAssignedToEnum,
-                             {var_types_,
-                              {enum_var_names_, enum_member_names_, unit_},
-                              enum_keyed_arrays_,
-                              diag_});
+  CheckValueAssignedToEnum(s->rhs, s->range.start,
+                           {var_types_,
+                            {enum_var_names_, enum_member_names_, unit_},
+                            enum_keyed_arrays_,
+                            diag_});
 }
 
 static bool FormalIsEnumType(const DataType& formal,
@@ -392,11 +399,11 @@ void Elaborator::WalkStmtsForEnumAssign(const Stmt* s) {
   if (StmtDeclaresEnumVar(s, typedefs_)) {
     enum_var_names_.insert(s->var_name);
     if (s->var_init) {
-      ReportEnumValueWithoutCast(s->var_init, s->range.start, kAssignedToEnum,
-                                 {var_types_,
-                                  {enum_var_names_, enum_member_names_, unit_},
-                                  enum_keyed_arrays_,
-                                  diag_});
+      CheckValueAssignedToEnum(s->var_init, s->range.start,
+                               {var_types_,
+                                {enum_var_names_, enum_member_names_, unit_},
+                                enum_keyed_arrays_,
+                                diag_});
     }
   } else if (StmtIsProceduralAssign(s)) {
     CheckEnumAssignStmt(s);
@@ -420,8 +427,7 @@ void Elaborator::ValidateEnumAssignments(const ModuleDecl* decl) {
     }
     if (item->kind == ModuleItemKind::kVarDecl &&
         enum_var_names_.count(item->name) != 0 && item->init_expr) {
-      ReportEnumValueWithoutCast(item->init_expr, item->loc, kAssignedToEnum,
-                                 screen);
+      CheckValueAssignedToEnum(item->init_expr, item->loc, screen);
     }
     if (item->kind == ModuleItemKind::kFunctionDecl &&
         DataTypeIsEnum(item->return_type, typedefs_)) {

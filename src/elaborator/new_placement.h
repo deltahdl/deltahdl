@@ -4,8 +4,13 @@
 
 namespace delta {
 
+struct Expr;
 struct ModuleDecl;
+struct TypeShapeTables;
 
-void CheckNewPlacement(const ModuleDecl* decl, DiagEngine& diag);
+bool IsNewConstructor(const Expr* e);
+
+void CheckNewPlacement(const ModuleDecl* decl, const TypeShapeTables& tables,
+                       DiagEngine& diag);
 
 }  // namespace delta

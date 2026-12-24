@@ -176,8 +176,8 @@ void Elaborator::ValidateModuleConstraints(const ModuleDecl* decl,
   CheckContinuousPropertyWrites(decl, class_var_types_, unit_, diag_);
   CheckInstanceLocalTypeAssignments(decl, unit_, diag_);
   CheckNettypeUses(decl, *unit_, nettype_names_, diag_);
-  CheckNewPlacement(decl, diag_);
   const TypeShapeTables kShapeTables{typedefs_, td_array_dims_, class_names_};
+  CheckNewPlacement(decl, kShapeTables, diag_);
   CheckInnerDeclaredTypes(
       decl, {kShapeTables, &kScope, diag_},
       [this](std::string_view name) { return FindModuleInScope(name); },
