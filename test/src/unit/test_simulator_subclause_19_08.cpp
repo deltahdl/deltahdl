@@ -676,15 +676,18 @@ TEST(CoverageMethodSim, AClassMayNameItsOwnStaticMethodsAsACovergroupDoes) {
                        "module t;\n"
                        "  bit v;\n"
                        "  covergroup cg; coverpoint v; endgroup\n"
-                       "  cg c = new;\n"
+                       "  cg c;\n"
                        "  initial begin\n"
+                       "    $display(\"%0.2f %0d\", D::get_coverage(),\n"
+                       "             D::start());\n"
+                       "    c = new;\n"
                        "    c.sample();\n"
                        "    $display(\"%0.2f %0d %0.2f\", D::get_coverage(),\n"
                        "             D::start(), cg::get_coverage());\n"
                        "  end\n"
                        "endmodule\n",
                        f),
-            "12.50 4 50.00\n");
+            "12.50 4\n12.50 4 50.00\n");
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 
