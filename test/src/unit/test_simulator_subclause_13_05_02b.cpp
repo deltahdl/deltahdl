@@ -763,7 +763,7 @@ TEST(PassByRef, AFormalKeepsItsDeclaredTypeWhateverStorageItSharesWith) {
         "    $display(\"%b\", cleared({2}i{3}));\n"
         "    $display(\"%0d\", {2}i{3});\n"
         "    halved({2}r{3}); $display(\"%g\", {2}r{3});\n"
-        "    $display(\"%s\", named({2}c{3}));\n"
+        "    $display(\"%s\", named(.x({2}c{3})));\n"
         "    $display(\"%0d\", {2}c{3});\n"
         "    $display(\"%0d\", inherited({2}b{3}));\n"
         "  end\n"
