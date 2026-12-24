@@ -80,6 +80,14 @@ TEST(TypeOperatorConstantContexts, DynamicElementInALocalparamIsReported) {
                           kDynamicElementReport);
 }
 
+TEST(TypeOperatorPlacement, DynamicElementBeforeAPatternIsReportedOnce) {
+  ElabFixture f;
+  ElaborateSrc(ModuleWriting("  initial type(d[0])'{r, p} = 10'h0;"), f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kDynamicElementReport,
+                            kCaseLine, "6.23"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u) << ErrorsOf(f.diag.Diagnostics());
+}
+
 TEST(TypeOperatorConstantContexts, StructureMemberInALocalparamIsAccepted) {
   EXPECT_TRUE(
       ElabOk(ModuleWriting("  localparam bit L = type(p.f) == type(byte);\n"

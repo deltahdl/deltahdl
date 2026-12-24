@@ -882,18 +882,52 @@ TEST(AssignmentPatternElaboration, TypedLhsPatternAgainstItsOwnType) {
   ExpectJudged(
       "  typedef struct { byte x [2]; byte y; } s_t; s_t s; byte r1 [2];\n"
       "  typedef byte U [2]; typedef logic [1:0][7:0] V; typedef U W [2];\n"
-      "  typedef logic [15:0] F; logic [3:0] n4; logic [11:0] n12; W rows;\n",
+      "  typedef logic [15:0] F; logic [3:0] n4; logic [11:0] n12; W rows;\n"
+      "  logic f [8];\n",
       {{"initial s_t'{a, r1} = s;", Item(8, "member 'x' of its type", 16)},
        {"initial U'{a, b} = r1;"},
        {"initial V'{a, b} = 16'hABCD;"},
        {"initial U'{n4, n12} = r1;", Item(4, kOwn, 8)},
        {"initial V'{n4, n12} = 16'hABCD;", Item(4, kOwn, 8)},
        {"initial F'{a, b} = 16'hABCD;", Item(8, kOwn, 1)},
+       {"initial int'{a, b, r1} = 32'h0;", Item(8, kOwn, 1)},
+       {"initial byte'{f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7]} = a;"},
+       {"initial type(r1)'{a, b} = r1;"},
+       {"initial type(r1)'{n4, n12} = r1;", Item(4, kOwn, 8)},
        {"initial V'{a, b} = 24'h0;", Totals(16, 24)},
        {"initial W'{U'{a, b}, r1} = rows;"},
        {"initial W'{U'{n12, n4}, r1} = rows;", Item(12, kOwn, 8)},
        {"initial {V'{a, b}, n4} = 20'h0;"},
        {"initial {V'{n4, n12}, a} = 24'h0;", Item(4, kOwn, 8)}});
+}
+
+TEST(AssignmentPatternElaboration, LhsPatternAgainstPartsSizedAtRunTime) {
+  ExpectJudged(
+      "  typedef byte U [2]; U q [$], d [], h [string], r; byte w [4];\n"
+      "  logic [3:0] n4; logic [11:0] n12;\n",
+      {{"initial '{a, b} = q[0];"},
+       {"initial '{n4, n12} = q[0];", Item(4, kElement, 8)},
+       {"initial '{n4, n12} = d[0];", Item(4, kElement, 8)},
+       {"initial '{n4, n12} = h[\"k\"];", Item(4, kElement, 8)},
+       {"initial '{a, b, n4} = q[0];", Totals(20, 16)},
+       {"initial '{a, b} = w[1:2];"},
+       {"initial '{n4, n12} = w[1 +: 2];", Item(4, kElement, 8)},
+       {"initial '{r, w[0:1]} = q[0:1];"},
+       {"initial '{r, a} = q[0:1];", Item(8, kElement, 16)}});
+}
+
+TEST(AssignmentPatternElaboration, LhsPatternAgainstEnumerationsAndMembers) {
+  ExpectJudged(
+      "  typedef enum logic [7:0] {X, Y} e_t; e_t e; logic [3:0] n4, m4;\n"
+      "  typedef enum logic [7:0] {P, Q} [1:0] v_t; v_t v;\n"
+      "  typedef struct { byte x; byte y; } two_t; two_t s;\n"
+      "  typedef struct { byte q [$]; } q_t; q_t part, other, parts [2];\n",
+      {{"initial '{n4, m4} = e;", Item(4, kElement, 1)},
+       {"initial '{a, b} = v;"},
+       {"initial '{n4, m4, a} = v;", Item(4, kElement, 8)},
+       {"initial '{a, n4, m4} = s;",
+        Item(4, "member 'y' of the right side", 8)},
+       {"initial '{part, other} = parts;"}});
 }
 
 TEST(AssignmentPatternElaboration, APackagesTypeBeforeALhsPatternIsMeasured) {

@@ -78,21 +78,18 @@ struct FixedSizes {
       const StructMember& member = last.struct_members[index];
       return Part{TypeOfMember(member), member.name};
     }
-    if (!IsIntegralType(last.kind) || last.kind == DataTypeKind::kEnum)
-      return std::nullopt;
+    if (!last.enum_array_dims.empty()) {
+      DataType element = last;
+      element.enum_array_dims.erase(element.enum_array_dims.begin());
+      return Part{UnpackedArrayType{std::move(element), {}}};
+    }
+    if (!IsIntegralType(last.kind)) return std::nullopt;
     return Part{UnpackedArrayType{OneBit(), {}}};
   }
 
   bool IsAssociative(const UnpackedArrayType& whole) const {
     return !whole.dims.empty() && UnpackedDimKind(whole.dims.front(), tables) ==
                                       UnpackedKind::kAssociative;
-  }
-
-  bool IsArrayOrStructure(const UnpackedArrayType& whole) const {
-    return !whole.dims.empty() ||
-           PackedArrayType(whole.element, tables.typedefs) != nullptr ||
-           LastTypeInChain(whole.element, tables.typedefs).kind ==
-               DataTypeKind::kStruct;
   }
 
  private:
@@ -189,7 +186,7 @@ class LhsPatternCheck {
 
   void CheckAgainstItsType(const Expr* cast) const {
     const std::optional<UnpackedArrayType> kType = type_of_(cast);
-    if (!kType || !sizes_.IsArrayOrStructure(*kType)) return;
+    if (!kType) return;
     if (sizes_.IsAssociative(*kType)) {
       diag_.Error(cast->range.start,
                   "an assignment pattern on the left cannot have the type of "
@@ -233,9 +230,8 @@ class LhsPatternCheck {
     element.index_end = nullptr;
     element.is_part_select_plus = false;
     element.is_part_select_minus = false;
-    std::optional<UnpackedArrayType> type = type_of_(&element);
-    if (!type) return std::nullopt;
-    return Part{std::move(*type)};
+    return type_of_(&element).transform(
+        [](UnpackedArrayType type) { return Part{std::move(type)}; });
   }
 
   void CheckItems(const Expr& pattern, std::string_view owner,
@@ -269,11 +265,9 @@ class LhsPatternCheck {
   }
 
   Bits BitsOfTarget(const Expr* target) const {
-    const Expr* pattern = TargetPattern(target);
-    if (pattern == target) return BitsOfItems(*pattern);
+    if (target->kind == ExprKind::kAssignmentPattern)
+      return BitsOfItems(*target);
     const std::optional<UnpackedArrayType> kType = type_of_(target);
-    if (pattern != nullptr && (!kType || !sizes_.IsArrayOrStructure(*kType)))
-      return BitsOfItems(*pattern);
     return kType ? sizes_.BitsOf(*kType) : std::nullopt;
   }
 
@@ -292,6 +286,23 @@ class LhsPatternCheck {
   const TypeOf& type_of_;
   DiagEngine& diag_;
 };
+
+bool NamesTypeByReference(const Expr& expr) {
+  return expr.kind == ExprKind::kCast && expr.rhs != nullptr &&
+         expr.rhs->kind == ExprKind::kTypeRef;
+}
+
+std::optional<UnpackedArrayType> SelectedFromUnpacked(
+    const Expr& select, const LhsPatternCheck::TypeOf& type_of) {
+  UnpackedArrayType array = type_of(select.base).value_or(UnpackedArrayType{});
+  if (array.dims.empty()) return std::nullopt;
+  if (select.index_end != nullptr) {
+    array.dims.front() = nullptr;
+  } else {
+    array.dims.erase(array.dims.begin());
+  }
+  return array;
+}
 
 DataType VoidType() {
   DataType type;
@@ -408,7 +419,14 @@ void Elaborator::CheckLhsPattern(const Expr* lhs, const Expr* rhs,
   const ScopeMap kConstants = ConstantsAmongLocals(*mod);
   const LhsPatternCheck::TypeOf kTypeOf =
       [&](const Expr* expr) -> std::optional<UnpackedArrayType> {
-    std::optional<UnpackedArrayType> type = TypeRefArrayType(expr, mod);
+    if (expr->kind == ExprKind::kSelect) {
+      if (std::optional<UnpackedArrayType> selected =
+              SelectedFromUnpacked(*expr, kTypeOf))
+        return selected;
+    }
+    std::optional<UnpackedArrayType> type =
+        NamesTypeByReference(*expr) ? ResolveTypeRefOperandArray(expr->rhs, mod)
+                                    : TypeRefArrayType(expr, mod);
     if (!type) return std::nullopt;
     return WithTypedefDims(type->element, std::move(type->dims), kTables);
   };
