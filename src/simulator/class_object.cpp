@@ -336,32 +336,11 @@ static AssocArrayObject* CopyAssocArray(const AssocArrayObject* src,
 }
 
 static QueueObject* CopyQueue(const QueueObject* src, Arena& arena) {
-  auto* dst = arena.Create<QueueObject>();
-  dst->elem_width = src->elem_width;
-  dst->is_4state = src->is_4state;
-  dst->is_signed = src->is_signed;
-  dst->max_size = src->max_size;
-  dst->holds_class_handles = src->holds_class_handles;
-  dst->element_kind = src->element_kind;
-  dst->elements.reserve(src->elements.size());
-  for (const auto& elem : src->elements)
-    dst->elements.push_back(OwnRhsWords(elem, arena));
-  dst->AssignFreshIds();
-  dst->elements_are_queues = src->elements_are_queues;
-  dst->nested_queue_levels = src->nested_queue_levels;
-  dst->element_array_size = src->element_array_size;
-  dst->element_array_lo = src->element_array_lo;
-  dst->element_array_descending = src->element_array_descending;
-  dst->element_inner_dims = src->element_inner_dims;
-  dst->index_lo = src->index_lo;
-  dst->index_descending = src->index_descending;
-  for (size_t i = 0; dst->elements_are_queues && i < dst->elements.size();
-       ++i) {
-    auto it = src->element_queues.find(src->ElementQueueKeyAt(i));
-    if (it != src->element_queues.end())
-      dst->element_queues[dst->ElementQueueKeyAt(i)] =
-          CopyQueue(it->second, arena);
-  }
+  auto* dst = arena.Create<QueueObject>(*src);
+  for (Logic4Vec& value : dst->elements) value = OwnRhsWords(value, arena);
+  dst->element_drives.clear();
+  for (auto& entry : dst->element_queues)
+    entry.second = CopyQueue(entry.second, arena);
   return dst;
 }
 

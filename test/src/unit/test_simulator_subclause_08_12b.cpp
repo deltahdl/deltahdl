@@ -1,0 +1,107 @@
+#include <gtest/gtest.h>
+
+#include "fixture_simulator.h"
+
+using namespace delta;
+
+namespace {
+
+TEST(ShallowCopySim, AForeachOverTheBitsOfACopiedArraysElementWalksItsRange) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class C;\n"
+          "  logic [2:1] q [$];\n"
+          "  logic [2:1] qq [$][$];\n"
+          "  logic [2:1] fq [$][1:2];\n"
+          "endclass\n"
+          "module t;\n"
+          "  C a = new;\n"
+          "  C b;\n"
+          "  initial begin\n"
+          "    a.q.push_back(2'b01);\n"
+          "    a.qq.push_back('{2'b10});\n"
+          "    a.fq.push_back('{2'b10, 2'b01});\n"
+          "    b = new a;\n"
+          "    foreach (b.q[i, k]) $write(\"%0d%0d:%b \", i, k, b.q[i][k]);\n"
+          "    $display;\n"
+          "    foreach (b.qq[i, j, k])\n"
+          "      $write(\"%0d%0d%0d:%b \", i, j, k, b.qq[i][j][k]);\n"
+          "    foreach (b.fq[i, j, k])\n"
+          "      $write(\"%0d%0d%0d:%b \", i, j, k, b.fq[i][j][k]);\n"
+          "    $display;\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "02:0 01:1 \n"
+      "002:1 001:0 012:1 011:0 022:0 021:1 \n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ShallowCopySim, ASelectOfACopiedArraysElementNamesItsDeclaredBits) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C;\n"
+                       "  logic [2:1] q [$];\n"
+                       "  logic [1:2] d [];\n"
+                       "  logic [2:1] qq [$][$];\n"
+                       "  logic [2:1] fq [$][1:2];\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  C a = new;\n"
+                       "  C b;\n"
+                       "  initial begin\n"
+                       "    a.q.push_back(2'b01);\n"
+                       "    a.d = new[1];\n"
+                       "    a.d[0] = 2'b10;\n"
+                       "    a.qq.push_back('{2'b10});\n"
+                       "    a.fq.push_back('{2'b10, 2'b01});\n"
+                       "    b = new a;\n"
+                       "    $display(\"%b %b %b %b %b\", b.q[0][1], "
+                       "b.q[0][2:1], b.d[0][2],\n"
+                       "             b.qq[0][0][2], b.fq[0][1][2]);\n"
+                       "    b.q[0][2] = 1'b1;\n"
+                       "    b.d[0][2] = 1'b1;\n"
+                       "    b.qq[0][0][1] = 1'b1;\n"
+                       "    b.fq[0][2][2] = 1'b1;\n"
+                       "    $display(\"%b %b %b %b\", b.q[0], b.d[0], "
+                       "b.qq[0][0], b.fq[0][2]);\n"
+                       "    $display(\"%b %b %b %b\", a.q[0], a.d[0], "
+                       "a.qq[0][0], a.fq[0][2]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 01 0 1 1\n11 11 11 11\n01 10 10 01\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ShallowCopySim, ACopiedQueueOfEventsNamesTheSameEventsAndTakesOthers) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class C;\n"
+          "  event e [$];\n"
+          "endclass\n"
+          "module t;\n"
+          "  event x, y;\n"
+          "  C a = new;\n"
+          "  C b;\n"
+          "  int hits;\n"
+          "  initial begin\n"
+          "    a.e.push_back(x);\n"
+          "    b = new a;\n"
+          "    b.e.push_back(y);\n"
+          "    #10 -> b.e[0];\n"
+          "    #10 -> b.e[1];\n"
+          "    #10 -> x;\n"
+          "    #10 $display(\"%0d %0d %0d\", hits, a.e.size(), b.e.size());\n"
+          "  end\n"
+          "  initial begin @x; hits += $time == 10 ? 1 : 0; end\n"
+          "  initial begin @y; hits += $time == 20 ? 10 : 0; end\n"
+          "  initial begin #25 @(b.e[0]); hits += $time == 30 ? 100 : 0; end\n"
+          "endmodule\n",
+          f),
+      "111 1 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+}  // namespace
