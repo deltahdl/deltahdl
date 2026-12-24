@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include "common/arena.h"
@@ -11,8 +10,10 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
 #include "simulator/eval_array.h"
+#include "simulator/eval_array_element_queue.h"
 #include "simulator/evaluation.h"
 #include "simulator/evaluation_internal.h"
+#include "simulator/pattern_match.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
@@ -40,19 +41,41 @@ bool LogicallyEqual(const Logic4Vec& a, const Logic4Vec& b) {
   return !HasUnknownBits(a) && !HasUnknownBits(b) && a.SameValueAs(b);
 }
 
+bool SameElements(const QueueObject& a, const QueueObject& b, Arena& arena);
+
+bool SameElementAt(const QueueObject& a, const QueueObject& b, size_t pos,
+                   Arena& arena) {
+  if (!a.elements_are_queues)
+    return LogicallyEqual(a.elements[pos], b.elements[pos]);
+  return SameElements(*ElementQueueOrDefault(a, pos, arena),
+                      *ElementQueueOrDefault(b, pos, arena), arena);
+}
+
+bool SameElements(const QueueObject& a, const QueueObject& b, Arena& arena) {
+  if (a.elements.size() != b.elements.size()) return false;
+  for (size_t i = 0; i < a.elements.size(); ++i) {
+    if (!SameElementAt(a, b, i, arena)) return false;
+  }
+  return true;
+}
+
 void AssignMergedQueues(QueueObject* dst, const QueueObject& a,
                         const QueueObject& b, Arena& arena) {
-  std::vector<Logic4Vec> merged;
-  if (a.elements.size() == b.elements.size()) {
-    for (size_t i = 0; i < a.elements.size(); ++i) {
-      merged.push_back(LogicallyEqual(a.elements[i], b.elements[i])
-                           ? a.elements[i]
-                           : NonexistentQueueElement(dst, arena));
+  if (a.elements.size() != b.elements.size()) {
+    dst->elements.clear();
+    dst->element_ids.clear();
+    dst->element_queues.clear();
+    return;
+  }
+  ReplaceQueueContents(dst, a, arena);
+  for (size_t i = 0; i < a.elements.size(); ++i) {
+    if (SameElementAt(a, b, i, arena)) continue;
+    dst->elements[i] = NonexistentQueueElement(dst, arena);
+    if (dst->elements_are_queues) {
+      dst->element_queues[dst->ElementQueueKeyAt(i)] =
+          DefaultElementQueue(*dst, arena);
     }
   }
-  dst->elements = std::move(merged);
-  dst->AssignFreshIds();
-  ++dst->generation;
 }
 
 bool SameAssocContents(const AssocArrayObject& a, const AssocArrayObject& b) {
@@ -66,15 +89,6 @@ bool SameAssocContents(const AssocArrayObject& a, const AssocArrayObject& b) {
     return true;
   };
   return same(a.int_data, b.int_data) && same(a.str_data, b.str_data);
-}
-
-bool MergeQueueOperands(QueueObject* queue, const Expr* rhs, SimContext& ctx,
-                        Arena& arena) {
-  const QueueObject* a = ctx.FindQueue(rhs->true_expr->text);
-  const QueueObject* b = ctx.FindQueue(rhs->false_expr->text);
-  if (a == nullptr || b == nullptr) return false;
-  AssignMergedQueues(queue, *a, *b, arena);
-  return true;
 }
 
 bool MergeAssocOperands(AssocArrayObject* assoc, const Expr* rhs,
@@ -120,8 +134,30 @@ void WriteMergedConditionalArray(std::string_view dst_name,
 
 }  // namespace
 
-bool TryConditionalCollectionAssign(const Stmt* stmt, SimContext& ctx,
-                                    Arena& arena) {
+void AssignConditionalToQueue(QueueObject* q, const Expr* cond, SimContext& ctx,
+                              Arena& arena) {
+  const bool kBinds = PatternBindsIdentifiers(cond->condition);
+  if (kBinds) ctx.PushScope();
+  const Truth kPredicate = EvalPredicateTruth(cond->condition, ctx, arena);
+  const QueueObject* first =
+      kPredicate == Truth::kFalse
+          ? nullptr
+          : QueueAssigned(*q, cond->true_expr, ctx, arena);
+  if (kBinds) ctx.PopScope();
+  if (kPredicate == Truth::kTrue) {
+    ReplaceQueueContents(q, *first, arena);
+    return;
+  }
+  const QueueObject* second = QueueAssigned(*q, cond->false_expr, ctx, arena);
+  if (first == nullptr) {
+    ReplaceQueueContents(q, *second, arena);
+    return;
+  }
+  AssignMergedQueues(q, *first, *second, arena);
+}
+
+bool TryConditionalAssocAssign(const Stmt* stmt, SimContext& ctx,
+                               Arena& arena) {
   const Expr* rhs = stmt->rhs;
   if (rhs == nullptr || rhs->kind != ExprKind::kTernary ||
       stmt->lhs->kind != ExprKind::kIdentifier ||
@@ -129,9 +165,8 @@ bool TryConditionalCollectionAssign(const Stmt* stmt, SimContext& ctx,
       rhs->false_expr->kind != ExprKind::kIdentifier)
     return false;
   const std::string_view kTarget = stmt->lhs->text;
-  QueueObject* queue = ctx.FindQueue(kTarget);
   AssocArrayObject* assoc = ctx.FindAssocArray(kTarget);
-  if (queue == nullptr && assoc == nullptr) return false;
+  if (assoc == nullptr) return false;
   const Truth kPredicate = TruthOf(EvalExpr(rhs->condition, ctx, arena));
   if (kPredicate != Truth::kAmbiguous) {
     auto* chosen = arena.Create<Stmt>(*stmt);
@@ -139,9 +174,7 @@ bool TryConditionalCollectionAssign(const Stmt* stmt, SimContext& ctx,
     ExecBlockingAssignImpl(chosen, ctx, arena);
     return true;
   }
-  const bool kMerged = queue != nullptr
-                           ? MergeQueueOperands(queue, rhs, ctx, arena)
-                           : MergeAssocOperands(assoc, rhs, ctx);
+  const bool kMerged = MergeAssocOperands(assoc, rhs, ctx);
   if (kMerged) NotifyOwningVar(ctx, kTarget);
   return kMerged;
 }

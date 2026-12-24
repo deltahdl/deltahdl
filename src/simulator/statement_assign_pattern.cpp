@@ -865,6 +865,24 @@ void CollectQueueElements(const Expr* expr, SimContext& ctx, Arena& arena,
   CollectQueueItem(expr, ctx, arena, out);
 }
 
+static void StoreQueueSource(QueueObject* q, const Expr* value, SimContext& ctx,
+                             Arena& arena) {
+  if (value->kind == ExprKind::kTernary) {
+    AssignConditionalToQueue(q, value, ctx, arena);
+    return;
+  }
+  const Expr* pattern = UnwrapTypedPattern(value);
+  if (StreamCastIntoQueue(q, value, ctx, arena) ||
+      FillElementArrayByKey(q, pattern, ctx, arena) ||
+      FillQueueOfQueues(q, pattern, ctx, arena))
+    return;
+  std::vector<Logic4Vec> elems;
+  CollectQueueElements(value, ctx, arena, elems);
+  SizeAndOwnQueueElements(*q, elems, arena);
+  q->elements = std::move(elems);
+  q->AssignFreshIds();
+}
+
 bool TryQueueBlockingAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   const WrittenQueue kWritten(stmt->lhs, ctx, arena);
   QueueObject* q = kWritten.Get();
@@ -881,16 +899,7 @@ bool TryQueueBlockingAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
     if (ResizeByNew(q, stmt->rhs, ctx, arena)) kWritten.Keep();
     return true;
   }
-  const Expr* pattern = UnwrapTypedPattern(stmt->rhs);
-  if (!StreamCastIntoQueue(q, stmt->rhs, ctx, arena) &&
-      !FillElementArrayByKey(q, pattern, ctx, arena) &&
-      !FillQueueOfQueues(q, pattern, ctx, arena)) {
-    std::vector<Logic4Vec> elems;
-    CollectQueueElements(stmt->rhs, ctx, arena, elems);
-    SizeAndOwnQueueElements(*q, elems, arena);
-    q->elements = std::move(elems);
-    q->AssignFreshIds();
-  }
+  StoreQueueSource(q, stmt->rhs, ctx, arena);
   EnforceQueueBound(q, "assignment", stmt->rhs->range.start, ctx);
   ++q->generation;
   kWritten.Keep();

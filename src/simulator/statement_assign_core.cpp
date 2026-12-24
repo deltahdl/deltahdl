@@ -621,7 +621,7 @@ static bool TryAssocAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
 static bool TryConditionalAssign(const Stmt* stmt, SimContext& ctx,
                                  Arena& arena) {
   return TryConditionalArrayAssign(stmt, ctx, arena) ||
-         TryConditionalCollectionAssign(stmt, ctx, arena);
+         TryConditionalAssocAssign(stmt, ctx, arena);
 }
 
 bool TryDispatchSpecialBlockingAssign(const Stmt* stmt, SimContext& ctx,

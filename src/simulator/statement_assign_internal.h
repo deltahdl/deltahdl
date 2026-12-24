@@ -221,8 +221,9 @@ Logic4Vec RoundedForConcatLhs(const Expr* lhs, const Logic4Vec& rhs_val,
 void CopyTagChain(std::string src, std::string dst,
                   const StructTypeInfo* layout, SimContext& ctx, Arena& arena);
 
-bool TryConditionalCollectionAssign(const Stmt* stmt, SimContext& ctx,
-                                    Arena& arena);
+void AssignConditionalToQueue(QueueObject* q, const Expr* cond, SimContext& ctx,
+                              Arena& arena);
+bool TryConditionalAssocAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);
 bool TryConditionalArrayAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);
 
 Logic4Vec MergedConditionalElement(const Logic4Vec& t, const Logic4Vec& e,
