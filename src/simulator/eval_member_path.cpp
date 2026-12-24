@@ -386,8 +386,8 @@ static const StructTypeInfo* StaticPropertyLayout(const Expr* base,
   return StaticPropertyStructLayout(ref, ctx);
 }
 
-static const StructTypeInfo* FieldStructLayout(const StructFieldInfo& member,
-                                               SimContext& ctx) {
+const StructTypeInfo* FieldStructLayout(const StructFieldInfo& member,
+                                        SimContext& ctx) {
   return member.nested != nullptr ? member.nested
                                   : ctx.FindStructType(member.type_name);
 }
@@ -717,10 +717,14 @@ static const StructFieldInfo* HierarchicalStructMember(const Expr* access,
              : nullptr;
 }
 
+const StructFieldInfo* NamedStructMember(const Expr* access, SimContext& ctx) {
+  const StructFieldInfo* field = ResolveStructMember(access, ctx);
+  return field != nullptr ? field : HierarchicalStructMember(access, ctx);
+}
+
 const StructFieldInfo* ResolveStructArrayMember(const Expr* access,
                                                 SimContext& ctx) {
-  const StructFieldInfo* field = ResolveStructMember(access, ctx);
-  if (field == nullptr) field = HierarchicalStructMember(access, ctx);
+  const StructFieldInfo* field = NamedStructMember(access, ctx);
   return field != nullptr && field->elem_count > 0 ? field : nullptr;
 }
 

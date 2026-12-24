@@ -200,6 +200,7 @@ constexpr const char* kElementsOfHandles =
     "    C peer;\n"
     "    C kids [$];\n"
     "    C row [2];\n"
+    "    C dyn [];\n"
     "  endclass\n"
     "  C ha [2];\n"
     "  C hd [];\n"
@@ -352,6 +353,133 @@ TEST(ObjectPropertySim, ANullSemaphoreOfAnElementsObjectIsNamedInTheReport) {
   EXPECT_TRUE(ReportedError(
       f.diag.Diagnostics(),
       "method 'put' called through the null handle 'hd[0].s'", 8, "8.4"));
+}
+
+TEST(ObjectPropertySim, ForeachRunsOverTheQueueOfAnElementsObject) {
+  ExpectPrintedByElements(
+      "    a.dyn = new[2]; a.dyn[1] = b;\n"
+      "    ha[1].dyn[1].past.push_back(5);\n"
+      "    foreach (ha[1].past[i]) x += ha[1].past[i] * (i + 1);\n"
+      "    foreach (a.dyn[1].past[i]) y += a.dyn[1].past[i] * (i + 1);\n"
+      "    $display(\"%0d %0d %p\", x, y, b.past);\n",
+      "16 31 '{4, 6, 5}\n");
+}
+
+TEST(ObjectPropertySim, AnEventOfAnElementsObjectIsWaitedForAndTriggered) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C;\n"
+                       "    event ev;\n"
+                       "  endclass\n"
+                       "  typedef struct { C h; byte n; } s_t;\n"
+                       "  C ha [2];\n"
+                       "  s_t sa [2];\n"
+                       "  int t1, t2;\n"
+                       "  initial begin\n"
+                       "    ha[1] = new; sa[1].h = new;\n"
+                       "    fork\n"
+                       "      begin @(ha[1].ev); t1 = $time; end\n"
+                       "      begin @(sa[1].h.ev); t2 = $time; end\n"
+                       "      begin #2 -> ha[1].ev; #1 -> sa[1].h.ev; end\n"
+                       "    join\n"
+                       "    $display(\"%0d %0d\", t1, t2);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 3\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ObjectPropertySim, AQueueOfTheObjectAStructureHoldsIsReached) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  class C;\n"
+                 "    int past [$] = '{4, 6};\n"
+                 "    int m [string];\n"
+                 "  endclass\n"
+                 "  typedef struct { C h; byte n; } cell_t;\n"
+                 "  typedef struct { C hs [2]; cell_t c; cell_t cs [2]; } "
+                 "box_t;\n"
+                 "  class H;\n"
+                 "    cell_t st;\n"
+                 "  endclass\n"
+                 "  cell_t sa [2];\n"
+                 "  box_t x;\n"
+                 "  H ha [2];\n"
+                 "  H o;\n"
+                 "  C a, b, c, d, e;\n"
+                 "  int q [$];\n"
+                 "  initial begin\n"
+                 "    a = new; b = new; c = new; d = new; e = new;\n"
+                 "    o = new; ha[1] = o;\n"
+                 "    sa[1].h = a; x.hs[0] = b; x.c.h = c; x.cs[1].h = d;\n"
+                 "    o.st.h = e;\n"
+                 "    sa[1].h.past.push_back(7); sa[1].h.past[0] = 1;\n"
+                 "    x.hs[0].past.push_front(3); x.c.h.past.insert(1, 5);\n"
+                 "    x.cs[1].h.past.delete(0);\n"
+                 "    ha[1].st.h.past.push_back(9);\n"
+                 "    $display(\"%p %p %p %p %p\", a.past, b.past, c.past, "
+                 "d.past, e.past);\n"
+                 "    $display(\"%0d %0d %0d %0d %0d\", sa[1].h.past.size(), "
+                 "x.hs[0].past[0], x.c.h.past[1], x.cs[1].h.past.size(), "
+                 "ha[1].st.h.past[2]);\n"
+                 "    q = {sa[1].h.past, 2};\n"
+                 "    sa[1].h.m[\"k\"] = 3;\n"
+                 "    $display(\"%p %0d %0d\", q, sa[1].h.m.num(), "
+                 "a.m[\"k\"]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "'{1, 6, 7} '{3, 4, 6} '{4, 5, 6} '{6} '{4, 6, 9}\n"
+      "3 3 5 1 9\n"
+      "'{1, 6, 7, 2} 1 3\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ObjectPropertySim, AHandleInAStructureReachesItsDeclaredClassesMembers) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "module t;\n"
+                "  class B;\n"
+                "    int past [$] = '{1};\n"
+                "    int v = 5;\n"
+                "    function int who(); return 1; endfunction\n"
+                "  endclass\n"
+                "  class D extends B;\n"
+                "    int past [$] = '{2, 2};\n"
+                "    int v = 6;\n"
+                "    function int who(); return 2; endfunction\n"
+                "  endclass\n"
+                "  typedef struct { B h; byte n; } cell_t;\n"
+                "  typedef struct { cell_t c; } box_t;\n"
+                "  class H;\n"
+                "    cell_t st;\n"
+                "  endclass\n"
+                "  cell_t s, sa [2];\n"
+                "  box_t x;\n"
+                "  H ha [2];\n"
+                "  H o;\n"
+                "  D d;\n"
+                "  function cell_t mks(); return s; endfunction\n"
+                "  initial begin\n"
+                "    d = new; o = new; ha[1] = o;\n"
+                "    s.h = d; sa[1].h = d; x.c.h = d; o.st.h = d;\n"
+                "    $display(\"%0d %0d %0d %0d %0d\", s.h.past.size(), "
+                "sa[1].h.past.size(), x.c.h.past.size(), "
+                "ha[1].st.h.past.size(), mks().h.past.size());\n"
+                "    $display(\"%0d %0d %0d %0d %0d\", s.h.who(), "
+                "sa[1].h.who(), x.c.h.who(), ha[1].st.h.who(), "
+                "mks().h.who());\n"
+                "    s.h.v <= 8;\n"
+                "    #1 $display(\"%0d %0d %0d\", d.v, s.h.v, d.past.size());\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "1 1 1 1 1\n"
+            "1 1 1 1 1\n"
+            "6 8 2\n");
+  EXPECT_FALSE(f.has_errors);
 }
 
 }  // namespace

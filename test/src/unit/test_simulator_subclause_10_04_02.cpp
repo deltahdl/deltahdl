@@ -967,6 +967,7 @@ TEST(NonblockingAssignSim, ASelectOfAPropertyKeepsTheObjectItNamed) {
           "  int a[3];\n"
           "  D d = new;\n"
           "  C e = new, o;\n"
+          "  struct { C h; } s;\n"
           "  initial begin\n"
           "    i.bus = 0;\n"
           "    d.vif = i;\n"
@@ -978,10 +979,12 @@ TEST(NonblockingAssignSim, ASelectOfAPropertyKeepsTheObjectItNamed) {
           "    o = e;\n"
           "    put(o);\n"
           "    #2 $display(\"%0d %h %0d %h\", d.a[1], d.v, e.a[1], e.v);\n"
+          "    s.h = d; s.h.a[2] <= #1 41; s.h.v[3:0] <= #1 4; s.h = e;\n"
+          "    #2 $display(\"%0d %h %0d %h\", d.a[2], d.v, e.a[2], e.v);\n"
           "  end\n"
           "endmodule\n",
           f),
-      "4 5 8 96\n7 0 0010\n31 93 21 20\n");
+      "4 5 8 96\n7 0 0010\n31 93 21 20\n41 94 0 20\n");
   EXPECT_FALSE(f.has_errors);
 }
 

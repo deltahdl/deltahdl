@@ -19,7 +19,6 @@
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_function_args_internal.h"
 #include "simulator/eval_member_path.h"
-#include "simulator/eval_struct_property.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -65,22 +64,12 @@ static const StructTypeInfo* LayoutOfItem(const Expr* expr, SimContext& ctx) {
   return kOwn ? kOwn->layout : nullptr;
 }
 
-static bool NamesAStructuresHandle(const Expr* expr, SimContext& ctx) {
-  const Expr* root = WithoutElementSelects(expr);
-  if (root->kind != ExprKind::kMemberAccess) return false;
-  const StructTypeInfo* holder = LayoutOfItem(root->lhs, ctx);
-  const StructFieldInfo* field =
-      holder != nullptr ? FindStructField(holder, root->rhs->text) : nullptr;
-  return field != nullptr && StructMemberClass(*field, ctx) != nullptr;
-}
-
 static bool NamesHandles(const Expr* expr, SimContext& ctx) {
   if (expr->kind == ExprKind::kTernary)
     return NamesHandles(OperandByItsStoredName(expr->true_expr, ctx), ctx) ||
            NamesHandles(OperandByItsStoredName(expr->false_expr, ctx), ctx);
   if (NamesAValueLocal(expr, ctx)) return false;
-  return DeclaredClassOfHandle(expr, ctx) != nullptr ||
-         NamesAStructuresHandle(expr, ctx);
+  return DeclaredClassOfHandle(expr, ctx) != nullptr;
 }
 
 StreamedKind StreamedKindOf(const Expr* expr, SimContext& ctx) {

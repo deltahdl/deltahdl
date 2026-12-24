@@ -29,6 +29,7 @@
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/eval_semaphore.h"
+#include "simulator/eval_struct_property.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer_register.h"
 #include "simulator/sim_context.h"
@@ -202,6 +203,36 @@ static const ClassTypeInfo* DeclaredClassOfScopedHandle(const Expr* side,
           : ctx.GetVariableClassType(ScopedOrBareTargetKey(side, arena)));
 }
 
+static const StructFieldInfo* FieldNamedBy(const Expr* side, SimContext& ctx);
+
+static const StructTypeInfo* LayoutHolding(const Expr* side, SimContext& ctx) {
+  while (side->kind == ExprKind::kSelect) side = side->base;
+  if (side->kind != ExprKind::kMemberAccess || side->is_scope_resolution)
+    return nullptr;
+  if (const ClassTypeInfo* cls = DeclaredClassOfHandle(side->lhs, ctx)) {
+    const ClassTypeInfo::PropertyInfo* prop =
+        cls->FindProperty(side->rhs->text);
+    return prop != nullptr ? ctx.FindStructType(prop->type_name) : nullptr;
+  }
+  const StructFieldInfo* field = FieldNamedBy(side, ctx);
+  return field != nullptr ? FieldStructLayout(*field, ctx) : nullptr;
+}
+
+static const StructFieldInfo* FieldNamedBy(const Expr* side, SimContext& ctx) {
+  if (const StructFieldInfo* named = NamedStructMember(side, ctx)) return named;
+  if (const StructFieldInfo* returned =
+          CallResultField(side, ctx, ctx.GetArena()))
+    return returned;
+  const StructTypeInfo* holder = LayoutHolding(side->lhs, ctx);
+  return holder != nullptr ? FindStructField(holder, side->rhs->text) : nullptr;
+}
+
+static const ClassTypeInfo* ClassOfStructuresHandle(const Expr* side,
+                                                    SimContext& ctx) {
+  const StructFieldInfo* field = FieldNamedBy(side, ctx);
+  return field != nullptr ? StructMemberClass(*field, ctx) : nullptr;
+}
+
 const ClassTypeInfo* DeclaredClassOfHandle(const Expr* side, SimContext& ctx) {
   if (side->kind == ExprKind::kCall) return CallResultClass(side, ctx);
   if (side->kind == ExprKind::kSelect)
@@ -212,7 +243,7 @@ const ClassTypeInfo* DeclaredClassOfHandle(const Expr* side, SimContext& ctx) {
     const ClassTypeInfo* outer = DeclaredClassOfHandle(side->lhs, ctx);
     return outer != nullptr ? ctx.FindClassType(PropertyClassName(
                                   nullptr, outer, side->rhs->text, ctx))
-                            : nullptr;
+                            : ClassOfStructuresHandle(side, ctx);
   }
   if (side->kind != ExprKind::kIdentifier) return nullptr;
   if (side->text == "this") return ctx.CurrentMethodClass();

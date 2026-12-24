@@ -101,6 +101,11 @@ const StructFieldInfo* ResolveStructMember(const Expr* access, SimContext& ctx);
 
 const StructFieldInfo* StructMemberField(const Expr* access, SimContext& ctx);
 
+const StructTypeInfo* FieldStructLayout(const StructFieldInfo& member,
+                                        SimContext& ctx);
+
+const StructFieldInfo* NamedStructMember(const Expr* access, SimContext& ctx);
+
 bool HoldsMemberOfKind(const StructFieldInfo* field, DataTypeKind kind);
 
 Variable* StructMemberEvent(const Expr* access, SimContext& ctx);
