@@ -22,6 +22,7 @@
 #include "simulator/class_object.h"
 #include "simulator/declared_class_key.h"
 #include "simulator/eval_array_class_assoc.h"
+#include "simulator/eval_array_internal.h"
 #include "simulator/eval_call_result.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_function_args_internal.h"
@@ -270,7 +271,45 @@ bool PicksIndexes(std::string_view method) {
          method == "find_last_index" || method == "unique_index";
 }
 
-NamedOperand ArrayMethodOperand(const Expr& access, const Expr* with,
+void DeclareIterator(const Expr* array, const ArrayOperand& receiver,
+                     std::string_view name, SimContext& ctx) {
+  const ClassTypeInfo* handles = DeclaredClassOfHandle(array, ctx);
+  const OperandType& element = receiver.element;
+  Variable* item =
+      ctx.CreateLocalVariable(name, element.type.width, element.type.is_signed);
+  item->is_4state = element.type.four_state;
+  item->is_real = element.kind == ValueKind::kReal;
+  item->is_string = element.kind == ValueKind::kString;
+  if (receiver.dims > 1) {
+    ArrayInfo row;
+    row.dim_sizes.assign(receiver.dims - 1, 1);
+    ctx.RegisterArrayInScope(name, row);
+    ctx.BindLocalVariable(*ctx.GetArena().Create<std::string>(
+                              std::string(name) + ArrayElementSuffixAt(row, 0)),
+                          item);
+  }
+  ctx.RecordLocalLayout(name, receiver.layout);
+  if (handles != nullptr) ctx.RecordLocalClassType(name, handles->name);
+}
+
+OperandType MappedElement(const Expr* array, const ArrayOperand& receiver,
+                          const Expr& call, SimContext& ctx) {
+  const IterNames kNames = ExtractIterNames(&call);
+  ctx.PushScope();
+  DeclareIterator(array, receiver, kNames.iter_name, ctx);
+  ctx.CreateLocalVariable(kNames.idx_var_name, kIndexElement.type.width)
+      ->is_4state = false;
+  const OperandType kMapped = {
+      .kind = SimSelfKind(call.with_expr, ctx),
+      .type = {.width = 0,
+               .is_signed = false,
+               .four_state = SimSelf4State(call.with_expr, ctx),
+               .known = true}};
+  ctx.PopScope();
+  return kMapped;
+}
+
+NamedOperand ArrayMethodOperand(const Expr& access, const Expr& call,
                                 SimContext& ctx) {
   if (access.is_scope_resolution) return {};
   const ArrayOperand kReceiver = ArrayOperandOf(access.lhs, ctx);
@@ -288,15 +327,10 @@ NamedOperand ArrayMethodOperand(const Expr& access, const Expr* with,
   } else if (PicksIndexes(kMethod)) {
     result.unpacked = 1;
     result.element = kIndexElement;
-  } else if (kMethod == "map" && with != nullptr) {
+  } else if (kMethod == "map" && call.with_expr != nullptr) {
     result.unpacked = 1;
-    result.element = {
-        .kind = SimSelfKind(with, ctx),
-        .type = {.width = 0,
-                 .is_signed = false,
-                 .four_state = kReceiver.element.type.four_state ||
-                               SimSelf4State(with, ctx),
-                 .known = true}};
+    result.element = MappedElement(access.lhs, kReceiver, call, ctx);
+    result.source.assoc_dims = kReceiver.is_assoc ? 1 : 0;
   }
   return result;
 }
@@ -323,7 +357,7 @@ NamedOperand CalledOperand(const Expr& call, SimContext& ctx) {
                                func->return_array_dims, ctx);
   }
   return call.lhs != nullptr && call.lhs->kind == ExprKind::kMemberAccess
-             ? ArrayMethodOperand(*call.lhs, call.with_expr, ctx)
+             ? ArrayMethodOperand(*call.lhs, call, ctx)
              : NamedOperand{};
 }
 
@@ -342,7 +376,7 @@ NamedOperand RootOperand(const Expr* root, SimContext& ctx) {
   if (root->kind != ExprKind::kMemberAccess || named.unpacked > 0 ||
       named.element.type.known)
     return named;
-  return ArrayMethodOperand(*root, root->with_expr, ctx);
+  return ArrayMethodOperand(*root, *root, ctx);
 }
 
 std::vector<uint32_t> SizesOf(const OperandSource& source) {

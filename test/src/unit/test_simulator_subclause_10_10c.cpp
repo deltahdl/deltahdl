@@ -330,6 +330,33 @@ TEST(AssocConcatItemSim, ATypedPatternItemGivesItsEntriesInIndexOrder) {
       "'{9, 5}\n");
 }
 
+TEST(AssocConcatItemSim, WhatMapGivesIsAnItemOfEveryEntry) {
+  ExpectPrinted(
+      "module t;\n"
+      "  int aa [string] = '{\"b\": 2, \"a\": 1};\n"
+      "  int ab [string] = '{\"a\": 3};\n"
+      "  int ai [int] = '{9: 4, 2: 3};\n"
+      "  int q [$];\n"
+      "  int f [3];\n"
+      "  bit c;\n"
+      "  initial begin\n"
+      "    q = {aa.map() with (item * 10), 5};\n"
+      "    $display(\"%p\", q);\n"
+      "    f = {5, ai.map(e) with (byte'(-e))};\n"
+      "    $display(\"%0d %0d %0d\", f[0], f[1], f[2]);\n"
+      "    repeat (2) begin\n"
+      "      c = !c;\n"
+      "      q = {c ? aa.map with (item + 1) : ab, 5};\n"
+      "      $display(\"%p\", q);\n"
+      "    end\n"
+      "  end\n"
+      "endmodule\n",
+      "'{10, 20, 5}\n"
+      "5 -3 -4\n"
+      "'{2, 3, 5}\n"
+      "'{3, 5}\n");
+}
+
 TEST(AssocConcatItemSim, AnItemReachedThroughANullHandleIsReported) {
   SimFixture f;
   RunCapture(

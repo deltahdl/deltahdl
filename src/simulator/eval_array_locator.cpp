@@ -674,6 +674,7 @@ static void MapStringKeyedAssoc(const LocatorEnv& env, const LocatorCtx& lc,
     ctx.PopScope();
     out.str_data[kKey] = mapped;
     out.elem_width = mapped.width;
+    out.is_signed = mapped.is_signed;
   }
 }
 
@@ -693,6 +694,7 @@ static void MapIntKeyedAssoc(const LocatorEnv& env, const LocatorCtx& lc,
     ctx.PopScope();
     out.int_data[kKey] = mapped;
     out.elem_width = mapped.width;
+    out.is_signed = mapped.is_signed;
   }
 }
 

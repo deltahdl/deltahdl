@@ -149,6 +149,10 @@ TEST(ArrayConcatItemSim, AConditionalItemChoosesWhatAnArrayMethodGives) {
       "      c = !c;\n"
       "      q = {c ? a.find with (item > 1) : b, 9};\n"
       "      $write(\"%p \", q);\n"
+      "      q = {c ? a.find_last with (item > 1) : b, 9};\n"
+      "      $write(\"%p \", q);\n"
+      "      q = {c ? a.find_first_index with (item > 1) : b, 9};\n"
+      "      $write(\"%p \", q);\n"
       "      q = {c ? a.find_index with (item > 1) : b, 9};\n"
       "      $write(\"%p \", q);\n"
       "      q = {c ? a.map() with (item * 10) : b, 9};\n"
@@ -158,8 +162,8 @@ TEST(ArrayConcatItemSim, AConditionalItemChoosesWhatAnArrayMethodGives) {
       "    end\n"
       "  end\n"
       "endmodule\n",
-      "'{2, 3, 9} '{1, 2, 9} '{10, 20, 30, 9} '{20, 21, 9} 1\n"
-      "'{7, 9} '{7, 9} '{7, 9} '{30, 31, 9} 1\n");
+      "'{2, 3, 9} '{3, 9} '{1, 9} '{1, 2, 9} '{10, 20, 30, 9} '{20, 21, 9} 1\n"
+      "'{7, 9} '{7, 9} '{7, 9} '{7, 9} '{7, 9} '{30, 31, 9} 1\n");
 }
 
 TEST(ArrayConcatItemSim, AnUnknownConditionMergesIntegralElements) {
@@ -233,17 +237,93 @@ TEST(ArrayConcatItemSim, AnUnknownConditionMergesElementsOfOtherTypes) {
       "2 1 2 0 x\n");
 }
 
+TEST(ArrayConcatItemSim, AnUnknownConditionMergesPackedStructures) {
+  ExpectPrinted(
+      "module t;\n"
+      "  typedef struct packed { logic [3:0] a; logic [3:0] b; } four_t;\n"
+      "  typedef struct packed { bit [3:0] a; bit [3:0] b; } two_t;\n"
+      "  logic x = 1'bx;\n"
+      "  four_t fa [2] = '{8'h12, 8'h34};\n"
+      "  four_t fb [2] = '{8'h12, 8'h35};\n"
+      "  two_t ta [2] = '{8'h12, 8'h34};\n"
+      "  two_t tb [2] = '{8'h12, 8'h35};\n"
+      "  logic [7:0] v [$];\n"
+      "  initial begin\n"
+      "    v = {x ? fa : fb};\n"
+      "    $write(\"%h %h|\", v[0], v[1]);\n"
+      "    v = {x ? ta : tb};\n"
+      "    $display(\"%h %h\", v[0], v[1]);\n"
+      "  end\n"
+      "endmodule\n",
+      "12 xx|12 00\n");
+}
+
+TEST(ArrayConcatItemSim, AnUnknownConditionMergesWhatMapGives) {
+  ExpectPrinted(
+      "module t;\n"
+      "  typedef struct { int n; logic [3:0] l; } s_t;\n"
+      "  class C;\n"
+      "    int id;\n"
+      "    function new(int v);\n"
+      "      id = v;\n"
+      "    endfunction\n"
+      "  endclass\n"
+      "  logic x = 1'bx;\n"
+      "  integer a [$] = '{1, 2, 3};\n"
+      "  integer b [$] = '{1, 9, 3};\n"
+      "  int c [$] = '{0, 1, 7};\n"
+      "  string sa [2] = '{\"a\", \"b\"};\n"
+      "  string sb [2] = '{\"a\", \"c\"};\n"
+      "  int m1 [2][2] = '{'{1, 2}, '{3, 4}};\n"
+      "  int m2 [2][2] = '{'{1, 5}, '{6, 4}};\n"
+      "  s_t ta [2];\n"
+      "  s_t tb [2];\n"
+      "  C one = new(1);\n"
+      "  C two = new(2);\n"
+      "  C ka [2];\n"
+      "  C kb [2];\n"
+      "  logic [31:0] l [$];\n"
+      "  string s [$];\n"
+      "  initial begin\n"
+      "    l = {x ? a.map() with (item) : b.map() with (item)};\n"
+      "    $write(\"%0d %0d %0d|\", l[0], l[1], l[2]);\n"
+      "    l = {x ? a.map() with (int'(item)) : b.map() with (int'(item))};\n"
+      "    $write(\"%0d %0d %0d|\", l[0], l[1], l[2]);\n"
+      "    l = {x ? a.map with (item.index) : c};\n"
+      "    $display(\"%0d %0d %0d\", l[0], l[1], l[2]);\n"
+      "    l = {x ? m1.map(row) with (row[0]) : m2.map(row) with (row[0])};\n"
+      "    $write(\"%0d %0d|\", l[0], l[1]);\n"
+      "    ta[0] = '{1, 4'h2}; ta[1] = '{3, 4'h4};\n"
+      "    tb[0] = '{1, 4'h2}; tb[1] = '{5, 4'h4};\n"
+      "    l = {x ? ta.map() with (item.n) : tb.map() with (item.n)};\n"
+      "    $write(\"%0d %0d|\", l[0], l[1]);\n"
+      "    ka[0] = one; ka[1] = two;\n"
+      "    kb[0] = one; kb[1] = one;\n"
+      "    l = {x ? ka.map() with (item.id) : kb.map() with (item.id)};\n"
+      "    $write(\"%0d %0d|\", l[0], l[1]);\n"
+      "    s = {x ? sa.map() with (item) : sb.map() with (item)};\n"
+      "    $display(\"[%s] [%s]\", s[0], s[1]);\n"
+      "  end\n"
+      "endmodule\n",
+      "1 x 3|1 0 3|0 1 0\n"
+      "1 0|1 0|1 0|[a] []\n");
+}
+
 TEST(ArrayConcatItemSim, AnUnknownConditionMergesWholeRows) {
   ExpectPrinted(
       "module t;\n"
       "  logic x = 1'bx;\n"
       "  int m1 [2][2] = '{'{1, 2}, '{3, 4}};\n"
       "  int m2 [2][2] = '{'{1, 2}, '{3, 5}};\n"
+      "  int m3 [2][2] = '{'{9, 2}, '{3, 4}};\n"
       "  int r [2] = '{5, 6};\n"
       "  int w [$][2];\n"
       "  int f [3][2];\n"
       "  initial begin\n"
       "    w = {x ? m1 : m2};\n"
+      "    $display(\"%0d %0d %0d %0d %0d\", w.size(), w[0][0], w[0][1],\n"
+      "             w[1][0], w[1][1]);\n"
+      "    w = {x ? m1 : m3};\n"
       "    $display(\"%0d %0d %0d %0d %0d\", w.size(), w[0][0], w[0][1],\n"
       "             w[1][0], w[1][1]);\n"
       "    f = {x ? m1 : m2, r};\n"
@@ -252,6 +332,7 @@ TEST(ArrayConcatItemSim, AnUnknownConditionMergesWholeRows) {
       "  end\n"
       "endmodule\n",
       "2 1 2 0 0\n"
+      "2 0 0 3 4\n"
       "1 2 0 0 5 6\n");
 }
 
@@ -451,12 +532,102 @@ TEST(ArrayConcatItemSim, ALocatorItemFillsAFixedSizeArray) {
       "module t;\n"
       "  int a [$] = '{1, 2, 3};\n"
       "  int f [3];\n"
+      "  int g [2];\n"
       "  initial begin\n"
       "    f = {a.find with (item > 1), 9};\n"
       "    $display(\"%0d %0d %0d\", f[0], f[1], f[2]);\n"
+      "    g = {a.max, 9};\n"
+      "    $display(\"%0d %0d\", g[0], g[1]);\n"
       "  end\n"
       "endmodule\n",
-      "2 3 9\n");
+      "2 3 9\n"
+      "3 9\n");
+}
+
+TEST(ArrayConcatItemSim, ALocatorItemWithoutItsWithClauseIsReported) {
+  SimFixture f;
+  RunCapture(
+      "module t;\n"
+      "  int a [$] = '{1, 2, 3};\n"
+      "  int f [2];\n"
+      "  initial f = {a.find(x), 9};\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "iterator argument without 'with' clause", 4,
+                            "7.12"));
+}
+
+TEST(ArrayConcatItemSim, AnItemMayReadAStructuresMember) {
+  ExpectPrinted(
+      "module t;\n"
+      "  typedef logic [7:0] b_t;\n"
+      "  typedef struct { b_t m [2]; int q [$]; } s_t;\n"
+      "  s_t s;\n"
+      "  s_t u;\n"
+      "  logic [7:0] v [$];\n"
+      "  int q [$];\n"
+      "  int f [2];\n"
+      "  bit c;\n"
+      "  initial begin\n"
+      "    s.m = '{8'h11, 8'h22};\n"
+      "    u.m = '{8'h33, 8'h44};\n"
+      "    repeat (2) begin\n"
+      "      c = !c;\n"
+      "      v = {c ? s.m : u.m, 8'h99};\n"
+      "      $display(\"%0d %h %h %h\", v.size(), v[0], v[1], v[2]);\n"
+      "    end\n"
+      "    s.q = '{4, 5, 6};\n"
+      "    q = {s.q.pop_front(), 1};\n"
+      "    f = {s.q.pop_front(), 1};\n"
+      "    $display(\"%p %0d %0d %0d\", q, f[0], f[1], s.q.size());\n"
+      "  end\n"
+      "endmodule\n",
+      "3 11 22 99\n"
+      "3 33 44 99\n"
+      "'{4, 1} 5 1 1\n");
+}
+
+TEST(ArrayConcatItemSim, AnElementOfAReturnedQueueIsAnItemOfARow) {
+  ExpectPrinted(
+      "module t;\n"
+      "  typedef int iq_t [$];\n"
+      "  int w [$][2];\n"
+      "  function automatic iq_t made();\n"
+      "    iq_t r = '{7, 8};\n"
+      "    return r;\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    w = '{ '{made()[0], 5}, '{6, made()[1]} };\n"
+      "    $display(\"%0d: %0d %0d %0d %0d\", w.size(), w[0][0], w[0][1], "
+      "w[1][0],\n"
+      "             w[1][1]);\n"
+      "  end\n"
+      "endmodule\n",
+      "2: 7 5 6 8\n");
+}
+
+TEST(ArrayConcatItemSim, RowsOfACallThroughANullHandleAreReported) {
+  SimFixture f;
+  RunCapture(
+      "module t;\n"
+      "  typedef int rows_t [$][2];\n"
+      "  class C;\n"
+      "    int n = 1;\n"
+      "    function rows_t rows();\n"
+      "      rows_t r = '{'{n, 2}};\n"
+      "      return r;\n"
+      "    endfunction\n"
+      "  endclass\n"
+      "  C o;\n"
+      "  int r [2] = '{5, 6};\n"
+      "  int w [$][2];\n"
+      "  initial w = {o.rows(), r};\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "method 'rows' called through a null handle", 13,
+                            "8.4"));
 }
 
 TEST(ArrayConcatItemSim, ATwoDimensionalItemGivesEachOfItsRows) {

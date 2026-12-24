@@ -273,11 +273,13 @@ const AssocArrayObject* AssocValueOf(const Expr* value, SimContext& ctx,
   if (value->kind == ExprKind::kTernary)
     return ConditionalAssoc(value, ctx, arena);
   if (value->kind == ExprKind::kCast) return AssocOfCast(value, ctx, arena);
+  auto* mapped = arena.Create<AssocArrayObject>();
+  if (TryCollectAssocMapResult(value, ctx, arena, *mapped)) return mapped;
   if (const AssocArrayObject* found = FindAssocArrayOfBase(value, ctx, arena))
     return found;
   while (value->kind == ExprKind::kSelect) value = value->base;
   if (value->kind == ExprKind::kMemberAccess) ReportNullHandleRead(value, ctx);
-  return arena.Create<AssocArrayObject>();
+  return mapped;
 }
 
 bool CollectAssocArray(const Expr* item, SimContext& ctx, Arena& arena,
