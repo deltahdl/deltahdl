@@ -513,11 +513,8 @@ static bool TryEventVarAssign(const Stmt* stmt, SimContext& ctx) {
   }
   auto* rhs_var = ctx.FindVariable(stmt->rhs->text);
   if (rhs_var && rhs_var->is_event) {
-    if (ctx.FindLocalVariable(stmt->lhs->text) != nullptr) {
-      ctx.AliasLocalVariable(stmt->lhs->text, rhs_var);
-    } else {
-      ctx.AliasVariable(ctx.StorageKeyOfMark(stmt->lhs->text), stmt->rhs->text);
-    }
+    if (!ctx.RebindLocalVariable(stmt->lhs->text, rhs_var))
+      ctx.AliasVariable(ctx.StorageKeyOfMark(stmt->lhs->text), rhs_var);
     return true;
   }
   return false;

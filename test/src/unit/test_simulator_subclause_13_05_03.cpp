@@ -491,4 +491,39 @@ TEST(DefaultArgumentSim, AStaticMethodsDefaultReadsNoPropertyOfTheCaller) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(DefaultArgumentSim, AnEventsDefaultIsTheOneItsSubroutinesScopeDeclares) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module sub;\n"
+                 "  event done;\n"
+                 "  task automatic fire(inout event e = done); -> e; endtask\n"
+                 "endmodule\n"
+                 "module t;\n"
+                 "  sub u();\n"
+                 "  event done, mine, b;\n"
+                 "  task automatic fire(input event e = done); -> e; endtask\n"
+                 "  task automatic pair(input event done, "
+                 "input event e = done);\n"
+                 "    -> e;\n"
+                 "  endtask\n"
+                 "  task automatic swap(inout event e = done); e = b; "
+                 "endtask\n"
+                 "  initial forever @done $display(\"module %0d\", $time);\n"
+                 "  initial forever @(u.done) $display(\"child %0d\", $time);\n"
+                 "  initial #5 @done $display(\"merged %0d\", $time);\n"
+                 "  initial begin : caller\n"
+                 "    event done;\n"
+                 "    fork @done $display(\"own %0d\", $time); join_none\n"
+                 "    #1 fire();\n"
+                 "    #1 pair(mine);\n"
+                 "    #1 u.fire();\n"
+                 "    #1 swap();\n"
+                 "    #2 -> b;\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "module 1\nmodule 2\nchild 3\nmerged 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

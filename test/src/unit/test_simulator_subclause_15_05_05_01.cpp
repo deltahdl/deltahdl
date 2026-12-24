@@ -1,5 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <format>
+#include <string>
+#include <string_view>
+
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_lower_run.h"
@@ -184,6 +188,188 @@ TEST(NamedEventSim, AnEventPushedIntoAClasssQueueIsMergedWithItsElement) {
       f, "hits");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 1111u);
+}
+
+TEST(NamedEventSim, AnEventGivenInAnyFormIsTheCallersEvent) {
+  for (const std::string_view kDirection : {"input", "inout", "ref"}) {
+    for (const std::string_view kActual :
+         {"mine", "h.ev", "C::sv", "s.ev", "ea[1]", "q[0]", "pk::ev", "u.ev"}) {
+      const std::string kSrc = std::format(
+          "class C; event ev; static event sv; endclass\n"
+          "package pk; event ev; endpackage\n"
+          "module sub; event ev; endmodule\n"
+          "module t;\n"
+          "  typedef struct {{ int n; event ev; }} S;\n"
+          "  sub u();\n"
+          "  C h = new; S s; event ea [2]; event q [$]; event mine, held;\n"
+          "  task automatic fire({0} event e); -> e; endtask\n"
+          "  task automatic keep({0} event e); #1; endtask\n"
+          "  task automatic waits({0} event e);\n"
+          "    @e $display(\"in %0d\", $time);\n"
+          "  endtask\n"
+          "  initial begin\n"
+          "    q.push_back(held);\n"
+          "    fork @({1}) $display(\"out %0d\", $time); #1 fire({1}); join\n"
+          "    fork waits({1}); #1 {2}; join\n"
+          "    fork\n"
+          "      @({1}) $display(\"kept %0d\", $time);\n"
+          "      begin keep({1}); #1 fire({1}); end\n"
+          "    join\n"
+          "  end\n"
+          "endmodule\n",
+          kDirection, kActual,
+          kActual.contains("::") ? std::format("fire({})", kActual)
+                                 : std::format("-> {}", kActual));
+      SimFixture f;
+      EXPECT_EQ(RunCapture(kSrc, f), "out 1\nin 2\nkept 4\n") << kSrc;
+      EXPECT_FALSE(f.diag.HasErrors()) << kSrc;
+    }
+  }
+}
+
+TEST(NamedEventSim, AnotherEventOrNullGivenToAFormalIsHandedBack) {
+  for (const std::string_view kDirection : {"inout", "output", "ref"}) {
+    for (const std::string_view kActual :
+         {"mine", "local_ev", "s.ev", "q[0]"}) {
+      const std::string kSrc = std::format(
+          "module t;\n"
+          "  typedef struct {{ int n; event ev; }} S;\n"
+          "  S s; event q [$]; event mine, a, b;\n"
+          "  task automatic give({0} event e);\n"
+          "    begin int k; k = 1; e = b; end\n"
+          "  endtask\n"
+          "  task automatic drop({0} event e);\n"
+          "    begin int k; k = 1; e = null; end\n"
+          "  endtask\n"
+          "  initial begin\n"
+          "    event local_ev;\n"
+          "    q.push_back(a);\n"
+          "    give({1});\n"
+          "    fork @({1}) $display(\"%0d\", $time); #1 -> b; join\n"
+          "    drop({1});\n"
+          "    $display(\"%0d %0d\", {1} == null, b == null);\n"
+          "  end\n"
+          "endmodule\n",
+          kDirection, kActual);
+      SimFixture f;
+      EXPECT_EQ(RunCapture(kSrc, f), "1\n1 0\n") << kSrc;
+      EXPECT_FALSE(f.diag.HasErrors()) << kSrc;
+    }
+  }
+}
+
+TEST(NamedEventSim, AnInputFormalGivenAnotherEventLeavesTheCallersAlone) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  event a, b;\n"
+                       "  task automatic forget(event e);\n"
+                       "    e = null; $display(\"%0d\", e == null);\n"
+                       "  endtask\n"
+                       "  task automatic other(event e);\n"
+                       "    e = b; $display(\"%0d\", e == b);\n"
+                       "  endtask\n"
+                       "  initial begin\n"
+                       "    forget(a); other(a);\n"
+                       "    $display(\"%0d %0d\", a == null, a == b);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1\n1\n0 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NamedEventSim, AnEventThatNoVariableNamesIsGivenOnce) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  event a, q [$];\n"
+                 "  int i, calls;\n"
+                 "  function automatic event pick();\n"
+                 "    calls++; return a;\n"
+                 "  endfunction\n"
+                 "  task automatic fire(event e);\n"
+                 "    $display(\"%0d\", e == null); -> e;\n"
+                 "  endtask\n"
+                 "  initial begin\n"
+                 "    q.push_back(a);\n"
+                 "    fork @a $display(\"woke %0d\", $time); #1 fire(pick()); "
+                 "join\n"
+                 "    fork @a $display(\"woke %0d\", $time); #1 fire(q[i++]); "
+                 "join\n"
+                 "    $display(\"%0d %0d\", calls, i);\n"
+                 "    fire(null); fire(q[i++]); $display(\"%0d\", i);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "0\nwoke 1\n0\nwoke 2\n1 1\n1\n1\n2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NamedEventSim, APropertyGivenBareIsNotTheModulesEventOfItsName) {
+  for (const std::string_view kDirection : {"input", "inout", "ref"}) {
+    const std::string kSrc = std::format(
+        "class C;\n"
+        "  event e;\n"
+        "  task automatic poke({} event x); -> x; endtask\n"
+        "  task run(); poke(e); endtask\n"
+        "endclass\n"
+        "module t;\n"
+        "  event e;\n"
+        "  C c = new;\n"
+        "  initial begin\n"
+        "    fork @(c.e) $display(\"own %0d\", $time); #1 c.run(); join\n"
+        "    $display(\"%0d\", e.triggered);\n"
+        "    fork @e $display(\"module %0d\", $time); #1 -> e; join\n"
+        "  end\n"
+        "endmodule\n",
+        kDirection);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSrc, f), "own 1\n0\nmodule 2\n") << kSrc;
+    EXPECT_FALSE(f.diag.HasErrors()) << kSrc;
+  }
+}
+
+TEST(NamedEventSim, AFormalsTriggeredStateIsNotTheModulesEventOfItsName) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C; event ev; endclass\n"
+                       "module t;\n"
+                       "  event e; C h = new;\n"
+                       "  task automatic now(event e);\n"
+                       "    -> e; $display(\"%0d %0d\", e.triggered, "
+                       "e.triggered());\n"
+                       "  endtask\n"
+                       "  task automatic later(event e); ->> e; endtask\n"
+                       "  initial begin\n"
+                       "    now(h.ev); $display(\"%0d\", e.triggered);\n"
+                       "    #1 fork @(h.ev); later(h.ev); join\n"
+                       "    $display(\"%0d %0d\", h.ev.triggered, "
+                       "e.triggered);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 1\n0\n1 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NamedEventSim, AnArrayOfEventsPassedByReferenceKeepsItsElements) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  event d [];\n"
+                       "  task automatic fire(ref event e [], input int i);\n"
+                       "    -> e[i];\n"
+                       "  endtask\n"
+                       "  initial begin\n"
+                       "    d = new[2];\n"
+                       "    fork\n"
+                       "      @(d[0]) $display(\"0 at %0d\", $time);\n"
+                       "      @(d[1]) $display(\"1 at %0d\", $time);\n"
+                       "      begin #1 fire(d, 1); #1 fire(d, 0); end\n"
+                       "    join\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 at 1\n0 at 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 }  // namespace

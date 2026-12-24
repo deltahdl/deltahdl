@@ -196,6 +196,11 @@ Variable* TriggerTargetEvent(const Expr* expr, std::string_view name,
   return ContainedEventVariable(expr, ctx, ctx.GetArena());
 }
 
+bool EventTriggeredNow(const Variable& event, const SimContext& ctx) {
+  return !event.is_null_event &&
+         event.triggered_ticks == ctx.CurrentTime().ticks;
+}
+
 bool TryClassEventTriggered(const Expr* expr, SimContext& ctx, Arena& arena,
                             Logic4Vec& out) {
   const Expr* access = expr->kind == ExprKind::kCall ? expr->lhs : expr;
@@ -206,9 +211,7 @@ bool TryClassEventTriggered(const Expr* expr, SimContext& ctx, Arena& arena,
   Variable* event = StructMemberEvent(access->lhs, ctx);
   if (event == nullptr) event = ClassEventVariable(access->lhs, ctx, arena);
   if (event == nullptr) return false;
-  bool now = !event->is_null_event &&
-             event->triggered_ticks == ctx.CurrentTime().ticks;
-  out = MakeLogic4VecVal(arena, 1, now ? 1u : 0u);
+  out = MakeLogic4VecVal(arena, 1, EventTriggeredNow(*event, ctx) ? 1u : 0u);
   return true;
 }
 

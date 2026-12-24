@@ -42,6 +42,9 @@ class ScopeStack {
   bool OutsideGenerateBlocks() const;
   void BindLocalVariable(std::string_view name, Variable* var);
   void AliasLocalVariable(std::string_view name, Variable* var);
+  bool RebindLocalVariable(std::string_view name, Variable* var);
+  void BindGivenEvent(std::string_view formal, Variable* event);
+  const Variable* EventGivenTo(std::string_view formal) const;
   void NoteAutomaticLocal(std::string_view name);
   void BindScopeTypeActual(std::string_view name, const DataType* actual);
   bool RecordLocalClassType(std::string_view name, std::string_view type);

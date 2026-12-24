@@ -101,6 +101,7 @@ class SimContext : public DeclaredNameTables,
 
   void AliasVariable(std::string_view alias_name, std::string_view target_name);
   void AliasVariable(std::string_view alias_name, Variable* target);
+  Variable* NewNullEvent();
   void NullifyEventVariable(std::string_view name);
 
   Net* FindNet(std::string_view name);

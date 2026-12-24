@@ -31,6 +31,7 @@ struct Scope {
   std::unordered_map<std::string_view, const StructTypeInfo*> layouts = {};
   std::unordered_map<std::string_view, const std::vector<DataType>*>
       class_actuals = {};
+  std::unordered_map<std::string_view, const Variable*> given_events = {};
 };
 
 struct FrameOwnerEntry {

@@ -39,15 +39,15 @@ static const Expr* SelectRoot(const Expr* actual) {
 
 static bool CopiesOutOnReturn(const FunctionArg& formal, const Expr* actual,
                               const Variable* local) {
+  const Expr* bound = actual != nullptr ? actual : formal.default_value;
+  if (bound == nullptr) return false;
   if (formal.direction == Direction::kOutput ||
       formal.direction == Direction::kInout) {
     return true;
   }
-  const Expr* bound = actual != nullptr ? actual : formal.default_value;
-  if (bound == nullptr || formal.direction != Direction::kRef ||
-      formal.is_const)
-    return false;
+  if (formal.direction != Direction::kRef || formal.is_const) return false;
   if (!formal.unpacked_dims.empty()) return false;
+  if (formal.data_type.kind == DataTypeKind::kEvent) return true;
   if (bound->kind == ExprKind::kIdentifier)
     return local != nullptr && local->copied_back;
   return SelectRoot(bound)->kind == ExprKind::kMemberAccess;
@@ -318,20 +318,12 @@ Logic4Vec EvalDefaultInDeclScope(const Expr* default_value, SimContext& ctx,
   return EvalExpr(default_value, ctx, arena);
 }
 
-static bool TryWritebackEventFormal(const FunctionArg& formal,
-                                    const Expr* actual, Variable* local,
-                                    SimContext& ctx) {
-  if (formal.data_type.kind != DataTypeKind::kEvent || actual == nullptr ||
-      actual->kind != ExprKind::kIdentifier || !local->is_event) {
-    return false;
-  }
-  CalleeScopeAside aside(ctx);
-  if (ctx.FindLocalVariable(actual->text) != nullptr) {
-    ctx.AliasLocalVariable(actual->text, local);
-  } else {
-    ctx.AliasVariable(ctx.StorageKeyOfMark(actual->text), local);
-  }
-  return true;
+static Logic4Vec ValueHandedBack(Variable& local, SimContext& ctx,
+                                 Arena& arena) {
+  if (!local.is_event) return local.value;
+  const uint64_t kIdentity =
+      local.is_null_event ? 0 : ctx.RegisterEventIdentity(&local);
+  return MakeLogic4VecVal(arena, 64, kIdentity);
 }
 
 static void CollectValueWriteback(const FunctionArg& formal, const Expr* actual,
@@ -339,7 +331,7 @@ static void CollectValueWriteback(const FunctionArg& formal, const Expr* actual,
                                   CallerWrites& default_writes) {
   if (actual != nullptr) {
     writes.values.emplace_back(actual, value);
-  } else if (formal.default_value != nullptr) {
+  } else {
     default_writes.values.emplace_back(formal.default_value, value);
   }
 }
@@ -372,9 +364,11 @@ void WritebackOutputArgs(const ModuleItem* func, const Expr* expr,
       CollectElementWritebacks(formal, kActual, ctx, arena, writes);
       continue;
     }
-    if (TryWritebackEventFormal(formal, kActual, local, ctx)) continue;
-    CollectValueWriteback(formal, kActual, local->value, writes,
-                          default_writes);
+    if (TryReturnEventFormal(
+            {.func = func, .formal = formal, .actual = kActual}, local, ctx))
+      continue;
+    CollectValueWriteback(formal, kActual, ValueHandedBack(*local, ctx, arena),
+                          writes, default_writes);
   }
   AssignInCallerScope(writes, ctx, arena);
   ReleaseRefPropertyCells(func, expr, ctx, arena);

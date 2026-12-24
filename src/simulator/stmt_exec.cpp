@@ -55,7 +55,6 @@ struct ForkRendezvous {
 };
 struct NbEventTrigger {
   Variable* var;
-  std::string_view event_name;
   uint64_t count;
   bool reactive;
 };
@@ -105,13 +104,11 @@ void ExecEventTriggerInFunction(const Stmt* stmt, SimContext& ctx,
   }
 }
 
-static void ScheduleNbEventTrigger(Variable* var, std::string_view event_name,
-                                   SimTime time, bool reactive,
+static void ScheduleNbEventTrigger(Variable* var, SimTime time, bool reactive,
                                    SimContext& ctx) {
   auto& sched = ctx.GetScheduler();
   auto* nba_event = sched.GetEventPool().Acquire();
-  nba_event->callback = [var, event_name, reactive, &ctx]() {
-    if (!event_name.empty()) ctx.SetEventTriggered(event_name);
+  nba_event->callback = [var, reactive, &ctx]() {
     TriggerEventIn(var, ctx, reactive ? Region::kReactive : Region::kActive);
   };
   sched.ScheduleEvent(time, reactive ? Region::kReNBA : Region::kNBA,
@@ -139,14 +136,13 @@ static StmtResult ExecNbEventTriggerImpl(const Stmt* stmt, SimContext& ctx,
     if (stmt->repeat_event_count) {
       count = EvalRepeatCount(stmt->repeat_event_count, ctx, arena);
       if (count == 0) {
-        ScheduleNbEventTrigger(var, event_name, ctx.CurrentTime(), reactive,
-                               ctx);
+        ScheduleNbEventTrigger(var, ctx.CurrentTime(), reactive, ctx);
         return StmtResult::kDone;
       }
     }
-    SpawnNbaEventProcess(NbEventTriggerEventCoroutine(
-                             stmt, {var, event_name, count, reactive}, ctx),
-                         stmt, ctx, arena);
+    SpawnNbaEventProcess(
+        NbEventTriggerEventCoroutine(stmt, {var, count, reactive}, ctx), stmt,
+        ctx, arena);
     return StmtResult::kDone;
   }
 
@@ -156,7 +152,7 @@ static StmtResult ExecNbEventTriggerImpl(const Stmt* stmt, SimContext& ctx,
   }
   auto time = ctx.CurrentTime();
   time.ticks += delay;
-  ScheduleNbEventTrigger(var, event_name, time, reactive, ctx);
+  ScheduleNbEventTrigger(var, time, reactive, ctx);
   return StmtResult::kDone;
 }
 
@@ -616,8 +612,7 @@ static SimCoroutine NbEventTriggerEventCoroutine(const Stmt* stmt,
   for (uint64_t i = 0; i < trigger.count; ++i) {
     co_await EventAwaiter{ctx, stmt->events};
   }
-  ScheduleNbEventTrigger(trigger.var, trigger.event_name, ctx.CurrentTime(),
-                         trigger.reactive, ctx);
+  ScheduleNbEventTrigger(trigger.var, ctx.CurrentTime(), trigger.reactive, ctx);
   ctx.CurrentProcess()->Finish();
 }
 

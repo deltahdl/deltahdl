@@ -526,7 +526,7 @@ static void BindValueArg(const FunctionArg& param, const Expr* actual,
   if (param.unpacked_dims.empty()) RecordVariableEnumType(param.name, dt, ctx);
   var->is_virtual_interface = DeclaresAVirtualInterface(dt, ctx);
   var->is_event = dt.kind == DataTypeKind::kEvent;
-  var->copied_back = param.direction == Direction::kRef && !var->is_event;
+  var->copied_back = param.direction == Direction::kRef;
   var->value = val;
   var->value.is_signed = var->is_signed;
   if (!var->is_4state) CoerceTo2State(var->value);
@@ -543,8 +543,10 @@ static void BindFunctionArg(const ModuleItem* func, const FunctionArg& param,
     CalleeScopeAside aside(ctx);
     held.emplace(actual, ctx, arena);
   }
+  if (TryBindEventFormal({.func = func, .formal = param, .actual = actual},
+                         ctx))
+    return;
   if (TryBindRefFormal(func, param, actual, ctx, arena)) return;
-  if (TryBindEventFormal(actual, param, ctx)) return;
   const FunctionArg& formal = *FormalSeenFromCallee(param, ctx, arena);
   if (actual != nullptr && TryBindArrayArg(actual, formal, func, ctx, arena)) {
     RegisterValueArgClassType(formal, ctx);

@@ -425,14 +425,22 @@ void SimContext::AliasNet(std::string_view alias_name,
   if (target) nets_[alias_name] = target;
 }
 
+Variable* SimContext::NewNullEvent() {
+  auto* event = arena_.Create<Variable>();
+  event->value = MakeLogic4Vec(arena_, 1);
+  event->is_event = true;
+  event->is_null_event = true;
+  return event;
+}
+
 void SimContext::NullifyEventVariable(std::string_view name) {
+  if (EventGivenTo(name) != nullptr) {
+    RebindLocalVariable(name, NewNullEvent());
+    return;
+  }
   auto* var = FindVariable(name);
   if (var == nullptr) {
-    var = arena_.Create<Variable>();
-    var->value = MakeLogic4Vec(arena_, 1);
-    var->is_event = true;
-    variables_[name] = var;
-    var->is_null_event = true;
+    variables_[name] = NewNullEvent();
     return;
   }
   int shared = 0;
@@ -440,11 +448,7 @@ void SimContext::NullifyEventVariable(std::string_view name) {
     if (kValue == var && ++shared > 1) break;
   }
   if (shared > 1) {
-    auto* fresh = arena_.Create<Variable>();
-    fresh->value = MakeLogic4Vec(arena_, 1);
-    fresh->is_event = true;
-    fresh->is_null_event = true;
-    variables_[StorageKeyOfMark(name)] = fresh;
+    variables_[StorageKeyOfMark(name)] = NewNullEvent();
     return;
   }
   var->is_null_event = true;

@@ -280,10 +280,8 @@ static bool TryEventSequenceMethod(const MemberAccess& ma, Logic4Vec& out) {
   std::string_view base_name = ma.base_name;
   std::string_view field_name = ma.field_name;
   if (base_var && base_var->is_event && field_name == "triggered") {
-    out = base_var->is_null_event
-              ? MakeLogic4VecVal(arena, 1, 0u)
-              : MakeLogic4VecVal(arena, 1,
-                                 ctx.IsEventTriggered(base_name) ? 1u : 0u);
+    out =
+        MakeLogic4VecVal(arena, 1, EventTriggeredNow(*base_var, ctx) ? 1u : 0u);
     return true;
   }
   return !base_var && ctx.FindSequenceDecl(base_name) &&
@@ -298,10 +296,7 @@ bool TryEvalEventTriggeredCall(const Expr* expr, SimContext& ctx, Arena& arena,
   auto* var = ctx.FindVariable(parts.var_name);
   if (!var || !var->is_event)
     return TryClassEventTriggered(expr, ctx, arena, out);
-  out = var->is_null_event
-            ? MakeLogic4VecVal(arena, 1, 0u)
-            : MakeLogic4VecVal(arena, 1,
-                               ctx.IsEventTriggered(parts.var_name) ? 1u : 0u);
+  out = MakeLogic4VecVal(arena, 1, EventTriggeredNow(*var, ctx) ? 1u : 0u);
   return true;
 }
 

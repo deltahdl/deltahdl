@@ -22,6 +22,8 @@ Logic4Vec EventIdentityOf(const Expr* expr, SimContext& ctx, Arena& arena);
 Variable* TriggerTargetEvent(const Expr* expr, std::string_view name,
                              SimContext& ctx);
 
+bool EventTriggeredNow(const Variable& event, const SimContext& ctx);
+
 bool TryClassEventTriggered(const Expr* expr, SimContext& ctx, Arena& arena,
                             Logic4Vec& out);
 

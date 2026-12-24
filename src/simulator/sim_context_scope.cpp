@@ -389,6 +389,25 @@ void ScopeStack::AliasLocalVariable(std::string_view name, Variable* var) {
   }
 }
 
+bool ScopeStack::RebindLocalVariable(std::string_view name, Variable* var) {
+  Scope* frame = FrameToRecordIn(name);
+  if (frame != nullptr) frame->vars[name] = var;
+  return frame != nullptr;
+}
+
+void ScopeStack::BindGivenEvent(std::string_view formal, Variable* event) {
+  Scope& callee = scope_stack_.back();
+  callee.vars[formal] = event;
+  callee.given_events[formal] = event;
+}
+
+const Variable* ScopeStack::EventGivenTo(std::string_view formal) const {
+  const Scope* frame = FrameDeclaring(formal);
+  if (frame == nullptr) return nullptr;
+  const auto kGiven = frame->given_events.find(formal);
+  return kGiven == frame->given_events.end() ? nullptr : kGiven->second;
+}
+
 void ScopeStack::NoteAutomaticLocal(std::string_view name) {
   const std::string kElements = std::string(name) + "[";
   for (auto& [kLocal, var] : scope_stack_.back().vars) {

@@ -22,6 +22,7 @@ struct DataType;
 struct Expr;
 struct FunctionArg;
 struct ModuleItem;
+struct Variable;
 class Arena;
 
 inline bool& CalleeOwnsThisFlag() {
@@ -157,8 +158,16 @@ SyncHandle SyncActualOf(const FunctionArg& param, const Expr* actual,
 void BindRefSyncFormal(const FunctionArg& param, const Expr* actual,
                        const ModuleItem* func, SimContext& ctx, Arena& arena);
 
-bool TryBindEventFormal(const Expr* actual, const FunctionArg& param,
-                        SimContext& ctx);
+struct EventArgument {
+  const ModuleItem* func;
+  const FunctionArg& formal;
+  const Expr* actual;
+};
+
+bool TryBindEventFormal(const EventArgument& arg, SimContext& ctx);
+
+bool TryReturnEventFormal(const EventArgument& arg, Variable* held,
+                          SimContext& ctx);
 
 FunctionArg FoldedFormal(const FunctionArg& formal, SimContext& ctx,
                          Arena& arena);
