@@ -584,10 +584,11 @@ TEST(ImplicitVariableSim, AnIncrementInAnIndexChangesItsVariableOnce) {
       "    i = 0; x = m[0][++i]; $display(\"%0d %0d\", x, i);\n"
       "    i = 2; x = m[0][--i]; $display(\"%0d %0d\", x, i);\n"
       "    i = 0; x = m[0][(i += 1)]; $display(\"%0d %0d\", x, i);\n"
+      "    i = 0; x = m[0][(i = i + 1)]; $display(\"%0d %0d\", x, i);\n"
       "    i = 0; x = mem[i++][3:0]; $display(\"%0d %0d\", x, i);\n"
       "    i = 0; x = qq[i++][1]; $display(\"%0d %0d\", x, i);\n"
       "    i = 0; x = s[i++].n; $display(\"%0d %0d\", x, i);\n",
-      "1 1\n1 1\n2 1\n2 1\n2 1\n15 1\n2 1\n5 1\n");
+      "1 1\n1 1\n2 1\n2 1\n2 1\n2 1\n15 1\n2 1\n5 1\n");
 }
 
 }  // namespace
