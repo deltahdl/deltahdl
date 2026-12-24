@@ -79,8 +79,8 @@ def fixture_commit(repository: Path, git: Callable[..., str]) -> Callable[..., N
     return make
 
 
-@pytest.fixture()
-def ask_to_commit(
+@pytest.fixture(name="ask_to_commit")
+def fixture_ask_to_commit(
     ask: Callable[..., str], owing: Callable[[str], str], repository: Path, git: Callable[..., str]
 ) -> Callable[[str], str]:
     def run(lines: str) -> str:
