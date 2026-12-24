@@ -19,6 +19,7 @@
 #include "parser/expr_substitute.h"
 #include "simulator/checker_actuals.h"
 #include "simulator/clocking.h"
+#include "simulator/eval_function_args_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/inout_port_link.h"
 #include "simulator/lowerer.h"
@@ -97,11 +98,38 @@ static DataTypeKind BoundPortType(const RtlirModuleInst& inst,
   return type;
 }
 
+static std::string_view PortStorageName(const RtlirPortBinding& binding) {
+  if (binding.port_expr != nullptr &&
+      binding.port_expr->kind == ExprKind::kIdentifier) {
+    return binding.port_expr->text;
+  }
+  return binding.port_name;
+}
+
+static std::vector<std::string> ElementQueueNames(const std::string& array,
+                                                  SimContext& ctx) {
+  std::vector<std::string> names;
+  const ArrayInfo* info = ctx.FindArrayInfo(array);
+  if (info == nullptr || !info->elements_are_queues) return names;
+  const uint32_t kCount = ArrayElementCount(*info);
+  names.reserve(kCount);
+  for (uint32_t i = 0; i < kCount; ++i)
+    names.push_back(array + ArrayElementSuffixAt(*info, i));
+  return names;
+}
+
 static bool IsConnectablePortBinding(const RtlirModuleInst& inst,
-                                     const RtlirPortBinding& binding) {
+                                     const RtlirPortBinding& binding,
+                                     const std::string& inst_seg,
+                                     SimContext& ctx) {
   if (!binding.connection) return false;
+  const std::string kStorage = inst_seg + std::string(PortStorageName(binding));
+  const bool kVariableSize = NamesVariableSizeArray(kStorage, ctx) ||
+                             !ElementQueueNames(kStorage, ctx).empty();
+  if (kVariableSize && binding.unconnected) return false;
   DataTypeKind type = BoundPortType(inst, binding);
-  bool has_value = binding.width != 0 || type == DataTypeKind::kString ||
+  bool has_value = kVariableSize || binding.width != 0 ||
+                   type == DataTypeKind::kString ||
                    type == DataTypeKind::kEvent;
   return has_value && (binding.direction == Direction::kInput ||
                        binding.direction == Direction::kOutput ||
@@ -148,14 +176,6 @@ static Expr* QualifiedPortExpr(const Expr* e, const std::string& inst_seg,
     element = QualifiedPortExpr(element, inst_seg, arena);
   }
   return copy;
-}
-
-static std::string_view PortStorageName(const RtlirPortBinding& binding) {
-  if (binding.port_expr != nullptr &&
-      binding.port_expr->kind == ExprKind::kIdentifier) {
-    return binding.port_expr->text;
-  }
-  return binding.port_name;
 }
 
 static bool IsInstanceElement(const Expr* conn) {
@@ -545,6 +565,20 @@ struct InoutJoinScope {
   std::unordered_map<std::string_view, std::string_view>& joins;
 };
 
+static void AliasArrayStorage(const std::string& local,
+                              const std::string& target, SimContext& ctx,
+                              Arena& arena) {
+  ctx.AliasQueue(local, target);
+  ctx.AliasAssocArray(local, target);
+  const std::vector<std::string> kInner = ElementQueueNames(local, ctx);
+  const std::vector<std::string> kOuter = ElementQueueNames(target, ctx);
+  for (size_t i = 0; i < std::min(kInner.size(), kOuter.size()); ++i) {
+    const std::string& key = *arena.Create<std::string>(kInner[i]);
+    ctx.AliasVariable(key, kOuter[i]);
+    ctx.AliasQueue(key, kOuter[i]);
+  }
+}
+
 static void JoinInoutPortBinding(const RtlirPortBinding& binding,
                                  const std::string& connection,
                                  const InoutJoinScope& scope) {
@@ -559,6 +593,7 @@ static void JoinInoutPortBinding(const RtlirPortBinding& binding,
   }
   scope.ctx.AliasVariable(local, target);
   scope.ctx.AliasNet(local, target);
+  AliasArrayStorage(local, target, scope.ctx, scope.arena);
 }
 
 static void LinkOrJoinSharedPortBinding(const RtlirPortBinding& binding,
@@ -659,7 +694,7 @@ void Lowerer::LowerPortBindings(const RtlirModuleInst& inst,
   std::unordered_map<std::string_view, std::string_view> inout_joins;
   for (const auto& binding : inst.port_bindings) {
     if (TryAliasInterfacePort(inst, binding)) continue;
-    if (!IsConnectablePortBinding(inst, binding)) continue;
+    if (!IsConnectablePortBinding(inst, binding, inst_seg, ctx_)) continue;
     if (LowerArrayPortBinding(inst, binding, inst_seg, from_program)) continue;
 
     Expr* local_id = LocalPortExpr(binding, inst_seg, arena_);

@@ -83,7 +83,7 @@ static bool ResolveMethodOnPropertyHandle(const MethodCallParts& parts,
                                       parts.method_name, ctx, info);
 }
 
-static bool NameDenotesArrayOfHandles(std::string_view name, SimContext& ctx) {
+bool NamesVariableSizeArray(std::string_view name, SimContext& ctx) {
   return ctx.FindQueue(name) != nullptr || ctx.FindAssocArray(name) != nullptr;
 }
 
@@ -92,7 +92,7 @@ bool ResolveInstanceMethod(const MethodCallParts& parts, SimContext& ctx,
   if (parts.var_name == "this")
     return ResolveMethodOnRunningObject(parts.method_name, ctx, info);
   auto class_type = ctx.GetVariableClassType(parts.var_name);
-  if (!class_type.empty() && NameDenotesArrayOfHandles(parts.var_name, ctx))
+  if (!class_type.empty() && NamesVariableSizeArray(parts.var_name, ctx))
     return false;
   if (class_type.empty() || !NameDenotesVariable(parts.var_name, ctx))
     return ResolveMethodOnPropertyHandle(parts, ctx, info);

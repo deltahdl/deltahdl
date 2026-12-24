@@ -566,4 +566,260 @@ TEST(NamedTypePortSim, AStringPortCarriesEachValueWhole) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+struct ArrayPortCase {
+  std::string_view dim;
+  std::string_view held;
+  std::string_view change;
+  std::string_view printed;
+};
+
+constexpr ArrayPortCase kArrayPortCases[] = {
+    {"[]", "'{4, 5}", "a = '{6, 7, 8};", "2 5\n3 7\n"},
+    {"[$]", "'{4, 5}", "a.push_front(3);", "2 5\n3 4\n"},
+    {"[int]", "'{0: 4, 1: 5}", "a[7] = 1; a[1] = 9;", "2 5\n3 9\n"}};
+
+TEST(VariableSizePortSim, AnInputFollowsTheArrayConnectedToIt) {
+  for (const ArrayPortCase& each : kArrayPortCases) {
+    SCOPED_TRACE(each.dim);
+    SimFixture f;
+    EXPECT_EQ(
+        RunCapture(std::format("module child(input var int a {0});\n"
+                               "  initial begin\n"
+                               "    #1 $display(\"%0d %0d\", a.size(), a[1]);\n"
+                               "    #2 $display(\"%0d %0d\", a.size(), a[1]);\n"
+                               "  end\n"
+                               "endmodule\n"
+                               "module t;\n"
+                               "  int a {0} = {1};\n"
+                               "  child u(.a(a));\n"
+                               "  initial #2 begin {2} end\n"
+                               "endmodule\n",
+                               each.dim, each.held, each.change),
+                   f),
+        each.printed);
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+TEST(VariableSizePortSim, AnOutputDrivesTheArrayConnectedToIt) {
+  for (const ArrayPortCase& each : kArrayPortCases) {
+    SCOPED_TRACE(each.dim);
+    SimFixture f;
+    EXPECT_EQ(
+        RunCapture(std::format("module child(output int a {0});\n"
+                               "  initial begin\n"
+                               "    a = {1};\n"
+                               "    #2 {2}\n"
+                               "  end\n"
+                               "endmodule\n"
+                               "module t;\n"
+                               "  int a {0};\n"
+                               "  child u(.a(a));\n"
+                               "  initial begin\n"
+                               "    #1 $display(\"%0d %0d\", a.size(), a[1]);\n"
+                               "    #2 $display(\"%0d %0d\", a.size(), a[1]);\n"
+                               "  end\n"
+                               "endmodule\n",
+                               each.dim, each.held, each.change),
+                   f),
+        each.printed);
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+TEST(VariableSizePortSim, ARefIsTheArrayConnectedToIt) {
+  for (const ArrayPortCase& each : kArrayPortCases) {
+    SCOPED_TRACE(each.dim);
+    SimFixture f;
+    EXPECT_EQ(
+        RunCapture(std::format("module child(ref int a {0});\n"
+                               "  initial begin\n"
+                               "    #1 $display(\"%0d %0d\", a.size(), a[1]);\n"
+                               "    #1 {2}\n"
+                               "    #3 $display(\"%0d\", a.size());\n"
+                               "  end\n"
+                               "endmodule\n"
+                               "module t;\n"
+                               "  int a {0} = {1};\n"
+                               "  child u(.a(a));\n"
+                               "  initial begin\n"
+                               "    #3 $display(\"%0d %0d\", a.size(), a[1]);\n"
+                               "    #1 a.delete();\n"
+                               "  end\n"
+                               "endmodule\n",
+                               each.dim, each.held, each.change),
+                   f),
+        std::string(each.printed) + "0\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+TEST(VariableSizePortSim, ARefPairsTheQueuesOfTwoFixedArraysLeftToRight) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module child(ref int p [2][$]);\n"
+                 "  initial begin\n"
+                 "    #1 p[0].push_back(7);\n"
+                 "    #1 $display(\"%0d %0d\", p[0].size(), p[1].size());\n"
+                 "  end\n"
+                 "endmodule\n"
+                 "module t;\n"
+                 "  int a [5:4][$];\n"
+                 "  child u(.p(a));\n"
+                 "  initial begin\n"
+                 "    a[4].push_back(1);\n"
+                 "    a[4].push_back(2);\n"
+                 "    #3 $display(\"%0d %0d %0d\", a[5].size(), a[5][0], "
+                 "a[4].size());\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 2\n1 7 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(VariableSizePortSim, AnInputTakesAnArrayOfAnotherKind) {
+  for (std::string_view port : {"[]", "[$]", "[2]"}) {
+    for (std::string_view connected : {"[]", "[$]", "[1:0]"}) {
+      SCOPED_TRACE(std::format("{} from {}", port, connected));
+      SimFixture f;
+      EXPECT_EQ(RunCapture(std::format("module child(input var int p {});\n"
+                                       "  int n;\n"
+                                       "  initial repeat (2) begin\n"
+                                       "    #2 n = 0;\n"
+                                       "    foreach (p[i]) n = n * 10 + p[i];\n"
+                                       "    $display(\"%0d\", n);\n"
+                                       "  end\n"
+                                       "endmodule\n"
+                                       "module t;\n"
+                                       "  int a {} = '{{4, 5}};\n"
+                                       "  child u(.p(a));\n"
+                                       "  initial #3 a = '{{8, 9}};\n"
+                                       "endmodule\n",
+                                       port, connected),
+                           f),
+                "45\n89\n");
+      EXPECT_FALSE(f.diag.HasErrors());
+    }
+  }
+}
+
+TEST(VariableSizePortSim, EachTypeOfElementCrossesThePort) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "typedef struct { int n; string s; } rec;\n"
+          "module child(input var string s [$], input var real r [],\n"
+          "             input var rec e [$], input var int m [$][2],\n"
+          "             input var int q [$][$], input var string k [string],\n"
+          "             input var int w [2][$]);\n"
+          "  initial repeat (2) begin\n"
+          "    #2 $display(\"%s %0.1f %0d %s\", s[1], r[0], e[0].n, e[0].s);\n"
+          "    $display(\"%0d %0d %s %0d\", m[1][0], q[1][1], k[\"x\"], "
+          "w[1][1]);\n"
+          "  end\n"
+          "endmodule\n"
+          "module t;\n"
+          "  string s [$] = '{\"ab\", \"the second one\"};\n"
+          "  real r [] = '{2.5};\n"
+          "  rec e [$];\n"
+          "  int m [$][2] = '{'{1, 2}, '{3, 4}};\n"
+          "  int q [$][$] = '{'{1}, '{2, 6}};\n"
+          "  string k [string] = '{\"x\": \"ten letters\"};\n"
+          "  int w [2][$];\n"
+          "  child u(.s(s), .r(r), .e(e), .m(m), .q(q), .k(k), .w(w));\n"
+          "  initial begin\n"
+          "    e.push_back('{6, \"six\"});\n"
+          "    w[1] = '{7, 8};\n"
+          "    #3 s[1] = \"another string\";\n"
+          "    r[0] = 0.5;\n"
+          "    e[0] = '{7, \"seven\"};\n"
+          "    m[1] = '{5, 5};\n"
+          "    q[1].push_front(9);\n"
+          "    k[\"x\"] = \"eleven more\";\n"
+          "    w[1].push_front(3);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "the second one 2.5 6 six\n3 6 ten letters 8\n"
+      "another string 0.5 7 seven\n5 2 eleven more 7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(VariableSizePortSim, AnUnconnectedInputIsEmpty) {
+  for (std::string_view connections : {"", ".p(), .a()", ".q()"}) {
+    SCOPED_TRACE(connections);
+    SimFixture f;
+    EXPECT_EQ(
+        RunCapture(std::format(
+                       "module child(input var int p [], input var int q [$],\n"
+                       "             input var int a [string], input var int m "
+                       "[2][$]);\n"
+                       "  initial #1 $display(\"%0d %0d %0d %0d\", p.size(), "
+                       "q.size(), a.size(),\n"
+                       "                      m[1].size());\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  child u({});\n"
+                       "endmodule\n",
+                       connections),
+                   f),
+        "0 0 0 0\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+TEST(VariableSizePortSim, EachWayOfWritingThePortHoldsItsElements) {
+  constexpr std::string_view kShow =
+      "  initial #1 $display(\"%0d %0d\", p.size(), p[1]);\n";
+  const std::string kLeaf = "module leaf(input var int p [$]);\n" +
+                            std::string(kShow) + "endmodule\n";
+  struct Way {
+    std::string declarations;
+    std::string_view instance;
+  };
+  const Way kWays[] = {
+      {kLeaf, "leaf u(.p(a));"},
+      {kLeaf, "leaf u(a);"},
+      {kLeaf, "if (1) begin : g leaf u(.p(a)); end"},
+      {"module child(p);\n  input var int p [$];\n" + std::string(kShow) +
+           "endmodule\n",
+       "child u(.p(a));"},
+      {"module child(.x(p));\n  input var int p [$];\n" + std::string(kShow) +
+           "endmodule\n",
+       "child u(.x(a));"},
+      {"typedef int ints_t [$];\nmodule child(input var ints_t p);\n" +
+           std::string(kShow) + "endmodule\n",
+       "child u(.p(a));"},
+      {kLeaf + "module child(input var int p [$]);\n  leaf l(.p(p));\n"
+               "endmodule\n",
+       "child u(.p(a));"}};
+  for (const Way& way : kWays) {
+    SCOPED_TRACE(way.declarations + std::string(way.instance));
+    SimFixture f;
+    EXPECT_EQ(
+        RunCapture(way.declarations + "module t;\n  int a [$] = '{4, 5};\n  " +
+                       std::string(way.instance) + "\nendmodule\n",
+                   f),
+        "2 5\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+TEST(VariableSizePortSim, AnOutputDrivesAQueueWithinAFixedArray) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module child(output int p [$]);\n"
+                       "  initial p = '{4, 5};\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  int a [2][$];\n"
+                       "  child u(.p(a[1]));\n"
+                       "  initial #1 $display(\"%0d %0d %0d\", a[0].size(), "
+                       "a[1].size(), a[1][1]);\n"
+                       "endmodule\n",
+                       f),
+            "0 2 5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

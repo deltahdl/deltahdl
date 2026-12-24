@@ -213,11 +213,16 @@ static void ApplyContAssignToVariable(const ContAssignParams& params,
                                       const Logic4Vec& driven_val,
                                       SimContext& ctx, Arena& arena) {
   if (params.lhs->kind != ExprKind::kIdentifier) {
-    PerformBlockingAssign(params.lhs, driven_val, ctx, arena);
+    if (params.array_assign != nullptr) {
+      ExecBlockingAssignImpl(params.array_assign, ctx, arena);
+    } else {
+      PerformBlockingAssign(params.lhs, driven_val, ctx, arena);
+    }
     return;
   }
   if (params.rhs->kind == ExprKind::kConcatenation) {
-    if (const ArrayInfo* info = ctx.FindArrayInfo(params.lhs->text)) {
+    const ArrayInfo* info = ctx.FindArrayInfo(params.lhs->text);
+    if (info != nullptr && !info->is_dynamic) {
       DistributeConcatToArray(params.lhs->text, *info, params.rhs, ctx, arena);
       return;
     }
@@ -583,12 +588,19 @@ static bool WatchDataInputStrength(const ContAssignParams& params,
   return true;
 }
 
+static bool TakesWholeArray(const ContAssignParams& params, SimContext& ctx) {
+  if (params.lhs->kind == ExprKind::kIdentifier) {
+    return ctx.FindArrayInfo(params.lhs->text) != nullptr ||
+           NamesVariableSizeArray(params.lhs->text, ctx);
+  }
+  return params.lhs->kind == ExprKind::kSelect &&
+         params.rhs->kind == ExprKind::kIdentifier &&
+         NamesVariableSizeArray(params.rhs->text, ctx);
+}
+
 static const Stmt* UnpackedArrayAssign(const ContAssignParams& params,
                                        SimContext& ctx, Arena& arena) {
-  if (params.lhs->kind != ExprKind::kIdentifier ||
-      ctx.FindArrayInfo(params.lhs->text) == nullptr) {
-    return nullptr;
-  }
+  if (!TakesWholeArray(params, ctx)) return nullptr;
   auto* stmt = arena.Create<Stmt>();
   stmt->kind = StmtKind::kBlockingAssign;
   stmt->lhs = params.lhs;

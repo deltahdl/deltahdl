@@ -276,6 +276,10 @@ class Elaborator : public ElaboratorClassRules {
   void NameAdoptedArrayTypedef(const ModuleItem* item,
                                std::string_view typedef_name,
                                RtlirVariable& var);
+  RtlirVariable VariableDeclaredBy(ModuleItem* item,
+                                   std::string_view adopted_array_typedef,
+                                   RtlirModule* mod);
+  void DeclareVariableSizePort(const PortDecl& port, RtlirModule* mod);
   void ElaborateContAssign(ModuleItem* item, RtlirModule* mod);
   void ValidateGeneratedItem(const ModuleItem* item, RtlirModule& mod);
   void RecordProcTarget(std::string_view name, SourceLoc loc);

@@ -726,6 +726,48 @@ void Elaborator::JudgeOpenBoundsIn(const std::vector<ModuleItem*>& items,
   JudgeOpenPackedBounds(kOpen->second, mod, kIsConstant, diag_);
 }
 
+RtlirVariable Elaborator::VariableDeclaredBy(
+    ModuleItem* item, std::string_view adopted_array_typedef,
+    RtlirModule* mod) {
+  RtlirVariable var;
+  var.name = ScopedName(item->name);
+  TakeWrittenFields(item, td_array_dims_, gen_loop_consts_, var);
+  var.gen_block_prefix = InternedGenPrefix();
+  SizeNestedClassHandleMembers(item->data_type, typedefs_, class_names_,
+                               arena_);
+  var.width = EvalTypeWidth(item->data_type, typedefs_, BuildParamScope(mod));
+  SetVariableKindFlags(item, var, typedefs_);
+  var.is_signed = IsSignedType(item->data_type, typedefs_);
+  SetVariableTypeInfo(item, var, BuildParamScope(mod));
+  NameAdoptedArrayTypedef(item, adopted_array_typedef, var);
+  const std::string_view kReferenced =
+      RecordReferencedEnumeration(*mod, item->data_type,
+                                  {.typedefs = typedefs_,
+                                   .constants = BuildParamScope(mod),
+                                   .arena = arena_});
+  if (!kReferenced.empty()) var.enum_type_name = kReferenced;
+  ElaborateUnpackedDims(
+      item, td_array_dims_,
+      {{typedefs_, class_names_}, BuildParamScope(mod), diag_, item->loc}, var);
+  return var;
+}
+
+void Elaborator::DeclareVariableSizePort(const PortDecl& port,
+                                         RtlirModule* mod) {
+  auto* item = arena_.Create<ModuleItem>();
+  item->kind = ModuleItemKind::kVarDecl;
+  item->loc = port.loc;
+  item->name = port.name;
+  item->data_type = port.data_type;
+  item->unpacked_dims = port.unpacked_dims;
+  const std::string_view kTypedef =
+      AdoptTypedefArrayDims(item, typedefs_, td_array_dims_);
+  ResolveDeclaredTypeName(item, unit_, typedefs_, class_names_);
+  RtlirVariable var = VariableDeclaredBy(item, kTypedef, mod);
+  TrackVarArrayInfo(item, var, BuildParamScope(mod), var_array_info_);
+  mod->variables.push_back(var);
+}
+
 void Elaborator::ElaborateVarDecl(ModuleItem* item, RtlirModule* mod) {
   if (item->is_genvar) return;
 
@@ -772,33 +814,11 @@ void Elaborator::ElaborateVarDecl(ModuleItem* item, RtlirModule* mod) {
       {vi_var_interface_types_, vi_var_modports_, vi_var_param_values_},
       BuildParamScope(mod), diag_);
 
-  RtlirVariable var;
-  var.name = ScopedName(item->name);
-  TakeWrittenFields(item, td_array_dims_, gen_loop_consts_, var);
-  var.gen_block_prefix = InternedGenPrefix();
-  SizeNestedClassHandleMembers(item->data_type, typedefs_, class_names_,
-                               arena_);
-  var.width = EvalTypeWidth(item->data_type, typedefs_, BuildParamScope(mod));
-  SetVariableKindFlags(item, var, typedefs_);
+  RtlirVariable var = VariableDeclaredBy(item, adopted_array_typedef, mod);
   var.is_signed =
-      ReconcilePartialPort(item->name, IsSignedType(item->data_type, typedefs_),
-                           NetType::kNone, mod);
-
+      ReconcilePartialPort(item->name, var.is_signed, NetType::kNone, mod);
   if (item->init_expr) var_init_names_.insert(var.name);
-
-  SetVariableTypeInfo(item, var, BuildParamScope(mod));
-  NameAdoptedArrayTypedef(item, adopted_array_typedef, var);
-  const std::string_view kReferenced =
-      RecordReferencedEnumeration(*mod, item->data_type,
-                                  {.typedefs = typedefs_,
-                                   .constants = BuildParamScope(mod),
-                                   .arena = arena_});
-  if (!kReferenced.empty()) var.enum_type_name = kReferenced;
   BindCovergroupVariable(*item, var, mod, unit_, arena_);
-
-  ElaborateUnpackedDims(
-      item, td_array_dims_,
-      {{typedefs_, class_names_}, BuildParamScope(mod), diag_, item->loc}, var);
   ValidateUnpackedDimRange(item->unpacked_dims, item->loc, mod);
 
   TrackVarArrayInfo(item, var, BuildParamScope(mod), var_array_info_);

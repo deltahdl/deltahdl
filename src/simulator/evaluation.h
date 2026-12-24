@@ -41,6 +41,8 @@ class Arena;
 Logic4Vec EvalExpr(const Expr* expr, SimContext& ctx, Arena& arena,
                    uint32_t context_width = 0);
 
+bool NamesVariableSizeArray(std::string_view name, SimContext& ctx);
+
 uint32_t LiteralWidth(std::string_view text, uint64_t val);
 
 uint32_t DeclaredTypeWidth(const DataType& type, SimContext& ctx);

@@ -638,4 +638,38 @@ TEST(ContAssignStatementSim, ReEvaluatedWhenAStaticArraysElementIsWritten) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ContAssignStatementSim, AVariableSizeArrayFollowsItsWholeSource) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  int q1 [$] = '{1, 2};\n"
+          "  int e [] = '{3, 4};\n"
+          "  int x [2] = '{8, 9};\n"
+          "  int m1 [string] = '{\"a\": 1};\n"
+          "  int q2 [$], q3 [$], q4 [$], q5 [$], d [];\n"
+          "  int m2 [string];\n"
+          "  assign q2 = q1;\n"
+          "  assign q3 = x;\n"
+          "  assign q4 = {q1, 7};\n"
+          "  assign q5 = e;\n"
+          "  assign d = {q1, 3};\n"
+          "  assign m2 = m1;\n"
+          "  initial begin\n"
+          "    #1 $display(\"%0d %0d %0d %0d\", q2[1], q3[1], q4[2], q5[0]);\n"
+          "    $display(\"%0d %0d\", d[2], m2[\"a\"]);\n"
+          "    q1.push_front(5);\n"
+          "    x[1] = 6;\n"
+          "    e = '{9};\n"
+          "    m1[\"b\"] = 4;\n"
+          "    #1 $display(\"%0d %0d %0d %0d\", q2.size(), q3[1], q4.size(), "
+          "q5.size());\n"
+          "    $display(\"%0d %0d\", d.size(), m2.size());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "2 9 7 3\n3 1\n3 6 4 1\n4 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

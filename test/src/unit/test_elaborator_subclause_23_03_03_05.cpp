@@ -524,4 +524,19 @@ TEST(UnconnectedArrayPort, IsReportedOnceWhereThePortMustBeConnected) {
   }
 }
 
+TEST(VariableSizeArrayPort, APortHandedOnIsHeldAgainstTheInnerPort) {
+  const std::string kLeaf = "module leaf(input var int p [$][$]);\nendmodule\n";
+  EXPECT_TRUE(ElabOk(kLeaf + "module mid(input var int a [$][$]);\n"
+                             "  leaf l(.p(a));\nendmodule\n"));
+  ElabFixture f;
+  ElaborateSrc(kLeaf +
+                   "module mid(input var int a [$]);\n"
+                   "  leaf l(.p(a));\nendmodule\n",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "unpacked array port 'p' has 2 unpacked "
+                            "dimension(s) but connection has 1",
+                            4, "23.3.3.5"));
+}
+
 }  // namespace

@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <format>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -222,7 +223,25 @@ struct PortElabContext {
   const TypeShapeTables& shapes;
   const NetTypeNames& net_types;
   const std::unordered_set<std::string_view>& nettype_names;
+  const std::function<void(const PortDecl&)>& declare_variable_size;
 };
+
+static bool DeclareVariableSizePortObject(const ModuleDecl* decl,
+                                          const PortDecl& port,
+                                          const RtlirPort& rp,
+                                          const PortElabContext& ctx) {
+  if (decl->decl_kind == ModuleDeclKind::kChecker || !rp.is_var ||
+      rp.is_interface_port || port.port_expr != nullptr) {
+    return false;
+  }
+  if (std::ranges::all_of(PortDims(port, ctx.shapes), [&](const Expr* dim) {
+        return IsFixedSizeUnpackedDim(dim, ctx.shapes);
+      })) {
+    return false;
+  }
+  ctx.declare_variable_size(port);
+  return true;
+}
 
 static const DataType* ResolvedPortAggregate(const ModuleDecl* decl,
                                              const PortDecl& port,
@@ -609,6 +628,7 @@ static void DeclarePortExprObjects(const ModuleDecl* decl, RtlirModule* mod,
   for (const PortDecl& obj : decl->port_expr_objects) {
     if (BodyDeclaresObject(decl, obj.name)) continue;
     RtlirPort rp = ElaborateOnePort(decl, obj, ctx);
+    if (DeclareVariableSizePortObject(decl, obj, rp, ctx)) continue;
     const NamedEnumeration kEnumeration = EnumerationOfPortObject(obj, rp, ctx);
     if (rp.net_type != NetType::kNone) {
       RtlirNet net;
@@ -714,6 +734,8 @@ void Elaborator::ElaboratePorts(const ModuleDecl* decl, RtlirModule* mod) {
 
   const NetTypeNames kNetTypes =
       ObjectAwareNetTypeNames(typedefs_, class_names_, mod, unit_);
+  const std::function<void(const PortDecl&)> kDeclareVariableSize =
+      [&](const PortDecl& port) { DeclareVariableSizePort(port, mod); };
   PortElabContext ctx{typedefs_,
                       kParamScope,
                       non_ansi_complete_ports_,
@@ -724,7 +746,8 @@ void Elaborator::ElaboratePorts(const ModuleDecl* decl, RtlirModule* mod) {
                       mod,
                       kShapes,
                       kNetTypes,
-                      nettype_names_};
+                      nettype_names_,
+                      kDeclareVariableSize};
 
   const TypeRefResolver kResolve =
       [&](DataType& dt, SourceLoc loc,
@@ -780,7 +803,8 @@ void Elaborator::ElaboratePorts(const ModuleDecl* decl, RtlirModule* mod) {
     }
 
     ValidateFixedSizePortDims(decl, port, rp, ctx);
-    LayOutAggregatePort(decl, port, rp, ctx);
+    if (!DeclareVariableSizePortObject(decl, port, rp, ctx))
+      LayOutAggregatePort(decl, port, rp, ctx);
     mod->ports.push_back(rp);
   }
 }
