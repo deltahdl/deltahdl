@@ -776,4 +776,30 @@ TEST(PassByRef, AFormalKeepsItsDeclaredTypeWhateverStorageItSharesWith) {
   }
 }
 
+TEST(PassByRef, ARefFormalOfAQueuePropertyIsPassedOnToOneOfATypeParameter) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("typedef int q_t [$];\n"
+                       "class Adder #(type T);\n"
+                       "  static function void add(ref T to);\n"
+                       "    to.push_back(3);\n"
+                       "  endfunction\n"
+                       "endclass\n"
+                       "class Keeper;\n"
+                       "  int kept [$] = '{1, 2};\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  function automatic void relay(ref int q [$]);\n"
+                       "    Adder#(q_t)::add(q);\n"
+                       "  endfunction\n"
+                       "  initial begin\n"
+                       "    automatic Keeper k = new;\n"
+                       "    relay(k.kept);\n"
+                       "    $display(\"%0d %0d\", k.kept.size(), k.kept[2]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "3 3\n");
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
 }  // namespace

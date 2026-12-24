@@ -294,6 +294,11 @@ const DataType* ClassParamSizer::TypeParamType(size_t i) const {
   return actual->kind == DataTypeKind::kImplicit ? nullptr : actual;
 }
 
+void ClassParamSizer::BindTypeParam(size_t i, SimContext& ctx) const {
+  if (const DataType* type = TypeParamType(i))
+    ctx.BindScopeTypeActual(decl_->params[i].first, type);
+}
+
 void ClassParamSizer::Record(size_t i, const Logic4Vec& val) {
   if (val.is_real) return;
   scope_[decl_->params[i].first] = static_cast<int64_t>(val.ToUint64());
@@ -691,8 +696,7 @@ void FoldClassBodyParams(ClassParamSizer sizer,
   for (size_t i = 0; i < decl->params.size(); ++i) {
     std::string_view pname = decl->params[i].first;
     if (decl->type_param_names.count(pname) != 0) {
-      if (const DataType* actual = sizer.TypeParamType(i))
-        ctx.BindScopeTypeActual(pname, actual);
+      sizer.BindTypeParam(i, ctx);
       continue;
     }
     const Logic4Vec& value = storage.header(pname);

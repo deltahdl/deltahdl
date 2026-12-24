@@ -289,8 +289,8 @@ static bool TryBindAssocElementRef(const Expr* call_arg,
     element = ReferencedAssocElement(EvalExpr(call_arg->index, ctx, arena), ctx,
                                      binding);
   }
-  binding.local_var =
-      ctx.CreateLocalVariable(param.name, binding.assoc->elem_width);
+  const uint32_t kWidth = binding.assoc->elem_width;
+  binding.local_var = ctx.CreateLocalVariable(param.name, kWidth);
   TakeDeclaredType(binding.local_var, param.data_type, ctx);
   binding.local_var->value = element;
   ctx.RecordAssocRef(binding);

@@ -198,4 +198,26 @@ TEST(ArrayArgPassing, AnArrayOrRowNamedFromTheTopReachesTheFormal) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(ArrayArgPassing, AnOutputArrayOfStringsHandsBackEachWholeString) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  string got [2];\n"
+                       "  string turned [1:0];\n"
+                       "  function automatic void fill(output string s [2]);\n"
+                       "    s[0] = \"longer than eight characters\";\n"
+                       "    s[1] = \"b\";\n"
+                       "  endfunction\n"
+                       "  initial begin\n"
+                       "    fill(got);\n"
+                       "    fill(turned);\n"
+                       "    $display(\"%s|%s\", got[0], got[1]);\n"
+                       "    $display(\"%s|%s\", turned[1], turned[0]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "longer than eight characters|b\n"
+            "longer than eight characters|b\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

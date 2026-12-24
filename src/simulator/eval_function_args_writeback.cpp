@@ -53,11 +53,6 @@ static bool CopiesOutOnReturn(const FunctionArg& formal, const Expr* actual,
   return SelectRoot(bound)->kind == ExprKind::kMemberAccess;
 }
 
-struct ElementWriteback {
-  std::string target;
-  Logic4Vec value;
-};
-
 struct AggregateWriteback {
   const Expr* actual = nullptr;
   const AssocArrayObject* assoc = nullptr;
@@ -77,13 +72,12 @@ struct TagWriteback {
 
 struct CallerWrites {
   std::vector<std::pair<const Expr*, Logic4Vec>> values;
-  std::vector<ElementWriteback> elements;
   std::vector<TagWriteback> tags;
   std::vector<AggregateWriteback> aggregates;
   std::vector<QueueElementWriteback> element_queues;
   bool Empty() const {
-    return values.empty() && elements.empty() && tags.empty() &&
-           aggregates.empty() && element_queues.empty();
+    return values.empty() && tags.empty() && aggregates.empty() &&
+           element_queues.empty();
   }
 };
 
@@ -111,8 +105,8 @@ static void CollectElementWritebacks(const FunctionArg& formal,
   bool same_sizes = actual_info != nullptr && actual_info->size == info->size &&
                     actual_info->dim_sizes == info->dim_sizes;
   const ArrayInfo& target = same_sizes ? *actual_info : *info;
-  AggregateWriteback to_queue;
-  to_queue.actual = actual;
+  AggregateWriteback whole;
+  whole.actual = actual;
   uint32_t count = ArrayElementCount(*info);
   for (uint32_t k = 0; k < count; ++k) {
     const std::string kLocal =
@@ -125,16 +119,10 @@ static void CollectElementWritebacks(const FunctionArg& formal,
     }
     auto* elem = ctx.FindLocalVariable(kLocal);
     if (elem == nullptr) continue;
-    Logic4Vec value = OwnRhsWords(elem->value, arena);
-    if (by_position) {
-      to_queue.elements.push_back(value);
-      continue;
-    }
-    out.elements.push_back(
-        {.target = std::string(actual->text) + ArrayElementSuffixAt(target, k),
-         .value = value});
+    whole.elements.push_back(OwnRhsWords(elem->value, arena));
   }
-  if (by_position) out.aggregates.push_back(std::move(to_queue));
+  if (by_position || !info->elements_are_queues)
+    out.aggregates.push_back(std::move(whole));
 }
 
 static bool CollectAggregateWriteback(const FunctionArg& formal,
@@ -186,9 +174,7 @@ static bool AssignFixedArray(const Expr* actual,
   for (uint32_t k = 0; k < src.size(); ++k) {
     Variable* elem = ctx.FindVariable(std::string(actual->text) +
                                       ArrayElementSuffixAt(*info, k));
-    WriteVar(elem,
-             OwnRhsWords(ResizeToWidth(src[k], info->elem_width, arena), arena),
-             arena);
+    WriteVar(elem, OwnRhsWords(src[k], arena), arena);
   }
   return true;
 }
@@ -257,9 +243,6 @@ static void AssignWrites(const CallerWrites& writes, SimContext& ctx,
                          Arena& arena) {
   for (const auto& [kTarget, kValue] : writes.values) {
     PerformBlockingAssign(kTarget, kValue, ctx, arena);
-  }
-  for (const auto& [kTarget, kValue] : writes.elements) {
-    if (auto* elem = ctx.FindVariable(kTarget)) WriteVar(elem, kValue, arena);
   }
   for (const auto& [kActual, kTag] : writes.tags) {
     ctx.SetVariableTag(*arena.Create<std::string>(TagKeyOfName(kActual, ctx)),

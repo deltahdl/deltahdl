@@ -46,9 +46,11 @@ class ClassParamSizer {
     type_actuals_ = actuals;
   }
 
-  const DataType* TypeParamType(size_t i) const;
+  void BindTypeParam(size_t i, SimContext& ctx) const;
 
  private:
+  const DataType* TypeParamType(size_t i) const;
+
   DataType BoundType(const DataType& type, std::string_view name) const;
 
   std::optional<DataType> Bound(const DataType& type, size_t param_limit,

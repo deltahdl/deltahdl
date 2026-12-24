@@ -406,9 +406,8 @@ Logic4Vec DefaultUnderEarlierValues(ClassParamSizer& sizer, size_t i,
         *decl, static_cast<size_t>(kParam - decl->params.begin()), kValue, ctx);
   }
   for (size_t j = 0; j < decl->params.size(); ++j) {
-    if (!decl->type_param_names.contains(decl->params[j].first)) continue;
-    if (const DataType* type = sizer.TypeParamType(j))
-      ctx.BindScopeTypeActual(decl->params[j].first, type);
+    if (decl->type_param_names.contains(decl->params[j].first))
+      sizer.BindTypeParam(j, ctx);
   }
   EnterClassDeclaration(*generic, ctx);
   ctx.PushMethodClass(generic);
