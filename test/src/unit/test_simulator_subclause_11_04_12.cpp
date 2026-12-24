@@ -650,4 +650,40 @@ TEST(ConcatenationSim, LhsConcatGivesASelectWithinAMapsRowItsOwnBits) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ConcatenationSim, LhsConcatGivesAWholeElementOfARowAllOfItsBits) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  logic [15:0] dd [][];\n"
+                 "  logic [15:0] qm [$][2][3];\n"
+                 "  logic [15:0] aq [string][$];\n"
+                 "  logic [15:0] af [string][2];\n"
+                 "  logic [15:0] fq [2][$];\n"
+                 "  logic [7:0] b;\n"
+                 "  initial begin\n"
+                 "    dd = new[1]; dd[0] = new[2]; dd[0][0] = 16'h1111;\n"
+                 "    qm.push_back('{'{1, 2, 3}, '{4, 5, 6}});\n"
+                 "    aq[\"k\"].push_back(16'h2222);\n"
+                 "    aq[\"k\"].push_back(16'h3333);\n"
+                 "    af[\"k\"] = '{16'h4444, 16'h5555};\n"
+                 "    fq[1].push_back(16'h6666);\n"
+                 "    fq[1].push_back(16'h7777);\n"
+                 "    {b, dd[0][1], qm[0][1][2]} = 40'h01_2345_6789;\n"
+                 "    $display(\"%h %h %h %h %h\", b, dd[0][0], dd[0][1],\n"
+                 "             qm[0][1][1], qm[0][1][2]);\n"
+                 "    {b, aq[\"k\"][0], af[\"k\"][1]} = 40'h9A_BCDE_F012;\n"
+                 "    $display(\"%h %h %h %h %h\", b, aq[\"k\"][0], "
+                 "aq[\"k\"][1],\n"
+                 "             af[\"k\"][0], af[\"k\"][1]);\n"
+                 "    {b, fq[1][0]} = 24'h34_5678;\n"
+                 "    $display(\"%h %h %h\", b, fq[1][0], fq[1][1]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "01 1111 2345 0005 6789\n"
+      "9a bcde 3333 4444 f012\n"
+      "34 5678 7777\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
