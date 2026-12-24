@@ -379,4 +379,88 @@ TEST(RandomizeMethodRun,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(RandomizeMethodRun, AnObjectOfABuiltInClassLeavesEveryOtherObjectAlone) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class C; rand bit [31:0] v; endclass\n"
+                 "class H;\n"
+                 "  process p;\n"
+                 "  function int go(); return p.randomize(); endfunction\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  C c = new;\n"
+                 "  H h = new;\n"
+                 "  process p, held [2];\n"
+                 "  mailbox m = new;\n"
+                 "  semaphore s = new(1);\n"
+                 "  weak_reference #(C) w;\n"
+                 "  function automatic process me();\n"
+                 "    return process::self();\n"
+                 "  endfunction\n"
+                 "  initial begin\n"
+                 "    p = process::self();\n"
+                 "    held[1] = p;\n"
+                 "    h.p = p;\n"
+                 "    w = new(c);\n"
+                 "    c.v = 7;\n"
+                 "    $display(\"%0d %0d %0d\", p.randomize(), "
+                 "h.p.randomize(), h.go());\n"
+                 "    $display(\"%0d %0d\", held[1].randomize(), "
+                 "me().randomize());\n"
+                 "    $display(\"%0d %0d %0d\", m.randomize(), "
+                 "s.randomize(), w.randomize());\n"
+                 "    $display(\"%0d\", c.v);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 1 1\n1 1\n1 1 1\n7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(RandomizeMethodRun, AnInlineConstraintDecidesABuiltInObjectsResult) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  int lim = 3;\n"
+                 "  process p;\n"
+                 "  mailbox m = new;\n"
+                 "  int holds, fails, own, box;\n"
+                 "  initial begin\n"
+                 "    p = process::self();\n"
+                 "    holds = p.randomize() with { lim == 3; };\n"
+                 "    fails = p.randomize() with { lim == 3; lim > 3; };\n"
+                 "    own = process::self().randomize() with "
+                 "{ local::lim == 3; };\n"
+                 "    box = m.randomize() with { lim > 3; };\n"
+                 "    $display(\"%0d %0d %0d %0d\", holds, fails, own, box);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 0 1 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(RandomizeMethodRun, SeedingAProcessLeavesAnObjectsGeneratorAlone) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C; rand bit [31:0] v; endclass\n"
+                       "module t;\n"
+                       "  C c = new;\n"
+                       "  process p;\n"
+                       "  bit [31:0] first;\n"
+                       "  initial begin\n"
+                       "    p = process::self();\n"
+                       "    c.srandom(11);\n"
+                       "    void'(c.randomize());\n"
+                       "    first = c.v;\n"
+                       "    c.srandom(11);\n"
+                       "    p.srandom(5);\n"
+                       "    void'(c.randomize());\n"
+                       "    $display(\"%0d\", c.v == first);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

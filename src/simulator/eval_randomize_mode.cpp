@@ -17,7 +17,9 @@
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_function_internal.h"
+#include "simulator/eval_mailbox.h"
 #include "simulator/eval_randomize_internal.h"
+#include "simulator/eval_semaphore.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 #include "simulator/statement_assign.h"
@@ -295,6 +297,36 @@ ClassObject* ObjectMethodReceiver(const Expr* expr, std::string_view method,
   return ResolveRandomizeTarget(ctx, parts);
 }
 
+uint64_t ScopeConstraintsHold(const Expr* expr, SimContext& ctx, Arena& arena) {
+  if (expr->inline_constraint == nullptr) return 1;
+  for (const Expr* rel : expr->inline_constraint->constraint_exprs) {
+    if (EvalExpr(rel, ctx, arena).ToUint64() == 0) return 0;
+  }
+  return 1;
+}
+
+bool HoldsBuiltInObject(const Expr* call, SimContext& ctx, Arena& arena) {
+  const Expr* recv = ReceiverOfMethod(call, "randomize");
+  if (recv == nullptr) return false;
+  if (MailboxCallTarget(call, ctx, arena, "randomize") != nullptr ||
+      SemaphoreCallTarget(call, ctx, "randomize") != nullptr) {
+    return true;
+  }
+  const uint64_t kHandle = EvalExpr(recv, ctx, arena).ToUint64();
+  return ctx.FindProcessByHandle(kHandle) != nullptr ||
+         ctx.FindWeakReferenceByHandle(kHandle) != nullptr;
+}
+
+bool TryRandomizeBuiltInObject(const Expr* call, SimContext& ctx, Arena& arena,
+                               Logic4Vec& out) {
+  if (!HoldsBuiltInObject(call, ctx, arena)) return false;
+  ctx.PushScope();
+  BindLocalQualifiedNames(call, ctx, arena);
+  out = MakeLogic4VecVal(arena, 32, ScopeConstraintsHold(call, ctx, arena));
+  ctx.PopScope();
+  return true;
+}
+
 }  // namespace
 
 bool TryEvalRandomizeMethodCall(const Expr* expr, SimContext& ctx, Arena& arena,
@@ -303,7 +335,7 @@ bool TryEvalRandomizeMethodCall(const Expr* expr, SimContext& ctx, Arena& arena,
   ClassObject* obj = BareRandomizeInMethod(expr, ctx, parts)
                          ? ResolveRandomizeTarget(ctx, parts)
                          : ObjectMethodReceiver(expr, "randomize", ctx, arena);
-  if (!obj) return false;
+  if (!obj) return TryRandomizeBuiltInObject(expr, ctx, arena, out);
 
   InlineRandomArgs args = CollectInlineRandomArgs(expr);
   ctx.PushScope();
@@ -328,14 +360,6 @@ bool IsScopeRandomizeForm(const Expr* expr, SimContext& ctx) {
            callee->lhs->text == "std";
   }
   return callee->text == "randomize" && ctx.CurrentMethodClass() == nullptr;
-}
-
-uint64_t ScopeConstraintsHold(const Expr* expr, SimContext& ctx, Arena& arena) {
-  if (expr->inline_constraint == nullptr) return 1;
-  for (const Expr* rel : expr->inline_constraint->constraint_exprs) {
-    if (EvalExpr(rel, ctx, arena).ToUint64() == 0) return 0;
-  }
-  return 1;
 }
 
 }  // namespace
