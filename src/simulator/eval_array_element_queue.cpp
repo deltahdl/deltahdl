@@ -681,11 +681,11 @@ bool FillQueueOfQueues(QueueObject* q, const Expr* pattern, SimContext& ctx,
     return false;
   const std::vector<const Expr*> kItems =
       SpreadPatternItems(pattern, ctx, arena);
-  ResetToPlaceholders(q, kItems.size(), arena);
-  for (size_t i = 0; i < kItems.size(); ++i) {
-    q->element_queues[q->ElementQueueKeyAt(i)] =
-        ElementQueueFromItem(q, kItems[i], ctx, arena);
-  }
+  std::vector<QueueObject*> rows;
+  rows.reserve(kItems.size());
+  for (const Expr* item : kItems)
+    rows.push_back(ElementQueueFromItem(q, item, ctx, arena));
+  InstallElementCopies(q, rows, arena);
   return true;
 }
 

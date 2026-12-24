@@ -793,4 +793,43 @@ TEST(ReplicatedPatternToQueue, EachRepeatedItemIsAnElementInEachPlace) {
       "2 6 2 5\n2 3 3 1\n3 4\n306 208\n");
 }
 
+TEST(SelfReadingPattern, AQueueOfArraysReadsItsRowsBeforeTheyAreReplaced) {
+  ExpectRunPrints(
+      "class P;\n"
+      "  int q [$][2] = '{'{1, 2}, '{3, 4}};\n"
+      "  function void sw();\n"
+      "    q = '{q[1], q[0]};\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  int q [$][2] = '{'{1, 2}, '{3, 4}};\n"
+      "  int d [][2] = '{'{1, 2}, '{3, 4}};\n"
+      "  int v [$][$] = '{'{1}, '{2, 3}};\n"
+      "  int x [$][2][2] = '{'{'{1, 2}, '{3, 4}}};\n"
+      "  P p = new;\n"
+      "  initial begin\n"
+      "    q = '{q[1], q[0], q[1]};\n"
+      "    d = '{'{d[1][1], d[0][0]}, '{d[0][1], d[1][0]}};\n"
+      "    v = '{v[1], v[0]};\n"
+      "    x[0] = '{x[0][1], x[0][0]};\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", q.size(), q[0][0], "
+      "q[0][1],\n"
+      "             q[1][0], q[1][1], q[2][0], q[2][1]);\n"
+      "    $display(\"%0d %0d %0d %0d\", d[0][0], d[0][1], d[1][0], d[1][1]);\n"
+      "    $display(\"%0d %0d %0d %0d %0d\", v[0].size(), v[1].size(), "
+      "v[0][0],\n"
+      "             v[0][1], v[1][0]);\n"
+      "    $display(\"%0d %0d %0d %0d\", x[0][0][0], x[0][0][1], x[0][1][0],\n"
+      "             x[0][1][1]);\n"
+      "    p.sw();\n"
+      "    $display(\"%0d %0d %0d %0d\", p.q[0][0], p.q[0][1], p.q[1][0], "
+      "p.q[1][1]);\n"
+      "    p.q = '{p.q[1], p.q[1]};\n"
+      "    $display(\"%0d %0d %0d %0d\", p.q[0][0], p.q[0][1], p.q[1][0], "
+      "p.q[1][1]);\n"
+      "  end\n"
+      "endmodule\n",
+      "3 3 4 1 2 3 4\n4 1 2 3\n2 1 2 3 1\n3 4 1 2\n3 4 1 2\n1 2 1 2\n");
+}
+
 }  // namespace
