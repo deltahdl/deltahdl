@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_type.h"
@@ -158,6 +160,83 @@ TEST(AnsiStylePortDeclarations, ExplicitPortExprSelfDeterminedSignedness) {
   EXPECT_TRUE(ports[0].is_signed);
   EXPECT_EQ(ports[1].name, "P2");
   EXPECT_FALSE(ports[1].is_signed);
+}
+
+TEST(AnsiStylePortDeclarations,
+     ADirectionBeforeAPortOfANamedInterfaceIsReported) {
+  for (const char* kind : {"module", "interface", "program"}) {
+    for (const char* direction : {"input", "output", "inout", "ref"}) {
+      SCOPED_TRACE(std::string(kind) + " with " + direction);
+      ElabFixture f;
+      ElaborateSrc("interface early; logic a; endinterface\n" +
+                       std::string(kind) + " m(" + direction + " early p,\n" +
+                       direction + " late q);\nend" + kind +
+                       "\ninterface late; logic a; endinterface\n",
+                   f, "m");
+      const auto& diags = f.diag.Diagnostics();
+      EXPECT_TRUE(ReportedError(
+          diags, "interface port 'p' is declared with a direction", 2,
+          "23.2.2.2"));
+      EXPECT_TRUE(ReportedError(
+          diags, "interface port 'q' is declared with a direction", 3,
+          "23.2.2.2"));
+      EXPECT_EQ(f.diag.ErrorCount(), 2u);
+    }
+  }
+}
+
+TEST(AnsiStylePortDeclarations,
+     ADirectionBeforeANestedInterfacesPortIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module top;\n"
+      "  interface inner; logic a; endinterface\n"
+      "  module m(input inner p); endmodule\n"
+      "  m u();\n"
+      "endmodule\n",
+      f, "top");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "interface port 'p' is declared with a direction",
+                            3, "23.2.2.2"));
+}
+
+TEST(AnsiStylePortDeclarations, ANestedInterfacesModportHeadsAnInterfacePort) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module top;\n"
+      "  interface inner; logic a; modport mp(input a); endinterface\n"
+      "  module m(inner.mp p); endmodule\n"
+      "  inner i();\n"
+      "  m u(.p(i));\n"
+      "endmodule\n",
+      f, "top");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  const auto& children = design->top_modules[0]->children;
+  ASSERT_EQ(children.size(), 2u);
+  const auto& ports = children[1].resolved->ports;
+  ASSERT_EQ(ports.size(), 1u);
+  EXPECT_TRUE(ports[0].is_interface_port);
+}
+
+TEST(AnsiStylePortDeclarations, ADirectedPortOfATypeNamedLikeAnInterfaceIsOk) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "typedef logic [6:0] ifc;\n"
+      "package p; typedef logic [4:0] other; endpackage\n"
+      "module m(input ifc a, output p::other b);\n"
+      "endmodule\n"
+      "interface ifc; logic a; endinterface\n"
+      "interface other; logic a; endinterface\n",
+      f, "m");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  const auto& ports = design->top_modules[0]->ports;
+  ASSERT_EQ(ports.size(), 2u);
+  EXPECT_EQ(ports[0].width, 7u);
+  EXPECT_FALSE(ports[0].is_interface_port);
+  EXPECT_EQ(ports[1].width, 5u);
+  EXPECT_FALSE(ports[1].is_interface_port);
 }
 
 TEST(AnsiStylePortDeclarations, AnsiPortBodyDeclDifferentNameIsOk) {

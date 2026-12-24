@@ -438,10 +438,13 @@ const GenericPortInterfaces& Elaborator::CurrentGenericPortInterfaces() const {
                                           : generic_port_interfaces_.back();
 }
 
+bool Elaborator::NamesVisibleType(std::string_view name) const {
+  return typedefs_.contains(name) || class_names_.contains(name);
+}
+
 bool Elaborator::IsDataPort(const PortDecl& port) const {
-  const std::string_view kType = port.data_type.type_name;
-  return port.direction != Direction::kNone || typedefs_.contains(kType) ||
-         class_names_.contains(kType);
+  return port.direction != Direction::kNone ||
+         NamesVisibleType(port.data_type.type_name);
 }
 
 void Elaborator::ResolveInterfacePortTypedef(ModuleItem* item) {

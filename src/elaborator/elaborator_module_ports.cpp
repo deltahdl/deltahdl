@@ -737,6 +737,7 @@ void Elaborator::ElaboratePorts(const ModuleDecl* decl, RtlirModule* mod) {
   const ScopeMap kParamScope = BuildParamScope(mod);
 
   CheckDuplicatePortNames(decl, ansi_port_names_, diag_);
+  ReportDirectionsOfInterfacePorts(*decl);
 
   const NetTypeNames kNetTypes =
       ObjectAwareNetTypeNames(typedefs_, class_names_, mod, unit_);

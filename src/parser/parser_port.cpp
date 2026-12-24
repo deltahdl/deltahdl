@@ -596,11 +596,30 @@ void Parser::ParsePortList(ModuleDecl& mod) {
   Expect(TokenKind::kRParen, Subclause("23.2.2.2"));
 }
 
+static void RejectDirectionOfInterfacePort(PortDecl& port, DiagEngine& diag) {
+  const bool kNamesModport = port.data_type.kind == DataTypeKind::kNamed &&
+                             !port.data_type.modport_name.empty();
+  if (port.direction == Direction::kNone ||
+      (!port.is_interface_port && !kNamesModport)) {
+    return;
+  }
+  diag.Error(port.loc,
+             std::format("interface port '{}' is declared with a direction, "
+                         "which an interface port's header does not take",
+                         port.name),
+             Subclause("23.2.2.2"));
+  port.direction = Direction::kNone;
+}
+
 void Parser::ParseOnePortOfList(ModuleDecl& mod, const PortDecl* prev,
                                 bool is_checker) {
   mod.ports.push_back(ParsePortDecl(is_checker));
   PortDecl& port = mod.ports.back();
-  if (is_checker) DiagnoseCheckerFormalAsWritten(port);
+  if (is_checker) {
+    DiagnoseCheckerFormalAsWritten(port);
+  } else {
+    RejectDirectionOfInterfacePort(port, diag_);
+  }
   bool type_omitted = FormalTypeOmitted(port);
   bool direction_written = port.direction != Direction::kNone;
   ResolvePortDefaults(port, prev, is_checker);

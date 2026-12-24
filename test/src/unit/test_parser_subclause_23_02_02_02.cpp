@@ -290,6 +290,38 @@ TEST(AnsiStylePortDeclarations, GenericInterfacePortNonAnsiIsError) {
                             2, "25.3.3"));
 }
 
+std::string PortsOf(const std::string& kind, const std::string& ports) {
+  return "interface ifc; logic a; modport mp(input a); endinterface\n" + kind +
+         " m(" + ports + ");\nend" + kind + "\n";
+}
+
+TEST(AnsiStylePortDeclarations, ADirectionBeforeAnInterfacePortIsReported) {
+  for (const char* kind : {"module", "interface", "program"}) {
+    for (const char* direction : {"input", "output", "inout", "ref"}) {
+      for (const char* header : {"interface", "interface.mp", "ifc.mp"}) {
+        const std::string kPort = std::string(direction) + " " + header + " p";
+        SCOPED_TRACE(std::string(kind) + ": " + kPort);
+        auto r = Parse(PortsOf(kind, kPort));
+        EXPECT_TRUE(ReportedError(
+            r.diags, "interface port 'p' is declared with a direction", 2,
+            "23.2.2.2"));
+        EXPECT_EQ(r.diags.size(), 1u);
+      }
+    }
+  }
+}
+
+TEST(AnsiStylePortDeclarations, AnInterfacePortWithoutADirectionIsAccepted) {
+  for (const char* kind : {"module", "interface", "program"}) {
+    for (const char* header : {"interface", "interface.mp", "ifc.mp", "ifc"}) {
+      const std::string kPort = std::string(header) + " p";
+      EXPECT_FALSE(Parse(PortsOf(kind, kPort)).has_errors) << kind << kPort;
+      EXPECT_FALSE(Parse(PortsOf(kind, "input logic c, " + kPort)).has_errors)
+          << kind << kPort;
+    }
+  }
+}
+
 TEST(AnsiStylePortDeclarations, ExplicitlyNamedAnsiPortConcatenation) {
   auto r = Parse("module m(output .P1({a, b})); endmodule\n");
   ASSERT_NE(r.cu, nullptr);

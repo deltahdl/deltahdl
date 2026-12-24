@@ -169,7 +169,10 @@ class Elaborator : public ElaboratorClassRules {
   ModuleDecl* FindNestedDecl(std::string_view name) const;
   ModuleDecl* FindModuleInScope(std::string_view name) const;
   ModuleDecl* FindInstanceCell(std::string_view name) const;
+  const ModuleDecl* InterfaceNamed(std::string_view name) const;
   const ModuleDecl* InterfaceOfPort(const PortDecl& port) const;
+  bool NamesVisibleType(std::string_view name) const;
+  void ReportDirectionsOfInterfacePorts(const ModuleDecl& decl);
 
   void ReportUndeclaredTypeName(const ModuleItem* item);
   RtlirModule* ElaborateModule(const ModuleDecl* decl, const ParamList& params);

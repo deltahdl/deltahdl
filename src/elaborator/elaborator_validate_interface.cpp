@@ -472,19 +472,43 @@ void CheckInterfaceObjectAccessItem(const ModuleItem* item,
   }
 }
 
+bool IsUnscopedName(const DataType& type) {
+  return type.kind == DataTypeKind::kNamed && type.scope_name.empty();
+}
+
 }  // namespace
 
-const ModuleDecl* Elaborator::InterfaceOfPort(const PortDecl& port) const {
-  const DataType& type = port.data_type;
-  if (port.direction != Direction::kNone || type.kind != DataTypeKind::kNamed ||
-      !type.scope_name.empty()) {
-    return nullptr;
-  }
-  const ModuleDecl* found = FindModule(type.type_name);
+const ModuleDecl* Elaborator::InterfaceNamed(std::string_view name) const {
+  const ModuleDecl* found = FindModuleInScope(name);
   if (found != nullptr && found->decl_kind == ModuleDeclKind::kInterface) {
     return found;
   }
-  return FindInterfaceDeclByName(unit_, type.type_name);
+  return FindInterfaceDeclByName(unit_, name);
+}
+
+const ModuleDecl* Elaborator::InterfaceOfPort(const PortDecl& port) const {
+  if (port.direction != Direction::kNone || !IsUnscopedName(port.data_type)) {
+    return nullptr;
+  }
+  return InterfaceNamed(port.data_type.type_name);
+}
+
+void Elaborator::ReportDirectionsOfInterfacePorts(const ModuleDecl& decl) {
+  if (decl.decl_kind == ModuleDeclKind::kChecker) return;
+  for (const PortDecl& port : decl.ports) {
+    const DataType& type = port.data_type;
+    if (port.direction == Direction::kNone || !IsUnscopedName(type) ||
+        NamesVisibleType(type.type_name) ||
+        InterfaceNamed(type.type_name) == nullptr) {
+      continue;
+    }
+    diag_.ErrorOnce(
+        port.loc,
+        std::format("interface port '{}' is declared with a direction, which "
+                    "an interface port's header does not take",
+                    port.name),
+        Subclause("23.2.2.2"));
+  }
 }
 
 void Elaborator::ValidateInterfaceObjectAccess(const ModuleDecl* decl) {
