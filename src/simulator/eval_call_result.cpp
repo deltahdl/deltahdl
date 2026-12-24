@@ -20,10 +20,10 @@
 #include "simulator/covergroup_instance.h"
 #include "simulator/declared_class_key.h"
 #include "simulator/dyn_struct_member.h"
-#include "simulator/element_queue_rows.h"
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
+#include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_function_args_internal.h"
 #include "simulator/eval_function_hier.h"
@@ -102,68 +102,6 @@ struct ReturnedAggregateRegister {
 ReturnedAggregateRegister& Register() {
   static thread_local ReturnedAggregateRegister reg;
   return reg;
-}
-
-ReturnedAggregate CaptureArrayRows(std::string_view name, const ArrayInfo& info,
-                                   SimContext& ctx, Arena& arena) {
-  ReturnedAggregate agg;
-  agg.elem_width = info.elem_width;
-  agg.is_4state = info.is_4state;
-  agg.dim_los = info.dim_los;
-  agg.dim_sizes = info.dim_sizes;
-  agg.dim_descending = info.dim_descending;
-  CollectArrayLeaves(name, info, ctx, agg.elements);
-  for (auto& elem : agg.elements) elem = OwnRhsWords(elem, arena);
-  return agg;
-}
-
-std::optional<ReturnedAggregate> CaptureAssoc(const Expr* returned,
-                                              SimContext& ctx, Arena& arena) {
-  const AssocArrayObject* aa = FindAssocArrayOfBase(returned, ctx, arena);
-  if (aa == nullptr) return std::nullopt;
-  auto* copy = arena.Create<AssocArrayObject>(*aa);
-  for (auto& entry : copy->int_data)
-    entry.second = OwnRhsWords(entry.second, arena);
-  for (auto& entry : copy->str_data)
-    entry.second = OwnRhsWords(entry.second, arena);
-  ReturnedAggregate agg;
-  agg.elem_width = aa->elem_width;
-  agg.is_4state = aa->is_4state;
-  agg.assoc = copy;
-  return agg;
-}
-
-std::optional<ReturnedAggregate> CaptureAggregate(const Expr* returned,
-                                                  SimContext& ctx,
-                                                  Arena& arena) {
-  if (returned == nullptr || (returned->kind != ExprKind::kIdentifier &&
-                              returned->kind != ExprKind::kMemberAccess)) {
-    return std::nullopt;
-  }
-  if (auto assoc = CaptureAssoc(returned, ctx, arena)) return assoc;
-  ReturnedAggregate agg;
-  if (const QueueObject* q = FindQueueOfBase(returned, ctx, arena)) {
-    agg.elem_width = q->elem_width;
-    agg.is_4state = q->is_4state;
-  } else {
-    if (returned->kind != ExprKind::kIdentifier) return std::nullopt;
-    const ArrayInfo* info = ctx.FindArrayInfo(returned->text);
-    if (info == nullptr || info->is_dynamic || info->is_queue) {
-      return std::nullopt;
-    }
-    if (info->dim_los.size() > 1) {
-      return CaptureArrayRows(returned->text, *info, ctx, arena);
-    }
-    agg.elem_width = info->elem_width;
-    agg.is_4state = info->is_4state;
-    agg.lo = info->lo;
-    agg.is_descending = info->is_descending;
-  }
-  CollectQueueElements(returned, ctx, arena, agg.elements);
-  for (auto& elem : agg.elements) elem = OwnRhsWords(elem, arena);
-  if (returned->kind == ExprKind::kIdentifier)
-    agg.elem_layout = StructLayoutOfName(returned->text, ctx);
-  return agg;
 }
 
 bool ReadLayoutMember(const StructTypeInfo* layout, const Expr* expr,
@@ -710,41 +648,35 @@ struct CallResultAssign {
   Arena& arena;
 };
 
-static void CopyReturnedToQueue(const ReturnedAggregate& returned,
-                                QueueObject* q, ClassObject* owner,
-                                const CallResultAssign& a) {
-  if (FillRowsFromLeaves(q, returned.dim_sizes, returned.elements, a.arena)) {
-    AnnounceQueueChange(a.stmt->lhs, owner, a.ctx);
-    return;
-  }
-  q->elements.clear();
-  for (const Logic4Vec& e : returned.elements)
-    q->elements.push_back(
-        OwnRhsWords(SizedForQueueElement(*q, e, a.arena), a.arena));
-  q->AssignFreshIds();
-  ++q->generation;
-  AnnounceQueueChange(a.stmt->lhs, owner, a.ctx);
-}
-
-static void CopyReturnedToArray(const std::vector<Logic4Vec>& elements,
+static void CopyReturnedToArray(const ReturnedAggregate& returned,
                                 const ArrayInfo& dst,
                                 const CallResultAssign& a) {
   const Stmt* stmt = a.stmt;
   SimContext& ctx = a.ctx;
   Arena& arena = a.arena;
   std::string_view name = stmt->lhs->text;
+  const QueueObject* rows = dst.elements_are_queues ? returned.rows : nullptr;
   const uint32_t kCount = ArrayElementCount(dst);
-  if (elements.size() != kCount) {
+  const size_t kGiven =
+      rows != nullptr ? rows->elements.size() : returned.elements.size();
+  if (kGiven != kCount) {
     ctx.GetDiag().Error(stmt->range.start,
                         "array size mismatch in assignment to fixed-size array",
                         Subclause("7.6"));
     return;
   }
   for (uint32_t i = 0; i < kCount; ++i) {
-    Variable* elem =
-        ctx.FindVariable(std::string(name) + ArrayElementSuffixAt(dst, i));
+    const std::string kElement =
+        std::string(name) + ArrayElementSuffixAt(dst, i);
+    if (rows != nullptr) {
+      QueueObject* row = ctx.FindQueue(kElement);
+      ReplaceQueueContents(row, *ElementQueueOrDefault(*rows, i, arena), arena);
+      ++row->generation;
+      continue;
+    }
+    Variable* elem = ctx.FindVariable(kElement);
     if (elem == nullptr) continue;
-    StoreArrayElement(elem, elements[i], arena);
+    StoreArrayElement(elem, returned.elements[i], arena);
   }
 }
 
@@ -780,12 +712,8 @@ Logic4Vec EvalCallResultRow(const CallResultSelect& select, SimContext& ctx,
                             std::optional<ReturnedAggregate>& returned) {
   Logic4Vec value =
       EvalWithReturnedAggregate(select.call, ctx, arena, returned);
-  const ReturnedAggregate kWhole = returned.value_or(ReturnedAggregate{});
-  returned.emplace();
-  returned->elem_width = kWhole.elem_width;
-  returned->is_4state = kWhole.is_4state;
-  returned->elements =
-      ElementsOfRow(kWhole, EvalExpr(select.index, ctx, arena), arena);
+  returned = RowOfReturned(returned.value_or(ReturnedAggregate{}), select.index,
+                           ctx, arena);
   return value;
 }
 
@@ -877,9 +805,10 @@ static bool AssignCallResultTo(const Stmt* stmt,
   }
   CallResultAssign target{stmt, ctx, arena};
   if (q != nullptr) {
-    CopyReturnedToQueue(*returned, q, owner, target);
+    FillFromReturned(q, *returned, arena);
+    AnnounceQueueChange(stmt->lhs, owner, ctx);
   } else {
-    CopyReturnedToArray(returned->elements, *dst, target);
+    CopyReturnedToArray(*returned, *dst, target);
   }
   return true;
 }

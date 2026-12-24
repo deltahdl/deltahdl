@@ -24,6 +24,7 @@
 #include "simulator/evaluation.h"
 #include "simulator/operand_type.h"
 #include "simulator/pattern_type_key.h"
+#include "simulator/returned_rows.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
@@ -407,13 +408,21 @@ static ElementQueueShape ShapeAsElement(const QueueObject& leaf) {
           .dynamic_levels = leaf.dynamic_levels};
 }
 
+static ElementQueueShape OwnShapeOf(const QueueObject& q) {
+  ElementQueueShape shape = ShapeAsElement(q);
+  shape.fixed_size = q.fixed_size;
+  return shape;
+}
+
+QueueObject* CopyOfQueue(const QueueObject& q, Arena& arena) {
+  return CopyElementQueue(&q, OwnShapeOf(q), arena);
+}
+
 bool FillElementArrayByKey(QueueObject* q, const Expr* pattern, SimContext& ctx,
                            Arena& arena) {
   if (q->fixed_size == 0 || !IsKeyedPattern(pattern)) return false;
-  ElementQueueShape shape = ShapeAsElement(*q);
-  shape.fixed_size = q->fixed_size;
-  ReplaceQueueContents(q, *FilledElementQueue(shape, pattern, ctx, arena),
-                       arena);
+  ReplaceQueueContents(
+      q, *FilledElementQueue(OwnShapeOf(*q), pattern, ctx, arena), arena);
   return true;
 }
 
@@ -554,15 +563,23 @@ static bool AppendSpreadQueues(const Expr* item, const ElementQueueShape& shape,
   return true;
 }
 
+static std::optional<ReturnedAggregate> RowsOfCall(const Expr* rhs,
+                                                   SimContext& ctx,
+                                                   Arena& arena) {
+  if (rhs->kind != ExprKind::kCall || !PopsQueueOfArrays(rhs, ctx, arena))
+    return ArrayValueOfCall(rhs, ctx, arena);
+  std::optional<ReturnedAggregate> popped;
+  EvalWithReturnedAggregate(rhs, ctx, arena, popped);
+  return popped;
+}
+
 static bool FillQueueFromReturnedRows(QueueObject* q, const Expr* rhs,
                                       SimContext& ctx, Arena& arena) {
   if (!StartsAtCall(rhs) || ArrayOperandOf(rhs, ctx).dims < 2) return false;
   const std::optional<ReturnedAggregate> kReturned =
-      ArrayValueOfCall(rhs, ctx, arena);
+      RowsOfCall(rhs, ctx, arena);
   if (!kReturned) return false;
-  if (FillRowsFromLeaves(q, kReturned->dim_sizes, kReturned->elements, arena))
-    return true;
-  ResetToPlaceholders(q, kReturned->elements.size(), arena);
+  FillFromReturned(q, *kReturned, arena);
   return true;
 }
 

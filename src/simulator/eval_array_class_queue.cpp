@@ -310,6 +310,7 @@ static QueueObject* CallResultQueue(const Expr* base, SimContext& ctx,
   std::optional<ReturnedAggregate> returned =
       ArrayOfCallResult(base, ctx, arena);
   if (!returned || returned->assoc != nullptr) return nullptr;
+  if (returned->rows != nullptr) return CopyOfQueue(*returned->rows, arena);
   QueueObject* q = QueueHolding(std::move(returned->elements), arena);
   q->elem_width = returned->elem_width;
   q->is_4state = returned->is_4state;

@@ -39,6 +39,8 @@ const QueueObject* ElementQueueOrDefault(const QueueObject& outer, size_t pos,
 
 void CopyElementQueues(const QueueObject& src, QueueObject* dst, Arena& arena);
 
+QueueObject* CopyOfQueue(const QueueObject& q, Arena& arena);
+
 void ReplaceQueueContents(QueueObject* dst, const QueueObject& src,
                           Arena& arena);
 

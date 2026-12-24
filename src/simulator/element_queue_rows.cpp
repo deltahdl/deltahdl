@@ -174,13 +174,10 @@ void CollectElementQueueLeaves(const QueueObject& q, Arena& arena,
 }
 
 ReturnedAggregate AggregateOfElementQueue(const QueueObject& q, Arena& arena) {
+  const QueueObject* rows =
+      q.elements_are_queues ? CopyOfQueue(q, arena) : nullptr;
   std::vector<Logic4Vec> leaves;
-  CollectElementQueueLeaves(q, arena, leaves);
-  std::vector<uint32_t> dims;
-  if (q.elements_are_queues) {
-    dims = InnerSizesOf(q);
-    dims.insert(dims.begin(), static_cast<uint32_t>(q.elements.size()));
-  }
+  CollectElementQueueLeaves(rows != nullptr ? *rows : q, arena, leaves);
   return ReturnedAggregate{.elements = std::move(leaves),
                            .elem_width = q.elem_width,
                            .lo = static_cast<uint32_t>(q.index_lo),
@@ -188,9 +185,10 @@ ReturnedAggregate AggregateOfElementQueue(const QueueObject& q, Arena& arena) {
                            .is_4state = q.is_4state,
                            .elem_layout = nullptr,
                            .dim_los = {},
-                           .dim_sizes = std::move(dims),
+                           .dim_sizes = {},
                            .dim_descending = {},
-                           .assoc = nullptr};
+                           .assoc = nullptr,
+                           .rows = rows};
 }
 
 }  // namespace delta

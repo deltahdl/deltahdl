@@ -19,6 +19,7 @@ class Arena;
 
 struct AssocArrayObject;
 struct ClassTypeInfo;
+struct QueueObject;
 struct StructFieldInfo;
 struct StructTypeInfo;
 struct ReturnedAggregate {
@@ -32,6 +33,7 @@ struct ReturnedAggregate {
   std::vector<uint32_t> dim_sizes;
   std::vector<bool> dim_descending;
   const AssocArrayObject* assoc = nullptr;
+  const QueueObject* rows = nullptr;
 };
 
 class FunctionBodyResultScope {
