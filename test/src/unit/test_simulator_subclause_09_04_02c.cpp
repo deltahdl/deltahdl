@@ -1,5 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <format>
+#include <string>
+#include <string_view>
+
 #include "fixture_simulator.h"
 
 using namespace delta;
@@ -367,6 +371,44 @@ TEST(EventControlSim, AStaticPropertyOfAPackagesClassWakesItsWaiter) {
                        f),
             "3\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+struct ObjectArrayChange {
+  std::string_view member;
+  std::string_view setup;
+  std::string_view read;
+  std::string_view change;
+};
+
+constexpr ObjectArrayChange kObjectArrayChanges[] = {
+    {"int q [$][$];", "h.q.push_back('{2})", "h.q[0][0]",
+     "h.q[0].push_front(9)"},
+    {"int w [2][$];", "h.w[1].push_back(2)", "h.w[1][0]",
+     "h.w[1].push_front(9)"},
+    {"int a [string][$];", "h.a[\"k\"].push_back(2)", "h.a[\"k\"][0]",
+     "h.a[\"k\"].push_front(9)"},
+    {"int q [$][$]; function void put(int v); q[0].push_front(v); "
+     "endfunction",
+     "h.q.push_back('{2})", "h.q[0][0]", "h.put(9)"},
+};
+
+TEST(EventControlSim, AnArrayWithinAnObjectsArrayWakesItsEventControl) {
+  for (const ObjectArrayChange& nested : kObjectArrayChanges) {
+    const std::string kSource = std::format(
+        "module t;\n"
+        "  class C; {} endclass\n"
+        "  C h = new;\n"
+        "  initial begin\n"
+        "    {};\n"
+        "    #2 {};\n"
+        "  end\n"
+        "  initial #1 @({}) $display(\"%0d at %0t\", {}, $time);\n"
+        "endmodule\n",
+        nested.member, nested.setup, nested.change, nested.read, nested.read);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSource, f), "9 at 2\n") << kSource;
+    EXPECT_FALSE(f.diag.HasErrors()) << kSource;
+  }
 }
 
 }  // namespace

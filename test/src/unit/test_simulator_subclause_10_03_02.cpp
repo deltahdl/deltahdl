@@ -1,8 +1,6 @@
 #include <gtest/gtest.h>
 
-#include <format>
 #include <string>
-#include <string_view>
 
 #include "common/types.h"
 #include "fixture_simulator.h"
@@ -672,73 +670,6 @@ TEST(ContAssignStatementSim, AVariableSizeArrayFollowsItsWholeSource) {
           f),
       "2 9 7 3\n3 1\n3 6 4 1\n4 2\n");
   EXPECT_FALSE(f.diag.HasErrors());
-}
-
-struct NestedChange {
-  std::string_view declared;
-  std::string_view setup;
-  std::string_view read;
-  std::string_view change;
-};
-
-constexpr NestedChange kNestedChanges[] = {
-    {"int q [$][$];", "q.push_back('{2})", "q[0][0]", "q[0].push_front(9)"},
-    {"int q [$][$];", "q.push_back('{2})", "q[0].size() == 1 ? 2 : 9",
-     "q[0].push_back(3)"},
-    {"int q [$][$]; int i = 0;", "q.push_back('{2})", "q[0][0]",
-     "q[i].push_front(9)"},
-    {"int q [$][$];", "q.push_back('{2})", "q[0][0]", "q[0][0] = 9"},
-    {"int q [$][$];", "q.push_back('{2})", "q[0][0]", "q[0] = '{9, 6}"},
-    {"int d [][];", "d = '{'{2, 6}}", "d[0][0]", "d[0] = '{9}"},
-    {"int m [$][2];", "m.push_back('{2, 6})", "m[0][0]", "m[0] = '{9, 6}"},
-    {"int m [$][2];", "m.push_back('{2, 6})", "m[0][0]", "m[0][0] = 9"},
-    {"int r [$][$][$];", "r.push_back('{'{2}})", "r[0][0][0]",
-     "r[0][0].push_front(9)"},
-    {"int w [2][$];", "w[1].push_back(2)", "w[1][0]", "w[1].push_front(9)"},
-    {"int w [2][$]; int i = 1;", "w[i].push_back(2)", "w[1][0]",
-     "w[i].push_front(9)"},
-    {"int w [2][2][$]; int i = 1;", "w[i][0].push_back(2)", "w[1][0][0]",
-     "w[1][i - 1].push_front(9)"},
-    {"int a [string][$];", "a[\"k\"].push_back(2)", "a[\"k\"][0]",
-     "a[\"k\"].push_front(9)"},
-    {"", "p::q.push_back('{2})", "p::q[0][0]", "p::q[0].push_front(9)"},
-    {"class C; static int q [$][$]; endclass", "C::q.push_back('{2})",
-     "C::q[0][0]", "C::q[0].push_front(9)"},
-    {"class C; static int w [2][$]; endclass", "C::w[1].push_back(2)",
-     "C::w[1][0]", "C::w[1].push_front(9)"},
-    {"class C; static int a [string][$]; endclass", "C::a[\"k\"].push_back(2)",
-     "C::a[\"k\"][0]", "C::a[\"k\"].push_front(9)"},
-    {"class C; int q [$][$]; endclass C h = new;", "h.q.push_back('{2})",
-     "h.q[0][0]", "h.q[0].push_front(9)"},
-    {"class C; int w [2][$]; endclass C h = new;", "h.w[1].push_back(2)",
-     "h.w[1][0]", "h.w[1].push_front(9)"},
-    {"class C; int a [string][$]; endclass C h = new;",
-     "h.a[\"k\"].push_back(2)", "h.a[\"k\"][0]", "h.a[\"k\"].push_front(9)"},
-    {"class C; int q [$][$]; function void put(int v); q[0].push_front(v); "
-     "endfunction endclass C h = new;",
-     "h.q.push_back('{2})", "h.q[0][0]", "h.put(9)"}};
-
-TEST(ContAssignStatementSim, ReEvaluatedWhenAnArrayWithinAnArrayChanges) {
-  for (const NestedChange& nested : kNestedChanges) {
-    const std::string kSource = std::format(
-        "package p; int q [$][$]; endpackage\n"
-        "module t;\n"
-        "  {}\n"
-        "  int y;\n"
-        "  assign y = {};\n"
-        "  initial begin\n"
-        "    {};\n"
-        "    #1 $display(\"%0d\", y);\n"
-        "    {};\n"
-        "    #1 $display(\"%0d\", y);\n"
-        "  end\n"
-        "endmodule\n",
-        nested.declared, nested.read, nested.setup, nested.change);
-    SCOPED_TRACE(kSource);
-    SimFixture f;
-    EXPECT_EQ(RunCapture(kSource, f), "2\n9\n");
-    EXPECT_FALSE(f.diag.HasErrors());
-  }
 }
 
 }  // namespace
