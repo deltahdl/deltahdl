@@ -9,6 +9,8 @@ from typing import Any
 
 import pytest
 
+import watch_push
+
 CLAUDE = Path(__file__).resolve().parents[3]
 SETTINGS = json.loads((CLAUDE / "settings.json").read_text())["hooks"]
 MAIN = "src/main.cpp"
@@ -17,8 +19,18 @@ SHOWN = (
     " lines 1]\n"
 )
 DECLARED = "[lrm-work 1800-2023 6.18]\n"
-COMMANDS = [(event, entry["matcher"] if "matcher" in entry else "", hook["command"])
-            for event, entries in SETTINGS.items() for entry in entries for hook in entry["hooks"]]
+HOOKED = [(event, entry["matcher"] if "matcher" in entry else "", hook)
+          for event, entries in SETTINGS.items() for entry in entries for hook in entry["hooks"]]
+COMMANDS = [(event, matcher, hook["command"])
+            for event, matcher, hook in HOOKED if not hook.get("asyncRewake")]
+WATCHES = {hook["command"].split()[2]: (event, matcher, hook)
+           for event, matcher, hook in HOOKED if hook.get("asyncRewake")}
+FAILED_RUN = {
+    "databaseId": 7,
+    "status": "completed",
+    "conclusion": "failure",
+    "jobs": [{"name": "lint", "conclusion": "failure"}],
+}
 
 
 @pytest.fixture(name="project")
@@ -164,3 +176,31 @@ def test_only_a_push_waits_while_ci_runs(allowed: Callable[..., bool], project: 
         ("Bash", {"command": "git push"}),
     ]
     assert [allowed(tool, **given) for tool, given in asked] == [True, True, True, True, False]
+
+
+def test_every_workflow_has_a_watch_of_its_own_beside_the_judge() -> None:
+    workflows = [path.name for path in (CLAUDE.parent / ".github/workflows").glob("*.y*ml")]
+    assert sorted(WATCHES) == sorted([*workflows, watch_push.JUDGE])
+
+
+@pytest.mark.parametrize("name", sorted(WATCHES))
+def test_a_watch_starts_after_a_command_and_ends_before_claude_code_stops_it(name: str) -> None:
+    event, matcher, hook = WATCHES[name]
+    ends = watch_push.LIMIT + watch_push.START_SECONDS
+    assert (event, matcher, hook["timeout"] > ends) == ("PostToolUse", "Bash", True)
+
+
+def test_a_failed_job_ends_its_watch_with_the_status_that_wakes_claude(
+    project: Path, program: Callable[[str, str], Path]
+) -> None:
+    program(
+        "gh", f"run = {FAILED_RUN!r}\nprint(json.dumps([run] if 'list' in sys.argv else run))"
+    )
+    done = subprocess.run(
+        ["bash", "-c", WATCHES["jsonlint.yml"][2]["command"]],
+        input=json.dumps({"cwd": str(project)}),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (done.returncode, "  lint: failure" in done.stderr.splitlines()) == (2, True)

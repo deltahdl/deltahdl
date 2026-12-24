@@ -512,6 +512,21 @@ def commit_findings(
     return problems, notes, touches_scope(entries)
 
 
+def push_findings(
+    data: rules.Event, command: str, visible: str, root: Path
+) -> tuple[list[str], list[str]]:
+    problems: list[str] = []
+    entries, messages = push_entries(root)
+    for short, message in messages:
+        problems += message_problems(f"Commit {short}", message)
+    found, notes = tree_findings(root, entries)
+    text = commit_message(command, visible, root) or ""
+    sent = (root, PUSH.findall(visible), text, autopilot.skipped_in(data))
+    held = red_runs.problems(*sent)
+    notes += [] if held else red_runs.short_of_the_aim(*sent)
+    return problems + found + held, notes
+
+
 def change_findings(
     data: rules.Event, command: str, root: Path
 ) -> tuple[list[str], list[str], bool]:
@@ -528,17 +543,9 @@ def change_findings(
                 " commit holds: stage them in a call of their own first, then commit."
             ]
     if PUSH.search(visible):
-        entries, messages = push_entries(root)
-        for short, message in messages:
-            problems += message_problems(f"Commit {short}", message)
-        found, noted = tree_findings(root, entries)
+        found, noted = push_findings(data, command, visible, root)
         problems += [problem for problem in found if problem not in problems]
         notes += [note for note in noted if note not in notes]
-        message = commit_message(command, visible, root) or ""
-        sent = (root, PUSH.findall(visible), message, autopilot.skipped_in(data))
-        held = red_runs.problems(*sent)
-        problems += held
-        notes += [] if held else red_runs.short_of_the_aim(*sent)
     blocks = (
         [rules.COMMIT_RULES, rules.LRM_RULES] + notes
         if COMMIT.search(visible) or PUSH.search(visible)

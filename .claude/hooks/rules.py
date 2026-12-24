@@ -63,9 +63,11 @@ change declares its own. A commit declared with lrm.py work --none carries the l
 the outcome the standard requires. Nothing is built here, neither deltahdl nor clang-tidy: \
 local_build.py build, test, run and tidy, cmake, ninja, make, ctest and the compilers are refused, \
 so CI's run of the push is the first to build and test the change, and it gives the verdict.
-- After the push, watch it with python3 .claude/scripts/judge_run.py "$(git rev-parse HEAD)" in \
-the background. Only the next push waits for its verdict, and everything else goes on; save what \
-the next turn needs before the push."""
+- After the push, .claude/hooks/watch_push.py watches it by itself, so start no watch by hand: one \
+watch for each workflow wakes you as soon as a job of its run fails, and one runs \
+.claude/scripts/judge_run.py and wakes you with the verdict on all the runs. Only the next push \
+waits for that verdict, and everything else goes on; save what the next turn needs before the \
+push."""
 
 TEST_RULES = """\
 Before writing in a test file:

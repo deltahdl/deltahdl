@@ -1,0 +1,109 @@
+import fcntl
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+HOOK = "watch_push.py"
+WORKFLOW = "some.yml"
+FAILING = """
+if "list" in sys.argv:
+    print(json.dumps([{"databaseId": 7}]))
+else:
+    jobs = [{"name": "lint", "conclusion": "failure"}]
+    print(json.dumps({"status": "completed", "conclusion": "failure", "jobs": jobs}))
+"""
+
+
+PASSING = FAILING.replace("failure", "success")
+
+
+@pytest.fixture(name="failing")
+def fixture_failing(repository: Path, program: Callable[[str, str], Path]) -> Path:
+    program("gh", FAILING)
+    return repository
+
+
+@pytest.fixture(name="judged")
+def fixture_judged(repository: Path, exit_code: Callable[..., Any]) -> Callable[[str], str]:
+    def judge(printed: str) -> str:
+        script = repository / ".claude/scripts/judge_run.py"
+        script.parent.mkdir(parents=True)
+        script.write_text(f"print({printed!r})\nraise SystemExit(1)\n")
+        return str(exit_code(HOOK, "judge"))
+
+    return judge
+
+
+@pytest.mark.usefixtures("failing")
+def test_a_failed_job_of_the_last_push_is_told_once(exit_code: Callable[..., Any]) -> None:
+    told = [str(exit_code(HOOK, WORKFLOW)) for _ in range(2)]
+    assert ["lint: failure" in said for said in told] == [True, False]
+
+
+@pytest.mark.usefixtures("repository")
+def test_a_run_that_passes_is_not_told(
+    exit_code: Callable[..., Any], program: Callable[[str, str], Path]
+) -> None:
+    program("gh", PASSING)
+    assert exit_code(HOOK, WORKFLOW) is None
+
+
+def test_the_next_push_is_watched_as_well(
+    failing: Path, git: Callable[..., str], exit_code: Callable[..., Any]
+) -> None:
+    exit_code(HOOK, WORKFLOW)
+    git(failing, "commit", "--quiet", "--allow-empty", "--message", "Change nothing")
+    git(failing, "push", "--quiet", "origin", "main")
+    sha = git(failing, "rev-parse", "HEAD").strip()
+    assert f"for the push of {sha} has failed jobs" in exit_code(HOOK, WORKFLOW)
+
+
+@pytest.mark.usefixtures("failing")
+def test_an_agent_starts_no_watch(run_hook: Callable[..., str]) -> None:
+    assert run_hook(HOOK, {"agent_id": "a1"}, WORKFLOW) == ""
+
+
+def test_a_commit_that_was_fetched_is_not_watched(
+    failing: Path, git: Callable[..., str], exit_code: Callable[..., Any]
+) -> None:
+    git(failing, "commit", "--quiet", "--allow-empty", "--message", "Change nothing")
+    git(failing, "update-ref", "-m", "fetch: fast-forward", "refs/remotes/origin/main", "HEAD")
+    assert exit_code(HOOK, WORKFLOW) is None
+
+
+def test_a_push_already_being_watched_is_not_watched_twice(
+    failing: Path, exit_code: Callable[..., Any]
+) -> None:
+    mark = failing / ".git/watched" / WORKFLOW
+    mark.parent.mkdir()
+    with mark.open("w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        assert exit_code(HOOK, WORKFLOW) is None
+
+
+@pytest.mark.usefixtures("repository")
+def test_a_watch_that_cannot_ask_github_ends_in_an_error(
+    exit_code: Callable[..., Any],
+    program: Callable[[str, str], Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    program("gh", "sys.exit('no network')")
+    monkeypatch.setattr(time, "sleep", lambda _: None)
+    with pytest.raises(RuntimeError, match="failed 4 times, the last with exit status 1: no net"):
+        exit_code(HOOK, WORKFLOW)
+
+
+@pytest.mark.parametrize(
+    ("printed", "shown"),
+    [
+        ("A gap\nVERDICT: RED (runs 7)\nNext: mend it", "VERDICT: RED (runs 7)\nNext: mend it\n"),
+        ("ERROR: it broke", "ERROR: it broke\n"),
+    ],
+)
+def test_the_verdict_is_told_from_its_own_line_on(
+    judged: Callable[[str], str], printed: str, shown: str
+) -> None:
+    assert judged(printed).endswith(f"and this is its end:\n{shown}")

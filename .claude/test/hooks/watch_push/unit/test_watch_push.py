@@ -1,0 +1,88 @@
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+import red_runs
+import watch_push
+
+SHA = "a" * 40
+STARTED = [{"databaseId": 7}]
+GATE = red_runs.EXCEPTED[0]
+
+
+def seen(status: str, conclusion: str, jobs: dict[str, str]) -> dict[str, Any]:
+    return {
+        "status": status,
+        "conclusion": conclusion,
+        "jobs": [{"name": name, "conclusion": ended} for name, ended in jobs.items()],
+    }
+
+
+@pytest.fixture(name="watch")
+def fixture_watch(monkeypatch: pytest.MonkeyPatch) -> Callable[..., str]:
+    def run(*answers: Any) -> str:
+        left = iter(answers)
+        monkeypatch.setattr(watch_push, "gh", lambda *_: next(left))
+        monkeypatch.setattr(time, "sleep", lambda _: None)
+        return watch_push.failed(Path(), "some.yml", SHA) or ""
+
+    return run
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        [STARTED, seen("completed", "success", {"lint": "success", "later": "skipped"})],
+        [[], STARTED, seen("completed", "success", {"lint": "success"})],
+        [
+            STARTED,
+            seen("in_progress", "", {GATE: "failure", "lint": ""}),
+            seen("completed", "failure", {GATE: "failure", "lint": "success"}),
+        ],
+    ],
+)
+def test_a_run_that_fails_in_no_job_but_a_coverage_gate_wakes_no_one(
+    watch: Callable[..., str], answers: list[Any]
+) -> None:
+    assert watch(*answers) == ""
+
+
+def test_a_failed_job_is_told_while_the_rest_of_its_run_goes_on(
+    watch: Callable[..., str]
+) -> None:
+    said = watch(
+        STARTED,
+        seen("in_progress", "", {"lint": "", "build": ""}),
+        seen("in_progress", "", {"lint": "failure", "build": "", GATE: "failure"}),
+    )
+    assert [line for line in said.splitlines() if line.startswith("  ")] == ["  lint: failure"]
+
+
+def test_a_long_list_of_failed_jobs_is_cut_and_counted(watch: Callable[..., str]) -> None:
+    jobs = {f"job-{number}": "failure" for number in range(watch_push.SHOWN_JOBS + 3)}
+    said = watch(STARTED, seen("completed", "failure", jobs))
+    assert [line for line in said.splitlines() if line.startswith("  ")][-2:] == [
+        "  job-11: failure", "  and 3 more"
+    ]
+
+
+def test_a_run_that_fails_before_any_job_is_told(watch: Callable[..., str]) -> None:
+    said = watch(STARTED, seen("completed", "startup_failure", {}))
+    assert "ended as startup_failure and lists no failed job" in said
+
+
+def test_a_workflow_the_push_does_not_start_wakes_no_one(
+    watch: Callable[..., str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(watch_push, "START_SECONDS", 0)
+    assert watch([]) == ""
+
+
+def test_a_run_that_never_ends_is_told(
+    watch: Callable[..., str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(watch_push, "LIMIT", 0)
+    assert "nothing watches it any longer" in watch(STARTED)

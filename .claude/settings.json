@@ -68,6 +68,47 @@
             "timeout": 30
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/watch_push.py\" claude_hooks.yml || exit 2",
+            "asyncRewake": true,
+            "timeout": 19800
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/watch_push.py\" claude_scripts.yml || exit 2",
+            "asyncRewake": true,
+            "timeout": 19800
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/watch_push.py\" deltahdl.yml || exit 2",
+            "asyncRewake": true,
+            "timeout": 19800
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/watch_push.py\" jsonlint.yml || exit 2",
+            "asyncRewake": true,
+            "timeout": 19800
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/watch_push.py\" markdownlint.yml || exit 2",
+            "asyncRewake": true,
+            "timeout": 19800
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/watch_push.py\" judge || exit 2",
+            "asyncRewake": true,
+            "timeout": 19800
+          }
+        ]
       }
     ],
     "SessionStart": [

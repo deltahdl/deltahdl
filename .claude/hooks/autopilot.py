@@ -53,8 +53,8 @@ PUSHING = (
     " Any of them will do, in any order: pick ones that go together and trace them together. When"
     " the verdict lists a failure of any other job, the list waits until the fixes of those are"
     " pushed, each named as the verdict writes it in the commit that fixes it. Close each"
-    " finished issue once a clean run shows it. Start the judge of each push in the background."
-    " While it watches, everything but the next push goes on, the list included."
+    " finished issue once a clean run shows it. The hooks start the judge of each push. While it"
+    " watches, everything but the next push goes on, the list included."
 )
 FINDINGS = (
     "First fix and push every finding push_state.md still lists, filing an issue for any that has"

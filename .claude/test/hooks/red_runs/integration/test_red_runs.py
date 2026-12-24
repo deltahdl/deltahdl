@@ -183,24 +183,24 @@ def test_a_long_list_of_failures_is_cut_and_says_where_it_is_whole(work: Path) -
 
 
 @pytest.mark.parametrize(
-    ("held", "skipped", "message", "refused"),
+    ("held", "push", "refused"),
     [
-        (["delta::Edge"], [], "Fixes delta::Area.", False),
-        (["delta::Edge"], ["needs decision"], "Fixes delta::Area.", True),
-        (["delta::Edge"], ["needs decision"], "Fixes delta::Edge.", False),
-        ([], ["needs decision"], "Change it", False),
-        ([], ["later"], "Change it", True),
+        (["delta::Edge"], ([], "Fixes delta::Area."), False),
+        (["delta::Edge"], (["needs decision"], "Fixes delta::Area."), True),
+        (["delta::Edge"], (["needs decision"], "Fixes delta::Edge."), False),
+        ([], (["needs decision"], "Change it"), False),
+        ([], (["later"], "Change it"), True),
     ],
 )
 def test_a_failure_that_waits_on_a_skipped_issue_holds_no_push(
     waiting: Callable[..., Path],
     git: Callable[..., str],
     held: list[str],
-    skipped: list[str],
-    message: str,
+    push: tuple[list[str], str],
     refused: bool,
 ) -> None:
     root = waiting(*held)
+    skipped, message = push
     git(root, "commit", "--quiet", "--amend", "--message", message)
     assert bool(red_runs.problems(root, [""], "", frozenset(skipped))) is refused
 
