@@ -542,6 +542,11 @@ static ArrayInfo ParamArrayShape(const ClassTypeInfo::PropertyInfo& prop) {
   return shape;
 }
 
+static bool TakesArrayValue(const ArrayInfo& shape, const Expr* init) {
+  return shape.size == 0 && shape.dim_sizes.empty() &&
+         UnwrapTypedPattern(init)->kind != ExprKind::kAssignmentPattern;
+}
+
 static ArrayInfo FoldedParamShape(const ClassTypeInfo::PropertyInfo& prop,
                                   SimContext& ctx, Arena& arena) {
   ArrayInfo shape = ParamArrayShape(prop);
@@ -571,17 +576,25 @@ static void FillParamArrayLocal(std::string_view name, const ArrayInfo& shape,
 static void BindParamArrayLocal(std::string_view name, const DataType* type,
                                 const ClassTypeInfo::PropertyInfo& prop,
                                 SimContext& ctx, Arena& arena) {
-  const ArrayInfo kShape = FoldedParamShape(prop, ctx, arena);
-  ctx.RegisterLocalArray(name, kShape);
-  for (uint32_t k = 0; k < ArrayElementCount(kShape); ++k) {
+  ArrayInfo shape = FoldedParamShape(prop, ctx, arena);
+  std::vector<Logic4Vec> values;
+  const bool kTakesArray = TakesArrayValue(shape, prop.init_expr);
+  if (kTakesArray) {
+    values = ElementsForUnsized(prop, prop.init_expr, ctx, arena);
+    shape.size = static_cast<uint32_t>(values.size());
+  }
+  ctx.RegisterLocalArray(name, shape);
+  for (uint32_t k = 0; k < ArrayElementCount(shape); ++k) {
     auto* key = arena.Create<std::string>(std::string(name) +
-                                          ArrayElementSuffixAt(kShape, k));
+                                          ArrayElementSuffixAt(shape, k));
     Variable* leaf =
-        ctx.CreateLocalVariable(*key, kShape.elem_width, prop.is_signed);
+        ctx.CreateLocalVariable(*key, shape.elem_width, prop.is_signed);
     leaf->is_real = DeclaredTypeIsReal(*type, ctx);
     ShapeParamLocal(type, leaf, ctx, arena);
+    if (k < values.size()) StoreArrayElement(leaf, values[k], arena);
   }
-  FillParamArrayLocal(name, kShape, prop.init_expr, ctx, arena);
+  if (!kTakesArray)
+    FillParamArrayLocal(name, shape, prop.init_expr, ctx, arena);
 }
 
 namespace {

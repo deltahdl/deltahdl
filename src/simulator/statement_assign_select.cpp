@@ -4,7 +4,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include "common/arena.h"
@@ -250,34 +249,6 @@ bool IsDynArrayNew(const Expr* rhs) {
          !rhs->args.empty();
 }
 
-static void ResizeElements(QueueObject* q, const Expr* init, size_t size,
-                           SimContext& ctx, Arena& arena) {
-  std::vector<Logic4Vec> held;
-  if (init != nullptr) CollectQueueElements(init, ctx, arena, held);
-  held.resize(std::min(held.size(), size));
-  SizeAndOwnQueueElements(*q, held, arena);
-  held.reserve(size);
-  while (held.size() < size) held.push_back(NonexistentQueueElement(q, arena));
-  q->elements = std::move(held);
-  q->AssignFreshIds();
-}
-
-static void ResizeRows(QueueObject* q, const Expr* init, size_t size,
-                       SimContext& ctx, Arena& arena) {
-  if (init == nullptr ||
-      !FillQueueOfQueues(q, UnwrapTypedPattern(init), ctx, arena)) {
-    q->elements.clear();
-    q->element_ids.clear();
-    q->element_queues.clear();
-  }
-  q->elements.resize(std::min(q->elements.size(), size));
-  q->element_ids.resize(q->elements.size());
-  q->elements.reserve(size);
-  while (q->elements.size() < size)
-    q->elements.push_back(NonexistentQueueElement(q, arena));
-  q->AllocateIdsForAppended();
-}
-
 bool ResizeByNew(QueueObject* q, const Expr* rhs, SimContext& ctx,
                  Arena& arena) {
   const int64_t kSize = LongintValue(EvalExpr(rhs->args[0], ctx, arena));
@@ -287,13 +258,17 @@ bool ResizeByNew(QueueObject* q, const Expr* rhs, SimContext& ctx,
                         Subclause("7.5.1"));
     return false;
   }
-  const Expr* init = rhs->args.size() > 1 ? rhs->args[1] : nullptr;
   const auto kCount = static_cast<size_t>(kSize);
-  if (q->elements_are_queues) {
-    ResizeRows(q, init, kCount, ctx, arena);
-  } else {
-    ResizeElements(q, init, kCount, ctx, arena);
-  }
+  const QueueObject* held = rhs->args.size() > 1
+                                ? QueueAssigned(*q, rhs->args[1], ctx, arena)
+                                : arena.Create<QueueObject>();
+  ReplaceQueueContents(q, *held, arena);
+  q->elements.resize(std::min(q->elements.size(), kCount));
+  q->element_ids.resize(q->elements.size());
+  q->elements.reserve(kCount);
+  while (q->elements.size() < kCount)
+    q->elements.push_back(NonexistentQueueElement(q, arena));
+  q->AllocateIdsForAppended();
   EnforceQueueBound(q, "new[]", rhs->range.start, ctx);
   ++q->generation;
   return true;

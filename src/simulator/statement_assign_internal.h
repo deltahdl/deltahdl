@@ -116,6 +116,8 @@ class StreamRangePins {
 void CreateDeclAggregate(const Stmt* stmt, uint32_t elem_width, SimContext& ctx,
                          Arena& arena);
 void AssignDeclAggregateInit(const Stmt* stmt, SimContext& ctx, Arena& arena);
+QueueObject* QueueAssigned(const QueueObject& like, const Expr* value,
+                           SimContext& ctx, Arena& arena);
 const Stmt* DeclParameterTypedByValue(const Stmt* stmt, SimContext& ctx,
                                       Arena& arena);
 const Stmt* DeclOfRunningTypeParam(const Stmt* stmt, SimContext& ctx,

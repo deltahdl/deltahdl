@@ -191,6 +191,13 @@ static void FillElementQueuesFromInit(std::string_view name,
   DistributePatternToArray(name, *info, init, ctx, arena);
 }
 
+static bool ElementsTakeInit(const RtlirVariable& var) {
+  const Expr* init = var.init_expr;
+  return init != nullptr && !var.elements_are_queues &&
+         init->kind != ExprKind::kConcatenation &&
+         init->kind != ExprKind::kStreamingConcat;
+}
+
 void Lowerer::LowerVarAggregate(std::string_view name, const RtlirVariable& var,
                                 bool init_waits) {
   if (!init_waits) {
@@ -211,7 +218,7 @@ void Lowerer::InitVarAggregate(std::string_view name,
     LowerAssocArrayInit(aa, var);
     RecordAssocElemInit(name, var, aa, ctx_, arena_);
   } else {
-    InitArrayElements(name, var, ctx_, arena_);
+    if (ElementsTakeInit(var)) InitArrayElements(name, var, ctx_, arena_);
     InitFixedArrayFromConcat(name, var, ctx_, arena_);
     FillElementQueuesFromInit(name, var, ctx_, arena_);
   }
@@ -258,7 +265,9 @@ void Lowerer::CreateVarAggregate(std::string_view name,
   } else {
     {
       GenBlockConstFrame loop_consts(var.gen_block_consts, ctx_, arena_);
-      CreateArrayElements(name, var, ctx_, arena_);
+      RtlirVariable shape = var;
+      if (!ElementsTakeInit(var)) shape.init_expr = nullptr;
+      CreateArrayElements(name, shape, ctx_, arena_);
     }
     if (var.elements_are_queues)
       CreateFixedElementQueues(name, var, ElementKindOf(name, var, ctx_), ctx_,

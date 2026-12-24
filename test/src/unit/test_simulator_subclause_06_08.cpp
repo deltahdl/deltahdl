@@ -826,4 +826,35 @@ TEST(VariableDeclaration, ClassPropertyOfANamedTypeTakesItsStateAndSigning) {
       "-120\n");
 }
 
+TEST(VariableDeclaration, AnArraysInitializerIsEvaluatedOnce) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef int a2_t [2];\n"
+                       "  int calls [7];\n"
+                       "  function automatic a2_t both();\n"
+                       "    calls[0] = calls[0] + 1; return '{4, 5};\n"
+                       "  endfunction\n"
+                       "  function automatic int one(int i);\n"
+                       "    calls[i] = calls[i] + 1; return i + 5;\n"
+                       "  endfunction\n"
+                       "  int d [] = both();\n"
+                       "  int q [$] = {one(1)};\n"
+                       "  int a [2] = '{one(2), 9};\n"
+                       "  int m [string] = '{\"k\": one(3)};\n"
+                       "  int c [2] = {one(4), 9};\n"
+                       "  int w [1][$] = '{'{one(5)}};\n"
+                       "  int s [1] = {>>{one(6)}};\n"
+                       "  initial begin\n"
+                       "    $display(\"%0d %0d\", d.size(), d[1]);\n"
+                       "    $display(\"%0d %0d %0d\", q[0], a[0], m[\"k\"]);\n"
+                       "    $display(\"%0d %0d %0d\", c[0], w[0][0], s[0]);\n"
+                       "    foreach (calls[i]) $write(\"%0d \", calls[i]);\n"
+                       "    $display;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 5\n6 7 8\n9 10 11\n1 1 1 1 1 1 1 \n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

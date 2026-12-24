@@ -252,29 +252,9 @@ static std::string StripQuotes(std::string_view s) {
 
 void InitQueueFromDeclInit(QueueObject* q, const Expr* init, SimContext& ctx,
                            Arena& arena) {
-  if (!q || !init) return;
-  if (IsDynArrayNew(init)) {
-    ResizeByNew(q, init, ctx, arena);
-    return;
-  }
-  const Expr* pattern = UnwrapTypedPattern(init);
-  if (FillQueueOfQueues(q, pattern, ctx, arena)) {
-    EnforceQueueBound(q, "declaration initializer", init->range.start, ctx);
-    return;
-  }
-  std::vector<Logic4Vec> items;
-  if (init->kind == ExprKind::kConcatenation) {
-    CollectQueueElements(init, ctx, arena, items);
-  } else if (pattern->kind == ExprKind::kAssignmentPattern) {
-    for (const Expr* elem : SpreadPatternItems(pattern, ctx, arena))
-      items.push_back(EvalExpr(elem, ctx, arena));
-  } else if (!CollectUnboundedCastElements(init, ctx, arena, items)) {
-    return;
-  }
-  for (const auto& item : items)
-    q->elements.push_back(SizedForQueueElement(*q, item, arena));
+  if (init == nullptr) return;
+  ReplaceQueueContents(q, *QueueAssigned(*q, init, ctx, arena), arena);
   EnforceQueueBound(q, "declaration initializer", init->range.start, ctx);
-  q->AssignFreshIds();
 }
 
 void Lowerer::LowerDynArrayInit(QueueObject* q, const RtlirVariable& var) {
@@ -634,6 +614,7 @@ Logic4Vec Lowerer::CoerceVarInitValue(const RtlirVariable& var, Logic4Vec val,
 
 void Lowerer::LowerVarInit(std::string_view name, const RtlirVariable& var,
                            Variable* v, uint32_t width) {
+  if (HoldsArray(var)) return;
   if (TryLowerEventVarInit(name, var, v, ctx_)) return;
   if (TryLowerClassNewVarInit(name, var, v, ctx_, arena_)) return;
 

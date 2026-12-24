@@ -442,4 +442,171 @@ TEST(ArrayAssignmentSimulation, ANullFillsEachElementOfAMemberOfEvents) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ArrayAssignmentSimulation, ADeclaredUnsizedArrayTakesAnotherArray) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package pk;\n"
+                 "  typedef int iq_t [$];\n"
+                 "  int pa [2] = '{4, 5};\n"
+                 "  int pd [] = pa;\n"
+                 "  int pq [$] = pa;\n"
+                 "  iq_t pt = iq_t'{6, 7};\n"
+                 "endpackage\n"
+                 "module t;\n"
+                 "  typedef int iq_t [$];\n"
+                 "  int a [2] = '{4, 5};\n"
+                 "  int d [] = a;\n"
+                 "  int q [$] = a;\n"
+                 "  int e [] = d;\n"
+                 "  int r [$] = d;\n"
+                 "  int g [] = q;\n"
+                 "  int src [5] = '{1, 2, 3, 4, 5};\n"
+                 "  int sl [] = src[1:3];\n"
+                 "  iq_t k = iq_t'{1, 2};\n"
+                 "  initial begin\n"
+                 "    d[1] = 50;\n"
+                 "    $display(\"%0d %0d\", pk::pd.size(), pk::pd[1]);\n"
+                 "    $display(\"%0d %0d\", pk::pq.size(), pk::pq[1]);\n"
+                 "    $display(\"%0d %0d\", pk::pt.size(), pk::pt[1]);\n"
+                 "    $display(\"%0d %0d %0d\", d.size(), d[0], a[1]);\n"
+                 "    $display(\"%0d %0d\", q.size(), q[1]);\n"
+                 "    $display(\"%0d %0d\", e.size(), e[1]);\n"
+                 "    $display(\"%0d %0d\", r.size(), r[1]);\n"
+                 "    $display(\"%0d %0d\", g.size(), g[1]);\n"
+                 "    $display(\"%0d %0d %0d\", sl.size(), sl[0], sl[2]);\n"
+                 "    $display(\"%0d %0d\", k.size(), k[1]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "2 5\n2 5\n2 7\n2 4 5\n2 5\n2 5\n2 5\n2 5\n3 2 4\n2 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayAssignmentSimulation,
+     AnUnsizedArrayOfAnyScopeTakesTheArrayItIsDeclaredFrom) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("int ua [2] = '{4, 5};\n"
+                       "int ud [] = ua;\n"
+                       "int uq [$] = ua;\n"
+                       "interface bus;\n"
+                       "  int ia [2] = '{6, 7};\n"
+                       "  int id [] = ia;\n"
+                       "endinterface\n"
+                       "program prg;\n"
+                       "  int ra [2] = '{8, 9};\n"
+                       "  int rq [$] = ra;\n"
+                       "  initial $display(\"%0d %0d\", rq.size(), rq[1]);\n"
+                       "endprogram\n"
+                       "module t;\n"
+                       "  int a [2] = '{4, 5};\n"
+                       "  bus b();\n"
+                       "  prg p();\n"
+                       "  function static int in_function();\n"
+                       "    static int sd [] = a;\n"
+                       "    return sd.size() * 10 + sd[1];\n"
+                       "  endfunction\n"
+                       "  task static in_task(output int got);\n"
+                       "    static int sq [$] = a;\n"
+                       "    got = sq.size() * 10 + sq[1];\n"
+                       "  endtask\n"
+                       "  int got;\n"
+                       "  initial begin\n"
+                       "    in_task(got);\n"
+                       "    $display(\"%0d %0d\", ud.size(), ud[1]);\n"
+                       "    $display(\"%0d %0d\", uq.size(), uq[1]);\n"
+                       "    $display(\"%0d %0d\", b.id.size(), b.id[1]);\n"
+                       "    $display(\"%0d %0d\", in_function(), got);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 5\n2 5\n2 7\n25 25\n2 9\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayAssignmentSimulation, AClassPropertyTakesTheArrayItIsDeclaredFrom) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int m [3] = '{1, 2, 3};\n"
+                       "  class C;\n"
+                       "    int ka [2] = '{4, 5};\n"
+                       "    int kd [] = ka;\n"
+                       "    int kq [$] = ka;\n"
+                       "    int km [] = m;\n"
+                       "    static int sa [2] = '{6, 7};\n"
+                       "    static int sd [] = sa;\n"
+                       "    static int sq [$] = sa;\n"
+                       "  endclass\n"
+                       "  C c;\n"
+                       "  initial begin\n"
+                       "    c = new;\n"
+                       "    c.ka[1] = 50;\n"
+                       "    $display(\"%0d %0d\", c.kd.size(), c.kd[1]);\n"
+                       "    $display(\"%0d %0d\", c.kq.size(), c.kq[1]);\n"
+                       "    $display(\"%0d %0d\", c.km.size(), c.km[2]);\n"
+                       "    $display(\"%0d %0d\", C::sd.size(), C::sd[1]);\n"
+                       "    $display(\"%0d %0d\", C::sq.size(), C::sq[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 5\n2 5\n3 3\n2 7\n2 7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayAssignmentSimulation, AnUnsizedParameterTakesAnArrayParameter) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pk;\n"
+                       "  parameter int PA [2] = '{6, 7};\n"
+                       "  parameter int PD [] = PA;\n"
+                       "endpackage\n"
+                       "module t;\n"
+                       "  parameter int A [2] = '{4, 5};\n"
+                       "  parameter int D [] = A;\n"
+                       "  parameter int Q [$] = A;\n"
+                       "  parameter int E = D[1];\n"
+                       "  initial begin\n"
+                       "    $display(\"%0d %0d\", D.size(), D[1]);\n"
+                       "    $display(\"%0d %0d\", Q.size(), Q[1]);\n"
+                       "    $display(\"%0d\", E);\n"
+                       "    $display(\"%0d %0d\", pk::PD.size(), pk::PD[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 5\n2 5\n5\n2 7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayAssignmentSimulation, AClassesUnsizedParameterTakesAnArray) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class B;\n"
+                       "    parameter int A [2] = '{4, 5};\n"
+                       "    parameter int D [] = A;\n"
+                       "    parameter int Q [$] = A;\n"
+                       "    parameter int F = Q[1];\n"
+                       "    parameter int G = D[1];\n"
+                       "    static function void show();\n"
+                       "      $display(\"%0d %0d\", D.size(), D[1]);\n"
+                       "      $display(\"%0d %0d\", Q.size(), Q[1]);\n"
+                       "      $display(\"%0d %0d\", F, G);\n"
+                       "    endfunction\n"
+                       "  endclass\n"
+                       "  class P #(parameter int A [2] = '{6, 7},\n"
+                       "            parameter int D [] = A,\n"
+                       "            parameter int Q [$] = A);\n"
+                       "    static function void show();\n"
+                       "      $display(\"%0d %0d\", D.size(), D[1]);\n"
+                       "      $display(\"%0d %0d\", Q.size(), Q[1]);\n"
+                       "    endfunction\n"
+                       "  endclass\n"
+                       "  initial begin\n"
+                       "    B::show();\n"
+                       "    P#()::show();\n"
+                       "    $display(\"%0d %0d\", P#()::D[1], P#()::Q[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 5\n2 5\n5 5\n2 7\n2 7\n7 7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

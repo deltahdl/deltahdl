@@ -1,486 +1,13 @@
 #include <gtest/gtest.h>
 
-#include <cstddef>
-#include <cstdint>
 #include <string>
-#include <vector>
 
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
-#include "helpers_scheduler.h"
-#include "simulator/lowerer.h"
-#include "simulator/sim_context_types.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(DynamicArrayNewSimulation, NewAllocatesWithSize) {
-  auto v = RunAndGet(
-      "module t;\n"
-      "  int d[];\n"
-      "  int result;\n"
-      "  initial begin\n"
-      "    d = new[4];\n"
-      "    result = d.size();\n"
-      "  end\n"
-      "endmodule\n",
-      "result");
-  EXPECT_EQ(v, 4u);
-}
-
-TEST(DynamicArrayNewSimulation, NewDefaultInitializesElements) {
-  auto v = RunAndGet(
-      "module t;\n"
-      "  int d[];\n"
-      "  int result;\n"
-      "  initial begin\n"
-      "    d = new[3];\n"
-      "    result = d[0];\n"
-      "  end\n"
-      "endmodule\n",
-      "result");
-  EXPECT_EQ(v, 0u);
-}
-
-TEST(DynamicArrayNewSimulation, NewZeroSizeCreatesEmpty) {
-  auto v = RunAndGet(
-      "module t;\n"
-      "  int d[];\n"
-      "  int result;\n"
-      "  initial begin\n"
-      "    d = new[0];\n"
-      "    result = d.size();\n"
-      "  end\n"
-      "endmodule\n",
-      "result");
-  EXPECT_EQ(v, 0u);
-}
-
-TEST(DynamicArrayNewSimulation, NewWithInitCopiesElements) {
-  auto v = RunAndGet(
-      "module t;\n"
-      "  int src[] = '{10, 20, 30};\n"
-      "  int d[];\n"
-      "  int result;\n"
-      "  initial begin\n"
-      "    d = new[3](src);\n"
-      "    result = d[1];\n"
-      "  end\n"
-      "endmodule\n",
-      "result");
-  EXPECT_EQ(v, 20u);
-}
-
-TEST(DynamicArrayNewSimulation, NewWithInitTruncates) {
-  auto v = RunAndGet(
-      "module t;\n"
-      "  int src[] = '{10, 20, 30, 40};\n"
-      "  int d[];\n"
-      "  int result;\n"
-      "  initial begin\n"
-      "    d = new[2](src);\n"
-      "    result = d.size();\n"
-      "  end\n"
-      "endmodule\n",
-      "result");
-  EXPECT_EQ(v, 2u);
-}
-
-TEST(DynamicArrayNewSimulation, NewWithInitTruncatesKeepsLeadingElements) {
-  auto v = RunAndGet(
-      "module t;\n"
-      "  int src[] = '{10, 20, 30, 40};\n"
-      "  int d[];\n"
-      "  int result;\n"
-      "  initial begin\n"
-      "    d = new[2](src);\n"
-      "    result = d[1];\n"
-      "  end\n"
-      "endmodule\n",
-      "result");
-  EXPECT_EQ(v, 20u);
-}
-
-TEST(DynamicArrayNewSimulation, NewWithInitPads) {
-  auto v = RunAndGet(
-      "module t;\n"
-      "  int src[] = '{10, 20};\n"
-      "  int d[];\n"
-      "  int result;\n"
-      "  initial begin\n"
-      "    d = new[5](src);\n"
-      "    result = d[3];\n"
-      "  end\n"
-      "endmodule\n",
-      "result");
-  EXPECT_EQ(v, 0u);
-}
-
-TEST(DynamicArrayNewSimulation, NewWithInitPreservesOnPad) {
-  auto v = RunAndGet(
-      "module t;\n"
-      "  int src[] = '{10, 20};\n"
-      "  int d[];\n"
-      "  int result;\n"
-      "  initial begin\n"
-      "    d = new[5](src);\n"
-      "    result = d[1];\n"
-      "  end\n"
-      "endmodule\n",
-      "result");
-  EXPECT_EQ(v, 20u);
-}
-
-TEST(DynamicArrayNewSimulation, SelfReferenceResize) {
-  auto v = RunAndGet(
-      "module t;\n"
-      "  int d[] = '{1, 2, 3};\n"
-      "  int result;\n"
-      "  initial begin\n"
-      "    d = new[6](d);\n"
-      "    result = d[2];\n"
-      "  end\n"
-      "endmodule\n",
-      "result");
-  EXPECT_EQ(v, 3u);
-}
-
-TEST(DynamicArrayNewSimulation, SelfReferenceResizeNewSize) {
-  auto v = RunAndGet(
-      "module t;\n"
-      "  int d[] = '{1, 2, 3};\n"
-      "  int result;\n"
-      "  initial begin\n"
-      "    d = new[6](d);\n"
-      "    result = d.size();\n"
-      "  end\n"
-      "endmodule\n",
-      "result");
-  EXPECT_EQ(v, 6u);
-}
-
-TEST(DynamicArrayNewSimulation, NewNegativeSizeIsError) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  int d[];\n"
-      "  int n;\n"
-      "  initial begin\n"
-      "    n = -1;\n"
-      "    d = new[n];\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "dynamic array new[] size is negative", 6,
-                            "7.5.1"));
-}
-
-TEST(DynamicArrayNewSimulation, SelfReferenceResizePadZero) {
-  auto v = RunAndGet(
-      "module t;\n"
-      "  int d[] = '{1, 2, 3};\n"
-      "  int result;\n"
-      "  initial begin\n"
-      "    d = new[6](d);\n"
-      "    result = d[4];\n"
-      "  end\n"
-      "endmodule\n",
-      "result");
-  EXPECT_EQ(v, 0u);
-}
-
-TEST(DynamicArrayNewSimulation, NewSizeFromParameter) {
-  auto v = RunAndGet(
-      "module t;\n"
-      "  parameter int N = 3;\n"
-      "  int d[];\n"
-      "  int result;\n"
-      "  initial begin\n"
-      "    d = new[N];\n"
-      "    result = d.size();\n"
-      "  end\n"
-      "endmodule\n",
-      "result");
-  EXPECT_EQ(v, 3u);
-}
-
-TEST(DynamicArrayNewSimulation, NewNonIntElementTypeCopiesElements) {
-  auto v = RunAndGet(
-      "module t;\n"
-      "  logic [7:0] src[] = '{8'hAA, 8'hBB, 8'hCC};\n"
-      "  logic [7:0] d[];\n"
-      "  int result;\n"
-      "  initial begin\n"
-      "    d = new[2](src);\n"
-      "    result = d[1];\n"
-      "  end\n"
-      "endmodule\n",
-      "result");
-  EXPECT_EQ(v, 0xBBu);
-}
-
-TEST(DynamicArrayNewSimulation, DeclNewSizesArray) {
-  auto v = RunAndGet(
-      "module t;\n"
-      "  int d[] = new[4];\n"
-      "  int result;\n"
-      "  initial result = d.size();\n"
-      "endmodule\n",
-      "result");
-  EXPECT_EQ(v, 4u);
-}
-
-TEST(DynamicArrayNewSimulation, DeclNewDefaultInitializesElements) {
-  auto v = RunAndGet(
-      "module t;\n"
-      "  int d[] = new[4];\n"
-      "  int result;\n"
-      "  initial result = d[2];\n"
-      "endmodule\n",
-      "result");
-  EXPECT_EQ(v, 0u);
-}
-
-TEST(DynamicArrayNewSimulation, DeclNewWithInitCopiesElements) {
-  auto v = RunAndGet(
-      "module t;\n"
-      "  int src[] = '{10, 20, 30};\n"
-      "  int d[] = new[3](src);\n"
-      "  int result;\n"
-      "  initial result = d[1];\n"
-      "endmodule\n",
-      "result");
-  EXPECT_EQ(v, 20u);
-}
-
-TEST(DynamicArrayNewSimulation, DeclNewNegativeSizeIsError) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  int d[] = new[-1];\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "dynamic array new[] size is negative", 2,
-                            "7.5.1"));
-}
-
-TEST(DynamicArrayNewSimulation, ProceduralNegativeSizeNames7_5_1) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  int d[];\n"
-      "  int n;\n"
-      "  initial begin\n"
-      "    n = -3;\n"
-      "    d = new[n];\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "dynamic array new[] size is negative", 6,
-                            "7.5.1"));
-}
-
-TEST(DynamicArrayNewSimulation, DeclNegativeSizeNames7_5_1) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  int d[] = new[-2];\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "dynamic array new[] size is negative", 2,
-                            "7.5.1"));
-}
-
-void ExpectDefaultElementsOwnWords(const QueueObject* q, size_t n) {
-  ASSERT_NE(q, nullptr);
-  ASSERT_EQ(q->elements.size(), n);
-  for (size_t i = 0; i < n; ++i) {
-    SCOPED_TRACE(testing::Message() << "element " << i);
-    ASSERT_NE(q->elements[i].words, nullptr);
-    EXPECT_EQ(q->elements[i].ToUint64(), 0u);
-    for (size_t j = 0; j < i; ++j)
-      EXPECT_NE(q->elements[i].words, q->elements[j].words)
-          << "shares a buffer with element " << j;
-  }
-}
-
-void ExpectElementsCopiedOwningWords(const QueueObject* src,
-                                     const QueueObject* dst,
-                                     const std::vector<uint64_t>& expected) {
-  ASSERT_NE(src, nullptr);
-  ASSERT_NE(dst, nullptr);
-  ASSERT_EQ(src->elements.size(), expected.size());
-  ASSERT_EQ(dst->elements.size(), expected.size());
-  for (size_t i = 0; i < expected.size(); ++i) {
-    SCOPED_TRACE(testing::Message() << "element " << i);
-    ASSERT_NO_FATAL_FAILURE(
-        ExpectOwnWordsCopy(src->elements[i], dst->elements[i]));
-    EXPECT_EQ(dst->elements[i].ToUint64(), expected[i]);
-  }
-}
-
-TEST(DynamicArrayNewSimulation, NewWithoutInitGivesEachElementItsOwnWords) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  int d[];\n"
-      "  initial d = new[3];\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  EXPECT_FALSE(f.has_errors);
-  LowerAndRun(design, f);
-  ASSERT_NO_FATAL_FAILURE(
-      ExpectDefaultElementsOwnWords(f.ctx.FindQueue("d"), 3u));
-}
-
-TEST(DynamicArrayNewSimulation, NewWithInitGivesDestinationItsOwnWords) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  int s[];\n"
-      "  int d[];\n"
-      "  initial begin\n"
-      "    s = new[2];\n"
-      "    s[0] = 32'h1234_5678;\n"
-      "    s[1] = 32'h0BAD_F00D;\n"
-      "    d = new[2](s);\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  EXPECT_FALSE(f.has_errors);
-  LowerAndRun(design, f);
-  ASSERT_NO_FATAL_FAILURE(ExpectElementsCopiedOwningWords(
-      f.ctx.FindQueue("s"), f.ctx.FindQueue("d"), {0x12345678u, 0x0BADF00Du}));
-}
-
-TEST(DynamicArrayNewSimulation, DeclNewWithoutInitGivesEachElementItsOwnWords) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  int d[] = new[3];\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  EXPECT_FALSE(f.has_errors);
-  LowerAndRun(design, f);
-  ASSERT_NO_FATAL_FAILURE(
-      ExpectDefaultElementsOwnWords(f.ctx.FindQueue("d"), 3u));
-}
-
-TEST(DynamicArrayNewSimulation, DeclNewWithInitGivesDestinationItsOwnWords) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  int s[] = '{32'h1234_5678, 32'h0BAD_F00D};\n"
-      "  int d[] = new[2](s);\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  EXPECT_FALSE(f.has_errors);
-  LowerAndRun(design, f);
-  ASSERT_NO_FATAL_FAILURE(ExpectElementsCopiedOwningWords(
-      f.ctx.FindQueue("s"), f.ctx.FindQueue("d"), {0x12345678u, 0x0BADF00Du}));
-}
-
-TEST(DynamicArrayNewSimulation, NewCopiesAFixedArrayInitializer) {
-  SimFixture f;
-  std::string out = RunCapture(
-      "module t;\n"
-      "  int isrc[3] = '{5, 6, 7};\n"
-      "  int a[], b[], c[];\n"
-      "  initial begin\n"
-      "    a = new[3](isrc); b = new[2](isrc); c = new[4](isrc);\n"
-      "    $display(\"%0d %0d %0d %0d %0d %0d\", a[0], a[2], b.size(),\n"
-      "             b[1], c[2], c[3]);\n"
-      "    c = new[4];\n"
-      "    $display(\"%0d %0d\", c.size(), c[0]);\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  EXPECT_EQ(out, "5 7 2 6 7 0\n4 0\n");
-}
-
-TEST(DynamicArrayNewSimulation, NewFillsA4StateArrayWithX) {
-  SimFixture f;
-  std::string out = RunCapture(
-      "class C;\n"
-      "  logic [3:0] lda[];\n"
-      "  bit [3:0] bda[];\n"
-      "  function void init(); lda = new[2]; bda = new[2]; endfunction\n"
-      "endclass\n"
-      "module t;\n"
-      "  logic [3:0] lda[];\n"
-      "  bit [3:0] bda[];\n"
-      "  C c = new;\n"
-      "  initial begin\n"
-      "    lda = new[2]; bda = new[2]; c.init();\n"
-      "    $display(\"%b %0d %0d %b %0d %0d\", lda[1], $isunknown(lda),\n"
-      "             $isunknown(bda), c.lda[0], $isunknown(c.lda),\n"
-      "             $isunknown(c.bda));\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  EXPECT_EQ(out, "xxxx 1 0 xxxx 1 0\n");
-}
-
-TEST(DynamicArrayNewSimulation, SelectWithinAnElementReadsItsBits) {
-  SimFixture f;
-  std::string out = RunCapture(
-      "module t;\n"
-      "  logic [7:0] d [];\n"
-      "  logic [7:0] fd [2][];\n"
-      "  initial begin\n"
-      "    d = new[2];\n"
-      "    d[1] = 8'h9A;\n"
-      "    fd[1] = new[1];\n"
-      "    fd[1][0] = 8'h6C;\n"
-      "    $display(\"%b %b %b %h %b %b %b\", d[1][3], d[1][2], d[5][3],\n"
-      "             d[1][7:4], fd[1][0][3], fd[1][0][4], fd[1][3][3]);\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  EXPECT_EQ(out, "1 0 x 9 1 0 x\n");
-}
-
-TEST(DynamicArrayNewSimulation, NewSizesADynamicSubarrayOfAFixedArray) {
-  SimFixture f;
-  std::string out = RunCapture(
-      "module t;\n"
-      "  int arr[2][][];\n"
-      "  initial begin\n"
-      "    arr[0] = new[4];\n"
-      "    arr[0][0] = new[2];\n"
-      "    arr[0][0][1] = 77;\n"
-      "    $display(\"%0d %0d %0d %0d %0d\", arr[0].size(), arr[0][0].size(),\n"
-      "             arr[0][0][1], arr[0][1].size(), arr[1].size());\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  EXPECT_EQ(out, "4 2 77 0 0\n");
-}
 
 TEST(DynamicArrayNewSimulation,
      NewSizesADynamicArrayOfFixedArraysInAFixedArray) {
@@ -610,7 +137,7 @@ TEST(DynamicArrayNewSimulation, SizeIsEvaluatedBeforeTheInitializer) {
       "fg 2\n");
 }
 
-TEST(DynamicArrayNewSimulation, DISABLED_DeclarationSizeFromAFunctionCall) {
+TEST(DynamicArrayNewSimulation, DeclarationSizeFromAFunctionCall) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
                        "  string log; int src [3] = '{4, 5, 6};\n"
@@ -625,7 +152,7 @@ TEST(DynamicArrayNewSimulation, DISABLED_DeclarationSizeFromAFunctionCall) {
 }
 
 TEST(DynamicArrayNewSimulation,
-     DISABLED_InitializerFromAFunctionCallOrADeclarationPattern) {
+     InitializerFromAFunctionCallOrADeclarationPattern) {
   SimFixture f;
   EXPECT_EQ(
       RunCapture("module t;\n"
@@ -979,6 +506,112 @@ TEST(DynamicArrayNewSimulation,
           f),
       "2 7 8\n"
       "4 4 6 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DynamicArrayNewSimulation, ADeclarationsNewCopiesTheArrayACallReturns) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package p;\n"
+          "  typedef int a3_t [3];\n"
+          "  function automatic a3_t g(); return '{4, 5, 6}; endfunction\n"
+          "  int pd [] = new[2](g());\n"
+          "endpackage\n"
+          "module t;\n"
+          "  typedef int b3_t [3];\n"
+          "  typedef int dyn_t [];\n"
+          "  typedef int que_t [$];\n"
+          "  function automatic b3_t g(); return '{7, 8, 9}; endfunction\n"
+          "  function automatic dyn_t h(); return '{1, 2}; endfunction\n"
+          "  function automatic que_t k(); return '{3, 4, 5}; endfunction\n"
+          "  int cut [] = new[2](g());\n"
+          "  int grown [] = new[3](h());\n"
+          "  int lone [] = new[1](k());\n"
+          "  function automatic int held();\n"
+          "    int ld [] = new[2](g());\n"
+          "    return ld.size() * 100 + ld[0] * 10 + ld[1];\n"
+          "  endfunction\n"
+          "  initial begin\n"
+          "    $display(\"%0d %0d\", p::pd.size(), p::pd[1]);\n"
+          "    $display(\"%0d %0d %0d\", cut.size(), cut[0], cut[1]);\n"
+          "    $display(\"%0d %0d %0d\", grown.size(), grown[1], grown[2]);\n"
+          "    $display(\"%0d %0d %0d\", lone.size(), lone[0], held());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "2 5\n"
+      "2 7 8\n"
+      "3 2 0\n"
+      "1 3 278\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DynamicArrayNewSimulation, AClassPropertysNewCopiesTheArrayACallReturns) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  typedef int a3_t [3];\n"
+          "  typedef string s2_t [2];\n"
+          "  typedef real r2_t [2];\n"
+          "  function automatic a3_t g(); return '{4, 5, 6}; endfunction\n"
+          "  function automatic s2_t w();\n"
+          "    return '{\"ab\", \"longer than eight\"};\n"
+          "  endfunction\n"
+          "  function automatic r2_t v(); return '{1.5, 2.5}; endfunction\n"
+          "  class C;\n"
+          "    int kd [] = new[2](g());\n"
+          "    int kp [] = new[4](a3_t'{7, 8, 9});\n"
+          "    string ks [] = new[3](w());\n"
+          "    real kr [] = new[2](v());\n"
+          "    static int sd [] = new[2](g());\n"
+          "  endclass\n"
+          "  C c;\n"
+          "  initial begin\n"
+          "    c = new;\n"
+          "    $display(\"%0d %0d\", c.kd.size(), c.kd[1]);\n"
+          "    $display(\"%0d %0d %0d\", c.kp.size(), c.kp[2], c.kp[3]);\n"
+          "    $display(\"%0d [%s] [%s]\", c.ks.size(), c.ks[1], c.ks[2]);\n"
+          "    $display(\"%0d %0.1f\", c.kr.size(), c.kr[1]);\n"
+          "    $display(\"%0d %0d\", C::sd.size(), C::sd[1]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "2 5\n"
+      "4 9 0\n"
+      "3 [longer than eight] []\n"
+      "2 2.5\n"
+      "2 5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DynamicArrayNewSimulation,
+     ADeclarationsNewCopiesASliceAMemberOrTheArrayAConditionChooses) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  typedef struct { int n; int v [3]; } s_t;\n"
+                 "  int src [5] = '{1, 2, 3, 4, 5};\n"
+                 "  s_t s = '{9, '{6, 7, 8}};\n"
+                 "  int a [2] = '{10, 11}, b [2] = '{12, 13};\n"
+                 "  bit on = 1, off = 0;\n"
+                 "  int sl [] = new[2](src[1:3]);\n"
+                 "  int mb [] = new[4](s.v);\n"
+                 "  int yes [] = new[2](on ? a : b);\n"
+                 "  int no [] = new[3](off ? a : b);\n"
+                 "  initial begin\n"
+                 "    $display(\"%0d %0d %0d\", sl.size(), sl[0], sl[1]);\n"
+                 "    $display(\"%0d %0d %0d\", mb.size(), mb[2], mb[3]);\n"
+                 "    $display(\"%0d %0d %0d\", yes.size(), yes[0], yes[1]);\n"
+                 "    $display(\"%0d %0d %0d\", no.size(), no[1], no[2]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "2 2 3\n"
+      "4 8 0\n"
+      "2 10 11\n"
+      "3 13 0\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 

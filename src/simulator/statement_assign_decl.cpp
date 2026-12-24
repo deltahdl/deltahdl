@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "common/arena.h"
+#include "common/source_loc.h"
 #include "common/types.h"
 #include "elaborator/queue_dim.h"
 #include "elaborator/type_eval.h"
@@ -190,18 +191,40 @@ static bool CreateBlockDynArray(const Stmt* stmt, uint32_t elem_width,
   return true;
 }
 
-void AssignDeclAggregateInit(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  if (stmt->var_init == nullptr || stmt->var_unpacked_dims.empty()) return;
+static void AssignToNamed(std::string_view name, const SourceRange& range,
+                          const Expr* value, SimContext& ctx, Arena& arena) {
   auto* target = arena.Create<Expr>();
   target->kind = ExprKind::kIdentifier;
-  target->range = stmt->range;
-  target->text = stmt->var_name;
+  target->range = range;
+  target->text = name;
   auto* assign = arena.Create<Stmt>();
   assign->kind = StmtKind::kBlockingAssign;
-  assign->range = stmt->range;
+  assign->range = range;
   assign->lhs = target;
-  assign->rhs = stmt->var_init;
+  assign->rhs = const_cast<Expr*>(value);
   ExecImmediateBlockingAssign(assign, ctx, arena);
+}
+
+void AssignDeclAggregateInit(const Stmt* stmt, SimContext& ctx, Arena& arena) {
+  if (stmt->var_init == nullptr || stmt->var_unpacked_dims.empty()) return;
+  AssignToNamed(stmt->var_name, stmt->range, stmt->var_init, ctx, arena);
+}
+
+QueueObject* QueueAssigned(const QueueObject& like, const Expr* value,
+                           SimContext& ctx, Arena& arena) {
+  static constexpr std::string_view kStandIn = "array value";
+  ctx.PushScope();
+  QueueObject* taken =
+      ctx.CreateQueue(kStandIn, like.elem_width, -1, like.is_4state);
+  *taken = like;
+  taken->max_size = -1;
+  taken->elements.clear();
+  taken->element_ids.clear();
+  taken->element_queues.clear();
+  taken->element_drives.clear();
+  AssignToNamed(kStandIn, value->range, value, ctx, arena);
+  ctx.PopScope();
+  return taken;
 }
 
 void CreateDeclAggregate(const Stmt* stmt, uint32_t elem_width, SimContext& ctx,

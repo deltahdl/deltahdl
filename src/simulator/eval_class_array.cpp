@@ -580,12 +580,23 @@ static bool EvalArrayNewSize(const Expr* array_new, SimContext& ctx,
   return true;
 }
 
+std::vector<Logic4Vec> ElementsForUnsized(
+    const ClassTypeInfo::PropertyInfo& prop, const Expr* value, SimContext& ctx,
+    Arena& arena) {
+  QueueObject like;
+  like.elem_width = prop.is_string ? 0 : prop.width;
+  like.is_4state = prop.is_4state;
+  like.is_signed = prop.is_signed;
+  if (prop.is_string) like.element_kind = ElementKind::kString;
+  if (prop.is_real) like.element_kind = ElementKind::kReal;
+  return QueueAssigned(like, value, ctx, arena)->elements;
+}
+
 static void FillByArrayNew(const ClassArrayRef& dst, const Expr* array_new,
                            SimContext& ctx, Arena& arena) {
   std::vector<Logic4Vec> values;
-  if (array_new->args.size() > 1 &&
-      !ClassArrayLeafValues(array_new->args[1], ctx, arena, values))
-    CollectQueueElements(array_new->args[1], ctx, arena, values);
+  if (array_new->args.size() > 1)
+    values = ElementsForUnsized(*dst.prop, array_new->args[1], ctx, arena);
   ResizeClassArray(dst, dst.size, ctx, arena);
   for (uint32_t i = 0; i < dst.size && i < values.size(); ++i)
     StoreClassArrayElement(dst, i, values[i], ctx, arena);
@@ -806,6 +817,11 @@ bool InitClassArray(const ClassArrayRef& ref, const Expr* init, SimContext& ctx,
     ClassArrayRef sized = ref;
     if (EvalArrayNewSize(init, ctx, arena, sized.size))
       FillByArrayNew(sized, init, ctx, arena);
+    return true;
+  }
+  if (ref.prop->is_dynamic) {
+    StoreClassArrayLeafValues(
+        ref, ElementsForUnsized(*ref.prop, init, ctx, arena), ctx, arena);
     return true;
   }
   std::vector<Logic4Vec> elems;

@@ -98,6 +98,10 @@ void StoreClassArrayLeafValues(ClassArrayRef dst,
                                const std::vector<Logic4Vec>& elems,
                                SimContext& ctx, Arena& arena);
 
+std::vector<Logic4Vec> ElementsForUnsized(
+    const ClassTypeInfo::PropertyInfo& prop, const Expr* value, SimContext& ctx,
+    Arena& arena);
+
 bool InitClassArray(const ClassArrayRef& ref, const Expr* init, SimContext& ctx,
                     Arena& arena);
 
