@@ -203,61 +203,7 @@ jobs:
               build/src/libdeltahdl.so "$RUNNER_TEMP/mapped.json" \
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
-  assert-cpp-definition-is-used-in-lib-cpp-report:
-    needs: assert-cpp-definition-is-used-in-lib-cpp-scan
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Install the newest Python
-        uses: actions/setup-python@v7
-        with:
-          check-latest: true
-          python-version: '3.x'
-      - name: Restore pip cache
-        uses: actions/cache@v6
-        with:
-          key: >-
-            pip-${{ github.job }}-${{
-            hashFiles('.github/workflows/deltahdl.yml') }}
-          path: ~/.cache/pip
-          restore-keys: |
-            pip-${{ github.job }}-
-      - name: Install assert-cpp-definition-is-used
-        run: pip install assert-cpp-definition-is-used
-      - name: Download every shard's scan
-        uses: actions/download-artifact@v8
-        with:
-          path: lib-cpp-definition-shards
-          pattern: lib-cpp-definition-scan-shard-*
-      - name: Unpack every shard's scan and join the unit scans they kept
-        run: |
-          for archive in lib-cpp-definition-shards/*/shard.tar.zst
-          do
-            tar --zstd -xf "$archive"
-            rm "$archive"
-          done
-          ls -l scan-*.json
-          find lib-cpp-definition-cache/units -name '*.json' | wc -l
-          find lib-cpp-definition-cache/parts -name '*.json' | wc -l
-      - name: Keep the unit scans for later runs
-        uses: actions/cache/save@v6
-        with:
-          key: lib-cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
-          path: lib-cpp-definition-cache
-      - name: Assert every lib/cpp definition is reached from a test
-        run: >-
-          assert-cpp-definition-is-used
-          --verbose
-          --jobs "$(( $(nproc) - 1 ))"
-          --root main
-          --root OutsideUseProofLibraryAnswer
-          --sources lib/cpp
-          --sources src
-          --sources test
-          lib/cpp
-          --merge scan-*.json
-  assert-cpp-definition-is-used-in-lib-cpp-scan:
-    name: assert-cpp-definition-is-used-in-lib-cpp-scan-shard-${{ matrix.shard }}
+  assert-cpp-definition-is-used-in-lib-cpp:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -289,16 +235,15 @@ jobs:
             pip-${{ github.job }}-
       - name: Install assert-cpp-definition-is-used
         run: pip install assert-cpp-definition-is-used
-      - name: Restore the unit scans earlier runs kept
+      - id: scans
+        name: Restore the unit scans earlier runs kept
         uses: actions/cache/restore@v6
         with:
           key: lib-cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
           path: lib-cpp-definition-cache
           restore-keys: |
             lib-cpp-definition-cache-
-      - name: >-
-          Scan the shard's units (shard ${{ matrix.shard }}/${{
-          strategy.job-total }})
+      - name: Assert every lib/cpp definition is reached from a test
         run: >-
           assert-cpp-definition-is-used
           --verbose
@@ -310,96 +255,15 @@ jobs:
           --sources lib/cpp
           --sources src
           --sources test
-          --shard ${{ matrix.shard }}/${{ strategy.job-total }}
           --cache lib-cpp-definition-cache
-          --save scan-${{ matrix.shard }}.json
           lib/cpp
-      - name: Pack the shard's scan
-        run: >-
-          tar -I "zstd -T$(( $(nproc) - 1 ))" -cf shard.tar.zst
-          scan-${{ matrix.shard }}.json lib-cpp-definition-cache
-      - name: Upload the shard's scan
-        uses: actions/upload-artifact@v7
-        with:
-          compression-level: 0
-          if-no-files-found: error
-          name: lib-cpp-definition-scan-shard-${{ matrix.shard }}
-          path: shard.tar.zst
-          retention-days: 1
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-  assert-cpp-definition-is-used-in-src-report:
-    needs: assert-cpp-definition-is-used-in-src-scan
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Install the newest Python
-        uses: actions/setup-python@v7
-        with:
-          check-latest: true
-          python-version: '3.x'
-      - name: Restore pip cache
-        uses: actions/cache@v6
-        with:
-          key: >-
-            pip-${{ github.job }}-${{
-            hashFiles('.github/workflows/deltahdl.yml') }}
-          path: ~/.cache/pip
-          restore-keys: |
-            pip-${{ github.job }}-
-      - name: Install assert-cpp-definition-is-used
-        run: pip install assert-cpp-definition-is-used
-      - name: Download every shard's scan
-        uses: actions/download-artifact@v8
-        with:
-          path: src-definition-shards
-          pattern: src-definition-scan-shard-*
-      - name: Unpack every shard's scan and join the unit scans they kept
-        run: |
-          for archive in src-definition-shards/*/shard.tar.zst
-          do
-            tar --zstd -xf "$archive"
-            rm "$archive"
-          done
-          ls -l scan-*.json
-          find cpp-definition-cache/units -name '*.json' | wc -l
-          find cpp-definition-cache/parts -name '*.json' | wc -l
-      - name: Keep the unit scans for later runs
+      - if: ${{ always() && steps.scans.outputs.cache-primary-key != '' }}
+        name: Keep the unit scans for later runs
         uses: actions/cache/save@v6
         with:
-          key: cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
-          path: cpp-definition-cache
-      - name: Assert every src definition is reached from main or the C interface
-        run: >-
-          assert-cpp-definition-is-used
-          --verbose
-          --jobs "$(( $(nproc) - 1 ))"
-          --roots-declared-in src/simulator/vpi_user.h
-          --roots-declared-in src/simulator/sv_vpi_user.h
-          --roots-declared-in src/simulator/svdpi.h
-          --roots-declared-in src/simulator/svdpi_sv31a.h
-          --roots-declared-in src/simulator/vpi_compatibility_routines.h
-          --exclude src/simulator/vpi_user.h,src/simulator/sv_vpi_user.h,src/simulator/vpi_compatibility.h,src/simulator/svdpi.h,src/simulator/svdpi_src.h,src/simulator/svdpi_sv31a.h
-          src
-          --merge scan-*.json
-  assert-cpp-definition-is-used-in-src-scan:
-    name: assert-cpp-definition-is-used-in-src-scan-shard-${{ matrix.shard }}
+          key: ${{ steps.scans.outputs.cache-primary-key }}
+          path: lib-cpp-definition-cache
+  assert-cpp-definition-is-used-in-src:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -430,16 +294,15 @@ jobs:
             pip-${{ github.job }}-
       - name: Install assert-cpp-definition-is-used
         run: pip install assert-cpp-definition-is-used
-      - name: Restore the unit scans earlier runs kept
+      - id: scans
+        name: Restore the unit scans earlier runs kept
         uses: actions/cache/restore@v6
         with:
           key: cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
           path: cpp-definition-cache
           restore-keys: |
             cpp-definition-cache-
-      - name: >-
-          Scan the shard's units (shard ${{ matrix.shard }}/${{
-          strategy.job-total }})
+      - name: Assert every src definition is reached from main or the C interface
         run: >-
           assert-cpp-definition-is-used
           --verbose
@@ -452,40 +315,14 @@ jobs:
           --roots-declared-in src/simulator/svdpi_sv31a.h
           --roots-declared-in src/simulator/vpi_compatibility_routines.h
           --exclude src/simulator/vpi_user.h,src/simulator/sv_vpi_user.h,src/simulator/vpi_compatibility.h,src/simulator/svdpi.h,src/simulator/svdpi_src.h,src/simulator/svdpi_sv31a.h
-          --shard ${{ matrix.shard }}/${{ strategy.job-total }}
           --cache cpp-definition-cache
-          --save scan-${{ matrix.shard }}.json
           src
-      - name: Pack the shard's scan
-        run: >-
-          tar -I "zstd -T$(( $(nproc) - 1 ))" -cf shard.tar.zst
-          scan-${{ matrix.shard }}.json cpp-definition-cache
-      - name: Upload the shard's scan
-        uses: actions/upload-artifact@v7
+      - if: ${{ always() && steps.scans.outputs.cache-primary-key != '' }}
+        name: Keep the unit scans for later runs
+        uses: actions/cache/save@v6
         with:
-          compression-level: 0
-          if-no-files-found: error
-          name: src-definition-scan-shard-${{ matrix.shard }}
-          path: shard.tar.zst
-          retention-days: 1
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
+          key: ${{ steps.scans.outputs.cache-primary-key }}
+          path: cpp-definition-cache
   assert-every-dataclass-field-is-read:
     runs-on: ubuntu-latest
     steps:
@@ -1598,19 +1435,6 @@ jobs:
           - '01'
           - '02'
           - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
   assert-unit-tests-are-unit-tests-in-assert-coverage-of-each-tier:
     if: >-
       !cancelled()
@@ -1878,19 +1702,6 @@ jobs:
           - '01'
           - '02'
           - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
   build-unit-tests-for-coverage:
     env:
       CCACHE_COMPRESSLEVEL: '10'
@@ -2005,19 +1816,6 @@ jobs:
           - '01'
           - '02'
           - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
   cache-googletest:
     outputs:
       archive-sha256: ${{ steps.googletest.outputs.sha256 }}
@@ -2177,12 +1975,7 @@ jobs:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
     name: compile-libdeltahdl-for-coverage-testing-shard-${{ matrix.shard }}
-    needs:
-      - assert-cpp-definition-is-used-in-lib-cpp-report
-      - assert-cpp-definition-is-used-in-src-report
-      - cache-googletest
-      - lint-src-with-clang-tidy
-      - lint-tests-with-clang-tidy
+    needs: cache-googletest
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
     runs-on: ubuntu-latest
@@ -2285,12 +2078,6 @@ jobs:
           - '08'
           - '09'
           - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
   copy-paste-src:
     runs-on: ubuntu-latest
     steps:
@@ -2743,7 +2530,6 @@ jobs:
   lint-src-with-clang-tidy:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
-    name: lint-src-with-clang-tidy-shard-${{ matrix.shard }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -2768,13 +2554,11 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           key: >-
-            ctcache-src-shard-${{ matrix.shard }}-${{
+            ctcache-src-${{
             hashFiles('etc/clang_tidy/src.yml') }}-${{
             github.sha }}
           path: .ctcache
           restore-keys: |
-            ctcache-src-shard-${{ matrix.shard }}-${{
-              hashFiles('etc/clang_tidy/src.yml') }}-
             ctcache-src-${{
               hashFiles('etc/clang_tidy/src.yml') }}-
       - name: Generate compile_commands.json
@@ -2783,24 +2567,16 @@ jobs:
             -DBUILD_TESTING=OFF \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      - name: Write a compile command for each of the shard's source files
+      - name: Write a compile command for each source file
         run: |
           mkdir -p build/tidy
-          jq -r '.[] | .file | select((test("/test/") | not)
-                                      and test("\\.cpp$"))' \
-            build/compile_commands.json \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE" > "$RUNNER_TEMP/shard-files"
-          jq --rawfile files "$RUNNER_TEMP/shard-files" '
-              ($files | split("\n") | map(select(. != ""))
-                | map({key: ., value: true}) | from_entries) as $chosen
-              | [.[] | select($chosen[.file])]' \
+          jq '[.[] | select(.file | (test("/test/") | not)
+                                    and test("\\.cpp$"))]' \
             build/compile_commands.json > build/tidy/compile_commands.json
           count=$(jq length build/tidy/compile_commands.json)
           echo "${count}"
           if [ "${count}" -eq 0 ]; then
-            echo "::error::shard ${{ matrix.shard }} holds no source file" \
-              "of src to lint"
+            echo "::error::src holds no source file to lint"
             exit 1
           fi
       - name: Run clang-tidy (src)
@@ -2818,28 +2594,9 @@ jobs:
         with:
           key: ${{ steps.ctcache.outputs.cache-primary-key }}
           path: .ctcache
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '00'
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
   lint-tests-with-clang-tidy:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
-    name: lint-tests-with-clang-tidy-shard-${{ matrix.shard }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -2868,13 +2625,11 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           key: >-
-            ctcache-test-shard-${{ matrix.shard }}-${{
+            ctcache-test-${{
             hashFiles('etc/clang_tidy/test_src.yml') }}-${{
             github.sha }}
           path: .ctcache
           restore-keys: |
-            ctcache-test-shard-${{ matrix.shard }}-${{
-              hashFiles('etc/clang_tidy/test_src.yml') }}-
             ctcache-test-${{
               hashFiles('etc/clang_tidy/test_src.yml') }}-
       - name: Resolve googletest
@@ -2884,24 +2639,16 @@ jobs:
           cmake -B build \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      - name: Write a compile command for each of the shard's test files
+      - name: Write a compile command for each test file
         run: |
           mkdir -p build/tidy
-          jq -r '.[] | .file | select(test(
-                "/(test/src/(unit|integration)|lib/cpp/test_case_markers)/.*\\.cpp$"))' \
-            build/compile_commands.json \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE" > "$RUNNER_TEMP/shard-files"
-          jq --rawfile files "$RUNNER_TEMP/shard-files" '
-              ($files | split("\n") | map(select(. != ""))
-                | map({key: ., value: true}) | from_entries) as $chosen
-              | [.[] | select($chosen[.file])]' \
+          jq '[.[] | select(.file | test(
+                "/(test/src/(unit|integration)|lib/cpp/test_case_markers)/.*\\.cpp$"))]' \
             build/compile_commands.json > build/tidy/compile_commands.json
           count=$(jq length build/tidy/compile_commands.json)
           echo "${count}"
           if [ "${count}" -eq 0 ]; then
-            echo "::error::shard ${{ matrix.shard }} holds no test file" \
-              "of test/src or lib/cpp to lint"
+            echo "::error::test/src and lib/cpp hold no test file to lint"
             exit 1
           fi
       - name: Write clang-tidy's version
@@ -2911,13 +2658,11 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           key: >-
-            unit-results-tidy-test-shard-${{ matrix.shard }}-${{
+            unit-results-tidy-test-${{
             hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
             github.sha }}
           path: .unit-results
           restore-keys: |
-            unit-results-tidy-test-shard-${{ matrix.shard }}-${{
-              hashFiles('.github/actions/select-changed-units/action.yml') }}-
             unit-results-tidy-test-${{
               hashFiles('.github/actions/select-changed-units/action.yml') }}-
       - id: select
@@ -2960,24 +2705,6 @@ jobs:
         with:
           key: ${{ steps.entries.outputs.cache-primary-key }}
           path: .unit-results
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '00'
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
   mypy-src:
     runs-on: ubuntu-latest
     steps:
@@ -3032,10 +2759,14 @@ jobs:
   prune-ccache:
     if: always() && github.ref_name == 'main'
     needs:
+      - assert-cpp-definition-is-used-in-lib-cpp
+      - assert-cpp-definition-is-used-in-src
       - build-integration-tests-for-coverage
       - build-unit-tests-for-coverage
       - clang-include-cleaner-headers
       - determine-testing-tier-of-source-code
+      - lint-src-with-clang-tidy
+      - lint-tests-with-clang-tidy
     permissions:
       actions: write
       contents: read
@@ -3064,8 +2795,8 @@ jobs:
   prune-pip-caches:
     if: always() && github.ref_name == 'main'
     needs:
-      - assert-cpp-definition-is-used-in-lib-cpp-report
-      - assert-cpp-definition-is-used-in-src-report
+      - assert-cpp-definition-is-used-in-lib-cpp
+      - assert-cpp-definition-is-used-in-src
       - assert-every-dataclass-field-is-read
       - assert-no-comments
       - assert-no-inline-directives
@@ -3409,19 +3140,6 @@ jobs:
           - '01'
           - '02'
           - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
   summarize-commits:
     if: github.event_name == 'push'
     permissions:

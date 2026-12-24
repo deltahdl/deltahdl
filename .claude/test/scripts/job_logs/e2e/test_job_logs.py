@@ -2,7 +2,7 @@ from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
 
-DEFINITIONS = "assert-cpp-definition-is-used-in-src-report"
+DEFINITIONS = "assert-cpp-definition-is-used-in-src"
 
 
 def test_each_finding_of_the_definition_job_is_named_as_stopping_the_next_push(

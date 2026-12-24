@@ -10,7 +10,7 @@ import judge_run
 
 SHA = "a" * 40
 UNIT = judge_run.TIERS[0]
-DEFINITION = "assert-cpp-definition-is-used-in-src-report"
+DEFINITION = "assert-cpp-definition-is-used-in-src"
 TEST = "run-unit-tests-for-coverage"
 RUNS = ({"databaseId": 7}, {"databaseId": 8})
 FIRST = "b" * 40
@@ -456,10 +456,10 @@ def printed_test(name: str, ending: str) -> list[str]:
     [
         ("build", "failure", ["##[error]bad"], [("build", "build", "the job failed in deltahdl")]),
         (
-            "assert-cpp-definition-is-used-in-lib-cpp-scan-shard-00",
+            "assert-cpp-definition-is-used-in-lib-cpp",
             "failure",
             [f"  Dead: {DEAD_ALIAS}", "##[error]Process completed with exit code 1."],
-            [("assert-cpp-definition-is-used-in-lib-cpp-scan-shard-00", "p_t", DEAD_ALIAS)],
+            [("assert-cpp-definition-is-used-in-lib-cpp", "p_t", DEAD_ALIAS)],
         ),
         (
             TEST,

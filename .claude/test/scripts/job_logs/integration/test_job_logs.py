@@ -7,7 +7,7 @@ import job_logs
 import judge_run
 
 SHA = "a" * 40
-DEFINITIONS = "assert-cpp-definition-is-used-in-src-report"
+DEFINITIONS = "assert-cpp-definition-is-used-in-src"
 DEAD_ALIAS = "src/a.h:3:5: type alias p_t is reached from no root"
 DEAD_MEMBER = "src/a.h:9:2: data member S::m is reached from no root"
 
