@@ -2542,6 +2542,10 @@ jobs:
           python-version: '3.x'
       - name: Install LLVM
         uses: ./.github/actions/install-llvm
+        with:
+          packages: >-
+            clang-@MAJOR@ clang-tidy-@MAJOR@ clang-format-@MAJOR@ lld-@MAJOR@
+            llvm-@MAJOR@ libclang-rt-@MAJOR@-dev clang-tools-@MAJOR@
       - name: Install ctcache
         uses: ./.github/actions/install-ctcache
       - name: Create clang-tidy wrapper
@@ -2581,20 +2585,59 @@ jobs:
             echo "::error::src holds no source file to lint"
             exit 1
           fi
-      - name: Run clang-tidy (src)
-        run: |
-          run-clang-tidy -p build/tidy \
-            -j "$(( $(nproc) - 1 ))" \
-            -clang-tidy-binary /usr/local/bin/clang-tidy-cached \
-            -config-file=etc/clang_tidy/src.yml \
-            -extra-arg=-ferror-limit=0 \
-            -extra-arg=-w \
-            -warnings-as-errors='*'
-      - if: ${{ always() && steps.ctcache.outputs.cache-primary-key != '' }}
-        name: Save ctcache
+      - name: Write clang-tidy's version
+        run: clang-tidy --version | tee "$RUNNER_TEMP/clang-tidy-version"
+      - id: entries
+        name: Restore the source files earlier runs found clean
+        uses: actions/cache/restore@v6
+        with:
+          key: >-
+            unit-results-tidy-src-${{
+            hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
+            github.sha }}
+          path: .unit-results
+          restore-keys: |
+            unit-results-tidy-src-${{
+              hashFiles('.github/actions/select-changed-units/action.yml') }}-
+      - id: select
+        name: Select the source files not found clean
+        uses: ./.github/actions/select-changed-units
+        with:
+          database: build/tidy/compile_commands.json
+          entries: .unit-results
+          identity: >-
+            run-clang-tidy -config-file=etc/clang_tidy/src.yml
+            -extra-arg=-ferror-limit=0 -extra-arg=-w -warnings-as-errors='*'
+          identity-files: >-
+            etc/clang_tidy/src.yml ${{ runner.temp }}/clang-tidy-version
+          output: ${{ runner.temp }}/select
+          scan-deps: clang-scan-deps
+      - if: steps.select.outputs.to-run != '0'
+        name: Run clang-tidy (src)
+        uses: ./.github/actions/lint-in-batches
+        with:
+          batch-size: '100'
+          command: |
+            run-clang-tidy -p "$RUNNER_TEMP/select/todo" \
+              -j "$(( $(nproc) - 1 ))" \
+              -clang-tidy-binary "$LINTER" \
+              -config-file=etc/clang_tidy/src.yml \
+              -extra-arg=-ferror-limit=0 \
+              -extra-arg=-w \
+              -warnings-as-errors='*'
+          entries: .unit-results
+          entries-key: ${{ steps.entries.outputs.cache-primary-key }}
+          linter: /usr/local/bin/clang-tidy-cached
+          linter-cache: .ctcache
+          linter-cache-key: ${{ steps.ctcache.outputs.cache-primary-key }}
+          selection: ${{ runner.temp }}/select
+      - if: ${{ cancelled() && steps.ctcache.outputs.cache-primary-key != '' }}
+        name: Save what ctcache holds of the interrupted batch
         uses: actions/cache/save@v6
         with:
-          key: ${{ steps.ctcache.outputs.cache-primary-key }}
+          key: >-
+            ${{ steps.ctcache.outputs.cache-primary-key }}.${{
+            github.run_id }}.${{ github.run_attempt }}.cancelled
           path: .ctcache
   lint-tests-with-clang-tidy:
     env:
