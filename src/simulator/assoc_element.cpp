@@ -21,7 +21,6 @@
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
-#include "simulator/struct_string_member.h"
 #include "simulator/variable.h"
 
 namespace delta {
@@ -203,7 +202,8 @@ bool TryWriteAssocMemberField(const Expr* lhs, const Logic4Vec& rhs_val,
   auto* entry = AssocEntryForWrite(member.select, ctx, arena);
   if (!entry) return true;
   DepositBitField(*entry, member.bit_offset,
-                  MemberBitsOf(rhs_val, member.kind, arena), member.width);
+                  MemberStoreBits(rhs_val, member.kind, member.width, arena),
+                  member.width);
   NotifyOwningVar(ctx, member.select->base->text);
   return true;
 }

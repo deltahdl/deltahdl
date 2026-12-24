@@ -223,6 +223,19 @@ bool TryConditionalCollectionAssign(const Stmt* stmt, SimContext& ctx,
                                     Arena& arena);
 bool TryConditionalArrayAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);
 
+Logic4Vec MergedConditionalElement(const Logic4Vec& t, const Logic4Vec& e,
+                                   const Variable& dst, Arena& arena);
+
+struct MemberArrayValue {
+  const StructFieldInfo& field;
+  size_t depth;
+  const Expr* value;
+  SourceLoc loc;
+};
+
+bool PackMemberArrayValue(const MemberArrayValue& v, SimContext& ctx,
+                          Arena& arena, std::optional<Logic4Vec>& bits);
+
 uint32_t CompoundOperandWidth(TokenKind base_op, const Expr* lhs,
                               SimContext& ctx, Arena& arena);
 

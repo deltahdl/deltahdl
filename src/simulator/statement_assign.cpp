@@ -201,7 +201,7 @@ static FieldTarget ResolveClassFieldTarget(ClassObject* obj,
       bits.field = std::string(window.property);
       bits.bit_offset = window.bit_offset;
       bits.width = window.width;
-      bits.member_kind = window.member->type_kind;
+      bits.member_kind = StoredMemberKind(*window.member);
       bits.holder_width = window.total_width;
       return bits;
     }

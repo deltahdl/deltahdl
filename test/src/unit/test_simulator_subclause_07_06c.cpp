@@ -1,0 +1,445 @@
+#include <gtest/gtest.h>
+
+#include <string>
+
+#include "fixture_simulator.h"
+#include "helpers_reported_error.h"
+
+using namespace delta;
+
+namespace {
+
+struct MemberArrayWrite {
+  std::string how;
+  std::string declared;
+  std::string assigned;
+  std::string member = "s.v";
+  std::string before = {};
+};
+
+void ExpectMemberStringsWhole(const MemberArrayWrite& write) {
+  SCOPED_TRACE(write.how);
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(write.before +
+                     "module t;\n"
+                     "  typedef string pair_t [2];\n"
+                     "  typedef struct { int n; string v [2]; } s_t;\n"
+                     "  typedef struct { string m [2][2]; } u_t;\n"
+                     "  s_t s, b;\n"
+                     "  u_t u;\n"
+                     "  string from [2] = '{\"a\", \"longer than eight\"};\n"
+                     "  string one [1] = '{\"longer than eight\"};\n"
+                     "  string m [2][2], wide [4], q [$], d [];\n" +
+                     write.declared + "  initial begin\n" + write.assigned +
+                     "    #1 $display(\"[%s] [%s]\", " + write.member +
+                     "[0], " + write.member +
+                     "[1]);\n"
+                     "  end\n"
+                     "endmodule\n",
+                 f),
+      "[a] [longer than eight]\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayAssignmentSimulation, AMemberTakesEachStringOfAnotherArray) {
+  const std::string kQueue = "    q = {from[0], from[1]};\n";
+  ExpectMemberStringsWhole(
+      {.how = "an array", .declared = "", .assigned = "    s.v = from;\n"});
+  ExpectMemberStringsWhole({.how = "a queue",
+                            .declared = "",
+                            .assigned = kQueue + "    s.v = q;\n"});
+  ExpectMemberStringsWhole(
+      {.how = "the queue an array method gives",
+       .declared = "",
+       .assigned = kQueue + "    s.v = q.find with (item != \"\");\n"});
+  ExpectMemberStringsWhole({.how = "a dynamic array",
+                            .declared = "",
+                            .assigned = "    d = from; s.v = d;\n"});
+  ExpectMemberStringsWhole({.how = "a row",
+                            .declared = "",
+                            .assigned = "    m[1] = from; s.v = m[1];\n"});
+  ExpectMemberStringsWhole(
+      {.how = "a slice",
+       .declared = "",
+       .assigned = "    wide[1:2] = from; s.v = wide[1:2];\n"});
+  ExpectMemberStringsWhole({.how = "another structure's member",
+                            .declared = "",
+                            .assigned =
+                                "    b.v[0] = \"a\"; b.v[1] = from[1];\n"
+                                "    s.v = b.v;\n"});
+  ExpectMemberStringsWhole({.how = "a row of another structure's member",
+                            .declared = "",
+                            .assigned =
+                                "    u.m[1][0] = \"a\"; u.m[1][1] = from[1];\n"
+                                "    s.v = u.m[1];\n"});
+}
+
+TEST(ArrayAssignmentSimulation, AMemberTakesEachStringAFunctionReturns) {
+  ExpectMemberStringsWhole({.how = "an array",
+                            .declared = "  function automatic pair_t f();\n"
+                                        "    return from;\n"
+                                        "  endfunction\n",
+                            .assigned = "    s.v = f();\n"});
+  ExpectMemberStringsWhole({.how = "a member of a structure",
+                            .declared =
+                                "  function automatic s_t g();\n"
+                                "    s_t r;\n"
+                                "    r.v[0] = \"a\"; r.v[1] = from[1];\n"
+                                "    return r;\n"
+                                "  endfunction\n",
+                            .assigned = "    s.v = g().v;\n"});
+  ExpectMemberStringsWhole({.how = "a row of an array",
+                            .declared =
+                                "  typedef string rows_t [2][2];\n"
+                                "  function automatic rows_t f2();\n"
+                                "    rows_t r;\n"
+                                "    r[1][0] = \"a\"; r[1][1] = from[1];\n"
+                                "    return r;\n"
+                                "  endfunction\n",
+                            .assigned = "    s.v = f2()[1];\n"});
+  const std::string kRows =
+      "  function automatic u_t h();\n"
+      "    u_t r;\n"
+      "    r.m[1][0] = \"a\"; r.m[1][1] = from[1];\n"
+      "    return r;\n"
+      "  endfunction\n";
+  ExpectMemberStringsWhole({.how = "a member of two dimensions",
+                            .declared = kRows,
+                            .assigned = "    u.m = h().m;\n",
+                            .member = "u.m[1]"});
+  ExpectMemberStringsWhole(
+      {.how = "a member of two dimensions, into a plain array",
+       .declared = kRows,
+       .assigned = "    m = h().m;\n",
+       .member = "m[1]"});
+}
+
+TEST(ArrayAssignmentSimulation, AMemberTakesTheArrayAConditionChooses) {
+  const std::string kCondition = "  logic c = 1;\n";
+  ExpectMemberStringsWhole({.how = "true",
+                            .declared = kCondition,
+                            .assigned = "    s.v = c ? from : b.v;\n"});
+  ExpectMemberStringsWhole({.how = "false",
+                            .declared = kCondition,
+                            .assigned = "    s.v = !c ? b.v : from;\n"});
+}
+
+TEST(ArrayAssignmentSimulation, AMemberTakesEachItemOfAPattern) {
+  ExpectMemberStringsWhole(
+      {.how = "by position",
+       .declared = "",
+       .assigned = "    s.v = '{\"a\", \"longer than eight\"};\n"});
+  ExpectMemberStringsWhole(
+      {.how = "by index",
+       .declared = "",
+       .assigned = "    s.v = '{1: from[1], 0: \"a\"};\n"});
+  ExpectMemberStringsWhole(
+      {.how = "by default",
+       .declared = "",
+       .assigned = "    s.v = '{0: \"a\", default: from[1]};\n"});
+  ExpectMemberStringsWhole(
+      {.how = "by type",
+       .declared = "",
+       .assigned = "    s.v = '{0: \"a\", string: from[1]};\n"});
+  ExpectMemberStringsWhole(
+      {.how = "by replication",
+       .declared = "",
+       .assigned = "    u.m = '{2{'{\"a\", \"longer than eight\"}}};\n",
+       .member = "u.m[1]"});
+  ExpectMemberStringsWhole(
+      {.how = "of a named type",
+       .declared = "",
+       .assigned = "    s.v = pair_t'{\"a\", from[1]};\n"});
+}
+
+TEST(ArrayAssignmentSimulation, AMemberTakesEachItemOfAConcatenation) {
+  ExpectMemberStringsWhole({.how = "of elements",
+                            .declared = "",
+                            .assigned = "    s.v = {\"a\", from[1]};\n"});
+  ExpectMemberStringsWhole({.how = "of an element and an array",
+                            .declared = "",
+                            .assigned = "    s.v = {\"a\", one};\n"});
+  ExpectMemberStringsWhole(
+      {.how = "to a row",
+       .declared = "",
+       .assigned = "    u.m[1] = {\"a\", \"longer than eight\"};\n",
+       .member = "u.m[1]"});
+}
+
+TEST(ArrayAssignmentSimulation, ANonblockingAssignmentFillsAMember) {
+  ExpectMemberStringsWhole(
+      {.how = "an array", .declared = "", .assigned = "    s.v <= from;\n"});
+  ExpectMemberStringsWhole({.how = "a pattern",
+                            .declared = "",
+                            .assigned = "    s.v <= '{\"a\", from[1]};\n"});
+  ExpectMemberStringsWhole({.how = "a concatenation",
+                            .declared = "",
+                            .assigned = "    s.v <= {\"a\", one};\n"});
+  ExpectMemberStringsWhole({.how = "a function's array",
+                            .declared = "  function automatic pair_t f();\n"
+                                        "    return from;\n"
+                                        "  endfunction\n",
+                            .assigned = "    s.v <= f();\n"});
+  ExpectMemberStringsWhole({.how = "to a row",
+                            .declared = "",
+                            .assigned = "    u.m[1] <= from;\n",
+                            .member = "u.m[1]"});
+  ExpectMemberStringsWhole({.how = "to an element of an array",
+                            .declared = "  s_t sa [2];\n",
+                            .assigned = "    sa[1].v <= from;\n",
+                            .member = "sa[1].v"});
+}
+
+TEST(ArrayAssignmentSimulation, AMemberIsFilledWhereverItsStructureIs) {
+  ExpectMemberStringsWhole({.how = "a row",
+                            .declared = "",
+                            .assigned = "    u.m[1] = from;\n",
+                            .member = "u.m[1]"});
+  ExpectMemberStringsWhole({.how = "within another structure",
+                            .declared = "  struct { int k; s_t in; } o;\n",
+                            .assigned = "    o.in.v = from;\n",
+                            .member = "o.in.v"});
+  ExpectMemberStringsWhole({.how = "an element of an array",
+                            .declared = "  s_t sa [2];\n",
+                            .assigned = "    sa[1].v = from;\n",
+                            .member = "sa[1].v"});
+  ExpectMemberStringsWhole(
+      {.how = "an element of a queue",
+       .declared = "  s_t sq [$];\n",
+       .assigned = "    sq.push_back(s); sq[0].v = from;\n",
+       .member = "sq[0].v"});
+  ExpectMemberStringsWhole({.how = "an entry of an associative array",
+                            .declared = "  s_t aa [string];\n",
+                            .assigned = "    aa[\"k\"].v = from;\n",
+                            .member = "aa[\"k\"].v"});
+  ExpectMemberStringsWhole({.how = "a local variable of a function",
+                            .declared = "  function automatic s_t made();\n"
+                                        "    s_t r;\n"
+                                        "    r.v = from;\n"
+                                        "    return r;\n"
+                                        "  endfunction\n",
+                            .assigned = "    s = made();\n"});
+  ExpectMemberStringsWhole({.how = "a package",
+                            .declared = "",
+                            .assigned = "    p::ps.v = from;\n",
+                            .member = "p::ps.v",
+                            .before = "package p;\n"
+                                      "  struct { int n; string v [2]; } ps;\n"
+                                      "endpackage\n"});
+  const std::string kInner =
+      "module w;\n"
+      "  struct { int n; string v [2]; } ws;\n"
+      "endmodule\n";
+  ExpectMemberStringsWhole({.how = "another instance",
+                            .declared = "  w w1();\n",
+                            .assigned = "    w1.ws.v = from;\n",
+                            .member = "w1.ws.v",
+                            .before = kInner});
+  ExpectMemberStringsWhole(
+      {.how = "read out of another instance",
+       .declared = "  w w1();\n",
+       .assigned = "    w1.ws.v[0] = \"a\"; w1.ws.v[1] = from[1];\n"
+                   "    s.v = w1.ws.v;\n",
+       .before = kInner});
+}
+
+TEST(ArrayAssignmentSimulation, AMemberOfAClassPropertyIsFilled) {
+  const std::string kClass =
+      "  class C;\n"
+      "    s_t own;\n"
+      "    static s_t st;\n"
+      "    function void fill(); own.v = from; endfunction\n"
+      "    function void fill_this(); this.own.v = from; endfunction\n"
+      "    static function void fill_static(); st.v = from; endfunction\n"
+      "  endclass\n"
+      "  C h = new;\n";
+  ExpectMemberStringsWhole({.how = "through a handle",
+                            .declared = kClass,
+                            .assigned = "    h.own.v = from;\n",
+                            .member = "h.own.v"});
+  ExpectMemberStringsWhole({.how = "through a handle, nonblocking",
+                            .declared = kClass,
+                            .assigned = "    h.own.v <= from;\n",
+                            .member = "h.own.v"});
+  ExpectMemberStringsWhole({.how = "in a method",
+                            .declared = kClass,
+                            .assigned = "    h.fill();\n",
+                            .member = "h.own.v"});
+  ExpectMemberStringsWhole({.how = "in a method, through this",
+                            .declared = kClass,
+                            .assigned = "    h.fill_this();\n",
+                            .member = "h.own.v"});
+  ExpectMemberStringsWhole({.how = "static, through its class",
+                            .declared = kClass,
+                            .assigned = "    C::st.v = from;\n",
+                            .member = "C::st.v"});
+  ExpectMemberStringsWhole({.how = "static, in a method",
+                            .declared = kClass,
+                            .assigned = "    C::fill_static();\n",
+                            .member = "C::st.v"});
+}
+
+TEST(ArrayAssignmentSimulation, AMemberFollowsTheArrayAssignedContinuously) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef struct { int n; string v [2]; } s_t;\n"
+                       "  s_t s;\n"
+                       "  string from [2] = '{\"a\", \"longer than eight\"};\n"
+                       "  assign s.v = from;\n"
+                       "  initial begin\n"
+                       "    #1 $display(\"[%s] [%s]\", s.v[0], s.v[1]);\n"
+                       "    from[0] = \"now longer than eight\";\n"
+                       "    #1 $display(\"[%s] [%s]\", s.v[0], s.v[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "[a] [longer than eight]\n"
+            "[now longer than eight] [longer than eight]\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayAssignmentSimulation, EachElementOfAMemberConvertsRealAndInteger) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef struct { int n; real r [2]; int a [2]; } "
+                       "s_t;\n"
+                       "  s_t s, aa [string];\n"
+                       "  real ra [2] = '{1.5, -2.25};\n"
+                       "  int n = 3;\n"
+                       "  initial begin\n"
+                       "    s.r = ra;\n"
+                       "    $display(\"%.2f %.2f\", s.r[0], s.r[1]);\n"
+                       "    s.r = '{n, 1.5};\n"
+                       "    $display(\"%.2f %.2f\", s.r[0], s.r[1]);\n"
+                       "    s.r = {2.25, n};\n"
+                       "    $display(\"%.2f %.2f\", s.r[0], s.r[1]);\n"
+                       "    s.a = '{1.6, -2.5};\n"
+                       "    $display(\"%0d %0d\", s.a[0], s.a[1]);\n"
+                       "    s.a = {n, 4.5};\n"
+                       "    $display(\"%0d %0d\", s.a[0], s.a[1]);\n"
+                       "    aa[\"k\"].n = 1.6; aa[\"k\"].r = ra;\n"
+                       "    $display(\"%0d %.2f %.2f\", aa[\"k\"].n, "
+                       "aa[\"k\"].r[0], aa[\"k\"].r[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1.50 -2.25\n"
+            "3.00 1.50\n"
+            "2.25 3.00\n"
+            "2 -3\n"
+            "3 5\n"
+            "2 1.50 -2.25\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayAssignmentSimulation, AMemberOfBytesTakesNumbersAndAStringLiteral) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  typedef struct { int n; byte b [3]; } s_t;\n"
+                 "  s_t s;\n"
+                 "  initial begin\n"
+                 "    s.b = '{1, 2, 3};\n"
+                 "    $display(\"%0d %0d %0d\", s.b[0], s.b[1], s.b[2]);\n"
+                 "    s.b = \"ab\";\n"
+                 "    $display(\"%0d %0d %0d\", s.b[0], s.b[1], s.b[2]);\n"
+                 "    s.b = \"cdef\";\n"
+                 "    $display(\"%0d %0d %0d\", s.b[0], s.b[1], s.b[2]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 2 3\n"
+      "97 98 0\n"
+      "99 100 101\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayAssignmentSimulation, AMemberOfStructuresTakesEachStructure) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  typedef struct { string t; int k; } e_t;\n"
+                 "  typedef struct { int n; e_t e [2]; } o_t;\n"
+                 "  o_t o;\n"
+                 "  e_t ea [2];\n"
+                 "  initial begin\n"
+                 "    o.e = '{'{\"a\", 1}, '{\"longer than eight\", 2}};\n"
+                 "    $display(\"%s %0d %s %0d\", o.e[0].t, o.e[0].k, "
+                 "o.e[1].t, o.e[1].k);\n"
+                 "    ea[0] = '{\"another long one\", 3};\n"
+                 "    ea[1] = '{\"b\", 4};\n"
+                 "    o.e = ea;\n"
+                 "    $display(\"%s %0d %s %0d\", o.e[0].t, o.e[0].k, "
+                 "o.e[1].t, o.e[1].k);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "a 1 longer than eight 2\n"
+      "another long one 3 b 4\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayAssignmentSimulation, AnUnknownConditionMergesEachElementOfAMember) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  typedef struct { string v [2]; logic [3:0] l [2]; } s_t;\n"
+                 "  s_t s;\n"
+                 "  string x [2] = '{\"longer than eight\", \"b\"};\n"
+                 "  string y [2] = '{\"longer than eight\", \"c\"};\n"
+                 "  logic [3:0] p [2] = '{4'h5, 4'h6}, r [2] = '{4'h5, "
+                 "4'h7};\n"
+                 "  logic c;\n"
+                 "  initial begin\n"
+                 "    s.v = '{\"q\", \"q\"};\n"
+                 "    s.v = c ? x : y; s.l = c ? p : r;\n"
+                 "    $display(\"[%s] [%s] %b %b\", s.v[0], s.v[1], s.l[0], "
+                 "s.l[1]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "[longer than eight] [] 0101 xxxx\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayAssignmentSimulation, AConcatenationOfAnotherSizeLeavesAMember) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef struct { int n; string v [2]; } s_t;\n"
+                       "  s_t s;\n"
+                       "  string from [2] = '{\"a\", \"longer than eight\"};\n"
+                       "  initial begin\n"
+                       "    s.v = from;\n"
+                       "    s.v = {from, \"c\"};\n"
+                       "    $display(\"[%s] [%s]\", s.v[0], s.v[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "[a] [longer than eight]\n");
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "unpacked array concatenation size mismatch: expected 2 elements, got 3",
+      7, "10.10"));
+}
+
+TEST(ArrayAssignmentSimulation, ANullFillsEachElementOfAMemberOfEvents) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef struct { int n; event e [2]; } s_t;\n"
+                       "  s_t s;\n"
+                       "  initial begin\n"
+                       "    $display(\"%0d %0d\", s.e[0] == null, "
+                       "s.e[1] == null);\n"
+                       "    s.e = {null, null};\n"
+                       "    $display(\"%0d %0d\", s.e[0] == null, "
+                       "s.e[1] == null);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 0\n"
+            "1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+}  // namespace

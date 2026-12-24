@@ -155,20 +155,34 @@ PatternKeySubject SubjectOfElement(const ArrayInfo& info,
                    ctx);
 }
 
+static std::optional<PackedRange> RangeOfField(const StructFieldInfo& field) {
+  if (field.packed_elem_width > 0) {
+    return PackedRange{.left = field.packed_left, .right = field.packed_right};
+  }
+  return field.decl_range;
+}
+
+static std::optional<bool> SignOfField(const StructFieldInfo& field) {
+  if (field.type_kind == DataTypeKind::kNamed) return std::nullopt;
+  return field.is_signed;
+}
+
+void TakeElementType(const StructFieldInfo& field, ArrayInfo& shape) {
+  shape.elem_type_kind = field.type_kind;
+  shape.elem_type_name = field.type_name;
+  shape.elem_is_signed = SignOfField(field);
+  shape.elem_range = RangeOfField(field);
+}
+
 PatternKeySubject SubjectOfField(const StructFieldInfo& field,
                                  const SimContext& ctx) {
   uint32_t width =
       field.elem_count > 0 ? field.width / field.elem_count : field.width;
-  std::optional<PackedRange> range = field.decl_range;
-  if (field.packed_elem_width > 0)
-    range = PackedRange{field.packed_left, field.packed_right};
-  std::optional<bool> is_signed = field.is_signed;
-  if (field.type_kind == DataTypeKind::kNamed) is_signed = std::nullopt;
   return SubjectOf({.kind = field.type_kind,
                     .width = width,
-                    .is_signed = is_signed,
+                    .is_signed = SignOfField(field),
                     .type_name = field.type_name,
-                    .range = range,
+                    .range = RangeOfField(field),
                     .is_array = field.is_dynamic},
                    ctx);
 }

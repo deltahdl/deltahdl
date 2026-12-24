@@ -55,9 +55,8 @@ Logic4Vec TypedMemberValue(Logic4Vec slice, DataTypeKind kind, bool is_signed,
 
 Logic4Vec ReadMemberBits(const Logic4Vec& bits, const StructFieldInfo& field,
                          Arena& arena) {
-  const DataTypeKind kKind =
-      HoldsElements(field) ? DataTypeKind::kLogic : field.type_kind;
-  return TypedMemberValue(bits, kKind, field.is_signed, arena);
+  return TypedMemberValue(bits, StoredMemberKind(field), field.is_signed,
+                          arena);
 }
 
 Logic4Vec ExtractStructField(const Logic4Vec& value, const StructTypeInfo* info,

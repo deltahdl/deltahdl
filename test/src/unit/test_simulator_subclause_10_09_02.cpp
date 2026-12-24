@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "helpers_scheduler.h"
 #include "simulator/eval_array.h"
 #include "simulator/evaluation.h"
@@ -838,6 +839,74 @@ TEST(StructPatternSim, ATypeKeyMatchesNoMemberWhoseRangeEndsElsewhere) {
                       "endmodule\n",
                       "s"),
             0x035Au);
+}
+
+struct MemberArrayItem {
+  std::string how;
+  std::string declared;
+  std::string pattern;
+};
+
+void ExpectArrayMemberFilled(const MemberArrayItem& item) {
+  SCOPED_TRACE(item.how);
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "module t;\n"
+                "  typedef string pair_t [2];\n"
+                "  typedef struct { string v [2]; int n; } s_t;\n"
+                "  s_t s;\n"
+                "  string from [2] = '{\"a\", \"longer than eight\"};\n" +
+                    item.declared + "  initial begin\n    s = " + item.pattern +
+                    ";\n"
+                    "    $display(\"[%s] [%s] %0d\", s.v[0], s.v[1], s.n);\n"
+                    "  end\n"
+                    "endmodule\n",
+                f),
+            "[a] [longer than eight] 7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(StructPatternSimulation, AnItemFillsAnArrayMemberFromAnyArray) {
+  ExpectArrayMemberFilled(
+      {.how = "an array", .declared = "", .pattern = "'{from, 7}"});
+  ExpectArrayMemberFilled({.how = "an array under the member's name",
+                           .declared = "",
+                           .pattern = "'{n: 7, v: from}"});
+  ExpectArrayMemberFilled({.how = "a queue",
+                           .declared = "  string q [$] = {\"a\", \"longer than "
+                                       "eight\"};\n",
+                           .pattern = "'{q, 7}"});
+  ExpectArrayMemberFilled({.how = "a concatenation",
+                           .declared = "",
+                           .pattern = "'{{\"a\", from[1]}, 7}"});
+  ExpectArrayMemberFilled({.how = "a pattern with keys",
+                           .declared = "",
+                           .pattern = "'{'{1: from[1], default: \"a\"}, 7}"});
+  ExpectArrayMemberFilled({.how = "a pattern of a named type",
+                           .declared = "",
+                           .pattern = "'{pair_t'{\"a\", from[1]}, 7}"});
+  ExpectArrayMemberFilled({.how = "a function's array",
+                           .declared = "  function automatic pair_t f();\n"
+                                       "    return from;\n"
+                                       "  endfunction\n",
+                           .pattern = "'{f(), 7}"});
+}
+
+TEST(StructPatternSimulation, AQueueOfAnotherSizeIsReportedForAnArrayMember) {
+  SimFixture f;
+  RunCapture(
+      "module t;\n"
+      "  typedef struct { int v [2]; int n; } s_t;\n"
+      "  s_t s;\n"
+      "  int q [$] = {1, 2, 3};\n"
+      "  initial begin\n"
+      "    s = '{q, 7};\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "array size mismatch in assignment to fixed-size array", 6, "7.6"));
 }
 
 }  // namespace

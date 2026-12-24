@@ -11,6 +11,7 @@
 namespace delta {
 
 class Arena;
+struct ArrayInfo;
 struct AssocArrayObject;
 struct ClassObject;
 struct ClassTypeInfo;
@@ -47,6 +48,16 @@ const StructFieldInfo* MemberArrayOperand(const Expr* e, SimContext& ctx,
                                           size_t& depth);
 
 uint32_t MemberLeafCount(const StructFieldInfo& field, size_t depth);
+
+ArrayInfo MemberArrayShape(const StructFieldInfo& field, size_t depth);
+
+struct MemberArrayPart {
+  const StructFieldInfo& field;
+  size_t depth;
+};
+
+void SplitMemberArray(const MemberArrayPart& part, const Logic4Vec& bits,
+                      Arena& arena, std::vector<Logic4Vec>& out);
 
 bool CollectMemberArrayLeaves(const Expr* e, SimContext& ctx, Arena& arena,
                               std::vector<Logic4Vec>& out);

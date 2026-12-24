@@ -86,6 +86,10 @@ std::optional<ReturnedAggregate> ArrayOfCallResult(const Expr* base,
                                                    SimContext& ctx,
                                                    Arena& arena);
 
+std::optional<ReturnedAggregate> ArrayValueOfCall(const Expr* value,
+                                                  SimContext& ctx,
+                                                  Arena& arena);
+
 void RecordReturnedTag(const Expr* returned);
 
 void RecordReturnedLayout(const StructTypeInfo* layout);

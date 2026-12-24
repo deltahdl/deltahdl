@@ -707,9 +707,20 @@ Variable* StructMemberEvent(const Expr* access, SimContext& ctx) {
                     : RootMemberEvent(root, offset, ctx);
 }
 
+static const StructFieldInfo* HierarchicalStructMember(const Expr* access,
+                                                       SimContext& ctx) {
+  StructRoot root;
+  std::string path;
+  uint32_t offset = 0;
+  return NamedStructRoot(access, ctx, root, path)
+             ? ResolveStructField(root.info, path, &offset)
+             : nullptr;
+}
+
 const StructFieldInfo* ResolveStructArrayMember(const Expr* access,
                                                 SimContext& ctx) {
   const StructFieldInfo* field = ResolveStructMember(access, ctx);
+  if (field == nullptr) field = HierarchicalStructMember(access, ctx);
   return field != nullptr && field->elem_count > 0 ? field : nullptr;
 }
 
@@ -815,19 +826,43 @@ uint32_t MemberLeafCount(const StructFieldInfo& field, size_t depth) {
   return count;
 }
 
+ArrayInfo MemberArrayShape(const StructFieldInfo& field, size_t depth) {
+  ArrayInfo shape;
+  const PackedRange& outer = field.elem_dims[depth];
+  shape.lo = static_cast<uint32_t>(outer.LowIndex());
+  shape.size = static_cast<uint32_t>(outer.HighIndex() - outer.LowIndex() + 1);
+  shape.elem_width = field.width / MemberLeafCount(field, 0);
+  shape.is_descending = outer.left > outer.right;
+  if (field.elem_dims.size() - depth < 2) return shape;
+  for (size_t d = depth; d < field.elem_dims.size(); ++d) {
+    const PackedRange& dim = field.elem_dims[d];
+    shape.dim_los.push_back(static_cast<uint32_t>(dim.LowIndex()));
+    shape.dim_sizes.push_back(
+        static_cast<uint32_t>(dim.HighIndex() - dim.LowIndex() + 1));
+    shape.dim_descending.push_back(dim.left > dim.right);
+  }
+  return shape;
+}
+
+void SplitMemberArray(const MemberArrayPart& part, const Logic4Vec& bits,
+                      Arena& arena, std::vector<Logic4Vec>& out) {
+  const StructFieldInfo& field = part.field;
+  const uint32_t kLeaves = MemberLeafCount(field, part.depth);
+  const uint32_t kWidth = bits.width / kLeaves;
+  for (uint32_t k = 0; k < kLeaves; ++k) {
+    out.push_back(TypedMemberValue(
+        ExtractBitField(arena, bits, (kLeaves - 1 - k) * kWidth, kWidth),
+        field.type_kind, field.is_signed, arena));
+  }
+}
+
 bool CollectMemberArrayLeaves(const Expr* e, SimContext& ctx, Arena& arena,
                               std::vector<Logic4Vec>& out) {
   size_t depth = 0;
   const StructFieldInfo* field = MemberArrayOperand(e, ctx, depth);
   if (field == nullptr) return false;
-  const Logic4Vec kBits = EvalExpr(e, ctx, arena);
-  const uint32_t kLeaves = MemberLeafCount(*field, depth);
-  const uint32_t kWidth = kBits.width / kLeaves;
-  for (uint32_t k = 0; k < kLeaves; ++k) {
-    out.push_back(TypedMemberValue(
-        ExtractBitField(arena, kBits, (kLeaves - 1 - k) * kWidth, kWidth),
-        field->type_kind, field->is_signed, arena));
-  }
+  SplitMemberArray({.field = *field, .depth = depth}, EvalExpr(e, ctx, arena),
+                   arena, out);
   return true;
 }
 

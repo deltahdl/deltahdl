@@ -52,6 +52,8 @@ PatternKeySubject SubjectOfElement(const ArrayInfo& info,
 PatternKeySubject SubjectOfField(const StructFieldInfo& field,
                                  const SimContext& ctx);
 
+void TakeElementType(const StructFieldInfo& field, ArrayInfo& shape);
+
 PatternKeySubject SubjectOfVariableElement(const RtlirVariable& var,
                                            SimContext& ctx, Arena& arena);
 

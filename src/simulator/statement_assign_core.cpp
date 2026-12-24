@@ -198,6 +198,11 @@ static Logic4Vec ElementBeforeMemberWrite(const Expr* select,
                                           uint32_t layout_width,
                                           SimContext& ctx, Arena& arena);
 
+static DataTypeKind SelectedKind(const StructArrayElementRef& ref) {
+  return ref.depth == ref.field->elem_dims.size() ? ref.field->type_kind
+                                                  : DataTypeKind::kLogic;
+}
+
 static void WriteStaticElement(const StructArrayElementRef& ref,
                                const Logic4Vec& rhs_val, SimContext& ctx,
                                Arena& arena) {
@@ -207,7 +212,7 @@ static void WriteStaticElement(const StructArrayElementRef& ref,
   target.slot = ref.value;
   target.bit_offset = ref.bit_offset;
   target.width = ref.width;
-  target.member_kind = ref.field->type_kind;
+  target.member_kind = SelectedKind(ref);
   target.holder_width = ref.holder_width;
   WriteResolvedField(target, rhs_val, ctx, arena);
 }
@@ -230,15 +235,13 @@ static bool TryStructArrayMemberWrite(const Expr* lhs, const Logic4Vec& rhs_val,
     WriteStaticElement(ref, rhs_val, ctx, arena);
     return true;
   }
-  Logic4Vec bits =
-      ref.depth == ref.field->elem_dims.size()
-          ? MemberStoreBits(rhs_val, ref.field->type_kind, ref.width, arena)
-          : ResizeToWidth(rhs_val, ref.width, arena);
+  const Logic4Vec kBits =
+      MemberStoreBits(rhs_val, SelectedKind(ref), ref.width, arena);
   if (ref.holder != nullptr) {
-    WriteHeldElement(ref, bits, ctx, arena);
+    WriteHeldElement(ref, kBits, ctx, arena);
     return true;
   }
-  DepositBitField(*ref.value, ref.bit_offset, bits, ref.width);
+  DepositBitField(*ref.value, ref.bit_offset, kBits, ref.width);
   if (ref.var != nullptr) ref.var->NotifyWatchers();
   return true;
 }
@@ -285,10 +288,10 @@ static bool TryContainerElementMemberWrite(const Expr* lhs,
   const Expr* select = lhs->lhs;
   Logic4Vec element =
       ElementBeforeMemberWrite(select, m.layout->total_width, ctx, arena);
-  DepositBitField(
-      element, m.offset,
-      MemberStoreBits(rhs_val, m.field->type_kind, m.field->width, arena),
-      m.field->width);
+  DepositBitField(element, m.offset,
+                  MemberStoreBits(rhs_val, StoredMemberKind(*m.field),
+                                  m.field->width, arena),
+                  m.field->width);
   PerformBlockingAssign(select, element, ctx, arena);
   return true;
 }

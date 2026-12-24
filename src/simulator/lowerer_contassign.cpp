@@ -20,6 +20,7 @@
 #include "simulator/contassign_delay.h"
 #include "simulator/contassign_strength.h"
 #include "simulator/deferred_caller.h"
+#include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
 #include "simulator/exec_task.h"
 #include "simulator/interconnect_drive.h"
@@ -597,6 +598,8 @@ static bool TakesWholeArray(const ContAssignParams& params, SimContext& ctx) {
     return ctx.FindArrayInfo(params.lhs->text) != nullptr ||
            NamesVariableSizeArray(params.lhs->text, ctx);
   }
+  size_t depth = 0;
+  if (MemberArrayOperand(params.lhs, ctx, depth) != nullptr) return true;
   return params.lhs->kind == ExprKind::kSelect &&
          params.rhs->kind == ExprKind::kIdentifier &&
          NamesVariableSizeArray(params.rhs->text, ctx);

@@ -103,20 +103,7 @@ static bool DescribeStructArrayMember(const Expr* arg0, SimContext& ctx,
   size_t depth = 0;
   const StructFieldInfo* field = MemberArrayOperand(arg0, ctx, depth);
   if (field == nullptr) return false;
-  const PackedRange& outer = field->elem_dims[depth];
-  class_array.lo = static_cast<uint32_t>(outer.LowIndex());
-  class_array.size =
-      static_cast<uint32_t>(outer.HighIndex() - outer.LowIndex() + 1);
-  class_array.elem_width = field->width / MemberLeafCount(*field, 0);
-  class_array.is_descending = outer.left > outer.right;
-  if (field->elem_dims.size() - depth < 2) return true;
-  for (size_t d = depth; d < field->elem_dims.size(); ++d) {
-    const PackedRange& dim = field->elem_dims[d];
-    class_array.dim_los.push_back(static_cast<uint32_t>(dim.LowIndex()));
-    class_array.dim_sizes.push_back(
-        static_cast<uint32_t>(dim.HighIndex() - dim.LowIndex() + 1));
-    class_array.dim_descending.push_back(dim.left > dim.right);
-  }
+  class_array = MemberArrayShape(*field, depth);
   return true;
 }
 

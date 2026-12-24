@@ -1,6 +1,5 @@
 #include "simulator/eval_call_result.h"
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -31,8 +30,8 @@
 #include "simulator/eval_instance_task.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/eval_select_assoc.h"
-#include "simulator/eval_struct_property.h"
 #include "simulator/evaluation.h"
+#include "simulator/returned_rows.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
@@ -452,15 +451,14 @@ static ReturnedAggregate AggregateOfMemberBits(const StructFieldInfo& field,
       agg.elements.push_back(OwnRhsWords(elem, arena));
     return agg;
   }
-  const uint32_t kWidth = field.width / field.elem_count;
-  agg.elem_width = kWidth;
-  agg.lo = static_cast<uint32_t>(std::min(field.elem_left, field.elem_right));
-  agg.is_descending = field.elem_left > field.elem_right;
-  for (uint32_t i = 0; i < field.elem_count; ++i)
-    agg.elements.push_back(TypedMemberValue(
-        ExtractBitField(arena, bits, (field.elem_count - 1 - i) * kWidth,
-                        kWidth),
-        field.type_kind, field.is_signed, arena));
+  const ArrayInfo kShape = MemberArrayShape(field, 0);
+  agg.elem_width = kShape.elem_width;
+  agg.lo = kShape.lo;
+  agg.is_descending = kShape.is_descending;
+  agg.dim_los = kShape.dim_los;
+  agg.dim_sizes = kShape.dim_sizes;
+  agg.dim_descending = kShape.dim_descending;
+  SplitMemberArray({.field = field, .depth = 0}, bits, arena, agg.elements);
   return agg;
 }
 
@@ -734,49 +732,6 @@ bool ReturnsRows(const CallResultSelect& select, SimContext& ctx,
   return func != nullptr && func->return_array_dims.size() > 1;
 }
 
-struct ReturnedRows {
-  size_t start = 0;
-  size_t count = 1;
-  bool in_range = true;
-};
-
-ReturnedRows RowsAtIndex(const ReturnedAggregate& returned,
-                         const CallResultSelect& select, SimContext& ctx,
-                         Arena& arena) {
-  ReturnedRows rows;
-  for (size_t m = 0; m < returned.dim_sizes.size(); ++m) {
-    const int64_t kSize = returned.dim_sizes[m];
-    if (m > 0) {
-      rows.count *= static_cast<size_t>(kSize);
-      continue;
-    }
-    const Logic4Vec kIndex = EvalExpr(select.index, ctx, arena);
-    const int64_t kLo = returned.dim_los[m];
-    const auto kAt = static_cast<int64_t>(kIndex.ToUint64());
-    const int64_t kPos =
-        returned.dim_descending[m] ? kLo + kSize - 1 - kAt : kAt - kLo;
-    if (!kIndex.IsKnown() || kPos < 0 || kPos >= kSize) rows.in_range = false;
-    rows.start =
-        rows.start * static_cast<size_t>(kSize) + static_cast<size_t>(kPos);
-  }
-  rows.start *= rows.count;
-  return rows;
-}
-
-std::vector<Logic4Vec> ElementsOfRows(const ReturnedAggregate& returned,
-                                      const CallResultSelect& select,
-                                      SimContext& ctx, Arena& arena) {
-  const size_t kSize = returned.elements.size();
-  const ReturnedRows kRows = RowsAtIndex(returned, select, ctx, arena);
-  const size_t kFirst = kRows.in_range ? std::min(kRows.start, kSize) : kSize;
-  const size_t kLast = std::min(kFirst + kRows.count, kSize);
-  std::vector<Logic4Vec> out(
-      returned.elements.begin() + static_cast<std::ptrdiff_t>(kFirst),
-      returned.elements.begin() + static_cast<std::ptrdiff_t>(kLast));
-  out.resize(kRows.count, ElementOfReturnedAggregate(returned, -1, arena));
-  return out;
-}
-
 std::optional<CallResultSelect> CallResultRowOf(const Expr* rhs,
                                                 SimContext& ctx, Arena& arena) {
   std::optional<CallResultSelect> select = CallResultSelectOf(rhs);
@@ -793,7 +748,8 @@ Logic4Vec EvalCallResultRow(const CallResultSelect& select, SimContext& ctx,
   returned.emplace();
   returned->elem_width = kWhole.elem_width;
   returned->is_4state = kWhole.is_4state;
-  returned->elements = ElementsOfRows(kWhole, select, ctx, arena);
+  returned->elements =
+      ElementsOfRow(kWhole, EvalExpr(select.index, ctx, arena), arena);
   return value;
 }
 
@@ -850,6 +806,17 @@ bool TryCallResultMemberAssocAssign(const Stmt* stmt, SimContext& ctx,
 }
 
 }  // namespace
+
+std::optional<ReturnedAggregate> ArrayValueOfCall(const Expr* value,
+                                                  SimContext& ctx,
+                                                  Arena& arena) {
+  const std::optional<CallResultSelect> kRow =
+      CallResultRowOf(value, ctx, arena);
+  if (!kRow) return ArrayOfCallResult(value, ctx, arena);
+  std::optional<ReturnedAggregate> returned;
+  EvalCallResultRow(*kRow, ctx, arena, returned);
+  return returned;
+}
 
 static bool AssignCallResultTo(const Stmt* stmt,
                                const std::optional<CallResultSelect>& row,

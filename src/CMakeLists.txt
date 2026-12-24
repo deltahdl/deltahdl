@@ -334,6 +334,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/eval_function_ref_checks.cpp
     simulator/eval_function_hier.cpp
     simulator/eval_call_result.cpp
+    simulator/returned_rows.cpp
     simulator/eval_class_scope_types.cpp
     simulator/eval_process_methods.cpp
     simulator/process_termination.cpp

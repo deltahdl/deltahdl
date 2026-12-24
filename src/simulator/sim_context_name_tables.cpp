@@ -382,13 +382,17 @@ bool HoldsElements(const StructFieldInfo& field) {
   return field.is_dynamic || field.is_assoc || field.elem_count > 0;
 }
 
+DataTypeKind StoredMemberKind(const StructFieldInfo& field) {
+  return HoldsElements(field) ? DataTypeKind::kLogic : field.type_kind;
+}
+
 bool ResolveStructFieldPath(const StructTypeInfo* info, std::string_view path,
                             uint32_t* bit_offset, uint32_t* width,
                             DataTypeKind* out_kind) {
   const StructFieldInfo* f = ResolveStructField(info, path, bit_offset);
   if (f == nullptr) return false;
   *width = f->width;
-  *out_kind = f->type_kind;
+  *out_kind = StoredMemberKind(*f);
   return true;
 }
 

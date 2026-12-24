@@ -21,6 +21,19 @@
 
 namespace delta {
 
+Logic4Vec MergedConditionalElement(const Logic4Vec& t, const Logic4Vec& e,
+                                   const Variable& dst, Arena& arena) {
+  const Logic4Vec kThen = ValueHeldBy(dst, dst.is_real, t, arena);
+  const Logic4Vec kElse = ValueHeldBy(dst, dst.is_real, e, arena);
+  bool same = kThen.width == kElse.width;
+  for (uint32_t w = 0; w < kThen.nwords && same; ++w)
+    same = kThen.words[w].aval == kElse.words[w].aval &&
+           kThen.words[w].bval == kElse.words[w].bval;
+  if (same) return OwnRhsWords(kThen, arena);
+  return dst.is_4state ? MakeAllX(arena, dst.value.width)
+                       : MakeLogic4VecVal(arena, dst.value.width, 0);
+}
+
 namespace {
 
 bool LogicallyEqual(const Logic4Vec& a, const Logic4Vec& b) {
@@ -73,19 +86,6 @@ bool MergeAssocOperands(AssocArrayObject* assoc, const Expr* rhs,
   assoc->int_data = kSame ? a->int_data : decltype(assoc->int_data){};
   assoc->str_data = kSame ? a->str_data : decltype(assoc->str_data){};
   return true;
-}
-
-Logic4Vec MergedConditionalElement(const Logic4Vec& t, const Logic4Vec& e,
-                                   const Variable& dst, Arena& arena) {
-  const Logic4Vec kThen = ValueHeldBy(dst, dst.is_real, t, arena);
-  const Logic4Vec kElse = ValueHeldBy(dst, dst.is_real, e, arena);
-  bool same = kThen.width == kElse.width;
-  for (uint32_t w = 0; w < kThen.nwords && same; ++w)
-    same = kThen.words[w].aval == kElse.words[w].aval &&
-           kThen.words[w].bval == kElse.words[w].bval;
-  if (same) return OwnRhsWords(kThen, arena);
-  return dst.is_4state ? MakeAllX(arena, dst.value.width)
-                       : MakeLogic4VecVal(arena, dst.value.width, 0);
 }
 
 bool KnownPredicateHolds(const Logic4Vec& cond) {
