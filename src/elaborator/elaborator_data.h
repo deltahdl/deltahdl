@@ -435,8 +435,8 @@ class ElaboratorData {
   TypedefMap typedefs_;
   TypedefMap all_typedefs_;
   std::unordered_set<std::string_view> aggregate_typedef_names_;
-  std::unordered_set<std::string_view> assoc_typedef_names_;
-  std::unordered_map<std::string_view, uint32_t> fixed_unpacked_typedef_widths_;
+  std::unordered_set<const Expr*> assoc_typedef_dims_;
+  std::unordered_map<const Expr*, uint32_t> fixed_typedef_dim_widths_;
   std::unordered_map<std::string_view, std::vector<Expr*>> td_array_dims_;
   std::unordered_set<std::string_view> cu_scope_names_;
   std::unordered_set<std::string_view> anonymous_program_names_;

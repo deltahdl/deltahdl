@@ -1,5 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <format>
+#include <string>
+#include <string_view>
+
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
@@ -479,6 +484,110 @@ TEST(BitStreamCastElaboration, AnIncrementOrAMembershipIsCastByItsWidth) {
              "    d = da_t'(i inside {3, 4});\n"
              "  end\n"
              "endmodule\n"));
+}
+
+constexpr std::string_view kParentOfArrayTypes =
+    "module a;\n"
+    "  typedef byte t [4];\n"
+    "  typedef byte m_t [string];\n"
+    "  t p;\n"
+    "  b i ();\n"
+    "  initial p = t'(16'h1234);\n"
+    "endmodule\n";
+
+void ExpectTheParentsCastReported(const std::string& child,
+                                  std::uint32_t errors) {
+  SCOPED_TRACE(child);
+  const std::string kSrc = child + std::string(kParentOfArrayTypes);
+  ElabFixture f;
+  ElaborateSrc(kSrc, f, "a");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "bit-stream cast between fixed-size types of "
+                            "different sizes (16 bits to 32 bits) with an "
+                            "unpacked destination is illegal",
+                            LineHolding(kSrc, "p = t'(16'h1234)"), "6.24.3"));
+  EXPECT_EQ(f.diag.ErrorCount(), errors);
+}
+
+TEST(BitStreamCastElaboration, AChildsCastIsSizedByItsOwnType) {
+  for (const char* types :
+       {"  typedef logic [15:0] t;\n  typedef logic [15:0] m_t;\n",
+        "  typedef byte t [2];\n  typedef byte m_t [2];\n",
+        "  import pk::*;\n"}) {
+    ExpectTheParentsCastReported(std::format("package pk;\n"
+                                             "  typedef byte t [2];\n"
+                                             "  typedef byte m_t [2];\n"
+                                             "endpackage\n"
+                                             "module b;\n"
+                                             "{}"
+                                             "  t x;\n"
+                                             "  m_t y;\n"
+                                             "  initial begin\n"
+                                             "    x = t'(16'hABCD);\n"
+                                             "    y = m_t'(16'hABCD);\n"
+                                             "  end\n"
+                                             "endmodule\n",
+                                             types),
+                                 1u);
+  }
+}
+
+TEST(BitStreamCastElaboration, AChildsArrayIsHeldAgainstItsOwnType) {
+  const std::string kChild =
+      "module b;\n"
+      "  typedef logic [15:0] t;\n"
+      "  byte arr [3];\n"
+      "  t x;\n"
+      "  initial x = t'(arr);\n"
+      "endmodule\n";
+  ExpectTheParentsCastReported(kChild, 2u);
+  ElabFixture f;
+  ElaborateSrc(kChild + std::string(kParentOfArrayTypes), f, "a");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "bit-stream cast between fixed-size types of "
+                            "different sizes (24 bits to 16 bits) with an "
+                            "unpacked operand is illegal",
+                            5, "6.24.3"));
+}
+
+TEST(BitStreamCastElaboration, AWildcardImportLeavesTheModulesOwnArrayType) {
+  ElabFixture f;
+  ElaborateSrc(
+      "package pk; typedef shortint t; endpackage\n"
+      "module m;\n"
+      "  typedef byte t [4];\n"
+      "  import pk::*;\n"
+      "  t x;\n"
+      "  initial x = t'(16'hABCD);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "bit-stream cast between fixed-size types of "
+                            "different sizes (16 bits to 32 bits) with an "
+                            "unpacked destination is illegal",
+                            6, "6.24.3"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(BitStreamCastElaboration, EachInstanceSizesItsArrayByItsOwnElementType) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module b #(type T = byte);\n"
+      "  typedef T t [2];\n"
+      "  t v;\n"
+      "  initial v = t'(24'h414243);\n"
+      "endmodule\n"
+      "module a;\n"
+      "  b #(.T(byte)) i1 ();\n"
+      "  b #(.T(string)) i2 ();\n"
+      "endmodule\n",
+      f, "a");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "bit-stream cast between fixed-size types of "
+                            "different sizes (24 bits to 16 bits) with an "
+                            "unpacked destination is illegal",
+                            4, "6.24.3"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
 }  // namespace

@@ -108,6 +108,7 @@ void RegisterImportItem(const ModuleItem* pi, const PackageDecl& pkg,
     FoldTypeDims(type, PackageConstants(scope.cu_param_scope, pkg),
                  scope.arena);
     scope.typedefs[name] = std::move(type);
+    scope.td_array_dims.erase(name);
     if (!pi->unpacked_dims.empty()) {
       scope.aggregate_typedefs.insert(name);
       scope.td_array_dims[name] = scope.td_array_dims.at(

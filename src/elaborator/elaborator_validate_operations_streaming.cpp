@@ -526,18 +526,24 @@ struct BitStreamCastCtx {
   const std::unordered_map<std::string_view, Elaborator::VarArrayInfo>&
       var_array_info;
   const TypedefMap& typedefs;
-  const std::unordered_map<std::string_view, uint32_t>& unpacked_typedef_widths;
-  const std::unordered_set<std::string_view>& aggregate_typedef_names;
+  const std::unordered_map<std::string_view, std::vector<Expr*>>& typedef_dims;
+  const std::unordered_map<const Expr*, uint32_t>& fixed_dim_widths;
   const std::unordered_map<std::string_view, const DataType*>& var_decl_types;
   CompilationUnit* unit;
 };
 
+std::optional<uint32_t> ArrayTypedefWidth(std::string_view name,
+                                          const BitStreamCastCtx& ctx) {
+  auto dims = ctx.typedef_dims.find(name);
+  if (dims == ctx.typedef_dims.end()) return std::nullopt;
+  auto fixed = ctx.fixed_dim_widths.find(dims->second.front());
+  return fixed == ctx.fixed_dim_widths.end() ? 0 : fixed->second;
+}
+
 uint32_t BitStreamDestinationWidth(std::string_view target,
                                    const BitStreamCastCtx& ctx) {
   if (uint32_t simple = CastTargetSimpleWidth(target)) return simple;
-  auto unpacked = ctx.unpacked_typedef_widths.find(target);
-  if (unpacked != ctx.unpacked_typedef_widths.end()) return unpacked->second;
-  if (ctx.aggregate_typedef_names.contains(target)) return 0;
+  if (auto array = ArrayTypedefWidth(target, ctx)) return *array;
   auto td = ctx.typedefs.find(target);
   if (td == ctx.typedefs.end()) return 0;
   return BitStreamTypeWidth(td->second, ctx.typedefs);
@@ -610,7 +616,9 @@ void ElaboratorOperationRules::CheckBitStreamCastExpr(const Expr* expr) {
   if (target.empty()) return;
   if (expr->lhs->kind == ExprKind::kAssignmentPattern) return;
 
-  if (assoc_typedef_names_.count(target) > 0) {
+  auto dims = td_array_dims_.find(target);
+  if (dims != td_array_dims_.end() &&
+      assoc_typedef_dims_.contains(dims->second.front())) {
     diag_.Error(expr->range.start,
                 std::format("associative array type '{}' is illegal as a "
                             "bit-stream cast destination",
@@ -620,33 +628,32 @@ void ElaboratorOperationRules::CheckBitStreamCastExpr(const Expr* expr) {
   }
 
   BitStreamCast cast{expr, target};
-  BitStreamCastCtx ctx{
-      .diag = diag_,
-      .class_names = class_names_,
-      .class_var_types = class_var_types_,
-      .var_array_info = var_array_info_,
-      .typedefs = typedefs_,
-      .unpacked_typedef_widths = fixed_unpacked_typedef_widths_,
-      .aggregate_typedef_names = aggregate_typedef_names_,
-      .var_decl_types = bit_stream_var_types_,
-      .unit = unit_};
+  BitStreamCastCtx ctx{.diag = diag_,
+                       .class_names = class_names_,
+                       .class_var_types = class_var_types_,
+                       .var_array_info = var_array_info_,
+                       .typedefs = typedefs_,
+                       .typedef_dims = td_array_dims_,
+                       .fixed_dim_widths = fixed_typedef_dim_widths_,
+                       .var_decl_types = bit_stream_var_types_,
+                       .unit = unit_};
 
   if (CheckBitStreamCastClassSource(cast, ctx)) {
     return;
   }
 
-  auto dst_unpacked_it = fixed_unpacked_typedef_widths_.find(target);
-  if (dst_unpacked_it != fixed_unpacked_typedef_widths_.end()) {
+  const uint32_t kArrayWidth = ArrayTypedefWidth(target, ctx).value_or(0);
+  if (kArrayWidth > 0) {
     uint32_t src_width = expr->lhs->kind == ExprKind::kIdentifier
                              ? UnpackedOperandWidth(expr->lhs->text, ctx)
                              : 0;
     if (src_width == 0) src_width = InferExprWidth(expr->lhs, typedefs_);
-    if (src_width > 0 && src_width != dst_unpacked_it->second) {
+    if (src_width > 0 && src_width != kArrayWidth) {
       diag_.Error(expr->range.start,
                   std::format("bit-stream cast between fixed-size types of "
                               "different sizes ({} bits to {} bits) with an "
                               "unpacked destination is illegal",
-                              src_width, dst_unpacked_it->second),
+                              src_width, kArrayWidth),
                   Subclause("6.24.3"));
       return;
     }

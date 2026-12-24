@@ -93,7 +93,7 @@ bool HandleForwardTypedef(
 bool IsAssocFirstDimTypedef(
     ModuleItem* item, const TypedefMap& typedefs,
     const std::unordered_set<std::string_view>& class_names,
-    std::unordered_set<std::string_view>& assoc_typedef_names) {
+    std::unordered_set<const Expr*>& assoc_typedef_dims) {
   if (item->unpacked_dims.empty() || !item->unpacked_dims[0] ||
       item->unpacked_dims[0]->kind != ExprKind::kIdentifier) {
     return false;
@@ -104,7 +104,7 @@ bool IsAssocFirstDimTypedef(
        t == "shortint" || t == "longint" || t == "*") ||
       (typedefs.count(t) > 0 || class_names.count(t) > 0);
   if (is_assoc) {
-    assoc_typedef_names.insert(item->name);
+    assoc_typedef_dims.insert(item->unpacked_dims[0]);
   }
   return is_assoc;
 }
@@ -507,13 +507,12 @@ void Elaborator::ElaborateTypedef(ModuleItem* item, RtlirModule* mod) {
     aggregate_typedef_names_.insert(item->name);
   }
   bool first_dim_assoc = IsAssocFirstDimTypedef(item, typedefs_, class_names_,
-                                                assoc_typedef_names_);
+                                                assoc_typedef_dims_);
   if (!item->unpacked_dims.empty()) {
     td_array_dims_[item->name] = item->unpacked_dims;
     if (!first_dim_assoc) {
-      if (auto width = ComputeFixedUnpackedWidth(item, typedefs_)) {
-        fixed_unpacked_typedef_widths_[item->name] = *width;
-      }
+      fixed_typedef_dim_widths_[item->unpacked_dims[0]] =
+          ComputeFixedUnpackedWidth(item, typedefs_).value_or(0);
     }
   } else {
     td_array_dims_.erase(item->name);

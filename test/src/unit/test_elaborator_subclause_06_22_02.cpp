@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <format>
 #include <string>
 #include <string_view>
 
@@ -507,11 +508,82 @@ TEST(EquivalentTypesElaboration, AChildsStructuresAreNotItsParentsArrays) {
       "endmodule\n" +
           std::string(kParentOfArrays),
       f, "a");
-  EXPECT_TRUE(
-      ReportedError(f.diag.Diagnostics(), "non-equivalent", 7, "6.22.2"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "comparison of non-equivalent aggregate types 't' and 'u'", 7, "6.22.2"));
   EXPECT_TRUE(ReportedError(
       f.diag.Diagnostics(),
       "comparison of non-equivalent aggregate array types", 16, "6.22.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+void ExpectOnlyTheArraysReported(const std::string& src) {
+  SCOPED_TRACE(src);
+  ElabFixture f;
+  ElaborateSrc(src, f, "a");
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(),
+                    "comparison of non-equivalent aggregate array types",
+                    LineHolding(src, "w = (p == q)"), "6.22.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+constexpr std::string_view kComparedInTheChild =
+    "  t x;\n"
+    "  u y;\n"
+    "  bit r;\n"
+    "  initial r = (x == y);\n"
+    "endmodule\n";
+
+TEST(EquivalentTypesElaboration, AChildsImportedTypesAreNotItsParentsArrays) {
+  const std::string kPackage =
+      "package pk; typedef int t; typedef int u; endpackage\n";
+  for (const char* header :
+       {"module b;\n  import pk::t;\n  import pk::u;\n",
+        "module b;\n  import pk::*;\n", "module b import pk::*; ();\n"}) {
+    ExpectOnlyTheArraysReported(std::format(
+        "{}{}{}{}", kPackage, header, kComparedInTheChild, kParentOfArrays));
+  }
+}
+
+TEST(EquivalentTypesElaboration, AChildsTypeParametersAreNotItsParentsArrays) {
+  for (const char* header :
+       {"module b #(type t = int, type u = int);\n",
+        "module b;\n  parameter type t = int;\n  parameter type u = int;\n"}) {
+    ExpectOnlyTheArraysReported(
+        std::format("{}{}{}", header, kComparedInTheChild, kParentOfArrays));
+  }
+}
+
+TEST(EquivalentTypesElaboration, AnInnerScopesTypesAreNotItsModulesArrays) {
+  for (const char* inner :
+       {"  if (1) begin : g\n"
+        "    typedef int t;\n"
+        "    typedef int u;\n"
+        "    t x;\n"
+        "    u y;\n"
+        "    bit r;\n"
+        "    initial r = (x == y);\n"
+        "  end\n",
+        "  class c;\n"
+        "    typedef int t;\n"
+        "    typedef int u;\n"
+        "    t x;\n"
+        "    u y;\n"
+        "    function bit same(); return x == y; endfunction\n"
+        "  endclass\n"}) {
+    ExpectOnlyTheArraysReported(
+        std::format("module a;\n"
+                    "  typedef int t [2];\n"
+                    "  typedef int u [3];\n"
+                    "{}"
+                    "  t p;\n"
+                    "  u q;\n"
+                    "  bit w;\n"
+                    "  initial w = (p == q);\n"
+                    "endmodule\n",
+                    inner));
+  }
 }
 
 TEST(EquivalentTypesElaboration, AnArrayOfHandlesIsNotAStructure) {
