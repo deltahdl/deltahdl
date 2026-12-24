@@ -249,4 +249,80 @@ TEST(ConditionalQueueSim, APatternInThePredicateBindsForTheFirstOperand) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ConditionalCallSim, ARandomizeNamedAloneRunsOnlyWhenChosen) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class P;\n"
+                       "  rand bit [3:0] v;\n"
+                       "  constraint k { v == 5; }\n"
+                       "  function int go(bit c);\n"
+                       "    return c ? randomize() : 7;\n"
+                       "  endfunction\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  P p = new;\n"
+                       "  int x;\n"
+                       "  initial begin\n"
+                       "    p.v = 2;\n"
+                       "    x = p.go(0);\n"
+                       "    $write(\"%0d %0d \", x, p.v);\n"
+                       "    x = p.go(1);\n"
+                       "    $display(\"%0d %0d\", x, p.v);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "7 2 1 5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ConditionalCallSim, AnEnumerationsNameIsAStringWithNoObjectAlive) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef enum {RED, GREEN} color_t;\n"
+                       "  color_t e = GREEN;\n"
+                       "  logic c;\n"
+                       "  string s;\n"
+                       "  initial begin\n"
+                       "    c = 1;\n"
+                       "    s = c ? e.name() : \"zz\";\n"
+                       "    $write(\"[%s]\", s);\n"
+                       "    $write(\"%b\", (c ? \"b\" : e.name()) < \"abc\");\n"
+                       "    c = 0;\n"
+                       "    s = c ? e.name() : \"zz\";\n"
+                       "    $write(\"[%s]\", s);\n"
+                       "    $write(\"%b\", (c ? e.name() : \"b\") < \"abc\");\n"
+                       "    c = 1'bx;\n"
+                       "    s = c ? e.name() : \"zz\";\n"
+                       "    $display(\"[%s]\", s);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "[GREEN]0[zz]0[]\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ConditionalCallSim, APropertyCalledNameGivesTheHandleItHolds) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class N;\n"
+                       "  int v = 7;\n"
+                       "endclass\n"
+                       "class O;\n"
+                       "  N name = new;\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  O o = new;\n"
+                       "  N r;\n"
+                       "  bit c = 1;\n"
+                       "  initial begin\n"
+                       "    r = c ? o.name : null;\n"
+                       "    $write(\"%0d \", r.v);\n"
+                       "    c = 0;\n"
+                       "    r = c ? o.name : null;\n"
+                       "    $display(\"%b\", r == null);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "7 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

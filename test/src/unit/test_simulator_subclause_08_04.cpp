@@ -909,4 +909,28 @@ TEST(ClassSim, StaticMethodIsCalledThroughANullProperty) {
       57u);
 }
 
+TEST(ClassSim, AnElementOfAnArrayANullElementsMethodReturnsIsReported) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef int two_t [2];\n"
+                       "  class D;\n"
+                       "    virtual function two_t rows();\n"
+                       "      return '{1, 2};\n"
+                       "    endfunction\n"
+                       "  endclass\n"
+                       "  int r;\n"
+                       "  D arr [2];\n"
+                       "  initial begin\n"
+                       "    arr[1] = new;\n"
+                       "    r = arr[0].rows()[0];\n"
+                       "    $display(\"%0d\", arr[1].rows()[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2\n");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "method 'rows' called through a null handle", 12,
+                            "8.4"));
+}
+
 }  // namespace

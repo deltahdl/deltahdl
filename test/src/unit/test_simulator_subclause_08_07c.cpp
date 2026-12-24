@@ -5,6 +5,8 @@
 #include <string_view>
 
 #include "fixture_simulator.h"
+#include "parser/ast_expr.h"
+#include "simulator/operand_type.h"
 
 using namespace delta;
 
@@ -440,6 +442,14 @@ TEST(ElementNewSim, AnElementOfARowIsGivenANewObject) {
       "  end\n"
       "endmodule\n",
       "11 44 33 22 55 -1 66\n");
+}
+
+TEST(ConstructorResult, NewDeclaresNoReturnType) {
+  SimFixture f;
+  Expr construct;
+  construct.kind = ExprKind::kCall;
+  construct.text = "new";
+  EXPECT_EQ(DeclaredCallResult(&construct, f.ctx), nullptr);
 }
 
 }  // namespace
