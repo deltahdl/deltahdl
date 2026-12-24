@@ -707,6 +707,26 @@ TEST(BitStreamCastElaboration, AStructureElementCountsEveryBitItHolds) {
                       "48 bits to 32 bits) with an unpacked operand");
 }
 
+TEST(BitStreamCastElaboration, ARenamedAssociativeArrayIsNoDestination) {
+  for (const char* names : {"  typedef a_t to_t;\n",
+                            "  typedef a_t mid_t;\n  typedef mid_t to_t;\n"}) {
+    const std::string kAssociative = CastIn(
+        std::format("module m;\n  typedef byte a_t [string];\n{}", names),
+        "to_t'(8'h41)");
+    SCOPED_TRACE(kAssociative);
+    ElabFixture f;
+    ElaborateSrc(kAssociative, f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "associative array type 'to_t' is illegal as a "
+                              "bit-stream cast destination",
+                              LineHolding(kAssociative, "$display"), "6.24.3"));
+    EXPECT_EQ(f.diag.ErrorCount(), 1u);
+    ExpectCastAccepted(
+        CastIn(std::format("module m;\n  typedef byte a_t [$];\n{}", names),
+               "to_t'(8'h41)"));
+  }
+}
+
 TEST(BitStreamCastElaboration, AnArrayOfMoreThan32BitsOfSizeIsMeasured) {
   ExpectSizesReported(
       CastIn("module m;\n  typedef byte huge_t [536870912];\n",
