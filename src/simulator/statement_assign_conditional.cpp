@@ -7,12 +7,15 @@
 
 #include "common/arena.h"
 #include "common/types.h"
+#include "elaborator/value_kind.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_element_queue.h"
+#include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
 #include "simulator/evaluation_internal.h"
+#include "simulator/operand_type.h"
 #include "simulator/pattern_match.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -132,28 +135,102 @@ void WriteMergedConditionalArray(std::string_view dst_name,
   }
 }
 
+template <typename Taken>
+struct ConditionalOperands {
+  Truth predicate = Truth::kAmbiguous;
+  Taken first = {};
+  Taken second = {};
+
+  const Taken& Chosen() const {
+    return predicate == Truth::kTrue ? first : second;
+  }
+};
+
+template <typename Taken, typename Take>
+ConditionalOperands<Taken> TakeOperands(const Expr* cond, SimContext& ctx,
+                                        Arena& arena, const Take& take) {
+  ConditionalOperands<Taken> operands;
+  const bool kBinds = PatternBindsIdentifiers(cond->condition);
+  if (kBinds) ctx.PushScope();
+  operands.predicate = EvalPredicateTruth(cond->condition, ctx, arena);
+  if (operands.predicate != Truth::kFalse)
+    operands.first = take(cond->true_expr);
+  if (kBinds) ctx.PopScope();
+  if (operands.predicate != Truth::kTrue)
+    operands.second = take(cond->false_expr);
+  return operands;
+}
+
+Logic4Vec MissingElementOf(const ArrayOperand& array, uint32_t width,
+                           SimContext& ctx, Arena& arena) {
+  constexpr uint32_t kRealBits = 64;
+  if (array.element.kind == ValueKind::kReal)
+    return MakeRealVec(arena, 0.0, kRealBits);
+  if (array.element.kind == ValueKind::kString) {
+    Logic4Vec empty = StringToLogic4Vec(arena, "");
+    empty.is_string = true;
+    return empty;
+  }
+  if (array.layout != nullptr && !array.layout->is_packed)
+    return NonexistentAggregateElement(*array.layout, ctx, arena);
+  return array.element.type.four_state ? MakeAllX(arena, width)
+                                       : MakeLogic4VecVal(arena, width, 0);
+}
+
+using ArrayLeaves = std::vector<Logic4Vec>;
+
+void MergeArrays(const Expr* cond,
+                 const ConditionalOperands<ArrayLeaves>& taken, SimContext& ctx,
+                 Arena& arena, ArrayLeaves& out) {
+  const ArrayLeaves& first = taken.first;
+  const ArrayLeaves& second = taken.second;
+  if (first.size() != second.size()) return;
+  const ArrayOperand kArray = ArrayOperandOf(cond, ctx);
+  const size_t kLeaves = LeavesOfElement(kArray);
+  for (size_t at = 0; at < first.size(); at += kLeaves) {
+    const size_t kEnd = std::min(at + kLeaves, first.size());
+    bool same = true;
+    for (size_t i = at; i < kEnd; ++i)
+      same = same && LogicallyEqual(first[i], second[i]);
+    for (size_t i = at; i < kEnd; ++i) {
+      out.push_back(same
+                        ? first[i]
+                        : MissingElementOf(kArray, first[i].width, ctx, arena));
+    }
+  }
+}
+
 }  // namespace
+
+bool CollectConditionalArray(const Expr* item, SimContext& ctx, Arena& arena,
+                             std::vector<Logic4Vec>& out) {
+  if (item->kind != ExprKind::kTernary || ArrayOperandOf(item, ctx).dims == 0)
+    return false;
+  const auto kTaken =
+      TakeOperands<ArrayLeaves>(item, ctx, arena, [&](const Expr* operand) {
+        ArrayLeaves leaves;
+        CollectArrayOperand(operand, ctx, arena, leaves);
+        return leaves;
+      });
+  if (kTaken.predicate == Truth::kAmbiguous) {
+    MergeArrays(item, kTaken, ctx, arena, out);
+    return true;
+  }
+  out.insert(out.end(), kTaken.Chosen().begin(), kTaken.Chosen().end());
+  return true;
+}
 
 void AssignConditionalToQueue(QueueObject* q, const Expr* cond, SimContext& ctx,
                               Arena& arena) {
-  const bool kBinds = PatternBindsIdentifiers(cond->condition);
-  if (kBinds) ctx.PushScope();
-  const Truth kPredicate = EvalPredicateTruth(cond->condition, ctx, arena);
-  const QueueObject* first =
-      kPredicate == Truth::kFalse
-          ? nullptr
-          : QueueAssigned(*q, cond->true_expr, ctx, arena);
-  if (kBinds) ctx.PopScope();
-  if (kPredicate == Truth::kTrue) {
-    ReplaceQueueContents(q, *first, arena);
+  const auto kTaken = TakeOperands<const QueueObject*>(
+      cond, ctx, arena, [&](const Expr* operand) {
+        return QueueAssigned(*q, operand, ctx, arena);
+      });
+  if (kTaken.predicate == Truth::kAmbiguous) {
+    AssignMergedQueues(q, *kTaken.first, *kTaken.second, arena);
     return;
   }
-  const QueueObject* second = QueueAssigned(*q, cond->false_expr, ctx, arena);
-  if (first == nullptr) {
-    ReplaceQueueContents(q, *second, arena);
-    return;
-  }
-  AssignMergedQueues(q, *first, *second, arena);
+  ReplaceQueueContents(q, *kTaken.Chosen(), arena);
 }
 
 bool TryConditionalAssocAssign(const Stmt* stmt, SimContext& ctx,

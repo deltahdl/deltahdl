@@ -214,6 +214,8 @@ const ModuleItem* MemberCallMethod(const Expr* access, SimContext& ctx,
                         : ResolveMethodOnObject(obj, access->rhs->text, &owner);
 }
 
+}  // namespace
+
 const ModuleItem* CalledSubroutine(const Expr* call, SimContext& ctx,
                                    Arena& arena) {
   if (const ModuleItem* func = FindSubroutineTarget(call, ctx, arena).func)
@@ -229,6 +231,8 @@ const ModuleItem* CalledSubroutine(const Expr* call, SimContext& ctx,
   const ClassTypeInfo* owner = nullptr;
   return self == nullptr ? nullptr : ResolveMethodOnObject(self, bare, &owner);
 }
+
+namespace {
 
 bool CallsDeclaredSubroutine(const Expr* call, SimContext& ctx, Arena& arena) {
   return CalledSubroutine(call, ctx, arena) != nullptr;

@@ -2,9 +2,12 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "common/arena.h"
 #include "common/types.h"
@@ -17,7 +20,9 @@
 #include "parser/ast_type.h"
 #include "simulator/assoc_element.h"
 #include "simulator/class_object.h"
+#include "simulator/declared_class_key.h"
 #include "simulator/eval_array_class_assoc.h"
+#include "simulator/eval_call_result.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_function_args_internal.h"
 #include "simulator/eval_function_args_scoped.h"
@@ -25,20 +30,33 @@
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
+#include "simulator/evaluation_internal.h"
 #include "simulator/select_width.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
+#include "simulator/subarray_placement.h"
 #include "simulator/variable.h"
 
 namespace delta {
 
 namespace {
 
+struct OperandSource {
+  const QueueObject* queue = nullptr;
+  const ArrayInfo* array = nullptr;
+  const ClassTypeInfo::PropertyInfo* prop = nullptr;
+  const StructFieldInfo* field = nullptr;
+  const DataType* type = nullptr;
+  const StructTypeInfo* layout = nullptr;
+  std::vector<uint32_t> sizes = {};
+};
+
 struct NamedOperand {
   OperandType element = {};
   size_t unpacked = 0;
   bool has_typed_parts = false;
+  OperandSource source = {};
 };
 
 ValueKind KindOfStored(ElementKind kind) {
@@ -61,7 +79,8 @@ NamedOperand HeldElement(const Container& held, size_t unpacked) {
                                true}},
           .unpacked = unpacked,
           .has_typed_parts = held.element_shape != nullptr &&
-                             held.element_shape->signed_elem_depth.has_value()};
+                             held.element_shape->signed_elem_depth.has_value(),
+          .source = {}};
 }
 
 ValueKind KindOfVariable(const Variable& var) {
@@ -74,14 +93,18 @@ NamedOperand VariableOperand(const Variable& var) {
                       .type = {var.value.width, var.is_signed, var.is_4state,
                                true}},
           .unpacked = 0,
-          .has_typed_parts = var.signed_elem_depth.has_value()};
+          .has_typed_parts = var.signed_elem_depth.has_value(),
+          .source = {}};
 }
 
 NamedOperand ObjectOperand(const std::string& name, SimContext& ctx) {
   const std::optional<size_t> kUnpacked = UnpackedDimsNamed(name, ctx);
   if (!kUnpacked) return {};
-  if (const QueueObject* q = ctx.FindQueue(name))
-    return HeldElement(*q, *kUnpacked);
+  if (const QueueObject* q = ctx.FindQueue(name)) {
+    NamedOperand held = HeldElement(*q, *kUnpacked);
+    held.source.queue = q;
+    return held;
+  }
   if (const AssocArrayObject* aa = ctx.FindAssocArray(name)) {
     while (aa->element_assoc != nullptr) aa = aa->element_assoc;
     return HeldElement(*aa, *kUnpacked);
@@ -90,6 +113,7 @@ NamedOperand ObjectOperand(const std::string& name, SimContext& ctx) {
     NamedOperand first =
         ObjectOperand(name + ArrayElementSuffixAt(*array, 0), ctx);
     first.unpacked = *kUnpacked;
+    first.source.array = array;
     return first;
   }
   const Variable* var = ctx.FindVariable(name);
@@ -105,16 +129,25 @@ const DataType* MethodResult(const ClassTypeInfo* cls, std::string_view name) {
   return nullptr;
 }
 
+NamedOperand DeclaredOperand(const DataType& type, size_t unpacked,
+                             SimContext& ctx) {
+  const bool kHandles = !DeclaredClassKey(type, ctx, ctx.GetArena()).empty();
+  NamedOperand declared = {
+      .element = {.kind = KindOfStored(DeclaredElementKind(type, ctx)),
+                  .type = {DeclaredTypeWidth(type, ctx),
+                           DeclaredTypeIsSigned(type, ctx),
+                           ElementStartsAtX(type, kHandles, ctx), true}},
+      .unpacked = unpacked,
+      .has_typed_parts = false,
+      .source = {}};
+  declared.source.type = &type;
+  return declared;
+}
+
 NamedOperand MethodOperand(const ClassTypeInfo* cls, std::string_view name,
                            SimContext& ctx) {
   const DataType* result = MethodResult(cls, name);
-  if (result == nullptr) return {};
-  return {.element = {.kind = KindOfStored(DeclaredElementKind(*result, ctx)),
-                      .type = {DeclaredTypeWidth(*result, ctx),
-                               DeclaredTypeIsSigned(*result, ctx),
-                               DeclaredTypeIs4State(*result, ctx), true}},
-          .unpacked = 0,
-          .has_typed_parts = false};
+  return result != nullptr ? DeclaredOperand(*result, 0, ctx) : NamedOperand{};
 }
 
 NamedOperand ParameterOperand(const ClassTypeInfo* cls, std::string_view name,
@@ -123,7 +156,8 @@ NamedOperand ParameterOperand(const ClassTypeInfo* cls, std::string_view name,
   return {.element = {.kind = KindOfStored(DeclaredElementKind(type, ctx)),
                       .type = {}},
           .unpacked = 0,
-          .has_typed_parts = false};
+          .has_typed_parts = false,
+          .source = {}};
 }
 
 NamedOperand PropertyOperand(const ClassTypeInfo* cls, const ClassObject* self,
@@ -143,25 +177,32 @@ NamedOperand PropertyOperand(const ClassTypeInfo* cls, const ClassObject* self,
   if (bound != nullptr) prop = self->BoundProperty(prop);
   const DataType& type = ClassDeclaredType(
       bound != nullptr ? *bound : member->data_type, owner, ctx);
-  return {.element = {.kind = KindOfStored(DeclaredElementKind(type, ctx)),
-                      .type = {prop->width, prop->is_signed, prop->is_4state,
-                               true}},
-          .unpacked = PropertyUnpackedDims(member, owner, ctx).size(),
-          .has_typed_parts = type.kind == DataTypeKind::kNamed &&
-                             type.packed_dim_left != nullptr};
+  NamedOperand named = {
+      .element = {.kind = KindOfStored(DeclaredElementKind(type, ctx)),
+                  .type = {prop->width, prop->is_signed, prop->is_4state,
+                           true}},
+      .unpacked = PropertyUnpackedDims(member, owner, ctx).size(),
+      .has_typed_parts =
+          type.kind == DataTypeKind::kNamed && type.packed_dim_left != nullptr,
+      .source = {}};
+  named.source.prop = prop;
+  named.source.type = &type;
+  return named;
 }
 
 NamedOperand MemberOperand(const StructFieldInfo& field, SimContext& ctx) {
   const bool kSizedAtRun = field.is_dynamic || field.is_assoc;
-  return {
+  NamedOperand named = {
       .element =
           {.kind = KindOfStored(StoredKindOf(field.type_kind, field.nested)),
            .type = {kSizedAtRun ? field.dyn_elem_width
                                 : field.width / MemberLeafCount(field, 0),
                     field.is_signed, !MemberIsTwoState(field, ctx), true}},
       .unpacked = kSizedAtRun ? 1 : field.elem_dims.size(),
-      .has_typed_parts =
-          !field.type_name.empty() && !field.packed_dims.empty()};
+      .has_typed_parts = !field.type_name.empty() && !field.packed_dims.empty(),
+      .source = {}};
+  named.source.field = &field;
+  return named;
 }
 
 NamedOperand BareClassMember(std::string_view name, SimContext& ctx) {
@@ -199,6 +240,122 @@ NamedOperand OperandNamedBy(const Expr* root, SimContext& ctx) {
   return StartsAtAClassMember(root, ctx)
              ? BareClassMember(root->text, ctx)
              : ObjectOperand(IdentifierLookupKey(root), ctx);
+}
+
+constexpr OperandType kIndexElement = {
+    .kind = ValueKind::kIntegral,
+    .type = {
+        .width = 32, .is_signed = true, .four_state = false, .known = true}};
+
+bool PicksElements(std::string_view method) {
+  return method == "find" || method == "find_first" || method == "find_last" ||
+         method == "min" || method == "max" || method == "unique";
+}
+
+bool PicksIndexes(std::string_view method) {
+  return method == "find_index" || method == "find_first_index" ||
+         method == "find_last_index" || method == "unique_index";
+}
+
+NamedOperand ArrayMethodOperand(const Expr& access, const Expr* with,
+                                SimContext& ctx) {
+  if (access.is_scope_resolution) return {};
+  const ArrayOperand kReceiver = ArrayOperandOf(access.lhs, ctx);
+  if (kReceiver.dims == 0) return {};
+  const std::string_view kMethod = access.rhs->text;
+  const bool kPops = kMethod == "pop_front" || kMethod == "pop_back";
+  NamedOperand result;
+  if (kPops || PicksElements(kMethod)) {
+    result.unpacked = kReceiver.dims - (kPops ? 1 : 0);
+    result.element = kReceiver.element;
+    result.source.layout = kReceiver.layout;
+    result.source.sizes = kReceiver.sizes;
+    if (kPops && !result.source.sizes.empty())
+      result.source.sizes.erase(result.source.sizes.begin());
+  } else if (PicksIndexes(kMethod)) {
+    result.unpacked = 1;
+    result.element = kIndexElement;
+  } else if (kMethod == "map" && with != nullptr) {
+    result.unpacked = 1;
+    result.element = {
+        .kind = SimSelfKind(with, ctx),
+        .type = {.width = 0,
+                 .is_signed = false,
+                 .four_state = kReceiver.element.type.four_state ||
+                               SimSelf4State(with, ctx),
+                 .known = true}};
+  }
+  return result;
+}
+
+template <typename Dims>
+NamedOperand DeclaredArray(const DataType& element, const Dims& dims,
+                           SimContext& ctx) {
+  NamedOperand named = DeclaredOperand(element, dims.size(), ctx);
+  named.source.sizes.assign(dims.size(), 0);
+  for (size_t d = 1; d < dims.size(); ++d) {
+    if (const auto kFixed = FixedDimOf(dims[d], ctx, ctx.GetArena()))
+      named.source.sizes[d] = kFixed->size;
+  }
+  return named;
+}
+
+NamedOperand CalledOperand(const Expr& call, SimContext& ctx) {
+  const ModuleItem* func = CalledSubroutine(&call, ctx, ctx.GetArena());
+  if (func != nullptr) {
+    return func->return_array_dims.empty()
+               ? NamedOperand{}
+               : DeclaredArray(func->return_array_elem_type,
+                               func->return_array_dims, ctx);
+  }
+  return call.lhs != nullptr && call.lhs->kind == ExprKind::kMemberAccess
+             ? ArrayMethodOperand(*call.lhs, call.with_expr, ctx)
+             : NamedOperand{};
+}
+
+NamedOperand CastOperand(const Expr& cast, SimContext& ctx) {
+  const ArrayTypedefType kType =
+      ArrayTypedefTypeOf(CastTypeKey(&cast, ctx), ctx);
+  return kType.element != nullptr
+             ? DeclaredArray(*kType.element, kType.dims, ctx)
+             : NamedOperand{};
+}
+
+NamedOperand RootOperand(const Expr* root, SimContext& ctx) {
+  if (root->kind == ExprKind::kCall) return CalledOperand(*root, ctx);
+  if (root->kind == ExprKind::kCast) return CastOperand(*root, ctx);
+  NamedOperand named = OperandNamedBy(root, ctx);
+  if (root->kind != ExprKind::kMemberAccess || named.unpacked > 0 ||
+      named.element.type.known)
+    return named;
+  return ArrayMethodOperand(*root, root->with_expr, ctx);
+}
+
+std::vector<uint32_t> SizesOf(const OperandSource& source) {
+  if (source.prop != nullptr) return source.prop->dim_sizes;
+  std::vector<uint32_t> sizes = source.sizes;
+  if (source.array != nullptr) {
+    for (const FixedDimShape& dim : ArrayInfoDims(*source.array))
+      sizes.push_back(dim.size);
+  } else if (source.field != nullptr) {
+    for (size_t d = 0; d < source.field->elem_dims.size(); ++d) {
+      sizes.push_back(MemberLeafCount(*source.field, d) /
+                      MemberLeafCount(*source.field, d + 1));
+    }
+  } else if (source.queue != nullptr) {
+    sizes = {0, source.queue->element_array_size};
+    for (const FixedDimShape& dim : source.queue->element_inner_dims)
+      sizes.push_back(dim.size);
+  }
+  return sizes;
+}
+
+const StructTypeInfo* LayoutOf(const OperandSource& source, const Expr* root,
+                               SimContext& ctx) {
+  if (source.layout != nullptr) return source.layout;
+  if (source.type != nullptr) return DeclaredTypeLayout(*source.type, ctx);
+  if (source.field != nullptr) return source.field->nested;
+  return StructLayoutOfName(ArrayRootKey(root, ctx.GetArena()), ctx);
 }
 
 OperandType PartOfElement(const NamedOperand& named, bool is_range) {
@@ -297,6 +454,39 @@ ValueKind KindOfLeaf(const Expr& leaf, SimContext& ctx) {
 }
 
 }  // namespace
+
+ArrayOperand ArrayOperandOf(const Expr* operand, SimContext& ctx) {
+  if (operand->kind == ExprKind::kTernary) {
+    const ArrayOperand kFirst = ArrayOperandOf(operand->true_expr, ctx);
+    return kFirst.dims > 0 ? kFirst : ArrayOperandOf(operand->false_expr, ctx);
+  }
+  size_t selects = 0;
+  const Expr* root = operand;
+  for (; root->kind == ExprKind::kSelect; root = root->base) ++selects;
+  if (selects > 0 && operand->index_end != nullptr) --selects;
+  const NamedOperand kRoot = RootOperand(root, ctx);
+  if (kRoot.unpacked <= selects) return {};
+  std::vector<uint32_t> sizes = SizesOf(kRoot.source);
+  sizes.erase(sizes.begin(),
+              sizes.begin() +
+                  static_cast<std::ptrdiff_t>(std::min(selects, sizes.size())));
+  return {.dims = kRoot.unpacked - selects,
+          .element = kRoot.element,
+          .sizes = std::move(sizes),
+          .layout = LayoutOf(kRoot.source, root, ctx)};
+}
+
+size_t LeavesOfElement(const ArrayOperand& array) {
+  size_t leaves = 1;
+  for (size_t d = 1; d < array.sizes.size(); ++d)
+    leaves *= std::max(array.sizes[d], 1U);
+  return leaves;
+}
+
+bool StartsAtCall(const Expr* operand) {
+  while (operand->kind == ExprKind::kSelect) operand = operand->base;
+  return operand->kind == ExprKind::kCall;
+}
 
 OperandType DeclaredOperandType(const Expr* operand, SimContext& ctx) {
   size_t selects = 0;

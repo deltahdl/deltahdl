@@ -274,6 +274,18 @@ bool NamesUnpackedArrayTypedef(std::string_view name, const SimContext& ctx) {
   return ArrayTypedefNamed(name, ctx).item != nullptr;
 }
 
+ArrayTypedefType ArrayTypedefTypeOf(std::string_view name,
+                                    const SimContext& ctx) {
+  ArrayTypedefType type;
+  for (FoundTypedef level = ArrayTypedefNamed(name, ctx); level.item != nullptr;
+       level = ThroughRenames(RenamedTypedef(level, ctx), ctx)) {
+    type.dims.insert(type.dims.end(), level.item->unpacked_dims.begin(),
+                     level.item->unpacked_dims.end());
+    type.element = &level.item->typedef_type;
+  }
+  return type;
+}
+
 std::optional<FixedDimShape> FixedDimOf(const Expr* dim, SimContext& ctx,
                                         Arena& arena) {
   if (dim == nullptr || IsQueueDim(dim)) return std::nullopt;

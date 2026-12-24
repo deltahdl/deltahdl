@@ -18,9 +18,11 @@
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_array_internal.h"
+#include "simulator/eval_call_result.h"
 #include "simulator/eval_class_element_queue.h"
 #include "simulator/eval_function_args_internal.h"
 #include "simulator/evaluation.h"
+#include "simulator/operand_type.h"
 #include "simulator/pattern_type_key.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -113,6 +115,21 @@ QueueObject* NewElementQueue(const ElementQueueShape& shape, Arena& arena) {
   return q;
 }
 
+QueueObject* NewQueueOfElements(const ElementQueueShape& element,
+                                Arena& arena) {
+  ElementQueueShape outer = element;
+  outer.levels = element.levels + 1;
+  outer.dynamic_levels = element.dynamic_levels << 1U;
+  outer.inner.insert(outer.inner.begin(),
+                     FixedDimShape{.size = element.fixed_size,
+                                   .lo = element.fixed_lo,
+                                   .descending = element.fixed_descending});
+  outer.fixed_size = 0;
+  outer.fixed_lo = 0;
+  outer.fixed_descending = false;
+  return NewElementQueue(outer, arena);
+}
+
 const QueueObject* ElementQueueAt(const QueueObject& outer, size_t pos) {
   auto it = outer.element_queues.find(outer.ElementQueueKeyAt(pos));
   return it == outer.element_queues.end() ? nullptr : it->second;
@@ -136,9 +153,17 @@ QueueObject* CopyElementQueue(const QueueObject* src,
   return copy;
 }
 
+bool IsFixedRowOfCall(const Expr* item, SimContext& ctx) {
+  if (item->kind != ExprKind::kSelect || !StartsAtCall(item)) return false;
+  const ArrayOperand kRow = ArrayOperandOf(item, ctx);
+  return !kRow.sizes.empty() && kRow.sizes.front() > 0;
+}
+
 void AppendItem(QueueObject* q, const Expr* item, SimContext& ctx,
                 Arena& arena) {
-  if (const QueueObject* src = FindQueueOfBase(item, ctx, arena)) {
+  const QueueObject* src =
+      IsFixedRowOfCall(item, ctx) ? nullptr : FindQueueOfBase(item, ctx, arena);
+  if (src != nullptr) {
     std::vector<Logic4Vec> elems = src->elements;
     SizeAndOwnQueueElements(*q, elems, arena);
     q->elements.insert(q->elements.end(), elems.begin(), elems.end());
@@ -156,6 +181,7 @@ void AppendItem(QueueObject* q, const Expr* item, SimContext& ctx,
   }
   std::vector<Logic4Vec> elems;
   if (CollectPoppedArray(item, ctx, arena, elems) ||
+      CollectConditionalArray(item, ctx, arena, elems) ||
       ((item->kind == ExprKind::kSelect ||
         item->kind == ExprKind::kMemberAccess) &&
        CollectArrayItemElements(item, ctx, arena, elems))) {
@@ -528,17 +554,65 @@ static bool AppendSpreadQueues(const Expr* item, const ElementQueueShape& shape,
   return true;
 }
 
+static bool FillQueueFromReturnedRows(QueueObject* q, const Expr* rhs,
+                                      SimContext& ctx, Arena& arena) {
+  if (!StartsAtCall(rhs) || ArrayOperandOf(rhs, ctx).dims < 2) return false;
+  const std::optional<ReturnedAggregate> kReturned =
+      ArrayValueOfCall(rhs, ctx, arena);
+  if (!kReturned) return false;
+  if (FillRowsFromLeaves(q, kReturned->dim_sizes, kReturned->elements, arena))
+    return true;
+  ResetToPlaceholders(q, kReturned->elements.size(), arena);
+  return true;
+}
+
+static bool FillRowsFromLeavesOf(QueueObject* rows, const Expr* item,
+                                 const ArrayOperand& array, SimContext& ctx,
+                                 Arena& arena) {
+  std::vector<Logic4Vec> leaves;
+  if (array.sizes.empty() ||
+      !CollectArrayItemElements(item, ctx, arena, leaves))
+    return false;
+  std::vector<uint32_t> sizes = array.sizes;
+  sizes.front() = static_cast<uint32_t>(leaves.size() / LeavesOfElement(array));
+  return FillRowsFromLeaves(rows, sizes, leaves, arena);
+}
+
+static bool AppendRowsOfItem(const Expr* item, const ElementQueueShape& shape,
+                             SimContext& ctx, Arena& arena,
+                             std::vector<QueueObject*>& copies) {
+  const ArrayOperand kArray = ArrayOperandOf(item, ctx);
+  if (kArray.dims != shape.levels + 2) return false;
+  ElementQueueShape row = shape;
+  if (row.fixed_size == 0 && kArray.sizes.size() == 2)
+    row.fixed_size = kArray.sizes[1];
+  QueueObject* rows = NewQueueOfElements(row, arena);
+  if (!FillQueueOfQueues(rows, UnwrapTypedPattern(item), ctx, arena) &&
+      !FillRowsFromLeavesOf(rows, item, kArray, ctx, arena))
+    return false;
+  for (size_t i = 0; i < rows->elements.size(); ++i)
+    copies.push_back(CopyElementQueue(ElementQueueAt(*rows, i), shape, arena));
+  return true;
+}
+
 static std::vector<QueueObject*> ConcatElementCopies(
     const ElementQueueShape& shape, const Expr* rhs, SimContext& ctx,
     Arena& arena) {
   std::vector<QueueObject*> copies;
   for (const Expr* item : rhs->elements) {
-    if (const QueueObject* element =
-            ElementQueueOfSelect(item, ctx, arena, false)) {
+    const QueueObject* element =
+        IsFixedRowOfCall(item, ctx)
+            ? nullptr
+            : ElementQueueOfSelect(item, ctx, arena, false);
+    if (element != nullptr) {
       copies.push_back(CopyElementQueue(element, shape, arena));
       continue;
     }
-    if (AppendSpreadQueues(item, shape, ctx, arena, copies)) continue;
+    const bool kComputed =
+        item->kind == ExprKind::kTernary || StartsAtCall(item);
+    if ((!kComputed && AppendSpreadQueues(item, shape, ctx, arena, copies)) ||
+        AppendRowsOfItem(item, shape, ctx, arena, copies))
+      continue;
     copies.push_back(FilledElementQueue(shape, item, ctx, arena));
   }
   return copies;
@@ -576,7 +650,12 @@ void BindElementQueueIterator(const QueueObject& outer, size_t pos,
 bool FillQueueOfQueues(QueueObject* q, const Expr* pattern, SimContext& ctx,
                        Arena& arena) {
   if (!q->elements_are_queues) return false;
+  if (pattern->kind == ExprKind::kTernary) {
+    AssignConditionalToQueue(q, pattern, ctx, arena);
+    return true;
+  }
   if (FillQueueFromLocatorRows(q, pattern, ctx, arena)) return true;
+  if (FillQueueFromReturnedRows(q, pattern, ctx, arena)) return true;
   if (FillQueueFromElementQueueSource(q, pattern, ctx, arena)) return true;
   if (FillQueueFromConcatenation(q, pattern, ctx, arena)) return true;
   if (FillRowsFromFixedArray(q, pattern, ctx, arena)) return true;

@@ -1,5 +1,9 @@
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
 #include "elaborator/typename_writer.h"
 #include "elaborator/value_kind.h"
 
@@ -8,11 +12,25 @@ namespace delta {
 class SimContext;
 struct DataType;
 struct Expr;
+struct StructTypeInfo;
 
 struct OperandType {
   ValueKind kind = ValueKind::kUnknown;
   SelfType type = {};
 };
+
+struct ArrayOperand {
+  size_t dims = 0;
+  OperandType element = {};
+  std::vector<uint32_t> sizes = {};
+  const StructTypeInfo* layout = nullptr;
+};
+
+ArrayOperand ArrayOperandOf(const Expr* operand, SimContext& ctx);
+
+size_t LeavesOfElement(const ArrayOperand& array);
+
+bool StartsAtCall(const Expr* operand);
 
 OperandType DeclaredOperandType(const Expr* operand, SimContext& ctx);
 

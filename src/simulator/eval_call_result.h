@@ -10,6 +10,7 @@
 namespace delta {
 
 struct Expr;
+struct ModuleItem;
 struct Stmt;
 class SimContext;
 class Arena;
@@ -65,6 +66,9 @@ class CallResultReceiverScope {
 };
 
 bool StartsAtHeldCall(const Expr* side);
+
+const ModuleItem* CalledSubroutine(const Expr* call, SimContext& ctx,
+                                   Arena& arena);
 
 const ClassTypeInfo* CallResultClass(const Expr* call, SimContext& ctx);
 

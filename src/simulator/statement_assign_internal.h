@@ -187,6 +187,12 @@ size_t StoreSubarrayElements(const SubarrayRef& sub,
 bool CollectArrayItemElements(const Expr* item, SimContext& ctx, Arena& arena,
                               std::vector<Logic4Vec>& out);
 
+void CollectArrayOperand(const Expr* operand, SimContext& ctx, Arena& arena,
+                         std::vector<Logic4Vec>& out);
+
+bool CollectConditionalArray(const Expr* item, SimContext& ctx, Arena& arena,
+                             std::vector<Logic4Vec>& out);
+
 bool CopyArrayItemToSubarray(const SubarrayRef& sub, const Expr* item,
                              SimContext& ctx, Arena& arena);
 

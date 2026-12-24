@@ -23,12 +23,14 @@
 #include "simulator/eval_array_element_assoc.h"
 #include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_array_internal.h"
+#include "simulator/eval_call_result.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_function_args_internal.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/eval_semaphore.h"
 #include "simulator/evaluation.h"
+#include "simulator/operand_type.h"
 #include "simulator/pattern_type_key.h"
 #include "simulator/queue_bound.h"
 #include "simulator/scheduler.h"
@@ -400,9 +402,39 @@ static bool CollectSubarrayLeaves(const Expr* item, SimContext& ctx,
   return true;
 }
 
+static void AppendAssocValues(const AssocArrayObject& assoc,
+                              std::vector<Logic4Vec>& out) {
+  auto append = [&](const auto& entries) {
+    for (const auto& [kKey, kValue] : entries) {
+      out.push_back(kValue);
+      TakeElementType(assoc, out.back());
+    }
+  };
+  append(assoc.int_data);
+  append(assoc.str_data);
+}
+
+static bool CollectReturnedArray(const Expr* item, SimContext& ctx,
+                                 Arena& arena, std::vector<Logic4Vec>& out) {
+  if (!StartsAtCall(item) || ArrayOperandOf(item, ctx).dims == 0) return false;
+  const std::optional<ReturnedAggregate> kReturned =
+      ArrayValueOfCall(item, ctx, arena);
+  if (!kReturned) return false;
+  if (kReturned->assoc != nullptr) AppendAssocValues(*kReturned->assoc, out);
+  out.insert(out.end(), kReturned->elements.begin(), kReturned->elements.end());
+  return true;
+}
+
+static bool CollectComputedArray(const Expr* item, SimContext& ctx,
+                                 Arena& arena, std::vector<Logic4Vec>& out) {
+  return CollectConditionalArray(item, ctx, arena, out) ||
+         CollectReturnedArray(item, ctx, arena, out);
+}
+
 bool CollectArrayItemElements(const Expr* item, SimContext& ctx, Arena& arena,
                               std::vector<Logic4Vec>& out) {
   if (CollectPoppedArray(item, ctx, arena, out)) return true;
+  if (CollectComputedArray(item, ctx, arena, out)) return true;
   if (CollectMemberArrayLeaves(item, ctx, arena, out)) return true;
   if (CollectNamedArrayElements(item, ctx, arena, out)) return true;
   if (item->kind == ExprKind::kSelect &&
@@ -410,7 +442,11 @@ bool CollectArrayItemElements(const Expr* item, SimContext& ctx, Arena& arena,
        CollectSubarrayLeaves(item, ctx, arena, out))) {
     return true;
   }
-  return ClassArrayLeafValues(item, ctx, arena, out);
+  return ClassArrayLeafValues(item, ctx, arena, out) ||
+         ((item->kind == ExprKind::kCall ||
+           item->kind == ExprKind::kMemberAccess) &&
+          ArrayOperandOf(item, ctx).dims == 1 &&
+          TryCollectLocatorResult(item, ctx, arena, out));
 }
 
 std::vector<Logic4Vec> CollectConcatElements(const Expr* rhs, SimContext& ctx,
@@ -837,6 +873,7 @@ static bool CollectTypedPatternOrQueue(const Expr* expr, SimContext& ctx,
 
 static void CollectQueueItem(const Expr* expr, SimContext& ctx, Arena& arena,
                              std::vector<Logic4Vec>& out) {
+  if (CollectComputedArray(expr, ctx, arena, out)) return;
   if (CollectFromQueueSlice(expr, ctx, arena, out)) return;
   if (CollectElementQueueItem(expr, ctx, arena, out)) return;
   if (CollectFromQueueElem(expr, ctx, arena, out)) return;
@@ -848,6 +885,15 @@ static void CollectQueueItem(const Expr* expr, SimContext& ctx, Arena& arena,
   if (TryCollectLocatorResult(expr, ctx, arena, out)) return;
   if (CollectSliceOrCastElements(expr, ctx, arena, out)) return;
   out.push_back(EvalExpr(expr, ctx, arena));
+}
+
+void CollectArrayOperand(const Expr* operand, SimContext& ctx, Arena& arena,
+                         std::vector<Logic4Vec>& out) {
+  if (CollectFromQueueSlice(operand, ctx, arena, out) ||
+      CollectElementQueueItem(operand, ctx, arena, out) ||
+      CollectArrayItemElements(operand, ctx, arena, out))
+    return;
+  CollectQueueItem(operand, ctx, arena, out);
 }
 
 static bool IsPositionalPattern(const Expr* expr) {

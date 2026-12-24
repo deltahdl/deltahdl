@@ -13,6 +13,7 @@ namespace delta {
 
 class Arena;
 class SimContext;
+struct DataType;
 struct Expr;
 struct PatternKeySubject;
 
@@ -36,6 +37,14 @@ std::optional<FixedDimShape> FixedDimOf(const Expr* dim, SimContext& ctx,
 std::vector<FixedDimShape> ArrayInfoDims(const ArrayInfo& info);
 
 bool NamesUnpackedArrayTypedef(std::string_view name, const SimContext& ctx);
+
+struct ArrayTypedefType {
+  std::vector<const Expr*> dims = {};
+  const DataType* element = nullptr;
+};
+
+ArrayTypedefType ArrayTypedefTypeOf(std::string_view name,
+                                    const SimContext& ctx);
 
 SubarrayFallback FallbackFor(const Expr* pattern, const SubarrayType& sub,
                              SimContext& ctx, Arena& arena);
