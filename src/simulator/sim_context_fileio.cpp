@@ -594,16 +594,20 @@ std::string_view SimContext::ClassTypeStoredAs(std::string_view key) const {
   return it != var_class_types_.end() ? it->second : std::string_view{};
 }
 
+static std::string_view ClassTypeKeptIn(const Scope& frame,
+                                        std::string_view name) {
+  auto own = frame.class_types.find(name);
+  return own != frame.class_types.end() ? own->second : std::string_view{};
+}
+
 std::string_view SimContext::GetVariableClassType(std::string_view var) const {
   constexpr std::string_view kRootPrefix = "$root.";
   if (var.starts_with(kRootPrefix))
     return ClassTypeStoredAs(RootedStorageKey(var.substr(kRootPrefix.size())));
   const std::string kEnclosing = EnclosingScopeKey(var);
   if (!kEnclosing.empty()) return ClassTypeStoredAs(kEnclosing);
-  if (const Scope* frame = FrameDeclaring(var)) {
-    auto own = frame->class_types.find(var);
-    return own != frame->class_types.end() ? own->second : std::string_view{};
-  }
+  if (const Scope* frame = FrameDeclaring(var))
+    return ClassTypeKeptIn(*frame, var);
   for (const std::string& key : PackageFrameKeys(var)) {
     const std::string_view kType = ClassTypeStoredAs(key);
     if (!kType.empty() || variables_.contains(key)) return kType;
