@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <format>
 #include <string>
 
 #include "fixture_elaborator.h"
@@ -602,42 +603,40 @@ TEST(PortConnectionRulesForVariablesElaboration,
 TEST(PortConnectionRulesForVariablesElaboration,
      AnImplicitConnectionInABlockDrivesTheNearestVariable) {
   for (const char* connection : {".y(y)", ".y", ".*"}) {
-    const std::string kUse = std::string("(") + connection + ");\n";
-    const std::string kHead = std::string(kDrivenLeaf) +
-                              "module t;\n"
-                              "  logic y;\n"
-                              "  leaf m" +
-                              kUse;
+    const std::string kHead = std::format(
+        "{}module t;\n"
+        "  logic y;\n"
+        "  leaf m({});\n",
+        kDrivenLeaf, connection);
     ElabFixture own;
-    EXPECT_TRUE(ElabOk(kHead +
-                           "  for (genvar i = 0; i < 2; i++) begin : g\n"
+    EXPECT_TRUE(
+        ElabOk(std::format("{}  for (genvar i = 0; i < 2; i++) begin : g\n"
                            "    logic y;\n"
-                           "    leaf u" +
-                           kUse +
+                           "    leaf u({});\n"
                            "  end\n"
                            "endmodule\n",
-                       own))
+                           kHead, connection),
+               own))
         << connection;
     ElabFixture shared;
-    ElaborateSrc(kHead +
-                     "  if (1) begin : g\n"
-                     "    leaf u" +
-                     kUse +
-                     "  end\n"
-                     "endmodule\n",
+    ElaborateSrc(std::format("{}  if (1) begin : g\n"
+                             "    leaf u({});\n"
+                             "  end\n"
+                             "endmodule\n",
+                             kHead, connection),
                  shared);
     EXPECT_TRUE(ReportedError(shared.diag.Diagnostics(),
                               "variable 'y' driven by multiple outputs", 8,
                               "23.3.3.2"))
         << connection;
     ElabFixture twice;
-    ElaborateSrc(kHead +
-                     "  if (1) begin : g\n"
-                     "    logic y;\n"
-                     "    leaf u" +
-                     kUse + "    leaf w" + kUse +
-                     "  end\n"
-                     "endmodule\n",
+    ElaborateSrc(std::format("{0}  if (1) begin : g\n"
+                             "    logic y;\n"
+                             "    leaf u({1});\n"
+                             "    leaf w({1});\n"
+                             "  end\n"
+                             "endmodule\n",
+                             kHead, connection),
                  twice);
     EXPECT_TRUE(ReportedError(twice.diag.Diagnostics(),
                               "variable 'y' driven by multiple outputs", 10,
