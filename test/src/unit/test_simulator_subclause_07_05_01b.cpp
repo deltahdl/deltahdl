@@ -697,4 +697,53 @@ TEST(DynamicArrayNewSimulation, RowsResizedWithAnotherArrayAreItsCopies) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(DynamicArrayNewSimulation,
+     AnArrayOfHandlesGivenItsSizeConstructsNoObject) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class C;\n"
+          "  static int made;\n"
+          "  function new(int n = 0); made++; endfunction\n"
+          "endclass\n"
+          "class H;\n"
+          "  C dd [][];\n"
+          "  C fd [2][];\n"
+          "  static C sd [][];\n"
+          "  function void resize();\n"
+          "    dd = new[2]; this.dd[1] = new[3]; sd = new[4];\n"
+          "  endfunction\n"
+          "  function void widen(); this.dd = new[9]; endfunction\n"
+          "endclass\n"
+          "module t;\n"
+          "  typedef struct { int n; C d []; } s_t;\n"
+          "  C dd [][];\n"
+          "  C fd [2][];\n"
+          "  C ad [string][];\n"
+          "  s_t s;\n"
+          "  H h = new;\n"
+          "  initial begin\n"
+          "    dd = new[2]; dd[1] = new[3]; fd[0] = new[4];\n"
+          "    ad[\"k\"] = new[5]; s.d = new[6];\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", dd.size(), dd[1].size(),\n"
+          "             fd[0].size(), ad[\"k\"].size(), s.d.size());\n"
+          "    h.resize();\n"
+          "    $display(\"%0d %0d %0d\", h.dd.size(), h.dd[1].size(),\n"
+          "             H::sd.size());\n"
+          "    h.dd = new[5]; h.dd[4] = new[6]; h.fd[1] = new[7];\n"
+          "    H::sd = new[8];\n"
+          "    $display(\"%0d %0d %0d %0d\", h.dd.size(), h.dd[4].size(),\n"
+          "             h.fd[1].size(), H::sd.size());\n"
+          "    h.widen();\n"
+          "    $display(\"%0d %0d\", h.dd.size(), C::made);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "2 3 4 5 6\n"
+      "2 3 4\n"
+      "5 6 7 8\n"
+      "9 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

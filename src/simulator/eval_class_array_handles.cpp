@@ -19,7 +19,7 @@
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
-#include "simulator/statement_assign_internal.h"
+#include "simulator/statement_assign.h"
 
 namespace delta {
 
@@ -61,13 +61,23 @@ std::string_view DeclaredArrayElementClass(const Expr* base, SimContext& ctx) {
   return holds_handles ? cls : std::string_view{};
 }
 
-bool TryDeclaredArrayElementNew(const Expr* lhs, const Expr* rhs,
-                                SimContext& ctx, Arena& arena) {
-  std::string_view cls = DeclaredArrayElementClass(lhs->base, ctx);
-  if (cls.empty()) return false;
-  Logic4Vec handle = ConstructElementObject(rhs, cls, ctx, arena);
-  TrySelectBlockingAssign(lhs, handle, ctx, arena);
-  return true;
+const Expr* ElementGivenNew(const Stmt* stmt) {
+  const Expr* rhs = stmt->rhs;
+  return rhs->kind == ExprKind::kCall && rhs->text == "new"
+             ? SingleIndexSelect(stmt->lhs)
+             : nullptr;
+}
+
+Logic4Vec NewObjectForElement(const Expr* element, const Expr* rhs,
+                              SimContext& ctx, Arena& arena) {
+  const std::string_view kDeclared =
+      SelectsOwnProperty(element, ctx)
+          ? std::string_view{}
+          : ctx.GetVariableClassType(CompoundRootName(element, arena));
+  if (BuiltinSyncKindOf(kDeclared, ctx) != SyncKind::kNone)
+    return NewContainedSyncObject(rhs, kDeclared, ctx, arena);
+  return NewObjectOf(DeclaredClassOfHandle(element, ctx), rhs, ctx, arena,
+                     rhs->range.start);
 }
 
 bool ReadElementObjectProperty(const Expr* access, SimContext& ctx,
@@ -109,24 +119,29 @@ Logic4Vec ConstructElementObject(const Expr* rhs, std::string_view class_type,
 
 bool TryClassArrayElementNewAssign(const Stmt* stmt, SimContext& ctx,
                                    Arena& arena) {
-  const Expr* lhs = SingleIndexSelect(stmt->lhs);
-  const Expr* rhs = stmt->rhs;
-  if (lhs == nullptr || rhs == nullptr || rhs->kind != ExprKind::kCall ||
-      rhs->text != "new") {
-    return false;
-  }
-  if (TryDeclaredArrayElementNew(lhs, rhs, ctx, arena)) return true;
+  const Expr* lhs = ElementGivenNew(stmt);
+  if (lhs == nullptr) return false;
   ClassArrayRef ref;
-  if (!ResolveClassArray(lhs->base, ctx, arena, ref)) return false;
+  if (!ResolveClassArray(lhs->base, ctx, arena, ref) ||
+      ref.prop->element_queue != nullptr)
+    return false;
   std::string_view class_key = ElementClassKey(ref, ctx);
   if (class_key.empty()) return false;
   Logic4Vec idx_val = EvalExpr(lhs->index, ctx, arena);
   if (HasUnknownBits(idx_val)) return true;
   int64_t index = SelectBoundValue(idx_val);
   if (!ref.Holds(index)) return true;
-  Logic4Vec handle = ConstructElementObject(rhs, class_key, ctx, arena);
+  Logic4Vec handle = ConstructElementObject(stmt->rhs, class_key, ctx, arena);
   ref.obj->SetProperty(ClassArrayRefElementKey(ref, index), handle);
   ctx.NotifyClassHandleWatchers(ref.obj->handle);
+  return true;
+}
+
+bool TryElementNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
+  const Expr* lhs = ElementGivenNew(stmt);
+  if (lhs == nullptr) return false;
+  PerformBlockingAssign(lhs, NewObjectForElement(lhs, stmt->rhs, ctx, arena),
+                        ctx, arena);
   return true;
 }
 

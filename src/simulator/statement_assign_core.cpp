@@ -554,6 +554,7 @@ static bool TryArrayObjectAssign(const Stmt* stmt, SimContext& ctx,
          TryClassArrayElementNewAssign(stmt, ctx, arena) ||
          TryAssocElementNewAssign(stmt, ctx, arena) ||
          TryQueueBlockingAssign(stmt, ctx, arena) ||
+         TryElementNewAssign(stmt, ctx, arena) ||
          TryMemberArrayTargetAssign(stmt, ctx, arena);
 }
 

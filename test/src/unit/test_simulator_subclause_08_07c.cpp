@@ -303,4 +303,143 @@ TEST(ClassConstructorSim, AConstructorsDefaultIsReadInItsClass) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+constexpr std::string_view kNumberedClass =
+    "class C;\n"
+    "  static int made;\n"
+    "  int id;\n"
+    "  function new(int n = 0);\n"
+    "    made++;\n"
+    "    id = made * 10 + n;\n"
+    "  endfunction\n"
+    "  static function int id_of(C h);\n"
+    "    return h == null ? -1 : h.id;\n"
+    "  endfunction\n"
+    "endclass\n";
+
+void ExpectNumbered(std::string_view source, std::string_view printed) {
+  const std::string kSource = std::string(kNumberedClass).append(source);
+  SCOPED_TRACE(kSource);
+  SimFixture f;
+  EXPECT_EQ(RunCapture(kSource, f), printed);
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ElementNewSim, AnElementOfAQueueIsGivenANewObject) {
+  ExpectNumbered(
+      "module t;\n"
+      "  C q [$];\n"
+      "  initial begin\n"
+      "    q[0] = new(1); q[1] = new(2); q[$+1] = new(3); q[1] = new(4);\n"
+      "    $display(\"%0d %0d %0d %0d\", q.size(), C::id_of(q[0]),\n"
+      "             C::id_of(q[1]), C::id_of(q[2]));\n"
+      "    $display(\"%0d\", C::made);\n"
+      "  end\n"
+      "endmodule\n",
+      "3 11 44 33\n"
+      "4\n");
+}
+
+TEST(ElementNewSim, AnElementOfAFunctionsOrABlocksQueueIsGivenANewObject) {
+  ExpectNumbered(
+      "module t;\n"
+      "  function automatic int ids();\n"
+      "    C q [$];\n"
+      "    q[0] = new(5); q[1] = new(6);\n"
+      "    return C::id_of(q[0]) * 100 + C::id_of(q[1]);\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    C b [$];\n"
+      "    $display(\"%0d\", ids());\n"
+      "    b[0] = new(7);\n"
+      "    $display(\"%0d\", C::id_of(b[0]));\n"
+      "  end\n"
+      "endmodule\n",
+      "1526\n"
+      "37\n");
+}
+
+TEST(ElementNewSim, AnElementOfAQueuePropertyIsGivenANewObject) {
+  ExpectNumbered(
+      "class H;\n"
+      "  C q [$];\n"
+      "  static C s [$];\n"
+      "  function void fill();\n"
+      "    q[0] = new(1); this.q[1] = new(2); s[0] = new(3);\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  H h = new;\n"
+      "  initial begin\n"
+      "    h.fill();\n"
+      "    h.q[2] = new(4); h.s[1] = new(5); H::s[2] = new(6);\n"
+      "    $display(\"%0d %0d %0d\", C::id_of(h.q[0]), C::id_of(h.q[1]),\n"
+      "             C::id_of(h.q[2]));\n"
+      "    $display(\"%0d %0d %0d\", C::id_of(H::s[0]), C::id_of(H::s[1]),\n"
+      "             C::id_of(H::s[2]));\n"
+      "  end\n"
+      "endmodule\n",
+      "11 22 44\n"
+      "33 55 66\n");
+}
+
+TEST(ElementNewSim, AnElementOfAStructuresQueueIsGivenANewObject) {
+  ExpectNumbered(
+      "module t;\n"
+      "  typedef struct { int n; C q [$]; } s_t;\n"
+      "  s_t s;\n"
+      "  initial begin\n"
+      "    s.n = 9; s.q[0] = new(1); s.q[1] = new(2); s.q[0] = new(3);\n"
+      "    $display(\"%0d %0d %0d %0d\", s.n, s.q.size(), C::id_of(s.q[0]),\n"
+      "             C::id_of(s.q[1]));\n"
+      "  end\n"
+      "endmodule\n",
+      "9 2 33 22\n");
+}
+
+TEST(ElementNewSim, AnElementOfAStaticArrayPropertyIsGivenANewObject) {
+  ExpectNumbered(
+      "class H;\n"
+      "  static C a [2];\n"
+      "  static function void fill(); a[0] = new(1); endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  H h = new;\n"
+      "  initial begin\n"
+      "    H::fill(); H::a[1] = new(2);\n"
+      "    $display(\"%0d %0d\", C::id_of(H::a[0]), C::id_of(H::a[1]));\n"
+      "    h.a[0] = new(3);\n"
+      "    $display(\"%0d %0d\", C::id_of(H::a[0]), C::id_of(H::a[1]));\n"
+      "  end\n"
+      "endmodule\n",
+      "11 22\n"
+      "33 22\n");
+}
+
+TEST(ElementNewSim, AnElementOfARowIsGivenANewObject) {
+  ExpectNumbered(
+      "module t;\n"
+      "  C a [2][2];\n"
+      "  C row [$];\n"
+      "  C qq [$][$];\n"
+      "  C fq [2][$];\n"
+      "  C dd [][];\n"
+      "  C h;\n"
+      "  initial begin\n"
+      "    a[1][0] = new(1);\n"
+      "    row[0] = new(2); qq.push_back(row);\n"
+      "    qq[0][1] = new(3); qq[0][0] = new(4);\n"
+      "    fq[1][0] = new(5);\n"
+      "    dd = new[2]; dd[1] = new[2]; dd[1][1] = new(6);\n"
+      "    h = a[1][0]; $write(\"%0d \", C::id_of(h));\n"
+      "    h = qq[0][0]; $write(\"%0d \", C::id_of(h));\n"
+      "    h = qq[0][1]; $write(\"%0d \", C::id_of(h));\n"
+      "    h = row[0]; $write(\"%0d \", C::id_of(h));\n"
+      "    h = fq[1][0]; $write(\"%0d \", C::id_of(h));\n"
+      "    h = dd[1][0]; $write(\"%0d \", C::id_of(h));\n"
+      "    h = dd[1][1]; $display(\"%0d\", C::id_of(h));\n"
+      "  end\n"
+      "endmodule\n",
+      "11 44 33 22 55 -1 66\n");
+}
+
 }  // namespace

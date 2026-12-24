@@ -104,4 +104,28 @@ TEST(ShallowCopySim, ACopiedQueueOfEventsNamesTheSameEventsAndTakesOthers) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ShallowCopySim, ACopyIsMadeIntoAnElementOfAQueueOfHandles) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C;\n"
+                       "  static int made;\n"
+                       "  int id;\n"
+                       "  function new(); made++; id = made; endfunction\n"
+                       "endclass\n"
+                       "class H; C p; endclass\n"
+                       "module t;\n"
+                       "  C q [$];\n"
+                       "  H h = new;\n"
+                       "  initial begin\n"
+                       "    h.p = new; h.p.id = 7;\n"
+                       "    q[0] = new h.p; q[1] = new q[0];\n"
+                       "    h.p.id = 8; q[1].id = 9;\n"
+                       "    $display(\"%0d %0d %0d %0d %0d\", q.size(),\n"
+                       "             h.p.id, q[0].id, q[1].id, C::made);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 8 7 9 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

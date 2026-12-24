@@ -321,4 +321,23 @@ TEST(SemaphoreSim, NewOnAPropertyOfANullHandleIsReported) {
                             4, "8.4"));
 }
 
+TEST(SemaphoreSim, AnElementOfAQueueIsGivenItsSemaphore) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  semaphore q[$];\n"
+                       "  int a, b, c;\n"
+                       "  initial begin\n"
+                       "    q[0] = new(1); q[1] = new(2);\n"
+                       "    a = q[0].try_get(2);\n"
+                       "    b = q[1].try_get(2);\n"
+                       "    c = q[0].try_get(1);\n"
+                       "    $display(\"%0d %0d %0d %0d\", q.size(), a > 0,\n"
+                       "             b > 0, c > 0);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 0 1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

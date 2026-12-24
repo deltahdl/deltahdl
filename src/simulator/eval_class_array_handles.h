@@ -17,6 +17,8 @@ class Arena;
 bool TryClassArrayElementNewAssign(const Stmt* stmt, SimContext& ctx,
                                    Arena& arena);
 
+bool TryElementNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);
+
 bool TryEvalClassArrayElementMember(const Expr* expr, SimContext& ctx,
                                     Arena& arena, Logic4Vec& out);
 

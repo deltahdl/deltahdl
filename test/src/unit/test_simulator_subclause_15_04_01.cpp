@@ -719,4 +719,24 @@ TEST(MailboxSim, AVariableSetToNullTakesANewMailbox) {
             5u);
 }
 
+TEST(MailboxSim, AnElementOfAQueueIsGivenItsMailbox) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  mailbox q[$];\n"
+                       "  int a, b, c;\n"
+                       "  initial begin\n"
+                       "    q[0] = new(1); q[1] = new;\n"
+                       "    a = q[0].try_put(5);\n"
+                       "    b = q[0].try_put(6);\n"
+                       "    q[1].put(7); q[1].put(8);\n"
+                       "    c = q[1].try_put(9);\n"
+                       "    $display(\"%0d %0d %0d %0d %0d\", a > 0, b > 0,\n"
+                       "             c > 0, q[0].num(), q[1].num());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 0 1 1 3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

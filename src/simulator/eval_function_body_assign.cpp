@@ -86,6 +86,8 @@ static bool TrySelfClassNewAssign(const Stmt* stmt, std::string_view field_name,
                                   SimContext& ctx, Arena& arena) {
   if (!stmt->rhs || stmt->rhs->kind != ExprKind::kCall) return false;
   if (stmt->rhs->text != "new") return false;
+  if (PropertyIsArray(ctx.CurrentMethodClass(), field_name, ctx))
+    return TryQueueBlockingAssign(stmt, ctx, arena);
   if (TryStaticClassNewAssign(stmt, field_name, ctx, arena)) return true;
   auto* self = ctx.CurrentThis();
   if (self == nullptr) return false;

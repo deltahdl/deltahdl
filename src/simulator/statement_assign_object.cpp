@@ -160,7 +160,9 @@ bool TryMemberClassNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
     return false;
   MemberNewBase base =
       MemberNewBaseClass(stmt->lhs->lhs, stmt->lhs->rhs->text, ctx, arena);
-  if (base.cls == nullptr) return false;
+  if (base.cls == nullptr ||
+      PropertyIsArray(base.cls, stmt->lhs->rhs->text, ctx))
+    return false;
   auto field_type =
       PropertyClassName(base.obj, base.cls, stmt->lhs->rhs->text, ctx);
   if (field_type.empty()) return false;
@@ -172,7 +174,8 @@ bool TryMemberClassNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
 
 static const StructFieldInfo* ClassMemberOf(const Expr* lhs, SimContext& ctx) {
   const StructFieldInfo* field = StructMemberField(lhs, ctx);
-  return field != nullptr && ctx.FindClassType(field->type_name) != nullptr
+  return field != nullptr && !field->is_dynamic &&
+                 ctx.FindClassType(field->type_name) != nullptr
              ? field
              : nullptr;
 }

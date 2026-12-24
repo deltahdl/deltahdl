@@ -286,6 +286,9 @@ void TeardownTaskCall(const ModuleItem* func, const Expr* expr, SimContext& ctx,
 Logic4Vec ConstructObjectOf(const ClassTypeInfo* info, const Expr* new_expr,
                             SimContext& ctx, Arena& arena, SourceLoc loc);
 
+Logic4Vec NewObjectOf(const ClassTypeInfo* info, const Expr* new_expr,
+                      SimContext& ctx, Arena& arena, SourceLoc loc);
+
 Logic4Vec EvalClassNew(std::string_view class_type, const Expr* new_expr,
                        SimContext& ctx, Arena& arena, SourceLoc loc);
 

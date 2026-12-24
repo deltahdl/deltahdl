@@ -78,7 +78,7 @@ bool TryAssocElementNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   ClassObject* owner = nullptr;
   AssocArrayObject* aa =
       HandleArrayOfSelect(lhs, ctx, arena, class_type, &owner);
-  if (aa == nullptr) return false;
+  if (aa == nullptr || aa->elements_are_queues) return false;
   Logic4Vec idx = EvalExpr(lhs->index, ctx, arena);
   if (!aa->is_string_key && HasUnknownBits(idx)) return true;
   Logic4Vec handle = ConstructElementObject(rhs, class_type, ctx, arena);
