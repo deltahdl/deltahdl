@@ -405,8 +405,8 @@ static bool CollectSubarrayLeaves(const Expr* item, SimContext& ctx,
 static void AppendAssocValues(const AssocArrayObject& assoc,
                               std::vector<Logic4Vec>& out) {
   auto append = [&](const auto& entries) {
-    for (const auto& [kKey, kValue] : entries) {
-      out.push_back(kValue);
+    for (const auto& entry : entries) {
+      out.push_back(entry.second);
       TakeElementType(assoc, out.back());
     }
   };
