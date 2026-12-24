@@ -664,6 +664,39 @@ TEST(ChainedConstructorElaboration, SuperNewFirstInABeginEndBlockIsReported) {
                             8, "8.17"));
 }
 
+TEST(ChainedConstructorElaboration,
+     SuperNewAfterAStatementInABeginEndBlockIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class Base; function new(); endfunction endclass\n"
+      "class Late extends Base;\n"
+      "  int x;\n"
+      "  function new();\n"
+      "    begin\n"
+      "      x = 1;\n"
+      "      super.new();\n"
+      "    end\n"
+      "  endfunction\n"
+      "endclass\n"
+      "class First extends Base;\n"
+      "  int x;\n"
+      "  function new();\n"
+      "    super.new();\n"
+      "    begin\n"
+      "      x = 1;\n"
+      "    end\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module m; endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  EXPECT_TRUE(ReportedError(diags,
+                            "super.new() does not open the constructor, and no "
+                            "executable statement may come before it",
+                            5, "8.17"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 TEST(ChainedConstructorElaboration, PackageClassSuperNewNotFirstIsAnError) {
   ElabFixture f;
   ElaborateSrc(
