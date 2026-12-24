@@ -107,5 +107,53 @@ TEST_F(VpiVlogInfoSim, ANestedOptionsFileThatDoesNotOpenIsAFailure) {
   EXPECT_EQ(vpi_get_vlog_info(&info), 0);
 }
 
+std::string FirstOfNestedOptionsFiles(ScratchDir& tmp, int files) {
+  std::string named = tmp.Write("last.f", "-Wall\n").string();
+  for (int i = 1; i < files; ++i) {
+    named = tmp.Write("outer_" + std::to_string(i) + ".f", "-f " + named + "\n")
+                .string();
+  }
+  return named;
+}
+
+TEST_F(VpiVlogInfoSim, SixteenNestedOptionsFilesAreEachAnArray) {
+  ScratchDir tmp;
+  vpi_ctx_.SetInvocationArguments("deltahdl",
+                                  {"-f", FirstOfNestedOptionsFiles(tmp, 16)});
+
+  s_vpi_vlog_info info = {};
+  ASSERT_EQ(vpi_get_vlog_info(&info), 1);
+  const char* const* file = reinterpret_cast<const char* const*>(info.argv[2]);
+  for (int i = 1; i < 16; ++i) {
+    ASSERT_STREQ(file[1], "-f");
+    file = reinterpret_cast<const char* const*>(file[2]);
+  }
+  EXPECT_STREQ(file[0], (tmp.dir / "last.f").c_str());
+  EXPECT_STREQ(file[1], "-Wall");
+  EXPECT_EQ(file[2], nullptr);
+}
+
+TEST_F(VpiVlogInfoSim, AnOptionsFileThatNamesItselfIsAFailure) {
+  ScratchDir tmp;
+  const std::string kLoop = (tmp.dir / "loop.f").string();
+  tmp.Write("loop.f", "-f " + kLoop + "\n");
+  vpi_ctx_.SetInvocationArguments("deltahdl", {"-f", kLoop});
+
+  s_vpi_vlog_info info = {};
+  EXPECT_EQ(vpi_get_vlog_info(&info), 0);
+  EXPECT_EQ(info.argc, 0);
+  EXPECT_EQ(info.argv, nullptr);
+}
+
+TEST_F(VpiVlogInfoSim, AnOptionsFileFlagThatNamesNoFileIsAPlainOption) {
+  vpi_ctx_.SetInvocationArguments("deltahdl", {"-o", "-f"});
+
+  s_vpi_vlog_info info = {};
+  ASSERT_EQ(vpi_get_vlog_info(&info), 1);
+  ASSERT_EQ(info.argc, 3);
+  EXPECT_STREQ(info.argv[1], "-o");
+  EXPECT_STREQ(info.argv[2], "-f");
+}
+
 }  // namespace
 }  // namespace delta

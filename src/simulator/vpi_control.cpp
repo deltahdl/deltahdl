@@ -189,13 +189,12 @@ bool VpiBuildArgvArray(const std::vector<std::string>& words, int depth,
     pool->push_back(words[i]);
     (*arrays)[static_cast<size_t>(self)].entries.push_back(
         {pool->size() - 1, -1});
-    const bool kNamesFile = words[i] == kVpiVendorOptionsFileFlag &&
-                            i + 1 < words.size() &&
-                            depth < kVpiMaxOptionsFileDepth;
+    const bool kNamesFile =
+        words[i] == kVpiVendorOptionsFileFlag && i + 1 < words.size();
     if (!kNamesFile) continue;
     const WholeFile kFile =
         ReadWholeFile(std::fopen(words[i + 1].c_str(), "rb"));
-    if (!kFile.Read()) {
+    if (depth == kVpiMaxOptionsFileDepth || !kFile.Read()) {
       arrays->clear();
       return false;
     }
