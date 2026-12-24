@@ -48,6 +48,7 @@ void ElaboratorData::SwapModuleScopeNames(ModuleScopeNames& names) {
   std::swap(alias_bit_pairs_, names.alias_bit_pairs);
   std::swap(var_array_info_, names.var_arrays);
   std::swap(net_array_info_, names.net_arrays);
+  std::swap(output_port_targets_, names.output_targets);
 }
 
 void Elaborator::ProcessPendingGenerate(const PendingGenerate& pg) {

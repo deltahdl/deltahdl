@@ -1,5 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <string>
+
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_type.h"
@@ -377,6 +380,270 @@ TEST(PortConnectionRulesForVariablesElaboration,
              "  initial #2 v = 20;\n"
              "endmodule\n",
              f));
+}
+
+constexpr const char* kDrivenLeaf =
+    "module leaf(output logic y);\n"
+    "  assign y = 1'b1;\n"
+    "endmodule\n";
+
+struct PortedVariables {
+  const char* written;
+  const char* body;
+};
+
+constexpr PortedVariables kSeparateVariables[] = {
+    {"each iteration of a loop generate block",
+     "  for (genvar i = 0; i < 2; i++) begin : g\n"
+     "    logic v;\n"
+     "    leaf u(.y(v));\n"
+     "  end\n"},
+    {"a concatenation in each iteration of a loop generate block",
+     "  for (genvar i = 0; i < 2; i++) begin : g\n"
+     "    logic v;\n"
+     "    leaf u(.y({v}));\n"
+     "  end\n"},
+    {"an if-generate block and a case-generate block",
+     "  if (1) begin : a\n"
+     "    logic v;\n"
+     "    leaf u(.y(v));\n"
+     "  end\n"
+     "  case (1)\n"
+     "    1: begin : b\n"
+     "      logic v;\n"
+     "      leaf u(.y(v));\n"
+     "    end\n"
+     "  endcase\n"},
+    {"a block and one within it",
+     "  if (1) begin : a\n"
+     "    logic v;\n"
+     "    leaf u(.y(v));\n"
+     "    if (1) begin : b\n"
+     "      logic v;\n"
+     "      leaf w(.y(v));\n"
+     "    end\n"
+     "  end\n"},
+    {"the module and a block",
+     "  logic v;\n"
+     "  leaf m(.y(v));\n"
+     "  if (1) begin : g\n"
+     "    logic v;\n"
+     "    leaf u(.y(v));\n"
+     "  end\n"},
+    {"a module's variable of a continuous assignment and a block's on a port",
+     "  logic v;\n"
+     "  assign v = 1'b0;\n"
+     "  if (1) begin : g\n"
+     "    logic v;\n"
+     "    leaf u(.y(v));\n"
+     "  end\n"},
+    {"a module's variable of an initializer and a block's on a port",
+     "  logic v = 1'b0;\n"
+     "  if (1) begin : g\n"
+     "    logic v;\n"
+     "    leaf u(.y(v));\n"
+     "  end\n"},
+    {"a module's variable of a procedure and a block's on a port",
+     "  logic v;\n"
+     "  initial v = 1'b0;\n"
+     "  if (1) begin : g\n"
+     "    logic v;\n"
+     "    leaf u(.y(v));\n"
+     "  end\n"},
+    {"a module's variable on a port and a block's otherwise written ones",
+     "  logic v;\n"
+     "  leaf m(.y(v));\n"
+     "  if (1) begin : a\n"
+     "    logic v;\n"
+     "    assign v = 1'b0;\n"
+     "  end\n"
+     "  if (1) begin : b\n"
+     "    logic v = 1'b0;\n"
+     "  end\n"
+     "  if (1) begin : c\n"
+     "    logic v;\n"
+     "    initial v = 1'b0;\n"
+     "  end\n"},
+};
+
+TEST(PortConnectionRulesForVariablesElaboration,
+     VariablesOfOneNameInSeparateScopesAreSeparate) {
+  for (const PortedVariables& form : kSeparateVariables) {
+    ElabFixture f;
+    EXPECT_TRUE(ElabOk(
+        std::string(kDrivenLeaf) + "module t;\n" + form.body + "endmodule\n",
+        f))
+        << form.written;
+  }
+}
+
+TEST(PortConnectionRulesForVariablesElaboration,
+     VariablesOfOneNameInTheBlocksOfTwoModulesAreSeparate) {
+  ElabFixture f;
+  const std::string kBlock =
+      "  if (1) begin : g\n"
+      "    logic v;\n"
+      "    leaf u(.y(v));\n"
+      "  end\n"
+      "endmodule\n";
+  EXPECT_TRUE(ElabOk(std::string(kDrivenLeaf) + "module a;\n" + kBlock +
+                         "module b;\n" + kBlock +
+                         "module t;\n"
+                         "  a a0();\n"
+                         "  a a1();\n"
+                         "  b b0();\n"
+                         "endmodule\n",
+                     f));
+}
+
+struct PortedTwice {
+  const char* body;
+  const char* message;
+  uint32_t line;
+  const char* subclause;
+};
+
+constexpr const char* kTwoOutputs = "variable 'v' driven by multiple outputs";
+constexpr const char* kAssignedToo =
+    "variable 'v' driven by both output port and continuous assignment";
+constexpr const char* kInitializedToo =
+    "variable 'v' driven by output port has an initializer";
+constexpr const char* kWrittenToo =
+    "variable 'v' driven by output port has procedural assignments";
+
+constexpr PortedTwice kOneVariable[] = {
+    {"  if (1) begin : g\n"
+     "    logic v;\n"
+     "    leaf a(.y(v));\n"
+     "    leaf b(.y(v));\n"
+     "  end\n",
+     kTwoOutputs, 8, "23.3.3.2"},
+    {"  logic v;\n"
+     "  leaf m(.y(v));\n"
+     "  if (1) begin : g\n"
+     "    leaf u(.y(v));\n"
+     "  end\n",
+     kTwoOutputs, 8, "23.3.3.2"},
+    {"  logic v;\n"
+     "  for (genvar i = 0; i < 2; i++) begin : g\n"
+     "    leaf u(.y(v));\n"
+     "  end\n",
+     kTwoOutputs, 7, "23.3.3.2"},
+    {"  if (1) begin : a\n"
+     "    logic v;\n"
+     "    leaf u(.y(v));\n"
+     "    if (1) begin : b\n"
+     "      leaf w(.y(v));\n"
+     "    end\n"
+     "  end\n",
+     kTwoOutputs, 9, "23.3.3.2"},
+    {"  if (1) begin : g\n"
+     "    logic v;\n"
+     "    leaf u(.y(v));\n"
+     "    assign v = 1'b0;\n"
+     "  end\n",
+     kAssignedToo, 7, "6.5"},
+    {"  if (1) begin : g\n"
+     "    logic v;\n"
+     "    assign v = 1'b0;\n"
+     "    leaf u(.y(v));\n"
+     "  end\n",
+     kAssignedToo, 8, "6.5"},
+    {"  logic v;\n"
+     "  assign v = 1'b0;\n"
+     "  if (1) begin : g\n"
+     "    leaf u(.y(v));\n"
+     "  end\n",
+     kAssignedToo, 8, "6.5"},
+    {"  if (1) begin : g\n"
+     "    logic v;\n"
+     "    leaf u(.y(v));\n"
+     "    and n(v, 1'b1, 1'b1);\n"
+     "  end\n",
+     kAssignedToo, 7, "6.5"},
+    {"  if (1) begin : g\n"
+     "    logic v = 1'b0;\n"
+     "    leaf u(.y(v));\n"
+     "  end\n",
+     kInitializedToo, 7, "6.5"},
+    {"  if (1) begin : g\n"
+     "    logic v;\n"
+     "    leaf u(.y(v));\n"
+     "    initial v = 1'b0;\n"
+     "  end\n",
+     kWrittenToo, 7, "6.5"},
+    {"  if (1) begin : g\n"
+     "    logic v;\n"
+     "    initial v = 1'b0;\n"
+     "    leaf u(.y(v));\n"
+     "  end\n",
+     kWrittenToo, 8, "6.5"},
+    {"  logic v;\n"
+     "  initial v = 1'b0;\n"
+     "  if (1) begin : g\n"
+     "    leaf u(.y(v));\n"
+     "  end\n",
+     kWrittenToo, 8, "6.5"},
+};
+
+TEST(PortConnectionRulesForVariablesElaboration,
+     AVariableABlockPutsOnAPortHasNoOtherWriter) {
+  for (const PortedTwice& form : kOneVariable) {
+    ElabFixture f;
+    ElaborateSrc(
+        std::string(kDrivenLeaf) + "module t;\n" + form.body + "endmodule\n",
+        f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), form.message, form.line,
+                              form.subclause))
+        << form.body;
+  }
+}
+
+TEST(PortConnectionRulesForVariablesElaboration,
+     AnImplicitConnectionInABlockDrivesTheNearestVariable) {
+  for (const char* connection : {".y(y)", ".y", ".*"}) {
+    const std::string kUse = std::string("(") + connection + ");\n";
+    const std::string kHead = std::string(kDrivenLeaf) +
+                              "module t;\n"
+                              "  logic y;\n"
+                              "  leaf m" +
+                              kUse;
+    ElabFixture own;
+    EXPECT_TRUE(ElabOk(kHead +
+                           "  for (genvar i = 0; i < 2; i++) begin : g\n"
+                           "    logic y;\n"
+                           "    leaf u" +
+                           kUse +
+                           "  end\n"
+                           "endmodule\n",
+                       own))
+        << connection;
+    ElabFixture shared;
+    ElaborateSrc(kHead +
+                     "  if (1) begin : g\n"
+                     "    leaf u" +
+                     kUse +
+                     "  end\n"
+                     "endmodule\n",
+                 shared);
+    EXPECT_TRUE(ReportedError(shared.diag.Diagnostics(),
+                              "variable 'y' driven by multiple outputs", 8,
+                              "23.3.3.2"))
+        << connection;
+    ElabFixture twice;
+    ElaborateSrc(kHead +
+                     "  if (1) begin : g\n"
+                     "    logic y;\n"
+                     "    leaf u" +
+                     kUse + "    leaf w" + kUse +
+                     "  end\n"
+                     "endmodule\n",
+                 twice);
+    EXPECT_TRUE(ReportedError(twice.diag.Diagnostics(),
+                              "variable 'y' driven by multiple outputs", 10,
+                              "23.3.3.2"))
+        << connection;
+  }
 }
 
 }  // namespace

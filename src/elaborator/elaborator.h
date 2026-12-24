@@ -386,6 +386,7 @@ class Elaborator : public ElaboratorClassRules {
   void CheckExplicitConnLegality(const PortBindScope& scope,
                                  const ExplicitPortBind& bind);
   void RecordOutputPortDrivenVariables(const Expr* conn_expr, SourceLoc loc);
+  void RecordOutputPortVariable(std::string_view name, SourceLoc loc);
   void SynthesizeExplicitDefault(const PortBindScope& scope,
                                  ExplicitPortBind& bind);
   void CheckPortModportConsistency(const PortBindScope& scope,
@@ -642,6 +643,8 @@ class Elaborator : public ElaboratorClassRules {
   void ValidateInterconnectContAssign(const ModuleItem* item);
 
   void ValidateMixedAssignments();
+  void ReportOutputPortMixtures(std::string_view declared,
+                                std::string_view name);
 
   void ValidateInputPortAssignments(const ModuleDecl* decl);
 

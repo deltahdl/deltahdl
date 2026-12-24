@@ -20,6 +20,7 @@
 #include "elaborator/elaborator_port_binding_internal.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/rtlir_scopes.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
@@ -626,14 +627,22 @@ void Elaborator::RecordOutputPortDrivenVariables(const Expr* conn_expr,
       for (const Expr* el : e->elements) worklist.push_back(el);
       continue;
     }
-    if (e->kind != ExprKind::kIdentifier) continue;
-    if (net_names_.count(e->text) != 0) continue;
-    if (!output_port_targets_.emplace(e->text, loc).second) {
-      diag_.Error(
-          loc, std::format("variable '{}' driven by multiple outputs", e->text),
-          Subclause("23.3.3.2"));
-    }
+    if (e->kind == ExprKind::kIdentifier)
+      RecordOutputPortVariable(e->text, loc);
   }
+}
+
+void Elaborator::RecordOutputPortVariable(std::string_view name,
+                                          SourceLoc loc) {
+  if (net_names_.count(name) != 0) return;
+  const std::string_view kDeclared =
+      DeclaredScopedName(name, gen_prefix_scopes_, declared_names_);
+  if (!output_port_targets_.emplace(kDeclared, loc).second) {
+    diag_.Error(loc,
+                std::format("variable '{}' driven by multiple outputs", name),
+                Subclause("23.3.3.2"));
+  }
+  ReportOutputPortMixtures(kDeclared, name);
 }
 
 void Elaborator::SynthesizeExplicitDefault(const PortBindScope& scope,
@@ -709,13 +718,8 @@ void Elaborator::BindWildcardDeclaredPort(const PortBindScope& scope,
   expr->text = port.name;
   binding.connection = expr;
   if (binding.direction != Direction::kInput &&
-      binding.direction != Direction::kRef &&
-      net_names_.count(port.name) == 0 &&
-      !output_port_targets_.emplace(port.name, item->loc).second) {
-    diag_.Error(
-        item->loc,
-        std::format("variable '{}' driven by multiple outputs", port.name),
-        Subclause("23.3.3.2"));
+      binding.direction != Direction::kRef) {
+    RecordOutputPortVariable(port.name, item->loc);
   }
 }
 

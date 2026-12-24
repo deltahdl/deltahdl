@@ -38,6 +38,7 @@ struct ModuleScopeNames {
   std::set<std::pair<AliasBitRef, AliasBitRef>> alias_bit_pairs;
   std::unordered_map<std::string_view, VarArrayInfo> var_arrays;
   std::unordered_map<std::string_view, VarArrayInfo> net_arrays;
+  std::unordered_map<std::string_view, SourceLoc> output_targets;
 };
 
 }  // namespace delta

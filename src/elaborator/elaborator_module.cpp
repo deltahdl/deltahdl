@@ -604,7 +604,8 @@ RtlirModule* Elaborator::ElaborateModule(const ModuleDecl* decl,
                               declared_interconnects_,
                               std::move(alias_bit_pairs_),
                               std::move(var_array_info_),
-                              std::move(net_array_info_)};
+                              std::move(net_array_info_),
+                              std::move(output_port_targets_)};
   saved_item_state.Restore(*this);
   return mod;
 }

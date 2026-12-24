@@ -41,6 +41,7 @@ void Elaborator::ValidateContAssignIdentLhs(std::string_view name,
                 std::format("multiple continuous assignments to '{}'", name),
                 Subclause("6.5"));
   }
+  ReportOutputPortMixtures(declared, name);
 }
 
 void Elaborator::ValidateContAssignDriveStrength(ModuleItem* item,
@@ -432,6 +433,7 @@ void Elaborator::RecordProcTarget(std::string_view name, SourceLoc loc) {
     ReportForcesOverMixture(declared, name);
   }
   proc_assign_targets_.emplace(declared, loc);
+  ReportOutputPortMixtures(declared, name);
 }
 
 void Elaborator::ReportForcesOverMixture(std::string_view declared,
@@ -471,6 +473,7 @@ void Elaborator::RecordGateOutputDrivers(const ModuleItem* item) {
                               name),
                   Subclause("10.3.2"));
     }
+    ReportOutputPortMixtures(declared, name);
   }
 }
 

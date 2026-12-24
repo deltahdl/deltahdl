@@ -167,28 +167,34 @@ void Elaborator::ValidateMixedAssignments() {
                   Subclause("6.5"));
     }
   }
-  for (const auto& [kName, kLoc] : output_port_targets_) {
-    if (cont_assign_targets_.find(kName) != cont_assign_targets_.end()) {
-      diag_.Error(kLoc,
-                  std::format("variable '{}' driven by both output port and "
-                              "continuous assignment",
-                              kName),
-                  Subclause("6.5"));
-    }
-    if (var_init_names_.count(kName) != 0) {
-      diag_.Error(kLoc,
-                  std::format("variable '{}' driven by output port has an "
-                              "initializer",
-                              kName),
-                  Subclause("6.5"));
-    }
-    if (proc_assign_targets_.find(kName) != proc_assign_targets_.end()) {
-      diag_.Error(kLoc,
-                  std::format("variable '{}' driven by output port has "
-                              "procedural assignments",
-                              kName),
-                  Subclause("6.5"));
-    }
+  for (const auto& target : output_port_targets_)
+    ReportOutputPortMixtures(target.first, target.first);
+}
+
+void Elaborator::ReportOutputPortMixtures(std::string_view declared,
+                                          std::string_view name) {
+  const auto kPort = output_port_targets_.find(declared);
+  if (kPort == output_port_targets_.end()) return;
+  if (cont_assign_targets_.count(declared) != 0) {
+    diag_.ErrorOnce(kPort->second,
+                    std::format("variable '{}' driven by both output port and "
+                                "continuous assignment",
+                                name),
+                    Subclause("6.5"));
+  }
+  if (var_init_names_.count(declared) != 0) {
+    diag_.ErrorOnce(kPort->second,
+                    std::format("variable '{}' driven by output port has an "
+                                "initializer",
+                                name),
+                    Subclause("6.5"));
+  }
+  if (proc_assign_targets_.count(declared) != 0) {
+    diag_.ErrorOnce(kPort->second,
+                    std::format("variable '{}' driven by output port has "
+                                "procedural assignments",
+                                name),
+                    Subclause("6.5"));
   }
 }
 
