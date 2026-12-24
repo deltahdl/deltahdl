@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
 
 #include "common/arena.h"
@@ -110,8 +111,9 @@ TEST_F(VpiVlogInfoSim, ANestedOptionsFileThatDoesNotOpenIsAFailure) {
 std::string FirstOfNestedOptionsFiles(ScratchDir& tmp, int files) {
   std::string named = tmp.Write("last.f", "-Wall\n").string();
   for (int i = 1; i < files; ++i) {
-    named = tmp.Write("outer_" + std::to_string(i) + ".f", "-f " + named + "\n")
-                .string();
+    named =
+        tmp.Write(std::format("outer_{}.f", i), std::format("-f {}\n", named))
+            .string();
   }
   return named;
 }
