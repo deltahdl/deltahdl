@@ -330,6 +330,50 @@ TEST(PortConnectionRulesForVariablesElaboration,
       "ref port 'v' requires an equivalent variable data type", 5, "23.3.3.2"));
 }
 
+std::string RefPortOnAPortOf(const std::string& parent_port) {
+  return "module leaf(ref logic [7:0] p);\n"
+         "endmodule\n"
+         "module mid(" +
+         parent_port +
+         ");\n"
+         "  leaf u(.p(a));\n"
+         "endmodule\n";
+}
+
+TEST(PortConnectionRulesForVariablesElaboration,
+     ARefPortOnAPortOfTheParentOfAnotherWidthErrors) {
+  for (const char* direction : {"ref", "input var", "output var"}) {
+    SCOPED_TRACE(direction);
+    ElabFixture f;
+    ElaborateSrc(RefPortOnAPortOf(std::string(direction) + " logic a"), f);
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(),
+                      "ref port 'p' requires an equivalent variable data type",
+                      4, "23.3.3.2"));
+    EXPECT_EQ(f.diag.ErrorCount(), 1u);
+  }
+}
+
+TEST(PortConnectionRulesForVariablesElaboration,
+     ARefPortOnAPortOfTheParentOfItsTypeIsAccepted) {
+  for (const char* direction : {"ref", "input var", "output var"}) {
+    ElabFixture f;
+    ElaborateSrc(RefPortOnAPortOf(std::string(direction) + " logic [7:0] a"),
+                 f);
+    EXPECT_FALSE(f.diag.HasErrors()) << direction;
+  }
+}
+
+TEST(PortConnectionRulesForVariablesElaboration,
+     ARefPortOnANetPortOfTheParentErrorsOnce) {
+  ElabFixture f;
+  ElaborateSrc(RefPortOnAPortOf("input wire logic a"), f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "net 'a' cannot be connected to ref port 'p'", 4,
+                            "23.3.3.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 TEST(PortConnectionRulesForVariablesElaboration,
      PortVariableToInterconnectNetErrors) {
   ElabFixture f;

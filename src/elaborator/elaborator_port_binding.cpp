@@ -282,7 +282,6 @@ static void CheckExplicitRefPortEquivalence(
     const PortBindCtx& ctx, const Expr* conn_expr, const RtlirPort& port,
     std::string_view binding_port_name) {
   if (port.direction != Direction::kRef ||
-      ctx.var_types.count(conn_expr->text) == 0 ||
       ctx.net_names.count(conn_expr->text) != 0)
     return;
   uint32_t sig_width = FindSignalWidth(conn_expr->text, ctx.parent_mod);
