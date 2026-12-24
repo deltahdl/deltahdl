@@ -26,6 +26,16 @@ def fixture_failing(repository: Path, program: Callable[[str, str], Path]) -> Pa
     return repository
 
 
+@pytest.fixture(name="push")
+def fixture_push(failing: Path, git: Callable[..., str]) -> Callable[[], str]:
+    def run() -> str:
+        git(failing, "commit", "--quiet", "--allow-empty", "--message", "Change nothing")
+        git(failing, "push", "--quiet", "origin", "main")
+        return git(failing, "rev-parse", "HEAD").strip()
+
+    return run
+
+
 @pytest.fixture(name="judged")
 def fixture_judged(repository: Path, exit_code: Callable[..., Any]) -> Callable[[str], str]:
     def judge(printed: str) -> str:
@@ -52,26 +62,23 @@ def test_a_run_that_passes_is_not_told(
 
 
 def test_the_next_push_is_watched_as_well(
-    failing: Path, git: Callable[..., str], exit_code: Callable[..., Any]
+    push: Callable[[], str], exit_code: Callable[..., Any]
 ) -> None:
     exit_code(HOOK, WORKFLOW)
-    git(failing, "commit", "--quiet", "--allow-empty", "--message", "Change nothing")
-    git(failing, "push", "--quiet", "origin", "main")
-    sha = git(failing, "rev-parse", "HEAD").strip()
+    sha = push()
     assert f"for the push of {sha} has failed jobs" in exit_code(HOOK, WORKFLOW)
 
 
 def test_the_next_push_forgets_what_failed_before(
     failing: Path,
-    git: Callable[..., str],
+    push: Callable[[], str],
     exit_code: Callable[..., Any],
     program: Callable[[str, str], Path],
 ) -> None:
     exit_code(HOOK, WORKFLOW)
     note = failing / ".git/watched" / f"{WORKFLOW}.red"
     noted = [note.exists()]
-    git(failing, "commit", "--quiet", "--allow-empty", "--message", "Change nothing")
-    git(failing, "push", "--quiet", "origin", "main")
+    push()
     program("gh", PASSING)
     exit_code(HOOK, WORKFLOW)
     assert [*noted, note.exists()] == [True, False]
@@ -83,14 +90,10 @@ def test_an_agent_starts_no_watch(run_hook: Callable[..., str]) -> None:
 
 
 def test_a_push_whose_watch_was_killed_is_watched_before_the_newer_ones(
-    failing: Path, git: Callable[..., str], exit_code: Callable[..., Any]
+    push: Callable[[], str], exit_code: Callable[..., Any]
 ) -> None:
     exit_code(HOOK, WORKFLOW)
-    pushed = []
-    for _ in range(2):
-        git(failing, "commit", "--quiet", "--allow-empty", "--message", "Change nothing")
-        git(failing, "push", "--quiet", "origin", "main")
-        pushed.append(git(failing, "rev-parse", "HEAD").strip())
+    pushed = [push(), push()]
     told = [str(exit_code(HOOK, WORKFLOW)) for _ in range(3)]
     assert [[sha in said for sha in pushed] for said in told] == [
         [True, False], [False, True], [False, False]
@@ -98,11 +101,9 @@ def test_a_push_whose_watch_was_killed_is_watched_before_the_newer_ones(
 
 
 def test_with_no_mark_the_newest_push_alone_is_watched(
-    failing: Path, git: Callable[..., str], exit_code: Callable[..., Any]
+    push: Callable[[], str], exit_code: Callable[..., Any]
 ) -> None:
-    git(failing, "commit", "--quiet", "--allow-empty", "--message", "Change nothing")
-    git(failing, "push", "--quiet", "origin", "main")
-    sha = git(failing, "rev-parse", "HEAD").strip()
+    sha = push()
     told = [str(exit_code(HOOK, WORKFLOW)) for _ in range(2)]
     assert [f"for the push of {sha} has" in said for said in told] == [True, False]
 
