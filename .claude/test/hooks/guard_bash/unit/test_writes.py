@@ -92,6 +92,7 @@ def test_a_command_that_changes_no_source_file_names_none(command: str) -> None:
     f"python3 -c \"open('{S}', 'w')\"",
     f"cat {S}; python3 -c \"open('{S}', 'w')\"",
     f"cat a; python3 - <<'EOF'\nopen('{S}', 'w')\nEOF",
+    f"cat a; python3 - {S} <<'EOF'\nimport sys\nopen(sys.argv[1], 'w')\nEOF",
     f"F={S} {SCRIPT}",
     f"F={S}; {SCRIPT}",
     f"echo {S} > /tmp/list; {SCRIPT}",

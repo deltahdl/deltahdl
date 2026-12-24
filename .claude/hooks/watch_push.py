@@ -40,10 +40,12 @@ def gh(root: Path, *arguments: str) -> Any:
     )
 
 
-def last_push(root: Path) -> str | None:
-    entry = rules.git(root, "reflog", "show", "-1", "--format=%H %gs", TRACKING).strip()
-    sha, _, action = entry.partition(" ")
-    return sha if action == PUSHED else None
+def next_push(root: Path, reported: str) -> str | None:
+    entries = rules.git(root, "reflog", "show", "--format=%H %gs", TRACKING).splitlines()
+    made = [sha for sha, _, action in (entry.partition(" ") for entry in entries)
+            if action == PUSHED]
+    left = made[:made.index(reported)] if reported in made else made[:1]
+    return left[-1] if left else None
 
 
 def run_number(root: Path, workflow: str, sha: str) -> str | None:
@@ -131,8 +133,8 @@ def main() -> None:
         except BlockingIOError:
             return
         mark.seek(0)
-        sha = last_push(root)
-        if sha is None or mark.read() == sha:
+        sha = next_push(root, mark.read())
+        if sha is None:
             return
         note = folder / f"{name}{red_runs.NOTE}"
         note.unlink(missing_ok=True)

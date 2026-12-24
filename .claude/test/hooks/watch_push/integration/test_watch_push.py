@@ -82,9 +82,35 @@ def test_an_agent_starts_no_watch(run_hook: Callable[..., str]) -> None:
     assert run_hook(HOOK, {"agent_id": "a1"}, WORKFLOW) == ""
 
 
+def test_a_push_whose_watch_was_killed_is_watched_before_the_newer_ones(
+    failing: Path, git: Callable[..., str], exit_code: Callable[..., Any]
+) -> None:
+    exit_code(HOOK, WORKFLOW)
+    pushed = []
+    for _ in range(2):
+        git(failing, "commit", "--quiet", "--allow-empty", "--message", "Change nothing")
+        git(failing, "push", "--quiet", "origin", "main")
+        pushed.append(git(failing, "rev-parse", "HEAD").strip())
+    told = [str(exit_code(HOOK, WORKFLOW)) for _ in range(3)]
+    assert [[sha in said for sha in pushed] for said in told] == [
+        [True, False], [False, True], [False, False]
+    ]
+
+
+def test_with_no_mark_the_newest_push_alone_is_watched(
+    failing: Path, git: Callable[..., str], exit_code: Callable[..., Any]
+) -> None:
+    git(failing, "commit", "--quiet", "--allow-empty", "--message", "Change nothing")
+    git(failing, "push", "--quiet", "origin", "main")
+    sha = git(failing, "rev-parse", "HEAD").strip()
+    told = [str(exit_code(HOOK, WORKFLOW)) for _ in range(2)]
+    assert [f"for the push of {sha} has" in said for said in told] == [True, False]
+
+
 def test_a_commit_that_was_fetched_is_not_watched(
     failing: Path, git: Callable[..., str], exit_code: Callable[..., Any]
 ) -> None:
+    exit_code(HOOK, WORKFLOW)
     git(failing, "commit", "--quiet", "--allow-empty", "--message", "Change nothing")
     git(failing, "update-ref", "-m", "fetch: fast-forward", "refs/remotes/origin/main", "HEAD")
     assert exit_code(HOOK, WORKFLOW) is None
