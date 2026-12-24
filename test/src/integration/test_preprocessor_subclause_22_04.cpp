@@ -420,6 +420,26 @@ TEST(Preprocessor, Include_DoubleQuote_FallsBackToIncludeDirs) {
   EXPECT_NE(result.find("wire fallback;"), std::string::npos);
 }
 
+TEST(Preprocessor, Include_DoubleQuote_SearchesPastASourceDirWithoutIt) {
+  IncludeTestDir tmp;
+  fs::create_directories(tmp.dir / "src");
+  tmp.WriteFile("inc/common.svh", "wire from_inc;\n");
+
+  PreprocFixture f;
+  PreprocConfig cfg;
+  cfg.include_dirs.push_back((tmp.dir / "inc").string());
+  auto fid = f.mgr.AddFile((tmp.dir / "src" / "top.sv").string(),
+                           "`include \"common.svh\"\n"
+                           "`include \"nowhere.svh\"\n");
+  Preprocessor pp(f.mgr, f.diag, std::move(cfg));
+  auto result = pp.Preprocess(fid);
+
+  EXPECT_NE(result.find("wire from_inc;"), std::string::npos);
+  EXPECT_EQ(f.diag.Diagnostics().size(), 1U);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "cannot find include file 'nowhere.svh'", 2, ""));
+}
+
 TEST(Preprocessor, Include_SubdirectoryRelativePath) {
   IncludeTestDir tmp;
   fs::create_directories(tmp.dir / "parts");
