@@ -143,4 +143,73 @@ TEST(TypedefThroughTwoPackages, ATypeArgumentMatchesTheTypeItStandsFor) {
   }
 }
 
+TEST(PackageHandles, APackagesContainersReachTheirObjectsInAndOutOfIt) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package p;\n"
+                 "  class C; int v; endclass\n"
+                 "  C q [$], aa [string], fa [2], h;\n"
+                 "  function void fill(C x);\n"
+                 "    q.push_back(x); q[0].v = 5;\n"
+                 "    aa[\"k\"] = x; aa[\"k\"].v += 2;\n"
+                 "    fa[1] = x; fa[1].v++;\n"
+                 "    h = x; h.v *= 2;\n"
+                 "  endfunction\n"
+                 "endpackage\n"
+                 "module t;\n"
+                 "  import p::*;\n"
+                 "  C x = new;\n"
+                 "  initial begin\n"
+                 "    fill(x); $display(\"%0d\", x.v);\n"
+                 "    q[0].v = 9; $display(\"%0d\", h.v);\n"
+                 "    p::q[0].v = 10; p::aa[\"k\"].v += 1; p::fa[1].v++;\n"
+                 "    $display(\"%0d %0d\", x.v, aa[\"k\"].v);\n"
+                 "    p::aa[\"k\"] = new; p::aa[\"k\"].v = 3;\n"
+                 "    $display(\"%0d %0d\", p::aa[\"k\"].v, x.v);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "16\n9\n12 12\n3 12\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(PackageHandles, ASubroutineSeesThePropertyItsHandlesClassDeclares) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package p;\n"
+                       "  class P; int v; endclass\n"
+                       "  class D extends P; int v; endclass\n"
+                       "  P h;\n"
+                       "  function void set(D d); h = d; h.v = 5; endfunction\n"
+                       "  function int get(); return h.v; endfunction\n"
+                       "endpackage\n"
+                       "module t;\n"
+                       "  p::D d = new;\n"
+                       "  initial begin\n"
+                       "    d.v = 1; p::set(d);\n"
+                       "    $display(\"%0d %0d\", d.v, p::get());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(PackageHandles, AVariableOfThePackageIsNotAModulesHandleOfItsName) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package p;\n"
+                       "  int h = 5, g = 4;\n"
+                       "  function int pick(logic c);\n"
+                       "    return c ? h : g;\n"
+                       "  endfunction\n"
+                       "endpackage\n"
+                       "module t;\n"
+                       "  class C; int v; endclass\n"
+                       "  C h;\n"
+                       "  initial $display(\"%0d\", p::pick(1'bx));\n"
+                       "endmodule\n",
+                       f),
+            "4\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

@@ -601,6 +601,10 @@ std::string_view SimContext::GetVariableClassType(std::string_view var) const {
   const std::string kEnclosing = EnclosingScopeKey(var);
   if (!kEnclosing.empty()) return ClassTypeStoredAs(kEnclosing);
   if (const std::string_view* local = FindLocalClassType(var)) return *local;
+  for (const std::string& key : PackageFrameKeys(var)) {
+    const std::string_view kType = ClassTypeStoredAs(key);
+    if (!kType.empty() || variables_.contains(key)) return kType;
+  }
   auto it = var_class_types_.find(var);
   if (it != var_class_types_.end()) return it->second;
   std::string prefix = ActiveInstancePrefix();

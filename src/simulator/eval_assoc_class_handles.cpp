@@ -7,7 +7,6 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
 #include "simulator/class_object.h"
-#include "simulator/eval_array.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_class_array_handles.h"
 #include "simulator/eval_class_sync.h"
@@ -21,6 +20,13 @@ namespace delta {
 
 namespace {
 
+std::string_view DeclaredElementClass(const Expr* base, SimContext& ctx) {
+  if (base->kind == ExprKind::kIdentifier)
+    return ctx.GetVariableClassType(base->text);
+  const ClassTypeInfo* cls = DeclaredClassOfHandle(base, ctx);
+  return cls != nullptr ? cls->name : std::string_view{};
+}
+
 AssocArrayObject* HandleArrayOfSelect(const Expr* sel, SimContext& ctx,
                                       Arena& arena,
                                       std::string_view& class_type,
@@ -33,8 +39,7 @@ AssocArrayObject* HandleArrayOfSelect(const Expr* sel, SimContext& ctx,
   AssocArrayObject* aa = FindAssocArrayOfBase(sel->base, ctx, arena, owner);
   if (aa == nullptr) return nullptr;
   class_type = aa->elem_class;
-  if (class_type.empty() && sel->base->kind == ExprKind::kIdentifier)
-    class_type = ctx.GetVariableClassType(sel->base->text);
+  if (class_type.empty()) class_type = DeclaredElementClass(sel->base, ctx);
   if (class_type.empty() ||
       (ctx.FindClassType(class_type) == nullptr &&
        BuiltinSyncKindOf(class_type, ctx) == SyncKind::kNone)) {
@@ -83,11 +88,7 @@ bool TryAssocElementNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   if (!aa->is_string_key && HasUnknownBits(idx)) return true;
   Logic4Vec handle = ConstructElementObject(rhs, class_type, ctx, arena);
   StoreElement(aa, idx, handle);
-  if (owner != nullptr) {
-    ctx.NotifyClassHandleWatchers(owner->handle);
-  } else {
-    NotifyOwningVar(ctx, lhs->base->text);
-  }
+  AnnounceAssocChange({.base = lhs->base, .array = aa, .owner = owner}, ctx);
   return true;
 }
 

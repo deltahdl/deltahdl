@@ -735,4 +735,42 @@ TEST(ObjectPropertySim, ANonblockingWriteThroughAnElementKeepsItsObject) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ObjectPropertySim, AnElementsHandleIsFollowedInEveryScopeThatDeclaresIt) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class C; int v; endclass\n"
+                 "C uq [$];\n"
+                 "function void keep(C x);\n"
+                 "  uq.push_back(x); uq[0].v = 3;\n"
+                 "endfunction\n"
+                 "interface ifc;\n"
+                 "  C q [$], aa [int];\n"
+                 "  function void put(C x);\n"
+                 "    q.push_back(x); q[0].v = 4;\n"
+                 "    aa[2] = x; aa[2].v += 10;\n"
+                 "  endfunction\n"
+                 "endinterface\n"
+                 "program prg;\n"
+                 "  C q [$];\n"
+                 "  C z = new;\n"
+                 "  initial begin\n"
+                 "    #2 q.push_back(z); q[0].v = 8; $display(\"%0d\", z.v);\n"
+                 "  end\n"
+                 "endprogram\n"
+                 "module t;\n"
+                 "  ifc i();\n"
+                 "  prg r();\n"
+                 "  C x = new;\n"
+                 "  initial begin\n"
+                 "    keep(x); $display(\"%0d\", x.v);\n"
+                 "    uq[0].v = 5; $display(\"%0d\", x.v);\n"
+                 "    i.put(x); $display(\"%0d\", x.v);\n"
+                 "    i.q[0].v = 6; i.aa[2].v++; $display(\"%0d\", x.v);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "3\n5\n14\n7\n8\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
