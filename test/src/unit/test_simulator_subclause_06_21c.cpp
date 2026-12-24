@@ -658,15 +658,74 @@ TEST(LocalArraySim, ALikeNamedLocalOfAnotherSubroutineIsAnotherVariable) {
         "    l[2] = 30;\n"
         "    $display(\"%0d %0d\", l.num(), l[2]);\n"
         "  endtask\n"
+        "  task automatic td();\n"
+        "    int l [];\n"
+        "    l = new[3];\n"
+        "    l[2] = 5;\n"
+        "    $write(\"%0d %0d \", l.size(), l[2]);\n"
+        "  endtask\n"
+        "  task automatic tq();\n"
+        "    int l [$];\n"
+        "    repeat (3) l.push_back(1);\n"
+        "    l[2] = 6;\n"
+        "    $write(\"%0d %0d \", l.size(), l[2]);\n"
+        "  endtask\n"
         "  task automatic run();\n"
         "    ff();\n"
         "    $write(\"%0d %0d %0d \", fa(), fd(), fq());\n"
+        "    td();\n"
+        "    tq();\n"
         "    ta();\n"
         "  endtask\n" +
         std::string(place.after);
     SCOPED_TRACE(kSource);
     SimFixture f;
-    EXPECT_EQ(RunCapture(kSource, f), "220 304 309 1 30\n");
+    EXPECT_EQ(RunCapture(kSource, f), "220 304 309 3 5 3 6 1 30\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+TEST(LocalArraySim, ALocalStartsAfreshOrIsKeptByItsLifetimeInEachPlace) {
+  for (const SubroutinePlace& place : kSubroutinePlaces) {
+    const bool kInClass = place.before.starts_with("class");
+    const std::string kSource = std::format(
+        "{0}"
+        "  function automatic int fresh();\n"
+        "    int l [2];\n"
+        "    logic [3:0] x [1];\n"
+        "    if (x[0] !== 4'bxxxx) return 99;\n"
+        "    x[0] = 1;\n"
+        "    l[1] = l[1] + 1;\n"
+        "    return l[1];\n"
+        "  endfunction\n"
+        "  task automatic tfresh();\n"
+        "    int l [2];\n"
+        "    l[1] = l[1] + 2;\n"
+        "    $write(\"%0d \", l[1]);\n"
+        "  endtask\n"
+        "  function {1} int kept();\n"
+        "    {2}int l [2];\n"
+        "    l[1] = l[1] + 3;\n"
+        "    return l[1];\n"
+        "  endfunction\n"
+        "  task {1} tkept();\n"
+        "    {2}int l [2];\n"
+        "    l[1] = l[1] + 4;\n"
+        "    $write(\"%0d \", l[1]);\n"
+        "  endtask\n"
+        "  task automatic run();\n"
+        "    repeat (2) $write(\"%0d \", fresh());\n"
+        "    repeat (2) tfresh();\n"
+        "    repeat (2) $write(\"%0d \", kept());\n"
+        "    repeat (2) tkept();\n"
+        "    $display;\n"
+        "  endtask\n"
+        "{3}",
+        place.before, kInClass ? "automatic" : "static",
+        kInClass ? "static " : "", place.after);
+    SCOPED_TRACE(kSource);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSource, f), "1 1 2 2 3 6 4 8 \n");
     EXPECT_FALSE(f.diag.HasErrors());
   }
 }
