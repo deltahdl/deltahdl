@@ -7,7 +7,7 @@ import re
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Container, Iterable, Iterator, Sequence
+from collections.abc import Callable, Container, Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -218,9 +218,12 @@ def finished_jobs(slug: str, run_id: int) -> list[Job]:
     return jobs_of(slug, run_id)
 
 
-def starter(name: str) -> str | None:
-    split = SPLIT_JOB.fullmatch(name)
-    return split.group(1) if split else None
+def stand_in(name: str, endings: Mapping[str, str | None]) -> str | None:
+    if split := SPLIT_JOB.fullmatch(name):
+        return split[1] if endings.get(split[1]) == "success" else None
+    parts = {ending for other, ending in endings.items()
+             if (split := SPLIT_JOB.fullmatch(other)) and split[1] == name}
+    return "the jobs it was split into" if parts == {"success"} else None
 
 
 def preexisting(slug: str, earlier: Sequence[Run]) -> set[str]:
@@ -231,9 +234,9 @@ def preexisting(slug: str, earlier: Sequence[Run]) -> set[str]:
     for entry in earlier[:HISTORY]:
         jobs = finished_jobs(slug, entry["databaseId"])
         failed = {job["name"] for job in jobs if job["conclusion"] in FAILED}
-        passed = {job["name"] for job in jobs if job["conclusion"] == "success"}
-        skipped = {job["name"] for job in jobs
-                   if job["conclusion"] == "skipped" and starter(job["name"]) not in passed}
+        endings = {job["name"]: job["conclusion"] for job in jobs}
+        skipped = {name for name, ending in endings.items()
+                   if ending == "skipped" and not stand_in(name, endings)}
         failed_once |= failed
         names = failed | skipped
         failing = names if failing is None else failing & names
@@ -720,10 +723,8 @@ def why_gone(
     endings = {ending for name, ending in listed.items() if may_stand_for(name, failure.job)}
     if failure.workflow in ended and not endings:
         return f"{failure.workflow} has no job {failure.job} any more"
-    first = starter(failure.job)
-    if first is not None and listed.get(first) == "success" and endings == {"skipped"}:
-        return f"{first} did all of its work itself and passed"
-    return None
+    other = stand_in(failure.job, listed) if endings == {"skipped"} else None
+    return f"all of its work was done by {other} and passed" if other else None
 
 
 def still_failing(

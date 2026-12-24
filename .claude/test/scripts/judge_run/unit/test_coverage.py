@@ -144,6 +144,8 @@ def test_a_gap_the_gate_names_no_file_of_raises(diffed: Callable[..., judge_run.
     ([{"a": "success"}] * 5, set()),
     ([{"a-report": "failure"}] * 4 + [{"a": "success", "a-report": "skipped"}], set()),
     ([{"a-report": "failure"}] * 4 + [{"a": "failure", "a-report": "skipped"}], {"a-report"}),
+    ([{"a": "failure"}] * 4 + [{"a": "skipped", "a-report": "success"}], set()),
+    ([{"a": "failure"}] * 4 + [{"a": "skipped", "a-shard-1": "failure"}], {"a"}),
 ])
 def test_a_job_already_fails_on_main_when_none_of_the_last_five_runs_passed_it(
     history: Callable[..., list[dict[str, Any]]], runs: list[dict[str, Any]], expected: set[str]
