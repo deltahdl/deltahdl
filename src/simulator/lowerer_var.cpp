@@ -254,7 +254,9 @@ void InitQueueFromDeclInit(QueueObject* q, const Expr* init, SimContext& ctx,
                            Arena& arena) {
   if (init == nullptr) return;
   ReplaceQueueContents(q, *QueueAssigned(*q, init, ctx, arena), arena);
-  EnforceQueueBound(q, "declaration initializer", init->range.start, ctx);
+  EnforceQueueBound(q,
+                    IsDynArrayNew(init) ? "new[]" : "declaration initializer",
+                    init->range.start, ctx);
 }
 
 void Lowerer::LowerDynArrayInit(QueueObject* q, const RtlirVariable& var) {
