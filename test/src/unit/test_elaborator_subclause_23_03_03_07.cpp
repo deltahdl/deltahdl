@@ -742,6 +742,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       "module child(inout wand a);\n"
       "endmodule\n"
       "module top;\n"
+      "  wire first;\n"
       "  wire w;\n"
       "  child u(.a(w));\n"
       "endmodule\n",
@@ -749,6 +750,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
   EXPECT_EQ(ElaboratedNetType(design, "top", "w"), NetType::kWand);
+  EXPECT_EQ(ElaboratedNetType(design, "top", "first"), NetType::kWire);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,

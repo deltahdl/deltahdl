@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstddef>
 #include <format>
 #include <functional>
@@ -53,10 +54,7 @@ static std::string_view InternalPortNettype(
 
 static const RtlirPort* FindPortByName(
     const std::vector<RtlirPort>& child_ports, std::string_view name) {
-  for (const auto& p : child_ports) {
-    if (p.name == name) return &p;
-  }
-  return nullptr;
+  return &*std::ranges::find(child_ports, name, &RtlirPort::name);
 }
 
 static std::string OneSidedInoutMessage(const RtlirPortBinding& binding,
@@ -135,12 +133,7 @@ static void CheckMatchingNettypePorts(
 
 static void RetypeNet(RtlirModule* parent_mod, std::string_view name,
                       NetType type) {
-  for (auto& net : parent_mod->nets) {
-    if (net.name == name) {
-      net.net_type = type;
-      return;
-    }
-  }
+  std::ranges::find(parent_mod->nets, name, &RtlirNet::name)->net_type = type;
 }
 
 static void CollapseOneDissimilarNetType(
