@@ -73,6 +73,7 @@ def failed(root: Path, workflow: str, sha: str, note: Path) -> str | None:
     number = run_number(root, workflow, sha)
     if number is None:
         return None
+    note.unlink(missing_ok=True)
     run = f"Run {number} of {workflow} for the push of {sha}"
     started = time.monotonic()
     while time.monotonic() - started < LIMIT:
@@ -137,7 +138,6 @@ def main() -> None:
         if sha is None:
             return
         note = folder / f"{name}{red_runs.NOTE}"
-        note.unlink(missing_ok=True)
         try:
             said = verdict(root, folder, sha) if name == JUDGE else failed(root, name, sha, note)
         finally:

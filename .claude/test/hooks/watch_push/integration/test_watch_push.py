@@ -1,4 +1,5 @@
 import fcntl
+import itertools
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -18,6 +19,7 @@ else:
 
 
 PASSING = FAILING.replace("failure", "success")
+STARTING_NONE = "print('[]')"
 
 
 @pytest.fixture(name="failing")
@@ -32,6 +34,28 @@ def fixture_push(failing: Path, git: Callable[..., str]) -> Callable[[], str]:
         git(failing, "commit", "--quiet", "--allow-empty", "--message", "Change nothing")
         git(failing, "push", "--quiet", "origin", "main")
         return git(failing, "rev-parse", "HEAD").strip()
+
+    return run
+
+
+@pytest.fixture(name="noted")
+def fixture_noted(
+    failing: Path,
+    push: Callable[[], str],
+    exit_code: Callable[..., Any],
+    program: Callable[[str, str], Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> Callable[[str], list[bool]]:
+    def run(later: str) -> list[bool]:
+        note = failing / ".git/watched" / f"{WORKFLOW}.red"
+        exit_code(HOOK, WORKFLOW)
+        before = note.exists()
+        push()
+        program("gh", later)
+        clock = itertools.count(0, 300)
+        monkeypatch.setattr(time, "monotonic", lambda: next(clock))
+        exit_code(HOOK, WORKFLOW)
+        return [before, note.exists()]
 
     return run
 
@@ -69,19 +93,11 @@ def test_the_next_push_is_watched_as_well(
     assert f"for the push of {sha} has failed jobs" in exit_code(HOOK, WORKFLOW)
 
 
-def test_the_next_push_forgets_what_failed_before(
-    failing: Path,
-    push: Callable[[], str],
-    exit_code: Callable[..., Any],
-    program: Callable[[str, str], Path],
+@pytest.mark.parametrize(("later", "kept"), [(PASSING, False), (STARTING_NONE, True)])
+def test_what_failed_is_forgotten_once_a_later_push_starts_a_run(
+    noted: Callable[[str], list[bool]], later: str, kept: bool
 ) -> None:
-    exit_code(HOOK, WORKFLOW)
-    note = failing / ".git/watched" / f"{WORKFLOW}.red"
-    noted = [note.exists()]
-    push()
-    program("gh", PASSING)
-    exit_code(HOOK, WORKFLOW)
-    assert [*noted, note.exists()] == [True, False]
+    assert noted(later) == [True, kept]
 
 
 @pytest.mark.usefixtures("failing")
