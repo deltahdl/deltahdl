@@ -699,16 +699,16 @@ static Logic4Vec SelectFromPackedValue(const Expr* expr,
   if (selected.is_string && !expr->index_end)
     return EvalStringByteSelect(selected, idx, arena);
   auto declared_idx = SelectBoundValue(idx_val);
-  const Logic4Vec base_val = RoundedToSelectFrom(selected, declared_idx, arena);
+  const Logic4Vec kBaseVal = RoundedToSelectFrom(selected, declared_idx, arena);
   if (expr->index_end)
-    return EvalPackedPartSelect(expr, base_val, declared_idx, ctx, arena);
+    return EvalPackedPartSelect(expr, kBaseVal, declared_idx, ctx, arena);
   if (auto elem =
-          TryPackedElementSelect(expr, declared_idx, base_val, ctx, arena))
+          TryPackedElementSelect(expr, declared_idx, kBaseVal, ctx, arena))
     return *elem;
-  auto range = SelectBaseRange(expr->base, base_val.width, ctx, arena);
+  auto range = SelectBaseRange(expr->base, kBaseVal.width, ctx, arena);
   Logic4Vec bit =
       range.Contains(declared_idx)
-          ? ExtractBitField(arena, base_val,
+          ? ExtractBitField(arena, kBaseVal,
                             static_cast<uint32_t>(range.OffsetOf(declared_idx)),
                             1)
       : SelectBaseIs4State(expr, ctx) ? MakeAllX(arena, 1)
