@@ -944,4 +944,23 @@ TEST(TwoStateAndFourState, FourStateDynamicArrayElementKeepsXz) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(TwoStateAndFourState, NamedAndPackedTwoStateDynamicArrayElementsZeroXz) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "module t;\n"
+                "  typedef bit [3:0] n_t;\n"
+                "  typedef struct packed { bit [1:0] a; bit [1:0] b; } two_t;\n"
+                "  n_t n [] = '{4'b1x0z};\n"
+                "  two_t s [];\n"
+                "  initial begin\n"
+                "    n = new[2](n); n[1] = 4'bz1x1;\n"
+                "    s = new[2]; s[0] = 4'b1x0z;\n"
+                "    $display(\"%b %b %b %b\", n[0], n[1], s[0], s[1]);\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "1000 0101 1000 0000\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

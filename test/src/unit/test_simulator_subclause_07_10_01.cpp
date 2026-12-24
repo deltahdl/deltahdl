@@ -599,4 +599,20 @@ TEST(QueueOps, AnUnsignedIndexWithItsTopBitSetCountsUpFromTheFirst) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(QueueOps, AMissingHandleOfAClassHidingATypedefReadsNull) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("typedef logic [7:0] C;\n"
+                       "class Outer;\n"
+                       "  class C; int x = 3; endclass\n"
+                       "  C q [$];\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  Outer o = new;\n"
+                       "  initial $display(\"%0d\", o.q[0] == null);\n"
+                       "endmodule\n",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
