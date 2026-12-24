@@ -590,4 +590,128 @@ TEST(BitStreamCastElaboration, EachInstanceSizesItsArrayByItsOwnElementType) {
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
+std::string CastIn(std::string_view types, std::string_view cast) {
+  return std::format(
+      "{}"
+      "  initial $display(\"%p\", {});\n"
+      "endmodule\n",
+      types, cast);
+}
+
+void ExpectCastAccepted(const std::string& src) {
+  SCOPED_TRACE(src);
+  EXPECT_TRUE(ElabOk(src));
+}
+
+void ExpectSizesReported(const std::string& src, std::string_view sizes) {
+  SCOPED_TRACE(src);
+  ElabFixture f;
+  ElaborateSrc(src, f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            std::format("bit-stream cast between fixed-size "
+                                        "types of different sizes ({}",
+                                        sizes),
+                            LineHolding(src, "$display"), "6.24.3"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(BitStreamCastElaboration, TheRowsOfADestinationCountWhole) {
+  for (const char* types : {"module m;\n"
+                            "  typedef byte row_t [2];\n"
+                            "  typedef row_t mat_t [3];\n",
+                            "module m;\n"
+                            "  typedef byte one_t [1];\n"
+                            "  typedef one_t row_t [2];\n"
+                            "  typedef row_t mat_t [3];\n",
+                            "module m;\n"
+                            "  typedef byte row_t [2];\n"
+                            "  typedef row_t rows_t [3];\n"
+                            "  typedef rows_t mat_t;\n",
+                            "typedef byte row_t [2];\n"
+                            "module m;\n"
+                            "  typedef row_t mat_t [3];\n",
+                            "package p; typedef byte row_t [2]; endpackage\n"
+                            "module m;\n"
+                            "  import p::row_t;\n"
+                            "  typedef row_t mat_t [3];\n",
+                            "package p; typedef byte row_t [2]; endpackage\n"
+                            "module m;\n"
+                            "  typedef p::row_t mat_t [3];\n"}) {
+    ExpectCastAccepted(CastIn(types, "mat_t'(48'h414243444546)"));
+    ExpectSizesReported(CastIn(types, "mat_t'(24'h414243)"),
+                        "24 bits to 48 bits) with an unpacked destination");
+  }
+}
+
+TEST(BitStreamCastElaboration, ATypeParameterSetToRowsTakesThemAll) {
+  ExpectCastAccepted(
+      "module b #(type T = byte);\n"
+      "  initial $display(\"%p\", T'(48'h414243444546));\n"
+      "endmodule\n"
+      "module m;\n"
+      "  typedef byte row_t [2];\n"
+      "  typedef row_t mat_t [3];\n"
+      "  b #(.T(mat_t)) i ();\n"
+      "endmodule\n");
+}
+
+TEST(BitStreamCastElaboration, TheRowsOfAnOperandCountWhole) {
+  for (const char* types : {"module m;\n"
+                            "  byte a [3][2];\n",
+                            "module m;\n"
+                            "  typedef byte row_t [2];\n"
+                            "  row_t a [3];\n",
+                            "module m;\n"
+                            "  typedef byte row_t [2];\n"
+                            "  typedef row_t mat_t [3];\n"
+                            "  mat_t a;\n",
+                            "package p; typedef byte row_t [2]; endpackage\n"
+                            "module m;\n"
+                            "  p::row_t a [3];\n"}) {
+    const std::string kTypes =
+        std::format("{}  typedef bit [47:0] b48_t;\n", types);
+    ExpectCastAccepted(CastIn(kTypes, "b48_t'(a)"));
+    ExpectSizesReported(CastIn(kTypes, "int'(a)"),
+                        "48 bits to 32 bits) with an unpacked operand");
+  }
+}
+
+TEST(BitStreamCastElaboration, AnElementOfNoFixedSizeLeavesTheArrayUnjudged) {
+  for (const char* element :
+       {"  typedef byte e_t [$];\n", "  typedef byte e_t [];\n",
+        "  typedef struct {byte b; string s;} e_t;\n",
+        "  typedef struct {byte b; byte q [$];} e_t;\n"}) {
+    const std::string kTypes = std::format(
+        "module m;\n"
+        "{}"
+        "  typedef e_t two_t [2];\n"
+        "  e_t a [2];\n",
+        element);
+    ExpectCastAccepted(CastIn(kTypes, "two_t'(24'h414243)"));
+    ExpectCastAccepted(CastIn(kTypes, "int'(a)"));
+  }
+}
+
+TEST(BitStreamCastElaboration, AStructureElementCountsEveryBitItHolds) {
+  constexpr std::string_view kTypes =
+      "module m;\n"
+      "  typedef struct {byte b; byte c [2];} e_t;\n"
+      "  typedef e_t two_t [2];\n"
+      "  typedef bit [47:0] b48_t;\n"
+      "  e_t a [2];\n";
+  ExpectCastAccepted(CastIn(kTypes, "two_t'(48'h414243444546)"));
+  ExpectCastAccepted(CastIn(kTypes, "b48_t'(a)"));
+  ExpectSizesReported(CastIn(kTypes, "two_t'(16'h4142)"),
+                      "16 bits to 48 bits) with an unpacked destination");
+  ExpectSizesReported(CastIn(kTypes, "int'(a)"),
+                      "48 bits to 32 bits) with an unpacked operand");
+}
+
+TEST(BitStreamCastElaboration, AnArrayOfMoreThan32BitsOfSizeIsMeasured) {
+  ExpectSizesReported(
+      CastIn("module m;\n  typedef byte huge_t [536870912];\n",
+             "huge_t'(32'h0)"),
+      "32 bits to 4294967296 bits) with an unpacked destination");
+}
+
 }  // namespace

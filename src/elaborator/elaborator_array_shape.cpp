@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -70,11 +71,12 @@ std::vector<std::optional<uint32_t>> ElementUnpackedShape(
   std::vector<std::optional<uint32_t>> shape;
   const DataType* type = &dtype;
   for (int hops = 0; hops < 16 && type->kind == DataTypeKind::kNamed; ++hops) {
-    auto dims = typedef_dims.find(type->type_name);
+    const std::string kName = NamedTypeKey(*type);
+    auto dims = typedef_dims.find(kName);
     if (dims != typedef_dims.end()) {
       for (const Expr* dim : dims->second) shape.push_back(DimSize(dim, scope));
     }
-    auto td = typedefs.find(type->type_name);
+    auto td = typedefs.find(kName);
     if (td == typedefs.end()) break;
     type = &td->second;
   }

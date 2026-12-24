@@ -18,7 +18,9 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/elaborator_validate_operations.h"
+#include "elaborator/net_data_type.h"
 #include "elaborator/type_eval.h"
+#include "elaborator/unpacked_array_type.h"
 #include "lexer/token.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
@@ -517,6 +519,7 @@ namespace {
 struct BitStreamCast {
   const Expr* expr;
   std::string_view target;
+  std::optional<uint64_t> array_width;
 };
 
 struct BitStreamCastCtx {
@@ -526,36 +529,48 @@ struct BitStreamCastCtx {
   const std::unordered_map<std::string_view, Elaborator::VarArrayInfo>&
       var_array_info;
   const TypedefMap& typedefs;
-  const std::unordered_map<std::string_view, std::vector<Expr*>>& typedef_dims;
-  const std::unordered_map<const Expr*, uint32_t>& fixed_dim_widths;
   const std::unordered_map<std::string_view, const DataType*>& var_decl_types;
   CompilationUnit* unit;
 };
 
-std::optional<uint32_t> ArrayTypedefWidth(std::string_view name,
-                                          const BitStreamCastCtx& ctx) {
-  auto dims = ctx.typedef_dims.find(name);
-  if (dims == ctx.typedef_dims.end()) return std::nullopt;
-  auto fixed = ctx.fixed_dim_widths.find(dims->second.front());
-  return fixed == ctx.fixed_dim_widths.end() ? 0 : fixed->second;
+std::vector<Expr*> ArrayTypeDims(std::string_view name,
+                                 const TypeShapeTables& tables) {
+  DataType named;
+  named.kind = DataTypeKind::kNamed;
+  named.type_name = name;
+  return WithTypedefDims(named, {}, tables).dims;
 }
 
-uint32_t BitStreamDestinationWidth(std::string_view target,
+uint64_t BitStreamDestinationWidth(const BitStreamCast& cast,
                                    const BitStreamCastCtx& ctx) {
-  if (uint32_t simple = CastTargetSimpleWidth(target)) return simple;
-  if (auto array = ArrayTypedefWidth(target, ctx)) return *array;
-  auto td = ctx.typedefs.find(target);
+  if (cast.array_width) return *cast.array_width;
+  if (uint32_t simple = CastTargetSimpleWidth(cast.target)) return simple;
+  auto td = ctx.typedefs.find(cast.target);
   if (td == ctx.typedefs.end()) return 0;
   return BitStreamTypeWidth(td->second, ctx.typedefs);
 }
 
-uint32_t UnpackedOperandWidth(std::string_view name,
+uint64_t ElementCount(const Elaborator::VarArrayInfo& info) {
+  uint64_t count = 1;
+  for (const auto* shape :
+       {&info.own_unpacked_shape, &info.elem_unpacked_shape}) {
+    for (const std::optional<uint32_t>& size : *shape)
+      count *= size.value_or(0);
+  }
+  return count;
+}
+
+uint64_t UnpackedOperandWidth(std::string_view name,
                               const BitStreamCastCtx& ctx) {
   auto var_it = ctx.var_array_info.find(name);
   if (var_it != ctx.var_array_info.end()) {
     const auto& info = var_it->second;
     if (info.is_dynamic || info.is_assoc || info.elements_are_queues) return 0;
-    return info.unpacked_size * info.elem_width;
+    const uint32_t kElement =
+        info.elem_is_unpacked_aggregate
+            ? BitStreamTypeWidth(*info.elem_data_type, ctx.typedefs)
+            : info.elem_width;
+    return ElementCount(info) * kElement;
   }
   auto decl = ctx.var_decl_types.find(name);
   if (decl == ctx.var_decl_types.end()) return 0;
@@ -591,13 +606,32 @@ bool CheckBitStreamCastClassSource(const BitStreamCast& cast,
   return false;
 }
 
+bool CheckBitStreamCastArrayDestination(const BitStreamCast& cast,
+                                        const BitStreamCastCtx& ctx) {
+  const Expr* expr = cast.expr;
+  const uint64_t kArrayWidth = cast.array_width.value_or(0);
+  if (kArrayWidth == 0) return false;
+  uint64_t src_width = expr->lhs->kind == ExprKind::kIdentifier
+                           ? UnpackedOperandWidth(expr->lhs->text, ctx)
+                           : 0;
+  if (src_width == 0) src_width = InferExprWidth(expr->lhs, ctx.typedefs);
+  if (src_width == 0 || src_width == kArrayWidth) return false;
+  ctx.diag.Error(expr->range.start,
+                 std::format("bit-stream cast between fixed-size types of "
+                             "different sizes ({} bits to {} bits) with an "
+                             "unpacked destination is illegal",
+                             src_width, kArrayWidth),
+                 Subclause("6.24.3"));
+  return true;
+}
+
 void CheckBitStreamCastUnpackedOperand(const BitStreamCast& cast,
                                        const BitStreamCastCtx& ctx) {
   const Expr* expr = cast.expr;
   if (expr->lhs->kind != ExprKind::kIdentifier) return;
-  uint32_t src_width = UnpackedOperandWidth(expr->lhs->text, ctx);
+  uint64_t src_width = UnpackedOperandWidth(expr->lhs->text, ctx);
   if (src_width == 0) return;
-  uint32_t dst_width = BitStreamDestinationWidth(cast.target, ctx);
+  uint64_t dst_width = BitStreamDestinationWidth(cast, ctx);
   if (dst_width == 0) return;
   if (src_width == dst_width) return;
   ctx.diag.Error(expr->range.start,
@@ -616,9 +650,8 @@ void ElaboratorOperationRules::CheckBitStreamCastExpr(const Expr* expr) {
   if (target.empty()) return;
   if (expr->lhs->kind == ExprKind::kAssignmentPattern) return;
 
-  auto dims = td_array_dims_.find(target);
-  if (dims != td_array_dims_.end() &&
-      assoc_typedef_dims_.contains(dims->second.front())) {
+  const std::vector<Expr*> kDims = ArrayTypeDims(target, ArrayTables());
+  if (!kDims.empty() && assoc_typedef_dims_.contains(kDims.front())) {
     diag_.Error(expr->range.start,
                 std::format("associative array type '{}' is illegal as a "
                             "bit-stream cast destination",
@@ -627,38 +660,24 @@ void ElaboratorOperationRules::CheckBitStreamCastExpr(const Expr* expr) {
     return;
   }
 
-  BitStreamCast cast{expr, target};
+  BitStreamCast cast{expr, target, std::nullopt};
+  if (!kDims.empty()) {
+    auto fixed = fixed_typedef_dim_widths_.find(kDims.front());
+    cast.array_width =
+        fixed == fixed_typedef_dim_widths_.end() ? 0 : fixed->second;
+  }
   BitStreamCastCtx ctx{.diag = diag_,
                        .class_names = class_names_,
                        .class_var_types = class_var_types_,
                        .var_array_info = var_array_info_,
                        .typedefs = typedefs_,
-                       .typedef_dims = td_array_dims_,
-                       .fixed_dim_widths = fixed_typedef_dim_widths_,
                        .var_decl_types = bit_stream_var_types_,
                        .unit = unit_};
 
-  if (CheckBitStreamCastClassSource(cast, ctx)) {
+  if (CheckBitStreamCastClassSource(cast, ctx) ||
+      CheckBitStreamCastArrayDestination(cast, ctx)) {
     return;
   }
-
-  const uint32_t kArrayWidth = ArrayTypedefWidth(target, ctx).value_or(0);
-  if (kArrayWidth > 0) {
-    uint32_t src_width = expr->lhs->kind == ExprKind::kIdentifier
-                             ? UnpackedOperandWidth(expr->lhs->text, ctx)
-                             : 0;
-    if (src_width == 0) src_width = InferExprWidth(expr->lhs, typedefs_);
-    if (src_width > 0 && src_width != kArrayWidth) {
-      diag_.Error(expr->range.start,
-                  std::format("bit-stream cast between fixed-size types of "
-                              "different sizes ({} bits to {} bits) with an "
-                              "unpacked destination is illegal",
-                              src_width, kArrayWidth),
-                  Subclause("6.24.3"));
-      return;
-    }
-  }
-
   CheckBitStreamCastUnpackedOperand(cast, ctx);
 }
 

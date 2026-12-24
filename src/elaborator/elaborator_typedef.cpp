@@ -18,6 +18,7 @@
 #include "common/source_loc.h"
 #include "elaborator/aggregate_shape.h"
 #include "elaborator/assoc_index_type.h"
+#include "elaborator/bit_stream_width.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/constant_xz_bits.h"
 #include "elaborator/covergroup_variables.h"
@@ -40,6 +41,7 @@
 #include "elaborator/type_eval.h"
 #include "elaborator/type_param_scope_prefix.h"
 #include "elaborator/unit_scope_order.h"
+#include "elaborator/unpacked_array_type.h"
 #include "elaborator/virtual_interface_target.h"
 #include "lexer/token.h"
 #include "parser/ast_class.h"
@@ -130,23 +132,19 @@ std::optional<uint64_t> FixedDimCount(const Expr* dim) {
   return static_cast<uint64_t>(*sv);
 }
 
-std::optional<uint32_t> ComputeFixedUnpackedWidth(ModuleItem* item,
-                                                  const TypedefMap& typedefs) {
-  uint32_t elem_width = EvalTypeWidth(item->typedef_type, typedefs);
-  uint64_t total = elem_width;
-  bool all_fixed = (elem_width > 0);
-  for (auto* dim : item->unpacked_dims) {
-    auto count = FixedDimCount(dim);
-    if (!count) {
-      all_fixed = false;
-      break;
-    }
-    total *= *count;
-  }
-  if (all_fixed && total > 0 && total < uint64_t{1} << 32U) {
-    return static_cast<uint32_t>(total);
-  }
-  return std::nullopt;
+uint32_t ElementBits(const DataType& element, const TypedefMap& typedefs) {
+  const DataType& kEnd = LastTypeInChain(element, typedefs);
+  return IsUnpackedAggregate(&kEnd) ? BitStreamTypeWidth(kEnd, typedefs)
+                                    : EvalTypeWidth(element, typedefs);
+}
+
+uint64_t FixedArrayWidth(const ModuleItem& item,
+                         const TypeShapeTables& tables) {
+  const UnpackedArrayType kArray =
+      WithTypedefDims(item.typedef_type, item.unpacked_dims, tables);
+  uint64_t total = ElementBits(kArray.element, tables.typedefs);
+  for (const Expr* dim : kArray.dims) total *= FixedDimCount(dim).value_or(0);
+  return total;
 }
 
 struct ConstantVisibility {
@@ -509,11 +507,11 @@ void Elaborator::ElaborateTypedef(ModuleItem* item, RtlirModule* mod) {
   bool first_dim_assoc = IsAssocFirstDimTypedef(item, typedefs_, class_names_,
                                                 assoc_typedef_dims_);
   if (!item->unpacked_dims.empty()) {
-    td_array_dims_[item->name] = item->unpacked_dims;
     if (!first_dim_assoc) {
       fixed_typedef_dim_widths_[item->unpacked_dims[0]] =
-          ComputeFixedUnpackedWidth(item, typedefs_).value_or(0);
+          FixedArrayWidth(*item, {typedefs_, td_array_dims_, class_names_});
     }
+    td_array_dims_[item->name] = item->unpacked_dims;
   } else {
     td_array_dims_.erase(item->name);
   }
