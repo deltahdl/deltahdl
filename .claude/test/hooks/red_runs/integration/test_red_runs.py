@@ -418,7 +418,7 @@ def test_only_a_push_that_changes_deltahdl_is_held(
 ) -> None:
     git(red, "push", "--quiet", "origin", "main")
     (red / name).parent.mkdir(parents=True, exist_ok=True)
-    (red / name).write_text("Changed.\n")
+    (red / name).write_text("on:\n  workflow_dispatch:\n")
     git(red, "add", "--all")
     git(red, "commit", "--quiet", "--message", "Change it")
     assert bool(red_runs.problems(red, [""], "")) is held

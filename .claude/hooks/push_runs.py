@@ -21,7 +21,7 @@ DELAYS = (1, 2)
 Run = dict[str, Any]
 
 
-class Unanswered(RuntimeError):
+class Unknown(RuntimeError):
     pass
 
 
@@ -31,7 +31,11 @@ def started(root: Path, tip: str) -> set[str]:
     for path in rules.git(root, "ls-tree", "--name-only", tip, FOLDER).splitlines():
         if not path.endswith(SUFFIXES):
             continue
-        title, push = TRIGGERS.push_filter(rules.git(root, "show", f"{tip}:{path}"), path)
+        text = rules.git(root, "show", f"{tip}:{path}")
+        try:
+            title, push = TRIGGERS.push_filter(text, path)
+        except RuntimeError as error:
+            raise Unknown(f"{path} of {tip} cannot be read ({error}); mend it first") from error
         if TRIGGERS.watched(push, MAIN, names.splitlines()):
             found.add(title)
     return found
@@ -58,7 +62,10 @@ def latest(root: Path) -> list[Run]:
             said = f"{type(error).__name__}: {error}"
         if delay is not None:
             time.sleep(delay)
-    raise Unanswered(f"gh run list failed {len(DELAYS) + 1} times, the last with {said}")
+    raise Unknown(
+        f"gh run list failed {len(DELAYS) + 1} times, the last with {said}; push again once GitHub"
+        " answers"
+    )
 
 
 def cancelled(runs: Iterable[Run], titles: Container[str]) -> list[str]:
@@ -70,15 +77,13 @@ def cancelled(runs: Iterable[Run], titles: Container[str]) -> list[str]:
 
 
 def problems(root: Path, tips: Iterable[str]) -> list[str]:
-    titles = {title for tip in tips for title in started(root, tip)}
-    if not titles:
-        return []
     try:
-        lost = cancelled(latest(root), titles)
-    except Unanswered as error:
+        titles = {title for tip in tips for title in started(root, tip)}
+        lost = cancelled(latest(root), titles) if titles else []
+    except Unknown as error:
         return [
-            f"Whether this push would cancel a run that has not ended is unknown ({error}), so it"
-            " waits: push again once GitHub answers."
+            "This push waits, because whether it would cancel a run that has not ended is unknown:"
+            f" {error}."
         ]
     if not lost:
         return []

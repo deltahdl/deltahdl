@@ -38,6 +38,8 @@ def fixture_project(repository: Path) -> Path:
     shutil.copytree(
         CLAUDE / "hooks", repository / ".claude/hooks", ignore=shutil.ignore_patterns("__pycache__")
     )
+    (repository / ".claude/scripts").mkdir()
+    shutil.copy(CLAUDE / "scripts/workflow_triggers.py", repository / ".claude/scripts")
     return repository
 
 
@@ -167,7 +169,21 @@ def test_a_broken_hook_refuses_its_calls_until_it_is_repaired(
 
 
 @pytest.mark.usefixtures("ci_runs")
-def test_only_a_push_waits_while_ci_runs(allowed: Callable[..., bool], project: Path) -> None:
+@pytest.mark.parametrize("status", ["in_progress", "completed"])
+def test_only_a_push_that_would_cancel_a_run_waits_while_ci_runs(
+    allowed: Callable[..., bool],
+    project: Path,
+    git: Callable[..., str],
+    program: Callable[[str, str], Path],
+    status: str,
+) -> None:
+    workflow = project / ".github/workflows/notes.yml"
+    workflow.parent.mkdir(parents=True)
+    workflow.write_text("name: notes\non:\n  push:\n")
+    git(project, "add", str(workflow))
+    git(project, "commit", "--quiet", "--message", "Check every push")
+    listed = [{"databaseId": 7, "workflowName": "notes", "status": status}]
+    program("gh", f"print(json.dumps({listed!r}))")
     asked = [
         ("Bash", {"command": "sed -n 1p README.md"}),
         ("Bash", {"command": "git commit --allow-empty -m 'Change it'"}),
@@ -175,7 +191,8 @@ def test_only_a_push_waits_while_ci_runs(allowed: Callable[..., bool], project: 
         ("TaskUpdate", {"taskId": "3", "status": "completed"}),
         ("Bash", {"command": "git push"}),
     ]
-    assert [allowed(tool, **given) for tool, given in asked] == [True, True, True, True, False]
+    told = [allowed(tool, **given) for tool, given in asked]
+    assert told == [True, True, True, True, status == "completed"]
 
 
 def test_every_workflow_has_a_watch_of_its_own_beside_the_judge() -> None:

@@ -583,6 +583,7 @@ on:
       - main
     paths:
       - .claude/hooks/**
+      - .claude/scripts/workflow_triggers.py
       - .claude/settings.json
       - .claude/test/hooks/**
       - .github/actions/install-llvm/**

@@ -545,7 +545,7 @@ def test_a_commit_pushed_by_its_own_command_names_the_failures_it_mends(
 def test_after_a_red_verdict_a_push_that_leaves_deltahdl_alone_goes_through(
     verdict: Callable[..., None], reasons: Callable[..., str]
 ) -> None:
-    verdict("Suite.Case", path=".github/workflows/deltahdl.yml")
+    verdict("Suite.Case", path="README.md")
     assert reasons("git push") == ""
 
 

@@ -92,6 +92,13 @@ def test_a_push_that_github_says_nothing_of_waits(
     assert ("no network" in told[0], paused) == (True, list(push_runs.DELAYS))
 
 
+def test_a_push_waits_while_it_holds_a_workflow_that_cannot_be_read(
+    change: Callable[[str], Path]
+) -> None:
+    told = push_runs.problems(change(".github/workflows/builds.yml"), ["HEAD"])
+    assert ".github/workflows/builds.yml of HEAD cannot be read (" in told[0]
+
+
 def test_github_is_asked_again_after_a_failure(
     change: Callable[[str], Path], github: Callable[..., list[float]]
 ) -> None:
