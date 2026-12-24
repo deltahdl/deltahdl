@@ -483,19 +483,22 @@ TEST(ConditionalOperatorElaboration,
       "    p = {c ? q[i:j] : d, 9};\n"
       "    p = {c ? sq[0:1] : q, 9};\n"
       "    p = {c ? w[0:2] : w[0:1], 9};\n"
+      "    p = {c ? q[0:1] : d, 9};\n"
+      "    p = {c ? sq[i:j] : q, 9};\n"
+      "    p = {c ? w[0:1] : w[1:2], 9};\n"
       "    p = {c ? q[0:1] : p, 9};\n"
       "    p = {c ? w[0:1] : v, 9};\n"
       "  end\n"
       "endmodule\n",
       f);
-  for (uint32_t line : {8u, 9u, 10u, 11u, 12u}) {
+  for (uint32_t line : {8u, 9u, 10u, 11u, 12u, 13u, 14u}) {
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                               "the operands of a conditional operator shall "
                               "be of equivalent types",
                               line, "11.4.11"))
         << line;
   }
-  EXPECT_EQ(f.diag.ErrorCount(), 5u);
+  EXPECT_EQ(f.diag.ErrorCount(), 7u);
 }
 
 TEST(ConditionalOperatorElaboration,
