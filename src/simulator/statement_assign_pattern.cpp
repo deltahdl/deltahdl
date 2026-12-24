@@ -699,7 +699,6 @@ bool TryAssocIndexedWrite(const Expr* lhs, const Logic4Vec& rhs_val,
   Logic4Vec stored = AssocStoredValue(*aa, rhs_val, arena);
   if (aa->is_string_key) {
     auto key = AssocStringKey(EvalExpr(lhs->index, ctx, arena));
-    if (aa->str_drives.contains(key)) return true;
     aa->str_data[key] = stored;
   } else {
     auto key_val = EvalExpr(lhs->index, ctx, arena);
@@ -711,7 +710,6 @@ bool TryAssocIndexedWrite(const Expr* lhs, const Logic4Vec& rhs_val,
     }
     auto key = AssocIntKey(key_val, aa->is_wildcard, aa->index_width,
                            aa->is_index_signed);
-    if (aa->int_drives.contains(key)) return true;
     aa->int_data[key] = stored;
   }
   AnnounceAssocChange({.base = lhs->base, .array = aa, .owner = owner}, ctx);
@@ -743,7 +741,6 @@ bool TryQueueIndexedWrite(const Expr* lhs, const Logic4Vec& rhs_val,
     kWritten.Keep();
     return true;
   }
-  if (q->ElementIsDriven(static_cast<size_t>(idx))) return true;
   q->elements[static_cast<size_t>(idx)] =
       SizedForQueueElement(*q, rhs_val, arena);
   kWritten.Keep();

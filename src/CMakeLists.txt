@@ -813,7 +813,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/statement_assign_decl_array.cpp
     simulator/static_aggregate.cpp
     simulator/statement_assign_force.cpp
-    simulator/statement_assign_force_element.cpp
     simulator/statement_assign_lhs.cpp
     simulator/statement_assign_lhs_snapshots.cpp
     simulator/statement_assign_select.cpp

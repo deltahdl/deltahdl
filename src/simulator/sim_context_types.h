@@ -127,22 +127,6 @@ struct ScopeVariableSet {
   std::vector<std::string> names;
 };
 
-struct ElementDriveSource {
-  const Expr* rhs = nullptr;
-  uint32_t src_lo = 0;
-  uint32_t width = 0;
-  uint32_t rhs_width = 0;
-};
-
-struct ElementDrive {
-  ElementDriveSource forced;
-  ElementDriveSource assigned;
-
-  bool Drives() const {
-    return forced.rhs != nullptr || assigned.rhs != nullptr;
-  }
-};
-
 struct FixedDimShape {
   uint32_t size = 0;
   int64_t lo = 0;
@@ -163,14 +147,6 @@ struct QueueObject {
   bool holds_class_handles = false;
   bool holds_events = false;
   ElementKind element_kind = ElementKind::kOther;
-
-  std::map<uint64_t, ElementDrive> element_drives;
-
-  bool ElementIsDriven(size_t index) const {
-    if (index >= element_ids.size()) return false;
-    auto it = element_drives.find(element_ids[index]);
-    return it != element_drives.end() && it->second.Drives();
-  }
 
   uint64_t AllocateId() { return ++next_elem_id_; }
 
@@ -241,8 +217,6 @@ struct AssocArrayObject {
   std::string_view elem_class;
   std::string_view index_class;
   std::string_view index_type_name;
-  std::map<AssocIndex, ElementDrive> int_drives;
-  std::map<std::string, ElementDrive> str_drives;
   bool elements_are_queues = false;
   bool element_queue_handles = false;
   uint32_t nested_queue_levels = 0;

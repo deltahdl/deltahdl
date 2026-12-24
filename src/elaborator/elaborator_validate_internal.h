@@ -378,9 +378,6 @@ bool ExprUsesInterconnect(const Expr* e,
                           const std::unordered_set<std::string_view>& names);
 bool EventsUseInterconnect(const std::vector<EventExpr>& events,
                            const std::unordered_set<std::string_view>& names);
-void CheckPcontDynamicArrayTarget(
-    const Stmt* s, const std::unordered_set<std::string_view>& dyn_names,
-    DiagEngine& diag);
 void CollectProcTargets(const std::vector<FunctionArg>& formals,
                         const std::vector<Stmt*>& body,
                         std::unordered_map<std::string_view, SourceLoc>& out);
@@ -439,14 +436,15 @@ void ForEachItemAndGenerateDescendant(
     const ModuleItem* item, const std::function<void(const ModuleItem*)>& fn);
 bool TypedefHasDynamicDim(const std::vector<Expr*>& dims);
 
-struct NbaDynamicTables {
+struct DynamicElementTables {
   const TypeShapeTables& shape;
   const CompilationUnit* unit;
 };
-void CheckNbaDynamicElements(const ModuleDecl* decl,
-                             const NbaDynamicTables& tables, DiagEngine& diag);
+void CheckDynamicElementsWrittenInBodies(const ModuleDecl* decl,
+                                         const DynamicElementTables& tables,
+                                         DiagEngine& diag);
 void CheckDynamicElementsOutsideProcedures(const ModuleDecl* decl,
-                                           const NbaDynamicTables& tables,
+                                           const DynamicElementTables& tables,
                                            DiagEngine& diag);
 
 void ReportPackageSubroutineStaticInits(const PackageDecl* pkg,

@@ -1,15 +1,19 @@
 #include <algorithm>
 #include <cstddef>
+#include <format>
 #include <optional>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "common/diagnostic.h"
+#include "elaborator/aggregate_shape.h"
 #include "elaborator/design_name_lookup.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/net_data_type.h"
+#include "elaborator/unpacked_array_type.h"
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -20,16 +24,21 @@ namespace delta {
 
 namespace {
 
-struct PathShape {
+struct DeclaredShape {
   const DataType* type = nullptr;
   const std::vector<Expr*>* dims = nullptr;
+};
+
+struct PathShape {
+  DataType type;
+  std::vector<Expr*> dims;
   size_t next_dim = 0;
   bool dynamic_element = false;
   bool past_dynamic_element = false;
   bool class_member = false;
 };
 
-using ShapeMap = std::unordered_map<std::string_view, PathShape>;
+using ShapeMap = std::unordered_map<std::string_view, DeclaredShape>;
 
 const ClassMember* FindClassProperty(const ClassDecl* cls,
                                      std::string_view name) {
@@ -47,11 +56,18 @@ const PortDecl* PortConnectedAt(const ModuleDecl& child, std::string_view name,
   return it == child.ports.end() ? nullptr : &*it;
 }
 
-class NbaDynamicElementWalk {
+std::string_view WriteLimitedToStaticStorage(StmtKind kind) {
+  if (kind == StmtKind::kNonblockingAssign) return "nonblocking assignment";
+  if (kind == StmtKind::kForce || kind == StmtKind::kAssign)
+    return "procedural continuous assignment";
+  return {};
+}
+
+class DynamicElementWalk {
  public:
-  NbaDynamicElementWalk(const NbaDynamicTables& tables,
-                        const ShapeMap& module_vars, const ClassDecl* cls,
-                        DiagEngine& diag)
+  DynamicElementWalk(const DynamicElementTables& tables,
+                     const ShapeMap& module_vars, const ClassDecl* cls,
+                     DiagEngine& diag)
       : tables_(tables), module_vars_(module_vars), cls_(cls), diag_(diag) {}
 
   void CheckItemOutsideProcedures(const ModuleItem* item) const {
@@ -74,64 +90,59 @@ class NbaDynamicElementWalk {
     BodyDeclScopes scopes(false);
     for (const auto& arg : formals) scopes.DeclareFormal(arg);
     for (const Stmt* s : body) {
-      scopes.Walk(s, [&](const Stmt* st) {
-        if (st->kind != StmtKind::kNonblockingAssign) return;
-        if (!WritesDynamicElement(st->lhs, scopes, &PathShape::dynamic_element))
-          return;
-        diag_.Error(
-            st->range.start,
-            "nonblocking assignment to element of dynamically sized array",
-            Subclause("6.21"));
-      });
+      scopes.Walk(s,
+                  [&](const Stmt* st) { ReportProceduralWrite(st, scopes); });
     }
   }
 
  private:
-  const std::vector<Expr*>* DimsOf(const DataType* type,
-                                   const std::vector<Expr*>* own) const {
-    if (!own->empty()) return own;
-    if (type == nullptr) return own;
-    auto it = tables_.shape.typedef_dims.find(type->type_name);
-    return it == tables_.shape.typedef_dims.end() ? own : &it->second;
+  void ReportProceduralWrite(const Stmt* st,
+                             const BodyDeclScopes& scopes) const {
+    const std::string_view kWrite = WriteLimitedToStaticStorage(st->kind);
+    if (kWrite.empty() ||
+        !WritesDynamicElement(st->lhs, scopes, &PathShape::dynamic_element))
+      return;
+    diag_.Error(st->range.start,
+                std::format("{} to element of dynamically sized array", kWrite),
+                Subclause("6.21"));
   }
 
-  PathShape ShapeOf(const DataType* type, const std::vector<Expr*>* own) const {
-    return PathShape{.type = type, .dims = DimsOf(type, own)};
+  PathShape ShapeOf(const DataType& type, const std::vector<Expr*>& own) const {
+    UnpackedArrayType whole = WithTypedefDims(type, own, tables_.shape);
+    return PathShape{.type = std::move(whole.element),
+                     .dims = std::move(whole.dims)};
   }
 
   std::optional<PathShape> ResolveName(std::string_view name,
                                        const BodyDeclScopes& scopes) const {
     if (const BodyDeclScopes::Decl* decl = scopes.Find(name))
-      return ShapeOf(decl->type, decl->unpacked_dims);
+      return ShapeOf(*decl->type, *decl->unpacked_dims);
     const ClassMember* prop =
         cls_ == nullptr ? nullptr : FindClassProperty(cls_, name);
-    if (prop != nullptr) return ShapeOf(&prop->data_type, &prop->unpacked_dims);
+    if (prop != nullptr) return ShapeOf(prop->data_type, prop->unpacked_dims);
     auto it = module_vars_.find(name);
     if (it == module_vars_.end()) return std::nullopt;
-    return ShapeOf(it->second.type, it->second.dims);
+    return ShapeOf(*it->second.type, *it->second.dims);
   }
 
   std::optional<PathShape> ResolveMember(const PathShape& holder,
                                          std::string_view member) const {
-    const DataType* type = holder.type;
-    if (type == nullptr) return std::nullopt;
-    if (const ClassDecl* cls = FindClassDecl(type->type_name, tables_.unit)) {
+    if (const ClassDecl* cls =
+            FindClassDecl(holder.type.type_name, tables_.unit)) {
       const ClassMember* prop = FindClassProperty(cls, member);
       if (prop == nullptr) return std::nullopt;
-      PathShape shape = ShapeOf(&prop->data_type, &prop->unpacked_dims);
+      PathShape shape = ShapeOf(prop->data_type, prop->unpacked_dims);
       shape.class_member = !prop->is_static;
       shape.past_dynamic_element = holder.past_dynamic_element;
       return shape;
     }
     std::vector<std::string_view> names;
-    const DataType* agg = FollowTypedefs(*type, tables_.shape.typedefs, names);
+    const DataType* agg =
+        FollowTypedefs(holder.type, tables_.shape.typedefs, names);
     if (agg == nullptr) return std::nullopt;
     for (const StructMember& m : agg->struct_members) {
       if (m.name != member) continue;
-      auto it = tables_.shape.typedefs.find(m.type_name);
-      const DataType* member_type =
-          it == tables_.shape.typedefs.end() ? m.nested_type : &it->second;
-      PathShape shape = ShapeOf(member_type, &m.unpacked_dims);
+      PathShape shape = ShapeOf(MemberWrittenType(m), m.unpacked_dims);
       shape.dynamic_element = holder.dynamic_element;
       shape.past_dynamic_element = holder.past_dynamic_element;
       return shape;
@@ -149,9 +160,8 @@ class NbaDynamicElementWalk {
     if (e->kind != ExprKind::kSelect || e->base == nullptr) return std::nullopt;
     std::optional<PathShape> shape = Resolve(e->base, scopes);
     if (!shape) return std::nullopt;
-    if (shape->next_dim < shape->dims->size() &&
-        !IsFixedSizeUnpackedDim((*shape->dims)[shape->next_dim],
-                                tables_.shape)) {
+    if (shape->next_dim < shape->dims.size() &&
+        !IsFixedSizeUnpackedDim(shape->dims[shape->next_dim], tables_.shape)) {
       shape->dynamic_element = true;
       shape->past_dynamic_element = true;
     }
@@ -161,11 +171,14 @@ class NbaDynamicElementWalk {
 
   bool WritesDynamicElement(const Expr* e, const BodyDeclScopes& scopes,
                             bool PathShape::* judged) const {
-    if (e->kind == ExprKind::kConcatenation) {
+    if (e->kind == ExprKind::kConcatenation ||
+        e->kind == ExprKind::kAssignmentPattern) {
       for (const Expr* el : e->elements)
         if (WritesDynamicElement(el, scopes, judged)) return true;
       return false;
     }
+    if (e->kind == ExprKind::kCast)
+      return WritesDynamicElement(e->lhs, scopes, judged);
     std::optional<PathShape> shape = Resolve(e, scopes);
     return shape && (*shape).*judged;
   }
@@ -225,14 +238,14 @@ class NbaDynamicElementWalk {
     ForEachExprChild(e, [this](const Expr* child) { ReportReads(child); });
   }
 
-  const NbaDynamicTables& tables_;
+  const DynamicElementTables& tables_;
   const ShapeMap& module_vars_;
   const ClassDecl* cls_;
   DiagEngine& diag_;
   BodyDeclScopes no_locals_{false};
 };
 
-void CheckItemBodies(const ModuleItem* item, NbaDynamicElementWalk& walk) {
+void CheckItemBodies(const ModuleItem* item, DynamicElementWalk& walk) {
   if (item->body != nullptr) walk.CheckBody({}, {item->body});
   walk.CheckBody(item->func_args, item->func_body_stmts);
 }
@@ -242,9 +255,14 @@ ShapeMap ModuleVariableShapes(const ModuleDecl* decl) {
   for (const ModuleItem* top : decl->items) {
     ForEachItemAndGenerateDescendant(top, [&](const ModuleItem* item) {
       if (item->kind != ModuleItemKind::kVarDecl) return;
-      module_vars.emplace(item->name, PathShape{.type = &item->data_type,
-                                                .dims = &item->unpacked_dims});
+      module_vars.emplace(item->name,
+                          DeclaredShape{.type = &item->data_type,
+                                        .dims = &item->unpacked_dims});
     });
+  }
+  for (const PortDecl& port : decl->ports) {
+    module_vars.emplace(port.name, DeclaredShape{.type = &port.data_type,
+                                                 .dims = &port.unpacked_dims});
   }
   return module_vars;
 }
@@ -252,10 +270,10 @@ ShapeMap ModuleVariableShapes(const ModuleDecl* decl) {
 }  // namespace
 
 void CheckDynamicElementsOutsideProcedures(const ModuleDecl* decl,
-                                           const NbaDynamicTables& tables,
+                                           const DynamicElementTables& tables,
                                            DiagEngine& diag) {
   const ShapeMap kModuleVars = ModuleVariableShapes(decl);
-  const NbaDynamicElementWalk kWalk(tables, kModuleVars, nullptr, diag);
+  const DynamicElementWalk kWalk(tables, kModuleVars, nullptr, diag);
   for (const ModuleItem* top : decl->items) {
     ForEachItemAndGenerateDescendant(top, [&](const ModuleItem* item) {
       kWalk.CheckItemOutsideProcedures(item);
@@ -263,16 +281,17 @@ void CheckDynamicElementsOutsideProcedures(const ModuleDecl* decl,
   }
 }
 
-void CheckNbaDynamicElements(const ModuleDecl* decl,
-                             const NbaDynamicTables& tables, DiagEngine& diag) {
+void CheckDynamicElementsWrittenInBodies(const ModuleDecl* decl,
+                                         const DynamicElementTables& tables,
+                                         DiagEngine& diag) {
   const ShapeMap kModuleVars = ModuleVariableShapes(decl);
-  NbaDynamicElementWalk module_walk(tables, kModuleVars, nullptr, diag);
+  DynamicElementWalk module_walk(tables, kModuleVars, nullptr, diag);
   for (const ModuleItem* top : decl->items) {
     ForEachItemAndGenerateDescendant(top, [&](const ModuleItem* item) {
       CheckItemBodies(item, module_walk);
       if (item->kind != ModuleItemKind::kClassDecl) return;
-      NbaDynamicElementWalk class_walk(tables, kModuleVars, item->class_decl,
-                                       diag);
+      DynamicElementWalk class_walk(tables, kModuleVars, item->class_decl,
+                                    diag);
       for (const ClassMember* m : item->class_decl->members)
         if (m->method != nullptr) CheckItemBodies(m->method, class_walk);
     });

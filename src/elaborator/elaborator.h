@@ -657,7 +657,7 @@ class Elaborator : public ElaboratorClassRules {
   void ValidatePatterns(const ModuleDecl* decl);
 
   void ValidateProceduralNetAssign();
-  void ValidateDynamicArrayNba(const ModuleDecl* decl);
+  void ValidateDynamicElementsWrittenInBodies(const ModuleDecl* decl);
   void ValidateDynamicElementsOutsideProcedures(const ModuleDecl* decl);
   void AdoptProceduralTypedefDims(const ModuleDecl* decl);
   void AdoptProceduralTypedefDimsIn(const std::vector<ModuleItem*>& items);

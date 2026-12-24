@@ -8,15 +8,14 @@
 #include "common/arena.h"
 #include "common/packed_range.h"
 #include "common/types.h"
+#include "elaborator/sensitivity.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
 #include "simulator/evaluation.h"
 #include "simulator/net.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
-#include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
-#include "simulator/statement_assign_force_internal.h"
 #include "simulator/statement_assign_internal.h"
 #include "simulator/stmt_result.h"
 #include "simulator/variable.h"
@@ -25,6 +24,48 @@
 #include "simulator/vpi_user.h"
 
 namespace delta {
+
+static void CollectExprVars(const Expr* expr, SimContext& ctx,
+                            std::vector<Variable*>& vars) {
+  if (!expr) return;
+  if (expr->kind == ExprKind::kIdentifier) {
+    auto* var = ctx.FindVariable(expr->text);
+    if (var) vars.push_back(var);
+    return;
+  }
+  std::string dotted;
+  if (expr->kind == ExprKind::kMemberAccess && DottedNamePath(expr, dotted)) {
+    if (auto* var = ctx.FindVariable(dotted)) {
+      vars.push_back(var);
+      return;
+    }
+  }
+  CollectExprVars(expr->lhs, ctx, vars);
+  CollectExprVars(expr->rhs, ctx, vars);
+  CollectExprVars(expr->condition, ctx, vars);
+  CollectExprVars(expr->true_expr, ctx, vars);
+  CollectExprVars(expr->false_expr, ctx, vars);
+  CollectExprVars(expr->base, ctx, vars);
+  CollectExprVars(expr->index, ctx, vars);
+  CollectExprVars(expr->index_end, ctx, vars);
+  CollectExprVars(expr->with_expr, ctx, vars);
+  CollectExprVars(expr->stream_range, ctx, vars);
+  CollectExprVars(expr->repeat_count, ctx, vars);
+  for (auto* e : expr->elements) CollectExprVars(e, ctx, vars);
+  for (auto* a : expr->args) CollectExprVars(a, ctx, vars);
+}
+
+static std::vector<Variable*> CollectDistinctRhsVars(const Expr* rhs,
+                                                     SimContext& ctx,
+                                                     Variable* self) {
+  std::vector<Variable*> rhs_vars;
+  CollectExprVars(rhs, ctx, rhs_vars);
+  std::sort(rhs_vars.begin(), rhs_vars.end());
+  rhs_vars.erase(std::unique(rhs_vars.begin(), rhs_vars.end()), rhs_vars.end());
+  rhs_vars.erase(std::remove(rhs_vars.begin(), rhs_vars.end(), self),
+                 rhs_vars.end());
+  return rhs_vars;
+}
 
 struct RhsWatcherSpec {
   std::function<bool()> still_valid;
@@ -233,12 +274,6 @@ static uint32_t WalkConcatLhsElements(const Expr* lhs, const Stmt* stmt,
                                          bit_offset, ctx, arena);
       continue;
     }
-    if (TryContainerElementDrive(
-            el, stmt, ElementDriveSource{nullptr, bit_offset, w, rhs_width},
-            ctx, arena)) {
-      bit_offset += w;
-      continue;
-    }
     Variable* var = TryResolveArrayElement(el, ctx);
     bool whole_element = var != nullptr;
     if (var == nullptr) var = ResolveLhsVariable(el, ctx);
@@ -287,10 +322,6 @@ static bool ProcContAssignTargetHandled(const Stmt* stmt, SimContext& ctx,
                                         Arena& arena, Variable** var) {
   if (IsConcatLhs(stmt->lhs)) {
     WalkConcatLhsElements(UnwrapTypedPattern(stmt->lhs), stmt, 0, ctx, arena);
-    return true;
-  }
-  if (TryContainerElementDrive(stmt->lhs, stmt, ElementDriveSource{}, ctx,
-                               arena)) {
     return true;
   }
   std::string key = ForceElementKey(stmt->lhs, ctx);

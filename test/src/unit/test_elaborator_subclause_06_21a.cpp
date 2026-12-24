@@ -402,8 +402,8 @@ TEST(ScopeAndLifetimeElaboration, DynamicArrayElementForceIsError) {
       f);
   EXPECT_TRUE(ReportedError(
       f.diag.Diagnostics(),
-      "procedural continuous assignment to element of dynamic array", 3,
-      "6.21"));
+      "procedural continuous assignment to element of dynamically sized array",
+      3, "6.21"));
 }
 
 TEST(ScopeAndLifetimeElaboration, DynamicArrayElementProcAssignIsError) {
@@ -416,8 +416,8 @@ TEST(ScopeAndLifetimeElaboration, DynamicArrayElementProcAssignIsError) {
       f);
   EXPECT_TRUE(ReportedError(
       f.diag.Diagnostics(),
-      "procedural continuous assignment to element of dynamic array", 3,
-      "6.21"));
+      "procedural continuous assignment to element of dynamically sized array",
+      3, "6.21"));
 }
 
 TEST(ScopeAndLifetimeElaboration, StaticVarInAutoTask) {

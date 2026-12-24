@@ -291,45 +291,6 @@ void Elaborator::ReportProceduralNetTargets(
   }
 }
 
-static bool IsAssocIndexTypeName(std::string_view name) {
-  return name == "*" || name == "string" || name == "int" ||
-         name == "integer" || name == "byte" || name == "shortint" ||
-         name == "longint";
-}
-
-static bool DimsAreDynamicallySized(const std::vector<Expr*>& dims,
-                                    bool* dynamic) {
-  *dynamic = false;
-  if (dims.empty()) return false;
-  const Expr* dim = dims[0];
-  if (dim == nullptr) {
-    *dynamic = true;
-    return true;
-  }
-  if (IsQueueDim(dim)) return true;
-  return dim->kind == ExprKind::kIdentifier && IsAssocIndexTypeName(dim->text);
-}
-
-static bool DeclaresDynamicallySizedArray(const Stmt* s, bool* dynamic) {
-  return DimsAreDynamicallySized(s->var_unpacked_dims, dynamic);
-}
-
-static void CollectProceduralDynamicNames(
-    const Stmt* s, std::unordered_set<std::string_view>& dyn_names,
-    std::unordered_set<std::string_view>& dynsized_names) {
-  if (!s) return;
-  if (s->kind == StmtKind::kVarDecl || s->kind == StmtKind::kBlockItemDecl) {
-    bool dynamic = false;
-    if (DeclaresDynamicallySizedArray(s, &dynamic)) {
-      dynsized_names.insert(s->var_name);
-      if (dynamic) dyn_names.insert(s->var_name);
-    }
-  }
-  ForEachChildStmt(s, [&dyn_names, &dynsized_names](Stmt* const& sub) {
-    CollectProceduralDynamicNames(sub, dyn_names, dynsized_names);
-  });
-}
-
 void ForEachItemAndGenerateDescendant(
     const ModuleItem* item, const std::function<void(const ModuleItem*)>& fn) {
   if (item == nullptr) return;
@@ -345,75 +306,18 @@ void ForEachItemAndGenerateDescendant(
   }
 }
 
-static void ReportDynamicLvalueAssign(
-    const Stmt* s, const std::unordered_set<std::string_view>& dyn_names,
-    DiagEngine& diag) {
-  if (s->kind != StmtKind::kForce && s->kind != StmtKind::kAssign) return;
-  if (s->lhs->kind != ExprKind::kSelect &&
-      s->lhs->kind != ExprKind::kMemberAccess)
-    return;
-  if (dyn_names.count(LhsBaseName(s->lhs)) != 0) {
-    diag.Error(s->range.start,
-               "procedural continuous assignment to element of "
-               "dynamic array",
-               Subclause("6.21"));
-  }
-}
-
-void CheckPcontDynamicArrayTarget(
-    const Stmt* s, const std::unordered_set<std::string_view>& dyn_names,
-    DiagEngine& diag) {
-  if (!s) return;
-  ReportDynamicLvalueAssign(s, dyn_names, diag);
-  ForEachChildStmt(s, [&](const Stmt* sub) {
-    CheckPcontDynamicArrayTarget(sub, dyn_names, diag);
-  });
-}
-
-static void CollectItemDynamicNames(
-    const ModuleItem* item, std::unordered_set<std::string_view>& dyn_names,
-    std::unordered_set<std::string_view>& dynsized_names) {
-  bool dynamic = false;
-  if (item->kind == ModuleItemKind::kVarDecl &&
-      DimsAreDynamicallySized(item->unpacked_dims, &dynamic)) {
-    dynsized_names.insert(item->name);
-    if (dynamic) dyn_names.insert(item->name);
-  }
-}
-
 void Elaborator::ValidateDynamicElementsOutsideProcedures(
     const ModuleDecl* decl) {
   const TypeShapeTables kShapeTables{typedefs_, td_array_dims_, class_names_};
   CheckDynamicElementsOutsideProcedures(
-      decl, NbaDynamicTables{kShapeTables, unit_}, diag_);
+      decl, DynamicElementTables{kShapeTables, unit_}, diag_);
 }
 
-void Elaborator::ValidateDynamicArrayNba(const ModuleDecl* decl) {
+void Elaborator::ValidateDynamicElementsWrittenInBodies(
+    const ModuleDecl* decl) {
   const TypeShapeTables kShapeTables{typedefs_, td_array_dims_, class_names_};
-  CheckNbaDynamicElements(decl, NbaDynamicTables{kShapeTables, unit_}, diag_);
-  std::unordered_set<std::string_view> dyn_names;
-  std::unordered_set<std::string_view> dynsized_names;
-  for (const auto& [kName, kInfo] : var_array_info_) {
-    if (kInfo.is_dynamic) dyn_names.insert(kName);
-  }
-  auto collect = [&dyn_names, &dynsized_names](const ModuleItem* item) {
-    CollectItemDynamicNames(item, dyn_names, dynsized_names);
-    CollectProceduralDynamicNames(item->body, dyn_names, dynsized_names);
-    for (auto* s : item->func_body_stmts)
-      CollectProceduralDynamicNames(s, dyn_names, dynsized_names);
-  };
-  for (const auto* item : decl->items) {
-    ForEachItemAndGenerateDescendant(item, collect);
-  }
-  if (dyn_names.empty()) return;
-  auto check = [&dyn_names, this](const ModuleItem* item) {
-    if (item->body) CheckPcontDynamicArrayTarget(item->body, dyn_names, diag_);
-    for (auto* s : item->func_body_stmts)
-      CheckPcontDynamicArrayTarget(s, dyn_names, diag_);
-  };
-  for (const auto* item : decl->items) {
-    ForEachItemAndGenerateDescendant(item, check);
-  }
+  CheckDynamicElementsWrittenInBodies(
+      decl, DynamicElementTables{kShapeTables, unit_}, diag_);
 }
 
 bool IsArrayQueryFunc(std::string_view callee) {

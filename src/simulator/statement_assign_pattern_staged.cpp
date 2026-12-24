@@ -1,8 +1,6 @@
 #include <cstdint>
-#include <map>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include "common/arena.h"
@@ -39,7 +37,6 @@ void EmptyLike(const QueueObject& target, QueueObject& queue) {
   queue.elements.clear();
   queue.element_ids.clear();
   queue.element_queues.clear();
-  queue.element_drives.clear();
 }
 
 StagedLeaf StageLeaf(const std::string& target_name,
@@ -85,9 +82,7 @@ StagedArray StageArray(std::string_view arr_name, const ArrayInfo& info,
 
 void InstallStagedQueue(QueueObject& target, const QueueObject& staged) {
   const uint32_t kGeneration = target.generation;
-  std::map<uint64_t, ElementDrive> drives = std::move(target.element_drives);
   target = staged;
-  target.element_drives = std::move(drives);
   target.generation = kGeneration + 1;
 }
 

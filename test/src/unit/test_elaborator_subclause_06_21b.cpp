@@ -572,6 +572,93 @@ TEST(DynamicElementLifetime,
       kContinuousDynamicWrite, {"d[0] = x", "q[0] = x", "a[0] = x"});
 }
 
+TEST(DynamicElementLifetime, ForceOrAssignOfADynamicElementReported) {
+  const std::string kSrc =
+      "module child(output var int p[]);\n"
+      "  initial force p[0] = 1;\n"
+      "endmodule\n"
+      "module top;\n"
+      "  typedef int q_t[$];\n"
+      "  typedef struct {int a; int m[$];} s_t;\n"
+      "  int q[$], d[], b;\n"
+      "  int aa[string], ai[int];\n"
+      "  q_t qt;\n"
+      "  s_t sq[$], st;\n"
+      "  class C;\n"
+      "    static int cs[$];\n"
+      "    task t(); force cs[0] = 9; endtask\n"
+      "  endclass\n"
+      "  child c(.p());\n"
+      "  initial begin\n"
+      "    q_t qs[2];\n"
+      "    force q[0] = 9;\n"
+      "    assign q[1] = 9;\n"
+      "    force aa[\"k\"] = 9;\n"
+      "    assign aa[\"m\"] = 9;\n"
+      "    force ai[3] = 9;\n"
+      "    force {d[0], b} = 64'd9;\n"
+      "    assign {b, d[1]} = 64'd9;\n"
+      "    force {q[2], b} = 64'd9;\n"
+      "    force {b, aa[\"n\"]} = 64'd9;\n"
+      "    force qt[0] = 9;\n"
+      "    force qs[1][0] = 9;\n"
+      "    force sq[0].a = 9;\n"
+      "    force st.m[0] = 9;\n"
+      "  end\n"
+      "endmodule\n";
+  ElabFixture f;
+  ElaborateSrc(kSrc, f);
+  for (std::string_view needle :
+       {"force p[0]", "force cs[0]", "force q[0]", "assign q[1]",
+        "force aa[\"k\"]", "assign aa[\"m\"]", "force ai[3]", "force {d[0]",
+        "assign {b, d[1]", "force {q[2]", "force {b, aa[\"n\"]", "force qt[0]",
+        "force qs[1][0]", "force sq[0].a", "force st.m[0]"}) {
+    SCOPED_TRACE(needle);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "procedural continuous assignment to element of "
+                              "dynamically sized array",
+                              LineHolding(kSrc, needle), "6.21"));
+  }
+}
+
+TEST(DynamicElementLifetime, ForceOfAFixedElementOrPastAHandleAccepted) {
+  EXPECT_TRUE(
+      ElabOk("module top;\n"
+             "  typedef int f_t[2];\n"
+             "  typedef struct {int a;} s_t;\n"
+             "  class C; static int sv; endclass\n"
+             "  int f[4], b;\n"
+             "  f_t ft;\n"
+             "  s_t s[2];\n"
+             "  C cq[$];\n"
+             "  initial begin\n"
+             "    force b = 9;\n"
+             "    force f[0] = 9;\n"
+             "    force {f[2], b} = 64'd9;\n"
+             "    force ft[1] = 9;\n"
+             "    force s[1].a = 9;\n"
+             "    force cq[0].sv = 9;\n"
+             "  end\n"
+             "endmodule\n"));
+}
+
+TEST(DynamicElementLifetime, NonblockingPatternOverADynamicElementReported) {
+  ExpectReportedOnEachLine(
+      "module top;\n"
+      "  typedef struct {int x; int y;} pair_t;\n"
+      "  int q[$], f[2], b;\n"
+      "  pair_t v;\n"
+      "  initial begin\n"
+      "    '{q[0], b} <= v;\n"
+      "    pair_t'{b, q[1]} <= v;\n"
+      "    '{f[0], b} <= v;\n"
+      "    pair_t'{b, f[1]} <= v;\n"
+      "  end\n"
+      "endmodule\n",
+      "nonblocking assignment to element of dynamically sized array",
+      {"'{q[0], b}", "'{b, q[1]}"});
+}
+
 TEST(DynamicElementLifetime, FixedArrayElementContinuousWritesAccepted) {
   EXPECT_TRUE(
       ElabOk("module child(input var int i, output int o);\n"

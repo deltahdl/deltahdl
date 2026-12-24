@@ -419,105 +419,26 @@ TEST(ForceReleaseSim, ReleaseThenAStreamingConcatTargetWriteResumes) {
   EXPECT_EQ(vb->value.ToUint64(), 0xCDu);
 }
 
-TEST(ForceReleaseSim, ForceOfAQueueElementOverridesAWriteToIt) {
-  SimFixture f;
-  auto* r1 = RunAndFindVar(
-      "module t;\n"
-      "  int q[$];\n"
-      "  int r1, r2, r3;\n"
-      "  initial begin\n"
-      "    q.push_back(5);\n"
-      "    force q[0] = 9;\n"
-      "    r1 = q[0];\n"
-      "    q[0] = 3;\n"
-      "    r2 = q[0];\n"
-      "    release q[0];\n"
-      "    q[0] = 7;\n"
-      "    r3 = q[0];\n"
-      "  end\n"
-      "endmodule\n",
-      f, "r1");
-  ASSERT_NE(r1, nullptr);
-  EXPECT_EQ(r1->value.ToUint64(), 9u);
-  auto* r2 = f.ctx.FindVariable("r2");
-  auto* r3 = f.ctx.FindVariable("r3");
-  ASSERT_NE(r2, nullptr);
-  ASSERT_NE(r3, nullptr);
-  EXPECT_EQ(r2->value.ToUint64(), 9u);
-  EXPECT_EQ(r3->value.ToUint64(), 7u);
-}
-
-TEST(ForceReleaseSim, ForceOfAnAssociativeElementOverridesAWriteToIt) {
-  SimFixture f;
-  auto* r1 = RunAndFindVar(
-      "module t;\n"
-      "  int aa[string];\n"
-      "  int r1, r2, r3;\n"
-      "  initial begin\n"
-      "    aa[\"k\"] = 7;\n"
-      "    force aa[\"k\"] = 9;\n"
-      "    r1 = aa[\"k\"];\n"
-      "    aa[\"k\"] = 3;\n"
-      "    r2 = aa[\"k\"];\n"
-      "    release aa[\"k\"];\n"
-      "    aa[\"k\"] = 4;\n"
-      "    r3 = aa[\"k\"];\n"
-      "  end\n"
-      "endmodule\n",
-      f, "r1");
-  ASSERT_NE(r1, nullptr);
-  EXPECT_EQ(r1->value.ToUint64(), 9u);
-  auto* r2 = f.ctx.FindVariable("r2");
-  auto* r3 = f.ctx.FindVariable("r3");
-  ASSERT_NE(r2, nullptr);
-  ASSERT_NE(r3, nullptr);
-  EXPECT_EQ(r2->value.ToUint64(), 9u);
-  EXPECT_EQ(r3->value.ToUint64(), 4u);
-}
-
-TEST(ForceReleaseSim, ForceOfAQueueElementFollowsItsExpression) {
-  SimFixture f;
-  auto* r1 = RunAndFindVar(
-      "module t;\n"
-      "  int q[$];\n"
-      "  logic [7:0] a, b;\n"
-      "  int r1, r2;\n"
-      "  initial begin\n"
-      "    a = 8'd1;\n"
-      "    b = 8'd2;\n"
-      "    q.push_back(0);\n"
-      "    force q[0] = a + b;\n"
-      "    r1 = q[0];\n"
-      "    a = 8'd10;\n"
-      "    r2 = q[0];\n"
-      "  end\n"
-      "endmodule\n",
-      f, "r1");
-  ASSERT_NE(r1, nullptr);
-  EXPECT_EQ(r1->value.ToUint64(), 3u);
-  auto* r2 = f.ctx.FindVariable("r2");
-  ASSERT_NE(r2, nullptr);
-  EXPECT_EQ(r2->value.ToUint64(), 12u);
-}
-
-TEST(ForceReleaseSim, ForceOfAnIntegerKeyedElementOverridesAWriteToIt) {
+TEST(ForceReleaseSim, ReleaseOfAnElementNothingForcesChangesNothing) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
-                       "  int aa[int];\n"
+                       "  int q[$], aa[string];\n"
                        "  int r1, r2;\n"
                        "  initial begin\n"
-                       "    aa[3] = 7;\n"
-                       "    force aa[3] = 9;\n"
-                       "    r1 = aa[3];\n"
-                       "    aa[3] = 3;\n"
-                       "    r2 = aa[3];\n"
-                       "    release aa[3];\n"
-                       "    aa[3] = 4;\n"
-                       "    $display(\"%0d %0d %0d\", r1, r2, aa[3]);\n"
+                       "    q.push_back(5);\n"
+                       "    aa[\"k\"] = 7;\n"
+                       "    release q[0];\n"
+                       "    release aa[\"k\"];\n"
+                       "    r1 = q[0];\n"
+                       "    r2 = aa[\"k\"];\n"
+                       "    q[0] = 6;\n"
+                       "    aa[\"k\"] = 8;\n"
+                       "    $display(\"%0d %0d %0d %0d\", r1, r2, q[0],\n"
+                       "             aa[\"k\"]);\n"
                        "  end\n"
                        "endmodule\n",
                        f),
-            "9 9 4\n");
+            "5 7 6 8\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 

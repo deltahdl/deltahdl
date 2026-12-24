@@ -339,7 +339,6 @@ static AssocArrayObject* CopyAssocArray(const AssocArrayObject* src,
 static QueueObject* CopyQueue(const QueueObject* src, Arena& arena) {
   auto* dst = arena.Create<QueueObject>(*src);
   for (Logic4Vec& value : dst->elements) value = OwnRhsWords(value, arena);
-  dst->element_drives.clear();
   for (auto& entry : dst->element_queues)
     entry.second = CopyQueue(entry.second, arena);
   return dst;

@@ -227,7 +227,6 @@ QueueObject* QueueAssigned(const QueueObject& like, const Expr* value,
   taken->elements.clear();
   taken->element_ids.clear();
   taken->element_queues.clear();
-  taken->element_drives.clear();
   AssignToNamed(kStandIn, value->range, value, ctx, arena);
   ctx.PopScope();
   return taken;
