@@ -6,6 +6,7 @@ session and the files are recalled by relevance.
 ## Weighing the rules
 
 - [Rules are weighed in three tiers](rules-are-weighed-in-three-tiers.md) — LRM adherence is the goal; the verbatim, copyright and gate rules are never weighed; everything else is method kept only while it serves the goal, and loosening any gate or hook is the user's call.
+- [Work has a fixed order](work-has-a-fixed-order.md) — first anything outside src/, lib/cpp/ and test/src/, then what fails in deltahdl.yml save the unit coverage gate's gaps, then the task list, then autopilot; a hook refuses work on deltahdl for a lower level while a higher one is open, so declare with `lrm.py work --for <name>` and name the same in the commit.
 
 ## Failures
 
@@ -17,7 +18,7 @@ session and the files are recalled by relevance.
 - [Work is pushed after each verdict](work-is-pushed-after-each-verdict.md) — how finished work is divided into pushes is Claude's to judge, each push costing a CI run of up to an hour; a push need not close an issue, but one that changes deltahdl waits for the last one's verdict, and while one lists a failure of any job but the unit and integration coverage gates it holds the fixes of those, first and alone; the gaps of those two gates hold no push back.
 - [Closing an issue once its run is clean](closing-an-issue-once-its-run-is-clean.md) — close and tick by hand as soon as CI shows its own problem solved and its tests run undisabled; a red run keeps it open, a dead-code job's failure included, except failures of the three tier coverage gates (and tests skipped behind only them), and another problem's work never does.
 - [Started work goes out before new work](started-work-goes-out-before-new-work.md) — after a verdict that lists no failure but gaps of the unit and integration coverage gates, CI tasks come first, then every fix already written, then every task already begun, findings included, oldest first, before an untouched issue; a task the user gives directly starts at once unless they place it elsewhere.
-- [A failed job is fixed first](a-failed-job-is-fixed-first.md) — a failure of any job but the unit and integration coverage gates is fixed before other work; the gaps of those two hold nothing else back, so other issues, tasks and findings are worked and committed whenever that suits, and no commit has to name a listed failure.
+- [A failed job is fixed first](a-failed-job-is-fixed-first.md) — a failure of any job but the unit and integration coverage gates is fixed before other work; a hook refuses other work on deltahdl until its fix is pushed, and the gaps of the integration gate come before the task list, those of the unit gate after it.
 - [Only a push waits while CI runs](only-a-push-waits-while-ci-runs.md) — the hooks refuse a push that would cancel a run that has not ended, and one that changes deltahdl before the verdict of judge_run.py, and nothing else, so hook work goes out while deltahdl's run goes on; tracing, edits, scripts, commits and issues go on, each under its own rules, and an issue the run is to prove closes only on its verdict.
 
 ## The LRM

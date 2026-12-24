@@ -15,6 +15,18 @@ WAITING_HEADING = "## Failures that wait on it"
 OPEN_HEADING = "## What keeps it open"
 GAP_AIM = 1000
 
+PRIORITY_RULES = """\
+Work has a fixed order, and .claude/hooks/priorities.py refuses work on deltahdl, anything under \
+src/, lib/cpp/ or test/src/, while something before it is open: first any work outside those \
+folders, which is open while a file there is changed and not committed, a commit of it can be \
+pushed and is not, or a workflow other than deltahdl.yml fails; second what fails in deltahdl.yml, \
+the gaps of assert-coverage-unit-tests alone left out; third the tasks in the task list; and last \
+autopilot. A change to deltahdl is declared with python3 .claude/scripts/lrm.py work --for <name> \
+<clause> ..., and its commit names the same: the failure as the verdict writes it, or an issue an \
+open task names in its title. An agent's prompt about deltahdl names it too. Once every open fix \
+of a level is committed and can go out, nothing else of deltahdl is even read until it is pushed. \
+A finding is filed as an issue at once and gets a task when it is to be worked before autopilot."""
+
 COMMIT_RULES = f"""\
 Before this commit or push goes out:
 - Read every function the change writes or grows against etc/clang_tidy/src.yml: at most 50 \
@@ -45,8 +57,7 @@ names the issue filed for it and says what deltahdl did, what the clause require
 does now. How the work is divided into pushes is yours to judge once the last push's run is \
 judged: a push may hold part of an issue or several of them, but each starts a CI run that can \
 take an hour, so let finished work go out together. A commit that fixes a failure of the last \
-verdict names it as the verdict writes it; one that fixes something else names none, and is not \
-refused for that.
+verdict names it as the verdict writes it, and one that does a task names the task's issue.
 - While a job other than assert-coverage-unit-tests and assert-coverage-integration-tests fails, \
 the fixes of those other jobs are pushed first and alone: a push holding a commit that changes \
 deltahdl and names none of them is refused, and no batch of coverage gaps goes with them.
@@ -264,23 +275,22 @@ user asks.
 RED_RULES = f"""\
 The last run is not green: a job other than assert-coverage-unit-tests and \
 assert-coverage-integration-tests fails. The failures of those jobs come first, and no batch of \
-the gaps those two gates report begins until a run passes every other job. No commit is refused \
-for fixing something else, but a push holding a commit that changes deltahdl and names none of \
-these failures is, so such a commit waits behind their fixes. A finding met on the way is filed \
-as an issue the moment it is found. A gap of assert-coverage-e2e-tests is one of these failures. \
+the gaps those two gates report begins until a run passes every other job. A commit that changes \
+deltahdl and names none of these failures is refused, and so is a push that holds one. A finding \
+met on the way is filed as an issue the moment it is found. \
+A gap of assert-coverage-e2e-tests is one of these failures. \
 One kind alone holds nothing: a failure an open issue lists under '{WAITING_HEADING}', while \
 autopilot runs with --skip-label for a label that issue carries. Trace each failure to the code \
 that causes it and fix it there, with the clauses, tests and issue its fix needs, never by \
 weakening a test or a gate. Fix every one the push can take, name each in the commit that fixes \
-it, push with no batch of gaps beside them, and judge the run. What the user asks for directly \
-comes before all of it."""
+it, and push with no batch of gaps beside them. When a hook refuses what the user asks for \
+directly, tell them so."""
 
 GAP_RULES = f"""\
 The last run is green: every job passes but assert-coverage-unit-tests and \
-assert-coverage-integration-tests. The gaps those two report are worked batch by batch, and \
-anything else may be worked and committed between them or beside them, whenever that is the \
-better use of the time: an issue, a draft, a task, or the fix of a finding, which is filed as an \
-issue the moment it is found. No commit has to name a gap. The next batch starts only once every \
+assert-coverage-integration-tests. The gaps of the second come before the tasks in the task list, \
+and those come before the gaps of the first, which autopilot works batch by batch. A finding is \
+filed as an issue the moment it is found. The next batch starts only once every \
 issue that should be closed is. The list holds every gap, whichever push left it. One kind alone \
 holds nothing: a gap an open issue lists under '{WAITING_HEADING}', while autopilot runs with \
 --skip-label for a label that issue carries. Trace each gap to its cause and close it there, with \
@@ -300,7 +310,8 @@ under its own rules: tracing and writing fixes, edits, scripts, commits and issu
 proof is the run being watched is closed only on its verdict. The notification of judge_run.py \
 brings that, so never sleep or poll for it. When it lists a failure of a job other than \
 assert-coverage-unit-tests and assert-coverage-integration-tests, the fixes of such failures go \
-out first, and every commit made meanwhile that names none of them waits behind them."""
+out first, and every commit made meanwhile that names none of them waits behind them. A failed \
+job is worked as soon as its watch tells of it, before the verdict."""
 
 
 class GitFailed(RuntimeError):

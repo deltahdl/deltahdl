@@ -3,6 +3,7 @@ import json
 import subprocess
 import sys
 import time
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +12,6 @@ import rules
 
 TRACKING = "refs/remotes/origin/main"
 PUSHED = "update by push"
-FOLDER = "watched"
 JUDGE = "judge"
 VERDICT = "VERDICT: "
 LIMIT = 18000
@@ -19,6 +19,7 @@ START_SECONDS = 300
 POLL_SECONDS = 30
 RETRY_SECONDS = (15, 30, 60)
 FINE = ("", "success", "skipped", "neutral")
+CANCELLED = ": cancelled"
 SHOWN_JOBS = 12
 SHOWN_TEXT = 8000
 
@@ -59,7 +60,14 @@ def run_number(root: Path, workflow: str, sha: str) -> str | None:
         time.sleep(POLL_SECONDS)
 
 
-def failed(root: Path, workflow: str, sha: str) -> str | None:
+def leave_note(note: Path, sha: str, told: Iterable[str]) -> None:
+    names = [line.rpartition(": ")[0] for line in told if not line.endswith(CANCELLED)]
+    draft = note.with_suffix(".part")
+    draft.write_text(json.dumps({"sha": sha, "names": names}))
+    draft.replace(note)
+
+
+def failed(root: Path, workflow: str, sha: str, note: Path) -> str | None:
     number = run_number(root, workflow, sha)
     if number is None:
         return None
@@ -74,6 +82,7 @@ def failed(root: Path, workflow: str, sha: str) -> str | None:
         ]
         told = [line for line in ended if not line.startswith(red_runs.GAPS)]
         if told:
+            leave_note(note, sha, told)
             more = len(told) - SHOWN_JOBS
             return "\n".join([
                 f"{run} has failed jobs:",
@@ -114,7 +123,7 @@ def main() -> None:
     if rules.from_agent(data):
         return
     name, root = sys.argv[1], rules.project_dir(data)
-    folder = red_runs.record_path(root).with_name(FOLDER)
+    folder = red_runs.record_path(root).with_name(red_runs.WATCHED)
     folder.mkdir(exist_ok=True)
     with (folder / name).open("a+") as mark:
         try:
@@ -125,8 +134,10 @@ def main() -> None:
         sha = last_push(root)
         if sha is None or mark.read() == sha:
             return
+        note = folder / f"{name}{red_runs.NOTE}"
+        note.unlink(missing_ok=True)
         try:
-            said = verdict(root, folder, sha) if name == JUDGE else failed(root, name, sha)
+            said = verdict(root, folder, sha) if name == JUDGE else failed(root, name, sha, note)
         finally:
             mark.truncate(0)
             mark.write(sha)

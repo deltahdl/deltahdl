@@ -1,3 +1,4 @@
+import json
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -22,12 +23,12 @@ def seen(status: str, conclusion: str, jobs: dict[str, str]) -> dict[str, Any]:
 
 
 @pytest.fixture(name="watch")
-def fixture_watch(monkeypatch: pytest.MonkeyPatch) -> Callable[..., str]:
+def fixture_watch(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Callable[..., str]:
     def run(*answers: Any) -> str:
         left = iter(answers)
         monkeypatch.setattr(watch_push, "gh", lambda *_: next(left))
         monkeypatch.setattr(time, "sleep", lambda _: None)
-        return watch_push.failed(Path(), "some.yml", SHA) or ""
+        return watch_push.failed(Path(), "some.yml", SHA, tmp_path / "some.yml.red") or ""
 
     return run
 
@@ -59,6 +60,14 @@ def test_a_failed_job_is_told_while_the_rest_of_its_run_goes_on(
         seen("in_progress", "", {"lint": "failure", "build": "", GATE: "failure"}),
     )
     assert [line for line in said.splitlines() if line.startswith("  ")] == ["  lint: failure"]
+
+
+def test_the_jobs_that_failed_are_noted_and_those_cancelled_are_not(
+    watch: Callable[..., str], tmp_path: Path
+) -> None:
+    watch(STARTED, seen("in_progress", "", {"lint": "failure", "a / b": "cancelled", GATE: ""}))
+    held = {path.name: json.loads(path.read_text()) for path in tmp_path.iterdir()}
+    assert held == {"some.yml.red": {"sha": SHA, "names": ["lint"]}}
 
 
 def test_a_long_list_of_failed_jobs_is_cut_and_counted(watch: Callable[..., str]) -> None:

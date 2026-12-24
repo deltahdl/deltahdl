@@ -61,6 +61,22 @@ def test_the_next_push_is_watched_as_well(
     assert f"for the push of {sha} has failed jobs" in exit_code(HOOK, WORKFLOW)
 
 
+def test_the_next_push_forgets_what_failed_before(
+    failing: Path,
+    git: Callable[..., str],
+    exit_code: Callable[..., Any],
+    program: Callable[[str, str], Path],
+) -> None:
+    exit_code(HOOK, WORKFLOW)
+    note = failing / ".git/watched" / f"{WORKFLOW}.red"
+    noted = [note.exists()]
+    git(failing, "commit", "--quiet", "--allow-empty", "--message", "Change nothing")
+    git(failing, "push", "--quiet", "origin", "main")
+    program("gh", PASSING)
+    exit_code(HOOK, WORKFLOW)
+    assert [*noted, note.exists()] == [True, False]
+
+
 @pytest.mark.usefixtures("failing")
 def test_an_agent_starts_no_watch(run_hook: Callable[..., str]) -> None:
     assert run_hook(HOOK, {"agent_id": "a1"}, WORKFLOW) == ""

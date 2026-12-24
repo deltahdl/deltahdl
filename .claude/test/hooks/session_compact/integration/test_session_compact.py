@@ -28,7 +28,7 @@ def autopilot_on(scratch: Path) -> None:
 
 
 def test_a_compaction_brings_back_the_rules(compact: Callable[..., str]) -> None:
-    assert compact().startswith(rules.LRM_RULES)
+    assert compact().startswith(f"{rules.PRIORITY_RULES}\n\n{rules.LRM_RULES}")
 
 
 @pytest.mark.parametrize(
@@ -46,7 +46,7 @@ def test_a_compaction_opens_with_a_failed_run(
 ) -> None:
     (repository / ".git/judge_run.json").write_text(record)
     path = str(red_runs.record_path(repository))
-    assert compact().startswith(opening.replace("{path}", path))
+    assert compact().startswith(f"{rules.PRIORITY_RULES}\n\n{opening.replace('{path}', path)}")
 
 
 @pytest.mark.usefixtures("ci_runs")
@@ -55,7 +55,8 @@ def test_a_compaction_while_a_run_is_watched_says_what_waits(
 ) -> None:
     stop = {"name": "Suite.Case", "said": "it failed", "charged": "a"}
     (repository / ".git/judge_run.json").write_text(json.dumps({"stops": [stop]}))
-    assert compact().startswith(f"{rules.CI_RULES}\n\n{rules.LRM_RULES}")
+    told = compact().removeprefix(f"{rules.PRIORITY_RULES}\n\n")
+    assert told.startswith(f"{rules.CI_RULES}\n\n{rules.LRM_RULES}")
 
 
 @pytest.mark.parametrize(("label", "opens"), [("needs decision", False), ("later", True)])
@@ -67,7 +68,7 @@ def test_a_compaction_leaves_out_a_failure_that_waits_on_a_skipped_issue(
     (scratch / "autopilot.json").write_text(
         json.dumps({"form": "bylabel", "loop": "Work the list.", "skip_labels": [label]})
     )
-    assert compact().startswith(rules.RED_RULES) is opens
+    assert (rules.RED_RULES in compact()) is opens
 
 
 def test_a_compaction_forgets_what_was_shown(compact: Callable[..., str], scratch: Path) -> None:

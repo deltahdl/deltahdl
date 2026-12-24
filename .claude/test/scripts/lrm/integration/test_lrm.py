@@ -304,6 +304,7 @@ def test_a_search_gives_each_line_with_its_clause(
         (["work", "§1.1", "1.1", "1.1."], "[lrm-work 1800-2023 1.1]"),
         (["--doc", "1800.2-2020", "work", "1"], "[lrm-work 1800.2-2020 1]"),
         (["work", "--none", "a rename"], "[lrm-work-none] a rename"),
+        (["work", "--for", "70", "1.1"], "[lrm-work 1800-2023 1.1]"),
     ],
 )
 def test_what_a_change_rests_on_is_declared_with_a_marker(
@@ -311,6 +312,11 @@ def test_what_a_change_rests_on_is_declared_with_a_marker(
 ) -> None:
     result = lrm(*arguments)
     assert (result.code, result.out[-1]) == (0, marker)
+
+
+def test_a_declaration_says_what_the_change_is_for(lrm: Callable[..., SimpleNamespace]) -> None:
+    result = lrm("work", "--for", "70", "--for", "Suite.Case", "1.1")
+    assert result.out[:2] == ["The next change is for 70.", "The next change is for Suite.Case."]
 
 
 def test_nothing_is_declared_when_one_clause_is_missing(

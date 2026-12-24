@@ -22,6 +22,7 @@ python3 .claude/scripts/lrm.py related 11.4.14.3 7.8 --term associative --term s
 python3 .claude/scripts/lrm.py --doc 1800.2-2020 show 5.3
 python3 .claude/scripts/lrm.py work 6.18 26.3        the clauses the next change is held against
 python3 .claude/scripts/lrm.py work --none "<reason>"  the next change rests on no clause (#5531)
+python3 .claude/scripts/lrm.py work --for 13977 6.18  what the next change is for
 
 A clause's own text runs from its heading to the next heading of any level.
 The text is laid out from the PDF's runs of type, keeping what the type says:
@@ -42,6 +43,9 @@ the next change to src/, test/src/ or lib/cpp/, once each has been shown whole.
 work --none declares instead that the next change rests on no clause: its commit
 carries the line "No clause: <reason>", and the hooks refuse that commit unless
 every difference in it is mechanical (.claude/hooks/mechanical.py lists the kinds).
+work --for names what the next change is for: a failure of CI as the verdict writes it,
+or an issue or a task of the task list. While work of a higher priority is open, the
+hooks refuse a declaration that names none of it (.claude/hooks/priorities.py).
 """
 
 DOCS = {
@@ -596,6 +600,7 @@ def main() -> int:
     declared = sub.add_parser("work")
     declared.add_argument("clauses", nargs="*")
     declared.add_argument("--none", metavar="REASON")
+    declared.add_argument("--for", metavar="NAME", action="append", default=[], dest="purposes")
     sub.add_parser("index")
     args = parser.parse_args()
     if args.command == "show":
@@ -607,6 +612,8 @@ def main() -> int:
             parser.error("related needs two --term or more, one for each thing the question joins")
         return related(args.doc, args.clauses, args.terms)
     if args.command == "work":
+        for purpose in args.purposes:
+            print(f"The next change is for {purpose}.")
         if args.none is not None:
             if args.clauses:
                 parser.error("work takes clauses or --none, not both")

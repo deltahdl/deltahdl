@@ -25,8 +25,8 @@ class Unknown(RuntimeError):
     pass
 
 
-def started(root: Path, tip: str) -> set[str]:
-    names = rules.git(root, "diff", "--name-only", "--no-renames", f"origin/{MAIN}", tip, "--")
+def started_by(root: Path, tip: str, names: Iterable[str]) -> set[str]:
+    changed = list(names)
     found: set[str] = set()
     for path in rules.git(root, "ls-tree", "--name-only", tip, FOLDER).splitlines():
         if not path.endswith(SUFFIXES):
@@ -36,9 +36,14 @@ def started(root: Path, tip: str) -> set[str]:
             title, push = TRIGGERS.push_filter(text, path)
         except RuntimeError as error:
             raise Unknown(f"{path} of {tip} cannot be read ({error}); mend it first") from error
-        if TRIGGERS.watched(push, MAIN, names.splitlines()):
+        if TRIGGERS.watched(push, MAIN, changed):
             found.add(title)
     return found
+
+
+def started(root: Path, tip: str) -> set[str]:
+    names = rules.git(root, "diff", "--name-only", "--no-renames", f"origin/{MAIN}", tip, "--")
+    return started_by(root, tip, names.splitlines())
 
 
 def ask(root: Path) -> list[Run]:

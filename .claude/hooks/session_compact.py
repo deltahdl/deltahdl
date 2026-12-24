@@ -31,7 +31,7 @@ def main() -> None:
         return
     rules.clear_stamps(data)
     told = last_run(rules.project_dir(data), autopilot.skipped(state))
-    parts = [told] if told is not None else []
+    parts = [rules.PRIORITY_RULES, *([told] if told is not None else [])]
     if state is not None:
         parts.append(
             f"Autopilot is on ({state['form']}). {state['loop']} Its state and the work left:"

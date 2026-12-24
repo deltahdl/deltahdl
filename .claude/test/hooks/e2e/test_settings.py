@@ -34,12 +34,16 @@ FAILED_RUN = {
 
 
 @pytest.fixture(name="project")
-def fixture_project(repository: Path) -> Path:
+def fixture_project(repository: Path, git: Callable[..., str]) -> Path:
     shutil.copytree(
         CLAUDE / "hooks", repository / ".claude/hooks", ignore=shutil.ignore_patterns("__pycache__")
     )
     (repository / ".claude/scripts").mkdir()
     shutil.copy(CLAUDE / "scripts/workflow_triggers.py", repository / ".claude/scripts")
+    (repository / ".gitignore").write_text("__pycache__/\n")
+    git(repository, "add", "--all")
+    git(repository, "commit", "--quiet", "--message", "Add the hooks")
+    git(repository, "push", "--quiet", "origin", "main")
     return repository
 
 
@@ -143,6 +147,19 @@ def test_a_source_file_is_changed_and_committed_under_its_clause(
     steps.append(allowed("Bash", command="git commit -m 'Change it as §6.18 has it'"))
     steps.append(allowed("Edit", file_path=path, old_string="1", new_string="0"))
     assert steps == [False, True, False, True, False]
+
+
+@pytest.mark.parametrize("name", ["README.md", MAIN])
+def test_deltahdl_is_read_but_not_changed_while_work_outside_it_is_open(
+    allowed: Callable[..., bool], claude_code: Callable[..., list[str]], project: Path, name: str
+) -> None:
+    for output in (SHOWN, DECLARED):
+        claude_code("PostToolUse", "Bash", tool_name="Bash", tool_input={"command": "lrm.py"},
+                    tool_response={"stdout": output})
+    (project / name).write_text("int main() { return 1; }\n")
+    path = str(project / MAIN)
+    told = [allowed("Read", file_path=path), allowed("Edit", file_path=path, new_string="2")]
+    assert told == [True, name == MAIN]
 
 
 def test_an_agent_reads_and_changes_nothing(allowed: Callable[..., bool]) -> None:

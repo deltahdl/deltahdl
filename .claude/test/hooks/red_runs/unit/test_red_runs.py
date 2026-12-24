@@ -95,6 +95,12 @@ def test_a_record_of_another_form_is_no_empty_record(
         red_runs.failures(tmp_path / "judge_run.json")
 
 
+@pytest.mark.parametrize(("more", "end"), [(0, "job 11"), (2, "job 11 and 2 more")])
+def test_a_long_list_of_names_is_cut_and_counted(more: int, end: str) -> None:
+    names = [f"job {number}" for number in range(red_runs.SHOWN_NAMES + more)]
+    assert red_runs.told_short(names).endswith(f", {end}")
+
+
 def test_a_record_that_cannot_be_opened_is_no_empty_record(tmp_path: Path) -> None:
     with pytest.raises(red_runs.Unreadable, match="IsADirectoryError"):
         red_runs.failures(tmp_path)

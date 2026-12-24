@@ -13,6 +13,8 @@ import rules
 
 RECORD = "judge_run.json"
 LOCK = "judge_run.lock"
+WATCHED = "watched"
+NOTE = ".red"
 EXCEPTED = ("assert-coverage-unit-tests", "assert-coverage-integration-tests")
 GAPS = tuple(f"{gate}: " for gate in EXCEPTED)
 MAIN = "main"
@@ -257,6 +259,22 @@ def stray_commits(
         " The fixes of those failures go out alone: put their commits first, and push the last of"
         f" them as <commit>:{MAIN}. The rest wait for a green run."
     ]
+
+
+def fixed_files(root: Path, names: Iterable[str]) -> set[str]:
+    listed = list(names)
+    fixes = [
+        commit
+        for commit, message in changes_to_deltahdl(root, ["HEAD"]).items()
+        if any(named(message, name) for name in listed)
+    ]
+    shown = ("show", "--name-only", "--no-renames", "--format=")
+    return {name for commit in fixes for name in rules.git(root, *shown, commit).splitlines()}
+
+
+def told_short(names: list[str]) -> str:
+    more = len(names) - SHOWN_NAMES
+    return ", ".join(names[:SHOWN_NAMES]) + (f" and {more} more" if more > 0 else "")
 
 
 def every_tip(root: Path, pushes: Iterable[str]) -> list[str]:

@@ -133,6 +133,15 @@ def test_head_of_another_branch_is_not_main(work: Path, git: Callable[..., str])
     assert not red_runs.tips(work, " origin HEAD")
 
 
+@pytest.mark.parametrize(
+    ("name", "files"), [("Change it", {"src/spare.cpp"}), ("Suite.First", set())]
+)
+def test_the_files_of_a_fix_are_those_of_the_commits_that_name_it(
+    work: Path, name: str, files: set[str]
+) -> None:
+    assert red_runs.fixed_files(work, [name]) == files
+
+
 def test_a_record_is_the_same_one_in_every_worktree(
     work: Path, git: Callable[..., str], tmp_path: Path
 ) -> None:
