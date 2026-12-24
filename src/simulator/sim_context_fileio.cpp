@@ -568,8 +568,7 @@ std::vector<ClassTypeInfo*> SimContext::RegisteredClassTypes(bool all) const {
 
 void SimContext::SetVariableClassType(std::string_view var,
                                       std::string_view type) {
-  RecordLocalClassType(var, type);
-  var_class_types_[var] = type;
+  if (!RecordLocalClassType(var, type)) var_class_types_[var] = type;
 }
 
 void SimContext::SetVariableStructType(std::string_view var,

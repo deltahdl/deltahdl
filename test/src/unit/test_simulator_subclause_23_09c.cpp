@@ -656,6 +656,180 @@ TEST(OwnPropertyPaths, PassOverAnInstanceOfThePropertysName) {
            "8 5\n9 1 5\n");
 }
 
+constexpr std::string_view kTwoClassesOfV =
+    "class B;\n  int v = 1;\nendclass\n"
+    "class E extends B;\n  int v = 2;\nendclass\n"
+    "class D;\nendclass\n"
+    "E e;\n";
+
+struct LocalNamedH {
+  std::string_view declarations;
+  std::string_view run;
+};
+
+constexpr LocalNamedH kLocalsNamedH[] = {
+    {.declarations = "function automatic void f(E h);\n"
+                     "  $display(\"%0d\", h.v);\n"
+                     "endfunction\n",
+     .run = "    repeat (2) f(e);\n"},
+    {.declarations = "function static void f(E h);\n"
+                     "  $display(\"%0d\", h.v);\n"
+                     "endfunction\n",
+     .run = "    repeat (2) f(e);\n"},
+    {.declarations = "function static void f();\n"
+                     "  static E h;\n"
+                     "  h = e;\n"
+                     "  $display(\"%0d\", h.v);\n"
+                     "endfunction\n",
+     .run = "    repeat (2) f();\n"},
+    {.declarations = "task automatic f();\n"
+                     "  E h;\n"
+                     "  h = e;\n"
+                     "  $display(\"%0d\", h.v);\n"
+                     "endtask\n",
+     .run = "    repeat (2) f();\n"},
+    {.declarations = "task static f();\n"
+                     "  E h;\n"
+                     "  h = e;\n"
+                     "  $display(\"%0d\", h.v);\n"
+                     "endtask\n",
+     .run = "    repeat (2) f();\n"},
+    {.declarations = "",
+     .run = "    repeat (2) begin\n"
+            "      automatic E h = e;\n"
+            "      $display(\"%0d\", h.v);\n"
+            "    end\n"},
+    {.declarations = "",
+     .run = "    repeat (2) begin\n"
+            "      E h;\n"
+            "      h = e;\n"
+            "      $display(\"%0d\", h.v);\n"
+            "    end\n"},
+    {.declarations = "",
+     .run = "    repeat (2) begin : b\n"
+            "      E h;\n"
+            "      h = e;\n"
+            "      $display(\"%0d\", h.v);\n"
+            "    end\n"},
+};
+
+constexpr LocalNamedH kLoopIndexNamedH = {
+    .declarations = "int m [E];\n",
+    .run =
+        "    m[e] = 3;\n"
+        "    repeat (2) foreach (m[h]) $display(\"%0d\", h.v);\n"};
+
+void ExpectTheOuterHandleKept(const Place& place, const LocalNamedH& local) {
+  ExpectIn(
+      place,
+      std::string(kTwoClassesOfV).append("B h;\n").append(local.declarations),
+      std::string("    e = new;\n    h = e;\n")
+          .append(local.run)
+          .append("    $display(\"%0d\", h.v);\n"),
+      "2\n2\n1\n");
+}
+
+TEST(LocalClassTypes, LeaveTheOuterHandleItsOwnClass) {
+  for (const LocalNamedH& local : kLocalsNamedH) {
+    for (const Place& place : kPlaces) ExpectTheOuterHandleKept(place, local);
+  }
+  ExpectTheOuterHandleKept(kModule, kLoopIndexNamedH);
+}
+
+TEST(LocalClassTypes, LeaveTheOuterVectorAVector) {
+  for (const LocalNamedH& local : kLocalsNamedH) {
+    ExpectIn(kModule,
+             std::string(kTwoClassesOfV)
+                 .append("logic [3:0] h = 4'b0101;\n"
+                         "logic [3:0] g = 4'b0111;\n"
+                         "logic c;\n")
+                 .append(local.declarations),
+             std::string("    e = new;\n")
+                 .append(local.run)
+                 .append("    $display(\"%b\", c ? h : g);\n"),
+             "2\n2\n01x1\n");
+  }
+}
+
+TEST(LocalClassTypes, OfAWeakReferenceIsKnownWhenItsBlockIsEntered) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C;\nendclass\n"
+                       "module m;\n"
+                       "  C c = new;\n"
+                       "  initial repeat (2) begin : b\n"
+                       "    weak_reference #(C) w;\n"
+                       "    w = new(c);\n"
+                       "    $display(\"%0d\", w.get() == null);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0\n0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(LocalClassTypes,
+     OfABlocksHandleEndAWaitWhenAForkedProcessWritesTheObject) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C;\n  int v;\nendclass\n"
+                       "module m;\n"
+                       "  int h;\n"
+                       "  initial begin\n"
+                       "    automatic C h = new;\n"
+                       "    fork\n"
+                       "      #1 h.v = 3;\n"
+                       "    join_none\n"
+                       "    wait (h.v == 3);\n"
+                       "    $display(\"%0d %0d\", $time, h.v);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(LocalClassTypes,
+     OfAStaticFormalEndAWaitWhenAnotherProcessWritesTheObject) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C;\n  int v;\nendclass\n"
+                       "module m;\n"
+                       "  int h;\n"
+                       "  C p = new;\n"
+                       "  task static t(C h, int n);\n"
+                       "    wait (h.v == n);\n"
+                       "    $display(\"%0d\", $time);\n"
+                       "  endtask\n"
+                       "  initial t(p, 3);\n"
+                       "  initial #2 p.v = 3;\n"
+                       "endmodule\n",
+                       f),
+            "2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(LocalClassTypes, OfACovergroupsFormalAreKnownAtEachSample) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class B;\n  bit [1:0] v;\nendclass\n"
+                       "class E extends B;\n  bit [1:0] v;\nendclass\n"
+                       "module m;\n"
+                       "  E h = new;\n"
+                       "  B b;\n"
+                       "  covergroup cg (B h);\n"
+                       "    coverpoint h.v;\n"
+                       "  endgroup\n"
+                       "  cg c;\n"
+                       "  initial begin\n"
+                       "    b = h;\n"
+                       "    c = new(b);\n"
+                       "    b.v = 1; c.sample();\n"
+                       "    b.v = 2; c.sample();\n"
+                       "    $display(\"%0.2f\", c.get_inst_coverage());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "50.00\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(ClassTypedefScope, AMethodTakesItsClasssTypedefOfThePackageTypesName) {
   SimFixture f;
   EXPECT_EQ(RunCapture("package p;\n"

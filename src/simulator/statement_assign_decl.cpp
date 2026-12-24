@@ -258,6 +258,20 @@ void RecordClassParamActuals(std::string_view var_name,
   if (spec != generic) ctx.SetVariableClassType(var_name, spec->name);
 }
 
+void RecordHandleClass(std::string_view name, const DataType& type,
+                       std::string_view class_key, SimContext& ctx) {
+  if (class_key.empty()) return;
+  ctx.SetVariableClassType(name, class_key);
+  RecordClassParamActuals(name, class_key, OwnClassActuals(type), ctx);
+}
+
+static std::string_view DeclaredHandleKey(const DataType& type, SimContext& ctx,
+                                          Arena& arena) {
+  constexpr std::string_view kWeakReference = "weak_reference";
+  if (type.type_name == kWeakReference) return kWeakReference;
+  return DeclaredClassKey(type, ctx, arena);
+}
+
 struct KeptLocal {
   Variable* var = nullptr;
   std::string_view frame;
@@ -297,7 +311,7 @@ static bool TryReuseKeptStaticLocal(const Stmt* stmt, SimContext& ctx,
   if (kept.var == nullptr) return false;
   RestoreStaticLocal(kept.frame, stmt->var_name, kept.var, ctx);
   std::string_view class_key =
-      DeclaredClassKey(stmt->var_decl_type, ctx, arena);
+      DeclaredHandleKey(stmt->var_decl_type, ctx, arena);
   if (class_key.empty()) {
     BindNamedBlockVariable(stmt->var_name, ctx);
     return true;
@@ -355,12 +369,15 @@ static void CreateDeclVariable(const Stmt* stmt, uint32_t width, bool is_real,
 }
 
 static bool TryReuseExistingDeclVar(const Stmt* stmt,
-                                    std::string_view func_name,
-                                    SimContext& ctx) {
+                                    std::string_view func_name, SimContext& ctx,
+                                    Arena& arena) {
   if (IsEffectivelyStaticLocal(stmt, func_name, ctx) ||
-      IsAutomaticLocal(*stmt, ctx))
+      IsAutomaticLocal(*stmt, ctx) ||
+      !ctx.InnermostScopeDeclares(stmt->var_name))
     return false;
-  return ctx.InnermostScopeDeclares(stmt->var_name);
+  RecordHandleClass(stmt->var_name, stmt->var_decl_type,
+                    DeclaredHandleKey(stmt->var_decl_type, ctx, arena), ctx);
+  return true;
 }
 
 static bool DeclIs4State(const DataType& type, const SimContext& ctx) {
@@ -478,7 +495,8 @@ static StmtResult ExecVarDeclBody(const Stmt* stmt, SimContext& ctx,
   stmt = DeclParameterTypedByValue(stmt, ctx, arena);
   if (TryReuseKeptStaticLocal(stmt, ctx, arena)) return StmtResult::kDone;
   auto func_name = ctx.CurrentFuncName();
-  if (TryReuseExistingDeclVar(stmt, func_name, ctx)) return StmtResult::kDone;
+  if (TryReuseExistingDeclVar(stmt, func_name, ctx, arena))
+    return StmtResult::kDone;
   if (TryExecWeakRefVarDecl(stmt, ctx, arena)) return StmtResult::kDone;
   if (TryExecClassVarDecl(stmt, ctx, arena)) return StmtResult::kDone;
 

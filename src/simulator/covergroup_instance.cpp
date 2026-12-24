@@ -29,6 +29,7 @@
 #include "simulator/coverage_types.h"
 #include "simulator/covergroup_instance_internal.h"
 #include "simulator/covergroup_item_class.h"
+#include "simulator/declared_class_key.h"
 #include "simulator/deferred_caller.h"
 #include "simulator/eval_function_hier.h"
 #include "simulator/eval_function_internal.h"
@@ -44,6 +45,14 @@
 
 namespace delta {
 
+static void RecordFormalClasses(const CovergroupInstance& inst, SimContext& ctx,
+                                Arena& arena) {
+  for (const FunctionArg& formal : inst.decl->formals) {
+    std::string_view cls = DeclaredClassKey(formal.data_type, ctx, arena);
+    if (!cls.empty()) ctx.RecordLocalClassType(formal.name, cls);
+  }
+}
+
 CovergroupFrame::CovergroupFrame(const CovergroupInstance& inst,
                                  SimContext& ctx, Arena& arena,
                                  const std::vector<CovergroupCall>& calls)
@@ -58,6 +67,7 @@ CovergroupFrame::CovergroupFrame(const CovergroupInstance& inst,
     ctx.BindLocalVariable(kName, kVar);
   ctx.PushThis(inst.owner);
   ctx.PushMethodClass(inst.declaring_class);
+  RecordFormalClasses(inst, ctx, arena);
 }
 
 CovergroupFrame::~CovergroupFrame() {

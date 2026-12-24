@@ -154,19 +154,25 @@ void MarkContainers(ClassGcMarker& mark, const RunContainers& run) {
 void SimContext::NotifyClassHandleWatchers(uint64_t handle) {
   if (handle == kNullClassHandle) return;
   if (handle == class_watch_hold_) return;
-  auto notify_if_designates = [&](std::string_view name, Variable* var) {
-    if (!var || !var_class_types_.count(name)) return;
-    if (var->value.ToUint64() == handle) var->NotifyWatchers();
+  constexpr uint32_t kHandleWidth = 64;
+  std::vector<Variable*> designating;
+  auto note_if_designates = [&designating, handle](Variable* var) {
+    if (var->value.ToUint64() == handle) designating.push_back(var);
   };
-  for (const auto& [kName, kVar] : variables_)
-    notify_if_designates(kName, kVar);
+  for (const auto& [kName, kVar] : variables_) {
+    if (var_class_types_.contains(kName)) note_if_designates(kVar);
+  }
   for (const auto& scope : scope_stack_) {
-    for (const auto& [kName, kVar] : scope.vars)
-      notify_if_designates(kName, kVar);
+    for (const auto& [kName, kVar] : scope.vars) {
+      if (scope.class_types.contains(kName)) note_if_designates(kVar);
+    }
   }
   for (const auto& [kFunc, kFrame] : static_frames_) {
-    for (const auto& [kName, kVar] : kFrame) notify_if_designates(kName, kVar);
+    for (const auto& [kName, kVar] : kFrame) {
+      if (kVar->value.width == kHandleWidth) note_if_designates(kVar);
+    }
   }
+  for (Variable* var : designating) var->NotifyWatchers();
   if (auto* obj = GetClassObject(handle)) obj->NotifyWatchers();
 }
 

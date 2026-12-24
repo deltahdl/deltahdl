@@ -133,6 +133,8 @@ void RecordClassParamActuals(std::string_view var_name,
                              std::string_view class_name,
                              const std::vector<DataType>& type_params,
                              SimContext& ctx);
+void RecordHandleClass(std::string_view name, const DataType& type,
+                       std::string_view class_key, SimContext& ctx);
 
 std::string IndexTypeKey(const Expr* dim, const SimContext& ctx);
 

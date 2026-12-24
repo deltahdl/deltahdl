@@ -150,10 +150,7 @@ Variable* CreateFuncLocalVar(std::string_view name, const DataType& type,
   v->is_real = !holds_a_handle && DeclaredTypeIsReal(type, ctx);
   v->is_event = type.kind == DataTypeKind::kEvent;
   FillLocalDefault(v, init != nullptr, holds_a_handle, arena);
-  if (is_class) {
-    ctx.SetVariableClassType(name, class_key);
-    RecordClassParamActuals(name, class_key, OwnClassActuals(type), ctx);
-  }
+  RecordHandleClass(name, type, class_key, ctx);
   RecordVariableEnumType(name, type, ctx);
   if (!holds_a_handle) {
     RecordDeclaredRange(type, v, ctx, arena);
@@ -200,6 +197,8 @@ static void ExecFuncVarDeclStatic(const Stmt* stmt, std::string_view func_name,
   std::string_view frame = StaticDeclFrame(stmt, func_name, ctx);
   if (auto* existing = ctx.FindStaticFuncVar(frame, stmt->var_name)) {
     RestoreStaticLocal(frame, stmt->var_name, existing, ctx);
+    RecordHandleClass(stmt->var_name, stmt->var_decl_type,
+                      DeclaredClassKey(stmt->var_decl_type, ctx, arena), ctx);
     return;
   }
   auto* v = CreateFuncLocalVar(stmt->var_name, stmt->var_decl_type,
