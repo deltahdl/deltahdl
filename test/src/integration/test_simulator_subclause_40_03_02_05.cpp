@@ -50,19 +50,33 @@ TEST(CoverageSave, ASavedDatabaseOutlivesTheRunThatSavedIt) {
   EXPECT_EQ(Cov(later).CoverageGet("top", kToggle), 7);
 }
 
-TEST(CoverageSave, WithNoDatabaseDirectoryTheRunItselfKeepsTheDatabase) {
-  SimFixture f;
-  Cov(f).SetModuleDefinition("top", "top");
-  Cov(f).SetAvailability("top", kToggle, CoverageAvailability::kFull);
-  Cov(f).SetCoveredItems("top", kToggle, 6);
+TEST(CoverageSave, ARunWithNoDatabaseDirectorySavesBesideRunsThatKeepFiles) {
+  constexpr std::string_view kOwn = "own.cov";
+  ScratchDir scratch;
+  {
+    SimFixture filed;
+    KeepDatabasesIn(filed, scratch);
+    Cov(filed).SetCoveredItems("top", kToggle, 4);
+    ASSERT_EQ(RunSave(filed, kToggle, kName), kOk);
+  }
+  {
+    SimFixture f;
+    Cov(f).SetModuleDefinition("top", "top");
+    Cov(f).SetAvailability("top", kToggle, CoverageAvailability::kFull);
+    Cov(f).SetCoveredItems("top", kToggle, 6);
 
-  EXPECT_EQ(RunMerge(f, kToggle, kName), kError);
-  EXPECT_EQ(RunSave(f, kToggle, kName), kOk);
-  Cov(f).SetCoveredItems("top", kToggle, 2);
-  EXPECT_EQ(RunMerge(f, kToggle, "other.cov"), kError);
-  EXPECT_EQ(Cov(f).CoverageGet("top", kToggle), 2);
-  EXPECT_EQ(RunMerge(f, kToggle, kName), kOk);
-  EXPECT_EQ(Cov(f).CoverageGet("top", kToggle), 6);
+    EXPECT_EQ(RunMerge(f, kToggle, kOwn), kError);
+    EXPECT_EQ(RunSave(f, kToggle, kOwn), kOk);
+    Cov(f).SetCoveredItems("top", kToggle, 2);
+    EXPECT_EQ(RunMerge(f, kToggle, "other.cov"), kError);
+    EXPECT_EQ(Cov(f).CoverageGet("top", kToggle), 2);
+    EXPECT_EQ(RunMerge(f, kToggle, kOwn), kOk);
+    EXPECT_EQ(Cov(f).CoverageGet("top", kToggle), 6);
+  }
+  SimFixture later;
+  KeepDatabasesIn(later, scratch);
+  EXPECT_EQ(RunMerge(later, kToggle, kName), kOk);
+  EXPECT_EQ(Cov(later).CoverageGet("top", kToggle), 4);
 }
 
 TEST(CoverageSave, ADatabaseThatCannotBeWrittenIsAnError) {

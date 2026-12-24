@@ -147,14 +147,23 @@ TEST_F(VpiVlogInfoSim, AnOptionsFileThatNamesItselfIsAFailure) {
   EXPECT_EQ(info.argv, nullptr);
 }
 
-TEST_F(VpiVlogInfoSim, AnOptionsFileFlagThatNamesNoFileIsAPlainOption) {
-  vpi_ctx_.SetInvocationArguments("deltahdl", {"-o", "-f"});
+TEST_F(VpiVlogInfoSim, AnOptionsFileFlagWrittenLastInAFileIsAPlainOption) {
+  ScratchDir tmp;
+  const std::string kOptions = tmp.Write("last.f", "-Wall\n-f\n").string();
+  vpi_ctx_.SetInvocationArguments("deltahdl", {"-f", kOptions, "-f"});
 
   s_vpi_vlog_info info = {};
   ASSERT_EQ(vpi_get_vlog_info(&info), 1);
-  ASSERT_EQ(info.argc, 3);
-  EXPECT_STREQ(info.argv[1], "-o");
-  EXPECT_STREQ(info.argv[2], "-f");
+  ASSERT_EQ(info.argc, 4);
+  EXPECT_STREQ(info.argv[1], "-f");
+  EXPECT_STREQ(info.argv[3], "-f");
+
+  const char* const* file = reinterpret_cast<const char* const*>(info.argv[2]);
+  ASSERT_NE(file, nullptr);
+  EXPECT_STREQ(file[0], kOptions.c_str());
+  EXPECT_STREQ(file[1], "-Wall");
+  EXPECT_STREQ(file[2], "-f");
+  EXPECT_EQ(file[3], nullptr);
 }
 
 }  // namespace
