@@ -136,6 +136,7 @@ static void RecordHandleMember(const StructMember& m, StructFieldInfo& fi,
     fi.is_dynamic = true;
     fi.dyn_elem_width = ElementWidth(m, ctx);
     fi.dyn_max_size = QueueDimMaxSize(m.unpacked_dims.front());
+    fi.dynamic_levels = DynamicLevelsFrom(m.unpacked_dims, 0);
   } else if (HoldsAssocMember(m, ctx)) {
     fi.is_assoc = true;
     fi.dyn_elem_width = ElementWidth(m, ctx);

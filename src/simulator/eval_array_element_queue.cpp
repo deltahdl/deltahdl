@@ -49,6 +49,7 @@ struct ElementQueueShape {
   bool fixed_descending = false;
   std::vector<FixedDimShape> inner = {};
   const PatternKeySubject* subject = nullptr;
+  uint32_t dynamic_levels = 0;
 };
 
 ElementQueueShape ShapeOf(const QueueObject& outer) {
@@ -62,7 +63,8 @@ ElementQueueShape ShapeOf(const QueueObject& outer) {
           outer.element_array_lo,
           outer.element_array_descending,
           outer.element_inner_dims,
-          outer.element_subject};
+          outer.element_subject,
+          outer.dynamic_levels >> 1U};
 }
 
 ElementQueueShape ShapeOf(const AssocArrayObject& aa) {
@@ -76,7 +78,8 @@ ElementQueueShape ShapeOf(const AssocArrayObject& aa) {
           aa.element_array_lo,
           aa.element_array_descending,
           aa.element_inner_dims,
-          aa.element_subject};
+          aa.element_subject,
+          aa.element_dynamic_levels};
 }
 
 void FitToFixedSize(QueueObject* q, uint32_t size, Arena& arena) {
@@ -99,6 +102,7 @@ QueueObject* NewElementQueue(const ElementQueueShape& shape, Arena& arena) {
   q->element_kind = shape.kind;
   q->elements_are_queues = shape.levels > 0;
   q->nested_queue_levels = shape.levels > 0 ? shape.levels - 1 : 0;
+  q->dynamic_levels = shape.dynamic_levels;
   q->index_lo = shape.fixed_lo;
   q->index_descending = shape.fixed_descending;
   q->element_subject = shape.subject;
@@ -474,7 +478,8 @@ static ElementQueueShape ShapeAsElement(const QueueObject& leaf) {
           .fixed_lo = leaf.index_lo,
           .fixed_descending = leaf.index_descending,
           .inner = std::move(inner),
-          .subject = leaf.element_subject};
+          .subject = leaf.element_subject,
+          .dynamic_levels = leaf.dynamic_levels};
 }
 
 bool FillElementArrayByKey(QueueObject* q, const Expr* pattern, SimContext& ctx,

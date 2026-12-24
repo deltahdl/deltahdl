@@ -82,6 +82,7 @@ struct StructFieldInfo {
   bool is_assoc = false;
   uint32_t dyn_elem_width = 0;
   int32_t dyn_max_size = -1;
+  uint32_t dynamic_levels = 0;
   const StructTypeInfo* nested = nullptr;
   std::string_view type_name = {};
   const std::vector<DataType>* class_params = nullptr;
@@ -185,6 +186,10 @@ struct QueueObject {
   const Variable* element_shape = nullptr;
   std::map<uint64_t, QueueObject*> element_queues;
   uint32_t fixed_size = 0;
+  uint32_t dynamic_levels = 0;
+  bool GrowsByWrite() const {
+    return fixed_size == 0 && (dynamic_levels & 1U) == 0;
+  }
   uint64_t ElementQueueKeyAt(uint64_t pos) const {
     return element_ids.size() == elements.size() ? element_ids[pos] : pos;
   }
@@ -239,6 +244,7 @@ struct AssocArrayObject {
   bool elements_are_queues = false;
   bool element_queue_handles = false;
   uint32_t nested_queue_levels = 0;
+  uint32_t element_dynamic_levels = 0;
   uint32_t element_array_size = 0;
   int64_t element_array_lo = 0;
   bool element_array_descending = false;

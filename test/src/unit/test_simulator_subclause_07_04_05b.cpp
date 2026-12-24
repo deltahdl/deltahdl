@@ -6,6 +6,7 @@
 
 #include "fixture_simulator.h"
 #include "helpers_net_body_places.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -716,6 +717,156 @@ TEST(QueueElementInvalidIndex,
       "1 2 0\n"
       "1 0010 xxxx\n");
   EXPECT_FALSE(f.has_errors);
+}
+
+TEST(WriteOnePastTheEnd, LeavesADynamicArrayAsItWasWhereverItStands) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package p; int d []; endpackage\n"
+          "module t;\n"
+          "  typedef struct { int d []; } s_t;\n"
+          "  class C; int dd [][]; int fd [2][]; int ad [int][]; endclass\n"
+          "  int m [], dd [][], qd [$][], fd [2][], ad [int][];\n"
+          "  s_t s;\n"
+          "  C c = new;\n"
+          "  function automatic int given(int a []);\n"
+          "    a[a.size()] = 9; return a.size();\n"
+          "  endfunction\n"
+          "  function automatic int shared(ref int a []);\n"
+          "    a[a.size()] = 9; return a.size();\n"
+          "  endfunction\n"
+          "  function automatic int nested(int a [][]);\n"
+          "    a[0][2] = 9; return a[0].size();\n"
+          "  endfunction\n"
+          "  function automatic int owned();\n"
+          "    int a [], b [][], g [int][];\n"
+          "    a = new[2]; b = new[1]; b[0] = new[2]; g[4] = '{1, 2};\n"
+          "    a[2] = 9; b[0][2] = 9; g[4][2] = 9;\n"
+          "    return a.size() * 100 + b[0].size() * 10 + g[4].size();\n"
+          "  endfunction\n"
+          "  initial begin\n"
+          "    m = new[2]; p::d = new[2]; s.d = new[2]; dd = new[1]; dd[0] = "
+          "new[2];\n"
+          "    qd = '{'{1, 2}}; fd[1] = new[2]; ad[5] = '{1, 2};\n"
+          "    c.dd = new[1]; c.dd[0] = new[2]; c.fd[1] = new[2]; c.ad[5] = "
+          "'{1, 2};\n"
+          "    p::d[2] = 9; s.d[2] = 9; dd[0][2] = 9; qd[0][2] = 9; fd[1][2] = "
+          "9;\n"
+          "    ad[5][2] = 9; c.dd[0][2] = 9; c.fd[1][2] = 9; c.ad[5][2] = 9;\n"
+          "    $display(\"%0d %0d %0d\", p::d.size(), s.d.size(), "
+          "dd[0].size());\n"
+          "    $display(\"%0d %0d %0d\", qd[0].size(), fd[1].size(), "
+          "ad[5].size());\n"
+          "    $display(\"%0d %0d %0d\", c.dd[0].size(), c.fd[1].size(), "
+          "c.ad[5].size());\n"
+          "    $display(\"%0d %0d %0d %0d\", given(m), shared(m), nested(dd), "
+          "owned());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "2 2 2\n"
+      "2 2 2\n"
+      "2 2 2\n"
+      "2 2 2 222\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(WriteOnePastTheEnd, AppendsToAQueueWhateverHoldsIt) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package p; int q [$]; endpackage\n"
+          "module t;\n"
+          "  typedef struct { int q [$]; } s_t;\n"
+          "  class C; int dq [][$]; int fq [2][$]; int aq [int][$]; endclass\n"
+          "  int m [$], dq [][$], qq [$][$], fq [2][$], aq [int][$];\n"
+          "  s_t s;\n"
+          "  C c = new;\n"
+          "  function automatic int given(int a [$]);\n"
+          "    a[a.size()] = 9; return a.size();\n"
+          "  endfunction\n"
+          "  function automatic int nested(int a [][$]);\n"
+          "    a[0][2] = 9; return a[0].size();\n"
+          "  endfunction\n"
+          "  function automatic int owned();\n"
+          "    int a [$], b [][$], g [int][$];\n"
+          "    a = '{1, 2}; b = new[1]; b[0] = '{1, 2}; g[4] = '{1, 2};\n"
+          "    a[2] = 9; b[0][2] = 9; g[4][2] = 9;\n"
+          "    return a.size() * 100 + b[0].size() * 10 + g[4].size();\n"
+          "  endfunction\n"
+          "  initial begin\n"
+          "    m = '{1, 2}; p::q = '{1, 2}; s.q = '{1, 2}; dq = new[1]; dq[0] "
+          "= '{1, 2};\n"
+          "    qq = '{'{1, 2}}; fq[1] = '{1, 2}; aq[5] = '{1, 2};\n"
+          "    c.dq = new[1]; c.dq[0] = '{1, 2}; c.fq[1] = '{1, 2}; c.aq[5] = "
+          "'{1, 2};\n"
+          "    $display(\"%0d %0d %0d\", given(m), nested(dq), owned());\n"
+          "    p::q[2] = 9; s.q[2] = 9; dq[0][2] = 9; qq[0][2] = 9; fq[1][2] = "
+          "9;\n"
+          "    aq[5][2] = 9; c.dq[0][2] = 9; c.fq[1][2] = 9; c.aq[5][2] = 9;\n"
+          "    $display(\"%0d %0d %0d\", p::q.size(), s.q.size(), "
+          "dq[0].size());\n"
+          "    $display(\"%0d %0d %0d\", qq[0].size(), fq[1].size(), "
+          "aq[5].size());\n"
+          "    $display(\"%0d %0d %0d\", c.dq[0].size(), c.fq[1].size(), "
+          "c.aq[5].size());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "3 3 333\n"
+      "3 3 3\n"
+      "3 3 3\n"
+      "3 3 3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(WriteOnePastTheEnd, LeavesAFixedRowOfAVariableSizeArrayAsItWas) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  class C; int q [$][2]; endclass\n"
+                 "  int q [$][2] = '{'{1, 2}};\n"
+                 "  int d [][2] = '{'{1, 2}};\n"
+                 "  int a [int][2];\n"
+                 "  int i = 2;\n"
+                 "  C c = new;\n"
+                 "  initial begin\n"
+                 "    a[5] = '{1, 2}; c.q = '{'{1, 2}};\n"
+                 "    q[0][i] = 9; d[0][i] = 9; a[5][i] = 9; c.q[0][i] = 9;\n"
+                 "    $display(\"%0d %0d\", q[0].sum(), d[0].sum());\n"
+                 "    $display(\"%0d %0d\", a[5].sum(), c.q[0].sum());\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "3 3\n3 3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(WriteOnePastTheEnd, AnIgnoredWriteWarnsUnderTheRuleOfItsArray) {
+  const std::string kSrc =
+      "module t;\n"
+      "  int d [], q [$];\n"
+      "  integer x;\n"
+      "  initial begin\n"
+      "    d = new[2];\n"
+      "    d[2] = 9;\n"
+      "    d[x] = 9;\n"
+      "    q[5] = 9;\n"
+      "    q[x] = 9;\n"
+      "  end\n"
+      "endmodule\n";
+  SimFixture f;
+  RunCapture(kSrc, f);
+  const auto& diags = f.diag.Diagnostics();
+  EXPECT_TRUE(
+      ReportedWarning(diags, "array write index out of bounds", 6, "7.4.5"));
+  EXPECT_TRUE(
+      ReportedWarning(diags, "array write index contains x/z", 7, "7.4.5"));
+  EXPECT_TRUE(
+      ReportedWarning(diags, "queue write index out of bounds", 8, "7.10.1"));
+  EXPECT_TRUE(
+      ReportedWarning(diags, "queue write index contains x/z", 9, "7.10.1"));
 }
 
 }  // namespace

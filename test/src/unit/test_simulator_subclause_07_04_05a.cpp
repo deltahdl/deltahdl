@@ -896,8 +896,7 @@ TEST(ArrayIndexingAndSlicing,
       "'{'{f:1, g:1}, '{f:1, g:1}, '{f:1, g:1}, '{f:1, g:1}} '{1, 2, 3, 4}\n");
 }
 
-TEST(ArrayIndexingAndSlicing,
-     DISABLED_DynamicArrayWriteOnePastTheEndDoesNothing) {
+TEST(ArrayIndexingAndSlicing, DynamicArrayWriteOnePastTheEndDoesNothing) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module top;\n"
                        "  int d [];\n"

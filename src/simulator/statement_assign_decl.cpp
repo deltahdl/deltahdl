@@ -110,6 +110,8 @@ static void MarkElementQueues(const Stmt* stmt, QueueObject* q, SimContext& ctx,
   q->element_kind = stmt->var_is_param
                         ? ConstantElementKind(stmt->var_decl_type, ctx)
                         : DeclaredElementKind(stmt->var_decl_type, ctx);
+  q->dynamic_levels = (DynamicLevelsFrom(stmt->var_unpacked_dims, 0) & 1U) |
+                      (DynamicLevelsFrom(ElementDimsOf(stmt, ctx), 0) << 1U);
   MarkFixedElementArray(stmt, q, ctx, arena);
   ElementQueues queues = ElementQueuesOf(stmt, ctx);
   if (queues.type == nullptr) return;
@@ -163,6 +165,7 @@ static bool CreateBlockAssocArray(const Stmt* stmt, uint32_t elem_width,
   if (queue_type != nullptr) {
     aa->elements_are_queues = true;
     aa->nested_queue_levels = queues.levels - 1;
+    aa->element_dynamic_levels = DynamicLevelsFrom(ElementDimsOf(stmt, ctx), 0);
     aa->element_queue_handles =
         !DeclaredClassKey(*queue_type, ctx, arena).empty();
   }

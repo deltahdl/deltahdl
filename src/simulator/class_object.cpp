@@ -294,6 +294,7 @@ static void CopyAssocElementShape(const AssocArrayObject* src,
   dst->elements_are_queues = src->elements_are_queues;
   dst->element_queue_handles = src->element_queue_handles;
   dst->nested_queue_levels = src->nested_queue_levels;
+  dst->element_dynamic_levels = src->element_dynamic_levels;
   dst->element_array_size = src->element_array_size;
   dst->element_array_lo = src->element_array_lo;
   dst->element_array_descending = src->element_array_descending;

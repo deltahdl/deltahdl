@@ -1,8 +1,10 @@
 #include "elaborator/queue_dim.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "common/diagnostic.h"
@@ -23,6 +25,16 @@ uint32_t QueueLevelsFrom(const std::vector<Expr*>& dims, size_t first) {
     if (dims[i] != nullptr && !IsQueueDim(dims[i])) return 0;
   }
   return static_cast<uint32_t>(dims.size() - first);
+}
+
+uint32_t DynamicLevelsFrom(std::span<const Expr* const> dims, size_t first) {
+  constexpr size_t kMaxLevels = 32;
+  const size_t kEnd = std::min(dims.size(), first + kMaxLevels);
+  uint32_t levels = 0;
+  for (size_t i = first; i < kEnd; ++i) {
+    if (dims[i] == nullptr) levels |= 1U << (i - first);
+  }
+  return levels;
 }
 
 std::optional<int32_t> QueueBoundMaxSize(int64_t bound) {

@@ -304,6 +304,8 @@ static std::vector<FixedDimShape> FormalRowDims(const QueueFormal& site,
 
 static void MirrorElementShape(const QueueObject& src_q, QueueObject* dst_q) {
   dst_q->nested_queue_levels = src_q.nested_queue_levels;
+  dst_q->dynamic_levels =
+      (dst_q->dynamic_levels & 1U) | (src_q.dynamic_levels & ~1U);
   dst_q->element_array_size = src_q.element_array_size;
   dst_q->element_array_lo = src_q.element_array_lo;
   dst_q->element_array_descending = src_q.element_array_descending;
@@ -347,6 +349,7 @@ static bool TryBindQueueArg(QueueObject* src_q, const QueueFormal& site,
       formal.name, src_q->elem_width, src_q->max_size,
       IntegralElementIs4State(formal.data_type, src_q->is_4state, ctx));
   dst_q->is_signed = DeclaredTypeIsSigned(formal.data_type, ctx);
+  dst_q->dynamic_levels = DynamicLevelsFrom(formal.unpacked_dims, 0) & 1U;
   ShapePackedElements(&formal.data_type, dst_q, ctx, arena);
   dst_q->element_kind = DeclaredElementKind(formal.data_type, ctx);
   BindNamedLayout(formal.name, formal.data_type, ctx);
@@ -469,6 +472,7 @@ static void CopyQueueElement(std::string_view name, const QueueObject& src,
   dst->holds_events = src.holds_events;
   dst->element_kind = src.element_kind;
   dst->elements_are_queues = src.elements_are_queues;
+  dst->dynamic_levels = src.dynamic_levels;
   dst->element_shape = src.element_shape;
   MirrorElementShape(src, dst);
   if (with_values) {

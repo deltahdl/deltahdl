@@ -107,9 +107,11 @@ void ElaborateUnpackedDims(
       std::max<size_t>(LeadingFixedDims(item->unpacked_dims, ctx.scope), 1));
   var.elements_are_queues = kQueueLevels > 0;
   var.element.nested_queue_levels = kQueueLevels > 0 ? kQueueLevels - 1 : 0;
-  RecordFixedElementArray(
-      DimsWithElementTypedef(item, ctx.types.typedefs, td_array_dims),
-      ctx.scope, var.is_assoc, var.element);
+  const std::vector<Expr*> kDims =
+      DimsWithElementTypedef(item, ctx.types.typedefs, td_array_dims);
+  RecordFixedElementArray(kDims, ctx.scope, var.is_assoc, var.element);
+  var.element.dynamic_levels = DynamicLevelsFrom(
+      kDims, std::max<size_t>(LeadingFixedDims(kDims, ctx.scope), 1));
   if (var.element.array_size > 0) var.elements_are_queues = true;
   if (!var.element.inner_array_dims.empty()) {
     var.element.nested_queue_levels =

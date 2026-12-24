@@ -501,6 +501,7 @@ void ApplyAssocShape(AssocArrayObject* aa, const AssocArrayObject& shape) {
   aa->element_queue_handles =
       shape.elements_are_queues && !aa->elem_class.empty();
   aa->nested_queue_levels = shape.nested_queue_levels;
+  aa->element_dynamic_levels = shape.element_dynamic_levels;
   aa->element_array_size = shape.element_array_size;
   aa->element_array_lo = shape.element_array_lo;
   aa->element_array_descending = shape.element_array_descending;

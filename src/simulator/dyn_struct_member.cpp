@@ -46,6 +46,7 @@ QueueObject EmptyOf(const StructFieldInfo& field, SimContext& ctx) {
   queue.elem_width = field.dyn_elem_width;
   queue.is_signed = field.is_signed;
   queue.max_size = field.dyn_max_size;
+  queue.dynamic_levels = field.dynamic_levels;
   queue.element_kind = StoredKindOf(kKind, field.nested);
   queue.is_4state = queue.element_kind == ElementKind::kIntegral &&
                     ElementIs4State(field, kKind, ctx);

@@ -697,6 +697,21 @@ bool TryAssocIndexedWrite(const Expr* lhs, const Logic4Vec& rhs_val,
   return true;
 }
 
+static void WarnWriteIgnored(const QueueObject& q, const Expr* index,
+                             bool unknown, SimContext& ctx) {
+  if (q.GrowsByWrite()) {
+    ctx.GetDiag().Warning(index->range.start,
+                          unknown ? "queue write index contains x/z"
+                                  : "queue write index out of bounds",
+                          Subclause("7.10.1"));
+    return;
+  }
+  ctx.GetDiag().Warning(index->range.start,
+                        unknown ? "array write index contains x/z"
+                                : "array write index out of bounds",
+                        Subclause("7.4.5"));
+}
+
 bool TryQueueIndexedWrite(const Expr* lhs, const Logic4Vec& rhs_val,
                           SimContext& ctx, Arena&) {
   auto& arena = ctx.GetArena();
@@ -707,14 +722,12 @@ bool TryQueueIndexedWrite(const Expr* lhs, const Logic4Vec& rhs_val,
   auto idx = EvalQueueIndex(lhs->index, q, ctx, arena, &idx_xz);
 
   if (idx_xz) {
-    ctx.GetDiag().Warning(lhs->index->range.start,
-                          "queue write index contains x/z",
-                          Subclause("7.10.1"));
+    WarnWriteIgnored(*q, lhs->index, true, ctx);
     return true;
   }
   auto sz = static_cast<int64_t>(q->elements.size());
 
-  if (idx == sz) {
+  if (idx == sz && q->GrowsByWrite()) {
     q->elements.push_back(SizedForQueueElement(*q, rhs_val, arena));
     q->element_ids.push_back(q->AllocateId());
     ++q->generation;
@@ -730,8 +743,7 @@ bool TryQueueIndexedWrite(const Expr* lhs, const Logic4Vec& rhs_val,
     return true;
   }
 
-  ctx.GetDiag().Warning(lhs->index->range.start,
-                        "queue write index out of bounds", Subclause("7.10.1"));
+  WarnWriteIgnored(*q, lhs->index, false, ctx);
   return true;
 }
 

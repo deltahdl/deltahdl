@@ -235,6 +235,7 @@ static RtlirAssocIndex PackageAssocIndex(const Expr* dim, SimContext& ctx) {
 void ShapeElementsOfDims(std::span<const Expr* const> dims,
                          uint32_t queue_levels, RtlirVariable& var,
                          SimContext& ctx, Arena& arena) {
+  var.element.dynamic_levels = DynamicLevelsFrom(dims, 1);
   std::vector<RtlirFixedDim> fixed;
   for (size_t i = 1; i < dims.size(); ++i) {
     std::optional<RtlirFixedDim> dim = PackageFixedDim(dims[i], ctx, arena);
@@ -321,7 +322,9 @@ static void CreatePackageArray(const ModuleItem* item, std::string_view pkg,
 static void CreatePackageDynArray(std::string_view qname, uint32_t width,
                                   bool is_4state, bool is_signed,
                                   SimContext& ctx) {
-  ctx.CreateQueue(qname, width, -1, is_4state)->is_signed = is_signed;
+  QueueObject* q = ctx.CreateQueue(qname, width, -1, is_4state);
+  q->is_signed = is_signed;
+  q->dynamic_levels = 1;
   ArrayInfo info;
   info.is_dynamic = true;
   info.elem_width = width;

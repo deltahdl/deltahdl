@@ -24,6 +24,7 @@ struct RtlirFixedDim {
 
 struct RtlirElementShape {
   uint32_t nested_queue_levels = 0;
+  uint32_t dynamic_levels = 0;
   uint32_t array_size = 0;
   int64_t array_lo = 0;
   bool array_descending = false;

@@ -491,8 +491,9 @@ static void ApplyElementDims(Shaped* target,
 static const QueueObject* ElementQueueTemplate(
     const ClassTypeInfo::PropertyInfo& prop,
     const std::vector<PropertyArrayDim>& trailing, uint32_t levels,
-    Arena& arena) {
+    uint32_t dynamic_levels, Arena& arena) {
   auto* q = arena.Create<QueueObject>();
+  q->dynamic_levels = dynamic_levels;
   q->elem_width = prop.width;
   q->is_4state = prop.is_4state;
   q->is_signed = prop.is_signed;
@@ -535,6 +536,7 @@ static void ShapeAssocProperty(ClassTypeInfo::PropertyInfo* prop,
                                      scope, ctx, arena, trailing))
     return;
   ApplyElementDims(shape, trailing, kLevels);
+  shape->element_dynamic_levels = DynamicLevelsFrom(dims, 1);
   prop->assoc_shape = shape;
 }
 
@@ -562,7 +564,8 @@ static bool ShapeQueueProperty(ClassTypeInfo::PropertyInfo* prop,
   if (kLevels == 0 && !FoldFixedDims(std::span<Expr* const>(dims).subspan(1),
                                      scope, ctx, arena, trailing))
     return false;
-  prop->queue_shape = ElementQueueTemplate(*prop, trailing, kLevels, arena);
+  prop->queue_shape = ElementQueueTemplate(*prop, trailing, kLevels,
+                                           DynamicLevelsFrom(dims, 0), arena);
   return true;
 }
 
@@ -584,7 +587,8 @@ static bool ShapeElementQueueProperty(ClassTypeInfo::PropertyInfo* prop,
        !FoldFixedDims(kDims.subspan(first + 1), scope, ctx, arena, trailing)))
     return false;
   RecordFixedPrefix(prop, lead);
-  prop->element_queue = ElementQueueTemplate(*prop, trailing, kLevels, arena);
+  prop->element_queue = ElementQueueTemplate(
+      *prop, trailing, kLevels, DynamicLevelsFrom(dims, first), arena);
   return true;
 }
 

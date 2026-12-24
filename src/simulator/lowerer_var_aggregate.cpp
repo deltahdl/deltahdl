@@ -83,6 +83,7 @@ void CreateFixedElementQueues(std::string_view name, const RtlirVariable& var,
     ShapePackedElements(var.dtype, q, ctx, arena);
     q->element_kind = kind;
     q->holds_class_handles = !var.class_type_name.empty();
+    q->dynamic_levels = var.element.dynamic_levels;
     if (var.element.array_size > 0) {
       q->elements_are_queues = true;
       ApplyElementShape(q, var.element);
@@ -114,6 +115,8 @@ void ShapeQueueElements(QueueObject* q, const RtlirVariable& var,
   ShapePackedElements(var.dtype, q, ctx, arena);
   q->elements_are_queues = var.elements_are_queues;
   ApplyElementShape(q, var.element);
+  q->dynamic_levels =
+      (q->dynamic_levels & 1U) | (var.element.dynamic_levels << 1U);
   q->element_subject = ElementArraySubject(var, ctx, arena);
 }
 
@@ -123,6 +126,7 @@ void ShapeAssocElements(AssocArrayObject* aa, const RtlirVariable& var,
   aa->element_subject = ElementArraySubject(var, ctx, arena);
   aa->elements_are_queues = var.elements_are_queues;
   aa->nested_queue_levels = var.element.nested_queue_levels;
+  aa->element_dynamic_levels = var.element.dynamic_levels;
   aa->element_array_size = var.element.array_size;
   aa->element_array_lo = var.element.array_lo;
   aa->element_array_descending = var.element.array_descending;
@@ -225,6 +229,7 @@ void Lowerer::CreateVarAggregate(std::string_view name,
     LowerDynArrayInit(q, var);
   } else if (var.is_dynamic) {
     auto* q = ctx_.CreateQueue(name, var.width, -1, var.is_4state);
+    q->dynamic_levels = 1;
     q->is_signed = var.is_signed;
     q->elem_type_kind = var.elem_type_kind;
     q->element_kind = ElementKindOf(name, var, ctx_);
