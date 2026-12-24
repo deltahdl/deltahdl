@@ -111,6 +111,20 @@ bool RestoreStaticAggregate(std::string_view frame, std::string_view name,
   return kept_any;
 }
 
+void RetainStaticLocal(std::string_view frame, std::string_view name,
+                       Variable* var, SimContext& ctx, Arena& arena) {
+  ctx.SaveStaticFuncVar(frame, name, var);
+  ctx.SaveStaticElements(frame, name);
+  RetainStaticAggregate(frame, name, ctx, arena);
+}
+
+void RestoreStaticLocal(std::string_view frame, std::string_view name,
+                        Variable* kept, SimContext& ctx) {
+  ctx.AliasLocalVariable(name, kept);
+  ctx.AliasStaticElements(frame, name);
+  RestoreStaticAggregate(frame, name, ctx);
+}
+
 bool IsEffectivelyStaticLocal(const Stmt* stmt, std::string_view func_name,
                               SimContext& ctx) {
   if (stmt->var_is_static) return true;

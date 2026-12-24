@@ -346,6 +346,28 @@ void SimContext::SaveStaticFuncVar(std::string_view func_name,
   static_frames_[StaticFrameKey(func_name)][var_name] = var;
 }
 
+static void CopyElements(
+    std::string_view array,
+    const std::unordered_map<std::string_view, Variable*>& from,
+    std::unordered_map<std::string_view, Variable*>& to) {
+  const std::string kElements = std::string(array) + "[";
+  for (const auto& [kName, kVar] : from) {
+    if (kName.starts_with(kElements)) to[kName] = kVar;
+  }
+}
+
+void SimContext::SaveStaticElements(std::string_view frame,
+                                    std::string_view array) {
+  CopyElements(array, scope_stack_.back().vars,
+               static_frames_[StaticFrameKey(frame)]);
+}
+
+void SimContext::AliasStaticElements(std::string_view frame,
+                                     std::string_view array) {
+  CopyElements(array, static_frames_[StaticFrameKey(frame)],
+               scope_stack_.back().vars);
+}
+
 void ScopeStack::AliasLocalVariable(std::string_view name, Variable* var) {
   if (!scope_stack_.empty()) {
     scope_stack_.back().vars[name] = var;

@@ -1,5 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <format>
+#include <string>
+#include <string_view>
+
 #include "fixture_simulator.h"
 
 using namespace delta;
@@ -401,6 +405,270 @@ TEST(UnnamedBlockScopeSim,
                        "endmodule\n",
                        f),
             "10 10 10\n20 20\n40\n6060\n");
+}
+
+struct LocalArrayScope {
+  std::string_view items;
+  std::string_view run;
+};
+
+constexpr LocalArrayScope kLocalArrayScopes[] = {
+    {"function automatic void f(); int r [2]; r[0] = 9; r[1] = 8; endfunction",
+     "f();"},
+    {"function void f(); int r [2]; r[0] = 9; r[1] = 8; endfunction", "f();"},
+    {"task automatic f(); int r [2]; #1 r[1] = 7; endtask", "f();"},
+    {"task f(); int r [2]; #1 r[1] = 7; endtask", "f();"},
+    {"class C; function void f(); int r [2]; r[0] = 5; endfunction endclass "
+     "C c = new;",
+     "c.f();"},
+    {"if (1) begin : g function automatic void f(); int r [2]; r[0] = 5; "
+     "endfunction end",
+     "g.f();"},
+    {"", "begin int r [2]; r[0] = 5; end"},
+    {"", "begin : b int r [2]; r[0] = 5; end"},
+    {"", "begin automatic int r [2]; r[0] = 5; end"},
+    {"", "begin static int r [2] = '{7, 8}; r[0]++; end"},
+    {"", "fork int r [2]; r[0] = 5; join"}};
+
+TEST(LocalArraySim, AScopesArrayLeavesTheModulesLikeNamedArrayAlone) {
+  for (const LocalArrayScope& scope : kLocalArrayScopes) {
+    const std::string kSource = std::format(
+        "module t;\n"
+        "  int r [2] = '{{1, 2}};\n"
+        "  {}\n"
+        "  initial begin\n"
+        "    {}\n"
+        "    $display(\"%0d %0d\", r[0], r[1]);\n"
+        "  end\n"
+        "endmodule\n",
+        scope.items, scope.run);
+    SCOPED_TRACE(kSource);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSource, f), "1 2\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+TEST(LocalArraySim, ATwoDimensionalLocalAndAPackagesLocalHideTheOuterArray) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package p;\n"
+                       "  int r [2] = '{3, 4};\n"
+                       "  function automatic void f();\n"
+                       "    int r [2];\n"
+                       "    r[0] = 5;\n"
+                       "  endfunction\n"
+                       "endpackage\n"
+                       "module t;\n"
+                       "  int m [2][2] = '{'{1, 2}, '{3, 4}};\n"
+                       "  function automatic int g();\n"
+                       "    int m [2][2];\n"
+                       "    m[1][0] = 9;\n"
+                       "    return m[1][0] + m[0][1];\n"
+                       "  endfunction\n"
+                       "  initial begin\n"
+                       "    p::f();\n"
+                       "    $display(\"%0d %0d\", p::r[0], p::r[1]);\n"
+                       "    $display(\"%0d\", g());\n"
+                       "    $display(\"%0d %0d\", m[1][0], m[0][1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "3 4\n9\n3 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(LocalArraySim, ALocalHidesTheArrayOfTheUnitAndOfItsGenerateBlock) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("int u [2] = '{1, 2};\n"
+                       "function automatic void uf();\n"
+                       "  int u [2];\n"
+                       "  u[0] = 9;\n"
+                       "endfunction\n"
+                       "module t;\n"
+                       "  if (1) begin : g\n"
+                       "    int r [2] = '{3, 4};\n"
+                       "    function automatic void f();\n"
+                       "      int r [2];\n"
+                       "      r[0] = 5;\n"
+                       "    endfunction\n"
+                       "    initial begin\n"
+                       "      f();\n"
+                       "      uf();\n"
+                       "      $display(\"%0d %0d %0d %0d\", r[0], r[1], "
+                       "u[0], u[1]);\n"
+                       "    end\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "3 4 1 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(LocalArraySim, EachActivationOfAnAutomaticScopeHasItsOwnElements) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  function automatic int rec(int n);\n"
+                       "    int a [1];\n"
+                       "    a[0] = n;\n"
+                       "    if (n > 0) void'(rec(n - 1));\n"
+                       "    return a[0];\n"
+                       "  endfunction\n"
+                       "  function automatic int fresh();\n"
+                       "    int a [2];\n"
+                       "    logic [3:0] l [1];\n"
+                       "    a[1] = a[1] + 1;\n"
+                       "    if (l[0] !== 4'bxxxx) return 99;\n"
+                       "    l[0] = 1;\n"
+                       "    return a[1];\n"
+                       "  endfunction\n"
+                       "  task automatic tk(int n);\n"
+                       "    int a [2];\n"
+                       "    a[1] = n;\n"
+                       "    #n $write(\"%0d \", a[1]);\n"
+                       "  endtask\n"
+                       "  initial begin\n"
+                       "    $display(\"%0d %0d %0d\", rec(3), fresh(), "
+                       "fresh());\n"
+                       "    fork tk(1); tk(2); join\n"
+                       "    for (int i = 1; i < 4; i++) begin\n"
+                       "      automatic int a [1];\n"
+                       "      a[0] = i;\n"
+                       "      fork #(a[0]) $write(\"%0d \", a[0]); join_none\n"
+                       "    end\n"
+                       "    #5 $display;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "3 1 1\n1 2 1 2 3 \n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(LocalArraySim, AStaticArrayKeepsItsElementsBetweenEntries) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  bit go;\n"
+                       "  function int s();\n"
+                       "    int a [2];\n"
+                       "    a[1] = a[1] + 1;\n"
+                       "    return a[1];\n"
+                       "  endfunction\n"
+                       "  function automatic int sa();\n"
+                       "    static int a [2] = '{5, 6};\n"
+                       "    a[1] = a[1] + 1;\n"
+                       "    return a[1];\n"
+                       "  endfunction\n"
+                       "  task automatic ts();\n"
+                       "    static int m [2][2];\n"
+                       "    m[1][0] = m[1][0] + 1;\n"
+                       "    $write(\"%0d \", m[1][0]);\n"
+                       "  endtask\n"
+                       "  always @(go) begin\n"
+                       "    int a [2];\n"
+                       "    a[1] = a[1] + 1;\n"
+                       "    $write(\"%0d \", a[1]);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    $write(\"%0d %0d \", s(), s());\n"
+                       "    $write(\"%0d %0d \", sa(), sa());\n"
+                       "    ts();\n"
+                       "    ts();\n"
+                       "    #1 go = 1;\n"
+                       "    #1 go = 0;\n"
+                       "    #1 $display;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 2 7 8 1 2 1 2 \n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(LocalArraySim, ABlocksArrayInAChildInstanceIsReadAndWritten) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module c;\n"
+                       "  int a [2] = '{1, 2};\n"
+                       "  initial begin\n"
+                       "    begin\n"
+                       "      int a [2];\n"
+                       "      a[1] = 6;\n"
+                       "      a[0] = a[1] + 1;\n"
+                       "      $write(\"%0d %0d \", a[0], a[1]);\n"
+                       "    end\n"
+                       "    begin\n"
+                       "      int b [2];\n"
+                       "      b[1] = 4;\n"
+                       "      $write(\"%0d \", b[1]);\n"
+                       "    end\n"
+                       "    $display(\"%0d %0d\", a[0], a[1]);\n"
+                       "  end\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  c u();\n"
+                       "endmodule\n",
+                       f),
+            "7 6 4 1 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+struct SubroutinePlace {
+  std::string_view before;
+  std::string_view after;
+};
+
+constexpr SubroutinePlace kSubroutinePlaces[] = {
+    {"module t;\n", "  initial run();\nendmodule\n"},
+    {"interface i;\n",
+     "  initial run();\nendinterface\nmodule t;\n  i u();\nendmodule\n"},
+    {"program pr;\n",
+     "  initial run();\nendprogram\nmodule t;\n  pr u();\nendmodule\n"},
+    {"package p;\n", "endpackage\nmodule t;\n  initial p::run();\nendmodule\n"},
+    {"", "module t;\n  initial run();\nendmodule\n"},
+    {"class C;\n",
+     "endclass\nmodule t;\n  C c = new;\n  initial c.run();\nendmodule\n"},
+    {"module t;\n  if (1) begin : g\n",
+     "  initial run();\n  end\nendmodule\n"}};
+
+TEST(LocalArraySim, ALikeNamedLocalOfAnotherSubroutineIsAnotherVariable) {
+  for (const SubroutinePlace& place : kSubroutinePlaces) {
+    const std::string kSource =
+        std::string(place.before) +
+        "  function automatic void ff();\n"
+        "    int l [3];\n"
+        "    l[2] = 7;\n"
+        "  endfunction\n"
+        "  function automatic int fa();\n"
+        "    int l [int];\n"
+        "    l[2] = 20;\n"
+        "    l[5] = 50;\n"
+        "    return l.num() * 100 + l[2];\n"
+        "  endfunction\n"
+        "  function automatic int fd();\n"
+        "    int l [];\n"
+        "    l = new[3];\n"
+        "    l[2] = 4;\n"
+        "    return l.size() * 100 + l[2];\n"
+        "  endfunction\n"
+        "  function automatic int fq();\n"
+        "    int l [$];\n"
+        "    repeat (3) l.push_back(1);\n"
+        "    l[2] = 9;\n"
+        "    return l.size() * 100 + l[2];\n"
+        "  endfunction\n"
+        "  task automatic ta();\n"
+        "    int l [int];\n"
+        "    l[2] = 30;\n"
+        "    $display(\"%0d %0d\", l.num(), l[2]);\n"
+        "  endtask\n"
+        "  task automatic run();\n"
+        "    ff();\n"
+        "    $write(\"%0d %0d %0d \", fa(), fd(), fq());\n"
+        "    ta();\n"
+        "  endtask\n" +
+        std::string(place.after);
+    SCOPED_TRACE(kSource);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSource, f), "220 304 309 1 30\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
 }
 
 }  // namespace

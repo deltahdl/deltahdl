@@ -199,15 +199,13 @@ static void ExecFuncVarDeclStatic(const Stmt* stmt, std::string_view func_name,
                                   SimContext& ctx, Arena& arena) {
   std::string_view frame = StaticDeclFrame(stmt, func_name, ctx);
   if (auto* existing = ctx.FindStaticFuncVar(frame, stmt->var_name)) {
-    ctx.AliasLocalVariable(stmt->var_name, existing);
-    RestoreStaticAggregate(frame, stmt->var_name, ctx);
+    RestoreStaticLocal(frame, stmt->var_name, existing, ctx);
     return;
   }
   auto* v = CreateFuncLocalVar(stmt->var_name, stmt->var_decl_type,
                                CarrierInit(stmt), ctx, arena);
   CreateFuncLocalAggregate(stmt, v, ctx, arena);
-  ctx.SaveStaticFuncVar(frame, stmt->var_name, v);
-  RetainStaticAggregate(frame, stmt->var_name, ctx, arena);
+  RetainStaticLocal(frame, stmt->var_name, v, ctx, arena);
 }
 
 static const Stmt* DeclOfThisTypeRef(const Stmt* stmt, SimContext& ctx,
@@ -293,17 +291,11 @@ void ExecFuncVarDecl(const Stmt* stmt, StaticFrame frame, SimContext& ctx,
   stmt = DeclShapedByTypedef(stmt, ctx, arena);
   stmt = DeclOfRunningClassTypedef(stmt, ctx, arena);
   stmt = DeclParameterTypedByValue(stmt, ctx, arena);
-  if (stmt->var_is_automatic) {
-    ExecFuncVarDeclAutomatic(stmt, ctx, arena);
-    return;
-  }
-  if (stmt->var_is_static || frame.is_static_sub) {
+  if (!stmt->var_is_automatic && (stmt->var_is_static || frame.is_static_sub)) {
     ExecFuncVarDeclStatic(stmt, frame.name, ctx, arena);
-    return;
+  } else {
+    ExecFuncVarDeclAutomatic(stmt, ctx, arena);
   }
-  auto* v = CreateFuncLocalVar(stmt->var_name, stmt->var_decl_type,
-                               CarrierInit(stmt), ctx, arena);
-  CreateFuncLocalAggregate(stmt, v, ctx, arena);
 }
 
 }  // namespace delta

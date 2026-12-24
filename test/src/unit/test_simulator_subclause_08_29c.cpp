@@ -694,4 +694,48 @@ TEST(ClassGcSim, AnObjectAWaitingAssignmentsEventReadsIsKept) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ClassGcSim, ANamedBlocksLocalOfAnAutomaticFunctionIsReclaimed) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C; int x = 7; endclass\n"
+                       "module t;\n"
+                       "  C z;\n"
+                       "  weak_reference #(C) w;\n"
+                       "  function automatic void f();\n"
+                       "    begin : b\n"
+                       "      C c = new;\n"
+                       "      w = new(c);\n"
+                       "    end\n"
+                       "  endfunction\n"
+                       "  initial begin\n"
+                       "    f();\n"
+                       "    repeat (4) begin #1 repeat (50) z = new; end\n"
+                       "    $display(\"%0d\", w.get() == null);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassGcSim, AnObjectAWaitingProcessHoldsInALocalArrayIsKept) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C; int x = 7; endclass\n"
+                       "module t;\n"
+                       "  C z;\n"
+                       "  weak_reference #(C) w;\n"
+                       "  initial begin\n"
+                       "    automatic C a [2];\n"
+                       "    a[1] = new;\n"
+                       "    w = new(a[1]);\n"
+                       "    #9 $display(\"%0d %0d\", w.get() == a[1], "
+                       "a[1].x);\n"
+                       "  end\n"
+                       "  initial repeat (5) begin #1 repeat (50) z = new; "
+                       "end\n"
+                       "endmodule\n",
+                       f),
+            "1 7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

@@ -649,7 +649,7 @@ TEST(ScopeRulesSim, ASelectWritesThePropertyThatHidesAModuleVariable) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
-TEST(ScopeRulesSim, DISABLED_AMethodsLocalArrayLeavesTheModulesArrayAlone) {
+TEST(ScopeRulesSim, AMethodsLocalArrayLeavesTheModulesArrayAlone) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module m;\n"
                        "  class C;\n"

@@ -191,6 +191,8 @@ class SimContext : public DeclaredNameTables,
 
   void SaveStaticFuncVar(std::string_view func_name, std::string_view var_name,
                          Variable* var);
+  void SaveStaticElements(std::string_view frame, std::string_view array);
+  void AliasStaticElements(std::string_view frame, std::string_view array);
 
   void EnterFunction() { ++function_depth_; }
   void ExitFunction();

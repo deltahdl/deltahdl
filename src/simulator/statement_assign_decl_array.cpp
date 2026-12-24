@@ -7,7 +7,6 @@
 #include <vector>
 
 #include "common/arena.h"
-#include "common/types.h"
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
@@ -68,13 +67,12 @@ static std::optional<BlockDimBounds> EvalBlockDim(const Expr* dim,
 static void CreateBlockArrayLeaves(const BlockArrayLeaves& b, size_t d,
                                    const std::string& prefix) {
   if (d == b.dims.size()) {
-    Variable* leaf = b.ctx.CreateVariable(*b.arena.Create<std::string>(prefix),
-                                          b.elem_width);
-    leaf->is_signed = b.is_signed;
+    Variable* leaf = b.ctx.CreateLocalVariable(
+        *b.arena.Create<std::string>(prefix), b.elem_width, b.is_signed);
     leaf->is_4state = b.is_4state;
     leaf->is_string = b.is_string;
     leaf->is_real = b.is_real;
-    if (!b.is_4state) leaf->value = MakeLogic4VecVal(b.arena, b.elem_width, 0);
+    if (b.is_4state) leaf->value = MakeAllX(b.arena, b.elem_width);
     RecordPackedRange(b.type, leaf, b.ctx, b.arena);
     return;
   }
@@ -125,7 +123,7 @@ void CreateBlockArrayElements(const Stmt* stmt, uint32_t elem_width,
           .is_string = DeclaredTypeIsString(stmt->var_decl_type, ctx),
           .is_real = DeclaredTypeIsReal(stmt->var_decl_type, ctx),
           .type = &stmt->var_decl_type},
-      0, ctx.ActiveInstancePrefix() + std::string(stmt->var_name));
+      0, std::string(stmt->var_name));
 }
 
 }  // namespace delta

@@ -731,7 +731,7 @@ std::string ArrayShadowDesign(const std::string& decl, const std::string& init,
          "endmodule\n";
 }
 
-TEST(BlockArrayShadowing, DISABLED_ABlocksArrayLeavesTheModulesArrayAlone) {
+TEST(BlockArrayShadowing, ABlocksArrayLeavesTheModulesArrayAlone) {
   SimFixture f;
   EXPECT_EQ(RunCaptureAllTops(
                 "module top;\n  int arr[3] = '{1, 2, 3};\n  initial begin\n"
@@ -746,7 +746,7 @@ TEST(BlockArrayShadowing, DISABLED_ABlocksArrayLeavesTheModulesArrayAlone) {
 }
 
 TEST(BlockArrayShadowing,
-     DISABLED_TwoDimensionalAndStringArraysOfABlockLeaveTheModulesAlone) {
+     TwoDimensionalAndStringArraysOfABlockLeaveTheModulesAlone) {
   {
     SimFixture f;
     EXPECT_EQ(RunCaptureAllTops(
@@ -765,8 +765,7 @@ TEST(BlockArrayShadowing,
             "in 1\n2\n");
 }
 
-TEST(BlockArrayShadowing,
-     DISABLED_AStaticTasksBlockKeepsItsOwnArrayFromCallToCall) {
+TEST(BlockArrayShadowing, AStaticTasksBlockKeepsItsOwnArrayFromCallToCall) {
   SimFixture f;
   EXPECT_EQ(
       RunCaptureAllTops("module top;\n  int arr[3] = '{1, 2, 3};\n  task t;\n"
@@ -780,7 +779,7 @@ TEST(BlockArrayShadowing,
 }
 
 TEST(BlockArrayShadowing,
-     DISABLED_ScopesThatDoNotEncloseOneAnotherKeepTheirArraysApart) {
+     ScopesThatDoNotEncloseOneAnotherKeepTheirArraysApart) {
   SimFixture f;
   EXPECT_EQ(RunCaptureAllTops(
                 "module top;\n  function void f();\n    int arr[3];\n"

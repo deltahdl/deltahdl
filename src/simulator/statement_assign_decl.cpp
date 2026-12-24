@@ -270,8 +270,7 @@ static bool TryReuseKeptStaticLocal(const Stmt* stmt, SimContext& ctx,
                                     Arena& arena) {
   KeptLocal kept = KeptStaticLocal(stmt, ctx);
   if (kept.var == nullptr) return false;
-  ctx.AliasLocalVariable(stmt->var_name, kept.var);
-  RestoreStaticAggregate(kept.frame, stmt->var_name, ctx);
+  RestoreStaticLocal(kept.frame, stmt->var_name, kept.var, ctx);
   std::string_view class_key =
       DeclaredClassKey(stmt->var_decl_type, ctx, arena);
   if (class_key.empty()) {
@@ -387,9 +386,8 @@ static void InitializeDeclVariable(const Stmt* stmt, const DeclaredObject& obj,
   }
 
   if (IsEffectivelyStaticLocal(stmt, func_name, ctx)) {
-    std::string_view frame = StaticDeclFrame(stmt, func_name, ctx);
-    ctx.SaveStaticFuncVar(frame, stmt->var_name, var);
-    RetainStaticAggregate(frame, stmt->var_name, ctx, arena);
+    RetainStaticLocal(StaticDeclFrame(stmt, func_name, ctx), stmt->var_name,
+                      var, ctx, arena);
   }
 }
 
