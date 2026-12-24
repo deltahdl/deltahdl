@@ -438,7 +438,7 @@ TEST(RealConversionSim, ARealAssignedToACharacterOfAStringRounds) {
       "    m[3] = \"abcd\"; u.f = \"abcd\";\n"
       "    s[0] = 65.4; s[1] = x; s[2] = -190.5; s[3] = 0.4;\n"
       "    e[1][0] = x; m[3][3] = x; u.f[1] = x;\n"
-      "    c.p[0] = x; c.a[1][2] = x;\n"
+      "    c.p[0] = x; c.p[2] = 0.4; c.p[4] = x; c.a[1][2] = x;\n"
       "    $display(\"%s %s %s %s %s %s\", s, e[1], m[3], u.f, c.p, c.a[1]);\n"
       "    s[2] <= 67.5; s[3] <= 0.4;\n"
       "    #1 $display(\"%s\", s);\n"
@@ -505,12 +505,13 @@ TEST(RealConversionSim,
       "  assign v[7:4] = r;\n"
       "  assign v[3:0] = 1.5;\n"
       "  assign u[4 +: 4] = r;\n"
+      "  assign u[0] = 0.5;\n"
       "  assign {a, {b, c}} = r;\n"
       "  assign {d, e} = -2.5;\n"
       "  assign {g, h} = q;\n"
       "  task show;\n"
-      "    $display(\"%h %b %h %h %h%h%h %h%h %h%h\", s, o, v, u[7:4], a, b,\n"
-      "             c, d, e, g, h);\n"
+      "    $display(\"%h %b %h %h%b %h%h%h %h%h %h%h\", s, o, v, u[7:4],\n"
+      "             u[0], a, b, c, d, e, g, h);\n"
       "  endtask\n"
       "  initial begin\n"
       "    #1 show;\n"
@@ -518,9 +519,9 @@ TEST(RealConversionSim,
       "    r = -1.5; #1 show;\n"
       "  end\n"
       "endmodule\n",
-      "3e 11 32 3 003 fd 13\n"
-      "4e 11 42 4 124 fd fe\n"
-      "ee 11 e2 e ffe fd fe\n");
+      "3e 11 32 31 003 fd 13\n"
+      "4e 11 42 41 124 fd fe\n"
+      "ee 11 e2 e1 ffe fd fe\n");
 }
 
 TEST(RealConversionSim, ARealBeyond64BitsOfAConcatenationFillsWithItsSign) {
@@ -591,20 +592,21 @@ TEST(RealConversionSim, ARealThatRoundsToZeroTakesTheFallingDelayOfANet) {
 
 TEST(RealConversionSim, ARealThatChangesWithinAModulePathDelayRounds) {
   ExpectPrinted(
-      "module t(input [7:0] a, output [7:0] q);\n"
+      "module t(input [7:0] a, output [7:0] q, output real r);\n"
       "  assign q = a * 1.25;\n"
+      "  assign r = a * 1.25;\n"
       "  specify\n"
-      "    (a *> q) = 5;\n"
+      "    (a *> q, r) = 5;\n"
       "  endspecify\n"
       "  initial begin\n"
       "    force a = 0;\n"
       "    #20 force a = 2;\n"
       "    #2 force a = 3;\n"
-      "    #4 $display(\"%0d\", q);\n"
-      "    #2 $display(\"%0d\", q);\n"
+      "    #4 $display(\"%0d %0.2f\", q, r);\n"
+      "    #2 $display(\"%0d %0.2f\", q, r);\n"
       "  end\n"
       "endmodule\n",
-      "0\n4\n");
+      "0 0.00\n4 3.75\n");
 }
 
 }  // namespace

@@ -699,8 +699,7 @@ static Logic4Vec SelectFromPackedValue(const Expr* expr,
                                        const Logic4Vec& idx_val,
                                        SimContext& ctx, Arena& arena) {
   uint64_t idx = idx_val.ToUint64();
-  if (selected.is_string && !expr->index_end)
-    return EvalStringByteSelect(selected, idx, arena);
+  if (selected.is_string) return EvalStringByteSelect(selected, idx, arena);
   auto declared_idx = SelectBoundValue(idx_val);
   const Logic4Vec kBaseVal = RoundedToSelectFrom(selected, declared_idx, arena);
   if (expr->index_end)

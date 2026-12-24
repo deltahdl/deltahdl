@@ -108,15 +108,15 @@ struct PatternState {
   Arena& arena;
 };
 
-static std::optional<Logic4Vec> EvalArrayMemberPattern(
-    const Expr* pattern, const StructFieldInfo& field, SimContext& ctx,
-    Arena& arena) {
+static Logic4Vec EvalArrayMemberPattern(const Expr* pattern,
+                                        const StructFieldInfo& field,
+                                        SimContext& ctx, Arena& arena) {
   std::vector<const Expr*> items = SpreadPatternItems(pattern, ctx, arena);
-  if (items.size() != field.elem_count) return std::nullopt;
+  const size_t kCount = std::min<size_t>(items.size(), field.elem_count);
   uint32_t ew = field.width / field.elem_count;
   bool strings = field.type_kind == DataTypeKind::kString;
   Logic4Vec result = MakeLogic4Vec(arena, field.width);
-  for (size_t i = 0; i < items.size(); ++i) {
+  for (size_t i = 0; i < kCount; ++i) {
     Logic4Vec val = EvalExpr(items[i], ctx, arena, strings ? 0 : ew);
     DepositBitField(result,
                     static_cast<uint32_t>(field.elem_count - 1 - i) * ew,
@@ -131,8 +131,7 @@ static Logic4Vec EvalArrayMember(const Expr* elem, const StructFieldInfo& field,
   if (pattern->kind == ExprKind::kAssignmentPattern &&
       pattern->pattern_keys.empty() && field.nested == nullptr &&
       field.elem_dims.size() == 1) {
-    if (auto bits = EvalArrayMemberPattern(pattern, field, ctx, arena))
-      return *bits;
+    return EvalArrayMemberPattern(pattern, field, ctx, arena);
   }
   return PackMemberArrayValue({.field = field,
                                .depth = 0,
