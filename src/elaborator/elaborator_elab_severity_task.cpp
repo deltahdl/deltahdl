@@ -28,8 +28,8 @@ namespace {
 
 size_t CheckFatalFinishNumber(const Expr* expr, bool is_fatal,
                               DiagEngine& diag) {
-  if (!is_fatal || expr->args.empty()) return 0;
-  const Expr* first_arg = expr->args[0];
+  if (!is_fatal || !expr->has_arg_list) return 0;
+  const Expr* first_arg = expr->args.empty() ? nullptr : expr->args[0];
   if (first_arg == nullptr || first_arg->kind != ExprKind::kIntegerLiteral) {
     diag.Error((first_arg == nullptr ? expr : first_arg)->range.start,
                "the first argument of $fatal is a finish_number, 0, 1 or 2",

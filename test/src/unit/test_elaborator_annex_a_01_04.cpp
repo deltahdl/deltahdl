@@ -76,7 +76,7 @@ TEST(ElaborationSeverityTaskElab, FatalNoArgsIsValid) {
 
 TEST(ElaborationSeverityTaskElab, FatalFirstArgumentIsAFinishNumber) {
   for (const char* call : {"$fatal(\"bad width\");", "$fatal(P, \"bad\");",
-                           "$fatal(-1);", "$fatal(, \"bad\");"}) {
+                           "$fatal(-1);", "$fatal(, \"bad\");", "$fatal();"}) {
     ElabFixture f;
     Elaborate(std::string("module m;\n  localparam int P = 1;\n  ") + call +
                   "\nendmodule\n",
@@ -87,6 +87,25 @@ TEST(ElaborationSeverityTaskElab, FatalFirstArgumentIsAFinishNumber) {
                               3, "A.1.4"))
         << call;
   }
+}
+
+TEST(ElaborationSeverityTaskElab, EmptyParenthesesAreValidButForFatal) {
+  ElabFixture f;
+  Elaborate(
+      "module m;\n"
+      "  $error();\n"
+      "  $warning();\n"
+      "  $info();\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  EXPECT_TRUE(
+      ReportedError(diags, "elaboration ERROR in scope 'm'", 2, "20.10.1"));
+  EXPECT_TRUE(
+      ReportedWarning(diags, "elaboration WARNING in scope 'm'", 3, "20.10.1"));
+  EXPECT_TRUE(
+      ReportedWarning(diags, "elaboration INFO in scope 'm'", 4, "20.10.1"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
 TEST(ElaborationSeverityTaskElab, FatalWithAFinishNumberAndMessageIsValid) {

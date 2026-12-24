@@ -651,6 +651,21 @@ TEST(ElaborationSeverityTask, SeverityTaskInsideAnExpressionRejected) {
                    .has_errors);
 }
 
+TEST(ElaborationSeverityTask, SeverityTaskOutsideAnyDesignElementRejected) {
+  for (const char* item :
+       {"$fatal(0, \"x\");", "$error(\"x\");", "$warning(\"x\");", "$info;"}) {
+    EXPECT_TRUE(
+        ReportedError(Parse(std::string("module a;\n  ") + item +
+                            "\nendmodule\n" + item + "\nmodule b; endmodule\n")
+                          .diags,
+                      "expected top-level declaration", 4, "3.12.1"))
+        << item;
+    EXPECT_FALSE(
+        Parse(std::string("module a;\n  ") + item + "\nendmodule\n").has_errors)
+        << item;
+  }
+}
+
 TEST(ModuleOrGenerateItem, ParameterOverrideMissingSemicolonRejected) {
   auto r = Parse(
       "module m;\n"
