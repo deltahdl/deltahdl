@@ -208,7 +208,7 @@ static std::optional<PatternParts> PartsOfTarget(Expr* lhs, Expr* rhs,
     source = TypedByTarget(lhs, rhs, ctx, arena);
   }
   const ArrayOperand kArray = ArrayOperandOf(source, ctx);
-  if (kArray.dims > 0 && !kArray.is_assoc)
+  if (kArray.dims > 0)
     return ElementParts(lhs, source, kArray.dims, ctx, arena);
   if (source == rhs) return std::nullopt;
   return WholePart(lhs, OwnRhsWords(EvalExpr(source, ctx, arena), arena));

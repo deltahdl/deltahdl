@@ -83,6 +83,11 @@ struct FixedSizes {
     return Part{UnpackedArrayType{OneBit(), {}}};
   }
 
+  bool IsAssociative(const UnpackedArrayType& whole) const {
+    return !whole.dims.empty() && UnpackedDimKind(whole.dims.front(), tables) ==
+                                      UnpackedKind::kAssociative;
+  }
+
   bool IsArrayOrStructure(const UnpackedArrayType& whole) const {
     return !whole.dims.empty() ||
            PackedArrayType(whole.element, tables.typedefs) != nullptr ||
@@ -170,7 +175,9 @@ class LhsPatternCheck {
       return;
     }
     const std::optional<UnpackedArrayType> kSupplied = type_of_(rhs);
-    if (!kSupplied || !SameTotal(lhs, *kSupplied) || pattern != lhs) return;
+    if (!kSupplied || TakesAssociative(*lhs, *kSupplied) ||
+        !SameTotal(lhs, *kSupplied) || pattern != lhs)
+      return;
     const std::optional<Part> kSliced = ElementOfSlice(rhs);
     CheckItems(*pattern, "the right side", [&](size_t i) {
       return kSliced ? kSliced : sizes_.PartAt(*kSupplied, i);
@@ -183,8 +190,29 @@ class LhsPatternCheck {
   void CheckAgainstItsType(const Expr* cast) const {
     const std::optional<UnpackedArrayType> kType = type_of_(cast);
     if (!kType || !sizes_.IsArrayOrStructure(*kType)) return;
+    if (sizes_.IsAssociative(*kType)) {
+      diag_.Error(cast->range.start,
+                  "an assignment pattern on the left cannot have the type of "
+                  "an associative array",
+                  Subclause("10.9"));
+      return;
+    }
     CheckItems(*cast->lhs, "its type",
                [&](size_t i) { return sizes_.PartAt(*kType, i); });
+  }
+
+  bool TakesAssociative(const Expr& target,
+                        const UnpackedArrayType& given) const {
+    if (TargetPattern(&target) == nullptr || !sizes_.IsAssociative(given))
+      return false;
+    if (!sizes_.IsAssociative(
+            type_of_(&target).value_or(UnpackedArrayType{}))) {
+      diag_.Error(target.range.start,
+                  "an associative array cannot be assigned to an assignment "
+                  "pattern",
+                  Subclause("7.9.9"));
+    }
+    return true;
   }
 
   bool SameTotal(const Expr* lhs, const UnpackedArrayType& supplied) const {
@@ -221,6 +249,7 @@ class LhsPatternCheck {
 
   void CheckItem(const Expr& item, std::string_view owner,
                  const Part& part) const {
+    if (TakesAssociative(item, part.type)) return;
     const Bits kItem = BitsOfTarget(&item);
     const Bits kPart = sizes_.BitsOf(part.type);
     if (kItem && kPart && *kItem != *kPart) {

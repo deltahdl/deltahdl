@@ -2,6 +2,8 @@
 
 #include <format>
 #include <string>
+#include <string_view>
+#include <vector>
 
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
@@ -470,6 +472,81 @@ TEST(AssocArrayAssignmentElaboration, AssocAssignToQueueRejected) {
                             "associative array cannot be assigned to or from a "
                             "non-associative array",
                             4, "7.9.9"));
+}
+
+struct GivenToPattern {
+  std::string assignment;
+  std::string message;
+  std::string clause;
+};
+
+constexpr std::string_view kPatternDecls =
+    "module t;\n"
+    "  typedef byte U [2];\n"
+    "  typedef byte A [int];\n"
+    "  typedef A N;\n"
+    "  typedef A R [2];\n"
+    "  typedef struct { A m; byte n; } S;\n"
+    "  byte aa [int], as [string], aw [*], ac [A_t];\n"
+    "  A ta; N tn; R ra; S st;\n"
+    "  U u, rows [string]; byte q [$];\n"
+    "  A i0, i1;\n"
+    "  byte a, b, c, d;\n"
+    "  initial ";
+
+std::string PatternSource(const std::string& assignment) {
+  return std::format("typedef enum {{X, Y}} A_t;\n{}{};\nendmodule\n",
+                     kPatternDecls, assignment);
+}
+
+TEST(AssocArrayAssignmentElaboration, APatternOnTheLeftTakesNoAssociative) {
+  const std::string kGiven =
+      "an associative array cannot be assigned to an assignment pattern";
+  const std::string kTyped =
+      "an assignment pattern on the left cannot have the type of an "
+      "associative array";
+  for (const GivenToPattern& given :
+       std::vector<GivenToPattern>{{"'{a, b} = aa", kGiven, "7.9.9"},
+                                   {"'{a, b} = as", kGiven, "7.9.9"},
+                                   {"'{a, b} = aw", kGiven, "7.9.9"},
+                                   {"'{a, b} = ac", kGiven, "7.9.9"},
+                                   {"'{a, b} = ta", kGiven, "7.9.9"},
+                                   {"'{a, b} = tn", kGiven, "7.9.9"},
+                                   {"'{a, b} = ra[1]", kGiven, "7.9.9"},
+                                   {"'{a, b} = st.m", kGiven, "7.9.9"},
+                                   {"'{a, b} <= aa", kGiven, "7.9.9"},
+                                   {"U'{a, b} = aa", kGiven, "7.9.9"},
+                                   {"U'{a, b} <= ta", kGiven, "7.9.9"},
+                                   {"'{'{a, b}, i1} = ra", kGiven, "7.9.9"},
+                                   {"'{U'{a, b}, i1} = ra", kGiven, "7.9.9"},
+                                   {"R'{'{a, b}, i1} = ra", kGiven, "7.9.9"},
+                                   {"S'{'{a, b}, c} = st", kGiven, "7.9.9"},
+                                   {"A'{a, b} = aa", kTyped, "10.9"},
+                                   {"N'{a, b} = aa", kTyped, "10.9"},
+                                   {"A'{a, b} <= aa", kTyped, "10.9"},
+                                   {"A'{a, b} = '{1: 2, 3: 4}", kTyped, "10.9"},
+                                   {"'{A'{a, b}, i1} = ra", kTyped, "10.9"}}) {
+    ElabFixture f;
+    ElaborateSrc(PatternSource(given.assignment), f);
+    const auto& diags = f.diag.Diagnostics();
+    EXPECT_TRUE(ReportedError(diags, given.message, 13, given.clause))
+        << given.assignment << '\n'
+        << ErrorsOf(diags);
+    EXPECT_EQ(f.diag.ErrorCount(), 1u) << given.assignment << '\n'
+                                       << ErrorsOf(diags);
+  }
+}
+
+TEST(AssocArrayAssignmentElaboration, APatternOnTheLeftTakesOtherArrays) {
+  for (const std::string& assignment : std::vector<std::string>{
+           "'{a, b} = u", "U'{a, b} = u", "'{a, b} = q", "'{a, b} <= u",
+           "'{a, b} = rows[\"x\"]", "U'{a, b} = rows[\"x\"]", "'{i0, i1} = ra",
+           "R'{i0, i1} = ra", "S'{i0, c} = st"}) {
+    ElabFixture f;
+    ElaborateSrc(PatternSource(assignment), f);
+    EXPECT_FALSE(f.diag.HasErrors()) << assignment << '\n'
+                                     << ErrorsOf(f.diag.Diagnostics());
+  }
 }
 
 }  // namespace
