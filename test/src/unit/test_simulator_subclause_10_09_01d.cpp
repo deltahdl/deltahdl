@@ -532,6 +532,7 @@ TEST(ClassElementArrayPattern, ATypeKeyFillsEachShapeOfAPropertysElement) {
       "class C;\n"
       "  int q [$][2][2];\n"
       "  int d [][2];\n"
+      "  int e [][2][2];\n"
       "  int a [string][2];\n"
       "  int m [int][1:0][2:3];\n"
       "  int f [2][$][2];\n"
@@ -544,6 +545,7 @@ TEST(ClassElementArrayPattern, ATypeKeyFillsEachShapeOfAPropertysElement) {
       "    c.q.push_back('{byte: 1, default: 2});\n"
       "    c.q.push_back('{0: '{3, 4}, int: 1, default: 2});\n"
       "    c.d = '{'{int: 1, default: 2}, '{byte: 1, default: 2}};\n"
+      "    c.e = '{'{int: 1, default: 2}, '{byte: 1, default: 2}};\n"
       "    c.a = '{\"k\": '{int: 1, default: 2}, \"n\": '{byte: 1, default: "
       "2}};\n"
       "    c.m = '{5: '{int: 1, default: 2}, 6: '{byte: 1, default: 2}};\n"
@@ -555,6 +557,8 @@ TEST(ClassElementArrayPattern, ATypeKeyFillsEachShapeOfAPropertysElement) {
       "             c.q[2][1][0], c.q[2][1][1]);\n"
       "    $display(\"%0d %0d %0d %0d\", c.d[0][0], c.d[0][1], c.d[1][0], "
       "c.d[1][1]);\n"
+      "    $display(\"%0d %0d %0d %0d\", c.e[0][0][1], c.e[0][1][0],\n"
+      "             c.e[1][0][0], c.e[1][1][1]);\n"
       "    $display(\"%0d %0d %0d %0d\", c.a[\"k\"][0], c.a[\"k\"][1],\n"
       "             c.a[\"n\"][0], c.a[\"n\"][1]);\n"
       "    $display(\"%0d %0d %0d %0d\", c.m[5][0][2], c.m[5][1][3],\n"
@@ -565,7 +569,8 @@ TEST(ClassElementArrayPattern, ATypeKeyFillsEachShapeOfAPropertysElement) {
       "c.i[1][1]);\n"
       "  end\n"
       "endmodule\n",
-      "1 1 2 2\n3 4 1 1\n1 1 2 2\n1 1 2 2\n1 1 2 2\n1 1 2 2\n1 1 2 2\n");
+      "1 1 2 2\n3 4 1 1\n1 1 2 2\n1 1 2 2\n1 1 2 2\n1 1 2 2\n1 1 2 2\n"
+      "1 1 2 2\n");
 }
 
 TEST(ClassElementArrayPattern, ATypeKeyIsMatchedWithTheTypeParametersActual) {
