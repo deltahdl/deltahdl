@@ -893,4 +893,55 @@ TEST(TwoStateAndFourState, TheElementTypeDecidesWhetherAQueueKeepsXz) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(TwoStateAndFourState, IntByteAndEnumElementsZeroXz) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  typedef enum bit [3:0] { B0, B8 = 4'd8 } eb_t;\n"
+          "  int iq [$]; int id [];\n"
+          "  byte bq [$]; byte bd [] = '{8'b1x0z_0101};\n"
+          "  eb_t eq [$]; eb_t ed [];\n"
+          "  initial begin\n"
+          "    iq.push_back(4'b1x0z); iq[$+1] = 8'b1x0z_0101;\n"
+          "    bq = {8'b1x0z_0101, 4'bz111};\n"
+          "    id = new[2]; id[1] = 4'b1x0z;\n"
+          "    eq.push_back(eb_t'(4'b1x0z));\n"
+          "    ed = new[1]; ed[0] = eb_t'(4'b1x0z);\n"
+          "    $display(\"%0d %0d %0d %0d\", iq[0], iq[1], bq[0], bq[1]);\n"
+          "    $display(\"%0d %0d %0d\", id[0], id[1], bd[0]);\n"
+          "    $display(\"%b %b\", eq[0], ed[0]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "8 133 -123 7\n"
+      "0 8 -123\n"
+      "1000 1000\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(TwoStateAndFourState, FourStateDynamicArrayElementKeepsXz) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  typedef logic [3:0] l_t;\n"
+          "  typedef struct packed { bit [1:0] a; logic [1:0] b; } four_t;\n"
+          "  typedef enum logic [3:0] { E0, E1 } e_t;\n"
+          "  logic [3:0] d [] = '{4'b1x0z};\n"
+          "  l_t l []; integer i []; four_t s []; e_t e [];\n"
+          "  initial begin\n"
+          "    l = new[1]; i = new[1]; s = new[1]; e = new[1];\n"
+          "    l[0] = 4'b1x0z; i[0] = 4'b1x0z; s[0] = 4'b1x0z;\n"
+          "    e[0] = e_t'(4'b1x0z);\n"
+          "    $display(\"%b %b %b %b\", d[0], l[0], s[0], e[0]);\n"
+          "    $display(\"%b\", i[0]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1x0z 1x0z 1x0z 1x0z\n"
+      "00000000000000000000000000001x0z\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
