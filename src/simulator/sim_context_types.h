@@ -184,6 +184,7 @@ struct QueueObject {
   const PatternKeySubject* element_subject = nullptr;
   const Variable* element_shape = nullptr;
   std::map<uint64_t, QueueObject*> element_queues;
+  uint32_t fixed_size = 0;
   uint64_t ElementQueueKeyAt(uint64_t pos) const {
     return element_ids.size() == elements.size() ? element_ids[pos] : pos;
   }

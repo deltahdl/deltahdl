@@ -938,8 +938,10 @@ bool TryQueueBlockingAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
       AnnounceQueueChange(stmt->lhs, owner, ctx);
     return true;
   }
+  const Expr* pattern = UnwrapTypedPattern(stmt->rhs);
   if (!StreamCastIntoQueue(q, stmt->rhs, ctx, arena) &&
-      !FillQueueOfQueues(q, UnwrapTypedPattern(stmt->rhs), ctx, arena)) {
+      !FillElementArrayByKey(q, pattern, ctx, arena) &&
+      !FillQueueOfQueues(q, pattern, ctx, arena)) {
     std::vector<Logic4Vec> elems;
     CollectQueueElements(stmt->rhs, ctx, arena, elems);
     SizeAndOwnQueueElements(*q, elems, arena);

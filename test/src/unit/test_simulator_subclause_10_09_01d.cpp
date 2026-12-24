@@ -632,4 +632,76 @@ TEST(ClassElementArrayPattern, ATypeKeyFillsAStaticABareAndACopiedProperty) {
       "1 2 1\n2 1 1 2\n3 3 5 5\n");
 }
 
+TEST(KeyedElementAssignment, KeysFillOneElementOfAQueueDynamicOrAssociative) {
+  ExpectRunPrints(
+      "module t;\n"
+      "  typedef int row_t [2];\n"
+      "  int q [$][2] = '{'{0, 0}, '{0, 0}};\n"
+      "  int d [][2] = '{'{0, 0}};\n"
+      "  int a [string][2];\n"
+      "  int r [$][3:2] = '{'{0, 0}};\n"
+      "  int u [$][2:3] = '{'{0, 0}};\n"
+      "  int m [$][2][2] = '{'{'{0, 0}, '{0, 0}}, '{'{0, 0}, '{0, 0}}};\n"
+      "  int f [2][$][2];\n"
+      "  initial begin\n"
+      "    q[0] = '{0: 3, default: 4};\n"
+      "    q[1] = '{int: 5, 1: 6};\n"
+      "    d[0] = row_t'{1: 7, 0: 8};\n"
+      "    a[\"k\"] = '{default: 9};\n"
+      "    r[0] = '{3: 1, 2: 2};\n"
+      "    u[0] = '{3: 1, 2: 2};\n"
+      "    m[0] = '{1: '{1, 2}, default: 3};\n"
+      "    m[1][1] = '{0: 4, default: 5};\n"
+      "    f[1].push_back('{0, 0});\n"
+      "    f[1][0] = '{0: 6, int: 7};\n"
+      "    $display(\"%0d %0d %0d %0d\", q[0][0], q[0][1], q[1][0], q[1][1]);\n"
+      "    $display(\"%0d %0d %0d %0d\", d[0][0], d[0][1], a[\"k\"][0], "
+      "a[\"k\"][1]);\n"
+      "    $display(\"%0d %0d %0d %0d\", r[0][3], r[0][2], u[0][3], u[0][2]);\n"
+      "    $display(\"%0d %0d %0d %0d\", m[0][0][0], m[0][0][1], m[0][1][0],\n"
+      "             m[0][1][1]);\n"
+      "    $display(\"%0d %0d %0d %0d\", m[1][0][0], m[1][0][1], m[1][1][0],\n"
+      "             m[1][1][1]);\n"
+      "    $display(\"%0d %0d\", f[1][0][0], f[1][0][1]);\n"
+      "    q[0] = '{0: q[0][1], default: q[0][0]};\n"
+      "    $display(\"%0d %0d\", q[0][0], q[0][1]);\n"
+      "  end\n"
+      "endmodule\n",
+      "3 4 5 6\n8 7 9 9\n1 2 1 2\n3 3 1 2\n0 0 4 5\n6 7\n4 3\n");
+}
+
+TEST(KeyedElementAssignment, KeysFillOneElementInEachPlaceItIsDeclared) {
+  ExpectRunPrints(
+      "package pk;\n"
+      "  int w [$][2] = '{'{0, 0}};\n"
+      "endpackage\n"
+      "class C;\n"
+      "  int p [$][2] = '{'{0, 0}, '{0, 0}};\n"
+      "  static int s [][2] = '{'{0, 0}};\n"
+      "  function void put();\n"
+      "    p[0] = '{1: 8, default: 9};\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  C c = new;\n"
+      "  function automatic void put();\n"
+      "    int l [$][2] = '{'{0, 0}};\n"
+      "    l[0] = '{0: 5, default: 6};\n"
+      "    $display(\"%0d %0d\", l[0][0], l[0][1]);\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    put();\n"
+      "    c.put();\n"
+      "    c.p[1] = '{int: 3, default: 4};\n"
+      "    C::s[0] = '{1: 3, 0: 4};\n"
+      "    pk::w[0] = '{0: 1, default: 2};\n"
+      "    $display(\"%0d %0d %0d %0d\", c.p[0][0], c.p[0][1], c.p[1][0], "
+      "c.p[1][1]);\n"
+      "    $display(\"%0d %0d %0d %0d\", C::s[0][0], C::s[0][1], pk::w[0][0],\n"
+      "             pk::w[0][1]);\n"
+      "  end\n"
+      "endmodule\n",
+      "5 6\n9 8 3 3\n4 3 1 2\n");
+}
+
 }  // namespace

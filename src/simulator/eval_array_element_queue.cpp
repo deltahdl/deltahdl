@@ -80,6 +80,7 @@ ElementQueueShape ShapeOf(const AssocArrayObject& aa) {
 }
 
 void FitToFixedSize(QueueObject* q, uint32_t size, Arena& arena) {
+  q->fixed_size = size;
   if (size == 0) return;
   if (q->elements.size() > size) q->elements.resize(size);
   while (q->elements.size() < size) {
@@ -474,6 +475,16 @@ static ElementQueueShape ShapeAsElement(const QueueObject& leaf) {
           .fixed_descending = leaf.index_descending,
           .inner = std::move(inner),
           .subject = leaf.element_subject};
+}
+
+bool FillElementArrayByKey(QueueObject* q, const Expr* pattern, SimContext& ctx,
+                           Arena& arena) {
+  if (q->fixed_size == 0 || !IsKeyedPattern(pattern)) return false;
+  ElementQueueShape shape = ShapeAsElement(*q);
+  shape.fixed_size = q->fixed_size;
+  ReplaceQueueContents(q, *FilledElementQueue(shape, pattern, ctx, arena),
+                       arena);
+  return true;
 }
 
 bool NarrowToSlice(const Expr* sel, SimContext& ctx, Arena& arena,
