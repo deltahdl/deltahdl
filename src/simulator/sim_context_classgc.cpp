@@ -1,3 +1,4 @@
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -73,13 +74,26 @@ void SweepDeadObjects(
   }
 }
 
+const StructTypeInfo* LayoutOfVariable(const DeclaredNameTables& tables,
+                                       std::string_view name) {
+  const StructTypeInfo* layout = tables.GetDeclaredStructType(name);
+  for (size_t open = name.rfind('[');
+       layout == nullptr && open != std::string_view::npos &&
+       name.ends_with(']');
+       open = name.rfind('[')) {
+    name = name.substr(0, open);
+    layout = tables.GetDeclaredStructType(name);
+  }
+  return layout;
+}
+
 void MarkVariables(
     ClassGcMarker& mark, const DeclaredNameTables& tables,
     const std::unordered_map<std::string_view, Variable*>& variables) {
   for (const auto& [kName, kVar] : variables) {
     if (kVar->is_automatic) continue;
     mark.Var(kVar);
-    const StructTypeInfo* layout = tables.GetDeclaredStructType(kName);
+    const StructTypeInfo* layout = LayoutOfVariable(tables, kName);
     if (layout != nullptr) mark.Fields(kVar->value, *layout);
   }
 }

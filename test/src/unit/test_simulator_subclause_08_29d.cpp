@@ -291,6 +291,31 @@ TEST(ClassGcSim, ObjectHeldInAnObjectsContainerPropertySurvives) {
   EXPECT_EQ(out, "7 7 7\n");
 }
 
+TEST(ClassGcSim, ObjectHeldInAnElementOfAnArrayOfStructuresSurvives) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "class C; int x; function new(int v); x = v; endfunction endclass\n"
+      "typedef struct { C h; byte n; } st;\n"
+      "module m;\n"
+      "  C o, z;\n"
+      "  st one [2];\n"
+      "  st two [2][3:2];\n"
+      "  initial begin\n"
+      "    o = new(5); one[0].h = o;\n"
+      "    o = new(6); one[1].h = o;\n"
+      "    o = new(7); two[1][2].h = o;\n"
+      "    o = null;\n"
+      "    #10 o = one[0].h; $display(\"%0d\", o.x);\n"
+      "    o = one[1].h; $display(\"%0d\", o.x);\n"
+      "    o = two[1][2].h; $display(\"%0d\", o.x);\n"
+      "  end\n"
+      "  initial repeat (5) begin #1 repeat (50) z = new(1); end\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_EQ(out, "5\n6\n7\n");
+}
+
 TEST(ClassGcSim,
      DISABLED_ObjectHeldInAStructureMemberSurvivesWhereverTheStructureIs) {
   {

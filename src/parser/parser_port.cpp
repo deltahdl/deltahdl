@@ -188,6 +188,17 @@ struct ParserPortHelpers {
     return true;
   }
 
+  static bool TryParseNamedInterfacePort(Parser& p, PortDecl& port,
+                                         bool is_checker) {
+    if (!p.CheckIdentifier() ||
+        p.known_types_.count(p.CurrentToken().text) != 0) {
+      return false;
+    }
+    const bool kBare = port.direction == Direction::kNone;
+    if ((kBare || !is_checker) && TryParseAnsiModportPort(p, port)) return true;
+    return kBare && TryParseSimpleInterfacePort(p, port);
+  }
+
   static bool TryParseExplicitNamedPort(Parser& p, PortDecl& port) {
     if (!p.Check(TokenKind::kDot)) return false;
     port.is_explicit_named = true;
@@ -664,14 +675,8 @@ PortDecl Parser::ParsePortDecl(bool is_checker) {
     return port;
   }
 
-  if (dir == Direction::kNone && CheckIdentifier() &&
-      known_types_.count(CurrentToken().text) == 0) {
-    if (ParserPortHelpers::TryParseAnsiModportPort(*this, port)) {
-      return port;
-    }
-    if (ParserPortHelpers::TryParseSimpleInterfacePort(*this, port)) {
-      return port;
-    }
+  if (ParserPortHelpers::TryParseNamedInterfacePort(*this, port, is_checker)) {
+    return port;
   }
 
   if (!ParserPortHelpers::TryParseKeywordFormalType(*this, port)) {
