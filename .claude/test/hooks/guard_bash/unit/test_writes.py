@@ -6,6 +6,7 @@ import guard_bash
 
 ROOT = Path("/repository")
 S = "src/main.cpp"
+SCRIPT = "python3 - <<'EOF'\nopen('/tmp/a', 'w').write('x')\nEOF"
 
 
 def written(command: str, cwd: Path = ROOT) -> list[str]:
@@ -21,6 +22,8 @@ def written(command: str, cwd: Path = ROOT) -> list[str]:
     f"echo $(date); grep 'rm ' {S}",
     f"echo $(date); docker run --rm img lint {S}",
     f"python3 x.py; docker run --rm img lint {S}",
+    f"gh issue edit 1 --title '2 sides of {S}'; {SCRIPT}",
+    f"grep -n foo {S} | head -5; {SCRIPT}",
     f"cat {S} # rm {S}",
     f"cat {S} 2>/dev/null >&2",
     f"n=$(wc -l < {S}); echo $n",
@@ -87,6 +90,13 @@ def test_a_command_that_changes_no_source_file_names_none(command: str) -> None:
     f"env -u X A=1 rm {S}",
     f"docker run --rm img rm {S}",
     f"python3 -c \"open('{S}', 'w')\"",
+    f"cat {S}; python3 -c \"open('{S}', 'w')\"",
+    f"cat a; python3 - <<'EOF'\nopen('{S}', 'w')\nEOF",
+    f"F={S} {SCRIPT}",
+    f"F={S}; {SCRIPT}",
+    f"echo {S} > /tmp/list; {SCRIPT}",
+    f"echo {S} | {SCRIPT}",
+    f"rm {S}; {SCRIPT}",
     f"$(echo rm -f) {S}",
     f"rm {S}\necho 'unclosed",
     f"echo 'unclosed; rm {S}",

@@ -17,6 +17,7 @@ import local_tidy
 import mechanical
 import red_runs
 import rules
+import shell_looks
 import shell_reader
 import shell_variables
 from shell_reader import Token
@@ -539,8 +540,9 @@ def issue_blocks(data: rules.Event, command: str) -> list[str]:
 
 
 def touch_blocks(data: rules.Event, command: str) -> list[str]:
-    paths = set(TOUCHED.findall(command)) if WRITE_HINT.search(command) else set()
-    for target in REDIRECT.findall(command):
+    text = shell_looks.beside_looks(command)
+    paths = set(TOUCHED.findall(text)) if WRITE_HINT.search(text) else set()
+    for target in REDIRECT.findall(text):
         paths.update(TOUCHED.findall(" " + target))
     blocks = []
     for path in sorted(paths):
@@ -550,9 +552,10 @@ def touch_blocks(data: rules.Event, command: str) -> list[str]:
 
 
 def text_scope_paths(command: str) -> list[str]:
-    hinted = WRITE_HINT.search(command) or DELETE_HINT.search(command)
-    paths = set(SCOPED.findall(command)) if hinted else set()
-    for target in REDIRECT.findall(command):
+    text = shell_looks.beside_looks(command)
+    hinted = WRITE_HINT.search(text) or DELETE_HINT.search(text)
+    paths = set(SCOPED.findall(text)) if hinted else set()
+    for target in REDIRECT.findall(text):
         paths.update(SCOPED.findall(" " + target))
     return sorted(paths)
 

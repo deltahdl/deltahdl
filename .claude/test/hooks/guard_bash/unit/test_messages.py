@@ -209,6 +209,7 @@ def test_an_issue_command_shows_its_rules(command: str, expected: list[str]) -> 
     ("echo x > test/src/unit/a.cpp", [rules.TEST_RULES]),
     ("cp a src/a.cpp; cp a src/b.cpp", [rules.SRC_RULES]),
     ("cat src/a.cpp", []),
+    ("cat src/a.cpp; cp a README.md", []),
 ])
 def test_a_write_to_a_source_file_shows_its_rules(command: str, expected: list[str]) -> None:
     assert guard_bash.touch_blocks({}, command) == expected

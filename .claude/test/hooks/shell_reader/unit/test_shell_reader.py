@@ -195,6 +195,19 @@ def test_a_word_knows_whether_any_of_it_was_quoted(command: str, expected: bool)
     assert shell_reader.read(command)[1].quoted is expected
 
 
+def test_a_token_knows_where_it_stands() -> None:
+    command = "a 'b c' 2>d <<E\nE"
+    assert [command[slice(*token.span)] for token in shell_reader.read(command)] == [
+        "a",
+        "'b c'",
+        "2>",
+        "d",
+        "<<E",
+        "<<E",
+        "",
+    ]
+
+
 def test_items_are_the_commands_and_the_separators_between_them() -> None:
     assert list(shell_reader.items(shell_reader.read("a b; c"))) == [["a", "b"], ";", ["c"]]
 

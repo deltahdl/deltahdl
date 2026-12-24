@@ -24,6 +24,7 @@ class Token(str):
     nested: Sequence[list[Token]] = ()
     body: str | None = None
     quoted = False
+    span = (0, 0)
 
 
 class Operator(Token):
@@ -83,7 +84,10 @@ class Reader:
                     raise ValueError("a nested command ends before its heredoc")
                 return tokens
             else:
+                count, start = len(tokens), self.at
                 self.read_token(tokens, groups, waiting)
+                for token in tokens[count:]:
+                    token.span = (start, self.at)
 
     def read_token(
         self, tokens: list[Token], groups: list[str], waiting: list[tuple[Token, bool, bool]]
