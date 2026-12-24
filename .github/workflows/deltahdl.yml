@@ -1435,6 +1435,8 @@ jobs:
           - '01'
           - '02'
           - '03'
+          - '04'
+          - '05'
   assert-unit-tests-are-unit-tests-in-assert-coverage-of-each-tier:
     if: >-
       !cancelled()
@@ -1702,6 +1704,8 @@ jobs:
           - '01'
           - '02'
           - '03'
+          - '04'
+          - '05'
   build-unit-tests-for-coverage:
     env:
       CCACHE_COMPRESSLEVEL: '10'
@@ -1816,6 +1820,8 @@ jobs:
           - '01'
           - '02'
           - '03'
+          - '04'
+          - '05'
   cache-googletest:
     outputs:
       archive-sha256: ${{ steps.googletest.outputs.sha256 }}
@@ -3140,6 +3146,8 @@ jobs:
           - '01'
           - '02'
           - '03'
+          - '04'
+          - '05'
   summarize-commits:
     if: github.event_name == 'push'
     permissions:
