@@ -428,6 +428,9 @@ TEST(UserDefinedTypeElaboration,
       "module class_port(C p);\n"
       "  typedef p.data_t t_class_port;\n"
       "endmodule\n"
+      "module later_port(intf_i q, word_t p);\n"
+      "  typedef p.data_t t_later_port;\n"
+      "endmodule\n"
       "module top;\n"
       "  intf_i i();\n"
       "  logic l;\n"
@@ -439,6 +442,7 @@ TEST(UserDefinedTypeElaboration,
       "  data_out u2(n);\n"
       "  typedef_port u3(w);\n"
       "  class_port u4(c);\n"
+      "  later_port u5(i, w);\n"
       "endmodule\n";
   ElaborateSrc(kSrc, f);
   const std::pair<const char*, const char*> kCases[] = {
@@ -451,6 +455,8 @@ TEST(UserDefinedTypeElaboration,
        "typedef p.data_t t_typedef_port"},
       {"'p' is not an interface port of 'class_port'",
        "typedef p.data_t t_class_port"},
+      {"'p' is not an interface port of 'later_port'",
+       "typedef p.data_t t_later_port"},
   };
   for (const auto& [kMessage, kMarker] : kCases) {
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kMessage,

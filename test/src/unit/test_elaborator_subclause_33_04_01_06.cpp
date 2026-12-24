@@ -406,6 +406,28 @@ TEST(ConfigUseClause, TheInterfacePortsOfACellAClauseBindsAreChecked) {
   }
 }
 
+TEST(ConfigUseClause, APackagesTypeNamesNoInterfaceInACellAClauseBinds) {
+  const std::string kDesign =
+      "package p; typedef logic [3:0] w; class C; endclass endpackage\n"
+      "interface w; logic s; endinterface\n"
+      "interface C; logic s; endinterface\n"
+      "module leaf(w q, input p::w v, input var p::C h); endmodule\n"
+      "module twin(w q, input p::w v, input var p::C h); endmodule\n"
+      "module top;\n"
+      "  w i();\n"
+      "  logic [3:0] n;\n"
+      "  p::C c;\n"
+      "  leaf u(.q(i), .v(n), .h(c));\n"
+      "endmodule\n"
+      "config cfg;\n"
+      "  design work.top;\n";
+  for (const char* rules : {"", "  instance top.u use work.twin;\n"}) {
+    SCOPED_TRACE(rules);
+    ExpectNoErrorOn(ConfigElaborationReports(kDesign + rules + "endconfig\n"),
+                    {4, 5, 10});
+  }
+}
+
 TEST(ConfigUseClause, AModportsInputIsNoTargetInACellAClauseBinds) {
   const auto kReports = ConfigElaborationReports(
       "interface ifc; logic s; modport mp(input s); endinterface\n"
