@@ -150,6 +150,34 @@ static std::optional<ReturnedAggregate> CaptureAssoc(const Expr* returned,
   return agg;
 }
 
+static void CaptureElements(const Expr* returned, SimContext& ctx, Arena& arena,
+                            ReturnedAggregate& agg) {
+  CollectQueueElements(returned, ctx, arena, agg.elements);
+  for (auto& elem : agg.elements) elem = OwnRhsWords(elem, arena);
+  if (returned->kind == ExprKind::kIdentifier)
+    agg.elem_layout = StructLayoutOfName(returned->text, ctx);
+}
+
+static std::optional<ReturnedAggregate> CaptureFixedArray(const Expr* returned,
+                                                          SimContext& ctx,
+                                                          Arena& arena) {
+  if (returned->kind != ExprKind::kIdentifier) return std::nullopt;
+  const ArrayInfo* info = ctx.FindArrayInfo(returned->text);
+  if (info == nullptr || info->is_dynamic || info->is_queue) {
+    return std::nullopt;
+  }
+  if (info->dim_los.size() > 1) {
+    return CaptureArrayRows(returned->text, *info, ctx, arena);
+  }
+  ReturnedAggregate agg;
+  agg.elem_width = info->elem_width;
+  agg.is_4state = info->is_4state;
+  agg.lo = info->lo;
+  agg.is_descending = info->is_descending;
+  CaptureElements(returned, ctx, arena, agg);
+  return agg;
+}
+
 std::optional<ReturnedAggregate> CaptureAggregate(const Expr* returned,
                                                   SimContext& ctx,
                                                   Arena& arena) {
@@ -158,29 +186,13 @@ std::optional<ReturnedAggregate> CaptureAggregate(const Expr* returned,
     return std::nullopt;
   }
   if (auto assoc = CaptureAssoc(returned, ctx, arena)) return assoc;
+  const QueueObject* q = FindQueueOfBase(returned, ctx, arena);
+  if (q == nullptr) return CaptureFixedArray(returned, ctx, arena);
+  if (q->elements_are_queues) return AggregateOfElementQueue(*q, arena);
   ReturnedAggregate agg;
-  if (const QueueObject* q = FindQueueOfBase(returned, ctx, arena)) {
-    if (q->elements_are_queues) return AggregateOfElementQueue(*q, arena);
-    agg.elem_width = q->elem_width;
-    agg.is_4state = q->is_4state;
-  } else {
-    if (returned->kind != ExprKind::kIdentifier) return std::nullopt;
-    const ArrayInfo* info = ctx.FindArrayInfo(returned->text);
-    if (info == nullptr || info->is_dynamic || info->is_queue) {
-      return std::nullopt;
-    }
-    if (info->dim_los.size() > 1) {
-      return CaptureArrayRows(returned->text, *info, ctx, arena);
-    }
-    agg.elem_width = info->elem_width;
-    agg.is_4state = info->is_4state;
-    agg.lo = info->lo;
-    agg.is_descending = info->is_descending;
-  }
-  CollectQueueElements(returned, ctx, arena, agg.elements);
-  for (auto& elem : agg.elements) elem = OwnRhsWords(elem, arena);
-  if (returned->kind == ExprKind::kIdentifier)
-    agg.elem_layout = StructLayoutOfName(returned->text, ctx);
+  agg.elem_width = q->elem_width;
+  agg.is_4state = q->is_4state;
+  CaptureElements(returned, ctx, arena, agg);
   return agg;
 }
 
