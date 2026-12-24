@@ -10,7 +10,7 @@ metadata:
 
 # The LRM is the source of truth
 
-Hold every change against `~/IEEE 1800-2023.pdf`, and let none conflict with what its clause says. `~/IEEE 1800-2023.pdf` is a symbolic link to IEEE 1800-2023, the SystemVerilog standard, and it decides what deltahdl implements. How a change under `src/`, `test/src/` or `lib/cpp/` declares the clauses it rests on, and the narrow route for a purely mechanical one, are set out in [[every-change-is-held-against-the-lrm]] and not repeated here.
+Hold every change against `~/IEEE 1800-2023.pdf`, and let none conflict with what its clause says. `~/IEEE 1800-2023.pdf` is a symbolic link to IEEE 1800-2023, the SystemVerilog standard, and it decides what deltahdl implements.
 
 **Why:** A fix made only to quiet a linter can still break conformance. Resolving compile errors, collapsing a duplicate `CoverageControl` enum and renaming VPI or DPI functions have all come up as lint work, yet the standard mandates the VPI names (`vpi_printf`, `vpi_mcd_*`) and the §40.3 coverage-control constants, so satisfying a linter by renaming them breaks the conformance the project exists to achieve. Whether a lint fix may skip its clauses is decided by the hook's token check, never by judging it harmless.
 

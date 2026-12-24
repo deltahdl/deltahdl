@@ -14,6 +14,6 @@ When a question to the user is open, or a step is theirs to take, such as a push
 **How to apply:**
 
 - Ask one question, then stop ([[one-question-at-a-time]]). A dialog keeps the turn open while the user decides; plain text ends it.
-- When the continue reminder fires while something is owed by the user, do nothing ([[a-continue-reminder-runs-only-with-autopilot]]).
+- When the continue reminder fires while something is owed by the user, do nothing.
 - Never add a Stop hook that keeps the session working, unless the user asks for one.
 - When an answer of the user's could mean more than one thing, say which one was understood before removing anything: "that feature" was once taken for all of autopilot when only this hook was meant.

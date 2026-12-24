@@ -16,4 +16,4 @@ Never push any other branch to the remote, not even a short-lived backup of unfi
 
 **Why:** No pull requests exist here, so CI is the only review a change gets. The user wants `main` to be the only branch on the remote.
 
-**How to apply:** Break work into ordered commits, not branches. When work on this machine is at risk, commit it to `main` and push. Never create a remote branch. See [verifying-through-ci](verifying-through-ci.md) and [work-is-pushed-after-each-verdict](work-is-pushed-after-each-verdict.md).
+**How to apply:** Break work into ordered commits, not branches. When work on this machine is at risk, commit it to `main` and push. Never create a remote branch. See [verifying-through-ci](verifying-through-ci.md).

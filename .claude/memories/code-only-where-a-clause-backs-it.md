@@ -24,4 +24,4 @@ Dead code is a different matter. Code that nothing in deltahdl reaches does noth
 - A silence in the standard still goes to 'needs decision' when the question is whether to add behavior ([[lrm-source-of-truth]]).
 - The hooks show this rule at every commit, push, gh issue command, first edit and compaction.
 
-Related: [[every-change-is-held-against-the-lrm]], [[adherence-is-the-goal]], [[a-question-the-rules-answer-is-not-a-decision]].
+Related: [[adherence-is-the-goal]], [[a-question-the-rules-answer-is-not-a-decision]].

@@ -17,7 +17,7 @@ A fix reaches every case its issue lists, not only the example the issue gives, 
 - each with every kind of operand or type the rule names;
 - each way the construct and its type can be written, where their handling could differ: a type given by a keyword, through a typedef, written in place without a name, by a parameter or by a type reference, and a name reached directly, hierarchically, through a package or through a class handle.
 
-Set aside each case a passing test already shows, and each one the open issue of another problem lists. Every other case is the work in hand, whether or not its issue lists it: write a test for each and make deltahdl pass all of them before the issue closes. How that work is divided into pushes is Claude's to judge ([work-is-pushed-after-each-verdict](work-is-pushed-after-each-verdict.md)).
+Set aside each case a passing test already shows, and each one the open issue of another problem lists. Every other case is the work in hand, whether or not its issue lists it: write a test for each and make deltahdl pass all of them before the issue closes. How that work is divided into pushes is Claude's to judge.
 
 **Why:** A fix shaped to one example leaves the rule's other forms as broken as they were. Each is met later by whichever session trips over it, so one fault in deltahdl surfaces as a chain of fixes, each paying for a CI run of its own. Listing the cases first and fixing them together ends the fault and saves those runs. A forbidden form needs its nearest allowed form tested beside it because a check written for the forbidden form tends to catch the legal form next to it too, and then reports an error on valid code.
 
