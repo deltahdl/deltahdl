@@ -401,4 +401,33 @@ TEST(StaticMethodSimulation, StaticMethodLocalsAreAutomatic) {
                    {{"r1", 11u}, {"r2", 120u}, {"o1", 5u}, {"o2", 2u}});
 }
 
+TEST(StaticMethodSimulation,
+     AStaticMethodRunsThroughANullHandleAPropertyHolds) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C;\n"
+                       "  static C h;\n"
+                       "  C inner;\n"
+                       "  static int marks;\n"
+                       "  static function int seven(); return 7; endfunction\n"
+                       "  static task mark(); marks = marks + 1; endtask\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  initial begin\n"
+                       "    automatic C x = new;\n"
+                       "    $display(\"%0d\", C::h.seven());\n"
+                       "    $display(\"%0d\", C::h.seven);\n"
+                       "    $display(\"%0d\", x.inner.seven());\n"
+                       "    C::h.mark();\n"
+                       "    $display(\"%0d\", C::marks);\n"
+                       "    C::h.mark;\n"
+                       "    $display(\"%0d\", C::marks);\n"
+                       "    x.inner.mark();\n"
+                       "    $display(\"%0d\", C::marks);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "7\n7\n7\n1\n2\n3\n");
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
 }  // namespace

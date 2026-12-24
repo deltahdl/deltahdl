@@ -933,4 +933,32 @@ TEST(ClassSim, AnElementOfAnArrayANullElementsMethodReturnsIsReported) {
                             "8.4"));
 }
 
+TEST(ClassSim, MethodCalledThroughANullStaticHandleIsReportedAndRunGoesOn) {
+  SimFixture f;
+  auto* design = ElaborateSrc(
+      "class C;\n"
+      "  static C h;\n"
+      "  int v = 5;\n"
+      "  function int get(); return v; endfunction\n"
+      "endclass\n"
+      "module m;\n"
+      "  int r, done, after;\n"
+      "  initial begin\n"
+      "    r = C::h.get();\n"
+      "    done = 1;\n"
+      "    C::h = new;\n"
+      "    after = C::h.get();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  LowerAndRun(design, f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "method 'get' called through a null handle", 9,
+                            "8.4"));
+  EXPECT_EQ(CountReports(f, "called through a null handle"), 1);
+  EXPECT_EQ(f.ctx.FindVariable("done")->value.ToUint64(), 1u);
+  EXPECT_EQ(f.ctx.FindVariable("after")->value.ToUint64(), 5u);
+}
+
 }  // namespace

@@ -84,7 +84,6 @@ static bool ResolveMethodOnStaticHandle(const Expr* access, SimContext& ctx,
   if (!ResolveStaticPropertyBase(access->lhs, ctx, arena, ref)) return false;
   std::string_view declared_key;
   ClassObject* obj = StaticPropertyObject(ref, ctx, &declared_key);
-  if (obj == nullptr) return false;
   return ResolveMethodByDeclaredClass(obj, declared_key, access->rhs->text, ctx,
                                       call);
 }
@@ -99,8 +98,11 @@ bool ResolveMethodThroughHandle(ClassObject* obj, const Expr* access,
 
 static bool HeldHandleProperty(const Expr* base, SimContext& ctx,
                                Arena& arena) {
-  if (base->kind != ExprKind::kMemberAccess || base->is_scope_resolution)
-    return false;
+  if (base->kind != ExprKind::kMemberAccess) return false;
+  if (base->is_scope_resolution) {
+    StaticPropertyRef ref;
+    return ResolveStaticPropertyBase(base, ctx, arena, ref);
+  }
   const ClassObject* owner =
       ctx.GetClassObject(EvalExpr(base->lhs, ctx, arena).ToUint64());
   if (owner == nullptr) return false;
@@ -117,13 +119,11 @@ static bool ResolveMethodOnEvaluatedBase(const Expr* access, SimContext& ctx,
   if (SelectsElementQueue(access->lhs, ctx, arena)) return false;
   ClassObject* obj =
       ctx.GetClassObject(EvalExpr(access->lhs, ctx, arena).ToUint64());
-  if (obj == nullptr) {
-    if (report_null && HeldHandleProperty(access->lhs, ctx, arena)) {
-      ReportNullHandleCall(access->rhs->text, access->rhs->range.start, ctx);
-    }
-    return false;
-  }
-  return ResolveMethodThroughHandle(obj, access, ctx, call);
+  const bool kResolved = ResolveMethodThroughHandle(obj, access, ctx, call);
+  if (kResolved || obj != nullptr) return kResolved;
+  if (report_null && HeldHandleProperty(access->lhs, ctx, arena))
+    ReportNullHandleCall(access->rhs->text, access->rhs->range.start, ctx);
+  return false;
 }
 
 static bool StartsAtACall(const Expr* base) {
