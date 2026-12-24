@@ -376,6 +376,9 @@ void ExpectCallReads(std::initializer_list<CallRead> reads) {
       "  function Node get_next(); return link; endfunction\n"
       "  function value_t get_val(); return val; endfunction\n"
       "  function bit [15:10] spelled(); return val; endfunction\n"
+      "  typedef bit [2:1][15:8] pair_t;\n"
+      "  function bit [2:1][15:8] pair(); return 16'h5E6F; endfunction\n"
+      "  function pair_t named_pair(); return 16'h7A8B; endfunction\n"
       "  function both_t both(); return 8'h9C; endfunction\n"
       "  function bit [3:0] own(); return get_val()[13:10]; endfunction\n"
       "  static function value_t fixed(); return 6'h1D; endfunction\n"
@@ -391,6 +394,8 @@ void ExpectCallReads(std::initializer_list<CallRead> reads) {
       "  int past = 3;\n"
       "  pk::word_t words [$] = '{8'hA5, 8'h3C};\n"
       "  int ints [$] = '{32'h1200, 32'h34};\n"
+      "  logic [2:1][15:8] pairs [$] = '{16'hA1B2, 16'h1C2D};\n"
+      "  rows_t rows [$] = '{16'hA3B4, 16'h1E2F};\n"
       "  struct { pk::word_t held [2]; } s = '{'{8'h11, 8'h22}};\n"
       "  Node n = new(6'h2C);\n"
       "  function automatic pk::word_t word(); return 8'hA5; endfunction\n"
@@ -456,7 +461,11 @@ TEST(SelectOfACallSim, AResultOfSeveralDimensionsIsIndexedByElement) {
                    {"written()[1]", "56"},
                    {"written()[0]", "78"},
                    {"recs()[1]", "9c"},
-                   {"recs()[0]", "3d"}});
+                   {"recs()[0]", "3d"},
+                   {"n.pair()[2]", "5e"},
+                   {"n.pair()[1]", "6f"},
+                   {"n.pair()[2:1]", "5e6f"},
+                   {"n.named_pair()[2]", "7a"}});
 }
 
 TEST(SelectOfACallSim, AnIndexOutOfRangeReadsTheTypesDefault) {
@@ -474,6 +483,17 @@ TEST(SelectOfACallSim, ABuiltInMethodsResultHasTheElementsRange) {
                    {"words.pop_front()[11:8]", "a"},
                    {"words.pop_back()[7:4]", "c"},
                    {"words.size()", "00000000"}});
+}
+
+TEST(SelectOfACallSim, ABuiltInMethodsPackedArrayIsIndexedByElement) {
+  ExpectCallReads({{"pairs.sum()[2]", "bd"},
+                   {"pairs.sum()[1]", "df"},
+                   {"pairs.sum()[2:1]", "bddf"},
+                   {"pairs.pop_front()[2]", "a1"},
+                   {"pairs.pop_back()[1]", "2d"},
+                   {"rows.sum()[2]", "c1"},
+                   {"rows.pop_back()[2]", "1e"},
+                   {"rows.pop_front()[1]", "b4"}});
 }
 
 }  // namespace
