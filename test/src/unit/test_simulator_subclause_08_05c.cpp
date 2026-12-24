@@ -773,4 +773,69 @@ TEST(ObjectPropertySim, AnElementsHandleIsFollowedInEveryScopeThatDeclaresIt) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ObjectPropertySim, APathPastAnElementReadsThroughEveryHandleOnIt) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  typedef struct { byte hi; byte lo; } pair_t;\n"
+          "  class P; int v = 3; endclass\n"
+          "  class D extends P; int v = 4; endclass\n"
+          "  class C;\n"
+          "    int v;\n"
+          "    string s = \"cat\";\n"
+          "    pair_t st;\n"
+          "    P p;\n"
+          "    C n;\n"
+          "    C kids [$];\n"
+          "  endclass\n"
+          "  C q [$], d [], aa [string], fa [2], a, b, c;\n"
+          "  D x = new;\n"
+          "  int i = 1;\n"
+          "  initial begin\n"
+          "    a = new; b = new; c = new;\n"
+          "    a.n = b; b.n = c; a.kids.push_back(c); a.kids.push_back(a);\n"
+          "    b.v = 7; c.v = 8; c.s = \"dog\"; b.st.hi = 5; b.p = x;\n"
+          "    q.push_back(c); q.push_back(a);\n"
+          "    d = new[2]; d[1] = a; aa[\"k\"] = a; fa[1] = a;\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", q[1].n.v, d[i].n.v,\n"
+          "             aa[\"k\"].n.v, fa[1].n.v, fa[i].n.v);\n"
+          "    $display(\"%0d %s %0d %0d\", q[1].n.n.v, q[i].n.n.s,\n"
+          "             d[1].n.st.hi, fa[1].n.p.v);\n"
+          "    $display(\"%0d %0d\", a.kids[1].n.v, q[$].kids[i].n.n.v);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "7 7 7 7 7\n8 dog 5 3\n7 8\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ObjectPropertySim, APathPastAnElementOfAPropertyIsReadInAndOutOfTheClass) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class C;\n"
+                 "  int v;\n"
+                 "  C n;\n"
+                 "  C kids [$];\n"
+                 "  static C all [$];\n"
+                 "  function int own();\n"
+                 "    return kids[0].n.v * 100 + this.kids[1].n.v * 10 +\n"
+                 "           all[0].n.v;\n"
+                 "  endfunction\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  C a = new, b = new, c = new;\n"
+                 "  initial begin\n"
+                 "    a.v = 1; b.v = 2; c.v = 3;\n"
+                 "    a.n = b; b.n = c; c.n = a;\n"
+                 "    a.kids.push_back(a); a.kids.push_back(b);\n"
+                 "    C::all.push_back(c);\n"
+                 "    $display(\"%0d %0d\", a.own(), C::all[0].n.n.v);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "231 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

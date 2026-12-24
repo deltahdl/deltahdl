@@ -29,6 +29,9 @@ Logic4Vec ConstructElementObject(const Expr* rhs, std::string_view class_type,
 bool TryEvalElementObjectMember(const Expr* expr, SimContext& ctx, Arena& arena,
                                 Logic4Vec& out);
 
+bool TryEvalPathPastElementObject(const Expr* expr, SimContext& ctx,
+                                  Arena& arena, Logic4Vec& out);
+
 bool ResolveElementObjectMethod(const Expr* access, SimContext& ctx,
                                 Arena& arena, InstanceMethodInfo& info,
                                 bool report_null);

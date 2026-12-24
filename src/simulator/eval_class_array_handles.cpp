@@ -13,6 +13,7 @@
 #include "simulator/eval_assoc_class_handles.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_class_sync.h"
+#include "simulator/eval_expr_internal.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/eval_semaphore.h"
@@ -165,6 +166,16 @@ bool TryEvalElementObjectMember(const Expr* expr, SimContext& ctx, Arena& arena,
          TryEvalDeclaredArrayElementMember(expr, ctx, arena, out) ||
          TryEvalClassArrayElementMember(expr, ctx, arena, out) ||
          TryEvalAssocElementMember(expr, ctx, arena, out);
+}
+
+bool TryEvalPathPastElementObject(const Expr* expr, SimContext& ctx,
+                                  Arena& arena, Logic4Vec& out) {
+  if (SelectOfMemberAccess(expr) != nullptr) return false;
+  const ElementMember kMember = MemberOfHandleElement(expr, ctx, arena);
+  if (kMember.obj == nullptr) return false;
+  out = ResolveClassFieldChain(kMember.obj, kMember.declared, kMember.path, ctx,
+                               arena);
+  return true;
 }
 
 static bool SelectsAHandleElement(const Expr* sel, SimContext& ctx,

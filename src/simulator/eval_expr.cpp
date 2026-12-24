@@ -502,7 +502,9 @@ static bool TryObjectMemberRead(const Expr* expr, SimContext& ctx, Arena& arena,
          TryEvalCallResultMember(expr, ctx, arena, out) ||
          TryPackageClassStaticMember(expr, ctx, out) ||
          TryStaticHandleMember(expr, ctx, arena, out) ||
-         TryNullHandleStaticMember(expr, ctx, arena, out);
+         TryNullHandleStaticMember(expr, ctx, arena, out) ||
+         TryEvalCovergroupOptionRead(expr, ctx, arena, out) ||
+         TryEvalPathPastElementObject(expr, ctx, arena, out);
 }
 
 static bool TryLocalScopeQualifier(std::string& resolved, SimContext& ctx,
@@ -603,7 +605,6 @@ Logic4Vec EvalMemberAccess(const Expr* expr, SimContext& ctx, Arena& arena) {
   if (TryModportExpressionRead(expr, ctx, arena, out)) return out;
 
   if (TryObjectMemberRead(expr, ctx, arena, out)) return out;
-  if (TryEvalCovergroupOptionRead(expr, ctx, arena, out)) return out;
 
   auto resolved = HierarchicalReferenceName(expr);
   if (TryLocalScopeQualifier(resolved, ctx, out)) return out;
