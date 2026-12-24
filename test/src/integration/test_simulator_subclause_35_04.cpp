@@ -56,6 +56,29 @@ TEST(DpiImportBinding, CallsTheCompilerCannotBuildLeaveTheImportsUnbound) {
                             4, "35.5.4"));
 }
 
+TEST(DpiImportBinding, AnImportWithNoSymbolLeavesTheOnesAfterItBound) {
+  SimFixture f;
+  RunWithImportsBound(
+      "module t;\n"
+      "  import \"DPI-C\" function int nowhere(input int a);\n"
+      "  import \"DPI-C\" add_seven = function int add7(input int a);\n"
+      "  int r;\n"
+      "  int s;\n"
+      "  initial begin\n"
+      "    r = add7(35);\n"
+      "    s = nowhere(35);\n"
+      "  end\n"
+      "endmodule\n",
+      f, {{"add_seven", reinterpret_cast<void*>(&AddSeven)}},
+      "subclause_35_04_no_symbol");
+  EXPECT_EQ(f.diag.Diagnostics().size(), 1U);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "imported subroutine 'nowhere' is bound to no foreign implementation", 8,
+      "35.5.4"));
+  EXPECT_EQ(DesignValue(f, "r"), 42U);
+}
+
 TEST(DpiImportBinding, TheRunFindsFunctionsALoadedLibraryDefines) {
   const SharedLibraryLoad kLibrary = BuildAndLoadCSharedLibrary(
       "int deltahdl_subclause_35_04_triple(int a) { return 3 * a; }\n",
