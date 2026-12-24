@@ -71,8 +71,8 @@ TEST(AssignmentPatternElaboration, LhsPositionalPatternElaborates) {
   SimFixture f;
   auto* design = ElaborateSrc(
       "module m;\n"
-      "  logic [7:0] a, b;\n"
-      "  initial '{a, b} = 16'hABCD;\n"
+      "  logic [7:0] a, b; logic [1:0][7:0] v;\n"
+      "  initial '{a, b} = v;\n"
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
@@ -535,7 +535,14 @@ TEST(AssignmentPatternElaboration, LhsPatternBitCountAgainstNamedRhs) {
         "LHS assignment pattern needs 16 bits but RHS supplies 24 bits", line,
         "10.9"));
   }
-  EXPECT_EQ(FindDiag(f, "but RHS supplies 4 bits"), nullptr);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "LHS assignment pattern item has 8 bits but an "
+                            "element of the right side has 1 bits",
+                            8, "10.9"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "LHS assignment pattern needs 16 bits but RHS supplies 4 bits", 9,
+      "10.9"));
 }
 
 TEST(AssignmentPatternElaboration, LhsPatternBitCountAgainstAnUnpackedArray) {
@@ -734,6 +741,214 @@ TEST(AssignmentPatternElaboration, LhsPatternTakesAnElementOfAPackedParameter) {
              "  localparam logic [1:0][1:0][7:0] P = 0;\n"
              "  initial '{a, b} = P[1];\n"
              "endmodule\n"));
+}
+
+struct JudgedItem {
+  std::string_view text;
+  std::string report = {};
+};
+
+std::string Totals(int needs, int supplies) {
+  return "LHS assignment pattern needs " + std::to_string(needs) +
+         " bits but RHS supplies " + std::to_string(supplies) + " bits";
+}
+
+std::string Item(int bits, std::string_view taken, int held) {
+  return "LHS assignment pattern item has " + std::to_string(bits) +
+         " bits but " + std::string(taken) + " has " + std::to_string(held) +
+         " bits";
+}
+
+constexpr std::string_view kElement = "an element of the right side";
+
+void ExpectJudged(std::string_view decls,
+                  std::initializer_list<JudgedItem> items) {
+  std::string src = "module m;\n  logic [7:0] a, b;\n";
+  src += decls;
+  for (const JudgedItem& item : items) {
+    src += "  ";
+    src += item.text;
+    src += '\n';
+  }
+  src += "endmodule\n";
+  ElabFixture f;
+  ElaborateSrc(src, f);
+  const auto& diags = f.diag.Diagnostics();
+  for (const JudgedItem& item : items) {
+    const uint32_t kLine = LineHolding(src, item.text);
+    if (item.report.empty()) {
+      EXPECT_FALSE(ErrorOnLine(diags, kLine)) << item.text;
+    } else {
+      EXPECT_TRUE(ReportedError(diags, item.report, kLine, "10.9"))
+          << item.text;
+    }
+  }
+}
+
+TEST(AssignmentPatternElaboration, LhsPatternAgainstCallsAndCasts) {
+  ExpectJudged(
+      "  typedef byte U [2]; typedef byte V [3]; typedef U W [2];\n"
+      "  typedef shortint S [2]; U A;\n"
+      "  function U two(); return A; endfunction\n"
+      "  function V three(); V r; return r; endfunction\n"
+      "  function W rows(); W r; return r; endfunction\n"
+      "  function S shorts(); S r; return r; endfunction\n"
+      "  function type(A) same(); return A; endfunction\n",
+      {{"initial '{a, b} = two();"},
+       {"initial '{a, b} = three();", Totals(16, 24)},
+       {"initial '{a, b} = rows()[1];"},
+       {"initial '{a, b} = shorts()[1];", Item(8, kElement, 1)},
+       {"initial '{a, b} = same();"},
+       {"initial '{a, b} = same()[1];", Totals(16, 8)},
+       {"initial '{a, b} = U'{8, 2};"},
+       {"initial '{a, b} = V'{8, 2, 3};", Totals(16, 24)},
+       {"initial '{a, b} = U'(16'h0203);"}});
+}
+
+TEST(AssignmentPatternElaboration, LhsPatternAgainstSelects) {
+  ExpectJudged(
+      "  logic [2:0][1:0][7:0] v; wire [2:0][1:0][7:0] n;\n"
+      "  logic [2:0][7:0] r; localparam logic [31:0] P = 5;\n"
+      "  logic [3:0] mem [2]; logic [1:0][7:0] wide [2];\n"
+      "  logic [15:0] flat [2]; typedef byte U [2]; U rows [2];\n",
+      {{"initial '{a, b} = v[1];"},
+       {"initial '{a, b} = n[1];"},
+       {"initial '{a, b} = v[1][0];", Totals(16, 8)},
+       {"initial '{a, b} = r[1:0];"},
+       {"initial '{a, b} = r[2:0];", Totals(16, 24)},
+       {"initial '{a, b} = r[1 +: 2];"},
+       {"initial '{a, b} = P[15:0];", Item(8, kElement, 1)},
+       {"initial '{a, b} = P[23:0];", Totals(16, 24)},
+       {"initial '{a, b} = P[0 +: 16];", Item(8, kElement, 1)},
+       {"initial '{a, b} = mem[1];", Totals(16, 4)},
+       {"initial '{a, b} = wide[1];"},
+       {"initial '{a, b} = flat[1];", Item(8, kElement, 1)},
+       {"initial '{a, b} = rows[1];"},
+       {"initial '{a, b} = rows[1][0];", Totals(16, 8)}});
+}
+
+TEST(AssignmentPatternElaboration, LhsPatternAgainstVectorsAndOperators) {
+  ExpectJudged(
+      "  int i; logic [15:0] k; logic [7:0] x, y; shortint s; logic c, d;\n"
+      "  logic [15:0] w1, w2; wire [7:0] p, q;\n",
+      {{"initial '{a, b} = 16'hABCD;", Item(8, kElement, 1)},
+       {"initial '{a, b} = k;", Item(8, kElement, 1)},
+       {"initial '{a, b} = s;", Item(8, kElement, 1)},
+       {"initial '{w1, w2} = i;", Item(16, kElement, 1)},
+       {"assign '{p, q} = k;", Item(8, kElement, 1)},
+       {"initial '{a, b} <= k;", Item(8, kElement, 1)},
+       {"initial '{c, d} = k[1:0];"},
+       {"initial '{a, b} = i++;", Totals(16, 32)},
+       {"initial '{a, b} = (x inside {y});", Totals(16, 1)},
+       {"initial '{a, b} = {x, y};", Item(8, kElement, 1)},
+       {"initial '{a, b} = x + y;", Totals(16, 8)}});
+}
+
+TEST(AssignmentPatternElaboration, LhsPatternAgainstAStructure) {
+  ExpectJudged(
+      "  typedef struct { byte x [2]; byte y; } s_t; s_t s;\n"
+      "  typedef struct packed { logic [3:0] hi; logic [11:0] lo; } p_t;\n"
+      "  p_t p; logic [3:0] n4; logic [11:0] n12; byte r0 [2];\n"
+      "  typedef struct { byte q [$]; } q_t; q_t part;\n"
+      "  typedef struct { q_t w; byte y; } w_t; w_t whole;\n",
+      {{"initial '{a, b} = s;", Totals(16, 24)},
+       {"initial '{a, b} = s.x;"},
+       {"initial '{a, b} = s.y;", Totals(16, 8)},
+       {"initial '{r0, b} = s;"},
+       {"initial '{b, r0} = s;", Item(8, "member 'x' of the right side", 16)},
+       {"initial '{n4, n12} = p;"},
+       {"initial '{n12, n4} = p;",
+        Item(12, "member 'hi' of the right side", 4)},
+       {"initial s_t'{r0, b} = s;"},
+       {"initial w_t'{part, a} = whole;"}});
+}
+
+TEST(AssignmentPatternElaboration, LhsPatternOfArraysSelectsAndPatterns) {
+  ExpectJudged(
+      "  byte r0 [2], r1 [2], m1 [2][2]; logic [3:0] n4; logic [11:0] n12;\n",
+      {{"initial '{r0, r1} = m1;"},
+       {"initial '{r1, m1[1]} = m1;"},
+       {"initial '{r0, b} = m1;", Totals(24, 32)},
+       {"initial '{m1[0][1], a} = m1[1];"},
+       {"initial '{m1[0][1], b} = 8'h1;", Totals(16, 8)},
+       {"initial '{n4, n12} = r0;", Item(4, kElement, 8)},
+       {"initial '{'{a, b}, r1} = m1;"},
+       {"initial '{'{n4, n12}, r1} = m1;", Item(4, kElement, 8)},
+       {"initial '{'{b, a}, r1} = 16'h2;", Totals(32, 16)}});
+}
+
+TEST(AssignmentPatternElaboration, TypedLhsPatternAgainstItsOwnType) {
+  constexpr std::string_view kOwn = "an element of its type";
+  ExpectJudged(
+      "  typedef struct { byte x [2]; byte y; } s_t; s_t s; byte r1 [2];\n"
+      "  typedef byte U [2]; typedef logic [1:0][7:0] V; typedef U W [2];\n"
+      "  typedef logic [15:0] F; logic [3:0] n4; logic [11:0] n12; W rows;\n",
+      {{"initial s_t'{a, r1} = s;", Item(8, "member 'x' of its type", 16)},
+       {"initial U'{a, b} = r1;"},
+       {"initial V'{a, b} = 16'hABCD;"},
+       {"initial U'{n4, n12} = r1;", Item(4, kOwn, 8)},
+       {"initial V'{n4, n12} = 16'hABCD;", Item(4, kOwn, 8)},
+       {"initial F'{a, b} = 16'hABCD;", Item(8, kOwn, 1)},
+       {"initial V'{a, b} = 24'h0;", Totals(16, 24)},
+       {"initial W'{U'{a, b}, r1} = rows;"},
+       {"initial W'{U'{n12, n4}, r1} = rows;", Item(12, kOwn, 8)},
+       {"initial {V'{a, b}, n4} = 20'h0;"},
+       {"initial {V'{n4, n12}, a} = 24'h0;", Item(4, kOwn, 8)}});
+}
+
+TEST(AssignmentPatternElaboration, APackagesTypeBeforeALhsPatternIsMeasured) {
+  ElabFixture f;
+  ElaborateSrc(
+      "package pk;\n"
+      "  typedef struct packed { logic [1:0] p; logic q; } s_t;\n"
+      "endpackage\n"
+      "module m;\n"
+      "  wire [1:0] a, d; wire b, c; wire [2:0] w, x;\n"
+      "  alias w = pk::s_t'{a, b};\n"
+      "  alias x = pk::s_t'{c, d};\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  EXPECT_FALSE(ErrorOnLine(diags, 6));
+  EXPECT_TRUE(
+      ReportedError(diags, Item(1, "member 'p' of its type", 2), 7, "10.9"));
+}
+
+TEST(AssignmentPatternElaboration, LhsPatternIsMeasuredByTheNamesOfItsBlock) {
+  ExpectJudged(
+      "  byte x; localparam W = 1; typedef byte T;\n"
+      "  typedef logic [1:0][7:0] k_t; byte idx [k_t];\n",
+      {{"function void f(k_t x); '{a, b} = x; endfunction"},
+       {"task t(int x); '{a, b} = x; endtask", Totals(16, 32)},
+       {"initial begin logic [1:0][7:0] x; '{a, b} = x; end"},
+       {"initial begin int x; '{a, b} = x; end", Totals(16, 32)},
+       {"initial fork logic [1:0][7:0] x; '{a, b} = x; join"},
+       {"initial for (int x = 0; x < 2; x++) '{a, b} = x;", Totals(16, 32)},
+       {"initial foreach (idx[x]) '{a, b} = x;"},
+       {"initial begin typedef k_t T; T y; '{a, b} = y; end"},
+       {"initial begin typedef byte D [2]; D y; '{a, b} = y; end"},
+       {"initial begin T y; '{a, b} = y; end", Totals(16, 8)},
+       {"initial '{a, b} = x;", Totals(16, 8)}});
+}
+
+TEST(AssignmentPatternElaboration, LhsPatternInABlockWithItsOwnConstants) {
+  ExpectJudged(
+      "  logic [3:0][7:0] v; localparam W = 1; localparam byte Q = 1;\n"
+      "  typedef logic [1:0][7:0] k_t;\n",
+      {{"initial begin localparam W = 2; '{a, b} = v[W-1:0]; end"},
+       {"initial begin localparam W = 2; byte y [W]; '{a, b} = y; end"},
+       {"initial begin localparam W = 8; logic [1:0][W-1:0] y; "
+        "'{a, b} = y; end"},
+       {"initial begin localparam W = 8; logic [W-1:0] y; "
+        "'{y, a} = v[1:0]; end"},
+       {"initial begin localparam Q = k_t'(16'h0102); '{a, b} = Q; end"},
+       {"initial begin localparam k_t Q = 2; '{a, b} = Q; end"}});
+}
+
+TEST(AssignmentPatternElaboration, LhsPatternInsideGenerateBlocksIsMeasured) {
+  EXPECT_TRUE(RejectedInsideGenerateBlocks(
+      {"", "logic [3:0] a, b;", "initial '{a, b} = 16'h1234;"},
+      "LHS assignment pattern needs 8 bits but RHS supplies 16 bits", "10.9"));
 }
 
 }  // namespace

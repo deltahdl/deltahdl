@@ -139,10 +139,12 @@ class ElaboratorOperationRules : public ElaboratorData {
   void CheckTypeRefCompareOp(const Expr* expr);
   void WalkStmtsForTypeRefCompare(const Stmt* s);
 
+  std::optional<DeclaredValue> CalledFunctionValue(const Expr* e) const;
   std::optional<DataType> CalledFunctionType(const Expr* e) const;
   DeclaringScope ScopeOfUnit() const;
   ScopeMap UnitProcedureConstants() const;
   DataType ReturnTypeOf(const ModuleItem& fn) const;
+  DeclaredValue ReturnValueOf(const ModuleItem& fn) const;
   DataType InPackage(const DataType& type, const PackageDecl& pkg) const;
   DeclaredValue ValueInPackage(DeclaredValue value,
                                const PackageDecl* pkg) const;
@@ -175,12 +177,13 @@ class ElaboratorOperationRules : public ElaboratorData {
   ScopeMap UnitParamScope() const;
   ScopeMap InstantiatingScope() const;
 
+  ScopeMap ConstantsAmongLocals(const RtlirModule& mod) const;
   void InExprTypeScope(
       const RtlirModule& mod,
       const std::function<void(const ExprTypeScope&)>& use) const;
   void InUnitExprTypeScope(
       const std::function<void(const ExprTypeScope&)>& use) const;
-  std::optional<DataType> UnitCallType(const Expr* call) const;
+  std::optional<DeclaredValue> UnitCallValue(const Expr* call) const;
   void ValidateUnitScopeTypeRefArgs();
   void ElaborateUnitScopeProcedures();
   std::vector<Expr*> ResolveUnitScopeTypeRef(

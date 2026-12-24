@@ -388,6 +388,7 @@ void Elaborator::ValidateGeneratedItem(const ModuleItem* item,
                                        RtlirModule& mod) {
   CheckHighzStrengthPair(item, diag_);
   ValidateItemRules(item, mod, BuildConstantScope(&mod));
+  ValidateItemLhsPatternWidths(item, &mod);
   if (!IsProceduralItemKind(item->kind)) return;
   std::unordered_map<std::string_view, SourceLoc> targets;
   CollectProcTargets({}, {item->body}, targets);

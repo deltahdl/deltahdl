@@ -170,11 +170,11 @@ TEST(NonblockingAssignSim, AssignmentPatternTargetDistributesToItsElements) {
   SimFixture f;
   auto* design = ElaborateSrc(
       "module t;\n"
-      "  logic [7:0] a, b;\n"
+      "  logic [7:0] a, b; logic [1:0][7:0] v = 16'h5678;\n"
       "  initial begin\n"
       "    a = 8'hC3;\n"
       "    b = 8'h3C;\n"
-      "    '{a, b} <= 16'h5678;\n"
+      "    '{a, b} <= v;\n"
       "  end\n"
       "endmodule\n",
       f);

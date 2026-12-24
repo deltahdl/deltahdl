@@ -239,8 +239,8 @@ TEST(LvalueElaboration, VarLvalueAssignmentPatternProcedural) {
   ElabFixture f;
   auto* design = ElaborateSrc(
       "module m;\n"
-      "  logic [3:0] a, b;\n"
-      "  initial '{a, b} = 8'hAB;\n"
+      "  logic [3:0] a, b; logic [1:0][3:0] v;\n"
+      "  initial '{a, b} = v;\n"
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
@@ -251,8 +251,8 @@ TEST(LvalueElaboration, NetLvalueAssignmentPatternContAssign) {
   ElabFixture f;
   auto* design = ElaborateSrc(
       "module m;\n"
-      "  wire [3:0] x, y;\n"
-      "  assign '{x, y} = 8'hAB;\n"
+      "  wire [3:0] x, y; logic [1:0][3:0] v;\n"
+      "  assign '{x, y} = v;\n"
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);

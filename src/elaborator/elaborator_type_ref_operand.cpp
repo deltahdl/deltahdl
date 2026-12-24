@@ -164,18 +164,35 @@ DataType ElaboratorOperationRules::ReturnTypeOf(const ModuleItem& fn) const {
              : fn.return_type;
 }
 
-std::optional<DataType> ElaboratorOperationRules::CalledFunctionType(
+DeclaredValue ElaboratorOperationRules::ReturnValueOf(
+    const ModuleItem& fn) const {
+  DeclaredValue value{ReturnTypeOf(fn)};
+  if (WithTypedefDims(value.type, {}, ArrayTables()).dims.empty())
+    value.dims = fn.return_array_dims;
+  return value;
+}
+
+std::optional<DeclaredValue> ElaboratorOperationRules::CalledFunctionValue(
     const Expr* e) const {
   if (e->kind != ExprKind::kCall) return std::nullopt;
-  if (const ModuleItem* fn = RegisteredConstFunc(e)) return ReturnTypeOf(*fn);
+  if (const ModuleItem* fn = RegisteredConstFunc(e)) return ReturnValueOf(*fn);
   const ModuleItem* fn = nullptr;
   if (e->lhs == nullptr || e->lhs->kind == ExprKind::kIdentifier) {
     fn = BareNamedFunction(e->callee);
   } else {
     fn = PackageFunction(e->lhs, unit_);
   }
-  if (fn == nullptr) return ClassScopedCallType(e->lhs);
-  return ReturnTypeOf(*fn);
+  if (fn != nullptr) return ReturnValueOf(*fn);
+  std::optional<DataType> method = ClassScopedCallType(e->lhs);
+  if (!method) return std::nullopt;
+  return DeclaredValue{std::move(*method)};
+}
+
+std::optional<DataType> ElaboratorOperationRules::CalledFunctionType(
+    const Expr* e) const {
+  std::optional<DeclaredValue> value = CalledFunctionValue(e);
+  if (!value) return std::nullopt;
+  return std::move(value->type);
 }
 
 static const std::vector<DataType>& NoArguments() {
@@ -457,10 +474,18 @@ static ScopeMap WithEveryConstantOf(const RtlirModule& mod,
   return constants;
 }
 
+ScopeMap ElaboratorOperationRules::ConstantsAmongLocals(
+    const RtlirModule& mod) const {
+  ScopeMap constants = WithEveryConstantOf(mod, BuildParamScope(&mod));
+  for (const BlockValue& local : type_ref_block_vars_)
+    constants.erase(local.name);
+  return constants;
+}
+
 void ElaboratorOperationRules::InExprTypeScope(
     const RtlirModule& mod,
     const std::function<void(const ExprTypeScope&)>& use) const {
-  ScopeMap constants = WithEveryConstantOf(mod, BuildParamScope(&mod));
+  const ScopeMap kConstants = ConstantsAmongLocals(mod);
   const TypeShapeTables kTables = ArrayTables();
   const OuterScope kOuter{.unit = unit_,
                           .reference = module_decl_path_.empty()
@@ -471,10 +496,10 @@ void ElaboratorOperationRules::InExprTypeScope(
   ValueLookup lookup{mod, gen_prefix_scopes_, typedefs_, arena_, kOuter};
   ExprTypeScope scope{
       {},
-      [this](const Expr* call) { return CalledFunctionType(call); },
+      [this](const Expr* call) { return CalledFunctionValue(call); },
       [&](const Expr* ref) { return ResolveTypeRefOperandType(ref, &mod); },
       typedefs_,
-      constants,
+      kConstants,
       arena_};
   scope.array_tables = &kTables;
   scope.value_named =
@@ -483,9 +508,9 @@ void ElaboratorOperationRules::InExprTypeScope(
       return DeclaredValue{*local->type, *local->dims};
     return ValueIn(name, lookup);
   };
-  scope.class_member = [this, &constants](const DataType& handle,
-                                          std::string_view name) {
-    return ClassMemberType(handle, name, constants);
+  scope.class_member = [this, &kConstants](const DataType& handle,
+                                           std::string_view name) {
+    return ClassMemberType(handle, name, kConstants);
   };
   scope.scoped_value = [&kOuter](std::string_view prefix,
                                  std::string_view name) {
@@ -494,15 +519,15 @@ void ElaboratorOperationRules::InExprTypeScope(
   use(scope);
 }
 
-std::optional<DataType> ElaboratorOperationRules::UnitCallType(
+std::optional<DeclaredValue> ElaboratorOperationRules::UnitCallValue(
     const Expr* call) const {
   const PackageDecl* pkg = type_ref_package_;
   const bool kBare = call->lhs->kind == ExprKind::kIdentifier;
   const ModuleItem* fn = pkg != nullptr && kBare
                              ? FunctionAmong(pkg->items, call->callee)
                              : nullptr;
-  if (fn == nullptr) return CalledFunctionType(call);
-  return ReturnTypeOf(*fn);
+  if (fn == nullptr) return CalledFunctionValue(call);
+  return ReturnValueOf(*fn);
 }
 
 ScopeMap ElaboratorOperationRules::UnitProcedureConstants() const {
@@ -522,7 +547,7 @@ void ElaboratorOperationRules::InUnitExprTypeScope(
   const PackageDecl* pkg = type_ref_package_;
   const ScopeMap kConstants = UnitProcedureConstants();
   ExprTypeScope scope{
-      {},         [this](const Expr* call) { return UnitCallType(call); },
+      {},         [this](const Expr* call) { return UnitCallValue(call); },
       {},         typedefs_,
       kConstants, arena_};
   scope.array_tables = &kTables;

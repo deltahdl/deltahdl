@@ -125,33 +125,6 @@ std::optional<uint32_t> SelectedCount(const Expr* select,
   return static_cast<uint32_t>(std::abs(*left - *right) + 1);
 }
 
-const DataType* PackedArrayType(const DataType& type,
-                                const TypedefMap& typedefs) {
-  const DataType* last = &LastTypeInChain(type, typedefs);
-  for (const DataType* at = &type;; at = FindNamedType(*at, typedefs)) {
-    if (at->kind == DataTypeKind::kEnum) return nullptr;
-    if (at->packed_dim_left != nullptr) return at;
-    if (at == last) return nullptr;
-  }
-}
-
-DataType PackedElement(const DataType& array) {
-  DataType element = array;
-  element.packed_dim_left = nullptr;
-  element.packed_dim_right = nullptr;
-  if (!element.extra_packed_dims.empty()) {
-    element.packed_dim_left = element.extra_packed_dims.front().first;
-    element.packed_dim_right = element.extra_packed_dims.front().second;
-    element.extra_packed_dims.erase(element.extra_packed_dims.begin());
-  }
-  if (element.kind == DataTypeKind::kBit ||
-      element.kind == DataTypeKind::kLogic ||
-      element.kind == DataTypeKind::kReg) {
-    element.is_signed = false;
-  }
-  return element;
-}
-
 std::optional<DataType> PackedPart(const DataType& array, const Expr* select,
                                    const ExprTypeScope& scope) {
   std::optional<uint32_t> count = SelectedCount(select, scope.constants);
@@ -195,10 +168,18 @@ DeclaredValue ElementOf(const DeclaredValue& array) {
       array.type, std::vector<Expr*>(array.dims.begin() + 1, array.dims.end())};
 }
 
+DeclaredValue ThroughArrayTypedefs(DeclaredValue value,
+                                   const ExprTypeScope& scope) {
+  UnpackedArrayType whole =
+      WithTypedefDims(value.type, std::move(value.dims), *scope.array_tables);
+  return DeclaredValue{std::move(whole.element), std::move(whole.dims)};
+}
+
 std::optional<DeclaredValue> SelectedValue(const Expr* select,
                                            const ExprTypeScope& scope) {
   std::optional<DeclaredValue> base = ValueOf(select->base, scope);
   if (!base) return std::nullopt;
+  if (base->dims.empty()) *base = ThroughArrayTypedefs(std::move(*base), scope);
   if (base->dims.empty())
     return AsValue(PackedSelectType(base->type, select, scope));
   if (select->index_end != nullptr ||
@@ -406,7 +387,7 @@ std::optional<DeclaredValue> CallValue(const Expr* call,
   const Expr* method = call->lhs;
   if (method == nullptr) return std::nullopt;
   if (method->kind != ExprKind::kMemberAccess || method->is_scope_resolution) {
-    return AsValue(scope.call_returns(call));
+    return scope.call_returns(call);
   }
   if (std::optional<DataType> index = IteratorIndexType(method, scope))
     return AsValue(std::move(index));
@@ -624,6 +605,33 @@ DataType IntegerLiteralType(const Expr* literal, Arena& arena) {
 }
 
 }  // namespace
+
+const DataType* PackedArrayType(const DataType& type,
+                                const TypedefMap& typedefs) {
+  const DataType* last = &LastTypeInChain(type, typedefs);
+  for (const DataType* at = &type;; at = FindNamedType(*at, typedefs)) {
+    if (at->kind == DataTypeKind::kEnum) return nullptr;
+    if (at->packed_dim_left != nullptr) return at;
+    if (at == last) return nullptr;
+  }
+}
+
+DataType PackedElement(const DataType& array) {
+  DataType element = array;
+  element.packed_dim_left = nullptr;
+  element.packed_dim_right = nullptr;
+  if (!element.extra_packed_dims.empty()) {
+    element.packed_dim_left = element.extra_packed_dims.front().first;
+    element.packed_dim_right = element.extra_packed_dims.front().second;
+    element.extra_packed_dims.erase(element.extra_packed_dims.begin());
+  }
+  if (element.kind == DataTypeKind::kBit ||
+      element.kind == DataTypeKind::kLogic ||
+      element.kind == DataTypeKind::kReg) {
+    element.is_signed = false;
+  }
+  return element;
+}
 
 DataType VectorType(uint32_t width, bool is_signed, bool four_state,
                     Arena& arena) {

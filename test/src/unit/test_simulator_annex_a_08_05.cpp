@@ -139,8 +139,8 @@ TEST(LvalueSim, VarLvalueAssignmentPatternBlocking) {
   SimFixture f;
   auto* design = ElaborateSrc(
       "module t;\n"
-      "  logic [3:0] a, b;\n"
-      "  initial '{a, b} = 8'hAB;\n"
+      "  logic [3:0] a, b; logic [1:0][3:0] v = 8'hAB;\n"
+      "  initial '{a, b} = v;\n"
       "endmodule\n",
       f);
   LowerRunAndCheck(f, design, {{"a", 0xAu}, {"b", 0xBu}});
@@ -150,8 +150,8 @@ TEST(LvalueSim, NetLvalueAssignmentPatternContAssign) {
   SimFixture f;
   auto* design = ElaborateSrc(
       "module t;\n"
-      "  wire [3:0] x, y;\n"
-      "  assign '{x, y} = 8'hAB;\n"
+      "  wire [3:0] x, y; logic [1:0][3:0] v = 8'hAB;\n"
+      "  assign '{x, y} = v;\n"
       "endmodule\n",
       f);
   LowerRunAndCheck(f, design, {{"x", 0xAu}, {"y", 0xBu}});

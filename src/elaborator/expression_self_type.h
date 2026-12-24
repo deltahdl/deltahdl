@@ -31,7 +31,7 @@ struct TypedIterator {
 
 struct ExprTypeScope {
   std::function<std::optional<DeclaredValue>(std::string_view)> value_named;
-  std::function<std::optional<DataType>(const Expr*)> call_returns;
+  std::function<std::optional<DeclaredValue>(const Expr*)> call_returns;
   std::function<std::optional<DataType>(const Expr*)> type_ref;
   const TypedefMap& typedefs;
   const ScopeMap& constants;
@@ -45,6 +45,11 @@ struct ExprTypeScope {
                                              std::string_view name)>
       scoped_value = {};
 };
+
+const DataType* PackedArrayType(const DataType& type,
+                                const TypedefMap& typedefs);
+
+DataType PackedElement(const DataType& array);
 
 DataType VectorType(uint32_t width, bool is_signed, bool four_state,
                     Arena& arena);

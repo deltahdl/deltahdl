@@ -1,19 +1,28 @@
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <format>
 #include <functional>
-#include <numeric>
+#include <optional>
+#include <span>
+#include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "common/diagnostic.h"
+#include "elaborator/aggregate_shape.h"
+#include "elaborator/bit_stream_width.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
-#include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/expression_self_type.h"
+#include "elaborator/net_data_type.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/type_eval.h"
+#include "elaborator/type_ref_walks.h"
+#include "elaborator/unpacked_array_type.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
@@ -23,119 +32,386 @@ namespace delta {
 
 namespace {
 
-struct LhsPatternCtx {
-  const RtlirModule* mod;
-  const TypedefMap& typedefs;
-  const std::unordered_map<std::string_view, const ModuleItem*>& funcs;
-  const std::unordered_map<std::string_view, Elaborator::VarArrayInfo>& arrays;
-  const ScopeMap& scope;
-  DiagEngine& diag;
+using Bits = std::optional<uint64_t>;
+using TypedefDims = std::unordered_map<std::string_view, std::vector<Expr*>>;
+
+struct Part {
+  UnpackedArrayType type;
+  std::string_view member = {};
 };
 
-bool IsUnpackedFree(std::string_view name, const RtlirModule* mod) {
-  for (const auto& v : mod->variables)
-    if (v.name == name) return v.unpacked_size == 0;
-  for (const auto& n : mod->nets)
-    if (n.name == name) return n.num_unpacked_dims == 0;
-  return false;
+DataType OneBit() {
+  DataType bit;
+  bit.kind = DataTypeKind::kLogic;
+  return bit;
 }
 
-uint32_t ElementCount(std::string_view name, const LhsPatternCtx& ctx) {
-  auto it = ctx.arrays.find(name);
-  if (it == ctx.arrays.end()) return 1;
-  const std::vector<uint32_t>& sizes = it->second.dim_sizes;
-  if (sizes.size() != it->second.num_unpacked_dims) return 0;
-  return std::accumulate(sizes.begin(), sizes.end(), 1U, std::multiplies<>());
+struct FixedSizes {
+  const TypeShapeTables& tables;
+  const ScopeMap& constants;
+
+  Bits BitsOf(const UnpackedArrayType& whole) const {
+    Bits bits = OfElement(whole.element);
+    for (const Expr* dim : whole.dims) {
+      if (!bits || UnpackedDimKind(dim, tables) != UnpackedKind::kFixed)
+        return std::nullopt;
+      const std::optional<uint32_t> kCount =
+          FixedDimElementCount(dim, constants);
+      if (!kCount) return std::nullopt;
+      *bits *= *kCount;
+    }
+    return bits;
+  }
+
+  std::optional<Part> PartAt(const UnpackedArrayType& whole,
+                             size_t index) const {
+    if (!whole.dims.empty()) {
+      return Part{UnpackedArrayType{
+          whole.element,
+          std::vector<Expr*>(whole.dims.begin() + 1, whole.dims.end())}};
+    }
+    if (const DataType* array = PackedArrayType(whole.element, tables.typedefs))
+      return Part{UnpackedArrayType{PackedElement(*array), {}}};
+    const DataType& last = LastTypeInChain(whole.element, tables.typedefs);
+    if (last.kind == DataTypeKind::kStruct &&
+        index < last.struct_members.size()) {
+      const StructMember& member = last.struct_members[index];
+      return Part{TypeOfMember(member), member.name};
+    }
+    if (!IsIntegralType(last.kind) || last.kind == DataTypeKind::kEnum)
+      return std::nullopt;
+    return Part{UnpackedArrayType{OneBit(), {}}};
+  }
+
+  bool IsArrayOrStructure(const UnpackedArrayType& whole) const {
+    return !whole.dims.empty() ||
+           PackedArrayType(whole.element, tables.typedefs) != nullptr ||
+           LastTypeInChain(whole.element, tables.typedefs).kind ==
+               DataTypeKind::kStruct;
+  }
+
+ private:
+  UnpackedArrayType TypeOfMember(const StructMember& member) const {
+    return WithTypedefDims(MemberWrittenType(member), member.unpacked_dims,
+                           tables);
+  }
+
+  Bits OfElement(const DataType& type) const {
+    const DataType& last = LastTypeInChain(type, tables.typedefs);
+    if (!RangesFold(type, last)) return std::nullopt;
+    if (last.kind == DataTypeKind::kStruct && !last.is_packed)
+      return OfMembers(last);
+    const uint32_t kWidth = EvalTypeWidth(type, tables.typedefs, constants);
+    if (kWidth == 0) return std::nullopt;
+    return kWidth;
+  }
+
+  bool RangesFold(const DataType& type, const DataType& last) const {
+    for (const DataType* at = &type;;
+         at = FindNamedType(*at, tables.typedefs)) {
+      if (at->packed_dim_left != nullptr &&
+          PackedDimProduct(*at, constants) == 0)
+        return false;
+      if (at == &last) return true;
+    }
+  }
+
+  Bits OfMembers(const DataType& record) const {
+    uint64_t bits = 0;
+    for (const StructMember& member : record.struct_members) {
+      const Bits kMember = BitsOf(TypeOfMember(member));
+      if (!kMember) return std::nullopt;
+      bits += *kMember;
+    }
+    return bits;
+  }
+};
+
+const Expr* TargetPattern(const Expr* lhs) {
+  const Expr* pattern = lhs->kind == ExprKind::kCast ? lhs->lhs : lhs;
+  return pattern->kind == ExprKind::kAssignmentPattern ? pattern : nullptr;
 }
 
-uint32_t PatternRhsWidth(const Expr* rhs, const LhsPatternCtx& ctx) {
-  if (rhs->kind == ExprKind::kIdentifier)
-    return LookupLhsWidth(rhs, ctx.mod) * ElementCount(rhs->text, ctx);
-  if (rhs->kind == ExprKind::kSelect &&
-      rhs->base->kind == ExprKind::kIdentifier &&
-      IsUnpackedFree(rhs->base->text, ctx.mod))
-    return SelectLhsWidth(rhs, ctx.scope);
-  if (rhs->kind == ExprKind::kCall) {
-    auto it = ctx.funcs.find(rhs->callee);
-    if (it == ctx.funcs.end()) return 0;
-    return EvalTypeWidth(it->second->return_type, ctx.typedefs, ctx.scope);
-  }
-  return InferExprWidth(rhs, ctx.typedefs);
+bool HoldsPattern(const Expr* target) {
+  if (target->kind == ExprKind::kConcatenation)
+    return std::ranges::any_of(target->elements, HoldsPattern);
+  return TargetPattern(target) != nullptr;
 }
 
-void CheckTypedLhsPatternItems(const Expr* cast, const LhsPatternCtx& ctx) {
-  auto it = ctx.typedefs.find(cast->text);
-  if (it == ctx.typedefs.end()) return;
-  const auto& members = it->second.struct_members;
-  const auto& items = cast->lhs->elements;
-  for (size_t i = 0; i < items.size() && i < members.size(); ++i) {
-    uint32_t item_w = LookupLhsWidth(items[i], ctx.mod);
-    uint32_t member_w = EvalStructMemberWidth(members[i], ctx.typedefs);
-    if (item_w == 0 || item_w == member_w) continue;
-    ctx.diag.Error(items[i]->range.start,
-                   std::format("LHS assignment pattern item has {} bits but "
-                               "member '{}' of its type has {} bits",
-                               item_w, members[i].name, member_w),
-                   Subclause("10.9"));
-  }
+bool IsSlice(const Expr* expr) {
+  return expr->kind == ExprKind::kSelect && expr->index_end != nullptr;
 }
 
-void CheckLhsPattern(const Expr* lhs, const Expr* rhs,
-                     const LhsPatternCtx& ctx) {
-  const Expr* pat = lhs;
-  if (pat->kind == ExprKind::kCast) pat = pat->lhs;
-  if (pat->kind != ExprKind::kAssignmentPattern) return;
-  if (pat == lhs && rhs->kind == ExprKind::kAssignmentPattern) {
-    ctx.diag.Error(lhs->range.start,
-                   "an assignment between two untyped assignment patterns "
-                   "gives neither a type",
-                   Subclause("10.9"));
-    return;
+class LhsPatternCheck {
+ public:
+  using TypeOf = std::function<std::optional<UnpackedArrayType>(const Expr*)>;
+
+  LhsPatternCheck(const FixedSizes& sizes, const TypeOf& type_of,
+                  DiagEngine& diag)
+      : sizes_(sizes), type_of_(type_of), diag_(diag) {}
+
+  void CheckTypedPatterns(const Expr* target) const {
+    const Expr* pattern = TargetPattern(target);
+    if (pattern != nullptr && pattern != target) CheckAgainstItsType(target);
+    if (pattern == nullptr && target->kind != ExprKind::kConcatenation) return;
+    const Expr* group = pattern != nullptr ? pattern : target;
+    for (const Expr* item : group->elements) CheckTypedPatterns(item);
   }
-  if (!pat->pattern_keys.empty() || pat->elements.empty()) return;
-  if (pat != lhs) CheckTypedLhsPatternItems(lhs, ctx);
-  uint32_t sum = 0;
-  for (const auto* elem : pat->elements) {
-    uint32_t w = LookupLhsWidth(elem, ctx.mod);
-    if (w == 0) return;
-    sum += w;
+
+  void CheckAssignment(const Expr* lhs, const Expr* rhs) const {
+    CheckTypedPatterns(lhs);
+    const Expr* pattern = TargetPattern(lhs);
+    if (pattern == nullptr) return;
+    if (pattern == lhs && rhs->kind == ExprKind::kAssignmentPattern) {
+      diag_.Error(lhs->range.start,
+                  "an assignment between two untyped assignment patterns "
+                  "gives neither a type",
+                  Subclause("10.9"));
+      return;
+    }
+    const std::optional<UnpackedArrayType> kSupplied = type_of_(rhs);
+    if (!kSupplied || !SameTotal(lhs, *kSupplied) || pattern != lhs) return;
+    const std::optional<Part> kSliced = ElementOfSlice(rhs);
+    CheckItems(*pattern, "the right side", [&](size_t i) {
+      return kSliced ? kSliced : sizes_.PartAt(*kSupplied, i);
+    });
   }
-  uint32_t rhs_w = PatternRhsWidth(rhs, ctx);
-  if (rhs_w == 0 || sum == rhs_w) return;
-  ctx.diag.Error(lhs->range.start,
-                 std::format("LHS assignment pattern needs {} bits but RHS "
-                             "supplies {} bits",
-                             sum, rhs_w),
-                 Subclause("10.9"));
+
+ private:
+  using Parts = std::function<std::optional<Part>(size_t)>;
+
+  void CheckAgainstItsType(const Expr* cast) const {
+    const std::optional<UnpackedArrayType> kType = type_of_(cast);
+    if (!kType || !sizes_.IsArrayOrStructure(*kType)) return;
+    CheckItems(*cast->lhs, "its type",
+               [&](size_t i) { return sizes_.PartAt(*kType, i); });
+  }
+
+  bool SameTotal(const Expr* lhs, const UnpackedArrayType& supplied) const {
+    const Bits kNeeds = BitsOfTarget(lhs);
+    const Bits kSupplies = sizes_.BitsOf(supplied);
+    if (!kNeeds || !kSupplies || *kNeeds == *kSupplies) return true;
+    diag_.Error(lhs->range.start,
+                std::format("LHS assignment pattern needs {} bits but RHS "
+                            "supplies {} bits",
+                            *kNeeds, *kSupplies),
+                Subclause("10.9"));
+    return false;
+  }
+
+  std::optional<Part> ElementOfSlice(const Expr* rhs) const {
+    if (!IsSlice(rhs)) return std::nullopt;
+    Expr element = *rhs;
+    element.index_end = nullptr;
+    element.is_part_select_plus = false;
+    element.is_part_select_minus = false;
+    std::optional<UnpackedArrayType> type = type_of_(&element);
+    if (!type) return std::nullopt;
+    return Part{std::move(*type)};
+  }
+
+  void CheckItems(const Expr& pattern, std::string_view owner,
+                  const Parts& part_at) const {
+    if (!pattern.pattern_keys.empty()) return;
+    for (size_t i = 0; i < pattern.elements.size(); ++i) {
+      if (const std::optional<Part> kPart = part_at(i))
+        CheckItem(*pattern.elements[i], owner, *kPart);
+    }
+  }
+
+  void CheckItem(const Expr& item, std::string_view owner,
+                 const Part& part) const {
+    const Bits kItem = BitsOfTarget(&item);
+    const Bits kPart = sizes_.BitsOf(part.type);
+    if (kItem && kPart && *kItem != *kPart) {
+      const std::string kTaken = part.member.empty()
+                                     ? std::string("an element")
+                                     : std::format("member '{}'", part.member);
+      diag_.Error(item.range.start,
+                  std::format("LHS assignment pattern item has {} bits but {} "
+                              "of {} has {} bits",
+                              *kItem, kTaken, owner, *kPart),
+                  Subclause("10.9"));
+      return;
+    }
+    if (item.kind != ExprKind::kAssignmentPattern) return;
+    CheckItems(item, owner,
+               [&](size_t i) { return sizes_.PartAt(part.type, i); });
+  }
+
+  Bits BitsOfTarget(const Expr* target) const {
+    const Expr* pattern = TargetPattern(target);
+    if (pattern == target) return BitsOfItems(*pattern);
+    const std::optional<UnpackedArrayType> kType = type_of_(target);
+    if (pattern != nullptr && (!kType || !sizes_.IsArrayOrStructure(*kType)))
+      return BitsOfItems(*pattern);
+    return kType ? sizes_.BitsOf(*kType) : std::nullopt;
+  }
+
+  Bits BitsOfItems(const Expr& pattern) const {
+    if (!pattern.pattern_keys.empty()) return std::nullopt;
+    uint64_t bits = 0;
+    for (const Expr* item : pattern.elements) {
+      const Bits kItem = BitsOfTarget(item);
+      if (!kItem) return std::nullopt;
+      bits += *kItem;
+    }
+    return bits;
+  }
+
+  const FixedSizes& sizes_;
+  const TypeOf& type_of_;
+  DiagEngine& diag_;
+};
+
+DataType VoidType() {
+  DataType type;
+  type.kind = DataTypeKind::kVoid;
+  return type;
 }
 
-void WalkStmtsForLhsPattern(const Stmt* s, const LhsPatternCtx& ctx) {
-  if (!s) return;
-  if (s->kind == StmtKind::kBlockingAssign ||
-      s->kind == StmtKind::kNonblockingAssign) {
-    CheckLhsPattern(s->lhs, s->rhs, ctx);
-  }
-  ForEachChildStmt(s,
-                   [&](Stmt* const& sub) { WalkStmtsForLhsPattern(sub, ctx); });
+const std::vector<Expr*>& NoDims() {
+  static const std::vector<Expr*> kNone;
+  return kNone;
 }
+
+ProceduralLocal LocalOfNoKnownType(std::string_view name) {
+  static const DataType kUnknown = VoidType();
+  return {name, &kUnknown, &NoDims()};
+}
+
+ProceduralLocal DeclaredLocal(const Stmt& decl) {
+  if (decl.var_is_param && decl.var_decl_type.kind == DataTypeKind::kImplicit)
+    return LocalOfNoKnownType(decl.var_name);
+  return {decl.var_name, &decl.var_decl_type, &decl.var_unpacked_dims};
+}
+
+bool DeclaresType(const Stmt* s) {
+  return s->kind == StmtKind::kBlockItemDecl &&
+         s->decl_item->kind == ModuleItemKind::kTypedef;
+}
+
+class PatternTargetWalk {
+ public:
+  using Check =
+      std::function<void(const Stmt&, std::span<const ProceduralLocal>)>;
+
+  PatternTargetWalk(TypedefMap& typedefs, TypedefDims& typedef_dims,
+                    Check check)
+      : typedefs_(typedefs),
+        typedef_dims_(typedef_dims),
+        check_(std::move(check)) {}
+
+  void VisitBody(const ModuleItem& item) {
+    locals_.clear();
+    for (const FunctionArg& formal : item.func_args)
+      locals_.push_back(
+          {formal.name, &formal.data_type, &formal.unpacked_dims});
+    Visit(item.body);
+    InOwnTypes(item.func_body_stmts, [&] {
+      for (const Stmt* s : item.func_body_stmts) Visit(s);
+    });
+  }
+
+ private:
+  void Visit(const Stmt* s) {
+    if (s == nullptr) return;
+    if (s->kind == StmtKind::kVarDecl) {
+      locals_.push_back(DeclaredLocal(*s));
+      return;
+    }
+    if (DeclaresType(s)) {
+      RecordType(*s->decl_item);
+      return;
+    }
+    const size_t kOuter = locals_.size();
+    DeclareLoopVariables(*s);
+    if ((s->kind == StmtKind::kBlockingAssign ||
+         s->kind == StmtKind::kNonblockingAssign) &&
+        HoldsPattern(s->lhs))
+      check_(*s, locals_);
+    InOwnTypes(s->kind == StmtKind::kFork ? s->fork_stmts : s->stmts, [&] {
+      ForEachChildStmt(s, [&](const Stmt* sub) { Visit(sub); });
+    });
+    locals_.resize(kOuter);
+  }
+
+  void DeclareLoopVariables(const Stmt& s) {
+    for (std::string_view name : s.foreach_vars)
+      locals_.push_back(LocalOfNoKnownType(name));
+    const size_t kCount = std::min(s.for_inits.size(), s.for_init_types.size());
+    for (size_t k = 0; k < kCount; ++k) {
+      if (s.for_init_types[k].kind == DataTypeKind::kImplicit) continue;
+      locals_.push_back(
+          {s.for_inits[k]->lhs->text, &s.for_init_types[k], &NoDims()});
+    }
+  }
+
+  void RecordType(const ModuleItem& declared) {
+    RecordTypedef(typedefs_, declared.name, declared.typedef_type);
+    typedef_dims_[declared.name] = declared.unpacked_dims;
+  }
+
+  template <typename Use>
+  void InOwnTypes(const std::vector<Stmt*>& stmts, Use use) {
+    if (std::ranges::none_of(stmts, DeclaresType)) {
+      use();
+      return;
+    }
+    const TypedefMap kTypedefs = typedefs_;
+    const TypedefDims kDims = typedef_dims_;
+    use();
+    typedefs_ = kTypedefs;
+    typedef_dims_ = kDims;
+  }
+
+  TypedefMap& typedefs_;
+  TypedefDims& typedef_dims_;
+  Check check_;
+  std::vector<ProceduralLocal> locals_;
+};
 
 }  // namespace
 
+void Elaborator::CheckLhsPattern(const Expr* lhs, const Expr* rhs,
+                                 const RtlirModule* mod) {
+  const TypeShapeTables kTables = ArrayTables();
+  const ScopeMap kConstants = ConstantsAmongLocals(*mod);
+  const LhsPatternCheck::TypeOf kTypeOf =
+      [&](const Expr* expr) -> std::optional<UnpackedArrayType> {
+    std::optional<UnpackedArrayType> type = TypeRefArrayType(expr, mod);
+    if (!type) return std::nullopt;
+    return WithTypedefDims(type->element, std::move(type->dims), kTables);
+  };
+  const FixedSizes kSizes{kTables, kConstants};
+  const LhsPatternCheck kCheck{kSizes, kTypeOf, diag_};
+  if (rhs == nullptr) {
+    kCheck.CheckTypedPatterns(lhs);
+  } else {
+    kCheck.CheckAssignment(lhs, rhs);
+  }
+}
+
+void Elaborator::ValidateItemLhsPatternWidths(const ModuleItem* item,
+                                              const RtlirModule* mod) {
+  if (!item->method_class.empty()) return;
+  if (item->kind == ModuleItemKind::kContAssign &&
+      HoldsPattern(item->assign_lhs))
+    CheckLhsPattern(item->assign_lhs, item->assign_rhs, mod);
+  for (const Expr* net : item->alias_nets)
+    if (HoldsPattern(net)) CheckLhsPattern(net, nullptr, mod);
+  PatternTargetWalk walk{
+      typedefs_, td_array_dims_,
+      [&](const Stmt& s, std::span<const ProceduralLocal> locals) {
+        InLocals(locals, [&] { CheckLhsPattern(s.lhs, s.rhs, mod); });
+      }};
+  walk.VisitBody(*item);
+}
+
 void Elaborator::ValidateLhsPatternWidths(const ModuleDecl* decl,
                                           const RtlirModule* mod) {
-  ScopeMap scope = BuildParamScope(mod);
-  const LhsPatternCtx kCtx{mod,   typedefs_, func_decls_, var_array_info_,
-                           scope, diag_};
-  for (const auto* item : decl->items) {
-    if (IsProceduralItemKind(item->kind))
-      WalkStmtsForLhsPattern(item->body, kCtx);
-    for (const Stmt* s : item->func_body_stmts) WalkStmtsForLhsPattern(s, kCtx);
-    if (item->kind == ModuleItemKind::kContAssign)
-      CheckLhsPattern(item->assign_lhs, item->assign_rhs, kCtx);
-    if (item->kind != ModuleItemKind::kAlias) continue;
-    for (const Expr* net : item->alias_nets)
-      if (net->kind == ExprKind::kCast) CheckTypedLhsPatternItems(net, kCtx);
-  }
+  for (const ModuleItem* item : decl->items)
+    ValidateItemLhsPatternWidths(item, mod);
 }
 
 }  // namespace delta

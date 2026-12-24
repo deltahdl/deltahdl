@@ -694,6 +694,10 @@ class Elaborator : public ElaboratorClassRules {
   void ValidateValueParams(const ModuleDecl* decl, const RtlirModule* mod);
 
   void ValidateLhsPatternWidths(const ModuleDecl* decl, const RtlirModule* mod);
+  void ValidateItemLhsPatternWidths(const ModuleItem* item,
+                                    const RtlirModule* mod);
+  void CheckLhsPattern(const Expr* lhs, const Expr* rhs,
+                       const RtlirModule* mod);
 
   void CheckAlwaysCombMultiDriver(const ModuleDecl* decl, RtlirModule* mod);
 

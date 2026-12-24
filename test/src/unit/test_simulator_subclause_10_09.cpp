@@ -106,9 +106,9 @@ TEST(AssignmentPatternSimulation, LhsPositionalUnpackingTwoElements) {
   SimFixture f;
   auto* design = ElaborateSrc(
       "module t;\n"
-      "  logic [7:0] a, b;\n"
+      "  logic [7:0] a, b; logic [1:0][7:0] v = 16'hABCD;\n"
       "  initial begin\n"
-      "    '{a, b} = 16'hABCD;\n"
+      "    '{a, b} = v;\n"
       "  end\n"
       "endmodule\n",
       f);
