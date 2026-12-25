@@ -280,4 +280,26 @@ TEST(MissingRow, OfADynamicArrayTakesNoRowGivenWhole) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(MissingRow, AllocatedByPassingItByReferenceHoldsNoElement) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  int aq [string][$], ad [int][];\n"
+          "  task automatic look(ref int q [$]); endtask\n"
+          "  task automatic peek(ref int d []); endtask\n"
+          "  initial begin\n"
+          "    look(aq[\"n\"]); peek(ad[3]);\n"
+          "    $display(\"%0d %0d %0d %0d\", aq.num(), aq[\"n\"].size(),\n"
+          "             ad.num(), ad[3].size());\n"
+          "    aq[\"n\"].push_back(4); ad[3] = new[2]; ad[3][1] = 5;\n"
+          "    $display(\"%0d %0d %0d %0d\", aq[\"n\"].size(), aq[\"n\"][0],\n"
+          "             ad[3].size(), ad[3][1]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1 0 1 0\n1 4 2 5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
