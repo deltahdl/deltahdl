@@ -347,18 +347,6 @@ struct ParserPortHelpers {
     return true;
   }
 
-  static void ParseLeadingTimeunitPair(Parser& p, ModuleDecl& mod) {
-    bool first_is_unit = p.Check(TokenKind::kKwTimeunit);
-    p.ParseTimeunitDecl(&mod);
-    bool complement_unit_follows = first_is_unit && !mod.has_timeprecision &&
-                                   p.Check(TokenKind::kKwTimeprecision);
-    bool complement_precision_follows =
-        !first_is_unit && !mod.has_timeunit && p.Check(TokenKind::kKwTimeunit);
-    if (complement_unit_follows || complement_precision_follows) {
-      p.ParseTimeunitDecl(&mod);
-    }
-  }
-
   static bool TryParseNonAnsiGenericInterfacePort(Parser& p, ModuleDecl& mod) {
     auto saved = p.lexer_.SavePos();
     SourceLoc loc = p.CurrentLoc();
@@ -709,9 +697,6 @@ void Parser::ParseModuleBody(ModuleDecl& mod) {
   current_module_ = &mod;
   bool non_ansi = HasNonAnsiPorts(mod) || mod.has_wildcard_ports;
 
-  if (Check(TokenKind::kKwTimeunit) || Check(TokenKind::kKwTimeprecision)) {
-    ParserPortHelpers::ParseLeadingTimeunitPair(*this, mod);
-  }
   while (!Check(TokenKind::kKwEndmodule) && !AtEnd()) {
     if (NoteItemAndMatchNull(mod.has_read_body_item)) continue;
     if (non_ansi && TryParseBodyPortDecl(mod)) continue;

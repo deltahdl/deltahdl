@@ -65,7 +65,7 @@ TimeScopeRefs CollectTimeScopeRefs(ModuleDecl* mod, PackageDecl* pkg) {
     refs.prec = &mod->time_prec;
     refs.unit_mag = &mod->time_unit_magnitude;
     refs.prec_mag = &mod->time_prec_magnitude;
-    refs.has_other_items = !mod->items.empty() || mod->has_read_body_item;
+    refs.has_other_items = mod->has_read_body_item;
   } else if (validate_pkg) {
     refs.active = true;
     refs.has_unit = &pkg->has_timeunit;

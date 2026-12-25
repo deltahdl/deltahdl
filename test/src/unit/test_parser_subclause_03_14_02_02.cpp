@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
+#include <string_view>
 
 #include "common/types.h"
 #include "fixture_parser.h"
@@ -760,6 +762,113 @@ TEST(DesignBuildingBlockParsing, TimeunitAfterAnUnlistedCuItemIsALaterItem) {
       "bind m1 m3 u ();\n"
       "timeunit 1ns;\n");
   EXPECT_TRUE(ReportedError(after_bind.diags, kUnit, 2, "3.14.2.2"));
+}
+
+TEST(DesignBuildingBlockParsing, ASlashAfterATimeprecisionRepeatsIt) {
+  for (std::string_view element :
+       {"module", "interface", "program", "package"}) {
+    SCOPED_TRACE(element);
+    auto differing =
+        Parse(std::format("{0} e;\n"
+                          "  timeprecision 1ns;\n"
+                          "  timeunit 1us / 1ps;\n"
+                          "end{0}\n",
+                          element));
+    EXPECT_TRUE(ReportedError(differing.diags,
+                              "timeprecision does not match prior declaration",
+                              3, "3.14.2.2"));
+    auto pair =
+        Parse(std::format("{0} e;\n"
+                          "  timeprecision 1ps;\n"
+                          "  timeunit 1us;\n"
+                          "end{0}\n",
+                          element));
+    EXPECT_FALSE(pair.has_errors);
+  }
+}
+
+TEST(DesignBuildingBlockParsing, AHeadersImportIsNoEarlierItem) {
+  for (std::string_view element : {"module", "interface", "program"}) {
+    for (std::string_view first :
+         {"timeunit 1ns;", "timeprecision 1ps;", "timeunit 1ns / 1ps;",
+          "timeunit 1ns; timeprecision 1ps;",
+          "timeprecision 1ps; timeunit 1ns;"}) {
+      SCOPED_TRACE(first);
+      auto r =
+          Parse(std::format("package p;\n"
+                            "endpackage\n"
+                            "{0} e import p::*; (input logic c);\n"
+                            "  {1}\n"
+                            "end{0}\n",
+                            element, first));
+      EXPECT_FALSE(r.has_errors) << element;
+    }
+  }
+}
+
+TEST(DesignBuildingBlockParsing, ABodysImportIsAnEarlierItem) {
+  for (std::string_view element : {"module", "interface", "program"}) {
+    for (std::string_view item : {"import p::*;", "logic v;"}) {
+      SCOPED_TRACE(item);
+      auto r =
+          Parse(std::format("package p;\n"
+                            "endpackage\n"
+                            "{0} e import p::*; (input logic c);\n"
+                            "  {1}\n"
+                            "  timeunit 1ns / 1ps;\n"
+                            "end{0}\n",
+                            element, item));
+      EXPECT_TRUE(ReportedError(r.diags,
+                                "timeunit as a later item requires a matching "
+                                "prior declaration in the same time scope",
+                                5, "3.14.2.2"))
+          << element;
+      EXPECT_TRUE(ReportedError(r.diags,
+                                "timeprecision as a later item requires a "
+                                "matching prior declaration in the same time "
+                                "scope",
+                                5, "3.14.2.2"))
+          << element;
+    }
+  }
+}
+
+TEST(DesignBuildingBlockParsing, ALateTimeprecisionOfAPackageIsRejected) {
+  auto r = Parse(
+      "package p;\n"
+      "  parameter int P = 1;\n"
+      "  timeprecision 1ps;\n"
+      "endpackage\n");
+  EXPECT_TRUE(ReportedError(r.diags,
+                            "timeprecision as a later item requires a matching "
+                            "prior declaration in the same time scope",
+                            3, "3.14.2.2"));
+}
+
+TEST(DesignBuildingBlockParsing, ATimeprecisionIsNoTimeunitToRepeat) {
+  auto r = Parse(
+      "package p;\n"
+      "  timeprecision 1ps;\n"
+      "  parameter int P = 1;\n"
+      "  timeunit 1ns;\n"
+      "endpackage\n");
+  EXPECT_TRUE(ReportedError(r.diags,
+                            "timeunit as a later item requires a matching "
+                            "prior declaration in the same time scope",
+                            4, "3.14.2.2"));
+}
+
+TEST(DesignBuildingBlockParsing, ASlashFormIsRepeatedInAPackage) {
+  auto r = Parse(
+      "package p;\n"
+      "  timeunit 1ns / 1ps;\n"
+      "  parameter int P = 1;\n"
+      "  timeunit 1ns / 1ps;\n"
+      "endpackage\n");
+  EXPECT_FALSE(r.has_errors);
+  ASSERT_EQ(r.cu->packages.size(), 1u);
+  EXPECT_EQ(r.cu->packages[0]->time_unit, TimeUnit::kNs);
+  EXPECT_EQ(r.cu->packages[0]->time_prec, TimeUnit::kPs);
 }
 
 }  // namespace
