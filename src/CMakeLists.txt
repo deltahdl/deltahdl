@@ -454,6 +454,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/lowerer_package_type.cpp
     simulator/lowerer_sequence_monitors.cpp
     simulator/expect_statement.cpp
+    simulator/expression_watch.cpp
     simulator/procedural_assertion.cpp
     simulator/property_attempts.cpp
     simulator/property_instance_lookup.cpp

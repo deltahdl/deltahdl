@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -8,10 +9,10 @@
 #include "common/arena.h"
 #include "common/packed_range.h"
 #include "common/types.h"
-#include "elaborator/sensitivity.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
 #include "simulator/evaluation.h"
+#include "simulator/expression_watch.h"
 #include "simulator/net.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
@@ -25,52 +26,11 @@
 
 namespace delta {
 
-static void CollectExprVars(const Expr* expr, SimContext& ctx,
-                            std::vector<Variable*>& vars) {
-  if (!expr) return;
-  if (expr->kind == ExprKind::kIdentifier) {
-    auto* var = ctx.FindVariable(expr->text);
-    if (var) vars.push_back(var);
-    return;
-  }
-  std::string dotted;
-  if (expr->kind == ExprKind::kMemberAccess && DottedNamePath(expr, dotted)) {
-    if (auto* var = ctx.FindVariable(dotted)) {
-      vars.push_back(var);
-      return;
-    }
-  }
-  CollectExprVars(expr->lhs, ctx, vars);
-  CollectExprVars(expr->rhs, ctx, vars);
-  CollectExprVars(expr->condition, ctx, vars);
-  CollectExprVars(expr->true_expr, ctx, vars);
-  CollectExprVars(expr->false_expr, ctx, vars);
-  CollectExprVars(expr->base, ctx, vars);
-  CollectExprVars(expr->index, ctx, vars);
-  CollectExprVars(expr->index_end, ctx, vars);
-  CollectExprVars(expr->with_expr, ctx, vars);
-  CollectExprVars(expr->stream_range, ctx, vars);
-  CollectExprVars(expr->repeat_count, ctx, vars);
-  for (auto* e : expr->elements) CollectExprVars(e, ctx, vars);
-  for (auto* a : expr->args) CollectExprVars(a, ctx, vars);
-}
-
-static std::vector<Variable*> CollectDistinctRhsVars(const Expr* rhs,
-                                                     SimContext& ctx,
-                                                     Variable* self) {
-  std::vector<Variable*> rhs_vars;
-  CollectExprVars(rhs, ctx, rhs_vars);
-  std::sort(rhs_vars.begin(), rhs_vars.end());
-  rhs_vars.erase(std::unique(rhs_vars.begin(), rhs_vars.end()), rhs_vars.end());
-  rhs_vars.erase(std::remove(rhs_vars.begin(), rhs_vars.end(), self),
-                 rhs_vars.end());
-  return rhs_vars;
-}
-
 struct RhsWatcherSpec {
   std::function<bool()> still_valid;
   bool forced = false;
   Net* net = nullptr;
+  std::shared_ptr<Logic4Snapshot> last_rhs;
   ProcContAssignWindow window;
 };
 
@@ -100,8 +60,10 @@ static void WriteOwnedBits(Variable* var, const Logic4Vec& val,
 
 static void RecomputeRhsInto(Variable* var, const Expr* rhs, SimContext& ctx,
                              Arena& arena, const RhsWatcherSpec& spec) {
-  auto new_val = EvalExpr(rhs, ctx, arena, spec.window.rhs_width);
-  WriteOwnedBits(var, new_val, spec, arena);
+  const Logic4Vec kNow = EvalExpr(rhs, ctx, arena, spec.window.rhs_width);
+  if (spec.last_rhs->Get().SameValueAs(kNow)) return;
+  spec.last_rhs->Capture(kNow);
+  WriteOwnedBits(var, kNow, spec, arena);
   var->NotifyWatchers();
 }
 
@@ -109,14 +71,12 @@ static void InstallRhsWatchers(Variable* var, const Expr* rhs, SimContext& ctx,
                                Arena& arena, const RhsWatcherSpec& spec) {
   auto* ctx_ptr = &ctx;
   auto* arena_ptr = &arena;
-  for (auto* rhs_var : CollectDistinctRhsVars(rhs, ctx, var)) {
-    rhs_var->AddWatcher([var, rhs, ctx_ptr, arena_ptr, spec]() {
-      if (!spec.still_valid()) return true;
-      RecomputeRhsInto(var, rhs, *ctx_ptr, *arena_ptr, spec);
-      if (spec.net != nullptr) spec.net->Resolve(*arena_ptr);
-      return false;
-    });
-  }
+  WatchReadsOf(rhs, var, ctx, [var, rhs, ctx_ptr, arena_ptr, spec]() {
+    if (!spec.still_valid()) return true;
+    RecomputeRhsInto(var, rhs, *ctx_ptr, *arena_ptr, spec);
+    if (spec.net != nullptr) spec.net->Resolve(*arena_ptr);
+    return false;
+  });
 }
 
 static bool WindowsOverlap(const ProcContAssignWindow& a,
@@ -138,6 +98,8 @@ static void InstallForcedValueWatcher(Variable* var, const Expr* rhs,
                                       RhsWatcherSpec spec) {
   spec.forced = true;
   auto rhs_val = EvalExpr(rhs, ctx, arena, spec.window.rhs_width);
+  spec.last_rhs = std::make_shared<Logic4Snapshot>();
+  spec.last_rhs->Capture(rhs_val);
   var->is_forced = true;
   std::erase_if(var->held_parts, [&spec](const Variable::HeldPart& part) {
     return WindowsOverlap(part.window, spec.window);

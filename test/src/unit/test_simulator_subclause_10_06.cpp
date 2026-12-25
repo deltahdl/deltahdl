@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
 
 #include "fixture_simulator.h"
@@ -216,6 +217,170 @@ TEST(ProceduralContinuousAssignSim,
                        "module t; I u(); p q(); endmodule\n",
                        f),
             "P 1\nP 0\nI 1\nI 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ProceduralContinuousAssignSim, ForceAndAssignFollowTheElementsTheyRead) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  int a [2] = '{1, 2};\n"
+          "  int m [2][2] = '{'{1, 2}, '{3, 4}};\n"
+          "  int i;\n"
+          "  int fc, fv, fm, ac, av;\n"
+          "  task show;\n"
+          "    #1 $display(\"%0d %0d %0d %0d %0d\", fc, fv, fm, ac, av);\n"
+          "  endtask\n"
+          "  initial begin\n"
+          "    force fc = a[0];\n"
+          "    force fv = a[i];\n"
+          "    force fm = m[1][0];\n"
+          "    assign ac = a[0] + 10;\n"
+          "    assign av = a[i] + 10;\n"
+          "    show();\n"
+          "    a[0] = 5; m[1][0] = 7;\n"
+          "    show();\n"
+          "    i = 1;\n"
+          "    show();\n"
+          "    a[1] = 9;\n"
+          "    show();\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1 1 3 11 11\n5 5 7 15 15\n5 2 7 15 12\n5 9 7 15 19\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ProceduralContinuousAssignSim,
+     ForceFollowsAMemberOfAnElementAndAWholeArray) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  struct { int x; int y; } s [2];\n"
+                       "  int a [2] = '{1, 2};\n"
+                       "  int member, total;\n"
+                       "  initial begin\n"
+                       "    s[1].x = 3;\n"
+                       "    force member = s[1].x;\n"
+                       "    force total = a.sum();\n"
+                       "    #1 $display(\"%0d %0d\", member, total);\n"
+                       "    s[1].x = 8; a[1] = 20;\n"
+                       "    #1 $display(\"%0d %0d\", member, total);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "3 3\n8 21\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ProceduralContinuousAssignSim,
+     ForceFollowsWhatAPackageAClassAndAnInstanceHold) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pk; int v = 1; endpackage\n"
+                       "class C; static int v = 2; endclass\n"
+                       "module sub; int a [2] = '{3, 4}; endmodule\n"
+                       "module t;\n"
+                       "  sub u();\n"
+                       "  int p, c, e;\n"
+                       "  initial begin\n"
+                       "    force p = pk::v;\n"
+                       "    force c = C::v;\n"
+                       "    force e = u.a[1];\n"
+                       "    #1 $display(\"%0d %0d %0d\", p, c, e);\n"
+                       "    pk::v = 5; C::v = 6; u.a[1] = 7;\n"
+                       "    #1 $display(\"%0d %0d %0d\", p, c, e);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 2 4\n5 6 7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ProceduralContinuousAssignSim, ForceFollowsWhatItReadsUnderTwoNames) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C; static int v = 2; endclass\n"
+                       "class D extends C; endclass\n"
+                       "module t;\n"
+                       "  int a [2] = '{1, 2};\n"
+                       "  int e, c;\n"
+                       "  initial begin\n"
+                       "    force e = a[0] + $root.t.a[0];\n"
+                       "    force c = C::v + D::v;\n"
+                       "    #1 $display(\"%0d %0d\", e, c);\n"
+                       "    a[0] = 5; D::v = 6;\n"
+                       "    #1 $display(\"%0d %0d\", e, c);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 4\n10 12\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ProceduralContinuousAssignSim,
+     ANetAConcatenationAndAnotherElementFollowAnElement) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic [7:0] a [4] = '{8'h12, 8'h34, 8'h56, 8'h78};\n"
+                       "  wire [7:0] n;\n"
+                       "  logic [3:0] hi, lo;\n"
+                       "  initial begin\n"
+                       "    force n = a[2];\n"
+                       "    force {hi, lo} = a[3];\n"
+                       "    force a[0] = a[2];\n"
+                       "    force a[1] = a[3];\n"
+                       "    #1 $display(\"%h %h %h %h %h\", n, hi, lo, a[0], "
+                       "a[1]);\n"
+                       "    a[2] = 8'h9a; a[3] = 8'hbc;\n"
+                       "    #1 $display(\"%h %h %h %h %h\", n, hi, lo, a[0], "
+                       "a[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "56 7 8 56 78\n9a b c 9a bc\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ProceduralContinuousAssignSim,
+     ManyElementsForcedFromOthersOfTheirArraySettle) {
+  std::string forces;
+  for (int i = 0; i < 12; ++i) {
+    forces += std::format("    force a[{}] = a[{}];\n", i, i + 12);
+  }
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int a [24];\n"
+                       "  initial begin\n" +
+                           forces +
+                           "    #1;\n"
+                           "    for (int i = 12; i < 24; i++) a[i] = i;\n"
+                           "    #1 $display(\"%0d %0d %0d\", a[0], a[11], "
+                           "a.sum());\n"
+                           "  end\n"
+                           "endmodule\n",
+                       f),
+            "12 23 420\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ProceduralContinuousAssignSim,
+     AnElementNoLongerCountsAfterReleaseAndDeassign) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C; static int v = 2; endclass\n"
+                       "module t;\n"
+                       "  int a [2] = '{1, 2};\n"
+                       "  int x, y, z;\n"
+                       "  initial begin\n"
+                       "    force x = a[0];\n"
+                       "    assign y = a[0];\n"
+                       "    force z = C::v;\n"
+                       "    #1 a[0] = 4; C::v = 5;\n"
+                       "    #1 release x; deassign y; release z;\n"
+                       "    a[0] = 9; C::v = 9;\n"
+                       "    #1 $display(\"%0d %0d %0d\", x, y, z);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "4 4 5\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
