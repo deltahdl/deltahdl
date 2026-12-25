@@ -37,6 +37,8 @@ struct ForeachDim {
 
 std::vector<ForeachDim> DeclaredForeachDims(const Stmt* stmt, SimContext& ctx);
 
+std::vector<ForeachDim> PropertyForeachDims(const Stmt* stmt, SimContext& ctx);
+
 uint32_t ForeachArraySize(std::string_view name, SimContext& ctx);
 
 struct ForeachElementDim {

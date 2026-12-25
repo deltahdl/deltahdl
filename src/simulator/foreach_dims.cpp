@@ -21,7 +21,9 @@
 #include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_class_element_queue.h"
+#include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
+#include "simulator/select_width.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
@@ -106,6 +108,18 @@ std::vector<ForeachDim> DeclaredForeachDims(const Stmt* stmt, SimContext& ctx) {
   } else if (all.empty()) {
     return {};
   }
+  return NamedDims(stmt, all);
+}
+
+std::vector<ForeachDim> PropertyForeachDims(const Stmt* stmt, SimContext& ctx) {
+  const auto kShape = ClassPropertyShape(stmt->expr, ctx);
+  if (!kShape || kShape->unpacked != 0) return {};
+  std::vector<ForeachDim> all;
+  all.reserve(kShape->packed.size() + 1);
+  if (kShape->is_string)
+    all.push_back(DimOfExtent(0, StringMemberLength(stmt->expr, ctx), false));
+  for (const PackedRange& range : kShape->packed)
+    all.push_back(DimOfRange({}, range));
   return NamedDims(stmt, all);
 }
 
@@ -244,18 +258,18 @@ ForeachElement ForeachElementAt(const ForeachElementDim& dim,
 
 static size_t FixedDimsOfElementQueueArray(const Stmt* stmt, SimContext& ctx,
                                            ForeachElementLevels& levels) {
+  ClassArrayRef ref;
+  if (ResolveClassArray(stmt->expr, ctx, ctx.GetArena(), ref)) {
+    if (ref.prop->element_queue == nullptr) return 0;
+    levels.prefix = ClassElementQueuePrefix(ref);
+    levels.class_ref = ref;
+    return std::max<size_t>(ref.prop->dim_sizes.size(), 1);
+  }
   std::string name = GetForeachArrayName(stmt->expr);
   const ArrayInfo* info = ctx.FindArrayInfo(name);
-  if (info != nullptr) {
-    if (!info->elements_are_queues) return 0;
-    levels.prefix = std::move(name);
-    return std::max<size_t>(info->dim_sizes.size(), 1);
-  }
-  ClassArrayRef ref;
-  if (!ClassElementQueueArray(stmt->expr, ctx, ctx.GetArena(), ref)) return 0;
-  levels.prefix = ClassElementQueuePrefix(ref);
-  levels.class_ref = ref;
-  return std::max<size_t>(ref.prop->dim_sizes.size(), 1);
+  if (info == nullptr || !info->elements_are_queues) return 0;
+  levels.prefix = std::move(name);
+  return std::max<size_t>(info->dim_sizes.size(), 1);
 }
 
 ForeachElementLevels ForeachElementLevelsOf(const Stmt* stmt, SimContext& ctx) {

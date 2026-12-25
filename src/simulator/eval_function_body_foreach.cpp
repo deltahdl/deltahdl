@@ -174,6 +174,8 @@ static std::vector<ForeachDim> FuncForeachDims(const Stmt* stmt,
   }
   if (const StructFieldInfo* member = ResolveStructMember(stmt->expr, exec.ctx))
     return StructMemberForeachDims(stmt, *member);
+  std::vector<ForeachDim> property = PropertyForeachDims(stmt, exec.ctx);
+  if (!property.empty()) return property;
   levels = ForeachElementLevelsOf(stmt, exec.ctx);
   ClassArrayRef ref;
   if (ResolveClassArray(stmt->expr, exec.ctx, exec.arena, ref))

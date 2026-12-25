@@ -463,6 +463,10 @@ static ForeachSetup ComputeForeachSetup(const Stmt* stmt, SimContext& ctx,
     setup.lo = ref.lo;
     setup.dims = ClassArrayForeachDims(stmt, ref, ctx);
     setup.levels = ForeachElementLevelsOf(stmt, ctx);
+  } else if (std::vector<ForeachDim> property = PropertyForeachDims(stmt, ctx);
+             !property.empty()) {
+    setup.size = static_cast<uint32_t>(ForeachCombinationCount(property));
+    setup.dims = std::move(property);
   } else {
     setup.size = GetArraySize(stmt, ctx);
     setup.dims = DeclaredForeachDims(stmt, ctx);
