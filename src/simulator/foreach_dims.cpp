@@ -97,7 +97,6 @@ std::vector<ForeachDim> DeclaredForeachDims(const Stmt* stmt, SimContext& ctx) {
   std::vector<ForeachDim> all;
   std::string elem_key = name;
   if (const ArrayInfo* info = ctx.FindArrayInfo(name)) {
-    if (info->is_dynamic) return {};
     AppendUnpackedDims(*info, all, elem_key);
     if (info->elements_are_queues) return NamedDims(stmt, all);
   }
