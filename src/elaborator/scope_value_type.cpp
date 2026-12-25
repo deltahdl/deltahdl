@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <numeric>
 #include <optional>
 #include <span>
 #include <string>
@@ -41,23 +42,18 @@ static uint32_t InferTypeRefExprWidth(const Expr* expr,
       return shape_of(expr->text).value_or(ValueShape{}).width;
     case ExprKind::kIntegerLiteral:
       return ConstLiteralWidth(expr);
-    case ExprKind::kBinary: {
-      uint32_t lw = InferTypeRefExprWidth(expr->lhs, shape_of);
-      uint32_t rw = InferTypeRefExprWidth(expr->rhs, shape_of);
-      return std::max(lw, rw);
-    }
-    case ExprKind::kTernary: {
-      uint32_t tw = InferTypeRefExprWidth(expr->true_expr, shape_of);
-      uint32_t fw = InferTypeRefExprWidth(expr->false_expr, shape_of);
-      return std::max(tw, fw);
-    }
-    case ExprKind::kConcatenation: {
-      uint32_t total = 0;
-      for (const auto* el : expr->elements) {
-        total += InferTypeRefExprWidth(el, shape_of);
-      }
-      return total;
-    }
+    case ExprKind::kBinary:
+      return std::max(InferTypeRefExprWidth(expr->lhs, shape_of),
+                      InferTypeRefExprWidth(expr->rhs, shape_of));
+    case ExprKind::kTernary:
+      return std::max(InferTypeRefExprWidth(expr->true_expr, shape_of),
+                      InferTypeRefExprWidth(expr->false_expr, shape_of));
+    case ExprKind::kConcatenation:
+      return std::accumulate(expr->elements.begin(), expr->elements.end(), 0U,
+                             [&](uint32_t total, const Expr* element) {
+                               return total +
+                                      InferTypeRefExprWidth(element, shape_of);
+                             });
     case ExprKind::kUnary:
       return InferTypeRefExprWidth(expr->lhs, shape_of);
     default:
