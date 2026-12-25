@@ -379,4 +379,22 @@ TEST(FineGrainProcessControlSuspend,
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
+TEST(FineGrainProcessControlHandles, AMethodThroughANullHandleStopsNoProcess) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  process p;\n"
+                       "  int n;\n"
+                       "  initial begin #1 n = 1; #2 n = 2; end\n"
+                       "  initial begin\n"
+                       "    p.suspend();\n"
+                       "    p.kill();\n"
+                       "    p.resume();\n"
+                       "    #2 $display(\"%b %0d\", p == null, n);\n"
+                       "    #2 $display(\"%0d\", n);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 1\n2\n");
+}
+
 }  // namespace
