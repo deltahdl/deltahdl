@@ -124,6 +124,7 @@ TEST(ProcessStdPackageElaborator, ThePrototypeIsWrittenDown) {
               i == 3 ? StdMethodKind::kTask : StdMethodKind::kFunction);
     EXPECT_EQ(MostActualsOf(prototype[i]), (i == 6 || i == 8) ? 1u : 0u);
     EXPECT_EQ(LeastActualsOf(prototype[i]), MostActualsOf(prototype[i]));
+    EXPECT_EQ(prototype[i].is_static, i == 0);
   }
   EXPECT_EQ(prototype[0].return_type, "process");
   EXPECT_EQ(prototype[1].return_type, "state");
@@ -251,6 +252,28 @@ TEST(ProcessStdPackageElaborator, DISABLED_AnActualOfAnotherTypeIsRejected) {
         ReportedError(f.diag.Diagnostics(), "assignment compatible", 7, "13.5"))
         << kCall;
   }
+}
+
+TEST(ProcessStdPackageElaborator, TheProcessTakesNoParameterValue) {
+  ElabFixture f;
+  ElaborateSrc("module m;\n  process #(int) p;\nendmodule\n", f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "class 'process' declares no parameter", 2, "G.6"));
+}
+
+TEST(ProcessStdPackageElaborator, OnlySelfIsCalledThroughTheClassScope) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  process p;\n"
+      "  initial p = process::self();\n"
+      "  initial process::kill();\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), 3));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "cannot reach non-static member 'kill' through", 4,
+                            "8.23"));
 }
 
 }  // namespace

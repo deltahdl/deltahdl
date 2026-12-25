@@ -62,7 +62,9 @@ class ScopedWalk {
 
   virtual void VisitModule(const ModuleDecl&, const NameScope&) {}
 
-  virtual void VisitParameter(const ModuleItem&, const NameScope&) {}
+  virtual void VisitItem(const ModuleItem&, const NameScope&) {}
+
+  virtual void VisitMatchCall(const Expr&) {}
 
   virtual void VisitInstance(const ModuleItem&, const NameScope&) {}
 

@@ -149,8 +149,7 @@ class TypeParameterValueWalk : public ScopedWalk {
     JudgePorts(decl, scope);
   }
 
-  void VisitParameter(const ModuleItem& param,
-                      const NameScope& scope) override {
+  void VisitItem(const ModuleItem& param, const NameScope& scope) override {
     if (param.data_type.kind != DataTypeKind::kVoid) return;
     if (param.typedef_type.kind == DataTypeKind::kImplicit &&
         param.typedef_type.type_ref_expr == nullptr) {

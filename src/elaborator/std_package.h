@@ -51,6 +51,7 @@ struct StdMethodPrototype {
   std::string_view return_type;
   std::vector<StdFormal> formals;
   bool variadic = false;
+  bool is_static = false;
 };
 
 const std::vector<StdMethodPrototype>& SemaphorePrototype();

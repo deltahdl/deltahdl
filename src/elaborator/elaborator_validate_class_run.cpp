@@ -13,6 +13,7 @@
 #include "elaborator/implicit_variable_calls.h"
 #include "elaborator/restricted_function_calls.h"
 #include "elaborator/specparam_uses.h"
+#include "elaborator/std_prototype_calls.h"
 #include "elaborator/type_param_restriction.h"
 #include "elaborator/type_param_scope_prefix.h"
 #include "parser/ast_type.h"
@@ -120,6 +121,7 @@ void ElaboratorClassRules::ValidateClassMethodReads() {
   ReportClassMethodUnresolved(unit_, diag_);
   ReportClassMethodCalls(*unit_, diag_);
   ReportBareCallsAsImplicitVariables(*unit_, diag_);
+  CheckStdPrototypeCalls(*unit_, diag_);
   ValidateUnitClassCallArgs(*unit_, diag_);
 }
 

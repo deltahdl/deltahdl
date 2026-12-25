@@ -34,6 +34,7 @@ struct ScopedValue {
   std::string_view std_class = {};
   std::string_view mode = {};
   const DataType* written = nullptr;
+  bool overridable = false;
 };
 
 enum class SymbolKind : std::uint8_t {
@@ -130,6 +131,19 @@ class ValueScopes {
 
   ScopedValue ValueOf(const Expr& e, const NameScope& scope) const;
 
+  ScopedValue ValueNamed(std::string_view name, const NameScope& scope) const;
+
+  ScopedValue TypeOf(const DataType& type, const NameScope& scope) const;
+
+  ScopedValue TypeNamedBy(const Expr& prefix, const NameScope& scope) const;
+
+  ScopedValue BaseValueOf(const ClassDecl& cls) const;
+
+  ScopedValue StdBaseOf(const ClassDecl& cls, std::string_view method) const;
+
+  const ClassDecl* ClassReachedBy(std::string_view name,
+                                  const NameScope& scope) const;
+
   ValueSymbol SymbolNamedBy(const Expr& e, const NameScope& scope) const;
 
   ConstantKind ConstantNamedBy(const Expr& name, const NameScope& scope) const;
@@ -200,6 +214,9 @@ class ValueScopes {
 
   ScopedValue ResolveName(const DataType& type, const NameScope& where) const;
 
+  ScopedValue TypeOfSymbol(const ValueSymbol& named,
+                           std::string_view written) const;
+
   ScopedValue ValueOfSymbol(const ValueSymbol& symbol) const;
 
   ScopedValue ValueOfIdentifier(const Expr& e, const NameScope& scope) const;
@@ -241,5 +258,7 @@ void DeclareData(std::string_view name, const DataType& type, std::size_t dims,
                  NameScope& scope);
 
 bool IsBuiltinMethodNameWithoutArguments(std::string_view name);
+
+const ClassDecl* EnclosingClass(const NameScope& scope);
 
 }  // namespace delta

@@ -262,7 +262,7 @@ TEST(SemaphoreStdPackageElaborator, TryGetTakesAtMostOneActual) {
 }
 
 TEST(SemaphoreStdPackageElaborator,
-     DISABLED_AnExcessActualIsRejectedInAClassAndAPackage) {
+     AnExcessActualIsRejectedInAClassAndAPackage) {
   EXPECT_TRUE(ElabOk(InAClass("s.put(1);")));
   EXPECT_TRUE(ElabOk(InAPackage("s.put(1);")));
   for (const auto& src :
@@ -286,7 +286,7 @@ TEST(SemaphoreStdPackageElaborator, PutIsAStatement) {
   EXPECT_TRUE(ElabOk(InAPackage("s.put(1);")));
 }
 
-TEST(SemaphoreStdPackageElaborator, DISABLED_PutIsNoOperand) {
+TEST(SemaphoreStdPackageElaborator, PutIsNoOperand) {
   for (const auto& src :
        {InAModule("x = s.put(1);"), InAModule("if (s.put(1)) x = 1;"),
         InAClass("x = s.put(1);"), InAPackage("x = s.put(1);")}) {
@@ -295,7 +295,7 @@ TEST(SemaphoreStdPackageElaborator, DISABLED_PutIsNoOperand) {
   }
 }
 
-TEST(SemaphoreStdPackageElaborator, DISABLED_GetIsNoOperand) {
+TEST(SemaphoreStdPackageElaborator, GetIsNoOperand) {
   EXPECT_TRUE(ElabOk(InAModule("s.get(1);")));
   for (const char* statement : {"x = s.get(1);", "if (s.get(1)) x = 1;"}) {
     ExpectReported(InAModule(statement),
@@ -351,8 +351,7 @@ TEST(SemaphoreStdPackageElaborator, AnActualBoundToKeyCountByNameIsAccepted) {
   }
 }
 
-TEST(SemaphoreStdPackageElaborator,
-     DISABLED_AnActualBoundToAnotherNameIsRejected) {
+TEST(SemaphoreStdPackageElaborator, AnActualBoundToAnotherNameIsRejected) {
   ExpectReported(InAModule("s = new(.count(1));"), "no parameter 'count' in",
                  ".count", "G.3");
   ExpectReported(InAModule("s.put(.count(1));"), "no parameter 'count' in",
@@ -378,7 +377,7 @@ TEST(SemaphoreStdPackageElaborator,
 }
 
 TEST(SemaphoreStdPackageElaborator,
-     DISABLED_AMethodOutsideThePrototypeIsRejectedOutsideAModule) {
+     AMethodOutsideThePrototypeIsRejectedOutsideAModule) {
   const std::string kOfAnObject =
       "class c;\n"
       "  semaphore s;\n"
@@ -400,7 +399,7 @@ TEST(SemaphoreStdPackageElaborator,
 }
 
 TEST(SemaphoreStdPackageElaborator,
-     DISABLED_AMethodOutsideThePrototypeAndTheDerivedClassIsRejected) {
+     AMethodOutsideThePrototypeAndTheDerivedClassIsRejected) {
   const std::string kClass =
       "class d extends semaphore;\n"
       "  function void extra();\n"
@@ -427,7 +426,7 @@ TEST(SemaphoreStdPackageElaborator, ATypeWithoutParameterValuesIsAccepted) {
              "endmodule\n"));
 }
 
-TEST(SemaphoreStdPackageElaborator, DISABLED_ATypeTakesNoParameterValue) {
+TEST(SemaphoreStdPackageElaborator, ATypeTakesNoParameterValue) {
   for (const std::string kDeclaration :
        {"semaphore #(int) s;", "std::semaphore #(int) s;"}) {
     ExpectReported("module m;\n  " + kDeclaration + "\nendmodule\n",
@@ -439,6 +438,131 @@ TEST(SemaphoreStdPackageElaborator, DISABLED_ATypeTakesNoParameterValue) {
       "module m;\n"
       "endmodule\n",
       "class 'semaphore' declares no parameter", "#(int)", "G.3");
+}
+
+void ExpectNotReported(const std::string& src, std::string_view message,
+                       std::string_view at, std::string_view subclause) {
+  ElabFixture f;
+  ElaborateSrc(src, f);
+  EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), message,
+                             LineHolding(src, at), subclause))
+      << src;
+}
+
+std::string InADerivedClass(const std::string& statement) {
+  return "typedef struct { int put; int x; } s_t;\n"
+         "class d extends semaphore;\n"
+         "  int x;\n"
+         "  s_t t;\n"
+         "  task f();\n"
+         "    " +
+         statement +
+         "\n"
+         "  endtask\n"
+         "endclass\n"
+         "module m;\n"
+         "endmodule\n";
+}
+
+const char* const kTwoGivenToPut =
+    "method 'put' of class 'semaphore' takes at most 1 argument; 2 given";
+const char* const kPutAsOperand =
+    "void function 'put' used as expression operand";
+
+TEST(SemaphoreStdPackageElaborator, InheritedCallsAreCheckedInADerivedClass) {
+  EXPECT_TRUE(ElabOk(InADerivedClass("put(1); this.put(1); super.put(1);")));
+  for (const char* call :
+       {"put(1, 2);", "this.put(1, 2);", "super.put(1, 2);"}) {
+    ExpectReported(InADerivedClass(call), kTwoGivenToPut, "put(1, 2)", "G.3");
+  }
+  for (const char* use : {"x = put(1);", "x = put;", "x = this.put;"}) {
+    ExpectReported(InADerivedClass(use), kPutAsOperand, "x = ", "13.4.1");
+  }
+  for (const char* use : {"x = get(1);", "x = get;"}) {
+    ExpectReported(InADerivedClass(use), "task 'get' is enabled from a",
+                   "x = ", "13.3");
+  }
+  ExpectNotReported(InADerivedClass("put;"), kPutAsOperand, "put;", "13.4.1");
+}
+
+TEST(SemaphoreStdPackageElaborator, ANearerNameIsNoInheritedMethod) {
+  ExpectNotReported(InADerivedClass("t = '{put: 1, x: 2};"), kPutAsOperand,
+                    "put: 1", "13.4.1");
+  ExpectNotReported(
+      InADerivedClass("begin automatic int put = 1; x = put; end"),
+      kPutAsOperand, "x = put", "13.4.1");
+  ExpectNotReported(
+      "class d extends semaphore;\n"
+      "  function void put(int a, int b);\n"
+      "  endfunction\n"
+      "  function void f();\n"
+      "    put(1, 2);\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module m;\n"
+      "endmodule\n",
+      kTwoGivenToPut, "put(1, 2)", "G.3");
+}
+
+std::string UnderAssertion(const std::string& items) {
+  return "module m;\n"
+         "  logic clk, a;\n"
+         "  semaphore s;\n"
+         "  property p;\n"
+         "    @(posedge clk) a;\n"
+         "  endproperty\n" +
+         items + "endmodule\n";
+}
+
+std::string UnderAMatchItem(const std::string& call) {
+  return UnderAssertion("  sequence q;\n    @(posedge clk) (a, " + call +
+                        ");\n  endsequence\n");
+}
+
+TEST(SemaphoreStdPackageElaborator, AMatchItemEnablesAMethod) {
+  ExpectReported(UnderAMatchItem("s.put(1, 2)"), kTwoGivenToPut, "s.put",
+                 "G.3");
+  ExpectNotReported(UnderAMatchItem("s.put(1)"), kPutAsOperand, "s.put",
+                    "13.4.1");
+}
+
+TEST(SemaphoreStdPackageElaborator, TheActionsOfAnAssertedPropertyAreChecked) {
+  for (const char* item :
+       {"  assert property (p) s.put(1, 2);\n",
+        "  assert property (p) else s.put(1, 2);\n",
+        "  assert property (@(posedge clk) a) else s.put(1, 2);\n"}) {
+    ExpectReported(UnderAssertion(item), kTwoGivenToPut, "s.put", "G.3");
+  }
+}
+
+TEST(SemaphoreStdPackageElaborator, AClassScopeReachesNoMethodOfAnObject) {
+  const char* const kMessage =
+      "cannot reach non-static member 'put' through the class scope operator";
+  const char* const kCall = "semaphore::put(1)";
+  const std::string kOfAMailbox =
+      "class d extends mailbox;\n"
+      "  function void f();\n"
+      "    semaphore::put(1);\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module m;\n"
+      "endmodule\n";
+  for (const auto& src : {InAModule("semaphore::put(1);"),
+                          InAClass("semaphore::put(1);"), kOfAMailbox}) {
+    ExpectReported(src, kMessage, kCall, "8.23");
+  }
+  ExpectNotReported(InADerivedClass("semaphore::put(1);"), kMessage, kCall,
+                    "8.23");
+}
+
+TEST(SemaphoreStdPackageElaborator, ADerivedClassTakesItsOwnParameterValues) {
+  ExpectNotReported(
+      "class d #(type T = int) extends semaphore;\n"
+      "endclass\n"
+      "module m;\n"
+      "  d #(int) s;\n"
+      "endmodule\n",
+      "declares no parameter", "d #(int)", "G.3");
 }
 
 }  // namespace

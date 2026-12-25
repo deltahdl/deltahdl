@@ -118,6 +118,7 @@ TEST(WeakReferenceStdPackageElaborator, ThePrototypeIsWrittenDown) {
   EXPECT_EQ(prototype[3].formals[0].name, "obj");
   for (const StdMethodPrototype& method : prototype) {
     EXPECT_EQ(method.kind, StdMethodKind::kFunction);
+    EXPECT_EQ(method.is_static, method.name == "get_id");
   }
   EXPECT_EQ(&StdClassPrototype(StdPackageMember::kWeakReference), &prototype);
   EXPECT_TRUE(StdClassHasConstructor(StdPackageMember::kWeakReference));
@@ -223,8 +224,7 @@ TEST(WeakReferenceStdPackageElaborator, ClearTakesNoActual) {
                "G.7");
 }
 
-TEST(WeakReferenceStdPackageElaborator,
-     DISABLED_ClearTakesNoActualInAClassOrAPackage) {
+TEST(WeakReferenceStdPackageElaborator, ClearTakesNoActualInAClassOrAPackage) {
   for (const auto& src :
        {WeakMethod("wr.clear();"), WeakPackageFunction("wr.clear();")}) {
     EXPECT_TRUE(ElabOk(src)) << src;
@@ -237,7 +237,7 @@ TEST(WeakReferenceStdPackageElaborator,
       "G.7");
 }
 
-TEST(WeakReferenceStdPackageElaborator, DISABLED_ClearIsNoOperand) {
+TEST(WeakReferenceStdPackageElaborator, ClearIsNoOperand) {
   for (const std::string kUse : {"id = wr.clear();", "if (wr.clear()) ;",
                                  "begin automatic int i = wr.clear(); end"}) {
     ExpectReports(InEveryScope(kUse), "wr.clear",
@@ -262,7 +262,7 @@ TEST(WeakReferenceStdPackageElaborator,
 }
 
 TEST(WeakReferenceStdPackageElaborator,
-     DISABLED_ReferentsAreCountedInAClassAndAPackage) {
+     ReferentsAreCountedInAClassAndAPackage) {
   for (const auto& src :
        {WeakMethod("wr = new(c);"), WeakPackageFunction("wr = new(c);"),
         WeakPackageTask("wr = new(c);")}) {
@@ -298,8 +298,7 @@ TEST(WeakReferenceStdPackageElaborator,
   }
 }
 
-TEST(WeakReferenceStdPackageElaborator,
-     DISABLED_GetTakesNoActualInAClassOrAPackage) {
+TEST(WeakReferenceStdPackageElaborator, GetTakesNoActualInAClassOrAPackage) {
   for (const std::string kUse : {"void'(wr.get(c));", "c = wr.get(c);"}) {
     ExpectReports({WeakMethod(kUse), WeakPackageFunction(kUse)}, "wr.get",
                   "method 'get' of class 'weak_reference' takes at most 0 "
@@ -309,7 +308,7 @@ TEST(WeakReferenceStdPackageElaborator,
 }
 
 TEST(WeakReferenceStdPackageElaborator,
-     DISABLED_AMethodOutsideThePrototypeIsRejectedInAClassAndAPackage) {
+     AMethodOutsideThePrototypeIsRejectedInAClassAndAPackage) {
   ExpectReports({WeakMethod("wr.drop();"), WeakPackageFunction("wr.drop();"),
                  WeakPackageTask("wr.drop();")},
                 "wr.drop", "class 'weak_reference' declares no method 'drop'",
@@ -369,7 +368,7 @@ TEST(WeakReferenceStdPackageElaborator, GetIdTakesAHandleOfTheParameterClass) {
   }
 }
 
-TEST(WeakReferenceStdPackageElaborator, DISABLED_GetIdTakesOneActual) {
+TEST(WeakReferenceStdPackageElaborator, GetIdTakesOneActual) {
   ExpectReports(InEveryScope("id = weak_reference#(C)::get_id();"), "::get_id",
                 "method 'get_id' of class 'weak_reference' takes at least 1 "
                 "argument; 0 given",
@@ -387,8 +386,7 @@ TEST(WeakReferenceStdPackageElaborator,
                 "assignment compatible", "13.5");
 }
 
-TEST(WeakReferenceStdPackageElaborator,
-     DISABLED_OnlyGetIdIsCalledThroughTheClassScope) {
+TEST(WeakReferenceStdPackageElaborator, OnlyGetIdIsCalledThroughTheClassScope) {
   for (const std::string kMethod : {"get", "clear"}) {
     ExpectReports(
         InEveryScope("weak_reference#(C)::" + kMethod + "();"), "::" + kMethod,
@@ -426,8 +424,7 @@ TEST(WeakReferenceStdPackageElaborator, ActualsAreBoundToTheirFormalsNames) {
       "begin static weak_reference #(C) own = new(.referent(c)); end")));
 }
 
-TEST(WeakReferenceStdPackageElaborator,
-     DISABLED_ActualsBoundToOtherNamesAreRejected) {
+TEST(WeakReferenceStdPackageElaborator, ActualsBoundToOtherNamesAreRejected) {
   ExpectReports(InEveryScope("wr = new(.obj(c));"), ".obj",
                 "no parameter 'obj' in", "G.7");
   ExpectReport(
@@ -435,6 +432,42 @@ TEST(WeakReferenceStdPackageElaborator,
       ".obj", "no parameter 'obj' in", "G.7");
   ExpectReports(InEveryScope("id = weak_reference#(C)::get_id(.referent(c));"),
                 ".referent", "no parameter 'referent' in", "G.7");
+}
+
+const char* const kNoReferentGiven =
+    "constructor of class 'weak_reference' takes at least 1 argument; 0 given";
+
+TEST(WeakReferenceStdPackageElaborator, ATypedConstructionNeedsItsReferent) {
+  for (const std::string kCall :
+       {"::new;", "::new();", "::new(.referent());"}) {
+    ExpectReports(InEveryScope("wr = weak_reference#(C)" + kCall), kCall,
+                  kNoReferentGiven, "G.7");
+  }
+}
+
+TEST(WeakReferenceStdPackageElaborator, ASuperConstructionNeedsItsReferent) {
+  for (const std::string kCall : {"super.new;", "super.new();"}) {
+    ExpectReport(
+        "class C;\nendclass\nclass W extends weak_reference#(C);\n"
+        "  function new();\n    " +
+            kCall + "\n  endfunction\nendclass\nmodule m;\nendmodule\n",
+        kCall, kNoReferentGiven, "G.7");
+  }
+}
+
+TEST(WeakReferenceStdPackageElaborator, GetIdThroughAHandleTakesOneActual) {
+  ExpectReports(InEveryScope("id = wr.get_id();"), "wr.get_id",
+                "method 'get_id' of class 'weak_reference' takes at least 1 "
+                "argument; 0 given",
+                "G.7");
+}
+
+TEST(WeakReferenceStdPackageElaborator, AShallowCopyTakesNoReferent) {
+  ElabFixture f;
+  ElaborateSrc(WeakModule("wr = new wr;"), f);
+  for (const auto& d : f.diag.Diagnostics()) {
+    EXPECT_EQ(d.message.find("takes at least"), std::string::npos);
+  }
 }
 
 }  // namespace

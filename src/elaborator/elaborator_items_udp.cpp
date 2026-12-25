@@ -464,7 +464,6 @@ void Elaborator::RunPostItemValidations(const ModuleDecl* decl,
   ValidateTaskCallsInExpressions(decl);
   ValidateBackgroundFuncCallContext(decl);
   ValidateParameterizedMailboxCalls(decl, mod);
-  ValidateStdClassMethodCalls(decl);
   ValidateSequenceEventArgs(decl, mod);
   ValidateHierRefIntoChecker(decl);
   ValidateFreeCheckerVariableAssignments(decl);

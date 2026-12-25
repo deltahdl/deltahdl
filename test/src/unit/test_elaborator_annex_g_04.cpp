@@ -295,7 +295,7 @@ TEST(MailboxStdPackageElaborator, ActualsAreCountedInAProgram) {
                 "G.4");
 }
 
-TEST(MailboxStdPackageElaborator, DISABLED_ActualsAreCountedInEveryScope) {
+TEST(MailboxStdPackageElaborator, ActualsAreCountedInEveryScope) {
   EXPECT_TRUE(ElabOk(ClassCalling("n = mb.num();")));
   EXPECT_TRUE(ElabOk(PackageCalling("n = mb.num();")));
   EXPECT_TRUE(ElabOk(UnitCalling("n = mb.num();")));
@@ -322,7 +322,7 @@ TEST(MailboxStdPackageElaborator, DISABLED_ActualsAreCountedInEveryScope) {
                 "G.4");
 }
 
-TEST(MailboxStdPackageElaborator, DISABLED_ConstructionsAreCountedInAClass) {
+TEST(MailboxStdPackageElaborator, ConstructionsAreCountedInAClass) {
   EXPECT_TRUE(ElabOk(ClassCalling("mb = new(2);")));
   for (const auto& src :
        {ClassCalling("mb = new(1, 2);"), PackageCalling("mb = new(1, 2);")}) {
@@ -377,7 +377,7 @@ TEST(MailboxStdPackageElaborator, ActualsBoundToTheirFormalsNamesAreAccepted) {
   }
 }
 
-TEST(MailboxStdPackageElaborator, DISABLED_ActualsBoundToOtherNamesAreErrors) {
+TEST(MailboxStdPackageElaborator, ActualsBoundToOtherNamesAreErrors) {
   ExpectErrorAt(ModuleCalling("mb = new(.size(3));"), ".size",
                 "no parameter 'size' in", "G.4");
   for (const std::string kMethod : kMessageMethods) {
@@ -386,7 +386,7 @@ TEST(MailboxStdPackageElaborator, DISABLED_ActualsBoundToOtherNamesAreErrors) {
   }
 }
 
-TEST(MailboxStdPackageElaborator, DISABLED_ATaskOfTheMailboxIsNoOperand) {
+TEST(MailboxStdPackageElaborator, ATaskOfTheMailboxIsNoOperand) {
   for (const std::string kMethod : {"put", "get", "peek"}) {
     EXPECT_TRUE(ElabOk(ModuleCalling("n = mb.try_" + kMethod + "(v);")));
     for (const auto& call :
@@ -441,8 +441,7 @@ TEST(MailboxStdPackageElaborator, AnUndeclaredMethodIsRejectedInAProgram) {
                 "class 'mailbox' declares no method 'zap'", "G.4");
 }
 
-TEST(MailboxStdPackageElaborator,
-     DISABLED_AnUndeclaredMethodIsRejectedInEveryScope) {
+TEST(MailboxStdPackageElaborator, AnUndeclaredMethodIsRejectedInEveryScope) {
   for (const auto& src :
        {ClassCalling("mb.zap();"), ClassCalling("this.mb.zap();"),
         PackageCalling("mb.zap();"), UnitCalling("mb.zap();"),
@@ -452,8 +451,7 @@ TEST(MailboxStdPackageElaborator,
   }
 }
 
-TEST(MailboxStdPackageElaborator,
-     DISABLED_AnUndeclaredMethodOfADerivedClassIsRejected) {
+TEST(MailboxStdPackageElaborator, AnUndeclaredMethodOfADerivedClassIsRejected) {
   const std::string kDerived =
       "class mb2 extends mailbox;\n"
       "  function void extra(); endfunction\n"
@@ -474,6 +472,120 @@ TEST(MailboxStdPackageElaborator, AMemberOfAnIntResultIsRejected) {
                   "value that '" +
                       kMethod + "()' returns",
                   "23.7");
+  }
+}
+
+void ExpectNoErrorAt(const std::string& src, std::string_view at,
+                     std::string_view message, std::string_view subclause) {
+  ElabFixture f;
+  ElaborateSrc(src, f);
+  EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), message,
+                             LineHolding(src, at), subclause))
+      << src;
+}
+
+const char* const kOneGivenToNum =
+    "method 'num' of class 'mailbox' takes at most 0 arguments; 1 given";
+
+TEST(MailboxStdPackageElaborator, ACallIsCheckedWhereverAnExpressionStands) {
+  const std::string kHead =
+      "class c;\n  rand int x;\nendclass\n"
+      "module m;\n  logic clk;\n  mailbox mb;\n  mailbox q[$], r[$];\n"
+      "  int x;\n  c o;\n";
+  for (const char* item :
+       {"  assign x = mb.num(1);\n",
+        "  function int f(int n = mb.num(1));\n    return n;\n  endfunction\n",
+        "  assert property (@(posedge clk) mb.num(1) > 0);\n",
+        "  sequence s;\n    @(posedge clk) mb.num(1) > 0;\n  endsequence\n",
+        "  initial void'(o.randomize() with { x < mb.num(1); });\n",
+        "  initial r = q.find with (item.num(1) > 0);\n",
+        "  initial r = q.find(b) with (b.num(1) > 0);\n",
+        "  initial for (int i = mb.num(1); i < 2; i++) ;\n"}) {
+    ExpectErrorAt(kHead + item + "endmodule\n", ".num(1)", kOneGivenToNum,
+                  "G.4");
+  }
+  ExpectErrorAt(
+      "class h;\n  mailbox mb;\n  rand int x;\n"
+      "  constraint k { x < mb.num(1); }\nendclass\nmodule m;\nendmodule\n",
+      ".num(1)", kOneGivenToNum, "G.4");
+}
+
+TEST(MailboxStdPackageElaborator, ATypedConstructionIsCounted) {
+  const char* const kMessage =
+      "constructor of class 'mailbox' takes at most 1 argument; 2 given";
+  for (const std::string kType : {"mailbox #()", "mailbox #(int)"}) {
+    ExpectNoErrorAt(ModuleCalling("pm = " + kType + "::new(2);"), "::new(2)",
+                    kMessage, "G.4");
+    ExpectErrorAt(ModuleCalling("pm = " + kType + "::new(1, 2);"),
+                  "::new(1, 2)", kMessage, "G.4");
+  }
+}
+
+TEST(MailboxStdPackageElaborator, APropertyIsConstructedWithOneBoundAtMost) {
+  ExpectErrorAt(
+      "class h;\n  mailbox mb = new(1, 2);\nendclass\nmodule m;\nendmodule\n",
+      "new(1, 2)",
+      "constructor of class 'mailbox' takes at most 1 argument; 2 given",
+      "G.4");
+}
+
+TEST(MailboxStdPackageElaborator, AnEmptyNamedActualIsNoMessage) {
+  for (const std::string kMethod : kMessageMethods) {
+    ExpectErrorAt(ModuleCalling("mb." + kMethod + "(.message());"), ".message",
+                  "takes at least 1 argument; 0 given", "G.4");
+  }
+}
+
+TEST(MailboxStdPackageElaborator, AnInheritedCallNeedsItsMessage) {
+  const std::string kHead =
+      "class d extends mailbox;\n  int n;\n  task f();\n    ";
+  const std::string kTail = "\n  endtask\nendclass\nmodule m;\nendmodule\n";
+  EXPECT_TRUE(ElabOk(kHead + "n = num();" + kTail));
+  for (const char* use : {"put;", "n = try_put;", "n = try_put();"}) {
+    ExpectErrorAt(kHead + use + kTail, use, "at least 1 argument; 0 given",
+                  "G.4");
+  }
+}
+
+TEST(MailboxStdPackageElaborator, ATypedefOfTheMailboxTakesItsMethods) {
+  const std::string kUnit =
+      "typedef mailbox mb_t;\nclass d extends mb_t;\n"
+      "endclass\nmodule m;\n";
+  for (const char* declared : {"  mb_t h;\n", "  d h;\n",
+                               "  localparam type T = mailbox;\n  T h;\n"}) {
+    ExpectErrorAt(kUnit + declared + "  initial h.zap();\nendmodule\n", "h.zap",
+                  "declares no method 'zap'", "G.4");
+  }
+}
+
+TEST(MailboxStdPackageElaborator, ATypeAnInstanceReplacesIsLeftUnjudged) {
+  for (const std::string kHead :
+       {"module m #(type T = mailbox);\n",
+        "module m;\n  parameter type T = mailbox;\n"}) {
+    ExpectNoErrorAt(kHead + "  T h;\n  initial h.zap();\nendmodule\n", "h.zap",
+                    "declares no method 'zap'", "G.4");
+  }
+}
+
+TEST(MailboxStdPackageElaborator, AMessageNamedByAPathIsSingular) {
+  const std::string kHead =
+      "typedef struct { int a; } s_t;\n"
+      "class h;\n  s_t s;\n  int a[2];\n  int x;\nendclass\n"
+      "module m;\n  mailbox mb = new;\n  h o = new;\n  int q[$];\n"
+      "  initial mb.";
+  for (const std::string kMessage : {"o.s.a", "o.a[1]", "o.x", "q[0]"}) {
+    ExpectNoErrorAt(kHead + "put(" + kMessage + ");\nendmodule\n", "mb.put",
+                    "is of an unpacked aggregate type", "15.4.3");
+  }
+  for (const std::string kMessage : {"o.s", "o.a", "q[0:1]"}) {
+    ExpectErrorAt(kHead + "put(" + kMessage + ");\nendmodule\n", "mb.put",
+                  "message of mailbox method 'put' is of an unpacked aggregate "
+                  "type",
+                  "15.4.3");
+    ExpectErrorAt(kHead + "get(" + kMessage + ");\nendmodule\n", "mb.get",
+                  "message of mailbox method 'get' is of an unpacked aggregate "
+                  "type",
+                  "15.4.5");
   }
 }
 

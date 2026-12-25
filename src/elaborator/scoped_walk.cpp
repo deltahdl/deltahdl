@@ -167,7 +167,10 @@ void ScopedWalk::WalkDelay(const SeqCycleDelay& delay, const NameScope& scope) {
 
 void ScopedWalk::WalkTargets(const std::vector<SeqMatchAssign>& items,
                              const NameScope& scope) {
-  for (const SeqMatchAssign& item : items) WalkExpr(item.target, scope);
+  for (const SeqMatchAssign& item : items) {
+    WalkExpr(item.target, scope);
+    if (item.call != nullptr) VisitMatchCall(*item.call);
+  }
 }
 
 void ScopedWalk::WalkLocals(const std::vector<SeqLocalDecl>& locals,
@@ -286,7 +289,7 @@ void ScopedWalk::WalkStmt(const Stmt* stmt, const NameScope& outer) {
   scopes_.DeclareStmts(stmt->fork_stmts, scope);
   DeclareLoopNames(*stmt, scope);
   if (stmt->kind == StmtKind::kVarDecl) {
-    if (stmt->var_is_param) VisitParameter(*stmt->decl_item, scope);
+    if (stmt->var_is_param) VisitItem(*stmt->decl_item, scope);
     WalkDeclaredType(stmt->var_decl_type, stmt->range.start, scope);
     VisitRanges(stmt->var_unpacked_dims, scope);
   }
@@ -533,7 +536,7 @@ void ScopedWalk::WalkSpecify(const SpecifyItem& item, const NameScope& scope) {
 }
 
 void ScopedWalk::WalkItem(const ModuleItem& item, const NameScope& scope) {
-  VisitParameter(item, scope);
+  VisitItem(item, scope);
   WalkAttributes(item.attrs, scope);
   WalkDeclaredType(item.data_type, item.loc, scope);
   WalkDeclaredType(item.typedef_type, item.loc, scope);
@@ -547,6 +550,10 @@ void ScopedWalk::WalkItem(const ModuleItem& item, const NameScope& scope) {
   WalkExprs(item.alias_nets, scope);
   WalkInstance(item, scope);
   WalkStmt(item.body, scope);
+  if (item.body == nullptr) {
+    WalkStmt(item.assert_pass_stmt, scope);
+    WalkStmt(item.assert_fail_stmt, scope);
+  }
   WalkEvents(item.sensitivity, scope);
   WalkSubroutine(item, scope);
   WalkPropertyOrSequence(item, scope);

@@ -67,6 +67,7 @@ void DeclareBodyParameter(const ModuleItem& param, NameScope& scope) {
     DeclareData(param.name, param.data_type, param.unpacked_dims.size(), scope);
   }
   DeclareParameterValue(param.name, param.init_expr, scope);
+  scope.names[param.name].is_overridable = !param.is_localparam;
 }
 
 void DeclareEnumConstants(const DataType& type, NameScope& scope) {
@@ -445,12 +446,35 @@ const ModuleDecl* ValueScopes::ModuleDeclared(std::string_view name,
   return kFound == module_names_.end() ? nullptr : kFound->second;
 }
 
-const ClassDecl* ValueScopes::BaseOf(const ClassDecl& cls) const {
+ScopedValue ValueScopes::BaseValueOf(const ClassDecl& cls) const {
   DataType base;
   base.kind = DataTypeKind::kNamed;
   base.type_name = cls.base_class;
   base.scope_name = cls.base_class_scope;
-  return Resolve(base, 0, *ClassScope(cls).outer).cls;
+  return Resolve(base, 0, *ClassScope(cls).outer);
+}
+
+const ClassDecl* ValueScopes::BaseOf(const ClassDecl& cls) const {
+  return BaseValueOf(cls).cls;
+}
+
+ScopedValue ValueScopes::StdBaseOf(const ClassDecl& cls,
+                                   std::string_view method) const {
+  ScopedValue at;
+  at.cls = &cls;
+  for (int depth = 0; at.cls != nullptr && depth < kDeepestChain; ++depth) {
+    if (ClassScope(*at.cls).names.contains(method)) return {};
+    at = BaseValueOf(*at.cls);
+  }
+  return at;
+}
+
+const ClassDecl* ValueScopes::ClassReachedBy(std::string_view name,
+                                             const NameScope& scope) const {
+  const NameScope* at = &scope;
+  while (at != nullptr && at->cls == nullptr && FindHere(name, *at) == nullptr)
+    at = at->outer;
+  return at == nullptr ? nullptr : at->cls;
 }
 
 const ValueSymbol* ValueScopes::FindInClass(std::string_view name,
@@ -620,19 +644,42 @@ ValueSymbol ValueScopes::FindQualified(const DataType& type,
 
 ScopedValue ValueScopes::ResolveName(const DataType& type,
                                      const NameScope& where) const {
-  const ValueSymbol kNamed = FindQualified(type, where);
-  ScopedValue value;
-  if (kNamed.kind == SymbolKind::kType) {
-    value = Resolve(*kNamed.type, kNamed.dims, *kNamed.where);
-  } else {
-    value.cls = kNamed.cls;
-    value.inside = ModuleNamed(type.type_name);
-    value.std_class = type.type_name;
-  }
+  ScopedValue value = TypeOfSymbol(FindQualified(type, where), type.type_name);
   if (type.packed_dim_left != nullptr) {
     value.packed += 1 + type.extra_packed_dims.size();
   }
   return value;
+}
+
+ScopedValue ValueScopes::TypeOfSymbol(const ValueSymbol& named,
+                                      std::string_view written) const {
+  ScopedValue value;
+  if (named.kind == SymbolKind::kType) {
+    value = Resolve(*named.type, named.dims, *named.where);
+  } else {
+    value.cls = named.cls;
+    value.inside = ModuleNamed(written);
+    if (named.constant == ConstantKind::kNone) value.std_class = written;
+  }
+  value.overridable |= named.is_overridable;
+  return value;
+}
+
+ScopedValue ValueScopes::TypeOf(const DataType& type,
+                                const NameScope& scope) const {
+  return Resolve(type, 0, scope);
+}
+
+ScopedValue ValueScopes::TypeNamedBy(const Expr& prefix,
+                                     const NameScope& scope) const {
+  const Expr* last =
+      prefix.kind == ExprKind::kMemberAccess ? prefix.rhs : &prefix;
+  return TypeOfSymbol(SymbolNamedBy(prefix, scope), last->text);
+}
+
+ScopedValue ValueScopes::ValueNamed(std::string_view name,
+                                    const NameScope& scope) const {
+  return ValueOfSymbol(Find(name, scope));
 }
 
 ScopedValue ValueScopes::ValueOfSymbol(const ValueSymbol& symbol) const {
@@ -758,6 +805,12 @@ MethodResult EnumMethod(const ScopedValue& receiver, std::string_view name) {
 
 }  // namespace
 
+const ClassDecl* EnclosingClass(const NameScope& scope) {
+  const NameScope* at = &scope;
+  while (at != nullptr && at->cls == nullptr) at = at->outer;
+  return at == nullptr ? nullptr : at->cls;
+}
+
 bool IsBuiltinMethodNameWithoutArguments(std::string_view name) {
   ScopedValue array;
   array.dims = 1;
@@ -795,11 +848,10 @@ ScopedValue ValueScopes::ValueOfIdentifier(const Expr& e,
   if (e.text != "this" && e.text != "super") {
     return ValueOfSymbol(SymbolNamedBy(e, scope));
   }
-  const NameScope* at = &scope;
-  while (at != nullptr && at->cls == nullptr) at = at->outer;
   ScopedValue value;
-  if (at != nullptr) value.cls = e.text == "this" ? at->cls : BaseOf(*at->cls);
-  return value;
+  value.cls = EnclosingClass(scope);
+  return value.cls != nullptr && e.text == "super" ? BaseValueOf(*value.cls)
+                                                   : value;
 }
 
 ScopedValue ValueScopes::ValueOfSelect(const Expr& e,

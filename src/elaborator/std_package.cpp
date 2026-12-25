@@ -82,7 +82,7 @@ const std::vector<StdMethodPrototype>& MailboxPrototype() {
 
 const std::vector<StdMethodPrototype>& ProcessPrototype() {
   static const std::vector<StdMethodPrototype> kPrototype{
-      {"self", StdMethodKind::kFunction, "process", {}},
+      {"self", StdMethodKind::kFunction, "process", {}, false, true},
       {"status", StdMethodKind::kFunction, "state", {}},
       {"kill", StdMethodKind::kFunction, "void", {}},
       {"await", StdMethodKind::kTask, "void", {}},
@@ -130,7 +130,7 @@ const std::vector<StdMethodPrototype>& WeakReferencePrototype() {
       {"new", StdMethodKind::kFunction, "", {{"referent"}}},
       {"get", StdMethodKind::kFunction, "T", {}},
       {"clear", StdMethodKind::kFunction, "void", {}},
-      {"get_id", StdMethodKind::kFunction, "longint", {{"obj"}}},
+      {"get_id", StdMethodKind::kFunction, "longint", {{"obj"}}, false, true},
   };
   return kPrototype;
 }

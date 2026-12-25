@@ -760,8 +760,6 @@ class Elaborator : public ElaboratorClassRules {
   void ValidateParameterizedMailboxCalls(const ModuleDecl* decl,
                                          const RtlirModule* mod);
 
-  void ValidateStdClassMethodCalls(const ModuleDecl* decl);
-
   void ValidateArrayArgTypes(const ModuleDecl* decl);
 
   void TrackEnumVariable(const ModuleItem* item);

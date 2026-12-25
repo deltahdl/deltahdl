@@ -23,7 +23,7 @@ TEST(ClassConstraintElaboration, WeakRefClearCallOk) {
              "endmodule\n"));
 }
 
-TEST(ClassConstraintElaboration, DISABLED_WeakRefClearUsedAsAValueIsReported) {
+TEST(ClassConstraintElaboration, WeakRefClearUsedAsAValueIsReported) {
   {
     ElabFixture f;
     ElaborateSrc(

@@ -1,0 +1,383 @@
+#include "elaborator/std_prototype_calls.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <format>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <unordered_set>
+#include <vector>
+
+#include "common/diagnostic.h"
+#include "common/source_loc.h"
+#include "elaborator/aggregate_shape.h"
+#include "elaborator/scoped_walk.h"
+#include "elaborator/std_package.h"
+#include "elaborator/value_scopes.h"
+#include "parser/ast_class.h"
+#include "parser/ast_expr.h"
+#include "parser/ast_module.h"
+#include "parser/ast_stmt.h"
+#include "parser/ast_type.h"
+
+namespace delta {
+
+namespace {
+
+struct StdReceiver {
+  StdPackageMember member = StdPackageMember::kSemaphore;
+  const ClassDecl* derived = nullptr;
+
+  std::string_view ClassName() const {
+    return derived != nullptr ? derived->name : StdPackageMemberName(member);
+  }
+};
+
+struct CheckedMethod {
+  const StdMethodPrototype& prototype;
+  std::string what;
+  std::string_view subclause;
+};
+
+struct StdCall {
+  const Expr& method;
+  const Expr& call;
+  bool enabled = false;
+
+  bool IsAccess() const { return method.kind == ExprKind::kMemberAccess; }
+
+  bool IsRead() const { return &method == &call && !enabled; }
+
+  std::string_view Name() const {
+    return IsAccess() ? method.rhs->text : method.text;
+  }
+};
+
+struct ClassBuiltinMethod {
+  StdMethodPrototype prototype;
+  std::string_view subclause;
+};
+
+const ClassBuiltinMethod* ClassBuiltinMethodNamed(std::string_view name) {
+  static const std::vector<ClassBuiltinMethod> kMethods{
+      {{"randomize", StdMethodKind::kFunction, "int", {}, true}, "18.6.1"},
+      {{"pre_randomize", StdMethodKind::kFunction, "void", {}}, "18.6.2"},
+      {{"post_randomize", StdMethodKind::kFunction, "void", {}}, "18.6.2"},
+      {{"rand_mode", StdMethodKind::kFunction, "void", {{"on_off"}}}, "18.8"},
+      {{"constraint_mode", StdMethodKind::kFunction, "void", {{"on_off"}}},
+       "18.9"},
+      {{"srandom", StdMethodKind::kFunction, "void", {{"seed"}}}, "18.13.3"},
+      {{"get_randstate", StdMethodKind::kFunction, "string", {}}, "18.13.4"},
+      {{"set_randstate", StdMethodKind::kFunction, "void", {{"state"}}},
+       "18.13.5"},
+  };
+  const auto kFound = std::ranges::find(
+      kMethods, name,
+      [](const ClassBuiltinMethod& m) { return m.prototype.name; });
+  return kFound == kMethods.end() ? nullptr : &*kFound;
+}
+
+std::string_view MailboxMessageSubclause(std::string_view method) {
+  if (method == "put") return "15.4.3";
+  if (method == "try_put") return "15.4.4";
+  if (method == "get") return "15.4.5";
+  if (method == "try_get") return "15.4.6";
+  if (method == "peek") return "15.4.7";
+  return "15.4.8";
+}
+
+bool IsConstruction(const Expr* init) {
+  return init != nullptr && init->kind == ExprKind::kCall &&
+         init->text == "new" && init->lhs == nullptr;
+}
+
+bool NamesStorage(const Expr& e) {
+  return e.kind == ExprKind::kIdentifier || e.kind == ExprKind::kSelect ||
+         e.kind == ExprKind::kMemberAccess;
+}
+
+bool IsLeftHandExpr(const Expr* e) {
+  return e->kind == ExprKind::kConcatenation
+             ? std::ranges::all_of(e->elements, IsLeftHandExpr)
+             : NamesStorage(*e);
+}
+
+const Expr* EnabledBy(const Stmt& s) {
+  if (s.kind != StmtKind::kExprStmt) return nullptr;
+  const Expr* call = SubroutineCallOfStmt(&s);
+  return call == nullptr ? s.expr : call;
+}
+
+class StdPrototypeWalk : public ScopedWalk {
+ public:
+  StdPrototypeWalk(const CompilationUnit& unit, DiagEngine& diag)
+      : ScopedWalk(unit), diag_(diag) {}
+
+ private:
+  void VisitItem(const ModuleItem& item, const NameScope& scope) override {
+    CheckInitializer(item.name, item.init_expr, scope);
+  }
+
+  void VisitClass(const ClassDecl& cls, const NameScope& scope) override {
+    if (!cls.base_class_type_params.empty()) {
+      CheckTakesParameters(Scopes().BaseValueOf(cls), cls.range.start);
+    }
+    for (const ClassMember* member : cls.members) {
+      CheckInitializer(member->name, member->init_expr, scope);
+    }
+  }
+
+  void VisitType(const DataType& type, SourceLoc loc,
+                 const NameScope& scope) override {
+    if (!type.type_params.empty()) {
+      CheckTakesParameters(Scopes().TypeOf(type, scope), loc);
+    }
+  }
+
+  void VisitStmt(const Stmt& s, const NameScope& scope) override {
+    CheckInitializer(s.var_name, s.var_init, scope);
+    if (IsConstruction(s.rhs)) {
+      CheckConstruction(Scopes().ValueOf(*s.lhs, scope), *s.rhs);
+    }
+    enabled_.insert(EnabledBy(s));
+  }
+
+  void VisitMatchCall(const Expr& call) override { enabled_.insert(&call); }
+
+  void VisitExpr(const Expr& e, const NameScope& scope) override {
+    const bool kEnabled = enabled_.erase(&e) != 0;
+    const bool kPart = parts_.erase(&e) != 0;
+    parts_.insert(e.pattern_keys.begin(), e.pattern_keys.end());
+    if (e.kind == ExprKind::kMemberAccess) parts_.insert(e.rhs);
+    const bool kName =
+        e.kind == ExprKind::kIdentifier || e.kind == ExprKind::kMemberAccess;
+    const bool kCalls = e.kind == ExprKind::kCall && e.text != "new";
+    const Expr* method = kCalls ? e.lhs : nullptr;
+    if (method != nullptr) {
+      parts_.insert(method);
+      CheckCall({.method = *method, .call = e, .enabled = kEnabled}, scope);
+    } else if (kName && !kPart) {
+      CheckCall({.method = e, .call = e, .enabled = kEnabled}, scope);
+    }
+  }
+
+  void CheckInitializer(std::string_view name, const Expr* init,
+                        const NameScope& scope) {
+    if (!IsConstruction(init)) return;
+    CheckConstruction(Scopes().ValueNamed(name, scope), *init);
+  }
+
+  void CheckTakesParameters(const ScopedValue& named, SourceLoc loc) {
+    const std::optional<StdReceiver> kReceiver = ReceiverOf(named, {});
+    if (!kReceiver || kReceiver->derived != nullptr) return;
+    const StdPackageMember kMember = kReceiver->member;
+    if (kMember != StdPackageMember::kSemaphore &&
+        kMember != StdPackageMember::kProcess) {
+      return;
+    }
+    diag_.ErrorOnce(loc,
+                    std::format("class '{}' declares no parameter",
+                                StdPackageMemberName(kMember)),
+                    Subclause(PrototypeSubclauseOfStdPackageMember(kMember)));
+  }
+
+  std::optional<StdReceiver> ReceiverOf(const ScopedValue& held,
+                                        std::string_view method) const {
+    if (held.dims != 0 || held.overridable) return std::nullopt;
+    const std::string_view kStdClass =
+        held.cls == nullptr ? held.std_class
+                            : Scopes().StdBaseOf(*held.cls, method).std_class;
+    const std::optional<StdPackageMember> kMember =
+        StdPackageMemberNamed(kStdClass);
+    if (!kMember) return std::nullopt;
+    return StdReceiver{.member = *kMember, .derived = held.cls};
+  }
+
+  ScopedValue HolderOf(const Expr& method, const NameScope& scope) const {
+    if (method.kind == ExprKind::kMemberAccess) {
+      return method.is_scope_resolution
+                 ? Scopes().TypeNamedBy(*method.lhs, scope)
+                 : Scopes().ValueOf(*method.lhs, scope);
+    }
+    ScopedValue object;
+    if (method.scope_prefix.empty()) {
+      object.cls = Scopes().ClassReachedBy(method.text, scope);
+    }
+    return object;
+  }
+
+  void CheckCall(const StdCall& made, const NameScope& scope) {
+    const ScopedValue kHeld = HolderOf(made.method, scope);
+    if (made.Name() == "new") {
+      CheckConstruction(kHeld, made.call);
+      return;
+    }
+    const std::optional<StdReceiver> kReceiver = ReceiverOf(kHeld, made.Name());
+    if (!kReceiver) return;
+    const StdMethodPrototype* prototype =
+        StdMethodNamed(kReceiver->member, made.Name());
+    if (prototype != nullptr) {
+      CheckReached(made, *prototype, *kReceiver, scope);
+      CheckOperand(made, *prototype);
+      CheckPrototype(made.call, *prototype, *kReceiver, scope);
+    } else if (made.IsAccess() && !made.IsRead()) {
+      CheckInherited(made, *kReceiver);
+    }
+  }
+
+  void CheckReached(const StdCall& made, const StdMethodPrototype& prototype,
+                    const StdReceiver& receiver, const NameScope& scope) {
+    if (!made.method.is_scope_resolution || prototype.is_static ||
+        ExtendsWithin(receiver.member, scope)) {
+      return;
+    }
+    diag_.ErrorOnce(
+        made.method.rhs->range.start,
+        std::format("cannot reach non-static member '{}' through the class "
+                    "scope operator from outside its class",
+                    prototype.name),
+        Subclause("8.23"));
+  }
+
+  bool ExtendsWithin(StdPackageMember member, const NameScope& scope) const {
+    ScopedValue object;
+    object.cls = EnclosingClass(scope);
+    const std::optional<StdReceiver> kReceiver = ReceiverOf(object, {});
+    return kReceiver && kReceiver->member == member;
+  }
+
+  void CheckOperand(const StdCall& made, const StdMethodPrototype& prototype) {
+    if (made.enabled) return;
+    const SourceLoc kLoc = made.call.range.start;
+    if (prototype.kind == StdMethodKind::kTask) {
+      diag_.ErrorOnce(kLoc,
+                      std::format("task '{}' is enabled from a statement and "
+                                  "cannot be an operand of an expression",
+                                  prototype.name),
+                      Subclause("13.3"));
+    } else if (prototype.return_type == "void") {
+      diag_.ErrorOnce(
+          kLoc,
+          std::format("void function '{}' used as expression operand",
+                      prototype.name),
+          Subclause("13.4.1"));
+    }
+  }
+
+  void CheckPrototype(const Expr& call, const StdMethodPrototype& prototype,
+                      const StdReceiver& receiver, const NameScope& scope) {
+    const bool kFits = CheckActuals(
+        call,
+        {.prototype = prototype,
+         .what = std::format("method '{}' of class '{}'", prototype.name,
+                             StdPackageMemberName(receiver.member)),
+         .subclause = PrototypeSubclauseOfStdPackageMember(receiver.member)});
+    if (kFits && receiver.member == StdPackageMember::kMailbox &&
+        !prototype.formals.empty()) {
+      CheckMailboxMessage(*call.args[0], prototype, scope);
+    }
+  }
+
+  void CheckInherited(const StdCall& made, const StdReceiver& receiver) {
+    const ClassBuiltinMethod* builtin = ClassBuiltinMethodNamed(made.Name());
+    if (builtin == nullptr) {
+      diag_.ErrorOnce(
+          made.call.range.start,
+          std::format("class '{}' declares no method '{}'",
+                      receiver.ClassName(), made.Name()),
+          Subclause(PrototypeSubclauseOfStdPackageMember(receiver.member)));
+    } else if (!builtin->prototype.variadic) {
+      CheckActuals(made.call,
+                   {.prototype = builtin->prototype,
+                    .what = std::format("method '{}' of class '{}'",
+                                        made.Name(), receiver.ClassName()),
+                    .subclause = builtin->subclause});
+    }
+  }
+
+  void CheckConstruction(const ScopedValue& held, const Expr& init) {
+    const std::optional<StdReceiver> kReceiver = ReceiverOf(held, "new");
+    if (!kReceiver || kReceiver->derived != nullptr) return;
+    const StdPackageMember kMember = kReceiver->member;
+    const StdMethodPrototype* constructor = StdMethodNamed(kMember, "new");
+    if (constructor == nullptr) return;
+    CheckActuals(init,
+                 {.prototype = *constructor,
+                  .what = std::format("constructor of class '{}'",
+                                      StdPackageMemberName(kMember)),
+                  .subclause = PrototypeSubclauseOfStdPackageMember(kMember)});
+  }
+
+  bool CheckActuals(const Expr& call, const CheckedMethod& method) {
+    return CheckActualCount(call, method) && CheckActualNames(call, method);
+  }
+
+  bool CheckActualCount(const Expr& call, const CheckedMethod& method) {
+    const std::size_t kLeast = LeastActualsOf(method.prototype);
+    const std::size_t kMost = MostActualsOf(method.prototype);
+    const bool kTooMany = call.args.size() > kMost;
+    const auto kWritten = static_cast<std::size_t>(std::ranges::count_if(
+        call.args, [](const Expr* actual) { return actual != nullptr; }));
+    if (!kTooMany && kWritten >= kLeast) return true;
+    const std::size_t kBound = kTooMany ? kMost : kLeast;
+    diag_.ErrorOnce(
+        call.range.start,
+        std::format("{} takes at {} {} argument{}; {} given", method.what,
+                    kTooMany ? "most" : "least", kBound, kBound == 1 ? "" : "s",
+                    kTooMany ? call.args.size() : kWritten),
+        Subclause(method.subclause));
+    return false;
+  }
+
+  bool CheckActualNames(const Expr& call, const CheckedMethod& method) {
+    if (call.arg_names.empty() ||
+        std::ranges::contains(method.prototype.formals, call.arg_names.front(),
+                              &StdFormal::name)) {
+      return true;
+    }
+    diag_.ErrorOnce(call.range.start,
+                    std::format("no parameter '{}' in '{}'",
+                                call.arg_names.front(), method.prototype.name),
+                    Subclause(method.subclause));
+    return false;
+  }
+
+  void CheckMailboxMessage(const Expr& message,
+                           const StdMethodPrototype& method,
+                           const NameScope& scope) {
+    const Subclause kSubclause(MailboxMessageSubclause(method.name));
+    if (method.formals[0].by_reference && !IsLeftHandExpr(&message)) {
+      diag_.ErrorOnce(message.range.start,
+                      std::format("message of mailbox method '{}' is not a "
+                                  "valid left-hand expression",
+                                  method.name),
+                      kSubclause);
+    }
+    if (NamesStorage(message) && IsAggregate(message, scope)) {
+      diag_.ErrorOnce(message.range.start,
+                      std::format("message of mailbox method '{}' is of an "
+                                  "unpacked aggregate type; a mailbox message "
+                                  "is singular",
+                                  method.name),
+                      kSubclause);
+    }
+  }
+
+  bool IsAggregate(const Expr& message, const NameScope& scope) const {
+    const ScopedValue kValue = Scopes().ValueOf(message, scope);
+    return kValue.dims != 0 || IsUnpackedAggregate(kValue.written);
+  }
+
+  DiagEngine& diag_;
+  std::unordered_set<const Expr*> enabled_;
+  std::unordered_set<const Expr*> parts_;
+};
+
+}  // namespace
+
+void CheckStdPrototypeCalls(const CompilationUnit& unit, DiagEngine& diag) {
+  StdPrototypeWalk(unit, diag).WalkUnit(unit);
+}
+
+}  // namespace delta
