@@ -6,7 +6,9 @@ description: >-
   before /usr/bin, so that only the tools named shadow the system's. Ubuntu's
   own archive trails upstream releases, and every tool deltahdl.yml uses is
   its newest release; Homebrew updates itself before installing, so the
-  formulae are the newest it knows of.
+  formulae are the newest it knows of. The install is retried so that a
+  runner which cannot reach Homebrew's servers for a moment does not take a
+  whole matrix red.
 inputs:
   formulae:
     description: Space-separated Homebrew formula names.
@@ -19,7 +21,23 @@ runs:
       name: Install the formulae and link their executables
       run: |
         brew=/home/linuxbrew/.linuxbrew/bin/brew
-        "${brew}" install ${INPUT_FORMULAE}
+        install_formulae() {
+          local n
+          for n in 1 2 3 4 5; do
+            if timeout -k 30 600 "${brew}" install ${INPUT_FORMULAE}; then
+              return 0
+            fi
+            if [ "${n}" -lt 5 ]; then
+              echo "::warning::brew install ${INPUT_FORMULAE} failed or" \
+                "stalled (attempt ${n}); retrying in $((n * 5))s"
+              sleep $((n * 5))
+            fi
+          done
+          echo "::error::brew install ${INPUT_FORMULAE} failed after 5" \
+            "attempts"
+          return 1
+        }
+        install_formulae
         for formula in ${INPUT_FORMULAE}; do
           "${brew}" list --versions "${formula}"
           prefix=$("${brew}" --prefix "${formula}")
