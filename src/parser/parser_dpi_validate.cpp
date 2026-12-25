@@ -121,7 +121,7 @@ void ValidateDpiImportFormalTypes(DiagEngine& diag, const ModuleItem* item) {
                                arg.name),
                    Subclause("35.5.6"));
         break;
-      case DpiFormalTypeVerdict::kPermitted:
+      default:
         break;
     }
   }

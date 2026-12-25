@@ -160,6 +160,38 @@ TEST_F(DpiParseTest, DpiImportPackedUnionArgAccepted) {
   EXPECT_FALSE(diag_.HasErrors());
 }
 
+TEST_F(DpiParseTest, ATaggedPackedUnionWithAVoidMemberIsAccepted) {
+  auto* unit = Parse(
+      "module m;\n"
+      "  import \"DPI-C\" function void f(\n"
+      "    input union tagged packed { void Invalid; bit [31:0] Valid; } u);\n"
+      "endmodule\n");
+  ASSERT_EQ(unit->modules.size(), 1u);
+  auto& items = unit->modules[0]->items;
+  ASSERT_EQ(items.size(), 1u);
+  ASSERT_EQ(items[0]->func_args.size(), 1u);
+  const DataType& type = items[0]->func_args[0].data_type;
+  EXPECT_EQ(type.kind, DataTypeKind::kUnion);
+  ASSERT_EQ(type.struct_members.size(), 2u);
+  EXPECT_EQ(type.struct_members[0].type_kind, DataTypeKind::kVoid);
+  EXPECT_FALSE(diag_.HasErrors());
+}
+
+TEST_F(DpiParseTest, AFormalTypedByATypeReferenceIsAccepted) {
+  auto* unit = Parse(
+      "module m;\n"
+      "  int v;\n"
+      "  import \"DPI-C\" function void f(input var type(v) a);\n"
+      "endmodule\n");
+  ASSERT_EQ(unit->modules.size(), 1u);
+  auto& items = unit->modules[0]->items;
+  ASSERT_EQ(items.size(), 2u);
+  ASSERT_EQ(items[1]->func_args.size(), 1u);
+  EXPECT_EQ(items[1]->func_args[0].name, "a");
+  EXPECT_NE(items[1]->func_args[0].data_type.type_ref_expr, nullptr);
+  EXPECT_FALSE(diag_.HasErrors());
+}
+
 TEST_F(DpiParseTest, DpiImportUnpackedUnionArgRejected) {
   Parse(
       "module m;\n"
