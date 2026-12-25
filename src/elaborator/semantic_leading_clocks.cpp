@@ -1,8 +1,9 @@
 #include "elaborator/semantic_leading_clocks.h"
 
+#include <algorithm>
 #include <vector>
 
-#include "elaborator/property_instance.h"
+#include "elaborator/property_rewrite.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
@@ -33,32 +34,33 @@ std::vector<EventExpr> Inherited(const std::vector<EventExpr>& outer) {
   return set;
 }
 
+using InstancePath = std::vector<const ModuleItem*>;
+
 std::vector<EventExpr> Clocks(const PropertyExprNode* node,
                               const std::vector<EventExpr>& outer,
-                              const PropertyRegistry& registry, int depth);
+                              const PropertyRegistry& registry,
+                              InstancePath& path);
 
 std::vector<EventExpr> InstanceClocks(const Expr* instance,
                                       const std::vector<EventExpr>& outer,
                                       const PropertyRegistry& registry,
-                                      int depth);
+                                      InstancePath& path);
 
 std::vector<EventExpr> ChainClocks(const SeqLinearBody& body,
                                    const std::vector<EventExpr>& outer,
                                    const PropertyRegistry& registry,
-                                   int depth) {
+                                   InstancePath& path) {
   std::vector<EventExpr> set;
   if (!body.clocks.empty() && !body.clocks[0].empty()) {
     set = Inherited(body.clocks[0]);
-  } else if (!body.operands.empty() && depth < 4 &&
-             InstantiatedDecl(body.operands[0], ModuleItemKind::kSequenceDecl,
-                              registry) != nullptr) {
-    set = InstanceClocks(body.operands[0], outer, registry, depth + 1);
+  } else if (!body.operands.empty()) {
+    set = InstanceClocks(body.operands[0], outer, registry, path);
   } else {
     set = Inherited(outer);
   }
   for (const auto* chains : {&body.conjuncts, &body.alternatives}) {
     for (const SeqLinearBody& chain : *chains) {
-      AddAll(set, ChainClocks(chain, set, registry, depth));
+      AddAll(set, ChainClocks(chain, set, registry, path));
     }
   }
   return set;
@@ -67,55 +69,55 @@ std::vector<EventExpr> ChainClocks(const SeqLinearBody& body,
 std::vector<EventExpr> SequenceClocks(const ModuleItem* seq,
                                       const std::vector<EventExpr>& outer,
                                       const PropertyRegistry& registry,
-                                      int depth) {
+                                      InstancePath& path) {
   if (!seq->seq_clock.empty()) return Inherited(seq->seq_clock);
-  return ChainClocks(seq->seq_linear, outer, registry, depth);
+  return ChainClocks(seq->seq_linear, outer, registry, path);
 }
 
 std::vector<EventExpr> InstanceClocks(const Expr* instance,
                                       const std::vector<EventExpr>& outer,
                                       const PropertyRegistry& registry,
-                                      int depth) {
-  const ModuleItem* seq =
-      InstantiatedDecl(instance, ModuleItemKind::kSequenceDecl, registry);
-  if (seq != nullptr) return SequenceClocks(seq, outer, registry, depth);
-  const ModuleItem* decl =
-      InstantiatedDecl(instance, ModuleItemKind::kPropertyDecl, registry);
-  if (decl == nullptr || depth >= 4) return Inherited(outer);
+                                      InstancePath& path) {
+  const ModuleItem* decl = registry.FindInstance(instance);
+  if (decl == nullptr) return Inherited(outer);
+  if (std::ranges::find(path, decl) != path.end()) return {};
+  path.push_back(decl);
   const std::vector<EventExpr>& inner =
       decl->prop_clock.empty() ? outer : decl->prop_clock;
-  if (decl->prop_body_tree == nullptr) return Inherited(inner);
-  return Clocks(decl->prop_body_tree, inner, registry, depth + 1);
+  std::vector<EventExpr> set =
+      decl->kind == ModuleItemKind::kSequenceDecl
+          ? SequenceClocks(decl, outer, registry, path)
+          : Clocks(decl->prop_body_tree, inner, registry, path);
+  path.pop_back();
+  return set;
 }
 
 std::vector<EventExpr> Clocks(const PropertyExprNode* node,
                               const std::vector<EventExpr>& outer,
-                              const PropertyRegistry& registry, int depth) {
+                              const PropertyRegistry& registry,
+                              InstancePath& path) {
   if (node == nullptr) return Inherited(outer);
   const std::vector<EventExpr>& incoming =
       node->clock.empty() ? outer : node->clock;
   std::vector<EventExpr> set;
   switch (node->kind) {
     case PropertyExprNode::Kind::kSequence:
-      return SequenceClocks(node->sequence, incoming, registry, depth);
+      return SequenceClocks(node->sequence, incoming, registry, path);
     case PropertyExprNode::Kind::kBoolean:
-      return InstanceClocks(node->boolean, incoming, registry, depth);
+      return InstanceClocks(node->boolean, incoming, registry, path);
     case PropertyExprNode::Kind::kNot:
-      if (node->operands.empty()) return Inherited(incoming);
-      return Clocks(node->operands[0], incoming, registry, depth);
+      return Clocks(node->operands[0], incoming, registry, path);
     case PropertyExprNode::Kind::kOr:
     case PropertyExprNode::Kind::kAnd:
       for (const PropertyExprNode* operand : node->operands) {
-        AddAll(set, Clocks(operand, incoming, registry, depth));
+        AddAll(set, Clocks(operand, incoming, registry, path));
       }
       return set;
     case PropertyExprNode::Kind::kImplication:
-      return SequenceClocks(node->sequence, incoming, registry, depth);
+      return SequenceClocks(node->sequence, incoming, registry, path);
     case PropertyExprNode::Kind::kAbort:
-      if (node->synchronous || node->operands.empty()) {
-        return Inherited(incoming);
-      }
-      return Clocks(node->operands[0], incoming, registry, depth);
+      if (node->synchronous) return Inherited(incoming);
+      return Clocks(node->operands[0], incoming, registry, path);
     default:
       return Inherited(incoming);
   }
@@ -124,7 +126,7 @@ std::vector<EventExpr> Clocks(const PropertyExprNode* node,
 bool AllIdentical(const std::vector<EventExpr>& named,
                   const std::vector<EventExpr>& clock) {
   for (const EventExpr& ev : named) {
-    if (clock.empty() || !SameClock(ev, clock[0])) return false;
+    if (!SameClock(ev, clock[0])) return false;
   }
   return true;
 }
@@ -132,7 +134,6 @@ bool AllIdentical(const std::vector<EventExpr>& named,
 bool SequenceNamesOnlyClock(const ModuleItem* seq,
                             const std::vector<EventExpr>& clock) {
   if (seq == nullptr) return true;
-  if (!AllIdentical(seq->seq_clock, clock)) return false;
   for (const auto& operand_clock : seq->seq_linear.clocks) {
     if (!AllIdentical(operand_clock, clock)) return false;
   }
@@ -142,12 +143,8 @@ bool SequenceNamesOnlyClock(const ModuleItem* seq,
 bool InstanceNamesOnlyClock(const Expr* instance,
                             const std::vector<EventExpr>& clock,
                             const PropertyRegistry& registry) {
-  const ModuleItem* decl =
-      InstantiatedDecl(instance, ModuleItemKind::kPropertyDecl, registry);
-  if (decl != nullptr && !AllIdentical(decl->prop_clock, clock)) return false;
-  return SequenceNamesOnlyClock(
-      InstantiatedDecl(instance, ModuleItemKind::kSequenceDecl, registry),
-      clock);
+  const ModuleItem* decl = registry.FindInstance(instance);
+  return decl == nullptr || AllIdentical(decl->prop_clock, clock);
 }
 
 }  // namespace
@@ -155,7 +152,8 @@ bool InstanceNamesOnlyClock(const Expr* instance,
 std::vector<EventExpr> SemanticLeadingClocks(
     const PropertyExprNode* node, const std::vector<EventExpr>& outer,
     const PropertyRegistry& registry) {
-  return Clocks(node, outer, registry, 0);
+  InstancePath path;
+  return Clocks(node, outer, registry, path);
 }
 
 static const EventExpr& InheritedPlaceholder() {
@@ -175,8 +173,9 @@ static const EventExpr& InheritedPlaceholder() {
 
 std::vector<EventExpr> DeterminedLeadingClock(
     const PropertyExprNode* node, const PropertyRegistry& registry) {
+  InstancePath path;
   std::vector<EventExpr> set =
-      Clocks(node, {InheritedPlaceholder()}, registry, 0);
+      Clocks(node, {InheritedPlaceholder()}, registry, path);
   if (set.size() != 1 || set[0].signal == InheritedPlaceholder().signal) {
     return {};
   }
@@ -185,8 +184,9 @@ std::vector<EventExpr> DeterminedLeadingClock(
 
 std::vector<EventExpr> DeterminedSequenceClock(
     const ModuleItem* seq, const PropertyRegistry& registry) {
+  InstancePath path;
   std::vector<EventExpr> set =
-      SequenceClocks(seq, {InheritedPlaceholder()}, registry, 0);
+      SequenceClocks(seq, {InheritedPlaceholder()}, registry, path);
   if (set.size() != 1 || set[0].signal == InheritedPlaceholder().signal) {
     return {};
   }
