@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <cstddef>
 #include <format>
 #include <functional>
@@ -128,10 +127,8 @@ bool AppendMemberPath(const Expr* e, std::vector<std::string_view>& path) {
     path.push_back(e->text);
     return true;
   }
-  if (e->kind != ExprKind::kMemberAccess || e->lhs == nullptr ||
-      e->rhs == nullptr || e->rhs->kind != ExprKind::kIdentifier)
+  if (e->kind != ExprKind::kMemberAccess || !AppendMemberPath(e->lhs, path))
     return false;
-  if (!AppendMemberPath(e->lhs, path)) return false;
   path.push_back(e->rhs->text);
   return true;
 }
@@ -316,9 +313,7 @@ void ConstantWriteWalk::DeclareEnumMembers(const DataType& type) {
 
 void ConstantWriteWalk::DeclareClass(const ClassDecl* cls) {
   std::vector<const ClassDecl*> lineage;
-  for (const ClassDecl* c = cls;
-       c != nullptr &&
-       std::find(lineage.begin(), lineage.end(), c) == lineage.end();
+  for (const ClassDecl* c = cls; c != nullptr;
        c = FindBaseClass(c, tables_.unit)) {
     lineage.push_back(c);
   }
@@ -344,8 +339,7 @@ void ConstantWriteWalk::DeclareClassMembers(const ClassDecl* cls) {
 }
 
 void ConstantWriteWalk::DeclareLoopVariables(const Stmt* s) {
-  for (size_t i = 0; i < s->for_inits.size() && i < s->for_init_types.size();
-       ++i) {
+  for (size_t i = 0; i < s->for_inits.size(); ++i) {
     if (s->for_init_types[i].kind == DataTypeKind::kImplicit) continue;
     Declare(ExprIdent(s->for_inits[i]->lhs), Constness::kWritable);
   }
@@ -648,7 +642,7 @@ void ConstantWriteWalk::WalkClass(const ClassDecl* cls) {
   const ClassDecl* outer = std::exchange(current_class_, cls);
   DeclareClass(cls);
   for (const ClassMember* m : cls->members) {
-    if (m->kind == ClassMemberKind::kMethod && m->method != nullptr) {
+    if (m->kind == ClassMemberKind::kMethod) {
       WalkSubroutine(m->method);
     } else if (m->kind == ClassMemberKind::kClassDecl) {
       WalkClass(m->nested_class);

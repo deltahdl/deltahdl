@@ -670,4 +670,25 @@ TEST(ConstAssignElaboration,
   for (const char* src : kAccepted) ExpectNoError(src);
 }
 
+TEST(ConstAssignElaboration, AnUnknownPackagesImportHidesNoConstant) {
+  ElabFixture f;
+  ElaborateSrc(
+      "package p;\n"
+      "  parameter int P = 1;\n"
+      "  int v;\n"
+      "endpackage\n"
+      "module m;\n"
+      "  import nosuch::*;\n"
+      "  import p::*;\n"
+      "  initial P = 2;\n"
+      "  initial v = 2;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "import from unknown package 'nosuch'", 6, "26.3"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "assignment to constant 'P'",
+                            8, "6.20"));
+  EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), 9));
+}
+
 }  // namespace
