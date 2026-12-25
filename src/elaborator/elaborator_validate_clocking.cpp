@@ -132,6 +132,7 @@ static void CheckClockingSkew(const Expr* delay, const ScopeMap& skew_scope,
 
 static void CollectAssociatedSignals(const Expr* e,
                                      std::vector<std::string_view>& out) {
+  if (e == nullptr) return;
   if (e->kind == ExprKind::kIdentifier) {
     out.push_back(e->text);
   } else if (e->kind == ExprKind::kSelect) {

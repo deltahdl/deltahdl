@@ -154,6 +154,30 @@ TEST(ClockingHierExprSim, ClockvarBoundToASliceOrConcatenation) {
       "10100110010 11110101\n$finish at time 6\n");
 }
 
+TEST(ClockingHierExprSim, AnInputBoundToARangeTestSamplesItsResult) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic clk = 0;\n"
+                       "  logic [3:0] v = 1;\n"
+                       "  clocking cb @(posedge clk);\n"
+                       "    input r = v inside {[2:3]};\n"
+                       "  endclocking\n"
+                       "  always #5 clk = ~clk;\n"
+                       "  initial begin\n"
+                       "    @(cb);\n"
+                       "    $display(\"r=%b\", cb.r);\n"
+                       "    v = 2;\n"
+                       "    #1 $display(\"r=%b\", cb.r);\n"
+                       "    @(cb);\n"
+                       "    $display(\"r=%b\", cb.r);\n"
+                       "    $finish;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "r=0\nr=0\nr=1\n$finish at time 15\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(ClockingHierExprSim, ADriveThroughAConcatenationSplitsAcrossItsSignals) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module sub;\n"

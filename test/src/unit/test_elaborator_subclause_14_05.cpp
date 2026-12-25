@@ -138,17 +138,21 @@ TEST(ClockingHierExprElab,
       "    inout  o5 = 4'd2;\n"
       "    output o6 = {a[1:0], b[3:2]};\n"
       "    inout  o7 = {c, s};\n"
+      "    output o8 = a inside {[0:3]};\n"
+      "    inout  o9 = a inside {[0:3]};\n"
       "    input  i1 = 4'd3;\n"
       "    input  i2 = fn();\n"
       "    input  i3 = {2{a[1:0]}};\n"
       "    input  i4 = s ? a : b;\n"
+      "    input  i5 = a inside {[0:3]};\n"
       "  endclocking\n"
       "endmodule\n",
       f);
   for (auto [dir, name, line] :
        {std::tuple{"output", "o1", 6u}, std::tuple{"output", "o2", 7u},
         std::tuple{"output", "o3", 8u}, std::tuple{"output", "o4", 9u},
-        std::tuple{"inout", "o5", 10u}}) {
+        std::tuple{"inout", "o5", 10u}, std::tuple{"output", "o8", 13u},
+        std::tuple{"inout", "o9", 14u}}) {
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
         std::format("clocking {} signal '{}' is bound to an expression that "
@@ -157,7 +161,7 @@ TEST(ClockingHierExprElab,
         line, "14.5"))
         << name;
   }
-  EXPECT_EQ(f.diag.ErrorCount(), 5u);
+  EXPECT_EQ(f.diag.ErrorCount(), 7u);
 }
 
 }  // namespace
