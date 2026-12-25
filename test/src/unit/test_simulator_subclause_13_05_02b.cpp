@@ -908,4 +908,28 @@ TEST(PassByRef, ARefDefaultOfAPackagesTaskIsSharedWhileTheTaskWaits) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(PassByRef, ANestedClassPassesTheStaticPropertyOfItsContainingClass) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class Outer;\n"
+                       "  static int n = 1;\n"
+                       "  class Inner;\n"
+                       "    function automatic void add(ref int r);\n"
+                       "      r = r + 5;\n"
+                       "    endfunction\n"
+                       "    function void run(); add(n); endfunction\n"
+                       "  endclass\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  int n = 40;\n"
+                       "  Outer::Inner i = new;\n"
+                       "  initial begin\n"
+                       "    i.run();\n"
+                       "    $display(\"%0d %0d\", Outer::n, n);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "6 40\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
