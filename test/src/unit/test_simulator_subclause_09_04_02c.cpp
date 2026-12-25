@@ -411,4 +411,25 @@ TEST(EventControlSim, AnArrayWithinAnObjectsArrayWakesItsEventControl) {
   }
 }
 
+TEST(EventControlSim, AnElementOfAnObjectsFixedArrayWakesItsEventControl) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  class C; int n [3]; logic b [2]; endclass\n"
+          "  C h = new;\n"
+          "  initial begin\n"
+          "    #1 h.n[0] = 5;\n"
+          "    #1 h.n[1] = 9;\n"
+          "    #1 h.b[0] = 1;\n"
+          "    #1 h.b[1] = 1;\n"
+          "  end\n"
+          "  initial @(h.n[1]) $display(\"%0d at %0t\", h.n[1], $time);\n"
+          "  initial @(posedge h.b[1]) $display(\"edge at %0t\", $time);\n"
+          "endmodule\n",
+          f),
+      "9 at 2\nedge at 4\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
