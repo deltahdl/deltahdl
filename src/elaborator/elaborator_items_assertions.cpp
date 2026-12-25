@@ -78,7 +78,6 @@ bool IsStaticDeferredAssertion(const ModuleItem* item) {
 }
 
 void AppendClockOnce(std::vector<EventExpr>& clock, const EventExpr& ev) {
-  if (ev.signal == nullptr) return;
   for (const EventExpr& have : clock) {
     if (have.edge == ev.edge && SamePath(have.signal, ev.signal)) return;
   }
