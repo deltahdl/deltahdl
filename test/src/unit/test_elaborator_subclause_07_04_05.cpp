@@ -4,6 +4,7 @@
 #include <string_view>
 
 #include "fixture_elaborator.h"
+#include "helpers_marked_reports.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -46,6 +47,29 @@ TEST(ArrayIndexingElaboration, NonConstantPartSelectWidthRejected) {
   EXPECT_TRUE(ReportedError(
       f.diag.Diagnostics(),
       "indexed part-select width must be a constant expression", 6, "11.5.1"));
+}
+
+TEST(ArrayIndexingElaboration, ASliceOfStructuresIsAnArrayAndNotAStructure) {
+  ExpectMarkedReports(
+      {.where = "a method of a slice and of an element",
+       .src = "module t;\n"
+              "  typedef struct { int x; byte y; } p_t;\n"
+              "  p_t pf[3], pm[2][3], pq[$];\n"
+              "  int r;\n"
+              "  initial begin\n"
+              "    r = pf[1:2].sum() with (item.x);\n"
+              "    r = pf[0+:2].sum() with (item.x);\n"
+              "    r = pq[0:1].sum() with (item.x);\n"
+              "    r = pm[1][1:2].sum() with (item.x);\n"
+              "    r = pf[1].x;\n"
+              "    r = pf[1].sum;\n"
+              "    r = pm[1][2].sum;\n"
+              "  end\n"
+              "endmodule\n",
+       .reported = {"r = pf[1].sum;", "r = pm[1][2].sum;"},
+       .accepted = {"pf[1:2].sum()", "pf[0+:2].sum()", "pq[0:1].sum()",
+                    "pm[1][1:2].sum()", "r = pf[1].x;"}},
+      "structure 'p_t' has no member named 'sum'", "23.7");
 }
 
 constexpr std::string_view kIndexedWidth =

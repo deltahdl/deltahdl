@@ -197,7 +197,7 @@ TEST(ArraySliceMethods, TheElementsOfASliceKeepTheirType) {
                              "  real rf[3] = '{2.5, 1.5, 4.5};\n"
                              "  byte nq[$] = '{-5, -7, 2};\n"
                              "  byte nf[3] = '{-5, -7, 2};\n"
-                             "  p_t pq[$] = '{'{1, 2}, '{20, 3}, '{300, 4}};\n"
+                             "  p_t pq[$];\n"
                              "  p_t pf[3] = '{'{1, 2}, '{20, 3}, '{300, 4}};\n",
                  .statements =
                      "    $display(\"%p %p\", sq[0:1].max(), sf[0:1].max());\n"
@@ -205,6 +205,8 @@ TEST(ArraySliceMethods, TheElementsOfASliceKeepTheirType) {
                      "    $display(\"%p %p\", nq[0:1].max(), nf[0:1].max());\n"
                      "    $display(\"%0d %0d\", nq[0:1].sum(),\n"
                      "             nf[0:1].sum());\n"
+                     "    pq.push_back('{1, 2}); pq.push_back('{20, 3});\n"
+                     "    pq.push_back('{300, 4});\n"
                      "    $display(\"%0d %0d\", pq[1:2].sum() with (item.x),\n"
                      "             pf[1:2].sum() with (item.x));\n",
                  .printed = "'{\"b\"} '{\"b\"}\n'{2.5} '{2.5}\n'{-5} '{-5}\n"

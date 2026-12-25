@@ -78,7 +78,7 @@ ReachedType Reached(const Expr& e, const CompilationUnit& unit,
   if (e.kind == ExprKind::kSelect) {
     ReachedType element = Reached(*e.base, unit, root_type);
     if (element.sited.dims == 0) return {};
-    --element.sited.dims;
+    if (e.index_end == nullptr) --element.sited.dims;
     return element;
   }
   if (e.kind != ExprKind::kMemberAccess || e.is_scope_resolution) return {};
