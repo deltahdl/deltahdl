@@ -79,9 +79,8 @@ void Elaborator::ElaborateSpecparam(ModuleItem* item, RtlirModule* mod) {
 bool PortSelectsFrom(const RtlirPort& port, std::string_view name) {
   if (port.selected_width == 0) return false;
   const Expr* root = port.port_expr;
-  while (root != nullptr && root->kind == ExprKind::kSelect) root = root->base;
-  return root != nullptr && root->kind == ExprKind::kIdentifier &&
-         root->text == name;
+  while (root->kind == ExprKind::kSelect) root = root->base;
+  return root->text == name;
 }
 
 bool IsNameDeclared(std::string_view name, const RtlirModule* mod) {
@@ -200,8 +199,7 @@ void CheckGateInstanceArrayTerminalWidths(
 }
 
 void CheckGateInstNameDiagnostics(const ModuleItem* item, DiagEngine& diag) {
-  if (!item->gate_inst_name.empty() && !item->gate_terminals.empty() &&
-      item->gate_terminals[0] &&
+  if (!item->gate_inst_name.empty() &&
       item->gate_terminals[0]->kind == ExprKind::kIdentifier &&
       item->gate_terminals[0]->text == item->gate_inst_name) {
     diag.Error(item->loc,
