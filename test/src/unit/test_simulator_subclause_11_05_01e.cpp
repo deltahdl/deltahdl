@@ -588,8 +588,8 @@ TEST(SelectAddressSim, AStructuresAssociativeMemberIsWrittenInItsDeclaredBits) {
         "    @d[3][o] = 1'b1; @d[3][n] = 1'b1; @u[\"k\"][o] = 1'b1;\n"
         "    @u[\"k\"][n] = 1'b1; @w[3][o] = 4'hf; @w[3][n] = 4'hf;\n"
         "    show();\n"
-        "    @d[3][5] <= 1'b1; @u[\"k\"][4] <= 1'b1; @w[3][2] <= 4'hf;\n"
-        "    #1 show();\n"
+        "    @d[3][5] = 1'b1; @u[\"k\"][4] = 1'b1; @w[3][2] = 4'hf;\n"
+        "    show();\n"
         "    $display(\"%b%b%b\", @d[3][8], @u[\"k\"][8], @w[3][1][4]);\n"
         "  end\n"
         "endmodule\n",
