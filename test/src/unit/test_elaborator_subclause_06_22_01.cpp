@@ -443,6 +443,9 @@ TEST(MatchingTypeComparison,
       "package pk;\n"
       "  typedef logic LB;\n"
       "  typedef logic [3:0] NB;\n"
+      "  class D;\n"
+      "    typedef bit [0:2] DB;\n"
+      "  endclass\n"
       "endpackage\n"
       "class C;\n"
       "  typedef bit BB;\n"
@@ -453,6 +456,8 @@ TEST(MatchingTypeComparison,
        {"kPackageBounds", "pk::LB [0:3]", "logic [3:0]", 0},
        {"kPackageInner", "pk::NB [1:0]", "logic [1:0][3:0]", 1},
        {"kPackageFlat", "pk::NB [1:0]", "logic [7:0]", 0},
+       {"kPackageClass", "pk::D::DB [1:0]", "bit [1:0][0:2]", 1},
+       {"kPackageClassBounds", "pk::D::DB [1:0]", "bit [1:0][2:0]", 0},
        {"kClassBit", "C::BB [3:0]", "bit [3:0]", 1},
        {"kClassBounds", "C::BB [0:3]", "bit [3:0]", 0},
        {"kClassInner", "C::TB [1:0]", "bit [1:0][0:2]", 1},

@@ -108,6 +108,17 @@ static std::optional<DataType> ThroughTypeNames(DataType dt,
   return dt;
 }
 
+static std::optional<DataType> PackedArrayOfScopedType(
+    const Expr* written, const TypedefMap& typedefs,
+    const CompilationUnit* unit, Arena& arena) {
+  DataType spelled = TypeSpelledBy(written);
+  if (spelled.scope_name.empty() ||
+      !ThroughTypeNames(spelled, typedefs, unit, arena)) {
+    return std::nullopt;
+  }
+  return spelled;
+}
+
 static const ModuleItem* FunctionAmong(const std::vector<ModuleItem*>& items,
                                        std::string_view name) {
   auto it = std::ranges::find_if(items, [&](const ModuleItem* item) {
@@ -355,6 +366,8 @@ std::optional<UnpackedArrayType> ElaboratorOperationRules::TypeRefOperandArray(
       return value;
   }
   std::optional<DataType> written = TypeRefWrittenType(op);
+  if (!written)
+    written = PackedArrayOfScopedType(op->lhs, typedefs_, unit_, arena_);
   if (written && IsBareName(*written)) {
     std::optional<UnpackedArrayType> value;
     InOperandScope(mod, [&](const ExprTypeScope& scope) {
