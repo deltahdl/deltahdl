@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "fixture_simulator.h"
 #include "helpers_reported_error.h"
 #include "helpers_sampling_bench.h"
 
