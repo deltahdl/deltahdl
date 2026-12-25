@@ -628,4 +628,36 @@ TEST(NamedEventSim, AnElementOfAnEventArrayOfAnyScopeWakesItsWaiter) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(NamedEventSim, AnElementOfARowOfAClassesEventArrayWakesItsWaiter) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class C;\n"
+          "  event cr [2][]; static event sr [2][]; event dd [][];\n"
+          "  function new();\n"
+          "    cr[1] = new[2]; sr[0] = new[1]; dd = new[2]; dd[1] = new[1];\n"
+          "  endfunction\n"
+          "  task hold(); @(cr[1][0]); $display(\"own %0t\", $time); endtask\n"
+          "  function void wake(); -> cr[1][0]; endfunction\n"
+          "endclass\n"
+          "module t;\n"
+          "  C c = new, other = new;\n"
+          "  initial c.hold();\n"
+          "  initial begin @(c.cr[1][1]); $display(\"cr %0t\", $time); end\n"
+          "  initial begin @(C::sr[0][0]); $display(\"sr %0t\", $time); end\n"
+          "  initial begin @(c.dd[1][0]); $display(\"dd %0t\", $time); end\n"
+          "  initial begin\n"
+          "    #1 -> other.cr[1][1]; -> other.dd[1][0]; -> c.cr[0][0];\n"
+          "    other.wake();\n"
+          "    #1 -> c.cr[1][1];\n"
+          "    #1 -> other.sr[0][0];\n"
+          "    #1 -> c.dd[1][0];\n"
+          "    #1 c.wake();\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "cr 2\nsr 3\ndd 4\nown 5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
