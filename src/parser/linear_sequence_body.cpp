@@ -27,8 +27,7 @@ void CopyGroupGuards(SeqLinearBody& body, size_t first, size_t guards,
 }  // namespace
 
 bool IsNoDelay(const SeqCycleDelay& delay) {
-  return delay.min == 0 && delay.max == 0 && delay.min_expr == nullptr &&
-         delay.max_expr == nullptr;
+  return delay.min == 0 && delay.max == 0;
 }
 
 SeqCycleDelay AddSeqDelays(const SeqCycleDelay& a, const SeqCycleDelay& b) {
@@ -76,10 +75,7 @@ void MarkEmptyMatchItems(const SeqLinearBody& body, size_t first,
                          std::vector<SeqMatchAssign>& items) {
   if (body.operands.size() != first + 1) return;
   const SeqRepetition& rep = body.repetitions[first];
-  if (rep.kind == SeqRepetition::Kind::kNone || rep.min_expr != nullptr ||
-      rep.min != 0) {
-    return;
-  }
+  if (rep.kind == SeqRepetition::Kind::kNone || rep.min != 0) return;
   for (SeqMatchAssign& item : items) item.on_empty_match = true;
 }
 

@@ -362,6 +362,28 @@ TEST(CycleDelayCount, AJoiningDelayAssertionPassesAtTheSecondsEnd) {
               "E", "15 fail 25 fail 35 pass 45 fail 45 fail 55 fail");
 }
 
+struct SecondOperand {
+  const char* property;
+  const char* b;
+  const char* ends;
+};
+
+TEST(CycleDelayCount, ADelayAddsToTheOneThatOpensTheNextSequence) {
+  for (const SecondOperand& row :
+       {SecondOperand{"a ##[0:2] (##1 b)", "t == 1", ""},
+        SecondOperand{"a ##[0:2] (##1 b)", "t == 2", "25"},
+        SecondOperand{"a ##[0:2] (##1 b)", "t == 4", "45"},
+        SecondOperand{"a ##[0:2] (##1 b)", "t == 5", ""},
+        SecondOperand{"a ##[1:$] (##1 b)", "t == 2", ""},
+        SecondOperand{"a ##[1:$] (##1 b)", "t == 5", "55"},
+        SecondOperand{"a ##2 (##[0:1] b)", "t == 2", ""},
+        SecondOperand{"a ##2 (##[0:1] b)", "t == 3", "35"},
+        SecondOperand{"a ##2 (##[0:1] b)", "t == 4", "45"},
+        SecondOperand{"a ##2 (##[0:1] b)", "t == 5", ""}}) {
+    ExpectEnds(row.property, {"t == 1", row.b}, row.ends);
+  }
+}
+
 const char kOverlap[] = "(a ##1 b ##1 c) ##0 (d ##1 e ##1 f)";
 
 std::string SixWires(const std::string& items, const char* d, const char* e,
