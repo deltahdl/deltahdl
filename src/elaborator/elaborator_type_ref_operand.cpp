@@ -237,7 +237,6 @@ std::optional<DataType> ElaboratorOperationRules::ClassScopedCallType(
 
 std::optional<ClassSpecialization> ElaboratorOperationRules::ClassTypeOf(
     const DataType& type) const {
-  if (unit_ == nullptr) return std::nullopt;
   const DataType* at = &type;
   for (int names = 0; names < 16 && at->kind == DataTypeKind::kNamed; ++names) {
     auto named = typedefs_.find(at->type_name);

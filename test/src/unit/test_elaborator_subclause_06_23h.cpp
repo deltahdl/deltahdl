@@ -347,6 +347,26 @@ TEST(TypeOperandRules, AFunctionIsFoundPastAMethodBodyOfItsName) {
   EXPECT_EQ(ParamValue(design, "SAME"), 1);
 }
 
+TEST(TypeOperandRules, AnImportIsFoundPastAMethodBodyOfItsName) {
+  const std::string kSrc =
+      "class C;\n"
+      "  extern function int f();\n"
+      "endclass\n"
+      "function int C::f();\n"
+      "  return 1;\n"
+      "endfunction\n"
+      "import \"DPI-C\" function byte f();\n"
+      "module m;\n"
+      "  localparam bit SAME = type(f()) == type(byte);\n"
+      "  localparam bit METHOD = type(f()) == type(int);\n"
+      "endmodule\n";
+  ElabFixture f;
+  RtlirDesign* design = ElaborateWhole(kSrc, f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_EQ(ParamValue(design, "SAME"), 1);
+  EXPECT_EQ(ParamValue(design, "METHOD"), 0);
+}
+
 TEST(TypeOperandRules, AVariableIsNotCalled) {
   ElabFixture f;
   ElaborateSrc(
