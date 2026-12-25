@@ -9,6 +9,7 @@
 
 #include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/std_package.h"
+#include "elaborator/type_spelled_by.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
@@ -31,6 +32,19 @@ ValueSymbol DataSymbol(const DataType& type, std::size_t dims,
   symbol.dims = dims;
   symbol.where = &scope;
   return symbol;
+}
+
+std::vector<std::string_view> NamesOnPath(const DataType& type) {
+  std::vector<std::string_view> names = type.outer_scope_names;
+  if (!type.scope_name.empty()) names.push_back(type.scope_name);
+  names.push_back(type.type_name);
+  return names;
+}
+
+bool StdClassLacks(std::string_view std_class, std::string_view name) {
+  const std::optional<StdPackageMember> kMember =
+      StdPackageMemberNamed(std_class);
+  return kMember && StdMethodNamed(*kMember, name) == nullptr;
 }
 
 void DeclareFunction(const ModuleItem& function, NameScope& scope) {
@@ -446,16 +460,32 @@ const ModuleDecl* ValueScopes::ModuleDeclared(std::string_view name,
   return kFound == module_names_.end() ? nullptr : kFound->second;
 }
 
+void ValueScopes::TakeReferent(const std::vector<DataType>& given,
+                               const NameScope& where,
+                               ScopedValue& reference) const {
+  if (reference.std_class != "weak_reference") return;
+  for (const DataType& type : given) {
+    const ScopedValue kNamed = TypeOf(type, where);
+    if (!kNamed.overridable) {
+      reference.referent = {.cls = kNamed.cls, .std_class = kNamed.std_class};
+    }
+  }
+}
+
 ScopedValue ValueScopes::BaseValueOf(const ClassDecl& cls) const {
+  const NameScope& own = ClassScope(cls);
   DataType base;
   base.kind = DataTypeKind::kNamed;
   base.type_name = cls.base_class;
   base.scope_name = cls.base_class_scope;
-  return Resolve(base, 0, *ClassScope(cls).outer);
-}
-
-const ClassDecl* ValueScopes::BaseOf(const ClassDecl& cls) const {
-  return BaseValueOf(cls).cls;
+  ScopedValue value = Resolve(base, 0, *own.outer);
+  const std::vector<DataType>& given = cls.base_class_type_params;
+  if (std::ranges::none_of(given, [&own](const DataType& type) {
+        return own.names.contains(NamesOnPath(type).front());
+      })) {
+    TakeReferent(given, *own.outer, value);
+  }
+  return value;
 }
 
 ScopedValue ValueScopes::StdBaseOf(const ClassDecl& cls,
@@ -486,7 +516,10 @@ const ValueSymbol* ValueScopes::FindInClass(std::string_view name,
     const auto kFound = members.names.find(name);
     if (kFound != members.names.end()) return &kFound->second;
     if (walked->base_class.empty()) return nullptr;
-    walked = BaseOf(*walked);
+    const ScopedValue kBase = BaseValueOf(*walked);
+    if (kBase.cls == nullptr && StdClassLacks(kBase.std_class, name))
+      return nullptr;
+    walked = kBase.cls;
   }
   return &kUnknown;
 }
@@ -631,9 +664,7 @@ ScopedValue ValueScopes::ResolveNames(const DataType& type, std::size_t dims,
 
 ValueSymbol ValueScopes::FindQualified(const DataType& type,
                                        const NameScope& where) const {
-  std::vector<std::string_view> names = type.outer_scope_names;
-  if (!type.scope_name.empty()) names.push_back(type.scope_name);
-  names.push_back(type.type_name);
+  const std::vector<std::string_view> names = NamesOnPath(type);
   if (names.size() == 1) return Find(names[0], where);
   ValueSymbol found = FindScoped(names[0], names[1], where);
   for (std::size_t i = 2; i < names.size(); ++i) {
@@ -648,6 +679,7 @@ ScopedValue ValueScopes::ResolveName(const DataType& type,
   if (type.packed_dim_left != nullptr) {
     value.packed += 1 + type.extra_packed_dims.size();
   }
+  TakeReferent(type.type_params, where, value);
   return value;
 }
 
@@ -674,7 +706,9 @@ ScopedValue ValueScopes::TypeNamedBy(const Expr& prefix,
                                      const NameScope& scope) const {
   const Expr* last =
       prefix.kind == ExprKind::kMemberAccess ? prefix.rhs : &prefix;
-  return TypeOfSymbol(SymbolNamedBy(prefix, scope), last->text);
+  ScopedValue value = TypeOfSymbol(SymbolNamedBy(prefix, scope), last->text);
+  TakeReferent(SpecializationArguments(*last), scope, value);
+  return value;
 }
 
 ScopedValue ValueScopes::ValueNamed(std::string_view name,
@@ -711,6 +745,7 @@ std::optional<ScopedValue> ValueScopes::StructMemberOf(
   written.outer_scope_names = kFound->outer_scope_names;
   written.packed_dim_left = kFound->packed_dim_left;
   written.extra_packed_dims = kFound->extra_packed_dims;
+  written.type_params = kFound->type_params;
   ScopedValue value = Resolve(written, kDims, *holder.where);
   if (value.written == &written) {
     value.members = nullptr;
@@ -781,7 +816,19 @@ MethodResult StringMethod(std::string_view name) {
           PlainValue(DataTypeKind::kInt)};
 }
 
+MethodResult ReferenceMethod(const HandleClass& referent,
+                             std::string_view name) {
+  if (name != "get")
+    return {name == "get_id", PlainValue(DataTypeKind::kLongint)};
+  ScopedValue value;
+  value.cls = referent.cls;
+  value.std_class = referent.std_class;
+  return {true, value};
+}
+
 MethodResult HandleMethod(const ScopedValue& handle, std::string_view name) {
+  if (handle.cls == nullptr && handle.std_class == "weak_reference")
+    return ReferenceMethod(handle.referent, name);
   const bool kProcess = handle.std_class == "process";
   if (kProcess && name == "status") {
     return {true, PlainValue(DataTypeKind::kEnum)};
@@ -868,8 +915,9 @@ ScopedValue ValueScopes::ValueOfAccess(const Expr& access, bool has_with,
   const ScopedValue kHolder = ValueOf(*access.lhs, scope);
   const std::optional<ScopedValue> kMember =
       MemberOf(kHolder, access.rhs->text);
-  return kMember ? *kMember
-                 : MethodOn(kHolder, access.rhs->text, has_with).value;
+  if (kMember) return *kMember;
+  const MethodResult kMethod = MethodOn(kHolder, access.rhs->text, has_with);
+  return kMethod.is_method ? kMethod.value : ScopedValue{};
 }
 
 ScopedValue ValueScopes::ValueOfCast(const Expr& cast,

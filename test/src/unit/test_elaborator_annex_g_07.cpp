@@ -253,12 +253,145 @@ TEST(WeakReferenceStdPackageElaborator, AConstructionTakesOneReferent) {
                "G.7");
 }
 
-TEST(WeakReferenceStdPackageElaborator,
-     DISABLED_AReferentOfAnotherTypeIsRejected) {
+TEST(WeakReferenceStdPackageElaborator, AReferentOfAnotherTypeIsRejected) {
   for (const std::string kCall : {"new(u)", "new(5)", "new(\"s\")"}) {
     ExpectReports(InEveryScope("wr = " + kCall + ";"), kCall,
-                  "assignment compatible", "13.5");
+                  "actual for 'referent' of constructor of class "
+                  "'weak_reference' is not assignment compatible with class "
+                  "'C'",
+                  "13.5");
   }
+}
+
+std::string WeakOperands(const std::string& call) {
+  return "class C;\nendclass\nclass D extends C;\nendclass\nclass U;\n"
+         "endclass\ninterface class I;\nendclass\n"
+         "class M implements I;\nendclass\n"
+         "typedef C ct;\ntypedef U ut;\nmodule m;\n"
+         "  function automatic D given();\n    return null;\n  endfunction\n"
+         "  function automatic U other();\n    return null;\n  endfunction\n"
+         "  struct {C c; U u;} st;\n  C c, ca[2];\n  D d;\n  U u;\n"
+         "  I ih;\n  M mi;\n  process p;\n  int i;\n  string s;\n  bit b;\n"
+         "  longint id;\n  if (1) begin : g\n    C c;\n  end\n"
+         "  weak_reference #(C) wr;\n  weak_reference #(D) wd;\n"
+         "  weak_reference #(U) wu;\n  weak_reference #(I) wi;\n"
+         "  weak_reference #(process) wp;\n"
+         "  struct {weak_reference #(C) r;} sr;\n  initial begin\n    " +
+         call + "\n  end\nendmodule\n";
+}
+
+TEST(WeakReferenceStdPackageElaborator, AnActualOfTheClassIsTakenInEachForm) {
+  for (const std::string kActual :
+       {"ca[1]", "st.c", "g.c", "given()", "b ? c : d", "b ? d : null",
+        "wd.get()", "ct'(d)", "(c = d)"}) {
+    for (const auto& src :
+         {WeakOperands("wr = new(" + kActual + ");"),
+          WeakOperands("id = weak_reference#(C)::get_id(" + kActual + ");"),
+          WeakOperands("id = wr.get_id(" + kActual + ");"),
+          WeakOperands("wr = weak_reference#(C)::new(" + kActual + ");"),
+          WeakOperands("sr.r = new(" + kActual + ");")}) {
+      EXPECT_TRUE(ElabOk(src)) << src;
+    }
+  }
+}
+
+TEST(WeakReferenceStdPackageElaborator,
+     AnActualOfAnotherTypeIsRejectedInEachForm) {
+  for (const std::string kActual :
+       {"ca", "st.u", "other()", "b ? c : u", "b ? u : c", "wu.get()", "ih",
+        "mi", "p", "i", "s", "i + 1", "-i", "$time", "{i, i}", "wr.get_id(c)",
+        "ut'(u)", "int'(i)", "(u = null)"}) {
+    ExpectReports(
+        {WeakOperands("wr = new(" + kActual + ");"),
+         WeakOperands("wr = weak_reference#(C)::new(" + kActual + ");"),
+         WeakOperands("sr.r = new(" + kActual + ");")},
+        "new(", "is not assignment compatible with class 'C'", "13.5");
+    ExpectReports(
+        {WeakOperands("id = weak_reference#(C)::get_id(" + kActual + ");"),
+         WeakOperands("id = wr.get_id(" + kActual + ");")},
+        "id = ", "is not assignment compatible with class 'C'", "13.5");
+  }
+}
+
+TEST(WeakReferenceStdPackageElaborator, AnInterfaceClassTakesWhatImplementsIt) {
+  for (const std::string kActual : {"mi", "ih", "null"}) {
+    EXPECT_TRUE(ElabOk(WeakOperands("wi = new(" + kActual + ");"))) << kActual;
+  }
+  ExpectReport(WeakOperands("wi = new(c);"), "new(c)",
+               "is not assignment compatible with class 'I'", "13.5");
+}
+
+TEST(WeakReferenceStdPackageElaborator, AHandleOfTheSuperclassIsRejected) {
+  EXPECT_TRUE(ElabOk(WeakOperands("wd = new(d);")));
+  ExpectReport(WeakOperands("wd = new(c);"), "new(c)",
+               "is not assignment compatible with class 'D'", "13.5");
+  ExpectReport(WeakOperands("id = wd.get_id(c);"),
+               "id = ", "is not assignment compatible with class 'D'", "13.5");
+}
+
+TEST(WeakReferenceStdPackageElaborator, AStdClassTakesItsOwnHandles) {
+  for (const std::string kActual : {"p", "process::self()", "null"}) {
+    EXPECT_TRUE(ElabOk(WeakOperands("wp = new(" + kActual + ");"))) << kActual;
+  }
+  ExpectReport(WeakOperands("wp = new(c);"), "new(c)",
+               "is not assignment compatible with class 'process'", "13.5");
+}
+
+TEST(WeakReferenceStdPackageElaborator, AClassOfItsNameElsewhereIsAnother) {
+  const std::string kDeclared =
+      "package q;\n  class C;\n  endclass\nendpackage\nclass C;\nendclass\n"
+      "module m;\n  C c;\n  q::C qc;\n  weak_reference #(q::C) w;\n"
+      "  initial w = new(";
+  EXPECT_TRUE(ElabOk(kDeclared + "qc);\nendmodule\n"));
+  ExpectReport(kDeclared + "c);\nendmodule\n", "new(c)",
+               "is not assignment compatible with class 'C'", "13.5");
+}
+
+std::string WeakDerived(const std::string& formal, const std::string& call) {
+  return "class C;\nendclass\nclass D extends C;\nendclass\nclass U;\n"
+         "endclass\nclass W extends weak_reference#(C);\n  function new(" +
+         formal +
+         " o);\n    super.new(o);\n  endfunction\nendclass\n"
+         "class X extends W;\n  function new(" +
+         formal +
+         " given);\n    super.new(given);\n  endfunction\nendclass\n"
+         "module m;\n  C c;\n  D d;\n  U u;\n  X x;\n  longint id;\n"
+         "  weak_reference #(C) wr;\n  initial begin\n    " +
+         call + "\n  end\nendmodule\n";
+}
+
+TEST(WeakReferenceStdPackageElaborator,
+     ADerivedClassKeepsTheReferentOfItsBase) {
+  for (const std::string kFormal : {"C", "D"}) {
+    for (const std::string kCall : {"id = X::get_id(d);", "id = x.get_id(c);",
+                                    "x = new(d);", "wr = new(x.get());"}) {
+      const std::string kSource = WeakDerived(kFormal, kCall);
+      EXPECT_TRUE(ElabOk(kSource)) << kSource;
+    }
+  }
+  ExpectReport(WeakDerived("U", "id = 0;"), "super.new(o)",
+               "is not assignment compatible with class 'C'", "13.5");
+  for (const std::string kCall : {"X::get_id(u)", "x.get_id(u)"}) {
+    ExpectReport(WeakDerived("C", "id = " + kCall + ";"), kCall,
+                 "actual for 'obj' of method 'get_id' of class "
+                 "'weak_reference' is not assignment compatible with class 'C'",
+                 "13.5");
+  }
+}
+
+TEST(WeakReferenceStdPackageElaborator, ATypeParameterMayBeAnyClass) {
+  EXPECT_TRUE(
+      ElabOk("class C;\nendclass\nclass D extends C;\nendclass\n"
+             "class U;\nendclass\n"
+             "class G #(type T = C) extends weak_reference#(T);\n"
+             "  function new(T o);\n    super.new(o);\n  endfunction\n"
+             "  function void act(T o);\n    weak_reference #(T) w;\n"
+             "    w = new(o);\n  endfunction\nendclass\n"
+             "class H #(type T = C);\n  function void act(T o);\n"
+             "    weak_reference #(C) w;\n    w = new(o);\n"
+             "  endfunction\nendclass\n"
+             "module m;\n  U u;\n  H #(D) h;\n  longint id;\n"
+             "  initial id = G#(U)::get_id(u);\nendmodule\n"));
 }
 
 TEST(WeakReferenceStdPackageElaborator,
@@ -380,8 +513,7 @@ TEST(WeakReferenceStdPackageElaborator, GetIdTakesOneActual) {
                 "G.7");
 }
 
-TEST(WeakReferenceStdPackageElaborator,
-     DISABLED_GetIdOfAnotherClassesHandleIsRejected) {
+TEST(WeakReferenceStdPackageElaborator, GetIdOfAnotherClassesHandleIsRejected) {
   ExpectReports(InEveryScope("id = weak_reference#(C)::get_id(u);"), "::get_id",
                 "assignment compatible", "13.5");
 }

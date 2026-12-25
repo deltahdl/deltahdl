@@ -84,8 +84,7 @@ TEST(ClassConstraintElaboration, WeakRefNewArityIsReportedInAModule) {
       ReportedError(diags, "takes at most 1 argument; 2 given", 17, "G.7"));
 }
 
-TEST(ClassConstraintElaboration,
-     DISABLED_WeakRefNewArgumentOfAnotherTypeIsReported) {
+TEST(ClassConstraintElaboration, WeakRefNewArgumentOfAnotherTypeIsReported) {
   ElabFixture f;
   ElaborateSrc(
       "class B; int x = 7; endclass\n"
@@ -122,7 +121,7 @@ TEST(ClassConstraintElaboration,
 }
 
 TEST(ClassConstraintElaboration,
-     DISABLED_WeakRefNewInAClassMethodOrPackageFunctionIsChecked) {
+     WeakRefNewInAClassMethodOrPackageFunctionIsChecked) {
   ElabFixture f;
   ElaborateSrc(
       "class B; int x = 7; endclass\n"

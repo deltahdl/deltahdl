@@ -68,8 +68,7 @@ TEST(ClassConstraintElaboration, WeakRefGetIdDerivedHandleArgOk) {
              "endmodule\n"));
 }
 
-TEST(ClassConstraintElaboration,
-     DISABLED_WeakRefGetIdOfAnotherClassIsReported) {
+TEST(ClassConstraintElaboration, WeakRefGetIdOfAnotherClassIsReported) {
   {
     ElabFixture f;
     ElaborateSrc(

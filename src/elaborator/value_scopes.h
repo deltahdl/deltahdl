@@ -22,6 +22,11 @@ struct Stmt;
 
 struct NameScope;
 
+struct HandleClass {
+  const ClassDecl* cls = nullptr;
+  std::string_view std_class = {};
+};
+
 struct ScopedValue {
   DataTypeKind kind = DataTypeKind::kImplicit;
   std::size_t dims = 0;
@@ -35,6 +40,7 @@ struct ScopedValue {
   std::string_view mode = {};
   const DataType* written = nullptr;
   bool overridable = false;
+  HandleClass referent = {};
 };
 
 enum class SymbolKind : std::uint8_t {
@@ -195,8 +201,6 @@ class ValueScopes {
   const ValueSymbol* FindInPackage(std::string_view name,
                                    const NameScope& package) const;
 
-  const ClassDecl* BaseOf(const ClassDecl& cls) const;
-
   const ClassDecl* ClassOfSymbol(const ValueSymbol& symbol) const;
 
   ValueSymbol FindScoped(std::string_view prefix, std::string_view name,
@@ -216,6 +220,9 @@ class ValueScopes {
 
   ScopedValue TypeOfSymbol(const ValueSymbol& named,
                            std::string_view written) const;
+
+  void TakeReferent(const std::vector<DataType>& given, const NameScope& where,
+                    ScopedValue& reference) const;
 
   ScopedValue ValueOfSymbol(const ValueSymbol& symbol) const;
 

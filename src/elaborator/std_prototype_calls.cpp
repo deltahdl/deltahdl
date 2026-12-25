@@ -1,6 +1,7 @@
 #include "elaborator/std_prototype_calls.h"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <format>
 #include <optional>
@@ -12,9 +13,13 @@
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "elaborator/aggregate_shape.h"
+#include "elaborator/class_ancestry.h"
+#include "elaborator/elaborator_validate_classes_internal.h"
 #include "elaborator/scoped_walk.h"
 #include "elaborator/std_package.h"
+#include "elaborator/type_eval.h"
 #include "elaborator/value_scopes.h"
+#include "lexer/token.h"
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -28,6 +33,7 @@ namespace {
 struct StdReceiver {
   StdPackageMember member = StdPackageMember::kSemaphore;
   const ClassDecl* derived = nullptr;
+  HandleClass referent = {};
 
   std::string_view ClassName() const {
     return derived != nullptr ? derived->name : StdPackageMemberName(member);
@@ -103,6 +109,34 @@ bool IsLeftHandExpr(const Expr* e) {
              : NamesStorage(*e);
 }
 
+std::string_view NameOf(const HandleClass& named) {
+  return named.cls == nullptr ? named.std_class : named.cls->name;
+}
+
+bool IsKnown(const HandleClass& named) {
+  return named.cls != nullptr ||
+         StdPackageMemberNamed(named.std_class).has_value();
+}
+
+bool YieldsNoHandle(const Expr& e) {
+  static constexpr std::array kNoHandles = {ExprKind::kIntegerLiteral,
+                                            ExprKind::kRealLiteral,
+                                            ExprKind::kTimeLiteral,
+                                            ExprKind::kStringLiteral,
+                                            ExprKind::kUnbasedUnsizedLiteral,
+                                            ExprKind::kSystemCall,
+                                            ExprKind::kUnary,
+                                            ExprKind::kBinary,
+                                            ExprKind::kConcatenation,
+                                            ExprKind::kReplicate,
+                                            ExprKind::kAssignmentPattern,
+                                            ExprKind::kPostfixUnary,
+                                            ExprKind::kInside,
+                                            ExprKind::kStreamingConcat,
+                                            ExprKind::kTagged};
+  return std::ranges::contains(kNoHandles, e.kind);
+}
+
 const Expr* EnabledBy(const Stmt& s) {
   if (s.kind != StmtKind::kExprStmt) return nullptr;
   const Expr* call = SubroutineCallOfStmt(&s);
@@ -112,7 +146,7 @@ const Expr* EnabledBy(const Stmt& s) {
 class StdPrototypeWalk : public ScopedWalk {
  public:
   StdPrototypeWalk(const CompilationUnit& unit, DiagEngine& diag)
-      : ScopedWalk(unit), diag_(diag) {}
+      : ScopedWalk(unit), unit_(unit), diag_(diag) {}
 
  private:
   void VisitItem(const ModuleItem& item, const NameScope& scope) override {
@@ -138,7 +172,7 @@ class StdPrototypeWalk : public ScopedWalk {
   void VisitStmt(const Stmt& s, const NameScope& scope) override {
     CheckInitializer(s.var_name, s.var_init, scope);
     if (IsConstruction(s.rhs)) {
-      CheckConstruction(Scopes().ValueOf(*s.lhs, scope), *s.rhs);
+      CheckConstruction(Scopes().ValueOf(*s.lhs, scope), *s.rhs, scope);
     }
     enabled_.insert(EnabledBy(s));
   }
@@ -165,7 +199,7 @@ class StdPrototypeWalk : public ScopedWalk {
   void CheckInitializer(std::string_view name, const Expr* init,
                         const NameScope& scope) {
     if (!IsConstruction(init)) return;
-    CheckConstruction(Scopes().ValueNamed(name, scope), *init);
+    CheckConstruction(Scopes().ValueNamed(name, scope), *init, scope);
   }
 
   void CheckTakesParameters(const ScopedValue& named, SourceLoc loc) {
@@ -185,13 +219,13 @@ class StdPrototypeWalk : public ScopedWalk {
   std::optional<StdReceiver> ReceiverOf(const ScopedValue& held,
                                         std::string_view method) const {
     if (held.dims != 0 || held.overridable) return std::nullopt;
-    const std::string_view kStdClass =
-        held.cls == nullptr ? held.std_class
-                            : Scopes().StdBaseOf(*held.cls, method).std_class;
+    const ScopedValue kStd =
+        held.cls == nullptr ? held : Scopes().StdBaseOf(*held.cls, method);
     const std::optional<StdPackageMember> kMember =
-        StdPackageMemberNamed(kStdClass);
+        StdPackageMemberNamed(kStd.std_class);
     if (!kMember) return std::nullopt;
-    return StdReceiver{.member = *kMember, .derived = held.cls};
+    return StdReceiver{
+        .member = *kMember, .derived = held.cls, .referent = kStd.referent};
   }
 
   ScopedValue HolderOf(const Expr& method, const NameScope& scope) const {
@@ -210,7 +244,7 @@ class StdPrototypeWalk : public ScopedWalk {
   void CheckCall(const StdCall& made, const NameScope& scope) {
     const ScopedValue kHeld = HolderOf(made.method, scope);
     if (made.Name() == "new") {
-      CheckConstruction(kHeld, made.call);
+      CheckConstruction(kHeld, made.call, scope);
       return;
     }
     const std::optional<StdReceiver> kReceiver = ReceiverOf(kHeld, made.Name());
@@ -267,15 +301,16 @@ class StdPrototypeWalk : public ScopedWalk {
 
   void CheckPrototype(const Expr& call, const StdMethodPrototype& prototype,
                       const StdReceiver& receiver, const NameScope& scope) {
-    const bool kFits = CheckActuals(
-        call,
-        {.prototype = prototype,
-         .what = std::format("method '{}' of class '{}'", prototype.name,
-                             StdPackageMemberName(receiver.member)),
-         .subclause = PrototypeSubclauseOfStdPackageMember(receiver.member)});
-    if (kFits && receiver.member == StdPackageMember::kMailbox &&
-        !prototype.formals.empty()) {
+    const CheckedMethod kMethod{
+        .prototype = prototype,
+        .what = std::format("method '{}' of class '{}'", prototype.name,
+                            StdPackageMemberName(receiver.member)),
+        .subclause = PrototypeSubclauseOfStdPackageMember(receiver.member)};
+    if (!CheckActuals(call, kMethod) || prototype.formals.empty()) return;
+    if (receiver.member == StdPackageMember::kMailbox) {
       CheckMailboxMessage(*call.args[0], prototype, scope);
+    } else if (receiver.member == StdPackageMember::kWeakReference) {
+      CheckReferent(call, kMethod, receiver.referent, scope);
     }
   }
 
@@ -296,17 +331,68 @@ class StdPrototypeWalk : public ScopedWalk {
     }
   }
 
-  void CheckConstruction(const ScopedValue& held, const Expr& init) {
+  void CheckConstruction(const ScopedValue& held, const Expr& init,
+                         const NameScope& scope) {
     const std::optional<StdReceiver> kReceiver = ReceiverOf(held, "new");
     if (!kReceiver || kReceiver->derived != nullptr) return;
     const StdPackageMember kMember = kReceiver->member;
     const StdMethodPrototype* constructor = StdMethodNamed(kMember, "new");
     if (constructor == nullptr) return;
-    CheckActuals(init,
-                 {.prototype = *constructor,
-                  .what = std::format("constructor of class '{}'",
-                                      StdPackageMemberName(kMember)),
-                  .subclause = PrototypeSubclauseOfStdPackageMember(kMember)});
+    const CheckedMethod kMethod{
+        .prototype = *constructor,
+        .what = std::format("constructor of class '{}'",
+                            StdPackageMemberName(kMember)),
+        .subclause = PrototypeSubclauseOfStdPackageMember(kMember)};
+    if (CheckActuals(init, kMethod) &&
+        kMember == StdPackageMember::kWeakReference) {
+      CheckReferent(init, kMethod, kReceiver->referent, scope);
+    }
+  }
+
+  void CheckReferent(const Expr& call, const CheckedMethod& method,
+                     const HandleClass& referent, const NameScope& scope) {
+    if (!IsKnown(referent) || MayRefer(referent, *call.args[0], scope)) return;
+    diag_.ErrorOnce(
+        call.range.start,
+        std::format("actual for '{}' of {} is not assignment compatible with "
+                    "class '{}'",
+                    method.prototype.formals[0].name, method.what,
+                    NameOf(referent)),
+        Subclause("13.5"));
+  }
+
+  bool MayRefer(const HandleClass& referent, const Expr& e,
+                const NameScope& scope) const {
+    if (e.kind == ExprKind::kTernary) {
+      return MayRefer(referent, *e.true_expr, scope) &&
+             MayRefer(referent, *e.false_expr, scope);
+    }
+    if (e.kind == ExprKind::kBinary && e.op == TokenKind::kEq)
+      return MayRefer(referent, *e.lhs, scope);
+    return !YieldsNoHandle(e) && MayHold(referent, HeldBy(e, scope));
+  }
+
+  ScopedValue HeldBy(const Expr& e, const NameScope& scope) const {
+    if (e.kind != ExprKind::kCast) return Scopes().ValueOf(e, scope);
+    const DataType kTarget = TypeNameToDataType(e.text);
+    ScopedValue value = Scopes().TypeOf(kTarget, scope);
+    value.members = nullptr;
+    value.written = nullptr;
+    return value;
+  }
+
+  bool MayHold(const HandleClass& referent, const ScopedValue& value) const {
+    if (value.overridable) return true;
+    if (value.dims != 0) return false;
+    if (value.cls != nullptr) {
+      return value.cls == referent.cls ||
+             SpecializationDerivesFrom(
+                 value.cls, nullptr, NameOf(referent),
+                 AncestryTables{.unit = &unit_, .typedefs = nullptr});
+    }
+    if (StdPackageMemberNamed(value.std_class))
+      return value.std_class == referent.std_class;
+    return value.kind == DataTypeKind::kImplicit;
   }
 
   bool CheckActuals(const Expr& call, const CheckedMethod& method) {
@@ -369,6 +455,7 @@ class StdPrototypeWalk : public ScopedWalk {
     return kValue.dims != 0 || IsUnpackedAggregate(kValue.written);
   }
 
+  const CompilationUnit& unit_;
   DiagEngine& diag_;
   std::unordered_set<const Expr*> enabled_;
   std::unordered_set<const Expr*> parts_;
