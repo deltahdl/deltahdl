@@ -177,7 +177,7 @@ DataType Parser::ParseStructOrUnionType() {
   if (dtype.kind == DataTypeKind::kUnion) ParseUnionQualifiers(dtype);
   ParseStructPackedSigning(dtype);
 
-  if (CheckIdentifier() && !Check(TokenKind::kLBrace)) {
+  if (CheckIdentifier()) {
     diag_.Error(CurrentLoc(),
                 dtype.kind == DataTypeKind::kStruct
                     ? "structure declarations may not have a tag before '{'"

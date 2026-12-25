@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
 
 #include "fixture_parser.h"
@@ -282,6 +283,26 @@ TEST(
         r.diags,
         "declaration of type 't_t' does not precede this reference to it",
         LineHolding(src, "t_t v;"), "6.18"));
+  }
+}
+
+TEST(DataTypeParsing, AMembersUndeclaredTypeWithAPackedRangeIsReported) {
+  for (const char* const kAggregate : {"struct", "union"}) {
+    const std::string kSrc = std::format(
+        "typedef logic b_t;\n"
+        "typedef {} {{\n"
+        "  b_t [3:0] known;\n"
+        "  nosuch [3:0] unknown;\n"
+        "}} s_t;\n",
+        kAggregate);
+    auto r = Parse(kSrc);
+    EXPECT_TRUE(ReportedError(
+        r.diags,
+        "declaration of type 'nosuch' does not precede this reference to it",
+        LineHolding(kSrc, "nosuch"), "6.18"))
+        << kAggregate;
+    EXPECT_FALSE(ErrorOnLine(r.diags, LineHolding(kSrc, "b_t [3:0]")))
+        << kAggregate;
   }
 }
 
