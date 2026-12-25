@@ -243,7 +243,12 @@ struct ClassObject {
   const ClassTypeInfo* LevelSearchedFrom(const ClassTypeInfo* cls,
                                          std::string_view name) const;
 
+  const ClassTypeInfo* HiddenDeclarer(std::string_view name,
+                                      const ClassTypeInfo* from) const;
+
   std::string SlotName(std::string_view name, const ClassTypeInfo* from) const;
+
+  std::string ValueName(std::string_view name, const ClassTypeInfo* from) const;
 
   bool BareNameIsDeclaredBy(std::string_view name,
                             const ClassTypeInfo* owner) const;

@@ -528,6 +528,82 @@ TEST(PassByRef, APropertyNamedBareInAMethodIsPassedByReference) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+constexpr std::string_view kHiddenPropertyClasses =
+    "class B;\n"
+    "  int x = 1;\n"
+    "  task bump(ref int r);\n"
+    "    r = r + 10;\n"
+    "    #2 r = r + 10;\n"
+    "  endtask\n"
+    "  task left(ref int r = x);\n"
+    "    r = r + 10;\n"
+    "    #2 r = r + 10;\n"
+    "  endtask\n"
+    "  task bare(); bump(x); endtask\n"
+    "  task own(); bump(this.x); endtask\n"
+    "endclass\n"
+    "class M extends B;\n"
+    "endclass\n"
+    "class C extends M;\n"
+    "  int x = 2;\n"
+    "  task above(); bump(super.x); endtask\n"
+    "endclass\n";
+
+TEST(PassByRef, APropertyADerivedClassHidesIsPassedByReference) {
+  for (std::string_view call :
+       {"c.bare()", "c.own()", "c.left()", "c.above()", "b.bump(b.x)"}) {
+    SCOPED_TRACE(call);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(std::format("{}"
+                                     "module t;\n"
+                                     "  C c = new;\n"
+                                     "  B b = c;\n"
+                                     "  initial begin\n"
+                                     "    fork\n"
+                                     "      {};\n"
+                                     "      begin\n"
+                                     "        #1 $display(\"%0d %0d\", b.x, "
+                                     "c.x);\n"
+                                     "        b.x = 50;\n"
+                                     "      end\n"
+                                     "    join\n"
+                                     "    $display(\"%0d %0d\", b.x, c.x);\n"
+                                     "    b.x = 7;\n"
+                                     "    $display(\"%0d %0d\", b.x, c.x);\n"
+                                     "  end\n"
+                                     "endmodule\n",
+                                     kHiddenPropertyClasses, call),
+                         f),
+              "11 2\n60 2\n7 2\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+TEST(PassByRef, AHiddenPropertyAndTheOneHidingItArePassedAtOnce) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(std::format("{}"
+                                   "module t;\n"
+                                   "  C c = new;\n"
+                                   "  B b = c;\n"
+                                   "  initial begin\n"
+                                   "    fork\n"
+                                   "      b.bump(b.x);\n"
+                                   "      c.bump(c.x);\n"
+                                   "      begin\n"
+                                   "        #1 $display(\"%0d %0d\", b.x, "
+                                   "c.x);\n"
+                                   "        c.x = 30;\n"
+                                   "      end\n"
+                                   "    join\n"
+                                   "    $display(\"%0d %0d\", b.x, c.x);\n"
+                                   "  end\n"
+                                   "endmodule\n",
+                                   kHiddenPropertyClasses),
+                       f),
+            "11 12\n21 40\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(PassByRef, ABareEventPropertyLeavesTheModulesEventAlone) {
   SimFixture f;
   EXPECT_EQ(RunCapture("class C;\n"

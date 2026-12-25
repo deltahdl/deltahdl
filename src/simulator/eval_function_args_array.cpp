@@ -375,10 +375,8 @@ static bool RunningObjectProperty(const Expr* name, SimContext& ctx,
   if (!StartsAtAClassMember(name, ctx)) return false;
   obj = ctx.CurrentThis();
   if (obj == nullptr) return false;
-  key = std::string(name->text);
-  return obj->SlotName(key, obj->LevelRunning(ctx.CurrentMethodClass())) ==
-             key &&
-         obj->FindPropertyValue(key) != nullptr;
+  key = obj->ValueName(name->text, obj->LevelRunning(ctx.CurrentMethodClass()));
+  return obj->FindPropertyValue(key) != nullptr;
 }
 
 bool RefPropertyTarget(const Expr* actual, SimContext& ctx, Arena& arena,
@@ -405,15 +403,15 @@ bool RefPropertyTarget(const Expr* actual, SimContext& ctx, Arena& arena,
       actual->rhs->kind != ExprKind::kIdentifier) {
     return false;
   }
-  obj =
-      actual->lhs->kind == ExprKind::kIdentifier && actual->lhs->text == "this"
-          ? ctx.CurrentThis()
-          : ctx.GetClassObject(EvalExpr(actual->lhs, ctx, arena).ToUint64());
+  obj = NamesTheRunningObject(actual->lhs)
+            ? ctx.CurrentThis()
+            : ctx.GetClassObject(EvalExpr(actual->lhs, ctx, arena).ToUint64());
   if (obj == nullptr || obj->type == nullptr ||
       obj->type->StaticPropertyDeclarer(actual->rhs->text) != nullptr) {
     return false;
   }
-  key = std::string(actual->rhs->text);
+  key = obj->ValueName(actual->rhs->text,
+                       ClassSearchedThrough(actual, *obj, ctx));
   return obj->FindPropertyValue(key) != nullptr;
 }
 

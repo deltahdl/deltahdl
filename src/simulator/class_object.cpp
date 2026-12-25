@@ -148,17 +148,33 @@ const ClassTypeInfo* ClassObject::LevelSearchedFrom(
                                                                   : type;
 }
 
-std::string ClassObject::SlotName(std::string_view name,
-                                  const ClassTypeInfo* from) const {
+static std::string ScopedName(const ClassTypeInfo& cls, std::string_view name) {
+  return std::string(cls.name) + "::" + std::string(name);
+}
+
+const ClassTypeInfo* ClassObject::HiddenDeclarer(
+    std::string_view name, const ClassTypeInfo* from) const {
   const ClassTypeInfo* declarer = LevelOf(from);
   while (declarer != nullptr && !declarer->DeclaresProperty(name))
     declarer = declarer->parent;
-  if (declarer == nullptr) return std::string(name);
-  for (const auto* t = type; t != nullptr && t != declarer; t = t->parent) {
-    if (t->DeclaresProperty(name))
-      return "hidden " + std::string(declarer->name) + "::" + std::string(name);
+  if (declarer == nullptr) return nullptr;
+  for (const auto* t = type; t != declarer; t = t->parent) {
+    if (t->DeclaresProperty(name)) return declarer;
   }
-  return std::string(name);
+  return nullptr;
+}
+
+std::string ClassObject::SlotName(std::string_view name,
+                                  const ClassTypeInfo* from) const {
+  const ClassTypeInfo* hidden = HiddenDeclarer(name, from);
+  return hidden != nullptr ? "hidden " + ScopedName(*hidden, name)
+                           : std::string(name);
+}
+
+std::string ClassObject::ValueName(std::string_view name,
+                                   const ClassTypeInfo* from) const {
+  const ClassTypeInfo* hidden = HiddenDeclarer(name, from);
+  return hidden != nullptr ? ScopedName(*hidden, name) : std::string(name);
 }
 
 static const ClassTypeInfo* LevelDeclaredBy(const ClassObject& obj,
@@ -223,8 +239,8 @@ Logic4Vec ClassObject::GetPropertyForType(std::string_view name,
   }
   const std::string kKey(name);
   for (const auto* t = level; t != nullptr; t = t->parent) {
-    auto it = properties.find(std::string(t->name) + "::" + kKey);
-    if (it == properties.end()) {
+    const Logic4Vec* held = FindPropertyValue(ScopedName(*t, name));
+    if (held == nullptr) {
       auto shared = t->static_properties.find(kKey);
       if (shared != t->static_properties.end()) return shared->second;
       continue;
@@ -232,7 +248,7 @@ Logic4Vec ClassObject::GetPropertyForType(std::string_view name,
     auto cell = ref_cells.find(kKey);
     if (cell != ref_cells.end() && BareNameIsDeclaredBy(name, t))
       return cell->second.var->value;
-    return it->second;
+    return *held;
   }
   return GetProperty(name, arena);
 }
@@ -253,10 +269,11 @@ void ClassObject::SetPropertyForType(std::string_view name,
   const std::string kKey(name);
   for (const auto* t = LevelDeclaredBy(*this, declared_type); t != nullptr;
        t = t->parent) {
-    auto it = properties.find(std::string(t->name) + "::" + kKey);
+    const std::string kScoped = ScopedName(*t, name);
+    auto it = properties.find(kScoped);
     if (it != properties.end()) {
       it->second = val;
-      if (BareNameIsDeclaredBy(name, t)) SetProperty(name, val);
+      SetProperty(BareNameIsDeclaredBy(name, t) ? kKey : kScoped, val);
       return;
     }
     auto shared = t->static_properties.find(kKey);
