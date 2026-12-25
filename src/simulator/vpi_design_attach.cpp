@@ -310,18 +310,10 @@ void VpiContext::AttachDesignPorts(const RtlirDesign* design) {
 
 namespace {
 
-struct InterModPortRef {
-  std::string inst_path;
-  std::string_view port_name;
+struct InterModPort {
+  VpiObject* port;
   std::string_view signal;
   Direction direction;
-};
-
-struct InterModConnection {
-  std::string from_inst;
-  std::string_view from_port;
-  std::string to_inst;
-  std::string_view to_port;
 };
 
 std::string_view ConnectedSignalName(const Expr* conn) {
@@ -329,7 +321,7 @@ std::string_view ConnectedSignalName(const Expr* conn) {
   return NameAsWritten(*conn);
 }
 
-bool InterModPathRuns(const InterModPortRef& from, const InterModPortRef& to) {
+bool InterModPathRuns(const InterModPort& from, const InterModPort& to) {
   if (&from == &to) return false;
   if (from.signal != to.signal) return false;
   const bool kDrives = from.direction == Direction::kOutput ||
@@ -339,75 +331,45 @@ bool InterModPathRuns(const InterModPortRef& from, const InterModPortRef& to) {
   return kDrives && kReceives;
 }
 
-void CollectScopePortRefs(const RtlirModule* mod, const std::string& prefix,
-                          std::vector<InterModPortRef>& refs) {
-  for (const auto& child : mod->children) {
-    std::string inst_path = prefix;
-    if (!inst_path.empty()) inst_path += '.';
-    inst_path += std::string(child.inst_name);
-    refs.reserve(refs.size() + child.port_bindings.size());
-    for (const auto& binding : child.port_bindings) {
-      std::string_view signal = ConnectedSignalName(binding.connection);
-      if (signal.empty()) continue;
-      refs.push_back({inst_path, binding.port_name, signal, binding.direction});
+void CollectInterModPorts(const VpiObject* instance,
+                          const std::vector<RtlirPortBinding>& bindings,
+                          std::vector<InterModPort>& ports) {
+  ports.reserve(ports.size() + bindings.size());
+  for (const RtlirPortBinding& binding : bindings) {
+    std::string_view signal = ConnectedSignalName(binding.connection);
+    if (signal.empty()) continue;
+    for (VpiObject* child : instance->children) {
+      if (child->type == kVpiPort && child->name == binding.port_name)
+        ports.push_back({child, signal, binding.direction});
     }
   }
 }
 
-void PairOnePortRef(const InterModPortRef& from,
-                    const std::vector<InterModPortRef>& refs,
-                    std::vector<InterModConnection>& out) {
-  out.reserve(out.size() + refs.size());
-  for (const auto& to : refs) {
-    if (!InterModPathRuns(from, to)) continue;
-    out.push_back({from.inst_path, from.port_name, to.inst_path, to.port_name});
-  }
-}
-
-void PairScopePortRefs(const std::vector<InterModPortRef>& refs,
-                       std::vector<InterModConnection>& out) {
-  for (const auto& from : refs) PairOnePortRef(from, refs, out);
-}
-
-void CollectInterModConnections(const RtlirDesign* design,
-                                std::vector<InterModConnection>& out) {
-  WalkInstancePaths(design,
-                    [&out](const RtlirModule* mod, const std::string& prefix) {
-                      std::vector<InterModPortRef> refs;
-                      CollectScopePortRefs(mod, prefix, refs);
-                      PairScopePortRefs(refs, out);
-                    });
-}
-
-VpiObject* DesignPortObject(VpiHandle module, std::string_view port_name) {
-  if (module == nullptr) return nullptr;
-  for (auto* child : module->children) {
-    if (child->type == kVpiPort && child->name == port_name) return child;
-  }
-  return nullptr;
+void JoinPorts(VpiObject* path, VpiObject* from, VpiObject* to) {
+  path->type = vpiInterModPath;
+  path->children = {from, to};
+  from->children.push_back(path);
+  to->children.push_back(path);
 }
 
 }  // namespace
 
 void VpiContext::AttachDesignInterModPaths(const RtlirDesign* design) {
-  if (design == nullptr) return;
-
-  std::vector<InterModConnection> conns;
-  CollectInterModConnections(design, conns);
-  for (const InterModConnection& conn : conns) {
-    VpiObject* from = DesignPortObject(DesignObjectForFlatName(conn.from_inst),
-                                       conn.from_port);
-    VpiObject* to =
-        DesignPortObject(DesignObjectForFlatName(conn.to_inst), conn.to_port);
-    if (from == nullptr || to == nullptr) continue;
-
-    auto* path = AllocObject();
-    path->type = vpiInterModPath;
-    path->children.push_back(from);
-    path->children.push_back(to);
-    from->children.push_back(path);
-    to->children.push_back(path);
-  }
+  WalkInstancePaths(
+      design, [this](const RtlirModule* mod, const std::string& prefix) {
+        std::vector<InterModPort> ports;
+        for (const RtlirModuleInst& inst : mod->children) {
+          CollectInterModPorts(
+              DesignObjectForFlatName(VpiFlatName(prefix, inst.inst_name)),
+              inst.port_bindings, ports);
+        }
+        for (const InterModPort& from : ports) {
+          for (const InterModPort& to : ports) {
+            if (InterModPathRuns(from, to))
+              JoinPorts(AllocObject(), from.port, to.port);
+          }
+        }
+      });
 }
 
 void VpiContext::AttachSourceDelayExpressions(SimContext& sim_ctx,
