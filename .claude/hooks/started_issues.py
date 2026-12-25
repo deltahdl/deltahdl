@@ -46,8 +46,8 @@ def last_commits(root: Path, tip: str) -> dict[str, str]:
     return found
 
 
-def ask(root: Path, numbers: Iterable[str]) -> dict[str, Answer | None]:
-    asked = " ".join(f"i{number}: issue(number: {number}) {{ {FIELDS} }}" for number in numbers)
+def ask(root: Path, numbers: Iterable[str], fields: str) -> dict[str, Answer | None]:
+    asked = " ".join(f"i{number}: issue(number: {number}) {{ {fields} }}" for number in numbers)
     query = (
         "query($owner: String!, $name: String!)"
         f" {{ repository(owner: $owner, name: $name) {{ {asked} }} }}"
@@ -69,11 +69,13 @@ def ask(root: Path, numbers: Iterable[str]) -> dict[str, Answer | None]:
     return {key.removeprefix("i"): answer for key, answer in found.items()}
 
 
-def answers(root: Path, numbers: Iterable[str]) -> dict[str, Answer | None]:
+def answers(
+    root: Path, numbers: Iterable[str], fields: str = FIELDS
+) -> dict[str, Answer | None]:
     asked, delays = list(numbers), iter(DELAYS)
     while True:
         try:
-            return ask(root, asked)
+            return ask(root, asked, fields)
         except (OSError, subprocess.TimeoutExpired, ValueError) as error:
             delay = next(delays, None)
             if delay is None:

@@ -31,12 +31,11 @@ GROUPING = (
 )
 PUSHING = (
     "Each issue's work, a finding's included, goes in commits of its own naming it with Refs #N."
-    " How the commits are divided into pushes, and when each goes out, is yours to judge: a push"
-    " may hold part of an issue or several of them, and waits for no run, but it cancels the"
-    " unfinished run of each workflow it starts, and the new run can take an hour, so let finished"
-    " work go out together. No batch of coverage gaps is begun until a run passes every job but"
-    " assert-coverage-unit-tests and assert-coverage-integration-tests, and the gaps of issues"
-    " already started come before any other. A batch then"
+    " One push finishes one task, every case of each of its issues with a test, and"
+    " .claude/hooks/whole_task.py refuses one that does not. It waits for no run, but it cancels"
+    " the unfinished run of each workflow it starts. No batch of coverage gaps is begun until a run"
+    " passes every job but assert-coverage-unit-tests and assert-coverage-integration-tests, and"
+    " the gaps of issues already started come before any other. A batch then"
     f" works towards {rules.GAP_AIM} of them or more, or all that are left when fewer are, and goes"
     " out with fewer when there is a reason, which the user is told."
     " Any of them will do, in any order: pick ones that go together and trace them together. When"

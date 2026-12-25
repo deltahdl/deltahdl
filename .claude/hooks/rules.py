@@ -67,11 +67,12 @@ with backoff; never a swallowed error, a fallback value, a skipped item, or a de
 command that depends on the same broken thing.
 - Each issue's work in commits of its own naming it with Refs #N, a finding's fix included, which \
 names the issue filed for it and says what deltahdl did, what the clause requires and what it \
-does now. How the work is divided into pushes, and when each goes out, is yours to judge: a \
-push may hold part of an issue or several of them, and waits for no run, but it cancels the \
-unfinished run of each workflow it starts, and the new run can take an hour, so let finished \
-work go out together. A commit that fixes a failure of the last \
-verdict names it as the verdict writes it, and one that does a task names the task's issue.
+does now. One push finishes one task: .claude/hooks/whole_task.py refuses a push that changes \
+deltahdl while an issue of the task in progress, or one linked as blocking it, has no commit in \
+it or an unticked case that names no test of the pushed tree, while work of the task is left out \
+of it, and while it holds work of another. It waits for no run, but it cancels the unfinished run \
+of each workflow it starts. A commit that fixes a failure of the last verdict names it as the \
+verdict writes it, and one that does a task names the task's issue.
 - While a job other than assert-coverage-unit-tests and assert-coverage-integration-tests fails, \
 the fixes of those other jobs are pushed first and alone: a push holding a commit that changes \
 deltahdl and names none of them is refused, and no batch of coverage gaps goes with them. Once \

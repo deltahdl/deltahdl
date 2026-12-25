@@ -18,4 +18,4 @@ Never push any other branch to the remote, not even a short-lived backup of unfi
 
 **Why:** No pull requests exist here, so CI is the only review a change gets. A push cancels the unfinished runs of the workflows it starts, and the new run holds the older commits too, so what the older run had yet to show is shown there. The user wants `main` to be the only branch on the remote.
 
-**How to apply:** Break work into ordered commits, not branches. When work on this machine is at risk, commit it to `main` and push. Never create a remote branch. See [verifying-through-ci](verifying-through-ci.md).
+**How to apply:** Break work into ordered commits, not branches. When work on this machine is at risk, commit it to `main` and push; since 2026-12-25 `whole_task.py` refuses a push that finishes only part of a task, so unfinished work is committed and the user is given the command to push it. Never create a remote branch. See [verifying-through-ci](verifying-through-ci.md).
