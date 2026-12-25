@@ -218,7 +218,7 @@ TEST(MailboxPutSim, ProgramAndPackageMailboxesHoldMessagesOfEachType) {
   EXPECT_EQ(
       RunCapture(
           "package pk;\n"
-          "  typedef struct { int a; byte b; } pair_t;\n"
+          "  typedef struct packed { int a; byte b; } pair_t;\n"
           "  mailbox #(pair_t) pm = new(1);\n"
           "endpackage\n"
           "program tb;\n"
