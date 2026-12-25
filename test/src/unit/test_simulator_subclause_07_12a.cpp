@@ -213,6 +213,25 @@ TEST(ArrayMethodsSim, ManipulationMethodsOnAQueueProperty) {
   EXPECT_EQ(out, "218 18 2 9\n2 7 9\n");
 }
 
+TEST(ArrayMethodsSim, ALocatorOnAQueuePropertyPrintsTheElementsItFinds) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C;\n"
+                       "    int q[$];\n"
+                       "  endclass\n"
+                       "  C h;\n"
+                       "  initial begin\n"
+                       "    h = new;\n"
+                       "    h.q = {7, 2, 9};\n"
+                       "    $display(\"%p\", h.q.find with (item > 5));\n"
+                       "    $display(\"%p\", h.q.find with (item > 9));\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "'{7, 9}\n'{}\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(ArrayMethodsSim, ReadingMethodsOnArrayPropertiesThroughAHandle) {
   SimFixture f;
   std::string out = RunCapture(

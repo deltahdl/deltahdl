@@ -20,7 +20,6 @@
 #include "simulator/eval_call_result.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/evaluation.h"
-#include "simulator/operand_type.h"
 #include "simulator/sim_context.h"
 #include "simulator/variable.h"
 
@@ -629,8 +628,7 @@ static bool ReturnsElements(std::string_view method) {
 bool TryCollectLocatorRows(const Expr* expr, SimContext& ctx, Arena& arena,
                            LocatorRows& out) {
   const Expr* access = expr->kind == ExprKind::kCall ? expr->lhs : expr;
-  if (expr->with_expr == nullptr || !SelectsNamedMember(access) ||
-      !ReturnsElements(access->rhs->text))
+  if (expr->with_expr == nullptr || !ReturnsElements(access->rhs->text))
     return false;
   expr = out.receiver.emplace(expr, ctx, arena).Call();
   MethodCallParts parts;
@@ -739,16 +737,15 @@ static bool MapNamedAssoc(const Expr* expr, SimContext& ctx, Arena& arena,
   return true;
 }
 
-static bool MapsAnAssocValue(const Expr* expr, SimContext& ctx) {
+static bool CallsMap(const Expr* expr) {
   const Expr* access = expr->kind == ExprKind::kCall ? expr->lhs : expr;
-  return SelectsNamedMember(access) && access->rhs->text == "map" &&
-         ArrayOperandOf(access->lhs, ctx).is_assoc;
+  return SelectsNamedMember(access) && access->rhs->text == "map";
 }
 
 bool TryCollectAssocMapResult(const Expr* expr, SimContext& ctx, Arena& arena,
                               AssocArrayObject& out) {
   if (MapNamedAssoc(expr, ctx, arena, out)) return true;
-  return MapsAnAssocValue(expr, ctx) &&
+  return CallsMap(expr) &&
          MapNamedAssoc(ArrayValueReceiver(expr, ctx, arena).Call(), ctx, arena,
                        out);
 }

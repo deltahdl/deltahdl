@@ -339,6 +339,26 @@ TEST(ArrayConditionalMethods, AnUnknownConditionMergesElementByElement) {
        .printed = "4 4\n'{1, 0, 3} '{1, 0, 3}\n3\n1 0\n"});
 }
 
+TEST(ArrayConditionalMethods, AnUnknownConditionMergesUnequalHandlesToNull) {
+  ExpectPrinted({.declared = "  class C;\n"
+                             "    int v;\n"
+                             "  endclass\n"
+                             "  C a, b;\n"
+                             "  C p[$];\n"
+                             "  C r[$];\n"
+                             "  C got[$];\n"
+                             "  logic u;\n",
+                 .statements =
+                     "    a = new; b = new; a.v = 7;\n"
+                     "    p.push_back(a); p.push_back(b);\n"
+                     "    r.push_back(a); r.push_back(a);\n"
+                     "    $display(\"%0d\", (u ? p : r).size());\n"
+                     "    got = (u ? p : r).find() with (1);\n"
+                     "    $display(\"%0d %0d %0d\", got.size(), got[0].v,\n"
+                     "             got[1] == null);\n",
+                 .printed = "2\n2 7 1\n"});
+}
+
 TEST(ArrayConditionalMethods, AnUnknownConditionMergesAQueueOfMatrices) {
   ExpectPrinted({.declared = "  int a[$][2][2] = '{'{'{1, 2}, '{3, 4}},\n"
                              "                     '{'{5, 6}, '{7, 8}}};\n"
