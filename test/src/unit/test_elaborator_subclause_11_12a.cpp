@@ -503,6 +503,24 @@ TEST(LetDeclElaboration, LetSampledValueWithNoInferableClockReported) {
   }
 }
 
+TEST(LetDeclElaboration, LetSampledValueWithinALargerBodyNeedsAClock) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m(input clock);\n"
+      "  logic a, b;\n"
+      "  let held(x) = !$past(x) || x;\n"
+      "  always_comb a1: assert (held(a));\n"
+      "  always @(posedge clock) b <= held(a);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "no clock is inferred where let 'held' is "
+                            "instantiated",
+                            4, "11.12"));
+  EXPECT_FALSE(
+      ReportedError(f.diag.Diagnostics(), "no clock is inferred", 5, "11.12"));
+}
+
 TEST(LetDeclElaboration, LetSampledValueClockedByDefaultClockingAccepted) {
   ElabFixture f;
   ElaborateSrc(

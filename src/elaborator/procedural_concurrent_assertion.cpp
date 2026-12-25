@@ -32,13 +32,9 @@ bool IsAssertionStatement(const Stmt* s) {
          s->kind == StmtKind::kCoverImmediate || s->kind == StmtKind::kExpect;
 }
 
-bool IsProceduralConcurrent(const Stmt* s) {
-  return s != nullptr && s->is_procedural_concurrent && IsAssertionStatement(s);
-}
-
 void CollectProceduralAssertions(Stmt* s, std::vector<Stmt*>& out) {
   if (s == nullptr) return;
-  if (IsProceduralConcurrent(s)) out.push_back(s);
+  if (s->is_procedural_concurrent) out.push_back(s);
   ForEachChildStmt(
       s, [&out](Stmt* const& sub) { CollectProceduralAssertions(sub, out); });
 }
@@ -337,7 +333,7 @@ void ReportUnclockedLetNames(const Expr* e,
 void ReportUnclockedLetInstances(
     const Stmt* s, const std::unordered_set<std::string_view>& lets,
     DiagEngine& diag) {
-  if (s == nullptr || IsProceduralConcurrent(s)) return;
+  if (s == nullptr || s->is_procedural_concurrent) return;
   ForEachChildExpr(s, [&lets, &diag](Expr* const& e) {
     ReportUnclockedLetNames(e, lets, diag);
   });
