@@ -526,4 +526,38 @@ TEST(DefaultArgumentSim, AnEventsDefaultIsTheOneItsSubroutinesScopeDeclares) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(DefaultArgumentSim,
+     AnInoutDefaultIsWrittenToTheObjectABareOrSuperCallRunsOn) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class B;\n"
+          "  int p = 1;\n"
+          "  static int s = 2;\n"
+          "  function void f(inout int io = p); io = io + 4; endfunction\n"
+          "  static function void g(output int o = s); o = 7; endfunction\n"
+          "endclass\n"
+          "class C extends B;\n"
+          "  function void bare(); f(); endfunction\n"
+          "  function void up(); super.f(); super.f(); endfunction\n"
+          "endclass\n"
+          "module t;\n"
+          "  C b = new, c = new;\n"
+          "  int p = 70, s = 80;\n"
+          "  initial begin\n"
+          "    b.bare(); c.up();\n"
+          "    $display(\"%0d %0d %0d\", b.p, c.p, p);\n"
+          "    B::g();\n"
+          "    $display(\"%0d %0d\", B::s, s);\n"
+          "    B::g(s);\n"
+          "    $display(\"%0d\", s);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "5 9 70\n"
+      "7 80\n"
+      "7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
