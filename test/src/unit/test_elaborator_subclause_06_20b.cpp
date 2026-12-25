@@ -340,6 +340,22 @@ TEST(ConstAssignElaboration,
       diags, "constant 'K::K0' cannot be written by '$cast'", 16, "6.20"));
 }
 
+TEST(ConstAssignElaboration, AConstantThatARangeGeneratesIsReported) {
+  const BuiltInWrite kWrites[] = {
+      {"sub0++", "assignment to constant 'sub0'"},
+      {"i = (sub4 = add)", "assignment to constant 'sub4'"},
+      {"$cast(jmp7, 1)", "constant 'jmp7' cannot be written by '$cast'"},
+  };
+  ExpectEachWriteReported(
+      "module m;\n  enum {add = 10, sub[5], jmp[6:8]} v;\n  int i;\n"
+      "  initial ",
+      4, kWrites);
+  ExpectNoError(
+      "module m;\n  enum {add = 10, sub[5], jmp[6:8]} v;\n  int i, sub5;\n"
+      "  initial begin\n    i = sub4;\n    v = jmp7;\n    sub5 = 1;\n"
+      "    sub5++;\n  end\nendmodule\n");
+}
+
 TEST(ConstAssignElaboration,
      AnEnumerationVariableOrAShadowingNameWrittenThroughACallIsAccepted) {
   ExpectNoError(
