@@ -68,10 +68,6 @@ struct ScopeTypespecs {
   const DesignTypespecs& design;
 };
 
-void HangIfMade(VpiObject* holder, VpiObject* child) {
-  if (child != nullptr) holder->children.push_back(child);
-}
-
 void MakeEnumConst(VpiObject* typespec, const RtlirEnumMember& member,
                    const VpiAttachBuild& build) {
   VpiObject* constant = build.alloc();
@@ -318,13 +314,14 @@ class TypespecMaker {
     } else {
       typespec_member->rand_type = member.is_rand ? vpiRand : vpiNotRand;
     }
-    HangIfMade(typespec_member, Of(MemberType(member), member.unpacked_dims,
-                                   std::string_view{}, typespec_member));
-    HangIfMade(typespec_member,
-               member.init_expr == nullptr
-                   ? nullptr
-                   : VpiInstanceExpression(member.init_expr, at_.design.objects,
-                                           at_.prefix, at_.design.ctx, build_));
+    VpiHangIfMade(typespec_member, Of(MemberType(member), member.unpacked_dims,
+                                      std::string_view{}, typespec_member));
+    VpiHangIfMade(
+        typespec_member,
+        member.init_expr == nullptr
+            ? nullptr
+            : VpiInstanceExpression(member.init_expr, at_.design.objects,
+                                    at_.prefix, at_.design.ctx, build_));
     typespec->children.push_back(typespec_member);
   }
 
@@ -466,12 +463,12 @@ void RelatePortTypespecs(const RtlirModule& mod, const ModuleDecl& decl,
   for (const PortDecl& written : decl.ports) {
     auto it = ports.find(&written.data_type);
     if (it == ports.end()) continue;
-    HangIfMade(it->second, maker.Of(written.data_type, written.unpacked_dims,
-                                    std::string_view{}, it->second));
+    VpiHangIfMade(it->second, maker.Of(written.data_type, written.unpacked_dims,
+                                       std::string_view{}, it->second));
   }
   for (VpiObject* object : expr_ports) {
-    HangIfMade(object,
-               ExprPortTypespec(mod.ports[object->index], decl, maker, object));
+    VpiHangIfMade(object, ExprPortTypespec(mod.ports[object->index], decl,
+                                           maker, object));
   }
 }
 

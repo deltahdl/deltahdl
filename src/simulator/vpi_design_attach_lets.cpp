@@ -20,10 +20,6 @@ namespace delta {
 
 namespace {
 
-void HangIfMade(VpiObject* holder, VpiObject* child) {
-  if (child != nullptr) holder->children.push_back(child);
-}
-
 struct LetScopeBuild {
   const RtlirDesign& design;
   const VpiObjectMap& objects;
@@ -94,10 +90,10 @@ VpiObject* VpiLetFormalNames(VpiObject* made, const ModuleItem& item,
 void VpiFillLetDecl(VpiObject* made, const ModuleItem& item,
                     const VpiStmtBuild& with) {
   for (std::size_t i = 0; i < item.func_args.size(); ++i) {
-    HangIfMade(made->children[i],
-               with.expression(item.func_args[i].default_value));
+    VpiHangIfMade(made->children[i],
+                  with.expression(item.func_args[i].default_value));
   }
-  HangIfMade(made, with.expression(item.init_expr));
+  VpiHangIfMade(made, with.expression(item.init_expr));
 }
 
 void VpiAttachPackageAndUnitLets(const RtlirDesign& design,

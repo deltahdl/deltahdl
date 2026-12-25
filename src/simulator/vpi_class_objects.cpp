@@ -124,11 +124,9 @@ VpiObject* MakePropertyVariable(VpiObject* holder, ClassObject& obj,
 }
 
 std::vector<const ClassTypeInfo*> ClassChain(const ClassTypeInfo* type) {
-  constexpr int kMaxDepth = 64;
   std::vector<const ClassTypeInfo*> chain;
-  for (int depth = 0; depth < kMaxDepth && type != nullptr; ++depth) {
+  for (; type != nullptr; type = type->parent) {
     chain.insert(chain.begin(), type);
-    type = type->parent;
   }
   return chain;
 }
@@ -408,7 +406,7 @@ void VpiContext::NoteObjectReclaimed(ClassObject& obj) {
 
 VpiHandle VpiContext::MadeClassObject(ClassObject& obj) {
   VpiObject*& made = run_objects_[&obj];
-  if (made == nullptr || made->obj_id != static_cast<int64_t>(obj.handle)) {
+  if (made == nullptr) {
     std::vector<VpiDeferredCall> deferred;
     const VpiAttachBuild kBuild{[this] { return AllocObject(); },
                                 VpiPoolKeeper(name_pool_), sim_ctx_->GetArena(),

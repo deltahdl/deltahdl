@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <set>
 #include <string>
 #include <vector>
@@ -376,6 +377,30 @@ TEST_F(ClassVarsAndObjectsOfARun,
                      Named(vpiClassDefn, By("top.i"), "B"), "b");
   ExpectDeclaredWith(kObjectOf("top.i.u"), Named(vpiClassDefn, nullptr, "U"),
                      "u");
+}
+
+TEST_F(ClassVarsAndObjectsOfARun, AGenerateBlocksObjectReachesItsClassDefn) {
+  Run("module top;\n"
+      "  if (1) begin : g\n"
+      "    class C; int n; endclass\n"
+      "    C c = new;\n"
+      "  end\n"
+      "endmodule\n");
+  ExpectDeclaredWith(vpi_handle(vpiClassObj, By("top.g.c")),
+                     Named(vpiClassDefn, By("top.g"), "C"), "c");
+}
+
+TEST_F(ClassVarsAndObjectsOfARun, AnObjectHasThePropertyOfADistantBase) {
+  constexpr int kLevels = 70;
+  std::string src = "module top;\n  class C0; int root; endclass\n";
+  for (int i = 1; i < kLevels; ++i) {
+    src += std::format("  class C{} extends C{}; endclass\n", i, i - 1);
+  }
+  src += std::format("  C{} o = new;\nendmodule\n", kLevels - 1);
+  Run(src);
+  vpiHandle obj = vpi_handle(vpiClassObj, By("top.o"));
+  ASSERT_NE(obj, nullptr);
+  EXPECT_NE(Named(vpiVariables, obj, "root"), nullptr);
 }
 
 TEST_F(ClassVarsAndObjectsOfARun,

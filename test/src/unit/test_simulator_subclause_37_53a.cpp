@@ -535,6 +535,19 @@ TEST_F(SequenceDeclsOfARun, ATypedFormalWithAnAttributeReachesItsTypespec) {
   EXPECT_EQ(KindReached(vpiTypespec, y), 0);
 }
 
+TEST_F(SequenceDeclsOfARun, AFirstMatchBeforeADelayLeavesItsDeclNamed) {
+  Run("module top; logic clk, a, b, c;\n"
+      "  sequence s; first_match(a ##[1:2] b) ##1 c; endsequence\n"
+      "  u: assert property (@(posedge clk) first_match(a ##[1:2] b) ##1 c);\n"
+      "endmodule\n");
+  vpiHandle decl = Named(vpiSequenceDecl, By("top"), "s");
+  ASSERT_NE(decl, nullptr);
+  EXPECT_STREQ(vpi_get_str(vpiFullName, decl), "top.s");
+  vpiHandle assertion = Named(vpiAssertion, By("top"), "u");
+  ASSERT_NE(assertion, nullptr);
+  EXPECT_EQ(vpi_get(vpiType, assertion), vpiAssert);
+}
+
 constexpr const char* kClockWrittenAgain =
     "module top; logic clk, a, b, c, d;\n"
     "  sequence m; @(posedge clk) a and (@(posedge clk) b); endsequence\n"

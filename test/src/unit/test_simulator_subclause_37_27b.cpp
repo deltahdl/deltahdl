@@ -302,6 +302,15 @@ TEST_F(EventsOfEveryPlace, AnEventReachesItsDynamicWaitersAsThreads) {
   for (vpiHandle waiter : kWaiters) EXPECT_EQ(KindOf(waiter), vpiThread);
 }
 
+TEST_F(EventsOfEveryPlace, AKilledProcessIsNotWaitingOnItsEvent) {
+  Run("module top; event e; process p;\n"
+      "  initial begin p = process::self(); @e; end\n"
+      "  initial @e;\n"
+      "  initial #1 p.kill();\n"
+      "endmodule\n");
+  EXPECT_EQ(ObjectsOf(vpiWaitingProcesses, By("top.e")).size(), 1U);
+}
+
 constexpr const char* kLifetimes =
     "module top; event se; event sa [1:3];\n"
     "  task automatic at; event ae; event aa [1:3]; event am [0:1][3:5];\n"

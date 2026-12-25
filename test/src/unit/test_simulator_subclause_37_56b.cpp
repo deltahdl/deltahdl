@@ -189,6 +189,18 @@ TEST_F(MulticlockSequencesEverywhere,
       vpi_handle(vpiPropertyExpr, vpi_handle(vpiPropertySpec, decl)), "p");
 }
 
+TEST_F(MulticlockSequencesEverywhere, ARunWithNoClockWrittenHasNoEvent) {
+  Run("module top; logic c2, a, b;\n"
+      "  property p; a ##1 @(posedge c2) b; endproperty\n"
+      "endmodule\n");
+  vpiHandle decl = Named(vpiPropertyDecl, By("top"), "p");
+  ASSERT_NE(decl, nullptr);
+  vpiHandle body =
+      vpi_handle(vpiPropertyExpr, vpi_handle(vpiPropertySpec, decl));
+  ASSERT_NE(body, nullptr);
+  EXPECT_EQ(ClocksOf(body), (std::vector<std::string>{"", "+c2"}));
+}
+
 TEST_F(MulticlockSequencesEverywhere, InstancesAssertionsHoldTheMulticlock) {
   Run(std::string("interface ifc; logic c1, c2, a, b;\n") + Directives("i") +
       "endinterface\n"

@@ -13,6 +13,7 @@
 #include "fixture_diagnosed.h"
 #include "fixture_vpi_run.h"
 #include "parser/ast_class.h"
+#include "parser/ast_type.h"
 #include "simulator/class_object.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
@@ -338,13 +339,20 @@ TEST(ClassObjTypespec, AnObjectMadeWithoutADesignHasNoClassDefn) {
   VpiContext vpi;
   const VpiContextInstallation kInstalled{vpi};
   vpi.Attach(ctx);
+  ClassMember next;
+  next.kind = ClassMemberKind::kProperty;
+  next.name = "next";
+  next.data_type.kind = DataTypeKind::kNamed;
+  next.data_type.type_name = "C";
   ClassDecl decl;
   decl.name = "C";
+  decl.members.push_back(&next);
   ClassTypeInfo declared;
   declared.name = "C";
   declared.decl = &decl;
   ClassTypeInfo undeclared;
   undeclared.name = "D";
+  ctx.RegisterClassType("C", &declared);
   for (const ClassTypeInfo* type : {&declared, &undeclared}) {
     auto* obj = arena.Create<ClassObject>();
     obj->type = type;
@@ -359,6 +367,10 @@ TEST(ClassObjTypespec, AnObjectMadeWithoutADesignHasNoClassDefn) {
     ASSERT_NE(typespec, nullptr);
     EXPECT_EQ(std::string(vpi_get_str(vpiName, typespec)), type->name);
     EXPECT_EQ(vpi_handle(vpiClassDefn, typespec), nullptr);
+    vpiHandle it = vpi_iterate(vpiVariables, VpiHandleOf(made));
+    vpiHandle property = it == nullptr ? nullptr : vpi_scan(it);
+    EXPECT_EQ(property == nullptr ? 0 : vpi_get(vpiType, property),
+              type->decl == nullptr ? 0 : vpiClassVar);
   }
 }
 

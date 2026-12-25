@@ -64,6 +64,8 @@ using VpiNameKeeper = std::function<std::string_view(std::string)>;
 
 VpiObject* VpiIntConstant(int64_t value, const VpiAttachBuild& build);
 
+void VpiHangIfMade(VpiObject* holder, VpiObject* child);
+
 int VpiTypespecKind(DataTypeKind kind);
 
 int VpiDataTypeVariableKind(DataTypeKind kind);

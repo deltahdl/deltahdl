@@ -128,6 +128,16 @@ class StrongAndWeakFormsOfARun : public PropertySpecsEverywhere {
   }
 };
 
+TEST_F(PropertySpecsEverywhere, ANexttimeCountGivenByAParameterIsAnOperand) {
+  Run("module top; logic clk, a; localparam P = 2;\n"
+      "  n: assert property (@(posedge clk) nexttime [P] a);\n"
+      "endmodule\n");
+  const std::vector<vpiHandle> kOperands = OperandsOf(PropertyOf("n"));
+  ASSERT_EQ(kOperands.size(), 2u);
+  EXPECT_EQ(NameOf(kOperands[0]), "a");
+  EXPECT_EQ(IntegerOf(kOperands[1]), 2);
+}
+
 TEST_F(StrongAndWeakFormsOfARun, ANexttimeCountOfOneIsNoOperand) {
   vpiHandle once = PropertyOf("n1");
   EXPECT_EQ(OpOf(once), vpiNexttimeOp);

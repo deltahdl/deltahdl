@@ -67,6 +67,10 @@ VpiObject* VpiIntConstant(int64_t value, const VpiAttachBuild& build) {
   return constant;
 }
 
+void VpiHangIfMade(VpiObject* holder, VpiObject* child) {
+  if (child != nullptr) holder->children.push_back(child);
+}
+
 int VpiTypespecKind(DataTypeKind kind) {
   switch (kind) {
     case DataTypeKind::kEnum:

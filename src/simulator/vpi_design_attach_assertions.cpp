@@ -319,8 +319,7 @@ VpiObject* ClockedRun(const SeqLinearBody& body, size_t start, size_t end,
   if (clock != nullptr) {
     clocked->clocking_event = VpiEventCondition(*clock, with);
   }
-  VpiObject* sequence = JoinChain(run, with);
-  if (sequence != nullptr) clocked->children.push_back(sequence);
+  VpiHangIfMade(clocked, JoinChain(run, with));
   return clocked;
 }
 
@@ -477,17 +476,13 @@ VpiObject* CaseProperty(const PropertyExprNode& node, const VpiStmtBuild& with,
                         const std::vector<EventExpr>* flowing) {
   VpiObject* obj = with.build.alloc();
   obj->type = vpiCaseProperty;
-  VpiObject* condition = with.expression(node.boolean);
-  if (condition != nullptr) obj->children.push_back(condition);
+  VpiHangIfMade(obj, with.expression(node.boolean));
   for (size_t i = 0; i < node.operands.size(); ++i) {
     VpiObject* item = with.build.alloc();
     item->type = vpiCasePropertyItem;
     item->parent = obj;
-    if (i < node.case_values.size()) {
-      for (const Expr* value : node.case_values[i]) {
-        VpiObject* expression = with.expression(value);
-        if (expression != nullptr) item->children.push_back(expression);
-      }
+    for (const Expr* value : node.case_values[i]) {
+      VpiHangIfMade(item, with.expression(value));
     }
     item->body = OperandOf(node, i, with, flowing);
     obj->children.push_back(item);
@@ -626,7 +621,7 @@ VpiObject* VpiMakeItemAssertion(const RtlirAssertion& assertion,
       obj->clocking_event = VpiEventCondition(*assertion.leading_clock, with);
     }
   }
-  if (!item.prop_instance_name.empty() && item.assert_expr != nullptr) {
+  if (!item.prop_instance_name.empty()) {
     VpiMakePropertyInst(
         obj, *item.assert_expr,
         item.body != nullptr ? item.body->assert_disable_iff : nullptr, with);

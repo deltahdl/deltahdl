@@ -155,10 +155,6 @@ void FillProceduralAssignment(VpiObject* obj, const Stmt& stmt,
   HangOnObjectsRead(obj, obj->rhs);
 }
 
-void AddChild(VpiObject* obj, VpiObject* child) {
-  if (child != nullptr) obj->children.push_back(child);
-}
-
 int QualifierOf(const Stmt& stmt) {
   unsigned qualifier = vpiNoQualifier;
   if (stmt.qualifier == CaseQualifier::kUnique ||
@@ -214,7 +210,7 @@ VpiObject* StructurePattern(const Expr& pattern, VpiObject* parent,
   const std::vector<VpiObject*>& members = MembersOf(typespec);
   if (pattern.pattern_keys.empty()) {
     for (std::size_t i = 0; i < pattern.elements.size(); ++i) {
-      AddChild(
+      VpiHangIfMade(
           op, PatternObject(
                   pattern.elements[i], op,
                   TypespecOf(i < members.size() ? members[i] : nullptr), with));
@@ -258,8 +254,8 @@ VpiObject* PatternObject(const Expr* pattern, VpiObject* parent,
     tagged->parent = parent;
     tagged->name = with.build.keep(std::string(pattern->rhs->text));
     VpiObject* member = MemberTypespec(typespec, pattern->rhs->text);
-    AddChild(tagged, member);
-    AddChild(tagged, PatternObject(pattern->lhs, tagged, member, with));
+    VpiHangIfMade(tagged, member);
+    VpiHangIfMade(tagged, PatternObject(pattern->lhs, tagged, member, with));
     return tagged;
   }
   if (pattern->kind == ExprKind::kAssignmentPattern) {
@@ -274,7 +270,7 @@ void FillCase(VpiObject* obj, const Stmt& stmt, const VpiStmtBuild& with) {
                                                            : vpiCaseExact;
   obj->qualifier = QualifierOf(stmt);
   VpiObject* condition = with.expression(stmt.condition);
-  AddChild(obj, condition);
+  VpiHangIfMade(obj, condition);
   const VpiObject* case_typespec = TypespecOf(condition);
   for (const CaseItem& item : stmt.case_items) {
     VpiObject* made = with.build.alloc();
@@ -284,9 +280,9 @@ void FillCase(VpiObject* obj, const Stmt& stmt, const VpiStmtBuild& with) {
     made->default_case_item = item.is_default;
     obj->children.push_back(made);
     for (const Expr* pattern : item.patterns) {
-      AddChild(made, stmt.case_matches
-                         ? PatternObject(pattern, made, case_typespec, with)
-                         : with.expression(pattern));
+      VpiHangIfMade(made, stmt.case_matches ? PatternObject(pattern, made,
+                                                            case_typespec, with)
+                                            : with.expression(pattern));
     }
     with.statement(item.body, made);
   }
@@ -308,7 +304,7 @@ void FillFor(VpiObject* obj, const Stmt& stmt, const VpiStmtBuild& with) {
   obj->local_var_decls =
       !stmt.for_init_types.empty() &&
       stmt.for_init_types.front().kind != DataTypeKind::kImplicit;
-  AddChild(obj, with.expression(stmt.for_cond));
+  VpiHangIfMade(obj, with.expression(stmt.for_cond));
   obj->for_init_stmts = HeaderStmts(obj, stmt.for_inits, with);
   obj->for_inc_stmts = HeaderStmts(obj, stmt.for_steps, with);
   obj->body = with.statement(stmt.for_body, obj);
@@ -333,7 +329,7 @@ void FillForeach(VpiObject* obj, const Stmt& stmt, const VpiStmtBuild& with) {
 void FillOrderedWait(VpiObject* obj, const Stmt& stmt,
                      const VpiStmtBuild& with) {
   for (const Expr* event : stmt.wait_order_events) {
-    AddChild(obj, with.expression(event));
+    VpiHangIfMade(obj, with.expression(event));
   }
   with.statement(stmt.then_branch, obj);
   obj->else_stmt = with.statement(stmt.else_branch, obj);
@@ -342,7 +338,7 @@ void FillOrderedWait(VpiObject* obj, const Stmt& stmt,
 void FillConditional(VpiObject* obj, const Stmt& stmt,
                      const VpiStmtBuild& with) {
   if (stmt.kind == StmtKind::kIf) obj->qualifier = QualifierOf(stmt);
-  AddChild(obj, with.expression(stmt.condition));
+  VpiHangIfMade(obj, with.expression(stmt.condition));
   if (stmt.kind == StmtKind::kIf) {
     obj->body = with.statement(stmt.then_branch, obj);
     obj->else_stmt = with.statement(stmt.else_branch, obj);
@@ -396,7 +392,7 @@ void FillAssertion(VpiObject* obj, const Stmt& stmt, const VpiStmtBuild& with) {
   if (!stmt.is_procedural_concurrent) {
     obj->is_deferred = stmt.is_deferred;
     obj->is_final = stmt.is_final_deferred;
-    AddChild(obj, with.expression(stmt.assert_expr));
+    VpiHangIfMade(obj, with.expression(stmt.assert_expr));
   } else {
     if (stmt.kind != StmtKind::kExpect) VpiFillAssertionClock(obj, stmt, with);
     if (stmt.assert_instance != nullptr && stmt.kind == StmtKind::kExpect) {
@@ -447,7 +443,7 @@ void VpiFillAssertionClock(VpiObject* obj, const Stmt& property,
                            const VpiStmtBuild& with) {
   obj->clocking_event = EventCondition(property.assert_clock, with);
   obj->clock_inferred = property.assert_clock_inferred;
-  AddChild(obj, ClockingBlockClocking(obj, property));
+  VpiHangIfMade(obj, ClockingBlockClocking(obj, property));
 }
 
 VpiObject* VpiMakePropertySpec(VpiObject* holder, const Stmt& property,
@@ -486,9 +482,9 @@ VpiObject* VpiMakePropertySpecOf(VpiObject* holder,
   spec->parent = holder;
   spec->clocking_event = EventCondition(parts.clock, with);
   spec->disable_condition = with.expression(parts.disable);
-  AddChild(spec,
-           VpiPropertyExprObject(parts.property, with,
-                                 parts.clock.empty() ? nullptr : &parts.clock));
+  VpiHangIfMade(spec, VpiPropertyExprObject(
+                          parts.property, with,
+                          parts.clock.empty() ? nullptr : &parts.clock));
   holder->children.push_back(spec);
   return spec;
 }
@@ -574,12 +570,13 @@ void VpiFillStmt(VpiObject* obj, const Stmt& stmt, const VpiStmtBuild& with) {
       FillAssignment(obj, stmt, with);
       return;
     case StmtKind::kEventControl:
-      AddChild(obj, stmt.is_star_event ? nullptr
-                                       : EventCondition(stmt.events, with));
+      VpiHangIfMade(obj, stmt.is_star_event
+                             ? nullptr
+                             : EventCondition(stmt.events, with));
       obj->body = with.statement(stmt.body, obj);
       return;
     case StmtKind::kDelay:
-      AddChild(obj, with.expression(stmt.delay));
+      VpiHangIfMade(obj, with.expression(stmt.delay));
       obj->body = with.statement(stmt.body, obj);
       return;
     case StmtKind::kAssign:
@@ -605,7 +602,7 @@ void VpiFillStmt(VpiObject* obj, const Stmt& stmt, const VpiStmtBuild& with) {
     case StmtKind::kDisable:
       return;
     case StmtKind::kReturn:
-      AddChild(obj, with.expression(stmt.expr));
+      VpiHangIfMade(obj, with.expression(stmt.expr));
       return;
     case StmtKind::kAssertImmediate:
     case StmtKind::kAssumeImmediate:
