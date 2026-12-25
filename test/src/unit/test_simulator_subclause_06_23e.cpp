@@ -176,6 +176,8 @@ constexpr std::array kSelects = {
     Comparison{"type(pk[1]) == type(logic [7:0])", true},
     Comparison{"type(pk[1]) == type(logic [31:0])", false},
     Comparison{"type(pk[2:1]) == type(logic [15:0])", true},
+    Comparison{"type(i[0 +: 5]) == type(bit [4:0])", true},
+    Comparison{"type(i[0 +: 5]) == type(int)", false},
 };
 
 constexpr std::array kMembersAndElements = {
@@ -328,6 +330,9 @@ constexpr std::array kReductionMethods = {
     Comparison{"type(fq.sum with (item.size())) == type(integer)", false},
     Comparison{"type(ea.sum with (item.num())) == type(int)", true},
     Comparison{"type(pse.sum with (item.index)) == type(int)", true},
+    Comparison{"type(pse.sum with (item.f)) == type(byte)", true},
+    Comparison{"type(pse.sum with (item.g)) == type(logic [2:0])", true},
+    Comparison{"type(pse.sum with (item.g)) == type(bit [2:0])", false},
     Comparison{"type(ia.sum with (item.index())) == type(int)", true},
     Comparison{"type(ai.sum(x, ix) with (x.ix)) == type(byte)", true},
     Comparison{"type(ai.sum(x, ix) with (x.ix())) == type(byte)", true},
