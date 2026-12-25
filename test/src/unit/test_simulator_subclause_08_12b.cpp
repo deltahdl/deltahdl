@@ -12,6 +12,7 @@ TEST(ShallowCopySim, AForeachOverTheBitsOfACopiedArraysElementWalksItsRange) {
       RunCapture(
           "class C;\n"
           "  logic [2:1] q [$];\n"
+          "  logic [1:2] d [];\n"
           "  logic [2:1] qq [$][$];\n"
           "  logic [2:1] fq [$][1:2];\n"
           "endclass\n"
@@ -20,10 +21,13 @@ TEST(ShallowCopySim, AForeachOverTheBitsOfACopiedArraysElementWalksItsRange) {
           "  C b;\n"
           "  initial begin\n"
           "    a.q.push_back(2'b01);\n"
+          "    a.d = new[1];\n"
+          "    a.d[0] = 2'b10;\n"
           "    a.qq.push_back('{2'b10});\n"
           "    a.fq.push_back('{2'b10, 2'b01});\n"
           "    b = new a;\n"
           "    foreach (b.q[i, k]) $write(\"%0d%0d:%b \", i, k, b.q[i][k]);\n"
+          "    foreach (b.d[i, k]) $write(\"%0d%0d:%b \", i, k, b.d[i][k]);\n"
           "    $display;\n"
           "    foreach (b.qq[i, j, k])\n"
           "      $write(\"%0d%0d%0d:%b \", i, j, k, b.qq[i][j][k]);\n"
@@ -33,7 +37,7 @@ TEST(ShallowCopySim, AForeachOverTheBitsOfACopiedArraysElementWalksItsRange) {
           "  end\n"
           "endmodule\n",
           f),
-      "02:0 01:1 \n"
+      "02:0 01:1 01:1 02:0 \n"
       "002:1 001:0 012:1 011:0 022:0 021:1 \n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
@@ -71,6 +75,68 @@ TEST(ShallowCopySim, ASelectOfACopiedArraysElementNamesItsDeclaredBits) {
                        "endmodule\n",
                        f),
             "1 01 0 1 1\n11 11 11 11\n01 10 10 01\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ShallowCopySim, APartOfACopiedArraysElementIsWrittenInItsDeclaredBits) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class C;\n"
+                 "  logic [4:1] q [$];\n"
+                 "  logic [1:4] d [];\n"
+                 "  logic [4:1] qq [$][$];\n"
+                 "  logic [4:1] fq [$][1:2];\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  C a = new;\n"
+                 "  C b;\n"
+                 "  initial begin\n"
+                 "    a.q.push_back(4'h0);\n"
+                 "    a.d = new[1];\n"
+                 "    a.d[0] = 4'h0;\n"
+                 "    a.qq.push_back('{4'h0});\n"
+                 "    a.fq.push_back('{4'h0, 4'h0});\n"
+                 "    b = new a;\n"
+                 "    b.q[0][4:3] = 2'b10;\n"
+                 "    b.d[0][1:2] = 2'b01;\n"
+                 "    b.qq[0][0][2-:2] = 2'b11;\n"
+                 "    b.fq[0][2][3+:2] = 2'b11;\n"
+                 "    $display(\"%b %b %b %b\", b.q[0], b.d[0], b.qq[0][0], "
+                 "b.fq[0][2]);\n"
+                 "    $display(\"%b %b %b %b\", a.q[0], a.d[0], a.qq[0][0], "
+                 "a.fq[0][2]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1000 0100 0011 1100\n0000 0000 0000 0000\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ShallowCopySim, ACopiedDynamicArrayOfEventsNamesTheSameEvents) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class C;\n"
+                 "  event e [];\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  C a = new;\n"
+                 "  C b;\n"
+                 "  initial begin\n"
+                 "    a.e = new[2];\n"
+                 "    b = new a;\n"
+                 "    fork\n"
+                 "      begin @(a.e[0]); $display(\"a0 %0t\", $time); end\n"
+                 "      begin @(a.e[1]); $display(\"a1 %0t\", $time); end\n"
+                 "      begin #5 @(b.e[0]); $display(\"b0 %0t\", $time); "
+                 "end\n"
+                 "      begin\n"
+                 "        #1 -> b.e[1]; #1 -> b.e[0]; #8 -> a.e[0];\n"
+                 "      end\n"
+                 "    join\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "a1 1\na0 2\nb0 10\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
