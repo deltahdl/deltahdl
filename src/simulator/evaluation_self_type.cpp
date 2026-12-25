@@ -247,12 +247,15 @@ bool SimSelfReal(const Expr* expr, SimContext& ctx) {
   return SimSelfKind(expr, ctx) == ValueKind::kReal;
 }
 
+static bool NamedIs4State(const Expr* name, SimContext& ctx) {
+  const Variable* var = VariableNamed(name, ctx);
+  return var != nullptr ? var->is_4state : OperandIs4State(name, ctx);
+}
+
 bool SimSelf4State(const Expr* expr, SimContext& ctx) {
   switch (expr->kind) {
-    case ExprKind::kIdentifier: {
-      const Variable* var = VariableNamed(expr, ctx);
-      return var != nullptr ? var->is_4state : OperandIs4State(expr, ctx);
-    }
+    case ExprKind::kIdentifier:
+      return NamedIs4State(expr, ctx);
     case ExprKind::kUnary:
       return SimSelf4State(expr->lhs, ctx);
     case ExprKind::kBinary:

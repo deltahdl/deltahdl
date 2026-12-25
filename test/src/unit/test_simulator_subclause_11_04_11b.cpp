@@ -896,10 +896,21 @@ TEST(ConditionalRealResult, AnIntegralChosenBesideARealIsReal) {
       .chosen = "5",
       .shown = "\"%0.1f %0.1f\", @1 / 2, @2 / 2",
       .in_module =
-          "-x;(-h.p);x + 1;1 - s.v;real'(ONE);shortreal'(1);2ns;"
+          "-x;(-h.p);x + 1;1 - s.v;real'(ONE);shortreal'(1);"
+          "realtime'(1);2ns;"
           "$sqrt(4.0);(ONE ? 1 : x);(ONE ? x : 1)",
       .in_method = "-p;p * 2"};
   ExpectEveryLine("2.5 2.5\n", kRealResults, "real", "1.5");
+}
+
+TEST(ConditionalRealResult, AnIntegralChosenBesideACallOfAnyRealTypeIsReal) {
+  constexpr UnchosenOperands kCalls = {
+      .chosen = "5",
+      .shown = "\"%0.1f %0.1f\", @1 / 2, @2 / 2",
+      .in_module = "f();h.f();none.f();h.f;none.f",
+      .in_method = "f();this.f()"};
+  ExpectEveryLine("2.5 2.5\n", kCalls, "realtime", "1.5");
+  ExpectEveryLine("2.5 2.5\n", kCalls, "shortreal", "1.5");
 }
 
 TEST(ConditionalRealResult, AnIntegralChosenBesideAnIntegralIsIntegral) {
