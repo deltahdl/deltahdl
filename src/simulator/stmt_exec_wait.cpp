@@ -202,13 +202,9 @@ ExecTask ExecWait(const Stmt* stmt, SimContext& ctx, Arena& arena) {
     ctx.FlushPendingViolations();
     ctx.FlushPendingDeferredReports();
   }
-  if (stmt->body) {
-    auto r = co_await ExecStmt(stmt->body, ctx, arena);
-    if (labeled) ctx.PopStaticScope(ctx.StmtFrameName(stmt));
-    co_return r;
-  }
+  auto r = co_await ExecStmt(stmt->body, ctx, arena);
   if (labeled) ctx.PopStaticScope(ctx.StmtFrameName(stmt));
-  co_return StmtResult::kDone;
+  co_return r;
 }
 
 ExecTask ExecWaitOrder(const Stmt* stmt, SimContext& ctx, Arena& arena) {
