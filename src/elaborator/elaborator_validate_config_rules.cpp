@@ -18,6 +18,7 @@
 #include "elaborator/chandle_ports.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
+#include "elaborator/elaborator_class_lookup.h"
 #include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_modport_imports.h"
@@ -274,20 +275,6 @@ void WalkPackageSequence(PackageRefContext& ctx, ModuleItem* item) {
       ForEachBodySlot(item->seq_linear, walk);
     }
   });
-}
-
-void AddClassMemberNames(const ClassDecl* cls,
-                         std::unordered_set<std::string_view>& members) {
-  for (const auto& [kName, kValue] : cls->params) members.insert(kName);
-  for (const DataType& type : cls->param_types)
-    InsertEnumConstantNames(type, members);
-  for (const ClassMember* m : cls->members) {
-    members.insert(m->kind == ClassMemberKind::kMethod ? m->method->name
-                                                       : m->name);
-    InsertEnumConstantNames(m->data_type, members);
-    if (m->typedef_item != nullptr)
-      InsertEnumConstantNames(m->typedef_item->typedef_type, members);
-  }
 }
 
 std::unordered_set<std::string_view> ClassMemberNames(

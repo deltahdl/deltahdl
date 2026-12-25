@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstddef>
 #include <string_view>
 #include <unordered_set>
@@ -5,6 +6,7 @@
 
 #include "common/diagnostic.h"
 #include "elaborator/elaborator.h"
+#include "elaborator/elaborator_class_lookup.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_classes.h"
@@ -83,26 +85,77 @@ static bool IsAccessThroughAClassScope(const Expr* e) {
   return e->kind == ExprKind::kMemberAccess && e->is_scope_resolution;
 }
 
+namespace {
+
+struct InstanceMembers {
+  const CompilationUnit* unit = nullptr;
+  std::vector<const ClassDecl*> levels;
+  std::unordered_set<std::string_view> names;
+};
+
+}  // namespace
+
+static bool IsInstanceMember(const ClassMember& member) {
+  if (member.is_static || member.is_param) return false;
+  return member.kind == ClassMemberKind::kProperty ||
+         (member.kind == ClassMemberKind::kMethod &&
+          member.method->name != "new");
+}
+
+static InstanceMembers InstanceMembersReachedBy(const ClassDecl* cls,
+                                                const CompilationUnit* unit) {
+  InstanceMembers reached{.unit = unit, .levels = {}, .names = {}};
+  std::unordered_set<std::string_view> nearer;
+  for (const ClassDecl* at = cls; at != nullptr; at = FindBaseClass(at, unit)) {
+    reached.levels.push_back(at);
+    for (const ClassMember* member : at->members) {
+      if (!IsInstanceMember(*member)) continue;
+      const std::string_view kName = member->kind == ClassMemberKind::kMethod
+                                         ? member->method->name
+                                         : member->name;
+      if (!nearer.contains(kName)) reached.names.insert(kName);
+    }
+    AddClassMemberNames(at, nearer);
+  }
+  return reached;
+}
+
+static bool ScopeNamesInstanceMember(const Expr* access,
+                                     const InstanceMembers& members) {
+  const std::vector<const ClassDecl*> kChain =
+      ClassChainOfScopePrefix(access->lhs, members.unit);
+  if (kChain.empty()) return false;
+  const OwnedMember kFound =
+      FindMemberAndOwner(kChain.back(), access->rhs->text, members.unit);
+  return kFound.member != nullptr && IsInstanceMember(*kFound.member) &&
+         std::ranges::find(members.levels, kFound.owner) !=
+             members.levels.end();
+}
+
+static bool BareNameIsInstanceMember(
+    const Expr* e, const InstanceMembers& members,
+    const std::unordered_set<std::string_view>& locals) {
+  return e->kind == ExprKind::kIdentifier && e->scope_prefix.empty() &&
+         members.names.contains(e->text) && !locals.contains(e->text);
+}
+
 static bool ExprRefsNonStaticMember(
-    const Expr* e, const std::unordered_set<std::string_view>& non_static,
+    const Expr* e, const InstanceMembers& members,
     const std::unordered_set<std::string_view>& locals) {
   if (!e) return false;
-  if (IsAccessThroughAHandle(e) || IsAccessThroughAClassScope(e)) {
-    return ExprRefsNonStaticMember(e->lhs, non_static, locals);
+  if (IsAccessThroughAClassScope(e))
+    return ScopeNamesInstanceMember(e, members);
+  if (IsAccessThroughAHandle(e)) {
+    return ExprRefsNonStaticMember(e->lhs, members, locals);
   }
-  if (e->kind == ExprKind::kIdentifier && non_static.count(e->text) &&
-      !locals.count(e->text))
-    return true;
-  if (e->kind == ExprKind::kCall && !e->callee.empty() &&
-      non_static.count(e->callee) && !locals.count(e->callee))
-    return true;
+  if (BareNameIsInstanceMember(e, members, locals)) return true;
   return AnyExprChild(e, [&](const Expr* child) {
-    return ExprRefsNonStaticMember(child, non_static, locals);
+    return ExprRefsNonStaticMember(child, members, locals);
   });
 }
 
 static bool StmtRefsNonStaticMember(
-    const Stmt* s, const std::unordered_set<std::string_view>& non_static,
+    const Stmt* s, const InstanceMembers& members,
     const std::unordered_set<std::string_view>& locals) {
   if (!s) return false;
   std::unordered_set<std::string_view> declared = NamesDeclaredUnder(s);
@@ -117,12 +170,12 @@ static bool StmtRefsNonStaticMember(
   bool found = false;
   ForEachChildExpr(s, [&](Expr* const& e) {
     if (found) return;
-    found = ExprRefsNonStaticMember(e, non_static, scope);
+    found = ExprRefsNonStaticMember(e, members, scope);
   });
   if (found) return true;
   ForEachChildStmt(s, [&](Stmt* const& sub) {
     if (found) return;
-    found = StmtRefsNonStaticMember(sub, non_static, scope);
+    found = StmtRefsNonStaticMember(sub, members, scope);
   });
   return found;
 }
@@ -142,21 +195,6 @@ static void CheckStaticMethodsForThisSuper(const ClassDecl* cls,
       }
     }
   }
-}
-
-static std::unordered_set<std::string_view> CollectNonStaticMemberNames(
-    const ClassDecl* cls) {
-  std::unordered_set<std::string_view> non_static;
-  for (const auto* member : cls->members) {
-    if (member->is_static || member->is_param) continue;
-    if (member->kind == ClassMemberKind::kProperty && !member->name.empty()) {
-      non_static.insert(member->name);
-    } else if (member->kind == ClassMemberKind::kMethod && member->method &&
-               member->method->name != "new") {
-      non_static.insert(member->method->name);
-    }
-  }
-  return non_static;
 }
 
 std::unordered_set<std::string_view> CollectMethodLocalNames(
@@ -189,10 +227,7 @@ void ElaboratorClassRules::ValidateOneClassStaticMethods(const ClassDecl* cls) {
   ValidateNestedClassStaticMethods(cls);
   CheckStaticMethodsForThisSuper(cls, diag_);
 
-  std::unordered_set<std::string_view> non_static =
-      CollectNonStaticMemberNames(cls);
-  if (non_static.empty()) return;
-
+  const InstanceMembers kMembers = InstanceMembersReachedBy(cls, unit_);
   for (const auto* m : cls->members) {
     if (m->kind != ClassMemberKind::kMethod || !m->is_static) continue;
 
@@ -200,7 +235,7 @@ void ElaboratorClassRules::ValidateOneClassStaticMethods(const ClassDecl* cls) {
     std::unordered_set<std::string_view> locals = CollectMethodLocalNames(body);
 
     for (const auto* s : body->func_body_stmts) {
-      if (StmtRefsNonStaticMember(s, non_static, locals)) {
+      if (StmtRefsNonStaticMember(s, kMembers, locals)) {
         diag_.Error(body->loc,
                     "static method shall not access non-static members",
                     Subclause("8.10"));

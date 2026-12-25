@@ -24,6 +24,9 @@ struct OwnedMember {
 OwnedMember FindMemberAndOwner(const ClassDecl* cls, std::string_view name,
                                const CompilationUnit* unit);
 
+void AddClassMemberNames(const ClassDecl* cls,
+                         std::unordered_set<std::string_view>& members);
+
 const ClassDecl* FindClassInPackage(std::string_view pkg_name,
                                     std::string_view cls_name,
                                     const CompilationUnit* unit);

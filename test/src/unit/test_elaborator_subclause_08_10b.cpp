@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_elaborator.h"
+#include "helpers_marked_reports.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -490,6 +491,103 @@ TEST(StaticMethodInDesignElement, BarePropertyIsReportedInAnInterface) {
 TEST(StaticMethodInDesignElement, PropertyThroughAStaticPropertyIsAccepted) {
   EXPECT_TRUE(
       ElabOk(DesignElementStaticMethodSrc("interface", "return m_inst.k;")));
+}
+
+constexpr const char* kNonStaticAccess =
+    "static method shall not access non-static members";
+
+TEST(StaticMethodClassScopeMembers, AnInstanceMemberNamedByScopeIsReported) {
+  ExpectMarkedReports(
+      {.where = "by scope",
+       .src = "int x;\n"
+              "function int f(); return 1; endfunction\n"
+              "class B;\n"
+              "  int x;\n"
+              "  static int sx;\n"
+              "  parameter int P = 3;\n"
+              "  typedef enum { RED, GREEN } color;\n"
+              "  function new(); endfunction\n"
+              "  function int f(); return x; endfunction\n"
+              "  static function int sf(); return 1; endfunction\n"
+              "  static function int own_x(); return B::x; endfunction\n"
+              "  static function int own_f(); return B::f(); endfunction\n"
+              "  static function void write_x(); B::x = 1; endfunction\n"
+              "  static function int own_sx(); return B::sx; endfunction\n"
+              "  static function int own_sf(); return B::sf(); endfunction\n"
+              "  static function int own_p(); return B::P; endfunction\n"
+              "  static function int own_e(); return B::GREEN; endfunction\n"
+              "  static function B made(); B b; b = B::new; return b; "
+              "endfunction\n"
+              "  static function int unit_x(); return $unit::x; endfunction\n"
+              "  static function int unit_f(); return $unit::f(); endfunction\n"
+              "endclass\n"
+              "class D extends B;\n"
+              "  static function int base_x(); return B::x; endfunction\n"
+              "  static function int base_f(); return B::f(); endfunction\n"
+              "  static function int derived_x(); return D::x; endfunction\n"
+              "  static function int base_s(); return B::sx + B::sf(); "
+              "endfunction\n"
+              "endclass\n"
+              "module m; endmodule\n",
+       .reported = {"own_x()", "own_f()", "write_x()", "base_x()", "base_f()",
+                    "derived_x()"},
+       .accepted = {"own_sx()", "own_sf()", "own_p()", "own_e()", "made()",
+                    "unit_x()", "unit_f()", "base_s()"}},
+      kNonStaticAccess, "8.10");
+}
+
+TEST(StaticMethodInheritedMembers, AnInheritedInstanceMemberIsReported) {
+  ExpectMarkedReports(
+      {.where = "inherited",
+       .src =
+           "package p; int y; endpackage\n"
+           "int y;\n"
+           "class A;\n"
+           "  int y, by_static, by_param, by_enum;\n"
+           "  function int g(); return y; endfunction\n"
+           "endclass\n"
+           "class Mid extends A;\n"
+           "  int z;\n"
+           "  static int by_static;\n"
+           "endclass\n"
+           "class D #(parameter int by_param = 1) extends Mid;\n"
+           "  typedef enum { by_enum } e_t;\n"
+           "  static function int read_y(); return y; endfunction\n"
+           "  static function int read_z(); return z; endfunction\n"
+           "  static function int call_g(); return g(); endfunction\n"
+           "  static function void write_y(); y = 1; endfunction\n"
+           "  static function int handle_y(D d); return d.y; endfunction\n"
+           "  static function int hidden_s(); return by_static; endfunction\n"
+           "  static function int hidden_p(); return by_param; endfunction\n"
+           "  static function int hidden_e(); return by_enum; endfunction\n"
+           "  static function int local_y(); int y; y = 2; return y; "
+           "endfunction\n"
+           "  static function int unit_y(); return $unit::y; endfunction\n"
+           "  static function int package_y(); return p::y; endfunction\n"
+           "endclass\n"
+           "module m; endmodule\n",
+       .reported = {"read_y()", "read_z()", "call_g()", "write_y()"},
+       .accepted = {"handle_y(", "hidden_s()", "hidden_p()", "hidden_e()",
+                    "local_y()", "unit_y()", "package_y()"}},
+      kNonStaticAccess, "8.10");
+}
+
+TEST(StaticMethodClassScopeMembers,
+     AMemberOfAnUnrelatedClassIsReportedForItsScopeAlone) {
+  ElabFixture f;
+  const std::string kSrc =
+      "class O; int x; endclass\n"
+      "class U;\n"
+      "  static function int f(); return O::x; endfunction\n"
+      "endclass\n"
+      "module m; endmodule\n";
+  ElaborateSrc(kSrc, f);
+  const auto& diags = f.diag.Diagnostics();
+  EXPECT_TRUE(ReportedError(diags,
+                            "cannot reach non-static member 'x' through the "
+                            "class scope operator from outside its class",
+                            3, "8.23"));
+  EXPECT_FALSE(ReportedError(diags, kNonStaticAccess, 3, "8.10"));
 }
 
 }  // namespace

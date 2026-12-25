@@ -10,6 +10,7 @@
 
 #include "common/arena.h"
 #include "elaborator/elaborator_helpers.h"
+#include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
@@ -30,6 +31,20 @@ OwnedMember FindMemberAndOwner(const ClassDecl* cls, std::string_view name,
     c = FindBaseClass(c, unit);
   }
   return {};
+}
+
+void AddClassMemberNames(const ClassDecl* cls,
+                         std::unordered_set<std::string_view>& members) {
+  for (const auto& [kName, kValue] : cls->params) members.insert(kName);
+  for (const DataType& type : cls->param_types)
+    InsertEnumConstantNames(type, members);
+  for (const ClassMember* m : cls->members) {
+    members.insert(m->kind == ClassMemberKind::kMethod ? m->method->name
+                                                       : m->name);
+    InsertEnumConstantNames(m->data_type, members);
+    if (m->typedef_item != nullptr)
+      InsertEnumConstantNames(m->typedef_item->typedef_type, members);
+  }
 }
 
 const ClassMember* FindMemberInClass(const ClassDecl* cls,
