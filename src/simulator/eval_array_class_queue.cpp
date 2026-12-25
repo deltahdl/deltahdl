@@ -446,6 +446,17 @@ static std::string_view ReceiverQueueName(const Expr* receiver, Arena& arena) {
   return *arena.Create<std::string>(FlattenHierPath(receiver));
 }
 
+const Expr* CallOnReceiver(const Expr* call, const Expr* receiver,
+                           Arena& arena) {
+  const bool kCalled = call->kind == ExprKind::kCall;
+  auto* access = arena.Create<Expr>(kCalled ? *call->lhs : *call);
+  access->lhs = const_cast<Expr*>(receiver);
+  if (!kCalled) return access;
+  auto* moved = arena.Create<Expr>(*call);
+  moved->lhs = access;
+  return moved;
+}
+
 QueuePropertyReceiver::QueuePropertyReceiver(const Expr* call, SimContext& ctx,
                                              Arena& arena)
     : ctx_(ctx) {
@@ -476,15 +487,7 @@ QueuePropertyReceiver::QueuePropertyReceiver(const Expr* call, SimContext& ctx,
   bare->kind = ExprKind::kIdentifier;
   bare->text = name;
   bare->range = receiver->range;
-  auto* renamed = arena.Create<Expr>(*access);
-  renamed->lhs = bare;
-  if (access == call) {
-    call_ = renamed;
-    return;
-  }
-  auto* renamed_call = arena.Create<Expr>(*call);
-  renamed_call->lhs = renamed;
-  call_ = renamed_call;
+  call_ = CallOnReceiver(call, bare, arena);
 }
 
 QueuePropertyReceiver::~QueuePropertyReceiver() {

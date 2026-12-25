@@ -751,9 +751,9 @@ TEST(ArrayReductionSim, ASliceOfAQueueIsReducedAsACaseExpression) {
   SimFixture f;
   auto* var = RunAndFindVar(
       "module t;\n"
-      "  int q[$] = '{2, -2, 4};\n"
+      "  int q[$] = '{5, 3, 4};\n"
       "  int x;\n"
-      "  initial case (q[0:1].sum()) 0: x = 1; default: x = 2; endcase\n"
+      "  initial case (q[0:1].sum()) 8: x = 1; default: x = 2; endcase\n"
       "endmodule\n",
       f, "x");
   ASSERT_NE(var, nullptr);

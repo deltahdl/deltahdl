@@ -178,6 +178,8 @@ ConditionalOperands<Taken> TakeOperands(const Expr* cond, SimContext& ctx,
   return operands;
 }
 
+}  // namespace
+
 Logic4Vec MissingElementOf(const ArrayOperand& array, uint32_t width,
                            SimContext& ctx, Arena& arena) {
   constexpr uint32_t kRealBits = 64;
@@ -193,6 +195,8 @@ Logic4Vec MissingElementOf(const ArrayOperand& array, uint32_t width,
   return array.element.type.four_state ? MakeAllX(arena, width)
                                        : MakeLogic4VecVal(arena, width, 0);
 }
+
+namespace {
 
 using ArrayLeaves = std::vector<Logic4Vec>;
 

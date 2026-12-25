@@ -10,14 +10,17 @@
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
+#include "simulator/array_value_receiver.h"
 #include "simulator/assoc_index.h"
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_array_internal.h"
+#include "simulator/eval_call_result.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/evaluation.h"
+#include "simulator/operand_type.h"
 #include "simulator/sim_context.h"
 #include "simulator/variable.h"
 
@@ -625,10 +628,13 @@ static bool ReturnsElements(std::string_view method) {
 
 bool TryCollectLocatorRows(const Expr* expr, SimContext& ctx, Arena& arena,
                            LocatorRows& out) {
-  MethodCallParts parts;
-  if (expr->with_expr == nullptr || !ExtractLocatorParts(expr, arena, parts) ||
-      !ReturnsElements(parts.method_name))
+  const Expr* access = expr->kind == ExprKind::kCall ? expr->lhs : expr;
+  if (expr->with_expr == nullptr || !SelectsNamedMember(access) ||
+      !ReturnsElements(access->rhs->text))
     return false;
+  expr = out.receiver.emplace(expr, ctx, arena).Call();
+  MethodCallParts parts;
+  if (!ExtractLocatorParts(expr, arena, parts)) return false;
   const ArrayInfo* info = ctx.FindArrayInfo(parts.var_name);
   const QueueObject* queue = ctx.FindQueue(parts.var_name);
   bool rows_of_array = info != nullptr && HasSubarrayElements(*info);
@@ -646,13 +652,12 @@ bool TryCollectLocatorRows(const Expr* expr, SimContext& ctx, Arena& arena,
 
 bool TryCollectLocatorResult(const Expr* expr, SimContext& ctx, Arena& arena,
                              std::vector<Logic4Vec>& out) {
-  if (CollectLocatorResult(expr, ctx, arena, out)) return true;
   const Expr* access = expr->kind == ExprKind::kCall ? expr->lhs : expr;
-  if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-      access->rhs == nullptr || !IsLocatorMethod(access->rhs->text)) {
+  if (!SelectsNamedMember(access) || !IsLocatorMethod(access->rhs->text))
     return false;
-  }
-  QueuePropertyReceiver receiver(expr, ctx, arena);
+  const ArrayValueReceiver kReceiver(expr, ctx, arena);
+  if (CollectLocatorResult(kReceiver.Call(), ctx, arena, out)) return true;
+  QueuePropertyReceiver receiver(kReceiver.Call(), ctx, arena);
   return receiver.Call() != nullptr &&
          CollectLocatorResult(receiver.Call(), ctx, arena, out);
 }
@@ -698,8 +703,8 @@ static void MapIntKeyedAssoc(const LocatorEnv& env, const LocatorCtx& lc,
   }
 }
 
-bool TryCollectAssocMapResult(const Expr* expr, SimContext& ctx, Arena& arena,
-                              AssocArrayObject& out) {
+static bool MapNamedAssoc(const Expr* expr, SimContext& ctx, Arena& arena,
+                          AssocArrayObject& out) {
   MethodCallParts parts;
   auto* aa = LocatorAssocReceiver(expr, parts, ctx, arena);
   if (!aa) return false;
@@ -732,6 +737,20 @@ bool TryCollectAssocMapResult(const Expr* expr, SimContext& ctx, Arena& arena,
   LocatorCtx lc = MakeLocatorCtx(vals, expr, ctx, arena);
   MapIntKeyedAssoc(LocatorEnv{expr, ctx, arena}, lc, *aa, out);
   return true;
+}
+
+static bool MapsAnAssocValue(const Expr* expr, SimContext& ctx) {
+  const Expr* access = expr->kind == ExprKind::kCall ? expr->lhs : expr;
+  return SelectsNamedMember(access) && access->rhs->text == "map" &&
+         ArrayOperandOf(access->lhs, ctx).is_assoc;
+}
+
+bool TryCollectAssocMapResult(const Expr* expr, SimContext& ctx, Arena& arena,
+                              AssocArrayObject& out) {
+  if (MapNamedAssoc(expr, ctx, arena, out)) return true;
+  return MapsAnAssocValue(expr, ctx) &&
+         MapNamedAssoc(ArrayValueReceiver(expr, ctx, arena).Call(), ctx, arena,
+                       out);
 }
 
 }  // namespace delta

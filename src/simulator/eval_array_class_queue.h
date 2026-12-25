@@ -51,6 +51,9 @@ const ClassTypeInfo* StaticQueuePropertyClass(const Expr* base,
 bool TryEvalQueueElementMember(const Expr* expr, SimContext& ctx, Arena& arena,
                                Logic4Vec& out);
 
+const Expr* CallOnReceiver(const Expr* call, const Expr* receiver,
+                           Arena& arena);
+
 class QueuePropertyReceiver {
  public:
   QueuePropertyReceiver(const Expr* call, SimContext& ctx, Arena& arena);

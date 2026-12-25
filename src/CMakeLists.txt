@@ -382,6 +382,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/eval_array_value_ops.cpp
     simulator/eval_array_compare.cpp
     simulator/eval_array_subarray.cpp
+    simulator/array_value_receiver.cpp
     simulator/struct_string_member.cpp
     simulator/dyn_struct_member.cpp
     simulator/eval_class_array.cpp

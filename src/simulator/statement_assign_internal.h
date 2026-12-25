@@ -18,6 +18,7 @@
 namespace delta {
 
 struct ArrayInfo;
+struct ArrayOperand;
 struct AssocArrayObject;
 struct ClassArrayRef;
 struct AssocArraySpec;
@@ -203,6 +204,9 @@ void CollectArrayOperand(const Expr* operand, SimContext& ctx, Arena& arena,
 
 bool CollectConditionalArray(const Expr* item, SimContext& ctx, Arena& arena,
                              std::vector<Logic4Vec>& out);
+
+Logic4Vec MissingElementOf(const ArrayOperand& array, uint32_t width,
+                           SimContext& ctx, Arena& arena);
 
 const AssocArrayObject* AssocValueOf(const Expr* value, SimContext& ctx,
                                      Arena& arena);

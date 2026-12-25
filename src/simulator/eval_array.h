@@ -1,10 +1,12 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string_view>
 #include <vector>
 
 #include "common/types.h"
+#include "simulator/array_value_receiver.h"
 
 namespace delta {
 
@@ -60,6 +62,7 @@ bool TryCollectLocatorResult(const Expr* expr, SimContext& ctx, Arena& arena,
                              std::vector<Logic4Vec>& out);
 
 struct LocatorRows {
+  std::optional<ArrayValueReceiver> receiver;
   std::string_view array_name;
   const ArrayInfo* info = nullptr;
   const QueueObject* queue = nullptr;

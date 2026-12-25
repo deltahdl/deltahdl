@@ -16,6 +16,7 @@
 #include "common/string_literal.h"
 #include "common/types.h"
 #include "parser/ast_expr.h"
+#include "simulator/array_value_receiver.h"
 #include "simulator/deferred_caller.h"
 #include "simulator/eval_call_result.h"
 #include "simulator/eval_expr_internal.h"
@@ -241,6 +242,8 @@ class FormatRenderer {
     if (!conversion.IsDefined()) return std::string(conversion.text);
     if (arg == nullptr) return {};
     CallResultReceiverScope receiver(arg, ctx_, arena_);
+    const ArrayValueReceiver kArray(arg, ctx_, arena_);
+    arg = kArray.Call();
     LhsIndexPin indices(IndexedArgument(arg), ctx_, arena_);
     const Logic4Vec kValue = EvalExpr(arg, ctx_, arena_);
     switch (conversion.letter) {

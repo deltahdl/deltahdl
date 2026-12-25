@@ -11,6 +11,7 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
+#include "simulator/array_value_receiver.h"
 #include "simulator/class_object.h"
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_assoc.h"
@@ -328,8 +329,10 @@ static bool TryEvalBareMethodOfArrayProperty(const Expr* expr, SimContext& ctx,
       BareNamePropertyClass(expr->lhs, ctx) == nullptr) {
     return false;
   }
-  const Expr* call = ParenFreeCall(expr, ctx);
-  CallResultReceiverScope receiver(call, ctx, arena);
+  const Expr* written = ParenFreeCall(expr, ctx);
+  CallResultReceiverScope receiver(written, ctx, arena);
+  const ArrayValueReceiver kReceiver(written, ctx, arena);
+  const Expr* call = kReceiver.Call();
   return TryEvalArrayMethodCall(call, ctx, arena, out) ||
          TryEvalClassArrayMethodCall(call, ctx, arena, out) ||
          TryEvalQueueMethodCall(call, ctx, arena, out) ||
