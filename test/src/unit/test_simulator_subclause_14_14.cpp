@@ -227,6 +227,60 @@ TEST(GlobalClockingSim,
   EXPECT_EQ(second->value.ToUint64(), 2u);
 }
 
+TEST(GlobalClockingSim, ADeclarationTwoInstancesDownIsFollowedBelowIt) {
+  SimFixture f;
+  auto* hits = RunAndFindVar(
+      "module leaf;\n"
+      "  int hits = 0;\n"
+      "  always @($global_clock) hits = hits + 1;\n"
+      "endmodule\n"
+      "module low;\n"
+      "  logic clk = 1'b0;\n"
+      "  global clocking @(posedge clk); endclocking\n"
+      "  leaf f();\n"
+      "  initial begin\n"
+      "    #5 clk = 1'b1;\n"
+      "    #5 clk = 1'b0;\n"
+      "    #5 clk = 1'b1;\n"
+      "  end\n"
+      "endmodule\n"
+      "module mid;\n"
+      "  logic clk = 1'b0;\n"
+      "  low l();\n"
+      "  initial #3 clk = 1'b1;\n"
+      "endmodule\n"
+      "module top;\n"
+      "  mid m();\n"
+      "endmodule\n",
+      f, "m.l.f.hits");
+  ASSERT_NE(hits, nullptr);
+  EXPECT_EQ(hits->value.ToUint64(), 2u);
+}
+
+TEST(GlobalClockingSim, ADeclaredEventWrittenAsAFullPathIsFollowedInAChild) {
+  SimFixture f;
+  auto* hits = RunAndFindVar(
+      "module child;\n"
+      "  logic clk = 1'b0;\n"
+      "  int hits = 0;\n"
+      "  always @($global_clock) hits = hits + 1;\n"
+      "  initial #7 clk = 1'b1;\n"
+      "endmodule\n"
+      "module top;\n"
+      "  logic clk = 1'b0;\n"
+      "  global clocking @(posedge top.clk); endclocking\n"
+      "  child c();\n"
+      "  initial begin\n"
+      "    #5 clk = 1'b1;\n"
+      "    #5 clk = 1'b0;\n"
+      "    #5 clk = 1'b1;\n"
+      "  end\n"
+      "endmodule\n",
+      f, "c.hits");
+  ASSERT_NE(hits, nullptr);
+  EXPECT_EQ(hits->value.ToUint64(), 2u);
+}
+
 TEST(GlobalClockingSim, AChildsOwnGlobalClockingBeatsItsAncestors) {
   SimFixture f;
   auto* hits = RunAndFindVar(

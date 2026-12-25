@@ -16,7 +16,7 @@ namespace delta {
 bool IsGlobalClockLeadingEvent(const std::vector<EventExpr>& sensitivity) {
   if (sensitivity.size() != 1) return false;
   const Expr* signal = sensitivity.front().signal;
-  return signal != nullptr && signal->kind == ExprKind::kSystemCall &&
+  return signal->kind == ExprKind::kSystemCall &&
          signal->callee == "$global_clock";
 }
 
@@ -95,18 +95,14 @@ Expr* RootQualifySignal(const Expr* signal, Arena& arena) {
   return id;
 }
 
-Expr* QualifySignal(Expr* signal, std::string_view prefix, Arena& arena) {
-  Expr* base = nullptr;
-  size_t pos = 0;
-  while (pos < prefix.size()) {
-    size_t dot = prefix.find('.', pos);
-    size_t end = dot == std::string_view::npos ? prefix.size() : dot;
-    std::string_view component = prefix.substr(pos, end - pos);
-    base = base == nullptr ? MakeIdentifier(component, signal, arena)
-                           : MakeMemberAccess(base, component, signal, arena);
-    pos = end + 1;
+Expr* QualifySignal(const Expr* signal, std::string_view prefix, Arena& arena) {
+  size_t dot = prefix.find('.');
+  Expr* base = MakeIdentifier(prefix.substr(0, dot), signal, arena);
+  while (dot != std::string_view::npos) {
+    prefix.remove_prefix(dot + 1);
+    dot = prefix.find('.');
+    base = MakeMemberAccess(base, prefix.substr(0, dot), signal, arena);
   }
-  if (base == nullptr) return signal;
   return MakeMemberAccess(base, signal->text, signal, arena);
 }
 
@@ -116,13 +112,11 @@ const std::vector<EventExpr>* EffectiveGlobalClockingEvent(
     const std::vector<EventExpr>* declared_events,
     std::string_view declaring_inst_path,
     std::string_view referencing_inst_path, Arena& arena) {
-  if (declared_events == nullptr) return nullptr;
   std::string_view declaring = InstancePathBelowTop(declaring_inst_path);
   std::string_view referencing = InstancePathBelowTop(referencing_inst_path);
   if (declaring == referencing) return declared_events;
   auto* qualified = arena.Create<std::vector<EventExpr>>(*declared_events);
   for (auto& ev : *qualified) {
-    if (ev.signal == nullptr) continue;
     if (ev.signal->kind != ExprKind::kIdentifier) continue;
     ev.signal = declaring.empty() ? RootQualifySignal(ev.signal, arena)
                                   : QualifySignal(ev.signal, declaring, arena);
@@ -161,7 +155,7 @@ static void SubstituteGlobalClockInAssertionInstance(
 
 Stmt* SubstituteGlobalClockEventControls(
     Stmt* stmt, const std::vector<EventExpr>& global_event, Arena& arena) {
-  if (stmt == nullptr || global_event.empty()) return stmt;
+  if (stmt == nullptr) return stmt;
   CloneOnWriteStmt owner{stmt, stmt, arena};
   if (IsGlobalClockLeadingEvent(stmt->events)) {
     SubstituteGlobalClockLeadingEvent(owner.Mutable()->events, global_event);
@@ -233,8 +227,7 @@ PropertyExprNode* SubstitutedTree(const PropertyExprNode* node,
 Expr* SubstituteGlobalClockInActual(Expr* actual,
                                     const std::vector<EventExpr>& global_event,
                                     Arena& arena) {
-  if (actual == nullptr || global_event.empty() ||
-      !TreeNamesGlobalClock(actual->property_actual)) {
+  if (actual == nullptr || !TreeNamesGlobalClock(actual->property_actual)) {
     return actual;
   }
   auto* copy = arena.Create<Expr>(*actual);
@@ -245,7 +238,7 @@ Expr* SubstituteGlobalClockInActual(Expr* actual,
 
 Expr* SubstituteGlobalClockInInstanceActuals(
     Expr* call, const std::vector<EventExpr>& global_event, Arena& arena) {
-  if (call == nullptr || call->kind != ExprKind::kCall) return call;
+  if (call->kind != ExprKind::kCall) return call;
   std::vector<Expr*> args = call->args;
   bool rewritten = false;
   for (Expr*& arg : args) {

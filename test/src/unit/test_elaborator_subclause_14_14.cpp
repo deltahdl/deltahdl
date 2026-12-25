@@ -460,4 +460,27 @@ TEST(GlobalClockingElab, AnActualOfAProceduralOrClockedInstanceIsResolved) {
   EXPECT_TRUE(IsPosedgeClk(clocked->sequence->seq_linear.clocks[0][0]));
 }
 
+TEST(GlobalClockingElab, AGlobalClockBesideAnotherActualIsResolved) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      std::string(kActualsModule) +
+          "  property im(sequence s, property p); s |-> p; endproperty\n"
+          "  sequence os(x = a, sequence y);\n"
+          "    @(posedge clk) x ##1 y;\n"
+          "  endsequence\n"
+          "  assert property (im(@($global_clock) a, @(posedge clk) b));\n"
+          "  assert property (os(, @($global_clock) b));\n"
+          "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  ASSERT_FALSE(f.has_errors);
+  ASSERT_EQ(design->top_modules[0]->processes.size(), 2U);
+  const Expr* both = AssertionBody(design, 0)->assert_property->boolean;
+  EXPECT_TRUE(IsPosedgeClk(both->args[0]->property_actual->clock[0]));
+  EXPECT_TRUE(IsPosedgeClk(both->args[1]->property_actual->clock[0]));
+  const Expr* omitted = AssertionBody(design, 1)
+                            ->assert_property->sequence->seq_linear.operands[0];
+  EXPECT_TRUE(IsPosedgeClk(omitted->args[1]->property_actual->clock[0]));
+}
+
 }  // namespace
