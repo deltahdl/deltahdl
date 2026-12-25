@@ -4,6 +4,7 @@
 #include <string_view>
 
 #include "fixture_elaborator.h"
+#include "helpers_elab_no_error.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -218,6 +219,57 @@ TEST(Elaboration, AParameterOfAPackagesClassAssignedToAnEnumIsReported) {
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "integer assigned to enum variable without cast", 9,
                             "6.19.3"));
+}
+
+TEST(Elaboration, AStringAssignedToAnEnumIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  typedef enum {A, B} e_t;\n"
+      "  string s;\n"
+      "  e_t v;\n"
+      "  initial v = s;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "value of non-enum variable 's' assigned to enum "
+                            "variable without cast",
+                            5, "6.19.3"));
+}
+
+TEST(Elaboration, AnEnumNetIsAssignedToAVariableOfItsOwnType) {
+  ExpectNoError(
+      "module t;\n"
+      "  wire enum logic [1:0] {A, B} w;\n"
+      "  var type(w) v;\n"
+      "  initial v = w;\n"
+      "endmodule\n");
+}
+
+TEST(Elaboration, AnEnumArgumentLeftToItsDefaultIsAccepted) {
+  ExpectNoError(
+      "module t;\n"
+      "  typedef enum {A, B} e_t;\n"
+      "  function automatic int g(e_t p = B, int q = 0);\n"
+      "    return q;\n"
+      "  endfunction\n"
+      "  int y;\n"
+      "  initial y = g(, 1);\n"
+      "endmodule\n");
+}
+
+TEST(Elaboration, AProductionInAnEnumFunctionReturnsItsOwnType) {
+  ExpectNoError(
+      "module t;\n"
+      "  typedef enum {A, B} e_t;\n"
+      "  function automatic e_t g();\n"
+      "    randsequence(main)\n"
+      "      void main : num { return; };\n"
+      "      int num : { return 7; };\n"
+      "    endsequence\n"
+      "    return B;\n"
+      "  endfunction\n"
+      "endmodule\n");
 }
 
 }  // namespace

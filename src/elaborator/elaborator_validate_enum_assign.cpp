@@ -85,9 +85,7 @@ static bool IsPackageEnumMemberRef(const Expr* e, const CompilationUnit* unit) {
 }
 
 static bool IsBareEnumAssignable(const Expr* e, const CompilationUnit* unit) {
-  if (e == nullptr) return false;
   if (e->kind == ExprKind::kAssignmentPattern) {
-    if (e->elements.empty()) return false;
     for (const Expr* item : e->elements) {
       if (!IsBareEnumAssignable(item, unit)) return false;
     }
@@ -200,13 +198,6 @@ static bool FormalIsEnumType(const DataType& formal,
   return t != typedefs.end() && t->second.kind == DataTypeKind::kEnum;
 }
 
-static bool CallUsesNamedArgs(const Expr* call) {
-  for (auto name : call->arg_names) {
-    if (!name.empty()) return true;
-  }
-  return false;
-}
-
 static void CheckEnumActualArg(const Expr* actual, DiagEngine& diag) {
   if (!actual) return;
   if (actual->kind == ExprKind::kIdentifier) return;
@@ -222,7 +213,7 @@ void Elaborator::CheckEnumCallArguments(const Expr* call) {
   auto it = func_decls_.find(call->callee);
   if (it == func_decls_.end()) return;
   const ModuleItem* fn = it->second;
-  if (CallUsesNamedArgs(call)) return;
+  if (!call->arg_names.empty()) return;
   size_t count = std::min(call->args.size(), fn->func_args.size());
   for (size_t i = 0; i < count; ++i) {
     if (!FormalIsEnumType(fn->func_args[i].data_type, typedefs_)) continue;
@@ -321,7 +312,7 @@ std::string_view EnumTypedefDeclaringMember(std::string_view member,
         std::any_of(kType.enum_members.begin(), kType.enum_members.end(),
                     [&](const EnumMember& em) { return em.name == member; });
     if (!declares) continue;
-    if (!found.empty() && found != kTd) return {};
+    if (!found.empty()) return {};
     found = kTd;
   }
   return found;

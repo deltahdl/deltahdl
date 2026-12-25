@@ -135,6 +135,27 @@ TEST(EnumNumericalExpr, EnumExprInitializersAreNumericalExpressionReports) {
                             "6.19.4"));
 }
 
+TEST(EnumNumericalExpr, APackagesEnumMemberInAnExpressionNeedsACast) {
+  ElabFixture f;
+  ElaborateSrc(
+      "package p;\n"
+      "  typedef enum {Red, Green, Blue} Colors;\n"
+      "endpackage\n"
+      "module top();\n"
+      "  import p::*;\n"
+      "  Colors C;\n"
+      "  initial begin\n"
+      "    C = p::Red + 1;\n"
+      "    C = Colors'(p::Red + 1);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "integer assigned to enum variable without cast", 8,
+                            "6.19.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 TEST(EnumNumericalExpr, IntegerExprAssignNoCastStaysATypeCheckingReport) {
   ElabFixture f;
   ElaborateSrc(
