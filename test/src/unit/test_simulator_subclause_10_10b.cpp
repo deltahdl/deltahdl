@@ -753,4 +753,25 @@ TEST(ArrayConcatItemSim, ARandomizeCallIsOneElement) {
       "'{1, 5} '{5, 1} 9\n");
 }
 
+TEST(ArrayConcatItemSim, ARowOfAPropertyOfThreeDimensionsGivesItsOwnRows) {
+  ExpectPrinted(
+      "class C;\n"
+      "  int h [2][2][2] = '{'{'{1, 2}, '{3, 4}}, '{'{5, 6}, '{7, 8}}};\n"
+      "endclass\n"
+      "module t;\n"
+      "  C o = new;\n"
+      "  int r [2] = '{9, 10};\n"
+      "  int w [$][2];\n"
+      "  initial begin\n"
+      "    w = {r, o.h[1]};\n"
+      "    $display(\"%0d\", w.size());\n"
+      "    foreach (w[i]) $display(\"%0d %0d\", w[i][0], w[i][1]);\n"
+      "  end\n"
+      "endmodule\n",
+      "3\n"
+      "9 10\n"
+      "5 6\n"
+      "7 8\n");
+}
+
 }  // namespace

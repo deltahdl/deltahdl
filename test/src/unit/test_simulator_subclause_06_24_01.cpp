@@ -677,4 +677,47 @@ TEST(CastOperatorSim, ARealCastToASignedTypeWidensWithItsSign) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(CastOperatorSim, StringsCastToTheirOwnArrayTypeStayApartInAQueueRow) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef string s2_t [2];\n"
+                       "  string s [2] = '{\"ab\", \"c\"};\n"
+                       "  string q [$][$];\n"
+                       "  initial begin\n"
+                       "    q = '{s2_t'(s)};\n"
+                       "    $display(\"%0d %0d [%s] [%s]\", q.size(), "
+                       "q[0].size(), q[0][0], q[0][1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 2 [ab] [c]\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(CastOperatorSim, AHandleInAQueueCastToItsOwnTypeNamesItsObject) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C;\n"
+                       "  int v;\n"
+                       "  function new(int n); v = n; endfunction\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  typedef C cq_t [$];\n"
+                       "  initial begin\n"
+                       "    C other;\n"
+                       "    C o;\n"
+                       "    C from [$];\n"
+                       "    C to [$];\n"
+                       "    other = new(4);\n"
+                       "    o = new(5);\n"
+                       "    from = {o};\n"
+                       "    to = cq_t'(from);\n"
+                       "    $display(\"%0d %b %b %0d\", to.size(), to[0] == o, "
+                       "to[0] == other, to[0].v);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 1 0 5\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
