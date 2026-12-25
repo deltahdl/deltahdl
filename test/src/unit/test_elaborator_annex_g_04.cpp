@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <format>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -542,8 +543,8 @@ TEST(MailboxStdPackageElaborator, AnInheritedCallNeedsItsMessage) {
   const std::string kTail = "\n  endtask\nendclass\nmodule m;\nendmodule\n";
   EXPECT_TRUE(ElabOk(kHead + "n = num();" + kTail));
   for (const char* use : {"put;", "n = try_put;", "n = try_put();"}) {
-    ExpectErrorAt(kHead + use + kTail, use, "at least 1 argument; 0 given",
-                  "G.4");
+    ExpectErrorAt(std::format("{}{}{}", kHead, use, kTail), use,
+                  "at least 1 argument; 0 given", "G.4");
   }
 }
 
@@ -574,15 +575,17 @@ TEST(MailboxStdPackageElaborator, AMessageNamedByAPathIsSingular) {
       "module m;\n  mailbox mb = new;\n  h o = new;\n  int q[$];\n"
       "  initial mb.";
   for (const std::string kMessage : {"o.s.a", "o.a[1]", "o.x", "q[0]"}) {
-    ExpectNoErrorAt(kHead + "put(" + kMessage + ");\nendmodule\n", "mb.put",
-                    "is of an unpacked aggregate type", "15.4.3");
+    ExpectNoErrorAt(std::format("{}put({});\nendmodule\n", kHead, kMessage),
+                    "mb.put", "is of an unpacked aggregate type", "15.4.3");
   }
   for (const std::string kMessage : {"o.s", "o.a", "q[0:1]"}) {
-    ExpectErrorAt(kHead + "put(" + kMessage + ");\nendmodule\n", "mb.put",
+    ExpectErrorAt(std::format("{}put({});\nendmodule\n", kHead, kMessage),
+                  "mb.put",
                   "message of mailbox method 'put' is of an unpacked aggregate "
                   "type",
                   "15.4.3");
-    ExpectErrorAt(kHead + "get(" + kMessage + ");\nendmodule\n", "mb.get",
+    ExpectErrorAt(std::format("{}get({});\nendmodule\n", kHead, kMessage),
+                  "mb.get",
                   "message of mailbox method 'get' is of an unpacked aggregate "
                   "type",
                   "15.4.5");
