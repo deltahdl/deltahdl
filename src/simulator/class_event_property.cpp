@@ -130,7 +130,6 @@ static bool EventElementKey(const Expr* expr, SimContext& ctx, Arena& arena,
 
 static Variable* QueueEventElement(const QueueObject& q, const Expr* select,
                                    SimContext& ctx, Arena& arena) {
-  if (!q.holds_events) return nullptr;
   const auto kPos = HeldQueuePosition(select->index, q, ctx, arena);
   return kPos ? ctx.EventOfIdentity(q.elements[*kPos].ToUint64()) : nullptr;
 }
