@@ -390,6 +390,19 @@ TEST_F(ClassVarsAndObjectsOfARun, AGenerateBlocksObjectReachesItsClassDefn) {
                      Named(vpiClassDefn, By("top.g"), "C"), "c");
 }
 
+TEST_F(ClassVarsAndObjectsOfARun, ANestedClassesObjectReachesItsClassDefn) {
+  Run("module m;\n"
+      "  class O;\n"
+      "    class N; int n; endclass\n"
+      "  endclass\n"
+      "  O::N x = new;\n"
+      "endmodule\n"
+      "module top; m i(); endmodule\n");
+  ExpectDeclaredWith(
+      vpi_handle(vpiClassObj, By("top.i.x")),
+      Named(vpiInternalScope, Named(vpiClassDefn, By("top.i"), "O"), "N"), "x");
+}
+
 TEST_F(ClassVarsAndObjectsOfARun, AnObjectHasThePropertyOfADistantBase) {
   constexpr int kLevels = 70;
   std::string src = "module top;\n  class C0; int root; endclass\n";
