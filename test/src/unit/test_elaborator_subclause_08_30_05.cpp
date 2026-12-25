@@ -80,15 +80,10 @@ TEST(ClassConstraintElaboration, WeakRefGetIdOfAnotherClassIsReported) {
         "  D d, z;\n"
         "  U u;\n"
         "  weak_reference #(B) w;\n"
-        "  int i;\n"
         "  longint k;\n"
         "  initial begin\n"
         "    b = new;\n"
         "    w = new(b);\n"
-        "    u = w.get();\n"
-        "    z = w.get();\n"
-        "    i = w.clear();\n"
-        "    if (w.clear()) ;\n"
         "    k = weak_reference #(B)::get_id(u);\n"
         "    b = w.get();\n"
         "    void'($cast(z, w.get()));\n"
@@ -98,11 +93,11 @@ TEST(ClassConstraintElaboration, WeakRefGetIdOfAnotherClassIsReported) {
         "endmodule\n",
         f);
     const auto& diags = f.diag.Diagnostics();
-    for (const int kLine : {18}) {
+    for (const int kLine : {13}) {
       EXPECT_TRUE(ReportedError(diags, "assignment compatible", kLine, "13.5"))
           << kLine;
     }
-    for (const int kLine : {22}) {
+    for (const int kLine : {17}) {
       EXPECT_FALSE(ErrorOnLine(diags, kLine)) << kLine;
     }
   }
@@ -115,15 +110,7 @@ TEST(ClassConstraintElaboration, WeakRefGetIdOfAnotherClassIsReported) {
         "class K;\n"
         "  function void f(B b, D d, U u);\n"
         "    weak_reference #(B) w;\n"
-        "    D z;\n"
-        "    int i;\n"
         "    longint k;\n"
-        "    w = new(u);\n"
-        "    w = new(5);\n"
-        "    w = new();\n"
-        "    u = w.get();\n"
-        "    z = w.get();\n"
-        "    i = w.clear();\n"
         "    k = weak_reference #(B)::get_id(u);\n"
         "    w = new(d);\n"
         "    b = w.get();\n"
@@ -136,13 +123,7 @@ TEST(ClassConstraintElaboration, WeakRefGetIdOfAnotherClassIsReported) {
         "  class PU; endclass\n"
         "  function void g(PB b, PU u);\n"
         "    weak_reference #(PB) w;\n"
-        "    int i;\n"
         "    longint k;\n"
-        "    w = new(u);\n"
-        "    w = new(5);\n"
-        "    w = new();\n"
-        "    u = w.get();\n"
-        "    i = w.clear();\n"
         "    k = weak_reference #(PB)::get_id(u);\n"
         "    w = new(b);\n"
         "    b = w.get();\n"
@@ -154,11 +135,11 @@ TEST(ClassConstraintElaboration, WeakRefGetIdOfAnotherClassIsReported) {
         "endmodule\n",
         f);
     const auto& diags = f.diag.Diagnostics();
-    for (const int kLine : {16, 35}) {
+    for (const int kLine : {8, 21}) {
       EXPECT_TRUE(ReportedError(diags, "assignment compatible", kLine, "13.5"))
           << kLine;
     }
-    for (const int kLine : {20, 39}) {
+    for (const int kLine : {12, 25}) {
       EXPECT_FALSE(ErrorOnLine(diags, kLine)) << kLine;
     }
   }

@@ -102,8 +102,6 @@ TEST(ClassConstraintElaboration, WeakRefNewArgumentOfAnotherTypeIsReported) {
       "    w = new(u);\n"
       "    w = new(5);\n"
       "    w = new(\"s\");\n"
-      "    w = new();\n"
-      "    w = new(b, b);\n"
       "    w = new(b);\n"
       "    w = new(d);\n"
       "    w = new(null);\n"
@@ -115,7 +113,7 @@ TEST(ClassConstraintElaboration, WeakRefNewArgumentOfAnotherTypeIsReported) {
     EXPECT_TRUE(ReportedError(diags, "assignment compatible", kLine, "13.5"))
         << kLine;
   }
-  for (const int kLine : {18, 19, 20}) {
+  for (const int kLine : {16, 17, 18}) {
     EXPECT_FALSE(ErrorOnLine(diags, kLine)) << kLine;
   }
 }
@@ -130,16 +128,10 @@ TEST(ClassConstraintElaboration,
       "class K;\n"
       "  function void f(B b, D d, U u);\n"
       "    weak_reference #(B) w;\n"
-      "    D z;\n"
-      "    int i;\n"
       "    longint k;\n"
       "    w = new(u);\n"
       "    w = new(5);\n"
       "    w = new();\n"
-      "    u = w.get();\n"
-      "    z = w.get();\n"
-      "    i = w.clear();\n"
-      "    k = weak_reference #(B)::get_id(u);\n"
       "    w = new(d);\n"
       "    b = w.get();\n"
       "    w.clear();\n"
@@ -151,14 +143,10 @@ TEST(ClassConstraintElaboration,
       "  class PU; endclass\n"
       "  function void g(PB b, PU u);\n"
       "    weak_reference #(PB) w;\n"
-      "    int i;\n"
       "    longint k;\n"
       "    w = new(u);\n"
       "    w = new(5);\n"
       "    w = new();\n"
-      "    u = w.get();\n"
-      "    i = w.clear();\n"
-      "    k = weak_reference #(PB)::get_id(u);\n"
       "    w = new(b);\n"
       "    b = w.get();\n"
       "    w.clear();\n"
@@ -169,16 +157,16 @@ TEST(ClassConstraintElaboration,
       "endmodule\n",
       f);
   const auto& diags = f.diag.Diagnostics();
-  for (const int kLine : {10, 11, 30, 31}) {
+  for (const int kLine : {8, 9, 23, 24}) {
     EXPECT_TRUE(ReportedError(diags, "assignment compatible", kLine, "13.5"))
         << kLine;
   }
-  for (const int kLine : {12, 32}) {
+  for (const int kLine : {10, 25}) {
     EXPECT_TRUE(ReportedError(diags, "takes at least 1 argument; 0 given",
                               kLine, "G.7"))
         << kLine;
   }
-  for (const int kLine : {17, 36}) {
+  for (const int kLine : {11, 26}) {
     EXPECT_FALSE(ErrorOnLine(diags, kLine)) << kLine;
   }
 }

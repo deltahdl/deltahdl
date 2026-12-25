@@ -29,22 +29,17 @@ TEST(ClassConstraintElaboration, WeakRefClearUsedAsAValueIsReported) {
     ElaborateSrc(
         "class B; int x = 7; endclass\n"
         "class D extends B; endclass\n"
-        "class U; endclass\n"
         "module m;\n"
         "  B b;\n"
         "  D d, z;\n"
-        "  U u;\n"
         "  weak_reference #(B) w;\n"
         "  int i;\n"
         "  longint k;\n"
         "  initial begin\n"
         "    b = new;\n"
         "    w = new(b);\n"
-        "    u = w.get();\n"
-        "    z = w.get();\n"
         "    i = w.clear();\n"
         "    if (w.clear()) ;\n"
-        "    k = weak_reference #(B)::get_id(u);\n"
         "    b = w.get();\n"
         "    void'($cast(z, w.get()));\n"
         "    w.clear();\n"
@@ -53,13 +48,13 @@ TEST(ClassConstraintElaboration, WeakRefClearUsedAsAValueIsReported) {
         "endmodule\n",
         f);
     const auto& diags = f.diag.Diagnostics();
-    for (const int kLine : {16, 17}) {
+    for (const int kLine : {12, 13}) {
       EXPECT_TRUE(ReportedError(
           diags, "void function 'clear' used as expression operand", kLine,
           "13.4.1"))
           << kLine;
     }
-    for (const int kLine : {21}) {
+    for (const int kLine : {16}) {
       EXPECT_FALSE(ErrorOnLine(diags, kLine)) << kLine;
     }
   }
@@ -68,20 +63,12 @@ TEST(ClassConstraintElaboration, WeakRefClearUsedAsAValueIsReported) {
     ElaborateSrc(
         "class B; int x = 7; endclass\n"
         "class D extends B; endclass\n"
-        "class U; endclass\n"
         "class K;\n"
-        "  function void f(B b, D d, U u);\n"
+        "  function void f(B b, D d);\n"
         "    weak_reference #(B) w;\n"
-        "    D z;\n"
         "    int i;\n"
         "    longint k;\n"
-        "    w = new(u);\n"
-        "    w = new(5);\n"
-        "    w = new();\n"
-        "    u = w.get();\n"
-        "    z = w.get();\n"
         "    i = w.clear();\n"
-        "    k = weak_reference #(B)::get_id(u);\n"
         "    w = new(d);\n"
         "    b = w.get();\n"
         "    w.clear();\n"
@@ -90,17 +77,11 @@ TEST(ClassConstraintElaboration, WeakRefClearUsedAsAValueIsReported) {
         "endclass\n"
         "package pk;\n"
         "  class PB; endclass\n"
-        "  class PU; endclass\n"
-        "  function void g(PB b, PU u);\n"
+        "  function void g(PB b);\n"
         "    weak_reference #(PB) w;\n"
         "    int i;\n"
         "    longint k;\n"
-        "    w = new(u);\n"
-        "    w = new(5);\n"
-        "    w = new();\n"
-        "    u = w.get();\n"
         "    i = w.clear();\n"
-        "    k = weak_reference #(PB)::get_id(u);\n"
         "    w = new(b);\n"
         "    b = w.get();\n"
         "    w.clear();\n"
@@ -111,13 +92,13 @@ TEST(ClassConstraintElaboration, WeakRefClearUsedAsAValueIsReported) {
         "endmodule\n",
         f);
     const auto& diags = f.diag.Diagnostics();
-    for (const int kLine : {15, 34}) {
+    for (const int kLine : {8, 21}) {
       EXPECT_TRUE(ReportedError(
           diags, "void function 'clear' used as expression operand", kLine,
           "13.4.1"))
           << kLine;
     }
-    for (const int kLine : {19, 38}) {
+    for (const int kLine : {11, 24}) {
       EXPECT_FALSE(ErrorOnLine(diags, kLine)) << kLine;
     }
   }
