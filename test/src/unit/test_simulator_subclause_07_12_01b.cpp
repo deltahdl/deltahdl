@@ -436,4 +436,33 @@ TEST(ArrayLocatorValues, UniqueTellsAnUnknownBitFromAKnownOne) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ArrayLocatorValues, UniqueComparesRealsByValue) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  real s[4] = '{0.0, 1.5, -0.0, 1.5};\n"
+                       "  real d[] = '{0.0, 1.5, -0.0, 1.5};\n"
+                       "  real q[$] = '{0.0, 1.5, -0.0, 1.5};\n"
+                       "  real a[int];\n"
+                       "  int n[3] = '{2, -3, 4};\n"
+                       "  real u[$];\n"
+                       "  int i[$];\n"
+                       "  initial begin\n"
+                       "    a[1] = 0.0; a[2] = 1.5; a[3] = -0.0; a[4] = 1.5;\n"
+                       "    u = s.unique; i = s.unique_index;\n"
+                       "    $write(\"%0d %0d \", u.size(), i.size());\n"
+                       "    u = d.unique; i = d.unique_index;\n"
+                       "    $write(\"%0d %0d \", u.size(), i.size());\n"
+                       "    u = q.unique; i = q.unique_index;\n"
+                       "    $write(\"%0d %0d \", u.size(), i.size());\n"
+                       "    u = a.unique; i = a.unique_index;\n"
+                       "    $write(\"%0d %0d \", u.size(), i.size());\n"
+                       "    i = n.unique with (item * 0.0);\n"
+                       "    $display(\"%0d\", i.size());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 2 2 2 2 2 2 2 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

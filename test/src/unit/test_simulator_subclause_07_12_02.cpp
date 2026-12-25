@@ -779,4 +779,25 @@ TEST(ArrayOrderingSim, SortComparesAnIntegerOrALiteralAsTheArraysOwnType) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ArrayOrderingSim, SortTakesTheTableValueOfAKeyThatDoesNotExist) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m;\n"
+                       "  string names[2] = '{\"b\", \"abc\"};\n"
+                       "  real r[2] = '{1.5, -0.5};\n"
+                       "  logic [1:0] q[$] = {2'b00, 2'b0x, 2'b01};\n"
+                       "  int i[$] = {1, 7, 0};\n"
+                       "  initial begin\n"
+                       "    q.sort with (names[item]);\n"
+                       "    $display(\"%b %b %b\", q[0], q[1], q[2]);\n"
+                       "    q.rsort with (names[item]);\n"
+                       "    $display(\"%b %b %b\", q[0], q[1], q[2]);\n"
+                       "    i.sort with (r[item]); $display(\"%p\", i);\n"
+                       "    i.rsort with (r[item]); $display(\"%p\", i);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0x 01 00\n00 01 0x\n'{1, 7, 0}\n'{0, 7, 1}\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
