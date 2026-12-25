@@ -256,6 +256,26 @@ TEST(ScanFields, ACallWithEveryConversionSuppressedStillScans) {
             "0 -1\n0 8\n");
 }
 
+TEST(ScanFields, ASuppressedUnformattedFieldTakesNoArgument) {
+  EXPECT_EQ(Scanned("  integer k;\n",
+                    "    n = $sscanf(\"7abcd\", \"%d%*u\", k);\n"
+                    "    m = $sscanf(32'h11223344, \"%*u\");\n"
+                    "    $display(\"%0d %0d %0d\", n, k, m);\n"),
+            "1 7 0\n");
+}
+
+TEST(ScanFields, AFormatIsReadFromAStringAnIntegralOrAConcatenation) {
+  EXPECT_EQ(Scanned("  string f = \"%h\"; reg [39:0] p = \"%d %h\";\n"
+                    "  integer k, j;\n",
+                    "    n = $sscanf(\"2a\", f, k);\n"
+                    "    $display(\"%0d %0h\", n, k);\n"
+                    "    n = $sscanf(\"7 1b\", p, k, j);\n"
+                    "    $display(\"%0d %0d %0h\", n, k, j);\n"
+                    "    n = $sscanf(\"3c\", {\"%\", \"h\"}, k);\n"
+                    "    $display(\"%0d %0h\", n, k);\n"),
+            "1 2a\n2 7 1b\n1 3c\n");
+}
+
 TEST(ScanFields, CarriageReturnAndVerticalTabAreNotWhiteSpace) {
   EXPECT_EQ(Scanned("  string s, v; integer a = 1, b = 2; real r = 3.0;\n",
                     "    n = $sscanf(\"a\\015b\", \"%s\", s);\n"

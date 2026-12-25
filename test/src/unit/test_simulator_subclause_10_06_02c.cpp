@@ -240,6 +240,8 @@ TEST(ForceReleaseSim, WhatASystemCallStoresWaitsForTheRelease) {
   for (const char* call :
        {"$swrite(s, \"%s\", \"CD\")", "$swriteh(s, 8'hab)",
         "$sformat(s, \"%s\", \"AB\")", "void'($sscanf(\"AB\", \"%s\", s))",
+        "void'($sscanf(\"AB\", \"%c\", s))",
+        "void'($sscanf(\"AB\", \"%m\", s))",
         "void'($value$plusargs(\"N=%s\", s))",
         "void'($value$plusargs(\"N=%d\", s))"}) {
     SimFixture f;
@@ -261,6 +263,38 @@ TEST(ForceReleaseSim, WhatASystemCallStoresWaitsForTheRelease) {
                                      "endmodule\n",
                                  f);
     EXPECT_EQ(out, "11\n0\n") << call;
+  }
+}
+
+TEST(ForceReleaseSim, ACastIntoAForcedVariableWaitsForTheRelease) {
+  for (const char* casts :
+       {"void'($cast(v, 8'h33)); void'($cast(m[1], 8'h33)); "
+        "void'($cast(e, 8'h33));\n",
+        "$cast(v, 8'h33); $cast(m[1], 8'h33); $cast(e, 8'h33);\n"}) {
+    SimFixture f;
+    std::string out =
+        RunCapture(std::string("module t;\n"
+                               "  typedef enum bit [7:0] {A = 8'h11,\n"
+                               "                          B = 8'h33} e_t;\n"
+                               "  logic [7:0] v, m[2];\n"
+                               "  e_t e;\n"
+                               "  initial begin\n"
+                               "    force v = 8'h11;\n"
+                               "    force m[1] = 8'h11;\n"
+                               "    force e = A;\n"
+                               "    ") +
+                       casts +
+                       "    $display(\"%h %h %h\", v, m[1], e);\n"
+                       "    release v; release m[1]; release e;\n"
+                       "    $display(\"%h %h %h\", v, m[1], e);\n"
+                       "    " +
+                       casts +
+                       "    $display(\"%h %h %h\", v, m[1], e);\n"
+                       "  end\n"
+                       "endmodule\n",
+                   f);
+    EXPECT_EQ(out, "11 11 11\n11 11 11\n33 33 33\n") << casts;
+    EXPECT_FALSE(f.diag.HasErrors()) << casts;
   }
 }
 

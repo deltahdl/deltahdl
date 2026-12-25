@@ -10,6 +10,7 @@
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
+#include "simulator/statement_assign_internal.h"
 #include "simulator/variable.h"
 
 namespace delta {
@@ -21,8 +22,7 @@ static Logic4Vec CastAssignSuccess(const Expr* dest, uint64_t src_val,
                   ? ctx.FindVariable(dest->text)
                   : nullptr;
   if (var) {
-    var->value = MakeLogic4VecVal(arena, var->value.width, src_val);
-    var->NotifyWatchers();
+    WriteVar(var, MakeLogic4VecVal(arena, var->value.width, src_val), arena);
   } else {
     PerformBlockingAssign(dest, MakeLogic4VecVal(arena, 32, src_val), ctx,
                           arena);
