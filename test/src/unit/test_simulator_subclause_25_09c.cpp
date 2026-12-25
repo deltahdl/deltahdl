@@ -431,4 +431,52 @@ TEST(VirtualInterfaceSim, AnElementNeverSetIsANullReference) {
                             "25.9"));
 }
 
+TEST(VirtualInterfaceSim, AStaticMethodReachesItsStaticHandleAndAnInstance) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("interface SBus; int d; endinterface\n"
+                       "module top;\n"
+                       "  SBus u(), w();\n"
+                       "  class H; int n = 4; endclass\n"
+                       "  class C;\n"
+                       "    static virtual SBus vif;\n"
+                       "    static H h = new;\n"
+                       "    static function int get();\n"
+                       "      return vif.d * 100 + h.n * 10 + u.d;\n"
+                       "    endfunction\n"
+                       "    static function void put(int x);\n"
+                       "      vif.d = x;\n"
+                       "    endfunction\n"
+                       "  endclass\n"
+                       "  initial begin\n"
+                       "    C::vif = w;\n"
+                       "    w.d = 3; u.d = 5;\n"
+                       "    $display(\"%0d\", C::get());\n"
+                       "    C::put(7);\n"
+                       "    $display(\"%0d %0d\", w.d, u.d);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "345\n7 5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(VirtualInterfaceSim, AnArrayOfThemAnswersItsOwnMethods) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("interface SBus; int d; endinterface\n"
+                       "module top;\n"
+                       "  SBus u(), w();\n"
+                       "  virtual SBus q[$], a[], m[string];\n"
+                       "  initial begin\n"
+                       "    $display(\"%0d %0d %0d\", q.size, a.size, m.num);\n"
+                       "    q.push_back(u); q.push_back(w);\n"
+                       "    a = new[3];\n"
+                       "    m[\"k\"] = w;\n"
+                       "    $display(\"%0d %0d %0d\", q.size, a.size, m.num);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 0 0\n2 3 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

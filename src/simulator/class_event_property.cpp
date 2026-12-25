@@ -37,10 +37,7 @@ const ClassMember* EventPropertyDecl(const ClassTypeInfo* type,
     for (const ClassMember* member : t->decl->members) {
       if (member->kind != ClassMemberKind::kProperty || member->name != name)
         continue;
-      if (member->data_type.kind != DataTypeKind::kEvent ||
-          !member->unpacked_dims.empty()) {
-        return nullptr;
-      }
+      if (member->data_type.kind != DataTypeKind::kEvent) return nullptr;
       declaring = t;
       return member;
     }
@@ -73,7 +70,7 @@ Variable* OnClass(const ClassTypeInfo* cls, std::string_view name,
                   Arena& arena) {
   const ClassTypeInfo* declaring = nullptr;
   const ClassMember* member = EventPropertyDecl(cls, name, declaring);
-  if (member == nullptr || !member->is_static) return nullptr;
+  if (member == nullptr) return nullptr;
   return EventIn(declaring->static_event_properties[std::string(name)], arena);
 }
 
@@ -225,9 +222,7 @@ Variable* EventArrayElement(const Expr* expr, SimContext& ctx, Arena& arena) {
 Logic4Vec EventIdentityOf(const Expr* expr, SimContext& ctx, Arena& arena) {
   std::string_view name = expr->kind == ExprKind::kIdentifier ? expr->text : "";
   Variable* event = TriggerTargetEvent(expr, name, ctx);
-  uint64_t identity = event != nullptr && event->is_event
-                          ? ctx.RegisterEventIdentity(event)
-                          : 0;
+  uint64_t identity = event != nullptr ? ctx.RegisterEventIdentity(event) : 0;
   return MakeLogic4VecVal(arena, 64, identity);
 }
 
@@ -254,10 +249,8 @@ bool EventTriggeredNow(const Variable& event, const SimContext& ctx) {
 bool TryClassEventTriggered(const Expr* expr, SimContext& ctx, Arena& arena,
                             Logic4Vec& out) {
   const Expr* access = expr->kind == ExprKind::kCall ? expr->lhs : expr;
-  if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-      access->is_scope_resolution || access->rhs->text != "triggered") {
+  if (access->is_scope_resolution || access->rhs->text != "triggered")
     return false;
-  }
   Variable* event = StructMemberEvent(access->lhs, ctx);
   if (event == nullptr) event = ClassEventVariable(access->lhs, ctx, arena);
   if (event == nullptr) return false;

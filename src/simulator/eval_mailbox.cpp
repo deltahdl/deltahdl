@@ -198,7 +198,6 @@ static MailboxMessageType ElementTargetType(const Expr* arg, SimContext& ctx,
   std::string_view class_name = ctx.GetVariableClassType(base->text);
   if (!class_name.empty()) return ClassMessageType(class_name, ctx);
   if (const QueueObject* q = ctx.FindQueue(base->text)) {
-    if (q->holds_class_handles) return {};
     return MailboxMessageType::Integral(q->elem_width, q->is_signed,
                                         q->is_4state
                                             ? MailboxMessageType::States::kFour

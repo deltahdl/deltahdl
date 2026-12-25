@@ -33,7 +33,6 @@
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
 #include "simulator/sva_engine_sampling.h"
-#include "simulator/virtual_interface.h"
 
 namespace delta {
 static bool DeclaresValueParam(const ClassDecl* decl, std::string_view name) {
@@ -391,8 +390,8 @@ static Logic4Vec EvalEventIdentityEquality(const IdentityEqualityOperands& ops,
 
 static Logic4Vec EvalVirtualInterfaceEquality(const Expr* expr, bool is_eq_op,
                                               SimContext& ctx, Arena& arena) {
-  bool equal = VirtualInterfaceOperandHandle(expr->lhs, ctx, arena) ==
-               VirtualInterfaceOperandHandle(expr->rhs, ctx, arena);
+  bool equal = EvalExpr(expr->lhs, ctx, arena).ToUint64() ==
+               EvalExpr(expr->rhs, ctx, arena).ToUint64();
   return MakeLogic4VecVal(arena, 1, (is_eq_op == equal) ? 1u : 0u);
 }
 

@@ -153,4 +153,38 @@ TEST(IpcSync, AnInvalidIndexOfAQueueOfEventsTriggersNothing) {
   EXPECT_EQ(var->value.ToUint64(), 4u);
 }
 
+TEST(IpcSync, ANullElementOfAQueueOfEventsIsTriggeredWithoutEffect) {
+  LowerFixture f;
+  auto* var = RunAndFindVar(
+      "module t;\n"
+      "  event e, q[$];\n"
+      "  int at;\n"
+      "  initial begin\n"
+      "    q.push_back(null); q.push_back(e);\n"
+      "    #1 -> q[0]; #1 -> q[1];\n"
+      "  end\n"
+      "  initial begin @e; at = $time; end\n"
+      "endmodule\n",
+      f, "at");
+  ASSERT_NE(var, nullptr);
+  EXPECT_EQ(var->value.ToUint64(), 2u);
+}
+
+TEST(IpcSync, AnAbsentEntryOfAnAssociativeArrayIsTriggeredWithoutEffect) {
+  LowerFixture f;
+  auto* var = RunAndFindVar(
+      "module t;\n"
+      "  event e, m[string];\n"
+      "  int at;\n"
+      "  initial begin\n"
+      "    m[\"k\"] = e;\n"
+      "    fork begin @(m[\"k\"]); at = $time; end join_none\n"
+      "    #1 -> m[\"none\"]; #1 -> m[\"k\"];\n"
+      "  end\n"
+      "endmodule\n",
+      f, "at");
+  ASSERT_NE(var, nullptr);
+  EXPECT_EQ(var->value.ToUint64(), 2u);
+}
+
 }  // namespace

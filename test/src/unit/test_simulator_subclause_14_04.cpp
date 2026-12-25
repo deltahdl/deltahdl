@@ -470,4 +470,26 @@ TEST(ClockingSkewSim, TheClauseDramExampleSamplesAndDrivesOnBothEdges) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ClockingSkewSim, AnEdgeSkewLetsAChangeOfTheClocksUpperBitPass) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic [1:0] clk = 0;\n"
+                       "  logic o = 0;\n"
+                       "  clocking cb @(posedge clk);\n"
+                       "    output negedge o;\n"
+                       "  endclocking\n"
+                       "  initial begin\n"
+                       "    #1 cb.o <= 1;\n"
+                       "    #4 clk = 2'b01;\n"
+                       "    #2 clk = 2'b11;\n"
+                       "    #1 $write(\"%b \", o);\n"
+                       "    #1 clk = 2'b10;\n"
+                       "    #1 $display(\"%b\", o);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
