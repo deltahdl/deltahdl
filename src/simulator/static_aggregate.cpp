@@ -133,7 +133,7 @@ bool IsEffectivelyStaticLocal(const Stmt* stmt, const SimContext& ctx) {
   if (stmt->var_is_static) return true;
   if (stmt->var_is_automatic) return false;
   const ModuleItem* running = RunningSubroutine(ctx);
-  return running != nullptr && running->is_static && !running->is_automatic;
+  return running != nullptr && running->is_static;
 }
 
 std::string_view StaticDeclFrame(const Stmt* stmt, std::string_view func_name,
