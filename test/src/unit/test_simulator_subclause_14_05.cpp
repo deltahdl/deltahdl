@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
+#include <string_view>
 
 #include "common/types.h"
 #include "fixture_simulator.h"
@@ -12,6 +14,44 @@
 using namespace delta;
 
 namespace {
+
+std::string RunBoundTo(std::string_view signal, SimFixture& f) {
+  return RunCapture(
+      std::format(
+          "typedef struct packed {{ logic [3:0] g, f; }} p_t;\n"
+          "typedef struct {{ logic [3:0] g, f; }} u_t;\n"
+          "typedef struct {{ logic [3:0] g; u_t in; }} n_t;\n"
+          "module sub;\n"
+          "  u_t u;\n"
+          "endmodule\n"
+          "module t;\n"
+          "  parameter P = 1;\n"
+          "  logic clk = 0;\n"
+          "  p_t p, pa[2];\n"
+          "  u_t u, ua[2];\n"
+          "  n_t n;\n"
+          "  logic [3:0] a[2], v;\n"
+          "  logic [1:0][3:0] m;\n"
+          "  sub c();\n"
+          "  clocking cb @(posedge clk);\n"
+          "    input #1step i = {0};\n"
+          "    output o = {0};\n"
+          "    inout b = {0};\n"
+          "  endclocking\n"
+          "  initial begin\n"
+          "    {0} = 4'h6;\n"
+          "    #5 {0} = 4'h1; clk = 1; cb.o <= 4'ha;\n"
+          "    #1 $display(\"%h %h %0d\", cb.i, {0}, $countbits({{p, pa[0], "
+          "pa[1], u.g, u.f, ua[0].g, ua[0].f, ua[1].g, ua[1].f, n.g, n.in.g, "
+          "n.in.f, a[0], a[1], v, m, c.u.g, c.u.f}}, 1'b0, 1'b1));\n"
+          "    #4 clk = 0;\n"
+          "    #5 clk = 1; cb.b <= 4'h7;\n"
+          "    #1 $display(\"%h %h\", cb.b, {0});\n"
+          "  end\n"
+          "endmodule\n",
+          signal),
+      f);
+}
 
 TEST(ClockingHierExprSim, HierarchicalSignalSampled) {
   ClockingSimFixture f;
@@ -206,6 +246,120 @@ TEST(ClockingHierExprSim, ADriveThroughAConcatenationSplitsAcrossItsSignals) {
                        "endmodule\n",
                        f),
             "v=00111\nhi=1010 lo=1100 c=1100 s=0\n$finish at time 16\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClockingHierExprSim, AMemberOrElementIsSampledAndDrivenAlone) {
+  for (const std::string_view kSignal :
+       {"p.f", "u.f", "n.in.f", "c.u.f", "a[1]", "a[P]", "m[1]", "m[P]",
+        "pa[1].f", "pa[P].f", "ua[1].f", "ua[P].f"}) {
+    SimFixture f;
+    EXPECT_EQ(RunBoundTo(kSignal, f), "6 a 4\na 7\n") << kSignal;
+    EXPECT_FALSE(f.diag.HasErrors()) << kSignal;
+  }
+}
+
+TEST(ClockingHierExprSim, OneBitIsSampledAndDrivenAlone) {
+  for (const std::string_view kSignal :
+       {"v[2]", "v[P]", "p.f[3]", "u.f[0]", "a[1][2]", "a[P][1]", "m[1][0]"}) {
+    SimFixture f;
+    EXPECT_EQ(RunBoundTo(kSignal, f), "0 0 1\n0 1\n") << kSignal;
+    EXPECT_FALSE(f.diag.HasErrors()) << kSignal;
+  }
+}
+
+TEST(ClockingHierExprSim, AVirtualInterfaceReachesTheMembersOfItsInstance) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("interface bus(input logic clk);\n"
+                 "  struct { logic [3:0] g, f; } s;\n"
+                 "  logic [3:0] a[2], v;\n"
+                 "  clocking cb @(posedge clk);\n"
+                 "    input i = s.g;\n"
+                 "    output o = s.f, e = a[1], b = v[2];\n"
+                 "    inout io = a[0];\n"
+                 "  endclocking\n"
+                 "endinterface\n"
+                 "module t;\n"
+                 "  logic clk = 0;\n"
+                 "  bus b0(clk), b1(clk);\n"
+                 "  virtual bus vif;\n"
+                 "  initial begin\n"
+                 "    vif = b1;\n"
+                 "    b0.s.g = 1; b0.s.f = 0; b0.a[0] = 2; b0.a[1] = 0;\n"
+                 "    b1.s.g = 9; b1.s.f = 0; b1.a[0] = 3; b1.a[1] = 0;\n"
+                 "    b0.v = 0; b1.v = 0;\n"
+                 "    #5 clk = 1;\n"
+                 "    @(vif.cb);\n"
+                 "    $display(\"%h %h\", vif.cb.i, vif.cb.io);\n"
+                 "    vif.cb.o <= 4'h6; vif.cb.e <= 4'h7;\n"
+                 "    vif.cb.b <= 1'b1; vif.cb.io <= 4'h8;\n"
+                 "    #1 $display(\"%h %h %h %b\", b1.s.f, b1.a[0], b1.a[1], "
+                 "b1.v);\n"
+                 "    $display(\"%h %h %h %b\", b0.s.f, b0.a[0], b0.a[1], "
+                 "b0.v);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "9 3\n6 8 7 0100\n0 2 0 0000\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClockingHierExprSim, AGenerateBlocksExpressionsReadItsIndexAndNames) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic clk = 0;\n"
+                       "  logic [3:0] a[2];\n"
+                       "  logic [7:0] w = 8'h43;\n"
+                       "  for (genvar k = 0; k < 2; k++) begin : g\n"
+                       "    struct { logic [3:0] f; } s;\n"
+                       "    clocking cb @(posedge clk);\n"
+                       "      inout e = a[k], n = w[4*k +: 4], m = s.f;\n"
+                       "    endclocking\n"
+                       "    initial begin\n"
+                       "      a[k] = 4'(k + 1); s.f = 4'(k + 5);\n"
+                       "      @(cb);\n"
+                       "      cb.e <= 4'(k + 8);\n"
+                       "      cb.n <= 4'(k + 10);\n"
+                       "      cb.m <= 4'(k + 12);\n"
+                       "    end\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    #5 clk = 1;\n"
+                       "    #1 $display(\"%h%h%h %h%h%h\", g[0].cb.e, "
+                       "g[0].cb.n, g[0].cb.m, g[1].cb.e, g[1].cb.n, "
+                       "g[1].cb.m);\n"
+                       "    $display(\"%h%h %h %h%h\", a[0], a[1], w, "
+                       "g[0].s.f, g[1].s.f);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "135 246\n89 ba cd\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClockingHierExprSim, AnInstancesBlockReachesAVariableOfAPackage) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pk;\n"
+                       "  logic [3:0] x = 3;\n"
+                       "endpackage\n"
+                       "module sub(input logic clk);\n"
+                       "  clocking cb @(posedge clk);\n"
+                       "    inout y = pk::x;\n"
+                       "  endclocking\n"
+                       "  initial begin\n"
+                       "    @(cb);\n"
+                       "    cb.y <= 9;\n"
+                       "    #1 $display(\"%h %h\", cb.y, pk::x);\n"
+                       "  end\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  logic clk = 0;\n"
+                       "  sub u(clk);\n"
+                       "  initial #5 clk = 1;\n"
+                       "endmodule\n",
+                       f),
+            "3 9\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 

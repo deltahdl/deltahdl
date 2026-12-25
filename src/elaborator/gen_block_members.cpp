@@ -46,7 +46,8 @@ void RecordBlockItemMembers(RtlirModule* mod,
     mod->gen_block_clocking.push_back({.index = i,
                                        .block = mod->clocking_blocks[i],
                                        .gen_block_path = scope.path,
-                                       .gen_block_prefixes = scope.prefixes});
+                                       .gen_block_prefixes = scope.prefixes,
+                                       .gen_block_consts = scope.consts});
   }
 }
 

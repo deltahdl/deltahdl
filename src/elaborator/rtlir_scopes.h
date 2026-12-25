@@ -141,6 +141,7 @@ struct RtlirGenBlockClocking {
   const ModuleItem* block = nullptr;
   HierPath gen_block_path;
   GenBlockPrefixes gen_block_prefixes;
+  GenBlockConsts gen_block_consts;
 };
 
 struct RtlirAssertionItemDecl {

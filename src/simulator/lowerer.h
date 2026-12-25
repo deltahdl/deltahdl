@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -191,6 +192,8 @@ class Lowerer {
   void RegisterChildInstanceKeys(const RtlirModule* mod);
   void LowerChildInstance(const RtlirModuleInst& child);
   void LowerChildBody(const RtlirModule* mod);
+  std::shared_ptr<Process> ScopeOfClockingBlock(
+      const RtlirGenBlockClocking* gen);
   void LowerClockingBlocks(const RtlirModule* mod);
   void AttachDesignClocking();
   void CreateChildModuleVariables(const std::string& inst_prefix,

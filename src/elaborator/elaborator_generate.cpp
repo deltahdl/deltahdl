@@ -376,7 +376,9 @@ void Elaborator::ElaborateGenerateItems(const std::vector<ModuleItem*>& items,
         break;
       default:
         ElaborateRecordingMembers(
-            mod, {gen_block_path_, gen_prefix_, gen_prefix_scopes_},
+            mod,
+            {gen_block_path_, gen_prefix_, gen_prefix_scopes_,
+             gen_loop_consts_},
             [&] { ElaborateGenerateBlockItem(item, mod); });
     }
   }

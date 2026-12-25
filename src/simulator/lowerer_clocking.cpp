@@ -1,4 +1,5 @@
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -13,9 +14,12 @@
 #include "parser/ast_stmt.h"
 #include "parser/ast_type.h"
 #include "simulator/clocking.h"
+#include "simulator/deferred_caller.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer.h"
 #include "simulator/lowerer_gen_block_clocking.h"
+#include "simulator/lowerer_register.h"
+#include "simulator/process.h"
 #include "simulator/sim_context.h"
 #include "simulator/statement_assign.h"
 #include "simulator/stmt_exec_internal.h"
@@ -35,6 +39,7 @@ struct ClockingLowerScope {
   const std::string& inst_prefix;
   SimContext& ctx;
   Arena& arena;
+  std::shared_ptr<Process> process;
 };
 
 bool IsOneStepSkew(const Expr* delay) {
@@ -78,15 +83,7 @@ ClockingSignal ClockingSignalOf(const ClockingSignalDecl& decl,
                                 const ClockingLowerScope& scope) {
   ClockingSignal sig;
   sig.signal_name = decl.name;
-  if (decl.hier_expr != nullptr) {
-    std::string path;
-    BuildLhsName(decl.hier_expr, path);
-    if (!path.empty()) {
-      sig.target_path = *scope.arena.Create<std::string>(std::move(path));
-    } else {
-      sig.target_expr = decl.hier_expr;
-    }
-  }
+  sig.target_expr = decl.hier_expr;
   sig.direction = ClockingDirOf(decl.direction);
   const Expr* skew = SkewExprOf(decl, item, sig.direction);
   sig.skew = ClockingSkewOf(skew, scope);
@@ -115,7 +112,9 @@ std::optional<ClockingBlock> BuildClockingBlock(
                            clock->kind != ExprKind::kMemberAccess)) {
     return std::nullopt;
   }
+  CallerStandIn in_block(scope.process.get(), scope.ctx);
   ClockingBlock block;
+  block.scope = scope.process;
   block.name = *scope.arena.Create<std::string>(scope.inst_prefix +
                                                 std::string(own_name));
   block.inst_prefix = *scope.arena.Create<std::string>(scope.inst_prefix);
@@ -141,6 +140,19 @@ std::optional<ClockingBlock> BuildClockingBlock(
 
 }  // namespace
 
+std::shared_ptr<Process> Lowerer::ScopeOfClockingBlock(
+    const RtlirGenBlockClocking* gen) {
+  auto scope = std::make_shared<Process>();
+  scope->stand_in = true;
+  scope->inst_prefix = inst_prefix_;
+  if (gen == nullptr) return scope;
+  scope->gen_prefixes.assign(gen->gen_block_prefixes.begin(),
+                             gen->gen_block_prefixes.end());
+  scope->gen_block_name = GenBlockName(gen->gen_block_path);
+  InstallGenBlockConsts(gen->gen_block_consts, scope.get());
+  return scope;
+}
+
 void Lowerer::LowerClockingBlocks(const RtlirModule* mod) {
   for (size_t index = 0; index < mod->clocking_blocks.size(); ++index) {
     const ModuleItem* item = mod->clocking_blocks[index];
@@ -154,7 +166,8 @@ void Lowerer::LowerClockingBlocks(const RtlirModule* mod) {
       mgr.SetScopeDefaultClocking(inst_prefix_, named);
       continue;
     }
-    ClockingLowerScope scope{inst_prefix_, ctx_, arena_};
+    ClockingLowerScope scope{inst_prefix_, ctx_, arena_,
+                             ScopeOfClockingBlock(gen)};
     auto block = BuildClockingBlock(item, scope);
     if (!block.has_value()) continue;
     PlaceClockingBlockInGenBlock(gen, *block, ctx_, arena_);

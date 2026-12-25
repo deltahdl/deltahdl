@@ -5,7 +5,6 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -15,6 +14,7 @@
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
+#include "simulator/deferred_caller.h"
 #include "simulator/evaluation.h"
 #include "simulator/instance_prefix_override.h"
 #include "simulator/process.h"
@@ -52,10 +52,6 @@ Logic4Vec ClockingValue::ToVec(Arena& arena) const {
 std::string ClockingSignalName(std::string_view inst_prefix,
                                std::string_view signal_name) {
   return std::string(inst_prefix) + std::string(signal_name);
-}
-
-static std::string_view ClockvarPath(const ClockingSignal& sig) {
-  return sig.target_path.empty() ? sig.signal_name : sig.target_path;
 }
 
 static Variable* FindInBlockInstance(std::string_view inst_prefix,
@@ -123,52 +119,55 @@ static bool CheckClockEdge(uint64_t prev, uint64_t cur, Edge edge) {
   return prev != cur;
 }
 
-struct ClockWatch {
-  std::string block_name;
-  std::string inst_prefix;
-  Variable* clk_var = nullptr;
-  std::vector<ClockingSignal> signals;
-  Edge edge = Edge::kPosedge;
-  std::shared_ptr<uint64_t> last_clock;
-  const Expr* iff = nullptr;
+namespace {
+
+class InsideBlock {
+ public:
+  InsideBlock(const ClockingBlock& block, SimContext& ctx)
+      : prefix_(ctx.InstancePrefixOverride(), block.inst_prefix),
+        scope_(block.scope.get(), ctx) {}
+
+ private:
+  InstancePrefixOverride prefix_;
+  CallerStandIn scope_;
 };
 
-static bool ClockIffHolds(const ClockWatch& watch, SimContext& ctx) {
-  if (watch.iff == nullptr) return true;
-  InstancePrefixOverride in_block(ctx.InstancePrefixOverride(),
-                                  watch.inst_prefix);
-  return EvalExpr(watch.iff, ctx, ctx.GetArena()).IsTruthy();
+struct ClockWatch {
+  std::string block_name;
+  Variable* clk_var = nullptr;
+  std::shared_ptr<uint64_t> last_clock;
+};
+
+}  // namespace
+
+static bool ClockIffHolds(const ClockingBlock& block, SimContext& ctx) {
+  if (block.clock_iff == nullptr) return true;
+  InsideBlock in_block(block, ctx);
+  return EvalExpr(block.clock_iff, ctx, ctx.GetArena()).IsTruthy();
 }
 
-static Logic4Vec EvalInBlockInstance(std::string_view inst_prefix,
-                                     const Expr* expr, SimContext& ctx) {
-  InstancePrefixOverride in_block(ctx.InstancePrefixOverride(), inst_prefix);
-  return EvalExpr(expr, ctx, ctx.GetArena());
-}
-
-Logic4Vec ClockingManager::EvalClockvarExpr(const ClockingBlock& block,
-                                            const ClockingSignal& sig,
-                                            SimContext& ctx) {
-  return EvalInBlockInstance(block.inst_prefix, sig.target_expr, ctx);
+static Logic4Vec PresentValue(const ClockingBlock& block,
+                              const ClockingSignal& sig, SimContext& ctx) {
+  if (sig.variable != nullptr) return sig.variable->value;
+  InsideBlock in_block(block, ctx);
+  return EvalExpr(sig.target_expr, ctx, ctx.GetArena());
 }
 
 static ClockingValue SampleOf(const ClockingManager* mgr,
-                              const ClockWatch& watch,
-                              const ClockingSignal& sig, const Variable& var,
-                              SimContext& ctx) {
-  const std::string kVarName =
-      ClockingSignalName(watch.inst_prefix, ClockvarPath(sig));
+                              const ClockingBlock& block,
+                              const ClockingSignal& sig, SimContext& ctx) {
   const ClockingValue* recorded = nullptr;
   if (sig.sample_edge != Edge::kNone) {
-    recorded = mgr->EdgeSample(watch.block_name, sig.signal_name);
+    recorded = mgr->EdgeSample(block.name, sig.signal_name);
   } else if (sig.is_one_step_skew) {
-    recorded = mgr->PrevStepValue(kVarName);
+    recorded = mgr->PrevStepValue(block.name, sig.signal_name);
   } else if (sig.skew.ticks > 0) {
     SimTime now = ctx.CurrentTime();
     SimTime at{now.ticks > sig.skew.ticks ? now.ticks - sig.skew.ticks : 0};
-    recorded = mgr->ValueAtTime(kVarName, at);
+    recorded = mgr->ValueAtTime(block.name, sig.signal_name, at);
   }
-  return recorded != nullptr ? *recorded : ClockingValue::Of(var.value);
+  return recorded != nullptr ? *recorded
+                             : ClockingValue::Of(PresentValue(block, sig, ctx));
 }
 
 static bool SampledInThisPass(const ClockingSignal& sig, bool only_zero_skew) {
@@ -179,63 +178,38 @@ static bool SampledInThisPass(const ClockingSignal& sig, bool only_zero_skew) {
   return sig.is_explicit_zero_skew == only_zero_skew;
 }
 
-static void SampleBlockInputs(ClockingManager* mgr, const ClockWatch& watch,
+static void SampleBlockInputs(ClockingManager* mgr, const ClockingBlock& block,
                               SimContext& ctx, bool only_zero_skew) {
-  for (const auto& sig : watch.signals) {
+  for (const auto& sig : block.signals) {
     if (!SampledInThisPass(sig, only_zero_skew)) continue;
-    if (sig.target_expr != nullptr) {
-      mgr->SampleInputValue(watch.block_name, sig.signal_name,
-                            ClockingValue::Of(EvalInBlockInstance(
-                                watch.inst_prefix, sig.target_expr, ctx)));
-      continue;
-    }
-    auto* var = FindInBlockInstance(watch.inst_prefix, ClockvarPath(sig), ctx);
-    if (!var) continue;
-    mgr->SampleInputValue(watch.block_name, sig.signal_name,
-                          SampleOf(mgr, watch, sig, *var, ctx));
+    mgr->SampleInputValue(block.name, sig.signal_name,
+                          SampleOf(mgr, block, sig, ctx));
   }
 }
 
-static void RegisterClockWatcher(ClockingManager* mgr, const ClockWatch& watch,
-                                 SimContext& ctx, Scheduler& sched);
-
-static void RearmClockWatcher(ClockingManager* mgr, const ClockWatch& watch,
+static void FireClockingEvent(ClockingManager* mgr, const ClockingBlock& block,
                               SimContext& ctx, Scheduler& sched) {
-  const auto* blk = mgr->Find(watch.block_name);
-  RegisterClockWatcher(mgr,
-                       ClockWatch{watch.block_name, watch.inst_prefix,
-                                  watch.clk_var, blk->signals, blk->clock_edge,
-                                  watch.last_clock, blk->clock_iff},
-                       ctx, sched);
-}
-
-static void FireClockingEvent(ClockingManager* mgr, const ClockWatch& watch,
-                              SimContext& ctx, Scheduler& sched) {
-  SampleBlockInputs(mgr, watch, ctx, false);
+  SampleBlockInputs(mgr, block, ctx, false);
   auto* ev = sched.GetEventPool().Acquire();
-  ev->callback = [mgr, watch, &ctx, &sched]() {
-    SampleBlockInputs(mgr, watch, ctx, true);
-    mgr->MarkBlockEventTime(watch.block_name, sched.CurrentTime());
-    mgr->NotifyBlockEvent(watch.block_name);
-    mgr->InvokeEdgeCallbacks(watch.block_name);
+  ev->callback = [mgr, name = std::string(block.name), &ctx, &sched]() {
+    SampleBlockInputs(mgr, *mgr->Find(name), ctx, true);
+    mgr->MarkBlockEventTime(name, sched.CurrentTime());
+    mgr->NotifyBlockEvent(name);
+    mgr->InvokeEdgeCallbacks(name);
   };
   sched.ScheduleEvent(sched.CurrentTime(), Region::kObserved, ev);
 }
 
 static void RecordEdgeSkewedInputs(ClockingManager* mgr,
-                                   const ClockWatch& watch, uint64_t prev,
+                                   const ClockingBlock& block, uint64_t prev,
                                    uint64_t cur, SimContext& ctx) {
-  for (const auto& sig : watch.signals) {
+  for (const auto& sig : block.signals) {
     if (sig.sample_edge == Edge::kNone ||
-        sig.direction == ClockingDir::kOutput ||
         !CheckClockEdge(prev, cur, sig.sample_edge)) {
       continue;
     }
-    if (auto* var =
-            FindInBlockInstance(watch.inst_prefix, ClockvarPath(sig), ctx)) {
-      mgr->RecordEdgeSample(watch.block_name, sig.signal_name,
-                            ClockingValue::Of(var->value));
-    }
+    mgr->RecordEdgeSample(block.name, sig.signal_name,
+                          ClockingValue::Of(PresentValue(block, sig, ctx)));
   }
 }
 
@@ -243,14 +217,15 @@ static void RegisterClockWatcher(ClockingManager* mgr, const ClockWatch& watch,
                                  SimContext& ctx, Scheduler& sched) {
   Variable* clk_var = watch.clk_var;
   clk_var->AddWatcher([mgr, watch, &ctx, &sched]() {
+    const ClockingBlock& block = *mgr->Find(watch.block_name);
     uint64_t cur = watch.clk_var->value.ToUint64() & 1U;
-    RecordEdgeSkewedInputs(mgr, watch, *watch.last_clock, cur, ctx);
+    RecordEdgeSkewedInputs(mgr, block, *watch.last_clock, cur, ctx);
     bool fired = (watch.clk_var->is_event ||
-                  CheckClockEdge(*watch.last_clock, cur, watch.edge)) &&
-                 ClockIffHolds(watch, ctx);
+                  CheckClockEdge(*watch.last_clock, cur, block.clock_edge)) &&
+                 ClockIffHolds(block, ctx);
     *watch.last_clock = cur;
-    if (fired) FireClockingEvent(mgr, watch, ctx, sched);
-    RearmClockWatcher(mgr, watch, ctx, sched);
+    if (fired) FireClockingEvent(mgr, block, ctx, sched);
+    RegisterClockWatcher(mgr, watch, ctx, sched);
     return true;
   });
 }
@@ -259,17 +234,15 @@ void ClockingManager::RecordStepValues(SimContext& ctx) {
   for (const auto& block : blocks_) {
     for (const auto& sig : block.signals) {
       if (sig.direction == ClockingDir::kOutput) continue;
-      std::string name =
-          ClockingSignalName(block.inst_prefix, ClockvarPath(sig));
-      auto* var =
-          FindInBlockInstance(block.inst_prefix, ClockvarPath(sig), ctx);
-      if (var == nullptr) continue;
-      ClockingValue value = ClockingValue::Of(var->value);
-      if (sig.skew.ticks > 0 && !sig.is_one_step_skew) {
-        RecordHistory(step_history_[name], ctx.CurrentTime(), value,
+      SampleKey key{std::string(block.name), std::string(sig.signal_name)};
+      if (sig.is_one_step_skew) {
+        prev_step_values_[std::move(key)] =
+            ClockingValue::Of(PresentValue(block, sig, ctx));
+      } else if (sig.skew.ticks > 0) {
+        RecordHistory(step_history_[std::move(key)], ctx.CurrentTime(),
+                      ClockingValue::Of(PresentValue(block, sig, ctx)),
                       history_reach_);
       }
-      prev_step_values_[std::move(name)] = std::move(value);
     }
   }
 }
@@ -294,10 +267,12 @@ void ClockingManager::RecordHistory(
   }
 }
 
-const ClockingValue* ClockingManager::ValueAtTime(std::string_view signal_name,
+const ClockingValue* ClockingManager::ValueAtTime(std::string_view block_name,
+                                                  std::string_view signal_name,
                                                   SimTime t) const {
-  auto it = step_history_.find(std::string(signal_name));
-  if (it == step_history_.end() || it->second.empty()) return nullptr;
+  auto it =
+      step_history_.find({std::string(block_name), std::string(signal_name)});
+  if (it == step_history_.end()) return nullptr;
   const ClockingValue* found = &it->second.front().second;
   for (const auto& [kTime, kValue] : it->second) {
     if (kTime.ticks > t.ticks) break;
@@ -307,14 +282,38 @@ const ClockingValue* ClockingManager::ValueAtTime(std::string_view signal_name,
 }
 
 const ClockingValue* ClockingManager::PrevStepValue(
-    std::string_view signal_name) const {
-  auto it = prev_step_values_.find(std::string(signal_name));
+    std::string_view block_name, std::string_view signal_name) const {
+  auto it = prev_step_values_.find(
+      {std::string(block_name), std::string(signal_name)});
   return it != prev_step_values_.end() ? &it->second : nullptr;
 }
 
+static bool SpellsAPath(const Expr* expr) {
+  if (expr->kind == ExprKind::kIdentifier) return true;
+  if (expr->kind == ExprKind::kMemberAccess) return SpellsAPath(expr->lhs);
+  return expr->kind == ExprKind::kSelect && expr->index_end == nullptr &&
+         expr->index->kind == ExprKind::kIntegerLiteral &&
+         SpellsAPath(expr->base);
+}
+
+static void BindSignal(ClockingSignal& sig, SimContext& ctx) {
+  if (sig.target_expr == nullptr) {
+    auto* name = ctx.GetArena().Create<Expr>();
+    name->kind = ExprKind::kIdentifier;
+    name->text = sig.signal_name;
+    sig.target_expr = name;
+  }
+  if (!SpellsAPath(sig.target_expr)) return;
+  std::string path;
+  BuildLhsName(sig.target_expr, path);
+  sig.variable = ctx.FindVariable(path);
+}
+
 void ClockingManager::Attach(SimContext& ctx, Scheduler& sched) {
-  for (const auto& block : blocks_) {
-    for (const auto& sig : block.signals) {
+  for (ClockingBlock& block : blocks_) {
+    InsideBlock in_block(block, ctx);
+    for (ClockingSignal& sig : block.signals) {
+      BindSignal(sig, ctx);
       if (sig.direction != ClockingDir::kOutput && !sig.is_one_step_skew &&
           sig.skew.ticks > history_reach_.ticks) {
         history_reach_ = sig.skew;
@@ -328,11 +327,8 @@ void ClockingManager::Attach(SimContext& ctx, Scheduler& sched) {
     auto last_clock =
         std::make_shared<uint64_t>(clk_var->value.ToUint64() & 1U);
     RegisterClockWatcher(
-        this,
-        ClockWatch{std::string(block.name), std::string(block.inst_prefix),
-                   clk_var, block.signals, block.clock_edge, last_clock,
-                   block.clock_iff},
-        ctx, sched);
+        this, ClockWatch{std::string(block.name), clk_var, last_clock}, ctx,
+        sched);
   }
   CreateSampleVariables(ctx);
   sched.AddPostTimestepCallback([this, &ctx]() { RecordStepValues(ctx); });
@@ -388,41 +384,31 @@ const ClockingValue* ClockingManager::GetSampledVec(
 
 void ClockingManager::ScheduleOutputDrive(const ClockvarDrive& drive,
                                           SimContext& ctx, Scheduler& sched) {
-  std::string_view block_name = drive.block_name;
-  std::string_view signal_name = drive.signal_name;
-  const ClockingValue& value = drive.value;
-  const Expr* target = drive.target;
-  const ClockingBlock* block = Find(block_name);
-  auto skew = GetOutputSkew(block_name, signal_name);
+  const ClockingBlock* block = Find(drive.block_name);
+  const ClockingSignal* sig = FindSignal(*block, drive.signal_name);
+  auto skew = GetOutputSkew(drive.block_name, drive.signal_name);
   auto now = sched.CurrentTime();
-  bool event_now = DidBlockEventOccurAt(block_name, now);
+  bool event_now = DidBlockEventOccurAt(drive.block_name, now);
   auto drive_time = SynchronousDriveEffectiveTime(now, event_now, now, skew);
-  const ClockingSignal* sig = FindSignal(*block, signal_name);
   Variable* edge_clock =
       sig->drive_edge != Edge::kNone
           ? FindInBlockInstance(block->inst_prefix, block->clock_signal, ctx)
           : nullptr;
-  DriveEdge when{edge_clock, sig->drive_edge, drive_time};
-  if (target == nullptr) target = sig->target_expr;
+  const Expr* target = drive.target;
+  if (target == nullptr && sig->variable == nullptr) target = sig->target_expr;
+  auto* ev = sched.GetEventPool().Acquire();
   if (target != nullptr) {
-    auto* ev = sched.GetEventPool().Acquire();
-    ev->callback = [target, prefix = block->inst_prefix, value, &ctx]() {
-      std::optional<InstancePrefixOverride> in_block;
-      if (!prefix.empty())
-        in_block.emplace(ctx.InstancePrefixOverride(), prefix);
+    ev->callback = [target, block, value = drive.value, &ctx]() {
+      InsideBlock in_block(*block, ctx);
       Arena& arena = ctx.GetArena();
       PerformBlockingAssign(target, value.ToVec(arena), ctx, arena);
     };
-    ScheduleDriveEvent(when, ev, sched);
-    return;
+  } else {
+    ev->callback = [var = sig->variable, value = drive.value]() {
+      if (WriteDrivenValue(var, value)) var->NotifyWatchers();
+    };
   }
-  auto* var = FindInBlockInstance(block->inst_prefix, ClockvarPath(*sig), ctx);
-  if (var == nullptr) return;
-  auto* ev = sched.GetEventPool().Acquire();
-  ev->callback = [var, value]() {
-    if (WriteDrivenValue(var, value)) var->NotifyWatchers();
-  };
-  ScheduleDriveEvent(when, ev, sched);
+  ScheduleDriveEvent({edge_clock, sig->drive_edge, drive_time}, ev, sched);
 }
 
 void ClockingManager::ScheduleDriveEvent(const DriveEdge& when, Event* ev,
@@ -535,7 +521,7 @@ Variable* ClockingManager::ClockvarVariable(const ClockingBlock& block,
   auto held =
       sample_vars_.find({std::string(block.name), std::string(signal_name)});
   if (held != sample_vars_.end()) return held->second;
-  return FindInBlockInstance(block.inst_prefix, ClockvarPath(*sig), ctx);
+  return FindInBlockInstance(block.inst_prefix, sig->signal_name, ctx);
 }
 
 const ClockingBlock* ResolveClockingBlockOf(const Expr* block_expr,
@@ -564,24 +550,13 @@ void ClockingManager::CreateSampleVariables(SimContext& ctx) {
   for (const auto& block : blocks_) {
     for (const auto& sig : block.signals) {
       if (sig.direction == ClockingDir::kOutput) continue;
-      Logic4Vec now;
-      bool four_state = true;
-      if (sig.target_expr != nullptr) {
-        now = EvalClockvarExpr(block, sig, ctx);
-      } else if (auto* var = FindInBlockInstance(block.inst_prefix,
-                                                 ClockvarPath(sig), ctx)) {
-        now = var->value;
-        four_state = var->is_4state;
-      } else {
-        continue;
-      }
+      const Logic4Vec kNow = PresentValue(block, sig, ctx);
       auto* key = ctx.GetArena().Create<std::string>(
           SampleVariableName(block.name, sig.signal_name));
-      auto* held = ctx.CreateVariable(*key, now.width);
-      if (held == nullptr) held = ctx.GetArena().Create<Variable>();
-      held->value = MakeLogic4Vec(ctx.GetArena(), now.width);
-      held->is_4state = four_state;
-      WriteDrivenValue(held, ClockingValue::Of(now));
+      auto* held = ctx.CreateVariable(*key, kNow.width);
+      held->value = MakeLogic4Vec(ctx.GetArena(), kNow.width);
+      held->is_4state = sig.variable == nullptr || sig.variable->is_4state;
+      WriteDrivenValue(held, ClockingValue::Of(kNow));
       sample_vars_[{std::string(block.name), std::string(sig.signal_name)}] =
           held;
     }
@@ -594,13 +569,12 @@ static bool ReadClockvar(const ClockingBlock* block,
   auto* mgr = ctx.GetClockingManager();
   if (block == nullptr) return false;
   const ClockingSignal* sig = mgr->FindBlockSignal(*block, field_name);
-  if (sig != nullptr && sig->target_expr != nullptr) {
+  if (sig != nullptr && sig->variable == nullptr) {
     if (const ClockingValue* held =
             mgr->GetSampledVec(block->name, field_name)) {
       out = held->ToVec(arena);
     } else {
-      out = MakeAllX(
-          arena, ClockingManager::EvalClockvarExpr(*block, *sig, ctx).width);
+      out = MakeAllX(arena, PresentValue(*block, *sig, ctx).width);
     }
     return true;
   }

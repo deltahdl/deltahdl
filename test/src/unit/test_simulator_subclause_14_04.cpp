@@ -260,6 +260,54 @@ TEST(ClockingSkewSim, NumericInputSkewSamplesThatLongBeforeTheEdge) {
   EXPECT_EQ(out, "14 12 14 13 13\n$finish at time 15\n");
 }
 
+TEST(ClockingSkewSim, AnExpressionIsSampledAtItsSkewAsANamedSignalIs) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic clk = 1;\n"
+                       "  logic [3:0] a;\n"
+                       "  struct { logic [3:0] f; } s;\n"
+                       "  clocking cb @(posedge clk);\n"
+                       "    input #2 m = s.f, c = {a, s.f};\n"
+                       "    input #1step p = a[2:0];\n"
+                       "    input negedge n = s.f;\n"
+                       "  endclocking\n"
+                       "  initial begin\n"
+                       "    a = 1; s.f = 1;\n"
+                       "    #3 clk = 0;\n"
+                       "    #1 a = 2; s.f = 2;\n"
+                       "    #1 a = 3; s.f = 3;\n"
+                       "    #1 a = 4; s.f = 4;\n"
+                       "    #1 a = 5; s.f = 5; clk = 1;\n"
+                       "    #1 $display(\"%h %h %h %h\", cb.m, cb.c, cb.p, "
+                       "cb.n);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "3 33 4 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClockingSkewSim, ASkewReadsTheIndexOfItsGenerateBlock) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic clk = 0;\n"
+                       "  logic [3:0] v = 0;\n"
+                       "  for (genvar k = 1; k < 3; k++) begin : g\n"
+                       "    clocking cb @(posedge clk);\n"
+                       "      input #(k) v;\n"
+                       "    endclocking\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    repeat (4) #1 v++;\n"
+                       "    #1 v = 5; clk = 1;\n"
+                       "    #1 $display(\"%0d %0d\", g[1].cb.v, g[2].cb.v);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "4 3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(ClockingSkewSim, EdgeSkewSamplesAndDrivesAtThatEdge) {
   SimFixture f;
   std::string out = RunCapture(

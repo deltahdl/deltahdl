@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -19,6 +20,7 @@ class Arena;
 class Scheduler;
 class SimContext;
 struct Event;
+struct Process;
 struct Variable;
 
 Region SynchronousDriveRegion();
@@ -50,8 +52,8 @@ enum class ClockingDir : uint8_t {
 
 struct ClockingSignal {
   std::string_view signal_name;
-  std::string_view target_path;
   const Expr* target_expr = nullptr;
+  Variable* variable = nullptr;
   ClockingDir direction = ClockingDir::kInput;
   SimTime skew{0};
   bool is_explicit_zero_skew = false;
@@ -84,6 +86,7 @@ struct ClockingBlock {
   SimTime default_output_skew{0};
   std::vector<ClockingSignal> signals;
   bool is_global = false;
+  std::shared_ptr<Process> scope;
 };
 
 class ClockingManager {
@@ -115,8 +118,6 @@ class ClockingManager {
                                         std::string_view signal_name) const {
     return FindSignal(block, signal_name);
   }
-  static Logic4Vec EvalClockvarExpr(const ClockingBlock& block,
-                                    const ClockingSignal& sig, SimContext& ctx);
 
   void SetDefaultClocking(std::string_view name) { default_clocking_ = name; }
   void SetScopeDefaultClocking(std::string_view inst_prefix,
@@ -147,8 +148,10 @@ class ClockingManager {
                              SimContext& ctx) const;
 
   void RecordStepValues(SimContext& ctx);
-  const ClockingValue* PrevStepValue(std::string_view signal_name) const;
-  const ClockingValue* ValueAtTime(std::string_view signal_name,
+  const ClockingValue* PrevStepValue(std::string_view block_name,
+                                     std::string_view signal_name) const;
+  const ClockingValue* ValueAtTime(std::string_view block_name,
+                                   std::string_view signal_name,
                                    SimTime t) const;
   void RecordEdgeSample(std::string_view block_name,
                         std::string_view signal_name, ClockingValue value);
@@ -193,9 +196,9 @@ class ClockingManager {
   std::unordered_map<std::string_view, Variable*> block_event_vars_;
   std::unordered_map<std::string, std::vector<EdgeCallback>> edge_callbacks_;
   std::unordered_map<std::string, SimTime> last_event_time_;
-  std::unordered_map<std::string, ClockingValue> prev_step_values_;
-  std::unordered_map<std::string,
-                     std::vector<std::pair<SimTime, ClockingValue>>>
+  std::unordered_map<SampleKey, ClockingValue, PairHash> prev_step_values_;
+  std::unordered_map<SampleKey, std::vector<std::pair<SimTime, ClockingValue>>,
+                     PairHash>
       step_history_;
   SimTime history_reach_{0};
   std::unordered_map<SampleKey, ClockingValue, PairHash> edge_samples_;

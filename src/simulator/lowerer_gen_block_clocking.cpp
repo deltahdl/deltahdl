@@ -58,14 +58,6 @@ void PlaceClockingBlockInGenBlock(const RtlirGenBlockClocking* gen,
       std::string(block.name.substr(inst_prefix.size())));
   block.clock_signal =
       ResolveInGenBlock(block.clock_signal, *gen, inst_prefix, ctx, arena);
-  for (ClockingSignal& sig : block.signals) {
-    if (sig.target_expr != nullptr) continue;
-    std::string_view path =
-        sig.target_path.empty() ? sig.signal_name : sig.target_path;
-    std::string_view resolved =
-        ResolveInGenBlock(path, *gen, inst_prefix, ctx, arena);
-    if (resolved != path) sig.target_path = resolved;
-  }
 }
 
 void AliasGenBlockClockingBlock(const RtlirGenBlockClocking* gen,

@@ -14,6 +14,7 @@ struct GenBlockInstanceScope {
   const HierPath& path;
   std::string_view prefix;
   const GenBlockPrefixes& prefixes;
+  const GenBlockConsts& consts;
 };
 
 struct DeclarationCounts {

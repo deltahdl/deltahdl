@@ -279,6 +279,26 @@ TEST(ClockingBlockSim, ClockingEventIffReadsTheBlocksInstance) {
       "$finish at time 40\n");
 }
 
+TEST(ClockingBlockSim, ClockingEventIffReadsTheGenerateBlocksOwnVariable) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic clk = 0, en = 1;\n"
+                       "  for (genvar k = 0; k < 2; k++) begin : g\n"
+                       "    logic en = (k == 1);\n"
+                       "    clocking cb @(posedge clk iff en);\n"
+                       "    endclocking\n"
+                       "    always @(cb) $write(\"%0d \", k);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    #5 clk = 1;\n"
+                       "    #1 $display(\"end\");\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 end\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(ClockingBlockSim, SubmoduleClockingBlockByHierarchicalName) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module m(input logic clk);\n"

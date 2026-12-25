@@ -551,13 +551,9 @@ static bool TryScheduleClockvarSelectDrive(const Expr* lhs,
   }
   std::string_view block_name;
   const ClockingSignal* sig = FindClockvarSignal(lhs->base, ctx, &block_name);
-  if (sig == nullptr || sig->target_expr != nullptr) return false;
-  auto* base = arena.Create<Expr>();
-  base->kind = ExprKind::kIdentifier;
-  base->range = lhs->base->range;
-  base->text = sig->target_path.empty() ? sig->signal_name : sig->target_path;
+  if (sig == nullptr) return false;
   auto* target = arena.Create<Expr>(*lhs);
-  target->base = base;
+  target->base = arena.Create<Expr>(*sig->target_expr);
   target->index =
       IndexLiteral(lhs->index, EvalExpr(lhs->index, ctx, arena), arena);
   if (lhs->index_end != nullptr) {
