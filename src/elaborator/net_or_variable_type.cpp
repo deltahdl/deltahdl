@@ -35,7 +35,7 @@ static DeclaredValue WrittenValue(const DataType& written,
                                   const std::vector<Expr*>* dims,
                                   bool is_signed) {
   DeclaredValue value{OfLogicWhereImplicit(written)};
-  if (is_signed && IsSimpleBitVector(value.type.kind))
+  if (is_signed && IsIntegerVectorType(value.type.kind))
     value.type.is_signed = true;
   if (dims != nullptr) value.dims = *dims;
   return value;

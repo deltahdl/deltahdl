@@ -26,7 +26,7 @@ static bool HasPredefinedWidth(DataTypeKind kind) {
   }
 }
 
-bool IsSimpleBitVector(DataTypeKind kind) {
+bool IsIntegerVectorType(DataTypeKind kind) {
   return kind == DataTypeKind::kBit || kind == DataTypeKind::kLogic ||
          kind == DataTypeKind::kReg;
 }
@@ -138,10 +138,10 @@ bool TypesMatch(const DataType& a, const DataType& b, const ScopeMap& scope) {
     return SameDeclaration(a, b, scope) && SamePackedBounds(a, b, scope);
   }
 
-  if (IsSimpleBitVector(a.kind) && HasPredefinedWidth(b.kind)) {
+  if (IsIntegerVectorType(a.kind) && HasPredefinedWidth(b.kind)) {
     return VectorMatchesPredef(a, b, scope);
   }
-  if (HasPredefinedWidth(a.kind) && IsSimpleBitVector(b.kind)) {
+  if (HasPredefinedWidth(a.kind) && IsIntegerVectorType(b.kind)) {
     return VectorMatchesPredef(b, a, scope);
   }
   return false;
