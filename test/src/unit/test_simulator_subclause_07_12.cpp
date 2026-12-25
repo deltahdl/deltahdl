@@ -236,6 +236,31 @@ TEST(ArrayMethodsSim, ReadingMethodsOnArrayPropertiesThroughAHandle) {
   EXPECT_EQ(out, "9 2 1 17\n");
 }
 
+TEST(ArrayMethodsSim, FixedArrayPropertiesOfStringsAndRealsKeepTheirType) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "module t;\n"
+      "  class C;\n"
+      "    string s[2];\n"
+      "    real r[2];\n"
+      "    function void fill(); s[0] = \"b\"; s[1] = \"abc\";\n"
+      "      r[0] = -1.5; r[1] = 0.25;\n"
+      "    endfunction\n"
+      "  endclass\n"
+      "  C h; string ms[$]; real mr[$];\n"
+      "  initial begin\n"
+      "    h = new; h.fill();\n"
+      "    ms = h.s.max; mr = h.r.max;\n"
+      "    $display(\"%s %.2f\", ms[0], mr[0]);\n"
+      "    ms = h.s.find_first with (item < \"b\");\n"
+      "    mr = h.r.find_first with (item < 0.0);\n"
+      "    $display(\"%s %.2f\", ms[0], mr[0]);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "b 0.25\nabc -1.50\n");
+}
+
 TEST(ArrayMethodsSim, MethodResultIsAReceiver) {
   SimFixture f;
   std::string out = RunCapture(

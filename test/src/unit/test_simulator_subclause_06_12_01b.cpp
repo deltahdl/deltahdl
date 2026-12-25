@@ -322,6 +322,16 @@ TEST(RealConversionSim, AReturnedArraysElementsConvertToItsType) {
       "0.50 1.50 3.00 -2.00\n");
 }
 
+TEST(RealConversionSim, AnUntypedArrayParameterKeepsWholeStrings) {
+  ExpectPrinted(
+      "module t;\n"
+      "  localparam string A = \"b\", B = \"abcdefgh\";\n"
+      "  localparam S [$] = '{A, B};\n"
+      "  initial $display(\"[%s] [%s] %0d\", S[0], S[1], S[1] < S[0]);\n"
+      "endmodule\n",
+      "[b] [abcdefgh] 1\n");
+}
+
 TEST(RealConversionSim, AnUntypedArrayParameterKeepsItsValuesType) {
   ExpectPrinted(
       "module t;\n"
