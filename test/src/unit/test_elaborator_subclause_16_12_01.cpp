@@ -484,4 +484,48 @@ TEST(PropertyInstanceOperand,
   }
 }
 
+std::string UnderNexttimes(int count) {
+  std::string use;
+  for (int i = 0; i < count; ++i) use += "nexttime ";
+  return use + "leaf";
+}
+
+TEST(PropertyInstanceOperand, ADisableIffInstanceBelowManyOperatorsIsReported) {
+  for (const int kCount : {65, 66, 70}) {
+    ExpectDisableIffOperandReported(
+        OperandModule(kLeafWithDisableIff, UnderNexttimes(kCount)),
+        "property outer;");
+    ExpectInstanceAccepted(
+        OperandModule(kLeafWithoutDisableIff, UnderNexttimes(kCount)));
+  }
+}
+
+TEST(PropertyInstanceOperand, ADisableIffInstanceBesideANegatedOneIsReported) {
+  const std::string kSrc =
+      OperandModule(std::string(kLeafWithDisableIff) +
+                        "  property plain(x); x |-> b; endproperty\n",
+                    "not plain(a) and leaf");
+  ElabFixture f;
+  ElaborateSrc(kSrc, f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "property \"leaf\" has a disable iff clause and "
+                            "cannot be used as an operand of a property "
+                            "operator in \"outer\"",
+                            LineHolding(kSrc, "property outer;"), "16.12.1"));
+}
+
+TEST(PropertyInstanceOperand, ACallOrASequenceInstanceUnderNotIsAccepted) {
+  ExpectInstanceAccepted(
+      "module m;\n"
+      "  logic clk;\n"
+      "  bit a, b;\n"
+      "  function automatic bit f(bit x); return !x; endfunction\n"
+      "  sequence s(x); x ##1 b; endsequence\n"
+      "  property of_call; @(posedge clk) not f(a); endproperty\n"
+      "  property of_sequence; @(posedge clk) not s(a); endproperty\n"
+      "  a1: assert property (of_call);\n"
+      "  a2: assert property (of_sequence);\n"
+      "endmodule\n");
+}
+
 }  // namespace

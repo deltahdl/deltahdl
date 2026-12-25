@@ -226,8 +226,7 @@ void GiveSequenceProperty(Stmt* stmt, Expr* instance, Arena& arena) {
   stmt->assert_property = arena.Create<PropertyExprNode>();
   stmt->assert_property->kind = PropertyExprNode::Kind::kSequence;
   stmt->assert_property->sequence = SequenceInstanceBody(instance, arena);
-  stmt->assert_property->strong =
-      stmt->kind == StmtKind::kCoverImmediate || stmt->assert_strong;
+  stmt->assert_property->strong = stmt->kind == StmtKind::kCoverImmediate;
 }
 
 bool SubstituteSequenceInstance(ModuleItem* item, const ModuleItem* decl,
@@ -282,15 +281,14 @@ void SubstitutePropertyInstance(ModuleItem* item, Arena& arena,
   std::string name(item->prop_instance_name);
   if (decl != nullptr) NameInstanceByKey(item, arena);
   FillInferredDefaults(item->assert_expr, decl, inferred, arena, &diag);
-  if (decl == nullptr || decl->kind != ModuleItemKind::kPropertyDecl) {
+  if (decl == nullptr) {
     item->prop_instance_name = {};
-  }
-  if (decl != nullptr && decl->kind == ModuleItemKind::kSequenceDecl) {
-    SubstituteSequenceInstance(item, decl, registry, arena);
+    SubstituteBooleanSpec(item, arena);
     return;
   }
-  if (decl == nullptr || decl->kind != ModuleItemKind::kPropertyDecl) {
-    SubstituteBooleanSpec(item, arena);
+  if (decl->kind == ModuleItemKind::kSequenceDecl) {
+    item->prop_instance_name = {};
+    SubstituteSequenceInstance(item, decl, registry, arena);
     return;
   }
   if (!PropertyInstanceIsEvaluated(item, decl, diag)) return;
@@ -325,7 +323,7 @@ void PromotePropertyInstanceBoolean(ModuleItem* item, Arena& arena,
                                     const InferredAtInstance& inferred) {
   Stmt* stmt = item->body;
   if (stmt == nullptr || stmt->assert_property != nullptr ||
-      stmt->assert_sequence != nullptr || stmt->assert_expr == nullptr) {
+      stmt->assert_sequence != nullptr) {
     return;
   }
   Expr* instance = QualifiedInstance(stmt->assert_expr, registry, arena);
@@ -338,10 +336,7 @@ void PromotePropertyInstanceBoolean(ModuleItem* item, Arena& arena,
     GiveSequenceProperty(stmt, instance, arena);
     return;
   }
-  if (decl == nullptr || decl->kind != ModuleItemKind::kPropertyDecl ||
-      decl->prop_body_tree == nullptr) {
-    return;
-  }
+  if (decl == nullptr || decl->prop_body_tree == nullptr) return;
   InferredAtInstance here = inferred;
   here.clock = item->sensitivity;
   FillInferredDefaults(instance, decl, here, arena);
@@ -415,21 +410,17 @@ void Elaborator::CheckPropertyOperandInstances(const ModuleItem* item) {
 }
 
 static std::string_view DisableIffOperand(const PropertyExprNode* node,
-                                          const PropertyRegistry& registry,
-                                          int depth) {
-  if (node == nullptr || depth > 64) return {};
-  bool is_operator = node->kind != PropertyExprNode::Kind::kBoolean &&
-                     node->kind != PropertyExprNode::Kind::kSequence;
+                                          const PropertyRegistry& registry) {
+  if (node == nullptr) return {};
   for (const PropertyExprNode* operand : node->operands) {
-    if (operand == nullptr) continue;
-    if (is_operator && operand->kind == PropertyExprNode::Kind::kBoolean) {
+    if (operand->kind == PropertyExprNode::Kind::kBoolean) {
       const ModuleItem* decl = InstantiatedDecl(
           operand->boolean, ModuleItemKind::kPropertyDecl, registry);
       if (decl != nullptr && registry.FlattenedDisableIffCount(decl) > 0) {
         return decl->name;
       }
     }
-    std::string_view hit = DisableIffOperand(operand, registry, depth + 1);
+    std::string_view hit = DisableIffOperand(operand, registry);
     if (!hit.empty()) return hit;
   }
   return {};
@@ -439,7 +430,7 @@ static void ReportDisableIffOperand(const PropertyExprNode* root,
                                     const PropertyRegistry& registry,
                                     SourceLoc loc, const ModuleItem* in,
                                     DiagEngine& diag) {
-  std::string_view name = DisableIffOperand(root, registry, 0);
+  std::string_view name = DisableIffOperand(root, registry);
   if (name.empty()) return;
   std::string msg = "property \"" + std::string(name) +
                     "\" has a disable iff clause and cannot be used as an "
@@ -548,10 +539,7 @@ static void ElaborateRestrictPropertyItem(ModuleItem* item,
 static ModuleItem* GlobalClockInstanceActuals(
     ModuleItem* item, const std::vector<EventExpr>* global_event,
     Arena& arena) {
-  if (global_event == nullptr || item->body != nullptr ||
-      item->prop_instance_name.empty()) {
-    return item;
-  }
+  if (global_event == nullptr || item->body != nullptr) return item;
   Expr* call = SubstituteGlobalClockInInstanceActuals(item->assert_expr,
                                                       *global_event, arena);
   if (call == item->assert_expr) return item;
@@ -563,10 +551,7 @@ static ModuleItem* GlobalClockInstanceActuals(
 static void RecordGlobalLeadingClock(const ModuleItem* item, RtlirModule* mod,
                                      const std::vector<EventExpr>* global_event,
                                      Arena& arena) {
-  if (mod == nullptr || mod->assertions.empty() || global_event == nullptr ||
-      item->body == nullptr) {
-    return;
-  }
+  if (global_event == nullptr || item->body == nullptr) return;
   auto* clock = arena.Create<std::vector<EventExpr>>(item->body->assert_clock);
   if (SubstituteGlobalClockLeadingEvent(*clock, *global_event)) {
     mod->assertions.back().leading_clock = clock;
@@ -620,7 +605,7 @@ void Elaborator::ElaborateAssertPropertyItem(ModuleItem* item,
     AddStaticAssertionProcess(RtlirProcessKind::kAlwaysComb, item, mod, kEnv);
     return;
   }
-  if (item->body != nullptr && !item->sensitivity.empty()) {
+  if (item->body != nullptr) {
     AddStaticAssertionProcess(RtlirProcessKind::kAlwaysFF, item, mod, kEnv);
     mod->processes.back().is_concurrent_clocked =
         item->body->is_concurrent_clocked;
