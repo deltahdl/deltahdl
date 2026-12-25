@@ -484,6 +484,8 @@ void Elaborator::LearnFinalParamValues(
   diag_.PopSuppress();
   final_param_values_.Learn(first.module_paths_);
   names_bound_outward_ = std::move(first.names_bound_outward_);
+  folded_type_refs_ = std::move(first.folded_type_refs_);
+  folded_type_ref_names_ = std::move(first.folded_type_ref_names_);
 }
 
 RtlirDesign* Elaborator::ElaborateTops(

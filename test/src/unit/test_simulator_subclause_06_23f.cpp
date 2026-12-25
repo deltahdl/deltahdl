@@ -427,4 +427,45 @@ TEST(DeclarationTypeRefInstanceSim, AnElementsGenerateBlockFollowsItsDefparam) {
             (std::vector<std::string>{"t.u[0].g 8 44", "t.u[1].g 32 300"}));
 }
 
+TEST(DeclarationTypeRefInstanceSim, ADefparamLeavesEveryInstanceItsOwnTypes) {
+  EXPECT_EQ(
+      SortedOutput("module w #(parameter int W = 8);\n"
+                   "  logic [W-1:0] y;\n"
+                   "  wire type(y + y) n = 20000001;\n"
+                   "  var type(y + y) v;\n"
+                   "  typedef type(y + y) sum_t;\n"
+                   "  sum_t s;\n"
+                   "  function automatic int f();\n"
+                   "    var type(y + y) l;\n"
+                   "    l = 20000001;\n"
+                   "    return l;\n"
+                   "  endfunction\n"
+                   "  initial begin\n"
+                   "    var type(y + y) l;\n"
+                   "    v = 20000001;\n"
+                   "    s = 20000001;\n"
+                   "    l = 20000001;\n"
+                   "    #1 $display(\"%m %0d %0d %0d %0d %0d\", n, v, s, l,\n"
+                   "                f());\n"
+                   "  end\n"
+                   "  if (1) begin : g\n"
+                   "    var type(y + y) b;\n"
+                   "    initial begin\n"
+                   "      b = 20000001;\n"
+                   "      #1 $display(\"%m %0d\", b);\n"
+                   "    end\n"
+                   "  end\n"
+                   "endmodule\n"
+                   "module t;\n"
+                   "  w u();\n"
+                   "  w #(24) v();\n"
+                   "  w d();\n"
+                   "  defparam u.W = 16;\n"
+                   "endmodule\n"),
+      (std::vector<std::string>{
+          "t.d 1 1 1 1 1", "t.d.g 1", "t.u 11521 11521 11521 11521 11521",
+          "t.u.g 11521", "t.v 3222785 3222785 3222785 3222785 3222785",
+          "t.v.g 3222785"}));
+}
+
 }  // namespace
