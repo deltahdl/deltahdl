@@ -413,20 +413,16 @@ bool TypeDeclaresEnumLiteral(const DataType& type, std::string_view name) {
   return false;
 }
 
+bool PackageItemDeclaresName(const ModuleItem* pi, std::string_view name) {
+  if (pi->name == name) return true;
+  return TypeDeclaresEnumLiteral(pi->typedef_type, name) ||
+         TypeDeclaresEnumLiteral(pi->data_type, name);
+}
+
 bool PackageDeclaresName(const PackageDecl* src_pkg, std::string_view name) {
-  for (const auto* it : src_pkg->items) {
-    if (it->kind == ModuleItemKind::kImportDecl ||
-        it->kind == ModuleItemKind::kExportDecl)
-      continue;
-    if (it->kind == ModuleItemKind::kClassDecl && it->class_decl &&
-        it->class_decl->name == name)
-      return true;
-    if (!it->name.empty() && it->name == name) return true;
-    if (TypeDeclaresEnumLiteral(it->typedef_type, name) ||
-        TypeDeclaresEnumLiteral(it->data_type, name))
-      return true;
-  }
-  return false;
+  return std::ranges::any_of(src_pkg->items, [&](const ModuleItem* item) {
+    return PackageItemDeclaresName(item, name);
+  });
 }
 
 bool PackageProvidesName(const PackageDecl* src_pkg, std::string_view name,
@@ -572,12 +568,6 @@ void RecordWildcardSourcedExport(
   }
 }
 
-bool PackageItemDeclaresName(const ModuleItem* pi, std::string_view name) {
-  if (pi->name == name) return true;
-  return TypeDeclaresEnumLiteral(pi->typedef_type, name) ||
-         TypeDeclaresEnumLiteral(pi->data_type, name);
-}
-
 void ReportDeclarationAfterWildcardExport(
     const PackageDecl* pkg, const ModuleItem* item,
     const std::unordered_set<std::string_view>& wildcard_export_refs,
@@ -669,7 +659,7 @@ void CollectModportDeclaredNames(const ModuleDecl* iface,
     if (!port.name.empty()) scope.declared_names.insert(port.name);
   }
   for (const auto& [kPname, kPexpr] : iface->params) {
-    if (!kPname.empty()) scope.constant_names.insert(kPname);
+    scope.constant_names.insert(kPname);
   }
   for (const auto* item : iface->items) AddModportItemName(item, scope);
 }
@@ -740,7 +730,6 @@ void ValidateOneModport(const ModuleDecl* iface, const ModportDecl* mp,
                         const ModportNameScope& scope, DiagEngine& diag) {
   std::unordered_set<std::string_view> port_names;
   for (const auto& port : mp->ports) {
-    if (port.name.empty()) continue;
     if (!port_names.insert(port.name).second) {
       diag.Error(mp->loc,
                  std::format("duplicate port-id '{}' in modport '{}'",

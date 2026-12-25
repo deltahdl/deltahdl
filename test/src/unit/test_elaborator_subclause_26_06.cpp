@@ -240,6 +240,26 @@ TEST(PackageExport, ExportOfExplicitlyImportedNameAllowsUnrelatedLocalDecl) {
              "module m; endmodule\n"));
 }
 
+TEST(PackageExport, ANameImportedByNameAndByWildcardIsExported) {
+  EXPECT_TRUE(
+      ElabOk("package p1;\n"
+             "  class other;\n"
+             "  endclass\n"
+             "  int x = 3;\n"
+             "endpackage\n"
+             "package p2;\n"
+             "  import p1::*;\n"
+             "  import p1::x;\n"
+             "  export p1::x;\n"
+             "  int y = x;\n"
+             "endpackage\n"
+             "module m;\n"
+             "  import p2::x;\n"
+             "  int r;\n"
+             "  initial r = x;\n"
+             "endmodule\n"));
+}
+
 TEST(PackageExport, WildcardExportedNameDeclaredBeforeExportStaysLegal) {
   EXPECT_TRUE(
       ElabOk("package p1;\n"
