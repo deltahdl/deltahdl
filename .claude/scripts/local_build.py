@@ -216,7 +216,7 @@ def configure() -> None:
          f"-DDELTAHDL_SANITIZERS={SANITIZERS}"])
 
 
-def chosen(names: Iterable[str]) -> list[str]:
+def single_targets(names: Iterable[str]) -> list[str]:
     targets = list(dict.fromkeys(names))
     groups = [name for name in targets if GROUP_OF_TARGETS.fullmatch(name)]
     if groups:
@@ -283,7 +283,7 @@ def report(target: str, code: int, log: Path) -> bool:
 
 
 def test(args: argparse.Namespace) -> None:
-    targets = chosen(args.targets)
+    targets = single_targets(args.targets)
     build(targets)
     built = binaries()
     commands = {target: gtest_command(binary(target, built), args.filter) for target in targets}
@@ -645,7 +645,7 @@ def main() -> None:
     if args.command == "sync":
         sync(args)
     elif args.command == "build":
-        build(chosen(args.targets))
+        build(single_targets(args.targets))
     elif args.command == "test":
         test(args)
     else:
