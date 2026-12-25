@@ -88,10 +88,7 @@ static const Expr* TypedConstructorScope(const Expr* rhs) {
     access = rhs->lhs;
   }
   if (!access) return nullptr;
-  if (!access->lhs || access->lhs->kind != ExprKind::kIdentifier)
-    return nullptr;
-  if (!access->rhs || access->rhs->kind != ExprKind::kIdentifier)
-    return nullptr;
+  if (access->lhs->kind != ExprKind::kIdentifier) return nullptr;
   if (access->rhs->text != "new") return nullptr;
   return access->lhs;
 }
@@ -534,9 +531,8 @@ static void ReportUnfitConstruction(SourceLoc loc, DiagEngine& diag) {
 static void CheckTypedConstructorCompatibility(
     const Stmt* s, const std::unordered_set<std::string_view>& class_names,
     const ClassHandleTables& t, DiagEngine& diag) {
-  const std::optional<HandleType> kTarget = HandleNamed(s->lhs, t);
-  if (kTarget &&
-      !ConstructsForTarget(s->rhs, kTarget->name, class_names, t.Ancestry())) {
+  const std::string_view kTarget = t.class_var_types.at(ExprIdent(s->lhs));
+  if (!ConstructsForTarget(s->rhs, kTarget, class_names, t.Ancestry())) {
     ReportUnfitConstruction(s->range.start, diag);
   }
 }
@@ -544,7 +540,7 @@ static void CheckTypedConstructorCompatibility(
 static void CheckClassHandleAssignCompatibility(const Stmt* s,
                                                 const ClassHandleTables& t,
                                                 DiagEngine& diag) {
-  if (!(s->rhs && IsClassVar(s->rhs, t.class_vars))) return;
+  if (!IsClassVar(s->rhs, t.class_vars)) return;
   if (!HandleFits(s->lhs, s->rhs, t)) {
     diag.Error(s->range.start,
                "class handle assignment requires assignment compatible types",
