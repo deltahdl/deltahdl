@@ -175,8 +175,8 @@ struct Process {
   std::vector<std::vector<std::string>> caller_gen_prefixes;
   std::vector<FrameOwnerEntry> frame_owners;
   bool stand_in = false;
+  Process* stands_for = nullptr;
   bool outlives_frames = false;
-  bool is_static_init = false;
   std::vector<std::string_view> spawned_in_named_scopes;
 
   ~Process() {

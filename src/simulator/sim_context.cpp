@@ -669,15 +669,21 @@ void SimContext::RunFinalBlocks() {
   }
 }
 
+Process* SimContext::CallingProcess() const {
+  if (current_process_ == nullptr || !current_process_->stand_in)
+    return current_process_;
+  return current_process_->stands_for;
+}
+
 std::mt19937& SimContext::ActiveRng() {
-  if (current_process_ != nullptr && !current_process_->is_static_init) {
-    if (!current_process_->rng_initialized) {
-      current_process_->rng.seed(current_process_->rng_seed);
-      current_process_->rng_initialized = true;
-    }
-    return current_process_->rng;
+  Process* thread = CallingProcess();
+  if (thread == nullptr)
+    return InitializationRng(ActiveInstancePrefix(), default_seed_);
+  if (!thread->rng_initialized) {
+    thread->rng.seed(thread->rng_seed);
+    thread->rng_initialized = true;
   }
-  return InitializationRng(ActiveInstancePrefix(), default_seed_);
+  return thread->rng;
 }
 
 uint32_t SimContext::DrawSeedForChild() {
@@ -688,15 +694,7 @@ uint32_t SimContext::Urandom32() {
   return static_cast<uint32_t>(ActiveRng()());
 }
 
-void SimContext::SeedUrandom(uint32_t seed) {
-  if (current_process_ != nullptr) {
-    current_process_->rng_seed = seed;
-    current_process_->rng.seed(seed);
-    current_process_->rng_initialized = true;
-    return;
-  }
-  InitializationRng(lowering_inst_prefix_, default_seed_).seed(seed);
-}
+void SimContext::SeedUrandom(uint32_t seed) { ActiveRng().seed(seed); }
 
 uint32_t SimContext::UrandomRange(uint32_t min_val, uint32_t max_val) {
   if (min_val > max_val) std::swap(min_val, max_val);

@@ -330,4 +330,53 @@ TEST(FineGrainProcessControlSuspend,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(FineGrainProcessControlHandles,
+     SelfInAStrobeAndAForceIsTheProcessOfTheStatement) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  process p, kept;\n"
+                       "  int k, w;\n"
+                       "  function automatic int keep();\n"
+                       "    kept = process::self();\n"
+                       "    $strobe(\"%0d\", p == process::self());\n"
+                       "    return 1;\n"
+                       "  endfunction\n"
+                       "  initial begin\n"
+                       "    p = process::self();\n"
+                       "    force w = k + keep();\n"
+                       "    #2 $display(\"%0d\", w);\n"
+                       "    release w;\n"
+                       "    #1 $display(\"%0d %0d\", kept == p,\n"
+                       "                kept.status() == process::RUNNING);\n"
+                       "  end\n"
+                       "  initial #1 k = 4;\n"
+                       "endmodule\n",
+                       f),
+            "1\n1\n5\n1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(FineGrainProcessControlSuspend,
+     AFunctionAForceCallsAgainCannotSuspendTheProcessOfTheStatement) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int k, w;\n"
+                       "  function automatic int halt();\n"
+                       "    if (k > 0) process::self().suspend();\n"
+                       "    return 1;\n"
+                       "  endfunction\n"
+                       "  initial begin\n"
+                       "    force w = k + halt();\n"
+                       "    #2 $display(\"%0d\", w);\n"
+                       "  end\n"
+                       "  initial #1 k = 4;\n"
+                       "endmodule\n",
+                       f),
+            "5\n");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "function cannot suspend its own execution", 4,
+                            "9.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

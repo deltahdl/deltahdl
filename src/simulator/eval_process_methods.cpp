@@ -45,8 +45,8 @@ static bool NamesProcessSelf(const Expr* callee) {
 bool TryEvalProcessStaticCall(const Expr* expr, SimContext& ctx, Arena& arena,
                               Logic4Vec& out) {
   if (!NamesProcessSelf(expr->lhs)) return false;
-  auto* proc = ctx.CurrentProcess();
-  if (!proc || proc->is_static_init) {
+  Process* proc = ctx.CallingProcess();
+  if (proc == nullptr) {
     out = MakeLogic4VecVal(arena, 64, 0);
     return true;
   }
@@ -185,7 +185,7 @@ static void EvalProcessSuspend(Process* proc, SimContext& ctx, Arena& arena,
     return;
   }
 
-  if (proc && proc == ctx.CurrentProcess() && ctx.InFunction()) {
+  if (proc && proc == ctx.CallingProcess() && ctx.InFunction()) {
     ctx.GetDiag().Error(loc, "function cannot suspend its own execution",
                         Subclause("9.7"));
     out = MakeLogic4VecVal(arena, 1, 0);

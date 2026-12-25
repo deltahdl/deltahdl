@@ -496,7 +496,6 @@ void Lowerer::DeferVarInit(std::string_view name, const RtlirVariable& var,
       [this, name, &var, v, width, prefix = ctx_.ActiveInstancePrefix()] {
         Process stand_in;
         stand_in.stand_in = true;
-        stand_in.is_static_init = true;
         stand_in.inst_prefix = prefix;
         stand_in.gen_prefixes.assign(var.gen_block_prefixes.begin(),
                                      var.gen_block_prefixes.end());

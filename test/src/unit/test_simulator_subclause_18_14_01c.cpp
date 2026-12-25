@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "fixture_memory_files.h"
 #include "fixture_simulator.h"
 
 using namespace delta;
@@ -316,6 +317,155 @@ TEST(RandomStabilityPropertiesCases,
                    "a.g[1].v);\n"
                    "endmodule\n"),
             "1 1 1\n");
+}
+
+TEST(RandomStabilityPropertiesCases,
+     AStrobeDrawsTheNextNumbersOfTheProcessThatCalledIt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int unsigned a, b, c;\n"
+                       "  initial begin\n"
+                       "    a = $urandom(100); b = $urandom; c = $urandom;\n"
+                       "    a = $urandom(100);\n"
+                       "    $strobe(\"%0d\", $urandom == b);\n"
+                       "    #1 $strobe(\"%0d\", $urandom == c);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1\n1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(RandomStabilityPropertiesCases,
+     ARangeAndASeedInAStrobeUseTheGeneratorOfItsProcess) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int unsigned a, n, d, r;\n"
+                       "  initial begin\n"
+                       "    n = $urandom(9); d = $urandom;\n"
+                       "    a = $urandom(7); r = $urandom_range(1000000);\n"
+                       "    a = $urandom(7);\n"
+                       "    $strobe(\"%0d\", $urandom_range(1000000) == r);\n"
+                       "    #1 $strobe(\"%0d\", $urandom(9) == n);\n"
+                       "    #1 $display(\"%0d\", $urandom == d);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1\n1\n1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(RandomStabilityPropertiesCases,
+     AMonitorDrawsFromTheProcessThatCalledItAndFollowsItsSeed) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  process p;\n"
+                       "  int k;\n"
+                       "  int unsigned a, b, want;\n"
+                       "  initial begin\n"
+                       "    p = process::self();\n"
+                       "    a = $urandom(5); b = $urandom;\n"
+                       "    a = $urandom(5); want = b;\n"
+                       "    $monitor(\"%0d %0d\", k, $urandom == want);\n"
+                       "    #5;\n"
+                       "  end\n"
+                       "  initial #1 begin p.srandom(5); want = a; k = 1; end\n"
+                       "endmodule\n",
+                       f),
+            "0 1\n1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(RandomStabilityPropertiesCases,
+     AStrobeAndAMonitorToAFileDrawFromTheProcessThatCalledThem) {
+  MemoryFiles files;
+  const PipedText& strobed = files.Writes(0x80000003);
+  const PipedText& monitored = files.Writes(0x80000004);
+  RunCapture(
+      "module t;\n"
+      "  int k;\n"
+      "  int unsigned a, b, c, want;\n"
+      "  initial begin\n"
+      "    a = $urandom(5); b = $urandom; c = $urandom;\n"
+      "    a = $urandom(5);\n"
+      "    $fstrobe(32'h8000_0003, \"%0d\", $urandom == b);\n"
+      "    #1 want = c;\n"
+      "    $fmonitor(32'h8000_0004, \"%0d %0d\", k, $urandom == want);\n"
+      "    #1 a = $urandom(5); want = b; k = 1;\n"
+      "    #1 $fclose(32'h8000_0003); $fclose(32'h8000_0004);\n"
+      "  end\n"
+      "endmodule\n",
+      files.f);
+  EXPECT_EQ(strobed.Arrived(), "1\n");
+  EXPECT_EQ(monitored.Arrived(), "0 1\n1 1\n");
+  EXPECT_FALSE(files.f.diag.HasErrors());
+}
+
+TEST(RandomStabilityPropertiesCases,
+     AStrobedCovergroupDrawsANewNumberAtEachSample) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  bit clk;\n"
+                 "  covergroup cg @(clk);\n"
+                 "    type_option.strobe = 1;\n"
+                 "    coverpoint ($urandom & 3) { bins b[] = {[0:3]}; }\n"
+                 "  endgroup\n"
+                 "  cg c = new;\n"
+                 "  initial begin\n"
+                 "    repeat (64) #1 clk = ~clk;\n"
+                 "    #1 $display(\"%0d\", c.get_inst_coverage() > 25.0);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(RandomStabilityPropertiesCases,
+     AForceAndAnAssignEvaluatedAgainDrawFromTheProcessOfTheStatement) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int k;\n"
+                       "  int unsigned a, b, c, w, v;\n"
+                       "  initial begin\n"
+                       "    a = $urandom(3); b = $urandom; c = $urandom;\n"
+                       "    a = $urandom(3);\n"
+                       "    force w = $urandom + k;\n"
+                       "    $display(\"%0d\", w == b);\n"
+                       "    #2 $display(\"%0d\", w == c + 1);\n"
+                       "    release w;\n"
+                       "    a = $urandom(3);\n"
+                       "    assign v = $urandom + k;\n"
+                       "    #2 $display(\"%0d\", v == c + 2);\n"
+                       "  end\n"
+                       "  initial begin #1 k = 1; #2 k = 2; end\n"
+                       "endmodule\n",
+                       f),
+            "1\n1\n1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(RandomStabilityPropertiesCases,
+     ASeedInAStaticInitializerGivesTheNumberItGivesElsewhere) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  class C; static int unsigned p = $urandom(7); endclass\n"
+                 "  int unsigned e;\n"
+                 "  function int unsigned g();\n"
+                 "    static int unsigned s = $urandom(7);\n"
+                 "    return s;\n"
+                 "  endfunction\n"
+                 "  initial begin\n"
+                 "    static int unsigned u = $urandom(7);\n"
+                 "    e = $urandom(7);\n"
+                 "    $display(\"%0d %0d %0d\", g() == e, u == e, C::p == e);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 }  // namespace

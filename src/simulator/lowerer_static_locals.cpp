@@ -156,7 +156,6 @@ void InitOwnedSubroutineStatics(SimContext& ctx, Arena& arena) {
     if (StaticInitsOf(func).empty()) continue;
     Process stand_in;
     stand_in.stand_in = true;
-    stand_in.is_static_init = true;
     stand_in.frame_owners.push_back({ctx.StaticFrameOwner(func), 0});
     CallerStandIn in_owner(&stand_in, ctx);
     StaticLocalOwner owner;
@@ -187,7 +186,6 @@ void InitPackageClassMethodStatics(SimContext& ctx, Arena& arena) {
     if (cls->decl == nullptr || cls->package.empty()) continue;
     Process stand_in;
     stand_in.stand_in = true;
-    stand_in.is_static_init = true;
     CallerStandIn in_owner(&stand_in, ctx);
     InitClassMethodStatics(cls, ctx, arena);
   }
@@ -233,7 +231,6 @@ void InitModuleClassMethodStatics(const std::vector<ClassDecl*>& decls,
 
 void StandInFor(const StaticLocalOwner& owner, Process& stand_in) {
   stand_in.stand_in = true;
-  stand_in.is_static_init = true;
   stand_in.inst_prefix = owner.inst_prefix;
   if (owner.gen_block != nullptr) {
     stand_in.gen_prefixes.assign(owner.gen_block->gen_block_prefixes.begin(),

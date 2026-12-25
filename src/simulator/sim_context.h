@@ -231,6 +231,7 @@ class SimContext : public DeclaredNameTables,
   void SetCurrentProcess(Process* proc);
   void SwitchScopesTo(Process* proc);
   Process* CurrentProcess() const { return current_process_; }
+  Process* CallingProcess() const;
   bool IsReactiveContext() const;
 
   void SetLoweringInstancePrefix(std::string_view prefix);

@@ -212,4 +212,24 @@ TEST(DisableForkExecution, ALaterWaitForkWaitsForItsOwnChildren) {
             "4 y=2\n");
 }
 
+TEST(DisableForkExecution, AProcessAForceSpawnsAgainEndsWithItsStatements) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int k, w, n;\n"
+                       "  function automatic int later();\n"
+                       "    fork #5 n++; join_none\n"
+                       "    return 1;\n"
+                       "  endfunction\n"
+                       "  initial begin\n"
+                       "    force w = k + later();\n"
+                       "    #2 disable fork;\n"
+                       "    #9 $display(\"n=%0d w=%0d\", n, w);\n"
+                       "  end\n"
+                       "  initial #1 k = 1;\n"
+                       "endmodule\n",
+                       f),
+            "n=0 w=2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

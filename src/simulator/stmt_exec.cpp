@@ -231,7 +231,7 @@ static Process* CreateForkChildProcess(SimContext& ctx, Arena& arena,
     p->is_reactive = spawning_proc->is_reactive;
     p->home_region = spawning_proc->home_region;
   }
-  InheritSpawnerScope(*p, spawning_proc, ctx);
+  InheritSpawnerScope(*p, ctx.CurrentProcess(), ctx);
   p->rng_seed = ctx.DrawSeedForChild();
   GetGlobalVpiContext().NoteThreadCreated(p);
   return p;
@@ -357,7 +357,7 @@ void SpawnForkJoinNone(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   auto* state = arena.Create<ForkJoinState>();
   state->remaining = process_count;
   state->join_any = false;
-  auto* spawning_proc = ctx.CurrentProcess();
+  Process* spawning_proc = ctx.CallingProcess();
   state->parent_proc = spawning_proc;
   WaitForkState* parent_wfs =
       spawning_proc ? &spawning_proc->wait_fork_state : nullptr;

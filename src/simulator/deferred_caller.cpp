@@ -13,6 +13,7 @@ static std::shared_ptr<Process> CopyOfCaller(SimContext& ctx,
   if (proc == nullptr) return nullptr;
   auto snap = std::make_shared<Process>();
   snap->stand_in = true;
+  snap->stands_for = ctx.CallingProcess();
   snap->outlives_frames = outlives_frames;
   snap->kind = proc->kind;
   snap->inst_prefix = proc->inst_prefix;
