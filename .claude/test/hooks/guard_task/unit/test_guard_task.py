@@ -7,7 +7,7 @@ LINE = ((), (1,), (2,))
 
 def listed(links: tuple[tuple[int, ...], ...], begun: tuple[int, ...] = ()) -> guard_task.Tasks:
     return {
-        number: guard_task.Task("Mend it", "", number in begun, frozenset(waits))
+        number: guard_task.Task("Mend it", "", number in begun, frozenset(waits), True)
         for number, waits in enumerate(links, 1)
     }
 

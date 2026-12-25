@@ -172,11 +172,41 @@ def test_an_agent_starts_the_tasks_of_its_own_list(start: Callable[..., list[str
 def test_a_new_task_is_to_be_put_in_line(
     run_hook: Callable[..., str], listed: Callable[..., None], after: tuple[int, ...], told: bool
 ) -> None:
-    listed(1, "Mend #5")
-    listed(2, "Mend #6", "pending", after)
+    listed(1, "Task #1 · Mend #5")
+    listed(2, "Task #2 · Mend #6", "pending", after)
     event = {"tool_name": "TaskCreate", "tool_input": {"subject": "Mend #6"}}
     printed = run_hook("guard_task.py", event, "hook-post")
     assert ("#1, #2 could each come first" in printed, bool(printed)) == (told, told)
+
+
+@pytest.mark.parametrize(
+    ("given", "titles", "expected"),
+    [
+        ({}, ("Task #1 · Mend #5", "Mend #6"), "#2"),
+        ({}, ("Mend #5", "Task #3 · Mend #6"), "#1, #2"),
+        ({}, ("Task #1 · Mend #5", "Task #2 · Mend #6"), ""),
+        ({"taskId": "2"}, ("Mend #5", "Mend #6"), "#2"),
+        ({"taskId": "2"}, ("Mend #5", "Task #2 · Mend #6"), ""),
+    ],
+)
+def test_a_title_is_to_begin_with_the_number_of_its_task(
+    answer: Callable[..., dict[str, Any]], listed: Callable[..., None],
+    given: dict[str, str], titles: tuple[str, str], expected: str,
+) -> None:
+    listed(1, titles[0])
+    listed(2, titles[1], "pending", (1,))
+    event = {
+        "tool_name": "TaskUpdate" if given else "TaskCreate",
+        "tool_input": {"subject": titles[1], **given},
+    }
+    told = answer("guard_task.py", event, "hook-post").get("additionalContext", "")
+    assert told.partition("Rename ")[2].partition(" with TaskUpdate")[0] == expected
+
+
+def test_the_number_a_title_begins_with_is_no_issue(listed: Callable[..., None]) -> None:
+    listed(2, "Task #2 · Mend #5")
+    task = guard_task.open_tasks({"session_id": "a-session"})[2]
+    assert (task.subject, guard_task.ISSUE.findall(task.text)) == ("Mend #5", ["5"])
 
 
 @pytest.mark.usefixtures("repository")

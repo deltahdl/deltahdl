@@ -12,6 +12,7 @@ import started_issues
 
 BEGUN, COMPLETED, DELETED = "in_progress", "completed", "deleted"
 ISSUE = re.compile(r"#(\d+)\b")
+NUMBERED = "Task #{number} · "
 DELAYS = (0.05, 0.2)
 EMPTY = (
     "The task list is empty. Before work starts, its task is created with TaskCreate and set to"
@@ -47,6 +48,10 @@ SHUT = (
     "GitHub has closed issues that open tasks still name: {stale}. Take each out of its task with"
     " TaskUpdate, and complete and delete a task that has nothing else left to do."
 )
+UNNUMBERED = (
+    "The list the user sees shows no task's number, so every title begins with its own. Rename"
+    f" {{tasks}} with TaskUpdate: the title of #{{number}} begins with '{NUMBERED}'."
+)
 UNCHECKED = "{error} The issues that the tasks left in the list name are not checked either."
 NO_SCRATCHPAD = (
     "The finished-task check cannot run: this event names no scratchpad, so guard_task.py has"
@@ -60,6 +65,7 @@ class Task(NamedTuple):
     text: str
     begun: bool
     waits: frozenset[int]
+    numbered: bool
 
 
 Tasks = dict[int, Task]
@@ -80,6 +86,18 @@ def read(path: Path) -> dict[str, Any] | None:
         time.sleep(delay)
 
 
+def made(number: int, task: dict[str, Any], held: Iterable[int]) -> Task:
+    label = NUMBERED.format(number=number)
+    subject = task["subject"].removeprefix(label)
+    return Task(
+        subject,
+        f"{subject}\n{task.get('description', '')}\ntask {number}",
+        task["status"] == BEGUN,
+        frozenset(map(int, task.get("blockedBy", []))).intersection(held),
+        task["subject"].startswith(label),
+    )
+
+
 def open_tasks(data: rules.Event) -> Tasks:
     folder = Path.home() / ".claude/tasks" / str(data.get("session_id"))
     held = {
@@ -87,15 +105,7 @@ def open_tasks(data: rules.Event) -> Tasks:
         for task in map(read, folder.glob("*.json"))
         if task is not None and task["status"] != COMPLETED
     }
-    return {
-        number: Task(
-            task["subject"],
-            f"{task['subject']}\n{task.get('description', '')}\ntask {number}",
-            task["status"] == BEGUN,
-            frozenset(map(int, task.get("blockedBy", []))).intersection(held),
-        )
-        for number, task in sorted(held.items())
-    }
+    return {number: made(number, task, held) for number, task in sorted(held.items())}
 
 
 def describe(ids: Iterable[object]) -> str:
@@ -204,6 +214,15 @@ def recorded(data: rules.Event, task: str, status: str) -> list[str]:
     return [told, *([NO_SCRATCHPAD] if folder is None else [])]
 
 
+def unnumbered(tasks: Tasks, asked: str | None) -> list[str]:
+    left = [
+        number
+        for number, task in tasks.items()
+        if not task.numbered and asked in (None, str(number))
+    ]
+    return [UNNUMBERED.format(tasks=describe(left), number=left[0])] if left else []
+
+
 def after_a_deletion(data: rules.Event, tasks: Tasks) -> list[str]:
     leads = first(tasks)
     return [
@@ -219,9 +238,11 @@ def hook_post() -> None:
     given = data.get("tool_input") or {}
     task, status = str(given.get("taskId") or ""), given.get("status")
     told = recorded(data, task, status) if task and status else []
-    if data.get("tool_name") == "TaskCreate" or status == DELETED:
+    created = data.get("tool_name") == "TaskCreate"
+    if created or status == DELETED or given.get("subject"):
         tasks = open_tasks(data)
-        wrong = out_of_line(tasks)
+        told += unnumbered(tasks, None if created else task)
+        wrong = out_of_line(tasks) if created or status == DELETED else None
         if wrong is not None:
             told.append(wrong)
         elif tasks and status == DELETED:
