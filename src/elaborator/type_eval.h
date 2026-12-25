@@ -194,6 +194,8 @@ bool WeakRefTypeParamNamesClass(
 
 bool IsIntegralType(DataTypeKind kind);
 
+bool IsSimpleBitVector(DataTypeKind kind);
+
 bool IsMemberlessKind(DataTypeKind kind);
 
 bool IsNetTypeKind(DataTypeKind kind);

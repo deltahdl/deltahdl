@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <format>
 #include <string>
 #include <string_view>
 
@@ -74,4 +75,45 @@ inline void ExpectPortStatesJudgedByTheWholeType(const std::string& connections,
     EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), port, kLine, subclause))
         << port;
   }
+}
+
+inline void ExpectElementPortJudgedByItsType(std::string_view form,
+                                             std::string_view connection,
+                                             std::string_view subclause) {
+  const std::string kSrc = std::format(
+      "module child(output .x(arr[1]));\n"
+      "  logic [7:0] arr [2];\n"
+      "endmodule\n"
+      "module same;\n"
+      "  wire [7:0] x;\n"
+      "  child u({0});\n"
+      "endmodule\n"
+      "module narrow;\n"
+      "  wire [6:0] x;\n"
+      "  child u({0});\n"
+      "endmodule\n"
+      "module other;\n"
+      "  wire signed [7:0] x;\n"
+      "  child u({0});\n"
+      "endmodule\n"
+      "module top;\n"
+      "  same a();\n"
+      "  narrow b();\n"
+      "  other c();\n"
+      "endmodule\n",
+      connection);
+  SCOPED_TRACE(kSrc);
+  ElabFixture f;
+  ElaborateSrc(kSrc, f);
+  const std::string kReport = std::format(
+      "implicit {} port connection '.x' requires equivalent data types ", form);
+  EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), 6));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            kReport + "(port width 8, signal width 7)", 10,
+                            subclause));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            kReport +
+                                "(the port and the signal differ in signing "
+                                "or in their number of states)",
+                            14, subclause));
 }

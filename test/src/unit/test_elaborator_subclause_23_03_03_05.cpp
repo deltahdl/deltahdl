@@ -7,6 +7,7 @@
 
 #include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
+#include "helpers_marked_reports.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -571,6 +572,26 @@ TEST(GenerateBlockArrayPort, AnArrayOfAnotherShapeIsReportedInABlockToo) {
       }
     }
   }
+}
+
+TEST(UnpackedArrayPortsAndArraysOfInstancesElaboration,
+     APackedConnectionIsMeasuredByTheElementBehindThePort) {
+  ExpectMarkedReports(
+      {.where = "an array element as the port expression",
+       .src = "module child(input .E(arr[1]));\n"
+              "  logic [7:0] arr [2];\n"
+              "endmodule\n"
+              "module top;\n"
+              "  logic [15:0] x;\n"
+              "  logic [11:0] y;\n"
+              "  child whole [2](.E(x));\n"
+              "  child lacking [2](.E(y));\n"
+              "endmodule\n",
+       .reported = {"lacking ["},
+       .accepted = {"whole ["}},
+      "packed array connection to port 'E' has width 12 but expected 16 (2 "
+      "instances * port width 8)",
+      "23.3.3.5");
 }
 
 }  // namespace

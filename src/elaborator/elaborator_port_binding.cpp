@@ -241,8 +241,11 @@ static DataTypeKind ConnectedSignalKind(const PortBindCtx& ctx,
                                         std::string_view name) {
   auto vt = ctx.var_types.find(name);
   if (vt != ctx.var_types.end()) return NormalizeForCompatibility(vt->second);
-  if (ctx.net_names.count(name)) return DataTypeKind::kLogic;
-  return DataTypeKind::kImplicit;
+  if (!ctx.net_names.contains(name)) return DataTypeKind::kImplicit;
+  auto port = std::ranges::find(ctx.parent_mod->ports, name, &RtlirPort::name);
+  const bool kOfANamedType = port != ctx.parent_mod->ports.end() &&
+                             port->type_kind == DataTypeKind::kNamed;
+  return kOfANamedType ? DataTypeKind::kNamed : DataTypeKind::kLogic;
 }
 
 static void CheckExplicitConnAssignCompatible(

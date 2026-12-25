@@ -338,4 +338,9 @@ TEST(ImplicitNamedPortConnectionElaboration,
   ExpectPortStatesJudgedByTheWholeType(".s, .so, .u, .e, .lo, .hi", "23.3.2.3");
 }
 
+TEST(ImplicitNamedPortConnectionElaboration,
+     APortOverAnElementIsJudgedByTheElementsType) {
+  ExpectElementPortJudgedByItsType("named", ".x", "23.3.2.3");
+}
+
 }  // namespace

@@ -625,4 +625,25 @@ TEST(AssignmentLikeContext, AnArrayPatternReachesAnInputPortOfUnions) {
              "endmodule\n"));
 }
 
+TEST(AssignmentLikeContext, APatternIsJudgedByTheTypeOfThePortsExpression) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module child(input .R(r), input .S(s), input .V(v));\n"
+      "  logic [1:0][3:0] r;\n"
+      "  struct packed { logic a, b; } s;\n"
+      "  int v;\n"
+      "endmodule\n"
+      "module top;\n"
+      "  child u(.R('{4'h1, 4'h2}),\n"
+      "          .S('{1'b1, 1'b0}),\n"
+      "          .V('{42}));\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  ExpectErrorsOn(diags,
+                 "an assignment pattern cannot be connected to this port", {9},
+                 "10.8");
+  ExpectNoErrorOn(diags, {7, 8});
+}
+
 }  // namespace

@@ -1,6 +1,5 @@
 #include <algorithm>
 #include <cstdint>
-#include <cstdlib>
 #include <format>
 #include <functional>
 #include <optional>
@@ -24,6 +23,7 @@
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_items_params.h"
 #include "elaborator/elaborator_port_binding_internal.h"
+#include "elaborator/expression_self_type.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/referenced_enumerations.h"
 #include "elaborator/rtlir.h"
@@ -328,27 +328,12 @@ static void TrackNonAnsiPortType(const ModuleDecl* decl, const PortDecl& port,
   }
 }
 
-static uint32_t SelectPortWidth(const Expr* expr, const ScopeMap& scope) {
-  if (expr->kind != ExprKind::kSelect) return 0;
-  if (expr->index_end == nullptr) return 1;
-  if (expr->is_part_select_plus || expr->is_part_select_minus) {
-    auto w = ConstEvalInt(expr->index_end, scope);
-    return (w && *w > 0) ? static_cast<uint32_t>(*w) : 0;
+static void SetPortWidth(const PortDecl& port, uint32_t width, RtlirPort& rp) {
+  if (port.port_expr == nullptr) {
+    rp.width = width;
+    return;
   }
-  auto left = ConstEvalInt(expr->index, scope);
-  auto right = ConstEvalInt(expr->index_end, scope);
-  if (!left || !right) return 0;
-  return static_cast<uint32_t>(std::abs(*left - *right) + 1);
-}
-
-static void SetPortWidth(const PortDecl& port, uint32_t width,
-                         const ScopeMap& scope, RtlirPort& rp) {
-  rp.width = width;
-  if (port.is_explicit_named || port.port_expr == nullptr) return;
-  if (uint32_t w = SelectPortWidth(port.port_expr, scope); w > 0) {
-    rp.selected_width = width;
-    rp.width = w;
-  }
+  if (!port.is_explicit_named) rp.selected_width = width;
 }
 
 static RtlirPort BuildRtlirPortBase(const PortDecl& port, bool port_is_var,
@@ -362,10 +347,8 @@ static RtlirPort BuildRtlirPortBase(const PortDecl& port, bool port_is_var,
   rp.direction = port.direction;
   rp.type_kind = port.data_type.kind;
   rp.declared_type = &port.data_type;
-  SetPortWidth(port, width, scope, rp);
-  if (!port.is_explicit_named && port.port_expr != nullptr) {
-    rp.port_expr = port.port_expr;
-  }
+  SetPortWidth(port, width, rp);
+  rp.port_expr = port.port_expr;
   if (port.data_type.packed_dim_left != nullptr ||
       !port.data_type.extra_packed_dims.empty()) {
     rp.dtype = &port.data_type;
@@ -552,21 +535,20 @@ void ResizeParamSizedPorts(const ModuleDecl& decl, RtlirModule& mod,
     const PortDecl& port = DeclarationOfPort(decl, rp);
     SetPortWidth(
         port, EvalTypeWidth(port.data_type, sizes.shapes.typedefs, sizes.scope),
-        sizes.scope, rp);
+        rp);
     ResizePortDims(port, sizes, rp);
     if (rp.init_value != nullptr) rp.init_value = port.default_value;
     if (rp.default_value != nullptr) rp.default_value = port.default_value;
     FoldPortDefaultValue(arena, sizes.scope, rp);
   }
-  ResolveExplicitPortTypes(&decl, &mod, sizes.scope);
 }
 
 static void TakeResizedPorts(const RtlirModule& inst_of,
                              std::vector<RtlirPortBinding>& bindings) {
   for (const RtlirPort& port : inst_of.ports) {
-    if (port.name.empty()) continue;
     for (RtlirPortBinding& binding : bindings) {
       if (binding.port_name != port.name) continue;
+      if (port.name.empty() && binding.port_expr != port.port_expr) continue;
       binding.width = port.width;
       if (binding.takes_default) binding.connection = port.default_value;
     }
@@ -712,6 +694,62 @@ static bool PortTypeIsArray(
     return typedef_dims.contains(name) ||
            (it != typedefs.end() && it->second.packed_dim_left != nullptr);
   });
+}
+
+static DataTypeKind KindJudgedOf(const RtlirPort& port, const DataType& element,
+                                 const TypedefMap& typedefs) {
+  const bool kHasMembers = port.data_kind == DataTypeKind::kStruct ||
+                           port.data_kind == DataTypeKind::kUnion;
+  if (!kHasMembers || IsAggregateType(element, typedefs)) return port.data_kind;
+  return port.is_4state ? DataTypeKind::kLogic : DataTypeKind::kBit;
+}
+
+static void TakeExprType(const ExprTypeScope& scope, RtlirPort& port) {
+  const std::optional<UnpackedArrayType> kFound =
+      ExprSelfArrayType(port.port_expr, scope);
+  if (!kFound) return;
+  port.expr_type = scope.arena.Create<DataType>(kFound->element);
+  port.expr_dims = kFound->dims;
+  const DataType kElement =
+      WithTypedefDims(kFound->element, kFound->dims, *scope.array_tables)
+          .element;
+  port.data_kind = ResolvedTypeKind(kElement, scope.typedefs);
+  port.width = port.data_kind == DataTypeKind::kNamed
+                   ? kClassMemberHandleWidth
+                   : EvalTypeWidth(kElement, scope.typedefs, scope.constants);
+  port.is_signed = IsSignedType(kElement, scope.typedefs);
+  port.is_4state = Is4stateType(kElement, scope.typedefs);
+  port.type_is_array = PortTypeIsArray(kElement, scope.typedefs,
+                                       scope.array_tables->typedef_dims);
+  if (port.net_type == NetType::kNone)
+    port.type_kind = KindJudgedOf(port, kElement, scope.typedefs);
+}
+
+static bool HasExpressionPorts(const RtlirModule& mod) {
+  return std::ranges::any_of(mod.ports, [](const RtlirPort& port) {
+    return port.port_expr != nullptr;
+  });
+}
+
+void Elaborator::TypePortsByTheirExpressions(RtlirModule& mod) {
+  if (!HasExpressionPorts(mod)) return;
+  InExprTypeScope(mod, [&](const ExprTypeScope& scope) {
+    for (RtlirPort& port : mod.ports) {
+      if (port.port_expr != nullptr) TakeExprType(scope, port);
+    }
+  });
+}
+
+void Elaborator::RetypeExpressionPorts(RtlirModule& mod,
+                                       const TypeShapeTables& own) {
+  const GenerateScopeSaver kNoBlocks(*this);
+  TypedefMap outer_types = std::exchange(typedefs_, own.typedefs);
+  auto outer_dims = std::exchange(td_array_dims_, own.typedef_dims);
+  module_decl_path_.push_back(mod.decl);
+  TypePortsByTheirExpressions(mod);
+  module_decl_path_.pop_back();
+  typedefs_ = std::move(outer_types);
+  td_array_dims_ = std::move(outer_dims);
 }
 
 static void ResolvePortTypeRefs(const std::vector<PortDecl>& ports,

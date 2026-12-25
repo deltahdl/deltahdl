@@ -586,4 +586,23 @@ TEST(GenerateBlockArrayPort, AnArrayOfInstancesTakesOneElementEach) {
   }
 }
 
+TEST(UnpackedArrayPortsAndArraysOfInstancesSimulation,
+     EachInstanceTakesThePartItsPortExpressionHolds) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module child(input .I(a[1]), output .O(b[0]));\n"
+                       "  logic [7:0] a [2], b [2];\n"
+                       "  assign b[0] = a[1] + 1;\n"
+                       "endmodule\n"
+                       "module top;\n"
+                       "  wire [15:0] i = 16'hA5C3;\n"
+                       "  wire [15:0] o;\n"
+                       "  child u [2](.I(i), .O(o));\n"
+                       "  initial #1 $display(\"%h %h %h\", o, u[0].a[1],\n"
+                       "                      u[1].a[1]);\n"
+                       "endmodule\n",
+                       f),
+            "a6c4 a5 c3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

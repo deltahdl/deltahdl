@@ -5,6 +5,7 @@
 #include <string>
 
 #include "fixture_elaborator.h"
+#include "helpers_marked_reports.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_type.h"
 
@@ -708,6 +709,26 @@ TEST(PortConnectionRulesForVariablesElaboration,
       f.diag.Diagnostics(),
       "port variable 'a' cannot be connected to interconnect 'ic'", 5,
       "23.3.3.2"));
+}
+
+TEST(PortConnectionRulesForVariablesElaboration,
+     ARefPortOverAnElementTakesAVariableOfTheElementsType) {
+  ExpectMarkedReports(
+      {.where = "an array element as the expression of a ref port",
+       .src = "module child(ref .Y(arr[1]));\n"
+              "  int arr [2];\n"
+              "endmodule\n"
+              "module top;\n"
+              "  int y;\n"
+              "  shortint z;\n"
+              "  child same(.Y(y));\n"
+              "  child narrow(.Y(z));\n"
+              "endmodule\n",
+       .reported = {"narrow("},
+       .accepted = {"same("}},
+      "ref port 'Y' requires an equivalent variable data type (port width 32, "
+      "connection width 16)",
+      "23.3.3.2");
 }
 
 }  // namespace

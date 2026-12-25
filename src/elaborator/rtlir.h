@@ -80,6 +80,8 @@ struct RtlirPort {
   std::vector<RtlirUnpackedDim> unpacked_dims;
   bool type_is_array = false;
   const DataType* declared_type = nullptr;
+  const DataType* expr_type = nullptr;
+  std::vector<Expr*> expr_dims;
   SourceLoc loc;
 };
 

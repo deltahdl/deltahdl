@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
@@ -249,6 +251,135 @@ TEST(AnsiStylePortDeclarations, AnsiPortBodyDeclDifferentNameIsOk) {
       f, "m");
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
+}
+
+std::string ModuleWithAPortOf(std::string_view expression) {
+  return "typedef struct packed { logic [3:0] hi; logic lo; } four_t;\n"
+         "typedef struct packed { bit [1:0] a; bit b; } two_t;\n"
+         "typedef union packed { logic [6:0] a; logic [6:0] b; } union_t;\n"
+         "typedef struct { int n; logic [2:0] v; } loose_t;\n"
+         "typedef enum logic [2:0] { IDLE, BUSY } enum_t;\n"
+         "class box; int v; endclass\n"
+         "module m #(parameter logic [4:0] K = 5)\n"
+         "    (output .p(" +
+         std::string(expression) +
+         "));\n"
+         "  logic [7:0] arr [2];\n"
+         "  logic signed [3:0] sarr [2][3];\n"
+         "  byte barr [2];\n"
+         "  logic [3:0] x;\n"
+         "  logic [5:0] y;\n"
+         "  logic signed [6:0] sv;\n"
+         "  logic [3:0][4:0] r;\n"
+         "  bit [2:0] b;\n"
+         "  int i;\n"
+         "  real d;\n"
+         "  string st;\n"
+         "  event ev;\n"
+         "  box h;\n"
+         "  four_t s;\n"
+         "  two_t t;\n"
+         "  union_t u;\n"
+         "  loose_t l;\n"
+         "  enum_t e;\n"
+         "  assign w = x[0];\n"
+         "  assign v = x[1];\n"
+         "endmodule\n";
+}
+
+struct ExpressionType {
+  std::string_view expression;
+  uint32_t width;
+  bool is_signed;
+  bool is_4state;
+  DataTypeKind kind;
+};
+
+constexpr ExpressionType kExpressionTypes[] = {
+    {"arr[1]", 8, false, true, DataTypeKind::kLogic},
+    {"sarr[1][2]", 4, true, true, DataTypeKind::kLogic},
+    {"barr[1]", 8, true, false, DataTypeKind::kByte},
+    {"s.hi", 4, false, true, DataTypeKind::kLogic},
+    {"l.n", 32, true, false, DataTypeKind::kInt},
+    {"x + y", 6, false, true, DataTypeKind::kLogic},
+    {"K", 5, false, true, DataTypeKind::kLogic},
+    {"r[0]", 5, false, true, DataTypeKind::kLogic},
+    {"r[1:0]", 10, false, true, DataTypeKind::kLogic},
+    {"r[1 +: 2]", 10, false, true, DataTypeKind::kLogic},
+    {"r[2][1]", 1, false, true, DataTypeKind::kLogic},
+    {"sv", 7, true, true, DataTypeKind::kLogic},
+    {"b", 3, false, false, DataTypeKind::kBit},
+    {"i", 32, true, false, DataTypeKind::kInt},
+    {"s", 5, false, true, DataTypeKind::kLogic},
+    {"t", 3, false, false, DataTypeKind::kBit},
+    {"u", 7, false, true, DataTypeKind::kLogic},
+    {"e", 3, false, true, DataTypeKind::kEnum},
+    {"{x, y}", 10, false, true, DataTypeKind::kLogic},
+    {"{w, v}", 2, false, true, DataTypeKind::kLogic},
+    {"st[0]", 8, true, false, DataTypeKind::kByte},
+};
+
+TEST(ExplicitAnsiPortType, APortTakesTheTypeOfItsExpression) {
+  for (const ExpressionType& each : kExpressionTypes) {
+    SCOPED_TRACE(each.expression);
+    ElabFixture f;
+    auto* design = ElaborateSrc(ModuleWithAPortOf(each.expression), f, "m");
+    ASSERT_NE(design, nullptr);
+    EXPECT_FALSE(f.has_errors);
+    const auto& ports = design->top_modules[0]->ports;
+    ASSERT_EQ(ports.size(), 1u);
+    EXPECT_EQ(ports[0].width, each.width);
+    EXPECT_EQ(ports[0].is_signed, each.is_signed);
+    EXPECT_EQ(ports[0].is_4state, each.is_4state);
+    EXPECT_EQ(ports[0].type_kind, each.kind);
+  }
+}
+
+struct ExpressionKind {
+  std::string_view expression;
+  DataTypeKind kind;
+};
+
+constexpr ExpressionKind kExpressionKinds[] = {
+    {"d", DataTypeKind::kReal},   {"st", DataTypeKind::kString},
+    {"ev", DataTypeKind::kEvent}, {"h", DataTypeKind::kNamed},
+    {"s", DataTypeKind::kStruct}, {"t", DataTypeKind::kStruct},
+    {"u", DataTypeKind::kUnion},  {"l", DataTypeKind::kStruct},
+    {"e", DataTypeKind::kEnum},   {"arr[0]", DataTypeKind::kLogic},
+};
+
+TEST(ExplicitAnsiPortType, APortKeepsTheKindOfItsExpression) {
+  for (const ExpressionKind& each : kExpressionKinds) {
+    SCOPED_TRACE(each.expression);
+    ElabFixture f;
+    auto* design = ElaborateSrc(ModuleWithAPortOf(each.expression), f, "m");
+    ASSERT_NE(design, nullptr);
+    EXPECT_FALSE(f.has_errors);
+    const auto& ports = design->top_modules[0]->ports;
+    ASSERT_EQ(ports.size(), 1u);
+    EXPECT_EQ(ports[0].data_kind, each.kind);
+  }
+}
+
+TEST(ExplicitAnsiPortType, AnExpressionReadsTheOrdinaryPortsBesideIt) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m(input signed [3:0] a, output .P({a, 1'b1}), output .Q(a),\n"
+      "         output .R(a + 8'sd1), input .N());\n"
+      "endmodule\n",
+      f, "m");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  const auto& ports = design->top_modules[0]->ports;
+  ASSERT_EQ(ports.size(), 5u);
+  EXPECT_EQ(ports[1].width, 5u);
+  EXPECT_FALSE(ports[1].is_signed);
+  EXPECT_EQ(ports[2].width, 4u);
+  EXPECT_TRUE(ports[2].is_signed);
+  EXPECT_EQ(ports[3].width, 8u);
+  EXPECT_TRUE(ports[3].is_signed);
+  EXPECT_EQ(ports[4].name, "N");
+  EXPECT_EQ(ports[4].port_expr, nullptr);
 }
 
 }  // namespace

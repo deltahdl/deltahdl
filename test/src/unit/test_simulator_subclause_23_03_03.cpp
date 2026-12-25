@@ -341,4 +341,20 @@ TEST(InoutPortWidthRun, AnInoutOfTheActualsWidthKeepsThatWidth) {
             "4\n");
 }
 
+TEST(PortConnectionRulesSimulation,
+     AConnectionIsEvaluatedInTheWidthOfAnElementBehindThePort) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m(input .E(arr[1]));\n"
+                       "  logic [7:0] arr [2];\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  logic [3:0] x = 8, y = 8;\n"
+                       "  m u(.E(x + y));\n"
+                       "  initial #1 $display(\"%0d\", u.arr[1]);\n"
+                       "endmodule\n",
+                       f),
+            "16\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

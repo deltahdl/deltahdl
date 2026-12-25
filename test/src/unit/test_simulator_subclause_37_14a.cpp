@@ -539,5 +539,26 @@ TEST_F(PortsOfARun, ANestedModulesPortReachesItsTypespec) {
   EXPECT_EQ(vpi_get(vpiType, typespec), vpiLogicTypespec);
 }
 
+TEST_F(PortsOfARun, APortOverAnExpressionHasItsSizeAndTypespec) {
+  Run("typedef struct packed { logic [3:0] hi; logic lo; } four_t;\n"
+      "module sub(output .pe(arr[1]), output .pm(s.hi), output .po(x + y),\n"
+      "           output .pr(r[0]), output .pi(n), output .ps(s));\n"
+      "  byte arr [2]; four_t s; logic [5:0] x, y;\n"
+      "  logic [3:0][6:0] r; int n;\n"
+      "endmodule\n"
+      "module top; sub u(); endmodule\n");
+  const std::vector<std::tuple<const char*, int, int>> kExpected{
+      {"pe", 8, vpiByteTypespec},  {"pm", 4, vpiLogicTypespec},
+      {"po", 6, vpiLogicTypespec}, {"pr", 7, vpiLogicTypespec},
+      {"pi", 32, vpiIntTypespec},  {"ps", 5, vpiStructTypespec}};
+  for (const auto& [kName, kSize, kKind] : kExpected) {
+    ASSERT_NE(PortOfU(kName), nullptr) << kName;
+    EXPECT_EQ(vpi_get(vpiSize, PortOfU(kName)), kSize) << kName;
+    EXPECT_EQ(TypespecKindOf(PortOfU(kName)), kKind) << kName;
+  }
+  EXPECT_STREQ(vpi_get_str(vpiName, vpi_handle(vpiTypespec, PortOfU("ps"))),
+               "four_t");
+}
+
 }  // namespace
 }  // namespace delta

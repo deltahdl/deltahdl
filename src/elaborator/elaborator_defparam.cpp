@@ -341,6 +341,7 @@ void Elaborator::RecomputeDependentParams(RtlirModule* mod) {
   ResizeParamSizedDecls(mod, typedefs, kScope);
   ResizeParamSizedPorts(*mod->decl, *mod,
                         {{typedefs, kOwn.dims, class_names_}, kScope}, arena_);
+  RetypeExpressionPorts(*mod, {typedefs, kOwn.dims, class_names_});
   defparam_resized_modules_.insert(mod);
   RefoldChildOverrides(mod, BuildParamScope(mod, {}));
 }

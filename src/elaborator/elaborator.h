@@ -20,6 +20,7 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_classes.h"
 #include "elaborator/elaborator_validate_operations.h"
+#include "elaborator/net_data_type.h"
 #include "elaborator/pending_generate.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
@@ -204,6 +205,8 @@ class Elaborator : public ElaboratorClassRules {
                                      RtlirModule* mod);
 
   void ElaboratePorts(const ModuleDecl* decl, RtlirModule* mod);
+  void TypePortsByTheirExpressions(RtlirModule& mod);
+  void RetypeExpressionPorts(RtlirModule& mod, const TypeShapeTables& own);
 
   void ElaborateItem(ModuleItem* item, RtlirModule* mod);
   bool ElaborateDeclItem(ModuleItem* item, RtlirModule* mod);

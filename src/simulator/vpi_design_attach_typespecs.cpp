@@ -420,26 +420,6 @@ void RelateVariableTypespecs(const RtlirModule& mod,
   }
 }
 
-VpiObject* ExprPortTypespec(const RtlirPort& port, const ModuleDecl& decl,
-                            TypespecMaker& maker, VpiObject* object) {
-  if (port.port_expr->kind == ExprKind::kIdentifier) {
-    for (const PortDecl& named : decl.port_expr_objects) {
-      if (named.name != port.port_expr->text) continue;
-      return maker.Of(named.data_type, named.unpacked_dims, std::string_view{},
-                      object);
-    }
-  }
-  DataType vector;
-  vector.kind = port.type_kind == DataTypeKind::kBit ? DataTypeKind::kBit
-                                                     : DataTypeKind::kLogic;
-  vector.is_signed = port.is_signed;
-  std::vector<VpiTypespecDim> dims;
-  if (port.width > 1) {
-    dims.push_back({false, PackedRange::Implicit(port.width), 0, nullptr});
-  }
-  return maker.Shaped(vector, dims, std::string_view{}, object);
-}
-
 void RelatePortTypespecs(const RtlirModule& mod, const ModuleDecl& decl,
                          const ScopeTypespecs& at) {
   TypespecsByName local;
@@ -467,8 +447,10 @@ void RelatePortTypespecs(const RtlirModule& mod, const ModuleDecl& decl,
                                        std::string_view{}, it->second));
   }
   for (VpiObject* object : expr_ports) {
-    VpiHangIfMade(object, ExprPortTypespec(mod.ports[object->index], decl,
-                                           maker, object));
+    const RtlirPort& port = mod.ports[object->index];
+    if (port.expr_type == nullptr) continue;
+    VpiHangIfMade(object, maker.Of(*port.expr_type, port.expr_dims,
+                                   std::string_view{}, object));
   }
 }
 

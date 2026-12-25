@@ -232,4 +232,181 @@ TEST(PortInitialValueSim, AValueOfThePortsOwnKindIsKept) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+struct CrossingValue {
+  std::string_view type;
+  std::string_view value;
+  std::string_view format;
+  std::string_view printed;
+};
+
+constexpr CrossingValue kCrossingValues[] = {
+    {"real", "2.5", "%0.2f", "2.50"}, {"string", "\"abc\"", "%s", "abc"},
+    {"state_t", "BUSY", "%0d", "6"},  {"pair_t", "5'b10110", "%b", "10110"},
+    {"int", "-5", "%0d", "-5"},       {"bit [2:0]", "3'd5", "%0d", "5"},
+};
+
+constexpr std::string_view kCrossingTypes =
+    "typedef enum logic [2:0] { IDLE = 1, BUSY = 6 } state_t;\n"
+    "typedef struct packed { logic [3:0] hi; logic lo; } pair_t;\n";
+
+TEST(ExplicitAnsiPortRun, AVariableOfEachTypeDrivesTheOutput) {
+  for (const CrossingValue& each : kCrossingValues) {
+    const std::string kSrc = std::format(
+        "{0}module m(output .P(v));\n  {1} v = {2};\nendmodule\n"
+        "module t;\n  {1} w;\n  m u(.P(w));\n"
+        "  initial #1 $display(\"{3}\", w);\nendmodule\n",
+        kCrossingTypes, each.type, each.value, each.format);
+    SCOPED_TRACE(kSrc);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSrc, f), std::string(each.printed) + "\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+TEST(ExplicitAnsiPortRun, AVariableOfEachTypeTakesTheInput) {
+  for (const CrossingValue& each : kCrossingValues) {
+    const std::string kSrc = std::format(
+        "{0}module m(input .P(v));\n  {1} v;\n"
+        "  initial #1 $display(\"{3}\", v);\nendmodule\n"
+        "module t;\n  {1} w = {2};\n  m u(.P(w));\nendmodule\n",
+        kCrossingTypes, each.type, each.value, each.format);
+    SCOPED_TRACE(kSrc);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSrc, f), std::string(each.printed) + "\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+struct DrivenExpression {
+  std::string_view declared;
+  std::string_view expression;
+  std::string_view printed;
+};
+
+constexpr std::string_view kNines = "logic [3:0] a = 9, b = 9;";
+constexpr std::string_view kWords =
+    "logic [3:0][4:0] r = {5'd17, 5'd18, 5'd19, 5'd20};";
+
+constexpr DrivenExpression kDrivenExpressions[] = {
+    {kNines, "a + b", "2"},
+    {kNines, "a - 4'd10", "15"},
+    {kNines, "K", "19"},
+    {kWords, "r[0]", "20"},
+    {kWords, "r[1:0]", "628"},
+    {kWords, "r[1 +: 2]", "595"},
+    {kWords, "r[2][1]", "1"},
+    {"logic signed [3:0] s [2] = '{3, -6};", "s[1]", "-6"},
+};
+
+TEST(ExplicitAnsiPortRun, AnExpressionDrivesTheOutputAtItsOwnWidth) {
+  for (const DrivenExpression& each : kDrivenExpressions) {
+    const std::string kSrc = std::format(
+        "module m #(parameter logic [4:0] K = 19) (output .P({}));\n"
+        "  {}\nendmodule\n"
+        "module t;\n  int w;\n  m u(.P(w));\n"
+        "  initial #1 $display(\"%0d\", w);\nendmodule\n",
+        each.expression, each.declared);
+    SCOPED_TRACE(kSrc);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSrc, f), std::string(each.printed) + "\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+TEST(ExplicitAnsiPortRun, ElementsOfAPackedArrayTakeTheirInputs) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m(input .P(r[2]), input .Q(r[1:0]));\n"
+                       "  wire [3:0][4:0] r;\n"
+                       "  initial #1 $display(\"%0d %0d %0d %b\",\n"
+                       "                      r[2], r[1], r[0], r[3]);\n"
+                       "endmodule\n"
+                       "module t;\n  m u(.P(5'd18), .Q(10'd628));\n"
+                       "endmodule\n",
+                       f),
+            "18 19 20 zzzzz\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ExplicitAnsiPortRun, AnEventConnectedToAPortWakesItsWaiter) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m(input .E(ev));\n"
+                       "  event ev;\n"
+                       "  initial @(ev) $display(\"woken %0d\", $time);\n"
+                       "endmodule\n"
+                       "module t;\n  event go;\n  m u(.E(go));\n"
+                       "  initial #3 -> go;\nendmodule\n",
+                       f),
+            "woken 3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ExplicitAnsiPortRun, AHandleConnectedToAPortNamesItsObject) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class box; int v; endclass\n"
+                       "module m(input .H(h));\n"
+                       "  box h;\n"
+                       "  initial #2 $display(\"%0d\", h.v);\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  box a, b;\n"
+                       "  m u(.H(b));\n"
+                       "  initial begin\n"
+                       "    a = new;\n"
+                       "    b = new;\n"
+                       "    a.v = 3;\n"
+                       "    b.v = 7;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ExplicitAnsiPortRun, APortWithoutAnExpressionLeavesItsNeighboursAlone) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m(input .N(), output .Q(v));\n"
+                       "  logic [3:0] v = 9;\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  wire [3:0] q;\n"
+                       "  m u(.N(1'b1), .Q(q));\n"
+                       "  initial #1 $display(\"%0d\", q);\n"
+                       "endmodule\n",
+                       f),
+            "9\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ExplicitAnsiPortRun, APortFollowsTheParameterThatSizesItsExpression) {
+  for (std::string_view instance :
+       {"d #(8) u(.E(x + y), .S(s), .R(q));",
+        "d u(.E(x + y), .S(s), .R(q)); defparam u.N = 8;"}) {
+    SCOPED_TRACE(instance);
+    SimFixture f;
+    EXPECT_EQ(
+        RunCapture(std::format("module d(input .E(arr[1]), output .S(a + b),\n"
+                               "         output .R(r[0]));\n"
+                               "  parameter N = 4;\n"
+                               "  logic [N-1:0] arr [2];\n"
+                               "  logic [N-1:0] a, b;\n"
+                               "  logic [1:0][N-1:0] r;\n"
+                               "  assign a = 9;\n"
+                               "  assign b = 9;\n"
+                               "  assign r = 16'hC35A;\n"
+                               "  initial #1 $display(\"%0d\", arr[1]);\n"
+                               "endmodule\n"
+                               "module t;\n"
+                               "  logic [3:0] x = 8, y = 8;\n"
+                               "  wire [15:0] s;\n"
+                               "  wire [7:0] q;\n"
+                               "  {}\n"
+                               "  initial #2 $display(\"%0d %h\", s, q);\n"
+                               "endmodule\n",
+                               instance),
+                   f),
+        "16\n18 5a\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
 }  // namespace

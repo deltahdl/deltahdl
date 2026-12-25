@@ -641,4 +641,70 @@ TEST(NonAnsiPortExpressionSimulation,
             "E 12 2\n");
 }
 
+TEST(NonAnsiPortExpressionSimulation,
+     UnnamedElementsAndAConcatenationDriveTheirWholeWidth) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m(r[0], r[2:1], {b, c});\n"
+                       "  output [3:0][4:0] r;\n"
+                       "  output [3:0] b;\n"
+                       "  output [2:0] c;\n"
+                       "  assign r = {5'd17, 5'd18, 5'd19, 5'd20};\n"
+                       "  assign b = 4'd9;\n"
+                       "  assign c = 3'd5;\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  wire [4:0] x;\n"
+                       "  wire [9:0] y;\n"
+                       "  wire [6:0] z;\n"
+                       "  m u(x, y, z);\n"
+                       "  initial #1 $display(\"%0d %0d %0d\", x, y, z);\n"
+                       "endmodule\n",
+                       f),
+            "20 595 77\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NonAnsiPortExpressionSimulation,
+     AnUnnamedSelectLeavesItsVectorSignedAndTwoState) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m(c[7:4], c[3:0], b[1:0]);\n"
+                       "  input signed [7:0] c;\n"
+                       "  output bit [3:0] b;\n"
+                       "  initial #1 $display(\"%0d %b\", c, b);\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  wire [1:0] w;\n"
+                       "  m u(4'hF, 4'h6, w);\n"
+                       "endmodule\n",
+                       f),
+            "-10 0000\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(PortParameterOverride, ReachesTheExpressionsOfPortsWithoutAName) {
+  for (std::string_view instance :
+       {"d #(8) u(q, z);", "d u(q, z); defparam u.N = 8;"}) {
+    SCOPED_TRACE(instance);
+    SimFixture f;
+    EXPECT_EQ(RunCapture("module d(r[0], {b, c});\n"
+                         "  parameter N = 4;\n"
+                         "  output [1:0][N-1:0] r;\n"
+                         "  output [N-1:0] b;\n"
+                         "  output [2:0] c;\n"
+                         "  assign r = 16'hC35A;\n"
+                         "  assign b = 200;\n"
+                         "  assign c = 5;\n"
+                         "endmodule\n"
+                         "module t;\n"
+                         "  wire [7:0] q;\n"
+                         "  wire [10:0] z;\n  " +
+                             std::string(instance) +
+                             "\n  initial #1 $display(\"%h %0d\", q, z);\n"
+                             "endmodule\n",
+                         f),
+              "5a 1605\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
 }  // namespace

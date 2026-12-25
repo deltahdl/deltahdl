@@ -2,6 +2,7 @@
 
 #include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
+#include "helpers_marked_reports.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -212,6 +213,34 @@ TEST(PortConnectionRulesElaboration, PackageScopedNettypesMatchedAcrossAPort) {
                     11, "23.3.3"));
   EXPECT_FALSE(
       ReportedError(f.diag.Diagnostics(), "port 'p' connects", 10, "23.3.3"));
+}
+
+TEST(PortConnectionRulesElaboration,
+     AnEnumerationBehindAPortTakesNoPlainVector) {
+  ExpectMarkedReports(
+      {.where = "an enumeration as the port expression",
+       .src = "typedef enum logic [2:0] { IDLE, BUSY } state_t;\n"
+              "typedef struct packed { logic [1:0] a; logic b; } pair_t;\n"
+              "module child(input .E(e), input .S(s));\n"
+              "  state_t e;\n"
+              "  pair_t s;\n"
+              "endmodule\n"
+              "module mid(input state_t p);\n"
+              "  child u1(.E(p), .S());\n"
+              "endmodule\n"
+              "module top;\n"
+              "  state_t v;\n"
+              "  wire state_t n;\n"
+              "  logic [2:0] x;\n"
+              "  child u2(.E(v), .S(x));\n"
+              "  child u3(.E(n), .S());\n"
+              "  child u4(.E(x), .S());\n"
+              "  mid u5(.p(v));\n"
+              "endmodule\n",
+       .reported = {"u4("},
+       .accepted = {"u1(", "u2(", "u3(", "u5("}},
+      "port connection type is not assignment compatible with port 'E'",
+      "23.3.3");
 }
 
 }  // namespace

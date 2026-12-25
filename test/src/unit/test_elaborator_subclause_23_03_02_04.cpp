@@ -336,4 +336,8 @@ TEST(WildcardConnectionRules,
   ExpectPortStatesJudgedByTheWholeType(".*", "23.3.2.4");
 }
 
+TEST(WildcardConnectionRules, APortOverAnElementIsJudgedByTheElementsType) {
+  ExpectElementPortJudgedByItsType(".*", ".*", "23.3.2.4");
+}
+
 }  // namespace

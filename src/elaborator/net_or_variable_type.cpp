@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "elaborator/elaborator_items_internal.h"
 #include "elaborator/expression_self_type.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/type_eval.h"
@@ -22,17 +23,20 @@ DataType OfLogicWhereImplicit(DataType type) {
   return type;
 }
 
-static std::optional<DeclaredValue> PortNetValue(std::string_view name,
-                                                 const ModuleDecl* decl) {
-  auto port = std::ranges::find(decl->ports, name, &PortDecl::name);
-  if (port == decl->ports.end()) return std::nullopt;
-  return DeclaredValue{OfLogicWhereImplicit(port->data_type),
-                       port->unpacked_dims};
+static DeclaredValue PortValue(const RtlirPort& port, const ModuleDecl& decl) {
+  const PortDecl& written =
+      *std::ranges::find(decl.ports, port.declared_type,
+                         [](const PortDecl& each) { return &each.data_type; });
+  return DeclaredValue{OfLogicWhereImplicit(written.data_type),
+                       written.unpacked_dims};
 }
 
 static DeclaredValue WrittenValue(const DataType& written,
-                                  const std::vector<Expr*>* dims) {
+                                  const std::vector<Expr*>* dims,
+                                  bool is_signed) {
   DeclaredValue value{OfLogicWhereImplicit(written)};
+  if (is_signed && IsSimpleBitVector(value.type.kind))
+    value.type.is_signed = true;
   if (dims != nullptr) value.dims = *dims;
   return value;
 }
@@ -41,17 +45,21 @@ std::optional<DeclaredValue> NetOrVariableValue(const RtlirModule& mod,
                                                 std::string_view declared) {
   auto net = std::ranges::find(mod.nets, declared, &RtlirNet::name);
   if (net != mod.nets.end()) {
-    if (net->written_type == nullptr) return PortNetValue(declared, mod.decl);
-    return WrittenValue(*net->written_type, net->declared_unpacked_dims);
+    if (net->written_type == nullptr)
+      return DeclaredValue{TypeNameToDataType("logic")};
+    return WrittenValue(*net->written_type, net->declared_unpacked_dims,
+                        net->is_signed);
   }
   auto var = std::ranges::find(mod.variables, declared, &RtlirVariable::name);
   if (var != mod.variables.end()) {
-    if (var->written_type == nullptr) return std::nullopt;
-    return WrittenValue(*var->written_type, var->declared_unpacked_dims);
+    return WrittenValue(*var->written_type, var->declared_unpacked_dims,
+                        var->is_signed);
   }
-  auto port = std::ranges::find(mod.ports, declared, &RtlirPort::name);
+  auto port = std::ranges::find_if(mod.ports, [&](const RtlirPort& each) {
+    return each.name == declared || PortSelectsFrom(each, declared);
+  });
   if (port == mod.ports.end() || port->is_interface_port) return std::nullopt;
-  return PortNetValue(declared, mod.decl);
+  return PortValue(*port, *mod.decl);
 }
 
 std::optional<DataType> NetOrVariableType(const RtlirModule& mod,

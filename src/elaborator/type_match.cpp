@@ -26,7 +26,7 @@ static bool HasPredefinedWidth(DataTypeKind kind) {
   }
 }
 
-static bool IsSimpleBitVector(DataTypeKind kind) {
+bool IsSimpleBitVector(DataTypeKind kind) {
   return kind == DataTypeKind::kBit || kind == DataTypeKind::kLogic ||
          kind == DataTypeKind::kReg;
 }

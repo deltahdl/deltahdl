@@ -148,7 +148,4 @@ void ResizeParamSizedPorts(const ModuleDecl& decl, RtlirModule& mod,
 void CarryResizedPortsToConnections(
     RtlirModule& mod, const std::unordered_set<const RtlirModule*>& resized);
 
-void ResolveExplicitPortTypes(const ModuleDecl* decl, RtlirModule* mod,
-                              const ScopeMap& scope);
-
 }  // namespace delta

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "common/diagnostic.h"
 #include "common/types.h"
@@ -661,6 +662,57 @@ TEST(RedeclaredPortRange, ARangeThatDiffersOnceTheParameterIsKnownIsReported) {
                                   " 'p' does not match its port declaration",
                               5, "23.2.2.1"));
   }
+}
+
+struct HeaderPort {
+  std::string_view header;
+  std::string_view body;
+  uint32_t width;
+};
+
+constexpr std::string_view kVariableOfWords = "output logic [3:0][4:0] r;";
+constexpr std::string_view kNetOfWords = "input [3:0][4:0] r;";
+constexpr std::string_view kTwoVectors =
+    "output logic [3:0] b; output logic [2:0] c;";
+
+constexpr HeaderPort kHeaderPorts[] = {
+    {"r[0]", kVariableOfWords, 5},    {".P(r[0])", kVariableOfWords, 5},
+    {"r[1:0]", kVariableOfWords, 10}, {".P(r[1:0])", kVariableOfWords, 10},
+    {"r[0]", kNetOfWords, 5},         {".P(r[0])", kNetOfWords, 5},
+    {"r[1:0]", kNetOfWords, 10},      {".P(r[1:0])", kNetOfWords, 10},
+    {"{b, c}", kTwoVectors, 7},       {".P({b, c})", kTwoVectors, 7},
+};
+
+TEST(NonAnsiPortExpressionType, APortHasTheWidthOfItsExpression) {
+  for (const HeaderPort& each : kHeaderPorts) {
+    const std::string kSrc = "module m(" + std::string(each.header) + ");\n  " +
+                             std::string(each.body) + "\nendmodule\n";
+    SCOPED_TRACE(kSrc);
+    ElabFixture f;
+    auto* design = ElaborateSrc(kSrc, f, "m");
+    ASSERT_NE(design, nullptr);
+    EXPECT_FALSE(f.has_errors);
+    const auto& ports = design->top_modules[0]->ports;
+    ASSERT_FALSE(ports.empty());
+    EXPECT_EQ(ports[0].width, each.width);
+  }
+}
+
+TEST(NonAnsiPortExpressionType, ANetMadeSignedByItsPortMakesTheExpressionSo) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m(c, .P(c));\n"
+      "  input signed [7:0] c;\n"
+      "  wire [7:0] c;\n"
+      "endmodule\n",
+      f, "m");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  const auto& ports = design->top_modules[0]->ports;
+  ASSERT_EQ(ports.size(), 2u);
+  EXPECT_EQ(ports[1].name, "P");
+  EXPECT_EQ(ports[1].width, 8u);
+  EXPECT_TRUE(ports[1].is_signed);
 }
 
 }  // namespace

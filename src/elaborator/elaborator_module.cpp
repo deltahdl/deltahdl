@@ -1,6 +1,5 @@
 #include <algorithm>
 #include <cstddef>
-#include <cstdint>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -27,94 +26,10 @@
 #include "elaborator/unit_scope_switch.h"
 #include "elaborator/uwire_drivers.h"
 #include "parser/ast_design.h"
-#include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
-#include "parser/ast_type.h"
 
 namespace delta {
-
-static uint32_t NamedSignalWidth(std::string_view name,
-                                 const RtlirModule* mod) {
-  for (const auto& v : mod->variables)
-    if (v.name == name) return v.width;
-  for (const auto& n : mod->nets)
-    if (n.name == name) return n.width;
-  return 0;
-}
-
-static uint32_t ExplicitPortSelectWidth(const Expr* expr,
-                                        const ScopeMap& scope) {
-  if (expr->index_end == nullptr) return 1;
-  if (expr->is_part_select_plus || expr->is_part_select_minus) {
-    auto w = ConstEvalInt(expr->index_end, scope);
-    return (w && *w > 0) ? static_cast<uint32_t>(*w) : 0;
-  }
-  auto hi = ConstEvalInt(expr->index, scope);
-  auto lo = ConstEvalInt(expr->index_end, scope);
-  if (!hi || !lo) return 0;
-  int64_t span = (*hi >= *lo) ? (*hi - *lo + 1) : (*lo - *hi + 1);
-  return static_cast<uint32_t>(span);
-}
-
-static uint32_t ExplicitPortExprWidth(const Expr* expr, const RtlirModule* mod,
-                                      const ScopeMap& scope) {
-  switch (expr->kind) {
-    case ExprKind::kIdentifier:
-      return NamedSignalWidth(expr->text, mod);
-    case ExprKind::kConcatenation: {
-      uint32_t total = 0;
-      for (const auto* el : expr->elements)
-        total += ExplicitPortExprWidth(el, mod, scope);
-      return total;
-    }
-    case ExprKind::kSelect:
-      return ExplicitPortSelectWidth(expr, scope);
-    default:
-      return 0;
-  }
-}
-
-static bool ExplicitPortExprSigned(const Expr* expr, const RtlirModule* mod) {
-  if (!expr || expr->kind != ExprKind::kIdentifier) return false;
-  for (const auto& v : mod->variables)
-    if (v.name == expr->text) return v.is_signed;
-  for (const auto& n : mod->nets)
-    if (n.name == expr->text) return n.is_signed;
-  return false;
-}
-
-static bool ExplicitPortExprIs4state(const Expr* expr, const RtlirModule* mod) {
-  while (expr->kind == ExprKind::kSelect) expr = expr->base;
-  if (expr->kind == ExprKind::kConcatenation) {
-    return std::ranges::any_of(expr->elements, [&](const Expr* el) {
-      return ExplicitPortExprIs4state(el, mod);
-    });
-  }
-  for (const auto& v : mod->variables) {
-    if (v.name == expr->text) return v.is_4state;
-  }
-  return true;
-}
-
-void ResolveExplicitPortTypes(const ModuleDecl* decl, RtlirModule* mod,
-                              const ScopeMap& scope) {
-  for (const auto& src : decl->ports) {
-    if (!src.is_explicit_named || !src.port_expr || src.name.empty()) continue;
-    uint32_t w = ExplicitPortExprWidth(src.port_expr, mod, scope);
-    for (auto& rp : mod->ports) {
-      if (rp.name != src.name) continue;
-      rp.port_expr = src.port_expr;
-      if (w == 0) break;
-      rp.type_kind = ExplicitPortExprIs4state(src.port_expr, mod)
-                         ? DataTypeKind::kLogic
-                         : DataTypeKind::kBit;
-      rp.width = w;
-      rp.is_signed = ExplicitPortExprSigned(src.port_expr, mod);
-      break;
-    }
-  }
-}
 
 static void InitInterfaceHeader(RtlirModule* mod, const ModuleDecl* decl) {
   mod->is_interface = (decl->decl_kind == ModuleDeclKind::kInterface);
@@ -582,9 +497,9 @@ RtlirModule* Elaborator::ElaborateModule(const ModuleDecl* decl,
 
   ElaborateItems(decl, mod);
   JudgeOpenBoundsIn(decl->items, *mod);
+  TypePortsByTheirExpressions(*mod);
   LeaveModuleRecordingTypeParams(mod);
   generic_port_interfaces_.pop_back();
-  ResolveExplicitPortTypes(decl, mod, BuildParamScope(mod));
   module_global_clocking_event_ = saved_global_clocking_event;
   if (own_gclk != nullptr) global_clocking_scopes_.pop_back();
   global_clocking_in_scope_ = saved_global_clocking_in_scope;

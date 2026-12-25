@@ -72,16 +72,15 @@ void CreatePortStorage(const std::string& prefix, const RtlirPort& port,
   }
   const Expr* root = port.port_expr;
   while (root != nullptr && root->kind == ExprKind::kSelect) root = root->base;
-  if (root != nullptr && root->kind == ExprKind::kConcatenation) {
+  if (root == nullptr) return;
+  if (root->kind != ExprKind::kIdentifier) {
     RecordConcatPortDirections(prefix, root, port.direction, ctx, arena);
-    return;
-  }
-  if (root == nullptr || root->kind != ExprKind::kIdentifier ||
-      port.selected_width == 0) {
     return;
   }
   RtlirPort vector = port;
   vector.width = port.selected_width;
+  vector.type_kind = port.declared_type->kind;
+  vector.is_signed = port.declared_type->is_signed;
   CreatePortVariable(
       *arena.Create<std::string>(prefix + std::string(root->text)), vector, ctx,
       arena);
