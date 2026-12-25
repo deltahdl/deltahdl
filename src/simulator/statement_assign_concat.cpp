@@ -244,7 +244,7 @@ const ClassTypeInfo::PropertyInfo* PropertyNamedInMethod(const Expr* e,
                                                          SimContext& ctx) {
   const ClassTypeInfo* method_cls = ctx.CurrentMethodClass();
   if (method_cls == nullptr || e->kind != ExprKind::kIdentifier ||
-      !e->scope_prefix.empty() || ctx.FindLocalVariable(e->text) != nullptr)
+      ctx.FindLocalVariable(e->text) != nullptr)
     return nullptr;
   const ClassTypeInfo::PropertyInfo* prop = method_cls->FindProperty(e->text);
   if (prop == nullptr) return StaticOfAContainingClass(method_cls, e->text);
