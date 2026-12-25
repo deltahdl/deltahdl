@@ -4,7 +4,6 @@
 #include <format>
 #include <functional>
 #include <iterator>
-#include <optional>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -17,9 +16,6 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_internal.h"
-#include "elaborator/rtlir.h"
-#include "elaborator/rtlir_scopes.h"
-#include "elaborator/std_package.h"
 #include "elaborator/unit_scope_order.h"
 #include "parser/ast_assertion_text.h"
 #include "parser/ast_class.h"
@@ -33,7 +29,7 @@ namespace delta {
 
 namespace {
 
-using OuterScopes = std::function<bool(std::string_view name, SourceLoc use)>;
+using OuterScopes = std::function<bool(const AssertionRead& use)>;
 
 using Declarations = std::unordered_map<std::string_view, SourceLoc>;
 
@@ -163,8 +159,7 @@ void CollectLocalDeclarationReads(const Stmt& s,
 Declarations LocalDeclarationsOf(const std::vector<Stmt*>& stmts,
                                  Declarations around) {
   for (const Stmt* s : stmts) {
-    if (s == nullptr) continue;
-    if (s->kind == StmtKind::kVarDecl && !s->var_name.empty())
+    if (s->kind == StmtKind::kVarDecl)
       around.emplace(s->var_name, s->range.start);
   }
   return around;
@@ -260,31 +255,25 @@ void CollectSubroutineUses(const ModuleItem& subroutine,
   CollectBodyUses(subroutine.func_body_stmts, std::move(locals), out);
 }
 
-bool PackageMayProvide(const CompilationUnit& unit,
-                       std::string_view package_name, std::string_view name) {
-  if (package_name == "std") return StdPackageMemberNamed(name).has_value();
-  auto pkg = std::ranges::find_if(unit.packages, [&](const PackageDecl* p) {
-    return p->name == package_name;
+bool ImportReaches(const CompilationUnit& unit, ProvidedNameCache& provided,
+                   const std::vector<ModuleItem*>& items,
+                   const AssertionRead& use) {
+  return std::ranges::any_of(items, [&](const ModuleItem* item) {
+    if (item->kind != ModuleItemKind::kImportDecl ||
+        !PrecedesInText(item->loc, use.loc))
+      return false;
+    const ImportItem& decl = item->import_item;
+    if (!decl.is_wildcard) return decl.item_name == use.name;
+    return !PackageDeclared(&unit, decl.package_name) ||
+           PackageProvidesName(&unit, provided, decl.package_name, use.name);
   });
-  if (pkg == unit.packages.end()) return true;
-  if (EnumConstantsOf((*pkg)->items).contains(name)) return true;
-  return std::ranges::any_of((*pkg)->items, [&](const ModuleItem* item) {
-    return item->name == name || item->kind == ModuleItemKind::kExportDecl;
-  });
-}
-
-bool Supplies(const CompilationUnit& unit, const ImportItem& import_decl,
-              std::string_view name) {
-  return import_decl.is_wildcard
-             ? PackageMayProvide(unit, import_decl.package_name, name)
-             : import_decl.item_name == name;
 }
 
 class UseBeforeDeclaration {
  public:
-  UseBeforeDeclaration(const CompilationUnit& unit, const OuterScopes& outer,
-                       DiagEngine& diag)
-      : unit_(unit), outer_(outer), diag_(diag) {}
+  UseBeforeDeclaration(const CompilationUnit& unit, ProvidedNameCache& provided,
+                       const OuterScopes& outer, DiagEngine& diag)
+      : unit_(unit), provided_(provided), outer_(outer), diag_(diag) {}
 
   void Scope(const std::vector<ModuleItem*>& items) {
     scopes_.push_back(DataDeclarationsOf(items));
@@ -429,7 +418,7 @@ class UseBeforeDeclaration {
       declared = true;
     }
     if (!declared || NamesAConstantAbove(use) || ImportedAbove(use) ||
-        outer_(use.name, use.loc))
+        outer_(use))
       return;
     diag_.ErrorOnce(
         use.loc, std::format("'{}' is used before its declaration", use.name),
@@ -444,17 +433,13 @@ class UseBeforeDeclaration {
   }
 
   bool ImportedAbove(const AssertionRead& use) const {
-    const auto kImports = [&](const ModuleItem* item) {
-      return item->kind == ModuleItemKind::kImportDecl &&
-             PrecedesInText(item->loc, use.loc) &&
-             Supplies(unit_, item->import_item, use.name);
-    };
     return std::ranges::any_of(bodies_, [&](const auto* items) {
-      return std::ranges::any_of(*items, kImports);
+      return ImportReaches(unit_, provided_, *items, use);
     });
   }
 
   const CompilationUnit& unit_;
+  ProvidedNameCache& provided_;
   const OuterScopes& outer_;
   DiagEngine& diag_;
   std::vector<Declarations> scopes_;
@@ -465,68 +450,43 @@ class UseBeforeDeclaration {
 
 }  // namespace
 
-static void ReportDataUsedAboveItsDeclaration(
-    const std::vector<ModuleItem*>& items, const CompilationUnit& unit,
-    const OuterScopes& outer, DiagEngine& diag) {
-  UseBeforeDeclaration(unit, outer, diag).Scope(items);
-}
-
-static bool UnitNamesAbove(const CompilationUnit& unit, std::string_view name,
-                           SourceLoc use) {
+static bool UnitNamesAbove(const CompilationUnit& unit,
+                           const AssertionRead& use) {
   return std::ranges::any_of(unit.cu_items, [&](const ModuleItem* item) {
-    return item->name == name && PrecedesInText(item->loc, use);
-  });
-}
-
-static bool ImportReaches(const CompilationUnit& unit,
-                          const std::vector<ModuleItem*>& items,
-                          std::string_view name) {
-  return std::ranges::any_of(items, [&](const ModuleItem* item) {
-    return item->kind == ModuleItemKind::kImportDecl &&
-           Supplies(unit, item->import_item, name);
+    return item->name == use.name && PrecedesInText(item->loc, use.loc);
   });
 }
 
 void ReportDataUsedAboveItsDeclaration(
-    const ModuleDecl& decl, const RtlirModule& mod, const CompilationUnit& unit,
+    const ModuleDecl& decl, const CompilationUnit& unit,
+    ProvidedNameCache& provided,
     const std::function<bool(std::string_view)>& enclosing, DiagEngine& diag) {
-  ReportDataUsedAboveItsDeclaration(
-      decl.items, unit,
-      [&](std::string_view n, SourceLoc use) {
-        auto supplies = [&](const RtlirImport& import_decl) {
-          return import_decl.is_wildcard
-                     ? PackageMayProvide(unit, import_decl.package_name, n)
-                     : import_decl.item_name == n;
-        };
-        return std::ranges::any_of(
-                   decl.ports,
-                   [&](const PortDecl& p) { return p.name == n; }) ||
-               std::ranges::any_of(
-                   decl.params,
-                   [&](const auto& param) { return param.first == n; }) ||
-               std::ranges::any_of(mod.imports, supplies) ||
-               ImportReaches(unit, unit.cu_items, n) ||
-               UnitNamesAbove(unit, n, use) || enclosing(n);
-      },
-      diag);
+  const OuterScopes kAroundTheModule = [&](const AssertionRead& use) {
+    return std::ranges::any_of(
+               decl.ports,
+               [&](const PortDecl& p) { return p.name == use.name; }) ||
+           std::ranges::any_of(
+               decl.params,
+               [&](const auto& param) { return param.first == use.name; }) ||
+           ImportReaches(unit, provided, unit.cu_items, use) ||
+           UnitNamesAbove(unit, use) || enclosing(use.name);
+  };
+  UseBeforeDeclaration(unit, provided, kAroundTheModule, diag)
+      .Scope(decl.items);
 }
 
 void ReportDataUsedAboveItsDeclaration(const CompilationUnit& unit,
+                                       ProvidedNameCache& provided,
                                        DiagEngine& diag) {
-  for (const PackageDecl* pkg : unit.packages) {
-    ReportDataUsedAboveItsDeclaration(
-        pkg->items, unit,
-        [&](std::string_view n, SourceLoc) {
-          return ImportReaches(unit, pkg->items, n);
-        },
-        diag);
-  }
-  const OuterScopes kUnitScope = [&](std::string_view n, SourceLoc use) {
-    return ImportReaches(unit, unit.cu_items, n) ||
-           UnitNamesAbove(unit, n, use);
+  const OuterScopes kNoScope = [](const AssertionRead&) { return false; };
+  for (const PackageDecl* pkg : unit.packages)
+    UseBeforeDeclaration(unit, provided, kNoScope, diag).Scope(pkg->items);
+  const OuterScopes kUnitScope = [&](const AssertionRead& use) {
+    return ImportReaches(unit, provided, unit.cu_items, use) ||
+           UnitNamesAbove(unit, use);
   };
-  ReportDataUsedAboveItsDeclaration(unit.cu_items, unit, kUnitScope, diag);
-  UseBeforeDeclaration(unit, kUnitScope, diag)
+  UseBeforeDeclaration(unit, provided, kUnitScope, diag).Scope(unit.cu_items);
+  UseBeforeDeclaration(unit, provided, kUnitScope, diag)
       .Classes(unit.cu_items, unit.classes);
 }
 

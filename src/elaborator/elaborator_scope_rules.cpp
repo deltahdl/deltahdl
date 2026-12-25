@@ -659,7 +659,7 @@ void Elaborator::ValidateUnresolvedReferences(const ModuleDecl* decl,
   };
   ReportUnitScopedReferences(*decl, unit_, diag_);
   ReportDataUsedAboveItsDeclaration(
-      *decl, *mod, *unit_,
+      *decl, *unit_, pkg_provided_names_,
       [this](std::string_view n) { return IsNameInEnclosingScope(n); }, diag_);
 
   const ValueScope kValues{var_types_,  var_named_types_, var_array_info_,

@@ -301,4 +301,93 @@ TEST(DeclaredBeforeUse, ANameAnOuterScopeSuppliesMayStandAboveAnInnerOne) {
   }
 }
 
+struct ImportingScope {
+  const char* above;
+  const char* use;
+  const char* below;
+};
+
+constexpr ImportingScope kImportingScopes[] = {
+    {"",
+     "module t;\n"
+     "  int y;\n"
+     "  initial y = x;  // use\n"
+     "  int x;\n"
+     "endmodule\n",
+     ""},
+    {"module t;\n",
+     "  if (1) begin : g\n"
+     "    int y;\n"
+     "    initial y = x;  // use\n"
+     "    int x;\n"
+     "  end\n",
+     "endmodule\n"},
+    {"package r;\n",
+     "  function automatic int f();\n"
+     "    int y = x;  // use\n"
+     "    int x;\n"
+     "    return y;\n"
+     "  endfunction\n",
+     "endpackage\n"
+     "module t; endmodule\n"},
+    {"",
+     "class C;\n"
+     "  function void f();\n"
+     "    x = 1;  // use\n"
+     "  endfunction\n"
+     "  int x;\n"
+     "endclass\n",
+     "module t; endmodule\n"},
+    {"",
+     "module t;\n"
+     "  bit c;\n"
+     "  assert property (@(posedge c) x);  // use\n"
+     "  bit x;\n"
+     "endmodule\n",
+     ""},
+    {"module t;\n"
+     "  bit c;\n",
+     "  if (1) begin : g\n"
+     "    assert property (@(posedge c) x);  // use\n"
+     "    bit x;\n"
+     "  end\n",
+     "endmodule\n"}};
+
+TEST(DeclaredBeforeUse, OnlyAnImportAboveTheUseSuppliesTheName) {
+  for (const char* import_decl : {"import p::*;\n", "import p::x;\n"}) {
+    for (const ImportingScope& scope : kImportingScopes) {
+      const std::string kAbove =
+          std::format("package p; bit x; endpackage\n{}{}{}{}", scope.above,
+                      import_decl, scope.use, scope.below);
+      EXPECT_TRUE(ElabOk(kAbove)) << kAbove;
+      const std::string kBelow =
+          std::format("package p; bit x; endpackage\n{}{}{}{}", scope.above,
+                      scope.use, import_decl, scope.below);
+      ElabFixture f;
+      ElaborateSrc(kBelow, f, "t");
+      EXPECT_TRUE(UsedBeforeDeclared(f, "x", LineHolding(kBelow, "// use")))
+          << kBelow;
+    }
+  }
+}
+
+TEST(DeclaredBeforeUse, APackageSuppliesOnlyTheImportsItExports) {
+  const auto kExporting = [](std::string_view name) {
+    return std::format(
+        "package p; bit x, z; endpackage\n"
+        "package q; import p::*; export p::{}; endpackage\n"
+        "import q::*;\n"
+        "module t;\n"
+        "  int y;\n"
+        "  initial y = x;\n"
+        "  int x;\n"
+        "endmodule\n",
+        name);
+  };
+  EXPECT_TRUE(ElabOk(kExporting("x")));
+  ElabFixture f;
+  ElaborateSrc(kExporting("z"), f, "t");
+  EXPECT_TRUE(UsedBeforeDeclared(f, "x", 6));
+}
+
 }  // namespace
