@@ -91,6 +91,7 @@ void Elaborator::ProcessPendingGenerate(const PendingGenerate& pg) {
       ElaborateGenerateFor(pg.item, pg.mod, kScope);
       break;
     default:
+      InstantiateUnlessInstantiated(pg.item->nested_module_decl, pg.mod);
       break;
   }
   ValidateGenerateValueParams(pg.item, pg.mod, kScope, diag_, arena_);

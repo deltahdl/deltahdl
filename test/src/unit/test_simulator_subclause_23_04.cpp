@@ -2,10 +2,12 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "common/diagnostic.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
+#include "helpers_final_output.h"
 #include "helpers_reported_error.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
@@ -472,7 +474,7 @@ TEST(NestedModuleInstancesRun, TwoExplicitInstancesMakeNoImplicitOne) {
             "t.x\nt.y\n");
 }
 
-TEST(NestedModuleInstancesRun, DISABLED_AnInstanceInAGenerateBlockIsExplicit) {
+TEST(NestedModuleInstancesRun, AnInstanceInAGenerateBlockIsExplicit) {
   SimFixture f;
   EXPECT_EQ(RunNested("  module B;\n    initial $display(\"%m\");\n"
                       "  endmodule\n  if (1) begin : g\n    B x();\n  end\n",
@@ -480,8 +482,7 @@ TEST(NestedModuleInstancesRun, DISABLED_AnInstanceInAGenerateBlockIsExplicit) {
             "t.g.x\n");
 }
 
-TEST(NestedModuleInstancesRun,
-     DISABLED_AnInstanceInADeeperNestedModuleIsExplicit) {
+TEST(NestedModuleInstancesRun, AnInstanceInADeeperNestedModuleIsExplicit) {
   SimFixture f;
   EXPECT_EQ(RunNested("  module B;\n    initial $display(\"%m\");\n"
                       "  endmodule\n  module N;\n    B x();\n  endmodule\n"
@@ -587,6 +588,129 @@ TEST(NestedModuleScopeRun, AnInnerPropertyIsUsableInTheNestedModule) {
   EXPECT_EQ(NestedPropertyRun(
                 "", "    property q(e);\n      @(e) b;\n    endproperty\n", f),
             "pass 5\npass 15\n");
+}
+
+std::string Naming(const std::string& name, const std::string& inside = "") {
+  return "  module " + name + ";\n    initial $display(\"%m\");\n" + inside +
+         "  endmodule\n";
+}
+
+TEST(NestedModuleInstancesRun, AnInstanceInABlockNotSelectedIsNone) {
+  SimFixture f;
+  EXPECT_EQ(RunNested(Naming("B", "    int v = 7;\n") +
+                          "  if (0) begin : g\n    B x();\n  end\n"
+                          "  initial #1 $display(\"%0d\", B.v);\n",
+                      f),
+            "t.B\n7\n");
+}
+
+TEST(NestedModuleInstancesRun, AnInstanceInAnIgnoredModuleIsNone) {
+  SimFixture f;
+  EXPECT_EQ(RunNested(Naming("B") + "  module D(input p);\n    B x();\n"
+                                    "  endmodule\n",
+                      f),
+            "t.B\n");
+}
+
+TEST(NestedModuleInstancesRun, AnInstanceInAnImplicitModuleIsExplicit) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunNested(Naming("B") + "  module N;\n    B x();\n  endmodule\n", f),
+      "t.N.x\n");
+}
+
+TEST(NestedModuleInstancesRun, AnInstanceInANestedModulesBlockIsExplicit) {
+  SimFixture f;
+  EXPECT_EQ(RunNested(Naming("B") + "  module N;\n    if (1) begin : g\n"
+                                    "      B x();\n    end\n  endmodule\n"
+                                    "  N n();\n",
+                      f),
+            "t.n.g.x\n");
+}
+
+TEST(NestedModuleInstancesRun, AModuleInABlockInstantiatesAnother) {
+  SimFixture f;
+  EXPECT_EQ(RunNested(Naming("B") + "  module N;\n    B x();\n  endmodule\n"
+                                    "  if (1) begin : g\n    N n();\n  end\n",
+                      f),
+            "t.g.n.x\n");
+}
+
+TEST(NestedModuleInstancesRun, AnImplicitModuleHoldsTheInstanceOfAnother) {
+  SimFixture f;
+  EXPECT_EQ(RunNested(Naming("B") + "  module N;\n    B x();\n  endmodule\n"
+                                    "  if (0) begin : g\n    N n();\n  end\n",
+                      f),
+            "t.N.x\n");
+}
+
+TEST(NestedModuleInstancesRun, ADeeperModuleOfTheSameNameIsAnother) {
+  const std::vector<std::string> kExpected{"t.B", "t.n.x"};
+  EXPECT_EQ(
+      SortedOutput("module t;\n" + Naming("B") + "  module N;\n" + Naming("B") +
+                   "    B x();\n  endmodule\n  N n();\nendmodule\n"),
+      kExpected);
+}
+
+TEST(NestedModuleInstancesRun, TwoNamingEachOtherInUnselectedBlocksRun) {
+  const std::vector<std::string> kExpected{"t.A", "t.B"};
+  EXPECT_EQ(SortedOutput(
+                "module t;\n" +
+                Naming("A", "    if (0) begin : g\n      B x();\n    end\n") +
+                Naming("B", "    if (0) begin : g\n      A x();\n    end\n") +
+                "endmodule\n"),
+            kExpected);
+}
+
+TEST(NestedModuleInstancesRun, OneNamingItselfInAnUnselectedBlockRuns) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunNested(Naming("R", "    if (0) begin : g\n      R x();\n    end\n"),
+                f),
+      "t.R\n");
+}
+
+TEST(NestedModuleInstancesRun, AnArrayOfOthersIsNoInstance) {
+  SimFixture f;
+  EXPECT_EQ(RunNested(Naming("B") + "  module N;\n  endmodule\n"
+                                    "  N n[1:0]();\n"
+                                    "  if (0) begin : g\n    B x();\n  end\n",
+                      f),
+            "t.B\n");
+}
+
+TEST(NestedModuleInstancesRun, EachOuterInstanceDecidesForItself) {
+  const std::vector<std::string> kExpected{"t.a.g.x", "t.b.B"};
+  EXPECT_EQ(
+      SortedOutput("module m #(parameter int P = 0);\n" + Naming("B") +
+                   "  if (P) begin : g\n    B x();\n  end\n"
+                   "endmodule\n"
+                   "module t;\n  m #(1) a();\n  m #(0) b();\nendmodule\n"),
+      kExpected);
+}
+
+TEST(NestedModuleInstancesRun, ABlockTakesTheNestedModuleBeforeATopLevelOne) {
+  const std::vector<std::string> kExpected{"nested 1", "top 2"};
+  EXPECT_EQ(SortedOutput("module c(input logic [7:0] p);\n"
+                         "  initial #1 $display(\"top %0d\", p);\n"
+                         "endmodule\n"
+                         "module m;\n"
+                         "  module c(input logic [7:0] p);\n"
+                         "    initial #1 $display(\"nested %0d\", p);\n"
+                         "  endmodule\n"
+                         "  if (1) begin : g\n    c u(8'd1);\n  end\n"
+                         "endmodule\n"
+                         "module t;\n  m a();\n  c b(8'd2);\nendmodule\n"),
+            kExpected);
+}
+
+TEST(NestedModuleScopeRun, ANestedModulesBlockDrivesAnOuterNet) {
+  SimFixture f;
+  EXPECT_EQ(RunNested("  wire w;\n  module n;\n    if (1) begin : g\n"
+                      "      assign w = 1'b1;\n    end\n  endmodule\n"
+                      "  initial #1 $display(\"%b\", w);\n",
+                      f),
+            "1\n");
 }
 
 }  // namespace

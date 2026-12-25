@@ -582,6 +582,28 @@ void Elaborator::ReportProcedureParamTypes(const ModuleItem* item,
                                  {kTables, scope, unit_}, diag_);
 }
 
+void Elaborator::QueuePending(ModuleItem* item, RtlirModule* mod) {
+  pending_generates_.push_back(
+      {.item = item,
+       .mod = mod,
+       .typedefs = typedefs_,
+       .cu_param_scope = cu_param_scope_,
+       .func_decls = func_decls_,
+       .property_registry = property_registry_,
+       .config_inst_path = config_inst_path_,
+       .library = current_library_,
+       .interface_inst_types = interface_inst_types_,
+       .module_decl_path = module_decl_path_,
+       .module_path = module_path_,
+       .instantiating_bodies = instantiating_bodies_,
+       .td_array_dims = td_array_dims_,
+       .generic_port_interfaces = generic_port_interfaces_,
+       .nested_module_decls = nested_module_decls_,
+       .enclosing_nested_decls = enclosing_nested_decls_,
+       .enclosing_scope_names = enclosing_scope_names_,
+       .unit = unit_});
+}
+
 bool Elaborator::ElaborateBehavioralItem(ModuleItem* item, RtlirModule* mod) {
   const ProcessBuildEnv kNoInferenceEnv{
       .arena = arena_,
@@ -605,12 +627,7 @@ bool Elaborator::ElaborateBehavioralItem(ModuleItem* item, RtlirModule* mod) {
     case ModuleItemKind::kGenerateIf:
     case ModuleItemKind::kGenerateCase:
     case ModuleItemKind::kGenerateFor:
-      pending_generates_.push_back(
-          {item, mod, typedefs_, cu_param_scope_, func_decls_,
-           property_registry_, config_inst_path_, current_library_,
-           interface_inst_types_, module_decl_path_, module_path_,
-           instantiating_bodies_, td_array_dims_, generic_port_interfaces_,
-           unit_});
+      QueuePending(item, mod);
       return true;
     case ModuleItemKind::kFunctionDecl:
     case ModuleItemKind::kTaskDecl:

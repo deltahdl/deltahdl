@@ -484,33 +484,61 @@ void Elaborator::RunPostItemValidations(const ModuleDecl* decl,
   ValidateForwardTypedefScopePrefix(decl);
 }
 
+void Elaborator::MakeImplicitInstance(const ModuleDecl* nested,
+                                      RtlirModule* mod) {
+  RtlirModuleInst inst;
+  inst.module_name = nested->name;
+  inst.inst_name = nested->name;
+  inst.simple_inst_name = nested->name;
+  inst.is_nested_decl = true;
+
+  std::string saved_inst_path =
+      std::exchange(current_inst_path_,
+                    std::format("{}.{}", module_paths_[mod], nested->name));
+  std::string saved_config_path = std::exchange(
+      config_inst_path_, HierInstancePath(config_inst_path_, {}, nested->name));
+  BeginNestedDeclScope(nested, CaptureCurrentScopeNames());
+  nested_default_disable_iff_ = mod->default_disable_iff;
+  nested_default_clock_ = DefaultClockingEvent(mod);
+  pending_enclosing_nested_decls_ = NestedDeclsSeenInside();
+  inst.resolved = ElaborateModule(nested, ParamList{});
+  current_inst_path_ = std::move(saved_inst_path);
+  config_inst_path_ = std::move(saved_config_path);
+  mod->children.push_back(inst);
+}
+
+static bool InstantiatesDecl(const RtlirModule& mod, const ModuleDecl* decl,
+                             std::unordered_set<const RtlirModule*>& seen) {
+  return std::ranges::any_of(mod.children, [&](const RtlirModuleInst& inst) {
+    const RtlirModule* made = inst.resolved;
+    if (made == nullptr || !seen.insert(made).second) return false;
+    return made->decl == decl || InstantiatesDecl(*made, decl, seen);
+  });
+}
+
+void Elaborator::InstantiateUnlessInstantiated(const ModuleDecl* nested,
+                                               RtlirModule* mod) {
+  std::unordered_set<const RtlirModule*> seen;
+  if (!InstantiatesDecl(*mod, nested, seen)) MakeImplicitInstance(nested, mod);
+}
+
 void Elaborator::InstantiateImplicitNestedModules(
+    const ModuleDecl* decl,
     const std::vector<std::pair<std::string_view, ModuleDecl*>>& nested,
     RtlirModule* mod) {
+  std::unordered_set<std::string_view> named;
+  CollectInstantiatedNames(decl->items, named);
   for (const auto& [kName, kNestedDecl] : nested) {
     if (!IsImplicitNestedInstantiationCandidate(kName, kNestedDecl, mod))
       continue;
     if (HasParamPortWithoutDefault(kNestedDecl)) continue;
-    RtlirModuleInst inst;
-    inst.module_name = kName;
-    inst.inst_name = kName;
-    inst.simple_inst_name = kName;
-    inst.is_nested_decl = true;
-    ParamList empty_params;
-
-    std::string saved_inst_path = current_inst_path_;
-    if (!current_inst_path_.empty()) current_inst_path_.push_back('.');
-    current_inst_path_.append(kName.data(), kName.size());
-    std::string saved_config_path = std::exchange(
-        config_inst_path_, HierInstancePath(config_inst_path_, {}, kName));
-    BeginNestedDeclScope(kNestedDecl, CaptureCurrentScopeNames());
-    nested_default_disable_iff_ = mod->default_disable_iff;
-    nested_default_clock_ = DefaultClockingEvent(mod);
-    pending_enclosing_nested_decls_ = NestedDeclsSeenInside();
-    inst.resolved = ElaborateModule(kNestedDecl, empty_params);
-    current_inst_path_ = std::move(saved_inst_path);
-    config_inst_path_ = std::move(saved_config_path);
-    mod->children.push_back(inst);
+    if (!named.contains(kName)) {
+      MakeImplicitInstance(kNestedDecl, mod);
+      continue;
+    }
+    QueuePending(*std::ranges::find(decl->items, kNestedDecl,
+                                    &ModuleItem::nested_module_decl),
+                 mod);
   }
 }
 
@@ -602,7 +630,7 @@ void Elaborator::ElaborateItems(const ModuleDecl* decl, RtlirModule* mod) {
   ResolveModuleClassFormalTypes(mod->class_decls, typedefs_, arena_);
   ResolveModuleSubroutineFormalTypes(decl->items, typedefs_, arena_);
 
-  InstantiateImplicitNestedModules(local_nested_modules, mod);
+  InstantiateImplicitNestedModules(decl, local_nested_modules, mod);
 
   RunPostItemValidations(decl, mod);
 }

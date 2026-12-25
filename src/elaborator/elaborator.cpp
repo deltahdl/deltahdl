@@ -447,9 +447,7 @@ bool Elaborator::ElaborateTopModules(const std::vector<ModuleDecl*>& top_decls,
 }
 
 void Elaborator::ProcessPendingBatch() {
-  std::vector<PendingGenerate> batch;
-  batch.swap(pending_generates_);
-  for (const auto& pg : batch) {
+  for (const PendingGenerate& pg : TakePendingBatch(pending_generates_)) {
     ProcessPendingGenerate(pg);
   }
 }

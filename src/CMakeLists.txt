@@ -553,6 +553,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/elaborator_generate_genvars.cpp
     elaborator/elaborator_generate_naming.cpp
     elaborator/elaborator_generate_scope.cpp
+    elaborator/pending_generate.cpp
     elaborator/gen_block_members.cpp
     elaborator/elaborator_import.cpp
     elaborator/elaborator_child_type_params.cpp

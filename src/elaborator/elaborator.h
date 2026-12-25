@@ -345,8 +345,12 @@ class Elaborator : public ElaboratorClassRules {
   void ElaborateItemsInOrder(const ModuleDecl* decl, RtlirModule* mod);
 
   void InstantiateImplicitNestedModules(
+      const ModuleDecl* decl,
       const std::vector<std::pair<std::string_view, ModuleDecl*>>& nested,
       RtlirModule* mod);
+  void InstantiateUnlessInstantiated(const ModuleDecl* nested,
+                                     RtlirModule* mod);
+  void MakeImplicitInstance(const ModuleDecl* nested, RtlirModule* mod);
   void ResetItemElaborationState();
   void RunPostItemValidations(const ModuleDecl* decl, RtlirModule* mod);
 
@@ -541,6 +545,7 @@ class Elaborator : public ElaboratorClassRules {
       RtlirModule* mod, const std::unordered_set<std::string_view>& top_names);
   void CheckEarlyResolutionAmbiguities(const RtlirDesign* design);
 
+  void QueuePending(ModuleItem* item, RtlirModule* mod);
   void ProcessPendingGenerate(const PendingGenerate& pg);
   void ProcessPendingBatch();
 

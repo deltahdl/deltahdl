@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <set>
 #include <string_view>
 
 #include "elaborator/rtlir.h"
@@ -157,6 +158,9 @@ TEST(NestedModuleElaboration, MultiplePortlessImplicitlyInstantiated) {
   EXPECT_FALSE(f.has_errors);
   auto* mod = design->top_modules[0];
   ASSERT_EQ(mod->children.size(), 2u);
+  const std::set<std::string_view> kNames{mod->children[0].inst_name,
+                                          mod->children[1].inst_name};
+  EXPECT_EQ(kNames, (std::set<std::string_view>{"a", "b"}));
 }
 
 TEST(NestedModuleElaboration,
@@ -582,6 +586,51 @@ TEST(NestedModuleElaboration, ATopLevelModuleSeesNoEnclosingNestedDeclaration) {
   EXPECT_TRUE(ReportedError(
       f.diag.Diagnostics(),
       "unknown interface 'bus' in virtual interface declaration", 1, "25.9"));
+}
+
+TEST(NestedModuleElaboration, AnUnknownModuleIsNoInstanceOfANestedOne) {
+  ElabFixture f;
+  const RtlirDesign* design = Elaborate(
+      "module top;\n"
+      "  nosuch u();\n"
+      "  module B;\n"
+      "    wire w;\n"
+      "  endmodule\n"
+      "  if (0) begin : g\n"
+      "    B x();\n"
+      "  end\n"
+      "endmodule\n",
+      f, "top");
+  ExpectErrorsOn(f.diag.Diagnostics(), "unknown module 'nosuch'", {2},
+                 "23.3.2");
+  ASSERT_NE(design, nullptr);
+  const RtlirModule* made = ChildModule(design->top_modules[0], "B");
+  ASSERT_NE(made, nullptr);
+  EXPECT_TRUE(DeclaresNet(made, "w"));
+}
+
+TEST(NestedModuleElaboration, ImplicitNetsOfANestedModulesBlock) {
+  ElabFixture f;
+  const RtlirDesign* design = Elaborate(
+      "module top;\n"
+      "  wire w;\n"
+      "  module M;\n"
+      "    if (1) begin : g\n"
+      "      assign w = 1'b1;\n"
+      "      assign q = 1'b1;\n"
+      "    end\n"
+      "  endmodule\n"
+      "  M m();\n"
+      "endmodule\n",
+      f, "top");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  const RtlirNet* w = NestedModuleNet(design, "g_w");
+  ASSERT_NE(w, nullptr);
+  EXPECT_TRUE(w->refers_outward);
+  const RtlirNet* q = NestedModuleNet(design, "g_q");
+  ASSERT_NE(q, nullptr);
+  EXPECT_FALSE(q->refers_outward);
 }
 
 }  // namespace

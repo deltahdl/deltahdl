@@ -260,4 +260,21 @@ TEST(InterfaceBodySim, EachInstancesImmediateAssertionChecksItsOwnEdges) {
             "top.a grant at 1\ntop.b grant at 3\n");
 }
 
+TEST(InterfaceInModuleSim, AnInstanceInAGenerateBlockRuns) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  interface ifc;\n"
+                       "    logic [7:0] a = 5;\n"
+                       "    wire [7:0] twice;\n"
+                       "    assign twice = a * 8'd2;\n"
+                       "  endinterface\n"
+                       "  if (1) begin : g\n"
+                       "    ifc i();\n"
+                       "    initial #1 $display(\"%0d %0d\", i.a, i.twice);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "5 10\n");
+}
+
 }  // namespace

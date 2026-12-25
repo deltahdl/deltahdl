@@ -89,6 +89,12 @@ class ElaboratorData {
           modules_(std::exchange(e.module_path_, pg.module_path)),
           bodies_(
               std::exchange(e.instantiating_bodies_, pg.instantiating_bodies)),
+          nested_(
+              std::exchange(e.nested_module_decls_, pg.nested_module_decls)),
+          enclosing_nested_(std::exchange(e.enclosing_nested_decls_,
+                                          pg.enclosing_nested_decls)),
+          enclosing_names_(std::exchange(e.enclosing_scope_names_,
+                                         pg.enclosing_scope_names)),
           calls_(std::exchange(e.inference_funcs_, InferenceFuncs{})) {
       e.module_path_.back() = pg.mod;
       e.inference_funcs_.funcs = pg.func_decls;
@@ -97,6 +103,9 @@ class ElaboratorData {
       e_.module_decl_path_ = std::move(decls_);
       e_.module_path_ = std::move(modules_);
       e_.instantiating_bodies_ = std::move(bodies_);
+      e_.nested_module_decls_ = std::move(nested_);
+      e_.enclosing_nested_decls_ = std::move(enclosing_nested_);
+      e_.enclosing_scope_names_ = std::move(enclosing_names_);
       e_.inference_funcs_ = std::move(calls_);
     }
     PendingModuleSaver(const PendingModuleSaver&) = delete;
@@ -107,6 +116,9 @@ class ElaboratorData {
     std::vector<const ModuleDecl*> decls_;
     std::vector<const RtlirModule*> modules_;
     std::vector<std::vector<const void*>> bodies_;
+    std::unordered_map<std::string_view, ModuleDecl*> nested_;
+    std::unordered_map<std::string_view, ModuleDecl*> enclosing_nested_;
+    std::vector<std::unordered_set<std::string_view>> enclosing_names_;
     InferenceFuncs calls_;
   };
 

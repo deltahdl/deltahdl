@@ -464,4 +464,19 @@ TEST(ProgramDesignSignals, PackageAndCompilationUnitVariablesAreShared) {
             "10 10 20 20\n30 40\n");
 }
 
+TEST(ProgramImplicitInstance, AnInstanceInAGenerateBlockIsTheOnlyOne) {
+  SimFixture f;
+  EXPECT_EQ(RunCaptureThroughFinals(ElaborateSrc,
+                                    "module top;\n"
+                                    "  program p;\n"
+                                    "    initial $display(\"%m\");\n"
+                                    "  endprogram\n"
+                                    "  if (1) begin : g\n"
+                                    "    p x();\n"
+                                    "  end\n"
+                                    "endmodule\n",
+                                    f),
+            "top.g.x\n");
+}
+
 }  // namespace
