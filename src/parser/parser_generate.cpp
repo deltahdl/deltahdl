@@ -155,15 +155,14 @@ Stmt* Parser::ParseGenvarInitialization() {
 
 static bool IsGenvarIteration(const Stmt* step) {
   if (step->kind == StmtKind::kBlockingAssign) {
-    return step->lhs != nullptr && step->lhs->kind == ExprKind::kIdentifier;
+    return step->lhs->kind == ExprKind::kIdentifier;
   }
-  if (step->kind != StmtKind::kExprStmt || step->expr == nullptr) return false;
+  if (step->kind != StmtKind::kExprStmt) return false;
   const Expr* e = step->expr;
   bool inc_or_dec =
       (e->kind == ExprKind::kUnary || e->kind == ExprKind::kPostfixUnary) &&
       (e->op == TokenKind::kPlusPlus || e->op == TokenKind::kMinusMinus);
-  return inc_or_dec && e->lhs != nullptr &&
-         e->lhs->kind == ExprKind::kIdentifier;
+  return inc_or_dec && e->lhs->kind == ExprKind::kIdentifier;
 }
 
 Stmt* Parser::ParseGenvarIteration(std::string_view genvar) {

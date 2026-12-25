@@ -375,6 +375,28 @@ TEST(GenerateRegion, MissingEndgenerateInAnInterfaceProgramOrChecker) {
   }
 }
 
+TEST(GenerateRegion, MissingEndInAGenerateBlockOutsideARegionIsReported) {
+  struct Case {
+    const char* src;
+    const char* msg;
+  };
+  const Case kCases[] = {
+      {"module m;\n  if (1) begin\n    wire w;\nendmodule\n",
+       "expected 'end', got 'endmodule'"},
+      {"interface i;\n  if (1) begin\n    wire w;\nendinterface\n",
+       "expected 'end', got 'endinterface'"},
+      {"program p;\n  if (1) begin\n    logic w;\nendprogram\n",
+       "expected 'end', got 'endprogram'"},
+      {"checker c;\n  if (1) begin\n    logic w;\nendchecker\n",
+       "expected 'end', got 'endchecker'"},
+  };
+  for (const auto& c : kCases) {
+    auto r = Parse(c.src);
+    EXPECT_TRUE(ReportedError(r.diags, c.msg, 4, "27.3")) << c.src;
+    EXPECT_EQ(r.diags.size(), 1u) << c.src;
+  }
+}
+
 TEST(GenerateRegion, ClosedRegionInAnInterfaceProgramOrCheckerIsAccepted) {
   auto r = Parse(
       "interface i;\n  generate\n    wire w;\n  endgenerate\nendinterface\n"

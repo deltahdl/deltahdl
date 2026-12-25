@@ -1,5 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <format>
+#include <string>
+#include <string_view>
+
 #include "fixture_parser.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_expr.h"
@@ -96,6 +100,22 @@ TEST(LoopGenerateParsing, StepThatIsANonIncrementUnaryIsRejected) {
       "endmodule\n");
   EXPECT_TRUE(ReportedError(r.diags, "a loop generate's iteration is written",
                             4, "A.4.2"));
+}
+
+TEST(LoopGenerateParsing, AStepOfASelectIsRejected) {
+  for (std::string_view step :
+       {"i[0]++", "i[0]--", "++i[0]", "--i[0]", "i[0] += 1", "i[0] = 1"}) {
+    const std::string kSrc = std::format(
+        "module m;\n"
+        "  for (genvar i = 0; i < 4; {}) begin : b end\n"
+        "endmodule\n",
+        step);
+    auto r = Parse(kSrc);
+    EXPECT_TRUE(ReportedError(r.diags, "a loop generate's iteration is written",
+                              2, "A.4.2"))
+        << step;
+    EXPECT_EQ(r.diags.size(), 1u) << step;
+  }
 }
 
 TEST(LoopGenerateParsing, InlineGenvarIsRecordedOnTheInitialization) {
