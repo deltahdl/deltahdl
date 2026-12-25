@@ -39,11 +39,16 @@ std::string RunBoundTo(std::string_view signal, SimFixture& f) {
           "    inout b = {0};\n"
           "  endclocking\n"
           "  initial begin\n"
+          "    p = 8'hff; pa[0] = 8'hff; pa[1] = 8'hff; m = 8'hff;\n"
+          "    u.g = 4'hf; u.f = 4'hf; ua[0].g = 4'hf; ua[0].f = 4'hf;\n"
+          "    ua[1].g = 4'hf; ua[1].f = 4'hf; n.g = 4'hf; n.in.g = 4'hf;\n"
+          "    n.in.f = 4'hf; a[0] = 4'hf; a[1] = 4'hf; v = 4'hf;\n"
+          "    c.u.g = 4'hf; c.u.f = 4'hf;\n"
           "    {0} = 4'h6;\n"
           "    #5 {0} = 4'h1; clk = 1; cb.o <= 4'ha;\n"
           "    #1 $display(\"%h %h %0d\", cb.i, {0}, $countbits({{p, pa[0], "
           "pa[1], u.g, u.f, ua[0].g, ua[0].f, ua[1].g, ua[1].f, n.g, n.in.g, "
-          "n.in.f, a[0], a[1], v, m, c.u.g, c.u.f}}, 1'b0, 1'b1));\n"
+          "n.in.f, a[0], a[1], v, m, c.u.g, c.u.f}}, 1'b0));\n"
           "    #4 clk = 0;\n"
           "    #5 clk = 1; cb.b <= 4'h7;\n"
           "    #1 $display(\"%h %h\", cb.b, {0});\n"
@@ -254,7 +259,7 @@ TEST(ClockingHierExprSim, AMemberOrElementIsSampledAndDrivenAlone) {
        {"p.f", "u.f", "n.in.f", "c.u.f", "a[1]", "a[P]", "m[1]", "m[P]",
         "pa[1].f", "pa[P].f", "ua[1].f", "ua[P].f"}) {
     SimFixture f;
-    EXPECT_EQ(RunBoundTo(kSignal, f), "6 a 4\na 7\n") << kSignal;
+    EXPECT_EQ(RunBoundTo(kSignal, f), "6 a 2\na 7\n") << kSignal;
     EXPECT_FALSE(f.diag.HasErrors()) << kSignal;
   }
 }
