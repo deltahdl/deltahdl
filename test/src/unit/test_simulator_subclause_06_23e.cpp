@@ -329,6 +329,8 @@ constexpr std::array kReductionMethods = {
     Comparison{"type(fq.sum with (item.size())) == type(int)", true},
     Comparison{"type(fq.sum with (item.size())) == type(integer)", false},
     Comparison{"type(ea.sum with (item.num())) == type(int)", true},
+    Comparison{"type(ea.sum with (item.index)) == type(int)", true},
+    Comparison{"type(ea.sum with (item.index)) == type(ea[0])", false},
     Comparison{"type(pse.sum with (item.index)) == type(int)", true},
     Comparison{"type(pse.sum with (item.f)) == type(byte)", true},
     Comparison{"type(pse.sum with (item.g)) == type(logic [2:0])", true},
