@@ -418,19 +418,20 @@ def test_a_commit_and_push_names_each_problem_once(
 @pytest.fixture(name="verdict")
 def fixture_verdict(
     repository: Path, committed: Callable[[str, str, str], None], git: Callable[..., str]
-) -> Callable[..., None]:
+) -> Callable[..., str]:
     def leave(
         *names: str,
         message: str = "Change it",
         path: str = "src/spare.cpp",
         said: str = "it failed",
-    ) -> None:
-        failures = [{"name": name, "said": said, "charged": "a" * 40} for name in names]
+    ) -> str:
         sha = git(repository, "rev-parse", "origin/main").strip()
+        failures = [{"name": name, "said": said, "charged": sha} for name in names]
         (repository / ".git/judge_run.json").write_text(
             json.dumps({"sha": sha, "failures": [], "gaps": [], "stops": failures})
         )
         committed(path, "static int Spare() { return 2; }\n", message)
+        return sha
 
     return leave
 
@@ -445,11 +446,11 @@ def fixture_verdict(
     ],
 )
 def test_after_a_red_verdict_a_push_names_a_failure_it_listed(
-    verdict: Callable[..., None], reasons: Callable[..., str], message: str, left: list[str]
+    verdict: Callable[..., str], reasons: Callable[..., str], message: str, left: list[str]
 ) -> None:
-    verdict("Suite.Case", "delta::Box::Area", message=message)
+    charged = verdict("Suite.Case", "delta::Box::Area", message=message)
     assert [line for line in reasons("git push").splitlines() if line.startswith("  ")] == [
-        f"  {name}: it failed (charged to {'a' * 40})" for name in left
+        f"  {name}: it failed (charged to {charged})" for name in left
     ]
 
 

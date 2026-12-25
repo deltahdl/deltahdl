@@ -21,6 +21,7 @@ EVERY_BRANCH = {"--all", "--branches", "--mirror"}
 VALUED = {"-o", "--push-option", "--receive-pack", "--exec", "--repo"}
 HELD = ("src/", "test/src/", "lib/cpp/")
 SHOWN_NAMES = 12
+PUSH = re.compile(r"[0-9a-f]{40}")
 NONE: frozenset[str] = frozenset()
 Failure = dict[str, str]
 Waits = dict[str, frozenset[str]]
@@ -200,11 +201,15 @@ def unread(path: Path, error: Unreadable) -> list[str]:
     ]
 
 
+def shown_by(told: Failure, judged: str) -> str:
+    return told["charged"] if PUSH.fullmatch(told["charged"]) else judged
+
+
 def without_a_fix(root: Path, skipped: frozenset[str]) -> list[Failure]:
     path = record_path(root)
     first = outside_the_gates(failures(path, skipped))
     judged = json.loads(path.read_text())["sha"] if first else ""
-    listed = [(judged, told) for told in first]
+    listed = [(shown_by(told, judged), told) for told in first]
     if running(root):
         listed += [
             (sha, {"name": name, "said": f"it failed in the run of {workflow}", "charged": sha})

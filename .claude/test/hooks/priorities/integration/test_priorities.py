@@ -45,9 +45,11 @@ def fixture_ask(
 
 @pytest.fixture(name="red")
 def fixture_red(repository: Path, git: Callable[..., str]) -> Callable[..., None]:
-    def leave(*names: str, workflow: str = "deltahdl", said: str = "it failed") -> None:
-        sha = git(repository, "rev-parse", "origin/main").strip()
-        held = [{"name": name, "said": said, "charged": sha} for name in names]
+    def leave(
+        *names: str, workflow: str = "deltahdl", said: str = "it failed", shown: str = "origin/main"
+    ) -> None:
+        sha, charged = git(repository, "rev-parse", "origin/main", shown).split()
+        held = [{"name": name, "said": said, "charged": charged} for name in names]
         failures = [{**failure, "workflow": workflow} for failure in held]
         record = {"sha": sha, "failures": [] if said == UNIT else failures, "stops": held}
         (repository / ".git/judge_run.json").write_text(json.dumps(record))
@@ -252,6 +254,19 @@ def test_a_failure_whose_fix_is_pushed_holds_nothing_back(
     red("Suite.Case", "Suite.Other")
     commit(MAIN, "Mend Suite.Case and Suite.Other", push=True)
     assert ask("Bash", f"{WORK} 6.18") == ""
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"), [("Mend Suite.Case", ""), ("Change it", f"{FAILS}Suite.Case.")]
+)
+def test_a_fix_the_push_judged_last_already_had_holds_nothing_back(
+    ask: Callable[..., str], red: Callable[..., None], commit: Callable[..., None],
+    message: str, expected: str,
+) -> None:
+    commit(MAIN, message, push=True)
+    red("Suite.Case", shown="origin/main~1")
+    said = ask("Bash", f"{WORK} 6.18")
+    assert (said.startswith(expected), bool(said)) == (True, bool(expected))
 
 
 @pytest.mark.parametrize(

@@ -8,8 +8,6 @@ import pytest
 import red_runs
 import rules
 
-SHA = "a" * 40
-
 
 @pytest.fixture(name="work")
 def fixture_work(repository: Path, git: Callable[..., str]) -> Path:
@@ -23,27 +21,19 @@ def fixture_work(repository: Path, git: Callable[..., str]) -> Path:
 def fixture_record(work: Path, git: Callable[..., str]) -> Callable[..., Path]:
     def write(stops: list[dict[str, Any]]) -> Path:
         sha = git(work, "rev-parse", "origin/main").strip()
-        (work / ".git/judge_run.json").write_text(json.dumps({"sha": sha, "stops": stops}))
+        charged = [{"charged": sha, **stop} for stop in stops]
+        (work / ".git/judge_run.json").write_text(json.dumps({"sha": sha, "stops": charged}))
         return work
 
     return write
 
 
 @pytest.fixture(name="red")
-def fixture_red(work: Path, git: Callable[..., str]) -> Path:
-    path = work / ".git/judge_run.json"
-    path.write_text(
-        json.dumps({
-            "sha": git(work, "rev-parse", "origin/main").strip(),
-            "failures": [],
-            "gaps": [],
-            "stops": [
-                {"name": name, "said": "the test failed in a-job", "charged": SHA}
-                for name in ("Suite.First", "Suite.Second")
-            ],
-        })
-    )
-    return work
+def fixture_red(record: Callable[..., Path]) -> Path:
+    return record([
+        {"name": name, "said": "the test failed in a-job"}
+        for name in ("Suite.First", "Suite.Second")
+    ])
 
 
 @pytest.fixture(name="note")
@@ -59,9 +49,9 @@ def fixture_note(work: Path, git: Callable[..., str]) -> str:
 def fixture_gaps(record: Callable[..., Path]) -> Callable[..., Path]:
     def leave(*names: str, others: tuple[str, ...] = ()) -> Path:
         return record([
-            {"name": name, "said": f"assert-coverage-unit-tests: line 3 of {name}", "charged": SHA}
+            {"name": name, "said": f"assert-coverage-unit-tests: line 3 of {name}"}
             for name in names
-        ] + [{"name": name, "said": "the test failed in a-job", "charged": SHA} for name in others])
+        ] + [{"name": name, "said": "the test failed in a-job"} for name in others])
 
     return leave
 
@@ -71,12 +61,7 @@ def fixture_waiting(record: Callable[..., Path]) -> Callable[..., Path]:
     def leave(*held: str) -> Path:
         waits = {"delta::Area": {"#5": ["needs decision"]}, **dict.fromkeys(held, {})}
         return record([
-            {
-                "name": name,
-                "said": "the test failed in a-job",
-                "charged": SHA,
-                "waits": by,
-            }
+            {"name": name, "said": "the test failed in a-job", "waits": by}
             for name, by in waits.items()
         ])
 
@@ -160,10 +145,13 @@ def test_a_record_is_the_same_one_in_every_worktree(
 
 
 @pytest.mark.parametrize("message", ["", "Asked for by the user"])
-def test_a_push_that_names_no_failure_is_told_every_one(red: Path, message: str) -> None:
+def test_a_push_that_names_no_failure_is_told_every_one(
+    red: Path, git: Callable[..., str], message: str
+) -> None:
+    charged = git(red, "rev-parse", "origin/main").strip()
     said = "\n".join(red_runs.problems(red, [" origin main"], message))
     assert [line for line in said.splitlines() if line.startswith("  ")] == [
-        f"  {name}: the test failed in a-job (charged to {SHA})"
+        f"  {name}: the test failed in a-job (charged to {charged})"
         for name in ("Suite.First", "Suite.Second")
     ]
 
@@ -191,7 +179,7 @@ def test_a_failed_run_is_the_sole_job_until_none_is_listed(work: Path, red: Path
 def test_a_long_list_of_failures_is_cut_and_says_where_it_is_whole(work: Path) -> None:
     path = work / ".git/judge_run.json"
     stops = [
-        {"name": f"Suite.Case{number}", "said": "it failed", "charged": SHA}
+        {"name": f"Suite.Case{number}", "said": "it failed", "charged": "a push"}
         for number in [*range(red_runs.SHOWN_NAMES + 2), 0]
     ]
     path.write_text(json.dumps({"stops": stops}))
@@ -269,9 +257,10 @@ def test_a_push_closes_no_gap_until_every_other_job_passes(
 ) -> None:
     root = gaps("delta::Area", others=("Suite.First",))
     git(root, "commit", "--quiet", "--amend", "--message", f"Mend {name}")
+    charged = git(root, "rev-parse", "origin/main").strip()
     said = "\n".join(red_runs.problems(root, [""], ""))
     assert [line for line in said.splitlines() if line.startswith("  ")] == (
-        [f"  Suite.First: the test failed in a-job (charged to {SHA})"]
+        [f"  Suite.First: the test failed in a-job (charged to {charged})"]
         if name == "delta::Area" else []
     )
 
@@ -393,7 +382,7 @@ def test_a_gap_is_counted_for_a_batch_unless_its_gate_has_to_pass_first(
     record: Callable[..., Path], tier: str, counted: int
 ) -> None:
     root = record([
-        {"name": name, "said": f"assert-coverage-{tier}-tests: line 3", "charged": SHA}
+        {"name": name, "said": f"assert-coverage-{tier}-tests: line 3"}
         for name in ("delta::Area", "delta::Edge")
     ])
     assert len(red_runs.short_of_the_aim(root, [""], "Fixes delta::Area.")) == counted
@@ -406,14 +395,44 @@ def test_a_gap_is_counted_for_a_batch_unless_its_gate_has_to_pass_first(
 def test_a_failure_whose_fix_is_pushed_holds_no_later_push(
     red: Path, git: Callable[..., str], fixed: list[str], left: list[str]
 ) -> None:
+    charged = git(red, "rev-parse", "origin/main").strip()
     git(red, "commit", "--quiet", "--allow-empty", "--message", f"Mend {' and '.join(fixed)}")
     git(red, "push", "--quiet", "origin", "main")
     (red / "src/main.cpp").write_text("int main() { return 1; }\n")
     git(red, "commit", "--quiet", "--all", "--message", "Change it")
     said = "\n".join(red_runs.problems(red, [""], ""))
     assert [line for line in said.splitlines() if line.startswith("  ")] == [
-        f"  {name}: the test failed in a-job (charged to {SHA})" for name in left
+        f"  {name}: the test failed in a-job (charged to {charged})" for name in left
     ]
+
+
+@pytest.mark.parametrize(
+    ("message", "shown", "held"),
+    [
+        ("Mend Suite.Case", "HEAD~1", False),
+        ("Change nothing", "HEAD~1", True),
+        ("Mend Suite.Case", "HEAD", True),
+    ],
+)
+def test_a_fix_is_looked_for_after_the_push_whose_run_showed_the_failure(
+    red: Path, git: Callable[..., str], message: str, shown: str, held: bool
+) -> None:
+    git(red, "commit", "--quiet", "--allow-empty", "--message", message)
+    git(red, "push", "--quiet", "origin", "main")
+    judged, charged = git(red, "rev-parse", "origin/main", shown).split()
+    stop = {"name": "Suite.Case", "said": "it failed", "charged": charged}
+    (red / ".git/judge_run.json").write_text(json.dumps({"sha": judged, "stops": [stop]}))
+    (red / "src/main.cpp").write_text("int main() { return 1; }\n")
+    git(red, "commit", "--quiet", "--all", "--message", "Change it")
+    assert bool(red_runs.problems(red, [""], "")) is held
+
+
+def test_a_failure_charged_to_no_push_holds_one_that_names_no_fix(
+    record: Callable[..., Path]
+) -> None:
+    gap = {"name": "delta::Area", "said": "assert-coverage-e2e-tests: line 3"}
+    root = record([{**gap, "charged": "an earlier push"}])
+    assert "  delta::Area: " in red_runs.problems(root, [""], "")[0]
 
 
 @pytest.mark.parametrize(

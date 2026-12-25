@@ -83,15 +83,16 @@ class Level:
 def found(root: Path, skipped: frozenset[str]) -> Iterator[tuple[str, str, str]]:
     path = red_runs.record_path(root)
     stops = [
-        told["name"]
+        told
         for told in red_runs.failures(path, skipped)
         if told["name"] != UNIT and not told["said"].startswith(f"{UNIT}: ")
     ]
     if stops:
         record = json.loads(path.read_text())
         of = {failure["name"]: failure["workflow"] for failure in record["failures"]}
-        for name in stops:
-            yield of.get(name, DELTAHDL), record["sha"], name
+        for told in stops:
+            workflow = of.get(told["name"], DELTAHDL)
+            yield workflow, red_runs.shown_by(told, record["sha"]), told["name"]
     if red_runs.running(root):
         yield from red_runs.noted(path)
 
