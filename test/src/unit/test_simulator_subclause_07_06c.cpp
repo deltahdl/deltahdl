@@ -651,4 +651,96 @@ TEST(ArrayAssignmentSimulation, QueuesOfTwoSizesMergedLeaveAMember) {
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
+TEST(ArrayAssignmentSimulation,
+     AnUnsizedParameterOfAnyScopeTakesAnArrayParameter) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("parameter int UA [2] = '{4, 5};\n"
+                       "parameter int UD [] = UA;\n"
+                       "parameter int UQ [$] = UA;\n"
+                       "interface bus;\n"
+                       "  parameter int IA [2] = '{6, 7};\n"
+                       "  parameter int ID [] = IA;\n"
+                       "  parameter int IQ [$] = IA;\n"
+                       "  initial\n"
+                       "    #1 $display(\"%0d %0d %0d %0d\", ID.size(), ID[1], "
+                       "IQ.size(), IQ[1]);\n"
+                       "endinterface\n"
+                       "program prg;\n"
+                       "  parameter int RA [2] = '{8, 9};\n"
+                       "  parameter int RD [] = RA;\n"
+                       "  parameter int RQ [$] = RA;\n"
+                       "  initial\n"
+                       "    #2 $display(\"%0d %0d %0d %0d\", RD.size(), RD[1], "
+                       "RQ.size(), RQ[1]);\n"
+                       "endprogram\n"
+                       "module t;\n"
+                       "  parameter int A [2] = '{2, 3};\n"
+                       "  bus b();\n"
+                       "  prg p();\n"
+                       "  function static int in_function();\n"
+                       "    localparam int LD [] = A;\n"
+                       "    localparam int LQ [$] = A;\n"
+                       "    return LD.size() * 1000 + LD[1] * 100 + LQ.size() "
+                       "* 10 + LQ[1];\n"
+                       "  endfunction\n"
+                       "  task static in_task();\n"
+                       "    localparam int TD [] = A;\n"
+                       "    localparam int TQ [$] = A;\n"
+                       "    $display(\"%0d %0d %0d %0d\", TD.size(), TD[1], "
+                       "TQ.size(), TQ[1]);\n"
+                       "  endtask\n"
+                       "  initial begin\n"
+                       "    $display(\"%0d %0d %0d %0d\", UD.size(), UD[1], "
+                       "UQ.size(), UQ[1]);\n"
+                       "    $display(\"%0d\", in_function());\n"
+                       "    in_task();\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 5 2 5\n"
+            "2323\n"
+            "2 3 2 3\n"
+            "2 7 2 7\n"
+            "2 9 2 9\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayAssignmentSimulation,
+     AClassesUnsizedParameterIsReadThroughAHandleAndItsScope) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class B;\n"
+                 "  parameter int A [2] = '{4, 5};\n"
+                 "  parameter int D [] = A;\n"
+                 "  parameter int Q [$] = A;\n"
+                 "endclass\n"
+                 "class P #(parameter int A [2] = '{6, 7},\n"
+                 "          parameter int D [] = A,\n"
+                 "          parameter int Q [$] = A);\n"
+                 "  static function int own();\n"
+                 "    return P::D[1] * 100 + P::Q[1] * 10 + P::Q.size();\n"
+                 "  endfunction\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  B b = new;\n"
+                 "  P #() p = new;\n"
+                 "  initial begin\n"
+                 "    $display(\"%0d %0d %0d %0d\", B::D.size(), B::D[1], "
+                 "B::Q.size(),\n"
+                 "             B::Q[1]);\n"
+                 "    $display(\"%0d %0d %0d %0d\", b.D.size(), b.D[1], "
+                 "b.Q.size(), b.Q[1]);\n"
+                 "    $display(\"%0d %0d %0d %0d\", p.D.size(), p.D[1], "
+                 "p.Q.size(), p.Q[1]);\n"
+                 "    $display(\"%0d\", P#()::own());\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "2 5 2 5\n"
+      "2 5 2 5\n"
+      "2 7 2 7\n"
+      "772\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
