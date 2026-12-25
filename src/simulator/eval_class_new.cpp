@@ -295,6 +295,8 @@ static void InitClassPropertyDefault(
     val = UninitializedPropertyValue(prop, c);
   }
   StoreClassPropertyDefault(info, prop, val, obj, arena);
+  if (prop.holds_events)
+    StartElementsAsEvents(ClassElementQueueRoot(obj, info, prop), ctx, arena);
 }
 
 static bool StoreSpecializationParam(const ClassTypeInfo* info, size_t i,

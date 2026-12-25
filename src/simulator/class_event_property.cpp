@@ -1,6 +1,7 @@
 #include "simulator/class_event_property.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -13,6 +14,7 @@
 #include "simulator/class_object.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
+#include "simulator/eval_class_array.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
@@ -150,11 +152,28 @@ static const QueueObject* PropertyEventQueue(const Expr* select,
   return q != nullptr && q->holds_events ? q : nullptr;
 }
 
+static std::optional<Variable*> PropertyArrayEvent(const Expr* select,
+                                                   SimContext& ctx,
+                                                   Arena& arena) {
+  ClassArrayRef ref;
+  if (!SelectsOneElement(select) ||
+      !ResolveClassArray(select->base, ctx, arena, ref) ||
+      !ref.prop->holds_events) {
+    return std::nullopt;
+  }
+  const Logic4Vec kIndex = EvalExpr(select->index, ctx, arena);
+  if (HasUnknownBits(kIndex)) return nullptr;
+  return ctx.EventOfIdentity(
+      ReadClassArrayElement(ref, SelectBoundValue(kIndex), ctx, arena)
+          .ToUint64());
+}
+
 Variable* EventArrayElement(const Expr* expr, SimContext& ctx, Arena& arena) {
   if (expr->kind != ExprKind::kSelect) return nullptr;
   if (const QueueObject* q = PropertyEventQueue(expr, ctx, arena)) {
     return QueueEventElement(*q, expr, ctx, arena);
   }
+  if (const auto kHeld = PropertyArrayEvent(expr, ctx, arena)) return *kHeld;
   std::string key;
   const Expr* root = nullptr;
   if (!EventElementKey(expr, ctx, arena, key, root)) return nullptr;

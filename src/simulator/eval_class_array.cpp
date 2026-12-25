@@ -15,9 +15,11 @@
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "common/types.h"
+#include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
 #include "simulator/class_object.h"
 #include "simulator/class_specialization.h"
+#include "simulator/dyn_struct_member.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_array_internal.h"
@@ -421,11 +423,27 @@ bool ResolveClassArray(const Expr* base, SimContext& ctx, Arena& arena,
   return true;
 }
 
+static Logic4Vec NewEventElement(SimContext& ctx, Arena& arena) {
+  return MakeLogic4VecVal(arena, kEventMemberHandleWidth, NewMemberEvent(ctx));
+}
+
+void StartElementsAsEvents(const ClassArrayRef& ref, SimContext& ctx,
+                           Arena& arena) {
+  std::vector<ClassArrayLeaf> leaves;
+  CollectLeaves(ref, "", leaves);
+  for (const ClassArrayLeaf& leaf : leaves) {
+    StoreClassArrayElement(leaf.ref, leaf.index, NewEventElement(ctx, arena),
+                           ctx, arena);
+  }
+}
+
 void ResizeClassArray(const ClassArrayRef& ref, uint32_t size, SimContext& ctx,
                       Arena& arena) {
   for (uint32_t i = 0; i < size; ++i) {
     SetSlot(ref, ClassArrayRefElementKey(ref, i),
-            ElementDefault(*ref.prop, arena), ctx);
+            ref.prop->holds_events ? NewEventElement(ctx, arena)
+                                   : ElementDefault(*ref.prop, arena),
+            ctx);
   }
   SetSlot(ref, ClassArraySizeKey(HeldPath(ref)),
           MakeLogic4VecVal(arena, 32, size), ctx);

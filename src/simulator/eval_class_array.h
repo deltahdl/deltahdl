@@ -61,6 +61,9 @@ bool ClassArrayDimensionDescends(const ClassArrayRef& ref);
 uint32_t ClassArraySize(const ClassObject* obj, const ClassTypeInfo* level,
                         const ClassTypeInfo::PropertyInfo& prop);
 
+void StartElementsAsEvents(const ClassArrayRef& ref, SimContext& ctx,
+                           Arena& arena);
+
 void ResizeClassArray(const ClassArrayRef& ref, uint32_t size, SimContext& ctx,
                       Arena& arena);
 

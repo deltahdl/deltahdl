@@ -532,4 +532,50 @@ TEST(EventTriggerSimulator, ANonblockingTriggerWaitsForItsOwnInstancesEvent) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(NamedEventSim, AnElementOfAClassesEventArrayWakesItsWaiter) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class C;\n"
+          "  event ca [1:3]; event cm [0:1][3:5]; event cd [];\n"
+          "  static event sa [-1:1]; static event sm [0:1][3:5];\n"
+          "  event fq [2][$];\n"
+          "  function new(); cd = new[1]; cd = new[2](cd); endfunction\n"
+          "  task hold(); @(ca[3]); $display(\"own %0t\", $time); endtask\n"
+          "  function void wake(); -> ca[3]; endfunction\n"
+          "endclass\n"
+          "module t;\n"
+          "  C c = new, other = new;\n"
+          "  event x;\n"
+          "  logic [1:0] none;\n"
+          "  int far = 7;\n"
+          "  initial begin @(c.ca[2]); $display(\"ca %0t\", $time); end\n"
+          "  initial begin @(c.cm[1][4]); $display(\"cm %0t\", $time); end\n"
+          "  initial begin @(c.cd[0]); $display(\"c0 %0t\", $time); end\n"
+          "  initial begin @(c.cd[1]); $display(\"c1 %0t\", $time); end\n"
+          "  initial begin @(C::sa[-1]); $display(\"sa %0t\", $time); end\n"
+          "  initial begin @(C::sm[1][4]); $display(\"sm %0t\", $time); end\n"
+          "  initial begin #1 @(c.fq[1][0]); $display(\"fq %0t\", $time); "
+          "end\n"
+          "  initial c.hold();\n"
+          "  initial begin\n"
+          "    c.fq[1].push_back(x);\n"
+          "    #1 -> other.ca[2]; -> c.ca[1]; -> c.ca[none]; -> c.ca[far];\n"
+          "    -> other.cm[1][4]; -> c.cm[0][4]; -> other.cd[1];\n"
+          "    -> c.sa[1]; -> c.sm[1][3];\n"
+          "    #1 -> c.ca[2];\n"
+          "    #1 -> c.cm[1][4];\n"
+          "    #1 -> c.cd[1];\n"
+          "    #1 -> c.cd[0];\n"
+          "    #1 -> other.sa[-1];\n"
+          "    #1 -> c.sm[1][4];\n"
+          "    #1 c.wake();\n"
+          "    #1 -> x;\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "ca 2\ncm 3\nc1 4\nc0 5\nsa 6\nsm 7\nown 8\nfq 9\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

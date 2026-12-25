@@ -141,6 +141,9 @@ static bool TryInitStaticArray(ClassTypeInfo* info,
 static void InitStaticProperty(ClassTypeInfo* info,
                                const ClassTypeInfo::PropertyInfo& p,
                                SimContext& ctx, Arena& arena) {
+  if (p.holds_events) {
+    StartElementsAsEvents(ClassElementQueueRoot(nullptr, info, p), ctx, arena);
+  }
   if (TryInitStaticSyncProperty(info, p.name, p.init_expr, ctx)) return;
   if (InitClassElementQueues(ClassElementQueueRoot(nullptr, info, p),
                              p.init_expr, ctx, arena) ||
@@ -625,11 +628,25 @@ static void ShapeElementQueueTemplate(const ClassTypeInfo* info,
   const DataType& element = ClassDeclaredType(member->data_type, info, ctx);
   ShapePackedElements(&element, shaped, ctx, arena);
   shaped->element_kind = DeclaredElementKind(element, ctx);
+  shaped->holds_events = element.kind == DataTypeKind::kEvent;
+  if (shaped->holds_events) shaped->elem_width = kEventMemberHandleWidth;
   if (shaped->element_array_size > 0)
     shaped->element_subject = ClassElementSubject(
         member->data_type, info, shaped->elem_width, shaped->is_signed, ctx);
   ctx.PopMethodClass();
   prop->element_queue = shaped;
+}
+
+static void KeepElementEvents(const ClassMember& member,
+                              ClassTypeInfo::PropertyInfo* prop) {
+  if (member.data_type.kind != DataTypeKind::kEvent ||
+      prop->element_queue != nullptr ||
+      (!prop->IsArray() && prop->dim_sizes.empty())) {
+    return;
+  }
+  prop->holds_events = true;
+  prop->width = kEventMemberHandleWidth;
+  prop->width_is_declared = true;
 }
 
 void ShapeArrayProperties(ClassTypeInfo* info, const ClassDecl* cls,
@@ -644,6 +661,7 @@ void ShapeArrayProperties(ClassTypeInfo* info, const ClassDecl* cls,
       continue;
     }
     ShapeArrayProperty(prop, kDims, scope, ctx, arena);
+    KeepElementEvents(*member, prop);
     ShapeElementQueueTemplate(info, prop, member, ctx, arena);
   }
 }

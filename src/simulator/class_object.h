@@ -75,6 +75,7 @@ struct ClassTypeInfo {
     const QueueObject* queue_shape = nullptr;
     const AssocArrayObject* assoc_shape = nullptr;
     bool is_unpacked_array = false;
+    bool holds_events = false;
     const DataType* ranged_by_its_value = nullptr;
 
     bool IsArray() const { return array_size > 0 || is_dynamic; }
