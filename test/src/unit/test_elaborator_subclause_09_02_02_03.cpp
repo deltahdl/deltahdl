@@ -165,6 +165,19 @@ TEST(AlwaysLatchElaboration, EventControlInAlwaysLatchErrors) {
       "always_latch shall not have an explicit event control", 3, "9.2.2.3"));
 }
 
+TEST(AlwaysLatchElaboration, AnImplicitEventListInAlwaysLatchErrors) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  logic en, d, q;\n"
+      "  always_latch @* if (en) q = d;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "always_latch shall not have an explicit event control", 3, "9.2.2.3"));
+}
+
 TEST(AlwaysLatchElaboration, UnconditionalAssignWarnsNotLatched) {
   ElabFixture f;
   auto* design = ElaborateSrc(

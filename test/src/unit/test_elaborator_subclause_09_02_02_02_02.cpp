@@ -156,6 +156,23 @@ TEST(AlwaysCombVsAlwaysStar, EventControlInAlwaysCombErrors) {
       "always_comb shall not have an explicit event control", 3, "9.2.2.2.2"));
 }
 
+TEST(AlwaysCombVsAlwaysStar, AnImplicitEventListInAlwaysCombErrors) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  logic a, b, c;\n"
+      "  always_comb @* a = c;\n"
+      "  always_comb @(*) b = c;\n"
+      "endmodule\n",
+      f);
+  for (uint32_t line : {3U, 4U}) {
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(),
+                      "always_comb shall not have an explicit event control",
+                      line, "9.2.2.2.2"));
+  }
+}
+
 TEST(AlwaysCombVsAlwaysStar, EmbeddedEventControlInAlwaysCombErrors) {
   ElabFixture f;
   ElaborateSrc(
