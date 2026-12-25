@@ -546,7 +546,7 @@ bool Lowerer::LowerArrayPortBinding(const RtlirModuleInst& inst,
   }
   const std::optional<UnpackedDimShape> kConnShape = ShapeWhereInstanceStands(
       inst, binding.connection, inst_prefix_, ctx_, arena_);
-  if (!kConnShape || kConnShape->size != port_shape.size) return false;
+  if (!kConnShape) return false;
   if (binding.direction == Direction::kInout ||
       binding.direction == Direction::kRef) {
     if (binding.connection->kind == ExprKind::kIdentifier) {
