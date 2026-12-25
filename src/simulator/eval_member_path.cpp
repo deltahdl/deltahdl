@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -79,10 +80,21 @@ static std::string StorageKeyOfLayout(const std::string& key, SimContext& ctx) {
   return std::string(info->type_name);
 }
 
+static size_t ElementIndicesAt(std::string_view name) {
+  if (!name.ends_with(']')) return std::string_view::npos;
+  return name.find('[', name.rfind('.') + 1);
+}
+
 std::string TagKeyOfName(std::string_view name, SimContext& ctx) {
+  const size_t kIndices = ElementIndicesAt(name);
+  if (kIndices != std::string_view::npos) {
+    return TagKeyOfName(name.substr(0, kIndices), ctx) +
+           std::string(name.substr(kIndices));
+  }
+  if (const Variable* local = ctx.FindLocalVariable(name))
+    return std::format("%{}", static_cast<const void*>(local));
   const std::string kEnclosing = ctx.EnclosingScopeKey(name);
   if (!kEnclosing.empty()) return StorageKeyOfLayout(kEnclosing, ctx);
-  if (ctx.FindLocalVariable(name) != nullptr) return std::string(name);
   std::string prefixed = ctx.ActiveInstancePrefix() + std::string(name);
   if (ctx.GetVariableStructType(prefixed) != nullptr)
     return StorageKeyOfLayout(prefixed, ctx);

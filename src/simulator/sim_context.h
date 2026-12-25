@@ -590,7 +590,7 @@ class SimContext : public DeclaredNameTables,
   std::unordered_map<std::string_view, AssocArrayObject*> assoc_arrays_;
   std::vector<QueueObject*> dyn_member_queues_ = {nullptr};
   std::vector<AssocArrayObject*> assoc_members_ = {nullptr};
-  std::unordered_map<std::string_view, std::string> var_tags_;
+  std::map<std::string, std::string, std::less<>> var_tags_;
   std::unordered_map<std::string_view, SemaphoreObject*> semaphores_;
   std::unordered_map<std::string_view, MailboxObject*> mailboxes_;
   std::unordered_map<std::string_view, uint64_t> event_triggered_;

@@ -248,7 +248,7 @@ void SimContext::SetVariableTag(std::string_view var_name,
     obj->property_tags[std::string(path)] = std::string(tag);
     return;
   }
-  var_tags_[var_name] = std::string(tag);
+  var_tags_.insert_or_assign(std::string(var_name), std::string(tag));
 }
 
 std::string_view SimContext::GetVariableTag(std::string_view var_name) const {

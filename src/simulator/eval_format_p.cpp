@@ -224,12 +224,6 @@ static std::string FormatArrayDimForP(const std::string& prefix,
   return out + "}";
 }
 
-static std::string FixedElementTagKey(const std::string& name,
-                                      SimContext& ctx) {
-  const size_t kIndices = name.find('[');
-  return TagKeyOfName(name.substr(0, kIndices), ctx) + name.substr(kIndices);
-}
-
 static std::string FormatFixedLevelForP(const std::string& name,
                                         const ArrayInfo& ai, size_t depth,
                                         const ElementTypeForP& type,
@@ -242,7 +236,7 @@ static std::string FormatFixedLevelForP(const std::string& name,
   const Logic4Vec kValue =
       var != nullptr ? var->value
                      : MakeLogic4VecVal(ctx.GetArena(), ai.elem_width, 0);
-  return FormatAggElemForP(kValue, type, FixedElementTagKey(name, ctx), ctx);
+  return FormatAggElemForP(kValue, type, TagKeyOfName(name, ctx), ctx);
 }
 
 static std::optional<std::string> BuildFormatPArray(std::string_view name,

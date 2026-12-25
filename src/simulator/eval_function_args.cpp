@@ -415,10 +415,9 @@ static bool TryBindRefFormal(const ModuleItem* func, const FunctionArg& param,
   return true;
 }
 
-static std::string ActualTag(const FunctionArg& param, const ActualArgRef& ref,
-                             SimContext& ctx) {
+static std::string ActualTag(const ActualArgRef& ref, SimContext& ctx) {
   const Expr* actual = ref.expr;
-  if (actual == nullptr || param.direction == Direction::kOutput) return {};
+  if (actual == nullptr) return {};
   if (actual->kind != ExprKind::kIdentifier) return std::string(ref.result_tag);
   CalleeScopeAside aside(ctx);
   std::string key = TagKeyOfName(DeclaredKindsKey(actual), ctx);
@@ -447,8 +446,8 @@ static void RegisterValueArgStructType(const FunctionArg& param,
     return;
   }
   const StructTypeInfo* layout = ctx.GetVariableStructType(param.name);
-  if (!layout->is_union) return;
-  ctx.SetVariableTag(param.name, ActualTag(param, ref, ctx));
+  if (!layout->is_union || param.direction == Direction::kOutput) return;
+  ctx.SetVariableTag(TagKeyOfName(param.name, ctx), ActualTag(ref, ctx));
 }
 
 static bool TryReuseStaticFormal(const FunctionArg& param,

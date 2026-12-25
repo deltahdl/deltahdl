@@ -247,6 +247,24 @@ TEST(AssignmentPatternFormat, AChandlePrintsNullOnlyWhileItIsNull) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(AssignmentPatternFormat, APropertyOfAHandleInAStructurePrintsItsValue) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C;\n"
+                       "    int v = 5;\n"
+                       "  endclass\n"
+                       "  struct { int n; C h; } s;\n"
+                       "  initial begin\n"
+                       "    s.n = 3;\n"
+                       "    s.h = new;\n"
+                       "    $display(\"%p %p\", s.n, s.h.v);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "3 5\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 TEST(AssignmentPatternFormat, IndexLocatorsPrintIndicesNotElements) {
   SimFixture f;
   EXPECT_EQ(

@@ -65,7 +65,7 @@ static void AddVariableStorage(const Expr* expr, SimContext& ctx, Arena& arena,
     subject.tag_key = TagKeyOfName(expr->text, ctx);
   } else if (expr->kind == ExprKind::kSelect) {
     if (ElementTagKey(expr, ctx, arena, subject.tag_key)) {
-      subject.layout = StructLayoutOfName(subject.tag_key, ctx);
+      subject.layout = StructLayoutOfName(expr->base->text, ctx);
     }
   } else if (expr->kind == ExprKind::kMemberAccess) {
     subject.field = MemberOfPath(expr, ctx);
@@ -199,10 +199,10 @@ void InstallPatternBindings(const std::vector<PatternBinding>& bindings,
       TypeBoundVariable(binding.name, *binding.field, *var, ctx);
     }
     if (!binding.tag_key.empty()) {
-      CopyTagChain(binding.tag_key, std::string(binding.name), binding.layout,
-                   ctx, ctx.GetArena());
+      CopyTagChain(binding.tag_key, TagKeyOfName(binding.name, ctx),
+                   binding.layout, ctx, ctx.GetArena());
     } else if (!binding.tag.empty()) {
-      ctx.SetVariableTag(binding.name, binding.tag);
+      ctx.SetVariableTag(TagKeyOfName(binding.name, ctx), binding.tag);
     }
   }
 }

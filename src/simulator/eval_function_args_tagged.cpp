@@ -9,6 +9,7 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
 #include "simulator/declared_class_key.h"
+#include "simulator/eval_expr_internal.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
@@ -78,7 +79,7 @@ bool TryBindTaggedActual(const FunctionArg& param, const Expr* actual,
   std::string_view key = FormalLayoutKey(param, ctx);
   if (key.empty()) return false;
   ctx.SetVariableStructType(param.name, key);
-  ctx.SetVariableTag(param.name, actual->rhs->text);
+  ctx.SetVariableTag(TagKeyOfName(param.name, ctx), actual->rhs->text);
   return true;
 }
 

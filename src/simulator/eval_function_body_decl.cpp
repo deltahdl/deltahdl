@@ -15,6 +15,7 @@
 #include "simulator/covergroup_instance.h"
 #include "simulator/declared_class_key.h"
 #include "simulator/eval_array_class_assoc.h"
+#include "simulator/eval_expr_internal.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
@@ -91,7 +92,7 @@ static void BindLocalAggregateLayout(std::string_view name,
                                      SimContext& ctx) {
   if (!BindLocalLayout(name, type, ctx)) return;
   if (init != nullptr && init->kind == ExprKind::kTagged) {
-    ctx.SetVariableTag(name, init->rhs->text);
+    ctx.SetVariableTag(TagKeyOfName(name, ctx), init->rhs->text);
   }
 }
 
