@@ -154,6 +154,21 @@ TEST(InheritanceElaboration, CycleReachedFromOutsideReportsItsOwnClass) {
                              "class 'C' inherits from itself", 1, "8.13"));
 }
 
+TEST(InheritanceElaboration, ASuperParameterOnACycleOfBasesIsLookedUpOnce) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class A extends B;\n"
+      "endclass\n"
+      "class B extends A;\n"
+      "  localparam int Q = super.P;\n"
+      "endclass\n"
+      "module t;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "class 'A' inherits from itself", 1, "8.13"));
+}
+
 TEST(InheritanceElaboration, NestedClassExtendingItselfError) {
   ElabFixture f;
   ElaborateSrc(

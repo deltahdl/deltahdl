@@ -439,6 +439,18 @@ TEST(ClassConstraintElaboration,
 }
 
 TEST(ClassConstraintElaboration,
+     APropertyOfAUserWeakReferenceClassNeedsNoTypeParameter) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  class weak_reference; int v; endclass\n"
+      "  class C; weak_reference w; endclass\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassConstraintElaboration,
      WeakReferenceToAPackageTypeIsReportedUnlessItNamesAClass) {
   ElabFixture f;
   ElaborateSrc(

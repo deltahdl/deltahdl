@@ -352,9 +352,8 @@ static const ClassDecl* BaseOf(const ClassDecl* cls,
 static std::string_view SuperParamKind(const ClassDecl* cls,
                                        std::string_view name,
                                        const CompilationUnit* unit) {
-  std::unordered_set<const ClassDecl*> seen;
-  for (const ClassDecl* base = BaseOf(cls, unit);
-       base && seen.insert(base).second; base = BaseOf(base, unit)) {
+  for (const ClassDecl* base = BaseOf(cls, unit); base != nullptr;
+       base = BaseOf(base, unit)) {
     std::string_view kind = ParamKindIn(base, name);
     if (!kind.empty()) return kind;
   }
