@@ -274,11 +274,14 @@ TEST(RandseqValuePassingParse, RegSignedVectorReturnTypeCaptured) {
 }
 
 TEST(RandseqValuePassingParse, BareSigningReturnTypeIsRejected) {
-  auto r = ParseProductionReturnType("", "signed [7:0]");
-  EXPECT_TRUE(ReportedError(r.diags,
-                            "a randsequence production return type shall be a "
-                            "data type or 'void'",
-                            5, "18.17"));
+  for (const char* type : {"signed [7:0]", "signed", "unsigned"}) {
+    auto r = ParseProductionReturnType("", type);
+    EXPECT_TRUE(ReportedError(r.diags,
+                              "a randsequence production return type shall be "
+                              "a data type or 'void'",
+                              5, "18.17"))
+        << type;
+  }
 }
 
 TEST(RandseqValuePassingParse, BarePackedDimensionReturnTypeIsRejected) {

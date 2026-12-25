@@ -208,6 +208,31 @@ TEST(RandseqBaseParse, TypeNameBeforeProductionIdentifierIsNotTheName) {
   EXPECT_EQ(FindProd(stmt, "word"), nullptr);
 }
 
+TEST(RandseqBaseParse, AProductionMayTakeTheNameOfAType) {
+  auto r = Parse(
+      "module m;\n"
+      "  typedef int word;\n"
+      "  typedef byte octet;\n"
+      "  initial begin\n"
+      "    randsequence(main)\n"
+      "      main : word(3) octet ;\n"
+      "      word (int n) : { $display(n); } ;\n"
+      "      octet : { ; } ;\n"
+      "    endsequence\n"
+      "  end\n"
+      "endmodule\n");
+  EXPECT_FALSE(r.has_errors);
+  const auto* stmt = RandseqStmt(r);
+  ASSERT_NE(stmt, nullptr);
+  const auto* word = FindProd(stmt, "word");
+  ASSERT_NE(word, nullptr);
+  EXPECT_FALSE(word->has_return_type);
+  EXPECT_EQ(word->ports.size(), 1U);
+  const auto* octet = FindProd(stmt, "octet");
+  ASSERT_NE(octet, nullptr);
+  EXPECT_FALSE(octet->has_return_type);
+}
+
 TEST(RandseqBaseParse, ProductionItemCarriesTheLineOfTheNameItUses) {
   auto r = Parse(
       "module m;\n"

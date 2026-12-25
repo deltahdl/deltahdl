@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <format>
 #include <string>
 
 #include "fixture_parser.h"
@@ -720,6 +721,59 @@ TEST(RandsequenceSyntaxParsing, ARuleHoldsAProductionAndOneWeight) {
       ReportedError(r.diags, "expected identifier, got ';'", 4, "18.17"));
   EXPECT_TRUE(ReportedError(r.diags, "expected ';', got ':'", 7, "18.17"));
   EXPECT_FALSE(ReportedError(r.diags, "expected ';', got ':'", 11, "18.17"));
+}
+
+TEST(RandsequenceSyntaxParsing, AColonAloneOpensNoWeight) {
+  auto r = Parse(
+      "module m;\n"
+      "  initial randsequence (main)\n"
+      "    main : b : 2;\n"
+      "    b : {};\n"
+      "  endsequence\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(r.diags, "expected ';', got ':'", 3, "18.17"));
+}
+
+TEST(RandsequenceSyntaxParsing, ACaseFollowsAnotherProductionOfItsList) {
+  auto r = Parse(
+      "module m;\n"
+      "  initial begin\n"
+      "    randsequence(main)\n"
+      "      main : a case (1) 1 : b; endcase a;\n"
+      "      a : {};\n"
+      "      b : {};\n"
+      "    endsequence\n"
+      "  end\n"
+      "endmodule\n");
+  EXPECT_FALSE(r.has_errors);
+  const auto* stmt = FirstInitialStmt(r);
+  ASSERT_NE(stmt, nullptr);
+  ASSERT_EQ(stmt->rs_productions.size(), 3U);
+  ASSERT_EQ(stmt->rs_productions[0].rules.size(), 1U);
+  const auto& prods = stmt->rs_productions[0].rules[0].prods;
+  ASSERT_EQ(prods.size(), 3U);
+  EXPECT_EQ(prods[0].kind, RsProdKind::kItem);
+  EXPECT_EQ(prods[1].kind, RsProdKind::kCase);
+  EXPECT_EQ(prods[2].kind, RsProdKind::kItem);
+}
+
+TEST(RandsequenceSyntaxParsing, AStatementTheSourceEndsWithinIsReported) {
+  struct Case {
+    const char* text;
+    const char* message;
+    const char* subclause;
+  };
+  const Case kCases[] = {
+      {"main : { ;", "expected '}', got EOF", "18.17"},
+      {"main : case (1) 1 : a;", "expected 'endcase', got EOF", "18.17.3"},
+      {"main : a", "expected ';', got EOF", "18.17"},
+      {"main : a;", "expected 'endsequence', got EOF", "18.17"},
+  };
+  for (const auto& c : kCases) {
+    auto r = Parse(std::format(
+        "module m;\n  initial randsequence (main)\n    {}", c.text));
+    EXPECT_TRUE(ReportedError(r.diags, c.message, 3, c.subclause)) << c.text;
+  }
 }
 
 TEST(RandsequenceSyntaxParsing, RandWithoutJoinOpensNoProductionList) {
