@@ -1,10 +1,12 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "parser/ast_expr.h"
 #include "simulator/operand_type.h"
 
@@ -442,6 +444,64 @@ TEST(ElementNewSim, AnElementOfARowIsGivenANewObject) {
       "  end\n"
       "endmodule\n",
       "11 44 33 22 55 -1 66\n");
+}
+
+TEST(ElementNewSim, AnObjectIsMadeThoughNoElementTakesIt) {
+  ExpectNumbered(
+      "class H;\n"
+      "  C a [2];\n"
+      "  C m [int];\n"
+      "endclass\n"
+      "module t;\n"
+      "  H h = new;\n"
+      "  C a [2], d [], q [$], m [int];\n"
+      "  integer i = 5, x;\n"
+      "  int calls;\n"
+      "  function automatic int called(); calls++; return calls; endfunction\n"
+      "  initial begin\n"
+      "    h.a[i] = new(called()); h.a[x] = new;\n"
+      "    $display(\"%0d %0d %0d %0d\", C::made, calls, h.a[0] == null,\n"
+      "             h.a[1] == null);\n"
+      "    h.m[x] = new; m[x] = new(called());\n"
+      "    $display(\"%0d %0d %0d %0d\", C::made, calls, h.m.num(), m.num());\n"
+      "    a[i] = new; a[x] = new; d[0] = new; q[i] = new;\n"
+      "    $display(\"%0d %0d %0d %0d %0d\", C::made, a[0] == null,\n"
+      "             a[1] == null, d.size(), q.size());\n"
+      "  end\n"
+      "endmodule\n",
+      "2 1 1 1\n"
+      "4 2 0 0\n"
+      "8 1 1 0 0\n");
+}
+
+TEST(ElementNewSim, AnObjectGivenToAnUnknownKeyIsWarnedOf) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C; endclass\n"
+                       "  class H; C m [int]; endclass\n"
+                       "  H h = new;\n"
+                       "  C m [int];\n"
+                       "  integer x;\n"
+                       "  initial begin\n"
+                       "    m[x] = new;\n"
+                       "    h.m[x] = new;\n"
+                       "    x = 3;\n"
+                       "    m[x] = new;\n"
+                       "    $display(\"%0d %0d\", m.num(), h.m.num());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 0\n");
+  for (uint32_t line : {8U, 9U}) {
+    EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
+                                "associative array index contains x/z", line,
+                                "7.8.6"))
+        << line;
+  }
+  EXPECT_FALSE(ReportedWarning(f.diag.Diagnostics(),
+                               "associative array index contains x/z", 11,
+                               "7.8.6"));
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 TEST(ConstructorResult, NewDeclaresNoReturnType) {

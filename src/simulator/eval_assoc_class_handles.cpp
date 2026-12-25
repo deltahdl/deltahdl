@@ -7,6 +7,7 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
 #include "simulator/class_object.h"
+#include "simulator/element_queue_select.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_class_array_handles.h"
 #include "simulator/eval_class_sync.h"
@@ -15,6 +16,7 @@
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
+#include "simulator/written_queue.h"
 
 namespace delta {
 
@@ -85,8 +87,13 @@ bool TryAssocElementNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
       HandleArrayOfSelect(lhs, ctx, arena, class_type, &owner);
   if (aa == nullptr || aa->elements_are_queues) return false;
   Logic4Vec idx = EvalExpr(lhs->index, ctx, arena);
-  if (!aa->is_string_key && HasUnknownBits(idx)) return true;
   Logic4Vec handle = ConstructElementObject(rhs, class_type, ctx, arena);
+  if (!aa->is_string_key && HasUnknownBits(idx)) {
+    WarnWriteIgnored(
+        {.index = lhs->index, .kind = IndexedKind::kAssoc, .unknown = true},
+        ctx);
+    return true;
+  }
   StoreElement(aa, idx, handle);
   AnnounceAssocChange({.base = lhs->base, .array = aa, .owner = owner}, ctx);
   return true;

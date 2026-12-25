@@ -131,10 +131,10 @@ bool TryClassArrayElementNewAssign(const Stmt* stmt, SimContext& ctx,
   std::string_view class_key = ElementClassKey(ref, ctx);
   if (class_key.empty()) return false;
   Logic4Vec idx_val = EvalExpr(lhs->index, ctx, arena);
+  Logic4Vec handle = ConstructElementObject(stmt->rhs, class_key, ctx, arena);
   if (HasUnknownBits(idx_val)) return true;
   int64_t index = SelectBoundValue(idx_val);
   if (!ref.Holds(index)) return true;
-  Logic4Vec handle = ConstructElementObject(stmt->rhs, class_key, ctx, arena);
   ref.obj->SetProperty(ClassArrayRefElementKey(ref, index), handle);
   ctx.NotifyClassHandleWatchers(ref.obj->handle);
   return true;
