@@ -297,7 +297,8 @@ def test_a_standard_with_no_index_here_is_not_said_to_lack_the_clause(
             "§26.3: a name is declared.",
             ["cites §26.3, which has not been shown", "opens a line with a clause as its label"],
         ),
-        ("See §6.18. A name shall be declared, and deltahdl rejects this one.", []),
+        ("See §6.18.", []),
+        ("A name shall be declared, and deltahdl rejects this one.", []),
     ],
 )
 def test_a_text_is_read_for_unread_clauses_and_for_clauses_set_as_labels(
