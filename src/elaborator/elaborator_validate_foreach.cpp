@@ -48,7 +48,6 @@ static std::string_view ForeachArrayName(const Expr* e) {
 }
 
 static bool IsIncDecExpr(const Expr* e) {
-  if (!e) return false;
   if (e->kind != ExprKind::kUnary && e->kind != ExprKind::kPostfixUnary)
     return false;
   return e->op == TokenKind::kPlusPlus || e->op == TokenKind::kMinusMinus;
@@ -210,7 +209,7 @@ static void CheckOneForeachStmt(const Stmt* s, const ForeachArrays& arrays,
   for (auto v : s->foreach_vars) {
     if (v.empty()) continue;
     named_vars.insert(v);
-    if (!arr_name.empty() && v == arr_name) {
+    if (v == arr_name) {
       ctx.diag.Error(s->range.start,
                      std::format("foreach loop variable '{}' may not have the "
                                  "same name as the array it iterates over",

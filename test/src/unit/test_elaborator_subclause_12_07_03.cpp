@@ -682,6 +682,8 @@ TEST(LoopStatementElaboration, ForeachLoopVarWrittenInsideAnExpressionIsError) {
       "  initial foreach (a[i]) begin\n"
       "    x = i++;\n"
       "    x = (i += 1);\n"
+      "    if ((i = 3)) x = 0;\n"
+      "    if ((x = i)) x = 0;\n"
       "  end\n"
       "endmodule\n",
       f);
@@ -689,6 +691,8 @@ TEST(LoopStatementElaboration, ForeachLoopVarWrittenInsideAnExpressionIsError) {
       "foreach loop variable 'i' is read-only and cannot be assigned";
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), msg, 4, "12.7.3"));
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), msg, 5, "12.7.3"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), msg, 6, "12.7.3"));
+  EXPECT_EQ(f.diag.ErrorCount(), 3u) << ErrorsOf(f.diag.Diagnostics());
 }
 
 TEST(LoopStatementElaboration, ForeachLoopVarIncrementStatementReportedOnce) {
@@ -745,6 +749,41 @@ TEST(LoopStatementElaboration, ForeachLoopVarPassedToAReadingFormalOk) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
+}
+
+TEST(LoopStatementElaboration, AWritingFormalLeftToItsDefaultWritesNoLoopVar) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  int a [4]; int g;\n"
+      "  task automatic t(input int v, output int o = g); o = v; endtask\n"
+      "  initial foreach (a[i]) begin\n"
+      "    t(i);\n"
+      "    t(i, );\n"
+      "    t(i, g);\n"
+      "    t(g, i);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "foreach loop variable 'i' is read-only and cannot be assigned", 8,
+      "12.7.3"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u) << ErrorsOf(f.diag.Diagnostics());
+}
+
+TEST(LoopStatementElaboration, AForeachMayNameNoLoopVariable) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  int a [4]; int b [2][3]; int n;\n"
+      "  initial begin\n"
+      "    foreach (a[]) n = 1;\n"
+      "    foreach (b[,]) n = 2;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
 }
 
 TEST(LoopStatementElaboration, ForeachVarsAreCountedAgainstTheUnitsArray) {
