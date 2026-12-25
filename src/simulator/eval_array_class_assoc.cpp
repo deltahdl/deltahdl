@@ -18,6 +18,7 @@
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
 #include "parser/ast_type.h"
+#include "simulator/array_value_receiver.h"
 #include "simulator/assoc_element.h"
 #include "simulator/class_object.h"
 #include "simulator/class_specialization.h"
@@ -192,6 +193,21 @@ ClassObject* HandleSideObject(const Expr* side, SimContext& ctx, Arena& arena) {
   if (kMayHoldAValue && DeclaredClassOfHandle(side, ctx) == nullptr)
     return nullptr;
   if (NamesTheRunningObject(side)) return ctx.CurrentThis();
+  return ctx.GetClassObject(EvalExpr(side, ctx, arena).ToUint64());
+}
+
+static bool HoldsAStructure(const Expr* side, SimContext& ctx) {
+  const bool kHasLayout = StructLayoutOfOperand(side, ctx) != nullptr ||
+                          ContainerElementLayout(side, ctx) != nullptr;
+  return kHasLayout && DeclaredClassOfHandle(side, ctx) == nullptr;
+}
+
+ClassObject* ObjectHoldingMember(const Expr* side, SimContext& ctx,
+                                 Arena& arena) {
+  if (NamesTheRunningObject(side)) return ctx.CurrentThis();
+  if (NamesAnInstance(side, ctx) || IsUnnamedArray(side, ctx) ||
+      HoldsAStructure(side, ctx))
+    return nullptr;
   return ctx.GetClassObject(EvalExpr(side, ctx, arena).ToUint64());
 }
 

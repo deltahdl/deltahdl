@@ -403,9 +403,7 @@ bool RefPropertyTarget(const Expr* actual, SimContext& ctx, Arena& arena,
       actual->rhs->kind != ExprKind::kIdentifier) {
     return false;
   }
-  obj = NamesTheRunningObject(actual->lhs)
-            ? ctx.CurrentThis()
-            : ctx.GetClassObject(EvalExpr(actual->lhs, ctx, arena).ToUint64());
+  obj = ObjectHoldingMember(actual->lhs, ctx, arena);
   if (obj == nullptr || obj->type == nullptr ||
       obj->type->StaticPropertyDeclarer(actual->rhs->text) != nullptr) {
     return false;

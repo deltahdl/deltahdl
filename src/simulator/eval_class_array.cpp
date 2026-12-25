@@ -17,7 +17,6 @@
 #include "common/types.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
-#include "simulator/array_value_receiver.h"
 #include "simulator/class_object.h"
 #include "simulator/class_specialization.h"
 #include "simulator/dyn_struct_member.h"
@@ -120,12 +119,6 @@ void SetSlot(const ClassArrayRef& ref, const std::string& key,
   }
   ref.obj->SetProperty(key, value);
   ctx.NotifyClassHandleWatchers(ref.obj->handle);
-}
-
-ClassObject* ArraySideObject(const Expr* side, SimContext& ctx, Arena& arena) {
-  if (NamesAnInstance(side, ctx) || IsUnnamedArray(side, ctx)) return nullptr;
-  if (NamesTheRunningObject(side)) return ctx.CurrentThis();
-  return ctx.GetClassObject(EvalExpr(side, ctx, arena).ToUint64());
 }
 
 Logic4Vec ElementDefault(const ClassTypeInfo::PropertyInfo& prop,
@@ -415,7 +408,7 @@ bool ResolveClassArray(const Expr* base, SimContext& ctx, Arena& arena,
   }
   if (base->is_scope_resolution)
     return ResolveScopedClassArray(base, ctx, arena, out);
-  ClassObject* obj = ArraySideObject(base->lhs, ctx, arena);
+  ClassObject* obj = ObjectHoldingMember(base->lhs, ctx, arena);
   if (obj == nullptr) return ResolveNullHandleClassArray(base, ctx, out);
   const ClassTypeInfo* type = ClassSearchedThrough(base, *obj, ctx);
   const auto* prop = FindClassArrayProperty(type, base->rhs->text);

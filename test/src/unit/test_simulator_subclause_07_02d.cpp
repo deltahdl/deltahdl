@@ -301,4 +301,92 @@ TEST(StructBuiltInMember, AClassNamedLikeAnOuterLetIsTheMembersType) {
             "3 8\n");
 }
 
+constexpr std::string_view kStructuresBesideAnObject =
+    "module t;\n"
+    "  typedef struct { int f[3]; int x; longint id; } s_t;\n"
+    "  typedef struct { int pad; s_t in; } w_t;\n"
+    "  class C; int f[3]; int x; endclass\n"
+    "  class H; s_t s; endclass\n"
+    "  s_t s, sa[2];\n"
+    "  w_t w;\n"
+    "  H h;\n"
+    "  C c;\n"
+    "  int r[3];\n"
+    "  int bad;\n";
+
+std::string RunBesideAnObject(std::string_view rest) {
+  return RunClean(std::string(kStructuresBesideAnObject) + std::string(rest));
+}
+
+TEST(StructureNumberedLikeAnObject, AnArrayMemberIsTheStructures) {
+  for (const std::string_view side : {"s", "w.in", "h.s", "sa[1]"}) {
+    EXPECT_EQ(RunBesideAnObject(std::format(
+                  "  initial begin\n"
+                  "    h = new; c = new; c.f = '{{7, 8, 9}};\n"
+                  "    for (int i = 1; i < 9; i++) begin\n"
+                  "      {0}.id = i;\n"
+                  "      {0}.f = '{{i, 2, 3}};\n"
+                  "      if ({0}.f[0] != i || c.f[0] != 7) bad++;\n"
+                  "    end\n"
+                  "    $display(\"%0d %0d %0d %0d %0d\", bad, {0}.f[0],\n"
+                  "             {0}.f[2], c.f[0], c.f[2]);\n"
+                  "  end\n"
+                  "endmodule\n",
+                  side)),
+              "0 8 3 7 9\n")
+        << side;
+  }
+}
+
+TEST(StructureNumberedLikeAnObject, EachAssignmentAndReadUsesTheStructure) {
+  EXPECT_EQ(RunBesideAnObject(
+                "  initial begin\n"
+                "    c = new; c.f = '{7, 8, 9};\n"
+                "    for (int i = 1; i < 9; i++) begin\n"
+                "      s.id = i;\n"
+                "      s.f <= '{4, 5, 6};\n"
+                "      #1 s.f[1] = i;\n"
+                "      r = s.f;\n"
+                "      if (r[0] != 4 || r[1] != i || c.f[1] != 8) bad++;\n"
+                "    end\n"
+                "    $display(\"%0d %0d %0d %0d %0d\", bad, r[1], s.f[2],\n"
+                "             c.f[0], c.f[1]);\n"
+                "  end\n"
+                "endmodule\n"),
+            "0 8 6 7 8\n");
+}
+
+TEST(StructureNumberedLikeAnObject, AMemberPassedByReferenceIsTheStructures) {
+  EXPECT_EQ(RunBesideAnObject("  function automatic void add(ref int v);\n"
+                              "    v = v + 5;\n"
+                              "  endfunction\n"
+                              "  initial begin\n"
+                              "    c = new; c.x = 3;\n"
+                              "    for (int i = 1; i < 9; i++) begin\n"
+                              "      s.id = i;\n"
+                              "      add(s.x);\n"
+                              "    end\n"
+                              "    $display(\"%0d %0d\", s.x, c.x);\n"
+                              "    add(c.x);\n"
+                              "    $display(\"%0d %0d\", s.x, c.x);\n"
+                              "  end\n"
+                              "endmodule\n"),
+            "40 3\n40 8\n");
+}
+
+TEST(StructureNumberedLikeAnObject, ALocalHandleHidingAStructureNamesAnObject) {
+  EXPECT_EQ(RunBesideAnObject("  task automatic fill();\n"
+                              "    C s;\n"
+                              "    s = c;\n"
+                              "    s.f = '{4, 5, 6};\n"
+                              "  endtask\n"
+                              "  initial begin\n"
+                              "    c = new; fill();\n"
+                              "    $display(\"%0d %0d %0d\", c.f[0], c.f[2],\n"
+                              "             s.f[0]);\n"
+                              "  end\n"
+                              "endmodule\n"),
+            "4 6 0\n");
+}
+
 }  // namespace
