@@ -12,11 +12,12 @@ metadata:
 
 An issue is closed by hand as soon as CI has shown the problem it holds solved, and not before. `.claude/scripts/judge_run.py` decides whether a run is clean, and the rules shown at `gh issue close` give the steps. This note holds what neither says:
 
-- A run that a later push cancelled closes nothing, whatever its finished jobs showed: the issue waits for the first whole run that holds its commits, whichever push started it. Nor does one that a failed job of its own cancelled while other jobs were still going, which `judge_run.py` calls CUT SHORT; when every other job had ended by then, the run counts as whole.
+- A failed job cancels its run on purpose, so a run `judge_run.py` calls CUT SHORT still settles issues. The log of each cancelled job says which files it had checked and what it had reported. An issue is closed when the run shows its problem solved and those logs show every file its commits touch checked without a report. A report in such a log is a failure although the verdict does not list it, and an issue with a file no log shows checked waits for the next run.
+- A run that a later push cancelled closes nothing: that push's run holds the same commits and is judged in its place.
 - Only its own problem holds an issue open. Work left once that problem is solved, such as the gaps a new gate reports, is another problem: it waits in the open issue that lists it, or is filed ([[finish-what-is-started]]). A closing condition in the body that names such work is cut when the issue is closed.
 - An open issue found with its problem already shown solved is closed then and there, its comment naming the commits that solved it and the run that showed it.
 - A red run whose every failure is on lines another open issue lists does not hold an issue whose own cases the run did check.
 - When a second push had to mend the run, the closing comment names the commits of both.
 - A closed issue whose test a later run shows failing is reopened, with a comment naming the run.
 
-**Why:** Nothing is built on this machine ([[verifying-through-ci]]), so a fix stays a prediction until CI has run it, and an issue closed earlier says a problem is solved while `main` still gets it wrong. An issue kept open for another problem's work misleads the other way ([[one-indivisible-problem-per-issue]]).
+**Why:** Nothing is built on this machine ([[verifying-through-ci]]), so a fix stays a prediction until CI has run it, and an issue closed earlier says a problem is solved while `main` still gets it wrong. Cancelling saves the time of jobs whose result cannot make the run green; it does not undo what the others found, and waiting for a run with no cancelled job left finished issues open. An issue kept open for another problem's work misleads the other way ([[one-indivisible-problem-per-issue]]).

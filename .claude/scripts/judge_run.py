@@ -820,10 +820,12 @@ def cut_short(sha: str, place: str, cancelled: Sequence[str]) -> int:
         f" {', '.join(sorted(cancelled))}"
     )
     say(
-        "Next: close no issue on these runs and begin no batch of gaps, since nothing shows that"
-        f" those jobs pass. While main is still at {sha}, start every job again with gh run rerun"
-        f" and the number of the run that lists them, and judge {sha} again: a lint, a definition"
-        " check and a build each go on from what they saved. What failed is under stops in"
+        "Next: jobs cancel their run on purpose, so read the log of each of these jobs. A report it"
+        " printed before the end is a failure, though no list here holds it, and is fixed first."
+        " Close each issue whose own problem the run shows solved and whose every file these logs"
+        " show checked without a report; one with a file no log shows checked waits for the"
+        f" run of the next push or, while main is still at {sha}, for gh run rerun. Begin no batch"
+        " of gaps until a run passes every other job. What failed is under stops in"
         f" {RECORD}."
     )
     return CUT_SHORT

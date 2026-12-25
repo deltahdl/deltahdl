@@ -581,17 +581,19 @@ def test_a_red_verdict_puts_every_other_job_before_the_gaps(
     assert (printed[-4].startswith(step), printed[-3:]) == (True, ending)
 
 
-def test_a_run_cut_short_closes_no_issue_and_starts_no_batch(
+def test_a_run_cut_short_sends_to_the_logs_and_starts_no_batch(
     judged: Callable[..., tuple[int, str]],
 ) -> None:
     printed = judged(
         (UNIT, "failure"), ("lint", "cancelled"), coverage=judge_run.Coverage(new=[GAP])
     )[1].splitlines()
     assert printed[-1] == (
-        "Next: close no issue on these runs and begin no batch of gaps, since nothing shows that"
-        f" those jobs pass. While main is still at {SHA}, start every job again with gh run rerun"
-        f" and the number of the run that lists them, and judge {SHA} again: a lint, a definition"
-        " check and a build each go on from what they saved. What failed is under stops in"
+        "Next: jobs cancel their run on purpose, so read the log of each of these jobs. A report it"
+        " printed before the end is a failure, though no list here holds it, and is fixed first."
+        " Close each issue whose own problem the run shows solved and whose every file these logs"
+        " show checked without a report; one with a file no log shows checked waits for the"
+        f" run of the next push or, while main is still at {SHA}, for gh run rerun. Begin no batch"
+        " of gaps until a run passes every other job. What failed is under stops in"
         " judge_run.json."
     )
 

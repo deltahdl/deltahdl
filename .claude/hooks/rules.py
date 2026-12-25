@@ -263,7 +263,9 @@ Before closing this issue:
 - .claude/scripts/judge_run.py has judged the runs of the push that finished it, or of a later \
 one that cancelled them: every job but assert-coverage-unit-tests and \
 assert-coverage-integration-tests passed, and neither of those two reports a gap the issue \
-lists or one on a line the issue's own commits added.
+lists or one on a line the issue's own commits added. A job that another one's failure cancelled \
+counts as passed for this issue when its log shows every file the issue's commits touch checked \
+without a report.
 - Every test the issue lists is in the tree at the pushed commit under its plain name, with no \
 DISABLED_ prefix.
 - Rewrite the body, ticking each case and saying what the fix did.
@@ -312,7 +314,8 @@ CI is running: judge_run.py is watching the last push. Nothing waits for it but 
 issues: tracing and writing fixes, edits, scripts, commits, issues and the next push all go on, \
 each under its own rules. A push made now makes GitHub cancel the unfinished run of each workflow \
 it starts, and the new run, which holds the older commits too, is the one that verifies them. An \
-issue is closed only on the verdict of a whole run that holds its commits. The notification of \
+issue is closed only once a run that holds its commits is judged, on the logs of the jobs a \
+failed job cancelled where there are any. The notification of \
 judge_run.py brings that, so never sleep or poll for it. A job other than \
 assert-coverage-unit-tests and assert-coverage-integration-tests that fails is worked as soon as \
 its watch tells of it, before the verdict: until its fix is pushed, a push with a commit that \
