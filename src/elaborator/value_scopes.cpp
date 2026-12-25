@@ -664,11 +664,11 @@ ScopedValue ValueScopes::ResolveNames(const DataType& type, std::size_t dims,
 
 ValueSymbol ValueScopes::FindQualified(const DataType& type,
                                        const NameScope& where) const {
-  const std::vector<std::string_view> names = NamesOnPath(type);
-  if (names.size() == 1) return Find(names[0], where);
-  ValueSymbol found = FindScoped(names[0], names[1], where);
-  for (std::size_t i = 2; i < names.size(); ++i) {
-    found = MemberOfClass(ClassOfSymbol(found), names[i]);
+  const std::vector<std::string_view> kNames = NamesOnPath(type);
+  if (kNames.size() == 1) return Find(kNames[0], where);
+  ValueSymbol found = FindScoped(kNames[0], kNames[1], where);
+  for (std::size_t i = 2; i < kNames.size(); ++i) {
+    found = MemberOfClass(ClassOfSymbol(found), kNames[i]);
   }
   return found;
 }
