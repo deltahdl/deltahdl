@@ -140,6 +140,9 @@ TEST(CheckerInitialContents, ADelayWithinAnAssignmentIsReportedAsTiming) {
   }
   const uint32_t kAtAnEvent = LineHolding(kSrc, "x = @(e1)");
   EXPECT_TRUE(ReportedError(diags, kOffList, kAtAnEvent, "17.5"));
+  EXPECT_TRUE(ReportedError(
+      diags, "checker variable 'x' cannot be assigned in an initial procedure",
+      kAtAnEvent, "17.7.1"));
   EXPECT_FALSE(ReportedError(diags, kTiming, kAtAnEvent, "17.5"));
   EXPECT_FALSE(ErrorOnLine(diags, LineHolding(kSrc, "n0:")));
 }
