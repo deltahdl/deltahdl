@@ -119,7 +119,7 @@ void AddUniqueKey(const std::string& key, std::vector<RandInfo>& rands,
     return;
   }
   const std::string kElements = key + "[";
-  for (const RandInfo& ri : rands) {
+  for (const RandInfo& ri : rc.joint != nullptr ? rc.joint->rands : rands) {
     if (ri.name.starts_with(kElements)) out.push_back(ri.name);
   }
 }

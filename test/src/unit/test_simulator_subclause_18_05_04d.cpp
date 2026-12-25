@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
@@ -267,6 +270,62 @@ TEST(UniquenessCases, MembersOfAnUnpackedStructureDiffer) {
                          "  constraint c { unique {s.a, s.b, x}; }\n",
                          "o.randomize()",
                          "o.s.a != o.s.b && o.s.a != o.x && o.s.b != o.x")),
+            "16\n");
+}
+
+const char* const kLeafAndMid =
+    "class Leaf;\n"
+    "  rand bit [1:0] a[2], m[2][2], v[];\n"
+    "  function new(); v = new[3]; endfunction\n"
+    "endclass\n"
+    "class Mid;\n"
+    "  rand Leaf g;\n"
+    "  function new(); g = new; endfunction\n"
+    "endclass\n";
+
+const char* const kHeldObjects =
+    "  rand Leaf h;\n"
+    "  rand Mid k;\n"
+    "  rand bit [1:0] x, b[2];\n"
+    "  function new(); h = new; k = new; endfunction\n";
+
+std::string RunHeldGroup(const std::string& constraint,
+                         const std::string& randomize,
+                         const std::string& holds) {
+  return RunSrc(kLeafAndMid +
+                Tries(kHeldObjects + constraint, randomize, holds));
+}
+
+TEST(UniquenessCases, AnArrayOfAContainedObjectAddsItsElements) {
+  const std::string kPairAndScalar =
+      "o.h.a[0] != o.h.a[1] && o.h.a[0] != o.x && o.h.a[1] != o.x";
+  const std::vector<std::pair<std::string, std::string>> kGroups = {
+      {"h.a, x", kPairAndScalar},
+      {"h.a, b",
+       "o.h.a[0] != o.h.a[1] && o.h.a[0] != o.b[0] && o.h.a[0] != o.b[1] && "
+       "o.h.a[1] != o.b[0] && o.h.a[1] != o.b[1] && o.b[0] != o.b[1]"},
+      {"h.v, x",
+       "o.h.v[0] != o.h.v[1] && o.h.v[0] != o.h.v[2] && "
+       "o.h.v[1] != o.h.v[2] && o.h.v[0] != o.x && o.h.v[1] != o.x && "
+       "o.h.v[2] != o.x"},
+      {"h.m[1], x",
+       "o.h.m[1][0] != o.h.m[1][1] && o.h.m[1][0] != o.x && "
+       "o.h.m[1][1] != o.x"},
+      {"k.g.a, x",
+       "o.k.g.a[0] != o.k.g.a[1] && o.k.g.a[0] != o.x && "
+       "o.k.g.a[1] != o.x"},
+  };
+  for (const auto& [members, holds] : kGroups) {
+    const std::string kUnique = std::format("{{ unique {{{}}}; }}", members);
+    EXPECT_EQ(RunHeldGroup(std::format("  constraint c {}\n", kUnique),
+                           "o.randomize()", holds),
+              "16\n")
+        << members;
+    EXPECT_EQ(RunHeldGroup("", "o.randomize() with " + kUnique, holds), "16\n")
+        << members;
+  }
+  EXPECT_EQ(RunHeldGroup("  constraint c { unique {this.h.a, x}; }\n",
+                         "o.randomize()", kPairAndScalar),
             "16\n");
 }
 
