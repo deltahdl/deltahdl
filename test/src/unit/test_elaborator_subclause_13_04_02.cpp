@@ -224,4 +224,26 @@ TEST(FunctionLifetimeElaboration,
   ExpectEachPathReported(kPaths, std::size(kPaths));
 }
 
+TEST(FunctionLifetimeElaboration,
+     AnAutomaticFunctionsItemIsReportedAsATargetAndInsideAnOperand) {
+  const PathIntoAnAutomaticFunction kPaths[] = {
+      {"module m;\n  function automatic int g();\n    logic x;\n"
+       "    return 1;\n  endfunction\n  assign g.x = 1'b1;\nendmodule\n",
+       6},
+      {"module m;\n  function automatic int g();\n    int x;\n"
+       "    return x;\n  endfunction\n  int y;\n  initial y = 1 + g.x;\n"
+       "endmodule\n",
+       7},
+      {"module m;\n  function automatic int g();\n    int x;\n"
+       "    return x;\n  endfunction\n  logic y;\n  initial y = g.x[3];\n"
+       "endmodule\n",
+       7},
+      {"module m;\n  function automatic int g();\n    int x;\n"
+       "    return x;\n  endfunction\n  logic [32:0] y;\n"
+       "  initial y = {1'b0, g.x};\nendmodule\n",
+       7},
+  };
+  ExpectEachPathReported(kPaths, std::size(kPaths));
+}
+
 }  // namespace

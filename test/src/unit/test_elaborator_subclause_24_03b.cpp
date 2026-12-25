@@ -323,4 +323,38 @@ TEST(ProgramSignalReference, AProgramOfAPackagesNameIsStillReported) {
   }
 }
 
+TEST(ProgramSignalReference, APathThroughAModuleDeclaredExternFirstIsError) {
+  ElabFixture f;
+  ElaborateSrc(
+      "program p;\n"
+      "  int v = 5;\n"
+      "endprogram\n"
+      "extern module holder(input logic a);\n"
+      "module holder(input logic a);\n"
+      "  p pi();\n"
+      "endmodule\n"
+      "module top;\n"
+      "  logic a;\n"
+      "  holder h(a);\n"
+      "  initial $display(\"%0d\", h.pi.v);\n"
+      "endmodule\n",
+      f, "top");
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(), kProgramSignalRef, 11, "24.3"));
+}
+
+TEST(ProgramSignalReference, AContinuousAssignmentToAProgramVariableIsError) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module top;\n"
+      "  program p;\n"
+      "    logic a;\n"
+      "  endprogram\n"
+      "  assign p.a = 1'b1;\n"
+      "endmodule\n",
+      f, "top");
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(), kProgramSignalRef, 5, "24.3"));
+}
+
 }  // namespace

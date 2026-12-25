@@ -130,4 +130,43 @@ TEST(StaticAutomaticTask, AutoTaskItemHierRefInARandsequenceCodeBlockError) {
       "13.3.1"));
 }
 
+TEST(StaticAutomaticTask, AutoTaskItemAsAContAssignTargetError) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  task automatic t();\n"
+      "    logic x;\n"
+      "  endtask\n"
+      "  assign t.x = 1'b1;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "hierarchical reference to object in automatic task is not permitted", 5,
+      "13.3.1"));
+}
+
+TEST(StaticAutomaticTask, AutoTaskItemInsideAnOperandError) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  logic [1:0] y;\n"
+      "  task automatic t();\n"
+      "    logic [1:0] x;\n"
+      "  endtask\n"
+      "  initial begin\n"
+      "    y = 2'd1 + t.x;\n"
+      "    y = t.x[0];\n"
+      "    y = {1'b0, t.x};\n"
+      "    y = {1'b0, y[0]} + 2'd1;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ExpectErrorsOn(
+      f.diag.Diagnostics(),
+      "hierarchical reference to object in automatic task is not permitted",
+      {7, 8, 9}, "13.3.1");
+  ExpectNoErrorOn(f.diag.Diagnostics(), {10});
+}
+
 }  // namespace

@@ -695,4 +695,26 @@ TEST(AnonymousProgramNameSpaceSharing,
                             3, "24.6"));
 }
 
+TEST(AnonymousProgramWideSpace,
+     AnInnerBlocksLocalHidesTheNameInThatBlockAlone) {
+  ElabFixture f;
+  ElaborateSrc(
+      "program;\n"
+      "  task t(); endtask\n"
+      "endprogram\n"
+      "module top;\n"
+      "  initial begin\n"
+      "    begin\n"
+      "      int t;\n"
+      "      t = 1;\n"
+      "    end\n"
+      "    t();\n"
+      "  end\n"
+      "endmodule\n",
+      f, "top");
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(), kNotReferencedOutside, 10, "24.6"));
+  ExpectNoErrorOn(f.diag.Diagnostics(), {7, 8});
+}
+
 }  // namespace

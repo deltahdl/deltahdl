@@ -65,7 +65,6 @@ static const ModuleDecl* FindInstanceElement(const ModuleDecl* decl,
 static bool PathReachesProgram(const Expr* e, const ProgramScopes& scopes) {
   std::vector<std::string_view> path;
   CollectHierPathComponents(e, path);
-  if (path.size() < 2) return false;
   const ModuleDecl* decl = nullptr;
   if (scopes.scope != nullptr)
     decl = FindInstanceElement(scopes.scope, path[0], scopes.unit);
@@ -169,15 +168,9 @@ static void CheckClassMethodsForProgramRef(const ClassDecl* cls,
   }
 }
 
-static bool UnitDeclaresNamedProgram(const CompilationUnit* unit) {
-  for (const auto* p : unit->programs)
-    if (!p->name.empty() && !p->is_extern) return true;
-  return false;
-}
-
 void Elaborator::ValidateHierRefIntoProgram(const ModuleDecl* decl) {
   if (decl->decl_kind == ModuleDeclKind::kProgram) return;
-  if (program_inst_names_.empty() && !UnitDeclaresNamedProgram(unit_)) return;
+  if (program_inst_names_.empty() && unit_->programs.empty()) return;
   const ProgramScopes kScopes{program_inst_names_, {}, unit_, decl};
   for (const auto* item : decl->items) {
     if (item->kind == ModuleItemKind::kContAssign)
@@ -209,7 +202,7 @@ void Elaborator::ValidateAnonymousProgramHierRefs() {
   scopes.unit = unit_;
   scopes.every_reference = true;
   for (const auto* p : unit_->programs) {
-    if (!p->name.empty() && !p->is_extern) scopes.names.insert(p->name);
+    if (!p->is_extern) scopes.names.insert(p->name);
   }
   if (scopes.names.empty()) return;
   CheckScopeItemsForAnonymousProgramHierRefs(unit_->cu_items, scopes, diag_);
@@ -274,8 +267,8 @@ static void CheckHierRefToAutomatic(const ModuleDecl* decl,
       if (ExprRefersToAutomatic(item->assign_rhs, rule.names))
         diag.Error(item->loc, std::string(rule.message), rule.subclause);
     }
-    bool is_proc = IsProceduralItemKind(item->kind);
-    if (is_proc && item->body) WalkStmtsForAutoRef(item->body, rule, diag);
+    if (IsProceduralItemKind(item->kind))
+      WalkStmtsForAutoRef(item->body, rule, diag);
   }
 }
 
@@ -478,7 +471,7 @@ static void CheckClassMethodsForProgramCall(const ClassDecl* cls,
 
 void Elaborator::ValidateProgramSubroutineCall(const ModuleDecl* decl) {
   if (decl->decl_kind == ModuleDeclKind::kProgram) return;
-  if (program_inst_names_.empty() && !UnitDeclaresNamedProgram(unit_)) return;
+  if (program_inst_names_.empty() && unit_->programs.empty()) return;
   const ProgramScopes kScopes{program_inst_names_, {}, unit_, decl};
   for (const auto* item : decl->items) {
     if (item->kind == ModuleItemKind::kContAssign) {
