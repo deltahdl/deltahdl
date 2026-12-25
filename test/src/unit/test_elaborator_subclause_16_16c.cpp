@@ -66,6 +66,35 @@ TEST(ClockedActualElaboration, AnUnclockedOrTwiceClockedActualIsReported) {
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kNoClockReport, 9, "16.16"));
 }
 
+TEST(ClockedActualElaboration, AnActualLeftEmptyGivesNoClock) {
+  ElabFixture f;
+  Elaborate(
+      "module m;\n"
+      "  logic clk, a;\n"
+      "  sequence q2(s, b); s; endsequence\n"
+      "  cover property (q2(@(posedge clk) a, a));\n"
+      "  cover property (q2(, a));\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kNoClockReport, 5, "16.16"));
+  EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), 4));
+}
+
+TEST(ClockedActualElaboration, AClockWrittenBeforeACheckerFormalIsAccepted) {
+  ElabFixture f;
+  Elaborate(
+      "checker chk(sequence s, logic r, logic c);\n"
+      "  default clocking @(posedge c); endclocking\n"
+      "  assert property (disable iff (r) @(posedge c) s);\n"
+      "endchecker\n"
+      "module m;\n"
+      "  logic clk, r, a;\n"
+      "  chk k(@(posedge clk) a, r, clk);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+}
+
 TEST(ClockedActualElaboration, ACheckerFormalTakesItsActualsClock) {
   ElabFixture f;
   Elaborate(

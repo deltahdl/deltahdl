@@ -113,7 +113,6 @@ static std::vector<EventExpr> InstanceActualClock(
   if (decl->kind == ModuleItemKind::kSequenceDecl) {
     return SequenceInstanceClock(decl, actual, registry, arena);
   }
-  if (decl->kind != ModuleItemKind::kPropertyDecl) return {};
   ActualsByFormal actuals = BindActualsWithDefaults(
       decl->prop_formals, decl->prop_formal_defaults, actual);
   return PropertyInstanceClock(decl, actuals, registry, arena);
@@ -158,7 +157,7 @@ std::vector<EventExpr> FormalOpeningClock(const PropertyExprNode* body,
   }
   bool opens = body->kind == PropertyExprNode::Kind::kSequence ||
                body->kind == PropertyExprNode::Kind::kImplication;
-  if (!opens || body->sequence == nullptr) return {};
+  if (!opens) return {};
   return OpeningFormalActualClock(body->sequence->seq_linear, actuals, registry,
                                   arena);
 }
