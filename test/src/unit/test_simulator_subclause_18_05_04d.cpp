@@ -315,14 +315,14 @@ TEST(UniquenessCases, AnArrayOfAContainedObjectAddsItsElements) {
        "o.k.g.a[0] != o.k.g.a[1] && o.k.g.a[0] != o.x && "
        "o.k.g.a[1] != o.x"},
   };
-  for (const auto& [members, holds] : kGroups) {
-    const std::string kUnique = std::format("{{ unique {{{}}}; }}", members);
+  for (const auto& [kMembers, kHolds] : kGroups) {
+    const std::string kUnique = std::format("{{ unique {{{}}}; }}", kMembers);
     EXPECT_EQ(RunHeldGroup(std::format("  constraint c {}\n", kUnique),
-                           "o.randomize()", holds),
+                           "o.randomize()", kHolds),
               "16\n")
-        << members;
-    EXPECT_EQ(RunHeldGroup("", "o.randomize() with " + kUnique, holds), "16\n")
-        << members;
+        << kMembers;
+    EXPECT_EQ(RunHeldGroup("", "o.randomize() with " + kUnique, kHolds), "16\n")
+        << kMembers;
   }
   EXPECT_EQ(RunHeldGroup("  constraint c { unique {this.h.a, x}; }\n",
                          "o.randomize()", kPairAndScalar),
