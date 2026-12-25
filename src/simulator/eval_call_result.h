@@ -126,6 +126,9 @@ Logic4Vec EvalRhsCarryingReturnedTag(const Stmt* stmt, SimContext& ctx,
 
 const Expr* TaggedElementTarget(const Stmt* stmt);
 
+const StructTypeInfo* TagMemberLayout(const Expr* path_expr, SimContext& ctx,
+                                      std::string& key);
+
 bool TaggedUnionMemberKey(const Expr* lhs, SimContext& ctx, std::string& key);
 
 bool ElementTagKey(const Expr* select, SimContext& ctx, Arena& arena,

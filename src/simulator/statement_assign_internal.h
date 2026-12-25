@@ -34,7 +34,7 @@ enum class DataTypeKind : uint8_t;
 
 void CoerceTo2State(Logic4Vec& v);
 
-void RecordPropertyTags(const Stmt* stmt, SimContext& ctx, Arena& arena);
+void RecordMemberTags(const Stmt* stmt, SimContext& ctx);
 
 Logic4Vec OwnRhsWords(const Logic4Vec& val, Arena& arena);
 
@@ -244,8 +244,8 @@ uint32_t LhsContextWidth(const Expr* lhs, SimContext& ctx, Arena& arena);
 Logic4Vec RoundedForConcatLhs(const Expr* lhs, const Logic4Vec& rhs_val,
                               SimContext& ctx, Arena& arena);
 
-void CopyTagChain(std::string src, std::string dst,
-                  const StructTypeInfo* layout, SimContext& ctx, Arena& arena);
+void CopyTagChain(const std::string& src, const std::string& dst,
+                  const StructTypeInfo* layout, SimContext& ctx);
 
 void AssignConditionalToQueue(QueueObject* q, const Expr* cond, SimContext& ctx,
                               Arena& arena);

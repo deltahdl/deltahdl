@@ -1,9 +1,11 @@
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
+#include <vector>
 
 #include "common/arena.h"
 #include "common/packed_range.h"
@@ -33,6 +35,7 @@
 #include "simulator/evaluation_internal.h"
 #include "simulator/modport_expression.h"
 #include "simulator/pattern_target.h"
+#include "simulator/pattern_type_key.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -409,75 +412,177 @@ Logic4Vec ConvertRealOnAssign(const Logic4Vec& rhs_val, const Variable& var,
   return ValueHeldBy(var, var.is_real, rhs_val, arena);
 }
 
-static void RecordTaggedValueTags(const Expr* rhs, std::string key,
-                                  const StructTypeInfo* layout, SimContext& ctx,
-                                  Arena& arena) {
-  while (rhs != nullptr && rhs->kind == ExprKind::kTagged &&
-         rhs->rhs != nullptr) {
-    ctx.SetVariableTag(*arena.Create<std::string>(key), rhs->rhs->text);
-    layout = layout != nullptr ? TaggedMemberLayout(*layout, rhs->rhs->text)
-                               : nullptr;
-    if (layout == nullptr || !layout->is_union) return;
-    key += '.';
-    key += rhs->rhs->text;
-    rhs = rhs->lhs;
-  }
-}
+namespace {
 
-void RecordPropertyTags(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  if (stmt->rhs == nullptr || stmt->rhs->kind != ExprKind::kTagged ||
-      stmt->rhs->rhs == nullptr)
-    return;
-  std::string name;
-  if (stmt->lhs->kind == ExprKind::kIdentifier) {
-    name = std::string(stmt->lhs->text);
-  } else if (stmt->lhs->kind == ExprKind::kMemberAccess) {
-    BuildLhsName(stmt->lhs, name);
-  } else {
-    return;
-  }
+struct TagUpdate {
   std::string key;
-  const StructTypeInfo* layout = PropertyAggregateLayout(name, ctx, key);
-  if (layout == nullptr || !layout->is_union) return;
-  RecordTaggedValueTags(stmt->rhs, std::move(key), layout, ctx, arena);
+  std::string tag;
+};
+
+struct TagSearch {
+  SimContext& ctx;
+  std::vector<TagUpdate> found;
+};
+
+std::string MemberTagKey(std::string_view key, std::string_view member) {
+  return std::format("{}.{}", key, member);
 }
 
-void CopyTagChain(std::string src, std::string dst,
-                  const StructTypeInfo* layout, SimContext& ctx, Arena& arena) {
-  while (layout != nullptr && layout->is_union) {
-    const std::string_view kTag = ctx.GetVariableTag(src);
-    if (kTag.empty()) return;
-    const std::string kOwnedTag(kTag);
-    ctx.SetVariableTag(*arena.Create<std::string>(dst), kOwnedTag);
-    layout = TaggedMemberLayout(*layout, kOwnedTag);
-    src += '.';
-    src += kOwnedTag;
-    dst += '.';
-    dst += kOwnedTag;
+bool NamesStorage(const Expr* value) {
+  return value->kind == ExprKind::kIdentifier ||
+         value->kind == ExprKind::kMemberAccess;
+}
+
+const StructTypeInfo* LayoutHoldingTags(const Expr* value, SimContext& ctx,
+                                        std::string& key) {
+  if (!NamesStorage(value)) return nullptr;
+  std::string name;
+  BuildLhsName(value, name);
+  if (const auto* property = PropertyAggregateLayout(name, ctx, key))
+    return property;
+  if (const auto* member = TagMemberLayout(value, ctx, key)) return member;
+  key = TagKeyOfName(name, ctx);
+  return StructLayoutOfName(name, ctx);
+}
+
+void FindCopiedTags(const std::string& src, const std::string& dst,
+                    const StructTypeInfo& layout, TagSearch& search) {
+  auto find_member = [&](std::string_view name, const StructTypeInfo* nested) {
+    if (nested != nullptr) {
+      FindCopiedTags(MemberTagKey(src, name), MemberTagKey(dst, name), *nested,
+                     search);
+    }
+  };
+  if (!layout.is_union) {
+    for (const StructFieldInfo& field : layout.fields)
+      find_member(field.name, field.nested);
+    return;
   }
+  const std::string kTag(search.ctx.GetVariableTag(src));
+  search.found.push_back({.key = dst, .tag = kTag});
+  find_member(kTag, TaggedMemberLayout(layout, kTag));
+}
+
+void FindValueTags(const Expr* value, const std::string& key,
+                   const StructTypeInfo& layout, TagSearch& search);
+
+const Expr* MatchedItem(const Expr* pattern, const StructFieldInfo& field,
+                        bool by_name, const SimContext& ctx) {
+  for (size_t i = 0; by_name && i < pattern->pattern_keys.size(); ++i) {
+    if (pattern->pattern_keys[i]->text == field.name)
+      return pattern->elements[i];
+  }
+  return TypeKeyedItem(pattern, SubjectOfField(field, ctx), ctx);
+}
+
+void FindKeyedTags(const Expr* pattern, const std::string& key,
+                   const StructTypeInfo& layout, bool by_name,
+                   TagSearch& search) {
+  for (const StructFieldInfo& field : layout.fields) {
+    if (field.nested == nullptr) continue;
+    const std::string kKey = MemberTagKey(key, field.name);
+    const Expr* item = MatchedItem(pattern, field, by_name, search.ctx);
+    if (item != nullptr) {
+      FindValueTags(item, kKey, *field.nested, search);
+    } else if (field.nested->is_union) {
+      FindValueTags(DefaultKeyedItem(pattern), kKey, *field.nested, search);
+    } else {
+      FindKeyedTags(pattern, kKey, *field.nested, false, search);
+    }
+  }
+}
+
+void FindMemberTags(const Expr* value, const std::string& key,
+                    const StructTypeInfo& layout, TagSearch& search) {
+  const bool kPattern = value->kind == ExprKind::kAssignmentPattern;
+  if (kPattern && !value->pattern_keys.empty()) {
+    FindKeyedTags(value, key, layout, true, search);
+    return;
+  }
+  std::vector<const Expr*> items;
+  if (kPattern)
+    items = SpreadPatternItems(value, search.ctx, search.ctx.GetArena());
+  items.resize(layout.fields.size(), value);
+  for (size_t i = 0; i < items.size(); ++i) {
+    const StructFieldInfo& field = layout.fields[i];
+    if (field.nested != nullptr) {
+      FindValueTags(items[i], MemberTagKey(key, field.name), *field.nested,
+                    search);
+    }
+  }
+}
+
+void FindValueTags(const Expr* value, const std::string& key,
+                   const StructTypeInfo& layout, TagSearch& search) {
+  if (value == nullptr) return;
+  const Expr* held = UnwrapTypedPattern(value);
+  std::string src;
+  if (LayoutHoldingTags(held, search.ctx, src) != nullptr) {
+    FindCopiedTags(src, key, layout, search);
+  } else if (!layout.is_union) {
+    FindMemberTags(held, key, layout, search);
+  } else if (held->kind == ExprKind::kTagged) {
+    const std::string kMember(held->rhs->text);
+    search.found.push_back({.key = key, .tag = kMember});
+    if (const StructTypeInfo* member = TaggedMemberLayout(layout, kMember))
+      FindValueTags(held->lhs, MemberTagKey(key, kMember), *member, search);
+  } else {
+    search.found.push_back({.key = key, .tag = {}});
+  }
+}
+
+void StoreFoundTags(const TagSearch& search) {
+  for (const TagUpdate& update : search.found) {
+    if (update.tag != search.ctx.GetVariableTag(update.key))
+      search.ctx.SetVariableTag(update.key, update.tag);
+  }
+}
+
+void RecordValueTags(const Expr* value, const std::string& key,
+                     const StructTypeInfo& layout, SimContext& ctx) {
+  TagSearch search{.ctx = ctx, .found = {}};
+  FindValueTags(value, key, layout, search);
+  StoreFoundTags(search);
+}
+
+}  // namespace
+
+static bool ShowsItsTags(const Expr* value) {
+  return value->kind == ExprKind::kTagged || NamesStorage(value) ||
+         UnwrapTypedPattern(value)->kind == ExprKind::kAssignmentPattern;
+}
+
+void RecordMemberTags(const Stmt* stmt, SimContext& ctx) {
+  if (!ShowsItsTags(stmt->rhs)) return;
+  std::string key;
+  const StructTypeInfo* layout = LayoutHoldingTags(stmt->lhs, ctx, key);
+  if (layout != nullptr) RecordValueTags(stmt->rhs, key, *layout, ctx);
+}
+
+void CopyTagChain(const std::string& src, const std::string& dst,
+                  const StructTypeInfo* layout, SimContext& ctx) {
+  if (layout == nullptr) return;
+  TagSearch search{.ctx = ctx, .found = {}};
+  FindCopiedTags(src, dst, *layout, search);
+  StoreFoundTags(search);
 }
 
 static void RecordAssignedTag(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  const StructTypeInfo* layout = StructLayoutOfName(stmt->lhs->text, ctx);
-  const std::string kKey = TagKeyOfName(stmt->lhs->text, ctx);
   const Expr* source = stmt->rhs;
-  if (source != nullptr && source->kind == ExprKind::kTagged) {
-    RecordTaggedValueTags(source, kKey, layout, ctx, arena);
+  std::string key;
+  const StructTypeInfo* layout = LayoutHoldingTags(stmt->lhs, ctx, key);
+  if (layout == nullptr) {
+    if (source->kind == ExprKind::kTagged)
+      ctx.SetVariableTag(key, source->rhs->text);
     return;
   }
-  if (layout == nullptr || !layout->is_union) return;
-  while (source != nullptr && source->kind == ExprKind::kTernary) {
+  while (layout->is_union && source->kind == ExprKind::kTernary) {
     const Truth kChoice = TruthOf(EvalExpr(source->condition, ctx, arena));
     if (kChoice == Truth::kAmbiguous) return;
     source = kChoice == Truth::kTrue ? source->true_expr : source->false_expr;
   }
-  if (source == nullptr) return;
-  if (source->kind == ExprKind::kTagged) {
-    RecordTaggedValueTags(source, kKey, layout, ctx, arena);
-    return;
-  }
-  if (source->kind != ExprKind::kIdentifier) return;
-  CopyTagChain(TagKeyOfName(source->text, ctx), kKey, layout, ctx, arena);
+  if (!layout->is_union || ShowsItsTags(source))
+    RecordValueTags(source, key, *layout, ctx);
 }
 
 void AssignToScalarLhs(const Stmt* stmt, Logic4Vec rhs_val, SimContext& ctx,
@@ -493,8 +598,7 @@ void AssignToScalarLhs(const Stmt* stmt, Logic4Vec rhs_val, SimContext& ctx,
 
     RecordAssignedTag(stmt, ctx, arena);
   } else if (stmt->lhs->kind == ExprKind::kMemberAccess) {
-    if (WriteStructField(stmt->lhs, rhs_val, ctx))
-      RecordPropertyTags(stmt, ctx, arena);
+    if (WriteStructField(stmt->lhs, rhs_val, ctx)) RecordMemberTags(stmt, ctx);
   }
 }
 

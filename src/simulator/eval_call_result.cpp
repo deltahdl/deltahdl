@@ -26,6 +26,7 @@
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_expr_internal.h"
+#include "simulator/eval_format_internal.h"
 #include "simulator/eval_function_args_internal.h"
 #include "simulator/eval_function_hier.h"
 #include "simulator/eval_function_internal.h"
@@ -553,13 +554,14 @@ static const StructTypeInfo* DescendToMember(const StructTypeInfo& layout,
   return field->nested;
 }
 
-bool TaggedUnionMemberKey(const Expr* lhs, SimContext& ctx, std::string& key) {
-  if (lhs->kind != ExprKind::kMemberAccess || lhs->is_scope_resolution)
-    return false;
+const StructTypeInfo* TagMemberLayout(const Expr* path_expr, SimContext& ctx,
+                                      std::string& key) {
+  if (path_expr->kind != ExprKind::kMemberAccess ||
+      path_expr->is_scope_resolution)
+    return nullptr;
   std::string name;
-  BuildLhsName(lhs, name);
+  BuildLhsName(path_expr, name);
   size_t dot = MemberPathSplit(name, ctx);
-  if (dot == std::string::npos) return false;
   std::string_view base = std::string_view(name).substr(0, dot);
   std::string_view path = std::string_view(name).substr(dot + 1);
   const StructTypeInfo* layout = StructLayoutOfName(base, ctx);
@@ -567,11 +569,26 @@ bool TaggedUnionMemberKey(const Expr* lhs, SimContext& ctx, std::string& key) {
   while (layout != nullptr) {
     size_t seg_end = path.find('.');
     layout = DescendToMember(*layout, path.substr(0, seg_end), key, ctx);
-    if (seg_end == std::string_view::npos)
-      return layout != nullptr && layout->is_union;
+    if (seg_end == std::string_view::npos) return layout;
     path = path.substr(seg_end + 1);
   }
-  return false;
+  return nullptr;
+}
+
+bool TaggedUnionMemberKey(const Expr* lhs, SimContext& ctx, std::string& key) {
+  const StructTypeInfo* layout = TagMemberLayout(lhs, ctx, key);
+  return layout != nullptr && layout->is_union;
+}
+
+static std::string ElementIndexText(std::string_view array,
+                                    const Logic4Vec& index, SimContext& ctx,
+                                    Arena& arena) {
+  const AssocArrayObject* aa = ctx.FindAssocArray(array);
+  if (aa == nullptr) return std::to_string(index.ToUint64());
+  if (aa->is_string_key) return "\"" + AssocStringKey(index) + "\"";
+  return FormatDecimalDigits(
+      AssocIntKey(index, aa->is_wildcard, aa->index_width, aa->is_index_signed)
+          .ToSignedVec(arena));
 }
 
 bool ElementTagKey(const Expr* select, SimContext& ctx, Arena& arena,
@@ -584,7 +601,7 @@ bool ElementTagKey(const Expr* select, SimContext& ctx, Arena& arena,
   Logic4Vec index = EvalExpr(select->index, ctx, arena);
   if (!index.IsKnown()) return false;
   key = TagKeyOfName(select->base->text, ctx) + "[" +
-        std::to_string(index.ToUint64()) + "]";
+        ElementIndexText(select->base->text, index, ctx, arena) + "]";
   return true;
 }
 

@@ -200,7 +200,7 @@ void InstallPatternBindings(const std::vector<PatternBinding>& bindings,
     }
     if (!binding.tag_key.empty()) {
       CopyTagChain(binding.tag_key, TagKeyOfName(binding.name, ctx),
-                   binding.layout, ctx, ctx.GetArena());
+                   binding.layout, ctx);
     } else if (!binding.tag.empty()) {
       ctx.SetVariableTag(TagKeyOfName(binding.name, ctx), binding.tag);
     }

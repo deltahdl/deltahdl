@@ -154,10 +154,11 @@ Logic4Vec EvalStructMemberValue(const Expr* elem, const StructFieldInfo& field,
     return handle;
   }
   if (field.elem_count > 0) return EvalArrayMember(elem, field, ctx, arena);
-  const Expr* pattern = UnwrapTypedPattern(elem);
-  if (field.nested != nullptr && pattern->kind == ExprKind::kAssignmentPattern)
-    return EvalStructPatternValue(pattern, field.nested, ctx, arena);
-  return EvalExpr(elem, ctx, arena);
+  const bool kTakesMemberType =
+      elem->kind == ExprKind::kTagged ||
+      UnwrapTypedPattern(elem)->kind == ExprKind::kAssignmentPattern;
+  return EvalTaggedOrPlain(elem, kTakesMemberType ? field.nested : nullptr, ctx,
+                           arena);
 }
 
 static void ApplyMemberKeys(const Expr* expr, const StructTypeInfo* info,

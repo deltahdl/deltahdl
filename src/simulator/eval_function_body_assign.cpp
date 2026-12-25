@@ -194,7 +194,7 @@ void ExecFuncBlockingAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   if (NamesFuncClassTarget(stmt->lhs, ctx))
     val = ApplyStreamPackToTargetWidening(stmt, val, ctx, arena);
   if (TryFuncClassTargetWrite(stmt->lhs, val, ctx, arena)) {
-    RecordPropertyTags(stmt, ctx, arena);
+    RecordMemberTags(stmt, ctx);
     return;
   }
   ApplyGenericBlockingAssign(stmt, val, ctx, arena);

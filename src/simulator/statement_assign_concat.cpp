@@ -162,11 +162,10 @@ static std::optional<Logic4Vec> ScalarMemberValue(const Expr* expr,
   const StructFieldInfo* field = FindStructField(&layout, expr->rhs->text);
   if (field == nullptr || field->nested != nullptr || field->elem_count != 0)
     return std::nullopt;
-  if (IsRealMemberKind(field->type_kind)) {
-    Logic4Vec value = ConvertRealForKnownLhs(EvalExpr(expr->lhs, ctx, arena),
-                                             true, field->width, arena);
-    value.is_real = false;
-    return value;
+  if (IsRealMemberKind(field->type_kind) ||
+      field->type_kind == DataTypeKind::kString) {
+    return MemberStoreBits(EvalExpr(expr->lhs, ctx, arena), field->type_kind,
+                           field->width, arena);
   }
   if (!IsTwoStateIntegerKind(field->type_kind)) return std::nullopt;
   Logic4Vec value =
@@ -212,12 +211,13 @@ Logic4Vec EvalTaggedOrPlain(const Expr* init, const StructTypeInfo* layout,
 Logic4Vec EvalRhsWithStructContext(const Stmt* stmt, SimContext& ctx,
                                    Arena& arena) {
   uint32_t ctx_width = LhsContextWidth(stmt->lhs, ctx, arena);
-  const Expr* pattern = UnwrapTypedPattern(stmt->rhs);
-  const StructTypeInfo* element = pattern->kind == ExprKind::kAssignmentPattern
-                                      ? SelectedElementLayout(stmt->lhs, ctx)
-                                      : nullptr;
+  const bool kTakesTargetType =
+      stmt->rhs->kind == ExprKind::kTagged ||
+      UnwrapTypedPattern(stmt->rhs)->kind == ExprKind::kAssignmentPattern;
+  const StructTypeInfo* element =
+      kTakesTargetType ? SelectedElementLayout(stmt->lhs, ctx) : nullptr;
   if (element != nullptr)
-    return EvalStructPatternValue(pattern, element, ctx, arena);
+    return EvalTaggedOrPlain(stmt->rhs, element, ctx, arena, ctx_width);
   if (stmt->lhs->kind != ExprKind::kIdentifier) {
     return EvalExpr(stmt->rhs, ctx, arena, ctx_width);
   }

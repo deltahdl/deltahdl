@@ -466,4 +466,61 @@ TEST(TaggedUnionSimulation, DISABLED_PackedTagReadsTheSameEveryWay) {
             "10001010 10001010 10001010 1\n");
 }
 
+constexpr const char* kUnionInAStructure =
+    "  typedef union tagged { int X; int Y; } in_t;\n"
+    "  typedef struct { int n; in_t u; } rec_t;\n"
+    "  typedef union tagged { int Plain; rec_t Rec; } out_t;\n";
+
+TEST(TaggedUnionSimulation, AMatchReachesTheTagInsideTheValidMember) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(std::string("module t;\n") + kUnionInAStructure +
+                     "  out_t v;\n"
+                     "  initial begin\n"
+                     "    v = tagged Rec '{1, tagged Y 2};\n"
+                     "    case (v) matches\n"
+                     "      tagged Rec '{.n, tagged X .x}:\n"
+                     "        $display(\"n=%0d x=%0d\", n, x);\n"
+                     "      tagged Rec '{.n, tagged Y .y}:\n"
+                     "        $display(\"n=%0d y=%0d\", n, y);\n"
+                     "      default: $display(\"none\");\n"
+                     "    endcase\n"
+                     "    if (v matches tagged Rec .r) $display(\"%p\", r);\n"
+                     "  end\n"
+                     "endmodule\n",
+                 f),
+      "n=1 y=2\n'{n:1, u:'{Y:2}}\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(TaggedUnionSimulation, AReadPastTheTagOfAStructuresMemberIsReported) {
+  SimFixture f;
+  const std::string kSrc = std::string("module t;\n") + kUnionInAStructure +
+                           "  rec_t s;\n"
+                           "  int k;\n"
+                           "  initial begin\n"
+                           "    s = '{1, tagged Y 2};\n"
+                           "    k = s.u.Y;\n"
+                           "    k = s.u.X;\n"
+                           "  end\n"
+                           "endmodule\n";
+  RunCapture(kSrc, f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: accessing member 'X' of tagged "
+                            "union 's.u' which currently has tag 'Y'",
+                            LineHolding(kSrc, "k = s.u.X"), "11.9"));
+}
+
+TEST(TaggedUnionSimulation, APatternThatLeavesOutATaggedUnionIsReported) {
+  SimFixture f;
+  const std::string kSrc = std::string("module t;\n") + kUnionInAStructure +
+                           "  rec_t s;\n"
+                           "  initial s = '{n: 3};\n"
+                           "endmodule\n";
+  RunCapture(kSrc, f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "member 'u' not covered by assignment pattern",
+                            LineHolding(kSrc, "'{n: 3}"), "10.9.2"));
+}
+
 }  // namespace

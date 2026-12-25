@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -138,27 +139,29 @@ static ElementTypeForP ElementTypeOfName(std::string_view name,
 
 static std::string FormatQueueForP(const QueueObject* q,
                                    const ElementTypeForP& type,
-                                   SimContext& ctx);
+                                   const std::string& key, SimContext& ctx);
 
 static std::string FormatQueueElementForP(const QueueObject& q, size_t pos,
                                           const ElementTypeForP& type,
+                                          const std::string& key,
                                           SimContext& ctx) {
+  const std::string kElement = std::format("{}[{}]", key, pos);
   if (q.elements_are_queues) {
     return FormatQueueForP(ElementQueueOrDefault(q, pos, ctx.GetArena()), type,
-                           ctx);
+                           kElement, ctx);
   }
   Logic4Vec value = q.elements[pos];
   TakeElementType(q, value);
-  return FormatAggElemForP(value, type, "", ctx);
+  return FormatAggElemForP(value, type, kElement, ctx);
 }
 
 static std::string FormatQueueForP(const QueueObject* q,
                                    const ElementTypeForP& type,
-                                   SimContext& ctx) {
+                                   const std::string& key, SimContext& ctx) {
   std::string out = "'{";
   for (size_t i = 0; q != nullptr && i < q->elements.size(); ++i) {
     if (i) out += ", ";
-    out += FormatQueueElementForP(*q, i, type, ctx);
+    out += FormatQueueElementForP(*q, i, type, key, ctx);
   }
   return out + "}";
 }
@@ -167,7 +170,8 @@ static std::optional<std::string> BuildFormatPQueue(std::string_view name,
                                                     SimContext& ctx) {
   QueueObject* q = ctx.FindQueue(name);
   if (q == nullptr) return std::nullopt;
-  return FormatQueueForP(q, ElementTypeOfName(name, ctx), ctx);
+  return FormatQueueForP(q, ElementTypeOfName(name, ctx),
+                         TagKeyOfName(name, ctx), ctx);
 }
 
 static uint32_t LeftToRightAddress(uint32_t lo, uint32_t size, bool descending,
@@ -218,7 +222,7 @@ static std::string FormatFixedLevelForP(const std::string& name,
   if (depth < ai.dim_sizes.size())
     return FormatArrayDimForP(name, ai, depth, type, ctx);
   if (ai.elements_are_queues)
-    return FormatQueueForP(ctx.FindQueue(name), type, ctx);
+    return FormatQueueForP(ctx.FindQueue(name), type, "", ctx);
   Logic4Vec value = MakeLogic4VecVal(ctx.GetArena(), ai.elem_width, 0);
   if (const Variable* var = ctx.FindVariable(name)) {
     value = var->value;
@@ -290,7 +294,7 @@ static std::optional<std::string> BuildFormatPFixedSlice(const Expr* arg,
   const bool kElementsAreArrays =
       path->depth + 1 < DimCountForP(ai) || ai.elements_are_queues;
   if (path->depth >= DimCountForP(ai) ||
-      (path->depth == 0 && !kElementsAreArrays))
+      (path->depth == 0 && !kElementsAreArrays && path->type.st == nullptr))
     return std::nullopt;
   const FixedDimForP kDim = DimAtForP(ai, path->depth);
   const auto [kLo, kCount] = SelectRange(arg, ctx, arena);
@@ -321,19 +325,13 @@ static std::optional<std::string> BuildFormatPQueueSlice(const Expr* arg,
   QueueObject* q = FindQueueOfBase(arg->base, ctx, arena);
   if (q == nullptr) return std::nullopt;
   const ElementTypeForP kType = ElementTypeOfName(SelectRootName(arg), ctx);
-  if (!q->elements_are_queues) {
-    if (arg->base->kind != ExprKind::kSelect) return std::nullopt;
-    std::vector<Logic4Vec> values;
-    for (size_t pos : QueueSlicePositions(arg, q, ctx, arena)) {
-      values.push_back(q->elements[pos]);
-      TakeElementType(*q, values.back());
-    }
-    return FormatValuesForP(values, kType, ctx);
-  }
+  const std::string kKey = arg->base->kind == ExprKind::kIdentifier
+                               ? TagKeyOfName(arg->base->text, ctx)
+                               : std::string();
   std::string out = "'{";
   for (size_t pos : QueueSlicePositions(arg, q, ctx, arena)) {
     if (out.size() > 2) out += ", ";
-    out += FormatQueueForP(ElementQueueOrDefault(*q, pos, arena), kType, ctx);
+    out += FormatQueueElementForP(*q, pos, kType, kKey, ctx);
   }
   return out + "}";
 }
@@ -347,36 +345,40 @@ static std::optional<std::string> BuildFormatPSubarray(const Expr* arg,
     return BuildFormatPFixedSlice(arg, ctx, arena);
   }
   if (const QueueObject* q = ElementQueueOfSelect(arg, ctx, arena, false)) {
-    return FormatQueueForP(q, ElementTypeOfName(SelectRootName(arg), ctx), ctx);
+    return FormatQueueForP(q, ElementTypeOfName(SelectRootName(arg), ctx), "",
+                           ctx);
   }
   return BuildFormatPFixedSubarray(arg, ctx, arena);
 }
 
 static std::string FormatAssocForP(const AssocArrayObject* aa,
                                    const ElementTypeForP& type,
-                                   SimContext& ctx) {
-  auto value_of = [&](const auto& queues, const auto& key, Logic4Vec v) {
-    TakeElementType(*aa, v);
-    if (!aa->elements_are_queues) return FormatAggElemForP(v, type, "", ctx);
-    auto it = queues.find(key);
-    return FormatQueueForP(it == queues.end() ? nullptr : it->second, type,
-                           ctx);
+                                   const std::string& key, SimContext& ctx) {
+  auto row_at = [](const auto& rows, const auto& index) -> const QueueObject* {
+    auto it = rows.find(index);
+    return it == rows.end() ? nullptr : it->second;
   };
   std::string out = "'{";
-  bool first = true;
-  auto add_item = [&](const std::string& key, const std::string& value) {
-    if (!first) out += ", ";
-    first = false;
-    out += key + ":" + value;
+  auto add_item = [&](const std::string& index, Logic4Vec value,
+                      const QueueObject* row) {
+    if (out.size() > 2) out += ", ";
+    out += index + ":";
+    const std::string kElement = std::format("{}[{}]", key, index);
+    if (aa->elements_are_queues) {
+      out += FormatQueueForP(row, type, kElement, ctx);
+      return;
+    }
+    TakeElementType(*aa, value);
+    out += FormatAggElemForP(value, type, kElement, ctx);
   };
   if (aa->is_string_key) {
     for (const auto& [kKey, kValue] : aa->str_data)
-      add_item("\"" + kKey + "\"",
-               value_of(aa->str_element_queues, kKey, kValue));
+      add_item("\"" + kKey + "\"", kValue,
+               row_at(aa->str_element_queues, kKey));
   } else {
     for (const auto& [kKey, kValue] : aa->int_data)
-      add_item(FormatDecimalDigits(kKey.ToSignedVec(ctx.GetArena())),
-               value_of(aa->int_element_queues, kKey, kValue));
+      add_item(FormatDecimalDigits(kKey.ToSignedVec(ctx.GetArena())), kValue,
+               row_at(aa->int_element_queues, kKey));
   }
   out += '}';
   return out;
@@ -386,7 +388,8 @@ static std::optional<std::string> BuildFormatPAssoc(std::string_view name,
                                                     SimContext& ctx) {
   AssocArrayObject* aa = ctx.FindAssocArray(name);
   if (aa == nullptr) return std::nullopt;
-  return FormatAssocForP(aa, ElementTypeOfName(name, ctx), ctx);
+  return FormatAssocForP(aa, ElementTypeOfName(name, ctx),
+                         TagKeyOfName(name, ctx), ctx);
 }
 
 static std::optional<std::string> BuildFormatPClassHandle(std::string_view name,
@@ -481,8 +484,7 @@ static std::optional<std::string> BuildFormatPSlice(const Expr* arg,
       arg->base->kind != ExprKind::kIdentifier)
     return std::nullopt;
   std::string_view name = arg->base->text;
-  if (ctx.FindQueue(name) == nullptr && ctx.FindArrayInfo(name) == nullptr)
-    return std::nullopt;
+  if (ctx.FindArrayInfo(name) == nullptr) return std::nullopt;
   std::vector<Logic4Vec> elems;
   CollectQueueElements(arg, ctx, arena, elems);
   return FormatValuesForP(elems, ElementTypeOfName(name, ctx), ctx);
@@ -503,7 +505,8 @@ static std::optional<std::string> BuildFormatPLocatorRows(const Expr* arg,
   for (size_t i = 0; i < rows.offsets.size(); ++i) {
     if (i) out += ", ";
     if (rows.queue != nullptr) {
-      out += FormatQueueElementForP(*rows.queue, rows.offsets[i], type, ctx);
+      out +=
+          FormatQueueElementForP(*rows.queue, rows.offsets[i], type, "", ctx);
       continue;
     }
     std::string row = std::string(rows.array_name) + "[" +
@@ -589,7 +592,7 @@ static std::string FormatClassArrayItemForP(const ClassArrayRef& ref,
     return FormatClassArrayForP(sub, type, ctx, arena);
   }
   if (ref.prop->element_queue != nullptr)
-    return FormatQueueForP(ClassElementQueue(ref, index, arena), type, ctx);
+    return FormatQueueForP(ClassElementQueue(ref, index, arena), type, "", ctx);
   return FormatAggElemForP(ReadClassArrayElement(ref, index, ctx, arena), type,
                            "", ctx);
 }
@@ -650,9 +653,11 @@ static std::optional<std::string> BuildFormatPClassArray(const Expr* arg,
                                                          Arena& arena) {
   if (!NamesPropertyForP(arg, ctx)) return std::nullopt;
   if (const AssocArrayObject* aa = FindAssocArrayOfBase(arg, ctx, arena))
-    return FormatAssocForP(aa, PropertyElementTypeForP(arg, ctx, arena), ctx);
+    return FormatAssocForP(aa, PropertyElementTypeForP(arg, ctx, arena), "",
+                           ctx);
   if (const QueueObject* q = FindQueueOfBase(arg, ctx, arena))
-    return FormatQueueForP(q, PropertyElementTypeForP(arg, ctx, arena), ctx);
+    return FormatQueueForP(q, PropertyElementTypeForP(arg, ctx, arena), "",
+                           ctx);
   ClassArrayRef ref;
   if (!ResolveClassArray(arg, ctx, arena, ref)) return std::nullopt;
   return FormatClassArrayForP(ref, PropertyElementTypeForP(arg, ctx, arena),

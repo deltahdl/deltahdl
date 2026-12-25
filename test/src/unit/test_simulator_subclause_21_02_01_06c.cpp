@@ -424,4 +424,260 @@ TEST(AssignmentPatternFormat, IndexLocatorsPrintIndicesNotElements) {
   EXPECT_FALSE(f.has_errors);
 }
 
+constexpr const char* kNestedTypes =
+    "  typedef union tagged { int X; int Y; } in_t;\n"
+    "  typedef struct { int n; in_t u; } rec_t;\n"
+    "  typedef struct { in_t u; } hold_t;\n"
+    "  typedef struct { in_t w; hold_t h; } deep_t;\n"
+    "  typedef union tagged {\n"
+    "    int Plain; rec_t Rec; deep_t Deep; in_t In;\n"
+    "  } out_t;\n";
+
+TEST(AssignmentPatternFormat, AStringTheTagMakesValidPrintsInQuotes) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef union tagged { string S; int N; } u_t;\n"
+                       "  typedef struct { int n; u_t u; } s_t;\n"
+                       "  u_t v;\n"
+                       "  u_t i = tagged S \"set at its declaration\";\n"
+                       "  u_t a [1];\n"
+                       "  s_t s;\n"
+                       "  initial begin\n"
+                       "    v = tagged S \"switch10\";\n"
+                       "    $display(\"%p %p\", v, i);\n"
+                       "    a[0] = tagged S \"in an array\";\n"
+                       "    $display(\"%p %p\", a, a[0]);\n"
+                       "    s = '{1, tagged S \"in a structure\"};\n"
+                       "    $display(\"%p\", s);\n"
+                       "    s.u = tagged S \"as a member\";\n"
+                       "    $display(\"%p\", s.u);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "'{S:\"switch10\"} '{S:\"set at its declaration\"}\n"
+            "'{'{S:\"in an array\"}} '{S:\"in an array\"}\n"
+            "'{n:1, u:'{S:\"in a structure\"}}\n"
+            "'{S:\"as a member\"}\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(AssignmentPatternFormat, ATaggedUnionInAnyKindOfArrayPrintsItsTag) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef union tagged { int X; int Y; } v_t;\n"
+                       "  v_t v = tagged X 0;\n"
+                       "  v_t q [$];\n"
+                       "  v_t d [];\n"
+                       "  v_t m [string];\n"
+                       "  v_t n [int];\n"
+                       "  initial begin\n"
+                       "    repeat (3) q.push_back(v);\n"
+                       "    q[0] = tagged Y 1;\n"
+                       "    q[1] = tagged X 2;\n"
+                       "    q[2] = tagged Y 3;\n"
+                       "    $display(\"%p %p %p\", q, q[2], q[1:$]);\n"
+                       "    d = new[2];\n"
+                       "    d[0] = tagged Y 4;\n"
+                       "    d[1] = tagged X 5;\n"
+                       "    $display(\"%p %p %p\", d, d[0], d[0:0]);\n"
+                       "    m[\"left_elements\"] = tagged Y 6;\n"
+                       "    m[\"some_elements\"] = tagged X 7;\n"
+                       "    $display(\"%p %p\", m, m[\"left_elements\"]);\n"
+                       "    n[-3] = tagged Y 8;\n"
+                       "    n[4] = tagged X 9;\n"
+                       "    $display(\"%p %p\", n, n[-3]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "'{'{Y:1}, '{X:2}, '{Y:3}} '{Y:3} '{'{X:2}, '{Y:3}}\n"
+            "'{'{Y:4}, '{X:5}} '{Y:4} '{'{Y:4}}\n"
+            "'{\"left_elements\":'{Y:6}, \"some_elements\":'{X:7}} '{Y:6}\n"
+            "'{-3:'{Y:8}, 4:'{X:9}} '{Y:8}\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(AssignmentPatternFormat, ASliceOfTaggedUnionsPrintsEachElementsTag) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef union tagged { int X; int Y; } v_t;\n"
+                       "  v_t a [3];\n"
+                       "  v_t b [2:0];\n"
+                       "  int i = 1;\n"
+                       "  initial begin\n"
+                       "    a[0] = tagged X 1;\n"
+                       "    a[1] = tagged Y 2;\n"
+                       "    a[2] = tagged X 3;\n"
+                       "    b[0] = tagged Y 4;\n"
+                       "    b[1] = tagged X 5;\n"
+                       "    b[2] = tagged Y 6;\n"
+                       "    $display(\"%p\", a[1:2]);\n"
+                       "    $display(\"%p\", b[1:0]);\n"
+                       "    $display(\"%p\", a[i +: 1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "'{'{Y:2}, '{X:3}}\n"
+            "'{'{X:5}, '{Y:4}}\n"
+            "'{'{Y:2}}\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(AssignmentPatternFormat, APartSelectOfAVectorPrintsAsItsValue) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic [7:0] w = 8'hA5;\n"
+                       "  struct { logic [7:0] b; } s = '{8'h3C};\n"
+                       "  initial $display(\"%p %p\", w[7:4], s.b[3:0]);\n"
+                       "endmodule\n",
+                       f),
+            "10 12\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(AssignmentPatternFormat, ATaggedUnionInsideTheValidMemberPrintsItsTag) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(std::string("module t;\n") + kNestedTypes +
+                           "  out_t v;\n"
+                           "  initial begin\n"
+                           "    v = tagged Rec '{1, tagged Y 2};\n"
+                           "    $display(\"%p %p\", v, v.Rec.u);\n"
+                           "    v = tagged Rec '{u: tagged X 3, n: 4};\n"
+                           "    $display(\"%p\", v);\n"
+                           "    v = tagged Rec '{in_t: tagged Y 5, int: 6};\n"
+                           "    $display(\"%p\", v);\n"
+                           "    v = tagged Deep '{default: tagged Y 7};\n"
+                           "    $display(\"%p\", v);\n"
+                           "    v = tagged Deep '{tagged X 8, '{tagged Y 9}};\n"
+                           "    $display(\"%p\", v);\n"
+                           "    v = tagged In (tagged Y 10);\n"
+                           "    $display(\"%p\", v);\n"
+                           "  end\n"
+                           "endmodule\n",
+                       f),
+            "'{Rec:'{n:1, u:'{Y:2}}} '{Y:2}\n"
+            "'{Rec:'{n:4, u:'{X:3}}}\n"
+            "'{Rec:'{n:6, u:'{Y:5}}}\n"
+            "'{Deep:'{w:'{Y:7}, h:'{u:'{Y:7}}}}\n"
+            "'{Deep:'{w:'{X:8}, h:'{u:'{Y:9}}}}\n"
+            "'{In:'{Y:10}}\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(AssignmentPatternFormat, ACopiedTaggedUnionPrintsWithItsTag) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(std::string("module t;\n") + kNestedTypes +
+                           "  in_t i, j;\n"
+                           "  rec_t s, s2;\n"
+                           "  deep_t d, d2;\n"
+                           "  out_t v, v2;\n"
+                           "  initial begin\n"
+                           "    i = tagged Y 3;\n"
+                           "    s = '{4, i};\n"
+                           "    s2 = '{5, s.u};\n"
+                           "    $display(\"%p %p\", s, s2);\n"
+                           "    j = tagged X 6;\n"
+                           "    d = '{j, hold_t'{i}};\n"
+                           "    d2 = '{i, d.h};\n"
+                           "    $display(\"%p %p\", d, d2);\n"
+                           "    s2 = s;\n"
+                           "    v = tagged Rec s2;\n"
+                           "    v2 = v;\n"
+                           "    j = d.h.u;\n"
+                           "    $display(\"%p %p\", v2, j);\n"
+                           "  end\n"
+                           "endmodule\n",
+                       f),
+            "'{n:4, u:'{Y:3}} '{n:5, u:'{Y:3}}\n"
+            "'{w:'{X:6}, h:'{u:'{Y:3}}} '{w:'{Y:3}, h:'{u:'{Y:3}}}\n"
+            "'{Rec:'{n:4, u:'{Y:3}}} '{Y:3}\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(AssignmentPatternFormat, ATaggedUnionInAPropertyPrintsItsTag) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(std::string("module t;\n") + kNestedTypes +
+                           "  class C;\n"
+                           "    in_t cu;\n"
+                           "    rec_t cs;\n"
+                           "    function void fill(int k);\n"
+                           "      cu = tagged Y k;\n"
+                           "      cs = '{k, cu};\n"
+                           "    endfunction\n"
+                           "  endclass\n"
+                           "  C c;\n"
+                           "  in_t i;\n"
+                           "  rec_t s;\n"
+                           "  initial begin\n"
+                           "    c = new;\n"
+                           "    c.fill(4);\n"
+                           "    $display(\"%p %p\", c.cu, c.cs);\n"
+                           "    s = '{5, c.cu};\n"
+                           "    i = c.cu;\n"
+                           "    $display(\"%p %p\", s, i);\n"
+                           "    c.cs = '{6, tagged X 7};\n"
+                           "    c.cu = tagged X 8;\n"
+                           "    $display(\"%p %p\", c.cu, c.cs);\n"
+                           "    c.cu = i;\n"
+                           "    c.cs = s;\n"
+                           "    s = '{9, tagged X 10};\n"
+                           "    s = c.cs;\n"
+                           "    $display(\"%p %p %p\", c.cu, c.cs, s);\n"
+                           "  end\n"
+                           "endmodule\n",
+                       f),
+            "'{Y:4} '{n:4, u:'{Y:4}}\n"
+            "'{n:5, u:'{Y:4}} '{Y:4}\n"
+            "'{X:8} '{n:6, u:'{X:7}}\n"
+            "'{Y:4} '{n:5, u:'{Y:4}} '{n:5, u:'{Y:4}}\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(AssignmentPatternFormat, ATaggedUnionSetFromAnotherScopePrintsItsTag) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(std::string("package pk;\n") + kNestedTypes +
+                           "  rec_t pv;\n"
+                           "endpackage\n"
+                           "module leaf;\n"
+                           "  pk::rec_t lv;\n"
+                           "  initial #2 $display(\"%p\", lv);\n"
+                           "endmodule\n"
+                           "module t;\n"
+                           "  leaf u1();\n"
+                           "  pk::in_t i;\n"
+                           "  initial begin\n"
+                           "    pk::pv = '{1, tagged Y 2};\n"
+                           "    u1.lv = '{3, tagged Y 4};\n"
+                           "    i = pk::pv.u;\n"
+                           "    $display(\"%p %p\", pk::pv, i);\n"
+                           "  end\n"
+                           "endmodule\n",
+                       f),
+            "'{n:1, u:'{Y:2}} '{Y:2}\n"
+            "'{n:3, u:'{Y:4}}\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(AssignmentPatternFormat, AnUntaggedUnionInAStructurePrintsItsFirstMember) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef union { int a; int b; } p_t;\n"
+                       "  typedef struct { int n; p_t u; } t_t;\n"
+                       "  p_t ua [1];\n"
+                       "  t_t ta [1];\n"
+                       "  t_t t;\n"
+                       "  initial begin\n"
+                       "    ua[0].a = 6;\n"
+                       "    t = '{1, ua[0]};\n"
+                       "    $display(\"%p\", t);\n"
+                       "    ta[0] = '{2, ua[0]};\n"
+                       "    t = ta[0];\n"
+                       "    $display(\"%p\", t);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "'{n:1, u:'{a:6}}\n"
+            "'{n:2, u:'{a:6}}\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
