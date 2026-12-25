@@ -322,7 +322,7 @@ static QueueObject* CallResultQueue(const Expr* base, SimContext& ctx,
 QueueObject* FindWrittenQueueOfBase(const Expr* base, SimContext& ctx,
                                     Arena& arena, ClassObject** owner) {
   if (QueueObject* member = ResolveStructDynMember(base, ctx, arena, true)) {
-    if (owner != nullptr) *owner = nullptr;
+    *owner = nullptr;
     return member;
   }
   return FindQueueOfBase(base, ctx, arena, owner);

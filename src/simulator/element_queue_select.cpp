@@ -261,11 +261,7 @@ const QueueObject* AssocElementQueueAt(const AssocArrayObject& aa,
 }
 
 bool SelectsElementQueue(const Expr* sel, SimContext& ctx, Arena& arena) {
-  if (sel == nullptr || sel->kind != ExprKind::kSelect ||
-      sel->base == nullptr || sel->index == nullptr ||
-      sel->index_end != nullptr) {
-    return false;
-  }
+  if (sel->kind != ExprKind::kSelect || sel->index_end != nullptr) return false;
   if (const AssocArrayObject* aa = FindAssocArrayOfBase(sel->base, ctx, arena))
     return aa->elements_are_queues;
   ClassArrayRef ref;
