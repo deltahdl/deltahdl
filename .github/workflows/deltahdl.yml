@@ -228,7 +228,7 @@ jobs:
       - if: failure()
         name: Cancel the run
         uses: ./.github/actions/cancel-run
-  assert-cpp-definition-is-used-in-lib-cpp:
+  assert-cpp-definition-is-used-in-lib-cpp-report:
     if: always()
     needs: assert-cpp-definition-is-used-in-lib-cpp-scan
     runs-on: ubuntu-latest
@@ -3092,7 +3092,7 @@ jobs:
   prune-ccache:
     if: always() && github.ref_name == 'main'
     needs:
-      - assert-cpp-definition-is-used-in-lib-cpp
+      - assert-cpp-definition-is-used-in-lib-cpp-report
       - assert-cpp-definition-is-used-in-src
       - build-integration-tests-for-coverage
       - build-unit-tests-for-coverage
@@ -3128,7 +3128,7 @@ jobs:
   prune-pip-caches:
     if: always() && github.ref_name == 'main'
     needs:
-      - assert-cpp-definition-is-used-in-lib-cpp
+      - assert-cpp-definition-is-used-in-lib-cpp-report
       - assert-cpp-definition-is-used-in-src
       - assert-every-dataclass-field-is-read
       - assert-no-comments

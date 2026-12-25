@@ -495,10 +495,10 @@ def printed_test(name: str, ending: str) -> list[str]:
     [
         ("build", "failure", ["##[error]bad"], [("build", "build", "the job failed in deltahdl")]),
         (
-            "assert-cpp-definition-is-used-in-lib-cpp",
+            "assert-cpp-definition-is-used-in-lib-cpp-report",
             "failure",
             [f"  Dead: {DEAD_ALIAS}", "##[error]Process completed with exit code 1."],
-            [("assert-cpp-definition-is-used-in-lib-cpp", "p_t", DEAD_ALIAS)],
+            [("assert-cpp-definition-is-used-in-lib-cpp-report", "p_t", DEAD_ALIAS)],
         ),
         (
             TEST,
