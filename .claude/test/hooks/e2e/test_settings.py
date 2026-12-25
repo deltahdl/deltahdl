@@ -171,16 +171,17 @@ def test_deltahdl_is_read_but_not_changed_while_work_outside_it_is_open(
     assert told == [True, name == MAIN]
 
 
-def test_an_agent_reads_and_changes_nothing(allowed: Callable[..., bool]) -> None:
+def test_an_agent_looks_freely_and_changes_nothing(allowed: Callable[..., bool]) -> None:
     asked = [
         ("Read", {"file_path": MAIN}),
-        ("Bash", {"command": f"cat {MAIN}"}),
+        ("Bash", {"command": f"kept=$(mktemp) && sed -n 1p {MAIN} > $kept && git status"}),
         ("Bash", {"command": f"rm {MAIN}"}),
+        ("Bash", {"command": "git stash"}),
         ("Edit", {"file_path": MAIN}),
     ]
     assert (
         [allowed(tool, agent_id="a1", **given) for tool, given in asked]
-        == [True, True, False, False]
+        == [True, True, False, False, False]
     )
 
 

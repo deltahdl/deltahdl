@@ -5,7 +5,7 @@ description: Start, restart or stop the loop that works through open issues. Use
 
 # Autopilot
 
-Every edit, commit and push happens in the session itself. Read-only work may go to an agent of any type, which the hooks hold to reading, and what it reports is opened and checked here before anything rests on it; `.claude/settings.json` denies the Workflow tool. What the user instructs is done at once and in full.
+Every edit, build, test, commit and push happens in the session itself. Research may go to an agent of any type: it may run any program, but it is not shown the clauses and rules a change is held against, so it changes nothing, and what it reports is opened and checked here before anything rests on it; `.claude/settings.json` denies the Workflow tool. What the user instructs is done at once and in full.
 
 A problem no open issue lists is filed as an issue as soon as it is found, whenever that is, and waits its turn: what is started is finished first (`.claude/memories/finish-what-is-started.md`). One that needs a person's decision is labelled `needs decision` together with every other label it needs, and left until it is decided. That label is the only way this loop asks the user anything.
 

@@ -1,114 +1,114 @@
+import itertools
 import os
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 
 import guard_bash
+import local_builds
 import rules
 import shell_reader
 
-AGENT_TOOLS = {"Read", "Grep", "Glob", "Bash", "WebFetch"}
-READ_COMMANDS = {
-    "[",
-    "basename",
-    "cat",
-    "cd",
-    "cmp",
-    "column",
-    "comm",
-    "cut",
-    "diff",
-    "dirname",
-    "done",
-    "du",
-    "echo",
-    "egrep",
-    "esac",
-    "false",
-    "fgrep",
-    "fi",
-    "find",
-    "for",
-    "grep",
-    "head",
-    "jq",
-    "ls",
-    "nl",
-    "popd",
-    "printf",
-    "pushd",
-    "pwd",
-    "read",
-    "readlink",
-    "realpath",
-    "rg",
-    "sort",
-    "stat",
-    "tail",
-    "test",
-    "tr",
-    "true",
-    "type",
-    "uniq",
-    "wc",
-    "which",
+AGENT_TOOLS = {"Bash", "Glob", "Grep", "Read", "ToolSearch", "WebFetch", "WebSearch"}
+CHECKERS = {"mypy", "py.test", "pylint", "pytest"}
+SESSION_SCRIPTS = {"autopilot.py", "judge_run.py", "local_build.py"}
+GIT_VALUED = {"-C", "-c", "--git-dir", "--namespace", "--work-tree"}
+GIT_CHANGES = {
+    "add",
+    "am",
+    "apply",
+    "bisect",
+    "branch",
+    "checkout",
+    "checkout-index",
+    "cherry-pick",
+    "clean",
+    "commit",
+    "config",
+    "filter-branch",
+    "gc",
+    "merge",
+    "mv",
+    "notes",
+    "prune",
+    "pull",
+    "push",
+    "read-tree",
+    "rebase",
+    "reflog",
+    "remote",
+    "repack",
+    "replace",
+    "reset",
+    "restore",
+    "revert",
+    "rm",
+    "sparse-checkout",
+    "stash",
+    "submodule",
+    "switch",
+    "tag",
+    "update-index",
+    "update-ref",
+    "worktree",
 }
-FIND_WRITES = {
-    "-exec",
-    "-execdir",
-    "-ok",
-    "-okdir",
-    "-delete",
-    "-fprint",
-    "-fprint0",
-    "-fprintf",
-    "-fls",
-}
-GIT_GLOBALS = {"--no-pager", "-P", "--no-optional-locks", "--literal-pathspecs"}
-GIT_READS = {
-    "blame",
-    "cat-file",
-    "describe",
-    "diff",
-    "for-each-ref",
-    "grep",
-    "log",
-    "ls-files",
-    "ls-tree",
-    "merge-base",
-    "name-rev",
-    "rev-list",
-    "rev-parse",
-    "shortlog",
-    "show",
-}
-GIT_WRITES = ("--output", "-O", "--open-files-in-pager")
-GIT_GREP_VALUED = "ABCefm"
-GH_READS = {
-    "issue": {"view", "list", "status"},
-    "pr": {"view", "list", "diff", "checks", "status"},
-    "run": {"view", "list"},
-    "repo": {"view"},
-    "release": {"view", "list"},
-    "label": {"list"},
-}
-GH_VALUED = "qtRLslaASBHjeubm"
-GH_API_WRITES = {"f", "F", "--field", "--raw-field", "--input"}
+GIT_LOOKS = re.compile(
+    r"apply .*--(?:check|numstat|stat|summary)\b"
+    r"|bisect (?:log|view)\b"
+    r"|branch -a"
+    r"|(?:branch|tag)(?:$| -[lnrv]| --(?:all|column|contains|format|list|merged|no-contains"
+    r"|no-merged|points-at|remotes|show-current|sort|verbose)\b)"
+    r"|config (?:[^-\s]\S*$|.*--(?:get|list)|(?:-\S+ )*(?:-l|get|list)\b)"
+    r"|(?:notes|remote|submodule)(?:$| (?:-v|--verbose|get-url|list|show|status|summary)\b)"
+    r"|reflog(?! (?:delete|drop|expire)\b)"
+    r"|(?:sparse-checkout|stash|worktree) (?:list|show)\b"
+)
+GH_REPOSITORY = {"-R", "--repo"}
+GH_LOOKS = re.compile(
+    r"[\w-]*|(?:completion|help|search|status|version) .*|(?:gist|repo) clone"
+    r"|[\w-]+ (?:checks?|diff|download|get|(?:\w+-)?list|status|token|verify|view|watch)"
+)
+GH_API_SENDS = {"-f", "-F", "--field", "--raw-field", "--input"}
 GH_API_VALUED = "FHfqXpt"
-SORT_WRITES = ("--output", "--compress-program")
-RG_RUNS = ("--pre", "--hostname-bin")
-LRM_READS = {"show", "search"}
-QUIET = "/dev/null"
-WRAPPERS = {"env", "sudo", "command", "time", "nohup", "nice", "exec", "builtin"}
-HEREDOC_BODY = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n\2[ \t]*(?:\n|$)", re.S)
-OPAQUE_TEXT = ("$(", "`", ">(", "<(")
+NO_TOOL = (
+    "An agent may use {tools}, and {tool} is none of them: every change stays with the session that"
+    " started it."
+)
+STAYS_HERE = (
+    "An agent may run any program and keep files of its own outside the repository, but it changes"
+    " nothing in the repository or on GitHub, and it builds and tests nothing, since it is not"
+    " shown the clauses and rules a change is held against. This command has {found}. Look another"
+    " way, work on a git clone in a folder outside the repository, or report what has to be done."
+)
+UNREAD = "quoting that the hook cannot read, which a script file of its own would settle"
 
 
-def shortened(word: str, options: Iterable[str]) -> bool:
-    name = word.partition("=")[0]
-    return len(name) > 2 and any(
-        option.startswith(name) for option in options if option.startswith("--")
-    )
+class SureShell(guard_bash.Shell):
+
+    def after_move(
+        self, words: Sequence[shell_reader.Token], cwds: set[Path | None]
+    ) -> set[guard_bash.State]:
+        return {state for state in super().after_move(words, cwds) if state[1] == "ok"}
+
+
+def in_repository(shell: guard_bash.Shell, text: str) -> bool:
+    named = shell.variables.filled(text)
+    if not named or "$" in named:
+        return False
+    places = [guard_bash.moved(cwd, Path(named).expanduser()) for cwd in shell.command.cwds]
+    inside = {place is not None and place.is_relative_to(shell.root) for place in places}
+    return inside == {True}
+
+
+def git_problem(words: Sequence[str], shell: guard_bash.Shell) -> str | None:
+    rest, folder = list(words), "."
+    while rest and rest[0].startswith("-"):
+        option = rest.pop(0)
+        value = rest.pop(0) if option in GIT_VALUED and rest else ""
+        folder = os.path.join(folder, shell.variables.filled(value)) if option == "-C" else folder
+    if not rest or rest[0] not in GIT_CHANGES or GIT_LOOKS.match(" ".join(rest)):
+        return None
+    return f"git {rest[0]}" if rest[0] == "push" or in_repository(shell, folder) else None
 
 
 def letters(word: str, valued: str) -> str:
@@ -118,176 +118,91 @@ def letters(word: str, valued: str) -> str:
     return word[1:end + 1]
 
 
-def option_problem(name: str, words: Sequence[str]) -> str | None:
-    if name == "find" and FIND_WRITES & set(words):
-        return "find with an action that runs or writes"
-    if name == "sort" and any(
-        word.startswith(SORT_WRITES) or shortened(word, SORT_WRITES) or "o" in letters(word, "")
-        for word in words
-    ):
-        return "sort with an output file"
-    if name == "rg" and any(word.startswith(RG_RUNS) for word in words):
-        return "rg with a preprocessor command"
-    if name == "uniq" and len([word for word in words if not word.startswith("-")]) > 1:
-        return "uniq with an output file"
-    return None
-
-
-def git_problem(words: Sequence[str]) -> str | None:
-    rest = list(words)
-    while rest and rest[0].startswith("-"):
-        option = rest.pop(0)
-        if option == "-C" and rest:
-            rest.pop(0)
-        elif option not in GIT_GLOBALS:
-            return f"git {option}"
-    if not rest or rest[0] not in GIT_READS:
-        return "git " + (rest[0] if rest else "with no subcommand")
-    writing = [
-        word
-        for word in rest[1:]
-        if word.startswith(GIT_WRITES)
-        or shortened(word, GIT_WRITES)
-        or rest[0] == "grep"
-        and "O" in letters(word, GIT_GREP_VALUED)
-    ]
-    return f"git {rest[0]} {writing[0]}" if writing else None
+def gh_api_method(words: Sequence[str]) -> str:
+    method, sent = "", "GET"
+    for word, after in itertools.zip_longest(words, words[1:], fillvalue=""):
+        name, equals, value = word.partition("=")
+        read = letters(word, GH_API_VALUED)
+        if {name, f"-{read[-1:]}"} & GH_API_SENDS:
+            sent = "POST"
+        elif read[-1:] == "X":
+            method = word[len(read) + 1:].removeprefix("=") or after
+        elif name == "--method":
+            method = value if equals else after
+    return (method or sent).upper()
 
 
 def gh_problem(words: Sequence[str]) -> str | None:
     if words and words[0] == "api":
-        return gh_api_problem(words[1:])
-    if any(word.partition("=")[0] == "--web" or "w" in letters(word, GH_VALUED) for word in words):
-        return "gh with --web"
-    if words and words[0] == "search":
-        return None
-    if len(words) < 2 or words[1] not in GH_READS.get(words[0], set()):
-        return "gh " + " ".join(words[:2])
-    return None
+        asks = "graphql" in words and not any("mutation" in word for word in words)
+        method = gh_api_method(words[1:])
+        return None if asks or method in ("GET", "HEAD") else f"gh api with {method}"
+    named, stream = [], iter(words)
+    for word in stream:
+        if word in GH_REPOSITORY:
+            next(stream, None)
+        elif not word.startswith("-"):
+            named.append(word)
+    asked = " ".join(named[:2])
+    return None if GH_LOOKS.fullmatch(asked) else f"gh {asked}"
 
 
-def gh_api_problem(words: Sequence[str]) -> str | None:
-    for index, word in enumerate(words):
-        name, equals, value = word.partition("=")
-        read = letters(word, GH_API_VALUED)
-        if {name, read[-1:]} & GH_API_WRITES:
-            return f"gh api {word}"
-        if read[-1:] == "X":
-            equals = value = word[len(read) + 1:].removeprefix("=")
-        elif name != "--method":
-            continue
-        method = value if equals else "".join(words[index + 1:index + 2])
-        if method.upper() != "GET":
-            return f"gh api {word} {method}".rstrip()
-    return None
+def reserved(name: str, words: Sequence[str]) -> list[str]:
+    if local_builds.INTERPRETER.fullmatch(name):
+        given = [word for word in words[1:] if not word.startswith("-")]
+        name = os.path.basename(given[0]) if given else ""
+    modules = {module for flag, module in itertools.pairwise(words) if flag == "-m"}
+    return sorted({name} & (CHECKERS | SESSION_SCRIPTS) | modules & CHECKERS)
 
 
-def python_problem(words: Sequence[str]) -> str | None:
-    if not words or Path(words[0]).name != "lrm.py":
-        return "python3 with anything but .claude/scripts/lrm.py"
-    rest = list(words[1:])
-    while rest and rest[0].startswith("-"):
-        option = rest.pop(0)
-        if option == "--doc" and rest:
-            rest.pop(0)
-    if not rest or rest[0] not in LRM_READS:
-        return "lrm.py " + (rest[0] if rest else "with no subcommand")
-    return None
-
-
-def word_problem(words: Sequence[str]) -> str | None:
-    if not words:
-        return None
-    if "$" in words[0]:
-        return f"a command named by a variable ({words[0]})"
-    name, rest = os.path.basename(words[0]), words[1:]
-    if name in ("python", "python3") or name.startswith("python3."):
-        return python_problem(rest)
+def program_problems(words: Sequence[str], shell: guard_bash.Shell) -> list[str]:
+    name = os.path.basename(words[0]) if words else ""
     if name in ("git", "gh"):
-        return git_problem(rest) if name == "git" else gh_problem(rest)
-    return option_problem(name, rest) if name in READ_COMMANDS else name
+        problem = git_problem(words[1:], shell) if name == "git" else gh_problem(words[1:])
+        return [problem] if problem else []
+    written = guard_bash.destinations(words, shell)
+    return [f"a run of {run}" for run in reserved(name, words)] + [
+        f"a change to {path}" for path in written if in_repository(shell, path)
+    ]
 
 
-def plain_option(word: str, valued: str) -> bool:
-    return word == "--" or not word.startswith("--") and not set(word) & set(valued + "S")
-
-
-def command_words(args: Sequence[str]) -> tuple[Sequence[str], list[str]]:
-    refused: list[str] = []
-    while args and (args[0] in shell_reader.KEYWORDS or guard_bash.ASSIGNMENT.match(args[0])):
-        args = args[1:]
-    while args and os.path.basename(args[0]) in WRAPPERS:
-        name, valued = os.path.basename(args[0]), guard_bash.RUNNERS[os.path.basename(args[0])][0]
-        start = 1 + guard_bash.program_starts(args[1:], valued)[-1]
-        refused += [
-            f"{name} {word}"
-            for word in args[1:start]
-            if word.startswith("-") and not plain_option(word, valued)
-        ]
-        args = args[start:]
-    return args, refused
-
-
-def unexpanded(match: re.Match[str]) -> str:
-    return match.group(0).split("\n", 1)[0] + "\n" if match.group(1) else match.group(0)
-
-
-def bash_problems(command: str) -> list[str]:
-    if any(mark in HEREDOC_BODY.sub(unexpanded, command) for mark in OPAQUE_TEXT):
-        return [
-            "a command substitution or process substitution, whose command the hook cannot check: "
-            "run the inner command on its own first"
-        ]
+def bash_problems(command: str, cwd: Path, root: Path) -> list[str]:
+    reader = shell_reader.Reader(command)
     try:
-        tokens = shell_reader.read(command)
+        reader.tokens()
     except ValueError:
-        return ["a command the hook cannot parse"]
-    problems = []
-    for item in shell_reader.items(tokens):
-        if isinstance(item, str) or not item:
-            continue
-        args, targets, _ = shell_reader.split_redirects(item)
-        problems += [f"output written to {target}" for target in targets if target != QUIET]
-        words, refused = command_words(args)
-        problems += refused + [
-            f"the environment setting {arg}"
-            for arg in args[: len(args) - len(words)]
-            if guard_bash.ASSIGNMENT.match(arg)
-        ]
-        problem = word_problem(words)
-        if problem:
-            problems.append(problem)
-    return list(dict.fromkeys(problems))
+        return [UNREAD]
+    built = guard_bash.build_problems(command) or guard_bash.tidy_problems(command)
+    found = ["a build, a test run or clang-tidy"] if built else []
+    first = SureShell.first(reader.outer, cwd, root)
+    for shell, targets, readings in guard_bash.steps(first, reader.outer):
+        found += [f"a change to {path}" for path in targets if in_repository(shell, path)]
+        for words in readings:
+            found += program_problems(words, shell)
+    return list(dict.fromkeys(found))
 
 
-def agent_call_problems(tool_input: rules.Event) -> list[str]:
-    if tool_input.get("isolation"):
-        return ["An agent runs here, without isolation, so that these hooks hold it to reading."]
-    return []
-
-
-def agent_tool_problems(data: rules.Event) -> list[str]:
-    tool = data.get("tool_name") or ""
+def agent_problems(data: rules.Event) -> list[str]:
+    tool, given = data.get("tool_name") or "", data.get("tool_input") or {}
     if tool not in AGENT_TOOLS:
-        return [
-            f"An agent may only read: {tool} is not one of {', '.join(sorted(AGENT_TOOLS))}; every"
-            " edit, commit, push and gh write stays in the main session."
-        ]
-    if tool != "Bash":
-        return []
-    found = bash_problems((data.get("tool_input") or {}).get("command") or "")
-    if not found:
-        return []
-    return [f"An agent runs only read-only commands, and this one has: {'; '.join(found)}. Find a "
-            "read-only way, or report what could not be checked."]
+        return [NO_TOOL.format(tools=", ".join(sorted(AGENT_TOOLS)), tool=tool)]
+    root = rules.project_dir(data)
+    found = bash_problems(given.get("command") or "", Path(data.get("cwd") or root), root)
+    return [STAYS_HERE.format(found="; ".join(found))] if found else []
+
+
+def start_problems(tool_input: rules.Event) -> list[str]:
+    if tool_input.get("isolation"):
+        return ["An agent runs here, without isolation, so that these hooks see what it does."]
+    return []
 
 
 def main() -> None:
     data = rules.read_input()
     if rules.from_agent(data):
-        problems = agent_tool_problems(data)
+        problems = agent_problems(data)
     elif data.get("tool_name") == "Agent":
-        problems = agent_call_problems(data.get("tool_input") or {})
+        problems = start_problems(data.get("tool_input") or {})
     else:
         problems = []
     if problems:

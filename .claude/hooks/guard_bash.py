@@ -7,6 +7,7 @@ import shutil
 import subprocess
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from pathlib import Path
+from typing import Self
 
 import autopilot
 import citations
@@ -624,8 +625,15 @@ class Shell:
         self.operator = ";"
         self.command = Running(set())
 
-    def inside(self) -> Shell:
-        return Shell({cwd for cwd, _ in self.running()}, self.seen, self.root, self.variables)
+    @classmethod
+    def first(cls, tokens: Iterable[Token], cwd: Path, root: Path) -> Self:
+        start = Path(os.path.normpath(cwd))
+        given = shell_variables.Variables(tokens)
+        return cls({start}, {start}, Path(os.path.normpath(root)), given)
+
+    def inside(self) -> Self:
+        cwds = {cwd for cwd, _ in self.running()}
+        return type(self)(cwds, self.seen, self.root, self.variables)
 
     def running(self) -> set[State]:
         return {state for state in self.states if state[1] != GATES.get(self.operator)}
@@ -653,19 +661,22 @@ class Shell:
         if name in SHELL_CHANGES and cwds:
             after.add((None, "any"))
         if name in FOLDER_CHANGES:
-            targets = folder_targets(words, self.variables)
-            landed = {
-                moved(cwd, target)
-                for target in targets
-                if not isinstance(target, str)
-                for cwd in cwds
-            }
-            landed |= self.seen if BACK in targets else set()
-            after = {(cwd, "fail") for cwd in cwds} | {(cwd, "ok") for cwd in landed if cwds}
+            after = self.after_move(words, cwds)
         if negated:
             after = {(cwd, "any") for cwd, _ in after}
         self.states = (self.states - running) | after
         self.seen |= {cwd for cwd, _ in after}
+
+    def after_move(self, words: Sequence[Token], cwds: set[Path | None]) -> set[State]:
+        targets = folder_targets(words, self.variables)
+        landed = {
+            moved(cwd, target)
+            for target in targets
+            if not isinstance(target, str)
+            for cwd in cwds
+        }
+        landed |= self.seen if BACK in targets else set()
+        return {(cwd, "fail") for cwd in cwds} | {(cwd, "ok") for cwd in landed if cwds}
 
     def read(self, name: str) -> list[str] | None:
         files = []
@@ -870,22 +881,29 @@ def may_reach_scope(text: str, cwd: Path | None, root: Path) -> bool:
     return any(scope.startswith(reached) or reached.startswith(scope) for scope in scopes)
 
 
-def writes(shell: Shell, tokens: Iterable[Token]) -> Iterator[tuple[Shell, Sequence[str]]]:
+def steps(
+    shell: Shell, tokens: Iterable[Token]
+) -> Iterator[tuple[Shell, Sequence[Token], Sequence[Sequence[Token]]]]:
     for item in shell_reader.items(tokens):
         if isinstance(item, str):
             shell.follow(item)
         elif item:
             for inner in [tokens for word in item for tokens in word.nested]:
-                yield from writes(shell.inside(), inner)
+                yield from steps(shell.inside(), inner)
             args, targets, inputs = shell_reader.split_redirects(item)
             readings = program_readings(args)
             shell.step(readings[0], inputs, "!" in args)
-            yield shell, targets
+            yield shell, targets, []
             if changes_folder(args, readings):
                 shell.command = dataclasses.replace(
                     shell.command, cwds={None for _ in shell.command.cwds}
                 )
-            yield shell, [path for words in readings for path in destinations(words, shell)]
+            yield shell, [], readings
+
+
+def writes(shell: Shell, tokens: Iterable[Token]) -> Iterator[tuple[Shell, Sequence[str]]]:
+    for at, targets, readings in steps(shell, tokens):
+        yield at, [*targets, *(path for words in readings for path in destinations(words, at))]
 
 
 def written_scope_paths(command: str, cwd: Path, root: Path) -> list[str]:
@@ -894,14 +912,10 @@ def written_scope_paths(command: str, cwd: Path, root: Path) -> list[str]:
         reader.tokens()
     except ValueError:
         guessed = True
-    start = Path(os.path.normpath(cwd))
     found: set[str] = set()
-    variables = shell_variables.Variables(reader.outer)
-    for shell, written in writes(
-        Shell({start}, {start}, Path(os.path.normpath(root)), variables), reader.outer
-    ):
+    for shell, written in writes(Shell.first(reader.outer, cwd, root), reader.outer):
         guessed = guessed or any(
-            "$" in text for path in written for text in variables.expanded(path)
+            "$" in text for path in written for text in shell.variables.expanded(path)
         )
         found |= shell.scoped([path for path in written if path != UNKNOWN])
     return sorted(

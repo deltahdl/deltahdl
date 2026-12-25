@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -9,12 +10,34 @@ import pytest
     [
         ({"agent_id": "a1", "tool_name": "Edit"}, True),
         ({"agent_id": "a1", "tool_name": "Read"}, False),
+        (
+            {
+                "agent_id": "a1",
+                "tool_name": "Bash",
+                "tool_input": {"command": "sed -n 1p src/main.cpp > /tmp/x"},
+            },
+            False,
+        ),
+        (
+            {
+                "agent_id": "a1",
+                "tool_name": "Bash",
+                "tool_input": {"command": "sed -n 1p /tmp/x > src/main.cpp"},
+            },
+            True,
+        ),
         ({"tool_name": "Agent", "tool_input": {"isolation": "worktree"}}, True),
         ({"tool_name": "Agent"}, False),
         ({"tool_name": "Edit"}, False),
     ],
 )
-def test_agents_are_held_to_reading(
-    answer: Callable[..., dict[str, Any]], event: dict[str, Any], refused: bool
+def test_an_agent_looks_freely_and_changes_nothing(
+    answer: Callable[..., dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    event: dict[str, Any],
+    refused: bool,
 ) -> None:
-    assert (answer("guard_agent.py", event).get("permissionDecision") == "deny") is refused
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    told = answer("guard_agent.py", {"cwd": str(tmp_path), **event})
+    assert (told.get("permissionDecision") == "deny") is refused
