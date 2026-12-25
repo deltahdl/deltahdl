@@ -37,6 +37,9 @@ test    builds every unit or integration test target named in one parallel
         its output is shown as it runs; with more, each target's output goes to
         build-local/logs/TARGET.log, a line reports each target as it ends, and
         a failing target's last lines are shown. It fails when any target fails.
+        build and test take single targets, those a change touches, and at most
+        60 of them a call. A name that stands for every target, such as all, is
+        refused: the rest of the suite is CI's.
 tidy    runs clang-tidy over the PATHs given or, without any, over every file of
         src/, test/ and lib/cpp/ that build-local/tree changes from REV
         (origin/main by default), with CI's options: etc/clang_tidy/src.yml for
@@ -71,6 +74,10 @@ CC = os.environ.get("DELTAHDL_LOCAL_CC", "/opt/homebrew/opt/llvm/bin/clang")
 SANITIZERS = os.environ.get("DELTAHDL_LOCAL_SANITIZERS", "OFF")
 JOBS = str(os.cpu_count() or 4)
 FAILED_LINES = 40
+MOST_TARGETS = 60
+GROUP_OF_TARGETS = re.compile(
+    r"all|install|test|(?:Continuous|Experimental|Nightly)\w*|.*\W.*", re.S
+)
 LINT_DOCKERFILE = Path(__file__).resolve().parent / "lint.Dockerfile"
 LINT_IMAGE = "deltahdl-lint"
 LINT_LABEL = "deltahdl-lint=image"
@@ -209,6 +216,22 @@ def configure() -> None:
          f"-DDELTAHDL_SANITIZERS={SANITIZERS}"])
 
 
+def chosen(names: Iterable[str]) -> list[str]:
+    targets = list(dict.fromkeys(names))
+    groups = [name for name in targets if GROUP_OF_TARGETS.fullmatch(name)]
+    if groups:
+        sys.exit(
+            f"{', '.join(groups)} may stand for every target; name single ones, such as deltahdl or"
+            " test_simulator_subclause_07_04_04d"
+        )
+    if len(targets) > MOST_TARGETS:
+        sys.exit(
+            f"{len(targets)} targets are more than the {MOST_TARGETS} a call may build on this"
+            " machine; name those the change touches, and CI builds and tests the rest"
+        )
+    return targets
+
+
 def build(targets: Iterable[str]) -> None:
     configure()
     run(["cmake", "--build", OUT, "--parallel", JOBS, "--target", *targets])
@@ -260,7 +283,7 @@ def report(target: str, code: int, log: Path) -> bool:
 
 
 def test(args: argparse.Namespace) -> None:
-    targets = list(dict.fromkeys(args.targets))
+    targets = chosen(args.targets)
     build(targets)
     built = binaries()
     commands = {target: gtest_command(binary(target, built), args.filter) for target in targets}
@@ -622,7 +645,7 @@ def main() -> None:
     if args.command == "sync":
         sync(args)
     elif args.command == "build":
-        build(args.targets)
+        build(chosen(args.targets))
     elif args.command == "test":
         test(args)
     else:

@@ -56,8 +56,6 @@ def test_heredoc_bodies_are_blanked_and_every_other_line_kept() -> None:
 @pytest.mark.parametrize(
     "command",
     [
-        "python3 .claude/scripts/local_build.py test a b",
-        "python3 local_build.py build deltahdl",
         "python3 .claude/scripts/local_build.py run a.sv",
         "cmake --build build-local/out --target deltahdl",
         "ninja -C build-local/out",
@@ -67,10 +65,10 @@ def test_heredoc_bodies_are_blanked_and_every_other_line_kept() -> None:
         "cmake 'unclosed",
     ],
 )
-def test_a_local_build_is_refused(command: str, tmp_path: Path) -> None:
+def test_any_other_local_build_is_refused(command: str, tmp_path: Path) -> None:
     (tmp_path / "build.sh").write_text("python3 local_build.py test a\n")
     command = command.replace("/tmp/s", str(tmp_path))
-    assert guard_bash.build_problems(command) == [local_builds.NO_LOCAL_BUILD]
+    assert guard_bash.build_problems(command) == [local_builds.ONLY_CHOSEN_TARGETS]
 
 
 @pytest.mark.parametrize(
@@ -78,13 +76,14 @@ def test_a_local_build_is_refused(command: str, tmp_path: Path) -> None:
     [
         "grep 'local_build.py test' x",
         "python3 .claude/scripts/local_build.py sync --stage d",
+        "python3 .claude/scripts/local_build.py sync; python3 local_build.py test a b",
         "cat <<EOF\nlocal_build.py test a\ncmake --build b\nEOF",
         "clang-format --style=google -i src/a.cpp",
         "gh run view 1 --log | grep ninja",
         "ls",
     ],
 )
-def test_a_command_that_builds_nothing_passes(command: str) -> None:
+def test_a_command_that_builds_nothing_or_only_chosen_targets_passes(command: str) -> None:
     assert not guard_bash.build_problems(command)
 
 

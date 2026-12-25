@@ -211,6 +211,15 @@ def test_nothing_is_built_or_linted_before_a_sync(
     assert refused(*arguments) == "build-local/tree does not exist yet: run sync first"
 
 
+@pytest.mark.usefixtures("synced")
+@pytest.mark.parametrize("command", ["build", "test"])
+def test_nothing_is_built_for_a_name_that_may_stand_for_every_target(
+    refused: Callable[..., str], tools: SimpleNamespace, command: str
+) -> None:
+    said = refused(command, "a", "all")
+    assert (said.partition(";")[0], tools.calls()) == ("all may stand for every target", [])
+
+
 def test_a_first_build_is_configured_and_builds_every_target_at_once(
     synced: Path, local: Callable[..., list[str]], tools: SimpleNamespace
 ) -> None:

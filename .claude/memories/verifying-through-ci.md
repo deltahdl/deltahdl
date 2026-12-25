@@ -1,21 +1,24 @@
 ---
 name: verifying-through-ci
-description: "Every change is traced and CI's run of the push is its first build and its verdict; the hooks refuse local builds of deltahdl, and the tests and linters of the hooks and scripts are left to CI too, which no hook refuses."
+description: "A change's own test targets are built and run on this machine before its commit, through local_build.py, at most 60 a call; the rest of the suite, clang-tidy and the verdict are CI's, and so are the tests and linters of the hooks and scripts, which no hook refuses."
 metadata:
   node_type: memory
   type: feedback
   originSessionId: 84445ccd-f1b9-420f-afbd-5b1a412da9aa
-  modified: 2026-12-24T03:20:53.000Z
+  modified: 2026-12-25T21:24:30.702Z
 ---
 
-# Verifying through CI, with nothing built here
+# Verifying a change: its own tests here, the verdict from CI
 
-The hooks refuse every build of deltahdl and every run of clang-tidy on this machine. They don't check the rest of the rule:
+Before a change to deltahdl is committed, the test targets it touches are built and run on this machine. `.claude/scripts/local_build.py` holds a call to 60 single targets, and the hooks refuse every other build and every run of clang-tidy. What they don't check:
 
-- Trace each change and each new test through the code it reaches, and write every expected value from the standard's sentence, never from what deltahdl printed.
-- Say in the commit message that a test has not been run, rather than claiming it failed before the fix or passes after it.
+- `local_build.py sync --file <path>=<path> …` puts a clean checkout at HEAD and lays the named files over it. Lay the new test alone first, with its tier's `CMakeLists.txt` when the file is new, and see it fail. Then lay the fix as well and see it pass. The working tree itself is never built, so sync again after every edit.
+- `local_build.py test <target> …` runs all of them in one call, in the background. With more than one, each target's output is in `build-local/logs`.
+- Trace each change through the code it reaches all the same, and write every expected value from the standard's sentence, never from what deltahdl printed.
+- Say in the commit message which tests were run here. One that was not is said not to have been run, never to pass.
+- CI builds and tests everything and gives the verdict. A change that touches more than 60 targets has its nearest ones run here and leaves the others to CI.
 - The hooks' and scripts' own tests and linters are left to CI too: no `pytest`, mypy or pylint run of them here. Read the change, commit it, push it, and mend what the verdict lists.
 
-**Why:** The user ruled out local builds on 2026-12-18. On 2026-12-23 they asked why the hooks' tests ran on this machine while a finished push waited for them, when CI runs the same ones on every push that touches them.
+**Why:** The user ruled out local builds on 2026-12-18 and allowed them again on 2026-12-25 with this limit, once the cost of doing without was measured: new failures of the build or of a test had gone from 0.9 to 2.6 for every 10,000 lines added (#14251). In the hour before the ban a local run had gone through 2,634 test binaries, which the limit rules out. On 2026-12-23 they asked why the hooks' tests ran on this machine while a finished push waited for them, when CI runs the same ones on every push that touches them.
 
-**How to apply:** Only the user lifts this rule.
+**How to apply:** Only the user raises the limit or lifts the rest.

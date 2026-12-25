@@ -56,7 +56,7 @@ session and the files are recalled by relevance.
 
 ## Verification
 
-- [Verifying through CI, with nothing built here](verifying-through-ci.md) — trace each change and say its tests have not been run; the hooks' and scripts' own pytest, mypy and pylint are left to CI too, which no hook refuses.
+- [Verifying a change: its own tests here, the verdict from CI](verifying-through-ci.md) — build and run the test targets a change touches before its commit, at most 60 a call, and say which were run; the rest of the suite and clang-tidy are CI's, and so are the hooks' and scripts' own pytest, mypy and pylint, which no hook refuses.
 - [Commands run in the background](commands-run-in-the-background.md) — every command that can go to the background goes there, and whatever does not depend on it goes on meanwhile; only a quick one whose output the next call needs stays in the foreground.
 - [Fetching a large job log](fetching-a-large-job-log.md) — when `gh` returns nothing for a job log, curl `actions/jobs/<id>/logs` with `gh auth token` and read it with `grep -a`.
 

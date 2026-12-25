@@ -77,9 +77,11 @@ of it, and while it holds work of another. It waits for no run, but it cancels t
 of each workflow it starts. A commit that fixes a failure of the last verdict names it as the \
 verdict writes it, and one that does a task names the task's issue.
 - Read the whole change before it goes, and trace each new test through the code it reaches to \
-the outcome the standard requires. Nothing is built here, neither deltahdl nor clang-tidy: \
-local_build.py build, test, run and tidy, cmake, ninja, make, ctest and the compilers are refused, \
-so CI's run of the push is the first to build and test the change, and it gives the verdict.
+the outcome the standard requires. Before a change to deltahdl is committed, build and run the \
+test targets it touches: python3 .claude/scripts/local_build.py sync, with a --file <path>=<path> \
+for each file changed, lays it over HEAD, then one local_build.py test <target> ... runs at most \
+60 targets, in the background. The commit says which were run. Any other local build is refused, \
+and so is clang-tidy: CI builds and tests the rest, and its run of the push gives the verdict.
 - After the push, .claude/hooks/watch_push.py watches it by itself, so start no watch by hand: one \
 watch for each workflow wakes you as soon as a job of its run fails, and one runs \
 .claude/scripts/judge_run.py and wakes you with the verdict on all the runs. When a later push \
@@ -105,9 +107,9 @@ it runs, and add yours only once you can name what it catches that the existing 
 - Put the test in the lowest tier that can show it: a unit test unless it needs a real file, \
 program, shared library or network connection (integration), and an end-to-end test only for a run \
 of the deltahdl program from its command line.
-- Write each case's test before its fix and trace through the code why it fails: for the reason \
-its issue names, or it has found another defect, which is filed as an issue when no open one \
-lists it and waits its turn.
+- Write each case's test before its fix and see it fail with the test alone laid over HEAD: for \
+the reason its issue names, or it has found another defect, which is filed as an issue when no \
+open one lists it and waits its turn.
 - No comments; a file holds at most 1000 lines, and a split family of test files takes letter \
 suffixes."""
 

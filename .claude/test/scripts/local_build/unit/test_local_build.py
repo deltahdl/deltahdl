@@ -104,6 +104,44 @@ def test_a_command_that_fails_or_prints_nothing_is_no_answer(
     )
 
 
+@pytest.mark.parametrize("more", [["test_0"], []])
+def test_as_many_targets_as_a_call_may_have_are_taken_once_each(more: list[str]) -> None:
+    names = [f"test_{number}" for number in range(local_build.MOST_TARGETS)]
+    assert local_build.chosen([*names, *more]) == names
+
+
+def test_more_targets_than_a_call_may_have_are_left_to_ci(refusal: Callable[..., str]) -> None:
+    names = [f"test_{number}" for number in range(local_build.MOST_TARGETS + 1)]
+    assert refusal(local_build.chosen, names) == (
+        "61 targets are more than the 60 a call may build on this machine; name those the change"
+        " touches, and CI builds and tests the rest"
+    )
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "all",
+        "install",
+        "test",
+        "Experimental",
+        "NightlyBuild",
+        "ContinuousTest",
+        "src/all",
+        "test/src/unit/all",
+        "install/strip",
+        "../test_a",
+    ],
+)
+def test_a_name_that_may_stand_for_every_target_is_refused(
+    refusal: Callable[..., str], name: str
+) -> None:
+    assert refusal(local_build.chosen, ["test_a", name]) == (
+        f"{name} may stand for every target; name single ones, such as deltahdl or"
+        " test_simulator_subclause_07_04_04d"
+    )
+
+
 def test_the_latest_release_is_asked_of_github(answer: Callable[..., list[list[str]]]) -> None:
     asked = answer("v1.17.0\n")
     assert (
