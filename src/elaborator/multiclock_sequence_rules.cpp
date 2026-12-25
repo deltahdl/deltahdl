@@ -1,6 +1,7 @@
 #include "elaborator/multiclock_sequence_rules.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -9,6 +10,7 @@
 #include "common/source_loc.h"
 #include "elaborator/multiclock_sequence.h"
 #include "elaborator/property_rewrite.h"
+#include "elaborator/semantic_leading_clocks.h"
 #include "elaborator/sequence_degeneracy.h"
 #include "elaborator/sequence_match_class.h"
 #include "parser/ast_expr.h"
@@ -212,6 +214,19 @@ void ValidateMulticlockSequences(const PropertyExprNode* node,
   for (const PropertyExprNode* operand : node->operands) {
     ValidateMulticlockSequences(operand, leading, loc, registry, diag);
   }
+}
+
+bool LeadsWithOneClock(const PropertyExprNode* node,
+                       const std::vector<EventExpr>& leading, SourceLoc loc,
+                       const PropertyRegistry& registry, DiagEngine& diag) {
+  if (HasUniqueSemanticLeadingClock(node, leading, registry)) return true;
+  const uint32_t kErrors = diag.ErrorCount();
+  ValidateMulticlockSequences(node, leading, loc, registry, diag);
+  if (diag.ErrorCount() == kErrors) {
+    diag.Error(loc, "the property has no unique semantic leading clock",
+               Subclause("16.16.1"));
+  }
+  return false;
 }
 
 }  // namespace delta

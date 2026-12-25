@@ -21,4 +21,8 @@ void ValidateMulticlockSequence(const ModuleItem* seq,
                                 SourceLoc loc, const PropertyRegistry& registry,
                                 DiagEngine& diag);
 
+bool LeadsWithOneClock(const PropertyExprNode* node,
+                       const std::vector<EventExpr>& leading, SourceLoc loc,
+                       const PropertyRegistry& registry, DiagEngine& diag);
+
 }  // namespace delta

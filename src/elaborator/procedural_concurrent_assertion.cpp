@@ -12,6 +12,7 @@
 #include "common/arena.h"
 #include "common/diagnostic.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/multiclock_sequence_rules.h"
 #include "elaborator/property_instance.h"
 #include "elaborator/property_rewrite.h"
 #include "elaborator/rtlir.h"
@@ -162,11 +163,8 @@ void ResolveProceduralClock(Stmt* stmt, const std::vector<EventExpr>& context,
     stmt->assert_clock_inferred = !context.empty();
   }
   if (!stmt->assert_clock.empty()) {
-    if (!HasUniqueSemanticLeadingClock(stmt->assert_property,
-                                       stmt->assert_clock, registry)) {
-      diag.Error(stmt->range.start,
-                 "the property has no unique semantic leading clock",
-                 Subclause("16.16.1"));
+    if (!LeadsWithOneClock(stmt->assert_property, stmt->assert_clock,
+                           stmt->range.start, registry, diag)) {
       stmt->is_concurrent_clocked = false;
     }
     return;

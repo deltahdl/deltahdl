@@ -22,7 +22,6 @@
 #include "elaborator/property_rewrite.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
-#include "elaborator/semantic_leading_clocks.h"
 #include "elaborator/sequence_match_class.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
@@ -502,10 +501,8 @@ void Elaborator::ResolveStaticAssertionClock(
     item->body = nullptr;
     return;
   }
-  if (!HasUniqueSemanticLeadingClock(item->body->assert_property,
-                                     item->sensitivity, property_registry_)) {
-    diag_.Error(item->loc, "the property has no unique semantic leading clock",
-                Subclause("16.16.1"));
+  if (!LeadsWithOneClock(item->body->assert_property, item->sensitivity,
+                         item->loc, property_registry_, diag_)) {
     item->body = nullptr;
   }
 }

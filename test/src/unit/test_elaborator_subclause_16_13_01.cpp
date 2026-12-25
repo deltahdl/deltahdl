@@ -90,11 +90,20 @@ TEST(MulticlockSequenceLegality, TheJoinsTheClauseAllowsAreNotReported) {
   EXPECT_FALSE(f.has_errors);
 }
 
-TEST(MulticlockSequenceLegality, AClockedOperandUnderAStrengthIsJudged) {
+std::string InAProcedure(const std::string& spec) {
+  return "module m;\n"
+         "  logic clk0, clk1, clk2, sig0, sig1, s1, s2;\n"
+         "  always @(posedge clk1) assert property (" +
+         spec +
+         ");\n"
+         "endmodule\n";
+}
+
+void ExpectStrengthOperandsJudged(std::string (*source)(const std::string&)) {
   for (const char* strength : {"strong", "weak"}) {
     for (const char* op : {"and", "or"}) {
       auto spec = [&](const char* clock) {
-        return RulesSource(
+        return source(
             std::format("@(posedge clk1) {}(s1 ##1 sig0 {} @(posedge {}) s2)",
                         strength, op, clock));
       };
@@ -108,11 +117,20 @@ TEST(MulticlockSequenceLegality, AClockedOperandUnderAStrengthIsJudged) {
                       op),
           3, "16.13.1"))
           << strength;
+      EXPECT_EQ(other.diag.ErrorCount(), 1u) << strength << " " << op;
       ElabFixture same;
       EXPECT_NE(ElaborateSrc(spec("clk1"), same), nullptr);
       EXPECT_FALSE(same.has_errors) << strength << " " << op;
     }
   }
+}
+
+TEST(MulticlockSequenceLegality, AClockedOperandUnderAStrengthIsJudged) {
+  ExpectStrengthOperandsJudged(RulesSource);
+}
+
+TEST(MulticlockSequenceLegality, AProceduralStrengthsOperandIsJudged) {
+  ExpectStrengthOperandsJudged(InAProcedure);
 }
 
 TEST(MulticlockSequenceLegality, SinglyClockedSequenceIsLegal) {
