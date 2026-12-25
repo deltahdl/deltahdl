@@ -13,6 +13,7 @@
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_expr_internal.h"
+#include "simulator/eval_format_internal.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_string.h"
 #include "simulator/evaluation.h"
@@ -113,6 +114,14 @@ Logic4Vec AssocStoredValue(const AssocArrayObject& aa, const Logic4Vec& value,
       ConvertRealForKnownLhs(value, kRealElement, aa.elem_width, arena), arena);
   if (!kRealElement && !aa.is_4state) CoerceTo2State(stored);
   return stored;
+}
+
+std::string AssocKeyText(const AssocArrayObject& aa, const Logic4Vec& index,
+                         Arena& arena) {
+  if (aa.is_string_key) return "\"" + AssocStringKey(index) + "\"";
+  return FormatDecimalDigits(
+      AssocIntKey(index, aa.is_wildcard, aa.index_width, aa.is_index_signed)
+          .ToSignedVec(arena));
 }
 
 Logic4Vec AssocAllocValue(const AssocArrayObject* aa, Arena& arena) {

@@ -12,11 +12,13 @@
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
+#include "simulator/assoc_element.h"
 #include "simulator/class_object.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_member_path.h"
+#include "simulator/eval_select_assoc.h"
 #include "simulator/eval_semaphore.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
@@ -108,9 +110,14 @@ Variable* ClassEventVariable(const Expr* expr, SimContext& ctx, Arena& arena) {
                   arena);
 }
 
-static std::string EventIndexText(const Logic4Vec& index) {
-  return index.is_string ? "\"" + Logic4VecToString(index) + "\""
-                         : std::to_string(index.ToUint64());
+static std::optional<std::string> EventIndexText(const AssocArrayObject* keyed,
+                                                 const Logic4Vec& index,
+                                                 Arena& arena) {
+  if (HasUnknownBits(index)) return std::nullopt;
+  if (keyed != nullptr) return AssocKeyText(*keyed, index, arena);
+  const int64_t kAt = SelectBoundValue(index);
+  if (!std::in_range<int32_t>(kAt)) return std::nullopt;
+  return std::to_string(static_cast<uint32_t>(kAt));
 }
 
 std::string_view NameOfEvent(const Expr* written, SimContext& ctx) {
@@ -129,11 +136,32 @@ static std::string_view EventArrayName(const Expr* select, SimContext& ctx) {
   return NameOfEvent(root, ctx);
 }
 
-static std::string EventIndices(const Expr* select, SimContext& ctx,
-                                Arena& arena) {
-  if (select->kind != ExprKind::kSelect) return {};
-  return std::format("{}[{}]", EventIndices(select->base, ctx, arena),
-                     EventIndexText(EvalExpr(select->index, ctx, arena)));
+namespace {
+
+struct EventElementPath {
+  std::string name;
+  const AssocArrayObject* keyed = nullptr;
+};
+
+}  // namespace
+
+static std::optional<EventElementPath> EventElementPathOf(
+    const Expr* expr, std::string_view array, SimContext& ctx, Arena& arena) {
+  if (expr->kind != ExprKind::kSelect) {
+    return EventElementPath{.name = std::string(array),
+                            .keyed = ctx.FindAssocArray(array)};
+  }
+  const auto kOuter = EventElementPathOf(expr->base, array, ctx, arena);
+  const Logic4Vec kIndex = EvalExpr(expr->index, ctx, arena);
+  if (!kOuter) return std::nullopt;
+  const AssocArrayObject* keyed = kOuter->keyed;
+  if (keyed != nullptr && HasUnknownBits(kIndex))
+    WarnUnknownAssocIndex(*keyed, expr, AssocReportName(expr->base), ctx);
+  const auto kText = EventIndexText(keyed, kIndex, arena);
+  if (!kText) return std::nullopt;
+  return EventElementPath{
+      .name = std::format("{}[{}]", kOuter->name, *kText),
+      .keyed = keyed != nullptr ? keyed->element_assoc : nullptr};
 }
 
 static Variable* QueueEventElement(const QueueObject& q, const Expr* select,
@@ -183,10 +211,11 @@ Variable* EventArrayElement(const Expr* expr, SimContext& ctx, Arena& arena) {
   const std::string_view kArray = EventArrayName(expr, ctx);
   const Variable* base = ctx.FindVariable(kArray);
   if (base == nullptr || !base->is_event) return nullptr;
-  std::string key = std::string(kArray) + EventIndices(expr, ctx, arena);
-  if (Variable* elem = ctx.FindVariable(key)) return elem;
+  const auto kPath = EventElementPathOf(expr, kArray, ctx, arena);
+  if (!kPath) return nullptr;
+  if (Variable* elem = ctx.FindVariable(kPath->name)) return elem;
   if (ctx.FindAssocArray(kArray) == nullptr) return nullptr;
-  return NewAssocEventElement(std::move(key), ctx, arena);
+  return NewAssocEventElement(kPath->name, ctx, arena);
 }
 
 Logic4Vec EventIdentityOf(const Expr* expr, SimContext& ctx, Arena& arena) {

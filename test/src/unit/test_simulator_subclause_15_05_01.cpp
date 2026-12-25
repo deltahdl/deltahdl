@@ -5,6 +5,7 @@
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_lower_run.h"
+#include "helpers_reported_error.h"
 #include "simulator/lowerer.h"
 #include "simulator/net.h"
 #include "simulator/variable.h"
@@ -657,6 +658,126 @@ TEST(NamedEventSim, AnElementOfARowOfAClassesEventArrayWakesItsWaiter) {
           "endmodule\n",
           f),
       "cr 2\nsr 3\ndd 4\nown 5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NamedEventSim, AnUnknownOrOutlyingIndexTriggersNoElement) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  event ea [4]; event em [2][2]; event en [-1:1];\n"
+          "  logic ix, iz = 1'bz, zero = 0;\n"
+          "  logic [1:0] half = 2'b1x, two = 2;\n"
+          "  longint far = 64'h1_0000_0000;\n"
+          "  int unsigned top = 32'hffff_ffff;\n"
+          "  byte minus = -1;\n"
+          "  initial begin @(ea[0]); $display(\"ea0 %0t\", $time); end\n"
+          "  initial begin @(ea[2]); $display(\"ea2 %0t\", $time); end\n"
+          "  initial begin @(em[0][1]); $display(\"em01 %0t\", $time); end\n"
+          "  initial begin @(em[1][0]); $display(\"em10 %0t\", $time); end\n"
+          "  initial begin @(en[-1]); $display(\"en %0t\", $time); end\n"
+          "  initial begin\n"
+          "    #1 -> ea[ix]; -> ea[iz]; -> ea[half]; -> ea[far];\n"
+          "    -> em[ix][1]; -> em[1][ix]; -> en[top];\n"
+          "    ->> ea[ix]; ->> ea[half];\n"
+          "    #1 -> ea[zero];\n"
+          "    #1 ->> ea[two];\n"
+          "    #1 -> em[zero][1];\n"
+          "    #1 -> em[1][zero];\n"
+          "    #1 -> en[minus];\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "ea0 2\nea2 3\nem01 4\nem10 5\nen 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NamedEventSim, AnUnknownIndexOfAnAssociativeArrayTriggersNoElement) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  event aa [int], e;\n"
+                 "  logic [7:0] i;\n"
+                 "  initial begin\n"
+                 "    aa[0] = e;\n"
+                 "    fork begin @(aa[0]); $display(\"%0t\", $time); end\n"
+                 "    join_none\n"
+                 "    #1 -> aa[i];\n"
+                 "    #1 i = 0;\n"
+                 "    -> aa[i];\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "2\n");
+  const auto& diags = f.diag.Diagnostics();
+  constexpr const char* kUnknown = "associative array 'aa': index contains x/z";
+  EXPECT_TRUE(ReportedWarning(diags, kUnknown, 8, "7.8.6"));
+  EXPECT_FALSE(ReportedWarning(diags, kUnknown, 10, "7.8.6"));
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NamedEventSim, AStringLiteralAndAStringVariableNameOneEvent) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  event m [string], n [string][int], e1, e2, e3;\n"
+          "  string s = \"k\", none = \"\";\n"
+          "  byte b = -1;\n"
+          "  initial begin\n"
+          "    m[\"k\"] = e1; m[\"\"] = e2; n[\"k\"][-1] = e3;\n"
+          "    fork\n"
+          "      begin\n"
+          "        @(m[\"k\"]); $display(\"literal %0t\", $time);\n"
+          "        @(m[s]); $display(\"variable %0t\", $time);\n"
+          "      end\n"
+          "      begin\n"
+          "        @(m[\"\"]); $display(\"empty literal %0t\", $time);\n"
+          "        @(m[none]); $display(\"empty variable %0t\", $time);\n"
+          "      end\n"
+          "      begin @(n[\"k\"][-1]); $display(\"row %0t\", $time); end\n"
+          "    join_none\n"
+          "    #1 -> m[s];\n"
+          "    #1 -> m[\"k\"];\n"
+          "    #1 -> m[none];\n"
+          "    #1 -> m[\"\"];\n"
+          "    #1 -> n[s][b];\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "literal 1\nvariable 2\nempty literal 3\nempty variable 4\nrow 5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NamedEventSim, AnIndexIsCastToTheIndexTypeOfAnAssociativeArray) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  event aa [int], ub [byte unsigned], e1, e2, e3, e4;\n"
+                 "  byte b = -1;\n"
+                 "  longint wide = 64'h1_0000_0005, low = -1;\n"
+                 "  bit [2:0] three = 7;\n"
+                 "  int minus = -1;\n"
+                 "  initial begin\n"
+                 "    aa[-1] = e1; aa[5] = e2; aa[7] = e3; ub[255] = e4;\n"
+                 "    fork\n"
+                 "      repeat (2) begin\n"
+                 "        @(aa[-1]); $display(\"minus %0t\", $time);\n"
+                 "      end\n"
+                 "      begin @(aa[5]); $display(\"five %0t\", $time); end\n"
+                 "      begin @(aa[7]); $display(\"seven %0t\", $time); end\n"
+                 "      begin @(ub[255]); $display(\"byte %0t\", $time); end\n"
+                 "    join_none\n"
+                 "    #1 -> aa[b];\n"
+                 "    #1 -> aa[wide];\n"
+                 "    #1 -> aa[three];\n"
+                 "    #1 -> ub[minus];\n"
+                 "    #1 -> aa[low];\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "minus 1\nfive 2\nseven 3\nbyte 4\nminus 5\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 

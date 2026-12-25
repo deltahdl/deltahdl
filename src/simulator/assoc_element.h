@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 #include "common/types.h"
 
@@ -42,6 +43,9 @@ const StructTypeInfo* AssocPatternLayout(const AssocArrayObject& aa);
 
 Logic4Vec AssocStoredValue(const AssocArrayObject& aa, const Logic4Vec& value,
                            Arena& arena);
+
+std::string AssocKeyText(const AssocArrayObject& aa, const Logic4Vec& index,
+                         Arena& arena);
 
 Logic4Vec AssocAllocValue(const AssocArrayObject* aa, Arena& arena);
 

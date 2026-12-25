@@ -17,6 +17,7 @@
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
 #include "parser/ast_type.h"
+#include "simulator/assoc_element.h"
 #include "simulator/class_object.h"
 #include "simulator/covergroup_instance.h"
 #include "simulator/declared_class_key.h"
@@ -26,7 +27,6 @@
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_expr_internal.h"
-#include "simulator/eval_format_internal.h"
 #include "simulator/eval_function_args_internal.h"
 #include "simulator/eval_function_hier.h"
 #include "simulator/eval_function_internal.h"
@@ -581,11 +581,8 @@ static std::string ElementIndexText(std::string_view array,
                                     const Logic4Vec& index, SimContext& ctx,
                                     Arena& arena) {
   const AssocArrayObject* aa = ctx.FindAssocArray(array);
-  if (aa == nullptr) return std::to_string(index.ToUint64());
-  if (aa->is_string_key) return "\"" + AssocStringKey(index) + "\"";
-  return FormatDecimalDigits(
-      AssocIntKey(index, aa->is_wildcard, aa->index_width, aa->is_index_signed)
-          .ToSignedVec(arena));
+  return aa == nullptr ? std::to_string(index.ToUint64())
+                       : AssocKeyText(*aa, index, arena);
 }
 
 bool ElementTagKey(const Expr* select, SimContext& ctx, Arena& arena,

@@ -39,6 +39,15 @@ static void WarnAssocMiss(const AssocArrayObject* aa, std::string_view name,
                           Subclause("7.8.6"));
 }
 
+void WarnUnknownAssocIndex(const AssocArrayObject& aa, const Expr* select,
+                           std::string_view name, SimContext& ctx) {
+  if (aa.has_default) return;
+  ctx.GetDiag().Warning(
+      select->index->range.start,
+      "associative array '" + std::string(name) + "': index contains x/z",
+      Subclause("7.8.6"));
+}
+
 static Logic4Vec AssocReadStr(const AssocArrayObject* aa,
                               const AssocElementRead& read, SimContext& ctx,
                               Arena& arena) {
@@ -51,23 +60,18 @@ static Logic4Vec AssocReadStr(const AssocArrayObject* aa,
 static Logic4Vec AssocReadInt(const AssocArrayObject* aa,
                               const AssocElementRead& read, SimContext& ctx,
                               Arena& arena) {
-  const Expr* idx_expr = read.select->index;
   if (HasUnknownBits(read.key)) {
-    if (!aa->has_default)
-      ctx.GetDiag().Warning(idx_expr->range.start,
-                            "associative array '" + std::string(read.name) +
-                                "': index contains x/z",
-                            Subclause("7.8.6"));
+    WarnUnknownAssocIndex(*aa, read.select, read.name, ctx);
     return AssocDefault(aa, read.select, ctx, arena);
   }
   auto it = aa->int_data.find(AssocIntKey(
       read.key, aa->is_wildcard, aa->index_width, aa->is_index_signed));
   if (it != aa->int_data.end()) return it->second;
-  WarnAssocMiss(aa, read.name, ctx, idx_expr->range.start);
+  WarnAssocMiss(aa, read.name, ctx, read.select->index->range.start);
   return AssocDefault(aa, read.select, ctx, arena);
 }
 
-static std::string_view AssocReportName(const Expr* base) {
+std::string_view AssocReportName(const Expr* base) {
   while (base->kind == ExprKind::kSelect) base = base->base;
   if (base->kind == ExprKind::kIdentifier) return NameAsWritten(*base);
   return base->rhs != nullptr ? base->rhs->text : std::string_view{};
