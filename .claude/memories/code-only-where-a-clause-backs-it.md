@@ -22,6 +22,6 @@ Dead code is a different matter. Code that nothing in deltahdl reaches does noth
 - When existing code seems to have no clause behind it, research the standard first, since a clause above, beside or far from the one at hand may back it ([[a-question-the-rules-answer-is-not-a-decision]]). When none does, file it as 'needs decision' and leave the code and its tests alone. #9200 is the sweep of all of `src/` for such code; it is left for a person to schedule.
 - Dead code goes the other way: an issue labelled 'dead code' is worked like any other, and the code it names is removed without a person's decision.
 - A silence in the standard still goes to 'needs decision' when the question is whether to add behavior ([[lrm-source-of-truth]]).
-- The hooks show this rule at every commit, push, gh issue command, first edit and compaction.
+- The hooks show this rule when a change's clauses are declared and with the first gh issue command, once until the context is compacted or cleared.
 
 Related: [[adherence-is-the-goal]], [[a-question-the-rules-answer-is-not-a-decision]].

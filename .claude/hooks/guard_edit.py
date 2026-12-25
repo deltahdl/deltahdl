@@ -21,19 +21,8 @@ def main() -> None:
     if relative.startswith(citations.CHANGE_SCOPE):
         problems = citations.change_problems(data, f"This edit of {relative}") + problems
         problems += red_runs.batch_problems(root, autopilot.skipped_in(data))
-    if relative.startswith("test/src/"):
-        block = rules.TEST_RULES
-    elif relative.startswith("src/"):
-        block = rules.SRC_RULES
-    else:
-        block = None
-    blocks = (
-        [block, rules.LRM_RULES] if block and rules.first_time(data, "file-" + relative) else []
-    )
     if problems:
-        rules.deny(problems, blocks)
-    elif blocks:
-        rules.emit_context("PreToolUse", blocks)
+        rules.deny(problems, [])
 
 
 def new_citation_problems(

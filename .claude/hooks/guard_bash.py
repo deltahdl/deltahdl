@@ -43,7 +43,7 @@ COMMIT = re.compile(GIT + r"commit\b", re.M)
 PUSH = re.compile(GIT + r"push\b([^;&|\n]*)", re.M)
 ADD = re.compile(GIT + r"add\s+([^;&|\n<>]+)", re.M)
 GH_ISSUE = re.compile(
-    COMMAND_START + r"gh\s+issue\s+(create|edit|view|close|reopen|comment)\b([^;&|\n]*)", re.M
+    COMMAND_START + r"gh\s+issue\s+(?:create|edit|view|close|reopen|comment)\b", re.M
 )
 HEREDOC_START = re.compile(r"(?<!<)<<-?(?!<)\s*(['\"]?)([A-Za-z_]\w*)\1")
 HEREDOC = re.compile(
@@ -56,7 +56,6 @@ WRITE_HINT = re.compile(
     r"|\bgit\s+(?:checkout|restore|apply|update-index)\b|\bpatch\s"
 )
 REDIRECT = re.compile(r">>?\s*[\"']?([^\s\"';&|]+)")
-TOUCHED = re.compile(r"(?:^|[\s\"'=/])((?:src|test/src)/[\w./+-]+\.\w+)")
 DELETE_HINT = re.compile(r"(?<![-\w])rm\s|\bgit\s+rm\b|\bunlink\b")
 SCOPED = re.compile(r"(?:^|[\s\"'=/:])((?:src|test/src|lib/cpp)/[\w./+-]+\.\w+)")
 OPAQUE = {
@@ -517,38 +516,15 @@ def change_findings(
         found, noted = push_findings(data, command, visible, root)
         problems += [problem for problem in found if problem not in problems]
         notes += [note for note in noted if note not in notes]
-    blocks = (
-        [rules.COMMIT_RULES, rules.LRM_RULES] + notes
-        if COMMIT.search(visible) or PUSH.search(visible)
-        else []
-    )
-    return problems, blocks, scoped
+    if COMMIT.search(visible) or PUSH.search(visible):
+        notes = rules.once(data, [rules.COMMIT_RULES]) + notes
+    return problems, notes, scoped
 
 
 def issue_blocks(data: rules.Event, command: str) -> list[str]:
-    blocks = []
-    for verb, arguments in GH_ISSUE.findall(outside_heredocs(command)):
-        if verb == "close":
-            blocks.append(rules.CLOSE_RULES)
-        elif verb == "view":
-            number = re.search(r"\b(\d+)\b", arguments)
-            if number and rules.first_time(data, f"issue-{number.group(1)}"):
-                blocks.append(rules.ISSUE_RULES)
-        else:
-            blocks += [rules.ISSUE_RULES, rules.LRM_RULES]
-    return list(dict.fromkeys(blocks))
-
-
-def touch_blocks(data: rules.Event, command: str) -> list[str]:
-    text = shell_looks.beside_looks(command)
-    paths = set(TOUCHED.findall(text)) if WRITE_HINT.search(text) else set()
-    for target in REDIRECT.findall(text):
-        paths.update(TOUCHED.findall(" " + target))
-    blocks = []
-    for path in sorted(paths):
-        if rules.first_time(data, "file-" + path):
-            blocks.append(rules.TEST_RULES if path.startswith("test/src/") else rules.SRC_RULES)
-    return list(dict.fromkeys(blocks))
+    if GH_ISSUE.search(outside_heredocs(command)) is None:
+        return []
+    return rules.once(data, [rules.ISSUE_RULES, rules.CLOSE_RULES, rules.LRM_RULES])
 
 
 def text_scope_paths(command: str) -> list[str]:
@@ -965,7 +941,7 @@ def main() -> None:
     undecided = decision_problems(data, command)
     problems = list(dict.fromkeys(problems + undecided))
     blocks += [rules.DECISION_RULES] if undecided else []
-    blocks += issue_blocks(data, command) + touch_blocks(data, command)
+    blocks += issue_blocks(data, command)
     if problems:
         rules.deny(problems, blocks)
         return

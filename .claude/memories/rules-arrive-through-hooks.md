@@ -18,5 +18,7 @@ A memory is only for what is left: something no hook enforces and nobody could l
 
 **How to apply:**
 
+- What a hook says when it lets a call through reaches Claude together with the call's result, so a rule that has to be known before an action is shown at an earlier one: those for a change to deltahdl arrive when its clauses are declared, not at the edit.
+- Each text is shown once until the context is compacted or cleared (`rules.once`). Claude Code cuts what a hook says at 10,000 characters, saves the rest to a file and does not ask Claude to read it, so what is shown together has to fit. Until 2026-12-25 the text after a compaction ran to about 15,700 characters, and each of the 385 compactions of the three days before lost all but its first 2,000.
 - Attach no rule to the user's messages, since a copy on every message piles up in the session (#5576), and put none in a reminder.
 - A preference the code follows but can't state, such as a choice only the user may reverse, may still be a memory: write the choice and its reason, not how the code carries it out.

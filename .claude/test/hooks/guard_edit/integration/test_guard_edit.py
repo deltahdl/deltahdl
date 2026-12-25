@@ -4,8 +4,6 @@ from typing import Any
 
 import pytest
 
-import rules
-
 MAIN = "src/main.cpp"
 UNIT = "test/src/unit/test_main.cpp"
 pytestmark = pytest.mark.usefixtures("clauses")
@@ -28,26 +26,12 @@ def fixture_edit(
     return run
 
 
-@pytest.mark.parametrize(("name", "shown"), [(MAIN, rules.SRC_RULES), (UNIT, rules.TEST_RULES)])
-def test_an_edit_with_a_clause_declared_is_shown_the_files_rules(
-    edit: Callable[..., dict[str, Any]],
-    declare: Callable[..., dict[str, Any]],
-    name: str,
-    shown: str,
+@pytest.mark.parametrize("name", [MAIN, UNIT])
+def test_an_edit_with_a_clause_declared_goes_through(
+    edit: Callable[..., dict[str, Any]], declare: Callable[..., dict[str, Any]], name: str
 ) -> None:
     declare("6.18")
-    assert edit(name, old_string="a", new_string="b") == {
-        "hookEventName": "PreToolUse",
-        "additionalContext": f"{shown}\n\n{rules.LRM_RULES}",
-    }
-
-
-def test_the_files_rules_are_shown_once(
-    edit: Callable[..., dict[str, Any]], declare: Callable[..., dict[str, Any]]
-) -> None:
-    declare("6.18")
-    edit(MAIN)
-    assert edit(MAIN) == {}
+    assert edit(name, old_string="a", new_string="b") == {}
 
 
 @pytest.mark.parametrize("name", [MAIN, UNIT, "lib/cpp/a.h"])

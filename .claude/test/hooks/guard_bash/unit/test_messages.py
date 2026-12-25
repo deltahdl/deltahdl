@@ -5,7 +5,6 @@ import pytest
 import guard_bash
 import local_builds
 import local_tidy
-import rules
 
 ROOT = Path("/repository")
 SHA = "0123456789abcdef0123456789abcdef01234567"
@@ -193,23 +192,12 @@ def test_a_test_that_moved_or_a_file_of_no_tests_needs_no_note(path: str, diff: 
     assert not guard_bash.test_notes(path, diff)
 
 
-@pytest.mark.parametrize(("command", "expected"), [
-    ("gh issue close 5", [rules.CLOSE_RULES]),
-    ("gh issue view 5", [rules.ISSUE_RULES]),
-    ("gh issue view --help", []),
-    ("gh issue edit 5; gh issue comment 5", [rules.ISSUE_RULES, rules.LRM_RULES]),
-    ("gh run list", []),
+@pytest.mark.parametrize(("command", "shown"), [
+    ("gh issue close 5", True),
+    ("ls; gh issue edit 5", True),
+    ("gh issue list", False),
+    ("gh run list", False),
+    ("cat <<'EOF'\ngh issue view 5\nEOF", False),
 ])
-def test_an_issue_command_shows_its_rules(command: str, expected: list[str]) -> None:
-    assert guard_bash.issue_blocks({}, command) == expected
-
-
-@pytest.mark.parametrize(("command", "expected"), [
-    ("sed -i s/a/b/ src/a.cpp", [rules.SRC_RULES]),
-    ("echo x > test/src/unit/a.cpp", [rules.TEST_RULES]),
-    ("cp a src/a.cpp; cp a src/b.cpp", [rules.SRC_RULES]),
-    ("cat src/a.cpp", []),
-    ("cat src/a.cpp; cp a README.md", []),
-])
-def test_a_write_to_a_source_file_shows_its_rules(command: str, expected: list[str]) -> None:
-    assert guard_bash.touch_blocks({}, command) == expected
+def test_only_a_command_on_an_issue_shows_the_rules_for_issues(command: str, shown: bool) -> None:
+    assert bool(guard_bash.issue_blocks({}, command)) is shown

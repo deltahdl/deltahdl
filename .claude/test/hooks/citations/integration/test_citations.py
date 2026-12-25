@@ -111,6 +111,19 @@ def test_clauses_of_two_standards_are_declared_side_by_side(
     assert citations.declared(event) == {(LRM, "6.18"), (UVM, "5.3")}
 
 
+@pytest.mark.parametrize("work", [f"[lrm-work {LRM} 6.18]", "[lrm-work-none] format it"])
+def test_the_first_declaration_is_followed_by_the_rules_for_the_change(
+    record: Callable[..., str], work: str
+) -> None:
+    record(shown("6.18"))
+    whole = "\n\n".join(["", rules.CHANGE_RULES, rules.COMMIT_RULES, rules.LRM_RULES])
+    assert [record(work).endswith(whole), rules.CHANGE_RULES in record(work)] == [True, False]
+
+
+def test_a_declaration_that_fails_shows_no_rules(record: Callable[..., str]) -> None:
+    assert record(f"[lrm-work {LRM} 6.18]").endswith("then declare again.")
+
+
 def test_a_clause_that_was_not_read_cannot_be_declared(
     record: Callable[..., str], event: dict[str, Any]
 ) -> None:

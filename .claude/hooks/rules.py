@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import shutil
@@ -13,6 +14,8 @@ DECISION_LABEL = "needs decision"
 RESEARCH_HEADING = "## What each related clause gives"
 WAITING_HEADING = "## Failures that wait on it"
 GAP_AIM = 1000
+TEXT_LIMIT = 10000
+CUT = "\n[Cut here: Claude Code shows less than 10000 characters of what a hook says.]"
 
 PRIORITY_RULES = """\
 Work has a fixed order, and .claude/hooks/priorities.py refuses work on deltahdl, anything under \
@@ -40,8 +43,8 @@ deleted once it is finished. That of a fix ends when the fix is pushed, and one 
 issue stays in the line, to be done as soon as a run has shown the fix, whatever is in progress \
 then."""
 
-COMMIT_RULES = f"""\
-Before this commit or push goes out:
+COMMIT_RULES = """\
+For every commit and push:
 - Read every function the change writes or grows against etc/clang_tidy/src.yml: at most 50 \
 statements, 4 levels of nesting, 5 parameters, 200 lines and a cognitive complexity of 15.
 - Read it for these clang-tidy checks as well: performance-unnecessary-value-param \
@@ -73,19 +76,6 @@ it or an unticked case that names no test of the pushed tree, while work of the 
 of it, and while it holds work of another. It waits for no run, but it cancels the unfinished run \
 of each workflow it starts. A commit that fixes a failure of the last verdict names it as the \
 verdict writes it, and one that does a task names the task's issue.
-- While a job other than assert-coverage-unit-tests and assert-coverage-integration-tests fails, \
-the fixes of those other jobs are pushed first and alone: a push holding a commit that changes \
-deltahdl and names none of them is refused, and no batch of coverage gaps goes with them. Once \
-they are pushed, other finished work can follow without waiting for their run.
-- Once a run passes every other job, a batch aims at {GAP_AIM} or more of the gaps those two gates \
-report, or all that are left when fewer are, those of issues already started before any other. A \
-push with fewer is not refused: it goes out when there is a reason, such as finished fixes of \
-something else, and the user is told it. A function's name counts every gap listed under it, so a \
-commit names one only when it leaves none of them open.
-- A commit touching src/, test/src/ or lib/cpp/ cites every clause declared with lrm.py work for \
-it, each shown whole since the last compaction; the commit uses the declaration up, so the next \
-change declares its own. A commit declared with lrm.py work --none carries the line 'No clause: \
-<reason>' instead, and every difference in it must be mechanical.
 - Read the whole change before it goes, and trace each new test through the code it reaches to \
 the outcome the standard requires. Nothing is built here, neither deltahdl nor clang-tidy: \
 local_build.py build, test, run and tidy, cmake, ninja, make, ctest and the compilers are refused, \
@@ -96,13 +86,18 @@ watch for each workflow wakes you as soon as a job of its run fails, and one run
 cancels them, both go on to that push, whose runs hold these commits too. Everything goes on \
 meanwhile, the next push included; save what the next turn needs before the push."""
 
-TEST_RULES = """\
-Before writing in a test file:
-- Every change under src/, test/src/ or lib/cpp/ is held against the standard: show each clause it \
-rests on with python3 .claude/scripts/lrm.py show, check the test's source and its expected \
-outcome against those sentences, and declare them with python3 .claude/scripts/lrm.py work \
-<clause> ... (add --doc 1800.2-2020 for UVM); edits there and the commit are refused until then, \
-and the commit cites every declared clause.
+CHANGE_RULES = """\
+For a change to deltahdl's source or its tests:
+- ~/IEEE 1800-2023.pdf is the source of truth for SystemVerilog and ~/IEEE 1800.2-2020.pdf for \
+UVM; cite clauses and never quote their text.
+- sv-tests carries IEEE 1800-2017 clause numbers: resolve each to its 2023 clause, and let no 2017 \
+number, wording or rule reach deltahdl.
+- A refactor or lint fix rests on the clauses of the code it touches and keeps their behavior.
+- Before fixing an issue of a standard, list every case of its rule: each form it allows and \
+forbids, in every place the standard lets that form appear, with every operand or type it names, \
+and in each way the construct and its type can be written (a keyword, a typedef, a type written in \
+place, a parameter or a type reference, and a name reached directly, hierarchically, through a \
+package or through a class handle).
 - Every section of IEEE 1800-2023 has been swept and each case already has a test under test/: a \
 plain name passes, and DISABLED_ marks what deltahdl does not yet do. Start from that test.
 - Before adding a test, search all of test/ for one that shows the case, open it, trace the code \
@@ -112,33 +107,9 @@ program, shared library or network connection (integration), and an end-to-end t
 of the deltahdl program from its command line.
 - Write each case's test before its fix and trace through the code why it fails: for the reason \
 its issue names, or it has found another defect, which is filed as an issue when no open one \
-lists it and fixed with tests of its own, unless it needs a person's decision.
-- No comments; a file holds at most 1000 lines, and a split family takes letter suffixes."""
-
-SRC_RULES = """\
-Before writing in deltahdl's source:
-- Every change under src/, test/src/ or lib/cpp/ is held against the standard: show each clause \
-the code implements with python3 .claude/scripts/lrm.py show, check the change against those \
-sentences, and declare them with python3 .claude/scripts/lrm.py work <clause> ... (add --doc \
-1800.2-2020 for UVM); edits there and the commit are refused until then, and the commit cites \
-every declared clause. A refactor or lint fix names the clauses of the code it touches and keeps \
-their behavior. A purely mechanical change that rests on no clause is declared instead with \
-python3 .claude/scripts/lrm.py work --none "<reason>": its commit carries the line 'No clause: \
-<reason>', and is refused unless every difference is a local rename, a U suffix or unsigned cast \
-on a bitwise or shift operand, a one-character string becoming a char, whitespace, an #include \
-line, the removal of a definition or gtest case nothing names, or the deletion of a whole C++ file \
-nothing kept names, with the build lines that name it.
-- ~/IEEE 1800-2023.pdf is the source of truth for SystemVerilog and ~/IEEE 1800.2-2020.pdf for \
-UVM; cite clauses and never quote their text.
-- sv-tests carries IEEE 1800-2017 clause numbers: resolve each to its 2023 clause, and let no 2017 \
-number, wording or rule reach deltahdl.
-- Before fixing an issue of a standard, list every case of its rule: each form it allows and \
-forbids, in every place the standard lets that form appear, with every operand or type it names, \
-and in each way the construct and its type can be written (a keyword, a typedef, a type written in \
-place, a parameter or a type reference, and a name reached directly, hierarchically, through a \
-package or through a class handle).
-- No comments in src/, misc-include-cleaner applies, and every brace initializer names every \
-field."""
+lists it and waits its turn.
+- No comments; a file holds at most 1000 lines, and a split family of test files takes letter \
+suffixes."""
 
 ISSUE_RULES = f"""\
 For this issue:
@@ -177,16 +148,6 @@ comments count."""
 
 LRM_RULES = """\
 Claims about a standard:
-- Every change to deltahdl, anything under src/, test/src/ or lib/cpp/, is held against the \
-standard, whether or not anything is claimed: before it, show the clauses it rests on and declare \
-them with python3 .claude/scripts/lrm.py work <clause> ... (add --doc 1800.2-2020 for UVM); edits \
-there and its commit are refused until then, and the commit cites each declared clause. A purely \
-mechanical change that rests on no clause is declared instead with python3 .claude/scripts/lrm.py \
-work --none "<reason>": its commit carries the line 'No clause: <reason>', and is refused unless \
-every difference is a local rename, a U suffix or unsigned cast on a bitwise or shift operand, a \
-one-character string becoming a char, whitespace, an #include line, the removal of a definition or \
-gtest case nothing names, or the deletion of a whole C++ file nothing kept names, with the build \
-lines that name it.
 - Before stating what IEEE 1800-2023 or IEEE 1800.2-2020 requires, allows or forbids, run python3 \
 .claude/scripts/lrm.py show <clause> (add --doc 1800.2-2020 for UVM) and find the sentence or \
 syntax rule that says it; cite that clause, a plain § meaning IEEE 1800-2023 and a UVM clause \
@@ -271,14 +232,6 @@ DISABLED_ prefix.
 - Rewrite the body, ticking each case and saying what the fix did.
 - Close it with gh issue close N --reason completed --comment naming each commit that fixed it and \
 the run that showed it, then read the state back with gh issue view N --json state."""
-
-BACKGROUND_RULES = """\
-A command now runs in the background:
-- Act on its result only when its notification arrives; never sleep, poll its output file or wait \
-in the foreground.
-- Until then do only read-only work on the job in hand that does not depend on it, or what the \
-user asks.
-- Once nothing independent is left, end the turn."""
 
 RED_RULES = f"""\
 The last run is not green: a job other than assert-coverage-unit-tests and \
@@ -387,14 +340,29 @@ def first_time(data: Event, key: str) -> bool:
     return True
 
 
+def once(data: Event, blocks: Iterable[str]) -> list[str]:
+    return [
+        block for block in blocks if first_time(data, hashlib.sha256(block.encode()).hexdigest())
+    ]
+
+
 def clear_stamps(data: Event) -> None:
     stamps = stamp_dir(data)
     if stamps is not None and stamps.is_dir():
         shutil.rmtree(stamps)
 
 
+def fitted(blocks: Iterable[str]) -> str:
+    text = "\n\n".join(blocks)
+    return text if len(text) < TEXT_LIMIT else text[: TEXT_LIMIT - len(CUT) - 1] + CUT
+
+
+def room_beside(blocks: Iterable[str]) -> int:
+    return TEXT_LIMIT - 1 - len("\n\n".join([*blocks, ""]))
+
+
 def emit_context(event: str, blocks: Iterable[str]) -> None:
-    output = {"hookEventName": event, "additionalContext": "\n\n".join(blocks)}
+    output = {"hookEventName": event, "additionalContext": fitted(blocks)}
     print(json.dumps({"hookSpecificOutput": output}))
 
 
@@ -405,5 +373,5 @@ def deny(reasons: Iterable[str], blocks: Iterable[str]) -> None:
         "permissionDecisionReason": "\n".join(reasons),
     }
     if blocks:
-        output["additionalContext"] = "\n\n".join(blocks)
+        output["additionalContext"] = fitted(blocks)
     print(json.dumps({"hookSpecificOutput": output}))

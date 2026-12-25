@@ -96,17 +96,6 @@ def test_a_change_to_a_source_file_is_allowed_once_a_clause_is_declared(
     bash: Callable[..., dict[str, Any]], declare: Callable[..., dict[str, Any]]
 ) -> None:
     declare("6.18")
-    assert bash(f"sed -i '' s/0/1/ {MAIN}") == {
-        "hookEventName": "PreToolUse",
-        "additionalContext": rules.SRC_RULES,
-    }
-
-
-def test_the_rules_for_a_file_are_shown_once(
-    bash: Callable[..., dict[str, Any]], declare: Callable[..., dict[str, Any]]
-) -> None:
-    declare("6.18")
-    bash(f"sed -i '' s/0/1/ {MAIN}")
     assert bash(f"sed -i '' s/0/1/ {MAIN}") == {}
 
 
@@ -166,15 +155,13 @@ def test_a_patch_file_is_read_for_the_files_it_changes(
     assert bool(reasons(command)) is refused
 
 
-def test_a_commit_is_shown_its_rules(
+def test_the_first_commit_is_shown_the_rules_for_commits(
     bash: Callable[..., dict[str, Any]], repository: Path, git: Callable[..., str]
 ) -> None:
     (repository / "README.md").write_text("Changed.\n")
     git(repository, "add", "README.md")
-    assert (
-        bash("git commit -m 'Change it'")["additionalContext"]
-        == f"{rules.COMMIT_RULES}\n\n{rules.LRM_RULES}"
-    )
+    told = [bash("git commit -m 'Change it'").get("additionalContext") for _ in range(2)]
+    assert told == [rules.COMMIT_RULES, None]
 
 
 def test_a_commit_that_closes_an_issue_by_keyword_is_refused(commit: Callable[..., str]) -> None:
@@ -501,7 +488,7 @@ def test_a_push_with_few_gaps_goes_through_and_says_how_many(
 ) -> None:
     verdict("Area", "Edge", message="Test Area", said=said)
     answer = bash("git push")
-    told = "names 1 of the 2 coverage gaps" in answer["additionalContext"]
+    told = "names 1 of the 2 coverage gaps" in answer.get("additionalContext", "")
     assert ("permissionDecision" in answer, told) == expected
 
 
@@ -592,8 +579,12 @@ def test_git_failing_is_an_error_and_not_an_empty_answer(
         reasons("git commit -m a")
 
 
-def test_an_issue_is_shown_its_rules_once(bash: Callable[..., dict[str, Any]]) -> None:
-    assert (
-        [bash("gh issue view 5").get("additionalContext"), bash("gh issue view 5")]
-        == [rules.ISSUE_RULES, {}]
-    )
+def test_the_first_issue_command_is_shown_every_rule_for_issues(
+    bash: Callable[..., dict[str, Any]],
+) -> None:
+    shown = "\n\n".join([rules.ISSUE_RULES, rules.CLOSE_RULES, rules.LRM_RULES])
+    told = [
+        bash(command).get("additionalContext")
+        for command in ("gh issue view 5", "gh issue view 6", "gh issue close 5")
+    ]
+    assert told == [shown, None, None]

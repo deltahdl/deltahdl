@@ -336,11 +336,18 @@ def test_a_commit_of_deltahdl_is_no_work_outside_it(
     assert ask("Bash", MINE) == ""
 
 
-def test_a_read_is_told_what_comes_first(ask: Callable[..., str], red: Callable[..., None]) -> None:
-    red("Suite.Case")
-    assert ask("Read", f"{{root}}/{MAIN}") == (
-        f"told: {FAILS}Suite.Case. Read deltahdl now for that alone."
-    )
+def test_a_read_is_told_what_comes_first_once_for_each_list_of_failures(
+    ask: Callable[..., str], red: Callable[..., None]
+) -> None:
+    told = []
+    for name in ("Suite.Case", "Suite.Case", "Suite.Other"):
+        red(name)
+        told.append(ask("Read", f"{{root}}/{MAIN}"))
+    assert told == [
+        f"told: {FAILS}Suite.Case. Read deltahdl now for that alone.",
+        "",
+        f"told: {FAILS}Suite.Other. Read deltahdl now for that alone.",
+    ]
 
 
 @pytest.mark.usefixtures("begun")

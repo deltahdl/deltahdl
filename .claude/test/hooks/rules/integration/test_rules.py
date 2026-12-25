@@ -28,6 +28,10 @@ def test_a_rule_is_shown_the_first_time_only(event: dict[str, Any]) -> None:
     ] == [True, False, True]
 
 
+def test_a_block_is_given_once_and_a_new_one_still_is(event: dict[str, Any]) -> None:
+    assert [rules.once(event, ["one"]), rules.once(event, ["one", "two"])] == [["one"], ["two"]]
+
+
 def test_the_rules_shown_are_forgotten_together(event: dict[str, Any]) -> None:
     rules.first_time(event, "a b/c")
     rules.clear_stamps(event)

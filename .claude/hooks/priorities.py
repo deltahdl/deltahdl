@@ -312,7 +312,9 @@ def main() -> None:
             return
         keep_purpose(data, guard_task.first(tasks), asked)
     if level and level.rank < 3 and any(call.kind == "read" for call in asked):
-        rules.emit_context("PreToolUse", [f"{level.first} {READ}"])
+        told = rules.once(data, [f"{level.first} {READ}"])
+        if told:
+            rules.emit_context("PreToolUse", told)
 
 
 if __name__ == "__main__":

@@ -28,8 +28,10 @@ def autopilot_on(scratch: Path) -> None:
     )
 
 
-def test_a_compaction_brings_back_the_rules(compact: Callable[..., str]) -> None:
-    assert compact().startswith(f"{rules.PRIORITY_RULES}\n\n{rules.LRM_RULES}")
+def test_a_compaction_brings_back_the_order_of_work_and_says_what_is_forgotten(
+    compact: Callable[..., str],
+) -> None:
+    assert compact() == f"{rules.PRIORITY_RULES}\n\n{session_compact.FORGOTTEN}"
 
 
 @pytest.mark.parametrize(
@@ -57,7 +59,7 @@ def test_a_compaction_while_a_run_is_watched_says_what_goes_on(
     stop = {"name": "Suite.Case", "said": "it failed", "charged": "a"}
     (repository / ".git/judge_run.json").write_text(json.dumps({"stops": [stop]}))
     told = compact().removeprefix(f"{rules.PRIORITY_RULES}\n\n")
-    assert told.startswith(f"{rules.CI_RULES}\n\n{rules.LRM_RULES}")
+    assert told == f"{rules.CI_RULES}\n\n{session_compact.FORGOTTEN}"
 
 
 @pytest.mark.parametrize(("label", "opens"), [("needs decision", False), ("later", True)])
@@ -72,11 +74,17 @@ def test_a_compaction_leaves_out_a_failure_that_waits_on_a_skipped_issue(
     assert (rules.RED_RULES in compact()) is opens
 
 
-def test_a_compaction_forgets_what_was_shown(compact: Callable[..., str], scratch: Path) -> None:
+@pytest.mark.parametrize(
+    ("source", "forgotten"),
+    [("compact", True), ("clear", True), ("resume", False), ("startup", False)],
+)
+def test_what_was_shown_is_forgotten_once_the_context_is_emptied(
+    compact: Callable[..., str], scratch: Path, source: str, forgotten: bool
+) -> None:
     event = {"scratchpad_dir": str(scratch)}
     rules.first_time(event, "a")
-    compact()
-    assert rules.first_time(event, "a")
+    compact(source)
+    assert rules.first_time(event, "a") is forgotten
 
 
 @pytest.mark.parametrize(
@@ -104,34 +112,37 @@ def test_an_agent_is_told_nothing(compact: Callable[..., str], source: str) -> N
 @pytest.mark.usefixtures("autopilot_on")
 @pytest.mark.parametrize(
     "expected",
-    ["Autopilot is on (bylabel). Work the list.", "check CronList for the continue reminder"],
+    ["Autopilot is on (bylabel). Its loop, ", "check CronList for the continue reminder"],
 )
-def test_a_compaction_brings_back_autopilots_loop(
+def test_a_compaction_says_that_autopilot_is_on(
     compact: Callable[..., str], expected: str
 ) -> None:
     assert expected in compact()
 
 
-@pytest.mark.parametrize(
-    ("text", "expected"),
-    [
-        ("In hand: #5", "reads:\nIn hand: #5\n"),
-        (
-            "x" * (session_compact.PUSH_STATE_LIMIT + 1),
-            f"[Cut: these are the first {session_compact.PUSH_STATE_LIMIT} of its ",
-        ),
-    ],
-)
-def test_a_compaction_brings_back_the_state_of_the_pushes(
-    compact: Callable[..., str], scratch: Path, text: str, expected: str
+@pytest.fixture(name="with_state")
+def fixture_with_state(compact: Callable[..., str], scratch: Path) -> Callable[[str], str]:
+    def run(text: str) -> str:
+        (scratch / session_compact.PUSH_STATE).write_text(text)
+        return compact()
+
+    return run
+
+
+@pytest.mark.usefixtures("autopilot_on")
+def test_a_compaction_brings_back_the_state_of_the_pushes(with_state: Callable[[str], str]) -> None:
+    assert with_state("In hand: #5").endswith("reads:\nIn hand: #5")
+
+
+@pytest.mark.usefixtures("autopilot_on")
+@pytest.mark.parametrize(("more", "cut"), [(0, False), (1, True)])
+def test_a_state_is_cut_to_the_room_claude_code_leaves_it(
+    with_state: Callable[[str], str], more: int, cut: bool
 ) -> None:
-    (scratch / session_compact.PUSH_STATE).write_text(text)
-    assert expected in compact()
-
-
-def test_a_state_that_just_fits_is_not_cut(compact: Callable[..., str], scratch: Path) -> None:
-    (scratch / session_compact.PUSH_STATE).write_text("x" * session_compact.PUSH_STATE_LIMIT)
-    assert "[Cut:" not in compact()
+    room = rules.TEXT_LIMIT - 1 - len(with_state(""))
+    told = with_state("x" * (room + more))
+    said = told.endswith("Read on in it for what is missing here.]")
+    assert (len(told), said) == (rules.TEXT_LIMIT - 1, cut)
 
 
 @pytest.mark.usefixtures("autopilot_on")

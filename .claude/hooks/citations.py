@@ -449,7 +449,10 @@ def hook_record() -> None:
     if rules.from_agent(data):
         return
     output = output_of(data)
-    notes = record(data, output) + record_work(data, output)
+    declaration = record_work(data, output)
+    notes = record(data, output) + declaration
+    if declaration and work_items(data) is not None:
+        notes += rules.once(data, [rules.CHANGE_RULES, rules.COMMIT_RULES, rules.LRM_RULES])
     if notes:
         rules.emit_context("PostToolUse", notes)
 

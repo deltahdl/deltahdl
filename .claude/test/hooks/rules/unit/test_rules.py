@@ -35,6 +35,22 @@ def test_without_a_scratchpad_a_rule_is_always_shown() -> None:
     assert [rules.first_time({}, "a"), rules.first_time({}, "a")] == [True, True]
 
 
+def test_blocks_that_fit_are_given_whole() -> None:
+    whole = "x" * (rules.TEXT_LIMIT - len("one\n\n") - 1)
+    assert rules.fitted(["one", whole]) == f"one\n\n{whole}"
+
+
+def test_blocks_that_do_not_fit_are_cut_and_say_so() -> None:
+    told = rules.fitted(["x" * rules.TEXT_LIMIT])
+    assert (len(told), told.endswith(rules.CUT)) == (rules.TEXT_LIMIT - 1, True)
+
+
+@pytest.mark.parametrize(("more", "cut"), [(0, False), (1, True)])
+def test_a_block_as_long_as_the_room_left_beside_others_still_fits(more: int, cut: bool) -> None:
+    room = rules.room_beside(["one", "two"])
+    assert rules.fitted(["one", "two", "x" * (room + more)]).endswith(rules.CUT) is cut
+
+
 def test_a_refusal_gives_its_reasons_and_rules(capsys: pytest.CaptureFixture[str]) -> None:
     rules.deny(["one", "two"], ["rule"])
     assert json.loads(capsys.readouterr().out)["hookSpecificOutput"] == {
