@@ -342,7 +342,6 @@ void CheckArrayQueryOnDynamicTypeExpr(
     DiagEngine& diag) {
   if (!e) return;
   if (e->kind == ExprKind::kSystemCall && IsArrayQueryFunc(e->callee) &&
-      !e->args.empty() && e->args[0] &&
       e->args[0]->kind == ExprKind::kIdentifier &&
       dyn_types.count(e->args[0]->text) != 0) {
     diag.Error(e->range.start,
@@ -412,7 +411,7 @@ void CheckRandomSeedExpr(const Expr* e, const TypeMap& types,
                          DiagEngine& diag) {
   if (!e) return;
   if (e->kind == ExprKind::kSystemCall && e->callee == "$random" &&
-      !e->args.empty() && e->args[0]) {
+      !e->args.empty()) {
     auto name = ExprIdent(e->args[0]);
     if (!name.empty()) {
       auto it = types.find(name);
