@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
 #include <vector>
 
+#include "helpers_reported_error.h"
 #include "helpers_sampling_bench.h"
 
 using namespace delta;
@@ -286,6 +288,30 @@ TEST(FormalSubstitution, LeavesAMemberOfTheFormalsNameInAPropertyAndAChecker) {
                         Covered("property", "held(b)"));
   ExpectLines(kSrc, "property ", "5 15");
   ExpectLines(kSrc, "checker ", "5 15");
+}
+
+TEST(SequenceInstanceUse, AnAssertionOfACycleIsReportedAndDecidesNothing) {
+  const std::string kSrc =
+      InstanceBench("",
+                    "sequence s1; a ##1 s2; endsequence\n"
+                    "  sequence s2; a ##1 s1; endsequence\n"
+                    "  sequence pair; a ##1 a; endsequence\n"
+                    "  assert property (@(posedge clk) a ##1 s1)\n"
+                    "    $display(\"cycle %0t\", $time);\n"
+                    "  else $display(\"cycle %0t\", $time);\n  " +
+                        Covered("pair", "a ##1 pair"));
+  SimFixture f;
+  const std::string kOut = RunCapture(kSrc, f);
+  for (const std::string kName : {"s1", "s2"}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        std::format("cyclic dependency among named sequences involving \"{}\"",
+                    kName),
+        LineHolding(kSrc, "sequence " + kName + ";"), "16.8"))
+        << kName;
+  }
+  EXPECT_EQ(LinesStartingWith(kOut, "cycle "), "") << kOut;
+  EXPECT_EQ(LinesStartingWith(kOut, "pair "), "25 35") << kOut;
 }
 
 TEST(FormalSubstitution, ReplacesTheFormalAMemberIsSelectedFrom) {
