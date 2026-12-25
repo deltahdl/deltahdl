@@ -11,7 +11,7 @@ import judge_run
 OLD, NEW = "a" * 40, "b" * 40
 UNIT = judge_run.TIERS[0]
 LINE = "line {} of Area(int) is reached by no unit test"
-CHARGED = judge_run.Gap(UNIT, LINE.format(2), "Area(int)", "src/a.cpp", 2, OLD, OLD)
+CHARGED = job_logs.Gap(UNIT, LINE.format(2), "Area(int)", "src/a.cpp", 2, OLD, OLD)
 LEFT_OUT = replace(CHARGED, said="the unit export leaves out Area(int), which", line=None)
 
 FAILED = job_logs.Failure("ci", "a-job", "Suite.Case", "the test failed in a-job", OLD)
@@ -35,13 +35,13 @@ def fixture_git_prints(monkeypatch: pytest.MonkeyPatch) -> Callable[..., list[li
 @pytest.fixture(name="held")
 def fixture_held(
     git_prints: Callable[..., list[list[str]]], monkeypatch: pytest.MonkeyPatch
-) -> Callable[..., judge_run.Gap | None]:
+) -> Callable[..., job_logs.Gap | None]:
     def ask(
         *reports: job_logs.Report,
-        gap: judge_run.Gap = CHARGED,
+        gap: job_logs.Gap = CHARGED,
         renames: str = "",
         diff: str = "",
-    ) -> judge_run.Gap | None:
+    ) -> job_logs.Gap | None:
         git_prints(renames, diff)
         monkeypatch.setattr(judge_run, "added_lines", lambda base, sha: ({}, {}))
         return judge_run.still_reported(judge_run.Push(NEW, OLD), gap, reports)
@@ -115,7 +115,7 @@ def test_a_line_is_followed_through_the_two_versions_of_its_own_file(
     ],
 )
 def test_a_gap_is_still_open_when_the_gate_reports_the_same_thing_at_its_line(
-    held: Callable[..., judge_run.Gap | None],
+    held: Callable[..., job_logs.Gap | None],
     said: str,
     line: int | None,
     path: str,
@@ -125,7 +125,7 @@ def test_a_gap_is_still_open_when_the_gate_reports_the_same_thing_at_its_line(
 
 
 def test_a_gap_is_still_open_when_its_function_takes_other_parameters_now(
-    held: Callable[..., judge_run.Gap | None],
+    held: Callable[..., job_logs.Gap | None],
 ) -> None:
     said = "line 2 of Area(int, int) is reached by no unit test"
     assert held(job_logs.Report(said, "Area(int, int)", 2, "src/a.cpp")) == replace(
@@ -142,19 +142,19 @@ def test_a_gap_is_still_open_when_its_function_takes_other_parameters_now(
     ],
 )
 def test_the_two_sides_of_a_condition_are_gaps_of_their_own(
-    held: Callable[..., judge_run.Gap | None], before: str, now: str
+    held: Callable[..., job_logs.Gap | None], before: str, now: str
 ) -> None:
     said = "the condition at 2:3 in Area(int) is never {} the unit tests"
-    gap = judge_run.Gap(UNIT, said.format(before), "Area(int)", "src/a.cpp", 2, OLD, OLD)
+    gap = job_logs.Gap(UNIT, said.format(before), "Area(int)", "src/a.cpp", 2, OLD, OLD)
     report = job_logs.Report(said.format(now), "Area(int)", 2, "src/a.cpp")
     assert (held(report, gap=gap) is not None) is (before == now)
 
 
 def test_a_gap_whose_line_moved_is_kept_where_it_stands_now(
-    held: Callable[..., judge_run.Gap | None],
+    held: Callable[..., job_logs.Gap | None],
 ) -> None:
     report = job_logs.Report(LINE.format(4), "Area(int)", 4, "src/a.cpp")
-    assert held(report, diff="@@ -0,0 +1,2 @@\n+a\n+b\n") == judge_run.Gap(
+    assert held(report, diff="@@ -0,0 +1,2 @@\n+a\n+b\n") == job_logs.Gap(
         UNIT, LINE.format(4), "Area(int)", "src/a.cpp", 4, NEW, OLD
     )
 
@@ -163,7 +163,7 @@ def test_a_gap_whose_line_moved_is_kept_where_it_stands_now(
     {"renames": "D\tsrc/a.cpp\n"}, {"diff": "@@ -2 +2 @@\n-  return a;\n+  return 1;\n"},
 ])
 def test_a_gap_whose_line_is_gone_is_not_held(
-    held: Callable[..., judge_run.Gap | None], gone: dict[str, str]
+    held: Callable[..., job_logs.Gap | None], gone: dict[str, str]
 ) -> None:
     report = job_logs.Report(LINE.format(2), "Area(int)", 2, "src/a.cpp")
     assert held(report, **gone) is None
@@ -178,7 +178,7 @@ def test_a_gap_whose_line_is_gone_is_not_held(
     ],
 )
 def test_a_function_left_out_is_still_open_while_the_gate_names_it_in_its_file(
-    held: Callable[..., judge_run.Gap | None], function: str, path: str, open_still: bool
+    held: Callable[..., job_logs.Gap | None], function: str, path: str, open_still: bool
 ) -> None:
     said = f"the unit export leaves out {function}, which"
     report = job_logs.Report(said, function, None, path)
@@ -190,7 +190,7 @@ def test_a_function_left_out_is_still_open_while_the_gate_names_it_in_its_file(
     [("D\tsrc/a.cpp\n", None), ("R090\tsrc/a.cpp\tsrc/b.cpp\n", "src/b.cpp")],
 )
 def test_a_function_left_out_is_followed_to_the_file_it_is_in_now(
-    held: Callable[..., judge_run.Gap | None], renames: str, path: str | None
+    held: Callable[..., job_logs.Gap | None], renames: str, path: str | None
 ) -> None:
     report = job_logs.Report(LEFT_OUT.said, "Area(int)", None, "src/b.cpp")
     found = held(report, gap=LEFT_OUT, renames=renames)
@@ -198,7 +198,7 @@ def test_a_function_left_out_is_followed_to_the_file_it_is_in_now(
 
 
 def test_a_gap_recorded_without_its_file_is_given_the_file_the_gate_names(
-    held: Callable[..., judge_run.Gap | None],
+    held: Callable[..., job_logs.Gap | None],
 ) -> None:
     report = job_logs.Report(LEFT_OUT.said, "Area(int)", None, "src/b.cpp")
     assert held(report, gap=replace(LEFT_OUT, path=None)) == replace(

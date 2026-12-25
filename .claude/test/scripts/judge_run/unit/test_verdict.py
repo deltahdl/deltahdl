@@ -14,8 +14,8 @@ DEFINITION = "assert-cpp-definition-is-used-in-src"
 TEST = "run-unit-tests-for-coverage"
 RUNS = ({"databaseId": 7}, {"databaseId": 8})
 FIRST = "b" * 40
-LEFT_OUT = judge_run.Gap(UNIT, "left out", "Area()", None, None, SHA, FIRST)
-GAP = judge_run.Gap(UNIT, "a gap", "Area()", "src/box.cpp", 8, SHA, FIRST)
+LEFT_OUT = job_logs.Gap(UNIT, "left out", "Area()", None, None, SHA, FIRST)
+GAP = job_logs.Gap(UNIT, "a gap", "Area()", "src/box.cpp", 8, SHA, FIRST)
 OWN = job_logs.Failure("deltahdl", UNIT, UNIT, "a reason", SHA)
 OLD = job_logs.Failure("claude_hooks", "a-hook", "a-hook", "the job failed", FIRST)
 DEAD_ALIAS = "src/a.h:3:5: type alias p_t is reached from no root"
@@ -36,6 +36,9 @@ BATCH = (
     " .claude/hooks/rules.py, or all of them when fewer are listed, and goes out with fewer when"
     " there is a reason, which the user is told. An open issue listed beside one joins the push"
     " that closes it with Refs #N; file an issue for each problem that has none:"
+)
+CUT_SHORT = (
+    "VERDICT: CUT SHORT (runs 7, 8): {count} job(s) were cancelled when another failed: {names}"
 )
 
 
@@ -317,6 +320,36 @@ CASES: list[tuple[list[tuple[str, str]], dict[str, Any], int, str]] = [
         3,
         "VERDICT: SUPERSEDED (runs 7, 8): a newer push cancelled 1 job(s); judge that push's runs.",
     ),
+    (
+        [(UNIT, "failure"), (TEST, "success")],
+        {"ending": "cancelled"},
+        0,
+        "VERDICT: CLEAN (runs 7, 8)",
+    ),
+    (
+        [(UNIT, "failure"), ("lint", "cancelled"), ("build", "cancelled")],
+        {},
+        6,
+        CUT_SHORT.format(count=2, names="build, lint"),
+    ),
+    (
+        [(UNIT, "failure"), ("lint", "cancelled")],
+        {"coverage": judge_run.Coverage(new=[GAP])},
+        6,
+        CUT_SHORT.format(count=1, names="lint"),
+    ),
+    (
+        [("old", "failure"), (TEST, "cancelled")],
+        {"known": ["old"]},
+        6,
+        CUT_SHORT.format(count=1, names=TEST),
+    ),
+    (
+        [("build", "failure"), (UNIT, "failure"), ("lint", "cancelled")],
+        {"coverage": judge_run.Coverage(new=[GAP])},
+        1,
+        "VERDICT: RED (runs 7, 8)",
+    ),
 ]
 
 
@@ -548,6 +581,21 @@ def test_a_red_verdict_puts_every_other_job_before_the_gaps(
     assert (printed[-4].startswith(step), printed[-3:]) == (True, ending)
 
 
+def test_a_run_cut_short_closes_no_issue_and_starts_no_batch(
+    judged: Callable[..., tuple[int, str]],
+) -> None:
+    printed = judged(
+        (UNIT, "failure"), ("lint", "cancelled"), coverage=judge_run.Coverage(new=[GAP])
+    )[1].splitlines()
+    assert printed[-1] == (
+        "Next: close no issue on these runs and begin no batch of gaps, since nothing shows that"
+        f" those jobs pass. While main is still at {SHA}, start every job again with gh run rerun"
+        f" and the number of the run that lists them, and judge {SHA} again: a lint, a definition"
+        " check and a build each go on from what they saved. What failed is under stops in"
+        " judge_run.json."
+    )
+
+
 def test_a_gap_of_the_e2e_gate_comes_before_the_other_gaps() -> None:
     stops = [
         judge_run.Stop("Area", f"{gate}: a gap", FIRST, False) for gate in judge_run.TIERS
@@ -565,6 +613,7 @@ def test_a_gap_of_the_e2e_gate_comes_before_the_other_gaps() -> None:
         ([(UNIT, "failure")], "failure", False),
         ([("build", "cancelled")], "failure", False),
         ([("build", "cancelled")], "cancelled", False),
+        ([("build", "failure")], "cancelled", False),
         ([], "cancelled", False),
         ([("build", "success")], "success", False),
         ([("build", "success")], None, False),

@@ -1,7 +1,10 @@
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import Any
 
+CANCELS = "Cancel the run"
+PLACE = re.compile(r"^(line |the condition at )\d+")
 GAP = re.compile(
     r"##\[error\](?:line (\d+) of |the condition at (\d+):\d+ in )(.+?) "
     r"(?:is reached by no|is never (?:true|false) under)"
@@ -40,6 +43,18 @@ DEFINITION_KINDS = (
     "union",
     "class",
 )
+Job = dict[str, Any]
+
+
+def as_ended(job: Job) -> Job:
+    steps = job.pop("steps", [])
+    failed = any(step["conclusion"] == "failure" for step in steps)
+    cancelled_its_run = any(
+        step["name"] == CANCELS and step["conclusion"] not in (None, "skipped") for step in steps
+    )
+    if failed and cancelled_its_run and job["conclusion"] == "cancelled":
+        job["conclusion"] = "failure"
+    return job
 
 
 def gtest_failures(lines: list[str]) -> dict[str, list[str]]:
@@ -173,6 +188,24 @@ class Failure:
     said: str
     charged: str
     excused: bool = False
+
+
+@dataclass(frozen=True)
+class Gap:
+    gate: str
+    said: str
+    function: str
+    path: str | None
+    line: int | None
+    sha: str
+    charged: str
+
+    def __str__(self) -> str:
+        return f"{self.gate}: {self.said}" + (f" [{self.path}]" if self.path else "")
+
+
+def kind(report: Report | Gap) -> str:
+    return PLACE.sub(r"\1", report.said.replace(report.function, "", 1))
 
 
 def found_failures(

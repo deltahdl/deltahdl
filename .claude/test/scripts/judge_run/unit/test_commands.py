@@ -157,6 +157,17 @@ def test_every_job_of_a_run_is_listed_once(
     assert judge_run.jobs_of("owner/name", 7) == jobs
 
 
+def test_a_job_that_failed_and_cancelled_its_run_is_listed_as_failed(
+    pages: Callable[..., list[tuple[int, int]]],
+) -> None:
+    steps = [
+        {"name": "Build", "conclusion": "failure"},
+        {"name": "Cancel the run", "conclusion": "success"},
+    ]
+    pages([{"id": 1, "conclusion": "cancelled", "steps": steps}], 100)
+    assert judge_run.jobs_of("owner/name", 7) == [{"id": 1, "conclusion": "failure"}]
+
+
 def test_a_page_refused_partway_is_asked_for_again_in_smaller_ones(
     pages: Callable[..., list[tuple[int, int]]],
 ) -> None:
@@ -305,7 +316,8 @@ def test_the_earlier_runs_are_the_finished_ones_of_deltahdl_on_main(
 @pytest.mark.parametrize(("entry", "kept"), [
     ({"headSha": OLDER, "conclusion": "success"}, True),
     ({"headSha": OLDER, "conclusion": "failure"}, True),
-    ({"headSha": OLDER, "conclusion": "cancelled"}, False),
+    ({"headSha": OLDER, "conclusion": "cancelled"}, True),
+    ({"headSha": OLDER, "conclusion": "startup_failure"}, False),
     ({"headSha": SHA, "conclusion": "failure"}, False),
     ({"headSha": "c" * 40, "conclusion": "failure"}, False),
 ])

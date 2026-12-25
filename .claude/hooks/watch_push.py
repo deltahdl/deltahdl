@@ -19,6 +19,7 @@ START_SECONDS = 300
 POLL_SECONDS = 30
 RETRY_SECONDS = (15, 30, 60)
 FINE = ("", "success", "skipped", "neutral", "cancelled")
+CANCELS = "Cancel the run"
 SUPERSEDED = f"{VERDICT}SUPERSEDED"
 SHOWN_JOBS = 12
 SHOWN_TEXT = 8000
@@ -69,6 +70,14 @@ def leave_note(note: Path, sha: str, told: Iterable[str]) -> None:
     draft.replace(note)
 
 
+def ending(job: dict[str, Any]) -> str:
+    said, steps = str(job["conclusion"]), job["steps"]
+    stopped_its_run = said == "cancelled" and any(
+        step["name"] == CANCELS and step["conclusion"] not in ("", "skipped") for step in steps
+    ) and any(step["conclusion"] == "failure" for step in steps)
+    return "failure" if stopped_its_run else said
+
+
 def failed(root: Path, workflow: str, sha: str, note: Path, ends: float) -> str | None:
     number = run_number(root, workflow, sha)
     if number is None:
@@ -78,9 +87,9 @@ def failed(root: Path, workflow: str, sha: str, note: Path, ends: float) -> str 
     while time.monotonic() < ends:
         seen = gh(root, "run", "view", number, "--json", "status,conclusion,jobs")
         ended = [
-            f"{job['name']}: {job['conclusion']}"
+            f"{job['name']}: {ending(job)}"
             for job in seen["jobs"]
-            if job["conclusion"] not in FINE
+            if ending(job) not in FINE
         ]
         told = [line for line in ended if not line.startswith(red_runs.GAPS)]
         if told:

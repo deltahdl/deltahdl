@@ -9,7 +9,6 @@ import judge_run
 SHA, FIRST = "a" * 40, "b" * 40
 UNIT = judge_run.TIERS[0]
 TITLES = ("deltahdl", "claude_hooks")
-SHARDS = "lint-shard-${{ matrix.shard }}"
 
 
 def failure(
@@ -122,57 +121,18 @@ def test_a_job_that_is_no_more_is_dropped_and_the_output_says_so(
     )
 
 
-@pytest.mark.parametrize(
-    ("charged", "jobs", "expected"),
-    [
-        ("lint-shard-07", {"lint": "success", SHARDS: "skipped"}, []),
-        ("lint-scan-shard-07", {"lint": "success", "lint-scan-shard-${{ m.s }}": "skipped"}, []),
-        ("lint-report", {"lint": "success", "lint-report": "skipped"}, []),
-        ("lint-shard-07", {"lint": "failure", SHARDS: "skipped"}, ["lint-shard-07"]),
-        ("lint-shard-07", {"lint": "success", "lint-shard-07": "cancelled"}, ["lint-shard-07"]),
-        ("lint-shard-07", {SHARDS: "skipped"}, ["lint-shard-07"]),
-        ("lint-tests", {"lint": "success", "lint-tests": "skipped"}, ["lint-tests"]),
-        ("lint", {"lint": "skipped", "lint-shard-1": "success", "lint-report": "success"}, []),
-        ("lint", {"lint": "skipped", "lint-scan-shard-1": "success"}, []),
-        ("lint", {"lint": "skipped", "lint-shard-1": "failure", "lint-report": "success"},
-         ["lint"]),
-        ("lint", {"lint": "skipped", SHARDS: "skipped", "lint-report": "skipped"}, ["lint"]),
-        ("lint", {"lint": "skipped", "lint-tests-shard-1": "success"}, ["lint"]),
-        ("lint", {"lint": "cancelled", "lint-shard-1": "success"}, ["lint"]),
-    ],
-)
-def test_a_skipped_job_is_dropped_once_what_ran_in_its_place_passes(
-    left: Callable[..., list[str]], charged: str, jobs: dict[str, str], expected: list[str]
-) -> None:
-    assert left(failure(charged), jobs=jobs.items(), ending="failure") == expected
-
-
-@pytest.mark.parametrize(
-    ("charged", "jobs", "said"),
-    [
-        ("lint-shard-07", {"lint": "success", SHARDS: "skipped"}, "lint"),
-        ("lint", {"lint": "skipped", "lint-shard-1": "success"}, "the jobs it was split into"),
-    ],
-)
-def test_the_output_says_what_did_the_work_of_a_dropped_job(
-    left: Callable[..., list[str]],
-    capsys: pytest.CaptureFixture[str],
-    charged: str,
-    jobs: dict[str, str],
-    said: str,
-) -> None:
-    left(failure(charged), jobs=jobs.items())
-    assert capsys.readouterr().out.splitlines()[-1] == (
-        f"DROPPED: {charged}, charged to {FIRST}, because all of its work was done by {said} and"
-        " passed."
-    )
-
-
 @pytest.mark.parametrize("ending", ["cancelled", None])
 def test_a_run_that_did_not_end_shows_no_job_to_be_gone(
     left: Callable[..., list[str]], ending: str | None
 ) -> None:
     assert left(failure("old"), jobs=[("build", "success")], ending=ending) == ["old"]
+
+
+def test_a_run_cancelled_by_a_job_that_failed_in_it_shows_a_job_to_be_gone(
+    left: Callable[..., list[str]],
+) -> None:
+    jobs = [("build", "failure"), ("lint", "cancelled")]
+    assert left(failure("old"), failure("lint"), jobs=jobs, ending="cancelled") == ["lint"]
 
 
 @pytest.mark.parametrize(("judged", "expected"), [([UNIT], []), ([], [UNIT])])

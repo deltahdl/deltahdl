@@ -61,7 +61,14 @@ def fixture_history(monkeypatch: pytest.MonkeyPatch) -> Callable[..., list[dict[
             judge_run, "job_log", lambda slug, job_id: [(logs or {}).get(job_id, GAP_IN_COUNT)]
         )
         monkeypatch.setattr(judge_run, "finished_jobs", lambda slug, run_id: jobs[run_id])
-        return [{"databaseId": number, "headSha": f"sha{number}"} for number in jobs]
+        return [
+            {
+                "databaseId": number,
+                "headSha": f"sha{number}",
+                "conclusion": "cancelled" if "cancelled" in run.values() or not run else "failure",
+            }
+            for number, run in enumerate(runs)
+        ]
 
     return serve
 
@@ -121,7 +128,7 @@ def test_a_gap_is_charged_to_the_push_when_it_is_on_what_the_push_added_to_its_f
     diffed: Callable[..., judge_run.Push], function: str, line: int | None, path: str, added: bool
 ) -> None:
     report = job_logs.Report("a gap", function, line, path)
-    charged = judge_run.Gap("gate", "a gap", function, path, line, SHA, SHA)
+    charged = job_logs.Gap("gate", "a gap", function, path, line, SHA, SHA)
     assert judge_run.new_gaps(diffed(), "gate", [report]) == ([charged] if added else [])
 
 
@@ -142,10 +149,10 @@ def test_a_gap_the_gate_names_no_file_of_raises(diffed: Callable[..., judge_run.
     ([{"a": "timed_out", "b": "failure"}] * 4 + [{"a": "startup_failure", "b": "success"}], {"a"}),
     ([{"a": "failure"}] * 5 + [{"a": "success"}], {"a"}),
     ([{"a": "success"}] * 5, set()),
-    ([{"a-report": "failure"}] * 4 + [{"a": "success", "a-report": "skipped"}], set()),
-    ([{"a-report": "failure"}] * 4 + [{"a": "failure", "a-report": "skipped"}], {"a-report"}),
-    ([{"a": "failure"}] * 4 + [{"a": "skipped", "a-report": "success"}], set()),
-    ([{"a": "failure"}] * 4 + [{"a": "skipped", "a-shard-1": "failure"}], {"a"}),
+    ([{"a": "failure", "b": "cancelled"}] * 5, {"a"}),
+    ([{"b": "cancelled"}, {}] + [{"a": "failure"}] * 5, {"a"}),
+    ([{"b": "cancelled"}, {}] + [{"a": "failure"}] * 4, set()),
+    ([{"a": "cancelled", "b": "failure"}] + [{"a": "failure"}] * 5, set()),
 ])
 def test_a_job_already_fails_on_main_when_none_of_the_last_five_runs_passed_it(
     history: Callable[..., list[dict[str, Any]]], runs: list[dict[str, Any]], expected: set[str]
@@ -158,6 +165,8 @@ def test_a_job_already_fails_on_main_when_none_of_the_last_five_runs_passed_it(
     ([{UNIT: "failure"}], "sha0"),
     ([{UNIT: "skipped"}, {E2E: "skipped"}, {INTEGRATION: "failure"}], "sha2"),
     ([{"another": "skipped"}], "sha0"),
+    ([{}, {"another": "skipped"}], "sha1"),
+    ([{UNIT: "failure", "another": "cancelled"}, {UNIT: "failure"}], "sha0"),
     ([{UNIT: "skipped"}], f"{SHA}~1"),
     ([], f"{SHA}~1"),
     ([{UNIT: "cancelled"}, {UNIT: "failure"}], "sha1"),

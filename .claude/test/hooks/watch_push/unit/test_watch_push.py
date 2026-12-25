@@ -18,8 +18,16 @@ def seen(status: str, conclusion: str, jobs: dict[str, str]) -> dict[str, Any]:
     return {
         "status": status,
         "conclusion": conclusion,
-        "jobs": [{"name": name, "conclusion": ended} for name, ended in jobs.items()],
+        "jobs": [
+            {"name": name, "conclusion": ended, "steps": []} for name, ended in jobs.items()
+        ],
     }
+
+
+def stopped(steps: dict[str, str]) -> dict[str, Any]:
+    listed = [{"name": name, "conclusion": told} for name, told in steps.items()]
+    job = {"name": "build", "conclusion": "cancelled", "steps": listed}
+    return {"status": "completed", "conclusion": "cancelled", "jobs": [job]}
 
 
 @pytest.fixture(name="watch")
@@ -71,6 +79,23 @@ def test_the_jobs_that_failed_are_noted_and_those_cancelled_are_not(
     watch(STARTED, seen("in_progress", "", {"lint": "failure", "a / b": "cancelled", GATE: ""}))
     held = {path.name: json.loads(path.read_text()) for path in tmp_path.iterdir()}
     assert held == {"some.yml.red": {"sha": SHA, "names": ["lint"]}}
+
+
+@pytest.mark.parametrize(
+    ("steps", "told"),
+    [
+        ({"Compile": "failure", watch_push.CANCELS: "success"}, True),
+        ({"Compile": "failure", watch_push.CANCELS: "cancelled"}, True),
+        ({"Compile": "failure", watch_push.CANCELS: "skipped"}, False),
+        ({"Compile": "failure", watch_push.CANCELS: ""}, False),
+        ({"Compile": "cancelled", watch_push.CANCELS: "cancelled"}, False),
+        ({"Compile": "failure"}, False),
+    ],
+)
+def test_a_job_that_failed_and_cancelled_its_run_is_told_as_failed(
+    watch: Callable[..., str], steps: dict[str, str], told: bool
+) -> None:
+    assert ("  build: failure" in watch(STARTED, stopped(steps)).splitlines()) is told
 
 
 def test_a_long_list_of_failed_jobs_is_cut_and_counted(watch: Callable[..., str]) -> None:

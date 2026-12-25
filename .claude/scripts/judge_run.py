@@ -2,18 +2,19 @@ import argparse
 import contextlib
 import fcntl
 import functools
+import itertools
 import json
 import re
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Container, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Container, Iterable, Iterator, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from job_logs import Failure, Report, bare_name, failure_details, found_failures, function_name
-from job_logs import reports_in
+from job_logs import Failure, Gap, Job, Report, as_ended, bare_name, failure_details
+from job_logs import found_failures, function_name, kind, reports_in
 from workflow_triggers import Filters, push_filter, watched
 
 POLL_SECONDS = 60
@@ -24,6 +25,7 @@ RETRIES = 4
 JOB_PAGES = (100, 50, 25, 5, 1)
 FAILED = {"failure", "timed_out", "startup_failure", "action_required"}
 WHOLE = {"success", "failure"}
+ENDED = {*WHOLE, "cancelled"}
 TIERS = (
     "assert-coverage-unit-tests",
     "assert-coverage-integration-tests",
@@ -43,18 +45,16 @@ SCRIPT_DECIDER = "determine-which-script-tests-to-run"
 SCRIPT_VERDICT = re.compile(r"^([a-z0-9-]+)=(untested|passed)$")
 STAMP = re.compile(r"^\S+Z ")
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
-PLACE = re.compile(r"^(line |the condition at )\d+")
 RECORD = "judge_run.json"
 LOCK = "judge_run.lock"
 SUPERSEDED = 3
+CUT_SHORT = 6
 WORKFLOWS = ".github/workflows"
 TRACKING = "refs/remotes/origin/main"
 BRANCH = "main"
 GATED = "deltahdl"
 UNEXPANDED = re.compile(r"\$\{\{.*?\}\}")
-SPLIT_JOB = re.compile(r"(.+?)-(?:(?:scan-)?shard-\d+|report)")
 WORD = re.compile(r"\w+")
-Job = dict[str, Any]
 Run = dict[str, Any]
 
 
@@ -104,7 +104,8 @@ def jobs_of(slug: str, run_id: int) -> list[Job]:
         size = sizes[0]
         asked = f"per_page={size}&page={len(jobs) // size + 1}"
         arguments = ["gh", "api", f"repos/{slug}/actions/runs/{run_id}/jobs?{asked}",
-                     "--jq", "[.jobs[] | {id, name, status, conclusion}]"]
+                     "--jq", "[.jobs[] | {id, name, status, conclusion,"
+                     " steps: [.steps[]? | {name, conclusion}]}]"]
         listing, failure = (run(arguments), None) if len(sizes) == 1 else attempt(arguments)
         if listing is None:
             sizes.pop(0)
@@ -114,7 +115,7 @@ def jobs_of(slug: str, run_id: int) -> list[Job]:
             )
             continue
         page = parsed(listing, f"the page of {size} jobs of run {run_id} after {len(jobs)}")
-        jobs.extend(page)
+        jobs.extend(as_ended(job) for job in page)
         if len(page) < size:
             return jobs
 
@@ -208,7 +209,7 @@ def earlier_runs(sha: str) -> list[Run]:
         entry
         for entry in runs
         if entry["headSha"] != sha
-        and entry["conclusion"] in ("success", "failure")
+        and entry["conclusion"] in ENDED
         and is_ancestor(entry["headSha"], sha)
     ]
 
@@ -218,25 +219,23 @@ def finished_jobs(slug: str, run_id: int) -> list[Job]:
     return jobs_of(slug, run_id)
 
 
-def stand_in(name: str, endings: Mapping[str, str | None]) -> str | None:
-    if split := SPLIT_JOB.fullmatch(name):
-        return split[1] if endings.get(split[1]) == "success" else None
-    parts = {ending for other, ending in endings.items()
-             if (split := SPLIT_JOB.fullmatch(other)) and split[1] == name}
-    return "the jobs it was split into" if parts == {"success"} else None
+def ended_by_itself(slug: str, entry: Run) -> bool:
+    return entry["conclusion"] in WHOLE or any(
+        job["conclusion"] in FAILED for job in finished_jobs(slug, entry["databaseId"])
+    )
 
 
-def preexisting(slug: str, earlier: Sequence[Run]) -> set[str]:
-    if len(earlier) < HISTORY:
+def preexisting(slug: str, earlier: Iterable[Run]) -> set[str]:
+    own = (entry for entry in earlier if ended_by_itself(slug, entry))
+    last = list(itertools.islice(own, HISTORY))
+    if len(last) < HISTORY:
         return set()
     failing: set[str] | None = None
     failed_once: set[str] = set()
-    for entry in earlier[:HISTORY]:
+    for entry in last:
         jobs = finished_jobs(slug, entry["databaseId"])
         failed = {job["name"] for job in jobs if job["conclusion"] in FAILED}
-        endings = {job["name"]: job["conclusion"] for job in jobs}
-        skipped = {name for name, ending in endings.items()
-                   if ending == "skipped" and not stand_in(name, endings)}
+        skipped = {job["name"] for job in jobs if job["conclusion"] == "skipped"}
         failed_once |= failed
         names = failed | skipped
         failing = names if failing is None else failing & names
@@ -256,7 +255,7 @@ def gate_measured(slug: str, job: Job) -> bool:
 def coverage_base(slug: str, sha: str, earlier: Iterable[Run]) -> str:
     for entry in earlier:
         jobs = finished_jobs(slug, entry["databaseId"])
-        if all(gate_measured(slug, job) for job in jobs if job["name"] in TIERS):
+        if jobs and all(gate_measured(slug, job) for job in jobs if job["name"] in TIERS):
             return str(entry["headSha"])
     return f"{sha}~1"
 
@@ -308,20 +307,6 @@ class Push:
         return report.line in self.added.get(report.path, set())
 
 
-@dataclass(frozen=True)
-class Gap:
-    gate: str
-    said: str
-    function: str
-    path: str | None
-    line: int | None
-    sha: str
-    charged: str
-
-    def __str__(self) -> str:
-        return f"{self.gate}: {self.said}" + (f" [{self.path}]" if self.path else "")
-
-
 def new_gaps(push: Push, gate: str, reports: Iterable[Report]) -> list[Gap]:
     return [
         Gap(gate, report.said, report.function, report.path, report.line, push.sha, push.sha)
@@ -350,10 +335,6 @@ def moved_line(number: int, older: str, newer: str) -> int | None:
             return None if lost and number >= start else number + shift
         shift += gained - lost
     return number + shift
-
-
-def kind(report: Report | Gap) -> str:
-    return PLACE.sub(r"\1", report.said.replace(report.function, "", 1))
 
 
 def place_at(gap: Gap, sha: str) -> tuple[str | None, int | None] | None:
@@ -614,9 +595,11 @@ class Watch:
         if entry["status"] != "completed" or (workflow, "") in self.endings:
             return
         self.endings[(workflow, "")] = "success" if endings & FAILED else ending
-        if ending == "cancelled" and "cancelled" not in endings:
+        if endings & {*FAILED, "cancelled"}:
+            return
+        if ending == "cancelled":
             self.ended.cancelled.append(workflow)
-        if ending in FAILED and not endings & {*FAILED, "cancelled"}:
+        elif ending in FAILED:
             said = f"its run {entry['databaseId']} ended in {ending} and lists no failed job"
             self.ended.failed.append(workflow)
             self.ended.failures.append(Failure(workflow, "", workflow, said, self.sha))
@@ -720,13 +703,12 @@ def why_gone(
 ) -> str | None:
     if failure.workflow not in titles:
         return f"no workflow is named {failure.workflow} any more"
-    ended = {entry["workflowName"] for entry in runs if entry["conclusion"] in WHOLE}
     listed = {at[1]: ending for at, ending in watch.endings.items() if at[0] == failure.workflow}
-    endings = {ending for name, ending in listed.items() if may_stand_for(name, failure.job)}
-    if failure.workflow in ended and not endings:
+    over = ENDED if FAILED & set(listed.values()) else WHOLE
+    ended = {entry["workflowName"] for entry in runs if entry["conclusion"] in over}
+    if failure.workflow in ended and not any(may_stand_for(name, failure.job) for name in listed):
         return f"{failure.workflow} has no job {failure.job} any more"
-    other = stand_in(failure.job, listed) if endings == {"skipped"} else None
-    return f"all of its work was done by {other} and passed" if other else None
+    return None
 
 
 def still_failing(
@@ -832,6 +814,21 @@ def say_open(sha: str, watch: Watch, coverage: Coverage) -> None:
         say(f"COVERAGE GAP STILL OPEN, FIRST CHARGED TO {gap.charged}: {gap}{unseen}")
 
 
+def cut_short(sha: str, place: str, cancelled: Sequence[str]) -> int:
+    say(
+        f"VERDICT: CUT SHORT ({place}): {len(cancelled)} job(s) were cancelled when another failed:"
+        f" {', '.join(sorted(cancelled))}"
+    )
+    say(
+        "Next: close no issue on these runs and begin no batch of gaps, since nothing shows that"
+        f" those jobs pass. While main is still at {sha}, start every job again with gh run rerun"
+        f" and the number of the run that lists them, and judge {sha} again: a lint, a definition"
+        " check and a build each go on from what they saved. What failed is under stops in"
+        f" {RECORD}."
+    )
+    return CUT_SHORT
+
+
 def verdict(sha: str, runs: Iterable[Run], watch: Watch, coverage: Coverage) -> int:
     run_ids = ", ".join(str(entry["databaseId"]) for entry in runs)
     place = f"runs {run_ids}" if run_ids else "no run"
@@ -840,15 +837,18 @@ def verdict(sha: str, runs: Iterable[Run], watch: Watch, coverage: Coverage) -> 
     for failure in coverage.own:
         say(f"COVERAGE TIER CHECK FAILED: {failure.job}: {failure.said}")
     say_open(sha, watch, coverage)
-    if watch.ended.cancelled and not watch.ended.failed:
+    ended = watch.ended
+    if ended.cancelled and not (ended.failed or ended.excused or ended.coverage):
         say(
             f"VERDICT: SUPERSEDED ({place}): a newer push cancelled"
-            f" {len(watch.ended.cancelled)} job(s); judge that push's runs."
+            f" {len(ended.cancelled)} job(s); judge that push's runs."
         )
         return SUPERSEDED
     listed = red(sha, watch, coverage)
     stops = watch.with_waits(listed.stops(coverage.reported))
     say_decisions(stops, watch)
+    if ended.cancelled and not (listed.red() and outside_the_gates(stops)):
+        return cut_short(sha, place, ended.cancelled)
     if listed.red():
         say(f"VERDICT: RED ({place})")
         say(

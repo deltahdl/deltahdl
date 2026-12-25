@@ -29,7 +29,7 @@ FAILED_RUN = {
     "databaseId": 7,
     "status": "completed",
     "conclusion": "failure",
-    "jobs": [{"name": "lint", "conclusion": "failure"}],
+    "jobs": [{"name": "lint", "conclusion": "failure", "steps": []}],
 }
 
 
