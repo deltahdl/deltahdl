@@ -746,4 +746,30 @@ TEST(DynamicArrayNewSimulation,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(DynamicArrayNewSimulation,
+     ATypedPatternFillsTheNewOfAPackagesAndAFunctionsArray) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package p;\n"
+          "  typedef int a3_t [3];\n"
+          "  int pd [] = new[2](a3_t'{7, 8, 9});\n"
+          "endpackage\n"
+          "module t;\n"
+          "  typedef int b3_t [3];\n"
+          "  function automatic int held();\n"
+          "    int ld [] = new[4](b3_t'{4, 5, 6});\n"
+          "    return ld.size() * 1000 + ld[0] * 100 + ld[2] * 10 + ld[3];\n"
+          "  endfunction\n"
+          "  initial begin\n"
+          "    $display(\"%0d %0d %0d\", p::pd.size(), p::pd[0], p::pd[1]);\n"
+          "    $display(\"%0d\", held());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "2 7 8\n"
+      "4460\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
