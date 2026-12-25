@@ -264,6 +264,25 @@ TEST(ClockingBlockPathRun, ANonDefaultBlocksSequenceWithoutADefault) {
   EXPECT_EQ(ReportTimes(out, "c1"), "30");
 }
 
+TEST(ClockingBlockPathRun, EachInstanceRunsTheBlocksSequenceOnItsOwnClock) {
+  SimFixture f;
+  std::string out = RunCapture(
+      ClockResolutionDesign(
+          "module m #(parameter int ID = 1) (input logic a, b, clk);\n"
+          "  clocking cb @(negedge clk);\n"
+          "    sequence s; a ##1 b; endsequence\n"
+          "  endclocking\n"
+          "  cover property (cb.s) $display(\"c%0d at %0d\", ID, $time);\n"
+          "endmodule\n",
+          "  wire nclk = ~clk;\n"
+          "  m #(1) u1(a, b, clk);\n"
+          "  m #(2) u2(a, b, nclk);\n"),
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(ReportTimes(out, "c1"), "30");
+  EXPECT_EQ(ReportTimes(out, "c2"), "25");
+}
+
 void ExpectInferredClockLeads(const Scope& scope, const std::string& open,
                               const std::string& close = "  end\n") {
   SimFixture f;

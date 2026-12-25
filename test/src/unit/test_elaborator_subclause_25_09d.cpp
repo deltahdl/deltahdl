@@ -229,6 +229,23 @@ TEST(VirtualInterfaceParameters, DeclarationsMatchingNoInstanceAreLegal) {
   EXPECT_TRUE(f.diag.Diagnostics().empty());
 }
 
+TEST(VirtualInterfaceParameters, AParameterNamedWithNoValueKeepsItsDefault) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface PBus #(parameter WIDTH = 8); endinterface\n"
+      "module top;\n"
+      "  PBus #(.WIDTH()) p8();\n"
+      "  virtual PBus v;\n"
+      "  virtual PBus #(8) v8;\n"
+      "  initial begin\n"
+      "    v = p8;\n"
+      "    v8 = p8;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+}
+
 TEST(VirtualInterfaceModportAssignment, AVirtualInterfaceOfAnotherModport) {
   ElabFixture f;
   const auto& d = Elab(f,

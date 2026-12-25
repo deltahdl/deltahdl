@@ -275,4 +275,21 @@ TEST(UnknownInstance, AModuleNamedInAPackageIsReportedWithItsPackage) {
                             3, "23.3.2"));
 }
 
+TEST(UnknownInstance, AModuleNamedInASelectedGenerateBlockIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module known; endmodule\n"
+      "module top;\n"
+      "  if (1) begin : g\n"
+      "    nosuch u();\n"
+      "    known k();\n"
+      "  end\n"
+      "endmodule\n",
+      f, "top");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "unknown module 'nosuch'", 4,
+                            "23.3.2"));
+  EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), "unknown module 'known'", 5,
+                             "23.3.2"));
+}
+
 }  // namespace

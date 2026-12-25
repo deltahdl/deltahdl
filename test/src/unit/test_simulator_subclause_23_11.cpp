@@ -250,4 +250,26 @@ TEST(BindInstantiation, DISABLED_ADefparamReachesInsideTheBoundHierarchy) {
             "5 6\n");
 }
 
+TEST(BindInstantiation, AModuleNestedInTheBoundOneIsInstantiatedInEachBind) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module probe(input var int a);\n"
+                       "  int seen;\n"
+                       "  module inner;\n"
+                       "    initial #1 seen = a + 1;\n"
+                       "  endmodule\n"
+                       "endmodule\n"
+                       "module sub(input var int x);\n"
+                       "endmodule\n"
+                       "bind sub probe p(.a(x));\n"
+                       "module top;\n"
+                       "  sub s1(2);\n"
+                       "  sub s2(5);\n"
+                       "  initial #2 $display(\"%0d %0d\", s1.p.seen, "
+                       "s2.p.seen);\n"
+                       "endmodule\n",
+                       f),
+            "3 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
