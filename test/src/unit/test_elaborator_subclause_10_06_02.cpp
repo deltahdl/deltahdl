@@ -208,6 +208,10 @@ TEST(ForceReleaseElaboration, ForceOfAnArrayElementIsNoBitSelect) {
     EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), "not a legal force LHS",
                                line, "10.6.2"));
   }
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "procedural continuous assignment to element of dynamically "
+                 "sized array",
+                 {6, 7}, "6.21");
   for (uint32_t line : {9u, 10u}) {
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
