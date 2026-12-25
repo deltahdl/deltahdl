@@ -12,6 +12,7 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_classes.h"
 #include "elaborator/type_eval.h"
+#include "elaborator/unit_scope_order.h"
 #include "lexer/lexer.h"
 #include "lexer/token.h"
 #include "parser/ast_class.h"
@@ -163,12 +164,6 @@ static const ModuleItem* FindInterfaceExternPrototype(const ModuleDecl* ifc,
   return nullptr;
 }
 
-static bool LocPrecedes(const SourceLoc& a, const SourceLoc& b) {
-  if (a.file_id != b.file_id) return false;
-  if (a.line != b.line) return a.line < b.line;
-  return a.column < b.column;
-}
-
 static void ValidateInterfaceOutOfBlockBody(
     const ModuleDecl* ifc, ModuleItem* item,
     std::unordered_set<std::string>& linked, DiagEngine& diag) {
@@ -186,7 +181,7 @@ static void ValidateInterfaceOutOfBlockBody(
     diag.Error(item->loc,
                std::format("duplicate hierarchical body for '{}.{}'",
                            item->method_class, item->name),
-               Subclause("25.7"));
+               Subclause("3.13"));
     return;
   }
   linked.insert(key);
@@ -240,7 +235,7 @@ static void ValidateClassOutOfBlockBody(
                Subclause("8.24"));
     return;
   }
-  if (LocPrecedes(item->loc, cls->range.start)) {
+  if (PrecedesInText(item->loc, cls->range.start)) {
     diag.Error(
         item->loc,
         std::format("out-of-block declaration for '{}::{}' comes before the "

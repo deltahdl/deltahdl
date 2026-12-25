@@ -7,6 +7,7 @@
 #include "elaborator/elaborator_class_constraints.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/unit_scope_order.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
@@ -191,12 +192,6 @@ void ClassConstraintValidator::ValidateOneClassBuiltinMethods(
 void ClassConstraintValidator::ValidateBuiltinRandomizationMethods() {
   for (const auto* cls : AllClassDecls(unit_))
     ValidateOneClassBuiltinMethods(cls);
-}
-
-static bool LocStrictlyBefore(const SourceLoc& a, const SourceLoc& b) {
-  if (a.file_id != b.file_id) return false;
-  if (a.line != b.line) return a.line < b.line;
-  return a.column < b.column;
 }
 
 static ClassDecl* ExternalBlockClass(const CompilationUnit* unit,
@@ -467,7 +462,7 @@ void ClassConstraintValidator::ValidateExternalConstraints() {
           Subclause("18.5.1"));
       continue;
     }
-    if (LocStrictlyBefore(ext.loc, target->range.end)) {
+    if (PrecedesInText(ext.loc, target->range.end)) {
       diag_.Error(
           ext.loc,
           std::format("external constraint block '{}::{}' comes before the "

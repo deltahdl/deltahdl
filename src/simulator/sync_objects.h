@@ -124,7 +124,7 @@ struct MailboxObject {
   explicit MailboxObject(int32_t b = 0) : bound(b < 0 ? 0 : b) {}
 
   void Build(int32_t b) {
-    bound = b < 0 ? 0 : b;
+    bound = b;
     messages.clear();
     message_types.clear();
   }

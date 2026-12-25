@@ -352,6 +352,39 @@ TEST(NameSpaceElaboration, ExternNestedModuleAndItsDefinitionOk) {
              "endmodule\n"));
 }
 
+TEST(NameSpaceElaboration, ASecondUnitBodyOfAnExternSubroutineIsReported) {
+  const struct {
+    std::string prototype;
+    std::string body;
+  } kSubroutines[] = {
+      {"extern task s(input int x);\n", "task ifc.s(input int x);\nendtask\n"},
+      {"extern forkjoin task s(input int x);\n",
+       "task ifc.s(input int x);\nendtask\n"},
+      {"extern function void s(input int x);\n",
+       "function void ifc.s(input int x);\nendfunction\n"},
+  };
+  for (const auto& subroutine : kSubroutines) {
+    ElabFixture f;
+    ElaborateSrc("interface ifc;\n" + subroutine.prototype +
+                     "endinterface\n"
+                     "interface other;\n"
+                     "  extern task s(input int x);\n"
+                     "endinterface\n" +
+                     subroutine.body +
+                     "task other.s(input int x);\n"
+                     "endtask\n" +
+                     subroutine.body +
+                     "module m;\n"
+                     "endmodule\n",
+                 f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "duplicate hierarchical body for 'ifc.s'", 11,
+                              "3.13"))
+        << subroutine.prototype;
+    EXPECT_EQ(f.diag.ErrorCount(), 1u) << subroutine.prototype;
+  }
+}
+
 TEST(NameSpaceElaboration, BlockForwardTypedefAndItsDefinitionOk) {
   EXPECT_TRUE(
       ElabOk("module m;\n"

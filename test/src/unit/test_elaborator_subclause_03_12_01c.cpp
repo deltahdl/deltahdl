@@ -26,6 +26,35 @@ RtlirDesign* ElaborateUnits(const std::vector<std::string>& srcs,
   return design;
 }
 
+TEST(SeparateCompilationUnits, ABodyInAUnitBeforeItsClassIsReported) {
+  ElabFixture method;
+  ElaborateUnits({"function int C::f();\n"
+                  "  return 1;\n"
+                  "endfunction\n"
+                  "module top;\n"
+                  "endmodule\n",
+                  "class C;\n"
+                  "  extern function int f();\n"
+                  "endclass\n"},
+                 method, "top");
+  EXPECT_TRUE(ReportedError(method.diag.Diagnostics(),
+                            "comes before the declaration of class", 1,
+                            "8.24"));
+  ElabFixture constraint;
+  ElaborateUnits({"constraint C::p { x > 0; }\n"
+                  "module top;\n"
+                  "endmodule\n",
+                  "class C;\n"
+                  "  rand int x;\n"
+                  "  constraint p;\n"
+                  "endclass\n"},
+                 constraint, "top");
+  EXPECT_TRUE(ReportedError(constraint.diag.Diagnostics(),
+                            "external constraint block 'C::p' comes before the "
+                            "declaration of class 'C' ends",
+                            1, "18.5.1"));
+}
+
 TEST(SeparateCompilationUnits, EachUnitsTypedefIsItsOwn) {
   ElabFixture f;
   auto* design = ElaborateUnits({"typedef logic [3:0] word_t;\n"
