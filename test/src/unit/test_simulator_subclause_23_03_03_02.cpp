@@ -822,4 +822,31 @@ TEST(VariableSizePortSim, AnOutputDrivesAQueueWithinAFixedArray) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(NamedTypePortSim, ARefStringPortIsTheWholeStringItIsConnectedTo) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module child(ref string p);\n"
+                       "  initial begin\n"
+                       "    #1 $display(\"in %s %0d\", p, p.len());\n"
+                       "    p = \"written by the child\";\n"
+                       "    #2 $display(\"in %s %0d\", p, p.len());\n"
+                       "    p = \"\";\n"
+                       "  end\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  string s = \"hello\";\n"
+                       "  child u(s);\n"
+                       "  initial begin\n"
+                       "    #2 $display(\"out %s %0d\", s, s.len());\n"
+                       "    s = \"hi\";\n"
+                       "    #2 $display(\"out [%s] %0d\", s, s.len());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "in hello 5\n"
+            "out written by the child 20\n"
+            "in hi 2\n"
+            "out [] 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
