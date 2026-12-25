@@ -19,6 +19,7 @@ SHOWN = (
     " lines 1]\n"
 )
 DECLARED = "[lrm-work 1800-2023 6.18]\n"
+WORK = "python3 .claude/scripts/lrm.py work --for 'task 1' 6.18"
 HOOKED = [(event, entry["matcher"] if "matcher" in entry else "", hook)
           for event, entries in SETTINGS.items() for entry in entries for hook in entry["hooks"]]
 COMMANDS = [(event, matcher, hook["command"])
@@ -60,6 +61,7 @@ def fixture_start(
             "HOME": str(tmp_path / "home"),
         }
         sent = {
+            "session_id": "a-session",
             "cwd": str(project),
             "scratchpad_dir": str(scratch),
             "background_tasks": [],
@@ -127,7 +129,9 @@ def test_a_source_file_is_changed_and_committed_under_its_clause(
     allowed: Callable[..., bool],
     project: Path,
     git: Callable[..., str],
+    listed: Callable[..., None],
 ) -> None:
+    listed(1, "Change it as #70 asks")
     path = str(project / MAIN)
     steps = [allowed("Edit", file_path=path, old_string="0", new_string="1")]
     for output in (SHOWN, DECLARED):
@@ -138,19 +142,24 @@ def test_a_source_file_is_changed_and_committed_under_its_clause(
             tool_input={"command": "lrm.py"},
             tool_response={"stdout": output},
         )
+    steps.append(allowed("Bash", command=WORK))
     steps.append(allowed("Edit", file_path=path, old_string="0", new_string="1"))
     (project / MAIN).write_text("int main() { return 1; }\n")
     git(project, "add", MAIN)
-    steps.append(allowed("Bash", command="git commit -m 'Change it'"))
-    steps.append(allowed("Bash", command="git commit -m 'Change it as §6.18 has it'"))
+    steps.append(allowed("Bash", command="git commit -m 'Change it\n\nRefs #70'"))
+    message = "Change it as §6.18 has it\n\nRefs #70"
+    steps.append(allowed("Bash", command=f"git commit -m '{message}'"))
     steps.append(allowed("Edit", file_path=path, old_string="1", new_string="0"))
-    assert steps == [False, True, False, True, False]
+    assert steps == [False, True, True, False, True, False]
 
 
 @pytest.mark.parametrize("name", ["README.md", MAIN])
 def test_deltahdl_is_read_but_not_changed_while_work_outside_it_is_open(
-    allowed: Callable[..., bool], claude_code: Callable[..., list[str]], project: Path, name: str
+    allowed: Callable[..., bool], claude_code: Callable[..., list[str]], project: Path,
+    listed: Callable[..., None], name: str,
 ) -> None:
+    listed(1, "Look around")
+    allowed("Bash", command=WORK)
     for output in (SHOWN, DECLARED):
         claude_code("PostToolUse", "Bash", tool_name="Bash", tool_input={"command": "lrm.py"},
                     tool_response={"stdout": output})
@@ -185,8 +194,10 @@ def test_a_broken_hook_refuses_its_calls_until_it_is_repaired(
 
 @pytest.mark.usefixtures("ci_runs")
 def test_no_call_waits_while_ci_runs(
-    allowed: Callable[..., bool], project: Path, git: Callable[..., str]
+    allowed: Callable[..., bool], project: Path, git: Callable[..., str],
+    listed: Callable[..., None],
 ) -> None:
+    listed(1, "Look around")
     workflow = project / ".github/workflows/notes.yml"
     workflow.parent.mkdir(parents=True)
     workflow.write_text("name: notes\non:\n  push:\n")

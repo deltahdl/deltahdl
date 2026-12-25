@@ -6,16 +6,17 @@ from typing import Any
 
 import pytest
 
-SESSION = "a-session"
 MAIN = "src/main.cpp"
 SPARE = "src/spare.cpp"
 WORK = "python3 .claude/scripts/lrm.py work"
+MINE = f"{WORK} --for 'task 1' 6.18"
 OUTSIDE = "Work outside src/, lib/cpp/ and test/src/ comes first, and this is open: "
 FAILS = "What fails in deltahdl.yml comes before tasks and autopilot, and this fails: "
 TASKS = "The tasks in the task list come before autopilot, and these are open: "
 STARTED = "What is started is finished before anything new"
 PUSH = "All of that is committed, so push it now"
 UNIT = "assert-coverage-unit-tests: line 3"
+COMMIT = "git commit --allow-empty -m 'Change nothing'"
 
 
 @pytest.fixture(name="ask")
@@ -30,7 +31,6 @@ def fixture_ask(
     def run(tool: str, given: str, **more: Any) -> str:
         key = {"Bash": "command", "Agent": "prompt", "NotebookEdit": "notebook_path"}
         event = {
-            "session_id": SESSION,
             "scratchpad_dir": str(tmp_path / "scratch"),
             "tool_name": tool,
             "tool_input": {key.get(tool, "file_path"): given.replace("{root}", str(repository))},
@@ -57,15 +57,15 @@ def fixture_red(repository: Path, git: Callable[..., str]) -> Callable[..., None
     return leave
 
 
-@pytest.fixture(name="task")
-def fixture_task(tmp_path: Path) -> Callable[..., None]:
-    def leave(number: int, subject: str, status: str = "pending") -> None:
-        folder = tmp_path / "home/.claude/tasks" / SESSION
-        folder.mkdir(parents=True, exist_ok=True)
-        held = {"id": str(number), "subject": subject, "status": status}
-        (folder / f"{number}.json").write_text(json.dumps(held))
+@pytest.fixture()
+def begun(listed: Callable[..., None]) -> None:
+    listed(1, "Look around")
 
-    return leave
+
+@pytest.fixture()
+def changed(repository: Path, git: Callable[..., str]) -> None:
+    (repository / MAIN).write_text("int main() { return 1; }\n")
+    git(repository, "add", MAIN)
 
 
 @pytest.fixture(name="commit")
@@ -96,11 +96,11 @@ def fixture_ask_to_commit(
 
 @pytest.fixture(name="leave_open")
 def fixture_leave_open(
-    red: Callable[..., None], task: Callable[..., None], repository: Path
+    red: Callable[..., None], listed: Callable[..., None], repository: Path
 ) -> Callable[[str], None]:
     def leave(kinds: str) -> None:
         red(*(["Suite.Case"] if "failure" in kinds else []))
-        task(3, "Mend #70 and #71", "pending" if "task" in kinds else "completed")
+        listed(3, "Mend #70 and #71", "in_progress" if "task" in kinds else "completed")
         if "file" in kinds:
             (repository / "README.md").write_text("Changed.\n")
 
@@ -113,25 +113,23 @@ def fixture_leave_open(
         ("file, failure, task", f"{OUTSIDE}README.md."),
         ("failure, task", f"{FAILS}Suite.Case."),
         ("task", f"{TASKS}task 3 #70 #71."),
-        ("", ""),
+        ("", "The task list is empty."),
     ],
 )
 def test_the_first_level_with_open_work_holds_back_the_rest(
     ask: Callable[..., str], leave_open: Callable[[str], None], kinds: str, expected: str
 ) -> None:
     leave_open(kinds)
-    said = ask("Bash", f"{WORK} 6.18")
-    assert (said.startswith(expected), bool(said)) == (True, bool(expected))
+    assert ask("Bash", f"{WORK} 6.18").startswith(expected)
 
 
+@pytest.mark.usefixtures("changed")
 @pytest.mark.parametrize("name", ["Suite.Case", "Suite.Other"])
 def test_work_on_deltahdl_names_the_failure_it_is_for(
-    ask: Callable[..., str], red: Callable[..., None], repository: Path,
-    git: Callable[..., str], name: str,
+    ask: Callable[..., str], red: Callable[..., None], listed: Callable[..., None], name: str
 ) -> None:
     red("Suite.Case")
-    (repository / MAIN).write_text("int main() { return 1; }\n")
-    git(repository, "add", MAIN)
+    listed(1, "Mend what fails", about="Suite.Case")
     asked = [
         ("Bash", f"{WORK} --for {name} 6.18"),
         ("Edit", f"{{root}}/{MAIN}"),
@@ -139,16 +137,17 @@ def test_work_on_deltahdl_names_the_failure_it_is_for(
         ("Bash", f"git commit -m 'Mend {name}'"),
         ("Agent", f"For {name}, find every caller in {{root}}/src"),
     ]
-    told = ["names none of them, so it waits" in ask(*each) for each in asked]
-    assert told == [name == "Suite.Other"] * len(asked)
+    told = [ask(*each) for each in asked]
+    waits = ["names none of them, so it waits" in said for said in told]
+    assert (waits, any(told)) == ([name == "Suite.Other"] * len(asked), name == "Suite.Other")
 
 
 @pytest.mark.parametrize("name", ["70", "'task 3'", "72"])
 def test_work_on_deltahdl_names_an_open_task_or_its_issue(
-    ask: Callable[..., str], task: Callable[..., None], name: str
+    ask: Callable[..., str], listed: Callable[..., None], name: str
 ) -> None:
-    task(3, "Mend #70")
-    task(4, "Mend #72", "completed")
+    listed(3, "Mend #70")
+    listed(4, "Mend #72", "completed")
     assert bool(ask("Bash", f"{WORK} --for {name} 6.18")) is (name == "72")
 
 
@@ -162,16 +161,17 @@ def test_work_on_deltahdl_names_an_open_task_or_its_issue(
     ],
 )
 def test_started_work_is_finished_before_a_task_is_begun(
-    ask: Callable[..., str], task: Callable[..., None], owing: Callable[[str], str],
+    ask: Callable[..., str], listed: Callable[..., None], owing: Callable[[str], str],
     asked: tuple[str, str], expected: str,
 ) -> None:
     name, state = asked
     owing(state)
-    task(3, "Mend #70")
+    listed(3, "Mend #70", about="After #5")
     said = ask("Bash", f"{WORK} --for {name} 6.18")
     assert (said.startswith(expected), bool(said)) == (True, bool(expected))
 
 
+@pytest.mark.usefixtures("begun")
 @pytest.mark.parametrize(
     ("lines", "expected"),
     [
@@ -189,9 +189,11 @@ def test_a_commit_names_started_work_and_nothing_else(
 
 
 def test_the_issue_autopilot_was_started_for_is_worked_at_once(
-    ask: Callable[..., str], owing: Callable[[str], str], tmp_path: Path
+    ask: Callable[..., str], owing: Callable[[str], str], tmp_path: Path,
+    listed: Callable[..., None],
 ) -> None:
     owing("OPEN")
+    listed(3, "Mend #90")
     (tmp_path / "scratch").mkdir()
     state = {"form": "byissue", "group": [90, 91]}
     (tmp_path / "scratch/autopilot.json").write_text(json.dumps(state))
@@ -200,12 +202,12 @@ def test_the_issue_autopilot_was_started_for_is_worked_at_once(
 
 
 def test_a_fix_that_waits_for_its_run_finishes_nothing(
-    ask: Callable[..., str], task: Callable[..., None], owing: Callable[[str], str],
+    ask: Callable[..., str], listed: Callable[..., None], owing: Callable[[str], str],
     commit: Callable[..., None],
 ) -> None:
     owing("OPEN")
     commit(MAIN, "Mend the rest of it\n\nRefs #5", push=True)
-    task(3, "Mend #70")
+    listed(3, "Mend #70", about="After #5")
     told = [ask("Bash", f"{WORK} --for {name} 6.18") for name in ("5", "70")]
     assert [said.partition(",")[0] for said in told] == ["", STARTED]
 
@@ -232,6 +234,7 @@ def test_no_work_on_deltahdl_is_done_beside_work_outside_it(
     )
 
 
+@pytest.mark.usefixtures("begun")
 @pytest.mark.parametrize(
     ("workflow", "said", "expected"),
     [
@@ -244,18 +247,20 @@ def test_each_failure_belongs_to_a_level(
     ask: Callable[..., str], red: Callable[..., None], workflow: str, said: str, expected: str
 ) -> None:
     red("Area", workflow=workflow, said=said)
-    told = ask("Bash", f"{WORK} 6.18")
+    told = ask("Bash", MINE)
     assert (told.startswith(expected), bool(told)) == (True, bool(expected))
 
 
+@pytest.mark.usefixtures("begun")
 def test_a_failure_whose_fix_is_pushed_holds_nothing_back(
     ask: Callable[..., str], red: Callable[..., None], commit: Callable[..., None]
 ) -> None:
     red("Suite.Case", "Suite.Other")
     commit(MAIN, "Mend Suite.Case and Suite.Other", push=True)
-    assert ask("Bash", f"{WORK} 6.18") == ""
+    assert ask("Bash", MINE) == ""
 
 
+@pytest.mark.usefixtures("begun")
 @pytest.mark.parametrize(
     ("message", "expected"), [("Mend Suite.Case", ""), ("Change it", f"{FAILS}Suite.Case.")]
 )
@@ -265,7 +270,7 @@ def test_a_fix_the_push_judged_last_already_had_holds_nothing_back(
 ) -> None:
     commit(MAIN, message, push=True)
     red("Suite.Case", shown="origin/main~1")
-    said = ask("Bash", f"{WORK} 6.18")
+    said = ask("Bash", MINE)
     assert (said.startswith(expected), bool(said)) == (True, bool(expected))
 
 
@@ -323,11 +328,12 @@ def test_a_commit_outside_deltahdl_goes_out_first_while_a_run_is_watched_too(
     assert PUSH in ask("Read", f"{{root}}/{MAIN}")
 
 
+@pytest.mark.usefixtures("begun")
 def test_a_commit_of_deltahdl_is_no_work_outside_it(
     ask: Callable[..., str], commit: Callable[..., None]
 ) -> None:
     commit(MAIN, "Change it")
-    assert ask("Bash", f"{WORK} 6.18") == ""
+    assert ask("Bash", MINE) == ""
 
 
 def test_a_read_is_told_what_comes_first(ask: Callable[..., str], red: Callable[..., None]) -> None:
@@ -337,11 +343,12 @@ def test_a_read_is_told_what_comes_first(ask: Callable[..., str], red: Callable[
     )
 
 
+@pytest.mark.usefixtures("begun")
 @pytest.mark.parametrize(
     ("tool", "given"),
     [
         ("Bash", "ls"),
-        ("Bash", "git commit --allow-empty -m 'Change nothing'"),
+        ("Bash", COMMIT),
         ("Read", "/etc/hosts"),
         ("Edit", "{root}/README.md"),
         ("Agent", "Read the documentation of hooks"),
@@ -362,8 +369,70 @@ def test_an_agent_is_held_by_its_own_rules_alone(
 
 
 def test_a_purpose_is_kept_nowhere_without_a_scratchpad(
-    ask: Callable[..., str], task: Callable[..., None]
+    ask: Callable[..., str], listed: Callable[..., None]
 ) -> None:
-    task(3, "Mend #70")
+    listed(3, "Mend #70")
     asked = [("Bash", f"{WORK} --for 70 6.18"), ("Edit", f"{{root}}/{MAIN}")]
     assert [bool(ask(*each, scratchpad_dir="")) for each in asked] == [False, True]
+
+
+@pytest.mark.parametrize(
+    ("started", "after", "expected"),
+    [
+        ((), (), "One task is worked at a time"),
+        ((), (1,), "Work goes on under the first task of the list alone, which is #1"),
+        ((2,), (1,), "Work goes on under the first task of the list alone, which is #1"),
+        ((1,), (1,), ""),
+    ],
+)
+def test_the_repository_is_changed_under_the_first_task_alone(
+    ask: Callable[..., str], listed: Callable[..., None], started: tuple[int, ...],
+    after: tuple[int, ...], expected: str,
+) -> None:
+    for number, waits in ((1, ()), (2, after)):
+        listed(number, "Look around", "in_progress" if number in started else "pending", waits)
+    asked = [("Edit", "{root}/README.md"), ("NotebookEdit", "{root}/a.ipynb"), ("Bash", COMMIT),
+             ("Bash", MINE)]
+    told = [ask(*each) for each in asked]
+    assert [said[:len(expected) or None] for said in told] == [expected] * len(asked)
+
+
+@pytest.mark.parametrize(
+    ("tool", "given"),
+    [
+        ("Bash", f"cat {MAIN}"),
+        ("Bash", "git push origin main"),
+        ("Read", "{root}/README.md"),
+        ("Write", "/tmp/notes.txt"),
+        ("Agent", f"Read {MAIN}"),
+    ],
+)
+def test_what_changes_nothing_in_the_repository_needs_no_task(
+    ask: Callable[..., str], tool: str, given: str
+) -> None:
+    assert ask(tool, given) == ""
+
+
+def test_work_is_declared_under_the_task_that_names_it(
+    ask: Callable[..., str], listed: Callable[..., None]
+) -> None:
+    listed(1, "Mend #70")
+    listed(2, "Mend #71", "pending", (1,))
+    told = [ask("Bash", f"{WORK} --for {name} 6.18") for name in ("70", "71", "'task 2'")]
+    assert [said.partition(",")[0] for said in told] == [
+        "", "This is work for 71", "This is work for task 2"
+    ]
+
+
+@pytest.mark.usefixtures("changed")
+def test_a_change_is_declared_again_once_another_task_is_in_progress(
+    ask: Callable[..., str], listed: Callable[..., None]
+) -> None:
+    listed(1, "Mend #70")
+    ask("Bash", f"{WORK} --for 70 6.18")
+    listed(1, "Mend #70", "completed")
+    listed(2, "Mend the rest of #70")
+    asked = [("Edit", f"{{root}}/{MAIN}"),
+             ("Bash", "git commit -m 'Mend it\n\nRefs #70'")]
+    told = [ask(*each).partition(",")[0] for each in asked]
+    assert told == ["What is declared belongs to another task than #2"] * len(asked)

@@ -1,6 +1,7 @@
 import json
 import subprocess
 import sys
+import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -114,6 +115,148 @@ def fixture_at_once(scratch: Path) -> Callable[..., set[int]]:
             return set(pool.map(update, updates))
 
     return run
+
+
+@pytest.fixture(name="deleted")
+def fixture_deleted(answer: Callable[..., dict[str, Any]]) -> Callable[[], list[str]]:
+    def run() -> list[str]:
+        event = {"tool_name": "TaskUpdate", "tool_input": {"taskId": "1", "status": "deleted"}}
+        told = answer("guard_task.py", event, "hook-post").get("additionalContext", "")
+        return [each for each in told.split("\n\n") if each]
+
+    return run
+
+
+@pytest.fixture(name="start")
+def fixture_start(
+    answer: Callable[..., dict[str, Any]], listed: Callable[..., None]
+) -> Callable[..., list[str]]:
+    def run(first: str, number: str, status: str = "in_progress", **more: Any) -> list[str]:
+        listed(1, "Mend #5", first)
+        listed(2, "Mend #6", "pending", (1,))
+        event = {"tool_input": {"taskId": number, "status": status}, **more}
+        said = answer("guard_task.py", event, "hook-pre")
+        told = str(said.get("permissionDecisionReason", "")).splitlines()
+        return [each.partition(", ")[0] for each in told]
+
+    return run
+
+
+@pytest.mark.parametrize(
+    ("first", "asked", "expected"),
+    [
+        ("pending", ("2", "in_progress"), ["Task #2 is blocked by #1"]),
+        (
+            "in_progress",
+            ("2", "in_progress"),
+            ["Task #1 is in progress", "Task #2 is blocked by #1"],
+        ),
+        ("in_progress", ("9", "in_progress"), ["Task #1 is in progress"]),
+        ("pending", ("1", "in_progress"), []),
+        ("in_progress", ("1", "in_progress"), []),
+        ("in_progress", ("2", "pending"), []),
+        ("completed", ("2", "in_progress"), []),
+    ],
+)
+def test_a_task_is_started_alone_and_in_its_turn(
+    start: Callable[..., list[str]], first: str, asked: tuple[str, str], expected: list[str]
+) -> None:
+    assert start(first, *asked) == expected
+
+
+def test_an_agent_starts_the_tasks_of_its_own_list(start: Callable[..., list[str]]) -> None:
+    assert start("in_progress", "2", agent_id="a1") == []
+
+
+@pytest.mark.parametrize(("after", "told"), [((), True), ((1,), False)])
+def test_a_new_task_is_to_be_put_in_line(
+    run_hook: Callable[..., str], listed: Callable[..., None], after: tuple[int, ...], told: bool
+) -> None:
+    listed(1, "Mend #5")
+    listed(2, "Mend #6", "pending", after)
+    event = {"tool_name": "TaskCreate", "tool_input": {"subject": "Mend #6"}}
+    printed = run_hook("guard_task.py", event, "hook-post")
+    assert ("#1, #2 could each come first" in printed, bool(printed)) == (told, told)
+
+
+@pytest.mark.usefixtures("repository")
+@pytest.mark.parametrize(
+    ("states", "expected"),
+    [
+        (("OPEN", "OPEN"), []),
+        (("OPEN", "CLOSED"), ["task #3 names #6."]),
+        (("CLOSED", None), ["task #2 names #5; task #3 names #6."]),
+    ],
+)
+def test_a_deletion_names_the_next_task_and_the_issues_that_are_closed(
+    deleted: Callable[[], list[str]], listed: Callable[..., None],
+    program: Callable[[str, str], Path], states: tuple[str, str | None], expected: list[str],
+) -> None:
+    listed(2, "Mend #5", "pending", (1,))
+    listed(3, "Mend #6", "pending", (2,))
+    said = {
+        f"i{number}": state and {"state": state}
+        for number, state in zip((5, 6), states, strict=True)
+    }
+    program("gh", f"print({json.dumps(json.dumps({'data': {'repository': said}}))})")
+    told = deleted()
+    stale = [each.partition("still name: ")[2].partition(" Take")[0] for each in told[1:]]
+    assert (told[0], stale) == ("Next in the task list is #2 (Mend #5).", expected)
+
+
+@pytest.mark.usefixtures("repository")
+def test_issues_github_says_nothing_of_are_reported_as_unchecked(
+    deleted: Callable[[], list[str]], listed: Callable[..., None],
+    program: Callable[[str, str], Path], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    listed(2, "Mend #5", "pending", (1,))
+    program("gh", "sys.exit('no network')")
+    monkeypatch.setattr(time, "sleep", lambda seconds: None)
+    assert deleted()[1].endswith("name are not checked either.")
+
+
+@pytest.mark.usefixtures("repository")
+@pytest.mark.parametrize(
+    ("left", "expected"),
+    [
+        ([], []),
+        ([2], ["Next in the task list is #2 (Look around)."]),
+        ([2, 3], [guard_task.FORK.format(tasks="#2, #3", place="first")]),
+    ],
+)
+def test_a_deletion_asks_github_nothing_when_no_task_names_an_issue(
+    deleted: Callable[[], list[str]], listed: Callable[..., None], left: list[int],
+    expected: list[str],
+) -> None:
+    for number in left:
+        listed(number, "Look around", "pending", (1,))
+    assert deleted() == expected
+
+
+def test_a_task_deleted_meanwhile_is_no_task(tmp_path: Path) -> None:
+    assert guard_task.read(tmp_path / "3.json") is None
+
+
+@pytest.fixture(name="half_written")
+def fixture_half_written(tmp_path: Path) -> Path:
+    path = tmp_path / "3.json"
+    path.write_text('{"id":')
+    return path
+
+
+def test_a_task_being_written_is_read_once_it_is_whole(
+    half_written: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(time, "sleep", lambda seconds: half_written.write_text('{"id": "3"}'))
+    assert guard_task.read(half_written) == {"id": "3"}
+
+
+def test_a_task_that_stays_unreadable_is_an_error(
+    half_written: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(time, "sleep", lambda seconds: None)
+    with pytest.raises(json.JSONDecodeError):
+        guard_task.read(half_written)
 
 
 NUMBERS = [str(number) for number in range(1, 9)]

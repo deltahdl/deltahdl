@@ -29,7 +29,16 @@ those is left one that an open task names in its title. An agent's prompt about 
 too. Once every open fix of a level is committed, nothing else of deltahdl is even read until \
 it is pushed. A finding is filed as an issue at once and waits behind what is started; \
 one that a started issue cannot be finished without is linked on GitHub as blocking it, and is \
-then worked first."""
+then worked first.
+The task list shows that order, and .claude/hooks/guard_task.py and priorities.py keep it to one \
+task at a time: every open task but the first is blocked by the one before it, a new one takes its \
+place in the line as soon as it is created, and only the first can be in progress. Nothing in the \
+repository is edited, declared or committed unless the first task is in progress, and a change to \
+deltahdl only when that task names what it is declared for. So whatever is begun gets its task \
+first, an issue already started included, ahead of the others when it comes before them. A task is \
+deleted once it is finished. That of a fix ends when the fix is pushed, and one for closing its \
+issue stays in the line, to be done as soon as a run has shown the fix, whatever is in progress \
+then."""
 
 COMMIT_RULES = f"""\
 Before this commit or push goes out:

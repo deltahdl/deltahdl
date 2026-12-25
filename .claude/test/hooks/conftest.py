@@ -16,6 +16,7 @@ HOOKS = Path(__file__).resolve().parents[2] / "hooks"
 sys.path.insert(0, str(HOOKS))
 
 MAIN_TEXT = "int main() { return 0; }\n"
+SESSION = "a-session"
 
 
 @pytest.fixture(name="scratch")
@@ -31,7 +32,7 @@ def fixture_run_hook(
 ) -> Callable[..., str]:
     def run(name: str, event: dict[str, Any], *arguments: str) -> str:
         monkeypatch.setattr(sys, "argv", [name, *arguments])
-        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(event)))
+        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"session_id": SESSION, **event})))
         runpy.run_path(str(HOOKS / name), run_name="__main__")
         return capsys.readouterr().out
 
@@ -57,6 +58,31 @@ def answer(run_hook: Callable[..., str]) -> Callable[..., dict[str, Any]]:
         return json.loads(printed)["hookSpecificOutput"] if printed.strip() else {}
 
     return run
+
+
+@pytest.fixture()
+def listed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., None]:
+    folder = tmp_path / "home/.claude/tasks" / SESSION
+    folder.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+
+    def leave(
+        number: int,
+        subject: str,
+        status: str = "in_progress",
+        after: tuple[int, ...] = (),
+        about: str = "",
+    ) -> None:
+        held = {
+            "id": str(number),
+            "subject": subject,
+            "description": about,
+            "status": status,
+            "blockedBy": [str(each) for each in after],
+        }
+        (folder / f"{number}.json").write_text(json.dumps(held))
+
+    return leave
 
 
 @pytest.fixture(name="git")

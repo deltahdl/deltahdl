@@ -7,11 +7,11 @@ from pathlib import Path
 import autopilot
 import citations
 import guard_bash
+import guard_task
 import red_runs
 import rules
 import started_issues
 
-TASKS = Path.home() / ".claude/tasks"
 DELTAHDL = "deltahdl"
 UNIT = red_runs.EXCEPTED[0]
 UNSENT = f"origin/{red_runs.MAIN}..HEAD"
@@ -19,8 +19,8 @@ SCOPE = re.compile(
     r"(?<![\w./*-])(?:\./)?((?:src|test/src|lib/cpp)(?:/[^\s\"'`;&|<>(){}:,]*)?)(?![\w.-])"
 )
 LRM = re.compile(r"\blrm\.py(?:\s+--doc[ =]\S+)?\s+(show|search|related|work)\b")
-ISSUE = re.compile(r"#(\d+)\b")
 PURPOSE = "work_for"
+WORK = {"declaration", "edit", "commit"}
 DECLARE = f"{citations.LRM_SCRIPT} work --for <name> <clause> ..."
 HOW = {
     "declaration": f"declare it with {DECLARE}",
@@ -50,6 +50,17 @@ STARTED = (
 STRAYS = (
     "This commit names {strays}, which is neither started nor linked as blocking a started issue,"
     " so it waits."
+)
+
+ELSEWHERE = (
+    "This is work for {names}, and task #{number}, the one in progress, names it neither in its"
+    " subject nor in its description ({subject}). When it belongs to that task, write it in there"
+    " with TaskUpdate; when it is other work, create a task for it that blocks #{number}, set"
+    " #{number} back to pending and start the new one."
+)
+REDECLARE = (
+    "What is declared belongs to another task than #{number}, the one in progress, so declare this"
+    f" change again with {DECLARE}."
 )
 
 
@@ -148,20 +159,15 @@ def failure_level(broken: list[str], waiting: str) -> Level | None:
 
 
 def task_level(data: rules.Event, known: tuple[str, ...]) -> Level | None:
-    held = [
-        json.loads(path.read_text())
-        for path in (TASKS / str(data.get("session_id"))).glob("*.json")
-    ]
     tasks = {
-        int(task["id"]): ISSUE.findall(task["subject"])
-        for task in held
-        if task["status"] != "completed"
+        number: guard_task.ISSUE.findall(task.subject)
+        for number, task in guard_task.open_tasks(data).items()
     }
     if not tasks:
         return None
     shown = red_runs.told_short([
-        f"task {number}" + "".join(f" #{issue}" for issue in tasks[number])
-        for number in sorted(tasks)
+        f"task {number}" + "".join(f" #{issue}" for issue in issues)
+        for number, issues in tasks.items()
     ])
     issues = [issue for named in tasks.values() for issue in named]
     first = f"The tasks in the task list come before autopilot, and these are open: {shown}."
@@ -198,10 +204,22 @@ def declared_for(data: rules.Event) -> str:
     return path.read_text() if path is not None and path.is_file() else ""
 
 
-def file_call(data: rules.Event, root: Path) -> Iterator[Call]:
+def keep_purpose(data: rules.Event, number: int, asked: Iterable[Call]) -> None:
+    path = purpose(data)
+    for call in asked:
+        if call.kind == "declaration" and path is not None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"{call.said}\ntask {number}")
+
+
+def place_of(data: rules.Event, root: Path) -> str:
     tool_input = data["tool_input"]
     path = Path(tool_input.get("file_path") or tool_input["notebook_path"]).resolve()
-    place = path.relative_to(root).as_posix() if path.is_relative_to(root) else ""
+    return path.relative_to(root).as_posix() if path.is_relative_to(root) else ""
+
+
+def file_call(data: rules.Event, root: Path) -> Iterator[Call]:
+    place = place_of(data, root)
     if place.startswith(citations.CHANGE_SCOPE):
         if data["tool_name"] == "Read":
             yield Call("read", places=frozenset([place]))
@@ -230,6 +248,30 @@ def calls(data: rules.Event, root: Path) -> list[Call]:
         about = SCOPE.search(prompt.replace(f"{root}/", "")) or LRM.search(prompt)
         return [Call("agent", prompt)] if about else []
     return list((shell_calls if data["tool_name"] == "Bash" else file_call)(data, root))
+
+
+def changes_anything(data: rules.Event, root: Path) -> bool:
+    if data["tool_name"] == "Bash":
+        visible = guard_bash.outside_heredocs(data["tool_input"]["command"])
+        return guard_bash.COMMIT.search(visible) is not None
+    return data["tool_name"] not in ("Agent", "Read") and bool(place_of(data, root))
+
+
+def off_the_task(
+    data: rules.Event, tasks: guard_task.Tasks, level: Level | None, asked: Iterable[Call]
+) -> str | None:
+    number = guard_task.first(tasks)
+    task, declared = tasks[number], declared_for(data)
+    open_work = level.names if level else ()
+    for call in asked:
+        if call.kind == "declaration":
+            names = [name for name in open_work if red_runs.named(call.said, name)]
+            if names and not any(red_runs.named(task.text, name) for name in names):
+                shown = red_runs.told_short(names)
+                return ELSEWHERE.format(names=shown, number=number, subject=task.subject)
+        elif call.kind in WORK and declared and not red_runs.named(declared, f"task {number}"):
+            return REDECLARE.format(number=number)
+    return None
 
 
 def refusal(root: Path, level: Level, call: Call) -> str | None:
@@ -262,11 +304,13 @@ def main() -> None:
     if any(refused):
         rules.deny(dict.fromkeys(filter(None, refused)), [])
         return
-    path = purpose(data)
-    for call in asked:
-        if call.kind == "declaration" and path is not None:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(call.said)
+    if changes_anything(data, root) or any(call.kind in WORK for call in asked):
+        tasks = guard_task.open_tasks(data)
+        told = guard_task.held_back(tasks) or off_the_task(data, tasks, level, asked)
+        if told is not None:
+            rules.deny([told], [])
+            return
+        keep_purpose(data, guard_task.first(tasks), asked)
     if level and level.rank < 3 and any(call.kind == "read" for call in asked):
         rules.emit_context("PreToolUse", [f"{level.first} {READ}"])
 

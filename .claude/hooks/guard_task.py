@@ -1,17 +1,157 @@
 import json
+import re
 import sys
+import time
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Any, NamedTuple
 
 import red_runs
 import rules
+import started_issues
 
-COMPLETED, DELETED = "completed", "deleted"
+BEGUN, COMPLETED, DELETED = "in_progress", "completed", "deleted"
+ISSUE = re.compile(r"#(\d+)\b")
+DELAYS = (0.05, 0.2)
+EMPTY = (
+    "The task list is empty. Before work starts, its task is created with TaskCreate and set to"
+    " in_progress with TaskUpdate."
+)
+CIRCLE = (
+    "Among the tasks {tasks} some wait on one another, so none of them can come next. TaskUpdate"
+    " adds links and takes none back: delete a task of the circle and create it again where it"
+    " belongs."
+)
+FORK = (
+    "One task is worked at a time, so every open task but the first is blocked by the one before"
+    " it, and here {tasks} could each come {place}. Line them up with TaskUpdate: addBlockedBy on a"
+    " task that comes after another, addBlocks on one that goes in front of it. A new task goes"
+    " last unless something waits for it."
+)
+NOT_FIRST = (
+    "Work goes on under the first task of the list alone, which is #{first} ({subject}), and in"
+    " progress is {begun}. With TaskUpdate, set any other task back to pending and this one to"
+    " in_progress; for work that comes before it, create its task, give that one addBlocks with"
+    " #{first}, and start it."
+)
+ONE_BEGUN = (
+    "Task {begun} is in progress, and one task is worked at a time. Finish it and delete it, or set"
+    " it back to pending, before task #{task} is started."
+)
+WAITING = (
+    "Task #{task} is blocked by {waits}, which comes first. For work that cannot wait for it,"
+    " create a task that blocks the first one of the list, and start that."
+)
+NEXT = "Next in the task list is #{first} ({subject})."
+SHUT = (
+    "GitHub has closed issues that open tasks still name: {stale}. Take each out of its task with"
+    " TaskUpdate, and complete and delete a task that has nothing else left to do."
+)
+UNCHECKED = "{error} The issues that the tasks left in the list name are not checked either."
 NO_SCRATCHPAD = (
     "The finished-task check cannot run: this event names no scratchpad, so guard_task.py has"
     " nowhere to record a task marked completed and cannot hold the turn open while one is left in"
     " the list. Delete each completed task yourself."
 )
+
+
+class Task(NamedTuple):
+    subject: str
+    text: str
+    begun: bool
+    waits: frozenset[int]
+
+
+Tasks = dict[int, Task]
+
+
+def read(path: Path) -> dict[str, Any] | None:
+    delays = iter(DELAYS)
+    while True:
+        try:
+            held: dict[str, Any] = json.loads(path.read_text())
+            return held
+        except FileNotFoundError:
+            return None
+        except ValueError:
+            delay = next(delays, None)
+            if delay is None:
+                raise
+        time.sleep(delay)
+
+
+def open_tasks(data: rules.Event) -> Tasks:
+    folder = Path.home() / ".claude/tasks" / str(data.get("session_id"))
+    held = {
+        int(task["id"]): task
+        for task in map(read, folder.glob("*.json"))
+        if task is not None and task["status"] != COMPLETED
+    }
+    return {
+        number: Task(
+            task["subject"],
+            f"{task['subject']}\n{task.get('description', '')}\ntask {number}",
+            task["status"] == BEGUN,
+            frozenset(map(int, task.get("blockedBy", []))).intersection(held),
+        )
+        for number, task in sorted(held.items())
+    }
+
+
+def describe(ids: Iterable[object]) -> str:
+    return ", ".join(f"#{each}" for each in ids)
+
+
+def out_of_line(tasks: Tasks) -> str | None:
+    left, place = dict(tasks), "first"
+    while left:
+        ready = [number for number, task in left.items() if task.waits.isdisjoint(left)]
+        if not ready:
+            return CIRCLE.format(tasks=describe(left))
+        if len(ready) > 1:
+            return FORK.format(tasks=describe(ready), place=place)
+        del left[ready[0]]
+        place = f"after #{ready[0]}"
+    return None
+
+
+def first(tasks: Tasks) -> int:
+    return next(number for number, task in tasks.items() if not task.waits)
+
+
+def held_back(tasks: Tasks) -> str | None:
+    wrong = out_of_line(tasks) if tasks else EMPTY
+    if wrong is not None:
+        return wrong
+    leads = first(tasks)
+    begun = [number for number, task in tasks.items() if task.begun]
+    if begun == [leads]:
+        return None
+    return NOT_FIRST.format(
+        first=leads, subject=tasks[leads].subject, begun=describe(begun) or "none"
+    )
+
+
+def closed_issues(root: Path, tasks: Tasks) -> list[str]:
+    named = {number: ISSUE.findall(task.subject) for number, task in tasks.items()}
+    asked = dict.fromkeys(issue for issues in named.values() for issue in issues)
+    if not asked:
+        return []
+    try:
+        answers = started_issues.answers(root, asked)
+    except started_issues.Unanswered as error:
+        return [UNCHECKED.format(error=error)]
+    shut = {
+        issue
+        for issue, answer in answers.items()
+        if answer is None or answer["state"] != started_issues.OPEN
+    }
+    stale = [
+        f"task #{number} names {describe(gone)}"
+        for number, issues in named.items()
+        if (gone := [issue for issue in issues if issue in shut])
+    ]
+    return [SHUT.format(stale="; ".join(stale))] if stale else []
 
 
 def marks_folder(data: rules.Event) -> Path | None:
@@ -36,28 +176,58 @@ def waiting(folder: Path) -> list[str]:
     return sorted(completed - deleted, key=lambda task: (len(task), task))
 
 
-def describe(ids: Iterable[str]) -> str:
-    return ", ".join("#" + i for i in ids)
+def hook_pre() -> None:
+    data = rules.read_input()
+    given = data.get("tool_input") or {}
+    if rules.from_agent(data) or given.get("status") != BEGUN:
+        return
+    tasks, number = open_tasks(data), int(given["taskId"])
+    begun = [other for other, task in tasks.items() if task.begun and other != number]
+    waits = sorted(tasks[number].waits) if number in tasks else []
+    reasons = [ONE_BEGUN.format(begun=describe(begun), task=number)] if begun else []
+    if waits:
+        reasons.append(WAITING.format(task=number, waits=describe(waits)))
+    if reasons:
+        rules.deny(reasons, [])
+
+
+def recorded(data: rules.Event, task: str, status: str) -> list[str]:
+    folder = marks_folder(data)
+    if folder is not None:
+        mark(folder, task, status)
+    if status != COMPLETED:
+        return []
+    told = (
+        f"Task #{task} is completed. Now delete it: call TaskUpdate on #{task} with status"
+        ' "deleted", so the task list shows only the work that is left.'
+    )
+    return [told, *([NO_SCRATCHPAD] if folder is None else [])]
+
+
+def after_a_deletion(data: rules.Event, tasks: Tasks) -> list[str]:
+    leads = first(tasks)
+    return [
+        NEXT.format(first=leads, subject=tasks[leads].subject),
+        *closed_issues(rules.project_dir(data), tasks),
+    ]
 
 
 def hook_post() -> None:
     data = rules.read_input()
     if rules.from_agent(data):
         return
-    tool_input = data.get("tool_input") or {}
-    task = str(tool_input.get("taskId") or "")
-    status = tool_input.get("status")
-    if not task or not status:
-        return
-    folder = marks_folder(data)
-    if status == COMPLETED:
-        told = [
-            f"Task #{task} is completed. Now delete it: call TaskUpdate on #{task} with status"
-            ' "deleted", so the task list shows only the work that is left.'
-        ]
-        rules.emit_context("PostToolUse", told + ([NO_SCRATCHPAD] if folder is None else []))
-    if folder is not None:
-        mark(folder, task, status)
+    given = data.get("tool_input") or {}
+    task, status = str(given.get("taskId") or ""), given.get("status")
+    told = recorded(data, task, status) if task and status else []
+    if data.get("tool_name") == "TaskCreate" or status == DELETED:
+        tasks = open_tasks(data)
+        wrong = out_of_line(tasks)
+        if wrong is not None:
+            told.append(wrong)
+        elif tasks and status == DELETED:
+            told += after_a_deletion(data, tasks)
+    if told:
+        rules.emit_context("PostToolUse", told)
 
 
 def hook_stop() -> None:
@@ -77,12 +247,14 @@ def hook_stop() -> None:
 
 def main() -> None:
     command = sys.argv[1:]
-    if command == ["hook-post"]:
+    if command == ["hook-pre"]:
+        hook_pre()
+    elif command == ["hook-post"]:
         hook_post()
     elif command == ["hook-stop"]:
         hook_stop()
     else:
-        raise SystemExit("usage: guard_task.py hook-post | hook-stop")
+        raise SystemExit("usage: guard_task.py hook-pre | hook-post | hook-stop")
 
 
 if __name__ == "__main__":
