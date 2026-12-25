@@ -27,7 +27,7 @@ std::string ClockName(const std::vector<EventExpr>& clock,
     if (!name.empty()) name += ", ";
     if (ev.edge == Edge::kPosedge) name += "posedge ";
     if (ev.edge == Edge::kNegedge) name += "negedge ";
-    if (ev.signal != nullptr) name += ev.signal->text;
+    name += ev.signal->text;
   }
   return name;
 }
@@ -153,15 +153,8 @@ bool WritesClockOtherThan(const SeqLinearBody& body,
 
 const ModuleItem* RepeatedSequence(const Expr* operand,
                                    const PropertyRegistry& registry) {
-  const PropertyExprNode* tree = operand->property_actual;
-  if (tree != nullptr && tree->kind == PropertyExprNode::Kind::kSequence) {
-    return tree->sequence;
-  }
-  const ModuleItem* decl = registry.FindInstance(operand);
-  if (decl == nullptr || decl->kind != ModuleItemKind::kSequenceDecl) {
-    return nullptr;
-  }
-  return decl;
+  const PropertyExprNode* group = operand->property_actual;
+  return group != nullptr ? group->sequence : registry.FindInstance(operand);
 }
 
 void ValidateRepeatedOperands(const SeqLinearBody& body,
