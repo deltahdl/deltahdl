@@ -135,7 +135,7 @@ static bool CreateBlockQueue(const Stmt* stmt, uint32_t elem_width,
   if (dim->rhs) {
     auto bound =
         static_cast<int64_t>(EvalExpr(dim->rhs, ctx, arena).ToUint64());
-    if (auto size = QueueBoundMaxSize(bound)) max_size = *size;
+    max_size = QueueBoundMaxSize(bound).value_or(-1);
   }
   const DataType& type = stmt->var_decl_type;
   auto* q = ctx.CreateQueue(

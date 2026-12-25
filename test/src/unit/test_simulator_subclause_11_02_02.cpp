@@ -270,6 +270,24 @@ TEST(AggregateEqualityRun, CaseEqualityAndPropertiesCompareTheElements) {
   EXPECT_EQ(out, "1 0 1\n");
 }
 
+TEST(AggregateEqualityRun, AQueueMemberNothingWasStoredInIsEmpty) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "typedef struct { int a; byte q[$]; } h_t;\n"
+      "module t;\n"
+      "  h_t x, y;\n"
+      "  initial begin\n"
+      "    $display(\"%0d %0d\", x == y, x != y);\n"
+      "    y.q.push_back(3);\n"
+      "    $display(\"%0d %0d\", x == y, y == x);\n"
+      "    y.q = {};\n"
+      "    $display(\"%0d %0d\", x == y, y == x);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "1 0\n0 0\n1 1\n");
+}
+
 TEST(AggregateEqualityRun, NestedDynamicMembersAndUnknownBitsCompare) {
   SimFixture f;
   std::string out = RunCapture(

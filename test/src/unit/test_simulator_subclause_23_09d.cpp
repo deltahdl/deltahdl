@@ -238,6 +238,23 @@ constexpr Hiding kLocalReals[] = {
             "    end\n"},
 };
 
+TEST(LocalInts, OfAFormalArePassedOnInPlaceOfTheOuterQueue) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  int x[$] = '{1, 2};\n"
+                 "  function automatic int twice(int a);\n"
+                 "    return 2 * a;\n"
+                 "  endfunction\n"
+                 "  function automatic int of_formal(int x);\n"
+                 "    return twice(x);\n"
+                 "  endfunction\n"
+                 "  initial $display(\"%0d %0d\", of_formal(21), x.size());\n"
+                 "endmodule\n",
+                 f),
+      "42 2\n");
+}
+
 TEST(LocalReals, LeaveTheOuterIntAnInt) {
   for (const Hiding& local : kLocalReals) {
     ExpectInEachPlace("int r = 5;\n", local,
