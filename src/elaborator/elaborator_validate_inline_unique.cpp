@@ -289,14 +289,8 @@ class InlineUniqueWalk {
 
   const ClassDecl* ReceiverClass(const Expr* call, const Scope& s) const {
     const Expr* callee = call->lhs;
-    if (callee->kind == ExprKind::kMemberAccess &&
-        !callee->is_scope_resolution && callee->rhs->text == "randomize") {
-      return Resolve(callee->lhs, &s);
-    }
-    if (callee->kind == ExprKind::kIdentifier && callee->text == "randomize") {
-      return SelfClass("this", &s);
-    }
-    return nullptr;
+    if (callee->kind == ExprKind::kIdentifier) return SelfClass("this", &s);
+    return callee->is_scope_resolution ? nullptr : Resolve(callee->lhs, &s);
   }
 
   void VisitExpr(const Expr* e, const Scope& s) {

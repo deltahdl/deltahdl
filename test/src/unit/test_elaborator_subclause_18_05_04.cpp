@@ -381,12 +381,14 @@ TEST(UniqueMemberForms, InlineRandGroupAcceptedWhateverTheReceiver) {
              "module m;\n"
              "  D x;\n"
              "  D q[$];\n"
+             "  struct { D h; } s;\n"
              "  bit [1:0] v;\n"
              "  bit [1:0] w;\n"
              "  child u();\n"
              "  initial begin\n"
              "    void'(u.d.randomize() with { unique {a, b}; });\n"
              "    void'(q.pop_front().randomize() with { unique {a, b}; });\n"
+             "    void'(s.h.randomize() with { unique {a, b}; });\n"
              "    void'(std::randomize(v, w) with { unique {v, w}; });\n"
              "    void'(randomize(v, w) with { unique {v, w}; });\n"
              "  end\n"
@@ -573,6 +575,107 @@ TEST(UniqueMemberForms, InlineRandcMemberThroughGenerateBlockHandleRejected) {
         "a uniqueness constraint member shall not be a randc variable", line,
         "18.5.4"));
   }
+}
+
+TEST(UniqueMemberForms, InlineRandcMemberOfANestedClassRejected) {
+  ElabFixture f;
+  EXPECT_FALSE(
+      ElabOk("class W;\n"
+             "  typedef class Late;\n"
+             "  class Inner;\n"
+             "    rand bit [1:0] a;\n"
+             "    randc bit [1:0] b;\n"
+             "  endclass\n"
+             "  Inner i;\n"
+             "  Late l;\n"
+             "  class Late;\n"
+             "    rand bit [1:0] a;\n"
+             "    randc bit [1:0] b;\n"
+             "  endclass\n"
+             "endclass\n"
+             "module m;\n"
+             "  initial begin\n"
+             "    W w;\n"
+             "    void'(w.i.randomize() with { unique {a, b}; });\n"
+             "    void'(w.l.randomize() with { unique {a, b}; });\n"
+             "  end\n"
+             "endmodule\n",
+             f));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+  for (uint32_t line : {17u, 18u}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "a uniqueness constraint member shall not be a randc variable", line,
+        "18.5.4"));
+  }
+}
+
+TEST(UniqueMemberForms, InlineReceiverIsOnlyWhatAnImportNames) {
+  ElabFixture f;
+  EXPECT_FALSE(
+      ElabOk("package p;\n"
+             "  class C;\n"
+             "    rand bit [1:0] a;\n"
+             "    randc bit [1:0] b;\n"
+             "  endclass\n"
+             "  class D;\n"
+             "    rand bit [1:0] a;\n"
+             "    rand bit [1:0] b;\n"
+             "  endclass\n"
+             "  class W;\n"
+             "    C sub;\n"
+             "  endclass\n"
+             "  D x;\n"
+             "  W w;\n"
+             "  int j;\n"
+             "endpackage\n"
+             "p::C x;\n"
+             "module m;\n"
+             "  import p::j;\n"
+             "  initial begin\n"
+             "    void'(x.randomize() with { unique {a, b}; });\n"
+             "    void'(p::w.sub.randomize() with { unique {a, b}; });\n"
+             "  end\n"
+             "endmodule\n",
+             f));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+  for (uint32_t line : {21u, 22u}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "a uniqueness constraint member shall not be a randc variable", line,
+        "18.5.4"));
+  }
+}
+
+TEST(UniqueMemberForms, InlineReceiverInAnUnlabelledCaseItem) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class C;\n"
+      "  rand bit [1:0] a;\n"
+      "  randc bit [1:0] b;\n"
+      "endclass\n"
+      "module m;\n"
+      "  case (1)\n"
+      "    1: begin\n"
+      "      C h;\n"
+      "      initial void'(h.randomize() with { unique {a, b}; });\n"
+      "    end\n"
+      "  endcase\n"
+      "  initial void'(genblk1.h.randomize() with { unique {a, b}; });\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "a uniqueness constraint member shall not be a randc variable", 9,
+      "18.5.4"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "hierarchical name reaches into unnamed generate "
+                            "block 'genblk1'",
+                            12, "27.6"));
+  EXPECT_FALSE(ReportedError(
+      f.diag.Diagnostics(),
+      "a uniqueness constraint member shall not be a randc variable", 12,
+      "18.5.4"));
 }
 
 TEST(UniqueMemberForms, InlineReceiverNamingNothingGetsNoUniquenessReport) {
