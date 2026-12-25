@@ -10,6 +10,8 @@ class Arena;
 class SimContext;
 struct Expr;
 
+bool IsUnnamedArray(const Expr* value, SimContext& ctx);
+
 class ArrayValueReceiver {
  public:
   ArrayValueReceiver(const Expr* call, SimContext& ctx, Arena& arena);

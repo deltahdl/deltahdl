@@ -38,12 +38,6 @@ bool IsSlice(const Expr* value) {
   return value->kind == ExprKind::kSelect && value->index_end != nullptr;
 }
 
-bool IsUnnamedArray(const Expr* value, SimContext& ctx) {
-  return (IsSlice(value) || value->kind == ExprKind::kTernary ||
-          value->kind == ExprKind::kCast) &&
-         ArrayOperandOf(value, ctx).dims > 0;
-}
-
 ElementKind StoredAs(ValueKind kind) {
   switch (kind) {
     case ValueKind::kIntegral:
@@ -249,6 +243,12 @@ const Expr* WithUnknownCondition(const Expr& conditional, Arena& arena) {
 }
 
 }  // namespace
+
+bool IsUnnamedArray(const Expr* value, SimContext& ctx) {
+  return (IsSlice(value) || value->kind == ExprKind::kTernary ||
+          value->kind == ExprKind::kCast) &&
+         ArrayOperandOf(value, ctx).dims > 0;
+}
 
 ArrayValueReceiver::ArrayValueReceiver(const Expr* call, SimContext& ctx,
                                        Arena& arena)

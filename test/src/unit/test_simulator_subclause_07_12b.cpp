@@ -297,6 +297,24 @@ TEST(ArrayConditionalMethods, TheConditionAndTheChosenCallRunOnce) {
        .printed = "12 1 1 0\n'{3} 2 2 0\n'{5}\n3 3 0\n'{5} 4\n"});
 }
 
+TEST(ArrayConditionalMethods, AConditionRunsOnceForACallWithoutParentheses) {
+  ExpectPrinted({.declared = "  int q[$] = '{5, 3, 4};\n"
+                             "  int r[$] = '{9, 8};\n"
+                             "  int a[$];\n"
+                             "  int x, asked;\n"
+                             "  function bit yes();\n"
+                             "    asked++;\n"
+                             "    return 1;\n"
+                             "  endfunction\n",
+                 .statements = "    x = (yes() ? q : r).sum;\n"
+                               "    $display(\"%0d %0d\", x, asked);\n"
+                               "    a = (yes() ? q : r).max;\n"
+                               "    $display(\"%p %0d\", a, asked);\n"
+                               "    a = (yes() ? q : r).max with (item % 5);\n"
+                               "    $display(\"%p %0d\", a, asked);\n",
+                 .printed = "12 1\n'{5} 2\n'{4} 3\n"});
+}
+
 TEST(ArrayConditionalMethods, AnUnknownConditionMergesElementByElement) {
   ExpectPrinted(
       {.declared = "  int q[$] = '{1, 2, 3};\n"

@@ -17,6 +17,7 @@
 #include "common/types.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
+#include "simulator/array_value_receiver.h"
 #include "simulator/class_object.h"
 #include "simulator/class_specialization.h"
 #include "simulator/dyn_struct_member.h"
@@ -122,7 +123,7 @@ void SetSlot(const ClassArrayRef& ref, const std::string& key,
 }
 
 ClassObject* ArraySideObject(const Expr* side, SimContext& ctx, Arena& arena) {
-  if (NamesAnInstance(side, ctx)) return nullptr;
+  if (NamesAnInstance(side, ctx) || IsUnnamedArray(side, ctx)) return nullptr;
   if (NamesTheRunningObject(side)) return ctx.CurrentThis();
   return ctx.GetClassObject(EvalExpr(side, ctx, arena).ToUint64());
 }
@@ -688,13 +689,16 @@ bool PropertyArrayElements(const Expr* src, SimContext& ctx, Arena& arena,
   return true;
 }
 
+static bool IsNameOfNoQueueProperty(const Expr* lhs, SimContext& ctx,
+                                    Arena& arena) {
+  return lhs->kind == ExprKind::kIdentifier &&
+         (ctx.FindQueue(lhs->text) != nullptr ||
+          FindQueueOfBase(lhs, ctx, arena) == nullptr);
+}
+
 static bool AssignQueueProperty(const Expr* lhs,
                                 const std::vector<Logic4Vec>& elems,
                                 SimContext& ctx, Arena& arena) {
-  if (lhs->kind == ExprKind::kIdentifier &&
-      ctx.FindQueue(lhs->text) != nullptr) {
-    return false;
-  }
   ClassObject* owner = nullptr;
   QueueObject* q = FindQueueOfBase(lhs, ctx, arena, &owner);
   if (q == nullptr) return false;
@@ -849,7 +853,10 @@ bool TryClassArrayWholeAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   }
   ClassArrayRef dst;
   const bool kToProperty = ResolveClassArray(lhs, ctx, arena, dst);
-  if (lhs->kind == ExprKind::kSelect && !kToProperty) return false;
+  if (!kToProperty && (lhs->kind == ExprKind::kSelect ||
+                       IsNameOfNoQueueProperty(lhs, ctx, arena))) {
+    return false;
+  }
   if (stmt->rhs->kind == ExprKind::kAssignmentPattern) {
     if (kToProperty) StoreClassArrayPattern(dst, stmt->rhs, ctx, arena);
     return kToProperty;
