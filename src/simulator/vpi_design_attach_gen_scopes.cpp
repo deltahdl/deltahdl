@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "elaborator/rtlir.h"
@@ -138,28 +139,43 @@ void MoveIntoGenScope(VpiObject* flat, VpiObject* scope, std::string_view name,
   scope->children.push_back(flat);
 }
 
-}  // namespace
+struct GenBlockInstance {
+  VpiObject* flat;
+  VpiObject* scope;
+  std::string_view name;
+  std::string flat_path;
+};
 
-void AttachGenBlockInstances(const RtlirDesign* design,
-                             const VpiObjectMap& objects,
-                             const VpiNameKeeper& keep) {
+std::vector<GenBlockInstance> InstancesOfGenBlocks(
+    const RtlirDesign* design, const VpiObjectMap& objects) {
+  std::vector<GenBlockInstance> found;
   WalkInstanceObjects(
       design, objects,
       [&](const RtlirModule* mod, const std::string& prefix,
           VpiObject* instance) {
         for (const RtlirModuleInst& child : mod->children) {
           if (child.gen_block_path.empty()) continue;
-          VpiObject* scope = VpiGenScopeOf(instance, child.gen_block_path);
-          VpiObject* flat = FindObjectForFlatName(
-              objects, VpiFlatName(prefix, child.inst_name));
-          if (scope == nullptr || flat == nullptr) continue;
-          MoveIntoGenScope(flat, scope, child.simple_inst_name, keep);
+          std::string flat_path = VpiFlatName(prefix, child.inst_name);
+          VpiObject* flat = FindObjectForFlatName(objects, flat_path);
+          found.push_back({flat, VpiGenScopeOf(instance, child.gen_block_path),
+                           child.simple_inst_name, std::move(flat_path)});
         }
       });
+  return found;
 }
 
-void AttachGenBlockStorage(const RtlirDesign* design,
-                           const VpiObjectMap& objects) {
+}  // namespace
+
+void AttachGenBlockInstances(const RtlirDesign* design, VpiObjectMap& objects,
+                             const VpiNameKeeper& keep) {
+  for (const GenBlockInstance& child : InstancesOfGenBlocks(design, objects)) {
+    MoveIntoGenScope(child.flat, child.scope, child.name, keep);
+    objects.insert_or_assign(keep(child.flat_path), child.flat);
+  }
+}
+
+void AttachGenBlockStorage(const RtlirDesign* design, VpiObjectMap& objects,
+                           const VpiNameKeeper& keep) {
   WalkInstanceObjects(
       design, objects,
       [&](const RtlirModule* mod, const std::string& prefix,
@@ -169,10 +185,12 @@ void AttachGenBlockStorage(const RtlirDesign* design,
           VpiObject* scope = VpiGenScopeOf(instance, member.gen_block_path);
           VpiObject* alias =
               scope == nullptr ? nullptr : ChildNamed(scope, member.name);
-          VpiObject* flat = FindObjectForFlatName(
-              objects, VpiFlatName(prefix, StoredKey(*mod, member)));
+          const std::string kFlatPath =
+              VpiFlatName(prefix, StoredKey(*mod, member));
+          VpiObject* flat = FindObjectForFlatName(objects, kFlatPath);
           if (alias == nullptr || flat == nullptr || alias == flat) continue;
           FoldInto(flat, alias);
+          objects.insert_or_assign(keep(kFlatPath), flat);
         }
       });
 }

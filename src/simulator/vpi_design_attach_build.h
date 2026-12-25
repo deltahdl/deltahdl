@@ -444,11 +444,10 @@ void AttachPortAttributes(const RtlirDesign* design,
 void AttachAttributes(const RtlirDesign* design, const VpiObjectMap& objects,
                       SimContext& ctx, const VpiAttachBuild& build);
 
-void AttachGenBlockStorage(const RtlirDesign* design,
-                           const VpiObjectMap& objects);
+void AttachGenBlockStorage(const RtlirDesign* design, VpiObjectMap& objects,
+                           const VpiNameKeeper& keep);
 
-void AttachGenBlockInstances(const RtlirDesign* design,
-                             const VpiObjectMap& objects,
+void AttachGenBlockInstances(const RtlirDesign* design, VpiObjectMap& objects,
                              const VpiNameKeeper& keep);
 
 void VpiMakePortBits(VpiObject* port, const VpiAttachBuild& build);

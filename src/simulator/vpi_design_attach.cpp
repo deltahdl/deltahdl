@@ -72,13 +72,12 @@ const SourceManager* SourcesOf(SimContext* sim_ctx) {
 
 VpiHandle VpiContext::DesignScopeChild(VpiHandle parent, std::string_view part,
                                        std::string_view full_path) {
-  if (parent == nullptr) {
-    auto it = object_map_.find(part);
-    if (it != object_map_.end()) return it->second;
-  } else {
+  if (parent != nullptr) {
     VpiHandle existing = ChildNamed(parent, part);
     if (existing != nullptr) return existing;
   }
+  auto keyed = object_map_.find(full_path);
+  if (keyed != object_map_.end()) return keyed->second;
 
   name_pool_.emplace_back(part);
   auto* obj = AllocObject();

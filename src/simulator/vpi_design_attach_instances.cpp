@@ -268,7 +268,7 @@ void VpiContext::AttachInstanceContents(const RtlirDesign* design) {
     AttachContinuousAssignments(design, kCalls);
     VpiShapeDeferredCalls(design, object_map_, deferred, kCalls, kBuild);
   }
-  AttachGenBlockStorage(design, object_map_);
+  AttachGenBlockStorage(design, object_map_, VpiPoolKeeper(name_pool_));
   AttachGenBlockInstances(design, object_map_, VpiPoolKeeper(name_pool_));
 }
 
