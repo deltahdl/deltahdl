@@ -878,4 +878,34 @@ TEST(PassByRef, ARefFormalOfAQueuePropertyIsPassedOnToOneOfATypeParameter) {
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 
+TEST(PassByRef, ARefDefaultOfAPackagesTaskIsSharedWhileTheTaskWaits) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package p;\n"
+                       "  int g = 1;\n"
+                       "  task automatic late(ref int r = g, input int n);\n"
+                       "    r = n;\n"
+                       "    #2 $display(\"%0d\", r);\n"
+                       "    r = r + 1;\n"
+                       "  endtask\n"
+                       "endpackage\n"
+                       "module t;\n"
+                       "  initial begin\n"
+                       "    automatic int g = 50;\n"
+                       "    fork\n"
+                       "      p::late(, 5);\n"
+                       "      begin\n"
+                       "        #1 $display(\"%0d %0d\", p::g, g);\n"
+                       "        p::g = 6;\n"
+                       "      end\n"
+                       "    join\n"
+                       "    $display(\"%0d %0d\", p::g, g);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "5 50\n"
+            "6\n"
+            "7 50\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
