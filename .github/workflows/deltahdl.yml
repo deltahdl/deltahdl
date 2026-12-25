@@ -1964,14 +1964,6 @@ jobs:
           - '04'
           - '05'
           - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
   cache-googletest:
     outputs:
       archive-sha256: ${{ steps.googletest.outputs.sha256 }}
