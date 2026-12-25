@@ -540,6 +540,7 @@ TEST(ClockingBlockElab, ClockingSignalOnAProceduralOnlyVariableError) {
              "  int d[];\n"
              "  int q[$];\n"
              "  int fa[4];\n"
+             "  int aa[int];\n"
              "  C h;\n"
              "  task automatic t; int v; endtask\n"
              "  clocking cb @(posedge clk);\n"
@@ -548,18 +549,26 @@ TEST(ClockingBlockElab, ClockingSignalOnAProceduralOnlyVariableError) {
              "    input c = fa[2];\n"
              "    input e = h.f;\n"
              "    input g = t.v;\n"
+             "    input i = aa[1];\n"
+             "    input j = fa[2] inside {[0:3]};\n"
+             "    input k = aa[1] inside {[0:3]};\n"
              "  endclocking\n"
              "endmodule\n",
              f));
-  for (std::string_view sig : {"'a'", "'b'", "'e'", "'g'"}) {
+  for (std::string_view sig : {"'a'", "'b'", "'e'", "'g'", "'i'", "'k'"}) {
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
-        std::format("clocking signal {} designates a variable", sig), 9,
-        "14.3"));
+        std::format("clocking signal {} designates a variable", sig), 10,
+        "14.3"))
+        << sig;
   }
-  EXPECT_FALSE(ReportedError(f.diag.Diagnostics(),
-                             "clocking signal 'c' designates a variable", 9,
-                             "14.3"));
+  for (std::string_view sig : {"'c'", "'j'"}) {
+    EXPECT_FALSE(ReportedError(
+        f.diag.Diagnostics(),
+        std::format("clocking signal {} designates a variable", sig), 10,
+        "14.3"))
+        << sig;
+  }
 }
 
 TEST(ClockingBlockElab, ADeclarationInAnUnnamedBlockIsNotReferenced) {
