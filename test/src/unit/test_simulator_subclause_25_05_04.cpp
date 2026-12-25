@@ -236,4 +236,23 @@ TEST(ModportExpressionSim, TheModportOfTheHeaderAloneBindsItsExpressions) {
       "30 35 75\n");
 }
 
+TEST(ModportExpressionSim, AProcessWokenByAWriteThroughAPortFindsItsOwnNames) {
+  EXPECT_EQ(RunWithoutErrors("interface I;\n"
+                             "  logic [1:0] r = 0;\n"
+                             "  int mine = 1;\n"
+                             "  modport A(output .P(r[0]));\n"
+                             "endinterface\n"
+                             "module M(I.A i);\n"
+                             "  initial #1 i.P = 1;\n"
+                             "endmodule\n"
+                             "module top;\n"
+                             "  I i1();\n"
+                             "  M u(i1);\n"
+                             "  int mine = 2, got;\n"
+                             "  initial begin @(posedge i1.r) got = mine; end\n"
+                             "  initial #2 $display(\"%0d\", got);\n"
+                             "endmodule\n"),
+            "2\n");
+}
+
 }  // namespace

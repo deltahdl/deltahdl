@@ -250,8 +250,8 @@ class SimContext : public DeclaredNameTables,
   std::optional<bool> TypeRefCompareHere(const Expr* expr) const;
   std::string PlacePrefixHere() const;
 
-  InstancePrefixOverrideState& InstancePrefixOverride() {
-    return prefix_override_;
+  InstancePrefixOverrideSlot InstancePrefixOverride() {
+    return {.state = prefix_override_, .running = current_process_};
   }
 
   void SetDisableTarget(std::string_view name) { disable_target_ = name; }

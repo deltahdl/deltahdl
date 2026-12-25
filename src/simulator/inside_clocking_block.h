@@ -10,12 +10,12 @@ namespace delta {
 class InsideClockingBlock {
  public:
   InsideClockingBlock(const ClockingBlock& block, SimContext& ctx)
-      : prefix_(ctx.InstancePrefixOverride(), block.inst_prefix),
-        scope_(block.scope.get(), ctx) {}
+      : scope_(block.scope.get(), ctx),
+        prefix_(ctx.InstancePrefixOverride(), block.inst_prefix) {}
 
  private:
-  InstancePrefixOverride prefix_;
   CallerStandIn scope_;
+  InstancePrefixOverride prefix_;
 };
 
 }  // namespace delta

@@ -757,9 +757,7 @@ std::string WokenByChildWrite(const std::string& child_subroutine,
       f);
 }
 
-TEST(
-    SubroutineCallSim,
-    DISABLED_AProcessWokenByAnOutputCopiedOutInAnotherInstanceWritesItsOwnVariable) {
+TEST(SubroutineCallSim, AProcessWokenByAnOutputCopiedOutWritesItsOwnVariable) {
   EXPECT_EQ(
       WokenByChildWrite("task light(output o); #2 o = 0; endtask", "light(g);"),
       "7 0\n");
@@ -775,6 +773,12 @@ TEST(
 TEST(SubroutineCallSim,
      AProcessWokenByATaskBodyWriteInAnotherInstanceWritesItsOwnVariable) {
   EXPECT_EQ(WokenByChildWrite("task light(); #2 g = 0; endtask", "light();"),
+            "7 0\n");
+}
+
+TEST(SubroutineCallSim, AProcessAFunctionWakesWritesItsOwnVariable) {
+  EXPECT_EQ(WokenByChildWrite("function void light(); g = 0; endfunction",
+                              "#2 light();"),
             "7 0\n");
 }
 

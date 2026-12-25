@@ -305,7 +305,7 @@ void SimContext::SetLoweringInstancePrefix(std::string_view prefix) {
 }
 
 std::string SimContext::ActiveInstancePrefix() const {
-  if (prefix_override_.active) return prefix_override_.prefix;
+  if (prefix_override_.HeldBy(current_process_)) return prefix_override_.prefix;
   return current_process_ ? current_process_->inst_prefix
                           : lowering_inst_prefix_;
 }

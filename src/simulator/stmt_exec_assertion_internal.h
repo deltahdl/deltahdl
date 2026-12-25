@@ -48,7 +48,7 @@ struct PendingReportScope {
             ctx.ActiveNamedScopes(),
             ctx.CurrentThis(),
             ctx.CurrentMethodClass(),
-            ctx.InstancePrefixOverride(),
+            ctx.InstancePrefixOverride().state,
             CallingSubroutine::Of(ctx)};
   }
 
@@ -63,8 +63,8 @@ struct PendingReportScope {
     Replace(ctx, named_scopes);
     saved.this_obj = this_obj;
     saved.method_class = method_class;
-    saved.prefix_override = ctx.InstancePrefixOverride();
-    ctx.InstancePrefixOverride() = prefix_override;
+    saved.prefix_override = ctx.InstancePrefixOverride().state;
+    ctx.InstancePrefixOverride().state = prefix_override;
     if (InClassMethod()) {
       ctx.PushThis(this_obj);
       ctx.PushMethodClass(method_class);
@@ -84,7 +84,7 @@ struct PendingReportScope {
       ctx.PopThis();
     }
     Replace(ctx, saved.named_scopes);
-    ctx.InstancePrefixOverride() = saved.prefix_override;
+    ctx.InstancePrefixOverride().state = saved.prefix_override;
     ctx.SwitchScopesTo(saved.proc);
   }
 

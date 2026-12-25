@@ -897,4 +897,33 @@ TEST(SyncDriveSim, AnInstanceNamedAsAnotherModulesBlockIsNoClockingBlock) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(SyncDriveSim, AProcessWokenByADriveFindsTheNamesOfItsOwnInstance) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module src;\n"
+                       "  logic clk = 0, o = 0;\n"
+                       "  logic [1:0] v = 0;\n"
+                       "  struct packed { logic g, f; } s = 0;\n"
+                       "  int mine = 1;\n"
+                       "  clocking cb @(posedge clk);\n"
+                       "    output o, e = v, m = s.f;\n"
+                       "  endclocking\n"
+                       "  initial begin\n"
+                       "    cb.o <= 1; cb.e[0] <= 1; cb.m <= 1;\n"
+                       "    #5 clk = 1;\n"
+                       "  end\n"
+                       "endmodule\n"
+                       "module top;\n"
+                       "  src u();\n"
+                       "  int mine = 2, on_whole, on_select, on_member;\n"
+                       "  initial begin @(posedge u.o) on_whole = mine; end\n"
+                       "  initial begin @(posedge u.v) on_select = mine; end\n"
+                       "  initial begin @(posedge u.s) on_member = mine; end\n"
+                       "  initial #6 $display(\"%0d %0d %0d\", on_whole,\n"
+                       "                      on_select, on_member);\n"
+                       "endmodule\n",
+                       f),
+            "2 2 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

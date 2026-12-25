@@ -375,4 +375,24 @@ TEST(ConditionalEventIffSim,
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(ConditionalEventIffSim, AFunctionsWriteLeavesAConditionItsOwnNames) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module src;\n"
+                       "  logic clk = 0, en = 0, off = 1;\n"
+                       "  function void tick(); clk = 1; endfunction\n"
+                       "  initial #2 tick();\n"
+                       "endmodule\n"
+                       "module top;\n"
+                       "  src u();\n"
+                       "  logic en = 1, off = 0;\n"
+                       "  int counted, never;\n"
+                       "  always @(posedge u.clk iff en) counted++;\n"
+                       "  always @(posedge u.clk iff off) never++;\n"
+                       "  initial #4 $display(\"%0d %0d\", counted, never);\n"
+                       "endmodule\n",
+                       f),
+            "1 0\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
