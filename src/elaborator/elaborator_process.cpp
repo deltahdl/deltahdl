@@ -100,8 +100,7 @@ static RtlirProcess BuildProcessWithSensitivity(RtlirProcessKind kind,
     proc.sensitivity = InferSensitivity(proc.body, env.arena, env.func_map,
                                         true, env.const_names);
   }
-  if (kind == RtlirProcessKind::kAlways && item->is_star_sensitivity &&
-      proc.sensitivity.empty()) {
+  if (kind == RtlirProcessKind::kAlways && item->is_star_sensitivity) {
     proc.sensitivity =
         InferSensitivity(proc.body, env.arena, nullptr, false, env.const_names);
   }
@@ -135,12 +134,9 @@ static size_t PushForHeaderLocals(const Stmt* stmt,
                                   std::vector<std::string_view>& locals) {
   if (stmt->kind != StmtKind::kFor) return 0;
   size_t pushed = 0;
-  for (size_t k = 0;
-       k < stmt->for_inits.size() && k < stmt->for_init_types.size(); ++k) {
-    const Stmt* init = stmt->for_inits[k];
+  for (size_t k = 0; k < stmt->for_inits.size(); ++k) {
     if (stmt->for_init_types[k].kind == DataTypeKind::kImplicit) continue;
-    if (init == nullptr || init->lhs == nullptr) continue;
-    locals.push_back(init->lhs->text);
+    locals.push_back(stmt->for_inits[k]->lhs->text);
     ++pushed;
   }
   return pushed;
