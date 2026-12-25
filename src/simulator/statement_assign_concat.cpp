@@ -234,15 +234,22 @@ Logic4Vec EvalRhsWithStructContext(const Stmt* stmt, SimContext& ctx,
   return EvalRhsForUnstructuredTarget(stmt, ctx_width, ctx, arena);
 }
 
+static const ClassTypeInfo::PropertyInfo* StaticOfAContainingClass(
+    const ClassTypeInfo* cls, std::string_view name) {
+  const ClassTypeInfo* owner = cls->StaticPropertyOwner(name);
+  return owner != nullptr ? owner->FindProperty(name) : nullptr;
+}
+
 const ClassTypeInfo::PropertyInfo* PropertyNamedInMethod(const Expr* e,
                                                          SimContext& ctx) {
   const ClassTypeInfo* method_cls = ctx.CurrentMethodClass();
   if (method_cls == nullptr || e->kind != ExprKind::kIdentifier ||
-      ctx.FindLocalVariable(e->text) != nullptr)
+      !e->scope_prefix.empty() || ctx.FindLocalVariable(e->text) != nullptr)
     return nullptr;
   const ClassTypeInfo::PropertyInfo* prop = method_cls->FindProperty(e->text);
+  if (prop == nullptr) return StaticOfAContainingClass(method_cls, e->text);
   const ClassObject* self = ctx.CurrentThis();
-  return prop != nullptr && self != nullptr ? self->BoundProperty(prop) : prop;
+  return self != nullptr ? self->BoundProperty(prop) : prop;
 }
 
 bool NamesMethodProperty(const Expr* e, SimContext& ctx) {

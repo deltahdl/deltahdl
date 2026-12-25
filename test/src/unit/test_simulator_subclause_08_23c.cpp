@@ -258,4 +258,57 @@ TEST(ClassScopeCallSim, AStaticTasksArgumentsAreTheCallingObjectsProperties) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ClassScopeResolutionSim,
+     EveryWriteInANestedClassReachesTheContainingClassPastTheModulesName) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("int n = 3;\n"
+                 "class Outer;\n"
+                 "  static int n = 1;\n"
+                 "  static int m = 2;\n"
+                 "  class Inner;\n"
+                 "    function void put(output int r); r = 10; endfunction\n"
+                 "    function void more(inout int r); r = r + 1; endfunction\n"
+                 "    task run();\n"
+                 "      int k;\n"
+                 "      bit [7:0] a = 200;\n"
+                 "      put(n);\n"
+                 "      $display(\"%0d\", n);\n"
+                 "      more(n);\n"
+                 "      $display(\"%0d\", n);\n"
+                 "      n = #1 12;\n"
+                 "      $display(\"%0d\", n);\n"
+                 "      {n, $unit::n, m} = {32'd13, 32'd5, 32'd14};\n"
+                 "      $display(\"%0d %0d\", n, m);\n"
+                 "      k = (n = 15);\n"
+                 "      $display(\"%0d %0d\", k, n);\n"
+                 "      void'($sscanf(\"16\", \"%d\", n));\n"
+                 "      $display(\"%0d\", n);\n"
+                 "      n <= 17;\n"
+                 "      #1 $display(\"%0d\", n);\n"
+                 "      {>>{n}} = 32'd18;\n"
+                 "      $display(\"%0d\", n);\n"
+                 "      n = a + a;\n"
+                 "      $display(\"%0d\", n);\n"
+                 "    endtask\n"
+                 "    static function void both();\n"
+                 "      {n, m} = {32'd22, 32'd23};\n"
+                 "      $display(\"%0d %0d\", n, m);\n"
+                 "    endfunction\n"
+                 "  endclass\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  byte n = 40;\n"
+                 "  Outer::Inner i = new;\n"
+                 "  initial begin\n"
+                 "    i.run();\n"
+                 "    i.both();\n"
+                 "    $display(\"%0d %0d %0d\", Outer::n, $unit::n, n);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "10\n11\n12\n13 14\n15 15\n16\n17\n18\n400\n22 23\n22 5 40\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

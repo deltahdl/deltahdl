@@ -115,9 +115,14 @@ Variable* TryResolveCompoundElement(const Expr* lhs, SimContext& ctx,
                              : ctx.CreateVariable(name, width);
 }
 
+static Variable* VariableNamedBare(const Expr* name, SimContext& ctx) {
+  if (StartsAtAClassMember(name, ctx)) return nullptr;
+  return ctx.FindVariable(IdentifierLookupKey(name));
+}
+
 Variable* ResolveLhsVariable(const Expr* lhs, SimContext& ctx) {
   if (lhs->kind == ExprKind::kIdentifier) {
-    return ctx.FindVariable(IdentifierLookupKey(lhs));
+    return VariableNamedBare(lhs, ctx);
   }
   if (lhs->kind == ExprKind::kMemberAccess) {
     std::string name;
