@@ -657,6 +657,24 @@ TEST(AssignmentPatternFormat, ATaggedUnionSetFromAnotherScopePrintsItsTag) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(AssignmentPatternFormat, AnElementOrABitOfASingularTypePrintsItsValue) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int a [2] = '{3, -4};\n"
+                       "  byte unsigned m [2][2] = '{'{1, 2}, '{200, 4}};\n"
+                       "  string s [2] = '{\"b\", \"abc\"};\n"
+                       "  logic [7:0] w = 8'h08;\n"
+                       "  initial begin\n"
+                       "    $display(\"%p %p %p\", a[1], m[1][0], s[1]);\n"
+                       "    $display(\"%p %p\", w[3], w[2]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "-4 200 \"abc\"\n"
+            "1 0\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 TEST(AssignmentPatternFormat, AnUntaggedUnionInAStructurePrintsItsFirstMember) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
