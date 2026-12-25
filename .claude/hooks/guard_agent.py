@@ -5,7 +5,6 @@ from pathlib import Path
 
 import guard_bash
 import rules
-import shell_looks
 import shell_reader
 
 AGENT_TOOLS = {"Read", "Grep", "Glob", "Bash", "WebFetch"}
@@ -43,7 +42,6 @@ READ_COMMANDS = {
     "readlink",
     "realpath",
     "rg",
-    "sed",
     "sort",
     "stat",
     "tail",
@@ -83,7 +81,6 @@ GIT_READS = {
     "rev-parse",
     "shortlog",
     "show",
-    "status",
 }
 GIT_WRITES = ("--output", "-O", "--open-files-in-pager")
 GIT_GREP_VALUED = "ABCefm"
@@ -124,8 +121,6 @@ def letters(word: str, valued: str) -> str:
 def option_problem(name: str, words: Sequence[str]) -> str | None:
     if name == "find" and FIND_WRITES & set(words):
         return "find with an action that runs or writes"
-    if name == "sed" and not shell_looks.prints_lines(words):
-        return "sed that does more than print lines by number"
     if name == "sort" and any(
         word.startswith(SORT_WRITES) or shortened(word, SORT_WRITES) or "o" in letters(word, "")
         for word in words
