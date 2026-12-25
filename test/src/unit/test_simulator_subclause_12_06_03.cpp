@@ -451,6 +451,25 @@ TEST(TernaryMatchesSim, AnAmbiguousBindingPredicateYieldsTheNonintegralValue) {
       "1 ab 1\n");
 }
 
+TEST(TernaryMatchesSim, AnAmbiguousBindingPredicateYieldsTheRealBothHold) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef union tagged { void None; int Some; } Opt;\n"
+                       "  Opt o = tagged Some (3);\n"
+                       "  logic x = 1'bx;\n"
+                       "  real p = 2.5, q = 2.5, a, b;\n"
+                       "  initial begin\n"
+                       "    a = o matches (tagged Some .n) &&& x ? p : q;\n"
+                       "    q = 3.5;\n"
+                       "    b = o matches (tagged Some .n) &&& x ? p : q;\n"
+                       "    $display(\"%.2f %.2f\", a, b);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2.50 0.00\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(TernaryMatchesSim, AnUnsignedOperandBesideABindingConditionalReachesIt) {
   SimFixture f;
   EXPECT_EQ(

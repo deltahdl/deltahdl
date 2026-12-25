@@ -308,6 +308,26 @@ TEST(EvalSteps, TernaryBranchesReceiveContextWidth) {
   EXPECT_EQ(result.ToUint64(), 0x0Fu);
 }
 
+TEST(EvalSteps, AnUnsignedOperandReachesTheSignedBranchThatIsChosen) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic signed [3:0] p = -1, q = -2;\n"
+                       "  logic signed [7:0] s = 0;\n"
+                       "  logic [7:0] u = 0;\n"
+                       "  logic c = 1;\n"
+                       "  int first, second, kept;\n"
+                       "  initial begin\n"
+                       "    first = u + (c ? p : q);\n"
+                       "    second = u + (!c ? p : q);\n"
+                       "    kept = s + (c ? p : q);\n"
+                       "    $display(\"%0d %0d %0d\", first, second, kept);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "15 14 -1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(EvalSteps, SignedOperandSignExtendsInWiderContext) {
   SimFixture f;
   auto* var = RunAndFindVar(
