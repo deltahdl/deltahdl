@@ -1,7 +1,9 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <format>
 #include <string>
+#include <string_view>
 
 #include "common/types.h"
 #include "fixture_simulator.h"
@@ -437,6 +439,29 @@ TEST(ClockingSampleSim, ASkewedInputTakesThePostponedValueThatManyUnitsBefore) {
                        f),
             "2\n6\n$finish at time 18\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClockingSampleSim, AClockvarIsSignedAsItsSignalIsAtEverySkew) {
+  for (const std::string_view kSkew : {"", "#0", "#2", "negedge"}) {
+    const std::string kSrc = std::format(
+        "module t;\n"
+        "  logic clk = 0;\n"
+        "  logic signed [3:0] v = -3;\n"
+        "  logic [3:0] u = 4'hd;\n"
+        "  int n, m;\n"
+        "  clocking cb @(posedge clk); input {} v, u; endclocking\n"
+        "  initial begin\n"
+        "    repeat (3) #5 clk = ~clk;\n"
+        "    #1 n = cb.v; m = cb.u;\n"
+        "    $display(\"%0d %0d %0d\", n, cb.v + 1, cb.v < 0);\n"
+        "    $display(\"%0d %0d %0d\", m, cb.u + 1, cb.u < 0);\n"
+        "  end\n"
+        "endmodule\n",
+        kSkew);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSrc, f), "-3 -2 1\n13 14 0\n") << kSrc;
+    EXPECT_FALSE(f.diag.HasErrors()) << kSrc;
+  }
 }
 
 }  // namespace

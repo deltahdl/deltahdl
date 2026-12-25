@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "common/arena.h"
@@ -28,6 +29,7 @@ struct DrivenClockvar {
 
 struct SignalContext {
   uint32_t width = 0;
+  bool is_real = false;
   const StructTypeInfo* layout = nullptr;
   std::vector<uint32_t> packed_spans;
 };
@@ -72,7 +74,9 @@ static SignalContext ContextOfTarget(const ClockingBlock& block,
   const Variable* whole = target->kind == ExprKind::kSelect
                               ? nullptr
                               : ResolveLhsVariable(target, ctx);
-  return {.width = LhsContextWidth(target, ctx, arena),
+  const Logic4Vec kPresent = EvalExpr(target, ctx, arena);
+  return {.width = kPresent.is_string ? 0 : LhsContextWidth(target, ctx, arena),
+          .is_real = kPresent.is_real,
           .layout = AssignTargetLayout(target, ctx),
           .packed_spans = whole != nullptr ? PackedSpansOf(*whole)
                                            : std::vector<uint32_t>{}};
@@ -101,6 +105,7 @@ static Logic4Vec EvalDrivenValue(const Stmt* stmt, const SignalContext& signal,
                                .loc = stmt->lhs->range.start},
                               ctx, arena);
   }
+  if (signal.is_real || value.is_real) return value;
   return ResizeToWidth(value, signal.width, arena);
 }
 
@@ -119,7 +124,8 @@ bool TrySynchronousDrive(const Stmt* stmt, SimContext& ctx, Arena& arena) {
       kSelects ? SelectOfTarget(lhs, whole, ctx, arena) : nullptr;
   const SignalContext kContext =
       ContextOfTarget(*kDriven.block, kSelects ? select : whole, ctx, arena);
-  const Logic4Vec kValue = EvalDrivenValue(stmt, kContext, ctx, arena);
+  Logic4Snapshot value;
+  value.Capture(EvalDrivenValue(stmt, kContext, ctx, arena));
   const uint32_t kCycles =
       stmt->cycle_delay != nullptr
           ? static_cast<uint32_t>(
@@ -128,7 +134,7 @@ bool TrySynchronousDrive(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   ctx.GetClockingManager()->ScheduleCycleDelayedDrive(
       {.block_name = kDriven.block->name,
        .signal_name = kDriven.signal->signal_name,
-       .value = ClockingValue::Of(kValue),
+       .value = std::move(value),
        .cycles = kCycles,
        .target = select},
       ctx, ctx.GetScheduler());

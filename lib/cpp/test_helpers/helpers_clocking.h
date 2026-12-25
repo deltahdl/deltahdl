@@ -16,16 +16,22 @@
 
 using namespace delta;
 
-inline ClockingValue KnownClockingValue(uint64_t value) {
-  return ClockingValue{64, {Logic4Word{value, 0}}};
+inline Logic4Snapshot KnownClockingValue(uint64_t value) {
+  Logic4Word word{value, 0};
+  Logic4Vec bits;
+  bits.width = 64;
+  bits.nwords = 1;
+  bits.words = &word;
+  Logic4Snapshot held;
+  held.Capture(bits);
+  return held;
 }
 
 inline uint64_t SampledValueOf(const ClockingManager& cmgr,
                                std::string_view block_name,
                                std::string_view signal_name) {
-  const ClockingValue* held = cmgr.GetSampledVec(block_name, signal_name);
-  if (held == nullptr || held->words.empty()) return 0;
-  return held->words[0].aval & ~held->words[0].bval;
+  const Logic4Snapshot* held = cmgr.GetSampledVec(block_name, signal_name);
+  return held == nullptr ? 0 : held->Get().ToUint64();
 }
 
 template <typename Fixture>

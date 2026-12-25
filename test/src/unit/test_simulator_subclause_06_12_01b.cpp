@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
 
@@ -617,6 +619,110 @@ TEST(RealConversionSim, ARealThatChangesWithinAModulePathDelayRounds) {
       "  end\n"
       "endmodule\n",
       "0 0.00\n4 3.75\n");
+}
+
+struct ClockedSignal {
+  std::string_view declared;
+  std::string_view bound;
+  std::string_view shown;
+};
+
+TEST(RealConversionSim, ARealDrivenThroughAClockvarRounds) {
+  constexpr ClockedSignal kSignals[] = {
+      {.declared = "logic signed [7:0] o;", .bound = "output o", .shown = "o"},
+      {.declared = "int o;", .bound = "inout o", .shown = "o"},
+      {.declared = "struct { int n; logic signed [7:0] f; } s;",
+       .bound = "output o = s.f",
+       .shown = "s.f"},
+      {.declared = "byte a[2];", .bound = "output o = a[1]", .shown = "a[1]"}};
+  for (const ClockedSignal& driven : kSignals) {
+    for (const std::string_view kDelay : {"", "##1"}) {
+      const std::string kSrc = std::format(
+          "module t;\n"
+          "  logic clk = 0;\n"
+          "  {0}\n"
+          "  real x = 35.5;\n"
+          "  clocking cb @(posedge clk); {1}; endclocking\n"
+          "  initial repeat (40) #5 clk = ~clk;\n"
+          "  task show(); @(cb); #1 $write(\"%0d \", {2}); @(cb); endtask\n"
+          "  initial begin\n"
+          "    @(cb);\n"
+          "    cb.o <= {3} 2.7; show();\n"
+          "    cb.o <= {3} 2.5; show();\n"
+          "    cb.o <= {3} -2.5; show();\n"
+          "    cb.o <= {3} -1.2; show();\n"
+          "    cb.o <= {3} 0.4; show();\n"
+          "    cb.o <= {3} x; show();\n"
+          "  end\n"
+          "endmodule\n",
+          driven.declared, driven.bound, driven.shown, kDelay);
+      SCOPED_TRACE(kSrc);
+      ExpectPrinted(kSrc, "3 3 -3 -1 0 36 ");
+    }
+  }
+}
+
+TEST(RealConversionSim, ARealDrivenToBitsOfAClockvarRounds) {
+  ExpectPrinted(
+      "module t;\n"
+      "  logic clk = 0;\n"
+      "  logic [7:0] o = 0;\n"
+      "  clocking cb @(posedge clk); output o; endclocking\n"
+      "  task show();\n"
+      "    #1 clk = 1; #1 $display(\"%h\", o); clk = 0;\n"
+      "  endtask\n"
+      "  initial begin\n"
+      "    cb.o[6:3] <= 2.7; show();\n"
+      "    cb.o[0] <= 0.5; show();\n"
+      "    cb.o[6:3] <= -1.5; show();\n"
+      "  end\n"
+      "endmodule\n",
+      "18\n19\n71\n");
+}
+
+TEST(RealConversionSim, AnIntegerDrivenToARealClockvarIsThatReal) {
+  ExpectPrinted(
+      "module t;\n"
+      "  logic clk = 0;\n"
+      "  real r;\n"
+      "  shortreal q;\n"
+      "  struct { int n; real f; } s;\n"
+      "  clocking cb @(posedge clk); output r, q, o = s.f; endclocking\n"
+      "  task show();\n"
+      "    #1 clk = 1; #1 $display(\"%0.2f %0.2f %0.2f\", r, q, s.f);\n"
+      "    clk = 0;\n"
+      "  endtask\n"
+      "  initial begin\n"
+      "    cb.r <= 3; cb.q <= 64'h1_0000_0000; cb.o <= -8'sd2; show();\n"
+      "    cb.r <= 4'b1x01; cb.q <= 0.25; cb.o <= 2.25; show();\n"
+      "  end\n"
+      "endmodule\n",
+      "3.00 4294967296.00 -2.00\n9.00 0.25 2.25\n");
+}
+
+TEST(RealConversionSim, ARealClockvarReadsAsTheRealItSampled) {
+  ExpectPrinted(
+      "module t;\n"
+      "  logic clk = 0;\n"
+      "  real r = 1.5;\n"
+      "  shortreal q = 0.25;\n"
+      "  int n, seen = 0;\n"
+      "  clocking cb @(posedge clk); input r; inout q; endclocking\n"
+      "  always @(cb.r) seen++;\n"
+      "  initial begin\n"
+      "    #1 clk = 1;\n"
+      "    #1 n = cb.r;\n"
+      "    $display(\"%0.2f %0.2f %0.2f %0d\", cb.r, cb.q, cb.r + 1, n);\n"
+      "    clk = 0; seen = 0;\n"
+      "    #1 clk = 1;\n"
+      "    #1 $display(\"%0d\", seen);\n"
+      "    clk = 0; r = -2.5;\n"
+      "    #1 clk = 1;\n"
+      "    #1 n = cb.r;\n"
+      "    $display(\"%0d %0.2f %0d\", seen, cb.r, n);\n"
+      "  end\n"
+      "endmodule\n",
+      "1.50 0.25 2.50 2\n0\n1 -2.50 -3\n");
 }
 
 }  // namespace

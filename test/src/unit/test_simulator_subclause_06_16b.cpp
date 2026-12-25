@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
 
@@ -527,6 +529,122 @@ TEST(StringMethodReceivers, AWriteAtAnInvalidPlaceOfAnArrayPropertyIsIgnored) {
                  "endmodule\n",
                  f),
       "ab cd 07 00 1.5\n");
+}
+
+struct ClockedString {
+  std::string_view declared;
+  std::string_view bound;
+  std::string_view shown;
+};
+
+TEST(StringThroughAClockingBlock, ADrivenStringArrivesWhole) {
+  constexpr ClockedString kSignals[] = {
+      {.declared = "string o = \"ab\";", .bound = "output o", .shown = "o"},
+      {.declared = "string o = \"ab\";", .bound = "inout o", .shown = "o"},
+      {.declared = "struct { int n; string f; } s;",
+       .bound = "output o = s.f",
+       .shown = "s.f"},
+      {.declared = "string a[2];",
+       .bound = "output o = a[1]",
+       .shown = "a[1]"}};
+  for (const ClockedString& driven : kSignals) {
+    for (const std::string_view kDelay : {"", "##1"}) {
+      const std::string kSrc = std::format(
+          "module t;\n"
+          "  logic clk = 0;\n"
+          "  {0}\n"
+          "  string tail = \"yz\";\n"
+          "  clocking cb @(posedge clk); {1}; endclocking\n"
+          "  initial repeat (40) #5 clk = ~clk;\n"
+          "  task show(); @(cb); #1 $write(\"[%s]\", {2}); @(cb); endtask\n"
+          "  initial begin\n"
+          "    @(cb);\n"
+          "    cb.o <= {3} \"hello\"; show();\n"
+          "    cb.o <= {3} \"a\"; show();\n"
+          "    cb.o <= {3} \"\"; show();\n"
+          "    cb.o <= {3} \"wonderful morning\"; show();\n"
+          "    cb.o <= {3} {{\"x\", tail}}; show();\n"
+          "    cb.o <= {3} \"uvw\"; show();\n"
+          "  end\n"
+          "endmodule\n",
+          driven.declared, driven.bound, driven.shown, kDelay);
+      SimFixture f;
+      EXPECT_EQ(RunCapture(kSrc, f),
+                "[hello][a][][wonderful morning][xyz][uvw]")
+          << kSrc;
+      EXPECT_FALSE(f.diag.HasErrors()) << kSrc;
+    }
+  }
+}
+
+TEST(StringThroughAClockingBlock, ADrivenCharacterReplacesTheOneAtItsIndex) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic clk = 0;\n"
+                       "  string o = \"abc\";\n"
+                       "  clocking cb @(posedge clk); output o; endclocking\n"
+                       "  initial begin\n"
+                       "    cb.o[1] <= \"x\";\n"
+                       "    #1 clk = 1;\n"
+                       "    #1 $display(\"%s\", o);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "axc\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(StringThroughAClockingBlock, AVirtualInterfaceDrivesAndReadsThemWhole) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("interface I(input logic clk);\n"
+                       "  string o = \"ab\", i = \"ab\";\n"
+                       "  clocking cb @(posedge clk);\n"
+                       "    output o;\n"
+                       "    input i;\n"
+                       "  endclocking\n"
+                       "endinterface\n"
+                       "module t;\n"
+                       "  logic clk = 0;\n"
+                       "  I u(clk);\n"
+                       "  virtual I v;\n"
+                       "  initial begin\n"
+                       "    v = u;\n"
+                       "    v.cb.o <= \"hello\";\n"
+                       "    u.i = \"sampled\";\n"
+                       "    #1 clk = 1; u.i = \"x\";\n"
+                       "    #1 $display(\"%s %s\", u.o, v.cb.i);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "hello sampled\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(StringThroughAClockingBlock, ASampledStringKeepsItsLength) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  logic clk = 0;\n"
+                 "  string i = \"ab\";\n"
+                 "  struct { int n; string f; } s;\n"
+                 "  clocking cb @(posedge clk); input i, j = s.f; endclocking\n"
+                 "  task show();\n"
+                 "    $display(\"[%s][%s] %0d\", cb.i, cb.j, cb.i == \"hi\");\n"
+                 "  endtask\n"
+                 "  task tick(); #1 clk = 0; #1 clk = 1; #1; endtask\n"
+                 "  initial begin\n"
+                 "    i = \"hi\"; s.f = \"field\"; tick(); show();\n"
+                 "    i = \"longer than it was\"; s.f = \"f\"; show();\n"
+                 "    i = \"\"; s.f = \"\"; show();\n"
+                 "    tick(); show();\n"
+                 "    i = \"now\"; show();\n"
+                 "    tick(); show();\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "[hi][field] 1\n[hi][field] 1\n[hi][field] 1\n[][] 0\n[][] 0\n"
+      "[now][] 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 }  // namespace

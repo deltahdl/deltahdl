@@ -28,18 +28,10 @@ Region SynchronousDriveRegion();
 SimTime SynchronousDriveEffectiveTime(SimTime now, bool event_now,
                                       SimTime next_event_time, SimTime skew);
 
-struct ClockingValue {
-  uint32_t width = 0;
-  std::vector<Logic4Word> words;
-
-  static ClockingValue Of(const Logic4Vec& v);
-  Logic4Vec ToVec(Arena& arena) const;
-};
-
 struct ClockvarDrive {
   std::string_view block_name;
   std::string_view signal_name;
-  ClockingValue value;
+  Logic4Snapshot value;
   uint32_t cycles = 0;
   const Expr* target = nullptr;
 };
@@ -111,9 +103,10 @@ class ClockingManager {
            std::string(signal_name);
   }
   void SampleInputValue(std::string_view block_name,
-                        std::string_view signal_name, ClockingValue value);
-  const ClockingValue* GetSampledVec(std::string_view block_name,
-                                     std::string_view signal_name) const;
+                        std::string_view signal_name, Logic4Snapshot value,
+                        Arena& arena);
+  const Logic4Snapshot* GetSampledVec(std::string_view block_name,
+                                      std::string_view signal_name) const;
   const ClockingSignal* FindBlockSignal(const ClockingBlock& block,
                                         std::string_view signal_name) const {
     return FindSignal(block, signal_name);
@@ -148,15 +141,15 @@ class ClockingManager {
                              SimContext& ctx) const;
 
   void RecordStepValues(SimContext& ctx);
-  const ClockingValue* PrevStepValue(std::string_view block_name,
-                                     std::string_view signal_name) const;
-  const ClockingValue* ValueAtTime(std::string_view block_name,
-                                   std::string_view signal_name,
-                                   SimTime t) const;
+  const Logic4Snapshot* PrevStepValue(std::string_view block_name,
+                                      std::string_view signal_name) const;
+  const Logic4Snapshot* ValueAtTime(std::string_view block_name,
+                                    std::string_view signal_name,
+                                    SimTime t) const;
   void RecordEdgeSample(std::string_view block_name,
-                        std::string_view signal_name, ClockingValue value);
-  const ClockingValue* EdgeSample(std::string_view block_name,
-                                  std::string_view signal_name) const;
+                        std::string_view signal_name, Logic4Snapshot value);
+  const Logic4Snapshot* EdgeSample(std::string_view block_name,
+                                   std::string_view signal_name) const;
   void BindCheckerFormal(const Variable* formal, std::string block_name,
                          std::string field);
   const std::pair<std::string, std::string>* CheckerFormal(
@@ -181,27 +174,27 @@ class ClockingManager {
   static void ScheduleDriveEvent(const DriveEdge& when, Event* ev,
                                  Scheduler& sched);
   static void RecordHistory(
-      std::vector<std::pair<SimTime, ClockingValue>>& history, SimTime now,
-      ClockingValue value, SimTime reach);
+      std::vector<std::pair<SimTime, Logic4Snapshot>>& history, SimTime now,
+      Logic4Snapshot value, SimTime reach);
   const ClockingSignal* FindSignal(const ClockingBlock& block,
                                    std::string_view signal_name) const;
 
   std::vector<ClockingBlock> blocks_;
   std::unordered_map<std::string_view, size_t> name_index_;
   std::unordered_map<std::string, std::string> block_aliases_;
-  std::unordered_map<SampleKey, ClockingValue, PairHash> sampled_values_;
+  std::unordered_map<SampleKey, Logic4Snapshot, PairHash> sampled_values_;
   std::string_view default_clocking_;
   std::unordered_map<std::string, std::string_view> scope_default_clocking_;
   std::string_view global_clocking_;
   std::unordered_map<std::string_view, Variable*> block_event_vars_;
   std::unordered_map<std::string, std::vector<EdgeCallback>> edge_callbacks_;
   std::unordered_map<std::string, SimTime> last_event_time_;
-  std::unordered_map<SampleKey, ClockingValue, PairHash> prev_step_values_;
-  std::unordered_map<SampleKey, std::vector<std::pair<SimTime, ClockingValue>>,
+  std::unordered_map<SampleKey, Logic4Snapshot, PairHash> prev_step_values_;
+  std::unordered_map<SampleKey, std::vector<std::pair<SimTime, Logic4Snapshot>>,
                      PairHash>
       step_history_;
   SimTime history_reach_{0};
-  std::unordered_map<SampleKey, ClockingValue, PairHash> edge_samples_;
+  std::unordered_map<SampleKey, Logic4Snapshot, PairHash> edge_samples_;
   std::unordered_map<SampleKey, Variable*, PairHash> sample_vars_;
   std::unordered_map<const Variable*, SampleKey> checker_formals_;
 };

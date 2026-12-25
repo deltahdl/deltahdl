@@ -22,6 +22,7 @@
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_name_tables.h"
 #include "simulator/statement_assign.h"
+#include "simulator/statement_assign_internal.h"
 #include "simulator/variable.h"
 #include "simulator/virtual_interface.h"
 
@@ -33,20 +34,6 @@ SimTime SynchronousDriveEffectiveTime(SimTime now, bool event_now,
                                       SimTime next_event_time, SimTime skew) {
   SimTime governing_event = event_now ? now : next_event_time;
   return governing_event + skew;
-}
-
-ClockingValue ClockingValue::Of(const Logic4Vec& v) {
-  ClockingValue held;
-  held.width = v.width;
-  held.words.assign(v.words, v.words + v.nwords);
-  return held;
-}
-
-Logic4Vec ClockingValue::ToVec(Arena& arena) const {
-  Logic4Vec v = MakeLogic4Vec(arena, width);
-  for (uint32_t i = 0; i < v.nwords && i < words.size(); ++i)
-    v.words[i] = words[i];
-  return v;
 }
 
 std::string ClockingSignalName(std::string_view inst_prefix,
@@ -135,17 +122,34 @@ static bool ClockIffHolds(const ClockingBlock& block, SimContext& ctx) {
   return EvalExpr(block.clock_iff, ctx, ctx.GetArena()).IsTruthy();
 }
 
+static Logic4Vec TypedValueOf(const Variable& var) {
+  Logic4Vec value = var.value;
+  value.is_real = var.is_real;
+  value.is_string = var.is_string;
+  value.is_signed = var.is_signed;
+  value.fills_width = false;
+  return value;
+}
+
 static Logic4Vec PresentValue(const ClockingBlock& block,
                               const ClockingSignal& sig, SimContext& ctx) {
-  if (sig.variable != nullptr) return sig.variable->value;
+  if (sig.variable != nullptr) return TypedValueOf(*sig.variable);
   InsideClockingBlock in_block(block, ctx);
   return EvalExpr(sig.target_expr, ctx, ctx.GetArena());
 }
 
-static ClockingValue SampleOf(const ClockingManager* mgr,
-                              const ClockingBlock& block,
-                              const ClockingSignal& sig, SimContext& ctx) {
-  const ClockingValue* recorded = nullptr;
+static Logic4Snapshot PresentSnapshot(const ClockingBlock& block,
+                                      const ClockingSignal& sig,
+                                      SimContext& ctx) {
+  Logic4Snapshot held;
+  held.Capture(PresentValue(block, sig, ctx));
+  return held;
+}
+
+static Logic4Snapshot SampleOf(const ClockingManager* mgr,
+                               const ClockingBlock& block,
+                               const ClockingSignal& sig, SimContext& ctx) {
+  const Logic4Snapshot* recorded = nullptr;
   if (sig.sample_edge != Edge::kNone) {
     recorded = mgr->EdgeSample(block.name, sig.signal_name);
   } else if (sig.is_one_step_skew) {
@@ -155,8 +159,7 @@ static ClockingValue SampleOf(const ClockingManager* mgr,
     SimTime at{now.ticks > sig.skew.ticks ? now.ticks - sig.skew.ticks : 0};
     recorded = mgr->ValueAtTime(block.name, sig.signal_name, at);
   }
-  return recorded != nullptr ? *recorded
-                             : ClockingValue::Of(PresentValue(block, sig, ctx));
+  return recorded != nullptr ? *recorded : PresentSnapshot(block, sig, ctx);
 }
 
 static bool SampledInThisPass(const ClockingSignal& sig, bool only_zero_skew) {
@@ -172,7 +175,7 @@ static void SampleBlockInputs(ClockingManager* mgr, const ClockingBlock& block,
   for (const auto& sig : block.signals) {
     if (!SampledInThisPass(sig, only_zero_skew)) continue;
     mgr->SampleInputValue(block.name, sig.signal_name,
-                          SampleOf(mgr, block, sig, ctx));
+                          SampleOf(mgr, block, sig, ctx), ctx.GetArena());
   }
 }
 
@@ -198,7 +201,7 @@ static void RecordEdgeSkewedInputs(ClockingManager* mgr,
       continue;
     }
     mgr->RecordEdgeSample(block.name, sig.signal_name,
-                          ClockingValue::Of(PresentValue(block, sig, ctx)));
+                          PresentSnapshot(block, sig, ctx));
   }
 }
 
@@ -225,20 +228,18 @@ void ClockingManager::RecordStepValues(SimContext& ctx) {
       if (sig.direction == ClockingDir::kOutput) continue;
       SampleKey key{std::string(block.name), std::string(sig.signal_name)};
       if (sig.is_one_step_skew) {
-        prev_step_values_[std::move(key)] =
-            ClockingValue::Of(PresentValue(block, sig, ctx));
+        prev_step_values_[std::move(key)] = PresentSnapshot(block, sig, ctx);
       } else if (sig.skew.ticks > 0) {
         RecordHistory(step_history_[std::move(key)], ctx.CurrentTime(),
-                      ClockingValue::Of(PresentValue(block, sig, ctx)),
-                      history_reach_);
+                      PresentSnapshot(block, sig, ctx), history_reach_);
       }
     }
   }
 }
 
 void ClockingManager::RecordHistory(
-    std::vector<std::pair<SimTime, ClockingValue>>& history, SimTime now,
-    ClockingValue value, SimTime reach) {
+    std::vector<std::pair<SimTime, Logic4Snapshot>>& history, SimTime now,
+    Logic4Snapshot value, SimTime reach) {
   if (!history.empty() && history.back().first == now) {
     history.back().second = std::move(value);
   } else {
@@ -256,13 +257,13 @@ void ClockingManager::RecordHistory(
   }
 }
 
-const ClockingValue* ClockingManager::ValueAtTime(std::string_view block_name,
-                                                  std::string_view signal_name,
-                                                  SimTime t) const {
+const Logic4Snapshot* ClockingManager::ValueAtTime(std::string_view block_name,
+                                                   std::string_view signal_name,
+                                                   SimTime t) const {
   auto it =
       step_history_.find({std::string(block_name), std::string(signal_name)});
   if (it == step_history_.end()) return nullptr;
-  const ClockingValue* found = &it->second.front().second;
+  const Logic4Snapshot* found = &it->second.front().second;
   for (const auto& [kTime, kValue] : it->second) {
     if (kTime.ticks > t.ticks) break;
     found = &kValue;
@@ -270,7 +271,7 @@ const ClockingValue* ClockingManager::ValueAtTime(std::string_view block_name,
   return found;
 }
 
-const ClockingValue* ClockingManager::PrevStepValue(
+const Logic4Snapshot* ClockingManager::PrevStepValue(
     std::string_view block_name, std::string_view signal_name) const {
   auto it = prev_step_values_.find(
       {std::string(block_name), std::string(signal_name)});
@@ -325,46 +326,31 @@ void ClockingManager::Attach(SimContext& ctx, Scheduler& sched) {
 
 void ClockingManager::RecordEdgeSample(std::string_view block_name,
                                        std::string_view signal_name,
-                                       ClockingValue value) {
+                                       Logic4Snapshot value) {
   edge_samples_[{std::string(block_name), std::string(signal_name)}] =
       std::move(value);
 }
 
-const ClockingValue* ClockingManager::EdgeSample(
+const Logic4Snapshot* ClockingManager::EdgeSample(
     std::string_view block_name, std::string_view signal_name) const {
   auto it =
       edge_samples_.find({std::string(block_name), std::string(signal_name)});
   return it != edge_samples_.end() ? &it->second : nullptr;
 }
 
-static bool WriteDrivenValue(Variable* var, const ClockingValue& held) {
-  bool changed = false;
-  for (uint32_t i = 0; i < var->value.nwords; ++i) {
-    Logic4Word w = i < held.words.size() ? held.words[i] : Logic4Word{};
-    uint64_t mask = WordMaskWithinWidth(var->value.width, i);
-    w.aval &= mask;
-    w.bval = var->is_4state ? (w.bval & mask) : 0;
-    if (!var->is_4state)
-      w.aval &= ~(held.words.size() > i ? held.words[i].bval : 0);
-    Logic4Word& cur = var->value.words[i];
-    changed |= cur.aval != w.aval || cur.bval != w.bval;
-    cur = w;
-  }
-  return changed;
-}
-
 void ClockingManager::SampleInputValue(std::string_view block_name,
                                        std::string_view signal_name,
-                                       ClockingValue value) {
-  SampleKey key{std::string(block_name), std::string(signal_name)};
-  auto it = sample_vars_.find(key);
-  Variable* held = it != sample_vars_.end() ? it->second : nullptr;
-  bool changed = held != nullptr && WriteDrivenValue(held, value);
-  sampled_values_[std::move(key)] = std::move(value);
-  if (changed) held->NotifyWatchers();
+                                       Logic4Snapshot value, Arena& arena) {
+  const SampleKey kKey{std::string(block_name), std::string(signal_name)};
+  Logic4Snapshot& sampled = sampled_values_[kKey];
+  sampled = std::move(value);
+  Variable* held = sample_vars_.at(kKey);
+  if (held->value.SameValueAs(sampled.Get())) return;
+  held->value = OwnRhsWords(sampled.Get(), arena);
+  held->NotifyWatchers();
 }
 
-const ClockingValue* ClockingManager::GetSampledVec(
+const Logic4Snapshot* ClockingManager::GetSampledVec(
     std::string_view block_name, std::string_view signal_name) const {
   auto it =
       sampled_values_.find({std::string(block_name), std::string(signal_name)});
@@ -383,20 +369,13 @@ void ClockingManager::ScheduleOutputDrive(const ClockvarDrive& drive,
       sig->drive_edge != Edge::kNone
           ? FindInBlockInstance(block->inst_prefix, block->clock_signal, ctx)
           : nullptr;
-  const Expr* target = drive.target;
-  if (target == nullptr && sig->variable == nullptr) target = sig->target_expr;
+  const Expr* target =
+      drive.target != nullptr ? drive.target : sig->target_expr;
   auto* ev = sched.GetEventPool().Acquire();
-  if (target != nullptr) {
-    ev->callback = [target, block, value = drive.value, &ctx]() {
-      InsideClockingBlock in_block(*block, ctx);
-      Arena& arena = ctx.GetArena();
-      PerformBlockingAssign(target, value.ToVec(arena), ctx, arena);
-    };
-  } else {
-    ev->callback = [var = sig->variable, value = drive.value]() {
-      if (WriteDrivenValue(var, value)) var->NotifyWatchers();
-    };
-  }
+  ev->callback = [target, block, value = drive.value, &ctx]() {
+    InsideClockingBlock in_block(*block, ctx);
+    PerformBlockingAssign(target, value.Get(), ctx, ctx.GetArena());
+  };
   ScheduleDriveEvent({edge_clock, sig->drive_edge, drive_time}, ev, sched);
 }
 
@@ -543,9 +522,7 @@ void ClockingManager::CreateSampleVariables(SimContext& ctx) {
       auto* key = ctx.GetArena().Create<std::string>(
           SampleVariableName(block.name, sig.signal_name));
       auto* held = ctx.CreateVariable(*key, kNow.width);
-      held->value = MakeLogic4Vec(ctx.GetArena(), kNow.width);
-      held->is_4state = sig.variable == nullptr || sig.variable->is_4state;
-      WriteDrivenValue(held, ClockingValue::Of(kNow));
+      held->value = OwnRhsWords(kNow, ctx.GetArena());
       sample_vars_[{std::string(block.name), std::string(sig.signal_name)}] =
           held;
     }
@@ -555,27 +532,18 @@ void ClockingManager::CreateSampleVariables(SimContext& ctx) {
 static bool ReadClockvar(const ClockingBlock* block,
                          std::string_view field_name, SimContext& ctx,
                          Arena& arena, Logic4Vec& out) {
-  auto* mgr = ctx.GetClockingManager();
   if (block == nullptr) return false;
+  const ClockingManager* mgr = ctx.GetClockingManager();
   const ClockingSignal* sig = mgr->FindBlockSignal(*block, field_name);
-  if (sig != nullptr && sig->variable == nullptr) {
-    if (const ClockingValue* held =
-            mgr->GetSampledVec(block->name, field_name)) {
-      out = held->ToVec(arena);
-    } else {
-      out = MakeAllX(arena, PresentValue(*block, *sig, ctx).width);
-    }
+  if (sig == nullptr) return false;
+  if (const Logic4Snapshot* held =
+          mgr->GetSampledVec(block->name, field_name)) {
+    out = OwnRhsWords(held->Get(), arena);
     return true;
   }
-  auto* sig_var = mgr->ClockvarVariable(*block, field_name, ctx);
-  if (!sig_var) return false;
-  if (const ClockingValue* held = mgr->GetSampledVec(block->name, field_name)) {
-    ClockingValue fitted = *held;
-    fitted.width = sig_var->value.width;
-    out = fitted.ToVec(arena);
-    return true;
-  }
-  out = MakeLogic4VecVal(arena, sig_var->value.width, 0);
+  const uint32_t kWidth = PresentValue(*block, *sig, ctx).width;
+  out = sig->variable == nullptr ? MakeAllX(arena, kWidth)
+                                 : MakeLogic4VecVal(arena, kWidth, 0);
   return true;
 }
 
