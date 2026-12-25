@@ -353,8 +353,6 @@ void Elaborator::RunPreElaborationValidations() {
 
   ValidatePackageExports();
 
-  ValidateSpecifyBlocks();
-
   ReportViewportsContainingNothing(*unit_, diag_);
 
   ReportTypeParametersSetToNoTypes(*unit_, diag_);
@@ -406,6 +404,8 @@ void Elaborator::RunPreElaborationValidations() {
   ValidateDpiGlobalNameSpace();
 
   ResolveExternModules();
+
+  ValidateSpecifyBlocks();
 }
 
 bool Elaborator::ElaborateTopModules(const std::vector<ModuleDecl*>& top_decls,

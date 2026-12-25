@@ -9,7 +9,7 @@ namespace {
 TEST(SpecifyPathElaboration, SimpleParallelPathElaborates) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m;\n"
+      "module m(input a, output b);\n"
       "  specify\n"
       "    (a => b) = 5;\n"
       "  endspecify\n"
@@ -22,7 +22,7 @@ TEST(SpecifyPathElaboration, SimpleParallelPathElaborates) {
 TEST(SpecifyPathElaboration, SimpleFullPathElaborates) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m;\n"
+      "module m(input a, b, output c);\n"
       "  specify\n"
       "    (a, b *> c) = 10;\n"
       "  endspecify\n"

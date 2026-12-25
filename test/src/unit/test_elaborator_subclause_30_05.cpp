@@ -12,7 +12,7 @@ namespace {
 TEST(SpecifyPathDelayElaboration, RejectsNonSpecparamIdentifier) {
   ElabFixture f;
   ElaborateSrc(
-      "module m;\n"
+      "module m(input a, output b);\n"
       "  wire [31:0] w;\n"
       "  assign w = 5;\n"
       "  specify\n"
@@ -28,7 +28,7 @@ TEST(SpecifyPathDelayElaboration, RejectsNonSpecparamIdentifier) {
 TEST(SpecifyPathDelayElaboration, AcceptsSpecparamIdentifier) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m;\n"
+      "module m(input a, output b);\n"
       "  specify\n"
       "    specparam tPD = 5;\n"
       "    (a => b) = tPD;\n"
@@ -42,7 +42,7 @@ TEST(SpecifyPathDelayElaboration, AcceptsSpecparamIdentifier) {
 TEST(SpecifyPathDelayElaboration, AcceptsLiteralPlusSpecparamExpression) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m;\n"
+      "module m(input a, output b);\n"
       "  specify\n"
       "    specparam tRise = 3;\n"
       "    (a => b) = tRise + 1;\n"
@@ -56,7 +56,7 @@ TEST(SpecifyPathDelayElaboration, AcceptsLiteralPlusSpecparamExpression) {
 TEST(SpecifyPathDelayElaboration, RejectsModuleParameterOperand) {
   ElabFixture f;
   ElaborateSrc(
-      "module m;\n"
+      "module m(input a, output b);\n"
       "  parameter P = 5;\n"
       "  specify\n"
       "    (a => b) = P;\n"
@@ -71,7 +71,7 @@ TEST(SpecifyPathDelayElaboration, RejectsModuleParameterOperand) {
 TEST(SpecifyPathDelayElaboration, AcceptsLiteralValue) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m;\n"
+      "module m(input a, output b);\n"
       "  specify\n"
       "    (a => b) = 5;\n"
       "  endspecify\n"
@@ -84,7 +84,7 @@ TEST(SpecifyPathDelayElaboration, AcceptsLiteralValue) {
 TEST(SpecifyPathDelayElaboration, AcceptsMinTypMaxDelayFromSpecparams) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m;\n"
+      "module m(input a, output b);\n"
       "  specify\n"
       "    specparam tmin = 1, ttyp = 2, tmax = 3;\n"
       "    (a => b) = tmin:ttyp:tmax;\n"
@@ -98,7 +98,7 @@ TEST(SpecifyPathDelayElaboration, AcceptsMinTypMaxDelayFromSpecparams) {
 TEST(SpecifyPathDelayElaboration, RejectsMinTypMaxWithNonSpecparamOperand) {
   ElabFixture f;
   ElaborateSrc(
-      "module m;\n"
+      "module m(input a, output b);\n"
       "  wire [31:0] w;\n"
       "  assign w = 2;\n"
       "  specify\n"

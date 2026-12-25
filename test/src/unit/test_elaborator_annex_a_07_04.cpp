@@ -9,7 +9,7 @@ namespace {
 TEST(SpecifyPathDelayElaboration, SixDelayPathElaborates) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m;\n"
+      "module m(input a, output b);\n"
       "  specify\n"
       "    (a *> b) = (1, 2, 3, 4, 5, 6);\n"
       "  endspecify\n"
@@ -22,7 +22,7 @@ TEST(SpecifyPathDelayElaboration, SixDelayPathElaborates) {
 TEST(SpecifyPathDelayElaboration, TwelveDelayPathElaborates) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m;\n"
+      "module m(input a, output b);\n"
       "  specify\n"
       "    (a *> b) = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);\n"
       "  endspecify\n"
@@ -35,7 +35,7 @@ TEST(SpecifyPathDelayElaboration, TwelveDelayPathElaborates) {
 TEST(SpecifyPathDelayElaboration, MinTypMaxDelayElaborates) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m;\n"
+      "module m(input a, output b);\n"
       "  specify\n"
       "    (a => b) = 1:2:3;\n"
       "  endspecify\n"
@@ -48,7 +48,7 @@ TEST(SpecifyPathDelayElaboration, MinTypMaxDelayElaborates) {
 TEST(SpecifyPathDelayElaboration, MinTypMaxTwoDelaysElaborates) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m;\n"
+      "module m(input a, output b);\n"
       "  specify\n"
       "    (a => b) = (1:2:3, 4:5:6);\n"
       "  endspecify\n"
@@ -61,7 +61,7 @@ TEST(SpecifyPathDelayElaboration, MinTypMaxTwoDelaysElaborates) {
 TEST(SpecifyPathDelayElaboration, SixDelayMinTypMaxElaborates) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m;\n"
+      "module m(input a, output b);\n"
       "  specify\n"
       "    (a *> b) = (1:2:3, 4:5:6, 7:8:9, 10:11:12, 13:14:15, 16:17:18);\n"
       "  endspecify\n"
@@ -74,7 +74,7 @@ TEST(SpecifyPathDelayElaboration, SixDelayMinTypMaxElaborates) {
 TEST(SpecifyPathDelayElaboration, SpecparamDelayElaborates) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m;\n"
+      "module m(input a, output b);\n"
       "  specify\n"
       "    specparam tRise = 3, tFall = 5;\n"
       "    (a => b) = (tRise, tFall);\n"
@@ -88,7 +88,7 @@ TEST(SpecifyPathDelayElaboration, SpecparamDelayElaborates) {
 TEST(SpecifyPathDelayElaboration, SingleDelayElaborates) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m;\n"
+      "module m(input a, output b);\n"
       "  specify\n"
       "    (a => b) = 10;\n"
       "  endspecify\n"
@@ -101,7 +101,7 @@ TEST(SpecifyPathDelayElaboration, SingleDelayElaborates) {
 TEST(SpecifyPathDelayElaboration, ThreeDelayElaborates) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m;\n"
+      "module m(input a, output b);\n"
       "  specify\n"
       "    (a => b) = (2, 3, 4);\n"
       "  endspecify\n"

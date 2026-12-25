@@ -13,7 +13,7 @@ namespace {
 TEST(SpecifyPathSim, EdgeSensitivePathSimulates) {
   SimFixture f;
   auto* var = RunAndFindVar(
-      "module t;\n"
+      "module t(input clk, output q);\n"
       "  logic [7:0] x;\n"
       "  specify\n"
       "    (posedge clk => q) = 5;\n"

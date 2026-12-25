@@ -67,7 +67,7 @@ TEST(SystemTimingCheckSim, SetupSimulates) {
 TEST(SystemTimingCheckSim, TimingChecksWithPathsSimulate) {
   SimFixture f;
   auto* var = RunAndFindVar(
-      "module t;\n"
+      "module t(input a, d, clk, output b);\n"
       "  logic [7:0] x;\n"
       "  specify\n"
       "    (a => b) = 5;\n"

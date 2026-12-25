@@ -13,7 +13,7 @@ namespace {
 TEST(IfnoneConditionElaboration, ParallelPathElaborates) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m;\n"
+      "module m(input a, output b);\n"
       "  specify\n"
       "    ifnone (a => b) = 15;\n"
       "  endspecify\n"
@@ -26,7 +26,7 @@ TEST(IfnoneConditionElaboration, ParallelPathElaborates) {
 TEST(IfnoneConditionElaboration, MatchingCompanionElaborates) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m;\n"
+      "module m(input a, c, output y);\n"
       "  specify\n"
       "    if (c) (a => y) = 1;\n"
       "    ifnone (a => y) = 2;\n"
@@ -40,7 +40,7 @@ TEST(IfnoneConditionElaboration, MatchingCompanionElaborates) {
 TEST(IfnoneConditionElaboration, MatchingEdgeSensitiveCompanionElaborates) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m;\n"
+      "module m(input clk, c, output q);\n"
       "  specify\n"
       "    if (c) (posedge clk => q) = (1, 2);\n"
       "    ifnone (clk => q) = (3, 4);\n"
@@ -54,7 +54,7 @@ TEST(IfnoneConditionElaboration, MatchingEdgeSensitiveCompanionElaborates) {
 TEST(IfnoneConditionElaboration, IfnoneFromAnotherSourceElaborates) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m;\n"
+      "module m(input a, b, c, output y);\n"
       "  specify\n"
       "    if (c) (a => y) = 1;\n"
       "    ifnone (b => y) = 2;\n"
@@ -82,7 +82,7 @@ TEST(IfnoneConditionElaboration, IfnoneToAnotherDestinationElaborates) {
 TEST(IfnoneConditionElaboration, ErrorCoexistsWithUnconditional) {
   ElabFixture f;
   ElaborateSrc(
-      "module m;\n"
+      "module m(input a, output b);\n"
       "  specify\n"
       "    ifnone (a => b) = 1;\n"
       "    (a => b) = 2;\n"
@@ -98,7 +98,7 @@ TEST(IfnoneConditionElaboration, ErrorCoexistsWithUnconditional) {
 TEST(IfnoneConditionElaboration, MatchingFullConnectionCompanionElaborates) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m;\n"
+      "module m(input a, b, c, output z);\n"
       "  specify\n"
       "    if (c) (a, b *> z) = 10;\n"
       "    ifnone (a, b *> z) = 20;\n"
@@ -112,7 +112,7 @@ TEST(IfnoneConditionElaboration, MatchingFullConnectionCompanionElaborates) {
 TEST(IfnoneConditionElaboration, UnrelatedUnconditionalCoexists) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m;\n"
+      "module m(input a, c, output b, d);\n"
       "  specify\n"
       "    ifnone (a => b) = 1;\n"
       "    (c => d) = 2;\n"

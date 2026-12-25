@@ -13,6 +13,7 @@
 #include "common/source_loc.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_items_internal.h"
+#include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_specify_internal.h"
 #include "elaborator/expression_spelling.h"
 #include "elaborator/rtlir.h"
@@ -53,8 +54,7 @@ namespace {
 using IfaceMap = std::unordered_map<std::string_view, const ModuleDecl*>;
 
 struct IfaceTerminal {
-  bool is_interface = false;
-  bool is_ref = false;
+  bool names_signal = false;
   Direction dir = Direction::kNone;
 };
 
@@ -84,35 +84,76 @@ struct SignalScope {
   const IfaceMap& iface_map;
 };
 
+bool ItemGivesSignal(const ModuleItem& item, std::string_view name) {
+  if (item.kind == ModuleItemKind::kNetDecl ||
+      item.kind == ModuleItemKind::kVarDecl) {
+    return item.name == name;
+  }
+  std::vector<const Expr*> implicit_nets;
+  CollectBareIdents(item.assign_lhs, implicit_nets);
+  for (const auto& [kPort, kConn] : item.inst_ports) {
+    CollectBareIdents(kConn, implicit_nets);
+  }
+  return std::ranges::any_of(implicit_nets,
+                             [name](const Expr* e) { return e->text == name; });
+}
+
+bool DeclaresSignal(const ModuleDecl& iface, std::string_view name) {
+  for (const auto* ports : {&iface.ports, &iface.port_expr_objects}) {
+    if (std::ranges::any_of(
+            *ports, [name](const PortDecl& p) { return p.name == name; })) {
+      return true;
+    }
+  }
+  return std::ranges::any_of(iface.items, [name](const ModuleItem* item) {
+    return ItemGivesSignal(*item, name);
+  });
+}
+
+IfaceTerminal SignalOfModport(const ModuleDecl& iface, std::string_view modport,
+                              std::string_view name) {
+  for (const auto* mp : iface.modports) {
+    if (mp->name != modport) continue;
+    for (const auto& member : mp->ports) {
+      if (member.name != name) continue;
+      return {.names_signal = member.direction != Direction::kNone,
+              .dir = member.direction};
+    }
+  }
+  return {.names_signal = false, .dir = Direction::kNone};
+}
+
 IfaceTerminal ResolveIfaceTerminal(const SpecifyTerminal& t,
                                    const PortMap& port_map,
                                    const IfaceMap& iface_map) {
-  IfaceTerminal r;
   auto pit = port_map.find(t.interface_name);
-  if (pit == port_map.end()) return r;
-  const PortDecl* p = pit->second;
-  auto iit = iface_map.find(p->data_type.type_name);
-  if (iit == iface_map.end()) return r;
-  r.is_interface = true;
-  std::string_view mp_name = p->data_type.modport_name;
-  if (mp_name.empty()) return r;
-  for (const auto* mp : iit->second->modports) {
-    if (mp->name != mp_name) continue;
-    for (const auto& member : mp->ports) {
-      if (member.name != t.name) continue;
-      r.dir = member.direction;
-      r.is_ref = member.direction == Direction::kRef;
-      return r;
-    }
-    break;
+  if (pit == port_map.end() || pit->second->direction != Direction::kNone) {
+    return {.names_signal = false, .dir = Direction::kNone};
   }
-  return r;
+  const DataType& type = pit->second->data_type;
+  auto iit = iface_map.find(type.type_name);
+  if (iit == iface_map.end()) {
+    return {.names_signal = true, .dir = Direction::kNone};
+  }
+  if (!type.modport_name.empty()) {
+    return SignalOfModport(*iit->second, type.modport_name, t.name);
+  }
+  return {.names_signal = DeclaresSignal(*iit->second, t.name),
+          .dir = Direction::kNone};
 }
 
 void CheckIfacePathTerminal(const IfaceTerminal& ift, const SpecifyTerminal& t,
                             SourceLoc loc, const TerminalRole& tr,
                             DiagEngine& diag) {
-  if (ift.is_ref) {
+  if (!ift.names_signal) {
+    diag.Error(loc,
+               std::format("module path {} '{}.{}' is not a signal of an "
+                           "interface port of the module",
+                           tr.role, t.interface_name, t.name),
+               Subclause("25.6"));
+    return;
+  }
+  if (ift.dir == Direction::kRef) {
     diag.Error(loc,
                std::format("ref modport member '{}.{}' cannot be used as "
                            "a terminal in a specify block",
@@ -171,9 +212,9 @@ void CheckSpecifyPathTerminal(const SpecifyTerminal& t, SourceLoc loc,
                               const SignalScope& scope, const TerminalRole& tr,
                               DiagEngine& diag) {
   if (!t.interface_name.empty()) {
-    IfaceTerminal ift =
-        ResolveIfaceTerminal(t, scope.port_map, scope.iface_map);
-    if (ift.is_interface) CheckIfacePathTerminal(ift, t, loc, tr, diag);
+    CheckIfacePathTerminal(
+        ResolveIfaceTerminal(t, scope.port_map, scope.iface_map), t, loc, tr,
+        diag);
     return;
   }
   auto it = scope.port_map.find(t.name);
@@ -186,13 +227,11 @@ void CheckSpecifyPathTerminal(const SpecifyTerminal& t, SourceLoc loc,
     }
     return;
   }
-  if (scope.signals.local.contains(t.name)) {
-    diag.Error(loc,
-               std::format("module path {} '{}' is not connected "
-                           "to an {} port",
-                           tr.role, t.name, tr.dir_phrase),
-               Subclause("30.4.1"));
-  }
+  diag.Error(loc,
+             std::format("module path {} '{}' is not connected "
+                         "to an {} port",
+                         tr.role, t.name, tr.dir_phrase),
+             Subclause("30.4.1"));
 }
 
 PortMap BuildPortMap(const ModuleDecl* mod) {
@@ -200,6 +239,7 @@ PortMap BuildPortMap(const ModuleDecl* mod) {
   for (const auto& p : mod->ports) {
     if (!p.name.empty()) port_map[p.name] = &p;
   }
+  for (const auto& p : mod->port_expr_objects) port_map[p.name] = &p;
   return port_map;
 }
 
@@ -229,7 +269,7 @@ void CheckTimingTerminal(const SpecifyTerminal& t, SourceLoc loc,
   const IfaceMap& iface_map = scope.iface_map;
   if (!t.interface_name.empty()) {
     IfaceTerminal ift = ResolveIfaceTerminal(t, port_map, iface_map);
-    if (ift.is_ref) {
+    if (ift.dir == Direction::kRef) {
       diag.Error(loc,
                  std::format("ref modport member '{}.{}' cannot be used "
                              "as a terminal in a specify block",

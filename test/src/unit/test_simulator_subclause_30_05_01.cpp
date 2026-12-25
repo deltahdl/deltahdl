@@ -20,7 +20,7 @@ namespace {
 TEST(SpecifyPathDelaySim, SixDelayPathSimulates) {
   SimFixture f;
   auto* var = RunAndFindVar(
-      "module t;\n"
+      "module t(input a, output b);\n"
       "  logic [7:0] x;\n"
       "  specify\n"
       "    (a *> b) = (1, 2, 3, 4, 5, 6);\n"

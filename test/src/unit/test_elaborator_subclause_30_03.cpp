@@ -21,7 +21,7 @@ TEST(SpecifyBlockDeclElaboration, EmptySpecifyBlockElaborates) {
 TEST(SpecifyBlockDeclElaboration, SpecifyBlockWithAllItemKindsElaborates) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m;\n"
+      "module m(input a, data, clk, output b, out1, out2);\n"
       "  specify\n"
       "    specparam tPD = 5;\n"
       "    pulsestyle_onevent out1;\n"
@@ -38,7 +38,7 @@ TEST(SpecifyBlockDeclElaboration, SpecifyBlockWithAllItemKindsElaborates) {
 TEST(SpecifyBlockDeclElaboration, TimingChecksMixedWithPathsElaborate) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m;\n"
+      "module m(input a, c, d, clk, output b, e);\n"
       "  specify\n"
       "    (a => b) = 5;\n"
       "    $setup(d, posedge clk, 10);\n"

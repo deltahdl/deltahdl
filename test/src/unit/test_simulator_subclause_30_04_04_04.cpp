@@ -14,7 +14,7 @@ namespace {
 TEST(IfnoneConditionSim, FullPathSimulates) {
   SimFixture f;
   auto* var = RunAndFindVar(
-      "module t;\n"
+      "module t(input a, b, output c);\n"
       "  logic [7:0] x;\n"
       "  specify\n"
       "    ifnone (a, b *> c) = 10;\n"

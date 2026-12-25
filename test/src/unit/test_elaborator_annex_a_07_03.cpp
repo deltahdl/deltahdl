@@ -14,7 +14,7 @@ namespace {
 TEST(SpecifyTerminalElaboration, TerminalBitSelectElaborates) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m;\n"
+      "module m(input [7:0] a, output [7:0] b);\n"
       "  specify\n"
       "    (a[3] => b[0]) = 5;\n"
       "  endspecify\n"
@@ -27,7 +27,7 @@ TEST(SpecifyTerminalElaboration, TerminalBitSelectElaborates) {
 TEST(SpecifyTerminalElaboration, TerminalPartSelectElaborates) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m;\n"
+      "module m(input [7:0] a, output [7:0] b);\n"
       "  specify\n"
       "    (a[7:0] => b[7:0]) = 5;\n"
       "  endspecify\n"
@@ -40,7 +40,7 @@ TEST(SpecifyTerminalElaboration, TerminalPartSelectElaborates) {
 TEST(SpecifyTerminalElaboration, TerminalIndexedPartSelectElaborates) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m;\n"
+      "module m(input [7:0] a, output [7:0] b);\n"
       "  specify\n"
       "    (a[0+:4] => b[7-:4]) = 5;\n"
       "  endspecify\n"
@@ -249,31 +249,118 @@ TEST(SpecifyTerminalElaboration,
   EXPECT_TRUE(ElaboratesClean(PathIn(kHead, "(a => r) = 5;")));
 }
 
-TEST(SpecifyTerminalElaboration, DISABLED_ASourceDeclaredNowhereIsRejected) {
+void ExpectNoInterfaceSignal(const std::string& src,
+                             const std::string& terminal) {
+  ElabFixture f;
+  ElaborateSrc(src, f);
+  uint32_t line = LineHolding(src, "    ");
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      terminal + " is not a signal of an interface port of the module", line,
+      "25.6"))
+      << src;
+}
+
+TEST(SpecifyTerminalElaboration, ASourceDeclaredNowhereIsRejected) {
   const std::string kHead = "module m(input i, output b);";
-  for (const char* path : {"(nosuch => b) = 5;", "(bus.a => b) = 5;"}) {
-    EXPECT_TRUE(AnErrorStandsOnLine(PathIn(kHead, path), 3)) << path;
+  ExpectPathReported(
+      PathIn(kHead, "(nosuch => b) = 5;"),
+      "module path source 'nosuch' is not connected to an input or inout port");
+  ExpectNoInterfaceSignal(PathIn(kHead, "(bus.a => b) = 5;"),
+                          "module path source 'bus.a'");
+  EXPECT_TRUE(ElaboratesClean(PathIn(kHead, "(i => b) = 5;")));
+}
+
+const char* const kBus =
+    "interface Bus;\n"
+    "  logic a, b;\n"
+    "endinterface\n";
+
+TEST(SpecifyTerminalElaboration, ADestinationThatIsNoOutputIsRejected) {
+  const std::string kHead = "module m(input i, output o);";
+  ExpectPathReported(PathIn(kHead, "(i => nosuch) = 5;"),
+                     "module path destination 'nosuch' is not connected to an "
+                     "output or inout port");
+  ExpectNoInterfaceSignal(PathIn(kHead, "(i => bus.x) = 5;"),
+                          "module path destination 'bus.x'");
+  ExpectNoInterfaceSignal(
+      kBus + PathIn("module m(input i, Bus p);", "(i => p.zz) = 5;"),
+      "module path destination 'p.zz'");
+  ExpectNoInterfaceSignal(
+      kBus + PathIn(kHead + " Bus bi();", "(i => bi.b) = 5;"),
+      "module path destination 'bi.b'");
+  EXPECT_TRUE(ElaboratesClean(
+      kBus + PathIn("module m(input i, Bus p);", "(i => p.b) = 5;")));
+}
+
+TEST(SpecifyTerminalElaboration, AMemberOfAStructurePortIsNoTerminal) {
+  const std::string kPair =
+      "typedef struct packed { logic a, b; } pair;\n"
+      "module m(input pair s, output o);";
+  ExpectNoInterfaceSignal(PathIn(kPair, "(s.a => o) = 5;"),
+                          "module path source 's.a'");
+  EXPECT_TRUE(ElaboratesClean(PathIn(kPair, "(s *> o) = 5;")));
+}
+
+const char* const kEveryKindOfMember =
+    "interface Sub(input x);\n"
+    "endinterface\n"
+    "interface Bus(e, {c, d});\n"
+    "  input e, c;\n"
+    "  output d;\n"
+    "  wire w;\n"
+    "  logic v;\n"
+    "  assign n = v;\n"
+    "  Sub s(j);\n"
+    "  function void t();\n"
+    "  endfunction\n"
+    "  modport mp(input v, import t);\n"
+    "endinterface\n";
+
+TEST(SpecifyTerminalElaboration, EachNetVariableAndPortOfAnInterfaceIsOne) {
+  const std::string kHead =
+      std::string(kEveryKindOfMember) + "module m(Bus p, output o);";
+  for (const char* name : {"e", "c", "d", "w", "v", "n", "j"}) {
+    EXPECT_TRUE(ElaboratesClean(
+        PathIn(kHead, "(p." + std::string(name) + " => o) = 5;")))
+        << name;
+  }
+  for (const char* name : {"t", "s", "zz"}) {
+    const std::string kTerminal = "p." + std::string(name);
+    ExpectNoInterfaceSignal(PathIn(kHead, "(" + kTerminal + " => o) = 5;"),
+                            "module path source '" + kTerminal + "'");
   }
 }
 
-TEST(SpecifyTerminalElaboration,
-     DISABLED_ADestinationNamingNoOutputIdentifierIsRejected) {
-  const std::string kBus =
-      "interface Bus;\n"
-      "  logic a, b;\n"
-      "endinterface\n";
-  EXPECT_TRUE(AnErrorStandsOnLine(
-      PathIn("module m(input i, output o);", "(i => nosuch) = 5;"), 3));
-  EXPECT_TRUE(AnErrorStandsOnLine(
-      PathIn("module m(input i, output o);", "(i => bus.x) = 5;"), 3));
-  EXPECT_TRUE(AnErrorStandsOnLine(
-      kBus + PathIn("module m(input i, Bus p);", "(i => p.zz) = 5;"), 6));
-  EXPECT_TRUE(AnErrorStandsOnLine(
-      kBus +
-          PathIn("module m(input i, output o); Bus bi();", "(i => bi.b) = 5;"),
-      6));
-  EXPECT_TRUE(ElaboratesClean(
-      kBus + PathIn("module m(input i, Bus p);", "(i => p.b) = 5;")));
+TEST(SpecifyTerminalElaboration, OnlyTheSignalsAModportListsAreTerminals) {
+  const std::string kHead =
+      std::string(kEveryKindOfMember) + "module m(Bus.mp p, output o);";
+  EXPECT_TRUE(ElaboratesClean(PathIn(kHead, "(p.v => o) = 5;")));
+  for (const char* name : {"w", "t"}) {
+    const std::string kTerminal = "p." + std::string(name);
+    ExpectNoInterfaceSignal(PathIn(kHead, "(" + kTerminal + " => o) = 5;"),
+                            "module path source '" + kTerminal + "'");
+  }
+}
+
+TEST(SpecifyTerminalElaboration, ANameInAPortExpressionIsAPort) {
+  const std::string kHead =
+      "module m(.p(a), {b, c}, y); input a, b, c; output y; wire a;";
+  EXPECT_TRUE(ElaboratesClean(PathIn(kHead, "(a, b *> y) = 5;")));
+  EXPECT_TRUE(ElaboratesClean(PathIn(kHead, "$setup(a, posedge b, 5);")));
+  ExpectPathReported(
+      PathIn(kHead, "(y => y) = 5;"),
+      "module path source 'y' must be connected to an input or inout port");
+}
+
+TEST(SpecifyTerminalElaboration, AnExternDeclarationsPortsAreTerminals) {
+  const std::string kHead =
+      "extern module m(input i, output o);\n"
+      "module m(.*);";
+  EXPECT_TRUE(ElaboratesClean(PathIn(kHead, "(i => o) = 5;")));
+  ExpectPathReported(PathIn(kHead, "(o => o) = 5;"),
+                     "module path source 'o' must be connected to an input or "
+                     "inout port");
 }
 
 TEST(SpecifyTerminalElaboration, AConstantPathTerminalSelectIsAccepted) {

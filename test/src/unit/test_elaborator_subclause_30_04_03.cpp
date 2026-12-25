@@ -12,7 +12,7 @@ namespace {
 TEST(SpecifyPathElaboration, EdgeSensitivePathElaborates) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m;\n"
+      "module m(input clk, output q);\n"
       "  specify\n"
       "    (posedge clk => q) = 5;\n"
       "  endspecify\n"
@@ -25,7 +25,7 @@ TEST(SpecifyPathElaboration, EdgeSensitivePathElaborates) {
 TEST(SpecifyPathElaboration, EdgeSensitiveWithDataSourceElaborates) {
   ElabFixture f;
   auto* design = ElaborateSrc(
-      "module m;\n"
+      "module m(input clk, d, output q);\n"
       "  specify\n"
       "    (posedge clk => (q : d)) = 5;\n"
       "  endspecify\n"

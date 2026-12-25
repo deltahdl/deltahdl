@@ -15,7 +15,7 @@ namespace {
 TEST(SpecifyPathSim, SimpleParallelPathSimulates) {
   SimFixture f;
   auto* var = RunAndFindVar(
-      "module t;\n"
+      "module t(input a, output b);\n"
       "  logic [7:0] x;\n"
       "  specify\n"
       "    (a => b) = 5;\n"

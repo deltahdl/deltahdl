@@ -11,7 +11,7 @@ namespace {
 TEST(SpecifyTerminalSim, TerminalPartSelectSimulates) {
   SimFixture f;
   auto* var = RunAndFindVar(
-      "module t;\n"
+      "module t(input [7:0] a, output [7:0] b);\n"
       "  logic [7:0] x;\n"
       "  specify\n"
       "    (a[7:0] => b[7:0]) = 5;\n"
