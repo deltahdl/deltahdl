@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 #include "parser/ast_class.h"
@@ -9,6 +10,8 @@
 #include "parser/ast_type.h"
 
 namespace delta {
+
+class Arena;
 
 const ClassMember* FindMemberInClass(const ClassDecl* cls,
                                      std::string_view name,
@@ -29,6 +32,17 @@ const ClassDecl* FindReferencedClass(const InterfaceRef& ref,
                                      const CompilationUnit* unit);
 
 const ClassDecl* FindNestedClass(const ClassDecl* cls, std::string_view name);
+
+bool DeclaresTypeName(const ClassDecl& cls, std::string_view name);
+
+const ClassDecl* NestedClassInHierarchy(const ClassDecl* cls,
+                                        std::string_view name,
+                                        const CompilationUnit* unit);
+
+void RecordNestedClassNames(const ClassDecl& cls, std::string_view scope,
+                            const CompilationUnit* unit,
+                            std::unordered_set<std::string_view>& class_names,
+                            Arena& arena);
 
 std::vector<const ClassDecl*> ClassChainOfScopePrefix(
     const Expr* prefix, const CompilationUnit* unit);

@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <format>
+
 #include "fixture_simulator.h"
 
 using namespace delta;
@@ -308,6 +310,304 @@ TEST(ClassScopeResolutionSim,
                  "endmodule\n",
                  f),
       "10\n11\n12\n13 14\n15 15\n16\n17\n18\n400\n22 23\n22 5 40\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassScopeResolutionSim, AClassOfABaseIsNamedThroughEachSubclass) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class Base;\n"
+                       "  class Inner;\n"
+                       "    static int cnt = 5;\n"
+                       "    int v = 3;\n"
+                       "    static function int next(); cnt = cnt + 1; return "
+                       "cnt; endfunction\n"
+                       "    function int twice(); return v * 2; endfunction\n"
+                       "    class Deep; int w = 7; endclass\n"
+                       "  endclass\n"
+                       "endclass\n"
+                       "class Derived extends Base; endclass\n"
+                       "class Third extends Derived; endclass\n"
+                       "module t;\n"
+                       "  Derived::Inner h = new;\n"
+                       "  Derived::Inner::Deep d = new;\n"
+                       "  Third::Inner k;\n"
+                       "  initial begin\n"
+                       "    k = new;\n"
+                       "    h.v = 4;\n"
+                       "    $display(\"%0d %0d %0d\", h.v, h.twice(), d.w);\n"
+                       "    $display(\"%0d %0d\", k.v, k.twice());\n"
+                       "    Derived::Inner::cnt = 8;\n"
+                       "    $display(\"%0d\", Base::Inner::cnt);\n"
+                       "    $display(\"%0d\", Third::Inner::next());\n"
+                       "    $display(\"%0d\", Derived::Inner::cnt);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "4 8 7\n3 6\n8\n9\n9\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassScopeResolutionSim, AnInheritedClassIsATypeWhereverOneIsNamed) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class Base; class Inner; int v = 3; endclass endclass\n"
+                 "class Derived extends Base;\n"
+                 "  Inner own;\n"
+                 "  function int sum();\n"
+                 "    Inner x = new;\n"
+                 "    own = new;\n"
+                 "    own.v = 9;\n"
+                 "    return x.v * 10 + own.v;\n"
+                 "  endfunction\n"
+                 "endclass\n"
+                 "typedef Derived::Inner in_t;\n"
+                 "class Child extends Derived::Inner; int w = 8; endclass\n"
+                 "class Holder; Derived::Inner p = new; endclass\n"
+                 "module t;\n"
+                 "  in_t a = new;\n"
+                 "  Base::Inner b;\n"
+                 "  Derived::Inner c;\n"
+                 "  Child k = new;\n"
+                 "  Holder o = new;\n"
+                 "  Derived d = new;\n"
+                 "  function automatic int get(Derived::Inner x);\n"
+                 "    return x.v;\n"
+                 "  endfunction\n"
+                 "  function automatic Derived::Inner built(int v);\n"
+                 "    Derived::Inner x = new;\n"
+                 "    x.v = v;\n"
+                 "    return x;\n"
+                 "  endfunction\n"
+                 "  initial begin\n"
+                 "    b = new;\n"
+                 "    c = b;\n"
+                 "    c.v = 5;\n"
+                 "    $display(\"%0d %0d %0d\", b.v, b == c, get(c));\n"
+                 "    b = a;\n"
+                 "    $display(\"%0d %0d %0d\", b.v, k.v + k.w, o.p.v);\n"
+                 "    c = built(6);\n"
+                 "    $display(\"%0d %0d\", c.v, d.sum());\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "5 1 5\n3 11 3\n6 39\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassScopeResolutionSim, ASpecializationNamesTheClassInItsBase) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class Base;\n"
+                 "  class Inner; static int cnt = 5; int v = 3; endclass\n"
+                 "endclass\n"
+                 "class PBase #(int N = 1);\n"
+                 "  class Inner;\n"
+                 "    static int cnt;\n"
+                 "    function int get(); return N; endfunction\n"
+                 "  endclass\n"
+                 "endclass\n"
+                 "class O #(int P = 1) extends Base; endclass\n"
+                 "class Q #(int P = 4) extends PBase #(P); endclass\n"
+                 "module t;\n"
+                 "  O#(2)::Inner h = new;\n"
+                 "  Q#(2)::Inner a;\n"
+                 "  Q#(3)::Inner b;\n"
+                 "  Q#()::Inner c;\n"
+                 "  initial begin\n"
+                 "    O#(2)::Inner::cnt = 6;\n"
+                 "    $display(\"%0d %0d %0d\", h.v, Base::Inner::cnt,\n"
+                 "             O#(3)::Inner::cnt);\n"
+                 "    a = new; b = new; c = new;\n"
+                 "    $display(\"%0d %0d %0d\", a.get(), b.get(), c.get());\n"
+                 "    Q#(2)::Inner::cnt = 7;\n"
+                 "    $display(\"%0d %0d\", PBase#(2)::Inner::cnt,\n"
+                 "             Q#(3)::Inner::cnt);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "3 6 6\n2 3 4\n7 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassScopeResolutionSim, AnUnimportedClassNamesTheClassInItsBase) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package p;\n"
+          "  class PBase;\n"
+          "    class Inner;\n"
+          "      static int cnt = 5;\n"
+          "      int v = 3;\n"
+          "      class Deep; int w = 7; endclass\n"
+          "    endclass\n"
+          "  endclass\n"
+          "  class PDerived extends PBase; endclass\n"
+          "  PDerived::Inner pv;\n"
+          "  function automatic int inside_p();\n"
+          "    PDerived::Inner x = new;\n"
+          "    return x.v + 10;\n"
+          "  endfunction\n"
+          "endpackage\n"
+          "p::PDerived::Inner uv;\n"
+          "module t;\n"
+          "  p::PDerived::Inner a;\n"
+          "  p::PDerived::Inner::Deep d;\n"
+          "  initial begin\n"
+          "    p::PDerived::Inner x;\n"
+          "    p::pv = new; uv = new; a = new; d = new; x = new;\n"
+          "    x.v = 6;\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", p::pv.v, uv.v, a.v, d.w,\n"
+          "             x.v);\n"
+          "    p::PDerived::Inner::cnt = 8;\n"
+          "    $display(\"%0d %0d\", p::inside_p(), p::PBase::Inner::cnt);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "3 3 3 7 6\n13 8\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassScopeResolutionSim, AnImportedClassNamesTheClassInItsBase) {
+  for (const char* const kImport : {"p::*", "p::PDerived"}) {
+    SimFixture f;
+    EXPECT_EQ(
+        RunCapture(std::format("package p;\n"
+                               "  class PBase;\n"
+                               "    class Inner;\n"
+                               "      static int cnt = 5;\n"
+                               "      int v = 3;\n"
+                               "    endclass\n"
+                               "  endclass\n"
+                               "  class PDerived extends PBase; endclass\n"
+                               "endpackage\n"
+                               "module t;\n"
+                               "  import {};\n"
+                               "  PDerived::Inner h;\n"
+                               "  initial begin\n"
+                               "    h = new;\n"
+                               "    PDerived::Inner::cnt = 8;\n"
+                               "    $display(\"%0d %0d\", h.v,\n"
+                               "             p::PBase::Inner::cnt);\n"
+                               "  end\n"
+                               "endmodule\n",
+                               kImport),
+                   f),
+        "3 8\n")
+        << kImport;
+    EXPECT_FALSE(f.diag.HasErrors()) << kImport;
+  }
+}
+
+TEST(ClassScopeResolutionSim, LikeNamedClassesEachNameTheirOwnInnerClass) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package p;\n"
+                 "  class Base; class Inner; static int cnt = 7; endclass\n"
+                 "  endclass\n"
+                 "  class Derived extends Base; endclass\n"
+                 "endpackage\n"
+                 "module t;\n"
+                 "  class Base; class Inner; static int cnt = 5; endclass\n"
+                 "  endclass\n"
+                 "  class Derived extends Base; endclass\n"
+                 "  initial begin\n"
+                 "    $display(\"%0d %0d\", p::Derived::Inner::cnt,\n"
+                 "             Derived::Inner::cnt);\n"
+                 "    p::Derived::Inner::cnt = 8;\n"
+                 "    Derived::Inner::cnt = 6;\n"
+                 "    $display(\"%0d %0d\", p::Base::Inner::cnt,\n"
+                 "             Base::Inner::cnt);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "7 5\n8 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassScopeResolutionSim, ATypeOfASubclassHidesTheBasesNestedClass) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "class Base;\n"
+                "  class Inner; static int s = 5; int v = 3; int o = 1; "
+                "endclass\n"
+                "endclass\n"
+                "class Own extends Base;\n"
+                "  class Inner; static int s = 6; int v = 4; endclass\n"
+                "endclass\n"
+                "class Last extends Own; endclass\n"
+                "class Other; static int s = 7; int o = 8; endclass\n"
+                "class Another; int o = 9; endclass\n"
+                "class Renamed extends Base; typedef Other Inner; endclass\n"
+                "class Narrow extends Base; typedef byte Inner; endclass\n"
+                "class Given #(type Inner = Other) extends Base;\n"
+                "  Inner p;\n"
+                "  function new(); p = new; endfunction\n"
+                "endclass\n"
+                "module t;\n"
+                "  Own::Inner o = new;\n"
+                "  Last::Inner q = new;\n"
+                "  Narrow::Inner n;\n"
+                "  Given g = new;\n"
+                "  Given#(Another) k = new;\n"
+                "  initial begin\n"
+                "    $display(\"%0d %0d\", o.v, q.v);\n"
+                "    $display(\"%0d %0d %0d\", Own::Inner::s, Last::Inner::s,\n"
+                "             Renamed::Inner::s);\n"
+                "    $display(\"%0d %0d %0d\", $bits(n), g.p.o, k.p.o);\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "4 4\n6 6 7\n8 8 9\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassScopeResolutionSim, AClassExtendingItsContainerInheritsItself) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class Outer;\n"
+                 "  int v = 2;\n"
+                 "  class Inner extends Outer; static int n = 4; endclass\n"
+                 "endclass\n"
+                 "class A;\n"
+                 "  class B extends A; endclass\n"
+                 "  class C extends A;\n"
+                 "    int z;\n"
+                 "    class Deep; int w = 6; endclass\n"
+                 "  endclass\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  Outer::Inner::Inner i = new;\n"
+                 "  A::B::C::Deep d = new;\n"
+                 "  initial begin\n"
+                 "    Outer::Inner::Inner::n = 9;\n"
+                 "    $display(\"%0d %0d %0d\", i.v, Outer::Inner::n, d.w);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "2 9 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassScopeResolutionSim, ANettypeResolvesThroughAnInheritedClass) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class Base;\n"
+                       "  class Inner;\n"
+                       "    static function int res(input int d[]);\n"
+                       "      res = 0;\n"
+                       "      foreach (d[i]) res += d[i];\n"
+                       "    endfunction\n"
+                       "  endclass\n"
+                       "endclass\n"
+                       "class Derived extends Base; endclass\n"
+                       "module t;\n"
+                       "  nettype int summed with Derived::Inner::res;\n"
+                       "  summed w;\n"
+                       "  assign w = 3;\n"
+                       "  assign w = 4;\n"
+                       "  initial #1 $display(\"%0d\", w);\n"
+                       "endmodule\n",
+                       f),
+            "7\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 

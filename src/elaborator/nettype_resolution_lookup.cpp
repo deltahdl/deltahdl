@@ -81,9 +81,9 @@ std::vector<std::string_view> ScopeNames(const DataType& scope) {
 
 const ClassDecl* NestedClassAlong(const ClassDecl* cls,
                                   const std::vector<std::string_view>& names,
-                                  size_t next) {
+                                  size_t next, const CompilationUnit* unit) {
   for (; cls != nullptr && next < names.size(); ++next) {
-    cls = FindNestedClass(cls, names[next]);
+    cls = NestedClassInHierarchy(cls, names[next], unit);
   }
   return cls;
 }
@@ -92,14 +92,15 @@ const ClassDecl* NettypeScopeChainClass(
     const std::vector<std::string_view>& names, const CompilationUnit* unit,
     const TypedefMap& typedefs) {
   if (names[0] == "$unit") {
-    return NestedClassAlong(UnitScopeClass(names[1], unit, typedefs), names, 2);
+    return NestedClassAlong(UnitScopeClass(names[1], unit, typedefs), names, 2,
+                            unit);
   }
   if (const ClassDecl* in_package =
           FindClassInPackage(names[0], names[1], unit)) {
-    return NestedClassAlong(in_package, names, 2);
+    return NestedClassAlong(in_package, names, 2, unit);
   }
-  return NestedClassAlong(NettypeScopeClass(names[0], unit, typedefs), names,
-                          1);
+  return NestedClassAlong(NettypeScopeClass(names[0], unit, typedefs), names, 1,
+                          unit);
 }
 
 NettypeResolutionTarget BareResolutionTarget(const ModuleItem* item,

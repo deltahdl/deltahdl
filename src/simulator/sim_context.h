@@ -391,6 +391,8 @@ class SimContext : public DeclaredNameTables,
 
   void RegisterClassType(std::string_view name, ClassTypeInfo* info);
   ClassTypeInfo* FindClassType(std::string_view name) const;
+  ClassTypeInfo* NestedClassType(const ClassTypeInfo* cls,
+                                 std::string_view name) const;
   const ClassTypeInfo* MethodClass(const ModuleItem* method) const;
   std::string SetClassInstanceScope(std::string scope);
   const std::string& ClassInstanceScope() const { return class_scope_; }

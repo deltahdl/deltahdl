@@ -494,4 +494,78 @@ TEST(ClassScopeResolutionElaboration,
   }
 }
 
+TEST(ClassScopeResolutionElaboration, AnInheritedClassIsNoPackedMember) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class Base; class Inner; endclass endclass\n"
+      "class Derived extends Base; endclass\n"
+      "module m;\n"
+      "  class MDerived extends Base; endclass\n"
+      "  struct packed { Derived::Inner h; bit b; } s1;\n"
+      "  struct packed { MDerived::Inner h; bit b; } s2;\n"
+      "endmodule\n",
+      f);
+  for (const uint32_t kLine : {5u, 6u}) {
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(),
+                      "type of member 'h' is not allowed in a packed structure",
+                      kLine, "7.2.1"))
+        << kLine;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(ClassScopeResolutionElaboration, AnInheritedClassIsAReferentType) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class Base; class Inner; endclass endclass\n"
+      "class Derived extends Base; endclass\n"
+      "class Holder; weak_reference #(Derived::Inner) w; endclass\n"
+      "module m;\n"
+      "  class MDerived extends Base; endclass\n"
+      "  weak_reference #(Derived::Inner) a;\n"
+      "  weak_reference #(MDerived::Inner) b;\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
+}
+
+TEST(ClassScopeResolutionElaboration, AnInheritedClassNeedsItsParameters) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class Base; class Needy #(int c); endclass endclass\n"
+      "class Derived extends Base; endclass\n"
+      "module m;\n"
+      "  initial begin\n"
+      "    Derived::Needy unset;\n"
+      "    Derived::Needy#(2) given;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "parameterized class 'Needy' has no default "
+                            "specialization; parameter 'c' has no default "
+                            "value",
+                            5, "8.25"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(ClassScopeResolutionElaboration, AnInheritedClassIndexesAnArray) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class Base; class Inner; endclass endclass\n"
+      "class Derived extends Base; endclass\n"
+      "typedef Derived alias_t;\n"
+      "module m;\n"
+      "  class H; int a [Derived::Inner]; int b [alias_t::Inner]; endclass\n"
+      "  int a [Derived::Inner];\n"
+      "  int b [alias_t::Inner];\n"
+      "  H h = new;\n"
+      "  int n;\n"
+      "  initial n = a.num() + b.num() + h.a.num() + h.b.num();\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
+}
+
 }  // namespace

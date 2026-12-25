@@ -194,9 +194,8 @@ class SpecializationWalk {
     const ClassDecl* in_package =
         FindClassInPackage(named.scope_name, named.type_name, &unit_);
     if (in_package != nullptr) return in_package;
-    const ClassDecl* enclosing = FindClassDecl(named.scope_name, &unit_);
-    return enclosing == nullptr ? nullptr
-                                : FindNestedClass(enclosing, named.type_name);
+    return NestedClassInHierarchy(FindClassDecl(named.scope_name, &unit_),
+                                  named.type_name, &unit_);
   }
 
   void Judge(const ClassDecl* cls, const WrittenArguments& args,

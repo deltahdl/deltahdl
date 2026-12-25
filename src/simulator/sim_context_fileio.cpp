@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "common/arena.h"
+#include "elaborator/elaborator_class_lookup.h"
 #include "simulator/class_object.h"
 #include "simulator/net.h"
 #include "simulator/process.h"
@@ -470,12 +471,24 @@ static ClassTypeInfo* ClassUnder(
 static ClassTypeInfo* NestedClassOf(
     const std::unordered_map<std::string_view, ClassTypeInfo*>& table,
     const ClassTypeInfo& base, std::string_view name) {
-  std::string key = std::string(base.name) + "::" + std::string(name);
-  if (!base.instance_scope.empty()) {
-    key = std::string(base.instance_scope) + "::" + key;
+  const std::string kKey = std::string(base.name) + "::" + std::string(name);
+  for (const std::string_view kScope : {base.package, base.instance_scope}) {
+    if (ClassTypeInfo* nested = ClassUnder(table, kScope, kKey)) return nested;
   }
-  const auto kFound = table.find(key);
+  const auto kFound = table.find(kKey);
   return kFound == table.end() ? nullptr : kFound->second;
+}
+
+static ClassTypeInfo* NestedClassAlongBases(
+    const std::unordered_map<std::string_view, ClassTypeInfo*>& table,
+    const ClassTypeInfo* cls, std::string_view name) {
+  const std::string_view kDeclared = name.substr(0, name.find('#'));
+  for (; cls != nullptr && cls->decl != nullptr; cls = cls->parent) {
+    ClassTypeInfo* nested = NestedClassOf(table, *cls, name);
+    if (nested != nullptr || DeclaresTypeName(*cls->decl, kDeclared))
+      return nested;
+  }
+  return nullptr;
 }
 
 void SimContext::RegisterClassType(std::string_view name, ClassTypeInfo* info) {
@@ -515,12 +528,8 @@ static ClassTypeInfo* NestedClassInScopes(
     const ClassTypeInfo* method_class, std::string_view name) {
   for (const ClassTypeInfo* scope = method_class; scope != nullptr;
        scope = scope->enclosing) {
-    for (const ClassTypeInfo* base = scope; base != nullptr;
-         base = base->parent) {
-      if (ClassTypeInfo* nested = NestedClassOf(table, *base, name)) {
-        return nested;
-      }
-    }
+    if (ClassTypeInfo* nested = NestedClassAlongBases(table, scope, name))
+      return nested;
   }
   return nullptr;
 }
@@ -545,8 +554,20 @@ ClassTypeInfo* SimContext::FindClassType(std::string_view name) const {
     return nested;
   }
   const Scope* frame = PackageFrame();
-  return frame != nullptr ? ClassUnder(class_types_, frame->package, name)
-                          : nullptr;
+  ClassTypeInfo* packaged = frame != nullptr
+                                ? ClassUnder(class_types_, frame->package, name)
+                                : nullptr;
+  const std::size_t kSeparator = name.rfind("::");
+  if (packaged != nullptr || kSeparator == std::string_view::npos)
+    return packaged;
+  return NestedClassAlongBases(class_types_,
+                               FindClassType(name.substr(0, kSeparator)),
+                               name.substr(kSeparator + 2));
+}
+
+ClassTypeInfo* SimContext::NestedClassType(const ClassTypeInfo* cls,
+                                           std::string_view name) const {
+  return NestedClassAlongBases(class_types_, cls, name);
 }
 
 std::vector<ClassTypeInfo*> SimContext::RegisteredClassTypes(bool all) const {

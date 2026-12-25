@@ -20,6 +20,7 @@
 #include "elaborator/checker_instance_binding.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
+#include "elaborator/elaborator_class_lookup.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_node_attributes.h"
@@ -364,7 +365,7 @@ void Elaborator::ElaborateModuleClassDecl(ModuleItem* item, RtlirModule* mod) {
   RecordClassDecl(item, mod, class_names_, parameterized_class_names_);
   typedefs_.erase(item->name);
   td_array_dims_.erase(item->name);
-  RecordNestedClassNames(*item->class_decl, item->class_decl->name,
+  RecordNestedClassNames(*item->class_decl, item->class_decl->name, unit_,
                          class_names_, arena_);
   module_classes_[item->class_decl->name] = item->class_decl;
   if (!gen_block_path_.empty()) {

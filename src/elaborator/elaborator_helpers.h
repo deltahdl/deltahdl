@@ -38,10 +38,6 @@ struct TypeShapeTables;
 struct ResolvedAttribute;
 enum class RtlirProcessKind : uint8_t;
 
-void RecordNestedClassNames(const ClassDecl& cls, std::string_view scope,
-                            std::unordered_set<std::string_view>& class_names,
-                            Arena& arena);
-
 struct InstantiatedCell {
   std::string_view name;
   SourceLoc loc;

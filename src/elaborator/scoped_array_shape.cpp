@@ -14,6 +14,7 @@
 #include "elaborator/aggregate_shape.h"
 #include "elaborator/class_member_names.h"
 #include "elaborator/elaborator_call_targets_internal.h"
+#include "elaborator/elaborator_class_lookup.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/queue_dim.h"
 #include "elaborator/return_value_fit.h"
@@ -469,12 +470,12 @@ bool NamesAType(const DataType& type, const TypeSite& site,
       return true;
     }
     const ClassDecl* owner = ClassOfPrefix(scope.unit, site, type);
+    if (NestedClassInHierarchy(owner, type.type_name, &scope.unit) != nullptr)
+      return true;
     return owner != nullptr &&
            std::ranges::any_of(owner->members, [&](const ClassMember* m) {
-             return (m->kind == ClassMemberKind::kTypedef &&
-                     m->name == type.type_name) ||
-                    (m->nested_class != nullptr &&
-                     m->nested_class->name == type.type_name);
+             return m->kind == ClassMemberKind::kTypedef &&
+                    m->name == type.type_name;
            });
   }
   return scope.local_types.contains(type.type_name) ||

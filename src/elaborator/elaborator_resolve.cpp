@@ -19,6 +19,7 @@
 #include "elaborator/dollar_contexts.h"
 #include "elaborator/dollar_parameter_values.h"
 #include "elaborator/elaborator.h"
+#include "elaborator/elaborator_class_lookup.h"
 #include "elaborator/elaborator_data.h"
 #include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_helpers.h"
@@ -448,22 +449,6 @@ static void RegisterUnitScopedType(
   }
 }
 
-}  // namespace
-
-void RecordNestedClassNames(const ClassDecl& cls, std::string_view scope,
-                            std::unordered_set<std::string_view>& class_names,
-                            Arena& arena) {
-  for (const ClassMember* member : cls.members) {
-    if (member->kind != ClassMemberKind::kClassDecl) continue;
-    std::string_view key = *arena.Create<std::string>(
-        std::string(scope) + "::" + std::string(member->nested_class->name));
-    class_names.insert(key);
-    RecordNestedClassNames(*member->nested_class, key, class_names, arena);
-  }
-}
-
-namespace {
-
 static void RegisterScopedClassNames(
     const CompilationUnit* unit,
     std::unordered_set<std::string_view>& class_names, Arena& arena) {
@@ -477,13 +462,13 @@ static void RegisterScopedClassNames(
     for (const auto* item : pkg->items) {
       if (item->kind != ModuleItemKind::kClassDecl) continue;
       RecordNestedClassNames(*item->class_decl,
-                             record(pkg->name, item->class_decl->name),
+                             record(pkg->name, item->class_decl->name), unit,
                              class_names, arena);
     }
   }
   for (const auto* cls : unit->classes) {
     record("$unit", cls->name);
-    RecordNestedClassNames(*cls, cls->name, class_names, arena);
+    RecordNestedClassNames(*cls, cls->name, unit, class_names, arena);
   }
 }
 

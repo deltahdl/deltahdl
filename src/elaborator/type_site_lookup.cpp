@@ -4,6 +4,7 @@
 #include <string_view>
 #include <vector>
 
+#include "elaborator/elaborator_class_lookup.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
 #include "parser/ast_module.h"
@@ -137,14 +138,7 @@ const ClassDecl* ScopedClass(const CompilationUnit& unit, const TypeSite& site,
   const FoundItem kInPackage =
       PackageItem(unit, scope_name, ModuleItemKind::kClassDecl, name);
   if (kInPackage.item != nullptr) return kInPackage.item->class_decl;
-  const ClassDecl* outer = ClassIn(unit, site, scope_name);
-  if (outer == nullptr) return nullptr;
-  for (const ClassMember* member : outer->members) {
-    if (member->nested_class != nullptr && member->nested_class->name == name) {
-      return member->nested_class;
-    }
-  }
-  return nullptr;
+  return NestedClassInHierarchy(ClassIn(unit, site, scope_name), name, &unit);
 }
 
 const ClassDecl* BaseClassIn(const CompilationUnit& unit, const TypeSite& site,

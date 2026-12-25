@@ -113,9 +113,8 @@ class AncestryWalk {
     const ClassDecl& cls = *levels_[kLast].cls;
     if (const Actual* outer = ParameterAt(kLast, cls.base_class_scope)) {
       const ClassDecl* scope = ClassGivenBy(*outer).cls;
-      return {
-          scope == nullptr ? nullptr : FindNestedClass(scope, cls.base_class),
-          &cls.base_class_type_params, kLast};
+      return {NestedClassInHierarchy(scope, cls.base_class, tables_.unit),
+              &cls.base_class_type_params, kLast};
     }
     const Actual* given = cls.base_class_scope.empty()
                               ? ParameterAt(kLast, cls.base_class)

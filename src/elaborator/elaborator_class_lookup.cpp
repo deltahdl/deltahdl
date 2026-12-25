@@ -1,9 +1,14 @@
 #include "elaborator/elaborator_class_lookup.h"
 
+#include <algorithm>
 #include <cstddef>
+#include <format>
+#include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
+#include "common/arena.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_class.h"
@@ -64,6 +69,81 @@ const ClassDecl* FindNestedClass(const ClassDecl* cls, std::string_view name) {
   return nullptr;
 }
 
+bool DeclaresTypeName(const ClassDecl& cls, std::string_view name) {
+  return cls.type_param_names.contains(name) ||
+         std::ranges::any_of(cls.members, [name](const ClassMember* m) {
+           return m->name == name && (m->kind == ClassMemberKind::kClassDecl ||
+                                      m->kind == ClassMemberKind::kTypedef);
+         });
+}
+
+const ClassDecl* NestedClassInHierarchy(const ClassDecl* cls,
+                                        std::string_view name,
+                                        const CompilationUnit* unit) {
+  const ClassDecl* holder = cls;
+  while (holder != nullptr && !DeclaresTypeName(*holder, name))
+    holder = FindBaseClass(holder, unit);
+  return holder == nullptr ? nullptr : FindNestedClass(holder, name);
+}
+
+namespace {
+
+class NestedClassNames {
+ public:
+  NestedClassNames(const CompilationUnit* unit,
+                   std::unordered_set<std::string_view>& names, Arena& arena)
+      : unit_(unit), names_(names), arena_(arena) {}
+
+  void Under(const ClassDecl* cls, std::string_view scope) {
+    for (const ClassDecl* holder = cls; holder != nullptr;
+         holder = FindBaseClass(holder, unit_)) {
+      const bool kGoesRound = std::ranges::contains(open_, holder);
+      open_.push_back(holder);
+      for (const ClassMember* m : holder->members) {
+        if (m->kind != ClassMemberKind::kClassDecl ||
+            NestedClassInHierarchy(cls, m->name, unit_) != m->nested_class)
+          continue;
+        const std::string_view kKey = Record(scope, m->name);
+        if (kGoesRound) {
+          DeclaredUnder(*m->nested_class, kKey);
+        } else {
+          Under(m->nested_class, kKey);
+        }
+      }
+      open_.pop_back();
+    }
+  }
+
+ private:
+  std::string_view Record(std::string_view scope, std::string_view name) {
+    const std::string_view kKey =
+        *arena_.Create<std::string>(std::format("{}::{}", scope, name));
+    names_.insert(kKey);
+    return kKey;
+  }
+
+  void DeclaredUnder(const ClassDecl& cls, std::string_view scope) {
+    for (const ClassMember* m : cls.members) {
+      if (m->kind == ClassMemberKind::kClassDecl)
+        DeclaredUnder(*m->nested_class, Record(scope, m->name));
+    }
+  }
+
+  const CompilationUnit* unit_;
+  std::unordered_set<std::string_view>& names_;
+  Arena& arena_;
+  std::vector<const ClassDecl*> open_;
+};
+
+}  // namespace
+
+void RecordNestedClassNames(const ClassDecl& cls, std::string_view scope,
+                            const CompilationUnit* unit,
+                            std::unordered_set<std::string_view>& class_names,
+                            Arena& arena) {
+  NestedClassNames(unit, class_names, arena).Under(&cls, scope);
+}
+
 static std::vector<std::string_view> ScopeChainNames(const Expr* prefix) {
   std::vector<std::string_view> names;
   const Expr* e = prefix;
@@ -92,16 +172,18 @@ std::vector<const ClassDecl*> ClassChainOfScopePrefix(
   for (; cls; ++next) {
     chain.push_back(cls);
     if (next == kNames.size()) return chain;
-    cls = FindNestedClass(cls, kNames[next]);
+    cls = NestedClassInHierarchy(cls, kNames[next], unit);
   }
   return {};
 }
 
 static const ClassDecl* ClassAmongEnclosing(
-    std::string_view name, const std::vector<const ClassDecl*>& chain) {
+    std::string_view name, const std::vector<const ClassDecl*>& chain,
+    const CompilationUnit* unit) {
   for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
     if ((*it)->name == name) return *it;
-    if (const ClassDecl* nested = FindNestedClass(*it, name)) return nested;
+    if (const ClassDecl* nested = NestedClassInHierarchy(*it, name, unit))
+      return nested;
   }
   return nullptr;
 }
@@ -117,7 +199,7 @@ static const ClassDecl* ClassAlongNames(
     const std::vector<std::string_view>& names,
     const std::vector<const ClassDecl*>& chain, const CompilationUnit* unit) {
   size_t next = 1;
-  const ClassDecl* cls = ClassAmongEnclosing(names[0], chain);
+  const ClassDecl* cls = ClassAmongEnclosing(names[0], chain, unit);
   if (cls == nullptr && names.size() > 1) {
     cls = names[0] == "$unit" ? FindClassDecl(names[1], unit)
                               : FindClassInPackage(names[0], names[1], unit);
@@ -125,7 +207,7 @@ static const ClassDecl* ClassAlongNames(
   }
   if (cls == nullptr) cls = FindClassDecl(names[0], unit);
   for (; cls != nullptr && next < names.size(); ++next) {
-    cls = FindNestedClass(cls, names[next]);
+    cls = NestedClassInHierarchy(cls, names[next], unit);
   }
   return cls;
 }

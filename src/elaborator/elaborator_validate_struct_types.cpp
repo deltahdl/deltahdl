@@ -461,13 +461,11 @@ std::vector<const ClassDecl*> AllClassDecls(const CompilationUnit* unit) {
 
 static std::string_view NestedMemberKey(const ClassDecl* outer,
                                         std::string_view member,
-                                        std::string key, Arena& arena) {
-  if (outer == nullptr) return {};
-  for (const auto* m : outer->members) {
-    if (m->kind == ClassMemberKind::kClassDecl && m->name == member)
-      return *arena.Create<std::string>(std::move(key));
-  }
-  return {};
+                                        std::string key,
+                                        const CompilationUnit* unit,
+                                        Arena& arena) {
+  if (NestedClassInHierarchy(outer, member, unit) == nullptr) return {};
+  return *arena.Create<std::string>(std::move(key));
 }
 
 std::string_view NestedClassKey(const DataType& dtype,
@@ -475,11 +473,11 @@ std::string_view NestedClassKey(const DataType& dtype,
   if (dtype.kind != DataTypeKind::kNamed || dtype.scope_name.empty()) return {};
   std::string_view key = NestedMemberKey(
       FindClassDecl(dtype.scope_name, unit), dtype.type_name,
-      std::string(dtype.scope_name) + "::" + std::string(dtype.type_name),
+      std::string(dtype.scope_name) + "::" + std::string(dtype.type_name), unit,
       arena);
   if (!key.empty() || OuterScopePrefixes(dtype).empty()) return key;
   return NestedMemberKey(ClassOfChainedScope(dtype, unit), dtype.type_name,
-                         TypeChainKey(dtype), arena);
+                         TypeChainKey(dtype), unit, arena);
 }
 
 std::string_view PackageClassKey(const DataType& dtype,

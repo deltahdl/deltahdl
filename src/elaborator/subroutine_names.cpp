@@ -815,7 +815,8 @@ const ClassDecl* SubroutineNames::ClassNamed(std::string_view name,
                                              const TypeSite& site) const {
   if (const ClassDecl* visible = ClassIn(unit_, site, name)) return visible;
   for (const ClassDecl* enclosing : scope_.classes) {
-    if (const ClassDecl* nested = FindNestedClass(enclosing, name)) {
+    if (const ClassDecl* nested =
+            NestedClassInHierarchy(enclosing, name, &unit_)) {
       return nested;
     }
   }

@@ -14,6 +14,7 @@
 #include "common/types.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/design_scopes.h"
+#include "elaborator/elaborator_class_lookup.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
 #include "elaborator/type_eval.h"
@@ -876,36 +877,43 @@ static const ClassDecl* ClassDeclIn(const std::vector<ModuleItem*>& items,
   return nullptr;
 }
 
-static const ClassDecl* OuterClassDecl(const RtlirDesign* design,
-                                       const DataType& type,
-                                       std::string_view package) {
-  if (type.outer_scope_names.size() > 1) return nullptr;
+namespace {
+
+struct OuterClass {
+  const ClassDecl* decl = nullptr;
+  std::string_view package;
+};
+
+}  // namespace
+
+static OuterClass OuterClassOf(const RtlirDesign* design, const DataType& type,
+                               std::string_view package) {
+  if (type.outer_scope_names.size() > 1) return {};
   std::string_view in =
       type.outer_scope_names.empty() ? package : type.outer_scope_names.front();
   for (const PackageDecl* pkg : design->packages) {
     if (pkg->name != in) continue;
     if (const ClassDecl* cls = ClassDeclIn(pkg->items, type.scope_name))
-      return cls;
+      return {.decl = cls, .package = pkg->name};
   }
-  if (!type.outer_scope_names.empty()) return nullptr;
+  if (!type.outer_scope_names.empty()) return {};
   for (const ClassDecl* cls : design->cu_class_decls) {
-    if (cls->name == type.scope_name) return cls;
+    if (cls->name == type.scope_name) return {.decl = cls, .package = {}};
   }
-  return nullptr;
+  return {};
 }
 
 std::string NestedClassKeyOf(const RtlirDesign* design, const DataType& type,
                              std::string_view package) {
   if (type.kind != DataTypeKind::kNamed || type.scope_name.empty()) return {};
-  const ClassDecl* outer = OuterClassDecl(design, type, package);
-  if (outer == nullptr) return {};
-  for (const ClassMember* member : outer->members) {
-    if (member->kind == ClassMemberKind::kClassDecl &&
-        member->nested_class != nullptr &&
-        member->nested_class->name == type.type_name)
-      return std::string(type.scope_name) + "::" + std::string(type.type_name);
-  }
-  return {};
+  const OuterClass kOuter = OuterClassOf(design, type, package);
+  if (NestedClassInHierarchy(kOuter.decl, type.type_name,
+                             design->compilation_unit) == nullptr)
+    return {};
+  std::string key(kOuter.package);
+  if (!key.empty()) key += "::";
+  key.append(type.scope_name).append("::").append(type.type_name);
+  return key;
 }
 
 static std::string UnitClassKey(const RtlirDesign* design,
