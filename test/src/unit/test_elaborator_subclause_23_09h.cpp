@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string>
 
 #include "elaborator/rtlir.h"
@@ -145,6 +146,51 @@ TEST(GenerateBlockConstant, ATypeReferenceInTheBlockReadsIt) {
     EXPECT_EQ(ParamValue(design, "R"), 1);
     EXPECT_EQ(ParamValue(design, "B"), 3);
   }
+}
+
+TEST(NettypeOfAnotherModule, ItsNameIsNoValueHere) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module c;\n"
+      "  nettype logic nt;\n"
+      "  nt w;\n"
+      "endmodule\n"
+      "module d;\n"
+      "  logic z;\n"
+      "  assign z = nt;\n"
+      "endmodule\n"
+      "module t;\n"
+      "  logic x, y;\n"
+      "  c i ();\n"
+      "  d j ();\n"
+      "  assign x = nt;\n"
+      "  initial y = nt;\n"
+      "endmodule\n",
+      f, "t");
+  for (uint32_t line : {7U, 13U, 14U}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "reference to unresolved identifier 'nt'", line,
+                              "23.9"))
+        << line;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 3u);
+}
+
+TEST(NettypeOfAnotherModule, AVariableOfItsNameIsRead) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module c;\n"
+      "  nettype logic nt;\n"
+      "  nt w;\n"
+      "endmodule\n"
+      "module t;\n"
+      "  logic nt, x, y;\n"
+      "  c i ();\n"
+      "  assign x = nt;\n"
+      "  initial y = nt;\n"
+      "endmodule\n",
+      f, "t");
+  EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
 }
 
 }  // namespace

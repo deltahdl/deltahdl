@@ -604,7 +604,7 @@ bool IsKnownScopeBase(std::string_view n,
 bool Elaborator::IsDeclaredNameForRhs(std::string_view name) const {
   return var_types_.count(name) != 0 || sequence_names_.count(name) != 0 ||
          IsNameInModuleScope(name) || typedefs_.count(name) != 0 ||
-         nettype_names_.count(name) != 0 || cu_scope_names_.count(name) != 0;
+         cu_scope_names_.count(name) != 0;
 }
 
 static std::unordered_set<std::string_view> ExplicitlyImportedNames(
