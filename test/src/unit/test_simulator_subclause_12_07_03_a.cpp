@@ -854,6 +854,58 @@ TEST(LoopStatementSim, ForeachVisitsTheQueuesAnAssociativeArrayHolds) {
   EXPECT_EQ(out, "9 0 1 1\n");
 }
 
+TEST(LoopStatementSim, ForeachWalksTheBitsOfAnElementAStructuresArrayHolds) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "typedef logic [1:3] up_t;\n"
+          "typedef logic signed [4:1] n_t;\n"
+          "typedef struct {\n"
+          "  logic [2:1] q [$];\n"
+          "  up_t d [];\n"
+          "  logic [1:0][2:1] a [int];\n"
+          "  n_t [2:1] g [$];\n"
+          "} s_t;\n"
+          "class C;\n"
+          "  s_t s;\n"
+          "endclass\n"
+          "module t;\n"
+          "  s_t s;\n"
+          "  C h = new;\n"
+          "  function automatic string walk();\n"
+          "    string r = \"\";\n"
+          "    foreach (s.q[i, b])\n"
+          "      r = {r, $sformatf(\"%0d%0d:%b \", i, b, s.q[i][b])};\n"
+          "    foreach (h.s.d[i, b])\n"
+          "      r = {r, $sformatf(\"%0d%0d:%b \", i, b, h.s.d[i][b])};\n"
+          "    foreach (h.s.a[k, j, b])\n"
+          "      r = {r, $sformatf(\"%0d%0d%0d:%b \", k, j, b,\n"
+          "                        h.s.a[k][j][b])};\n"
+          "    return r;\n"
+          "  endfunction\n"
+          "  initial begin\n"
+          "    foreach (s.q[i, b]) $write(\"never \");\n"
+          "    s.q.push_back(2'b10);\n"
+          "    s.d = new[1]; s.d[0] = 3'b011;\n"
+          "    s.a[5] = 4'b0110;\n"
+          "    s.g.push_back(8'h92);\n"
+          "    h.s = s;\n"
+          "    foreach (h.s.q[i, b]) $write(\"%0d%0d:%b \", i, b, "
+          "h.s.q[i][b]);\n"
+          "    foreach (s.d[i, b]) $write(\"%0d%0d:%b \", i, b, s.d[i][b]);\n"
+          "    foreach (s.a[k, j, b])\n"
+          "      $write(\"%0d%0d%0d:%b \", k, j, b, s.a[k][j][b]);\n"
+          "    foreach (s.g[i, j]) $write(\"%0d%0d:%0d \", i, j, s.g[i][j]);\n"
+          "    $display(\"\");\n"
+          "    $display(\"%s\", walk());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "02:1 01:0 01:0 02:1 03:1 512:0 511:1 502:1 501:0 02:-7 01:2 \n"
+      "02:1 01:0 01:0 02:1 03:1 512:0 511:1 502:1 501:0 \n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(LoopStatementSim, ForeachWalksTheBitsOfAnElementAnArrayPropertyHolds) {
   SimFixture f;
   EXPECT_EQ(

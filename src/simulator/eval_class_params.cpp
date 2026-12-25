@@ -661,6 +661,7 @@ static void BindParamAssocLocal(const BoundParam& param,
   const DataType& type = ClassDeclaredType(*param.type, sized, ctx);
   RecordAssocElementType(aa, AssocConstantKindOf(type, ctx),
                          ctx.FindStructType(prop.type_name));
+  ShapePackedElements(&type, aa, ctx, arena);
   InitAssocFromDeclInit(prop.init_expr, aa, ctx, arena);
 }
 

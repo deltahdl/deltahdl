@@ -294,7 +294,6 @@ const QueueObject* ForeachFixedElementQueue(const ForeachElementLevels& levels,
 
 ForeachPackedTail ForeachPackedTailOf(const ForeachLevelVars& levels) {
   ForeachPackedTail tail;
-  if (levels.shape == nullptr) return tail;
   std::vector<ForeachDim> all;
   AppendPackedDims(*levels.shape, all);
   for (size_t k = 0; k < levels.vars.size() && k < all.size(); ++k) {

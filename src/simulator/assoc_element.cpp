@@ -16,7 +16,6 @@
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_string.h"
 #include "simulator/evaluation.h"
-#include "simulator/lowerer_register.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
@@ -231,18 +230,11 @@ bool TryWriteAssocElementBits(const Expr* lhs, const Logic4Vec& rhs_val,
   Variable elem;
   elem.value = *entry;
   elem.is_4state = aa->is_4state;
+  elem.is_signed = aa->is_signed;
   elem.is_string = aa->element_kind == ElementKind::kString;
-  const Variable* decl = aa->element_shape;
-  if (decl != nullptr) {
-    elem.is_4state = decl->is_4state;
-    elem.is_signed = decl->is_signed;
-    elem.packed_elem_width = decl->packed_elem_width;
-    elem.has_packed_range = decl->has_packed_range;
-    elem.packed_range = decl->packed_range;
-  } else {
-    RecordPackedRange(ClassPropertyTypeOfRoot(lhs->base->base, ctx), &elem, ctx,
-                      arena);
-  }
+  elem.packed_elem_width = aa->element_shape->packed_elem_width;
+  elem.has_packed_range = aa->element_shape->has_packed_range;
+  elem.packed_range = aa->element_shape->packed_range;
   WriteElementPart(elem, lhs, rhs_val, ctx, arena);
   *entry = elem.value;
   AnnounceAssocChange({.base = lhs->base->base, .array = aa, .owner = owner},

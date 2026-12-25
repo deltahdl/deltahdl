@@ -137,6 +137,23 @@ static void RecordPackedDims(const StructMember& m, StructFieldInfo& fi,
   fi.packed_dims = std::move(dims);
 }
 
+static void ShapeHeldElements(StructFieldInfo& fi, Arena& arena) {
+  if (!fi.is_dynamic && !fi.is_assoc) return;
+  auto* shape = arena.Create<Variable>();
+  shape->value = MakeLogic4Vec(arena, fi.dyn_elem_width);
+  shape->is_signed = fi.is_signed;
+  if (fi.signed_part) shape->signed_elem_depth = *fi.signed_part - 1;
+  if (!fi.packed_dims.empty()) {
+    shape->packed_range = fi.packed_dims.front();
+    shape->has_packed_range = true;
+    shape->inner_packed_dims.assign(fi.packed_dims.begin() + 1,
+                                    fi.packed_dims.end());
+    const uint64_t kSpan = PackedDimsSpan(shape->inner_packed_dims);
+    if (kSpan > 1) shape->packed_elem_width = static_cast<uint32_t>(kSpan);
+  }
+  fi.element_shape = shape;
+}
+
 static uint32_t MembersWidth(const DataType& dtype, SimContext& ctx) {
   return CombinedMemberWidth(
       dtype, [&ctx](const StructMember& m) { return StorageWidth(m, ctx); });
@@ -206,6 +223,7 @@ static StructTypeInfo* BuildStructTypeInfo(const DataType* dtype,
     fi.default_expr = m.init_expr;
     RecordOuterPackedDim(m, fi, ctx);
     RecordPackedDims(m, fi, ctx, arena);
+    ShapeHeldElements(fi, arena);
     RecordDeclRange(m, fi);
     if (m.nested_type && !m.nested_type->struct_members.empty()) {
       fi.nested = BuildStructTypeInfo(m.nested_type, NestedElementWidth(m, ctx),

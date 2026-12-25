@@ -1,10 +1,7 @@
 #include "simulator/dyn_struct_member.h"
 
 #include <cstdint>
-#include <map>
-#include <memory>
 #include <string>
-#include <tuple>
 #include <vector>
 
 #include "common/arena.h"
@@ -43,6 +40,7 @@ QueueObject EmptyOf(const StructFieldInfo& field, SimContext& ctx) {
   queue.element_kind = StoredKindOf(kKind, field.nested);
   queue.is_4state = queue.element_kind == ElementKind::kIntegral &&
                     ElementIs4State(field, kKind, ctx);
+  queue.element_shape = field.element_shape;
   return queue;
 }
 
@@ -62,6 +60,7 @@ AssocArrayObject EmptyAssocOf(const StructFieldInfo& field, SimContext& ctx) {
   aa.index_class = kSpec.index_class;
   aa.index_type_name = kSpec.index_type_name;
   RecordAssocElementType(&aa, kKind, field.nested);
+  aa.element_shape = field.element_shape;
   return aa;
 }
 
@@ -124,14 +123,7 @@ QueueObject* DynMemberQueue(const Logic4Vec& handle, const SimContext& ctx) {
 }
 
 QueueObject* DynMemberEmpty(const StructFieldInfo& field, SimContext& ctx) {
-  static std::map<std::tuple<uint32_t, ElementKind, bool, bool, int32_t>,
-                  std::unique_ptr<QueueObject>>
-      empties;
-  const QueueObject kEmpty = EmptyOf(field, ctx);
-  auto& slot = empties[{kEmpty.elem_width, kEmpty.element_kind,
-                        kEmpty.is_4state, kEmpty.is_signed, kEmpty.max_size}];
-  if (slot == nullptr) slot = std::make_unique<QueueObject>(kEmpty);
-  return slot.get();
+  return ctx.GetArena().Create<QueueObject>(EmptyOf(field, ctx));
 }
 
 QueueObject* NewDynMember(const StructFieldInfo& field, Logic4Vec& handle,

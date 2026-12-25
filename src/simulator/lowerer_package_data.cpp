@@ -742,7 +742,12 @@ static void InitScopeDataItems(const std::vector<ModuleItem*>& items,
     RecordPackageDataRange(item, pkg, ctx, arena);
     CreateArraySizedByAnEarlierItem(item, pkg, ctx, arena);
     ShapePackageAggregateElements(item, pkg, ctx, arena);
-    InitPackageDataItem(item, pkg, ctx, arena);
+    if (item->kind != ModuleItemKind::kVarDecl)
+      InitPackageDataItem(item, pkg, ctx, arena);
+  }
+  for (auto* item : items) {
+    if (item->kind == ModuleItemKind::kVarDecl)
+      InitPackageDataItem(item, pkg, ctx, arena);
   }
   ctx.PopScope();
 }

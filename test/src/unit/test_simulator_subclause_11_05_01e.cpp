@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_array_method_places.h"
 
 using namespace delta;
 
@@ -549,6 +550,92 @@ TEST(SelectAddressSim, ANestedElementOfAPropertyOrArgumentKeepsItsRange) {
           "endmodule\n",
           f),
       "10 10 10 111 10\n93 93 93 53 53 53\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SelectAddressSim, AStructuresAssociativeMemberIsWrittenInItsDeclaredBits) {
+  for (const char* owner : {"s.", "h.s."}) {
+    SimFixture f;
+    const std::string kSrc = EveryMarkReplaced(
+        "typedef logic [1:8] up_t;\n"
+        "typedef struct {\n"
+        "  logic [8:1] d [int];\n"
+        "  up_t u [string];\n"
+        "  logic [2:1][4:1] w [int];\n"
+        "} s_t;\n"
+        "class C;\n"
+        "  s_t s;\n"
+        "endclass\n"
+        "module t;\n"
+        "  s_t s;\n"
+        "  C h = new;\n"
+        "  int o = 0, n = 9;\n"
+        "  function automatic void show();\n"
+        "    $write(\"%h%h%h \", @d[3], @u[\"k\"], @w[3]);\n"
+        "  endfunction\n"
+        "  initial begin\n"
+        "    @d[3] = 8'h00; @u[\"k\"] = 8'h00; @w[3] = 8'h00;\n"
+        "    @d[3][8] = 1'b1; @u[\"k\"][1] = 1'b1; @w[3][2] = 4'b1000;\n"
+        "    show();\n"
+        "    @d[3][1] = 1'b1; @u[\"k\"][8] = 1'b1; @w[3][1][1] = 1'b1;\n"
+        "    show();\n"
+        "    @d[3][7:6] = 2'b11; @u[\"k\"][2+:2] = 2'b11;\n"
+        "    @w[3][2][3:2] = 2'b11;\n"
+        "    show();\n"
+        "    @d[3][o] = 1'b1; @d[3][n] = 1'b1; @u[\"k\"][o] = 1'b1;\n"
+        "    @u[\"k\"][n] = 1'b1; @w[3][o] = 4'hf; @w[3][n] = 4'hf;\n"
+        "    show();\n"
+        "    @d[3][5] <= 1'b1; @u[\"k\"][4] <= 1'b1; @w[3][2] <= 4'hf;\n"
+        "    #1 show();\n"
+        "    $display(\"%b%b%b\", @d[3][8], @u[\"k\"][8], @w[3][1][4]);\n"
+        "  end\n"
+        "endmodule\n",
+        "@", owner);
+    EXPECT_EQ(RunCapture(kSrc, f), "808080 818181 e1e1e1 e1e1e1 f1f1f1 110\n")
+        << kSrc;
+    EXPECT_FALSE(f.diag.HasErrors()) << kSrc;
+  }
+}
+
+TEST(SelectAddressSim, AParameterReadsTheDeclaredBitsOfAnAssociativeParameter) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class C #(parameter logic [8:1] P [int] = '{3: 8'h92},\n"
+          "          parameter logic [1:8] U [string] = '{\"k\": 8'h92},\n"
+          "          parameter logic [2:1][4:1] W [int] = '{3: 8'h92});\n"
+          "  localparam logic [1:0] PB = {P[3][8], P[3][1]};\n"
+          "  localparam logic [1:0] UB = {U[\"k\"][1], U[\"k\"][8]};\n"
+          "  localparam logic [3:0] PP = P[3][8:5];\n"
+          "  localparam logic [3:0] UP = U[\"k\"][1:4];\n"
+          "  localparam logic [3:0] WP = W[3][2];\n"
+          "endclass\n"
+          "module t;\n"
+          "  initial $display(\"%b %b %h %h %h\", C#()::PB, C#()::UB,\n"
+          "                   C#()::PP, C#()::UP, C#()::WP);\n"
+          "endmodule\n",
+          f),
+      "10 10 9 9 9\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SelectAddressSim, AnInitializerReachesTheDeclaredBitsOfALaterArray) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pk;\n"
+                       "  int walked = fill();\n"
+                       "  logic [8:1] m [int];\n"
+                       "  function automatic int fill();\n"
+                       "    int n = 0;\n"
+                       "    m[3][8] = 1'b1;\n"
+                       "    foreach (m[k, b]) n = n * 10 + b;\n"
+                       "    return n;\n"
+                       "  endfunction\n"
+                       "endpackage\n"
+                       "module t;\n"
+                       "  initial $display(\"%0d %b\", pk::walked, pk::m[3]);\n"
+                       "endmodule\n",
+                       f),
+            "87654321 1xxxxxxx\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
