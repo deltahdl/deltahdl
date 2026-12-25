@@ -243,10 +243,9 @@ void CreateDeclAggregate(const Stmt* stmt, uint32_t elem_width, SimContext& ctx,
 }
 
 static void KeepStaticLocal(const Stmt* stmt, Variable* var, SimContext& ctx) {
-  std::string_view func_name = ctx.CurrentFuncName();
-  if (IsEffectivelyStaticLocal(stmt, func_name, ctx))
-    ctx.SaveStaticFuncVar(StaticDeclFrame(stmt, func_name, ctx), stmt->var_name,
-                          var);
+  if (!IsEffectivelyStaticLocal(stmt, ctx)) return;
+  ctx.SaveStaticFuncVar(StaticDeclFrame(stmt, ctx.CurrentFuncName(), ctx),
+                        stmt->var_name, var);
 }
 
 void RecordClassParamActuals(std::string_view var_name,
@@ -275,9 +274,8 @@ struct KeptLocal {
 };
 
 static KeptLocal KeptStaticLocal(const Stmt* stmt, SimContext& ctx) {
-  std::string_view func_name = ctx.CurrentFuncName();
-  if (!IsEffectivelyStaticLocal(stmt, func_name, ctx)) return {};
-  std::string_view frame = StaticDeclFrame(stmt, func_name, ctx);
+  if (!IsEffectivelyStaticLocal(stmt, ctx)) return {};
+  std::string_view frame = StaticDeclFrame(stmt, ctx.CurrentFuncName(), ctx);
   return {ctx.FindStaticFuncVar(frame, stmt->var_name), frame};
 }
 
@@ -364,11 +362,9 @@ static void CreateDeclVariable(const Stmt* stmt, uint32_t width, bool is_real,
   }
 }
 
-static bool TryReuseExistingDeclVar(const Stmt* stmt,
-                                    std::string_view func_name, SimContext& ctx,
+static bool TryReuseExistingDeclVar(const Stmt* stmt, SimContext& ctx,
                                     Arena& arena) {
-  if (IsEffectivelyStaticLocal(stmt, func_name, ctx) ||
-      IsAutomaticLocal(*stmt, ctx) ||
+  if (IsEffectivelyStaticLocal(stmt, ctx) || IsAutomaticLocal(*stmt, ctx) ||
       !ctx.InnermostScopeDeclares(stmt->var_name))
     return false;
   RecordHandleClass(stmt->var_name, stmt->var_decl_type,
@@ -393,8 +389,7 @@ struct DeclaredObject {
 };
 
 static void InitializeDeclVariable(const Stmt* stmt, const DeclaredObject& obj,
-                                   std::string_view func_name, SimContext& ctx,
-                                   Arena& arena) {
+                                   SimContext& ctx, Arena& arena) {
   Variable* var = obj.var;
   var->is_4state = DeclIs4State(stmt->var_decl_type, ctx);
   if (!var->is_4state) CoerceTo2State(var->value);
@@ -423,9 +418,9 @@ static void InitializeDeclVariable(const Stmt* stmt, const DeclaredObject& obj,
     if (!var->is_4state) CoerceTo2State(var->value);
   }
 
-  if (IsEffectivelyStaticLocal(stmt, func_name, ctx)) {
-    RetainStaticLocal(StaticDeclFrame(stmt, func_name, ctx), stmt->var_name,
-                      var, ctx, arena);
+  if (IsEffectivelyStaticLocal(stmt, ctx)) {
+    RetainStaticLocal(StaticDeclFrame(stmt, ctx.CurrentFuncName(), ctx),
+                      stmt->var_name, var, ctx, arena);
   }
 }
 
@@ -490,9 +485,7 @@ static StmtResult ExecVarDeclBody(const Stmt* stmt, SimContext& ctx,
   stmt = DeclShapedByTypedef(stmt, ctx, arena);
   stmt = DeclParameterTypedByValue(stmt, ctx, arena);
   if (TryReuseKeptStaticLocal(stmt, ctx, arena)) return StmtResult::kDone;
-  auto func_name = ctx.CurrentFuncName();
-  if (TryReuseExistingDeclVar(stmt, func_name, ctx, arena))
-    return StmtResult::kDone;
+  if (TryReuseExistingDeclVar(stmt, ctx, arena)) return StmtResult::kDone;
   if (TryExecWeakRefVarDecl(stmt, ctx, arena)) return StmtResult::kDone;
   if (TryExecClassVarDecl(stmt, ctx, arena)) return StmtResult::kDone;
 
@@ -519,7 +512,7 @@ static StmtResult ExecVarDeclBody(const Stmt* stmt, SimContext& ctx,
   if (!is_virtual_interface)
     RecordDeclaredRange(stmt->var_decl_type, var, ctx, arena);
   AssignDeclAggregateInit(stmt, ctx, arena);
-  InitializeDeclVariable(stmt, {var, width, is_real}, func_name, ctx, arena);
+  InitializeDeclVariable(stmt, {var, width, is_real}, ctx, arena);
   return StmtResult::kDone;
 }
 

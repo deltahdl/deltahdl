@@ -19,13 +19,12 @@ void RetainStaticLocal(std::string_view frame, std::string_view name,
 void RestoreStaticLocal(std::string_view frame, std::string_view name,
                         Variable* kept, SimContext& ctx);
 
-bool IsEffectivelyStaticLocal(const Stmt* stmt, std::string_view func_name,
-                              SimContext& ctx);
+bool IsEffectivelyStaticLocal(const Stmt* stmt, const SimContext& ctx);
 
 std::string_view StaticDeclFrame(const Stmt* stmt, std::string_view func_name,
                                  SimContext& ctx);
 
-bool IsAutomaticLocal(const Stmt& stmt, SimContext& ctx);
+bool IsAutomaticLocal(const Stmt& stmt, const SimContext& ctx);
 
 void RetainBlockAggregates(const Stmt& block, std::string_view frame,
                            SimContext& ctx, Arena& arena);

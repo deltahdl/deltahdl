@@ -730,4 +730,72 @@ TEST(LocalArraySim, ALocalStartsAfreshOrIsKeptByItsLifetimeInEachPlace) {
   }
 }
 
+TEST(LocalArraySim, ANestedBlocksLocalTakesTheLifetimeOfItsTaskInEachPlace) {
+  for (const SubroutinePlace& place : kSubroutinePlaces) {
+    const bool kInClass = place.before.starts_with("class");
+    const std::string kSource = std::format(
+        "{0}"
+        "  task automatic tfresh();\n"
+        "    repeat (2) begin\n"
+        "      int x;\n"
+        "      int m [2];\n"
+        "      x = x + 1;\n"
+        "      m[1] = m[1] + 1;\n"
+        "      $write(\"%0d%0d \", x, m[1]);\n"
+        "    end\n"
+        "  endtask\n"
+        "  task {1} tkept();\n"
+        "    repeat (2) begin\n"
+        "      {2}int x;\n"
+        "      {2}int m [2];\n"
+        "      x = x + 1;\n"
+        "      m[1] = m[1] + 1;\n"
+        "      $write(\"%0d%0d \", x, m[1]);\n"
+        "    end\n"
+        "  endtask\n"
+        "  task automatic run();\n"
+        "    repeat (2) tfresh();\n"
+        "    repeat (2) tkept();\n"
+        "    $display;\n"
+        "  endtask\n"
+        "{3}",
+        place.before, kInClass ? "automatic" : "static",
+        kInClass ? "static " : "", place.after);
+    SCOPED_TRACE(kSource);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSource, f), "11 11 11 11 11 22 33 44 \n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+TEST(LocalArraySim, APackagesTaskKeepsItsLifetimeBesideAModulesOfItsName) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package p;\n"
+                       "  task static tkept();\n"
+                       "    int l [2];\n"
+                       "    l[1] = l[1] + 1;\n"
+                       "    $write(\"%0d \", l[1]);\n"
+                       "  endtask\n"
+                       "  task automatic tfresh();\n"
+                       "    int l [2];\n"
+                       "    l[1] = l[1] + 1;\n"
+                       "    $write(\"%0d \", l[1]);\n"
+                       "  endtask\n"
+                       "endpackage\n"
+                       "module t;\n"
+                       "  task automatic tkept();\n"
+                       "  endtask\n"
+                       "  task static tfresh();\n"
+                       "  endtask\n"
+                       "  initial begin\n"
+                       "    repeat (2) p::tkept();\n"
+                       "    repeat (2) p::tfresh();\n"
+                       "    $display;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 2 1 1 \n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

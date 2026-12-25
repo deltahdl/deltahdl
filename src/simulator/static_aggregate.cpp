@@ -13,7 +13,6 @@
 #include "simulator/process.h"
 #include "simulator/scope.h"
 #include "simulator/sim_context.h"
-#include "simulator/sim_context_name_tables.h"
 #include "simulator/sim_context_scope_stack.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/stmt_exec.h"
@@ -125,12 +124,16 @@ void RestoreStaticLocal(std::string_view frame, std::string_view name,
   RestoreStaticAggregate(frame, name, ctx);
 }
 
-bool IsEffectivelyStaticLocal(const Stmt* stmt, std::string_view func_name,
-                              SimContext& ctx) {
+static const ModuleItem* RunningSubroutine(const SimContext& ctx) {
+  const Scope* frame = ctx.NamingSubroutineFrame();
+  return frame != nullptr ? frame->subroutine : nullptr;
+}
+
+bool IsEffectivelyStaticLocal(const Stmt* stmt, const SimContext& ctx) {
   if (stmt->var_is_static) return true;
-  if (stmt->var_is_automatic || func_name.empty()) return false;
-  auto* f = ctx.FindFunction(func_name);
-  return f && f->is_static && !f->is_automatic;
+  if (stmt->var_is_automatic) return false;
+  const ModuleItem* running = RunningSubroutine(ctx);
+  return running != nullptr && running->is_static && !running->is_automatic;
 }
 
 std::string_view StaticDeclFrame(const Stmt* stmt, std::string_view func_name,
@@ -142,20 +145,17 @@ std::string_view StaticDeclFrame(const Stmt* stmt, std::string_view func_name,
       std::format("{}@{}:{}:{}", owner, at.file_id, at.line, at.column));
 }
 
-bool IsAutomaticLocal(const Stmt& stmt, SimContext& ctx) {
+bool IsAutomaticLocal(const Stmt& stmt, const SimContext& ctx) {
   if (stmt.var_is_automatic) return true;
-  std::string_view func_name = ctx.CurrentFuncName();
-  if (stmt.var_is_static || func_name.empty()) return false;
+  if (stmt.var_is_static) return false;
   if (ctx.CurrentMethodClass() != nullptr) return true;
-  const ModuleItem* f = ctx.FindFunction(func_name);
-  return f != nullptr && f->is_automatic;
+  const ModuleItem* running = RunningSubroutine(ctx);
+  return running != nullptr && running->is_automatic;
 }
 
-static bool BlockKeepsDecl(const Stmt& s, SimContext& ctx) {
-  if (s.kind != StmtKind::kVarDecl || IsAutomaticLocal(s, ctx)) return false;
-  std::string_view func_name = ctx.CurrentFuncName();
-  if (IsEffectivelyStaticLocal(&s, func_name, ctx)) return false;
-  return func_name.empty() || ctx.FindFunction(func_name) != nullptr;
+static bool BlockKeepsDecl(const Stmt& s, const SimContext& ctx) {
+  return s.kind == StmtKind::kVarDecl && !IsAutomaticLocal(s, ctx) &&
+         !IsEffectivelyStaticLocal(&s, ctx);
 }
 
 template <typename Use>
