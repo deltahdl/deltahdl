@@ -38,9 +38,7 @@ static void CheckSequenceActualArgCount(Stmt* s, const Expr* call,
   size_t total = decl->prop_formals.size();
   size_t required = 0;
   for (size_t i = 0; i < total; ++i) {
-    bool has_default = i < decl->prop_formal_has_default.size() &&
-                       decl->prop_formal_has_default[i];
-    if (!has_default) ++required;
+    if (!decl->prop_formal_has_default[i]) ++required;
   }
   if (actuals < required) {
     diag.Error(s->range.start,
@@ -56,7 +54,6 @@ static void CheckSequenceActualArgCount(Stmt* s, const Expr* call,
 }
 
 struct SequenceEventCtx {
-  const std::unordered_set<std::string_view>& seq_names;
   const SequenceDeclMap& seq_decls;
   const std::unordered_set<std::string_view>& automatic_names;
   DiagEngine& diag;
@@ -64,7 +61,6 @@ struct SequenceEventCtx {
 
 static void MarkSequenceEvent(Stmt* s, EventExpr& ev,
                               const SequenceEventCtx& ctx) {
-  if (!ev.signal) return;
   std::string_view name;
   bool has_args = false;
   if (ev.signal->kind == ExprKind::kIdentifier) {
@@ -73,7 +69,8 @@ static void MarkSequenceEvent(Stmt* s, EventExpr& ev,
     name = ev.signal->callee;
     has_args = !ev.signal->args.empty();
   }
-  if (name.empty() || ctx.seq_names.count(name) == 0) return;
+  const auto kDecl = ctx.seq_decls.find(name);
+  if (kDecl == ctx.seq_decls.end()) return;
   ev.is_sequence_event = true;
 
   if (has_args && std::ranges::any_of(ev.signal->args, [&](const Expr* a) {
@@ -85,10 +82,7 @@ static void MarkSequenceEvent(Stmt* s, EventExpr& ev,
                    Subclause("9.4.2.4"));
   }
   if (ev.signal->kind == ExprKind::kCall) {
-    auto it = ctx.seq_decls.find(name);
-    if (it != ctx.seq_decls.end()) {
-      CheckSequenceActualArgCount(s, ev.signal, it->second, ctx.diag);
-    }
+    CheckSequenceActualArgCount(s, ev.signal, kDecl->second, ctx.diag);
   }
 }
 
@@ -130,10 +124,9 @@ std::unordered_set<std::string_view> CollectItemAutomaticVarNames(
   return auto_vars;
 }
 
-static void WalkItemForSequenceEvents(
-    const ModuleItem* item,
-    const std::unordered_set<std::string_view>& seq_names,
-    const SequenceDeclMap& seq_decls, DiagEngine& diag) {
+static void WalkItemForSequenceEvents(const ModuleItem* item,
+                                      const SequenceDeclMap& seq_decls,
+                                      DiagEngine& diag) {
   if (item->kind != ModuleItemKind::kTaskDecl &&
       !IsProceduralItemKind(item->kind)) {
     return;
@@ -143,7 +136,7 @@ static void WalkItemForSequenceEvents(
   std::vector<Stmt*> bodies(item->func_body_stmts.begin(),
                             item->func_body_stmts.end());
   bodies.push_back(const_cast<Stmt*>(item->body));
-  const SequenceEventCtx kCtx{seq_names, seq_decls, kAutomaticNames, diag};
+  const SequenceEventCtx kCtx{seq_decls, kAutomaticNames, diag};
   for (Stmt* s : bodies) WalkStmtsForSequenceEvents(s, kCtx);
 }
 
@@ -151,7 +144,7 @@ static void MarkSequenceClockEvents(
     std::vector<EventExpr>& clock,
     const std::unordered_set<std::string_view>& seq_names) {
   for (EventExpr& ev : clock) {
-    if (ev.signal != nullptr && ev.signal->kind == ExprKind::kIdentifier &&
+    if (ev.signal->kind == ExprKind::kIdentifier &&
         seq_names.count(ev.signal->text) != 0) {
       ev.is_sequence_event = true;
     }
@@ -183,7 +176,7 @@ void Elaborator::ValidateSequenceEventArgs(const ModuleDecl* decl,
     }
   }
   for (const auto* item : decl->items) {
-    WalkItemForSequenceEvents(item, sequence_names_, seq_decls, diag_);
+    WalkItemForSequenceEvents(item, seq_decls, diag_);
   }
   for (RtlirProcess& proc : mod->processes) {
     MarkSequenceClockEvents(proc.sensitivity, sequence_names_);
@@ -194,7 +187,6 @@ void Elaborator::ValidateSequenceEventArgs(const ModuleDecl* decl,
 }
 
 static bool IsSingleSubroutineCall(const Stmt* action) {
-  if (!action) return true;
   if (action->kind == StmtKind::kNull) return true;
   return SubroutineCallOfStmt(action) != nullptr;
 }
@@ -227,12 +219,8 @@ static bool ContainsPostponedIllegalStmt(const Stmt* s) {
 }
 
 static bool CalleeBodyHasPostponedIllegal(const ModuleItem* callee) {
-  if (!callee) return false;
-  if (callee->body && ContainsPostponedIllegalStmt(callee->body)) return true;
-  for (auto* s : callee->func_body_stmts) {
-    if (ContainsPostponedIllegalStmt(s)) return true;
-  }
-  return false;
+  return std::ranges::any_of(callee->func_body_stmts,
+                             ContainsPostponedIllegalStmt);
 }
 
 using DeferredSubroutineMap =
@@ -297,11 +285,6 @@ static void CheckDeferredActionStmt(
     const Stmt* s, const DeferredSubroutineMap& subs,
     const std::unordered_set<std::string_view>& auto_vars, DiagEngine& diag) {
   if (!s->is_deferred) return;
-  if (s->kind != StmtKind::kAssertImmediate &&
-      s->kind != StmtKind::kAssumeImmediate &&
-      s->kind != StmtKind::kCoverImmediate) {
-    return;
-  }
   if (s->assert_pass_stmt && !IsSingleSubroutineCall(s->assert_pass_stmt)) {
     diag.Error(s->assert_pass_stmt->range.start,
                "deferred assertion pass action shall be a single "

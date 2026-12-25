@@ -228,6 +228,27 @@ TEST(DeferredAssertionElaboration, AutomaticLocalToRefFormalRejected) {
                             5, "16.4"));
 }
 
+TEST(DeferredAssertionElaboration, ARefFormalLeftToItsDefaultIsAccepted) {
+  ElabFixture f;
+  auto* design = Elaborate(
+      "module m;\n"
+      "  int g;\n"
+      "  task automatic set(ref int r = g, input int n); endtask\n"
+      "  task automatic caller;\n"
+      "    int loc;\n"
+      "    assert #0 (1) set(, 3);\n"
+      "    assert #0 (1) set(loc, 3);\n"
+      "  endtask\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "cannot pass automatic variable as actual for ref "
+                            "formal 'r' in deferred-assertion call",
+                            7, "16.4"));
+  EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), 6));
+}
+
 TEST(DeferredAssertionElaboration,
      StaticVarFromAutomaticTaskToRefFormalAccepted) {
   ElabFixture f;
