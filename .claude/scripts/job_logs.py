@@ -107,13 +107,13 @@ def dead_definitions(lines: Iterable[str]) -> list[tuple[str, str]]:
         if not dead:
             continue
         place, told = dead.groups()
-        kind = next((known for known in DEFINITION_KINDS if told.startswith(f"{known} ")), None)
-        if kind is None:
+        sort = next((known for known in DEFINITION_KINDS if told.startswith(f"{known} ")), None)
+        if sort is None:
             raise RuntimeError(
                 f"assert-cpp-definition-is-used printed {line.strip()!r}, whose kind of definition"
                 " judge_run.py does not know; add it to DEFINITION_KINDS"
             )
-        found.append((told[len(kind) + 1:], f"{place}: {told} is reached from no root"))
+        found.append((told[len(sort) + 1:], f"{place}: {told} is reached from no root"))
     return found
 
 
