@@ -139,8 +139,7 @@ static bool TryWriteClassPropertyPart(const Expr* lhs, Logic4Vec& rhs_val,
 static bool TryWriteStringVariableChar(Variable* var, const Expr* lhs,
                                        const Logic4Vec& rhs_val,
                                        SimContext& ctx, Arena& arena) {
-  if (var == nullptr || !var->is_string || lhs->index_end != nullptr)
-    return false;
+  if (var == nullptr || !var->is_string) return false;
   auto idx_val = EvalExpr(lhs->index, ctx, arena);
   if (!HasUnknownBits(idx_val)) {
     StringWriteByte(var, static_cast<uint32_t>(idx_val.ToUint64()),

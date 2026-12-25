@@ -487,7 +487,7 @@ static bool SetupCharacterNbaCallback(const NbaWrite& write, const Expr* index,
 
 static bool SetupSelectNbaCallback(const NbaWrite& write, const Expr* lhs,
                                    SimContext& ctx) {
-  if (write.var->is_string && lhs->index_end == nullptr)
+  if (write.var->is_string)
     return SetupCharacterNbaCallback(write, lhs->index, ctx);
   PartSelectBits bits = SelectStorageBits(*write.var, lhs, ctx, write.arena);
   if (bits.width == 0) return false;

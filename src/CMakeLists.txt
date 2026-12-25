@@ -597,6 +597,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/void_call_operands.cpp
     elaborator/elaborator_enclosing_subroutines.cpp
     elaborator/operator_result_members.cpp
+    elaborator/string_ranges.cpp
     elaborator/struct_member_selects.cpp
     elaborator/local_type_sites.cpp
     elaborator/type_site_lookup.cpp

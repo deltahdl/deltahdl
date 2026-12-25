@@ -14,6 +14,7 @@
 #include "elaborator/restricted_function_calls.h"
 #include "elaborator/specparam_uses.h"
 #include "elaborator/std_prototype_calls.h"
+#include "elaborator/string_ranges.h"
 #include "elaborator/type_param_restriction.h"
 #include "elaborator/type_param_scope_prefix.h"
 #include "parser/ast_type.h"
@@ -43,6 +44,8 @@ void ElaboratorClassRules::RunPreElaborationClassValidations() {
                                        {aggregate_typedef_names_, diag_});
 
   ReportMisusedSpecparams(*unit_, diag_);
+
+  ReportRangesOfStrings(*unit_, diag_);
 
   ReportBasesNamingNoClass(*unit_, diag_);
 

@@ -517,6 +517,7 @@ const ValueSymbol* ValueScopes::FindInClass(std::string_view name,
     if (kFound != members.names.end()) return &kFound->second;
     if (walked->base_class.empty()) return nullptr;
     const ScopedValue kBase = BaseValueOf(*walked);
+    if (kBase.overridable) return &kUnknown;
     if (kBase.cls == nullptr && StdClassLacks(kBase.std_class, name))
       return nullptr;
     walked = kBase.cls;
@@ -915,9 +916,12 @@ ScopedValue ValueScopes::ValueOfAccess(const Expr& access, bool has_with,
   const ScopedValue kHolder = ValueOf(*access.lhs, scope);
   const std::optional<ScopedValue> kMember =
       MemberOf(kHolder, access.rhs->text);
-  if (kMember) return *kMember;
   const MethodResult kMethod = MethodOn(kHolder, access.rhs->text, has_with);
-  return kMethod.is_method ? kMethod.value : ScopedValue{};
+  ScopedValue value = kMember             ? *kMember
+                      : kMethod.is_method ? kMethod.value
+                                          : ScopedValue{};
+  value.overridable |= kHolder.overridable;
+  return value;
 }
 
 ScopedValue ValueScopes::ValueOfCast(const Expr& cast,

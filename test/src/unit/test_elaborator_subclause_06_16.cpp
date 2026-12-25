@@ -395,6 +395,193 @@ TEST(StringMethodElaboration, PackageScopeIsNoSelectFromAString) {
              "endmodule\n"));
 }
 
+void ExpectRangesJudged(const std::string& src) {
+  ElabFixture f;
+  ElaborateSrc(src, f);
+  const MarkedLines kLines = LinesMarked(src, "// illegal", "// legal");
+  for (const uint32_t kLine : kLines.reported) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "no range of it may be selected", kLine, "6.16"))
+        << kLine;
+  }
+  for (const uint32_t kLine : kLines.accepted) {
+    EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), kLine)) << kLine;
+  }
+}
+
+TEST(Elaboration, ARangeOfAStringVariableParameterOrElementIsReported) {
+  ExpectRangesJudged(
+      "module t;\n"
+      "  typedef string name_t;\n"
+      "  parameter string P = \"abcd\";\n"
+      "  parameter Q = \"abcd\";\n"
+      "  string s = \"abcd\", w, a[2], b[2], q[$], d[], m[string];\n"
+      "  name_t n = \"abcd\";\n"
+      "  int i = 1;\n"
+      "  logic [7:0] v;\n"
+      "  wire [3:0] u;\n"
+      "  assign u = s[3:0];  // illegal\n"
+      "  assign w[3:0] = 4'h1;  // illegal\n"
+      "  initial begin\n"
+      "    v = s[3:0];  // illegal\n"
+      "    v = s[1 +: 2];  // illegal\n"
+      "    v = s[2 -: 2];  // illegal\n"
+      "    v = n[3:0];  // illegal\n"
+      "    v = n[i +: 2];  // illegal\n"
+      "    v = n[i -: 2];  // illegal\n"
+      "    s[3:0] = 4'h1;  // illegal\n"
+      "    s[1 +: 2] = 2'h1;  // illegal\n"
+      "    n[2 -: 2] = 2'h1;  // illegal\n"
+      "    s[3:0] <= 4'h1;  // illegal\n"
+      "    s[1 +: 2] <= 2'h1;  // illegal\n"
+      "    n[2 -: 2] <= 2'h1;  // illegal\n"
+      "    v = P[7:0];  // illegal\n"
+      "    v = P[0 +: 8];  // illegal\n"
+      "    v = a[0][3:0];  // illegal\n"
+      "    v = q[0][1 +: 2];  // illegal\n"
+      "    v = d[0][2 -: 2];  // illegal\n"
+      "    v = m[\"x\"][3:0];  // illegal\n"
+      "    a[0][3:0] = 4'h1;  // illegal\n"
+      "    a[0][3:0] <= 4'h1;  // illegal\n"
+      "    v = s[1];  // legal\n"
+      "    v = n[i];  // legal\n"
+      "    s[1] = \"x\";  // legal\n"
+      "    s[1] <= \"x\";  // legal\n"
+      "    v = P[1];  // legal\n"
+      "    v = Q[7:0];  // legal\n"
+      "    v = a[0][1];  // legal\n"
+      "    v = a[0][1][3:0];  // legal\n"
+      "    b = a[0:1];  // legal\n"
+      "    w = s.substr(0, 1);  // legal\n"
+      "    if (v inside {[1:5]}) v = 0;  // legal\n"
+      "  end\n"
+      "endmodule\n");
+}
+
+TEST(Elaboration, ARangeOfAStringReachedThroughAClassOrAScopeIsReported) {
+  ExpectRangesJudged(
+      "package pk;\n"
+      "  string ps = \"pack\";\n"
+      "  parameter string PP = \"para\";\n"
+      "endpackage\n"
+      "interface ifc;\n"
+      "  string fs = \"face\";\n"
+      "endinterface\n"
+      "module sub;\n"
+      "  string cs = \"chip\";\n"
+      "endmodule\n"
+      "class B;\n"
+      "  string p = \"base\";\n"
+      "  static string st = \"stat\";\n"
+      "  logic [7:0] e;\n"
+      "endclass\n"
+      "class C extends B;\n"
+      "  function logic [3:0] low(string f);\n"
+      "    string l;\n"
+      "    l = f;\n"
+      "    low = p[3:0];  // illegal\n"
+      "    low = this.p[3:0];  // illegal\n"
+      "    low = super.p[3:0];  // illegal\n"
+      "    low = f[3:0];  // illegal\n"
+      "    low = l[3:0];  // illegal\n"
+      "    low = e[3:0];  // legal\n"
+      "    low = p[1];  // legal\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  C c = new;\n"
+      "  ifc i();\n"
+      "  sub u();\n"
+      "  virtual ifc vi;\n"
+      "  logic [7:0] v;\n"
+      "  initial begin\n"
+      "    v = c.p[3:0];  // illegal\n"
+      "    c.p[3:0] = 4'h1;  // illegal\n"
+      "    v = C::st[3:0];  // illegal\n"
+      "    v = pk::ps[3:0];  // illegal\n"
+      "    v = pk::PP[3:0];  // illegal\n"
+      "    v = i.fs[3:0];  // illegal\n"
+      "    v = vi.fs[3:0];  // illegal\n"
+      "    v = u.cs[3:0];  // illegal\n"
+      "    v = c.p[1];  // legal\n"
+      "    v = c.e[3:0];  // legal\n"
+      "    v = pk::ps[1];  // legal\n"
+      "    v = u.cs[1];  // legal\n"
+      "  end\n"
+      "endmodule\n");
+}
+
+TEST(Elaboration, ARangeOfAStringMemberResultOrConcatenationIsReported) {
+  ExpectRangesJudged(
+      "module t;\n"
+      "  typedef struct {\n"
+      "    string m;\n"
+      "    string x[2];\n"
+      "    logic [7:0] v;\n"
+      "  } rec_t;\n"
+      "  typedef enum { RED, BLUE } color_t;\n"
+      "  rec_t r;\n"
+      "  color_t k;\n"
+      "  string s = \"abcd\";\n"
+      "  string tags[$], found[$];\n"
+      "  logic [7:0] v;\n"
+      "  function automatic string text();\n"
+      "    return \"text\";\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    v = r.m[3:0];  // illegal\n"
+      "    v = r.x[1][3:0];  // illegal\n"
+      "    r.m[3:0] = 4'h1;  // illegal\n"
+      "    v = text()[3:0];  // illegal\n"
+      "    v = s.toupper()[3:0];  // illegal\n"
+      "    v = k.name()[3:0];  // illegal\n"
+      "    v = $sformatf(\"%0d\", 3)[3:0];  // illegal\n"
+      "    v = {s, \"x\"}[3:0];  // illegal\n"
+      "    v = {2{s}}[3:0];  // illegal\n"
+      "    found = tags.find(it) with (it[3:0] == 4'h1);  // illegal\n"
+      "    v = r.v[3:0];  // legal\n"
+      "    v = r.m[1];  // legal\n"
+      "    v = text()[1];  // legal\n"
+      "    v = {8'h41, 8'h42}[3:0];  // legal\n"
+      "    found = tags.find(it) with (it[1] == \"a\");  // legal\n"
+      "  end\n"
+      "endmodule\n");
+}
+
+TEST(Elaboration, ARangeOfAVectorAnInstancePutsInAStringsPlaceIsAccepted) {
+  EXPECT_TRUE(
+      ElabOk("package pk;\n"
+             "  class B;\n"
+             "    string p;\n"
+             "  endclass\n"
+             "  class V;\n"
+             "    logic [7:0] p;\n"
+             "  endclass\n"
+             "  typedef struct { string m; } text_t;\n"
+             "  typedef struct { logic [7:0] m; } bits_t;\n"
+             "endpackage\n"
+             "module leaf;\n"
+             "  parameter type T = string;\n"
+             "  parameter type R = pk::text_t;\n"
+             "  parameter type K = pk::B;\n"
+             "  class E extends K;\n"
+             "    function logic [3:0] low();\n"
+             "      return p[3:0];\n"
+             "    endfunction\n"
+             "  endclass\n"
+             "  T t;\n"
+             "  R r;\n"
+             "  logic [3:0] v;\n"
+             "  initial begin\n"
+             "    v = t[3:0];\n"
+             "    v = r.m[3:0];\n"
+             "  end\n"
+             "endmodule\n"
+             "module top;\n"
+             "  leaf #(.T(logic [7:0]), .R(pk::bits_t), .K(pk::V)) u();\n"
+             "endmodule\n"));
+}
+
 constexpr std::string_view kStringToNumeric =
     "type-incompatible assignment between string and numeric type";
 
