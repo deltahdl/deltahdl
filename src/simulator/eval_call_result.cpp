@@ -126,11 +126,8 @@ bool ReadLayoutMember(const StructTypeInfo* layout, const Expr* expr,
 }
 
 bool IsHandleNamePath(const Expr* e) {
-  if (e == nullptr) return false;
-  if (e->kind == ExprKind::kIdentifier) return true;
-  return e->kind == ExprKind::kMemberAccess && !e->is_scope_resolution &&
-         e->rhs != nullptr && e->rhs->kind == ExprKind::kIdentifier &&
-         IsHandleNamePath(e->lhs);
+  return e->kind == ExprKind::kIdentifier ||
+         (SelectsNamedMember(e) && IsHandleNamePath(e->lhs));
 }
 
 CalledFunction MethodAlong(const ClassTypeInfo* cls, std::string_view name) {
