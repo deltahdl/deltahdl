@@ -584,6 +584,7 @@ on:
     paths:
       - .claude/hooks/**
       - .claude/settings.json
+      - .claude/skills/**
       - .claude/test/hooks/**
       - .github/actions/install-llvm/**
       - .github/actions/summarize-commits/**

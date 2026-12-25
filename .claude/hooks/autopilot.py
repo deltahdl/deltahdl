@@ -45,8 +45,8 @@ PUSHING = (
     " push. While it watches, everything goes on, the list and the next push included."
 )
 RECONCILE = (
-    "Work each Reconcile issue first, fixing what its reading finds, as the autopilot skill's"
-    " section on Reconcile issues says."
+    "Work each Reconcile issue first, fixing what its reading finds, as"
+    " .claude/skills/autopilot/reconcile.md says."
 )
 
 SUBCLAUSE_JQ = (

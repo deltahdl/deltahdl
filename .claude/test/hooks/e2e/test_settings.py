@@ -13,6 +13,8 @@ import watch_push
 
 CLAUDE = Path(__file__).resolve().parents[3]
 SETTINGS = json.loads((CLAUDE / "settings.json").read_text())["hooks"]
+SKILLS = sorted(path.parent.name for path in CLAUDE.glob("skills/*/SKILL.md"))
+KEPT_OF_A_SKILL = 20000
 MAIN = "src/main.cpp"
 SHOWN = (
     "=== IEEE 1800-2023 §6.18 A title (part 1 of 1)\nA line\n[lrm-read 1800-2023 6.18 part 1/1"
@@ -211,6 +213,11 @@ def test_no_call_waits_while_ci_runs(
         ("Bash", {"command": "git push"}),
     ]
     assert [allowed(tool, **given) for tool, given in asked] == [True] * 5
+
+
+@pytest.mark.parametrize("name", SKILLS)
+def test_a_skill_is_short_enough_to_outlive_a_compaction_whole(name: str) -> None:
+    assert len((CLAUDE / "skills" / name / "SKILL.md").read_text()) < KEPT_OF_A_SKILL
 
 
 def test_every_workflow_has_a_watch_of_its_own_beside_the_judge() -> None:
