@@ -106,7 +106,7 @@ std::optional<size_t> HeldQueuePosition(const Expr* index, const QueueObject& q,
 
 static bool TryQueueSelect(const Expr* expr, SimContext& ctx, Arena& arena,
                            Logic4Vec& out) {
-  if (!expr->base || expr->index_end) return false;
+  if (expr->index_end) return false;
   auto* q = FindQueueOfBase(expr->base, ctx, arena);
   if (!q) return false;
 

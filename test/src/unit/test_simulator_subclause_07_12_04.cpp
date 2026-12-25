@@ -163,6 +163,24 @@ TEST(ArrayIteratorIndex, AssociativeIndexReturnsKey) {
   EXPECT_EQ(v, 200u);
 }
 
+TEST(ArrayIteratorIndex, KeyOfAnElementThatIsAnArrayOfStrings) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  string q[int][$], a[int][string];\n"
+                       "  int r[$];\n"
+                       "  initial begin\n"
+                       "    q[3] = '{\"ab\"}; q[9] = '{\"c\", \"d\"};\n"
+                       "    a[2][\"x\"] = \"e\"; a[5][\"y\"] = \"f\";\n"
+                       "    r = q.find_index(x) with (x.index > 7);\n"
+                       "    $display(\"%0d %0d\", r.size(), r[0]);\n"
+                       "    r = a.find_index(x) with (x.index < 4);\n"
+                       "    $display(\"%0d %0d\", r.size(), r[0]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 9\n1 2\n");
+}
+
 TEST(ArrayIteratorIndex, RenamedIndexArgumentInFind) {
   uint64_t v = RunAndGet(
       "module m;\n"

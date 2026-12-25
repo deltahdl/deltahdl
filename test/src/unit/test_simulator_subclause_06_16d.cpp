@@ -182,7 +182,8 @@ TEST(StringArrayElements,
 
 constexpr std::string_view kClassOfArrays =
     "class C;\n  string q[$];\n  string d[];\n  string a[int];\n"
-    "  string f[2];\n  static string s[$];\nendclass\n";
+    "  string f[2];\n  string fq[2][$];\n  static string s[$];\n"
+    "endclass\n";
 
 constexpr StringArrayPlace kPropertyPlaces[] = {
     {.where = "queue",
@@ -210,6 +211,13 @@ constexpr StringArrayPlace kPropertyPlaces[] = {
      .filled = "    c.f[0] = \"b\";\n    c.f[1] = \"abc\";\n",
      .later = "c.f[0]",
      .earlier = "c.f[1]"},
+    {.where = "queue held by a fixed-size array",
+     .outside = kClassOfArrays,
+     .declared = "  C c = new;\n",
+     .filled = "    c.fq[1].push_back(\"b\");\n"
+               "    c.fq[1].push_back(\"abc\");\n",
+     .later = "c.fq[1][0]",
+     .earlier = "c.fq[1][1]"},
     {.where = "static queue",
      .outside = kClassOfArrays,
      .declared = "",
