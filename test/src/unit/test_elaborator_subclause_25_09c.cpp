@@ -686,11 +686,12 @@ TEST(VirtualInterfaceClockingAccess, ASubroutinesAccessIsCheckedAsAProcedures) {
       "    r = f.nosuch.x;\n"
       "    r = l.cb.b;\n"
       "    r = f.cb.a;\n"
+      "    r = l.nosuch.x;\n"
       "  endtask\n"
       "endmodule\n",
       f, "top");
   const auto& diags = f.diag.Diagnostics();
-  for (const uint32_t kLine : {12u, 13u}) {
+  for (const uint32_t kLine : {12u, 13u, 16u}) {
     EXPECT_TRUE(ReportedError(
         diags, "'nosuch' is not a clocking block or member of interface 'ifc'",
         kLine, "25.9"))
