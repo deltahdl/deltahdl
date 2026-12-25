@@ -333,4 +333,9 @@ TEST(ImplicitNamedPortConnectionElaboration,
              "endmodule\n"));
 }
 
+TEST(ImplicitNamedPortConnectionElaboration,
+     StatesOfAStructureUnionOrEnumerationPortComeFromItsWholeType) {
+  ExpectPortStatesJudgedByTheWholeType(".s, .so, .u, .e, .lo, .hi", "23.3.2.3");
+}
+
 }  // namespace

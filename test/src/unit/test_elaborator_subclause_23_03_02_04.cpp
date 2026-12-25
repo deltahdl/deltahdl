@@ -331,4 +331,9 @@ TEST(WildcardConnectionRules, ARefPortWithNoLikeNamedSignalIsAnError) {
                     4, "23.3.3.2"));
 }
 
+TEST(WildcardConnectionRules,
+     StatesOfAStructureUnionOrEnumerationPortComeFromItsWholeType) {
+  ExpectPortStatesJudgedByTheWholeType(".*", "23.3.2.4");
+}
+
 }  // namespace

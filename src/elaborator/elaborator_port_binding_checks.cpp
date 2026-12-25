@@ -19,7 +19,6 @@
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
 #include "elaborator/sdf_annotate_calls.h"
-#include "elaborator/type_eval.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -361,12 +360,9 @@ static bool SigningOrStatesDiffer(const RtlirPort& port, std::string_view name,
                                   const RtlirModule* parent) {
   auto signal = FindSignalSigning(name, parent);
   if (!signal) return false;
-  DataTypeKind kind = port.data_kind != DataTypeKind::kImplicit
-                          ? port.data_kind
-                          : port.type_kind;
-  bool port_4state = !port.is_var || Is4stateType(kind);
+  const bool kPort4state = !port.is_var || port.is_4state;
   return signal->is_signed != port.is_signed ||
-         signal->is_4state != port_4state;
+         signal->is_4state != kPort4state;
 }
 
 bool PortAndSignalDiffer(const RtlirPort& port, std::string_view name,
