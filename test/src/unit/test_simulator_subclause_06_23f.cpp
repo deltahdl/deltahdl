@@ -372,4 +372,59 @@ TEST_F(TypeRefBlockVariableVpi, EachInstanceHasItsKindWhenTheIntOneIsFirst) {
       "module t; sub #(int) b(); sub #(byte) a(); endmodule\n");
 }
 
+TEST(DeclarationTypeRefInstanceSim, AGenerateBlockTakesEachInstancesType) {
+  const std::vector<std::string> kExpected{"t.a.g 8 8 8 8 44",
+                                           "t.b.g 32 32 32 32 300"};
+  for (const char* parameter : {"type T = int", "int W = 32"}) {
+    SCOPED_TRACE(parameter);
+    const bool kIsType = parameter[0] == 't';
+    const std::string kSub = std::format(
+        "module w #({});\n"
+        "  {} y;\n"
+        "  if (1) begin : g\n"
+        "    var type(y + y) me;\n"
+        "    typedef type(y + y) tt;\n"
+        "    tt v;\n"
+        "    function automatic int f();\n"
+        "      var type(y + y) l;\n"
+        "      return $bits(l);\n"
+        "    endfunction\n"
+        "    initial begin\n"
+        "      var type(y + y) e;\n"
+        "      me = 300;\n"
+        "      #1 $display(\"%m %0d %0d %0d %0d %0d\", $bits(me), $bits(v),\n"
+        "                  $bits(e), f(), me);\n"
+        "    end\n"
+        "  end\n"
+        "endmodule\n",
+        parameter, kIsType ? "T" : "logic [W-1:0]");
+    const std::string kA = std::format("w #({}) a();", kIsType ? "byte" : "8");
+    const std::string kB = std::format("w #({}) b();", kIsType ? "int" : "32");
+    EXPECT_EQ(SortedOutput(
+                  std::format("{}module t; {} {} endmodule\n", kSub, kA, kB)),
+              kExpected);
+    EXPECT_EQ(SortedOutput(
+                  std::format("{}module t; {} {} endmodule\n", kSub, kB, kA)),
+              kExpected);
+  }
+}
+
+TEST(DeclarationTypeRefInstanceSim, AnElementsGenerateBlockFollowsItsDefparam) {
+  EXPECT_EQ(SortedOutput("module w #(parameter int W = 8);\n"
+                         "  logic [W-1:0] y;\n"
+                         "  if (1) begin : g\n"
+                         "    var type(y + y) me;\n"
+                         "    initial begin\n"
+                         "      me = 300;\n"
+                         "      #1 $display(\"%m %0d %0d\", $bits(me), me);\n"
+                         "    end\n"
+                         "  end\n"
+                         "endmodule\n"
+                         "module t;\n"
+                         "  w u[0:1]();\n"
+                         "  defparam u[1].W = 32;\n"
+                         "endmodule\n"),
+            (std::vector<std::string>{"t.u[0].g 8 44", "t.u[1].g 32 300"}));
+}
+
 }  // namespace

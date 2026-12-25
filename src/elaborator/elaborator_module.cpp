@@ -448,20 +448,24 @@ static bool DeclaresNested(const ModuleDecl* outer, const ModuleDecl* inner) {
                      });
 }
 
+static bool ReadsOuterModule(const std::vector<const RtlirModule*>& path,
+                             std::size_t at) {
+  const ModuleDecl* inner = path[at]->decl;
+  return inner->decl_kind == ModuleDeclKind::kChecker && at > 0 &&
+         DeclaresNested(path[at - 1]->decl, inner);
+}
+
 static std::vector<std::string_view> VisibleTypeParamNames(
     const std::vector<const RtlirModule*>& path) {
   std::vector<std::string_view> names;
-  for (std::size_t i = path.size(); i > 0; --i) {
-    const RtlirModule* cur = path[i - 1];
-    for (const RtlirParamDecl& param : cur->params) {
+  std::size_t at = path.size();
+  do {
+    --at;
+    for (const RtlirParamDecl& param : path[at]->params) {
       if (param.is_type_param && param.gen_block_prefix.empty())
         names.push_back(param.name);
     }
-    if (cur->decl->decl_kind != ModuleDeclKind::kChecker || i < 2 ||
-        !DeclaresNested(path[i - 2]->decl, cur->decl)) {
-      break;
-    }
-  }
+  } while (ReadsOuterModule(path, at));
   return names;
 }
 

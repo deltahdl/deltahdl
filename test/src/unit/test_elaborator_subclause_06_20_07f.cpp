@@ -826,4 +826,34 @@ TEST(DollarConstantElaboration,
   EXPECT_EQ(ResolvedParam(u, "K"), 5);
 }
 
+TEST(DollarConstantElaboration,
+     ConfigurationOverridePassesDollarOnToAnInstanceInAGenerateBlock) {
+  ElabFixture f;
+  auto* design =
+      ConfigElab(f,
+                 "module s #(parameter int N = 4, parameter int K = 4);\n"
+                 "endmodule\n"
+                 "module top;\n"
+                 "  parameter int P = $;\n"
+                 "  parameter int Q = 5;\n"
+                 "  if (1) begin : g\n"
+                 "    s u();\n"
+                 "  end\n"
+                 "endmodule\n"
+                 "config c;\n"
+                 "  design top;\n"
+                 "  cell s use #(.N(P), .K(Q));\n"
+                 "endconfig\n");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  const RtlirModule* top = design->top_modules[0];
+  const RtlirParamDecl* n = ParamOfChild(top, "u", "N");
+  const RtlirParamDecl* k = ParamOfChild(top, "u", "K");
+  ASSERT_NE(n, nullptr);
+  ASSERT_NE(k, nullptr);
+  EXPECT_TRUE(n->is_unbounded);
+  EXPECT_FALSE(k->is_unbounded);
+  EXPECT_EQ(k->resolved_value, 5);
+}
+
 }  // namespace

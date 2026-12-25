@@ -608,8 +608,9 @@ bool Elaborator::ElaborateBehavioralItem(ModuleItem* item, RtlirModule* mod) {
       pending_generates_.push_back(
           {item, mod, typedefs_, cu_param_scope_, func_decls_,
            property_registry_, config_inst_path_, current_library_,
-           interface_inst_types_, module_decl_path_, instantiating_bodies_,
-           td_array_dims_, generic_port_interfaces_, unit_});
+           interface_inst_types_, module_decl_path_, module_path_,
+           instantiating_bodies_, td_array_dims_, generic_port_interfaces_,
+           unit_});
       return true;
     case ModuleItemKind::kFunctionDecl:
     case ModuleItemKind::kTaskDecl:

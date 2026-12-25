@@ -2,7 +2,9 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
+#include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
 #include "helpers_child_instance.h"
 #include "helpers_reported_error.h"
@@ -360,6 +362,34 @@ TEST(TypeParameterElab, ASelectThatIsNoPackedRangeNamesNoType) {
                  "'child' does not name a type",
                  {4, 5, 6}, "6.20.3");
   ExpectNoErrorOn(f.diag.Diagnostics(), {7});
+}
+
+TEST(TypeParameterVisibility,
+     ACheckerSeesItsModulesTypeParametersAndNotTheBlocks) {
+  ElabFixture f;
+  const RtlirDesign* design = ElaborateSrc(
+      "module sub #(type T = int);\n"
+      "  checker ck;\n"
+      "    final begin T l; l = 1; end\n"
+      "  endchecker\n"
+      "  if (1) begin : g\n"
+      "    localparam type B = byte;\n"
+      "    B b;\n"
+      "    ck c();\n"
+      "  end\n"
+      "endmodule\n"
+      "module t; sub u(); endmodule\n",
+      f, "t");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  const RtlirModule* sub = design->top_modules[0]->children[0].resolved;
+  ASSERT_EQ(sub->children.size(), 1u);
+  std::vector<std::string_view> seen;
+  for (const RtlirTypeParamFacts& facts :
+       sub->children[0].resolved->type_param_facts) {
+    seen.push_back(facts.name);
+  }
+  EXPECT_EQ(seen, std::vector<std::string_view>{"T"});
 }
 
 }  // namespace
