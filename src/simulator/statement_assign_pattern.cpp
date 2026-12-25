@@ -793,8 +793,10 @@ static bool CollectFromQueueSlice(const Expr* expr, SimContext& ctx,
   if (expr->kind != ExprKind::kSelect || !expr->index_end) return false;
   auto* q = FindQueueOfBase(expr->base, ctx, arena);
   if (!q) return false;
-  for (size_t pos : QueueSlicePositions(expr, q, ctx, arena))
+  for (size_t pos : QueueSlicePositions(expr, q, ctx, arena)) {
     out.push_back(q->elements[pos]);
+    TakeElementType(*q, out.back());
+  }
   return true;
 }
 
