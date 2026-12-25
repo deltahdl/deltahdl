@@ -608,4 +608,82 @@ TEST(SequenceDeclarationParsing, ALoneCommaInThePortListIsReported) {
   EXPECT_FALSE(ReportedError(r.diags, kNoFormal, 5, "A.2.10"));
 }
 
+struct WrittenList {
+  const char* instance;
+  std::vector<std::string> actuals;
+};
+
+std::vector<std::string> ActualsOf(const Expr* instance) {
+  std::vector<std::string> written;
+  for (const Expr* actual : instance->args) {
+    if (actual == nullptr) {
+      written.emplace_back("omitted");
+    } else if (actual->property_actual == nullptr) {
+      written.emplace_back(actual->text);
+    } else {
+      written.emplace_back(actual->property_actual->clock.empty() ? "sequence"
+                                                                  : "clocked");
+    }
+  }
+  return written;
+}
+
+const std::vector<WrittenList>& ListsWithAnOmittedActual() {
+  static const std::vector<WrittenList> kLists = {
+      {"s(, @(posedge clk) b)", {"omitted", "clocked"}},
+      {"s(, a ##1 b)", {"omitted", "sequence"}},
+      {"s(, , @(posedge clk) b)", {"omitted", "omitted", "clocked"}},
+      {"s(a, , @(posedge clk) b)", {"a", "omitted", "clocked"}},
+      {"s(.x(), .y(a ##1 b))", {"omitted", "sequence"}},
+      {"s(.y(a ##1 b), .x())", {"sequence", "omitted"}},
+      {"s(, .y(a ##1 b))", {"omitted", "sequence"}},
+      {"s(a ##1 b, )", {"sequence"}},
+  };
+  return kLists;
+}
+
+std::string AssertionOver(const std::string& spec) {
+  return "module m;\n"
+         "  logic clk, a, b, c;\n"
+         "  assert property (" +
+         spec +
+         ");\n"
+         "endmodule\n";
+}
+
+TEST(SequenceInstanceActuals, AnOmittedActualKeepsItsPlaceInAnInstance) {
+  for (const WrittenList& list : ListsWithAnOmittedActual()) {
+    SCOPED_TRACE(list.instance);
+    auto r = Parse(AssertionOver(list.instance));
+    EXPECT_TRUE(r.diags.empty());
+    const ModuleItem* item = FindItemByKind(r, ModuleItemKind::kAssertProperty);
+    ASSERT_NE(item, nullptr);
+    ASSERT_NE(item->assert_expr, nullptr);
+    EXPECT_EQ(item->prop_instance_name, "s");
+    EXPECT_EQ(ActualsOf(item->assert_expr), list.actuals);
+  }
+}
+
+TEST(SequenceInstanceActuals, AnOmittedActualKeepsItsPlaceInAChain) {
+  std::vector<WrittenList> lists = ListsWithAnOmittedActual();
+  lists.push_back({"s(, b)", {"omitted", "b"}});
+  lists.push_back({"s(a, , b)", {"a", "omitted", "b"}});
+  lists.push_back({"s(.x(), .y(b))", {"omitted", "b"}});
+  for (const WrittenList& list : lists) {
+    SCOPED_TRACE(list.instance);
+    auto r = Parse(
+        AssertionOver(std::string("@(posedge clk) c ##1 ") + list.instance));
+    EXPECT_TRUE(r.diags.empty());
+    const ModuleItem* item = FindItemByKind(r, ModuleItemKind::kAssertProperty);
+    ASSERT_NE(item, nullptr);
+    ASSERT_NE(item->body, nullptr);
+    ASSERT_NE(item->body->assert_sequence, nullptr);
+    const std::vector<Expr*>& operands =
+        item->body->assert_sequence->seq_linear.operands;
+    ASSERT_EQ(operands.size(), 2U);
+    EXPECT_EQ(operands[1]->callee, "s");
+    EXPECT_EQ(ActualsOf(operands[1]), list.actuals);
+  }
+}
+
 }  // namespace

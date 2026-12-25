@@ -52,6 +52,8 @@ struct ParserPropertySpecHelpers {
   static bool StartsNamedFormalType(Parser& p);
   static DataType* ParseNamedFormalType(Parser& p);
   static bool ParseNamedActualPrefix(Parser& p, Expr* call, bool& named);
+  static bool AtOmittedActual(Parser& p);
+  static bool ParseListedActual(Parser& p, Expr* call, bool named, bool& plain);
   static bool ParsePropertyActualList(Parser& p, Expr* call, bool& plain);
   static Expr* TryParsePropertyInstance(Parser& p);
   static Expr* RangeOfDistItem(Parser& p, const ConstraintDistItem& item);

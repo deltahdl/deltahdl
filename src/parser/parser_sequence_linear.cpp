@@ -221,6 +221,7 @@ struct ParserSeqLinearHelpers {
   }
 
   static Expr* ParseSequenceActualArg(Parser& p) {
+    if (ParserPropertySpecHelpers::AtOmittedActual(p)) return nullptr;
     bool plain = true;
     return ParserPropertySpecHelpers::ParsePropertyActualArg(p, plain);
   }

@@ -244,6 +244,53 @@ TEST(SequenceActualBinding,
   ExpectLines(kSrc, "overs ", "35 45 55 65");
 }
 
+std::string CoveredAlone(const std::string& tag, const std::string& seq) {
+  return "cover property (" + seq + ") $display(\"" + tag + " %0t\", $time);";
+}
+
+TEST(SequenceActualBinding, AnOmittedActualInAChainTakesItsDefault) {
+  const std::string kSrc = InstanceBench(
+      "", std::string(kDefaulted) +
+              "sequence sf(x = a, y); x ##1 y; endsequence\n"
+              "  sequence sm(x, y = b, z); x ##1 y ##1 z; endsequence\n"
+              "  sequence st(x = a, y = b, z); x ##1 y ##1 z; endsequence\n  " +
+              Covered("first", "sf(, b) ##1 b") + "\n  " +
+              Covered("middle", "sm(a, , a) ##1 b") + "\n  " +
+              Covered("both", "st(, , a) ##1 b") + "\n  " +
+              Covered("named", "sm(.y(), .z(a), .x(a)) ##1 b") + "\n  " +
+              Covered("last", "sd(a, ) ##1 !a") + "\n  " +
+              Covered("ending", "sd(.x(a), .y()) ##1 !a") + "\n  " +
+              Covered("inner", "a ##1 sf(, b ##1 a)"));
+  ExpectLines(kSrc, "first ", "35 45 55");
+  ExpectLines(kSrc, "middle ", "45");
+  ExpectLines(kSrc, "both ", "45");
+  ExpectLines(kSrc, "named ", "45");
+  ExpectLines(kSrc, "last ", "45 55");
+  ExpectLines(kSrc, "ending ", "45 55");
+  ExpectLines(kSrc, "inner ", "35");
+}
+
+TEST(SequenceActualBinding, AnOmittedActualBesideAClockedOneTakesItsDefault) {
+  const std::string kSrc = InstanceBench(
+      "",
+      "sequence os(x = a, sequence y);\n"
+      "    @(posedge clk) x ##1 y;\n"
+      "  endsequence\n"
+      "  sequence ot(x = a, y = b, sequence z);\n"
+      "    @(posedge clk) x ##1 y ##1 z;\n"
+      "  endsequence\n  " +
+          CoveredAlone("clocked", "os(, @(posedge clk) b)") + "\n  " +
+          CoveredAlone("chain", "os(, b ##1 a)") + "\n  " +
+          CoveredAlone("both", "ot(, , @(posedge clk) b)") + "\n  " +
+          CoveredAlone("named", "os(.x(), .y(@(posedge clk) b))") + "\n  " +
+          CoveredAlone("ending", "os(.y(@(posedge clk) b), .x())"));
+  ExpectLines(kSrc, "clocked ", "25 35 45");
+  ExpectLines(kSrc, "chain ", "35");
+  ExpectLines(kSrc, "both ", "35 45 55");
+  ExpectLines(kSrc, "named ", "25 35 45");
+  ExpectLines(kSrc, "ending ", "25 35 45");
+}
+
 TEST(SequenceActualBinding, DISABLED_AnInstanceWithNoListTakesEveryDefault) {
   ExpectLines(InstanceBench("", kDefaulted + Covered("all", "sa")), "all ",
               "35");

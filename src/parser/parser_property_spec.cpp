@@ -302,17 +302,26 @@ bool ParserPropertySpecHelpers::ParseNamedActualPrefix(Parser& p, Expr* call,
   return p.Match(TokenKind::kLParen);
 }
 
+bool ParserPropertySpecHelpers::AtOmittedActual(Parser& p) {
+  return p.Check(TokenKind::kComma) || p.Check(TokenKind::kRParen);
+}
+
+bool ParserPropertySpecHelpers::ParseListedActual(Parser& p, Expr* call,
+                                                  bool named, bool& plain) {
+  const bool kOmitted = AtOmittedActual(p);
+  Expr* actual = kOmitted ? nullptr : ParsePropertyActualArg(p, plain);
+  call->args.push_back(actual);
+  if (actual == nullptr && !kOmitted) return false;
+  return !named || p.Match(TokenKind::kRParen);
+}
+
 bool ParserPropertySpecHelpers::ParsePropertyActualList(Parser& p, Expr* call,
                                                         bool& plain) {
   p.Consume();
   bool named = false;
   while (!p.Check(TokenKind::kRParen) && !p.AtEnd()) {
     if (!ParseNamedActualPrefix(p, call, named)) return false;
-    Expr* actual = ParsePropertyActualArg(p, plain);
-    if (actual == nullptr || (named && !p.Match(TokenKind::kRParen))) {
-      return false;
-    }
-    call->args.push_back(actual);
+    if (!ParseListedActual(p, call, named, plain)) return false;
     if (!p.Match(TokenKind::kComma)) break;
     if (named && p.Check(TokenKind::kRParen)) return false;
   }
