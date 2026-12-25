@@ -133,7 +133,7 @@ def answered(body: str) -> set[citations.Clause]:
     for item in citations.BLOCK_END.split(section.group(1)) if section else ():
         said = citations.SECTION.sub("", citations.ANNEX.sub("", item))
         if len(PLAIN_WORD.findall(said)) >= LEAST_SAID:
-            found |= citations.citations_in(item, bare=False)
+            found |= citations.citations_in(item)
     return found
 
 

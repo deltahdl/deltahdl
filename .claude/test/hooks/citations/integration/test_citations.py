@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 
 import citations
+import lrm
 import rules
 
 LRM, UVM = citations.DEFAULT_DOC, citations.UVM_DOC
@@ -182,6 +183,14 @@ def test_the_clauses_of_each_standard_come_from_its_index() -> None:
     assert citations.known_clauses() == {LRM: {"6.18", "11.4.14", "26.3", "A.10"}, UVM: {"5.3"}}
 
 
+def test_the_indexes_of_two_layouts_count_together(
+    monkeypatch: pytest.MonkeyPatch, clauses: Callable[[str], Path]
+) -> None:
+    monkeypatch.setattr(lrm, "LAYOUT", lrm.LAYOUT + 1)
+    clauses(LRM).write_text(json.dumps({"7.4": 1}))
+    assert citations.known_clauses()[LRM] == {"6.18", "7.4", "11.4.14", "26.3", "A.10"}
+
+
 def test_a_change_with_no_clause_declared_is_refused(event: dict[str, Any]) -> None:
     assert citations.change_problems(event, "This")[0].startswith(
         "This changes deltahdl, and no clause is declared for the change."
@@ -206,7 +215,13 @@ def test_a_declaration_is_used_up(declare: Callable[..., dict[str, Any]]) -> Non
     ("text", "expected"),
     [
         ("It binds under §6.18 and §26.3.", []),
-        ("It binds under 6.18 and by 26.3.", []),
+        (
+            "It binds under 6.18 and by 26.3.",
+            [
+                "The message does not cite the declared §6.18, §26.3: say what the change does"
+                f" under each. {citations.CITE_FORM}"
+            ],
+        ),
         (
             "It binds under §6.18.",
             [
@@ -280,9 +295,9 @@ def test_a_cited_clause_exists_and_was_shown(
 
 
 def test_a_standard_with_no_index_here_is_not_said_to_lack_the_clause(
-    declare: Callable[..., dict[str, Any]], clauses: Path
+    declare: Callable[..., dict[str, Any]], clauses: Callable[[str], Path]
 ) -> None:
-    (clauses / f"{UVM}.index.json").unlink()
+    clauses(UVM).unlink()
     assert (
         "has not been shown" in citations.unread_problems(declare("6.18"), "It", {(UVM, "99.1")})[0]
     )
@@ -298,6 +313,7 @@ def test_a_standard_with_no_index_here_is_not_said_to_lack_the_clause(
             ["cites §26.3, which has not been shown", "opens a line with a clause as its label"],
         ),
         ("See §6.18.", []),
+        ("The value falls from 26.3 to 11.4.14.", []),
         ("A name shall be declared, and deltahdl rejects this one.", []),
     ],
 )

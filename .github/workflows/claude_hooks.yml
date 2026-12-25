@@ -399,7 +399,7 @@ jobs:
         run: pip install mypy pytest
       - name: Run mypy on their tests
         run: >-
-          MYPYPATH=.claude/hooks:.claude/test
+          MYPYPATH=.claude/hooks:.claude/scripts:.claude/test
           python3 -m mypy --strict --explicit-package-bases
           --num-workers "$(( $(nproc) - 1 ))"
           .claude/test/hooks/
@@ -453,7 +453,7 @@ jobs:
         run: pip install pylint pytest
       - name: Run pylint on their tests
         run: >-
-          PYTHONPATH=.claude/hooks
+          PYTHONPATH=.claude/hooks:.claude/scripts
           python3 -m pylint --recursive=y .claude/test/hooks/
           --disable=missing-class-docstring
           --disable=missing-function-docstring
@@ -583,6 +583,7 @@ on:
       - main
     paths:
       - .claude/hooks/**
+      - .claude/scripts/lrm.py
       - .claude/settings.json
       - .claude/skills/**
       - .claude/test/hooks/**

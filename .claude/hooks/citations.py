@@ -21,8 +21,9 @@ DEFAULT_DOC = "1800-2023"
 UVM_DOC = "1800.2-2020"
 UVM_BEFORE = re.compile(r"(?:\b1800\.2(?:-2020)?|\bUVM)\s*$")
 CITE_FORM = (
-    "A plain § citation means IEEE 1800-2023; a 1800.2-2020 clause is cited as 1800.2-2020 §N or"
-    " UVM §N."
+    "Each clause is cited with a § of its own or as Annex X; a number alone is not read as a"
+    " clause. A plain § citation means IEEE 1800-2023; a 1800.2-2020 clause is cited as"
+    " 1800.2-2020 §N or UVM §N."
 )
 MARKER = re.compile(r"^\[lrm-read (\S+) (\S+) part (\d+)/(\d+) lines (\d+)\]$", re.M)
 WORK_MARKER = re.compile(r"^\[lrm-work (\S+) (\S+)\]$", re.M)
@@ -30,11 +31,6 @@ NONE_MARKER = re.compile(r"^\[lrm-work-none\] (.+)$", re.M)
 NO_CLAUSE_LINE = re.compile(r"^No clause: (.+)$", re.M)
 SECTION = re.compile(r"§\s?((?:\d+|[A-Z])(?:\.\d+)*)")
 ANNEX = re.compile(r"\bAnnex ([A-Z](?:\.\d+)*)\b")
-BARE = re.compile(
-    r"(?:\(|\b(?:under|per|see|in|of|by|from|and|or|subclause|clause)\s+)"
-    r"(\d{1,2}(?:\.\d{1,3}){1,4})(?![\d.]*\d)",
-    re.I,
-)
 SUBCLAUSE_ARG = re.compile(r'Subclause\("([^"]+)"\)')
 BLOCK_END = re.compile(r"\n\s*\n|\n(?=\s*(?:[-*]|\d+\.)\s)")
 CLAUSE_REF = r"(?:§\s?(?:\d+|[A-Z])(?:\.\d+)*|Annex [A-Z](?:\.\d+)*)(?:\s*\([a-z]\))?"
@@ -52,8 +48,9 @@ def ledger_path(data: rules.Event) -> Path | None:
 
 def known_clauses() -> dict[str, set[str]]:
     known: dict[str, set[str]] = {}
-    for path in CACHE.glob("*.index.json"):
-        known[path.name.removesuffix(".index.json")] = set(json.loads(path.read_text()))
+    for path in CACHE.glob("*.layout*.index.json"):
+        doc = path.name.partition(".layout")[0]
+        known.setdefault(doc, set()).update(json.loads(path.read_text()))
     return known
 
 
@@ -247,7 +244,7 @@ def uncited_work_problems(data: rules.Event, label: str, text: str) -> list[str]
             f"{label} does not carry the line 'No clause: {reason}', which the no-clause"
             " declaration requires."
         ]
-    missing = declared(data) - citations_in(text, bare=True)
+    missing = declared(data) - citations_in(text)
     if not missing:
         return []
     return [
@@ -262,20 +259,16 @@ def clear_work(data: rules.Event) -> None:
         path.unlink(missing_ok=True)
 
 
-def citations_in(text: str, bare: bool) -> set[Clause]:
-    known = known_clauses() if bare else {}
+def citations_in(text: str) -> set[Clause]:
     found = set()
-    for pattern in (SECTION, ANNEX, BARE) if bare else (SECTION, ANNEX):
+    for pattern in (SECTION, ANNEX):
         for match in pattern.finditer(text):
             doc = (
                 UVM_DOC
                 if UVM_BEFORE.search(text[max(0, match.start() - 24) : match.start()])
                 else DEFAULT_DOC
             )
-            clause = match.group(1).rstrip(".")
-            if pattern is BARE and clause not in known.get(doc, ()):
-                continue
-            found.add((doc, clause))
+            found.add((doc, match.group(1)))
     return found
 
 
@@ -323,7 +316,7 @@ def label_problems(label: str, text: str) -> list[str]:
 
 
 def text_problems(data: rules.Event, label: str, text: str) -> list[str]:
-    return unread_problems(data, label, citations_in(text, bare=True)) + label_problems(label, text)
+    return unread_problems(data, label, citations_in(text)) + label_problems(label, text)
 
 
 def diff_problems(data: rules.Event, entries: Iterable[Entry]) -> list[str]:

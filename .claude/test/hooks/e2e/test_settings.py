@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+import lrm
 import watch_push
 
 CLAUDE = Path(__file__).resolve().parents[3]
@@ -16,6 +17,7 @@ SETTINGS = json.loads((CLAUDE / "settings.json").read_text())["hooks"]
 SKILLS = sorted(path.parent.name for path in CLAUDE.glob("skills/*/SKILL.md"))
 KEPT_OF_A_SKILL = 20000
 MAIN = "src/main.cpp"
+INDEX = lrm.index_path("1800-2023").relative_to(Path.home())
 SHOWN = (
     "=== IEEE 1800-2023 §6.18 A title (part 1 of 1)\nA line\n[lrm-read 1800-2023 6.18 part 1/1"
     " lines 1]\n"
@@ -52,9 +54,9 @@ def fixture_project(repository: Path, git: Callable[..., str]) -> Path:
 def fixture_start(
     project: Path, scratch: Path, tmp_path: Path
 ) -> Callable[[str, dict[str, Any]], str]:
-    cache = tmp_path / "home/.cache/deltahdl-lrm"
-    cache.mkdir(parents=True)
-    (cache / "1800-2023.index.json").write_text(json.dumps({"6.18": {}}))
+    index = tmp_path / "home" / INDEX
+    index.parent.mkdir(parents=True)
+    index.write_text(json.dumps({"6.18": {}}))
 
     def run(command: str, event: dict[str, Any]) -> str:
         environment = {
@@ -153,6 +155,16 @@ def test_a_source_file_is_changed_and_committed_under_its_clause(
     steps.append(allowed("Bash", command=f"git commit -m '{message}'"))
     steps.append(allowed("Edit", file_path=path, old_string="1", new_string="0"))
     assert steps == [False, True, True, False, True, False]
+
+
+def test_a_clause_that_the_index_of_lrm_py_lacks_is_said_not_to_exist(
+    claude_code: Callable[..., list[str]], project: Path, git: Callable[..., str]
+) -> None:
+    (project / MAIN).write_text("int main() { return 1; }\n")
+    git(project, "add", MAIN)
+    command = "git commit -m 'Change it as §99.99 has it\n\nRefs #70'"
+    told = claude_code("PreToolUse", "Bash", tool_name="Bash", tool_input={"command": command})
+    assert "which IEEE 1800-2023 does not have" in "".join(told)
 
 
 @pytest.mark.parametrize("name", ["README.md", MAIN])

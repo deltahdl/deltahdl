@@ -5,30 +5,23 @@ import citations
 LRM, UVM = citations.DEFAULT_DOC, citations.UVM_DOC
 
 
-@pytest.fixture(autouse=True)
-def known(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        citations, "known_clauses", lambda: {LRM: {"6.18", "11.4.14", "A.10"}, UVM: {"5.3"}}
-    )
-
-
 @pytest.mark.parametrize(("text", "expected"), [
     ("as §6.18 requires", {(LRM, "6.18")}),
     ("in Annex A.10.", {(LRM, "A.10")}),
     ("in 1800.2-2020 §5.3", {(UVM, "5.3")}),
     ("in UVM §5.3", {(UVM, "5.3")}),
-    ("under 11.4.14", {(LRM, "11.4.14")}),
-    ("version 1.2.3 of 9.9.9", set()),
+    ("in §6.18 and 26.3", {(LRM, "6.18")}),
     ("nothing", set()),
 ])
 def test_a_citation_is_read_with_the_standard_it_names(
     text: str, expected: set[tuple[str, str]]
 ) -> None:
-    assert citations.citations_in(text, bare=True) == expected
+    assert citations.citations_in(text) == expected
 
 
-def test_a_number_without_a_section_sign_counts_only_when_asked_for() -> None:
-    assert citations.citations_in("under 11.4.14", bare=False) == set()
+@pytest.mark.parametrize("text", ["under 11.4.14", "a value of 1.5"])
+def test_a_number_without_a_section_sign_is_no_citation(text: str) -> None:
+    assert citations.citations_in(text) == set()
 
 
 @pytest.mark.parametrize(("pair", "name", "command"), [

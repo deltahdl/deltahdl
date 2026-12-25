@@ -12,8 +12,9 @@ from typing import Any
 
 import pytest
 
-HOOKS = Path(__file__).resolve().parents[2] / "hooks"
-sys.path.insert(0, str(HOOKS))
+CLAUDE = Path(__file__).resolve().parents[2]
+HOOKS = CLAUDE / "hooks"
+sys.path[:0] = [str(HOOKS), str(CLAUDE / "scripts")]
 
 MAIN_TEXT = "int main() { return 0; }\n"
 SESSION = "a-session"
@@ -177,21 +178,24 @@ def unjudged(owing: Callable[[str], str], repository: Path, git: Callable[..., s
 
 
 @pytest.fixture(name="clauses")
-def fixture_clauses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def fixture_clauses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[[str], Path]:
     cache = tmp_path / "cache"
     cache.mkdir()
-    (cache / "1800-2023.index.json").write_text(
+    lrm = importlib.import_module("lrm")
+    for module in (importlib.import_module("citations"), lrm):
+        monkeypatch.setattr(module, "CACHE", cache)
+    index_path: Callable[[str], Path] = lrm.index_path
+    index_path("1800-2023").write_text(
         json.dumps({"6.18": 1, "11.4.14": 2, "26.3": 3, "A.10": 4})
     )
-    (cache / "1800.2-2020.index.json").write_text(json.dumps({"5.3": 1}))
-    monkeypatch.setattr(importlib.import_module("citations"), "CACHE", cache)
-    return cache
+    index_path("1800.2-2020").write_text(json.dumps({"5.3": 1}))
+    return index_path
 
 
 @pytest.fixture()
-def declare(scratch: Path, clauses: Path) -> Callable[..., dict[str, Any]]:
+def declare(scratch: Path, clauses: Callable[[str], Path]) -> Callable[..., dict[str, Any]]:
     citations = importlib.import_module("citations")
-    known = json.loads((clauses / "1800-2023.index.json").read_text())
+    known = json.loads(clauses("1800-2023").read_text())
     event = {"scratchpad_dir": str(scratch)}
 
     def record(*names: str, reason: str | None = None) -> dict[str, Any]:

@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: b425c181-0dc9-4105-9628-ad8462acdd57
-  modified: 2026-12-22T23:55:43.000Z
+  modified: 2026-12-25T23:46:40.000Z
 ---
 
 # The LRM is the source of truth
@@ -44,6 +44,6 @@ A clause number set beside a claim, as in "§26.3: the name binds to base::row_t
 
 **How to apply:** Before writing a claim about the standard, print the clause with `python3 .claude/scripts/lrm.py show <clause>` (`--doc 1800.2-2020` for UVM; `search <regex>` finds where a term appears) and find the sentence. If it is not there, write that the standard does not say, and stop there. The rule's text arrives when a change's clauses are declared and with the first gh issue command, once until the context is compacted or cleared, since a memory is not always recalled, and a new `Subclause("…")` citing a clause not printed whole since the last compaction is refused. The text checks in `.claude/hooks/citations.py` run only on the message of a commit that changes `src/`, `lib/cpp/` or `test/src/`. In that message the hook refuses a clause not printed whole and a line that opens with a clause as its label. No hook checks whether a claim is written as a comparison, in a commit, an issue or an answer, and the rule holds in all of them.
 
-**Why:** In answers and issue bodies the checks refused text about Claude's own hooks and scripts, and each refusal cleared by rewording alone, so the checks hold only where deltahdl's code changes (#9312). On 2026-12-25 the user dropped the two that looked for the words of a comparison there as well: of 14 refused messages set beside the one that went through, 3 then said more of what a clause requires, 4 had lost a sentence and 7 said the same (#14251). Widening the checks again is the user's call ([[rules-are-weighed-in-three-tiers]]).
+**Why:** In answers and issue bodies the checks refused text about Claude's own hooks and scripts, and each refusal cleared by rewording alone, so the checks hold only where deltahdl's code changes (#9312). On 2026-12-25 the user dropped the two that looked for the words of a comparison there as well: of 14 refused messages set beside the one that went through, 3 then said more of what a clause requires, 4 had lost a sentence and 7 said the same (#14251). The same day the user agreed that only what follows a § or the word Annex is read as a clause: in the 1,020 commits made while a renamed file had switched the reading of bare numbers off, no clause was cited by its number alone, and three times such a number was a test's value (#14343). Widening the checks again is the user's call ([[rules-are-weighed-in-three-tiers]]).
 
 `LRM_RULES` in `.claude/hooks/rules.py` states the comparison form and that the clause is opened before deciding, so both arrive with it whether or not this file is recalled.

@@ -152,10 +152,11 @@ LRM_RULES = """\
 Claims about a standard:
 - Before stating what IEEE 1800-2023 or IEEE 1800.2-2020 requires, allows or forbids, run python3 \
 .claude/scripts/lrm.py show <clause> (add --doc 1800.2-2020 for UVM) and find the sentence or \
-syntax rule that says it; cite that clause, a plain § meaning IEEE 1800-2023 and a UVM clause \
-written 1800.2-2020 §N or UVM §N. A new Subclause("…") that cites a clause not shown whole since \
-the last compaction is refused, and so is the message of a commit that changes src/, lib/cpp/ or \
-test/src/ when it cites such a clause.
+syntax rule that says it; cite that clause with a § of its own or as Annex X, a plain § meaning \
+IEEE 1800-2023 and a UVM clause written 1800.2-2020 §N or UVM §N: the hooks do not read a number \
+alone as a clause. A new Subclause("…") that cites a clause not shown whole since the last \
+compaction is refused, and so is the message of a commit that changes src/, lib/cpp/ or test/src/ \
+when it cites such a clause.
 - deltahdl's diagnostics, comments, code and tests are what is judged; they are never the source \
 of a rule.
 - Every statement of what deltahdl, a test, a design or a CI run does, in an answer, a summary, an \
