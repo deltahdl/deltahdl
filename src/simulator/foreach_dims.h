@@ -91,7 +91,8 @@ struct ForeachPackedTail {
 ForeachPackedTail ForeachPackedTailOf(const ForeachLevelVars& levels);
 
 std::vector<ForeachDim> ClassArrayForeachDims(const Stmt* stmt,
-                                              const ClassArrayRef& ref);
+                                              const ClassArrayRef& ref,
+                                              SimContext& ctx);
 
 std::vector<ForeachDim> StructMemberForeachDims(const Stmt* stmt,
                                                 const StructFieldInfo& member);

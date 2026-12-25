@@ -854,4 +854,46 @@ TEST(LoopStatementSim, ForeachVisitsTheQueuesAnAssociativeArrayHolds) {
   EXPECT_EQ(out, "9 0 1 1\n");
 }
 
+TEST(LoopStatementSim, ForeachWalksTheBitsOfAnElementAnArrayPropertyHolds) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class B;\n"
+                 "  logic [1:0] p [3];\n"
+                 "endclass\n"
+                 "class C extends B;\n"
+                 "  static bit [1:2] s [1:0];\n"
+                 "  logic [1:0][3:2] w [2];\n"
+                 "  logic [2:1] d [];\n"
+                 "  logic [0:1] m [2][1:2];\n"
+                 "  function new(); d = new[2]; endfunction\n"
+                 "  function void walk();\n"
+                 "    foreach (p[i, b]) $write(\"%0d%0d \", i, b);\n"
+                 "    foreach (p[, b]) $write(\"_%0d \", b);\n"
+                 "    foreach (w[, , b]) $write(\"__%0d \", b);\n"
+                 "    $display(\"\");\n"
+                 "  endfunction\n"
+                 "  task pace();\n"
+                 "    foreach (s[i, b]) #1 $write(\"%0d%0d \", i, b);\n"
+                 "    foreach (m[i, , b]) $write(\"%0d_%0d \", i, b);\n"
+                 "    $display(\"\");\n"
+                 "  endtask\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  C c = new;\n"
+                 "  initial begin\n"
+                 "    c.walk();\n"
+                 "    c.pace();\n"
+                 "    foreach (c.w[i, j, b]) $write(\"%0d%0d%0d \", i, j, b);\n"
+                 "    foreach (c.d[i, b]) $write(\"%0d%0d \", i, b);\n"
+                 "    foreach (c.s[, b]) $write(\"_%0d \", b);\n"
+                 "    $display(\"\");\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "01 00 11 10 21 20 _1 _0 __3 __2 \n"
+      "11 12 01 02 0_0 0_1 1_0 1_1 \n"
+      "013 012 003 002 113 112 103 102 02 01 12 11 _1 _2 \n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

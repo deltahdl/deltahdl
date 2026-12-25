@@ -177,7 +177,7 @@ static std::vector<ForeachDim> FuncForeachDims(const Stmt* stmt,
   levels = ForeachElementLevelsOf(stmt, exec.ctx);
   ClassArrayRef ref;
   if (ResolveClassArray(stmt->expr, exec.ctx, exec.arena, ref))
-    return ClassArrayForeachDims(stmt, ref);
+    return ClassArrayForeachDims(stmt, ref, exec.ctx);
   return DeclaredForeachDims(stmt, exec.ctx);
 }
 

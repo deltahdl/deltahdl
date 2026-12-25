@@ -110,12 +110,29 @@ std::vector<ForeachDim> DeclaredForeachDims(const Stmt* stmt, SimContext& ctx) {
   return NamedDims(stmt, all);
 }
 
+static void AppendPropertyElementDims(const Stmt* stmt,
+                                      const ClassArrayRef& ref, SimContext& ctx,
+                                      std::vector<ForeachDim>& dims) {
+  const ClassTypeInfo::PropertyInfo& prop = *ref.prop;
+  if (stmt->foreach_vars.size() <= dims.size() || prop.element_queue != nullptr)
+    return;
+  Arena& arena = ctx.GetArena();
+  Variable element;
+  element.value = MakeLogic4VecVal(arena, prop.width, 0);
+  RecordClassNameRange(
+      ref.static_owner != nullptr ? ref.static_owner : ref.level, prop.name,
+      &element, ctx, arena);
+  AppendPackedDims(element, dims);
+}
+
 std::vector<ForeachDim> ClassArrayForeachDims(const Stmt* stmt,
-                                              const ClassArrayRef& ref) {
+                                              const ClassArrayRef& ref,
+                                              SimContext& ctx) {
   if (ref.dim != 0) return {};
   std::vector<ForeachDim> all;
   if (!ClassArrayHoldsSubarrays(ref)) {
     all.push_back(DimOfExtent(ref.lo, ref.size, ref.prop->array_descending));
+    AppendPropertyElementDims(stmt, ref, ctx, all);
     return NamedDims(stmt, all);
   }
   const auto& prop = *ref.prop;
@@ -123,6 +140,7 @@ std::vector<ForeachDim> ClassArrayForeachDims(const Stmt* stmt,
     bool descending = k < prop.dim_descending.size() && prop.dim_descending[k];
     all.push_back(DimOfExtent(prop.dim_los[k], prop.dim_sizes[k], descending));
   }
+  AppendPropertyElementDims(stmt, ref, ctx, all);
   return NamedDims(stmt, all);
 }
 

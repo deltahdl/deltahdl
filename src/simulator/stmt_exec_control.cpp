@@ -461,7 +461,7 @@ static ForeachSetup ComputeForeachSetup(const Stmt* stmt, SimContext& ctx,
              ResolveClassArray(stmt->expr, ctx, arena, ref)) {
     setup.size = ref.size;
     setup.lo = ref.lo;
-    setup.dims = ClassArrayForeachDims(stmt, ref);
+    setup.dims = ClassArrayForeachDims(stmt, ref, ctx);
     setup.levels = ForeachElementLevelsOf(stmt, ctx);
   } else {
     setup.size = GetArraySize(stmt, ctx);
