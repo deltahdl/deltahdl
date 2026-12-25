@@ -39,6 +39,15 @@ FILLS_VARIABLE = re.compile(r"\$\{[^}]*=")
 LAST_WORD = re.compile(r"\$\{?_\b")
 
 
+def prints_lines(words: Sequence[str]) -> bool:
+    first, script, *rest = [*words, "", ""]
+    return (
+        first == "-n"
+        and LINES_PRINTED.fullmatch(script) is not None
+        and not any(word.startswith("-") for word in rest)
+    )
+
+
 def only_looks(item: Sequence[Token]) -> bool:
     words, targets, _ = shell_reader.split_redirects(item)
     if set(targets) - {NOWHERE} or any(
@@ -47,8 +56,7 @@ def only_looks(item: Sequence[Token]) -> bool:
         return False
     name, first, *rest = [*words, "", ""]
     if name == "sed":
-        options = [word for word in rest[1:] if word.startswith("-")]
-        return first == "-n" and bool(LINES_PRINTED.fullmatch(rest[0])) and not options
+        return prints_lines(words[1:])
     if name == "git":
         return first in GIT_LOOKS and not any(word.startswith("--out") for word in rest)
     return name in LOOKS or (name, first) == ("gh", "issue")

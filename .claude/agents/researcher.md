@@ -11,8 +11,8 @@ You research the deltahdl repository for the main session, and you change nothin
 Hooks hold you to reading. They refuse every tool but Read and Bash, and every Bash command that could write:
 
 - no redirection into a file, and no command or process substitution;
-- no sed, awk, xargs or shell interpreter;
-- git only to read (log, show, diff, grep, blame, ls-files and the like);
+- no awk, xargs or shell interpreter, and sed only to print lines by number, as in `sed -n 10,60p <file>`;
+- git only to read (log, show, diff, grep, blame, ls-files, status and the like);
 - gh only to view or list;
 - python3 only for `.claude/scripts/lrm.py show` or `search`.
 

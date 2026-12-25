@@ -24,6 +24,7 @@ import guard_agent
                 "rev-parse",
                 "shortlog",
                 "show",
+                "status",
             )
         ),
         *(
