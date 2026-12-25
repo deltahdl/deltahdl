@@ -354,4 +354,18 @@ TEST(ModuleInstantiationParsing, ParamExpressionDataTypeNoExpressionSpells) {
   EXPECT_EQ(rhs->lhs->elements[0]->type_value->kind, DataTypeKind::kEnum);
 }
 
+TEST(ModuleInstantiationGrammar, AListThatMixesFormsIsReportedOnce) {
+  auto ports = Parse("module m; sub u0(a, .b(b), .c(c)); endmodule\n");
+  EXPECT_TRUE(ReportedError(
+      ports.diags, "ordered and named port connections cannot be mixed", 1,
+      "23.3.2"));
+  EXPECT_EQ(ports.diags.size(), 1u);
+  auto params = Parse("module m; sub #(1, .B(2), .C(3)) u0(); endmodule\n");
+  EXPECT_TRUE(ReportedError(
+      params.diags,
+      "ordered and named parameter value assignments cannot be mixed", 1,
+      "23.3.2"));
+  EXPECT_EQ(params.diags.size(), 1u);
+}
+
 }  // namespace

@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "fixture_parser.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_module.h"
@@ -194,6 +196,25 @@ TEST(CheckerInstantiationGrammar, InstanceListContinuationIsRecorded) {
   EXPECT_FALSE(items[0]->inst_continues_list);
   EXPECT_TRUE(items[1]->inst_continues_list);
   EXPECT_FALSE(items[2]->inst_continues_list);
+}
+
+std::string WithActuals(const std::string& actuals) {
+  return "module m;\n  logic a, b;\n  ck u(" + actuals + ");\nendmodule\n";
+}
+
+TEST(CheckerInstantiationGrammar, AnEventActualIsOneWholeEvent) {
+  EXPECT_TRUE(ParseOk(WithActuals("posedge (a & b), b")));
+  auto cut = Parse(WithActuals("posedge (a & ), b"));
+  EXPECT_TRUE(ReportedError(cut.diags, "expected expression", 3, "11.2"));
+  auto two = Parse(WithActuals("posedge a b"));
+  EXPECT_TRUE(ReportedError(two.diags, "expected expression", 3, "11.2"));
+}
+
+TEST(CheckerInstantiationGrammar, APackageScopeIsFollowedByACheckersName) {
+  EXPECT_TRUE(ParseOk("module m;\n  initial pk::ck u(1);\nendmodule\n"));
+  auto r = Parse("module m;\n  initial pk::7;\nendmodule\n");
+  EXPECT_TRUE(ReportedError(r.diags, "expected identifier, got integer literal",
+                            2, "23.7.1"));
 }
 
 }  // namespace

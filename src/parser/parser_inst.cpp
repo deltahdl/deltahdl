@@ -1,5 +1,3 @@
-#include <algorithm>
-#include <cctype>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -477,7 +475,7 @@ ModuleItem* Parser::ParseAlwaysBlock(AlwaysKind kind) {
     }
     if (Match(TokenKind::kStar)) {
       item->is_star_sensitivity = true;
-    } else if (Check(TokenKind::kLParen)) {
+    } else {
       Consume();
       if (Match(TokenKind::kStar)) {
         item->is_star_sensitivity = true;
@@ -532,12 +530,7 @@ bool Parser::TryTakeIllFormedSimpleIdentifier(Token* out) {
     out->kind = TokenKind::kIdentifier;
     return true;
   }
-  if (!tok.Is(TokenKind::kIntLiteral) ||
-      !std::ranges::all_of(tok.text, [](char c) {
-        return std::isdigit(static_cast<unsigned char>(c)) != 0 || c == '_';
-      })) {
-    return false;
-  }
+  if (!tok.Is(TokenKind::kIntLiteral)) return false;
   auto saved = lexer_.SavePos();
   Consume();
   auto next = CurrentToken();
@@ -574,19 +567,18 @@ Token Parser::ExpectIdentifier(Subclause subclause) {
 }
 
 void Parser::MatchEndLabel(std::string_view name) {
-  if (Match(TokenKind::kColon)) {
-    auto end_id = ExpectIdentifier(Subclause("9.3.4"));
-    if (!name.empty() && end_id.text != name) {
-      diag_.Error(end_id.loc,
-                  "end label '" + std::string(end_id.text) +
-                      "' does not match '" + std::string(name) + "'",
-                  Subclause("9.3.4"));
-    }
-  }
+  if (!Match(TokenKind::kColon)) return;
+  auto end_id = ExpectIdentifier(Subclause("9.3.4"));
+  if (end_id.text == name) return;
+  diag_.Error(end_id.loc,
+              name.empty()
+                  ? std::format("end label '{}' specified for unnamed block",
+                                end_id.text)
+                  : std::format("end label '{}' does not match '{}'",
+                                end_id.text, name),
+              Subclause("9.3.4"));
 }
 
-bool Parser::CheckIdentifier() {
-  return Check(TokenKind::kIdentifier) || Check(TokenKind::kEscapedIdentifier);
-}
+bool Parser::CheckIdentifier() { return Check(TokenKind::kIdentifier); }
 
 }  // namespace delta

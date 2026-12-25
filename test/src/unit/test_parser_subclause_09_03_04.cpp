@@ -530,4 +530,19 @@ TEST(BlockNameSyntax, AColonBehindAGenerateBlocksEndNeedsAName) {
       ReportedError(r.diags, "expected identifier, got 'wire'", 5, "9.3.4"));
 }
 
+void ExpectNoLabelButItsName(const std::string& clocking) {
+  const std::string kHead = "module m;\n  logic clk;\n  " + clocking;
+  ExpectReported(
+      kHead + " @(posedge clk);\n  endclocking : orphan\nendmodule\n",
+      "end label 'orphan' specified for unnamed block", 4);
+  ExpectAccepted(kHead + " @(posedge clk);\n  endclocking\nendmodule\n");
+  ExpectAccepted(kHead +
+                 " cb @(posedge clk);\n  endclocking : cb\nendmodule\n");
+}
+
+TEST(BlockNameSyntax, AnUnnamedClockingBlockTakesNoNameAtItsEnd) {
+  ExpectNoLabelButItsName("default clocking");
+  ExpectNoLabelButItsName("global clocking");
+}
+
 }  // namespace

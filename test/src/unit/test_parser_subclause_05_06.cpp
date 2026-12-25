@@ -177,4 +177,24 @@ TEST(LexicalConventionParsing,
   EXPECT_EQ(r.diags.ErrorCount(), 2u) << r.diags.Listed();
 }
 
+TEST(LexicalConventionParsing,
+     ANameBeginningWithDigitsAndUnderscoreIsReported) {
+  auto r = Parse(
+      "module m;\n"
+      "  reg 1_2ab;\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(
+      r.diags, "identifier '1_2ab' shall not begin with a digit", 2, "5.6"));
+  EXPECT_EQ(r.diags.ErrorCount(), 1u) << r.diags.Listed();
+}
+
+TEST(LexicalConventionParsing, ABasedNumberIsNoMisspeltName) {
+  auto r = Parse(
+      "module m;\n"
+      "  reg 4'd1;\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(r.diags, "expected identifier, got integer literal",
+                            2, "6.8"));
+}
+
 }  // namespace
