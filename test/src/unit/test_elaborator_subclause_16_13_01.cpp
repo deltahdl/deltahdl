@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <optional>
 #include <string>
 #include <utility>
@@ -87,6 +88,31 @@ TEST(MulticlockSequenceLegality, TheJoinsTheClauseAllowsAreNotReported) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
+}
+
+TEST(MulticlockSequenceLegality, AClockedOperandUnderAStrengthIsJudged) {
+  for (const char* strength : {"strong", "weak"}) {
+    for (const char* op : {"and", "or"}) {
+      auto spec = [&](const char* clock) {
+        return RulesSource(
+            std::format("@(posedge clk1) {}(s1 ##1 sig0 {} @(posedge {}) s2)",
+                        strength, op, clock));
+      };
+      ElabFixture other;
+      Elaborate(spec("clk2"), other);
+      EXPECT_TRUE(ReportedError(
+          other.diag.Diagnostics(),
+          std::format("differently clocked sequence operands may be joined "
+                      "only by the single-delay (##1) or zero-delay (##0) "
+                      "operator, not by {}",
+                      op),
+          3, "16.13.1"))
+          << strength;
+      ElabFixture same;
+      EXPECT_NE(ElaborateSrc(spec("clk1"), same), nullptr);
+      EXPECT_FALSE(same.has_errors) << strength << " " << op;
+    }
+  }
 }
 
 TEST(MulticlockSequenceLegality, SinglyClockedSequenceIsLegal) {

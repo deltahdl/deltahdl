@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <format>
 
 #include "fixture_parser.h"
 #include "helpers_parser_verify.h"
@@ -756,6 +757,20 @@ TEST(CheckerItemsParsing,
       "  import p::*;\n"
       "endchecker\n");
   EXPECT_FALSE(r.has_errors);
+}
+
+TEST(CheckerItemsParsing, AFormalWithNothingAfterItsEqualsSignIsReported) {
+  for (const char* ports :
+       {"logic a = ", "logic a = , logic b = 1'b1", "event e = "}) {
+    auto r = Parse(std::format("checker c({});\nendchecker\n", ports));
+    EXPECT_TRUE(ReportedError(r.diags, "expected expression", 1, "11.2"))
+        << ports;
+  }
+  for (const char* ports :
+       {"logic a = 1'b0", "logic a = 1'b0, logic b = 1'b1"}) {
+    auto r = Parse(std::format("checker c({});\nendchecker\n", ports));
+    EXPECT_FALSE(r.has_errors) << ports;
+  }
 }
 
 TEST(CheckerItemsParsing, RandOutsideACheckerIsReported) {
