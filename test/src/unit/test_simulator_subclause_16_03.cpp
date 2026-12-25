@@ -506,6 +506,25 @@ TEST(ImmediateAssertSim, CoverResultsAreReportedPerStatementAtEndOfSimulation) {
             "cover t.never (line 6): evaluated 3, succeeded 0\n");
 }
 
+TEST(ImmediateAssertSim, EachInstanceCountsTheCoversOfItsOwn) {
+  SimFixture f;
+  RunCapture(
+      "module c #(parameter int N = 0)();\n"
+      "  initial repeat (N) cover (N == 2);\n"
+      "endmodule\n"
+      "module t;\n"
+      "  c #(2) a();\n"
+      "  c #(3) b();\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  std::ostringstream report;
+  ReportImmediateCoverResults(f.ctx.ImmediateCovers(), report);
+  EXPECT_EQ(report.str(),
+            "cover t.a (line 2): evaluated 2, succeeded 2\n"
+            "cover t.b (line 2): evaluated 3, succeeded 0\n");
+}
+
 TEST(ImmediateAssertSim, CoverPropertyIsNotAnImmediateCoverResult) {
   SimFixture f;
   auto* design = ElaborateSrc(
