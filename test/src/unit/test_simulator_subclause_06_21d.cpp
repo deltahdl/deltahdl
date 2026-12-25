@@ -94,6 +94,18 @@ TEST(TaggedLocalSim, AFormalAndABlocksLocalStartWithoutAnEarlierTag) {
       "none\nnone\n'{Valid:6}\nnone\n'{Valid:6}\n");
 }
 
+TEST(TaggedLocalSim, AFormalLeftToItsDefaultTakesNoEarlierActualsTag) {
+  EXPECT_EQ(
+      PrintedAfterFirst(
+          "  v_t none = tagged Invalid;\n"
+          "  task automatic look(input v_t v = none);\n"
+          "    if (v matches tagged Valid .n) $display(\"holds %0d\", n);\n"
+          "    else $display(\"none\");\n"
+          "  endtask\n"
+          "  initial begin look(tagged Valid 5); look(); end\n"),
+      "holds 5\nnone\n");
+}
+
 TEST(TaggedLocalSim, AnElementOfALocalArrayTakesNoTagOfAnEarlierArray) {
   EXPECT_EQ(
       PrintedAfterFirst(

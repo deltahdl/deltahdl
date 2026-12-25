@@ -281,6 +281,30 @@ TEST(CaseMatchesItemSim, AMemberOfANestedStructureIsMatched) {
   EXPECT_EQ(out, "s a end\n");
 }
 
+TEST(CaseMatchesItemSim, AnIdentifierPatternBindsTheTaggedUnionACallReturns) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef union tagged { void Invalid; int Valid; }\n"
+                       "      v_t;\n"
+                       "  function automatic v_t make(int n);\n"
+                       "    if (n == 0) return tagged Invalid;\n"
+                       "    return tagged Valid (n);\n"
+                       "  endfunction\n"
+                       "  task automatic look(int n);\n"
+                       "    case (make(n)) matches\n"
+                       "      .v: case (v) matches\n"
+                       "            tagged Invalid: $display(\"invalid\");\n"
+                       "            tagged Valid .m: $display(\"%0d\", m);\n"
+                       "          endcase\n"
+                       "    endcase\n"
+                       "  endtask\n"
+                       "  initial begin look(7); look(0); end\n"
+                       "endmodule\n",
+                       f),
+            "7\ninvalid\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(CaseMatchesItemSim, ConstantsOfOtherWidthsAndFormsAreMatched) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"

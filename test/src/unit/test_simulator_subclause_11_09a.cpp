@@ -484,6 +484,29 @@ TEST(TaggedUnionEval, ARefFormalGivesTheActualItsTagWithNoOtherWrite) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(TaggedUnionEval, ARefFormalOfAnElementTakesTheVoidMemberAssignedToIt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef union tagged { void Invalid; int Valid; }\n"
+                       "      u_t;\n"
+                       "  u_t a [2];\n"
+                       "  task automatic clear(ref u_t r);\n"
+                       "    r = tagged Invalid;\n"
+                       "    if (r matches tagged Invalid)\n"
+                       "      $display(\"invalid\");\n"
+                       "    else\n"
+                       "      $display(\"valid\");\n"
+                       "  endtask\n"
+                       "  initial begin\n"
+                       "    a[1] = tagged Valid 4;\n"
+                       "    clear(a[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "invalid\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(TaggedUnionEval, ByValueFormalPrintsTheActualsTagAndValue) {
   SimFixture f;
   auto out = RunCapture(
