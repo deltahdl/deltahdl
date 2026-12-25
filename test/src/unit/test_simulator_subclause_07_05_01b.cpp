@@ -772,4 +772,47 @@ TEST(DynamicArrayNewSimulation,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(DynamicArrayNewSimulation,
+     NewSizesAnArrayInAClassThatDeclaresAConstructor) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  int md [];\n"
+          "  class C;\n"
+          "    int dd [][];\n"
+          "    static int sd [][];\n"
+          "    function new(int n); dd = new[n]; dd[1] = new[4]; endfunction\n"
+          "    function int held(int n);\n"
+          "      int ld [];\n"
+          "      ld = new[n];\n"
+          "      ld[1] = 7;\n"
+          "      ld = new[n + 1](ld);\n"
+          "      md = new[n + 2];\n"
+          "      sd = new[n + 3];\n"
+          "      return ld.size() * 10 + ld[1];\n"
+          "    endfunction\n"
+          "  endclass\n"
+          "  class D extends C;\n"
+          "    int ed [][];\n"
+          "    function new(); super.new(3); ed = new[5]; endfunction\n"
+          "  endclass\n"
+          "  C c;\n"
+          "  D d;\n"
+          "  initial begin\n"
+          "    c = new(2);\n"
+          "    d = new;\n"
+          "    $display(\"%0d %0d %0d %0d\", c.dd.size(), c.dd[1].size(),\n"
+          "             d.dd.size(), d.ed.size());\n"
+          "    $display(\"%0d\", c.held(2));\n"
+          "    $display(\"%0d %0d\", md.size(), C::sd.size());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "2 4 3 5\n"
+      "37\n"
+      "4 5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
