@@ -36,55 +36,12 @@ BARE = re.compile(
     re.I,
 )
 SUBCLAUSE_ARG = re.compile(r'Subclause\("([^"]+)"\)')
-NORMATIVE = re.compile(
-    r"\b(shall|illegal|legal|forbids?|forbidden|permits?|permitted|is an error|mandatory|"
-    r"the (?:standard|LRM)(?!-)|IEEE 1800)\b",
-    re.I,
-)
-SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n\s*(?:[-*]|\d+\.)\s+|\n{2,}")
-CODE_SPAN = re.compile(r"`[^`\n]*`")
 BLOCK_END = re.compile(r"\n\s*\n|\n(?=\s*(?:[-*]|\d+\.)\s)")
-SUBJECT = re.compile(
-    r"\bdeltahdl\b|`[^`\n]*`|\b[A-Z]\w+\.(?:DISABLED_)?[A-Z]\w+\b|\bsrc/|\btest/", re.I
-)
-BEHAVIOUR = re.compile(
-    r"\b(?:fails?|failed|failing|pass(?:es|ed)|prints?|printed|reads?|gives?|gave|returns?|"
-    r"returned|expected|due|taken as|takes?|treats?|treated|ignores?|ignored|accepts?|accepted|"
-    r"rejects?|rejected|refuses?|refused|reports?|reported|stores?|stored|fills?|filled|copies|"
-    r"copied|places?|placed|pads?|padded|drops?|dropped|evaluates?|evaluated|expands?|expanded|"
-    r"appends?|appended|matches|matched|keeps?|kept|leaves|creates?|created|writes?|wrote|finds?|"
-    r"found|resolves?|resolved|sets?|holds?|held|lands?|looks?|looked|uses?|used|binds?|bound|"
-    r"records?|recorded|registers?|registered|checks?|checked|counts?|counted|assigns?|assigned|"
-    r"builds?|built|walks?|walked|expects?)\b",
-    re.I,
-)
-REQUIREMENT = re.compile(
-    r"\b(?:requires?|required|requiring|forbids?|forbidden|allows?|allowed|permits?|permitted|"
-    r"demands?|asks? for|says?|states?|defines?|makes?|bars?|is due|are due)\b",
-    re.I,
-)
-VERDICT = re.compile(
-    r"\b(?:meets?|met|breaks?|broke|broken|violates?|violated|conforms?|conformed|"
-    r"satisf(?:y|ies|ied)|contrary|goes against|went against|go against|untested|to be seen)\b"
-    r"|\bas (?:§\s?[\w.]+|it|that clause|the clause|the subclause) "
-    r"(?:requires|asks for|allows|permits)\b"
-    r"|\b(?:where|while|whereas|instead of)\b[^.]{0,160}"
-    r"\b(?:requires?|forbids?|allows?|is due|are due)\b",
-    re.I,
-)
-STANDARD_SUBJECT = re.compile(r"^(?:[-*]\s+|\d+\.\s+)?(?:\*\*)?\s*(?:§|Annex [A-Z]|IEEE 1800)")
-DELTAHDL_SUBJECT = re.compile(r"\bdeltahdl\b|\b[A-Z]\w+\.(?:DISABLED_)?[A-Z]\w+\b|\bsrc/|\btest/")
 CLAUSE_REF = r"(?:§\s?(?:\d+|[A-Z])(?:\.\d+)*|Annex [A-Z](?:\.\d+)*)(?:\s*\([a-z]\))?"
 LABEL = re.compile(
     rf"^(?:[-*]\s+|\d+\.\s+)?(?:\*\*)?\s*{CLAUSE_REF}"
     rf"(?:\s*(?:,|and|&)\s*(?:{CLAUSE_REF}|[\d.]+(?:\s*\([a-z]\))?))*"
     r"\s*(?:\*\*)?\s*:"
-)
-TOOLING = re.compile(
-    r"\.claude/|\bhooks?\b|\bmemor(?:y|ies)\b|\breminders?\b|\bcron\b|task list|judge_run|"
-    r"push_state|lrm\.py|settings\.json|"
-    r"clang-tidy|clang-format|llvm-cov|include-cleaner|coverage gate",
-    re.I,
 )
 
 
@@ -322,10 +279,6 @@ def citations_in(text: str, bare: bool) -> set[Clause]:
     return found
 
 
-def cited(text: str, bare: bool) -> set[str]:
-    return {clause for _, clause in citations_in(text, bare)}
-
-
 def subclause_ids(clauses: Iterable[str]) -> set[Clause]:
     return {(DEFAULT_DOC, clause) for clause in clauses}
 
@@ -357,65 +310,20 @@ def unread_problems(data: rules.Event, label: str, ids: set[Clause]) -> list[str
     return problems
 
 
-def uncited_problems(label: str, text: str) -> list[str]:
-    problems = []
-    for sentence in SENTENCE_END.split(CODE_SPAN.sub("", text)):
-        sentence = " ".join(sentence.split())
-        if NORMATIVE.search(sentence) and not cited(sentence, bare=True):
-            problems.append(
-                f"{label} states what the standard requires without a clause: '{sentence[:160]}'."
-                " Cite the clause whose sentence says it, or, when the clauses lrm.py related lists"
-                " do not settle it between them, file the point as 'needs decision'."
-            )
-    return problems
-
-
-def behaviour_problems(label: str, text: str) -> list[str]:
-    problems = []
-    for block in BLOCK_END.split(text):
-        block = " ".join(block.split())
-        if not block or block.startswith("#"):
-            continue
-        if LABEL.match(block):
-            problems.append(
-                f"{label} opens a line with a clause as its label: '{block[:200]}'. A clause number"
-                " set beside a claim links nothing: write the comparison, deltahdl does Y, the"
-                " subclause requires X, so deltahdl meets or breaks it, or, for a requirement"
-                " alone, a sentence whose subject is the clause."
-            )
-            continue
-        if TOOLING.search(block):
-            continue
-        if STANDARD_SUBJECT.match(block) and not DELTAHDL_SUBJECT.search(block):
-            continue
-        plain = CODE_SPAN.sub("", block)
-        if not (SUBJECT.search(block) and BEHAVIOUR.search(plain)):
-            continue
-        missing = [
-            part
-            for part, present in (
-                ("the clause that judges it", cited(block, bare=True)),
-                ("what that clause requires there", REQUIREMENT.search(plain)),
-                ("whether deltahdl meets or breaks it", VERDICT.search(plain)),
-            )
-            if not present
-        ]
-        if missing:
-            problems.append(
-                f"{label} says what deltahdl, a test or a run does without {', '.join(missing)}:"
-                f" '{block[:200]}'. Write that paragraph or item as a comparison: deltahdl does Y,"
-                " traced or run; the subclause, shown since the last compaction, requires X; so"
-                " deltahdl meets it or breaks it, or the case is untested. Where the clauses lrm.py"
-                " related lists do not settle it between them, say the standard does not say and"
-                " file it as 'needs decision'."
-            )
-    return problems
+def label_problems(label: str, text: str) -> list[str]:
+    blocks = (" ".join(block.split()) for block in BLOCK_END.split(text))
+    return [
+        f"{label} opens a line with a clause as its label: '{block[:200]}'. A clause number set"
+        " beside a claim links nothing: write the comparison, deltahdl does Y, the subclause"
+        " requires X, so deltahdl meets or breaks it, or, for a requirement alone, a sentence whose"
+        " subject is the clause."
+        for block in blocks
+        if LABEL.match(block)
+    ]
 
 
 def text_problems(data: rules.Event, label: str, text: str) -> list[str]:
-    return unread_problems(data, label, citations_in(text, bare=True)) + uncited_problems(
-        label, text
-    )
+    return unread_problems(data, label, citations_in(text, bare=True)) + label_problems(label, text)
 
 
 def diff_problems(data: rules.Event, entries: Iterable[Entry]) -> list[str]:

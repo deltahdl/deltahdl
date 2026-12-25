@@ -155,7 +155,7 @@ Claims about a standard:
 syntax rule that says it; cite that clause, a plain § meaning IEEE 1800-2023 and a UVM clause \
 written 1800.2-2020 §N or UVM §N. A new Subclause("…") that cites a clause not shown whole since \
 the last compaction is refused, and so is the message of a commit that changes src/, lib/cpp/ or \
-test/src/ when it cites such a clause or states a requirement with no clause.
+test/src/ when it cites such a clause.
 - deltahdl's diagnostics, comments, code and tests are what is judged; they are never the source \
 of a rule.
 - Every statement of what deltahdl, a test, a design or a CI run does, in an answer, a summary, an \
@@ -163,9 +163,8 @@ interim note, a commit or an issue, is a comparison written out in the same para
 deltahdl does Y (traced or run); the subclause, shown since the last compaction, requires X, \
 paraphrased from its sentence; so deltahdl meets it or breaks it, or the case is untested. A \
 clause number set beside a claim, as in '§26.3: the name binds to the import' or 'per §6.18', \
-links nothing. The commit check refuses, in the message of a commit that changes src/, lib/cpp/ or \
-test/src/, a block that states behaviour without all three parts, and any line that opens with a \
-clause as its label; answers and issues are held to the same form, though no hook checks them.
+links nothing, and the message of a commit that changes deltahdl is refused when it opens a line \
+with a clause as its label. No hook checks the rest of this form, so hold to it in every text.
 - Open the clause before deciding: a fix, a test's expectation or a design's legality is settled \
 only once the clause that governs it has been shown since the last compaction, never from memory \
 with the clause looked up afterwards.

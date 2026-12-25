@@ -292,18 +292,15 @@ def test_a_standard_with_no_index_here_is_not_said_to_lack_the_clause(
     ("text", "expected"),
     [
         ("See §26.3.", ["cites §26.3, which has not been shown"]),
-        ("A name shall be declared.", ["states what the standard requires without a clause"]),
+        ("§6.18: a name is declared.", ["opens a line with a clause as its label"]),
         (
-            "See §26.3. A name shall be declared.",
-            [
-                "cites §26.3, which has not been shown",
-                "states what the standard requires without a clause",
-            ],
+            "§26.3: a name is declared.",
+            ["cites §26.3, which has not been shown", "opens a line with a clause as its label"],
         ),
-        ("See §6.18.", []),
+        ("See §6.18. A name shall be declared, and deltahdl rejects this one.", []),
     ],
 )
-def test_a_text_is_read_for_unread_clauses_and_for_requirements_without_one(
+def test_a_text_is_read_for_unread_clauses_and_for_clauses_set_as_labels(
     declare: Callable[..., dict[str, Any]], text: str, expected: list[str]
 ) -> None:
     problems = citations.text_problems(declare("6.18"), "It", text)

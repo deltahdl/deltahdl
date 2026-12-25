@@ -49,49 +49,20 @@ def test_clauses_are_listed_in_the_standards_order() -> None:
 
 
 @pytest.mark.parametrize("text", [
-    "§6.18 says a name shall be declared.", "The name is found.", "`shall` is a keyword.",
+    "§6.18 requires a declaration first.",
+    "deltahdl rejects the name, see §6.18: it is not declared.",
+    "# §6.18: a heading",
+    "",
 ])
-def test_a_requirement_with_its_clause_passes(text: str) -> None:
-    assert not citations.uncited_problems("It", text)
-
-
-def test_a_requirement_without_a_clause_is_reported() -> None:
-    assert (
-        "states what the standard requires without a clause"
-        in citations.uncited_problems("It", "A name shall be declared.")[0]
-    )
+def test_a_clause_named_in_a_sentence_or_a_heading_is_no_label(text: str) -> None:
+    assert not citations.label_problems("It", text)
 
 
 @pytest.mark.parametrize("text", [
-    "# deltahdl rejects it",
-    "deltahdl rejects the name; §6.18 requires a declaration first, so deltahdl meets it.",
-    "§6.18 requires a declaration first.",
-    "The change is small.",
-    "The name is reported.",
-    "deltahdl is small.",
-    "The hook in .claude/hooks rejects `rm`.",
-    "",
+    "§6.18: the name is rejected.",
+    "- **§6.18 and §26.3**: the name is rejected.",
+    "The change:\n\n1. Annex A.10 (b): the name is rejected.",
 ])
-def test_a_statement_of_behaviour_with_its_comparison_passes(text: str) -> None:
-    assert not citations.behaviour_problems("It", text)
-
-
-@pytest.mark.parametrize(
-    ("text", "expected"),
-    [
-        (
-            "deltahdl rejects the name.",
-            (
-                "without the clause that judges it, what that clause requires there, whether"
-                " deltahdl meets or breaks it"
-            ),
-        ),
-        (
-            "deltahdl rejects the name, see §6.18.",
-            "without what that clause requires there, whether deltahdl meets or breaks it",
-        ),
-        ("§6.18: the name is rejected.", "opens a line with a clause as its label"),
-    ],
-)
-def test_a_statement_of_behaviour_alone_is_reported(text: str, expected: str) -> None:
-    assert expected in citations.behaviour_problems("It", text)[0]
+def test_a_line_that_opens_with_a_clause_as_its_label_is_reported(text: str) -> None:
+    problems = citations.label_problems("It", text)
+    assert ["opens a line with a clause as its label" in problem for problem in problems] == [True]
