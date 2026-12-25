@@ -648,34 +648,41 @@ TEST(UniqueMemberForms, InlineReceiverIsOnlyWhatAnImportNames) {
 }
 
 TEST(UniqueMemberForms, InlineReceiverInAnUnlabelledCaseItem) {
-  ElabFixture f;
-  ElaborateSrc(
-      "class C;\n"
-      "  rand bit [1:0] a;\n"
-      "  randc bit [1:0] b;\n"
-      "endclass\n"
-      "module m;\n"
-      "  case (1)\n"
-      "    1: begin\n"
-      "      C h;\n"
-      "      initial void'(h.randomize() with { unique {a, b}; });\n"
-      "    end\n"
-      "  endcase\n"
-      "  initial void'(genblk1.h.randomize() with { unique {a, b}; });\n"
-      "endmodule\n",
-      f);
-  EXPECT_TRUE(ReportedError(
-      f.diag.Diagnostics(),
-      "a uniqueness constraint member shall not be a randc variable", 9,
-      "18.5.4"));
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "hierarchical name reaches into unnamed generate "
-                            "block 'genblk1'",
-                            12, "27.6"));
-  EXPECT_FALSE(ReportedError(
-      f.diag.Diagnostics(),
-      "a uniqueness constraint member shall not be a randc variable", 12,
-      "18.5.4"));
+  for (const char* beside : {"", "config c; design m; endconfig\n"}) {
+    ElabFixture f;
+    ElaborateSrc(
+        std::string(
+            "class C;\n"
+            "  rand bit [1:0] a;\n"
+            "  randc bit [1:0] b;\n"
+            "endclass\n"
+            "module m;\n"
+            "  case (1)\n"
+            "    1: begin\n"
+            "      C h;\n"
+            "      initial void'(h.randomize() with { unique {a, b}; });\n"
+            "    end\n"
+            "  endcase\n"
+            "  initial void'(genblk1.h.randomize() with { unique {a, b}; });\n"
+            "endmodule\n") +
+            beside,
+        f);
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "a uniqueness constraint member shall not be a randc variable", 9,
+        "18.5.4"))
+        << beside;
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "hierarchical name reaches into unnamed generate "
+                              "block 'genblk1'",
+                              12, "27.6"))
+        << beside;
+    EXPECT_FALSE(ReportedError(
+        f.diag.Diagnostics(),
+        "a uniqueness constraint member shall not be a randc variable", 12,
+        "18.5.4"))
+        << beside;
+  }
 }
 
 TEST(UniqueMemberForms, InlineReceiverNamingNothingGetsNoUniquenessReport) {
