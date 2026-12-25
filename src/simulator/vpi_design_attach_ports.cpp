@@ -101,28 +101,14 @@ struct ConnectionSite {
   const VpiAttachBuild& build;
 };
 
-std::string InstanceNameOf(const Expr* head) {
-  if (head->kind == ExprKind::kIdentifier) return std::string(head->text);
-  const bool kElement = head->kind == ExprKind::kSelect &&
-                        head->base->kind == ExprKind::kIdentifier &&
-                        head->index->kind == ExprKind::kIntegerLiteral &&
-                        head->index_end == nullptr;
-  return kElement ? std::string(head->base->text) + "[" +
-                        std::to_string(head->index->int_val) + "]"
-                  : std::string();
-}
-
 VpiObject* InterfaceHighConn(const Expr* conn, const ConnectionSite& site) {
   const bool kSelects = conn->kind == ExprKind::kMemberAccess;
   const Expr* head = kSelects ? conn->lhs : conn;
-  const std::string kName(WithoutScopeMark(InstanceNameOf(head)));
-  if (kName.empty()) return nullptr;
+  const std::string kName(WithoutScopeMark(head->text));
   VpiObject* base = PortRefObj(site.writer, kName);
   if (base == nullptr) {
     VpiObject* instance =
-        head->kind == ExprKind::kIdentifier
-            ? VpiGenBlockExpression(head, site.names, site.ctx, site.build)
-            : nullptr;
+        VpiGenBlockExpression(head, site.names, site.ctx, site.build);
     if (instance == nullptr) {
       instance = FindObjectForFlatName(site.names.objects,
                                        VpiFlatName(site.names.prefix, kName));

@@ -242,6 +242,9 @@ void Elaborator::BindPorts(RtlirModuleInst& inst, const ModuleItem* item,
                                           arena_,
                                           diag_,
                                           item->loc};
+  ResolveElementActuals(inst,
+                        {parent_mod->ports, interface_inst_types_, kParams,
+                         !item->inst_dims.empty(), arena_, diag_});
   ResolveGenBlockInterfaceActuals(inst, kActualScope);
   ResolveInstancePathActuals(inst, kActualScope);
   const PortBindCtx kPortCtx{

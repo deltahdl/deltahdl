@@ -1,5 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <format>
+#include <string>
+
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
@@ -320,6 +324,139 @@ TEST(InterfacePortConnectionRulesElaboration,
              "module child(ifc p); endmodule\n"
              "module mid(interface g); child u(.p(g)); endmodule\n"
              "module top; ifc i(); mid m(.g(i)); endmodule\n"));
+}
+
+constexpr const char* kNoSingleInterface =
+    "the connection of interface port 'p' names no single interface instance "
+    "or interface port";
+
+void ExpectNoSingleInterfaceWhereMarked(const std::string& source) {
+  SCOPED_TRACE(source);
+  ElabFixture f;
+  ElaborateSrc(source, f, "top");
+  const auto& diags = f.diag.Diagnostics();
+  const MarkedLines kLines = LinesMarked(source, "// illegal", "// legal");
+  for (const uint32_t kLine : kLines.reported) {
+    EXPECT_TRUE(ReportedError(diags, kNoSingleInterface, kLine, "23.3.3.4"))
+        << kLine;
+  }
+  for (const uint32_t kLine : kLines.accepted)
+    EXPECT_FALSE(ErrorOnLine(diags, kLine)) << kLine;
+}
+
+TEST(InterfaceArrayActual, OneThatNamesNoSingleInstanceIsReported) {
+  for (const char* header : {"ifc", "interface"}) {
+    ExpectNoSingleInterfaceWhereMarked(std::format(
+        "interface ifc; logic s; modport mp(input s); endinterface\n"
+        "module leaf({} p); endmodule\n"
+        "module top;\n"
+        "  int v;\n"
+        "  ifc b(), bc(), ia[2](), i[2][3:2]();\n"
+        "  leaf a0(.p(i[0]));  // illegal\n"
+        "  leaf a1(.p(ia));  // illegal\n"
+        "  leaf a2(i);  // illegal\n"
+        "  leaf a3(.p(b[0]));  // illegal\n"
+        "  leaf a4(.p(ia[2]));  // illegal\n"
+        "  leaf a5(.p(i[0][1]));  // illegal\n"
+        "  leaf a6(.p(i[0][2][0]));  // illegal\n"
+        "  leaf a7(.p(ia[v]));  // illegal\n"
+        "  leaf a8(.p(i[1].mp));  // illegal\n"
+        "  leaf a9[2](.p(ia[5]));  // illegal\n"
+        "  leaf c0(.p(i[0][3]));  // legal\n"
+        "  leaf c1(.p(i[1][2].mp));  // legal\n"
+        "  leaf c2(.p(bc));  // legal\n"
+        "  leaf c3[2](.p(ia));  // legal\n"
+        "  leaf c4[2](.p(i[0]));  // legal\n"
+        "  leaf c5[2](.p(ia[1]));  // legal\n"
+        "endmodule\n",
+        header));
+  }
+}
+
+TEST(InterfaceArrayActual, OneOfAnArrayPortIsHeldToItsDimensions) {
+  ExpectNoSingleInterfaceWhereMarked(
+      "interface ifc; logic s; endinterface\n"
+      "module leaf(ifc p); endmodule\n"
+      "module mid(ifc q[1:2], ifc g);\n"
+      "  leaf a0(.p(q));  // illegal\n"
+      "  leaf a1(.p(q[0]));  // illegal\n"
+      "  leaf a2(.p(q[3]));  // illegal\n"
+      "  leaf a3(.p(g[0]));  // illegal\n"
+      "  leaf a4(.p(q[1][0]));  // illegal\n"
+      "  leaf c0(.p(q[2]));  // legal\n"
+      "  leaf c1(.p(g));  // legal\n"
+      "  leaf c2[2](.p(q));  // legal\n"
+      "  leaf c3[2](.p(q[1]));  // legal\n"
+      "endmodule\n"
+      "module top; ifc ia[2](), b(); mid m(ia, b); endmodule\n");
+}
+
+TEST(InterfaceArrayActual, AWildcardThatFindsAWholeArrayIsReported) {
+  ExpectNoSingleInterfaceWhereMarked(
+      "interface ifc; logic s; endinterface\n"
+      "module leaf(ifc p); endmodule\n"
+      "module good; ifc p(); leaf u(.*); endmodule  // legal\n"
+      "module top;\n"
+      "  ifc p[2]();\n"
+      "  good g();\n"
+      "  leaf u(.*);  // illegal\n"
+      "endmodule\n");
+}
+
+TEST(InterfaceArrayActual, ABoundInstancesActualIsHeldToItToo) {
+  ExpectNoSingleInterfaceWhereMarked(
+      "interface ifc; logic s; endinterface\n"
+      "module leaf(ifc p); endmodule\n"
+      "module mid(ifc p[2]); endmodule\n"
+      "module host; ifc ia[2](), b(); endmodule\n"
+      "module top; ifc ia[2](); mid m(ia); host h(); endmodule\n"
+      "bind host leaf a0(.p(ia[2]));  // illegal\n"
+      "bind host leaf a1(.p(b[0]));  // illegal\n"
+      "bind mid leaf a2(.p(p[2]));  // illegal\n"
+      "bind mid leaf a3(.p(p));  // illegal\n"
+      "bind mid leaf a4(.*);  // illegal\n"
+      "bind host leaf c0(.p(ia[1]));  // legal\n"
+      "bind mid leaf c1(.p(p[1]));  // legal\n");
+}
+
+TEST(InterfaceArrayActual, AnUnknownModuleBesideTheArrayHidesNoReport) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface ifc; logic s; endinterface\n"
+      "module leaf(ifc p); endmodule\n"
+      "module top;\n"
+      "  nosuch n();\n"
+      "  ifc ia[2]();\n"
+      "  leaf u(.p(ia));\n"
+      "endmodule\n"
+      "bind top leaf v(.p(ia[1]));\n",
+      f, "top");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "unknown module 'nosuch'", 4,
+                            "23.3.2"));
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(), kNoSingleInterface, 6, "23.3.3.4"));
+  EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), 8));
+}
+
+TEST(InterfaceArrayActual, AnElementIsHeldToThePortsInterfaceType) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface ifc; logic s; endinterface\n"
+      "interface other; logic s; endinterface\n"
+      "module leaf(ifc p); endmodule\n"
+      "module mid(other q[2]); leaf u(.p(q[1])); endmodule\n"
+      "module top;\n"
+      "  other o[2](); ifc ia[2]();\n"
+      "  leaf v(.p(o[0]));\n"
+      "  leaf w(.p(ia[0]));\n"
+      "  mid m(o);\n"
+      "endmodule\n",
+      f, "top");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "interface port 'p' requires interface type 'ifc' but is "
+                 "connected to instance of type 'other'",
+                 {4, 7}, "23.3.3.4");
+  ExpectNoErrorOn(f.diag.Diagnostics(), {8, 9});
 }
 
 }  // namespace

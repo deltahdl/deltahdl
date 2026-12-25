@@ -385,6 +385,7 @@ void PushInstanceArray(const InstArrayDistribCtx& ctx, RtlirModule* mod,
   for (const InstArrayDim& dim : dims) total *= dim.Size();
   InstArrayElement array;
   array.name = base.simple_inst_name;
+  array.path = base.inst_name;
   array.left = dims.front().left;
   array.right = dims.front().right;
   array.dims = dims;

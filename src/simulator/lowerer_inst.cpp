@@ -182,38 +182,16 @@ static Expr* QualifiedPortExpr(const Expr* e, const std::string& inst_seg,
   return copy;
 }
 
-static bool IsInstanceElement(const Expr* conn) {
-  return conn->kind == ExprKind::kSelect && conn->base != nullptr &&
-         conn->base->kind == ExprKind::kIdentifier && conn->index != nullptr &&
-         conn->index->kind == ExprKind::kIntegerLiteral &&
-         conn->index_end == nullptr;
-}
-
-static bool NamesInstance(const Expr* e) {
-  return e->kind == ExprKind::kIdentifier || IsInstanceElement(e);
-}
-
-static std::string InstanceNameOf(const Expr* head) {
-  if (head->kind == ExprKind::kIdentifier) return std::string(head->text);
-  return std::string(head->base->text) + "[" +
-         std::to_string(head->index->int_val) + "]";
-}
-
-static const Expr* ConnectedInterfaceInstance(const Expr* conn,
-                                              std::string_view type_name,
-                                              const CompilationUnit* cu) {
-  if (conn == nullptr) return nullptr;
-  if (NamesInstance(conn)) return conn;
-  if (conn->kind != ExprKind::kMemberAccess || !NamesInstance(conn->lhs)) {
-    return nullptr;
-  }
+static bool DeclaresModport(const CompilationUnit* cu,
+                            std::string_view ifc_name,
+                            std::string_view modport) {
   for (const ModuleDecl* ifc : cu->interfaces) {
-    if (ifc->name != type_name) continue;
+    if (ifc->name != ifc_name) continue;
     for (const ModportDecl* mp : ifc->modports) {
-      if (mp->name == conn->rhs->text) return conn->lhs;
+      if (mp->name == modport) return true;
     }
   }
-  return nullptr;
+  return false;
 }
 
 static void BindPortToInstance(const std::string& port_key,
@@ -232,24 +210,19 @@ std::string Lowerer::ConnectedInstanceKey(std::string_view name) const {
   return through_port.empty() ? key : std::string(through_port);
 }
 
-static const Expr* ConnectedInstanceHead(const Expr* conn) {
-  if (conn == nullptr) return nullptr;
-  if (NamesInstance(conn)) return conn;
-  const bool kModport =
-      conn->kind == ExprKind::kMemberAccess && NamesInstance(conn->lhs);
-  return kModport ? conn->lhs : nullptr;
-}
-
 const RtlirModule* Lowerer::ConnectedInterface(const RtlirPort& port,
                                                const Expr* conn,
                                                std::string& instance) const {
+  if (conn == nullptr) return nullptr;
   std::string_view type_name = port.interface_type_name;
-  const Expr* head = type_name.empty()
-                         ? ConnectedInstanceHead(conn)
-                         : ConnectedInterfaceInstance(
-                               conn, type_name, design_->compilation_unit);
-  if (head == nullptr) return nullptr;
-  instance = InstanceNameOf(head);
+  const bool kModport = conn->kind == ExprKind::kMemberAccess;
+  if (kModport && !type_name.empty() &&
+      !DeclaresModport(design_->compilation_unit, type_name, conn->rhs->text)) {
+    return nullptr;
+  }
+  const Expr* head = kModport ? conn->lhs : conn;
+  if (head->kind != ExprKind::kIdentifier) return nullptr;
+  instance = head->text;
   if (type_name.empty())
     type_name = ctx_.FindInstanceType(ConnectedInstanceKey(instance));
   auto it = design_->all_modules.find(type_name);

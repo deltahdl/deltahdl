@@ -54,4 +54,21 @@ void ResolveGenBlockInterfaceActuals(RtlirModuleInst& inst,
 void ResolveInstancePathActuals(RtlirModuleInst& inst,
                                 const InterfaceActualScope& scope);
 
+struct ElementActualScope {
+  const std::vector<RtlirPort>& ports;
+  InterfaceInstTypes& table;
+  const ScopeMap& params;
+  bool fills_an_array;
+  Arena& arena;
+  DiagEngine& diag;
+};
+
+void ResolveElementActuals(RtlirModuleInst& inst,
+                           const ElementActualScope& scope);
+
+bool SelectsWithin(std::string_view name, std::string_view array);
+
+void ReportActualsOfNoInstance(const RtlirModuleInst& inst,
+                               const RtlirModule& parent, DiagEngine& diag);
+
 }  // namespace delta

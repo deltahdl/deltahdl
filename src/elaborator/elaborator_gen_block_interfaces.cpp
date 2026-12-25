@@ -15,6 +15,7 @@
 #include "common/diagnostic.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator_items_internal.h"
+#include "elaborator/elaborator_port_binding_internal.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
 #include "parser/ast_expr.h"
@@ -269,26 +270,32 @@ const ModuleItem* FindInstanceItem(const ModuleDecl* decl,
   return nullptr;
 }
 
-bool BindsInterfacePort(const RtlirModuleInst& inst, std::string_view name) {
-  for (const RtlirPort& port : inst.resolved->ports) {
-    if (port.name == name && port.is_interface_port) return true;
+const RtlirPort* InterfacePortNamed(const std::vector<RtlirPort>& ports,
+                                    std::string_view name) {
+  for (const RtlirPort& port : ports) {
+    if (port.name == name && port.is_interface_port) return &port;
   }
-  return false;
+  return nullptr;
 }
 
-void RewriteInstancePath(RtlirPortBinding& binding, const std::string& path,
-                         std::string_view type, size_t rest,
-                         const InterfaceActualScope& scope) {
-  std::string_view key(scope.arena.AllocString(path.c_str(), path.size()),
-                       path.size());
-  scope.table.emplace(key, type);
+struct NamedInterface {
+  std::string path;
+  std::string_view type;
+  bool selects_modport;
+};
+
+void NameActualInstance(RtlirPortBinding& binding, const NamedInterface& named,
+                        InterfaceInstTypes& table, Arena& arena) {
+  std::string_view key(arena.AllocString(named.path.c_str(), named.path.size()),
+                       named.path.size());
+  table.emplace(key, named.type);
   Expr* conn = binding.connection;
-  if (rest == 1) {
-    binding.connection = MakeInstanceIdent(key, conn, scope.arena);
+  if (!named.selects_modport) {
+    binding.connection = MakeInstanceIdent(key, conn, arena);
     return;
   }
-  auto* copy = scope.arena.Create<Expr>(*conn);
-  copy->lhs = MakeInstanceIdent(key, conn->lhs, scope.arena);
+  auto* copy = arena.Create<Expr>(*conn);
+  copy->lhs = MakeInstanceIdent(key, conn->lhs, arena);
   binding.connection = copy;
 }
 
@@ -325,7 +332,8 @@ void ResolveInstancePath(RtlirPortBinding& binding,
     size_t rest = steps.size() - k;
     if (decl->decl_kind == ModuleDeclKind::kInterface) {
       if (k == 0 || arrayed || rest > 2) return;
-      RewriteInstancePath(binding, path, decl->name, rest, scope);
+      NameActualInstance(binding, {path, decl->name, rest == 2}, scope.table,
+                         scope.arena);
       return;
     }
     if (arrayed) {
@@ -348,12 +356,130 @@ void ResolveInstancePathActuals(RtlirModuleInst& inst,
                                 const InterfaceActualScope& scope) {
   for (RtlirPortBinding& binding : inst.port_bindings) {
     if (binding.connection == nullptr ||
-        !BindsInterfacePort(inst, binding.port_name)) {
+        InterfacePortNamed(inst.resolved->ports, binding.port_name) ==
+            nullptr) {
       continue;
     }
     std::vector<ActualPathStep> steps;
     AppendActualPathSteps(binding.connection, steps);
     if (steps.size() > 1) ResolveInstancePath(binding, steps, scope);
+  }
+}
+
+namespace {
+
+bool FillsLoneInterfacePort(const RtlirPortBinding& binding,
+                            const RtlirModuleInst& inst) {
+  if (binding.connection == nullptr) return false;
+  const RtlirPort* port =
+      InterfacePortNamed(inst.resolved->ports, binding.port_name);
+  return port != nullptr && port->num_unpacked_dims == 0;
+}
+
+void ReportNoSingleInterface(const RtlirPortBinding& binding,
+                             DiagEngine& diag) {
+  diag.ErrorOnce(binding.connection->range.start,
+                 std::format("the connection of interface port '{}' names no "
+                             "single interface instance or interface port",
+                             binding.port_name),
+                 Subclause("23.3.3.4"));
+}
+
+const Expr* SelectedName(const Expr* e) {
+  while (e->kind == ExprKind::kSelect && e->index_end == nullptr) e = e->base;
+  return e;
+}
+
+std::optional<std::vector<int64_t>> ConstantIndices(const Expr* e,
+                                                    const ScopeMap& params) {
+  std::vector<int64_t> indices;
+  for (; e->kind == ExprKind::kSelect; e = e->base) {
+    const std::optional<int64_t> kIndex = ConstEvalInt(e->index, params);
+    if (!kIndex) return std::nullopt;
+    indices.push_back(*kIndex);
+  }
+  std::ranges::reverse(indices);
+  return indices;
+}
+
+bool TakesPartOfPort(const RtlirPort& port, const std::vector<int64_t>& indices,
+                     bool fills_an_array) {
+  if (fills_an_array && indices.size() < port.num_unpacked_dims) return true;
+  return std::ranges::equal(indices, port.unpacked_dims,
+                            [](int64_t index, const RtlirUnpackedDim& dim) {
+                              return index >= dim.Low() &&
+                                     index < dim.Low() + dim.Size();
+                            });
+}
+
+void ResolveElementActual(RtlirPortBinding& binding,
+                          const GenBlockPrefixes& prefixes,
+                          const ElementActualScope& scope) {
+  const Expr* conn = binding.connection;
+  const bool kModport = conn->kind == ExprKind::kMemberAccess;
+  const Expr* head = kModport ? conn->lhs : conn;
+  const Expr* name = SelectedName(head);
+  if (name->kind != ExprKind::kIdentifier) return;
+  const std::string_view kKey =
+      FindBlockInterface(name->text, prefixes, scope.table);
+  const RtlirPort* port =
+      kKey.empty() ? InterfacePortNamed(scope.ports, name->text) : nullptr;
+  if (kKey.empty() && port == nullptr) return;
+  const std::optional<std::vector<int64_t>> kIndices =
+      ConstantIndices(head, scope.params);
+  if (!kIndices || (port != nullptr &&
+                    !TakesPartOfPort(*port, *kIndices, scope.fills_an_array))) {
+    ReportNoSingleInterface(binding, scope.diag);
+    binding.refused_actual = true;
+    return;
+  }
+  if (name == head) return;
+  NamedInterface named{
+      std::string(port != nullptr ? name->text : kKey),
+      port != nullptr ? port->interface_type_name : scope.table.at(kKey),
+      kModport};
+  for (const int64_t kIndex : *kIndices)
+    named.path += std::format("[{}]", kIndex);
+  NameActualInstance(binding, named, scope.table, scope.arena);
+}
+
+bool NamesNoSingleInstance(std::string_view name, const RtlirModule& parent,
+                           bool fills_an_array) {
+  bool names_several = false;
+  bool selects_of_one = false;
+  for (const RtlirModuleInst& child : parent.children) {
+    if (child.resolved == nullptr || !child.resolved->is_interface) continue;
+    if (child.inst_name == name) return false;
+    names_several |= SelectsWithin(child.inst_name, name);
+    selects_of_one |= SelectsWithin(
+        name, child.array.path.empty() ? child.inst_name : child.array.path);
+  }
+  return names_several ? !fills_an_array : selects_of_one;
+}
+
+}  // namespace
+
+void ResolveElementActuals(RtlirModuleInst& inst,
+                           const ElementActualScope& scope) {
+  for (RtlirPortBinding& binding : inst.port_bindings) {
+    if (FillsLoneInterfacePort(binding, inst))
+      ResolveElementActual(binding, inst.gen_block_prefixes, scope);
+  }
+}
+
+bool SelectsWithin(std::string_view name, std::string_view array) {
+  return name.starts_with(array) &&
+         (name.size() == array.size() || name[array.size()] == '[');
+}
+
+void ReportActualsOfNoInstance(const RtlirModuleInst& inst,
+                               const RtlirModule& parent, DiagEngine& diag) {
+  for (const RtlirPortBinding& binding : inst.port_bindings) {
+    if (FillsLoneInterfacePort(binding, inst) &&
+        NamesNoSingleInstance(ConnectedInterfaceName(binding.connection),
+                              parent, !inst.array.path.empty())) {
+      ReportNoSingleInterface(binding, diag);
+    }
   }
 }
 

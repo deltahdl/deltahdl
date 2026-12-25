@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <format>
+#include <string>
 #include <vector>
 
 #include "fixture_vpi_run.h"
@@ -530,6 +532,24 @@ TEST_F(RefObjsOfFullPathConnections, AFullPathConnectionIsARefObj) {
   ASSERT_NE(i2, nullptr);
   EXPECT_EQ(vpi_get(vpiType, i2), vpiRefObj);
   EXPECT_EQ(VpiObjectOf(vpi_handle(vpiActual, i2)), ModportOfI("initiator"));
+}
+
+TEST_F(RefObjRun, AnElementAGenvarSelectsIsItsPortsActual) {
+  Run("interface simple; logic req; endinterface\n"
+      "module child(simple s); endmodule\n"
+      "module top; simple ia[2]();\n"
+      "  for (genvar i = 0; i < 2; i++) begin : b child c(ia[1 - i]); end\n"
+      "endmodule\n");
+  for (int i = 0; i < 2; ++i) {
+    const std::string kChild = std::format("top.b[{}].c", i);
+    vpiHandle high = ConnOf(vpiHighConn, kChild.c_str(), "s");
+    ASSERT_NE(high, nullptr) << kChild;
+    EXPECT_EQ(vpi_get(vpiType, high), vpiRefObj) << kChild;
+    vpiHandle element = vpi_handle(vpiActual, high);
+    ASSERT_NE(element, nullptr) << kChild;
+    EXPECT_EQ(std::string(vpi_get_str(vpiFullName, element)),
+              std::format("top.ia[{}]", 1 - i));
+  }
 }
 
 }  // namespace

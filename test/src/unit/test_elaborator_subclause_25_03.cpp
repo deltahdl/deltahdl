@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string_view>
 
 #include "elaborator/rtlir.h"
@@ -584,6 +585,33 @@ TEST(InterfacePortHierRef, DISABLED_ModportThroughGenerateBlockIsRefused) {
                                "interface port 'p' must be connected to an "
                                "interface instance or interface port",
                                line, "23.3.3.4"));
+  }
+}
+
+TEST(ArrayedInterfaceDefparam, AnyFormOfAnElementRefersToTheArray) {
+  for (const char* instance :
+       {"single v(ia[0].mp);", "single v(ia[Q]);", "single v(i[1][0]);",
+        "single v(i[1][0].mp);",
+        "if (1) begin : g ifc ig[2](); single v(ig[0]); end"}) {
+    SCOPED_TRACE(instance);
+    ElabFixture f;
+    ElaborateSrc(std::format("interface ifc; logic a; modport mp(input a); "
+                             "endinterface\n"
+                             "module other; parameter P = 1; endmodule\n"
+                             "module single(ifc p);\n"
+                             "  defparam top.o.P = 6;\n"
+                             "endmodule\n"
+                             "module top; localparam Q = 1; other o();\n"
+                             "  ifc ib[2](), ia[2](), i[2][2]();\n"
+                             "  {}\n"
+                             "endmodule\n",
+                             instance),
+                 f, "top");
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "defparam inside an instance whose port actuals "
+                              "refer to an arrayed interface reaches a "
+                              "parameter outside that instance",
+                              4, "25.3"));
   }
 }
 

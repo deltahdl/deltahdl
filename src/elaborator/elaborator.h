@@ -863,9 +863,9 @@ class Elaborator : public ElaboratorClassRules {
                    bool under_bind, BindWalkCtx& ctx);
   void ApplyBindInstance(BindDirective* bd, RtlirModule* target);
 
-  void ValidateModportExportConflicts(RtlirModule* top);
-  void WalkForExportConflicts(RtlirModule* mod,
-                              std::unordered_set<RtlirModule*>& visited);
+  void ValidateInterfaceConnections(RtlirModule* top);
+  void WalkInterfaceConnections(RtlirModule* mod,
+                                std::unordered_set<RtlirModule*>& visited);
 
   void ApplyConfigParamOverrides(const ModuleItem* item,
                                  const ModuleDecl* child_decl,

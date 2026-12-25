@@ -1,5 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <format>
+#include <string>
+
 #include "fixture_library_binding_vpi_run.h"
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
@@ -101,6 +104,145 @@ TEST_F(LibraryBindingVpiRun, APortOfACellAUseClauseBindsReadsItsInstance) {
   EXPECT_EQ(IntegerOf(By("top.a")), 1);
   EXPECT_EQ(IntegerOf(By("top.b")), 2);
   EXPECT_EQ(IntegerOf(By("top.c")), 3);
+}
+
+std::string DrivesAndUsers(const char* header, const std::string& modules) {
+  return std::format(
+             "interface ifc; int a; modport mp(input a); endinterface\n"
+             "module drive #(int V = 0)(ifc p);\n"
+             "  initial p.a = V;\n"
+             "endmodule\n"
+             "module user({} p);\n"
+             "  int r;\n"
+             "  initial #1 r = p.a;\n"
+             "endmodule\n",
+             header) +
+         modules;
+}
+
+void ExpectRunOfBothHeaders(const std::string& modules,
+                            const std::string& printed) {
+  for (const char* header : {"ifc", "interface"}) {
+    SCOPED_TRACE(header);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(DrivesAndUsers(header, modules), f), printed);
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+TEST(InterfaceArrayElementRun, AConstantExpressionSelectsTheElement) {
+  ExpectRunOfBothHeaders(
+      "module top #(parameter P = 1);\n"
+      "  localparam L = 2;\n"
+      "  ifc ia[2:-1]();\n"
+      "  drive #(5) d0(ia[-1]);\n"
+      "  drive #(6) d1(ia[0]);\n"
+      "  drive #(7) d2(ia[1]);\n"
+      "  drive #(8) d3(ia[2]);\n"
+      "  user u0(ia[P]);\n"
+      "  user u1(.p(ia[L]));\n"
+      "  user u2(ia[P - 1]);\n"
+      "  user u3(ia[P - L]);\n"
+      "  initial #2 $display(\"%0d %0d %0d %0d\", u0.r, u1.r, u2.r, u3.r);\n"
+      "endmodule\n",
+      "7 8 6 5\n");
+}
+
+TEST(InterfaceArrayElementRun, AGenvarSelectsEachBlocksElement) {
+  ExpectRunOfBothHeaders(
+      "module top;\n"
+      "  ifc ia[2]();\n"
+      "  for (genvar i = 0; i < 2; i++) begin : g\n"
+      "    ifc ib[2]();\n"
+      "    drive #(10 + i) d(ia[i]);\n"
+      "    drive #(20 + i) e(ib[0]);\n"
+      "    drive #(30 + i) f(ib[1]);\n"
+      "    user u(ia[i]);\n"
+      "    user v(ib[1 - i]);\n"
+      "  end\n"
+      "  initial #2 $display(\"%0d %0d %0d %0d\", g[0].u.r, g[1].u.r,\n"
+      "                      g[0].v.r, g[1].v.r);\n"
+      "endmodule\n",
+      "10 11 30 21\n");
+}
+
+TEST(InterfaceArrayElementRun, EveryDimensionSelectsTheElement) {
+  ExpectRunOfBothHeaders(
+      "module top;\n"
+      "  ifc i[2][3:2]();\n"
+      "  drive #(1) d0(i[0][3]);\n"
+      "  drive #(2) d1(i[0][2]);\n"
+      "  drive #(3) d2(i[1][3]);\n"
+      "  drive #(4) d3(i[1][2]);\n"
+      "  user u(i[0][3]);\n"
+      "  user v(.p(i[1][2].mp));\n"
+      "  initial #2 $display(\"%0d %0d\", u.r, v.r);\n"
+      "endmodule\n",
+      "1 4\n");
+}
+
+TEST(InterfaceArrayElementRun, AnElementOfAnArrayPortIsPassedOn) {
+  ExpectRunOfBothHeaders(
+      "module mid(ifc q[2:1]);\n"
+      "  localparam K = 1;\n"
+      "  user u(q[K]);\n"
+      "  user v(q[K + 1]);\n"
+      "endmodule\n"
+      "module top;\n"
+      "  ifc ia[2]();\n"
+      "  drive #(4) d0(ia[0]);\n"
+      "  drive #(5) d1(ia[1]);\n"
+      "  mid m(ia);\n"
+      "  initial #2 $display(\"%0d %0d\", m.u.r, m.v.r);\n"
+      "endmodule\n",
+      "5 4\n");
+}
+
+TEST(InterfaceArrayElementRun, ABoundInstanceTakesItsTargetsElement) {
+  ExpectRunOfBothHeaders(
+      "module mid(ifc q[2:1]);\n"
+      "  localparam K = 1;\n"
+      "  ifc ib[2]();\n"
+      "  drive #(6) d0(ib[0]);\n"
+      "  drive #(7) d1(ib[1]);\n"
+      "endmodule\n"
+      "module top;\n"
+      "  ifc ia[2]();\n"
+      "  drive #(4) d0(ia[0]);\n"
+      "  drive #(5) d1(ia[1]);\n"
+      "  mid m(ia);\n"
+      "  initial #2 $display(\"%0d %0d\", m.u.r, m.v.r);\n"
+      "endmodule\n"
+      "bind mid user u(q[K]);\n"
+      "bind mid user v(ib[K]);\n",
+      "5 7\n");
+}
+
+TEST(InterfaceArrayElementRun, AnArrayDeclaredAfterItsUserIsJoined) {
+  ExpectRunOfBothHeaders(
+      "module top;\n"
+      "  user u(ia[1]);\n"
+      "  ifc ia[2]();\n"
+      "  drive #(4) d0(ia[0]);\n"
+      "  drive #(5) d1(ia[1]);\n"
+      "  initial #2 $display(\"%0d\", u.r);\n"
+      "endmodule\n",
+      "5\n");
+}
+
+TEST(InterfaceArrayElementRun, AWholeArrayJoinsNoGenericPort) {
+  SimFixture f;
+  RunCapture(DrivesAndUsers("interface",
+                            "module top;\n"
+                            "  ifc ia[2]();\n"
+                            "  user u(ia);\n"
+                            "endmodule\n"),
+             f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "the connection of interface port 'p' names no single interface "
+      "instance or interface port",
+      11, "23.3.3.4"));
 }
 
 }  // namespace

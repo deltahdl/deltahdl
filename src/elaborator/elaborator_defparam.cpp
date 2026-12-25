@@ -20,9 +20,11 @@
 #include "elaborator/elaborator_data.h"
 #include "elaborator/elaborator_defparam_block.h"
 #include "elaborator/elaborator_defparam_walk.h"
+#include "elaborator/elaborator_gen_block_interfaces.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_items_params.h"
+#include "elaborator/elaborator_port_binding_internal.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/param_value_assignability.h"
 #include "elaborator/rtlir.h"
@@ -640,11 +642,11 @@ void Elaborator::CheckEarlyResolutionAmbiguity(
 static bool RefersToArrayedInterface(const RtlirModule* parent,
                                      const RtlirModuleInst& child) {
   for (const RtlirPortBinding& binding : child.port_bindings) {
-    const Expr* head = binding.connection;
-    if (head != nullptr && head->kind == ExprKind::kSelect) head = head->base;
-    if (head == nullptr || head->kind != ExprKind::kIdentifier) continue;
+    const std::string_view kName = ConnectedInterfaceName(binding.connection);
     for (const RtlirModuleInst& sibling : parent->children) {
-      if (sibling.array.name == head->text) return true;
+      if (!sibling.array.path.empty() &&
+          SelectsWithin(kName, sibling.array.path))
+        return true;
     }
   }
   return false;

@@ -182,6 +182,7 @@ struct InstArrayDim {
 
 struct InstArrayElement {
   std::string_view name;
+  std::string_view path;
   int64_t left = 0;
   int64_t right = 0;
   int64_t index = 0;

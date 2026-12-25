@@ -18,6 +18,7 @@
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_bind_params.h"
 #include "elaborator/elaborator_child_type_params.h"
+#include "elaborator/elaborator_gen_block_interfaces.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_modport_imports.h"
@@ -383,6 +384,7 @@ static void BuildBoundWildcardBindings(const ModuleItem* item,
       auto* expr = arena.Create<Expr>();
       expr->kind = ExprKind::kIdentifier;
       expr->text = port.name;
+      expr->range.start = item->loc;
       binding.connection = expr;
     } else {
       binding.connection = port.default_value;
@@ -390,6 +392,17 @@ static void BuildBoundWildcardBindings(const ModuleItem* item,
     }
     if (binding.connection) inst.port_bindings.push_back(binding);
   }
+}
+
+static InterfaceInstTypes InterfacesOf(const RtlirModule& target) {
+  InterfaceInstTypes interfaces;
+  for (const RtlirModuleInst& child : target.children) {
+    if (child.resolved == nullptr || !child.resolved->is_interface) continue;
+    interfaces.emplace(
+        child.array.path.empty() ? child.inst_name : child.array.path,
+        child.module_name);
+  }
+  return interfaces;
 }
 
 void Elaborator::ApplyBindInstance(BindDirective* bd, RtlirModule* target) {
@@ -449,6 +462,9 @@ void Elaborator::ApplyBindInstance(BindDirective* bd, RtlirModule* target) {
   if (item->inst_wildcard) {
     BuildBoundWildcardBindings(item, inst.resolved, target, arena_, inst);
   }
+  InterfaceInstTypes interfaces = InterfacesOf(*target);
+  ResolveElementActuals(
+      inst, {target->ports, interfaces, target_scope, false, arena_, diag_});
 
   target->children.push_back(inst);
 }
@@ -712,12 +728,12 @@ void ReportDuplicateExports(
 
 }  // namespace
 
-void Elaborator::ValidateModportExportConflicts(RtlirModule* top) {
+void Elaborator::ValidateInterfaceConnections(RtlirModule* top) {
   std::unordered_set<RtlirModule*> visited;
-  WalkForExportConflicts(top, visited);
+  WalkInterfaceConnections(top, visited);
 }
 
-void Elaborator::WalkForExportConflicts(
+void Elaborator::WalkInterfaceConnections(
     RtlirModule* mod, std::unordered_set<RtlirModule*>& visited) {
   if (!visited.insert(mod).second) return;
 
@@ -732,6 +748,7 @@ void Elaborator::WalkForExportConflicts(
 
   for (const auto& child : mod->children) {
     if (!child.resolved) continue;
+    ReportActualsOfNoInstance(child, *mod, diag_);
     auto* child_decl = FindModule(child.module_name);
     if (!child_decl) continue;
     if (child_decl->decl_kind == ModuleDeclKind::kInterface) continue;
@@ -743,7 +760,7 @@ void Elaborator::WalkForExportConflicts(
 
   for (const auto& child : mod->children) {
     if (!child.resolved) continue;
-    WalkForExportConflicts(child.resolved, visited);
+    WalkInterfaceConnections(child.resolved, visited);
   }
 }
 

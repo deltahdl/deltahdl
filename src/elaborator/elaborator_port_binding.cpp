@@ -383,7 +383,7 @@ void CheckRefPortsConnected(DiagEngine& diag,
 std::string_view ConnectedInterfaceName(const Expr* conn) {
   if (conn == nullptr) return {};
   const Expr* named = conn->kind == ExprKind::kMemberAccess ? conn->lhs : conn;
-  if (named->kind == ExprKind::kSelect && named->index_end == nullptr) {
+  while (named->kind == ExprKind::kSelect && named->index_end == nullptr) {
     named = named->base;
   }
   return named->kind == ExprKind::kIdentifier ? named->text
@@ -737,6 +737,7 @@ void Elaborator::BindOneWildcardPort(const PortBindScope& scope,
       auto* expr = arena_.Create<Expr>();
       expr->kind = ExprKind::kIdentifier;
       expr->text = port.name;
+      expr->range.start = item->loc;
       binding.connection = expr;
     }
   } else if (IsNameDeclared(port.name, parent_mod) ||

@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
 
 #include "fixture_elaborator.h"
@@ -289,6 +290,46 @@ TEST(MultipleTaskExports, ATaskOnlyItsModportDeclaresExportedTwiceIsError) {
                             "task 'Read' exported by more than one module "
                             "connected to interface instance 'one'",
                             6, "25.7.4"));
+}
+
+constexpr const char* kElementsOfTwoArrays =
+    "module top;\n"
+    "  parameter P = 1;\n"
+    "  simple_bus one[2](), two[2][2]();\n";
+
+TEST(MultipleTaskExports, ATaskExportedTwiceThroughOneElementIsError) {
+  struct Element {
+    const char* written;
+    const char* instance;
+  };
+  for (const Element& element :
+       {Element{"one[0]", "one[0]"}, Element{"one[P]", "one[1]"},
+        Element{"two[0][P]", "two[0][1]"}}) {
+    SCOPED_TRACE(element.written);
+    ElabFixture f;
+    ElaborateSrc(std::format("{0}{1}  memMod mem1({2}.target);\n"
+                             "  memMod mem2({2}.target);\nendmodule\n",
+                             kPrototypeExportedByModport, kElementsOfTwoArrays,
+                             element.written),
+                 f);
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        std::format("task 'Read' exported by more than one module connected "
+                    "to interface instance '{}'",
+                    element.instance),
+        6, "25.7.4"));
+  }
+}
+
+TEST(MultipleTaskExports, ATaskExportedOnceThroughEachElementIsNoError) {
+  EXPECT_TRUE(
+      ElabOk(std::format("{}{}"
+                         "  memMod mem1(one[0].target);\n"
+                         "  memMod mem2(one[P].target);\n"
+                         "  memMod mem3(two[0][1].target);\n"
+                         "  memMod mem4(two[1][1].target);\n"
+                         "endmodule\n",
+                         kPrototypeExportedByModport, kElementsOfTwoArrays)));
 }
 
 }  // namespace

@@ -534,7 +534,7 @@ RtlirDesign* Elaborator::ElaborateTopsOnce(
                                           .class_names = class_names_,
                                           .rules = kTreeRules});
   for (auto* top : design->top_modules) {
-    ValidateModportExportConflicts(top);
+    ValidateInterfaceConnections(top);
     CollectAllModules(top, design->all_modules);
   }
   ReportUnitHierNamesFromRoot(*unit_, *design, pkg_provided_names_, diag_);
