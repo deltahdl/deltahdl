@@ -216,4 +216,34 @@ TEST(ConstantOfAnArrayTypedefSim, ABodyConstantSizesAPortOfItsModule) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(TypeNameScopeSim, AStreamedOperandHasTheTypeItsOwnModuleDeclares) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module b;\n"
+                       "  typedef int t;\n"
+                       "  t x, y;\n"
+                       "  int r;\n"
+                       "  initial begin\n"
+                       "    x = 32'h11223344;\n"
+                       "    r = {<< 8 {x}};\n"
+                       "    {>> {y}} = 32'h55667788;\n"
+                       "    $display(\"%h %h\", r, y);\n"
+                       "  end\n"
+                       "endmodule\n"
+                       "module a;\n"
+                       "  typedef int t [2];\n"
+                       "  t p;\n"
+                       "  bit [63:0] r;\n"
+                       "  b i ();\n"
+                       "  initial begin\n"
+                       "    p = '{1, 2};\n"
+                       "    #1 r = {>> {p}};\n"
+                       "    $display(\"%h\", r);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "44332211 55667788\n0000000100000002\n");
+  EXPECT_FALSE(f.has_errors);
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
