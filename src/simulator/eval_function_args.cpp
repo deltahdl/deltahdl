@@ -275,20 +275,26 @@ static Logic4Vec ReferencedAssocElement(const Logic4Vec& index, SimContext& ctx,
   return ElementHeldAt(aa.int_data, binding.int_key, binding, ctx);
 }
 
+static bool SelectsAssocElement(const Expr* call_arg, SimContext& ctx,
+                                Arena& arena, AssocRefBinding& binding,
+                                Logic4Vec& element) {
+  CalleeScopeAside aside(ctx);
+  binding.assoc = ctx.FindAssocArray(call_arg->base->text);
+  if (binding.assoc == nullptr) return false;
+  binding.var_name = call_arg->base->text;
+  element = ReferencedAssocElement(EvalExpr(call_arg->index, ctx, arena), ctx,
+                                   binding);
+  return true;
+}
+
 static bool TryBindAssocElementRef(const Expr* call_arg,
                                    const FunctionArg& param, SimContext& ctx,
                                    Arena& arena) {
   if (!SelectsFromAName(call_arg)) return false;
   AssocRefBinding binding;
   Logic4Vec element;
-  {
-    CalleeScopeAside aside(ctx);
-    binding.assoc = ctx.FindAssocArray(call_arg->base->text);
-    if (binding.assoc == nullptr) return false;
-    binding.var_name = call_arg->base->text;
-    element = ReferencedAssocElement(EvalExpr(call_arg->index, ctx, arena), ctx,
-                                     binding);
-  }
+  if (!SelectsAssocElement(call_arg, ctx, arena, binding, element))
+    return false;
   const uint32_t kWidth = binding.assoc->elem_width;
   binding.local_var = ctx.CreateLocalVariable(param.name, kWidth);
   TakeDeclaredType(binding.local_var, param.data_type, ctx);

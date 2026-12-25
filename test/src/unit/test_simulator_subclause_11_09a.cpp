@@ -461,6 +461,29 @@ TEST(TaggedUnionEval, OutputFormalCarriesItsTagBackToTheActual) {
                             12, "11.9"));
 }
 
+TEST(TaggedUnionEval, ARefFormalGivesTheActualItsTagWithNoOtherWrite) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef union tagged { void Invalid; int Valid; int "
+                       "Other; } u_t;\n"
+                       "  u_t u = tagged Other 1;\n"
+                       "  task automatic retag(ref u_t r);\n"
+                       "    r = tagged Valid 4;\n"
+                       "  endtask\n"
+                       "  task automatic keep(const ref u_t held);\n"
+                       "    $display(\"%0d\", held.Valid);\n"
+                       "  endtask\n"
+                       "  initial begin\n"
+                       "    retag(u);\n"
+                       "    keep(u);\n"
+                       "    $display(\"%p %0d\", u, u.Valid);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "4\n'{Valid:4} 4\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(TaggedUnionEval, ByValueFormalPrintsTheActualsTagAndValue) {
   SimFixture f;
   auto out = RunCapture(
