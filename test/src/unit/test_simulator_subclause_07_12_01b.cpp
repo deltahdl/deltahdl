@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_array_method_places.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -463,6 +464,35 @@ TEST(ArrayLocatorValues, UniqueComparesRealsByValue) {
                        f),
             "2 2 2 2 2 2 2 2 1\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayLocatorValues, AWithValueIsComparedByItsTypeInEveryKindOfArray) {
+  const std::string kSource =
+      "module t;\n"
+      "  string s[3] = '{\"b\", \"abc\", \"c\"};\n"
+      "  string w[3] = '{\"a_longtail\", \"b_longtail\", \"a_longtail\"};\n"
+      "  int d[] = '{0, 1, 2};\n"
+      "  int q[$] = '{0, 1, 2};\n"
+      "  int a[int];\n"
+      "  int lo[$], hi[$], u[$], i[$];\n"
+      "  initial begin\n"
+      "    a[5] = 0; a[6] = 1; a[7] = 2;\n"
+      "    lo = {A}.min with (s[item]); hi = {A}.max with (s[item]);\n"
+      "    $display(\"%0d %0d\", lo[0], hi[0]);\n"
+      "    lo = {A}.min with (item * -0.5); hi = {A}.max with (item * -0.5);\n"
+      "    $display(\"%0d %0d\", lo[0], hi[0]);\n"
+      "    u = {A}.unique with (w[item]); i = {A}.unique_index with "
+      "(w[item]);\n"
+      "    $display(\"%0d %0d\", u.size(), i.size());\n"
+      "  end\n"
+      "endmodule\n";
+  for (const char* const kArray : {"d", "q", "a"}) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(EveryMarkReplaced(kSource, "{A}", kArray), f),
+              "1 2\n2 0\n2 2\n")
+        << kArray;
+    EXPECT_FALSE(f.diag.HasErrors()) << kArray;
+  }
 }
 
 }  // namespace
