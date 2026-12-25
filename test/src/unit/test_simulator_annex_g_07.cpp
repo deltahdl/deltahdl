@@ -48,9 +48,12 @@ TEST(WeakReferencePrototypeRun, AnIdentifierIsSixtyFourBits) {
       "64");
 }
 
-TEST(WeakReferencePrototypeRun, DISABLED_AnIdentifierIsSigned) {
-  EXPECT_EQ(ResultsOf("$write(\"%0d\", weak_reference#(C)::get_id(c) > -1);\n"),
-            "1");
+TEST(WeakReferencePrototypeRun, AnIdentifierIsSigned) {
+  EXPECT_EQ(ResultsOf("wr = new(c);\n"
+                      "$write(\"%0d %0d\",\n"
+                      "  weak_reference#(C)::get_id(c) > -1,\n"
+                      "  wr.get_id(c) > -1);\n"),
+            "1 1");
 }
 
 TEST(WeakReferencePrototypeRun, GetIdIsCalledThroughAHandle) {

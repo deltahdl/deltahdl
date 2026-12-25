@@ -208,7 +208,9 @@ static bool TryEvalClassScopeCall(const Expr* expr, SimContext& ctx,
 
 static Logic4Vec IdOfReferent(const Expr* call, SimContext& ctx, Arena& arena) {
   const int64_t kId = WeakReference::GetId(ReferentActual(call, ctx, arena));
-  return MakeLogic4VecVal(arena, 64, static_cast<uint64_t>(kId));
+  Logic4Vec id = MakeLogic4VecVal(arena, 64, static_cast<uint64_t>(kId));
+  id.is_signed = true;
+  return id;
 }
 
 static std::optional<uint64_t> MemberWeakReference(const Expr* call,

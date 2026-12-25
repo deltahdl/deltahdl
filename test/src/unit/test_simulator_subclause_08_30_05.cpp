@@ -160,7 +160,7 @@ TEST(ClassSim, WeakRefGetIdIsSixtyFourBitsAndIndexesAnAssociativeArray) {
   LowerRunAndCheck(f, design, {{"r1", 64u}, {"r3", 1u}});
 }
 
-TEST(ClassSim, DISABLED_WeakRefGetIdComparesAsSigned) {
+TEST(ClassSim, WeakRefGetIdComparesAsSigned) {
   SimFixture f;
   auto* design = ElaborateSrc(
       "class B; int x = 7; endclass\n"
