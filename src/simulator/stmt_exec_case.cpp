@@ -23,19 +23,15 @@ namespace delta {
 
 static void CaseBitAt(const Logic4Vec& v, uint32_t i, bool sign_ext,
                       uint64_t& a, uint64_t& b) {
-  uint32_t src = i;
-  if (i >= v.width) {
-    if (!sign_ext || v.width == 0) {
-      a = 0;
-      b = 0;
-      return;
-    }
-    src = v.width - 1;
+  const uint32_t kBit = sign_ext && i >= v.width ? v.width - 1 : i;
+  if (kBit >= v.width) {
+    a = 0;
+    b = 0;
+    return;
   }
-  uint32_t wi = src / 64;
-  uint32_t bi = src % 64;
-  a = (wi < v.nwords) ? ((v.words[wi].aval >> bi) & 1U) : 0;
-  b = (wi < v.nwords) ? ((v.words[wi].bval >> bi) & 1U) : 0;
+  const Logic4Word& word = v.words[kBit / 64];
+  a = (word.aval >> (kBit % 64)) & 1U;
+  b = (word.bval >> (kBit % 64)) & 1U;
 }
 
 static bool BitIsZ(uint64_t a, uint64_t b) { return a == 0 && b == 1; }

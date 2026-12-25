@@ -356,15 +356,16 @@ uint64_t RepeatIterationCount(const Logic4Vec& count_val) {
     return rounded <= 0 ? 0 : static_cast<uint64_t>(std::min(rounded, 1.8e19));
   }
   if (!count_val.IsKnown()) return 0;
-  if (count_val.is_signed && count_val.width > 0) {
-    uint32_t msb_word = (count_val.width - 1) / 64;
-    uint64_t msb_mask = uint64_t{1} << ((count_val.width - 1) % 64);
-    if (count_val.words[msb_word].aval & msb_mask) return 0;
+  const uint32_t kSignBit = count_val.width - 1;
+  uint64_t count = 0;
+  for (uint32_t i = 0; i < count_val.nwords; ++i) {
+    const uint64_t kBits = count_val.words[i].aval;
+    if (count_val.is_signed && i == kSignBit / 64 &&
+        ((kBits >> (kSignBit % 64)) & 1U) != 0)
+      return 0;
+    if (kBits != 0) count = i == 0 ? kBits : UINT64_MAX;
   }
-  for (uint32_t i = 1; i < count_val.nwords; ++i) {
-    if (count_val.words[i].aval != 0) return UINT64_MAX;
-  }
-  return count_val.ToUint64();
+  return count;
 }
 
 std::optional<uint64_t> LoopIterationLimit(const Stmt* stmt, SimContext& ctx,
@@ -404,11 +405,6 @@ ExecTask ExecDoWhile(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   } while (ProcessGoesOn(ctx));
   if (labeled) ctx.PopStaticScope(ctx.StmtFrameName(stmt));
   co_return StmtResult::kDone;
-}
-
-static uint32_t GetArraySize(const Stmt* stmt, SimContext& ctx) {
-  std::string name = GetForeachArrayName(stmt->expr);
-  return name.empty() ? 0 : ForeachArraySize(name, ctx);
 }
 
 static bool ForeachOnWildcardAssoc(const AssocArrayObject* aa,
@@ -468,7 +464,7 @@ static ForeachSetup ComputeForeachSetup(const Stmt* stmt, SimContext& ctx,
     setup.size = static_cast<uint32_t>(ForeachCombinationCount(property));
     setup.dims = std::move(property);
   } else {
-    setup.size = GetArraySize(stmt, ctx);
+    setup.size = ForeachArraySize(setup.arr_name, ctx);
     setup.dims = DeclaredForeachDims(stmt, ctx);
     setup.levels = ForeachElementLevelsOf(stmt, ctx);
   }

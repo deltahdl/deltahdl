@@ -755,8 +755,14 @@ TEST(JumpStatementSim, AReturnLeavesALabelledAndAnUnlabelledLoop) {
           "  task el; le: forever begin f += 1; return; end f = 90; endtask\n"
           "  task gu; for (int i = 0; i < 3; i++) begin g += 1; return; end "
           "g = 90; endtask\n"
+          "  task eu; forever begin f += 100; return; end f = 90; endtask\n"
+          "  task gl; lg: for (int i = 0; i < 3; i++) begin g += 10; return; "
+          "end g = 90; endtask\n"
+          "  task fl; lf: foreach (a[i]) begin fa += 10; return; end fa = 90; "
+          "endtask\n"
           "  initial begin\n"
           "    wl(); wu(); rl(); ru(); dl(); du(); fda(); fdq(); el(); gu();\n"
+          "    eu(); gl(); fl();\n"
           "    lb: forever begin f += 10; break; end\n"
           "    lq: foreach (q[i]) begin n += 1; disable lq; end\n"
           "    n += 10;\n"
@@ -766,10 +772,10 @@ TEST(JumpStatementSim, AReturnLeavesALabelledAndAnUnlabelledLoop) {
       {{"w", 11},
        {"r", 11},
        {"d", 11},
-       {"fa", 1},
+       {"fa", 11},
        {"fq", 1},
-       {"f", 11},
-       {"g", 1},
+       {"f", 111},
+       {"g", 11},
        {"n", 11}});
   EXPECT_FALSE(f.diag.HasErrors());
 }
@@ -779,7 +785,7 @@ TEST(JumpStatementSim, ALoopWhoseBodyKillsItsProcessRunsNoFurther) {
   LowerRunAndCheck(
       f,
       ElaborateSrc("module t;\n"
-                   "  int w, r, d, a[3], fa, g;\n"
+                   "  int w, r, d, a[3], fa, g, f;\n"
                    "  initial begin while (1) begin w += 1; "
                    "process::self().kill(); end w = 90; end\n"
                    "  initial begin repeat (5) begin r += 1; "
@@ -790,9 +796,11 @@ TEST(JumpStatementSim, ALoopWhoseBodyKillsItsProcessRunsNoFurther) {
                    "process::self().kill(); end fa = 90; end\n"
                    "  initial begin for (int i = 0; i < 3; i++) begin g += 1; "
                    "process::self().kill(); end g = 90; end\n"
+                   "  initial begin forever begin f += 1; "
+                   "process::self().kill(); end f = 90; end\n"
                    "endmodule\n",
                    f),
-      {{"w", 1}, {"r", 1}, {"d", 1}, {"fa", 1}, {"g", 1}});
+      {{"w", 1}, {"r", 1}, {"d", 1}, {"fa", 1}, {"g", 1}, {"f", 1}});
   EXPECT_FALSE(f.diag.HasErrors());
 }
 

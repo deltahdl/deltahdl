@@ -403,6 +403,23 @@ TEST(LoopStatementSim, RepeatCountAbove64BitsIsNotCutToItsLowWord) {
   EXPECT_GT(var->value.ToUint64(), 3u);
 }
 
+TEST(LoopStatementSim, RepeatCountAbove64BitsIsReadWithItsSign) {
+  SimFixture f;
+  LowerRunAndCheck(
+      f,
+      ElaborateSrc("module t;\n"
+                   "  int u, s, below;\n"
+                   "  initial begin\n"
+                   "    repeat (70'd3) u++;\n"
+                   "    repeat (70'sd4) s++;\n"
+                   "    repeat (70'sh3F_FFFF_FFFF_FFFF_FFFD) below++;\n"
+                   "  end\n"
+                   "endmodule\n",
+                   f),
+      {{"u", 3}, {"s", 4}, {"below", 0}});
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(RepeatLoopExampleSim, TheMultiplierExampleShiftsAndAdds) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
