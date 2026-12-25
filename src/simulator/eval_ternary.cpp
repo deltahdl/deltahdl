@@ -123,7 +123,7 @@ Logic4Vec MergedBranches(Logic4Vec first, Logic4Vec second,
     const double kFirst = RealValueOf(first);
     return MakeRealVec(arena, kFirst == RealValueOf(second) ? kFirst : 0.0, 64);
   }
-  const bool kSigned = first.is_signed && second.is_signed;
+  const bool kSigned = !context.is_unsigned;
   const uint32_t kWidth = std::max({first.width, second.width, context.width});
   if (first.width < kWidth) first = ExtendVec(first, kWidth, kSigned, arena);
   if (second.width < kWidth) second = ExtendVec(second, kWidth, kSigned, arena);

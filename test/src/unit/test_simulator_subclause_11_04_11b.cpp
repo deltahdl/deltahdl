@@ -676,6 +676,21 @@ TEST(ConditionalAmbiguousCondition, AnUnsignedOperandMakesEveryBranchUnsigned) {
             "15 15 15\n");
 }
 
+TEST(ConditionalAmbiguousCondition, SignedOperandsAreExtendedByTheirSign) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic c;\n"
+                       "  logic signed [3:0] a = -1;\n"
+                       "  logic signed [7:0] w = -1, v = -16;\n"
+                       "  initial begin\n"
+                       "    $display(\"%0d %b %b\", c ? a : w, c ? a : v,\n"
+                       "             c ? v : a);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "-1 1111xxxx 1111xxxx\n");
+}
+
 TEST(ConditionalAmbiguousCondition, PackedStructuresAreCombinedBitByBit) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
