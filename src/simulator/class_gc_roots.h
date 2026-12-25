@@ -37,6 +37,7 @@ class ClassGcMarker {
   void Mailbox(const MailboxObject* mailbox);
   void InScope(const Scope& scope);
   void Stacks(const Process& proc);
+  void Caller(const Process* caller);
   void Statics(const ClassTypeInfo& type);
   void Object(const ClassObject& obj);
 

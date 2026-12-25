@@ -384,4 +384,186 @@ TEST(ProceduralContinuousAssignSim,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ProceduralContinuousAssignSim,
+     AForceAndAnAssignReadTheInstanceTheyStandIn) {
+  for (const std::string& outer :
+       {std::string(), std::string("  int a = 50;\n")}) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture("module sub;\n"
+                         "  int a = 1, b, c;\n"
+                         "  initial begin force b = a; assign c = a; end\n"
+                         "endmodule\n"
+                         "module t;\n" +
+                             outer +
+                             "  sub u();\n"
+                             "  initial begin\n"
+                             "    #1 u.a = 5;\n"
+                             "    #1 $display(\"%0d %0d\", u.b, u.c);\n"
+                             "  end\n"
+                             "endmodule\n",
+                         f),
+              "5 5\n")
+        << outer;
+    EXPECT_FALSE(f.diag.HasErrors()) << outer;
+  }
+}
+
+TEST(ProceduralContinuousAssignSim,
+     AnElementAnotherInstanceChangesIsReadInItsOwn) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module sub;\n"
+                       "  int a [2] = '{1, 2};\n"
+                       "  int b;\n"
+                       "  initial force b = a[0];\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  int a [2] = '{50, 60};\n"
+                       "  sub u();\n"
+                       "  initial begin\n"
+                       "    #1 u.a[0] = 5;\n"
+                       "    #1 $display(\"%0d\", u.b);\n"
+                       "    a[0] = 70;\n"
+                       "    #1 $display(\"%0d\", u.b);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "5\n5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ProceduralContinuousAssignSim,
+     AnAssignAReleaseBringsBackReadsItsOwnInstance) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module sub;\n"
+                       "  int a = 1, q;\n"
+                       "  initial assign q = a;\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  int a = 50;\n"
+                       "  sub u();\n"
+                       "  initial begin\n"
+                       "    #1 force u.q = 7;\n"
+                       "    #1 u.a = 3;\n"
+                       "    #1 $display(\"%0d\", u.q);\n"
+                       "    release u.q;\n"
+                       "    #1 $display(\"%0d\", u.q);\n"
+                       "    u.a = 4;\n"
+                       "    #1 $display(\"%0d\", u.q);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "7\n3\n4\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ProceduralContinuousAssignSim, AForceReadsTheBlockItStandsIn) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int x = 90, y = 91, h;\n"
+                       "  if (1) begin : g\n"
+                       "    int x = 1;\n"
+                       "    int k;\n"
+                       "    initial force k = x;\n"
+                       "  end\n"
+                       "  initial begin : blk\n"
+                       "    static int y = 2;\n"
+                       "    force h = y;\n"
+                       "    #10;\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    #1 g.x = 5; blk.y = 6;\n"
+                       "    #1 $display(\"%0d %0d\", g.k, h);\n"
+                       "    x = 92; y = 93;\n"
+                       "    #1 $display(\"%0d %0d\", g.k, h);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "5 6\n5 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ProceduralContinuousAssignSim, AForceInAMethodReadsItsClassAndObject) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int w, s;\n"
+                       "  int p = 70, sp = 71;\n"
+                       "  class C;\n"
+                       "    int p = 1;\n"
+                       "    static int sp = 2;\n"
+                       "    task go(); force w = p; force s = sp; endtask\n"
+                       "  endclass\n"
+                       "  C c;\n"
+                       "  initial begin\n"
+                       "    c = new;\n"
+                       "    c.go();\n"
+                       "    #1 $display(\"%0d %0d\", w, s);\n"
+                       "    c.p = 5; C::sp = 6;\n"
+                       "    #1 $display(\"%0d %0d\", w, s);\n"
+                       "    p = 80; sp = 81;\n"
+                       "    #1 $display(\"%0d %0d\", w, s);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 2\n5 6\n5 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ProceduralContinuousAssignSim, AForceKeepsTheObjectItReads) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int w, v;\n"
+                       "  class C;\n"
+                       "    int p = 1;\n"
+                       "    static int sp = 2;\n"
+                       "    task go(); force w = this.p + sp; endtask\n"
+                       "    task put(); assign v = this.p + sp; endtask\n"
+                       "  endclass\n"
+                       "  C c, d;\n"
+                       "  initial begin\n"
+                       "    c = new;\n"
+                       "    c.go();\n"
+                       "    c = new;\n"
+                       "    c.p = 100;\n"
+                       "    c.put();\n"
+                       "    force v = 0;\n"
+                       "    c = null;\n"
+                       "    #1 d = new;\n"
+                       "    #1 C::sp = 10;\n"
+                       "    release v;\n"
+                       "    #1 $display(\"%0d %0d\", w, v);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "11 110\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ProceduralContinuousAssignSim,
+     AFunctionAForceInAPackagesMethodCallsKeepsItsStaticLocal) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pk;\n"
+                       "  int v = 1, w;\n"
+                       "  function int total(int x);\n"
+                       "    static int sum = 0;\n"
+                       "    sum += x;\n"
+                       "    return sum;\n"
+                       "  endfunction\n"
+                       "  class C;\n"
+                       "    task go(); force w = total(v); endtask\n"
+                       "  endclass\n"
+                       "endpackage\n"
+                       "module t;\n"
+                       "  pk::C c;\n"
+                       "  initial begin\n"
+                       "    c = new;\n"
+                       "    c.go();\n"
+                       "    #1 pk::v = 5;\n"
+                       "    #1 $display(\"%0d\", pk::w);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

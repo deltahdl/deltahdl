@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string_view>
 #include <utility>
@@ -17,6 +18,7 @@ namespace delta {
 struct DataType;
 
 struct Expr;
+struct Process;
 struct StructTypeInfo;
 struct ToggleSignal;
 
@@ -66,6 +68,7 @@ struct Variable {
   struct HeldPart {
     ProcContAssignWindow window;
     const Expr* rhs = nullptr;
+    std::shared_ptr<Process> scope;
   };
   std::vector<HeldPart> held_parts;
   Logic4Vec pending_nba{};
@@ -148,6 +151,8 @@ struct Variable {
   const Expr* assign_cont_rhs = nullptr;
 
   ProcContAssignWindow assign_cont_window{};
+
+  std::shared_ptr<Process> assign_cont_scope;
 
   std::function<void()> cont_assign_reevaluate;
 

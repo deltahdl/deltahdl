@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "simulator/class_object.h"
+#include "simulator/evaluation.h"
 #include "simulator/lowerer_always_comb.h"
 #include "simulator/sim_context.h"
 #include "simulator/stmt_exec_internal.h"
@@ -21,6 +22,7 @@ namespace {
 struct ReadStorage {
   std::vector<Variable*> variables;
   std::vector<const ClassTypeInfo*> classes;
+  ClassObject* own_object = nullptr;
 };
 
 template <typename T>
@@ -40,10 +42,26 @@ void AddWatchedName(std::string_view name, SimContext& ctx,
           storage.classes);
 }
 
+void AddMemberOfMethodsClass(std::string_view name, SimContext& ctx,
+                             ReadStorage& storage) {
+  const ClassTypeInfo* owner =
+      ctx.CurrentMethodClass()->StaticPropertyOwner(name);
+  if (owner != nullptr) {
+    AddOnce(owner, storage.classes);
+  } else {
+    storage.own_object = ctx.CurrentThis();
+  }
+}
+
 ReadStorage StorageReadBy(const Expr* expr, SimContext& ctx) {
   std::unordered_set<std::string> reads;
   CollectExprAndStaticReads(expr, ctx, reads);
   ReadStorage storage;
+  std::erase_if(reads, [&ctx, &storage](const std::string& name) {
+    if (!ClassMemberHides(name, ctx)) return false;
+    AddMemberOfMethodsClass(name, ctx, storage);
+    return true;
+  });
   for (std::string_view name : WatchedNames(reads, ctx)) {
     AddWatchedName(name, ctx, storage);
   }
@@ -60,6 +78,7 @@ void WatchReadsOf(const Expr* expr, const Variable* besides, SimContext& ctx,
   for (const ClassTypeInfo* cls : storage.classes) {
     cls->AddStaticWatcher(changed);
   }
+  if (storage.own_object != nullptr) storage.own_object->AddWatcher(changed);
 }
 
 }  // namespace delta

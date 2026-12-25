@@ -121,10 +121,8 @@ void MarkProcesses(
     const std::vector<std::unique_ptr<FileMonitor>>& file_monitors) {
   for (const Process* proc : scheduler.Threads()) mark.Stacks(*proc);
   for (const Process* proc : scheduler.Carriers()) mark.Stacks(*proc);
-  if (monitor_caller != nullptr) mark.Stacks(*monitor_caller);
-  for (const auto& monitor : file_monitors) {
-    if (monitor->caller != nullptr) mark.Stacks(*monitor->caller);
-  }
+  mark.Caller(monitor_caller);
+  for (const auto& monitor : file_monitors) mark.Caller(monitor->caller.get());
 }
 
 struct RunContainers {

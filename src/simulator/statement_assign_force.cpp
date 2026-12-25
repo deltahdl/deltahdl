@@ -4,6 +4,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "common/arena.h"
@@ -11,9 +12,11 @@
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
+#include "simulator/deferred_caller.h"
 #include "simulator/evaluation.h"
 #include "simulator/expression_watch.h"
 #include "simulator/net.h"
+#include "simulator/process.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
 #include "simulator/statement_assign.h"
@@ -31,7 +34,13 @@ struct RhsWatcherSpec {
   bool forced = false;
   Net* net = nullptr;
   std::shared_ptr<Logic4Snapshot> last_rhs;
+  std::shared_ptr<Process> scope;
   ProcContAssignWindow window;
+};
+
+struct HeldRhs {
+  const Expr* expr = nullptr;
+  Logic4Vec value{};
 };
 
 static void WriteOwnedBits(Variable* var, const Logic4Vec& val,
@@ -58,9 +67,15 @@ static void WriteOwnedBits(Variable* var, const Logic4Vec& val,
   if (!var->is_4state) CoerceTo2State(var->value);
 }
 
+static Logic4Vec RhsWhereWritten(const Expr* rhs, const RhsWatcherSpec& spec,
+                                 SimContext& ctx, Arena& arena) {
+  const CallerStandIn kStandIn(spec.scope.get(), ctx);
+  return EvalExpr(rhs, ctx, arena, spec.window.rhs_width);
+}
+
 static void RecomputeRhsInto(Variable* var, const Expr* rhs, SimContext& ctx,
                              Arena& arena, const RhsWatcherSpec& spec) {
-  const Logic4Vec kNow = EvalExpr(rhs, ctx, arena, spec.window.rhs_width);
+  const Logic4Vec kNow = RhsWhereWritten(rhs, spec, ctx, arena);
   if (spec.last_rhs->Get().SameValueAs(kNow)) return;
   spec.last_rhs->Capture(kNow);
   WriteOwnedBits(var, kNow, spec, arena);
@@ -69,6 +84,7 @@ static void RecomputeRhsInto(Variable* var, const Expr* rhs, SimContext& ctx,
 
 static void InstallRhsWatchers(Variable* var, const Expr* rhs, SimContext& ctx,
                                Arena& arena, const RhsWatcherSpec& spec) {
+  const CallerStandIn kStandIn(spec.scope.get(), ctx);
   auto* ctx_ptr = &ctx;
   auto* arena_ptr = &arena;
   WatchReadsOf(rhs, var, ctx, [var, rhs, ctx_ptr, arena_ptr, spec]() {
@@ -93,19 +109,20 @@ static bool HoldsPart(const Variable& var, const ProcContAssignWindow& window,
   });
 }
 
-static void InstallForcedValueWatcher(Variable* var, const Expr* rhs,
+static void InstallForcedValueWatcher(Variable* var, const HeldRhs& held,
                                       SimContext& ctx, Arena& arena,
                                       RhsWatcherSpec spec) {
+  const Expr* rhs = held.expr;
   spec.forced = true;
-  auto rhs_val = EvalExpr(rhs, ctx, arena, spec.window.rhs_width);
   spec.last_rhs = std::make_shared<Logic4Snapshot>();
-  spec.last_rhs->Capture(rhs_val);
+  spec.last_rhs->Capture(held.value);
   var->is_forced = true;
   std::erase_if(var->held_parts, [&spec](const Variable::HeldPart& part) {
     return WindowsOverlap(part.window, spec.window);
   });
-  var->held_parts.push_back({spec.window, rhs});
-  WriteOwnedBits(var, rhs_val, spec, arena);
+  var->held_parts.push_back(
+      {.window = spec.window, .rhs = rhs, .scope = spec.scope});
+  WriteOwnedBits(var, held.value, spec, arena);
   var->proc_cont_rhs = rhs;
   var->NotifyWatchers();
 
@@ -120,7 +137,11 @@ static void InstallForcedValueWatcher(Variable* var, const Expr* rhs,
 static void ReestablishAssign(Variable* var, SimContext& ctx, Arena& arena) {
   RhsWatcherSpec spec;
   spec.window = var->assign_cont_window;
-  InstallForcedValueWatcher(var, var->assign_cont_rhs, ctx, arena, spec);
+  spec.scope = var->assign_cont_scope;
+  const Expr* rhs = var->assign_cont_rhs;
+  InstallForcedValueWatcher(
+      var, {.expr = rhs, .value = RhsWhereWritten(rhs, spec, ctx, arena)}, ctx,
+      arena, spec);
 }
 
 static void ScheduleContAssignReevaluation(const Variable* var,
@@ -131,16 +152,21 @@ static void ScheduleContAssignReevaluation(const Variable* var,
 }
 
 static void InstallProcContAssign(Variable* var, const Stmt* stmt,
-                                  const RhsWatcherSpec& spec, SimContext& ctx,
+                                  RhsWatcherSpec spec, SimContext& ctx,
                                   Arena& arena) {
+  spec.scope = LastingCaller(ctx);
   if (stmt->kind == StmtKind::kAssign) {
     var->assign_cont_rhs = stmt->rhs;
     var->assign_cont_window = spec.window;
+    var->assign_cont_scope = spec.scope;
     if (var->force_active) return;
   } else {
     var->force_active = true;
   }
-  InstallForcedValueWatcher(var, stmt->rhs, ctx, arena, spec);
+  const Logic4Vec kValue =
+      EvalExpr(stmt->rhs, ctx, arena, spec.window.rhs_width);
+  InstallForcedValueWatcher(var, {.expr = stmt->rhs, .value = kValue}, ctx,
+                            arena, std::move(spec));
 }
 
 static void EndProcContAssign(Variable* var, bool release, SimContext& ctx,
@@ -148,6 +174,7 @@ static void EndProcContAssign(Variable* var, bool release, SimContext& ctx,
   if (!release) {
     var->assign_cont_rhs = nullptr;
     var->assign_cont_window = {};
+    var->assign_cont_scope = nullptr;
     if (var->force_active) return;
   }
   var->is_forced = false;

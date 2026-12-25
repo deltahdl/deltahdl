@@ -9,6 +9,8 @@ struct Process;
 
 std::shared_ptr<Process> SnapshotCallingProcess(SimContext& ctx);
 
+std::shared_ptr<Process> LastingCaller(SimContext& ctx);
+
 class CallerStandIn {
  public:
   CallerStandIn(Process* caller, SimContext& ctx);

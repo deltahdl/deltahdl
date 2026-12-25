@@ -65,6 +65,10 @@ void ClassGcMarker::Var(const Variable* var) {
   if (var == nullptr) return;
   Words(var->value);
   if (var->has_pending_nba) Words(var->pending_nba);
+  for (const Variable::HeldPart& part : var->held_parts) {
+    Caller(part.scope.get());
+  }
+  Caller(var->assign_cont_scope.get());
 }
 
 void ClassGcMarker::Queue(const QueueObject* queue) {
@@ -111,6 +115,10 @@ void ClassGcMarker::Stacks(const Process& proc) {
   for (const ClassObject* obj : proc.saved_this_stack) {
     if (obj != nullptr) Handle(obj->handle);
   }
+}
+
+void ClassGcMarker::Caller(const Process* caller) {
+  if (caller != nullptr) Stacks(*caller);
 }
 
 void ClassGcMarker::Statics(const ClassTypeInfo& type) {
