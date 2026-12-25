@@ -119,15 +119,14 @@ void Elaborator::ValidateFreeCheckerVariableAssignments(
   if (decl->decl_kind != ModuleDeclKind::kChecker) return;
   std::unordered_set<std::string_view> free_vars;
   for (const auto* item : decl->items) {
-    if (item->kind == ModuleItemKind::kVarDecl && item->is_rand &&
-        !item->name.empty())
+    if (item->kind == ModuleItemKind::kVarDecl && item->is_rand)
       free_vars.insert(item->name);
   }
   if (free_vars.empty()) return;
   for (const auto* item : decl->items) {
     if (item->kind == ModuleItemKind::kContAssign)
       CheckContAssignNotFreeVariable(item, free_vars, diag_);
-    if (IsProceduralItemKind(item->kind) && item->body)
+    if (IsProceduralItemKind(item->kind))
       WalkStmtsForFreeBlockingAssign(item->body, free_vars, diag_);
   }
 }
@@ -136,11 +135,10 @@ static void WalkStmtsForCheckerVarAssignInInitial(
     const Stmt* s, const std::unordered_set<std::string_view>& checker_vars,
     DiagEngine& diag) {
   if (!s) return;
-  if ((s->kind == StmtKind::kBlockingAssign ||
-       s->kind == StmtKind::kNonblockingAssign) &&
-      s->lhs) {
+  if (s->kind == StmtKind::kBlockingAssign ||
+      s->kind == StmtKind::kNonblockingAssign) {
     auto target = HierRefLeftmost(s->lhs);
-    if (!target.empty() && checker_vars.count(target))
+    if (checker_vars.count(target))
       diag.Error(s->range.start,
                  std::format("checker variable '{}' cannot be assigned in an "
                              "initial procedure; initialize it in its "
@@ -158,12 +156,11 @@ void Elaborator::ValidateCheckerVariableInitialAssignment(
   if (decl->decl_kind != ModuleDeclKind::kChecker) return;
   std::unordered_set<std::string_view> checker_vars;
   for (const auto* item : decl->items) {
-    if (item->kind == ModuleItemKind::kVarDecl && !item->name.empty())
-      checker_vars.insert(item->name);
+    if (item->kind == ModuleItemKind::kVarDecl) checker_vars.insert(item->name);
   }
   if (checker_vars.empty()) return;
   for (const auto* item : decl->items) {
-    if (item->kind == ModuleItemKind::kInitialBlock && item->body)
+    if (item->kind == ModuleItemKind::kInitialBlock)
       WalkStmtsForCheckerVarAssignInInitial(item->body, checker_vars, diag_);
   }
 }

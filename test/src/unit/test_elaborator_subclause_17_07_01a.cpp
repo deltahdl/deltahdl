@@ -128,6 +128,26 @@ TEST(CheckerVariableAssignment, HierarchicalReadInADeclarationRejected) {
       "hierarchical reference into a checker is not permitted", 7, "23.6"));
 }
 
+TEST(CheckerVariableAssignment, HierarchicalReadWithinAnExpressionRejected) {
+  ElabFixture f;
+  ElaborateSrc(
+      "checker chk;\n"
+      "  bit a;\n"
+      "  bit [1:0] b;\n"
+      "endchecker\n"
+      "module m(input logic y);\n"
+      "  chk my_check();\n"
+      "  wire p = my_check.a | y;\n"
+      "  wire q = y & my_check.a;\n"
+      "  wire r = my_check.b[0];\n"
+      "  wire [1:0] s = {y, my_check.a};\n"
+      "endmodule\n",
+      f, "m");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "hierarchical reference into a checker is not permitted",
+                 {7, 8, 9, 10}, "23.6");
+}
+
 TEST(CheckerVariableAssignment,
      HierarchicalContinuousWriteOfCheckerVariableRejected) {
   ElabFixture f;
