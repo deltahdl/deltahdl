@@ -122,6 +122,9 @@ void CollectBodyClocks(const SeqLinearBody& body,
                        const ActualsByFormal& actuals,
                        const ClockCollection& at, int depth);
 
+void CollectActualClocks(const Expr* instance, const ActualsByFormal& outer,
+                         const ClockCollection& at, int depth);
+
 void CollectInstanceSequenceClocks(const Expr* operand,
                                    const ActualsByFormal& outer,
                                    const ClockCollection& at, int depth) {
@@ -132,6 +135,7 @@ void CollectInstanceSequenceClocks(const Expr* operand,
       ComposedActuals(decl, operand, outer, at.arena);
   AppendBoundClocks(decl->seq_clock, kActuals, at);
   CollectBodyClocks(decl->seq_linear, kActuals, at, depth + 1);
+  CollectActualClocks(operand, outer, at, depth + 1);
 }
 
 void CollectBodiesClocks(const std::vector<SeqLinearBody>& bodies,
@@ -160,6 +164,15 @@ void CollectTreeClocks(const PropertyExprNode* node,
                        const ActualsByFormal& actuals,
                        const ClockCollection& at, int depth);
 
+void CollectActualClocks(const Expr* instance, const ActualsByFormal& outer,
+                         const ClockCollection& at, int depth) {
+  for (const Expr* arg : instance->args) {
+    if (arg != nullptr) {
+      CollectTreeClocks(arg->property_actual, outer, at, depth);
+    }
+  }
+}
+
 void CollectInstanceClocks(const Expr* instance, const ActualsByFormal& outer,
                            const ClockCollection& at, int depth) {
   if (instance == nullptr || depth >= 4) return;
@@ -172,11 +185,7 @@ void CollectInstanceClocks(const Expr* instance, const ActualsByFormal& outer,
     CollectTreeClocks(decl->prop_body_tree, kActuals, at, depth + 1);
   }
   if (instance->kind != ExprKind::kCall) return;
-  for (const Expr* arg : instance->args) {
-    if (arg != nullptr) {
-      CollectTreeClocks(arg->property_actual, outer, at, depth);
-    }
-  }
+  CollectActualClocks(instance, outer, at, depth);
 }
 
 void CollectTreeClocks(const PropertyExprNode* node,

@@ -291,6 +291,33 @@ TEST(SequenceActualBinding, AnOmittedActualBesideAClockedOneTakesItsDefault) {
   ExpectLines(kSrc, "ending ", "25 35 45");
 }
 
+const char kClockedPair[] =
+    "sequence os(x = a, sequence y);\n"
+    "    @(posedge clk) x ##1 y;\n"
+    "  endsequence\n  ";
+
+TEST(SequenceActualBinding, AClockedOrGroupedActualIsReadInsideAChain) {
+  const std::string kSrc = InstanceBench(
+      "", std::string(kClockedPair) +
+              Covered("omitted", "!b ##1 os(, @(posedge clk) b)") + "\n  " +
+              Covered("given", "!b ##1 os(b, @(posedge clk) b)") + "\n  " +
+              Covered("grouped", "!b ##1 os(, (b ##1 a))"));
+  ExpectLines(kSrc, "omitted ", "25 35");
+  ExpectLines(kSrc, "given ", "35");
+  ExpectLines(kSrc, "grouped ", "35");
+}
+
+TEST(SequenceActualBinding, AnActualOnAnotherClockIsReadAtThatClocksTicks) {
+  const std::string kSrc = InstanceBench(
+      "", std::string(kClockedPair) +
+              CoveredAlone("alone", "os(, @(negedge clk) b)") + "\n  " +
+              Covered("chained", "!b ##1 os(, @(negedge clk) b)") + "\n  " +
+              Covered("inner", "!b ##1 os(, b ##1 @(negedge clk) a)"));
+  ExpectLines(kSrc, "alone ", "30 40");
+  ExpectLines(kSrc, "chained ", "30");
+  ExpectLines(kSrc, "inner ", "30 40");
+}
+
 TEST(SequenceActualBinding, DISABLED_AnInstanceWithNoListTakesEveryDefault) {
   ExpectLines(InstanceBench("", kDefaulted + Covered("all", "sa")), "all ",
               "35");

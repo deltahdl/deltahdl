@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
@@ -26,6 +27,14 @@ bool Parser::AtDollarEndingRange() {
   const bool kEnds = Check(TokenKind::kRBracket);
   lexer_.RestorePos(saved);
   return kEnds;
+}
+
+uint32_t Parser::StandingErrors() const {
+  return diag_.ErrorCount() + diag_.SuppressedErrorCount() - abandoned_errors_;
+}
+
+void Parser::AbandonErrorsSince(uint32_t standing) {
+  abandoned_errors_ += StandingErrors() - standing;
 }
 
 struct ParserSeqLinearHelpers {
@@ -190,6 +199,14 @@ struct ParserSeqLinearHelpers {
     return AheadGroupHolds(p, AtSequenceToken);
   }
 
+  static bool IsSequenceActual(const Expr* actual) {
+    if (actual == nullptr || actual->property_actual == nullptr) return true;
+    const PropertyExprNode& tree = *actual->property_actual;
+    return !tree.strength_written &&
+           (tree.kind == PropertyExprNode::Kind::kSequence ||
+            tree.kind == PropertyExprNode::Kind::kBoolean);
+  }
+
   static Expr* ParseSequenceInstanceOperand(Parser& p) {
     Token name = p.Consume();
     auto* call = p.arena_.Create<Expr>();
@@ -197,33 +214,11 @@ struct ParserSeqLinearHelpers {
     call->callee = name.text;
     call->text = name.text;
     call->range.start = name.loc;
-    p.Expect(TokenKind::kLParen, Subclause("16.8"));
-    bool named = false;
-    while (!p.Check(TokenKind::kRParen) && !p.AtEnd()) {
-      if (p.Check(TokenKind::kDot)) {
-        named = true;
-        p.Consume();
-        call->arg_names.push_back(
-            p.Expect(TokenKind::kIdentifier, Subclause("16.8")).text);
-        p.Expect(TokenKind::kLParen, Subclause("16.8"));
-        call->args.push_back(ParseSequenceActualArg(p));
-        p.Expect(TokenKind::kRParen, Subclause("16.8"));
-      } else if (named) {
-        return nullptr;
-      } else {
-        call->args.push_back(ParseSequenceActualArg(p));
-      }
-      if (!p.Match(TokenKind::kComma)) break;
-      if (named && p.Check(TokenKind::kRParen)) return nullptr;
-    }
-    p.Expect(TokenKind::kRParen, Subclause("16.8"));
-    return call;
-  }
-
-  static Expr* ParseSequenceActualArg(Parser& p) {
-    if (ParserPropertySpecHelpers::AtOmittedActual(p)) return nullptr;
     bool plain = true;
-    return ParserPropertySpecHelpers::ParsePropertyActualArg(p, plain);
+    const bool kRead =
+        ParserPropertySpecHelpers::ParsePropertyActualList(p, call, plain) &&
+        std::ranges::all_of(call->args, IsSequenceActual);
+    return kRead ? call : nullptr;
   }
 
   static void ParseLocalType(Parser& p, SeqLocalDecl& typed) {
@@ -616,12 +611,12 @@ void Parser::CaptureLinearSequenceBody(ModuleItem* item) {
 }
 
 bool Parser::ParseSequenceExprInto(ModuleItem* item) {
-  uint32_t errors = diag_.ErrorCount() + diag_.SuppressedErrorCount();
+  const uint32_t kErrors = StandingErrors();
   bool was_in_sequence_body = in_sequence_body_;
   in_sequence_body_ = true;
   bool ok = ParserSeqLinearHelpers::ParseLinearSeqOperands(*this, item);
   in_sequence_body_ = was_in_sequence_body;
-  if (diag_.ErrorCount() + diag_.SuppressedErrorCount() != errors) ok = false;
+  if (StandingErrors() != kErrors) ok = false;
   if (!ok || item->seq_linear.operands.empty()) {
     item->seq_linear = SeqLinearBody{};
     return false;
@@ -630,7 +625,7 @@ bool Parser::ParseSequenceExprInto(ModuleItem* item) {
 }
 
 bool Parser::ParseSequenceTermInto(ModuleItem* item) {
-  uint32_t errors = diag_.ErrorCount() + diag_.SuppressedErrorCount();
+  const uint32_t kErrors = StandingErrors();
   bool was_in_sequence_body = in_sequence_body_;
   in_sequence_body_ = true;
   bool ok = Check(TokenKind::kKwFirstMatch)
@@ -638,7 +633,7 @@ bool Parser::ParseSequenceTermInto(ModuleItem* item) {
                 : ParserSeqLinearHelpers::ParseLinearSeqIntersection(
                       *this, item->seq_linear);
   in_sequence_body_ = was_in_sequence_body;
-  if (diag_.ErrorCount() + diag_.SuppressedErrorCount() != errors) ok = false;
+  if (StandingErrors() != kErrors) ok = false;
   if (!ok || item->seq_linear.operands.empty()) {
     item->seq_linear = SeqLinearBody{};
     return false;

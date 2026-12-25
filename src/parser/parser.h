@@ -235,6 +235,9 @@ class Parser {
   void CaptureLinearSequenceBody(ModuleItem* item);
   bool AtSelectBracket();
   bool in_sequence_body_ = false;
+  uint32_t StandingErrors() const;
+  void AbandonErrorsSince(uint32_t standing);
+  uint32_t abandoned_errors_ = 0;
   void CaptureClockedBooleanPropertyBody(ModuleItem* item);
   bool PropertyBodyHasTemporalOperator();
   void CheckConstraintExprToken(const Token& tok);

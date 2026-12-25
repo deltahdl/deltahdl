@@ -9,6 +9,7 @@
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
+#include "parser/ast_stmt.h"
 
 using namespace delta;
 
@@ -664,25 +665,52 @@ TEST(SequenceInstanceActuals, AnOmittedActualKeepsItsPlaceInAnInstance) {
   }
 }
 
+const SeqLinearBody* ChainRead(const ModuleItem* item) {
+  if (item == nullptr || item->body == nullptr) return nullptr;
+  const PropertyExprNode* tree = item->body->assert_property;
+  const ModuleItem* sequence =
+      tree != nullptr ? tree->sequence : item->body->assert_sequence;
+  return sequence != nullptr ? &sequence->seq_linear : nullptr;
+}
+
 TEST(SequenceInstanceActuals, AnOmittedActualKeepsItsPlaceInAChain) {
   std::vector<WrittenList> lists = ListsWithAnOmittedActual();
   lists.push_back({"s(, b)", {"omitted", "b"}});
   lists.push_back({"s(a, , b)", {"a", "omitted", "b"}});
   lists.push_back({"s(.x(), .y(b))", {"omitted", "b"}});
+  lists.push_back({"s(a, @(posedge clk) b)", {"a", "clocked"}});
+  lists.push_back({"s(a, (a ##1 b))", {"a", "sequence"}});
+  lists.push_back({"s(a, first_match(a ##1 b))", {"a", "sequence"}});
+  lists.push_back({"s(a, k::t(b ##1 c))", {"a", "sequence"}});
   for (const WrittenList& list : lists) {
     SCOPED_TRACE(list.instance);
     auto r = Parse(
         AssertionOver(std::string("@(posedge clk) c ##1 ") + list.instance));
     EXPECT_TRUE(r.diags.empty());
+    const SeqLinearBody* chain =
+        ChainRead(FindItemByKind(r, ModuleItemKind::kAssertProperty));
+    ASSERT_NE(chain, nullptr);
+    ASSERT_EQ(chain->operands.size(), 2U);
+    EXPECT_EQ(chain->operands[1]->callee, "s");
+    EXPECT_EQ(ActualsOf(chain->operands[1]), list.actuals);
+  }
+}
+
+TEST(SequenceInstanceActuals, ANamedActualBeforeAPositionalOneIsReported) {
+  auto r = Parse(AssertionOver("@(posedge clk) c ##1 s(.x(a), b)"));
+  EXPECT_TRUE(ReportedError(r.diags, "no reading of it gets past this point", 3,
+                            "A.2.10"));
+}
+
+TEST(SequenceInstanceActuals, APropertyIsNoActualOfAnInstanceInAChain) {
+  for (const char* instance :
+       {"s(a, not b)", "s(a, strong(b))", "s(a, b |-> c)"}) {
+    SCOPED_TRACE(instance);
+    auto r =
+        Parse(AssertionOver(std::string("@(posedge clk) c ##1 ") + instance));
     const ModuleItem* item = FindItemByKind(r, ModuleItemKind::kAssertProperty);
     ASSERT_NE(item, nullptr);
-    ASSERT_NE(item->body, nullptr);
-    ASSERT_NE(item->body->assert_sequence, nullptr);
-    const std::vector<Expr*>& operands =
-        item->body->assert_sequence->seq_linear.operands;
-    ASSERT_EQ(operands.size(), 2U);
-    EXPECT_EQ(operands[1]->callee, "s");
-    EXPECT_EQ(ActualsOf(operands[1]), list.actuals);
+    EXPECT_EQ(item->body, nullptr);
   }
 }
 

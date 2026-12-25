@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <cstdint>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -89,6 +91,7 @@ ModuleItem* ParserPropertySpecHelpers::TryParseSequenceSpec(Parser& p,
                                                             bool& written,
                                                             bool term) {
   auto saved = p.lexer_.SavePos();
+  const uint32_t kErrors = p.StandingErrors();
   bool wrapped = p.Check(TokenKind::kKwStrong) || p.Check(TokenKind::kKwWeak);
   strong = p.Check(TokenKind::kKwStrong);
   written = wrapped;
@@ -106,6 +109,7 @@ ModuleItem* ParserPropertySpecHelpers::TryParseSequenceSpec(Parser& p,
                                : p.ParseSequenceExprInto(sequence);
   if (ok && wrapped) ok = p.Match(TokenKind::kRParen);
   if (!ok) {
+    p.AbandonErrorsSince(kErrors);
     p.lexer_.RestorePos(saved);
     return nullptr;
   }
@@ -192,12 +196,14 @@ static bool IsEdgeKeyword(TokenKind k) {
 
 Expr* ParserPropertySpecHelpers::ParseWholeExpressionActual(Parser& p) {
   auto saved = p.lexer_.SavePos();
+  const uint32_t kErrors = p.StandingErrors();
   p.diag_.PushSuppress();
   Expr* expr = p.ParseExpr();
   bool ends = !IsImplicationExpr(expr) &&
               (p.Check(TokenKind::kComma) || p.Check(TokenKind::kRParen));
   p.diag_.PopSuppress();
   if (ends) return expr;
+  p.AbandonErrorsSince(kErrors);
   p.lexer_.RestorePos(saved);
   return nullptr;
 }
@@ -647,9 +653,22 @@ bool ParserPropertySpecHelpers::ParseSimpleSpecBody(Parser& p,
   return body.sequence != nullptr;
 }
 
+static bool SequenceNamesClocks(const SeqLinearBody& body);
+
+static bool ActualNamesClocks(const Expr* actual) {
+  if (actual == nullptr || actual->property_actual == nullptr) return false;
+  const PropertyExprNode& tree = *actual->property_actual;
+  return !tree.clock.empty() ||
+         (tree.sequence != nullptr &&
+          SequenceNamesClocks(tree.sequence->seq_linear));
+}
+
 static bool SequenceNamesClocks(const SeqLinearBody& body) {
   for (const auto& clock : body.clocks) {
     if (!clock.empty()) return true;
+  }
+  for (const Expr* operand : body.operands) {
+    if (std::ranges::any_of(operand->args, ActualNamesClocks)) return true;
   }
   for (const SeqLinearBody& inner : body.intersects) {
     if (SequenceNamesClocks(inner)) return true;
