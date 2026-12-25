@@ -270,6 +270,37 @@ TEST(PackedBoundPlaces, EachBoundOfAnInterfaceAProgramAndAPackageIsJudged) {
       "endmodule\n");
 }
 
+TEST(PackedBoundPlaces, AnUnknownBoundOfAClasssTypeArgumentIsReported) {
+  constexpr std::string_view kDesign =
+      "localparam int k = 3;\n"
+      "class C #(parameter type T = int);\n"
+      "  static function int w();\n"
+      "    return $bits(T);\n"
+      "  endfunction\n"
+      "endclass\n"
+      "class D extends C #(logic [~:0]);\n"
+      "endclass\n"
+      "module m;\n"
+      "  typedef C #(logic [~:0]) t;\n"
+      "  C #(logic [~:0]) h;\n"
+      "  initial $display(\"%0d\",\n"
+      "                   C #(logic [~:0])::w());\n"
+      "endmodule\n";
+  for (const std::string_view kBound : kUnknownBounds) {
+    const std::string kSrc = WithBound(kDesign, kBound);
+    SCOPED_TRACE(kSrc);
+    ElabFixture f;
+    Elaborate(kSrc, f, "m");
+    for (const uint32_t kLine : LinesHolding(kDesign, "~")) {
+      EXPECT_TRUE(
+          ReportedError(f.diag.Diagnostics(), kXzInRange, kLine, "7.4.1"));
+    }
+  }
+  ElabFixture f;
+  Elaborate(WithBound(kDesign, "k"), f, "m");
+  EXPECT_FALSE(f.has_errors) << ErrorsOf(f.diag.Diagnostics());
+}
+
 TEST(PackedBoundPlaces, EachBoundOfASampledConstructIsJudged) {
   ExpectEachBoundJudged(
       "int v;\n"

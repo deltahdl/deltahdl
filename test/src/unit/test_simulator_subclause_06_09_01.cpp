@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "helpers_scheduler.h"
 #include "simulator/lowerer.h"
 
@@ -327,6 +328,37 @@ TEST(VectorSpecification,
                                    kScopeVectors, ScopeVectorReads("")),
                        f),
             kScopeVectorsPrinted);
+}
+
+std::string TypeArgumentBoundedBy(std::string_view value) {
+  return std::format(
+      "class C #(parameter type T = int);\n"
+      "  static function int w();\n"
+      "    return $bits(T);\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  localparam logic [3:0] P = {};\n"
+      "  initial $display(\"%0d\",\n"
+      "                   C #(logic [P:0])::w());\n"
+      "endmodule\n",
+      value);
+}
+
+TEST(VectorSpecification, ATypeArgumentsBoundIsKnownOrReported) {
+  SimFixture known;
+  EXPECT_EQ(RunCapture(TypeArgumentBoundedBy("4'd5"), known), "6\n");
+  EXPECT_FALSE(known.has_errors);
+
+  for (const std::string_view kValue : {"4'bx", "4'b10z1"}) {
+    const std::string kSrc = TypeArgumentBoundedBy(kValue);
+    SCOPED_TRACE(kSrc);
+    SimFixture f;
+    RunCapture(kSrc, f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "packed dimension range shall not contain x or z",
+                              LineHolding(kSrc, "[P:0]"), "7.4.1"));
+  }
 }
 
 }  // namespace
