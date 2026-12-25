@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
 #include <format>
+#include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
 
@@ -608,6 +610,157 @@ TEST(ClassScopeResolutionSim, ANettypeResolvesThroughAnInheritedClass) {
                        "endmodule\n",
                        f),
             "7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassScopeResolutionSim, AnEventOfABaseIsNamedThroughItsClass) {
+  for (const bool kHidden : {true, false}) {
+    const std::string kSrc = std::format(
+        "class Base;\n"
+        "  event ev;\n"
+        "  function void fire(); -> ev; endfunction\n"
+        "endclass\n"
+        "class Mid extends Base; endclass\n"
+        "class D extends Mid;\n"
+        "  {}\n"
+        "  int base, mid, given, own;\n"
+        "  task take(event e); @e given = $time; endtask\n"
+        "  task run();\n"
+        "    fork\n"
+        "      @(Base::ev) base = $time;\n"
+        "      @(Mid::ev) mid = $time;\n"
+        "      take(Base::ev);\n"
+        "      @(ev) own = $time;\n"
+        "    join_none\n"
+        "    #1 $write(\"%b\", Base::ev.triggered);\n"
+        "    fire();\n"
+        "    $write(\"%b\", Mid::ev.triggered);\n"
+        "    #1 $display(\"%b\", Base::ev.triggered);\n"
+        "    -> ev;\n"
+        "    #1 $display(\"%0d %0d %0d %0d\", base, mid, given, own);\n"
+        "  endtask\n"
+        "endclass\n"
+        "module t;\n"
+        "  D d = new;\n"
+        "  initial d.run();\n"
+        "endmodule\n",
+        kHidden ? "event ev;" : "");
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSrc, f),
+              std::format("010\n1 1 1 {}\n", kHidden ? 2 : 1))
+        << kSrc;
+    EXPECT_FALSE(f.diag.HasErrors()) << kSrc;
+  }
+}
+
+TEST(ClassScopeResolutionSim, AnEventOfAPackagesOrANestedClassIsNamedByScope) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package p;\n"
+          "  class Base;\n"
+          "    event ev; static event sv;\n"
+          "    function void fire(); -> ev; endfunction\n"
+          "    static function void fire_all(); -> sv; endfunction\n"
+          "  endclass\n"
+          "endpackage\n"
+          "class Outer;\n"
+          "  class Inner;\n"
+          "    static event sv;\n"
+          "    static function void fire(); -> sv; endfunction\n"
+          "  endclass\n"
+          "endclass\n"
+          "class D extends p::Base;\n"
+          "  event ev;\n"
+          "  task run(); @(p::Base::ev) $display(\"base %0d\", $time); "
+          "endtask\n"
+          "endclass\n"
+          "module t;\n"
+          "  D d = new;\n"
+          "  initial d.run();\n"
+          "  initial @(p::Base::sv) $display(\"package %0d\", $time);\n"
+          "  initial @(Outer::Inner::sv) $display(\"nested %0d\", $time);\n"
+          "  initial begin\n"
+          "    #1 d.fire();\n"
+          "    #1 p::Base::fire_all();\n"
+          "    #1 Outer::Inner::fire();\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "base 1\npackage 2\nnested 3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassScopeResolutionSim, AVirtualInterfaceOfABaseIsNamedThroughItsClass) {
+  for (const std::string_view kOwn : {"virtual I vif;", ""}) {
+    const std::string kSrc = std::format(
+        "interface I;\n"
+        "  int data; event e;\n"
+        "  function void store(int v); data = v; endfunction\n"
+        "  function void fire(); -> e; endfunction\n"
+        "  task later(int v); #1 data = v; endtask\n"
+        "endinterface\n"
+        "class Base;\n"
+        "  virtual I vif;\n"
+        "  function void attach(virtual I v); vif = v; endfunction\n"
+        "endclass\n"
+        "class Mid extends Base; endclass\n"
+        "class D extends Mid;\n"
+        "  {}\n"
+        "  task run();\n"
+        "    Base::vif.data = 3; $write(\"%0d \", Mid::vif.data);\n"
+        "    Base::vif.store(4); $write(\"%0d \", Base::vif.data);\n"
+        "    Mid::vif.data <= 5; #1 $write(\"%0d \", Base::vif.data);\n"
+        "    Base::vif.later(6); $display(\"%0d\", Base::vif.data);\n"
+        "    fork @(Base::vif.e) $display(\"e %0d\", $time); join_none\n"
+        "    #1 Base::vif.fire();\n"
+        "  endtask\n"
+        "endclass\n"
+        "module t;\n"
+        "  I i();\n"
+        "  D d = new;\n"
+        "  initial begin d.attach(i); d.run(); end\n"
+        "endmodule\n",
+        kOwn);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSrc, f), "3 4 5 6\ne 3\n") << kSrc;
+    EXPECT_FALSE(f.diag.HasErrors()) << kSrc;
+  }
+}
+
+TEST(ClassScopeResolutionSim,
+     AVirtualInterfaceOfAPackagesOrANestedClassIsNamedByScope) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "interface I; int data; endinterface\n"
+          "package p;\n"
+          "  class Base;\n"
+          "    virtual I vif;\n"
+          "    function void attach(virtual I v); vif = v; endfunction\n"
+          "  endclass\n"
+          "endpackage\n"
+          "class Outer;\n"
+          "  class Inner; static virtual I vif; endclass\n"
+          "endclass\n"
+          "class D extends p::Base;\n"
+          "  virtual I vif;\n"
+          "  function int get(); return p::Base::vif.data; endfunction\n"
+          "  function void set(int v); p::Base::vif.data = v; endfunction\n"
+          "endclass\n"
+          "module t;\n"
+          "  I a(), b();\n"
+          "  D d = new;\n"
+          "  initial begin\n"
+          "    d.attach(a); Outer::Inner::vif = b;\n"
+          "    a.data = 3; b.data = 4;\n"
+          "    $display(\"%0d %0d\", d.get(), Outer::Inner::vif.data);\n"
+          "    d.set(5); Outer::Inner::vif.data = 6;\n"
+          "    $display(\"%0d %0d\", a.data, b.data);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "3 4\n5 6\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 

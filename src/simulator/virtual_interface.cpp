@@ -12,6 +12,7 @@
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
 #include "simulator/eval_function_hier.h"
+#include "simulator/eval_function_internal.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
@@ -136,8 +137,11 @@ static VirtualInterfaceBase SelectedElementBase(const Expr* select,
 
 static VirtualInterfaceBase ClassScopedBase(const Expr* base, SimContext& ctx,
                                             Arena& arena) {
-  if (base->lhs->kind != ExprKind::kIdentifier) return {};
-  const ClassTypeInfo* cls = ctx.FindClassType(base->lhs->text);
+  const ClassObject* self = ctx.CurrentThis();
+  if (const ClassTypeInfo* level = AncestorLevelNamedBy(self, base, ctx, arena))
+    return PropertyBase(level, self, level, base->rhs->text, arena);
+  const ClassTypeInfo* cls =
+      ctx.FindClassType(ScopedClassKey(base->lhs, arena));
   return PropertyBase(cls, nullptr, nullptr, base->rhs->text, arena);
 }
 

@@ -17,6 +17,7 @@
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_class_array.h"
+#include "simulator/eval_function_internal.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/eval_select_assoc.h"
 #include "simulator/eval_semaphore.h"
@@ -92,8 +93,11 @@ ClassObject* ObjectOfSide(const Expr* side, SimContext& ctx, Arena& arena) {
 }
 
 Variable* OfScopeForm(const Expr* expr, SimContext& ctx, Arena& arena) {
-  if (expr->lhs->kind != ExprKind::kIdentifier) return nullptr;
-  const ClassTypeInfo* cls = ctx.FindClassType(expr->lhs->text);
+  ClassObject* self = ctx.CurrentThis();
+  if (const ClassTypeInfo* level = AncestorLevelNamedBy(self, expr, ctx, arena))
+    return OnObject(self, level, expr->rhs->text, arena);
+  const ClassTypeInfo* cls =
+      ctx.FindClassType(ScopedClassKey(expr->lhs, arena));
   return cls != nullptr ? OnClass(cls, expr->rhs->text, arena) : nullptr;
 }
 
