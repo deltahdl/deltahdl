@@ -19,6 +19,7 @@
 #include "simulator/class_gc_roots.h"
 #include "simulator/class_object.h"
 #include "simulator/covergroup_instance.h"
+#include "simulator/deferred_caller.h"
 #include "simulator/dpi_task_call.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_call_result.h"
@@ -209,14 +210,7 @@ static void RegisterForkChildScopes(const Stmt* s, Process* p,
 
 static void InheritSpawnerScope(Process& child, const Process* spawner,
                                 SimContext& ctx) {
-  ctx.CopyCarriedStacksTo(child);
-  if (spawner == nullptr) return;
-  child.program_block_id = spawner->program_block_id;
-  child.inst_prefix = spawner->inst_prefix;
-  child.gen_prefixes = spawner->gen_prefixes;
-  child.gen_block_name = spawner->gen_block_name;
-  child.frame_owners = spawner->frame_owners;
-  child.spawned_in_named_scopes = spawner->spawned_in_named_scopes;
+  CopyScopeOf(spawner, child, ctx);
   const std::vector<std::string_view>& spawner_in = ctx.ActiveNamedScopes();
   child.spawned_in_named_scopes.insert(child.spawned_in_named_scopes.end(),
                                        spawner_in.begin(), spawner_in.end());

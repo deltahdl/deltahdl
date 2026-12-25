@@ -87,7 +87,7 @@ static void ScheduleMonitorDisplay(SimContext& ctx, Arena& arena) {
     if (monitor == nullptr || !ctx.MonitorEnabled()) return;
     Process* caller = ctx.MonitorCaller();
     CallerStandIn stand_in(caller, ctx);
-    ctx.SetDeferredBindingScope(caller ? caller->inst_prefix : std::string());
+    ctx.SetDeferredBindingScope(caller->inst_prefix);
     ExecDisplayWrite(monitor, ctx, arena);
     ctx.SetDeferredBindingScope(std::nullopt);
     ctx.Out() << "\n";
@@ -176,7 +176,7 @@ static FileMonitor* AddFileMonitor(const Expr* expr, uint32_t descriptor,
   monitor->task_name = std::string(name);
   monitor->descriptor = descriptor;
   monitor->caller = SnapshotCallingProcess(ctx);
-  if (monitor->caller != nullptr) monitor->scope = monitor->caller->inst_prefix;
+  monitor->scope = monitor->caller->inst_prefix;
   ctx.FileMonitors().push_back(std::move(owned));
   return monitor;
 }

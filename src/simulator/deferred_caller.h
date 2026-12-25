@@ -7,6 +7,8 @@ namespace delta {
 class SimContext;
 struct Process;
 
+void CopyScopeOf(const Process* proc, Process& copy, const SimContext& ctx);
+
 std::shared_ptr<Process> SnapshotCallingProcess(SimContext& ctx);
 
 std::shared_ptr<Process> LastingCaller(SimContext& ctx);

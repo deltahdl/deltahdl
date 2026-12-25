@@ -450,10 +450,9 @@ void ExecSeverityTask(const Expr* expr, SimContext& ctx, Arena& arena,
 Logic4Vec EvalDeferredPrint(const Expr* expr, SimContext& ctx, Arena& arena) {
   auto* event = ctx.GetScheduler().GetEventPool().Acquire();
   std::shared_ptr<Process> caller = SnapshotCallingProcess(ctx);
-  std::string scope = caller ? caller->inst_prefix : std::string();
-  event->callback = [expr, caller, scope, &ctx, &arena]() {
+  event->callback = [expr, caller, &ctx, &arena]() {
     CallerStandIn stand_in(caller.get(), ctx);
-    ctx.SetDeferredBindingScope(scope);
+    ctx.SetDeferredBindingScope(caller->inst_prefix);
     ExecDisplayWrite(expr, ctx, arena);
     ctx.SetDeferredBindingScope(std::nullopt);
     ctx.Out() << "\n";
