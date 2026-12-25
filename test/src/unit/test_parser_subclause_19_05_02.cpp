@@ -80,4 +80,24 @@ TEST_F(VerifyParseTest, ARangeRepeatedOnceIsError) {
   }
 }
 
+TEST_F(VerifyParseTest, TwoRangesOrTwoRepeatCountsAreNotOfLengthZero) {
+  Parse(R"(
+    module m;
+      bit [1:0] v;
+      covergroup cg;
+        coverpoint v {
+          bins lone = (0 [* 1]);
+          bins pair = (0, 2 [* 2]);
+          bins span = (0 [* 1:2]);
+        }
+      endgroup
+    endmodule
+  )");
+  EXPECT_EQ(diag_.ErrorCount(), 1u);
+  EXPECT_TRUE(ReportedError(diag_.Diagnostics(),
+                            "a transition of length 0 is illegal; its "
+                            "trans_set covers a single value range",
+                            6, "19.5.2"));
+}
+
 }  // namespace

@@ -71,4 +71,32 @@ TEST_F(VerifyParseTest, BinsValueFormsTree) {
             CovergroupValueRangeKind::kRelativeTolerance);
 }
 
+TEST_F(VerifyParseTest, ASetExpressionMayBeginWithTheRoot) {
+  auto* unit = Parse(R"(
+    module m;
+      int v;
+      int q[$];
+      covergroup cg;
+        coverpoint v {
+          bins s[] = $root.m.q;
+          bins t[] = q;
+        }
+      endgroup
+    endmodule
+  )");
+  EXPECT_FALSE(diag_.HasErrors());
+  const CovergroupDecl* cg = nullptr;
+  for (const ModuleItem* item : unit->modules[0]->items) {
+    if (item->kind == ModuleItemKind::kCovergroupDecl) cg = item->covergroup;
+  }
+  ASSERT_NE(cg, nullptr);
+  ASSERT_EQ(cg->items.size(), 1u);
+  const CoverPointDecl* v = cg->items[0].cover_point;
+  ASSERT_EQ(v->bins.size(), 2u);
+  for (const BinsOrOptions& bins : v->bins) {
+    EXPECT_EQ(bins.kind, BinsOrOptionsKind::kSetExpression) << bins.name;
+    EXPECT_NE(bins.set_expr, nullptr) << bins.name;
+  }
+}
+
 }  // namespace

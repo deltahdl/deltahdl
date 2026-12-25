@@ -215,4 +215,110 @@ TEST(CovergroupItemSyntax, AnUnparenthesizedCoverageEventIsAName) {
   }
 }
 
+TEST(CovergroupItemSyntax, ANameFromTheRootIsAnUnparenthesizedCoverageEvent) {
+  auto r = Parse(
+      "module m;\n"
+      "  logic clk;\n"
+      "  int x;\n"
+      "  covergroup cg1 @ $root.m.clk;\n"
+      "    coverpoint x;\n"
+      "  endgroup\n"
+      "  covergroup cg2 @ $root.m.clk + 1;\n"
+      "    coverpoint x;\n"
+      "  endgroup\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(r.diags,
+                            "an unparenthesized clocking event is '@' and a "
+                            "name; an expression is parenthesized",
+                            7, "A.6.5"));
+  EXPECT_EQ(r.diags.size(), 1u);
+}
+
+TEST(CovergroupItemSyntax, ABlockEventTakesNoOtherSystemNameThanTheRoot) {
+  auto r = Parse(
+      "module m;\n"
+      "  task t; endtask\n"
+      "  covergroup cg1 @@(begin $root.m.t);\n"
+      "  endgroup\n"
+      "  covergroup cg2 @@(begin $display);\n"
+      "  endgroup\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(
+      r.diags, "identifier '$display' shall not begin with '$'", 5, "5.6"));
+  EXPECT_EQ(r.diags.size(), 1u);
+}
+
+TEST(CovergroupItemSyntax, ADerivedCovergroupTakesNoBlockEvent) {
+  auto r = Parse(
+      "class D extends B;\n"
+      "  covergroup extends cg1;\n"
+      "  endgroup\n"
+      "  covergroup extends cg2 @@(begin run);\n"
+      "  endgroup\n"
+      "endclass\n");
+  EXPECT_TRUE(ReportedError(
+      r.diags, "a covergroup that extends a base declares no port list", 4,
+      "A.2.11"));
+  EXPECT_EQ(r.diags.size(), 1u);
+}
+
+TEST(CovergroupItemSyntax, AnOptionWithoutItsSemicolonLeavesEndgroupRead) {
+  auto r = Parse(
+      "module m;\n"
+      "  covergroup cg;\n"
+      "    option.goal = 90\n"
+      "  endgroup\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(r.diags,
+                            "a covergroup item is complete here; 'endgroup' is "
+                            "not part of it",
+                            4, "A.2.11"));
+  EXPECT_EQ(r.diags.size(), 1u);
+}
+
+TEST(CovergroupItemSyntax, AnOptionAtTheEndOfTheFileLacksItsEndgroup) {
+  auto r = Parse(
+      "module m;\n"
+      "  covergroup cg;\n"
+      "    option.goal = 90");
+  EXPECT_TRUE(
+      ReportedError(r.diags, "expected 'endgroup', got EOF", 3, "19.3"));
+  EXPECT_TRUE(
+      ReportedError(r.diags, "expected 'endmodule', got EOF", 3, "23.2"));
+}
+
+void ExpectNoExpressionAt(const std::string& tail, uint32_t line) {
+  auto r = Parse(
+      "module m;\n"
+      "  int x;\n"
+      "  covergroup cg;\n"
+      "    coverpoint" +
+      tail);
+  EXPECT_TRUE(ReportedError(
+      r.diags, "a coverpoint covers an expression; none is written", line,
+      "A.2.11"))
+      << tail;
+}
+
+TEST(CovergroupItemSyntax, ACoverpointThatEndsBeforeItsExpressionIsReported) {
+  ExpectNoExpressionAt(" iff (x);\n  endgroup\nendmodule\n", 4);
+  ExpectNoExpressionAt("\n  endgroup\nendmodule\n", 5);
+  ExpectNoExpressionAt("", 4);
+}
+
+TEST(CovergroupItemSyntax, AGuardWithNothingBehindIffIsReported) {
+  auto r = Parse(
+      "module m;\n"
+      "  int x;\n"
+      "  covergroup cg;\n"
+      "    a: coverpoint x iff;\n"
+      "    b: coverpoint x iff (x > 1);\n"
+      "  endgroup\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(r.diags,
+                            "a coverage guard is written 'iff ( expression )'",
+                            4, "A.2.11"));
+  EXPECT_EQ(r.diags.size(), 1u);
+}
+
 }  // namespace
