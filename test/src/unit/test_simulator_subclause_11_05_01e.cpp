@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
+#include <string_view>
+#include <utility>
 
 #include "fixture_simulator.h"
 #include "helpers_array_method_places.h"
@@ -637,6 +640,103 @@ TEST(SelectAddressSim, AnInitializerReachesTheDeclaredBitsOfALaterArray) {
                        f),
             "87654321 1xxxxxxx\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+struct SelectForms {
+  const char* type;
+  const char* left;
+  const char* right;
+  const char* written;
+  const char* bit;
+};
+
+std::string SelectCheck(const SelectForms& forms, const std::string& element) {
+  std::string check =
+      "    {E} = 8'h92;\n"
+      "    $write(\"%h%h%h%h \", {E}{L}, {E}{R}, {E}[o], {E}[n]);\n"
+      "    {E}[o] = 1'b1; {E}[n] = 1'b1;\n"
+      "    {E}{W} = 4'h6; {E}{B} = 1'b1;\n"
+      "    $write(\"%h \", {E});\n";
+  check = EveryMarkReplaced(std::move(check), "{E}", element);
+  check = EveryMarkReplaced(std::move(check), "{L}", forms.left);
+  check = EveryMarkReplaced(std::move(check), "{R}", forms.right);
+  check = EveryMarkReplaced(std::move(check), "{W}", forms.written);
+  return EveryMarkReplaced(std::move(check), "{B}", forms.bit);
+}
+
+std::string NestedSelectChecks(const SelectForms& forms,
+                               std::string_view owner) {
+  std::string checks;
+  for (const char* element :
+       {"qq[0][0]", "dd[0][1]", "qd[0][1]", "dq[0][0]", "aa[1][2]", "qf[0][1]",
+        "df[0][1][0]", "aq[3][0]", "af[3][1]", "fq[1][0]"})
+    checks += SelectCheck(forms, std::format("{}{}", owner, element));
+  return checks;
+}
+
+std::string NestedSelectSource(const SelectForms& forms) {
+  const std::string kArrays =
+      "  {T} qq [$][$], dd [][], qd [$][], dq [][$];\n"
+      "  {T} aa [int][int];\n"
+      "  {T} qf [$][2];\n"
+      "  {T} df [][2][2];\n"
+      "  {T} aq [int][$];\n"
+      "  {T} af [int][2];\n"
+      "  {T} fq [2][$];\n";
+  const std::string kFilled =
+      "    {O}qq.push_back('{8'h00}); {O}qd.push_back('{8'h00, 8'h00});\n"
+      "    {O}dd = new[1]; {O}dd[0] = new[2];\n"
+      "    {O}dq = new[1]; {O}dq[0].push_back(8'h00);\n"
+      "    {O}qf.push_back('{8'h00, 8'h00}); {O}df = new[1];\n"
+      "    {O}aq[3].push_back(8'h00); {O}fq[1].push_back(8'h00);\n";
+  return EveryMarkReplaced(
+      "class C;\n" + kArrays + "  function void own(int o, int n);\n" +
+          NestedSelectChecks(forms, "") +
+          "  endfunction\n"
+          "endclass\n"
+          "module t;\n" +
+          kArrays +
+          "  C h = new;\n"
+          "  int o = 0, n = 9;\n"
+          "  function automatic void passed({T} a [$][$], int o, int n);\n" +
+          SelectCheck(forms, "a[0][0]") +
+          "  endfunction\n"
+          "  initial begin\n" +
+          EveryMarkReplaced(kFilled, "{O}", "") +
+          EveryMarkReplaced(kFilled, "{O}", "h.") +
+          NestedSelectChecks(forms, "") + NestedSelectChecks(forms, "h.") +
+          "    h.own(o, n);\n"
+          "    passed(qq, o, n);\n"
+          "    $display(\"%h\", qq[0][0]);\n"
+          "  end\n"
+          "endmodule\n",
+      "{T}", forms.type);
+}
+
+TEST(SelectAddressSim, EveryNestedElementIsSelectedAsItsTypeDeclaresIt) {
+  std::string expected;
+  for (int k = 0; k < 31; ++k) expected += "92xx 63 ";
+  expected += "63\n";
+  for (const SelectForms& forms : {SelectForms{.type = "logic [8:1]",
+                                               .left = "[8:5]",
+                                               .right = "[4-:4]",
+                                               .written = "[5+:4]",
+                                               .bit = "[1]"},
+                                   SelectForms{.type = "logic [1:8]",
+                                               .left = "[1:4]",
+                                               .right = "[5+:4]",
+                                               .written = "[4-:4]",
+                                               .bit = "[8]"},
+                                   SelectForms{.type = "logic [2:1][4:1]",
+                                               .left = "[2]",
+                                               .right = "[1]",
+                                               .written = "[2]",
+                                               .bit = "[1][1]"}}) {
+    SimFixture f;
+    const std::string kSource = NestedSelectSource(forms);
+    EXPECT_EQ(RunCapture(kSource, f), expected) << kSource;
+    EXPECT_FALSE(f.diag.HasErrors()) << kSource;
+  }
 }
 
 }  // namespace
