@@ -123,6 +123,27 @@ TEST(CheckerInitialContents, EachOtherTimingControlIsReported) {
       kTiming, "17.5", {"t01:", "t02:", "t03:", "wait fork"}, {"t00:"});
 }
 
+TEST(CheckerInitialContents, ADelayWithinAnAssignmentIsReportedAsTiming) {
+  const std::string kSrc = InitialChecker(
+      "  initial @(e1) n0: assert (a);\n"
+      "  initial x = #1 1'b1;\n"
+      "  initial x <= #1 1'b1;\n"
+      "  initial cb.w <= ##2 1'b1;\n"
+      "  initial x = @(e1) 1'b1;\n");
+  ElabFixture f;
+  ElaborateSrc(kSrc, f, "top");
+  const auto& diags = f.diag.Diagnostics();
+  for (const char* const kDelayed : {"x = #1", "x <= #1", "cb.w <= ##2"}) {
+    const uint32_t kLine = LineHolding(kSrc, kDelayed);
+    EXPECT_TRUE(ReportedError(diags, kTiming, kLine, "17.5")) << kDelayed;
+    EXPECT_TRUE(ReportedError(diags, kOffList, kLine, "17.5")) << kDelayed;
+  }
+  const uint32_t kAtAnEvent = LineHolding(kSrc, "x = @(e1)");
+  EXPECT_TRUE(ReportedError(diags, kOffList, kAtAnEvent, "17.5"));
+  EXPECT_FALSE(ReportedError(diags, kTiming, kAtAnEvent, "17.5"));
+  EXPECT_FALSE(ErrorOnLine(diags, LineHolding(kSrc, "n0:")));
+}
+
 TEST(CheckerInitialContents, ACycleDelayWithNoDefaultClockingIsReported) {
   const std::string kSrc =
       "checker chk(logic a);\n"
