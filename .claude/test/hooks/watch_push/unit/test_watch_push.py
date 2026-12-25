@@ -24,11 +24,12 @@ def seen(status: str, conclusion: str, jobs: dict[str, str]) -> dict[str, Any]:
 
 @pytest.fixture(name="watch")
 def fixture_watch(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Callable[..., str]:
-    def run(*answers: Any) -> str:
+    def run(*answers: Any, lasting: float = 60) -> str:
         left = iter(answers)
         monkeypatch.setattr(watch_push, "gh", lambda *_: next(left))
         monkeypatch.setattr(time, "sleep", lambda _: None)
-        return watch_push.failed(Path(), "some.yml", SHA, tmp_path / "some.yml.red") or ""
+        note, ends = tmp_path / "some.yml.red", time.monotonic() + lasting
+        return watch_push.failed(Path(), "some.yml", SHA, note, ends) or ""
 
     return run
 
@@ -43,6 +44,8 @@ def fixture_watch(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Callable[.
             seen("in_progress", "", {GATE: "failure", "lint": ""}),
             seen("completed", "failure", {GATE: "failure", "lint": "success"}),
         ],
+        [STARTED, seen("completed", "cancelled", {"lint": "success", "build": "cancelled"})],
+        [STARTED, seen("completed", "cancelled", {})],
     ],
 )
 def test_a_run_that_fails_in_no_job_but_a_coverage_gate_wakes_no_one(
@@ -90,8 +93,5 @@ def test_a_workflow_the_push_does_not_start_wakes_no_one(
     assert watch([]) == ""
 
 
-def test_a_run_that_never_ends_is_told(
-    watch: Callable[..., str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(watch_push, "LIMIT", 0)
-    assert "nothing watches it any longer" in watch(STARTED)
+def test_a_run_that_never_ends_is_told(watch: Callable[..., str]) -> None:
+    assert "nothing watches it any longer" in watch(STARTED, lasting=0)

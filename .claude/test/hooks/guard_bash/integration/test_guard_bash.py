@@ -467,11 +467,15 @@ def test_a_commit_to_deltahdl_names_no_failure_whatever_the_verdict_lists(
 
 @pytest.fixture(name="skipping")
 def fixture_skipping(
-    repository: Path, scratch: Path, committed: Callable[[str, str, str], None]
+    repository: Path,
+    scratch: Path,
+    committed: Callable[[str, str, str], None],
+    git: Callable[..., str],
 ) -> Callable[[str], None]:
     def leave(label: str) -> None:
         stop = {"name": "Area", "said": "a", "charged": "b", "waits": {"#5": ["needs decision"]}}
-        (repository / ".git/judge_run.json").write_text(json.dumps({"stops": [stop]}))
+        sha = git(repository, "rev-parse", "origin/main").strip()
+        (repository / ".git/judge_run.json").write_text(json.dumps({"sha": sha, "stops": [stop]}))
         (scratch / "autopilot.json").write_text(json.dumps({"skip_labels": [label]}))
         committed("src/spare.cpp", "static int Spare() { return 2; }\n", "Change it")
 
@@ -515,17 +519,18 @@ def test_a_push_that_is_not_judged_holds_no_commit(
 
 
 @pytest.mark.usefixtures("ci_runs")
-def test_only_a_push_is_refused_while_a_run_is_watched(
+def test_nothing_is_refused_for_a_run_that_is_watched(
     verdict: Callable[..., None],
     declare: Callable[..., dict[str, Any]],
     commit: Callable[..., str],
     reasons: Callable[..., str],
 ) -> None:
-    verdict("Suite.Case")
+    verdict("Suite.Case", message="Mend Suite.Case")
     declare("6.18")
-    told = [reasons(command) for command in (f"rm {MAIN}", "sed -n 1p README.md", "bash x.sh")]
+    asked = (f"rm {MAIN}", "sed -n 1p README.md", "bash x.sh", "git push")
+    told = [reasons(command) for command in asked]
     told.append(commit({MAIN: "int main() { return 1; }\n"}, "Change it as §6.18 has it"))
-    assert (told, reasons("git push")) == ([""] * 4, f"This push waits. {rules.CI_RULES}")
+    assert told == [""] * 5
 
 
 def test_a_commit_pushed_by_its_own_command_names_the_failures_it_mends(

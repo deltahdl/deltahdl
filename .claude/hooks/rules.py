@@ -17,8 +17,8 @@ GAP_AIM = 1000
 PRIORITY_RULES = """\
 Work has a fixed order, and .claude/hooks/priorities.py refuses work on deltahdl, anything under \
 src/, lib/cpp/ or test/src/, while something before it is open: first any work outside those \
-folders, which is open while a file there is changed and not committed, a commit of it can be \
-pushed and is not, or a workflow other than deltahdl.yml fails; second what fails in deltahdl.yml, \
+folders, which is open while a file there is changed and not committed, a commit of it is not \
+pushed, or a workflow other than deltahdl.yml fails; second what fails in deltahdl.yml, \
 the gaps of assert-coverage-unit-tests alone left out; third what is started, every open issue \
 that a commit names, until it is closed; fourth the other tasks in the task list; and last \
 autopilot. A fix that waits for its run finishes nothing, so once a push is out nothing new is \
@@ -26,8 +26,8 @@ begun until a run shows every issue it names solved and each is closed. A change
 declared with python3 .claude/scripts/lrm.py work --for <name> <clause> ..., and its commit \
 names the same: the failure as the verdict writes it, an issue that is started, or once none of \
 those is left one that an open task names in its title. An agent's prompt about deltahdl names it \
-too. Once every open fix of a level is committed and can go out, nothing else of deltahdl is even \
-read until it is pushed. A finding is filed as an issue at once and waits behind what is started; \
+too. Once every open fix of a level is committed, nothing else of deltahdl is even read until \
+it is pushed. A finding is filed as an issue at once and waits behind what is started; \
 one that a started issue cannot be finished without is linked on GitHub as blocking it, and is \
 then worked first."""
 
@@ -58,13 +58,15 @@ with backoff; never a swallowed error, a fallback value, a skipped item, or a de
 command that depends on the same broken thing.
 - Each issue's work in commits of its own naming it with Refs #N, a finding's fix included, which \
 names the issue filed for it and says what deltahdl did, what the clause requires and what it \
-does now. How the work is divided into pushes is yours to judge once the last push's run is \
-judged: a push may hold part of an issue or several of them, but each starts a CI run that can \
-take an hour, so let finished work go out together. A commit that fixes a failure of the last \
+does now. How the work is divided into pushes, and when each goes out, is yours to judge: a \
+push may hold part of an issue or several of them, and waits for no run, but it cancels the \
+unfinished run of each workflow it starts, and the new run can take an hour, so let finished \
+work go out together. A commit that fixes a failure of the last \
 verdict names it as the verdict writes it, and one that does a task names the task's issue.
 - While a job other than assert-coverage-unit-tests and assert-coverage-integration-tests fails, \
 the fixes of those other jobs are pushed first and alone: a push holding a commit that changes \
-deltahdl and names none of them is refused, and no batch of coverage gaps goes with them.
+deltahdl and names none of them is refused, and no batch of coverage gaps goes with them. Once \
+they are pushed, other finished work can follow without waiting for their run.
 - Once a run passes every other job, a batch aims at {GAP_AIM} or more of the gaps those two gates \
 report, or all that are left when fewer are, those of issues already started before any other. A \
 push with fewer is not refused: it goes out when there is a reason, such as finished fixes of \
@@ -80,9 +82,9 @@ local_build.py build, test, run and tidy, cmake, ninja, make, ctest and the comp
 so CI's run of the push is the first to build and test the change, and it gives the verdict.
 - After the push, .claude/hooks/watch_push.py watches it by itself, so start no watch by hand: one \
 watch for each workflow wakes you as soon as a job of its run fails, and one runs \
-.claude/scripts/judge_run.py and wakes you with the verdict on all the runs. A push that changes \
-deltahdl waits for that verdict, any push waits for a run it would cancel, and everything else \
-goes on; save what the next turn needs before the push."""
+.claude/scripts/judge_run.py and wakes you with the verdict on all the runs. When a later push \
+cancels them, both go on to that push, whose runs hold these commits too. Everything goes on \
+meanwhile, the next push included; save what the next turn needs before the push."""
 
 TEST_RULES = """\
 Before writing in a test file:
@@ -248,9 +250,10 @@ reminder until autopilot starts again."""
 
 CLOSE_RULES = """\
 Before closing this issue:
-- .claude/scripts/judge_run.py has judged the runs of the push that finished it: every job but \
-assert-coverage-unit-tests and assert-coverage-integration-tests passed, and neither of those two \
-reports a gap the issue lists or one on a line the issue's own commits added.
+- .claude/scripts/judge_run.py has judged the runs of the push that finished it, or of a later \
+one that cancelled them: every job but assert-coverage-unit-tests and \
+assert-coverage-integration-tests passed, and neither of those two reports a gap the issue \
+lists or one on a line the issue's own commits added.
 - Every test the issue lists is in the tree at the pushed commit under its plain name, with no \
 DISABLED_ prefix.
 - Rewrite the body, ticking each case and saying what the fix did.
@@ -268,9 +271,9 @@ user asks.
 RED_RULES = f"""\
 The last run is not green: a job other than assert-coverage-unit-tests and \
 assert-coverage-integration-tests fails. The failures of those jobs come first, and no batch of \
-the gaps those two gates report begins until a run passes every other job. A commit that changes \
-deltahdl and names none of these failures is refused, and so is a push that holds one. A finding \
-met on the way is filed as an issue the moment it is found. \
+the gaps those two gates report begins until a run passes every other job. Until the fix of each \
+is pushed, a commit that changes deltahdl and names none of these failures is refused, and so is \
+a push that holds one. A finding met on the way is filed as an issue the moment it is found. \
 A gap of assert-coverage-e2e-tests is one of these failures. \
 One kind alone holds nothing: a failure an open issue lists under '{WAITING_HEADING}', while \
 autopilot runs with --skip-label for a label that issue carries. Trace each failure to the code \
@@ -295,16 +298,15 @@ out in one push. A push with fewer goes out when there is a reason for it, and t
 it. What the user asks for directly comes first."""
 
 CI_RULES = """\
-CI is running: judge_run.py is watching the last push. Two kinds of push are refused meanwhile: \
-one that would start a workflow whose run has not ended, since GitHub would cancel that run, and \
-one that changes deltahdl, until the verdict is in. Any other push goes out at once, such as one \
-of hooks while only the run of deltahdl is left. Everything that is no push goes on, each thing \
-under its own rules: tracing and writing fixes, edits, scripts, commits and issues. An issue whose \
-proof is the run being watched is closed only on its verdict. The notification of judge_run.py \
-brings that, so never sleep or poll for it. When it lists a failure of a job other than \
-assert-coverage-unit-tests and assert-coverage-integration-tests, the fixes of such failures go \
-out first, and every commit made meanwhile that names none of them waits behind them. A failed \
-job is worked as soon as its watch tells of it, before the verdict."""
+CI is running: judge_run.py is watching the last push. Nothing waits for it but the closing of \
+issues: tracing and writing fixes, edits, scripts, commits, issues and the next push all go on, \
+each under its own rules. A push made now makes GitHub cancel the unfinished run of each workflow \
+it starts, and the new run, which holds the older commits too, is the one that verifies them. An \
+issue is closed only on the verdict of a whole run that holds its commits. The notification of \
+judge_run.py brings that, so never sleep or poll for it. A job other than \
+assert-coverage-unit-tests and assert-coverage-integration-tests that fails is worked as soon as \
+its watch tells of it, before the verdict: until its fix is pushed, a push with a commit that \
+changes deltahdl and does not name it is refused."""
 
 
 class GitFailed(RuntimeError):

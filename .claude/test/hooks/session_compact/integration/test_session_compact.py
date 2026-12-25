@@ -51,7 +51,7 @@ def test_a_compaction_opens_with_a_failed_run(
 
 
 @pytest.mark.usefixtures("ci_runs")
-def test_a_compaction_while_a_run_is_watched_says_what_waits(
+def test_a_compaction_while_a_run_is_watched_says_what_goes_on(
     compact: Callable[..., str], repository: Path
 ) -> None:
     stop = {"name": "Suite.Case", "said": "it failed", "charged": "a"}

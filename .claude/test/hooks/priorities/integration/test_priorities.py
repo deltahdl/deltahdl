@@ -14,7 +14,7 @@ OUTSIDE = "Work outside src/, lib/cpp/ and test/src/ comes first, and this is op
 FAILS = "What fails in deltahdl.yml comes before tasks and autopilot, and this fails: "
 TASKS = "The tasks in the task list come before autopilot, and these are open: "
 STARTED = "What is started is finished before anything new"
-PUSH = "All of that is committed and can go out, so push it now"
+PUSH = "All of that is committed, so push it now"
 UNIT = "assert-coverage-unit-tests: line 3"
 
 
@@ -277,12 +277,12 @@ def test_a_written_fix_is_pushed_before_anything_else_is_read(
 
 
 @pytest.mark.usefixtures("ci_runs")
-def test_a_written_fix_that_cannot_go_out_yet_holds_nothing_back(
+def test_a_written_fix_is_pushed_while_a_run_is_watched_as_well(
     ask: Callable[..., str], red: Callable[..., None], commit: Callable[..., None]
 ) -> None:
     red("Suite.Case")
     commit(MAIN, "Mend Suite.Case")
-    assert ask("Read", f"{{root}}/{SPARE}") == ""
+    assert PUSH in ask("Read", f"{{root}}/{SPARE}")
 
 
 @pytest.mark.usefixtures("ci_runs")
@@ -300,15 +300,12 @@ def test_a_job_that_failed_counts_before_the_verdict(
     assert ask("Bash", f"{WORK} 6.18").startswith(expected)
 
 
-@pytest.mark.parametrize("status", ["completed", "in_progress"])
-def test_a_commit_outside_deltahdl_goes_out_first_unless_it_would_cancel_a_run(
-    ask: Callable[..., str], commit: Callable[..., None], program: Callable[[str, str], Path],
-    status: str,
+@pytest.mark.usefixtures("ci_runs")
+def test_a_commit_outside_deltahdl_goes_out_first_while_a_run_is_watched_too(
+    ask: Callable[..., str], commit: Callable[..., None]
 ) -> None:
-    listed = [{"databaseId": 7, "workflowName": "notes", "status": status}]
-    program("gh", f"print(json.dumps({listed!r}))")
     commit(".github/workflows/notes.yml", "Check every push")
-    assert (PUSH in ask("Read", f"{{root}}/{MAIN}")) is (status == "completed")
+    assert PUSH in ask("Read", f"{{root}}/{MAIN}")
 
 
 def test_a_commit_of_deltahdl_is_no_work_outside_it(

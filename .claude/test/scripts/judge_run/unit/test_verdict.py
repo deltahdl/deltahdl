@@ -311,6 +311,12 @@ CASES: list[tuple[list[tuple[str, str]], dict[str, Any], int, str]] = [
         3,
         "VERDICT: SUPERSEDED (runs 7, 8): a newer push cancelled 2 job(s); judge that push's runs.",
     ),
+    (
+        [(TEST, "success")],
+        {"ending": "cancelled"},
+        3,
+        "VERDICT: SUPERSEDED (runs 7, 8): a newer push cancelled 1 job(s); judge that push's runs.",
+    ),
 ]
 
 

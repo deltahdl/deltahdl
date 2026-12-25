@@ -30,11 +30,11 @@ def fixture_record(work: Path, git: Callable[..., str]) -> Callable[..., Path]:
 
 
 @pytest.fixture(name="red")
-def fixture_red(work: Path) -> Path:
+def fixture_red(work: Path, git: Callable[..., str]) -> Path:
     path = work / ".git/judge_run.json"
     path.write_text(
         json.dumps({
-            "sha": SHA,
+            "sha": git(work, "rev-parse", "origin/main").strip(),
             "failures": [],
             "gaps": [],
             "stops": [
@@ -44,6 +44,15 @@ def fixture_red(work: Path) -> Path:
         })
     )
     return work
+
+
+@pytest.fixture(name="note")
+def fixture_note(work: Path, git: Callable[..., str]) -> str:
+    sha = git(work, "rev-parse", "origin/main").strip()
+    path = work / ".git/watched/deltahdl.yml.red"
+    path.parent.mkdir()
+    path.write_text(json.dumps({"sha": sha, "names": ["lint"]}))
+    return sha
 
 
 @pytest.fixture(name="gaps")
@@ -308,12 +317,13 @@ def test_the_next_batch_waits_for_the_verdict_of_the_last_push(
     assert f"judge_run.py {unjudged} first" in held(repository)
 
 
-def test_a_push_of_a_batch_waits_for_the_verdict_of_the_last_push(
-    unjudged: str, repository: Path, git: Callable[..., str]
+@pytest.mark.usefixtures("unjudged")
+def test_a_push_goes_out_before_the_last_one_is_judged(
+    repository: Path, git: Callable[..., str]
 ) -> None:
     (repository / "src/main.cpp").write_text("int main() { return 1; }\n")
     git(repository, "commit", "--quiet", "--all", "--message", "Test Area")
-    assert f"judge_run.py {unjudged} first" in red_runs.problems(repository, [""], "")[0]
+    assert not red_runs.problems(repository, [""], "")
 
 
 @pytest.mark.parametrize(
@@ -389,14 +399,21 @@ def test_a_gap_is_counted_for_a_batch_unless_its_gate_has_to_pass_first(
     assert len(red_runs.short_of_the_aim(root, [""], "Fixes delta::Area.")) == counted
 
 
-def test_a_commit_already_on_main_names_nothing_for_a_push(
-    red: Path, git: Callable[..., str]
+@pytest.mark.parametrize(
+    ("fixed", "left"),
+    [(["Suite.First"], ["Suite.Second"]), (["Suite.First", "Suite.Second"], [])],
+)
+def test_a_failure_whose_fix_is_pushed_holds_no_later_push(
+    red: Path, git: Callable[..., str], fixed: list[str], left: list[str]
 ) -> None:
-    git(red, "commit", "--quiet", "--allow-empty", "--message", "Mend Suite.First")
+    git(red, "commit", "--quiet", "--allow-empty", "--message", f"Mend {' and '.join(fixed)}")
     git(red, "push", "--quiet", "origin", "main")
     (red / "src/main.cpp").write_text("int main() { return 1; }\n")
     git(red, "commit", "--quiet", "--all", "--message", "Change it")
-    assert "  Suite.First: " in red_runs.problems(red, [""], "")[0]
+    said = "\n".join(red_runs.problems(red, [""], ""))
+    assert [line for line in said.splitlines() if line.startswith("  ")] == [
+        f"  {name}: the test failed in a-job (charged to {SHA})" for name in left
+    ]
 
 
 @pytest.mark.parametrize(
@@ -461,29 +478,31 @@ def test_a_run_is_watched_while_the_lock_is_held(repository: Path) -> None:
 
 @pytest.mark.usefixtures("ci_runs")
 @pytest.mark.parametrize("pushes", [[""], [" origin main"], ["", " --tags"]])
-def test_a_push_that_changes_deltahdl_waits_for_the_verdict(work: Path, pushes: list[str]) -> None:
-    assert red_runs.problems(work, pushes, "") == [f"This push waits. {rules.CI_RULES}"]
+def test_a_push_that_changes_deltahdl_goes_out_while_a_run_is_watched(
+    work: Path, pushes: list[str]
+) -> None:
+    assert not red_runs.problems(work, pushes, "")
 
 
 @pytest.mark.usefixtures("ci_runs")
-def test_a_push_that_changes_nothing_of_deltahdl_waits_for_no_verdict(
-    repository: Path, git: Callable[..., str]
+def test_a_job_that_failed_in_the_watched_run_holds_a_push_without_its_fix(
+    work: Path, note: str
 ) -> None:
-    (repository / "README.md").write_text("Changed.\n")
-    git(repository, "commit", "--quiet", "--all", "--message", "Change it")
-    assert not red_runs.problems(repository, [""], "")
+    said = red_runs.problems(work, [""], "")[0].splitlines()
+    assert said[1] == f"  lint: it failed in the run of deltahdl (charged to {note})"
 
 
-def test_a_push_waits_for_a_run_it_would_cancel(
-    repository: Path, git: Callable[..., str], program: Callable[[str, str], Path]
+@pytest.mark.usefixtures("ci_runs", "note")
+def test_the_fix_of_a_job_that_failed_goes_out_while_its_run_is_watched(
+    work: Path, git: Callable[..., str]
 ) -> None:
-    (repository / ".github/workflows").mkdir(parents=True)
-    (repository / ".github/workflows/notes.yml").write_text("name: notes\non:\n  push:\n")
-    git(repository, "add", "--all")
-    git(repository, "commit", "--quiet", "--message", "Check every push")
-    run = {"databaseId": 7, "workflowName": "notes", "status": "queued"}
-    program("gh", f"print({json.dumps(json.dumps([run]))})")
-    assert "would cancel run 7 of notes" in red_runs.problems(repository, [""], "")[0]
+    git(work, "commit", "--quiet", "--amend", "--message", "Mend lint")
+    assert not red_runs.problems(work, [""], "")
+
+
+@pytest.mark.usefixtures("note")
+def test_the_verdict_replaces_what_the_watch_of_its_run_noted(work: Path) -> None:
+    assert not red_runs.problems(work, [""], "")
 
 
 @pytest.mark.usefixtures("unjudged", "ci_runs")

@@ -13,8 +13,8 @@ session and the files are recalled by relevance.
 
 ## Commits and pushes
 
-- [Pushing to main](pushing-to-main.md) — commit straight to `main` and push a finished change without asking; never push any other branch, not even a backup.
-- [Closing an issue once its run is clean](closing-an-issue-once-its-run-is-clean.md) — only an issue's own problem holds it open; one found already solved is closed then and there, and one whose test fails later is reopened.
+- [Pushing to main](pushing-to-main.md) — commit straight to `main` and push a finished change without asking and without waiting for a CI run; never push any other branch, not even a backup.
+- [Closing an issue once its run is clean](closing-an-issue-once-its-run-is-clean.md) — CI verifies an issue before it is closed, on a whole run and never a cancelled one, and only its own problem holds it open; one found already solved is closed then and there, and one whose test fails later is reopened.
 
 ## The LRM
 
@@ -57,7 +57,7 @@ session and the files are recalled by relevance.
 ## Verification
 
 - [Verifying through CI, with nothing built here](verifying-through-ci.md) — trace each change and say its tests have not been run; the hooks' and scripts' own pytest, mypy and pylint are left to CI too, which no hook refuses.
-- [Commands run in the background](commands-run-in-the-background.md) — every command that can go to the background goes there, with only read-only work meanwhile, or any work but a push during the watch of a push; only a quick one whose output the next call needs stays in the foreground.
+- [Commands run in the background](commands-run-in-the-background.md) — every command that can go to the background goes there, with only read-only work meanwhile, or any work during the watch of a push; only a quick one whose output the next call needs stays in the foreground.
 - [Fetching a large job log](fetching-a-large-job-log.md) — when `gh` returns nothing for a job log, curl `actions/jobs/<id>/logs` with `gh auth token` and read it with `grep -a`.
 
 ## Scripts and CI configuration

@@ -4,10 +4,9 @@ import json
 import re
 import shlex
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
-import push_runs
 import rules
 
 RECORD = "judge_run.json"
@@ -79,6 +78,13 @@ def outside_the_gates(held: Iterable[Failure]) -> list[Failure]:
         for told in held
         if told["name"] not in EXCEPTED and not told["said"].startswith(GAPS)
     ]
+
+
+def noted(path: Path) -> Iterator[tuple[str, str, str]]:
+    for note in sorted(path.with_name(WATCHED).glob(f"*{NOTE}")):
+        held = json.loads(note.read_text())
+        for name in held["names"]:
+            yield note.name.partition(".")[0], held["sha"], name
 
 
 def left_out(path: Path, skipped: frozenset[str]) -> str:
@@ -194,25 +200,37 @@ def unread(path: Path, error: Unreadable) -> list[str]:
     ]
 
 
-def unnamed(root: Path, text: str, skipped: frozenset[str] = NONE) -> list[str]:
+def without_a_fix(root: Path, skipped: frozenset[str]) -> list[Failure]:
     path = record_path(root)
-    try:
-        held = failures(path, skipped)
-    except Unreadable as error:
-        return unread(path, error)
-    asked = outside_the_gates(held)
-    if not asked or any(named(text, name) for name in {failure["name"] for failure in asked}):
+    first = outside_the_gates(failures(path, skipped))
+    judged = json.loads(path.read_text())["sha"] if first else ""
+    listed = [(judged, told) for told in first]
+    if running(root):
+        listed += [
+            (sha, {"name": name, "said": f"it failed in the run of {workflow}", "charged": sha})
+            for workflow, sha, name in noted(path)
+        ]
+    sent = {
+        sha: rules.git(root, "log", "--format=%B", f"{sha}..origin/{MAIN}") for sha, _ in listed
+    }
+    return [told for sha, told in listed if not named(sent[sha], told["name"])]
+
+
+def unnamed(
+    root: Path, text: str, held: list[Failure], skipped: frozenset[str]
+) -> list[str]:
+    if not held or any(named(text, name) for name in {failure["name"] for failure in held}):
         return []
-    listed = [f"  {told['name']}: {told['said']} (charged to {told['charged']})" for told in asked]
+    path = record_path(root)
+    listed = [f"  {told['name']}: {told['said']} (charged to {told['charged']})" for told in held]
     return [
         "\n".join([
-            "The last verdict of judge_run.py lists these failures, and this push names none of"
-            " them:",
+            "No fix of these failures is pushed, and this push names none of them:",
             *cut(listed, path),
-            f"Until a run passes every job but {' and '.join(EXCEPTED)}, whose gaps wait until"
-            " then, no push goes out without the fix of one. Name each one fixed in the message of"
-            " the commit that fixes it, written as it stands here; nothing else a commit says lets"
-            f" the push through.{left_out(path, skipped)}",
+            "Until the fix of each is pushed, no push that changes deltahdl goes out without the"
+            " fix of one. Name each one fixed in the message of the commit that fixes it, written"
+            " as it stands here; nothing else a commit says lets the push through."
+            f"{left_out(path, skipped)}",
         ])
     ]
 
@@ -238,11 +256,8 @@ def batch_problems(root: Path, skipped: frozenset[str] = NONE) -> list[str]:
     ]
 
 
-def stray_commits(
-    root: Path, changes: dict[str, str], skipped: frozenset[str] = NONE
-) -> list[str]:
-    first = outside_the_gates(failures(record_path(root), skipped))
-    names = {failure["name"] for failure in first}
+def stray_commits(changes: dict[str, str], held: list[Failure]) -> list[str]:
+    names = {failure["name"] for failure in held}
     stray = [
         commit
         for commit, message in changes.items()
@@ -251,10 +266,10 @@ def stray_commits(
     if not stray:
         return []
     return [
-        f"The last run is not green in every job but {' and '.join(EXCEPTED)}, and these commits of"
-        f" the push change deltahdl without naming a failure of another job: {', '.join(stray)}."
-        " The fixes of those failures go out alone: put their commits first, and push the last of"
-        f" them as <commit>:{MAIN}. The rest wait for a green run."
+        f"A job other than {' and '.join(EXCEPTED)} fails, and these commits of the push change"
+        f" deltahdl without naming a failure of another job: {', '.join(stray)}. The fixes of those"
+        " failures go out alone: put their commits first, and push the last of them as"
+        f" <commit>:{MAIN}. The rest can go out once those are pushed."
     ]
 
 
@@ -305,15 +320,11 @@ def short_of_the_aim(
 def problems(
     root: Path, pushes: Iterable[str], message: str, skipped: frozenset[str] = NONE
 ) -> list[str]:
-    sent = every_tip(root, pushes)
-    waits = push_runs.problems(root, sent)
-    changes, text = pushed(root, sent, message)
-    if waits or not changes:
-        return waits
-    if running(root):
-        return [f"This push waits. {rules.CI_RULES}"]
-    return (
-        unnamed(root, text, skipped)
-        or stray_commits(root, changes, skipped)
-        or batch_problems(root, skipped)
-    )
+    changes, text = pushed(root, every_tip(root, pushes), message)
+    if not changes:
+        return []
+    try:
+        held = without_a_fix(root, skipped)
+    except Unreadable as error:
+        return unread(record_path(root), error)
+    return unnamed(root, text, held, skipped) or stray_commits(changes, held)

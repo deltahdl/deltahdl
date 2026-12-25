@@ -7,7 +7,6 @@ from pathlib import Path
 import autopilot
 import citations
 import guard_bash
-import push_runs
 import red_runs
 import rules
 import started_issues
@@ -30,10 +29,10 @@ HOW = {
     "agent": "name it in the prompt",
 }
 PUSH = (
-    "All of that is committed and can go out, so push it now, its commits first when others stand"
-    " before them. Until then nothing else of deltahdl is read, changed or handed to an agent. When"
-    " the push is refused, mend what refuses it or tell the user; when a fix needs more work, take"
-    " its commit back with git reset --soft."
+    "All of that is committed, so push it now, its commits first when others stand before them,"
+    " whether or not a run is going. Until then nothing else of deltahdl is read, changed or handed"
+    " to an agent. When the push is refused, mend what refuses it or tell the user; when a fix"
+    " needs more work, take its commit back with git reset --soft."
 )
 WAITS = "This {kind} is work on deltahdl, so it waits until that is finished, committed and pushed."
 NAMES = (
@@ -94,10 +93,7 @@ def found(root: Path, skipped: frozenset[str]) -> Iterator[tuple[str, str, str]]
         for name in stops:
             yield of.get(name, DELTAHDL), record["sha"], name
     if red_runs.running(root):
-        for note in sorted(path.with_name(red_runs.WATCHED).glob(f"*{red_runs.NOTE}")):
-            held = json.loads(note.read_text())
-            for name in held["names"]:
-                yield note.name.partition(".")[0], held["sha"], name
+        yield from red_runs.noted(path)
 
 
 def unmended(root: Path, skipped: frozenset[str]) -> tuple[list[str], list[str]]:
@@ -113,22 +109,17 @@ def unmended(root: Path, skipped: frozenset[str]) -> tuple[list[str], list[str]]
     return outside, inside
 
 
-def outside_commits(root: Path) -> dict[str, list[str]]:
+def outside_commits(root: Path) -> list[str]:
     log = rules.git(root, "log", "--format=%x1e%h", "--name-only", "--no-renames", UNSENT)
     commits = {
         commit: list(filter(None, names))
         for commit, *names in (entry.splitlines() for entry in log.split("\x1e")[1:])
     }
-    return {
-        commit: names
+    return [
+        commit
         for commit, names in commits.items()
         if names and not any(name.startswith(citations.CHANGE_SCOPE) for name in names)
-    }
-
-
-def would_wait(root: Path, names: Iterable[str]) -> bool:
-    titles = push_runs.started_by(root, "HEAD", names)
-    return bool(titles) and bool(push_runs.cancelled(push_runs.latest(root), titles))
+    ]
 
 
 def outside_level(root: Path, broken: list[str], waiting: str) -> Level | None:
@@ -138,20 +129,18 @@ def outside_level(root: Path, broken: list[str], waiting: str) -> Level | None:
         if not path.startswith(citations.CHANGE_SCOPE)
     )
     left = [name for name in broken if not red_runs.named(waiting, name)] + changed
-    commits = {} if left else outside_commits(root)
-    if commits and would_wait(root, [name for names in commits.values() for name in names]):
-        commits = {}
-    if not left and not commits:
+    waits = left or outside_commits(root)
+    if not waits:
         return None
-    shown = red_runs.told_short(left or list(commits))
+    shown = red_runs.told_short(waits)
     first = f"Work outside src/, lib/cpp/ and test/src/ comes first, and this is open: {shown}."
     return Level(1, first, ready=not left)
 
 
-def failure_level(root: Path, broken: list[str], waiting: str) -> Level | None:
-    written = all(red_runs.named(waiting, name) for name in broken)
-    if not broken or written and red_runs.running(root):
+def failure_level(broken: list[str], waiting: str) -> Level | None:
+    if not broken:
         return None
+    written = all(red_runs.named(waiting, name) for name in broken)
     shown = red_runs.told_short(broken)
     first = f"What fails in deltahdl.yml comes before tasks and autopilot, and this fails: {shown}."
     return Level(2, first, tuple(broken), written)
@@ -192,7 +181,7 @@ def later_level(data: rules.Event, root: Path) -> Level | None:
 def top(data: rules.Event, root: Path, asked: Iterable[Call]) -> Level | None:
     outside, inside = unmended(root, autopilot.skipped_in(data))
     waiting = rules.git(root, "log", "--format=%B", UNSENT)
-    level = outside_level(root, outside, waiting) or failure_level(root, inside, waiting)
+    level = outside_level(root, outside, waiting) or failure_level(inside, waiting)
     if level is not None or all(call.settled() for call in asked):
         return level
     return later_level(data, root)

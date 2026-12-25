@@ -20,6 +20,18 @@ else:
 
 PASSING = FAILING.replace("failure", "success")
 STARTING_NONE = "print('[]')"
+FAILING_LAST = """
+if "list" in sys.argv:
+    print(json.dumps([{"databaseId": 8 if SHA in sys.argv else 7}]))
+else:
+    ending = "failure" if "8" in sys.argv else "cancelled"
+    jobs = [{"name": "lint", "conclusion": ending}]
+    print(json.dumps({"status": "completed", "conclusion": ending, "jobs": jobs}))
+"""
+SUPERSEDING = """
+import sys
+print("VERDICT: RED" if sys.argv[1] == SHA else "VERDICT: SUPERSEDED")
+"""
 
 
 @pytest.fixture(name="failing")
@@ -116,6 +128,32 @@ def test_a_push_whose_watch_was_killed_is_watched_before_the_newer_ones(
     ]
 
 
+def test_a_watch_goes_on_from_a_push_that_a_later_one_cancelled(
+    push: Callable[[], str],
+    exit_code: Callable[..., Any],
+    program: Callable[[str, str], Path],
+) -> None:
+    exit_code(HOOK, WORKFLOW)
+    push()
+    last = push()
+    program("gh", f"SHA = {last!r}\n{FAILING_LAST}")
+    assert f"for the push of {last} has failed jobs" in exit_code(HOOK, WORKFLOW)
+
+
+def test_the_judge_goes_on_from_a_push_that_a_later_one_cancelled(
+    judged: Callable[[str], str],
+    repository: Path,
+    push: Callable[[], str],
+    exit_code: Callable[..., Any],
+) -> None:
+    judged("VERDICT: CLEAN")
+    push()
+    last = push()
+    script = repository / ".claude/scripts/judge_run.py"
+    script.write_text(f"SHA = {last!r}\n{SUPERSEDING}")
+    assert f"for the push of {last}." in exit_code(HOOK, "judge")
+
+
 def test_with_no_mark_the_newest_push_alone_is_watched(
     push: Callable[[], str], exit_code: Callable[..., Any]
 ) -> None:
@@ -160,6 +198,7 @@ def test_a_watch_that_cannot_ask_github_ends_in_an_error(
     [
         ("A gap\nVERDICT: RED (runs 7)\nNext: mend it", "VERDICT: RED (runs 7)\nNext: mend it\n"),
         ("ERROR: it broke", "ERROR: it broke\n"),
+        ("VERDICT: SUPERSEDED (runs 7)", "VERDICT: SUPERSEDED (runs 7)\n"),
     ],
 )
 def test_the_verdict_is_told_from_its_own_line_on(

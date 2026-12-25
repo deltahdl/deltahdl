@@ -606,6 +606,14 @@ def test_a_failed_job_no_run_has_shown_passing_stays_open_over_later_pushes(
     ]
 
 
+def test_a_job_that_passed_before_its_run_was_cancelled_is_no_longer_open(
+    then: Runner, repository: Path, pushed: str
+) -> None:
+    then("src/a.cpp", "deltahdl", ("build", "success"), ("lint", "cancelled"))
+    held = json.loads((repository / ".git/judge_run.json").read_text())
+    assert (held["sha"], held["failures"]) == (pushed, [])
+
+
 def test_a_failed_job_excused_in_a_later_run_stays_open(
     then: Runner,
     earlier: list[dict[str, Any]],

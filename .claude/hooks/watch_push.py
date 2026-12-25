@@ -18,8 +18,8 @@ LIMIT = 18000
 START_SECONDS = 300
 POLL_SECONDS = 30
 RETRY_SECONDS = (15, 30, 60)
-FINE = ("", "success", "skipped", "neutral")
-CANCELLED = ": cancelled"
+FINE = ("", "success", "skipped", "neutral", "cancelled")
+SUPERSEDED = f"{VERDICT}SUPERSEDED"
 SHOWN_JOBS = 12
 SHOWN_TEXT = 8000
 
@@ -63,20 +63,19 @@ def run_number(root: Path, workflow: str, sha: str) -> str | None:
 
 
 def leave_note(note: Path, sha: str, told: Iterable[str]) -> None:
-    names = [line.rpartition(": ")[0] for line in told if not line.endswith(CANCELLED)]
+    names = [line.rpartition(": ")[0] for line in told]
     draft = note.with_suffix(".part")
     draft.write_text(json.dumps({"sha": sha, "names": names}))
     draft.replace(note)
 
 
-def failed(root: Path, workflow: str, sha: str, note: Path) -> str | None:
+def failed(root: Path, workflow: str, sha: str, note: Path, ends: float) -> str | None:
     number = run_number(root, workflow, sha)
     if number is None:
         return None
     note.unlink(missing_ok=True)
     run = f"Run {number} of {workflow} for the push of {sha}"
-    started = time.monotonic()
-    while time.monotonic() - started < LIMIT:
+    while time.monotonic() < ends:
         seen = gh(root, "run", "view", number, "--json", "status,conclusion,jobs")
         ended = [
             f"{job['name']}: {job['conclusion']}"
@@ -99,10 +98,10 @@ def failed(root: Path, workflow: str, sha: str, note: Path) -> str | None:
                 return None
             return f"{run} ended as {seen['conclusion']} and lists no failed job: read why."
         time.sleep(POLL_SECONDS)
-    return f"{run} has not ended after {LIMIT} seconds, and nothing watches it any longer."
+    return f"{run} outlasts the {LIMIT} seconds of a watch, and nothing watches it any longer."
 
 
-def verdict(root: Path, folder: Path, sha: str) -> str:
+def verdict(root: Path, folder: Path, sha: str, ends: float) -> str | None:
     report = folder / f"{JUDGE}.txt"
     with report.open("w") as written:
         done = subprocess.run(
@@ -110,10 +109,12 @@ def verdict(root: Path, folder: Path, sha: str) -> str:
             cwd=root,
             stdout=written,
             stderr=subprocess.STDOUT,
-            timeout=LIMIT,
+            timeout=ends - time.monotonic(),
             check=False,
         )
     text = report.read_text(errors="replace")
+    if SUPERSEDED in text and next_push(root, sha) is not None:
+        return None
     shown = text[text.rfind(VERDICT):][:SHOWN_TEXT] if VERDICT in text else text[-SHOWN_TEXT:]
     return (
         f"judge_run.py has ended with exit status {done.returncode} for the push of {sha}. All it"
@@ -128,6 +129,9 @@ def main() -> None:
     name, root = sys.argv[1], rules.project_dir(data)
     folder = red_runs.record_path(root).with_name(red_runs.WATCHED)
     folder.mkdir(exist_ok=True)
+    note = folder / f"{name}{red_runs.NOTE}"
+    ends = time.monotonic() + LIMIT
+    said: str | None = None
     with (folder / name).open("a+") as mark:
         try:
             fcntl.flock(mark, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -135,14 +139,18 @@ def main() -> None:
             return
         mark.seek(0)
         sha = next_push(root, mark.read())
-        if sha is None:
-            return
-        note = folder / f"{name}{red_runs.NOTE}"
-        try:
-            said = verdict(root, folder, sha) if name == JUDGE else failed(root, name, sha, note)
-        finally:
-            mark.truncate(0)
-            mark.write(sha)
+        while sha is not None and said is None:
+            try:
+                said = (
+                    verdict(root, folder, sha, ends)
+                    if name == JUDGE
+                    else failed(root, name, sha, note, ends)
+                )
+            finally:
+                mark.truncate(0)
+                mark.write(sha)
+                mark.flush()
+            sha = next_push(root, sha)
     if said:
         sys.exit(said)
 

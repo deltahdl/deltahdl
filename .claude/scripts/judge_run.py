@@ -614,6 +614,8 @@ class Watch:
         if entry["status"] != "completed" or (workflow, "") in self.endings:
             return
         self.endings[(workflow, "")] = "success" if endings & FAILED else ending
+        if ending == "cancelled" and "cancelled" not in endings:
+            self.ended.cancelled.append(workflow)
         if ending in FAILED and not endings & {*FAILED, "cancelled"}:
             said = f"its run {entry['databaseId']} ended in {ending} and lists no failed job"
             self.ended.failed.append(workflow)
@@ -957,8 +959,8 @@ def settle(place: Path, watch: Watch, finished: list[Run], earlier: list[Run]) -
         if gate not in coverage.reported:
             coverage.reported[gate] = last_reports(watch.slug, gate, watch, finished_before)
     code = verdict(sha, finished, watch, coverage)
-    if code != SUPERSEDED and (alone or not later):
-        record = red(newest, watch, coverage)
+    if (alone or not later) and (code != SUPERSEDED or record.sha):
+        record = red(str(record.sha) if code == SUPERSEDED else newest, watch, coverage)
         write_record(place, record, watch.with_waits(record.stops(coverage.reported)))
     return code
 
