@@ -775,11 +775,12 @@ def say_names(stops: Sequence[Stop], watch: Watch) -> None:
     first = outside_the_gates(stops)
     if first:
         say(
-            f"Until a run passes every job but {' and '.join(EXCEPTED)}, the sole job is to fix"
-            " these. The commit that fixes one names it, written as it stands here, and"
-            " .claude/hooks/guard_bash.py refuses a push with a commit that changes src/,"
-            " test/src/ or lib/cpp/ and names none. An open issue listed beside one joins the push"
-            " that fixes it with Refs #N; file an issue for each problem that has none:"
+            "The fixes of these come first and go out alone, and once they are pushed other work"
+            " goes on without waiting for a run. The commit that fixes one names it, written as it"
+            " stands here, and .claude/hooks/guard_bash.py refuses a push with a commit that"
+            " changes src/, test/src/ or lib/cpp/ and names none. An open issue listed beside one"
+            " joins the push that fixes it with Refs #N; file an issue for each problem that has"
+            " none:"
         )
     else:
         say(
@@ -798,8 +799,8 @@ def say_names(stops: Sequence[Stop], watch: Watch) -> None:
         say(f"  {name}" + (f"  (open issue {issues} lists it)" if issues else ""))
     if first and len(first) < len(stops):
         say(
-            f"The {len(stops) - len(first)} failure(s) of {' and '.join(EXCEPTED)} wait until then;"
-            f" each is under stops in {RECORD}."
+            f"The {len(stops) - len(first)} failure(s) of {' and '.join(EXCEPTED)} wait until a run"
+            f" passes every other job; each is under stops in {RECORD}."
         )
 
 
@@ -856,9 +857,8 @@ def verdict(sha: str, runs: Iterable[Run], watch: Watch, coverage: Coverage) -> 
         say(
             "Next: read each failing test's expected and actual values above, trace each through"
             " the code to the line that produced the actual value, and fix every one listed below"
-            " that the next push can take, whichever push it was charged to. Work nothing else"
-            " until a run passes. Each stays listed until a run shows it fixed, and every issue"
-            " this push meant to finish stays open."
+            " that the next push can take, whichever push it was charged to. Each stays listed"
+            " until a run shows it fixed, and every issue this push meant to finish stays open."
             if outside_the_gates(stops) else
             "Next: close each open issue the last pushes name whose own problem this run shows"
             " solved, no gap it lists still reported and none on a line its commits added. Then"

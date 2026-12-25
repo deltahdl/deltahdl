@@ -23,11 +23,11 @@ DEAD_MEMBER = "src/a.h:9:2: data member S::m is reached from no root"
 DEAD = job_logs.Failure("deltahdl", DEFINITION, "p_t", DEAD_ALIAS, SHA, True)
 GATES = "assert-coverage-unit-tests and assert-coverage-integration-tests"
 STOPPED = (
-    f"Until a run passes every job but {GATES}, the sole job is to fix these. The commit that"
-    " fixes one names it, written as it stands here, and .claude/hooks/guard_bash.py refuses a push"
-    " with a commit that changes src/, test/src/ or lib/cpp/ and names none. An open issue listed"
-    " beside one joins the push that fixes it with Refs #N; file an issue for each problem that has"
-    " none:"
+    "The fixes of these come first and go out alone, and once they are pushed other work goes on"
+    " without waiting for a run. The commit that fixes one names it, written as it stands here, and"
+    " .claude/hooks/guard_bash.py refuses a push with a commit that changes src/, test/src/ or"
+    " lib/cpp/ and names none. An open issue listed beside one joins the push that fixes it with"
+    " Refs #N; file an issue for each problem that has none:"
 )
 BATCH = (
     "Every other job passed, so the next batch of these gaps may begin, in the issues already"
@@ -559,8 +559,8 @@ def test_a_failed_job_is_kept_by_the_name_of_each_test_that_failed_in_it(
             [
                 STOPPED,
                 "  build",
-                f"The 3 failure(s) of {GATES} wait until then; each is under stops in"
-                " judge_run.json.",
+                f"The 3 failure(s) of {GATES} wait until a run passes every other job; each is"
+                " under stops in judge_run.json.",
             ],
         ),
         (

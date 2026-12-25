@@ -34,11 +34,11 @@ session and the files are recalled by relevance.
 ## Tests
 
 - [Every LRM rule has been swept for tests](every-lrm-rule-has-been-swept.md) — each case of IEEE 1800-2023 already has a test, plain if it passes and `DISABLED_` if not; start from those.
-- [A rule conforms only when tests show it](a-rule-conforms-only-when-tests-show-it.md) — only a test asserting the standard's outcome shows a case conforms; an untested case is filed and gets its test, and any fix it needs, in the push that found it.
+- [A rule conforms only when tests show it](a-rule-conforms-only-when-tests-show-it.md) — only a test asserting the standard's outcome shows a case conforms; an untested case is filed at once, and its test and any fix it needs take their turn.
 - [Searching for a test before adding one](searching-for-a-test-before-adding-one.md) — search all of `test/`, open what is found and trace its code; add only what it would not catch.
 - [A deleted test leaves its cases shown](a-deleted-test-leaves-its-cases-shown.md) — establish what it asserts, what the standard requires and what still shows each correct case; the commit says so.
 - [The standard test pyramid defines the tiers](the-standard-test-pyramid-defines-the-tiers.md) — unit, integration and end-to-end mean what the published pyramid says; another repository's notes are never the reference.
-- [lrm-tests issues are tests only](lrm-tests-issues-are-tests-only.md) — an `lrm-tests` issue lands its tests alone, failing ones an open issue lists under `DISABLED_`, and src/ changed only to fix a finding no open issue listed before; every other issue lands fix and tests together.
+- [lrm-tests issues are tests only](lrm-tests-issues-are-tests-only.md) — an `lrm-tests` issue lands its tests alone, failing ones under `DISABLED_` with an open issue that lists them, and changes nothing in src/; every other issue lands fix and tests together.
 - [Fixing a problem in full](fixing-a-problem-in-full.md) — list every case of the rule, each way its construct and type are written included, then test and fix, before the issue closes, every case it lists and every one no passing test shows and no open issue lists.
 - [Inputs that discriminate](discriminating-test-inputs.md) — choose values where incorrect code gives a different answer from correct code.
 - [Naming the report in a rejection test](naming-the-report-in-a-rejection-test.md) — use `ReportedError` with message, line and exact `Subclause("…")`.
@@ -57,7 +57,7 @@ session and the files are recalled by relevance.
 ## Verification
 
 - [Verifying through CI, with nothing built here](verifying-through-ci.md) — trace each change and say its tests have not been run; the hooks' and scripts' own pytest, mypy and pylint are left to CI too, which no hook refuses.
-- [Commands run in the background](commands-run-in-the-background.md) — every command that can go to the background goes there, with only read-only work meanwhile, or any work during the watch of a push; only a quick one whose output the next call needs stays in the foreground.
+- [Commands run in the background](commands-run-in-the-background.md) — every command that can go to the background goes there, and whatever does not depend on it goes on meanwhile; only a quick one whose output the next call needs stays in the foreground.
 - [Fetching a large job log](fetching-a-large-job-log.md) — when `gh` returns nothing for a job log, curl `actions/jobs/<id>/logs` with `gh auth token` and read it with `grep -a`.
 
 ## Scripts and CI configuration

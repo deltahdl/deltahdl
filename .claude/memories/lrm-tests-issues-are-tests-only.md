@@ -19,7 +19,7 @@ Every other issue is fair game for a fix: each src change goes out with the test
 **How to apply:**
 
 - For an `lrm-tests` issue, trace each new test through the code under its plain name ([verifying-through-ci](verifying-through-ci.md)), and judge whether deltahdl passes it. A test that passes keeps its plain name. A test that fails because deltahdl does not do what its case states takes the prefix when an open issue lists the case. A test failing for another reason is wrong and is corrected, or has found a defect of another rule, which is filed and fixed with a test of its own ([finish-what-is-started](finish-what-is-started.md)).
-- Whatever the new tests find that no open issue lists, a case deltahdl fails or a defect of another rule, is filed as an issue and fixed, the one case in which the issue's work changes `src/`. One that needs a decision is filed and left.
+- Whatever the new tests find that no open issue lists, a case deltahdl fails or a defect of another rule, is filed as an issue. Its fix waits its turn ([finish-what-is-started](finish-what-is-started.md)), so the test takes the prefix like any other whose case an open issue lists.
 - The `lrm-tests` push also finishes each rule issue all of whose cases now pass under their plain names, closed once its runs are clean ([closing-an-issue-once-its-run-is-clean](closing-an-issue-once-its-run-is-clean.md)): that records conformance found, not a fix.
 - Choose a name no other test has once the prefix is gone.
 - A test carrying the prefix shows nothing about its case. The case stays unticked in its rule's open issue, where there is one, with the test named beside it ([a-rule-conforms-only-when-tests-show-it](a-rule-conforms-only-when-tests-show-it.md)).
