@@ -319,7 +319,7 @@ std::string RunBesideAnObject(std::string_view rest) {
 }
 
 TEST(StructureNumberedLikeAnObject, AnArrayMemberIsTheStructures) {
-  for (const std::string_view side : {"s", "w.in", "h.s", "sa[1]"}) {
+  for (const std::string_view kSide : {"s", "w.in", "h.s", "sa[1]"}) {
     EXPECT_EQ(RunBesideAnObject(std::format(
                   "  initial begin\n"
                   "    h = new; c = new; c.f = '{{7, 8, 9}};\n"
@@ -332,9 +332,9 @@ TEST(StructureNumberedLikeAnObject, AnArrayMemberIsTheStructures) {
                   "             {0}.f[2], c.f[0], c.f[2]);\n"
                   "  end\n"
                   "endmodule\n",
-                  side)),
+                  kSide)),
               "0 8 3 7 9\n")
-        << side;
+        << kSide;
   }
 }
 
