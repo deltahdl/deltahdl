@@ -14,8 +14,8 @@
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
-#include "simulator/deferred_caller.h"
 #include "simulator/evaluation.h"
+#include "simulator/inside_clocking_block.h"
 #include "simulator/instance_prefix_override.h"
 #include "simulator/process.h"
 #include "simulator/scheduler.h"
@@ -121,17 +121,6 @@ static bool CheckClockEdge(uint64_t prev, uint64_t cur, Edge edge) {
 
 namespace {
 
-class InsideBlock {
- public:
-  InsideBlock(const ClockingBlock& block, SimContext& ctx)
-      : prefix_(ctx.InstancePrefixOverride(), block.inst_prefix),
-        scope_(block.scope.get(), ctx) {}
-
- private:
-  InstancePrefixOverride prefix_;
-  CallerStandIn scope_;
-};
-
 struct ClockWatch {
   std::string block_name;
   Variable* clk_var = nullptr;
@@ -142,14 +131,14 @@ struct ClockWatch {
 
 static bool ClockIffHolds(const ClockingBlock& block, SimContext& ctx) {
   if (block.clock_iff == nullptr) return true;
-  InsideBlock in_block(block, ctx);
+  InsideClockingBlock in_block(block, ctx);
   return EvalExpr(block.clock_iff, ctx, ctx.GetArena()).IsTruthy();
 }
 
 static Logic4Vec PresentValue(const ClockingBlock& block,
                               const ClockingSignal& sig, SimContext& ctx) {
   if (sig.variable != nullptr) return sig.variable->value;
-  InsideBlock in_block(block, ctx);
+  InsideClockingBlock in_block(block, ctx);
   return EvalExpr(sig.target_expr, ctx, ctx.GetArena());
 }
 
@@ -311,7 +300,7 @@ static void BindSignal(ClockingSignal& sig, SimContext& ctx) {
 
 void ClockingManager::Attach(SimContext& ctx, Scheduler& sched) {
   for (ClockingBlock& block : blocks_) {
-    InsideBlock in_block(block, ctx);
+    InsideClockingBlock in_block(block, ctx);
     for (ClockingSignal& sig : block.signals) {
       BindSignal(sig, ctx);
       if (sig.direction != ClockingDir::kOutput && !sig.is_one_step_skew &&
@@ -399,7 +388,7 @@ void ClockingManager::ScheduleOutputDrive(const ClockvarDrive& drive,
   auto* ev = sched.GetEventPool().Acquire();
   if (target != nullptr) {
     ev->callback = [target, block, value = drive.value, &ctx]() {
-      InsideBlock in_block(*block, ctx);
+      InsideClockingBlock in_block(*block, ctx);
       Arena& arena = ctx.GetArena();
       PerformBlockingAssign(target, value.ToVec(arena), ctx, arena);
     };

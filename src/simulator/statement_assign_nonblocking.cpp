@@ -17,7 +17,6 @@
 #include "parser/ast_stmt.h"
 #include "simulator/class_gc_roots.h"
 #include "simulator/class_object.h"
-#include "simulator/clocking.h"
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_call_result.h"
@@ -37,6 +36,7 @@
 #include "simulator/statement_assign_nonblocking_array.h"
 #include "simulator/stmt_exec_internal.h"
 #include "simulator/stmt_result.h"
+#include "simulator/synchronous_drive.h"
 
 namespace delta {
 
@@ -280,6 +280,7 @@ static bool TryPatternTargetNba(const Stmt* stmt, bool delayed, SimContext& ctx,
 
 StmtResult ExecNonblockingAssignImpl(const Stmt* stmt, SimContext& ctx,
                                      Arena& arena) {
+  if (TrySynchronousDrive(stmt, ctx, arena)) return StmtResult::kDone;
   if (TryPatternTargetNba(stmt, true, ctx, arena)) return StmtResult::kDone;
   if (TryArrayConcatNba(stmt, ctx, arena)) return StmtResult::kDone;
   if (TryHeldArrayNba(stmt, ctx, arena)) return StmtResult::kDone;
@@ -504,85 +505,6 @@ static Variable* ResolveNbaSelectElement(const Expr* lhs, SimContext& ctx,
   return TryResolveCompoundElement(lhs, ctx, arena, absent_element);
 }
 
-static const ClockingSignal* FindClockvarSignal(const Expr* lhs,
-                                                SimContext& ctx,
-                                                std::string_view* block_name) {
-  const ClockingBlock* block = ResolveClockingBlockOf(lhs->lhs, ctx);
-  if (block == nullptr) return nullptr;
-  std::string_view member = lhs->rhs->text;
-  for (const auto& sig : block->signals) {
-    if (sig.signal_name != member) continue;
-    if (sig.direction == ClockingDir::kInput) return nullptr;
-    *block_name = block->name;
-    return &sig;
-  }
-  return nullptr;
-}
-
-static bool TryScheduleClockvarDrive(const Expr* lhs, const Logic4Vec& rhs_val,
-                                     SimContext& ctx, uint32_t cycles = 0) {
-  std::string_view block_name;
-  const ClockingSignal* sig = FindClockvarSignal(lhs, ctx, &block_name);
-  if (sig == nullptr) return false;
-  ctx.GetClockingManager()->ScheduleCycleDelayedDrive(
-      ClockvarDrive{block_name, sig->signal_name, ClockingValue::Of(rhs_val),
-                    cycles},
-      ctx, ctx.GetScheduler());
-  return true;
-}
-
-static Expr* IndexLiteral(const Expr* like, const Logic4Vec& v, Arena& arena) {
-  auto* literal = arena.Create<Expr>();
-  literal->kind = ExprKind::kIntegerLiteral;
-  literal->range = like->range;
-  std::string text = std::to_string(v.ToUint64());
-  literal->text = {arena.AllocString(text.data(), text.size()), text.size()};
-  literal->int_val = v.ToUint64();
-  return literal;
-}
-
-static bool TryScheduleClockvarSelectDrive(const Expr* lhs,
-                                           const Logic4Vec& rhs_val,
-                                           uint32_t cycles, SimContext& ctx,
-                                           Arena& arena) {
-  if (lhs->kind != ExprKind::kSelect || lhs->base == nullptr ||
-      lhs->base->kind != ExprKind::kMemberAccess || lhs->index == nullptr) {
-    return false;
-  }
-  std::string_view block_name;
-  const ClockingSignal* sig = FindClockvarSignal(lhs->base, ctx, &block_name);
-  if (sig == nullptr) return false;
-  auto* target = arena.Create<Expr>(*lhs);
-  target->base = arena.Create<Expr>(*sig->target_expr);
-  target->index =
-      IndexLiteral(lhs->index, EvalExpr(lhs->index, ctx, arena), arena);
-  if (lhs->index_end != nullptr) {
-    target->index_end = IndexLiteral(
-        lhs->index_end, EvalExpr(lhs->index_end, ctx, arena), arena);
-  }
-  ctx.GetClockingManager()->ScheduleCycleDelayedDrive(
-      ClockvarDrive{block_name, sig->signal_name, ClockingValue::Of(rhs_val),
-                    cycles, target},
-      ctx, ctx.GetScheduler());
-  return true;
-}
-
-static bool TryScheduleSynchronousDrive(const Stmt* stmt,
-                                        const Logic4Vec& rhs_val,
-                                        SimContext& ctx, Arena& arena) {
-  uint32_t cycles =
-      stmt->cycle_delay != nullptr
-          ? static_cast<uint32_t>(
-                EvalExpr(stmt->cycle_delay, ctx, arena).ToUint64())
-          : 0;
-  if (stmt->cycle_delay != nullptr &&
-      stmt->lhs->kind == ExprKind::kMemberAccess &&
-      TryScheduleClockvarDrive(stmt->lhs, rhs_val, ctx, cycles)) {
-    return true;
-  }
-  return TryScheduleClockvarSelectDrive(stmt->lhs, rhs_val, cycles, ctx, arena);
-}
-
 static void ScheduleResolvedFieldNba(const FieldTarget& target,
                                      const NbaSample& sample,
                                      uint64_t delay_ticks, SimContext& ctx,
@@ -602,7 +524,6 @@ static void ScheduleFieldNba(const Expr* lhs, const NbaSample& sample,
     return;
   }
   if (lhs->kind != ExprKind::kMemberAccess) return;
-  if (TryScheduleClockvarDrive(lhs, sample.value, ctx)) return;
   ScheduleResolvedFieldNba(ResolveFieldTarget(lhs, ctx), sample, delay_ticks,
                            ctx, arena);
 }
@@ -636,7 +557,6 @@ static bool TryScheduleElsewhere(const Stmt* stmt, const NbaSample& sample,
                                  Arena& arena) {
   return TryModportExpressionNonblocking(stmt, sample, delay_ticks, ctx,
                                          arena) ||
-         TryScheduleSynchronousDrive(stmt, sample.value, ctx, arena) ||
          TryScheduleMethodPropertyNba(stmt, sample, delay_ticks, ctx, arena);
 }
 

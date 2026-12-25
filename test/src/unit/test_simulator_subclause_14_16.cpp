@@ -1,7 +1,9 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <format>
 #include <string>
+#include <string_view>
 
 #include "common/types.h"
 #include "fixture_simulator.h"
@@ -662,6 +664,236 @@ TEST(SyncDriveSim, ADriveOfTheValueAlreadyHeldChangesNothing) {
                        "endmodule\n",
                        f),
             "0\n1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+struct DrivenSignal {
+  std::string_view declared;
+  std::string_view bound;
+  std::string_view shown;
+};
+
+TEST(SyncDriveSim, ADriveIsSizedAndExtendedAsAnAssignmentToItsSignal) {
+  constexpr DrivenSignal kSignals[] = {
+      {.declared = "logic [15:0] o;", .bound = "output o", .shown = "o"},
+      {.declared = "logic [15:0] o;", .bound = "inout o", .shown = "o"},
+      {.declared = "struct { logic [3:0] g; logic [15:0] f; } s;",
+       .bound = "output o = s.f",
+       .shown = "s.f"},
+      {.declared = "logic [19:0] v;",
+       .bound = "output o = v[16:1]",
+       .shown = "v[16:1]"},
+      {.declared = "logic [7:0] hi, lo;",
+       .bound = "output o = {hi, lo}",
+       .shown = "{hi, lo}"}};
+  for (const DrivenSignal& driven : kSignals) {
+    for (const std::string_view kDelay : {"", "##1"}) {
+      const std::string kSrc = std::format(
+          "module t;\n"
+          "  logic clk = 0;\n"
+          "  {0}\n"
+          "  logic [7:0] a = 8'hff, b = 8'h01;\n"
+          "  logic signed [7:0] n = -8'sd1;\n"
+          "  logic [19:0] w = 20'h9abcd;\n"
+          "  clocking cb @(posedge clk); {1}; endclocking\n"
+          "  initial repeat (40) #5 clk = ~clk;\n"
+          "  task show(); @(cb); #1 $write(\"%h \", {2}); @(cb); endtask\n"
+          "  initial begin\n"
+          "    @(cb);\n"
+          "    cb.o <= {3} a + b; show();\n"
+          "    cb.o <= {3} '1; show();\n"
+          "    cb.o <= {3} 'x; show();\n"
+          "    cb.o <= {3} 'z; show();\n"
+          "    cb.o <= {3} '0; show();\n"
+          "    cb.o <= {3} n; show();\n"
+          "    cb.o <= {3} a; show();\n"
+          "    cb.o <= {3} w; show();\n"
+          "  end\n"
+          "endmodule\n",
+          driven.declared, driven.bound, driven.shown, kDelay);
+      SimFixture f;
+      EXPECT_EQ(RunCapture(kSrc, f), "0100 ffff xxxx zzzz 0000 ffff 00ff abcd ")
+          << kSrc;
+      EXPECT_FALSE(f.diag.HasErrors()) << kSrc;
+    }
+  }
+}
+
+TEST(SyncDriveSim, ADriveOfASelectIsSizedAndExtendedAsThatSelectIs) {
+  constexpr DrivenSignal kSignals[] = {
+      {.declared = "logic [15:0] o;", .bound = "output o", .shown = "o"},
+      {.declared = "struct { logic [3:0] g; logic [15:0] f; } s;",
+       .bound = "output o = s.f",
+       .shown = "s.f"}};
+  for (const DrivenSignal& driven : kSignals) {
+    for (const std::string_view kSelect : {"[12:4]", "[i +: 9]", "[12 -: 9]"}) {
+      for (const std::string_view kDelay : {"", "##1"}) {
+        const std::string kSrc = std::format(
+            "module t;\n"
+            "  logic clk = 0;\n"
+            "  {0}\n"
+            "  logic [7:0] a = 8'hff, b = 8'h01;\n"
+            "  logic signed [7:0] n = -8'sd1;\n"
+            "  clocking cb @(posedge clk); {1}; endclocking\n"
+            "  initial repeat (40) #5 clk = ~clk;\n"
+            "  task show(); @(cb); #1 $write(\"%h \", {2}); @(cb); endtask\n"
+            "  initial begin\n"
+            "    static int i = 4;\n"
+            "    {2} = 0;\n"
+            "    @(cb);\n"
+            "    cb.o{4} <= {3} a + b; show();\n"
+            "    cb.o{4} <= {3} '1; show();\n"
+            "    cb.o{4} <= {3} a; show();\n"
+            "    cb.o{4} <= {3} n; show();\n"
+            "    cb.o{4} <= {3} '0; show();\n"
+            "  end\n"
+            "endmodule\n",
+            driven.declared, driven.bound, driven.shown, kDelay, kSelect);
+        SimFixture f;
+        EXPECT_EQ(RunCapture(kSrc, f), "1000 1ff0 0ff0 1ff0 0000 ") << kSrc;
+        EXPECT_FALSE(f.diag.HasErrors()) << kSrc;
+      }
+    }
+  }
+}
+
+TEST(SyncDriveSim, ADriveOfAWideSignalFillsEveryWord) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic clk = 0;\n"
+                       "  logic [99:0] o;\n"
+                       "  logic [63:0] p = '1;\n"
+                       "  logic signed [7:0] n = -8'sd1;\n"
+                       "  clocking cb @(posedge clk); output o; endclocking\n"
+                       "  task show();\n"
+                       "    #1 clk = 1; #1 $display(\"%h\", o); clk = 0;\n"
+                       "  endtask\n"
+                       "  initial begin\n"
+                       "    cb.o <= p + 1'b1; show();\n"
+                       "    cb.o <= n; show();\n"
+                       "    cb.o <= 'x; show();\n"
+                       "    cb.o <= p; show();\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0000000010000000000000000\n"
+            "fffffffffffffffffffffffff\n"
+            "xxxxxxxxxxxxxxxxxxxxxxxxx\n"
+            "000000000ffffffffffffffff\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SyncDriveSim, ADrivenPatternTakesTheTypeOfTheSignal) {
+  constexpr DrivenSignal kSignals[] = {
+      {.declared = "st s;", .bound = "output s", .shown = "s"},
+      {.declared = "struct { logic g; st s; } u;",
+       .bound = "output s = u.s",
+       .shown = "u.s"}};
+  for (const DrivenSignal& driven : kSignals) {
+    const std::string kSrc = std::format(
+        "module t;\n"
+        "  typedef struct {{ int a; byte b; }} st;\n"
+        "  logic clk = 0;\n"
+        "  {0}\n"
+        "  st other = '{{7, 8}};\n"
+        "  logic [1:0][3:0] m;\n"
+        "  clocking cb @(posedge clk); {1}; output m; endclocking\n"
+        "  task show();\n"
+        "    #1 clk = 1;\n"
+        "    #1 $write(\"%0d %0d %h,\", {2}.a, {2}.b, m);\n"
+        "    clk = 0;\n"
+        "  endtask\n"
+        "  initial begin\n"
+        "    cb.s <= '{{1, -2}}; cb.m <= '{{1, 2}}; show();\n"
+        "    cb.s <= '{{b: 3, a: 4}}; cb.m <= '{{2{{4'h3}}}}; show();\n"
+        "    cb.s <= '{{default: 5}}; show();\n"
+        "    cb.s <= other; show();\n"
+        "  end\n"
+        "endmodule\n",
+        driven.declared, driven.bound, driven.shown);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSrc, f), "1 -2 12,4 3 33,5 5 33,7 8 33,") << kSrc;
+    EXPECT_FALSE(f.diag.HasErrors()) << kSrc;
+  }
+}
+
+TEST(SyncDriveSim, ADrivenStreamIsAlignedToTheLeftOfTheSignal) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic clk = 0;\n"
+                       "  logic [15:0] o;\n"
+                       "  logic [7:0] a = 8'h4f;\n"
+                       "  clocking cb @(posedge clk); output o; endclocking\n"
+                       "  task show();\n"
+                       "    #1 clk = 1; #1 $write(\"%h \", o); clk = 0;\n"
+                       "  endtask\n"
+                       "  initial begin\n"
+                       "    cb.o <= {>>{a}}; show();\n"
+                       "    cb.o <= {<<{a}}; show();\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "4f00 f200 ");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SyncDriveSim, ANameOfTheDrivingMethodLeavesTheSizeOfTheSignal) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("interface I(input logic clk);\n"
+                       "  logic [15:0] o;\n"
+                       "  clocking cb @(posedge clk); output o; endclocking\n"
+                       "endinterface\n"
+                       "class D;\n"
+                       "  virtual I v;\n"
+                       "  bit [3:0] o;\n"
+                       "  task beside_a_property(byte unsigned a, b);\n"
+                       "    v.cb.o <= a + b;\n"
+                       "  endtask\n"
+                       "  task beside_a_local(byte unsigned a, b);\n"
+                       "    bit [3:0] o;\n"
+                       "    v.cb.o <= a + b;\n"
+                       "  endtask\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  logic clk = 0;\n"
+                       "  I i(clk);\n"
+                       "  D d = new;\n"
+                       "  task show();\n"
+                       "    #1 clk = 1; #1 $write(\"%h \", i.o); clk = 0;\n"
+                       "  endtask\n"
+                       "  initial begin\n"
+                       "    d.v = i;\n"
+                       "    d.beside_a_property(8'hff, 8'h01); show();\n"
+                       "    d.beside_a_local(8'hff, 8'h02); show();\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0100 0101 ");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SyncDriveSim, AnInstanceNamedAsAnotherModulesBlockIsNoClockingBlock) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module leaf; logic [7:0] o = 0; endmodule\n"
+                       "module mid;\n"
+                       "  leaf cb();\n"
+                       "  initial begin\n"
+                       "    cb.o <= 5;\n"
+                       "    cb.o[7] <= 1'b1;\n"
+                       "  end\n"
+                       "endmodule\n"
+                       "module top;\n"
+                       "  logic clk = 0;\n"
+                       "  logic [7:0] o = 0;\n"
+                       "  clocking cb @(posedge clk); output o; endclocking\n"
+                       "  mid m();\n"
+                       "  initial begin\n"
+                       "    #1 clk = 1;\n"
+                       "    #1 $display(\"%h %h\", m.cb.o, o);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "85 00\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 

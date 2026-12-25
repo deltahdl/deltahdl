@@ -279,6 +279,12 @@ Logic4Vec EvalTaggedOrPlain(const Expr* init, const StructTypeInfo* layout,
                             SimContext& ctx, Arena& arena,
                             uint32_t context_width = 0);
 
+const StructTypeInfo* AssignTargetLayout(const Expr* lhs, SimContext& ctx);
+
+std::vector<uint32_t> PackedSpansOf(const Variable& var);
+
+bool TakesTargetType(const Expr* rhs);
+
 Logic4Vec EvalRhsWithStructContext(const Stmt* stmt, SimContext& ctx,
                                    Arena& arena);
 

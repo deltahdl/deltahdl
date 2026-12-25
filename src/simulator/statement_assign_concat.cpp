@@ -108,6 +108,22 @@ static const StructTypeInfo* SelectedElementLayout(const Expr* lhs,
   return StructLayoutOfName(base, ctx);
 }
 
+const StructTypeInfo* AssignTargetLayout(const Expr* lhs, SimContext& ctx) {
+  return lhs->kind == ExprKind::kIdentifier ? StructLayoutOfName(lhs->text, ctx)
+                                            : SelectedElementLayout(lhs, ctx);
+}
+
+std::vector<uint32_t> PackedSpansOf(const Variable& var) {
+  if (!var.has_packed_range) return {};
+  auto span = [](const PackedRange& r) {
+    return static_cast<uint32_t>(r.HighIndex() - r.LowIndex() + 1);
+  };
+  std::vector<uint32_t> spans{span(var.packed_range)};
+  for (const PackedRange& dim : var.inner_packed_dims)
+    spans.push_back(span(dim));
+  return spans;
+}
+
 static std::optional<Logic4Vec> PackedVariablePattern(std::string_view name,
                                                       const Expr* pattern,
                                                       SimContext& ctx,
@@ -116,13 +132,8 @@ static std::optional<Logic4Vec> PackedVariablePattern(std::string_view name,
   if (var == nullptr || !var->has_packed_range ||
       ctx.FindArrayInfo(name) != nullptr || ctx.FindQueue(name) != nullptr)
     return std::nullopt;
-  auto span = [](const PackedRange& r) {
-    return static_cast<uint32_t>(r.HighIndex() - r.LowIndex() + 1);
-  };
-  std::vector<uint32_t> spans{span(var->packed_range)};
-  for (const PackedRange& dim : var->inner_packed_dims)
-    spans.push_back(span(dim));
-  return EvalPackedArrayPattern(pattern, spans, var->value.width, ctx, arena);
+  return EvalPackedArrayPattern(pattern, PackedSpansOf(*var), var->value.width,
+                                ctx, arena);
 }
 
 static Logic4Vec EvalRhsForUnstructuredTarget(const Stmt* stmt,
@@ -208,14 +219,17 @@ Logic4Vec EvalTaggedOrPlain(const Expr* init, const StructTypeInfo* layout,
   return EvalExpr(init, ctx, arena, context_width);
 }
 
+bool TakesTargetType(const Expr* rhs) {
+  return rhs->kind == ExprKind::kTagged ||
+         UnwrapTypedPattern(rhs)->kind == ExprKind::kAssignmentPattern;
+}
+
 Logic4Vec EvalRhsWithStructContext(const Stmt* stmt, SimContext& ctx,
                                    Arena& arena) {
   uint32_t ctx_width = LhsContextWidth(stmt->lhs, ctx, arena);
-  const bool kTakesTargetType =
-      stmt->rhs->kind == ExprKind::kTagged ||
-      UnwrapTypedPattern(stmt->rhs)->kind == ExprKind::kAssignmentPattern;
-  const StructTypeInfo* element =
-      kTakesTargetType ? SelectedElementLayout(stmt->lhs, ctx) : nullptr;
+  const StructTypeInfo* element = TakesTargetType(stmt->rhs)
+                                      ? SelectedElementLayout(stmt->lhs, ctx)
+                                      : nullptr;
   if (element != nullptr)
     return EvalTaggedOrPlain(stmt->rhs, element, ctx, arena, ctx_width);
   if (stmt->lhs->kind != ExprKind::kIdentifier) {
