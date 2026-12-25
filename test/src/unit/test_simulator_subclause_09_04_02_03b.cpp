@@ -395,4 +395,37 @@ TEST(ConditionalEventIffSim, AFunctionsWriteLeavesAConditionItsOwnNames) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(ConditionalEventIffSim, AHierarchicalWriteLeavesAConditionItsOwnNames) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module sub;\n"
+                 "  logic clk = 0, en = 1;\n"
+                 "  int counted;\n"
+                 "  always @(posedge clk iff en) counted++;\n"
+                 "endmodule\n"
+                 "module top;\n"
+                 "  sub u();\n"
+                 "  logic en = 0, off = 1;\n"
+                 "  int when_open, when_shut;\n"
+                 "  task automatic wait_open(output int at);\n"
+                 "    logic en = 1;\n"
+                 "    @(posedge u.clk iff en) at = $time;\n"
+                 "  endtask\n"
+                 "  task automatic wait_shut(output int at);\n"
+                 "    logic off = 0;\n"
+                 "    @(posedge u.clk iff off) at = $time;\n"
+                 "  endtask\n"
+                 "  initial wait_open(when_open);\n"
+                 "  initial wait_shut(when_shut);\n"
+                 "  initial begin\n"
+                 "    #1 u.clk = 1;\n"
+                 "    #1 $display(\"%0d %0d %0d\", u.counted, when_open,\n"
+                 "                when_shut);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 1 0\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
