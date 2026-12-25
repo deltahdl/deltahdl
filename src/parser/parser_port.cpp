@@ -347,6 +347,17 @@ struct ParserPortHelpers {
     return true;
   }
 
+  static void RejectNonAnsiGenericInterfacePort(Parser& p, SourceLoc loc) {
+    p.diag_.Error(loc,
+                  "generic interface port must be declared with ANSI-style "
+                  "port declarations, not the non-ANSI port style",
+                  Subclause("25.3.3"));
+    while (!p.Check(TokenKind::kSemicolon) &&
+           !p.Check(TokenKind::kKwEndmodule) && !p.AtEnd())
+      p.Consume();
+    p.Match(TokenKind::kSemicolon);
+  }
+
   static bool TryParseNonAnsiGenericInterfacePort(Parser& p, ModuleDecl& mod) {
     auto saved = p.lexer_.SavePos();
     SourceLoc loc = p.CurrentLoc();
@@ -361,14 +372,7 @@ struct ParserPortHelpers {
       p.lexer_.RestorePos(saved);
       return false;
     }
-    p.diag_.Error(loc,
-                  "generic interface port must be declared with ANSI-style "
-                  "port declarations, not the non-ANSI port style",
-                  Subclause("25.3.3"));
-    while (!p.Check(TokenKind::kSemicolon) &&
-           !p.Check(TokenKind::kKwEndmodule) && !p.AtEnd())
-      p.Consume();
-    p.Match(TokenKind::kSemicolon);
+    RejectNonAnsiGenericInterfacePort(p, loc);
     return true;
   }
 
@@ -499,10 +503,8 @@ static const char* FormalTypeKeyword(PropertyFormalType type) {
       return "sequence";
     case PropertyFormalType::kUntyped:
       return "untyped";
-    case PropertyFormalType::kProperty:
-      return "property";
     default:
-      return "";
+      return "property";
   }
 }
 
@@ -728,14 +730,7 @@ void Parser::ParseNonAnsiPortDecls(ModuleDecl& mod,
   Consume();
 
   if (Check(TokenKind::kKwInterface)) {
-    diag_.Error(CurrentLoc(),
-                "generic interface port must be declared with ANSI-style port "
-                "declarations, not the non-ANSI port style",
-                Subclause("25.3.3"));
-    while (!Check(TokenKind::kSemicolon) && !Check(TokenKind::kKwEndmodule) &&
-           !AtEnd())
-      Consume();
-    Match(TokenKind::kSemicolon);
+    ParserPortHelpers::RejectNonAnsiGenericInterfacePort(*this, CurrentLoc());
     return;
   }
 

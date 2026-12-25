@@ -76,17 +76,26 @@ static void CheckDuplicatePortNames(
   }
 }
 
+static std::string_view DirectionBeforePort(Direction direction) {
+  switch (direction) {
+    case Direction::kInout:
+      return "inout ";
+    case Direction::kRef:
+      return "ref ";
+    default:
+      return "";
+  }
+}
+
 static void ValidatePortDefaultValue(const PortDecl& port, bool is_non_ansi,
                                      const TypedefMap& typedefs,
                                      DiagEngine& diag) {
   if (port.direction != Direction::kInput) {
-    diag.Error(
-        port.loc,
-        std::format("default value on {} port '{}'; defaults are "
-                    "only allowed on input ports",
-                    port.direction == Direction::kInout ? "inout" : "ref",
-                    port.name),
-        Subclause("23.2.2.4"));
+    diag.Error(port.loc,
+               std::format("default value on {}port '{}'; defaults are "
+                           "only allowed on input ports",
+                           DirectionBeforePort(port.direction), port.name),
+               Subclause("23.2.2.4"));
   }
   if (is_non_ansi) {
     diag.Error(port.loc,

@@ -1,6 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <format>
+#include <string_view>
+
 #include "fixture_parser.h"
+#include "helpers_reported_error.h"
 #include "parser/ast_type.h"
 
 using namespace delta;
@@ -136,6 +140,17 @@ TEST(InterfaceModport, AHeaderNamesAnInterfaceThatSharesATypedefsName) {
   EXPECT_EQ(port.data_type.kind, DataTypeKind::kNamed);
   EXPECT_EQ(port.data_type.type_name, "bus");
   EXPECT_EQ(port.data_type.modport_name, "mp");
+}
+
+TEST(InterfaceModport, AHeaderPortWithoutItsOwnNameIsReported) {
+  for (std::string_view ports : {"bus.", "bus.mp", "input logic c, bus.mp"}) {
+    auto nameless = Parse(std::format("module m({});\nendmodule\n", ports));
+    EXPECT_TRUE(
+        ReportedError(nameless.diags, "expected ')', got '.'", 1, "23.2.2.2"))
+        << ports;
+  }
+  auto named = Parse("module m(input logic c, bus.mp b);\nendmodule\n");
+  EXPECT_FALSE(named.has_errors);
 }
 
 }  // namespace

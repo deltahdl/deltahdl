@@ -348,4 +348,32 @@ TEST(LexicalConventionParsing, PropertyBodyAttributeIsNoRead) {
   EXPECT_EQ(reads, (std::vector<std::string_view>{"a", "b", "b"}));
 }
 
+TEST(LexicalConventionParsing, PrefixesInANonAnsiBodyStayWithTheirItems) {
+  auto r = Parse(
+      "module m(a, y);\n"
+      "  (* pin = 1 *) input a;\n"
+      "  output y;\n"
+      "  (* keep *) wire w;\n"
+      "  (* hold = 2 *) assign y = w;\n"
+      "  assign w = a;\n"
+      "endmodule\n");
+  ASSERT_NE(r.cu, nullptr);
+  EXPECT_FALSE(r.has_errors);
+  const auto* mod = r.cu->modules[0];
+  ASSERT_EQ(mod->ports.size(), 2u);
+  ASSERT_EQ(mod->ports[0].attrs.size(), 1u);
+  EXPECT_EQ(mod->ports[0].attrs[0].name, "pin");
+  EXPECT_TRUE(mod->ports[1].attrs.empty());
+  ASSERT_EQ(mod->items.size(), 3u);
+  EXPECT_EQ(mod->items[0]->name, "w");
+  ASSERT_EQ(mod->items[0]->attrs.size(), 1u);
+  EXPECT_EQ(mod->items[0]->attrs[0].name, "keep");
+  EXPECT_EQ(mod->items[1]->kind, ModuleItemKind::kContAssign);
+  ASSERT_EQ(mod->items[1]->attrs.size(), 1u);
+  EXPECT_EQ(mod->items[1]->attrs[0].name, "hold");
+  EXPECT_NE(mod->items[1]->attrs[0].value, nullptr);
+  EXPECT_EQ(mod->items[2]->kind, ModuleItemKind::kContAssign);
+  EXPECT_TRUE(mod->items[2]->attrs.empty());
+}
+
 }  // namespace

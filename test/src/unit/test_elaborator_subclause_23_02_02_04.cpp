@@ -1,5 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <format>
+#include <string>
+#include <string_view>
+
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
@@ -118,6 +122,37 @@ TEST(DefaultPortValueElaboration, NonAnsiPortDefaultIsError) {
                             "default value on port 'a'; defaults are only "
                             "allowed with ANSI-style port declarations",
                             1, "23.2.2.4"));
+}
+
+std::string ChildConnectedToABus(std::string_view port) {
+  return std::format(
+      "interface bus;\n"
+      "  logic d;\n"
+      "  modport mp(input d);\n"
+      "endinterface\n"
+      "module child({});\n"
+      "endmodule\n"
+      "module top;\n"
+      "  bus i();\n"
+      "  child u(.b(i));\n"
+      "endmodule\n",
+      port);
+}
+
+TEST(DefaultPortValueElaboration, AnInterfacePortTakesNoDefault) {
+  for (std::string_view port :
+       {"interface b", "interface.mp b", "bus b", "bus.mp b"}) {
+    SCOPED_TRACE(port);
+    ElabFixture plain;
+    EXPECT_TRUE(ElabOk(ChildConnectedToABus(port), plain));
+    ElabFixture defaulted;
+    ElaborateSrc(ChildConnectedToABus(std::format("{} = 1", port)), defaulted,
+                 "top");
+    EXPECT_TRUE(ReportedError(defaulted.diag.Diagnostics(),
+                              "default value on port 'b'; defaults are only "
+                              "allowed on input ports",
+                              5, "23.2.2.4"));
+  }
 }
 
 }  // namespace

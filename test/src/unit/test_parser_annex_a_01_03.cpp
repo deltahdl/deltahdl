@@ -476,6 +476,22 @@ TEST(ModuleParametersAndPorts, NonAnsiEmptyPort) {
   EXPECT_EQ(mod->ports[2].name, "b");
 }
 
+TEST(ModuleParametersAndPorts, NonAnsiEmptyLastPort) {
+  auto r = Parse(
+      "module m (a, );\n"
+      "  input a;\n"
+      "endmodule\n");
+  ASSERT_NE(r.cu, nullptr);
+  EXPECT_FALSE(r.has_errors);
+  auto* mod = r.cu->modules[0];
+  EXPECT_TRUE(mod->is_non_ansi_ports);
+  ASSERT_EQ(mod->ports.size(), 2u);
+  EXPECT_EQ(mod->ports[0].name, "a");
+  EXPECT_EQ(mod->ports[0].direction, Direction::kInput);
+  EXPECT_TRUE(mod->ports[1].name.empty());
+  EXPECT_EQ(mod->ports[1].port_expr, nullptr);
+}
+
 TEST(ModuleParametersAndPorts, PortReferenceRangeSelect) {
   auto r = Parse("module m (a[3:0]); endmodule");
   ASSERT_NE(r.cu, nullptr);
