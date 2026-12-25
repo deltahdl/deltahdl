@@ -369,6 +369,18 @@ TEST(PackageItemsParsing, ErrorAnonymousProgramWithTimeprecisionDecl) {
   ExpectAnonymousProgramExcludes("timeprecision 1ps;");
 }
 
+TEST(PackageItemsParsing, AnAnonymousProgramOfTheUnitExcludesATimeUnit) {
+  for (const char* item : {"timeunit 1ns;", "timeprecision 1ps;"}) {
+    auto r = Parse(std::string("program;\n  ") + item + "\nendprogram\n");
+    EXPECT_TRUE(
+        ReportedError(r.diags, kExcludedItemMessage, 2, kExcludedItemSubclause))
+        << item;
+    EXPECT_EQ(r.diags.size(), 1u) << item;
+    ASSERT_NE(r.cu, nullptr);
+    EXPECT_TRUE(r.cu->cu_items.empty()) << item;
+  }
+}
+
 TEST(PackageItemsParsing, ErrorAnonymousProgramWithExternFunctionPrototype) {
   ExpectAnonymousProgramExcludes("extern function void f();");
 }

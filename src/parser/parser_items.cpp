@@ -142,10 +142,8 @@ void ApplyAssertionLabel(std::vector<ModuleItem*>& items, size_t before,
                          std::string_view label) {
   if (label.empty()) return;
   for (size_t i = before; i < items.size(); ++i) {
-    if (items[i]->name.empty()) items[i]->name = label;
-    if (items[i]->body && items[i]->body->label.empty()) {
-      items[i]->body->label = label;
-    }
+    items[i]->name = label;
+    if (items[i]->body) items[i]->body->label = label;
   }
 }
 

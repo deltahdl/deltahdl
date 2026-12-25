@@ -318,6 +318,23 @@ TEST(DesignBuildingBlockParsing, DistinctTimeprecisionInSameModuleRejected) {
                             "3.14.2.2"));
 }
 
+TEST(DesignBuildingBlockParsing, ARepeatOfAnotherMagnitudeIsRejected) {
+  auto r = Parse(
+      "module m;\n"
+      "  timeunit 1ns;\n"
+      "  timeprecision 1ps;\n"
+      "  logic x;\n"
+      "  timeunit 10ns;\n"
+      "  timeprecision 10ps;\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(
+      r.diags, "timeunit does not match prior declaration", 5, "3.14.2.2"));
+  EXPECT_TRUE(ReportedError(r.diags,
+                            "timeprecision does not match prior declaration", 6,
+                            "3.14.2.2"));
+  EXPECT_EQ(r.diags.size(), 2u);
+}
+
 TEST(DesignBuildingBlockParsing, TimeunitAfterOtherItemsWithoutPriorRejected) {
   auto r = Parse(
       "module m;\n"
