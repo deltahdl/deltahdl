@@ -7,7 +7,6 @@
 #include "simulator/class_event_property.h"
 #include "simulator/eval_class_sync.h"
 #include "simulator/eval_function_args_internal.h"
-#include "simulator/eval_semaphore.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 #include "simulator/statement_assign_internal.h"
@@ -49,12 +48,6 @@ class ScopeOfArgument {
 
 const Expr* WrittenFor(const EventArgument& arg) {
   return arg.actual != nullptr ? arg.actual : arg.formal.default_value;
-}
-
-std::string_view NameOfEvent(const Expr* written, SimContext& ctx) {
-  return StartsAtAClassMember(written, ctx)
-             ? std::string_view{}
-             : ScopedOrBareTargetKey(written, ctx.GetArena());
 }
 
 Variable* EventGivenBy(const Expr* written, SimContext& ctx) {

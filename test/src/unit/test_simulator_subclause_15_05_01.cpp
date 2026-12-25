@@ -578,4 +578,54 @@ TEST(NamedEventSim, AnElementOfAClassesEventArrayWakesItsWaiter) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(NamedEventSim, AnElementOfAnEventArrayOfAnyScopeWakesItsWaiter) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package pk;\n"
+          "  event pa [1:3]; event pm [0:1][3:5]; event pr [2][];\n"
+          "  function void grow(); pr[1] = new[2]; endfunction\n"
+          "  function void wake(int i); -> pa[i]; endfunction\n"
+          "  function void wake_row(); -> pm[1][4]; endfunction\n"
+          "  task hold(); @(pa[1]); $display(\"own %0t\", $time); endtask\n"
+          "endpackage\n"
+          "event ua [0:1];\n"
+          "function void unit_wake(); -> ua[1]; endfunction\n"
+          "module leaf; event ea [1:0]; event em [2][2]; endmodule\n"
+          "module t;\n"
+          "  import pk::*;\n"
+          "  leaf u();\n"
+          "  int far = 9;\n"
+          "  initial hold();\n"
+          "  initial begin @(pa[2]); $display(\"imported %0t\", $time); end\n"
+          "  initial begin @(pk::pa[3]); $display(\"scoped %0t\", $time); end\n"
+          "  initial begin @(pk::pm[1][4]); $display(\"pm %0t\", $time); end\n"
+          "  initial begin #1 @(pk::pr[1][1]); $display(\"pr %0t\", $time); "
+          "end\n"
+          "  initial begin @(ua[1]); $display(\"unit %0t\", $time); end\n"
+          "  initial begin @($unit::ua[0]); $display(\"$unit %0t\", $time); "
+          "end\n"
+          "  initial begin @(u.ea[0]); $display(\"ea %0t\", $time); end\n"
+          "  initial begin @(u.em[1][0]); $display(\"em %0t\", $time); end\n"
+          "  initial begin\n"
+          "    grow();\n"
+          "    #1 -> pa[far]; -> u.ea[far]; -> u.ea[1]; -> u.em[0][1];\n"
+          "    -> pm[0][4]; -> pr[0][1]; -> pr[1][0];\n"
+          "    #1 wake(1);\n"
+          "    #1 -> pa[2];\n"
+          "    #1 wake(3);\n"
+          "    #1 wake_row();\n"
+          "    #1 -> pr[1][1];\n"
+          "    #1 unit_wake();\n"
+          "    #1 -> ua[0];\n"
+          "    #1 -> u.ea[0];\n"
+          "    #1 -> u.em[1][0];\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "own 2\nimported 3\nscoped 4\npm 5\npr 6\nunit 7\n$unit 8\nea 9\n"
+      "em 10\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

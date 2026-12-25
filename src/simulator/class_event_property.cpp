@@ -1,6 +1,7 @@
 #include "simulator/class_event_property.h"
 
 #include <cstdint>
+#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -16,6 +17,7 @@
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_member_path.h"
+#include "simulator/eval_semaphore.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -111,23 +113,27 @@ static std::string EventIndexText(const Logic4Vec& index) {
                          : std::to_string(index.ToUint64());
 }
 
+std::string_view NameOfEvent(const Expr* written, SimContext& ctx) {
+  return StartsAtAClassMember(written, ctx)
+             ? std::string_view{}
+             : ScopedOrBareTargetKey(written, ctx.GetArena());
+}
+
 static bool SelectsOneElement(const Expr* expr) {
   return expr->kind == ExprKind::kSelect && expr->index_end == nullptr;
 }
 
-static bool EventElementKey(const Expr* expr, SimContext& ctx, Arena& arena,
-                            std::string& key, const Expr*& root) {
-  if (expr->kind == ExprKind::kIdentifier) {
-    key = std::string(expr->text);
-    root = expr;
-    return true;
-  }
-  if (!SelectsOneElement(expr) ||
-      !EventElementKey(expr->base, ctx, arena, key, root)) {
-    return false;
-  }
-  key += "[" + EventIndexText(EvalExpr(expr->index, ctx, arena)) + "]";
-  return true;
+static std::string_view EventArrayName(const Expr* select, SimContext& ctx) {
+  const Expr* root = select;
+  while (SelectsOneElement(root)) root = root->base;
+  return NameOfEvent(root, ctx);
+}
+
+static std::string EventIndices(const Expr* select, SimContext& ctx,
+                                Arena& arena) {
+  if (select->kind != ExprKind::kSelect) return {};
+  return std::format("{}[{}]", EventIndices(select->base, ctx, arena),
+                     EventIndexText(EvalExpr(select->index, ctx, arena)));
 }
 
 static Variable* QueueEventElement(const QueueObject& q, const Expr* select,
@@ -174,19 +180,12 @@ Variable* EventArrayElement(const Expr* expr, SimContext& ctx, Arena& arena) {
     return QueueEventElement(*q, expr, ctx, arena);
   }
   if (const auto kHeld = PropertyArrayEvent(expr, ctx, arena)) return *kHeld;
-  std::string key;
-  const Expr* root = nullptr;
-  if (!EventElementKey(expr, ctx, arena, key, root)) return nullptr;
-  Variable* base = ctx.FindVariable(root->text);
+  const std::string_view kArray = EventArrayName(expr, ctx);
+  const Variable* base = ctx.FindVariable(kArray);
   if (base == nullptr || !base->is_event) return nullptr;
-  bool one_index = expr->base == root;
-  if (const QueueObject* q = ctx.FindQueue(root->text)) {
-    return one_index ? QueueEventElement(*q, expr, ctx, arena) : nullptr;
-  }
-  if (Variable* elem = ctx.FindVariable(key)) {
-    return elem->is_event ? elem : nullptr;
-  }
-  if (!one_index || ctx.FindAssocArray(root->text) == nullptr) return nullptr;
+  std::string key = std::string(kArray) + EventIndices(expr, ctx, arena);
+  if (Variable* elem = ctx.FindVariable(key)) return elem;
+  if (ctx.FindAssocArray(kArray) == nullptr) return nullptr;
   return NewAssocEventElement(std::move(key), ctx, arena);
 }
 

@@ -12,6 +12,8 @@ class Arena;
 
 Variable* ClassEventVariable(const Expr* expr, SimContext& ctx, Arena& arena);
 
+std::string_view NameOfEvent(const Expr* written, SimContext& ctx);
+
 Variable* EventArrayElement(const Expr* expr, SimContext& ctx, Arena& arena);
 
 Variable* ContainedEventVariable(const Expr* expr, SimContext& ctx,

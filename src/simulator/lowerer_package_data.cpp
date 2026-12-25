@@ -291,6 +291,7 @@ static std::optional<RtlirVariable> PackageArrayShape(const ModuleItem* item,
   var.is_signed = DeclaredTypeIsSigned(type, ctx);
   var.is_string = DeclaredTypeIsString(type, ctx);
   var.is_real = DeclaredTypeIsReal(type, ctx);
+  var.is_event = type.kind == DataTypeKind::kEvent;
   var.init_expr = init;
   var.dtype = &type;
   var.elem_type_kind = type.kind;
