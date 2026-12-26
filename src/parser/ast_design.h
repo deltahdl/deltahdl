@@ -151,7 +151,7 @@ struct CompilationUnit {
   bool DeclaresNothing() const {
     return modules.empty() && programs.empty() && packages.empty() &&
            cu_items.empty() && classes.empty() && interfaces.empty() &&
-           checkers.empty();
+           checkers.empty() && udps.empty();
   }
 
   std::vector<ScopePrefix> scope_prefixes;

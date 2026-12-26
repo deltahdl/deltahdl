@@ -155,7 +155,8 @@ TEST(ExternalConstraintBlocksRun, ABlockInAProgramCompletesItsClass) {
       "    repeat (16) if (c.randomize() && c.x == 12) twelves++;\n"
       "    $display(\"%0d\", twelves);\n"
       "  end\n"
-      "endprogram\n";
+      "endprogram\n"
+      "module tb; t u(); endmodule\n";
   SimFixture f;
   EXPECT_EQ(RunCapture(src, f), "16\n");
 }

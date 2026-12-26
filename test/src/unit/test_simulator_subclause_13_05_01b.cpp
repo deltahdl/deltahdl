@@ -365,7 +365,8 @@ TEST(PassByValueSim, AProgramFunctionFormalIsACopy) {
                        "    x = 4;\n"
                        "    $display(\"%0d %0d\", bump(x), x);\n"
                        "  end\n"
-                       "endprogram\n",
+                       "endprogram\n"
+                       "module tb; pg u(); endmodule\n",
                        f),
             "12 4\n");
   EXPECT_FALSE(f.diag.HasErrors());

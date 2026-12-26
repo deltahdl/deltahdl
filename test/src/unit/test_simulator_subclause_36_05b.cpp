@@ -224,7 +224,8 @@ TEST_F(SystemTaskPlaces, AnExpressionInAProgramRefusesTheTask) {
       "program m;\n"
       "  int r;\n"
       "  initial r = $t;\n"
-      "endprogram\n");
+      "endprogram\n"
+      "module tb; m u(); endmodule\n");
 }
 
 TEST_F(SystemTaskPlaces, AnExpressionInAnInterfaceRefusesTheTask) {

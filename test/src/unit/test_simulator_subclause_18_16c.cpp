@@ -159,7 +159,8 @@ TEST(RandcaseCases, ARandcaseInAProgramSelects) {
                        kPick +
                        "    $display(\"%0d\", x);\n"
                        "  end\n"
-                       "endprogram\n"),
+                       "endprogram\n"
+                       "module tb; p u(); endmodule\n"),
             "2\n");
 }
 

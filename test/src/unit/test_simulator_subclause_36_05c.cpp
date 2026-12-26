@@ -189,11 +189,7 @@ TEST_F(SystemFunctionPlaces, AClassMethodUsesTheReturnedValue) {
 }
 
 TEST_F(SystemFunctionPlaces, AProgramUsesTheReturnedValue) {
-  EXPECT_EQ(ROf("program m;\n"
-                "  int r;\n"
-                "  initial r = $f();\n"
-                "endprogram\n"),
-            37U);
+  EXPECT_EQ(ROf(Module("  program p; initial r = $f(); endprogram\n")), 37U);
 }
 
 TEST_F(SystemFunctionPlaces, AnInterfaceUsesTheReturnedValue) {

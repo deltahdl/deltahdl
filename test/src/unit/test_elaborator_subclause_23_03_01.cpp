@@ -92,6 +92,25 @@ TEST(TopLevelModules, DesignWithNoTopLevelModuleIsError) {
                             "23.3.1"));
 }
 
+TEST(TopLevelModules, ATopLevelProgramDoesNotHideThatNoModuleIsTopLevel) {
+  ElabFixture f;
+  EXPECT_EQ(ElaborateWithPreprocessor("module a; b u(); endmodule\n"
+                                      "module b; a u(); endmodule\n"
+                                      "program p; endprogram\n",
+                                      f, "", true),
+            nullptr);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "design contains no top-level module", 0,
+                            "23.3.1"));
+  ElabFixture beside;
+  auto* design = ElaborateWithPreprocessor(
+      "module a; endmodule\nprogram p; endprogram\n", beside, "", true);
+  ASSERT_NE(design, nullptr);
+  EXPECT_TRUE(HasTopNamed(design, "a"));
+  EXPECT_TRUE(HasTopNamed(design, "p"));
+  EXPECT_FALSE(beside.diag.HasErrors());
+}
+
 TEST(TopLevelModules, NoTopLevelModuleReportStandsAtNoPosition) {
   ElabFixture f;
   ElaborateWithPreprocessor(

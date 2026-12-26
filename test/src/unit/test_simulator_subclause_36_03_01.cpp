@@ -158,7 +158,8 @@ TEST_F(DefiningSystfNames, ARegisteredNameIsReachedFromInsideAClassMethod) {
 TEST_F(DefiningSystfNames, ARegisteredNameIsReachedFromInsideAProgram) {
   EXPECT_EQ(RegisteredTaskCallsFrom("program t;\n"
                                     "  initial $my_task;\n"
-                                    "endprogram\n"),
+                                    "endprogram\n"
+                                    "module tb; t u(); endmodule\n"),
             1);
 }
 

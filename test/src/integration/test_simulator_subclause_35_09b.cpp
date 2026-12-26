@@ -168,15 +168,14 @@ TEST(DpiDisableFromADesign, ADisableOutsideTheCallChainLeavesTheImportAlone) {
 TEST(DpiDisableFromADesign, ADisabledChainInAProgramDisablesTheImport) {
   ResetC(1, false);
   SimFixture f;
-  RunLong(std::string("program top;\n") + kLongExport +
-              "  int t;\n"
+  RunLong(std::string("module top;\n  int t;\n  program p;\n") + kLongExport +
               "  initial begin\n"
               "    fork begin : blk c_disabled(); end join_none\n"
               "    #5 disable blk;\n"
               "    t = $time;\n"
               "    #10;\n"
               "  end\n"
-              "endprogram\n",
+              "  endprogram\nendmodule\n",
           f, "subclause_35_09_disable_in_a_program");
   EXPECT_EQ(g_return, 1);
   EXPECT_EQ(g_state, 1);

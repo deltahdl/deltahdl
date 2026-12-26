@@ -432,9 +432,13 @@ const CallingContext kInClassMethod = {
     "d.overall()",
     "endmodule\n"};
 
-const CallingContext kInProgram = {"program t;\n",          "",
-                                   "$set_coverage_db_name", "$load_coverage_db",
-                                   "$get_coverage()",       "endprogram\n"};
+const CallingContext kInProgram = {"program t;\n",
+                                   "",
+                                   "$set_coverage_db_name",
+                                   "$load_coverage_db",
+                                   "$get_coverage()",
+                                   "endprogram\n"
+                                   "module tb; t u(); endmodule\n"};
 
 std::string ContextRun(const CallingContext& ctx, const std::string& body) {
   return std::string(ctx.open) +

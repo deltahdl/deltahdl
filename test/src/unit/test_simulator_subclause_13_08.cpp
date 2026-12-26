@@ -656,7 +656,8 @@ TEST(ParameterizedSubroutineSim, AParameterizedSubroutineIsCalledInAProgram) {
                        "endfunction\n"
                        "  endclass\n"
                        "  initial $display(\"%0d\", C#(11)::scale(3));\n"
-                       "endprogram\n",
+                       "endprogram\n"
+                       "module tb; q u(); endmodule\n",
                        f),
             "33\n");
   EXPECT_FALSE(f.diag.HasErrors());

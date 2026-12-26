@@ -124,7 +124,8 @@ TEST(SemaphorePrototypeRun, AProgramsSemaphoreHoldsItsKeys) {
                        "    $write(\"%0d\", q.try_get());\n"
                        "    $write(\"%0d\", s.try_get(2));\n"
                        "  end\n"
-                       "endprogram\n",
+                       "endprogram\n"
+                       "module tb; t u(); endmodule\n",
                        f),
             "011");
 }

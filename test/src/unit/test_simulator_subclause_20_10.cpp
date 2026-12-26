@@ -365,11 +365,13 @@ constexpr std::pair<const char*, const char*> kFatalPlaces[] = {
      "  initial #5 after = 1;\n"
      "endmodule\n"},
     {"a program",
-     "program t;\n"
+     "module t;\n"
      "  int after;\n"
+     "  program p;\n"
      "  initial $fatal(0, \"f\");\n"
      "  initial #5 after = 1;\n"
-     "endprogram\n"}};
+     "  endprogram\n"
+     "endmodule\n"}};
 
 TEST(SeveritySystemTaskSim, AFatalReachedFromEveryPlaceEndsTheRunWithAnError) {
   for (const auto& [kWhere, kSrc] : kFatalPlaces) {
@@ -438,13 +440,15 @@ constexpr std::pair<const char*, const char*> kWarningPlaces[] = {
      "  end\n"
      "endmodule\n"},
     {"a program",
-     "program t;\n"
+     "module t;\n"
      "  int after;\n"
+     "  program p;\n"
      "  initial begin\n"
      "    $warning(\"w\");\n"
      "    after = 1;\n"
      "  end\n"
-     "endprogram\n"}};
+     "  endprogram\n"
+     "endmodule\n"}};
 
 TEST(SeveritySystemTaskSim,
      AWarningFromEveryPlaceLetsTheRunContinueWithoutAnError) {
@@ -494,13 +498,15 @@ constexpr std::pair<const char*, const char*> kErrorPlaces[] = {
      "  end\n"
      "endmodule\n"},
     {"a program",
-     "program t;\n"
+     "module t;\n"
      "  int after;\n"
+     "  program p;\n"
      "  initial begin\n"
      "    $error(\"e\");\n"
      "    after = 1;\n"
      "  end\n"
-     "endprogram\n"},
+     "  endprogram\n"
+     "endmodule\n"},
     {"a final procedure",
      "module t;\n"
      "  int after;\n"

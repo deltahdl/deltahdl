@@ -120,16 +120,18 @@ TEST_F(ClassVarsAndObjectsOfARun,
 }
 
 TEST_F(ClassVarsAndObjectsOfARun, AProgramClassVarReportsItsObjectsId) {
-  Run("program pg; class G; endclass G gv = new; G gn; endprogram\n");
-  ExpectReportsItsObjectsId(By("pg.gv"), "pg.gv");
-  ExpectReportsNoObject(By("pg.gn"), "pg.gn");
+  Run("program pg; class G; endclass G gv = new; G gn; endprogram\n"
+      "module tb; pg u(); endmodule\n");
+  ExpectReportsItsObjectsId(By("tb.u.gv"), "pg.gv");
+  ExpectReportsNoObject(By("tb.u.gn"), "pg.gn");
 }
 
 TEST_F(ClassVarsAndObjectsOfARun, AProgramClassVarReachesItsDeclaredTypespec) {
-  Run("program pg; class G; endclass G gv = new; G gn; endprogram\n");
-  vpiHandle defn = Named(vpiClassDefn, By("pg"), "G");
-  ExpectDeclaredWith(By("pg.gv"), defn, "pg.gv");
-  ExpectDeclaredWith(By("pg.gn"), defn, "pg.gn");
+  Run("program pg; class G; endclass G gv = new; G gn; endprogram\n"
+      "module tb; pg u(); endmodule\n");
+  vpiHandle defn = Named(vpiClassDefn, By("tb.u"), "G");
+  ExpectDeclaredWith(By("tb.u.gv"), defn, "pg.gv");
+  ExpectDeclaredWith(By("tb.u.gn"), defn, "pg.gn");
 }
 
 TEST_F(ClassVarsAndObjectsOfARun,

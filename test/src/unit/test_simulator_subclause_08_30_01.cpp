@@ -361,7 +361,8 @@ TEST(ClassSim,
       "endfunction endclass\n"
       "  weak_reference #(int) w = new(6);\n"
       "  initial $display(\"%0d\", w.v);\n"
-      "endprogram\n",
+      "endprogram\n"
+      "module tb; prg u(); endmodule\n",
       f);
   EXPECT_FALSE(f.diag.HasErrors());
   EXPECT_EQ(out, "6\n");

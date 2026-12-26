@@ -598,7 +598,8 @@ std::string ValuesIn(std::string_view place) {
            "\nendinterface\nmodule m;\ni u();\nendmodule\n";
   }
   if (place == "program")
-    return "program p;\n" + kD + "\ninitial " + kP + "\nendprogram\n";
+    return "program p;\n" + kD + "\ninitial " + kP +
+           "\nendprogram\nmodule m;\np u();\nendmodule\n";
   if (place == "package") {
     return "package q;\n" + kD +
            "\nendpackage\nmodule m;\nimport q::*;\ninitial " + kP +

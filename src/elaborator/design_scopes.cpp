@@ -1,5 +1,6 @@
 #include "elaborator/design_scopes.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -140,6 +141,12 @@ DesignScopeKind DefinitionKind(const RtlirModule& mod) {
   if (mod.is_program) return DesignScopeKind::kProgram;
   if (mod.is_checker) return DesignScopeKind::kChecker;
   return DesignScopeKind::kModule;
+}
+
+bool HoldsATopLevelModule(const RtlirDesign& design) {
+  return std::ranges::any_of(design.top_modules, [](const RtlirModule* top) {
+    return DefinitionKind(*top) == DesignScopeKind::kModule;
+  });
 }
 
 bool IsModuleTaskFunctionOrNamedBlock(DesignScopeKind kind) {

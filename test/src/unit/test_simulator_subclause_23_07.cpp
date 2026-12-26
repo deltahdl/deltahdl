@@ -365,7 +365,8 @@ TEST(DottedNameResolution, AProgramsStructMemberSelect) {
   SimFixture f;
   EXPECT_EQ(RunCapture("program t;\n  typedef struct { int a; } st;\n"
                        "  st s;\n  initial begin\n    s.a = 7;\n"
-                       "    $display(\"%0d\", s.a);\n  end\nendprogram\n",
+                       "    $display(\"%0d\", s.a);\n  end\nendprogram\n"
+                       "module tb; t u(); endmodule\n",
                        f),
             "7\n");
 }

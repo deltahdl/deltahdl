@@ -100,7 +100,8 @@ TEST(DisableOutermostScopeLive, AnotherProgramProcessFlushesAProgramProcedure) {
                      "    @(never);\n"
                      "  end\n"
                      "  initial begin wait (started); disable pp; end\n"
-                     "endprogram\n"),
+                     "endprogram\n"
+                     "module tb; pg u(); endmodule\n"),
             "");
 }
 
@@ -165,7 +166,8 @@ TEST(DisableOutermostScopeLive, DISABLED_AProgramProcedureSelfDisableFlushes) {
                      "    assert #0 (0) else say(\"pp\");\n"
                      "    disable pp;\n"
                      "  end\n"
-                     "endprogram\n"),
+                     "endprogram\n"
+                     "module tb; pg u(); endmodule\n"),
             "");
 }
 

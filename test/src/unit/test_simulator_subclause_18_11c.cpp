@@ -199,7 +199,8 @@ TEST(InlineRandomControlCases, ACallInAProgramDrawsTheNamedVariable) {
                        "    ok = o.randomize(x);\n"
                        "    $display(\"%0d %0d %0d\", ok, o.x, o.y);\n"
                        "  end\n"
-                       "endprogram\n"),
+                       "endprogram\n"
+                       "module tb; p u(); endmodule\n"),
             "1 9 4\n");
 }
 

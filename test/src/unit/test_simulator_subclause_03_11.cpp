@@ -128,14 +128,15 @@ TEST(ImplicitTopLevelInstances, UninstantiatedCheckerIsNoTopAndNeverRuns) {
 TEST(ImplicitTopLevelInstances, TwoUninstantiatedProgramsAreTwoTops) {
   SimFixture f;
   auto run = RunAllTops(
+      "module m; endmodule\n"
       "program p1; initial $display(\"p1\"); endprogram\n"
       "program p2; initial $display(\"p2\"); endprogram\n",
       f);
   EXPECT_FALSE(f.has_errors);
   ASSERT_NE(run.design, nullptr);
-  ASSERT_EQ(run.design->top_modules.size(), 2u);
-  EXPECT_EQ(run.design->top_modules[0]->name, "p1");
-  EXPECT_EQ(run.design->top_modules[1]->name, "p2");
+  ASSERT_EQ(run.design->top_modules.size(), 3u);
+  EXPECT_EQ(run.design->top_modules[1]->name, "p1");
+  EXPECT_EQ(run.design->top_modules[2]->name, "p2");
   EXPECT_TRUE(run.out == "p1\np2\n" || run.out == "p2\np1\n") << run.out;
 }
 

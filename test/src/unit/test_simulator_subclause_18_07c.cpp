@@ -248,7 +248,8 @@ TEST(InlineConstraintCases, ACallInAProgramInitialBlock) {
                        "    void'(c.randomize() with { x == 12; });\n"
                        "    $display(\"%0d\", c.x);\n"
                        "  end\n"
-                       "endprogram\n"),
+                       "endprogram\n"
+                       "module tb; p u(); endmodule\n"),
             "12\n");
 }
 

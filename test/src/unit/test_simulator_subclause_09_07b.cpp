@@ -328,7 +328,8 @@ TEST(FineGrainProcessControlRun,
                        "    $display(\"r=%0d\", r);\n"
                        "  end\n"
                        "  initial begin #1; h.resume(); r <= 1; end\n"
-                       "endprogram\n",
+                       "endprogram\n"
+                       "module tb; p u(); endmodule\n",
                        f),
             "r=0\n");
 }

@@ -232,7 +232,8 @@ TEST(OptionalLogSim, LogAndNologWorkWhereverTheyRun) {
       "    $log;\n"
       "    $display(\"c\");\n"
       "  end\n"
-      "endprogram\n",
+      "endprogram\n"
+      "module tb; p u(); endmodule\n",
   };
   for (const char* src : kPlacements) {
     SimFixture f;

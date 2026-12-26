@@ -120,7 +120,8 @@ TEST(MailboxPrototypeRun, AProgramsMailboxPassesItsMessages) {
                      "    mb.get(v);\n"
                      "    $write(\" %0d\", v);\n"
                      "  end\n"
-                     "endprogram\n"),
+                     "endprogram\n"
+                     "module tb; t u(); endmodule\n"),
             "0 8");
 }
 

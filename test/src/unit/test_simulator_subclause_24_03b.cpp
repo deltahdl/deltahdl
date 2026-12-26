@@ -319,6 +319,7 @@ TEST(ProgramContents, EachOfSeveralFinalsInATopLevelProgramRunsOnce) {
   SimFixture f;
   std::string out =
       RunCaptureThroughFinals(ElaborateSrcAllTops,
+                              "module m; endmodule\n"
                               "program p;\n"
                               "  initial #1;\n"
                               "  final $display(\"f1 %0t\", $time);\n"
@@ -353,7 +354,8 @@ TEST(ProgramContents, AProgramsOwnFunctionIsCalledFromItsInitial) {
                                     "    r = sq(7);\n"
                                     "    $display(\"%0d\", r);\n"
                                     "  end\n"
-                                    "endprogram\n",
+                                    "endprogram\n"
+                                    "module tb; p u(); endmodule\n",
                                     f),
             "49\n");
 }

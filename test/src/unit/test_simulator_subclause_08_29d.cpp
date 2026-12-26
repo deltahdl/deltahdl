@@ -20,7 +20,8 @@ TEST(ClassGcSim, ObjectHeldInAProgramPackageOrUnitVariableSurvives) {
         "    #10 $display(\"%0d\", h.x);\n"
         "  end\n"
         "  initial repeat (5) begin #1 repeat (50) z = new; end\n"
-        "endprogram\n",
+        "endprogram\n"
+        "module m; p u(); endmodule\n",
         f);
     EXPECT_FALSE(f.diag.HasErrors());
     EXPECT_EQ(out, "7\n");

@@ -110,7 +110,8 @@ TEST(ProgramConstructSim, ProgramInitialTerminatesDescendantThreads) {
 
 TEST(ProgramConstructSim, ATopLevelProgramsInitialRunsItsTask) {
   SimFixture f;
-  auto* design = ElaborateSrc(
+  auto* design = ElaborateSrcAllTops(
+      "module m; endmodule\n"
       "program p;\n"
       "  int at;\n"
       "  task pw(int d); #d; at = d * 100 + $time; endtask\n"
@@ -119,7 +120,7 @@ TEST(ProgramConstructSim, ATopLevelProgramsInitialRunsItsTask) {
       f);
   ASSERT_NE(design, nullptr);
   LowerAndRun(design, f);
-  auto* at = f.ctx.FindVariable("at");
+  auto* at = f.ctx.FindVariable("p.at");
   ASSERT_NE(at, nullptr);
   EXPECT_EQ(at->value.ToUint64(), 505u);
 }

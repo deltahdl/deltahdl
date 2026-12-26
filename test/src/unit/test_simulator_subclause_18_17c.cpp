@@ -51,7 +51,8 @@ TEST(RandsequenceCases, AStatementInAProgramGeneratesItsSequence) {
                        kSequence +
                        "    $display(\"%s\", s);\n"
                        "  end\n"
-                       "endprogram\n"),
+                       "endprogram\n"
+                       "module tb; pg u(); endmodule\n"),
             "fs\n");
 }
 

@@ -331,10 +331,10 @@ TEST(OptionalCountDriversSim, CallInEveryProceduralPlaceReturnsTheSame) {
       "  assign w = a;\n  assign w = b;\n"
       "  initial begin\n    a = 1; b = 0;\n  end\n"
       "  final n = $countdrivers(w);\nendmodule\n",
-      "program t;\n  wire w;\n  logic a, b;\n  integer n;\n"
+      "module t;\n  integer n;\n  program p;\n  wire w;\n  logic a, b;\n"
       "  assign w = a;\n  assign w = b;\n"
       "  initial begin\n    a = 1; b = 0;\n    #1 n = $countdrivers(w);\n"
-      "  end\nendprogram\n",
+      "  end\n  endprogram\nendmodule\n",
       "interface ifc;\n  wire w;\n  logic a, b;\n  integer n;\n"
       "  assign w = a;\n  assign w = b;\n"
       "  initial begin\n    a = 1; b = 0;\n    #1 n = $countdrivers(w);\n"

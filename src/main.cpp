@@ -30,6 +30,7 @@
 #include "elaborator/command_line_bind.h"
 #include "elaborator/compilation_unit_set.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/design_scopes.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/separate_compilation_bind.h"
@@ -260,7 +261,7 @@ int RunSynthesis(const delta::CliOptions& opts,
                  delta::DiagEngine& diag, delta::Arena& arena) {
   auto [design, failed] = ElaborateDesign(opts, lib_map, units, diag, arena);
   if (failed) return 1;
-  if (design == nullptr || design->top_modules.empty()) {
+  if (design == nullptr || !delta::HoldsATopLevelModule(*design)) {
     std::cerr << "error: design has no top-level module to synthesize\n";
     return 1;
   }

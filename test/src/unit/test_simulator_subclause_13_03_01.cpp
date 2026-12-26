@@ -259,7 +259,8 @@ TEST(TaskLifetimeSim, AProgramTaskIsStaticUnlessTheProgramIsAutomatic) {
                      "    #2 ta(a); ta(b); ts(e); ts(g);\n"
                      "    $display(\"%0d %0d %0d %0d\", a, b, e, g);\n"
                      "  end\n"
-                     "endprogram\n",
+                     "endprogram\n"
+                     "module tb; p u(); q v(); endmodule\n",
                  f),
       "1 2\n1 1 1 2\n");
   EXPECT_EQ(WarningCount(f.diag), 0u);

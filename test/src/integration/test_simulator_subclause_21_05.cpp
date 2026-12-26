@@ -676,7 +676,8 @@ TEST(WritememSim, AProgramBlockDumpsItsArray) {
           path +
           "\", mem);\n"
           "  end\n"
-          "endprogram\n",
+          "endprogram\n"
+          "module tb; pr u(); endmodule\n",
       f);
   EXPECT_EQ(SlurpFile(path), "00111100\n01001101\n");
   std::remove(path.c_str());

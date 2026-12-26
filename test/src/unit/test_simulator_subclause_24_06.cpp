@@ -29,7 +29,8 @@ TEST(AnonymousProgramSim,
      ATopLevelProgramUsesAnAnonymousProgramFunctionsValue) {
   SimFixture f;
   EXPECT_EQ(
-      RunCaptureAllTops("program;\n"
+      RunCaptureAllTops("module m; endmodule\n"
+                        "program;\n"
                         "  function int f(int x); return x * 3; endfunction\n"
                         "endprogram\n"
                         "program p;\n"
@@ -51,7 +52,8 @@ TEST(AnonymousProgramSim,
                 "program p;\n"
                 "  import pkg::*;\n"
                 "  initial $display(\"%0d %0d\", f(1), pkg::f(2));\n"
-                "endprogram\n",
+                "endprogram\n"
+                "module tb; p u(); endmodule\n",
                 f),
             "101 102\n");
 }
@@ -60,6 +62,7 @@ TEST(AnonymousProgramSim,
      DISABLED_ATopLevelProgramsClassExtendsAnAnonymousProgramClass) {
   SimFixture f;
   EXPECT_EQ(RunCaptureAllTops(
+                "module m; endmodule\n"
                 "program;\n"
                 "  class B;\n"
                 "    virtual function int v(); return 4; endfunction\n"
@@ -112,7 +115,8 @@ TEST(AnonymousProgramSim,
                 "  endclass\n"
                 "  C c;\n"
                 "  initial begin c = new; $display(\"%0d\", c.g()); end\n"
-                "endprogram\n",
+                "endprogram\n"
+                "module tb; p u(); endmodule\n",
                 f),
             "6\n");
 }

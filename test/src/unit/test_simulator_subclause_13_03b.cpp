@@ -295,7 +295,8 @@ TEST(TaskSim, AProgramTaskReturnsAfterItsEdgeOrWait) {
                             "    $display(\"%0d %0d\", x, y);\n"
                             "  end\n"
                             "  initial begin #5 clk = 1; #7 go = 1; end\n"
-                            "endprogram\n"),
+                            "endprogram\n"
+                            "module tb; p u(); endmodule\n"),
             "5 12\n");
 }
 

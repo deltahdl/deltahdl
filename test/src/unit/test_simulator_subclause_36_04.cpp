@@ -444,7 +444,8 @@ TEST_F(SystfCallArguments, AProgramsTaskCallReachesItsArguments) {
       "program top;\n"
       "  int bus;\n"
       "  initial begin bus = 45; $get_vector(\"p.pat\", bus); end\n"
-      "endprogram\n");
+      "endprogram\n"
+      "module tb; top u(); endmodule\n");
 }
 
 TEST_F(SystfCallArguments, AnInterfacesTaskCallReachesItsArguments) {

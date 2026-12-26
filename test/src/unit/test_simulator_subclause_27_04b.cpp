@@ -452,7 +452,8 @@ TEST(LoopIndexLocalparamSim, ItExistsInAProgramsLoopBlock) {
                        "  end\n"
                        "  initial #1 $display(\"%0d %0d %0d\", out[0], "
                        "out[1], out[2]);\n"
-                       "endprogram\n",
+                       "endprogram\n"
+                       "module tb; t u(); endmodule\n",
                        f),
             "40 41 42\n");
 }

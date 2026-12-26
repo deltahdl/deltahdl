@@ -729,7 +729,8 @@ std::string TypelessRealParamsIn(std::string_view place) {
         kBody);
   }
   if (place == "program") {
-    return std::format("program t;\n{}endprogram\n", kBody);
+    return std::format(
+        "program p;\n{}endprogram\nmodule t;\n  p u();\nendmodule\n", kBody);
   }
   if (place == "generate block") {
     return std::format("module t;\n  if (1) begin : g\n{}  end\nendmodule\n",

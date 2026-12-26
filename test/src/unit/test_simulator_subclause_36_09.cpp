@@ -185,7 +185,8 @@ TEST_F(PliMechanism, ANameInAProgramIsCompiledThenCalled) {
       "program t;\n"
       "  int r;\n"
       "  initial r = $probe();\n"
-      "endprogram\n");
+      "endprogram\n"
+      "module tb; t u(); endmodule\n");
 }
 
 TEST_F(PliMechanism, ANameInAnInterfaceIsCompiledThenCalled) {

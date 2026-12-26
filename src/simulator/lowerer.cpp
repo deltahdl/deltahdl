@@ -10,6 +10,7 @@
 
 #include "common/arena.h"
 #include "common/diagnostic.h"
+#include "common/source_loc.h"
 #include "common/types.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/design_scope_record.h"
@@ -612,6 +613,12 @@ static void SpellNamesByTheirScope(const RtlirDesign& design, Arena& arena) {
 void Lowerer::Lower(const RtlirDesign* design) {
   if (!design) return;
   if (design->simulation_blocked) return;
+  if (!HoldsATopLevelModule(*design)) {
+    ctx_.GetDiag().Error(SourceLoc::None(),
+                         "design contains no top-level module",
+                         Subclause("23.3.1"));
+    return;
+  }
   design_ = design;
   param_classes_ = ClassesByName(design->cu_class_decls);
   param_class_guard_.emplace(&param_classes_);

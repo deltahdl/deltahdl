@@ -78,7 +78,8 @@ TEST(ScopeRandomizeCases, AProgramInitialBlockDrawsAProgramVariable) {
                        "    ok = std::randomize(pv) with { pv == 34; };\n"
                        "    $display(\"%0d %0d\", ok, pv);\n"
                        "  end\n"
-                       "endprogram\n"),
+                       "endprogram\n"
+                       "module tb; p u(); endmodule\n"),
             "1 34\n");
 }
 

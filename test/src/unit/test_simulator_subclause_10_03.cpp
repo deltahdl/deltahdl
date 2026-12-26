@@ -108,7 +108,8 @@ TEST(ContinuousAssignSim, ProgramContinuousAssignmentsDriveANetAndAVariable) {
                        "    a = 0;\n"
                        "    #1 $display(\"%b %b\", w, v);\n"
                        "  end\n"
-                       "endprogram\n",
+                       "endprogram\n"
+                       "module tb; p u(); endmodule\n",
                        f),
             "1 0\n0 1\n");
   EXPECT_FALSE(f.diag.HasErrors());

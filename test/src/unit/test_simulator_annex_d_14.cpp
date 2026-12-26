@@ -242,9 +242,9 @@ TEST(OptionalSreadmemSim, ACallLoadsWhereverItRuns) {
       "module t;\n  c o;\n  initial begin\n    o = new;\n    o.ld();\n"
       "  end\n"
       "endmodule\n",
-      "program t;\n  reg [7:0] mem [0:3];\n  initial begin\n    CALL;\n"
+      "program p;\n  reg [7:0] mem [0:3];\n  initial begin\n    CALL;\n"
       "    $display(\"%h %h\", mem[0], mem[1]);\n"
-      "  end\nendprogram\n",
+      "  end\nendprogram\nmodule t;\n  p u();\nendmodule\n",
   };
   struct PlacedCall {
     const char* call;

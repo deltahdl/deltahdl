@@ -446,7 +446,8 @@ TEST(FunctionReturnSim,
        "6\n"},
       {"parameter int F = 100;\nprogram q;\n  function int F(int x);\n"
        "    F = x + 1;\n  endfunction\n"
-       "  initial $display(\"%0d\", F(5));\nendprogram\n",
+       "  initial $display(\"%0d\", F(5));\nendprogram\n"
+       "module t;\n  q u();\nendmodule\n",
        "6\n"},
       {"package pk;\n  parameter int F = 100;\nendpackage\npackage q;\n"
        "  import pk::*;\n  function int F(int x);\n    F = x + 1;\n"

@@ -11,6 +11,8 @@ namespace delta {
 
 DesignScopeKind DefinitionKind(const RtlirModule& mod);
 
+bool HoldsATopLevelModule(const RtlirDesign& design);
+
 std::string GenerateBlockPath(std::string path, const HierPath& steps);
 
 std::vector<DesignScope> DesignScopes(const RtlirDesign* design);

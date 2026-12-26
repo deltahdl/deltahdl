@@ -171,10 +171,12 @@ TEST_F(PliApplicationDesignAccess, ACallInAClassMethodReadsAndWrites) {
 
 TEST_F(PliApplicationDesignAccess, ACallInAProgramReadsAndWrites) {
   ExpectTheProbeReadsSevenAndWritesFortyTwo(
-      "program t;\n"
+      "module t;\n"
       "  int r, after;\n"
-      "  initial begin r = 7; $probe; after = r; end\n"
-      "endprogram\n");
+      "  program p;\n"
+      "    initial begin r = 7; $probe; after = r; end\n"
+      "  endprogram\n"
+      "endmodule\n");
 }
 
 int g_compiles = 0;

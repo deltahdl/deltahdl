@@ -1,7 +1,16 @@
 #include <gtest/gtest.h>
 
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "elaborator/elaborator.h"
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "helpers_scheduler.h"
+#include "lexer/lexer.h"
+#include "parser/ast_design.h"
+#include "parser/parser.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
 
@@ -19,6 +28,90 @@ TEST(TopLevelModules, TopLevelModuleSimulates) {
       f, "x");
   ASSERT_NE(v, nullptr);
   EXPECT_EQ(v->value.ToUint64(), 42u);
+}
+
+bool ReportsNoTopLevelModule(const SimFixture& f) {
+  return ReportedError(f.diag.Diagnostics(),
+                       "design contains no top-level module", 0, "23.3.1");
+}
+
+TEST(TopLevelModules, ASourceWithoutAModuleIsReportedWhenItIsRun) {
+  for (const char* src :
+       {"typedef int word_t;\n", "package p; int x = 3; endpackage\n",
+        "class C; int x; endclass\n", "interface i; endinterface\n",
+        "checker c; endchecker\n",
+        "function int f(); return 1; endfunction\nint u = f();\n",
+        ("primitive u(output o, input a);\n"
+         "  table 0 : 1; 1 : 0; endtable\n"
+         "endprimitive\n")}) {
+    SimFixture f;
+    auto* design = ElaborateSrcAllTops(src, f);
+    ASSERT_NE(design, nullptr) << src;
+    LowerAndRun(design, f);
+    EXPECT_TRUE(ReportsNoTopLevelModule(f)) << src;
+    EXPECT_EQ(f.diag.ErrorCount(), 1U) << src;
+  }
+}
+
+TEST(TopLevelModules, ATopLevelProgramIsNoTopLevelModule) {
+  const std::string kProgram =
+      "program p; initial $display(\"p\"); endprogram\n";
+  for (const char* rest :
+       {"", "interface i; endinterface\npackage k; endpackage\n",
+        "module a; b u(); endmodule\nmodule b; a u(); endmodule\n"}) {
+    SimFixture f;
+    EXPECT_EQ(RunCaptureAllTops(rest + kProgram, f), "") << rest;
+    EXPECT_TRUE(ReportsNoTopLevelModule(f)) << rest;
+    EXPECT_EQ(f.diag.ErrorCount(), 1U) << rest;
+  }
+  SimFixture f;
+  EXPECT_EQ(RunCaptureAllTops("module m; endmodule\n" + kProgram, f), "p\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+const char* const kOneOfEach =
+    "module m; endmodule\n"
+    "program p; endprogram\n"
+    "interface i; endinterface\n"
+    "checker c; endchecker\n"
+    "config onlyp; design p; endconfig\n"
+    "config both; design p m; endconfig\n";
+
+CompilationUnit* ParseOneOfEach(SimFixture& f) {
+  auto fid = f.mgr.AddFile("<test>", kOneOfEach);
+  Lexer lexer(f.mgr.FileContent(fid), fid, f.diag);
+  return Parser(lexer, f.arena, f.diag).Parse();
+}
+
+TEST(TopLevelModules, TheTopsNamedForARunHoldAtLeastOneModule) {
+  const auto kRun = [](SimFixture& f,
+                       const std::vector<std::string_view>& tops) {
+    auto* design =
+        Elaborator(f.arena, f.diag, ParseOneOfEach(f)).Elaborate(tops);
+    ASSERT_NE(design, nullptr);
+    LowerAndRun(design, f);
+  };
+  for (const char* top : {"p", "i", "c"}) {
+    SimFixture f;
+    kRun(f, {top});
+    EXPECT_TRUE(ReportsNoTopLevelModule(f)) << top;
+  }
+  SimFixture f;
+  kRun(f, {"p", "m"});
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(TopLevelModules, AConfigurationsDesignHoldsAtLeastOneModule) {
+  for (const bool kHoldsAModule : {false, true}) {
+    SimFixture f;
+    CompilationUnit* unit = ParseOneOfEach(f);
+    auto* design = Elaborator(f.arena, f.diag, unit)
+                       .Elaborate(unit->configs[kHoldsAModule]);
+    ASSERT_NE(design, nullptr) << kHoldsAModule;
+    LowerAndRun(design, f);
+    EXPECT_EQ(ReportsNoTopLevelModule(f), !kHoldsAModule);
+    EXPECT_EQ(f.diag.HasErrors(), !kHoldsAModule);
+  }
 }
 
 TEST(TopLevelModules, DollarRootAssignSimulates) {

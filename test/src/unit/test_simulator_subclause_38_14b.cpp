@@ -111,7 +111,8 @@ TEST_F(UserDataOfARun, ACallInAProgramKeepsItAcrossInvocations) {
   Run("program p;\n"
       "  task t; $count; endtask\n"
       "  initial begin t; t; end\n"
-      "endprogram\n");
+      "endprogram\n"
+      "module tb; p u(); endmodule\n");
   ExpectCounts({1, 2});
 }
 

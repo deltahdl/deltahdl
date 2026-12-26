@@ -113,13 +113,14 @@ TEST(OptionalShowVarsSim, ACallInAProgramTaskShowsTheProgramVariable) {
       "program p;\n"
       "  reg [2:0] r = 3'b101;\n"
       "  task show;\n"
-      "    $showvars(r);\n"
+      "    $showvars(u.r);\n"
       "  endtask\n"
       "  initial show();\n"
-      "endprogram\n",
+      "endprogram\n"
+      "module tb; p u(); endmodule\n",
       f);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(out, "r = 101\n");
+  EXPECT_EQ(out, "u.r = 101\n");
 }
 
 TEST(OptionalShowVarsSim, DISABLED_ANamedBlockScopeShowsItsOwnVariables) {

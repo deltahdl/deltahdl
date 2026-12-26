@@ -150,7 +150,8 @@ TEST(OptionalSystemTasksGeneral, AnUnavailableCallIsReportedWhereverItRuns) {
       "  initial tk();\nendmodule\n",
       "module t;\n  int v;\n  function automatic void fn;\n    %;\n"
       "  endfunction\n  initial fn();\nendmodule\n",
-      "program t;\n  int v;\n  initial begin\n    %;\n  end\nendprogram\n",
+      "program p;\n  int v;\n  initial begin\n    %;\n  end\nendprogram\n"
+      "module t;\n  p u();\nendmodule\n",
       "class c;\n  int v;\n  function void m();\n    %;\n  endfunction\n"
       "endclass\nmodule t;\n  c o;\n  initial begin\n    o = new;\n"
       "    o.m();\n  end\nendmodule\n",

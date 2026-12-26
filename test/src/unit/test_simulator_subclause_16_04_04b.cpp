@@ -159,7 +159,8 @@ TEST(DisableSpecificAssertionLive, AProgramsAssertionIsCancelled) {
                      "    disable k;\n"
                      "    say(\"after\");\n"
                      "  end\n"
-                     "endprogram\n"),
+                     "endprogram\n"
+                     "module tb; p u(); endmodule\n"),
             "0 after\n");
 }
 
@@ -190,7 +191,8 @@ TEST(DisableSpecificAssertionLive, WithoutADisableEachPlaceReportsOnce) {
                      "  initial begin : r\n"
                      "    k: assert #0 (0) else say(\"k\");\n"
                      "  end\n"
-                     "endprogram\n"),
+                     "endprogram\n"
+                     "module tb; p u(); endmodule\n"),
             "0 k\n");
 }
 

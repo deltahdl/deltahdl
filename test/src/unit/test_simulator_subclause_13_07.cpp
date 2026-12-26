@@ -82,7 +82,8 @@ TEST(SubroutineNameSim, ASubroutineDeclaredLaterInAProgramIsCalled) {
                        "  initial begin tq(r); $display(\"%0d\", r); end\n"
                        "  task tq(output int y); y = f2(4); endtask\n"
                        "  function int f2(int x); return x + 5; endfunction\n"
-                       "endprogram\n",
+                       "endprogram\n"
+                       "module tb; q u(); endmodule\n",
                        f),
             "9\n");
   EXPECT_FALSE(f.diag.HasErrors());

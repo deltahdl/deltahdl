@@ -570,7 +570,10 @@ RtlirDesign* Elaborator::Elaborate(std::string_view top_module_name) {
     if (unit_->DeclaresNothing()) return nullptr;
     UnitScopeTables::RunPreElaborationValidations(*this);
     auto tops = CollectAutoTopModules(unit_);
-    if (tops.empty() && !unit_->modules.empty()) {
+    if (!unit_->modules.empty() &&
+        std::ranges::none_of(tops, [](const ModuleDecl* top) {
+          return top->decl_kind == ModuleDeclKind::kModule;
+        })) {
       diag_.Error(SourceLoc::None(), "design contains no top-level module",
                   Subclause("23.3.1"));
       return nullptr;

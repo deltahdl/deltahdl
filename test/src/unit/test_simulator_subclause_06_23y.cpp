@@ -41,7 +41,7 @@ TEST(TypedefOfADataTypeReferenceSim, TakesTheDataTypeInEachPlace) {
        "7\n"},
       {Placed("program pg;\n  ",
               "\n  t x;\n  initial $display(\"%0d\", $bits(x));\n"
-              "endprogram\n"),
+              "endprogram\nmodule m;\n  pg p();\nendmodule\n"),
        "7\n"},
       {Placed("module m;\n  if (1) begin : g\n    ",
               "\n    t x;\n    initial $display(\"%0d\", $bits(x));\n"

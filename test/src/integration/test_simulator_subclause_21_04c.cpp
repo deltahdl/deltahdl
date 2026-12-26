@@ -180,7 +180,8 @@ TEST(ReadmemAnyTime, ACallInAProgramBlockLoads) {
                      "    #3 $readmemh(\"<F>\", mem);\n"
                      "    $display(\"%0t %h %h\", $time, mem[0], mem[1]);\n"
                      "  end\n"
-                     "endprogram\n"),
+                     "endprogram\n"
+                     "module tb; p u(); endmodule\n"),
             "3 5a 5b\n");
 }
 
