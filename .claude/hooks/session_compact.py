@@ -15,8 +15,10 @@ FORGOTTEN = (
 
 
 def last_run(root: Path, skipped: frozenset[str]) -> str | None:
-    if red_runs.running(root):
+    if red_runs.deltahdl_runs(root):
         return rules.CI_RULES
+    if red_runs.running(root):
+        return rules.WATCHED_RULES
     try:
         return red_runs.sole_job(root, skipped)
     except red_runs.Unreadable as error:

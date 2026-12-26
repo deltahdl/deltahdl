@@ -43,6 +43,9 @@ def fixture_project(repository: Path, git: Callable[..., str]) -> Path:
     shutil.copytree(
         CLAUDE / "hooks", repository / ".claude/hooks", ignore=shutil.ignore_patterns("__pycache__")
     )
+    triggers = repository / ".claude/scripts/workflow_triggers.py"
+    triggers.parent.mkdir()
+    shutil.copy(CLAUDE / "scripts/workflow_triggers.py", triggers)
     (repository / ".gitignore").write_text("__pycache__/\n")
     git(repository, "add", "--all")
     git(repository, "commit", "--quiet", "--message", "Add the hooks")
@@ -207,8 +210,26 @@ def test_a_broken_hook_refuses_its_calls_until_it_is_repaired(
     assert [allowed(tool, **given) for tool, given in asked] == [False, False, True]
 
 
+@pytest.mark.usefixtures("deltahdl_runs")
+def test_every_call_waits_while_deltahdl_yml_runs_unless_the_user_asks_for_it(
+    allowed: Callable[..., bool], claude_code: Callable[..., list[str]]
+) -> None:
+    def ask() -> list[bool]:
+        return [
+            allowed("Read", file_path="README.md"),
+            allowed("Glob", pattern="*"),
+            allowed("Bash", command="ls"),
+        ]
+
+    before = ask()
+    claude_code("UserPromptSubmit", "", prompt="List the files")
+    asked = ask()
+    claude_code("Stop", "", transcript_path=os.devnull)
+    assert (before, asked, ask()) == ([False] * 3, [True] * 3, [False] * 3)
+
+
 @pytest.mark.usefixtures("ci_runs")
-def test_no_call_waits_while_ci_runs(
+def test_no_call_waits_while_another_workflow_runs(
     allowed: Callable[..., bool], project: Path, git: Callable[..., str],
     listed: Callable[..., None],
 ) -> None:

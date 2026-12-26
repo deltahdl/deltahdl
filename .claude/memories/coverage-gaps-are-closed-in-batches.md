@@ -11,7 +11,7 @@ metadata:
 
 Work on the gaps of `assert-coverage-unit-tests` and `assert-coverage-integration-tests` aims at 1000 or more of them a push, or at all that are left when fewer are. That is an aim and not a limit: when there is a reason to send out fewer, such as finished fixes of something else, the push goes out and the user is told the reason. None goes out until a run passes every other job, `assert-coverage-e2e-tests` included, and every issue that should be closed is; one may be written and committed before that. A gap is one line or one side of one condition, as a gate reports it, so a function can hold several.
 
-**Why:** On 2026-12-21 the user set a minimum of 50, when that day's pushes had named between one and six failures each while the verdict listed 128 gaps under 87 names. On 2026-12-22 the user raised it to 100, and later that day to 1000. On 2026-12-23 it kept 16 finished bug fixes from going out, and the user made it something to work towards. A run can take an hour, and each push cancels the one still going.
+**Why:** On 2026-12-21 the user set a minimum of 50, when that day's pushes had named between one and six failures each while the verdict listed 128 gaps under 87 names. On 2026-12-22 the user raised it to 100, and later that day to 1000. On 2026-12-23 it kept 16 finished bug fixes from going out, and the user made it something to work towards. A run can take an hour, and nothing is done while it goes on ([[nothing-is-done-while-deltahdl-yml-runs]]).
 
 **How to apply:**
 

@@ -584,6 +584,7 @@ on:
     paths:
       - .claude/hooks/**
       - .claude/scripts/lrm.py
+      - .claude/scripts/workflow_triggers.py
       - .claude/settings.json
       - .claude/skills/**
       - .claude/test/hooks/**

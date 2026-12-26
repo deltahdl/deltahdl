@@ -11,6 +11,8 @@ import rules
 
 RECORD = "judge_run.json"
 LOCK = "judge_run.lock"
+DELTAHDL = "deltahdl.yml"
+DELTAHDL_LOCK = "deltahdl_run.lock"
 WATCHED = "watched"
 NOTE = ".red"
 EXCEPTED = ("assert-coverage-unit-tests", "assert-coverage-integration-tests")
@@ -37,9 +39,9 @@ def record_path(root: Path) -> Path:
     return Path(folder.strip()) / RECORD
 
 
-def running(root: Path) -> bool:
+def held_elsewhere(path: Path) -> bool:
     try:
-        held = record_path(root).with_name(LOCK).open()
+        held = path.open()
     except FileNotFoundError:
         return False
     with held:
@@ -48,6 +50,14 @@ def running(root: Path) -> bool:
         except BlockingIOError:
             return True
     return False
+
+
+def running(root: Path) -> bool:
+    return held_elsewhere(record_path(root).with_name(LOCK))
+
+
+def deltahdl_runs(root: Path) -> bool:
+    return held_elsewhere(record_path(root).with_name(DELTAHDL_LOCK))
 
 
 def entries(path: Path) -> list[tuple[Failure, Waits]]:

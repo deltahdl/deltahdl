@@ -32,8 +32,9 @@ GROUPING = (
 PUSHING = (
     "Each issue's work, a finding's included, goes in commits of its own naming it with Refs #N."
     " One push finishes one task, every case of each of its issues with a test, and"
-    " .claude/hooks/whole_task.py refuses one that does not. It waits for no run, but it cancels"
-    " the unfinished run of each workflow it starts. No batch of coverage gaps is begun until a run"
+    " .claude/hooks/whole_task.py refuses one that does not. .claude/hooks/push_runs.py refuses one"
+    " that would start deltahdl.yml while a run of deltahdl.yml is going, and any other cancels the"
+    " unfinished run of each workflow it starts. No batch of coverage gaps is begun until a run"
     " passes every job but assert-coverage-unit-tests and assert-coverage-integration-tests, and"
     " the gaps of issues already started come before any other. A batch then"
     f" works towards {rules.GAP_AIM} of them or more, or all that are left when fewer are, and goes"
@@ -42,7 +43,9 @@ PUSHING = (
     " the verdict lists a failure of any other job, the list waits until the fixes of those are"
     " pushed, each named as the verdict writes it in the commit that fixes it. Close each"
     " finished issue once a clean run shows it, and never before. The hooks start the judge of each"
-    " push. While it watches, everything goes on, the list and the next push included."
+    " push. While a run of deltahdl.yml goes on nothing is done at all: bring push_state.md and the"
+    " task list up to date before the push, end the turn after it, and take the work up again when"
+    " the verdict arrives."
 )
 RECONCILE = (
     "Work each Reconcile issue first, fixing what its reading finds, as"

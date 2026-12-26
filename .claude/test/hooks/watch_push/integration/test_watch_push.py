@@ -7,6 +7,8 @@ from typing import Any
 
 import pytest
 
+import watch_push
+
 HOOK = "watch_push.py"
 WORKFLOW = "some.yml"
 FAILING = """
@@ -18,6 +20,17 @@ else:
 """
 
 
+FAILING_EARLY = """
+if "list" in sys.argv:
+    print(json.dumps([{"databaseId": 7}]))
+else:
+    path = f"{sys.argv[0]}.asked"
+    over = os.path.exists(path)
+    open(path, "w").close()
+    jobs = [{"name": "lint", "conclusion": "failure"}]
+    print(json.dumps({"status": "completed" if over else "in_progress",
+                      "conclusion": "failure" if over else "", "jobs": jobs}))
+"""
 PASSING = FAILING.replace("failure", "success")
 STARTING_NONE = "print('[]')"
 FAILING_LAST = """
@@ -78,6 +91,27 @@ def fixture_noted(
     return run
 
 
+@pytest.fixture(name="watched")
+def fixture_watched(
+    failing: Path,
+    exit_code: Callable[..., Any],
+    program: Callable[[str, str], Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> Callable[[str], tuple[str, list[bool]]]:
+    def run(workflow: str) -> tuple[str, list[bool]]:
+        noted: list[bool] = []
+
+        def pause(seconds: float) -> None:
+            if seconds == watch_push.POLL_SECONDS:
+                noted.append((failing / f".git/watched/{workflow}.red").exists())
+
+        monkeypatch.setattr(time, "sleep", pause)
+        program("gh", FAILING_EARLY)
+        return str(exit_code(HOOK, workflow)), noted
+
+    return run
+
+
 @pytest.fixture(name="judged")
 def fixture_judged(repository: Path, exit_code: Callable[..., Any]) -> Callable[..., str]:
     def judge(printed: str, code: int = 1) -> str:
@@ -93,6 +127,15 @@ def fixture_judged(repository: Path, exit_code: Callable[..., Any]) -> Callable[
 def test_a_failed_job_of_the_last_push_is_told_once(exit_code: Callable[..., Any]) -> None:
     told = [str(exit_code(HOOK, WORKFLOW)) for _ in range(2)]
     assert ["lint: failure" in said for said in told] == [True, False]
+
+
+@pytest.mark.parametrize(("workflow", "polls"), [("deltahdl.yml", 1), (WORKFLOW, 0)])
+def test_a_failed_job_of_deltahdl_yml_is_noted_at_once_and_told_when_its_run_has_ended(
+    failing: Path, watched: Callable[[str], tuple[str, list[bool]]], workflow: str, polls: int
+) -> None:
+    told, noted = watched(workflow)
+    kept = (failing / f".git/watched/{workflow}.red").exists()
+    assert ("lint: failure" in told, noted, kept) == (True, [True] * polls, True)
 
 
 @pytest.mark.usefixtures("repository")

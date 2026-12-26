@@ -18,6 +18,7 @@ import decisions
 import local_builds
 import local_tidy
 import mechanical
+import push_runs
 import red_runs
 import rules
 import shell_looks
@@ -397,6 +398,7 @@ def push_findings(
     found, notes = tree_findings(root, entries)
     sent = (root, pushes, said, autopilot.skipped_in(data))
     held = red_runs.problems(*sent)
+    held = push_runs.problems(root, red_runs.every_tip(root, pushes)) + held
     notes += [] if held else red_runs.short_of_the_aim(*sent)
     return problems + found + held, notes
 

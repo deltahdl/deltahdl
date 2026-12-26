@@ -48,6 +48,7 @@ SCRIPT_VERDICT = re.compile(r"^([a-z0-9-]+)=(untested|passed)$")
 STAMP = re.compile(r"^\S+Z ")
 RECORD = "judge_run.json"
 LOCK = "judge_run.lock"
+GATED_LOCK = "deltahdl_run.lock"
 SUPERSEDED = 3
 CANCELLED = 6
 UNJUDGED = (SUPERSEDED, CANCELLED)
@@ -916,14 +917,17 @@ def no_run(sha: str, expected: dict[str, list[str]], missing: Sequence[str]) -> 
     return 5
 
 
-def follow(sha: str, watch: Watch, runs: list[Run]) -> list[Run]:
+def follow(sha: str, watch: Watch, runs: list[Run], free: Callable[[], None]) -> list[Run]:
     seen = ", ".join(str(entry["databaseId"]) for entry in runs)
     while True:
         runs = runs_of(sha)
         if not runs:
             raise RuntimeError(f"gh run list printed no run of {sha} after runs {seen} had started")
+        going = {entry["workflowName"] for entry in runs if entry["status"] != "completed"}
+        if GATED not in going:
+            free()
         watch.sweep(runs)
-        if all(entry["status"] == "completed" for entry in runs):
+        if not going:
             return runs
         time.sleep(POLL_SECONDS)
 
@@ -964,14 +968,18 @@ def judge(sha: str, place: Path) -> int:
     slug = run(["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]).strip()
     say(f"Watching the runs of {sha}.")
     expected = watching(sha, workflows(sha))
-    runs, missing = wait_for_runs(sha, expected)
-    if missing:
-        return no_run(sha, expected, missing)
-    if not runs:
-        say("No workflow watches a file this push changed, and none started within five minutes.")
-    earlier = earlier_runs(sha)
-    watch = Watch(slug, sha, lambda: preexisting(slug, earlier), open_issues)
-    return settle(place, watch, follow(sha, watch, runs) if runs else [], earlier)
+    with contextlib.ExitStack() as held:
+        if GATED in expected:
+            held.enter_context(watch_held(place.with_name(GATED_LOCK)))
+        runs, missing = wait_for_runs(sha, expected)
+        if missing:
+            return no_run(sha, expected, missing)
+        if not runs:
+            say("No workflow watches a file this push changed, and none started in five minutes.")
+        earlier = earlier_runs(sha)
+        watch = Watch(slug, sha, lambda: preexisting(slug, earlier), open_issues)
+        finished = follow(sha, watch, runs, held.close) if runs else []
+    return settle(place, watch, finished, earlier)
 
 
 def main() -> int:

@@ -160,6 +160,13 @@ def ci_runs(repository: Path) -> Iterator[None]:
         yield
 
 
+@pytest.fixture()
+def deltahdl_runs(repository: Path) -> Iterator[None]:
+    with (repository / ".git/deltahdl_run.lock").open("w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        yield
+
+
 @pytest.fixture(name="program")
 def fixture_program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[[str, str], Path]:
     folder = tmp_path / "programs"

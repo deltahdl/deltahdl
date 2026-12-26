@@ -25,6 +25,17 @@ CANCELLED = (
 )
 
 
+def is_held(path: Path) -> bool:
+    if not path.exists():
+        return False
+    with path.open() as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False
+
+
 @pytest.fixture(name="judged")
 def fixture_judged(
     judge: Runner,
@@ -139,18 +150,42 @@ def test_the_lock_is_held_for_as_long_as_the_run_is_watched(
     seen: list[bool] = []
 
     def look(_: float = 0) -> None:
-        with (repository / ".git/judge_run.lock").open() as lock:
-            try:
-                fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
-            except BlockingIOError:
-                seen.append(True)
-            else:
-                seen.append(False)
+        seen.append(is_held(repository / ".git/judge_run.lock"))
 
     monkeypatch.setattr(time, "sleep", look)
     judged((TESTS,), endings=(None, None, "success"))
     look()
     assert seen == [True, False]
+
+
+@pytest.fixture(name="looks")
+def fixture_looks(repository: Path, monkeypatch: pytest.MonkeyPatch) -> list[bool]:
+    seen: list[bool] = []
+    monkeypatch.setattr(
+        time, "sleep", lambda _: seen.append(is_held(repository / ".git/deltahdl_run.lock"))
+    )
+    return seen
+
+
+@pytest.mark.usefixtures("pushed")
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [({"src/box.cpp": "", "README.md": ""}, [True, False]), ({"README.md": ""}, [False, False])],
+)
+def test_the_lock_of_deltahdl_is_held_only_until_its_own_run_has_ended(
+    judge: Runner,
+    github: GitHub,
+    push: Push,
+    ci_run: Maker,
+    looks: list[bool],
+    files: dict[str, str],
+    expected: list[bool],
+) -> None:
+    pairs = [(None, None), (None, None), ("success", None), ("success", "success")]
+    runs = [[ci_run(8, other, "markdownlint"), ci_run(7, own)] for own, other in pairs]
+    github([listed[: len(files)] for listed in runs], {7: [], 8: []})
+    judge(push(files))
+    assert looks == expected
 
 
 def test_a_second_watch_waits_for_the_first(
@@ -166,7 +201,7 @@ def test_a_second_watch_waits_for_the_first(
     monkeypatch.setattr(fcntl, "flock", flock)
     result = judged((TESTS,))
     assert (asked, result.out[0].split(",")[0].endswith("judge_run.lock"), result.code) == (
-        [fcntl.LOCK_EX | fcntl.LOCK_NB, fcntl.LOCK_EX], True, 0
+        [fcntl.LOCK_EX | fcntl.LOCK_NB, fcntl.LOCK_EX] * 2, True, 0
     )
 
 

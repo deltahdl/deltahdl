@@ -13,7 +13,8 @@ session and the files are recalled by relevance.
 
 ## Commits and pushes
 
-- [Pushing to main](pushing-to-main.md) — commit straight to `main` and push a finished change without asking and without waiting for a CI run; never push any other branch, not even a backup.
+- [Pushing to main](pushing-to-main.md) — commit straight to `main` and push a finished change without asking, once no run of `deltahdl.yml` is going when the push would start one; never push any other branch, not even a backup.
+- [Nothing is done while deltahdl.yml runs](nothing-is-done-while-deltahdl-yml-runs.md) — no work at all and no push that starts `deltahdl.yml` again until its run has ended; only what the user asks for in a message is done, and only the user lifts either.
 - [Closing an issue once its run is clean](closing-an-issue-once-its-run-is-clean.md) — CI verifies an issue before it is closed; only its own problem holds it open; one found already solved is closed then and there, and one whose test fails later is reopened.
 
 ## The LRM

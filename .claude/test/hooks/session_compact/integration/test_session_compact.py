@@ -59,6 +59,14 @@ def test_a_compaction_while_a_run_is_watched_says_what_goes_on(
     stop = {"name": "Suite.Case", "said": "it failed", "charged": "a"}
     (repository / ".git/judge_run.json").write_text(json.dumps({"stops": [stop]}))
     told = compact().removeprefix(f"{rules.PRIORITY_RULES}\n\n")
+    assert told == f"{rules.WATCHED_RULES}\n\n{session_compact.FORGOTTEN}"
+
+
+@pytest.mark.usefixtures("ci_runs", "deltahdl_runs")
+def test_a_compaction_while_deltahdl_yml_runs_says_that_nothing_is_done(
+    compact: Callable[..., str]
+) -> None:
+    told = compact().removeprefix(f"{rules.PRIORITY_RULES}\n\n")
     assert told == f"{rules.CI_RULES}\n\n{session_compact.FORGOTTEN}"
 
 

@@ -638,6 +638,16 @@ def test_a_run_is_watched_while_the_lock_is_held(repository: Path) -> None:
 
 
 @pytest.mark.usefixtures("ci_runs")
+def test_the_watch_of_another_workflow_is_no_run_of_deltahdl_yml(repository: Path) -> None:
+    assert not red_runs.deltahdl_runs(repository)
+
+
+@pytest.mark.usefixtures("deltahdl_runs")
+def test_deltahdl_yml_runs_while_its_own_lock_is_held(repository: Path) -> None:
+    assert red_runs.deltahdl_runs(repository)
+
+
+@pytest.mark.usefixtures("ci_runs")
 @pytest.mark.parametrize("pushes", [[""], [" origin main"], ["", " --tags"]])
 def test_a_push_that_changes_deltahdl_goes_out_while_a_run_is_watched(
     work: Path, pushes: list[str]

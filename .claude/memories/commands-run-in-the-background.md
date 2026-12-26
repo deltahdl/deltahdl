@@ -19,5 +19,5 @@ Run as many commands as possible in the background: use a `Bash` call with `run_
 - Write the output to a file in the scratchpad and read it once the notification arrives.
 - Give a command that might not end a time limit. macOS has no `timeout`, so use `perl -e 'alarm <seconds>; exec @ARGV' <command>`.
 - Never follow a background command with a foreground wait: no `sleep`, no `until` loop, and no rereading of its output file until it fills.
-- Meanwhile go on with whatever does not depend on the result, edits, commits and pushes included, and end the turn once nothing independent is left.
+- Meanwhile go on with whatever does not depend on the result, edits and commits included, and end the turn once nothing independent is left. A push that starts `deltahdl.yml` waits for the command to end, since nothing is done while that run goes on ([[nothing-is-done-while-deltahdl-yml-runs]]).
 - Start no watch of a push's runs by hand: `.claude/hooks/watch_push.py` does it after every push, one watch for each workflow and one for the verdict of `judge_run.py`. The user asked for that on 2026-12-23, because a promise or a memory to do it had not been kept often enough. The watches poll every 30 and 60 seconds; a 3-second poll trips GitHub's rate limit over a long run.

@@ -81,9 +81,10 @@ names the issue filed for it and says what deltahdl did, what the clause require
 does now. One push finishes one task: .claude/hooks/whole_task.py refuses a push that changes \
 deltahdl while an issue of the task in progress, or one linked as blocking it, has no commit in \
 it or an unticked case that names no test of the pushed tree, while work of the task is left out \
-of it, and while it holds work of another. It waits for no run, but it cancels the unfinished run \
-of each workflow it starts. A commit that fixes a failure of the last verdict names it as the \
-verdict writes it, and one that does a task names the task's issue.
+of it, and while it holds work of another. .claude/hooks/push_runs.py refuses one that would start \
+deltahdl.yml while a run of deltahdl.yml is going; any other cancels the unfinished run of each \
+workflow it starts. A commit that fixes a failure of the last verdict names it as the verdict \
+writes it, and one that does a task names the task's issue.
 - Read the whole change before it goes, and trace each new test through the code it reaches to \
 the outcome the standard requires. Before a change to deltahdl is committed, build and run the \
 test targets it touches: python3 .claude/scripts/local_build.py sync, with a --file <path>=<path> \
@@ -91,10 +92,13 @@ for each file changed, lays it over HEAD, then one local_build.py test <target> 
 60 targets, in the background. The commit says which were run. Any other local build is refused, \
 and so is clang-tidy: CI builds and tests the rest, and its run of the push gives the verdict.
 - After the push, .claude/hooks/watch_push.py watches it by itself, so start no watch by hand: one \
-watch for each workflow wakes you as soon as a job of its run fails, and one runs \
-.claude/scripts/judge_run.py and wakes you with the verdict on all the runs. When a later push \
-cancels them, both go on to that push, whose runs hold these commits too. Everything goes on \
-meanwhile, the next push included; save what the next turn needs before the push."""
+watch for each workflow wakes you as soon as a job of its run fails, that of deltahdl.yml once its \
+run has ended, and one runs .claude/scripts/judge_run.py and wakes you with the verdict on all the \
+runs. When a later push cancels them, both go on to that push, whose runs hold these commits too.
+- While a run of deltahdl.yml goes on nothing is done at all, and .claude/hooks/ci_wait.py refuses \
+every call but those of a turn that a message of the user's starts. So before a push that starts \
+it, let every background command end and bring push_state.md and the task list up to date, and end \
+the turn as soon as the push is out."""
 
 CHANGE_RULES = """\
 For a change to deltahdl's source or its tests:
@@ -132,7 +136,8 @@ problem one of them holds is added to that issue instead. Its fix, with its test
 waits until what is started is finished, unless a started issue cannot be finished without it: \
 then link it on GitHub as blocking that issue and work it first. One that needs a \
 person's decision is labelled 'needs decision' with every other label it needs, and gets no fix \
-until decided. Filing never waits for CI, whatever the last verdict lists.
+until decided. Filing waits for no verdict, whatever the last one lists, and only for a run of \
+deltahdl.yml to end, since nothing is done while one goes on.
 - A standard's issue carries the standard's label (IEEE 1800-2023, IEEE 1800.2-2020 or IEEE \
 1735-2023) and its clause label (§N or Annex X, created first when the repository has none); an \
 issue about deltahdl itself carries neither. An issue about .claude/memories/ carries the \
@@ -216,13 +221,16 @@ clause bears on, such as loosening a hook, carries a line 'No clause: <reason>' 
 a job other than the unit and integration coverage gates fails, an issue met that names none of \
 its failures is written in push_state.md and researched once that job passes."""
 
-CONTINUE_RULES = """\
+CONTINUE_START = "Carry on with the work in hand"
+
+CONTINUE_RULES = f"""\
 Autopilot is on, so check CronList for the continue reminder: one recurring CronCreate job every \
 30 minutes (cron \
-*/30 * * * *) whose prompt reads: Carry on with the work in hand: read {scratch}/push_state.md if \
+*/30 * * * *) whose prompt reads: {CONTINUE_START}: read {{scratch}}/push_state.md if \
 it exists and the task list, continue whatever is unfinished, and if nothing is in hand stay idle \
-and take on nothing new. When CronList shows none, schedule it. It carries no rules, and it lives \
-only while autopilot is on."""
+and take on nothing new. Keep its first words as they stand here: by them \
+.claude/hooks/ci_wait.py drops it while a run of deltahdl.yml is going. When CronList shows none, \
+schedule it. It carries no rules, and it lives only while autopilot is on."""
 
 REMINDER_OFF_RULES = """\
 Autopilot is off: call CronList and CronDelete every job it shows, the continue reminder included, \
@@ -271,12 +279,24 @@ out in one push. A push with fewer goes out when there is a reason for it, and t
 it. What the user asks for directly comes first."""
 
 CI_RULES = """\
-CI is running: judge_run.py is watching the last push. Nothing waits for it but the closing of \
-issues: tracing and writing fixes, edits, scripts, commits, issues and the next push all go on, \
-each under its own rules. A push made now makes GitHub cancel the unfinished run of each workflow \
-it starts, and the new run, which holds the older commits too, is the one that verifies them. An \
-issue is closed only once a run that holds its commits is judged. The notification of \
-judge_run.py brings that, so never sleep or poll for it. A job other than \
+A run of deltahdl.yml is going, and nothing at all is done until it has ended. End the turn now, \
+with no further call: no reading, tracing, drafting, building, editing, filing, committing or \
+pushing, no task or memory kept up, and no look at the run. The verdict of judge_run.py starts the \
+work again. Only what the user asks for in a message sent during the run is done."""
+
+CI_ASKED_RULES = """\
+A run of deltahdl.yml is going, when nothing is done but what the user's own message asks for. Do \
+exactly that and end the turn; the rest of the work waits until the run has ended. A push that \
+would start deltahdl.yml again is refused before then, even one the user asks for: say so, and \
+make it once the run has ended."""
+
+WATCHED_RULES = """\
+judge_run.py is watching the last push, and no run of deltahdl.yml is going. So nothing waits but \
+the closing of issues: tracing and writing fixes, edits, scripts, commits, issues and the next \
+push all go on, each under its own rules. A push made now makes GitHub cancel the unfinished run \
+of each workflow it starts, and the new run, which holds the older commits too, is the one that \
+verifies them. An issue is closed only once a run that holds its commits is judged. The \
+notification of judge_run.py brings that, so never sleep or poll for it. A job other than \
 assert-coverage-unit-tests and assert-coverage-integration-tests that fails is worked as soon as \
 its watch tells of it, before the verdict: until its fix is pushed, a push with a commit that \
 changes deltahdl and does not name it is refused."""

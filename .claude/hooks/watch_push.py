@@ -83,17 +83,20 @@ def failed(root: Path, workflow: str, sha: str, note: Path, ends: float) -> str 
             if job["conclusion"] not in FINE
         ]
         told = [line for line in ended if not line.startswith(red_runs.GAPS)]
+        over = seen["status"] == "completed"
         if told:
             leave_note(note, sha, told)
+        if told and (over or workflow != red_runs.DELTAHDL):
             more = len(told) - SHOWN_JOBS
             return "\n".join([
                 f"{run} has failed jobs:",
                 *(f"  {line}" for line in told[:SHOWN_JOBS]),
                 *([f"  and {more} more"] if more > 0 else []),
-                "Read their logs and write the fix now. This watch has ended, so a job of the run"
-                " that fails later is told by the verdict of judge_run.py.",
+                f"Read their logs and write the fix, once no run of {red_runs.DELTAHDL} is going."
+                " This watch has ended, so a job of the run that fails later is told by the"
+                " verdict of judge_run.py.",
             ])
-        if seen["status"] == "completed":
+        if over:
             if ended or seen["conclusion"] in FINE:
                 return None
             return f"{run} ended as {seen['conclusion']} and lists no failed job: read why."
