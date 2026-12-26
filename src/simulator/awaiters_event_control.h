@@ -298,7 +298,7 @@ struct EventAwaiter {
   }
 
   void await_resume() const noexcept {
-    if (Process* proc = ctx.CurrentProcess()) proc->waiting_on_events.clear();
+    ctx.CurrentProcess()->waiting_on_events.clear();
   }
 
   static bool CheckEdge(const Variable* var, Edge edge) {
