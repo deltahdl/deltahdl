@@ -56,11 +56,10 @@ VpiHandle DeclaredIn(const VpiObject* scope, std::string_view name) {
   return nullptr;
 }
 
-VpiHandle BlockDeclaration(const VpiObject* scope, std::string_view name,
-                           bool gen) {
+VpiHandle BlockDeclaration(const VpiObject* scope, std::string_view name) {
   for (; scope != nullptr && !VpiIsInstanceType(scope->type);
        scope = scope->parent) {
-    if ((scope->type == vpiGenScope) != gen) continue;
+    if (scope->type == vpiGenScope) continue;
     VpiHandle declared = DeclaredIn(scope, name);
     if (declared != nullptr) return declared;
   }
@@ -87,7 +86,7 @@ VpiHandle ImportedObject(const AssignNames& names, std::string_view name) {
 }  // namespace
 
 VpiHandle Resolve(const AssignNames& names, std::string_view name) {
-  VpiHandle declared = BlockDeclaration(names.scope, name, false);
+  VpiHandle declared = BlockDeclaration(names.scope, name);
   if (declared != nullptr) return declared;
   for (auto it = names.gen.rbegin(); it != names.gen.rend(); ++it) {
     VpiHandle obj = FindObjectForFlatName(
@@ -95,8 +94,6 @@ VpiHandle Resolve(const AssignNames& names, std::string_view name) {
         VpiFlatName(names.prefix, std::string(*it) + std::string(name)));
     if (obj != nullptr) return obj;
   }
-  declared = BlockDeclaration(names.scope, name, true);
-  if (declared != nullptr) return declared;
   VpiHandle own =
       FindObjectForFlatName(names.objects, VpiFlatName(names.prefix, name));
   return own != nullptr ? own : ImportedObject(names, name);

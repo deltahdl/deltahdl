@@ -262,8 +262,7 @@ static bool BuildCompoundName(const Expr* expr, SimContext& ctx, Arena& arena,
 static bool ChainReadsQueueElement(const Expr* expr, SimContext& ctx,
                                    Arena& arena) {
   for (const Expr* p = expr->base; p->kind == ExprKind::kSelect; p = p->base) {
-    const QueueObject* q = FindQueueOfBase(p->base, ctx, arena);
-    if (q != nullptr && !q->elements_are_queues) return true;
+    if (FindQueueOfBase(p->base, ctx, arena) != nullptr) return true;
   }
   return false;
 }

@@ -411,6 +411,22 @@ TEST(EventControlSim, AnArrayWithinAnObjectsArrayWakesItsEventControl) {
   }
 }
 
+TEST(EventControlSim, AMethodOfAQueuesSliceWakesOnAnElementOfTheSlice) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int q[$] = '{1, 2, 3, 4};\n"
+                       "  initial begin\n"
+                       "    #5 q[3] = 9;\n"
+                       "    #5 q[1] = 60;\n"
+                       "  end\n"
+                       "  initial @(q[0:1].sum())\n"
+                       "    $display(\"%0d at %0t\", q[0:1].sum(), $time);\n"
+                       "endmodule\n",
+                       f),
+            "61 at 10\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(EventControlSim, AnElementOfAnObjectsFixedArrayWakesItsEventControl) {
   SimFixture f;
   EXPECT_EQ(

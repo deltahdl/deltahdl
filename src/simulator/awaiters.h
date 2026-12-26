@@ -89,7 +89,7 @@ struct NamedEventAwaiter {
   }
 
   void await_resume() const noexcept {
-    if (Process* proc = ctx.CurrentProcess()) proc->waiting_on_events.clear();
+    ctx.CurrentProcess()->waiting_on_events.clear();
   }
 };
 

@@ -561,15 +561,12 @@ static void RegisterDesignScopes(const RtlirDesign* design, SimContext& ctx) {
   ctx.SetGlobalPrecision(design->global_time_precision);
   ctx.SetCompUnitTimeScale(design->cu_timescale);
   RegisterUnitTimeScales(design, ctx, ctx.GetArena());
-  if (!design->top_modules.empty()) {
-    const RtlirModule* top = design->top_modules.front();
-    ctx.SetCurrentTimeScale(top->timescale);
-    ctx.SetCurrentScopeName(top->name);
-  }
+  const RtlirModule* first = design->top_modules.front();
+  ctx.SetCurrentTimeScale(first->timescale);
+  ctx.SetCurrentScopeName(first->name);
   int finest = design->global_precision_order;
   for (auto* top : design->top_modules) {
-    std::string below_top =
-        top == design->top_modules.front() ? "" : std::string(top->name);
+    std::string below_top = top == first ? "" : std::string(top->name);
     RegisterScopeTimescales(top, ctx, std::string(top->name), below_top);
     finest = std::min(finest, FinestPrecisionOrder(top));
   }
@@ -611,7 +608,6 @@ static void SpellNamesByTheirScope(const RtlirDesign& design, Arena& arena) {
 }
 
 void Lowerer::Lower(const RtlirDesign* design) {
-  if (!design) return;
   if (design->simulation_blocked) return;
   if (!HoldsATopLevelModule(*design)) {
     ctx_.GetDiag().Error(SourceLoc::None(),
@@ -640,7 +636,7 @@ void Lowerer::Lower(const RtlirDesign* design) {
   LowerUnitClassPackageBases();
   LowerCompilationUnitClasses();
   const auto& tops = design->top_modules;
-  if (!tops.empty()) ctx_.RegisterTopModule(tops.front()->name);
+  ctx_.RegisterTopModule(tops.front()->name);
   ConstructDesignData();
   LowerTopModules(tops);
   RegisterClassTypeAliases(design, ctx_, arena_);

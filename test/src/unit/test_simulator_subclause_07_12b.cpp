@@ -75,6 +75,24 @@ TEST(ArraySliceMethods, ALocatorSearchesTheElementsOfTheSlice) {
                             "'{3} '{3} '{3}\n'{4} '{4} '{4}\n"});
 }
 
+TEST(ArraySliceMethods, ALocatorSearchesASliceOfHandles) {
+  ExpectPrinted({.declared = "  class C;\n"
+                             "    int v;\n"
+                             "    function new(int n); v = n; endfunction\n"
+                             "  endclass\n"
+                             "  C a, b, c;\n"
+                             "  C h[$], got[$];\n"
+                             "  int at[$];\n",
+                 .statements =
+                     "    a = new(5); b = new(6); c = new(7);\n"
+                     "    h = '{a, b, c};\n"
+                     "    got = h[0:1].find() with (item.v > 5);\n"
+                     "    $display(\"%0d %0d\", got.size(), got[0].v);\n"
+                     "    at = h[0:1].find_index() with (item.v > 5);\n"
+                     "    $display(\"%p\", at);\n",
+                 .printed = "1 6\n'{1}\n"});
+}
+
 TEST(ArraySliceMethods, AnIndexOfAQueueSliceCountsFromItsFirstElement) {
   ExpectPrinted(
       {.declared = "  int q[$] = '{5, 5, 3, 4};\n"
