@@ -1,11 +1,15 @@
 #include <gtest/gtest.h>
 
 #include "fixture_elaborator.h"
+#include "helpers_mailbox_messages.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
 
 namespace {
+
+constexpr MailboxMethod kPeek = {
+    .name = "peek", .subclause = "15.4.7", .returns_a_status = false};
 
 TEST(MailboxPeekElaborator, PeekCallElaborates) {
   ElabFixture f;
@@ -35,6 +39,14 @@ TEST(MailboxPeekElaborator, PeekIntoAnOperatorExpressionIsReported) {
       f.diag.Diagnostics(),
       "message of mailbox method 'peek' is not a valid left-hand expression", 4,
       "15.4.7"));
+}
+
+TEST(MailboxPeekElaborator, EveryUnpackedMessageIsReported) {
+  ExpectMessagesReported(kPeek, kUnpackedMessages);
+}
+
+TEST(MailboxPeekElaborator, EverySingularMessageIsAccepted) {
+  ExpectMessagesAccepted(kPeek, kSingularVariables);
 }
 
 }  // namespace

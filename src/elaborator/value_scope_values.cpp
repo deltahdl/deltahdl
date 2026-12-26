@@ -224,7 +224,7 @@ ScopedValue ValueScopes::ValueOf(const Expr& e, const NameScope& scope) const {
       return e.callee == "$sformatf" ? PlainValue(DataTypeKind::kString)
                                      : ScopedValue{};
     case ExprKind::kCall:
-      return ValueOfName(*e.lhs, e, scope);
+      return e.lhs == nullptr ? ScopedValue{} : ValueOfName(*e.lhs, e, scope);
     default:
       return ValueOfName(e, e, scope);
   }

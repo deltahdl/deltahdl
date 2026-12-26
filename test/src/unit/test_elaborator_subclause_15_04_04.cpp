@@ -1,11 +1,15 @@
 #include <gtest/gtest.h>
 
 #include "fixture_elaborator.h"
+#include "helpers_mailbox_messages.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
 
 namespace {
+
+constexpr MailboxMethod kTryPut = {
+    .name = "try_put", .subclause = "15.4.4", .returns_a_status = true};
 
 TEST(MailboxTryPutElaborator, TryPutCallElaborates) {
   ElabFixture f;
@@ -86,6 +90,22 @@ TEST(MailboxTryPutElaborator, TryPutOfAnUnpackedStructIsReported) {
       f.diag.Diagnostics(),
       "message of mailbox method 'try_put' is of an unpacked aggregate type", 7,
       "15.4.4"));
+}
+
+TEST(MailboxTryPutElaborator, EveryUnpackedMessageIsReported) {
+  ExpectMessagesReported(kTryPut, kUnpackedMessages);
+}
+
+TEST(MailboxTryPutElaborator, EverySingularMessageIsAccepted) {
+  ExpectMessagesAccepted(kTryPut, kSingularVariables);
+}
+
+TEST(MailboxTryPutElaborator, TheValueOfAnUnpackedExpressionIsReported) {
+  ExpectMessagesReported(kTryPut, kUnpackedResults);
+}
+
+TEST(MailboxTryPutElaborator, TheValueOfASingularExpressionIsAccepted) {
+  ExpectMessagesAccepted(kTryPut, kSingularResults);
 }
 
 }  // namespace

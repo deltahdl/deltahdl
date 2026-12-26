@@ -17,6 +17,7 @@
 #include "elaborator/elaborator_validate_classes_internal.h"
 #include "elaborator/scoped_walk.h"
 #include "elaborator/std_package.h"
+#include "elaborator/system_function_types.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/value_scopes.h"
 #include "lexer/token.h"
@@ -111,6 +112,15 @@ bool IsLeftHandExpr(const Expr* e) {
 
 std::string_view NameOf(const HandleClass& named) {
   return named.cls == nullptr ? named.std_class : named.cls->name;
+}
+
+bool TakesItsArgumentsType(const Expr& call) {
+  return std::ranges::contains(kArgumentTypedFunctions, call.callee) &&
+         !call.args.empty() && call.args[0] != nullptr;
+}
+
+bool IsAggregateValue(const ScopedValue& value) {
+  return value.dims != 0 || IsUnpackedAggregate(value.written);
 }
 
 bool IsKnown(const HandleClass& named) {
@@ -442,8 +452,9 @@ class StdPrototypeWalk : public ScopedWalk {
                                   "valid left-hand expression",
                                   method.name),
                       kSubclause);
+      return;
     }
-    if (NamesStorage(message) && IsAggregate(message, scope)) {
+    if (IsAggregate(message, scope)) {
       diag_.ErrorOnce(message.range.start,
                       std::format("message of mailbox method '{}' is of an "
                                   "unpacked aggregate type; a mailbox message "
@@ -453,9 +464,36 @@ class StdPrototypeWalk : public ScopedWalk {
     }
   }
 
-  bool IsAggregate(const Expr& message, const NameScope& scope) const {
-    const ScopedValue kValue = Scopes().ValueOf(message, scope);
-    return kValue.dims != 0 || IsUnpackedAggregate(kValue.written);
+  bool IsAggregate(const Expr& e, const NameScope& scope) const {
+    switch (e.kind) {
+      case ExprKind::kTernary:
+        return IsAggregate(*e.true_expr, scope) ||
+               IsAggregate(*e.false_expr, scope);
+      case ExprKind::kBinary:
+        return e.op == TokenKind::kEq && IsAggregate(*e.lhs, scope);
+      case ExprKind::kSystemCall:
+        return TakesItsArgumentsType(e) && IsAggregate(*e.args[0], scope);
+      case ExprKind::kCast:
+        return CastsToAggregate(e, scope);
+      default:
+        return IsAggregateValue(Scopes().ValueOf(e, scope));
+    }
+  }
+
+  bool CastsToAggregate(const Expr& cast, const NameScope& scope) const {
+    if (cast.text == "const") return IsAggregate(*cast.lhs, scope);
+    if (cast.rhs == nullptr) {
+      const DataType kTarget = TypeNameToDataType(cast.text);
+      return IsAggregateValue(Scopes().TypeOf(kTarget, scope));
+    }
+    const Expr& target = *cast.rhs;
+    if (target.kind != ExprKind::kTypeRef) {
+      return target.is_scope_resolution &&
+             IsAggregateValue(Scopes().TypeNamedBy(target, scope));
+    }
+    return target.type_value == nullptr
+               ? IsAggregate(*target.lhs, scope)
+               : IsAggregateValue(Scopes().TypeOf(*target.type_value, scope));
   }
 
   const CompilationUnit& unit_;

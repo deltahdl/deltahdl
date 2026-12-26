@@ -1,11 +1,15 @@
 #include <gtest/gtest.h>
 
 #include "fixture_elaborator.h"
+#include "helpers_mailbox_messages.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
 
 namespace {
+
+constexpr MailboxMethod kGet = {
+    .name = "get", .subclause = "15.4.5", .returns_a_status = false};
 
 TEST(MailboxGetElaborator, GetCallElaborates) {
   ElabFixture f;
@@ -76,6 +80,14 @@ TEST(MailboxGetElaborator,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
+}
+
+TEST(MailboxGetElaborator, EveryUnpackedMessageIsReported) {
+  ExpectMessagesReported(kGet, kUnpackedMessages);
+}
+
+TEST(MailboxGetElaborator, EverySingularMessageIsAccepted) {
+  ExpectMessagesAccepted(kGet, kSingularVariables);
 }
 
 }  // namespace
