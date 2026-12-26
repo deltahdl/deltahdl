@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <format>
 #include <initializer_list>
 #include <string>
@@ -48,12 +49,13 @@ void ExpectHandedOn(std::initializer_list<Reference> references) {
 void ExpectXNotHandedOn(std::initializer_list<std::string_view> packages) {
   for (const std::string_view kItems : packages) {
     SCOPED_TRACE(kItems);
+    const int kLine = 6 + static_cast<int>(std::ranges::count(kItems, '\n'));
     ElabFixture f;
     EXPECT_FALSE(ElabOk(ImportThroughAnExport("x", kItems), f));
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                               "explicit import of 'p2::x', which package 'p2' "
                               "neither declares nor exports",
-                              6, "26.3"));
+                              kLine, "26.3"));
   }
 }
 
@@ -259,16 +261,16 @@ TEST(PackageExport, NamesASubroutineDeclaresAreNotHandedOn) {
       "function automatic int f(int x); return x; endfunction",
       "function automatic int f(); int x = 1; return x; endfunction",
       "function automatic int f(); begin int x = 1; return x; end endfunction",
-      "function automatic int f(); for (int x = 0; x < 2; x++) f = x;"
-      " endfunction",
-      "function automatic int f(); int a[2]; foreach (a[x]) f = x;"
-      " endfunction",
+      R"(function automatic int f(); for (int x = 0; x < 2; x++) f = x;
+         endfunction)",
+      R"(function automatic int f(); int a[2]; foreach (a[x]) f = x;
+         endfunction)",
       "function automatic int f(); typedef enum {x} e; return x; endfunction",
-      "function automatic int f(); typedef int x; x v = 1; return v;"
-      " endfunction",
+      R"(function automatic int f(); typedef int x; x v = 1; return v;
+         endfunction)",
       "function automatic int f(); import p1::*; return x; endfunction",
-      "function automatic int f(); int a[2]; return a.sum(x) with (x);"
-      " endfunction",
+      R"(function automatic int f(); int a[2]; return a.sum(x) with (x);
+         endfunction)",
       "let s(x) = x + 1;",
   });
 }
@@ -286,22 +288,22 @@ TEST(PackageExport, LabelsOfBlocksAreNotHandedOn) {
 TEST(PackageExport, MembersOfClassesAndStructuresAreNotHandedOn) {
   ExpectXNotHandedOn({
       "class q; int x; function int f(); return x; endfunction endclass",
-      "class b; int x; endclass class q extends b;"
-      " function int f(); return x; endfunction endclass",
+      R"(class b; int x; endclass class q extends b;
+         function int f(); return x; endfunction endclass)",
       "class q #(int x = 1); int a = x; endclass",
       "class c; endclass class q #(type x = c) extends x; endclass",
       "class c; static int x; endclass int v = c::x;",
       "class c; typedef int x; endclass c::x v;",
-      "class c; function int x(); return 1; endfunction endclass"
-      " function automatic int f(c h); return h.x(); endfunction",
-      "class q; rand int a[4]; constraint c { foreach (a[x]) a[x] < 3; }"
-      " endclass",
-      "class c; rand int x; endclass function automatic int f(c h);"
-      " return h.randomize(x); endfunction",
-      "class c; rand int x; endclass function automatic int f(c h);"
-      " return h.randomize() with { x < 3; }; endfunction",
-      "class c; rand int x; endclass function automatic int f(c h);"
-      " return h.randomize() with (x) { x < 3; }; endfunction",
+      R"(class c; function int x(); return 1; endfunction endclass
+         function automatic int f(c h); return h.x(); endfunction)",
+      R"(class q; rand int a[4]; constraint c { foreach (a[x]) a[x] < 3; }
+         endclass)",
+      R"(class c; rand int x; endclass function automatic int f(c h);
+         return h.randomize(x); endfunction)",
+      R"(class c; rand int x; endclass function automatic int f(c h);
+         return h.randomize() with { x < 3; }; endfunction)",
+      R"(class c; rand int x; endclass function automatic int f(c h);
+         return h.randomize() with (x) { x < 3; }; endfunction)",
       "typedef struct {int x;} s; s v = '{x: 1}; int w = v.x;",
       "typedef union tagged {int x; int B;} u; u v = tagged x 3;",
   });
@@ -317,24 +319,24 @@ TEST(PackageExport, NamesTakenFromAPackageDirectlyAreNotHandedOn) {
 
 TEST(PackageExport, KeysThatNameAMemberAreNotHandedOn) {
   ExpectXNotHandedOn({
-      "typedef struct {int x;} n; typedef struct {n a; int b;} s;"
-      " s v = '{a: '{x: 1}, b: 2};",
-      "typedef struct {int x;} n; typedef struct {n a; int b;} s;"
-      " s v = '{'{x: 1}, 2};",
+      R"(typedef struct {int x;} n; typedef struct {n a; int b;} s;
+         s v = '{a: '{x: 1}, b: 2};)",
+      R"(typedef struct {int x;} n; typedef struct {n a; int b;} s;
+         s v = '{'{x: 1}, 2};)",
       "typedef struct {int x;} s; s v[2] = '{'{x: 1}, '{x: 2}};",
       "typedef struct {int x;} s; s v[2] = '{2{'{x: 1}}};",
       "typedef struct {int x;} s; class q; s v = '{x: 1}; endclass",
-      "typedef struct {int x;} s; function automatic int f();"
-      " s v = '{x: 1}; return v.x; endfunction",
-      "typedef struct {int x;} s; function automatic int f(int c);"
-      " s v; v = c ? '{x: 1} : '{x: 2}; return v.x; endfunction",
-      "typedef struct {int x;} s; function automatic s f();"
-      " return '{x: 1}; endfunction",
-      "typedef struct {int x;} s; function automatic int f(s a);"
-      " return a == s'{x: 1}; endfunction",
-      "class o; typedef struct {int x;} s; endclass"
-      " function automatic int f(o::s a); return a == o::s'{x: 1};"
-      " endfunction",
+      R"(typedef struct {int x;} s; function automatic int f();
+         s v = '{x: 1}; return v.x; endfunction)",
+      R"(typedef struct {int x;} s; function automatic int f(int c);
+         s v; v = c ? '{x: 1} : '{x: 2}; return v.x; endfunction)",
+      R"(typedef struct {int x;} s; function automatic s f();
+         return '{x: 1}; endfunction)",
+      R"(typedef struct {int x;} s; function automatic int f(s a);
+         return a == s'{x: 1}; endfunction)",
+      R"(class o; typedef struct {int x;} s; endclass
+         function automatic int f(o::s a); return a == o::s'{x: 1};
+         endfunction)",
   });
 }
 
@@ -409,10 +411,10 @@ TEST(PackageExport, FormalsOfAssertionsAndCoverageAreNotHandedOn) {
       "property s(x); x; endproperty",
       "covergroup g(int x); coverpoint x; endgroup",
       "covergroup g with function sample(int x); coverpoint x; endgroup",
-      "covergroup g(int a, int b); x: coverpoint a; coverpoint b;"
-      " cross x, b; endgroup",
-      "covergroup g(int a, int b); x: coverpoint a; coverpoint b;"
-      " c: cross x, b { bins z = c with (x > 1); } endgroup",
+      R"(covergroup g(int a, int b); x: coverpoint a; coverpoint b;
+         cross x, b; endgroup)",
+      R"(covergroup g(int a, int b); x: coverpoint a; coverpoint b;
+         c: cross x, b { bins z = c with (x > 1); } endgroup)",
       "checker k(int x); int y; always_comb y = x; endchecker",
       "checker k; int x; int y; always_comb y = x; endchecker",
   });
@@ -420,10 +422,10 @@ TEST(PackageExport, FormalsOfAssertionsAndCoverageAreNotHandedOn) {
 
 TEST(PackageExport, FormalsAndValuesOfProductionsAreNotHandedOn) {
   ExpectXNotHandedOn({
-      "task t; randsequence(m) m: v(1); v(int x): { $display(x); };"
-      " endsequence endtask",
-      "task t; randsequence(m) m: x { $display(x); }; int x: { return 1; };"
-      " endsequence endtask",
+      R"(task t; randsequence(m) m: v(1); v(int x): { $display(x); };
+         endsequence endtask)",
+      R"(task t; randsequence(m) m: x { $display(x); }; int x: { return 1; };
+         endsequence endtask)",
   });
 }
 
