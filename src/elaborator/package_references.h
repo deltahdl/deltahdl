@@ -12,7 +12,6 @@ struct CompilationUnit;
 void AddImportedData(const CompilationUnit& unit, const ImportItem& import,
                      std::unordered_set<std::string_view>& names);
 
-std::unordered_set<std::string_view> PackageReferencedNames(
-    const PackageDecl* pkg);
+void RecordPackageReferences(const CompilationUnit& unit);
 
 }  // namespace delta

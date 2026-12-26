@@ -17,6 +17,7 @@
 #include "elaborator/elaborator_type_facts.h"
 #include "elaborator/elaborator_validate_classes.h"
 #include "elaborator/enum_base_typedefs.h"
+#include "elaborator/package_references.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/time_literal_scale.h"
 #include "elaborator/typedef_cycles.h"
@@ -58,6 +59,7 @@ void UnitScopeTables::Put(UnitScopeTables tables, Elaborator& e) {
 
 void UnitScopeTables::RunPreElaborationValidations(Elaborator& e) {
   auto& units = e.units_;
+  RecordPackageReferences(*e.unit_);
   if (units.units.empty()) {
     SettleTypedefNames({e.unit_}, e.arena_, e.diag_);
     ResolveEnumBaseTypedefs({e.unit_}, e.arena_);

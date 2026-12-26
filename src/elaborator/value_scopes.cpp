@@ -181,6 +181,7 @@ ValueScopes::ValueScopes(const CompilationUnit& unit) {
   for (const PackageDecl* package : unit.packages) {
     NameScope& scope = package_scopes_.emplace_back();
     DeclareItems(package->items, scope);
+    scope.referred_to = &package->names_referred_to;
     packages_.emplace(package->name, &scope);
   }
   for (const ClassDecl* cls : unit.classes) DeclareClass(*cls, unit_scope_);
@@ -553,9 +554,13 @@ ScopedValue ValueScopes::ObjectReachedBy(std::string_view name,
   return ObjectOfClass(at);
 }
 
+const ValueSymbol& ValueScopes::UnknownMember() {
+  static const ValueSymbol kUnknown;
+  return kUnknown;
+}
+
 const ValueSymbol* ValueScopes::FindInClass(std::string_view name,
                                             const NameScope& members) const {
-  static const ValueSymbol kUnknown;
   if (members.header_of != nullptr && !members.names.contains(name))
     return FindInClass(name, ClassScope(*members.header_of));
   const NameScope* at = &members;
@@ -564,20 +569,22 @@ const ValueSymbol* ValueScopes::FindInClass(std::string_view name,
     if (kFound != at->names.end()) return &kFound->second;
     if (at->cls->base_class.empty()) return nullptr;
     const ScopedValue kBase = BaseValueOf(*at);
-    if (kBase.overridable) return &kUnknown;
+    if (kBase.overridable) return &UnknownMember();
     if (kBase.cls == nullptr) {
-      return StdClassLacks(kBase.std_class, name) ? nullptr : &kUnknown;
+      return StdClassLacks(kBase.std_class, name) ? nullptr : &UnknownMember();
     }
     at = &MembersOf(kBase);
   }
-  return &kUnknown;
+  return &UnknownMember();
 }
 
 const ValueSymbol* ValueScopes::FindHere(std::string_view name,
                                          const NameScope& scope) const {
   const auto kFound = scope.names.find(name);
   if (kFound != scope.names.end()) return &kFound->second;
-  if (scope.cls != nullptr) {
+  const bool kOpen =
+      scope.listed == nullptr || std::ranges::contains(*scope.listed, name);
+  if (scope.cls != nullptr && kOpen) {
     const ValueSymbol* member =
         FindInClass(name, scope.members == nullptr ? scope : *scope.members);
     if (member != nullptr) return member;
@@ -597,9 +604,11 @@ const ValueSymbol* ValueScopes::FindInPackage(std::string_view name,
   for (const WildcardImport& import : package.wildcards) {
     const bool kExported =
         std::ranges::any_of(package.exports, [&](const ImportItem& each) {
-          return each.package_name == "*" ||
-                 (each.package_name == import.package &&
-                  (each.is_wildcard || each.item_name == name));
+          const bool kEvery = each.package_name == "*" || each.is_wildcard;
+          const bool kFrom =
+              each.package_name == "*" || each.package_name == import.package;
+          return kFrom && (kEvery ? package.referred_to->contains(name)
+                                  : each.item_name == name);
         });
     if (kExported && found == nullptr) {
       found = FindInPackage(name, *import.from);

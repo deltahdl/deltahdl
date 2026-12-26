@@ -11,6 +11,7 @@
 #include <string_view>
 #include <tuple>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -110,12 +111,14 @@ struct NameScope {
   std::unordered_map<std::string_view, ValueSymbol> names = {};
   std::vector<WildcardImport> wildcards = {};
   std::vector<ImportItem> exports = {};
+  const std::unordered_set<std::string_view>* referred_to = nullptr;
   const std::vector<ModuleItem*>* items = nullptr;
   const ModuleDecl* module = nullptr;
   bool is_generate_block = false;
   bool is_bound = false;
   std::size_t nesting = 0;
   const NameScope* members = nullptr;
+  const std::vector<std::string_view>* listed = nullptr;
   const ClassDecl* header_of = nullptr;
   const Stmt* statement = nullptr;
   const ModuleItem* owner = nullptr;
@@ -262,6 +265,11 @@ class ValueScopes {
 
   const ValueSymbol* FindHere(std::string_view name,
                               const NameScope& scope) const;
+
+  static const ValueSymbol& UnknownMember();
+
+  std::optional<ScopedValue> StructMemberOf(const ScopedValue& holder,
+                                            std::string_view name) const;
 
   bool DeclaresPackage(std::string_view name) const;
 
@@ -438,9 +446,6 @@ class ValueScopes {
 
   std::optional<ScopedValue> MemberOf(const ScopedValue& holder,
                                       std::string_view name) const;
-
-  std::optional<ScopedValue> StructMemberOf(const ScopedValue& holder,
-                                            std::string_view name) const;
 
   NameScope unit_scope_;
   std::deque<NameScope> package_scopes_;

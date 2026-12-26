@@ -4,13 +4,16 @@
 #include <initializer_list>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
 #include "common/source_loc.h"
 #include "elaborator/assertion_walk.h"
+#include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/value_scopes.h"
+#include "lexer/token.h"
 #include "parser/ast_class.h"
 #include "parser/ast_covergroup.h"
 #include "parser/ast_design.h"
@@ -34,12 +37,30 @@ DataType TypeOfRanges(const std::vector<std::pair<Expr*, Expr*>>& ranges) {
   return type;
 }
 
+std::unordered_set<std::string_view> BoundBeside(const Expr& filtered) {
+  std::unordered_set<std::string_view> bound = MatchesBindingsOf(filtered.lhs);
+  ForEachPatternBinding(filtered.lhs, [&bound](const Expr* binding) {
+    bound.insert(binding->text);
+  });
+  return bound;
+}
+
+void DeclareLabels(const Stmt* stmt, NameScope& scope) {
+  if (stmt == nullptr) return;
+  if (!stmt->label.empty()) scope.names.try_emplace(stmt->label);
+  if (stmt->kind == StmtKind::kBlock || stmt->kind == StmtKind::kFork) return;
+  ForEachChildStmt(stmt,
+                   [&scope](const Stmt* sub) { DeclareLabels(sub, scope); });
+}
+
 }  // namespace
 
+void ScopedWalk::WalkPackage(const PackageDecl& package) {
+  WalkItems(package.items, scopes_.PackageScope(package.name));
+}
+
 void ScopedWalk::WalkUnit(const CompilationUnit& unit) {
-  for (const PackageDecl* package : unit.packages) {
-    WalkItems(package->items, scopes_.PackageScope(package->name));
-  }
+  for (const PackageDecl* package : unit.packages) WalkPackage(*package);
   WalkItems(unit.cu_items, scopes_.Unit());
   for (const ClassDecl* cls : unit.classes)
     WalkDeclaredClass(*cls, scopes_.Unit());
@@ -94,8 +115,30 @@ void ScopedWalk::WalkInlineConstraint(const Expr& call,
     const ScopedValue kObject = scopes_.ValueOf(*call.lhs->lhs, scope);
     object.cls = kObject.cls;
     if (kObject.cls != nullptr) object.members = &scopes_.MembersOf(kObject);
+    if (call.with_has_parens) object.listed = &call.with_restrict_ids;
   }
   WalkConstraints(call.inline_constraint->constraint_items, object);
+}
+
+const NameScope& ScopedWalk::OpenBindings(
+    const std::unordered_set<std::string_view>& bound, const NameScope& outer) {
+  if (bound.empty()) return outer;
+  NameScope& locals = scopes_.OpenLocals(outer);
+  for (const std::string_view kName : bound) DeclareOther(kName, locals);
+  return scopes_.KeepLocals(locals);
+}
+
+const NameScope& ScopedWalk::ScopeOfOperand(const Expr& whole,
+                                            const Expr* operand,
+                                            const NameScope& scope) {
+  if (whole.kind == ExprKind::kTernary && operand == whole.true_expr) {
+    return OpenBindings(MatchesBindingsOf(whole.condition), scope);
+  }
+  if (whole.kind == ExprKind::kBinary && whole.op == TokenKind::kAmpAmpAmp &&
+      operand == whole.rhs) {
+    return OpenBindings(BoundBeside(whole), scope);
+  }
+  return scope;
 }
 
 void ScopedWalk::WalkExpr(const Expr* e, const NameScope& scope) {
@@ -110,7 +153,9 @@ void ScopedWalk::WalkExpr(const Expr* e, const NameScope& scope) {
   if (e->inline_constraint != nullptr) WalkInlineConstraint(*e, scope);
   WalkTree(e->property_actual, scope);
   ForEachExprChild(e, [&](const Expr* child) {
-    if (child != e->with_expr) WalkExpr(child, scope);
+    if (child != e->with_expr) {
+      WalkExpr(child, ScopeOfOperand(*e, child, scope));
+    }
   });
 }
 
@@ -273,12 +318,41 @@ void ScopedWalk::DeclareLoopNames(const Stmt& stmt, NameScope& scope) {
   }
 }
 
+void ScopedWalk::WalkRandsequence(const Stmt& stmt, const NameScope& outer) {
+  std::unordered_set<std::string_view> values;
+  for (const RsProduction& production : stmt.rs_productions) {
+    if (production.has_return_type &&
+        production.return_type.kind != DataTypeKind::kVoid) {
+      values.insert(production.name);
+    }
+  }
+  for (const RsProduction& production : stmt.rs_productions) {
+    WalkDeclaredType(production.return_type, stmt.range.start, outer);
+    WalkFormals(production.ports, stmt.range.start, outer);
+    for (const RsRule& rule : production.rules) {
+      NameScope& locals = scopes_.OpenLocals(outer);
+      ForEachRandsequenceRuleItem(rule, [&](const RsProductionItem& item) {
+        if (values.contains(item.name)) DeclareOther(item.name, locals);
+      });
+      DeclareFormals(production.ports, locals);
+      const NameScope& scope = scopes_.KeepLocals(locals);
+      ForEachRandsequenceRuleExpr(rule,
+                                  [&](const Expr* e) { WalkExpr(e, scope); });
+      ForEachRandsequenceRuleStmt(
+          rule, [&](const Stmt* sub) { WalkStmt(sub, scope); });
+    }
+  }
+}
+
 void ScopedWalk::WalkStmt(const Stmt* stmt, const NameScope& outer) {
   if (stmt == nullptr) return;
   NameScope& locals = scopes_.OpenBlock(*stmt, outer);
   scopes_.DeclareStmts(stmt->stmts, locals);
   scopes_.DeclareStmts(stmt->fork_stmts, locals);
   DeclareLoopNames(*stmt, locals);
+  if (!stmt->label.empty()) locals.names.try_emplace(stmt->label);
+  for (const Stmt* sub : stmt->stmts) DeclareLabels(sub, locals);
+  for (const Stmt* sub : stmt->fork_stmts) DeclareLabels(sub, locals);
   const NameScope& scope = scopes_.KeepLocals(locals);
   if (stmt->kind == StmtKind::kVarDecl) {
     if (stmt->var_is_param) VisitItem(*stmt->decl_item, scope);
@@ -288,6 +362,10 @@ void ScopedWalk::WalkStmt(const Stmt* stmt, const NameScope& outer) {
   WalkDeclaredTypes(stmt->for_init_types, stmt->range.start, scope);
   WalkAttributes(stmt->attrs, scope);
   VisitStmt(*stmt, scope);
+  if (stmt->kind == StmtKind::kRandsequence) {
+    WalkRandsequence(*stmt, scope);
+    return;
+  }
   ForEachChildExpr(stmt, [&](const Expr* e) { WalkExpr(e, scope); });
   WalkExpr(stmt->assert_disable_iff, scope);
   WalkEvents(stmt->assert_clock, scope);
@@ -296,7 +374,11 @@ void ScopedWalk::WalkStmt(const Stmt* stmt, const NameScope& outer) {
     WalkSequence(stmt->assert_sequence->seq_linear, scope);
   }
   if (stmt->decl_item != nullptr) WalkItem(*stmt->decl_item, scope);
-  ForEachChildStmt(stmt, [&](Stmt* const& sub) { WalkStmt(sub, scope); });
+  ForEachChildStmtWithBindings(
+      stmt,
+      [&](const Stmt* sub, const std::unordered_set<std::string_view>& bound) {
+        WalkStmt(sub, OpenBindings(bound, scope));
+      });
 }
 
 void ScopedWalk::WalkFormals(const std::vector<FunctionArg>& formals,
@@ -318,6 +400,7 @@ void ScopedWalk::WalkBody(const ModuleItem& item, const NameScope& outer) {
     for (auto& [kName, symbol] : locals.names) symbol.is_variable = false;
   }
   scopes_.DeclareStmts(item.func_body_stmts, locals);
+  for (const Stmt* stmt : item.func_body_stmts) DeclareLabels(stmt, locals);
   const NameScope& scope = scopes_.KeepLocals(locals);
   for (const Stmt* stmt : item.func_body_stmts) WalkStmt(stmt, scope);
   if (item.kind == ModuleItemKind::kLetDecl) WalkExpr(item.init_expr, scope);
@@ -368,9 +451,11 @@ void ScopedWalk::WalkValueRanges(
 }
 
 void ScopedWalk::WalkBins(const BinsOrOptions& bins, const NameScope& scope) {
-  WalkEach({bins.option.value, bins.array_size, bins.with_expr, bins.set_expr,
-            bins.iff},
+  WalkEach({bins.option.value, bins.array_size, bins.set_expr, bins.iff},
            scope);
+  NameScope with{&scope};
+  DeclareOther("item", with);
+  WalkExpr(bins.with_expr, with);
   WalkValueRanges(bins.ranges, scope);
   for (const TransSet& set : bins.transitions) {
     for (const TransRangeList& step : set.steps) {
@@ -392,10 +477,12 @@ void ScopedWalk::WalkBinsSelection(const SelectExpression* select,
 void ScopedWalk::WalkCross(const CoverCrossDecl& cross,
                            const NameScope& scope) {
   WalkExpr(cross.iff, scope);
+  NameScope crossed{&scope};
+  for (const CrossItem& item : cross.items) DeclareOther(item.name, crossed);
   for (const CrossBodyItem& item : cross.body) {
     if (item.function != nullptr) WalkBody(*item.function, scope);
     WalkEach({item.option.value, item.bins.iff}, scope);
-    WalkBinsSelection(item.bins.select, scope);
+    WalkBinsSelection(item.bins.select, crossed);
   }
 }
 
@@ -406,6 +493,7 @@ void ScopedWalk::WalkCovergroup(const CovergroupDecl& group, SourceLoc loc,
   NameScope scope{&outer};
   DeclareFormals(group.formals, scope);
   DeclareFormals(group.event.sample_formals, scope);
+  VisitCovergroup(group, loc, scope);
   WalkEvents(group.event.clocking, scope);
   for (const CoverageSpecOrOption& item : group.items) {
     WalkExpr(item.option.value, scope);

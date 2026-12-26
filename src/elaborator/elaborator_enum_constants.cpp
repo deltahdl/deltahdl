@@ -13,7 +13,6 @@
 
 #include "common/arena.h"
 #include "elaborator/const_eval.h"
-#include "elaborator/package_references.h"
 #include "elaborator/rtlir_enum_member.h"
 #include "elaborator/unit_param_values.h"
 #include "parser/ast_class.h"
@@ -316,15 +315,14 @@ void AddConstantsImportedBy(
 
 std::vector<ExportedConstant> ConstantsExportedBy(
     const PackageDecl& pkg, const ScopeMap& cu_param_scope) {
-  const std::unordered_set<std::string_view> kReferenced =
-      PackageReferencedNames(&pkg);
   std::vector<ExportedConstant> exported;
   auto add_imports_from = [&](std::string_view origin) {
     for (const ModuleItem* item : pkg.items) {
       const ImportItem& imp = item->import_item;
       const bool kFrom = origin == "*" || imp.package_name == origin;
       if (item->kind == ModuleItemKind::kImportDecl && kFrom)
-        AddConstantsImportedBy(imp, cu_param_scope, kReferenced, exported);
+        AddConstantsImportedBy(imp, cu_param_scope, pkg.names_referred_to,
+                               exported);
     }
   };
   for (const ModuleItem* item : pkg.items) {

@@ -13,7 +13,6 @@
 #include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
-#include "elaborator/package_references.h"
 #include "elaborator/rtlir.h"
 #include "lexer/token.h"
 #include "parser/ast_class.h"
@@ -116,10 +115,10 @@ void AddImportedNamesFrom(const CompilationUnit* unit, const PackageDecl* pkg,
     } else if (const PackageDecl* src = FindPackageDecl(unit, src_name)) {
       ProvidedNames candidates;
       AddPackageProvidedNames(unit, src, candidates, visited);
-      const std::unordered_set<std::string_view> kReferenced =
-          PackageReferencedNames(pkg);
       for (const auto& [kName, kOrigin] : candidates) {
-        if (kReferenced.contains(kName)) names.emplace(kName, kOrigin);
+        if (pkg->names_referred_to.contains(kName)) {
+          names.emplace(kName, kOrigin);
+        }
       }
     }
   }

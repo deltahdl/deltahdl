@@ -750,7 +750,8 @@ TEST(PackageExport, WildcardExportHandsOnOnlyReferencedCandidates) {
 
 TEST(PackageExport, PackageReferencedNamesReadEveryDeclaration) {
   auto r = Parse(
-      "package p;\n"
+      "package q; endpackage\n"
+      "package p; import q::*; export q::*;\n"
       "  typedef int my_t;\n"
       "  typedef enum {A = KA, R[2]} e_t;\n"
       "  typedef struct { my_t m; int arr[KD]; struct { int k; } in; } s_t;\n"
@@ -776,16 +777,18 @@ TEST(PackageExport, PackageReferencedNamesReadEveryDeclaration) {
       "  C #(pt_t) cv;\n"
       "endpackage\n");
   ASSERT_NE(r.cu, nullptr);
-  ASSERT_EQ(r.cu->packages.size(), 1u);
-  const std::unordered_set<std::string_view> kNames =
-      PackageReferencedNames(r.cu->packages[0]);
+  ASSERT_EQ(r.cu->packages.size(), 2u);
+  RecordPackageReferences(*r.cu);
+  const std::unordered_set<std::string_view>& names =
+      r.cu->packages[1]->names_referred_to;
   for (std::string_view name :
-       {"KA",         "my_t",     "KD",        "initv",    "KL",
-        "KX",         "KU",       "defv",      "body_ref", "call_ref",
-        "clk_ref",    "tree_ref", "clk2",      "dis_ref",  "bool_ref",
-        "cparam_ref", "base_ref", "minit_ref", "mdim_ref", "meth_ref",
-        "pt_t"}) {
-    EXPECT_TRUE(kNames.contains(name)) << name;
+       {"KA", "KD", "initv", "KL", "KX", "KU", "defv", "body_ref", "call_ref",
+        "clk_ref", "tree_ref", "clk2", "dis_ref", "bool_ref", "cparam_ref",
+        "base_ref", "minit_ref", "mdim_ref", "meth_ref"}) {
+    EXPECT_TRUE(names.contains(name)) << name;
+  }
+  for (std::string_view own : {"my_t", "pt_t", "C", "a", "b", "loc", "m"}) {
+    EXPECT_FALSE(names.contains(own)) << own;
   }
 }
 

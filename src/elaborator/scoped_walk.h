@@ -4,6 +4,7 @@
 #include <initializer_list>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "common/source_loc.h"
@@ -27,6 +28,7 @@ struct Expr;
 struct FunctionArg;
 struct ModuleDecl;
 struct ModuleItem;
+struct PackageDecl;
 struct PropertyExprNode;
 struct RtlirModule;
 struct SelectExpression;
@@ -50,6 +52,8 @@ class ScopedWalk {
 
   void WalkUnit(const CompilationUnit& unit);
 
+  void WalkPackage(const PackageDecl& package);
+
   void WalkElaborated(const CompilationUnit& unit,
                       const std::vector<RtlirModule*>& tops);
 
@@ -72,6 +76,14 @@ class ScopedWalk {
   virtual void VisitMatchCall(const Expr&) {}
 
   virtual void VisitInstance(const ModuleItem&, const NameScope&) {}
+
+  virtual void VisitCovergroup(const CovergroupDecl&, SourceLoc,
+                               const NameScope&) {}
+
+  void WalkExpr(const Expr* e, const NameScope& scope);
+
+  void WalkTypes(const std::vector<DataType>& types, SourceLoc loc,
+                 const NameScope& scope);
 
   const ValueScopes& Scopes() const { return scopes_; }
 
@@ -98,7 +110,12 @@ class ScopedWalk {
 
   void WalkInlineConstraint(const Expr& call, const NameScope& scope);
 
-  void WalkExpr(const Expr* e, const NameScope& scope);
+  const NameScope& OpenBindings(
+      const std::unordered_set<std::string_view>& bound,
+      const NameScope& outer);
+
+  const NameScope& ScopeOfOperand(const Expr& whole, const Expr* operand,
+                                  const NameScope& scope);
 
   void WalkDist(const std::vector<ConstraintDistItem>& items,
                 const NameScope& scope);
@@ -127,9 +144,6 @@ class ScopedWalk {
   void WalkDeclaredType(const DataType& type, SourceLoc loc,
                         const NameScope& scope);
 
-  void WalkTypes(const std::vector<DataType>& types, SourceLoc loc,
-                 const NameScope& scope);
-
   void WalkDeclaredTypes(const std::vector<DataType>& types, SourceLoc loc,
                          const NameScope& scope);
 
@@ -140,6 +154,8 @@ class ScopedWalk {
   void WalkHeader(const ClassDecl& cls, const NameScope& scope);
 
   void DeclareLoopNames(const Stmt& stmt, NameScope& scope);
+
+  void WalkRandsequence(const Stmt& stmt, const NameScope& outer);
 
   void WalkStmt(const Stmt* stmt, const NameScope& outer);
 

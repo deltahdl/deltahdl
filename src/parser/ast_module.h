@@ -565,6 +565,7 @@ struct PackageDecl {
   bool has_directive_timescale = false;
   TimeScale directive_timescale;
   bool has_read_body_item = false;
+  std::unordered_set<std::string_view> names_referred_to;
 };
 
 }  // namespace delta

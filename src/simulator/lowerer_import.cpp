@@ -11,7 +11,6 @@
 #include "common/arena.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator_enum_constants.h"
-#include "elaborator/package_references.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_enum_member.h"
 #include "elaborator/rtlir_scopes.h"
@@ -250,9 +249,7 @@ void Lowerer::LowerAllImported(
     AliasPackageDataItem(pkg, item);
   }
 
-  const std::unordered_set<std::string_view> kReferenced =
-      PackageReferencedNames(pkg);
-  ReExportWalk walk{pkg, kReferenced,
+  ReExportWalk walk{pkg, pkg->names_referred_to,
                     [this](std::string_view name) { return FindPackage(name); },
                     [this, &visited](PackageDecl* src, std::string_view name) {
                       auto sub = visited;
@@ -548,10 +545,8 @@ void ExportedNameWalk::CollectReferencedProvided(
     std::vector<ExportedName>& out) {
   std::vector<ExportedName> provided;
   CollectProvided(src, visited, provided);
-  const std::unordered_set<std::string_view> kReferenced =
-      PackageReferencedNames(pkg);
   for (const ExportedName& e : provided) {
-    if (kReferenced.contains(e.name)) out.push_back(e);
+    if (pkg->names_referred_to.contains(e.name)) out.push_back(e);
   }
 }
 
