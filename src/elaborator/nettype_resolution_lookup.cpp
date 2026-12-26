@@ -6,7 +6,6 @@
 #include <vector>
 
 #include "elaborator/elaborator_class_lookup.h"
-#include "elaborator/elaborator_helpers.h"
 #include "elaborator/subroutine_names.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_class.h"
@@ -48,17 +47,6 @@ const PackageDecl* FindNettypeScopePackage(const CompilationUnit* unit,
   return nullptr;
 }
 
-const ClassDecl* NettypeScopeClass(std::string_view scope,
-                                   const CompilationUnit* unit,
-                                   const TypedefMap& typedefs) {
-  const ClassDecl* cls = FindClassDecl(scope, unit);
-  for (const DataType* type : TypesNamed(scope, typedefs)) {
-    if (cls != nullptr || type->kind != DataTypeKind::kNamed) break;
-    cls = FindClassDecl(type->type_name, unit);
-  }
-  return cls;
-}
-
 const ClassDecl* UnitScopeClass(std::string_view name,
                                 const CompilationUnit* unit,
                                 const TypedefMap& typedefs) {
@@ -66,7 +54,7 @@ const ClassDecl* UnitScopeClass(std::string_view name,
     if (cls->name == name) return cls;
   }
   if (typedefs.count(name) == 0) return nullptr;
-  return NettypeScopeClass(name, unit, typedefs);
+  return ClassNamedThroughTypedefs(name, unit, typedefs);
 }
 
 std::vector<std::string_view> ScopeNames(const DataType& scope) {
@@ -97,8 +85,8 @@ const ClassDecl* NettypeScopeChainClass(
           FindClassInPackage(names[0], names[1], unit)) {
     return NestedClassAlong(in_package, names, 2, unit);
   }
-  return NestedClassAlong(NettypeScopeClass(names[0], unit, typedefs), names, 1,
-                          unit);
+  return NestedClassAlong(ClassNamedThroughTypedefs(names[0], unit, typedefs),
+                          names, 1, unit);
 }
 
 NettypeResolutionTarget BareResolutionTarget(const ModuleItem* item,
@@ -132,7 +120,8 @@ NettypeResolutionTarget FindNettypeResolutionFunction(
   if (kNames[0] == "$unit") {
     return {SubroutineNamed(unit->cu_items, kName), false, false, false};
   }
-  if (const ClassDecl* cls = NettypeScopeClass(kNames[0], unit, typedefs))
+  if (const ClassDecl* cls =
+          ClassNamedThroughTypedefs(kNames[0], unit, typedefs))
     return ClassResolutionMethod(cls, kName);
   if (const PackageDecl* pkg = FindNettypeScopePackage(unit, kNames[0]))
     return {SubroutineNamed(pkg->items, kName), false, false, false};

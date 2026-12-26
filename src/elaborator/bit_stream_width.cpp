@@ -54,12 +54,11 @@ uint32_t MemberBitStreamWidth(const StructMember& m,
 }  // namespace
 
 uint32_t BitStreamTypeWidth(const DataType& type, const TypedefMap& typedefs) {
-  const DataType* end = TypeAtChainEnd(type, typedefs);
-  if (end == nullptr) return 0;
-  if (end->kind != DataTypeKind::kStruct || end->is_packed)
-    return EvalTypeWidth(*end, typedefs);
+  const DataType& end = LastTypeInChain(type, typedefs);
+  if (end.kind != DataTypeKind::kStruct || end.is_packed)
+    return EvalTypeWidth(end, typedefs);
   uint32_t total = 0;
-  for (const StructMember& m : end->struct_members) {
+  for (const StructMember& m : end.struct_members) {
     uint32_t member = MemberBitStreamWidth(m, typedefs);
     if (member == 0) return 0;
     total += member;

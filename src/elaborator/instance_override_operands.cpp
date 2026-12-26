@@ -8,6 +8,7 @@
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
 #include "elaborator/elaborator.h"
+#include "elaborator/elaborator_class_lookup.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/rtlir.h"
@@ -38,15 +39,6 @@ bool Elaborator::NamesADataType(const Expr* value,
          (mod->decl != nullptr && IsTypeParamOf(*mod->decl, value->text));
 }
 
-const ClassDecl* Elaborator::ScopePrefixClass(std::string_view name) const {
-  const ClassDecl* cls = FindClassDecl(name, unit_);
-  for (const DataType* type : TypesNamed(name, typedefs_)) {
-    if (cls != nullptr || type->kind != DataTypeKind::kNamed) break;
-    cls = FindClassDecl(type->type_name, unit_);
-  }
-  return cls;
-}
-
 bool Elaborator::ScopedReadIsParameter(const Expr* access) const {
   const std::string_view kScope = access->lhs->text;
   const std::string_view kName = access->rhs->text;
@@ -56,7 +48,7 @@ bool Elaborator::ScopedReadIsParameter(const Expr* access) const {
       return item->kind == ModuleItemKind::kParamDecl && item->name == kName;
     });
   }
-  const ClassDecl* cls = ScopePrefixClass(kScope);
+  const ClassDecl* cls = ClassNamedThroughTypedefs(kScope, unit_, typedefs_);
   return cls != nullptr && ClassParamNames(cls).count(kName) != 0;
 }
 

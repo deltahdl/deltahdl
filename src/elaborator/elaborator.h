@@ -447,8 +447,6 @@ class Elaborator : public ElaboratorClassRules {
 
   bool NamesADataType(const Expr* value, const RtlirModule* mod) const;
 
-  const ClassDecl* ScopePrefixClass(std::string_view name) const;
-
   bool ScopedReadIsParameter(const Expr* access) const;
 
   void AddScopedParameterReads(const Expr* e, ScopeMap& constants) const;

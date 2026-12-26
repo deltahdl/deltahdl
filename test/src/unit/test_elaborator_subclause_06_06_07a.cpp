@@ -173,6 +173,29 @@ TEST(NettypeElaboration,
                             2, "6.6.7"));
 }
 
+TEST(NettypeElaboration, ResolutionFunctionScopeNamingATypedefOfNoClass) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class C;\n"
+      "  static function automatic int res(input int driver[]);\n"
+      "    return driver[0];\n"
+      "  endfunction\n"
+      "endclass\n"
+      "typedef int T;\n"
+      "typedef C U;\n"
+      "typedef U V;\n"
+      "module m;\n"
+      "  nettype int wv with V::res;\n"
+      "  nettype int wt with T::res;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "resolution function of user-defined nettype 'wt' "
+                            "names unknown package or class 'T'",
+                            11, "6.6.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 TEST(NettypeElaboration, ClassResolutionFunctionMissingFromItsClassRejected) {
   ElabFixture f;
   Elaborate(

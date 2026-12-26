@@ -68,6 +68,18 @@ const ClassDecl* FindClassInPackage(std::string_view pkg_name,
   return nullptr;
 }
 
+const ClassDecl* ClassNamedThroughTypedefs(std::string_view name,
+                                           const CompilationUnit* unit,
+                                           const TypedefMap& typedefs) {
+  const ClassDecl* cls = FindClassDecl(name, unit);
+  if (cls != nullptr) return cls;
+  for (const DataType* type : TypesNamed(name, typedefs)) {
+    cls = FindClassDecl(type->type_name, unit);
+    if (cls != nullptr) return cls;
+  }
+  return nullptr;
+}
+
 const ClassDecl* FindReferencedClass(const InterfaceRef& ref,
                                      const CompilationUnit* unit) {
   const ClassDecl* in_package = FindClassInPackage(ref.scope, ref.name, unit);

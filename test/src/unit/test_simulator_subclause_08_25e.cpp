@@ -308,4 +308,24 @@ TEST(ClassParamsSim, AStringParameterReadInAStaticMethodStaysAString) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ClassParamsSim, ATypedefOfASpecializationTakesTheParameterItNames) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C #(type A = int, type B = byte, type D = bit);\n"
+                       "  typedef B t;\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  typedef C#(int, logic [4:0])::t u;\n"
+                       "  typedef C#(.D(int), .B(logic [2:0]))::t n;\n"
+                       "  typedef C#(int)::t d;\n"
+                       "  u v; n w; d x;\n"
+                       "  initial begin\n"
+                       "    v = '1; w = '1; x = '1;\n"
+                       "    $display(\"%0d %0d %0d\", v, w, x);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "31 7 -1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

@@ -6,7 +6,6 @@
 #include <vector>
 
 #include "elaborator/const_eval.h"
-#include "elaborator/elaborator_dpi_names.h"
 #include "elaborator/type_eval.h"
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
@@ -77,7 +76,7 @@ DpiTypeShape BuildDpiTypeShape(const DataType& type,
   AppendPackedDims(type, &shape.packed_dims);
   DataType resolved = type;
   if (type.kind == DataTypeKind::kNamed) {
-    resolved = ResolveDpiTypeName(type, typedefs);
+    resolved = LastTypeInChain(type, typedefs);
     AppendPackedDims(resolved, &shape.packed_dims);
   }
   shape.kind = resolved.kind;

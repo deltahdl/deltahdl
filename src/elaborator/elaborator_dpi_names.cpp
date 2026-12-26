@@ -61,19 +61,10 @@ DpiClassNames CollectDpiClassNames(
   return names;
 }
 
-DataType ResolveDpiTypeName(const DataType& type, const TypedefMap& typedefs) {
-  const DataType& end = LastTypeInChain(type, typedefs);
-  if (end.kind != DataTypeKind::kNamed) return end;
-  DataType builtin = TypeNameToDataType(end.type_name);
-  return builtin.kind == DataTypeKind::kNamed ? end : builtin;
-}
-
 bool NamesAClass(const DataType& type, const TypedefMap& typedefs,
                  const DpiClassNames& classes) {
-  if (type.kind != DataTypeKind::kNamed) return false;
-  DataType resolved = ResolveDpiTypeName(type, typedefs);
-  if (resolved.kind != DataTypeKind::kNamed) return false;
-  return classes.count(resolved.type_name) != 0;
+  const DataType& end = LastTypeInChain(type, typedefs);
+  return end.kind == DataTypeKind::kNamed && classes.count(end.type_name) != 0;
 }
 
 }  // namespace delta

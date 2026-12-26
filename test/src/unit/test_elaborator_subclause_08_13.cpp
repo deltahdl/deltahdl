@@ -206,6 +206,19 @@ TEST(InheritanceElaboration, ABaseSoughtInTheClassItIsTheBaseOfIsReported) {
   }
 }
 
+TEST(InheritanceElaboration, ATypeSoughtAlongALoopOfBasesEndsTheSearch) {
+  ElabFixture f;
+  ElaborateSrc(
+      "typedef class B;\n"
+      "class A extends B; endclass\n"
+      "class B extends A; endclass\n"
+      "typedef A::nosuch t;\n"
+      "module m; endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "class 'A' inherits from itself", 2, "8.13"));
+}
+
 TEST(InheritanceElaboration, ABaseInheritedByTheClassItIsNamedThroughIsFound) {
   EXPECT_TRUE(
       ElabOk("class C; class T; int x; endclass endclass\n"

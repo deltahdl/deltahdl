@@ -363,4 +363,22 @@ TEST(PackedUnionSimulation, SignednessOfAPackedUnionDecidesComparison) {
       "1 0 -1 255\n");
 }
 
+TEST(PackedUnionSimulation, APropertyOfItsClassesUnionTypedefIsReadByMember) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class C;\n"
+                 "  typedef union packed { bit [7:0] a; logic [7:0] b; } u_t;\n"
+                 "  u_t u;\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  C c = new;\n"
+                 "  initial begin\n"
+                 "    c.u.a = 8'h5a;\n"
+                 "    $display(\"%h %h %0d\", c.u, c.u.b, $bits(c.u));\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "5a 5a 8\n");
+}
+
 }  // namespace

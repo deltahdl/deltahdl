@@ -393,4 +393,30 @@ TEST(TypeParameterVisibility,
   EXPECT_EQ(seen, std::vector<std::string_view>{"T"});
 }
 
+TEST(TypeParameterElab, APrefixSetToTheTypeOfAConditionalMayNameAClass) {
+  const std::string kD = "class D; typedef logic [4:0] t; endclass\n";
+  const std::string kTop = "module top; endmodule\n";
+  ElabFixture handles;
+  ElaborateSrc(kD +
+                   "class C; static bit b; static D d, e;\n"
+                   "  localparam type T = type(b ? d : e);\n"
+                   "  typedef T::t w;\n"
+                   "endclass\n" +
+                   kTop,
+               handles);
+  EXPECT_FALSE(handles.has_errors);
+  ElabFixture integers;
+  ElaborateSrc(kD +
+                   "class C; static bit b; static int d, e;\n"
+                   "  localparam type T = type(b ? d : e);\n"
+                   "  typedef T::t w;\n"
+                   "endclass\n" +
+                   kTop,
+               integers);
+  EXPECT_TRUE(ReportedError(integers.diag.Diagnostics(),
+                            "type parameter 'T' used as a class scope "
+                            "resolution prefix does not resolve to a class",
+                            4, "6.20.3"));
+}
+
 }  // namespace

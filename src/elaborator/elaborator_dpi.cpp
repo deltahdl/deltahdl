@@ -146,7 +146,7 @@ void CheckImportResultTypedefType(const ModuleItem* item,
                Subclause("35.5.5"));
     return;
   }
-  DataType resolved = ResolveDpiTypeName(item->return_type, typedefs);
+  const DataType& resolved = LastTypeInChain(item->return_type, typedefs);
   if (resolved.kind == DataTypeKind::kNamed) return;
   if (IsPermittedDpiResultType(resolved)) return;
   diag.Error(
@@ -172,7 +172,7 @@ void CheckExportFormalTypes(const ModuleItem* callable, const ModuleItem* item,
       continue;
     }
     DpiFormalTypeVerdict verdict =
-        ClassifyDpiFormalType(ResolveDpiTypeName(arg.data_type, typedefs));
+        ClassifyDpiFormalType(LastTypeInChain(arg.data_type, typedefs));
     if (verdict == DpiFormalTypeVerdict::kPermitted) continue;
     if (verdict == DpiFormalTypeVerdict::kUnpackedUnion) {
       diag.Error(
@@ -198,7 +198,7 @@ void CheckExportResultType(const ModuleItem* callable, const ModuleItem* item,
                            const TypedefMap& typedefs, DiagEngine& diag) {
   if (callable->kind == ModuleItemKind::kFunctionDecl &&
       !IsPermittedDpiResultType(
-          ResolveDpiTypeName(callable->return_type, typedefs))) {
+          LastTypeInChain(callable->return_type, typedefs))) {
     diag.Error(item->loc,
                std::format("exported function '{}' has a result type that is "
                            "not permitted for DPI; function results are "

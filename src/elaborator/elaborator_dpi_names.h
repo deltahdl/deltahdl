@@ -26,8 +26,6 @@ DpiClassNames CollectDpiClassNames(
     const CompilationUnit* unit,
     const std::vector<const std::vector<ModuleItem*>*>& scopes);
 
-DataType ResolveDpiTypeName(const DataType& type, const TypedefMap& typedefs);
-
 bool NamesAClass(const DataType& type, const TypedefMap& typedefs,
                  const DpiClassNames& classes);
 

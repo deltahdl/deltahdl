@@ -98,6 +98,24 @@ TEST(UserDefinedTypeAssocArrayElaboration, StructIndexContainingRealRejected) {
 }
 
 TEST(UserDefinedTypeAssocArrayElaboration,
+     ARealOfAStructureWrittenInAMemberDecidesTheIndex) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module top;\n"
+      "  typedef struct {struct {int x;} in; int y;} key_t;\n"
+      "  typedef struct {struct {real x;} in; int y;} real_key_t;\n"
+      "  int aa[key_t];\n"
+      "  int bb[real_key_t];\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "real or shortreal type shall not be used as an "
+                            "associative array index type",
+                            5, "7.8.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(UserDefinedTypeAssocArrayElaboration,
      TypedefResolvingToRealIndexRejected) {
   ElabFixture f;
   ElaborateSrc(

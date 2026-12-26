@@ -43,7 +43,7 @@ void CheckImportFormalTypedefTypes(const ModuleItem* item,
                  Subclause("35.5.4"));
       continue;
     }
-    DataType resolved = ResolveDpiTypeName(arg.data_type, typedefs);
+    const DataType& resolved = LastTypeInChain(arg.data_type, typedefs);
     if (resolved.kind == DataTypeKind::kNamed) continue;
     DpiFormalTypeVerdict verdict = ClassifyDpiFormalType(resolved);
     if (verdict == DpiFormalTypeVerdict::kPermitted) continue;

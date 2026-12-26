@@ -4,6 +4,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "elaborator/type_eval.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
@@ -30,6 +31,10 @@ void AddClassMemberNames(const ClassDecl* cls,
 const ClassDecl* FindClassInPackage(std::string_view pkg_name,
                                     std::string_view cls_name,
                                     const CompilationUnit* unit);
+
+const ClassDecl* ClassNamedThroughTypedefs(std::string_view name,
+                                           const CompilationUnit* unit,
+                                           const TypedefMap& typedefs);
 
 const ClassDecl* FindReferencedClass(const InterfaceRef& ref,
                                      const CompilationUnit* unit);

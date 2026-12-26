@@ -136,6 +136,10 @@ constexpr CircularTypedef kThroughAForwardTypedef[] = {
      "typedef t;\n"
      "typedef $unit::t t;\n",
      kTWithoutADataType, "typedef $unit::t t;"},
+    {"a type of its own scope",
+     "typedef t;\n"
+     "typedef t::x t;\n",
+     kTWithoutADataType, "typedef t::x t;"},
     {"a typedef of a second class",
      "typedef class D;\n"
      "class C;\n"
