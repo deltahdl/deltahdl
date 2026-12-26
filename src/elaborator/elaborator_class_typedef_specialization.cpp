@@ -45,15 +45,13 @@ const DataType* ArgumentFor(const std::vector<DataType>& args, size_t index,
   return nullptr;
 }
 
-DataType InDeclaringModule(DataType type, const TypedefMap& typedefs) {
-  for (int hops = 0; hops < 8 && type.kind == DataTypeKind::kNamed &&
-                     type.scope_name.empty() && type.packed_dim_left == nullptr;
-       ++hops) {
-    auto it = typedefs.find(type.type_name);
-    if (it == typedefs.end()) break;
-    type = it->second;
-  }
-  return type;
+DataType InDeclaringModule(const DataType& type, const TypedefMap& typedefs) {
+  const std::vector<const DataType*> kChain = TypesInChain(type, typedefs);
+  const auto kEnd = std::ranges::find_if(kChain, [](const DataType* at) {
+    return at->kind != DataTypeKind::kNamed || !at->scope_name.empty() ||
+           at->packed_dim_left != nullptr;
+  });
+  return kEnd == kChain.end() ? *kChain.back() : **kEnd;
 }
 
 std::optional<int64_t> ArgumentValue(const DataType& arg,
@@ -210,11 +208,9 @@ struct SpecializationCtx {
   Arena& arena;
 };
 
-constexpr int kMaxTypedefHops = 8;
-
 std::optional<SpecializedClassType> SpecializeType(
     const DataType& type, const std::vector<Expr*>& unpacked_dims,
-    const SpecializationCtx& ctx, int hops);
+    const SpecializationCtx& ctx, std::size_t followed);
 
 void SetMemberType(StructMember& m, const SpecializedClassType& spec,
                    Arena& arena) {
@@ -235,10 +231,11 @@ void SetMemberType(StructMember& m, const SpecializedClassType& spec,
   m.unpacked_dims = spec.unpacked_dims;
 }
 
-bool SpecializeMembers(DataType& type, const SpecializationCtx& ctx, int hops) {
+bool SpecializeMembers(DataType& type, const SpecializationCtx& ctx,
+                       std::size_t followed) {
   for (StructMember& m : type.struct_members) {
     auto spec =
-        SpecializeType(MemberWrittenType(m), m.unpacked_dims, ctx, hops);
+        SpecializeType(MemberWrittenType(m), m.unpacked_dims, ctx, followed);
     if (!spec) return false;
     SetMemberType(m, *spec, ctx.arena);
   }
@@ -246,29 +243,29 @@ bool SpecializeMembers(DataType& type, const SpecializationCtx& ctx, int hops) {
 }
 
 std::optional<SpecializedClassType> FollowClassTypedef(
-    const DataType& type, const SpecializationCtx& ctx, int hops) {
+    const DataType& type, const SpecializationCtx& ctx, std::size_t followed) {
   bool names_typedef = type.kind == DataTypeKind::kNamed &&
                        type.scope_name.empty() &&
                        ctx.bound.types.count(type.type_name) == 0;
   const ModuleItem* td =
       names_typedef ? ClassTypedefItem(ctx.cls, type.type_name) : nullptr;
   if (td == nullptr) return SpecializedClassType{type, {}};
-  if (type.packed_dim_left != nullptr || hops >= kMaxTypedefHops)
+  if (type.packed_dim_left != nullptr || followed == ctx.cls->members.size())
     return std::nullopt;
-  return SpecializeType(td->typedef_type, td->unpacked_dims, ctx, hops + 1);
+  return SpecializeType(td->typedef_type, td->unpacked_dims, ctx, followed + 1);
 }
 
 std::optional<SpecializedClassType> SpecializeType(
     const DataType& type, const std::vector<Expr*>& unpacked_dims,
-    const SpecializationCtx& ctx, int hops) {
-  auto followed = FollowClassTypedef(type, ctx, hops);
-  if (!followed) return std::nullopt;
-  SpecializedClassType spec = *followed;
+    const SpecializationCtx& ctx, std::size_t followed) {
+  auto named = FollowClassTypedef(type, ctx, followed);
+  if (!named) return std::nullopt;
+  SpecializedClassType spec = *named;
   if (!SubstituteTypeParam(spec, ctx.bound)) return std::nullopt;
   if (!FoldPackedDims(spec.type, ctx.bound.scope, ctx.arena))
     return std::nullopt;
   FoldEnumValues(spec.type, ctx.bound.scope, ctx.arena);
-  if (!SpecializeMembers(spec.type, ctx, hops)) return std::nullopt;
+  if (!SpecializeMembers(spec.type, ctx, followed)) return std::nullopt;
   auto own = FoldUnpackedDims(unpacked_dims, ctx.bound.scope, ctx.arena);
   if (!own) return std::nullopt;
   if (own->empty()) return spec;
@@ -285,17 +282,16 @@ SpecializedClass(const DataType& dtype, const CompilationUnit* unit,
     if (cls == nullptr) return std::nullopt;
     return std::make_pair(cls, &dtype.type_params);
   }
-  std::string_view scope = dtype.scope_name;
   const std::vector<DataType>* args = &dtype.type_params;
-  for (int hops = 0; hops < kMaxTypedefHops; ++hops) {
-    if (const ClassDecl* cls = FindClassDecl(scope, unit))
+  if (const ClassDecl* cls = FindClassDecl(dtype.scope_name, unit))
+    return std::make_pair(cls, args);
+  for (const DataType* type : TypesNamed(dtype.scope_name, typedefs)) {
+    if (type->kind != DataTypeKind::kNamed || !type->scope_name.empty() ||
+        !args->empty())
+      break;
+    args = &type->type_params;
+    if (const ClassDecl* cls = FindClassDecl(type->type_name, unit))
       return std::make_pair(cls, args);
-    auto td = typedefs.find(scope);
-    if (td == typedefs.end() || td->second.kind != DataTypeKind::kNamed ||
-        !td->second.scope_name.empty() || !args->empty())
-      return std::nullopt;
-    scope = td->second.type_name;
-    args = &td->second.type_params;
   }
   return std::nullopt;
 }

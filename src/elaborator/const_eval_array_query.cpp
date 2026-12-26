@@ -57,21 +57,26 @@ bool IsIntegralKind(DataTypeKind kind) {
   return std::ranges::find(kIntegral, kind) != std::end(kIntegral);
 }
 
-std::optional<std::vector<RtlirUnpackedDim>> DataTypeDims(const DataType& type,
-                                                          const ScopeMap& scope,
-                                                          int depth) {
+RangeExprs WrittenRanges(const DataType& type) {
   RangeExprs ranges;
   if (type.packed_dim_left != nullptr && type.packed_dim_right != nullptr) {
     ranges.emplace_back(type.packed_dim_left, type.packed_dim_right);
   }
   ranges.insert(ranges.end(), type.extra_packed_dims.begin(),
                 type.extra_packed_dims.end());
-  if (!ranges.empty()) return FoldRanges(ranges, scope);
-  if (type.kind == DataTypeKind::kNamed) {
-    const DataType* named = RegisteredTypedef(type.type_name);
-    if (named == nullptr || depth > 16) return std::nullopt;
-    return DataTypeDims(*named, scope, depth + 1);
-  }
+  return ranges;
+}
+
+std::optional<std::vector<RtlirUnpackedDim>> DataTypeDims(
+    const DataType& written, const ScopeMap& scope) {
+  const std::vector<const DataType*> kChain =
+      ChainOfTypes(written, [](const DataType& named) {
+        return WrittenRanges(named).empty() ? RegisteredTypedef(named.type_name)
+                                            : nullptr;
+      });
+  const DataType& type = *kChain.back();
+  const RangeExprs kRanges = WrittenRanges(type);
+  if (!kRanges.empty()) return FoldRanges(kRanges, scope);
   bool packed_aggregate =
       type.is_packed &&
       (type.kind == DataTypeKind::kStruct || type.kind == DataTypeKind::kUnion);
@@ -108,7 +113,7 @@ std::optional<std::vector<RtlirUnpackedDim>> ParamPackedDims(
     return std::nullopt;
   }
   if (param.decl_type != nullptr && !param.decl_type_implicit) {
-    return DataTypeDims(*param.decl_type, scope, 0);
+    return DataTypeDims(*param.decl_type, scope);
   }
   int64_t width = ParamStorageShapeOf(param).width;
   return std::vector<RtlirUnpackedDim>{RtlirUnpackedDim{width - 1, 0}};
@@ -149,7 +154,7 @@ std::optional<QueryDims> DeclaredDims(const NearestDeclaration& named) {
 
 std::optional<QueryDims> QueryDimsOf(const Expr* arg, const ScopeMap& scope) {
   if (arg->kind == ExprKind::kTypeRef && arg->type_value != nullptr) {
-    return TypeQueryDims(DataTypeDims(*arg->type_value, scope, 0));
+    return TypeQueryDims(DataTypeDims(*arg->type_value, scope));
   }
   if (auto ranges = KeywordRanges(arg)) {
     if (ranges->empty()) return QueryDims{{RtlirUnpackedDim{0, 0}}, 0, true};
@@ -161,7 +166,7 @@ std::optional<QueryDims> QueryDimsOf(const Expr* arg, const ScopeMap& scope) {
   if (NamesAValue(kNamed)) return DeclaredDims(kNamed);
   const DataType* type = RegisteredTypedef(arg->text);
   if (type == nullptr) return std::nullopt;
-  return TypeQueryDims(DataTypeDims(*type, scope, 0));
+  return TypeQueryDims(DataTypeDims(*type, scope));
 }
 
 int64_t DimensionAnswer(std::string_view callee, const RtlirUnpackedDim& dim) {

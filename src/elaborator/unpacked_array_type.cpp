@@ -3,7 +3,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
-#include <string>
 #include <utility>
 #include <vector>
 
@@ -19,8 +18,6 @@
 namespace delta {
 
 namespace {
-
-constexpr int kMaxTypedefNames = 16;
 
 std::optional<std::pair<int64_t, int64_t>> FixedBounds(
     const Expr* dim, const ScopeMap& constants) {
@@ -105,18 +102,14 @@ UnpackedArrayType WithTypedefDims(const DataType& element,
                                   std::vector<Expr*> dims,
                                   const TypeShapeTables& tables) {
   UnpackedArrayType array{element, dims};
-  const DataType* at = &element;
-  for (int names = 0; names < kMaxTypedefNames; ++names) {
-    if (at->kind != DataTypeKind::kNamed) break;
-    const std::string kName = NamedTypeKey(*at);
-    auto named = tables.typedefs.find(kName);
-    if (named == tables.typedefs.end()) break;
-    auto written = tables.typedef_dims.find(kName);
-    if (written != tables.typedef_dims.end()) {
-      dims.insert(dims.end(), written->second.begin(), written->second.end());
-      array = UnpackedArrayType{named->second, dims};
-    }
-    at = &named->second;
+  const std::vector<const DataType*> kChain =
+      TypesInChain(element, tables.typedefs);
+  for (std::size_t i = 1; i < kChain.size(); ++i) {
+    const auto kWritten =
+        tables.typedef_dims.find(NamedTypeKey(*kChain[i - 1]));
+    if (kWritten == tables.typedef_dims.end()) continue;
+    dims.insert(dims.end(), kWritten->second.begin(), kWritten->second.end());
+    array = UnpackedArrayType{*kChain[i], dims};
   }
   return array;
 }

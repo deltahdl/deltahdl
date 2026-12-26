@@ -336,11 +336,12 @@ class ElaboratorOperationRules : public ElaboratorData {
                          std::string_view elem_type) const;
   bool NamesQueueOfArrays(const Expr* receiver) const;
   std::optional<ConcatBlockDecl> ReceiverDecl(const Expr* receiver) const;
-  static constexpr std::size_t kMaxTypeRefHops = 16;
-  std::optional<ConcatBlockDecl> TypeReferenced(const ConcatBlockDecl& decl,
-                                                std::size_t hops) const;
-  ConcatBlockShape ShapeOfDecl(const ConcatBlockDecl& decl,
-                               std::size_t hops) const;
+  using TypesFollowed = std::unordered_set<const DataType*>;
+  std::optional<ConcatBlockDecl> TypeReferenced(
+      const ConcatBlockDecl& decl) const;
+  ConcatBlockShape ShapeOfDecl(const ConcatBlockDecl& decl) const;
+  ConcatBlockShape ShapeFollowing(const ConcatBlockDecl& decl,
+                                  TypesFollowed& followed) const;
   std::optional<ConcatBlockDecl> NamedQueueDecl(std::string_view name) const;
   std::optional<ConcatBlockDecl> LocalDeclOf(std::string_view name) const;
   bool DeclIsUnpackedArray(const ConcatBlockDecl& decl) const;
@@ -354,7 +355,7 @@ class ElaboratorOperationRules : public ElaboratorData {
   ConcatBlockDecl StructMemberDecl(const StructMember& member) const;
   std::optional<ConcatBlockDecl> MemberDeclOf(const ConcatBlockDecl& holder,
                                               std::string_view member,
-                                              std::size_t hops) const;
+                                              TypesFollowed& followed) const;
   const ClassDecl* DeclaredClass(const DataType& type) const;
   std::optional<ConcatBlockDecl> GenerateBlockDecl(const Expr* access) const;
   const ClassDecl* ClassNamedBy(const Expr* prefix) const;

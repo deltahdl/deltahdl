@@ -544,18 +544,20 @@ ConcatBlockDecl ElaboratorOperationRules::StructMemberDecl(
 
 std::optional<ConcatBlockDecl> ElaboratorOperationRules::MemberDeclOf(
     const ConcatBlockDecl& holder, std::string_view member,
-    std::size_t hops) const {
-  if (std::optional<ConcatBlockDecl> referenced = TypeReferenced(holder, hops))
-    return MemberDeclOf(*referenced, member, hops + 1);
+    TypesFollowed& followed) const {
+  const bool kFirst = followed.insert(holder.type).second;
+  const std::optional<ConcatBlockDecl> kReferenced =
+      kFirst ? TypeReferenced(holder) : std::nullopt;
+  if (kReferenced) return MemberDeclOf(*kReferenced, member, followed);
   if (const std::vector<StructMember>* members =
           StructMembersOf(*holder.type, typedefs_)) {
     for (const StructMember& m : *members) {
       if (m.name == member) return StructMemberDecl(m);
     }
   }
-  std::optional<ConcatBlockDecl> def =
-      hops == kMaxTypeRefHops ? std::nullopt : SiteTypedefDecl(*holder.type);
-  if (def.has_value()) return MemberDeclOf(*def, member, hops + 1);
+  const std::optional<ConcatBlockDecl> kDef =
+      kFirst ? SiteTypedefDecl(*holder.type) : std::nullopt;
+  if (kDef) return MemberDeclOf(*kDef, member, followed);
   return PropertyDeclIn(DeclaredClass(*holder.type), member, unit_);
 }
 
@@ -712,7 +714,8 @@ std::optional<ConcatBlockDecl> ElaboratorOperationRules::MemberQueueDecl(
     return ClassPropertyDecl(access->lhs->text, kMember);
   }
   if (std::optional<ConcatBlockDecl> holder = ReceiverDecl(access->lhs)) {
-    if (auto member = MemberDeclOf(*holder, kMember, 0)) return member;
+    TypesFollowed followed;
+    if (auto member = MemberDeclOf(*holder, kMember, followed)) return member;
   }
   std::vector<std::string_view> path;
   if (const ModuleDecl* decl = InstanceScopeOf(access, path))
@@ -738,20 +741,26 @@ std::optional<ConcatBlockDecl> ElaboratorOperationRules::ReceiverDecl(
 }
 
 std::optional<ConcatBlockDecl> ElaboratorOperationRules::TypeReferenced(
-    const ConcatBlockDecl& decl, std::size_t hops) const {
-  const Expr* operand = decl.type_ref == nullptr || hops == kMaxTypeRefHops
-                            ? nullptr
-                            : TypeRefOperand(decl.type_ref);
+    const ConcatBlockDecl& decl) const {
+  const Expr* operand =
+      decl.type_ref == nullptr ? nullptr : TypeRefOperand(decl.type_ref);
   return operand == nullptr ? std::nullopt : ReceiverDecl(operand);
 }
 
 ConcatBlockShape ElaboratorOperationRules::ShapeOfDecl(
-    const ConcatBlockDecl& decl, std::size_t hops) const {
+    const ConcatBlockDecl& decl) const {
+  TypesFollowed followed;
+  return ShapeFollowing(decl, followed);
+}
+
+ConcatBlockShape ElaboratorOperationRules::ShapeFollowing(
+    const ConcatBlockDecl& decl, TypesFollowed& followed) const {
+  const bool kFirst = followed.insert(decl.type).second;
   ConcatBlockShape shape{.dims = *decl.dims, .element = decl.type_name};
-  std::optional<ConcatBlockDecl> referenced =
-      decl.dims_taken ? std::nullopt : TypeReferenced(decl, hops);
-  if (referenced) {
-    const ConcatBlockShape kInner = ShapeOfDecl(*referenced, hops + 1);
+  const std::optional<ConcatBlockDecl> kReferenced =
+      kFirst && !decl.dims_taken ? TypeReferenced(decl) : std::nullopt;
+  if (kReferenced) {
+    const ConcatBlockShape kInner = ShapeFollowing(*kReferenced, followed);
     shape.dims.insert(shape.dims.end(), kInner.dims.begin(), kInner.dims.end());
     shape.element = kInner.element;
   } else if (auto whole = td_array_dims_.find(NamedTypeKey(*decl.type));
@@ -762,25 +771,23 @@ ConcatBlockShape ElaboratorOperationRules::ShapeOfDecl(
     shape.element =
         base == typedefs_.end() ? std::string_view{} : base->second.type_name;
   } else if (const DataType* bound =
-                 hops == kMaxTypeRefHops
-                     ? nullptr
-                     : TypeParamType(type_ref_mod_, decl.type_name)) {
+                 kFirst ? TypeParamType(type_ref_mod_, decl.type_name)
+                        : nullptr) {
     static const std::vector<Expr*> kNoDims;
     const ConcatBlockShape kBound =
-        ShapeOfDecl({.name = decl.name,
-                     .dims = &kNoDims,
-                     .type_name = bound->type_name,
-                     .type_ref = bound->written_type_ref,
-                     .type = bound,
-                     .dims_taken = false,
-                     .selects = 0},
-                    hops + 1);
+        ShapeFollowing({.name = decl.name,
+                        .dims = &kNoDims,
+                        .type_name = bound->type_name,
+                        .type_ref = bound->written_type_ref,
+                        .type = bound,
+                        .dims_taken = false,
+                        .selects = 0},
+                       followed);
     shape.dims.insert(shape.dims.end(), kBound.dims.begin(), kBound.dims.end());
     shape.element = kBound.element;
   } else if (std::optional<ConcatBlockDecl> def =
-                 hops == kMaxTypeRefHops ? std::nullopt
-                                         : SiteTypedefDecl(*decl.type)) {
-    const ConcatBlockShape kDef = ShapeOfDecl(*def, hops + 1);
+                 kFirst ? SiteTypedefDecl(*decl.type) : std::nullopt) {
+    const ConcatBlockShape kDef = ShapeFollowing(*def, followed);
     shape.dims.insert(shape.dims.end(), kDef.dims.begin(), kDef.dims.end());
     shape.element = kDef.element;
   }
@@ -793,7 +800,7 @@ ConcatBlockShape ElaboratorOperationRules::ShapeOfDecl(
 bool ElaboratorOperationRules::NamesQueueOfArrays(const Expr* receiver) const {
   std::optional<ConcatBlockDecl> decl = ReceiverDecl(receiver);
   if (!decl) return false;
-  const ConcatBlockShape kShape = ShapeOfDecl(*decl, 0);
+  const ConcatBlockShape kShape = ShapeOfDecl(*decl);
   return !kShape.dims.empty() && QueueOfArraysDims(kShape.dims, kShape.element);
 }
 
@@ -841,7 +848,7 @@ std::optional<ConcatBlockDecl> ElaboratorOperationRules::SiteTypedefDecl(
 
 bool ElaboratorOperationRules::DeclIsUnpackedArray(
     const ConcatBlockDecl& decl) const {
-  return !ShapeOfDecl(decl, 0).dims.empty();
+  return !ShapeOfDecl(decl).dims.empty();
 }
 
 bool ElaboratorOperationRules::ReachesUnpackedArray(const Expr* target) const {
@@ -859,7 +866,7 @@ bool ElaboratorOperationRules::DeclSelectsArray(const Expr* sel) const {
   }
   std::optional<ConcatBlockDecl> decl = ReceiverDecl(base);
   if (!decl.has_value()) return false;
-  const std::size_t kDims = ShapeOfDecl(*decl, 0).dims.size();
+  const std::size_t kDims = ShapeOfDecl(*decl).dims.size();
   return kDims > elements && kDims >= selects;
 }
 

@@ -68,15 +68,13 @@ const DataType* NextTypeName(const DataType& type,
 
 static bool MayBeClass(const DataType& type,
                        const TypeParamPrefixScope& scope) {
-  const DataType* cur = &type;
-  for (int depth = 0; depth < 32; ++depth) {
-    if (cur->kind != DataTypeKind::kNamed) return false;
-    if (scope.class_names.contains(TypeChainKey(*cur))) return true;
-    const DataType* next = NextTypeName(*cur, scope);
-    if (next == nullptr) return true;
-    cur = next;
-  }
-  return true;
+  const std::vector<const DataType*> kChain =
+      ChainOfTypes(type, [&scope](const DataType& named) {
+        return scope.class_names.contains(TypeChainKey(named))
+                   ? nullptr
+                   : NextTypeName(named, scope);
+      });
+  return kChain.back()->kind == DataTypeKind::kNamed;
 }
 
 static void EmitPrefixNotAClass(std::string_view prefix, SourceLoc loc,
@@ -139,18 +137,21 @@ bool UnitTypeIsNoClass(const DataType& type, const PrefixWalk& walk) {
 
 bool BoundToNoClass(const LocalTypeName& local, const LocalTypeNames& locals,
                     const PrefixWalk& walk) {
-  if (local.bound_per_specialization) return false;
-  const DataType* cur = local.bound;
-  for (int depth = 0; depth < 32; ++depth) {
-    if (cur->kind == DataTypeKind::kImplicit) return false;
-    if (cur->kind != DataTypeKind::kNamed) return true;
-    const LocalTypeName* next =
-        cur->scope_name.empty() ? FindLocal(locals, cur->type_name) : nullptr;
-    if (next == nullptr) return UnitTypeIsNoClass(*cur, walk);
-    if (next->bound_per_specialization) return false;
-    cur = next->bound;
-  }
-  return false;
+  const LocalTypeName* at = &local;
+  const std::vector<const DataType*> kChain = ChainOfTypes(
+      *local.bound, [&at, &locals](const DataType& named) -> const DataType* {
+        const LocalTypeName* next =
+            at->bound_per_specialization || !named.scope_name.empty()
+                ? nullptr
+                : FindLocal(locals, named.type_name);
+        if (next == nullptr) return nullptr;
+        at = next;
+        return next->bound;
+      });
+  const DataType& end = *kChain.back();
+  if (at->bound_per_specialization || end.kind == DataTypeKind::kImplicit)
+    return false;
+  return end.kind != DataTypeKind::kNamed || UnitTypeIsNoClass(end, walk);
 }
 
 void JudgePrefix(std::string_view prefix, SourceLoc loc,

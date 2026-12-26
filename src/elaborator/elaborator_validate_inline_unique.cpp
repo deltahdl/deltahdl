@@ -8,6 +8,7 @@
 #include "elaborator/elaborator_class_lookup.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/type_eval.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
@@ -18,8 +19,6 @@
 namespace delta {
 
 namespace {
-
-constexpr int kMaxTypedefHops = 16;
 
 struct Scope {
   explicit Scope(const Scope* enclosing, const ClassDecl* body = nullptr)
@@ -171,15 +170,12 @@ class InlineUniqueWalk {
 
   const ClassDecl* TypeClass(const DataType* type, const Scope* s,
                              const std::vector<const ClassDecl*>& chain) const {
-    for (int hops = 0;
-         hops < kMaxTypedefHops && type->kind == DataTypeKind::kNamed &&
-         type->scope_name.empty();
-         ++hops) {
-      const DataType* aliased = TypedefIn(type->type_name, s);
-      if (aliased == nullptr) break;
-      type = aliased;
-    }
-    return ClassOfDeclaredType(*type, chain, unit_);
+    const std::vector<const DataType*> kTypes =
+        ChainOfTypes(*type, [this, s](const DataType& named) {
+          return named.scope_name.empty() ? TypedefIn(named.type_name, s)
+                                          : nullptr;
+        });
+    return ClassOfDeclaredType(*kTypes.back(), chain, unit_);
   }
 
   const ClassDecl* MemberClass(

@@ -51,14 +51,12 @@ const PackageDecl* FindNettypeScopePackage(const CompilationUnit* unit,
 const ClassDecl* NettypeScopeClass(std::string_view scope,
                                    const CompilationUnit* unit,
                                    const TypedefMap& typedefs) {
-  for (int hops = 0; hops < 8; ++hops) {
-    if (const ClassDecl* cls = FindClassDecl(scope, unit)) return cls;
-    auto td = typedefs.find(scope);
-    if (td == typedefs.end() || td->second.kind != DataTypeKind::kNamed)
-      return nullptr;
-    scope = td->second.type_name;
+  const ClassDecl* cls = FindClassDecl(scope, unit);
+  for (const DataType* type : TypesNamed(scope, typedefs)) {
+    if (cls != nullptr || type->kind != DataTypeKind::kNamed) break;
+    cls = FindClassDecl(type->type_name, unit);
   }
-  return nullptr;
+  return cls;
 }
 
 const ClassDecl* UnitScopeClass(std::string_view name,

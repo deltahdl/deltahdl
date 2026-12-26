@@ -669,7 +669,7 @@ TEST(LetActualScopeElaboration, ABlocksTypeReferenceTypedefIsNoForwardOne) {
       ReportedError(f.diag.Diagnostics(), kNotCastCompatible, 7, "11.12"));
 }
 
-TEST(LetActualScopeElaboration, ALongTypedefChainIsFollowedToABound) {
+TEST(LetActualScopeElaboration, ALongTypedefChainIsFollowedToItsEnd) {
   std::string src = "module m;\n  typedef int t0 [2];\n";
   for (int i = 1; i < 32; ++i)
     src += std::format("  typedef t{} t{};\n", i - 1, i);
@@ -679,11 +679,15 @@ TEST(LetActualScopeElaboration, ALongTypedefChainIsFollowedToABound) {
       "  int a3 [3]; int arr [2];\n"
       "  initial $display(\"%0d\", f(a3));\n"
       "  initial $display(\"%0d\", g(arr));\n"
+      "  initial $display(\"%0d\", g(a3));\n"
       "endmodule\n";
   ElabFixture f;
   ElaborateSrc(src, f);
-  EXPECT_TRUE(
-      ReportedError(f.diag.Diagnostics(), kNotCastCompatible, 37, "11.12"));
+  for (uint32_t line : {37u, 39u}) {
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(), kNotCastCompatible, line, "11.12"))
+        << "line " << line;
+  }
   EXPECT_FALSE(
       ReportedError(f.diag.Diagnostics(), kNotCastCompatible, 38, "11.12"));
 }

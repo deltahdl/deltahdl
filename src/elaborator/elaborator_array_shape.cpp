@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <cstdlib>
 #include <optional>
-#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -20,13 +19,8 @@ namespace delta {
 
 DataTypeKind ElementKindThroughTypedefs(const DataType& dtype,
                                         const TypedefMap& typedefs) {
-  const DataType* type = &dtype;
-  for (int hops = 0; hops < 8 && type->kind == DataTypeKind::kNamed; ++hops) {
-    auto td = typedefs.find(type->type_name);
-    if (td == typedefs.end()) break;
-    type = &td->second;
-  }
-  return type->kind == DataTypeKind::kEnum ? dtype.kind : type->kind;
+  const DataTypeKind kEnd = ResolvedTypeKind(dtype, typedefs);
+  return kEnd == DataTypeKind::kEnum ? dtype.kind : kEnd;
 }
 
 std::string_view ElementTypeIdentity(const DataType& dtype,
@@ -69,16 +63,10 @@ std::vector<std::optional<uint32_t>> ElementUnpackedShape(
         typedef_dims,
     const ScopeMap& scope) {
   std::vector<std::optional<uint32_t>> shape;
-  const DataType* type = &dtype;
-  for (int hops = 0; hops < 16 && type->kind == DataTypeKind::kNamed; ++hops) {
-    const std::string kName = NamedTypeKey(*type);
-    auto dims = typedef_dims.find(kName);
-    if (dims != typedef_dims.end()) {
-      for (const Expr* dim : dims->second) shape.push_back(DimSize(dim, scope));
-    }
-    auto td = typedefs.find(kName);
-    if (td == typedefs.end()) break;
-    type = &td->second;
+  for (const DataType* type : TypesInChain(dtype, typedefs)) {
+    const auto kDims = typedef_dims.find(NamedTypeKey(*type));
+    if (kDims == typedef_dims.end()) continue;
+    for (const Expr* dim : kDims->second) shape.push_back(DimSize(dim, scope));
   }
   return shape;
 }

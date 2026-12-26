@@ -286,39 +286,40 @@ struct EnumTypeLookup {
   const std::unordered_set<std::string_view>& locals;
 };
 
-std::string_view EnumTypedefBehind(std::string_view name,
+struct NamedEnumeration {
+  std::string_view name = {};
+  const DataType* type = nullptr;
+};
+
+NamedEnumeration EnumTypedefBehind(std::string_view name,
                                    const TypedefMap& typedefs) {
-  for (int hops = 0; hops < 8; ++hops) {
-    auto it = typedefs.find(name);
-    if (it == typedefs.end()) return {};
-    if (it->second.kind == DataTypeKind::kEnum) return name;
-    if (it->second.kind != DataTypeKind::kNamed) return {};
-    name = it->second.type_name;
-  }
-  return {};
+  const std::vector<const DataType*> kTypes = TypesNamed(name, typedefs);
+  if (kTypes.empty() || kTypes.back()->kind != DataTypeKind::kEnum) return {};
+  return {kTypes.size() == 1 ? name : kTypes[kTypes.size() - 2]->type_name,
+          kTypes.back()};
 }
 
 bool KeyedByEnum(const std::vector<Expr*>& dims, const TypedefMap& typedefs) {
   return !dims.empty() &&
-         !EnumTypedefBehind(ExprIdent(dims[0]), typedefs).empty();
+         EnumTypedefBehind(ExprIdent(dims[0]), typedefs).type != nullptr;
 }
 
-std::string_view EnumTypedefDeclaringMember(std::string_view member,
+NamedEnumeration EnumTypedefDeclaringMember(std::string_view member,
                                             const TypedefMap& typedefs) {
-  std::string_view found;
+  NamedEnumeration found;
   for (const auto& [kTd, kType] : typedefs) {
     if (kType.kind != DataTypeKind::kEnum) continue;
     bool declares =
         std::any_of(kType.enum_members.begin(), kType.enum_members.end(),
                     [&](const EnumMember& em) { return em.name == member; });
     if (!declares) continue;
-    if (!found.empty()) return {};
-    found = kTd;
+    if (found.type != nullptr) return {};
+    found = {kTd, &kType};
   }
   return found;
 }
 
-std::string_view EnumTypeOfName(std::string_view name,
+NamedEnumeration EnumTypeOfName(std::string_view name,
                                 const EnumTypeLookup& lookup) {
   if (name.empty() || lookup.locals.count(name) != 0) return {};
   auto var = lookup.var_types.find(name);
@@ -331,14 +332,14 @@ void ReportCrossEnumAssigns(const Stmt* s, const EnumTypeLookup& lookup,
                             DiagEngine& diag) {
   if (s == nullptr) return;
   if (StmtIsProceduralAssign(s) && s->rhs->kind == ExprKind::kIdentifier) {
-    std::string_view to = EnumTypeOfName(ExprIdent(s->lhs), lookup);
-    std::string_view from = EnumTypeOfName(s->rhs->text, lookup);
-    if (!to.empty() && !from.empty() &&
-        !SameEnumeration(lookup.typedefs.at(to), lookup.typedefs.at(from))) {
+    const NamedEnumeration kTo = EnumTypeOfName(ExprIdent(s->lhs), lookup);
+    const NamedEnumeration kFrom = EnumTypeOfName(s->rhs->text, lookup);
+    if (kTo.type != nullptr && kFrom.type != nullptr &&
+        !SameEnumeration(*kTo.type, *kFrom.type)) {
       diag.Error(s->range.start,
                  std::format("value of enum type '{}' assigned to enum "
                              "variable of type '{}' without cast",
-                             from, to),
+                             kFrom.name, kTo.name),
                  Subclause("6.19.3"));
     }
   }

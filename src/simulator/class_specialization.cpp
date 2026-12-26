@@ -188,8 +188,6 @@ std::vector<DataType> WithWrittenBoundsFolded(
   return folded;
 }
 
-static constexpr int kMaxTypeHops = 16;
-
 bool IsBareTypeName(const DataType& type) {
   return type.kind == DataTypeKind::kNamed && type.scope_name.empty() &&
          type.type_params.empty() && type.packed_dim_left == nullptr;
@@ -202,55 +200,67 @@ static bool DeclaresTypeName(const ClassDecl& decl, std::string_view name) {
   });
 }
 
-static const DataType* TypeNamedInClass(std::string_view name,
-                                        const ClassTypeInfo* cls, int depth);
+struct TypeInClass {
+  const DataType* type = nullptr;
+  const ClassTypeInfo* cls = nullptr;
+  bool is_array = false;
+};
 
-static const DataType* ResolvedInClass(const DataType* type,
-                                       const ClassTypeInfo* cls, int depth) {
-  if (depth > kMaxTypeHops || !IsBareTypeName(*type)) return type;
-  const DataType* found = TypeNamedInClass(type->type_name, cls, depth + 1);
-  return found != nullptr ? found : type;
-}
-
-static const DataType* TypeParamTypeOf(const ClassTypeInfo* cls,
-                                       std::string_view name, int depth) {
+static TypeInClass TypeParamIn(const ClassTypeInfo* cls,
+                               std::string_view name) {
   const ClassDecl* decl = cls->decl;
   if (cls->param_actuals != nullptr) {
     const DataType* actual = TypeParamActualIn(decl, *cls->param_actuals, name);
     if (actual != nullptr && actual->kind != DataTypeKind::kImplicit)
-      return actual;
+      return {.type = actual, .cls = nullptr, .is_array = false};
   }
-  return ResolvedInClass(TypeParamActual(nullptr, decl, name), cls, depth);
+  return {.type = TypeParamActual(nullptr, decl, name),
+          .cls = cls,
+          .is_array = false};
 }
 
-static const DataType* TypedefTypeOf(const ClassTypeInfo* cls,
-                                     std::string_view name, int depth) {
+static TypeInClass TypedefIn(const ClassTypeInfo* cls, std::string_view name) {
   const auto kMember =
       std::ranges::find_if(cls->decl->members, [name](const ClassMember* m) {
         return m->kind == ClassMemberKind::kTypedef && m->name == name;
       });
-  const auto& item = *(*kMember)->typedef_item;
-  if (!item.unpacked_dims.empty() && depth != 0) return nullptr;
-  return ResolvedInClass(&item.typedef_type, cls, depth);
+  const ModuleItem& item = *(*kMember)->typedef_item;
+  return {.type = &item.typedef_type,
+          .cls = cls,
+          .is_array = !item.unpacked_dims.empty()};
 }
 
-static const DataType* MemberTypeOf(const ClassTypeInfo* cls,
-                                    std::string_view name, int depth) {
-  return cls->decl->type_param_names.count(name) != 0
-             ? TypeParamTypeOf(cls, name, depth)
-             : TypedefTypeOf(cls, name, depth);
-}
-
-static const DataType* TypeNamedInClass(std::string_view name,
-                                        const ClassTypeInfo* cls, int depth) {
+static TypeInClass DeclaredInClass(std::string_view name,
+                                   const ClassTypeInfo* cls) {
   for (const ClassTypeInfo* scope = cls; scope != nullptr;
        scope = scope->enclosing) {
     for (const ClassTypeInfo* c = scope; c != nullptr; c = c->parent) {
       if (!DeclaresTypeName(*c->decl, name)) continue;
-      return MemberTypeOf(c, name, depth);
+      return c->decl->type_param_names.count(name) != 0 ? TypeParamIn(c, name)
+                                                        : TypedefIn(c, name);
     }
   }
-  return nullptr;
+  return {};
+}
+
+static const DataType* FollowedInClass(const TypeInClass& first) {
+  if (first.type == nullptr) return nullptr;
+  const ClassTypeInfo* cls = first.cls;
+  return ChainOfTypes(*first.type,
+                      [&cls](const DataType& named) -> const DataType* {
+                        if (!IsBareTypeName(named)) return nullptr;
+                        const TypeInClass kNext =
+                            DeclaredInClass(named.type_name, cls);
+                        if (kNext.is_array) return nullptr;
+                        cls = kNext.cls;
+                        return kNext.type;
+                      })
+      .back();
+}
+
+static const DataType* TypeNamedInClass(std::string_view name,
+                                        const ClassTypeInfo* cls) {
+  return FollowedInClass(DeclaredInClass(name, cls));
 }
 
 const DataType* EnclosingTypeActual(const ClassTypeInfo* cls,
@@ -259,17 +269,17 @@ const DataType* EnclosingTypeActual(const ClassTypeInfo* cls,
   for (const ClassTypeInfo* c = cls; c != nullptr; c = c->parent) {
     if (DeclaresTypeName(*c->decl, name)) return nullptr;
   }
-  return TypeNamedInClass(name, cls->enclosing, 0);
+  return TypeNamedInClass(name, cls->enclosing);
 }
 
 const DataType* TypeParamOfSpecialization(const ClassTypeInfo& spec,
                                           std::string_view name) {
-  return TypeParamTypeOf(&spec, name, 0);
+  return FollowedInClass(TypeParamIn(&spec, name));
 }
 
 const DataType* RunningClassTypedefType(std::string_view name,
                                         SimContext& ctx) {
-  return TypeNamedInClass(name, ctx.CurrentMethodClass(), 0);
+  return TypeNamedInClass(name, ctx.CurrentMethodClass());
 }
 
 const DataType* RunningClassScalarType(const DataType& type, SimContext& ctx) {
@@ -357,7 +367,7 @@ std::vector<DataType> ActualsUnderSpecialization(
       continue;
     }
     const DataType* a = HolderActualFor(holder, actual.type_name);
-    if (a == nullptr) a = TypeParamTypeOf(holder, actual.type_name, 0);
+    if (a == nullptr) a = TypeParamOfSpecialization(*holder, actual.type_name);
     std::string_view arg = actual.param_arg_name;
     actual = *a;
     actual.param_arg_name = arg;

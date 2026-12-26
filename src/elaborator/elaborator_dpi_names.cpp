@@ -2,7 +2,6 @@
 
 #include <string_view>
 #include <unordered_set>
-#include <utility>
 #include <vector>
 
 #include "elaborator/type_eval.h"
@@ -63,18 +62,10 @@ DpiClassNames CollectDpiClassNames(
 }
 
 DataType ResolveDpiTypeName(const DataType& type, const TypedefMap& typedefs) {
-  DataType dt = type;
-  for (int depth = 0; depth < 16 && dt.kind == DataTypeKind::kNamed; ++depth) {
-    DataType builtin = TypeNameToDataType(dt.type_name);
-    if (builtin.kind != DataTypeKind::kNamed) {
-      dt = std::move(builtin);
-      break;
-    }
-    auto it = typedefs.find(dt.type_name);
-    if (it == typedefs.end()) break;
-    dt = it->second;
-  }
-  return dt;
+  const DataType& end = LastTypeInChain(type, typedefs);
+  if (end.kind != DataTypeKind::kNamed) return end;
+  DataType builtin = TypeNameToDataType(end.type_name);
+  return builtin.kind == DataTypeKind::kNamed ? end : builtin;
 }
 
 bool NamesAClass(const DataType& type, const TypedefMap& typedefs,

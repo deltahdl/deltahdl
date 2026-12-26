@@ -16,16 +16,6 @@ namespace delta {
 
 namespace {
 
-const DataType* ResolveNamedTypeChain(const DataType* dtype,
-                                      const TypedefMap& typedefs) {
-  for (int hops = 0; hops < 8 && dtype->kind == DataTypeKind::kNamed; ++hops) {
-    auto td = typedefs.find(dtype->type_name);
-    if (td == typedefs.end()) break;
-    dtype = &td->second;
-  }
-  return dtype;
-}
-
 void ReportNotOfClassKind(const RestrictedTypeParam& param,
                           const DataType& resolved, SourceLoc loc,
                           const TypeParamRestrictionScope& scope,
@@ -118,7 +108,7 @@ void ReportTypeOutsideRestriction(const RestrictedTypeParam& param,
                                   const TypeParamRestrictionScope& scope,
                                   DiagEngine& diag) {
   if (assigned.kind == DataTypeKind::kImplicit) return;
-  const DataType* resolved = ResolveNamedTypeChain(&assigned, scope.typedefs);
+  const DataType* resolved = &LastTypeInChain(assigned, scope.typedefs);
   switch (param.restriction) {
     case DataTypeKind::kEnum:
     case DataTypeKind::kStruct:

@@ -153,6 +153,17 @@ void EnterTypedefScope(TypedefScopes& scopes, const ModuleItem& td,
 DataType PackageTypedefType(const ModuleItem& item, const PackageDecl& pkg,
                             Arena& arena);
 
+using NextType = std::function<const DataType*(const DataType&)>;
+
+std::vector<const DataType*> ChainOfTypes(const DataType& first,
+                                          const NextType& next);
+
+std::vector<const DataType*> TypesInChain(const DataType& dtype,
+                                          const TypedefMap& typedefs);
+
+std::vector<const DataType*> TypesNamed(std::string_view name,
+                                        const TypedefMap& typedefs);
+
 const DataType& LastTypeInChain(const DataType& dtype,
                                 const TypedefMap& typedefs);
 

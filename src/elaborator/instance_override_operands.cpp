@@ -40,13 +40,9 @@ bool Elaborator::NamesADataType(const Expr* value,
 
 const ClassDecl* Elaborator::ScopePrefixClass(std::string_view name) const {
   const ClassDecl* cls = FindClassDecl(name, unit_);
-  auto bound = typedefs_.find(name);
-  for (int depth = 0; cls == nullptr && bound != typedefs_.end() &&
-                      bound->second.kind == DataTypeKind::kNamed && depth < 32;
-       ++depth) {
-    name = bound->second.type_name;
-    cls = FindClassDecl(name, unit_);
-    bound = typedefs_.find(name);
+  for (const DataType* type : TypesNamed(name, typedefs_)) {
+    if (cls != nullptr || type->kind != DataTypeKind::kNamed) break;
+    cls = FindClassDecl(type->type_name, unit_);
   }
   return cls;
 }

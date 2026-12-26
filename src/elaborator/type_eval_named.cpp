@@ -250,6 +250,32 @@ DataType PackageTypedefType(const ModuleItem& item, const PackageDecl& pkg,
                          arena);
 }
 
+std::vector<const DataType*> ChainOfTypes(const DataType& first,
+                                          const NextType& next) {
+  std::vector<const DataType*> chain = {&first};
+  while (chain.back()->kind == DataTypeKind::kNamed) {
+    const DataType* named = next(*chain.back());
+    if (named == nullptr || std::ranges::find(chain, named) != chain.end())
+      break;
+    chain.push_back(named);
+  }
+  return chain;
+}
+
+std::vector<const DataType*> TypesInChain(const DataType& dtype,
+                                          const TypedefMap& typedefs) {
+  return ChainOfTypes(dtype, [&typedefs](const DataType& named) {
+    return FindNamedType(named, typedefs);
+  });
+}
+
+std::vector<const DataType*> TypesNamed(std::string_view name,
+                                        const TypedefMap& typedefs) {
+  const auto kFound = typedefs.find(name);
+  if (kFound == typedefs.end()) return {};
+  return TypesInChain(kFound->second, typedefs);
+}
+
 const DataType& LastTypeInChain(const DataType& dtype,
                                 const TypedefMap& typedefs) {
   const DataType* type = &dtype;

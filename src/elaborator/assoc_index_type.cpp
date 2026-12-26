@@ -1,5 +1,6 @@
 #include "elaborator/assoc_index_type.h"
 
+#include <algorithm>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -15,36 +16,23 @@
 
 namespace delta {
 
-static bool ContainsRealType(const DataType& dtype, const TypedefMap& tds,
-                             int depth = 0);
+static bool ContainsRealType(const DataType& dtype, const TypedefMap& tds);
 
 static bool StructMemberContainsRealType(const StructMember& m,
-                                         const TypedefMap& tds, int depth) {
+                                         const TypedefMap& tds) {
   if (IsRealType(m.type_kind)) return true;
-  DataType named;
-  named.kind = m.type_kind;
-  named.type_name = m.type_name;
-  named.scope_name = m.scope_name;
-  named.outer_scope_names = m.outer_scope_names;
-  const DataType* resolved = FindNamedType(named, tds);
-  if (resolved != nullptr && ContainsRealType(*resolved, tds, depth + 1))
-    return true;
-  return m.nested_type != nullptr &&
-         ContainsRealType(*m.nested_type, tds, depth + 1);
+  const DataType* resolved = MemberNamedType(m, tds);
+  if (resolved != nullptr && ContainsRealType(*resolved, tds)) return true;
+  return m.nested_type != nullptr && ContainsRealType(*m.nested_type, tds);
 }
 
-static bool ContainsRealType(const DataType& dtype, const TypedefMap& tds,
-                             int depth) {
-  if (depth > 16) return false;
-  if (dtype.kind == DataTypeKind::kNamed) {
-    const DataType* resolved = FindNamedType(dtype, tds);
-    return resolved != nullptr && ContainsRealType(*resolved, tds, depth + 1);
-  }
-  if (IsRealType(dtype.kind)) return true;
-  for (const auto& m : dtype.struct_members) {
-    if (StructMemberContainsRealType(m, tds, depth)) return true;
-  }
-  return false;
+static bool ContainsRealType(const DataType& dtype, const TypedefMap& tds) {
+  const DataType& type = LastTypeInChain(dtype, tds);
+  if (IsRealType(type.kind)) return true;
+  return std::ranges::any_of(type.struct_members,
+                             [&tds](const StructMember& m) {
+                               return StructMemberContainsRealType(m, tds);
+                             });
 }
 
 std::string ScopedTypeKey(const Expr* dim) {

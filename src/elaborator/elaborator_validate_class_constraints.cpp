@@ -36,20 +36,10 @@ BuildClassPropertyMap(const ClassDecl* cls, const CompilationUnit* unit) {
   return properties;
 }
 
-static const DataType* ResolveThroughTypedefs(const DataType* dt,
-                                              const TypedefMap& typedefs) {
-  for (int hops = 0; hops < 8 && dt->kind == DataTypeKind::kNamed; ++hops) {
-    auto it = typedefs.find(dt->type_name);
-    if (it == typedefs.end()) break;
-    dt = &it->second;
-  }
-  return dt;
-}
-
 static void ValidateRandAggregateMember(const ClassMember* m,
                                         const TypedefMap& typedefs,
                                         DiagEngine& diag) {
-  const DataType* resolved = ResolveThroughTypedefs(&m->data_type, typedefs);
+  const DataType* resolved = &LastTypeInChain(m->data_type, typedefs);
   if (resolved->kind == DataTypeKind::kUnion) {
     if (!resolved->is_packed) {
       diag.Error(m->loc,

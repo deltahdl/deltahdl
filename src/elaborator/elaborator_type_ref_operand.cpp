@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <format>
 #include <functional>
 #include <optional>
@@ -45,20 +46,14 @@
 
 namespace delta {
 
-static std::optional<DataType> ScopedTypeRefType(const DataType& dt,
-                                                 const TypedefMap& typedefs,
-                                                 const CompilationUnit* unit,
-                                                 Arena& arena) {
-  if (auto spec = SpecializeClassScopedType(dt, unit, {}, typedefs, arena)) {
-    if (!spec->unpacked_dims.empty()) return std::nullopt;
-    return spec->type;
-  }
-  auto it = typedefs.find(TypeChainKey(dt));
-  if (it != typedefs.end()) return it->second;
-  const DataType* in_class =
-      FindClassScopedTypedefType(dt.scope_name, dt.type_name, unit);
-  if (in_class != nullptr) return *in_class;
-  return std::nullopt;
+static const DataType* DeclaredTypeRefType(const DataType& dt,
+                                           const TypedefMap& typedefs,
+                                           const CompilationUnit* unit) {
+  const auto kFound = typedefs.find(TypeChainKey(dt));
+  if (kFound != typedefs.end()) return &kFound->second;
+  return dt.scope_name.empty()
+             ? nullptr
+             : FindClassScopedTypedefType(dt.scope_name, dt.type_name, unit);
 }
 
 static bool IsScopedTypeName(const Expr* e) {
@@ -89,23 +84,23 @@ static bool IsBareName(const DataType& dt) {
          dt.packed_dim_left == nullptr;
 }
 
-static std::optional<DataType> ThroughTypeNames(DataType dt,
+static std::optional<DataType> ThroughTypeNames(const DataType& written,
                                                 const TypedefMap& typedefs,
                                                 const CompilationUnit* unit,
                                                 Arena& arena) {
-  for (int depth = 0; depth < 16 && dt.kind == DataTypeKind::kNamed; ++depth) {
-    if (!dt.scope_name.empty()) {
-      auto scoped = ScopedTypeRefType(dt, typedefs, unit, arena);
-      if (!scoped) break;
-      dt = WithElementType(dt, *scoped);
-      continue;
-    }
-    auto it = typedefs.find(dt.type_name);
-    if (it == typedefs.end()) break;
-    dt = WithElementType(dt, it->second);
-  }
-  if (dt.kind == DataTypeKind::kNamed) return std::nullopt;
-  return dt;
+  std::deque<DataType> specialized;
+  const std::vector<const DataType*> kChain =
+      ChainOfTypes(written, [&](const DataType& named) -> const DataType* {
+        auto spec = SpecializeClassScopedType(named, unit, {}, typedefs, arena);
+        if (!spec) return DeclaredTypeRefType(named, typedefs, unit);
+        if (!spec->unpacked_dims.empty()) return nullptr;
+        return &specialized.emplace_back(std::move(spec->type));
+      });
+  if (kChain.back()->kind == DataTypeKind::kNamed) return std::nullopt;
+  DataType type = written;
+  for (const DataType* declared : std::span(kChain).subspan(1))
+    type = WithElementType(type, *declared);
+  return type;
 }
 
 static std::optional<DataType> PackedArrayOfScopedType(
@@ -237,22 +232,19 @@ std::optional<DataType> ElaboratorOperationRules::ClassScopedCallType(
 
 std::optional<ClassSpecialization> ElaboratorOperationRules::ClassTypeOf(
     const DataType& type) const {
-  const DataType* at = &type;
-  for (int names = 0; names < 16 && at->kind == DataTypeKind::kNamed; ++names) {
-    auto named = typedefs_.find(at->type_name);
-    if (!at->scope_name.empty() || class_names_.contains(at->type_name) ||
-        named == typedefs_.end()) {
-      const ClassDecl* cls = ClassOfDeclaredType(*at, {}, unit_);
-      auto in_module = module_classes_.find(at->type_name);
-      if (cls == nullptr && at->scope_name.empty() &&
-          in_module != module_classes_.end())
-        cls = in_module->second;
-      if (cls == nullptr) return std::nullopt;
-      return ClassSpecialization{cls, &at->type_params};
-    }
-    at = &named->second;
-  }
-  return std::nullopt;
+  const std::vector<const DataType*> kChain = TypesInChain(type, typedefs_);
+  const auto kClass = std::ranges::find_if(kChain, [this](const DataType* at) {
+    return !at->scope_name.empty() || class_names_.contains(at->type_name);
+  });
+  const DataType& at = kClass == kChain.end() ? *kChain.back() : **kClass;
+  if (at.kind != DataTypeKind::kNamed) return std::nullopt;
+  const ClassDecl* cls = ClassOfDeclaredType(at, {}, unit_);
+  const auto kInModule = module_classes_.find(at.type_name);
+  if (cls == nullptr && at.scope_name.empty() &&
+      kInModule != module_classes_.end())
+    cls = kInModule->second;
+  if (cls == nullptr) return std::nullopt;
+  return ClassSpecialization{cls, &at.type_params};
 }
 
 DataType ElaboratorOperationRules::InPackage(const DataType& type,

@@ -95,7 +95,7 @@ TEST(LetActualClassScopeElaboration, ABaseThroughATypedefOrAClassIsFollowed) {
       ReportedError(f.diag.Diagnostics(), kNotCastCompatible, 18, "11.12"));
 }
 
-TEST(LetActualClassScopeElaboration, ABaseIsFollowedThroughTypedefsToABound) {
+TEST(LetActualClassScopeElaboration, ABaseIsFollowedThroughEveryTypedef) {
   std::string src = "class C;\n  typedef int t [2];\nendclass\ntypedef C c0;\n";
   for (int i = 1; i < 32; ++i)
     src += std::format("typedef c{} c{};\n", i - 1, i);
@@ -111,14 +111,18 @@ TEST(LetActualClassScopeElaboration, ABaseIsFollowedThroughTypedefsToABound) {
       "  let h(int x [3]) = x[0];\n"
       "  G::t k; H::t l; J::j_t n;\n"
       "  initial $display(\"%0d\", h(k));\n"
-      "  initial $display(\"%0d\", h(l) + h(n));\n"
+      "  initial $display(\"%0d\", h(l));\n"
+      "  initial $display(\"%0d\", h(n));\n"
       "endmodule\n";
   ElabFixture f;
   ElaborateSrc(src, f);
-  EXPECT_TRUE(
-      ReportedError(f.diag.Diagnostics(), kNotCastCompatible, 46, "11.12"));
+  for (uint32_t line : {46u, 47u}) {
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(), kNotCastCompatible, line, "11.12"))
+        << "line " << line;
+  }
   EXPECT_FALSE(
-      ReportedError(f.diag.Diagnostics(), kNotCastCompatible, 47, "11.12"));
+      ReportedError(f.diag.Diagnostics(), kNotCastCompatible, 48, "11.12"));
 }
 
 TEST(LetActualClassScopeElaboration, ATypeOfASpecializationIsJudged) {

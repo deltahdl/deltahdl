@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string_view>
 #include <tuple>
@@ -438,7 +439,7 @@ class ValueScopes {
   std::unordered_map<std::string_view, const ModuleDecl*> module_names_;
   mutable std::unordered_map<const ModuleDecl*, NameScope> modules_;
   mutable std::unordered_map<const ClassDecl*, NameScope> classes_;
-  mutable int resolving_ = 0;
+  mutable std::set<std::pair<const DataType*, const NameScope*>> resolving_;
   bool binds_ = false;
   mutable std::unordered_map<const NameScope*,
                              std::vector<std::unique_ptr<BoundScope>>>

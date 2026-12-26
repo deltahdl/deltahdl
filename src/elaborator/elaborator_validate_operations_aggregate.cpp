@@ -31,17 +31,6 @@
 
 namespace delta {
 
-static const DataType* EndOfTypedefChain(const DataType& dtype,
-                                         const TypedefMap& typedefs) {
-  const DataType* d = &dtype;
-  for (int hops = 0; hops < 16 && d->kind == DataTypeKind::kNamed; ++hops) {
-    auto it = typedefs.find(d->type_name);
-    if (it == typedefs.end()) return nullptr;
-    d = &it->second;
-  }
-  return d->kind == DataTypeKind::kNamed ? nullptr : d;
-}
-
 static bool IsUnpackedStructOrUnion(const DataType* d) {
   return d != nullptr && !d->is_packed &&
          (d->kind == DataTypeKind::kStruct || d->kind == DataTypeKind::kUnion);
@@ -49,7 +38,7 @@ static bool IsUnpackedStructOrUnion(const DataType* d) {
 
 bool IsUnpackedStructOrUnionType(const DataType& dtype,
                                  const TypedefMap& typedefs) {
-  return IsUnpackedStructOrUnion(EndOfTypedefChain(dtype, typedefs));
+  return IsUnpackedStructOrUnion(TypeAtChainEnd(dtype, typedefs));
 }
 
 std::unordered_set<std::string_view> UnpackedStructVars(
@@ -91,13 +80,14 @@ struct AggregateOperandNames {
 bool IsIntegralDeclaredType(const DataType& dtype, const DeclarationTypes& t) {
   if (dtype.is_interconnect) return false;
   if (IsNetTypeKind(dtype.kind)) return true;
-  const DataType* d = &dtype;
-  for (int hops = 0; hops < 16 && d->kind == DataTypeKind::kNamed; ++hops) {
-    if (t.aggregate_typedefs.count(d->type_name) != 0) return false;
-    auto it = t.typedefs.find(d->type_name);
-    if (it == t.typedefs.end()) return false;
-    d = &it->second;
+  const std::vector<const DataType*> kChain = TypesInChain(dtype, t.typedefs);
+  if (std::ranges::any_of(kChain, [&t](const DataType* type) {
+        return type->kind == DataTypeKind::kNamed &&
+               t.aggregate_typedefs.contains(type->type_name);
+      })) {
+    return false;
   }
+  const DataType* d = kChain.back();
   if (d->kind == DataTypeKind::kStruct || d->kind == DataTypeKind::kUnion)
     return d->is_packed;
   return IsIntegralType(d->kind);
@@ -482,7 +472,7 @@ void ElaboratorOperationRules::ValidateAggregateOperands(
   std::unordered_map<std::string_view, const DataType*> struct_written;
   for (const auto* item : decl->items) {
     if (!structs.contains(item->name)) continue;
-    struct_types[item->name] = EndOfTypedefChain(item->data_type, typedefs_);
+    struct_types[item->name] = TypeAtChainEnd(item->data_type, typedefs_);
     struct_written[item->name] = &item->data_type;
   }
   AggregateOperandNames names{structs, struct_types, declared, types,

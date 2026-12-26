@@ -52,15 +52,11 @@ const Elaborator::ParamOverride* FindParamOverride(
 static bool ParamTypeResolvesToClass(
     const DataType& dtype, const TypedefMap& typedefs,
     const std::unordered_set<std::string_view>& class_names) {
-  const DataType* cur = &dtype;
-  for (int depth = 0; depth < 32 && cur->kind == DataTypeKind::kNamed;
-       ++depth) {
-    if (class_names.count(cur->type_name) > 0) return true;
-    auto it = typedefs.find(cur->type_name);
-    if (it == typedefs.end()) break;
-    cur = &it->second;
-  }
-  return false;
+  return std::ranges::any_of(TypesInChain(dtype, typedefs),
+                             [&class_names](const DataType* type) {
+                               return type->kind == DataTypeKind::kNamed &&
+                                      class_names.contains(type->type_name);
+                             });
 }
 
 struct TypeParamValueCtx {

@@ -17,12 +17,9 @@ namespace delta {
 const DataType* ResolvedAggregateType(const DataType& dtype,
                                       const TypedefMap& typedefs,
                                       const ScopeMap& scope, Arena& arena) {
-  const DataType* d = &dtype;
-  for (int hops = 0; d->kind == DataTypeKind::kNamed && hops < 16; ++hops) {
-    d = FindNamedType(*d, typedefs);
-    if (d == nullptr) return nullptr;
-  }
-  if (d->kind != DataTypeKind::kStruct && d->kind != DataTypeKind::kUnion) {
+  const DataType* d = TypeAtChainEnd(dtype, typedefs);
+  if (d == nullptr ||
+      (d->kind != DataTypeKind::kStruct && d->kind != DataTypeKind::kUnion)) {
     return nullptr;
   }
   if (d->struct_members.empty()) return nullptr;

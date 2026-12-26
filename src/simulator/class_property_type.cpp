@@ -1,6 +1,10 @@
 #include <cstdint>
+#include <map>
 #include <optional>
+#include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "elaborator/const_eval.h"
 #include "elaborator/type_eval.h"
@@ -24,14 +28,20 @@ static const DataType* ClassTypedefNamed(const ClassDecl* cls,
   return nullptr;
 }
 
-static std::optional<DataType> NextAlong(const DataType& cur,
-                                         const ClassDecl* cls,
-                                         const TypedefMap& type_params) {
-  if (!cur.scope_name.empty()) return ThroughBoundPrefix(cur, type_params);
-  auto bound = type_params.find(cur.type_name);
-  if (bound != type_params.end()) return bound->second;
-  if (const DataType* td = ClassTypedefNamed(cls, cur.type_name)) return *td;
-  return std::nullopt;
+using PrefixedTypes = std::map<std::string, DataType>;
+
+static const DataType* NextAlong(const DataType& cur, const ClassDecl* cls,
+                                 const TypedefMap& type_params,
+                                 PrefixedTypes& prefixed) {
+  if (cur.scope_name.empty()) {
+    const auto kBound = type_params.find(cur.type_name);
+    return kBound != type_params.end() ? &kBound->second
+                                       : ClassTypedefNamed(cls, cur.type_name);
+  }
+  std::optional<DataType> bound = ThroughBoundPrefix(cur, type_params);
+  if (!bound) return nullptr;
+  return &prefixed.try_emplace(TypeChainKey(cur), std::move(*bound))
+              .first->second;
 }
 
 DataType ClassPropertyType(const DataType& type, const ClassDecl* cls,
@@ -41,17 +51,15 @@ DataType ClassPropertyType(const DataType& type, const ClassDecl* cls,
     return type;
   if (type.scope_name.empty() && !TypeParamNamedBy(cls, type.type_name).empty())
     return type;
-  DataType cur = type;
-  bool moved = false;
-  for (int depth = 0; depth < 16 && cur.kind == DataTypeKind::kNamed; ++depth) {
-    std::optional<DataType> next = NextAlong(cur, cls, type_params);
-    if (!next.has_value()) break;
-    cur = *next;
-    moved = true;
-  }
-  bool aggregate =
-      cur.kind == DataTypeKind::kStruct || cur.kind == DataTypeKind::kUnion;
-  return moved && !aggregate ? cur : type;
+  PrefixedTypes prefixed;
+  const std::vector<const DataType*> kChain =
+      ChainOfTypes(type, [&](const DataType& named) {
+        return NextAlong(named, cls, type_params, prefixed);
+      });
+  const DataType& end = *kChain.back();
+  const bool kAggregate =
+      end.kind == DataTypeKind::kStruct || end.kind == DataTypeKind::kUnion;
+  return kAggregate ? type : end;
 }
 
 uint32_t ClassScopedTypeWidth(const DataType& type, const TypedefMap& types,

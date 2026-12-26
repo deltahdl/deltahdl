@@ -53,8 +53,6 @@ const NameBinding* FindName(const NameFrame& frame, std::string_view name);
 
 const NameBinding* FindOwnName(const NameFrame* frame, std::string_view name);
 
-inline constexpr int kMaxTypedefHops = 32;
-
 const DataType* TypedefTypeOf(const NameBinding* named);
 
 class PackageFrames {

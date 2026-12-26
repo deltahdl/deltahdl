@@ -696,10 +696,10 @@ ValueSymbol ValueScopes::MemberOfClass(const ScopedValue& object,
 
 ScopedValue ValueScopes::Resolve(const DataType& type, std::size_t dims,
                                  const NameScope& where) const {
-  if (resolving_ == kDeepestChain) return {};
-  ++resolving_;
+  const auto [kAt, kFresh] = resolving_.emplace(&type, &where);
+  if (!kFresh) return {};
   ScopedValue value = ResolveNames(type, dims, where);
-  --resolving_;
+  resolving_.erase(kAt);
   return value;
 }
 

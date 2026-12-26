@@ -28,8 +28,6 @@ namespace delta {
 
 namespace {
 
-constexpr int kMaxTypedefHops = 16;
-
 constexpr std::array<std::string_view, 12> kAssocIndexKeywords = {
     "string", "int",   "integer", "byte", "shortint", "longint",
     "bit",    "logic", "reg",     "time", "chandle",  "event"};
@@ -45,21 +43,27 @@ static TypedefMap::const_iterator FindTypedefEntry(const DataType& type,
   return typedefs.find(type.type_name);
 }
 
+static const DataType& EndOfTypedefs(const DataType& dtype,
+                                     const TypedefMap& typedefs,
+                                     std::vector<std::string_view>& names) {
+  const std::vector<const DataType*> kChain = ChainOfTypes(
+      dtype, [&typedefs, &names](const DataType& named) -> const DataType* {
+        const auto kFound = FindTypedefEntry(named, typedefs);
+        if (kFound == typedefs.end()) {
+          names.push_back(named.type_name);
+          return nullptr;
+        }
+        names.push_back(kFound->first);
+        return &kFound->second;
+      });
+  return *kChain.back();
+}
+
 const DataType* FollowTypedefs(const DataType& dtype,
                                const TypedefMap& typedefs,
                                std::vector<std::string_view>& names) {
-  const DataType* type = &dtype;
-  for (int hops = 0; hops < kMaxTypedefHops; ++hops) {
-    if (type->kind != DataTypeKind::kNamed) return type;
-    auto it = FindTypedefEntry(*type, typedefs);
-    if (it == typedefs.end()) {
-      names.push_back(type->type_name);
-      return nullptr;
-    }
-    names.push_back(it->first);
-    type = &it->second;
-  }
-  return nullptr;
+  const DataType& end = EndOfTypedefs(dtype, typedefs, names);
+  return end.kind == DataTypeKind::kNamed ? nullptr : &end;
 }
 
 bool IsFixedSizeUnpackedDim(const Expr* dim, const TypeShapeTables& tables) {
@@ -149,14 +153,9 @@ static bool PackedTypeIs4State(const DataType& dtype,
 }
 
 static bool NamesObjectType(const DataType& dtype, const NetTypeNames& names) {
-  const DataType* type = &dtype;
-  for (int hops = 0; hops < kMaxTypedefHops; ++hops) {
-    if (type->kind != DataTypeKind::kNamed) return false;
-    auto it = FindTypedefEntry(*type, names.typedefs);
-    if (it == names.typedefs.end()) return names.names_object_type(*type);
-    type = &it->second;
-  }
-  return false;
+  std::vector<std::string_view> path;
+  const DataType& end = EndOfTypedefs(dtype, names.typedefs, path);
+  return end.kind == DataTypeKind::kNamed && names.names_object_type(end);
 }
 
 static bool IsValidNetType(const DataType& dtype, const NetTypeNames& names);
@@ -313,8 +312,7 @@ NetTypeNames ObjectAwareNetTypeNames(
 
 bool IsLegalNettypeDataType(const DataType& dtype,
                             const TypeShapeTables& tables) {
-  const DataType* type = &dtype;
-  for (int hops = 0; type != nullptr && hops < kMaxTypedefHops; ++hops) {
+  for (const DataType* type : TypesInChain(dtype, tables.typedefs)) {
     if (type->kind != DataTypeKind::kNamed)
       return IsLegalNettypeElement(*type, tables);
     const std::string kKey = NamedTypeKey(*type);
@@ -324,8 +322,6 @@ bool IsLegalNettypeDataType(const DataType& dtype,
     if (dims != tables.typedef_dims.end() &&
         !AllFixedSize(dims->second, tables))
       return false;
-    auto it = tables.typedefs.find(kKey);
-    type = it != tables.typedefs.end() ? &it->second : nullptr;
   }
   return true;
 }

@@ -310,17 +310,25 @@ struct UnboundedCastType {
 };
 
 static std::optional<UnboundedCastType> UnboundedTypeOfKey(std::string_view key,
-                                                           SimContext& ctx,
-                                                           int depth) {
+                                                           SimContext& ctx) {
   if (key == "string") return UnboundedCastType{8, true};
   const ModuleItem* item = ctx.FindTypedefItem(key);
-  if (item == nullptr || depth > 8) return std::nullopt;
-  const DataType& type = item->typedef_type;
+  if (item == nullptr) return std::nullopt;
+  const std::vector<const DataType*> kChain = ChainOfTypes(
+      item->typedef_type,
+      [&item, &ctx](const DataType& named) -> const DataType* {
+        const ModuleItem* next = item->unpacked_dims.empty()
+                                     ? ctx.FindTypedefItem(TypeChainKey(named))
+                                     : nullptr;
+        if (next == nullptr) return nullptr;
+        item = next;
+        return &next->typedef_type;
+      });
+  const DataType& type = *kChain.back();
   if (item->unpacked_dims.empty()) {
-    if (type.kind == DataTypeKind::kString) return UnboundedCastType{8, true};
-    if (type.kind != DataTypeKind::kNamed || !type.scope_name.empty())
-      return std::nullopt;
-    return UnboundedTypeOfKey(type.type_name, ctx, depth + 1);
+    return type.kind == DataTypeKind::kString
+               ? std::optional<UnboundedCastType>({8, true})
+               : std::nullopt;
   }
   const Expr* dim = item->unpacked_dims.front();
   if (item->unpacked_dims.size() != 1 || (dim != nullptr && !IsQueueDim(dim)))
@@ -332,7 +340,7 @@ static std::optional<UnboundedCastType> UnboundedTypeOfKey(std::string_view key,
 
 static std::optional<UnboundedCastType> UnboundedCastTarget(const Expr* expr,
                                                             SimContext& ctx) {
-  return UnboundedTypeOfKey(CastTypeKey(expr, ctx), ctx, 0);
+  return UnboundedTypeOfKey(CastTypeKey(expr, ctx), ctx);
 }
 
 static Logic4Vec StreamIntoUnboundedType(const Expr* expr,

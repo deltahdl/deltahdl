@@ -11,6 +11,7 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/std_package.h"
+#include "elaborator/type_eval.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
@@ -327,12 +328,13 @@ const NameFrame* ClassFrames::ClassFrame(const NameBinding* named) {
 }
 
 const NameBinding* ClassFrames::ThroughTypedefs(const NameBinding* named) {
-  for (int hop = 0; hop < kMaxTypedefHops; ++hop) {
-    const DataType* type = TypedefTypeOf(named);
-    if (type == nullptr) return named;
-    named = TypeName(*type, *named->scope);
-  }
-  return nullptr;
+  const DataType* type = TypedefTypeOf(named);
+  if (type == nullptr) return named;
+  ChainOfTypes(*type, [this, &named](const DataType& at) {
+    named = TypeName(at, *named->scope);
+    return TypedefTypeOf(named);
+  });
+  return named;
 }
 
 const NameFrame* ClassFrames::BaseFrame(std::string_view name,

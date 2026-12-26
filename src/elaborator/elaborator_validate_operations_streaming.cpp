@@ -574,12 +574,7 @@ uint64_t UnpackedOperandWidth(std::string_view name,
   }
   auto decl = ctx.var_decl_types.find(name);
   if (decl == ctx.var_decl_types.end()) return 0;
-  const DataType* type = decl->second;
-  for (int hops = 0; hops < 8 && type->kind == DataTypeKind::kNamed; ++hops) {
-    auto td = ctx.typedefs.find(type->type_name);
-    if (td == ctx.typedefs.end()) return 0;
-    type = &td->second;
-  }
+  const DataType* type = &LastTypeInChain(*decl->second, ctx.typedefs);
   if (type->kind != DataTypeKind::kStruct || type->is_packed) return 0;
   return BitStreamTypeWidth(*type, ctx.typedefs);
 }

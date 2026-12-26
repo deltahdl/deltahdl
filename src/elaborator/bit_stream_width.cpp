@@ -40,43 +40,31 @@ uint32_t FixedUnpackedElementCount(const std::vector<Expr*>& dims) {
 
 namespace {
 
-uint32_t BitStreamTypeWidthAt(const DataType& type, const TypedefMap& typedefs,
-                              int depth);
-
-uint32_t MemberBitStreamWidth(const StructMember& m, const TypedefMap& typedefs,
-                              int depth) {
+uint32_t MemberBitStreamWidth(const StructMember& m,
+                              const TypedefMap& typedefs) {
   if (m.type_kind == DataTypeKind::kString) return 0;
   const DataType* member_type =
       m.nested_type != nullptr ? m.nested_type : MemberNamedType(m, typedefs);
   uint32_t element = member_type == nullptr
                          ? EvalStructMemberWidth(m, typedefs)
-                         : BitStreamTypeWidthAt(*member_type, typedefs, depth);
+                         : BitStreamTypeWidth(*member_type, typedefs);
   return element * FixedUnpackedElementCount(m.unpacked_dims);
-}
-
-uint32_t BitStreamTypeWidthAt(const DataType& type, const TypedefMap& typedefs,
-                              int depth) {
-  if (depth > 8) return 0;
-  if (type.kind == DataTypeKind::kNamed) {
-    auto td = typedefs.find(type.type_name);
-    if (td == typedefs.end()) return 0;
-    return BitStreamTypeWidthAt(td->second, typedefs, depth + 1);
-  }
-  if (type.kind != DataTypeKind::kStruct || type.is_packed)
-    return EvalTypeWidth(type, typedefs);
-  uint32_t total = 0;
-  for (const StructMember& m : type.struct_members) {
-    uint32_t member = MemberBitStreamWidth(m, typedefs, depth + 1);
-    if (member == 0) return 0;
-    total += member;
-  }
-  return total;
 }
 
 }  // namespace
 
 uint32_t BitStreamTypeWidth(const DataType& type, const TypedefMap& typedefs) {
-  return BitStreamTypeWidthAt(type, typedefs, 0);
+  const DataType* end = TypeAtChainEnd(type, typedefs);
+  if (end == nullptr) return 0;
+  if (end->kind != DataTypeKind::kStruct || end->is_packed)
+    return EvalTypeWidth(*end, typedefs);
+  uint32_t total = 0;
+  for (const StructMember& m : end->struct_members) {
+    uint32_t member = MemberBitStreamWidth(m, typedefs);
+    if (member == 0) return 0;
+    total += member;
+  }
+  return total;
 }
 
 }  // namespace delta

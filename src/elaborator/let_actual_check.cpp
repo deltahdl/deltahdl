@@ -6,6 +6,7 @@
 #include <format>
 #include <optional>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 #include "common/arena.h"
@@ -334,7 +335,8 @@ class LetActualWalk {
     ResolvedSide side;
     AddDims(side, dims, &scope);
     TypeAt at{&type, &scope};
-    for (int hop = 0; hop < kMaxTypedefHops; ++hop) {
+    std::unordered_set<const DataType*> followed;
+    while (followed.insert(at.type).second) {
       if (at.type->type_ref_expr != nullptr) return std::nullopt;
       if (at.type->kind != DataTypeKind::kNamed) {
         side.end = WithImplicitNetType(*at.type, ctx_.arena);
