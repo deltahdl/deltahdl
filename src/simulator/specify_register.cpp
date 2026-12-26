@@ -75,7 +75,11 @@ PathDelay BuildPathDelayFromDecl(const SpecifyPathDecl& decl, SimContext& ctx,
   pd.decl_src_port = SpecifyTerminalName(decl.src_ports.front());
   pd.dst_port = SpecifyTerminalName(decl.dst_ports[dst_index]);
   pd.dst_select = TerminalSelectText(decl.dst_ports[dst_index], ctx, arena);
+  pd.dst_range = SpecifyTerminalSelect(decl.dst_ports[dst_index], ctx, arena);
   pd.decl_dst_port = SpecifyTerminalName(decl.dst_ports.front());
+  pd.joins_bit_to_bit = decl.path_kind == SpecifyPathKind::kParallel &&
+                        decl.edge == SpecifyEdge::kNone &&
+                        decl.data_source == nullptr;
   pd.path_kind = decl.path_kind;
   pd.edge = decl.edge;
   pd.is_ifnone = decl.is_ifnone;

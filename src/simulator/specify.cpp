@@ -194,6 +194,8 @@ void ReplaceWithSdfDelays(PathDelay& existing, PathDelay entry,
   entry.src_select = existing.src_select;
   entry.src_range = existing.src_range;
   entry.dst_select = existing.dst_select;
+  entry.dst_range = existing.dst_range;
+  entry.joins_bit_to_bit = existing.joins_bit_to_bit;
   entry.condition = existing.condition;
   entry.condition_expr = existing.condition_expr;
   entry.is_ifnone = existing.is_ifnone;

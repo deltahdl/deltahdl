@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -467,6 +468,12 @@ struct ContAssignWait {
   const SpecifyManager* path_mgr;
   std::string_view path_output;
   const std::function<void(const Logic4Vec&)>& commit;
+  std::vector<ModulePathMove>& path_moves;
+};
+
+struct ContAssignTiming {
+  ContAssignDelays d;
+  bool delayed = false;
 };
 
 static bool AnnotatedGateDelays(const ContAssignParams& params, SimContext& ctx,
@@ -483,22 +490,103 @@ static bool AnnotatedGateDelays(const ContAssignParams& params, SimContext& ctx,
   return true;
 }
 
+static uint64_t DistributedTicks(const ContAssignWait& w,
+                                 const ContAssignDriver& drv,
+                                 const ContAssignTiming& timing,
+                                 const Logic4Vec& val) {
+  if (!timing.delayed) return 0;
+  return SelectTransitionDelay(
+      w.params.whole,
+      {CurrentContAssignOldValue(w.params, drv, w.ctx, w.arena),
+       ContAssignDrivenBits(drv, val, w.arena),
+       ContAssignTransitionWidth(drv, w.params.width)},
+      timing.d, w.ctx, w.arena);
+}
+
+static ModulePathBits PathBitsOfElement(const ContAssignWait& w,
+                                        const ArrayInfo& info) {
+  const PackedLevel kElements = ModulePathArrayElements(info);
+  const int64_t kIndex =
+      SelectBoundValue(EvalExpr(w.params.lhs->index, w.ctx, w.arena));
+  return ModulePathBits{
+      .value_low = 0,
+      .output_low = kElements.range.OffsetOf(kIndex) * kElements.elem_width,
+      .output_high = std::numeric_limits<int64_t>::max()};
+}
+
+static std::optional<ModulePathBits> PathBitsDriven(
+    const ContAssignWait& w, const ContAssignDriver& drv) {
+  if (w.params.array_assign != nullptr) return std::nullopt;
+  if (!w.params.module_path_port.empty()) {
+    return ModulePathBits{.value_low = drv.src_lo,
+                          .output_low = drv.src_lo,
+                          .output_high = int64_t{w.params.width} - 1};
+  }
+  if (const ArrayInfo* info = w.ctx.FindArrayInfo(w.path_output))
+    return PathBitsOfElement(w, *info);
+  constexpr int64_t kNoHighest = std::numeric_limits<int64_t>::max();
+  if (drv.net != nullptr || w.params.lhs->kind == ExprKind::kIdentifier) {
+    return ModulePathBits{.value_low = drv.src_lo,
+                          .output_low = drv.lo,
+                          .output_high = kNoHighest};
+  }
+  const PartSelectBits kBits = SelectStorageBits(
+      *w.ctx.FindVariable(w.path_output), w.params.lhs, w.ctx, w.arena);
+  return ModulePathBits{.value_low = 0,
+                        .output_low = int64_t{kBits.lo} - kBits.src_lo,
+                        .output_high = kNoHighest};
+}
+
+static ExecTask RunPathDelayedDrive(const ContAssignWait& w,
+                                    const ContAssignDriver& drv,
+                                    const ContAssignTiming& timing,
+                                    const Logic4Vec& val) {
+  const bool kAtPort = !w.params.module_path_port.empty();
+  std::vector<std::string> path_sources;
+  std::vector<std::string_view> wake = w.read_vars;
+  if (kAtPort) {
+    path_sources = ModulePathSourcesOf(*w.path_mgr, w.path_output);
+    wake.insert(wake.end(), path_sources.begin(), path_sources.end());
+  }
+  const Logic4Vec kHeld =
+      CurrentContAssignOldValue(w.params, drv, w.ctx, w.arena);
+  const auto kTargetOf = [&](const Logic4Vec& value) {
+    const Logic4Vec kFitted =
+        kHeld.is_real ? value
+                      : RoundedIfReal(value, kRoundedRealWidth, w.arena);
+    return ModulePathTarget{
+        .value = kFitted,
+        .distributed_ticks = DistributedTicks(w, drv, timing, kFitted)};
+  };
+  const ModulePathDrive kDrive{
+      .ctx = w.ctx,
+      .arena = w.arena,
+      .mgr = *w.path_mgr,
+      .output = w.path_output,
+      .sources = wake,
+      .at_port = kAtPort,
+      .bits = PathBitsDriven(w, drv),
+      .moves = w.path_moves,
+      .evaluate =
+          [&]() {
+            return kTargetOf(EvalContAssignRhs(w.params, w.ctx, w.arena));
+          },
+      .commit = w.commit};
+  co_await RunModulePathTransition(kDrive, kHeld, kTargetOf(val));
+  co_return StmtResult::kDone;
+}
+
 static ExecTask RunContAssignWait(const ContAssignWait& w,
                                   const ContAssignDriver& drv, Logic4Vec& val,
                                   bool* committed) {
-  ContAssignDelays d;
-  bool delayed = w.params.delays.rise != nullptr;
-  if (delayed) d = BuildContAssignDelays(w.params.delays, w.ctx, w.arena);
-  if (AnnotatedGateDelays(w.params, w.ctx, d)) delayed = true;
-  Logic4Vec old_val = CurrentContAssignOldValue(w.params, drv, w.ctx, w.arena);
-  Logic4Vec driven = ContAssignDrivenBits(drv, val, w.arena);
-  uint64_t ticks = delayed
-                       ? SelectTransitionDelay(
-                             w.params.whole,
-                             {old_val, driven,
-                              ContAssignTransitionWidth(drv, w.params.width)},
-                             d, w.ctx, w.arena)
-                       : 0;
+  ContAssignTiming timing;
+  timing.delayed = w.params.delays.rise != nullptr;
+  if (timing.delayed)
+    timing.d = BuildContAssignDelays(w.params.delays, w.ctx, w.arena);
+  if (AnnotatedGateDelays(w.params, w.ctx, timing.d)) timing.delayed = true;
+  const Logic4Vec kOldVal =
+      CurrentContAssignOldValue(w.params, drv, w.ctx, w.arena);
+  const uint64_t kTicks = DistributedTicks(w, drv, timing, val);
 
   const bool kFirstAtPort = !w.params.module_path_port.empty() && drv.first;
   if (kFirstAtPort && w.path_mgr != nullptr &&
@@ -506,27 +594,18 @@ static ExecTask RunContAssignWait(const ContAssignWait& w,
     val = MakeAllX(w.arena, val.width);
   }
   if (w.path_mgr != nullptr && !kFirstAtPort &&
-      !Logic4VecEqual(driven, old_val)) {
-    const bool kAtPort = !w.params.module_path_port.empty();
-    std::vector<std::string> path_sources;
-    std::vector<std::string_view> wake = w.read_vars;
-    if (kAtPort) {
-      path_sources = ModulePathSourcesOf(*w.path_mgr, w.path_output);
-      wake.insert(wake.end(), path_sources.begin(), path_sources.end());
-    }
-    ModulePathDrive drive{
-        w.ctx,    w.arena,      *w.path_mgr,          w.path_output,
-        wake,     w.params.rhs, w.params.width,       ticks,
-        w.commit, kAtPort,      w.params.rounds_reals};
-    co_await RunModulePathTransition(drive, old_val, val, committed);
+      !Logic4VecEqual(ContAssignDrivenBits(drv, val, w.arena), kOldVal)) {
+    co_await RunPathDelayedDrive(w, drv, timing, val);
+    *committed = true;
     co_return StmtResult::kDone;
   }
 
-  if (ticks > 0 && !w.read_vars.empty()) {
-    InertialLoopCtx loop{w.params, d, drv, w.ctx, w.arena};
-    co_await RunInertialContAssignDelay(loop, w.read_vars, old_val, val, ticks);
-  } else if (ticks > 0) {
-    co_await DelayAwaiter{w.ctx, ticks};
+  if (kTicks > 0 && !w.read_vars.empty()) {
+    InertialLoopCtx loop{w.params, timing.d, drv, w.ctx, w.arena};
+    co_await RunInertialContAssignDelay(loop, w.read_vars, kOldVal, val,
+                                        kTicks);
+  } else if (kTicks > 0) {
+    co_await DelayAwaiter{w.ctx, kTicks};
   }
   co_return StmtResult::kDone;
 }
@@ -668,6 +747,7 @@ static SimCoroutine MakeContAssignCoroutine(ContAssignParams params,
 
   const SpecifyManager* path_mgr = ModulePathManagerFor(ctx, path_output);
 
+  std::vector<ModulePathMove> path_moves;
   bool evaluated_once = false;
   while (!evaluated_once || !ctx.StopRequested()) {
     evaluated_once = true;
@@ -677,8 +757,8 @@ static SimCoroutine MakeContAssignCoroutine(ContAssignParams params,
     bool committed = false;
     if (ContAssignDelays filed; params.delays.rise || path_mgr != nullptr ||
                                 AnnotatedGateDelays(params, ctx, filed)) {
-      ContAssignWait wait{params,   ctx,         arena, read_vars,
-                          path_mgr, path_output, commit};
+      ContAssignWait wait{params,   ctx,         arena,  read_vars,
+                          path_mgr, path_output, commit, path_moves};
       co_await RunContAssignWait(wait, drv, val, &committed);
     }
 

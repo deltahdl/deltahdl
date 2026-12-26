@@ -232,4 +232,45 @@ TEST(PulseFilterStyleSim, WithoutAStyleOptionTheDeclarationStands) {
   EXPECT_EQ(mgr.ResolvePulseStyle("out"), PulseStyle::kOnDetect);
 }
 
+std::string PulseOnBitZero(const std::string& style, const std::string& delays,
+                           const std::string& gap) {
+  SimFixture f;
+  return RunCapture(
+      "module buf2(input [1:0] a, output [1:0] y);\n"
+      "  assign y = a;\n"
+      "  specify\n"
+      "    " +
+          style +
+          "\n"
+          "    (a => y) = " +
+          delays +
+          ";\n"
+          "  endspecify\n"
+          "endmodule\n"
+          "module top;\n"
+          "  logic [1:0] a;\n"
+          "  wire [1:0] y;\n"
+          "  buf2 u(.a(a), .y(y));\n"
+          "  always @(y) if ($time > 10)\n"
+          "    $display(\"t=%0t y=%b\", $time, y);\n"
+          "  initial begin\n"
+          "    a = 0;\n"
+          "    #20 a = 2'b11;\n"
+          "    #" +
+          gap +
+          " a = 2'b10;\n"
+          "  end\n"
+          "endmodule\n",
+      f);
+}
+
+TEST(PulseStyleRun, APulseFilteredToXOnOneBitLeavesTheOtherBit) {
+  EXPECT_EQ(PulseOnBitZero("specparam PATHPULSE$ = (1, 4);", "5", "2"),
+            "t=25 y=1x\nt=27 y=10\n");
+  EXPECT_EQ(PulseOnBitZero("pulsestyle_ondetect y;\n"
+                           "    specparam PATHPULSE$ = (1, 4);",
+                           "5", "2"),
+            "t=22 y=0x\nt=25 y=1x\nt=27 y=10\n");
+}
+
 }  // namespace

@@ -27,6 +27,8 @@ struct PathDelay {
   std::string src_select;
   std::string dst_select;
   TerminalSelect src_range;
+  TerminalSelect dst_range;
+  bool joins_bit_to_bit = false;
   std::string decl_src_port;
   std::string decl_dst_port;
   std::string inst_prefix;

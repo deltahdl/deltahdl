@@ -118,4 +118,44 @@ TEST(IfnoneConditionSim, APathFromAnotherSourceDoesNotCorrespond) {
   EXPECT_EQ(IfnoneBesideAPathFromAnotherSource("(b => y) = 13;"), "t=55 y=1\n");
 }
 
+std::string TwoBitsUnderConditions(const std::string& paths) {
+  SimFixture f;
+  return RunCapture(
+      "module m(input a, input c, output [1:0] y);\n"
+      "  assign y = {2{a}};\n"
+      "  specify\n"
+      "    " +
+          paths +
+          "\n"
+          "  endspecify\n"
+          "endmodule\n"
+          "module top;\n"
+          "  logic a, c;\n"
+          "  wire [1:0] y;\n"
+          "  m u(.a(a), .c(c), .y(y));\n"
+          "  always @(y) if ($time > 10)\n"
+          "    $display(\"t=%0t y=%b\", $time, y);\n"
+          "  initial begin\n"
+          "    a = 0; c = 1;\n"
+          "    #20 a = 1;\n"
+          "    #20 c = 0;\n"
+          "    #5 a = 0;\n"
+          "  end\n"
+          "endmodule\n",
+      f);
+}
+
+TEST(IfnoneConditionSim, AConditionOfOneBitLeavesTheIfnonePathOfAnother) {
+  EXPECT_EQ(TwoBitsUnderConditions("if (c) (a => y[0]) = 2;\n"
+                                   "    ifnone (a => y[0]) = 3;\n"
+                                   "    ifnone (a => y[1]) = 7;"),
+            "t=22 y=01\nt=27 y=11\nt=48 y=10\nt=52 y=00\n");
+}
+
+TEST(IfnoneConditionSim, EachBitIsDelayedOnlyByItsOwnConditionalPath) {
+  EXPECT_EQ(TwoBitsUnderConditions("if (c) (a => y[0]) = 2;\n"
+                                   "    if (!c) (a => y[1]) = 7;"),
+            "t=20 y=10\nt=22 y=11\nt=45 y=10\nt=52 y=00\n");
+}
+
 }  // namespace

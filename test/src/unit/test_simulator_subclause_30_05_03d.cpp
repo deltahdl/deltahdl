@@ -157,4 +157,59 @@ endmodule
   EXPECT_EQ(out, "y=1 t=25\n");
 }
 
+TEST(ModulePathActivityOrder, AnInputThatMovesLaterInTheTimeStepCountsToo) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module gate(input a, input b, output y);\n"
+          "  assign y = a | b;\n"
+          "  specify\n"
+          "    (a => y) = 7;\n"
+          "    (b => y) = 3;\n"
+          "  endspecify\n"
+          "endmodule\n"
+          "module top;\n"
+          "  logic a, b;\n"
+          "  wire y;\n"
+          "  gate u(.a(a), .b(b), .y(y));\n"
+          "  always @(y) if ($time > 10) $display(\"%0t %b\", $time, y);\n"
+          "  initial begin\n"
+          "    a = 0; b = 0;\n"
+          "    #20 a = 1; b <= 1;\n"
+          "    #20 b = 0;\n"
+          "    #20 a = 0;\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "23 1\n67 0\n");
+}
+
+TEST(ModulePathActivityOrder, APathFromAStillArrayElementLeavesTheOther) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module gate(input a [1:0], input b, output y);\n"
+          "  assign y = a[0] ^ a[1] ^ b;\n"
+          "  specify\n"
+          "    (a[0] *> y) = 1;\n"
+          "    (posedge a[1] *> (y : b)) = 2;\n"
+          "    (b => y) = 3;\n"
+          "  endspecify\n"
+          "endmodule\n"
+          "module top;\n"
+          "  logic a [1:0];\n"
+          "  logic b;\n"
+          "  wire y;\n"
+          "  gate u(.a(a), .b(b), .y(y));\n"
+          "  always @(y) if ($time > 10) $display(\"%0t %b\", $time, y);\n"
+          "  initial begin\n"
+          "    a[0] = 0; a[1] = 0; b = 0;\n"
+          "    #20 b = 1;\n"
+          "    #20 b = 0;\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "23 1\n43 0\n");
+}
+
 }  // namespace

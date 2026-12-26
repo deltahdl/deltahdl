@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "common/packed_range.h"
+#include "simulator/variable.h"
 
 namespace delta {
 
@@ -22,6 +23,8 @@ struct SelectedBits {
   int64_t high = 0;
 
   bool Holds(int64_t bit) const { return whole || (bit >= low && bit <= high); }
+
+  int64_t LowBit() const { return whole ? 0 : low; }
 };
 
 inline SelectedBits SelectedBitsOf(const TerminalSelect& select,
@@ -30,6 +33,14 @@ inline SelectedBits SelectedBitsOf(const TerminalSelect& select,
   const int64_t kRight = declared.OffsetOf(select.right);
   return SelectedBits{!select.present, select.is_bit, std::min(kLeft, kRight),
                       std::max(kLeft, kRight)};
+}
+
+inline SelectedBits SelectedBitsOf(const TerminalSelect& select,
+                                   const PackedLevel& elements) {
+  SelectedBits bits = SelectedBitsOf(select, elements.range);
+  bits.low *= elements.elem_width;
+  bits.high = (bits.high + 1) * elements.elem_width - 1;
+  return bits;
 }
 
 }  // namespace delta

@@ -255,4 +255,32 @@ TEST(EdgeSensitivePathRun, AWholeVectorKeepsItsLsbEdgeBesideASelectOfIt) {
             "t=15 y=1\nt=23 z=1\n");
 }
 
+TEST(EdgeSensitivePathRun, EdgePathsToTwoBitsDelayEachBitOnItsOwn) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module ff(input clk, input [1:0] d, output reg [1:0] q);\n"
+                 "  always @(posedge clk) q = d;\n"
+                 "  specify\n"
+                 "    (posedge clk => (q[0] : d)) = 2;\n"
+                 "    (posedge clk => (q[1] : d)) = 7;\n"
+                 "  endspecify\n"
+                 "endmodule\n"
+                 "module top;\n"
+                 "  logic clk;\n"
+                 "  logic [1:0] d;\n"
+                 "  wire [1:0] y;\n"
+                 "  ff u(.clk(clk), .d(d), .q(y));\n"
+                 "  always @(y) if ($time > 0)\n"
+                 "    $display(\"t=%0t y=%b\", $time, y);\n"
+                 "  initial begin\n"
+                 "    clk = 0; d = 0;\n"
+                 "    #5 clk = 1;\n"
+                 "    #5 clk = 0; d = 3;\n"
+                 "    #10 clk = 1;\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "t=7 y=x0\nt=12 y=00\nt=22 y=01\nt=27 y=11\n");
+}
+
 }  // namespace

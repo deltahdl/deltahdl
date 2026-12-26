@@ -5,17 +5,20 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
+#include "common/packed_range.h"
 #include "common/types.h"
 #include "parser/ast_specify.h"
 #include "simulator/evaluation.h"
 #include "simulator/instance_prefix_override.h"
 #include "simulator/sim_context.h"
+#include "simulator/sim_context_types.h"
 #include "simulator/specify.h"
 #include "simulator/specify_path_delay.h"
 #include "simulator/terminal_select.h"
@@ -23,13 +26,6 @@
 
 namespace delta {
 namespace {
-
-enum class PathLevel : uint8_t {
-  kZero = 0,
-  kOne = 1,
-  kX = 2,
-  kZ = 3,
-};
 
 constexpr uint8_t kTransitionSlots[4][4] = {
     {0, 0, 6, 2},
@@ -45,13 +41,6 @@ bool IsHighZValue(const Logic4Vec& v) {
     if (v.words[i].bval == 0) return false;
   }
   return true;
-}
-
-PathLevel LevelOf(const Logic4Vec& v) {
-  if (IsHighZValue(v)) return PathLevel::kZ;
-  if (HasUnknownBits(v)) return PathLevel::kX;
-  if (v.IsTruthy()) return PathLevel::kOne;
-  return PathLevel::kZero;
 }
 
 bool PathEndsAt(const PathDelay& pd, std::string_view qualified) {
@@ -107,10 +96,19 @@ void RecordChangedBits(Variable& var, const std::vector<Logic4Word>& seen,
 
 }  // namespace
 
+PathLevel PathLevelOf(const Logic4Vec& v) {
+  if (IsHighZValue(v)) return PathLevel::kZ;
+  if (HasUnknownBits(v)) return PathLevel::kX;
+  if (v.IsTruthy()) return PathLevel::kOne;
+  return PathLevel::kZero;
+}
+
+uint8_t PathTransitionSlot(PathLevel from, PathLevel to) {
+  return kTransitionSlots[static_cast<uint8_t>(from)][static_cast<uint8_t>(to)];
+}
+
 uint8_t ModulePathTransitionSlot(const Logic4Vec& from, const Logic4Vec& to) {
-  auto from_level = static_cast<uint8_t>(LevelOf(from));
-  auto to_level = static_cast<uint8_t>(LevelOf(to));
-  return kTransitionSlots[from_level][to_level];
+  return PathTransitionSlot(PathLevelOf(from), PathLevelOf(to));
 }
 
 std::vector<std::string> ModulePathSourcesOf(const SpecifyManager& mgr,
@@ -133,22 +131,33 @@ bool IsModulePathOutput(const SpecifyManager& mgr, std::string_view output) {
   return false;
 }
 
-static uint64_t SourceChangeTicks(const PathDelay& pd, SimContext& ctx) {
-  const Variable* var = ctx.FindVariable(pd.inst_prefix + pd.src_port);
-  if (var == nullptr) return 0;
-  const SelectedBits kBits = SelectedBitsOf(pd.src_range, var->DeclaredRange());
-  if (kBits.whole) return var->last_change_ticks;
+uint64_t ModulePathChoice::Path::SourceTicks(
+    std::optional<int64_t> output_bit) const {
+  if (source == nullptr) return 0;
+  SelectedBits bits = from;
+  if (delay->joins_bit_to_bit && output_bit) {
+    const int64_t kJoined = from.LowBit() + *output_bit - to.LowBit();
+    bits = {.whole = false, .is_bit = true, .low = kJoined, .high = kJoined};
+  }
+  if (bits.whole) return source->last_change_ticks;
+  const auto kWidth = static_cast<int64_t>(source->bit_change_ticks.size());
   uint64_t latest = 0;
-  for (size_t bit = 0; bit < var->bit_change_ticks.size(); ++bit) {
-    if (kBits.Holds(static_cast<int64_t>(bit)))
-      latest = std::max(latest, var->bit_change_ticks[bit]);
+  for (int64_t bit = std::max<int64_t>(bits.low, 0);
+       bit < kWidth && bit <= bits.high; ++bit) {
+    latest =
+        std::max(latest, source->bit_change_ticks[static_cast<size_t>(bit)]);
   }
   return latest;
 }
 
+static PackedLevel ElementsOf(const Variable& var) {
+  return {.range = var.DeclaredRange(),
+          .elem_width = std::max(var.packed_elem_width, 1U)};
+}
+
 static uint8_t SourceEdge(const PathDelay& pd, const Variable& var) {
-  const SelectedBits kBits = SelectedBitsOf(pd.src_range, var.DeclaredRange());
-  if (kBits.whole) return var.last_change_edge;
+  if (!pd.src_range.present) return var.last_change_edge;
+  const SelectedBits kBits = SelectedBitsOf(pd.src_range, ElementsOf(var));
   const auto kLsb = static_cast<size_t>(kBits.low);
   if (kLsb >= var.bit_change_edges.size()) return 0;
   return var.bit_change_edges[kLsb];
@@ -184,41 +193,73 @@ static void SettleIfnoneCandidates(std::vector<PathCandidate>& candidates) {
   }
 }
 
-static bool EdgeSensitivePathIsActive(const PathDelay& pd, SimContext& ctx) {
-  if (pd.edge == SpecifyEdge::kNone) return true;
-  const Variable* var = ctx.FindVariable(pd.inst_prefix + pd.src_port);
-  if (var == nullptr) return true;
-  const uint8_t kEdge = SourceEdge(pd, *var);
+static bool EdgeSensitivePathIsActive(const PathDelay& pd,
+                                      const Variable* source) {
+  if (pd.edge == SpecifyEdge::kNone || source == nullptr) return true;
+  const uint8_t kEdge = SourceEdge(pd, *source);
   if (pd.edge == SpecifyEdge::kPosedge) return kEdge == Variable::kEdgeRise;
   if (pd.edge == SpecifyEdge::kNegedge) return kEdge == Variable::kEdgeFall;
   return kEdge != 0;
 }
 
-ModulePathDelay SelectModulePathDelay(const ModulePathDrive& drive,
-                                      const Logic4Vec& from,
-                                      const Logic4Vec& to) {
-  uint8_t slot = ModulePathTransitionSlot(from, to);
-  std::vector<PathCandidate> candidates;
+PackedLevel ModulePathArrayElements(const ArrayInfo& info) {
+  const int64_t kLow = info.lo;
+  const int64_t kHigh = kLow + info.size - 1;
+  return {.range = info.is_descending ? PackedRange{kHigh, kLow}
+                                      : PackedRange{kLow, kHigh},
+          .elem_width = info.elem_width};
+}
+
+static PackedLevel OutputElements(const ModulePathDrive& drive) {
+  if (const ArrayInfo* info = drive.ctx.FindArrayInfo(drive.output))
+    return ModulePathArrayElements(*info);
+  return ElementsOf(*drive.ctx.FindVariable(drive.output));
+}
+
+ModulePathChoice::ModulePathChoice(const ModulePathDrive& drive) {
+  const PackedLevel kOutput = OutputElements(drive);
   for (const PathDelay& pd : drive.mgr.GetPathDelays()) {
     if (!PathEndsAt(pd, drive.output)) continue;
     if (!drive.at_port && !PathStartsAtOneOf(pd, drive.sources)) continue;
-    bool active = (pd.is_ifnone || ConditionalPathIsActive(pd, drive)) &&
-                  EdgeSensitivePathIsActive(pd, drive.ctx);
-    candidates.push_back(
-        PathCandidate{&pd, SourceChangeTicks(pd, drive.ctx), active});
+    const Variable* source =
+        drive.ctx.FindVariable(pd.inst_prefix + pd.src_port);
+    paths_.push_back(
+        {.delay = &pd,
+         .source = source,
+         .from = source == nullptr
+                     ? SelectedBits{}
+                     : SelectedBitsOf(pd.src_range, ElementsOf(*source)),
+         .to = SelectedBitsOf(pd.dst_range, kOutput),
+         .active = (pd.is_ifnone || ConditionalPathIsActive(pd, drive)) &&
+                   EdgeSensitivePathIsActive(pd, source)});
+  }
+}
+
+ModulePathDelay ModulePathChoice::DelayOf(std::optional<int64_t> output_bit,
+                                          uint8_t slot,
+                                          uint64_t moved_before) const {
+  std::vector<PathCandidate> candidates;
+  candidates.reserve(paths_.size());
+  for (const Path& path : paths_) {
+    if (output_bit && !path.to.Holds(*output_bit)) continue;
+    candidates.push_back({.path = path.delay,
+                          .last_transition_time = path.SourceTicks(output_bit),
+                          .condition_true = path.active});
   }
   SettleIfnoneCandidates(candidates);
   const PathDelay* selected = SelectActivePath(candidates, slot);
-  if (selected == nullptr) return ModulePathDelay{};
-  uint64_t source_ticks = 0;
-  for (const PathCandidate& candidate : candidates) {
-    if (candidate.path == selected)
-      source_ticks = candidate.last_transition_time;
+  if (selected == nullptr) return {};
+  const auto kPath = std::ranges::find(paths_, selected, &Path::delay);
+  uint64_t source_ticks = kPath->SourceTicks(output_bit);
+  if (selected->joins_bit_to_bit && source_ticks <= moved_before) {
+    source_ticks = kPath->SourceTicks(std::nullopt);
   }
   const uint64_t kDelay = selected->delays[slot];
-  return ModulePathDelay{
-      true, kDelay, EffectivePulseLimit(selected->reject_limit[slot], kDelay),
-      EffectivePulseLimit(selected->error_limit[slot], kDelay), source_ticks};
+  return {
+      .ticks = kDelay,
+      .reject_limit = EffectivePulseLimit(selected->reject_limit[slot], kDelay),
+      .error_limit = EffectivePulseLimit(selected->error_limit[slot], kDelay),
+      .source_ticks = source_ticks};
 }
 
 static void WatchSourceVariable(Variable* var, SimContext& ctx, bool per_bit) {
@@ -249,7 +290,7 @@ void WatchModulePathSources(const SpecifyManager& mgr, SimContext& ctx) {
   std::unordered_map<std::string, bool> sources;
   for (const PathDelay& pd : mgr.GetPathDelays()) {
     bool& per_bit = sources[pd.inst_prefix + pd.src_port];
-    per_bit = per_bit || !pd.src_select.empty();
+    per_bit = per_bit || pd.joins_bit_to_bit || !pd.src_select.empty();
   }
   for (const auto& [kQualified, kPerBit] : sources) {
     Variable* var = ctx.FindVariable(kQualified);

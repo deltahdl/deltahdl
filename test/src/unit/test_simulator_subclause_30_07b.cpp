@@ -140,4 +140,32 @@ TEST(ModulePathPulseFiltering, HighPulseIsRejectedByItsFallingTrailingEdge) {
             "");
 }
 
+TEST(ModulePathPulseFiltering, APulseOnOneBitIsRejectedWhileOthersMove) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module buf4(input [3:0] a, output [3:0] y);\n"
+                       "  assign y = a;\n"
+                       "  specify\n"
+                       "    (a => y) = 5;\n"
+                       "  endspecify\n"
+                       "endmodule\n"
+                       "module top;\n"
+                       "  logic [3:0] a;\n"
+                       "  wire [3:0] y;\n"
+                       "  buf4 u(.a(a), .y(y));\n"
+                       "  always @(y) if ($time > 10)\n"
+                       "    $display(\"t=%0t y=%b\", $time, y);\n"
+                       "  initial begin\n"
+                       "    a = 0;\n"
+                       "    #20 a = 4'b0001;\n"
+                       "    #3 a = 4'b0011;\n"
+                       "    #1 a = 4'b0010;\n"
+                       "    #20 a = 4'b0110;\n"
+                       "    #2 a = 4'b0010;\n"
+                       "    #1 a = 4'b1010;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "t=28 y=0010\nt=52 y=1010\n");
+}
+
 }  // namespace

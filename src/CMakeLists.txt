@@ -515,6 +515,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/constraint_solver.cpp
     simulator/module_path_delay.cpp
     simulator/module_path_drive.cpp
+    simulator/module_path_lanes.cpp
     simulator/interconnect_drive.cpp
     simulator/held_indexes.cpp
     simulator/inout_port_link.cpp

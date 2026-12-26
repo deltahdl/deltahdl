@@ -250,4 +250,48 @@ TEST(NegativePulseAtOutput, InterleavedDeclarationsMatchTheListForm) {
       "t=11 out=x\nt=16 out=1\nt=31 out_b=x\nt=37 out_b=1\n");
 }
 
+std::string NegativePulseOnBitZero(const std::string& style,
+                                   const std::string& delays,
+                                   const std::string& gap) {
+  SimFixture f;
+  return RunCapture(
+      "module buf2(input [1:0] a, output [1:0] y);\n"
+      "  assign y = a;\n"
+      "  specify\n"
+      "    " +
+          style +
+          "\n"
+          "    (a => y) = " +
+          delays +
+          ";\n"
+          "  endspecify\n"
+          "endmodule\n"
+          "module top;\n"
+          "  logic [1:0] a;\n"
+          "  wire [1:0] y;\n"
+          "  buf2 u(.a(a), .y(y));\n"
+          "  always @(y) if ($time > 10)\n"
+          "    $display(\"t=%0t y=%b\", $time, y);\n"
+          "  initial begin\n"
+          "    a = 0;\n"
+          "    #20 a = 2'b11;\n"
+          "    #" +
+          gap +
+          " a = 2'b10;\n"
+          "  end\n"
+          "endmodule\n",
+      f);
+}
+
+TEST(NegativePulseAtOutput, ANegativePulseOnOneBitShowsXOnThatBitAlone) {
+  EXPECT_EQ(NegativePulseOnBitZero("showcancelled y;", "(6, 4)", "1"),
+            "t=25 y=0x\nt=26 y=10\n");
+  EXPECT_EQ(NegativePulseOnBitZero("showcancelled y;\n"
+                                   "    pulsestyle_ondetect y;",
+                                   "(6, 4)", "1"),
+            "t=21 y=0x\nt=26 y=10\n");
+  EXPECT_EQ(NegativePulseOnBitZero("noshowcancelled y;", "(6, 4)", "1"),
+            "t=26 y=10\n");
+}
+
 }  // namespace
