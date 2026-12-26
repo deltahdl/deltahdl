@@ -290,9 +290,6 @@ struct ClassTypespecInfo {
 
 ClassTypespecInfo VpiClassTypespecOf(const ClassTypeInfo* type);
 
-std::string_view MemberClassTypeName(const ClassTypeInfo* type,
-                                     std::string_view field);
-
 struct WeakReference {
   uint64_t referent_handle = kNullClassHandle;
 
