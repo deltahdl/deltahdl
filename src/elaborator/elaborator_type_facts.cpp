@@ -1,6 +1,5 @@
 #include "elaborator/elaborator_type_facts.h"
 
-#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -16,18 +15,6 @@
 
 namespace delta {
 
-static const DataType& ResolvedType(const DataType& dtype,
-                                    const TypedefMap& typedefs) {
-  const DataType* cur = &dtype;
-  for (size_t steps = 0; steps <= typedefs.size(); ++steps) {
-    if (cur->kind != DataTypeKind::kNamed) return *cur;
-    auto it = typedefs.find(cur->type_name);
-    if (it == typedefs.end()) return *cur;
-    cur = &it->second;
-  }
-  return *cur;
-}
-
 static std::optional<int64_t> BoundIn(const Expr* bound,
                                       const ScopeMap* scope) {
   return scope != nullptr ? ConstEvalInt(bound, *scope) : ConstEvalInt(bound);
@@ -38,7 +25,7 @@ static std::optional<PackedRange> TypeNameRange(const DataType& dtype,
                                                 const ScopeMap* scope) {
   if (dtype.kind == DataTypeKind::kNamed && dtype.packed_dim_left != nullptr)
     return std::nullopt;
-  const DataType& end = ResolvedType(dtype, typedefs);
+  const DataType& end = LastTypeInChain(dtype, typedefs);
   if (end.kind == DataTypeKind::kNamed || end.packed_dim_left == nullptr ||
       end.packed_dim_right == nullptr || !end.extra_packed_dims.empty()) {
     return std::nullopt;
@@ -77,7 +64,7 @@ void PopulateTypeWidths(const TypeNameSources& src, TypeNameFacts& out) {
     out.widths[kName] = kFacts.width;
     out.kinds[kName] = kFacts.kind;
     out.is_signed[kName] = kFacts.is_signed;
-    const DataType& end = ResolvedType(kDtype, src.typedefs);
+    const DataType& end = LastTypeInChain(kDtype, src.typedefs);
     if (end.kind == DataTypeKind::kNamed && end.type_name != kName) {
       out.targets[kName] = end.type_name;
     }

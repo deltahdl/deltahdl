@@ -29,7 +29,7 @@ static uint32_t ElementQueueLevels(
   const std::vector<Expr*>& dims = item->unpacked_dims;
   if (first < dims.size()) return QueueLevelsFrom(dims, first);
   if (dims.empty() || item->data_type.kind != DataTypeKind::kNamed) return 0;
-  auto it = td_array_dims.find(item->data_type.type_name);
+  auto it = td_array_dims.find(TypeChainKey(item->data_type));
   return it == td_array_dims.end() ? 0 : QueueLevelsFrom(it->second, 0);
 }
 

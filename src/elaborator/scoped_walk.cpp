@@ -19,27 +19,11 @@
 #include "parser/ast_specify.h"
 #include "parser/ast_stmt.h"
 #include "parser/ast_type.h"
+#include "parser/member_type.h"
 
 namespace delta {
 
 namespace {
-
-DataType MemberType(const StructMember& member) {
-  if (member.nested_type != nullptr) return *member.nested_type;
-  DataType type;
-  type.kind = member.type_kind;
-  type.type_name = member.type_name;
-  type.scope_name = member.scope_name;
-  type.outer_scope_names = member.outer_scope_names;
-  type.type_params = member.type_params;
-  type.specialized_scopes = member.specialized_scopes;
-  type.scope_param_assignment_written = member.scope_param_assignment_written;
-  type.param_assignment_written = member.param_assignment_written;
-  type.packed_dim_left = member.packed_dim_left;
-  type.packed_dim_right = member.packed_dim_right;
-  type.extra_packed_dims = member.extra_packed_dims;
-  return type;
-}
 
 DataType TypeOfRanges(const std::vector<std::pair<Expr*, Expr*>>& ranges) {
   DataType type;
@@ -236,7 +220,7 @@ void ScopedWalk::WalkType(const DataType& type, SourceLoc loc,
   }
   WalkTypes(type.type_params, loc, scope);
   for (const StructMember& member : type.struct_members) {
-    WalkType(MemberType(member), loc, scope);
+    WalkType(TypeOfMember(member), loc, scope);
     WalkExprs(member.unpacked_dims, scope);
     WalkExpr(member.init_expr, scope);
     WalkAttributes(member.attrs, scope);
@@ -253,7 +237,7 @@ void ScopedWalk::VisitTypeRanges(const DataType& type, const NameScope& scope) {
   }
   for (const DataType& param : type.type_params) VisitTypeRanges(param, scope);
   for (const StructMember& member : type.struct_members) {
-    VisitTypeRanges(MemberType(member), scope);
+    VisitTypeRanges(TypeOfMember(member), scope);
     VisitRanges(member.unpacked_dims, scope);
   }
 }

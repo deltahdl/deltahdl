@@ -59,11 +59,11 @@ void UnitScopeTables::Put(UnitScopeTables tables, Elaborator& e) {
 void UnitScopeTables::RunPreElaborationValidations(Elaborator& e) {
   auto& units = e.units_;
   if (units.units.empty()) {
-    BreakTypedefCycles({e.unit_}, e.diag_);
+    SettleTypedefNames({e.unit_}, e.arena_, e.diag_);
     ResolveEnumBaseTypedefs({e.unit_}, e.arena_);
     ScaleTimeLiterals(*e.unit_);
   } else {
-    BreakTypedefCycles(units.units, e.diag_);
+    SettleTypedefNames(units.units, e.arena_, e.diag_);
     ResolveEnumBaseTypedefs(units.units, e.arena_);
     for (const CompilationUnit* unit : units.units) ScaleTimeLiterals(*unit);
   }

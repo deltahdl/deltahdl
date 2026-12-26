@@ -6,28 +6,13 @@
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
+#include "parser/member_type.h"
 #include "parser/parser.h"
 #include "parser/parser_data_decl_internal.h"
 
 namespace delta {
 
 namespace {
-
-void ApplyMemberType(StructMember& member, const DataType& member_type) {
-  member.type_kind = member_type.kind;
-  member.is_signed = member_type.is_signed;
-  member.packed_dim_left = member_type.packed_dim_left;
-  member.packed_dim_right = member_type.packed_dim_right;
-  member.extra_packed_dims = member_type.extra_packed_dims;
-  member.type_name = member_type.type_name;
-  member.scope_name = member_type.scope_name;
-  member.outer_scope_names = member_type.outer_scope_names;
-  member.type_params = member_type.type_params;
-  member.specialized_scopes = member_type.specialized_scopes;
-  member.scope_param_assignment_written =
-      member_type.scope_param_assignment_written;
-  member.param_assignment_written = member_type.param_assignment_written;
-}
 
 bool IsStructOrUnionKw(TokenKind tk) {
   return tk == TokenKind::kKwStruct || tk == TokenKind::kKwUnion;

@@ -440,7 +440,7 @@ uint32_t EvalTypeWidth(const DataType& dtype, const TypedefMap& typedefs,
 }
 
 static bool Is4stateEnum(const DataType& dtype, const TypedefMap& typedefs) {
-  if (!dtype.enum_base_name.empty()) {
+  if (dtype.enum_base_kind == DataTypeKind::kNamed) {
     auto it = typedefs.find(dtype.enum_base_name);
     if (it != typedefs.end()) return Is4stateType(it->second, typedefs);
   }
@@ -502,7 +502,7 @@ bool Is4stateType(const DataType& dtype, const TypedefMap& typedefs) {
 }
 
 static bool IsSignedEnum(const DataType& dtype, const TypedefMap& typedefs) {
-  if (!dtype.enum_base_name.empty()) {
+  if (dtype.enum_base_kind == DataTypeKind::kNamed) {
     auto it = typedefs.find(dtype.enum_base_name);
     if (it != typedefs.end()) return IsSignedType(it->second, typedefs);
   }

@@ -6,9 +6,10 @@
 
 namespace delta {
 
+class Arena;
 struct CompilationUnit;
 
-void BreakTypedefCycles(const std::vector<CompilationUnit*>& units,
-                        DiagEngine& diag);
+void SettleTypedefNames(const std::vector<CompilationUnit*>& units,
+                        Arena& arena, DiagEngine& diag);
 
 }  // namespace delta

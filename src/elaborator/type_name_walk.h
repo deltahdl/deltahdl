@@ -17,7 +17,9 @@ namespace delta {
 
 class ValueScopes;
 struct ClassDecl;
+struct ClassMember;
 struct Expr;
+struct ModuleItem;
 struct NameScope;
 struct ValueSymbol;
 
@@ -27,14 +29,19 @@ struct TypeDefinition {
   SourceLoc loc = {};
   const NameScope* scope = nullptr;
   std::size_t order = 0;
+  ModuleItem* item = nullptr;
+  bool is_parameter = false;
+  std::vector<ClassMember*>* class_members = nullptr;
+  std::vector<ModuleItem*>* block_items = nullptr;
 };
+
+bool IsInterfaceBased(const TypeDefinition& definition);
 
 bool WrittenBefore(const TypeDefinition& a, const TypeDefinition& b);
 
 class TypeDefinitions {
  public:
-  void Add(DataType& type, std::string_view name, SourceLoc loc,
-           const NameScope& scope);
+  void Add(TypeDefinition definition);
 
   void AddForward(std::string_view name, SourceLoc loc, const NameScope& scope);
 
@@ -58,12 +65,22 @@ struct TypedefCycle {
   bool through_forward = false;
 };
 
+struct NamedType {
+  const TypeDefinition* definition = nullptr;
+  const NameScope* scope = nullptr;
+  bool is_class = false;
+};
+
 class TypeNameWalk {
  public:
   TypeNameWalk(const ValueScopes& scopes, const TypeDefinitions& definitions)
       : scopes_(scopes), definitions_(definitions) {}
 
   TypedefCycle CycleFrom(const TypeDefinition& start);
+
+  NamedType NamedIn(const DataType& type, const TypeDefinition& writer);
+
+  const DataType& Written(const DataType& type);
 
  private:
   struct Arguments;
@@ -91,6 +108,7 @@ class TypeNameWalk {
     const DataType* type = nullptr;
     Place at = {};
     Place cls = {};
+    const NameScope* found_in = nullptr;
   };
 
   struct Visit {
@@ -105,7 +123,7 @@ class TypeNameWalk {
 
   static std::size_t DepthOf(const Place& at);
 
-  static Place Outward(const Place& at);
+  Place Outward(const Place& at) const;
 
   bool EnterVisit(const DataType& type, const Place& at);
 
@@ -131,7 +149,7 @@ class TypeNameWalk {
   Step Member(const Segment& name, Place cls, const Place& from, bool bare);
 
   Step SymbolStep(const Segment& name, const ValueSymbol& symbol,
-                  const Arguments* arguments, const Place& from);
+                  const Place& found_in, const Place& from);
 
   Step ParameterStep(std::string_view name, const Place& cls);
 
@@ -142,8 +160,11 @@ class TypeNameWalk {
 
   const Arguments* Intern(const Arguments& arguments);
 
-  bool Reaches(const Place& from, const Segment& name,
-               const ValueSymbol& symbol, const NameScope& found_in) const;
+  bool Reaches(const Place& from, std::string_view name, const DataType* type,
+               const NameScope& found_in) const;
+
+  bool SeesParameter(std::string_view name, const Place& cls, const Place& from,
+                     bool bare) const;
 
   const DataType* Spelled(const Expr& written);
 

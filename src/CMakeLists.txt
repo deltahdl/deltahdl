@@ -73,6 +73,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     parser/parser_dpi_validate.cpp
     parser/parser_prototype_validate.cpp
     parser/override_specifier_placement.cpp
+    parser/member_type.cpp
     parser/parser_aggregate_types.cpp
     parser/parser_declaration.cpp
     parser/parser_subroutine_body.cpp
@@ -203,6 +204,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/cross_bin_rules.cpp
     elaborator/embedded_covergroup_rules.cpp
     elaborator/enum_base_typedefs.cpp
+    elaborator/hidden_type_names.cpp
     elaborator/typedef_cycles.cpp
     elaborator/type_name_walk.cpp
     elaborator/instance_override_operands.cpp

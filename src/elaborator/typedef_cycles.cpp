@@ -9,6 +9,7 @@
 
 #include "common/diagnostic.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/hidden_type_names.h"
 #include "elaborator/type_name_walk.h"
 #include "elaborator/value_scopes.h"
 #include "parser/ast_class.h"
@@ -21,12 +22,21 @@ namespace delta {
 
 namespace {
 
-class TypedefCycles {
+struct Holder {
+  std::vector<ClassMember*>* class_members = nullptr;
+  std::vector<ModuleItem*>* block_items = nullptr;
+};
+
+class DeclaredTypes {
  public:
-  TypedefCycles(const CompilationUnit& unit, DiagEngine& diag)
+  DeclaredTypes(const CompilationUnit& unit, DiagEngine& diag)
       : scopes_(unit), diag_(diag) {
-    for (const PackageDecl* package : unit.packages)
-      Items(package->items, scopes_.PackageScope(package->name));
+    for (const PackageDecl* package : unit.packages) {
+      const NameScope& scope = scopes_.PackageScope(package->name);
+      names_.emplace(&scope, package->name);
+      Items(package->items, scope);
+    }
+    names_.emplace(&scopes_.Unit(), "$unit");
     Items(unit.cu_items, scopes_.Unit());
     for (ClassDecl* cls : unit.classes) Class(*cls);
     for (const std::vector<ModuleDecl*>* decls :
@@ -36,7 +46,12 @@ class TypedefCycles {
     }
   }
 
-  void Break() {
+  void NameHidden(Arena& arena) {
+    TypeNameWalk walk(scopes_, definitions_);
+    NameHiddenTypes(definitions_, walk, names_, arena);
+  }
+
+  void BreakCycles() {
     TypeNameWalk walk(scopes_, definitions_);
     for (const TypeDefinition& definition : definitions_.All()) {
       for (TypedefCycle cycle = walk.CycleFrom(definition);
@@ -47,7 +62,7 @@ class TypedefCycles {
   }
 
  private:
-  void Gather(ModuleItem* item, const NameScope& scope) {
+  void Gather(ModuleItem* item, const NameScope& scope, const Holder& holder) {
     if (item == nullptr) return;
     const bool kTypeParameter = item->kind == ModuleItemKind::kParamDecl &&
                                 item->data_type.kind == DataTypeKind::kVoid;
@@ -56,12 +71,21 @@ class TypedefCycles {
         item->typedef_type.type_ref_expr == nullptr) {
       definitions_.AddForward(item->name, item->loc, scope);
     } else {
-      definitions_.Add(item->typedef_type, item->name, item->loc, scope);
+      definitions_.Add({.type = &item->typedef_type,
+                        .name = item->name,
+                        .loc = item->loc,
+                        .scope = &scope,
+                        .order = 0,
+                        .item = item,
+                        .is_parameter = kTypeParameter,
+                        .class_members = holder.class_members,
+                        .block_items = holder.block_items});
     }
   }
 
-  void Items(const std::vector<ModuleItem*>& items, const NameScope& scope) {
-    for (ModuleItem* item : items) Gather(item, scope);
+  void Items(const std::vector<ModuleItem*>& items, const NameScope& scope,
+             const Holder& holder = {}) {
+    for (ModuleItem* item : items) Gather(item, scope, holder);
     for (ModuleItem* item : items) Nested(*item, scope);
   }
 
@@ -75,7 +99,7 @@ class TypedefCycles {
         GenerateBlock(item.gen_body, scope);
         break;
       case ModuleItemKind::kGenerateCase:
-        for (const GenerateCaseItem& choice : item.gen_case_items)
+        for (GenerateCaseItem& choice : item.gen_case_items)
           GenerateBlock(choice.body, scope);
         break;
       case ModuleItemKind::kFunctionDecl:
@@ -95,9 +119,9 @@ class TypedefCycles {
     }
   }
 
-  void GenerateBlock(const std::vector<ModuleItem*>& items,
-                     const NameScope& outer) {
-    Items(items, scopes_.OpenGenerateBlock(items, {}, outer));
+  void GenerateBlock(std::vector<ModuleItem*>& items, const NameScope& outer) {
+    Items(items, scopes_.OpenGenerateBlock(items, {}, outer),
+          {.class_members = nullptr, .block_items = &items});
   }
 
   void Statements(const std::vector<Stmt*>& stmts, const NameScope& outer) {
@@ -107,7 +131,7 @@ class TypedefCycles {
     NameScope& locals = scopes_.OpenLocals(outer);
     scopes_.DeclareStmts(written, locals);
     const NameScope& scope = scopes_.KeepLocals(locals);
-    for (Stmt* stmt : written) Gather(stmt->decl_item, scope);
+    for (Stmt* stmt : written) Gather(stmt->decl_item, scope, {});
     for (Stmt* stmt : written) NestedStatement(stmt, scope);
   }
 
@@ -128,11 +152,20 @@ class TypedefCycles {
     const NameScope& scope = scopes_.ClassScope(cls);
     for (std::size_t i = 0; i < cls.params.size(); ++i) {
       if (cls.type_param_names.contains(cls.params[i].first)) {
-        definitions_.Add(cls.param_types[i], cls.params[i].first,
-                         cls.param_port_locs[i], scope);
+        definitions_.Add({.type = &cls.param_types[i],
+                          .name = cls.params[i].first,
+                          .loc = cls.param_port_locs[i],
+                          .scope = &scope,
+                          .order = 0,
+                          .item = nullptr,
+                          .is_parameter = true,
+                          .class_members = nullptr,
+                          .block_items = nullptr});
       }
     }
-    for (ClassMember* member : cls.members) Gather(member->typedef_item, scope);
+    for (ClassMember* member : cls.members)
+      Gather(member->typedef_item, scope,
+             {.class_members = &cls.members, .block_items = nullptr});
     for (ClassMember* member : cls.members) {
       if (member->method != nullptr) Nested(*member->method, scope);
       if (member->nested_class != nullptr) Class(*member->nested_class);
@@ -167,15 +200,20 @@ class TypedefCycles {
   }
 
   ValueScopes scopes_;
+  ScopeNames names_;
   TypeDefinitions definitions_;
   DiagEngine& diag_;
 };
 
 }  // namespace
 
-void BreakTypedefCycles(const std::vector<CompilationUnit*>& units,
-                        DiagEngine& diag) {
-  for (const CompilationUnit* unit : units) TypedefCycles(*unit, diag).Break();
+void SettleTypedefNames(const std::vector<CompilationUnit*>& units,
+                        Arena& arena, DiagEngine& diag) {
+  for (const CompilationUnit* unit : units) {
+    DeclaredTypes types(*unit, diag);
+    types.BreakCycles();
+    types.NameHidden(arena);
+  }
 }
 
 }  // namespace delta
