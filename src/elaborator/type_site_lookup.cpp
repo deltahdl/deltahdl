@@ -14,6 +14,8 @@ namespace delta {
 
 namespace {
 
+constexpr std::string_view kUnitScope = "$unit";
+
 std::string_view DeclaredName(const ModuleItem& item) {
   return item.kind == ModuleItemKind::kClassDecl ? item.class_decl->name
                                                  : item.name;
@@ -81,8 +83,7 @@ FoundItem SiteItem(const CompilationUnit& unit, const TypeSite& site,
     return SiteItem(unit, *site.outer, kind, name);
   }
   if (found.item == nullptr && site.kind == SiteKind::kModule) {
-    const TypeSite kUnit{&unit.cu_items, unit.cu_items.size(), SiteKind::kUnit};
-    found = SiteItem(unit, kUnit, kind, name);
+    found = SiteItem(unit, UnitSite(unit), kind, name);
   }
   return found;
 }
@@ -99,6 +100,10 @@ void TakeDeclaringSite(const ClassDecl& cls,
 
 }  // namespace
 
+TypeSite UnitSite(const CompilationUnit& unit) {
+  return {&unit.cu_items, unit.cu_items.size(), SiteKind::kUnit};
+}
+
 const CompilationUnit& UnitDeclaring(const ClassDecl& cls,
                                      const CompilationUnit& among) {
   auto declared = among.declaring_units.find(&cls);
@@ -106,7 +111,7 @@ const CompilationUnit& UnitDeclaring(const ClassDecl& cls,
 }
 
 TypeSite DeclaringSite(const ClassDecl& cls, const CompilationUnit& unit) {
-  TypeSite site{&unit.cu_items, unit.cu_items.size(), SiteKind::kUnit};
+  TypeSite site = UnitSite(unit);
   for (const auto* group :
        {&unit.modules, &unit.interfaces, &unit.programs, &unit.checkers}) {
     for (const auto* decl : *group) {
@@ -135,6 +140,7 @@ const ClassDecl* ClassIn(const CompilationUnit& unit, const TypeSite& site,
 const ClassDecl* ScopedClass(const CompilationUnit& unit, const TypeSite& site,
                              std::string_view scope_name,
                              std::string_view name) {
+  if (scope_name == kUnitScope) return ClassIn(unit, UnitSite(unit), name);
   const FoundItem kInPackage =
       PackageItem(unit, scope_name, ModuleItemKind::kClassDecl, name);
   if (kInPackage.item != nullptr) return kInPackage.item->class_decl;
@@ -152,6 +158,9 @@ const ClassDecl* BaseClassIn(const CompilationUnit& unit, const TypeSite& site,
 
 FoundItem NamedItemOf(const CompilationUnit& unit, const TypeSite& site,
                       const DataType& type, ModuleItemKind kind) {
+  if (type.scope_name == kUnitScope) {
+    return SiteItem(unit, UnitSite(unit), kind, type.type_name);
+  }
   if (!type.scope_name.empty()) {
     return PackageItem(unit, type.scope_name, kind, type.type_name);
   }

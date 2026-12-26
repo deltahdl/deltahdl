@@ -30,6 +30,8 @@ struct FoundItem {
   TypeSite site = {};
 };
 
+TypeSite UnitSite(const CompilationUnit& unit);
+
 const ClassDecl* ClassIn(const CompilationUnit& unit, const TypeSite& site,
                          std::string_view name);
 

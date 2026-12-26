@@ -203,9 +203,14 @@ static const ClassDecl* ClassAmongEnclosing(
   return nullptr;
 }
 
-static std::vector<std::string_view> TypeChainNames(const DataType& dt) {
+std::vector<std::string_view> ScopesBeforeName(const DataType& dt) {
   std::vector<std::string_view> names = dt.outer_scope_names;
   if (!dt.scope_name.empty()) names.push_back(dt.scope_name);
+  return names;
+}
+
+static std::vector<std::string_view> TypeChainNames(const DataType& dt) {
+  std::vector<std::string_view> names = ScopesBeforeName(dt);
   names.push_back(dt.type_name);
   return names;
 }
@@ -232,6 +237,18 @@ const ClassDecl* ClassOfDeclaredType(const DataType& dt,
                                      const CompilationUnit* unit) {
   if (dt.kind != DataTypeKind::kNamed) return nullptr;
   return ClassAlongNames(TypeChainNames(dt), chain, unit);
+}
+
+const ClassDecl* ClassSeenFrom(const DataType& dt,
+                               std::vector<std::string_view> scopes,
+                               const CompilationUnit* unit) {
+  const std::vector<std::string_view> kWritten = TypeChainNames(dt);
+  for (; !scopes.empty(); scopes.pop_back()) {
+    std::vector<std::string_view> names = scopes;
+    names.insert(names.end(), kWritten.begin(), kWritten.end());
+    if (const ClassDecl* cls = ClassAlongNames(names, {}, unit)) return cls;
+  }
+  return ClassAlongNames(kWritten, {}, unit);
 }
 
 const ClassDecl* ClassOfChainedScope(const DataType& dt,

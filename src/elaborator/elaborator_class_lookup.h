@@ -54,6 +54,12 @@ const ClassDecl* ClassOfDeclaredType(const DataType& dt,
                                      const std::vector<const ClassDecl*>& chain,
                                      const CompilationUnit* unit);
 
+std::vector<std::string_view> ScopesBeforeName(const DataType& dt);
+
+const ClassDecl* ClassSeenFrom(const DataType& dt,
+                               std::vector<std::string_view> scopes,
+                               const CompilationUnit* unit);
+
 const ClassDecl* ClassOfChainedScope(const DataType& dt,
                                      const CompilationUnit* unit);
 

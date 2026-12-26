@@ -45,10 +45,6 @@ DataType Named(std::string_view scope_name, std::string_view name) {
   return type;
 }
 
-TypeSite UnitSite(const DataScope& scope) {
-  return {&scope.unit.cu_items, scope.unit.cu_items.size(), SiteKind::kUnit};
-}
-
 TypeSite InnermostSite(const DataScope& scope) {
   const TypeSite* innermost = scope.local_sites.Innermost();
   return innermost != nullptr ? *innermost : scope.Site();
@@ -233,7 +229,7 @@ const ClassDecl* HolderClass(const Expr& holder, const DataScope& scope) {
 CalledFunction CalledIn(const Expr& callee, const DataScope& scope) {
   if (callee.kind == ExprKind::kIdentifier) {
     if (callee.scope_prefix == "$unit") {
-      return FunctionAt(UnitSite(scope), Named({}, callee.text), scope);
+      return FunctionAt(UnitSite(scope.unit), Named({}, callee.text), scope);
     }
     const CalledFunction kMethod = MethodOf(scope.cls, callee.text, scope);
     return kMethod.item != nullptr ? kMethod
@@ -322,7 +318,8 @@ std::optional<ScopedShape> ShapeOfReference(
   const Expr& named = kCall ? *ref.lhs : ref;
   const bool kScoped = named.kind == ExprKind::kMemberAccess;
   if (!kScoped && named.kind != ExprKind::kIdentifier) return std::nullopt;
-  const TypeSite kAt = named.scope_prefix == "$unit" ? UnitSite(scope) : site;
+  const TypeSite kAt =
+      named.scope_prefix == "$unit" ? UnitSite(scope.unit) : site;
   const DataType kName =
       kScoped ? Named(named.lhs->text, named.rhs->text) : Named({}, named.text);
   if (kCall) {
@@ -438,14 +435,6 @@ static const ClassDecl* ClassOfPrefix(const CompilationUnit& unit,
   TypeSite at = site;
   if (!type.outer_scope_names.empty())
     prefix.scope_name = type.outer_scope_names.back();
-  if (prefix.scope_name == "$unit") {
-    at = {.items = &unit.cu_items,
-          .end = unit.cu_items.size(),
-          .kind = SiteKind::kUnit,
-          .outer = nullptr,
-          .actuals = nullptr};
-    prefix.scope_name = {};
-  }
   std::unordered_set<const ModuleItem*> followed;
   for (const ClassDecl* cls = ClassNamedBy(unit, at, prefix); cls == nullptr;
        cls = ClassNamedBy(unit, at, prefix)) {

@@ -24,6 +24,100 @@ void ExpectOutputs(std::span<const Design> designs) {
   }
 }
 
+struct OuterType {
+  std::string_view declared;
+  std::string_view use;
+  std::string_view output;
+};
+
+void ExpectSameHoweverNamed(const OuterType& outer) {
+  const std::string kDeclared(outer.declared);
+  const std::string kUse(outer.use);
+  const std::string kInPackage =
+      "package p; " + kDeclared + " endpackage\nmodule top; typedef p::T T;\n";
+  const std::string kSources[] = {
+      kDeclared + "\nmodule top; typedef T T;\n" + kUse + "\nendmodule\n",
+      kDeclared + "\nmodule top; if (1) begin : g typedef T T;\n" + kUse +
+          "\nend endmodule\n",
+      kDeclared + "\nmodule top; typedef $unit::T T;\n" + kUse +
+          "\nendmodule\n",
+      kInPackage + kUse + "\nendmodule\n",
+  };
+  for (const std::string& source : kSources) {
+    SCOPED_TRACE(source);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(source, f), outer.output);
+    EXPECT_FALSE(f.has_errors);
+  }
+}
+
+TEST(TypedefNamedLikeItsTypeSim, AConstantReadsTheHiddenTypesRanges) {
+  ExpectSameHoweverNamed(
+      {"typedef logic [7:4][2:0] e; typedef e T;",
+       "localparam int L = $left(T); localparam int D = $size(T, 2);"
+       " initial $display(\"%0d %0d\", L, D);",
+       "7 3\n"});
+  ExpectSameHoweverNamed(
+      {"typedef logic [7:4][2:0] e; typedef e T;",
+       "if ($left(T) == 7) begin : h initial $display(\"yes\"); end"
+       " else begin : k initial $display(\"no\"); end",
+       "yes\n"});
+}
+
+TEST(TypedefNamedLikeItsTypeSim, AHiddenClassIsReachedBeforeTheScopeOperator) {
+  ExpectSameHoweverNamed(
+      {"class G #(int N = 2); typedef logic [N-1:0] t; endclass"
+       " typedef G#(5) e; typedef e T;",
+       "T::t v; initial begin v = '1; $display(\"%0d\", v); end", "31\n"});
+  constexpr Design kOfAClass[] = {
+      {"class G #(int N = 2); typedef logic [N-1:0] t; endclass\n"
+       "class O; typedef G#(5) T; endclass\n"
+       "module top; typedef O::T T; T::t v;\n"
+       "  initial begin v = '1; $display(\"%0d\", v); end\n"
+       "endmodule\n",
+       "31\n"},
+      {"class G #(int N = 2); typedef logic [N:0] t; endclass\n"
+       "class O; class G #(int N = 2); typedef logic [N-1:0] t; endclass\n"
+       "  typedef G#(5) T; endclass\n"
+       "module top; typedef O::T T; T::t v;\n"
+       "  initial begin v = '1; $display(\"%0d\", v); end\n"
+       "endmodule\n",
+       "31\n"},
+      {"package p; class G #(int N = 2); typedef logic [N-1:0] t; endclass\n"
+       "  typedef G#(5) T; endpackage\n"
+       "package q; class G #(int N = 2); typedef logic [N:0] t; endclass\n"
+       "  typedef G#(5) T; endpackage\n"
+       "module top; typedef p::T T; typedef q::T U; T::t v; U::t w;\n"
+       "  initial begin v = '1; w = '1; $display(\"%0d %0d\", v, w); end\n"
+       "endmodule\n",
+       "31 63\n"},
+  };
+  ExpectOutputs(kOfAClass);
+}
+
+TEST(TypedefNamedLikeItsTypeSim, ATypeOperatorMatchesTheHiddenClass) {
+  ExpectSameHoweverNamed(
+      {"class C; int x; endclass typedef C e; typedef e T;",
+       "T v; T u; initial $display(\"%0d %0d\", type(v) == type(u),"
+       " type(T) == type(v));",
+       "1 1\n"});
+  constexpr Design kAgainstTheClass[] = {
+      {"class C; int x; endclass class D; int x; endclass typedef C T;\n"
+       "module top; typedef T T; T v;\n"
+       "  initial $display(\"%0d %0d %0d\", type(T) == type(C),\n"
+       "                   type(v) == type(C), type(T) == type(D));\n"
+       "endmodule\n",
+       "1 1 0\n"},
+      {"class C; int x; endclass class D; int x; endclass typedef C T;\n"
+       "module top; if (1) begin : g typedef T T; T v;\n"
+       "  initial $display(\"%0d %0d %0d\", type(T) == type(C),\n"
+       "                   type(v) == type(C), type(T) == type(D));\n"
+       "end endmodule\n",
+       "1 1 0\n"},
+  };
+  ExpectOutputs(kAgainstTheClass);
+}
+
 TEST(TypedefNamedLikeItsTypeSim, AClassNamesTheUnitsTypeOfEveryKind) {
   const Design kDesigns[] = {
       {"typedef logic [4:0] t;\n"

@@ -244,14 +244,14 @@ TypeNameWalk::Step TypeNameWalk::InPackage(const Segment& package,
 bool TypeNameWalk::Reaches(const Place& from, std::string_view name,
                            const DataType* type,
                            const NameScope& found_in) const {
+  const TypeDefinition* writer = from.written_in;
+  if (writer == nullptr) return true;
   const TypeDefinition* target = definitions_.Of(type);
-  if (target == nullptr || from.written_in == nullptr ||
-      target->scope != &found_in) {
-    return true;
-  }
-  if (WrittenBefore(*target, *from.written_in)) return true;
+  if (target == nullptr || target->scope != &found_in)
+    return writer->scope != &found_in || writer->name != name;
+  if (WrittenBefore(*target, *writer)) return true;
   const TypeDefinition* forward = definitions_.ForwardOf(name, &found_in);
-  return forward != nullptr && WrittenBefore(*forward, *from.written_in);
+  return forward != nullptr && WrittenBefore(*forward, *writer);
 }
 
 TypeNameWalk::Step TypeNameWalk::Bare(const Segment& name, const Place& at,

@@ -285,13 +285,15 @@ SpecializedClass(const DataType& dtype, const CompilationUnit* unit,
   const std::vector<DataType>* args = &dtype.type_params;
   if (const ClassDecl* cls = FindClassDecl(dtype.scope_name, unit))
     return std::make_pair(cls, args);
+  std::vector<std::string_view> scopes;
   for (const DataType* type : TypesNamed(dtype.scope_name, typedefs)) {
-    if (type->kind != DataTypeKind::kNamed || !type->scope_name.empty() ||
-        !args->empty())
+    if (type->kind != DataTypeKind::kNamed ||
+        !type->specialized_scopes.empty() || !args->empty())
       break;
     args = &type->type_params;
-    if (const ClassDecl* cls = FindClassDecl(type->type_name, unit))
+    if (const ClassDecl* cls = ClassSeenFrom(*type, scopes, unit))
       return std::make_pair(cls, args);
+    if (!type->scope_name.empty()) scopes = ScopesBeforeName(*type);
   }
   return std::nullopt;
 }

@@ -1,5 +1,6 @@
 #include "elaborator/hidden_type_names.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <functional>
 #include <string_view>
@@ -29,6 +30,12 @@ void PutBeforeName(const std::vector<std::string_view>& path, DataType& type) {
 bool Encloses(const NameScope& outer, const NameScope* inner) {
   while (inner != nullptr && inner != &outer) inner = inner->outer;
   return inner != nullptr;
+}
+
+std::string_view NameOfItem(const ModuleItem* item) {
+  if (item->kind == ModuleItemKind::kClassDecl) return item->class_decl->name;
+  return item->kind == ModuleItemKind::kModuleInst ? item->inst_name
+                                                   : item->name;
 }
 
 bool RenamesPlainly(const TypeDefinition& hiding) {
@@ -217,7 +224,9 @@ class HiddenTypeNames {
       std::erase_if(*hiding.class_members, [&hiding](const ClassMember* m) {
         return m->typedef_item == hiding.item;
       });
-    } else if (hiding.block_items != nullptr) {
+    } else if (hiding.block_items != nullptr &&
+               std::ranges::count(*hiding.block_items, hiding.name,
+                                  NameOfItem) == 1) {
       std::erase(*hiding.block_items, hiding.item);
     }
   }

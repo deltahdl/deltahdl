@@ -71,8 +71,9 @@ std::optional<std::vector<RtlirUnpackedDim>> DataTypeDims(
     const DataType& written, const ScopeMap& scope) {
   const std::vector<const DataType*> kChain =
       ChainOfTypes(written, [](const DataType& named) {
-        return WrittenRanges(named).empty() ? RegisteredTypedef(named.type_name)
-                                            : nullptr;
+        return WrittenRanges(named).empty()
+                   ? RegisteredTypedef(TypeChainKey(named))
+                   : nullptr;
       });
   const DataType& type = *kChain.back();
   const RangeExprs kRanges = WrittenRanges(type);

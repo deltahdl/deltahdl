@@ -234,7 +234,9 @@ std::optional<ClassSpecialization> ElaboratorOperationRules::ClassTypeOf(
     const DataType& type) const {
   const std::vector<const DataType*> kChain = TypesInChain(type, typedefs_);
   const auto kClass = std::ranges::find_if(kChain, [this](const DataType* at) {
-    return !at->scope_name.empty() || class_names_.contains(at->type_name);
+    return at->scope_name.empty()
+               ? class_names_.contains(at->type_name)
+               : ClassOfDeclaredType(*at, {}, unit_) != nullptr;
   });
   const DataType& at = kClass == kChain.end() ? *kChain.back() : **kClass;
   if (at.kind != DataTypeKind::kNamed) return std::nullopt;
