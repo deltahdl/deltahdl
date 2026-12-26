@@ -872,6 +872,35 @@ TEST(SyncDriveSim, ANameOfTheDrivingMethodLeavesTheSizeOfTheSignal) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(SyncDriveSim, ADriveBehindAVirtualInterfaceFillsAndExtendsToTheSignal) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("interface I(input logic clk);\n"
+                       "  logic [15:0] o;\n"
+                       "  clocking cb @(posedge clk); output o; endclocking\n"
+                       "endinterface\n"
+                       "module t;\n"
+                       "  logic clk = 0;\n"
+                       "  I i(clk);\n"
+                       "  virtual I v = i;\n"
+                       "  byte n = -2;\n"
+                       "  byte unsigned u = 8'hfe;\n"
+                       "  task show();\n"
+                       "    #1 clk = 1; #1 $write(\"%h \", i.o); clk = 0;\n"
+                       "  endtask\n"
+                       "  initial begin\n"
+                       "    v.cb.o <= '1; show();\n"
+                       "    v.cb.o <= '0; show();\n"
+                       "    v.cb.o <= 'x; show();\n"
+                       "    v.cb.o <= 'z; show();\n"
+                       "    v.cb.o <= n; show();\n"
+                       "    v.cb.o <= u; show();\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "ffff 0000 xxxx zzzz fffe 00fe ");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(SyncDriveSim, AnInstanceNamedAsAnotherModulesBlockIsNoClockingBlock) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module leaf; logic [7:0] o = 0; endmodule\n"
