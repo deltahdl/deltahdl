@@ -512,8 +512,7 @@ TEST(ClassGcSim, WeakReferenceKeepsNothingWhereverItIsHeld) {
   }
 }
 
-TEST(ClassGcSim,
-     DISABLED_WeakReferenceInAQueueElementIsClearedWithItsReferent) {
+TEST(ClassGcSim, WeakReferenceInAQueueElementIsClearedWithItsReferent) {
   SimFixture f;
   std::string out = RunCapture(
       "class C; int x = 7; endclass\n"
@@ -536,7 +535,7 @@ TEST(ClassGcSim,
   EXPECT_EQ(out, "1\n");
 }
 
-TEST(ClassGcSim, DISABLED_HeldBuiltInReferentIsNotCleared) {
+TEST(ClassGcSim, HeldBuiltInReferentIsNotCleared) {
   SimFixture f;
   std::string out = RunCapture(
       "class C; int x = 7; endclass\n"
@@ -736,6 +735,72 @@ TEST(ClassGcSim, AnObjectAWaitingProcessHoldsInALocalArrayIsKept) {
                        f),
             "1 7\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassGcSim, ABuiltInReferentNothingHoldsIsCleared) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "class C; endclass\n"
+      "module m;\n"
+      "  C o = new, z;\n"
+      "  weak_reference #(C) w1;\n"
+      "  mailbox #(int) mb = new;\n"
+      "  semaphore s = new;\n"
+      "  weak_reference #(weak_reference #(C)) w2;\n"
+      "  weak_reference #(mailbox #(int)) wm;\n"
+      "  weak_reference #(semaphore) ws;\n"
+      "  initial begin\n"
+      "    w1 = new(o);\n"
+      "    w2 = new(w1);\n"
+      "    wm = new(mb);\n"
+      "    ws = new(s);\n"
+      "    w1 = null;\n"
+      "    mb = null;\n"
+      "    s = null;\n"
+      "    #10 $display(\"%0d %0d %0d\", w2.get() == null, wm.get() == null, "
+      "ws.get() == null);\n"
+      "  end\n"
+      "  initial repeat (5) begin #1 repeat (50) z = new; end\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_EQ(out, "1 1 1\n");
+}
+
+TEST(ClassGcSim, ABuiltInReferentHeldAwayFromAVariableIsNotCleared) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "class C; endclass\n"
+      "class H;\n"
+      "  weak_reference #(C) w;\n"
+      "  mailbox #(int) mb = new;\n"
+      "  semaphore s = new;\n"
+      "endclass\n"
+      "module m;\n"
+      "  C o = new, z;\n"
+      "  H h = new;\n"
+      "  weak_reference #(C) t, q [$];\n"
+      "  weak_reference #(weak_reference #(C)) w2, w3;\n"
+      "  weak_reference #(mailbox #(int)) wm;\n"
+      "  weak_reference #(semaphore) ws;\n"
+      "  initial begin\n"
+      "    t = new(o);\n"
+      "    h.w = t;\n"
+      "    w2 = new(t);\n"
+      "    t = new(o);\n"
+      "    q.push_back(t);\n"
+      "    w3 = new(t);\n"
+      "    t = null;\n"
+      "    wm = new(h.mb);\n"
+      "    ws = new(h.s);\n"
+      "    #10 $display(\"%0d %0d %0d %0d\", w2.get() == h.w, "
+      "w3.get() == q[0], wm.get() == h.mb, ws.get() == h.s);\n"
+      "  end\n"
+      "  initial repeat (5) begin #1 repeat (50) z = new; end\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_EQ(out, "1 1 1 1\n");
 }
 
 }  // namespace

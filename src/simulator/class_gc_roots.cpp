@@ -40,7 +40,13 @@ ClassGcMarker::ClassGcMarker(
     std::unordered_set<uint64_t>& live)
     : objects_(objects), live_(live) {}
 
+void ClassGcMarker::Watch(uint64_t referent) {
+  if (referent != kNullClassHandle && !objects_.contains(referent))
+    built_ins_.insert(referent);
+}
+
 void ClassGcMarker::Handle(uint64_t handle) {
+  if (built_ins_.contains(handle)) live_.insert(handle);
   if (handle == kNullClassHandle || !objects_.contains(handle)) return;
   if (live_.insert(handle).second) pending_.push_back(handle);
 }

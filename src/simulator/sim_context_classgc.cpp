@@ -193,6 +193,8 @@ void SimContext::CollectGarbage() {
 
   std::unordered_set<uint64_t> live;
   ClassGcMarker mark(class_objects_, live);
+  for (const WeakReference* wr : weak_references_)
+    mark.Watch(wr->referent_handle);
   MarkVariables(mark, *this, variables_);
   MarkStorage(mark, scope_stack_, static_frames_, this_stack_);
   MarkProcesses(mark, scheduler_, monitor_caller_.get(), files_.monitors);

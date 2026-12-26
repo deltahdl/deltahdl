@@ -27,6 +27,7 @@ class ClassGcMarker {
   ClassGcMarker(const std::unordered_map<uint64_t, ClassObject*>& objects,
                 std::unordered_set<uint64_t>& live);
 
+  void Watch(uint64_t referent);
   void Handle(uint64_t handle);
   void Words(const Logic4Vec& value);
   void Fields(const Logic4Vec& value, const StructTypeInfo& layout,
@@ -46,6 +47,7 @@ class ClassGcMarker {
  private:
   const std::unordered_map<uint64_t, ClassObject*>& objects_;
   std::unordered_set<uint64_t>& live_;
+  std::unordered_set<uint64_t> built_ins_;
   std::vector<uint64_t> pending_;
 };
 
