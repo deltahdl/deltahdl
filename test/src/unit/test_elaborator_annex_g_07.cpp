@@ -823,19 +823,21 @@ TEST(WeakReferenceStdPackageElaborator,
   }
 }
 
+std::string RandomizedWith(const std::string& object, const std::string& call) {
+  return Referents() +
+         "class H #(type T = int);\n  static T w;\n  rand int x;\n"
+         "  function void act(H #(T) h);\n    void'(" +
+         object + ".randomize() with { x == (H::w." + call +
+         " == null); });\n  endfunction\nendclass\n"
+         "module top;\n  H #(weak_reference #(C)) h;\nendmodule\n";
+}
+
 TEST(WeakReferenceStdPackageElaborator,
      AnInlineConstraintNamesTheClassItStandsIn) {
   for (const std::string kObject : {"this", "h"}) {
-    const auto kDesign = [&kObject](const std::string& call) {
-      return Referents() +
-             "class H #(type T = int);\n  static T w;\n  rand int x;\n"
-             "  function void act(H #(T) h);\n    void'(" +
-             kObject + ".randomize() with { x == (H::w." + call +
-             " == null); });\n  endfunction\nendclass\n"
-             "module top;\n  H #(weak_reference #(C)) h;\nendmodule\n";
-    };
-    EXPECT_TRUE(ElabOk(kDesign("get()"))) << kObject;
-    ExpectReport(kDesign("get(1)"), "w.get(1)", kOneGivenToGet, "G.7");
+    EXPECT_TRUE(ElabOk(RandomizedWith(kObject, "get()"))) << kObject;
+    ExpectReport(RandomizedWith(kObject, "get(1)"), "w.get(1)", kOneGivenToGet,
+                 "G.7");
   }
 }
 
