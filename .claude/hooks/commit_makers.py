@@ -87,10 +87,11 @@ WAYS = {
 
 def makes_commit(call: GitCall) -> bool:
     given, _ = commit_files.options(call.words, MAKERS[call.name])
+    names = set(given)
     if {call.filled(kind) for kind in given.get("rebase", ())} - REBASES:
-        given["no-rebase"] = []
+        names.add("no-rebase")
     return not any(
-        given.keys().isdisjoint(TAKEN_BACK.get(option, ())) for option in MAKES_NONE & given.keys()
+        names.isdisjoint(TAKEN_BACK.get(option, ())) for option in MAKES_NONE & names
     )
 
 
