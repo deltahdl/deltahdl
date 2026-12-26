@@ -236,7 +236,7 @@ def shell_calls(data: rules.Event, root: Path) -> Iterator[Call]:
         yield Call("declaration", visible)
     if guard_bash.called(data, "commit"):
         commit = guard_bash.read_commit(data, command, root)
-        if guard_bash.touches_scope(guard_bash.commit_entries(root, commit.taken)):
+        if guard_bash.touches_scope(commit_files.entries(root, commit.taken)):
             yield Call("commit", "\n\n".join(commit.messages))
     places = SCOPE.findall(visible.replace(f"{root}/", ""))
     if places or called - {"work"}:

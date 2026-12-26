@@ -150,3 +150,10 @@ def test_the_message_of_a_commit_is_read_from_its_arguments(
     command: str, expected: str | None
 ) -> None:
     assert commit_files.message(call(command), ROOT) == expected
+
+
+@pytest.mark.parametrize(("diff", "expected"), [
+    ("", set()), ("@@ -1,2 +3,2 @@\n", {3, 4}), ("@@ -1 +3 @@\n@@ -9,0 +12,0 @@\n", {3}),
+])
+def test_the_added_lines_are_read_from_a_diff(diff: str, expected: set[int]) -> None:
+    assert commit_files.parse_added(diff) == expected

@@ -150,19 +150,12 @@ def test_a_long_c_file_is_reported(path: str, lines: int, reported: bool) -> Non
     assert bool(guard_bash.size_problems(path, "\n" * lines)) is reported
 
 
-@pytest.mark.parametrize(("diff", "expected"), [
-    ("", set()), ("@@ -1,2 +3,2 @@\n", {3, 4}), ("@@ -1 +3 @@\n@@ -9,0 +12,0 @@\n", {3}),
-])
-def test_the_added_lines_are_read_from_a_diff(diff: str, expected: set[int]) -> None:
-    assert guard_bash.parse_added(diff) == expected
-
-
 @pytest.mark.parametrize(("path", "diff", "expected"), [
     ("test/a.cpp", "-TEST(A, B) {\n", "test/a.cpp loses test(s) A.B"),
     ("test/a.cpp", "+TEST(A, DISABLED_B) {\n", "test/a.cpp adds DISABLED_B"),
 ])
 def test_a_lost_or_disabled_test_is_noted(path: str, diff: str, expected: str) -> None:
-    assert guard_bash.test_notes(path, diff)[0].startswith(expected)
+    assert guard_bash.test_notes(path, diff, set())[0].startswith(expected)
 
 
 @pytest.mark.parametrize(

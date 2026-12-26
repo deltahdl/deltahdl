@@ -143,7 +143,6 @@ SED_SCRIPTS = {"-e", "-f", "--expression", "--file"}
 WHOLE_PATH = {"mv", "tee", "rm", "unlink"}
 GIT_WHOLE_PATH = {"mv", "rm", "checkout", "restore", "update-index"}
 WRITERS = WHOLE_PATH | OPAQUE | {"git", "patch", "cp", "sed", "clang-format"}
-HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.M)
 REMOVED_TEST = re.compile(r"^-\s*TEST(?:_F|_P)?\(\s*(\w+)\s*,\s*(\w+)", re.M)
 ADDED_TEST = re.compile(r"^\+\s*TEST(?:_F|_P)?\(\s*(\w+)\s*,\s*(\w+)", re.M)
 ADDED_DISABLED = re.compile(r"^\+.*\b(DISABLED_\w+)", re.M)
@@ -151,15 +150,6 @@ SIZED_SCOPE = ("src/", "test/", "lib/cpp/")
 SIZED_SUFFIXES = (".cpp", ".h")
 SIZE_EXEMPT = {"src/simulator/vpi_user.h"}
 LINE_LIMIT = 1000
-
-
-def parse_added(diff: str) -> set[int]:
-    added: set[int] = set()
-    for found in HUNK.finditer(diff):
-        start = int(found.group(1))
-        count = int(found.group(2) or "1")
-        added.update(range(start, start + count))
-    return added
 
 
 def outside_heredocs(command: str) -> str:
@@ -244,37 +234,11 @@ def short_sha_problems(command: str) -> list[str]:
     return problems
 
 
-def worktree_entry(root: Path, path: str) -> citations.Entry:
-    full = root / path
-    content = full.read_text(errors="replace") if full.is_file() else None
-    if content is None:
-        return (path, None, set(), "")
-    if not rules.git_says(root, "ls-files", "--error-unmatch", "--", path):
-        diff = "".join("+" + line + "\n" for line in content.splitlines())
-        return (path, content, set(range(1, content.count("\n") + 2)), diff)
-    diff = rules.git(root, "diff", "-U0", "HEAD", "--", path)
-    return (path, content, parse_added(diff), diff)
-
-
 @dataclasses.dataclass(frozen=True)
 class Commit:
     taken: set[str]
     messages: list[str]
     unread: bool
-
-
-def commit_entries(root: Path, taken: set[str]) -> list[citations.Entry]:
-    staged = set(
-        rules.git(root, "diff", "--cached", "--name-only", "--diff-filter=ACMR").splitlines()
-    )
-    entries: list[citations.Entry] = []
-    for path in sorted(staged | taken):
-        if path in taken:
-            entries.append(worktree_entry(root, path))
-            continue
-        diff = rules.git(root, "diff", "-U0", "--cached", "--", path)
-        entries.append((path, rules.git(root, "show", f":{path}"), parse_added(diff), diff))
-    return entries
 
 
 def push_entries(root: Path) -> tuple[list[citations.Entry], list[list[str]]]:
@@ -283,7 +247,8 @@ def push_entries(root: Path) -> tuple[list[citations.Entry], list[list[str]]]:
     entries: list[citations.Entry] = []
     for path in rules.git(root, "diff", "--name-only", "--diff-filter=ACMR", span).splitlines():
         diff = rules.git(root, "diff", "-U0", span, "--", path)
-        entries.append((path, rules.git(root, "show", f"HEAD:{path}"), parse_added(diff), diff))
+        content, added = rules.git(root, "show", f"HEAD:{path}"), commit_files.parse_added(diff)
+        entries.append((path, content, added, diff))
     log = rules.git(root, "log", "--format=%h%x00%B%x1e", span)
     messages = [
         record.strip("\n").split("\x00", 1) for record in log.split("\x1e") if "\x00" in record
@@ -326,14 +291,15 @@ def format_problems(root: Path, path: str, content: str) -> list[str]:
     return [f"{path} is not formatted: run clang-format --style=google -i on it."]
 
 
-def test_notes(path: str, diff: str) -> list[str]:
+def tests_named(pattern: re.Pattern[str], diff: str) -> set[str]:
+    return {".".join(pair) for pair in pattern.findall(diff)}
+
+
+def test_notes(path: str, diff: str, added: set[str]) -> list[str]:
     if not path.startswith("test/") or not diff:
         return []
     notes = []
-    removed = (
-        {".".join(pair) for pair in REMOVED_TEST.findall(diff)}
-        - {".".join(pair) for pair in ADDED_TEST.findall(diff)}
-    )
+    removed = tests_named(REMOVED_TEST, diff) - added
     if removed:
         notes.append(
             f"{path} loses test(s) {', '.join(sorted(removed))}: the commit says what each"
@@ -352,13 +318,16 @@ def test_notes(path: str, diff: str) -> list[str]:
 def tree_findings(root: Path, entries: Iterable[citations.Entry]) -> tuple[list[str], list[str]]:
     problems: list[str] = []
     notes: list[str] = []
-    for path, content, added, diff in entries:
+    listed = list(entries)
+    kept = [diff for path, _, _, diff in listed if path.startswith("test/")]
+    tests = {test for diff in kept for test in tests_named(ADDED_TEST, diff)}
+    for path, content, added, diff in listed:
+        notes += test_notes(path, diff, tests)
         if content is None:
             continue
         problems += size_problems(path, content)
         problems += comments.problems(path, content, added)
         problems += format_problems(root, path, content)
-        notes += test_notes(path, diff)
     return problems, notes
 
 
@@ -402,7 +371,7 @@ def commit_findings(
     data: rules.Event, commit: Commit, root: Path
 ) -> tuple[list[str], list[str], bool]:
     problems: list[str] = []
-    entries = commit_entries(root, commit.taken)
+    entries = commit_files.entries(root, commit.taken)
     scoped = touches_scope(entries)
     for message in commit.messages:
         problems += message_problems("The commit message", message)

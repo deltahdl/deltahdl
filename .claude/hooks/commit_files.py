@@ -4,6 +4,7 @@ import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 
+import citations
 import rules
 import shell_reader
 from shell_reader import Token
@@ -23,6 +24,7 @@ EVERYTHING = {"all", "update"}
 NAMES_END = {"--", "--end-of-options"}
 UNREADABLE = re.compile(r"\$|^-|\{[^{}]*(?:,|\.\.)[^{}]*\}")
 PATTERN = re.compile(r"^:|[*?\[]")
+HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.M)
 STAGE_FIRST = (
     "so it cannot judge what the commit holds: stage its files in a call of their own first, then"
     " commit what is staged."
@@ -229,3 +231,38 @@ def taken_in(calls: Iterable[GitCall], root: Path, written: Iterable[str]) -> se
     real, changed = root.resolve(), set(written)
     asked = [call for call in calls if call.name in SYNTAX or call.may_be("commit")]
     return {path for call in asked for path in taken_by(call, real, changed)}
+
+
+def parse_added(diff: str) -> set[int]:
+    added: set[int] = set()
+    for found in HUNK.finditer(diff):
+        start = int(found.group(1))
+        count = int(found.group(2) or "1")
+        added.update(range(start, start + count))
+    return added
+
+
+def worktree_entry(root: Path, path: str) -> citations.Entry:
+    full = root / path
+    content = full.read_text(errors="replace") if full.is_file() else None
+    known = rules.git_says(root, "ls-files", "--error-unmatch", "--", path)
+    if content is not None and not known:
+        diff = "".join("+" + line + "\n" for line in content.splitlines())
+        return (path, content, set(range(1, content.count("\n") + 2)), diff)
+    diff = rules.git(root, "diff", "-U0", "HEAD", "--", path)
+    return (path, content, parse_added(diff), diff)
+
+
+def entries(root: Path, taken: set[str]) -> list[citations.Entry]:
+    asked = ("--name-status", "-z", "--no-renames", "--diff-filter=u")
+    listing = rules.git(root, "diff", "--cached", *asked).split("\0")
+    states = {path: state for state, path in itertools.batched(listing[:-1], 2)}
+    found: list[citations.Entry] = []
+    for path in sorted(states.keys() | taken):
+        if path in taken:
+            found.append(worktree_entry(root, path))
+            continue
+        content = None if states[path] == "D" else rules.git(root, "show", f":{path}")
+        diff = rules.git(root, "diff", "-U0", "--cached", "--", path)
+        found.append((path, content, parse_added(diff), diff))
+    return found

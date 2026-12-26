@@ -340,6 +340,34 @@ def test_a_file_the_commit_deletes_has_nothing_to_check(
     assert reasons("git add README.md && git commit -m a") == ""
 
 
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("rm --quiet src/spare.cpp", "no clause is declared for the change"),
+        ("mv src/spare.cpp spare.cpp", "no clause is declared for the change"),
+        ("rm --quiet README.md", ""),
+        ("mv README.md read.md", ""),
+    ],
+)
+def test_a_commit_that_takes_a_source_file_away_changes_deltahdl(
+    reasons: Callable[..., str],
+    repository: Path,
+    git: Callable[..., str],
+    command: str,
+    expected: str,
+) -> None:
+    git(repository, *command.split())
+    said = reasons("git commit -m 'Drop it'")
+    assert (expected in said, bool(said)) == (True, bool(expected))
+
+
+def test_a_source_file_is_deleted_under_a_declared_clause(
+    commit: Callable[..., str], declare: Callable[..., dict[str, Any]]
+) -> None:
+    declare("6.18")
+    assert commit({"src/spare.cpp": None}, CITED) == ""
+
+
 def test_a_commit_is_checked_from_the_folder_claude_code_names(
     reasons: Callable[..., str], repository: Path
 ) -> None:
@@ -404,20 +432,40 @@ def test_every_commit_of_a_command_has_its_message_checked(commit: Callable[...,
     assert "closes issue #12 by keyword" in said
 
 
-def test_a_lost_test_is_noted_beside_the_commit_rules(
+@pytest.fixture(name="noted")
+def fixture_noted(
     bash: Callable[..., dict[str, Any]],
     repository: Path,
     git: Callable[..., str],
     declare: Callable[..., dict[str, Any]],
+) -> Callable[..., str]:
+    def run(*staging: str) -> str:
+        declare("6.18")
+        git(repository, *staging)
+        return str(bash(f"git commit -F - <<'EOF'\n{CITED}EOF")["additionalContext"])
+
+    return run
+
+
+def test_a_lost_test_is_noted_beside_the_commit_rules(
+    noted: Callable[..., str], repository: Path
 ) -> None:
-    declare("6.18")
     (repository / UNIT).write_text("TEST(Main, DISABLED_Other) { EXPECT_EQ(1, 1); }\n")
-    git(repository, "add", UNIT)
-    assert (
-        "loses test(s) Main.Returns" in bash(f"git commit -F - <<'EOF'\n{CITED}EOF")[
-            "additionalContext"
-        ]
-    )
+    assert "loses test(s) Main.Returns" in noted("add", UNIT)
+
+
+@pytest.mark.parametrize(
+    ("staging", "lost"),
+    [
+        (("rm", "--quiet", UNIT), True),
+        (("mv", UNIT, "main.txt"), True),
+        (("mv", UNIT, "test/src/unit/test_first.cpp"), False),
+    ],
+)
+def test_a_deleted_file_loses_its_tests_unless_another_file_gains_them(
+    noted: Callable[..., str], staging: tuple[str, ...], lost: bool
+) -> None:
+    assert ("loses test(s) Main.Returns" in noted(*staging)) is lost
 
 
 def test_a_mechanical_commit_needs_only_its_reason(
