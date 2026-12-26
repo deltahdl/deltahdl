@@ -95,8 +95,12 @@ WRITE_IT_OUT = (
     " is held against and declare them with python3 .claude/scripts/lrm.py work first."
 )
 SHOWN_PATHS = 6
+PATCH_NAME = r'(?:"(?:[^"\\\n]|\\.)*"|\S+)'
 PATCH_HEADER = re.compile(
-    r"^(?:diff --git (\S+) (\S+)|(?:---|\+\+\+) (\S+)|(?:rename|copy) (?:from|to) (.+))$", re.M
+    rf"^(?:diff --git (?:({PATCH_NAME}) ({PATCH_NAME})|(?:\S*?/)??(.+) (?:\S*?/)??\3)"
+    r"|(?:rename|copy) (?:from|to) (.+)"
+    rf"|(?:---|\+\+\+|\*\*\*|Index:) (?:([^\t\n]+)\t.*|(({PATCH_NAME}).*)))$",
+    re.M,
 )
 GIT_PATCHES = {"apply", "am"}
 GIT_LOOKS = {"--check", "--stat", "--numstat", "--summary", "--show-current-patch"}
@@ -621,13 +625,20 @@ def path_suffixes(name: str) -> list[str]:
     return [name] + ["/".join(parts[index:]) for index in range(1, len(parts))]
 
 
+def unquoted(name: str) -> str:
+    if not name.startswith('"'):
+        return name
+    escaped = name[1:-1].encode().decode("unicode_escape", "replace")
+    return escaped.encode("latin-1", "replace").decode(errors="replace")
+
+
 def patch_names(read: Read, sources: Sequence[str], stdin_texts: Callable[[], Texts]) -> list[str]:
     parts = [read(source) for source in sources] if sources else stdin_texts()
     texts = [text for part in parts for text in part or ()]
     if not parts or None in parts:
         return [UNREAD_PATCH]
     names = {
-        name
+        unquoted(name)
         for text in texts
         for match in PATCH_HEADER.finditer(text)
         for name in match.groups()
