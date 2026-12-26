@@ -1,28 +1,19 @@
 ---
 description: >-
-  Lint the units select-changed-units left to run, a batch at a time, and save
-  two directories to the Actions cache after each batch, the last one included,
-  so that a run a later push cancels loses no batch it finished. The entries
-  directory comes to hold an empty file named by the key of each unit that
-  needs no lint any more, those the selection found unchanged and those linted
-  here with exit code 0, and no other. The linter cache is saved as the linter
-  left it. No unit is being linted while a save runs. Each save takes the key
-  given for its directory with the run, the attempt and the batch after it,
-  separated by dots, since a saved entry never changes, and a restore whose key
-  or restore key is the part before them finds the newest one. A dash there
-  would hide the older saves from the job that prunes them. A unit that fails
-  stops no batch, and the step fails at the end and names each one. A command
-  that leaves a unit of its batch unlinted, or fails when every unit passed,
-  ends the step with an error at once. A save that fails is a warning, since
-  the save after the next batch holds everything it held. actions/cache/save
-  cannot run inside a loop, so the saves go through @actions/cache, the library
-  it is built on, installed from npm. A shard of a matrix saves nothing here,
-  since a later run restores one entry alone and would get one shard's part;
-  its caller hands both directories to the job that joins and saves them.
-  Expects npm and the runner's bash.
+  Lint the units select-changed-units left to run, a batch at a time. The
+  entries directory comes to hold an empty file named by the key of each unit
+  that needs no lint any more, those the selection found unchanged and those
+  linted here with exit code 0, and no other. They are written after each
+  batch, so a job that is cancelled still holds what its finished batches
+  found clean. Nothing is saved to the Actions cache here, since a later run
+  restores one entry alone and would get one shard's part: the caller hands
+  the entries and the linter cache to the job that joins and saves them. A
+  unit that fails stops no batch, and the step fails at the end and names each
+  one. A command that leaves a unit of its batch unlinted, or fails when every
+  unit passed, ends the step with an error at once. Expects the runner's bash.
 inputs:
   batch-size:
-    description: How many units to lint between two saves.
+    description: How many units to lint before their entries are written.
     required: true
   command:
     description: >-
@@ -33,29 +24,13 @@ inputs:
       absolute path as the last argument; it records the exit code of each.
     required: true
   entries:
-    description: The directory of entries to write anew and save.
+    description: The directory of entries to write anew.
     required: true
-  entries-key:
-    default: ''
-    description: >-
-      The key to save the entries under, before the suffix. Needed to save.
-    required: false
   linter:
     description: The linter $LINTER runs.
     required: true
   linter-cache:
     description: The directory the linter keeps its own cache in.
-    required: true
-  linter-cache-key:
-    default: ''
-    description: >-
-      The key to save the linter cache under, before the suffix. Needed to
-      save.
-    required: false
-  save:
-    description: >-
-      true to save both directories after each batch, false to leave them to
-      the caller.
     required: true
   selection:
     description: The output directory select-changed-units wrote.
@@ -64,35 +39,13 @@ name: Lint in batches
 runs:
   steps:
     - env:
-        CACHE_CLIENT: ${{ runner.temp }}/cache-client
-      if: inputs.save == 'true'
-      name: Install the cache client
-      run: |
-        mkdir -p "${CACHE_CLIENT}"
-        for n in 1 2 3 4 5; do
-          if timeout -k 30 300 \
-            npm install --prefix "${CACHE_CLIENT}" @actions/cache; then
-            exit 0
-          fi
-          echo "::warning::@actions/cache install failed or stalled" \
-            "(attempt ${n}); retrying in $((n * 5))s"
-          sleep $((n * 5))
-        done
-        echo "::error::@actions/cache install failed after 5 attempts"
-        exit 1
-      shell: bash
-    - env:
         BATCH_SIZE: ${{ inputs.batch-size }}
-        CACHE_CLIENT: ${{ runner.temp }}/cache-client
         COMMAND: ${{ inputs.command }}
         ENTRIES: ${{ inputs.entries }}
-        ENTRIES_KEY: ${{ inputs.entries-key }}
         LINTER_CACHE: ${{ inputs.linter-cache }}
-        LINTER_CACHE_KEY: ${{ inputs.linter-cache-key }}
         RECORDED_LINTER: ${{ inputs.linter }}
-        SAVE: ${{ inputs.save }}
         SELECTION: ${{ inputs.selection }}
-      name: Lint each batch and save what it found clean
+      name: Lint each batch and note what it found clean
       uses: actions/github-script@v9
       with:
         script: |
@@ -101,15 +54,6 @@ runs:
           const fs = require('node:fs')
           const path = require('node:path')
           const { env } = process
-          if (!['true', 'false'].includes(env.SAVE)) {
-            throw new Error(`save is ${env.SAVE}, neither true nor false`)
-          }
-          const saves = env.SAVE === 'true'
-          if (saves && !(env.ENTRIES_KEY && env.LINTER_CACHE_KEY)) {
-            throw new Error('save is true without a key for each directory')
-          }
-          const { saveCache } = saves ? await import(
-            `${env.CACHE_CLIENT}/node_modules/@actions/cache/lib/cache.js`) : {}
           const size = Number(env.BATCH_SIZE)
           if (!Number.isInteger(size) || size < 1) {
             throw new Error(`batch-size is ${env.BATCH_SIZE}, no count of units`)
@@ -162,17 +106,6 @@ runs:
             if (cancelled) process.exit(1)
             return signal ?? code
           }
-          const save = async (directory, key) => {
-            try {
-              if (await saveCache([directory], key) !== -1) {
-                core.info(`Cache saved with key: ${key}`)
-                return
-              }
-            } catch (error) {
-              core.warning(error.message)
-            }
-            core.warning(`No later run can start from ${key}: it was not saved`)
-          }
           const failed = []
           const batches = Math.ceil(files.length / size)
           for (let batch = 1; batch <= batches; batch += 1) {
@@ -194,11 +127,6 @@ runs:
             failed.push(...linted.filter((file) => !clean.includes(file)))
             core.info(`Batch ${batch} of ${batches}: ${clean.length} of`
               + ` ${chosen.length} units are clean`)
-            const suffix = `${env.GITHUB_RUN_ID}.${env.GITHUB_RUN_ATTEMPT}.${batch}`
-            if (saves) {
-              await save(env.LINTER_CACHE, `${env.LINTER_CACHE_KEY}.${suffix}`)
-              await save(env.ENTRIES, `${env.ENTRIES_KEY}.${suffix}`)
-            }
             const missed = chosen.filter((file) => !statuses.has(file))
             if (missed.length > 0) {
               core.error(`The command ended with ${ended} and left`
