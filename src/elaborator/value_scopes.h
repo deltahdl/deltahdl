@@ -111,7 +111,7 @@ struct NameScope {
   const NameScope* members = nullptr;
 };
 
-struct WrittenArguments {
+struct AppliedArguments {
   const std::vector<DataType>& given;
   const NameScope& where;
   bool names_prefix = false;
@@ -263,10 +263,10 @@ class ValueScopes {
                                    const NameScope& package) const;
 
   ScopedValue ClassOfSymbol(const ValueSymbol& symbol,
-                            const WrittenArguments& arguments) const;
+                            const AppliedArguments& arguments) const;
 
   ValueSymbol FindScoped(std::string_view prefix, std::string_view name,
-                         const WrittenArguments& arguments) const;
+                         const AppliedArguments& arguments) const;
 
   ValueSymbol MemberOfClass(const ScopedValue& object,
                             std::string_view name) const;
@@ -288,11 +288,11 @@ class ValueScopes {
                     ScopedValue& reference) const;
 
   void TakeArguments(const ValueSymbol& named,
-                     const WrittenArguments& arguments,
+                     const AppliedArguments& arguments,
                      ScopedValue& value) const;
 
   const NameScope* SpecializationOf(const ValueSymbol& named,
-                                    const WrittenArguments& arguments) const;
+                                    const AppliedArguments& arguments) const;
 
   std::unique_ptr<BoundScope> StartBinding(const NameScope& generic,
                                            const NameScope& outer) const;

@@ -54,7 +54,7 @@ std::vector<DataType> ArgumentsWrittenOn(const Expr& name) {
   return SpecializationArguments(kOnTheName ? name : *name.rhs);
 }
 
-WrittenArguments ArgumentsOfScope(const DataType& type, std::size_t step,
+AppliedArguments ArgumentsOfScope(const DataType& type, std::size_t step,
                                   const NameScope& where) {
   const std::string_view kStep = NamesOnPath(type)[step];
   const auto kGiven =
@@ -427,7 +427,7 @@ const NameScope& ValueScopes::MembersOf(const ScopedValue& object) const {
 }
 
 ScopedValue ValueScopes::ClassOfSymbol(
-    const ValueSymbol& symbol, const WrittenArguments& arguments) const {
+    const ValueSymbol& symbol, const AppliedArguments& arguments) const {
   if (symbol.kind == SymbolKind::kType) return TypeHeldBy(symbol);
   ScopedValue value;
   value.cls = symbol.cls;
@@ -616,7 +616,7 @@ ValueSymbol ValueScopes::Find(std::string_view name,
 
 ValueSymbol ValueScopes::FindScoped(std::string_view prefix,
                                     std::string_view name,
-                                    const WrittenArguments& arguments) const {
+                                    const AppliedArguments& arguments) const {
   const ScopedValue kClass =
       ClassOfSymbol(Find(prefix, arguments.where), arguments);
   if (kClass.cls != nullptr) return MemberOfClass(kClass, name);
@@ -633,7 +633,7 @@ ValueSymbol ValueScopes::SymbolNamedBy(const Expr& e,
                                                {kNoArguments, scope, true});
   }
   const std::vector<DataType> kGiven = ArgumentsWrittenOn(*e.lhs);
-  const WrittenArguments kArguments{kGiven, scope, !WritesArguments(*e.lhs)};
+  const AppliedArguments kArguments{kGiven, scope, !WritesArguments(*e.lhs)};
   if (e.lhs->kind == ExprKind::kIdentifier && e.lhs->scope_prefix.empty()) {
     return FindScoped(e.lhs->text, e.rhs->text, kArguments);
   }

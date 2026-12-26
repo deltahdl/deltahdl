@@ -213,7 +213,7 @@ const NameScope* ValueScopes::ClassDeclaredIn(const ClassDecl& cls,
 }
 
 const NameScope* ValueScopes::SpecializationOf(
-    const ValueSymbol& named, const WrittenArguments& arguments) const {
+    const ValueSymbol& named, const AppliedArguments& arguments) const {
   const ClassDecl& cls = *named.cls;
   if (cls.type_param_names.empty()) return ClassDeclaredIn(cls, *named.where);
   if (arguments.names_prefix) {
@@ -248,7 +248,7 @@ const NameScope* ValueScopes::SpecializationOf(
 }
 
 void ValueScopes::TakeArguments(const ValueSymbol& named,
-                                const WrittenArguments& arguments,
+                                const AppliedArguments& arguments,
                                 ScopedValue& value) const {
   TakeReferent(arguments.given, arguments.where, value);
   if (binds_ && named.kind == SymbolKind::kClass)
