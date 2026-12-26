@@ -438,6 +438,75 @@ TEST(VirtualInterfaceSim, EveryUseOfANullHandleIsOneFatalError) {
   }
 }
 
+constexpr char kEvents[] = R"sv(
+interface alarm;
+  event e, last, ea[2], em[2][2], ed[];
+  modport listed(ref e);
+endinterface
+package pa; virtual alarm v; endpackage
+module top;
+  alarm i(), j();
+  virtual alarm v = i, va[2];
+  virtual alarm.listed m = i;
+  class holder; virtual alarm vif; task fire(); -> vif.e; endtask endclass
+  holder c = new;
+  task automatic fire(virtual alarm h); -> h.e; endtask
+  task automatic wait_for(event w, output time at); @(w) at = $time; endtask
+  {}
+endmodule
+)sv";
+
+TEST(VirtualInterfaceSim, AnEventIsTriggeredThroughEveryHandle) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(std::format(kEvents, R"sv(
+  int by_instance = 0, by_handle = 0;
+  initial forever @(i.e) by_instance++;
+  initial forever @(v.e) by_handle++;
+  initial begin
+    c.vif = i; va[1] = i;
+    #1 -> v.e; #1 $display("%0d %0d", by_instance, by_handle);
+    ->> v.e; #1 $display("%0d %0d", by_instance, by_handle);
+    c.fire(); #1 $display("%0d %0d", by_instance, by_handle);
+    -> c.vif.e; #1 $display("%0d %0d", by_instance, by_handle);
+    fire(i); #1 $display("%0d %0d", by_instance, by_handle);
+    -> va[1].e; #1 $display("%0d %0d", by_instance, by_handle);
+    -> m.e; $display("%0d %0d", v.e.triggered, j.e.triggered);
+    #1 $display("%0d %0d", by_instance, by_handle);
+    v = j; -> v.e; $display("%0d %0d", i.e.triggered, j.e.triggered);
+    #1 $display("%0d", by_instance);
+  end)sv"),
+                       f),
+            "1 1\n2 2\n3 3\n4 4\n5 5\n6 6\n1 0\n7 7\n0 1\n7\n");
+}
+
+TEST(VirtualInterfaceSim, AnEventIsAwaitedThroughEveryHandle) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(std::format(kEvents, R"sv(
+  time at_element, at_row, at_dynamic, at_property, at_array, at_package;
+  time at_argument, at_order;
+  initial begin
+    i.ed = new[2]; c.vif = i; va[1] = i; pa::v = i;
+    fork
+      @(v.ea[1]) at_element = $time;
+      @(v.em[1][0]) at_row = $time;
+      @(v.ed[1]) at_dynamic = $time;
+      @(c.vif.e) at_property = $time;
+      @(va[1].last) at_array = $time;
+      @(pa::v.last) at_package = $time;
+      wait_for(v.e, at_argument);
+      wait_order (v.e, v.last) at_order = $time;
+      begin
+        #1 -> v.ea[1]; #1 -> v.em[1][0]; #1 -> v.ed[1]; #1 -> i.e; #1 -> i.last;
+      end
+    join
+    $display("%0d %0d %0d", at_element, at_row, at_dynamic);
+    $display("%0d %0d %0d", at_property, at_array, at_package);
+    $display("%0d %0d", at_argument, at_order);
+  end)sv"),
+                       f),
+            "1 2 3\n4 5 5\n4 5\n");
+}
+
 TEST(VirtualInterfaceSim, ANestedInstanceIsAVirtualInterfacesValue) {
   SimFixture f;
   EXPECT_EQ(RunStatements("virtual leaf l;", R"sv(
