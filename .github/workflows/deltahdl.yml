@@ -1506,7 +1506,6 @@ jobs:
           - '00'
           - '01'
           - '02'
-          - '03'
   assert-unit-tests-are-unit-tests-in-assert-coverage-of-each-tier:
     if: >-
       !cancelled()
@@ -3297,6 +3296,8 @@ jobs:
           - '09'
           - '10'
           - '11'
+          - '12'
+          - '13'
   summarize-commits:
     if: github.event_name == 'push'
     permissions:
