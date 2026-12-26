@@ -16,6 +16,14 @@ WAITING_HEADING = "## Failures that wait on it"
 GAP_AIM = 1000
 TEXT_LIMIT = 10000
 CUT = "\n[Cut here: Claude Code shows less than 10000 characters of what a hook says.]"
+MERGE = (
+    "merge-tree",
+    "--write-tree",
+    "--allow-unrelated-histories",
+    "--name-only",
+    "--no-messages",
+    "-z",
+)
 
 PRIORITY_RULES = """\
 Work has a fixed order, and .claude/hooks/priorities.py refuses work on deltahdl, anything under \
@@ -311,6 +319,12 @@ def git_names(root: Path, asked: str, *args: str) -> list[str]:
 def git_states(root: Path, *args: str) -> dict[str, str]:
     fields = git_names(root, "diff", "--name-status", "--no-renames", *args)
     return dict(zip(fields[1::2], fields[::2]))
+
+
+def git_merge(root: Path, first: str, other: str) -> tuple[str, list[str]]:
+    told = run_git(root, (*MERGE, first, other), (0, 1)).stdout
+    tree, *clashing = told.split("\0")[:-1]
+    return tree, clashing
 
 
 def literal(path: str) -> str:

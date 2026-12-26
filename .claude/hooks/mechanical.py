@@ -711,9 +711,7 @@ def build_line_problems(
     return found
 
 
-def staged_problems(root: Path, base: str) -> list[str]:
-    states = rules.git_states(root, "--cached", base)
-
+def staged_problems(root: Path, changes: Sequence[tuple[str, str, str]]) -> list[str]:
     def named_in(name: str, *pathspecs: str) -> bool:
         return rules.git_says(
             root, "grep", "--cached", "-w", "-F", "-l", "-e", name, "--", *pathspecs
@@ -722,9 +720,9 @@ def staged_problems(root: Path, base: str) -> list[str]:
     def referenced(name: str) -> bool:
         return named_in(name)
 
-    deleted = {path for path, state in states.items() if state == "D"}
+    deleted = {path for path, _, state in changes if state == "D"}
     found: list[str] = []
-    for path, state in states.items():
+    for path, base, state in changes:
         if not path.startswith(citations.CHANGE_SCOPE):
             continue
         if state == "D" and path.endswith(CPP_SUFFIXES):

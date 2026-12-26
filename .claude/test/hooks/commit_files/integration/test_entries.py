@@ -15,7 +15,7 @@ PATTERN = "src/a[1].cpp"
 @pytest.fixture(name="contents")
 def fixture_contents(repository: Path) -> Callable[..., dict[str, str | None]]:
     def read(*taken: str) -> dict[str, str | None]:
-        commit = commit_files.Commit("HEAD", set(taken), [], False)
+        commit = commit_files.Commit([("HEAD", None)], set(taken), [], False)
         return {path: text for path, text, _, _ in commit_files.entries(repository, commit)}
 
     return read
@@ -53,7 +53,7 @@ def test_a_name_that_git_quotes_is_listed_as_it_is(
 @pytest.fixture(name="gained")
 def fixture_gained(repository: Path) -> Callable[..., dict[str, set[int]]]:
     def read(*taken: str) -> dict[str, set[int]]:
-        commit = commit_files.Commit("HEAD", set(taken), [], False)
+        commit = commit_files.Commit([("HEAD", None)], set(taken), [], False)
         return {path: added for path, _, added, _ in commit_files.entries(repository, commit)}
 
     return read

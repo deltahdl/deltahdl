@@ -33,6 +33,7 @@ STAGE_FIRST = (
     "so it cannot judge what the commit holds: stage its files in a call of their own first, then"
     " commit what is staged."
 )
+Side = tuple[str, Sequence[str] | None]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -170,7 +171,7 @@ class GitCall:
 
 @dataclasses.dataclass(frozen=True)
 class Commit:
-    base: str
+    sides: list[Side]
     taken: set[str]
     messages: list[str]
     unread: bool
@@ -403,16 +404,30 @@ def parse_added(diff: str) -> set[int]:
     return added
 
 
-def base_of(calls: Iterable[GitCall], root: Path) -> str:
-    amended = any(
+def merging(root: Path) -> list[str]:
+    noted = root / rules.git(root, "rev-parse", "--git-path", "MERGE_HEAD").strip()
+    return noted.read_text().split() if noted.is_file() else []
+
+
+def parents_of(calls: Iterable[GitCall], root: Path) -> list[str]:
+    others = merging(root)
+    amended = not others and any(
         "amend" in options(call.words, COMMIT)[0]
         for call in calls
         if call.may_be("commit") and places(call, root)
     )
-    name = "HEAD~1" if amended else "HEAD"
-    if rules.git_says(root, *KNOWN, name):
-        return name
-    return rules.git(root, "hash-object", "-t", "tree", "/dev/null").strip()
+    names = ["HEAD^@"] if amended else ["HEAD", *others]
+    known = rules.git(root, "rev-parse", "--revs-only", *names).split()
+    return known or [rules.git(root, "hash-object", "-t", "tree", "/dev/null").strip()]
+
+
+def sides_of(root: Path, parents: Sequence[str]) -> list[Side]:
+    first, *others = parents
+    found: list[Side] = [(first, None)]
+    for other in others:
+        tree, clashing = rules.git_merge(root, first, other)
+        found += [(tree, None), (other, clashing)]
+    return found
 
 
 def read(calls: Sequence[GitCall], root: Path, written: Iterable[str]) -> Commit:
@@ -424,28 +439,45 @@ def read(calls: Sequence[GitCall], root: Path, written: Iterable[str]) -> Commit
             raise Unread(f"what git {call.name} leaves staged")
     said = [message(calls[at], root) for at in commits]
     messages = list(dict.fromkeys(filter(None, said)))
-    return Commit(base_of(calls, root), taken_in(calls, root, written), messages, None in said)
+    sides = sides_of(root, parents_of(calls, root))
+    return Commit(sides, taken_in(calls, root, written), messages, None in said)
 
 
-def worktree_entry(root: Path, path: str, base: str) -> citations.Entry:
+def difference(root: Path, path: str, bases: Iterable[str], *how: str) -> str:
+    asked = ("diff", "-U0", *how)
+    diffs = (rules.git(root, *asked, base, "--", rules.literal(path)) for base in bases)
+    return next(filter(None, diffs), "")
+
+
+def worktree_entry(root: Path, path: str, bases: Iterable[str]) -> citations.Entry:
     full = root / path
     content = full.read_text(errors="replace") if full.is_file() else None
     known = rules.git_says(root, "ls-files", "--error-unmatch", "--", rules.literal(path))
     if content is not None and not known:
         diff = "".join("+" + line + "\n" for line in content.splitlines())
         return (path, content, set(range(1, content.count("\n") + 2)), diff)
-    diff = rules.git(root, "diff", "-U0", base, "--", rules.literal(path))
+    diff = difference(root, path, bases)
     return (path, content, parse_added(diff), diff)
 
 
+def staged(root: Path, commit: Commit) -> list[tuple[str, str, str]]:
+    return [
+        (path, base, state)
+        for base, only in commit.sides
+        for path, state in rules.git_states(root, "--cached", "--diff-filter=u", base).items()
+        if only is None or path in only
+    ]
+
+
 def entries(root: Path, commit: Commit) -> list[citations.Entry]:
-    states = rules.git_states(root, "--cached", "--diff-filter=u", commit.base)
+    states = {path: state for path, _, state in staged(root, commit)}
     found: list[citations.Entry] = []
     for path in sorted(states.keys() | commit.taken):
+        bases = [base for base, only in commit.sides if only is None or path in only]
         if path in commit.taken:
-            found.append(worktree_entry(root, path, commit.base))
+            found.append(worktree_entry(root, path, bases))
             continue
         content = None if states[path] == "D" else rules.git(root, "show", f":{path}")
-        diff = rules.git(root, "diff", "-U0", "--cached", commit.base, "--", rules.literal(path))
+        diff = difference(root, path, bases, "--cached")
         found.append((path, content, parse_added(diff), diff))
     return found

@@ -5,8 +5,17 @@ from typing import Any
 import pytest
 
 import mechanical
+import rules
 
 BUILD = "src/CMakeLists.txt"
+
+
+def changes(root: Path, *bases: str) -> list[tuple[str, str, str]]:
+    return [
+        (path, base, state)
+        for base in bases
+        for path, state in rules.git_states(root, "--cached", base).items()
+    ]
 
 
 @pytest.fixture(name="staged")
@@ -20,7 +29,7 @@ def fixture_staged(
             else:
                 (repository / name).write_text(text)
         git(repository, "add", "--all")
-        return mechanical.staged_problems(repository, "HEAD")
+        return mechanical.staged_problems(repository, changes(repository, "HEAD"))
 
     return run
 
@@ -130,7 +139,17 @@ def test_an_amended_commit_is_held_with_all_that_it_replaces(
 ) -> None:
     staged(files)
     git(repository, "commit", "--quiet", "--message", "Change it")
-    assert mechanical.staged_problems(repository, "HEAD~1") == expected
+    assert mechanical.staged_problems(repository, changes(repository, "HEAD~1")) == expected
+
+
+def test_a_file_is_held_to_each_text_it_is_compared_with(
+    staged: Callable[[dict[str, str | None]], list[str]], repository: Path, git: Callable[..., str]
+) -> None:
+    staged({"src/main.cpp": "int main() { return 1; }\n"})
+    git(repository, "commit", "--quiet", "--message", "Change it")
+    staged({"src/main.cpp": "#include <vector>\nint main() { return 1; }\n"})
+    found = mechanical.staged_problems(repository, changes(repository, "HEAD", "HEAD~1"))
+    assert found == ["src/main.cpp:1: changes 0 into 1"]
 
 
 @pytest.mark.parametrize(

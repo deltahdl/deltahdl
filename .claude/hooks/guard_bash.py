@@ -358,7 +358,8 @@ def no_clause_problems(commit: commit_files.Commit, root: Path) -> list[str]:
             f"The commit adds {', '.join(unstaged[:SHOWN_PATHS])} as it runs, so the no-clause"
             " check cannot read them: stage them first, then commit."
         ]
-    found = mechanical.staged_problems(root, commit.base)
+    changes = commit_files.staged(root, commit)
+    found = list(dict.fromkeys(mechanical.staged_problems(root, changes)))
     if not found:
         return []
     shown = "; ".join(found[:SHOWN_PATHS])

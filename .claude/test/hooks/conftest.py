@@ -52,8 +52,8 @@ def exit_code(run_hook: Callable[..., str]) -> Callable[..., Any]:
     return run
 
 
-@pytest.fixture()
-def answer(run_hook: Callable[..., str]) -> Callable[..., dict[str, Any]]:
+@pytest.fixture(name="answer")
+def fixture_answer(run_hook: Callable[..., str]) -> Callable[..., dict[str, Any]]:
     def run(name: str, event: dict[str, Any], *arguments: str) -> dict[str, Any]:
         printed = run_hook(name, event, *arguments)
         return json.loads(printed)["hookSpecificOutput"] if printed.strip() else {}
@@ -127,6 +127,30 @@ def fixture_repository(
     git(root, "push", "--quiet", "--set-upstream", "origin", "main")
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(root))
     return root
+
+
+@pytest.fixture(name="bash")
+def fixture_bash(
+    answer: Callable[..., dict[str, Any]], repository: Path, scratch: Path
+) -> Callable[..., dict[str, Any]]:
+    def run(command: str, **more: Any) -> dict[str, Any]:
+        event = {
+            "tool_name": "Bash",
+            "cwd": str(repository),
+            "scratchpad_dir": str(scratch),
+            "tool_input": {"command": command},
+        }
+        return answer("guard_bash.py", {**event, **more})
+
+    return run
+
+
+@pytest.fixture()
+def reasons(bash: Callable[..., dict[str, Any]]) -> Callable[..., str]:
+    def run(command: str, **more: Any) -> str:
+        return str(bash(command, **more).get("permissionDecisionReason", ""))
+
+    return run
 
 
 @pytest.fixture()

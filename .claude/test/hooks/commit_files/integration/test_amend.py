@@ -39,9 +39,14 @@ def fixture_read(
     ],
 )
 def test_a_commit_is_compared_with_the_one_it_will_follow(
-    read: Callable[[str], commit_files.Commit], command: str, expected: str
+    read: Callable[[str], commit_files.Commit],
+    repository: Path,
+    git: Callable[..., str],
+    command: str,
+    expected: str,
 ) -> None:
-    assert read(command).base == expected
+    parent = git(repository, "rev-parse", expected).strip()
+    assert read(command).sides == [(parent, None)]
 
 
 @pytest.mark.parametrize(

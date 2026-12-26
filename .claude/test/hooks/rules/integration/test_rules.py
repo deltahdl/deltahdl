@@ -9,7 +9,9 @@ import pytest
 
 import rules
 
-
+MAIN = "src/main.cpp"
+START = "int main() { return 0; }\n"
+MARKED = "<<<<<<< one\nint a;\n=======\nint b;\n>>>>>>> two\n"
 ODD = (
     "src/a b.cpp",
     'src/a"b.cpp',
@@ -126,3 +128,36 @@ def test_a_git_command_that_fails_is_reported_with_its_reason(
 def test_a_git_command_that_only_answers_is_not_expected_to_say_no(repository: Path) -> None:
     with pytest.raises(rules.GitFailed, match="exited with status 1"):
         rules.git(repository, "diff", "--no-index", "--quiet", "README.md", "src/main.cpp")
+
+
+@pytest.mark.parametrize(
+    ("sides", "merged", "clashing"),
+    [
+        ([START, "int b;\n"], "int b;\n", []),
+        (["int a;\n", "int b;\n"], MARKED, [MAIN]),
+        (["int a;\n", None], "int a;\n", [MAIN]),
+    ],
+)
+def test_two_sides_are_merged_as_git_would_and_each_file_in_conflict_is_named(
+    repository: Path,
+    git: Callable[..., str],
+    sides: list[str | None],
+    merged: str,
+    clashing: list[str],
+) -> None:
+    for name, text in zip(("one", "two"), sides):
+        git(repository, "switch", "--quiet", "--create", name, "main")
+        (repository / MAIN).write_text(text or "")
+        if text is None:
+            (repository / MAIN).unlink()
+        git(repository, "commit", "--quiet", "--allow-empty", "--all", "--message", "Change it")
+    tree, found = rules.git_merge(repository, "one", "two")
+    assert (git(repository, "show", f"{tree}:{MAIN}"), found) == (merged, clashing)
+
+
+def test_two_sides_that_share_no_commit_are_merged_too(
+    repository: Path, git: Callable[..., str]
+) -> None:
+    lone = git(repository, "commit-tree", "HEAD^{tree}", "-m", "Start anew").strip()
+    whole = git(repository, "rev-parse", "HEAD^{tree}").strip()
+    assert rules.git_merge(repository, "HEAD", lone) == (whole, [])

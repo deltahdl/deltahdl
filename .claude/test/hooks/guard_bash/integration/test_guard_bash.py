@@ -50,30 +50,6 @@ HANDED = (
 pytestmark = pytest.mark.usefixtures("clauses")
 
 
-@pytest.fixture(name="bash")
-def fixture_bash(
-    answer: Callable[..., dict[str, Any]], repository: Path, scratch: Path
-) -> Callable[..., dict[str, Any]]:
-    def run(command: str, **more: Any) -> dict[str, Any]:
-        event = {
-            "tool_name": "Bash",
-            "cwd": str(repository),
-            "scratchpad_dir": str(scratch),
-            "tool_input": {"command": command},
-        }
-        return answer("guard_bash.py", {**event, **more})
-
-    return run
-
-
-@pytest.fixture(name="reasons")
-def fixture_reasons(bash: Callable[..., dict[str, Any]]) -> Callable[..., str]:
-    def run(command: str, **more: Any) -> str:
-        return str(bash(command, **more).get("permissionDecisionReason", ""))
-
-    return run
-
-
 @pytest.fixture(name="commit")
 def fixture_commit(
     reasons: Callable[..., str], repository: Path, git: Callable[..., str]
