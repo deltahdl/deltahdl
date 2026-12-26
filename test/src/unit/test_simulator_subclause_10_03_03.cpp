@@ -679,4 +679,20 @@ TEST(AssignmentDelaySim, ADelayedAssignmentKnowsTheValueItsTargetHolds) {
   EXPECT_EQ(ChangesUnderADelay("s.f[1]"), kDelayedFromTheLastChange);
 }
 
+TEST(AssignmentDelaySim, AnArrayMemberWaitsForTheDelayOfItsLastChange) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module top;\n"
+          "  reg a = 0;\n"
+          "  struct {logic f [1:0];} s;\n"
+          "  assign #5 s.f = '{a, 1'b1};\n"
+          "  always @(s.f[1] or s.f[0])\n"
+          "    $display(\"%0t %b%b\", $time, s.f[1], s.f[0]);\n"
+          "  initial begin #20 a = 1; #20 a = 0; #2 a = 1; #2 a = 0; end\n"
+          "endmodule\n",
+          f),
+      "5 01\n25 11\n49 01\n");
+}
+
 }  // namespace
