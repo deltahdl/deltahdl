@@ -120,17 +120,17 @@ void ScopedWalk::WalkInlineConstraint(const Expr& call,
   WalkConstraints(call.inline_constraint->constraint_items, object);
 }
 
-const NameScope& ScopedWalk::OpenBindings(
-    const std::unordered_set<std::string_view>& bound, const NameScope& outer) {
+const NameScope* ScopedWalk::OpenBindings(
+    const std::unordered_set<std::string_view>& bound, const NameScope* outer) {
   if (bound.empty()) return outer;
-  NameScope& locals = scopes_.OpenLocals(outer);
+  NameScope& locals = scopes_.OpenLocals(*outer);
   for (const std::string_view kName : bound) DeclareOther(kName, locals);
-  return scopes_.KeepLocals(locals);
+  return &scopes_.KeepLocals(locals);
 }
 
-const NameScope& ScopedWalk::ScopeOfOperand(const Expr& whole,
+const NameScope* ScopedWalk::ScopeOfOperand(const Expr& whole,
                                             const Expr* operand,
-                                            const NameScope& scope) {
+                                            const NameScope* scope) {
   if (whole.kind == ExprKind::kTernary && operand == whole.true_expr) {
     return OpenBindings(MatchesBindingsOf(whole.condition), scope);
   }
@@ -154,7 +154,7 @@ void ScopedWalk::WalkExpr(const Expr* e, const NameScope& scope) {
   WalkTree(e->property_actual, scope);
   ForEachExprChild(e, [&](const Expr* child) {
     if (child != e->with_expr) {
-      WalkExpr(child, ScopeOfOperand(*e, child, scope));
+      WalkExpr(child, *ScopeOfOperand(*e, child, &scope));
     }
   });
 }
@@ -377,7 +377,7 @@ void ScopedWalk::WalkStmt(const Stmt* stmt, const NameScope& outer) {
   ForEachChildStmtWithBindings(
       stmt,
       [&](const Stmt* sub, const std::unordered_set<std::string_view>& bound) {
-        WalkStmt(sub, OpenBindings(bound, scope));
+        WalkStmt(sub, *OpenBindings(bound, &scope));
       });
 }
 

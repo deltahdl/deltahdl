@@ -138,7 +138,7 @@ class PackageReferenceWalk : public ScopedWalk {
     parts_.insert(e.rhs);
     if (!e.is_scope_resolution) return;
     if (e.lhs->text == "local") {
-      ReferTo(e.rhs->text, e.range.start, CallerOf(scope));
+      ReferTo(e.rhs->text, e.range.start, *CallerOf(&scope));
     } else if (Scopes().DeclaresPackage(e.lhs->text)) {
       parts_.insert(e.lhs);
     }
@@ -150,10 +150,10 @@ class PackageReferenceWalk : public ScopedWalk {
            !e.lhs->is_scope_resolution && e.lhs->rhs->text == "randomize";
   }
 
-  static const NameScope& CallerOf(const NameScope& scope) {
-    const NameScope* at = &scope;
+  static const NameScope* CallerOf(const NameScope* scope) {
+    const NameScope* at = scope;
     while (at->outer != nullptr && at->members == nullptr) at = at->outer;
-    return at->outer == nullptr ? scope : *at->outer;
+    return at->outer == nullptr ? scope : at->outer;
   }
 
   template <typename Target>

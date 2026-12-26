@@ -110,12 +110,12 @@ class ScopedWalk {
 
   void WalkInlineConstraint(const Expr& call, const NameScope& scope);
 
-  const NameScope& OpenBindings(
+  const NameScope* OpenBindings(
       const std::unordered_set<std::string_view>& bound,
-      const NameScope& outer);
+      const NameScope* outer);
 
-  const NameScope& ScopeOfOperand(const Expr& whole, const Expr* operand,
-                                  const NameScope& scope);
+  const NameScope* ScopeOfOperand(const Expr& whole, const Expr* operand,
+                                  const NameScope* scope);
 
   void WalkDist(const std::vector<ConstraintDistItem>& items,
                 const NameScope& scope);

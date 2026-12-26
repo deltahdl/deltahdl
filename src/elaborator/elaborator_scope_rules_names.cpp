@@ -102,6 +102,13 @@ std::string_view DeclaringPackageOf(
   return it == provided.end() ? src_name : it->second;
 }
 
+void AddNamesReferredTo(const PackageDecl* pkg, const ProvidedNames& candidates,
+                        ProvidedNames& names) {
+  for (const auto& [kName, kOrigin] : candidates) {
+    if (pkg->names_referred_to.contains(kName)) names.emplace(kName, kOrigin);
+  }
+}
+
 void AddImportedNamesFrom(const CompilationUnit* unit, const PackageDecl* pkg,
                           std::string_view src_name, ProvidedNames& names,
                           std::unordered_set<const PackageDecl*>& visited) {
@@ -115,11 +122,7 @@ void AddImportedNamesFrom(const CompilationUnit* unit, const PackageDecl* pkg,
     } else if (const PackageDecl* src = FindPackageDecl(unit, src_name)) {
       ProvidedNames candidates;
       AddPackageProvidedNames(unit, src, candidates, visited);
-      for (const auto& [kName, kOrigin] : candidates) {
-        if (pkg->names_referred_to.contains(kName)) {
-          names.emplace(kName, kOrigin);
-        }
-      }
+      AddNamesReferredTo(pkg, candidates, names);
     }
   }
 }
