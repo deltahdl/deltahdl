@@ -411,8 +411,8 @@ jobs:
     name: assert-cpp-definition-is-used-in-src-scan${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
     needs:
       - determine-which-files-to-scan-for-src-definitions
-      - lint-tests-with-clang-tidy
       - lint-tests-with-clang-tidy-report
+      - lint-tests-with-clang-tidy-scan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -2985,10 +2985,67 @@ jobs:
             build/src/deltahdl
             build/src/libdeltahdl.so
           retention-days: 1
-  lint-src-with-clang-tidy:
+  lint-src-with-clang-tidy-report:
+    if: always() && needs.lint-src-with-clang-tidy-scan.result != 'skipped'
+    needs: lint-src-with-clang-tidy-scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: ctcache
+        name: Restore ctcache
+        uses: actions/cache/restore@v6
+        with:
+          key: >-
+            ctcache-src-${{
+            hashFiles('etc/clang_tidy/src.yml') }}-${{
+            github.sha }}
+          path: .ctcache
+          restore-keys: |
+            ctcache-src-${{
+              hashFiles('etc/clang_tidy/src.yml') }}-
+      - name: Download the selection
+        uses: actions/download-artifact@v8
+        with:
+          name: lint-src-selection
+          path: ${{ runner.temp }}
+      - name: Download what every shard found
+        uses: actions/download-artifact@v8
+        with:
+          path: lint-shards
+          pattern: lint-src-shard-*
+      - name: Join what the shards found
+        run: |
+          mkdir -p .ctcache .unit-results lint-shards
+          find lint-shards -name shard.tar.zst -print | sort \
+            > "$RUNNER_TEMP/archives"
+          while IFS= read -r archive; do
+            echo "Unpacking ${archive}"
+            tar --zstd -xf "${archive}"
+          done < "$RUNNER_TEMP/archives"
+          cut -f1 "$RUNNER_TEMP/select/hits" |
+            (cd .unit-results && xargs -r touch)
+          echo "$(find .unit-results -type f | wc -l) of" \
+            "$(wc -l < "$RUNNER_TEMP/select/keys") source files are clean"
+      - name: Save ctcache
+        uses: actions/cache/save@v6
+        with:
+          key: >-
+            ${{ steps.ctcache.outputs.cache-primary-key }}.${{
+            github.run_id }}.${{ github.run_attempt }}.report
+          path: .ctcache
+      - name: Save the source files found clean
+        uses: actions/cache/save@v6
+        with:
+          key: >-
+            unit-results-tidy-src-${{
+            hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
+            github.sha }}.${{
+            github.run_id }}.${{ github.run_attempt }}.report
+          path: .unit-results
+  lint-src-with-clang-tidy-scan:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
-    name: lint-src-with-clang-tidy${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
+    name: lint-src-with-clang-tidy-scan${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
     needs: determine-which-src-files-to-lint
     runs-on: ubuntu-latest
     steps:
@@ -3098,9 +3155,9 @@ jobs:
       fail-fast: false
       matrix:
         shard: ${{ fromJSON(needs.determine-which-src-files-to-lint.outputs.shards) }}
-  lint-src-with-clang-tidy-report:
-    if: always() && needs.lint-src-with-clang-tidy.result != 'skipped'
-    needs: lint-src-with-clang-tidy
+  lint-tests-with-clang-tidy-report:
+    if: always() && needs.lint-tests-with-clang-tidy-scan.result != 'skipped'
+    needs: lint-tests-with-clang-tidy-scan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -3109,23 +3166,23 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           key: >-
-            ctcache-src-${{
-            hashFiles('etc/clang_tidy/src.yml') }}-${{
+            ctcache-test-${{
+            hashFiles('etc/clang_tidy/test_src.yml') }}-${{
             github.sha }}
           path: .ctcache
           restore-keys: |
-            ctcache-src-${{
-              hashFiles('etc/clang_tidy/src.yml') }}-
+            ctcache-test-${{
+              hashFiles('etc/clang_tidy/test_src.yml') }}-
       - name: Download the selection
         uses: actions/download-artifact@v8
         with:
-          name: lint-src-selection
+          name: lint-test-selection
           path: ${{ runner.temp }}
       - name: Download what every shard found
         uses: actions/download-artifact@v8
         with:
           path: lint-shards
-          pattern: lint-src-shard-*
+          pattern: lint-test-shard-*
       - name: Join what the shards found
         run: |
           mkdir -p .ctcache .unit-results lint-shards
@@ -3138,7 +3195,7 @@ jobs:
           cut -f1 "$RUNNER_TEMP/select/hits" |
             (cd .unit-results && xargs -r touch)
           echo "$(find .unit-results -type f | wc -l) of" \
-            "$(wc -l < "$RUNNER_TEMP/select/keys") source files are clean"
+            "$(wc -l < "$RUNNER_TEMP/select/keys") test files are clean"
       - name: Save ctcache
         uses: actions/cache/save@v6
         with:
@@ -3146,23 +3203,23 @@ jobs:
             ${{ steps.ctcache.outputs.cache-primary-key }}.${{
             github.run_id }}.${{ github.run_attempt }}.report
           path: .ctcache
-      - name: Save the source files found clean
+      - name: Save the test files found clean
         uses: actions/cache/save@v6
         with:
           key: >-
-            unit-results-tidy-src-${{
+            unit-results-tidy-test-${{
             hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
             github.sha }}.${{
             github.run_id }}.${{ github.run_attempt }}.report
           path: .unit-results
-  lint-tests-with-clang-tidy:
+  lint-tests-with-clang-tidy-scan:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
-    name: lint-tests-with-clang-tidy${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
+    name: lint-tests-with-clang-tidy-scan${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
     needs:
       - determine-which-test-files-to-lint
-      - lint-src-with-clang-tidy
       - lint-src-with-clang-tidy-report
+      - lint-src-with-clang-tidy-scan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -3272,63 +3329,6 @@ jobs:
       fail-fast: false
       matrix:
         shard: ${{ fromJSON(needs.determine-which-test-files-to-lint.outputs.shards) }}
-  lint-tests-with-clang-tidy-report:
-    if: always() && needs.lint-tests-with-clang-tidy.result != 'skipped'
-    needs: lint-tests-with-clang-tidy
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - id: ctcache
-        name: Restore ctcache
-        uses: actions/cache/restore@v6
-        with:
-          key: >-
-            ctcache-test-${{
-            hashFiles('etc/clang_tidy/test_src.yml') }}-${{
-            github.sha }}
-          path: .ctcache
-          restore-keys: |
-            ctcache-test-${{
-              hashFiles('etc/clang_tidy/test_src.yml') }}-
-      - name: Download the selection
-        uses: actions/download-artifact@v8
-        with:
-          name: lint-test-selection
-          path: ${{ runner.temp }}
-      - name: Download what every shard found
-        uses: actions/download-artifact@v8
-        with:
-          path: lint-shards
-          pattern: lint-test-shard-*
-      - name: Join what the shards found
-        run: |
-          mkdir -p .ctcache .unit-results lint-shards
-          find lint-shards -name shard.tar.zst -print | sort \
-            > "$RUNNER_TEMP/archives"
-          while IFS= read -r archive; do
-            echo "Unpacking ${archive}"
-            tar --zstd -xf "${archive}"
-          done < "$RUNNER_TEMP/archives"
-          cut -f1 "$RUNNER_TEMP/select/hits" |
-            (cd .unit-results && xargs -r touch)
-          echo "$(find .unit-results -type f | wc -l) of" \
-            "$(wc -l < "$RUNNER_TEMP/select/keys") test files are clean"
-      - name: Save ctcache
-        uses: actions/cache/save@v6
-        with:
-          key: >-
-            ${{ steps.ctcache.outputs.cache-primary-key }}.${{
-            github.run_id }}.${{ github.run_attempt }}.report
-          path: .ctcache
-      - name: Save the test files found clean
-        uses: actions/cache/save@v6
-        with:
-          key: >-
-            unit-results-tidy-test-${{
-            hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
-            github.sha }}.${{
-            github.run_id }}.${{ github.run_attempt }}.report
-          path: .unit-results
   mypy-src:
     runs-on: ubuntu-latest
     steps:
@@ -3391,10 +3391,10 @@ jobs:
       - build-unit-tests-for-coverage
       - clang-include-cleaner-headers
       - determine-testing-tier-of-source-code
-      - lint-src-with-clang-tidy
       - lint-src-with-clang-tidy-report
-      - lint-tests-with-clang-tidy
+      - lint-src-with-clang-tidy-scan
       - lint-tests-with-clang-tidy-report
+      - lint-tests-with-clang-tidy-scan
     permissions:
       actions: write
       contents: read

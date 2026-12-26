@@ -102,7 +102,7 @@ def test_a_local_clang_tidy_run_is_refused(command: str) -> None:
         "cat etc/clang_tidy/src.yml",
         "python3 .claude/scripts/local_build.py sync --stage d",
         "cat <<EOF\nclang-tidy src/a.cpp\nEOF",
-        "gh run view 1 --log | grep 'lint-src-with-clang-tidy'",
+        "gh run view 1 --log | grep 'lint-src-with-clang-tidy-scan'",
         "grep 'unclosed etc/clang_tidy/src.yml",
     ],
 )

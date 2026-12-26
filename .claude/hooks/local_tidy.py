@@ -26,9 +26,9 @@ TIDY_INSTALLERS = {
 }
 NO_LOCAL_TIDY = (
     "clang-tidy is neither built nor run on this machine, by the user's choice: CI's"
-    " lint-src-with-clang-tidy and lint-tests-with-clang-tidy jobs lint every change, and"
-    " local_build.py tidy is refused with them. Read the change against etc/clang_tidy/src.yml"
-    " and etc/clang_tidy/test_src.yml instead, and let CI's run judge it."
+    " lint-src-with-clang-tidy-scan and lint-tests-with-clang-tidy-scan jobs lint every"
+    " change, and local_build.py tidy is refused with them. Read the change against"
+    " etc/clang_tidy/src.yml and etc/clang_tidy/test_src.yml instead, and let CI's run judge it."
 )
 
 

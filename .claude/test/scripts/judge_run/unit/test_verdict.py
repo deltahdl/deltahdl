@@ -246,7 +246,7 @@ def test_what_already_fails_on_main_is_looked_up_at_most_once(
         ("supplemental-e2e-test-2", True),
         ("test-hooks", True),
         ("build-unit-tests-for-coverage", False),
-        ("lint-tests-with-clang-tidy", False),
+        ("lint-tests-with-clang-tidy-scan", False),
         ("assert-unit-tests-are-unit-tests", False),
     ],
 )
