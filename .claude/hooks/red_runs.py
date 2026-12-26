@@ -22,8 +22,7 @@ VALUED = {"-o", "--push-option", "--receive-pack", "--exec", "--repo"}
 HELD = ("src/", "test/src/", "lib/cpp/")
 SHOWN_NAMES = 12
 PUSH = re.compile(r"[0-9a-f]{40}")
-REMERGED = ("--max-parents=2", "--diff-merges=remerge")
-AGAINST_EACH = ("--min-parents=3", "--diff-merges=separate")
+NAMES = ("--name-only", "--no-renames")
 NONE: frozenset[str] = frozenset()
 Failure = dict[str, str]
 Waits = dict[str, frozenset[str]]
@@ -182,17 +181,26 @@ def cut(lines: list[str], path: Path) -> list[str]:
     return lines[:SHOWN_NAMES] + left
 
 
-def commits(root: Path, span: str) -> list[tuple[str, str, list[str]]]:
-    asked = ("--format=//%h%x00%B", "--name-only", "--no-renames", span)
-    found: dict[tuple[str, str], list[str]] = {}
-    for merges in (REMERGED, AGAINST_EACH):
-        log = rules.git(root, "log", "-z", *merges, *asked).removesuffix("\0")
-        for entry in f"\0{log}".split("\0//")[1:]:
-            commit, _, rest = entry.partition("\0")
-            message, _, names = rest.partition("\0\n")
-            held = found.setdefault((commit, message), [])
-            held += [name for name in names.split("\0") if name and name not in held]
-    return [(commit, message, names) for (commit, message), names in found.items()]
+def merged_files(root: Path, commit: str, parents: list[str]) -> set[str]:
+    bases = parents
+    clashing: list[str] = []
+    if len(parents) == 2:
+        tree, clashing = rules.git_merge(root, *parents)
+        bases = [tree]
+    found = [rules.git_names(root, "diff", *NAMES, base, commit) for base in bases]
+    return {name for names in (*found, clashing) for name in names}
+
+
+def commits(root: Path, span: str) -> Iterator[tuple[str, str, list[str]]]:
+    asked = ("--format=//%h%x00%p%x00%B", "--diff-merges=off", *NAMES, span)
+    log = rules.git(root, "log", "-z", *asked).removesuffix("\0")
+    for entry in f"\0{log}".split("\0//")[1:]:
+        commit, parents, rest = entry.split("\0", 2)
+        message, _, names = rest.partition("\0\n")
+        if " " in parents:
+            yield commit, message, sorted(merged_files(root, commit, parents.split()))
+        else:
+            yield commit, message, names.split("\0") if names else []
 
 
 def changes_to_deltahdl(root: Path, sent: Iterable[str]) -> dict[str, str]:

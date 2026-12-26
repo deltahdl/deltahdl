@@ -34,9 +34,11 @@ def fixture_record(work: Path, git: Callable[..., str]) -> Callable[..., Path]:
 
 @pytest.fixture(name="put")
 def fixture_put(work: Path, git: Callable[..., str]) -> Callable[..., str]:
-    def make(message: str, parents: list[str], texts: dict[str, str]) -> str:
+    def make(message: str, parents: list[str], texts: dict[str, str | None]) -> str:
         for name, text in texts.items():
-            (work / name).write_text(text)
+            (work / name).write_text(text or "")
+            if text is None:
+                (work / name).unlink()
         git(work, "add", "--all")
         asked = [word for parent in parents for word in ("-p", parent)]
         tree = git(work, "write-tree").strip()
@@ -192,21 +194,42 @@ def test_each_commit_is_read_with_its_message_and_its_files(
         (["here\n", "there\n"], "own\n", True),
         (["here\n", "there\n"], "here\n", True),
         (["here\n", "there\n"], "there\n", True),
+        ([OURS, None], OURS, True),
+        ([OURS, None], None, True),
+        ([None, THEIRS], None, True),
+        (["\0here\n", "\0there\n"], "\0here\n", True),
+        (["\0here\n", "\0there\n"], "\0there\n", True),
         ([BASE, THEIRS], THEIRS, False),
         ([OURS, THEIRS], "one\n2\n3\n4\nfive\n", False),
         ([BASE, BASE], BASE, False),
+        ([BASE, None], None, False),
         ([BASE, BASE, BASE], "own\n", True),
         ([BASE, THEIRS, BASE], BASE, True),
         ([BASE, BASE, BASE], BASE, False),
     ],
 )
 def test_a_merge_changes_what_it_does_not_hold_as_git_would_merge_it(
-    work: Path, put: Callable[..., str], sides: list[str], merged: str, counted: bool
+    work: Path,
+    put: Callable[..., str],
+    sides: list[str | None],
+    merged: str | None,
+    counted: bool,
 ) -> None:
     start = put("Start again", ["HEAD"], {SPARE: BASE})
     ends = [put(f"Change side {at}", [start], {SPARE: text}) for at, text in enumerate(sides)]
     changes = red_runs.changes_to_deltahdl(work, [put("Merge them", ends, {SPARE: merged})])
     assert ("Merge them\n" in changes.values()) is counted
+
+
+def test_a_commit_is_read_apart_from_a_merge_that_keeps_its_file_in_a_conflict(
+    work: Path, put: Callable[..., str]
+) -> None:
+    start = put("Start again", ["HEAD"], {SPARE: BASE})
+    ours, theirs = put("Keep it", [start], {SPARE: OURS}), put("Delete it", [start], {SPARE: None})
+    merge = put("Merge them", [ours, theirs], {SPARE: OURS})
+    found = [(message, names) for _, message, names in red_runs.commits(work, f"{start}..{merge}")]
+    messages = ("Delete it\n", "Keep it\n", "Merge them\n")
+    assert sorted(found) == [(message, [SPARE]) for message in messages]
 
 
 def test_a_merge_of_three_is_read_once_with_all_that_one_of_them_lacks(
