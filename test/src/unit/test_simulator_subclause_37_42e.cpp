@@ -306,6 +306,7 @@ TEST(DeferredCallModel, ACallNoShapeResolvesKeepsItsArguments) {
       sites,
       stmts,
       kObjects.classes,
+      kObjects.class_sites,
       kObjects.subroutines,
       kObjects.unit_typespecs};
   Expr argument;

@@ -170,9 +170,9 @@ void MakeObjectConstraints(const ObjectConstraintSite& at,
   for (const ChainClass& cls : at.chain) {
     const VpiClassCallSite& site = at.of.calls(cls.defn);
     const VpiCallStand kStand{at.holder, site.mod, site.package};
-    const VpiConstraintNames kNames{names.objects, names.prefix, names.gen,
-                                    names.scope,   names.ctx,    names.attrs,
-                                    &kStand};
+    const VpiConstraintNames kNames{
+        names.objects, names.prefix, site.gen_prefixes, names.scope, names.ctx,
+        names.attrs,   &kStand};
     for (const ClassMember* member : cls.type->decl->members) {
       if (member->kind != ClassMemberKind::kConstraint) {
         continue;

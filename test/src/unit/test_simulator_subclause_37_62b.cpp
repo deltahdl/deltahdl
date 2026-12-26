@@ -160,6 +160,33 @@ TEST_F(TriggersEverywhere, ATriggerReachesTheDeclarationsOwnEvent) {
             VpiObjectOf(declared));
 }
 
+TEST_F(TriggersEverywhere, ATriggerInAGenerateBlockReachesTheNearestEvent) {
+  Run("module top; event e, m;\n"
+      "  for (genvar i = 0; i < 2; i++) begin : g\n"
+      "    event e, only;\n"
+      "    initial begin -> e; -> only; -> m; end\n"
+      "    class C; task t; -> e; -> only; -> m; endtask endclass\n"
+      "  end\n"
+      "endmodule\n");
+  for (const std::string kBlock : {"top.g[0]", "top.g[1]"}) {
+    const std::vector<VpiObject*> kEvents = {VpiObjectOf(By(kBlock + ".e")),
+                                             VpiObjectOf(By(kBlock + ".only")),
+                                             VpiObjectOf(By("top.m"))};
+    vpiHandle method =
+        Named(vpiMethods, Named(vpiClassDefn, By(kBlock), "C"), "t");
+    for (const std::vector<vpiHandle>& stmts :
+         {TriggersOfProcesses(By(kBlock)), TriggersUnder(method)}) {
+      std::vector<VpiObject*> reached;
+      reached.reserve(stmts.size());
+      for (vpiHandle stmt : stmts) {
+        vpiHandle event = vpi_handle(vpiNamedEvent, stmt);
+        reached.push_back(event == nullptr ? nullptr : VpiObjectOf(event));
+      }
+      EXPECT_EQ(reached, kEvents) << kBlock;
+    }
+  }
+}
+
 TEST_F(TriggersEverywhere, DISABLED_ATriggerOfAnArrayElementReachesTheElement) {
   Run("module top; event evs [0:2]; initial -> evs[1]; endmodule\n");
   vpiHandle element = vpi_handle_by_index(By("top.evs"), 1);

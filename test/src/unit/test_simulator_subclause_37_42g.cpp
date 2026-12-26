@@ -396,5 +396,46 @@ TEST_F(CallsThroughInterfacePorts,
             Declared(By("top.i1"), "f"));
 }
 
+TEST_F(CallsInMethodBodies, OneInABlocksClassReachesWhatTheBlockSees) {
+  Run("module m;\n"
+      "  function int fm(); return 1; endfunction\n"
+      "  task tm; endtask\n"
+      "  for (genvar i = 0; i < 2; i++) begin : g\n"
+      "    function int fg(); return 2; endfunction\n"
+      "    task tg; endtask\n"
+      "    class D; function int mf(); return 3; endfunction endclass\n"
+      "    class C; int r;\n"
+      "      task t; r = fm(); tm(); r = fg(); tg(); endtask\n"
+      "      task u; begin : b D o; o = new; r = o.mf(); end endtask\n"
+      "    endclass\n"
+      "  end\n"
+      "endmodule\n"
+      "module top; m a(); m b(); endmodule\n");
+  for (const std::string kInstance : {"top.a", "top.b"}) {
+    for (const char* index : {".g[0]", ".g[1]"}) {
+      vpiHandle block = By(kInstance + index);
+      const std::vector<vpiHandle> kCalls = CallsIn(MethodOf(block, "C", "t"));
+      ASSERT_EQ(kCalls.size(), 4U) << kInstance << index;
+      vpiHandle module = By(kInstance);
+      EXPECT_NE(Declared(module, "fm"), nullptr) << kInstance;
+      EXPECT_NE(Declared(block, "fg"), nullptr) << kInstance << index;
+      EXPECT_EQ(Reached(vpiFunction, kCalls[0]), Declared(module, "fm"))
+          << kInstance << index;
+      EXPECT_EQ(Reached(vpiTask, kCalls[1]), Declared(module, "tm"))
+          << kInstance << index;
+      EXPECT_EQ(Reached(vpiFunction, kCalls[2]), Declared(block, "fg"))
+          << kInstance << index;
+      EXPECT_EQ(Reached(vpiTask, kCalls[3]), Declared(block, "tg"))
+          << kInstance << index;
+      const std::vector<vpiHandle> kInner =
+          ObjectsOf(vpiStmt, vpi_handle(vpiStmt, MethodOf(block, "C", "u")));
+      ASSERT_EQ(kInner.size(), 2U) << kInstance << index;
+      EXPECT_EQ(Reached(vpiFunction, vpi_handle(vpiRhs, kInner[1])),
+                VpiObjectOf(MethodOf(block, "D", "mf")))
+          << kInstance << index;
+    }
+  }
+}
+
 }  // namespace
 }  // namespace delta

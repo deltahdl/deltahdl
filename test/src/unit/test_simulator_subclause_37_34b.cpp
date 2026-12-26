@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -448,6 +449,80 @@ TEST_F(ConstraintRulesOfARun, AnExternBlocksOrderingAndDistributionAreItems) {
   EXPECT_EQ(
       KindsOf(vpiConstraintItem, ConstraintOf("C", "c")),
       (std::vector<int>{vpiConstraintOrdering, vpiDistribution, vpiOperation}));
+}
+
+class ConstraintsInABlocksClass : public ConstraintRulesOfARun {
+ protected:
+  static VpiObject* BoundOf(vpiHandle constraint, std::size_t item) {
+    if (constraint == nullptr) return nullptr;
+    const std::vector<vpiHandle> kItems =
+        ObjectsOf(vpiConstraintItem, constraint);
+    if (item >= kItems.size()) return nullptr;
+    const std::vector<vpiHandle> kOperands = OperandsOf(kItems[item]);
+    return kOperands.size() == 2 ? VpiObjectOf(kOperands[1]) : nullptr;
+  }
+
+  static VpiObject* Declared(const std::string& name) {
+    vpiHandle found = By(name);
+    return found == nullptr ? nullptr : VpiObjectOf(found);
+  }
+};
+
+TEST_F(ConstraintsInABlocksClass, AnItemReachesWhatTheBlockSees) {
+  Run("module m; int x;\n"
+      "  for (genvar i = 0; i < 2; i++) begin : g\n"
+      "    int v; localparam int LP = i + 3;\n"
+      "    class C; rand int r;\n"
+      "      constraint c { r < LP; r != v; r != x; }\n"
+      "    endclass\n"
+      "  end\n"
+      "endmodule\n"
+      "module top; m a(); m b(); endmodule\n");
+  for (const std::string kInstance : {"top.a", "top.b"}) {
+    for (const char* index : {".g[0]", ".g[1]"}) {
+      const std::string kBlock = kInstance + index;
+      vpiHandle c =
+          Named(vpiConstraint, Named(vpiClassDefn, By(kBlock), "C"), "c");
+      EXPECT_EQ(BoundOf(c, 0), Declared(kBlock + ".LP")) << kBlock;
+      EXPECT_EQ(BoundOf(c, 1), Declared(kBlock + ".v")) << kBlock;
+      EXPECT_EQ(BoundOf(c, 2), Declared(kInstance + ".x")) << kBlock;
+    }
+  }
+}
+
+TEST_F(ConstraintsInABlocksClass, AnObjectsItemReachesTheBlocksParameter) {
+  Run("module top;\n"
+      "  if (1) begin : h\n"
+      "    localparam int LP = 5;\n"
+      "    class C; rand int r; constraint c { r < LP; } endclass\n"
+      "    C o = new;\n"
+      "  end\n"
+      "endmodule\n");
+  EXPECT_EQ(BoundOf(ObjsConstraint("top.h.o", "c"), 0), Declared("top.h.LP"));
+}
+
+TEST_F(ConstraintsInABlocksClass, AnInlineItemReachesTheBlocksParameter) {
+  Run("module top;\n"
+      "  for (genvar i = 0; i < 2; i++) begin : g\n"
+      "    localparam int LP = i + 3;\n"
+      "    class C; rand int r;\n"
+      "      function void t(); begin : b\n"
+      "        C o; o = new;\n"
+      "        void'(o.randomize() with { r < LP; });\n"
+      "      end endfunction\n"
+      "    endclass\n"
+      "  end\n"
+      "endmodule\n");
+  for (const std::string kBlock : {"top.g[0]", "top.g[1]"}) {
+    vpiHandle method =
+        Named(vpiMethods, Named(vpiClassDefn, By(kBlock), "C"), "t");
+    ASSERT_NE(method, nullptr) << kBlock;
+    const std::vector<vpiHandle> kStmts =
+        ObjectsOf(vpiStmt, vpi_handle(vpiStmt, method));
+    ASSERT_EQ(kStmts.size(), 2U) << kBlock;
+    vpiHandle with = vpi_handle(vpiWith, kStmts[1]);
+    EXPECT_EQ(BoundOf(with, 0), Declared(kBlock + ".LP")) << kBlock;
+  }
 }
 
 }  // namespace

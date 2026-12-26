@@ -39,6 +39,7 @@ struct MadeClassDefn {
   const RtlirModule* mod = nullptr;
   std::string_view package = {};
   std::string block = {};
+  std::vector<std::string_view> gen_prefixes = {};
 };
 
 void MakeClassDefn(VpiObject* scope, const ClassDecl* decl,
@@ -83,6 +84,7 @@ void MakeInstanceClassDefns(const RtlirDesign& design,
           VpiObject* block = VpiGenScopeOf(scope, declared.gen_block_path);
           kMake(block, declared.decl);
           made.back().block = block->full_name;
+          made.back().gen_prefixes = declared.gen_block_prefixes;
         }
       });
 }
@@ -131,6 +133,7 @@ void MakeNestedClassDefns(const VpiAttachBuild& build,
       nested.mod = kOuter.mod;
       nested.package = kOuter.package;
       nested.block = kOuter.block;
+      nested.gen_prefixes = kOuter.gen_prefixes;
     }
   }
 }
@@ -205,11 +208,10 @@ void MakeExtends(const MadeClassDefn& derived,
   typespec->name = build.keep(std::string(derived.decl->base_class));
   typespec->parent = extends;
   extends->children.push_back(typespec);
-  static const std::vector<std::string_view> kNoGenBlocks;
   const VpiCallStand kStand{derived.defn, derived.mod, derived.package};
   const auto kExpression = [&](const Expr* expr) {
     return VpiGenBlockExpression(expr,
-                                 {objects, derived.prefix, kNoGenBlocks,
+                                 {objects, derived.prefix, derived.gen_prefixes,
                                   nullptr, derived.attrs, &kStand},
                                  ctx, build);
   };
@@ -363,17 +365,17 @@ std::vector<ClassVarProperty> MakeMembers(
 
 void MakeConstraints(const MadeClassDefn& owner, const VpiObjectMap& objects,
                      SimContext& ctx, const VpiAttachBuild& build) {
-  static const std::vector<std::string_view> kNoGenBlocks;
   VpiObject* scope = VpiClassNameScope(owner.defn, owner.defn->parent, build);
   const VpiCallStand kStand{owner.defn, owner.mod, owner.package};
   for (const ClassMember* member : owner.decl->members) {
     if (member->kind != ClassMemberKind::kConstraint) {
       continue;
     }
-    VpiObject* constraint = VpiMakeConstraint(
-        *member, owner.defn,
-        {objects, owner.prefix, kNoGenBlocks, scope, ctx, owner.attrs, &kStand},
-        build);
+    VpiObject* constraint =
+        VpiMakeConstraint(*member, owner.defn,
+                          {objects, owner.prefix, owner.gen_prefixes, scope,
+                           ctx, owner.attrs, &kStand},
+                          build);
     owner.defn->children.push_back(constraint);
     VpiAttachAttributes(constraint, VpiNodeAttributes(owner.attrs, member),
                         false, ctx, build);
@@ -477,7 +479,8 @@ VpiClassDefnObjects AttachClassDefinitions(const RtlirDesign* design,
   for (const MadeClassDefn& owner : made) {
     defns[{owner.decl, owner.block.empty() ? owner.prefix : owner.block}] =
         owner.defn;
-    sites[owner.defn] = {owner.mod, owner.package};
+    sites[owner.defn] = {owner.mod, owner.package, owner.prefix,
+                         owner.gen_prefixes};
   }
   for (const ClassVarProperty& property : class_vars) {
     const std::string kWritten =

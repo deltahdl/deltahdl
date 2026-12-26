@@ -128,6 +128,7 @@ struct RtlirGenBlockImport {
 struct RtlirGenBlockClass {
   const ClassDecl* decl = nullptr;
   HierPath gen_block_path;
+  GenBlockPrefixes gen_block_prefixes;
 };
 
 struct RtlirGenBlockLet {

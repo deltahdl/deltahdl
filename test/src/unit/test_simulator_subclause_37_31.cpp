@@ -944,5 +944,23 @@ TEST_F(ClassDefinitionsOfARun, AnImplicitPrototypePlacesItsConstraint) {
             (std::vector<std::string>{"k", "q", "b"}));
 }
 
+TEST_F(ClassDefinitionsOfARun, ABaseArgumentReachesTheBlocksParameter) {
+  Run("module top;\n"
+      "  class B; function new(int a); endfunction endclass\n"
+      "  for (genvar i = 0; i < 2; i++) begin : g\n"
+      "    localparam int LP = i + 3;\n"
+      "    class D extends B(LP + 1); endclass\n"
+      "  end\n"
+      "endmodule\n");
+  for (const std::string kBlock : {"top.g[0]", "top.g[1]"}) {
+    const std::vector<vpiHandle> kArgs =
+        ObjectsOf(vpiArgument, vpi_handle(vpiExtends, DefnIn(By(kBlock), "D")));
+    ASSERT_EQ(kArgs.size(), 1U) << kBlock;
+    const std::vector<vpiHandle> kOperands = OperandsOf(kArgs[0]);
+    ASSERT_EQ(kOperands.size(), 2U) << kBlock;
+    EXPECT_EQ(VpiObjectOf(kOperands[0]), VpiObjectOf(By(kBlock + ".LP")));
+  }
+}
+
 }  // namespace
 }  // namespace delta

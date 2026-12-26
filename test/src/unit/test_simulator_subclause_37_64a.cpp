@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <string>
+#include <vector>
 
 #include "fixture_vpi_run.h"
 #include "simulator/sv_vpi_user.h"
@@ -221,6 +222,92 @@ TEST_F(AssignmentsOfARun, AnAssignmentInAGenerateBlockReachesItsVariable) {
   EXPECT_NE(VpiObjectOf(lhs), VpiObjectOf(By("top.v")));
   EXPECT_EQ(VpiObjectOf(lhs), VpiObjectOf(By("top.g[1].v")));
   EXPECT_STREQ(vpi_get_str(vpiName, lhs), "v");
+}
+
+class AssignmentsInABlocksClass : public AssignmentsOfARun {
+ protected:
+  void RunBlocks() {
+    Run("module m; int x;\n"
+        "  for (genvar i = 0; i < 2; i++) begin : g\n"
+        "    logic v; localparam int LP = i + 3;\n"
+        "    class C;\n"
+        "      class N; function void t(); v = 1; x = LP; endfunction "
+        "endclass\n"
+        "      function void t(); v = 0; x = LP; endfunction\n"
+        "    endclass\n"
+        "    if (1) begin : n\n"
+        "      int v;\n"
+        "      class D; function void t(); v = LP; x = v; endfunction "
+        "endclass\n"
+        "    end\n"
+        "  end\n"
+        "endmodule\n"
+        "module top; m a(); m b(); endmodule\n");
+  }
+
+  static VpiObject* SideOf(vpiHandle cls, int side, std::size_t at) {
+    vpiHandle method = cls == nullptr ? nullptr : Named(vpiMethods, cls, "t");
+    if (method == nullptr) return nullptr;
+    const std::vector<vpiHandle> kStmts =
+        ObjectsOf(vpiStmt, vpi_handle(vpiStmt, method));
+    vpiHandle reached =
+        at < kStmts.size() ? vpi_handle(side, kStmts[at]) : nullptr;
+    return reached == nullptr ? nullptr : VpiObjectOf(reached);
+  }
+
+  static VpiObject* Declared(const std::string& name) {
+    vpiHandle found = By(name);
+    return found == nullptr ? nullptr : VpiObjectOf(found);
+  }
+};
+
+const std::vector<std::string>& InstancesOfM() {
+  static const std::vector<std::string> kInstances = {"top.a", "top.b"};
+  return kInstances;
+}
+
+TEST_F(AssignmentsInABlocksClass, AMethodReachesTheBlocksAndTheModulesNames) {
+  RunBlocks();
+  for (const std::string& instance : InstancesOfM()) {
+    for (const char* index : {".g[0]", ".g[1]"}) {
+      const std::string kBlock = instance + index;
+      vpiHandle cls = Named(vpiClassDefn, By(kBlock), "C");
+      ASSERT_NE(cls, nullptr) << kBlock;
+      EXPECT_EQ(SideOf(cls, vpiLhs, 0), Declared(kBlock + ".v")) << kBlock;
+      EXPECT_EQ(SideOf(cls, vpiLhs, 1), Declared(instance + ".x")) << kBlock;
+      EXPECT_EQ(SideOf(cls, vpiRhs, 1), Declared(kBlock + ".LP")) << kBlock;
+    }
+  }
+}
+
+TEST_F(AssignmentsInABlocksClass, AMethodOfANestedClassReachesTheSameNames) {
+  RunBlocks();
+  for (const std::string& instance : InstancesOfM()) {
+    for (const char* index : {".g[0]", ".g[1]"}) {
+      const std::string kBlock = instance + index;
+      vpiHandle cls =
+          Named(vpiClassDefn, Named(vpiClassDefn, By(kBlock), "C"), "N");
+      ASSERT_NE(cls, nullptr) << kBlock;
+      EXPECT_EQ(SideOf(cls, vpiLhs, 0), Declared(kBlock + ".v")) << kBlock;
+      EXPECT_EQ(SideOf(cls, vpiLhs, 1), Declared(instance + ".x")) << kBlock;
+      EXPECT_EQ(SideOf(cls, vpiRhs, 1), Declared(kBlock + ".LP")) << kBlock;
+    }
+  }
+}
+
+TEST_F(AssignmentsInABlocksClass, AMethodInANestedBlockReachesTheNearestName) {
+  RunBlocks();
+  for (const std::string& instance : InstancesOfM()) {
+    for (const char* index : {".g[0]", ".g[1]"}) {
+      const std::string kBlock = instance + index;
+      vpiHandle cls = Named(vpiClassDefn, By(kBlock + ".n"), "D");
+      ASSERT_NE(cls, nullptr) << kBlock;
+      EXPECT_EQ(SideOf(cls, vpiLhs, 0), Declared(kBlock + ".n.v")) << kBlock;
+      EXPECT_EQ(SideOf(cls, vpiRhs, 0), Declared(kBlock + ".LP")) << kBlock;
+      EXPECT_EQ(SideOf(cls, vpiLhs, 1), Declared(instance + ".x")) << kBlock;
+      EXPECT_EQ(SideOf(cls, vpiRhs, 1), Declared(kBlock + ".n.v")) << kBlock;
+    }
+  }
 }
 
 }  // namespace

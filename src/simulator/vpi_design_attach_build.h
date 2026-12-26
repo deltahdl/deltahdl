@@ -176,6 +176,8 @@ using VpiClassDefnObjects =
 struct VpiClassCallSite {
   const RtlirModule* mod = nullptr;
   std::string_view package;
+  std::string prefix;
+  std::vector<std::string_view> gen_prefixes;
 };
 using VpiClassCallSites =
     std::unordered_map<const VpiObject*, VpiClassCallSite>;
@@ -367,6 +369,7 @@ struct VpiCallBuild {
   VpiCallSiteObjects& sites;
   VpiStmtObjects& stmts;
   const VpiClassDefnObjects& classes;
+  const VpiClassCallSites& class_sites;
   const VpiSubroutineObjects& subroutines;
   const VpiObjectMap& unit_typespecs;
 };

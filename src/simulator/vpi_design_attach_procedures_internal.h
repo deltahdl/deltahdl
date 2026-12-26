@@ -39,6 +39,7 @@ struct BodyWalk {
   VpiObject* process = nullptr;
   const GenBlockPrefixes* gen_prefixes = nullptr;
   std::string_view package = {};
+  std::string_view block = {};
 };
 
 struct CallShape {

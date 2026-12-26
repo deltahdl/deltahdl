@@ -2,9 +2,9 @@
 #include <array>
 #include <cstddef>
 #include <functional>
+#include <ranges>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -48,6 +48,10 @@ int BlockKind(const Stmt& stmt) {
   return is_fork ? vpiFork : vpiBegin;
 }
 
+std::string RecordKey(const BodyWalk& walk) {
+  return walk.block.empty() ? walk.prefix : std::string(walk.block);
+}
+
 VpiObject* MakeAtomicStatement(const Stmt& stmt, int type,
                                const BlockParent& parent,
                                const BodyWalk& walk) {
@@ -57,7 +61,7 @@ VpiObject* MakeAtomicStatement(const Stmt& stmt, int type,
   obj->process = walk.process;
   if (!stmt.label.empty()) obj->name = walk.build.keep(std::string(stmt.label));
   VpiRecordWrittenLocation(obj, stmt.range.start, walk.calls.ctx);
-  walk.calls.stmts[{&stmt, walk.prefix}] = obj;
+  walk.calls.stmts[{&stmt, RecordKey(walk)}] = obj;
   parent.scope->children.push_back(obj);
   return obj;
 }
@@ -125,6 +129,14 @@ VpiObject* TriggeredEvent(const std::string& name, const BlockParent& parent,
   const BlockParent* where = nullptr;
   if (BlockVarDecl(parent, name, where) != nullptr) {
     return ChildNamed(where->scope, name);
+  }
+  if (walk.gen_prefixes != nullptr) {
+    for (const std::string_view kBlock :
+         std::views::reverse(*walk.gen_prefixes)) {
+      VpiObject* found = FindObjectForFlatName(
+          walk.objects, VpiFlatName(walk.prefix, std::string(kBlock) + name));
+      if (found != nullptr) return found;
+    }
   }
   std::string scope = walk.prefix;
   for (;;) {
@@ -225,7 +237,7 @@ void FillCall(VpiObject* call, const CallShape& shape, const Expr& called,
   call->user_systf = shape.systf;
   MakeCallArguments(call, called, parent, walk);
   MakeWithClause(call, shape.name, called, parent, walk);
-  walk.calls.sites[{&called, walk.prefix}] = call;
+  walk.calls.sites[{&called, RecordKey(walk)}] = call;
 }
 
 VpiObject* MakeCallStatement(const Stmt& stmt, const BlockParent& parent,
@@ -329,7 +341,7 @@ VpiObject* MakeBlock(const Stmt& stmt, int kind, const BlockParent& parent,
   std::string path;
   VpiObject* block = MakeScopeObject(kind, stmt.label, parent, walk, path);
   VpiRecordWrittenLocation(block, stmt.range.start, walk.calls.ctx);
-  walk.calls.stmts[{&stmt, walk.prefix}] = block;
+  walk.calls.stmts[{&stmt, RecordKey(walk)}] = block;
   if (stmt.kind == StmtKind::kFork) {
     block->join_type = JoinTypeOf(stmt.join_kind);
   }
@@ -622,18 +634,14 @@ void AttachClassMethodBodies(const RtlirDesign& design,
                              const VpiCallBuild& calls,
                              const VpiAttachBuild& build) {
   static const RtlirModule kNoModule{};
-  std::unordered_map<std::string, const RtlirModule*> modules;
-  WalkInstancePaths(&design,
-                    [&](const RtlirModule* mod, const std::string& prefix) {
-                      modules.emplace(prefix, mod);
-                    });
   for (const auto& [kKey, kDefn] : calls.classes) {
-    const auto kModule = modules.find(kKey.second);
-    const bool kInModule = kModule != modules.end();
-    BodyWalk walk{design,  kInModule ? *kModule->second : kNoModule,
-                  objects, kKey.second,
+    const VpiClassCallSite& site = calls.class_sites.at(kDefn);
+    BodyWalk walk{design,  site.mod != nullptr ? *site.mod : kNoModule,
+                  objects, site.prefix,
                   calls,   build};
-    if (!kInModule) walk.package = kKey.second;
+    walk.gen_prefixes = &site.gen_prefixes;
+    walk.block = kKey.second;
+    if (site.mod == nullptr) walk.package = site.prefix;
     for (const ClassMember* member : kKey.first->members) {
       if (member->method == nullptr) continue;
       const ModuleItem* body = member->method->out_of_block_body != nullptr

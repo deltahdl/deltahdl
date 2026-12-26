@@ -210,6 +210,7 @@ VpiCallBuild VpiContext::CallBuild() {
           call_site_objects_,
           stmt_objects_,
           call_objects_.classes,
+          call_objects_.class_sites,
           call_objects_.subroutines,
           call_objects_.unit_typespecs};
 }
