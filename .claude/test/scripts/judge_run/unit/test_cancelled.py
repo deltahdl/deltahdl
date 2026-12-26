@@ -106,12 +106,17 @@ def test_a_job_out_of_time_is_told_like_any_other_that_failed(
     ]
 
 
-@pytest.mark.parametrize(("again", "expected"), [(["deltahdl"], []), ([], ["build", TEST])])
-def test_a_test_that_a_newer_push_runs_again_is_not_missed(
-    noted: Callable[..., judge_run.Watch], again: list[str], expected: list[str]
+@pytest.mark.parametrize(
+    ("ending", "jobs", "expected"),
+    [
+        ("cancelled", [(TEST, "skipped", []), ("build", "cancelled", [STOPPED])], []),
+        ("success", [(TEST, "skipped", [])], [TEST]),
+    ],
+)
+def test_only_the_tests_of_a_cancelled_run_are_left_to_a_newer_push(
+    noted: Callable[..., judge_run.Watch], ending: str, jobs: list[Told], expected: list[str]
 ) -> None:
-    jobs: list[Told] = [(TEST, "skipped", []), ("build", "cancelled", [STOPPED])]
-    assert noted(*jobs, again=again).unpassed_tests() == expected
+    assert noted(*jobs, again=["deltahdl"], ending=ending).unpassed_tests() == expected
 
 
 def test_what_a_run_showed_before_a_newer_push_stopped_it_still_counts(
