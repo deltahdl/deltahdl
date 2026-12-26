@@ -352,4 +352,67 @@ TEST(SpecifyPathDelayFromSource, ARealDelayOfZeroOrLessIsZero) {
   EXPECT_EQ(pd.delays[2], 0u);
 }
 
+std::string ChangesOfAPathJoinedTo(const std::string& connection) {
+  SimFixture f;
+  std::string printed = RunCapture(
+      "module m(input a, output [1:0] y);\n"
+      "  assign y = {2{a}};\n"
+      "  specify (a *> y) = (3, 7); endspecify\n"
+      "endmodule\n"
+      "module top;\n"
+      "  reg a;\n"
+      "  wire p, q;\n"
+      "  wire [1:0] n;\n"
+      "  wire [3:0] wide;\n"
+      "  logic [1:0] v;\n"
+      "  logic [3:0] w;\n"
+      "  struct packed {logic [1:0] f; logic g;} s;\n"
+      "  m u(.a(a), .y(" +
+          connection +
+          "));\n"
+          "  always @(n or p or q or v or s or wide or w)\n"
+          "    $display(\"%0t\", $time);\n"
+          "  initial begin\n"
+          "    a = 0;\n"
+          "    #20 a = 1;\n"
+          "    #20 a = 0;\n"
+          "    #20;\n"
+          "  end\n"
+          "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  return printed;
+}
+
+TEST(SpecifyPathDelayFromSource,
+     AFallTakesItsDelayWhateverTheOutputIsJoinedTo) {
+  for (const char* const kConnection :
+       {"n", "v", "wide[2:1]", "w[2:1]", "{p, q}", "s.f", "{<<{v}}",
+        "'{p, q}"}) {
+    const std::string kPrinted = ChangesOfAPathJoinedTo(kConnection);
+    EXPECT_TRUE(kPrinted.ends_with("23\n47\n"))
+        << kConnection << " changed at:\n"
+        << kPrinted;
+  }
+}
+
+TEST(SpecifyPathDelayFromSource, AFallOfABitOfAnOutputVariableTakesItsDelay) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top(inout wire a, output logic [1:0] y);\n"
+                       "  reg r = 0;\n"
+                       "  assign a = r;\n"
+                       "  assign y[1] = a;\n"
+                       "  assign y[0] = 0;\n"
+                       "  specify (a => y[1]) = (3, 7); endspecify\n"
+                       "  always @(y) $display(\"%0t %b\", $time, y);\n"
+                       "  initial begin\n"
+                       "    #20 r = 1;\n"
+                       "    #20 r = 0;\n"
+                       "    #20;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 x0\n7 00\n23 10\n47 00\n");
+}
+
 }  // namespace

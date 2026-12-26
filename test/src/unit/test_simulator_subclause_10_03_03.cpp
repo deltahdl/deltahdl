@@ -647,4 +647,36 @@ TEST(AssignmentDelaySim, ADelayedDriverOfAGenerateBlockIsUnknownUntilItDrives) {
       "x x x x zx x x xz\nx x 1 1 z1 1 1 1z\n");
 }
 
+std::string ChangesUnderADelay(const std::string& target) {
+  const std::string kSource =
+      "module top;\n"
+      "  reg a;\n"
+      "  logic v;\n"
+      "  logic [1:0] w;\n"
+      "  struct packed {logic [1:0] f; logic g;} s;\n"
+      "  wire [1:0] n;\n"
+      "  assign #5 " +
+      target +
+      " = a;\n"
+      "  always @(v or w or s or n) $display(\"%0t %b\", $time, " +
+      target +
+      ");\n"
+      "  initial begin a = 1; #10 a = 0; #1 a = 1'bx; #2 a = 0; end\n"
+      "endmodule\n";
+  SimFixture f;
+  std::string printed = RunCapture(kSource, f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  return printed;
+}
+
+TEST(AssignmentDelaySim, ADelayedAssignmentKnowsTheValueItsTargetHolds) {
+  const std::string kDelayedFromTheLastChange = "5 1\n18 0\n";
+  EXPECT_EQ(ChangesUnderADelay("v"), kDelayedFromTheLastChange);
+  EXPECT_EQ(ChangesUnderADelay("n[1]"), kDelayedFromTheLastChange);
+  EXPECT_EQ(ChangesUnderADelay("w[0]"), kDelayedFromTheLastChange);
+  EXPECT_EQ(ChangesUnderADelay("w[1:1]"), kDelayedFromTheLastChange);
+  EXPECT_EQ(ChangesUnderADelay("s.g"), kDelayedFromTheLastChange);
+  EXPECT_EQ(ChangesUnderADelay("s.f[1]"), kDelayedFromTheLastChange);
+}
+
 }  // namespace

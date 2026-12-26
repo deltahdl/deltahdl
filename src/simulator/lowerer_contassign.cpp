@@ -273,6 +273,10 @@ static Logic4Vec CurrentContAssignOldValue(const ContAssignParams& params,
     const Logic4Vec& own = drv.net->drivers[drv.driver_idx];
     return drv.partial ? ExtractBitField(arena, own, drv.lo, drv.width) : own;
   }
+  if (drv.net == nullptr && params.lhs->kind != ExprKind::kIdentifier &&
+      params.array_assign == nullptr) {
+    return EvalExpr(params.lhs, ctx, arena);
+  }
   Logic4Vec old_val = MakeLogic4VecVal(arena, 1, 0);
   auto* var = params.lhs->kind == ExprKind::kIdentifier
                   ? ctx.FindVariable(EnclosingScopedName(*params.lhs))
