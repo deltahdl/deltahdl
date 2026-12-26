@@ -709,11 +709,20 @@ void SimContext::AddPlusArg(std::string arg) {
   plus_args_.push_back(std::move(arg));
 }
 
-std::string SimContext::InstanceKeyOf(const std::string& cand) const {
-  if (instance_types_.find(cand) != instance_types_.end()) return cand;
-  if (std::string_view key = FindInterfacePortInstance(cand); !key.empty())
+std::string SimContext::RecordedInstanceKey(const std::string& path) const {
+  if (instance_types_.find(path) != instance_types_.end()) return path;
+  if (std::string_view key = FindInterfacePortInstance(path); !key.empty())
     return std::string(key);
-  return std::string(FindInstanceKeyOfPath(cand));
+  return std::string(FindInstanceKeyOfPath(path));
+}
+
+std::string SimContext::InstanceKeyOf(const std::string& path) const {
+  std::string key = RecordedInstanceKey(path);
+  const size_t kLastDot = path.rfind('.');
+  if (!key.empty() || kLastDot == std::string::npos) return key;
+  const std::string kHolder = InstanceKeyOf(path.substr(0, kLastDot));
+  return kHolder.empty() ? kHolder
+                         : RecordedInstanceKey(kHolder + path.substr(kLastDot));
 }
 
 std::string SimContext::ResolveInstanceScope(std::string_view ident) const {

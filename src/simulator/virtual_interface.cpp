@@ -226,6 +226,19 @@ std::string VirtualInterfaceComponentName(uint64_t handle,
   return name;
 }
 
+static bool NamesAnInterfacePort(std::string_view name, SimContext& ctx) {
+  const std::string kKey = ctx.ActiveInstancePrefix() + std::string(name);
+  const std::string kMarked = std::string(kStorageKeyMark) + kKey;
+  if (const ArrayInfo* array = ctx.FindArrayInfo(name)) {
+    const auto kLow = static_cast<int32_t>(array->lo);
+    const std::string kElement = kKey + "[" + std::to_string(kLow) + "]";
+    return array == ctx.FindArrayInfo(kMarked) &&
+           !ctx.FindInterfacePortInstance(kElement).empty();
+  }
+  return ctx.FindVariable(name) == ctx.FindVariable(kMarked) &&
+         !ctx.FindInterfacePortInstance(kKey).empty();
+}
+
 static bool PathHeadHoldsStorage(const Expr* expr, SimContext& ctx) {
   const Expr* head = expr;
   while (head->kind == ExprKind::kSelect ||
@@ -233,9 +246,10 @@ static bool PathHeadHoldsStorage(const Expr* expr, SimContext& ctx) {
     head = head->kind == ExprKind::kSelect ? head->base : head->lhs;
   }
   if (head->kind != ExprKind::kIdentifier) return true;
+  if (ClassScopeDeclares(head->text, ctx)) return true;
+  if (NamesAnInterfacePort(head->text, ctx)) return false;
   return ctx.FindVariable(head->text) != nullptr ||
-         ctx.FindArrayInfo(head->text) != nullptr ||
-         ClassScopeDeclares(head->text, ctx);
+         ctx.FindArrayInfo(head->text) != nullptr;
 }
 
 bool TryInterfaceInstancePathHandle(const Expr* expr, SimContext& ctx,

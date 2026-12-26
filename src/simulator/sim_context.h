@@ -516,7 +516,8 @@ class SimContext : public DeclaredNameTables,
   void SetMonitorLastValue(Variable* var, const Logic4Vec& value);
 
  private:
-  std::string InstanceKeyOf(const std::string& cand) const;
+  std::string RecordedInstanceKey(const std::string& path) const;
+  std::string InstanceKeyOf(const std::string& path) const;
   Scheduler& scheduler_;
   Arena& arena_;
   DiagEngine& diag_;

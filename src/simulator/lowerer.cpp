@@ -215,6 +215,10 @@ void RegisterInstanceKeyBinding(const std::string& inst_prefix,
       CoverageScopeOfInstanceKey(key, ctx), std::string(name));
   ctx.RegisterInstanceBinding(key, library, name);
   if (!mod->config.empty()) ctx.RegisterInstanceConfig(key, mod->config);
+  for (const ModportDecl* modport : mod->modports) {
+    ctx.RegisterInterfacePortInstance(key + "." + std::string(modport->name),
+                                      key);
+  }
 }
 
 void Lowerer::RecordSpecifyScope(const RtlirModule* mod) {
