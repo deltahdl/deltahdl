@@ -123,14 +123,9 @@ def unmended(root: Path, skipped: frozenset[str]) -> tuple[list[str], list[str]]
 
 
 def outside_commits(root: Path) -> list[str]:
-    log = rules.git(root, "log", "--format=%x1e%h", "--name-only", "--no-renames", UNSENT)
-    commits = {
-        commit: list(filter(None, names))
-        for commit, *names in (entry.splitlines() for entry in log.split("\x1e")[1:])
-    }
     return [
         commit
-        for commit, names in commits.items()
+        for commit, _, names in red_runs.commits(root, UNSENT)
         if names and not any(name.startswith(citations.CHANGE_SCOPE) for name in names)
     ]
 

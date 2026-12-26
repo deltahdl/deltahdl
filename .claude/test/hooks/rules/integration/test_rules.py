@@ -10,6 +10,16 @@ import pytest
 import rules
 
 
+ODD = (
+    "src/a b.cpp",
+    'src/a"b.cpp',
+    "src/a\\b.cpp",
+    "src/a\tb.cpp",
+    "src/a\nb.cpp",
+    "src/na\u00efve.cpp",
+)
+
+
 @pytest.fixture(name="event")
 def fixture_event(scratch: Path) -> dict[str, Any]:
     return {"scratchpad_dir": str(scratch)}
@@ -67,6 +77,39 @@ def test_git_answers_yes_or_no(repository: Path, name: str, expected: bool) -> N
     assert (
         rules.git_says(repository, "diff", "--no-index", "--quiet", "README.md", name) is expected
     )
+
+
+def test_files_are_listed_under_their_own_names(
+    repository: Path, git: Callable[..., str]
+) -> None:
+    for name in ODD:
+        (repository / name).write_text("int a;\n")
+    git(repository, "add", "--all")
+    assert rules.git_names(repository, "diff", "--cached", "--name-only") == sorted(ODD)
+
+
+def test_a_list_without_files_is_empty(repository: Path) -> None:
+    assert rules.git_names(repository, "diff", "--name-only") == []
+
+
+def test_each_changed_file_is_listed_with_what_became_of_it(
+    repository: Path, git: Callable[..., str]
+) -> None:
+    git(repository, "mv", "README.md", ODD[-1])
+    (repository / "src/main.cpp").write_text("int a;\n")
+    git(repository, "add", "src/main.cpp")
+    assert rules.git_states(repository, "--cached") == {
+        "README.md": "D", "src/main.cpp": "M", ODD[-1]: "A"
+    }
+
+
+def test_a_name_that_reads_as_a_pattern_stands_for_one_file(
+    repository: Path, git: Callable[..., str]
+) -> None:
+    name = "src/[ms]*.cpp"
+    (repository / name).write_text("int a;\n")
+    git(repository, "add", "--all")
+    assert rules.git_names(repository, "ls-files", "--", rules.literal(name)) == [name]
 
 
 @pytest.mark.parametrize("ask", [rules.git, rules.git_says])

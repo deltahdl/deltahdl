@@ -430,24 +430,22 @@ def read(calls: Sequence[GitCall], root: Path, written: Iterable[str]) -> Commit
 def worktree_entry(root: Path, path: str, base: str) -> citations.Entry:
     full = root / path
     content = full.read_text(errors="replace") if full.is_file() else None
-    known = rules.git_says(root, "ls-files", "--error-unmatch", "--", path)
+    known = rules.git_says(root, "ls-files", "--error-unmatch", "--", rules.literal(path))
     if content is not None and not known:
         diff = "".join("+" + line + "\n" for line in content.splitlines())
         return (path, content, set(range(1, content.count("\n") + 2)), diff)
-    diff = rules.git(root, "diff", "-U0", base, "--", path)
+    diff = rules.git(root, "diff", "-U0", base, "--", rules.literal(path))
     return (path, content, parse_added(diff), diff)
 
 
 def entries(root: Path, commit: Commit) -> list[citations.Entry]:
-    asked = ("--name-status", "-z", "--no-renames", "--diff-filter=u", commit.base)
-    listing = rules.git(root, "diff", "--cached", *asked).split("\0")
-    states = {path: state for state, path in itertools.batched(listing[:-1], 2)}
+    states = rules.git_states(root, "--cached", "--diff-filter=u", commit.base)
     found: list[citations.Entry] = []
     for path in sorted(states.keys() | commit.taken):
         if path in commit.taken:
             found.append(worktree_entry(root, path, commit.base))
             continue
         content = None if states[path] == "D" else rules.git(root, "show", f":{path}")
-        diff = rules.git(root, "diff", "-U0", "--cached", commit.base, "--", path)
+        diff = rules.git(root, "diff", "-U0", "--cached", commit.base, "--", rules.literal(path))
         found.append((path, content, parse_added(diff), diff))
     return found

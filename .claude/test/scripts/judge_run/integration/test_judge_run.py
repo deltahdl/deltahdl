@@ -110,6 +110,15 @@ def test_a_push_a_workflow_watches_is_not_clean_without_its_run(
 
 
 @pytest.mark.usefixtures("pushed")
+def test_a_workflow_watches_a_file_whose_name_git_quotes(
+    judge: Runner, github: GitHub, push: Push
+) -> None:
+    github()
+    sha = push({"src/na\u00efve.cpp": "int a;\n"})
+    assert judge(sha).verdict == ["VERDICT: NO RUN (deltahdl)"]
+
+
+@pytest.mark.usefixtures("pushed")
 def test_a_run_of_one_workflow_does_not_stand_for_another(
     judge: Runner,
     github: GitHub,
@@ -416,12 +425,13 @@ def test_a_gap_is_known_again_after_the_lines_around_it_changed(
     assert [(result.code, len(still_open(result))) for result in results] == [(1, 1), (1, 1)]
 
 
+@pytest.mark.parametrize("name", ["crate", "na\u00efve"])
 def test_a_gap_is_known_again_in_a_file_that_was_renamed(
-    next_push: Runner, repository: Path, git: Callable[..., str]
+    next_push: Runner, repository: Path, git: Callable[..., str], name: str
 ) -> None:
-    git(repository, "mv", "src/box.cpp", "src/crate.cpp")
-    said = IN_AREA.replace("box", "crate")
-    assert still_open(next_push(said=[said]))[0].endswith(" [src/crate.cpp]")
+    git(repository, "mv", "src/box.cpp", f"src/{name}.cpp")
+    said = IN_AREA.replace("box", name)
+    assert still_open(next_push(said=[said]))[0].endswith(f" [src/{name}.cpp]")
 
 
 def test_a_gap_whose_line_was_written_anew_is_charged_to_the_push_that_wrote_it(

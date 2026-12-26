@@ -334,11 +334,11 @@ def test_an_earlier_run_is_a_finished_one_of_an_ancestor(
 def test_the_files_of_a_push_are_counted_from_the_push_before_it(commands: SimpleNamespace) -> None:
     commands.answers = [
         done(out=f"{'c' * 40}\n{SHA}\n{OLDER}\n{'d' * 40}\n"),
-        done(out="a b.cpp\nc.md\n"),
+        done(out="a\nb.cpp\0c.md\0"),
     ]
     assert (
         (judge_run.pushed_files(SHA), commands.calls[1][-2:])
-        == (["a b.cpp", "c.md"], [OLDER, SHA])
+        == (["a\nb.cpp", "c.md"], [OLDER, SHA])
     )
 
 

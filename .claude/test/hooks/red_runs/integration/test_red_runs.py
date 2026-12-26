@@ -136,6 +136,37 @@ def test_the_files_of_a_fix_are_those_of_the_commits_that_name_it(
     assert red_runs.fixed_files(work, [name]) == files
 
 
+@pytest.mark.parametrize("name", ["src/na\u00efve.cpp", 'src/a"b.cpp'])
+def test_a_commit_of_a_file_whose_name_git_quotes_changes_deltahdl(
+    work: Path, git: Callable[..., str], name: str
+) -> None:
+    (work / name).write_text("int a;\n")
+    git(work, "add", "--all")
+    git(work, "commit", "--quiet", "--message", "Mend Suite.First")
+    changes = red_runs.changes_to_deltahdl(work, ["HEAD"]).values()
+    assert (list(changes), red_runs.fixed_files(work, ["Suite.First"])) == (
+        ["Mend Suite.First\n", "Change it\n"], {name}
+    )
+
+
+def test_each_commit_is_read_with_its_message_and_its_files(
+    work: Path, git: Callable[..., str]
+) -> None:
+    git(work, "commit", "--quiet", "--allow-empty", "--message", "Say more\n\nIn two parts")
+    git(work, "mv", "README.md", "a\nnote.md")
+    git(work, "commit", "--quiet", "--message", "Move it")
+    found = red_runs.commits(work, "origin/main..HEAD")
+    assert [(message, names) for _, message, names in found] == [
+        ("Move it\n", ["README.md", "a\nnote.md"]),
+        ("Say more\n\nIn two parts\n", []),
+        ("Change it\n", ["src/spare.cpp"]),
+    ]
+
+
+def test_no_commit_is_read_where_there_is_none(work: Path) -> None:
+    assert not list(red_runs.commits(work, "HEAD..HEAD"))
+
+
 def test_a_record_is_the_same_one_in_every_worktree(
     work: Path, git: Callable[..., str], tmp_path: Path
 ) -> None:

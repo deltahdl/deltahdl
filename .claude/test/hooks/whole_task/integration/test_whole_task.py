@@ -115,12 +115,25 @@ def test_a_push_is_held_wherever_it_stands_in_a_command(
 
 
 @pytest.mark.usefixtures("begun")
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("src/new.cpp", True),
+        ("src/na\u00efve.cpp", True),
+        ('src/a"b.cpp', True),
+        ("notes.txt", False),
+    ],
+)
 def test_no_change_of_the_task_stays_uncommitted(
-    mend: Callable[..., None], send: Callable[..., str], repository: Path
+    mend: Callable[..., None],
+    send: Callable[..., str],
+    repository: Path,
+    name: str,
+    expected: bool,
 ) -> None:
     mend("Mend it\n\nRefs #70")
-    (repository / "src/new.cpp").write_text("int fresh;\n")
-    assert "These changes of deltahdl are not committed: src/new.cpp." in send()
+    (repository / name).write_text("int fresh;\n")
+    assert (f"These changes of deltahdl are not committed: {name}." in send()) is expected
 
 
 @pytest.mark.usefixtures("begun")

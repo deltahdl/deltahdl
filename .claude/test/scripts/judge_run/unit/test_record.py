@@ -43,58 +43,19 @@ def fixture_held(
         diff: str = "",
     ) -> job_logs.Gap | None:
         git_prints(renames, diff)
-        monkeypatch.setattr(judge_run, "added_lines", lambda base, sha: ({}, {}))
+        monkeypatch.setattr(judge_run, "added_lines", lambda diff: ({}, {}))
         return judge_run.still_reported(judge_run.Push(NEW, OLD), gap, reports)
 
     return ask
 
 
-@pytest.mark.parametrize(
-    ("changes", "expected"),
-    [
-        ("", "src/a.cpp"),
-        ("M\tsrc/a.cpp\n", "src/a.cpp"),
-        ("D\tsrc/a.cpp\n", None),
-        ("R087\tsrc/a.cpp\tsrc/b.cpp\n", "src/b.cpp"),
-        ("D\tsrc/b.cpp\nR100\tsrc/c.cpp\tsrc/d.cpp\n", "src/a.cpp"),
-        ("R100\tsrc/c.cpp\tsrc/a.cpp\n", "src/a.cpp"),
-    ],
-)
-def test_a_file_is_followed_to_the_name_it_has_now(
-    git_prints: Callable[..., list[list[str]]], changes: str, expected: str | None
-) -> None:
-    git_prints(changes)
-    assert judge_run.moved_path("src/a.cpp", OLD, NEW) == expected
-
-
-@pytest.mark.parametrize(
-    ("number", "diff", "expected"),
-    [
-        (5, "", 5),
-        (5, "@@ -4,0 +5,2 @@\n+a\n+b\n", 7),
-        (5, "@@ -5,0 +6,2 @@\n+a\n+b\n", 5),
-        (5, "@@ -1,3 +0,0 @@\n-a\n-b\n-c\n", 2),
-        (5, "@@ -5 +5 @@\n-a\n+b\n", None),
-        (5, "@@ -4,2 +4 @@\n-a\n-b\n+c\n", None),
-        (5, "@@ -4 +4,3 @@\n-a\n+b\n+c\n+d\n", 7),
-        (5, "@@ -6 +6,9 @@\n-a\n+b\n", 5),
-        (5, "@@ -1 +1,2 @@\n-a\n+b\n+c\n@@ -3,2 +4,0 @@\n-d\n-e\n@@ -9 +8 @@\n-f\n+g\n", 4),
-    ],
-)
-def test_a_line_is_followed_to_the_number_it_has_now(
-    git_prints: Callable[..., list[list[str]]], number: int, diff: str, expected: int | None
-) -> None:
-    git_prints(diff=diff)
-    assert judge_run.moved_line(number, f"{OLD}:a", f"{NEW}:a") == expected
-
-
 def test_a_line_is_followed_through_the_two_versions_of_its_own_file(
     git_prints: Callable[..., list[list[str]]],
 ) -> None:
-    asked = git_prints("R090\tsrc/a.cpp\tsrc/b.cpp\n")
+    asked = git_prints("R090\0src/a.cpp\0src/b.cpp\0")
     judge_run.place_at(CHARGED, NEW)
     assert asked == [
-        ["diff", "--name-status", "--find-renames", OLD, NEW],
+        ["diff", "-z", "--name-status", "--find-renames", OLD, NEW],
         ["diff", "-U0", f"{OLD}:src/a.cpp", f"{NEW}:src/b.cpp"],
     ]
 
@@ -160,7 +121,7 @@ def test_a_gap_whose_line_moved_is_kept_where_it_stands_now(
 
 
 @pytest.mark.parametrize("gone", [
-    {"renames": "D\tsrc/a.cpp\n"}, {"diff": "@@ -2 +2 @@\n-  return a;\n+  return 1;\n"},
+    {"renames": "D\0src/a.cpp\0"}, {"diff": "@@ -2 +2 @@\n-  return a;\n+  return 1;\n"},
 ])
 def test_a_gap_whose_line_is_gone_is_not_held(
     held: Callable[..., job_logs.Gap | None], gone: dict[str, str]
@@ -187,7 +148,7 @@ def test_a_function_left_out_is_still_open_while_the_gate_names_it_in_its_file(
 
 @pytest.mark.parametrize(
     ("renames", "path"),
-    [("D\tsrc/a.cpp\n", None), ("R090\tsrc/a.cpp\tsrc/b.cpp\n", "src/b.cpp")],
+    [("D\0src/a.cpp\0", None), ("R090\0src/a.cpp\0src/b.cpp\0", "src/b.cpp")],
 )
 def test_a_function_left_out_is_followed_to_the_file_it_is_in_now(
     held: Callable[..., job_logs.Gap | None], renames: str, path: str | None

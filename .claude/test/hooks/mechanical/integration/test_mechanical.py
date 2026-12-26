@@ -51,6 +51,14 @@ def test_a_mechanical_commit_is_explained(
             "src/notes.txt: the commit adds the file, which is not a mechanical change",
         ),
         (
+            {"src/na\u00efve.cpp": "int a;\n"},
+            "src/na\u00efve.cpp: the commit adds the file, which is not a mechanical change",
+        ),
+        (
+            {'src/a"b.cpp': "int a;\n"},
+            'src/a"b.cpp: the commit adds the file, which is not a mechanical change',
+        ),
+        (
             {"src/spare.cpp": None},
             "src/spare.cpp: the commit deletes the file, but a file it keeps still names spare.cpp",
         ),

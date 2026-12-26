@@ -3,6 +3,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 import autopilot
+import commit_files
 import guard_bash
 import guard_task
 import red_runs
@@ -76,11 +77,11 @@ def lacking(
         for commit, message in (changes | red_runs.changes_to_deltahdl(root, ["HEAD"])).items()
     }
     named = {number for commit in changes for number in refs[commit]}
-    status = ("status", "--porcelain", "--untracked-files=all", "--", *red_runs.HELD)
+    loose = commit_files.status_paths(root, ".")
     found = {
         UNNAMED: [f"#{number}" for number in needed if number not in named],
         UNTESTED: untested(root, tips, needed),
-        LOOSE: [line[3:] for line in rules.git(root, *status).splitlines()],
+        LOOSE: sorted(path for path in loose if path.startswith(red_runs.HELD)),
         BEHIND: [
             commit
             for commit, numbers in refs.items()

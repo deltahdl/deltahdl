@@ -40,8 +40,8 @@ diff --git a/b.h b/b.h
 def fixture_diffed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> Callable[..., judge_run.Push]:
-    def push(diff: str = DIFF) -> judge_run.Push:
-        monkeypatch.setattr(judge_run, "run", lambda arguments: diff)
+    def push() -> judge_run.Push:
+        monkeypatch.setattr(judge_run, "run", lambda arguments: DIFF)
         return judge_run.Push(SHA, "base")
 
     return push
@@ -83,16 +83,6 @@ def test_the_text_a_push_added_is_read_from_its_diff(
     diffed: Callable[..., judge_run.Push],
 ) -> None:
     assert diffed().text == {"src/a.cpp": ["new", "more", "seven"], "b.h": ["int Added(int a);"]}
-
-
-def test_a_place_in_a_diff_that_cannot_be_read_raises(
-    diffed: Callable[..., judge_run.Push],
-) -> None:
-    with pytest.raises(
-        RuntimeError,
-        match="^git diff printed '@@ somewhere @@', a place judge_run.py does not read$",
-    ):
-        diffed("+++ b/a.cpp\n@@ somewhere @@\n")
 
 
 @pytest.mark.parametrize(

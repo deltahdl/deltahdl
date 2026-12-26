@@ -11,8 +11,10 @@ import pytest
 
 import local_build
 
+NAIVE = "src/na\u00efve.cpp"
 SOURCES = {
     "src/a.cpp": '#include "a.h"\n#include "z.h"\n',
+    NAIVE: "int N();\n",
     "src/z.cpp": "",
     "src/z.h": "int Z();\n",
     "src/a.h": "#include <span>\n",
@@ -39,7 +41,7 @@ SOURCES = {
     "test/a.sv": "module m; endmodule\n",
     "README.md": "A repository.\n",
 }
-UNITS = ("src/a.cpp", "lib/cpp/c.cpp", "test/src/unit/test_a.cpp", "src/z.cpp")
+UNITS = ("src/a.cpp", "lib/cpp/c.cpp", "test/src/unit/test_a.cpp", "src/z.cpp", NAIVE)
 pytestmark = pytest.mark.usefixtures("tools")
 GOOGLETEST = "https://github.com/google/googletest/archive/refs/tags/v1.17.0.tar.gz"
 
@@ -170,11 +172,14 @@ def test_the_files_of_a_stage_are_laid_over_the_paths_of_their_names(
 ) -> None:
     stage = tmp_path / "stage"
     stage.mkdir()
-    for name in ("a.h", "c.h"):
-        (stage / name).write_text(f"int {name[0]};\n")
+    paths = ("src/a.h", "lib/cpp/x/c.h", NAIVE)
+    for path in paths:
+        (stage / Path(path).name).write_text(f"int {Path(path).name[0]};\n")
     last = local("sync", "--stage", str(stage))[-1]
-    laid = [(local_build.TREE / path).read_text() for path in ("src/a.h", "lib/cpp/x/c.h")]
-    assert (laid, last.endswith("with 2 file(s) laid over it")) == (["int a;\n", "int c;\n"], True)
+    laid = [(local_build.TREE / path).read_text() for path in paths]
+    assert (laid, last.endswith("with 3 file(s) laid over it")) == (
+        ["int a;\n", "int c;\n", "int n;\n"], True
+    )
 
 
 @pytest.mark.parametrize(("name", "message"), [
@@ -423,20 +428,21 @@ def test_the_help_lists_every_command(
 def test_the_files_changed_since_a_commit_are_linted(
     synced: Path, local: Callable[..., list[str]], tidied: Callable[[], dict[str, list[str]]]
 ) -> None:
-    (synced / "src/a.cpp").write_text("int changed;\n")
-    (synced / "README.md").write_text("Changed.\n")
+    for name in ("src/a.cpp", NAIVE, "README.md"):
+        (synced / name).write_text("int changed;\n")
     (synced / "src/b.h").unlink()
     local("tidy")
-    assert tidied() == {"src.yml": ["src/a\\.cpp$"]}
+    assert tidied() == {"src.yml": ["src/a\\.cpp$", "src/na\u00efve\\.cpp$"]}
 
 
 @pytest.mark.usefixtures("linted")
+@pytest.mark.parametrize("name", ["src/new.h", "src/n\u00e9w.h"])
 def test_a_file_git_does_not_know_yet_is_linted_as_well(
-    synced: Path, local: Callable[..., list[str]]
+    synced: Path, local: Callable[..., list[str]], name: str
 ) -> None:
-    (synced / "src/new.h").write_text("")
-    (synced / "test/src/unit/test_a.cpp").write_text('#include "new.h"\n')
-    assert "src/new.h is linted through test/src/unit/test_a.cpp" in local("tidy")
+    (synced / name).write_text("")
+    (synced / "test/src/unit/test_a.cpp").write_text(f'#include "{Path(name).name}"\n')
+    assert f"{name} is linted through test/src/unit/test_a.cpp" in local("tidy")
 
 
 @pytest.mark.usefixtures("linted")

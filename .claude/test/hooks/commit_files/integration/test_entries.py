@@ -8,6 +8,8 @@ import commit_files
 MAIN = "src/main.cpp"
 SPARE = "src/spare.cpp"
 NEW = "src/new.cpp"
+NEAR = "src/a1.cpp"
+PATTERN = "src/a[1].cpp"
 
 
 @pytest.fixture(name="contents")
@@ -46,6 +48,43 @@ def test_a_name_that_git_quotes_is_listed_as_it_is(
     (repository / 'src/a"b.cpp').write_text("int a;\n")
     git(repository, "add", "--all")
     assert contents() == {'src/a"b.cpp': "int a;\n"}
+
+
+@pytest.fixture(name="gained")
+def fixture_gained(repository: Path) -> Callable[..., dict[str, set[int]]]:
+    def read(*taken: str) -> dict[str, set[int]]:
+        commit = commit_files.Commit("HEAD", set(taken), [], False)
+        return {path: added for path, _, added, _ in commit_files.entries(repository, commit)}
+
+    return read
+
+
+@pytest.fixture()
+def side_by_side(repository: Path, git: Callable[..., str]) -> None:
+    for text in ("int a;\n", "int a;\nint b;\n"):
+        (repository / PATTERN).write_text(text)
+        (repository / NEAR).write_text(text * 2)
+        git(repository, "add", "--all")
+        if text == "int a;\n":
+            git(repository, "commit", "--quiet", "--message", "Start them")
+
+
+@pytest.mark.usefixtures("side_by_side")
+@pytest.mark.parametrize("taken", [(), (PATTERN,), (NEAR, PATTERN)])
+def test_a_name_that_reads_as_a_pattern_is_not_taken_for_another_file(
+    gained: Callable[..., dict[str, set[int]]], taken: tuple[str, ...]
+) -> None:
+    assert gained(*taken) == {NEAR: {2, 4}, PATTERN: {2}}
+
+
+def test_a_new_file_whose_name_reads_as_a_pattern_is_all_new(
+    gained: Callable[..., dict[str, set[int]]], repository: Path, git: Callable[..., str]
+) -> None:
+    (repository / NEAR).write_text("int a;\n")
+    git(repository, "add", "--all")
+    git(repository, "commit", "--quiet", "--message", "Start it")
+    (repository / PATTERN).write_text("int b;\n")
+    assert gained(PATTERN) == {PATTERN: {1, 2}}
 
 
 def test_a_file_left_unmerged_is_not_listed(
@@ -97,7 +136,6 @@ def test_a_file_the_commit_takes_in_is_read_as_it_stands(
     ],
 )
 def test_the_lines_a_file_gains_are_listed(
-    repository: Path, taken: set[str], expected: dict[str, set[int]]
+    gained: Callable[..., dict[str, set[int]]], taken: set[str], expected: dict[str, set[int]]
 ) -> None:
-    found = commit_files.entries(repository, commit_files.Commit("HEAD", taken, [], False))
-    assert {path: added for path, _, added, _ in found} == expected
+    assert gained(*taken) == expected

@@ -13,6 +13,7 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from git_diffs import added_lines, moved_line, moved_path
 from job_logs import Failure, Gap, Job, Report, as_ended, bare_name, failure_details
 from job_logs import found_failures, function_name, kind, reports_in
 from workflow_triggers import Filters, push_filter, watched
@@ -44,7 +45,6 @@ SCRIPT_TEST_PREFIX = "test-"
 SCRIPT_DECIDER = "determine-which-script-tests-to-run"
 SCRIPT_VERDICT = re.compile(r"^([a-z0-9-]+)=(untested|passed)$")
 STAMP = re.compile(r"^\S+Z ")
-HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 RECORD = "judge_run.json"
 LOCK = "judge_run.lock"
 SUPERSEDED = 3
@@ -150,13 +150,13 @@ def pushed_files(sha: str) -> list[str]:
             " changed are unknown"
         )
     return run(
-        ["git", "diff", "--name-only", "--no-renames", pushed[position + 1], sha]
-    ).splitlines()
+        ["git", "diff", "-z", "--name-only", "--no-renames", pushed[position + 1], sha]
+    ).split("\0")[:-1]
 
 
 def workflows(sha: str) -> dict[str, Filters | None]:
     found: dict[str, Filters | None] = {}
-    for name in run(["git", "ls-tree", "--name-only", f"{sha}:{WORKFLOWS}"]).split():
+    for name in run(["git", "ls-tree", "-z", "--name-only", f"{sha}:{WORKFLOWS}"]).split("\0"):
         if not name.endswith((".yml", ".yaml")):
             continue
         path = f"{WORKFLOWS}/{name}"
@@ -260,37 +260,10 @@ def coverage_base(slug: str, sha: str, earlier: Iterable[Run]) -> str:
     return f"{sha}~1"
 
 
-def hunk(line: str) -> tuple[int, int, int, int]:
-    found = HUNK.match(line)
-    if found is None:
-        raise RuntimeError(f"git diff printed {line!r}, a place judge_run.py does not read")
-    old, lost, new, gained = found.groups()
-    return int(old), int(lost or "1"), int(new), int(gained or "1")
-
-
-def added_lines(base: str, sha: str) -> tuple[dict[str, set[int]], dict[str, list[str]]]:
-    diff = run(["git", "diff", "-U0", base, sha])
-    added: dict[str, set[int]] = {}
-    text: dict[str, list[str]] = {}
-    path = None
-    for line in diff.splitlines():
-        if line.startswith("+++ "):
-            path = line[6:] if line.startswith("+++ b/") else None
-            if path:
-                added.setdefault(path, set())
-                text.setdefault(path, [])
-        elif path and line.startswith("@@"):
-            _, _, start, count = hunk(line)
-            added[path].update(range(start, start + count))
-        elif path and line.startswith("+"):
-            text[path].append(line[1:])
-    return added, text
-
-
 class Push:
     def __init__(self, sha: str, base: str) -> None:
         self.sha = sha
-        self.added, self.text = added_lines(base, sha)
+        self.added, self.text = added_lines(run(["git", "diff", "-U0", base, sha]))
 
     def adds_function(self, name: str, path: str) -> bool:
         pattern = re.compile(rf"\b{re.escape(name)}\s*\(")
@@ -315,37 +288,17 @@ def new_gaps(push: Push, gate: str, reports: Iterable[Report]) -> list[Gap]:
     ]
 
 
-def moved_path(path: str, older: str, newer: str) -> str | None:
-    for line in run(
-        ["git", "diff", "--name-status", "--find-renames", older, newer]
-    ).splitlines():
-        status, old, *new = line.split("\t")
-        if old == path:
-            return None if status == "D" else [path, *new][-1]
-    return path
-
-
-def moved_line(number: int, older: str, newer: str) -> int | None:
-    shift = 0
-    for line in run(["git", "diff", "-U0", older, newer]).splitlines():
-        if not line.startswith("@@"):
-            continue
-        start, lost, _, gained = hunk(line)
-        if number < start + max(lost, 1):
-            return None if lost and number >= start else number + shift
-        shift += gained - lost
-    return number + shift
-
-
 def place_at(gap: Gap, sha: str) -> tuple[str | None, int | None] | None:
     if gap.path is None:
         return None, None
-    path = moved_path(gap.path, gap.sha, sha)
+    asked = ["git", "diff", "-z", "--name-status", "--find-renames", gap.sha, sha]
+    path = moved_path(gap.path, run(asked))
     if path is None:
         return None
     if gap.line is None:
         return path, None
-    line = moved_line(gap.line, f"{gap.sha}:{gap.path}", f"{sha}:{path}")
+    asked = ["git", "diff", "-U0", f"{gap.sha}:{gap.path}", f"{sha}:{path}"]
+    line = moved_line(gap.line, run(asked))
     return (path, line) if line else None
 
 

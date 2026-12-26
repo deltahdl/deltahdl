@@ -680,14 +680,26 @@ def test_a_formatter_that_is_missing_refuses_the_commit(
     assert "clang-format is not on the PATH" in commit({MAIN: "int main() { return 1; }\n"})
 
 
+@pytest.mark.parametrize("name", ["scripts/tool.py", "scripts/na\u00efve.py", 'scripts/a"b.py'])
 def test_a_push_checks_every_commit_it_carries(
-    committed: Callable[[str, str, str], None], reasons: Callable[..., str]
+    committed: Callable[[str, str, str], None], reasons: Callable[..., str], name: str
 ) -> None:
-    committed("scripts/tool.py", "VALUE = 2  # why\n", "Fixes #12")
+    committed(name, "VALUE = 2  # why\n", "Fixes #12")
     assert [
         part in reasons("git push")
-        for part in ("closes issue #12 by keyword", "scripts/tool.py: the change adds comments")
+        for part in ("closes issue #12 by keyword", f"{name}: the change adds comments")
     ] == [True, True]
+
+
+def test_a_pushed_file_whose_name_reads_as_a_pattern_is_not_taken_for_another(
+    committed: Callable[[str, str, str], None], reasons: Callable[..., str], repository: Path,
+    git: Callable[..., str],
+) -> None:
+    committed("scripts/a[1].py", "VALUE = 1  # old\n", "Start it")
+    git(repository, "push", "--quiet", "origin", "main")
+    committed("scripts/a[1].py", "VALUE = 1  # old\nMORE = 2\n", "Say more")
+    committed("scripts/a1.py", "VALUE = 3\n", "Say more")
+    assert reasons("git push") == ""
 
 
 @pytest.mark.parametrize("form", FORMS)

@@ -106,9 +106,13 @@ def git(*args: str, cwd: Path = REPO) -> str:
     ).stdout
 
 
+def listed(printed: str) -> list[str]:
+    return printed.split("\0")[:-1]
+
+
 def tracked_by_name(rev: str) -> dict[str, list[str]]:
     names: dict[str, list[str]] = {}
-    for path in git("ls-tree", "-r", "--name-only", rev).splitlines():
+    for path in listed(git("ls-tree", "-r", "-z", "--name-only", rev)):
         names.setdefault(Path(path).name, []).append(path)
     return names
 
@@ -446,8 +450,8 @@ def configure_lint() -> None:
 
 def changed_paths(since: str) -> list[str]:
     rev = git("rev-parse", since).strip()
-    changed = git("diff", "--name-only", rev, cwd=TREE).splitlines()
-    changed += git("ls-files", "--others", "--exclude-standard", cwd=TREE).splitlines()
+    changed = listed(git("diff", "-z", "--name-only", rev, cwd=TREE))
+    changed += listed(git("ls-files", "-z", "--others", "--exclude-standard", cwd=TREE))
     return sorted({path for path in changed if path.startswith(LINTED) and (TREE / path).is_file()})
 
 

@@ -307,6 +307,19 @@ def git_says(root: Path, *args: str) -> bool:
     return run_git(root, args, (0, 1)).returncode == 0
 
 
+def git_names(root: Path, asked: str, *args: str) -> list[str]:
+    return git(root, asked, "-z", *args).split("\0")[:-1]
+
+
+def git_states(root: Path, *args: str) -> dict[str, str]:
+    fields = git_names(root, "diff", "--name-status", "--no-renames", *args)
+    return dict(zip(fields[1::2], fields[::2]))
+
+
+def literal(path: str) -> str:
+    return f":(literal){path}"
+
+
 def read_input() -> Event:
     data: Event = json.load(sys.stdin)
     return data

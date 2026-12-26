@@ -445,10 +445,11 @@ def test_a_commit_outside_deltahdl_goes_out_first_while_a_run_is_watched_too(
 
 
 @pytest.mark.usefixtures("begun")
+@pytest.mark.parametrize("name", [MAIN, "src/na\u00efve.cpp", 'src/a"b.cpp'])
 def test_a_commit_of_deltahdl_is_no_work_outside_it(
-    ask: Callable[..., str], commit: Callable[..., None]
+    ask: Callable[..., str], commit: Callable[..., None], name: str
 ) -> None:
-    commit(MAIN, "Change it")
+    commit(name, "Change it")
     assert ask("Bash", MINE) == ""
 
 

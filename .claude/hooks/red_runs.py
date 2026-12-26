@@ -180,18 +180,22 @@ def cut(lines: list[str], path: Path) -> list[str]:
     return lines[:SHOWN_NAMES] + left
 
 
+def commits(root: Path, span: str) -> Iterator[tuple[str, str, list[str]]]:
+    asked = ("--format=//%h%x00%B", "--name-only", "--no-renames", span)
+    log = rules.git(root, "log", "-z", *asked).removesuffix("\0")
+    for entry in f"\0{log}".split("\0//")[1:]:
+        commit, _, rest = entry.partition("\0")
+        message, _, names = rest.partition("\0\n")
+        yield commit, message, names.split("\0") if names else []
+
+
 def changes_to_deltahdl(root: Path, sent: Iterable[str]) -> dict[str, str]:
-    found = {}
-    for tip in sent:
-        shown = "--format=%x1e%h%x1f%B%x1f"
-        log = rules.git(
-            root, "log", shown, "--name-only", "--no-renames", f"origin/{MAIN}..{tip}"
-        )
-        for entry in log.split("\x1e")[1:]:
-            commit, message, names = entry.split("\x1f")
-            if any(name.startswith(HELD) for name in names.splitlines()):
-                found[commit] = message
-    return found
+    return {
+        commit: message
+        for tip in sent
+        for commit, message, names in commits(root, f"origin/{MAIN}..{tip}")
+        if any(name.startswith(HELD) for name in names)
+    }
 
 
 def unread(path: Path, error: Unreadable) -> list[str]:
@@ -280,13 +284,13 @@ def stray_commits(changes: dict[str, str], held: list[Failure]) -> list[str]:
 
 def fixed_files(root: Path, names: Iterable[str]) -> set[str]:
     listed = list(names)
-    fixes = [
-        commit
-        for commit, message in changes_to_deltahdl(root, ["HEAD"]).items()
-        if any(named(message, name) for name in listed)
-    ]
-    shown = ("show", "--name-only", "--no-renames", "--format=")
-    return {name for commit in fixes for name in rules.git(root, *shown, commit).splitlines()}
+    return {
+        path
+        for _, message, paths in commits(root, f"origin/{MAIN}..HEAD")
+        if any(path.startswith(HELD) for path in paths)
+        and any(named(message, name) for name in listed)
+        for path in paths
+    }
 
 
 def told_short(names: list[str]) -> str:

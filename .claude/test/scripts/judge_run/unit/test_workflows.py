@@ -19,7 +19,7 @@ def fixture_tree(monkeypatch: pytest.MonkeyPatch) -> Callable[..., dict[str, lis
             f"{SHA}:.github/workflows/{name.replace('_', '.')}": text
             for name, text in workflows.items()
         }
-        listing = "\n".join(name.replace("_", ".") for name in workflows)
+        listing = "".join(f"{name.replace('_', '.')}\0" for name in workflows)
         monkeypatch.setattr(judge_run, "pushed_files", lambda sha: files)
         monkeypatch.setattr(
             judge_run,
@@ -58,8 +58,12 @@ def test_every_workflow_that_watches_the_push_is_expected(
     tree: Callable[..., dict[str, list[str]]],
 ) -> None:
     assert tree(
-        ["c.md"], a_yml=NAMED, b_yaml=NAMED.replace("a name", "another"), c_bak="parked"
-    ) == {"a name": ["c.md"], "another": ["c.md"]}
+        ["c.md"],
+        a_yml=NAMED,
+        b_yaml=NAMED.replace("a name", "another"),
+        c_bak="parked",
+        **{"d e_yml": NAMED.replace("a name", "a third")},
+    ) == {"a name": ["c.md"], "another": ["c.md"], "a third": ["c.md"]}
 
 
 def test_a_workflow_the_judge_cannot_read_is_named(

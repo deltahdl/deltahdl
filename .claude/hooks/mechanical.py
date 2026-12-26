@@ -712,7 +712,7 @@ def build_line_problems(
 
 
 def staged_problems(root: Path, base: str) -> list[str]:
-    status = rules.git(root, "diff", "--cached", "--name-status", "--no-renames", base)
+    states = rules.git_states(root, "--cached", base)
 
     def named_in(name: str, *pathspecs: str) -> bool:
         return rules.git_says(
@@ -722,10 +722,9 @@ def staged_problems(root: Path, base: str) -> list[str]:
     def referenced(name: str) -> bool:
         return named_in(name)
 
-    entries = [line.partition("\t") for line in status.splitlines()]
-    deleted = {path for state, _, path in entries if state == "D"}
+    deleted = {path for path, state in states.items() if state == "D"}
     found: list[str] = []
-    for state, _, path in entries:
+    for path, state in states.items():
         if not path.startswith(citations.CHANGE_SCOPE):
             continue
         if state == "D" and path.endswith(CPP_SUFFIXES):

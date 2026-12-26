@@ -242,8 +242,8 @@ def push_entries(root: Path) -> tuple[list[citations.Entry], list[list[str]]]:
     base = "@{u}" if rules.git_says(root, "rev-parse", "--verify", "-q", "@{u}") else "origin/main"
     span = f"{base}..HEAD"
     entries: list[citations.Entry] = []
-    for path in rules.git(root, "diff", "--name-only", "--diff-filter=ACMR", span).splitlines():
-        diff = rules.git(root, "diff", "-U0", span, "--", path)
+    for path in rules.git_names(root, "diff", "--name-only", "--diff-filter=ACMR", span):
+        diff = rules.git(root, "diff", "-U0", span, "--", rules.literal(path))
         content, added = rules.git(root, "show", f"HEAD:{path}"), commit_files.parse_added(diff)
         entries.append((path, content, added, diff))
     log = rules.git(root, "log", "--format=%h%x00%B%x1e", span)
