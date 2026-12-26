@@ -333,8 +333,14 @@ class StdPrototypeWalk : public ScopedWalk {
     const std::optional<StdReceiver> kReceiver = ReceiverOf(held, "new");
     if (!kReceiver || kReceiver->derived != nullptr) return;
     const StdPackageMember kMember = kReceiver->member;
+    if (!StdClassHasConstructor(kMember)) {
+      diag_.ErrorOnce(init.range.start,
+                      std::format("cannot construct a {} object with 'new'",
+                                  StdPackageMemberName(kMember)),
+                      Subclause("9.7"));
+      return;
+    }
     const StdMethodPrototype* constructor = StdMethodNamed(kMember, "new");
-    if (constructor == nullptr) return;
     const CheckedMethod kMethod{
         .prototype = *constructor,
         .what = std::format("constructor of class '{}'",

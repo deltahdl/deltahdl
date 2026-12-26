@@ -216,7 +216,7 @@ TEST(FineGrainProcessControlElaboration, ProcessNewInAClassMethodError) {
 }
 
 TEST(FineGrainProcessControlElaboration,
-     DISABLED_ProcessNewInAClassPropertyInitializerError) {
+     ProcessNewInAClassPropertyInitializerError) {
   ElabFixture f;
   EXPECT_FALSE(
       ElabOk("class C;\n"
@@ -271,6 +271,69 @@ TEST(FineGrainProcessControlElaboration, AwaitCalledFromAFunctionError) {
                             "function cannot enable a task", 3, "13.4"));
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(),
                              "function cannot enable a task", 6, "13.4"));
+}
+
+TEST(FineGrainProcessControlElaboration, ProcessNewThroughATypeParameterError) {
+  const char* const kMessage = "cannot construct a process object with 'new'";
+  ElabFixture f;
+  EXPECT_FALSE(
+      ElabOk("module m #(type T = int);\n"
+             "  T p = new;\n"
+             "  initial p = new;\n"
+             "endmodule\n"
+             "class H #(type T = process);\n"
+             "  T p = new;\n"
+             "endclass\n"
+             "module top;\n"
+             "  m #(process) i ();\n"
+             "  H h;\n"
+             "  localparam type L = process;\n"
+             "  L l = new;\n"
+             "endmodule\n",
+             f));
+  for (const int kLine : {2, 3, 6, 12}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kMessage, kLine, "9.7"))
+        << kLine;
+  }
+  ElabFixture held;
+  EXPECT_TRUE(
+      ElabOk("module m #(type T = int);\n"
+             "  T p;\n"
+             "  initial p = T::self();\n"
+             "endmodule\n"
+             "module top;\n"
+             "  m #(process) i ();\n"
+             "endmodule\n",
+             held));
+}
+TEST(FineGrainProcessControlElaboration, ProcessNewOutsideAModuleError) {
+  ElabFixture f;
+  EXPECT_FALSE(
+      ElabOk("process u = new;\n"
+             "process us[] = new [2];\n"
+             "package pk;\n"
+             "  process p = new;\n"
+             "  process ps[] = new [2];\n"
+             "endpackage\n"
+             "interface ifc;\n"
+             "  process i = new;\n"
+             "  process is[] = new [2];\n"
+             "endinterface\n"
+             "module m;\n"
+             "  ifc x ();\n"
+             "  process d = process::new;\n"
+             "  initial d = process::new;\n"
+             "endmodule\n",
+             f));
+  const char* const kMessage = "cannot construct a process object with 'new'";
+  for (const int kLine : {1, 4, 8, 13, 14}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kMessage, kLine, "9.7"))
+        << kLine;
+  }
+  for (const int kLine : {2, 5, 9}) {
+    EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kMessage, kLine, "9.7"))
+        << kLine;
+  }
 }
 
 }  // namespace

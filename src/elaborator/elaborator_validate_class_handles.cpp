@@ -16,7 +16,6 @@
 #include "elaborator/elaborator_validate_classes.h"
 #include "elaborator/elaborator_validate_classes_internal.h"
 #include "elaborator/elaborator_validate_internal.h"
-#include "elaborator/std_package.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/type_spelled_by.h"
 #include "lexer/token.h"
@@ -482,14 +481,6 @@ static void CheckConstruction(std::string_view type, const Expr* init,
   if (!IsBareNewCall(init)) {
     ReportUnconstructibleClass(TypedConstructorScopeType(init), loc, unit,
                                diag);
-    return;
-  }
-  const std::optional<StdPackageMember> kStd = StdPackageMemberNamed(type);
-  if (kStd && !StdClassPrototype(*kStd).empty() &&
-      !StdClassHasConstructor(*kStd)) {
-    diag.Error(loc,
-               std::format("cannot construct a {} object with 'new'", type),
-               Subclause("9.7"));
     return;
   }
   ReportUnconstructibleClass(type, loc, unit, diag);
