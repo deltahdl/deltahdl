@@ -433,6 +433,9 @@ def test_a_source_file_is_deleted_under_a_declared_clause(
         ("f () { git commit -m a; }; git rm README.md; f", True),
         ("bash <<'EOF'\nfor i in 1 2; do git commit -m a; git rm README.md; done\nEOF", True),
         ("git commit -m 'for a'; cat > a <<'EOF'\nfor i in 1; do ls; done\nEOF\ngit rm b", False),
+        ("for i in 1 2; do bash -c 'git commit -m a; git rm README.md'; done", True),
+        ("f() { bash -c 'git commit -m a'; }; git rm README.md; f", True),
+        ("bash -c 'git commit -m a; git rm README.md'; for i in 1 2; do ls; done", False),
         ("for i in 1 2; do git commit -m a; git status; done", False),
     ],
 )

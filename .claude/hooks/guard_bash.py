@@ -873,7 +873,7 @@ def git_calls_in(
         if at is shell and at.operator not in shell_looks.PIPES:
             piped = []
         if readings:
-            piped += [each for texts in at.stdin_texts() for each in texts or ()]
+            piped += [each for given in at.stdin_texts() for each in given or ()]
         for runner, words in runs(readings, at, {"git"}):
             yield from git_call(by or runner, words, at, texts)
         for runner, words in runs(readings, at, SHELLS):
@@ -901,7 +901,8 @@ def read_commit(data: rules.Event, command: str, root: Path) -> commit_files.Com
         raise commit_files.Unread(f"where the words of this command end, as {broken}")
     cwd = Path(data.get("cwd") or root)
     calls = list(git_calls(command, cwd, root))
-    run_again = any(REPEATS.search(outside_heredocs(call.texts[-1])) for call in calls)
+    texts = {text for call in calls for text in call.texts}
+    run_again = any(REPEATS.search(outside_heredocs(text)) for text in texts)
     order = [*calls, *calls] if run_again else calls
     return commit_files.read(order, root, written_scope_paths(command, cwd, root))
 
