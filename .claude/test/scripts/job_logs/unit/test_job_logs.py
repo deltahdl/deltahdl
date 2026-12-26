@@ -10,6 +10,8 @@ GAP_IN_COUNT = "##[error]line 7 of delta::Count(int) is reached by no unit test"
 EXITED = "##[error]Process completed with exit code 1."
 DEAD_ALIAS = "src/a.h:3:5: type alias p_t is reached from no root"
 DEAD_MEMBER = "src/a.h:9:2: data member S::m is reached from no root"
+SPLIT_CHECK = "lint-scan${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}"
+SPLITS = ("lint-shard-1", "lint-scan-shard-2", "lint-report")
 
 
 def gtest(name: str, ending: str, lines: Iterable[str] = ()) -> list[str]:
@@ -313,3 +315,47 @@ def test_what_a_gate_says_is_compared_without_its_line_and_function(
     said: str, expected: str
 ) -> None:
     assert job_logs.kind(job_logs.Report(said, "Added()", 7)) == expected
+
+
+@pytest.mark.parametrize(
+    ("listed", "job", "expected"),
+    [
+        ("build", "build", True),
+        ("build", "build (3)", True),
+        ("build (1)", "build (3)", False),
+        ("build", "build-tests", False),
+        ("test-${{ matrix.script }}", "test-lrm", True),
+        ("test-${{ matrix.script }}", "lint", False),
+        ("${{ matrix.a }}-${{ matrix.b }}-run", "x-y-run", True),
+        ("a.b", "aXb", False),
+        (SPLIT_CHECK, "lint-scan", True),
+        (SPLIT_CHECK, "lint-scan-shard-07", True),
+        (SPLIT_CHECK, "lint-report", False),
+    ],
+)
+def test_a_skipped_matrix_job_stands_for_each_job_it_would_have_been(
+    listed: str, job: str, expected: bool
+) -> None:
+    assert job_logs.may_stand_for(listed, job) is expected
+
+
+@pytest.mark.parametrize(
+    ("skipped", "endings", "expected"),
+    [
+        ("lint-shard-07", {"lint": "success"}, "lint"),
+        ("lint-scan-shard-07", {"lint": "success"}, "lint"),
+        ("lint-report", {"lint": "success"}, "lint"),
+        ("lint-shard-07", {"lint": "failure"}, None),
+        ("lint-shard-07", {"lint": None}, None),
+        ("lint-shard-07", {}, None),
+        ("lint", dict.fromkeys(SPLITS, "success"), "the jobs it was split into"),
+        ("lint", {**dict.fromkeys(SPLITS, "success"), "lint-report": "failure"}, None),
+        ("lint", {**dict.fromkeys(SPLITS, "success"), "lint-report": None}, None),
+        ("lint", {"lint-tests-shard-1": "success"}, None),
+        ("lint", {"lint": "success"}, None),
+    ],
+)
+def test_a_skipped_job_names_what_did_its_work_once_all_of_that_passed(
+    skipped: str, endings: dict[str, str | None], expected: str | None
+) -> None:
+    assert job_logs.stand_in(skipped, endings) == expected

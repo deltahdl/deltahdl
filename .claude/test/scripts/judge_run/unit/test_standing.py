@@ -76,25 +76,6 @@ def test_a_job_of_the_same_name_in_another_workflow_settles_nothing(
     assert left(failure("pylint", "claude_hooks"), jobs=[("pylint", "success")]) == ["pylint"]
 
 
-@pytest.mark.parametrize(
-    ("listed", "job", "expected"),
-    [
-        ("build", "build", True),
-        ("build", "build (3)", True),
-        ("build (1)", "build (3)", False),
-        ("build", "build-tests", False),
-        ("test-${{ matrix.script }}", "test-lrm", True),
-        ("test-${{ matrix.script }}", "lint", False),
-        ("${{ matrix.a }}-${{ matrix.b }}-run", "x-y-run", True),
-        ("a.b", "aXb", False),
-    ],
-)
-def test_a_skipped_matrix_job_stands_for_each_job_it_would_have_been(
-    listed: str, job: str, expected: bool
-) -> None:
-    assert job_logs.may_stand_for(listed, job) is expected
-
-
 def test_a_job_of_a_matrix_that_was_skipped_whole_is_held(left: Callable[..., list[str]]) -> None:
     assert left(failure("test-lrm"), jobs=[("test-${{ matrix.script }}", "skipped")]) == [
         "test-lrm"
