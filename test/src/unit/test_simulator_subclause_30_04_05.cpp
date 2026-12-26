@@ -137,13 +137,15 @@ TEST(FullAndParallelConnectionRun, SelectsAreJoinedByTheirPlaceInTheSelect) {
 }
 
 TEST(FullAndParallelConnectionRun, APathToOneBitDelaysThatBitAlone) {
-  for (const std::string kJoin : {" => ", " *> "}) {
-    EXPECT_EQ(ConnectionRun({"(input [1:0] a, output [1:0] y)", "assign y = a;",
-                             "(a[0]" + kJoin + "y[0]) = 2;\n    (a[1]" + kJoin +
-                                 "y[1]) = 7;",
-                             "logic [1:0] a; wire [1:0] y;", ".a(a), .y(y)",
-                             "a = 0; #20 a = 3; #20 a = 1; #20 a = 2;"}),
-              "t=22 y=01\nt=27 y=11\nt=47 y=01\nt=62 y=00\nt=67 y=10\n");
+  for (const char* const kPaths :
+       {"(a[0] => y[0]) = 2;\n    (a[1] => y[1]) = 7;",
+        "(a[0] *> y[0]) = 2;\n    (a[1] *> y[1]) = 7;"}) {
+    EXPECT_EQ(
+        ConnectionRun({"(input [1:0] a, output [1:0] y)", "assign y = a;",
+                       kPaths, "logic [1:0] a; wire [1:0] y;", ".a(a), .y(y)",
+                       "a = 0; #20 a = 3; #20 a = 1; #20 a = 2;"}),
+        "t=22 y=01\nt=27 y=11\nt=47 y=01\nt=62 y=00\nt=67 y=10\n")
+        << kPaths;
   }
 }
 
