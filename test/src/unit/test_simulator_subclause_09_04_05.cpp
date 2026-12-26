@@ -770,4 +770,28 @@ TEST(IntraAssignTimingSimulation,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(IntraAssignTimingSimulation, AChangeOfAMemberEndsTheWaitOfAnAssignment) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(
+module t;
+  struct packed {logic f, g;} s = 2'b00;
+  int b = 5, n, r, d;
+  initial begin n = @(s.g) b; $display("n %0d at %0t", n, $time); end
+  initial begin r = repeat (2) @(posedge s.g) b; $display("r %0d at %0t", r, $time); end
+  initial d <= @(negedge s.g) b;
+  always @(d) $display("d %0d at %0t", d, $time);
+  initial begin
+    #1 b = 6;
+    #1 s.f = 1;
+    #1 s.g = 1;
+    #1 s.g = 0;
+    #1 s.g = 1;
+  end
+endmodule
+)",
+                       f),
+            "n 5 at 3\nd 5 at 4\nr 5 at 5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

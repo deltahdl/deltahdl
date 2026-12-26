@@ -448,4 +448,334 @@ TEST(EventControlSim, AnElementOfAnObjectsFixedArrayWakesItsEventControl) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(EventControlSim, AMemberOfAPackedStructureWakesItsEventControl) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(
+module t;
+  struct packed {logic [1:0] f; logic g;} s = 3'b000;
+  logic q = 0;
+  string a, l, i;
+  always @(s.g) a = {a, $sformatf(" %0t", $time)};
+  always @(q or s.f) l = {l, $sformatf(" %0t", $time)};
+  initial begin @(s.f); i = {i, $sformatf(" %0t", $time)}; end
+  initial begin
+    #1 s.f = 2;
+    #1 s.g = 1;
+    #1 s.g = 1;
+    #1 q = 1;
+    #1 s = 3'b001;
+    #1 s = 3'b010;
+    #1 $display("always%s, list%s, initial%s", a, l, i);
+  end
+endmodule
+)",
+                       f),
+            "always 2 6, list 1 4 5 6, initial 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(EventControlSim, MembersOfAnUnpackedStructureWakeTheirEventControls) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(
+module t;
+  typedef struct packed {logic [3:0] a, b;} ps_t;
+  typedef struct {int n; string s; real r; ps_t p; int v[2];} us_t;
+  us_t u = '{0, "", 0.0, 8'h00, '{0, 0}};
+  string n, s, r, b, v;
+  always @(u.n) n = {n, $sformatf(" %0t", $time)};
+  always @(u.s) s = {s, $sformatf(" %0t", $time)};
+  always @(u.r) r = {r, $sformatf(" %0t", $time)};
+  always @(u.p.b) b = {b, $sformatf(" %0t", $time)};
+  always @(u.v[1]) v = {v, $sformatf(" %0t", $time)};
+  initial begin
+    #1 u.n = 3;
+    #1 u.s = "x";
+    #1 u.r = 0.5;
+    #1 u.p.a = 1;
+    #1 u.p.b = 1;
+    #1 u.v[0] = 1;
+    #1 u.v[1] = 1;
+    #1 u.n = 3;
+    #1 $display("n%s, s%s, r%s, b%s, v%s", n, s, r, b, v);
+  end
+endmodule
+)",
+                       f),
+            "n 1, s 2, r 3, b 5, v 7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(EventControlSim, AnEdgeOfAStructuresMemberWakesItsEventControl) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(
+module t;
+  struct packed {logic [1:0] f; logic g;} s = 3'b000;
+  string p, n, e, k, l;
+  always @(posedge s.g) p = {p, $sformatf(" %0t", $time)};
+  always @(negedge s.g) n = {n, $sformatf(" %0t", $time)};
+  always @(edge s.g) e = {e, $sformatf(" %0t", $time)};
+  always_ff @(posedge s.g) k <= {k, $sformatf(" %0t", $time)};
+  always @(posedge s.f) l = {l, $sformatf(" %0t", $time)};
+  initial begin
+    #1 s.f = 2'b10;
+    #1 s.g = 1;
+    #1 s.f = 2'b11;
+    #1 s.g = 0;
+    #1 s.g = 'x;
+    #1 s.g = 1;
+    #1 $display("p%s, n%s, e%s, k%s, l%s", p, n, e, k, l);
+  end
+endmodule
+)",
+                       f),
+            "p 2 5 6, n 4, e 2 4 5 6, k 2 5 6, l 3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(EventControlSim, AMemberOfAnElementAndANestedMemberWakeTheirControls) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(
+module t;
+  struct packed {logic [3:0] f; logic g;} a[2] = '{5'b0, 5'b0};
+  typedef struct {int g; int h;} in_t;
+  typedef struct {int x; in_t s;} out_t;
+  out_t u, m[2][2];
+  int j = 0;
+  string e, i, n, w;
+  always @(a[1].g) e = {e, $sformatf(" %0t", $time)};
+  always @(a[j].f) i = {i, $sformatf(" %0t", $time)};
+  always @(u.s.g) n = {n, $sformatf(" %0t", $time)};
+  always @(m[1][0].s.h) w = {w, $sformatf(" %0t", $time)};
+  initial begin
+    #1 a[0].g = 1;
+    #1 a[1].g = 1;
+    #1 a[0].f = 3;
+    #1 j = 1;
+    #1 a[0].f = 4;
+    #1 a[1].f = 5;
+    #1 u.x = 1;
+    #1 u.s.h = 1;
+    #1 u.s.g = 1;
+    #1 m[1][1].s.h = 1;
+    #1 m[1][0].s.h = 1;
+    #1 $display("e%s, i%s, n%s, w%s", e, i, n, w);
+  end
+endmodule
+)",
+                       f),
+            "e 2, i 3 4 6, n 9, w 11\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(EventControlSim, AMemberOfANetAndOneNamedThroughAScopeWakeTheirControls) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(
+package pk;
+  typedef struct packed {logic f, g;} s_t;
+  s_t v = 2'b00;
+endpackage
+interface ifc; pk::s_t v = 2'b00; endinterface
+module sub; pk::s_t v = 2'b00; endmodule
+module t;
+  pk::s_t v = 2'b00, d = 2'b00;
+  wire pk::s_t n;
+  assign n = d;
+  sub u();
+  ifc i();
+  if (1) begin : g pk::s_t v = 2'b00; end
+  string s[7];
+  always @(n.g) if ($time > 0) s[0] = {s[0], $sformatf(" %0t", $time)};
+  always @(t.v.g) s[1] = {s[1], $sformatf(" %0t", $time)};
+  always @(u.v.g) s[2] = {s[2], $sformatf(" %0t", $time)};
+  always @(i.v.g) s[3] = {s[3], $sformatf(" %0t", $time)};
+  always @(g.v.g) s[4] = {s[4], $sformatf(" %0t", $time)};
+  always @(pk::v.g) s[5] = {s[5], $sformatf(" %0t", $time)};
+  always @($root.t.u.v.g) s[6] = {s[6], $sformatf(" %0t", $time)};
+  initial begin
+    #1 d.f = 1; v.f = 1; u.v.f = 1; i.v.f = 1; g.v.f = 1; pk::v.f = 1;
+    #1 d.g = 1;
+    #1 v.g = 1;
+    #1 u.v.g = 1;
+    #1 i.v.g = 1;
+    #1 g.v.g = 1;
+    #1 pk::v.g = 1;
+    #1 foreach (s[k]) $write("%s,", s[k]);
+  end
+endmodule
+)",
+                       f),
+            " 2, 3, 4, 5, 6, 7, 4,");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(EventControlSim, AMemberOfAUnionWakesItsEventControlWhileIffHolds) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(
+module t;
+  typedef struct packed {logic [3:0] a, b;} ps_t;
+  union packed {logic [7:0] w; ps_t p;} u = 8'h00;
+  union {int i; int j;} x;
+  string a, b, j;
+  always @(u.p.a) a = {a, $sformatf(" %0t", $time)};
+  always @(u.p.b iff u.p.a == 1) b = {b, $sformatf(" %0t", $time)};
+  always @(x.j) if ($time > 0) j = {j, $sformatf(" %0t", $time)};
+  initial begin
+    #1 u.w = 8'h01;
+    #1 u.w = 8'h11;
+    #1 u.p.b = 4'h2;
+    #1 x.i = 4;
+    #1 $display("a%s, b%s, j%s", a, b, j);
+  end
+endmodule
+)",
+                       f),
+            "a 2, b 3, j 4\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(EventControlSim, MembersOfPortsAndArgumentsWakeTheirEventControls) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(
+package pk; typedef struct packed {logic f, g;} s_t; endpackage
+module sub(input pk::s_t in, output pk::s_t out, inout wire pk::s_t io);
+  string i, o, n;
+  assign out = in;
+  always @(in.g) if ($time > 0) i = {i, $sformatf(" %0t", $time)};
+  always @(out.g) if ($time > 0) o = {o, $sformatf(" %0t", $time)};
+  always @(io.g) if ($time > 0) n = {n, $sformatf(" %0t", $time)};
+endmodule
+module t;
+  pk::s_t s = 2'b00;
+  wire pk::s_t w, io;
+  assign io = s;
+  sub u(s, w, io);
+  string r;
+  task automatic follow(ref pk::s_t x);
+    @(x.g) r = {r, $sformatf(" %0t", $time)};
+  endtask
+  initial follow(s);
+  initial begin
+    #1 s.f = 1;
+    #1 s.g = 1;
+    #1 $display("in%s, out%s, inout%s, ref%s", u.i, u.o, u.n, r);
+  end
+endmodule
+)",
+                       f),
+            "in 2, out 2, inout 2, ref 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(EventControlSim, AMemberOfALocalStructureThatHidesAPropertyWakesItsWait) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(
+module t;
+  typedef struct packed {logic f, g;} s_t;
+  class K;
+    int st;
+    task run;
+      s_t st = 2'b00;
+      fork begin #1 st.f = 1; #1 st.g = 1; end join_none
+      @(st.g) $display("local at %0t", $time);
+    endtask
+  endclass
+  K k = new;
+  initial k.run;
+endmodule
+)",
+                       f),
+            "local at 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(EventControlSim, AnElementNamedThroughAScopeWakesItsEventControl) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(
+package pk;
+  typedef struct packed {logic f, g;} s_t;
+  s_t arr[2] = '{2'b00, 2'b00};
+  int q[$] = '{1, 2};
+  int x = 0;
+endpackage
+module sub; pk::s_t arr[2] = '{2'b00, 2'b00}; endmodule
+module t;
+  sub u();
+  string s[5];
+  always @(u.arr[1].g) s[0] = {s[0], $sformatf(" %0t", $time)};
+  always @(u.arr[1]) s[1] = {s[1], $sformatf(" %0t", $time)};
+  always @(pk::arr[1].g) s[2] = {s[2], $sformatf(" %0t", $time)};
+  always @(pk::q[1]) s[3] = {s[3], $sformatf(" %0t", $time)};
+  always @(pk::x + 1) s[4] = {s[4], $sformatf(" %0t", $time)};
+  initial begin
+    #1 u.arr[0].g = 1;
+    #1 u.arr[1].f = 1;
+    #1 u.arr[1].g = 1;
+    #1 pk::arr[0].g = 1;
+    #1 pk::arr[1].f = 1;
+    #1 pk::arr[1].g = 1;
+    #1 pk::q[0] = 5;
+    #1 pk::q[1] = 5;
+    #1 pk::x = 2;
+    #1 foreach (s[k]) $write("%s,", s[k]);
+  end
+endmodule
+)",
+                       f),
+            " 3, 2 3, 6, 8, 9,");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(EventControlSim, AMemberClocksAnAssertionAndACovergroup) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(
+module t;
+  struct packed {logic d, clk;} s = 2'b00;
+  int n = 0;
+  assert property (@(posedge s.clk) s.d) n++;
+  covergroup cg @(posedge s.clk);
+    coverpoint n { bins hit[] = {0, 1, 2}; }
+  endgroup
+  cg g = new;
+  initial begin
+    repeat (2) begin
+      #1 s.d = 1;
+      #1 s.clk = 1;
+      #1 s.clk = 0;
+      s.d = 0;
+    end
+    #1 $display("%0d passes, %0.2f covered", n, g.get_coverage());
+  end
+endmodule
+)",
+                       f),
+            "2 passes, 66.67 covered\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(EventControlSim, AMemberInsideAnotherExpressionIsFollowedByItsValue) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(
+module t;
+  struct packed {logic [1:0] f; logic g;} s = 3'b000;
+  logic q = 0, c, d;
+  string b, e, w;
+  always @(s.f[0]) b = {b, $sformatf(" %0t", $time)};
+  always @(s.g | q) e = {e, $sformatf(" %0t", $time)};
+  always_comb c = s.g;
+  always @* d = ~s.g;
+  initial begin wait (s.g); w = {w, $sformatf(" %0t", $time)}; end
+  initial begin
+    #1 s.f = 2;
+    #1 s.f = 3;
+    #1 s.g = 1;
+    #1 q = 1;
+    #1 $display("bit%s, or%s, wait%s, %b %b", b, e, w, c, d);
+  end
+endmodule
+)",
+                       f),
+            "bit 2, or 3, wait 3, 1 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

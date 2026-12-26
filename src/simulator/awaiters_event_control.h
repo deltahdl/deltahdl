@@ -90,11 +90,7 @@ inline bool ResolveVirtualInterfaceSignal(const Expr* signal, SimContext& ctx,
   *out = nullptr;
   std::string target;
   if (!CollectVirtualInterfaceMember(signal, ctx, target)) return false;
-  if (target.empty()) {
-    ReportNullVirtualInterface(signal->range.start, ctx);
-    return true;
-  }
-  *out = ctx.FindVariable(target);
+  if (!target.empty()) *out = ctx.FindVariable(target);
   return true;
 }
 
@@ -134,11 +130,17 @@ inline bool DenotesAClassObject(const Expr* base, SimContext& ctx) {
     if (base->text == "this" || base->text == "super")
       return ctx.CurrentThis() != nullptr;
     if (!ctx.GetVariableClassType(base->text).empty()) return true;
+    if (ctx.FindLocalVariable(base->text) != nullptr) return false;
     auto* self = ctx.CurrentThis();
     return self != nullptr && self->type->FindProperty(base->text) != nullptr;
   }
   return base->kind == ExprKind::kMemberAccess && !base->is_scope_resolution &&
          DenotesAClassObject(base->lhs, ctx);
+}
+
+inline bool NamesAMemberOfNoObject(const Expr* signal, SimContext& ctx) {
+  return signal->kind == ExprKind::kMemberAccess &&
+         !signal->is_scope_resolution && !DenotesAClassObject(signal->lhs, ctx);
 }
 
 inline const ClassObject* WatchedObject(const Expr* handle, SimContext& ctx) {
@@ -280,7 +282,7 @@ struct EventAwaiter {
       }
       Variable* var = ResolveSignalToVariable(ev.signal, ctx);
       if (!var) {
-        AttachClassMemberWatcher(ev, h, proc, consumed);
+        AttachMemberWatcher(ev, h, proc, consumed);
         continue;
       }
       if (var->is_event || SignalKeepsElementsApart(ev.signal, ctx)) {
@@ -343,6 +345,19 @@ struct EventAwaiter {
     return true;
   }
 
+  static bool CollectStorageOfPath(const Expr* path, SimContext& ctx,
+                                   std::vector<std::string_view>& out) {
+    auto* name = ctx.GetArena().Create<std::string>();
+    BuildLhsName(path, *name);
+    std::vector<std::string_view> names = UnpackedElementNames(*name, ctx);
+    names.emplace_back(*name);
+    std::erase_if(names, [&ctx](std::string_view held) {
+      return ctx.FindVariable(held) == nullptr;
+    });
+    out.insert(out.end(), names.begin(), names.end());
+    return !names.empty();
+  }
+
   static void CollectExprIdentifiers(const Expr* e, SimContext& ctx,
                                      std::vector<std::string_view>& out) {
     if (!e) return;
@@ -353,17 +368,13 @@ struct EventAwaiter {
       out.insert(out.end(), elements.begin(), elements.end());
       return;
     }
-    if (e->kind == ExprKind::kMemberAccess && !e->is_scope_resolution) {
-      auto* flattened = ctx.GetArena().Create<std::string>();
-      if (CollectVirtualInterfaceMember(e, ctx, *flattened)) {
-        if (!flattened->empty()) out.push_back(*flattened);
+    if (e->kind == ExprKind::kMemberAccess) {
+      auto* component = ctx.GetArena().Create<std::string>();
+      if (CollectVirtualInterfaceMember(e, ctx, *component)) {
+        if (!component->empty()) out.push_back(*component);
         return;
       }
-      BuildLhsName(e, *flattened);
-      if (!flattened->empty() && ctx.FindVariable(*flattened) != nullptr) {
-        out.push_back(*flattened);
-        return;
-      }
+      if (CollectStorageOfPath(e, ctx, out)) return;
     }
     CollectExprIdentifiers(e->lhs, ctx, out);
     CollectExprIdentifiers(e->rhs, ctx, out);
@@ -529,6 +540,16 @@ struct EventAwaiter {
           EdgeSpec{edge, iff_cond}, ResumeTarget{*ctx_ptr, proc});
     });
     return true;
+  }
+
+  void AttachMemberWatcher(const EventExpr& ev, std::coroutine_handle<> h,
+                           Process* proc,
+                           const std::shared_ptr<bool>& consumed) {
+    if (NamesAMemberOfNoObject(ev.signal, ctx)) {
+      AttachCompoundWatchers(ev, h, proc, consumed);
+      return;
+    }
+    AttachClassMemberWatcher(ev, h, proc, consumed);
   }
 
   void AttachClassMemberWatcher(const EventExpr& ev, std::coroutine_handle<> h,
