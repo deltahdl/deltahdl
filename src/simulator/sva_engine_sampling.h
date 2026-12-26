@@ -75,15 +75,24 @@ class AssertionSampleStore {
     bool held = false;
   };
   void SetOperandLog(std::vector<OperandRead>* log) { operand_log_ = log; }
+  std::vector<OperandRead>* OperandLog() const { return operand_log_; }
   void NoteAttemptStepped(uint64_t started) {
     attempt_started_ = started;
     if (operand_log_ != nullptr)
       operand_log_->push_back({started, nullptr, false});
   }
   void NoteOperand(const Expr* expr, bool held) {
+    (held ? last_held_ : last_refused_) = expr;
     if (operand_log_ != nullptr) {
       operand_log_->push_back({attempt_started_, expr, held});
     }
+  }
+  void ForgetOperands() {
+    last_held_ = nullptr;
+    last_refused_ = nullptr;
+  }
+  const Expr* DecidingOperand(bool matched) const {
+    return matched || last_refused_ == nullptr ? last_held_ : last_refused_;
   }
 
   void SetClockTicks(uint32_t ticked) { clock_ticks_ = ticked; }
@@ -146,6 +155,8 @@ class AssertionSampleStore {
   uint32_t clock_ticks_ = ~0u;
   std::vector<OperandRead>* operand_log_ = nullptr;
   uint64_t attempt_started_ = 0;
+  const Expr* last_held_ = nullptr;
+  const Expr* last_refused_ = nullptr;
   const Snapshot* snapshot_ = nullptr;
 };
 

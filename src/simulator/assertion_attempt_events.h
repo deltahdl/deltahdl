@@ -41,11 +41,10 @@ class AttemptReads {
   AttemptReads(const AttemptReads&) = delete;
   AttemptReads& operator=(const AttemptReads&) = delete;
 
-  void Finish(std::vector<PropertyVerdict>& decided);
+  void Finish(const std::vector<PropertyVerdict>& decided);
 
  private:
-  void Step(const AttemptLog& reads, const PropertyVerdict* verdict,
-            const OperandRead* failed);
+  void Step(const AttemptLog& reads, const PropertyVerdict* verdict);
 
   const Stmt* stmt_;
   SimContext& ctx_;

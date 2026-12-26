@@ -472,6 +472,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/property_clocks.cpp
     simulator/property_instance_clocks.cpp
     simulator/property_finish.cpp
+    simulator/property_decisions.cpp
     simulator/lowerer_process.cpp
     simulator/lowerer_static_locals.cpp
     simulator/lowerer_inst.cpp

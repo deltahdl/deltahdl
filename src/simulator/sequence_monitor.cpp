@@ -650,24 +650,25 @@ std::vector<SequenceOutcome> DisableSequenceAttempts(
   std::vector<SequenceOutcome> outcomes;
   outcomes.reserve(state.attempts.size() + tick.instances.size());
   for (const FirstMatchAttempt& attempt : state.attempts) {
-    outcomes.push_back(
-        {SequenceVerdict::kDisabled, attempt.bindings, attempt.started});
+    outcomes.push_back({SequenceVerdict::kDisabled, attempt.bindings,
+                        attempt.started, nullptr});
   }
   for (const InstanceBindings* bindings : tick.instances) {
-    outcomes.push_back({SequenceVerdict::kDisabled, bindings, now.ticks});
+    outcomes.push_back(
+        {SequenceVerdict::kDisabled, bindings, now.ticks, nullptr});
   }
   state.attempts.clear();
   return outcomes;
 }
 
 bool SettleSequenceAttempt(const FirstMatchAttempt& attempt, bool matched,
-                           bool every_match,
+                           const Expr* decided_by, bool every_match,
                            std::vector<SequenceOutcome>& outcomes) {
   bool spent = FirstMatchAttemptIsSpent(attempt);
   if (matched || spent) {
     outcomes.push_back(
         {matched ? SequenceVerdict::kMatched : SequenceVerdict::kFailed,
-         attempt.bindings, attempt.started});
+         attempt.bindings, attempt.started, decided_by});
   }
   return !spent && (!matched || every_match);
 }
@@ -698,11 +699,13 @@ std::vector<SequenceOutcome> AdvanceSequenceProperty(
     bool first = i + tick.instances.size() >= state.attempts.size();
     samples.SetInstanceBindings(state.attempts[i].bindings);
     samples.NoteAttemptStepped(state.attempts[i].started);
+    samples.ForgetOperands();
     bool matched = AdvanceFirstMatchAttempt(state.body, state.attempts[i],
                                             first, ctx, arena);
     samples.SetInstanceBindings(nullptr);
-    if (SettleSequenceAttempt(state.attempts[i], matched, tick.every_match,
-                              outcomes)) {
+    if (SettleSequenceAttempt(state.attempts[i], matched,
+                              samples.DecidingOperand(matched),
+                              tick.every_match, outcomes)) {
       kept.push_back(std::move(state.attempts[i]));
     }
   }

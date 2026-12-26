@@ -344,6 +344,11 @@ bool ExpandInstance(const PropertyExprNode* node, NodeState& state,
   return true;
 }
 
+Tri Decide(NodeState& state, StepContext& sc, Tri verdict, const Expr* by) {
+  state.own = {verdict, ++sc.tree.decisions, by};
+  return verdict;
+}
+
 Tri StepBoolean(const PropertyExprNode* node, NodeState& state, StepContext& sc,
                 bool begin) {
   if (begin) ExpandInstance(node, state, sc);
@@ -358,17 +363,20 @@ Tri StepBoolean(const PropertyExprNode* node, NodeState& state, StepContext& sc,
   }
   const bool kHeld = EvalExpr(node->boolean, sc.ctx, sc.arena).IsTruthy();
   sc.ctx.AssertionSamples().NoteOperand(node->boolean, kHeld);
-  return FromBool(kHeld);
+  return Decide(state, sc, FromBool(kHeld), node->boolean);
 }
 
 Tri StepSequence(const PropertyExprNode* node, NodeState& state,
                  StepContext& sc, bool begin) {
   const LinearSequence& body = BodyOf(sc.tree, node);
   if (begin) state.attempt = NewSequenceAttempt(body, sc.arena);
+  auto& samples = sc.ctx.AssertionSamples();
+  samples.ForgetOperands();
   SequenceStep step =
       StepSequenceAttempt(body, *state.attempt, begin, sc.ctx, sc.arena);
   state.matches_again = step == SequenceStep::kMatched;
-  return FromStep(step);
+  return Decide(state, sc, FromStep(step),
+                samples.DecidingOperand(Matched(step)));
 }
 
 Tri StepJunction(const PropertyExprNode* node, NodeState& state,
@@ -381,16 +389,32 @@ Tri StepJunction(const PropertyExprNode* node, NodeState& state,
   return Junction(node->kind == PropertyExprNode::Kind::kOr, verdicts);
 }
 
+void StepUnchosen(const PropertyExprNode* node, NodeState& state,
+                  StepContext& sc, bool begin) {
+  auto& samples = sc.ctx.AssertionSamples();
+  auto* log = samples.OperandLog();
+  samples.SetOperandLog(nullptr);
+  Step(node, state, sc, begin);
+  samples.SetOperandLog(log);
+}
+
 Tri StepIfElse(const PropertyExprNode* node, NodeState& state, StepContext& sc,
                bool begin) {
   if (begin) {
     state.condition = EvalExpr(node->boolean, sc.ctx, sc.arena).IsTruthy();
+    state.selected = state.condition ? 0 : 1;
+    sc.ctx.AssertionSamples().NoteOperand(node->boolean, state.condition);
+    Decide(state, sc, Tri::kTrue, node->boolean);
   }
-  Tri then_branch = Step(node->operands[0], *state.operands[0], sc, begin);
-  Tri else_branch = node->operands.size() > 1
-                        ? Step(node->operands[1], *state.operands[1], sc, begin)
-                        : Tri::kTrue;
-  return state.condition ? then_branch : else_branch;
+  Tri chosen = Tri::kTrue;
+  for (size_t i = 0; i < node->operands.size(); ++i) {
+    if (i == state.selected) {
+      chosen = Step(node->operands[i], *state.operands[i], sc, begin);
+    } else {
+      StepUnchosen(node->operands[i], *state.operands[i], sc, begin);
+    }
+  }
+  return chosen;
 }
 
 size_t SelectCaseItem(const PropertyExprNode* node, StepContext& sc) {
@@ -421,7 +445,9 @@ size_t SelectCaseItem(const PropertyExprNode* node, StepContext& sc) {
 Tri StepCase(const PropertyExprNode* node, NodeState& state, StepContext& sc,
              bool begin) {
   if (begin) state.selected = SelectCaseItem(node, sc);
-  if (state.selected == node->operands.size()) return Tri::kTrue;
+  if (state.selected == node->operands.size()) {
+    return Decide(state, sc, Tri::kTrue, node->boolean);
+  }
   return Step(node->operands[state.selected], *state.operands[state.selected],
               sc, begin);
 }
@@ -431,11 +457,14 @@ bool StepAntecedent(const PropertyExprNode* node, NodeState& state,
   if (state.antecedent_done) return false;
   const LinearSequence& body = BodyOf(sc.tree, node);
   if (begin) state.attempt = NewSequenceAttempt(body, sc.arena);
+  auto& samples = sc.ctx.AssertionSamples();
+  samples.ForgetOperands();
   SequenceStep step =
       StepSequenceAttempt(body, *state.attempt, begin, sc.ctx, sc.arena);
   if (step == SequenceStep::kFailed || step == SequenceStep::kMatchedLast ||
       (body.first_match && Matched(step))) {
     state.antecedent_done = true;
+    Decide(state, sc, Tri::kTrue, samples.DecidingOperand(Matched(step)));
   }
   if (!Matched(step)) return false;
   if (!node->strong) return true;
@@ -558,7 +587,10 @@ Tri StepAbort(const PropertyExprNode* node, NodeState& state, StepContext& sc,
               bool begin) {
   bool fired =
       state.aborted || EvalExpr(node->boolean, sc.ctx, sc.arena).IsTruthy();
-  if (fired) return node->accept ? Tri::kTrue : Tri::kFalse;
+  if (fired) {
+    sc.ctx.AssertionSamples().NoteOperand(node->boolean, true);
+    return Decide(state, sc, FromBool(node->accept), node->boolean);
+  }
   return Step(node->operands[0], *state.operands[0], sc, begin);
 }
 
@@ -604,55 +636,54 @@ bool AdvancesAtTick(const PropertyExprNode* node, NodeState& state,
   return true;
 }
 
+Tri StepPair(const PropertyExprNode* node, NodeState& state, StepContext& sc,
+             bool begin) {
+  Tri first = Step(node->operands[0], *state.operands[0], sc, begin);
+  Tri second = Step(node->operands[1], *state.operands[1], sc, begin);
+  return node->kind == PropertyExprNode::Kind::kImplies ? Implies(first, second)
+                                                        : Iff(first, second);
+}
+
+Tri StepByKind(const PropertyExprNode* node, NodeState& state, StepContext& sc,
+               bool begin) {
+  switch (node->kind) {
+    case PropertyExprNode::Kind::kBoolean:
+      return StepBoolean(node, state, sc, begin);
+    case PropertyExprNode::Kind::kSequence:
+      return StepSequence(node, state, sc, begin);
+    case PropertyExprNode::Kind::kNot:
+      return Not(Step(node->operands[0], *state.operands[0], sc, begin));
+    case PropertyExprNode::Kind::kOr:
+    case PropertyExprNode::Kind::kAnd:
+      return StepJunction(node, state, sc, begin);
+    case PropertyExprNode::Kind::kIfElse:
+      return StepIfElse(node, state, sc, begin);
+    case PropertyExprNode::Kind::kImplication:
+      return StepImplication(node, state, sc, begin);
+    case PropertyExprNode::Kind::kNexttime:
+      return StepNexttime(node, state, sc, begin);
+    case PropertyExprNode::Kind::kAlways:
+    case PropertyExprNode::Kind::kEventually:
+      return StepAlways(node, state, sc, begin);
+    case PropertyExprNode::Kind::kUntil:
+      return StepUntil(node, state, sc);
+    case PropertyExprNode::Kind::kAbort:
+      return StepAbort(node, state, sc, begin);
+    case PropertyExprNode::Kind::kCase:
+      return StepCase(node, state, sc, begin);
+    default:
+      return StepPair(node, state, sc, begin);
+  }
+}
+
 Tri Step(const PropertyExprNode* node, NodeState& state, StepContext& sc,
          bool begin) {
   if (state.verdict != Tri::kPending) return state.verdict;
   if (!AdvancesAtTick(node, state, sc, begin)) return state.verdict;
-  switch (node->kind) {
-    case PropertyExprNode::Kind::kBoolean:
-      state.verdict = StepBoolean(node, state, sc, begin);
-      break;
-    case PropertyExprNode::Kind::kSequence:
-      state.verdict = StepSequence(node, state, sc, begin);
-      break;
-    case PropertyExprNode::Kind::kNot:
-      state.verdict =
-          Not(Step(node->operands[0], *state.operands[0], sc, begin));
-      break;
-    case PropertyExprNode::Kind::kOr:
-    case PropertyExprNode::Kind::kAnd:
-      state.verdict = StepJunction(node, state, sc, begin);
-      break;
-    case PropertyExprNode::Kind::kIfElse:
-      state.verdict = StepIfElse(node, state, sc, begin);
-      break;
-    case PropertyExprNode::Kind::kImplication:
-      state.verdict = StepImplication(node, state, sc, begin);
-      break;
-    case PropertyExprNode::Kind::kNexttime:
-      state.verdict = StepNexttime(node, state, sc, begin);
-      break;
-    case PropertyExprNode::Kind::kAlways:
-    case PropertyExprNode::Kind::kEventually:
-      state.verdict = StepAlways(node, state, sc, begin);
-      break;
-    case PropertyExprNode::Kind::kUntil:
-      state.verdict = StepUntil(node, state, sc);
-      break;
-    case PropertyExprNode::Kind::kAbort:
-      state.verdict = StepAbort(node, state, sc, begin);
-      break;
-    case PropertyExprNode::Kind::kCase:
-      state.verdict = StepCase(node, state, sc, begin);
-      break;
-    default: {
-      Tri first = Step(node->operands[0], *state.operands[0], sc, begin);
-      Tri second = Step(node->operands[1], *state.operands[1], sc, begin);
-      state.verdict = node->kind == PropertyExprNode::Kind::kImplies
-                          ? Implies(first, second)
-                          : Iff(first, second);
-      break;
-    }
+  state.verdict = StepByKind(node, state, sc, begin);
+  if (state.verdict != Tri::kPending) {
+    state.decision = {state.verdict, ++sc.tree.decisions,
+                      DecidingExpr(node, state)};
   }
   return state.verdict;
 }

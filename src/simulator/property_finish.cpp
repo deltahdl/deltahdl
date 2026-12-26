@@ -212,6 +212,7 @@ PropertyVerdict VerdictOf(const PropertyExprNode* root,
   verdict.vacuous = verdict.holds && !Nonvacuous(root, state);
   verdict.bindings = state.bindings;
   verdict.started = state.started;
+  verdict.decided_by = state.decision.by;
   return verdict;
 }
 

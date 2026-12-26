@@ -24,7 +24,7 @@ struct PropertyVerdict {
   bool vacuous = false;
   const InstanceBindings* bindings = nullptr;
   uint64_t started = 0;
-  const Expr* failed_at = nullptr;
+  const Expr* decided_by = nullptr;
 };
 
 struct PropertyTick {

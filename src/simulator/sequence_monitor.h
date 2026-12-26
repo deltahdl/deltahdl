@@ -58,6 +58,7 @@ struct SequenceOutcome {
   SequenceVerdict verdict = SequenceVerdict::kFailed;
   const InstanceBindings* bindings = nullptr;
   uint64_t started = 0;
+  const Expr* decided_by = nullptr;
 };
 
 std::vector<SequenceOutcome> AdvanceSequenceProperty(

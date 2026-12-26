@@ -321,7 +321,7 @@ static const Stmt* JudgeAssertion(const Stmt* stmt, SimContext& ctx,
   PropertyVerdict verdict;
   verdict.holds = is_true != stmt->assert_negated;
   verdict.started = kStarted;
-  verdict.failed_at = stmt->assert_expr;
+  verdict.decided_by = stmt->assert_expr;
   return ConcludeAssertion(stmt, verdict, ctx, arena);
 }
 
@@ -490,6 +490,7 @@ static void ExecSequencePropertyTick(const Stmt* stmt,
     verdict.holds = matched != stmt->assert_negated;
     verdict.bindings = outcome.bindings;
     verdict.started = outcome.started;
+    verdict.decided_by = outcome.decided_by;
   }
   reads.Finish(decided);
   for (const PropertyVerdict& verdict : decided) {

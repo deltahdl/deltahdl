@@ -40,6 +40,7 @@ VpiObject* ExpressionWritten(VpiObject* assertion, std::string_view text) {
     const char* written = vpi.GetStrRaw(vpiDecompile, obj);
     if (written != nullptr && text == written) return obj;
     if (VpiIsVariablesType(obj->type) || VpiIsNetsType(obj->type)) continue;
+    pending.push_back(obj->body);
     pending.insert(pending.end(), obj->children.rbegin(), obj->children.rend());
   }
   return nullptr;

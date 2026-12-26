@@ -118,16 +118,6 @@ std::string TextOf(const Expr* expr) {
   return expr != nullptr ? VpiExprDecompile(expr) : std::string();
 }
 
-const OperandRead* FailedRead(const AttemptLog& reads) {
-  const OperandRead* last = nullptr;
-  for (auto read = reads.rbegin(); read != reads.rend(); ++read) {
-    if ((*read)->expr == nullptr) continue;
-    if (!(*read)->held) return *read;
-    if (last == nullptr) last = *read;
-  }
-  return last;
-}
-
 std::vector<AttemptLog> AttemptsIn(const std::vector<OperandRead>& log) {
   std::vector<AttemptLog> attempts;
   for (const OperandRead& read : log) {
@@ -137,14 +127,11 @@ std::vector<AttemptLog> AttemptsIn(const std::vector<OperandRead>& log) {
   return attempts;
 }
 
-const PropertyVerdict* DecisionOf(std::vector<PropertyVerdict>& decided,
-                                  uint64_t started, const OperandRead* failed) {
-  PropertyVerdict* verdict = nullptr;
-  for (PropertyVerdict& decision : decided) {
+const PropertyVerdict* VerdictOn(const std::vector<PropertyVerdict>& decided,
+                                 uint64_t started) {
+  const PropertyVerdict* verdict = nullptr;
+  for (const PropertyVerdict& decision : decided) {
     if (decision.started == started) verdict = &decision;
-  }
-  if (verdict != nullptr && !verdict->holds && failed != nullptr) {
-    verdict->failed_at = failed->expr;
   }
   return verdict;
 }
@@ -185,7 +172,7 @@ void NoteAttemptVerdict(const Stmt* stmt, const PropertyVerdict& verdict,
     outcome = verdict.vacuous ? AssertionOutcome::kVacuousSuccess
                               : AssertionOutcome::kSuccess;
   } else {
-    info.fail_expr = TextOf(verdict.failed_at);
+    info.fail_expr = TextOf(verdict.decided_by);
   }
   NoteCoverageHere(stmt, outcome, ctx);
   RaiseAttemptEvent(stmt, reason, info, ctx);
@@ -256,32 +243,30 @@ AttemptReads::~AttemptReads() {
   if (logging_) ctx_.AssertionSamples().SetOperandLog(nullptr);
 }
 
-void AttemptReads::Finish(std::vector<PropertyVerdict>& decided) {
+void AttemptReads::Finish(const std::vector<PropertyVerdict>& decided) {
   if (!logging_) return;
   ctx_.AssertionSamples().SetOperandLog(nullptr);
   logging_ = false;
   for (const AttemptLog& reads : AttemptsIn(log_)) {
-    const OperandRead* failed = FailedRead(reads);
-    Step(reads, DecisionOf(decided, reads.front()->started, failed), failed);
+    Step(reads, VerdictOn(decided, reads.front()->started));
   }
 }
 
-void AttemptReads::Step(const AttemptLog& reads, const PropertyVerdict* verdict,
-                        const OperandRead* failed) {
+void AttemptReads::Step(const AttemptLog& reads,
+                        const PropertyVerdict* verdict) {
   const uint64_t kStarted = reads.front()->started;
   const uint32_t kStep =
       GetGlobalAssertionApi().TakeAttemptStep(KeyHere(stmt_, ctx_), kStarted);
   if (kStep == AssertionApi::kNoStep) return;
   const bool kFails = verdict != nullptr && !verdict->holds;
+  const Expr* failed_at = kFails ? verdict->decided_by : nullptr;
   AssertionAttemptInfo info = AttemptBegunAt(kStarted);
   for (const OperandRead* read : reads) {
-    if (read->expr != nullptr && read->held) {
+    if (read->held && read->expr != failed_at) {
       info.step.matched_exprs.push_back(TextOf(read->expr));
     }
   }
-  if (kFails && failed != nullptr && !failed->held) {
-    info.step.matched_exprs.push_back(TextOf(failed->expr));
-  }
+  if (kFails) info.step.matched_exprs.push_back(TextOf(failed_at));
   info.step.state_from = kStep == 0 ? 0 : static_cast<int>(kStep) + 1;
   info.step.state_to = static_cast<int>(kStep) + 2;
   if (verdict != nullptr)

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "common/types.h"
+#include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
 #include "simulator/instance_bindings.h"
 #include "simulator/property_attempts.h"
@@ -24,8 +25,16 @@ struct FlatSequence {
   LinearSequence body;
 };
 
+struct Decision {
+  Tri verdict = Tri::kPending;
+  uint64_t order = 0;
+  const Expr* by = nullptr;
+};
+
 struct NodeState {
   Tri verdict = Tri::kPending;
+  Decision own;
+  Decision decision;
   const InstanceBindings* bindings = nullptr;
   uint64_t started = 0;
   LinearSequenceAttempt* attempt = nullptr;
@@ -68,7 +77,10 @@ struct PropertyTreeState {
   bool every_match = false;
   uint32_t locals_made = 0;
   bool plain_sequences_strong = false;
+  uint64_t decisions = 0;
 };
+
+const Expr* DecidingExpr(const PropertyExprNode* node, const NodeState& state);
 
 PropertyVerdict VerdictOf(const PropertyExprNode* root, const NodeState& state);
 
