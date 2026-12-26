@@ -453,6 +453,7 @@ void Elaborator::ApplyBindInstance(BindDirective* bd, RtlirModule* target) {
   RtlirModuleInst inst;
   inst.resolved = ElaborateModule(child_decl, child_params);
   RestoreChildTypeParams(typedefs_, applied.saved);
+  inst.item = item;
   inst.module_name = item->inst_module;
   inst.inst_name = item->inst_name;
   inst.simple_inst_name = item->inst_name;

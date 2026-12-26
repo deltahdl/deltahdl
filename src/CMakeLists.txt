@@ -135,6 +135,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/elaborator_items.cpp
     elaborator/implicit_variable_calls.cpp
     elaborator/scoped_walk.cpp
+    elaborator/elaborated_walk.cpp
     elaborator/specify_parameter_uses.cpp
     elaborator/specparam_paths.cpp
     elaborator/specialization_type_arguments.cpp
@@ -271,6 +272,8 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/type_eval_aggregate.cpp
     elaborator/uwire_drivers.cpp
     elaborator/value_scopes.cpp
+    elaborator/value_scope_values.cpp
+    elaborator/value_scope_bindings.cpp
     elaborator/written_names.cpp
     elaborator/viewport_resolution.cpp
     elaborator/const_eval.cpp

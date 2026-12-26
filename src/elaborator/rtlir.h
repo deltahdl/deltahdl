@@ -313,6 +313,7 @@ struct RtlirModuleInst {
   bool is_procedural = false;
   std::vector<std::string_view> procedure_locals;
   std::vector<std::string_view> procedure_automatics;
+  const ModuleItem* item = nullptr;
 };
 
 struct TypeRefCompareResult {

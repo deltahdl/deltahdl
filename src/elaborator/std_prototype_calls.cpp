@@ -155,7 +155,7 @@ class StdPrototypeWalk : public ScopedWalk {
 
   void VisitClass(const ClassDecl& cls, const NameScope& scope) override {
     if (!cls.base_class_type_params.empty()) {
-      CheckTakesParameters(Scopes().BaseValueOf(cls), cls.range.start);
+      CheckTakesParameters(Scopes().BaseValueOf(scope), cls.range.start);
     }
     for (const ClassMember* member : cls.members) {
       CheckInitializer(member->name, member->init_expr, scope);
@@ -220,7 +220,7 @@ class StdPrototypeWalk : public ScopedWalk {
                                         std::string_view method) const {
     if (held.dims != 0 || held.overridable) return std::nullopt;
     const ScopedValue kStd =
-        held.cls == nullptr ? held : Scopes().StdBaseOf(*held.cls, method);
+        held.cls == nullptr ? held : Scopes().StdBaseOf(held, method);
     const std::optional<StdPackageMember> kMember =
         StdPackageMemberNamed(kStd.std_class);
     if (!kMember) return std::nullopt;
@@ -234,11 +234,9 @@ class StdPrototypeWalk : public ScopedWalk {
                  ? Scopes().TypeNamedBy(*method.lhs, scope)
                  : Scopes().ValueOf(*method.lhs, scope);
     }
-    ScopedValue object;
-    if (method.scope_prefix.empty()) {
-      object.cls = Scopes().ClassReachedBy(method.text, scope);
-    }
-    return object;
+    return method.scope_prefix.empty()
+               ? Scopes().ObjectReachedBy(method.text, scope)
+               : ScopedValue{};
   }
 
   void CheckCall(const StdCall& made, const NameScope& scope) {
@@ -275,9 +273,8 @@ class StdPrototypeWalk : public ScopedWalk {
   }
 
   bool ExtendsWithin(StdPackageMember member, const NameScope& scope) const {
-    ScopedValue object;
-    object.cls = EnclosingClass(scope);
-    const std::optional<StdReceiver> kReceiver = ReceiverOf(object, {});
+    const std::optional<StdReceiver> kReceiver =
+        ReceiverOf(EnclosingObject(scope), {});
     return kReceiver && kReceiver->member == member;
   }
 
@@ -465,6 +462,12 @@ class StdPrototypeWalk : public ScopedWalk {
 
 void CheckStdPrototypeCalls(const CompilationUnit& unit, DiagEngine& diag) {
   StdPrototypeWalk(unit, diag).WalkUnit(unit);
+}
+
+void CheckElaboratedStdPrototypeCalls(const CompilationUnit& unit,
+                                      const std::vector<RtlirModule*>& tops,
+                                      DiagEngine& diag) {
+  StdPrototypeWalk(unit, diag).WalkElaborated(unit, tops);
 }
 
 }  // namespace delta

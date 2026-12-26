@@ -57,10 +57,12 @@ void ScopedWalk::WalkUnit(const CompilationUnit& unit) {
     WalkItems(package->items, scopes_.PackageScope(package->name));
   }
   WalkItems(unit.cu_items, scopes_.Unit());
-  for (const ClassDecl* cls : unit.classes) WalkClass(*cls);
+  for (const ClassDecl* cls : unit.classes)
+    WalkDeclaredClass(*cls, scopes_.Unit());
   for (const auto* decls :
        {&unit.modules, &unit.interfaces, &unit.programs, &unit.checkers}) {
-    for (const ModuleDecl* decl : *decls) WalkModule(*decl);
+    for (const ModuleDecl* decl : *decls)
+      WalkModule(*decl, scopes_.ModuleScope(*decl));
   }
   for (const BindDirective* bind : unit.bind_directives) WalkBind(*bind);
 }
@@ -104,14 +106,18 @@ void ScopedWalk::WalkInlineConstraint(const Expr& call,
                                       const NameScope& scope) {
   NameScope object{&scope};
   if (call.lhs->kind == ExprKind::kMemberAccess &&
-      !call.lhs->is_scope_resolution)
-    object.cls = scopes_.ValueOf(*call.lhs->lhs, scope).cls;
+      !call.lhs->is_scope_resolution) {
+    const ScopedValue kObject = scopes_.ValueOf(*call.lhs->lhs, scope);
+    object.cls = kObject.cls;
+    if (kObject.cls != nullptr) object.members = &scopes_.MembersOf(kObject);
+  }
   WalkConstraints(call.inline_constraint->constraint_items, object);
 }
 
 void ScopedWalk::WalkExpr(const Expr* e, const NameScope& scope) {
   if (e == nullptr) return;
   VisitExpr(*e, scope);
+  ReachSpecialization(*e, scope);
   if (e->type_value != nullptr) {
     WalkType(*e->type_value, e->range.start, scope);
   }
@@ -219,6 +225,7 @@ void ScopedWalk::WalkTypes(const std::vector<DataType>& types, SourceLoc loc,
 void ScopedWalk::WalkType(const DataType& type, SourceLoc loc,
                           const NameScope& scope) {
   VisitType(type, loc, scope);
+  ReachSpecialization(type, scope);
   WalkExpr(type.type_ref_expr, scope);
   WalkEach({type.packed_dim_left, type.packed_dim_right}, scope);
   for (const auto& [kLeft, kRight] : type.extra_packed_dims) {
@@ -284,10 +291,11 @@ void ScopedWalk::DeclareLoopNames(const Stmt& stmt, NameScope& scope) {
 
 void ScopedWalk::WalkStmt(const Stmt* stmt, const NameScope& outer) {
   if (stmt == nullptr) return;
-  NameScope scope{&outer};
-  scopes_.DeclareStmts(stmt->stmts, scope);
-  scopes_.DeclareStmts(stmt->fork_stmts, scope);
-  DeclareLoopNames(*stmt, scope);
+  NameScope& locals = scopes_.OpenLocals(outer);
+  scopes_.DeclareStmts(stmt->stmts, locals);
+  scopes_.DeclareStmts(stmt->fork_stmts, locals);
+  DeclareLoopNames(*stmt, locals);
+  const NameScope& scope = scopes_.KeepLocals(locals);
   if (stmt->kind == StmtKind::kVarDecl) {
     if (stmt->var_is_param) VisitItem(*stmt->decl_item, scope);
     WalkDeclaredType(stmt->var_decl_type, stmt->range.start, scope);
@@ -319,13 +327,14 @@ void ScopedWalk::WalkFormals(const std::vector<FunctionArg>& formals,
 void ScopedWalk::WalkBody(const ModuleItem& item, const NameScope& outer) {
   WalkDeclaredType(item.return_type, item.loc, outer);
   WalkFormals(item.func_args, item.loc, outer);
-  NameScope scope{&outer};
-  DeclareResult(item, scope);
-  DeclareFormals(item.func_args, scope);
+  NameScope& locals = scopes_.OpenLocals(outer);
+  DeclareResult(item, locals);
+  DeclareFormals(item.func_args, locals);
   if (item.kind == ModuleItemKind::kLetDecl) {
-    for (auto& [kName, symbol] : scope.names) symbol.is_variable = false;
+    for (auto& [kName, symbol] : locals.names) symbol.is_variable = false;
   }
-  scopes_.DeclareStmts(item.func_body_stmts, scope);
+  scopes_.DeclareStmts(item.func_body_stmts, locals);
+  const NameScope& scope = scopes_.KeepLocals(locals);
   for (const Stmt* stmt : item.func_body_stmts) WalkStmt(stmt, scope);
   if (item.kind == ModuleItemKind::kLetDecl) WalkExpr(item.init_expr, scope);
 }
@@ -335,7 +344,9 @@ void ScopedWalk::WalkSubroutine(const ModuleItem& item,
   const ClassDecl* cls = item.method_class.empty()
                              ? nullptr
                              : scopes_.ClassNamed(item.method_class, scope);
-  WalkBody(item, cls == nullptr ? scope : scopes_.ClassScope(*cls));
+  const NameScope* within =
+      cls == nullptr ? &scope : scopes_.ClassDeclaredIn(*cls, scope);
+  if (within != nullptr) WalkBody(item, *within);
 }
 
 void ScopedWalk::WalkPropertyOrSequence(const ModuleItem& item,
@@ -426,20 +437,27 @@ void ScopedWalk::WalkCovergroup(const CovergroupDecl& group, SourceLoc loc,
 
 void ScopedWalk::WalkHeader(const ClassDecl& cls, const NameScope& scope) {
   VisitClass(cls, scope);
+  ReachBaseClass(cls, scope);
   WalkDeclaredTypes(cls.base_class_type_params, cls.range.start, scope);
   for (const auto* refs : {&cls.extends_interfaces, &cls.implements_types}) {
     for (const InterfaceRef& ref : *refs) {
       WalkDeclaredTypes(ref.type_params, cls.range.start, scope);
     }
   }
-  WalkParamTypes(cls.param_types, cls.param_port_locs, scope);
+  if (!scope.is_bound)
+    WalkParamTypes(cls.param_types, cls.param_port_locs, scope);
   WalkParamPorts(cls.param_port_unpacked_dims, scope);
   for (const auto& [kName, kValue] : cls.params) WalkExpr(kValue, scope);
   WalkExprs(cls.extends_args, scope);
 }
 
-void ScopedWalk::WalkClass(const ClassDecl& cls) {
-  const NameScope& scope = scopes_.ClassScope(cls);
+void ScopedWalk::WalkDeclaredClass(const ClassDecl& cls,
+                                   const NameScope& outer) {
+  const NameScope* scope = scopes_.ClassDeclaredIn(cls, outer);
+  if (scope != nullptr) WalkClass(cls, *scope);
+}
+
+void ScopedWalk::WalkClass(const ClassDecl& cls, const NameScope& scope) {
   WalkHeader(cls, scope);
   for (const ClassMember* member : cls.members) {
     WalkAttributes(member->attrs, scope);
@@ -449,7 +467,8 @@ void ScopedWalk::WalkClass(const ClassDecl& cls) {
     WalkExpr(member->init_expr, scope);
     WalkConstraints(member->constraint_items, scope);
     if (member->method != nullptr) WalkBody(*member->method, scope);
-    if (member->nested_class != nullptr) WalkClass(*member->nested_class);
+    if (member->nested_class != nullptr)
+      WalkDeclaredClass(*member->nested_class, scope);
     if (member->covergroup != nullptr) {
       WalkCovergroup(*member->covergroup, member->loc, scope);
     }
@@ -458,22 +477,22 @@ void ScopedWalk::WalkClass(const ClassDecl& cls) {
 
 void ScopedWalk::WalkGenerate(const ModuleItem& item, const NameScope& outer) {
   WalkExpr(item.gen_cond, outer);
-  NameScope loop{&outer};
-  if (item.gen_init != nullptr) DeclareOther(item.gen_init->lhs->text, loop);
   for (const GenerateCaseItem& arm : item.gen_case_items) {
     WalkExprs(arm.patterns, outer);
-    WalkGenerateBlock(arm.body, outer);
+    WalkGenerateBlock(arm.body, {}, outer);
   }
-  WalkGenerateBlock(item.gen_body, loop);
+  WalkGenerateBlock(
+      item.gen_body,
+      item.gen_init == nullptr ? std::string_view() : item.gen_init->lhs->text,
+      outer);
   if (item.gen_else != nullptr) WalkGenerate(*item.gen_else, outer);
 }
 
 void ScopedWalk::WalkGenerateBlock(const std::vector<ModuleItem*>& items,
+                                   std::string_view index,
                                    const NameScope& outer) {
-  NameScope scope{&outer};
-  scope.is_generate_block = true;
-  scopes_.DeclareItems(items, scope);
-  WalkItems(items, scope);
+  if (items.empty() || !IsBuilt(items)) return;
+  WalkItems(items, scopes_.OpenGenerateBlock(items, index, outer));
 }
 
 void ScopedWalk::WalkInstance(const ModuleItem& item, const NameScope& scope) {
@@ -562,23 +581,28 @@ void ScopedWalk::WalkItem(const ModuleItem& item, const NameScope& scope) {
   for (const SpecifyItem* specify : item.specify_items) {
     WalkSpecify(*specify, scope);
   }
-  if (item.class_decl != nullptr) WalkClass(*item.class_decl);
+  if (item.class_decl != nullptr) WalkDeclaredClass(*item.class_decl, scope);
   if (item.covergroup != nullptr)
     WalkCovergroup(*item.covergroup, item.loc, scope);
-  if (item.nested_module_decl != nullptr) {
-    WalkModule(*item.nested_module_decl);
+  if (item.nested_module_decl != nullptr && !scopes_.BindsTypeParameters()) {
+    WalkModule(*item.nested_module_decl,
+               scopes_.ModuleScope(*item.nested_module_decl));
   }
 }
 
 void ScopedWalk::WalkItems(const std::vector<ModuleItem*>& items,
                            const NameScope& scope) {
-  for (const ModuleItem* item : items) WalkItem(*item, scope);
+  for (const ModuleItem* item : items) {
+    if (instance_sites_ != nullptr && item->kind == ModuleItemKind::kModuleInst)
+      instance_sites_->emplace(item, &scope);
+    WalkItem(*item, scope);
+  }
 }
 
-void ScopedWalk::WalkModule(const ModuleDecl& decl) {
-  const NameScope& scope = scopes_.ModuleScope(decl);
+void ScopedWalk::WalkModule(const ModuleDecl& decl, const NameScope& scope) {
   VisitModule(decl, scope);
-  WalkParamTypes(decl.param_types, decl.param_port_locs, scope);
+  if (!scope.is_bound)
+    WalkParamTypes(decl.param_types, decl.param_port_locs, scope);
   WalkParamPorts(decl.param_port_unpacked_dims, scope);
   for (const auto& [kName, kValue] : decl.params) WalkExpr(kValue, scope);
   for (const PortDecl& port : decl.ports) {
@@ -593,7 +617,9 @@ void ScopedWalk::WalkModule(const ModuleDecl& decl) {
       if (port.prototype != nullptr) WalkSubroutine(*port.prototype, scope);
     }
   }
-  for (const BindDirective* bind : decl.bind_directives) WalkBind(*bind);
+  if (!scopes_.BindsTypeParameters()) {
+    for (const BindDirective* bind : decl.bind_directives) WalkBind(*bind);
+  }
   WalkItems(decl.items, scope);
 }
 

@@ -34,6 +34,7 @@
 #include "elaborator/rtlir.h"
 #include "elaborator/sdf_annotate_calls.h"
 #include "elaborator/specialization_type_arguments.h"
+#include "elaborator/std_prototype_calls.h"
 #include "elaborator/time_literal_scale.h"
 #include "elaborator/type_parameter_values.h"
 #include "elaborator/unit_hier_names_from_root.h"
@@ -533,6 +534,7 @@ RtlirDesign* Elaborator::ElaborateTopsOnce(
                                           .unit_constants = cu_param_scope_,
                                           .class_names = class_names_,
                                           .rules = kTreeRules});
+  CheckElaboratedStdPrototypeCalls(*unit_, design->top_modules, diag_);
   for (auto* top : design->top_modules) {
     ValidateInterfaceConnections(top);
     CollectAllModules(top, design->all_modules);

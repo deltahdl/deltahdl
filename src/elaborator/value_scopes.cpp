@@ -41,6 +41,29 @@ std::vector<std::string_view> NamesOnPath(const DataType& type) {
   return names;
 }
 
+const std::vector<DataType> kNoArguments;
+
+bool WritesArguments(const Expr& name) {
+  return name.has_param_spec ||
+         (name.kind == ExprKind::kMemberAccess && name.rhs->has_param_spec);
+}
+
+std::vector<DataType> ArgumentsWrittenOn(const Expr& name) {
+  const bool kOnTheName =
+      name.has_param_spec || name.kind != ExprKind::kMemberAccess;
+  return SpecializationArguments(kOnTheName ? name : *name.rhs);
+}
+
+WrittenArguments ArgumentsOfScope(const DataType& type, std::size_t step,
+                                  const NameScope& where) {
+  const std::string_view kStep = NamesOnPath(type)[step];
+  const auto kGiven =
+      std::ranges::find(type.specialized_scopes, kStep, &DataType::type_name);
+  if (kGiven == type.specialized_scopes.end())
+    return {kNoArguments, where, true};
+  return {kGiven->type_params, where};
+}
+
 bool StdClassLacks(std::string_view std_class, std::string_view name) {
   const std::optional<StdPackageMember> kMember =
       StdPackageMemberNamed(std_class);
@@ -237,6 +260,7 @@ void ValueScopes::DeclareClass(const ClassDecl& cls, NameScope& scope) {
   ValueSymbol symbol;
   symbol.kind = SymbolKind::kClass;
   symbol.cls = &cls;
+  symbol.where = &scope;
   scope.names.insert_or_assign(cls.name, symbol);
   NameScope& members = classes_[&cls];
   members.outer = &scope;
@@ -306,12 +330,11 @@ void ValueScopes::DeclareItem(const ModuleItem& item, NameScope& scope) {
           item.nested_module_decl;
       break;
     case ModuleItemKind::kModuleInst:
-      scope.names[item.inst_name] = {SymbolKind::kInstance,
-                                     nullptr,
-                                     item.inst_dims.size(),
-                                     nullptr,
-                                     nullptr,
-                                     item.inst_module};
+      scope.names[item.inst_name] = {.kind = SymbolKind::kInstance,
+                                     .dims = item.inst_dims.size(),
+                                     .where = &scope,
+                                     .module = item.inst_module,
+                                     .instance = &item};
       break;
     default:
       if (!item.name.empty() && item.method_class.empty()) {
@@ -368,6 +391,17 @@ void ValueScopes::DeclareStmts(const std::vector<Stmt*>& stmts,
   }
 }
 
+NameScope& ValueScopes::OpenLocals(const NameScope& outer) {
+  return locals_.emplace_back(NameScope{&outer});
+}
+
+const NameScope& ValueScopes::KeepLocals(const NameScope& opened) {
+  if (!opened.names.empty() || !opened.wildcards.empty()) return opened;
+  const NameScope& outer = *opened.outer;
+  locals_.pop_back();
+  return outer;
+}
+
 const NameScope& ValueScopes::PackageScope(std::string_view name) const {
   static const NameScope kNone;
   const auto kFound = packages_.find(name);
@@ -388,16 +422,25 @@ const NameScope* ValueScopes::ModuleNamed(std::string_view name) const {
                                        : &ModuleScope(*kFound->second);
 }
 
-const ClassDecl* ValueScopes::ClassOfSymbol(const ValueSymbol& symbol) const {
-  if (symbol.kind == SymbolKind::kClass) return symbol.cls;
-  return symbol.kind == SymbolKind::kType
-             ? Resolve(*symbol.type, symbol.dims, *symbol.where).cls
-             : nullptr;
+const NameScope& ValueScopes::MembersOf(const ScopedValue& object) const {
+  return object.inside == nullptr ? ClassScope(*object.cls) : *object.inside;
+}
+
+ScopedValue ValueScopes::ClassOfSymbol(
+    const ValueSymbol& symbol, const WrittenArguments& arguments) const {
+  if (symbol.kind == SymbolKind::kType) return TypeHeldBy(symbol);
+  ScopedValue value;
+  value.cls = symbol.cls;
+  TakeArguments(symbol, arguments, value);
+  return value;
 }
 
 const ClassDecl* ValueScopes::ClassNamed(std::string_view name,
                                          const NameScope& scope) const {
-  return ClassOfSymbol(Find(name, scope));
+  const ValueSymbol kNamed = Find(name, scope);
+  return kNamed.kind == SymbolKind::kClass
+             ? kNamed.cls
+             : ClassOfSymbol(kNamed, {kNoArguments, scope}).cls;
 }
 
 const ClassDecl* ValueScopes::ClassDeclaredAs(const DataType& named,
@@ -467,60 +510,63 @@ void ValueScopes::TakeReferent(const std::vector<DataType>& given,
   for (const DataType& type : given) {
     const ScopedValue kNamed = TypeOf(type, where);
     if (!kNamed.overridable) {
-      reference.referent = {.cls = kNamed.cls, .std_class = kNamed.std_class};
+      reference.referent = {
+          .cls = kNamed.cls,
+          .std_class = kNamed.std_class,
+          .inside = kNamed.cls == nullptr ? nullptr : kNamed.inside};
     }
   }
 }
 
-ScopedValue ValueScopes::BaseValueOf(const ClassDecl& cls) const {
-  const NameScope& own = ClassScope(cls);
+ScopedValue ValueScopes::BaseValueOf(const NameScope& members) const {
+  const ClassDecl& cls = *members.cls;
   DataType base;
   base.kind = DataTypeKind::kNamed;
   base.type_name = cls.base_class;
   base.scope_name = cls.base_class_scope;
-  ScopedValue value = Resolve(base, 0, *own.outer);
   const std::vector<DataType>& given = cls.base_class_type_params;
-  if (std::ranges::none_of(given, [&own](const DataType& type) {
-        return own.names.contains(NamesOnPath(type).front());
+  if (members.is_bound ||
+      std::ranges::none_of(given, [&members](const DataType& type) {
+        return members.names.contains(NamesOnPath(type).front());
       })) {
-    TakeReferent(given, *own.outer, value);
+    base.type_params = given;
   }
-  return value;
+  return Resolve(base, 0, *members.outer);
 }
 
-ScopedValue ValueScopes::StdBaseOf(const ClassDecl& cls,
+ScopedValue ValueScopes::StdBaseOf(const ScopedValue& object,
                                    std::string_view method) const {
-  ScopedValue at;
-  at.cls = &cls;
+  ScopedValue at = object;
   for (int depth = 0; at.cls != nullptr && depth < kDeepestChain; ++depth) {
-    if (ClassScope(*at.cls).names.contains(method)) return {};
-    at = BaseValueOf(*at.cls);
+    const NameScope& members = MembersOf(at);
+    if (members.names.contains(method)) return {};
+    at = BaseValueOf(members);
   }
   return at;
 }
 
-const ClassDecl* ValueScopes::ClassReachedBy(std::string_view name,
-                                             const NameScope& scope) const {
+ScopedValue ValueScopes::ObjectReachedBy(std::string_view name,
+                                         const NameScope& scope) const {
   const NameScope* at = &scope;
   while (at != nullptr && at->cls == nullptr && FindHere(name, *at) == nullptr)
     at = at->outer;
-  return at == nullptr ? nullptr : at->cls;
+  return ObjectOfClass(at);
 }
 
 const ValueSymbol* ValueScopes::FindInClass(std::string_view name,
-                                            const ClassDecl& cls) const {
+                                            const NameScope& members) const {
   static const ValueSymbol kUnknown;
-  const ClassDecl* walked = &cls;
-  for (int depth = 0; walked != nullptr && depth < kDeepestChain; ++depth) {
-    const NameScope& members = ClassScope(*walked);
-    const auto kFound = members.names.find(name);
-    if (kFound != members.names.end()) return &kFound->second;
-    if (walked->base_class.empty()) return nullptr;
-    const ScopedValue kBase = BaseValueOf(*walked);
+  const NameScope* at = &members;
+  for (int depth = 0; depth < kDeepestChain; ++depth) {
+    const auto kFound = at->names.find(name);
+    if (kFound != at->names.end()) return &kFound->second;
+    if (at->cls->base_class.empty()) return nullptr;
+    const ScopedValue kBase = BaseValueOf(*at);
     if (kBase.overridable) return &kUnknown;
-    if (kBase.cls == nullptr && StdClassLacks(kBase.std_class, name))
-      return nullptr;
-    walked = kBase.cls;
+    if (kBase.cls == nullptr) {
+      return StdClassLacks(kBase.std_class, name) ? nullptr : &kUnknown;
+    }
+    at = &MembersOf(kBase);
   }
   return &kUnknown;
 }
@@ -530,7 +576,8 @@ const ValueSymbol* ValueScopes::FindHere(std::string_view name,
   const auto kFound = scope.names.find(name);
   if (kFound != scope.names.end()) return &kFound->second;
   if (scope.cls != nullptr) {
-    const ValueSymbol* member = FindInClass(name, *scope.cls);
+    const ValueSymbol* member =
+        FindInClass(name, scope.members == nullptr ? scope : *scope.members);
     if (member != nullptr) return member;
   }
   for (const WildcardImport& import : scope.wildcards) {
@@ -569,12 +616,12 @@ ValueSymbol ValueScopes::Find(std::string_view name,
 
 ValueSymbol ValueScopes::FindScoped(std::string_view prefix,
                                     std::string_view name,
-                                    const NameScope& scope) const {
-  const ClassDecl* cls = ClassNamed(prefix, scope);
-  const ValueSymbol* found = cls != nullptr ? FindInClass(name, *cls)
-                             : prefix == "$unit"
-                                 ? FindHere(name, unit_scope_)
-                                 : FindHere(name, PackageScope(prefix));
+                                    const WrittenArguments& arguments) const {
+  const ScopedValue kClass =
+      ClassOfSymbol(Find(prefix, arguments.where), arguments);
+  if (kClass.cls != nullptr) return MemberOfClass(kClass, name);
+  const ValueSymbol* found =
+      FindHere(name, prefix == "$unit" ? unit_scope_ : PackageScope(prefix));
   return found == nullptr ? ValueSymbol{} : *found;
 }
 
@@ -582,12 +629,15 @@ ValueSymbol ValueScopes::SymbolNamedBy(const Expr& e,
                                        const NameScope& scope) const {
   if (e.kind == ExprKind::kIdentifier) {
     return e.scope_prefix.empty() ? Find(e.text, scope)
-                                  : FindScoped(e.scope_prefix, e.text, scope);
+                                  : FindScoped(e.scope_prefix, e.text,
+                                               {kNoArguments, scope, true});
   }
+  const std::vector<DataType> kGiven = ArgumentsWrittenOn(*e.lhs);
+  const WrittenArguments kArguments{kGiven, scope, !WritesArguments(*e.lhs)};
   if (e.lhs->kind == ExprKind::kIdentifier && e.lhs->scope_prefix.empty()) {
-    return FindScoped(e.lhs->text, e.rhs->text, scope);
+    return FindScoped(e.lhs->text, e.rhs->text, kArguments);
   }
-  return MemberOfClass(ClassOfSymbol(SymbolNamedBy(*e.lhs, scope)),
+  return MemberOfClass(ClassOfSymbol(SymbolNamedBy(*e.lhs, scope), kArguments),
                        e.rhs->text);
 }
 
@@ -622,7 +672,7 @@ const ModuleItem* ValueScopes::FunctionNamedBy(const Expr& e,
   } else if (e.kind == ExprKind::kMemberAccess) {
     const ScopedValue kHolder = ValueOf(*e.lhs, scope);
     const ValueSymbol* found =
-        kHolder.cls != nullptr      ? FindInClass(e.rhs->text, *kHolder.cls)
+        kHolder.cls != nullptr ? FindInClass(e.rhs->text, MembersOf(kHolder))
         : kHolder.inside != nullptr ? FindHere(e.rhs->text, *kHolder.inside)
                                     : nullptr;
     if (found != nullptr) symbol = *found;
@@ -630,9 +680,10 @@ const ModuleItem* ValueScopes::FunctionNamedBy(const Expr& e,
   return symbol.kind == SymbolKind::kFunction ? symbol.function : nullptr;
 }
 
-ValueSymbol ValueScopes::MemberOfClass(const ClassDecl* cls,
+ValueSymbol ValueScopes::MemberOfClass(const ScopedValue& object,
                                        std::string_view name) const {
-  const ValueSymbol* found = cls == nullptr ? nullptr : FindInClass(name, *cls);
+  const ValueSymbol* found =
+      object.cls == nullptr ? nullptr : FindInClass(name, MembersOf(object));
   return found == nullptr ? ValueSymbol{} : *found;
 }
 
@@ -655,7 +706,7 @@ ScopedValue ValueScopes::ResolveNames(const DataType& type, std::size_t dims,
     value.kind = type.kind;
     value.members = &type.struct_members;
     value.written = &type;
-    value.inside = ModuleNamed(type.type_name);
+    value.inside = InterfaceNamed(type, where);
   } else {
     value = ResolveName(type, where);
   }
@@ -667,20 +718,26 @@ ValueSymbol ValueScopes::FindQualified(const DataType& type,
                                        const NameScope& where) const {
   const std::vector<std::string_view> kNames = NamesOnPath(type);
   if (kNames.size() == 1) return Find(kNames[0], where);
-  ValueSymbol found = FindScoped(kNames[0], kNames[1], where);
+  ValueSymbol found =
+      FindScoped(kNames[0], kNames[1], ArgumentsOfScope(type, 0, where));
   for (std::size_t i = 2; i < kNames.size(); ++i) {
-    found = MemberOfClass(ClassOfSymbol(found), kNames[i]);
+    found = MemberOfClass(
+        ClassOfSymbol(found, ArgumentsOfScope(type, i - 1, where)), kNames[i]);
   }
   return found;
 }
 
 ScopedValue ValueScopes::ResolveName(const DataType& type,
                                      const NameScope& where) const {
-  ScopedValue value = TypeOfSymbol(FindQualified(type, where), type.type_name);
+  const ValueSymbol kNamed = FindQualified(type, where);
+  ScopedValue value = TypeOfSymbol(kNamed, type.type_name);
   if (type.packed_dim_left != nullptr) {
     value.packed += 1 + type.extra_packed_dims.size();
   }
-  TakeReferent(type.type_params, where, value);
+  const bool kOfTheScope =
+      type.scope_param_assignment_written && !type.param_assignment_written;
+  TakeArguments(kNamed, {kOfTheScope ? kNoArguments : type.type_params, where},
+                value);
   return value;
 }
 
@@ -688,14 +745,20 @@ ScopedValue ValueScopes::TypeOfSymbol(const ValueSymbol& named,
                                       std::string_view written) const {
   ScopedValue value;
   if (named.kind == SymbolKind::kType) {
-    value = Resolve(*named.type, named.dims, *named.where);
+    value = TypeHeldBy(named);
   } else {
     value.cls = named.cls;
-    value.inside = ModuleNamed(written);
+    if (named.cls == nullptr) value.inside = ModuleNamed(written);
     if (named.constant == ConstantKind::kNone) value.std_class = written;
   }
   value.overridable |= named.is_overridable;
   return value;
+}
+
+ScopedValue ValueScopes::TypeHeldBy(const ValueSymbol& symbol) const {
+  return symbol.type == nullptr
+             ? symbol.value
+             : Resolve(*symbol.type, symbol.dims, *symbol.where);
 }
 
 ScopedValue ValueScopes::TypeOf(const DataType& type,
@@ -707,8 +770,10 @@ ScopedValue ValueScopes::TypeNamedBy(const Expr& prefix,
                                      const NameScope& scope) const {
   const Expr* last =
       prefix.kind == ExprKind::kMemberAccess ? prefix.rhs : &prefix;
-  ScopedValue value = TypeOfSymbol(SymbolNamedBy(prefix, scope), last->text);
-  TakeReferent(SpecializationArguments(*last), scope, value);
+  const ValueSymbol kNamed = SymbolNamedBy(prefix, scope);
+  ScopedValue value = TypeOfSymbol(kNamed, last->text);
+  const std::vector<DataType> kGiven = ArgumentsWrittenOn(prefix);
+  TakeArguments(kNamed, {kGiven, scope, !WritesArguments(prefix)}, value);
   return value;
 }
 
@@ -724,7 +789,7 @@ ScopedValue ValueScopes::ValueOfSymbol(const ValueSymbol& symbol) const {
     value = Resolve(*symbol.type, symbol.dims, *symbol.where);
   } else {
     value.dims = symbol.dims;
-    value.inside = ModuleNamed(symbol.module);
+    value.inside = InstanceNamed(symbol);
   }
   value.mode = symbol.mode;
   return value;
@@ -760,7 +825,7 @@ std::optional<ScopedValue> ValueScopes::MemberOf(const ScopedValue& holder,
   if (holder.dims != 0) return std::nullopt;
   const ValueSymbol* found = nullptr;
   if (holder.cls != nullptr) {
-    found = FindInClass(name, *holder.cls);
+    found = FindInClass(name, MembersOf(holder));
   } else if (holder.inside != nullptr) {
     found = FindHere(name, *holder.inside);
   } else if (holder.members != nullptr) {
@@ -768,228 +833,6 @@ std::optional<ScopedValue> ValueScopes::MemberOf(const ScopedValue& holder,
   }
   if (found == nullptr) return std::nullopt;
   return ValueOfSymbol(*found);
-}
-
-namespace {
-
-ScopedValue PlainValue(DataTypeKind kind) {
-  ScopedValue value;
-  value.kind = kind;
-  return value;
-}
-
-using Names = std::initializer_list<std::string_view>;
-
-bool Among(std::string_view name, Names names) {
-  return std::ranges::find(names, name) != names.end();
-}
-
-MethodResult ArrayMethod(const ScopedValue& array, std::string_view name,
-                         bool has_with) {
-  ScopedValue element = array;
-  --element.dims;
-  if (Among(name, {"sum", "product", "and", "or", "xor"})) {
-    return {true, has_with ? ScopedValue{} : element};
-  }
-  ScopedValue queue = element;
-  if (Among(name,
-            {"min", "max", "unique", "find", "find_first", "find_last"})) {
-    queue.dims = element.dims + 1;
-    return {true, queue};
-  }
-  if (Among(name, {"unique_index", "find_index", "find_first_index",
-                   "find_last_index", "map"})) {
-    queue = PlainValue(name == "map" ? DataTypeKind::kImplicit
-                                     : DataTypeKind::kInt);
-    queue.dims = 1;
-    return {true, queue};
-  }
-  if (Among(name, {"size", "num"}))
-    return {true, PlainValue(DataTypeKind::kInt)};
-  return {Among(name, {"pop_front", "pop_back"}), element};
-}
-
-MethodResult StringMethod(std::string_view name) {
-  if (Among(name, {"toupper", "tolower"})) {
-    return {true, PlainValue(DataTypeKind::kString)};
-  }
-  return {Among(name, {"len", "atoi", "atohex", "atooct", "atobin", "atoreal"}),
-          PlainValue(DataTypeKind::kInt)};
-}
-
-MethodResult ReferenceMethod(const HandleClass& referent,
-                             std::string_view name) {
-  if (name != "get")
-    return {name == "get_id", PlainValue(DataTypeKind::kLongint)};
-  ScopedValue value;
-  value.cls = referent.cls;
-  value.std_class = referent.std_class;
-  return {true, value};
-}
-
-MethodResult HandleMethod(const ScopedValue& handle, std::string_view name) {
-  if (handle.cls == nullptr && handle.std_class == "weak_reference")
-    return ReferenceMethod(handle.referent, name);
-  const bool kProcess = handle.std_class == "process";
-  if (kProcess && name == "status") {
-    return {true, PlainValue(DataTypeKind::kEnum)};
-  }
-  if (name == "get_randstate") {
-    return {kProcess || handle.cls != nullptr,
-            PlainValue(DataTypeKind::kString)};
-  }
-  return {(handle.cls != nullptr && name == "randomize") ||
-              (handle.std_class == "mailbox" && name == "num") ||
-              (handle.std_class == "semaphore" && name == "try_get"),
-          PlainValue(DataTypeKind::kInt)};
-}
-
-MethodResult EnumMethod(const ScopedValue& receiver, std::string_view name) {
-  if (Among(name, {"first", "last", "next", "prev"})) return {true, receiver};
-  const bool kName = name == "name";
-  return {kName || name == "num",
-          PlainValue(kName ? DataTypeKind::kString : DataTypeKind::kInt)};
-}
-
-}  // namespace
-
-const ClassDecl* EnclosingClass(const NameScope& scope) {
-  const NameScope* at = &scope;
-  while (at != nullptr && at->cls == nullptr) at = at->outer;
-  return at == nullptr ? nullptr : at->cls;
-}
-
-bool IsBuiltinMethodNameWithoutArguments(std::string_view name) {
-  ScopedValue array;
-  array.dims = 1;
-  return Among(name, {"index", "triggered", "randomize", "get_randstate",
-                      "rand_mode", "constraint_mode", "status", "try_get"}) ||
-         ArrayMethod(array, name, false).is_method ||
-         StringMethod(name).is_method || EnumMethod(array, name).is_method;
-}
-
-MethodResult ValueScopes::MethodOn(const ScopedValue& receiver,
-                                   std::string_view name, bool has_with) const {
-  if (MemberOf(receiver, name).has_value()) return {};
-  if (receiver.iterator && name == "index") {
-    return {true, PlainValue(DataTypeKind::kInt)};
-  }
-  if (!receiver.mode.empty() && receiver.mode == name) {
-    return {true, PlainValue(DataTypeKind::kInt)};
-  }
-  if (receiver.dims != 0) return ArrayMethod(receiver, name, has_with);
-  if (receiver.packed != 0) return {};
-  switch (receiver.kind) {
-    case DataTypeKind::kString:
-      return StringMethod(name);
-    case DataTypeKind::kEnum:
-      return EnumMethod(receiver, name);
-    case DataTypeKind::kEvent:
-      return {name == "triggered", PlainValue(DataTypeKind::kBit)};
-    default:
-      return HandleMethod(receiver, name);
-  }
-}
-
-ScopedValue ValueScopes::ValueOfIdentifier(const Expr& e,
-                                           const NameScope& scope) const {
-  if (e.text != "this" && e.text != "super") {
-    return ValueOfSymbol(SymbolNamedBy(e, scope));
-  }
-  ScopedValue value;
-  value.cls = EnclosingClass(scope);
-  return value.cls != nullptr && e.text == "super" ? BaseValueOf(*value.cls)
-                                                   : value;
-}
-
-ScopedValue ValueScopes::ValueOfSelect(const Expr& e,
-                                       const NameScope& scope) const {
-  ScopedValue value = ValueOf(*e.base, scope);
-  std::size_t& levels = value.dims != 0 ? value.dims : value.packed;
-  if (levels == 0) return {};
-  if (e.index_end == nullptr) --levels;
-  return value;
-}
-
-ScopedValue ValueScopes::ValueOfAccess(const Expr& access, bool has_with,
-                                       const NameScope& scope) const {
-  const ScopedValue kHolder = ValueOf(*access.lhs, scope);
-  const std::optional<ScopedValue> kMember =
-      MemberOf(kHolder, access.rhs->text);
-  const MethodResult kMethod = MethodOn(kHolder, access.rhs->text, has_with);
-  ScopedValue value = kMember             ? *kMember
-                      : kMethod.is_method ? kMethod.value
-                                          : ScopedValue{};
-  value.overridable |= kHolder.overridable;
-  return value;
-}
-
-ScopedValue ValueScopes::ValueOfCast(const Expr& cast,
-                                     const NameScope& scope) const {
-  if (cast.text == "string") return PlainValue(DataTypeKind::kString);
-  return cast.rhs == nullptr ? ScopedValue{} : ValueOf(*cast.rhs, scope);
-}
-
-ScopedValue ValueScopes::ValueOfConcatenation(const Expr& e,
-                                              const NameScope& scope) const {
-  for (const Expr* element : e.elements) {
-    ScopedValue value = ValueOf(*element, scope);
-    if (value.kind == DataTypeKind::kString && value.dims == 0) return value;
-  }
-  return {};
-}
-
-ScopedValue ValueScopes::ValueOfName(const Expr& name, const Expr& written,
-                                     const NameScope& scope) const {
-  switch (name.kind) {
-    case ExprKind::kIdentifier:
-      return ValueOfIdentifier(name, scope);
-    case ExprKind::kSelect:
-      return ValueOfSelect(name, scope);
-    case ExprKind::kMemberAccess:
-      return name.is_scope_resolution
-                 ? ValueOfSymbol(SymbolNamedBy(name, scope))
-                 : ValueOfAccess(name, written.with_expr != nullptr, scope);
-    default:
-      return {};
-  }
-}
-
-ScopedValue ValueScopes::ValueOf(const Expr& e, const NameScope& scope) const {
-  switch (e.kind) {
-    case ExprKind::kCast:
-      return ValueOfCast(e, scope);
-    case ExprKind::kTernary:
-      return ValueOf(*e.true_expr, scope);
-    case ExprKind::kConcatenation:
-    case ExprKind::kReplicate:
-      return ValueOfConcatenation(e, scope);
-    case ExprKind::kSystemCall:
-      return e.callee == "$sformatf" ? PlainValue(DataTypeKind::kString)
-                                     : ScopedValue{};
-    case ExprKind::kCall:
-      return ValueOfName(*e.lhs, e, scope);
-    default:
-      return ValueOfName(e, e, scope);
-  }
-}
-
-void ValueScopes::DeclareIterator(const Expr& call, const NameScope& scope,
-                                  NameScope& with) const {
-  const Expr* access = call.kind == ExprKind::kCall ? call.lhs : &call;
-  for (const Expr* arg : call.args) {
-    if (arg != nullptr) DeclareOther(arg->text, with);
-  }
-  if (access->kind != ExprKind::kMemberAccess) return;
-  ValueSymbol symbol;
-  symbol.kind = SymbolKind::kValue;
-  symbol.value = ValueOf(*access->lhs, scope);
-  if (symbol.value.dims == 0) return;
-  --symbol.value.dims;
-  symbol.value.iterator = true;
-  const bool kNamed = !call.args.empty() && call.args[0] != nullptr;
-  with.names.insert_or_assign(
-      kNamed ? call.args[0]->text : std::string_view("item"), symbol);
 }
 
 }  // namespace delta

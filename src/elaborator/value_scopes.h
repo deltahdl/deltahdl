@@ -3,9 +3,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <map>
+#include <memory>
 #include <optional>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "common/source_loc.h"
@@ -25,6 +29,7 @@ struct NameScope;
 struct HandleClass {
   const ClassDecl* cls = nullptr;
   std::string_view std_class = {};
+  const NameScope* inside = nullptr;
 };
 
 struct ScopedValue {
@@ -79,6 +84,7 @@ struct ValueSymbol {
   bool is_variable = false;
   bool is_checker_formal = false;
   bool is_overridable = false;
+  const ModuleItem* instance = nullptr;
 };
 
 struct MethodResult {
@@ -100,6 +106,35 @@ struct NameScope {
   const std::vector<ModuleItem*>* items = nullptr;
   const ModuleDecl* module = nullptr;
   bool is_generate_block = false;
+  bool is_bound = false;
+  std::size_t nesting = 0;
+  const NameScope* members = nullptr;
+};
+
+struct WrittenArguments {
+  const std::vector<DataType>& given;
+  const NameScope& where;
+  bool names_prefix = false;
+};
+
+struct TypeParameter {
+  std::string_view name;
+  const DataType* default_type;
+};
+
+struct BoundScope {
+  const NameScope* generic = nullptr;
+  const NameScope* outer = nullptr;
+  std::deque<DataType> given = {};
+  NameScope header = {};
+  NameScope members = {};
+  std::vector<ScopedValue> values = {};
+  std::size_t bound_before = 0;
+};
+
+struct GenerateBlockScope {
+  NameScope loop = {};
+  NameScope block = {};
 };
 
 class ValueScopes {
@@ -129,6 +164,29 @@ class ValueScopes {
   const ModuleDecl* ModuleDeclared(std::string_view name,
                                    const NameScope& scope) const;
 
+  void BindTypeParameters() { binds_ = true; }
+
+  bool BindsTypeParameters() const { return binds_; }
+
+  const NameScope* ClassDeclaredIn(const ClassDecl& cls,
+                                   const NameScope& outer) const;
+
+  const NameScope& InstanceScope(const ModuleDecl& decl,
+                                 const ModuleItem* instance,
+                                 const NameScope& from) const;
+
+  const std::vector<const NameScope*>& Specializations() const {
+    return specializations_;
+  }
+
+  const NameScope& OpenGenerateBlock(const std::vector<ModuleItem*>& items,
+                                     std::string_view index,
+                                     const NameScope& outer);
+
+  NameScope& OpenLocals(const NameScope& outer);
+
+  const NameScope& KeepLocals(const NameScope& opened);
+
   void DeclareItems(const std::vector<ModuleItem*>& items, NameScope& scope);
 
   void DeclareItem(const ModuleItem& item, NameScope& scope);
@@ -143,12 +201,15 @@ class ValueScopes {
 
   ScopedValue TypeNamedBy(const Expr& prefix, const NameScope& scope) const;
 
-  ScopedValue BaseValueOf(const ClassDecl& cls) const;
+  const NameScope& MembersOf(const ScopedValue& object) const;
 
-  ScopedValue StdBaseOf(const ClassDecl& cls, std::string_view method) const;
+  ScopedValue BaseValueOf(const NameScope& members) const;
 
-  const ClassDecl* ClassReachedBy(std::string_view name,
-                                  const NameScope& scope) const;
+  ScopedValue StdBaseOf(const ScopedValue& object,
+                        std::string_view method) const;
+
+  ScopedValue ObjectReachedBy(std::string_view name,
+                              const NameScope& scope) const;
 
   ValueSymbol SymbolNamedBy(const Expr& e, const NameScope& scope) const;
 
@@ -196,17 +257,19 @@ class ValueScopes {
                               const NameScope& scope) const;
 
   const ValueSymbol* FindInClass(std::string_view name,
-                                 const ClassDecl& cls) const;
+                                 const NameScope& members) const;
 
   const ValueSymbol* FindInPackage(std::string_view name,
                                    const NameScope& package) const;
 
-  const ClassDecl* ClassOfSymbol(const ValueSymbol& symbol) const;
+  ScopedValue ClassOfSymbol(const ValueSymbol& symbol,
+                            const WrittenArguments& arguments) const;
 
   ValueSymbol FindScoped(std::string_view prefix, std::string_view name,
-                         const NameScope& scope) const;
+                         const WrittenArguments& arguments) const;
 
-  ValueSymbol MemberOfClass(const ClassDecl* cls, std::string_view name) const;
+  ValueSymbol MemberOfClass(const ScopedValue& object,
+                            std::string_view name) const;
 
   ValueSymbol FindQualified(const DataType& type, const NameScope& where) const;
 
@@ -223,6 +286,43 @@ class ValueScopes {
 
   void TakeReferent(const std::vector<DataType>& given, const NameScope& where,
                     ScopedValue& reference) const;
+
+  void TakeArguments(const ValueSymbol& named,
+                     const WrittenArguments& arguments,
+                     ScopedValue& value) const;
+
+  const NameScope* SpecializationOf(const ValueSymbol& named,
+                                    const WrittenArguments& arguments) const;
+
+  std::unique_ptr<BoundScope> StartBinding(const NameScope& generic,
+                                           const NameScope& outer) const;
+
+  const NameScope& Intern(std::unique_ptr<BoundScope> fresh) const;
+
+  void Discard(std::unique_ptr<BoundScope> fresh) const;
+
+  ScopedValue TypeHeldBy(const ValueSymbol& symbol) const;
+
+  void BindTypes(const std::vector<TypeParameter>& parameters,
+                 const std::unordered_map<std::string_view, DataType>& given,
+                 const NameScope& from, NameScope& into,
+                 BoundScope& bound) const;
+
+  const NameScope& BindInstance(
+      const ModuleDecl& decl,
+      const std::unordered_map<std::string_view, DataType>& given,
+      const ModuleItem* instance, const NameScope& from) const;
+
+  void BindInterfacePorts(const ModuleDecl& decl, const ModuleItem& instance,
+                          const NameScope& from, BoundScope& bound) const;
+
+  ScopedValue ConnectionOf(const ModuleItem& instance, std::size_t index,
+                           std::string_view port, const NameScope& from) const;
+
+  const NameScope* InstanceNamed(const ValueSymbol& symbol) const;
+
+  const NameScope* InterfaceNamed(const DataType& type,
+                                  const NameScope& where) const;
 
   ScopedValue ValueOfSymbol(const ValueSymbol& symbol) const;
 
@@ -253,6 +353,21 @@ class ValueScopes {
   std::unordered_map<const ModuleDecl*, NameScope> modules_;
   std::unordered_map<const ClassDecl*, NameScope> classes_;
   mutable int resolving_ = 0;
+  bool binds_ = false;
+  mutable std::unordered_map<const NameScope*,
+                             std::vector<std::unique_ptr<BoundScope>>>
+      bound_;
+  mutable std::size_t bound_count_ = 0;
+  mutable std::vector<std::unique_ptr<BoundScope>> discarded_;
+  std::deque<NameScope> locals_;
+  mutable std::vector<const NameScope*> specializations_;
+  mutable std::map<
+      std::tuple<const ModuleItem*, const NameScope*, const ModuleDecl*>,
+      const NameScope*>
+      instances_;
+  std::map<std::pair<const std::vector<ModuleItem*>*, const NameScope*>,
+           GenerateBlockScope>
+      generate_blocks_;
 };
 
 void DeclareFormals(const std::vector<FunctionArg>& formals, NameScope& scope);
@@ -266,6 +381,8 @@ void DeclareData(std::string_view name, const DataType& type, std::size_t dims,
 
 bool IsBuiltinMethodNameWithoutArguments(std::string_view name);
 
-const ClassDecl* EnclosingClass(const NameScope& scope);
+ScopedValue EnclosingObject(const NameScope& scope);
+
+ScopedValue ObjectOfClass(const NameScope* members);
 
 }  // namespace delta

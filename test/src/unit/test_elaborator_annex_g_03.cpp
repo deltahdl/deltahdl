@@ -565,4 +565,24 @@ TEST(SemaphoreStdPackageElaborator, ADerivedClassTakesItsOwnParameterValues) {
       "declares no parameter", "d #(int)", "G.3");
 }
 
+TEST(SemaphoreStdPackageElaborator, ATypeParameterIsJudgedByTheTypeItHas) {
+  const auto kWith = [](const std::string& statement) {
+    return "module m #(type T = int);\n  T s = new;\n  initial begin\n    " +
+           statement +
+           "\n  end\nendmodule\nmodule top;\n  m #(semaphore) i ();\n"
+           "endmodule\n";
+  };
+  EXPECT_TRUE(ElabOk(kWith("s = new(2); s.put(); s.put(1); s.get(1);")));
+  ExpectReported(kWith("s = new(1, 2);"),
+                 "constructor of class 'semaphore' takes at most 1 argument; 2 "
+                 "given",
+                 "new(1, 2)", "G.3");
+  ExpectReported(kWith("s.put(1, 2);"),
+                 "method 'put' of class 'semaphore' takes at most 1 argument; "
+                 "2 given",
+                 "s.put", "G.3");
+  ExpectReported(kWith("s.get(.keys(1));"), "no parameter 'keys' in 'get'",
+                 "s.get", "G.3");
+}
+
 }  // namespace

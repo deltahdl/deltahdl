@@ -547,6 +547,7 @@ void Elaborator::ElaborateModuleInst(ModuleItem* item, RtlirModule* mod) {
   DeclareInModuleNameSpace(item->inst_name, item->loc);
   ReportInterconnectInInstance(*item, declared_interconnects_, diag_);
   RtlirModuleInst inst;
+  inst.item = item;
   inst.module_name = item->inst_module;
   inst.inst_name = scoped_inst_name;
   inst.simple_inst_name = item->inst_name;

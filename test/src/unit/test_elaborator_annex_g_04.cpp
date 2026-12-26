@@ -559,13 +559,31 @@ TEST(MailboxStdPackageElaborator, ATypedefOfTheMailboxTakesItsMethods) {
   }
 }
 
-TEST(MailboxStdPackageElaborator, ATypeAnInstanceReplacesIsLeftUnjudged) {
+TEST(MailboxStdPackageElaborator, ATypeParameterIsJudgedByTheTypeItHas) {
   for (const std::string kHead :
        {"module m #(type T = mailbox);\n",
         "module m;\n  parameter type T = mailbox;\n"}) {
-    ExpectNoErrorAt(kHead + "  T h;\n  initial h.zap();\nendmodule\n", "h.zap",
-                    "declares no method 'zap'", "G.4");
+    const std::string kDesign =
+        "class k;\n  function void zap();\n  endfunction\nendclass\n" + kHead +
+        "  T h;\n  int n;\n  initial begin\n    h.zap();\n    n = h.num(1);\n"
+        "  end\nendmodule\n";
+    ExpectErrorAt(kDesign, "h.zap", "declares no method 'zap'", "G.4");
+    ExpectErrorAt(kDesign, "h.num", "takes at most 0 arguments; 1 given",
+                  "G.4");
+    const std::string kReplaced =
+        kDesign + "module top;\n  m #(k) i ();\nendmodule\n";
+    ExpectNoErrorAt(kReplaced, "h.zap", "declares no method 'zap'", "G.4");
   }
+  const std::string kMade =
+      "module m #(type T = int);\n  T h = new(1, 2);\nendmodule\n";
+  ExpectErrorAt(kMade + "module top;\n  m #(mailbox #(int)) i ();\nendmodule\n",
+                "new(1, 2)",
+                "constructor of class 'mailbox' takes at most 1 argument; 2 "
+                "given",
+                "G.4");
+  EXPECT_TRUE(
+      ElabOk("module m #(type T = int);\n  T h = new(1);\nendmodule\n"
+             "module top;\n  m #(mailbox #(int)) i ();\nendmodule\n"));
 }
 
 TEST(MailboxStdPackageElaborator, AMessageNamedByAPathIsSingular) {

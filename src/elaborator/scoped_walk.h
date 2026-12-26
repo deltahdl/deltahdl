@@ -27,6 +27,7 @@ struct FunctionArg;
 struct ModuleDecl;
 struct ModuleItem;
 struct PropertyExprNode;
+struct RtlirModule;
 struct SelectExpression;
 struct SeqCycleDelay;
 struct SeqLinearBody;
@@ -47,6 +48,9 @@ class ScopedWalk {
   ScopedWalk& operator=(const ScopedWalk&) = delete;
 
   void WalkUnit(const CompilationUnit& unit);
+
+  void WalkElaborated(const CompilationUnit& unit,
+                      const std::vector<RtlirModule*>& tops);
 
  protected:
   virtual void VisitExpr(const Expr& e, const NameScope& scope) = 0;
@@ -160,12 +164,24 @@ class ScopedWalk {
   void WalkCovergroup(const CovergroupDecl& group, SourceLoc loc,
                       const NameScope& outer);
 
-  void WalkClass(const ClassDecl& cls);
+  void WalkDeclaredClass(const ClassDecl& cls, const NameScope& outer);
+
+  void WalkClass(const ClassDecl& cls, const NameScope& scope);
+
+  void WalkOutOfBlockBodies(const ClassDecl& cls, const NameScope& scope);
+
+  bool IsBuilt(const std::vector<ModuleItem*>& block) const;
+
+  void ReachSpecialization(const DataType& type, const NameScope& scope) const;
+
+  void ReachSpecialization(const Expr& e, const NameScope& scope) const;
+
+  void ReachBaseClass(const ClassDecl& cls, const NameScope& scope) const;
 
   void WalkGenerate(const ModuleItem& item, const NameScope& outer);
 
   void WalkGenerateBlock(const std::vector<ModuleItem*>& items,
-                         const NameScope& outer);
+                         std::string_view index, const NameScope& outer);
 
   void WalkInstance(const ModuleItem& item, const NameScope& scope);
 
@@ -182,9 +198,23 @@ class ScopedWalk {
 
   void WalkItems(const std::vector<ModuleItem*>& items, const NameScope& scope);
 
-  void WalkModule(const ModuleDecl& decl);
+  void WalkModule(const ModuleDecl& decl, const NameScope& scope);
+
+  using InstanceSites = std::unordered_map<const ModuleItem*, const NameScope*>;
+
+  struct ReachedModule {
+    const RtlirModule* mod;
+    const NameScope* scope;
+  };
+
+  std::vector<ReachedModule> InstancesBelow(const ReachedModule& at,
+                                            const InstanceSites& sites) const;
+
+  void WalkInstances(const std::vector<RtlirModule*>& tops);
 
   ValueScopes scopes_;
+  const RtlirModule* elaborated_ = nullptr;
+  InstanceSites* instance_sites_ = nullptr;
 };
 
 }  // namespace delta
