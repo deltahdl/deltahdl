@@ -695,4 +695,65 @@ TEST(AssignmentDelaySim, AnArrayMemberWaitsForTheDelayOfItsLastChange) {
       "5 01\n25 11\n49 01\n");
 }
 
+struct PulsesToAPathOutput {
+  std::string delay;
+  std::string specify;
+  std::string stimulus;
+};
+
+std::string PathOutputChanges(const PulsesToAPathOutput& run) {
+  SimFixture f;
+  std::string printed = RunCapture(
+      "module top(inout wire a, en, output wire y);\n"
+      "  reg r = 0, e = 0;\n"
+      "  assign a = r;\n"
+      "  assign en = e;\n"
+      "  assign #" +
+          run.delay +
+          " y = a;\n"
+          "  specify\n    " +
+          run.specify +
+          "\n  endspecify\n"
+          "  always @(y) if ($time >= 10)\n"
+          "    $display(\"%0t %b\", $time, y);\n"
+          "  initial begin " +
+          run.stimulus +
+          " end\n"
+          "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  return printed;
+}
+
+TEST(AssignmentDelaySim, APulseUnderTheDelayStaysOffAnInactivePathsOutput) {
+  const std::string kStimulus =
+      "#20 r = 1; #2 r = 0; #20 r = 1; #20 r = 0; #6 r = 1;";
+  EXPECT_EQ(PathOutputChanges({.delay = "5",
+                               .specify = "if (en) (a => y) = 3;",
+                               .stimulus = kStimulus}),
+            "47 1\n67 0\n73 1\n");
+}
+
+TEST(AssignmentDelaySim, APulseUnderTheDelayStaysOffAShorterPathsOutput) {
+  const std::string kStimulus =
+      "#20 r = 1; #4 r = 0; #20 r = 1; #20 r = 0; #6 r = 1;";
+  EXPECT_EQ(
+      PathOutputChanges(
+          {.delay = "5", .specify = "(a => y) = 3;", .stimulus = kStimulus}),
+      "49 1\n69 0\n75 1\n");
+}
+
+TEST(AssignmentDelaySim, APulseOverTheDelayIsLeftToALongerPathsLimits) {
+  const std::string kStimulus = "#20 r = 1; #1 r = 0; #20 r = 1; #3 r = 0;";
+  EXPECT_EQ(
+      PathOutputChanges(
+          {.delay = "2", .specify = "(a => y) = 6;", .stimulus = kStimulus}),
+      "");
+  EXPECT_EQ(
+      PathOutputChanges({.delay = "2",
+                         .specify = "specparam PATHPULSE$ = (0); (a => y) = 6;",
+                         .stimulus = kStimulus}),
+      "47 1\n50 0\n");
+}
+
 }  // namespace

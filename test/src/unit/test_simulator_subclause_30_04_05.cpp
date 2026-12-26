@@ -100,7 +100,7 @@ TEST(FullAndParallelConnectionRun, ParallelPathFallOfOneBitTakesFall) {
             "t=24 y=1110\n");
 }
 
-TEST(FullAndParallelConnectionRun, DISABLED_FullPathDelaysEachBitOnItsOwn) {
+TEST(FullAndParallelConnectionRun, FullPathDelaysEachBitOnItsOwn) {
   EXPECT_EQ(ConnectionRun({"(input [1:0] a, output [1:0] y)",
                            "assign y = {a[0], ~a[0]};", "(a *> y) = (3, 4);",
                            "logic [1:0] a; wire [1:0] y;", ".a(a), .y(y)",
