@@ -3,6 +3,7 @@
 #include <string_view>
 
 #include "common/arena.h"
+#include "common/diagnostic.h"
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "simulator/class_object.h"
@@ -80,7 +81,12 @@ bool NamesBuiltInWeakReference(std::string_view class_type,
 }
 
 uint64_t ReferentActual(const Expr* call, SimContext& ctx, Arena& arena) {
-  if (call->args.empty()) return kNullClassHandle;
+  if (call->args.empty()) {
+    ctx.GetDiag().Error(call->range.start,
+                        "weak_reference is given no object to refer to",
+                        Subclause("G.7"));
+    return kNullClassHandle;
+  }
   return EvalExpr(call->args[0], ctx, arena).ToUint64();
 }
 

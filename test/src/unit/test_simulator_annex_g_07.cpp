@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 
 namespace {
 
@@ -72,6 +73,38 @@ TEST(WeakReferencePrototypeRun, DISABLED_ADerivedClassInheritsGetAndClear) {
                       "  $write(\" %0d\", w.get() == null);\n"
                       "end\n"),
             "1 1");
+}
+
+TEST(WeakReferencePrototypeRun, AReferentMissingWhereBuildsDifferIsReported) {
+  const std::string kHead =
+      "class C; endclass\n"
+      "module leaf #(bit P = 0);\n"
+      "  if (P) begin : g\n"
+      "    weak_reference #(C) w;\n"
+      "  end else begin : g\n"
+      "    mailbox #(int) w;\n"
+      "  end\n"
+      "endmodule\n"
+      "module t;\n"
+      "  for (genvar n = 0; n < 2; n++) begin : b\n"
+      "    leaf #(n) i ();\n"
+      "  end\n"
+      "  C c = new;\n"
+      "  initial begin\n";
+  for (const std::string kUse : {"b[1].i.g.w = new;", "b[1].i.g.w = new(c);"}) {
+    const std::string kSource = kHead + "    " + kUse + "\n  end\nendmodule\n";
+    SimFixture f;
+    auto* design = ElaborateSrc(kSource, f);
+    ASSERT_NE(design, nullptr);
+    ASSERT_FALSE(f.has_errors);
+    LowerAndRun(design, f);
+    EXPECT_EQ(static_cast<bool>(
+                  ReportedError(f.diag.Diagnostics(),
+                                "weak_reference is given no object to refer to",
+                                LineHolding(kSource, kUse), "G.7")),
+              kUse == "b[1].i.g.w = new;")
+        << kUse;
+  }
 }
 
 }  // namespace
