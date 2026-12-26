@@ -604,4 +604,114 @@ TEST(VirtualInterfaceSim, TwoHandlesInOneExpressionStayApart) {
             "5403\n7 8\n60\n");
 }
 
+constexpr char kScopes[] = R"sv(
+interface link(input logic clk);
+  int d, n;
+  task add(int by); d += by; endtask
+  function int twice(); return 2 * d; endfunction
+  clocking cb @(posedge clk); input i = d; output o = n; endclocking
+endinterface
+package pc;
+  typedef virtual link link_t;
+  virtual link v, never, two[2], some[], list[$], by_name[string];
+  link_t named;
+endpackage
+virtual link in_unit;
+module top;
+  {}
+  logic clk = 0;
+  link a(clk), b(clk);
+  initial begin
+    {}
+  end
+endmodule
+)sv";
+
+struct NameInAScope {
+  std::string_view imported;
+  std::string_view name;
+};
+
+constexpr NameInAScope kNamesInScopes[] = {
+    {.imported = "", .name = "pc::v"},
+    {.imported = "import pc::*;", .name = "v"},
+    {.imported = "import pc::v;", .name = "v"},
+    {.imported = "", .name = "in_unit"},
+    {.imported = "", .name = "$unit::in_unit"},
+};
+
+TEST(VirtualInterfaceSim, OneOfAPackageOrTheUnitReachesItsInstance) {
+  for (const NameInAScope& scoped : kNamesInScopes) {
+    SCOPED_TRACE(std::format("{} {}", scoped.imported, scoped.name));
+    const std::string kStatements = std::format(R"sv(
+    $display("%0d", {0} == null);
+    {0} = a; a.d = 5; $display("%0d", {0}.d);
+    {0}.d = 6; $display("%0d", a.d);
+    {0}.d <= 7; #1 $display("%0d", a.d);
+    $display("%0d %0d %0d", {0} == null, {0} == a, {0} == b);
+    {0}.add(3); $display("%0d %0d", a.d, {0}.twice());)sv",
+                                                scoped.name);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(std::format(kScopes, scoped.imported, kStatements), f),
+              "1\n5\n6\n7\n0 1 0\n10 20\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+TEST(VirtualInterfaceSim, OneOfAPackageOrTheUnitIsWaitedOnAndDriven) {
+  for (const NameInAScope& scoped : kNamesInScopes) {
+    SCOPED_TRACE(std::format("{} {}", scoped.imported, scoped.name));
+    const std::string kStatements = std::format(R"sv(
+    {0} = a; a.d = 5;
+    fork
+      @(posedge {0}.clk) $display("edge %0t", $time);
+      @({0}.cb) $display("block %0t %0d", $time, {0}.cb.i);
+      #1 clk = 1;
+    join
+    {0}.cb.o <= 31;
+    #1 clk = 0; #1 clk = 1; #1 $display("%0d", a.n);)sv",
+                                                scoped.name);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(std::format(kScopes, scoped.imported, kStatements), f),
+              "edge 1\nblock 1 5\n31\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+TEST(VirtualInterfaceSim, AContainerAndATypedefOfAPackageHoldTheHandle) {
+  for (std::string_view imported : {"", "import pc::*;"}) {
+    SCOPED_TRACE(imported);
+    const std::string_view kScope = imported.empty() ? "pc::" : "";
+    const std::string kStatements = std::format(R"sv(
+    a.d = 5;
+    {0}two[1] = a; {0}two[1].d++; $display("%0d", {0}two[1].d);
+    {0}some = new[2]; {0}some[1] = a; {0}some[1].d++;
+    $display("%0d", {0}some[1].d);
+    {0}list.push_back(a); {0}list[0].d++; $display("%0d", {0}list[0].d);
+    {0}by_name["k"] = a; {0}by_name["k"].d++;
+    $display("%0d", {0}by_name["k"].d);
+    {0}named = a; {0}named.d++; $display("%0d %0d", {0}named.d, a.d);)sv",
+                                                kScope);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(std::format(kScopes, imported, kStatements), f),
+              "6\n7\n8\n9\n10 10\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+TEST(VirtualInterfaceSim, OneOfAPackageOrTheUnitThatIsNullIsAFatalError) {
+  for (std::string_view name : {"pc::never", "in_unit"}) {
+    SCOPED_TRACE(name);
+    const std::string kDesign = std::format(
+        kScopes, "",
+        std::format("$display(\"before\"); a.d = {}.d;\n    $display(\"on\");",
+                    name));
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kDesign, f), "before\n");
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kNullReport,
+                              LineHolding(kDesign, "before"), "25.9"));
+    EXPECT_EQ(f.diag.ErrorCount(), 1u);
+  }
+}
+
 }  // namespace
