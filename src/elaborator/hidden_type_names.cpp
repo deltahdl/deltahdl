@@ -107,7 +107,7 @@ class HiddenTypeNames {
   }
 
   bool LeavesUnnamed(DataType& type, const TypeDefinition& writer) {
-    const DataType& written = walk_.Written(type);
+    const DataType& written = *walk_.Written(type);
     if (!IsHidden(written, writer)) {
       const NamedType kNamed = walk_.NamedIn(written, writer);
       return kNamed.definition != nullptr && MeetsUnnamed(*kNamed.definition);
@@ -172,7 +172,7 @@ class HiddenTypeNames {
   }
 
   bool NeedsOuterType(const DataType& type, const TypeDefinition& writer) {
-    const DataType& written = walk_.Written(type);
+    const DataType& written = *walk_.Written(type);
     if (IsHidden(written, writer)) return true;
     const NamedType kNamed = walk_.NamedIn(written, writer);
     if (kNamed.definition == nullptr) return false;
@@ -182,14 +182,14 @@ class HiddenTypeNames {
 
   const TypeDefinition* TakeOuterType(DataType& type, std::vector<Expr*>& dims,
                                       const TypeDefinition& written_in) {
-    DataType taken = walk_.Written(type);
+    DataType taken = *walk_.Written(type);
     std::vector<Expr*> taken_dims = dims;
     const TypeDefinition* writer = &written_in;
     const TypeDefinition* read_in = writer;
     for (NamedType named = walk_.NamedIn(taken, *writer); IsReadHere(named);
          named = walk_.NamedIn(taken, *writer)) {
       writer = named.definition;
-      taken = WithElementType(taken, walk_.Written(*writer->type));
+      taken = WithElementType(taken, *walk_.Written(*writer->type));
       taken_dims.insert(taken_dims.end(), writer->item->unpacked_dims.begin(),
                         writer->item->unpacked_dims.end());
       if (ReadsTheSame(taken, *writer)) {

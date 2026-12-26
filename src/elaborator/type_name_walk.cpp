@@ -130,8 +130,8 @@ NamedType TypeNameWalk::NamedIn(const DataType& type,
           kNamed.cls.scope != nullptr};
 }
 
-const DataType& TypeNameWalk::Written(const DataType& type) {
-  return type.type_ref_expr == nullptr ? type : *Spelled(*type.type_ref_expr);
+const DataType* TypeNameWalk::Written(const DataType& type) {
+  return type.type_ref_expr == nullptr ? &type : Spelled(*type.type_ref_expr);
 }
 
 void TypeNameWalk::Touch(std::size_t depth) {
@@ -140,7 +140,7 @@ void TypeNameWalk::Touch(std::size_t depth) {
 }
 
 void TypeNameWalk::TakeCycle(std::size_t first) {
-  std::size_t least = static_cast<std::size_t>(-1);
+  auto least = static_cast<std::size_t>(-1);
   for (std::size_t i = first; i < visits_.size(); ++i) {
     cycle_.through_forward |= visits_[i].through_forward;
     if (definitions_.Of(visits_[i].type) != nullptr)
@@ -327,9 +327,9 @@ TypeNameWalk::Step TypeNameWalk::ParameterStep(std::string_view name,
       return {&given[i], arguments->given_at, {}, cls.scope};
   }
   Touch(arguments->depth - 1);
-  const DataType& kDefault = DefaultOf(decl, name);
-  return {&kDefault,
-          {cls.scope, arguments, definitions_.Of(&kDefault)},
+  const DataType& fallback = DefaultOf(decl, name);
+  return {&fallback,
+          {cls.scope, arguments, definitions_.Of(&fallback)},
           {},
           cls.scope};
 }

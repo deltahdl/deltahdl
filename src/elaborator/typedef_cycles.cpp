@@ -5,6 +5,7 @@
 #include <format>
 #include <iterator>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "common/diagnostic.h"
@@ -196,7 +197,7 @@ class DeclaredTypes {
     DataType resolved;
     resolved.kind = DataTypeKind::kInt;
     resolved.is_signed = true;
-    *last.type = resolved;
+    *last.type = std::move(resolved);
   }
 
   ValueScopes scopes_;

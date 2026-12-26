@@ -79,7 +79,7 @@ class TypeNameWalk {
 
   NamedType NamedIn(const DataType& type, const TypeDefinition& writer);
 
-  const DataType& Written(const DataType& type);
+  const DataType* Written(const DataType& type);
 
  private:
   struct Arguments;
