@@ -239,4 +239,31 @@ TEST(SpecifyPathElaboration,
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(SpecifyPathElaboration,
+     EdgeParallelPathToAnElementOfSeveralBitsIsRejected) {
+  for (const char* const kOutput :
+       {"output [1:0][7:0] q", "output [7:0] q [1:0]"}) {
+    SCOPED_TRACE(kOutput);
+    ExpectEdgePathReported(std::string("input clk, input [7:0] d, ") + kOutput,
+                           "(posedge clk => (q[1] : d)) = 1;",
+                           "destination 'q' of an edge-sensitive parallel path "
+                           "is an element of several bits");
+  }
+}
+
+TEST(SpecifyPathElaboration, EdgeParallelPathToAnElementOfOneBitElaborates) {
+  for (const char* const kOutput : {"output [1:0][0:0] q", "output q [1:0]"}) {
+    SCOPED_TRACE(kOutput);
+    ExpectEdgePathAccepted(std::string("input clk, input d, ") + kOutput,
+                           "(posedge clk => (q[1] : d)) = 1;");
+  }
+}
+
+TEST(SpecifyPathElaboration, EdgeParallelPathToAWholeUnpackedArrayIsRejected) {
+  ExpectEdgePathReported("input clk, input d, output q [1:0]",
+                         "(posedge clk => (q : d)) = 1;",
+                         "destination 'q' of an edge-sensitive parallel path "
+                         "is an array");
+}
+
 }  // namespace

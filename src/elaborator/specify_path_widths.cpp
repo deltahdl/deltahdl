@@ -9,12 +9,17 @@
 #include <tuple>
 #include <utility>
 
+#include "common/arena.h"
 #include "common/diagnostic.h"
 #include "common/packed_range.h"
 #include "common/source_loc.h"
+#include "elaborator/bit_stream_width.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/expression_self_type.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/specify_constants.h"
+#include "elaborator/type_eval.h"
+#include "elaborator/unpacked_array_type.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_specify.h"
@@ -43,8 +48,8 @@ namespace {
 class PathWidthCheck {
  public:
   PathWidthCheck(const RtlirModule& instance, const ScopeMap& constants,
-                 DiagEngine& diag)
-      : instance_(instance), constants_(instance, constants), diag_(diag) {}
+                 const ExprTypeScope& types, DiagEngine& diag)
+      : constants_(instance, constants), types_(types), diag_(diag) {}
 
   void Judge(const SpecifyItem& item) {
     if (item.kind != SpecifyItemKind::kPathDecl) return;
@@ -68,42 +73,76 @@ class PathWidthCheck {
   }
 
  private:
+  struct Measure {
+    int64_t bits = 1;
+    bool is_array = false;
+  };
+
   void JudgeEdgePathDestination(const SpecifyTerminal& t, SourceLoc loc) {
-    std::string_view form;
-    if (t.range_kind == SpecifyRangeKind::kNone) {
-      if (WidthOf(t).value_or(1) > 1) form = "a vector";
-    } else if (t.range_kind != SpecifyRangeKind::kBitSelect) {
-      form = "a part-select";
-    }
-    if (form.empty()) return;
+    const std::string_view kForm = FormOtherThanOneBit(t);
+    if (kForm.empty()) return;
     ReportOnce(loc,
                std::format("destination '{}' of an edge-sensitive parallel "
                            "path is {}, where a scalar port or a bit-select "
                            "is required",
-                           t.name, form),
+                           t.name, kForm),
                Subclause("30.4.3"));
   }
 
-  std::optional<int64_t> WidthOf(const SpecifyTerminal& t) const {
-    if (t.range_kind == SpecifyRangeKind::kBitSelect) return 1;
-    if (t.range_kind == SpecifyRangeKind::kNone) return WidthOfWhole(t);
-    const std::optional<BitSpan> kSpan = SelectedSpan(t, constants_);
-    if (!kSpan) return std::nullopt;
-    return kSpan->high - kSpan->low + 1;
+  std::string_view FormOtherThanOneBit(const SpecifyTerminal& t) const {
+    if (NamesSeveral(t)) return "a part-select";
+    const std::optional<Measure> kEach = MeasureOfEach(t);
+    if (!kEach || kEach->bits <= 1) return {};
+    if (t.range_kind == SpecifyRangeKind::kBitSelect)
+      return "an element of several bits";
+    return kEach->is_array ? "an array" : "a vector";
   }
 
-  std::optional<int64_t> WidthOfWhole(const SpecifyTerminal& t) const {
-    if (!t.interface_name.empty()) return std::nullopt;
-    for (const RtlirPort& port : instance_.ports) {
-      if (port.name == t.name && port.port_expr == nullptr) return port.width;
+  static bool NamesSeveral(const SpecifyTerminal& t) {
+    return t.range_kind != SpecifyRangeKind::kNone &&
+           t.range_kind != SpecifyRangeKind::kBitSelect;
+  }
+
+  std::optional<int64_t> WidthOf(const SpecifyTerminal& t) const {
+    const std::optional<Measure> kEach = MeasureOfEach(t);
+    if (!kEach) return std::nullopt;
+    if (!NamesSeveral(t)) return kEach->bits;
+    const std::optional<BitSpan> kSpan = SelectedSpan(t, constants_);
+    if (!kSpan) return std::nullopt;
+    return (kSpan->high - kSpan->low + 1) * kEach->bits;
+  }
+
+  std::optional<Measure> MeasureOfEach(const SpecifyTerminal& t) const {
+    if (!t.interface_name.empty()) {
+      if (t.range_kind == SpecifyRangeKind::kNone) return std::nullopt;
+      return Measure{};
     }
-    for (const RtlirNet& net : instance_.nets) {
-      if (net.name == t.name) return net.width;
+    const std::optional<UnpackedArrayType> kWritten =
+        ExprSelfArrayType(WholeOrElement(t), types_);
+    if (!kWritten) return std::nullopt;
+    const UnpackedArrayType kType = WithTypedefDims(
+        kWritten->element, kWritten->dims, *types_.array_tables);
+    int64_t bits =
+        EvalTypeWidth(kType.element, types_.typedefs, types_.constants);
+    for (const Expr* dim : kType.dims) {
+      const std::optional<uint32_t> kElements =
+          FixedDimElementCount(dim, types_.constants);
+      if (!kElements) return std::nullopt;
+      bits *= *kElements;
     }
-    for (const RtlirVariable& variable : instance_.variables) {
-      if (variable.name == t.name) return variable.width;
-    }
-    return std::nullopt;
+    return Measure{.bits = bits, .is_array = !kType.dims.empty()};
+  }
+
+  const Expr* WholeOrElement(const SpecifyTerminal& t) const {
+    auto* name = types_.arena.Create<Expr>();
+    name->kind = ExprKind::kIdentifier;
+    name->text = t.name;
+    if (t.range_kind == SpecifyRangeKind::kNone) return name;
+    auto* element = types_.arena.Create<Expr>();
+    element->kind = ExprKind::kSelect;
+    element->base = name;
+    element->index = t.range_left;
+    return element;
   }
 
   void ReportOnce(SourceLoc loc, std::string message, Subclause subclause) {
@@ -115,16 +154,17 @@ class PathWidthCheck {
     if (!kReported) diag_.Error(loc, std::move(message), subclause);
   }
 
-  const RtlirModule& instance_;
   SpecifyConstants constants_;
+  const ExprTypeScope& types_;
   DiagEngine& diag_;
 };
 
 }  // namespace
 
 void ReportParallelPathWidths(const RtlirModule& instance,
-                              const ScopeMap& constants, DiagEngine& diag) {
-  PathWidthCheck check(instance, constants, diag);
+                              const ScopeMap& constants,
+                              const ExprTypeScope& types, DiagEngine& diag) {
+  PathWidthCheck check(instance, constants, types, diag);
   for (const ModuleItem* block : instance.specify_blocks) {
     for (const SpecifyItem* item : block->specify_items) check.Judge(*item);
   }

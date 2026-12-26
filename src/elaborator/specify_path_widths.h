@@ -9,6 +9,7 @@ namespace delta {
 
 class DiagEngine;
 class SpecifyConstants;
+struct ExprTypeScope;
 struct RtlirModule;
 struct SpecifyPathDecl;
 struct SpecifyTerminal;
@@ -24,6 +25,7 @@ std::optional<BitSpan> SelectedSpan(const SpecifyTerminal& t,
 bool IsSimplePath(const SpecifyPathDecl& path);
 
 void ReportParallelPathWidths(const RtlirModule& instance,
-                              const ScopeMap& constants, DiagEngine& diag);
+                              const ScopeMap& constants,
+                              const ExprTypeScope& types, DiagEngine& diag);
 
 }  // namespace delta

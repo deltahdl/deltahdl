@@ -21,6 +21,7 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_node_attributes.h"
+#include "elaborator/expression_self_type.h"
 #include "elaborator/implication_operator_rules.h"
 #include "elaborator/interface_property_instance.h"
 #include "elaborator/names_above_ports.h"
@@ -446,7 +447,9 @@ void Elaborator::RunPostItemValidations(const ModuleDecl* decl,
                                arena_);
   ValidateLhsPatternWidths(decl, mod);
   if (!mod->specify_blocks.empty()) {
-    ReportParallelPathWidths(*mod, BuildConstantScope(mod), diag_);
+    InExprTypeScope(*mod, [&](const ExprTypeScope& types) {
+      ReportParallelPathWidths(*mod, BuildConstantScope(mod), types, diag_);
+    });
   }
   ValidateClockvarAccess(decl);
   ValidateClockingSignalTargets(decl);

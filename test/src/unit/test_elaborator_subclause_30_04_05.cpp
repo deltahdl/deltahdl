@@ -619,4 +619,111 @@ TEST(FullAndParallelConnectionElaboration,
       ReportedError(f.diag.Diagnostics(), kUnequalWidths, 3, "30.4.5"));
 }
 
+void ExpectDestinationJudged(const std::string& before,
+                             const std::string& source, const std::string& path,
+                             const std::string& equal,
+                             const std::string& unequal) {
+  SCOPED_TRACE(before + source + path);
+  {
+    ElabFixture f;
+    ASSERT_NE(ElaborateSrc(
+                  before + ConnectionModule(source + ", output " + equal + ")",
+                                            path + " = 1;"),
+                  f),
+              nullptr);
+    EXPECT_FALSE(f.has_errors);
+  }
+  ElabFixture f;
+  ElaborateSrc(before + ConnectionModule(source + ", output " + unequal + ")",
+                                         path + " = 1;"),
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kUnequalWidths, 3, "30.4.5"));
+}
+
+TEST(FullAndParallelConnectionElaboration,
+     ParallelElementsOfAPackedArrayCountAllTheirBits) {
+  const std::string kArray = "(input [3:0][7:0] a";
+  ExpectDestinationJudged("", kArray, "(a[2] => y)", "[7:0] y", "y");
+  ExpectDestinationJudged("", kArray, "(a[2:1] => y)", "[15:0] y", "[1:0] y");
+  ExpectDestinationJudged("", kArray, "(a[1+:2] => y)", "[15:0] y", "[1:0] y");
+  ExpectDestinationJudged("", kArray, "(a[2-:2] => y)", "[15:0] y", "[1:0] y");
+  ExpectDestinationJudged("", "(input [1:0][3:0][7:0] a", "(a[1] => y)",
+                          "[31:0] y", "[7:0] y");
+  ExpectDestinationJudged("", "(input [7:0] a", "(a => y[1])", "[1:0][7:0] y",
+                          "[7:0] y");
+  ExpectDestinationJudged("", " #(parameter W = 4)(input [1:0][W-1:0] a",
+                          "(a[1] => y)", "[3:0] y", "y");
+}
+
+TEST(FullAndParallelConnectionElaboration,
+     ParallelElementsOfNamedTypesCountAllTheirBits) {
+  ExpectDestinationJudged("typedef logic [7:0] t; ", "(input t [3:0] a",
+                          "(a[2] => y)", "[7:0] y", "y");
+  ExpectDestinationJudged("typedef logic [3:0][7:0] t; ", "(input t a",
+                          "(a[2] => y)", "[7:0] y", "y");
+  const std::string kStructure =
+      "typedef struct packed {logic [3:0] f, g;} t; ";
+  ExpectDestinationJudged(kStructure, "(input t [3:0] a", "(a[2] => y)",
+                          "[7:0] y", "y");
+  ExpectDestinationJudged(kStructure, "(input t a", "(a[2] => y)", "y",
+                          "[7:0] y");
+}
+
+TEST(FullAndParallelConnectionElaboration,
+     ParallelUnpackedArraysCountAllTheirElements) {
+  const std::string kArray = "(input [7:0] a [3:0]";
+  ExpectDestinationJudged("", kArray, "(a[2] => y)", "[7:0] y", "y");
+  ExpectDestinationJudged("", kArray, "(a[2:1] => y)", "[15:0] y", "[1:0] y");
+  ExpectDestinationJudged("", "(input a [3:0]", "(a => y)", "y [3:0]",
+                          "y [1:0]");
+  ExpectDestinationJudged("", "(input [1:0] a [3:0]", "(a => y)",
+                          "[3:0] y [1:0]", "y [3:0]");
+  ExpectDestinationJudged("", "(input a [1:0][2:0]", "(a[1] => y)", "y [2:0]",
+                          "y [1:0]");
+  ExpectDestinationJudged("typedef logic t [3:0]; ", "(input t a", "(a => y)",
+                          "y [3:0]", "y [1:0]");
+}
+
+TEST(FullAndParallelConnectionElaboration,
+     ParallelWidthsOfPortsWrittenWithExpressions) {
+  ExpectBodyWidthsJudged("(.a(a), .y(y))", "input [3:0] a; output [3:0] y;",
+                         "input [2:0] a; output [3:0] y;");
+  ExpectBodyWidthsJudged("(.a(b), .b(a), .y(y))",
+                         "input [3:0] a; input [2:0] b; output [3:0] y;",
+                         "input [2:0] a; input [3:0] b; output [3:0] y;");
+  ExpectBodyWidthsJudged("(a[3:2], a[1:0], y)",
+                         "input [3:0] a; output [3:0] y;",
+                         "input [3:0] a; output [4:0] y;");
+  ExpectBodyWidthsJudged(
+      "(.a(a), .y(y))",
+      "reg [7:0] r; input [3:0] a; output [3:0] y; wire [3:0] a; reg [3:0] y;",
+      "reg [3:0] r; input [3:0] a; output [4:0] y; wire [3:0] a; reg [4:0] y;");
+}
+
+TEST(FullAndParallelConnectionElaboration,
+     ASelectWithoutAConstantBoundHasNoWidthReport) {
+  for (const char* const kPath :
+       {"(a[n:0] => y) = 1;", "(a[2:n] => y) = 1;", "(a[0+:n] => y) = 1;"}) {
+    ElabFixture f;
+    ElaborateSrc(
+        ConnectionModule("(input [7:0] a, output [3:0] y); int n", kPath), f);
+    EXPECT_FALSE(
+        ReportedError(f.diag.Diagnostics(), kUnequalWidths, 3, "30.4.5"))
+        << kPath;
+  }
+}
+
+TEST(FullAndParallelConnectionElaboration,
+     AnArrayWithoutAFixedSizeHasNoWidthReport) {
+  ElabFixture f;
+  ElaborateSrc(ConnectionModule("(input var logic a [], output [3:0] y)",
+                                "(a => y) = 1;"),
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "module path source 'a' must be a net", 3,
+                            "30.4.1"));
+  EXPECT_FALSE(
+      ReportedError(f.diag.Diagnostics(), kUnequalWidths, 3, "30.4.5"));
+}
+
 }  // namespace
