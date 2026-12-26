@@ -654,6 +654,7 @@ static bool TryDispatchNewAssign(const Stmt* stmt, SimContext& ctx,
   return TryCovergroupOptionAssign(stmt, ctx, arena) ||
          TryCovergroupNewAssign(stmt, ctx, arena) ||
          TryClassArrayNewAssign(stmt, ctx, arena) ||
+         TryWeakReferenceNewAssign(stmt, ctx, arena) ||
          TryClassNewAssign(stmt, ctx, arena) ||
          TryStructMemberClassNewAssign(stmt, ctx, arena) ||
          TryMemberClassNewAssign(stmt, ctx, arena);

@@ -75,9 +75,7 @@ bool TryAssocLiteralAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
 
 bool NamesBuiltInWeakReference(std::string_view class_type,
                                const SimContext& ctx) {
-  return class_type == "std::weak_reference" ||
-         (class_type == "weak_reference" &&
-          ctx.FindClassType(class_type) == nullptr);
+  return BuiltinClassNamed(class_type, ctx) == "weak_reference";
 }
 
 uint64_t ReferentActual(const Expr* call, SimContext& ctx, Arena& arena) {
@@ -95,6 +93,21 @@ Logic4Vec EvalWeakReferenceNew(const Expr* call, SimContext& ctx,
   return MakeLogic4VecVal(
       arena, 64,
       ctx.AllocateWeakReference(ReferentActual(call, ctx, arena), arena));
+}
+
+static bool IsConstructorCall(const Expr* rhs) {
+  return rhs->kind == ExprKind::kCall && rhs->text == "new" &&
+         (rhs->has_arg_list || rhs->args.empty());
+}
+
+bool TryWeakReferenceNewAssign(const Stmt* stmt, SimContext& ctx,
+                               Arena& arena) {
+  if (!IsConstructorCall(stmt->rhs) ||
+      BuiltinClassDeclaredFor(stmt->lhs, ctx) != "weak_reference")
+    return false;
+  PerformBlockingAssign(stmt->lhs, EvalWeakReferenceNew(stmt->rhs, ctx, arena),
+                        ctx, arena);
+  return true;
 }
 
 Logic4Vec NewHandleForVariable(std::string_view name,
@@ -197,8 +210,6 @@ static Logic4Vec NewObjectForMember(const StructFieldInfo& field,
                                     Arena& arena) {
   if (BuiltinSyncKindOf(field.type_name, ctx) != SyncKind::kNone)
     return NewContainedSyncObject(call, field.type_name, ctx, arena);
-  if (NamesBuiltInWeakReference(field.type_name, ctx))
-    return EvalWeakReferenceNew(call, ctx, arena);
   const ClassTypeInfo* cls = StructMemberClass(field, ctx);
   if (cls == ctx.FindClassType(field.type_name))
     return EvalClassNew(field.type_name, call, ctx, arena, call->range.start);

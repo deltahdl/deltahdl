@@ -5,6 +5,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 #include "common/arena.h"
@@ -19,6 +20,7 @@
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
 #include "simulator/eval_array_class_assoc.h"
+#include "simulator/eval_call_result.h"
 #include "simulator/eval_callee_declaration.h"
 #include "simulator/eval_mailbox.h"
 #include "simulator/eval_member_path.h"
@@ -27,45 +29,57 @@
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/sync_objects.h"
+#include "simulator/virtual_interface.h"
 
 namespace delta {
 
-SyncKind BuiltinSyncKindOf(std::string_view name, const SimContext& ctx) {
+std::string_view BuiltinClassNamed(std::string_view name,
+                                   const SimContext& ctx) {
   constexpr std::string_view kStdScope = "std::";
   const bool kStdScoped = name.starts_with(kStdScope);
   if (kStdScoped) name.remove_prefix(kStdScope.size());
-  SyncKind kind = SyncKind::kNone;
-  if (name == "semaphore") kind = SyncKind::kSemaphore;
-  if (name == "mailbox") kind = SyncKind::kMailbox;
-  if (kind == SyncKind::kNone ||
-      (!kStdScoped && ctx.FindClassType(name) != nullptr))
-    return SyncKind::kNone;
-  return kind;
+  for (std::string_view builtin : {"semaphore", "mailbox", "weak_reference"}) {
+    if (name == builtin && (kStdScoped || ctx.FindClassType(name) == nullptr))
+      return builtin;
+  }
+  return {};
 }
 
-static SyncKind SyncKindOfTarget(std::string name, const SimContext& ctx) {
-  for (size_t steps = 0; steps <= ctx.TypeTargetCount(); ++steps) {
-    SyncKind kind = BuiltinSyncKindOf(name, ctx);
-    if (kind != SyncKind::kNone) return kind;
-    std::string_view target = ctx.FindTypeTarget(name);
-    if (target.empty()) return SyncKind::kNone;
-    name = std::string(target);
+static SyncKind SyncKindNamed(std::string_view builtin) {
+  if (builtin == "semaphore") return SyncKind::kSemaphore;
+  return builtin == "mailbox" ? SyncKind::kMailbox : SyncKind::kNone;
+}
+
+SyncKind BuiltinSyncKindOf(std::string_view name, const SimContext& ctx) {
+  return SyncKindNamed(BuiltinClassNamed(name, ctx));
+}
+
+static std::string_view BuiltinClassOfTarget(const std::string& name,
+                                             const SimContext& ctx) {
+  const std::string_view kBuiltin = BuiltinClassNamed(name, ctx);
+  return kBuiltin.empty() ? BuiltinClassNamed(ctx.FindTypeTarget(name), ctx)
+                          : kBuiltin;
+}
+
+static std::string_view BuiltinClassOfType(const DataType& type,
+                                           std::string_view package,
+                                           const SimContext& ctx) {
+  const DataType* named = &type;
+  for (size_t steps = 0; named->kind == DataTypeKind::kNamed &&
+                         steps <= ctx.TypeDeclarationCount();
+       ++steps) {
+    const ScopedTypedef kNext = PackageTypedefSeenFrom(*named, package, ctx);
+    if (kNext.item == nullptr || kNext.scope.package.empty())
+      return BuiltinClassOfTarget(TypeChainKey(*named), ctx);
+    named = &kNext.item->typedef_type;
+    package = kNext.scope.package;
   }
-  return SyncKind::kNone;
+  return {};
 }
 
 SyncKind SyncKindOfType(const DataType& type, std::string_view package,
                         const SimContext& ctx) {
-  const DataType* named = &type;
-  for (size_t steps = 0; steps <= ctx.TypeDeclarationCount(); ++steps) {
-    if (named->kind != DataTypeKind::kNamed) return SyncKind::kNone;
-    const ScopedTypedef kNext = PackageTypedefSeenFrom(*named, package, ctx);
-    if (kNext.item == nullptr || kNext.scope.package.empty())
-      return SyncKindOfTarget(TypeChainKey(*named), ctx);
-    named = &kNext.item->typedef_type;
-    package = kNext.scope.package;
-  }
-  return SyncKind::kNone;
+  return SyncKindNamed(BuiltinClassOfType(type, package, ctx));
 }
 
 SyncKind SyncKindOfType(const DataType& type, const SimContext& ctx) {
@@ -87,6 +101,95 @@ static SyncMember NearestPropertyDecl(const ClassTypeInfo* from,
     }
   }
   return {};
+}
+
+static const ClassTypeInfo* ClassHoldingMember(const Expr* side,
+                                               SimContext& ctx) {
+  if (side->kind == ExprKind::kIdentifier) {
+    return ctx.FindLocalVariable(side->text) == nullptr
+               ? ctx.CurrentMethodClass()
+               : nullptr;
+  }
+  return side->is_scope_resolution ? ClassNamedByScope(side->lhs, ctx)
+                                   : DeclaredClassOfHandle(side->lhs, ctx);
+}
+
+std::string_view BuiltinClassSeenFrom(const DataType& type,
+                                      const ClassTypeInfo* cls,
+                                      SimContext& ctx) {
+  const DataType* named = &type;
+  TypeScope from = TypeScopeOf(cls);
+  std::unordered_set<const DataType*> followed;
+  while (from.cls != nullptr && followed.insert(named).second) {
+    const ClassTypeActual kActual = ClassTypeParamActual(*named, from.cls);
+    if (kActual.type != nullptr) {
+      named = kActual.type;
+      if (!kActual.from_header) from = {};
+      continue;
+    }
+    const ScopedTypedef kNext = TypedefSeenFrom(*named, from, ctx);
+    from.cls = kNext.scope.cls;
+    if (from.cls != nullptr) named = &kNext.item->typedef_type;
+  }
+  return BuiltinClassOfType(*named, from.package, ctx);
+}
+
+std::string_view BuiltinClassOfProperty(const ClassTypeInfo* info,
+                                        std::string_view name,
+                                        SimContext& ctx) {
+  const SyncMember kProperty = NearestPropertyDecl(info, name);
+  return kProperty.member != nullptr
+             ? BuiltinClassSeenFrom(kProperty.member->data_type,
+                                    kProperty.declaring, ctx)
+             : std::string_view{};
+}
+
+static std::string StorageNamed(const Expr* holder, SimContext& ctx) {
+  std::string component;
+  if (holder->kind == ExprKind::kMemberAccess && !holder->is_scope_resolution)
+    component = VirtualInterfaceComponentReached(holder, ctx, ctx.GetArena());
+  return component.empty() ? std::string(ArrayRootKey(holder, ctx.GetArena()))
+                           : component;
+}
+
+static std::string_view BuiltinClassOfStorage(const Expr* holder,
+                                              SimContext& ctx) {
+  for (const std::string& key :
+       ctx.ScopedObjectKeys(StorageNamed(holder, ctx))) {
+    const std::string_view kBuiltin =
+        BuiltinClassNamed(ctx.GetVariableClassType(key), ctx);
+    if (!kBuiltin.empty()) return kBuiltin;
+  }
+  return {};
+}
+
+static std::string_view BuiltinClassOfResult(const Expr* call,
+                                             SimContext& ctx) {
+  const CalledFunction kCalled = CalledFunctionOf(call, ctx, ctx.GetArena());
+  return kCalled.func != nullptr
+             ? BuiltinClassSeenFrom(kCalled.func->return_type, kCalled.owner,
+                                    ctx)
+             : std::string_view{};
+}
+
+std::string_view BuiltinClassDeclaredFor(const Expr* holder, SimContext& ctx) {
+  while (holder->kind == ExprKind::kSelect) holder = holder->base;
+  if (holder->kind == ExprKind::kCall) return BuiltinClassOfResult(holder, ctx);
+  if (holder->kind == ExprKind::kTernary) {
+    const std::string_view kArm =
+        BuiltinClassDeclaredFor(holder->true_expr, ctx);
+    return kArm.empty() ? BuiltinClassDeclaredFor(holder->false_expr, ctx)
+                        : kArm;
+  }
+  const bool kIsBareName = holder->kind == ExprKind::kIdentifier;
+  if (!kIsBareName && holder->kind != ExprKind::kMemberAccess) return {};
+  const ClassTypeInfo* cls = ClassHoldingMember(holder, ctx);
+  const std::string_view kName = kIsBareName ? holder->text : holder->rhs->text;
+  if (NearestPropertyDecl(cls, kName).member != nullptr)
+    return BuiltinClassOfProperty(cls, kName, ctx);
+  const StructFieldInfo* field = StructMemberField(holder, ctx);
+  return field != nullptr ? BuiltinClassNamed(field->type_name, ctx)
+                          : BuiltinClassOfStorage(holder, ctx);
 }
 
 static SyncKind SyncKindOfMember(const SyncMember& m, const SimContext& ctx) {

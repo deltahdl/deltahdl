@@ -5,6 +5,7 @@
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
 #include "helpers_scheduler.h"
+#include "helpers_weak_reference_places.h"
 
 using namespace delta;
 
@@ -216,6 +217,134 @@ TEST(ClassSim, EachCallOfAnAutomaticTaskHoldsItsOwnWeakReference) {
                        f),
             "11\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassSim, NewIsStoredInAWeakReferenceWhereverItIsHeld) {
+  for (const WeakReferencePlace& place : WeakReferencePlacesAndTypes()) {
+    const std::string kSource =
+        AtPlace(place,
+                "    {w} = new(o);\n"
+                "    t = {w};\n"
+                "    $display(\"%0d\", t != null && t.get() == o);\n");
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSource, f), "1\n") << kSource;
+    EXPECT_FALSE(f.diag.HasErrors()) << kSource;
+  }
+}
+
+TEST(ClassSim, NewInAFunctionIsStoredInAWeakReferenceWhereverItIsHeld) {
+  for (WeakReferencePlace place : WeakReferencePlacesAndTypes()) {
+    place.inside += WithPath(
+        "\n  function void fill(); {w} = new(o); endfunction", place.path);
+    const std::string kSource =
+        AtPlace(place,
+                "    fill();\n"
+                "    t = {w};\n"
+                "    $display(\"%0d\", t != null && t.get() == o);\n");
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSource, f), "1\n") << kSource;
+    EXPECT_FALSE(f.diag.HasErrors()) << kSource;
+  }
+}
+
+TEST(ClassSim, NewIsStoredInAWeakReferencePropertyNamedInAMethod) {
+  const std::string kDesign =
+      "class C; endclass\n"
+      "class J; weak_reference #(C) w; endclass\n"
+      "class K extends J;\n"
+      "  weak_reference #(C) h [2];\n"
+      "  static weak_reference #(C) s;\n"
+      "  function weak_reference #(C) run(C o);\n"
+      "    {w} = new(o);\n"
+      "    return {w};\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module top;\n"
+      "  C o = new;\n"
+      "  weak_reference #(C) t;\n"
+      "  K k = new;\n"
+      "  initial begin\n"
+      "    t = k.run(o);\n"
+      "    $display(\"%0d\", t != null && t.get() == o);\n"
+      "  end\n"
+      "endmodule\n";
+  for (const std::string kPath : {"w", "this.w", "super.w", "h[1]", "s"}) {
+    const std::string kSource = WithPath(kDesign, kPath);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSource, f), "1\n") << kSource;
+    EXPECT_FALSE(f.diag.HasErrors()) << kSource;
+  }
+}
+
+TEST(ClassSim, NewInitializesAWeakReferenceProperty) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C; endclass\n"
+                       "class K;\n"
+                       "  static C d = new;\n"
+                       "  static weak_reference #(C) s = new(d);\n"
+                       "  C c = new;\n"
+                       "  weak_reference #(C) w = new(c);\n"
+                       "endclass\n"
+                       "module top;\n"
+                       "  K k = new;\n"
+                       "  weak_reference #(C) t, u;\n"
+                       "  initial begin\n"
+                       "    t = k.w;\n"
+                       "    u = K::s;\n"
+                       "    $display(\"%0d %0d\", t != null && t.get() == k.c, "
+                       "u != null && u.get() == K::d);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassSim, NewOfAnArrayOfWeakReferencesIsNoConstructor) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C; endclass\n"
+                       "module top;\n"
+                       "  C o = new;\n"
+                       "  weak_reference #(C) t;\n"
+                       "  weak_reference #(C) d [2][];\n"
+                       "  initial begin\n"
+                       "    d[1] = new[3];\n"
+                       "    d[1][2] = new(o);\n"
+                       "    t = d[1][2];\n"
+                       "    $display(\"%0d %0d\", d[1].size(), "
+                       "t != null && t.get() == o);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "3 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassSim, NewIsStoredInTheNameOfAFunctionThatReturnsAWeakReference) {
+  const std::string kDesign =
+      "class C; endclass\n"
+      "typedef weak_reference #(C) r_t;\n"
+      "class G; typedef weak_reference #(C) own_t; endclass\n"
+      "class K #(type P = int) extends G;\n"
+      "  function P typed(C c); typed = new(c); endfunction\n"
+      "  function own_t owned(C c); owned = new(c); endfunction\n"
+      "endclass\n"
+      "module top;\n"
+      "  C o = new;\n"
+      "  K #(weak_reference #(C)) k = new;\n"
+      "  function automatic weak_reference #(C) local_f(C c);\n"
+      "    local_f = new(c);\n"
+      "  endfunction\n"
+      "  function r_t static_f(C c); static_f = new(c); endfunction\n"
+      "  initial $display(\"%0d\", {w}(o).get() == o);\n"
+      "endmodule\n";
+  for (const std::string kName :
+       {"local_f", "static_f", "k.typed", "k.owned"}) {
+    const std::string kSource = WithPath(kDesign, kName);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSource, f), "1\n") << kSource;
+    EXPECT_FALSE(f.diag.HasErrors()) << kSource;
+  }
 }
 
 }  // namespace

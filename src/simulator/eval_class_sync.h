@@ -23,7 +23,19 @@ class SimContext;
 
 enum class SyncKind : uint8_t { kNone, kSemaphore, kMailbox };
 
+std::string_view BuiltinClassNamed(std::string_view name,
+                                   const SimContext& ctx);
+
 SyncKind BuiltinSyncKindOf(std::string_view name, const SimContext& ctx);
+
+std::string_view BuiltinClassSeenFrom(const DataType& type,
+                                      const ClassTypeInfo* cls,
+                                      SimContext& ctx);
+
+std::string_view BuiltinClassOfProperty(const ClassTypeInfo* info,
+                                        std::string_view name, SimContext& ctx);
+
+std::string_view BuiltinClassDeclaredFor(const Expr* holder, SimContext& ctx);
 
 SyncKind SyncKindOfType(const DataType& type, std::string_view package,
                         const SimContext& ctx);

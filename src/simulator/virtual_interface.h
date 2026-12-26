@@ -35,6 +35,9 @@ std::string VirtualInterfaceComponentName(uint64_t handle,
                                           std::string_view field,
                                           const SimContext& ctx);
 
+std::string VirtualInterfaceComponentReached(const Expr* access,
+                                             SimContext& ctx, Arena& arena);
+
 bool TryInterfaceInstancePathHandle(const Expr* expr, SimContext& ctx,
                                     Arena& arena, Logic4Vec& out);
 

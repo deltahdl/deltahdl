@@ -517,10 +517,6 @@ std::string_view DeclaredNameTables::FindTypeTarget(
   return (it != type_targets_.end()) ? it->second : std::string_view{};
 }
 
-size_t DeclaredNameTables::TypeTargetCount() const {
-  return type_targets_.size();
-}
-
 void DeclaredNameTables::RegisterTypeDeclaration(std::string_view name,
                                                  const ModuleItem* item) {
   type_declarations_[name] = item;

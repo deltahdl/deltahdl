@@ -214,6 +214,16 @@ std::string VirtualInterfaceComponentName(uint64_t handle,
   return name;
 }
 
+std::string VirtualInterfaceComponentReached(const Expr* access,
+                                             SimContext& ctx, Arena& arena) {
+  std::string field(access->rhs->text);
+  VirtualInterfaceBase base =
+      ResolveVirtualInterfaceBaseExpr(access->lhs, ctx, arena);
+  if (!base.is_virtual_interface)
+    base = ResolveVirtualInterfaceInnerPath(access, ctx, arena, field);
+  return VirtualInterfaceComponentName(base.handle, field, ctx);
+}
+
 static bool PathHeadHoldsStorage(const Expr* expr, SimContext& ctx) {
   const Expr* head = expr;
   while (head->kind == ExprKind::kSelect ||

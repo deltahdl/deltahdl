@@ -170,7 +170,6 @@ class DeclaredNameTables {
 
   void RegisterTypeTarget(std::string_view name, std::string_view target);
   std::string_view FindTypeTarget(std::string_view name) const;
-  size_t TypeTargetCount() const;
 
   void RegisterTypeDeclaration(std::string_view name, const ModuleItem* item);
   const DataType* FindTypeDeclaration(std::string_view name) const;

@@ -17,6 +17,7 @@
 #include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_call_result.h"
 #include "simulator/eval_class_array.h"
+#include "simulator/eval_class_sync.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
@@ -140,6 +141,7 @@ static bool TryFuncCompoundAssign(const Stmt* stmt, SimContext& ctx,
 static bool TryFuncSpecialBlockingAssign(const Stmt* stmt, SimContext& ctx,
                                          Arena& arena) {
   if (TryFuncCompoundAssign(stmt, ctx, arena)) return true;
+  if (TryWeakReferenceNewAssign(stmt, ctx, arena)) return true;
   if (TryClassArrayNewAssign(stmt, ctx, arena)) return true;
   if (stmt->lhs->kind == ExprKind::kIdentifier &&
       !NameDenotesVariable(stmt->lhs->text, ctx) &&
@@ -213,6 +215,10 @@ void ShapeClassReturnVariable(const ModuleItem* func, Variable* ret_var,
   if (func->return_type.kind != DataTypeKind::kNamed) return;
   std::string_view class_key = DeclaredClassKeyInScope(
       func->return_type, ctx.CurrentMethodClass(), ctx, arena);
+  if (class_key.empty() &&
+      BuiltinClassSeenFrom(func->return_type, ctx.CurrentMethodClass(), ctx) ==
+          "weak_reference")
+    class_key = "weak_reference";
   if (class_key.empty()) return;
   ctx.SetVariableClassType(func->name, class_key);
   if (ret_var->value.width != 64)

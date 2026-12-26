@@ -154,6 +154,11 @@ static void InitStaticProperty(ClassTypeInfo* info,
     return;
   if (TryInitStaticArray(info, p, ctx, arena)) return;
   if (p.init_expr->kind == ExprKind::kCall && p.init_expr->text == "new") {
+    if (BuiltinClassOfProperty(info, p.name, ctx) == "weak_reference") {
+      info->static_properties[std::string(p.name)] =
+          EvalWeakReferenceNew(p.init_expr, ctx, arena);
+      return;
+    }
     std::string_view cls = PropertyClassName(nullptr, info, p.name, ctx);
     if (!cls.empty()) {
       info->static_properties[std::string(p.name)] =

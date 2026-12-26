@@ -70,6 +70,7 @@ bool NamesBuiltInWeakReference(std::string_view class_type,
 uint64_t ReferentActual(const Expr* call, SimContext& ctx, Arena& arena);
 
 Logic4Vec EvalWeakReferenceNew(const Expr* call, SimContext& ctx, Arena& arena);
+bool TryWeakReferenceNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);
 Logic4Vec NewHandleForVariable(std::string_view name,
                                std::string_view class_type, const Expr* call,
                                SimContext& ctx, Arena& arena);

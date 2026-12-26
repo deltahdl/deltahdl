@@ -84,6 +84,10 @@ static bool TryInitClassPropertyNew(const ClassTypeInfo* info,
     out = *handle;
     return true;
   }
+  if (BuiltinClassOfProperty(info, prop.name, ctx) == "weak_reference") {
+    out = EvalWeakReferenceNew(init, ctx, arena);
+    return true;
+  }
   out = EvalClassNew(PropertyClassName(ctx.CurrentThis(), info, prop.name, ctx),
                      init, ctx, arena, init->range.start);
   return true;
