@@ -6,7 +6,6 @@ import guard_bash
 import local_builds
 import local_tidy
 
-ROOT = Path("/repository")
 SHA = "0123456789abcdef0123456789abcdef01234567"
 
 
@@ -31,19 +30,6 @@ def test_a_message_that_names_its_issues_on_refs_lines_passes(message: str) -> N
 ])
 def test_a_message_that_closes_or_hides_an_issue_is_reported(message: str, expected: str) -> None:
     assert expected in "\n".join(guard_bash.message_problems("It", message))
-
-
-@pytest.mark.parametrize(("command", "expected"), [
-    ("git commit -F - <<'EOF'\nA title\n\nA body\nEOF", "A title\n\nA body"),
-    ("git commit -m 'A title' -m \"A \\\"body\\\" \\\\\"", 'A title\n\nA "body" \\'),
-    ("git commit --amend", None),
-    ("git status", None),
-    ("git commit -F /no/such/file", None),
-])
-def test_the_commit_message_is_read_from_the_command(command: str, expected: str | None) -> None:
-    assert (
-        guard_bash.commit_message(command, guard_bash.outside_heredocs(command), ROOT) == expected
-    )
 
 
 def test_heredoc_bodies_are_blanked_and_every_other_line_kept() -> None:

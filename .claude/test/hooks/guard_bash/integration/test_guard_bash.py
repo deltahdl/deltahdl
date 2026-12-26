@@ -250,10 +250,40 @@ def test_the_message_may_be_in_a_file(
     (f"git add {MAIN} && git commit -m a", True),
     ("git add /repository/src/main.cpp && git commit -m a", True),
     ("git add /elsewhere/main.cpp && git commit -m a", False),
-    ("git add -p README.md $D && git commit -m a", False),
+    ("git add -p README.md && git commit -m a", False),
+    ("git add -Av && git commit -m a", True),
+    ("git stage src && git commit -m a", True),
+    ("git add 'src/*.cpp' && git commit -m a", True),
+    (f"F={MAIN}; git add $F && git commit -m a", True),
+    ("cd src && git add main.cpp && git commit -m a", True),
+    ("git -C src add main.cpp && git commit -m a", True),
+    ("git commit -a -m a", True),
+    ("git commit -am a", True),
+    ("git commit --all -m a", True),
+    ("git commit -p -m a", True),
+    ("git commit --interactive -m a", True),
+    (f"git commit -m a {MAIN}", True),
+    (f"git commit {MAIN} -m a", True),
+    (f"git commit -m a -- {MAIN}", True),
+    (f"git commit -m a -i {MAIN}", True),
+    (f"git commit --include {MAIN} -m a", True),
+    (f"git commit -o {MAIN} -m a", True),
+    (f"git commit -m a --only {MAIN}", True),
+    ("git commit -m a src", True),
+    ("git commit -m a .", True),
+    ("git commit -m a 'src/*.cpp'", True),
+    (f"F={MAIN}; git commit -m a $F", True),
+    ("cd src && git commit -m a main.cpp", True),
+    ("git -C src commit -m a main.cpp", True),
+    ("git commit -m a README.md", False),
+    (f"git commit -m {MAIN}", False),
+    (f"git commit -F {MAIN}", False),
+    (f"git commit -C {MAIN}", False),
+    (f"git commit --author {MAIN} -m a", False),
     ("git commit -m a", False),
+    ("git --version && git commit -m a", False),
 ])
-def test_a_commit_is_checked_with_the_files_it_adds_as_it_runs(
+def test_a_commit_is_checked_with_the_files_it_takes_in_as_it_runs(
     reasons: Callable[..., str], repository: Path, command: str, refused: bool
 ) -> None:
     (repository / MAIN).write_text("int main()   { return 0; }\n")
@@ -277,12 +307,64 @@ def test_a_file_the_commit_deletes_has_nothing_to_check(
     assert reasons("git add README.md && git commit -m a") == ""
 
 
-def test_files_that_cannot_be_read_from_the_command_are_refused(
-    reasons: Callable[..., str],
+def test_a_commit_is_checked_from_the_folder_claude_code_names(
+    reasons: Callable[..., str], repository: Path
 ) -> None:
-    assert "The hook cannot split the arguments of git add 'a" in reasons(
-        "git add 'a && git commit -m 'b c'"
+    (repository / MAIN).write_text("int main()   { return 0; }\n")
+    assert f"{MAIN} is not formatted" in reasons(
+        "git commit -m a main.cpp", cwd=str(repository / "src")
     )
+
+
+def test_a_file_the_command_changes_before_its_commit_takes_it_in_is_checked(
+    reasons: Callable[..., str], declare: Callable[..., dict[str, Any]]
+) -> None:
+    declare("6.18")
+    assert "does not cite the declared §6.18" in reasons(
+        f"sed -i '' s/0/1/ {MAIN} && git commit -am a"
+    )
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("git commit -m a $F", "which files ${F} names in git commit"),
+        ('git commit -m a -- "$F"', "which files ${F} names in git commit"),
+        ("git add $F && git commit -m a", "which files ${F} names in git add"),
+        ("git add $(ls) && git commit -m a", "which files $() names in git add"),
+        ("cd $D && git commit -m a main.cpp", "which folder git commit runs in"),
+        ("git commit -m a --pathspec-from-file=names", "which files git commit --pathspec-from-"),
+        ("git add 'a && git commit -m 'b c'", "where the words of this command end, as a single"),
+    ],
+)
+def test_a_commit_whose_files_the_hook_cannot_tell_is_refused(
+    reasons: Callable[..., str], command: str, expected: str
+) -> None:
+    assert reasons(command).startswith(f"The hook cannot tell {expected}")
+
+
+def test_an_add_without_a_commit_may_name_its_files_in_any_way(reasons: Callable[..., str]) -> None:
+    assert reasons("git add $F") == ""
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [("Change it as §6.18 has it", ""), ("Change it", "does not cite the declared §6.18")],
+)
+def test_a_commit_of_every_change_is_held_to_its_message(
+    reasons: Callable[..., str], repository: Path, declare: Callable[..., dict[str, Any]],
+    message: str, expected: str,
+) -> None:
+    declare("6.18")
+    (repository / MAIN).write_text("int main() { return 1; }\n")
+    said = reasons(f"git commit -am '{message}'")
+    assert (expected in said, bool(said)) == (True, bool(expected))
+
+
+def test_every_commit_of_a_command_has_its_message_checked(commit: Callable[..., str]) -> None:
+    command = "git commit -m 'Change it' && git commit --allow-empty -F - <<'EOF'\n{}\nEOF"
+    said = commit({"README.md": "Changed.\n"}, "Fixes #12", command)
+    assert "closes issue #12 by keyword" in said
 
 
 def test_a_lost_test_is_noted_beside_the_commit_rules(
@@ -345,14 +427,21 @@ def test_a_commit_declared_mechanical_is_held_to_it(
     assert expected in commit(files, message)
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"git add {MAIN} && git commit -m 'No clause: format it'",
+        "git commit -am 'No clause: format it'",
+        f"git commit -m 'No clause: format it' {MAIN}",
+    ],
+)
 def test_a_mechanical_commit_is_staged_first(
-    reasons: Callable[..., str], repository: Path, declare: Callable[..., dict[str, Any]]
+    reasons: Callable[..., str], repository: Path, declare: Callable[..., dict[str, Any]],
+    command: str,
 ) -> None:
     declare(reason="format it")
     (repository / MAIN).write_text("#include <vector>\nint main() { return 0; }\n")
-    assert f"The commit adds {MAIN} as it runs" in reasons(
-        f"git add {MAIN} && git commit -m 'No clause: format it'"
-    )
+    assert f"The commit adds {MAIN} as it runs" in reasons(command)
 
 
 def test_a_formatter_that_fails_refuses_the_commit(

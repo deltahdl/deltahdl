@@ -296,7 +296,7 @@ class Reader:
 
     def braced(self, nested: list[list[Token]], quoted: bool) -> None:
         if self.ahead() in (" ", "\t", "\n", "|"):
-            raise ValueError("a nested command in braces")
+            raise ValueError("a nested command stands in braces")
         while True:
             char = self.ahead()
             if char and char in "$`":

@@ -2,7 +2,6 @@ import dataclasses
 import itertools
 import os
 import re
-import shlex
 import shutil
 import subprocess
 from collections.abc import Callable, Iterable, Iterator, Sequence
@@ -12,6 +11,7 @@ from typing import Self
 import autopilot
 import citations
 import comments
+import commit_files
 import decisions
 import local_builds
 import local_tidy
@@ -42,16 +42,10 @@ COMMAND_START = r"(?:^|[;&|(`]|\b(?:do|then|else)\s)\s*"
 GIT = COMMAND_START + r"git\s+(?:-[Cc]\s+\S+\s+)*"
 COMMIT = re.compile(GIT + r"commit\b", re.M)
 PUSH = re.compile(GIT + r"push\b([^;&|\n]*)", re.M)
-ADD = re.compile(GIT + r"add\s+([^;&|\n<>]+)", re.M)
 GH_ISSUE = re.compile(
     COMMAND_START + r"gh\s+issue\s+(?:create|edit|view|close|reopen|comment)\b", re.M
 )
 HEREDOC_START = re.compile(r"(?<!<)<<-?(?!<)\s*(['\"]?)([A-Za-z_]\w*)\1")
-HEREDOC = re.compile(
-    r"\bcommit\b[^\n]*?-F\s*-[^\n]*?<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n\2[ \t]*(?:\n|$)", re.S
-)
-MESSAGE_ARG = re.compile(r"\s-m\s*(\"(?:\\.|[^\"\\])*\"|'[^']*')")
-MESSAGE_FILE = re.compile(r"\s-F\s*(?!-\s)([^\s;&|]+)")
 WRITE_HINT = re.compile(
     r"open\([^)]*[\"'][wa]b?\+?[\"']|\bsed\s+-i|clang-format\s[^|;&\n]*-i\b|\btee\s|\bcp\s|\bmv\s"
     r"|\bgit\s+(?:checkout|restore|apply|update-index)\b|\bpatch\s"
@@ -160,12 +154,6 @@ def parse_added(diff: str) -> set[int]:
     return added
 
 
-def unquote(argument: str) -> str:
-    if argument.startswith('"'):
-        return argument[1:-1].replace('\\"', '"').replace("\\\\", "\\")
-    return argument[1:-1]
-
-
 def outside_heredocs(command: str) -> str:
     lines = command.split("\n")
     index = 0
@@ -178,27 +166,6 @@ def outside_heredocs(command: str) -> str:
                 index += 1
             index += 1
     return "\n".join(lines)
-
-
-def commit_message(command: str, visible: str, root: Path) -> str | None:
-    called = COMMIT.search(visible)
-    if called is None:
-        return None
-    start = called.start()
-    found = HEREDOC.search(command, start)
-    if found:
-        return found.group(3)
-    segment = command[start:]
-    parts = [unquote(argument) for argument in MESSAGE_ARG.findall(segment)]
-    if parts:
-        return "\n\n".join(parts)
-    named = MESSAGE_FILE.search(segment)
-    if named:
-        path = Path(named.group(1))
-        path = path if path.is_absolute() else root / path
-        if path.is_file():
-            return path.read_text(errors="replace")
-    return None
 
 
 def message_problems(label: str, message: str) -> list[str]:
@@ -278,41 +245,6 @@ def short_sha_problems(command: str) -> list[str]:
     return problems
 
 
-def status_paths(root: Path, argument: str) -> set[str]:
-    listing = rules.git(root, "status", "--porcelain", "--untracked-files=all", "--", argument)
-    return {line[3:].split(" -> ")[-1].strip('"') for line in listing.splitlines() if len(line) > 3}
-
-
-class UnreadAdd(ValueError):
-    pass
-
-
-def added_paths(command: str, root: Path) -> set[str]:
-    paths: set[str] = set()
-    for found in ADD.finditer(command):
-        try:
-            arguments = shlex.split(found.group(1))
-        except ValueError as error:
-            raise UnreadAdd(f"git add {found.group(1).strip()} ({error})") from error
-        for argument in arguments:
-            if argument in ("-A", "--all", "-u", "--update"):
-                paths |= status_paths(root, ".")
-                continue
-            if argument.startswith("-") or "$" in argument:
-                continue
-            candidate = Path(argument)
-            if candidate.is_absolute():
-                try:
-                    candidate = candidate.resolve().relative_to(root.resolve())
-                except ValueError:
-                    continue
-            if argument == "." or (root / candidate).is_dir():
-                paths |= status_paths(root, str(candidate))
-            else:
-                paths.add(candidate.as_posix())
-    return paths
-
-
 def worktree_entry(root: Path, path: str) -> citations.Entry:
     full = root / path
     content = full.read_text(errors="replace") if full.is_file() else None
@@ -325,14 +257,20 @@ def worktree_entry(root: Path, path: str) -> citations.Entry:
     return (path, content, parse_added(diff), diff)
 
 
-def commit_entries(command: str, root: Path) -> list[citations.Entry]:
+@dataclasses.dataclass(frozen=True)
+class Commit:
+    taken: set[str]
+    messages: list[str]
+    unread: bool
+
+
+def commit_entries(root: Path, taken: set[str]) -> list[citations.Entry]:
     staged = set(
         rules.git(root, "diff", "--cached", "--name-only", "--diff-filter=ACMR").splitlines()
     )
-    adding = added_paths(command, root)
     entries: list[citations.Entry] = []
-    for path in sorted(staged | adding):
-        if path in adding:
+    for path in sorted(staged | taken):
+        if path in taken:
             entries.append(worktree_entry(root, path))
             continue
         diff = rules.git(root, "diff", "-U0", "--cached", "--", path)
@@ -429,26 +367,21 @@ def touches_scope(entries: Iterable[citations.Entry]) -> bool:
     return any(path.startswith(citations.CHANGE_SCOPE) for path, _, _, _ in entries)
 
 
-def scope_commit_problems(
-    data: rules.Event, message: str | None, entries: list[citations.Entry], visible: str, root: Path
-) -> list[str]:
-    if not touches_scope(entries):
-        return []
+def scope_commit_problems(data: rules.Event, commit: Commit, root: Path) -> list[str]:
     problems = citations.change_problems(data, "The commit")
     if citations.none_reason(data) is not None:
-        problems += no_clause_problems(visible, root)
-    if message is None:
+        problems += no_clause_problems(commit.taken, root)
+    if commit.unread:
         return problems + [
             "The commit changes deltahdl, and its message could not be read: pass it with -F - and"
             " a heredoc."
         ]
+    message = "\n\n".join(commit.messages)
     return problems + citations.uncited_work_problems(data, "The commit message", message)
 
 
-def no_clause_problems(visible: str, root: Path) -> list[str]:
-    unstaged = sorted(
-        path for path in added_paths(visible, root) if path.startswith(citations.CHANGE_SCOPE)
-    )
+def no_clause_problems(taken: Iterable[str], root: Path) -> list[str]:
+    unstaged = sorted(path for path in taken if path.startswith(citations.CHANGE_SCOPE))
     if unstaged:
         return [
             f"The commit adds {', '.join(unstaged[:SHOWN_PATHS])} as it runs, so the no-clause"
@@ -467,31 +400,29 @@ def no_clause_problems(visible: str, root: Path) -> list[str]:
 
 
 def commit_findings(
-    data: rules.Event, command: str, visible: str, root: Path
+    data: rules.Event, commit: Commit, root: Path
 ) -> tuple[list[str], list[str], bool]:
     problems: list[str] = []
-    message = commit_message(command, visible, root)
-    entries = commit_entries(visible, root)
-    if message is not None:
+    entries = commit_entries(root, commit.taken)
+    scoped = touches_scope(entries)
+    for message in commit.messages:
         problems += message_problems("The commit message", message)
-        if any(path.startswith(citations.CHANGE_SCOPE) for path, _, _, _ in entries):
-            problems += citations.text_problems(data, "The commit message", message)
+        problems += citations.text_problems(data, "The commit message", message) if scoped else []
     found, notes = tree_findings(root, entries)
     problems += found + citations.diff_problems(data, entries)
-    problems += scope_commit_problems(data, message, entries, visible, root)
-    return problems, notes, touches_scope(entries)
+    problems += scope_commit_problems(data, commit, root) if scoped else []
+    return problems, notes, scoped
 
 
 def push_findings(
-    data: rules.Event, command: str, visible: str, root: Path
+    data: rules.Event, visible: str, said: str, root: Path
 ) -> tuple[list[str], list[str]]:
     problems: list[str] = []
     entries, messages = push_entries(root)
     for short, message in messages:
         problems += message_problems(f"Commit {short}", message)
     found, notes = tree_findings(root, entries)
-    text = commit_message(command, visible, root) or ""
-    sent = (root, PUSH.findall(visible), text, autopilot.skipped_in(data))
+    sent = (root, PUSH.findall(visible), said, autopilot.skipped_in(data))
     held = red_runs.problems(*sent)
     notes += [] if held else red_runs.short_of_the_aim(*sent)
     return problems + found + held, notes
@@ -502,18 +433,18 @@ def change_findings(
 ) -> tuple[list[str], list[str], bool]:
     problems: list[str] = []
     notes: list[str] = []
-    scoped = False
+    said, scoped = "", False
     visible = outside_heredocs(command)
     if COMMIT.search(visible):
         try:
-            problems, notes, scoped = commit_findings(data, command, visible, root)
-        except UnreadAdd as error:
-            problems = [
-                f"The hook cannot split the arguments of {error}, so it cannot tell which files the"
-                " commit holds: stage them in a call of their own first, then commit."
-            ]
+            commit = read_commit(data, command, root)
+        except commit_files.Unread as error:
+            problems = [str(error)]
+        else:
+            said = "\n\n".join(commit.messages)
+            problems, notes, scoped = commit_findings(data, commit, root)
     if PUSH.search(visible):
-        found, noted = push_findings(data, command, visible, root)
+        found, noted = push_findings(data, visible, said, root)
         problems += [problem for problem in found if problem not in problems]
         notes += [note for note in noted if note not in notes]
     if COMMIT.search(visible) or PUSH.search(visible):
@@ -760,10 +691,8 @@ def git_patch_destinations(
 
 
 def git_destinations(rest: Sequence[str], shell: Shell) -> list[str]:
-    folder = ""
-    while len(rest) > 1 and rest[0] in ("-C", "-c"):
-        folder = os.path.join(folder, rest[1]) if rest[0] == "-C" else folder
-        rest = rest[2:]
+    folders, rest = commit_files.git_parts(rest)
+    folder = os.path.join("", *folders)
     words = [word for word in rest if not word.startswith("-")]
     if not words or words[0] not in GIT_WHOLE_PATH | GIT_PATCHES:
         return []
@@ -922,6 +851,36 @@ def written_scope_paths(command: str, cwd: Path, root: Path) -> list[str]:
         found | set(text_scope_paths(command)) if guessed else found,
         key=lambda path: (len(path), path),
     )
+
+
+def git_calls(command: str, cwd: Path, root: Path) -> Iterator[commit_files.GitCall]:
+    try:
+        tokens = shell_reader.read(command)
+    except ValueError as error:
+        raise commit_files.Unread(f"where the words of this command end, as {error}") from error
+    shell = Shell.first(tokens, cwd, root)
+    for at, _, readings in steps(shell, tokens):
+        filled, given = at.variables.filled, at.command
+        for words in readings:
+            if not words or os.path.basename(words[0]) != "git":
+                continue
+            folders, rest = commit_files.git_parts(words[1:])
+            places = given.cwds
+            for folder in folders:
+                places = {moved(place, folder_named(filled(folder), True)) for place in places}
+            if rest:
+                yield commit_files.GitCall(
+                    rest[0], rest[1:], frozenset(places), given.inputs, filled
+                )
+
+
+def read_commit(data: rules.Event, command: str, root: Path) -> Commit:
+    cwd = Path(data.get("cwd") or root)
+    calls = list(git_calls(command, cwd, root))
+    said = [commit_files.message(call, command, root) for call in calls if call.name == "commit"]
+    messages = [message for message in said if message is not None]
+    taken = commit_files.taken_in(calls, root, written_scope_paths(command, cwd, root))
+    return Commit(taken, messages, len(messages) < max(len(said), 1))
 
 
 def write_problems(data: rules.Event, command: str) -> list[str]:

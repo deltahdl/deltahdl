@@ -4,6 +4,7 @@ import re
 from collections.abc import Sequence
 from pathlib import Path
 
+import commit_files
 import guard_bash
 import local_builds
 import rules
@@ -12,7 +13,6 @@ import shell_reader
 AGENT_TOOLS = {"Bash", "Glob", "Grep", "Read", "ToolSearch", "WebFetch", "WebSearch"}
 CHECKERS = {"mypy", "py.test", "pylint", "pytest"}
 SESSION_SCRIPTS = {"autopilot.py", "judge_run.py", "local_build.py"}
-GIT_VALUED = {"-C", "-c", "--git-dir", "--namespace", "--work-tree"}
 GIT_CHANGES = {
     "add",
     "am",
@@ -101,11 +101,8 @@ def in_repository(shell: guard_bash.Shell, text: str) -> bool:
 
 
 def git_problem(words: Sequence[str], shell: guard_bash.Shell) -> str | None:
-    rest, folder = list(words), "."
-    while rest and rest[0].startswith("-"):
-        option = rest.pop(0)
-        value = rest.pop(0) if option in GIT_VALUED and rest else ""
-        folder = os.path.join(folder, shell.variables.filled(value)) if option == "-C" else folder
+    folders, rest = commit_files.git_parts(words)
+    folder = os.path.join(".", *map(shell.variables.filled, folders))
     if not rest or rest[0] not in GIT_CHANGES or GIT_LOOKS.match(" ".join(rest)):
         return None
     return f"git {rest[0]}" if rest[0] == "push" or in_repository(shell, folder) else None

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import autopilot
 import citations
+import commit_files
 import guard_bash
 import guard_task
 import red_runs
@@ -137,7 +138,7 @@ def outside_commits(root: Path) -> list[str]:
 def outside_level(root: Path, broken: list[str], waiting: str) -> Level | None:
     changed = sorted(
         path
-        for path in guard_bash.status_paths(root, ".")
+        for path in commit_files.status_paths(root, ".")
         if not path.startswith(citations.CHANGE_SCOPE)
     )
     left = [name for name in broken if not red_runs.named(waiting, name)] + changed
@@ -233,10 +234,10 @@ def shell_calls(data: rules.Event, root: Path) -> Iterator[Call]:
     called = {match[1] for match in LRM.finditer(visible)}
     if "work" in called:
         yield Call("declaration", visible)
-    if guard_bash.COMMIT.search(visible) and guard_bash.touches_scope(
-        guard_bash.commit_entries(visible, root)
-    ):
-        yield Call("commit", guard_bash.commit_message(command, visible, root) or "")
+    if guard_bash.COMMIT.search(visible):
+        commit = guard_bash.read_commit(data, command, root)
+        if guard_bash.touches_scope(guard_bash.commit_entries(root, commit.taken)):
+            yield Call("commit", "\n\n".join(commit.messages))
     places = SCOPE.findall(visible.replace(f"{root}/", ""))
     if places or called - {"work"}:
         yield Call("read", places=frozenset([*places, *(called - {"work"})]))
@@ -294,10 +295,10 @@ def main() -> None:
     if rules.from_agent(data):
         return
     root = rules.project_dir(data).resolve()
-    asked = calls(data, root)
     try:
+        asked = calls(data, root)
         level = top(data, root, asked) if asked else None
-    except started_issues.Unanswered as error:
+    except (commit_files.Unread, started_issues.Unanswered) as error:
         rules.deny([str(error)], [])
         return
     refused = [refusal(root, level, call) for call in asked] if level else []

@@ -188,6 +188,37 @@ def test_a_commit_names_started_work_and_nothing_else(
     assert (expected in said, bool(said)) == (True, bool(expected))
 
 
+@pytest.mark.usefixtures("begun")
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        ("-a -m 'Mend it'", "This commit names none of them"),
+        ("-am 'Mend it'", "This commit names none of them"),
+        ("--all -m 'Mend it'", "This commit names none of them"),
+        (f"-m 'Mend it' {MAIN}", "This commit names none of them"),
+        (f"-m 'Mend it' -- {MAIN}", "This commit names none of them"),
+        (f"-m 'Mend it' -i {MAIN}", "This commit names none of them"),
+        (f"--include {MAIN} -m 'Mend it'", "This commit names none of them"),
+        (f"-o {MAIN} -m 'Mend it'", "This commit names none of them"),
+        (f"--only {MAIN} -m 'Mend it'", "This commit names none of them"),
+        ("-m 'Mend it' src", "This commit names none of them"),
+        ("-m 'Mend it' .", "This commit names none of them"),
+        ("-m 'Mend it' $F", "The hook cannot tell which files ${F} names in git commit"),
+        ("-am 'Mend Suite.Case'", ""),
+        ("-m 'Mend it' README.md", ""),
+        ("-m 'Mend it'", ""),
+    ],
+)
+def test_a_commit_is_held_by_the_files_it_takes_in_as_it_runs(
+    ask: Callable[..., str], red: Callable[..., None], repository: Path, arguments: str,
+    expected: str,
+) -> None:
+    red("Suite.Case")
+    (repository / MAIN).write_text("int main() { return 1; }\n")
+    said = ask("Bash", f"git commit {arguments}").removeprefix(f"{FAILS}Suite.Case. ")
+    assert (said.startswith(expected), bool(said)) == (True, bool(expected))
+
+
 def test_the_issue_autopilot_was_started_for_is_worked_at_once(
     ask: Callable[..., str], owing: Callable[[str], str], tmp_path: Path,
     listed: Callable[..., None],
