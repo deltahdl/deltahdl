@@ -159,15 +159,18 @@ def test_a_lost_or_disabled_test_is_noted(path: str, diff: str, expected: str) -
 
 
 @pytest.mark.parametrize(
-    ("path", "diff"),
+    ("path", "diff", "added"),
     [
-        ("test/a.cpp", "-TEST(A, B) {\n+TEST(A, B) {\n"),
-        ("test/a.cpp", ""),
-        ("src/a.cpp", "-TEST(A, B) {\n"),
+        ("test/a.cpp", "-TEST(A, B) {\n+TEST(A, B) {\n", {"A.B"}),
+        ("test/a.cpp", "-TEST(A, B) {\n", {"A.B", "A.C"}),
+        ("test/a.cpp", "", set()),
+        ("src/a.cpp", "-TEST(A, B) {\n", set()),
     ],
 )
-def test_a_test_that_moved_or_a_file_of_no_tests_needs_no_note(path: str, diff: str) -> None:
-    assert not guard_bash.test_notes(path, diff)
+def test_a_test_that_moved_or_a_file_of_no_tests_needs_no_note(
+    path: str, diff: str, added: set[str]
+) -> None:
+    assert not guard_bash.test_notes(path, diff, added)
 
 
 @pytest.mark.parametrize(("command", "shown"), [
