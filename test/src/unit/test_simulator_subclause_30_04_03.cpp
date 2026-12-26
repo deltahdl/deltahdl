@@ -283,4 +283,14 @@ TEST(EdgeSensitivePathRun, EdgePathsToTwoBitsDelayEachBitOnItsOwn) {
       "t=7 y=x0\nt=12 y=00\nt=22 y=01\nt=27 y=11\n");
 }
 
+TEST(EdgeSensitivePathRun, AnEdgeOfAnElementIsDetectedOnItsLsb) {
+  const std::string kRisesWithItsOwnLsb = "t=25 y=1\nt=42 y=0\n";
+  EXPECT_EQ(PartSelectSourceRun("[1:0][1:0] ", "clk[1][0] & d", "[1]"),
+            kRisesWithItsOwnLsb);
+  EXPECT_EQ(PartSelectSourceRun("[0:1][1:0] ", "clk[0][0] & d", "[0]"),
+            kRisesWithItsOwnLsb);
+  EXPECT_EQ(PartSelectSourceRun("[2:0][1:0] ", "clk[1][0] & d", "[2:1]"),
+            kRisesWithItsOwnLsb);
+}
+
 }  // namespace

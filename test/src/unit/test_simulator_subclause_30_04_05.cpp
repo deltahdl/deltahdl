@@ -333,4 +333,24 @@ TEST(FullAndParallelConnectionRun, AnArrayAssignedAPatternMovesAfterItsDelay) {
             "23 11\n43 01\n");
 }
 
+TEST(FullAndParallelConnectionRun, APathFromAnElementIsTimedFromAnyBitOfIt) {
+  EXPECT_EQ(
+      ConnectionRun(
+          {"(input [1:0][1:0] a, input b, output y)", "assign y = ^a ^ b;",
+           "(a[1] *> y) = 7;\n    (a[0] *> y) = 5;\n    (b => y) = 2;",
+           "logic [3:0] a; logic b; wire y;", kTwoVectorPorts,
+           "a = 0; b = 0; #20 a = 4'b1000; #20 a = 4'b1010;\n"
+           "    #20 a = 4'b0010; #20 b = 1;"}),
+      "t=27 y=1\nt=45 y=0\nt=67 y=1\nt=82 y=0\n");
+}
+
+TEST(FullAndParallelConnectionRun, ElementsAreJoinedBitToBit) {
+  EXPECT_EQ(ConnectionRun({"(input [1:0][1:0] a, output [1:0][1:0] y)",
+                           "assign y = a;",
+                           "(a[1] => y[0]) = 9;\n    (a[1] => y[1]) = (3, 7);",
+                           "logic [3:0] a; wire [3:0] y;", ".a(a), .y(y)",
+                           "a = 4'b0100; #20 a = 4'b1000;"}),
+            "t=23 y=1100\nt=27 y=1000\n");
+}
+
 }  // namespace

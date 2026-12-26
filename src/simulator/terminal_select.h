@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cstdint>
 
-#include "common/packed_range.h"
 #include "simulator/variable.h"
 
 namespace delta {
@@ -27,20 +26,19 @@ struct SelectedBits {
   int64_t LowBit() const { return whole ? 0 : low; }
 };
 
-inline SelectedBits SelectedBitsOf(const TerminalSelect& select,
-                                   const PackedRange& declared) {
-  const int64_t kLeft = declared.OffsetOf(select.left);
-  const int64_t kRight = declared.OffsetOf(select.right);
-  return SelectedBits{!select.present, select.is_bit, std::min(kLeft, kRight),
-                      std::max(kLeft, kRight)};
+inline PackedLevel TerminalElementsOf(const Variable& var) {
+  return {.range = var.DeclaredRange(),
+          .elem_width = std::max(var.packed_elem_width, 1U)};
 }
 
 inline SelectedBits SelectedBitsOf(const TerminalSelect& select,
                                    const PackedLevel& elements) {
-  SelectedBits bits = SelectedBitsOf(select, elements.range);
-  bits.low *= elements.elem_width;
-  bits.high = (bits.high + 1) * elements.elem_width - 1;
-  return bits;
+  const int64_t kLeft = elements.range.OffsetOf(select.left);
+  const int64_t kRight = elements.range.OffsetOf(select.right);
+  return {.whole = !select.present,
+          .is_bit = select.is_bit,
+          .low = std::min(kLeft, kRight) * elements.elem_width,
+          .high = (std::max(kLeft, kRight) + 1) * elements.elem_width - 1};
 }
 
 }  // namespace delta

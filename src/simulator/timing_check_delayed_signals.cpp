@@ -8,7 +8,6 @@
 #include <vector>
 
 #include "common/arena.h"
-#include "common/packed_range.h"
 #include "common/types.h"
 #include "parser/ast_specify.h"
 #include "simulator/evaluation.h"
@@ -90,10 +89,12 @@ Logic4Vec TargetValue(const CopyTarget& t, const Logic4Vec& value,
     out.words[w] =
         t.net != nullptr ? Logic4Word{0, ~0ULL} : shape.value.words[w];
   }
-  const PackedRange kRange = shape.DeclaredRange();
-  if (kRange.Contains(t.index)) {
-    DepositBitField(out, static_cast<uint32_t>(kRange.OffsetOf(t.index)), value,
-                    1);
+  const PackedLevel kElements = TerminalElementsOf(shape);
+  if (kElements.range.Contains(t.index)) {
+    DepositBitField(out,
+                    static_cast<uint32_t>(kElements.range.OffsetOf(t.index)) *
+                        kElements.elem_width,
+                    value, kElements.elem_width);
   }
   return out;
 }
@@ -128,7 +129,8 @@ void InstallCopy(const DelayedCopy& copy, uint64_t delay, SimContext& ctx,
   if (target->shape == nullptr) return;
   target->indexed = copy.indexed;
   target->index = copy.index;
-  const SelectedBits kBits = SelectedBitsOf(copy.select, src->DeclaredRange());
+  const SelectedBits kBits =
+      SelectedBitsOf(copy.select, TerminalElementsOf(*src));
   WriteCopy(*target, CopiedValue(*src, kBits, arena), ctx, arena);
   src->AddWatcher([src, kBits, target, delay, &ctx, &arena]() {
     Logic4Vec value = CopiedValue(*src, kBits, arena);

@@ -150,14 +150,10 @@ uint64_t ModulePathChoice::Path::SourceTicks(
   return latest;
 }
 
-static PackedLevel ElementsOf(const Variable& var) {
-  return {.range = var.DeclaredRange(),
-          .elem_width = std::max(var.packed_elem_width, 1U)};
-}
-
 static uint8_t SourceEdge(const PathDelay& pd, const Variable& var) {
   if (!pd.src_range.present) return var.last_change_edge;
-  const SelectedBits kBits = SelectedBitsOf(pd.src_range, ElementsOf(var));
+  const SelectedBits kBits =
+      SelectedBitsOf(pd.src_range, TerminalElementsOf(var));
   const auto kLsb = static_cast<size_t>(kBits.low);
   if (kLsb >= var.bit_change_edges.size()) return 0;
   return var.bit_change_edges[kLsb];
@@ -213,7 +209,7 @@ PackedLevel ModulePathArrayElements(const ArrayInfo& info) {
 static PackedLevel OutputElements(const ModulePathDrive& drive) {
   if (const ArrayInfo* info = drive.ctx.FindArrayInfo(drive.output))
     return ModulePathArrayElements(*info);
-  return ElementsOf(*drive.ctx.FindVariable(drive.output));
+  return TerminalElementsOf(*drive.ctx.FindVariable(drive.output));
 }
 
 ModulePathChoice::ModulePathChoice(const ModulePathDrive& drive) {
@@ -226,9 +222,10 @@ ModulePathChoice::ModulePathChoice(const ModulePathDrive& drive) {
     paths_.push_back(
         {.delay = &pd,
          .source = source,
-         .from = source == nullptr
-                     ? SelectedBits{}
-                     : SelectedBitsOf(pd.src_range, ElementsOf(*source)),
+         .from =
+             source == nullptr
+                 ? SelectedBits{}
+                 : SelectedBitsOf(pd.src_range, TerminalElementsOf(*source)),
          .to = SelectedBitsOf(pd.dst_range, kOutput),
          .active = (pd.is_ifnone || ConditionalPathIsActive(pd, drive)) &&
                    EdgeSensitivePathIsActive(pd, source)});

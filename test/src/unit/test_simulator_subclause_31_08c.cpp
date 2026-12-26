@@ -234,4 +234,51 @@ TEST(VectorSignalsInTimingChecksRun, ConditionedVectorCheckReportsOnce) {
             0u);
 }
 
+std::size_t ReportsForSelect(const std::string& declared,
+                             const std::string& check,
+                             const std::string& change) {
+  return ReportsIn(
+      VectorDesign("output logic " + declared, check,
+                   "d = 0; clk = 0; #20 " + change + " #5 clk = '1;"),
+      "$setup violation: data signal");
+}
+
+TEST(VectorSignalsInTimingChecksRun, AnElementAsDataSeesEachOfItsBits) {
+  const std::string kDescending = "[3:0][7:0] d, output logic clk";
+  const std::string kElement = "$setup(d[2], posedge clk, 10);";
+  EXPECT_EQ(ReportsForSelect(kDescending, kElement, "d[2] = 8'h80;"), 1u);
+  EXPECT_EQ(ReportsForSelect(kDescending, kElement, "d[2] = 8'h01;"), 1u);
+  EXPECT_EQ(ReportsForSelect(kDescending, kElement, "d[0] = 8'h04;"), 0u);
+  EXPECT_EQ(ReportsForSelect(kDescending, kElement,
+                             "begin d[1] = 8'hff; d[3] = 8'hff; end"),
+            0u);
+
+  const std::string kSlice = "$setup(d[2:1], posedge clk, 10);";
+  EXPECT_EQ(ReportsForSelect(kDescending, kSlice, "d[2] = 8'h80;"), 1u);
+  EXPECT_EQ(ReportsForSelect(kDescending, kSlice, "d[1] = 8'h01;"), 1u);
+  EXPECT_EQ(ReportsForSelect(kDescending, kSlice,
+                             "begin d[0] = 8'hff; d[3] = 8'hff; end"),
+            0u);
+
+  const std::string kAscending = "[0:3][7:0] d, output logic clk";
+  EXPECT_EQ(ReportsForSelect(kAscending, kElement, "d[2] = 8'h80;"), 1u);
+  EXPECT_EQ(ReportsForSelect(kAscending, kElement, "d[3] = 8'hff;"), 0u);
+}
+
+TEST(VectorSignalsInTimingChecksRun, AnElementAsReferenceSeesEachOfItsBits) {
+  const std::string kRises =
+      "  specify\n"
+      "    $setup(d, posedge clk[1], 10);\n"
+      "  endspecify\n"
+      "  initial begin d = 0; clk = 0; #20 d = 1; #5 ";
+  const std::string kHead =
+      "module top(output logic d, output logic [1:0][3:0] clk);\n" + kRises;
+  EXPECT_EQ(ReportsIn(kHead + "clk[1] = 4'h8; end\nendmodule\n",
+                      "$setup violation: data signal"),
+            1u);
+  EXPECT_EQ(ReportsIn(kHead + "clk[0] = 4'hf; end\nendmodule\n",
+                      "$setup violation: data signal"),
+            0u);
+}
+
 }  // namespace

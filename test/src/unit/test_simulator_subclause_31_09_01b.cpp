@@ -563,4 +563,40 @@ TEST(NegativeTimingCheckRun, RecremWithoutNamedCopiesUsesImplicitOnes) {
       "0\n1\n0\n");
 }
 
+std::string CopiesOfAnElement(const std::string& copy,
+                              const std::string& target) {
+  return RunWithTheOption(
+      "`timescale 1ns/1ns\n"
+      "module top(output reg clk = 0, output reg [3:0][7:0] d = 0);\n"
+      "  reg n = 0;\n"
+      "  wire dclk;\n"
+      "  " +
+      copy +
+      ";\n"
+      "  specify\n"
+      "    $setuphold(posedge clk, d[2], -10, 20, n, , , dclk, " +
+      target +
+      ");\n"
+      "  endspecify\n"
+      "  initial begin\n"
+      "    #100 d[2] = 8'ha5; #1 $display(\"%h\", dd);\n"
+      "    d[0] = 8'h04; d[1] = 8'hff; #1 $display(\"%h\", dd);\n"
+      "  end\n"
+      "endmodule\n");
+}
+
+TEST(NegativeTimingCheckRun, ADelayedCopyOfAnElementHoldsAllItsBits) {
+  EXPECT_EQ(CopiesOfAnElement("wire [7:0] dd", "dd"), "a5\na5\n");
+  EXPECT_EQ(CopiesOfAnElement("reg [7:0] dd", "dd"), "a5\na5\n");
+}
+
+TEST(NegativeTimingCheckRun, ADelayedCopyFillsTheElementItNames) {
+  EXPECT_EQ(CopiesOfAnElement("wire [2:0][7:0] dd", "dd[1]"),
+            "zza5zz\nzza5zz\n");
+  EXPECT_EQ(CopiesOfAnElement("wire [0:2][7:0] dd", "dd[0]"),
+            "a5zzzz\na5zzzz\n");
+  EXPECT_EQ(CopiesOfAnElement("reg [2:0][7:0] dd = 0", "dd[1]"),
+            "00a500\n00a500\n");
+}
+
 }  // namespace

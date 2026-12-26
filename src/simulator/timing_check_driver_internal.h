@@ -110,7 +110,8 @@ inline void WatchEdge(Variable* var, TimingCheckEdge edge,
                       std::function<void()> on_edge) {
   auto seen =
       std::make_shared<std::vector<EdgeLevel>>(LevelsOfBits(var->value));
-  const SelectedBits kBits = SelectedBitsOf(edge.select, var->DeclaredRange());
+  const SelectedBits kBits =
+      SelectedBitsOf(edge.select, TerminalElementsOf(*var));
   var->AddWatcher([var, edge = std::move(edge), kBits, seen,
                    on_edge = std::move(on_edge)]() {
     std::vector<EdgeLevel> before = std::move(*seen);
