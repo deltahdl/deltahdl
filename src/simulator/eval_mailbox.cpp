@@ -45,7 +45,6 @@ MailboxObject* MailboxCallTarget(const Expr* expr, SimContext& ctx,
   if (access->kind == ExprKind::kIdentifier) {
     return BuiltinBaseMailbox(expr, method, ctx, arena);
   }
-  if (access->kind != ExprKind::kMemberAccess) return nullptr;
   if (access->rhs->text != method) return nullptr;
   SyncProperty prop = ResolveSyncProperty(access->lhs, ctx, arena);
   if (prop.kind != SyncKind::kNone) {
@@ -72,18 +71,11 @@ int32_t MailboxBoundArg(const Expr* new_expr, SimContext& ctx, Arena& arena) {
   return static_cast<int32_t>(static_cast<uint32_t>(val.ToUint64()));
 }
 
-static bool ElementTypeIsFixed(const std::vector<DataType>& params) {
-  if (params.empty()) return false;
-  const DataType& elem = params.front();
-  return elem.kind != DataTypeKind::kNamed || elem.type_name != "dynamic_type";
-}
-
 static const std::vector<DataType>* MailboxTypeParams(const DataType& type,
                                                       std::string_view package,
                                                       const SimContext& ctx) {
   const DataType* cur = &type;
-  for (size_t steps = 0; steps <= ctx.TypeDeclarationCount(); ++steps) {
-    if (cur->kind != DataTypeKind::kNamed) return nullptr;
+  while (cur->kind == DataTypeKind::kNamed) {
     if (cur->scope_name.empty() && cur->type_name == "mailbox")
       return &cur->type_params;
     const ScopedTypedef kNext = PackageTypedefSeenFrom(*cur, package, ctx);
@@ -100,13 +92,13 @@ static bool IsParameterizedMailbox(const Expr* expr, SimContext& ctx,
   if (prop.kind == SyncKind::kMailbox) {
     const std::vector<DataType>* params =
         MailboxTypeParams(prop.member->data_type, prop.declaring->package, ctx);
-    return params != nullptr && ElementTypeIsFixed(*params);
+    return params != nullptr && !params->empty();
   }
   MethodCallParts parts;
   if (!ExtractHandleMethodCallParts(expr, arena, parts)) return false;
   for (const std::string& key : ctx.ScopedObjectKeys(parts.var_name)) {
     const std::vector<DataType>* params = ctx.FindVariableClassTypeParams(key);
-    if (params != nullptr) return ElementTypeIsFixed(*params);
+    if (params != nullptr) return !params->empty();
   }
   return false;
 }
@@ -293,29 +285,18 @@ static MailboxMessageType PropertyElementType(const Expr* expr, SimContext& ctx,
   if (prop.kind != SyncKind::kMailbox) return {};
   const std::vector<DataType>* params =
       MailboxTypeParams(prop.member->data_type, prop.declaring->package, ctx);
-  if (params == nullptr || !ElementTypeIsFixed(*params)) return {};
+  if (params == nullptr || params->empty()) return {};
   return ElementMessageType(params->front(), ctx);
 }
 
 static std::string TargetSpelling(const Expr* arg, SimContext& ctx,
                                   Arena& arena);
 
-static bool RelatedClasses(const MailboxMessageType& a,
-                           const MailboxMessageType& b, SimContext& ctx) {
-  if (a.kind != MailboxMessageType::Kind::kClass ||
-      b.kind != MailboxMessageType::Kind::kClass)
-    return false;
-  const ClassTypeInfo* ca = ctx.FindClassType(a.class_name);
-  const ClassTypeInfo* cb = ctx.FindClassType(b.class_name);
-  return ca != nullptr && cb != nullptr && (ca->IsA(cb) || cb->IsA(ca));
-}
-
 static bool RefusesParameterizedArg(const Expr* expr,
                                     const MailboxMessageType& actual,
                                     SimContext& ctx, Arena& arena) {
   MailboxMessageType elem = PropertyElementType(expr, ctx, arena);
-  if (actual.EquivalentTo(elem) || RelatedClasses(actual, elem, ctx))
-    return false;
+  if (actual.EquivalentTo(elem)) return false;
   ctx.GetDiag().Error(
       expr->range.start,
       "argument to mailbox method '" + std::string(expr->lhs->rhs->text) +
@@ -450,20 +431,24 @@ static std::string IndexSpelling(const Expr* index, SimContext& ctx,
   return std::to_string(EvalExpr(index, ctx, arena).ToUint64());
 }
 
+static std::string SelectSpelling(const Expr* arg, SimContext& ctx,
+                                  Arena& arena) {
+  std::string index = IndexSpelling(arg->index, ctx, arena);
+  if (arg->index_end != nullptr) {
+    index += PartSelectSeparator(arg);
+    index += IndexSpelling(arg->index_end, ctx, arena);
+  }
+  return TargetSpelling(arg->base, ctx, arena) + "[" + index + "]";
+}
+
 static std::string TargetSpelling(const Expr* arg, SimContext& ctx,
                                   Arena& arena) {
   switch (arg->kind) {
     case ExprKind::kMemberAccess:
       return TargetSpelling(arg->lhs, ctx, arena) + "." +
              std::string(arg->rhs->text);
-    case ExprKind::kSelect: {
-      std::string index = IndexSpelling(arg->index, ctx, arena);
-      if (arg->index_end != nullptr) {
-        index += PartSelectSeparator(arg);
-        index += IndexSpelling(arg->index_end, ctx, arena);
-      }
-      return TargetSpelling(arg->base, ctx, arena) + "[" + index + "]";
-    }
+    case ExprKind::kSelect:
+      return SelectSpelling(arg, ctx, arena);
     default:
       return std::string(arg->text);
   }

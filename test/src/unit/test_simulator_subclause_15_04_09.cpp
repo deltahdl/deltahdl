@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <format>
 #include <string>
 
 #include "common/types.h"
@@ -230,6 +231,45 @@ TEST(MailboxSim, ParameterizedMailboxPropertyRejectsAPutOfAnotherType) {
   ExpectPropertyCallReported(
       PropertyMailboxSrc("", "mailbox #(int)", "    mb.put(\"s\");\n"), "put",
       4);
+}
+
+const char* const kBaseAndDerived =
+    "class B; int v; endclass\n"
+    "class D extends B; endclass\n";
+
+TEST(MailboxSim, APropertyOfABaseClassRejectsAPutOfADerivedHandle) {
+  ExpectPropertyCallReported(PropertyMailboxSrc(kBaseAndDerived, "mailbox #(B)",
+                                                "    D d = new;\n"
+                                                "    mb.put(d);\n"),
+                             "put", 7);
+}
+
+TEST(MailboxSim, APropertyOfADerivedClassRejectsAGetIntoABaseHandle) {
+  ExpectPropertyCallReported(PropertyMailboxSrc(kBaseAndDerived, "mailbox #(D)",
+                                                "    D d = new;\n"
+                                                "    B b;\n"
+                                                "    mb.put(d);\n"
+                                                "    mb.get(b);\n"),
+                             "get", 9);
+}
+
+std::string HandleMoveSrc(const std::string& cls) {
+  return PropertyMailboxSrc(kBaseAndDerived, std::format("mailbox #({})", cls),
+                            std::format("    {} a = new;\n"
+                                        "    {} b;\n"
+                                        "    a.v = 7;\n"
+                                        "    mb.put(a);\n"
+                                        "    mb.get(b);\n"
+                                        "    $display(\"%0d\", b.v);\n",
+                                        cls, cls));
+}
+
+TEST(MailboxSim, APropertyOfAClassMovesHandlesOfThatClass) {
+  for (const char* cls : {"B", "D"}) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(HandleMoveSrc(cls), f), "7\n") << cls;
+    EXPECT_FALSE(f.diag.HasErrors()) << cls;
+  }
 }
 
 std::string PackageClassMailboxSrc(const std::string& typedefs,
