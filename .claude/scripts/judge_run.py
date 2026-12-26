@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from git_diffs import added_lines, moved_line, moved_path
-from job_logs import Failure, Gap, Job, Report, as_ended, bare_name, failure_details
+from job_logs import Failure, Gap, Report, bare_name, failure_details
 from job_logs import found_failures, function_name, kind, reports_in
 from workflow_triggers import Filters, push_filter, watched
 
@@ -59,6 +59,7 @@ GATED = "deltahdl"
 UNEXPANDED = re.compile(r"\$\{\{.*?\}\}")
 WORD = re.compile(r"\w+")
 PLAIN_WORD = re.compile(r"[A-Za-z][a-z]*")
+Job = dict[str, Any]
 Run = dict[str, Any]
 
 
@@ -108,8 +109,7 @@ def jobs_of(slug: str, run_id: int) -> list[Job]:
         size = sizes[0]
         asked = f"per_page={size}&page={len(jobs) // size + 1}"
         arguments = ["gh", "api", f"repos/{slug}/actions/runs/{run_id}/jobs?{asked}",
-                     "--jq", "[.jobs[] | {id, name, status, conclusion,"
-                     " steps: [.steps[]? | {name, conclusion}]}]"]
+                     "--jq", "[.jobs[] | {id, name, status, conclusion}]"]
         listing, failure = (run(arguments), None) if len(sizes) == 1 else attempt(arguments)
         if listing is None:
             sizes.pop(0)
@@ -119,7 +119,7 @@ def jobs_of(slug: str, run_id: int) -> list[Job]:
             )
             continue
         page = parsed(listing, f"the page of {size} jobs of run {run_id} after {len(jobs)}")
-        jobs.extend(as_ended(job) for job in page)
+        jobs.extend(page)
         if len(page) < size:
             return jobs
 

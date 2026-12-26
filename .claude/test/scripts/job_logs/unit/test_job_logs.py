@@ -293,30 +293,6 @@ def test_a_failed_job_is_held_by_its_tests_else_its_findings_else_itself(
     ]
 
 
-@pytest.mark.parametrize(
-    ("ending", "steps", "expected"),
-    [
-        ("cancelled", {"Build": "failure", job_logs.CANCELS: "success"}, "failure"),
-        ("cancelled", {"Build": "failure", job_logs.CANCELS: "cancelled"}, "failure"),
-        ("cancelled", {"Build": "failure", job_logs.CANCELS: "skipped"}, "cancelled"),
-        ("cancelled", {"Build": "failure", job_logs.CANCELS: None}, "cancelled"),
-        ("cancelled", {"Build": "failure"}, "cancelled"),
-        ("cancelled", {"Build": "cancelled", job_logs.CANCELS: "cancelled"}, "cancelled"),
-        ("cancelled", {}, "cancelled"),
-        ("failure", {"Build": "failure", job_logs.CANCELS: "success"}, "failure"),
-        ("success", {"Build": "success", job_logs.CANCELS: "skipped"}, "success"),
-        (None, {"Build": "failure", job_logs.CANCELS: "success"}, None),
-    ],
-)
-def test_a_job_counts_as_failed_when_it_failed_and_then_cancelled_its_run(
-    ending: str | None, steps: dict[str, str | None], expected: str | None
-) -> None:
-    listed = [{"name": name, "conclusion": told} for name, told in steps.items()]
-    assert job_logs.as_ended({"id": 7, "conclusion": ending, "steps": listed}) == {
-        "id": 7, "conclusion": expected
-    }
-
-
 @pytest.mark.parametrize(("path", "shown"), [("a.h", "gate: a gap [a.h]"), (None, "gate: a gap")])
 def test_a_gap_is_shown_with_its_gate_and_its_file(path: str | None, shown: str) -> None:
     assert str(job_logs.Gap("gate", "a gap", "Added()", path, 3, SHA, SHA)) == shown

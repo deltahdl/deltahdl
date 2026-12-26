@@ -36,7 +36,7 @@ def fixture_commands(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 def fixture_pages(monkeypatch: pytest.MonkeyPatch) -> Callable[..., list[tuple[int, int]]]:
 
     def serve(
-        jobs: list[dict[str, int]], largest: int = 100, whole_before: int = 0
+        jobs: list[dict[str, Any]], largest: int = 100, whole_before: int = 0
     ) -> list[tuple[int, int]]:
         asked: list[tuple[int, int]] = []
 
@@ -157,15 +157,19 @@ def test_every_job_of_a_run_is_listed_once(
     assert judge_run.jobs_of("owner/name", 7) == jobs
 
 
-def test_a_job_that_failed_and_cancelled_its_run_is_listed_as_failed(
-    pages: Callable[..., list[tuple[int, int]]],
+@pytest.mark.parametrize("ending", ["cancelled", "failure", "success", "skipped", None])
+def test_a_job_is_listed_with_the_ending_github_gives_it(
+    pages: Callable[..., list[tuple[int, int]]], ending: str | None
 ) -> None:
-    steps = [
-        {"name": "Build", "conclusion": "failure"},
-        {"name": "Cancel the run", "conclusion": "success"},
-    ]
-    pages([{"id": 1, "conclusion": "cancelled", "steps": steps}], 100)
-    assert judge_run.jobs_of("owner/name", 7) == [{"id": 1, "conclusion": "failure"}]
+    listed = [{"id": 1, "name": "build", "status": "completed", "conclusion": ending}]
+    pages(listed)
+    assert judge_run.jobs_of("owner/name", 7) == listed
+
+
+def test_the_jobs_of_a_run_are_asked_for_without_their_steps(commands: SimpleNamespace) -> None:
+    commands.answers = [done(out="[]")]
+    judge_run.jobs_of("owner/name", 7)
+    assert commands.calls[0][-1] == "[.jobs[] | {id, name, status, conclusion}]"
 
 
 def test_a_page_refused_partway_is_asked_for_again_in_smaller_ones(
