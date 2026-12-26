@@ -20,10 +20,10 @@
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_class_array_handles.h"
 #include "simulator/eval_class_params.h"
+#include "simulator/eval_class_sync.h"
 #include "simulator/eval_function_hier.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_mailbox.h"
-#include "simulator/eval_member_path.h"
 #include "simulator/eval_semaphore.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
@@ -214,27 +214,16 @@ static Logic4Vec IdOfReferent(const Expr* call, SimContext& ctx, Arena& arena) {
   return id;
 }
 
-static std::optional<uint64_t> MemberWeakReference(const Expr* call,
+static std::optional<uint64_t> WeakReferenceCalled(const Expr* access,
                                                    SimContext& ctx,
                                                    Arena& arena) {
-  const Expr* receiver = call->lhs->lhs;
-  const StructFieldInfo* field = StructMemberField(receiver, ctx);
-  if (field == nullptr || !NamesBuiltInWeakReference(field->type_name, ctx))
-    return std::nullopt;
-  return EvalExpr(receiver, ctx, arena).ToUint64();
-}
-
-static std::optional<uint64_t> WeakReferenceCalled(const Expr* call,
-                                                   SimContext& ctx,
-                                                   Arena& arena) {
-  MethodCallParts parts;
-  if (!ExtractHandleMethodCallParts(call, arena, parts))
-    return MemberWeakReference(call, ctx, arena);
-  const Variable* var = ctx.FindVariable(parts.var_name);
-  if (var == nullptr ||
-      ctx.GetVariableClassType(parts.var_name) != "weak_reference")
-    return std::nullopt;
-  return var->value.ToUint64();
+  if (access->is_scope_resolution) return std::nullopt;
+  const uint64_t kHandle = EvalExpr(access->lhs, ctx, arena).ToUint64();
+  const bool kIsWeakReference =
+      kHandle == kNullClassHandle
+          ? BuiltinClassDeclaredFor(access->lhs, ctx) == "weak_reference"
+          : ctx.FindWeakReferenceByHandle(kHandle) != nullptr;
+  return kIsWeakReference ? std::optional(kHandle) : std::nullopt;
 }
 
 static bool TryEvalWeakRefMethodCall(const Expr* expr, SimContext& ctx,
@@ -245,7 +234,8 @@ static bool TryEvalWeakRefMethodCall(const Expr* expr, SimContext& ctx,
   const std::string_view kMethod = access->rhs->text;
   const bool kQueries = kMethod == "get";
   if (!kQueries && kMethod != "clear" && kMethod != "get_id") return false;
-  const std::optional<uint64_t> kHandle = WeakReferenceCalled(expr, ctx, arena);
+  const std::optional<uint64_t> kHandle =
+      WeakReferenceCalled(access, ctx, arena);
   if (!kHandle.has_value()) return false;
   if (kMethod == "get_id") {
     out = IdOfReferent(expr, ctx, arena);

@@ -7,6 +7,7 @@
 #include "helpers_class_object.h"
 #include "helpers_reported_error.h"
 #include "helpers_scheduler.h"
+#include "helpers_weak_reference_places.h"
 #include "simulator/class_object.h"
 
 using namespace delta;
@@ -157,7 +158,7 @@ TEST(ClassSim, WeakRefGetReturnsReferentWhenGcSparesReachable) {
   EXPECT_EQ(retrieved, obj);
 }
 
-TEST(ClassSim, DISABLED_GetThroughAWeakReferenceArrayElement) {
+TEST(ClassSim, GetThroughAWeakReferenceArrayElement) {
   SimFixture f;
   auto* design = ElaborateSrc(
       "class C; int x = 7; endclass\n"
@@ -223,6 +224,135 @@ TEST(ClassSim, GetAndClearThroughANullWeakReferenceAreReported) {
   EXPECT_TRUE(ReportedError(
       diags, "method 'clear' called through a null handle", 8, "8.4"));
   EXPECT_FALSE(ErrorOnLine(diags, 6));
+}
+
+TEST(ClassSim, GetReachesTheWeakReferenceWhereverItIsHeld) {
+  for (const WeakReferencePlace& place : WeakReferencePlacesAndTypes()) {
+    const std::string kSource = AtPlace(
+        place,
+        "    {w} = t;\n"
+        "    $display(\"%0d %0d\", {w}.get() == o, {w}.get() == null);\n");
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSource, f), "1 0\n") << kSource;
+    EXPECT_FALSE(f.diag.HasErrors()) << kSource;
+  }
+}
+
+TEST(ClassSim, GetThroughANullWeakReferenceIsReportedWhereverItIsHeld) {
+  for (const WeakReferencePlace& place : WeakReferencePlacesAndTypes()) {
+    const std::string kUse = "o = " + place.path + ".get();";
+    const std::string kSource = AtPlace(place, "    " + kUse + "\n");
+    SimFixture f;
+    RunCapture(kSource, f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "method 'get' called through a null handle",
+                              LineHolding(kSource, kUse), "8.4"))
+        << kSource;
+    EXPECT_EQ(f.diag.ErrorCount(), 1u) << kSource;
+  }
+}
+
+TEST(ClassSim, GetReachesAWeakReferenceAnExpressionGives) {
+  const std::string kDecls =
+      "function automatic weak_reference #(C) f(); return t; endfunction\n"
+      "  class K; function weak_reference #(C) m(); return t; endfunction "
+      "endclass\n"
+      "  K k = new;\n  weak_reference #(C) u;\n"
+      "  weak_reference #(weak_reference #(C)) tt;";
+  for (const std::string kPath :
+       {"f()", "k.m()", "(o != null ? t : u)", "tt.get()"}) {
+    const std::string kSource = AtPlace(
+        {.before = "", .inside = kDecls, .path = kPath},
+        "    tt = new(t);\n"
+        "    $display(\"%0d %0d\", {w}.get() == o, {w}.get() == null);\n");
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSource, f), "1 0\n") << kSource;
+    EXPECT_FALSE(f.diag.HasErrors()) << kSource;
+  }
+}
+
+TEST(ClassSim, GetThroughANullWeakReferenceAnExpressionGivesIsReported) {
+  const std::string kDecls =
+      "function automatic weak_reference #(C) f(); return null; endfunction\n"
+      "  weak_reference #(C) q [$] = '{null};\n"
+      "  weak_reference #(weak_reference #(C)) tt = new(null);\n"
+      "  bit c;\n  weak_reference #(C) u;\n  typedef weak_reference #(C) r_t;";
+  const std::string kUse = "o = {w}.get();";
+  for (const std::string kPath : {"f()", "q.pop_front()", "tt.get()",
+                                  "(c ? t : u)", "(c ? r_t'(null) : u)"}) {
+    const std::string kSource = AtPlace(
+        {.before = "", .inside = kDecls, .path = kPath}, "    " + kUse + "\n");
+    SimFixture f;
+    RunCapture(kSource, f);
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(), "method 'get' called through a null handle",
+        LineHolding(kSource, WithPath(kUse, kPath)), "8.4"))
+        << kSource;
+    EXPECT_EQ(f.diag.ErrorCount(), 1u) << kSource;
+  }
+}
+
+TEST(ClassSim, GetReachesTheWeakReferenceOfAPropertyNamedInAMethod) {
+  const std::string kDesign =
+      "class C; endclass\n"
+      "class J; weak_reference #(C) w; endclass\n"
+      "class K extends J;\n"
+      "  weak_reference #(C) h [2];\n"
+      "  static weak_reference #(C) s;\n"
+      "  function void run(C o, weak_reference #(C) t);\n"
+      "    {w} = t;\n"
+      "    $display(\"%0d %0d\", {w}.get() == o, {w}.get() == null);\n"
+      "  endfunction\n"
+      "  function void fail();\n"
+      "    void'({w}.get());\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module top;\n"
+      "  C o = new;\n"
+      "  weak_reference #(C) t;\n"
+      "  K k = new;\n"
+      "  initial begin k.fail(); t = new(o); k.run(o, t); end\n"
+      "endmodule\n";
+  for (const std::string kPath : {"w", "this.w", "super.w", "h[1]", "s"}) {
+    const std::string kSource = WithPath(kDesign, kPath);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSource, f), "1 0\n") << kSource;
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "method 'get' called through a null handle",
+                              LineHolding(kSource, "void'("), "8.4"))
+        << kSource;
+    EXPECT_EQ(f.diag.ErrorCount(), 1u) << kSource;
+  }
+}
+
+TEST(ClassSim, AnotherGetIsNotTakenForThatOfAWeakReference) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C; endclass\n"
+                       "class K; function int get(); return 5; endfunction\n"
+                       "  static function int clear(); return 6; endfunction\n"
+                       "endclass\n"
+                       "module leaf;\n"
+                       "  function int get(); return 7; endfunction\n"
+                       "endmodule\n"
+                       "module top;\n"
+                       "  C o = new;\n"
+                       "  weak_reference #(C) t = new(o);\n"
+                       "  K k [2];\n"
+                       "  mailbox #(int) m [2];\n"
+                       "  int n;\n"
+                       "  leaf i ();\n"
+                       "  initial begin\n"
+                       "    k[1] = new;\n"
+                       "    m[1] = new;\n"
+                       "    m[1].put(8);\n"
+                       "    m[1].get(n);\n"
+                       "    $display(\"%0d %0d %0d %0d\", k[1].get(), "
+                       "K::clear(), i.get(), n);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "5 6 7 8\n");
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 }  // namespace

@@ -1,8 +1,11 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "fixture_simulator.h"
 #include "helpers_class_object.h"
 #include "helpers_scheduler.h"
+#include "helpers_weak_reference_places.h"
 #include "simulator/class_object.h"
 
 using namespace delta;
@@ -174,6 +177,21 @@ TEST(ClassSim, WeakRefGetIdComparesAsSigned) {
       "endmodule\n",
       f);
   LowerRunAndCheck(f, design, {{"r2", 1u}});
+}
+
+TEST(ClassSim, GetIdIsCalledThroughAWeakReferenceWhereverItIsHeld) {
+  for (const WeakReferencePlace& place : WeakReferencePlacesAndTypes()) {
+    const std::string kSource =
+        AtPlace(place,
+                "    $display(\"%0d\", {w}.get_id(o) == "
+                "weak_reference #(C)::get_id(o));\n"
+                "    {w} = t;\n"
+                "    $display(\"%0d %0d\", {w}.get_id(o) == "
+                "weak_reference #(C)::get_id(o), {w}.get_id(null));\n");
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSource, f), "1\n1 0\n") << kSource;
+    EXPECT_FALSE(f.diag.HasErrors()) << kSource;
+  }
 }
 
 }  // namespace

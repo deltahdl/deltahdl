@@ -1,7 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "fixture_simulator.h"
 #include "helpers_scheduler.h"
+#include "helpers_weak_reference_places.h"
 
 using namespace delta;
 
@@ -165,6 +168,30 @@ TEST(ClassSim, SeedingAWeakReferenceDoesNotClearIt) {
                        f),
             "1 0\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassSim, ClearReachesTheWeakReferenceWhereverItIsHeld) {
+  for (const WeakReferencePlace& place : WeakReferencePlacesAndTypes()) {
+    const std::string kSource =
+        AtPlace(place,
+                "    {w} = t;\n"
+                "    {w}.clear();\n"
+                "    $display(\"%0d %0d\", {w}.get() == null, "
+                "t.get() == null);\n");
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSource, f), "1 1\n") << kSource;
+    EXPECT_FALSE(f.diag.HasErrors()) << kSource;
+  }
+}
+
+TEST(ClassSim, ClearReachesOnlyTheWeakReferenceAConditionalSelects) {
+  const std::string kSource = AtPlace(
+      {.before = "", .inside = "bit c;\n  weak_reference #(C) v;", .path = ""},
+      "    v = new(o);\n    (c ? t : v).clear();\n"
+      "    $display(\"%0d %0d\", t.get() == o, v.get() == o);\n");
+  SimFixture f;
+  EXPECT_EQ(RunCapture(kSource, f), "1 0\n") << kSource;
+  EXPECT_FALSE(f.diag.HasErrors()) << kSource;
 }
 
 }  // namespace
