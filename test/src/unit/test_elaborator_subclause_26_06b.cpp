@@ -24,6 +24,9 @@ constexpr std::string_view kDeclaring =
     "function automatic real xr(input real d[]); return d[0]; endfunction "
     "sequence xs; 1; endsequence property xp; 1; endproperty "
     "event xev; task xk; endtask "
+    "class xn; static function automatic real f(input real d[]); return d[0]; "
+    "endfunction endclass "
+    "sequence xsf(a); a; endsequence property xpf(p); p; endproperty "
     "checker xch(int a); endchecker endpackage\n";
 
 std::string ImportThroughAnExport(std::string_view name,
@@ -46,16 +49,26 @@ void ExpectHandedOn(std::initializer_list<Reference> references) {
   }
 }
 
+void ExpectNotHandedOn(std::initializer_list<Reference> references) {
+  for (const Reference& reference : references) {
+    SCOPED_TRACE(reference.items);
+    const int kLine =
+        6 + static_cast<int>(std::ranges::count(reference.items, '\n'));
+    ElabFixture f;
+    EXPECT_FALSE(
+        ElabOk(ImportThroughAnExport(reference.name, reference.items), f));
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        std::format("explicit import of 'p2::{}', which package 'p2' neither "
+                    "declares nor exports",
+                    reference.name),
+        kLine, "26.3"));
+  }
+}
+
 void ExpectXNotHandedOn(std::initializer_list<std::string_view> packages) {
   for (const std::string_view kItems : packages) {
-    SCOPED_TRACE(kItems);
-    const int kLine = 6 + static_cast<int>(std::ranges::count(kItems, '\n'));
-    ElabFixture f;
-    EXPECT_FALSE(ElabOk(ImportThroughAnExport("x", kItems), f));
-    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                              "explicit import of 'p2::x', which package 'p2' "
-                              "neither declares nor exports",
-                              kLine, "26.3"));
+    ExpectNotHandedOn({{"x", kItems}});
   }
 }
 
@@ -172,7 +185,32 @@ TEST(PackageExport, NamesInInlineConstraintsAreHandedOn) {
       {"xv",
        "class c; rand int a; int xv; endclass function automatic int f(c h);"
        " return h.randomize() with { a < local::xv; }; endfunction"},
+      {"xv", R"(class c; rand int a[2]; int xv; endclass
+               function automatic int f(c h); return h.randomize() with {
+                 foreach (a[i]) a[i] < local::xv; }; endfunction)"},
+      {"xv", R"(function automatic int f(); int a;
+               void'(std::randomize(a) with { a < local::xv; }); return a;
+               endfunction)"},
   });
+}
+
+TEST(PackageExport, NamesInInstancesWithSequencesForActualsAreHandedOn) {
+  ExpectHandedOn({
+      {"xsf", "sequence q; xsf(1 ##1 1) ##1 1; endsequence"},
+      {"xs", "sequence q; xsf(xs ##1 1) ##1 1; endsequence"},
+      {"xpf", "property q; xpf(1 |-> 1); endproperty"},
+      {"xp", "property q; xpf(not xp); endproperty"},
+  });
+}
+
+TEST(PackageExport, TheClassOfAResolutionFunctionIsHandedOn) {
+  ExpectHandedOn({{"xn", "nettype real q with xn::f;"}});
+}
+
+TEST(PackageExport, NamesInAPatternGivenAsAnArgumentAreHandedOn) {
+  ExpectHandedOn({{"x", R"(typedef struct {int a; int b;} s;
+                          function automatic int f(s v); return v.a; endfunction
+                          int q = f('{x, 2});)"}});
 }
 
 TEST(PackageExport, NamesInSequencesAndPropertiesAreHandedOn) {
@@ -315,6 +353,28 @@ TEST(PackageExport, NamesTakenFromAPackageDirectlyAreNotHandedOn) {
       "int v = p0::x;",
       "import p0::x; int v = x;",
   });
+}
+
+TEST(PackageExport, TypesTakenFromAPackageDirectlyAreNotHandedOn) {
+  ExpectNotHandedOn({
+      {"xt", "p1::xt v;"},
+      {"xt", "typedef p1::xt t;"},
+      {"xt", "int v = p1::xt'(3);"},
+      {"xn", "nettype real q with p1::xn::f;"},
+  });
+}
+
+TEST(PackageExport, APatternOfMoreValuesThanMembersIsReported) {
+  ElabFixture f;
+  EXPECT_FALSE(
+      ElabOk(ImportThroughAnExport(
+                 "x", "typedef struct {int a; int b;} s; s v = '{1, 2, x};"),
+             f));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "positional struct pattern has 3 elements, but struct has 2 members", 3,
+      "10.9.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
 }
 
 TEST(PackageExport, KeysThatNameAMemberAreNotHandedOn) {
