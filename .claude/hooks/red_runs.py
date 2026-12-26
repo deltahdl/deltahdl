@@ -22,6 +22,8 @@ VALUED = {"-o", "--push-option", "--receive-pack", "--exec", "--repo"}
 HELD = ("src/", "test/src/", "lib/cpp/")
 SHOWN_NAMES = 12
 PUSH = re.compile(r"[0-9a-f]{40}")
+REMERGED = ("--max-parents=2", "--diff-merges=remerge")
+AGAINST_EACH = ("--min-parents=3", "--diff-merges=separate")
 NONE: frozenset[str] = frozenset()
 Failure = dict[str, str]
 Waits = dict[str, frozenset[str]]
@@ -180,13 +182,17 @@ def cut(lines: list[str], path: Path) -> list[str]:
     return lines[:SHOWN_NAMES] + left
 
 
-def commits(root: Path, span: str) -> Iterator[tuple[str, str, list[str]]]:
+def commits(root: Path, span: str) -> list[tuple[str, str, list[str]]]:
     asked = ("--format=//%h%x00%B", "--name-only", "--no-renames", span)
-    log = rules.git(root, "log", "-z", *asked).removesuffix("\0")
-    for entry in f"\0{log}".split("\0//")[1:]:
-        commit, _, rest = entry.partition("\0")
-        message, _, names = rest.partition("\0\n")
-        yield commit, message, names.split("\0") if names else []
+    found: dict[tuple[str, str], list[str]] = {}
+    for merges in (REMERGED, AGAINST_EACH):
+        log = rules.git(root, "log", "-z", *merges, *asked).removesuffix("\0")
+        for entry in f"\0{log}".split("\0//")[1:]:
+            commit, _, rest = entry.partition("\0")
+            message, _, names = rest.partition("\0\n")
+            held = found.setdefault((commit, message), [])
+            held += [name for name in names.split("\0") if name and name not in held]
+    return [(commit, message, names) for (commit, message), names in found.items()]
 
 
 def changes_to_deltahdl(root: Path, sent: Iterable[str]) -> dict[str, str]:

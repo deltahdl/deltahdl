@@ -8,6 +8,10 @@ import pytest
 import red_runs
 import rules
 
+SPARE = "src/spare.cpp"
+BASE = "1\n2\n3\n4\n5\n"
+OURS, THEIRS = "one\n2\n3\n4\n5\n", "1\n2\n3\n4\nfive\n"
+
 
 @pytest.fixture(name="work")
 def fixture_work(repository: Path, git: Callable[..., str]) -> Path:
@@ -26,6 +30,19 @@ def fixture_record(work: Path, git: Callable[..., str]) -> Callable[..., Path]:
         return work
 
     return write
+
+
+@pytest.fixture(name="put")
+def fixture_put(work: Path, git: Callable[..., str]) -> Callable[..., str]:
+    def make(message: str, parents: list[str], texts: dict[str, str]) -> str:
+        for name, text in texts.items():
+            (work / name).write_text(text)
+        git(work, "add", "--all")
+        asked = [word for parent in parents for word in ("-p", parent)]
+        tree = git(work, "write-tree").strip()
+        return git(work, "commit-tree", tree, *asked, "-m", message).strip()
+
+    return make
 
 
 @pytest.fixture(name="red")
@@ -155,12 +172,53 @@ def test_each_commit_is_read_with_its_message_and_its_files(
     git(work, "commit", "--quiet", "--allow-empty", "--message", "Say more\n\nIn two parts")
     git(work, "mv", "README.md", "a\nnote.md")
     git(work, "commit", "--quiet", "--message", "Move it")
-    found = red_runs.commits(work, "origin/main..HEAD")
+    sides = ("-p", "HEAD", "-p", "origin/main")
+    merge = git(work, "commit-tree", "HEAD^{tree}", *sides, "-m", "Merge it").strip()
+    found = red_runs.commits(work, f"origin/main..{merge}")
     assert [(message, names) for _, message, names in found] == [
+        ("Merge it\n", []),
         ("Move it\n", ["README.md", "a\nnote.md"]),
         ("Say more\n\nIn two parts\n", []),
         ("Change it\n", ["src/spare.cpp"]),
     ]
+
+
+@pytest.mark.parametrize(
+    ("sides", "merged", "counted"),
+    [
+        ([BASE, BASE], "own\n", True),
+        ([BASE, THEIRS], BASE, True),
+        ([OURS, BASE], BASE, True),
+        (["here\n", "there\n"], "own\n", True),
+        (["here\n", "there\n"], "here\n", True),
+        (["here\n", "there\n"], "there\n", True),
+        ([BASE, THEIRS], THEIRS, False),
+        ([OURS, THEIRS], "one\n2\n3\n4\nfive\n", False),
+        ([BASE, BASE], BASE, False),
+        ([BASE, BASE, BASE], "own\n", True),
+        ([BASE, THEIRS, BASE], BASE, True),
+        ([BASE, BASE, BASE], BASE, False),
+    ],
+)
+def test_a_merge_changes_what_it_does_not_hold_as_git_would_merge_it(
+    work: Path, put: Callable[..., str], sides: list[str], merged: str, counted: bool
+) -> None:
+    start = put("Start again", ["HEAD"], {SPARE: BASE})
+    ends = [put(f"Change side {at}", [start], {SPARE: text}) for at, text in enumerate(sides)]
+    changes = red_runs.changes_to_deltahdl(work, [put("Merge them", ends, {SPARE: merged})])
+    assert ("Merge them\n" in changes.values()) is counted
+
+
+def test_a_merge_of_three_is_read_once_with_all_that_one_of_them_lacks(
+    work: Path, put: Callable[..., str]
+) -> None:
+    start = put("Start again", ["HEAD"], {SPARE: BASE})
+    first = put("Change one", [start], {SPARE: OURS})
+    second = put("Change another", [start], {SPARE: BASE, "src/main.cpp": "own\n"})
+    both = put("Change both", [start], {SPARE: OURS})
+    merge = put("Merge them", [first, second, both], {SPARE: OURS})
+    found = red_runs.commits(work, f"{merge}^!")
+    assert [names for _, _, names in found] == [["src/main.cpp", SPARE]]
 
 
 def test_no_commit_is_read_where_there_is_none(work: Path) -> None:
@@ -511,6 +569,20 @@ def test_a_push_is_held_when_any_of_its_commits_changes_deltahdl(
     (red / "README.md").write_text("Changed.\n")
     git(red, "commit", "--quiet", "--all", "--message", "Change it")
     assert "  Suite.Second: " in red_runs.problems(red, [""], "")[0]
+
+
+@pytest.mark.parametrize(("name", "held"), [("src/main.cpp", True), ("README.md", False)])
+def test_a_push_is_held_by_what_its_merge_changes_itself(
+    red: Path, git: Callable[..., str], name: str, held: bool
+) -> None:
+    git(red, "push", "--quiet", "origin", "main")
+    git(red, "switch", "--quiet", "other")
+    git(red, "commit", "--quiet", "--allow-empty", "--message", "Say more")
+    git(red, "switch", "--quiet", "main")
+    git(red, "merge", "--quiet", "--no-ff", "--no-commit", "other")
+    (red / name).write_text("Changed.\n")
+    git(red, "commit", "--quiet", "--all", "--message", "Merge it")
+    assert bool(red_runs.problems(red, [""], "")) is held
 
 
 def test_a_file_moved_out_of_deltahdl_holds_the_push(red: Path, git: Callable[..., str]) -> None:
