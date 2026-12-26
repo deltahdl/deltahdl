@@ -73,7 +73,7 @@ def test_the_options_of_git_are_told_from_its_command(
     ],
 )
 def test_the_value_of_an_option_is_no_file(command: str) -> None:
-    assert read(command)[1] == []
+    assert not read(command)[1]
 
 
 @pytest.mark.parametrize(
