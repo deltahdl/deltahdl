@@ -158,13 +158,28 @@ def test_the_lock_is_held_for_as_long_as_the_run_is_watched(
     assert seen == [True, False]
 
 
-@pytest.fixture(name="looks")
-def fixture_looks(repository: Path, monkeypatch: pytest.MonkeyPatch) -> list[bool]:
-    seen: list[bool] = []
-    monkeypatch.setattr(
-        time, "sleep", lambda _: seen.append(is_held(repository / ".git/deltahdl_run.lock"))
-    )
-    return seen
+@pytest.fixture(name="held_during")
+def fixture_held_during(
+    judge: Runner,
+    github: GitHub,
+    ci_run: Maker,
+    repository: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Callable[[str, bool], list[bool]]:
+    def run(sha: str, starts_deltahdl: bool) -> list[bool]:
+        seen: list[bool] = []
+        lock = repository / ".git/deltahdl_run.lock"
+        endings = [(None, None), (None, None), ("success", None), ("success", "success")]
+        monkeypatch.setattr(time, "sleep", lambda _: seen.append(is_held(lock)))
+        runs = [
+            [ci_run(8, other, "markdownlint"), *([ci_run(7, own)] if starts_deltahdl else [])]
+            for own, other in endings
+        ]
+        github(runs, {7: [], 8: []})
+        judge(sha)
+        return seen
+
+    return run
 
 
 @pytest.mark.usefixtures("pushed")
@@ -173,19 +188,12 @@ def fixture_looks(repository: Path, monkeypatch: pytest.MonkeyPatch) -> list[boo
     [({"src/box.cpp": "", "README.md": ""}, [True, False]), ({"README.md": ""}, [False, False])],
 )
 def test_the_lock_of_deltahdl_is_held_only_until_its_own_run_has_ended(
-    judge: Runner,
-    github: GitHub,
     push: Push,
-    ci_run: Maker,
-    looks: list[bool],
+    held_during: Callable[[str, bool], list[bool]],
     files: dict[str, str],
     expected: list[bool],
 ) -> None:
-    pairs = [(None, None), (None, None), ("success", None), ("success", "success")]
-    runs = [[ci_run(8, other, "markdownlint"), ci_run(7, own)] for own, other in pairs]
-    github([listed[: len(files)] for listed in runs], {7: [], 8: []})
-    judge(push(files))
-    assert looks == expected
+    assert held_during(push(files), "src/box.cpp" in files) == expected
 
 
 def test_a_second_watch_waits_for_the_first(
