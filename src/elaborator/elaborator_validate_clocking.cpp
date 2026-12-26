@@ -32,7 +32,6 @@ using OutputClockvarNamePredicate = std::function<bool(std::string_view)>;
 }  // namespace
 
 static bool IsLegalClockingOutputExpr(const Expr* e) {
-  if (e == nullptr) return false;
   switch (e->kind) {
     case ExprKind::kIdentifier:
     case ExprKind::kMemberAccess:
@@ -198,8 +197,6 @@ void Elaborator::ValidateNoFormalShadowedByBodyLocal(ModuleItem* item) {
 }
 
 void Elaborator::ValidateRecursiveProperty(const ModuleItem* item) {
-  if (item == nullptr || item->kind != ModuleItemKind::kPropertyDecl) return;
-
   const bool kRecursive = property_registry_.IsRecursiveProperty(item);
 
   if (kRecursive && item->prop_disable_iff_count > 0) {
@@ -241,8 +238,7 @@ bool RecursiveInstanceArgViolates(
   const auto& idents = inst.arg_idents[i];
 
   const bool kIsSingleFormal =
-      i < inst.arg_is_single_ident.size() && inst.arg_is_single_ident[i] &&
-      idents.size() == 1 && p_formals.count(idents[0]) != 0;
+      inst.arg_is_single_ident[i] && p_formals.count(idents[0]) != 0;
   if (kIsSingleFormal) return false;
 
   bool any_p_formal = false;
@@ -433,12 +429,9 @@ void Elaborator::ValidateIntraAssignCycleDelay(const ModuleDecl* decl) {
   };
   std::vector<ProceduralRoot> roots;
   CollectProceduralRoots(decl->items, roots);
-  const ModuleItem* reported = nullptr;
   for (const auto& root : roots) {
-    if (root.item == reported) continue;
     const Stmt* hit = FindIntraAssignCycleDelay(root.body, kTargetsWritable);
     if (hit == nullptr) continue;
-    reported = root.item;
     diag_.Error(hit->range.start,
                 "cycle delay (##) is not a legal intra-assignment delay "
                 "in a blocking or nonblocking assignment",
@@ -483,7 +476,6 @@ void Elaborator::ValidateDefaultClockingReference(const ModuleDecl* decl) {
     if (item->kind != ModuleItemKind::kClockingBlock) continue;
     if (!item->is_default_clocking) continue;
     if (!item->clocking_event.empty()) continue;
-    if (item->name.empty()) continue;
     const std::vector<const ModuleDecl*> kScopes =
         DeclAndEnclosing(unit_, decl);
     if (std::ranges::none_of(kScopes, [item](const ModuleDecl* scope) {
@@ -551,9 +543,8 @@ void CheckPrimitiveOutputTerminal(
     const Expr* t, const OutputClockvarNamePredicate& is_output_clockvar,
     DiagEngine& diag) {
   const Expr* root = t;
-  while (root != nullptr && root->kind == ExprKind::kSelect) root = root->base;
-  if (root != nullptr && root->kind == ExprKind::kIdentifier &&
-      is_output_clockvar(root->text)) {
+  while (root->kind == ExprKind::kSelect) root = root->base;
+  if (root->kind == ExprKind::kIdentifier && is_output_clockvar(root->text)) {
     diag.Error(root->range.start,
                std::format("primitive output drives variable '{}', which is "
                            "associated with a clocking output",
@@ -566,7 +557,6 @@ void CheckGateInstOutputTerminals(
     const ModuleItem* item,
     const OutputClockvarNamePredicate& is_output_clockvar, DiagEngine& diag) {
   const auto& terms = item->gate_terminals;
-  if (terms.empty()) return;
   if (item->gate_kind == GateKind::kBuf || item->gate_kind == GateKind::kNot) {
     for (size_t i = 0; i + 1 < terms.size(); ++i) {
       CheckPrimitiveOutputTerminal(terms[i], is_output_clockvar, diag);
@@ -628,12 +618,10 @@ void CheckSyncDriveProcContAssign(
                "procedural continuous assignment (assign/force) to a "
                "clocking output variable is not allowed",
                Subclause("14.16"));
-  } else if (s->lhs != nullptr) {
+  } else {
     const Expr* root = s->lhs;
-    while (root != nullptr && root->kind == ExprKind::kSelect)
-      root = root->base;
-    if (root != nullptr && root->kind == ExprKind::kIdentifier &&
-        is_output_clockvar(root->text)) {
+    while (root->kind == ExprKind::kSelect) root = root->base;
+    if (root->kind == ExprKind::kIdentifier && is_output_clockvar(root->text)) {
       diag.Error(
           root->range.start,
           std::format("procedural continuous assignment (assign/force) to "

@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
@@ -383,6 +385,29 @@ TEST(CycleDelayElab, IntraAssignCycleDelayInTaskErrors) {
   EXPECT_TRUE(ReportedError(
       f.diag.Diagnostics(),
       "cycle delay (##) is not a legal intra-assignment delay", 6, "14.11"));
+}
+
+TEST(CycleDelayElab, EachIntraAssignCycleDelayOfATaskErrors) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m; logic clk, a, b;\n"
+      "  logic data; default clocking cb @(posedge clk);\n"
+      "    output data;\n"
+      "  endclocking\n"
+      "  task t;\n"
+      "    a = ##2 b;\n"
+      "    cb.data <= ##2 a;\n"
+      "    b <= ##1 a;\n"
+      "  endtask\n"
+      "endmodule\n",
+      f);
+  for (uint32_t line : {6U, 8U}) {
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(),
+                      "cycle delay (##) is not a legal intra-assignment delay",
+                      line, "14.11"));
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 2U);
 }
 
 TEST(CycleDelayElab, IntraAssignCycleDelayInFunctionErrors) {

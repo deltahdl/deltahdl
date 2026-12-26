@@ -176,6 +176,42 @@ TEST(SyncDriveSignalsElab, MultiOutputBufDriveToOutputSignalErrors) {
                             7, "14.16.2"));
 }
 
+TEST(SyncDriveSignalsElab, EachOutputOfANotGateIsHeldAgainstTheOutputSignal) {
+  ElabFixture f;
+  EXPECT_FALSE(
+      ElabOk("module m;\n"
+             "  logic clk;\n"
+             "  logic o1, o2, data, in;\n"
+             "  clocking cb @(posedge clk);\n"
+             "    output data;\n"
+             "  endclocking\n"
+             "  not g1(o1, data, in);\n"
+             "  not g2(o2, data);\n"
+             "endmodule\n",
+             f));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "primitive output drives variable 'data', which is "
+                            "associated with a clocking output",
+                            7, "14.16.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(SyncDriveSignalsElab, ANetOfAnInstanceBelowIsNoOutputSignal) {
+  for (const char* write :
+       {"and g(u.data, a, b);", "initial force u.data = a;"}) {
+    SCOPED_TRACE(write);
+    EXPECT_TRUE(ElabOk(std::string("module sub; wire data; endmodule\n"
+                                   "module m;\n"
+                                   "  logic clk, data, a, b;\n"
+                                   "  clocking cb @(posedge clk);\n"
+                                   "    output data;\n"
+                                   "  endclocking\n"
+                                   "  sub u();\n"
+                                   "  ") +
+                       write + "\nendmodule\n"));
+  }
+}
+
 TEST(SyncDriveSignalsElab, BufInputTerminalIsOutputSignalOk) {
   EXPECT_TRUE(
       ElabOk("module m;\n"

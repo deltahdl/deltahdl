@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string>
 
 #include "fixture_elaborator.h"
@@ -56,6 +57,24 @@ TEST(DefaultClockingElab, AssignUnknownClockingBlockErrors) {
                             "default clocking \"cb\" does not name a clocking "
                             "block",
                             2, "14.12"));
+}
+
+TEST(DefaultClockingElab, AnotherDefaultOfTheSameNameIsNoClockingBlock) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  default clocking cb;\n"
+      "  module inner;\n"
+      "    default clocking cb;\n"
+      "  endmodule\n"
+      "endmodule\n",
+      f);
+  for (uint32_t line : {2U, 4U}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "default clocking \"cb\" does not name a "
+                              "clocking block",
+                              line, "14.12"));
+  }
 }
 
 TEST(DefaultClockingElab, AssignNonClockingEntityErrors) {

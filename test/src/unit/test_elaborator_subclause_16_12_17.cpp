@@ -381,6 +381,30 @@ TEST(RecursivePropertyRestrictions,
       2, "16.12.17"));
 }
 
+TEST(RecursivePropertyRestrictions,
+     AnActualBeyondTheLocalFormalsIsBoundToNoneAndRejected) {
+  ElabFixture f;
+  Elaborate(
+      "module m;\n"
+      "  property two(local input int a, b);\n"
+      "    (a > 0) |-> (1'b1 |=> two(a - 1, b + 1));\n"
+      "  endproperty\n"
+      "  property over(local input int a, b);\n"
+      "    (a > 0) |-> (1'b1 |=> over(a - 1, b + 1, a + b));\n"
+      "  endproperty\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "recursive instance of \"over\" passes an actual argument that "
+      "contains a formal of \"over\" yet is neither a formal itself nor "
+      "bound to a local variable formal (Restriction 4)",
+      5, "16.12.17"));
+  EXPECT_FALSE(ReportedError(f.diag.Diagnostics(),
+                             "recursive instance of \"two\" passes an actual",
+                             2, "16.12.17"));
+}
+
 TEST(RecursivePropertyRestrictions, RecursiveArgWithNoEnclosingFormalAllowed) {
   ElabFixture f;
   auto* design = Elaborate(

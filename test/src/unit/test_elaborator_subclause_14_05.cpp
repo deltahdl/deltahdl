@@ -122,6 +122,30 @@ TEST(ClockingHierExprElab, OutputRejectsConcatWithNonLvalueElement) {
                             3, "14.5"));
 }
 
+TEST(ClockingHierExprElab, OutputRejectsAnEmptyConcatenation) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m; logic clk, a;\n"
+      "  clocking cb @(posedge clk);\n"
+      "    output none = {};\n"
+      "    inout both = {};\n"
+      "    output one = {a};\n"
+      "  endclocking\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "clocking output signal 'none' is bound to an "
+                            "expression that is not a legal output-port "
+                            "connection",
+                            3, "14.5"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "clocking inout signal 'both' is bound to an "
+                            "expression that is not a legal output-port "
+                            "connection",
+                            4, "14.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
 TEST(ClockingHierExprElab,
      EachExpressionIsJudgedAsAPortConnectionOfItsDirection) {
   ElabFixture f;
