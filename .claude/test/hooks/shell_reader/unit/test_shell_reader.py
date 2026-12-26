@@ -1,5 +1,3 @@
-import contextlib
-
 import pytest
 
 import shell_reader
@@ -172,11 +170,17 @@ def test_a_command_that_never_closes_is_an_error(command: str) -> None:
         shell_reader.read(command)
 
 
-def test_the_words_before_an_error_are_kept() -> None:
-    reader = shell_reader.Reader("rm x; echo 'a")
-    with contextlib.suppress(ValueError):
-        reader.tokens()
-    assert [str(token) for token in reader.outer] == ["rm", "x", ";", "echo"]
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("rm x; echo a", (["rm", "x", ";", "echo", "a"], "")),
+        ("rm x; echo 'a", (["rm", "x", ";", "echo"], "a single quote never closes")),
+    ],
+)
+def test_an_attempt_keeps_the_words_before_an_error(
+    command: str, expected: tuple[list[str], str]
+) -> None:
+    assert shell_reader.attempt(command) == expected
 
 
 @pytest.mark.parametrize(

@@ -2,6 +2,7 @@ import dataclasses
 import itertools
 import os
 import re
+import shlex
 import shutil
 import subprocess
 from collections.abc import Callable, Iterable, Iterator, Sequence
@@ -39,11 +40,14 @@ SHORT_SHA = (
     re.compile(r"\bgh\s+run\s+list\b[^;&|\n]*?\s-c\s+[\"']?([0-9a-fA-F]{6,39})(?![0-9a-zA-Z])"),
 )
 COMMAND_START = r"(?:^|[;&|(`]|\b(?:do|then|else)\s)\s*"
-GIT = COMMAND_START + r"git\s+(?:-[Cc]\s+\S+\s+)*"
-COMMIT = re.compile(GIT + r"commit\b", re.M)
-PUSH = re.compile(GIT + r"push\b([^;&|\n]*)", re.M)
+CALLS = {
+    name: re.compile(
+        rf"(?:{COMMAND_START}|['\"]\s*)git\s+(?:-[Cc]\s+\S+\s+)*{name}\b([^;&|\n]*)", re.M
+    )
+    for name in ("commit", "push")
+}
 GH_ISSUE = re.compile(
-    COMMAND_START + r"gh\s+issue\s+(?:create|edit|view|close|reopen|comment)\b", re.M
+    r"(?:\S*/)?gh (?:-\S+ (?:[^-\s]\S* )?)*issue (?:create|edit|view|close|reopen|comment)\b"
 )
 HEREDOC_START = re.compile(r"(?<!<)<<-?(?!<)\s*(['\"]?)([A-Za-z_]\w*)\1")
 WRITE_HINT = re.compile(
@@ -72,6 +76,10 @@ OPAQUE = {
 }
 FOLDER_CHANGES = {"cd", "pushd", "popd"}
 SHELL_CHANGES = {"source", ".", "eval"}
+SHELLS = {"bash", "dash", "eval", "ksh", "sh", "zsh"}
+RUNS_NONE = shell_looks.LOOKS | {
+    "[", "[[", "case", "eval", "for", "gh", "printf", "select", "test"
+}
 BACK = "-"
 GATES = {"&&": "fail", "||": "ok"}
 UNREAD_PATCH = "the files of a patch the hook cannot read"
@@ -201,34 +209,25 @@ def program_words(tokens: Iterable[Token]) -> Iterator[Sequence[Token]]:
 
 
 def decision_problems(data: rules.Event, command: str) -> list[str]:
-    reader = shell_reader.Reader(command)
-    try:
-        reader.tokens()
-    except ValueError:
+    tokens, broken = shell_reader.attempt(command)
+    if broken:
         return decisions.unread_problems(command)
-    expanded = shell_variables.Variables(reader.outer).expanded
-    return decisions.problems(data, command, program_calls(reader.outer), expanded)
+    expanded = shell_variables.Variables(tokens).expanded
+    return decisions.problems(data, command, program_calls(tokens), expanded)
 
 
 def build_problems(command: str) -> list[str]:
-    reader = shell_reader.Reader(command)
-    try:
-        reader.tokens()
-    except ValueError:
+    tokens, broken = shell_reader.attempt(command)
+    if broken:
         return local_builds.problems(outside_heredocs(command), None, None)
-    variables = shell_variables.Variables(reader.outer)
-    return local_builds.problems(
-        outside_heredocs(command), program_words(reader.outer), variables.filled
-    )
+    filled = shell_variables.Variables(tokens).filled
+    return local_builds.problems(outside_heredocs(command), program_words(tokens), filled)
 
 
 def tidy_problems(command: str) -> list[str]:
-    reader = shell_reader.Reader(command)
-    try:
-        reader.tokens()
-    except ValueError:
-        return local_tidy.problems(outside_heredocs(command), None)
-    return local_tidy.problems(outside_heredocs(command), program_words(reader.outer))
+    tokens, broken = shell_reader.attempt(command)
+    words = None if broken else program_words(tokens)
+    return local_tidy.problems(outside_heredocs(command), words)
 
 
 def short_sha_problems(command: str) -> list[str]:
@@ -415,14 +414,14 @@ def commit_findings(
 
 
 def push_findings(
-    data: rules.Event, visible: str, said: str, root: Path
+    data: rules.Event, pushes: list[str], said: str, root: Path
 ) -> tuple[list[str], list[str]]:
     problems: list[str] = []
     entries, messages = push_entries(root)
     for short, message in messages:
         problems += message_problems(f"Commit {short}", message)
     found, notes = tree_findings(root, entries)
-    sent = (root, PUSH.findall(visible), said, autopilot.skipped_in(data))
+    sent = (root, pushes, said, autopilot.skipped_in(data))
     held = red_runs.problems(*sent)
     notes += [] if held else red_runs.short_of_the_aim(*sent)
     return problems + found + held, notes
@@ -434,8 +433,8 @@ def change_findings(
     problems: list[str] = []
     notes: list[str] = []
     said, scoped = "", False
-    visible = outside_heredocs(command)
-    if COMMIT.search(visible):
+    commits, pushes = called(data, "commit"), called(data, "push")
+    if commits:
         try:
             commit = read_commit(data, command, root)
         except commit_files.Unread as error:
@@ -443,19 +442,20 @@ def change_findings(
         else:
             said = "\n\n".join(commit.messages)
             problems, notes, scoped = commit_findings(data, commit, root)
-    if PUSH.search(visible):
-        found, noted = push_findings(data, visible, said, root)
+    if pushes:
+        found, noted = push_findings(data, pushes, said, root)
         problems += [problem for problem in found if problem not in problems]
         notes += [note for note in noted if note not in notes]
-    if COMMIT.search(visible) or PUSH.search(visible):
+    if commits or pushes:
         notes = rules.once(data, [rules.COMMIT_RULES]) + notes
     return problems, notes, scoped
 
 
 def issue_blocks(data: rules.Event, command: str) -> list[str]:
-    if GH_ISSUE.search(outside_heredocs(command)) is None:
-        return []
-    return rules.once(data, [rules.ISSUE_RULES, rules.CLOSE_RULES, rules.LRM_RULES])
+    tokens, _ = shell_reader.attempt(command)
+    if any(GH_ISSUE.match(" ".join(words)) for words in program_words(tokens)):
+        return rules.once(data, [rules.ISSUE_RULES, rules.CLOSE_RULES, rules.LRM_RULES])
+    return []
 
 
 def text_scope_paths(command: str) -> list[str]:
@@ -836,13 +836,10 @@ def writes(shell: Shell, tokens: Iterable[Token]) -> Iterator[tuple[Shell, Seque
 
 
 def written_scope_paths(command: str, cwd: Path, root: Path) -> list[str]:
-    reader, guessed = shell_reader.Reader(command), False
-    try:
-        reader.tokens()
-    except ValueError:
-        guessed = True
+    tokens, broken = shell_reader.attempt(command)
+    guessed = bool(broken)
     found: set[str] = set()
-    for shell, written in writes(Shell.first(reader.outer, cwd, root), reader.outer):
+    for shell, written in writes(Shell.first(tokens, cwd, root), tokens):
         guessed = guessed or any(
             "$" in text for path in written for text in shell.variables.expanded(path)
         )
@@ -853,34 +850,95 @@ def written_scope_paths(command: str, cwd: Path, root: Path) -> list[str]:
     )
 
 
-def git_calls(command: str, cwd: Path, root: Path) -> Iterator[commit_files.GitCall]:
-    try:
-        tokens = shell_reader.read(command)
-    except ValueError as error:
-        raise commit_files.Unread(f"where the words of this command end, as {error}") from error
-    shell = Shell.first(tokens, cwd, root)
+def program_name(word: Token, at: Shell) -> str:
+    text = at.variables.filled(word)
+    return os.path.basename(word if " " in text else text)
+
+
+def named_at(words: Iterable[Token], at: Shell, programs: set[str]) -> list[int]:
+    names = [program_name(word, at) for word in words]
+    if not names or names[0] in RUNS_NONE - programs:
+        return []
+    found = [place for place, name in enumerate(names) if name in programs][:1]
+    return [0, *found] if UNKNOWN in names[0] else found
+
+
+def runs(
+    readings: Iterable[Sequence[Token]], at: Shell, programs: set[str]
+) -> Iterator[tuple[str, Sequence[Token]]]:
+    found = [(starts, words) for words in readings if (starts := named_at(words, at, programs))]
+    for starts, words in sorted(found, key=lambda each: each[0][-1])[:1]:
+        program = program_name(words[0], at)
+        for start in starts:
+            yield program if start or UNKNOWN in program else "", words[start:]
+
+
+def git_call(
+    runner: str, words: Sequence[Token], at: Shell, text: str
+) -> Iterator[commit_files.GitCall]:
+    filled, places = at.variables.filled, at.command.cwds
+    folders, rest = commit_files.git_parts(words[1:])
+    for folder in folders:
+        places = {moved(place, folder_named(filled(folder), True)) for place in places}
+    if rest:
+        name, inputs = program_name(rest[0], at), at.command.inputs
+        yield commit_files.GitCall(
+            name, rest[1:], frozenset(places), inputs, filled, text, runner
+        )
+
+
+def handed(words: Iterable[Token], at: Shell, piped: Iterable[str]) -> list[str]:
+    name, *given = map(at.variables.filled, words)
+    return [" ".join(given)] if name == "eval" else [*given, *piped]
+
+
+def started(text: str, at: Shell) -> tuple[Shell, list[Token]]:
+    tokens, _ = shell_reader.attempt(text)
+    variables = shell_variables.Variables(tokens)
+    return Shell(at.command.cwds, at.seen, at.root, variables), tokens
+
+
+def git_calls_in(
+    shell: Shell, tokens: Iterable[Token], text: str, by: str
+) -> Iterator[commit_files.GitCall]:
+    piped: list[str] = []
     for at, _, readings in steps(shell, tokens):
-        filled, given = at.variables.filled, at.command
-        for words in readings:
-            if not words or os.path.basename(words[0]) != "git":
-                continue
-            folders, rest = commit_files.git_parts(words[1:])
-            places = given.cwds
-            for folder in folders:
-                places = {moved(place, folder_named(filled(folder), True)) for place in places}
-            if rest:
-                yield commit_files.GitCall(
-                    rest[0], rest[1:], frozenset(places), given.inputs, filled
-                )
+        if at is shell and at.operator not in shell_looks.PIPES:
+            piped = []
+        if readings:
+            piped += [each for texts in at.stdin_texts() for each in texts or ()]
+        for runner, words in runs(readings, at, {"git"}):
+            yield from git_call(by or runner, words, at, text)
+        for runner, words in runs(readings, at, SHELLS):
+            for inner in handed(words, at, piped):
+                yield from git_calls_in(*started(inner, at), inner, by or runner)
+        piped += [" ".join(map(at.variables.filled, words[1:])) for words in readings[:1]]
+
+
+def git_calls(command: str, cwd: Path, root: Path) -> Iterator[commit_files.GitCall]:
+    tokens, _ = shell_reader.attempt(command)
+    return git_calls_in(Shell.first(tokens, cwd, root), tokens, command, "")
+
+
+def called(data: rules.Event, name: str) -> list[str]:
+    command, root = (data.get("tool_input") or {}).get("command") or "", rules.project_dir(data)
+    calls = git_calls(command, Path(data.get("cwd") or root), root)
+    found = [shlex.join(map(call.filled, call.words)) for call in calls if call.may_be(name)]
+    return found + CALLS[name].findall(shell_looks.beside_looks(outside_heredocs(command)))
 
 
 def read_commit(data: rules.Event, command: str, root: Path) -> Commit:
+    broken = shell_reader.attempt(command)[1]
+    if broken:
+        raise commit_files.Unread(f"where the words of this command end, as {broken}")
     cwd = Path(data.get("cwd") or root)
     calls = list(git_calls(command, cwd, root))
-    said = [commit_files.message(call, command, root) for call in calls if call.name == "commit"]
+    said = [commit_files.message(call, root) for call in calls if call.may_be("commit")]
+    if not said:
+        raise commit_files.Unread("which files the text that names git commit stages")
     messages = [message for message in said if message is not None]
     taken = commit_files.taken_in(calls, root, written_scope_paths(command, cwd, root))
-    return Commit(taken, messages, len(messages) < max(len(said), 1))
+    return Commit(taken, messages, len(messages) < len(said))
 
 
 def write_problems(data: rules.Event, command: str) -> list[str]:

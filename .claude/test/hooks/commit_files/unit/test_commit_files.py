@@ -139,6 +139,7 @@ def test_a_shortened_name_is_read_as_the_whole_one(command: str, expected: set[s
         (f"git commit -aqF - <<EOF\n{TITLE}\nEOF", f"{TITLE}\n"),
         (f"git commit --file - <<'EOF' && git push\n{TITLE}\nEOF", f"{TITLE}\n"),
         (f"git commit -m {NESTED}", NESTED),
+        ("ls; bash -c 'git commit -m \"$(cat a)\"'", '"$(cat a)"'),
         ("git commit -F - < /dev/null", None),
         ("git commit -F -", None),
         ("git commit --amend", None),
@@ -148,4 +149,4 @@ def test_a_shortened_name_is_read_as_the_whole_one(command: str, expected: set[s
 def test_the_message_of_a_commit_is_read_from_its_arguments(
     command: str, expected: str | None
 ) -> None:
-    assert commit_files.message(call(command), command, ROOT) == expected
+    assert commit_files.message(call(command), ROOT) == expected

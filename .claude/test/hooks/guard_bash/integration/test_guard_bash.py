@@ -14,6 +14,39 @@ import rules
 MAIN = "src/main.cpp"
 UNIT = "test/src/unit/test_main.cpp"
 CITED = "Change it\n\nUnder §6.18 a name needs a declaration.\n"
+FORMS = (
+    "git {}",
+    "A=1 git {}",
+    "env A=1 git {}",
+    "env --unset A git {}",
+    "time git {}",
+    "{{ git {}; }}",
+    "if git {}; then ls; fi",
+    "while ! git {}; do ls; done",
+    "f() {{ git {}; }}; f",
+    "git --no-pager {}",
+    "/usr/bin/git {}",
+    "G=git; $G {}",
+    "bash -c 'git {}'",
+    "bash <<'EOF'\ngit {}\nEOF",
+    "cat <<'EOF' | sh\ngit {}\nEOF",
+    "echo 'git {}' | sh",
+    "eval git {}",
+    "eval 'git {}'",
+)
+HANDED = (
+    "ls | xargs git {}",
+    "find . -exec git {} \\;",
+    "ls | xargs sh -c 'git {}'",
+    "$G {}",
+    "$X git {}",
+    "G='git -C .'; $G {}",
+    "g() {{ git \"$@\"; }}; g {}",
+    "$SHELL -c 'git {}'",
+    "su me -c 'git {}'",
+    "python3 -c '; git {}'",
+    "python3 -c 'import os; os.system(\"git {}\")'",
+)
 pytestmark = pytest.mark.usefixtures("clauses")
 
 
@@ -333,6 +366,10 @@ def test_a_file_the_command_changes_before_its_commit_takes_it_in_is_checked(
         ("git add $F && git commit -m a", "which files ${F} names in git add"),
         ("git add $(ls) && git commit -m a", "which files $() names in git add"),
         ("cd $D && git commit -m a main.cpp", "which folder git commit runs in"),
+        ("ls | xargs git add && git commit -m a", "which files xargs names in git add"),
+        ("$G commit -m a", "which files ${G} names in git commit"),
+        ("git $C -m a", "what git ${C} does"),
+        ("su me -c 'git commit -m a'", "which files the text that names git commit stages"),
         ("git commit -m a --pathspec-from-file=names", "which files git commit --pathspec-from-"),
         ("git add 'a && git commit -m 'b c'", "where the words of this command end, as a single"),
     ],
@@ -470,6 +507,53 @@ def test_a_push_checks_every_commit_it_carries(
         part in reasons("git push")
         for part in ("closes issue #12 by keyword", "scripts/tool.py: the change adds comments")
     ] == [True, True]
+
+
+@pytest.mark.parametrize("form", FORMS)
+def test_a_commit_is_checked_wherever_it_stands_in_a_command(
+    reasons: Callable[..., str], repository: Path, git: Callable[..., str], form: str
+) -> None:
+    (repository / MAIN).write_text("int main() { return 1; }\n")
+    git(repository, "add", MAIN)
+    assert "no clause is declared for the change" in reasons(form.format("commit -m a"))
+
+
+@pytest.mark.parametrize("form", HANDED)
+def test_a_commit_the_hook_cannot_follow_is_refused(reasons: Callable[..., str], form: str) -> None:
+    assert "The hook cannot tell wh" in reasons(form.format("commit -m a"))
+
+
+@pytest.mark.parametrize("form", [*FORMS, *HANDED])
+def test_a_push_is_checked_wherever_it_stands_in_a_command(
+    committed: Callable[[str, str, str], None], reasons: Callable[..., str], form: str
+) -> None:
+    committed("README.md", "Changed.\n", "Fixes #12")
+    assert "closes issue #12 by keyword" in reasons(form.format("push"))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "grep -n 'a\\|git commit' README.md",
+        "LC_ALL=C /usr/bin/grep 'a\\|git push' README.md",
+        "echo 'done; git commit -m a'",
+        "git log --grep='a; git push'",
+        "gh issue close 5 --comment 'It ran `git commit`'",
+        "for word in git commit; do ls; done",
+        "bash scripts/tool.sh",
+    ],
+)
+def test_a_text_that_only_names_a_commit_or_a_push_is_neither(
+    committed: Callable[[str, str, str], None],
+    reasons: Callable[..., str],
+    repository: Path,
+    git: Callable[..., str],
+    command: str,
+) -> None:
+    committed("README.md", "Changed.\n", "Fixes #12")
+    (repository / MAIN).write_text("int main() { return 1; }\n")
+    git(repository, "add", MAIN)
+    assert reasons(command) == ""
 
 
 def test_a_push_with_no_upstream_is_compared_with_main(
@@ -677,3 +761,24 @@ def test_the_first_issue_command_is_shown_every_rule_for_issues(
         for command in ("gh issue view 5", "gh issue view 6", "gh issue close 5")
     ]
     assert told == [shown, None, None]
+
+
+@pytest.mark.parametrize(
+    ("command", "shown"),
+    [
+        ("new() { gh issue create --title a; }; new", True),
+        ("GH_PAGER=cat gh issue view 5", True),
+        ("env A=1 gh issue view 5", True),
+        ("if gh issue view 5; then ls; fi", True),
+        ("gh -R a/b issue view 5", True),
+        ("gh --repo=a/b issue view 5", True),
+        ("/opt/homebrew/bin/gh issue view 5", True),
+        ("gh issue list", False),
+        ("gh pr view 5", False),
+        ("grep 'a\\|gh issue view' README.md", False),
+    ],
+)
+def test_an_issue_command_is_known_wherever_it_stands_in_a_command(
+    bash: Callable[..., dict[str, Any]], command: str, shown: bool
+) -> None:
+    assert (rules.ISSUE_RULES in bash(command).get("additionalContext", "")) is shown

@@ -55,6 +55,11 @@ def test_a_program_that_only_looks_is_left_out(program: str) -> None:
         f"ls && cat {S}",
         f"cat {S} & ls",
         f"rm a; cat {S}",
+        f"LC_ALL=C grep x {S}",
+        f"/bin/cat {S}",
+        f"/usr/bin/grep x {S}",
+        f"/usr/local/bin/rg x {S}",
+        f"A=1 B=2 /opt/homebrew/bin/rg x {S}",
     ],
 )
 def test_a_look_is_left_out_wherever_it_stands(look: str) -> None:
@@ -65,6 +70,10 @@ def test_a_look_is_left_out_wherever_it_stands(look: str) -> None:
     "command",
     [
         f"rm {S}",
+        f"A=1 rm {S}",
+        f"/bin/rm {S}",
+        f"./grep x {S}",
+        f"/tmp/bin/grep x {S}",
         f"git add {S}",
         f"git diff --output={S}",
         f"gh run download 1 -n {S}",

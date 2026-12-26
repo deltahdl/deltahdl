@@ -234,7 +234,7 @@ def shell_calls(data: rules.Event, root: Path) -> Iterator[Call]:
     called = {match[1] for match in LRM.finditer(visible)}
     if "work" in called:
         yield Call("declaration", visible)
-    if guard_bash.COMMIT.search(visible):
+    if guard_bash.called(data, "commit"):
         commit = guard_bash.read_commit(data, command, root)
         if guard_bash.touches_scope(guard_bash.commit_entries(root, commit.taken)):
             yield Call("commit", "\n\n".join(commit.messages))
@@ -253,8 +253,7 @@ def calls(data: rules.Event, root: Path) -> list[Call]:
 
 def changes_anything(data: rules.Event, root: Path) -> bool:
     if data["tool_name"] == "Bash":
-        visible = guard_bash.outside_heredocs(data["tool_input"]["command"])
-        return guard_bash.COMMIT.search(visible) is not None
+        return bool(guard_bash.called(data, "commit"))
     return data["tool_name"] not in ("Agent", "Read") and bool(place_of(data, root))
 
 

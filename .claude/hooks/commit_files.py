@@ -85,6 +85,11 @@ class GitCall:
     folders: frozenset[Path | None]
     inputs: Sequence[tuple[Token, Token]]
     filled: Callable[[str], str]
+    text: str
+    runner: str
+
+    def may_be(self, name: str) -> bool:
+        return self.name == name or "$" in self.name
 
 
 class Unread(ValueError):
@@ -150,11 +155,11 @@ def options(
     return given, names
 
 
-def message(call: GitCall, command: str, root: Path) -> str | None:
+def message(call: GitCall, root: Path) -> str | None:
     given, _ = options(call.words, COMMIT)
     if "message" in given:
         return "\n\n".join(
-            command[slice(*text.span)] if text.nested else text for text in given["message"]
+            call.text[slice(*said.span)] if said.nested else said for said in given["message"]
         )
     if "file" not in given:
         return None
@@ -200,6 +205,10 @@ def taken_by(call: GitCall, root: Path, written: Iterable[str]) -> set[str]:
     ]
     if not folders:
         return set()
+    if call.runner:
+        raise Unread(f"which files {call.runner} names in git {call.name}")
+    if call.name not in SYNTAX:
+        raise Unread(f"what git {call.name} does")
     syntax = SYNTAX[call.name]
     given, words = options(call.words, syntax)
     if "pathspec-from-file" in given:
@@ -218,6 +227,5 @@ def taken_by(call: GitCall, root: Path, written: Iterable[str]) -> set[str]:
 
 def taken_in(calls: Iterable[GitCall], root: Path, written: Iterable[str]) -> set[str]:
     real, changed = root.resolve(), set(written)
-    return {
-        path for call in calls if call.name in SYNTAX for path in taken_by(call, real, changed)
-    }
+    asked = [call for call in calls if call.name in SYNTAX or call.may_be("commit")]
+    return {path for call in asked for path in taken_by(call, real, changed)}

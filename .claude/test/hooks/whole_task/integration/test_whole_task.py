@@ -96,6 +96,25 @@ def test_each_case_left_names_a_test_of_the_pushed_tree(
 
 
 @pytest.mark.usefixtures("begun")
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("A=1 git push", True),
+        ("{ git push; }", True),
+        ("echo $(git push origin main)", True),
+        ("git --no-pager push origin main", True),
+        ("bash -c 'git push'", True),
+        ("grep 'a\\|git push' README.md", False),
+    ],
+)
+def test_a_push_is_held_wherever_it_stands_in_a_command(
+    mend: Callable[..., None], send: Callable[..., str], command: str, expected: bool
+) -> None:
+    mend("Mend it")
+    assert (HALF in send(command)) is expected
+
+
+@pytest.mark.usefixtures("begun")
 def test_no_change_of_the_task_stays_uncommitted(
     mend: Callable[..., None], send: Callable[..., str], repository: Path
 ) -> None:

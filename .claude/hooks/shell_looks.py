@@ -1,3 +1,4 @@
+import itertools
 import re
 from collections.abc import Iterable, Iterator, Sequence
 
@@ -37,6 +38,8 @@ NOWHERE = "/dev/null"
 LINES_PRINTED = re.compile(r"(?:(?:\d+|\$)(?:,(?:\d+|\$))?p;?)+")
 FILLS_VARIABLE = re.compile(r"\$\{[^}]*=")
 LAST_WORD = re.compile(r"\$\{?_\b")
+ASSIGNMENT = re.compile(r"\w+=")
+PROGRAMS = re.compile(r"^/(?:usr/|usr/local/|opt/homebrew/)?bin/")
 
 
 def only_looks(item: Sequence[Token]) -> bool:
@@ -45,7 +48,8 @@ def only_looks(item: Sequence[Token]) -> bool:
         word.nested or FILLS_VARIABLE.search(word) for word in item
     ):
         return False
-    name, first, *rest = [*words, "", ""]
+    program, first, *rest = [*itertools.dropwhile(ASSIGNMENT.match, words), "", ""]
+    name = PROGRAMS.sub("", program)
     if name == "sed":
         options = [word for word in rest[1:] if word.startswith("-")]
         return first == "-n" and bool(LINES_PRINTED.fullmatch(rest[0])) and not options
@@ -59,7 +63,7 @@ def looking_spans(pieces: Iterable[str | list[Token]]) -> Iterator[tuple[int, in
     looking = True
     for piece in pieces:
         if not isinstance(piece, str):
-            pipeline += piece
+            pipeline += itertools.dropwhile(ASSIGNMENT.match, piece)
             looking = looking and only_looks(piece)
         elif piece not in PIPES:
             yield from (token.span for token in pipeline if looking)

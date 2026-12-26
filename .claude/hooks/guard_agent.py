@@ -164,15 +164,13 @@ def program_problems(words: Sequence[str], shell: guard_bash.Shell) -> list[str]
 
 
 def bash_problems(command: str, cwd: Path, root: Path) -> list[str]:
-    reader = shell_reader.Reader(command)
-    try:
-        reader.tokens()
-    except ValueError:
+    tokens, broken = shell_reader.attempt(command)
+    if broken:
         return [UNREAD]
     built = guard_bash.build_problems(command) or guard_bash.tidy_problems(command)
     found = ["a build, a test run or clang-tidy"] if built else []
-    first = SureShell.first(reader.outer, cwd, root)
-    for shell, targets, readings in guard_bash.steps(first, reader.outer):
+    first = SureShell.first(tokens, cwd, root)
+    for shell, targets, readings in guard_bash.steps(first, tokens):
         found += [f"a change to {path}" for path in targets if in_repository(shell, path)]
         for words in readings:
             found += program_problems(words, shell)

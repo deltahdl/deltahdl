@@ -115,7 +115,7 @@ def problems(data: rules.Event, root: Path, pushes: Iterable[str]) -> list[str]:
 
 def main() -> None:
     data = rules.read_input()
-    pushes = guard_bash.PUSH.findall(guard_bash.outside_heredocs(data["tool_input"]["command"]))
+    pushes = guard_bash.called(data, "push")
     if rules.from_agent(data) or not pushes:
         return
     root = rules.project_dir(data).resolve()

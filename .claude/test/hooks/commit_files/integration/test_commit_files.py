@@ -94,6 +94,10 @@ def test_a_commit_takes_in_every_changed_file_that_git_knows(
         ("mkdir src/deep && cd src/deep && git add low.cpp", {"src/deep/low.cpp"}),
         ("mkdir src/deep && cd src/deep && git add '*.cpp'", set()),
         (f"git add {MAIN} && git commit README.md", {MAIN, "README.md"}),
+        ("cd src && bash -c 'git add main.cpp'", {MAIN}),
+        ("bash -c 'cd src && git add main.cpp'", {MAIN}),
+        (f"F={MAIN}; bash -c \"git add $F\"", {MAIN}),
+        (f"F=README.md; bash -c 'F={MAIN}; git add $F'", {MAIN}),
     ],
 )
 def test_a_file_is_taken_in_by_its_name_whether_or_not_it_changed(
@@ -149,6 +153,10 @@ def test_a_file_the_command_writes_itself_counts_as_changed(
         ("git commit $F", "which files ${F} names in git commit"),
         ('git add -- "$F/main.cpp"', "which files ${F}/main.cpp names in git add"),
         ("git add $(ls)", "which files $() names in git add"),
+        ("F=a; bash -c 'git add $F'", "which files ${F} names in git add"),
+        ("ls | xargs git add", "which files xargs names in git add"),
+        ("$G commit -m x", "which files ${G} names in git commit"),
+        ("git $C -m x", "what git ${C} does"),
         ("for f in a b; do git add $f; done", "which files ${f} names in git add"),
         ("git commit src/{main,spare}.cpp", "which files src/{main,spare}.cpp names"),
         ("git commit src/a{1..3}.cpp", "which files src/a{1..3}.cpp names"),
@@ -180,10 +188,10 @@ def test_a_file_the_hook_cannot_tell_is_said_to_be_unknown(
 def test_a_message_file_is_read_from_the_folder_git_runs_in(repository: Path, command: str) -> None:
     (repository / "message.txt").write_text("A title\n")
     call = next(guard_bash.git_calls(command, repository, repository))
-    assert commit_files.message(call, command, repository) == "A title\n"
+    assert commit_files.message(call, repository) == "A title\n"
 
 
 def test_a_message_file_that_is_not_there_gives_no_message(repository: Path) -> None:
     command = "git commit -F message.txt"
     call = next(guard_bash.git_calls(command, repository, repository))
-    assert commit_files.message(call, command, repository) is None
+    assert commit_files.message(call, repository) is None

@@ -219,6 +219,24 @@ def test_a_commit_is_held_by_the_files_it_takes_in_as_it_runs(
     assert (said.startswith(expected), bool(said)) == (True, bool(expected))
 
 
+@pytest.mark.usefixtures("begun", "changed")
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("A=1 git commit -m a", True),
+        ("{ git commit -m a; }", True),
+        ("git --no-pager commit -m a", True),
+        ("bash -c 'git commit -m a'", True),
+        ("grep 'a\\|git commit' README.md", False),
+    ],
+)
+def test_a_commit_is_held_wherever_it_stands_in_a_command(
+    ask: Callable[..., str], red: Callable[..., None], command: str, expected: bool
+) -> None:
+    red("Suite.Case")
+    assert ("This commit names none of them" in ask("Bash", command)) is expected
+
+
 def test_the_issue_autopilot_was_started_for_is_worked_at_once(
     ask: Callable[..., str], owing: Callable[[str], str], tmp_path: Path,
     listed: Callable[..., None],

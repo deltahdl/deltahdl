@@ -342,6 +342,15 @@ def read(command: str) -> list[Token]:
     return Reader(command).tokens()
 
 
+def attempt(command: str) -> tuple[list[Token], str]:
+    reader = Reader(command)
+    try:
+        reader.tokens()
+    except ValueError as error:
+        return reader.outer, str(error)
+    return reader.outer, ""
+
+
 def items(tokens: Iterable[Token]) -> Iterator[Token | list[Token]]:
     current: list[Token] = []
     for token in tokens:
