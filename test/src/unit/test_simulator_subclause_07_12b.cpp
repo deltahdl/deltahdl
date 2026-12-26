@@ -93,6 +93,28 @@ TEST(ArraySliceMethods, ALocatorSearchesASliceOfHandles) {
                  .printed = "1 6\n'{1}\n"});
 }
 
+TEST(ArraySliceMethods, ADiscardedLocatorOfASliceCallsNoMethodOfAnElement) {
+  ExpectPrinted(
+      {.declared = "  class C;\n"
+                   "    int v;\n"
+                   "    function new(int n); v = n; endfunction\n"
+                   "    function int find(); v = 99; return 1; endfunction\n"
+                   "    function int min(); v = 98; return 1; endfunction\n"
+                   "  endclass\n"
+                   "  C a, b, c;\n"
+                   "  C h[$], d[], f[3];\n",
+       .statements = "    a = new(5); b = new(6); c = new(7);\n"
+                     "    h = '{a, b, c}; d = '{a, b, c}; f = '{a, b, c};\n"
+                     "    void'(h[0:1].find() with (item.v > 5));\n"
+                     "    void'(d[1:2].min() with (item.v));\n"
+                     "    void'(f[0:1].find with (item.v > 5));\n"
+                     "    $display(\"%0d %0d %0d\", a.v, b.v, c.v);\n"
+                     "    void'(h[1].find());\n"
+                     "    void'(f[2].min());\n"
+                     "    $display(\"%0d %0d %0d\", a.v, b.v, c.v);\n",
+       .printed = "5 6 7\n5 99 98\n"});
+}
+
 TEST(ArraySliceMethods, AnIndexOfAQueueSliceCountsFromItsFirstElement) {
   ExpectPrinted(
       {.declared = "  int q[$] = '{5, 5, 3, 4};\n"
