@@ -1584,6 +1584,17 @@ jobs:
           - '00'
           - '01'
           - '02'
+          - '03'
+          - '04'
+          - '05'
+          - '06'
+          - '07'
+          - '08'
+          - '09'
+          - '10'
+          - '11'
+          - '12'
+          - '13'
   assert-unit-tests-are-unit-tests-in-assert-coverage-of-each-tier:
     if: >-
       !cancelled()
@@ -3701,7 +3712,9 @@ jobs:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     name: run-unit-tests-for-coverage-shard-${{ matrix.shard }}
-    needs: build-unit-tests-for-coverage
+    needs:
+      - assert-unit-tests-are-unit-tests
+      - build-unit-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -3787,6 +3800,9 @@ jobs:
           - '11'
           - '12'
           - '13'
+          - '14'
+          - '15'
+          - '16'
   summarize-commits:
     if: github.event_name == 'push'
     permissions:
