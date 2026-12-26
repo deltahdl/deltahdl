@@ -121,6 +121,7 @@ def test_joined_letters_are_read_one_by_one(command: str, expected: set[str]) ->
         ("git add --upd --intera --patc", {"update", "interactive", "patch"}),
         ("git commit --mess=a --au b", {"message", "author"}),
         ("git commit --all --allow-empty --amend", {"all", "allow-empty", "amend"}),
+        ("git commit --am --pat --inte", {"amend", "patch", "interactive"}),
     ],
 )
 def test_a_shortened_name_is_read_as_the_whole_one(command: str, expected: set[str]) -> None:
@@ -142,7 +143,6 @@ def test_a_shortened_name_is_read_as_the_whole_one(command: str, expected: set[s
         ("ls; bash -c 'git commit -m \"$(cat a)\"'", '"$(cat a)"'),
         ("git commit -F - < /dev/null", None),
         ("git commit -F -", None),
-        ("git commit --amend", None),
         ("git commit src/main.cpp", None),
     ],
 )

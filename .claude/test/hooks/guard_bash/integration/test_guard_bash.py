@@ -361,6 +361,58 @@ def test_a_commit_that_takes_a_source_file_away_changes_deltahdl(
     assert (expected in said, bool(said)) == (True, bool(expected))
 
 
+@pytest.fixture(name="amend")
+def fixture_amend(
+    committed: Callable[[str, str, str], None], reasons: Callable[..., str]
+) -> Callable[..., str]:
+    def run(message: str, arguments: str, name: str = MAIN) -> str:
+        committed(name, "int main() { return 1; }\n", message)
+        return reasons(f"git commit --amend {arguments}")
+
+    return run
+
+
+@pytest.mark.parametrize(
+    ("message", "arguments", "expected"),
+    [
+        (CITED, "", ""),
+        (CITED, "--no-edit", ""),
+        (CITED, "-m 'Change it'", "does not cite the declared §6.18"),
+        (CITED, f"-m '{CITED}Under §99.9 too.'", "§99.9"),
+        ("Change it", "", "does not cite the declared §6.18"),
+        ("Change it", "--no-edit", "does not cite the declared §6.18"),
+        ("Change it", f"-m '{CITED}'", ""),
+    ],
+)
+def test_an_amended_commit_of_deltahdl_is_judged_by_its_message(
+    amend: Callable[..., str],
+    declare: Callable[..., dict[str, Any]],
+    message: str,
+    arguments: str,
+    expected: str,
+) -> None:
+    declare("6.18")
+    said = amend(message, arguments)
+    assert (expected in said, bool(said)) == (True, bool(expected))
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"), [(MAIN, "no clause is declared for the change"), ("README.md", "")]
+)
+def test_an_amended_commit_needs_a_clause_when_the_one_it_replaces_changed_deltahdl(
+    amend: Callable[..., str], name: str, expected: str
+) -> None:
+    said = amend(CITED, "--no-edit", name)
+    assert (expected in said, bool(said)) == (True, bool(expected))
+
+
+def test_an_amended_commit_declared_mechanical_is_held_to_it_whole(
+    amend: Callable[..., str], declare: Callable[..., dict[str, Any]]
+) -> None:
+    declare(reason="format it")
+    assert f"{MAIN}:1: changes 0 into 1" in amend("Format it\n\nNo clause: format it", "")
+
+
 def test_a_source_file_is_deleted_under_a_declared_clause(
     commit: Callable[..., str], declare: Callable[..., dict[str, Any]]
 ) -> None:

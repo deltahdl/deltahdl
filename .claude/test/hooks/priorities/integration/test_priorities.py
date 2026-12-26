@@ -230,6 +230,35 @@ def test_a_commit_that_takes_a_source_file_away_is_held(
     assert "This commit " in ask("Bash", "git commit -m 'Drop it'")
 
 
+@pytest.fixture(name="amend")
+def fixture_amend(
+    ask: Callable[..., str], red: Callable[..., None], commit: Callable[..., None]
+) -> Callable[[str, str, str], str]:
+    def run(name: str, message: str, arguments: str) -> str:
+        red("Suite.Case")
+        commit(name, message)
+        return ask("Bash", f"git commit --amend {arguments}")
+
+    return run
+
+
+@pytest.mark.usefixtures("begun")
+@pytest.mark.parametrize(
+    ("name", "message", "arguments", "held"),
+    [
+        (MAIN, "Mend it", "--no-edit", True),
+        (MAIN, "Mend it", "-m 'Mend Suite.Case'", False),
+        (MAIN, "Mend Suite.Case", "", False),
+        (MAIN, "Mend Suite.Case", "-m 'Mend it'", True),
+        ("README.md", "Mend it", "", False),
+    ],
+)
+def test_an_amended_commit_is_held_as_the_one_it_replaces(
+    amend: Callable[[str, str, str], str], name: str, message: str, arguments: str, held: bool
+) -> None:
+    assert bool(amend(name, message, arguments)) is held
+
+
 @pytest.mark.usefixtures("begun", "changed")
 @pytest.mark.parametrize(
     ("command", "expected"),

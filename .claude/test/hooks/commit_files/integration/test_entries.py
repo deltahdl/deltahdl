@@ -13,7 +13,8 @@ NEW = "src/new.cpp"
 @pytest.fixture(name="contents")
 def fixture_contents(repository: Path) -> Callable[..., dict[str, str | None]]:
     def read(*taken: str) -> dict[str, str | None]:
-        return {path: text for path, text, _, _ in commit_files.entries(repository, set(taken))}
+        commit = commit_files.Commit("HEAD", set(taken), [], False)
+        return {path: text for path, text, _, _ in commit_files.entries(repository, commit)}
 
     return read
 
@@ -98,5 +99,5 @@ def test_a_file_the_commit_takes_in_is_read_as_it_stands(
 def test_the_lines_a_file_gains_are_listed(
     repository: Path, taken: set[str], expected: dict[str, set[int]]
 ) -> None:
-    found = commit_files.entries(repository, taken)
+    found = commit_files.entries(repository, commit_files.Commit("HEAD", taken, [], False))
     assert {path: added for path, _, added, _ in found} == expected

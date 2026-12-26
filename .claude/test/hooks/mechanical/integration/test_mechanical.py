@@ -20,7 +20,7 @@ def fixture_staged(
             else:
                 (repository / name).write_text(text)
         git(repository, "add", "--all")
-        return mechanical.staged_problems(repository)
+        return mechanical.staged_problems(repository, "HEAD")
 
     return run
 
@@ -96,6 +96,33 @@ def test_a_source_file_of_another_kind_is_named(
     assert staged({"src/notes.txt": "b\n"}) == [
         "src/notes.txt: only C++ sources and headers can change mechanically"
     ]
+
+
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [
+        ({"src/main.cpp": "#include <vector>\nint main() { return 0; }\n"}, []),
+        ({"src/spare.cpp": None, BUILD: "add_library(deltahdl\n  main.cpp\n)\n"}, []),
+        ({"src/main.cpp": "int main() { return 1; }\n"}, ["src/main.cpp:1: changes 0 into 1"]),
+        (
+            {BUILD: "add_library(deltahdl\n  main.cpp\n)\n"},
+            [
+                "src/CMakeLists.txt:3: removes 'spare.cpp', which names more than files the commit"
+                " deletes"
+            ],
+        ),
+    ],
+)
+def test_an_amended_commit_is_held_with_all_that_it_replaces(
+    staged: Callable[[dict[str, str | None]], list[str]],
+    repository: Path,
+    git: Callable[..., str],
+    files: dict[str, str | None],
+    expected: list[str],
+) -> None:
+    staged(files)
+    git(repository, "commit", "--quiet", "--message", "Change it")
+    assert mechanical.staged_problems(repository, "HEAD~1") == expected
 
 
 @pytest.mark.parametrize(

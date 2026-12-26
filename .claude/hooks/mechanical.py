@@ -711,8 +711,8 @@ def build_line_problems(
     return found
 
 
-def staged_problems(root: Path) -> list[str]:
-    status = rules.git(root, "diff", "--cached", "--name-status", "--no-renames")
+def staged_problems(root: Path, base: str) -> list[str]:
+    status = rules.git(root, "diff", "--cached", "--name-status", "--no-renames", base)
 
     def named_in(name: str, *pathspecs: str) -> bool:
         return rules.git_says(
@@ -729,10 +729,10 @@ def staged_problems(root: Path) -> list[str]:
         if not path.startswith(citations.CHANGE_SCOPE):
             continue
         if state == "D" and path.endswith(CPP_SUFFIXES):
-            found += deletion_problems(path, rules.git(root, "show", f"HEAD:{path}"), named_in)
+            found += deletion_problems(path, rules.git(root, "show", f"{base}:{path}"), named_in)
             continue
         if state == "M" and posixpath.basename(path) == "CMakeLists.txt":
-            old_text = rules.git(root, "show", f"HEAD:{path}")
+            old_text = rules.git(root, "show", f"{base}:{path}")
             new_text = rules.git(root, "show", f":{path}")
             found += build_line_problems(path, old_text, new_text, deleted)
             continue
@@ -743,7 +743,7 @@ def staged_problems(root: Path) -> list[str]:
         if not path.endswith(CPP_SUFFIXES):
             found.append(f"{path}: only C++ sources and headers can change mechanically")
             continue
-        old_text = rules.git(root, "show", f"HEAD:{path}")
+        old_text = rules.git(root, "show", f"{base}:{path}")
         new_text = rules.git(root, "show", f":{path}")
         found += difference_problems(old_text, new_text, path, referenced)
     return found

@@ -234,13 +234,6 @@ def short_sha_problems(command: str) -> list[str]:
     return problems
 
 
-@dataclasses.dataclass(frozen=True)
-class Commit:
-    taken: set[str]
-    messages: list[str]
-    unread: bool
-
-
 def push_entries(root: Path) -> tuple[list[citations.Entry], list[list[str]]]:
     base = "@{u}" if rules.git_says(root, "rev-parse", "--verify", "-q", "@{u}") else "origin/main"
     span = f"{base}..HEAD"
@@ -335,10 +328,12 @@ def touches_scope(entries: Iterable[citations.Entry]) -> bool:
     return any(path.startswith(citations.CHANGE_SCOPE) for path, _, _, _ in entries)
 
 
-def scope_commit_problems(data: rules.Event, commit: Commit, root: Path) -> list[str]:
+def scope_commit_problems(
+    data: rules.Event, commit: commit_files.Commit, root: Path
+) -> list[str]:
     problems = citations.change_problems(data, "The commit")
     if citations.none_reason(data) is not None:
-        problems += no_clause_problems(commit.taken, root)
+        problems += no_clause_problems(commit, root)
     if commit.unread:
         return problems + [
             "The commit changes deltahdl, and its message could not be read: pass it with -F - and"
@@ -348,14 +343,14 @@ def scope_commit_problems(data: rules.Event, commit: Commit, root: Path) -> list
     return problems + citations.uncited_work_problems(data, "The commit message", message)
 
 
-def no_clause_problems(taken: Iterable[str], root: Path) -> list[str]:
-    unstaged = sorted(path for path in taken if path.startswith(citations.CHANGE_SCOPE))
+def no_clause_problems(commit: commit_files.Commit, root: Path) -> list[str]:
+    unstaged = sorted(path for path in commit.taken if path.startswith(citations.CHANGE_SCOPE))
     if unstaged:
         return [
             f"The commit adds {', '.join(unstaged[:SHOWN_PATHS])} as it runs, so the no-clause"
             " check cannot read them: stage them first, then commit."
         ]
-    found = mechanical.staged_problems(root)
+    found = mechanical.staged_problems(root, commit.base)
     if not found:
         return []
     shown = "; ".join(found[:SHOWN_PATHS])
@@ -368,10 +363,10 @@ def no_clause_problems(taken: Iterable[str], root: Path) -> list[str]:
 
 
 def commit_findings(
-    data: rules.Event, commit: Commit, root: Path
+    data: rules.Event, commit: commit_files.Commit, root: Path
 ) -> tuple[list[str], list[str], bool]:
     problems: list[str] = []
-    entries = commit_files.entries(root, commit.taken)
+    entries = commit_files.entries(root, commit)
     scoped = touches_scope(entries)
     for message in commit.messages:
         problems += message_problems("The commit message", message)
@@ -896,18 +891,13 @@ def called(data: rules.Event, name: str) -> list[str]:
     return found + CALLS[name].findall(shell_looks.beside_looks(outside_heredocs(command)))
 
 
-def read_commit(data: rules.Event, command: str, root: Path) -> Commit:
+def read_commit(data: rules.Event, command: str, root: Path) -> commit_files.Commit:
     broken = shell_reader.attempt(command)[1]
     if broken:
         raise commit_files.Unread(f"where the words of this command end, as {broken}")
     cwd = Path(data.get("cwd") or root)
     calls = list(git_calls(command, cwd, root))
-    said = [commit_files.message(call, root) for call in calls if call.may_be("commit")]
-    if not said:
-        raise commit_files.Unread("which files the text that names git commit stages")
-    messages = [message for message in said if message is not None]
-    taken = commit_files.taken_in(calls, root, written_scope_paths(command, cwd, root))
-    return Commit(taken, messages, len(messages) < len(said))
+    return commit_files.read(calls, root, written_scope_paths(command, cwd, root))
 
 
 def write_problems(data: rules.Event, command: str) -> list[str]:

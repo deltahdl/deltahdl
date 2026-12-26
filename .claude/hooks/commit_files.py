@@ -18,13 +18,13 @@ GIT_VALUED = {
     "--namespace",
     "--work-tree",
 }
-FLAGS = ("all", "edit", "interactive", "patch", "update")
 JOINED = {"gpg-sign", "untracked-files"}
 EVERYTHING = {"all", "update"}
 NAMES_END = {"--", "--end-of-options"}
 UNREADABLE = re.compile(r"\$|^-|\{[^{}]*(?:,|\.\.)[^{}]*\}")
 PATTERN = re.compile(r"^:|[*?\[]")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.M)
+KNOWN = ("rev-parse", "--verify", "--quiet")
 STAGE_FIRST = (
     "so it cannot judge what the commit holds: stage its files in a call of their own first, then"
     " commit what is staged."
@@ -34,6 +34,7 @@ STAGE_FIRST = (
 @dataclasses.dataclass(frozen=True)
 class Syntax:
     letters: Mapping[str, str]
+    flags: Sequence[str]
     valued: Sequence[str]
     picks: frozenset[str]
     untracked: str
@@ -41,6 +42,7 @@ class Syntax:
 
 ADD = Syntax(
     {"A": "all", "U": "unified", "e": "edit", "i": "interactive", "p": "patch", "u": "update"},
+    ("all", "edit", "interactive", "patch", "update"),
     ("chmod", "inter-hunk-context", "pathspec-from-file", "unified"),
     frozenset({"edit", "interactive", "patch"}),
     "all",
@@ -58,6 +60,7 @@ COMMIT = Syntax(
         "t": "template",
         "u": "untracked-files",
     },
+    ("all", "amend", "interactive", "patch"),
     (
         "author",
         "cleanup",
@@ -92,6 +95,14 @@ class GitCall:
 
     def may_be(self, name: str) -> bool:
         return self.name == name or "$" in self.name
+
+
+@dataclasses.dataclass(frozen=True)
+class Commit:
+    base: str
+    taken: set[str]
+    messages: list[str]
+    unread: bool
 
 
 class Unread(ValueError):
@@ -130,7 +141,7 @@ def letter_options(
 
 def long_option(word: Token, syntax: Syntax, after: Iterator[Token]) -> tuple[str, Token]:
     asked, equals, _ = word[2:].partition("=")
-    known = (*FLAGS, *syntax.valued)
+    known = (*syntax.flags, *syntax.valued)
     option = next((name for name in known if name.startswith(asked)), asked)
     if option in syntax.valued and not equals:
         return option, next(after, Token())
@@ -157,6 +168,26 @@ def options(
     return given, names
 
 
+def places(call: GitCall, root: Path) -> list[Path | None]:
+    real = root.resolve()
+    return [
+        folder
+        for folder in call.folders
+        if folder is None or folder.resolve().is_relative_to(real)
+    ]
+
+
+def kept_message(call: GitCall, given: Mapping[str, Sequence[Token]], root: Path) -> str | None:
+    reused = [*given.get("reuse-message", ()), *given.get("reedit-message", ())]
+    replaced = [Token("HEAD")] if "amend" in given and "fixup" not in given else []
+    asked = reused or replaced
+    if not asked or not places(call, root):
+        return None
+    commit = f"{call.filled(asked[-1])}^{{commit}}"
+    known = rules.git_says(root, *KNOWN, commit)
+    return rules.git(root, "log", "-1", "--format=%B", commit) if known else None
+
+
 def message(call: GitCall, root: Path) -> str | None:
     given, _ = options(call.words, COMMIT)
     if "message" in given:
@@ -164,7 +195,7 @@ def message(call: GitCall, root: Path) -> str | None:
             call.text[slice(*said.span)] if said.nested else said for said in given["message"]
         )
     if "file" not in given:
-        return None
+        return kept_message(call, given, root)
     source = given["file"][-1]
     if source == "-":
         bodies = (word.body for operator, word in call.inputs if operator in shell_reader.HEREDOCS)
@@ -200,11 +231,7 @@ def named(
 
 
 def taken_by(call: GitCall, root: Path, written: Iterable[str]) -> set[str]:
-    folders = [
-        folder
-        for folder in call.folders
-        if folder is None or folder.resolve().is_relative_to(root)
-    ]
+    folders = places(call, root)
     if not folders:
         return set()
     if call.runner:
@@ -242,27 +269,48 @@ def parse_added(diff: str) -> set[int]:
     return added
 
 
-def worktree_entry(root: Path, path: str) -> citations.Entry:
+def base_of(calls: Iterable[GitCall], root: Path) -> str:
+    amended = any(
+        "amend" in options(call.words, COMMIT)[0]
+        for call in calls
+        if call.may_be("commit") and places(call, root)
+    )
+    name = "HEAD~1" if amended else "HEAD"
+    if rules.git_says(root, *KNOWN, name):
+        return name
+    return rules.git(root, "hash-object", "-t", "tree", "/dev/null").strip()
+
+
+def read(calls: Sequence[GitCall], root: Path, written: Iterable[str]) -> Commit:
+    said = [message(call, root) for call in calls if call.may_be("commit")]
+    if not said:
+        raise Unread("which files the text that names git commit stages")
+    messages = [each for each in said if each is not None]
+    taken = taken_in(calls, root, written)
+    return Commit(base_of(calls, root), taken, messages, len(messages) < len(said))
+
+
+def worktree_entry(root: Path, path: str, base: str) -> citations.Entry:
     full = root / path
     content = full.read_text(errors="replace") if full.is_file() else None
     known = rules.git_says(root, "ls-files", "--error-unmatch", "--", path)
     if content is not None and not known:
         diff = "".join("+" + line + "\n" for line in content.splitlines())
         return (path, content, set(range(1, content.count("\n") + 2)), diff)
-    diff = rules.git(root, "diff", "-U0", "HEAD", "--", path)
+    diff = rules.git(root, "diff", "-U0", base, "--", path)
     return (path, content, parse_added(diff), diff)
 
 
-def entries(root: Path, taken: set[str]) -> list[citations.Entry]:
-    asked = ("--name-status", "-z", "--no-renames", "--diff-filter=u")
+def entries(root: Path, commit: Commit) -> list[citations.Entry]:
+    asked = ("--name-status", "-z", "--no-renames", "--diff-filter=u", commit.base)
     listing = rules.git(root, "diff", "--cached", *asked).split("\0")
     states = {path: state for state, path in itertools.batched(listing[:-1], 2)}
     found: list[citations.Entry] = []
-    for path in sorted(states.keys() | taken):
-        if path in taken:
-            found.append(worktree_entry(root, path))
+    for path in sorted(states.keys() | commit.taken):
+        if path in commit.taken:
+            found.append(worktree_entry(root, path, commit.base))
             continue
         content = None if states[path] == "D" else rules.git(root, "show", f":{path}")
-        diff = rules.git(root, "diff", "-U0", "--cached", "--", path)
+        diff = rules.git(root, "diff", "-U0", "--cached", commit.base, "--", path)
         found.append((path, content, parse_added(diff), diff))
     return found
