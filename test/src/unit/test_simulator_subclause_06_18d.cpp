@@ -303,6 +303,66 @@ TEST(TypedefNamedLikeItsTypeSim, AGenerateBlockNamesTheOuterType) {
   ExpectOutputs(kDesigns);
 }
 
+TEST(TypedefNamedLikeItsTypeSim, AGenerateBlockNamesATypeFromElsewhere) {
+  const Design kDesigns[] = {
+      {"package p; typedef logic [4:0] V; endpackage\n"
+       "module top; typedef p::V T;\n"
+       "  if (1) begin : g typedef T T; T v;\n"
+       "  initial begin v = '1; $display(\"%0d %0d\", v, $bits(T)); end end\n"
+       "endmodule\n",
+       "31 5\n"},
+      {"package p; typedef struct packed {logic [2:0] a; logic b;} S;\n"
+       "endpackage\n"
+       "module top; typedef p::S T;\n"
+       "  if (1) begin : g typedef T T; T v;\n"
+       "  initial begin v = '1; v.b = 0;\n"
+       "    $display(\"%0d %0d %0d\", v, v.a, $bits(T)); end end\n"
+       "endmodule\n",
+       "14 7 4\n"},
+      {"module top;\n"
+       "  class D; typedef logic [4:0] V;\n"
+       "    typedef struct packed {logic [2:0] a; logic b;} S; endclass\n"
+       "  typedef D::V T; typedef D::S U;\n"
+       "  if (1) begin : g typedef T T; T v; typedef U U; U w;\n"
+       "  initial begin v = '1; w = '1; w.b = 0;\n"
+       "    $display(\"%0d %0d %0d %0d %0d\", v, $bits(T), w, w.a, $bits(U));\n"
+       "  end end\n"
+       "endmodule\n",
+       "31 5 14 7 4\n"},
+      {"typedef logic [4:0] U;\n"
+       "module top; typedef logic [2:0] T;\n"
+       "  if (1) begin : g typedef struct packed {T a; U b;} T; T v;\n"
+       "  initial begin v = '1; v.b = 9;\n"
+       "    $display(\"%0d %0d %0d\", v.a, v.b, $bits(v)); end end\n"
+       "endmodule\n",
+       "7 9 8\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(TypedefNamedLikeItsTypeSim, ABlockNamesTheTypeParameterAroundIt) {
+  const Design kDesigns[] = {
+      {"module top; localparam type T = logic [4:0];\n"
+       "  if (1) begin : g typedef T T; T v;\n"
+       "  initial begin v = '1; $display(\"%0d %0d\", v, $bits(T)); end end\n"
+       "endmodule\n",
+       "31 5\n"},
+      {"module m #(parameter type T = logic [4:0]);\n"
+       "  if (1) begin : g typedef T T; T v;\n"
+       "  initial begin v = '1; $display(\"%0d %0d\", v, $bits(T)); end end\n"
+       "endmodule\n"
+       "module top; m #(byte) b(); endmodule\n",
+       "-1 8\n"},
+      {"module m #(parameter type T = logic [4:0]);\n"
+       "  initial begin : b typedef T T; T v; v = '1;\n"
+       "    $display(\"%0d %0d\", v, $bits(T)); end\n"
+       "endmodule\n"
+       "module top; m #(shortint) c(); endmodule\n",
+       "-1 16\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
 TEST(TypedefNamedLikeItsTypeSim, AModuleNamesTheUnitsArray) {
   const Design kDesigns[] = {
       {"typedef int t [2];\n"

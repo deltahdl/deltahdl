@@ -764,4 +764,26 @@ TEST(ClassScopeResolutionSim,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ClassScopeResolutionSim, ATypedefOfANestedClassKeepsTheNestedOnesValues) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class O #(int M = 1);\n"
+                       "  class I; typedef logic [4:0] t; endclass\n"
+                       "  class G #(int N = 2); typedef logic [N-1:0] t; "
+                       "endclass\n"
+                       "endclass\n"
+                       "module top;\n"
+                       "  typedef O#(3)::I A; typedef A::t a_t; a_t a;\n"
+                       "  typedef O#(3)::G#(7) B; typedef B::t b_t; b_t b;\n"
+                       "  typedef O#(3)::G C; typedef C::t c_t; c_t c;\n"
+                       "  typedef B D; typedef D::t d_t; d_t d;\n"
+                       "  initial begin\n"
+                       "    a = '1; b = '1; c = '1; d = '1;\n"
+                       "    $display(\"%0d %0d %0d %0d\", a, b, c, d);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "31 127 3 127\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

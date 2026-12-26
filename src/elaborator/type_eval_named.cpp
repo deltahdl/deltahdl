@@ -36,6 +36,13 @@ std::string TypeChainKey(const DataType& type) {
          "::" + std::string(type.type_name);
 }
 
+const std::vector<DataType>& ArgumentsOfLastName(const DataType& type) {
+  static const std::vector<DataType> kNone;
+  const bool kOfTheScope =
+      type.scope_param_assignment_written && !type.param_assignment_written;
+  return kOfTheScope ? kNone : type.type_params;
+}
+
 std::optional<DataType> ThroughBoundPrefix(const DataType& dtype,
                                            const TypedefMap& typedefs) {
   if (dtype.scope_name.empty() || !dtype.outer_scope_names.empty())
@@ -59,7 +66,7 @@ std::string ThroughTypedefPrefixes(std::string key,
     if (kCut == std::string::npos) return key;
     auto bound = typedefs.find(std::string_view(key).substr(0, kCut));
     if (bound == typedefs.end() || bound->second.kind != DataTypeKind::kNamed ||
-        !bound->second.type_params.empty())
+        !ArgumentsOfLastName(bound->second).empty())
       return key;
     std::string through = TypeChainKey(bound->second) + key.substr(kCut);
     if (through == key) return key;

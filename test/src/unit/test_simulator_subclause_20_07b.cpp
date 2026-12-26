@@ -620,4 +620,18 @@ TEST(ArrayQueryInnerDirection, AnElementOfAQueueOfFixedArraysKeepsItsBounds) {
             "5 2 2 5 1 4\n2 0 0 2 1 3\n");
 }
 
+TEST(ArrayQuerySim, AConstantReadsAParameterWhoseTypedefHasItsOwnRange) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef logic [7:0] b_t;\n"
+                       "  parameter b_t [2:0] P = 0;\n"
+                       "  localparam int A = $left(P), B = $left(P, 2);\n"
+                       "  localparam int C = $size(P), D = $size(P, 2);\n"
+                       "  initial $display(\"%0d %0d %0d %0d\", A, B, C, D);\n"
+                       "endmodule\n",
+                       f),
+            "2 7 3 8\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

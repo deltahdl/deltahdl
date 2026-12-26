@@ -111,6 +111,8 @@ std::vector<std::string_view> OuterScopePrefixes(const DataType& dt);
 
 std::string TypeChainKey(const DataType& type);
 
+const std::vector<DataType>& ArgumentsOfLastName(const DataType& type);
+
 const DataType* FindNamedType(const DataType& dtype,
                               const TypedefMap& typedefs);
 
