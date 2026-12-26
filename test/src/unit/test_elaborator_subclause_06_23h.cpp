@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <cstddef>
 #include <format>
 #include <string>
 #include <string_view>
@@ -271,6 +272,61 @@ TEST(TypeOperandRules, APartOfAnArrayOfUnpackedStructuresIsReportedAtTheArray) {
   EXPECT_TRUE(ReportedError(
       f.diag.Diagnostics(),
       "packed array element type must be a single-bit type", 3, "7.4.1"));
+}
+
+struct OutsideForm {
+  const char* declared;
+  const char* used;
+};
+
+constexpr std::array kOutsideForms = {
+    OutsideForm{"typedef type(@) t;\n", "  #t v = new(#c);\n"},
+    OutsideForm{"var type(@) v;\n", "  initial #v = new(#c);\n"},
+    OutsideForm{"class H;\n  typedef type(@) t;\n  t v;\nendclass\n",
+                "  #H h = new;\n  initial h.v = new(#c);\n"},
+    OutsideForm{"class H;\n  var type(@) v;\nendclass\n",
+                "  #H h = new;\n  initial h.v = new(#c);\n"},
+};
+
+std::string Replaced(std::string text, char mark, std::string_view by) {
+  for (std::size_t at = text.find(mark); at != std::string::npos;
+       at = text.find(mark, at + by.size())) {
+    text.replace(at, 1, by);
+  }
+  return text;
+}
+
+std::string OutsideDesign(const OutsideForm& form, std::string_view operand,
+                          bool in_package) {
+  const std::string kItems =
+      "class C;\nendclass\nC c = new;\n"
+      "typedef struct {\n  weak_reference #(C) w;\n} s_t;\ns_t s;\n" +
+      Replaced(form.declared, '@', operand);
+  const std::string kTop =
+      std::format("module top;\n  #s_t s;\n{}endmodule\n", form.used);
+  return in_package ? "package p;\n" + kItems + "endpackage\n" +
+                          Replaced(kTop, '#', "p::")
+                    : kItems + Replaced(kTop, '#', "");
+}
+
+TEST(TypeOperandRules, AHierarchicalOperandIsReportedOutsideEveryModule) {
+  for (const OutsideForm& form : kOutsideForms) {
+    for (const bool kInPackage : {false, true}) {
+      const std::string kMember = OutsideDesign(form, "s.w", kInPackage);
+      EXPECT_TRUE(ElabOk(kMember)) << kMember;
+      for (std::string_view operand : {"top.s.w", "nosuch.w"}) {
+        const std::string kSrc = OutsideDesign(form, operand, kInPackage);
+        SCOPED_TRACE(kSrc);
+        ElabFixture f;
+        ElaborateSrc(kSrc, f);
+        EXPECT_TRUE(ReportedError(
+            f.diag.Diagnostics(),
+            "type operator argument uses a hierarchical reference, which the "
+            "type operator does not accept",
+            LineHolding(kSrc, std::format("type({})", operand)), "6.23"));
+      }
+    }
+  }
 }
 
 TEST(TypeOperandRules, NewIsNoOperandOfTheTypeOperator) {

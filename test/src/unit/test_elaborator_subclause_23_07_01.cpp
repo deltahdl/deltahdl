@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 #include "helpers_std_object_paths.h"
@@ -79,6 +81,24 @@ TEST(ScopedNameMembers, APackagePrefixReachesTheVariablesOfATask) {
       "      static int n;\n    end\n  endtask\nendpackage\n"
       "module top;\n  initial begin {use} end\nendmodule\n",
       "p::t.");
+}
+
+TEST(ScopedNameMembers, AScopeThePackageLacksIsReportedOnAPath) {
+  const auto kDesign = [](const std::string& scope) {
+    return "package p;\n  class C;\n  endclass\n  task t;\n"
+           "    static weak_reference #(C) w;\n  endtask\nendpackage\n"
+           "module top;\n  p::C d;\n  initial d = p::" +
+           scope + ".w.get();\nendmodule\n";
+  };
+  EXPECT_TRUE(ElabOk(kDesign("t")));
+  const std::string kSource = kDesign("nosuch");
+  ElabFixture f;
+  ElaborateSrc(kSource, f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "reference to 'p::nosuch', which package 'p' "
+                            "neither declares nor exports",
+                            LineHolding(kSource, "p::nosuch"), "26.3"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
 }  // namespace

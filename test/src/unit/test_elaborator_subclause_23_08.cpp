@@ -497,6 +497,18 @@ TEST(StdObjectUpwardNames, AClassOfAModuleIsJudgedInEachInstance) {
       "g.");
 }
 
+TEST(StdObjectUpwardNames, AnImplicitNetIsSelectedBeforeAScopeAbove) {
+  const std::string kDesign =
+      "module leaf(input a);\n  buf b ({net}, a);\n"
+      "  initial begin {use} end\nendmodule\n"
+      "module top;\n  if (1) begin : g\n    {objects}\n  end\n"
+      "  leaf i (1'b1);\nendmodule\n";
+  ExpectStdObjectsJudged(MarkFilled(kDesign, "{net}", "n"), "g.");
+  ExpectStdReport(MarkFilled(kDesign, "{net}", "g"), "g.w = new;",
+                  "net 'g' cannot be the target of a procedural assignment",
+                  "10.4");
+}
+
 TEST(StdObjectUpwardNames, ANestedModuleSeesTheScopesAroundIt) {
   ExpectStdObjectsJudged(
       "module leaf;\n  {objects}\nendmodule\n"
