@@ -613,7 +613,7 @@ class Watch:
         return {
             name: ending
             for (workflow, name), ending in self.endings.items()
-            if workflow not in self.ended.replaced
+            if name and workflow not in self.ended.replaced
             and (ending == "cancelled" or TEST_JOB.match(name)
                  or name.startswith(SCRIPT_TEST_PREFIX))
         }

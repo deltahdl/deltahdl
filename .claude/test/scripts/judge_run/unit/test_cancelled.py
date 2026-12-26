@@ -119,6 +119,13 @@ def test_only_the_tests_of_a_cancelled_run_are_left_to_a_newer_push(
     assert noted(*jobs, again=["deltahdl"], ending=ending).unpassed_tests() == expected
 
 
+def test_of_a_cancelled_run_its_jobs_alone_are_missed(
+    noted: Callable[..., judge_run.Watch],
+) -> None:
+    jobs: list[Told] = [(TEST, "skipped", []), ("build", "cancelled", [STOPPED])]
+    assert noted(*jobs).unpassed_tests() == ["build", TEST]
+
+
 def test_what_a_run_showed_before_a_newer_push_stopped_it_still_counts(
     noted: Callable[..., judge_run.Watch],
 ) -> None:

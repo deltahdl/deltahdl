@@ -263,14 +263,15 @@ def test_a_gap_an_unmeasured_push_left_is_counted_too(
 
 @pytest.fixture(name="failing_on_main")
 def fixture_failing_on_main(judged: Runner, earlier: list[dict[str, Any]]) -> Runner:
-    def run(*jobs: Any) -> SimpleNamespace:
+    def run(*jobs: Any, ending: str = "failure", **served: Any) -> SimpleNamespace:
         return judged(
-            ("old", "failure", 3),
+            ("old", ending, 3),
             *jobs,
-            endings=("failure",),
+            endings=(ending,),
             earlier=earlier,
             before={number: [("old", "failure")] for number in range(1, 6)},
             logs={3: ["##[error]bad"]},
+            **served,
         )
 
     return run
@@ -289,6 +290,14 @@ def test_a_job_that_already_failed_in_each_of_the_last_five_runs_is_excused(
     failing_on_main: Runner,
 ) -> None:
     assert failing_on_main((TESTS, "success", 4)).verdict == ["VERDICT: CLEAN (runs 7)"]
+
+
+def test_an_excused_job_out_of_time_is_listed_without_its_run(failing_on_main: Runner) -> None:
+    late = {3: ["The job has exceeded the maximum execution time of 30m0s"]}
+    result = failing_on_main((TESTS, "success", 4), ending="cancelled", notes=late)
+    assert [line for line in result.out if "did not pass" in line or line.startswith("  c")] == [
+        "1 job(s) did not pass, every one listed:", "  cancelled: old"
+    ]
 
 
 def test_a_job_that_already_failed_in_each_of_the_last_five_runs_still_stops_a_push(
