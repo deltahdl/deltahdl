@@ -20,7 +20,7 @@ GIT_VALUED = {
     "--namespace",
     "--work-tree",
 }
-JOINED = {"gpg-sign", "untracked-files"}
+JOINED = {"gpg-sign", "rebase", "untracked-files"}
 EVERYTHING = {"all", "update"}
 NAMES_END = {"--", "--end-of-options"}
 UNREADABLE = re.compile(r"\$|^-|\{[^{}]*(?:,|\.\.)[^{}]*\}")
@@ -202,12 +202,13 @@ def letter_options(
 ) -> Iterator[tuple[str, Token]]:
     for end, letter in enumerate(word[1:], 2):
         option = syntax.letters.get(letter, letter)
+        if option in JOINED:
+            yield option, tail(word, end)
+            return
         if option in syntax.valued:
             yield option, tail(word, end) or next(after, Token())
             return
         yield option, Token()
-        if option in JOINED:
-            return
 
 
 def long_option(word: Token, syntax: Syntax, after: Iterator[Token]) -> tuple[str, Token]:

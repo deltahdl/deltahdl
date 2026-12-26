@@ -13,6 +13,7 @@ import autopilot
 import citations
 import comments
 import commit_files
+import commit_makers
 import decisions
 import local_builds
 import local_tidy
@@ -840,6 +841,10 @@ def runs(
             yield program if start or UNKNOWN in program else "", words[start:]
 
 
+def before(texts: Sequence[str], word: Token) -> tuple[str, ...]:
+    return (*texts[:-1], texts[-1][:word.span[0]])
+
+
 def git_call(
     runner: str, words: Sequence[Token], at: Shell, texts: Sequence[str]
 ) -> Iterator[commit_files.GitCall]:
@@ -852,6 +857,9 @@ def git_call(
         yield commit_files.GitCall(
             name, rest[1:], frozenset(places), inputs, filled, texts, runner
         )
+        for script in map(filled, commit_makers.executed(name, rest[1:])):
+            around = (*before(texts, words[0]), script)
+            yield from git_calls_in(*started(script, at), around, f"git {name}")
 
 
 def handed(words: Iterable[Token], at: Shell, piped: Iterable[str]) -> list[str]:
@@ -877,9 +885,9 @@ def git_calls_in(
         for runner, words in runs(readings, at, {"git"}):
             yield from git_call(by or runner, words, at, texts)
         for runner, words in runs(readings, at, SHELLS):
-            before = (*texts[:-1], texts[-1][:words[0].span[0]])
             for inner in handed(words, at, piped):
-                yield from git_calls_in(*started(inner, at), (*before, inner), by or runner)
+                around = (*before(texts, words[0]), inner)
+                yield from git_calls_in(*started(inner, at), around, by or runner)
         piped += [" ".join(map(at.variables.filled, words[1:])) for words in readings[:1]]
 
 
@@ -932,6 +940,9 @@ def main() -> None:
     root = rules.project_dir(data)
     problems = short_sha_problems(command) + build_problems(command)
     problems += tidy_problems(command)
+    problems += commit_makers.problems(
+        git_calls(command, Path(data.get("cwd") or root), root), root
+    )
     found, blocks, scoped = change_findings(data, command, root)
     problems += found + write_problems(data, command)
     undecided = decision_problems(data, command)

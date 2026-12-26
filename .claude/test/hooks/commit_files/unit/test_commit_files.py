@@ -176,6 +176,21 @@ def test_a_trailer_is_a_line_of_the_message(trailers: str, expected: str) -> Non
     assert commit_files.message(given, ROOT) == f"{TITLE}\n\n{expected}"
 
 
+@pytest.mark.parametrize(
+    ("command", "option", "expected"),
+    [
+        ("git commit -uno -m a", "untracked-files", "no"),
+        ("git commit -aSkey -m a", "gpg-sign", "key"),
+        ("git commit -S -m a", "gpg-sign", ""),
+        ("git commit -am a", "message", "a"),
+        ("git commit -ama", "message", "a"),
+    ],
+)
+def test_a_letter_takes_the_value_joined_to_it(command: str, option: str, expected: str) -> None:
+    given, _ = commit_files.options(call(command).words, commit_files.COMMIT)
+    assert given[option] == [expected]
+
+
 def test_a_message_that_cannot_be_read_gains_no_trailer() -> None:
     assert commit_files.message(call("git commit --trailer 'A: b'"), ROOT) is None
 

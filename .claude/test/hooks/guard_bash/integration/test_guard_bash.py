@@ -445,6 +445,24 @@ def test_a_commit_is_refused_when_another_git_command_may_stage_for_it(
     assert ("what git rm leaves staged" in reasons(command)) is refused
 
 
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("git cherry-pick main", "git cherry-pick would make a commit unjudged"),
+        ("git cherry-pick --no-commit main", ""),
+        ("bash -c 'git merge main'", "git merge would make a commit unjudged"),
+        ("git rebase --exec 'git revert HEAD' main", "git revert would make a commit unjudged"),
+        ("git rebase --exec 'git commit --amend' main", "what git rebase leaves staged"),
+        ("git rebase main", ""),
+    ],
+)
+def test_a_commit_that_git_commit_does_not_make_is_refused(
+    reasons: Callable[..., str], command: str, expected: str
+) -> None:
+    said = reasons(command)
+    assert (expected in said, bool(said)) == (True, bool(expected))
+
+
 def test_a_commit_is_checked_from_the_folder_claude_code_names(
     reasons: Callable[..., str], repository: Path
 ) -> None:
