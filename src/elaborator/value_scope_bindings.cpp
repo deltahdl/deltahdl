@@ -104,15 +104,6 @@ const DataType* DeclaredBody(const ScopedValue& value) {
   }
 }
 
-bool SameType(const ScopedValue& a, const ScopedValue& b) {
-  return std::tie(a.kind, a.dims, a.packed, a.cls, a.inside, a.std_class) ==
-             std::tie(b.kind, b.dims, b.packed, b.cls, b.inside, b.std_class) &&
-         std::tie(a.referent.cls, a.referent.std_class, a.referent.inside) ==
-             std::tie(b.referent.cls, b.referent.std_class,
-                      b.referent.inside) &&
-         DeclaredBody(a) == DeclaredBody(b);
-}
-
 std::size_t NestingOf(const ScopedValue& value) {
   const std::size_t kInside = value.cls == nullptr || value.inside == nullptr
                                   ? 0
@@ -153,6 +144,15 @@ bool KeepsItsScope(const NameScope& generic, const NameScope& outer) {
 }
 
 }  // namespace
+
+bool SameType(const ScopedValue& a, const ScopedValue& b) {
+  return std::tie(a.kind, a.dims, a.packed, a.cls, a.inside, a.std_class) ==
+             std::tie(b.kind, b.dims, b.packed, b.cls, b.inside, b.std_class) &&
+         std::tie(a.referent.cls, a.referent.std_class, a.referent.inside) ==
+             std::tie(b.referent.cls, b.referent.std_class,
+                      b.referent.inside) &&
+         DeclaredBody(a) == DeclaredBody(b);
+}
 
 std::unique_ptr<BoundScope> ValueScopes::StartBinding(
     const NameScope& generic, const NameScope& outer) const {
@@ -348,7 +348,7 @@ const NameScope* ValueScopes::InterfaceNamed(const DataType& type,
 
 const NameScope& ValueScopes::OpenGenerateBlock(
     const std::vector<ModuleItem*>& items, std::string_view index,
-    const NameScope& outer) {
+    const NameScope& outer) const {
   const auto [kAt, kFresh] = generate_blocks_.try_emplace({&items, &outer});
   GenerateBlockScope& opened = kAt->second;
   if (kFresh) {

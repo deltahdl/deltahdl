@@ -9,6 +9,7 @@
 #include "common/diagnostic.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
+#include "helpers_std_object_paths.h"
 
 namespace {
 
@@ -897,6 +898,56 @@ TEST(DottedNameMemberSelects, DISABLED_AnImportedFunctionsMissingMember) {
                     "hierarchical reference 'p::f.nosuch' is unresolved: "
                     "'nosuch' is not declared in function 'f'",
                     9, "23.7"));
+}
+
+TEST(StdObjectDottedNames, AnImportedSubroutineIsAScope) {
+  const std::string kPackage =
+      "package p;\n  task t;\n    {statics}\n  endtask\n"
+      "  function void f;\n    static semaphore s;\n  endfunction\n"
+      "endpackage\n";
+  for (const std::string kImport : {"import p::*;", "import p::t;"}) {
+    ExpectStdObjectsJudged(kPackage + "module top;\n  " + kImport +
+                               "\n  initial begin {use} end\nendmodule\n",
+                           "t.");
+  }
+  ExpectStdReport(kPackage +
+                      "module top;\n  import p::f;\n"
+                      "  initial begin {use} end\nendmodule\n",
+                  "f.s.put(1, 2);", kSemaphorePutGivenTwo, "G.3");
+}
+
+TEST(StdObjectDottedNames, ASubroutineOfTheCompilationUnitIsAScope) {
+  const std::string kDesign =
+      "task t;\n  {statics}\nendtask\nmodule top;\n"
+      "  initial begin {use} end\nendmodule\n";
+  ExpectStdObjectsJudged(kDesign, "t.");
+  ExpectStdObjectsJudged(kDesign, "$unit::t.");
+}
+
+TEST(StdObjectDottedNames, ADataObjectIsSelectedBeforeAScopeAbove) {
+  const std::string kDesign =
+      "class K;\n  {objects}\nendclass\nK k = new;\n"
+      "module leaf;\n  initial begin {use} end\nendmodule\n"
+      "module top;\n  if (1) begin : k\n    mailbox #(int) s = new;\n"
+      "    mailbox #(int) w;\n  end\n  leaf i ();\nendmodule\n";
+  ExpectStdObjectsJudged(kDesign, "k.");
+}
+
+TEST(StdObjectDottedNames, ANameOfAnotherKindStartsNoPath) {
+  for (const std::string kUse :
+       {"void'(this_is().try_get(1));", "h.k.constraint_mode(0);",
+        "void'(p::s.try_get(1));"}) {
+    EXPECT_TRUE(ElabOk(StdObjectsHeldBy(
+        "package p;\n  semaphore s = new;\nendpackage\n"
+        "class K;\n  rand int x;\n  constraint k { x > 0; }\n"
+        "  function void act;\n    k.constraint_mode(0);\n"
+        "  endfunction\nendclass\n"
+        "module top;\n  K h = new;\n  semaphore held = new;\n"
+        "  function automatic semaphore this_is();\n    return held;\n"
+        "  endfunction\n  initial begin {use} end\nendmodule\n",
+        kUse)))
+        << kUse;
+  }
 }
 
 }  // namespace

@@ -9,6 +9,7 @@
 #include "fixture_elaborator.h"
 #include "helpers_parentheses_marks.h"
 #include "helpers_reported_error.h"
+#include "helpers_std_object_paths.h"
 
 using namespace delta;
 
@@ -462,6 +463,21 @@ TEST(FunctionReturnElaboration,
              "    x = o.nm;\n"
              "  end\n"
              "endmodule\n"));
+}
+
+TEST(FunctionNameOnAPath, AStructureReturnedIsReadThroughTheFunctionsName) {
+  ExpectStdObjectsJudged(
+      "module top;\n  typedef struct { {objects} } s_t;\n"
+      "  function s_t f();\n    {use}\n  endfunction\nendmodule\n",
+      "f.");
+}
+
+TEST(FunctionNameOnAPath, AFunctionOfAnotherTypeIsNamedAsAScope) {
+  ExpectStdObjectsJudged(
+      "class K;\n  mailbox #(int) w;\n  mailbox #(int) s;\nendclass\n"
+      "module top;\n  function K f();\n    {statics}\n    {use}\n"
+      "    return null;\n  endfunction\nendmodule\n",
+      "f.");
 }
 
 }  // namespace

@@ -161,12 +161,18 @@ ScopedValue ValueScopes::ValueOfSelect(const Expr& e,
   return value;
 }
 
-ScopedValue ValueScopes::ValueOfAccess(const Expr& access, bool has_with,
+ScopedValue ValueScopes::ValueOfAccess(const Expr& access, const Expr& written,
                                        const NameScope& scope) const {
+  if (const auto kReached = MemberThroughPath(access, scope)) return *kReached;
   const ScopedValue kHolder = ValueOf(*access.lhs, scope);
+  if (written.kind != ExprKind::kCall) {
+    if (const auto kBelow = ScopeBelow(kHolder, access.rhs->text))
+      return *kBelow;
+  }
   const std::optional<ScopedValue> kMember =
       MemberOf(kHolder, access.rhs->text);
-  const MethodResult kMethod = MethodOn(kHolder, access.rhs->text, has_with);
+  const MethodResult kMethod =
+      MethodOn(kHolder, access.rhs->text, written.with_expr != nullptr);
   ScopedValue value = kMember             ? *kMember
                       : kMethod.is_method ? kMethod.value
                                           : ScopedValue{};
@@ -199,7 +205,7 @@ ScopedValue ValueScopes::ValueOfName(const Expr& name, const Expr& written,
     case ExprKind::kMemberAccess:
       return name.is_scope_resolution
                  ? ValueOfSymbol(SymbolNamedBy(name, scope))
-                 : ValueOfAccess(name, written.with_expr != nullptr, scope);
+                 : ValueOfAccess(name, written, scope);
     default:
       return {};
   }

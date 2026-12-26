@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cstddef>
+#include <deque>
 #include <functional>
 #include <map>
 #include <unordered_set>
@@ -65,60 +66,81 @@ void ScopedWalk::WalkOutOfBlockBodies(const ClassDecl& cls,
   }
 }
 
-void ScopedWalk::WalkInstances(const std::vector<RtlirModule*>& tops) {
-  std::vector<ReachedModule> reached;
+void ScopedWalk::WalkInstances(std::deque<InstancePoint>& reached) {
   std::unordered_set<const RtlirModule*> seen;
-  for (const RtlirModule* top : tops) {
-    seen.insert(top);
-    reached.push_back(
-        {top, &scopes_.InstanceScope(*top->decl, nullptr, scopes_.Unit())});
-  }
-  std::map<std::pair<const NameScope*, BuiltBlocks>, InstanceSites> walked;
+  for (const InstancePoint& top : reached) seen.insert(top.mod);
+  std::map<std::pair<const NameScope*, BuiltBlocks>, WalkedModule> walked;
   for (std::size_t i = 0; i < reached.size(); ++i) {
-    const ReachedModule kAt = reached[i];
+    const InstancePoint& at = reached[i];
+    scopes_.StandAt(&at);
     const auto [kWalk, kFresh] =
-        walked.try_emplace({kAt.scope, BlocksBuiltIn(*kAt.mod)});
-    if (kFresh) {
-      elaborated_ = kAt.mod;
-      instance_sites_ = &kWalk->second;
-      WalkModule(*kAt.mod->decl, *kAt.scope);
+        walked.try_emplace({at.scope, BlocksBuiltIn(*at.mod)});
+    WalkedModule& module = kWalk->second;
+    if (kFresh || module.depends_on_place) {
+      elaborated_ = at.mod;
+      instance_sites_ = &module.sites;
+      WalkModule(*at.mod->decl, *at.scope);
+      module.depends_on_place |= scopes_.LeftInstance();
     }
-    for (const ReachedModule& below : InstancesBelow(kAt, kWalk->second)) {
+    for (const InstancePoint& below : InstancesBelow(at, module.sites)) {
       if (seen.insert(below.mod).second) reached.push_back(below);
     }
   }
+  scopes_.StandAt(nullptr);
   elaborated_ = nullptr;
   instance_sites_ = nullptr;
 }
 
-std::vector<ScopedWalk::ReachedModule> ScopedWalk::InstancesBelow(
-    const ReachedModule& at, const InstanceSites& sites) const {
-  std::vector<ReachedModule> below;
+std::vector<InstancePoint> ScopedWalk::InstancesBelow(
+    const InstancePoint& at, const InstanceSites& sites) const {
+  std::vector<InstancePoint> below;
   for (const RtlirModuleInst& child : at.mod->children) {
     if (child.resolved == nullptr) continue;
     const auto kSite = sites.find(child.item);
     const NameScope& from = kSite == sites.end() ? *at.scope : *kSite->second;
     below.push_back(
         {child.resolved,
-         &scopes_.InstanceScope(*child.resolved->decl, child.item, from)});
+         &scopes_.InstanceScope(*child.resolved->decl, child.item, from), &from,
+         &at});
   }
   return below;
+}
+
+void ScopedWalk::WalkSpecialization(const NameScope& scope,
+                                    const std::deque<InstancePoint>& reached) {
+  const NameScope* module = &scope;
+  while (module != nullptr && module->module == nullptr) module = module->outer;
+  std::vector<const InstancePoint*> places;
+  for (const InstancePoint& at : reached) {
+    if (at.scope == module) places.push_back(&at);
+  }
+  if (places.empty()) places.push_back(nullptr);
+  for (const InstancePoint* place : places) {
+    scopes_.StandAt(place);
+    WalkClass(*scope.cls, scope);
+    WalkOutOfBlockBodies(*scope.cls, scope);
+    if (!scopes_.LeftInstance() && !scopes_.SawBlocks()) break;
+  }
+  scopes_.StandAt(nullptr);
 }
 
 void ScopedWalk::WalkElaborated(const CompilationUnit& unit,
                                 const std::vector<RtlirModule*>& tops) {
   scopes_.BindTypeParameters();
+  std::deque<InstancePoint> reached;
+  for (const RtlirModule* top : tops) {
+    reached.push_back(
+        {top, &scopes_.InstanceScope(*top->decl, nullptr, scopes_.Unit())});
+    scopes_.AddTop(reached.back());
+  }
   for (const PackageDecl* package : unit.packages)
     WalkItems(package->items, scopes_.PackageScope(package->name));
   WalkItems(unit.cu_items, scopes_.Unit());
   for (const ClassDecl* cls : unit.classes)
     WalkDeclaredClass(*cls, scopes_.Unit());
-  WalkInstances(tops);
-  for (std::size_t i = 0; i < scopes_.Specializations().size(); ++i) {
-    const NameScope& scope = *scopes_.Specializations()[i];
-    WalkClass(*scope.cls, scope);
-    WalkOutOfBlockBodies(*scope.cls, scope);
-  }
+  WalkInstances(reached);
+  for (std::size_t i = 0; i < scopes_.Specializations().size(); ++i)
+    WalkSpecialization(*scopes_.Specializations()[i], reached);
 }
 
 }  // namespace delta

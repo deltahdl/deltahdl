@@ -9,6 +9,7 @@
 #include "fixture_elaborator.h"
 #include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
+#include "helpers_std_object_paths.h"
 
 namespace {
 
@@ -728,6 +729,167 @@ TEST(InstanceSelectRules, DISABLED_TooFewSelectsOnATwoDimensionalArray) {
 
 TEST(InstanceSelectRules, BothIndicesInRangeAreAccepted) {
   EXPECT_TRUE(ElabOk(TwoDimensionalArrayRead("u[1][2].v")));
+}
+
+TEST(StdObjectPaths, AGenerateBlockHoldsThem) {
+  ExpectStdObjectsJudged(
+      "module top;\n  if (1) begin : g\n    {objects}\n  end\n"
+      "  initial begin {use} end\nendmodule\n",
+      "g.");
+  ExpectStdObjectsJudged(
+      "module top;\n  if (1) begin : g\n    if (1) begin : h\n"
+      "      {objects}\n    end\n  end\n  initial begin {use} end\n"
+      "endmodule\n",
+      "g.h.");
+  ExpectStdObjectsJudged(
+      "module top;\n  for (genvar i = 0; i < 2; i++) begin : g\n"
+      "    {objects}\n  end\n  initial begin {use} end\nendmodule\n",
+      "g[1].");
+}
+
+TEST(StdObjectPaths, ANamedBlockHoldsThem) {
+  for (const std::string kBlock :
+       {"  initial begin : b\n    {statics}\n  end\n",
+        "  initial fork : b\n    {statics}\n  join\n",
+        "  initial begin\n    begin : b\n      {statics}\n    end\n  end\n",
+        "  initial if (c != null) begin : b\n    {statics}\n  end\n",
+        "  assert property (@(posedge k) k) else begin : b\n"
+        "    {statics}\n  end\n",
+        "  assert property (@(posedge k) k) begin : b\n"
+        "    {statics}\n  end\n"}) {
+    ExpectStdObjectsJudged("module top;\n  logic k;\n" + kBlock +
+                               "  initial begin {use} end\nendmodule\n",
+                           "b.");
+  }
+  ExpectStdObjectsJudged(
+      "module top;\n  initial begin : a\n    begin : b\n      {statics}\n"
+      "    end\n  end\n  initial begin {use} end\nendmodule\n",
+      "a.b.");
+  ExpectStdObjectsJudged(
+      "module top;\n  initial A1: assert (c != null) else begin : b\n"
+      "    {statics}\n  end\n  initial begin {use} end\nendmodule\n",
+      "A1.b.");
+}
+
+TEST(StdObjectPaths, ANamedBlockIsNamedFromWithinAndBeside) {
+  ExpectStdObjectsJudged(
+      "module top;\n  initial begin : b\n    {statics}\n    {use}\n  end\n"
+      "endmodule\n",
+      "b.");
+  ExpectStdObjectsJudged(
+      "module top;\n  initial begin : a\n    begin : b\n      {statics}\n"
+      "    end\n    {use}\n  end\nendmodule\n",
+      "b.");
+  ExpectStdObjectsJudged(
+      "class K;\n  task run;\n    begin : b\n      {statics}\n    end\n"
+      "    {use}\n  endtask\nendclass\nmodule top;\nendmodule\n",
+      "b.");
+}
+
+TEST(StdObjectPaths, ABlockOfALoopThatDeclaresItsVariableHasNoName) {
+  const std::string kDesign =
+      "module top;\n  initial for (int i = 0; i < 2; i++) begin : b\n"
+      "    {statics}\n  end\n  int q [2];\n"
+      "  initial foreach (q[i]) begin : d\n    static mailbox s;\n  end\n"
+      "  initial begin {use} end\nendmodule\n";
+  const std::string kUse = "b.s.put(1, 2);";
+  const std::string kSource = StdObjectsHeldBy(kDesign, kUse);
+  ElabFixture f;
+  ElaborateSrc(kSource, f);
+  EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kSemaphorePutGivenTwo,
+                             LineHolding(kSource, kUse), "G.3"));
+}
+
+TEST(StdObjectPaths, ATaskOrAFunctionHoldsThem) {
+  for (const std::string kSubroutine :
+       {"  task t;\n    {statics}\n  endtask\n",
+        "  function void t;\n    {statics}\n  endfunction\n",
+        "  function int t;\n    {statics}\n    return 1;\n  endfunction\n"}) {
+    ExpectStdObjectsJudged("module top;\n" + kSubroutine +
+                               "  initial begin {use} end\nendmodule\n",
+                           "t.");
+  }
+  ExpectStdObjectsJudged(
+      "module top;\n  task t;\n    begin : b\n      {statics}\n    end\n"
+      "  endtask\n  initial begin {use} end\nendmodule\n",
+      "t.b.");
+  ExpectStdObjectsJudged(
+      "module top;\n  task t;\n    {statics}\n    begin : b\n      {use}\n"
+      "    end\n  endtask\nendmodule\n",
+      "t.");
+}
+
+TEST(StdObjectPaths, ATopLevelModuleStartsThePath) {
+  const std::string kDesign =
+      "module top;\n  {objects}\n  initial begin {use} end\nendmodule\n";
+  ExpectStdObjectsJudged(kDesign, "top.");
+  ExpectStdObjectsJudged(kDesign, "$root.top.");
+  ExpectStdObjectsJudged(
+      "class K;\n  static task run;\n    {use}\n  endtask\nendclass\n"
+      "module top;\n  {objects}\nendmodule\n",
+      "top.");
+}
+
+TEST(StdObjectPaths, ABlockBelowAnInstanceHoldsThem) {
+  const std::string kLeaf =
+      "module leaf;\n  if (1) begin : g\n    {objects}\n  end\nendmodule\n";
+  ExpectStdObjectsJudged(kLeaf +
+                             "module top;\n  leaf i ();\n"
+                             "  initial begin {use} end\nendmodule\n",
+                         "i.g.");
+  ExpectStdObjectsJudged(kLeaf +
+                             "module top;\n  leaf i [2] ();\n"
+                             "  initial begin {use} end\nendmodule\n",
+                         "i[1].g.");
+  ExpectStdObjectsJudged(kLeaf +
+                             "module top;\n  leaf i ();\n"
+                             "  initial begin {use} end\nendmodule\n",
+                         "$root.top.i.g.");
+}
+
+TEST(StdObjectPaths, APropertyOfAnObjectSoNamedIsJudged) {
+  ExpectStdObjectsJudged(
+      "class K;\n  {objects}\nendclass\nmodule top;\n"
+      "  if (1) begin : g\n    K k = new;\n  end\n"
+      "  initial begin {use} end\nendmodule\n",
+      "g.k.");
+}
+
+TEST(StdObjectPaths, AnActualSoNamedIsHeldAgainstItsFormal) {
+  const std::string kDesign =
+      "module top;\n  {objects}\n  if (1) begin : g\n    C k = new;\n"
+      "    U u = new;\n  end\n  initial begin {use} end\nendmodule\n";
+  ExpectStdReport(kDesign, "w = new(g.u);",
+                  "actual for 'referent' of constructor of class "
+                  "'weak_reference' is not assignment compatible with class "
+                  "'C'",
+                  "13.5");
+  EXPECT_TRUE(ElabOk(StdObjectsHeldBy(kDesign, "w = new(g.k);")));
+}
+
+TEST(StdObjectPaths, ABlockOfAnOutOfBlockMethodIsNoBlockOfTheModule) {
+  EXPECT_TRUE(ElabOk(StdObjectsHeldBy(
+      "module top;\n  class K;\n    extern task run;\n  endclass\n"
+      "  task K::run;\n    begin : b\n      static mailbox #(int) s;\n"
+      "    end\n  endtask\n  initial begin : b\n    {statics}\n  end\n"
+      "  initial begin {use} end\nendmodule\n",
+      "b.s.put(1);")));
+}
+
+TEST(StdObjectPaths, AnUnresolvedInstanceHoldsNothingToJudge) {
+  const std::string kMid = "module mid;\n  absent i ();\nendmodule\n";
+  const std::string kUse = "  initial begin {use} end\nendmodule\n";
+  for (const std::string& source :
+       {StdObjectsHeldBy("module top;\n  absent i ();\n" + kUse, "i.w = new;"),
+        StdObjectsHeldBy(kMid + "module top;\n  mid m ();\n" + kUse,
+                         "m.i.w = new;")}) {
+    ElabFixture f;
+    ElaborateSrc(source, f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "unknown module 'absent'",
+                              LineHolding(source, "absent i"), "23.3.2"))
+        << source;
+    EXPECT_EQ(f.diag.ErrorCount(), 1u) << source;
+  }
 }
 
 }  // namespace

@@ -7,6 +7,7 @@
 #include "fixture_elaborator.h"
 #include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
+#include "helpers_std_object_paths.h"
 
 using namespace delta;
 
@@ -386,6 +387,55 @@ TEST(VirtualInterfaceArrayPattern, ADefaultOrAReplicationFillsTheArray) {
   EXPECT_EQ(d.Count([](const Diagnostic& each) { return each.loc.line == 9; }),
             1u);
   EXPECT_TRUE(ReportedError(d, kPatternMsg, 10, "25.9"));
+}
+
+TEST(StdObjectsOfInterfaces, ABlockIsNamedThroughAPortOrAVirtualInterface) {
+  const std::string kInterface =
+      "interface ifc;\n  if (1) begin : g\n    {objects}\n"
+      "    if (1) begin : h\n      semaphore s;\n    end\n  end\n"
+      "endinterface\n";
+  ExpectStdObjectsJudged(kInterface +
+                             "module leaf (ifc p);\n"
+                             "  initial begin {use} end\nendmodule\n"
+                             "module top;\n  ifc i ();\n  leaf u (i);\n"
+                             "endmodule\n",
+                         "p.g.");
+  const std::string kVirtual =
+      kInterface +
+      "class K;\n  virtual ifc v;\nendclass\nmodule top;\n  ifc i ();\n"
+      "  ifc j ();\n  virtual ifc v = i;\n  K k = new;\n"
+      "  initial begin {use} end\nendmodule\n";
+  ExpectStdObjectsJudged(kVirtual, "v.g.");
+  ExpectStdObjectsJudged(kVirtual, "k.v.g.");
+  ExpectStdReport(kVirtual, "v.g.h.s.put(1, 2);", kSemaphorePutGivenTwo, "G.3");
+}
+
+TEST(StdObjectsOfInterfaces, BuildsThatDifferAreNotJudgedAsOne) {
+  const std::string kInterface =
+      "interface ifc #(bit P = 0);\n  if (P) begin : g\n    {objects}\n"
+      "  end\n  else begin : g\n    mailbox #(int) w;\n  end\n"
+      "endinterface\n";
+  EXPECT_TRUE(ElabOk(StdObjectsHeldBy(
+      kInterface + "module top;\n  ifc #(0) i ();\n  ifc #(1) j ();\n"
+                   "  virtual ifc #(0) v = i;\n  initial begin {use} end\n"
+                   "endmodule\n",
+      "v.g.w = new;")));
+}
+
+TEST(StdObjectsOfInterfaces, AFunctionCalledIsItsResultAndNotItsScope) {
+  ExpectStdReport(
+      "interface ifc;\n  semaphore held = new;\n"
+      "  function automatic semaphore f();\n    return held;\n"
+      "  endfunction\nendinterface\nmodule top;\n  ifc i ();\n"
+      "  virtual ifc v = i;\n  initial begin {use} end\nendmodule\n",
+      "v.f().put(1, 2);", kSemaphorePutGivenTwo, "G.3");
+}
+
+TEST(StdObjectsOfInterfaces, AnInterfaceWithoutAnInstanceIsStillRead) {
+  ExpectStdObjectsJudged(
+      "interface ifc;\n  {objects}\nendinterface\nmodule top;\n"
+      "  virtual ifc v;\n  initial begin {use} end\nendmodule\n",
+      "v.");
 }
 
 }  // namespace

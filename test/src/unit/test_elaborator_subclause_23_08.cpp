@@ -7,6 +7,7 @@
 #include "common/diagnostic.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
+#include "helpers_std_object_paths.h"
 
 namespace {
 
@@ -422,6 +423,87 @@ TEST(UpwardNameReferenceElaboration, AnEnumerationConstantHeadsAMethodCall) {
       EXPECT_FALSE(f.diag.HasErrors());
     }
   }
+}
+
+TEST(StdObjectUpwardNames, AnInstanceNamesWhatIsAboveIt) {
+  const std::string kLeaf =
+      "module leaf;\n  initial begin {use} end\nendmodule\n";
+  ExpectStdObjectsJudged(
+      kLeaf + "module top;\n  {objects}\n  leaf i ();\nendmodule\n", "top.");
+  ExpectStdObjectsJudged(kLeaf +
+                             "module top;\n  if (1) begin : g\n"
+                             "    {objects}\n  end\n  leaf i ();\nendmodule\n",
+                         "g.");
+  ExpectStdObjectsJudged(kLeaf +
+                             "module top;\n  if (1) begin : g\n"
+                             "    if (1) begin : h\n      {objects}\n    end\n"
+                             "    leaf i ();\n  end\nendmodule\n",
+                         "h.");
+  ExpectStdObjectsJudged(kLeaf +
+                             "module mid;\n  leaf i ();\nendmodule\n"
+                             "module top;\n  task t;\n    {statics}\n"
+                             "  endtask\n  mid i ();\nendmodule\n",
+                         "t.");
+}
+
+TEST(StdObjectUpwardNames, AScopeWithoutTheItemDoesNotEndTheSearch) {
+  ExpectStdObjectsJudged(
+      "module leaf;\n  initial begin {use} end\nendmodule\n"
+      "module mid;\n  if (1) begin : g\n    int n;\n  end\n  leaf i ();\n"
+      "endmodule\n"
+      "module top;\n  if (1) begin : g\n    {objects}\n  end\n  mid i ();\n"
+      "endmodule\n",
+      "g.");
+}
+
+TEST(StdObjectUpwardNames, AClassObjectOnThePathEndsTheSearch) {
+  const std::string kSource = StdObjectsHeldBy(
+      "class J;\n  {objects}\nendclass\nclass K;\n  int n;\nendclass\n"
+      "module leaf;\n  initial begin {use} end\nendmodule\n"
+      "module mid;\n  if (1) begin : g\n    K k = new;\n  end\n"
+      "  leaf i ();\nendmodule\n"
+      "module top;\n  if (1) begin : g\n    if (1) begin : k\n"
+      "      J s = new;\n    end\n  end\n  mid i ();\nendmodule\n",
+      "g.k.s.s.put(1, 2);");
+  ElabFixture f;
+  ElaborateSrc(kSource, f);
+  EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kSemaphorePutGivenTwo,
+                             LineHolding(kSource, "g.k.s.s.put"), "G.3"));
+}
+
+TEST(StdObjectUpwardNames, EachInstanceIsJudgedByWhatIsAboveIt) {
+  const std::string kLeafAndOne =
+      "module leaf;\n  initial begin {use} end\nendmodule\n"
+      "module one;\n  if (1) begin : g\n    mailbox #(int) w;\n  end\n"
+      "  leaf i ();\nendmodule\n";
+  ExpectStdReport(kLeafAndOne +
+                      "module two;\n  if (1) begin : g\n    {objects}\n"
+                      "  end\n  leaf i ();\nendmodule\n"
+                      "module top;\n  one a ();\n  two b ();\nendmodule\n",
+                  "g.w = new;", kWeakReferenceGivenNothing, "G.7");
+  EXPECT_TRUE(ElabOk(StdObjectsHeldBy(
+      kLeafAndOne + "module top;\n  one a ();\n  one b ();\nendmodule\n",
+      "g.w = new;")));
+}
+
+TEST(StdObjectUpwardNames, AClassOfAModuleIsJudgedInEachInstance) {
+  ExpectStdObjectsJudged(
+      "module leaf;\n  class K #(type T = int);\n    T n;\n"
+      "    task run;\n      {use}\n    endtask\n  endclass\n"
+      "  K #(byte) k = new;\nendmodule\n"
+      "module one;\n  if (1) begin : g\n    {objects}\n  end\n"
+      "  leaf i ();\nendmodule\n"
+      "module top;\n  one a ();\n  one b ();\nendmodule\n",
+      "g.");
+}
+
+TEST(StdObjectUpwardNames, ANestedModuleSeesTheScopesAroundIt) {
+  ExpectStdObjectsJudged(
+      "module leaf;\n  {objects}\nendmodule\n"
+      "module top;\n  leaf i ();\n  module inner;\n"
+      "    initial begin {use} end\n  endmodule\n  inner n ();\n"
+      "endmodule\n",
+      "i.");
 }
 
 }  // namespace

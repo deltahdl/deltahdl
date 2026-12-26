@@ -6,6 +6,7 @@
 
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
+#include "helpers_std_object_paths.h"
 
 using namespace delta;
 
@@ -284,6 +285,60 @@ TEST(DirectlyNestedConditional, AnUnnamedInnerBlockTakesTheOuterNumber) {
             (std::set<std::string>{"genblk1_v", "genblk2_w", "genblk3_z",
                                    "genblk5_k"}));
   EXPECT_FALSE(f.has_errors);
+}
+
+TEST(StdObjectsOfConditionalBlocks, TheAlternativeBuiltIsTheOneNamed) {
+  const std::string kOther = " begin : g\n    mailbox #(int) s;\n  end\n";
+  const std::string kHeld = " begin : g\n    {objects}\n  end\n";
+  const std::string kUse = "  initial begin {use} end\nendmodule\n";
+  for (const std::string& construct :
+       {"  if (0)" + kOther + "  else" + kHeld,
+        "  if (0)" + kOther + "  else if (1)" + kHeld + "  else" + kOther,
+        "  if (1)\n    if (0)" + kOther + "    else" + kHeld,
+        "  case (2)\n  1:" + kOther + "  2:" + kHeld + "  default:" + kOther +
+            "  endcase\n",
+        "  case (2)\n  1:" + kOther + "  default:\n  if (1)" + kHeld +
+            "  endcase\n",
+        "  if (0)" + kOther + "  else\n    case (1)\n    1:" + kHeld +
+            "    endcase\n"}) {
+    ExpectStdObjectsJudged("module top;\n" + construct + kUse, "g.");
+  }
+}
+
+TEST(StdObjectsOfConditionalBlocks, ABlockNotBuiltDeclaresNothing) {
+  ExpectStdObjectsJudged(
+      "module leaf;\n  if (0) begin : g\n    mailbox #(int) s;\n"
+      "    mailbox #(int) w;\n  end\n  initial begin {use} end\nendmodule\n"
+      "module top;\n  if (1) begin : g\n    {objects}\n  end\n"
+      "  leaf i ();\nendmodule\n",
+      "g.");
+}
+
+TEST(StdObjectsOfConditionalBlocks, EachInstanceNamesTheBlockItBuilds) {
+  const std::string kLeaf =
+      "module leaf #(bit P = 0);\n  if (P) begin : g\n    {objects}\n"
+      "  end\n  else begin : g\n    mailbox #(int) w;\n  end\n"
+      "endmodule\n";
+  ExpectStdReport(kLeaf +
+                      "module top;\n  leaf #(1) i ();\n  leaf #(0) j ();\n"
+                      "  initial begin\n    j.g.w = new;\n    {use}\n  end\n"
+                      "endmodule\n",
+                  "i.g.w = new;", kWeakReferenceGivenNothing, "G.7");
+  EXPECT_TRUE(ElabOk(StdObjectsHeldBy(
+      kLeaf + "module top;\n  for (genvar n = 0; n < 2; n++) begin : b\n"
+              "    leaf #(n) i ();\n  end\n  initial begin {use} end\n"
+              "endmodule\n",
+      "b[0].i.g.w = new;")));
+}
+
+TEST(StdObjectsOfConditionalBlocks, AClassNamesTheBlockItsInstanceBuilds) {
+  ExpectStdReport(
+      "module leaf #(bit P = 0);\n  if (P) begin : g\n    {objects}\n"
+      "  end\n  else begin : g\n    mailbox #(int) w;\n  end\n"
+      "  class K #(type T = int);\n    T n;\n    task run;\n      {use}\n"
+      "    endtask\n  endclass\n  K #(byte) k = new;\nendmodule\n"
+      "module top;\n  leaf #(0) i ();\n  leaf #(1) j ();\nendmodule\n",
+      "g.w = new;", kWeakReferenceGivenNothing, "G.7");
 }
 
 }  // namespace

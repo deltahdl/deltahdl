@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <tuple>
 #include <unordered_map>
@@ -23,6 +24,10 @@ struct ClassMember;
 struct CompilationUnit;
 struct Expr;
 struct Stmt;
+
+struct RtlirModule;
+
+struct InstancePoint;
 
 struct NameScope;
 
@@ -46,6 +51,7 @@ struct ScopedValue {
   const DataType* written = nullptr;
   bool overridable = false;
   HandleClass referent = {};
+  const std::vector<InstancePoint>* builds = nullptr;
 };
 
 enum class SymbolKind : std::uint8_t {
@@ -109,6 +115,15 @@ struct NameScope {
   bool is_bound = false;
   std::size_t nesting = 0;
   const NameScope* members = nullptr;
+  const Stmt* statement = nullptr;
+  const ModuleItem* owner = nullptr;
+};
+
+struct InstancePoint {
+  const RtlirModule* mod = nullptr;
+  const NameScope* scope = nullptr;
+  const NameScope* site = nullptr;
+  const InstancePoint* above = nullptr;
 };
 
 struct AppliedArguments {
@@ -181,17 +196,30 @@ class ValueScopes {
 
   const NameScope& OpenGenerateBlock(const std::vector<ModuleItem*>& items,
                                      std::string_view index,
-                                     const NameScope& outer);
+                                     const NameScope& outer) const;
+
+  void AddTop(const InstancePoint& top);
+
+  void StandAt(const InstancePoint* point);
+
+  bool LeftInstance() const { return left_instance_; }
+
+  bool SawBlocks() const { return saw_blocks_; }
 
   NameScope& OpenLocals(const NameScope& outer);
 
+  NameScope& OpenBlock(const Stmt& stmt, const NameScope& outer);
+
+  NameScope& OpenSubroutine(const ModuleItem& item, const NameScope& outer);
+
   const NameScope& KeepLocals(NameScope& opened);
 
-  void DeclareItems(const std::vector<ModuleItem*>& items, NameScope& scope);
+  void DeclareItems(const std::vector<ModuleItem*>& items,
+                    NameScope& scope) const;
 
-  void DeclareItem(const ModuleItem& item, NameScope& scope);
+  void DeclareItem(const ModuleItem& item, NameScope& scope) const;
 
-  void DeclareStmts(const std::vector<Stmt*>& stmts, NameScope& scope);
+  void DeclareStmts(const std::vector<Stmt*>& stmts, NameScope& scope) const;
 
   ScopedValue ValueOf(const Expr& e, const NameScope& scope) const;
 
@@ -239,11 +267,11 @@ class ValueScopes {
                        NameScope& with) const;
 
  private:
-  void DeclareModule(const ModuleDecl& decl, const NameScope& outer);
+  void DeclareModule(const ModuleDecl& decl, const NameScope& outer) const;
 
-  void DeclareClass(const ClassDecl& cls, NameScope& scope);
+  void DeclareClass(const ClassDecl& cls, NameScope& scope) const;
 
-  void DeclareClassMember(const ClassMember& member, NameScope& scope);
+  void DeclareClassMember(const ClassMember& member, NameScope& scope) const;
 
   void DeclareImplicitNets(const ModuleItem& item, NameScope& scope) const;
 
@@ -321,6 +349,64 @@ class ValueScopes {
 
   const NameScope* InstanceNamed(const ValueSymbol& symbol) const;
 
+  struct ScopeAt;
+
+  struct NamedScopes;
+
+  struct PathStep;
+
+  struct PathEnd;
+
+  const NameScope& ScopeOfStatement(const Stmt& stmt,
+                                    const NameScope& outer) const;
+
+  const NameScope& ScopeOfItem(const ModuleItem& item,
+                               const NameScope& outer) const;
+
+  const InstancePoint* PointAround(const NameScope& scope) const;
+
+  const std::vector<InstancePoint>& PointsBelow(const ValueSymbol& instance,
+                                                const InstancePoint& at) const;
+
+  const std::vector<InstancePoint>& InterfaceBuilds(
+      const NameScope& members) const;
+
+  void AddBlocksOf(const ModuleItem& item, std::string_view name,
+                   const ScopeAt& in, std::vector<ScopeAt>& found) const;
+
+  void AddBlocks(std::string_view name, const ScopeAt& in,
+                 std::vector<ScopeAt>& found) const;
+
+  NamedScopes ScopesNamed(std::string_view name, const ScopeAt& in) const;
+
+  bool ReturnsAStructure(const NameScope& subroutine) const;
+
+  bool NamesFunctionAround(const Expr& name, const NameScope& scope) const;
+
+  NamedScopes ScopesSeen(std::string_view name, const ScopeAt& in) const;
+
+  PathEnd Follow(const NamedScopes& named, std::span<const PathStep> steps,
+                 std::string_view item) const;
+
+  std::optional<ScopedValue> FollowFromTop(std::span<const PathStep> steps,
+                                           std::string_view item) const;
+
+  std::optional<ScopedValue> FollowAbove(const InstancePoint& point,
+                                         std::span<const PathStep> steps,
+                                         std::string_view item) const;
+
+  std::optional<ScopedValue> FollowFrom(const NameScope& scope,
+                                        std::span<const PathStep> steps,
+                                        std::string_view item) const;
+
+  static const Expr* StartOf(const Expr* path, std::vector<PathStep>& steps);
+
+  std::optional<ScopedValue> MemberThroughPath(const Expr& access,
+                                               const NameScope& scope) const;
+
+  std::optional<ScopedValue> ScopeBelow(const ScopedValue& holder,
+                                        std::string_view name) const;
+
   const NameScope* InterfaceNamed(const DataType& type,
                                   const NameScope& where) const;
 
@@ -330,7 +416,7 @@ class ValueScopes {
 
   ScopedValue ValueOfSelect(const Expr& e, const NameScope& scope) const;
 
-  ScopedValue ValueOfAccess(const Expr& access, bool has_with,
+  ScopedValue ValueOfAccess(const Expr& access, const Expr& written,
                             const NameScope& scope) const;
 
   ScopedValue ValueOfCast(const Expr& cast, const NameScope& scope) const;
@@ -350,8 +436,8 @@ class ValueScopes {
   std::deque<NameScope> package_scopes_;
   std::unordered_map<std::string_view, const NameScope*> packages_;
   std::unordered_map<std::string_view, const ModuleDecl*> module_names_;
-  std::unordered_map<const ModuleDecl*, NameScope> modules_;
-  std::unordered_map<const ClassDecl*, NameScope> classes_;
+  mutable std::unordered_map<const ModuleDecl*, NameScope> modules_;
+  mutable std::unordered_map<const ClassDecl*, NameScope> classes_;
   mutable int resolving_ = 0;
   bool binds_ = false;
   mutable std::unordered_map<const NameScope*,
@@ -361,12 +447,25 @@ class ValueScopes {
   mutable std::vector<std::unique_ptr<BoundScope>> discarded_;
   std::deque<NameScope> locals_;
   mutable std::vector<const NameScope*> specializations_;
+  mutable const InstancePoint* here_ = nullptr;
+  std::vector<const InstancePoint*> tops_;
+  std::unordered_map<const ModuleDecl*, std::vector<const RtlirModule*>>
+      interfaces_;
+  mutable std::unordered_map<const NameScope*, std::vector<InstancePoint>>
+      interface_builds_;
+  mutable std::map<std::pair<const ModuleItem*, const InstancePoint*>,
+                   std::vector<InstancePoint>>
+      points_below_;
+  mutable bool left_instance_ = false;
+  mutable bool saw_blocks_ = false;
+  mutable std::map<std::pair<const void*, const NameScope*>, NameScope>
+      named_scopes_;
   mutable std::map<
       std::tuple<const ModuleItem*, const NameScope*, const ModuleDecl*>,
       const NameScope*>
       instances_;
-  std::map<std::pair<const std::vector<ModuleItem*>*, const NameScope*>,
-           GenerateBlockScope>
+  mutable std::map<std::pair<const std::vector<ModuleItem*>*, const NameScope*>,
+                   GenerateBlockScope>
       generate_blocks_;
 };
 
@@ -380,6 +479,8 @@ void DeclareData(std::string_view name, const DataType& type, std::size_t dims,
                  NameScope& scope);
 
 bool IsBuiltinMethodNameWithoutArguments(std::string_view name);
+
+bool SameType(const ScopedValue& a, const ScopedValue& b);
 
 ScopedValue EnclosingObject(const NameScope& scope);
 

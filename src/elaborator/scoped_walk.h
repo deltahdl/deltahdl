@@ -1,5 +1,6 @@
 #pragma once
 
+#include <deque>
 #include <initializer_list>
 #include <string_view>
 #include <unordered_map>
@@ -202,15 +203,18 @@ class ScopedWalk {
 
   using InstanceSites = std::unordered_map<const ModuleItem*, const NameScope*>;
 
-  struct ReachedModule {
-    const RtlirModule* mod;
-    const NameScope* scope;
+  struct WalkedModule {
+    InstanceSites sites = {};
+    bool depends_on_place = false;
   };
 
-  std::vector<ReachedModule> InstancesBelow(const ReachedModule& at,
+  std::vector<InstancePoint> InstancesBelow(const InstancePoint& at,
                                             const InstanceSites& sites) const;
 
-  void WalkInstances(const std::vector<RtlirModule*>& tops);
+  void WalkInstances(std::deque<InstancePoint>& reached);
+
+  void WalkSpecialization(const NameScope& scope,
+                          const std::deque<InstancePoint>& reached);
 
   ValueScopes scopes_;
   const RtlirModule* elaborated_ = nullptr;

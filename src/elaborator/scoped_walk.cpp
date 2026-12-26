@@ -291,7 +291,7 @@ void ScopedWalk::DeclareLoopNames(const Stmt& stmt, NameScope& scope) {
 
 void ScopedWalk::WalkStmt(const Stmt* stmt, const NameScope& outer) {
   if (stmt == nullptr) return;
-  NameScope& locals = scopes_.OpenLocals(outer);
+  NameScope& locals = scopes_.OpenBlock(*stmt, outer);
   scopes_.DeclareStmts(stmt->stmts, locals);
   scopes_.DeclareStmts(stmt->fork_stmts, locals);
   DeclareLoopNames(*stmt, locals);
@@ -327,7 +327,7 @@ void ScopedWalk::WalkFormals(const std::vector<FunctionArg>& formals,
 void ScopedWalk::WalkBody(const ModuleItem& item, const NameScope& outer) {
   WalkDeclaredType(item.return_type, item.loc, outer);
   WalkFormals(item.func_args, item.loc, outer);
-  NameScope& locals = scopes_.OpenLocals(outer);
+  NameScope& locals = scopes_.OpenSubroutine(item, outer);
   DeclareResult(item, locals);
   DeclareFormals(item.func_args, locals);
   if (item.kind == ModuleItemKind::kLetDecl) {

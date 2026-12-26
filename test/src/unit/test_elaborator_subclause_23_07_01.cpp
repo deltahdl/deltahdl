@@ -2,6 +2,7 @@
 
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
+#include "helpers_std_object_paths.h"
 
 namespace {
 
@@ -70,6 +71,14 @@ TEST(ScopedNameMembers, AVisibleClassNameHidesAPackageOfThatName) {
              "    b = D::v;\n"
              "  end\n"
              "endmodule\n"));
+}
+
+TEST(ScopedNameMembers, APackagePrefixReachesTheVariablesOfATask) {
+  ExpectStdObjectsJudged(
+      "package p;\n  task t;\n    {statics}\n    begin : b\n"
+      "      static int n;\n    end\n  endtask\nendpackage\n"
+      "module top;\n  initial begin {use} end\nendmodule\n",
+      "p::t.");
 }
 
 }  // namespace

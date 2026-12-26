@@ -203,7 +203,7 @@ ValueScopes::ValueScopes(const CompilationUnit& unit) {
 }
 
 void ValueScopes::DeclareModule(const ModuleDecl& decl,
-                                const NameScope& outer) {
+                                const NameScope& outer) const {
   NameScope& scope = modules_[&decl];
   scope.outer = &outer;
   scope.module = &decl;
@@ -221,7 +221,7 @@ void ValueScopes::DeclareModule(const ModuleDecl& decl,
 }
 
 void ValueScopes::DeclareClassMember(const ClassMember& member,
-                                     NameScope& scope) {
+                                     NameScope& scope) const {
   switch (member.kind) {
     case ClassMemberKind::kProperty:
       DeclareEnumConstants(member.data_type, scope);
@@ -256,7 +256,7 @@ void ValueScopes::DeclareClassMember(const ClassMember& member,
   }
 }
 
-void ValueScopes::DeclareClass(const ClassDecl& cls, NameScope& scope) {
+void ValueScopes::DeclareClass(const ClassDecl& cls, NameScope& scope) const {
   ValueSymbol symbol;
   symbol.kind = SymbolKind::kClass;
   symbol.cls = &cls;
@@ -284,7 +284,7 @@ void ValueScopes::DeclareImport(const ImportItem& import,
                                imported == nullptr ? ValueSymbol{} : *imported);
 }
 
-void ValueScopes::DeclareItem(const ModuleItem& item, NameScope& scope) {
+void ValueScopes::DeclareItem(const ModuleItem& item, NameScope& scope) const {
   DeclareEnumConstants(item.data_type, scope);
   DeclareEnumConstants(item.typedef_type, scope);
   switch (item.kind) {
@@ -340,14 +340,15 @@ void ValueScopes::DeclareItem(const ModuleItem& item, NameScope& scope) {
       if (!item.name.empty() && item.method_class.empty()) {
         const SymbolKind kKind = DeclaresNoData(item.kind) ? SymbolKind::kNoData
                                                            : SymbolKind::kOther;
-        scope.names.try_emplace(item.name, ValueSymbol{kKind});
+        scope.names.try_emplace(item.name,
+                                ValueSymbol{.kind = kKind, .where = &scope});
       }
       break;
   }
 }
 
 void ValueScopes::DeclareItems(const std::vector<ModuleItem*>& items,
-                               NameScope& scope) {
+                               NameScope& scope) const {
   scope.items = &items;
   for (const ModuleItem* item : items) DeclareItem(*item, scope);
   for (const ModuleItem* item : items) DeclareImplicitNets(*item, scope);
@@ -375,7 +376,7 @@ void ValueScopes::DeclareImplicitNet(const Expr* net, NameScope& scope) const {
 }
 
 void ValueScopes::DeclareStmts(const std::vector<Stmt*>& stmts,
-                               NameScope& scope) {
+                               NameScope& scope) const {
   for (const Stmt* stmt : stmts) {
     if (stmt->kind == StmtKind::kBlockItemDecl ||
         (stmt->kind == StmtKind::kVarDecl && stmt->var_is_param)) {
@@ -396,7 +397,10 @@ NameScope& ValueScopes::OpenLocals(const NameScope& outer) {
 }
 
 const NameScope& ValueScopes::KeepLocals(NameScope& opened) {
-  if (!opened.names.empty() || !opened.wildcards.empty()) return opened;
+  if (!opened.names.empty() || !opened.wildcards.empty() ||
+      opened.statement != nullptr || opened.owner != nullptr) {
+    return opened;
+  }
   const NameScope& outer = *opened.outer;
   locals_.pop_back();
   return outer;
