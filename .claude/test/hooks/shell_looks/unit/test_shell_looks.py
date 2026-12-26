@@ -60,6 +60,9 @@ def test_a_program_that_only_looks_is_left_out(program: str) -> None:
         f"/usr/bin/grep x {S}",
         f"/usr/local/bin/rg x {S}",
         f"A=1 B=2 /opt/homebrew/bin/rg x {S}",
+        f"git restore --staged {S}",
+        f"git rm -n {S} | head -5",
+        f"/usr/bin/git mv -n {S} a",
     ],
 )
 def test_a_look_is_left_out_wherever_it_stands(look: str) -> None:
@@ -76,6 +79,10 @@ def test_a_look_is_left_out_wherever_it_stands(look: str) -> None:
         f"/tmp/bin/grep x {S}",
         f"git add {S}",
         f"git diff --output={S}",
+        f"git restore {S}",
+        f"git restore --staged $F {S}",
+        f"git rm {S}",
+        f"git mv {S} a",
         f"gh run download 1 -n {S}",
         f"sed {S}",
         f"sed -n {S}",
@@ -86,6 +93,18 @@ def test_a_look_is_left_out_wherever_it_stands(look: str) -> None:
 )
 def test_a_command_that_may_do_more_than_look_is_kept(command: str) -> None:
     assert S in shell_looks.beside_looks(f"{command}; {SCRIPT}")
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("a.txt", True), ("", True), ("-W", False), ("--worktree", False), ("{-W,a.txt}", False)],
+)
+def test_a_variable_that_holds_an_option_is_not_taken_for_a_file(
+    value: str, expected: bool
+) -> None:
+    known = {"${F}": value}
+    left = shell_looks.git_leaves_files("restore", ["-S", "${F}"], lambda word: known[word])
+    assert left is expected
 
 
 @pytest.mark.parametrize(

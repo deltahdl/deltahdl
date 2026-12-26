@@ -1,6 +1,6 @@
 import itertools
 import re
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 
 import shell_reader
 from shell_reader import Token
@@ -24,6 +24,14 @@ LOOKS = {
     "wc",
 }
 GIT_LOOKS = {"blame", "diff", "grep", "log", "ls-files", "show", "status"}
+GIT_LEAVES = {
+    "mv": ({"--dry-run", "-n"}, {"--force", "--verbose", "-f", "-k", "-v"}),
+    "restore": ({"--staged", "-S"}, {"--quiet", "--source=@", "--source=HEAD", "-q"}),
+    "rm": (
+        {"--dry-run", "-n"},
+        {"--cached", "--force", "--ignore-unmatch", "--quiet", "-f", "-q", "-r"},
+    ),
+}
 COMPOUNDS = shell_reader.KEYWORDS | {
     "(",
     "alias",
@@ -42,6 +50,24 @@ ASSIGNMENT = re.compile(r"\w+=")
 PROGRAMS = re.compile(r"^/(?:usr/|usr/local/|opt/homebrew/)?bin/")
 
 
+def spelled(word: str) -> set[str]:
+    return {word} if word.startswith("--") else {f"-{letter}" for letter in word[1:]}
+
+
+def git_leaves_files(
+    name: str, words: Iterable[str], filled: Callable[[str], str] = str
+) -> bool:
+    if name not in GIT_LEAVES:
+        return False
+    ahead = list(itertools.takewhile(lambda word: word != "--", words))
+    names = [filled(word) for word in ahead if not word.startswith("-")]
+    if any("$" in text or text.startswith(("-", "{")) for text in names):
+        return False
+    given = {option for word in ahead if word.startswith("-") for option in spelled(word)}
+    needed, beside = GIT_LEAVES[name]
+    return not needed.isdisjoint(given) and given <= needed | beside
+
+
 def only_looks(item: Sequence[Token]) -> bool:
     words, targets, _ = shell_reader.split_redirects(item)
     if set(targets) - {NOWHERE} or any(
@@ -54,7 +80,8 @@ def only_looks(item: Sequence[Token]) -> bool:
         options = [word for word in rest[1:] if word.startswith("-")]
         return first == "-n" and bool(LINES_PRINTED.fullmatch(rest[0])) and not options
     if name == "git":
-        return first in GIT_LOOKS and not any(word.startswith("--out") for word in rest)
+        looks = first in GIT_LOOKS and not any(word.startswith("--out") for word in rest)
+        return looks or git_leaves_files(first, rest)
     return name in LOOKS or (name, first) == ("gh", "issue")
 
 

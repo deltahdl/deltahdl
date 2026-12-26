@@ -82,7 +82,9 @@ def fixture_committed(
     return run
 
 
-@pytest.mark.parametrize("command", ["ls", "gh run list", ""])
+@pytest.mark.parametrize(
+    "command", ["ls", "gh run list", "", f"git restore --staged {MAIN}", "git am -h"]
+)
 def test_an_ordinary_command_gets_no_answer(
     bash: Callable[..., dict[str, Any]], command: str
 ) -> None:

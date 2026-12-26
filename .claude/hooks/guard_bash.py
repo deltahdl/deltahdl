@@ -103,6 +103,7 @@ PATCH_HEADER = re.compile(
     re.M,
 )
 GIT_PATCHES = {"apply", "am"}
+GIT_HELP = {"--help", "-h"}
 GIT_LOOKS = {"--check", "--stat", "--numstat", "--summary", "--show-current-patch"}
 AM_RESUMES = {"--continue", "--skip", "--abort", "--quit", "--resolved", "-r", "--retry"}
 PATCH_LOOKS = {"--dry-run", "-C", "--check"}
@@ -656,6 +657,8 @@ def under(folder: str, paths: Iterable[str]) -> list[str]:
 def git_patch_destinations(
     sub: str, args: Sequence[str], read: Read, stdin_texts: Callable[[], Texts]
 ) -> list[str]:
+    if not GIT_HELP.isdisjoint(args[:1]):
+        return []
     options = {word.partition("=")[0] for word in args if word.startswith("-")}
     if options & GIT_LOOKS and "--apply" not in options:
         return []
@@ -676,9 +679,11 @@ def git_destinations(rest: Sequence[str], shell: Shell) -> list[str]:
     words = [word for word in rest if not word.startswith("-")]
     if not words or words[0] not in GIT_WHOLE_PATH | GIT_PATCHES:
         return []
+    after = rest[rest.index(words[0]) + 1:]
+    if shell_looks.git_leaves_files(words[0], after, shell.variables.filled):
+        return []
     if words[0] in GIT_WHOLE_PATH:
         return under(folder, words[1:])
-    after = rest[rest.index(words[0]) + 1:]
 
     def read(name: str) -> list[str] | None:
         return shell.read(os.path.join(folder, name))

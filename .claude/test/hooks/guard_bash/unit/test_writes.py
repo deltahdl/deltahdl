@@ -50,6 +50,15 @@ def written(command: str, cwd: Path = ROOT) -> list[str]:
     "cd && rm src/main.cpp",
     "cd /tmp && cd - && ls",
     "env -u X",
+    f"git restore --staged {S}",
+    f"git restore {S} -qS",
+    f"git restore --staged -- $F {S}",
+    f"F={S}; git restore --staged $F",
+    "git -C src restore --staged main.cpp",
+    f"git restore --staged {S}; {SCRIPT}",
+    f"git rm -n {S}",
+    "git rm -rn src",
+    f"git mv --dry-run {S} a",
 ])
 def test_a_command_that_changes_no_source_file_names_none(command: str) -> None:
     assert written(command) == []
@@ -114,6 +123,21 @@ def test_a_command_that_changes_no_source_file_names_none(command: str) -> None:
     "cd /tmp; pushd +1; rm src/main.cpp",
     "cd ''; rm src/main.cpp",
     ") rm src/main.cpp",
+    f"git restore --staged --worktree {S}",
+    f"git restore -SW {S}",
+    f"git restore -- --staged {S}",
+    f"git restore --staged --source=HEAD~1 {S}",
+    f"git restore --staged $X {S}",
+    f"X=-W; git restore --staged $X {S}",
+    f"X=--staged; git restore $X {S}",
+    f"git restore --staged {{-W,}} {S}",
+    f"git restore --staged {S}; git restore {S}",
+    f"git restore {S}; {SCRIPT}",
+    f"git rm --cached {S}",
+    f"git rm -n --no-dry-run {S}",
+    f"git rm -n {S} | xargs rm",
+    f"git mv -- -n {S}",
+    f"git update-index --refresh {S}",
 ])
 def test_a_command_that_changes_a_source_file_names_it(command: str) -> None:
     assert S in written(command) or "src" in written(command)

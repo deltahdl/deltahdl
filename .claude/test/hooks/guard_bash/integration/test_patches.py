@@ -64,3 +64,15 @@ def test_a_patch_diff_made_is_read_for_the_file_it_changes(
         ["diff", form, name, "new.txt"], cwd=repository, capture_output=True, text=True, check=False
     )
     assert changed("patch -p0 < change.patch", made.stdout) == [name]
+
+
+@pytest.mark.parametrize(("options", "expected"), [("-h", []), ("--exclude -h", [MAIN])])
+def test_a_patch_is_applied_unless_help_is_asked_for_in_front(
+    changed: Callable[[str, str], list[str]], repository: Path, options: str, expected: list[str]
+) -> None:
+    source = repository / MAIN
+    before, command = source.read_text(), f"git apply {options} change.patch"
+    named = changed(command, f"--- a/{MAIN}\n+++ b/{MAIN}\n@@ -1 +1 @@\n-{before}+int a;\n")
+    subprocess.run(command.split(), cwd=repository, capture_output=True, check=False)
+    applied = [] if source.read_text() == before else [MAIN]
+    assert (named, applied) == (expected, expected)

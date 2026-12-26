@@ -288,6 +288,17 @@ def test_a_patch_that_is_looked_at_and_applied_writes_its_files() -> None:
     assert written(f"git apply --stat --apply {PATCH}") == [S]
 
 
+@pytest.mark.parametrize("command", ["git am", "git apply"])
+@pytest.mark.parametrize("option", ["-h", "--help"])
+def test_a_request_for_help_writes_nothing(command: str, option: str) -> None:
+    assert written(f"{command} {option}") == []
+
+
+@pytest.mark.parametrize("options", ["--exclude -h", "-3 --help"])
+def test_a_request_for_help_is_relied_on_only_in_front(options: str) -> None:
+    assert written(f"git apply {options} {PATCH}") == [S]
+
+
 @pytest.mark.parametrize(
     "option", ["--continue", "--skip", "--abort", "--quit", "--resolved", "-r", "--retry"]
 )
