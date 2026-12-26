@@ -427,4 +427,81 @@ TEST(PackageExport, FormalsAndValuesOfProductionsAreNotHandedOn) {
   });
 }
 
+void ExpectExportRefused(const std::string& src, std::string_view name,
+                         std::string_view package, int line) {
+  SCOPED_TRACE(src);
+  ElabFixture f;
+  EXPECT_FALSE(ElabOk(src, f));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      std::format("'{}' is not a candidate for import from package '{}'", name,
+                  package),
+      line, "26.6"));
+}
+
+constexpr std::string_view kWildcardExports[] = {"export *::*;",
+                                                 "export p1::*;"};
+
+TEST(PackageExport, AnUnreferencedCandidateIsNoCandidateForANamedExport) {
+  for (const std::string_view kExport : kWildcardExports) {
+    ExpectExportRefused(std::format("package p1; int x = 1; endpackage\n"
+                                    "package p2; import p1::*; {} endpackage\n"
+                                    "package p3; import p2::*;\n"
+                                    "  export p2::x;\n"
+                                    "endpackage\n",
+                                    kExport),
+                        "x", "p2", 4);
+  }
+}
+
+TEST(PackageExport, ACandidateHiddenByAFormalIsNoCandidateForANamedExport) {
+  for (const std::string_view kExport : kWildcardExports) {
+    ExpectExportRefused(
+        std::format("package p1; int x = 1; endpackage\n"
+                    "package p2; import p1::*; {}\n"
+                    "  function automatic int f(int x); return x; endfunction\n"
+                    "endpackage\n"
+                    "package p3; import p2::*;\n"
+                    "  export p2::x;\n"
+                    "endpackage\n",
+                    kExport),
+        "x", "p2", 6);
+  }
+}
+
+TEST(PackageExport, AnUnreferencedCandidateIsNotHandedOnThroughAChain) {
+  for (const std::string_view kExport : kWildcardExports) {
+    ExpectExportRefused(
+        std::format("package p1; int x = 1; endpackage\n"
+                    "package p2; import p1::*; {} endpackage\n"
+                    "package p3; import p2::*; export p2::*; endpackage\n"
+                    "package p4; import p3::*;\n"
+                    "  export p3::x;\n"
+                    "endpackage\n",
+                    kExport),
+        "x", "p3", 5);
+  }
+}
+
+TEST(PackageExport, AnImportedCandidateIsACandidateForANamedExport) {
+  for (const std::string_view kExport : kWildcardExports) {
+    for (const std::string_view kImported :
+         {"import p1::*; int q = x;", "import p1::x;",
+          "import p1::*; export p1::x;",
+          "import p1::*; sequence s; x; endsequence"}) {
+      SCOPED_TRACE(kImported);
+      EXPECT_TRUE(ElabOk(
+          std::format("package p1; int x = 1; endpackage\n"
+                      "package p2; {} {} endpackage\n"
+                      "package p3; import p2::*; int r = x; export p2::*;\n"
+                      "endpackage\n"
+                      "package p4; import p3::*; import p2::*;\n"
+                      "  export p2::x; export p3::x;\n"
+                      "endpackage\n"
+                      "module top; import p4::x; int a = x; endmodule\n",
+                      kImported, kExport)));
+    }
+  }
+}
+
 }  // namespace

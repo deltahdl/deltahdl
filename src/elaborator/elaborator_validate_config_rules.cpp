@@ -416,14 +416,18 @@ bool PackageProvidesName(const PackageDecl* src_pkg, std::string_view name,
                          const PkgByName& pkg_by_name,
                          std::unordered_set<const PackageDecl*>& visited);
 
+bool ImportsName(const PackageDecl* pkg, const ImportItem& import,
+                 std::string_view name) {
+  return import.is_wildcard ? pkg->names_referred_to.contains(name)
+                            : import.item_name == name;
+}
+
 bool PackageActuallyImports(const PackageDecl* pkg, std::string_view src,
                             std::string_view name) {
   for (const auto* item : pkg->items) {
     if (item->kind != ModuleItemKind::kImportDecl) continue;
     const auto& imp = item->import_item;
-    if (imp.package_name != src) continue;
-    if (imp.is_wildcard) return true;
-    if (imp.item_name == name) return true;
+    if (imp.package_name == src && ImportsName(pkg, imp, name)) return true;
   }
   return false;
 }
@@ -435,7 +439,7 @@ bool WildcardExportProvidesName(
   for (const auto* imp : src_pkg->items) {
     if (imp->kind != ModuleItemKind::kImportDecl) continue;
     const auto& ii = imp->import_item;
-    if (!ii.is_wildcard && ii.item_name != name) continue;
+    if (!ImportsName(src_pkg, ii, name)) continue;
     auto sit = pkg_by_name.find(ii.package_name);
     if (sit == pkg_by_name.end()) continue;
     auto sub = visited;
