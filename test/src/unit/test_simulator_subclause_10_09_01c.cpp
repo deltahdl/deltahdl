@@ -479,7 +479,9 @@ std::vector<RenameDesign> ImportedRenameDesigns() {
                          {"igrid_t", "row_t"}, "interface"),
   };
   designs[5].ports = " import base::*; ()";
-  designs[7].trailer = "module top;\n  t i();\nendmodule\n";
+  constexpr std::string_view kTop = "module top;\n  t i();\nendmodule\n";
+  designs[6].trailer = kTop;
+  designs[7].trailer = kTop;
   return designs;
 }
 
