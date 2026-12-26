@@ -46,6 +46,9 @@ CALLS = {
     )
     for name in ("commit", "push")
 }
+REPEATS = re.compile(
+    rf"{COMMAND_START}(?:(?:for|function|select|until|while)\b|[\w-]+\s*\(\s*\))", re.M
+)
 GH_ISSUE = re.compile(
     r"(?:\S*/)?gh (?:-\S+ (?:[^-\s]\S* )?)*issue (?:create|edit|view|close|reopen|comment)\b"
 )
@@ -897,7 +900,9 @@ def read_commit(data: rules.Event, command: str, root: Path) -> commit_files.Com
         raise commit_files.Unread(f"where the words of this command end, as {broken}")
     cwd = Path(data.get("cwd") or root)
     calls = list(git_calls(command, cwd, root))
-    return commit_files.read(calls, root, written_scope_paths(command, cwd, root))
+    run_again = any(REPEATS.search(outside_heredocs(call.text)) for call in calls)
+    order = [*calls, *calls] if run_again else calls
+    return commit_files.read(order, root, written_scope_paths(command, cwd, root))
 
 
 def write_problems(data: rules.Event, command: str) -> list[str]:

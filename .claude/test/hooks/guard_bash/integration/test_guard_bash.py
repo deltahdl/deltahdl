@@ -420,6 +420,28 @@ def test_a_source_file_is_deleted_under_a_declared_clause(
     assert commit({"src/spare.cpp": None}, CITED) == ""
 
 
+@pytest.mark.parametrize(
+    ("command", "refused"),
+    [
+        ("git rm README.md; git commit -m a", True),
+        ("git commit -m a; git rm README.md", False),
+        ("for i in 1 2; do git commit -m a; git rm README.md; done", True),
+        ("while ls; do git commit -m a; git rm README.md; done", True),
+        ("bash -c 'until ls; do git commit -m a; git rm README.md; done'", True),
+        ("f() { git commit -m a; }; git rm README.md; f", True),
+        ("function f { git commit -m a; }; git rm README.md; f", True),
+        ("f () { git commit -m a; }; git rm README.md; f", True),
+        ("bash <<'EOF'\nfor i in 1 2; do git commit -m a; git rm README.md; done\nEOF", True),
+        ("git commit -m 'for a'; cat > a <<'EOF'\nfor i in 1; do ls; done\nEOF\ngit rm b", False),
+        ("for i in 1 2; do git commit -m a; git status; done", False),
+    ],
+)
+def test_a_commit_is_refused_when_another_git_command_may_stage_for_it(
+    reasons: Callable[..., str], command: str, refused: bool
+) -> None:
+    assert ("what git rm leaves staged" in reasons(command)) is refused
+
+
 def test_a_commit_is_checked_from_the_folder_claude_code_names(
     reasons: Callable[..., str], repository: Path
 ) -> None:

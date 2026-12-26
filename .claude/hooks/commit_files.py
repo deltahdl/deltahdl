@@ -6,6 +6,7 @@ from pathlib import Path
 
 import citations
 import rules
+import shell_looks
 import shell_reader
 from shell_reader import Token
 
@@ -36,8 +37,8 @@ class Syntax:
     letters: Mapping[str, str]
     flags: Sequence[str]
     valued: Sequence[str]
-    picks: frozenset[str]
-    untracked: str
+    picks: frozenset[str] = frozenset()
+    untracked: str = "no"
 
 
 ADD = Syntax(
@@ -81,6 +82,73 @@ COMMIT = Syntax(
     "no",
 )
 SYNTAX = {"add": ADD, "commit": COMMIT, "stage": ADD}
+APPLY = Syntax(
+    {"3": "3way", "C": "context", "p": "strip"}, ("3way", "cached", "index"), ("context", "strip")
+)
+MOVE = Syntax(
+    {
+        "B": "branch",
+        "C": "branch",
+        "S": "staged",
+        "U": "unified",
+        "b": "branch",
+        "c": "branch",
+        "s": "source",
+    },
+    ("staged",),
+    (
+        "branch",
+        "conflict",
+        "create",
+        "force-create",
+        "inter-hunk-context",
+        "orphan",
+        "pathspec-from-file",
+        "source",
+        "unified",
+    ),
+)
+MOVES = {
+    "apply": APPLY,
+    "checkout": MOVE,
+    "reset": MOVE,
+    "restore": MOVE,
+    "stash": MOVE,
+    "switch": MOVE,
+}
+STAGING = {"3way", "cached", "index", "orphan"}
+STASHES = {"apply", "branch", "pop"}
+KEEPS = shell_looks.GIT_LOOKS | SYNTAX.keys() | {
+    "archive",
+    "branch",
+    "cat-file",
+    "check-ignore",
+    "clean",
+    "config",
+    "describe",
+    "diff-files",
+    "diff-index",
+    "diff-tree",
+    "fetch",
+    "for-each-ref",
+    "format-patch",
+    "hash-object",
+    "ls-remote",
+    "ls-tree",
+    "merge-base",
+    "name-rev",
+    "push",
+    "range-diff",
+    "reflog",
+    "remote",
+    "rev-list",
+    "rev-parse",
+    "shortlog",
+    "show-ref",
+    "tag",
+    "version",
+    "worktree",
+}
 
 
 @dataclasses.dataclass(frozen=True)
@@ -260,6 +328,25 @@ def taken_in(calls: Iterable[GitCall], root: Path, written: Iterable[str]) -> se
     return {path for call in asked for path in taken_by(call, real, changed)}
 
 
+def another(name: str, root: Path) -> bool:
+    if name in ("HEAD", "@"):
+        return False
+    return name == "-" or "$" in name or rules.git_says(root, *KNOWN, name)
+
+
+def stages(call: GitCall, root: Path) -> bool:
+    if call.name not in MOVES or call.runner:
+        return call.name not in KEEPS
+    ahead = itertools.takewhile(lambda word: word != "--", call.words)
+    given, words = options(ahead, MOVES[call.name])
+    sources = given.get("source", []) if "staged" in given else []
+    named_first = {"apply": [], "restore": sources}.get(call.name, words[:1])
+    names = [call.filled(word) for word in named_first]
+    if call.name == "stash":
+        return any("$" in name or name in STASHES for name in names)
+    return bool(STAGING & given.keys()) or any(another(name, root) for name in names)
+
+
 def parse_added(diff: str) -> set[int]:
     added: set[int] = set()
     for found in HUNK.finditer(diff):
@@ -282,12 +369,15 @@ def base_of(calls: Iterable[GitCall], root: Path) -> str:
 
 
 def read(calls: Sequence[GitCall], root: Path, written: Iterable[str]) -> Commit:
-    said = [message(call, root) for call in calls if call.may_be("commit")]
-    if not said:
+    commits = [at for at, call in enumerate(calls) if call.may_be("commit")]
+    if not commits:
         raise Unread("which files the text that names git commit stages")
-    messages = [each for each in said if each is not None]
-    taken = taken_in(calls, root, written)
-    return Commit(base_of(calls, root), taken, messages, len(messages) < len(said))
+    for call in calls[:commits[-1]]:
+        if places(call, root) and stages(call, root):
+            raise Unread(f"what git {call.name} leaves staged")
+    said = [message(calls[at], root) for at in commits]
+    messages = list(dict.fromkeys(filter(None, said)))
+    return Commit(base_of(calls, root), taken_in(calls, root, written), messages, None in said)
 
 
 def worktree_entry(root: Path, path: str, base: str) -> citations.Entry:

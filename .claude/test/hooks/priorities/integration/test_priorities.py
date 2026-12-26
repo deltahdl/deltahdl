@@ -230,6 +230,16 @@ def test_a_commit_that_takes_a_source_file_away_is_held(
     assert "This commit " in ask("Bash", "git commit -m 'Drop it'")
 
 
+@pytest.mark.usefixtures("begun")
+@pytest.mark.parametrize("command", [f"rm {SPARE}", f"mv {SPARE} spare.cpp", "reset --soft HEAD~1"])
+def test_a_commit_after_a_command_that_may_stage_something_is_refused(
+    ask: Callable[..., str], commit: Callable[..., None], command: str
+) -> None:
+    commit("README.md", "Say more", push=True)
+    told = f"The hook cannot tell what git {command.split()[0]} leaves staged"
+    assert ask("Bash", f"git {command} && git commit -m 'Say more'").startswith(told)
+
+
 @pytest.fixture(name="amend")
 def fixture_amend(
     ask: Callable[..., str], red: Callable[..., None], commit: Callable[..., None]
