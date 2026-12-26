@@ -1,6 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
+#include <cstdint>
 #include <initializer_list>
+#include <string>
+#include <vector>
 
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
@@ -167,6 +171,50 @@ TEST(InheritanceElaboration, ASuperParameterOnACycleOfBasesIsLookedUpOnce) {
       f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "class 'A' inherits from itself", 1, "8.13"));
+}
+
+struct LoopOfBases {
+  std::string classes;
+  std::vector<std::string> undeclared;
+};
+
+TEST(InheritanceElaboration, ABaseSoughtInTheClassItIsTheBaseOfIsReported) {
+  const std::vector<LoopOfBases> kLoops = {
+      {"class A extends A::T; endclass\n", {"A"}},
+      {("class A extends B::T; endclass\n"
+        "class B extends A::T; endclass\n"),
+       {"A", "B"}},
+      {("class A extends B::T; endclass\n"
+        "class B extends C::T; endclass\n"
+        "class C extends A::T; endclass\n"),
+       {"A", "B", "C"}},
+      {("class A extends B::T; endclass\n"
+        "class B extends B::T; endclass\n"),
+       {"A", "B"}},
+  };
+  for (const LoopOfBases& loop : kLoops) {
+    ElabFixture f;
+    ElaborateSrc(loop.classes + "module m; A a; endmodule\n", f);
+    EXPECT_EQ(f.diag.ErrorCount(), loop.undeclared.size()) << loop.classes;
+    for (std::size_t i = 0; i < loop.undeclared.size(); ++i) {
+      EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                                "class '" + loop.undeclared[i] +
+                                    "' extends 'T', which nothing declares",
+                                static_cast<uint32_t>(i + 1), "8.13"))
+          << loop.classes;
+    }
+  }
+}
+
+TEST(InheritanceElaboration, ABaseInheritedByTheClassItIsNamedThroughIsFound) {
+  EXPECT_TRUE(
+      ElabOk("class C; class T; int x; endclass endclass\n"
+             "class B extends C; endclass\n"
+             "class A extends B::T; endclass\n"
+             "module m;\n"
+             "  A a = new;\n"
+             "  initial a.x = 1;\n"
+             "endmodule\n"));
 }
 
 TEST(InheritanceElaboration, NestedClassExtendingItselfError) {

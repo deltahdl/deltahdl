@@ -527,7 +527,11 @@ ScopedValue ValueScopes::BaseValueOf(const NameScope& members) const {
       })) {
     base.type_params = given;
   }
-  return Resolve(base, 0, *members.outer);
+  const auto [kAt, kFresh] = resolving_.emplace(nullptr, &members);
+  if (!kFresh) return {};
+  ScopedValue value = Resolve(base, 0, *members.outer);
+  resolving_.erase(kAt);
+  return value;
 }
 
 ScopedValue ValueScopes::StdBaseOf(const ScopedValue& object,
