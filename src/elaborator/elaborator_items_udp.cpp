@@ -30,6 +30,7 @@
 #include "elaborator/property_rewrite.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/sensitivity.h"
+#include "elaborator/specify_path_widths.h"
 #include "elaborator/specparam_values.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_design.h"
@@ -444,6 +445,9 @@ void Elaborator::RunPostItemValidations(const ModuleDecl* decl,
   RecordParamDefaultMismatches(*mod, 0, {kTables, BuildParamScope(mod), unit_},
                                arena_);
   ValidateLhsPatternWidths(decl, mod);
+  if (!mod->specify_blocks.empty()) {
+    ReportParallelPathWidths(*mod, BuildConstantScope(mod), diag_);
+  }
   ValidateClockvarAccess(decl);
   ValidateClockingSignalTargets(decl);
   ValidateCycleDelayCounts(decl, BuildConstantScope(mod), diag_);

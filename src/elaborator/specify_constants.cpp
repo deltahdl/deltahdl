@@ -26,6 +26,10 @@ SpecifyConstants::SpecifyConstants(const ModuleDecl& mod,
   }
 }
 
+SpecifyConstants::SpecifyConstants(const RtlirModule& instance,
+                                   const ScopeMap& constants)
+    : registered_(&instance), scope_(constants) {}
+
 std::optional<int64_t> SpecifyConstants::Value(const Expr* expr) const {
   return ConstEvalInt(expr, scope_);
 }

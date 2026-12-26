@@ -1,6 +1,5 @@
 #include <algorithm>
 #include <cstddef>
-#include <cstdint>
 #include <format>
 #include <optional>
 #include <string_view>
@@ -9,7 +8,6 @@
 #include <vector>
 
 #include "common/diagnostic.h"
-#include "common/packed_range.h"
 #include "common/source_loc.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_items_internal.h"
@@ -19,7 +17,7 @@
 #include "elaborator/rtlir.h"
 #include "elaborator/specify_constants.h"
 #include "elaborator/specify_parameter_uses.h"
-#include "elaborator/type_eval.h"
+#include "elaborator/specify_path_widths.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_specify.h"
@@ -346,24 +344,6 @@ void ValidatePathTerminals(const ModuleDecl* mod, const PortMap& port_map,
   }
 }
 
-struct BitSpan {
-  int64_t low = 0;
-  int64_t high = 0;
-};
-
-std::optional<BitSpan> SelectedSpan(const SpecifyTerminal& t,
-                                    const SpecifyConstants& constants) {
-  const Expr* last = t.range_right != nullptr ? t.range_right : t.range_left;
-  const std::optional<int64_t> kFirst = constants.Value(t.range_left);
-  const std::optional<int64_t> kSecond = constants.Value(last);
-  if (!kFirst || !kSecond) return std::nullopt;
-  const PartSelectIndices kEnds = PartSelectTargetIndices(
-      *kFirst, *kSecond, t.range_kind == SpecifyRangeKind::kPlusIndexed,
-      t.range_kind == SpecifyRangeKind::kMinusIndexed);
-  return BitSpan{.low = std::min(kEnds.first, kEnds.second),
-                 .high = std::max(kEnds.first, kEnds.second)};
-}
-
 bool ShareABit(const SpecifyTerminal& a, const SpecifyTerminal& b,
                const SpecifyConstants& constants) {
   if (a.name != b.name || a.interface_name != b.interface_name) return false;
@@ -428,10 +408,6 @@ std::vector<SpecifyItem*> ModuleSpecifyItems(const ModuleDecl* mod) {
                  item->specify_items.end());
   }
   return items;
-}
-
-bool IsSimplePath(const SpecifyPathDecl& path) {
-  return path.edge == SpecifyEdge::kNone && path.data_source == nullptr;
 }
 
 void CheckIfnonePath(SpecifyItem* ifn,
@@ -531,97 +507,6 @@ void ValidateEdgePathUniqueness(const ModuleDecl* mod,
   }
 }
 
-int64_t SelectedWidth(const SpecifyTerminal& t,
-                      const SpecifyConstants& constants) {
-  if (t.range_kind == SpecifyRangeKind::kBitSelect) return 1;
-  if (t.range_kind == SpecifyRangeKind::kPartSelect) {
-    const std::optional<BitSpan> kSpan = SelectedSpan(t, constants);
-    return kSpan ? kSpan->high - kSpan->low + 1 : 0;
-  }
-  return std::max<int64_t>(constants.Value(t.range_right).value_or(0), 0);
-}
-
-uint32_t TerminalWidth(const SpecifyTerminal& t, const PortMap& port_map,
-                       const SpecifyConstants& constants) {
-  if (t.range_kind != SpecifyRangeKind::kNone) {
-    return static_cast<uint32_t>(SelectedWidth(t, constants));
-  }
-  if (!t.interface_name.empty()) return 0;
-  auto it = port_map.find(t.name);
-  if (it == port_map.end()) return 0;
-  return EvalTypeWidth(it->second->data_type);
-}
-
-uint32_t SumWidths(const std::vector<SpecifyTerminal>& ts,
-                   const PortMap& port_map, const SpecifyConstants& constants,
-                   bool& known) {
-  uint32_t total = 0;
-  for (const auto& t : ts) {
-    uint32_t w = TerminalWidth(t, port_map, constants);
-    if (w == 0) {
-      known = false;
-      return uint32_t{0};
-    }
-    total += w;
-  }
-  return total;
-}
-
-void CheckEdgeParallelPathDestination(const SpecifyItem* si,
-                                      const PortMap& port_map,
-                                      const SpecifyConstants& constants,
-                                      DiagEngine& diag) {
-  for (const auto& t : si->path.dst_ports) {
-    std::string_view form;
-    if (t.range_kind == SpecifyRangeKind::kNone) {
-      if (TerminalWidth(t, port_map, constants) > 1) form = "a vector";
-    } else if (t.range_kind != SpecifyRangeKind::kBitSelect) {
-      form = "a part-select";
-    }
-    if (form.empty()) continue;
-    diag.Error(si->loc,
-               std::format("destination '{}' of an edge-sensitive parallel "
-                           "path is {}, where a scalar port or a bit-select "
-                           "is required",
-                           t.name, form),
-               Subclause("30.4.3"));
-  }
-}
-
-void CheckParallelPathWidth(const SpecifyItem* si, const PortMap& port_map,
-                            const SpecifyConstants& constants,
-                            DiagEngine& diag) {
-  if (si->kind != SpecifyItemKind::kPathDecl) return;
-  if (si->path.path_kind != SpecifyPathKind::kParallel) return;
-  if (!IsSimplePath(si->path)) {
-    CheckEdgeParallelPathDestination(si, port_map, constants, diag);
-    return;
-  }
-  bool src_known = true;
-  bool dst_known = true;
-  uint32_t src_bits =
-      SumWidths(si->path.src_ports, port_map, constants, src_known);
-  uint32_t dst_bits =
-      SumWidths(si->path.dst_ports, port_map, constants, dst_known);
-  if (src_known && dst_known && src_bits != dst_bits) {
-    diag.Error(si->loc,
-               "parallel path source and destination must have "
-               "equal bit widths",
-               Subclause("30.4.5"));
-  }
-}
-
-void ValidateParallelPathWidths(const ModuleDecl* mod, const PortMap& port_map,
-                                const SpecifyConstants& constants,
-                                DiagEngine& diag) {
-  for (auto* item : mod->items) {
-    if (item->kind != ModuleItemKind::kSpecifyBlock) continue;
-    for (auto* si : item->specify_items) {
-      CheckParallelPathWidth(si, port_map, constants, diag);
-    }
-  }
-}
-
 void ReportPulseStyleConflicts(const SpecifyItem* si, const char* kw,
                                const SignalSet& path_dsts, DiagEngine& diag,
                                Subclause subclause) {
@@ -692,7 +577,6 @@ void ValidateOneSpecifyModule(const ModuleDecl* mod, const IfaceMap& iface_map,
   ValidateIfnonePaths(mod, constants, diag);
   ValidateEdgePathConsistency(mod, constants, diag);
   ValidateEdgePathUniqueness(mod, constants, diag);
-  ValidateParallelPathWidths(mod, port_map, constants, diag);
   ValidatePulseStyleConflicts(mod, diag);
   ValidateDelayOperands(mod, diag);
   ValidateTimingCheckLimitOperands(mod, diag);

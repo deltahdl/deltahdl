@@ -214,4 +214,29 @@ TEST(SpecifyPathElaboration, ConditionalEdgeParallelBitSelectElaborates) {
   ExpectEdgePathAccepted(kEdgePorts, "if (d) (posedge clk => (q[0] : d)) = 1;");
 }
 
+std::string ParameterWideEdgeDesign(const std::string& destination) {
+  return "module m #(parameter W = 4)(input clk, input [3:0] d,\n"
+         "                            output [W-1:0] q);\n"
+         "  specify (posedge clk => (" +
+         destination +
+         " : d)) = 1; endspecify\n"
+         "endmodule\n";
+}
+
+TEST(SpecifyPathElaboration, EdgeParallelPathToAParameterWideVectorIsRejected) {
+  ElabFixture f;
+  ElaborateSrc(ParameterWideEdgeDesign("q"), f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "destination 'q' of an edge-sensitive parallel "
+                            "path is a vector",
+                            3, "30.4.3"));
+}
+
+TEST(SpecifyPathElaboration,
+     EdgeParallelPathToABitOfAParameterWideVectorElaborates) {
+  ElabFixture f;
+  ASSERT_NE(ElaborateSrc(ParameterWideEdgeDesign("q[0]"), f), nullptr);
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

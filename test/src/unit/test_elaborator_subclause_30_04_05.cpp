@@ -266,8 +266,7 @@ TEST(FullAndParallelConnectionElaboration,
       " #(parameter W = 8)(input [W-1:0] a, output [3:0] b)", "(a => b) = 5;");
 }
 
-TEST(FullAndParallelConnectionElaboration,
-     DISABLED_ParallelParameterEqualWidth) {
+TEST(FullAndParallelConnectionElaboration, ParallelParameterEqualWidth) {
   ExpectConnectionAccepted(
       " #(parameter W = 4)(input [W-1:0] a, output [3:0] b)", "(a => b) = 5;");
 }
@@ -329,7 +328,7 @@ std::string OverriddenWidthDesign(int default_width, int override_width) {
 }
 
 TEST(FullAndParallelConnectionElaboration,
-     DISABLED_ParallelParameterOverriddenToEqualWidth) {
+     ParallelParameterOverriddenToEqualWidth) {
   ElabFixture f;
   auto* design = ElaborateSrc(OverriddenWidthDesign(8, 4), f);
   ASSERT_NE(design, nullptr);
@@ -344,6 +343,280 @@ TEST(FullAndParallelConnectionElaboration,
                             "parallel path source and destination must have "
                             "equal bit widths",
                             3, "30.4.5"));
+}
+
+TEST(FullAndParallelConnectionElaboration,
+     ErrorParallelBitToParameterWideDestination) {
+  ExpectParallelWidthReported(
+      " #(parameter W = 4)(input [W-1:0] a, output [W-1:0] y)",
+      "(a[0] => y) = 1;");
+}
+
+TEST(FullAndParallelConnectionElaboration,
+     ParallelPartSelectToParameterWideDestination) {
+  ExpectConnectionAccepted(
+      " #(parameter W = 4)(input [7:0] a, output [W-1:0] y)",
+      "(a[3:0] => y) = 1;");
+}
+
+TEST(FullAndParallelConnectionElaboration,
+     ErrorParallelPartSelectToParameterWideDestination) {
+  ExpectParallelWidthReported(
+      " #(parameter W = 4)(input [7:0] a, output [W-1:0] y)",
+      "(a[2:0] => y) = 1;");
+}
+
+TEST(FullAndParallelConnectionElaboration,
+     ParallelWidthsTakeEveryKindOfParameter) {
+  ExpectConnectionAccepted(
+      " #(parameter W = 4, localparam H = W - 1)"
+      "(input [H:0] a, output [3:0] b)",
+      "(a => b) = 5;");
+  ExpectConnectionAccepted(
+      " #(parameter type T = logic [3:0])(input T a, output [3:0] b)",
+      "(a => b) = 5;");
+  ExpectParallelWidthReported(
+      " #(parameter type T = logic [3:0])(input T a, output [4:0] b)",
+      "(a => b) = 5;");
+}
+
+void ExpectWidthsJudged(const std::string& before, const std::string& equal,
+                        const std::string& unequal) {
+  SCOPED_TRACE(equal);
+  {
+    ElabFixture f;
+    ASSERT_NE(
+        ElaborateSrc(before + ConnectionModule(equal, "(a => y) = 1;"), f),
+        nullptr);
+    EXPECT_FALSE(f.has_errors);
+  }
+  ElabFixture f;
+  ElaborateSrc(before + ConnectionModule(unequal, "(a => y) = 1;"), f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "parallel path source and destination must have "
+                            "equal bit widths",
+                            4, "30.4.5"));
+}
+
+TEST(FullAndParallelConnectionElaboration,
+     ParallelWidthsOfNamedTypesAreMeasured) {
+  ExpectWidthsJudged("typedef logic [7:0] t;\n", "(input t a, output [7:0] y)",
+                     "(input t a, output [3:0] y)");
+  ExpectWidthsJudged("package p; typedef logic [7:0] t; endpackage\n",
+                     "(input p::t a, output [7:0] y)",
+                     "(input p::t a, output [3:0] y)");
+  ExpectWidthsJudged("typedef struct packed {logic [3:0] a, b;} t;\n",
+                     "(input t a, output [7:0] y)",
+                     "(input t a, output [3:0] y)");
+  ExpectWidthsJudged("typedef enum logic [1:0] {A, B} t;\n",
+                     "(input t a, output [1:0] y)", "(input t a, output y)");
+}
+
+TEST(FullAndParallelConnectionElaboration,
+     ParallelWidthsTakeParametersOfAPackageOrTheUnit) {
+  ExpectWidthsJudged("package p; parameter W = 4; endpackage\n",
+                     "(input [p::W-1:0] a, output [3:0] y)",
+                     "(input [p::W-1:0] a, output [4:0] y)");
+  ExpectWidthsJudged("parameter W = 4;\n", "(input [W-1:0] a, output [3:0] y)",
+                     "(input [W-1:0] a, output [4:0] y)");
+}
+
+std::string BodyDeclaredModule(const std::string& header,
+                               const std::string& declarations) {
+  return "module m" + header + ";\n  " + declarations +
+         "\n  specify (a => y) = 1; endspecify\nendmodule\n";
+}
+
+void ExpectBodyWidthsJudged(const std::string& header, const std::string& equal,
+                            const std::string& unequal) {
+  SCOPED_TRACE(header + equal);
+  {
+    ElabFixture f;
+    ASSERT_NE(ElaborateSrc(BodyDeclaredModule(header, equal), f), nullptr);
+    EXPECT_FALSE(f.has_errors);
+  }
+  ElabFixture f;
+  ElaborateSrc(BodyDeclaredModule(header, unequal), f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "parallel path source and destination must have "
+                            "equal bit widths",
+                            3, "30.4.5"));
+}
+
+TEST(FullAndParallelConnectionElaboration,
+     ParallelWidthsOfPortsDeclaredInTheBody) {
+  ExpectBodyWidthsJudged("(a, y)",
+                         "parameter W = 4; input [W-1:0] a; output [3:0] y;",
+                         "parameter W = 5; input [W-1:0] a; output [3:0] y;");
+  ExpectBodyWidthsJudged("(.p(a), .q(y))",
+                         "parameter W = 4; input [W-1:0] a; output [3:0] y;",
+                         "parameter W = 5; input [W-1:0] a; output [3:0] y;");
+  ExpectBodyWidthsJudged(
+      "(.p(a), .q(y))",
+      "parameter W = 4; input [3:0] a; output [W-1:0] y; reg [W-1:0] y;",
+      "parameter W = 5; input [3:0] a; output [W-1:0] y; reg [W-1:0] y;");
+}
+
+std::string SpecparamOfAParameterDesign(int width) {
+  return "module m #(parameter W = " + std::to_string(width) +
+         ")(input [7:0] a, output [3:0] y);\n"
+         "  specparam H = W - 1;\n"
+         "  specify (a[H:0] => y) = 1; endspecify\n"
+         "endmodule\n";
+}
+
+TEST(FullAndParallelConnectionElaboration,
+     ParallelSelectMeasuredByASpecparamOfAParameter) {
+  ElabFixture f;
+  ASSERT_NE(ElaborateSrc(SpecparamOfAParameterDesign(4), f), nullptr);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(FullAndParallelConnectionElaboration,
+     ErrorParallelSelectMeasuredByASpecparamOfAParameter) {
+  ElabFixture f;
+  ElaborateSrc(SpecparamOfAParameterDesign(5), f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "parallel path source and destination must have "
+                            "equal bit widths",
+                            3, "30.4.5"));
+}
+
+void ExpectSelectBoundJudged(const std::string& before,
+                             const std::string& bound) {
+  SCOPED_TRACE(before + bound);
+  const std::string kPath = "(a[" + bound + ":0] => y) = 1;";
+  {
+    ElabFixture f;
+    ASSERT_NE(
+        ElaborateSrc(
+            before + ConnectionModule("(input [7:0] a, output [2:0] y)", kPath),
+            f),
+        nullptr);
+    EXPECT_FALSE(f.has_errors);
+  }
+  ElabFixture f;
+  ElaborateSrc(
+      before + ConnectionModule("(input [7:0] a, output [3:0] y)", kPath), f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "parallel path source and destination must have "
+                            "equal bit widths",
+                            4, "30.4.5"));
+}
+
+TEST(FullAndParallelConnectionElaboration,
+     ParallelSelectsMeasuredByAnEnumerationName) {
+  ExpectSelectBoundJudged("typedef enum {A, B, C} e;\n", "C");
+  ExpectSelectBoundJudged("package p; typedef enum {A, B, C} e; endpackage\n",
+                          "p::C");
+  ExpectSelectBoundJudged(
+      "package p; typedef enum {A, B, C} e; endpackage import p::*;\n", "C");
+}
+
+TEST(FullAndParallelConnectionElaboration,
+     ErrorParallelSelectMeasuredByAnEnumerationNameOfTheModule) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m(input [7:0] a, output [3:0] y);\n"
+      "  enum {A, B, C} state;\n"
+      "  specify (a[C:0] => y) = 1; endspecify\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "parallel path source and destination must have "
+                            "equal bit widths",
+                            3, "30.4.5"));
+}
+
+constexpr char kEightWideLeaf[] =
+    "module m #(parameter W = 8)(input [W-1:0] a, output [3:0] b);\n"
+    "  specify\n"
+    "    (a => b) = 5;\n"
+    "  endspecify\n"
+    "endmodule\n";
+
+TEST(FullAndParallelConnectionElaboration,
+     ParallelWidthsTakeADefparamOrAGenvar) {
+  for (const char* const kInstance :
+       {"  m u(.a(a), .b(b));\n  defparam u.W = 4;\n",
+        "  for (genvar i = 4; i < 5; i++) begin : g\n"
+        "    m #(i) u(.a(a), .b(b));\n  end\n"}) {
+    SCOPED_TRACE(kInstance);
+    ElabFixture f;
+    ASSERT_NE(ElaborateSrc(std::string(kEightWideLeaf) +
+                               "module top;\n  wire [3:0] a, b;\n" + kInstance +
+                               "endmodule\n",
+                           f),
+              nullptr);
+    EXPECT_FALSE(f.has_errors);
+  }
+}
+
+TEST(FullAndParallelConnectionElaboration,
+     ErrorParallelWidthIsReportedOnceForManyInstances) {
+  ElabFixture f;
+  ElaborateSrc(std::string(kEightWideLeaf) +
+                   "module top;\n"
+                   "  wire [4:0] a;\n"
+                   "  wire [3:0] b, c, d;\n"
+                   "  m #(4) u(.a(a[3:0]), .b(b));\n"
+                   "  m #(5) v(.a(a), .b(c));\n"
+                   "  m #(5) w(.a(a), .b(d));\n"
+                   "endmodule\n",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "parallel path source and destination must have "
+                            "equal bit widths",
+                            3, "30.4.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(FullAndParallelConnectionElaboration,
+     ErrorParallelPathsOfOneLineAreEachReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m(input [3:0] a, b, output [2:0] y);\n"
+      "  specify (a => y) = 1; (b => y) = 2; endspecify\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "parallel path source and destination must have "
+                            "equal bit widths",
+                            2, "30.4.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+constexpr char kNotOneToOne[] =
+    "parallel path '=>' requires a single source and destination terminal";
+
+constexpr char kUnequalWidths[] =
+    "parallel path source and destination must have equal bit widths";
+
+TEST(FullAndParallelConnectionElaboration,
+     AParallelPathToTwoDestinationsHasNoWidthReport) {
+  ElabFixture f;
+  ElaborateSrcAllowingParseErrors(
+      ConnectionModule("(input [7:0] a, output [3:0] b, c)",
+                       "(a => b, c) = 5;"),
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kNotOneToOne, 3, "30.4.5"));
+  EXPECT_FALSE(
+      ReportedError(f.diag.Diagnostics(), kUnequalWidths, 3, "30.4.5"));
+}
+
+TEST(FullAndParallelConnectionElaboration,
+     AParallelPathFromAConcatenationHasNoWidthReport) {
+  ElabFixture f;
+  ElaborateSrcAllowingParseErrors(
+      ConnectionModule("(input [7:0] a, output [3:0] b)", "({a, a} => b) = 5;"),
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "path terminals are listed with commas alone; a "
+                            "concatenation is no specify terminal",
+                            3, "A.7.3"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kNotOneToOne, 3, "30.4.5"));
+  EXPECT_FALSE(
+      ReportedError(f.diag.Diagnostics(), kUnequalWidths, 3, "30.4.5"));
 }
 
 }  // namespace

@@ -18,6 +18,8 @@ class SpecifyConstants {
   SpecifyConstants(const ModuleDecl& mod, const TypedefMap& typedefs,
                    Arena& arena);
 
+  SpecifyConstants(const RtlirModule& instance, const ScopeMap& constants);
+
   std::optional<int64_t> Value(const Expr* expr) const;
 
   bool IsNegative(const Expr* expr) const;
