@@ -395,7 +395,7 @@ NameScope& ValueScopes::OpenLocals(const NameScope& outer) {
   return locals_.emplace_back(NameScope{&outer});
 }
 
-const NameScope& ValueScopes::KeepLocals(const NameScope& opened) {
+const NameScope& ValueScopes::KeepLocals(NameScope& opened) {
   if (!opened.names.empty() || !opened.wildcards.empty()) return opened;
   const NameScope& outer = *opened.outer;
   locals_.pop_back();

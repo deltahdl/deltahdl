@@ -185,7 +185,7 @@ class ValueScopes {
 
   NameScope& OpenLocals(const NameScope& outer);
 
-  const NameScope& KeepLocals(const NameScope& opened);
+  const NameScope& KeepLocals(NameScope& opened);
 
   void DeclareItems(const std::vector<ModuleItem*>& items, NameScope& scope);
 

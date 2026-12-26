@@ -1,11 +1,11 @@
 #include <algorithm>
+#include <cstddef>
 #include <initializer_list>
 #include <optional>
 #include <string_view>
 
 #include "elaborator/value_scopes.h"
 #include "parser/ast_expr.h"
-#include "parser/ast_module.h"
 #include "parser/ast_type.h"
 
 namespace delta {
