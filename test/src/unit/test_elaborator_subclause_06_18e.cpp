@@ -287,20 +287,20 @@ TEST(CircularClassTypedef, OneOfTwoPackagesIsReportedBesideTheirOrder) {
 constexpr std::string_view kUsesOfTheType[] = {
     "module top;\n  C c = new;\nendmodule\n",
     "module top;\n  C::t v;\nendmodule\n",
-    "module top;\n"
-    "  function automatic C::t f();\n"
-    "    return 1;\n"
-    "  endfunction\n"
-    "endmodule\n",
-    "module top;\n"
-    "  function automatic void f(C::t v);\n"
-    "  endfunction\n"
-    "endmodule\n",
-    "module top;\n"
-    "  initial begin\n"
-    "    automatic C::t v;\n"
-    "  end\n"
-    "endmodule\n",
+    ("module top;\n"
+     "  function automatic C::t f();\n"
+     "    return 1;\n"
+     "  endfunction\n"
+     "endmodule\n"),
+    ("module top;\n"
+     "  function automatic void f(C::t v);\n"
+     "  endfunction\n"
+     "endmodule\n"),
+    ("module top;\n"
+     "  initial begin\n"
+     "    automatic C::t v;\n"
+     "  end\n"
+     "endmodule\n"),
 };
 
 TEST(CircularClassTypedef, OneIsReportedOnceWhereverItsNameIsUsed) {
@@ -400,41 +400,41 @@ TEST(CircularClassTypedef, OneThatEndsInADataTypeResolvesToIt) {
 }
 
 constexpr std::string_view kNotCircular[] = {
-    "typedef logic [4:0] t;\n"
-    "class C;\n"
-    "  typedef t t;\n"
-    "  typedef t;\n"
-    "endclass\n",
-    "class G #(type T = int);\n"
-    "  typedef T t;\n"
-    "endclass\n"
-    "class C;\n"
-    "  typedef G#(.T())::t t;\n"
-    "endclass\n",
-    "class O #(type T = int);\n"
-    "  class N;\n"
-    "    typedef T t;\n"
-    "  endclass\n"
-    "endclass\n"
-    "class C;\n"
-    "  typedef O#(O#(int)::N::t)::N::t t;\n"
-    "endclass\n",
-    "typedef logic [4:0] t;\n"
-    "class C;\n"
-    "  typedef t t;\n"
-    "endclass\n",
-    "class G #(type T = int);\n"
-    "  typedef T t;\n"
-    "endclass\n"
-    "class C;\n"
-    "  typedef G#(G#(logic [4:0])::t)::t t;\n"
-    "endclass\n",
-    "class G #(type T = int);\n"
-    "  typedef T t;\n"
-    "endclass\n"
-    "class C extends G#(G#(int)::t);\n"
-    "  typedef G#(t)::t u;\n"
-    "endclass\n",
+    ("typedef logic [4:0] t;\n"
+     "class C;\n"
+     "  typedef t t;\n"
+     "  typedef t;\n"
+     "endclass\n"),
+    ("class G #(type T = int);\n"
+     "  typedef T t;\n"
+     "endclass\n"
+     "class C;\n"
+     "  typedef G#(.T())::t t;\n"
+     "endclass\n"),
+    ("class O #(type T = int);\n"
+     "  class N;\n"
+     "    typedef T t;\n"
+     "  endclass\n"
+     "endclass\n"
+     "class C;\n"
+     "  typedef O#(O#(int)::N::t)::N::t t;\n"
+     "endclass\n"),
+    ("typedef logic [4:0] t;\n"
+     "class C;\n"
+     "  typedef t t;\n"
+     "endclass\n"),
+    ("class G #(type T = int);\n"
+     "  typedef T t;\n"
+     "endclass\n"
+     "class C;\n"
+     "  typedef G#(G#(logic [4:0])::t)::t t;\n"
+     "endclass\n"),
+    ("class G #(type T = int);\n"
+     "  typedef T t;\n"
+     "endclass\n"
+     "class C extends G#(G#(int)::t);\n"
+     "  typedef G#(t)::t u;\n"
+     "endclass\n"),
 };
 
 TEST(CircularClassTypedef, OneThatMeetsItsNameInAnotherScopeIsNotReported) {
